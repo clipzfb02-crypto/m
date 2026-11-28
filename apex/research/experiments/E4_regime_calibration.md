@@ -609,3 +609,119 @@ The existing outputs suggested the test: on 5m, the time-of-day-deseasonalised s
 - **Cells:** families 1h and 5m × H ∈ {20, 60} × definitions {ATR14-pct (primary, the state section 6 recommends), RV20-pct}, Hys-A. That is 8 cells, with Holm over the 8 R²_inc tests.
 - **Decision rule:** the "regime-borne information" reading of R1 survives in a cell if R²_inc > 0 with its CI excluding 0 and Holm < 0.05. If instead R²(M_T) ≥ R²(M_S) and the R²_inc CI includes 0, the cell's Ya information is called seasonal.
 - **No-lookahead:** TOD buckets are known at t; all coefficients are IS only.
+
+### R10.1 What was reproduced
+
+| Item | Registered | R10 reproduction | How |
+|---|---|---|---|
+| R1 OOS R²(Y), R²(Ya), Hys-A ATR-pct, 3 families × 2 H | e.g. 1h H20 0.039 [−0.016, 0.091]; 5m H20 0.064 / Ya 0.071; BTC H60 0.139 / Ya −0.025 | 0.039 [−0.016, 0.090]; 0.064 / 0.071; 0.139 / −0.025, all 12 values equal to 3 decimals | `r10_independent.py`: own Wilder ATR, percentile rank, hysteresis, outcomes and cluster bootstrap; only the raw loader is shared |
+| R2 P1 vs P0 ΔLL%, LL levels, state CITL | 1h H20 −0.44 [−0.91, +0.03]; 5m H60 −1.48 [−2.18, −0.82]; BTC H20 −0.76 [−0.94, −0.58]; P0 CITL 1h H20 +4.1/+0.3/−5.6 | −0.44 [−0.90, +0.03]; −1.48 [−2.14, −0.79]; −0.76 [−0.94, −0.57]; +4.1/+0.3/−5.6; all 6 cells agree | same script; probe counts identical (125,902 / 262,500 / 439,082 at H = 20) |
+| R3c BTC fail5 − ext5 by state, OOS | C/N/E +0.090 / +0.098 / +0.165, n 645/891/363 | identical n and estimates; CIs [+0.032, +0.151], [+0.041, +0.154], [+0.079, +0.256] | `r10_spot_btc.py` (independent event code) |
+| R5 BTC ER TREND − RANGE | OOS +0.352 (h20), +0.823 (h60); IS +0.326, +0.834 | identical. With the pre-registration's strict inequalities (> 70 / < 30; the code uses ≥ / ≤): +0.345 / +0.839 | `r10_spot_btc.py` |
+| R4, all 13 pipelines × 2 designs × 6 family-horizons | `out/r4*_*.json` | re-run from the seeded RNG; all six JSON files **bit-identical** to the registered ones (apart from the new period-bootstrap fields) | `r4_online.py` |
+| Report tables 5.1-5.5 | — | checked cell by cell against `summary.txt`/`summary.json` and the R4 JSON: R1 headline and persistence tables, R2 primary, CITL and E-b tables, R3 and R5 tables, R4 n* table, half-width and design-effect tables (random and grid), ECE floors, 48/48 recalibrator losses. No discrepancy beyond 0.1 rounding (VR dwell). | |
+| Pre-registration | "byte-identical" | identical to the first commit (c467eff, 2026-11-27 09:50 UTC) except one blank line after the closing `---` | `git show` + diff |
+| Data claims | UTC timestamps; GC 1H 747 gaps / 452 jump-and-back; 5m 15×ATR flags are reopen gaps | confirmed: the daily halt is the missing 21:00 UTC (DST) or 22:00 UTC (winter) hour; 747/452 in the unrepaired audit; flags as listed in `data_check2.txt` | direct inspection |
+| Roll-week interleaving (first R10 pass) | YM/RTY 1H, GC/RTY/YM 1-min | confirmed in raw bars, e.g. YM 1H 2025-06-09 02:00-10:00 UTC alternates between ~42,760 and ~43,120 | direct inspection |
+
+**Leakage review (code read line by line).**
+- Features use bars ≤ t: `pct_rank` excludes the current value; the TOD-deseasonalised ATR uses only earlier same-bucket bars; RV, BBW, ER, ADX and VR windows end at t.
+- Outcomes use t+1..t+H, and IS ends at cut − H, so no IS outcome window reaches OOS.
+- R2 surfaces are fitted on each symbol's own IS. The R2 clock is fitted on IS but reads realised future timestamps (already noted in section 4).
+- R4 learners use only probes with resolution bar ≤ t; recalibration uses r ≤ t0 ≤ t; BB50c applies outcomes at t + H.
+- No feature uses full-sample statistics. The R5b drift adjustment uses segment means, but it is labelled a diagnostic.
+- No HTF data is used.
+
+**No new lookahead or coding bug was found in the registered pipeline.**
+
+### R10.2 Result of the pre-registered test T1 (time of day vs volatility state, absolute range Ya)
+
+OOS R² vs the pooled IS mean; incremental R² = state added to the time-of-day baseline; day-block bootstrap; Holm over the 8 tests. The M_S column equals the registered R1 R²(Ya) in every cell, a consistency check.
+
+| Family, H, state | M_S state only (R1) | M_T time of day only | M_TS both | Incremental R² of the state [CI] | Holm | Decision (pre-registered rule) |
+|---|---|---|---|---|---|---|
+| 1h, 20, ATR | 0.024 | 0.050 | 0.090 | +0.043 [+0.000, +0.081] | 0.27 | inconclusive (CI > 0, Holm fails) |
+| 1h, 20, RV | 0.039 | 0.050 | 0.083 | +0.035 [+0.008, +0.060] | 0.064 | inconclusive (CI > 0, Holm fails) |
+| 1h, 60, ATR | −0.005 | 0.022 | 0.022 | +0.000 [−0.027, +0.024] | 1 | seasonal |
+| 1h, 60, RV | −0.006 | 0.022 | 0.016 | −0.006 [−0.023, +0.007] | 1 | seasonal |
+| 5m, 20, ATR | 0.071 | **0.271** | 0.278 | +0.010 [−0.007, +0.028] | 1 | seasonal |
+| 5m, 20, RV | 0.076 | **0.271** | 0.283 | +0.017 [−0.001, +0.036] | 0.44 | seasonal |
+| 5m, 60, ATR | 0.028 | **0.269** | 0.265 | −0.005 [−0.021, +0.009] | 1 | seasonal |
+| 5m, 60, RV | 0.037 | **0.269** | 0.271 | +0.003 [−0.010, +0.015] | 1 | seasonal |
+
+- **No cell passes the survival rule.** Six of eight are seasonal; the two 1h H = 20 cells are suggestive but fail Holm.
+- On 5m a 30-minute time-of-day table explains the absolute next-H range far better than any volatility state: R² 3.6× higher at H = 20 and 7× higher at H = 60. The "regime-borne" information that section 5.1 reported for 5m is the session cycle.
+- On 1h, conditioning on time of day first sharpens the state's H = 20 information (0.024 → +0.043 incremental). This is the one place where a volatility regime may add to the clock.
+- n OOS: 1h 8,993 / 8,833 bars; 5m 37,497 / 37,257 bars (H = 20 / 60); 72 / 36 / 37 blocks. Code: `r10_tod_confound.py`; output: `out/r10_tod_confound.json`.
+
+### R10.3 Other checks
+
+1. **R4 period-cluster bootstrap.** The registered R4 CIs resample streams, but on CME the streams of one calendar period share market days. The first R10 pass added `cluster_boot_diff`; it has now been run (`out/summary_r4.txt`, last block of each design).
+   - 1h has only 2 periods, so no 1h R4 CI can be supported. 5m has 5 periods, BTC 15 (one stream each, so its period CIs equal the stream CIs). On 5m a "period" is a common start-bar index; GC has fewer bars per day, so its streams drift a few days ahead in calendar time, and the clustering is approximate.
+   - These survive: OE50 better than BB50 (random design, 5m and BTC); XP_OE50 repairing the BTC cross-asset prior; ISO and BIN worse than their priors (all CME cells testable at the period level exclude 0).
+   - These shrink:
+     - BB50c vs BB50 (grid) goes from 5/6 to 3 of 4 testable cells.
+     - BB50s vs BB50 goes from 6/12 to 4 of 8 (all probes) and from 10/12 to 6 of 8 (after 800).
+   - Text amended in 5.4.
+2. **Roll-cleaned re-runs** (`E4_ROLLCLEAN=1`; the first pass ran R1/R2 on 1h and 5m, and this pass re-ran them and added R3 and R5).
+   - Every registered verdict is unchanged. The R1 1h tally goes from 0/8 to 1/8 (H = 60 ATR, R²(Y) 0.151 [0.036, 0.246], Holm 0.038), still on the mechanical outcome Y.
+   - **Fixed in `e4lib.rollclean`:** the first-pass heuristic also deleted a GC 1-min cluster on 2026-03-31..04-07 (inside GC's 5m OOS) whose jumps vary from 18 to 86 pts. That is not a calendar spread. A spread-consistency rule now excludes it while keeping all the true episodes, and the 5m roll-clean results were regenerated. They are unchanged in the second decimal.
+3. **Shuffle-null spread** (`r10_null_seeds.py`, 10 seeds). The registered R1 null is a single draw.
+   - The null R²(Y) of one cell varies by up to ±0.045 across seeds (e.g. 0.075-0.165 for 1h H = 60 ATR).
+   - Real R²(Y) is below the null mean in all 6 ATR/RV H = 20 cells, so it is mechanical there.
+   - At H = 60, real R²(Y) exceeds every null draw for 5m RV, BTC ATR and BTC RV.
+   - The null R²(Ya) is ≈ 0 for every seed (−0.015 to +0.011).
+   - Text amended in 5.1.
+4. **Block-length sensitivity** (`r10_block_sens.py`; blocks merged ×5 and ×10).
+   - R2: the P1 vs P0 log-loss leg passes 2/3 families at both horizons at ×1 and ×10 (3/3 at H = 20 with ×5).
+   - R1 tallies: 1h 0/8 and BTC 8/8 at every length; 5m 7/8 at ×1 and ×5, 5/8 at ×10 (6 blocks).
+   - Verdicts are unchanged. Caveat added to section 7.
+5. **R2 read against the clock** (registered outputs, exploratory). Regime rows add nothing to the clock-only surface on intraday CME (P2 vs P1b, 5m −0.04% / +0.07%, CIs include 0), and the clock alone matches or beats the regime rows on 5m. Text added to 5.2 and 6.2.
+
+### R10.4 Corrections made
+
+- **Code.**
+  - `e4lib.rollclean` now has the spread-consistency rule (R10.3, item 2).
+  - New scripts: `r10_tod_confound.py` (T1), `r10_null_seeds.py`, `r10_block_sens.py`, `r10_spot_btc.py`.
+  - From the interrupted first pass, reviewed and run here: `r10_roll_scan.py`, `r10_independent.py`, `r10_compare.py`, and the period bootstrap in `r4_online.py`/`summarize_r4.py`.
+  - R4 re-run, so `summary_r4.txt` now holds the period-cluster CIs.
+  - No registered pipeline code was changed: no bug was found in it.
+- **Report** (each edit marked "R10" in place):
+  - The summary bullets on persistence, absolute-range information, R2 and R4.
+  - Section 3: the RTY/YM 1-min roll episode is in OOS; the R1 1h tally under roll-cleaning.
+  - Section 5.1:
+    - The 5m persistence ratio partly reflects the session cycle.
+    - Shuffle-null spread.
+    - "Regime-borne" corrected to time-of-day seasonality on 5m and on 1h at H = 60.
+    - The 1h Hys-B Ya ratio range (TOD-ATR H = 60 keeps 0.47).
+  - Section 5.2: the P2 vs P1b and P1b vs P0 reading.
+  - Section 5.4:
+    - "No learner beats it" becomes "no learner beats it reliably".
+    - 48/48 noted as point estimates (3 CIs include 0).
+    - Period-cluster counts for OE50, BB50c and BB50s.
+  - Sections 6.1 and 6.2: prefer the deseasonalised state intraday if it is to mean "regime"; the no-clock advice is one-sided.
+  - Section 7: block length, R4 independence, time of day, roll weeks.
+  - Section 8: R10 reproduction commands.
+- **Inline notes from the first R10 pass:** all checked against the outputs. They are correct except two, both fixed:
+  - "A cleaned re-run changes no verdict" did not mention the R1 1h tally.
+  - The section 3 note omitted that the RTY/YM 1-min episode falls in OOS.
+
+### R10.5 Verdict
+
+**Confirmed with corrections.**
+- Every registered number re-run here reproduces: R1/R2 by an independent re-implementation, R4 bit for bit, and R3c and R5 on BTC independently.
+- No lookahead, leakage or coding bug was found, and no pre-registered definition was changed silently.
+- The per-question verdicts stand:
+  - R1 mixed.
+  - R2 mixed.
+  - R3 not supported (BTC R3c real).
+  - R4 recommendations unchanged.
+  - R5 not supported (BTC ER near-miss).
+- The corrections are about interpretation and inference:
+  1. **The intraday "regime" information is mostly time of day** (pre-registered T1: 0/8 cells survive, 6/8 seasonal). On 5m both the R1 absolute-range information and the R2 regime-row gain match what a session clock gives. Only 1h at H = 20 hints at regime information beyond the clock (not Holm-significant).
+  2. **R4 confidence intervals on CME were too narrow** because they treated same-period symbols as independent. 1h R4 comparisons are point estimates only, and some "CI excludes 0" counts shrink. The design recommendations (ship a prior, learn only a shrunk observed-minus-expected shift, cohort-delayed updates, no online isotonic/binned recalibration, count bars) are unaffected.
+  3. **The R1 shuffle null was a single draw.** The "pass is mechanical" reading holds at H = 20 but not entirely at H = 60.
+  4. **Roll-week interleaving** in the source files was missed by the original audit. Cleaning it changes only the R1 1h tally (0/8 → 1/8).
+- **Implications for APEX:**
+  - An intraday volatility-state label should use the time-of-day-deseasonalised ATR if it is meant to describe a regime.
+  - Any probability surface or forecast that conditions on volatility state intraday must be validated against a time-of-day baseline, not only against a pooled surface.

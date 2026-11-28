@@ -28,7 +28,7 @@ data, and re-evaluates the holdout with and without the roll-switch windows:
 Thresholds were set from the data-integrity evidence only, before any forecast metric was computed on
 the repaired data. Outputs: out/r10_clean/ (git-ignored).
 
-Usage: python3 -I e1_r10_clean.py [detect|run|eval|all]   (default all)
+Usage: python3 -I e1_r10_clean.py [detect|run|eval|all] [variant ...]   (default all; variants repaired, repaired_rollx)
 """
 import os, sys, json, math, glob
 import numpy as np
@@ -216,14 +216,31 @@ def roll_excl(z, series):
 def evaluate():
     import e1_eval as E
     E.OUT = OUTC
+    _errs = E.errs
+
+    def errs_keep_is(z, m, H, period):          # the IS arrays are indexed by the original dev mask
+        if period == 'IS' and 'dev0' in z:
+            zz = dict(z)
+            zz['dev'] = z['dev0']
+            return _errs(zz, m, H, period)
+        return _errs(z, m, H, period)
+    E.errs = errs_keep_is
+
+    def conv(o):
+        if isinstance(o, (np.floating,)): return float(o)
+        if isinstance(o, (np.integer,)): return int(o)
+        if isinstance(o, tuple): return list(o)
+        return str(o)
     out = {}
-    for variant in ('repaired', 'repaired_rollx'):
+    variants = sys.argv[2:] or ['repaired', 'repaired_rollx']
+    for variant in variants:
         S = E.load_all()
         nx = {}
         for s, z in S.items():
             if variant == 'repaired_rollx':
                 ex = roll_excl(z, s) & ~z['dev']
                 nx[s] = int(ex.sum())
+                z['dev0'] = z['dev'].copy()
                 z['dev'] = z['dev'] | ex           # excluded holdout origins leave the holdout (HOLD results only)
         res = {'excluded_holdout_origins': nx}
         res['point'] = [r for r in E.point_metrics(S) if r['period'] == 'HOLD']
@@ -253,13 +270,13 @@ def evaluate():
         res['posthoc'] = ph
         out[variant] = res
         print(variant, 'done', nx, flush=True)
-
-    def conv(o):
-        if isinstance(o, (np.floating,)): return float(o)
-        if isinstance(o, (np.integer,)): return int(o)
-        if isinstance(o, tuple): return list(o)
-        return str(o)
-    json.dump(out, open(os.path.join(OUTC, 'results_r10.json'), 'w'), default=conv)
+        json.dump(res, open(os.path.join(OUTC, f'results_r10_{variant}.json'), 'w'), default=conv)
+    allres = {}
+    for variant in ('repaired', 'repaired_rollx'):
+        fn = os.path.join(OUTC, f'results_r10_{variant}.json')
+        if os.path.exists(fn):
+            allres[variant] = json.load(open(fn))
+    json.dump(allres, open(os.path.join(OUTC, 'results_r10.json'), 'w'), default=conv)
     print('wrote', os.path.join(OUTC, 'results_r10.json'))
 
 

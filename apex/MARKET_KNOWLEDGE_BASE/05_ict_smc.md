@@ -27,7 +27,7 @@ Author role: R3a · ICT / SMC / price-imbalance specialist. Spec coverage: APEX_
    - Order blocks: −1.8 to +2.4 pp [study:ict_pd §2.2]. Nordman's vendor study (re-fetched by the skeptic's researcher B): FVG returns 73.0% vs 72.9% for random levels (38,114 vs 380,599); OB 73.7% vs 73.7% (10,986) [study:skeptic C5, C8].
 2. **Breakers are weak targets, and v2 defines them wrongly.** Once price has left a breaker, it is reached 5-9 pp less often than a random level on 1H (BTC −7.5 pp, z −4.4; CME −4.9 to −8.3 pp). v2's `tookL` gate reproduces only 11-24% of template breakers [study:ict_pd §0.3, §2.2].
 3. **Reaction at a zone is small and short-lived.** The first touch of an FVG gives a ±1 ATR race in the gap's direction of 50.0% (CME 1H, n 4,283), 50.0% (5m, n 12,717), 52.0% (BTC) and 52.3% (daily). The first retest of an iFVG holds 49.1-50.2% (n ≈ 25,000) [study:ict_pd §2.2]. Published reaction edges are about +5 pp above random at minutes, with no tradeable edge after costs (Barot; Nordman edge ratio +3.7% at 5 min, −0.2% at 1 h) [study:skeptic C6].
-4. **Overlapping names are the norm, not the exception.** [R3a-T2] At any bar, the live zones and pools within 10 ATR collapse into about **half as many distinct price regions** (raw/merged ratio 1.97-2.07 in four datasets). About **64%** of objects share a region with an object of another family. **64-71% of live order blocks overlap a liquidity-pool band**: the block sits at the leg low, which is itself a swing pool. Counting names as independent confluence would roughly double the apparent evidence. §3.2 and §4 give the de-duplication rule.
+4. **Overlapping names are the norm, not the exception.** [R3a-T2] At any bar, the live zones and pools within 10 ATR collapse into about **half as many distinct price regions** (raw/merged ratio 1.97-2.07 in four datasets). About **64%** of objects share a region with an object of another family. **64-71% of live order blocks overlap a liquidity-pool band**. The likely reason (not separately measured) is that the block sits at or near the leg low, which is often itself a confirmed swing pool. Counting names as independent confluence would roughly double the apparent evidence. §3.2 and §4 give the de-duplication rule.
 5. **The only ICT path claim with support is small.** Each untouched *opposing* FVG between price and a target lowers reach by about 2-3 pp: −2.8 ± 0.8 pp on 1H (n 4,757), negative in 11 of 12 datasets [study:ict_liq §0.4]. E3 replicates the 1H coefficient (−0.105 per FVG, p 0.0014, Holm 0.003) but finds no out-of-sample skill (ΔBrier +0.58e-4 [−3.42, +4.51]) [E3 H4b]. Owned by `03_liquidity_theory.md` F23.
 6. **ICT time effects are volatility-clock effects.**
    - Macro windows: +0.58 ± 0.48 pp sweep residual beyond the clock (61,244 windows). Silver Bullet hours: +0.19 ± 0.61 pp [study:ict_time §1.5].
@@ -118,7 +118,7 @@ Module numbers follow the APEX ∞ 26-module list, which `SPEC_RECONCILIATION.md
 | BTC_1h | BTCUSD spot | 2016-01-01 → 2025-01-07 | 79,057 |
 | NQ_5m | NQ 1-minute resampled, last 60,000 bars | 2025-02-06 → 2025-12-11 | 60,000 |
 
-**Definitions.** They are v2's: pivots with p = 5 under the Pine tie rule (newest equal wins) [study:smc_impl §1.15]; FVG ≥ 0.15·A_t; displacement as in v2 [v2:L896-904]; OB = v2's BOS-OB candidate **before** its quality gate and mitigation skip; breaker = a BOS-OB later closed through (the gate-free convention); BPR = a new FVG overlapping a live, unfilled opposite FVG; void run = an FVG on the bar after a same-direction FVG; pools = unswept pivots, removed on a strict trade-through. Every zone born more than 500 bars before the end of the data is followed until full fill (FVG), breaker flip (OB) or age 500, so there is no right-censoring.
+**Definitions.** They are v2's: pivots with p = 5 under the Pine tie rule (newest equal wins) [study:smc_impl §1.15]; FVG ≥ 0.15·A_t; displacement as in v2 [v2:L896-904]; OB = v2's BOS-OB candidate **before** its quality gate and mitigation skip; breaker = a BOS-OB later closed through (the gate-free convention); BPR = a new FVG overlapping a live, unfilled opposite FVG; void run = an FVG on the bar after a same-direction FVG; pools = unswept pivots, removed on a strict trade-through. Every zone born more than 500 bars before the end of the data is followed until full fill (FVG), breaker flip (OB) or age 500, so there is no right-censoring. Zones born in the last 500 bars are counted in the FVG and OB densities but not followed. As a result, the BPR and breaker densities (which need a followed zone) are slightly understated: by at most the last-500-bar share of each sample (8% on ES_1h, 3% on NQ_1h, under 1% on BTC_1h and NQ_5m).
 
 **T2 (overlap)** samples every 5th bar after warm-up and takes the live objects within 10 ATR of the close: FVGs not yet at CE, OBs not yet at CE or broken, breakers, and pool bands P ± 0.10·A. Intervals within 0.10·A of each other are merged into regions.
 
@@ -143,7 +143,7 @@ Grades refer to the concept's predictive claim (reach or reaction) unless stated
 | Volume imbalance, implied FVG, vacuum block | D | none | yes | No statistics; redundant with FVG and gaps. |
 | First presented FVG (after 09:30) | C | weak (contradicts) | yes | Gap direction wins 41.2% of 244 races. |
 | Order block (last opposing candle) | D; C (institutional intent) | moderate (null on reach); moderate (small/short on reaction) | yes (candle) / no (intent) | 73.7% vs 73.7% random; edge ratio +3.3% at 5 min, negative after costs. |
-| Breaker block | D | moderate (contradicts as a target) | yes (variant) | Reached 5-9 pp *less* than random on 1H. 76-82% of BOS-OBs end as breakers within 500 bars [R3a-T1]. |
+| Breaker block | D | moderate (contradicts as a target) | yes (variant) | Reached 5-9 pp *less* than random on 1H. 77-85% of followed BOS-OB candidates end as breakers within 500 bars [R3a-T1, T3]. |
 | Mitigation block | D | none | proxy | Conventions disagree (failure-swing OB vs first same-direction candle). |
 | Rejection block | D | none | proxy | Wick zone at a swing; no wick threshold. |
 | Propulsion block | D | none | proxy | Entry-only; no statistics. |
@@ -421,7 +421,7 @@ For every zone the *Mathematical implementation* field gives, in this order: for
 - **Classification:** D (ICT names); A for large index-futures gaps. Grade: moderate, mixed and asset-dependent.
 - **Definition:** **NDOG:** futures 17:00 ET close → 18:00 reopen. **NWOG:** Friday 17:00 → Sunday 18:00. **ORG:** previous RTH close → 09:30 open (index futures; not visible as a time break on 23-hour ETH charts). A **vacuum block** is ICT's name for a true price gap from a volatility event or session break [study:ict_pd §1.9; ict_time §1.19].
 - **Market mechanism:** The overnight or weekend auction reprices on news without continuous trading. Large sell-side shocks tend to be followed by stronger rebounds [verified: arXiv 2511.06177, abstract]. Small gaps are filled by ordinary noise.
-- **Mathematical implementation (ICTPD-6):**
+- **Mathematical implementation:** Follows study proposal ICTPD-6.
   - **Formation:** a session break on bar t: `time − time[1] > 1.5·Δ` (in ms), on intraday charts. Gap size G = |O_t − C_{t−1}| ≥ max(γ·(PDH − PDL), 2τ), with γ = 0.10 (≈ 0.5 × 1H ATR on index futures, which makes the gate timeframe-independent). Gap-through: L_t > C_{t−1} (up gap) or H_t < C_{t−1} (down gap).
   - **Boundaries:** box [min(O_t, C_{t−1}), max(...)] for display; the **target** is a thin band at the pre-break close C_{t−1} ± 0.05·A (the full fill, not CE).
   - **Confirmation:** K@t. NWOG if `timeframe.change("W")`, evaluated at global scope on every bar.
@@ -464,7 +464,7 @@ For every zone the *Mathematical implementation* field gives, in this order: for
 - **Classification:** D (candle definition); C (institutional intent). Grade: moderate (null on reach); moderate (small and short on reaction, negative after costs).
 - **Definition:** ICT's original: "the lowest candle or price bar with a down close that has the most range between open to close", near support. The common retail form, and v2's: the last down-close candle before the displacement that breaks structure (bearish mirrors this) [study:ict_pd §1.5]. Open-source variants: LuxAlgo SMC takes the **lowest-low** bar between the broken pivot and the break, excluding bars with range ≥ 2·ATR(200); `smartmoneyconcepts` takes the lowest-low candle regardless of colour, latest on ties [study:smc_impl §1.4].
 - **Market mechanism:** Claimed: institutions accumulated there, and unfilled orders remain. On OHLCV that intent is unobservable. Measured: OBs are revisited like random levels, with a reaction of a few percent at 1-5 minutes [study:skeptic C8]. Spec APEX ∞ §6.2: "Do not label any random candle before a breakout as an institutional order block". APEX labels the object "OB (last opposing candle before a BOS)", never "institutional".
-- **Mathematical implementation (v2 variant, preserved):**
+- **Mathematical implementation:** The v2 variant, preserved.
   - **Formation:** a bullish BOS at bar t: a body close C_t above the reference swing high SH. The reference rule comes from 04 (Break rules). v2 uses the last 5-bar chart pivot `obSwingH` [v2:L1542-1547]. Let span = min(L_ob, t − bar(SH)), with L_ob = 20 (v2 `obLook`). Let j\* = argmin over k ∈ [1, span] of L_{t−k} (the leg low; j\* = 0 if no earlier bar is lower than L_t). The block bar is k_b = the first k ∈ [j\*, j\* + 5] with C_{t−k} < O_{t−k}. Valid if C_t > H_{t−k_b} [v2:L1666-1680].
   - **Boundaries:** [b, u] = [L_{t−k_b}, H_{t−k_b}] (full range, default); body variant [min(O,C), max(O,C)]. MT = (b + u)/2.
   - **Confirmation:** K@t (the BOS close), although the block bar is t − k_b. Never draw the OB as known at its own bar.
@@ -490,7 +490,7 @@ For every zone the *Mathematical implementation* field gives, in this order: for
 - **Classification:** D. Grade: moderate (contradicts as a target: reached *less* than random on 1H).
 - **Definition:** ICT, bearish: "a bearish range or Down Close Candle in the most recent Swing Low prior to an Old High being violated". Sequence: old high H1, then swing low L1 whose down-close candle is the block, then a rally that violates H1 (by wick or close), then a close below the block. Bullish mirrors this. **The qualifying sweep is made by the leg leaving the block** [study:ict_pd §1.10].
 - **Market mechanism:** Claimed: trapped longs from the failed block exit on the retest, so the block flips to resistance. Measured: the first retest holds about 50%, and breakers are revisited less than random levels.
-- **Mathematical implementation (ICTPD-2):**
+- **Mathematical implementation:** Follows study proposal ICTPD-2.
   - **Formation, path 1 (BOS):** every BOS-OB (OB entry) that is later invalidated (C < b for a bullish OB) becomes a bearish breaker at that bar. v2's `tookL` gate is removed.
   - **Formation, path 2 (stop run):** the leg away from the last swing low raids the old high by wick only (H_t > SH with no body close above it). Then the first down-close candle at, or up to 5 bars before, the lowest low of that leg is the candidate block. It flips on a later close below it. Deduplicate by born bar and polarity (a block pushed by both paths is one object).
   - **Boundaries:** the block's [b, u], polarity flipped; CE line.
@@ -507,7 +507,7 @@ For every zone the *Mathematical implementation* field gives, in this order: for
 - **Useful when:** as a correctly defined label for ICT users; as an entry location; to keep breakers *out* of the target slot unless they are clearly the best candidate.
 - **Fails when:** given a normal target weight; defined by v2's gate (only 11-24% of template breakers).
 - **Validation experiment:** ICT-E5.
-- **Existing evidence:** Once price has left them, breakers are reached −7.5 pp (z −4.4, BTC 1H, all BOS-OB breakers), −4.9 (z −1.8, CME 1H), +0.5 (CME 5m), −8.1 (daily) vs baseline; zigzag-template breakers −6.3 (z −2.8) / −8.3 (z −2.5) / −0.8 / −4.5; first-retest hold 46.1-55.9% [study:ict_pd §2.2]. v2's definition reproduces 11 / 24 / 19 / 21% of template breakers; removing the gate reproduces 57 / 64 / 65 / 77%; wick-only stop-run breakers are 20-39% of template breakers [study:ict_pd §2.2]. **Breakers are the common fate of OBs:** under the gate-free convention, 76-82% of BOS-OB candidates are closed through within 500 bars (BRK/OB density 35.1/46.0 to 39.3/47.7 per 1,000 bars) [R3a-T1].
+- **Existing evidence:** Once price has left them, breakers are reached −7.5 pp (z −4.4, BTC 1H, all BOS-OB breakers), −4.9 (z −1.8, CME 1H), +0.5 (CME 5m), −8.1 (daily) vs baseline; zigzag-template breakers −6.3 (z −2.8) / −8.3 (z −2.5) / −0.8 / −4.5; first-retest hold 46.1-55.9% [study:ict_pd §2.2]. v2's definition reproduces 11 / 24 / 19 / 21% of template breakers; removing the gate reproduces 57 / 64 / 65 / 77%; wick-only stop-run breakers are 20-39% of template breakers [study:ict_pd §2.2]. **Breakers are the common fate of OBs:** under the gate-free convention, 77-85% of the followed BOS-OB candidates are closed through within 500 bars (breakers / followed OBs: NQ_1h 663/794, ES_1h 241/283, BTC_1h 2,774/3,606, NQ_5m 2,357/2,838; breaker density 35.1-39.3 per 1,000 bars) [R3a-T1, T3].
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (M07; off by default) with the corrected definition, the 0.90 prior and an own ledger family (M21). The prior must ship with the definition, because the corrected rule yields 3-4× more breakers. Redundancy: a breaker replaces its OB (same id); 82-85% overlap another object [R3a-T2]. The ICT "Unicorn" (breaker + overlapping FVG) is just a region with two families.
 - **Sources:** study: ict_pd §0.3, §1.10, §2.2, ICTPD-1/2; smc_impl §1.10; [R3a-T1, T2]; [v2:L121-122, 1646-1661, 1691, 1706, 1734, 1747].
 
@@ -538,7 +538,7 @@ For every zone the *Mathematical implementation* field gives, in this order: for
 - **Fails when:** used as a separate target or confluence.
 - **Validation experiment:** ICTPD-9's near-miss readout is a descriptive ledger statistic, not a hypothesis test.
 - **Existing evidence:** None [study:ict_pd §2.9].
-- **APEX recommendation:** Rejection block: **RESEARCH-ONLY** (the ledger near-miss statistic, M21). Propulsion block: **EXCLUDE**. Redundancy: the rejection block is the same region as its swing pool.
+- **APEX recommendation:** **RESEARCH-ONLY** for the rejection block (the ledger near-miss statistic, M21); **EXCLUDE** for the propulsion block. Redundancy: the rejection block is the same region as its swing pool.
 - **Sources:** study: ict_pd §1.4, §1.10, §2.9, ICTPD-9; ict_liq B10.
 
 ### D. Location and entry concepts
@@ -592,7 +592,7 @@ For every zone the *Mathematical implementation* field gives, in this order: for
 - **Classification:** D (a retail SMC term; not ICT's). Grade: weak (unstable, conflicting lifts).
 - **Definition:** Definitions disagree. The common one: the first pullback low after a BOS, followed lower until a candle makes no new low; "inducement is taken" when that low is swept by a wick, after which the next zone beyond is expected to hold [study:ict_liq §1.11]. Variants place the IDM pullback before or after the break.
 - **Market mechanism:** Claimed: early entrants' stops at the first pullback are harvested before the "real" move. Mechanically, IDM is the nearest internal pool on the retrace, ICT's "low-hanging fruit".
-- **Mathematical implementation (objective proxy, three testable hypotheses):**
+- **Mathematical implementation:** An objective proxy and three testable hypotheses.
   - IDM_t = the most recent confirmed internal pivot (p = 1 or 2, 04 internal structure) formed **after** the last swing BOS, against the BOS direction. K@ pivot + p.
   - "IDM taken" = a strict trade-through of IDM (03 sweep rule), K@ that bar.
   - **H-IDM1 (reach):** after IDM is taken, the next same-side zone (an OB or FVG beyond IDM) is reached at the baseline rate (expected: yes, no effect).
@@ -689,7 +689,7 @@ All clock times are New York local time (IANA `America/New_York`, DST-aware), as
 - **Classification:** E (definition and documentation). Grade: strong (the defect is measured and documented).
 - **Definition:** Session ranges (Asia 20:00-00:00, London 02:00-05:00, NY AM 09:30-11:00/12:00, NY PM 13:30-16:00, overnight 18:00-09:30) are the extremes printed inside fixed clock windows. They become liquidity when the window closes (owned by 03 F02). This entry fixes how membership is computed.
 - **Market mechanism:** Not a market claim: if the window is computed wrongly, the "NY AM high" is the wrong level.
-- **Mathematical implementation (TIME-1):** (a) overlap membership on all intraday charts ≤ 1H; (b) exact bounds on charts above 30 minutes with :30 boundaries, through one `request.security_lower_tf(syminfo.tickerid, "30", [time, open, high, low], ignore_invalid_timeframe = true)` call, consumed only on confirmed chart bars, with `exact = false` shown as "≈" when it falls back; (c) the exact 09:30 open from the first in-window 30-minute intrabar. K@ the close of the chart bar containing the last in-window intrabar.
+- **Mathematical implementation:** Study proposal TIME-1: (a) overlap membership on all intraday charts ≤ 1H; (b) exact bounds on charts above 30 minutes with :30 boundaries, through one `request.security_lower_tf(syminfo.tickerid, "30", [time, open, high, low], ignore_invalid_timeframe = true)` call, consumed only on confirmed chart bars, with `exact = false` shown as "≈" when it falls back; (c) the exact 09:30 open from the first in-window 30-minute intrabar. K@ the close of the chart bar containing the last in-window intrabar.
 - **Required data:** 30-minute intrabars on 1H charts.
 - **Pine v6 availability:** One extra request. Intrabar limits: 100K intrabars on non-professional plans [docs: limitations.md:263-269], i.e. 50k 1H chart bars at 2 intrabars per bar. Feasible.
 - **Proxy limitations:** Holidays and early closes; feeds with missing minutes; lower-timeframe arrays can differ between history and realtime (consume them only on confirmed bars).
@@ -704,7 +704,7 @@ All clock times are New York local time (IANA `America/New_York`, DST-aware), as
 - **Classification:** C. Grade: moderate (null).
 - **Definition:** ICT's 20-30-minute "macro" windows in which price supposedly sweeps nearby liquidity or rebalances an FVG: London 02:33-03:00 and 04:03-04:30; pre-market 08:50-09:10; AM 09:50-10:10 and 10:50-11:10; lunch 11:50-12:10; PM 13:10-13:40; last hour 15:15-15:45 [study:ict_time §1.5].
 - **Market mechanism:** None documented. Several windows bracket real flows (the 10:00 option cut and LBMA gold; the 11:00 WM/R fix; COMEX settlement near 13:30), which change volatility, not raid probability beyond volatility [study:ict_time §1.18].
-- **Mathematical implementation (the test design used):** 20-minute windows starting every 5 minutes from 01:00 to 16:00; the pool is the prior 60-minute high and low; distance in clock σ (per-minute clock × same-day level); outcome = the window trades through either side; a logistic fit on a distance spline with symbol effects; the residual is reported with clustered SE. Membership is deterministic (K@ bar open).
+- **Mathematical implementation:** The test design used: 20-minute windows starting every 5 minutes from 01:00 to 16:00; the pool is the prior 60-minute high and low; distance in clock σ (per-minute clock × same-day level); outcome = the window trades through either side; a logistic fit on a distance spline with symbol effects; the residual is reported with clustered SE. Membership is deterministic (K@ bar open).
 - **Required data:** 1-minute OHLC.
 - **Pine v6 availability:** Feasible (time tests), but pointless for scoring.
 - **Proxy limitations:** None specific; the windows are exact.
@@ -734,7 +734,7 @@ All clock times are New York local time (IANA `America/New_York`, DST-aware), as
 - **Classification:** C. Grade: moderate (null beyond trend; one preprint with public code, plus consistent sibling tests).
 - **Definition:** Each candle (day, session) runs accumulation, then a manipulation leg against the eventual direction (the Judas swing, measured from the midnight or session open), then distribution toward the opposing liquidity. The Judas leg must fail: rejection, then displacement back through short-term structure; if price holds beyond the swept level, it is a trending open, not a Judas [study:ict_time §1.7].
 - **Market mechanism:** Claimed: deliberate stop-running before the real move. Measured: the direction is explained by the daily trend, and delivery comes earlier than the model says.
-- **Mathematical implementation (Taylor's operationalisation):** Asia range 19:00-00:00 ET = accumulation; a London (02:00-05:00) 15-minute candle breaches it by at least δ before 04:00 (δ = 10 NQ points; robust over 5-20); a candle closes back inside before 05:00; bilateral breaches are excluded; outcome = the 16:00 close vs the Asia midpoint. K@ the close-back-inside bar. The scale-free APEX version sets δ = 0.15·A of the 15-minute chart; a ledger bit tags the day's AMD phase.
+- **Mathematical implementation:** Taylor's operationalisation: Asia range 19:00-00:00 ET = accumulation; a London (02:00-05:00) 15-minute candle breaches it by at least δ before 04:00 (δ = 10 NQ points; robust over 5-20); a candle closes back inside before 05:00; bilateral breaches are excluded; outcome = the 16:00 close vs the Asia midpoint. K@ the close-back-inside bar. The scale-free APEX version sets δ = 0.15·A of the 15-minute chart; a ledger bit tags the day's AMD phase.
 - **Required data:** 15-minute OHLC; NY time.
 - **Pine v6 availability:** Feasible (session tracking, as for killzones).
 - **Proxy limitations:** "Manipulation" intent is unobservable. Several parameter choices (window, δ, outcome) create forking paths.
@@ -794,3 +794,212 @@ All clock times are New York local time (IANA `America/New_York`, DST-aware), as
 - **Sources:** study: ict_time §1.4, §1.8-1.10, §1.15, E13, E23.
 
 ---
+
+## 4. Interactions and redundancy
+
+The rule throughout is that **one price region, one impulse and one underlying quantity count once**, whatever names they carry.
+
+### 4.1 Impulse lineage (the same move under several names)
+
+| Parent event | Objects it creates | Rule |
+|---|---|---|
+| A displacement leg (04) | One or more FVGs inside the leg; the OB at the leg origin (when the leg breaks structure) | All share one **impulse id**. Consecutive same-direction FVGs merge into one void zone. The OB and its leg FVGs are one impulse. |
+| An OB invalidated (body close through) | A breaker (polarity flipped) | The breaker **replaces** the OB. Never both live. |
+| An FVG invalidated | An iFVG (if the source gate passes) | The iFVG **replaces** the FVG. |
+| Two opposite FVGs overlapping | A BPR | A **tag** on the region. Never a candidate. |
+| An HTF FVG | Usually contains several chart FVGs | Merged by the region rule (overlap). |
+| A session break gap | GAP object (NDOG/NWOG/ORG) | An FVG pattern spanning the break is reclassified as GAP, not double-counted. |
+
+### 4.2 Cross-methodology overlap (measured) [R3a-T2]
+
+| Pair | Share of live objects overlapping (tolerance 0.10 ATR) | Consolidation |
+|---|---|---|
+| OB ∩ liquidity-pool band | 64-71% | The OB usually sits at or near the leg-low swing pool (the likely reason; not separately measured). The region is named by the pool (naming precedence); the OB is a reason code. |
+| Breaker ∩ any other object | 82-85% | Region member. The breaker prior applies only when the breaker owns the near edge. |
+| OB ∩ FVG | 39-43% (of OBs); FVG ∩ OB 30-36% (of FVGs) | Same impulse in most cases. One member. |
+| FVG ∩ pool band | 15-21% (0.0% at creation) | Region member. Pools near FVGs appear only after the gap forms. |
+| Anchors (PDH/PWH, opens, EQs) ∩ their own pools | by construction | Self-confluence excluded (calib_ml CAL-5). |
+| Raw objects / regions within 10 ATR | 1.97-2.07 | Ranking runs on regions. Candidate count is roughly halved. |
+
+### 4.3 The same quantity measured several ways
+
+| Underlying quantity | Names in this document and siblings | Count it once, in |
+|---|---|---|
+| Size of the creating move | FVG displacement attribute; 04 structural displacement; 10 momentum change; 09 volatility shock | 04 (event) → attribute here; never a vote |
+| Position within the leg | Premium/discount; retracement depth; OTE band; W-before-P race; distance to target | 04 pos / M17 geometry |
+| Time-of-day variance | Killzones; macros; Silver Bullet hours; weekday profiles; cash-open drive; session "true opens"; CBDR size rules | The time-of-day surface (09 / M20) |
+| Recency of a price | Midnight-open "magnet"; session opens; "fresh" zones | Distance and the reach model (recency enters through distance) |
+| N-day extremes | IPDA 20/40/60; 52-week; prior month/quarter | 03 F07 (one N-day buffer) |
+| Stops beyond an extreme | Old high/low; rejection-block wick; inducement level; EQ pool | 03 pool (one object) |
+
+### 4.4 Role separation (allowed reuse)
+
+- **Target vs barrier.** An untouched FVG can be a target (its own region) and, for a *farther* target on the same side, an opposing barrier in 03 F23. These are different questions about different candidates, so both uses are allowed. A target's own edge is never a barrier for itself (strict inequality).
+- **Target vs entry.** The side relative to price decides the role. Ahead of price a zone is a target candidate (M17); behind price it is an entry location (M19). A zone that contains price is neither: it is "in-zone" context.
+- **Destination vs reaction.** Reach (M17) and first-touch reaction (M19, RX protocol) are separate processes (spec §4.8). A zone may be a reasonable destination with no reaction edge, which is exactly what the evidence shows for FVGs and OBs.
+
+### 4.5 What reaches scoring from this document
+
+After consolidation, only four things from this document touch any score:
+1. **Region membership** → reason codes and the region's single geometric reach estimate (zero intrinsic weight).
+2. **The breaker prior** (0.90), applied once, when a breaker owns the region's near edge.
+3. **The opposing-region count** for 03 F23's path cost (small prior; ledger-guarded).
+4. **The time-of-day surface** (09 / M20), which replaces all fixed time rules.
+
+Everything else is a label, a display object or a ledger bit that must earn weight per chart through M21's gate.
+
+---
+
+## 5. Data requirements and assumptions
+
+| Feature group | Inputs | `request.*` calls | Knowable at | Cost per confirmed bar |
+|---|---|---|---|---|
+| Chart FVG, iFVG, void, BPR, CE | OHLC, ATR(14), ATR(200), timestamps | 0 | close of candle 3 / of the close-through bar | O(N_FVG ≤ 60) |
+| OB, breaker, mitigation block | OHLC, confirmed pivots (04) | 0 | BOS close / close-through | O(65) at a BOS; O(N_OB ≤ 30) |
+| HTF FVG | HTF OHLC | 1 (v2 already has it) | first chart bar after the HTF close | O(1) |
+| Opening gaps | Timestamps, prior-day range | 0 | the first bar after the break | O(1) |
+| Region de-duplication | All candidate bands | 0 | each confirmed bar | O(N log N), N ≤ 120 |
+| Killzones / sessions / anchors | Timestamps, `tz`; 30-minute intrabars on charts > 30m | 1 (`request.security_lower_tf`, "30") | bar open (membership); the window's last bar (ranges) | O(intrabars per bar ≤ 2 on 1H) |
+| Time-of-day surface / clock | OHLC, timestamps | 0 | each confirmed bar (learned from closed windows) | O(NB) |
+
+**Assumptions.**
+- **Price data only.** No feature here needs volume. The ICT "volume imbalance" uses no volume. No bid/ask, depth or aggressor data is assumed or synthesised.
+- **Clean bars.** Continuous-futures rolls are guarded (zones spanning a roll bar are void). Data holes start a new segment. GC 1h/1m in the study data interleaves two contract months and is excluded until repaired [E3 A.0; study:ict_pd §2.2].
+- **One session template per chart.** Session windows, daily ranges and HTF bars all depend on the symbol's session (ETH vs RTH). Zones and statistics are not comparable across templates.
+- **Platform limits.** 40 `request.*` calls per script (this document needs 2, one of which v2 already uses) [study:ict_time §4, limitations.md 206]; 500 boxes [docs: limitations.md:135]; 100,000 collection elements [docs: limitations.md:367]; 100K intrabars on non-professional plans [docs: limitations.md:263-269]; `max_bars_back` 5000 [study:smc_impl §1.14].
+- **Non-repainting.** All zone state changes happen inside `barstate.isconfirmed`. HTF reads use the `[1]` + `lookahead_on` idiom. Lower-TF arrays are consumed only on confirmed chart bars. Live (open-bar) values may appear only in tooltips, labelled provisional, and never in alerts.
+
+---
+
+## 6. Limitations and failure modes
+
+### 6.1 General
+- **The geometry is real, the intent is not observable.** Every zone is a pattern in bar extremes. No feature here can tell who traded, why, or whether orders remain. Labels must not say "institutional".
+- **Intrabar ordering.** On a bar that touches the near edge and closes beyond the far edge, the sequence is unknown. Same-bar CE reach occurs on 58-59% of FVG first touches [R3a-T4], so "CE held" is usually unverifiable on bars.
+- **Definitional forking paths.** Each concept has 2-5 published variants (OB candle choice, body vs range, breaker convention, iFVG trigger, killzone bounds, AMD parameters). Testing many variants and keeping the best is data snooping. Phase 6 must declare variant families in advance and correct across them (Holm or BY) [study:skeptic §2.2].
+- **Open-source look-ahead.** The `smartmoneyconcepts` swing and FVG flags still use future bars (`shift(-L)`, `shift(-1)`; PR #65 was reverted by #73 the same day); its liquidity grouping normalises on the whole dataset; its BOS/CHoCH pruning is hindsight; some public SMC scripts request HTF data with `lookahead_on` and no `[1]`; some backpaint labels [study:smc_impl §1.16]. Any external "SMC works" backtest must be checked against this list before it is cited.
+- **Feed dependence.** Two feeds of one FX pair produce different FVGs (Babayans [study:smc_impl E2, A only]).
+- **Statistical caveats of the evidence.** CME 1H covers 13 months of a bull market and CME 5m only 3 months. GC is excluded. The cash-open drive rests on one 60-day sample. Several vendor studies were re-fetched only by the skeptic's researcher B; MarketTrace, tradestar, fxbacktest and tradingstats were never re-opened.
+
+### 6.2 By asset class
+
+| Asset class | Specific failure modes | Mitigation |
+|---|---|---|
+| **Index / commodity futures** | Continuous-contract rolls create artificial gaps, FVGs and sweeps. The 17:00-18:00 ET halt creates an NDOG daily. ETH (23-hour) vs RTH templates give different daily FVGs, sessions and ORG visibility. Coarse ticks on ES make exact ties and 1-tick FVGs common. | Roll guard; GAP family for session breaks; size gate ≥ 0.15·A and ≥ 2τ; document the session template. |
+| **FX** | No central tape: feed-specific OHLC. Sunday-open gaps. 17:00 NY rollover widens spreads and prints spurious wicks. The WM/R fix moves from 11:00 to 12:00 ET in US/UK DST-mismatch weeks. Opens usually equal the previous close, so body-based patterns (volume imbalance) rarely exist. | GAP guard at the weekly open; London DST tracking; avoid body-gap concepts. |
+| **Equities** | On RTH-only charts every 09:30 gap can create a three-candle "FVG" across the overnight break. Earnings gaps dominate. Split/dividend adjustment shifts historical zone prices. Stock 1H bars align at 09:30, not :00 (session membership differs from futures). | Session-break guard (time gap inside the pattern → GAP); use adjusted data consistently. |
+| **ETFs** | As equities. Thin ETFs have wide spreads that create spurious gaps on low TFs. | A minimum-volume or minimum-tick sanity check before zones are created (a data-quality flag for M01). |
+| **Crypto spot** | 24/7: killzones are only loosely meaningful; no NDOG; weekend volatility is lower. Exchange-specific prints and wicks. Large weekend "CME gaps" on BTC tend to **continue** (43.5% fill vs 78.3% mirror for gaps > 1 ADR). | Session features off by default for crypto; GAP family off for crypto; key the clock to UTC funding times as a learned cell, not a rule. |
+| **Crypto perpetuals** | Liquidation cascades print long wicks that create FVGs and "sweeps" with no follow-through information. Mark vs last price differ; venues differ. Funding at 00/08/16 UTC adds periodic flow. | Treat liquidation-wick zones like any other (zero weight); prefer the venue the user trades. |
+
+### 6.3 Sessions, DST and timeframe
+- **Bar-open membership.** `time(timeframe.period, session, tz)` tests the bar's open only [docs: concepts/sessions.md:47]. On 1H futures charts a window starting at :30 begins at the next bar. The NY AM range is then wrong on 76% of days [study:ict_time §1.2].
+- **US/UK DST mismatch.** For about 4 weeks a year London windows fixed in NY time cover the hour before the London open. The NY-keyed clock smears too [study:ict_time G21].
+- **Chart timezone vs exchange timezone.** All time logic must use the `tz` input, never the chart's display timezone or UTC.
+- **Holidays and early closes** distort clock buckets and session ranges for that day.
+- **Very low timeframes (1m).** FVG counts of about 140+ per 1,000 bars and iFVG floods (268 per 1,000 bars on 6E 1m) [study:smc_impl E14]. Display caps and displacement gates are mandatory.
+- **High timeframes (D/W).** Samples are small (hundreds of zones per decade). Killzones and sessions do not apply. HTF-of-HTF requests may be invalid (v2's `f_tfSafe`).
+- **Charts > 1H** must not show killzone labels or apply killzone hysteresis [study:ict_time G20].
+
+---
+
+## 7. Recommendations for APEX (ranked, each mapped to a module)
+
+| Rank | Recommendation | Module(s) | Decision | Evidence basis |
+|---|---|---|---|---|
+| 1 | Build the **price-region object**: lineage ids, greedy merge (ε_m 0.10·A, W_max 1.5·A), one reach estimate per region, near-edge owner decides family modifiers, confluence count logged at zero weight, self-confluence excluded | M15 → M17, M25 | INCLUDE-CORE | [R3a-T2] raw/merged ≈ 2.0, 64% shared; E3 H4a overlap no gain; calib_ml confluence unsupported |
+| 2 | One **zone lifecycle** for all families with the **universal origin lockout** (3 bars and 1 ATR away; HTF included) and the **expiry rule** (fill / invalidation / ejection > 15·A^f / 500 native bars) | M07 | INCLUDE-CORE | [R3a-T3] median first touch 2 bars; untouched zones 11.8-15.0 ATR away by age 300; ict_pd §0.8 lockout bug |
+| 3 | Replace every fixed ICT time rule in scoring with the **time-of-day reach surface** (and the robust clock behind a per-chart scorecard); time-match the ledger baseline | M09, M12, M20, M21 | INCLUDE-CORE | ict_time §2.2 Brier +2.2 to +5.5%; E3 H6 time of day the only large factor (5m) |
+| 4 | **Exact session windows**: overlap membership, 30-minute exact bounds on 1H, London DST tracking, killzones only on charts ≤ 1H, London close window | M12 | INCLUDE-CORE | 76% of days wrong on 1H with bar-open membership; docs quote |
+| 5 | **FVG and HTF FVG as zero-weight candidates**; remove v2's quality and HTF density terms; quality kept as a clutter filter only; session-break and roll guards | M07, M17 | INCLUDE-CORE | ict_pd §2.2; E3 H4a not supported; quality never positive |
+| 6 | **Void merge** of consecutive same-direction FVGs | M07 | INCLUDE-CORE | 15-22% of FVGs in runs; no edge either way |
+| 7 | **CE / MT as attributes**, plus a Touch / CE / Full readout computed from the distance model | M07, M25 | INCLUDE-CORE | ict_pd §1.7 ladder at baseline |
+| 8 | Remove **killzone affinity** (`f_kzAff`) and **off-killzone hysteresis ×2**; use variance-based hysteresis | M17, M23 | EXCLUDE (affinity) | session take rates ±3 pp of the null; SKEP-6 |
+| 9 | **Breaker**: corrected ICT definition (BOS path + stop-run path, deduplicated), target prior 0.90, own ledger family | M07, M17, M21 | INCLUDE-OPTIONAL | −5 to −9 pp on 1H; v2 rule reproduces 11-24% of template breakers |
+| 10 | **iFVG**: displacement-gated source, width ≥ 0.25·A^f, same-bar merge, 150-bar watch, show last 2 per side, one alert per bar; zero weight | M07, M24, M25 | INCLUDE-OPTIONAL | retest 49-50%; 130-158 → 29-37 per 1,000 bars |
+| 11 | **Order block** (v2 variant, MT attribute), zero weight, labelled "last opposing candle before a BOS" | M07 | INCLUDE-OPTIONAL | reach −1.8 to +2.4 pp; Nordman 73.7% vs 73.7% |
+| 12 | **Opening gaps** (NDOG/NWOG, size-gated ≥ 0.10·PDR, full-fill target), futures and equities only; one object with 03's settlement/ORG proposals | M07, M12 | INCLUDE-OPTIONAL | +7.4 pp (z 2.2, n 188) large index gaps; conflicting all-gap barrier result |
+| 13 | **Display anchors**: midnight open and session opens (exact), off by default, zero weight | M12, M25 | INCLUDE-OPTIONAL | MO +0.27 ± 1.14 pp vs neighbours |
+| 14 | **Killzone label** in the HUD (≤ 1H) | M12, M25 | INCLUDE-OPTIONAL | descriptive only |
+| 15 | **IPDA 20/40/60 names** (tier ≤ PW), one shared N-day buffer | M04 (03 F07) | INCLUDE-OPTIONAL | ±0.8 pp vs random |
+| 16 | **Ledger bits and families**: FVG / OB / BRK / GAP families; DISP_HI, CONF_k, pz, IFVG-hold, IDM-taken, AMD phase, OTE; mitigation-block family; rejection-block near-miss; BPR tag | M21, M26 | RESEARCH-ONLY | each claim must earn weight per chart |
+| 17 | **Excluded from scoring and signals**: macros, Silver Bullet, AMD/Judas as a direction rule, quarterly theory, CBDR/Asian/Flout projections, daily/weekly profiles, first presented FVG, volume imbalance, implied FVG, propulsion block, PD-array ranking, the P/D zone filter, the inducement density term, quality as a weight, OTE as a target | — | EXCLUDE | null or contradicting tests; unfalsifiable forms |
+
+---
+
+## 8. Open questions and Phase 6 experiments
+
+### 8.1 Open questions for the architect
+1. **iFVG default display.** DOL v2's reference look shows dark-green iFVG boxes; spec §17 says FVG/OB drawings are off by default. Proposed resolution: off in APEX defaults, on in a "DOL v2 look" preset. The user should confirm.
+2. **OB variant.** Keep v2's ICT variant (last opposing candle at the leg low) unless ICT-E4 finds a variant with a reaction edge. Labels must state the variant.
+3. **Region width cap.** W_max = 1.5·A is a judgement. ICT-E7 reports the sensitivity for 1.0 / 1.5 / 2.0.
+4. **Lockout units.** Should a_lock be in A (v2) or in the horizon unit u_H (09)? The same question applies to ejection. Decide with 09.
+5. **HTF zone age.** Native-bar age (proposed) vs chart-bar age. Ejection by distance dominates in practice ([R3a-T3]).
+6. **Opening-gap sign conflict.** Size-gated futures gaps fill more than the clock baseline; all S&P cash gaps act as barriers against a mirror. ICT-E12 must use both baselines on the same sample.
+7. **Data.** GC needs a contract-calendar repair; CME history is short (13 months of 1H). The NQ 1-minute 2022-2025 file is the main independent sample for time tests.
+8. **x1_retail_schools.** That gap-lens report did not exist when this was written. Its tool outputs (Ichimoku, Murrey Math, Gann, Darvas, The Strat, TD Sequential) are outside this document's scope and are not cited.
+
+### 8.2 Pre-registered experiments
+
+Common design (unless stated):
+- **Data:** the E3 datasets (CME ES/NQ/YM/RTY/CL 1h Mar 2025-Apr 2026; BTC 1h 2016-2025; CME 5m Jan-Apr 2026; NQ 5m 2022-2025 from NQ 1-minute), plus NQ 1h 2022-2025, SPX/NDX daily 1999-2018 for the daily stratum, and GC only after repair.
+- **Split:** chronological 60/40 on trading days with embargo and purge (E3 A.0), plus a 3-fold expanding walk-forward as a robustness check.
+- **Inference:** calendar-block bootstrap CIs; Holm correction within each experiment's declared variant family.
+- **Baseline:** S(δ; H, s, b), the distance-matched, side-split, time-of-day-blocked random-level surface, fitted in-sample only.
+- **Reporting:** n, IS and OOS separately, per dataset signs.
+- Zones must be **armed** (lockout) before entering any reach test.
+
+| ID | Hypothesis | Outcome | Horizon | Baseline | Metric | Pass criterion |
+|---|---|---|---|---|---|---|
+| ICT-E1 | Armed, untouched FVG near edges are touched more often than a random level at the same distance and time of day | Near-edge touch (also CE and full fill) | H = 30 and 60 bars | S(δ; H, s, b) | Edge (pp) with CI; ΔBrier of adding is_FVG to the baseline logistic | OOS edge > 0 with CI excluding 0 on both 1h and 5m, same sign in ≥ 4 of 6 datasets, **and** OOS ΔBrier > 0 with CI excluding 0. Otherwise the FVG weight stays 0 (expected) |
+| ICT-E2 | At the first touch of an armed FVG (near edge, and separately CE), the zone-direction ±1·A\* race is won more often than at matched placebo zones | RX1 race; RX3 MFE/MAE at 1/3/12 bars; RX4 net R | 30 bars (race) | Placebo zones matched on size bin, polarity, arming distance, age at touch, time-of-day block; plus the unconditional race in the block | Race excess (pp); edge-ratio difference; net R per trade with 1 tick + commission per side | Race excess ≥ +2 pp with CI excluding 0 on both TFs OOS **and** net R > 0 after costs. Only then may M19 cite zone reaction as setup evidence |
+| ICT-E3 | Very large middle-candle FVGs (top tercile of g_mid) are reached *less* than bottom-tercile FVGs at the same distance | Near-edge touch | H = 30, 60 | S(δ) + distance | Top-minus-bottom edge (pp) | Difference < 0 with CI excluding 0 OOS on both TFs and same sign in ≥ 4 of 6 datasets → adopt the 0.95 prior; otherwise neutral |
+| ICT-E4 | Some OB definition variant (v2 last-opposite candle, range or body; leg-extreme candle with and without the 2·ATR200 exclusion; lowest-low candle of any colour) is reached or reacts better than baseline | Reach (as E1) and RX1 (as E2) | 30 / 60 bars | As E1 / E2 | Edge per variant; Holm across variants | Any variant with an OOS edge > 0 and CI excluding 0 on both TFs after Holm. Otherwise OB stays optional with zero weight |
+| ICT-E5 | Corrected-definition breakers (both paths) are reached less often than a random level once armed | Near-edge touch; RX1 retest | 30 / 60 bars | S(δ); placebo for RX1 | Edge (pp); shrunk OOS log-odds ratio | OOS edge < 0 with CI excluding 0 on 1h and not > 0 on 5m → keep a prior < 1, set to the shrunk OOS estimate, bounded 0.80-1.00. Otherwise prior 1.0 |
+| ICT-E6 | The first retest of a displacement-gated iFVG holds (race in the new polarity) more often than placebo | RX1 at the first retest | 30 bars | Placebo zones (as E2) | Hold-rate excess (pp) | Excess ≥ +2 pp with CI excluding 0 on both TFs OOS. Otherwise display/alert only (expected) |
+| ICT-E7 | Among regions at the same distance, regions with k ≥ 2 distinct impulses or families are touched more often than single-member regions. Mechanical arm: ranking on regions is non-inferior to ranking on raw objects | Near-edge touch of the region | H = 30, 60 | S(δ) + region width | Logistic coefficient on k (and k ≥ 2); OOS ΔBrier; candidate-count reduction; sensitivity to W_max 1.0/1.5/2.0 | Confluence: coefficient > 0 with CI excluding 0 OOS on both TFs **and** ΔBrier > 0 → a small learned weight is allowed. De-dup: ΔBrier (regions vs raw) lower CI bound > −1e-4 |
+| ICT-E8 | Bullish zones in discount (and bearish zones in premium) react more at first touch than the same polarity on the other side of EQ | RX1 by pz tag | 30 bars | Same-polarity zones in the opposite zone; placebo | Difference (pp) | Difference > 0 with CI excluding 0 OOS on both TFs for both polarities. Otherwise pz stays a label |
+| ICT-E9 | Continuation or reaction rate in the OTE band (r ∈ [0.62, 0.79]) exceeds a smooth fit of rate vs depth by more than equally wide placebo bands | Continuation to the weak extreme before the protected extreme; RX1 at entry into the band | Until resolution or 60 bars | Spline fit of rate vs depth; sliding placebo bands 0.40-0.95 | Bump index (observed/fitted) | OTE bump index above the 97.5th percentile of placebo bands on both TFs. Otherwise OTE stays a label (expected) |
+| ICT-E10 | RX1 at the first same-side zone beyond an inducement pivot is higher when the IDM was swept before the touch | RX1 | 30 bars | Same zones without a prior IDM sweep; placebo | Excess (pp) | Excess ≥ +2 pp with CI excluding 0 on both TFs OOS. Otherwise IDM stays a label of the internal pool |
+| ICT-E11 | Conditional on distance and time of day, zone age (log native age), freshness and "touched before" add no reach information, and S(δ) is calibrated for old zones | Near-edge touch | H = 30, 60 | S(δ) | ΔBrier per feature; reliability of S(δ) for age > 300 | If no feature passes (CI excluding 0 OOS on both TFs), keep the expiry rule (fill / invalidation / 15·A^f / 500 bars) and zero freshness weight. If zones older than a\* are reached less than S(δ) with CI excluding 0, set T_max = a\* |
+| ICT-E12 | Opening gaps ≥ 0.10·PDR fill to the pre-break close more often than (a) a clock-matched baseline and (b) a mirrored level at the same distance | Full fill | 24 1H bars; also 1 day | Clock baseline and mirror level | Edge (pp) vs each baseline, by gap direction | Index-futures edge > 0 with CI excluding 0 vs **both** baselines, IS and OOS. BTC weekend gaps reported as a separate stratum (expected negative). Otherwise the GAP family stays off |
+| ICT-E13 | Session pools are taken inside killzones more often than the time-of-day surface predicts (London on Asia, NY AM on London and PD, NY PM on NY AM), with the index Asia two-sided raid as a pre-specified separate cell | Pool trade-through inside the window | The killzone window | Time-of-day surface (clock-matched) | Residual (pp) with day-clustered CI | Residual ≥ +3 pp with CI excluding 0 in ≥ 3 of 4 index symbols and in both halves of the sample. Otherwise no affinity (expected) |
+| ICT-E14 | (H1) Macro windows and Silver Bullet hours show a sweep residual beyond the clock; (H2) the cash-open drive (09:20-09:59 starts) replicates on independent data | Prior 60-minute high/low traded in a 20-minute window | 20 minutes | Logistic clock model (distance in clock σ, symbol effects) | Residual (pp), day-clustered SE; Holm across 8 macro windows | H2: residual ≥ +5 pp with CI excluding 0 in each calendar year of NQ 1-minute 2022-2025. H1: pooled macro residual ≥ +3 pp with CI excluding 0 after Holm (expected fail) |
+| ICT-E15 | The AMD (London sweep of Asia, close back inside) signal adds directional information beyond the 20-EMA daily trend regime | 16:00 close vs the Asia midpoint; share of targets delivered before 09:40 | One session | Logistic on the trend regime only | ΔAUC and ΔBrier of adding AMD; the AMD coefficient | AMD coefficient CI excluding 0 **and** OOS ΔBrier > 0. Otherwise AMD stays excluded (expected, per Taylor 2026) |
+| ICT-E16 | The midnight open's RTH revisit rate exceeds that of neighbouring hourly opens at equal ADR distance | Revisit inside 09:30-16:00 | One RTH session | Anchors pooled by distance bin (anchor-neighbour design) | Excess (pp) | Excess ≥ +3 pp with CI excluding 0 on NQ 2022-2025 (exact 1-minute) and on ES. Otherwise MO stays a display anchor (expected) |
+
+---
+
+## 9. Sources
+
+### 9.1 Opened in this session
+- **Governing documents:** `dev-notes/brief/APEX_ULTIMATE_SPEC.md` (in full); `dev-notes/brief/APEX_INFINITY_SPEC.md` §6, §6.1-6.3, §21 module list, Agent 4 brief; `apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md` (module mapping); `dev-notes/HANDOFF.md`.
+- **Engine:** `scratchpad/brief/baseline_v2.pine` (frozen DOL Engine v2): lines 86-130, 131-138, 163, 196-199, 220-226, 585-603, 661-700, 783-797, 874-915, 936-976, 1560-1712, 1850-1895.
+- **Sibling atlas documents:** `apex/MARKET_KNOWLEDGE_BASE/03_liquidity_theory.md` (§1, F11, F12, F23); `04_market_structure.md` (§0-2, MSS, Structural displacement, Dealing range, Premium/discount).
+- **Study reports** (`scratchpad/brief/study/`): `ict_pd.final.md` (in full); `ict_time.final.md` (§0-§4 TIME-3); `smc_impl.final.md` (§0-§4 SMC-6/SMC-2); `ict_liq.final.md` (§0, §1.1-1.15, §2.2-2.4, §3, ICT-5); `competitors.final.md` (sections cited); `ict_struct.final.md` (§1.9-1.10, S10); `skeptic.final.md` (§2.1 claims ledger C1-C25, §2.2); `price_action.final.md` (§0.1-0.2); `calib_ml.final.md` (§B(b) pooled lifts, CAL-5).
+- **Team experiment:** `apex/research/experiments/E3_dol_hypotheses.md` (Part A design; Part B results B.0, B.4, B.5; Part E caveats). E6, E7 and E16 pre-registrations were checked: no results yet.
+- **Pine v6 docs mirror** (`scratchpad/docsrc/jabez4jc_pinescriptv6`): `concepts/sessions.md:47` (`time()` is a bar-open test); `concepts/repainting.md:189` (the `[1]` + `lookahead_on` idiom); `writing_scripts/limitations.md:135` (500 boxes/lines/labels), `:263-271` (intrabar limits), `:367` (100,000 collection elements).
+- **This document's mechanics test:** `scratchpad/r3a_tools/r3a_zones.py`; outputs `scratchpad/r3a_tools/out_NQ_1h.txt`, `out_ES_1h.txt`, `out_BTC_1h.txt`, `out_NQ_5m.txt` (combined in `out_r3a_zones_all.txt`). Data loader: `apex/validation/python/experiments/E2_signals/e2data.py`.
+- **Primary sources verified this session (abstracts, via the research paper index):**
+  - Taylor, V. (2026). *Evaluating the Predictive Validity of ICT's Accumulation-Manipulation-Distribution (AMD) Model on CME E-Mini NASDAQ-100 Futures.* arXiv 2610.35887.
+  - Vlasiuk, D., Smirnov, M. (2025). *Push-response anomalies in high-frequency S&P 500 price series.* arXiv 2511.06177.
+  - Mesfin, M. (2026). *Structural Limits of OHLCV-Based Intraday Momentum Signals in MNQ Futures: A Systematic Falsification Study.* arXiv 2605.04004.
+- **Attempted and blocked:** `www.nordman-algorithms.com` does not resolve from this session (outside the allowed network). It must be allowed in the session's network settings to re-verify directly. Its numbers are quoted as re-fetched by the skeptic study's researcher B.
+
+### 9.2 Verified by a study researcher (as stated in the report cited)
+- Nordman Algorithms (2026). *Do Fair Value Gaps Work?* and *Do Order Blocks Work?* (re-fetched by skeptic B) [study:skeptic C5, C8].
+- Trader Markus (2026). *Fair value gap: a test on 26 years of S&P 500* (re-fetched by skeptic B) [study:skeptic C5, C7].
+- Barot (2026). *Fair Value Gaps Work: Until You Try to Trade Them.* SSRN 7148099 (re-fetched by skeptic B) [study:skeptic C6].
+- Tangirala (2026). SSRN 7483658 (44 open-source SMC detectors; abstract re-fetched by skeptic B) [study:skeptic C23].
+- Mahadzva. SSRN 7430998 (sweep mechanisms predict continuation; abstract re-fetched by skeptic B) [study:skeptic C4].
+- Osler, C. (2000). *Support for Resistance.* FRBNY EPR 6(2); Osler (2003) J. Finance 58(5); Osler (2005) JIMF 24(2) [study:skeptic C1, C17].
+- George, T., Hwang, C.-Y. (2004). *The 52-Week High and Momentum Investing.* J. Finance 59(5) [study:ict_pd §2.6, via academic_sr].
+- Andersen & Bollerslev (1997/1998); Engle & Sokalska (2012); Dacorogna et al. (1993, JIMF); Ederington & Lee (1993, J. Finance); Gao, Han, Li & Zhou (2018, JFE); Driessen, Lin & Van Hemert (2013, Review of Finance); Lucca & Moench (2015); Boyarchenko, Larsen & Whelan (NY Fed SR917) [study:ict_time §2.1].
+- Batchelor & Ramyar (2006), Fibonacci ratios in DJIA trend lengths [study:price_action L1].
+- Garzarelli et al. (2014), *Scientific Reports* 4:4487; Chung & Bellotti (2021), arXiv 2101.07410 [study:smc_impl E4, E11].
+- Open-source code read by the smc_impl researcher: `smartmoneyconcepts` (joshyattridge, MIT; PR #65 reverted by #73); PyIndicators 0.22.0; PineTS and PyneCore pivot tie rules [study:smc_impl §1.15-1.16].
+- Open-source placebo-control statistics scripts on TradingView: "FVG Statistics with Placebo Control" and "Order Block Statistics: Real Win Rate vs Random Levels" [study:competitors §0, §1.5].
+- Silver Bullet GBB study and the 25,000-variant study (re-found by trade_mgmt B) [study:trade_mgmt P3].
+
+### 9.3 Reported by a study researcher A only (unverified)
+- MarketTrace (2026) BTC FVG statistics; tradestar Silver Bullet test; fxbacktest.app session and release statistics; tradingstats midnight-open and overnight-range statistics; Tradeify Fibonacci test; Babayans SSRN 7608245; ICT mentorship transcriptions and the LuxAlgo concept pages used for definitions (Quarter Sequence, innercircletrader.net). These are cited only with the "A only" or "unverified" tag above, and no recommendation rests on them alone.

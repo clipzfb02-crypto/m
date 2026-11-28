@@ -63,7 +63,8 @@ def rollclean(d, name, rel=0.004, win=31):
        `win`-bar median close is deleted, and a high/low beyond that band is clipped to the body. The off-contract
        prints are sparse there (< 10% of bars), so the median sits on the main contract.
     4. (R10 second pass) A calendar spread is nearly constant within a roll week, so a window is an episode only if
-       its jump sizes agree: median |size - median size| / median size < 0.15. Without this, a cluster of
+       the jump sizes within +-3 days of its centre date agree: median |size - median| / median < 0.15 (a 7-day span,
+       so the dispersion is not judged from 3 pairs). Without this, a cluster of
        heterogeneous overnight jumps in GC 1-min on 2026-03-31..04-07 (18-86 pts, inside GC's 5m OOS) was deleted
        as a "roll"; the January GC episode (+-33.5 to 38 pts) and the YM/RTY episodes pass the check."""
     O = d["open"].values.astype(float); C = d["close"].values.astype(float)
@@ -81,7 +82,8 @@ def rollclean(d, name, rel=0.004, win=31):
     for dd in cnt:
         win_days = [(pd.Timestamp(dd) + k * one).date() for k in (-1, 0, 1)]
         if sum(cnt.get(x, 0) for x in win_days) >= 3:
-            sz = np.concatenate([size_by_day.get(x, []) for x in win_days])
+            wide = [(pd.Timestamp(dd) + k * one).date() for k in range(-3, 4)]
+            sz = np.concatenate([size_by_day.get(x, []) for x in wide])
             med = np.median(sz)
             if np.median(np.abs(sz - med)) / med < 0.15:
                 heavy.update(win_days)

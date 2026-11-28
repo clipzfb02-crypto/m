@@ -71,7 +71,20 @@ Read this first if you are a new session picking up the work. Everything needed 
     - Neutral (zero weight, reason codes only): level type and hierarchy, age, freshness, touches, sweeps, HTF alignment, FVG as a target, prior-day labels.
     - Reversal vs continuation comes from geometry only.
     - Probability label only once ECE <= 0.05 and >= 200 resolved targets; otherwise "Draw Score".
-  - **E4 regime/calibration:** done (see its report).
+  - **E3 R10-verified, with corrections:**
+    - The opposing-FVG barrier effect is BTC-only, so it becomes a reason code by default.
+    - Volatility regime is significant OOS except on CME 1h (provisional).
+    - Under dependence-robust FDR only "session on 5m" survives.
+    - The compact coefficients are IS-fitted with OOS-checked skill.
+  - **E4 regime/calibration (R10-verified, with corrections):**
+    - Volatility regime = percentile rank of ATR14 over 500 bars (TOD-deseasonalised intraday), hysteresis Hys-B: COMPRESSED <=15 / exit >35, EXPANDED >=85 / exit <65, dwell 10.
+    - Feed the continuous percentile into the maths, not the 3-state label. Bollinger-bandwidth regime rejected.
+    - Probability engine: one empirical first-passage surface in units of sqrt(ATR14*ATR100), fitted offline per asset class. Regime rows optional.
+    - The R10 T1 test shows on 5m most of the state information is time-of-day seasonality.
+    - On-chart: ship the prior, learn only a shrunk per-bucket observed-minus-expected shift (m=50, 7 buckets, cohort-delayed). NO online isotonic or binned recalibration (it lost 48/48).
+    - Minimum-n for a learned %: >=150 per bucket, >=500 distinct bars, ECE <=6 pp over >=1000 outcomes; otherwise "Draw Score".
+    - No compression-breakout bonus. Trend/range labels are display-only: their stability equals window mechanics, so momentum vs mean-reversion logic must not switch on them.
+  - KB expansion resumed as `w4kgjrgn4`.
   - **Atlas docs written:** 03, 04, 09, 10, 11, 12, 14, 15 (red-team reviews pending).
 - **APEX next steps:**
   1. When Parts A and B finish:
