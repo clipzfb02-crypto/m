@@ -393,7 +393,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Direction split (post-hoc, T2b): OD ▲ +6.0 ± 2.8 (n 67), OD ▼ +6.3 ± 3.4 (n 67). The NQ 2022-25 up-drift does not explain it.
   - All directional types pooled: +3.3 ± 1.5 pp (n 465).
   - **Replication, CME-R** (ES+NQ+YM+RTY, 45 days, day-clustered): OD −5.4 ± 7.0 pp (n 28); OTD −2.6 ± 5.1 (n 66); ORR +1.9 ± 4.3 (n 42); all directional −1.8 ± 3.6 (n 136). Underpowered, but the point estimates disagree.
-  - Multiple testing: about 13 primary cells (3 types × 3 outcomes + 4 pooled/location cells) plus 2 T3 cells. The OD race (z ≈ 2.8) would not survive Bonferroni at 15 tests (p ≈ 0.08).
+  - Multiple testing: about 13 primary cells (3 types × 3 outcomes + 4 pooled/location cells) plus 2 T3 cells. The OD race (z ≈ 2.8, two-sided p ≈ 0.005) would not survive Bonferroni at 15 tests (adjusted p ≈ 0.07).
 - **APEX recommendation:** **RESEARCH-ONLY** (AMT-X1 must pass on held-out data first). Then **INCLUDE-OPTIONAL** as a context label with per-chart ledger rows, never a weight. Redundancy:
   - the open type is a function of the A-period path, which the opening range (03 F03) and the first-30-minute return (intraday momentum) also summarise;
   - the open-retest outcome is the gap/ORG object's question (PA-2 / ICTPD-6).
@@ -469,7 +469,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Required data:** OHLCV with real volume; 1-minute or 5-minute intrabars.
 - **Pine v6 availability:**
   - `request.security_lower_tf` returns arrays of all intrabars per chart bar. Up to 100K intrabars on non-professional plans (Expert 125K, Ultimate 200K) [docs: `writing_scripts/limitations.md` §Intrabars].
-  - At 1-minute intrabars, 100K covers about 72 CME ETH days, or about 256 RTH-only sessions if only RTH bars are processed. Older bars get empty arrays, so the profile is **not available over most of a long history**. A data-availability flag (Data Integrity, M01) must mark profile features as missing there, and the ledger must not count them.
+  - At 1-minute intrabars, 100K covers about 72 CME ETH days (23 h × 60 min per day), or about 256 sessions on a chart set to RTH only (390 min per day). Older bars get empty arrays, so the profile is **not available over most of a long history**. A data-availability flag (Data Integrity, M01) must mark profile features as missing there, and the ledger must not count them.
   - The 500 ms per-bar loop limit [docs] is met by the difference array: O(intrabars) per bar plus O(rows) per profile read.
   - `request.footprint()` (exact per-bar volume rows with VA) is Premium/Ultimate-only with one call per script [docs], so it is unsuitable for a universal indicator. At most an optional "exact rows" mode with a fallback.
 - **Proxy limitations:** An allocation assumption: uniform spreading cannot know whether a bar's volume traded at its high or its low. Back-adjusted continuous futures shift price levels at rolls. Fidelity [R3b-T1] (mechanics; reference built from the same trades; errors are aggregation loss only):
