@@ -186,7 +186,8 @@ bool   showInv   = input.bool(false, "Show Invalidation + R:R", group = G_DOL)
 bool   showReach = input.bool(false, "Show Reach Bands", group = G_DOL,
   tooltip = "Empirical median / 80th-percentile excursion over the PoT horizon for this symbol.")
 bool   showPool  = input.bool(false, "Show Candidate Pool", group = G_DOL)
-int    extBars   = input.int(20, "Right Extension (bars)", minval = 2, maxval = 100, group = G_DOL, display = display.none)
+int    extBars   = input.int(20, "Right Extension (bars)", minval = 2, maxval = 100, group = G_DOL, display = display.none,
+  tooltip = "How far the target zone, the iFVG zones and the Target / PoT label extend past the last candle. If the label is off-screen, scroll the chart left or increase the chart's right margin.")
 string hudSize   = input.string("Normal", "HUD (Terminal style)", options = ["Compact", "Normal", "Large"], group = G_DOL, display = display.none, active = uiStyle == "Terminal")
 
 // ── Probability of Touch ──────────────────────────────────────────────────────
@@ -580,6 +581,10 @@ f_tfLabel(string tf) =>
 f_tfSafe(simple string tf) =>
     timeframe.in_seconds() > timeframe.in_seconds(tf) ? timeframe.period : tf
 
+// Clean-style target name, shared by the chart label and the alerts: MTF pools carry their real timeframe (4H BSL, D BEFVG)
+f_tgtName(int kind, int src) =>
+    src == 1 or src == 2 ? f_tfLabel(src == 2 ? f_tfSafe(tfH) : f_tfSafe(tfS)) + " " + f_shortName(kind, 0) : f_shortName(kind, src)
+
 // True on a confirmed chart bar that closes together with the current bar of `tf`:
 // both close at the same time, or the next chart bar opens a new `tf` bar. A failed
 // check (na timestamps, holiday schedule) returns false. The time calls run on every
@@ -629,9 +634,9 @@ f_kzAff(int k, int src) =>
 f_cell(table t, int c, int r, string txt, color tc, color bg) =>
     table.cell(t, c, r, txt, text_color = tc, bgcolor = bg, text_halign = text.align_left, text_size = size.small, text_font_family = font.family_monospace)
 
-// Clean-style table cell: centred, small, default font
+// Clean-style table cell: centred, small, bold, default font (matches the reference table weight)
 f_cellC(table t, int c, int r, string txt, color tc, color bg) =>
-    table.cell(t, c, r, txt, text_color = tc, bgcolor = bg, text_halign = text.align_center, text_size = size.small)
+    table.cell(t, c, r, txt, text_color = tc, bgcolor = bg, text_halign = text.align_center, text_size = size.small, text_formatting = text.format_bold)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // LEVEL METHODS
@@ -1625,7 +1630,7 @@ string sweepMsg = ""
 if liveSweep
     liveId   := activeLv.id
     sweptPx  := activeLv.price
-    sweepMsg := "DOL Target Swept ▸ " + f_levelName(activeLv.kind, activeLv.src) + " @ " + str.tostring(activeLv.price, format.mintick) + " · " + syminfo.ticker + " " + timeframe.period
+    sweepMsg := "DOL Target Swept ▸ " + (clean ? f_tgtName(activeLv.kind, activeLv.src) : f_levelName(activeLv.kind, activeLv.src)) + " @ " + str.tostring(activeLv.price, format.mintick) + " · " + syminfo.ticker + " " + timeframe.period
 // a sweep alert only follows a target that was announced (the PoT filter may have held it back);
 // read before the engine runs, which can announce the replacement on this same bar
 bool sweepAlert = liveSweep and liveId == lastAnnId
@@ -1734,12 +1739,17 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                     color ic  = nd == 1 ? (icl ? #00B478 : cIBull) : cIBear
                     // an inversion that mostly overlaps a live same-direction iFVG widens that
                     // zone instead of stacking a second translucent box on top of it
-                    Zone mz = na
-                    for q in ifvgs
+                    int mzI = -1
+                    for [qi, q] in ifvgs
                         float ov = math.min(z.top, q.top) - math.max(z.bottom, q.bottom)
                         if q.dir == nd and ov >= 0.5 * math.min(z.top - z.bottom, q.top - q.bottom)
-                            mz := q
+                            mzI := qi
                             break
+                    // the refreshed zone takes the newest slot, so the Max Active cap evicts stale zones first
+                    Zone mz = na
+                    if mzI >= 0
+                        mz := ifvgs.remove(mzI)
+                        ifvgs.push(mz)
                     if not na(mz)
                         mz.top        := math.max(mz.top, z.top)
                         mz.bottom     := math.min(mz.bottom, z.bottom)
@@ -2193,12 +2203,12 @@ if barstate.isconfirmed and not na(atr) and atr > 0
             curSide := pool.get(curI).side
         // a counter-draw DOL is only evicted once the draw side clears minScore by the
         // hysteresis; a NEW counter-draw target is only chosen when no draw-side level qualifies
-        bool  useCtr  = aI < 0 or aS < minScore
+        bool  useCtr  = aI < 0 or aS <= 0.0 or aS < minScore
         bool  ctrHold = curI >= 0 and dirSide != 0 and curSide != dirSide and aS < minScore + hyst
         int   bI      = useCtr ? gI : aI
         float bS      = useCtr ? gS : aS
         bool curElig = curI >= 0 and (useCtr or ctrHold or dirSide == 0 or curSide == dirSide)
-        bool curOk   = curElig and curS >= minScore - hyst
+        bool curOk   = curElig and curS > 0.0 and curS >= minScore - hyst
         int  bId     = -1
         int  bSide   = 0
         if bI >= 0
@@ -2212,15 +2222,23 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         int pick = -1
         if curOk and not (leads and challN >= 2)
             pick := curI
-        else if bI >= 0 and bS >= minScore
+        else if bI >= 0 and bS > 0.0 and bS >= minScore
             pick := bI
         // a target dropped by a draw flip is still in the pool and can be re-selected:
-        // it leaves no ghost (the trail marks swept / ejected targets only)
+        // it leaves no ghost. One dropped because price ran out of range (score zeroed in
+        // step 17, before the pool would eject it) is the trail's "ejected" case
+        if showGhost and curI >= 0 and pick != curI and pool.get(curI).distance(close) / atrE > 1.1 * maxATR
+            Level gone = pool.get(curI)
+            f_ghost(gone, "⊘ EJECTED", ghostB, ghostL, ghostMax, gone.side == 1 ? cAbove : cBelow, cGhost)
         int pickId = -1
         activeLv := na
         if pick >= 0
             activeLv := pool.get(pick)
             pickId   := activeLv.id
+        else
+            // no DOL on this bar: the next target is announced even when it is the same
+            // level coming back (from out of range, or an HTF FVG leaving the parking list)
+            lastAnnId := -1
         activeCtr := not na(activeLv) and dirSide != 0 and activeLv.side != dirSide
         if pickId != activeId
             newDolEvent := pickId >= 0 and pickId != lastAnnId
@@ -2272,7 +2290,7 @@ if annNow
 // ALERTS
 // ═══════════════════════════════════════════════════════════════════════════════
 if annNow
-    alert("New DOL Target Active ▸ " + f_levelName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(activeLv.price, format.mintick) +
+    alert("New DOL Target Active ▸ " + (clean ? f_tgtName(activeLv.kind, activeLv.src) : f_levelName(activeLv.kind, activeLv.src)) + (activeLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(activeLv.price, format.mintick) +
       " (zone " + str.tostring(activeLv.bottom, format.mintick) + " – " + str.tostring(activeLv.top, format.mintick) + ") · PoT " + str.tostring(activePoT * 100.0, "0.0") +
       "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
 if newIfvgEvent
@@ -2427,8 +2445,7 @@ if barstate.islast
             dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = coreC, width = 1))
             dLn.push(line.new(bar_index, close, xR, activeLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
             // MTF pools carry their real timeframe (4H BSL, D BEFVG) instead of STF / HTF
-            string tfL = activeLv.src == 2 ? f_tfLabel(f_tfSafe(tfH)) : f_tfLabel(f_tfSafe(tfS))
-            string tNm = activeLv.src == 1 or activeLv.src == 2 ? tfL + " " + f_shortName(activeLv.kind, 0) : f_shortName(activeLv.kind, activeLv.src)
+            string tNm = f_tgtName(activeLv.kind, activeLv.src)
             string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, "0.0") + "%")
             dLb.push(label.new(xR, activeLv.price, tTx,
               style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
