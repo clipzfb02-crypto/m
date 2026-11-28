@@ -7,9 +7,28 @@ Deliverables:
 - `apex/validation/python/test_apexstats.py`: the unit tests.
 - `apex/validation/python/experiments/E5_statslib/`: the real-data smoke test and the test runner. Outputs go to `out/`, which is git-ignored.
 
-Status of this document: **PRE-REGISTRATION WRITTEN BEFORE ANY CODE WAS RUN.** The results sections below were added after the runs. No definition, tolerance or pass criterion in section 1 was changed after seeing results. Any later change is listed in section 6 with both versions.
+Status of this document: **COMPLETE.**
+- Sections 1.1-1.5 were written before any code was run.
+- Section 1.6 was written before any of its tests were run.
+- Sections 2-8 report the results.
+- No definition, tolerance or pass criterion was changed after seeing results. Every change is listed in section 6, with both versions.
 
-Resume note: the earlier, interrupted attempt left no `apexstats.py`, no test file and no report, so this is a fresh build. I checked `apex/validation/python/`, `apex/research/experiments/` and the scratchpad on 2026-11-28 06:12 UTC.
+**Bottom line.**
+- 54 of 54 unit tests pass (run 4, section 2), and so do the real-data smoke checks S1 and S2 (section 3).
+- The DSR and PBO references were re-checked against the primary PDFs this session (section 5).
+- The code review found three edge-case defects (F1-F3). They are fixed and covered by regression tests. No experiment imports `apexstats` yet, so no published number is affected.
+- Two statistical caveats matter for every user (section 7):
+  - The block bootstrap is anti-conservative at n ≈ 500 with strong autocorrelation (95% CI coverage 0.92; test size 0.10 at nominal 0.05).
+  - First-passage hit rates over overlapping windows have design effects of 4-28 on real NQ/ES 1h data, so iid Wilson CIs on them are far too narrow.
+
+Resume history:
+1. The first attempt was interrupted before writing anything (checked 2026-11-28 06:12 UTC).
+2. The second attempt (06:12-06:37 UTC) wrote sections 1.1-1.5, the library, T1-T26, and the smoke script, and ran them (runs 1 and 2). It was interrupted before writing any results.
+3. This session (third attempt, from ~20:15 UTC) did the following:
+   - re-ran the unchanged suite (run 3, byte-identical values);
+   - reviewed every function and fixed F1-F3;
+   - added 12 tests (pre-registered in 1.6), then ran run 4 and smoke run 2;
+   - ran one exploratory study (section 2.4) and wrote sections 2-8.
 
 ---
 
@@ -118,5 +137,39 @@ Before running anything, I checked each criterion against its expected sampling 
 - **S2 cost reference:** section 1.4 quoted E12's rounded table values: NQ 3.65 ticks / $18.25 and ES 2.46 ticks / $30.75.
   - The exact E12 BASE model gives NQ 1.5 + 2·0.5 + 2·2.88/5 = 3.652 ticks = 0.913 pt = $18.26, and ES 1.0 + 2·0.5 + 2·2.88/12.5 = 2.4608 ticks = 0.6152 pt = $30.76.
   - S2 checks equality with the exact model value, not the rounded one.
+
+### 1.6 Post-resume additions (pre-registered 2026-11-28 ~20:20 UTC, BEFORE any of them was run)
+The second resume of this assignment (this session) started from the draft above. Runs 1 and 2 of T1-T26 and the smoke run had happened, but the results were never written up.
+
+What I did before adding anything:
+- Re-read every function of `apexstats.py`.
+- Re-ran the unchanged suite (run 3, section 2.1).
+- Re-checked the two primary sources (section 5).
+
+The code review found three defects that no pre-registered test exercised. It also found 13 public functions with no direct test, against the brief's "test every function". The fixes and the new tests are pre-registered here. **T1-T26 are not changed in any way.**
+
+Code-review defects (found by reading the code, not by a test):
+- **F1 `backtest`:** an ABSOLUTE target already reached at the entry open (long `target <= open[e]`, short `target >= open[e]`) was filled at the target price. That books a gross LOSS labelled "target". A resting limit order fills at the open, so the fix is an immediate exit at `open[e]`: gross 0, reason "target", limit exit cost. This mirrors the existing rule for an absolute stop already breached at the entry open.
+- **F2 `backtest`:** a trade that exits at its own entry open (F1, or the absolute-stop rule) took MFE/MAE from the whole range of bar e, although the position was closed at the open. The fix sets both to 0.
+- **F3 `_assign_bins` (`strategy="quantile"`):** with constant forecasts there is one unique quantile edge, so every bin id became -1 and `brier_decomposition`/`reliability_table` crashed in `bincount`. The fix puts everything in one bin.
+
+New tests (pass criteria fixed now; seeds in the test file):
+
+| ID | Function(s) | Test | Pass criterion |
+|---|---|---|---|
+| T22h | `backtest` (F1, F2) | long: open[e] = 100, absolute target 99.5. Short mirror: absolute target 100.5 | exit_bar = e, exit_price = 100, reason "target", gross 0, cost = market + limit side, MFE = MAE = 0; exact |
+| T10b | `reliability_table`, `brier_decomposition` (F3) | constant p with `strategy="quantile"` | runs; one bin; identity residual ≤ 1e-12 |
+| T27 | `binomial_test` | k = 7, n = 10, p0 = 0.5 | two-sided 352/1024 = 0.34375, greater 176/1024 = 0.171875, less 968/1024 = 0.9453125; abs diff ≤ 1e-12 |
+| T28 | `moving_block_bootstrap_indices` | n = 1000, b = 7 | every block contiguous with no wrap; all starts in [0, n−b]; exact |
+| T29 | `bootstrap_mean_test` | (a) mu0 = sample mean; (b) size at 5% on AR(1) φ = 0.5, n = 500, 400 replications, B = 499 | (a) p = 1 exactly; (b) stationary (auto block) rejection in [0.02, 0.11]; iid rejection ≥ 0.15 (theory ≈ 0.26 from the variance ratio 3) |
+| T30 | `hac_mean_test` | identity with `newey_west_lrv`; vs statsmodels OLS on a constant (HAC, maxlags 5, `use_correction=False`) of x − mu0 | identity ≤ 1e-12; rel diff of t ≤ 1e-10 |
+| T31 | `andrews_lags` | (a) equals floor(1.1447 (α n)^{1/3}) with α from the hand-computed lag-1 autocorrelation; (b) AR(1) φ = 0.5, n = 10,000 vs the population value floor(1.1447 (α(0.5) n)^{1/3}) = 29 | (a) exact; (b) within ±2 lags (the sampling SD is ≈ 0.6 lags) |
+| T32 | `brier_skill_score` | BSS(p, y, ref = p) = 0; BSS(y, y, ref) = 1; vs climatology (scalar in-sample base rate) on rounded forecasts, BSS = (RES − REL)/UNC from `brier_decomposition(strategy="unique")` | abs diff ≤ 1e-12 |
+| T33 | `sharpe_se` | MC SD of SR̂ over 20,000 replications at T = 1000: (a) normal returns, SR 0.1; (b) Exp(1) − 1 + 0.1 (skew 2, raw kurtosis 9, SR 0.1) | rel error < 3% for each |
+| T34 | `psr_from_returns`, `sample_skew_kurt` | identity with `probabilistic_sharpe_ratio` and scipy moments; normal sample n = 10^6 | identity ≤ 1e-12; skew within 0.02 of 0 and raw kurtosis within 0.03 of 3 |
+| T35 | `max_drawdown`, `trade_summary` | equity [1,3,2,5,1,4] gives 4; [−2, 1] gives 2 (the curve starts at 0); empty gives 0. Hand trade log net [2, −1, 3, −2]: win rate 0.5, profit factor 5/3, mean 0.5, Wilson CI = `wilson_ci(2, 4)` | exact |
+| T36 | `backtest_df` | the same trades as `backtest` on arrays; entry_time = ts[entry_bar] | exact |
+
+Variants: T22h and T10b are the regression tests for F1-F3, and the other ten are the new direct tests (T27-T36). Each is run once with the criteria above. Any failure is reported, as in section 1.3.
 
 ---

@@ -1,4 +1,8 @@
 # Data QC (structure only: timestamps, gaps, jumps). Not outcome analysis.
+# R10 note: the "open-gap > 4 ATR" / jump-and-back rule below catches GC's interleaved contract months but MISSES
+# interleaving with a smaller spread (YM/RTY Jun+Sep 2025 on 1h; YM/RTY Mar 2026 on 1min). Use r10/r10_rollscan.py
+# (jump > 1.5x median TR on 1h, > 3x on 1min, reversed within 3 bars) for the finer scan; its windows are in
+# r10/r10lib.py ROLL_BAD. Excluding them changed no E3 verdict (see the report's R10 section).
 import sys, glob, numpy as np, pandas as pd
 ST = "/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/brief/study/"
 CME = ST + "amt_data/cme/"

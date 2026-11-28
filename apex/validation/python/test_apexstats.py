@@ -850,3 +850,192 @@ def test_T26_atr_wilder_loop():
     d = float(np.nanmax(np.abs(a - ref)))
     record("T26", max_abs_diff=d)
     assert d <= 1e-9
+
+
+# =============================================================================================================
+# Post-resume additions: pre-registered in E5_statslib.md section 1.6 BEFORE they were run.
+# T22h and T10b are regression tests for code-review fixes F1-F3. T27-T36 test functions that had no direct test.
+# =============================================================================================================
+def test_T22h_absolute_target_reached_at_entry_open():
+    o = [100.0, 100.0, 100.0, 100.0]
+    h = [100.5, 101.0, 101.0, 101.0]
+    lo = [99.5, 99.0, 99.0, 99.0]
+    c = [100.0, 100.0, 100.0, 100.0]
+    tgt = np.full(4, np.nan)
+    tgt[0] = 99.5  # long target below the entry open of 100
+    r = ax.backtest(o, h, lo, c, np.array([1, 0, 0, 0]), NQ, target_price=tgt)
+    t = r.trades.iloc[0]
+    assert (t.entry_bar, t.exit_bar, t.exit_price, t.exit_reason, t.gross_pts) == (1, 1, 100.0, "target", 0.0)
+    assert abs(t.cost_pts - (MKT + LIM)) < 1e-12 and t.mfe_pts == 0.0 and t.mae_pts == 0.0
+    tgt[0] = 100.5  # short target above the entry open
+    r2 = ax.backtest(o, h, lo, c, np.array([-1, 0, 0, 0]), NQ, target_price=tgt)
+    t2 = r2.trades.iloc[0]
+    assert (t2.exit_bar, t2.exit_price, t2.exit_reason, t2.gross_pts) == (1, 100.0, "target", 0.0)
+    assert abs(t2.cost_pts - (MKT + LIM)) < 1e-12 and t2.mfe_pts == 0.0 and t2.mae_pts == 0.0
+    # the existing absolute-stop-at-open rule now also reports zero excursions (F2)
+    sp = np.full(4, np.nan)
+    sp[0] = 100.5  # long stop above the entry open
+    t3 = ax.backtest(o, h, lo, c, np.array([1, 0, 0, 0]), NQ, stop_price=sp).trades.iloc[0]
+    assert (t3.exit_bar, t3.exit_price, t3.exit_reason, t3.mfe_pts, t3.mae_pts) == (1, 100.0, "stop", 0.0, 0.0)
+    assert abs(r.equity[-1] - r.trades.net_ccy.sum()) < 1e-9
+    record("T22h", long_exit=float(t.exit_price), short_exit=float(t2.exit_price), cost=float(t.cost_pts))
+
+
+def test_T10b_quantile_bins_constant_forecast():
+    rng = np.random.default_rng(101)
+    y = (rng.random(500) < 0.3).astype(float)
+    p = np.full(500, 0.3)
+    t = ax.reliability_table(p, y, 10, "quantile")
+    d = ax.brier_decomposition(p, y, 10, "quantile")
+    e = ax.expected_calibration_error(p, y, 10, "quantile")
+    record("T10b", n_bins=len(t), residual=d["identity_residual"], ece=e["ece"])
+    assert len(t) == 1 and int(t.n.iloc[0]) == 500 and d["n_bins_used"] == 1
+    assert abs(d["identity_residual"]) <= 1e-12
+
+
+def test_T27_binomial_test_exact():
+    two = ax.binomial_test(7, 10, 0.5)
+    gt = ax.binomial_test(7, 10, 0.5, "greater")
+    lt = ax.binomial_test(7, 10, 0.5, "less")
+    record("T27", two_sided=two, greater=gt, less=lt)
+    assert abs(two - 352 / 1024) <= 1e-12 and abs(gt - 176 / 1024) <= 1e-12 and abs(lt - 968 / 1024) <= 1e-12
+
+
+def test_T28_moving_block_indices():
+    n, b = 1000, 7
+    idx = ax.moving_block_bootstrap_indices(n, b, 200, rng=28)
+    assert idx.shape == (200, n)
+    ok = True
+    for j in range(0, n, b):
+        w = min(b, n - j)
+        blk = idx[:, j:j + w]
+        ok &= bool(np.all(blk == blk[:, [0]] + np.arange(w)))  # contiguous, no modulo wrap
+        ok &= bool(np.all((blk[:, 0] >= 0) & (blk[:, 0] <= n - b)))
+    record("T28", contiguous_no_wrap=ok, max_index=int(idx.max()))
+    assert ok and idx.max() <= n - 1
+
+
+def test_T29_bootstrap_mean_test():
+    rng = np.random.default_rng(29)
+    x = ar1(300, 0.5, rng) + 0.2
+    r = ax.bootstrap_mean_test(x, mu0=float(x.mean()), n_boot=499, rng=1)
+    assert r["p_value"] == 1.0
+    reps, n, B = 400, 500, 499
+    rej = {"stationary": 0, "iid": 0}
+    for _ in range(reps):
+        x = ar1(n, 0.5, rng)
+        for m in rej:
+            rej[m] += ax.bootstrap_mean_test(x, 0.0, n_boot=B, method=m, rng=rng)["p_value"] <= 0.05
+    size = {m: rej[m] / reps for m in rej}
+    record("T29", size_stationary=size["stationary"], size_iid=size["iid"], reps=reps, n=n, B=B,
+           mc_se=math.sqrt(0.05 * 0.95 / reps))
+    assert 0.02 <= size["stationary"] <= 0.11
+    assert size["iid"] >= 0.15
+
+
+@pytest.mark.skipif(not HAVE_SM, reason="statsmodels missing")
+def test_T30_hac_mean_test():
+    rng = np.random.default_rng(30)
+    x = ar1(800, 0.4, rng) + 0.05
+    mu0, L = 0.02, 5
+    r = ax.hac_mean_test(x, mu0, lags=L)
+    manual = (x.mean() - mu0) / math.sqrt(ax.newey_west_lrv(x, L) / x.size)
+    res = sm.OLS(x - mu0, np.ones_like(x)).fit(cov_type="HAC", cov_kwds={"maxlags": L, "use_correction": False})
+    rel = abs(r["t"] - float(res.tvalues[0])) / abs(float(res.tvalues[0]))
+    record("T30", t=r["t"], manual=manual, statsmodels_t=float(res.tvalues[0]), rel_diff=rel)
+    assert abs(r["t"] - manual) <= 1e-12
+    assert rel <= 1e-10
+
+
+def test_T31_andrews_lags():
+    rng = np.random.default_rng(31)
+    x = ar1(10_000, 0.5, rng)
+    a = x - x.mean()
+    rho = float(np.dot(a[1:], a[:-1]) / np.dot(a, a))
+    alpha = 4 * rho ** 2 / ((1 - rho) ** 2 * (1 + rho) ** 2)
+    manual = int(math.floor(1.1447 * (alpha * x.size) ** (1 / 3)))
+    got = ax.andrews_lags(x)
+    pop_alpha = 4 * 0.25 / ((0.5 ** 2) * (1.5 ** 2))
+    pop = int(math.floor(1.1447 * (pop_alpha * x.size) ** (1 / 3)))
+    record("T31", lags=got, manual=manual, population=pop, sample_rho=rho)
+    assert got == manual
+    assert pop == 29 and abs(got - pop) <= 2
+
+
+def test_T32_brier_skill_score():
+    rng = np.random.default_rng(32)
+    p = np.round(rng.random(4000), 1)
+    y = (rng.random(4000) < np.clip(0.1 + 0.8 * p, 0, 1)).astype(float)
+    assert abs(ax.brier_skill_score(p, y, p)) <= 1e-12
+    assert abs(ax.brier_skill_score(y, y, 0.5) - 1.0) <= 1e-12
+    bss = ax.brier_skill_score(p, y, float(y.mean()))
+    d = ax.brier_decomposition(p, y, strategy="unique")
+    ident = (d["resolution"] - d["reliability"]) / d["uncertainty"]
+    record("T32", bss=bss, murphy_identity=ident, abs_diff=abs(bss - ident))
+    assert abs(bss - ident) <= 1e-12
+
+
+def _mc_sr_sd(gen, reps, T, rng):
+    out = []
+    done = 0
+    while done < reps:
+        b = min(2000, reps - done)
+        X = gen(rng, (b, T))
+        out.append(X.mean(1) / X.std(1, ddof=1))
+        done += b
+    return float(np.concatenate(out).std(ddof=1))
+
+
+def test_T33_sharpe_se_mc():
+    rng = np.random.default_rng(33)
+    reps, T, sr = 20_000, 1000, 0.1
+    sd_norm = _mc_sr_sd(lambda g, s: sr + g.standard_normal(s), reps, T, rng)
+    sd_exp = _mc_sr_sd(lambda g, s: g.exponential(1.0, s) - 1.0 + sr, reps, T, rng)
+    f_norm = ax.sharpe_se(sr, T, 0.0, 3.0)
+    f_exp = ax.sharpe_se(sr, T, 2.0, 9.0)
+    e_n, e_e = abs(f_norm - sd_norm) / sd_norm, abs(f_exp - sd_exp) / sd_exp
+    record("T33", normal={"mc_sd": sd_norm, "formula": f_norm, "rel_err": e_n},
+           exponential={"mc_sd": sd_exp, "formula": f_exp, "rel_err": e_e}, reps=reps, T=T)
+    assert e_n < 0.03 and e_e < 0.03
+
+
+def test_T34_psr_from_returns_and_moments():
+    rng = np.random.default_rng(34)
+    r = rng.exponential(1.0, 2000) - 0.9
+    out = ax.psr_from_returns(r, 0.02)
+    sk = float(stats.skew(r, bias=True))
+    ku = float(stats.kurtosis(r, fisher=False, bias=True))
+    ref = ax.probabilistic_sharpe_ratio(r.mean() / r.std(ddof=1), r.size, sk, ku, 0.02)
+    assert abs(out["psr"] - ref) <= 1e-12 and abs(out["skew"] - sk) <= 1e-12 and abs(out["kurt"] - ku) <= 1e-12
+    s, k = ax.sample_skew_kurt(rng.standard_normal(1_000_000))
+    record("T34", psr=out["psr"], normal_skew=s, normal_kurt=k)
+    assert abs(s) <= 0.02 and abs(k - 3.0) <= 0.03
+
+
+def test_T35_drawdown_and_trade_summary():
+    assert ax.max_drawdown([1, 3, 2, 5, 1, 4]) == 4.0
+    assert ax.max_drawdown([-2, 1]) == 2.0
+    assert ax.max_drawdown([]) == 0.0
+    net = np.array([2.0, -1.0, 3.0, -2.0])
+    tr = pd.DataFrame({"net_pts": net, "gross_pts": net + 0.5, "cost_pts": 0.5, "net_ccy": net * 20, "side": [1, -1, 1, 1],
+                       "bars_held": [3, 3, 3, 3], "exit_reason": ["horizon"] * 4})
+    s = ax.trade_summary(tr, np.cumsum(net * 20))
+    record("T35", win_rate=s["win_rate"], profit_factor=s["profit_factor"], mdd=s["max_drawdown_ccy"])
+    assert s["n"] == 4 and s["win_rate"] == 0.5 and abs(s["profit_factor"] - 5 / 3) < 1e-15
+    assert s["mean_net_pts"] == 0.5 and s["win_ci"] == ax.wilson_ci(2, 4)
+    assert s["n_long"] == 3 and s["n_short"] == 1 and s["max_drawdown_ccy"] == 40.0
+
+
+def test_T36_backtest_df():
+    rng = np.random.default_rng(36)
+    n = 300
+    c = 100 + np.cumsum(rng.standard_normal(n))
+    o = np.concatenate([[100], c[:-1]])
+    df = pd.DataFrame({"ts": pd.date_range("2025-01-01", periods=n, freq="h"), "open": o,
+                       "high": np.maximum(o, c) + 0.5, "low": np.minimum(o, c) - 0.5, "close": c})
+    sig = np.where(rng.random(n) < 0.1, 1, 0)
+    a = ax.backtest(df.open.values, df.high.values, df.low.values, df.close.values, sig, NQ, horizon=5)
+    b = ax.backtest_df(df, sig, NQ, horizon=5)
+    pd.testing.assert_frame_equal(a.trades, b.trades.drop(columns=["entry_time", "exit_time"]))
+    assert np.all(b.trades.entry_time.values == df.ts.values[b.trades.entry_bar.values])
+    record("T36", trades=len(b.trades))

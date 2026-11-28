@@ -54,6 +54,11 @@ Read this first if you are a new session picking up the work. Everything needed 
 - 2026-11-28 ~06:50 UTC: every run hit the 5-hour limit again (reset 10:50). At 20:13 UTC the user said "Try again". Resumed:
   - part A `we7ay1hlj`, part B `wm3r9x1vn`, overhaul `wxl10l140` (only fix:final was left), empirical-A `w2l8eq04c`, empirical-B `wk5336n0x`.
   - Still to resume: KB expansion `wf_9cb39709-38b`, empirical-F `wf_eb0e7df7-4f5`, empirical-C/D/E.
+- 2026-11-28 20:30 UTC: the DOL v2 OVERHAUL IS COMPLETE (commit 48fb4d3).
+  - 46 verified fixes, 20 dropped with reasons; final-review fixes applied.
+  - Validator: 0 errors, 2 intentional warnings. The pynescript parse of the final file is running.
+  - `indicators/dol_engine.pine` (2665+ lines) is now the preserved core APEX evolves from.
+  - Empirical-F resumed as `w6qyy9c1y`.
 - **KEY RESULTS SO FAR (these drive the architecture):**
   - **E1 forecast paths:** clean null. 0 of 99 pre-registered tests beat the zero-drift random walk out of sample.
     - Regression extrapolation, momentum and the DOL target bridge make the path WORSE. State drift overfits.

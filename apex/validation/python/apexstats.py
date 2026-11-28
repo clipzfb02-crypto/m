@@ -603,6 +603,8 @@ def _assign_bins(p: np.ndarray, bins, strategy: str):
     if strategy == "quantile":
         nb = int(bins)
         edges = np.unique(np.quantile(p, np.linspace(0, 1, nb + 1)))
+        if edges.size < 2:  # constant forecasts: one bin (E5 fix F3; it used to give bin id -1 and crash)
+            return np.zeros(p.size, dtype=int), np.array([edges[0], edges[0]]) if edges.size else np.array([0.0, 1.0])
         ids = np.clip(np.searchsorted(edges, p, side="right") - 1, 0, len(edges) - 2)
         return ids, edges
     raise ValueError(f"unknown strategy {strategy!r}")
@@ -1289,6 +1291,8 @@ def backtest(open_, high, low, close, signal, spec: InstrumentSpec, horizon: int
       - Gap-through: if a bar (after e) opens beyond the stop, the fill is that open (worse). If it opens
         beyond the target, the fill is that open (better).
       - If an absolute stop is already breached at the entry open, the trade exits immediately at that open.
+        If an absolute target is already reached at the entry open, it also exits at that open (reason
+        'target', limit cost): a resting limit fills at the open. In both cases MFE = MAE = 0.
       - If both are inside the same bar's range and neither gapped, the bar order is unknown.
         ``same_bar='stop_first'`` (the conservative default) or 'target_first'.
     - Fixed horizon H: the position is held for H bars (e .. e+H-1) and exits at market at open[e+H].
@@ -1349,9 +1353,14 @@ def backtest(open_, high, low, close, signal, spec: InstrumentSpec, horizon: int
         exit_bar = None
         exit_price = np.nan
         reason = None
-        # an absolute stop already breached at the entry open
+        at_entry_open = False
+        # An absolute stop already breached at the entry open exits at that open (stop first: conservative).
+        # An absolute target already reached at the entry open also exits at that open: a resting limit order
+        # fills at the open, not at the worse target price (E5 fix F1).
         if np.isfinite(sp) and side * (entry - sp) <= 0:
-            exit_bar, exit_price, reason = e, entry, "stop"
+            exit_bar, exit_price, reason, at_entry_open = e, entry, "stop", True
+        elif np.isfinite(tp) and side * (entry - tp) >= 0:
+            exit_bar, exit_price, reason, at_entry_open = e, entry, "target", True
         else:
             seg = slice(e, last + 1)
             hh, ll, oo = h[seg], lo[seg], o[seg]
@@ -1392,7 +1401,9 @@ def backtest(open_, high, low, close, signal, spec: InstrumentSpec, horizon: int
         last_exposed = exit_bar - 1 if reason == "horizon" else exit_bar
         xh = h[e:last_exposed + 1]
         xl = lo[e:last_exposed + 1]
-        if side > 0:
+        if at_entry_open:
+            mfe = mae = 0.0  # closed at the entry open: no exposure to bar e's range (E5 fix F2)
+        elif side > 0:
             mfe, mae = float(xh.max() - entry), float(entry - xl.min())
         else:
             mfe, mae = float(entry - xl.min()), float(xh.max() - entry)

@@ -237,7 +237,7 @@ pre-registered pass rule mechanically.
 | H2 confirmed sweep-and-reclaim → reversal | **No** | R3 edge +1.2 pp (1h OOS, CI +0.2/+2.3) but −1.0 pp (5m OOS, CI −1.9/−0.2). R3 − W = +0.55 / −0.10 pp. Min Holm p = 0.11. The raw reversal gap (R3 30% vs wick-only 19%) is entirely geometry. |
 | H3 proximity × HTF structure alignment | **No** | ΔBrier +0.26 (1h) and −1.87 (5m), both CIs include 0. Aligned-vs-counter coefficient −0.009 (1h, p = 0.90) and +0.064 (5m, p = 0.34). |
 | H4a FVG as target (isolated, beyond structure) | **No** | Edge vs random level +1.4 pp (1h OOS, CI −0.6/+3.2) and −1.7 pp (5m OOS, CI −3.4/−0.1). IS was −1.5 / −0.9 pp. |
-| H4b opposing untouched FVGs as path barriers | **No** (coefficient yes, skill no) | 1h coefficient −0.105 per FVG (p = 0.0014, Holm 0.003). It survives the touched-FVG control and has the same sign in an OOS refit. OOS ΔBrier +0.58 [−3.42, +4.51]. 5m coefficient −0.028 (p = 0.32). |
+| H4b opposing untouched FVGs as path barriers | **No** (pooled 1h coefficient yes, BTC only; skill no) | 1h coefficient −0.105 per FVG (p = 0.0014, Holm 0.003; week-clustered p = 0.010). It survives the touched-FVG control and has the same sign in an OOS refit. **R10: it comes entirely from BTC. CME-only 1h is +0.053 (p = 0.36).** OOS ΔBrier +0.58 [−3.42, +4.51]. 5m coefficient −0.028 (p = 0.32). |
 | H5 lifecycle: repeated touches | **No** | Touch counts add no OOS skill (ΔBrier −0.16 / −0.27). Break-after-touch rates are flat in k (73-88% where n ≥ 16), and the signs flip between IS and OOS. Touches ≥ 3 are rare (n = 20 / 16 IS). |
 | H6 ranking factors beyond distance + volatility | **No factor passes on both TFs** | Only session (time of day) is large, and only on 5m (+55.7, ΔAUC +0.018, Holm p < 1e-4); on 1h it is +0.98 (p = 0.039, Holm 0.63). On 5m, lvr² (+4.3) and stack (+2.1) are positive while their 1h signs are wrong. Kind, age and freshness slightly HURT on 1h. |
 
@@ -356,6 +356,8 @@ bar (trading day for 1h charts, clock hour for 5m), using L = R = 2 HTF pivots. 
 | 5m | 60 | 68,852 (53.0%) | 45,128 (52.2%) | **−1.87 [−4.26, +0.45]**, p = 0.12 | −0.0008 [−0.0016, +0.0000] | +0.064 (0.067, 0.34) | 52.6% (d̄ 3.33) vs 51.8% (d̄ 3.50) |
 
 - **Raw gap vs distance.** The raw aligned-vs-counter gap of +3.1 pp on 1h is explained by distance and side: aligned targets are closer, and with a mostly bullish bias they are mostly upside targets. Once distance is in the model, alignment carries nothing.
+  - *R10:* the i.i.d. Wilson CIs printed for these raw rates in `models_results_*.txt` are about 6× too narrow for overlapping rows. For aligned on 1h, Wilson gives [58.96, 59.85]% and a 4-day calendar block gives [56.39, 62.27]%.
+  - The raw gap is therefore not significant on its own. The report does not rely on those Wilson CIs.
 - **Literal parametrisation (reference = "no bias"; Part C D5).**
   - 1h: aligned +0.468 (p = 0.027), counter +0.477 (p = 0.021).
   - 5m: −1.38 and −1.45.
@@ -403,7 +405,12 @@ edge lies between price and the target. In IS, 31% (1h) and 38% (5m) of rows hav
 | 1h | **−0.105 (0.033, 0.0014)**, Holm 0.003 | −0.099 (p = 0.003); touched −0.023 (p = 0.0002) | −0.090 (0.022) | +0.58 [−3.42, +4.51] | +0.0004 [−0.0008, +0.0016] |
 | 5m | −0.028 (0.028, 0.32) | −0.024 (p = 0.38) | −0.037 (0.30) | +0.37 [−0.78, +1.57] | +0.0001 [−0.0003, +0.0006] |
 
-- On 1h the barrier effect is a real, replicated coefficient. Near p ≈ 0.55 it is about −2.5 pp per opposing FVG, in line with the study's −2 to −3 pp.
+- On pooled 1h the barrier coefficient is significant. Near p ≈ 0.55 it is about −2.5 pp per opposing FVG, in line with the study's −2 to −3 pp.
+  - *R10 correction:* the pooled 1h rows are 78% BTC, and the coefficient comes from BTC alone.
+    - BTC-only: IS −0.179 (p = 4e-6); OOS refit −0.094 (date-clustered p = 0.033, week-clustered p = 0.088).
+    - CME-only 1h: IS +0.053 (p = 0.36), OOS refit −0.077 (p = 0.37). Every CME dataset alone is between −0.02 and +0.07.
+    - With week clusters the pooled p is 0.010; a 20-day-block refit bootstrap gives [−0.189, −0.030].
+    - So the effect is real on BTC 1h, and nothing supports it on CME index or energy futures. "Replicated" applied only to BTC.
 - It is too small, and too collinear with distance (more FVGs lie in longer paths), to add measurable OOS skill. On 5m it is not significant.
 - **H4b: not supported** under the pre-registered rule (both TFs, OOS skill). A direction-consistent weak effect exists on 1h.
 
@@ -443,6 +450,11 @@ Rows are pools plus FVGs. The calendar-date bootstrap uses 2,000 reps for Brier 
 **References first:**
 - BASE vs per-dataset IS climatology: Brier skill **+17.3%** (1h, ΔAUC +0.229) and **+14.5%** (5m, ΔAUC +0.207).
 - BASE vs a distance-only spline: ΔBrier **+59.8 [+33.1, +84.9]** (1h, BSS 2.9%, ΔAUC +0.017) and **+31.5 [+20.7, +41.8]** (5m, BSS 1.5%, ΔAUC +0.011). The volatility regime (lvr) is the second real factor.
+  - *R10 check:* adding lvr is what produces this gain. Distance + lvr vs distance alone gives +57.8 (1h) and +31.2 (5m). Dataset intercepts and side add about 0.
+  - Within data groups, OOS ΔBrier of BASE vs BASE without lvr:
+    - 5m: NQL +30.1 [+20.7, +40.3] and CME 5m +34.7 [+6.4, +62.0].
+    - 1h: BTC +77.0 [+58.9, +95.5], but CME 1h only +16.3 [−33.9, +57.2] (not significant on ~13 months of data).
+  - The CME 1h IS coefficient (−1.52, se 0.24) has the same sign and size. The lvr factor is established on 5m and on BTC 1h; on CME 1h it is plausible but not yet confirmed OOS.
   - The lvr coefficient is −1.36 (1h) and −0.55 (5m). When ATR14 is high relative to ATR100, a target a given number of ATR14 away is reached LESS often, because volatility mean-reverts.
 - BASE OOS AUC: 0.742 (1h) and 0.719 (5m).
 
@@ -468,6 +480,11 @@ Rows are pools plus FVGs. The calendar-date bootstrap uses 2,000 reps for Brier 
 - Prior sweeps: 1h −0.086 (p = 0.007) and 5m +0.063 (p = 0.04). Opposite signs.
 - Stack: 1h +0.097 (p = 0.001), against the "intermediate pools block" story.
 - Session on 5m: London +1.18, NY +0.54 vs Asia (logit). This is the intraday volatility clock: a 60-bar (5 h) window that starts in London or early NY contains the NY open, so an ATR14-scaled distance understates the coming range.
+- *R10 robustness of these IS coefficients* (`out/r10/r10_coefs*.txt`):
+  - Coarser clusters do not change the pooled conclusions. Under date, week and 20-day clusters, 1h PD, prior sweeps and stack keep p ≤ 0.01, and the 5m SES/PD/PW coefficients keep p ≤ 0.02.
+  - On 1h, refit on CME rows only (no BTC), none is significant: PD −0.051 (p = 0.46), prior sweeps −0.160 (p = 0.07), stack +0.102 (p = 0.19). The 1h IS coefficients above describe BTC.
+  - On 5m, the level-type signs (SES +, PD −, PW −) appear in both NQL and CME 5m. PD is reached less often than BASE predicts OOS in both groups: NQL 40.9% vs 46.3% (n = 1,369), CME 39.6% vs 48.5% (n = 472).
+  - The 5m prior-sweeps coefficient is fragile (week-clustered p = 0.052).
 
 **Stability and calibration:**
 - ALL vs BASE per dataset is mixed on 1h: CL +38 and YM +27 are significant; RTY −19, NQ −8, ES −4 and BTC −3 are not.
@@ -535,6 +552,10 @@ At lvr = +0.3, the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
   - H6 5m stack (q = 0.044);
   - H6 1h kind (q = 0.044, wrong sign: it hurts).
 - Each of these is significant on one timeframe only. Every pre-registered pass rule requires both timeframes, or both a coefficient and OOS skill, so **no hypothesis passes**.
+- *R10 sensitivity* (`out/r10/r10_blocks.txt`): I recomputed the BH list with week-clustered SEs for the H4b coefficient (p 0.0014 → 0.010) and 10-day calendar blocks for the 22 H6 tests.
+  - Only **H6 5m session** stays below q = 0.05.
+  - 5m lvr² (p = 0.0034) and 5m stack (p = 0.0041) move to q = 0.060. The 1h H4b coefficient (p = 0.010) and 1h kind (p = 0.013) move to q = 0.111.
+  - Their effects are still there; they are marginal under the dependence correction. No verdict depends on them.
 - Variants actually computed (descriptive, outside the primary families):
   - H1: 2 TFs × 2 decision points × 3 outcomes × (pooled + ≤ 6 datasets) × IS/OOS, plus 8 time-matched cells.
   - H2: 2 TFs × 2 penetration rules × 5 classes × IS/OOS × (pooled + ≤ 6 datasets), plus R3 − W and 2 bias splits per cell.
@@ -575,10 +596,13 @@ At lvr = +0.3, the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
 
 ## Part D · Design implications for APEX (Draw Score and target-reach model)
 
-1. **Draw Score core = distance in ATR (monotone, concave in ln d) plus the volatility regime.** Weights that are
-   justified by out-of-sample evidence:
+1. **Draw Score core = distance in ATR (monotone, concave in ln d) plus the volatility regime.** The weights below are
+   fitted in-sample (pooled compact fit, B.7), and their out-of-sample skill was checked. They are not themselves
+   out-of-sample estimates (R10 wording correction):
    - distance: strongly negative, curved in ln d (b1 ≈ −1.0, b2 ≈ −0.17 to −0.26);
-   - lvr = ln(ATR14/ATR100): negative, −1.3 on 1h and −0.6 on 5m;
+   - lvr = ln(ATR14/ATR100): negative, −1.3 on 1h and −0.6 on 5m.
+     - The 1h value is ~78% BTC.
+     - On CME 1h the IS coefficient is similar (−1.5), but its OOS gain was not significant (R10, B.6). Treat the CME 1h weight as provisional until more data confirm it.
    - on intraday charts with horizons that cross session boundaries: a **time-of-day volatility clock** (5m ΔAUC +0.018).
 
    The clock and lvr change the probability level of all candidates together; they do not reorder targets at one bar.
@@ -593,9 +617,11 @@ At lvr = +0.3, the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
    - the "prior-day extreme" label;
    - side. The +0.11 on 1h is sample drift (BTC/indices bull market) and must not be hard-coded.
 
-   The opposing-untouched-FVG barrier count has a replicated negative coefficient on 1h (about −2.5 pp per FVG) but no
-   OOS skill. At most it may enter with a tiny weight (logit −0.1 per FVG, capped at 2), and only on ≥ 1h charts, or be
-   shown as a reason code.
+   The opposing-untouched-FVG barrier count has a negative coefficient on pooled 1h (about −2.5 pp per FVG) but no
+   OOS skill.
+   - *R10 correction:* that coefficient comes from BTC 1h only. On CME 1h it is +0.05 (p = 0.36), and on 5m −0.03 (p = 0.32).
+   - Default: a reason code only (zero weight).
+   - A tiny weight (logit −0.1 per FVG, capped at 2) is defensible only for crypto on ≥ 1h charts.
 3. **Destination vs reversal (spec 4.8).**
    - A sweep, a sweep-and-reclaim (R0/R3) and reclaim + MSS earn **no reversal credit** beyond the race geometry. The
      post-event probability of reaching the opposite pool before a new extreme is what a random path does at the same
@@ -634,6 +660,15 @@ At lvr = +0.3, the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
   - HTF pivots L = R = 2 on day/hour bars;
   - session boundaries ASIA [18, 02), LON [02, 08), NY [08, 18) ET.
 - **Continuous-contract rolls** in the CME clone can create artificial sweeps. Segments are cut only on > 80 h holes; the index QC showed few > 4 ATR open gaps, and GC was excluded.
+  - *R10:* the > 4 ATR QC misses interleaved contract months whose spread is smaller. A finer scan (`r10/r10_rollscan.py`: open jump > 1.5× median TR on 1h, > 3× on 1min, reversed within 3 bars) finds:
+    - YM and RTY 1h: Jun 6-12 and Aug 29-Sep 12 2025 (IS);
+    - ES 1h: Sep 3 2025;
+    - YM and RTY 1min: Mar 15-18 2026, single minutes printed about 300 YM points / 16 RTY points below the market (the Jun-Mar spread), inside the 5m OOS window. RTY also has an event on Apr 3 2026.
+    - The CL 1min hits are 1-4-tick noise, not rolls.
+  - Excluding these windows changes no verdict:
+    - H1 changes by ≤ 0.35 pp;
+    - H2 changes by ≤ 0.06 pp pooled; YM 5m R3 goes from +3.3 to +3.8;
+    - the H4b 1h coefficient goes from −0.105 to −0.112.
 - **H1 race horizon** is 2 days; the 5m H1 sample is small (111-324 resolved OOS).
 - **No trading costs apply.** These are outcome-prediction tests, not strategies.
 - **Not run:**
@@ -641,6 +676,11 @@ At lvr = +0.3, the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
   - monthly levels;
   - order-block targets;
   - walk-forward with more than one split (a single chronological 60/40 split was used).
+    - *R10* re-ran H1/H2 with a 50/50 split; no verdict changes.
+    - One cell moves: 1h R3 − W becomes +0.81 [+0.24, +1.38], excluding 0. H2 still fails, because 5m R3 stays negative (−1.50 [−2.34, −0.76]).
+- **Pooled splits are chronological per dataset, not globally** (R10).
+  - Pooled 5m IS contains CME rows from Jan-Mar 2026, while NQL OOS is Oct 2024-Dec 2025. Pooled 1h IS contains CME 2025, while BTC OOS is 2021-2025.
+  - Refits within one data group (BTC, CME 1h, NQL, CME 5m) keep the lvr result on 5m and BTC, and the session result on 5m (NQL +54.7, CME 5m +60.5).
 
 ## Part F · Reproduction
 

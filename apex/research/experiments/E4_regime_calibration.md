@@ -562,3 +562,23 @@ python3 summarize.py; python3 summarize_r4.py                    # out/summary.t
 ```
 
 Total run time is about 15 minutes on one core (`nice -n 10`). The Holm-adjusted tables and the full per-model metrics are in `out/summary.txt` and `out/summary_r4.txt`.
+
+---
+
+## Red-team verification (R10)
+
+Verifier: R10 red team, second pass (2026-11-28). An earlier R10 pass was interrupted. It left inline "R10 correction/addition" notes in sections 0-6, three `r10_*` scripts, a roll-clean option (`E4_ROLLCLEAN=1`) and a period-cluster bootstrap in `r4_online.py` that had never been run. Its section was never written. This pass treats that work as unverified, re-checks it, and completes it.
+
+### R10.0 Pre-registration of the extension test (written 2026-11-28 20:19 UTC, before it was run)
+
+The existing outputs suggested the test: on 5m, the time-of-day-deseasonalised state carries almost no absolute-range information (R²(Ya) 0.017 vs 0.071 for raw ATR), and in R2 the clock-only model P1b is as good as regime + clock (P2). That makes it a confirmatory check of a hypothesis generated from the data, and it is labelled as such.
+
+- **T1 hypothesis.** On intraday CME, the OOS information that the Hys-A ATR14- and RV20-percentile states carry about the absolute next-H range Ya = log(range_H/ATR100_t) is mostly time-of-day seasonality, not a volatility regime.
+- **Models**, fitted IS per symbol exactly as in R1 (same splits, purge, validity mask):
+  - M_S: the R1 state-mean model.
+  - M_T: the IS mean of Ya per time-of-day bucket (NY clock; 30-minute buckets on 5m, 60-minute buckets on 1h).
+  - M_TS: additive OLS on IS, Ya ~ TOD-bucket dummies + state dummies.
+- **Metrics:** OOS R² vs the pooled IS mean for M_S, M_T and M_TS, and the incremental R²_inc = 1 − MSE(M_TS)/MSE(M_T), with the R1 day-block bootstrap (2,000 replicates).
+- **Cells:** families 1h and 5m × H ∈ {20, 60} × definitions {ATR14-pct (primary, the state section 6 recommends), RV20-pct}, Hys-A. That is 8 cells, with Holm over the 8 R²_inc tests.
+- **Decision rule:** the "regime-borne information" reading of R1 survives in a cell if R²_inc > 0 with its CI excluding 0 and Holm < 0.05. If instead R²(M_T) ≥ R²(M_S) and the R²_inc CI includes 0, the cell's Ya information is called seasonal.
+- **No-lookahead:** TOD buckets are known at t; all coefficients are IS only.
