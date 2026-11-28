@@ -8,11 +8,12 @@ Author role: R7, multi-timeframe and intermarket specialist. Spec coverage: APEX
 - **[study: key §x]** is a number from a combined study report (`brief/study/<key>.final.md`), replicated by that study's researcher B unless stated otherwise.
 - **[docs: file:line]** quotes the official Pine v6 manual mirror `docsrc/jabez4jc_pinescriptv6/`. **[community-docs]** is the unofficial mirror `docsrc/mmmy_pine-script-doc-v6/`; it contains errors (section 6.2) and is never used as an authority.
 - **[atlas: NN]** points to a sibling document in `apex/MARKET_KNOWLEDGE_BASE/`.
-- **[unverified]** means I could not open the source in this session and no study report verified it. Web search was unavailable in this session (credits exhausted), so external literature that the studies did not verify is marked this way.
+- **[unverified]** means I could not open the source in this session and no study report verified it. Web search was unavailable to the first pass of this document (credits exhausted) and was not used in the revision, so external literature that the studies did not verify is marked this way.
 - Line numbers in the DOL Engine refer to the frozen copy `brief/baseline_v2.pine`.
 
 **Datasets used by R7-T2 and R7-T3**
 - CME futures 1-hour bars (UTC): ES, NQ, YM, RTY (2025-03-21 → 2026-04-15, about 6,270 bars each) and CL (2025-06-01 → 2026-04-15, 4,521 bars). GC 1H is excluded because its file splices contract months (study: smt_inter §1.5; atlas 09).
+- BTC 1-hour bars (UTC, `brief/study/classic_tools/btc_1h.csv`), 2019-01-01 → 2025-01-07, used by T2b only. Crypto trades 24/7, so D = the UTC day and 4H = UTC 4-hour blocks.
 - Sessions are split at gaps longer than 1 hour (the CME daily halt and weekends). Each session has a median of 23 bars and starts at 22:00 UTC in this mostly-CDT sample (`out_r7_sessions.txt`). D bars are sessions; 4H bars are 4-bar blocks from the session open.
 
 **Module map.** I reuse R5's IDs from atlas 11 (M0 DATA, M1 NORM, M2 REGIME, M3 BIAS, M4 DOL, M5 SETUP, M6 FQ, M7 FCST, M8 CAL, M9 RISK, M10 INTER, MV harness) and add **M11 MTF** for the higher-timeframe engine (APEX ∞ Module 13). The architect may rename it.

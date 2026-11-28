@@ -3,7 +3,7 @@
 **Author role:** R8, forecasting and probability calibration (mathematical forecasting engineer).
 **Covers:** APEX ULTIMATE spec §14 (forecasting and forward projection engine). Also linked to §13 F (Forecast Quality Score), §15 (probability), §17 (clean chart), §18 (forecast alerts), §19.1 (repainting), §20 and §25. It also answers the APEX ∞ additions that touch forecasting: §16 (forecasting theory, horizons 5-120, six target definitions, invalidation), §23.1 (path requirements) and §28.4 (forecast metrics).
 **Status:** research knowledge base (Phase 3). No production code was edited.
-**Revision:** first complete version, 2026-11-28. No partial draft of this file existed when this pass started. The E1 experiment report (same role, written earlier) was re-read in full and is the main evidence base. Two new exploratory checks were run in this pass (§0.2).
+**Revision:** 2 (resume pass), 2026-11-28. The first complete version was written before a usage-limit interruption. In the resume pass every number was re-checked against the E1 report, the E4 report and the R8 check outputs (`r8_tools/out/*.json`), the synthetic check was re-run, and the corrections listed in §0.4 were applied. The E1 experiment report (same role) is the main evidence base. The companion document 13 was written in the resume pass.
 **Companion:** `13_probability_calibration.md` (spec §15). Shared statistics live in `11_statistical_mathematics.md` (R5); this document cites its sections instead of repeating them.
 
 ---
@@ -36,10 +36,10 @@ The statistically optimal point forecast, the **Expected Path**, stays flat unti
 
 | Check | Result | Sample |
 |---|---|---|
-| [R8-I] √k interpolation, 6 anchors {H/6, …, H} | Between anchors: \|coverage(interp) − coverage(direct)\| ≤ 0.6 pp; interval-score ratio 0.995-1.003. **Below the first anchor it fails**: +1.5 to +4.1 pp over-coverage, interval-score ratio up to 1.023. | 8,531 CME 5m, 1,442 CME 1h and 3,800 BTC 1h evaluation origins at H = 60; 7,703 CME 5m and 3,797 BTC at H = 120. W_g = 25·H per tercile. |
+| [R8-I] √k interpolation, 6 anchors {H/6, …, H} | Between anchors: \|coverage(interp) − coverage(direct)\| ≤ 0.6 pp; interval-score ratio 0.995-1.003. **Below the first anchor it fails**: +1.5 to +4.2 pp over-coverage, interval-score ratio up to 1.022. | 8,531 CME 5m, 1,442 CME 1h and 3,800 BTC 1h evaluation origins at H = 60; 7,703 CME 5m and 3,797 BTC at H = 120. W_g = 25·H per tercile. |
 | [R8-I] 8 anchors {1, 3, H/6, …, H} | Max \|Δcoverage\| 1.0 pp (CME 5m, H = 120, k = 10: 0.810 vs 0.800); interval-score ratio ≤ 1.003. **Passes** the stated rule (≤ 1.5 pp, ≤ 1.01). | same |
-| [R8-I] single-anchor √(k/H) scaling from H | Over-covers short k by up to +6.1 pp (CME 5m H = 120, k = 5: 0.861 vs 0.800); interval-score ratio up to 1.15. **Fails.** | same |
-| [R8-S] shape of realised scenario paths, H = 60 | median(s·z_k \| s·z_H > 0)/median(s·z_H \| s·z_H > 0) lies within ±0.054 of k/H at every k in every pool, and the mean ratio within ±0.02. √(k/H) is off by up to 0.25. | 93,418 CME 5m, 26,267 CME 1h and 78,371 BTC 1h origins |
+| [R8-I] single-anchor √(k/H) scaling from H | Over-covers short k by up to +6.3 pp (CME 5m H = 60, k = 5; at H = 120, k = 5: 0.861 vs 0.800); interval-score ratio up to 1.18 (CME 5m H = 120, k = 2). **Fails.** | same |
+| [R8-S] shape of realised scenario paths, H = 60 | median(s·z_k \| s·z_H > 0)/median(s·z_H \| s·z_H > 0) lies within ±0.054 of k/H at every k in every pool, and the mean ratio within ±0.02. √(k/H) is off by up to 0.26. | 93,418 CME 5m, 26,267 CME 1h and 78,371 BTC 1h origins |
 | [R8-S] conditional terminal magnitude | median \|z_60\| = 3.56 / 3.61 / 3.18 ATR14 (CME 5m / CME 1h / BTC). The conditional median given the scenario side equals the unconditional median of \|z\| to 0.01 ATR. | same |
 | [R8-S] how clean realised scenarios are | Of the paths that *ended* on the scenario side, 54.8% / 59.1% / 50.0% first went more than 1 ATR the other way, and 32.3% / 38.7% / 26.3% more than 2 ATR. | same |
 | [R8-D] design effect of every-bar direction outcomes | deff/H = 0.60-0.72 (theory 1 + 2H(1 − 2/π) ≈ 0.73·H). | synthetic, 400 reps × 6,000 origins |
