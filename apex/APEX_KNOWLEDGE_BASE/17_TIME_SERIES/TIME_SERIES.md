@@ -372,7 +372,8 @@ efficient than squared close-to-close returns for a Brownian path [atlas 09, stu
   int b0 = bucketOf(time)
   float s0 = clock(b0)                                  // factor learned from past bars only
   float u = x / s0                                      // deseasonalised proxy
-  var float Lf = na, var float Ls = na
+  var float Lf = na
+  var float Ls = na
   Lf := na(Lf) ? u : Lf + (2.0 / 21.0) * (u - Lf)                       // fast: EWMA span 20
   Ls := na(Ls) ? u : Ls + (1 - math.pow(0.5, 1.0 / (5 * barsPerDay))) * (u - Ls)   // slow: half-life 5 days
   float prev = array.get(bk, b0)
