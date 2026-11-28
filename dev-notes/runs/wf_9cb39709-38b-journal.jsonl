@@ -1,3 +1,9 @@
 {"type":"launched"}
 {"type":"started","key":"v2:162591696b6c5a4532600e2251a9a9c351e176c96c1070876637fd22a14110cb","agentId":"a79303749cc1513fe","label":"kb:K1_econometrics_ts","phase":"Research"}
 {"type":"started","key":"v2:88e3613bc3f837dc514c07372b657f098750baa2d9e530e9ee6ed6cba558422d","agentId":"a551eede9ccafd6c4","label":"kb:K2_information_theory","phase":"Research"}
+{"type":"started","key":"v2:e9051dcf9bcab876d46566f3bcd170d871bfdc05b8ba67a35497086cd0149225","agentId":"a76df1925b2dfaa98","label":"kb:K3_machine_learning","phase":"Research"}
+{"type":"started","key":"v2:9fa8ffa1f5d26cb96e4d0acd6eb3fad16550b782f9fc058208eeb229e861f89b","agentId":"a31c7114573152ca8","label":"kb:K4_asset_classes","phase":"Research"}
+{"type":"started","key":"v2:0926983e1081c547fe97ab9e1a82a4f90e931d6d497cedccd4ff47c7ab509b15","agentId":"ad9f47c9b3c786b1e","label":"kb:K5_macro_news","phase":"Research"}
+{"type":"started","key":"v2:1f2ba2020f249530d91fc8d8d217b69a97c0161da6675f9bc9af74cbeda7bb2b","agentId":"a54ab74ea2a32a819","label":"kb:K6_exchange_discovery","phase":"Research"}
+{"type":"started","key":"v2:63afd1192989c02ce98336c441bc51371ab546ab76a425cf14fe08b64d5be142","agentId":"a1334287b97885c17","label":"kb:K7_risk_math","phase":"Research"}
+{"type":"started","key":"v2:05feb154c5334b2a6d0153cc24e4f3c9f25e87b7d31329fd2e93ee9c14bbce9c","agentId":"a02e1a2d40247879f","label":"kb:K8_signal_bt_data","phase":"Research"}

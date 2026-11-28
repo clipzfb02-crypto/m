@@ -302,6 +302,11 @@ Notation used throughout:
 - **Validation experiment:** VOL-X3 (section 8).
 - **Existing evidence:**
   - Persistence as above.
+  - Team experiment E4 (R1/R2), cited from its summary because the result tables were not in the file when read:
+    - ATR-percentile states last 1.6-3.9× longer than in shuffled data; BBW compression is barely more persistent than chance;
+    - the states carry little out-of-sample information about the next-20-bar range (R² ≤ 0.085) and none at 60 bars;
+    - the blended unit √(ATR14·ATR100) does as well as or better than regime rows on 1H and BTC.
+    - This agrees with using the state as an audit split and a display, not as a probability key.
   - [R6-T7] Flips per 1,000 bars, deseasonalised vs raw state: 5m 40-50 vs 66-116; 1H 70-84 vs 144-164; BTC 75 vs 137; random walk 218 vs 313. Median dwell: 11-13 bars on 5m, 8-9 on 1H.
   - [R6-T2], raw state: the forward range in ATR14 units by state depends on the unit.
     - On 1H: compressed 1.17-1.30 × the mean, expanded 0.73-0.87 (largely the clock).
@@ -430,6 +435,7 @@ Notation used throughout:
     - The clock unit removes part of the gap; on daily data the effect reverses.
     - The practical rule stands (score the unit, widen the cone after compression), but the magnitude is small, and "extension in expanded tape → less movement" is not supported in ATR14 units on 5m.
   - [R6-T7] Direction under the documented definitions: race COMP minus null is −2.8 to +1.0 pp on 5m. On 1H, COMP is below the null in all 5 series (real 0.44-0.54 vs null 0.52-0.59; mean −5.4 pp, pooled z ≈ −1.7), the opposite sign to T2's BBW-based +6.6 pp. BTC COMP 0.503 vs 0.502. The sign changes with the definition of "compression": noise.
+  - Team experiment E4 (`apex/research/experiments/E4_regime_calibration.md`, R3: first Donchian-20 close break, ATR-percentile state with hysteresis at t−1, fail-within-5-bars vs a distance-matched mirror null, H = 20/60). Its summary line reports that compression breakouts do not differ from expansion extensions in failure rate or follow-through (R3 not supported). The result tables were not in the file when I read it, so this is cited from the summary only.
   - Study: NR7 breaks 0.482-0.515 (above); displacement bars 0.484-0.548 (quant_regime 2.8); MNQ: Asia-session expansion bars *reverse* at the next bar (T = −10.96) and ORB long T = 1.17-1.50 fails walk-forward (Mesfin 2026, study-verified).
 - **APEX recommendation:** **INCLUDE-CORE** as a volatility-path classification in VOL/REG. It drives a reason code and an optional label, and it selects nothing by itself: the unit u_H and the cone width come from the forward-variance model, scored per chart (VOL-X1), not from the label. **EXCLUDE** any directional or continuation weight in BIAS, DOL or SETUP. Redundancy: displacement bars, NR7 breaks and squeeze fires are the same event family.
 - **Sources:** Study: quant_regime 1.5, 2.6, 2.8, REG-5, REG-7; Mesfin (2026) arXiv:2605.04004 [study-verified]. R6-T2, R6-T7.
@@ -778,6 +784,10 @@ All experiments are pre-registered: the hypothesis, outcome, horizon, baseline, 
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *Journal of Econometrics* 160(1), 246-256. https://econpapers.repec.org/RePEc:eee:econom:v:160:y:2011:i:1:p:246-256 [verified in the resume pass: EconPapers record and abstract opened; the abstract states the robust-loss result used for QLIKE].
 - Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity. *Journal of Econometrics* 31(3), 307-327. https://ideas.repec.org/a/eee/econom/v31y1986i3p307-327.html [verified in the resume pass: IDEAS record and abstract opened].
 - Engle, R. F. (1982). Autoregressive conditional heteroscedasticity with estimates of the variance of United Kingdom inflation. *Econometrica* 50(4), 987-1007. https://ideas.repec.org/a/ecm/emetrp/v50y1982i4p987-1007.html [verified in the resume pass: IDEAS bibliographic record opened; no abstract available there].
+
+**Team documents read in this session**
+- `apex/research/experiments/E4_regime_calibration.md` (R6 + R8 pre-registration and summary; result tables absent at read time) and `E9_momentum_factors.md` (pre-registration only).
+- `apex/legacy/DOL_Engine_early.pine` (line 1022 `ta.percentrank(atr, 200)`), the frozen DOL Engine v2 copy (lines 87, 902-903, 915-917).
 
 **Verified by the study reports** (see each report's source list for URLs)
 - quant_pot.final.md: Parkinson (1980); Garman & Klass (1980); Rogers & Satchell (1991); Yang & Zhang (2000), *J. Business* 73(3); Vințe, Ausloos & Furtună (2022), arXiv:2205.01370; Shu & Zhang (2006), *J. Futures Markets* 26(3); Alizadeh, Brandt & Diebold (2002), *J. Finance* 57(3); Chou (2005), *JMCB* 37(3); Andersen & Bollerslev (1997), *J. Empirical Finance* 4; Engle & Sokalska (2012), *J. Fin. Econometrics* 10(1); Hansen, Kim & Kimbrough (2024), *J. Fin. Econometrics* 22(1); RiskMetrics (1996); Corsi (2009); Perelló, Gutiérrez-Roig & Masoliver (2011), arXiv:1107.1174; Broadie, Glasserman & Kou (1997).

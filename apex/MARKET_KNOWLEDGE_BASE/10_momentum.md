@@ -646,6 +646,11 @@ Pre-registered as in 09_volatility.md: 2-fold or walk-forward time splits, block
   - Summary: an OLS trend regression is equivalent to a generalised TSMOM or MACROSS signal; the empirical test covers 58 instruments, 1985-2015.
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *J. Econometrics* 160(1), 246-256 (robust loss for noisy volatility proxies; used for the volatility unit in R6-T1) [verified in the resume pass: EconPapers record and abstract opened].
 
+**Team documents read in this session**
+- `apex/research/experiments/E9_momentum_factors.md`: the R6 pre-registration of the Phase 6 momentum experiment on new datasets (NQ 2022-25, FX futures, BTC 4h/1d). No results were in it when read; MOM-X1 to X8 are designed to line up with it.
+- `apex/research/experiments/E4_regime_calibration.md` (summary: trend/range labels are no more persistent than on direction-randomised data; the BTC ER result is a near-miss after Holm correction).
+- Legacy files: `apex/legacy/buy_sell_indicator.pine` (MA, MACD and RSI crossover votes counted against `min_signals`, lines 37-64) and `apex/legacy/XAUUSD_Fast_Balanced_Pro.pine` (RSI/MACD/DMI composite at lines 206-218; HTF EMAs with `[1]` and `lookahead_off` at lines 360-364).
+
 **Verified by the study reports**
 - quant_regime.final.md: Moskowitz, Ooi & Pedersen (2012), *JFE* 104(2); Kurth, Eisler, Rej & Bouchaud (2026), arXiv:2607.01550; Safari & Schmidhuber (2025), arXiv:2501.16772; Gao, Han, Li & Zhou (2018), *JFE* 129(2); Baltussen, Da, Lammers & Martens (2021), *JFE* 142(1); Li, Sakkas & Urquhart (2022), *J. Financial Markets* 57; Heston, Korajczyk & Sadka (2010), *J. Finance* 65(4); Lo & MacKinlay (1988), *RFS* 1(1); Portnaya (2026), arXiv:2606.29591; Le (2026), arXiv:2610.11028; Mesfin (2026), arXiv:2605.04004; LeBaron (1992), *J. Business* 65(2); Campbell, Grossman & Wang (1993), *QJE* 108(4); Wilder (1978); Gurrib (2018), *Banks and Bank Systems* 13(3); Kaufman (efficiency ratio).
 - quant_pot.final.md: James-Stein shrinkage of drift; Efron & Morris (1975); calibration and gating (with calib_ml).

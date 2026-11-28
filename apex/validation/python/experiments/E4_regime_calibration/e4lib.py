@@ -12,7 +12,12 @@ from numpy.lib.stride_tricks import sliding_window_view as sw
 SP = "/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/"
 CME = SP + "brief/study/amt_data/cme/"
 BTC = SP + "brief/study/classic_tools/btc_1h.csv"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
+# R10 red-team (2026-11-28): E4_ROLLCLEAN=1 removes contract-month interleaving (roll-week prints from two contract
+# months) found in YM/RTY 1h (Jun and Sep 2025), GC 1-min (Jan 20-27 2026) and RTY/YM 1-min (Mar 15-18 2026); see
+# rollclean() and r10_roll_scan.py. Outputs of that run go to out/rollclean/ so the registered run is untouched.
+ROLLCLEAN = os.environ.get("E4_ROLLCLEAN", "0") == "1"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "rollclean" if ROLLCLEAN else "")
+OUT = OUT.rstrip("/")
 os.makedirs(OUT, exist_ok=True)
 
 W_PCT = 500
@@ -28,7 +33,66 @@ def _frame(df):
 def load_cme(sym, tf):
     fn = glob.glob(CME + f"{sym}/{sym}_{tf}_*.csv")[0]
     d = pd.read_csv(fn, parse_dates=["datetime"])
-    return _frame(d)
+    d = _frame(d)
+    return rollclean(d, f"{sym}_{tf}") if ROLLCLEAN else d
+
+
+ROLL_LOG = []
+
+
+def _big_jb(O, C, rel=0.004, kmax=6):
+    """jump-and-back pairs whose size is a calendar spread: |O_t - C_{t-1}| > rel * price, followed within kmax bars by
+    an opposite open or close gap of 0.7-1.3x the size. Returns [(t, j)]: bars t..j-1 sit on the other level."""
+    pc = np.r_[np.nan, C[:-1]]; g = O - pc; out = []
+    for t in np.where(np.abs(g) > rel * pc)[0]:
+        for j in range(t + 1, min(t + kmax + 1, len(C))):
+            if any(np.sign(x) == -np.sign(g[t]) and 0.7 < abs(x) / abs(g[t]) < 1.3 for x in (O[j] - C[j - 1], C[j] - C[j - 1])):
+                out.append((int(t), int(j))); break
+    return out
+
+
+def rollclean(d, name, rel=0.004, win=31):
+    """R10 red-team data cleaning (a data step that uses neighbouring bars, never a feature).
+    1. A roll episode is a run of NY dates where calendar-spread-sized jump-and-back pairs (_big_jb) are dense:
+       >= 3 pairs within the date and its two neighbours. Isolated pairs are left alone (on 1h they include the real
+       April-2025 tariff-shock reversals).
+    2. 1h files: every bar on an episode date (padded by 1 day) is deleted, because hour-by-hour the two contract
+       months cannot be told apart. The span becomes a hole like a holiday; the one remaining level change is an
+       ordinary roll gap.
+    3. 1-min files: on episode dates (padded by 1 day), a bar whose open or close is > rel*price from the centred
+       `win`-bar median close is deleted, and a high/low beyond that band is clipped to the body. The off-contract
+       prints are sparse there (< 10% of bars), so the median sits on the main contract."""
+    O = d["open"].values.astype(float); C = d["close"].values.astype(float)
+    Hh = d["high"].values.astype(float); L = d["low"].values.astype(float)
+    T = pd.DatetimeIndex(d["datetime"]).tz_localize("UTC").tz_convert("America/New_York")
+    day = np.array(T.date)
+    pairs = _big_jb(O, C, rel)
+    from collections import Counter
+    cnt = Counter(day[t] for t, _ in pairs)
+    one = pd.Timedelta(days=1)
+    heavy = set()
+    for dd in cnt:
+        if sum(cnt.get((pd.Timestamp(dd) + k * one).date(), 0) for k in (-1, 0, 1)) >= 3:
+            heavy.update((pd.Timestamp(dd) + k * one).date() for k in (-1, 0, 1))
+    if not heavy:
+        ROLL_LOG.append(dict(ds=name, pairs=len(pairs), episode_days=[], deleted=0, clipped=0))
+        return d
+    in_ep = np.isin(day, list(heavy))
+    keep = np.ones(len(C), bool); clipped = 0
+    if name.endswith("_1h"):
+        keep &= ~in_ep
+    else:
+        med = pd.Series(C).rolling(win, center=True, min_periods=5).median().values
+        band = rel * med
+        bad = in_ep & ((np.abs(O - med) > band) | (np.abs(C - med) > band))
+        keep &= ~bad
+        hi_bad = in_ep & ~bad & (Hh - med > band); lo_bad = in_ep & ~bad & (med - L > band)
+        Hh = np.where(hi_bad, np.maximum(O, C), Hh); L = np.where(lo_bad, np.minimum(O, C), L)
+        clipped = int(hi_bad.sum() + lo_bad.sum())
+    ROLL_LOG.append(dict(ds=name, pairs=len(pairs), episode_days=sorted(str(x) for x in heavy),
+                         deleted=int((~keep).sum()), clipped=clipped))
+    d = d.copy(); d["high"] = Hh; d["low"] = L
+    return d[keep].reset_index(drop=True)
 
 
 def resample(d, minutes):

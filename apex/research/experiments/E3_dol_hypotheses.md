@@ -218,10 +218,450 @@ Then ALL factors together.
 
 Only the primary families above decide pass or fail. Everything else is descriptive.
 
-## Part B · Results
+## Part B · Results (computed 2026-11-27/28, after Part A was frozen)
 
-(filled in after the runs; see below)
+Part A above is byte-identical to `out/prereg_snapshot.md` (SHA-256 `5bec90bb…083b`, stamped 2026-11-27T09:53:18Z,
+before the first outcome file was written at 09:54). Every number below comes from the files named in Part F. Units:
+pp = percentage points; ΔBrier in units of 1e-4 (positive = the larger model is better); CIs are 95%. "Day-block CI" =
+the pre-registered moving-block bootstrap over (dataset, trading day); "calendar CI" = the same over calendar dates, so
+that NQ/ES/YM/RTY on one date are resampled together (robustness, Part C D2). The verdict always applies the
+pre-registered pass rule mechanically.
 
-## Part C · Deviations from the pre-registration
+### B.0 Verdict summary
 
-(none yet)
+| Hypothesis | Pre-registered pass rule met? | One-line result |
+|---|---|---|
+| H1a race: nearer PD extreme first beyond distance | **No** | Near-first 72-74% OOS, but a random level pair at the same distances gives 69-76%. Edge +0.8 / +2.4 pp (1h), −2.2 / +0.1 pp (5m); all CIs include 0. Min Holm p = 0.70. |
+| H1b directional travel to the close | **No** | Toward-nearest accuracy 49.4-53.0% OOS; never beats 50% or the PD-candle baseline. |
+| H1c single PD level reach vs random level | No (sign-unstable) | +1.5 / +5.3 pp OOS on 1h, but −2.0 to −3.2 pp IS. The 5m deficits vanish under a time-of-day-matched baseline. |
+| H2 confirmed sweep-and-reclaim → reversal | **No** | R3 edge +1.2 pp (1h OOS, CI +0.2/+2.3) but −1.0 pp (5m OOS, CI −1.9/−0.2). R3 − W = +0.55 / −0.10 pp. Min Holm p = 0.11. The raw reversal gap (R3 30% vs wick-only 19%) is entirely geometry. |
+| H3 proximity × HTF structure alignment | **No** | ΔBrier +0.26 (1h) and −1.87 (5m), both CIs include 0. Aligned-vs-counter coefficient −0.009 (1h, p = 0.90) and +0.064 (5m, p = 0.34). |
+| H4a FVG as target (isolated, beyond structure) | **No** | Edge vs random level +1.4 pp (1h OOS, CI −0.6/+3.2) and −1.7 pp (5m OOS, CI −3.4/−0.1). IS was −1.5 / −0.9 pp. |
+| H4b opposing untouched FVGs as path barriers | **No** (coefficient yes, skill no) | 1h coefficient −0.105 per FVG (p = 0.0014, Holm 0.003). It survives the touched-FVG control and has the same sign in an OOS refit. OOS ΔBrier +0.58 [−3.42, +4.51]. 5m coefficient −0.028 (p = 0.32). |
+| H5 lifecycle: repeated touches | **No** | Touch counts add no OOS skill (ΔBrier −0.16 / −0.27). Break-after-touch rates are flat in k (73-88% where n ≥ 16), and the signs flip between IS and OOS. Touches ≥ 3 are rare (n = 20 / 16 IS). |
+| H6 ranking factors beyond distance + volatility | **No factor passes on both TFs** | Only session (time of day) is large, and only on 5m (+55.7, ΔAUC +0.018, Holm p < 1e-4); on 1h it is +0.98 (p = 0.039, Holm 0.63). On 5m, lvr² (+4.3) and stack (+2.1) are positive while their 1h signs are wrong. Kind, age and freshness slightly HURT on 1h. |
+
+A null result here is the finding. Distance in ATR plus the volatility regime carries the information. The structural
+labels the DOL literature emphasises (prior-day extremes, sweep-and-reclaim, HTF alignment, FVGs, touch counts, the
+session < day < week hierarchy) add nothing measurable out-of-sample beyond a random level at the same distance.
+
+### B.1 H1 · Prior-day extremes
+
+Decision points that qualified (PDH and PDL both untaken, close inside) are listed below. The race horizon is 2
+trading days. Splits are 60/40 by trading day with purge and embargo. RaceSurface = P(near first | d_up, d_dn) from
+≤ 6,000 IS random starts per dataset.
+
+**H1a race (OOS pooled; IS edge in the last column)**
+
+| TF | Event | Decisions / resolved | Near-first | RaceSurface | Geometry | Edge, day-block CI | Calendar CI | p | IS edge [CI] |
+|---|---|---|---|---|---|---|---|---|---|
+| 1h | E_open | 1476 / 1357 | 72.8% [70.4, 75.1] | 72.0% | 71.1% | **+0.85** [−1.31, +2.97] | [−1.58, +3.22] | 0.44 | −2.47 [−4.30, −0.68] |
+| 1h | E_ny | 617 / 525 | 71.6% [67.6, 75.3] | 69.2% | 67.4% | **+2.43** [−1.02, +6.12] | [−1.00, +6.04] | 0.17 | +0.53 [−2.58, +3.70] |
+| 5m | E_open | 342 / 324 | 73.8% [68.7, 78.3] | 75.9% | 75.1% | **−2.16** [−6.91, +1.87] | [−7.94, +2.49] | 0.34 | +0.94 [−2.17, +4.38] |
+| 5m | E_ny | 126 / 111 | 71.2% [62.1, 78.8] | 71.1% | 70.7% | **+0.11** [−8.92, +8.27] | [−7.90, +8.88] | 0.98 | −2.37 [−9.51, +4.45] |
+
+- Brier of P(PDH first), OOS. In every cell the surface and driftless geometry are within 0.002 of each other and ~0.07 better than 0.5:
+  - 1h E_open: surface 0.1800, geometry 0.1795, 0.5 rule 0.2500.
+  - 1h E_ny: 0.1814 / 0.1830.
+  - 5m E_open: 0.1694 / 0.1694.
+  - 5m E_ny: 0.1871 / 0.1885.
+- **The "nearest-level-first" rule is right ~72% of the time. A random pair at the same distances is right just as often.**
+  The rule is pure geometry; the PD label adds nothing to it.
+- Sign consistency (OOS, 1h E_open): 5 of 6 datasets are positive (NQ −4.5, ES +1.4, YM +6.1, RTY +4.7, CL +5.7, BTC +0.2 pp), but none is individually significant.
+  - 1h E_ny: 3 of 5 positive (CL had < 20 decisions).
+  - 5m: only NQL has ≥ 20 OOS decisions per event (E_open −4.1, E_ny +1.1). The CME 5m files span 85 days, which leaves about 22 OOS days, so the 4-of-6 criterion cannot be met on 5m.
+- Holm over the 4 primary tests: adjusted p = 1.00 / 1.00 / 0.70 / 1.00. **H1a: not supported.**
+- Unresolved within 2 days, OOS observed vs surface: 7.9% vs 7.1% (1h E_open); 14.6% vs 18.3% (1h E_ny).
+- The 1h pool is BTC-heavy: 981 of 1,357 resolved E_open decisions.
+
+**H1b directional travel (sign of the move to the day's last close, toward the nearer extreme), OOS:**
+
+| TF | Event | n | Accuracy [Wilson] | Calendar CI | vs PD-candle direction (paired diff) |
+|---|---|---|---|---|---|
+| 1h | E_open | 1476 | 50.2% [47.7, 52.8] | [47.3, 52.8] | +0.47 pp [−1.76, +2.71] |
+| 1h | E_ny | 611 | 53.0% [49.1, 57.0] | [49.2, 57.3] | −0.16 pp [−5.56, +5.07] |
+| 5m | E_open | 342 | 49.4% [44.2, 54.7] | [42.4, 55.3] | −1.17 pp [−5.56, +3.22] |
+| 5m | E_ny | 126 | 52.4% [43.7, 60.9] | [41.8, 61.8] | +6.35 pp [−3.97, +16.67] |
+
+- IS: 1h E_open 46.8% [44.7, 48.9], so in-sample the close moved AWAY from the nearer extreme (toward the mid) 53.2% of the time. This did not replicate OOS (50.2%).
+- Other IS cells: 1h E_ny 47.5%, 5m E_open 50.5%, 5m E_ny 49.8%.
+- **H1b: not supported.** Neither the toward-nearest reading nor its complement (mid-reversion) predicts direction.
+
+**H1c single-level reach within 2 days (both levels of each decision; edge = hit − random-level P(reach)):**
+
+| TF | Event | IS edge [CI] | OOS edge [CI] | Time-matched baseline (Part C D3), IS / OOS |
+|---|---|---|---|---|
+| 1h | E_open | −3.23 [−4.22, −2.14] | +1.47 [+0.19, +2.70] | −1.96 [−3.00, −0.96] / +2.66 [+1.43, +3.86] |
+| 1h | E_ny | −0.02 [−1.61, +1.63] | +5.32 [+3.18, +7.19] | −0.39 [−2.05, +1.26] / +4.99 [+2.91, +6.92] |
+| 5m | E_open | −2.74 [−4.79, −0.76] | −3.89 [−6.48, −1.18] | +1.67 [−0.39, +3.53] / +0.52 [−2.11, +3.14] |
+| 5m | E_ny | −7.01 [−10.91, −3.20] | −9.82 [−14.18, −5.64] | +2.10 [−1.36, +5.79] / −0.23 [−4.62, +3.73] |
+
+- The 5m deficits are a volatility-clock artifact of the all-hours random-start baseline: they disappear once the starts are taken at the same clock time.
+- The 1h OOS excess is BTC-driven (BTC E_ny OOS +5.6 [+3.4, +7.9]) and has the opposite sign in-sample.
+- **H1c: not supported** (sign-unstable).
+
+### B.2 H2 · Sweep-and-reclaim and reversal (spec 4.6, 4.8)
+
+Events are the first trade-through of a PD/PW/SES/SW pool, one per (bar, side), keeping the highest-ranked pool.
+
+REV = the nearest opposite-side pool (0.25-8 ATR) is traded first within 60 bars; CONT = a new extreme beyond the
+event extreme comes first; CONT = 1 − REV among resolved non-ties. The baseline is the RaceSurface probability that a
+random-start path at the same (d_ext, d_opp) reaches the opposite distance first.
+
+**Penetration rule = 1 tick (primary). Pooled.**
+
+| TF | Class | OOS n / resolved | OOS REV [Wilson] | Baseline | OOS edge, day-block CI | Calendar CI | IS edge [CI] |
+|---|---|---|---|---|---|---|---|
+| 1h | W wick-only | 6931 / 6744 | 19.0% [18.1, 20.0] | 18.4% | +0.65 [−0.09, +1.46] | [−0.26, +1.47] | +0.14 [−0.50, +0.74] |
+| 1h | R0 same-bar reclaim | 4015 / 3887 | 26.0% [24.6, 27.4] | 25.4% | +0.55 [−0.72, +1.72] | [−0.79, +1.94] | −0.39 [−1.41, +0.51] |
+| 1h | **R3 confirmed reclaim** | 5495 / 5318 | 30.4% [29.1, 31.6] | 29.2% | **+1.20 [+0.16, +2.31]** | [+0.04, +2.42] | +0.24 [−0.58, +1.11] |
+| 1h | R3M reclaim + MSS | 1349 / 1265 | 66.9% [64.2, 69.4] | 68.7% | −1.79 [−4.48, +1.00] | [−4.77, +1.20] | −1.18 [−3.53, +1.34] |
+| 1h | ACC acceptance | 1450 / 1398 | 15.2% [13.4, 17.1] | 16.9% | −1.78 [−3.53, +0.01] | [−3.77, +0.26] | −0.47 [−2.09, +1.15] |
+| 1h | **R3 − W** | | | | **+0.55 [−0.05, +1.20]** | [−0.11, +1.21] | +0.10 [−0.46, +0.66] |
+| 5m | W | 9514 / 9314 | 11.8% [11.1, 12.4] | 12.7% | −0.89 [−1.47, −0.33] | [−1.47, −0.27] | −0.04 [−0.52, +0.45] |
+| 5m | R0 | 5208 / 5074 | 16.5% [15.5, 17.6] | 17.8% | −1.23 [−2.22, −0.33] | [−2.18, −0.29] | +0.02 [−0.77, +0.78] |
+| 5m | **R3** | 7511 / 7253 | 20.4% [19.5, 21.3] | 21.4% | **−0.98 [−1.86, −0.16]** | [−1.86, −0.10] | +0.00 [−0.69, +0.71] |
+| 5m | R3M | 1465 / 1335 | 67.6% [65.0, 70.0] | 67.9% | −0.37 [−3.03, +2.14] | [−2.91, +2.45] | +0.74 [−1.39, +2.76] |
+| 5m | ACC | 2081 / 1995 | 14.1% [12.7, 15.7] | 13.6% | +0.57 [−1.00, +2.14] | [−1.22, +2.30] | +0.79 [−0.32, +2.00] |
+| 5m | **R3 − W** | | | | **−0.10 [−0.69, +0.45]** | [−0.65, +0.46] | +0.05 [−0.36, +0.48] |
+
+- **Penetration ≥ 0.10 ATR variant (OOS):**
+  - 1h: R3 +1.45 [+0.26, +2.61]; R3 − W +0.72 [+0.02, +1.46] (calendar CI [−0.03, +1.45]).
+  - 5m: R3 −0.95 [−1.85, −0.04]; R3 − W −0.20 [−0.81, +0.41].
+- **Per dataset, R3 (OOS, 1 tick):**
+  - 1h: all 6 positive (NQ +3.5, ES +1.8, YM +4.3, RTY +2.4, CL +1.3, BTC +0.6), but none individually significant.
+  - 1h IS: 4 of 6 positive, and CL is −4.9 [−8.7, −0.8].
+  - 5m OOS: 5 of 6 negative (YM +3.3 [+1.5, +4.7] is the exception).
+- **Exploratory split by HTF bias, R3 (1h):**
+  - OOS: with-bias +1.76 [+0.11, +3.67], against-bias +0.65.
+  - IS: with-bias −0.01, against-bias +0.80. The ordering reverses between IS and OOS.
+  - On 5m both splits are −1.0 OOS.
+- Holm over the 4 primary tests: adjusted p = 0.106 (R3 1h), 0.106 (R3 5m, wrong sign), 0.166 (R3 − W 1h), 0.74 (R3 − W 5m). **H2: not supported.**
+- **Key reading (spec 4.8).** Raw reversal rates look like a strong confirmation effect: on 1h OOS, W 19.0% → R0 26.0% → R3 30.4% → R3M 66.9%.
+  - They are almost exactly what a random path does at the same distances (baseline 18.4 → 25.4 → 29.2 → 68.7%).
+  - A reclaim close puts price farther from the new extreme and closer to the opposite pool. An MSS close does so much more (median d_ext 3.3 ATR, d_opp 1.3 ATR).
+  - The "reversal" is the geometry of where the decision bar closes, not information in the pattern.
+  - Acceptance (ACC) shows a 1.8 pp continuation lean on 1h OOS (p = 0.053), but +0.6 on 5m. Inconsistent.
+
+### B.3 H3 · Target proximity × HTF alignment
+
+Rows are pool targets (SW/SES/PD/PW) at 0.25-6 ATR, sampled every 4th bar on 1h and every 12th on 5m.
+
+BASE = natural spline of log d (4 df) + lvr + side + dataset intercepts. HTF bias comes from the last completed HTF
+bar (trading day for 1h charts, clock hour for 5m), using L = R = 2 HTF pivots. Calendar block = 4 days (1h) and 2 days (5m).
+
+| TF | H | IS n (hit rate) | OOS n (hit rate) | ΔBrier vs BASE [CI] | ΔAUC [CI] | IS aligned-vs-counter b (SE, p) | OOS raw hit: aligned vs counter |
+|---|---|---|---|---|---|---|---|
+| 1h | 60 | 160,154 (53.9%) | 99,798 (57.8%) | **+0.26 [−0.79, +1.31]**, p = 0.62 | −0.0002 [−0.0004, +0.0001] | −0.009 (0.073, 0.90) | 59.4% (d̄ 3.09) vs 56.3% (d̄ 3.24) |
+| 5m | 60 | 68,852 (53.0%) | 45,128 (52.2%) | **−1.87 [−4.26, +0.45]**, p = 0.12 | −0.0008 [−0.0016, +0.0000] | +0.064 (0.067, 0.34) | 52.6% (d̄ 3.33) vs 51.8% (d̄ 3.50) |
+
+- **Raw gap vs distance.** The raw aligned-vs-counter gap of +3.1 pp on 1h is explained by distance and side: aligned targets are closer, and with a mostly bullish bias they are mostly upside targets. Once distance is in the model, alignment carries nothing.
+- **Literal parametrisation (reference = "no bias"; Part C D5).**
+  - 1h: aligned +0.468 (p = 0.027), counter +0.477 (p = 0.021).
+  - 5m: −1.38 and −1.45.
+  - The "no bias" group is the warm-up rows (1.15% of 1h IS, 0.06% of 5m IS), so these coefficients measure warm-up, not alignment.
+- **Distance × alignment interaction:** ΔBrier −0.26 (1h) and −0.01 (5m). Proximity does not interact with alignment.
+- **Per dataset (1h, 6 sets; 5m, 6 sets):** no ΔBrier CI excludes 0.
+- **Secondary HTF definition (HTF close vs HTF EMA20, completed bar):**
+  - 1h ΔBrier +4.65 [−0.04, +9.22] (p = 0.050), ΔAUC +0.0014 [+0.0000, +0.0026], IS coefficient +0.095 (p = 0.19).
+  - 5m −0.03 [−0.36, +0.32].
+  - Borderline on 1h only. It is secondary and not multiplicity-protected.
+- **Secondary H = 20 bars:**
+  - 1h ΔBrier +0.49 [+0.11, +0.86], but the aligned-vs-counter coefficient is −0.007 (p = 0.92). The gain comes from the warm-up dummy shifting the intercept toward the higher OOS base rate, not from alignment.
+  - 5m +0.21 [−0.81, +1.18].
+- **H3: not supported.**
+
+### B.4 H4 · FVGs beyond structure
+
+**(a) FVGs as targets** (untouched FVGs, near edge 0.25-6 ATR, outcome within 60 bars). Edge = rate − distance-matched
+random level. "Touch" (≥ near edge, the pre-registered outcome) is compared with a ≥-rule surface. "Strict" (>) is
+compared with the strict surface.
+
+| TF | Split | IS n | IS touch edge [CI] | OOS n | OOS touch rate | OOS touch edge [CI] | OOS strict edge [CI] |
+|---|---|---|---|---|---|---|---|
+| 1h | all FVG | 25,717 | −1.94 [−3.79, −0.18] | 19,519 | 59.0% | +1.15 [−0.79, +3.12] | +1.03 [−0.90, +2.99] |
+| 1h | overlapping a pool (≤ 0.25 ATR) | 4,733 | −3.80 [−7.45, −0.34] | 3,236 | 54.0% | +0.11 [−4.75, +4.51] | −0.04 [−4.93, +4.36] |
+| 1h | **isolated** | 20,984 | −1.52 [−3.39, +0.28] | 16,283 | 60.0% | **+1.36 [−0.59, +3.19]** | +1.25 [−0.71, +3.09] |
+| 1h | SW reference (strict) | 65,727 | +0.27 [−1.07, +1.58] | 42,001 | 54.5% | | +2.63 [+0.65, +4.32] |
+| 5m | all FVG | 30,231 | −0.89 [−2.11, +0.29] | 19,462 | 57.4% | −1.62 [−3.26, −0.11] | −1.39 [−3.01, +0.12] |
+| 5m | overlapping | 2,934 | −0.92 [−3.94, +2.00] | 1,689 | 51.5% | −0.84 [−4.60, +3.05] | −0.55 [−4.27, +3.35] |
+| 5m | **isolated** | 27,297 | −0.89 [−2.15, +0.38] | 17,773 | 58.0% | **−1.69 [−3.38, −0.11]** | −1.47 [−3.16, +0.09] |
+| 5m | SW reference (strict) | 54,488 | +0.65 [−0.25, +1.58] | 35,752 | 53.6% | | −0.00 [−1.20, +1.14] |
+
+- Logistic on SW + FVG rows with the strict outcome, `BASE + is_FVG + is_FVG_isolated`:
+  - IS coefficients: 1h is_FVG −0.084 (p = 0.23), isolated +0.066 (p = 0.36); 5m +0.000 (p = 1.00), −0.061 (p = 0.36).
+  - OOS ΔBrier: −0.22 [−1.00, +0.60] (1h) and +0.39 [−0.70, +1.44] (5m).
+- An FVG near edge is reached like a random price at the same distance. It is never better than a swing pool. **H4a: not supported.**
+
+**(b) Opposing untouched FVGs as path barriers** (pool rows).
+
+The reference model is BASE + 12-bar momentum + stack. The test adds the count of untouched opposing FVGs whose near
+edge lies between price and the target. In IS, 31% (1h) and 38% (5m) of rows have at least one; the 95th percentile is 2.
+
+| TF | IS coef per FVG (SE, p) | With touched-FVG control | OOS-refit coef (p) | OOS ΔBrier [CI] | ΔAUC [CI] |
+|---|---|---|---|---|---|
+| 1h | **−0.105 (0.033, 0.0014)**, Holm 0.003 | −0.099 (p = 0.003); touched −0.023 (p = 0.0002) | −0.090 (0.022) | +0.58 [−3.42, +4.51] | +0.0004 [−0.0008, +0.0016] |
+| 5m | −0.028 (0.028, 0.32) | −0.024 (p = 0.38) | −0.037 (0.30) | +0.37 [−0.78, +1.57] | +0.0001 [−0.0003, +0.0006] |
+
+- On 1h the barrier effect is a real, replicated coefficient. Near p ≈ 0.55 it is about −2.5 pp per opposing FVG, in line with the study's −2 to −3 pp.
+- It is too small, and too collinear with distance (more FVGs lie in longer paths), to add measurable OOS skill. On 5m it is not significant.
+- **H4b: not supported** under the pre-registered rule (both TFs, OOS skill). A direction-consistent weak effect exists on 1h.
+
+### B.5 H5 · Lifecycle: repeated touches
+
+A touch is an episode in which the bar extreme comes within 0.10 ATR without trading through. Episodes are separated by > 3 bars.
+
+**(i) Reach model** (pool rows; reference = BASE + log age; touch dummies vs 0 touches):
+
+| TF | IS coefs touch = 1 / 2 / 3+ (p) | OOS ΔBrier [CI] | OOS raw hit by touches 0 / 1 / 2 (mean d) |
+|---|---|---|---|
+| 1h | −0.03 (0.61) / −0.11 (0.67) / −0.16 (0.86) | −0.16 [−0.41, +0.08] | 57.2% (3.20) / 68.0% (2.60) / 65.4% (2.36), n = 94,785 / 4,886 / 127 |
+| 5m | −0.04 (0.52) / −0.48 (0.09) / +0.32 (0.74) | −0.27 [−1.03, +0.56] | 51.7% (3.45) / 61.3% (2.85) / 55.9% (3.08), n = 42,839 / 2,149 / 136 |
+
+The raw "touched levels get hit more" pattern is distance: touched levels are closer.
+
+**(ii) Conditional break within 12 bars after the k-th touch** (6,230 1h events and 7,660 5m events with finite lvr):
+
+| TF | Split | k = 1 | k = 2 | k = 3+ | Coef k = 2 (p) | Coef k = 3+ (p) |
+|---|---|---|---|---|---|---|
+| 1h | IS | 77.0% [75.6, 78.3], n = 3,761 | 73.0% [66.6, 78.7], n = 204 | 75.0% [53.1, 88.8], n = 20 | −0.19 (0.33) | −0.01 (0.99) |
+| 1h | OOS | 79.1% [77.3, 80.8], n = 2,154 | 83.9% [72.8, 91.0], n = 62 | n = 1 (not estimable) | +0.37 (0.36) | not estimable* |
+| 5m | IS | 81.6% [80.4, 82.7], n = 4,466 | 83.3% [78.2, 87.4], n = 252 | 87.5% [64.0, 96.5], n = 16 | +0.16 (0.35) | +0.56 (0.48) |
+| 5m | OOS | 82.2% [80.7, 83.6], n = 2,709 | 77.5% [69.2, 84.1], n = 120 | 50% [15, 85], n = 4 | −0.30 (0.18) | −1.38 (0.14) |
+
+\*The fitted value of +18.75 is quasi-separation on one event and is not a result.
+
+- OOS predictive check (IS model with vs without the k dummies, scored on OOS touch events): ΔBrier −0.63 [−2.69, +1.48] (1h) and −2.02 [−4.62, −0.05] (5m). The k dummies make predictions slightly worse.
+- Break rates are flat in k: 73-88% wherever n ≥ 16.
+- **H5: not supported in either direction.** Repeated touches neither strengthen nor weaken a level measurably.
+- Most levels never get a second touch: 77-82% of first near-touches are followed by a trade-through within 12 bars. The spec's warning (4.4) is borne out: touch count must not raise strength.
+
+### B.6 H6 · Ranking factors beyond distance + volatility
+
+Rows are pools plus FVGs. The calendar-date bootstrap uses 2,000 reps for Brier and 500 for AUC. Holm is applied across 22 tests.
+
+**References first:**
+- BASE vs per-dataset IS climatology: Brier skill **+17.3%** (1h, ΔAUC +0.229) and **+14.5%** (5m, ΔAUC +0.207).
+- BASE vs a distance-only spline: ΔBrier **+59.8 [+33.1, +84.9]** (1h, BSS 2.9%, ΔAUC +0.017) and **+31.5 [+20.7, +41.8]** (5m, BSS 1.5%, ΔAUC +0.011). The volatility regime (lvr) is the second real factor.
+  - The lvr coefficient is −1.36 (1h) and −0.55 (5m). When ATR14 is high relative to ATR100, a target a given number of ATR14 away is reached LESS often, because volatility mean-reverts.
+- BASE OOS AUC: 0.742 (1h) and 0.719 (5m).
+
+| Factor (added alone to BASE) | 1h ΔBrier [CI] | 1h ΔAUC | 5m ΔBrier [CI] | 5m ΔAUC | Holm p (1h / 5m) | Pass both TFs? |
+|---|---|---|---|---|---|---|
+| Level-type hierarchy (SES/PD/PW/FVG vs SW) | −0.83 [−1.38, −0.23] | −0.0003 | +0.99 [−0.46, +2.34] | +0.0003 | 0.10 / 1.00 | No (1h worse) |
+| log age | −1.19 [−2.14, −0.22] | −0.0003 | +1.23 [−0.59, +3.11] | +0.0004 | 0.29 / 1.00 | No |
+| Freshness (log bars since last touch) | −1.14 [−2.03, −0.24] | −0.0003 | +1.18 [−0.64, +3.04] | +0.0004 | 0.27 / 1.00 | No |
+| Touch count (0/1/2/3+) | −0.04 [−0.19, +0.10] | −0.0000 | −0.10 [−0.52, +0.35] | −0.0000 | 1.00 / 1.00 | No |
+| Prior sweeps (24 bars) | +1.53 [−2.72, +5.73] | +0.0008 | +0.10 [−1.73, +2.16] | −0.0001 | 1.00 / 1.00 | No |
+| Opposing untouched FVGs in path | −0.34 [−4.84, +4.16] | +0.0001 | +0.41 [−0.94, +1.99] | +0.0001 | 1.00 / 1.00 | No |
+| Intermediate same-side pools (stack) | −1.90 [−4.59, +0.86] | −0.0002 | +2.11 [+0.63, +3.54] | +0.0007 | 1.00 / 0.088 | No |
+| Volatility regime beyond BASE (lvr²) | −0.88 [−3.64, +1.61] | −0.0002 | +4.27 [+1.61, +6.73] | +0.0015 | 1.00 / 0.022 | No (5m only) |
+| Time of day (session of decision bar) | +0.98 [+0.03, +1.90] | +0.0002 | **+55.71 [+37.83, +71.43]** | **+0.0178** | 0.63 / < 1e-4 | No (5m only) |
+| Momentum toward target (12 bars) | −0.15 [−0.29, +0.01] | −0.0001 | −0.17 [−1.64, +1.56] | −0.0001 | 0.81 / 1.00 | No |
+| HTF structure alignment | +0.18 [−0.65, +0.98] | −0.0002 | −1.44 [−3.12, +0.40] | −0.0006 | 1.00 / 1.00 | No |
+| **ALL together** | −1.12 [−8.19, +5.50] | +0.0000 | +52.74 [+34.89, +68.49] | +0.0170 | n/a | n/a |
+
+**IS coefficients worth noting** (date-clustered SE):
+- Kind on 1h: PD −0.080 (p = 0.003).
+- Kind on 5m: SES +0.136 (p < 1e-4), PD −0.145 (p = 0.02), PW −0.429 (p = 0.002).
+  - The pre-supposed hierarchy session < day < week is not supported. On 5m, week and day levels are reached LESS than their distance implies, and session levels slightly more. On 1h it is a weak PD deficit.
+- Prior sweeps: 1h −0.086 (p = 0.007) and 5m +0.063 (p = 0.04). Opposite signs.
+- Stack: 1h +0.097 (p = 0.001), against the "intermediate pools block" story.
+- Session on 5m: London +1.18, NY +0.54 vs Asia (logit). This is the intraday volatility clock: a 60-bar (5 h) window that starts in London or early NY contains the NY open, so an ATR14-scaled distance understates the coming range.
+
+**Stability and calibration:**
+- ALL vs BASE per dataset is mixed on 1h: CL +38 and YM +27 are significant; RTY −19, NQ −8, ES −4 and BTC −3 are not.
+- On 5m, ES +120, YM +100 and NQL +52 are significant, and CL −45 is significant. The 5m gain is the session clock.
+- BASE OOS reliability: 1h ECE 0.035. Every decile is under-predicted by 1-6 pp, because the OOS base rate is 57.8% vs 53.9% IS (BTC 2021-25 vs 2016-21). 5m ECE 0.009 (well calibrated).
+- By level type OOS (obs vs BASE prediction): 5m PD 40.6% vs 46.8% (n = 1,841); 1h SES 61.3% vs 56.9% (n = 41,835). The 1h gap matches the overall drift, so one curve serves all types within the drift, except 5m PD.
+
+**Ranking vs probability.** Session and lvr are the same for every candidate at a given bar. They move the absolute
+probability but cannot reorder simultaneous targets. Among candidates at one bar, the ordering information is distance
+(and side); no per-target factor tested here adds to it OOS.
+
+### B.7 Extension (exploratory): can one universal curve earn a probability label?
+
+This is `transfer.py`, run after H1/H2 but before any H3-H6 transfer output was seen. Rows are pool targets; the
+outcome is a strict trade-through within 60 bars. Each instrument's OOS rows are scored with four models:
+- RAND: its own IS random-level surface, distance only.
+- U2 leave-one-out: a compact curve `logit p = a + b1·ln d + b2·(ln d)² + c·lvr + e·side`, fitted on the OTHER instruments' IS rows.
+- U2own: the same compact form on its own IS rows.
+- BASEown: the spline BASE on its own IS rows.
+
+| TF | Held-out | OOS n | Obs | Brier: RAND / U2-LOO / U2own / BASEown | CITL of U2-LOO | ECE of U2-LOO | AUC: U2-LOO vs BASEown | Brier U2-LOO − BASEown [CI] |
+|---|---|---|---|---|---|---|---|---|
+| 1h | BTC | 75,700 | 56.9% | 0.2112 / 0.2047 / 0.2035 / 0.2036 | +0.051 | 0.051 | 0.745 vs 0.746 | +0.0011 [−0.0024, +0.0043] |
+| 1h | CL | 3,540 | 58.2% | 0.2082 / 0.1885 / 0.2035 / 0.2033 | −0.068 | 0.081 | 0.796 vs 0.739 | −0.0149 [−0.0294, −0.0037] |
+| 1h | ES | 5,539 | 60.4% | 0.2145 / 0.2176 / 0.2176 / 0.2180 | −0.091 | 0.091 | 0.710 vs 0.679 | −0.0004 [−0.0177, +0.0149] |
+| 1h | NQ | 5,150 | 61.8% | 0.2164 / 0.2188 / 0.2100 / 0.2099 | −0.104 | 0.104 | 0.709 vs 0.698 | +0.0089 [−0.0059, +0.0217] |
+| 1h | RTY | 5,136 | 57.4% | 0.2252 / 0.2241 / 0.2231 / 0.2233 | −0.066 | 0.066 | 0.689 vs 0.677 | +0.0009 [−0.0134, +0.0132] |
+| 1h | YM | 4,733 | 63.4% | 0.2070 / 0.2147 / 0.2089 / 0.2091 | −0.105 | 0.105 | 0.712 vs 0.703 | +0.0057 [−0.0050, +0.0165] |
+| 5m | CL | 2,454 | 47.0% | 0.2206 / 0.2206 / 0.2194 / 0.2190 | +0.043 | 0.049 | 0.696 vs 0.705 | +0.0016 [−0.0006, +0.0033] |
+| 5m | ES | 2,387 | 53.5% | 0.2229 / 0.2212 / 0.2244 / 0.2258 | +0.003 | 0.030 | 0.687 vs 0.682 | −0.0046 [−0.0098, +0.0008] |
+| 5m | NQ | 2,296 | 53.1% | 0.2215 / 0.2196 / 0.2203 / 0.2202 | −0.001 | 0.034 | 0.694 vs 0.692 | −0.0006 [−0.0030, +0.0027] |
+| 5m | NQL | 33,324 | 52.1% | 0.2188 / 0.2170 / 0.2161 / 0.2161 | +0.020 | 0.020 | 0.708 vs 0.710 | +0.0009 [−0.0007, +0.0022] |
+| 5m | RTY | 2,267 | 55.1% | 0.2185 / 0.2146 / 0.2150 / 0.2149 | −0.022 | 0.034 | 0.713 vs 0.711 | −0.0003 [−0.0047, +0.0028] |
+| 5m | YM | 2,400 | 53.4% | 0.2237 / 0.2202 / 0.2212 / 0.2209 | −0.008 | 0.022 | 0.695 vs 0.692 | −0.0007 [−0.0096, +0.0082] |
+
+- **Ranking transfers across instruments.** The leave-one-out AUC is above the instrument's own model in 9 of 12 cases and within 0.01 in the other 3 (BTC 1h, CL 5m, NQL 5m).
+- **Level does not reliably transfer.**
+  - On 5m, the universal curve is calibrated within ±4.3 pp in level (ECE 0.02-0.05).
+  - On 1h, it misses by 5-10 pp, because the pool is dominated by BTC 2016-21 and the base rate drifts across eras and assets.
+  - Even an instrument's own 1h model misses its later period by 1-5 pp in level: BTC −4.7, YM −2.8 and CL −2.1 pp under; ES, NQ and RTY +1 to +2 pp over.
+- **RAND, a pure distance-matched random-level lookup with no fitting to pools, differs from BASEown by −0.0035 to +0.0076 Brier.** It is significantly worse only on BTC 1h (+0.0076) and NQL 5m (+0.0027). Pools behave like random levels at the same distance; lvr adds the rest.
+
+**Pooled compact coefficients** (IS, all instruments of the TF, date-clustered SE). H = 60 bars, d in chart-TF ATR14 units:
+
+| TF | a | b1 (ln d) | b2 (ln d)² | c (lvr) | e (side) |
+|---|---|---|---|---|---|
+| 1h | +1.494 (0.038) | −1.019 (0.052) | −0.259 (0.031) | −1.341 (0.097) | +0.110 (0.037) |
+| 5m | +1.548 (0.037) | −1.053 (0.058) | −0.174 (0.032) | −0.573 (0.045) | −0.007 (0.035) |
+
+Illustrative values at side = 0 and lvr = 0:
+
+| TF | d = 0.5 | d = 1 | d = 2 | d = 4 ATR |
+|---|---|---|---|---|
+| 1h | 0.89 | 0.82 | 0.66 | 0.40 |
+| 5m | 0.90 | 0.83 | 0.68 | 0.44 |
+
+At lvr = +0.3, the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
+
+### B.8 Multiple testing (all 44 primary tests; `out/primary_tests.txt`)
+
+- **BH q < 0.05 across all 44 primary tests:**
+  - H6 5m session (q < 1e-4);
+  - H4b 1h barrier coefficient (q = 0.021);
+  - H6 5m lvr² (q = 0.021);
+  - H6 5m stack (q = 0.044);
+  - H6 1h kind (q = 0.044, wrong sign: it hurts).
+- Each of these is significant on one timeframe only. Every pre-registered pass rule requires both timeframes, or both a coefficient and OOS skill, so **no hypothesis passes**.
+- Variants actually computed (descriptive, outside the primary families):
+  - H1: 2 TFs × 2 decision points × 3 outcomes × (pooled + ≤ 6 datasets) × IS/OOS, plus 8 time-matched cells.
+  - H2: 2 TFs × 2 penetration rules × 5 classes × IS/OOS × (pooled + ≤ 6 datasets), plus R3 − W and 2 bias splits per cell.
+  - H3: 2 TFs × 2 HTF definitions × 2 horizons, plus an interaction and 12 per-dataset fits.
+  - H4: 2 TFs × (3 splits × 2 outcome rules × IS/OOS + SW reference + 1 logit + 3 barrier models + 1 OOS refit).
+  - H5: 2 TFs × (1 reach model + 2 break fits + 1 predictive check).
+  - H6: 2 TFs × (11 single factors + ALL + 2 references + ≤ 6 per-dataset).
+  - Extension: 2 TFs × ≤ 6 held-out sets × 4 models.
+
+## Part C · Deviations from the pre-registration (both versions reported)
+
+- **D1. RaceSurface grid floor (bug fix, 2026-11-28).**
+  - v1 clipped distances below 0.05 ATR. That affected 7.1% of wick-only (W) and 2.8% of ACC sweep events whose close sat at or near the extreme, and it overstated their baseline REV.
+  - v2 extends the grid to 1e-4 ATR (90 log-spaced points).
+  - Effect: H1 changed by ≤ 0.03 pp. H2 changed by ≤ 0.1 pp, e.g. 1h OOS R3 − W went from v1 +0.60 [−0.00, +1.25] (p = 0.058) to v2 +0.55 [−0.05, +1.20] (p = 0.083).
+  - The v1 outputs are kept as `out/*_v1.*`. No verdict changed.
+- **D2. Calendar-date block bootstrap.** Added as a robustness CI alongside the pre-registered (dataset, day) blocks for H1/H2, so correlated index futures on the same date are resampled together.
+  - H3-H6 use calendar-date blocks only. This is more conservative; for H1/H2 the two CIs differ by ≤ 0.4 pp.
+- **D3. H1c time-of-day-matched baseline** (`h1_tm.py`). Added after the all-hours H1c result was seen (flagged by the interrupted first attempt). Both are reported; neither passes.
+- **D4. H2 embargo.** Implemented as 60 bars + (ceil(60 / bars-per-day) + 1) days instead of ceil(H days) + 1 days. This is slightly larger, i.e. conservative.
+- **D5. H3 coefficient parametrisation.**
+  - Read literally, the pre-registration's "aligned coefficient" is against a "no bias" reference. That group is only the HTF warm-up (1.15% / 0.06% of IS rows), so the literal coefficient is uninformative.
+  - The primary coefficient test was therefore taken as aligned vs counter. Both are reported in B.3.
+  - The predictions and ΔBrier are identical under both parametrisations.
+- **D6. H4a baselines.**
+  - A.0 defined only a strict (>) random-level surface, but the pre-registered FVG outcome is a touch (≥). The touch outcome is now compared with a ≥-rule surface.
+  - A strict FVG outcome against the strict surface is reported alongside. The FVG-vs-SW logistic uses the strict outcome for both, so the rules match; A.4 did not specify one.
+- **D7. H5(ii).**
+  - 25 of 6,255 (1h) and 9 of 7,669 (5m) touch events fall in the ATR100 warm-up (lvr undefined) and were dropped.
+  - The OOS k = 3+ cell has n = 1 (1h) and n = 4 (5m), so the "same sign IS and OOS" check is not estimable for 3+. It fails regardless, on IS significance.
+- **D8. H5(i) reference.** The ΔBrier reference is BASE + log age, so touch counts are tested "controlling for distance and age". A.5 did not name the reference.
+- **D9. Feature transforms fixed at coding time, before any model output.** These are: log1p for prior sweeps, stack, age and freshness; momentum clipped to ±6 ATR; touch count capped at 3; the opposing-FVG count raw (as pre-registered).
+- **D10. Data.**
+  - 5m CME sets cover only Jan 20-Apr 15 2026, about 22 embargoed OOS days, so 5m OOS is ~74% NQL (Oct 2024-Dec 2025).
+  - 1h pooled rows are ~76% BTC.
+  - GC was excluded (not repaired), as pre-registered.
+- **D11. Extensions not in Part A, all labelled exploratory:** the B.7 universal-curve transfer test; distance × alignment interaction; per-dataset skill; BASE vs distance-only and vs climatology; ALL-model calibration; per-kind calibration.
+
+## Part D · Design implications for APEX (Draw Score and target-reach model)
+
+1. **Draw Score core = distance in ATR (monotone, concave in ln d) plus the volatility regime.** Weights that are
+   justified by out-of-sample evidence:
+   - distance: strongly negative, curved in ln d (b1 ≈ −1.0, b2 ≈ −0.17 to −0.26);
+   - lvr = ln(ATR14/ATR100): negative, −1.3 on 1h and −0.6 on 5m;
+   - on intraday charts with horizons that cross session boundaries: a **time-of-day volatility clock** (5m ΔAUC +0.018).
+
+   The clock and lvr change the probability level of all candidates together; they do not reorder targets at one bar.
+2. **Factors that must be NEUTRAL (zero weight; reason codes only):**
+   - level-type hierarchy (session < day < week is not supported; on 5m PD/PW are reached less than distance implies);
+   - age; freshness;
+   - touch count (do not let repeated touches add strength, spec 4.4);
+   - prior sweeps; stack of intermediate pools;
+   - 12-bar momentum;
+   - HTF structure alignment and HTF EMA alignment (the latter is borderline on 1h only, not replicated on 5m);
+   - FVG-as-target type;
+   - the "prior-day extreme" label;
+   - side. The +0.11 on 1h is sample drift (BTC/indices bull market) and must not be hard-coded.
+
+   The opposing-untouched-FVG barrier count has a replicated negative coefficient on 1h (about −2.5 pp per FVG) but no
+   OOS skill. At most it may enter with a tiny weight (logit −0.1 per FVG, capped at 2), and only on ≥ 1h charts, or be
+   shown as a reason code.
+3. **Destination vs reversal (spec 4.8).**
+   - A sweep, a sweep-and-reclaim (R0/R3) and reclaim + MSS earn **no reversal credit** beyond the race geometry. The
+     post-event probability of reaching the opposite pool before a new extreme is what a random path does at the same
+     (d_ext, d_opp).
+   - The engine should compute post-sweep reversal odds from that geometry (the RaceSurface or the same compact curve
+     applied to both legs), not from a pattern bonus.
+   - The DOL v2 `liqEvt` reversal mapping must stay neutral.
+   - Acceptance beyond the level is also neutral: its continuation lean is not consistent across TFs.
+4. **Bias.** Prior-day levels give no directional-travel signal (H1b ≈ 50%). The DOL target must not set the
+   directional bias, consistent with spec 25 ("Do not confuse a likely destination with an immediate entry").
+5. **How the target-reach model can earn a probability label (spec 15):**
+   - **Outcome.** Strict trade-through of the level price within H chart bars (default 60), from the close of the decision bar.
+   - **Candidates.** Active pools (not yet traded) at 0.25-6 ATR.
+   - **Model.** `logit p = a + b1·ln d + b2·(ln d)² + c·lvr` (+ a session-clock term on intraday TFs), with per-TF-group coefficients estimated offline (B.7 table).
+   - **Ranking transfers; level does not.** The leave-one-out AUC matches own-instrument models, but the 1h level was off by 5-10 pp on unseen instruments, and an instrument's own model was off by 1-5 pp on its later period.
+   - **Required before displaying "P(reach ≤ H)":**
+     - an online calibration-in-the-large correction from the chart's own resolved candidates (a rolling intercept over the last N resolved targets);
+     - a displayed rolling Brier/ECE;
+     - if the rolling ECE exceeds a threshold (suggested 0.05) or fewer than ~200 targets have resolved, the label stays **"Draw Score"**.
+   - On 5m-type intraday charts the universal compact curve was within ±4 pp (ECE ≤ 0.05) on all six held-out instruments, which is the strongest case for an earned label.
+6. **Simplest adequate baseline.** A distance-only random-level lookup (RaceSurface) is within −0.004 to +0.008 Brier
+   of the fitted model. Spec 25 ("when a simpler model performs better, prefer the simpler model") favours the compact curve over
+   any multi-factor score. The ALL-factor model gave no OOS gain on 1h.
+
+## Part E · Caveats
+
+- **Sample.**
+  - CME 1h covers ~13 months and CME 5m ~3 months.
+  - The BTC 1h pool dominates 1h results, and NQL dominates 5m OOS.
+  - Effects of 1-2 pp in per-dataset cells are below detection.
+- **Dependence.** One row per (level, sampled bar) gives heavily autocorrelated rows. Calendar-date block bootstrap
+  (4-day blocks on 1h, 2-day blocks on 5m) handles dependence up to the block length; longer-memory dependence would widen
+  the CIs further.
+- **Definitions are one reasonable choice each.** Untested alternatives:
+  - pivots L = R = 5; FVG ≥ 0.10 ATR; touch band 0.10 ATR; break window 12 bars;
+  - HTF pivots L = R = 2 on day/hour bars;
+  - session boundaries ASIA [18, 02), LON [02, 08), NY [08, 18) ET.
+- **Continuous-contract rolls** in the CME clone can create artificial sweeps. Segments are cut only on > 80 h holes; the index QC showed few > 4 ATR open gaps, and GC was excluded.
+- **H1 race horizon** is 2 days; the 5m H1 sample is small (111-324 resolved OOS).
+- **No trading costs apply.** These are outcome-prediction tests, not strategies.
+- **Not run:**
+  - equal highs/lows and cluster-level tests (E6 and the study cover parts of these);
+  - monthly levels;
+  - order-block targets;
+  - walk-forward with more than one split (a single chronological 60/40 split was used).
+
+## Part F · Reproduction
+
+- **Code:** `apex/validation/python/experiments/E3_dol_hypotheses/`.
+- **Python:** `$SP/venv_E3_dol_hypotheses`, where `$SP` is the session scratchpad.
+- **Run order:**
+  1. `qc_data.py`
+  2. `common_load.py` (caches levels)
+  3. `check_levels.py` (asserts)
+  4. `h1.py`
+  5. `h1_tm.py`
+  6. `h2.py`
+  7. `cands.py`
+  8. `models.py 1h`
+  9. `models.py 5m`
+  10. `transfer.py`
+  11. `summarize.py`
+- **Outputs in `out/`:**
+  - `h1_results.{txt,json}`, `h1_tm_results.txt`, `h2_results.{txt,json}`;
+  - `models_results_{1h,5m}.{txt,json}`;
+  - `transfer_results.{txt,json}`;
+  - `primary_tests.{txt,json}`;
+  - v1 (pre-fix) copies as `*_v1.*`.
+- Every random draw is seeded. Total runtime is about 10 minutes on one core.

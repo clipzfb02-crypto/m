@@ -243,6 +243,21 @@ def stream_boot_diff(a, b, reps=2000, seed=17):
     return float(a.mean() - b.mean()), float(np.percentile(dd, 2.5)), float(np.percentile(dd, 97.5))
 
 
+def cluster_boot_diff(a, b, cl, reps=2000, seed=17):
+    """R10 red-team: bootstrap over calendar periods (streams that share a start index s0 cover the same period on
+    different symbols, so they are not independent). Returns (est, lo, hi, n_clusters); lo/hi are NaN with < 5 clusters."""
+    a = np.asarray(a); b = np.asarray(b); cl = np.asarray(cl)
+    u = np.unique(cl); k = len(u)
+    est = float(a.mean() - b.mean())
+    if k < 5:
+        return est, float("nan"), float("nan"), k
+    rng = np.random.default_rng(seed); groups = [np.where(cl == x)[0] for x in u]; dd = []
+    for _ in range(reps):
+        idx = np.concatenate([groups[i] for i in rng.integers(0, k, size=k)])
+        dd.append(a[idx].mean() - b[idx].mean())
+    return est, float(np.percentile(dd, 2.5)), float(np.percentile(dd, 97.5)), k
+
+
 def summarise(fam, H, res, grid):
     out = dict(fam=fam, H=H, design="grid" if grid else "random", n_streams=len(res), by_n={}, halfwidth={}, deff={},
                prequential={}, overall={}, n_star={}, dLL={})
@@ -333,12 +348,19 @@ def summarise(fam, H, res, grid):
             sel = O["n_tot"] >= burn
             for m in MODELS:
                 per[m].append(E.logloss_vec(O[m][sel], O["y"][sel]).mean())
+        periods = [O["s0"] for O in res]
+        out.setdefault("dLL_period", {}); out["n_periods"] = int(len(set(periods)))
         for m in MODELS:
-            for ref in ("RAW", "BB50", "XP"):
+            for ref in ("RAW", "BB50", "XP", "BB50c", "OE50"):
                 if m != ref:
-                    est, lo, hi = stream_boot_diff(per[m], per[ref])
-                    out["dLL"][f"burn{burn}:{m}-{ref}"] = [100 * est / np.mean(per[ref]), 100 * lo / np.mean(per[ref]),
-                                                            100 * hi / np.mean(per[ref])]
+                    if ref in ("RAW", "BB50", "XP"):
+                        est, lo, hi = stream_boot_diff(per[m], per[ref])
+                        out["dLL"][f"burn{burn}:{m}-{ref}"] = [100 * est / np.mean(per[ref]), 100 * lo / np.mean(per[ref]),
+                                                                100 * hi / np.mean(per[ref])]
+                    # R10: the same difference with a bootstrap over calendar periods (see cluster_boot_diff)
+                    est, lo, hi, k = cluster_boot_diff(per[m], per[ref], periods)
+                    out["dLL_period"][f"burn{burn}:{m}-{ref}"] = [100 * est / np.mean(per[ref]), 100 * lo / np.mean(per[ref]),
+                                                                   100 * hi / np.mean(per[ref]), k]
     return out
 
 

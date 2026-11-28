@@ -39,4 +39,15 @@ for design, pref in (("random", "r4_"), ("grid", "r4grid_")):
     for s in allr:
         P(f"- {s['fam']} H={s['H']}: " + "; ".join(f"{k.split(':')[1]} {v[0]:+.2f} [{v[1]:+.2f},{v[2]:+.2f}]" for k, v in s["dLL"].items()
                                                  if k.startswith("burn0:") and (k.endswith("-RAW") or k.endswith("-XP")) and k.split(':')[1].split('-')[0] in ("BB50", "BB50c", "BB50s", "OE50", "ISO", "BIN", "XP", "XP_OE50", "XP_ISO")))
+    # R10 red-team: the stream bootstrap above treats streams as independent, but on CME the 4-6 symbols of one
+    # period share the same market days. The period-cluster bootstrap resamples whole periods (NaN = < 5 periods).
+    P("\nR10: the same log-loss differences with a bootstrap over calendar periods (n periods; nan = fewer than 5 periods, no CI):")
+    for s in allr:
+        dp = s.get("dLL_period", {})
+        if not dp:
+            continue
+        keys = ["burn0:OE50-BB50", "burn0:BB50c-BB50", "burn0:BB50s-BB50", "burn800:BB50s-BB50", "burn0:XP_OE50-XP", "burn0:OE50-RAW",
+                "burn0:ISO-RAW", "burn0:BIN-RAW", "burn0:XP_ISO-XP", "burn0:XP_BIN-XP"]
+        P(f"- {s['fam']} H={s['H']} ({s['n_periods']} periods): " + "; ".join(
+            f"{k} {dp[k][0]:+.2f} [{dp[k][1]:+.2f},{dp[k][2]:+.2f}]" for k in keys if k in dp))
 open(E.OUT + "/summary_r4.txt", "w").write("\n".join(L) + "\n")

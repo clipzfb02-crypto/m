@@ -1,5 +1,6 @@
-"""Builds apex/research/experiments/E2_signals.md = frozen pre-registration (byte-identical, hash-checked)
-+ report_template.md with <!-- TABLE:name --> markers replaced by tables generated from out/*.json / out/explore.md.
+"""Generates the report tables for E2_signals from out/*.json and out/explore.md and prints them to stdout,
+plus a check that the frozen pre-registration (section A) still matches its stored SHA-256.
+(The report text itself is returned to the orchestrator by the agent; this script writes no report file.)
 """
 import hashlib
 import json
@@ -15,7 +16,6 @@ from run_e2 import CANDS, BASES, H0  # noqa: E402
 from e2data import DATASETS  # noqa: E402
 
 OUT = os.path.join(HERE, "out")
-REPORT = os.path.abspath(os.path.join(HERE, "../../../../research/experiments/E2_signals.md"))
 R = {d: json.load(open(os.path.join(OUT, f"res_{d}.json"))) for d in DATASETS}
 G2 = {d: json.load(open(os.path.join(OUT, f"res_{d}_g2.json"))) for d in ["ES_1h", "YM_1h", "RTY_1h"]}
 SHORT = {"C1_STRUCT_MOM": "C1", "C2_SWEEP_RECLAIM": "C2", "C3_DOL_DIR": "C3", "C4_COMPOSITE": "C4",
@@ -157,21 +157,13 @@ T["T12"] = "\n".join(l for l in b.splitlines() if l.startswith("|"))
 T["T12b"] = "\n".join("- " + l.strip() for l in b.splitlines() if l.startswith("Pooled"))
 c = exp.split("## (c)")[1]
 keep = [l for l in c.splitlines() if l.startswith("|") and (l.startswith("| Dataset") or l.startswith("|---") or
-        (("NQ_5m" in l or "ES_1h" in l) and re.search(r"\| (1|3|8)( \((FAST|BALANCED)\))? \|", l)))]
+        (l.split("|")[1].strip() in ("NQ_5m", "ES_1h") and l.split("|")[3].strip().split(" ")[0] in ("1", "3", "8")))]
 T["T13"] = "\n".join(keep)
 
-tpl = open(os.path.join(HERE, "report_template.md")).read()
-for k, v in T.items():
-    tpl = tpl.replace(f"<!-- TABLE:{k} -->", v)
-assert "<!-- TABLE:" not in tpl, re.findall(r"<!-- TABLE:\w+ -->", tpl)
-
 pre = open(os.path.join(OUT, "prereg_frozen.md")).read()
-lines = pre.splitlines(keepends=True)
-sectionA = "".join(lines[7:])
+sectionA = "".join(pre.splitlines(keepends=True)[7:])
 h = hashlib.sha256(sectionA.encode()).hexdigest()
 stored = open(os.path.join(OUT, "prereg.sha256")).read().split()[1]
-assert h == stored, (h, stored)
-header = tpl.split("<!-- PREREG -->")[0]
-body = tpl.split("<!-- PREREG -->")[1]
-open(REPORT, "w").write(header + sectionA + body)
-print("wrote", REPORT, "| section A sha256", h, "matches stored hash")
+print("PREREG section A sha256", h, "stored", stored, "MATCH" if h == stored else "MISMATCH")
+for k, v in T.items():
+    print(f"\n=== {k} ===\n{v}")
