@@ -311,7 +311,8 @@ volatility more than rises (leverage / volatility-feedback; GJR, Nelson).
     So ACF(ε²) decays geometrically at rate φ after lag 1.
   - Term structure: E_t σ²_{t+k} = σ̄² + φ^{k−1}(σ²_{t+1} − σ̄²); cumulative H-step variance
     V_H = H σ̄² + (σ²_{t+1} − σ̄²)(1 − φ^H)/(1 − φ). Half-life of a shock ln 0.5 / ln φ.
-  - Verified numerically against arch's analytic forecast: ⟦PENDING:T0garch⟧ [K1-T0].
+  - Verified numerically against arch's analytic forecast on a simulated GARCH(1,1) (fitted φ = 0.982, half-life 39
+    bars): max relative difference 4.7e-16 over 30 steps [K1-T0].
   - Kurtosis with Gaussian z: 3(1 − φ²)/(1 − φ² − 2α²), finite iff φ² + 2α² < 1 [EDU].
 - **EWMA (RiskMetrics):** σ²_{t+1} = λσ²_t + (1 − λ) r²_t. It is IGARCH(1,1) with ω = 0, α = 1 − λ, β = λ: φ = 1, so the
   term structure is **flat** (E_t σ²_{t+k} = σ²_{t+1} for all k) and there is no long-run level to revert to.
@@ -323,8 +324,8 @@ volatility more than rises (leverage / volatility-feedback; GJR, Nelson).
 - **Estimation:** (quasi-)maximum likelihood, ln L = −½ Σ [ln σ²_t + ε²_t/σ²_t] (Gaussian) or the Student-t density.
 - **Loss for evaluation:** QLIKE L(F, RV) = ln F + RV/F, minimised in expectation by F = E[RV]; robust to noise in an
   unbiased RV proxy (Patton 2011). Normalised form RV/F − ln(RV/F) − 1 ≥ 0 used for reporting ("QLn").
-  The QLIKE-optimal constant scale for a forecast F is c² = mean(RV/F) (closed form; verified numerically:
-  ⟦PENDING:T0qlike⟧ [K1-T0]). Any fixed-unit estimator (ATR, rolling SD) is calibrated this way on the training block.
+  The QLIKE-optimal constant scale for a forecast F is c² = mean(RV/F) (closed form: d/dc mean[ln(cF) + RV/(cF)] = 0 gives
+  c = mean(RV/F); verified numerically, bounded minimiser 1.65021 = closed form 1.65021 [K1-T0]). Any fixed-unit estimator (ATR, rolling SD) is calibrated this way on the training block.
 
 ### E. Data
 OHLC, time stamps. Range-based proxies (Parkinson, Garman-Klass, Yang-Zhang) use high and low; they are 5-8× more
@@ -349,6 +350,42 @@ efficient than squared close-to-close returns for a Brownian path [atlas 09, stu
   float vH = H * vbar + (h - vbar) * (1 - math.pow(phi, H)) / (1 - phi)
   ```
   Functions used are documented in the local Pine v6 reference (`math.log`, `math.pow`, `nz`, `na`, `var`) [DOC, opened].
+- **Pine v6 sketch of the form that won T3c (E: GK+gap proxy, causal clock, fast/slow levels).** Not compiled here;
+  every call is documented in the local reference (`math.log/pow/max/floor`, `hour(time, tz)`, `minute(time, tz)`,
+  `array.new_float/get/set`, and `time(timeframe.period, bars_back = -k)`, which returns the *expected* timestamp k bars
+  ahead for k = 1…500 [DOC: reference/time.md, opened]). The clock here is learned causally (EWMA per bucket, used before
+  it is updated), whereas T3c froze a training-half clock: the causal version is the one TS-V4 must score.
+  ```
+  float lo = math.log(open), lh = math.log(high), ll = math.log(low), lc = math.log(close)
+  float lpc = na(close[1]) ? lo : math.log(close[1])
+  float x = math.max(0.5 * math.pow(lh - ll, 2) - (2 * math.log(2) - 1) * math.pow(lc - lo, 2) + math.pow(lo - lpc, 2), 1e-12)
+  var array<float> bk = array.new_float(48, na)         // per-bucket EWMA of x (30-min New York buckets)
+  bucketOf(int t) => math.floor((hour(t, "America/New_York") * 60 + minute(t, "America/New_York")) / 30)
+  clock(int b) =>                                       // s(b) = bucket level / mean of known bucket levels
+      float m = 0.0, int c = 0
+      for i = 0 to 47
+          float v = array.get(bk, i)
+          if not na(v)
+              m += v, c += 1
+      float v_b = array.get(bk, b)
+      c == 0 or na(v_b) ? 1.0 : math.max(v_b / (m / c), 0.05)
+  int b0 = bucketOf(time)
+  float s0 = clock(b0)                                  // factor learned from past bars only
+  float u = x / s0                                      // deseasonalised proxy
+  var float Lf = na, var float Ls = na
+  Lf := na(Lf) ? u : Lf + (2.0 / 21.0) * (u - Lf)                       // fast: EWMA span 20
+  Ls := na(Ls) ? u : Ls + (1 - math.pow(0.5, 1.0 / (5 * barsPerDay))) * (u - Ls)   // slow: half-life 5 days
+  float prev = array.get(bk, b0)
+  array.set(bk, b0, na(prev) ? x : prev + 0.05 * (x - prev))           // update the clock AFTER use
+  float phi = math.pow(0.5, 1.0 / 30.0)
+  float V = 0.0                                          // forward variance over the next H bars
+  for k = 1 to H
+      V += clock(bucketOf(time(timeframe.period, bars_back = -k))) * (Ls + math.pow(phi, k) * (Lf - Ls))
+  float unitH = close * math.sqrt(c2 * V)                // c2: calibration constant fitted offline per asset class
+  ```
+  Cost: an H × 48 loop per bar (H = 30 → 1,440 multiply-adds), far inside the 500 ms per-bar loop limit; a cached array
+  of normalised clock factors (recomputed once per bar) cuts it to O(48 + H). `barsPerDay`, `H` and `c2` are inputs or
+  constants. The 0.05 bucket learning rate and the 0.05 floor are placeholders to be set by TS-V4, not tested values.
   GARCH maximum-likelihood estimation in Pine is **not feasible** in a robust way (no optimiser; a grid search over
   (α, β) on every bar would hit the 500 ms loop limit on long histories [DOC: writing_scripts/limitations.md, opened]).
 
@@ -363,17 +400,143 @@ efficient than squared close-to-close returns for a Brownian path [atlas 09, stu
 **G3. Out-of-sample horse race, 1-hour (origins = every bar of the second half; expanding refits; normalised QLIKE,
 lower is better; "cal" = scaled by the training QLIKE-optimal constant).**
 
-⟦PENDING:T3race1h⟧
+Target: sum of the next H squared hourly returns. QLn = mean(RV/F − ln(RV/F) − 1); for H = 1 against a single squared
+return its floor is ≈ 1.27 even for a perfect forecast (−E ln χ²₁), so compare columns, not absolute levels. GARCH/GJR in
+their own (model) scale; F4-F9 calibrated by the training c². Origins 3,105 per CME series (CL 2,230), 39,498 for BTC.
+Training-fitted EWMA λ: 0.96-0.985 (raw), 0.96-0.97 (deseasonalised, clock models).
+
+| Set | H | GARCH | GJR | EWMA 0.94 | EWMA fit | roll-50 SD | ATR14 | hist. | EWMA × clock | GARCH × clock |
+|---|---|---|---|---|---|---|---|---|---|---|
+| NQ | 1 | 2.026 | 2.027 | 2.081 | 2.087 | 2.103 | 2.013 | 2.394 | 1.807 | **1.772** |
+| NQ | 6 | 0.837 | 0.834 | 0.870 | 0.850 | 0.870 | 0.820 | 1.095 | 0.587 | **0.567** |
+| NQ | 30 | 0.627 | 0.613 | 0.473 | 0.447 | 0.491 | 0.388 | 0.551 | 0.390 | 0.351 (GARCH cal 0.346) |
+| ES | 1 | 1.873 | 1.868 | 1.942 | 1.958 | 1.978 | 1.869 | 2.267 | 1.664 | **1.637** |
+| ES | 6 | 0.836 | 0.832 | 0.862 | 0.852 | 0.874 | 0.804 | 1.083 | 0.587 | **0.577** |
+| ES | 30 | 0.678 | 0.668 | 0.476 | 0.458 | 0.504 | 0.384 | 0.539 | 0.400 | **0.375** |
+| YM | 1 | 2.049 | 2.049 | 2.152 | 2.137 | 2.118 | 2.088 | 2.299 | **1.761** | 1.776 |
+| YM | 6 | 1.004 | 1.003 | 0.994 | 0.954 | 0.925 | 0.973 | 1.057 | **0.650** | 0.703 |
+| YM | 30 | 0.917 | 0.920 | 0.365 | 0.337 | 0.347 | 0.334 | 0.409 | **0.299** | 0.419 |
+| RTY | 1 | 2.058 | 2.055 | 2.129 | 2.101 | 2.102 | 2.040 | 2.344 | 1.737 | **1.727** |
+| RTY | 6 | 0.991 | 0.988 | 0.982 | 0.891 | 0.915 | 0.924 | 1.103 | **0.606** | 0.639 |
+| RTY | 30 | 0.903 | 0.906 | 0.377 | **0.303** | 0.355 | 0.319 | 0.482 | **0.303** | 0.365 |
+| CL | 1 | 2.288 | 2.289 | 1.943 | 1.949 | 1.985 | 1.914 | 3.699 | **1.810** | 1.836 |
+| CL | 6 | 1.036 | 1.035 | 0.791 | 0.787 | 0.821 | 0.780 | 2.423 | 0.760 | **0.743** |
+| CL | 30 | 0.977 | 0.975 | 0.441 | 0.443 | 0.482 | **0.410** | 2.489 | 0.424 | 0.474 |
+| BTC | 1 | 1.893 | 1.884 | 1.932 | 1.935 | 2.010 | **1.876** | 2.429 | — | — |
+| BTC | 6 | 0.735 | 0.727 | 0.784 | 0.754 | 0.838 | **0.726** | 1.216 | — | — |
+| BTC | 30 | 0.416 | **0.397** | 0.505 | 0.435 | 0.543 | 0.455 | 0.829 | — | — |
+
+- **The intraday clock is the largest single improvement.** At H = 1 the best clock model beats the best non-clock model
+  by ΔQLIKE −0.12 (CL) to −0.31 (RTY) on all five CME series (QLn ratio 0.85-0.95); at H = 6 by −0.04 to −0.28; at H = 30
+  the advantage disappears (ΔQLIKE −0.04 to +0.01), because a 30-hour window averages the clock out. DM t of the clock
+  models against rolling-50: −5.7 to −10.9 at H = 1 on the four index futures (CL −1.4 to −1.7, not significant).
+- **Without a clock, calibrated ATR14 is the strongest single forecast** at H = 1-6 (best non-clock in 6 of the 10 CME
+  cells at H = 1 and 6, and on BTC at H = 1 and 6). ATR uses the bar's range, a more efficient variance proxy than the squared close.
+- **Raw-return GARCH is not the benchmark it is in daily data.** In model scale it beats fitted EWMA at H = 1 on NQ, ES,
+  BTC (by 0.04-0.09 QLIKE) but loses badly on CL (+0.33); at H = 30 model-scale GARCH and GJR are the two worst forecasts on
+  the four index futures, worse even than the historical mean (integrated fits, §G2). Calibrated, it is competitive at H = 30 (best overall on NQ).
+- **The baseline engine's unit (rolling-50 SD, calibrated) is below the median at H = 1** on all six 1h sets (rank 6-9 of
+  8-10; 5-8 models better) and never the best anywhere; at H = 6-30 it is mid-pack (rank 3-8; on YM 1h H = 6 it is the
+  best non-clock forecast). The draft statement "worst at every horizon" was wrong and has been corrected here.
 
 **G4. Out-of-sample horse race, 5-minute (target: next-H-bar realised variance from 1-minute returns).**
 
-⟦PENDING:T3race5m⟧
+Target: sum of the 1-minute realised variance of the next H five-minute bins. Origins 8,276-8,363 (GC 6,916), test
+2026-03-04 → 2026-04-15 (GC from 2026-02-24). Training-fitted λ: 0.90-0.98 raw; 0.96-0.97 deseasonalised.
 
-**G5. Post-hoc: range-based EWMA × clock** (written after G4 was seen; exploratory, not a pre-registered test).
+| Set | H | GARCH | GJR | EWMA 0.94 | EWMA fit | roll-50 SD | ATR14 | hist. | EWMA × clock | GARCH × clock |
+|---|---|---|---|---|---|---|---|---|---|---|
+| NQ | 1 | 0.963 | 0.994 | 0.942 | 0.942 | 0.978 | 0.850 | 1.133 | 0.686 | **0.673** |
+| NQ | 12 | 0.663 | 0.667 | 0.643 | 0.643 | 0.648 | 0.509 | 0.744 | 0.467 | **0.451** |
+| NQ | 30 | 0.552 | 0.551 | 0.593 | 0.593 | 0.597 | 0.469 | 0.633 | 0.441 | **0.413** |
+| ES | 1 | 1.044 | 1.070 | 0.979 | 0.973 | 1.008 | 0.844 | 1.236 | 0.738 | **0.726** |
+| ES | 12 | 0.723 | 0.715 | 0.666 | 0.661 | 0.684 | **0.509** | 0.858 | 0.550 | 0.535 |
+| ES | 30 | 0.642 | 0.636 | 0.628 | 0.625 | 0.632 | **0.488** | 0.746 | 0.545 | 0.515 |
+| YM | 1 | 1.545 | 1.564 | 1.182 | 1.263 | 1.211 | 1.168 | 1.360 | **0.994** | 1.036 |
+| YM | 12 | 1.209 | 1.223 | 0.859 | 0.922 | 0.885 | **0.855** | 0.953 | 0.888 | 0.909 |
+| YM | 30 | 0.981 | 0.988 | 0.760 | 0.802 | 0.790 | **0.736** | 0.813 | 0.911 | 0.883 |
+| RTY | 1 | 1.336 | 1.368 | 1.107 | 1.158 | 1.153 | 1.079 | 1.318 | **1.003** | 1.032 |
+| RTY | 12 | 1.035 | 1.034 | 0.770 | 0.815 | 0.812 | **0.719** | 0.908 | 0.849 | 0.901 |
+| RTY | 30 | 0.894 | 0.898 | 0.685 | 0.713 | 0.707 | **0.634** | 0.779 | 0.787 | 0.838 |
+| CL | 1 | 1.566 | 1.574 | 1.085 | 1.102 | 1.062 | 1.012 | 1.420 | **0.951** | 0.953 |
+| CL | 12 | 1.235 | 1.243 | 0.755 | 0.770 | 0.723 | 0.679 | 1.056 | **0.662** | 0.746 |
+| CL | 30 | 0.952 | 0.961 | 0.641 | 0.672 | 0.631 | 0.566 | 0.950 | **0.520** | 0.546 |
+| GC | 1 | 0.665 | 0.658 | 0.705 | 0.708 | 0.786 | 0.778 | 1.247 | 0.733 | 0.672 (EGARCH best) |
+| GC | 12 | 0.374 | 0.372 | 0.427 | 0.419 | 0.473 | 0.487 | 0.820 | 0.417 | **0.365** |
+| GC | 30 | 0.395 | 0.400 | 0.435 | 0.421 | 0.458 | 0.497 | 0.730 | 0.390 | **0.368** |
 
-⟦PENDING:T3b⟧
+- At H = 1 a clock model is best on 5/6 (ΔQLIKE vs the best non-clock −0.06 to −0.18; GC is the exception, where
+  EGARCH is best and the clock is +0.02 worse).
+- **At H = 12 and 30 calibrated ATR14 beats the returns-based clock models on ES, YM and RTY** (ΔQLIKE +0.03 to +0.15).
+  That is why the pre-registered P12 fails (below). T3b/T3c trace it to two causes: the returns-squared proxy is
+  inefficient, and a single fast decay chosen at H = 1 is too noisy for multi-hour horizons.
+- MZ R² rose 4-7× when the target changed from squared 5m returns to 1-minute realised variance (both targets are in
+  `out/t3_race_5m.csv`), the Andersen-Bollerslev point that a noisy proxy hides forecast skill.
 
-**Scorecard of the pre-registered predictions:** ⟦PENDING:T3score⟧
+**G5. Post-hoc: which Pine-feasible volatility unit?** (T3b and T3c were written after G3/G4 were seen; exploratory, not
+pre-registered tests; same origins, targets and training split as T3; every scale and decay fitted on training only;
+DM with HAC lag H against calibrated ATR14.)
+
+Candidates (T3c): **A** ATR14; **B** ATR14 × ATR100 (the geometric-mean unit of E3/E4); **C** GK+gap EWMA × clock, λ
+chosen at H = 1 (= T3b); **D** the same with λ chosen separately per horizon; **E** the atlas-09 "GARCH-lite" form,
+V(H) = Σ_{k=1}^{H} s(τ_{t+k})·[L_s + φ^k(L_f − L_s)], φ = 0.5^{1/30}, L_f = EWMA span 20 and L_s = EWMA half-life 5 days
+of the deseasonalised GK+gap proxy x/s; **F** as E with L_f span 50; **G** returns-squared EWMA × clock, λ per horizon.
+Clock s = training mean of the proxy per time bucket (CME: New York 30-min on 5m, 60-min on 1h; **BTC: UTC hour**, the
+first clock test on BTC in this folder).
+
+QLn (lower is better):
+
+| tf | Set | H | A ATR14 | B ATR14·ATR100 | C GK×clock | D GK×clock (λ per H) | **E fast/slow-20 × clock** | F fast/slow-50 × clock | G r²×clock (λ per H) |
+|---|---|---|---|---|---|---|---|---|---|
+| 1h | NQ | 1 / 6 / 30 | 2.013 / 0.820 / 0.388 | 2.032 / 0.803 / 0.361 | 1.654 / 0.526 / 0.356 | 1.654 / 0.541 / 0.371 | **1.640 / 0.516 / 0.348** | 1.674 / 0.543 / 0.365 | 1.796 / 0.587 / 0.393 |
+| 1h | ES | 1 / 6 / 30 | 1.869 / 0.804 / 0.384 | 1.896 / 0.794 / 0.360 | 1.547 / 0.538 / 0.366 | 1.547 / 0.544 / 0.376 | **1.533 / 0.524 / 0.358** | 1.567 / 0.557 / 0.383 | 1.659 / 0.583 / 0.404 |
+| 1h | YM | 1 / 6 / 30 | 2.088 / 0.973 / 0.334 | 2.077 / 0.912 / 0.287 | 1.675 / 0.630 / 0.297 | 1.675 / 0.622 / 0.284 | **1.670** / 0.621 / **0.274** | 1.685 / **0.614** / **0.274** | 1.763 / 0.657 / 0.299 |
+| 1h | RTY | 1 / 6 / 30 | 2.040 / 0.924 / 0.319 | 2.033 / 0.867 / 0.272 | 1.604 / 0.559 / 0.276 | 1.604 / 0.559 / 0.262 | **1.602 / 0.548 / 0.247** | 1.619 / 0.556 / 0.249 | 1.752 / 0.622 / 0.287 |
+| 1h | CL | 1 / 6 / 30 | 1.914 / 0.780 / **0.410** | 1.952 / 0.802 / 0.435 | **1.705** / 0.805 / 0.463 | 1.705 / 0.789 / 0.441 | 1.718 / 0.779 / 0.433 | 1.747 / 0.789 / 0.450 | 1.803 / **0.760** / 0.440 |
+| 1h | BTC | 1 / 6 / 30 | 1.876 / 0.726 / 0.455 | 1.885 / 0.710 / 0.398 | 1.863 / 0.718 / 0.475 | 1.863 / 0.716 / 0.422 | **1.860 / 0.698 / 0.392** | 1.894 / 0.713 / 0.399 | 1.921 / 0.736 / 0.430 |
+| 5m | NQ | 1 / 12 / 30 | 0.850 / 0.509 / 0.469 | 0.864 / 0.518 / 0.463 | **0.618** / 0.424 / 0.435 | 0.618 / 0.423 / 0.402 | 0.627 / **0.385 / 0.351** | 0.659 / 0.398 / 0.358 | 0.683 / 0.455 / 0.424 |
+| 5m | ES | 1 / 12 / 30 | 0.844 / 0.509 / 0.488 | 0.879 / 0.538 / 0.490 | **0.645** / 0.468 / 0.503 | 0.645 / 0.479 / 0.485 | 0.655 / **0.441 / 0.417** | 0.699 / 0.465 / 0.430 | 0.730 / 0.550 / 0.531 |
+| 5m | YM | 1 / 12 / 30 | 1.168 / 0.855 / 0.736 | 1.074 / **0.734 / 0.638** | 1.000 / 0.883 / 0.878 | 1.000 / 0.875 / 0.867 | 0.982 / 0.781 / 0.678 | **0.975** / 0.775 / 0.678 | 0.994 / 0.888 / 0.883 |
+| 5m | RTY | 1 / 12 / 30 | 1.079 / 0.719 / 0.634 | 0.989 / **0.628 / 0.553** | 0.996 / 0.806 / 0.882 | 0.996 / 0.819 / 0.816 | **0.976** / 0.706 / 0.649 | 1.007 / 0.734 / 0.653 | 1.001 / 0.849 / 0.763 |
+| 5m | CL | 1 / 12 / 30 | 1.012 / 0.679 / 0.566 | 0.987 / 0.650 / 0.545 | 0.758 / 0.563 / 0.487 | 0.758 / 0.563 / 0.490 | **0.728 / 0.523 / 0.472** | 0.778 / 0.535 / 0.478 | 0.931 / 0.662 / 0.520 |
+| 5m | GC | 1 / 12 / 30 | 0.778 / 0.487 / 0.497 | 0.801 / 0.465 / 0.445 | 0.627 / 0.310 / 0.309 | 0.627 / 0.310 / 0.299 | **0.608 / 0.284** / 0.292 | 0.638 / 0.291 / **0.284** | 0.722 / 0.428 / 0.376 |
+
+Summary over the 36 set × horizon cells:
+- **E (atlas-09 fast/slow GK+gap × clock) beats calibrated ATR14 in 34/36 cells**, significantly (DM t < −2) in 19 and
+  significantly worse in none; it is the best of the seven forms in **24/36** cells (every 1h cell of NQ, ES, RTY, YM and
+  BTC except YM H = 6, where F wins). Median ΔQLIKE vs ATR14: −0.35 (1h H = 1), −0.29 (1h H = 6), −0.05 (1h H = 30),
+  −0.19 (5m H = 1), −0.10 (5m H = 12), −0.08 (5m H = 30).
+- **The fast/slow structure, not the clock alone, fixes the multi-hour horizons**: single-decay GK×clock (C) beats ATR14
+  at 5m H = 30 in only 3/6 cells; E in 5/6. Choosing λ per horizon (D) helps less than the explicit mean reversion
+  between a fast and a slow level.
+- **The range proxy matters**: with λ chosen per horizon in both, GK+gap (D) beats the returns-squared proxy (G) in
+  32/36 cells (`out/t3c_extra.txt`).
+- **Per-chart selection is still needed**: on 5m YM and RTY at H = 12-30, the clock forms lose to ATR14·ATR100 (B), which
+  is best there (4 cells); on CL 1h H = 30 plain ATR14 is best. A plausible cause is that the six-week training clock does
+  not transfer to the test weeks on those two contracts (not tested). The atlas-09 recommendation (ship {ATR14,
+  √(ATR14·ATR100), clock V(H)} and select per chart by a proper-score scorecard) is supported by this result.
+- **BTC with a UTC-hour clock**: E is best at all three horizons, but the gain over ATR14 is small at H = 1 (−0.016
+  QLn) and larger at H = 30 (0.455 → 0.392).
+- Compared with the baseline engine's rolling-50 SD (T3, same origins and targets), E lowers QLn on NQ 1h H = 1 from
+  2.103 to 1.640 and on NQ 5m H = 30 from 0.597 to 0.351 (cross-script comparison of QLn only; DM not computed between
+  scripts).
+- T3b (the first post-hoc step, GK EWMA × clock with λ chosen at H = 1) found that form best at H = 1 on 10 of 11
+  intraday sets (not 11/11 as an earlier draft said: on YM 5m returns-EWMA × clock scores 0.9935 vs 1.0003).
+
+**Scorecard of the pre-registered T3 predictions:**
+- **P8** (1h GARCH(1,1) persistence in [0.90, 0.999] for NQ, ES, CL, BTC) → **fail** on the three CME series fitted so far:
+  α + β = 1.0000 (integrated) for NQ, ES, CL; ⟦PENDING:P8btc⟧.
+- **P9** (GJR γ > 0 with |t| > 2 for NQ and ES 1h) → **pass** (γ = 0.269, t 5.7; 0.271, t 5.6). CL γ = −0.095 (t −2.0)
+  and EGARCH γ = +0.044 for CL: oil shows the opposite (inverse-leverage) sign, exploratory.
+- **P10** (exploratory, raw vs deseasonalised 5m persistence) → ⟦PENDING:P10⟧.
+- **P11** (1h H = 1: |QLIKE GARCH − QLIKE fitted EWMA| < 0.02 in ≥ 3/4 primary series, and both beat rolling-50, ATR14 and
+  historical) → **fail, 0/4 on both clauses**. GARCH and EWMA are not close (differences −0.09 to +0.33), and calibrated
+  ATR14 beats both on all four (ES: tie with calibrated GARCH, 0.0789 vs 0.0789).
+- **P12** (5m: a clock model beats every non-clock model at H = 12 and 30 in ≥ 5/6) → **fail, 3/6** (CL, GC, NQ pass; ES,
+  YM, RTY lose to calibrated ATR14). The post-hoc fast/slow GK form E would pass on 4/6 at both horizons (by QLn, comparing
+  across the T3 and T3c outputs); that is not a rescue of the prediction, it is a new hypothesis for Phase 6 (TS-V4).
+- **P12b** (1h H = 30: GARCH term structure beats flat fitted EWMA in ≥ 3/4) → **fail, 1/4** in model scale (BTC only);
+  3/4 after training calibration (NQ, ES, BTC), reported, not substituted.
 
 ### H. Failure
 - **Seasonality misspecification:** fitting GARCH to raw intraday returns produces α ≈ 0.3-0.4 and α + β = 1, because
@@ -394,13 +557,15 @@ ATR14 by ≥ 5% normalised QLIKE at H = 1 and does not lose at H = 30 (DM HAC on
 pass in ≥ 2/3).
 
 ### J. APEX integration (M09 Volatility, M12 Session, M20 Forecast, M22 Risk)
-- **INCLUDE-CORE:** range-based (Garman-Klass + gap) EWMA variance, deseasonalised by the intraday clock, as the volatility
-  unit and the horizon variance V(H) = L_t Σ_k s(τ_{t+k}); the fast/slow level pair with mean reversion (atlas 09
-  "GARCH-lite") gives a GARCH-like term structure without MLE. Calibrated ATR14 stays as the fallback unit and for
-  daily/weekly charts.
-- **REWORK:** the baseline engine's `potSig = ta.stdev(ta.change(close), potLen=50)` is the rolling-50 family, which ranks
-  near the bottom in every OOS comparison here. Replace it with the clock-deseasonalised range EWMA (and drop `potMu`,
-  see §6 and ECONOMETRICS §3).
+- **INCLUDE-CORE:** the atlas-09 "GARCH-lite" clock unit, now tested here (T3c form E): Garman-Klass + gap proxy,
+  deseasonalised by the intraday clock, fast (span 20) and slow (half-life 5 days) levels with mean reversion φ = 0.5^{1/30}
+  in the forward walk, V(H) = Σ_k s(τ_{t+k})[L_s + φ^k(L_f − L_s)]. It beat calibrated ATR14 in 34/36 OOS cells (19
+  significant, 0 significantly worse) and was best of seven forms in 24/36. Ship it **with** calibrated ATR14 and
+  √(ATR14·ATR100) as candidates and select per chart by the proper-score scorecard (atlas 09), because ATR14·ATR100 won
+  5m YM/RTY at H = 12-30 and ATR14 won CL 1h at H = 30. Daily/weekly charts: ATR14 (no clock).
+- **REWORK:** the baseline engine's `potSig = ta.stdev(ta.change(close), potLen=50)` is the rolling-50 family: below the
+  median of the tested forecasts at H = 1 on all six 1h sets and never best anywhere (mid-pack at H = 6-30). Replace it
+  with the scorecard-selected unit above, and drop `potMu` (§6 G2: worse than zero drift on 12/12 at H = 60).
 - **RESEARCH-ONLY:** GARCH/GJR/EGARCH estimation (offline benchmark and calibration of the fast/slow decay rates).
   Asymmetry: GJR γ is positive and significant on 1h equity indices (G1); an asymmetric update is a candidate for a
   Phase 6 test, not a default.
@@ -441,7 +606,9 @@ optimal filter tracks price almost one-for-one and the estimated slope is close 
   (K = 0.0951, 0.2702, 0.6180, 0.9161 → N = 20.0, 6.40, 2.24, 1.18) [K1-T4].
 - **Local linear trend** (μ_t = μ_{t−1} + ν_{t−1} + η_t, ν_t = ν_{t−1} + ζ_t): in steady state the filter is Holt's
   linear method with α = k₁ and β* = k₂/k₁ (k₁, k₂ the steady-state gains for level and slope). Derivation: Holt's slope
-  update b_t = b_{t−1} + β*(ℓ_t − ℓ_{t−1} − b_{t−1}) = b_{t−1} + β*α v_t, so β*α = k₂. Verified numerically: ⟦PENDING:T4holt⟧.
+  update b_t = b_{t−1} + β*(ℓ_t − ℓ_{t−1} − b_{t−1}) = b_{t−1} + β*α v_t, so β*α = k₂. Verified numerically: Holt with
+  α = k₁, β* = k₂/k₁ reproduces the Kalman filtered slope to 3.0e-10, 2.0e-14 and 5.3e-12 (settings S1-S3 below), and my
+  own Kalman filter matches statsmodels' filtered slope to ≤ 1.2e-8 after burn-in [K1-T4].
 - **Damped trend** multiplies the slope by φ_d < 1 each step; forecasts flatten (a shrinkage of drift toward zero).
 
 ### E. Data
@@ -459,11 +626,63 @@ Close (log). Optionally a robust observation noise from the range.
 
 **G1. Synthetic local linear trend (truth known; causal slope RMSE relative to the Kalman filter with true parameters).**
 
-⟦PENDING:T4synth⟧
+3,000-bar paths, burn-in 500, 100 replications (MLE row: 20, parameters estimated on an independent path from the same
+process). Settings (σ_ε, σ_η, σ_ζ): S1 (1, 0.5, 0.02), S2 (1, 0.1, 0.01), S3 "price-like" (0.2, 1, 0.05), S4 pure random
+walk (0, 1, 0).
+
+| Setting | RMSE Kalman (true) | Holt, steady-state gains | Kalman, MLE params | rolling OLS L = 10 / 20 / 50 / 100 |
+|---|---|---|---|---|
+| S1 | 0.1034 (1.000) | 1.000 | 1.018 | 2.02 / 1.34 / **1.12** / 1.29 |
+| S2 | 0.0418 (1.000) | 1.000 | 1.011 | 2.79 / 1.28 / **1.13** / 1.48 |
+| S3 price-like | 0.2231 (1.000) | 1.000 | 1.007 | 1.62 / 1.25 / **1.17** / 1.42 |
+| S4 random walk | 0.0245 (1.000) | 0.402 | 1.226 | 14.3 / 10.0 / 6.3 / **4.4** |
+
+- In the three trend settings the Kalman filter (equivalently steady-state Holt) is the best causal slope estimator;
+  the best rolling OLS window is 12-17 % worse and short windows are 1.6-2.8× worse. MLE parameters cost only 0.7-1.8 %.
+- S4 is degenerate (σ_ε = σ_ζ = 0, true slope 0 throughout). Holt "wins" because it was initialised at b₀ = 0, the true
+  slope, and its steady-state β* = 0.0003 barely moves it; the Kalman filter started from a diffuse prior. That is an
+  oracle-initialisation artefact (verified by reading `t4_kalman.py`, line 88), not a property of the estimators.
+- Pre-registered P13: Kalman (true) lowest in every setting → **3/4** (fails only in S4, artefact above); MLE within 10 %
+  → 3/4 (S4: 22.6 %); best rolling OLS ≥ 10 % worse → **4/4**; Holt within 1 % of Kalman → 3/4. Verdict: **pass in the
+  three non-degenerate settings; fail as literally stated**.
 
 **G2. Real data, out of sample (LLT and local level fitted by MLE on the first half, filtered states on the second half).**
 
-⟦PENDING:T4real⟧
+y = 100·ln(close). 12 series (NQ, ES, YM, RTY, CL, BTC 1h; NQ, ES, YM, RTY, CL, GC 5m). MSE ratio < 1 means better
+than the random walk (H = 1) or the zero-change forecast (H > 1). DM with HAC lag H.
+
+| Estimator | H | ratio ≤ 0.99 | ratio > 1 | median MSE ratio [min, max] | DM t > 2 (significantly worse) |
+|---|---|---|---|---|---|
+| Kalman LLT (filtered level + slope) | 1 | 0/12 | 11/12 | 1.0008 [0.9999, 1.0196] | 2 |
+| Kalman local level | 1 | 0/12 | 10/12 | 1.0008 [1.0000, 1.0194] | 3 |
+| OLS-50, anchored at last close + slope | 1 | 0/12 | 12/12 | 1.0235 [1.0185, 1.0330] | 12 |
+| OLS-50, regression-line end + slope | 1 | 0/12 | 12/12 | 7.19 [6.46, 8.44] | 12 |
+| baseline potMu = 0.5·mean(Δy, 50) | 1 | 0/12 | 12/12 | 1.0047 [1.0025, 1.0097] | 6 |
+| Kalman LLT slope × H | 12 | 0/12 | 10/12 | 1.0015 [0.9994, 1.0069] | 0 |
+| potMu × H | 12 | 0/12 | 12/12 | 1.0555 [1.0271, 1.1174] | 8 |
+| OLS slope × H, L = 20 / 50 / 100 | 12 | 0/12 each | 12/12 each | 1.77 / 1.28 / 1.15 | 12 / 12 / 12 |
+| Kalman LLT slope × H | 60 | 0/12 | 10/12 | 1.0075 [0.9970, 1.0365] | 0 |
+| potMu × H | 60 | 0/12 | 12/12 | 1.326 [1.209, 1.618] | 12 |
+| OLS slope × H, L = 20 / 50 / 100 | 60 | 0/12 each | 12/12 each | 4.72 / 2.44 / 1.70 | 12 / 12 / 11 |
+
+- **MLE says there is no slope dynamics.** σ²_ζ (slope innovation) is estimated at its lower bound (≈ 2.5e-11) on 12/12
+  series: the "trend" is one constant drift, so the Kalman slope converges to the training-period mean return. On 5m
+  the observation noise σ²_ε is also ≈ 0 on 5/6 series (price is itself the random-walk level); GC 5m is the exception
+  (σ²_ε = 0.0022), which matches the known negative 1-minute autocorrelation artefact of the GC file. The local-level
+  signal-to-noise ratio q = σ²_η/σ²_ε is 8-120 on 1h, so the optimal smoother is an EMA of length 2/K − 1 ≈ 1.0-1.2
+  bars, i.e. no smoothing.
+- **No trend estimator beats the random walk**: 0/12 at every horizon. Rolling OLS slopes are 15-77 % worse at H = 12 and
+  70-372 % worse at H = 60; the regression-line end used as an anchor is 6-8× worse already at H = 1.
+- **The baseline engine's drift** (potMu) is significantly worse than zero at H = 60 on 12/12 series (median +33 % MSE).
+- **Slope persistence:** the correlation between the slope at t and the realised OLS slope over (t, t + 12] has median
+  −0.04 (Kalman) and ranges −0.23 … +0.08 across estimators and series. With overlapping 12-bar windows the effective n
+  is ≈ n/12 ≈ 250 on 1h (SE ≈ 0.06), so most values are noise; RTY 1h (−0.15 to −0.23) and the 20-bar OLS slope on NQ/ES
+  1h (−0.17/−0.16) are 2.5-3.5 SE from zero, a weak hint of short-horizon reversal on 1h index futures. Not tested
+  further and not used.
+- Pre-registered P14 (no estimator beats RW/zero by ≥ 1 % in ≥ 2/3 of series at any H; rolling OLS worse than the
+  Kalman LLT; potMu ratio > 1 at H = 60 in ≥ 8/12) → **pass on all three clauses** (0/12; 12/12 at H = 12 and 60;
+  12/12). The scoring block of `t4_kalman.py` crashed on a pandas attribute name after the tables were written; it is
+  fixed, and `t4_score.py` re-scores the saved `out/t4_real.csv` without refitting (`out/t4_score.txt`).
 
 ### H. Failure
 - When the signal-to-noise ratio is high (price-like data), the filter's level is just the last price and its slope is
@@ -533,9 +752,43 @@ CUSUM on ln(r²/σ̂²)) is O(1) and feasible, but **not tested here**.
 
 ### G. Reliability — results [K1-T5]
 
-⟦PENDING:T5table⟧
+Log daily realised variance (CME day 18:00-17:00 New York from 1h returns; BTC UTC day). "Null ≥ obs" = share of
+no-break AR(1) paths (fitted φ, same length; 500 paths, BTC 200) in which the same BIC procedure finds at least as many
+breaks as in the real series. ICSS on hourly returns.
 
-⟦PENDING:T5read⟧
+| Series | days | AR(1) φ of log RV | BIC breaks (dates) | null: ≥ 1 break | null ≥ obs | Chow at midpoint, HAC t (classical t) | OLS-CUSUM iid p (null rejection rate) | ICSS change points IT / κ2 / κ2 wide-bw |
+|---|---|---|---|---|---|---|---|---|
+| NQ | 274 | 0.578 | 5 (2025-05-02, 06-25, 10-10, 11-25, 2026-01-19) | 82.4 % | 12.4 % | 0.49 (1.07) | < 1e-4 (54.6 %) | 49 / 3 / 3 |
+| ES | 274 | 0.621 | 5 (2025-05-13, 06-25, 10-10, 11-25, 2026-01-29) | 89.8 % | 23.6 % | 0.03 (0.07) | < 1e-4 (62.2 %) | 37 / 2 / 2 |
+| YM | 274 | 0.560 | 2 (2025-05-13, 2026-02-27) | 78.2 % | 66.8 % | −0.48 (−1.01) | < 1e-4 (52.2 %) | 41 / 2 / 2 |
+| RTY | 274 | 0.508 | 3 (2025-04-24, 11-26, 2026-01-29) | 71.4 % | 28.0 % | −0.33 (−0.66) | 0.001 (48.6 %) | 32 / 5 / 0 |
+| CL | 197 | 0.655 | 3 (2025-08-12, 2026-01-05, 03-02) | 89.0 % | 51.4 % | **2.09** (4.96) | < 1e-4 (69.2 %) | 10 / 2 / 2 |
+| BTC | 3,294 | 0.662 | 8 = cap (2016-12 … 2022-10) | 100 % | 93.5 % | −1.64 (−4.16) | < 1e-4 (83.0 %) | 484 / 50 / 10 |
+
+ICSS size on a no-break null (stationary GARCH(1,1), α = 0.08, β = 0.90, t₅, n = 6,000, 200 paths, nominal 5 %): IT
+rejects on **100 %** of paths (mean 32.5 spurious change points); κ2 with the pre-registered Bartlett bandwidth
+m = 4(T/100)^{1/4} = 11 rejects on **71.5 %** (mean 5.0); κ2 with a wider bandwidth m = √T = 77 (post-hoc sensitivity)
+on **14.0 %** (mean 0.21). Implementation size check on iid data: IT 4.0 % (Gaussian), κ2 2.5 % (t₅), so the code is
+right and the over-rejection comes from persistence. The BIC dynamic programme returned exactly the same break dates as
+`ruptures.Dynp` on all six series.
+
+Reading:
+- **Detected volatility "breaks" are not evidence of regime change on these samples.** A no-break AR(1) with the fitted
+  persistence produces at least as many BIC breaks as observed in 12-94 % of paths; only NQ (12.4 %) is even near a 10 %
+  tail. Persistence alone explains the segmentations (Diebold & Inoue 2001). The segment means still differ by 4-29×,
+  which shows how far a persistent volatility process wanders, not that it switched.
+- **OLS-CUSUM and uncorrected ICSS are useless here**: their nominal 5 % tests reject on 49-83 % of no-break paths (CUSUM)
+  and 100 % (IT). Even κ2 needs a long bandwidth to approach its nominal size under realistic persistence.
+- **The one robust shift is CL**: mean log RV rose by 0.82 (×2.3 in variance) between the halves, HAC t = 2.09, consistent
+  with the March-2026 shock bars that E1 kept as genuine. BTC's classical t of −4.2 falls to −1.6 with HAC.
+- With κ2 and the wide bandwidth, CME has 0-3 change points per year of hourly data and BTC 10 in nine years: variance
+  changes that large are rare; everything else is clustering.
+- Scorecard: P16a (BIC ≥ 1 break in every series) **pass 6/6**; P16b (null false-break rate > 20 %) **pass 6/6** (71-100 %);
+  P16c (κ2 fewer than IT) **pass 6/6**. The predictions held, and they say that the break tests mostly measure persistence.
+- Deviation: run 1 (`t5_breaks_run1.py`, output `out/t5_breaks_run1_partial.txt`) was cut off by the session limit after
+  NQ, ES and part of YM; its numbers agree with run 2 to within simulation noise (e.g. NQ null rate 82.8 % vs 82.4 %).
+  Run 2 replaced ruptures inside the null loop by the identical O(1)-cost programme and added two labelled post-hoc
+  items (OLS-CUSUM, κ2 wide bandwidth).
 
 ### H. Failure
 - Under persistence (long memory or high AR), break tests calibrated for iid data report spurious breaks (null rows above).
@@ -590,9 +843,26 @@ on the full sample gives causal filtered probabilities (`t6_markov.py`). Pine: a
 parameters is a handful of scalar operations per bar (feasible); estimation in Pine is not.
 
 ### G. Reliability — results [K1-T6]
-⟦PENDING:T6table⟧
+2-state switching mean and variance, fitted on the first half (returns scaled to unit training SD), filtered (causal)
+probabilities on the second half with fixed parameters.
 
-⟦PENDING:T6read⟧
+| Series | n | σ² high / low | P(stay) low / high | expected duration low / high (bars) | label switches per 100 OOS bars | corr(P_high, EWMA-var 500-bar percentile) | corr(P_high, ln EWMA var) | OOS 1-step QLIKE MS vs fitted EWMA (DM t) |
+|---|---|---|---|---|---|---|---|---|
+| BTC daily | 3,294 | 17.1 | 0.858 / 0.865 | 7.0 / 7.4 | 24.6 | 0.49 | 0.57 | 0.511 vs 0.446 (+1.50) |
+| NQ 1h | 6,270 | 34.5 | 0.941 / 0.800 | 16.9 / 5.0 | 17.4 | 0.36 | 0.39 | 0.427 vs 0.429 (−0.02) |
+| ES 1h | 6,269 | 38.7 | 0.944 / 0.799 | 17.7 / 5.0 | 16.1 | 0.39 | 0.44 | 0.234 vs 0.165 (+1.45) |
+
+Reading:
+- The two states are volatility states (variance ratio 17-39; the state means are ≈ 0 and not different in any useful
+  way), exactly as atlas 09 and study:quant_regime describe.
+- **They are not regimes a chart can use.** The filtered label switches every 4-6 bars (16-25 switches per 100 bars);
+  the high state lasts 5 hours on NQ/ES. A single large return flips it.
+- The MS variance forecast is never better than a fitted EWMA (DM t −0.02 to +1.50; worse on BTC and ES).
+- Its correlation with a smooth volatility percentile is only 0.36-0.49 (0.39-0.57 with log EWMA variance): the MS
+  probability is a jumpy, nearly binary transform of the same squared returns.
+- Scorecard P17: corr ≥ 0.6 in 3/3 → **fail (0/3)**; MS not better than EWMA in ≥ 2/3 → **pass (3/3)**. The failed half
+  of the prediction went against me in an informative way: the MS state is *less* similar to a smooth volatility state
+  than I expected, because it is noisier, not because it carries other information (it forecasts no better).
 
 ### H. Failure
 - Label switching and local optima (multiple starts needed); states can capture outliers rather than regimes.

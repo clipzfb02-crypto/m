@@ -219,10 +219,11 @@ def horse_race(name, d, tf, Hs, refit, rv_col=None, clock_min=None):
 if __name__ == "__main__":
     pd.set_option("display.width", 250)
     pd.set_option("display.max_rows", 2000)
-    if MODE in ("all", "insample"):
+    if MODE in ("all", "insample", "insample2"):
+        # "insample2" resumes the interrupted in-sample block (the first run stopped after NQ, ES, CL 1h)
         P("=== In-sample fits (Student-t, constant mean, y = r / sd(first half)) ===")
         ins = []
-        for s in ["NQ", "ES", "CL", "BTC", "YM", "RTY"]:
+        for s in (["BTC", "YM", "RTY"] if MODE == "insample2" else ["NQ", "ES", "CL", "BTC", "YM", "RTY"]):
             d = K.add_returns(K.load_1h(s))
             r = d["r"].values
             y = r / r[: len(r) // 2].std()
@@ -246,7 +247,7 @@ if __name__ == "__main__":
             res = insample(s, y / np.sqrt(sfac), " 5m deseas")
             for k, v in res.items():
                 ins.append(dict(set=s, tf="5m_ds", model=k, **{a: b for a, b in v.items() if a != "res"}))
-        pd.DataFrame(ins).to_csv(f"{K.OUT}/t3_insample.csv", index=False)
+        pd.DataFrame(ins).to_csv(f"{K.OUT}/t3_{MODE}.csv", index=False)
     if MODE in ("all", "race1h"):
         P("\n=== OOS horse race 1h ===")
         allr = []

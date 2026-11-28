@@ -39,7 +39,10 @@ def features(d):
     L = 20
     t_ = np.arange(L) - (L - 1) / 2
     w = t_ / np.sum(t_ ** 2)
-    f["slope20"] = lc.rolling(L).apply(lambda v: np.dot(v, w), raw=True) / sig
+    # rolling OLS slope of log close on time, window L (exact; convolution form of the rolling dot product)
+    sl = np.full(len(lc), np.nan)
+    sl[L - 1:] = np.convolve(lc.values, w[::-1], mode="valid")
+    f["slope20"] = pd.Series(sl, index=lc.index) / sig
     f["roc20"] = (lc - lc.shift(20)) / sig / 20
     ema = lc.ewm(span=20, adjust=False).mean()
     f["emaslope20"] = (ema - ema.shift(1)) / sig
@@ -81,12 +84,21 @@ for s in K.SYM_1H:
     vif = {c: variance_inflation_factor(Xc, i + 1) for i, c in enumerate(cols)}
     dw = durbin_watson(ols.resid)
     lb = acorr_ljungbox(ols.resid, lags=[H])["lb_pvalue"].iloc[0]
+    # exploratory (not pre-registered): coefficient stability of the collinear trend trio across training halves
+    h_ = len(tr) // 2
+    o1 = sm.OLS(ytr[:h_], Xc[:h_]).fit()
+    o2 = sm.OLS(ytr[h_:], Xc[h_:]).fit()
+    trio = [cols.index(c) + 1 for c in ("slope20", "roc20", "emaslope20")]
+    flips = int(np.sum(np.sign(o1.params[trio]) != np.sign(o2.params[trio])))
+    allflips = int(np.sum(np.sign(o1.params[1:]) != np.sign(o2.params[1:])))
+    trio_b = ";".join(f"{o1.params[i]:+.3f}/{o2.params[i]:+.3f}" for i in trio)
     nsig_cls = int(np.sum(np.abs(ols.tvalues[1:]) > 2))
     nsig_hac = int(np.sum(np.abs(hac.tvalues[1:]) > 2))
     drows.append(dict(sym=s, n_train=len(tr), R2=ols.rsquared, adjR2=ols.rsquared_adj, F_p=ols.f_pvalue, BP_p=bp[1],
                       White_p=wh_p, DW=dw, LB12_p=lb, nsig_classical=nsig_cls, nsig_HAC=nsig_hac,
                       vif_slope20=vif["slope20"], vif_roc20=vif["roc20"], vif_emaslope20=vif["emaslope20"],
-                      vif_max=max(vif.values())))
+                      vif_max=max(vif.values()), trio_sign_flips=flips, all_sign_flips=allflips,
+                      trio_coef_h1_h2=trio_b))
     # OOS mean models
     sc = StandardScaler().fit(Xtr)
     Ztr, Zte = sc.transform(Xtr), sc.transform(Xte)

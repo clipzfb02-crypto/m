@@ -7,7 +7,7 @@ Deliverables:
 - `apex/validation/python/test_apexstats.py`: the unit tests.
 - `apex/validation/python/experiments/E5_statslib/`: the real-data smoke test (`smoke_real_data.py`) and one exploratory script (`explore_block_size.py`). Outputs go to `out/`, which is git-ignored.
 
-Status of this document: **COMPLETE.**
+Status of this document: **COMPLETE, then red-teamed by R10** (section "Red-team verification (R10)" at the end; R10's corrections to the text below are marked **[R10: …]** and the original wording is kept).
 - Sections 1.1-1.5 were written before any code was run.
 - Section 1.6 was written before any of its tests were run.
 - Sections 2-8 report the results.
@@ -16,7 +16,7 @@ Status of this document: **COMPLETE.**
 **Bottom line.**
 - 54 of 54 unit tests pass (run 4, section 2), and so do the real-data smoke checks S1 and S2 (section 3).
 - The DSR and PBO references were re-checked against the primary PDFs this session (section 5).
-- The code review found three edge-case defects (F1-F3). They are fixed and covered by regression tests. No experiment imports `apexstats` yet, so no published number is affected.
+- The code review found three edge-case defects (F1-F3). They are fixed and covered by regression tests. No experiment imports `apexstats` yet, so no published number is affected. **[R10: no longer true. `experiments/E15_ml_models/e15analyze.py` imports it (first committed 20:37 UTC, after E5's grep). It uses functions F1-F3 do not change, except F3's constant-forecast case, which used to crash, so E15's numbers are unaffected. R10 fixed four more defects, D1-D4; see R10.3.]**
 - Two statistical caveats matter for every user (section 7):
   - The block bootstrap is anti-conservative at n ≈ 500 with strong autocorrelation (95% CI coverage 0.92; test size 0.10 at nominal 0.05).
   - First-passage hit rates over overlapping windows have design effects of 4-28 on real NQ/ES 1h data, so iid Wilson CIs on them are far too narrow.
@@ -101,7 +101,7 @@ Variants: each test above is one pre-registered check. No test is re-run with ne
 Data:
 - NQ and ES 1h from `amt_data/cme`: UTC, bar-open labelled, unadjusted continuous contract, 2025-03-21 to 2026-04-15.
 - The data-lab loader `apexdata.py` was not present at 2026-11-28 06:12 UTC, so the raw files are loaded with E10's conventions.
-- Roll bars come from E2/E10: 2025-06-08 22:00, 2025-09-01 00:00, 2025-12-14 23:00, 2026-03-15 22:00 UTC.
+- Roll bars come from E2/E10: 2025-06-08 22:00, 2025-09-01 00:00, 2025-12-14 23:00, 2026-03-15 22:00 UTC. **[R10: wrong for ES. ES switches contract at 2025-05-22 00:00 UTC (+57.25 pts on a 1-hour step, volume 36), and 2025-06-08 22:00 is an ordinary weekend gap for ES (+5.25). Both instruments also sit on a thin back-month contract for weeks after the early switches (R10.2).]**
 - No position may span a roll. Force-exit at the close of the bar before each roll bar and block entries on those bars.
 - Labels and windows that span a roll are excluded.
 - GC is not used (the study found its 1H file corrupted).
@@ -113,7 +113,7 @@ Costs: E12 BASE round trip. NQ 3.65 ticks = $18.25 (0.9125 pt); ES 2.46 ticks = 
   - fixed horizon H = 10 bars, one position at a time.
   - Outcome: gross points per trade.
   - Pass: the 95% stationary-bootstrap CI of the mean gross points per trade contains 0, for NQ and for ES separately.
-  - Rationale: random entries carry no edge, so a CI that excludes 0 would point to an engine bug such as lookahead. The 5% false-alarm chance per instrument is accepted.
+  - Rationale: random entries carry no edge, so a CI that excludes 0 would point to an engine bug such as lookahead. The 5% false-alarm chance per instrument is accepted. **[R10: overclaim. With random sides independent of prices, E[side·(exit − entry)] = 0 for ANY entry or exit timing, so S1 has no power against lookahead or fill-timing bugs (shown numerically in R10.4). The real lookahead checks are T22_no_lookahead, R1 and R2.]**
 - **S2, accounting invariants on real data:**
   - every entry price equals open[signal bar + 1];
   - every all-market trade's cost equals the BASE round trip exactly;
@@ -281,7 +281,7 @@ Data:
 - I re-checked the timestamps this session:
   - they are naive UTC and bar-open labelled;
   - the CME maintenance hour is missing at 21:00 UTC in summer (Mon-Thu, Jun-Aug) and at 22:00 UTC in winter (Dec-Feb), which is consistent with 17:00-18:00 ET.
-- The four roll bars were each found exactly once, at indices 1242, 2613, 4309 and 5747.
+- The four roll bars were each found exactly once, at indices 1242, 2613, 4309 and 5747. **[R10: found once, but for ES the first one is not a roll; see section 1.4 and R10.2.]**
 - Roll-bar open minus previous close: NQ +236.0, +247.25, +260.75, +164.75 pts; ES +5.25, +57.25, +56.5, +34.5 pts. These include the weekend gap, because every roll bar is a Sunday session open.
 - GC is not used.
 
@@ -300,7 +300,7 @@ Both gross CIs contain 0, as they must for random entries. Mean net = mean gross
 - every entry equals open[signal + 1];
 - every trade's cost equals the BASE round trip (NQ 3.652 ticks = $18.26; ES 2.4608 ticks = $30.76) to 1e-12;
 - Σ net USD = final equity to 1e-6;
-- 0 trades span a roll bar.
+- 0 trades span a roll bar. **[R10: checked against the wrong ES roll bar. Re-counted against the data roll (2025-05-22 00:00), it is still 0 trades, but only because no random S1 position happened to be open across that bar (R10.4).]**
 
 **S3, descriptive distance-matched base rates (no hypothesis).**
 - p₀(d) = P(a level at close ± d·ATR14(t) is reached within H bars).
@@ -344,7 +344,7 @@ Both gross CIs contain 0, as they must for random entries. Mean net = mean gross
 | ES | sell | 60 | 3 | 5789 | 0.5830 | [0.5702, 0.5956] | [0.5210, 0.6449] | 23.0 |
 
 What S3 means for other experiments:
-- **(i) Baselines are large.** Any level 1 ATR away on 1h NQ/ES is reached within 20 bars about 73-77% of the time, and within 60 bars about 84-89% of the time. A raw "DOL level hit rate" means nothing until it is compared with the distance-matched p₀(d) (`distance_matched_random_levels`, `hit_rate_by_distance`).
+- **(i) Baselines are large.** Any level 1 ATR away on 1h NQ/ES is reached within 20 bars about 73-77% of the time, and within 60 bars about 84-89% of the time **[R10: 73-76% and 84-88% once the ES roll is corrected and the thin back-month stretches are excluded; every cell moves by ≤ 0.014, inside its bootstrap CI (R10.4)]**. A raw "DOL level hit rate" means nothing until it is compared with the distance-matched p₀(d) (`distance_matched_random_levels`, `hit_rate_by_distance`).
 - **(ii) Overlapping windows inflate the variance a lot.** deff is 4-28, so iid Wilson intervals are 2-5× too narrow. Use `wilson_ci(deff=...)` or the bootstrap columns.
 - **(iii) Buy-side rates exceed sell-side rates at H = 60 for d ≥ 1.** This reflects the sample's upward drift (one year, one regime). The baseline must therefore be side-specific and fitted on the training window only.
 
@@ -402,7 +402,7 @@ import sys; sys.path.insert(0, "apex/validation/python"); import apexstats as ax
   - With `'unique'`, the classic three-term form is exact.
 - `reliability_table(p, y, bins, strategy, alpha) -> DataFrame[bin, p_lo, p_hi, n, mean_p, obs_rate, ci_lo, ci_hi, gap]`: the reliability curve with per-bin Wilson CIs. These are iid, so widen them for overlapping labels.
 - `expected_calibration_error(p, y, bins, strategy) -> {ece, mce, …}`: always report the binning with it.
-- `calibration_slope(p, y) -> {intercept, slope, se_*}`: logistic recalibration on logit(p). Perfect calibration has intercept 0 and slope 1; slope < 1 means over-confident.
+- `calibration_slope(p, y) -> {intercept, slope, se_*, converged}` **[R10 D4: NaN with converged = False under perfect separation instead of raising]**: logistic recalibration on logit(p). Perfect calibration has intercept 0 and slope 1; slope < 1 means over-confident.
 
 **5. Classification**
 - `confusion_metrics(y_true, y_pred, alpha) -> {tp, fp, tn, fn, precision, recall, fpr, specificity, npv, f1, accuracy, prevalence, precision_ci, recall_ci, fpr_ci}`. Zero denominators give NaN.
@@ -435,7 +435,7 @@ import sys; sys.path.insert(0, "apex/validation/python"); import apexstats as ax
 - `walk_forward_splits(n, train_size, test_size, step=None, horizon=0, embargo=0, anchored=False, start=0, t1=None, drop_incomplete=True) -> [Fold(fold, train, test)]`.
 - `purged_kfold_splits(n, n_splits, horizon, embargo, t1)`.
 - `purge_embargo(train_idx, test_idx, t1, embargo)`.
-- Each label window is [i, t1_i] with t1 = i + horizon by default. Any train sample whose window intersects the test label span is purged. The embargo drops train samples just after a test segment.
+- Each label window is [i, t1_i] with t1 = i + horizon by default. Any train sample whose window intersects the test label span is purged. The embargo drops train samples just after a test segment. **[R10 D1: since 2026-11-28 the embargo starts at the test's last LABEL end max(t1[test]), as in López de Prado's Snippet 7.3. Before, it started at max(test), so any embargo ≤ horizon had no effect.]**
 
 **10. Backtest engine**
 - `InstrumentSpec(symbol, tick_size, tick_value, commission_per_side, spread_ticks_rt, slippage_ticks_per_side, fee_pct_per_side, spread_pct_rt, slip_pct_per_side)`:
@@ -521,7 +521,7 @@ dm = ax.diebold_mariano(loss_model, loss_base, h=60, loss="none", kernel="unifor
 
 Impact of the fixes:
 - T1-T26 values and both smoke runs are byte-identical before and after.
-- `grep` over `apex/validation/python/experiments/` finds **no experiment that imports `apexstats`**, so no published number changes.
+- `grep` over `apex/validation/python/experiments/` finds **no experiment that imports `apexstats`**, so no published number changes. **[R10: E15 now imports it; see the note in the bottom line.]**
 
 ### 6.4 Additions beyond the pre-registration
 - **T18b** (run 1): an unregistered "it runs" sanity check.
@@ -542,7 +542,7 @@ Impact of the fixes:
    - Guidance:
      - Treat bootstrap p-values in roughly [0.02, 0.10] as borderline.
      - Use B ≥ 1999 for any reported p-value.
-     - For overlapping H-bar labels, use a block ≥ max(automatic, 2H), as `hit_rate_by_distance` does.
+     - For overlapping H-bar labels, use a block ≥ max(automatic, 2H), as `hit_rate_by_distance` does. **[R10: `hit_rate_by_distance` defaults to block = 2H, not max(automatic, 2H). Pass `block=` explicitly if the automatic block is larger.]**
      - Never quote a single bootstrap CI as exact.
 2. **Diebold-Mariano with h > 1:** use `kernel='uniform'` (size 0.0525 at h = 5). The Bartlett default over-rejects at 0.102. Alternatively, block-bootstrap the loss differential with `bootstrap_mean_test`.
 3. **Overlapping first-passage windows:** on real NQ/ES 1h data, deff is 4-28 (S3). iid Wilson CIs on such hit rates are 2-5× too narrow. Use `wilson_ci(deff=…)` with a bootstrap-estimated deff, or the bootstrap CI.
@@ -566,7 +566,7 @@ Impact of the fixes:
     - These are not needed for the assigned functions, but spec section 14.3 (forecast uncertainty) will need the first.
 11. **Data:**
     - GC 1H is not used (the study found it corrupted).
-    - The data-lab loader `apexdata.py` and `data_catalog.json` did not exist at any check in this session (a filesystem-wide search at ~20:20 UTC), so the smoke test loads the raw CME CSVs.
+    - The data-lab loader `apexdata.py` and `data_catalog.json` did not exist at any check in this session (a filesystem-wide search at ~20:20 UTC), so the smoke test loads the raw CME CSVs. **[R10: still absent at ~21:00 UTC. Rolls must be taken from the data, not the calendar: ES switches 2025-05-22 00:00 UTC, NQ 2025-06-08 22:00 UTC, both 2025-09-01 00:00 UTC. ES sits on a thin back-month contract for 16 weekdays (05-22 to 06-12), NQ for 4 (06-09 to 06-12), both for 10 (09-01 to 09-12). ES 2025-09-03 04:00 UTC is a single interleaved front-month bar (R10.2).]**
 
 ## 8. Files
 - `apex/validation/python/apexstats.py`: the library.
@@ -580,3 +580,41 @@ Impact of the fixes:
   - pytest logs: `pytest_run2.txt`, `pytest_final.txt`, `pytest_run3_verify_unchanged.txt`, `pytest_run4.txt`;
   - smoke outputs: `smoke_results.json`, `smoke_results_run1.json`, `smoke_stdout*.txt`;
   - exploratory outputs: `explore_block_size.json`, `explore_block_size_stdout.txt`.
+
+---
+
+## Red-team verification (R10)
+
+Verifier: R10 red team, 2026-11-28 from ~20:45 UTC. I did not trust the E5 output; everything below was re-run or re-derived in this session. Code: `apex/validation/python/test_apexstats_r10.py` (adversarial tests) and `apex/validation/python/experiments/E5_statslib/r10/` (real-data re-checks); outputs in `experiments/E5_statslib/out/r10_*`.
+
+### R10.0 Pre-registration (written before any R10 test or re-check below was run)
+
+What had already been run when this was written:
+- the unchanged E5 suite (run 5, below);
+- a scan of the raw NQ/ES/YM/RTY 1h files for bar-to-bar gaps and thin-volume stretches (it found the ES roll problem in R10.2, so R10-S2b and R10-S3b are motivated by data I had already seen; they are re-computations with corrected inputs, not new hypotheses);
+- a scripted edge-case probe of the library (it found D1-D4 in R10.3; their regression tests are therefore written to the fixed behaviour, like E5's F1-F3).
+
+Adversarial unit tests (`test_apexstats_r10.py`), each run once with these criteria:
+
+| ID | Function(s) | Test | Pass criterion |
+|---|---|---|---|
+| R1 | `backtest` | vs an independent loop-based re-implementation written from the docstring only, on 400 random scenarios: tick-rounded prices (exact ties with levels), random gaps, horizon in {None, 1, 2, 5, 10}, absolute and distance stops/targets with NaNs (including levels already crossed at the entry open), random `force_exit`, `entry_blocked`, `same_bar`, contracts | every trade field, the equity curve and the position array equal to 1e-9 in every scenario |
+| R2 | `backtest` | prefix invariance: the backtest on bars [0, m) vs on all bars, 200 random scenarios | every trade with exit_bar < m−1 identical; equity identical on bars < min(m−1, first entry bar of a trade still open at m−1) |
+| R3 | `purge_embargo`, `purged_kfold_splits` | López de Prado's embargo (AFML Snippet 7.3): train samples starting in (max t1[test], max t1[test] + embargo] are dropped | no such sample in any fold, for embargo < H, = H and > H |
+| R4 | `block_bootstrap`, `optimal_block_length` | constant series with `block=None` | runs, CI = [c, c], block = 1 |
+| R5 | `first_passage(_at)` | a window with a missing (NaN) bar and no observed hit | label NaN (censored), not 0; a hit observed before or after the gap still counts |
+| R6 | `calibration_slope` | perfectly separated outcomes | no exception; NaN slope and `converged = False` |
+| R7 | `pbo_cscv` | column permutation and positive scaling leave PBO and the logit multiset unchanged; identical columns give PBO = 1 (pinned, documented degenerate case) | exact |
+| R8 | `stationary_bootstrap_indices` | marginal uniformity: positions 0 and 37 of n = 50, mean block 5, B = 20,000 | chi-square p > 0.001 for both |
+| R9 | `hit_rate_by_distance` deff | iid steps, H = 1 (non-overlapping windows), n = 20,000, B = 1000: deff in [0.8, 1.25]; H = 20: deff > 4 | as stated |
+| R10 | `diebold_mariano` | antisymmetry DM(e1, e2) = −DM(e2, e1); loss='none' on precomputed squared errors equals loss='squared' | ≤ 1e-12 |
+| R11 | `deflated_sharpe_ratio` | DSR decreasing in N; DSR(N = 1) = PSR(SR, 0) | exact / ≤ 1e-12 |
+| R12 | `wilson_ci` | bounds in [0, 1]; lower bound non-decreasing in k; deff > 1 widens | exact |
+
+Real-data re-checks (`r10/r10_realdata.py`, NQ and ES 1h, same files as E5):
+- **R10-S1/S2/S3 reproduction:** re-run E5's smoke code unchanged; the numbers must match `smoke_results.json`.
+- **R10-S2b:** S2 "no trade spans a roll" re-counted against the roll bars found in the data (R10.2).
+- **R10-S1b (new null check that exercises side-dependent exit logic):** random entries as in S1 (p = 0.10, ±1, seed 20261128), stop_dist = 1·ATR14(t), target_dist = 1.5·ATR14(t), H = 10, corrected rolls force-exited. Pass: the 95% stationary-bootstrap CI (B = 2000) of the mean gross points per trade contains 0, per instrument. (Under a martingale, touch fills at the level have zero expected gross; stop-first same-bar ties and gap fills add a small negative bias, so a CI excluding 0 on the positive side would point to an engine error.)
+- **R10-S3b:** S3 re-computed (a) with the corrected ES roll and (b) additionally excluding the thin back-month stretches and the flip-flop bar of R10.2. Reported side by side with E5's version; descriptive only.
+- **R10-deff:** S3's bootstrap deff cross-checked with a Bartlett HAC estimate, deff_HAC = LRV(y, lags 2H)/var(y).
+- **R10-DSR:** T15's four numbers recomputed with an independent 10-line implementation (no `apexstats` import).

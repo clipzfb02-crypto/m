@@ -9,8 +9,12 @@ from statsmodels.tsa.arima.model import ARIMA
 from statsmodels.tsa.stattools import pacf
 import kbdata as K
 
+import sys
 warnings.filterwarnings("ignore")
-out = open(f"{K.OUT}/t2_acf.txt", "w")
+# Optional resume mode: python t2_acf.py SYM:tf,SYM:tf ... runs only those series and writes t2_acf_part.txt/csv
+ONLY = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else None
+TAG = "_part" if ONLY else ""
+out = open(f"{K.OUT}/t2_acf{TAG}.txt", "w")
 
 
 def P(*a):
@@ -72,8 +76,10 @@ def oos_ar(r, refit, maxlag=10):
 
 lags = list(range(1, 21))
 rows = []
-datasets = [(s, "1h", K.add_returns(K.load_1h(s))) for s in K.SYM_1H] + \
-           [(s, "5m", K.add_returns(K.load_5m(s, with_rv=False))) for s in K.SYM_5M]
+want = [(s, "1h") for s in K.SYM_1H] + [(s, "5m") for s in K.SYM_5M]
+if ONLY:
+    want = [w for w in want if f"{w[0]}:{w[1]}" in ONLY]
+datasets = ((s, tf, K.add_returns(K.load_1h(s) if tf == "1h" else K.load_5m(s, with_rv=False))) for s, tf in want)
 for s, tf, d in datasets:
     r = d["r"].values
     a = np.abs(r)
@@ -116,7 +122,7 @@ for s, tf, d in datasets:
     P(s, tf, {k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items() if k not in ("sym", "tf")})
 
 df = pd.DataFrame(rows)
-df.to_csv(f"{K.OUT}/t2_acf.csv", index=False)
+df.to_csv(f"{K.OUT}/t2_acf{TAG}.csv", index=False)
 pd.set_option("display.width", 250)
 P("\n", df[["sym", "tf", "n", "rho1", "rho1_se", "rho1_iidse", "pacf1", "LB20_p", "Qrob20_p", "nsig_iid", "nsig_rob"]]
   .round(4).to_string(index=False))

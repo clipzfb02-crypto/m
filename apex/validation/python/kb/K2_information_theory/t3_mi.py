@@ -92,8 +92,9 @@ def main(name):
                                      excess=c - nl.mean()))
                     print(name, H, "CMI", feat, f"{c:+.5f} null {nl.mean():+.5f}±{nl.std():.5f}", flush=True)
         print(name, H, "done", round(time.time() - t0), "s", flush=True)
-    pd.DataFrame(rows).to_csv(f"{L.OUT}/t3_{name}.csv", index=False)
-    pd.DataFrame(crow).to_csv(f"{L.OUT}/t3cmi_{name}.csv", index=False)
+        # saved after each horizon (an interrupted run keeps the finished horizon); results are unchanged
+        pd.DataFrame(rows).to_csv(f"{L.OUT}/t3_{name}.csv", index=False)
+        pd.DataFrame(crow).to_csv(f"{L.OUT}/t3cmi_{name}.csv", index=False)
 
 
 if __name__ == "__main__":

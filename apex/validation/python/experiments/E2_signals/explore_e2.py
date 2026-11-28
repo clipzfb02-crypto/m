@@ -32,14 +32,27 @@ def boot(x, B=4000):
     return (np.percentile(m, 2.5), np.percentile(m, 97.5))
 
 
+_ATR = {}
+
+
+def trade_atr(d, tr):
+    """ATR14 at each trade's signal bar. R10 fix (2026-11-28): the ATR used to be recovered as pnl / R, which is
+    0/0 for trades whose net pnl is exactly 0 (possible on a tick grid), so those trades were silently dropped
+    from the pooled net and gross means (13-54 trades per pooled row)."""
+    if d not in _ATR:
+        df, _ = D.load(d)
+        _ATR[d] = FE.wilder_atr(df.high.values.astype(float), df.low.values.astype(float), df.close.values.astype(float))
+    a = _ATR[d][tr[:, 0].astype(int)]
+    nz = tr[:, 7] != 0
+    assert np.allclose(a[nz], tr[nz, 5] / tr[nz, 7]), "ATR mismatch"
+    return a
+
+
 def gross_net(d, tr):
     meta = R[d]["meta"]
     cpt = (meta["cost_side"] * (tr[:, 3] + tr[:, 4])) if meta["pct"] else 2 * meta["cost_side"] * np.ones(len(tr))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        atr = tr[:, 5] / tr[:, 7]
-    g = tr[:, 7] + cpt / atr
-    ok = np.isfinite(g)
-    return tr[ok, 7], g[ok], tr[ok, 1]
+    g = tr[:, 7] + cpt / trade_atr(d, tr)
+    return tr[:, 7], g, tr[:, 1]
 
 
 # (a)

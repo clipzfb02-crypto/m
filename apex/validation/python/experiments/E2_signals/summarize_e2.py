@@ -163,6 +163,22 @@ L.append("| Variant | n | net R [95% CI] | gross R [95% CI] | hit | datasets wit
 L.append("|---|---|---|---|---|---|---|")
 
 
+_ATR = {}
+
+
+def trade_atr(d, tr):
+    """ATR14 at each trade's signal bar (see explore_e2.trade_atr)."""
+    if d not in _ATR:
+        import e2data as D  # noqa: E402
+        import e2features as FE  # noqa: E402
+        df, _ = D.load(d)
+        _ATR[d] = FE.wilder_atr(df.high.values.astype(float), df.low.values.astype(float), df.close.values.astype(float))
+    a = _ATR[d][tr[:, 0].astype(int)]
+    nz = tr[:, 7] != 0
+    assert np.allclose(a[nz], tr[nz, 5] / tr[nz, 7]), "ATR mismatch"
+    return a
+
+
 def boot_mean(x, B=4000):
     if len(x) < 5:
         return (np.nan, np.nan)
@@ -178,10 +194,10 @@ for v in CANDS:
             tr = T[d][k]
             meta = R[d]["meta"]
             cpt = (meta["cost_side"] * (tr[:, 3] + tr[:, 4])) if meta["pct"] else 2 * meta["cost_side"]
-            atr = np.where(tr[:, 7] != 0, tr[:, 5] / np.where(tr[:, 7] != 0, tr[:, 7], 1), np.nan)
+            # R10 fix (2026-11-28): ATR from the data, not pnl / R (0/0 dropped trades with net pnl exactly 0)
+            atr = trade_atr(d, tr)
             parts.append(np.column_stack([tr[:, 7], tr[:, 7] + cpt / atr, tr[:, 5] > 0]))
     a = np.vstack(parts)
-    a = a[np.isfinite(a[:, 1])]
     pos = sum(R[d]["variants"][f"{v}|H{H0}|onset"]["OOS"]["sharpe"] > 0 for d in DATASETS)
     beat = sum(R[d]["variants"][f"{v}|H{H0}|onset"]["OOS"]["sharpe"] > max(R[d]["variants"][f"{b}|H{H0}|onset"]["OOS"]["sharpe"] for b in BASES) for d in DATASETS)
     L.append(f"| {v} | {len(a)} | {a[:,0].mean():.3f} {f(boot_mean(a[:,0]),3)} | {a[:,1].mean():.3f} {f(boot_mean(a[:,1]),3)} | {a[:,2].mean():.3f} | {pos}/8 | {beat}/8 |")

@@ -108,7 +108,15 @@ An earlier attempt was interrupted by a usage limit. It left section 1, `e1_run.
   - **Timezone.** On NQ 1h the missing daily hour is 22:00 UTC in January and 21:00 UTC in July, which is 17:00 New York in both cases. The stamps are UTC, as section 1 says.
   - **GC 1h.** 747 bar-to-bar jumps over 1.5%, 289 of them jump-and-back (section 1 said 290; the difference is the counting rule). The jump-and-back bars have a median volume of 4, against 257 overall. This confirms the two contract months are interleaved, so GC 1h stays **excluded**.
   - **GC 1-minute.** 7 jumps and 0 jump-and-back, so GC 5m is kept.
+    - **[R10 correction]** The 1.5% rule is too coarse for this file. It misses 166 interleaved prints on 2026-01-20 to 01-23, each about 0.7% off the main contract. It also misses that from CME day 2026-03-30 to the end of the file the series follows a thin, sparse contract: daily volume under 4k against a file median of about 170k, and 5-554 one-minute bars a day. That tail holds 483 of the 5,886 GC 5m holdout origins. See the R10 section.
   - **CL 1h.** 17 jump-and-back bars, 16 of them in March-April 2026. Their median volume is 9,691, against 3,375 overall. These are genuine shock bars and are kept.
+    - **[R10 addition]** The CL 1h file also has three multi-day holes that the code treats as consecutive bars:
+      - 2025-06-20 → 07-13, with a −11.2% close-to-close step;
+      - 2025-07-31 → 08-10, with a −10.1% step;
+      - 2025-11-30 → 12-07.
+
+      It also has 20 low-volume off-contract bars, on 2025-06-19/20 and 09-01. All of these fall in training or WF-dev, before the CL holdout starts on 2026-01-08.
+    - **[R10 addition]** At the index calendar spread (0.4-1.3%), the 1h files of NQ, ES, YM and RTY contain off-contract bars that the 1.5% rule cannot see. These are thin deferred-contract segments or interleaving around the June and September 2025 rolls: 90 / 14 / 62 / 42 bars. The YM and RTY 1-minute files have 3 and 7 such prints on 2026-03-15 to 03-18, inside the 5m holdout. See the R10 section.
   - **Feature truncation test.** Features computed on `data[:N]` equal the full-data features at every bar < N. Tested on NQ 1h (N = 3001), NQ 5m (N = 7777) and BTC 1h (N = 20011). Features checked: ATR, momentum, OLS slopes and line end, structure bias, volatility tercile, target level and distance bucket, squared returns and clock position. No mismatches.
   - **Fit truncation test.** Every walk-forward parameter fitted at refit T is identical whether the data ends at bar T or at the full length. Tested on NQ 1h (T = 2750) and ES 5m (T = 6000). Parameters checked: a2 μ; c b and half-life; d κ and ℓ; the e state means; the f reach rates and median hit times; and the training hit times.
 - **Code-review findings** (disclosed in section 9; none changes a conclusion):
@@ -189,6 +197,7 @@ Column guide: MAE ratio vs RW [95% block-bootstrap CI] · one-sided DM p, raw (H
   - The fitted parameters are unstable:
     - The momentum coefficient b of c changes sign by instrument. At 1h it is negative in every NQ and ES block (median −0.20 and −0.27, which is short-term reversal); at 5m its sign is mixed; for BTC it is positive.
     - The κ of d changes sign by instrument: CL 1h −0.34, BTC +0.17, NQ 5m −0.06.
+    - **[R10 check]** The negative 1h coefficient is not an artefact of the off-contract bars. On the repaired data it is still negative in all 19 NQ and all 19 ES blocks, with medians of −0.17 and −0.25.
   - **g behaves as designed: it shrinks to almost nothing.** Its fitted weights are 0 in many blocks; YM 5m and GC 5m made exactly zero forecasts on 4,738 and 4,272 holdout origins. The result is a near-RW path with no measurable gain.
 - **Best per pool and horizon** (holdout MAE ratio, Holm p):
   - CME 5m: H = 20 a2 1.000 (1); H = 60 g 1.000 (1); H = 120 g 1.000 (1).
@@ -319,6 +328,7 @@ Each cell gives the range of pooled holdout coverage across the pools where that
 - **Coverage depends on c, not on W.** Coverage reaches 0.776-0.799 once c ≥ 25.
 - **At c = 5 an "80%" band covers only 0.68-0.79**, and U0c only 0.68-0.73.
 - **A residual 1-2 pp under-coverage at k = 120 persists** even at c = 50 (0.781-0.787). Past quantiles do not foresee future volatility shifts.
+  - **[R10 check]** This is not caused by the CME data errors. BTC has no roll or contract problems and shows 0.781. On repaired CME 5m data it is 0.790, and 0.788 with the roll windows excluded.
 - **Tercile balance holds at large c.** U3c keeps every tercile within 0.74-0.83 for c ≥ 17, and within 0.76-0.83 for c ≥ 25. U0c stays at 0.61-0.89 for c ≥ 10.
 - Treat these numbers as design guidance, not as confirmed results.
 
@@ -329,7 +339,7 @@ Each cell gives the range of pooled holdout coverage across the pools where that
 3. **U3 window.** U3 uses W/3 = 667 per tercile at W = 2000; section 1 did not fix this window. It is the cause of U3's BTC k = 120 under-coverage (c ≈ 5.6; see 8.3).
 4. **Directional criterion.** "Per-symbol Wilson lower bound > 50%" was evaluated two ways: in ≥ 2/3 of symbols, and in every symbol. Both fail for every method.
 5. **Pooled series.** Pooled DM and directional series use timestamps where at least half the pool's symbols have a value.
-6. **Data loading.** The raw files were used because the data-lab loader did not exist. GC 1h is excluded; GC 5m comes from the clean 1-minute file.
+6. **Data loading.** The raw files were used because the data-lab loader did not exist. GC 1h is excluded; GC 5m comes from the clean 1-minute file. **[R10 correction]** The GC 1-minute file is not clean: it has interleaved prints in January 2026 and a thin, sparse tail from 2026-03-30. The other CME files have off-contract bars and unadjusted roll jumps. The R10 section reruns everything on repaired data.
 7. **Rerun.** The interrupted evaluation was rerun from the same code. The only edit was replacing the pandas `sum(1)`/`mean(1)` positional-argument calls with `axis=1`, which changes no value.
 8. **Section 8.3 is post-hoc.** It reuses the holdout and was added after section 8.1 was seen. It is reported as exploratory.
 9. **Test counts.**
@@ -356,7 +366,7 @@ Each cell gives the range of pooled holdout coverage across the pools where that
   | Regression extrapolation (b family) | 7-118% | significant |
   | The engine's current momentum style (c0) | 6-23% | significant |
   | The target-aware bridge toward the nearest liquidity level (f) | 2-7% | significant in all 9 cells |
-  | State-dependent drift (e) | 1-5% out of sample | not stated; it looked 6% better in-sample |
+  | State-dependent drift (e) | 1-5% out of sample | **[R10 correction]** significantly worse in 2 of 9 cells (CME 5m H = 20 [1.002, 1.016]; BTC H = 20 [1.003, 1.011]), with the CI including 1 in the other 7; it looked 6% better in-sample |
 
 - **The prior in section 1 held.** It predicted "no drift method passes".
 - **Part of the prior did not hold.** It predicted the volatility-clock bands would calibrate best. In fact, conditioning the empirical quantiles on the volatility tercile (U3) gives the most consistent calibration across volatility regimes, and the clock version (U2) fails on CME 1h.
@@ -411,6 +421,11 @@ Each cell gives the range of pooled holdout coverage across the pools where that
 
 - **Short CME history.** The 5m data covers about 12 weeks, of which the holdout is about 5.5 weeks. It includes the March 2026 oil shock and the related volatility. The 1h data covers about 13 months. BTC covers 9 years but is a single asset. Each instrument has one chronological holdout, so the result belongs to one regime per instrument.
 - **Unknown roll method.** The roll construction of the continuous futures in the source clone is not documented. Roll jumps, if present, are dampened by ATR normalization but not removed.
+  - **[R10 correction]** Roll jumps are present and unadjusted.
+    - The index series switch contract at the Sunday open after the roll Thursday: 2025-12-14 23:00 UTC (NQ +1.03%, ES +0.82%, YM +0.68%, RTY +0.78%) and 2026-03-15 22:00 UTC (+0.67 / +0.52 / +0.62 / +0.40%).
+    - Both switches are inside the CME 1h holdout, and the March switch is inside the 5m holdout, where it is 6.5-8 ATR(5m).
+    - Around the June and September 2025 rolls the 1h series also carry thin or interleaved contract months.
+    - The R10 section measures the effect: repairing the prints and excluding the roll windows leaves every conclusion unchanged.
 - **Approximate DM variance.** DM with Bartlett HAC at lag H only approximates the variance for overlapping forecasts and can be slightly anti-conservative. That does not matter here: no test is near significance.
 - **Fixed structure parameters.** Structure and target parameters were fixed: pivot length 5, the target candidate set, and the distance buckets. Other definitions could behave differently. However, every family failed in the same direction, and the study's broader finding ("direction ≈ random walk, volatility structured") predicts this.
 - **Post-hoc band evidence.** The band-window rule (8.3) and the U3 recommendation lean on post-hoc analysis of a seen holdout. They should be confirmed by APEX's live self-check (implication 7) and in the Phase-6 validation.
@@ -431,6 +446,7 @@ nice -n 10 $V -I e1_run.py            # walk-forward forecasts for 12 series   (
 nice -n 10 $V -I e1_eval.py           # metrics -> out/results.json, out/tables.md  (~80 s)
 $V -I e1_summary.py                   # pre-registered verdicts -> out/summary.md
 nice -n 10 $V -I e1_bands_posthoc.py  # exploratory band-window sensitivity -> out/bands_posthoc.json
+nice -n 10 $V -I e1_r10_clean.py      # R10: repair contract-month errors, rerun, re-evaluate -> out/r10_clean/
 ```
 
 Data paths are set at the top of `e1_run.py`: the CME clone and BTC 1h in the session scratchpad. The bootstrap RNG seed is 20261127.

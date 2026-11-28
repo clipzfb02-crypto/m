@@ -2,6 +2,9 @@
 
 Role: R1+R2 setup / signal researcher. Key: `E16_setups`. Spec: Part XI §19, §19.1-19.3; Part XII §20.1, §20.3; Part XIX §27.2; Part XX §28.1-28.5.
 Code: `apex/validation/python/experiments/E16_setups/` (outputs in `out/`, git-ignored).
+Run: `e16run.py <datasets>` → `e16analysis.py dev` → `e16test.py` (freezes the dev decisions by hash, reads the test split once) → `e16tables.py`.
+
+**Headline (test split evaluated once, 2026-11-28):** 20 setup types × 3 timeframe families (59 cells; EX_ORB is not applicable on 1h), 229,587 primary-variant trades. **0 setups qualify as BUY/SELL, 0 as positive context, 1 as inverse context (TC_RETEST on 1h, worse than random), 57 dropped.** Before costs, every setup behaves like a random entry with the same stop/target geometry; after costs nearly all lose (mean net R −0.091 dev / −0.105 test). DSR ≤ 0.0015 for every primary variant. No abstention filter is adopted. BALANCED only trades less: the same per-trade expectancy, and about −0.4 R paid per trade for waiting. See Part B for results, Part D for the APEX recommendations and Part E for caveats.
 
 ## Part A · Pre-registration (frozen 2026-11-28, BEFORE any setup outcome was computed)
 
@@ -230,3 +233,792 @@ Per setup and TF family, primary variant:
   events), limit-order entries (non-fill risk cannot be measured from OHLC).
 
 ---
+
+## Part B · Results (development, then the untouched test, evaluated once)
+
+### B.0 Verification and provenance (done before the test split was read)
+
+| Check | What it tests | Result |
+|---|---|---|
+| `test_e16.py` simulator unit tests | next-open fill, 1-tick trade-through for targets, stop-first ties, gap stop at the open, flatten, BALANCED entry/rejection, invalid fill, short mirror, horizon | 10/10 pass |
+| `test_e16.py` prefix test | every detector and `finalize()` recomputed on data truncated at the cut; events before the cut must be identical | NQL_1h, ES_5m, YM_1h, BTC_1h, 10 cuts: **0 mismatches** (no lookahead) |
+| Independent re-simulation (separate pure-Python code) | 300 random dev events × 4 datasets × 2 variants (k0_S_24, k1_R2_12) | 2,386 trades: **0 mismatches** in status, outcome, exit bar and net R |
+| Independent trigger recount (pandas, per segment) | raw TC_BREAKOUT and EX_VOLEXP triggers | ES_1h 339 = 339 and 317 = 317; NQL_15m 3,889 = 3,889 and 3,019 = 3,019 |
+| Matched random coverage | M = 10 valid matches per traded event | k = 0: 100% of traded events have 10 (asserted on all 18 datasets); k = 1: 3.6-10.0% have fewer than 10, and 31 traded events have none (excluded from the edge mean) |
+| Freeze of the development decisions | `out/dev_decisions.json` SHA-256 `0f5829af08102afac0b8fe4824bf0e3b46b82e224b3bea8d7b8a354ecd55a743` | written 2026-11-28 20:31:31 UTC by `e16test.py` **before** `main("test")` ran; Part A hash `5006b682…c75a7` unchanged |
+
+Population. 303,127 raw setup triggers on the 18 primary datasets → 230,866 after the cooldown and risk/target rules (A.3).
+Traded with the primary variant (FAST, structural target, H = 24): **development 160,517 setup trades + 42,476 baseline trades;
+test 69,070 + 18,256**. NQL dominates the pooled 5m/15m families (72-74% of their traded events) and BTC dominates 1h (67%; NQL_1h 16%); per-instrument
+results are in T.2. Skips by rule are in `out/meta_<ds>.json` and in B.8.
+
+### B.1 Decision per setup (pre-registered rules A.10, applied mechanically by `e16test.py`)
+
+| | 5m | 15m | 1h |
+|---|---|---|---|
+| EMIT as BUY/SELL | none | none | none |
+| CONTEXT (positive) | none | none | none |
+| INVERSE CONTEXT | none | none | **TC_RETEST** |
+| DROP | all 20 | all 20 | the other 18 |
+| not applicable | – | – | EX_ORB (no 09:30 opening range on hourly bars) |
+
+- **EMIT is impossible for every setup on development evidence alone.** E1 fails for all 59 cells: 0 of 59 pass Benjamini-Hochberg
+  (q = 0.10) or Holm; the smallest development edge p-value is 0.010 (RG_REJECT 1h), and 3 nominal p < 0.05 are what chance gives
+  (59 × 0.05 ≈ 3). E3 fails for all cells: the largest development DSR of a primary variant is 0.0007 (RV_EXHAUST 15m). E2, E4 and E5
+  are reported for completeness (T.1): no setup has a test net mean R with a CI above 0, and 4 of 59 have a positive mean at STRESS cost.
+- **TC_RETEST on 1h is inverse context.** Its gross edge vs matched random entries is −0.132 R [−0.192, −0.070] in development and
+  −0.116 R [−0.220, −0.010] on test (n = 2,559 / 1,052). Net R per trade is −0.314 and −0.322. A retest of a freshly broken p = 3
+  structure level on 1h does WORSE than a random entry with the same ATR geometry. This is not a reason to trade the opposite side,
+  because a short against a retest is a different setup that was not tested. It is a reason not to present a retest as a continuation
+  opportunity. On 5m and 15m the sign is the same on test (−0.030, −0.037), but the CIs include 0.
+- **The three development "winners" regress to zero.** RG_FAILEXT 5m, RV_EXHAUST 15m and RG_REJECT 1h had development edges with a
+  CI above 0 (+0.122, +0.156, +0.178 R). On test their edges are −0.062 [−0.198, +0.077], −0.051 [−0.311, +0.212] and +0.010
+  [−0.160, +0.185]. The three test cells with p < 0.05 positive (TC_PULLBACK 5m +0.057, LQ_POST_CONT 5m +0.059, TC_MOMENTUM 15m
+  +0.155) all had NEGATIVE development edges (−0.016, −0.020, −0.028). This is what the multiple-testing count predicts: a selection
+  on development would have picked a different set.
+
+### B.2 What the setups do (aggregate over the 59 setup × timeframe cells; full tables in T.1)
+
+| | development | test |
+|---|---|---|
+| mean gross R per trade (cell average) | −0.010 | −0.029 |
+| mean net R per trade, BASE cost | −0.091 | −0.105 |
+| mean edge vs matched random (net R) | +0.000 | −0.018 |
+| cells with net R CI entirely < 0 / > 0 | 38 / 0 | 32 / 0 |
+| cells with positive net R point estimate | 7 | 8 |
+| cells with gross R > 0 (point) | 20 | 14 |
+| cells with edge vs random p < 0.05 positive / CI < 0 | 3 / 2 | 3 / 5 |
+| cells passing BH (q = 0.10) on edge vs random | 0 | – |
+
+- **Before costs, every setup is close to a random entry with the same geometry.** Gross R is near 0, and the median 24-bar MFE and
+  MAE are each about 2.0 ATR for almost every setup, i.e. symmetric, which is the random-walk signature. Hit rates differ a lot between
+  setups (0.11 for RG_VAROT 5m, 0.60 for LQ_APPROACH), but the difference comes from the geometry: target distance D/S. The matched
+  random entries with the same D/S have the same hit rate (hit-rate difference within ±0.03 in 52 of 59 test cells, 53 of 59 in development).
+- **After costs, almost everything loses.** BASE costs cost 0.01-0.29 R per trade (development 0.02-0.19), more for setups with
+  tight stops. Examples: RV_SWEEP stop 0.80 ATR, TC_RETEST 0.81 ATR, LQ_POST about 1.0 ATR.
+- **Frequency** (trades per instrument-day, test, primary variant): from 0.05 (RG_FAILEXT 1h) to 16.5 (LQ_APPROACH 5m). **Time to
+  outcome**: the median bars to exit per cell range from 1 to 20; 66% of all trades exit within 6 bars, because the stops are tight
+  relative to the 24-bar horizon.
+- The MFE/MAE, hit rate (Wilson CI), bars to exit and target, gross R, net R with CI, stress R, profit factor and edge for every cell
+  are in T.1.
+
+### B.3 Baselines (spec §28.2)
+
+| Baseline | test net R per trade, 5m / 15m / 1h | test edge vs matched random, 5m / 15m / 1h (every CI includes 0) |
+|---|---|---|
+| No trade | 0 (dominates every setup and every rule baseline on net R) | – |
+| B_TREND (EMA20/50 cross, 1.5 ATR stop, 2R) | −0.040 / −0.101 / −0.182 | +0.026 / −0.098 / −0.065 |
+| B_MOM (48-bar momentum flip) | −0.071 / −0.030 / −0.154 | −0.007 / −0.035 / −0.029 |
+| B_MR (Bollinger re-entry → SMA20) | −0.128 / −0.098 / −0.192 | −0.018 / −0.024 / +0.001 |
+| B_PDHL (RTH open → nearer PDH/PDL, 1:1) | −0.230 / −0.224 / −0.213 | −0.134 / −0.131 / −0.012 |
+| Buy-and-hold (context only; return over the test split, not in R) | NQL +1,332 bp, ES +597 bp, CL −396 bp (5m); BTC +15,751 bp (1h) | – |
+
+No setup beats the simple rule baselines in a way the data can distinguish. The best test setup cell, TC_MOMENTUM 15m, has +0.120 R
+[−0.056, +0.344] with n = 130 and a negative development edge. Like the setups, the rule baselines are indistinguishable from random
+entries before costs and negative after costs. Buy-and-hold is not comparable in R units; it is shown because the spec asks for it, and
+because "being long" was the dominant return in these samples.
+
+### B.4 Multiple testing: DSR and PBO (spec §28.5)
+
+- Variant family per timeframe: 20 setups × 3 depths × 2 targets × 2 horizons = **240 (5m, 15m) and 228 (1h; EX_ORB not
+  applicable) → 708 variants**, plus 12 baseline cells, 21 abstention tests (7 filters × 3 families), 59 FAST/BALANCED comparisons.
+- **DSR** (daily net-R series pooled over the family's datasets, N = number of variants): the largest DSR of a primary variant is 0.0007
+  in development and 0.0015 on test. The best variant per family is a different BALANCED/SLOW variant in each split. Development:
+  RG_VAROT|k1_R2_24 (5m, daily SR 0.028), EX_ORB|k1_R2_12 (15m, 0.094) and EX_COMPRESS|k1_R2_24 (1h, 0.040), with DSR 0.000, 0.018 and 0.000.
+  Test: RV_EXHAUST|k2_S_24 (5m), TC_MOMENTUM|k1_R2_24 (15m and 1h), with DSR 0.001, 0.006 and below 0.001. Without deflation their
+  PSR(SR > 0) is 0.75-0.99. That is exactly the gap that deflation for 228-240 trials is designed to close.
+  - Robustness: the SR0 benchmark uses the spread of the trial SRs, which costs inflate. With the null spread 1/√T instead, the best
+    variants reach DSR 0.015-0.28, still far below 0.95.
+- **PBO** (CSCV, S = 16) on the T × N daily matrix: development 0.20 (5m), 0.41 (15m), 0.19 (1h); test 0.32, 0.48, 0.10. PBO below 0.5
+  does NOT mean a profitable variant exists. It means the RANKING of the variants is partly stable, and the stable part is mechanical:
+  BALANCED/SLOW variants with 2R targets trade 60-80% less often, so they lose less to costs. Variants with a positive daily SR:
+  development 17/240, 81/240, 34/228; test 36/240, 85/240, 32/228.
+
+### B.5 Walk-forward (development only, A.8; folds 2-5 pooled)
+
+| Family | ALL setups, net R [CI] | WF-selected setups, net R [CI] (n) | WF-selected edge vs random | WF-selected + WF-selected filters, net R (n) |
+|---|---|---|---|---|
+| 5m | −0.120 [−0.137, −0.102] | −0.118 [−0.172, −0.059] (1,862) | −0.024 [−0.079, +0.032] | −0.182 [−0.270, −0.085] (475); edge −0.127 [−0.223, −0.023] |
+| 15m | −0.068 [−0.093, −0.039] | +0.011 [−0.073, +0.090] (834) | +0.031 [−0.050, +0.112] | +0.005 [−0.119, +0.136] (274) |
+| 1h | −0.127 [−0.145, −0.109] | −0.034 [−0.111, +0.048] (845) | +0.057 [−0.022, +0.139] | −0.054 [−0.316, +0.237] (78) |
+
+Selecting setups with positive past mean net R gives 1-4 setups per fold, and a different set in each fold. The selected portfolio is
+not distinguishable from all setups or from random entries. Adding the filters that looked good in the past makes 5m significantly
+WORSE than random.
+
+### B.6 Abstention (spec §19.3; A.7 filters, all setups pooled, primary variant)
+
+| Filter | skip rate (test) | development Δ net R [CI], 5m / 15m / 1h | test Δ net R [CI], 5m / 15m / 1h | adopted? |
+|---|---|---|---|---|
+| AB_CONFLICT (struct, sign z20, HTF not unanimous) | 30-35% | +0.000 [−0.006, +0.006] / +0.002 / **+0.016 [+0.005, +0.026]** | +0.009 [−0.000, +0.017] / +0.002 [−0.018, +0.022] / +0.005 [−0.013, +0.021] | no |
+| AB_UNSTABLE (regime change ≤ 10 bars or TRANSITION) | 85-91% | −0.011 / −0.011 / −0.001 (all CIs include 0) | **−0.049 [−0.092, −0.013]** / −0.095 [−0.206, +0.010] / +0.067 [−0.001, +0.132] | no |
+| AB_POOR_RR (planned net RR < 1) | 38-48% | **−0.018** / −0.005 / **−0.021** | **−0.027 [−0.039, −0.015] / −0.029 [−0.053, −0.010] / −0.027 [−0.049, −0.004]** | no (inverse; see X1) |
+| AB_HISTORY (< 500 warm bars or < 30 past resolved events) | 1-8% | +0.000 / +0.006 / −0.002 | −0.000 / −0.001 / −0.010 [−0.020, −0.002] | no |
+| AB_VOLANOM (ATR pct ≥ 95 or ≤ 5, TR > 3 ATR, gap > 1.5 ATR) | 21-26% | +0.003 / −0.000 / −0.001 | −0.003 / −0.007 / −0.003 (all CIs include 0) | no |
+| AB_ANY (any of the five) | 96-98% | +0.003 / +0.018 / −0.019 (CIs about ±0.1) | −0.068 [−0.171, +0.039] / −0.209 [−0.405, +0.003] / +0.006 [−0.235, +0.295] | no |
+| AB_TRACK (setup's last 30 resolved trades in this dataset have mean net R ≤ 0) | 62-78% | **+0.022 [+0.004, +0.038]** / +0.006 / **+0.065 [+0.041, +0.089]** | +0.001 / −0.008 / **+0.093 [+0.048, +0.133]** | no: passes 1h only, the rule needs ≥ 2 of 3 |
+
+- Drawdown (test; ratio of the kept sequence's max drawdown to the median random skip at the same rate, 5m / 15m / 1h): AB_TRACK
+  0.91 / 1.01 / **0.47** (1h: 347 R vs 734 R; all trades 3,041 R), AB_CONFLICT 0.92 / 1.08 / 0.99, AB_HISTORY 1.00 / 1.00 / 1.04,
+  AB_VOLANOM 1.03 / 1.04 / 1.03, AB_POOR_RR 1.22 / 1.30 / 1.14, AB_UNSTABLE 1.44 / 2.30 / 0.70, AB_ANY 1.83 / 3.04 / 1.18. These drawdowns are
+  large because the portfolio is "every setup on every dataset at once" with negative expectancy. They compare filters; they are not a
+  realistic account.
+- **No pre-registered abstention filter is adopted.** The supported abstention is the trivial one: since no setup has positive net
+  expectancy, "no trade" beats every setup, so no-trade is the correct default output (spec §19.3 "first-class").
+
+### B.7 FAST vs BALANCED vs SLOW (A.6; confirmation = the next k bars close beyond C_t without touching I or T)
+
+Averaged over the setups of each family; test first, development in brackets (`out/*_fast_balanced.csv`):
+
+| | 5m: k = 0 / 1 / 2 | 15m: k = 0 / 1 / 2 | 1h: k = 0 / 1 / 2 |
+|---|---|---|---|
+| share of signals confirmed | 1 / 0.40 / 0.26 [1 / 0.40 / 0.26] | 1 / 0.40 / 0.25 [1 / 0.39 / 0.24] | 1 / 0.35 / 0.22 [1 / 0.36 / 0.22] |
+| hit rate (target before stop), per trade, k = 0 / 1 | 0.348 / 0.415 [0.346 / 0.420] | 0.359 / 0.435 [0.364 / 0.435] | 0.379 / 0.450 [0.373 / 0.455] |
+| net R per TRADE | −0.087 / −0.103 / −0.093 [−0.099 / −0.095 / −0.091] | −0.058 / −0.048 / −0.010 [−0.050 / −0.038 / −0.018] | −0.173 / −0.170 / −0.181 [−0.126 / −0.104 / −0.106] |
+| net R per SIGNAL (unconfirmed = 0) | −0.087 / −0.040 / −0.022 [−0.099 / −0.036 / −0.022] | −0.058 / −0.019 / −0.002 [−0.049 / −0.014 / −0.004] | −0.173 / −0.056 / −0.037 [−0.125 / −0.035 / −0.021] |
+| edge vs matched random with the same k, per trade | −0.016 / −0.033 / −0.020 [+0.004 / +0.015 / +0.011] | −0.020 / +0.004 / +0.045 [+0.003 / +0.013 / +0.026] | −0.018 / −0.029 / −0.005 [−0.007 / +0.012 / +0.010] |
+
+- **Confirmation does not improve the trade. It only reduces how many trades are taken.** Per-trade net R changes by at most
+  0.05 R and the edge vs random by at most 0.07 R, with no consistent sign across families or splits. The per-signal figure improves because 60-75% of signals are not traded and expectancy is negative.
+- **The higher hit rate is mechanical.** I and T are fixed at t, and a confirmed entry is nearer the target. Paired on the same events
+  (confirmed at k = 1), the cost of waiting one bar is −0.38 to −0.41 R per trade on average (family means, both splits). Its CI is entirely
+  below 0 in **all 59** setup cells, in both splits. Confirmation does select, after the fact, events whose FAST outcome is good:
+  +0.24 to +0.38 R for events BALANCED confirms vs −0.32 to −0.40 R for events it rejects. But the later entry gives back as much as it selects.
+- Rule A.10 marks BALANCED "preferred" in 27 of 59 cells (5m 9, 15m 4, 1h 14). This is the participation effect above, not better
+  signals, and it is moot because no setup is emitted.
+
+### B.8 Signal persistence (spec §19.2; outcome-free)
+
+Share of raw triggers removed by the 6-bar same-direction cooldown: TC_PULLBACK 48%, TC_BREAKOUT 29%, LQ_POST_CONT/REV 25%, RG_VWAP
+23%, RG_REJECT 21%, TC_MOMENTUM 21%, EX_VOLEXP 20%, LQ_APPROACH 20%, RV_SWEEP 15%, RV_FAILBO 13%, EX_COMPRESS 13%. The setups whose
+definition is already a one-shot transition need no cooldown: RV_CHOCH 0.1%, RG_VAROT 0.4%, EX_ORB 0%, RG_FAILEXT 1.8%, RV_DIVERG 2.0%,
+EX_STRUCT 2.4%, TC_RETEST 3.9%, RV_EXHAUST 5.9%. The design lesson for §19.2: define a signal as a state TRANSITION, not as a state,
+and the duplicate problem largely disappears.
+
+### B.9 Target reached → continuation vs reversal (the v2 `liqEvt` mapping; descriptive split of LQ_POST by the close of the raid bar)
+
+| | held (close beyond the pool; v2 evt = +1): CONT hit / edge | held: REV hit / edge | rejected (close back inside; v2 evt = −1): CONT hit / edge | rejected: REV hit / edge |
+|---|---|---|---|---|
+| development 5m / 15m / 1h | 0.62-0.65 / −0.015, +0.022, +0.033 | 0.27-0.33 / +0.007, −0.075, −0.087 | 0.31-0.33 / −0.024, −0.039, +0.053 | 0.60-0.62 / −0.001, −0.004, −0.012 |
+| test 5m / 15m / 1h | 0.62-0.65 / +0.043, −0.011, +0.034 | 0.27-0.30 / −0.090, **−0.143 [−0.277, −0.011]**, −0.051 | 0.28-0.33 / +0.072, −0.026, −0.087 | 0.60-0.64 / −0.027, −0.047, +0.014 |
+
+The large hit-rate differences are geometry: the close of the raid bar sets where the next-open entry sits inside the ±1 ATR bracket
+around the pool. Against geometry-matched random entries, neither a "held" raid (continuation) nor a "rejected" raid (reversal) has an
+edge. Fading a held raid has a negative point estimate in 5 of 6 cells; one of those CIs excludes 0. This confirms, on a different design, the study's finding that v2's
+raid → reversal mapping (`liqEvt` −1) has no reversal edge.
+
+### B.10 Per instrument, regime and session (tables T.2 and T.3)
+
+- **Regime and session cells** (setup × {vol regime, trend regime, session} × family, n ≥ 30 in both splits): 605 cells. 7.9% are
+  significant (CI excludes 0) in development and 9.4% on test, against 5% nominal; the cells overlap and are not independent.
+  **5 are significant in both splits with the same sign, against about 0.8 expected by chance, and all 5 are NEGATIVE edges.**
+  - TC_BREAKOUT 5m in the U regime (the first 500 bars of a segment, after a roll or a hole), counted twice because vol U and trend U
+    are the same events: −0.193 / −0.204 R.
+  - TC_RETEST 1h in compression (vol C), −0.157 / −0.221 R, and in the ASIA session, −0.150 / −0.363 R.
+  - LQ_APPROACH 1h in expansion (vol E): −0.048 / −0.082 R.
+  - No positive regime or session effect replicates. Of the development-significant cells, 29 of 34 negative ones kept their sign on
+    test, but only 7 of 14 positive ones.
+- **Instruments** (setup × dataset, n ≥ 30 in both splits): 258 cells. 1 is significant in both splits: BTC_1h TC_RETEST, edge −0.158 /
+  −0.147 R. 1 cell had a development net R CI above 0 (NQL_15m RG_FAILEXT, +0.153, n = 195); on test it is +0.128 [−0.128, +0.392], n = 79.
+  1 of 258 test cells has a net R CI above 0.
+- Read honestly: the evidence that some setups are worse than random in some contexts is more stable than any evidence that a setup is
+  better than random.
+
+### B.11 EXPLORATORY (after the test; not part of any decision; labelled as such)
+
+- **X1 · AB_POOR_RR is a units artefact.** Kept events (planned RR ≥ 1) have a median stop of 1.0 ATR; skipped events have 1.7 ATR.
+  Cost per R is therefore larger for kept events (development 5m: 0.122 vs 0.079 R). The gross-R Δ of the filter is about 0 in
+  development (−0.000, +0.006, −0.007, all CIs include 0) and slightly negative on test (−0.014, −0.021, −0.018). In ATR units the net
+  Δ changes sign between splits (development +0.012 to +0.019, test −0.015, −0.018, +0.029). "Poor R:R" as defined carries no stable
+  information. Measuring expectancy in R penalises tight stops through costs.
+- **X2 · AB_TRACK per dataset.** The 1h pass is driven by BTC_1h: Δ +0.082 [+0.054, +0.112] in development, +0.079 [+0.018, +0.148]
+  on test (n = 24,828 / 11,076). No CME dataset is significant in both splits; for example CL_5m is +0.110 in development and +0.011
+  on test, and ES_5m +0.049 and +0.001. On a 9-year 24/7 market, a per-chart rolling ledger of a setup's own recent net outcome predicts
+  its next outcome a little. On 3-13 months of CME futures it does not. This is a candidate for a future pre-registered test of the
+  spec's "outcome tracking" stage (§19.1.8), not a finding.
+- **X3 · Negative-edge persistence** (B.10). A plausible, UNTESTED mechanism for TC_RETEST: its stop sits 0.1 ATR beyond the retested
+  level, which is itself an obvious resting-order pool, so the stop is closer to a liquidity magnet than a random stop of the same size.
+  This would need a dedicated test: stop placement relative to pools, with a matched control.
+
+## Part C · Deviations, implementation choices and changes after the freeze
+
+All changes below were made BEFORE the test split was read (20:31 UTC), unless stated otherwise. None changed a decision rule.
+
+1. **Bug fixes in `e16analysis.py`, made after the interrupted attempt and before the test:**
+   - (a) a pandas `factorize` crash in the drawdown sequencer;
+   - (b) `r.get("bh") is True` was always False for a numpy bool, which would have failed E1 for every setup. The fix can only make
+     EMIT easier, and 0 cells pass BH either way;
+   - (c) a NaN-to-int crash for EX_ORB on 1h (n = 0).
+2. **Added reporting only** (no rule depends on it): win rate, average win and loss, gross and net profit factor, longest losing run,
+   5% quantile of net R; the walk-forward pooled over folds with bootstrap CIs; the report tables script `e16tables.py`; the
+   test/decision script `e16test.py` (named in A.8 as "a separate script").
+3. **Implementation choices not spelled out in A.3:**
+   - RV_EXHAUST's climax bar uses ATR and SMA20(volume) of the bar BEFORE the climax bar.
+   - RV_CHOCH falls back to a 10-bar stop window if the last swing low is missing or more than 100 bars old. Checked: this never fired
+     in 6,763 triggers.
+   - The cooldown blocks a trigger ≤ 6 bars after the previous RAW trigger of the same setup and direction; it is applied before the
+     risk and target skips.
+   - EX_ORB's matched random bars are drawn from bars opening in [10:00, 12:00) ET with the same vol regime.
+   - The purge uses the longest holding window (27 bars) for every variant, which is conservative.
+   - A.10 E4 ignores datasets with fewer than 10 test trades.
+4. **Interpretations:**
+   - AB_CONFLICT is implemented literally as pre-registered: the three votes are unanimous regardless of the trade's direction. A
+     variant "votes agree with the trade" was not tested.
+   - For abstention adoption, the drawdown condition has to hold in the same family as the Δ condition.
+   - The "MFE/MAE vs matched random" route to CONTEXT (A.10) was not computed, because the random engine returns hit and R only.
+     CONTEXT used the gross edge and the hit-rate difference.
+5. **Test evaluated once.** Nothing was changed after it. B.11 and the regime/instrument replication counts in B.10 were computed after
+   the test and are descriptive/exploratory. The undeflated PSR and the 1/√T DSR check in B.4 are also post-test robustness checks.
+6. Data as pre-registered: GC excluded on every timeframe with the QC evidence of A.1. NQ_1h was measured but not pooled (it overlaps
+   NQL_1h in time). `apexdata.py` did not exist, so `e16data.py` follows the E2/E4/E12 conventions.
+
+## Part D · Recommendations for APEX
+
+1. **BUY/SELL: emit none of the 20 setups as a BUY or SELL signal, on any timeframe.** None passes the pre-registered gate. All are
+   indistinguishable from random entries with the same geometry before costs, and negative after costs; none survives DSR. A BUY
+   marker from any of these definitions would imply an edge the data does not show (spec Part XXVII 10, 11, 23, 24).
+2. **Context only (descriptive, no direction claimed):** the setups may be RECOGNISED and shown as state descriptions, for example
+   "sweep and reclaim of PDL", "CHoCH up", "approaching BSL 0.8 ATR", "ORB long", with the per-chart outcome ledger of §19.1.8 shown
+   beside them (count, hit rate, net R with CI, "not better than random entries so far"). They must not be presented as entries.
+   **TC_RETEST on 1h** should carry a caution reason code ("retest entries were worse than random entries on 1h") and must never be
+   scored as continuation confluence.
+3. **Drop as signals:** everything else. Most detectors (sweep, CHoCH/BOS, pool reached, compression) are still needed as market-state
+   inputs to the DOL map and regime modules. "Drop" applies to their use as a trade trigger, not to the state machine.
+4. **No-trade is the default output.** It is not adopted because of a filter; it follows from the null. None of the seven abstention
+   filters improves net expectancy out of sample in ≥ 2 timeframe families.
+   - Do NOT implement "poor R:R" in R units as a quality gate: it removes the less-bad trades (X1).
+   - A per-chart rolling ledger (AB_TRACK) is the one candidate worth a future pre-registered test, and it is promising on BTC 1h only.
+5. **FAST vs BALANCED:** if APEX offers both modes, describe BALANCED honestly as "fewer, later signals with the same expectancy per
+   trade". The higher hit rate of confirmed entries is a mechanical artefact of entering nearer the target, and it costs about 0.4 R per
+   trade (B.7). Never present it as "higher accuracy" (Part XXVII 2).
+6. **Post-target:** remove the v2 raid → reversal mapping (`liqEvt` = −1) and the continuation mapping as directional evidence. Neither
+   has an edge against geometry-matched entries (B.9). Report a reached target as a state change of the liquidity map only.
+7. **Architecture consequence** (with E1, E2, E3, E4): APEX's honest value is descriptive. It maps liquidity, ranks targets by
+   distance and volatility (E3), shows regime state and a calibrated, zero-drift uncertainty cone (E1). Any future setup has to pass the
+   same A.10 gate on new data before it can be emitted as BUY/SELL, and the Pine indicator should ship with signals OFF by default.
+
+## Part E · Caveats
+
+- **Short CME samples.** The CME 5m/15m data covers 3 months (2026-01-20 → 2026-04-15), so its test split is about 4 weeks. The CME
+  1h data covers 13 months. The pooled 5m/15m families are dominated by NQL (2022-12 → 2025-12, back-adjusted) and 1h by BTC. Per
+  instrument the CIs are wide (T.2). A small edge (|edge| < 0.05 R) on a single CME instrument cannot be excluded.
+- **One operationalisation per setup.** Other reasonable definitions exist. The 708 variants, together with E2 (0 of 8 signal
+  families), E4 (compression vs expansion breakouts not different) and the study (no reversal edge after sweeps; OHLCV intraday
+  momentum fails after costs), all point the same way. A definition not tested here is still untested.
+- **Execution.** Market orders at the next open only, with E12 costs (BTC 12.5 bp round trip). Limit-order entries were not tested,
+  because non-fill risk cannot be measured from OHLC. No order flow and no news filter.
+- **The matched random baseline** matches dataset, split, direction, session bucket and vol regime, and copies the geometry in ATR units.
+  It does not match the trend regime or structure. Its purpose is to separate "the setup's timing" from "the setup's bracket geometry".
+- **Day-block bootstrap.** Pooled families cluster by calendar date across instruments; the block is 5 days. Cells within a family are
+  correlated, so per-cell CIs overstate independence. That is why the decision rests on BH, DSR and the replication counts, not on
+  single cells.
+- **Drawdowns** are portfolio-of-everything numbers in R, used only to compare filters with random skips at the same rate.
+
+---
+
+## Appendix · Result tables (generated by `e16tables.py` from `out/dev_*.csv` and `out/test_*.csv`)
+
+T.1 = per setup × family (development, then test). T.2 = net R per trade by instrument. T.3 = edge vs matched random by vol regime,
+trend regime and session, pooled over the three families. Column notes: `/inst-day` = trades per instrument-day; hit = target before
+stop (Wilson 95% CI); MFE / MAE = median 24-bar excursion from entry in ATR; bars = median bars to exit, all trades / target hits; R =
+planned risk |C_t − I|; p = one-sided bootstrap p of edge ≤ 0; PF = profit factor.
+
+
+
+### T.1 DEV · 5m family (primary variant FAST, structural target, H = 24, BASE costs)
+
+| Setup | n | /inst-day | hit [95% CI] | MFE / MAE (ATR) | bars (all / to target) | gross R | net R [95% CI] | stress R | edge vs matched random, net R [95% CI] | p | PF net | BH |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TC_PULLBACK | 4237 | 5.60 | 0.423 [0.408, 0.438] | 2.05 / 1.96 | 5 / 4 | -0.014 | -0.092 [-0.137, -0.044] | -0.169 | -0.016 [-0.059, +0.029] | 0.784 | 0.82 | no |
+| TC_BREAKOUT | 7838 | 10.35 | 0.342 [0.332, 0.353] | 2.16 / 2.08 | 4 / 3 | -0.005 | -0.104 [-0.147, -0.055] | -0.203 | -0.009 [-0.049, +0.034] | 0.687 | 0.83 | no |
+| TC_RETEST | 6745 | 8.91 | 0.271 [0.261, 0.282] | 2.00 / 2.02 | 3 / 3 | -0.017 | -0.163 [-0.213, -0.111] | -0.308 | +0.001 [-0.047, +0.052] | 0.479 | 0.79 | no |
+| TC_MOMENTUM | 668 | 0.88 | 0.292 [0.259, 0.328] | 2.01 / 1.59 | 10 / 4 | -0.022 | -0.079 [-0.156, +0.004] | -0.136 | -0.006 [-0.088, +0.086] | 0.556 | 0.83 | no |
+| RV_SWEEP | 8974 | 11.85 | 0.163 [0.156, 0.171] | 2.07 / 2.17 | 3 / 6 | -0.047 | -0.208 [-0.257, -0.157] | -0.369 | -0.032 [-0.083, +0.019] | 0.882 | 0.76 | no |
+| RV_FAILBO | 8352 | 11.03 | 0.194 [0.185, 0.202] | 2.00 / 2.10 | 6 / 8 | -0.023 | -0.120 [-0.154, -0.086] | -0.217 | -0.001 [-0.036, +0.031] | 0.530 | 0.83 | no |
+| RV_EXHAUST | 514 | 0.68 | 0.447 [0.405, 0.491] | 2.24 / 2.52 | 5 / 4 | -0.042 | -0.096 [-0.170, -0.026] | -0.151 | -0.036 [-0.117, +0.043] | 0.819 | 0.81 | no |
+| RV_CHOCH | 5706 | 7.54 | 0.446 [0.433, 0.459] | 2.09 / 2.03 | 10 / 4 | -0.002 | -0.046 [-0.069, -0.023] | -0.090 | -0.000 [-0.022, +0.022] | 0.500 | 0.87 | no |
+| RV_DIVERG | 2259 | 2.98 | 0.366 [0.346, 0.386] | 2.11 / 2.07 | 8 / 5 | -0.009 | -0.064 [-0.108, -0.017] | -0.119 | +0.009 [-0.044, +0.057] | 0.374 | 0.87 | no |
+| RG_REJECT | 2003 | 2.65 | 0.334 [0.314, 0.355] | 2.16 / 2.21 | 3 / 3 | +0.011 | -0.112 [-0.190, -0.027] | -0.235 | +0.022 [-0.061, +0.107] | 0.294 | 0.84 | no |
+| RG_VWAP | 4541 | 6.00 | 0.259 [0.246, 0.271] | 1.98 / 2.08 | 5 / 6 | -0.034 | -0.152 [-0.200, -0.108] | -0.269 | -0.022 [-0.071, +0.021] | 0.833 | 0.79 | no |
+| RG_VAROT | 729 | 0.96 | 0.114 [0.093, 0.139] | 2.09 / 1.81 | 20 / 9 | +0.064 | +0.008 [-0.088, +0.103] | -0.049 | +0.078 [-0.027, +0.187] | 0.068 | 1.02 | no |
+| RG_FAILEXT | 698 | 0.92 | 0.364 [0.329, 0.400] | 2.19 / 2.14 | 4 / 4 | +0.069 | -0.019 [-0.131, +0.092] | -0.107 | +0.122 [+0.008, +0.238] | 0.018 | 0.97 | no |
+| EX_COMPRESS | 3035 | 4.01 | 0.375 [0.358, 0.393] | 2.40 / 2.32 | 8 / 7 | +0.016 | -0.069 [-0.122, -0.015] | -0.154 | +0.009 [-0.040, +0.059] | 0.356 | 0.87 | no |
+| EX_VOLEXP | 5090 | 6.72 | 0.309 [0.297, 0.322] | 2.67 / 2.47 | 2 / 2 | -0.039 | -0.165 [-0.211, -0.116] | -0.290 | -0.010 [-0.056, +0.039] | 0.674 | 0.77 | no |
+| EX_ORB | 763 | 1.01 | 0.280 [0.250, 0.313] | 1.93 / 1.77 | 11 / 8 | +0.029 | +0.005 [-0.076, +0.087] | -0.020 | +0.007 [-0.075, +0.084] | 0.462 | 1.01 | no |
+| EX_STRUCT | 3841 | 5.07 | 0.424 [0.409, 0.440] | 2.45 / 2.28 | 5 / 3 | +0.002 | -0.062 [-0.104, -0.021] | -0.126 | -0.001 [-0.040, +0.045] | 0.488 | 0.87 | no |
+| LQ_APPROACH | 12779 | 16.88 | 0.597 [0.588, 0.605] | 2.14 / 2.06 | 4 / 3 | -0.024 | -0.088 [-0.101, -0.073] | -0.151 | -0.012 [-0.026, +0.002] | 0.960 | 0.77 | no |
+| LQ_POST_CONT | 6251 | 8.26 | 0.458 [0.446, 0.471] | 2.22 / 2.14 | 2 / 2 | -0.034 | -0.181 [-0.215, -0.146] | -0.327 | -0.020 [-0.055, +0.018] | 0.865 | 0.71 | no |
+| LQ_POST_REV | 6163 | 8.14 | 0.471 [0.458, 0.483] | 2.14 / 2.22 | 2 / 2 | -0.032 | -0.174 [-0.217, -0.136] | -0.317 | +0.003 [-0.035, +0.039] | 0.437 | 0.72 | no |
+| B_TREND | 3802 | 5.02 | 0.265 [0.251, 0.279] | 2.14 / 2.02 | 8 / 8 | +0.042 | -0.032 [-0.085, +0.026] | -0.106 | +0.052 [+0.003, +0.104] | 0.021 | 0.95 | baseline |
+| B_MOM | 10021 | 13.24 | 0.246 [0.238, 0.254] | 2.07 / 2.01 | 8 / 9 | +0.003 | -0.076 [-0.099, -0.050] | -0.154 | +0.007 [-0.017, +0.032] | 0.284 | 0.88 | baseline |
+| B_MR | 9112 | 12.04 | 0.366 [0.356, 0.376] | 2.09 / 2.17 | 3 / 3 | -0.018 | -0.152 [-0.183, -0.117] | -0.285 | +0.011 [-0.019, +0.043] | 0.252 | 0.78 | baseline |
+| B_PDHL | 243 | 0.32 | 0.424 [0.363, 0.487] | 4.08 / 3.58 | 2 / 2 | -0.113 | -0.164 [-0.301, -0.023] | -0.215 | -0.075 [-0.206, +0.056] | 0.844 | 0.72 | baseline |
+
+### T.1 DEV · 15m family (primary variant FAST, structural target, H = 24, BASE costs)
+
+| Setup | n | /inst-day | hit [95% CI] | MFE / MAE (ATR) | bars (all / to target) | gross R | net R [95% CI] | stress R | edge vs matched random, net R [95% CI] | p | PF net | BH |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TC_PULLBACK | 1304 | 1.72 | 0.403 [0.377, 0.430] | 2.18 / 2.13 | 5 / 4 | +0.000 | -0.043 [-0.111, +0.027] | -0.086 | -0.010 [-0.080, +0.058] | 0.638 | 0.92 | no |
+| TC_BREAKOUT | 2529 | 3.35 | 0.350 [0.332, 0.369] | 2.35 / 2.22 | 4 / 3 | +0.008 | -0.043 [-0.113, +0.025] | -0.094 | -0.008 [-0.079, +0.061] | 0.581 | 0.93 | no |
+| TC_RETEST | 2263 | 2.99 | 0.254 [0.237, 0.272] | 2.14 / 2.07 | 3 / 3 | -0.018 | -0.099 [-0.183, -0.016] | -0.179 | -0.049 [-0.131, +0.035] | 0.882 | 0.86 | no |
+| TC_MOMENTUM | 278 | 0.37 | 0.263 [0.214, 0.317] | 1.68 / 1.42 | 10 / 4 | +0.033 | -0.001 [-0.139, +0.142] | -0.034 | -0.028 [-0.172, +0.124] | 0.634 | 1.00 | no |
+| RV_SWEEP | 2922 | 3.87 | 0.156 [0.143, 0.169] | 2.21 / 2.32 | 3 / 5 | -0.038 | -0.125 [-0.203, -0.046] | -0.212 | -0.037 [-0.117, +0.044] | 0.795 | 0.84 | no |
+| RV_FAILBO | 2782 | 3.68 | 0.209 [0.194, 0.224] | 2.26 / 2.31 | 5 / 6 | -0.020 | -0.070 [-0.140, +0.000] | -0.121 | -0.004 [-0.081, +0.070] | 0.522 | 0.90 | no |
+| RV_EXHAUST | 197 | 0.26 | 0.538 [0.468, 0.606] | 2.74 / 2.31 | 4 / 4 | +0.125 | +0.100 [-0.047, +0.247] | +0.075 | +0.156 [+0.007, +0.302] | 0.022 | 1.24 | no |
+| RV_CHOCH | 1943 | 2.57 | 0.408 [0.386, 0.430] | 2.29 / 1.99 | 8 / 4 | +0.008 | -0.016 [-0.059, +0.027] | -0.040 | +0.009 [-0.032, +0.049] | 0.363 | 0.96 | no |
+| RV_DIVERG | 733 | 0.97 | 0.337 [0.304, 0.372] | 2.04 / 2.09 | 7 / 4 | -0.054 | -0.081 [-0.150, -0.017] | -0.108 | -0.049 [-0.119, +0.014] | 0.933 | 0.83 | no |
+| RG_REJECT | 652 | 0.86 | 0.345 [0.310, 0.382] | 2.47 / 2.38 | 2 / 2 | -0.021 | -0.073 [-0.197, +0.060] | -0.124 | +0.005 [-0.130, +0.142] | 0.483 | 0.88 | no |
+| RG_VWAP | 2307 | 3.05 | 0.332 [0.313, 0.351] | 2.17 / 2.11 | 2 / 3 | -0.058 | -0.138 [-0.197, -0.074] | -0.217 | -0.020 [-0.084, +0.048] | 0.701 | 0.80 | no |
+| RG_VAROT | 633 | 0.84 | 0.227 [0.197, 0.262] | 2.13 / 1.76 | 13 / 7 | +0.062 | +0.029 [-0.070, +0.139] | -0.005 | +0.067 [-0.045, +0.176] | 0.110 | 1.05 | no |
+| RG_FAILEXT | 258 | 0.34 | 0.399 [0.341, 0.460] | 2.56 / 1.90 | 3 / 3 | +0.088 | +0.051 [-0.114, +0.216] | +0.016 | +0.103 [-0.059, +0.272] | 0.119 | 1.09 | no |
+| EX_COMPRESS | 991 | 1.31 | 0.403 [0.373, 0.433] | 3.00 / 3.13 | 6 / 6 | -0.022 | -0.066 [-0.149, +0.024] | -0.110 | -0.014 [-0.092, +0.068] | 0.605 | 0.88 | no |
+| EX_VOLEXP | 2193 | 2.90 | 0.299 [0.280, 0.319] | 2.84 / 2.82 | 2 / 2 | -0.046 | -0.105 [-0.179, -0.023] | -0.164 | -0.055 [-0.132, +0.032] | 0.908 | 0.85 | no |
+| EX_ORB | 674 | 0.89 | 0.427 [0.390, 0.465] | 2.09 / 1.97 | 4 / 4 | +0.021 | +0.000 [-0.074, +0.077] | -0.021 | +0.007 [-0.073, +0.091] | 0.450 | 1.00 | no |
+| EX_STRUCT | 1293 | 1.71 | 0.441 [0.414, 0.468] | 2.84 / 2.55 | 4 / 3 | +0.041 | +0.012 [-0.055, +0.082] | -0.018 | +0.039 [-0.026, +0.108] | 0.117 | 1.03 | no |
+| LQ_APPROACH | 3729 | 4.93 | 0.586 [0.571, 0.602] | 2.31 / 2.24 | 4 / 3 | -0.017 | -0.050 [-0.071, -0.028] | -0.083 | -0.006 [-0.029, +0.018] | 0.711 | 0.86 | no |
+| LQ_POST_CONT | 1930 | 2.55 | 0.452 [0.430, 0.474] | 2.57 / 2.34 | 2 / 2 | -0.031 | -0.108 [-0.160, -0.053] | -0.186 | -0.012 [-0.068, +0.044] | 0.665 | 0.81 | no |
+| LQ_POST_REV | 1928 | 2.55 | 0.446 [0.424, 0.468] | 2.37 / 2.55 | 2 / 2 | -0.090 | -0.164 [-0.218, -0.108] | -0.239 | -0.039 [-0.094, +0.018] | 0.915 | 0.72 | no |
+| B_TREND | 1185 | 1.57 | 0.257 [0.232, 0.282] | 2.21 / 2.13 | 7 / 7 | +0.023 | -0.012 [-0.088, +0.068] | -0.047 | +0.000 [-0.073, +0.081] | 0.473 | 0.98 | baseline |
+| B_MOM | 3391 | 4.49 | 0.257 [0.243, 0.272] | 2.33 / 2.37 | 7 / 8 | -0.000 | -0.040 [-0.081, +0.001] | -0.079 | -0.004 [-0.047, +0.036] | 0.567 | 0.94 | baseline |
+| B_MR | 3006 | 3.98 | 0.367 [0.350, 0.384] | 2.33 / 2.37 | 2 / 3 | -0.055 | -0.124 [-0.177, -0.069] | -0.194 | -0.022 [-0.075, +0.032] | 0.800 | 0.80 | baseline |
+| B_PDHL | 313 | 0.41 | 0.460 [0.406, 0.515] | 3.43 / 2.97 | 2 / 2 | -0.025 | -0.058 [-0.159, +0.042] | -0.091 | +0.055 [-0.045, +0.158] | 0.147 | 0.89 | baseline |
+
+### T.1 DEV · 1h family (primary variant FAST, structural target, H = 24, BASE costs)
+
+| Setup | n | /inst-day | hit [95% CI] | MFE / MAE (ATR) | bars (all / to target) | gross R | net R [95% CI] | stress R | edge vs matched random, net R [95% CI] | p | PF net | BH |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TC_PULLBACK | 1684 | 0.47 | 0.419 [0.396, 0.443] | 1.95 / 2.07 | 5 / 4 | -0.059 | -0.147 [-0.207, -0.090] | -0.185 | -0.047 [-0.105, +0.013] | 0.936 | 0.73 | no |
+| TC_BREAKOUT | 2738 | 0.77 | 0.389 [0.371, 0.407] | 2.21 / 2.06 | 4 / 3 | -0.010 | -0.097 [-0.151, -0.045] | -0.137 | -0.011 [-0.070, +0.041] | 0.676 | 0.83 | no |
+| TC_RETEST | 2559 | 0.72 | 0.266 [0.249, 0.283] | 2.01 / 2.13 | 3 / 3 | -0.148 | -0.314 [-0.377, -0.248] | -0.386 | -0.133 [-0.194, -0.069] | 0.999 | 0.61 | no |
+| TC_MOMENTUM | 352 | 0.10 | 0.409 [0.359, 0.461] | 2.42 / 2.04 | 5 / 4 | +0.040 | -0.019 [-0.140, +0.095] | -0.055 | +0.080 [-0.035, +0.189] | 0.081 | 0.96 | no |
+| RV_SWEEP | 3697 | 1.04 | 0.183 [0.171, 0.196] | 1.99 / 2.01 | 4 / 7 | -0.034 | -0.195 [-0.255, -0.131] | -0.266 | -0.045 [-0.111, +0.025] | 0.903 | 0.76 | no |
+| RV_FAILBO | 2706 | 0.76 | 0.190 [0.176, 0.205] | 1.94 / 2.01 | 7 / 9 | +0.005 | -0.090 [-0.155, -0.024] | -0.133 | +0.016 [-0.051, +0.088] | 0.300 | 0.87 | no |
+| RV_EXHAUST | 233 | 0.07 | 0.391 [0.330, 0.454] | 1.67 / 1.89 | 6 / 3 | -0.060 | -0.111 [-0.227, +0.008] | -0.134 | -0.042 [-0.167, +0.083] | 0.750 | 0.76 | no |
+| RV_CHOCH | 2297 | 0.64 | 0.428 [0.407, 0.448] | 1.99 / 2.05 | 9 / 5 | -0.050 | -0.101 [-0.131, -0.068] | -0.122 | -0.049 [-0.079, -0.013] | 0.998 | 0.75 | no |
+| RV_DIVERG | 921 | 0.26 | 0.345 [0.315, 0.377] | 1.80 / 1.89 | 10 / 7 | -0.032 | -0.092 [-0.158, -0.032] | -0.119 | -0.030 [-0.101, +0.038] | 0.830 | 0.80 | no |
+| RG_REJECT | 517 | 0.14 | 0.327 [0.288, 0.368] | 1.97 / 1.80 | 5 / 6 | +0.123 | -0.004 [-0.143, +0.122] | -0.059 | +0.178 [+0.037, +0.309] | 0.010 | 0.99 | no |
+| RG_VWAP | 2952 | 0.83 | 0.405 [0.388, 0.423] | 1.94 / 2.10 | 2 / 2 | -0.055 | -0.242 [-0.292, -0.193] | -0.329 | -0.015 [-0.067, +0.039] | 0.721 | 0.65 | no |
+| RG_VAROT | 2049 | 0.57 | 0.452 [0.430, 0.474] | 1.96 / 1.88 | 6 / 5 | +0.021 | -0.074 [-0.118, -0.030] | -0.114 | +0.016 [-0.030, +0.059] | 0.278 | 0.85 | no |
+| RG_FAILEXT | 143 | 0.04 | 0.210 [0.151, 0.284] | 1.68 / 1.80 | 9 / 13 | -0.054 | -0.151 [-0.359, +0.095] | -0.197 | -0.071 [-0.289, +0.189] | 0.721 | 0.77 | no |
+| EX_COMPRESS | 1210 | 0.34 | 0.426 [0.398, 0.454] | 2.32 / 1.99 | 7 / 5 | +0.045 | -0.028 [-0.091, +0.036] | -0.059 | +0.031 [-0.038, +0.100] | 0.174 | 0.94 | no |
+| EX_VOLEXP | 2752 | 0.77 | 0.316 [0.299, 0.334] | 2.20 / 1.97 | 2 / 2 | -0.009 | -0.117 [-0.175, -0.059] | -0.168 | +0.014 [-0.047, +0.072] | 0.305 | 0.83 | no |
+| EX_ORB | 0 | – | – | – | – | – | – | – | – | – | – | n/a |
+| EX_STRUCT | 1880 | 0.53 | 0.440 [0.418, 0.462] | 2.20 / 2.11 | 5 / 3 | -0.015 | -0.074 [-0.117, -0.025] | -0.099 | -0.005 [-0.053, +0.044] | 0.577 | 0.84 | no |
+| LQ_APPROACH | 4684 | 1.31 | 0.583 [0.569, 0.598] | 2.09 / 1.95 | 4 / 3 | -0.016 | -0.096 [-0.120, -0.073] | -0.129 | -0.014 [-0.038, +0.009] | 0.872 | 0.76 | no |
+| LQ_POST_CONT | 2240 | 0.63 | 0.457 [0.437, 0.478] | 2.23 / 1.88 | 1 / 1 | -0.001 | -0.183 [-0.244, -0.122] | -0.261 | +0.045 [-0.017, +0.109] | 0.085 | 0.73 | no |
+| LQ_POST_REV | 2178 | 0.61 | 0.445 [0.425, 0.466] | 1.93 / 2.19 | 1 / 2 | -0.100 | -0.253 [-0.302, -0.202] | -0.321 | -0.050 [-0.098, +0.001] | 0.970 | 0.61 | no |
+| B_TREND | 1424 | 0.40 | 0.272 [0.250, 0.296] | 2.01 / 1.87 | 10 / 10 | +0.041 | -0.041 [-0.104, +0.029] | -0.076 | +0.050 [-0.018, +0.119] | 0.081 | 0.93 | baseline |
+| B_MOM | 3744 | 1.05 | 0.268 [0.254, 0.283] | 2.01 / 1.90 | 9 / 9 | +0.041 | -0.050 [-0.090, -0.015] | -0.088 | +0.017 [-0.025, +0.054] | 0.192 | 0.92 | baseline |
+| B_MR | 3643 | 1.02 | 0.385 [0.370, 0.401] | 1.87 / 1.93 | 4 / 4 | -0.025 | -0.153 [-0.200, -0.102] | -0.208 | -0.001 [-0.050, +0.051] | 0.518 | 0.76 | baseline |
+| B_PDHL | 2592 | 0.73 | 0.409 [0.390, 0.428] | 1.84 / 1.89 | 5 / 4 | -0.072 | -0.194 [-0.235, -0.154] | -0.244 | -0.032 [-0.071, +0.009] | 0.943 | 0.66 | baseline |
+
+### T.1 TEST · 5m family (primary variant FAST, structural target, H = 24, BASE costs)
+
+| Setup | n | /inst-day | hit [95% CI] | MFE / MAE (ATR) | bars (all / to target) | gross R | net R [95% CI] | stress R | edge vs matched random, net R [95% CI] | p | PF net | decision |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TC_PULLBACK | 1806 | 5.47 | 0.458 [0.436, 0.482] | 2.16 / 1.93 | 5 / 4 | +0.051 | -0.003 [-0.059, +0.047] | -0.057 | +0.057 [-0.001, +0.111] | 0.028 | 0.99 | DROP |
+| TC_BREAKOUT | 3271 | 9.91 | 0.343 [0.327, 0.359] | 2.09 / 2.14 | 4 / 3 | -0.032 | -0.101 [-0.152, -0.047] | -0.168 | -0.026 [-0.077, +0.032] | 0.824 | 0.83 | DROP |
+| TC_RETEST | 2995 | 9.08 | 0.271 [0.256, 0.288] | 2.01 / 2.03 | 3 / 3 | -0.046 | -0.148 [-0.213, -0.084] | -0.250 | -0.029 [-0.094, +0.043] | 0.803 | 0.80 | DROP |
+| TC_MOMENTUM | 234 | 0.71 | 0.312 [0.256, 0.374] | 1.81 / 1.53 | 9 / 4 | -0.016 | -0.050 [-0.184, +0.108] | -0.084 | -0.028 [-0.164, +0.136] | 0.655 | 0.89 | DROP |
+| RV_SWEEP | 3930 | 11.91 | 0.166 [0.155, 0.178] | 2.04 / 2.17 | 3 / 7 | -0.029 | -0.138 [-0.207, -0.061] | -0.247 | -0.020 [-0.085, +0.050] | 0.712 | 0.83 | DROP |
+| RV_FAILBO | 3516 | 10.65 | 0.198 [0.185, 0.211] | 2.03 / 2.02 | 6 / 8 | -0.039 | -0.103 [-0.166, -0.047] | -0.167 | -0.023 [-0.093, +0.039] | 0.761 | 0.85 | DROP |
+| RV_EXHAUST | 190 | 0.58 | 0.500 [0.430, 0.570] | 2.11 / 1.94 | 7 / 6 | +0.103 | +0.075 [-0.076, +0.218] | +0.047 | +0.078 [-0.101, +0.240] | 0.211 | 1.20 | DROP |
+| RV_CHOCH | 2577 | 7.81 | 0.440 [0.421, 0.459] | 2.01 / 2.14 | 9 / 4 | -0.047 | -0.077 [-0.103, -0.050] | -0.106 | -0.043 [-0.073, -0.013] | 1.000 | 0.80 | DROP |
+| RV_DIVERG | 972 | 2.95 | 0.403 [0.373, 0.434] | 2.01 / 1.94 | 9 / 5 | +0.005 | -0.034 [-0.096, +0.036] | -0.073 | +0.028 [-0.045, +0.100] | 0.243 | 0.92 | DROP |
+| RG_REJECT | 752 | 2.28 | 0.277 [0.246, 0.310] | 1.99 / 2.38 | 3 / 3 | -0.152 | -0.233 [-0.359, -0.103] | -0.314 | -0.127 [-0.255, +0.004] | 0.971 | 0.68 | DROP |
+| RG_VWAP | 1813 | 5.49 | 0.263 [0.243, 0.283] | 2.00 / 1.98 | 5 / 6 | -0.042 | -0.118 [-0.200, -0.034] | -0.194 | -0.018 [-0.098, +0.068] | 0.666 | 0.82 | DROP |
+| RG_VAROT | 302 | 0.92 | 0.132 [0.099, 0.175] | 2.03 / 2.14 | 16 / 6 | -0.081 | -0.117 [-0.247, +0.014] | -0.153 | -0.086 [-0.222, +0.056] | 0.871 | 0.79 | DROP |
+| RG_FAILEXT | 267 | 0.81 | 0.333 [0.280, 0.392] | 2.10 / 2.21 | 5 / 5 | -0.052 | -0.108 [-0.237, +0.026] | -0.163 | -0.062 [-0.198, +0.077] | 0.814 | 0.82 | DROP |
+| EX_COMPRESS | 1316 | 3.99 | 0.366 [0.340, 0.392] | 2.31 / 2.43 | 8 / 7 | -0.006 | -0.060 [-0.139, +0.021] | -0.113 | -0.005 [-0.079, +0.070] | 0.553 | 0.89 | DROP |
+| EX_VOLEXP | 2172 | 6.58 | 0.302 [0.284, 0.322] | 2.47 / 2.47 | 2 / 2 | -0.047 | -0.133 [-0.219, -0.045] | -0.218 | -0.015 [-0.108, +0.081] | 0.593 | 0.81 | DROP |
+| EX_ORB | 304 | 0.92 | 0.263 [0.217, 0.315] | 1.96 / 1.79 | 15 / 8 | +0.048 | +0.031 [-0.086, +0.151] | +0.013 | +0.070 [-0.050, +0.190] | 0.128 | 1.07 | DROP |
+| EX_STRUCT | 1563 | 4.74 | 0.402 [0.378, 0.426] | 2.22 / 2.40 | 6 / 3 | -0.067 | -0.111 [-0.175, -0.040] | -0.154 | -0.056 [-0.117, +0.011] | 0.953 | 0.77 | DROP |
+| LQ_APPROACH | 5451 | 16.52 | 0.607 [0.594, 0.620] | 2.14 / 2.09 | 4 / 3 | -0.015 | -0.057 [-0.073, -0.041] | -0.100 | -0.009 [-0.026, +0.008] | 0.849 | 0.85 | DROP |
+| LQ_POST_CONT | 2634 | 7.98 | 0.472 [0.453, 0.491] | 2.24 / 2.16 | 2 / 2 | +0.037 | -0.066 [-0.132, -0.002] | -0.169 | +0.059 [-0.004, +0.119] | 0.036 | 0.89 | DROP |
+| LQ_POST_REV | 2588 | 7.84 | 0.455 [0.436, 0.474] | 2.16 / 2.23 | 2 / 2 | -0.086 | -0.182 [-0.236, -0.127] | -0.277 | -0.058 [-0.110, -0.003] | 0.980 | 0.70 | DROP |
+| B_TREND | 1589 | 4.82 | 0.253 [0.232, 0.275] | 2.09 / 2.07 | 8 / 8 | +0.009 | -0.040 [-0.103, +0.037] | -0.090 | +0.026 [-0.036, +0.099] | 0.202 | 0.93 | baseline |
+| B_MOM | 4147 | 12.57 | 0.249 [0.236, 0.262] | 2.06 / 2.04 | 8 / 9 | -0.020 | -0.071 [-0.112, -0.028] | -0.122 | -0.007 [-0.047, +0.036] | 0.625 | 0.89 | baseline |
+| B_MR | 3888 | 11.78 | 0.368 [0.353, 0.383] | 2.08 / 2.07 | 3 / 3 | -0.040 | -0.128 [-0.168, -0.087] | -0.215 | -0.018 [-0.064, +0.024] | 0.793 | 0.80 | baseline |
+| B_PDHL | 94 | 0.28 | 0.383 [0.291, 0.484] | 3.11 / 3.45 | 2 / 3 | -0.191 | -0.230 [-0.402, -0.026] | -0.269 | -0.134 [-0.318, +0.092] | 0.884 | 0.62 | baseline |
+
+### T.1 TEST · 15m family (primary variant FAST, structural target, H = 24, BASE costs)
+
+| Setup | n | /inst-day | hit [95% CI] | MFE / MAE (ATR) | bars (all / to target) | gross R | net R [95% CI] | stress R | edge vs matched random, net R [95% CI] | p | PF net | decision |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TC_PULLBACK | 552 | 1.67 | 0.433 [0.392, 0.475] | 2.07 / 2.09 | 6 / 4 | +0.051 | +0.023 [-0.128, +0.154] | -0.005 | +0.029 [-0.102, +0.150] | 0.327 | 1.05 | DROP |
+| TC_BREAKOUT | 1112 | 3.36 | 0.344 [0.316, 0.372] | 2.17 / 2.15 | 4 / 3 | -0.054 | -0.089 [-0.179, +0.001] | -0.124 | -0.071 [-0.162, +0.019] | 0.930 | 0.85 | DROP |
+| TC_RETEST | 1023 | 3.09 | 0.273 [0.246, 0.301] | 2.12 / 2.09 | 3 / 2 | -0.058 | -0.111 [-0.201, -0.016] | -0.163 | -0.037 [-0.125, +0.058] | 0.778 | 0.84 | DROP |
+| TC_MOMENTUM | 130 | 0.39 | 0.338 [0.263, 0.423] | 1.56 / 1.20 | 6 / 4 | +0.151 | +0.120 [-0.056, +0.344] | +0.089 | +0.155 [-0.019, +0.343] | 0.038 | 1.28 | DROP |
+| RV_SWEEP | 1319 | 3.98 | 0.168 [0.149, 0.189] | 2.01 / 2.20 | 3 / 6 | -0.064 | -0.124 [-0.219, -0.030] | -0.184 | -0.063 [-0.170, +0.042] | 0.878 | 0.84 | DROP |
+| RV_FAILBO | 1208 | 3.65 | 0.201 [0.180, 0.225] | 2.02 / 2.22 | 6 / 7 | -0.108 | -0.145 [-0.225, -0.065] | -0.181 | -0.126 [-0.227, -0.025] | 0.996 | 0.79 | DROP |
+| RV_EXHAUST | 76 | 0.23 | 0.395 [0.292, 0.507] | 1.52 / 2.36 | 5 / 4 | -0.091 | -0.103 [-0.335, +0.135] | -0.114 | -0.051 [-0.311, +0.212] | 0.660 | 0.79 | DROP |
+| RV_CHOCH | 817 | 2.47 | 0.435 [0.401, 0.469] | 2.14 / 2.14 | 8 / 3 | -0.006 | -0.023 [-0.077, +0.035] | -0.039 | -0.022 [-0.081, +0.042] | 0.759 | 0.94 | DROP |
+| RV_DIVERG | 305 | 0.92 | 0.334 [0.284, 0.389] | 2.11 / 2.01 | 7 / 4 | -0.076 | -0.097 [-0.228, +0.022] | -0.118 | -0.071 [-0.202, +0.043] | 0.898 | 0.79 | DROP |
+| RG_REJECT | 284 | 0.86 | 0.324 [0.272, 0.380] | 2.07 / 2.32 | 2 / 2 | -0.043 | -0.085 [-0.257, +0.114] | -0.127 | -0.002 [-0.177, +0.195] | 0.483 | 0.86 | DROP |
+| RG_VWAP | 912 | 2.76 | 0.325 [0.295, 0.356] | 2.02 / 2.17 | 3 / 3 | -0.125 | -0.177 [-0.269, -0.073] | -0.229 | -0.098 [-0.194, +0.010] | 0.966 | 0.74 | DROP |
+| RG_VAROT | 254 | 0.77 | 0.256 [0.206, 0.313] | 1.98 / 1.80 | 11 / 6 | +0.027 | +0.004 [-0.146, +0.150] | -0.018 | +0.017 [-0.159, +0.182] | 0.457 | 1.01 | DROP |
+| RG_FAILEXT | 112 | 0.34 | 0.304 [0.226, 0.394] | 2.31 / 1.50 | 5 / 4 | -0.024 | -0.055 [-0.312, +0.228] | -0.086 | -0.034 [-0.258, +0.220] | 0.585 | 0.91 | DROP |
+| EX_COMPRESS | 493 | 1.49 | 0.383 [0.342, 0.427] | 2.64 / 2.88 | 6 / 5 | -0.090 | -0.118 [-0.212, -0.013] | -0.146 | -0.086 [-0.184, +0.028] | 0.936 | 0.79 | DROP |
+| EX_VOLEXP | 884 | 2.67 | 0.313 [0.284, 0.345] | 2.72 / 2.49 | 2 / 2 | +0.074 | +0.034 [-0.083, +0.161] | -0.006 | +0.091 [-0.023, +0.218] | 0.079 | 1.05 | DROP |
+| EX_ORB | 272 | 0.82 | 0.397 [0.341, 0.456] | 1.95 / 1.97 | 6 / 4 | +0.033 | +0.018 [-0.123, +0.165] | +0.002 | +0.061 [-0.085, +0.218] | 0.237 | 1.04 | DROP |
+| EX_STRUCT | 565 | 1.71 | 0.451 [0.411, 0.493] | 2.77 / 2.51 | 4 / 2 | +0.029 | +0.009 [-0.064, +0.091] | -0.010 | +0.004 [-0.070, +0.083] | 0.438 | 1.02 | DROP |
+| LQ_APPROACH | 1668 | 5.04 | 0.606 [0.582, 0.629] | 2.31 / 2.13 | 4 / 3 | +0.004 | -0.019 [-0.057, +0.020] | -0.042 | +0.011 [-0.029, +0.053] | 0.278 | 0.95 | DROP |
+| LQ_POST_CONT | 850 | 2.57 | 0.449 [0.416, 0.483] | 2.26 / 2.11 | 2 / 2 | -0.019 | -0.075 [-0.173, +0.016] | -0.131 | -0.019 [-0.119, +0.072] | 0.671 | 0.87 | DROP |
+| LQ_POST_REV | 834 | 2.52 | 0.460 [0.427, 0.494] | 2.10 / 2.26 | 2 / 2 | -0.105 | -0.152 [-0.231, -0.073] | -0.198 | -0.094 [-0.171, -0.021] | 0.995 | 0.73 | DROP |
+| B_TREND | 550 | 1.66 | 0.222 [0.189, 0.258] | 1.91 / 2.17 | 7 / 7 | -0.077 | -0.101 [-0.209, +0.023] | -0.124 | -0.098 [-0.194, +0.019] | 0.947 | 0.84 | baseline |
+| B_MOM | 1377 | 4.16 | 0.262 [0.240, 0.286] | 2.28 / 2.21 | 8 / 8 | -0.003 | -0.030 [-0.092, +0.027] | -0.057 | -0.035 [-0.104, +0.032] | 0.845 | 0.95 | baseline |
+| B_MR | 1293 | 3.91 | 0.374 [0.348, 0.400] | 2.18 / 2.18 | 3 / 3 | -0.053 | -0.098 [-0.184, -0.016] | -0.143 | -0.024 [-0.123, +0.066] | 0.696 | 0.84 | baseline |
+| B_PDHL | 135 | 0.41 | 0.385 [0.307, 0.469] | 3.10 / 3.17 | 2 / 1 | -0.197 | -0.224 [-0.395, -0.072] | -0.250 | -0.131 [-0.306, +0.022] | 0.950 | 0.63 | baseline |
+
+### T.1 TEST · 1h family (primary variant FAST, structural target, H = 24, BASE costs)
+
+| Setup | n | /inst-day | hit [95% CI] | MFE / MAE (ATR) | bars (all / to target) | gross R | net R [95% CI] | stress R | edge vs matched random, net R [95% CI] | p | PF net | decision |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TC_PULLBACK | 679 | 0.44 | 0.421 [0.385, 0.459] | 2.01 / 2.37 | 4 / 3 | -0.046 | -0.176 [-0.273, -0.076] | -0.229 | -0.043 [-0.148, +0.058] | 0.792 | 0.70 | DROP |
+| TC_BREAKOUT | 1107 | 0.72 | 0.387 [0.358, 0.416] | 2.17 / 2.34 | 4 / 3 | -0.036 | -0.145 [-0.226, -0.052] | -0.190 | -0.053 [-0.141, +0.042] | 0.859 | 0.76 | DROP |
+| TC_RETEST | 1052 | 0.69 | 0.285 [0.259, 0.313] | 1.99 / 2.30 | 3 / 3 | -0.106 | -0.322 [-0.428, -0.223] | -0.408 | -0.119 [-0.224, -0.012] | 0.986 | 0.60 | INVERSE_CONTEXT |
+| TC_MOMENTUM | 186 | 0.12 | 0.317 [0.255, 0.387] | 2.18 / 2.05 | 6 / 4 | -0.021 | -0.118 [-0.282, +0.070] | -0.163 | -0.032 [-0.215, +0.172] | 0.604 | 0.79 | DROP |
+| RV_SWEEP | 1690 | 1.10 | 0.175 [0.157, 0.193] | 2.17 / 2.14 | 4 / 6 | -0.070 | -0.273 [-0.362, -0.177] | -0.354 | -0.051 [-0.156, +0.053] | 0.847 | 0.68 | DROP |
+| RV_FAILBO | 1153 | 0.75 | 0.237 [0.213, 0.262] | 2.16 / 1.82 | 7 / 7 | +0.024 | -0.085 [-0.162, +0.002] | -0.129 | +0.051 [-0.028, +0.137] | 0.116 | 0.87 | DROP |
+| RV_EXHAUST | 127 | 0.08 | 0.409 [0.328, 0.496] | 1.81 / 1.89 | 9 / 6 | -0.078 | -0.153 [-0.325, +0.026] | -0.183 | -0.064 [-0.252, +0.134] | 0.718 | 0.71 | DROP |
+| RV_CHOCH | 989 | 0.65 | 0.453 [0.422, 0.484] | 2.29 / 2.12 | 8 / 4 | -0.006 | -0.076 [-0.130, -0.023] | -0.103 | +0.005 [-0.052, +0.058] | 0.399 | 0.81 | DROP |
+| RV_DIVERG | 393 | 0.26 | 0.361 [0.315, 0.410] | 1.92 / 1.97 | 10 / 6 | -0.085 | -0.156 [-0.237, -0.068] | -0.184 | -0.065 [-0.151, +0.028] | 0.935 | 0.68 | DROP |
+| RG_REJECT | 271 | 0.18 | 0.339 [0.286, 0.398] | 2.39 / 1.97 | 4 / 4 | -0.012 | -0.141 [-0.299, +0.024] | -0.193 | +0.010 [-0.160, +0.185] | 0.456 | 0.79 | DROP |
+| RG_VWAP | 1380 | 0.90 | 0.415 [0.389, 0.441] | 2.12 / 2.13 | 2 / 2 | -0.040 | -0.282 [-0.355, -0.204] | -0.382 | +0.009 [-0.067, +0.092] | 0.405 | 0.60 | DROP |
+| RG_VAROT | 883 | 0.58 | 0.442 [0.409, 0.475] | 2.03 / 2.07 | 5 / 4 | -0.024 | -0.137 [-0.215, -0.066] | -0.183 | -0.020 [-0.100, +0.056] | 0.698 | 0.73 | DROP |
+| RG_FAILEXT | 74 | 0.05 | 0.311 [0.217, 0.423] | 2.31 / 2.01 | 6 / 6 | +0.069 | -0.010 [-0.320, +0.309] | -0.045 | +0.172 [-0.161, +0.518] | 0.178 | 0.98 | DROP |
+| EX_COMPRESS | 468 | 0.31 | 0.406 [0.362, 0.451] | 2.37 / 2.70 | 5 / 4 | -0.014 | -0.127 [-0.233, -0.025] | -0.171 | +0.007 [-0.096, +0.111] | 0.463 | 0.78 | DROP |
+| EX_VOLEXP | 1392 | 0.91 | 0.316 [0.292, 0.341] | 2.31 / 2.17 | 2 / 2 | -0.050 | -0.218 [-0.302, -0.132] | -0.286 | -0.027 [-0.112, +0.060] | 0.744 | 0.71 | DROP |
+| EX_ORB | 0 | – | – | – | – | – | – | – | – | – | – | n/a |
+| EX_STRUCT | 877 | 0.57 | 0.426 [0.394, 0.459] | 2.20 / 2.39 | 5 / 3 | -0.065 | -0.149 [-0.208, -0.081] | -0.182 | -0.059 [-0.122, +0.012] | 0.945 | 0.71 | DROP |
+| LQ_APPROACH | 2036 | 1.33 | 0.597 [0.576, 0.618] | 2.18 / 2.25 | 4 / 3 | -0.027 | -0.134 [-0.170, -0.100] | -0.176 | -0.011 [-0.047, +0.022] | 0.729 | 0.68 | DROP |
+| LQ_POST_CONT | 1013 | 0.66 | 0.419 [0.389, 0.449] | 2.14 / 2.25 | 1 / 1 | -0.054 | -0.339 [-0.438, -0.233] | -0.451 | -0.041 [-0.130, +0.061] | 0.785 | 0.57 | DROP |
+| LQ_POST_REV | 977 | 0.64 | 0.480 [0.449, 0.511] | 2.23 / 2.16 | 1 / 2 | -0.053 | -0.257 [-0.329, -0.182] | -0.339 | -0.015 [-0.095, +0.062] | 0.641 | 0.59 | DROP |
+| B_TREND | 672 | 0.44 | 0.249 [0.217, 0.283] | 2.05 / 2.17 | 8 / 8 | -0.070 | -0.182 [-0.290, -0.088] | -0.227 | -0.065 [-0.176, +0.042] | 0.888 | 0.74 | baseline |
+| B_MOM | 1772 | 1.16 | 0.264 [0.244, 0.285] | 2.11 / 2.22 | 8 / 8 | -0.024 | -0.154 [-0.205, -0.103] | -0.204 | -0.029 [-0.080, +0.025] | 0.854 | 0.78 | baseline |
+| B_MR | 1598 | 1.04 | 0.384 [0.361, 0.408] | 2.11 / 1.98 | 3 / 4 | -0.034 | -0.192 [-0.260, -0.127] | -0.255 | +0.001 [-0.071, +0.067] | 0.489 | 0.71 | baseline |
+| B_PDHL | 1141 | 0.74 | 0.414 [0.385, 0.442] | 1.86 / 1.89 | 5 / 4 | -0.051 | -0.213 [-0.271, -0.157] | -0.276 | -0.012 [-0.068, +0.041] | 0.670 | 0.63 | baseline |
+
+### T.2 DEV · net R per trade by instrument, 5m (n); * = CI excludes 0 (only marked when n >= 30)
+
+| Setup | NQL_5m | ES_5m | NQ_5m | YM_5m | RTY_5m | CL_5m |
+|---|---|---|---|---|---|---|
+| TC_PULLBACK | -0.11* (3037) | -0.14 (244) | -0.05 (241) | -0.09 (229) | -0.00 (253) | -0.00 (233) |
+| TC_BREAKOUT | -0.11* (5608) | -0.15 (453) | -0.08 (449) | +0.06 (451) | -0.12 (467) | -0.19* (410) |
+| TC_RETEST | -0.16* (4902) | -0.19* (374) | -0.14 (391) | -0.10 (382) | -0.15 (383) | -0.27* (313) |
+| TC_MOMENTUM | -0.09 (452) | -0.05 (40) | -0.06 (39) | +0.14 (54) | -0.12 (47) | -0.31 (36) |
+| RV_SWEEP | -0.18* (6491) | -0.26* (511) | -0.17* (533) | -0.32* (489) | -0.36* (477) | -0.24* (473) |
+| RV_FAILBO | -0.11* (5978) | -0.14 (452) | -0.27* (485) | -0.08 (500) | -0.11 (509) | -0.19* (428) |
+| RV_EXHAUST | -0.13* (359) | -0.09 (28) | +0.23 (20) | -0.05 (47) | -0.20 (34) | +0.12 (26) |
+| RV_CHOCH | -0.05* (4175) | -0.07 (310) | -0.01 (334) | -0.01 (304) | -0.01 (324) | -0.12* (259) |
+| RV_DIVERG | -0.07* (1606) | +0.03 (149) | +0.05 (140) | -0.11 (126) | -0.16* (125) | -0.15 (113) |
+| RG_REJECT | -0.09* (1453) | -0.29* (126) | -0.15 (120) | -0.05 (108) | -0.14 (115) | -0.21 (81) |
+| RG_VWAP | -0.14* (3377) | +0.03 (228) | -0.10 (233) | -0.03 (264) | -0.38* (236) | -0.50* (203) |
+| RG_VAROT | +0.01 (504) | -0.14 (48) | +0.30 (45) | +0.04 (44) | -0.12 (45) | -0.02 (43) |
+| RG_FAILEXT | -0.04 (487) | -0.03 (31) | +0.11 (51) | +0.16 (47) | -0.10 (50) | -0.03 (32) |
+| EX_COMPRESS | -0.09* (2216) | +0.06 (168) | +0.19 (169) | -0.02 (160) | -0.13 (184) | -0.14 (138) |
+| EX_VOLEXP | -0.14* (3716) | -0.18 (268) | -0.17* (257) | -0.10 (286) | -0.28* (290) | -0.44* (273) |
+| EX_ORB | -0.02 (551) | +0.21 (44) | +0.08 (43) | -0.01 (40) | +0.25 (38) | -0.09 (47) |
+| EX_STRUCT | -0.06* (2811) | -0.13 (197) | -0.07 (195) | -0.00 (201) | -0.01 (219) | -0.13* (218) |
+| LQ_APPROACH | -0.09* (9208) | -0.06* (702) | -0.04 (731) | -0.08* (718) | -0.13* (706) | -0.14* (714) |
+| LQ_POST_CONT | -0.16* (4485) | -0.26* (345) | +0.03 (366) | -0.20* (368) | -0.35* (363) | -0.36* (324) |
+| LQ_POST_REV | -0.15* (4417) | -0.31* (348) | -0.04 (360) | -0.21* (358) | -0.31* (359) | -0.30* (321) |
+| B_TREND | -0.05 (2758) | -0.02 (230) | +0.05 (203) | +0.13 (199) | +0.06 (196) | -0.19 (216) |
+| B_MOM | -0.08* (7298) | -0.02 (532) | -0.05 (528) | +0.02 (548) | -0.03 (561) | -0.25* (554) |
+| B_MR | -0.14* (6572) | -0.22* (515) | -0.05 (506) | -0.14 (498) | -0.23* (513) | -0.29* (508) |
+| B_PDHL | -0.06 (172) | -0.60 (13) | -0.78 (17) | -0.08 (16) | -0.39 (14) | -0.23 (11) |
+
+### T.2 DEV · net R per trade by instrument, 15m (n); * = CI excludes 0 (only marked when n >= 30)
+
+| Setup | NQL_15m | ES_15m | NQ_15m | YM_15m | RTY_15m | CL_15m |
+|---|---|---|---|---|---|---|
+| TC_PULLBACK | -0.04 (950) | +0.01 (71) | -0.05 (80) | -0.04 (69) | -0.09 (63) | -0.12 (71) |
+| TC_BREAKOUT | -0.01 (1847) | -0.10 (144) | -0.12 (140) | -0.12 (139) | -0.13 (132) | -0.17 (127) |
+| TC_RETEST | -0.10 (1646) | -0.23 (130) | -0.17 (127) | -0.13 (123) | +0.07 (125) | -0.00 (112) |
+| TC_MOMENTUM | +0.07 (206) | -0.50 (14) | -0.28 (13) | +0.02 (15) | +0.01 (16) | -0.25 (14) |
+| RV_SWEEP | -0.16* (2128) | -0.18 (158) | +0.03 (152) | -0.00 (163) | -0.02 (162) | -0.02 (159) |
+| RV_FAILBO | -0.09* (2035) | -0.02 (155) | +0.07 (147) | +0.10 (156) | -0.09 (148) | -0.08 (141) |
+| RV_EXHAUST | +0.12 (142) | +0.00 (11) | +0.27 (12) | +0.15 (9) | +0.19 (12) | -0.34 (11) |
+| RV_CHOCH | -0.04 (1421) | +0.09 (104) | +0.10 (120) | +0.02 (104) | +0.08 (101) | -0.10 (93) |
+| RV_DIVERG | -0.06 (536) | +0.02 (39) | -0.13 (47) | -0.24* (46) | -0.15 (35) | -0.18 (30) |
+| RG_REJECT | -0.08 (511) | +0.53 (30) | -0.07 (34) | -0.34 (34) | -0.41 (25) | +0.09 (18) |
+| RG_VWAP | -0.11* (1731) | -0.10 (112) | -0.10 (126) | -0.16 (125) | -0.33* (114) | -0.46* (99) |
+| RG_VAROT | +0.01 (443) | +0.13 (43) | +0.05 (36) | +0.06 (37) | -0.02 (37) | +0.16 (37) |
+| RG_FAILEXT | +0.15* (195) | -0.47 (13) | -0.44 (20) | +0.32 (12) | -0.91 (10) | +0.45 (8) |
+| EX_COMPRESS | -0.07 (773) | -0.14 (45) | -0.13 (48) | -0.03 (46) | -0.01 (35) | +0.09 (44) |
+| EX_VOLEXP | -0.07 (1621) | -0.34* (116) | -0.04 (104) | -0.11 (125) | -0.14 (119) | -0.38* (108) |
+| EX_ORB | -0.04 (495) | +0.31* (36) | +0.23* (36) | +0.04 (38) | +0.17 (35) | -0.18 (34) |
+| EX_STRUCT | +0.01 (950) | +0.15 (66) | +0.24 (74) | -0.07 (61) | -0.03 (68) | -0.16 (74) |
+| LQ_APPROACH | -0.05* (2732) | -0.06 (211) | -0.02 (190) | -0.04 (186) | -0.11* (186) | -0.04 (224) |
+| LQ_POST_CONT | -0.11* (1427) | -0.09 (108) | -0.09 (101) | +0.09 (90) | -0.11 (95) | -0.32* (109) |
+| LQ_POST_REV | -0.14* (1419) | -0.21* (112) | -0.04 (103) | -0.29* (93) | -0.22* (93) | -0.36* (108) |
+| B_TREND | -0.05 (853) | +0.05 (63) | +0.07 (67) | +0.21 (67) | +0.26* (67) | -0.20 (68) |
+| B_MOM | -0.06* (2521) | -0.02 (179) | +0.08 (164) | +0.03 (182) | +0.08 (174) | -0.14 (171) |
+| B_MR | -0.08* (2181) | -0.27* (174) | -0.05 (163) | -0.33* (168) | -0.33* (159) | -0.21* (161) |
+| B_PDHL | -0.08 (220) | -0.11 (19) | +0.04 (22) | +0.00 (15) | +0.04 (20) | -0.00 (17) |
+
+### T.2 DEV · net R per trade by instrument, 1h (n); * = CI excludes 0 (only marked when n >= 30)
+
+| Setup | NQL_1h | ES_1h | YM_1h | RTY_1h | CL_1h | BTC_1h |
+|---|---|---|---|---|---|---|
+| TC_PULLBACK | -0.11 (237) | -0.29* (81) | +0.02 (53) | +0.02 (56) | -0.20 (50) | -0.16* (1207) |
+| TC_BREAKOUT | +0.12 (463) | +0.03 (149) | +0.00 (138) | +0.04 (131) | -0.30* (94) | -0.17* (1763) |
+| TC_RETEST | -0.07 (391) | -0.13 (138) | -0.19 (110) | -0.24 (121) | -0.21 (79) | -0.40* (1720) |
+| TC_MOMENTUM | +0.05 (107) | -0.09 (29) | -0.04 (30) | -0.26 (31) | -0.19 (10) | +0.01 (145) |
+| RV_SWEEP | -0.10 (581) | -0.33* (196) | -0.19 (173) | -0.24 (174) | -0.12 (120) | -0.21* (2453) |
+| RV_FAILBO | +0.04 (501) | -0.21 (158) | +0.01 (138) | -0.02 (139) | -0.17 (101) | -0.13* (1669) |
+| RV_EXHAUST | +0.19* (49) | -0.15 (9) | +0.14 (13) | +0.01 (12) | +0.04 (6) | -0.25* (144) |
+| RV_CHOCH | -0.09* (373) | -0.06 (98) | +0.06 (99) | +0.02 (105) | -0.08 (74) | -0.13* (1548) |
+| RV_DIVERG | -0.05 (151) | -0.00 (47) | -0.11 (38) | -0.06 (43) | -0.08 (35) | -0.11* (607) |
+| RG_REJECT | +0.13 (89) | +0.13 (25) | -0.59 (20) | +0.68 (16) | -0.15 (17) | -0.04 (350) |
+| RG_VWAP | -0.04 (505) | -0.24* (157) | -0.23* (169) | -0.26* (153) | -0.51* (100) | -0.28* (1868) |
+| RG_VAROT | +0.04 (304) | -0.09 (106) | -0.07 (86) | -0.09 (114) | +0.01 (75) | -0.10* (1364) |
+| RG_FAILEXT | -0.09 (34) | +0.21 (5) | -0.25 (4) | +0.44 (7) | -0.64 (8) | -0.19 (85) |
+| EX_COMPRESS | +0.02 (239) | -0.25* (42) | +0.22 (48) | -0.09 (47) | +0.06 (27) | -0.05 (807) |
+| EX_VOLEXP | -0.15* (592) | -0.14 (165) | +0.13 (166) | +0.10 (170) | -0.08 (100) | -0.15* (1559) |
+| EX_ORB | – | – | – | – | – | – |
+| EX_STRUCT | -0.02 (280) | -0.03 (84) | -0.03 (85) | -0.07 (80) | -0.13 (63) | -0.09* (1288) |
+| LQ_APPROACH | -0.01 (623) | -0.02 (198) | +0.03 (177) | -0.11* (180) | -0.01 (154) | -0.13* (3352) |
+| LQ_POST_CONT | -0.05 (366) | +0.16 (116) | +0.08 (100) | -0.01 (105) | -0.25 (81) | -0.27* (1472) |
+| LQ_POST_REV | -0.00 (362) | -0.01 (113) | -0.20 (91) | -0.14 (102) | -0.10 (83) | -0.36* (1427) |
+| B_TREND | +0.07 (207) | -0.01 (61) | -0.03 (68) | -0.09 (91) | -0.29 (50) | -0.05 (947) |
+| B_MOM | +0.02 (478) | +0.01 (144) | -0.00 (156) | +0.19* (181) | -0.10 (111) | -0.08* (2674) |
+| B_MR | -0.03 (560) | -0.01 (172) | -0.01 (164) | -0.10 (174) | +0.08 (116) | -0.22* (2457) |
+| B_PDHL | -0.15* (280) | -0.01 (98) | -0.22 (89) | -0.04 (96) | -0.00 (58) | -0.22* (1971) |
+
+### T.2 TEST · net R per trade by instrument, 5m (n); * = CI excludes 0 (only marked when n >= 30)
+
+| Setup | NQL_5m | ES_5m | NQ_5m | YM_5m | RTY_5m | CL_5m |
+|---|---|---|---|---|---|---|
+| TC_PULLBACK | -0.00 (1295) | -0.02 (101) | +0.00 (108) | -0.18 (93) | +0.06 (102) | +0.12 (107) |
+| TC_BREAKOUT | -0.10* (2348) | -0.03 (186) | +0.05 (200) | -0.07 (175) | -0.25* (189) | -0.28* (173) |
+| TC_RETEST | -0.13* (2171) | -0.28* (177) | -0.03 (164) | -0.03 (166) | -0.26* (156) | -0.40* (161) |
+| TC_MOMENTUM | -0.03 (170) | -0.14 (15) | -0.10 (14) | +0.01 (13) | +0.04 (14) | -0.54 (8) |
+| RV_SWEEP | -0.09* (2851) | -0.36 (216) | -0.38* (236) | -0.05 (225) | -0.31* (220) | -0.29* (182) |
+| RV_FAILBO | -0.12* (2539) | -0.07 (189) | -0.09 (217) | -0.02 (186) | -0.20* (190) | +0.03 (195) |
+| RV_EXHAUST | +0.05 (146) | +0.33 (6) | +0.11 (8) | +0.54 (10) | +0.05 (10) | -0.23 (10) |
+| RV_CHOCH | -0.08* (1884) | -0.08* (135) | -0.07 (148) | -0.05 (148) | -0.06 (135) | -0.06 (127) |
+| RV_DIVERG | -0.04 (707) | -0.00 (52) | -0.00 (56) | -0.04 (49) | +0.02 (56) | -0.01 (52) |
+| RG_REJECT | -0.20* (574) | -0.30 (37) | -0.77* (36) | -0.38 (43) | -0.05 (38) | -0.21 (24) |
+| RG_VWAP | -0.13* (1338) | -0.08 (99) | -0.16 (97) | -0.16 (104) | -0.27* (93) | +0.29 (82) |
+| RG_VAROT | -0.08 (231) | -0.42 (15) | -0.31 (16) | -0.10 (12) | -0.14 (18) | -0.29 (10) |
+| RG_FAILEXT | -0.12 (206) | -0.53 (8) | +0.10 (18) | -0.08 (9) | +0.13 (19) | -0.60 (7) |
+| EX_COMPRESS | -0.04 (968) | +0.08 (72) | -0.16 (79) | -0.12 (69) | -0.17 (74) | -0.15 (54) |
+| EX_VOLEXP | -0.09* (1546) | -0.42* (116) | -0.19 (120) | -0.24* (143) | -0.28 (132) | -0.08 (115) |
+| EX_ORB | +0.04 (218) | -0.01 (17) | -0.12 (19) | -0.15 (15) | -0.05 (17) | +0.29 (18) |
+| EX_STRUCT | -0.09* (1101) | -0.25* (93) | -0.08 (89) | -0.25 (102) | -0.18 (94) | -0.06 (84) |
+| LQ_APPROACH | -0.06* (3985) | -0.07 (290) | -0.10* (286) | -0.07* (295) | -0.07 (305) | +0.00 (290) |
+| LQ_POST_CONT | -0.09* (1927) | +0.00 (131) | +0.18 (143) | -0.29* (145) | +0.02 (156) | +0.02 (132) |
+| LQ_POST_REV | -0.14* (1900) | -0.45* (128) | -0.28* (139) | -0.21* (139) | -0.19* (151) | -0.33* (131) |
+| B_TREND | +0.01 (1133) | -0.14 (86) | -0.06 (93) | -0.13* (98) | -0.26* (95) | -0.21 (84) |
+| B_MOM | -0.06* (3008) | -0.15* (224) | -0.07 (229) | -0.12 (238) | -0.15 (240) | -0.02 (208) |
+| B_MR | -0.13* (2815) | -0.27* (217) | -0.12 (221) | -0.01 (214) | -0.22* (216) | -0.00 (205) |
+| B_PDHL | -0.28* (69) | -0.10 (6) | +0.59 (5) | -1.11 (4) | +0.12 (6) | -0.16 (4) |
+
+### T.2 TEST · net R per trade by instrument, 15m (n); * = CI excludes 0 (only marked when n >= 30)
+
+| Setup | NQL_15m | ES_15m | NQ_15m | YM_15m | RTY_15m | CL_15m |
+|---|---|---|---|---|---|---|
+| TC_PULLBACK | +0.00 (382) | +0.19 (35) | +0.27 (35) | -0.11 (30) | +0.11 (34) | -0.15 (36) |
+| TC_BREAKOUT | -0.10* (811) | +0.03 (61) | -0.02 (67) | -0.24 (55) | -0.01 (62) | -0.13 (56) |
+| TC_RETEST | -0.10 (767) | -0.08 (47) | -0.14 (59) | -0.15 (50) | -0.10 (53) | -0.20 (47) |
+| TC_MOMENTUM | +0.22 (86) | -0.02 (10) | +0.35 (9) | -0.57 (9) | -0.27 (11) | +0.44 (5) |
+| RV_SWEEP | -0.13* (958) | -0.49* (80) | +0.02 (66) | +0.17 (79) | -0.03 (76) | -0.16 (60) |
+| RV_FAILBO | -0.16* (910) | -0.23 (58) | -0.02 (60) | +0.04 (55) | -0.09 (64) | -0.15 (61) |
+| RV_EXHAUST | -0.08 (66) | -0.60 (2) | -0.61 (2) | -0.30 (1) | +0.11 (2) | -0.00 (3) |
+| RV_CHOCH | -0.01 (616) | -0.06 (38) | +0.07 (36) | -0.06 (52) | -0.07 (39) | -0.11 (36) |
+| RV_DIVERG | -0.10 (217) | -0.07 (23) | +0.15 (20) | -0.16 (20) | -0.23 (11) | -0.22 (14) |
+| RG_REJECT | -0.03 (210) | -0.16 (14) | -0.22 (15) | -0.22 (27) | -0.09 (10) | -0.67 (8) |
+| RG_VWAP | -0.14* (685) | -0.37* (52) | -0.37* (47) | -0.22 (51) | -0.26* (44) | -0.15 (33) |
+| RG_VAROT | +0.02 (191) | +0.12 (16) | -0.15 (16) | -0.14 (8) | -0.20 (13) | +0.10 (10) |
+| RG_FAILEXT | +0.13 (79) | -0.75 (5) | -0.69 (5) | -0.48 (12) | -0.81 (5) | +0.11 (6) |
+| EX_COMPRESS | -0.09 (350) | -0.45* (30) | -0.15 (32) | -0.14 (26) | -0.20 (31) | +0.09 (24) |
+| EX_VOLEXP | +0.05 (634) | -0.13 (51) | +0.06 (55) | -0.05 (52) | -0.07 (51) | +0.25 (41) |
+| EX_ORB | +0.01 (201) | +0.11 (13) | -0.04 (16) | -0.43 (12) | +0.07 (15) | +0.38 (15) |
+| EX_STRUCT | +0.03 (406) | +0.00 (27) | +0.06 (42) | -0.23* (31) | -0.04 (30) | -0.03 (29) |
+| LQ_APPROACH | -0.01 (1195) | -0.09 (93) | +0.03 (90) | -0.00 (93) | -0.03 (98) | -0.15* (99) |
+| LQ_POST_CONT | -0.11* (634) | +0.18 (45) | +0.24 (35) | -0.17 (45) | -0.00 (48) | -0.01 (43) |
+| LQ_POST_REV | -0.19* (628) | +0.11 (38) | -0.45* (37) | +0.10 (43) | -0.04 (46) | +0.05 (42) |
+| B_TREND | -0.05 (403) | -0.34 (29) | -0.37 (24) | -0.24 (32) | -0.04 (25) | -0.24 (37) |
+| B_MOM | -0.03 (1015) | -0.15 (66) | +0.16 (67) | -0.04 (73) | +0.01 (81) | -0.12 (75) |
+| B_MR | -0.11* (940) | +0.03 (77) | -0.17* (71) | +0.08 (69) | -0.29* (74) | +0.05 (62) |
+| B_PDHL | -0.25* (104) | +0.13 (7) | +0.64 (6) | -0.71 (6) | -0.19 (9) | -1.00 (3) |
+
+### T.2 TEST · net R per trade by instrument, 1h (n); * = CI excludes 0 (only marked when n >= 30)
+
+| Setup | NQL_1h | ES_1h | YM_1h | RTY_1h | CL_1h | BTC_1h |
+|---|---|---|---|---|---|---|
+| TC_PULLBACK | -0.03 (95) | +0.19 (43) | -0.32 (31) | +0.00 (35) | -0.19 (26) | -0.25* (449) |
+| TC_BREAKOUT | +0.04 (194) | +0.05 (70) | -0.35* (56) | -0.27 (60) | +0.18 (30) | -0.20* (697) |
+| TC_RETEST | -0.17 (177) | -0.05 (51) | +0.11 (54) | +0.05 (50) | -0.31 (32) | -0.44* (688) |
+| TC_MOMENTUM | +0.14 (38) | +0.08 (16) | -0.18 (14) | -0.37 (15) | -0.02 (8) | -0.22* (95) |
+| RV_SWEEP | -0.29* (277) | -0.14 (86) | +0.05 (75) | -0.22 (86) | -0.19 (42) | -0.31* (1124) |
+| RV_FAILBO | +0.06 (210) | -0.05 (71) | -0.05 (66) | -0.20 (58) | -0.14 (31) | -0.12* (717) |
+| RV_EXHAUST | +0.01 (15) | -0.13 (5) | -0.10 (8) | +0.16 (8) | -0.90 (3) | -0.19 (88) |
+| RV_CHOCH | -0.03 (161) | +0.07 (41) | +0.04 (44) | +0.25* (39) | -0.21 (32) | -0.12* (672) |
+| RV_DIVERG | -0.09 (64) | -0.02 (23) | -0.01 (22) | +0.00 (22) | -0.41 (12) | -0.20* (250) |
+| RG_REJECT | -0.10 (63) | -0.64 (7) | +0.72 (6) | +0.04 (14) | -0.25 (6) | -0.18 (175) |
+| RG_VWAP | -0.08 (212) | +0.03 (73) | -0.13 (75) | -0.44* (75) | +0.35 (28) | -0.37* (917) |
+| RG_VAROT | -0.09 (133) | -0.18 (42) | -0.14 (41) | -0.00 (45) | +0.03 (32) | -0.16* (590) |
+| RG_FAILEXT | -0.00 (18) | -0.74 (5) | +0.76 (2) | +0.35 (4) | -1.05 (3) | +0.07 (42) |
+| EX_COMPRESS | -0.14 (101) | +0.07 (9) | +0.01 (9) | -0.31 (11) | +0.87 (10) | -0.16* (328) |
+| EX_VOLEXP | +0.00 (235) | -0.15 (83) | +0.11 (79) | -0.32* (86) | -0.16 (35) | -0.31* (874) |
+| EX_ORB | – | – | – | – | – | – |
+| EX_STRUCT | -0.20* (114) | +0.14 (44) | -0.17 (39) | -0.28* (40) | -0.20 (22) | -0.15* (618) |
+| LQ_APPROACH | -0.02 (260) | +0.02 (108) | +0.04 (83) | +0.00 (90) | -0.11 (59) | -0.19* (1436) |
+| LQ_POST_CONT | +0.06 (146) | -0.29* (56) | -0.11 (58) | +0.04 (52) | +0.17 (28) | -0.50* (673) |
+| LQ_POST_REV | -0.11 (144) | -0.07 (54) | -0.23 (57) | -0.21 (51) | -0.24 (28) | -0.31* (643) |
+| B_TREND | -0.18 (100) | +0.08 (32) | +0.39 (34) | -0.03 (36) | -0.20 (25) | -0.26* (445) |
+| B_MOM | -0.02 (230) | +0.06 (79) | -0.19 (77) | -0.09 (72) | -0.24 (49) | -0.19* (1265) |
+| B_MR | +0.12 (229) | -0.37* (87) | -0.18 (83) | -0.06 (79) | -0.10 (44) | -0.26* (1076) |
+| B_PDHL | -0.12 (124) | -0.28* (34) | -0.16 (37) | +0.01 (38) | -0.11 (20) | -0.24* (888) |
+
+### T.3 DEV · edge vs matched random (net R) by volreg, pooled over 5m/15m/1h (n); * = CI excludes 0
+
+| Setup | U | C | N | E |
+|---|---|---|---|---|
+| TC_PULLBACK | -0.07 (330) | -0.01 (2094) | -0.03 (3054) | -0.00 (1747) |
+| TC_BREAKOUT | -0.12* (658) | -0.03 (3493) | +0.02 (5616) | -0.02 (3338) |
+| TC_RETEST | -0.06 (551) | -0.08* (3114) | +0.00 (5040) | -0.05 (2862) |
+| TC_MOMENTUM | -0.11 (99) | +0.04 (183) | +0.01 (538) | +0.03 (478) |
+| RV_SWEEP | -0.29* (727) | -0.03 (4376) | -0.03 (6670) | +0.00 (3820) |
+| RV_FAILBO | +0.03 (668) | +0.03 (3460) | -0.02 (5928) | -0.00 (3784) |
+| RV_EXHAUST | +0.02 (61) | +0.01 (129) | -0.04 (445) | +0.06 (309) |
+| RV_CHOCH | -0.00 (467) | -0.02 (3043) | -0.00 (4268) | -0.01 (2168) |
+| RV_DIVERG | +0.03 (179) | -0.07* (893) | -0.00 (1650) | +0.01 (1191) |
+| RG_REJECT | – (0) | +0.07 (803) | +0.05 (1420) | +0.01 (949) |
+| RG_VWAP | -0.05 (529) | -0.03 (2577) | -0.04 (4346) | +0.03 (2348) |
+| RG_VAROT | +0.05 (231) | +0.06 (862) | -0.01 (1438) | +0.10* (880) |
+| RG_FAILEXT | – (0) | +0.16 (220) | +0.12 (510) | +0.02 (369) |
+| EX_COMPRESS | – (0) | +0.01 (3563) | +0.01 (1600) | +0.02 (73) |
+| EX_VOLEXP | -0.05 (574) | -0.07* (2493) | +0.03 (4561) | -0.03 (2407) |
+| EX_ORB | -0.15 (61) | – (16) | +0.01 (352) | +0.02 (1008) |
+| EX_STRUCT | +0.04 (359) | +0.01 (2042) | +0.02 (3028) | -0.03 (1585) |
+| LQ_APPROACH | +0.02 (939) | -0.01 (5918) | -0.01 (9058) | -0.02* (5277) |
+| LQ_POST_CONT | -0.01 (472) | +0.02 (2886) | +0.01 (4521) | -0.07* (2542) |
+| LQ_POST_REV | -0.02 (476) | -0.03 (2888) | -0.03 (4419) | +0.02 (2486) |
+
+### T.3 DEV · edge vs matched random (net R) by trreg, pooled over 5m/15m/1h (n); * = CI excludes 0
+
+| Setup | U | RANGE | TRANS | TREND |
+|---|---|---|---|---|
+| TC_PULLBACK | -0.07 (336) | -0.06* (2517) | -0.00 (3032) | +0.01 (1340) |
+| TC_BREAKOUT | -0.12* (667) | -0.04 (2532) | -0.01 (4291) | +0.02 (5615) |
+| TC_RETEST | -0.08 (566) | -0.07* (3420) | -0.02 (4354) | -0.02 (3227) |
+| TC_MOMENTUM | -0.11 (99) | – (3) | -0.02 (32) | +0.02 (1164) |
+| RV_SWEEP | -0.29* (733) | -0.02 (5311) | +0.01 (5460) | -0.07 (4089) |
+| RV_FAILBO | +0.02 (680) | -0.04 (2829) | +0.04 (4537) | -0.01 (5794) |
+| RV_EXHAUST | +0.02 (61) | -0.07 (43) | +0.06 (182) | -0.01 (658) |
+| RV_CHOCH | -0.01 (477) | -0.02 (4443) | -0.00 (3794) | +0.00 (1232) |
+| RV_DIVERG | +0.04 (183) | +0.01 (1359) | -0.01 (1500) | -0.06 (871) |
+| RG_REJECT | – (0) | +0.04 (3172) | – (0) | – (0) |
+| RG_VWAP | -0.05 (535) | -0.02 (1939) | +0.03 (3223) | -0.05 (4103) |
+| RG_VAROT | +0.04 (237) | +0.06 (1251) | +0.00 (1201) | +0.07 (722) |
+| RG_FAILEXT | – (0) | +0.09 (779) | +0.10 (211) | +0.07 (109) |
+| EX_COMPRESS | – (0) | +0.04 (1893) | -0.00 (2417) | -0.02 (926) |
+| EX_VOLEXP | -0.06 (583) | -0.05 (2789) | -0.02 (3519) | +0.03 (3144) |
+| EX_ORB | -0.15 (61) | +0.04 (445) | +0.04 (496) | -0.04 (435) |
+| EX_STRUCT | +0.04 (365) | +0.00 (2136) | +0.00 (2644) | +0.00 (1869) |
+| LQ_APPROACH | +0.02 (962) | -0.00 (8541) | -0.03* (7350) | -0.00 (4339) |
+| LQ_POST_CONT | -0.01 (475) | -0.06* (3249) | +0.00 (3798) | +0.04 (2899) |
+| LQ_POST_REV | -0.01 (481) | +0.01 (3121) | -0.01 (3761) | -0.06* (2906) |
+
+### T.3 DEV · edge vs matched random (net R) by sess, pooled over 5m/15m/1h (n); * = CI excludes 0
+
+| Setup | ASIA | LONDON | NY_AM | NY_PM | THIN |
+|---|---|---|---|---|---|
+| TC_PULLBACK | -0.00 (2650) | -0.04 (1905) | +0.01 (1110) | -0.03 (1256) | -0.16* (304) |
+| TC_BREAKOUT | -0.05 (3819) | +0.01 (3691) | +0.04 (3085) | -0.05 (2200) | +0.09 (310) |
+| TC_RETEST | -0.04 (3757) | -0.02 (3225) | -0.06 (2282) | -0.03 (1911) | -0.04 (392) |
+| TC_MOMENTUM | +0.03 (420) | -0.05 (316) | +0.02 (259) | +0.08 (233) | -0.10 (70) |
+| RV_SWEEP | +0.01 (4725) | -0.04 (4304) | -0.12* (3627) | +0.02 (2500) | +0.00 (437) |
+| RV_FAILBO | +0.00 (3934) | +0.01 (3882) | -0.01 (3138) | +0.01 (2450) | -0.08 (436) |
+| RV_EXHAUST | -0.00 (161) | +0.01 (283) | -0.00 (343) | +0.00 (127) | +0.00 (30) |
+| RV_CHOCH | -0.00 (3247) | +0.01 (2859) | -0.01 (1938) | -0.05* (1622) | -0.05 (280) |
+| RV_DIVERG | +0.04 (1027) | -0.03 (1048) | -0.03 (898) | -0.01 (771) | -0.13* (169) |
+| RG_REJECT | +0.00 (654) | +0.08 (910) | -0.02 (982) | +0.14 (534) | +0.11 (92) |
+| RG_VWAP | -0.07* (2808) | +0.01 (3222) | -0.05 (2112) | +0.03 (1426) | +0.15 (232) |
+| RG_VAROT | +0.13* (1114) | +0.01 (1033) | +0.03 (659) | -0.03 (488) | -0.19* (117) |
+| RG_FAILEXT | +0.13 (209) | +0.08 (321) | +0.11 (373) | +0.03 (160) | +0.10 (36) |
+| EX_COMPRESS | -0.03 (2609) | +0.08* (1669) | +0.02 (647) | -0.08 (254) | -0.10 (57) |
+| EX_VOLEXP | -0.05 (1796) | -0.07 (2923) | +0.02 (3980) | +0.02 (1116) | +0.18 (220) |
+| EX_ORB | – (0) | – (0) | +0.01 (1437) | – (0) | – (0) |
+| EX_STRUCT | -0.02 (1754) | +0.02 (2211) | +0.03 (1936) | -0.01 (962) | -0.02 (151) |
+| LQ_APPROACH | +0.00 (6452) | -0.01 (6168) | -0.00 (4297) | -0.04* (3652) | -0.02 (623) |
+| LQ_POST_CONT | -0.03 (2726) | +0.04 (3095) | +0.01 (2661) | -0.05 (1707) | -0.02 (232) |
+| LQ_POST_REV | -0.00 (2721) | -0.02 (3065) | -0.06 (2574) | +0.02 (1678) | +0.00 (231) |
+
+### T.3 TEST · edge vs matched random (net R) by volreg, pooled over 5m/15m/1h (n); * = CI excludes 0
+
+| Setup | U | C | N | E |
+|---|---|---|---|---|
+| TC_PULLBACK | +0.01 (115) | +0.07 (894) | +0.00 (1337) | +0.04 (691) |
+| TC_BREAKOUT | -0.00 (162) | -0.03 (1517) | -0.08* (2425) | +0.01 (1386) |
+| TC_RETEST | -0.07 (134) | -0.11* (1393) | -0.06 (2323) | +0.04 (1220) |
+| TC_MOMENTUM | -0.03 (37) | +0.12 (53) | -0.03 (230) | +0.04 (230) |
+| RV_SWEEP | -0.08 (213) | -0.03 (1968) | -0.04 (3123) | -0.04 (1635) |
+| RV_FAILBO | -0.06 (165) | -0.07 (1503) | +0.01 (2679) | -0.05 (1530) |
+| RV_EXHAUST | – (16) | +0.39 (49) | -0.06 (154) | -0.04 (174) |
+| RV_CHOCH | -0.00 (117) | -0.00 (1344) | -0.06* (1969) | -0.01 (953) |
+| RV_DIVERG | -0.13 (53) | -0.05 (435) | +0.01 (730) | +0.00 (452) |
+| RG_REJECT | – (0) | -0.11 (360) | +0.01 (593) | -0.16* (354) |
+| RG_VWAP | +0.05 (135) | -0.05 (1195) | -0.03 (1795) | -0.00 (980) |
+| RG_VAROT | +0.03 (73) | -0.01 (332) | -0.05 (665) | -0.01 (369) |
+| RG_FAILEXT | – (0) | +0.00 (97) | +0.11 (202) | -0.20* (154) |
+| EX_COMPRESS | – (0) | -0.02 (1501) | -0.03 (745) | +0.23 (31) |
+| EX_VOLEXP | -0.08 (159) | -0.01 (1108) | +0.02 (2069) | -0.02 (1112) |
+| EX_ORB | – (6) | – (8) | +0.23* (188) | -0.01 (374) |
+| EX_STRUCT | -0.14 (89) | -0.06 (880) | -0.03 (1399) | -0.04 (637) |
+| LQ_APPROACH | +0.07 (235) | -0.00 (2689) | -0.01 (4024) | -0.01 (2207) |
+| LQ_POST_CONT | +0.22 (134) | -0.02 (1289) | +0.03 (1973) | +0.04 (1101) |
+| LQ_POST_REV | -0.10 (127) | -0.11* (1275) | -0.06 (1931) | +0.02 (1066) |
+
+### T.3 TEST · edge vs matched random (net R) by trreg, pooled over 5m/15m/1h (n); * = CI excludes 0
+
+| Setup | U | RANGE | TRANS | TREND |
+|---|---|---|---|---|
+| TC_PULLBACK | +0.00 (117) | +0.06 (1056) | -0.00 (1322) | +0.05 (542) |
+| TC_BREAKOUT | +0.00 (163) | -0.04 (1088) | +0.01 (1846) | -0.08* (2393) |
+| TC_RETEST | -0.07 (137) | -0.07 (1623) | -0.04 (1872) | -0.03 (1438) |
+| TC_MOMENTUM | -0.03 (37) | – (0) | – (7) | +0.01 (506) |
+| RV_SWEEP | -0.09 (217) | -0.08 (2297) | +0.01 (2486) | -0.04 (1939) |
+| RV_FAILBO | -0.06 (168) | -0.00 (1221) | -0.02 (1941) | -0.05 (2547) |
+| RV_EXHAUST | – (19) | – (29) | -0.21* (64) | +0.03 (281) |
+| RV_CHOCH | -0.00 (121) | -0.04* (1970) | -0.01 (1728) | -0.03 (564) |
+| RV_DIVERG | -0.16 (54) | -0.05 (583) | -0.00 (654) | +0.04 (379) |
+| RG_REJECT | – (0) | -0.07 (1307) | – (0) | – (0) |
+| RG_VWAP | +0.07 (143) | -0.07 (887) | +0.03 (1293) | -0.06 (1782) |
+| RG_VAROT | +0.02 (74) | +0.00 (517) | +0.03 (513) | -0.16* (335) |
+| RG_FAILEXT | – (0) | -0.01 (316) | -0.17 (96) | +0.25 (41) |
+| EX_COMPRESS | – (0) | -0.04 (831) | -0.02 (1009) | +0.01 (437) |
+| EX_VOLEXP | -0.10 (167) | +0.02 (1277) | -0.01 (1602) | +0.02 (1402) |
+| EX_ORB | – (6) | +0.08 (165) | +0.02 (229) | +0.10 (176) |
+| EX_STRUCT | -0.13 (90) | -0.02 (998) | -0.07* (1141) | -0.04 (776) |
+| LQ_APPROACH | +0.08 (240) | -0.00 (3808) | -0.00 (3176) | -0.02 (1931) |
+| LQ_POST_CONT | +0.20 (138) | -0.02 (1381) | +0.06 (1663) | -0.00 (1315) |
+| LQ_POST_REV | -0.09 (130) | -0.03 (1334) | -0.10* (1633) | -0.02 (1302) |
+
+### T.3 TEST · edge vs matched random (net R) by sess, pooled over 5m/15m/1h (n); * = CI excludes 0
+
+| Setup | ASIA | LONDON | NY_AM | NY_PM | THIN |
+|---|---|---|---|---|---|
+| TC_PULLBACK | +0.05 (1092) | +0.02 (799) | -0.03 (514) | +0.07 (521) | -0.05 (111) |
+| TC_BREAKOUT | -0.07 (1646) | -0.00 (1427) | -0.09 (1248) | +0.03 (1021) | -0.17 (148) |
+| TC_RETEST | -0.16* (1636) | +0.02 (1323) | -0.01 (1009) | -0.02 (939) | +0.03 (163) |
+| TC_MOMENTUM | +0.03 (198) | -0.15 (146) | +0.01 (99) | +0.19 (86) | – (21) |
+| RV_SWEEP | -0.10* (2080) | +0.03 (1801) | +0.02 (1707) | -0.09 (1151) | -0.08 (200) |
+| RV_FAILBO | -0.05 (1661) | -0.03 (1561) | +0.00 (1295) | -0.04 (1133) | -0.00 (227) |
+| RV_EXHAUST | +0.12 (90) | +0.02 (91) | -0.04 (143) | +0.00 (53) | – (16) |
+| RV_CHOCH | -0.05* (1397) | -0.00 (1199) | -0.02 (973) | -0.04 (709) | -0.10 (105) |
+| RV_DIVERG | -0.08 (511) | +0.07 (426) | +0.04 (356) | -0.06 (321) | +0.03 (56) |
+| RG_REJECT | +0.01 (308) | -0.17 (330) | -0.04 (372) | -0.14 (246) | +0.18 (51) |
+| RG_VWAP | -0.04 (1268) | -0.05 (1266) | -0.01 (805) | +0.06 (635) | -0.09 (131) |
+| RG_VAROT | -0.02 (566) | +0.05 (379) | -0.11 (259) | -0.09 (181) | +0.00 (54) |
+| RG_FAILEXT | +0.18 (73) | +0.00 (127) | -0.04 (141) | -0.10 (98) | – (14) |
+| EX_COMPRESS | -0.03 (1045) | -0.00 (731) | +0.07 (319) | -0.17 (144) | -0.26* (38) |
+| EX_VOLEXP | +0.02 (874) | -0.09 (1084) | +0.10* (1839) | -0.12* (543) | -0.16 (108) |
+| EX_ORB | – (0) | – (0) | +0.07 (576) | – (0) | – (0) |
+| EX_STRUCT | -0.03 (770) | -0.07 (861) | -0.03 (890) | -0.06 (424) | -0.07 (60) |
+| LQ_APPROACH | +0.01 (2791) | -0.01 (2623) | -0.02 (1935) | +0.00 (1544) | -0.02 (262) |
+| LQ_POST_CONT | +0.07 (1185) | +0.02 (1226) | -0.02 (1189) | -0.01 (787) | +0.23 (110) |
+| LQ_POST_REV | -0.12* (1178) | -0.08 (1205) | -0.00 (1142) | +0.03 (765) | -0.19 (109) |

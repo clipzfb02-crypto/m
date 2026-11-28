@@ -7,7 +7,7 @@ C circular-shift permutation p for the lowest-p primary tests (keeps the signal'
 D independent DSR recomputation from the stored trades for the best variants.
 E minimum detectable effect (80% power, 5% two-sided) per dataset; OOS length in years.
 F walk-forward totals, buy-and-hold, 'weak' count under the literal A9 wording.
-Writes out/r10/stats.md."""
+Writes out/r10/stats.txt."""
 import json
 import os
 import sys
@@ -208,5 +208,5 @@ for c in ["C1_STRUCT_MOM", "C2_SWEEP_RECLAIM", "C3_DOL_DIR", "C4_COMPOSITE"]:
     da = a[rng.integers(0, len(a), (4000, len(a)))].mean(1); db = b[rng.integers(0, len(b), (4000, len(b)))].mean(1)
     L.append(f"| {c} | {b.mean() - a.mean():+.3f} | {fmt(np.percentile(db - da, [2.5, 97.5]))} | {fmt(np.percentile(diff, [2.5, 97.5]))} |")
 
-open(os.path.join(OUT, "r10", "stats.md"), "w").write("\n".join(L) + "\n")
+open(os.path.join(OUT, "r10", "stats.txt"), "w").write("\n".join(L) + "\n")
 print("\n".join(L))

@@ -324,7 +324,7 @@ def trade_eval(A, ds, res, blk, seed):
         if ent is None:
             continue
         codes, nd = day_codes(ent["sess"])
-        idx = boot_idx(nd, blk, seed + hash(fd) % 1000)
+        idx = boot_idx(nd, blk, seed + {"wf2": 2, "wf3": 3, "wf4": 4, "wf5": 5, "test": 9}[fd])
         V = c_variants(ent, res["train_q"].get(fd, {}))
         net, gross = ent["net"], ent["gross"]
         stats = {}

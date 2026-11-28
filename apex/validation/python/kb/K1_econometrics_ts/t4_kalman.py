@@ -193,7 +193,7 @@ def real():
         for k_ in g.est.unique():
             gg = g[g.est == k_]
             P(f"  H={H} {k_:28s} series with MSE ratio <= 0.99: {(gg.mse_ratio <= 0.99).sum():2d}/{len(gg)}; "
-              f"median ratio {gg.mse_ratio.median():.4f}; median corr(slope_t, future slope) {gg.corr.median():.3f}")
+              f"median ratio {gg.mse_ratio.median():.4f}; median corr(slope_t, future slope) {gg["corr"].median():.3f}")
     g = df[(df.H == 60) & (df.est == "potMu*H")]
     P(f"  potMu MSE ratio > 1 at H=60: {(g.mse_ratio > 1).sum()}/{len(g)}")
 

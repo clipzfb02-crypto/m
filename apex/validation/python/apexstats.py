@@ -224,6 +224,8 @@ def optimal_block_length(x) -> dict:
     b_max = math.ceil(min(3.0 * math.sqrt(n), n / 3.0))
     c = 2.0
     acv = autocovariances(a, m_max)
+    if not acv[0] > 0:  # constant series: no dependence to model (E5 R10 fix D2; it used to divide by zero)
+        return {"stationary": 1.0, "circular": 1.0, "M": 0, "m_hat": 0}
     rho = acv[1:] / acv[0]
     band = c * math.sqrt(math.log10(n) / n)
     insig = np.abs(rho) < band
@@ -244,6 +246,8 @@ def optimal_block_length(x) -> dict:
     g0 = float(np.sum(lam * g_k))
     d_sb = 2.0 * g0 ** 2
     d_cb = (4.0 / 3.0) * g0 ** 2
+    if not d_sb > 0:
+        return {"stationary": 1.0, "circular": 1.0, "M": M, "m_hat": m_hat}
     b_sb = (2.0 * G ** 2 / d_sb) ** (1.0 / 3.0) * n ** (1.0 / 3.0)
     b_cb = (2.0 * G ** 2 / d_cb) ** (1.0 / 3.0) * n ** (1.0 / 3.0)
     return {"stationary": float(min(b_sb, b_max)), "circular": float(min(b_cb, b_max)), "M": M, "m_hat": m_hat}
@@ -692,24 +696,47 @@ def calibration_slope(p, y, eps: float = 1e-9, max_iter: int = 100, tol: float =
 
     A perfectly calibrated forecast has a = 0 and b = 1. b < 1 means over-confident (spread too wide);
     b > 1 means under-confident.
+
+    If the maximum-likelihood estimate does not exist (perfect separation, a singular Hessian, or no
+    convergence), the coefficients and SEs are NaN and 'converged' is False (E5 R10 fix D4; it used to raise
+    LinAlgError).
     """
     p, y = _py(p, y)
     q = np.clip(p, eps, 1 - eps)
     X = np.column_stack([np.ones_like(q), np.log(q / (1 - q))])
     beta = np.array([0.0, 1.0])
+    converged = False
+    H = None
+    step = np.array([np.inf, np.inf])
     for _ in range(max_iter):
         eta = X @ beta
         mu = 1.0 / (1.0 + np.exp(-eta))
         W = mu * (1 - mu)
         grad = X.T @ (y - mu)
         H = X.T @ (X * W[:, None])
-        step = np.linalg.solve(H, grad)
+        try:
+            step = np.linalg.solve(H, grad)
+        except np.linalg.LinAlgError:
+            break
+        if not np.all(np.isfinite(step)):
+            break
         beta = beta + step
         if np.max(np.abs(step)) < tol:
+            converged = True
             break
-    cov = np.linalg.inv(H)
+    else:  # max_iter reached: accept only if the last Newton step was already negligible
+        converged = bool(np.max(np.abs(step)) < 1e-6 and np.all(np.isfinite(beta)))
+    nan = float("nan")
+    if not converged:
+        return {"intercept": nan, "slope": nan, "se_intercept": nan, "se_slope": nan, "n": int(p.size),
+                "converged": False}
+    try:
+        cov = np.linalg.inv(H)
+    except np.linalg.LinAlgError:
+        return {"intercept": nan, "slope": nan, "se_intercept": nan, "se_slope": nan, "n": int(p.size),
+                "converged": False}
     return {"intercept": float(beta[0]), "slope": float(beta[1]), "se_intercept": float(math.sqrt(cov[0, 0])),
-            "se_slope": float(math.sqrt(cov[1, 1])), "n": int(p.size)}
+            "se_slope": float(math.sqrt(cov[1, 1])), "n": int(p.size), "converged": True}
 
 
 # =====================================================================================================
@@ -919,6 +946,10 @@ def pbo_cscv(M, n_blocks: int = 16, metric="sharpe", purge: int = 0) -> dict:
         n_combinations, n_blocks, rows_used.
 
     Ranks are average ranks (1 = worst, N = best), and omega = rank/(N+1).
+
+    Degenerate case (R10): when the OOS metrics of all configurations tie (e.g. identical columns), every
+    rank is the median, every logit is 0, and logit <= 0 counts as overfit, so PBO = 1. Remove duplicate
+    configurations before calling.
     """
     X = np.asarray(M, dtype=float)
     T, N = X.shape
@@ -1099,7 +1130,11 @@ def purge_embargo(train_idx, test_idx, t1, embargo: int = 0) -> np.ndarray:
 
     - Sample i's label window is [i, t1[i]]. The test span is [min(test), max(t1[test])].
     - Purge: drop train i if i <= span_end and t1[i] >= span_start (the windows intersect).
-    - Embargo: also drop train i in (max(test), max(test) + embargo] (Lopez de Prado 2018, ch. 7).
+    - Embargo: also drop train i in (span_end, span_end + embargo], where span_end = max(t1[test]) is the
+      test's last LABEL end (Lopez de Prado 2018, ch. 7, Snippet 7.3: the right train set starts at
+      maxT1Idx + embargo). The embargo therefore adds to the purge instead of being swallowed by it.
+      (E5 R10 fix D1: before 2026-11-28 the embargo was measured from max(test), so any embargo <= horizon
+      had no effect.)
     - For non-contiguous test sets the test is processed per contiguous segment.
     """
     tr = np.asarray(train_idx, dtype=np.int64)
@@ -1113,7 +1148,7 @@ def purge_embargo(train_idx, test_idx, t1, embargo: int = 0) -> np.ndarray:
         s0 = seg[0]
         s1 = int(t1[seg].max())
         overlap = (tr <= s1) & (t1[tr] >= s0)
-        emb = (tr > seg[-1]) & (tr <= seg[-1] + embargo)
+        emb = (tr > s1) & (tr <= s1 + embargo)
         keep &= ~(overlap | emb)
     return tr[keep]
 
@@ -1303,6 +1338,12 @@ def backtest(open_, high, low, close, signal, spec: InstrumentSpec, horizon: int
 
     Costs come from ``spec``: market cost on entry and on stop/horizon/forced/end exits, limit cost on target
     exits. Fill prices are recorded raw; costs are in separate columns (cost_pts), and net = gross - cost.
+
+    Prices must be finite. A NaN open on an entry bar gives a NaN trade and turns the whole equity curve into
+    NaN from that bar on (R10 probe); drop or block such bars with ``entry_blocked`` first.
+    Futures rolls: the bar at which the data vendor switches contract must come from the data itself (volume
+    and price jumps), not from the calendar. The CME 1h files switch early, e.g. ES on 2025-05-22 00:00 UTC
+    but NQ on 2025-06-08 22:00 UTC (E5 R10.2).
 
     Returns
     -------
@@ -1547,6 +1588,10 @@ def first_passage_at(high, low, bars, levels, side: str, horizon: int, ref=None,
     - ref (optional, e.g. close): a level on the wrong side of ref[t] (buy level <= ref, sell level >= ref)
       is already reached and is invalid, so it gets NaN.
     - censor: when no hit occurs and the window is truncated by the end of data, the label is NaN.
+      A window that contains a missing bar (non-finite high for buy-side, low for sell-side) and no observed
+      hit is also censored to NaN, because the missing bar could have been the hit (E5 R10 fix D3; it used
+      to be labelled 0, a silent miss). A hit observed before or after the gap still counts; bars_to_hit is
+      then the first OBSERVED hit.
 
     Returns
     -------
@@ -1565,22 +1610,25 @@ def first_passage_at(high, low, bars, levels, side: str, horizon: int, ref=None,
         r = _as1d(ref)[np.clip(t, 0, n - 1)]
         valid &= (lev > r) if side == "buy" else (lev < r)
     first = np.full(t.size, np.nan)
+    gap = np.zeros(t.size, dtype=bool)
     for k in range(1, int(horizon) + 1):
         j = t + k
         inb = valid & (j < n) & np.isnan(first)
         if not inb.any():
             continue
         jj = j[inb]
+        px = h[jj] if side == "buy" else lo[jj]
+        gap[np.flatnonzero(inb)[~np.isfinite(px)]] = True
         if side == "buy":
-            hit = h[jj] >= lev[inb]
+            hit = px >= lev[inb]
         else:
-            hit = lo[jj] <= lev[inb]
+            hit = px <= lev[inb]
         idx = np.flatnonzero(inb)[hit]
         first[idx] = k
     hit = np.where(np.isfinite(first), 1.0, 0.0)
     incomplete = (t + int(horizon)) > (n - 1)
     if censor:
-        hit[incomplete & np.isnan(first)] = np.nan
+        hit[(incomplete | gap) & np.isnan(first)] = np.nan
     hit[~valid] = np.nan
     first[~valid] = np.nan
     return hit, first

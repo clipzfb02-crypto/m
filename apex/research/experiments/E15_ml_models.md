@@ -241,4 +241,37 @@ reported; nothing is dropped for its result.
 
 ## C. Deviations from the pre-registration
 
-(none yet)
+Section A is unchanged: its SHA-256 still equals the value stored in `out/prereg.sha256` (`7f16dbe0…fde70ff`,
+2026-11-28T06:21:32Z), re-checked on resume. The first attempt was interrupted after writing section A and the code,
+before any outcome run. On resume (2026-11-28 ~20:20 UTC) the code was re-read against section A, the prefix
+(no-lookahead) test was re-run (`test_causal.py ES_1h 3000`: 0 mismatches over 36 features and the 4 candidate-level
+arrays), and the changes below were made. C1-C3 were made **before any outcome had been computed**; C4-C8 are
+analysis conventions fixed while writing `e15analyze.py`/`e15report.py`, before the full results existed (the only
+outcomes seen at that point were ES_1h's, used to check that the pipeline ran).
+
+- **C1 (addition, pre-outcome): spec 28.2 baselines.** Section A lacked the "simple momentum" and "simple
+  mean-reversion" baselines of spec 28.2. Added as descriptive benchmarks, not part of any decision rule:
+  (b) **MOM** = logistic on sign(C_t − C_{t−20}) fitted on the training fold (the fitted sign shows momentum, > 0, or
+  mean reversion, < 0; it is reported); (c) **MOM-F** = take the onset only if sign(C_t − C_{t−20}) = r, and
+  **MR-F** = take the onset only if sign(C_t − E20) = −r (a pullback entry). Buy-and-hold for (b) is CLIM (always the
+  training up-share). The previous-high/low target model of 28.2 is HEUR0-HEUR2 on the PDH/PDL rows of (a).
+- **C2 (consequence of C1): DSR trials.** The (c) DSR uses N = 16 variants (6 ML × 2 filters + TAKE-ALL + HEUR-F +
+  MOM-F + MR-F) instead of 14. That makes the DSR threshold slightly stricter.
+- **C3 (bookkeeping): the (c) CLIM benchmark** (training base rate of y) was not stored by the runner. `e15analyze.py`
+  rebuilds it from the stored rows using the runner's own `splits()` and asserts that the evaluation rows match.
+- **C4 (rule detail): (c) "M adds value on D"** counts a dataset if **either** filter passes. That is the lenient reading.
+  Pass counts are also reported per filter.
+- **C5 (rule detail): LR15 sign stability when fewer than 5 fits exist.** On the small (c) datasets the early WF folds
+  have < 200 training rows and are skipped. The rule becomes "same sign in ≥ ceil(0.8 × fits)" (4 of 5, 3 of 3, 2 of 2).
+- **C6 (convention): DSR sample length** T = the number of Test trades of the variant. The trades overlap (onsets can
+  be closer than the 12-bar hold), so T overstates the independent count and the DSR is biased upward (lenient). The
+  non-overlapping version is reported next to it.
+- **C7 (convention): PBO** uses CSCV with S = 8 blocks, the Sharpe of per-day net-R sums, a purge of 1 day, over the
+  session days of the concatenated WF validation folds (wf2-wf5 where they exist).
+- **C8 (reproducibility fix): bootstrap seeds.** The first draft of `e15analyze.py` seeded the (c) bootstraps with
+  Python's per-process salted `hash()`. It was replaced by a fixed fold → seed map before the full analysis ran.
+  Permutation-importance draws use one RNG per runner process. They are reproducible for the same queue order
+  (`out/log_q1.txt`, `out/log_q2.txt` record it), not across a different order.
+- **Known approximation (not a change):** CME 1h prices are Panama-adjusted with the full-sample roll gaps (as in E2).
+  Distance, ATR and range features do not change. Log-return features (rvr, atrz, HMM inputs) shift very slightly
+  before a roll, because the price level moves by a constant.

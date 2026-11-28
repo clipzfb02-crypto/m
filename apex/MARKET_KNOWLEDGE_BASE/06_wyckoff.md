@@ -59,7 +59,7 @@ The **one positive finding** is not Wyckoff-specific. It is the minute-scale liq
 - **The "raid votes reversal" rule** (1579-1582): a pool raid that closes back inside votes for reversal in D (`liqEvt`). This is the Wyckoff/ICT spring reading, hard-coded.
 - **Freshness ramp** (668-671): young pools are penalised (0.43 at 5 bars against 0.85 at 100 bars).
 
-The study's verdict on each is in the features below (coil and inducement; spring). The `liqEvt` reversal vote is superseded by ICT-9 in `03_liquidity_theory.md` (REJECT treated as neutral), and the freshness ramp by `03_liquidity_theory.md` F16.
+The study's verdict on each is in the features below (coil and inducement; spring). `03_liquidity_theory.md` §7.1 drops the `liqEvt` reversal vote: it is replaced by the F18/F19 sweep events and the F28 REACT process, with a zero static prior for every sweep class (study ICT-9). The freshness ramp is handled by 03 F16.
 
 ### 1.2 What candles cannot know (applies to every feature below)
 - **Who traded.** OHLCV records prices and a total traded quantity. It does not record who bought or sold, whether a trade was initiated by a buyer or a seller, or whether a participant was "informed", "institutional" or "the composite operator".
@@ -288,7 +288,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
     - failed range breakout → opposite edge at geometry: 1H +1.8 ± 0.8 pp (n 3,198), 5m −1.7 ± 0.8 pp (n 3,065) [study: price_action B3];
     - REJECT (close back inside) raids lean slightly toward continuation: +1.5 ± 0.7 pp (n 5,899) [study: ict_liq B7].
   - Practitioner "spring win rates" ("about 72%"; 22/32 = 68.8% on one EURUSD sample) have no method and no baseline: grade none [study: wyckoff_sd W26].
-- **APEX recommendation:** **INCLUDE-OPTIONAL** (Wyckoff layer, off by default) as a labelled event with its honesty rate, and as an alert. **Never** a reversal vote, target bonus or setup trigger on its own. v2's `liqEvt` reversal vote is removed (ICT-9 in 03). Redundancy:
+- **APEX recommendation:** **INCLUDE-OPTIONAL** (Wyckoff layer, off by default) as a labelled event with its honesty rate, and as an alert. **Never** a reversal vote, target bonus or setup trigger on its own. v2's `liqEvt` reversal vote is dropped (03 §7.1; F18/F19 events with a zero static prior, study ICT-9). Redundancy:
   - a spring is the same object as a sweep-and-reclaim of a range-low pool (03 F19, class "sweep and reclaim") and a failed breakdown of the range box (04);
   - use one lifecycle record; the Wyckoff layer only adds the name and the range context.
 - **Sources:** study: wyckoff_sd §1.4, §2.2, §2.7a, W15, W22, W26, W30; study: bias_dol §2.3; study: price_action B3; study: ict_liq B7; Osler (2003) *J. Finance* 58(5), Osler (2005) *JIMF* 24(2), Kavajecz & Odders-White (2004) *RFS* 17(4) [study-verified]; Fraser/Evans spring types (financial-spread-betting.com) [A's reading].
@@ -384,7 +384,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - A vendor "Wyckoff accumulation engine" on 649 survivorship-corrected US stocks (2006-26; proprietary rules) reports a 20-day Carhart α of +0.51% per signal (t 3.7), but 5-day α +0.07% (t 1.1, n.s.). That is a multi-week cross-sectional drift with hidden rules and an unknown search size, not a which-pool-first forecast: grade weak [study: wyckoff_sd W20].
   - A Reddit claim of "13,000 accumulation signals, 65.1% at 40 days" could not be found and has no baseline: grade none [study: wyckoff_sd W13].
   - Deep-learning Wyckoff detection trained on synthetic points has no out-of-sample trading statistics (Pal 2024): grade none [study: wyckoff_sd W18].
-- **APEX recommendation:** **EXCLUDE** as a claim. The range tooltip may show the neutral anchor-direction text ("range after decline"). The word "accumulation" may appear only in the user guide's description of the school, never as a live state. Redundancy: none.
+- **APEX recommendation:** **EXCLUDE** as a claim. The range tooltip may show the neutral anchor-direction text ("range after decline"). The word "accumulation" may appear only in the user guide's description of the school, never as a live state. Redundancy: the ICT restatement "Power of 3 / AMD" (accumulation → manipulation → distribution) in `05_ict_smc.md`. Its one quantitative test (Taylor 2026, NQ 15m, n 484) used the 16:00 close vs the Asia midpoint as outcome. The author reads a regime split as "no directional information beyond the daily trend regime", without a trend-only baseline [study: wyckoff_sd W19, corrected per bias_dol]. Treat the two as one concept.
 - **Sources:** study: wyckoff_sd W13, W18, W20; APEX ∞ spec §1.3 and §3 (evidence levels; "a volume spike does not prove institutional buying").
 
 ### Reaccumulation and redistribution (ranges inside a trend)
@@ -543,6 +543,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **APEX recommendation:** **INCLUDE-CORE** as the *neutral constant* form (WYK-1), together with the birth-value fix, if APEX keeps v2's density pillar at all. The de-saturated values are display and zero-prior ledger bits only. If APEX's DOL rebuild (03) drops the density pillar, this entry reduces to "do not port coil or inducement weights". Redundancy:
   - coil overlaps the volatility compression state (09), which is the measurable balance proxy;
   - the sweep count overlaps the sweep log (03 F19);
+  - the "inducement hypotheses (IDM)" entry of `05_ict_smc.md` covers the ICT reading of the same sweep pattern;
   - do not count compression twice.
 - **Sources:** study: wyckoff_sd §0.3, §2.4, §3, §4 (WYK-1); study: quant_regime (via wyckoff_sd); v2 lines 683, 687, 888-895, 1848, 1862.
 
@@ -553,7 +554,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Base: 1-6 small candles. The zone runs from the base's bodies or wicks to its extreme.
   - Odds enhancers include strength of departure, time at level, freshness, the "profit zone", reward-to-risk and higher-timeframe location. OTA's scoring is proprietary, and no point scale is public [study: wyckoff_sd §1.10].
 - **Market mechanism:** A strong departure from a base is read as unfilled orders left behind. The measured fact is that zones are revisited at random-level rates.
-- **Mathematical implementation (the study's exact rules, `sdzones.py`):**
+- **Mathematical implementation:** The study's exact rules (`sdzones.py`):
   - Base: the longest run of k ≤ 6 bars ending at i, each with |C − O| ≤ 0.5·A_{i−1}, and combined H − L ≤ 1.0·A.
   - Departure: the first m ≤ 3 following bars, all closing in the departure direction, with body sum ≥ 1.5·A. One zone per side per 4 bars.
   - Zone: demand = [base low, highest base body]; supply = [lowest base body, base high].
@@ -562,14 +563,14 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Required data:** OHLC.
 - **Pine v6 availability:** Feasible (bounded array of zones).
 - **Proxy limitations:** "Unfilled institutional orders" cannot be seen in OHLCV.
-- **Useful when:** as a display alias of the array/OB family (05 ICT/SMC), if users want S/D vocabulary.
+- **Useful when:** as a display alias of the order-block / array family in `05_ict_smc.md`, if users want S/D vocabulary.
 - **Fails when:** a "zone strength" bonus is applied (departure, base length, freshness, reversal type).
-- **Validation experiment:** none new (moderate null already). If the ICT/SMC document's array ledger lands, add zone type (continuation vs reversal) as a zero-prior reaction bit, not a reach bit.
-- **Existing evidence (study B2, 15 series, 10,019 zones):**
+- **Validation experiment:** none new (moderate null already). If the array ledger of `05_ict_smc.md` lands, add zone type (continuation vs reversal) as a zero-prior reaction bit, not a reach bit.
+- **Existing evidence:** Study B2, 15 series, 10,019 zones:
   - Reach of the proximal edge within 30 bars vs S(d): −0.7 to +3.0 pp. Departure strength and base length have no consistent sign.
   - First-touch reaction excess: −0.6 to +2.2 pp. First minus second touch: +2.5 / +3.1 / 0.0 / +0.6 pp (each ≤ 2σ).
   - Continuation zones react better than reversal zones in all four groups (+8.2, +1.3, +3.9, +9.1 pp; each ≤ 2σ), the opposite of the school's claim [study: wyckoff_sd §2.7g].
-- **APEX recommendation:** **EXCLUDE** as a separate family. S/D is an alias of the imbalance/array family owned by the ICT/SMC document. No strength bonus. Redundancy: order blocks and FVG origins (05), displacement origins (03 F12).
+- **APEX recommendation:** **EXCLUDE** as a separate family. S/D is an alias of the imbalance/array family owned by `05_ict_smc.md` (zone object, order block, price-region de-duplication). No strength bonus. Redundancy: order blocks and FVG origins (05), displacement origins (03 F12).
 - **Sources:** study: wyckoff_sd §1.10-1.11, §2.7g, W16; OTA instructor articles on FXStreet [study-verified].
 
 ---
@@ -590,7 +591,7 @@ The Wyckoff vocabulary renames objects that other APEX modules already define. T
 | Inducement | Sweep log | LIQ F19 | Saturated count neutralised; de-saturated count is a zero-prior bit |
 | Effort vs result | RVOL, volume percentile | VOLUME (atlas item 8) | Display L2 value; no weight |
 | Reaccumulation | Range in trend | REG trend state + STRUCT | No extra vote |
-| S/D zones | Order blocks / arrays | ICT/SMC (05) | Alias only |
+| S/D zones | Order blocks / arrays | `05_ict_smc.md` | Alias only (one region, one candidate) |
 
 **Ledger hygiene.** Wyckoff honesty rows (AR, SPRING, UTAD, SOS/SOW) use their own resolver and arrays (WYK-4). They must not enter the DOL selection ledger, `roll50`, the race statistics or the calibration families. Otherwise one sweep would be graded twice, once as a pool raid and once as a spring.
 
@@ -639,7 +640,7 @@ The Wyckoff vocabulary renames objects that other APEX modules already define. T
 ## 7. Recommendations for APEX (ranked)
 
 1. **WYK-1 · Neutralise coil and inducement; fix the birth-value bug** → DOL density pillar (M17) and the v2 migration. **INCLUDE-CORE** (neutral form). Highest value per line of code: it removes up to 5.5 points (pools) and 7-9 points (arrays) of noise, more than v2's hysteresis of 4 points [study: wyckoff_sd WYK-1].
-2. **Remove the "rejected raid = reversal" vote and every spring/UTAD weight** → DIR (M18) and DOL (M17). Superseded by ICT-9 (03). Listed here because it is the Wyckoff spring rule hard-coded in v2 (1579-1582).
+2. **Remove the "rejected raid = reversal" vote and every spring/UTAD weight** → DIR (M18) and DOL (M17). Already decided in `03_liquidity_theory.md` §7.1 (DROP; replaced by F18/F19 events and F28 REACT, following study ICT-9). Listed here because it is the Wyckoff spring rule hard-coded in v2 (1579-1582).
 3. **WYK-4 · Wyckoff range layer with honesty rates** → AUCTION (M11), with VIS (M25) and ALERT (M24). **INCLUDE-OPTIONAL**, off by default:
    - climax-anchored box on top of STRUCT's range object;
    - events AR / SPRING / UTAD / SOS / SOW in words;
@@ -706,4 +707,4 @@ All experiments use the APEX statistics library (`E5_statslib`, `apexstats.py`) 
 - `writing_scripts/limitations.md`: 500 ms loop limit per bar; 40 unique `request.*()` calls (64 on Ultimate); 500 line/box/label IDs and 100 polylines; collections ≤ 100,000 elements.
 - `concepts/sessions.md`: `session.isfirstbar_regular` and "for futures, the 'Electronic trading hours' session *is* the regular session".
 
-**Internal cross-references:** `04_market_structure.md` (range box RB-S, failed breakouts, STR-X4), `03_liquidity_theory.md` (F04, F06, F15, F16, F18-F20, F27, ICT-9), `09_volatility.md` (abnormal moves, compression, intraday clock), `10_momentum.md`, `07_auction_market_theory.md` (AMT-2 cohort lifts), `apex/research/experiments/E7_structure_rules.md`, `E10_volume_vwap.md`, `E16_setups.md` (definitions only; results not quoted).
+**Internal cross-references:** `04_market_structure.md` (range box RB-S, failed breakouts, STR-X4), `03_liquidity_theory.md` (F04, F06, F15, F16, F18-F20, F27, F28, §7.1), `05_ict_smc.md` (zone object, order blocks), `09_volatility.md` (abnormal moves, compression, intraday clock), `10_momentum.md`, `07_auction_market_theory.md` (AMT-2 cohort lifts), `apex/research/experiments/E7_structure_rules.md`, `E10_volume_vwap.md`, `E16_setups.md` (definitions only; results not quoted).

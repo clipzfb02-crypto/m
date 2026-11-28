@@ -351,19 +351,19 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Opening reversals after large opening moves in S&P futures 1987-2002, weakened after costs (Grant, Wolf & Yu 2005; Fung, Mok & Lam 2000) [study-verified: session_stats §2.9].
   - Index RTH gap fill − mirror +6.9 pp (n 204, 2026) [study: session_stats §2.9].
   - A gap-fill fade on MNQ 2021-25 has T = −0.3 to −0.6 (Mesfin 2026, preprint) [study-verified abstract].
-- **APEX recommendation:** **INCLUDE-OPTIONAL** (context label and ledger stratum). Zero weight until AMT-X1 passes. Redundancy: the gap object (ICTPD-6 / PA-2 in 03/05: prior RTH close, gap fill); PDH/PDL pools (03 F01). Open location must not be a vote alongside a gap vote.
+- **APEX recommendation:** **INCLUDE-OPTIONAL** (context label and ledger stratum). Zero weight until AMT-X1 passes. Redundancy: the opening-gap object of `05_ict_smc.md` (ORG/NDOG, study ICTPD-6) and 03's settlement / RTH-gap proposals (CL-4, PA-2); PDH/PDL pools (03 F01). Open location must not be a vote alongside a gap vote.
 - **Sources:** [R3b-T2], [R3b-T2b]; study: session_stats §1.10, §2.9; study: amt_profile §1.12.
 
 ### Open types (open-drive, open-test-drive, open-rejection-reverse, open-auction)
 - **Classification:** D; evidence grade: weak. This is the first statistic for open types in the project, from one dataset with ~13 primary cells tested, and it did not replicate on a small later block. APEX ∞ level: L3 (event); a "conviction" wording would be L5.
-- **Definition (Dalton):**
+- **Definition:** Dalton's four types:
   - **OD:** the market opens and auctions aggressively in one direction, never returning to the open.
   - **OTD:** it first tests beyond a reference in one direction, then drives the other way.
   - **ORR:** it moves one way, meets responsive activity and reverses through the open.
   - **OA:** it rotates around the open.
   - A second search found **no published hold-rate statistic for any open type** [study: amt_profile §1.12].
 - **Market mechanism:** OD shows strong other-timeframe conviction at the open. OTD shows that the test found no business and the market drives away from it. ORR shows that the first move was rejected. OA shows balance.
-- **Mathematical implementation** (pre-declared rules of R3b-T2; classified at the 10:00 ET close, **K@** the last A-period bar). With R_A = H_A − L_A, xlo = (O − L_A)/R_A, xhi = (H_A − O)/R_A, c = (C_A − L_A)/R_A, and t_lo / t_hi = the minute of the A low / high:
+- **Mathematical implementation:** Pre-declared rules of R3b-T2, classified at the 10:00 ET close (**K@** the last A-period bar). With R_A = H_A − L_A, xlo = (O − L_A)/R_A, xhi = (H_A − O)/R_A, c = (C_A − L_A)/R_A, and t_lo / t_hi = the minute of the A low / high:
   - **OD ▲**: xlo ≤ 0.10 and c ≥ 0.70.
   - **OTD ▲**: 0.10 < xlo ≤ 0.40, t_lo < t_hi, c ≥ 0.70, C_A > O.
   - **ORR ▲**: xlo > 0.40, t_lo < t_hi, C_A > O, c ≥ 0.50.
@@ -380,7 +380,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Horizon: to 16:00 ET. Metric: excess over G, session-clustered SE.
   - Pass: ≥ +3 pp, 95% CI excluding 0, both directions, with T2's rules unchanged.
   - Secondary outcome: open retest fill − mirror ≤ −5 pp.
-- **Existing evidence [R3b-T2, NQ-P, n 719]:**
+- **Existing evidence:** [R3b-T2], NQ-P, n 719:
 
   | Type | n | A-extreme race: hit / geometry / excess ± SE | Open retest: fill / mirror / diff ± SE | Close beyond C_A in the type's direction vs logistic on the A move |
   |---|---|---|---|---|
@@ -396,7 +396,8 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Multiple testing: about 13 primary cells (3 types × 3 outcomes + 4 pooled/location cells) plus 2 T3 cells. The OD race (z ≈ 2.8, two-sided p ≈ 0.005) would not survive Bonferroni at 15 tests (adjusted p ≈ 0.07).
 - **APEX recommendation:** **RESEARCH-ONLY** (AMT-X1 must pass on held-out data first). Then **INCLUDE-OPTIONAL** as a context label with per-chart ledger rows, never a weight. Redundancy:
   - the open type is a function of the A-period path, which the opening range (03 F03) and the first-30-minute return (intraday momentum) also summarise;
-  - the open-retest outcome is the gap/ORG object's question (PA-2 / ICTPD-6).
+  - the open-retest outcome is the gap/ORG object's question (`05_ict_smc.md` opening gaps; PA-2 / ICTPD-6);
+  - `05_ict_smc.md` "US cash-open drive" (study ict_time §1.17) shows that 20-minute windows starting 09:20-09:59 ET take the prior 60-minute high or low far more often than a variance clock predicts. It is directionless and is learned by the time-of-day surface. OD's A-extreme race is a *directional* refinement of the same opening auction. AMT-X1 must report it with the time-of-day surface as context, and the two must not be counted as separate evidence.
 - **Sources:** [R3b-T2], [R3b-T2b]; study: amt_profile §1.12; LuxAlgo open types and paracurve/trenddaytrading practitioner pages (definitions, via amt_profile; not re-opened).
 
 ### Initial balance (IB) as a level
@@ -694,7 +695,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 | LVN, single prints | FVG / liquidity voids | 05 | One void per price region |
 | Poor high/low | Equal highs/lows | 03 F05 | Same pool; AMT adds the name |
 | Value migration, close vs value | Momentum, PD bias | 10, bias rules | No bias vote |
-| Open type, open location | First-30-minute return; gap / ORG object | intraday momentum; PA-2 / ICTPD-6 | Ledger strata, not votes |
+| Open type, open location | First-30-minute return; gap / ORG object; US cash-open drive | intraday momentum; `05_ict_smc.md` (opening gaps, cash-open drive); 03 PA-2 | Ledger strata, not votes |
 
 **AMT-2: cohort-demeaned (within-snapshot) lifts, the methodological fix every ledger feature needs.**
 - **Problem.** A multiplier only *re-ranks candidates at a bar*: v2's `lv.mult` never touches PoT (657, 693-695, 1303-1311). The pooled lift estimator (hits ÷ expected over all probes with a feature) mixes "this feature ranks candidates" with "this feature appears in bars where *every* candidate over- or under-performs its baseline", i.e. clock and volatility regimes. Examples:
@@ -825,4 +826,4 @@ All experiments use `apexstats.py` (E5) and are pre-registered (SHA-256 of secti
 - `reference/chart.md`: `chart.left_visible_bar_time`, re-execution on scroll and the alert repainting remark.
 - `reference/ta.md`: `ta.vwap(source, anchor)`; `reference/timeframe.md`: `timeframe.change()`.
 
-**Internal cross-references:** `03_liquidity_theory.md` (F01-F05, F18-F19), `04_market_structure.md` (acceptance/failure, range box, quant_regime findings), `05` ICT/SMC (FVG, voids, arrays), `06_wyckoff.md`, `09_volatility.md` (REG, VOL, intraday clock), `10_momentum.md`, the volume and VWAP atlas item 8 (R4b), `apex/research/experiments/E10_volume_vwap.md` (H3.1, H3.2, Q4, Q5), `E16_setups.md` (RG_VAROT, EX_ORB definitions; results not quoted).
+**Internal cross-references:** `03_liquidity_theory.md` (F01-F05, F18-F19), `04_market_structure.md` (acceptance/failure, range box, quant_regime findings), `05_ict_smc.md` (FVG, liquidity voids, opening gaps, US cash-open drive), `06_wyckoff.md`, `09_volatility.md` (REG, VOL, intraday clock), `10_momentum.md`, the volume and VWAP atlas item 8 (R4b), `apex/research/experiments/E10_volume_vwap.md` (H3.1, H3.2, Q4, Q5), `E16_setups.md` (RG_VAROT, EX_ORB definitions; results not quoted).
