@@ -24,3 +24,5 @@
 {"type":"started","key":"v2:dc26b71b4997ae4e3bcd28ff83e9fc5543c9ac95cde7bbef798d010b01a2ae5a","agentId":"a57956a76f276cd58","label":"write:D1_datalab","phase":"Research"}
 {"type":"started","key":"v2:5064671a9459deb79f4a9143a391bc9703924c42400ce32effffda507515a63f","agentId":"a2fb6b520e6ca8516","label":"redteam:R1_structure","phase":"Red-team"}
 {"type":"started","key":"v2:df34fb439011c5256050e55ee2cbe574612a99e857a5e7a8b2bef32b9a23b4d9","agentId":"ad9e13b23ad26b789","label":"redteam:R2_liquidity","phase":"Red-team"}
+{"type":"started","key":"v2:6f640ebfd0a5ba8e4c14489d78dfe630d82fbe8bb74af9a1b6270f4393477869","agentId":"a2c40828f4ba4e6c6","label":"write:R3_ict","phase":"Research"}
+{"type":"started","key":"v2:b9d69f921b8c1b0878fd6a8fb9d9f6b8fe9d994ec4411b8858a21c922d00e8f6","agentId":"af098f43141a1d531","label":"write:R3_wyckoff_amt","phase":"Research"}

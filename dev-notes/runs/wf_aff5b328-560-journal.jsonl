@@ -17,3 +17,5 @@
 {"type":"started","key":"v2:6ea6276358598d750a4d0bb0b921f8557629586724a43979072f9894c0d4cacf","agentId":"a363f2288e07d804e","label":"write:R9b_toolchain","phase":"Research"}
 {"type":"started","key":"v2:21f72dcf14ec4e33d5d41706f55528f97e4ee85b2702895964a682c961ef4e20","agentId":"a85868eabe1a876f9","label":"redteam:R6_vol_mom","phase":"Red-team"}
 {"type":"started","key":"v2:62d67cc8c0dd2e5b3dc6ca3152d795849ca805a35451245708ecbc13a6a0383a","agentId":"aef60ad2d4a4b5cab","label":"redteam:R5_stats","phase":"Red-team"}
+{"type":"started","key":"v2:e449dc7fee131d322a506dcad9ed510ec37db34bb1595df17e9834bf1d8af5ca","agentId":"a16af1a55bdb29d6c","label":"write:R7_mtf_inter","phase":"Research"}
+{"type":"started","key":"v2:b4796e8bac03b8d19f7c01701f3bef2a678f2762d00f5795e41cc653ccb056d6","agentId":"a225e1f6c9eed7efe","label":"write:R8_forecast_calib","phase":"Research"}

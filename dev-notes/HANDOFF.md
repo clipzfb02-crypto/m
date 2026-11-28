@@ -51,6 +51,23 @@ Read this first if you are a new session picking up the work. Everything needed 
     - part A `wck8c6o82`, part B `w9xu3idid`, overhaul `wari0wn95`, empirical-A `w4rb3e2sh`, empirical-B `wqtkyiw3m`.
     - ON HOLD, to resume later with resumeFromRunId: empirical-C `wf_73dd7a02-79d`, -D `wf_5ef068e4-d8b`, -E `wf_0c009486-2f8`.
     - Study `wf_ff97c5ca-f34`: remaining are 2 x1 A passes, 4 x1 deepen passes, critic2, synthesis, judges and roadmap. Low priority now that the APEX atlas supersedes it; resume last or skip its synthesis.
+- 2026-11-28 ~06:50 UTC: every run hit the 5-hour limit again (reset 10:50). At 20:13 UTC the user said "Try again". Resumed:
+  - part A `we7ay1hlj`, part B `wm3r9x1vn`, overhaul `wxl10l140` (only fix:final was left), empirical-A `w2l8eq04c`, empirical-B `wk5336n0x`.
+  - Still to resume: KB expansion `wf_9cb39709-38b`, empirical-F `wf_eb0e7df7-4f5`, empirical-C/D/E.
+- **KEY RESULTS SO FAR (these drive the architecture):**
+  - **E1 forecast paths:** clean null. 0 of 99 pre-registered tests beat the zero-drift random walk out of sample.
+    - Regression extrapolation, momentum and the DOL target bridge make the path WORSE. State drift overfits.
+    - Only the uncertainty is estimable honestly: volatility-tercile-conditioned empirical residual quantile bands (U3) calibrate on CME 5m/1h. They need a window W >= 25*H.
+    - Recommendation: a zero-drift scenario cone coloured by bias, the DOL target shown as a separately labelled scenario, and a live coverage self-check.
+    - TENSION with the spec's "one forward path, green/red" requirement: resolve in Phase 4 (path = honest scenario + calibrated cone, labelled a scenario, not a prediction).
+  - **E3 DOL hypotheses H1-H6:** all fail their pass rules.
+    - Distance (ATR, concave in log distance) + volatility regime carry the information. Out-of-sample weights: log distance ≈ -1.0, (log distance)² -0.17..-0.26, ln(ATR14/ATR100) -1.3 (1h) / -0.6 (5m).
+    - A time-of-day clock helps the probability level on 5m but must not re-rank targets.
+    - Neutral (zero weight, reason codes only): level type and hierarchy, age, freshness, touches, sweeps, HTF alignment, FVG as a target, prior-day labels.
+    - Reversal vs continuation comes from geometry only.
+    - Probability label only once ECE <= 0.05 and >= 200 resolved targets; otherwise "Draw Score".
+  - **E4 regime/calibration:** done (see its report).
+  - **Atlas docs written:** 03, 04, 09, 10, 11, 12, 14, 15 (red-team reviews pending).
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;
