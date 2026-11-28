@@ -42,7 +42,14 @@ The statistically optimal point forecast, the **Expected Path**, stays flat unti
 | [R8-S] shape of realised scenario paths, H = 60 | median(s·z_k \| s·z_H > 0)/median(s·z_H \| s·z_H > 0) lies within ±0.054 of k/H at every k in every pool, and the mean ratio within ±0.02. √(k/H) is off by up to 0.26. | 93,418 CME 5m, 26,267 CME 1h and 78,371 BTC 1h origins |
 | [R8-S] conditional terminal magnitude | median \|z_60\| = 3.56 / 3.61 / 3.18 ATR14 (CME 5m / CME 1h / BTC). The conditional median given the scenario side equals the unconditional median of \|z\| to 0.01 ATR. | same |
 | [R8-S] how clean realised scenarios are | Of the paths that *ended* on the scenario side, 54.8% / 59.1% / 50.0% first went more than 1 ATR the other way, and 32.3% / 38.7% / 26.3% more than 2 ATR. | same |
-| [R8-D] design effect of every-bar direction outcomes | deff/H = 0.60-0.72 (theory 1 + 2H(1 − 2/π) ≈ 0.73·H). | synthetic, 400 reps × 6,000 origins |
+| [R8-D] design effect of every-bar direction outcomes | deff/H = 0.60-0.72 (theory 1 + 2H(1 − 2/π) ≈ 0.73·H). Re-run in the resume pass: 0.72 / 0.60 / 0.69 at H = 20 / 60 / 120, identical to the first run (fixed seed). | synthetic, 400 reps × 6,000 origins |
+
+### 0.4 Changes in the resume pass
+
+- Verified against source outputs, unchanged: every E1 number in §0-§8 (re-located in `E1_forecast_paths.md` §3-§11), the [R8-S] shape and magnitude table, the [R8-I] interpolation summary, and every DOL v2 line reference (re-grepped in `baseline_v2.pine`).
+- Corrected rounding slips in the [R8-I] and [R8-S] rows (§0.3, §3.10, §3.13): 4.1 → 4.2 pp, 1.023 → 1.022, 0.25 → 0.26, and the single-anchor maxima (+6.3 pp; interval-score ratio 1.18).
+- **Substantive fix in §3.11.** The first version shrank the Expected Path's directional probability toward 0.5 using raw scenario hits, Σ(y − 0.5). That credits the window's drift as skill (always-up was right 53.7% of the time on CME 1h at H = 60 [E1 §5]) and quietly re-introduces the historical-drift method a2, which E1 rejected. The tilt now uses the drift-adjusted excess Σ(y − b_t) of §3.17 and doc 13 §3.17.
+- Doc 13's section numbers cited here (§3.1 number types, §3.5 shadow ledger, §3.17 anytime-valid inference, §3.18 typed labels and the label gate, §3.19 survivorship-free readouts) match the companion document as written.
 
 ---
 
@@ -371,7 +378,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
      - Under a symmetric terminal distribution, median|z| = q75(z) and equals the conditional median given the side. Measured equality to 0.01 ATR [R8-S].
      - Typical values at H = 60: 3.56 / 3.61 / 3.18 ATR14 (CME 5m / CME 1h / BTC) [R8-S].
   3. **Shape:** φ(k) = k/H by default. With the validated clock (§3.5), φ(k) = V_t(k)/V_t(H).
-     - Empirical support for the default: the conditional median ratio lies within ±0.054 of k/H and the conditional mean ratio within ±0.02, at k = 5..60 in all three pools; √(k/H) would be off by up to 0.25 [R8-S].
+     - Empirical support for the default: the conditional median ratio lies within ±0.054 of k/H and the conditional mean ratio within ±0.02, at k = 5..60 in all three pools; √(k/H) would be off by up to 0.26 [R8-S].
   4. **Path:** P^S_t(k) = C_t + s_t·A_t·M_{H,g_t}·φ(k), k = 0..H.
   5. **Neutral:** if s_t = 0, draw the flat Expected Path (§3.11) in the neutral colour, labelled "No directional scenario".
   6. **Sample gate:** draw the coloured path only when the k = H buffer of tercile g_t holds ≥ 10·H realised origins (n_eff ≥ 10; same rule as the cone, §3.12).
@@ -403,10 +410,11 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Definition:** the point forecast that minimises expected absolute error, given the chart's measured probability that the scenario side is right.
 - **Market mechanism:** none. This is the decision-theoretic consequence of §3.1 and §3.17.
 - **Mathematical implementation:**
-  - Let π̃ be the shrunk, gated probability that the scenario side is right at H:
-    - K = scenario hits and N_eff = effective number of resolved, non-overlapping scenario horizons (§3.17);
-    - π̃ = (K_eff + m·0.5)/(N_eff + m), with m = 200 (a prior worth 200 independent horizons at 50%);
-    - π̃ := 0.5 unless the anytime-valid confidence sequence on Σ(y − 0.5) excludes 0 (doc 13 §3.17).
+  - Let π̃ be the shrunk, gated probability that the scenario side is right at H, **beyond the window's drift**:
+    - X = Σ(y_t − b_t), the drift-adjusted excess hits over resolved, non-overlapping scenario horizons (b_t is the drift baseline of §3.17), and N_eff = their effective number;
+    - π̃ = 0.5 + X/(N_eff + m), with m = 200 (a prior worth 200 independent horizons of zero excess);
+    - π̃ := 0.5 unless the anytime-valid confidence sequence on Σ(y − b) excludes 0 (doc 13 §3.17).
+    - Why not raw hits: Σ(y − 0.5) credits the window's drift as skill (always-up was right 53.7% of the time on CME 1h at H = 60 [E1 §5]). It would re-introduce the historical-drift method a2, which E1 rejected (holdout MAE ratio 1.002-1.011).
   - Let G be the CDF of |z_H| in the current tercile (from the k = H buffer).
   - The median of the mixture "side right with probability π̃, magnitude ~G" is:
     - m_H = s·G⁻¹((π̃ − 0.5)/π̃) if π̃ > 0.5;
@@ -495,10 +503,10 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Existing evidence** [R8-I]:
   - **6 anchors** {10, …, 60}:
     - k ≥ 15: |Δ| ≤ 0.6 pp (CME 5m ≤ 0.4; CME 1h ≤ 0.6; BTC ≤ 0.4); interval-score ratio 0.995-1.003.
-    - k = 3: Δ = +1.6 (CME 5m), +4.1 (CME 1h), +2.2 pp (BTC); interval-score ratio up to 1.023.
-    - H = 120, k = 5: +2.6 (CME 5m), +4.1 pp (BTC).
+    - k = 3: Δ = +1.6 (CME 5m), +4.2 (CME 1h), +2.2 pp (BTC); interval-score ratio up to 1.022.
+    - H = 120, k = 5: +2.7 (CME 5m), +4.1 pp (BTC).
   - **8 anchors** {1, 3, 10, …, 60}: max |Δ| 0.7 pp at H = 60 and 1.0 pp at H = 120 (CME 5m k = 10); interval-score ratio ≤ 1.003.
-  - **Single anchor** √(k/H): CME 5m H = 120 k = 5 coverage 0.861 vs 0.800, interval-score ratio 1.15.
+  - **Single anchor** √(k/H): CME 5m H = 120 k = 5 coverage 0.861 vs 0.800, interval-score ratio 1.15 (1.18 at k = 2).
   - Samples: 8,531 / 1,442 / 3,800 evaluation origins at H = 60; 7,703 / 0 (insufficient history) / 3,797 at H = 120 (CME 5m / CME 1h / BTC); W_g = 25·H.
 - **APEX recommendation:** **INCLUDE-CORE** with the 8-anchor set. Redundancy: none.
 - **Sources:** [R8-I]; [E1] §11.4 (marked the interpolation NOT RUN).

@@ -7,13 +7,13 @@ Status: PRE-REGISTRATION written 2026-11-27 ~09:55 UTC, before any result of thi
 Status update 2026-11-28: the first attempt was interrupted by a usage limit after its scripts had run once. On resume the code was audited, two data defects were handled, the unregistered R4 changes were listed, the missing pre-registered pieces were added (R4 cross-market prior and grid design, Holm tables, OOS persistence), and everything was re-run. Sections 2-8 below hold the deviations, the results, the design implications, the caveats and the reproduction steps. Section 1 is unchanged.
 
 **Summary.**
-- Volatility states are real, persistent states. ATR-percentile states last 1.6-3.9× longer than in shuffled data.
+- Volatility states are real, persistent states. ATR-percentile states last 1.6-3.9× longer than in shuffled data. *(R10: the 3.9× is the raw ATR14 state on 5m, which partly follows the intraday session cycle; the time-of-day-deseasonalised state lasts 2.5-2.7× the null.)*
 - Bollinger-bandwidth "compression" is barely more persistent than chance.
-- The states carry only small out-of-sample information about the absolute next-20-bar range (best Hys-A definition per family R² 0.018-0.076; for the recommended ATR-percentile state 0.024 on 1h with a CI including 0, 0.071 on 5m and 0.000 on BTC), and none at 60 bars on 1h and BTC (5m keeps 0.028-0.037). *(R10 correction: the draft said "R² ≤ 0.085, none at 60 bars"; 0.085 was the raw, non-hysteresis 5m classifier.)*
-- Conditioning the hit-probability surface on the volatility state removes most of a ±4-8 pp state-specific bias on CME (about half of a larger one on BTC) and lowers log loss by 0.4-1.5%. It fails the pre-registered "marginal reliability falls" leg, because that metric cannot see state-specific bias, so R2 is **mixed**.
+- The states carry only small out-of-sample information about the absolute next-20-bar range (best Hys-A definition per family R² 0.018-0.076; for the recommended ATR-percentile state 0.024 on 1h with a CI including 0, 0.071 on 5m and 0.000 on BTC), and none at 60 bars on 1h and BTC (5m keeps 0.028-0.037). *(R10 correction: the draft said "R² ≤ 0.085, none at 60 bars"; 0.085 was the raw, non-hysteresis 5m classifier.)* **R10 correction (second pass): on 5m this information is time-of-day seasonality, not a regime.** A table of the mean next-H range per 30-minute bucket alone gives R²(Ya) 0.27, and the state adds nothing reliable beyond it (incremental R² −0.005 to +0.017, all CIs include 0). On 1h at H = 20 the ATR and RV states do add 0.035-0.043 beyond the clock (unadjusted CIs exclude 0, Holm 0.27 / 0.06); at H = 60 nothing. See R10.2.
+- Conditioning the hit-probability surface on the volatility state removes most of a ±4-8 pp state-specific bias on CME (about half of a larger one on BTC) and lowers log loss by 0.4-1.5%. It fails the pre-registered "marginal reliability falls" leg, because that metric cannot see state-specific bias, so R2 is **mixed**. *(R10: on intraday CME the regime rows and a time-of-day clock carry the same information. On 5m the clock alone (P1b) lowers log loss by 1.53% / 1.41% vs P0, at least as much as the regime rows, and adding regime rows on top of the clock changes log loss by −0.04% [−0.12, +0.04] / +0.07% [−0.08, +0.20].)*
 - A single surface in a blended volatility unit, sqrt(ATR14·ATR100), does as well as or better than regime rows on 1h and BTC, and is simpler.
 - Compression breakouts do not behave differently from expansion extensions in failure rate or follow-through (R3 **not supported**).
-- On-chart calibration is feasible only with a shipped prior: per-bucket frequencies need about 100-150 resolved outcomes for ±10 pp when probes are sparse (random design), but about 400 or more when the ledger tracks fixed levels every bar (the pre-registered grid design, design effect 3.8-12.5), so sample size must be counted in bars, not probes. *(R10 correction: the draft gave only the sparse-probe figure.)*
+- On-chart calibration is feasible only with a shipped prior: per-bucket frequencies need about 100-150 resolved outcomes for ±10 pp when probes are sparse (random design), but about 400 or more when the ledger tracks fixed levels every bar (the pre-registered grid design, design effect 3.8-12.5), so sample size must be counted in bars, not probes. *(R10 correction: the draft gave only the sparse-probe figure.)* *(R10, second pass: the R4 log-loss CIs are bootstraps over streams, which treats the 4-6 CME symbols of one calendar period as independent. Resampled by calendar period, 1h has only 2 periods, so no 1h CI can be given, and several "CI excludes 0" counts in 5.4 shrink; see R10.3.)*
 - Trend/range labels are no more persistent than on direction-randomised data, and do not set the sign of momentum vs reversion on CME. BTC ER is a near-miss after Holm (R5 **not supported**).
 
 ---
@@ -216,7 +216,7 @@ Each item below says what changed, why, and where both versions are reported. No
 - GC 1-min (5m family): ~310 pairs of ±35 pts on 2026-01-20..27.
 - RTY 1-min: 13 pairs of ±16 pts on 2026-03-15..18; YM 1-min: 3 pairs of ±305 pts on 2026-03-16..18 (the 4 "bad prints" repaired under D2 are part of these).
 
-All the 1H episodes fall in IS; the GC episode falls mostly in the warm-up. `r10_roll_scan.py` lists them. A cleaned re-run (`E4_ROLLCLEAN=1`) changes no verdict; see the R10 section at the end.
+All the 1H episodes fall in IS. The GC episode falls mostly in the warm-up (Jan 20-22), with its last days (Jan 23 and 26) in IS. *(R10 second-pass correction: the RTY/YM 1-min episode of 2026-03-15..18 falls in the 5m **OOS** segment, which starts on 2026-03-13.)* `r10_roll_scan.py` lists them. A cleaned re-run (`E4_ROLLCLEAN=1`, R1/R2 on 1h and 5m, plus R3/R5 in the second pass) changes no research-question verdict. One tally changes: R1 on 1h goes from 0/8 to 1/8 passing cells (H = 60 ATR, R²(Y) 0.151 [0.036, 0.246], Holm 0.038). See R10.3.
 
 - Split: IS = the first 60% after a 600-bar warm-up, OOS = the last 40%. IS samples whose horizon reaches OOS are purged.
 - In calendar terms, OOS is roughly:
@@ -255,7 +255,7 @@ All the 1H episodes fall in IS; the GC episode falls mostly in the warm-up. `r10
 | BBW pct, Hys-A | 16.0 (15.3) / 62.5 (65.6) / 0.464 (0.372) | 21.0 (15.0) / 47.9 (66.8) / 0.469 (0.391) | 18.8 (15.2) / 53.2 (65.9) / 0.453 (0.391) |
 | TOD-deseasonalised ATR pct, Hys-A | 33.9 (13.1) / 29.5 (76.1) / 0.636 (0.433) | 33.9 (12.5) / 29.6 (79.7) / 0.616 (0.417) | 34.1 (13.7) / 29.4 (73.0) / 0.610 (0.454) |
 
-- ATR-based Hys-A states (plain and TOD-deseasonalised) persist 1.6-3.9× longer than in the shuffle null (Hys-B ATR on 1h: 1.4×; RV Hys-A: 1.25-1.95×).
+- ATR-based Hys-A states (plain and TOD-deseasonalised) persist 1.6-3.9× longer than in the shuffle null (Hys-B ATR on 1h: 1.4×; RV Hys-A: 1.25-1.95×). *(R10: the shuffle destroys the intraday session cycle as well as volatility clustering. On 5m the raw ATR14 state (dwell 47.9, 3.9×) partly follows the session clock. The deseasonalised state's 2.5-2.7× is the cleaner measure of regime persistence.)*
 - **Bollinger-bandwidth "compression" is barely more persistent than shuffled data**: dwell 16.0 vs 15.3 on 1h, 18.8 vs 15.2 on BTC. Its persistence comes mostly from the 20-bar window, not from the market.
 - OOS P(same) differs from the full-sample value by a median 0.02 (max 0.07).
 
@@ -274,14 +274,19 @@ All the 1H episodes fall in IS; the GC episode falls mostly in the warm-up. `r10
 
 **Verdicts (pre-registered rule: Hys-A R²(Y) > 0, CI > 0, Holm < 0.05):**
 - R1 passes in 7/8 cells on 5m, 8/8 on BTC and 0/8 on 1h (four symbols over one year: 72 or 36 day-blocks).
-- **That pass is not evidence of market regimes.** On shuffled bars, where no clustering exists, the same state model explains *as much or more* of Y in most cells (0.08-0.15). ATR14 is a noisy 14-bar estimate, so a high ATR14 percentile mechanically predicts fewer ATR14 units of future range. That is useful for the engine (its distances are in ATR14 units), but it is a statement about the unit, not about regimes.
+- **That pass is not evidence of market regimes.** On shuffled bars, where no clustering exists, the same state model explains *as much or more* of Y in most cells (0.08-0.15). ATR14 is a noisy 14-bar estimate, so a high ATR14 percentile mechanically predicts fewer ATR14 units of future range. That is useful for the engine (its distances are in ATR14 units), but it is a statement about the unit, not about regimes. *(R10 qualification: the shuffle null here is one random draw per symbol. Over 10 shuffle seeds (`r10_null_seeds.py`) the null R²(Y) of one cell spans e.g. 0.055-0.134 (1h H=20 ATR). Real R²(Y) is below the 10-seed null mean in all 6 ATR/RV Hys-A cells at H = 20. It exceeds every null draw in 3 of the 6 cells at H = 60: 5m H=60 RV (0.111 vs max 0.074), BTC H=60 ATR (0.139 vs 0.127) and BTC H=60 RV (0.138 vs 0.081). So the pass is mostly mechanical at H = 20 and on 1h, but not entirely at H = 60.)*
 - The genuinely regime-borne information is the absolute range Ya, where the null is ≈ 0. At H = 20 the best Hys-A definition reaches R² 0.053 (1h, TOD-ATR), 0.076 (5m, RV) and 0.018 (BTC, TOD-ATR); the ATR-percentile state that section 6 recommends gives 0.024 [−0.009, 0.055] on 1h, 0.071 on 5m and 0.000 [−0.012, 0.012] on BTC. At H = 60 it is gone on 1h and BTC (BTC ATR −0.025), but 5m keeps 0.028-0.037 (CIs exclude 0). These best-of-four figures are not multiplicity-adjusted. *(R10 correction: the draft said "R² 0.02-0.085 at H = 20, gone at H = 60"; 0.085 is the raw 5m classifier, and 5m H = 60 is not zero.)*
+  - **R10 correction (second pass, pre-registered test T1, R10.2): "regime-borne" is wrong for intraday CME.** The shuffle null destroys time-of-day seasonality too, so beating it does not separate regime from session. Against a time-of-day baseline (the IS mean of Ya per bucket):
+    - 5m: the baseline alone gives R²(Ya) 0.27 at both horizons, far above any state model. The ATR/RV state adds −0.005 to +0.017 (all CIs include 0), so the 5m Ya figures above are seasonal.
+    - 1h at H = 60: seasonal (the baseline gives 0.022; the state adds −0.006 to +0.000).
+    - 1h at H = 20: the only intraday cells with information beyond the clock. Incremental R² is 0.043 [0.000, 0.081] (ATR) and 0.035 [0.008, 0.060] (RV), unadjusted; Holm over the 8 T1 tests gives 0.27 and 0.06, so these fail the pre-registered rule.
+    - BTC (UTC clock, weak seasonality) was not part of T1; its Ya information is ≈ 0 anyway.
 - A linear fit on the raw percentile (column `lin R2(Y)` in `out/summary.txt`) beats the 3-state model in most cells (e.g. 1h H=60 ATR: 0.187 vs 0.132). Discretising costs information.
 - **Hysteresis costs little: partly supported.**
   - Hys-A cuts switches by only 17-51%, against the registered ≥ 50%; only the TOD-ATR definition reaches it. Hys-A keeps 0.92-1.31 of the raw R²(Y) on 5m and BTC, but only −0.27 to 0.87 on 1h (where defined; −0.27 is BBW at H = 20).
   - Hys-B (15/85 enter, 35/65 exit, dwell 10) cuts switches by 54-68% for ATR, RV and TOD-ATR on 5m/BTC, and passes the registered rule in 11 of those 12 cells, keeping 0.91-1.46 of the raw R². The exception is 5m H=60 TOD-ATR, which keeps 0.70. On 1h Hys-B keeps only 0.23-0.67 and cuts 40-60%.
   - BBW never reaches a 50% cut (40-42%).
-  - *(R10 addition.)* All of the "keeps x of the raw R²" figures above are on Y, which this section shows is mostly the mechanical ATR14-unit effect. On the regime-borne outcome Ya, Hys-B keeps only 0.30-0.72 of the raw R² for ATR and RV on 5m (e.g. 5m H20 ATR 0.085 → 0.052, H60 0.035 → 0.011) and 0.41-0.55 for RV and TOD-ATR on BTC H = 20; on 1h it keeps 0.77-1.38. Hysteresis does cost regime information.
+  - *(R10 addition.)* All of the "keeps x of the raw R²" figures above are on Y, which this section shows is mostly the mechanical ATR14-unit effect. On the regime-borne outcome Ya, Hys-B keeps only 0.30-0.72 of the raw R² for ATR and RV on 5m (e.g. 5m H20 ATR 0.085 → 0.052, H60 0.035 → 0.011) and 0.41-0.55 for RV and TOD-ATR on BTC H = 20; on 1h it keeps 0.77-1.38. Hysteresis does cost regime information. *(R10 second-pass corrections: on 1h the 0.77-1.38 covers ATR and RV at H = 20 and TOD-ATR at H = 20 (0.85); TOD-ATR at H = 60 keeps only 0.47. Per T1, the 5m Ya information is time-of-day seasonality, so on 5m this is lost session information, not lost regime information.)*
 
 ### 5.2 R2: does the volatility regime improve calibration of "level reached within H"?
 
@@ -318,6 +323,11 @@ Probes: 125,902 (1h), 262,500 (5m) and 439,082 (BTC) OOS probe-outcomes per hori
   - Lesson for APEX: **audit calibration per regime, not only marginally.**
 - **P2 vs P0 (regime + TOD clock): not supported.** It passes 2/3 at H = 20 but only 1/3 at H = 60.
 - **P2 vs P1 (does the clock add to the regime?): not supported.** It wins only on BTC, by −0.1 to −0.2%. On 5m H = 20 the clock gains −0.77% but with lower slopes (0.92) and a large IS/OOS gap (IS LL 0.521 vs OOS 0.539), a sign of overfitting.
+- *(R10 addition: the reverse question, "does the regime add to the clock?", read from the registered outputs; exploratory, unadjusted.)*
+  - P2 vs P1b (regime rows added to the clock-only surface): 5m −0.04% [−0.12, +0.04] (H20) and +0.07% [−0.08, +0.20] (H60); 1h −0.04% [−0.34, +0.24] and −0.23% [−0.81, +0.33]; BTC −0.74% and −1.27% (CIs exclude 0).
+  - P1b vs P0 (clock alone): 5m −1.53% [−2.15, −0.91] and −1.41% [−2.57, −0.18], at least as large as P1 vs P0 (−0.81%, −1.48%). On 5m H = 20, P1b and P2 have the best OOS log loss of the seven models (0.5390 / 0.5388 vs P1 0.5430, P3 0.5462), despite the IS/OOS gap.
+  - The clock alone also removes 76-82% of the 5m state-conditional bias (REL_cond 17.2 → 4.1 and 38.4 → 7.1, in 1e-4), against 94-95% for P1.
+  - Reading: on intraday CME, the volatility-state rows and the time-of-day clock carry largely the same information. The regime adds nothing measurable beyond the clock on CME and adds clearly only on BTC. This agrees with T1 (R10.2). "The clock adds nothing reliable" is true only given the regime rows; the converse holds equally on 5m.
 - **Persistent BTC miscalibration.** BTC keeps a level error of +2.2 to +3.5 pp under every model: the 2021-2025 OOS period travels further, in ATR units, than 2016-2020. No static surface fixes this; it needs online recalibration (5.4).
 
 **Exploratory (E-b): is a regime row better than a better unit?** ΔLL%, with CIs:
@@ -407,22 +417,22 @@ Entries: resolved probes after which the median (90th-percentile) stream error s
 1. **Count bars, not probes.**
    - In the grid design (14 correlated probes per bar), every learner passes through a bad patch at 100-3,200 resolved probes (bars ~20-200), with CE 5.5-12.7 pp, before converging. One move resolves all 14 levels at once, and early hits resolve faster than misses. Even XP_OE50, which starts from a near-perfect prior, is pushed above 5 pp there.
    - In bar terms both designs agree. A learner needs **~200-600 bars** of resolved history to settle below 5 pp, and ~2,400 bars to reach ~1-2 pp.
-   - When the prior is already within ~2 pp (5m, and BTC with the Brownian prior), learning barely helps within a 3,000-5,000-bar chart. At H = 60 no learner beats it: OE50 vs RAW is +0.58%/+0.85% log loss on 5m and +0.08%/+0.23% on BTC (random/grid). At H = 20 OE50 beats it modestly: −0.15%/−0.67% on 5m and −0.34%/−1.03% on BTC, with CE 0.3-0.5 pp below RAW only after ~2,300-4,100 bars (random design). Bucket-constant learners such as BB50 plateau at 2.7-3.7 pp, because they ignore distance inside a bucket. *(R10 correction: the draft said "no learner beats it".)*
+   - When the prior is already within ~2 pp (5m, and BTC with the Brownian prior), learning barely helps within a 3,000-5,000-bar chart. At H = 60 no learner beats it reliably: OE50 vs RAW is +0.58%/+0.85% log loss on 5m and +0.08%/+0.23% on BTC (random/grid); the only point-estimate gains are BB50c −0.04% and BB50s −0.08% [−0.80, +0.40] on BTC in the grid design *(R10 second-pass wording fix)*. At H = 20 OE50 beats it modestly: −0.15%/−0.67% on 5m and −0.34%/−1.03% on BTC, with CE 0.3-0.5 pp below RAW only after ~2,300-4,100 bars (random design). Bucket-constant learners such as BB50 plateau at 2.7-3.7 pp, because they ignore distance inside a bucket. *(R10 correction: the draft said "no learner beats it".)*
    - The "~200-600 bars" figure is for the **median** stream. The 90th-percentile stream on BTC needs 3,200-3,700 bars (BB0/BB50, both designs).
    - A 1,000-*probe* recalibration buffer spans only ~70 bars in the grid design, which drives isotonic/binned recalibration to 15-30 pp error. **Buffers and minimum-n rules must be defined in bars, or in independent events.**
 2. **Online isotonic or 10-bin recalibration is not worth it on-chart.**
-   - It is worse than its own prior in log loss in **48 of 48 comparisons** (4 recalibrators × 6 family-horizons × 2 designs), by +0.14% to +20%.
+   - It is worse than its own prior in log loss in **48 of 48 comparisons** (4 recalibrators × 6 family-horizons × 2 designs), by +0.14% to +20%. *(R10: 48/48 are point estimates. In 3 of them, all BTC random-design XP-based cells, the CI includes 0: XP_BIN H20 +0.41 [−0.18, +0.89], XP_BIN H60 +0.14 [−0.86, +0.93], XP_ISO H60 +0.87 [−0.30, +1.80]. The 48 comparisons share data and are not independent.)*
    - It never drops below ~3.6 pp CE (random design) or ~5-10 pp (grid design).
 3. **A shrunk observed-minus-expected shift on a continuous prior (OE50) is the robust learner.**
    - It is never worse than its prior by more than 0.85% log loss.
-   - It beats a bucketed Beta-Binomial (BB50) by 0.44-0.75% log loss in the random design (CIs exclude 0), and ties it in the grid design.
+   - It beats a bucketed Beta-Binomial (BB50) by 0.44-0.75% log loss in the random design (CIs exclude 0), and ties it in the grid design. *(R10: with the period-cluster bootstrap the CIs still exclude 0 on 5m (5 periods) and BTC (15); 1h has only 2 calendar periods, so its −0.69% / −0.52% is a point estimate.)*
    - It repairs a wrong prior: for BTC with the cross-asset prior, XP_OE50 vs XP is −0.93% / −1.39% log loss (random) and −1.25% / −1.18% (grid).
 4. **A good shipped prior beats any amount of on-chart learning available in practice.**
    - On CME, XP (no learning) has the best log loss of all pipelines in both designs. The online shift costs +0.33% to +1.32% there, because it adds noise to an already-right prior.
    - When the prior is wrong (BTC), the shift is essential.
    - Implication: ship research surfaces per asset class, and enable the online shift only when the chart's asset class has no validated surface, or when the on-chart audit flags drift.
-5. **Cohort-delayed updates (BB50c)** remove the early-resolution bias: Δ log loss vs BB50 = −0.01% to −0.33% in the grid design (CIs exclude 0 in 5/6 cells), −0.09% to +0.05% in the random design. They halve n* on 1h/5m H=20 (grid 800 vs 1,600). Cheap; adopt.
-6. **Online regime split (BB50s)** improves log loss over the state-blind BB50 by −0.12% to −0.51% over all probes (CIs exclude 0 in 6/12 cells), and by −0.19% to −0.69% after 800 resolved probes (10/12). This is consistent with R2, but every cell needs ~3× the samples, and on BTC it is the best pipeline in the grid design.
+5. **Cohort-delayed updates (BB50c)** remove the early-resolution bias: Δ log loss vs BB50 = −0.01% to −0.33% in the grid design (CIs exclude 0 in 5/6 cells), −0.09% to +0.05% in the random design. They halve n* on 1h/5m H=20 (grid 800 vs 1,600). Cheap; adopt. *(R10: the "5/6" uses a bootstrap over streams. Over calendar periods the CI excludes 0 in 3 of the 4 testable grid cells: 5m H60 −0.33 [−0.40, −0.27], BTC H20 −0.02 [−0.04, −0.00] and BTC H60 −0.27 [−0.32, −0.22]. 5m H20 is −0.01 [−0.04, +0.02], and the 1h cells cannot be tested. The adoption advice stands, since the change is free.)*
+6. **Online regime split (BB50s)** improves log loss over the state-blind BB50 by −0.12% to −0.51% over all probes (CIs exclude 0 in 6/12 cells), and by −0.19% to −0.69% after 800 resolved probes (10/12). *(R10: with the period-cluster bootstrap this is 4 of the 8 testable cells over all probes and 6 of 8 after 800 resolved probes; the 4 1h cells cannot be tested.)* This is consistent with R2, but every cell needs ~3× the samples, and on BTC it is the best pipeline in the grid design.
 
 **Per-bucket uncertainty** (raw frequency of n_b consecutive resolved probes in one bucket):
 
@@ -493,13 +503,13 @@ An on-chart "calibration error" number below ~2,000 resolved outcomes (≈ 1,000
 
 **6.1 Volatility regime (descriptive state, for display, the ledger and calibration audits)**
 - **Definition:** the percentile rank of ATR14 over the last W = 500 bars (`ta.percentrank(ta.atr(14), 500)`).
-  - On intraday charts the TOD-deseasonalised variant is slightly better: TR / mean TR of the same time-of-day bucket over the last 20 sessions, RMA 14, then percentile. It has the longest dwell (34 bars vs a null of 13) and the best absolute-range R² on 1h.
+  - On intraday charts the TOD-deseasonalised variant is slightly better: TR / mean TR of the same time-of-day bucket over the last 20 sessions, RMA 14, then percentile. It has the longest dwell (34 bars vs a null of 13) and the best absolute-range R² on 1h. *(R10: on intraday charts this variant is the one that measures a regime rather than the session clock. The raw ATR14 percentile on 5m largely follows the session (T1, R10.2). If the label is meant to say "volatility regime", prefer the deseasonalised variant intraday.)*
 - **Thresholds and hysteresis:** **Hys-B**. Enter COMPRESSED at ≤ 15th percentile and leave above the 35th; enter EXPANDED at ≥ 85th and leave below the 65th; minimum dwell 10 bars.
-  - This halves switching relative to raw 20/80 cuts (to 17-22 switches per 1,000 bars on 5m/BTC) at no OOS cost in R²(Y) on 5m/BTC. *(R10 correction: R²(Y) is mostly the mechanical ATR14-unit effect. On the regime-borne absolute range Ya, Hys-B keeps only 0.30-0.72 of the raw R² on 5m ATR/RV and 0.41-0.55 on BTC RV/TOD-ATR, so the stability is bought with real information. Hys-B remains a reasonable display default, but this is not "free".)*
+  - This halves switching relative to raw 20/80 cuts (to 17-22 switches per 1,000 bars on 5m/BTC) at no OOS cost in R²(Y) on 5m/BTC. *(R10 correction: R²(Y) is mostly the mechanical ATR14-unit effect. On the regime-borne absolute range Ya, Hys-B keeps only 0.30-0.72 of the raw R² on 5m ATR/RV and 0.41-0.55 on BTC RV/TOD-ATR, so the stability is bought with real information. Hys-B remains a reasonable display default, but this is not "free".)* *(R10 second pass: on 5m that Ya information is time-of-day seasonality (T1), so what Hys-B gives up there is session information.)*
   - On 1h-like samples Hys-A (20/30, 80/70, dwell 5) loses less information.
   - Expose these as inputs, with Hys-B as the default.
 - **Do not use Bollinger-bandwidth compression as a regime**: it is barely more persistent than shuffled data and carries the least information.
-- **Treat the state as weak forecasting information.** It predicts the *absolute* range only at short horizons. The recommended ATR-percentile Hys-A state gives R²(Ya) 0.024 (1h, CI includes 0), 0.071 (5m) and 0.000 (BTC) at H = 20, and ≤ 0.03 at H = 60. A continuous percentile beats the 3-state discretisation. Feed the continuous percentile, not the label, into anything quantitative. *(R10 correction of "R² ≤ 0.085 at H = 20, ≈ 0 at H = 60".)*
+- **Treat the state as weak forecasting information.** It predicts the *absolute* range only at short horizons. The recommended ATR-percentile Hys-A state gives R²(Ya) 0.024 (1h, CI includes 0), 0.071 (5m) and 0.000 (BTC) at H = 20, and ≤ 0.03 at H = 60. A continuous percentile beats the 3-state discretisation. Feed the continuous percentile, not the label, into anything quantitative. *(R10 correction of "R² ≤ 0.085 at H = 20, ≈ 0 at H = 60".)* *(R10 second pass: the 5m 0.071 is session seasonality; a time-of-day table alone gives 0.27, and the state adds nothing beyond it. Beyond the clock, the state's absolute-range information is ≈ 0 everywhere except 1h at H = 20, where it is 0.035-0.043 but not Holm-significant. Any forecasting use should condition on time of day first.)*
 
 **6.2 Probability engine ("level reached within H")**
 - **Default:** one empirical first-passage surface in the **blended unit u = sqrt(ATR14 · ATR100)**, fitted offline per asset class and shipped as a table.
@@ -507,7 +517,7 @@ An on-chart "calibration error" number below ~2,000 resolved outcomes (≈ 1,000
   - It beats regime rows on 1h and BTC.
   - *(R10 caveats.)* P3 was an exploratory comparator, so choosing it as the default is a post-hoc choice. It loses to regime rows on 5m by 0.47-0.60% log loss, with CIs excluding 0. On three of four CME cells it leaves 2-4× the state-conditional reliability error of P1 (REL_cond 1h H60 7.6 vs 3.5, 5m H20 3.6 vs 1.1, 5m H60 8.4 vs 2.1, in 1e-4), and it still runs −3.2/−3.5 pp in the expansion state at H = 60. "Removes most" is accurate at H = 20; at H = 60 it removes about half.
 - **Optional:** regime rows (Hys-A/B states, shrunk with m = 200), worth ≤ 0.3% log loss on top of the unit. Not recommended as default (spec 25).
-- **Do not add the time-of-day volatility clock to the surface:** no consistent gain over the regime model, plus signs of overfitting on 5m.
+- **Do not add the time-of-day volatility clock to the surface:** no consistent gain over the regime model, plus signs of overfitting on 5m. *(R10 caveat: this is one-sided. On 5m the clock-only surface P1b matches or beats the regime rows OOS (log loss 0.5390 vs 0.5430 at H = 20; 0.5514 vs 0.5510 at H = 60), and the regime rows add nothing on top of it (5.2). On intraday CME, either a regime row or a clock captures the same intraday effect. P3 alone captures neither on 5m (0.5462). The recommendation rests on simplicity and the slope/IS-OOS-gap argument, not on OOS log loss.)*
 - **Calibration auditing:** split the on-chart ledger by volatility state, i.e. a conditional reliability table. A single marginal reliability diagram hides ±4-8 pp state biases (5.2).
 
 **6.3 On-chart calibration (Pine pipeline)**
@@ -547,6 +557,14 @@ An on-chart "calibration error" number below ~2,000 resolved outcomes (≈ 1,000
 - **Optimistic cross-market prior.** XP on CME uses other index futures from non-overlapping periods, so it is still optimistic compared with shipping one surface for all CME products (CL/GC behave differently).
 - **Repair log and strict-rule reading.** The bad-print repair changed 4 bars; the unrepaired run is reproducible (`E4_NOREPAIR=1`). The strict-integrity-rule reading of all results is the 1h rows.
 - **Bootstrap limits.** Day-block bootstraps with 36-37 blocks give approximate CIs only. Holm p-values computed from normal approximations to bootstrap CIs are approximate too.
+- *(R10 additions.)*
+  - **Block length.** Blocks are the minimum length covering one outcome window (1-4 days), but volatility clusters for weeks. With blocks merged 5× and 10× (`r10_block_sens.py`):
+    - The R2 log-loss leg is unchanged: P1 vs P0 passes in 2/3 families at both horizons at 1× and 10×, and 3/3 at H20 with 5×.
+    - The R1 tally moves on 5m only: 7/8 at 1× and 5×, 5/8 at 10× (6 blocks). 1h stays 0/8 and BTC 8/8.
+    - With only 4-10 blocks the bootstrap itself becomes unreliable.
+  - **R4 independence.** R4 CIs resample streams, but on CME the 4-6 symbols of one calendar period share market days. A period-cluster bootstrap is now in `summary_r4.txt`. 1h has only 2 periods, so no 1h R4 CI is supportable.
+  - **Time of day.** On intraday CME the volatility state is confounded with the session clock (R10.2). Any intraday "regime" effect must be shown beyond a time-of-day baseline.
+  - **Roll weeks.** The source files interleave contract months in roll weeks (section 3). The roll-cleaned re-runs change no verdict, but the cleaning rule is heuristic. A continuous back-adjusted series from the data lab would be the proper fix.
 
 ## 8. Reproduction
 
@@ -559,6 +577,15 @@ python3 r3_breakout.py
 for f in 1h 5m btc; do python3 r4_online.py $f; python3 r4_online.py --grid $f; done
 python3 r3b_null.py; python3 r5b_robust.py                       # exploratory checks
 python3 summarize.py; python3 summarize_r4.py                    # out/summary.txt, out/summary_r4.txt
+# R10 red-team checks (outputs in out/; roll-cleaned runs in out/rollclean/)
+python3 r10_roll_scan.py                                          # contract-month interleaving scan
+python3 r10_independent.py 1h 5m btc                              # independent re-implementation of R1/R2 headlines
+python3 r10_tod_confound.py 1h 5m                                 # T1: state vs time-of-day baseline (R10.2)
+python3 r10_null_seeds.py 1h 5m btc                               # 10-seed shuffle null for R1
+python3 r10_block_sens.py                                         # block-length sensitivity of R1/R2 CIs
+python3 r10_spot_btc.py                                           # independent BTC R3c / R5-ER check
+for f in 1h 5m; do E4_ROLLCLEAN=1 python3 r1_vol_regime.py $f; E4_ROLLCLEAN=1 python3 r2_calibration.py $f; E4_ROLLCLEAN=1 python3 r5_trend_regime.py $f; done
+E4_ROLLCLEAN=1 python3 r3_breakout.py 1h 5m; python3 r10_compare.py
 ```
 
 Total run time is about 15 minutes on one core (`nice -n 10`). The Holm-adjusted tables and the full per-model metrics are in `out/summary.txt` and `out/summary_r4.txt`.

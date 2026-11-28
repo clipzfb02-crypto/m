@@ -61,7 +61,11 @@ def rollclean(d, name, rel=0.004, win=31):
        ordinary roll gap.
     3. 1-min files: on episode dates (padded by 1 day), a bar whose open or close is > rel*price from the centred
        `win`-bar median close is deleted, and a high/low beyond that band is clipped to the body. The off-contract
-       prints are sparse there (< 10% of bars), so the median sits on the main contract."""
+       prints are sparse there (< 10% of bars), so the median sits on the main contract.
+    4. (R10 second pass) A calendar spread is nearly constant within a roll week, so a window is an episode only if
+       its jump sizes agree: median |size - median size| / median size < 0.15. Without this, a cluster of
+       heterogeneous overnight jumps in GC 1-min on 2026-03-31..04-07 (18-86 pts, inside GC's 5m OOS) was deleted
+       as a "roll"; the January GC episode (+-33.5 to 38 pts) and the YM/RTY episodes pass the check."""
     O = d["open"].values.astype(float); C = d["close"].values.astype(float)
     Hh = d["high"].values.astype(float); L = d["low"].values.astype(float)
     T = pd.DatetimeIndex(d["datetime"]).tz_localize("UTC").tz_convert("America/New_York")
@@ -69,11 +73,18 @@ def rollclean(d, name, rel=0.004, win=31):
     pairs = _big_jb(O, C, rel)
     from collections import Counter
     cnt = Counter(day[t] for t, _ in pairs)
+    size_by_day = {}
+    for t, _ in pairs:
+        size_by_day.setdefault(day[t], []).append(abs(O[t] - C[t - 1]))
     one = pd.Timedelta(days=1)
     heavy = set()
     for dd in cnt:
-        if sum(cnt.get((pd.Timestamp(dd) + k * one).date(), 0) for k in (-1, 0, 1)) >= 3:
-            heavy.update((pd.Timestamp(dd) + k * one).date() for k in (-1, 0, 1))
+        win_days = [(pd.Timestamp(dd) + k * one).date() for k in (-1, 0, 1)]
+        if sum(cnt.get(x, 0) for x in win_days) >= 3:
+            sz = np.concatenate([size_by_day.get(x, []) for x in win_days])
+            med = np.median(sz)
+            if np.median(np.abs(sz - med)) / med < 0.15:
+                heavy.update(win_days)
     if not heavy:
         ROLL_LOG.append(dict(ds=name, pairs=len(pairs), episode_days=[], deleted=0, clipped=0))
         return d

@@ -41,6 +41,23 @@ The multi-timeframe (MTF) layer answers three questions for every other module:
 | Visual (§17) | The bias table (Timeframe / Bias), an optional "provisional" glyph, optional HTF levels |
 | Repaint audit (§19.1) | The failure-mode catalogue in section 6 and the parity tests in section 8 |
 
+### 1.1 Headline evidence: does HTF bias improve target-hit or direction forecasts?
+
+No measured improvement was found, at the 20-120-bar horizons APEX forecasts. Every test that controls for distance (geometry) or for drift finds the HTF direction worth about 0 pp, and several find it harmful when it is used as a hard rule. The evidence, with sample sizes:
+
+| Question | Test | Result | Verdict |
+|---|---|---|---|
+| Does the HTF swing bias call the next ±1.5 ATR move? | ict_struct B: 8 markets (NQ, GC, EURUSD, ES, RTY, YM, CL, BTC hourly), 30-bar race, against 8 matched random walks [study: ict_struct §1.15, §2.3] | 48.3-52.4% vs random walks 47.8-51.8% | No skill |
+| Does choosing the **target side** by the multi-timeframe vote help target hits? | bias_dol A `sidesel.py`: D proxy = 0.5·HTF + 0.3·STF + 0.2·internal bias, gate 0.35, nearest pools ≤ 3 ATR [study: bias_dol §2.7] | First-touch accuracy 0.521-0.564 vs geometry 0.602-0.640; hit within H 0.443-0.679 vs geometry 0.514-0.705 (NQ, GC, EURUSD 1H; S&P, NASDAQ D) | **Worse** than geometry on all 5 |
+| Same, with the engine's full legacy D and confidence intervals | bias_dol B2/B2b, 7 datasets with 568-1,430 resolved races each [study: bias_dol §2.7] | Geometry beats legacy D by +3.8 to +8.3 pp; every block-bootstrap 95% CI excludes 0; legacy D's Brier 15.3-24.8% worse | **Worse** (strong) |
+| Does an HTF-position feature earn a stable weight in a learned side model? | bias_dol B2 prequential SGD, 7 datasets [study: bias_dol §2.8] | Learned HTF-position weight −0.32 to +0.20 (sign flips by market); the ungated learner is worse than geometry on 6 of 7 | No stable value |
+| Does target proximity × HTF structure alignment raise target-hit rates? (spec §20's own example hypothesis) | **E3 H3, pre-registered**, out of sample; pools 0.25-6 ATR, hit within 60 bars; HTF = trading day (1h) or clock hour (5m), completed-bar `[1]` basis [E3 H3, B.3] | ΔBrier vs distance + volatility base +0.26×10⁻⁴ [−0.79, +1.31] (1h, OOS n 99,798) and −1.87×10⁻⁴ [−4.26, +0.45] (5m, OOS n 45,128); aligned-vs-counter coefficient −0.009 (p 0.90) and +0.064 (p 0.34). The raw +3.1 pp aligned gap is explained by distance and side | **No** (pass rule not met) |
+| Does a market-structure shift work better with the HTF bias? | ict_struct B [study: ict_struct §0.4] | 50.0% with (n 2,031) vs 48.7% against (n 1,979) | No |
+| Does an efficient HTF trend help the with-trend side? | quant_regime B, ER10 on completed HTF blocks, 5 timeframe pairs [study: quant_regime §0.2] | −2.4 to +4.1 pp, none beyond 2σ of its null | No |
+| Does agreement of D, 4H and 1H help? | R7-T2 / T2b (exploratory): 5 CME futures 1H (n decided 4,563, 54 weeks) and BTC 1H 2019-2025 (n 8,332, 313 weeks) | All-three-agree excess over the drift baseline: CME −4.3 pp [−8.2, −0.6]; BTC +1.3 pp [−0.7, +3.6]. The sign flips with the market | No reliable effect |
+
+**What this means for APEX.** HTF direction is never a vote with a fixed weight. HTF data still matters for three honest jobs: (1) target geometry (previous-HTF-candle levels and their first-passage race, F9, which is calibrated at 70-82% which-first); (2) the volatility state (F7, which persists); and (3) confidence, so that disagreement or missing HTF data lowers Forecast Quality (F8, F14). A directional HTF term may be learned per chart only behind a significance gate (MTF-E1). Time-series momentum is real at 1-12 months (Moskowitz, Ooi & Pedersen 2012 [study-verified]), which is a different horizon from the one APEX forecasts.
+
 ---
 
 ## 2. Classification table
@@ -59,18 +76,19 @@ E = established mechanics or exchange/platform documentation; A = academic or st
 | `request.security_lower_tf()` intrabar arrays | E | strong (mechanics) | partial | The sanctioned LTF route. History is capped by the intrabar limit; it is not tick reconstruction |
 | HTF structure bias as a direction forecast | C | strong (null) | yes | 48.3-52.4% on 8 markets, the same as random walks [study: ict_struct §1.15] |
 | HTF trend regime (efficiency on HTF blocks) as a side predictor | C | moderate (null) | yes | No family clears 2σ against its null [study: quant_regime §0.2] |
-| MTF agreement (all timeframes aligned) as a direction forecast | C | weak (null; exploratory) | yes | All-three-agree 46.0% ± 2.1 vs a 50.3% baseline [R7-T2] |
+| MTF agreement (all timeframes aligned) as a direction forecast | C | weak (null; exploratory) | yes | All-three-agree −4.3 pp [−8.2, −0.6] vs drift on CME, +1.3 pp [−0.7, +3.6] on BTC: the sign flips [R7-T2, T2b] |
+| Proximity × HTF alignment as a target-hit improver | C | moderate (pre-registered null) | yes | OOS ΔBrier CIs include 0 on 1h and 5m; aligned-vs-counter p 0.90 / 0.34 [E3 H3] |
 | HTF bias as the target-side chooser (the v2 draw vector D) | C | strong (negative) | yes | Costs 3.8-8.3 pp of first-touch accuracy against geometry [study: bias_dol §2.7] |
 | Disagreement lowers confidence (abstention rule) | D | none for accuracy; principle from spec | yes | An honesty rule; it must be tested as calibration, not sold as edge |
 | Agreement aggregation with correlation correction (n_eff) | A | strong (statistics) | yes | Nested timeframes are correlated: 3 timeframes are worth about 2.0-2.2 signals [R7-T3] |
 | Previous-HTF-candle race (P prior high first / low first / neither) | A | strong (geometry) / moderate (calibration) | yes | Which-first 70-82%, calibrated; P(decided) needs a per-TF calibration [study: bias_dol §2.9] |
 | Close-location (CLV) follow-through base rate (Taylor / Raschke) | A | moderate | yes | Prior high exceeded 75-89% after CLV ≥ 0.8; next close up only 43-57% [study: bias_dol §2.10] |
 | Elapsed fraction of the HTF bar (volatility clock) | A | moderate | yes | Late-period "neither" is under-predicted 0.03 vs 0.16-0.24 [study: bias_dol §2.9] |
-| HTF levels as DOL candidates (PDH/PWH, HTF swings) | E (levels exist) / D (as magnets) | weak for tier beyond distance | yes | Tier and confluence lifts are not significant after multiplicity (Holm 0.07-0.11) [study: calib_ml] |
+| HTF levels as DOL candidates (PDH/PWH, HTF swings) | E (levels exist) / D (as magnets) | weak for tier beyond distance | yes | External and confluence lifts negative, not Holm-significant (0.07, 0.11) [study: calib_ml]; level-type hierarchy hurts 1h OOS [E3 H6] |
 | HTF FVG / zone context | D | weak / C as targets | yes | FVG reach ≈ a random level at the same distance (study headline); untouched opposing FVGs cut reach 2-3 pp |
 | HTF candle-close events (close-through, sweep-and-reject / CRT) | D | none as forecasts (class lift ≈ 0) | yes | Useful as alert events carrying their measured lift [study: bias_dol BIAS-7] |
 | HTF volatility state | A | strong (persistence 0.49-0.80) | yes | The HTF property that does persist [study: quant_regime §0.1] |
-| Leak magnitude from an unshifted HTF read | A | moderate | yes | +10 pp for a fast feature (daily candle direction); ≈ 1-1.6 pp for a slow structure state [study: pine_eng §2.2; R7-T2] |
+| Leak magnitude from an unshifted HTF read | A | moderate | yes | +10 pp for a fast feature (daily candle direction); +1.1 to +2.2 pp for a slow structure state [study: pine_eng §2.2; R7-T2b] |
 | Dataset starting-point variation | E | strong | yes | Path-dependent HTF state differs by plan and reload [docs: repainting.md:268-297] |
 | Session, DST and anchor alignment of HTF bars | E | strong | yes | Exchange day vs midnight vs RTH changes every "previous day" number |
 
@@ -167,7 +185,7 @@ E = established mechanics or exchange/platform documentation; A = academic or st
 - **Existing evidence:**
   - Every v2 MTF read already uses the pattern (lines 782, 796, 923-925, 939, 981) [study: pine_eng §0.1].
   - **Size of the error it prevents.** On 6 CME futures (1H, about 1 year, about 33k signals), a daily candle-direction read that leaks the current day lifts a 1-ATR/10-bar first-touch win rate from **49.6% to 59.5%** (range 0.586-0.608) [study: pine_eng §2.2].
-  - **[R7-T2] Leak size depends on how fast the HTF value changes.** For a slow structure state (D bias changes about 0.14 times per 100 chart bars, 4H bias 1.08 times), the leaked read moved a ±1.5 ATR / 30-bar race only from 49.3% to 50.3% (D) and from 47.4% to 49.0% (4H), n ≈ 4,350-4,560 decided races on 5 CME futures. A leak in a slow feature is therefore nearly invisible in performance numbers. It cannot be caught by "the results look too good"; only the structural test above catches it.
+  - **[R7-T2] Leak size depends on how fast the HTF value changes.** For a slow structure state (D bias changes about 0.14 times per 100 chart bars, 4H bias 1.08 times), the leaked read moved a ±1.5 ATR / 30-bar race only from 49.3% to 50.3% (D) and from 47.4% to 49.0% (4H), n ≈ 4,350-4,560 decided races on 5 CME futures. **[R7-T2b]** The leak gain (leaked minus safe excess over drift) is +1.1 pp [+0.3, +1.8] (D) and +1.7 pp [+0.9, +2.4] (4H) on CME (week-block bootstrap, 54 weeks), and +2.1 pp [+1.5, +2.7] and +2.2 pp [+1.8, +2.5] on BTC 1H (n 8,332, 313 weeks). It is real but small. A leak in a slow feature is therefore nearly invisible in performance numbers. It cannot be caught by "the results look too good"; only the structural test above catches it.
 - **APEX recommendation:** **INCLUDE-CORE** (M11, all modules that read HTF data). This is the only pattern allowed for confirmed HTF values. Redundancy: F3 refines it on the HTF-closing bar only.
 - **Sources:** [docs: other_timeframes_and_data.md:192-249, 527-578, 1378-1453]; [docs: repainting.md:136-220]; [docs: concepts/bar_states.md:88-102]; [docs: writing_scripts/limitations.md:202-306]; [study: pine_eng §1.1, §1.7, §2.2]; `baseline_v2.pine` 707-796, 923-939; legacy `XAUUSD_Fast_Balanced_Pro.pine` 360-364.
 
@@ -246,7 +264,7 @@ E = established mechanics or exchange/platform documentation; A = academic or st
   - On bars without intrabar data the function returns an **empty array** [docs: other_timeframes_and_data.md:1093]. Every use must check `array.size() > 0` and fall back to the OHLC rule, setting a data-quality flag.
   - **Knowable at:** the chart bar's confirmed close (use only on confirmed bars).
 - **Required data:** lower-TF data from the same provider.
-- **Pine v6 availability:** partial. The function returns arrays; it costs one unique request; and `ignore_invalid_timeframe = true` returns `na` when the LTF is not below the chart [docs: reference/request.md:284-320].
+- **Pine v6 availability:** partial. The function returns arrays and costs one unique request. It accepts a timeframe "lower than or equal to the chart's timeframe"; with `ignore_invalid_timeframe = true` it returns `na` instead of a runtime error when the chart's timeframe is smaller than the requested one [docs: reference/request.md:284-320]. A requested TF equal to the chart returns one element per bar, which is useless here, so APEX requests at most chart/10 (floor 1 minute).
 - **Proxy limitations:**
   - **Not tick reconstruction.** One-minute intrabars are still bars; the order inside a 1-minute bar is unknown. The pine_eng test excluded the 3.9% (5m) to 0.5% (15m) of bars where both extremes printed in the same 1-minute bar [study: pine_eng §2.1].
   - **Realtime may still repaint slightly.** "It's still possible in some cases for minor repainting to occur due to data differences from the provider" [docs: other_timeframes_and_data.md:1499-1502].
@@ -254,7 +272,7 @@ E = established mechanics or exchange/platform documentation; A = academic or st
 - **Useful when:** resolving ambiguous same-bar races in the ledger; variance estimation; volume-profile approximations on HTF charts.
 - **Fails when:**
   - history is short (1H chart with 1-minute intrabars covers only about 1,666 bars at the 100k cap);
-  - the LTF is not below the chart (returns `na`);
+  - the requested TF is higher than the chart (returns `na` with `ignore_invalid_timeframe = true`, a runtime error without it); on a 1-minute chart there is no lower minute timeframe at all;
   - spreads: "spreads … do not always return reliable data with this function" [docs: reference/request.md:310];
   - `request.security()` is used instead: on realtime bars it returns the last intrabar regardless of `lookahead`, and first-intrabar logic "will only work on historical bars" [docs: repainting.md:192-200; other_timeframes_and_data.md:1455-1475].
 - **Validation experiment (MTF-E7):**
@@ -292,10 +310,12 @@ E = established mechanics or exchange/platform documentation; A = academic or st
   - The learned HTF-position weight changed sign across 7 datasets (−0.32 to +0.20) [study: bias_dol §2.8].
   - ICT's MSS split by HTF bias: with 50.0% (n 2,031), against 48.7% (n 1,979) [study: ict_struct §0.4].
   - An open-source multi-timeframe SMC rule set (D1 → H1 → M5; 5 instruments 2015-2025): walk-forward pooled E[R] −0.329R (95% CI −0.416 to −0.228); 0 of 42 configurations survive BH-FDR [study: ict_struct S4c, README read by B].
-  - **[R7-T2]** 5 CME futures, 1H, ±1.5 ATR within 30 bars, sampled every 6 bars (n decided 4,330-4,563): D bias 49.3% (drift-matched baseline 50.3%), 4H 47.4% (50.2%), 1H 48.8% (50.1%). Sign of the 30-bar forward change: D 51.9% (51.8%), 4H 45.9% (51.1%), 1H 47.3% (50.4%). Standard errors use n/3 for overlap: ±1.3 pp.
+  - **[R7-T2]** 5 CME futures, 1H, ±1.5 ATR within 30 bars, sampled every 6 bars (n decided 4,330-4,563): D bias 49.3% (drift-matched baseline 50.3%), 4H 47.4% (50.2%), 1H 48.8% (50.1%). Sign of the 30-bar forward change: D 51.9% (51.8%), 4H 45.9% (51.1%), 1H 47.3% (50.4%). The first pass quoted standard errors of ±1.3 pp from n/3; that understates the uncertainty, because the HTF state persists for weeks and nearby races share the same regime.
+  - **[R7-T2b]** Week-block bootstrap (blocks = calendar weeks shared by all 5 symbols, 2,000 draws), excess over the drift baseline: D −1.0 pp [−3.9, +1.9], 4H −2.8 [−5.0, −0.4], 1H −1.3 [−3.7, +1.3]. **BTC 1H 2019-01 → 2025-01** (n decided 8,268-8,332, 313 weeks; D = UTC day): D +0.7 [−0.8, +2.1], 4H +1.5 [+0.1, +3.0], 1H −0.8 [−2.2, +0.7]. The 4H cell is negative on CME and positive on BTC, each barely excluding 0. Across the 10 directional cells of both datasets, two CIs that just exclude 0 with opposite signs is what noise plus market-specific drift looks like. None would survive a Holm correction.
+  - **[E3 H3]** (pre-registered, out of sample; see section 1.1): HTF structure alignment adds nothing to target-hit models once distance and volatility are in (ΔBrier CIs include 0 on 1h and 5m; p 0.90 / 0.34 for aligned vs counter). The secondary HTF definition (HTF close vs HTF EMA20) was borderline on 1h only (ΔBrier +4.65×10⁻⁴ [−0.04, +9.22], p = 0.050) and is not multiplicity-protected.
   - Weak, post-hoc hints worth measuring only: displacement leaving an FVG *with* the HTF swing continued 54.0% (n 965) vs 47.1% against (n 946), with > against in 7 of 8 markets; a HOLD sweep *against* the HTF swing reversed 56% (n 381) [study: ict_struct §2.2, §2.3].
 - **APEX recommendation:** **INCLUDE-CORE as context** (bias table, ledger feature, F8 input) with **zero directional weight by default**. As a directional vote: **RESEARCH-ONLY**, applied only if MTF-E1's gate opens on that chart. Redundancy: the v2 vote sV = 0.5·htf + 0.3·stf + 0.2·exe IB, the ICT daily-bias rule and the HTF premium/discount position all reduce to this same family (section 4). Count them once.
-- **Sources:** [study: ict_struct §0.1, §1.14-1.15, §2.2-2.3, S4c]; [study: bias_dol §2.7-2.8]; [study: quant_regime §0.4]; R7-T2; `baseline_v2.pine` 708-782, 923-925.
+- **Sources:** [study: ict_struct §0.1, §1.14-1.15, §2.2-2.3, S4c]; [study: bias_dol §2.7-2.8]; [study: quant_regime §0.4]; [E3 H3]; R7-T2, R7-T2b; `baseline_v2.pine` 708-782, 923-925.
 
 ### F7 · HTF regime: efficiency and volatility state
 - **Classification:** C for the trend label as a side predictor (moderate, null); A for the volatility state (strong: it persists).
@@ -355,15 +375,17 @@ E = established mechanics or exchange/platform documentation; A = academic or st
   - Pass: the top-minus-bottom difference < 0 with a 95% CI excluding 0 on at least 3 of 5 symbols. If it fails, g stays a display-only "timeframes conflict" flag with no effect on Forecast Quality.
 - **Existing evidence:**
   - **[R7-T2]** Pooled over 5 CME futures, 1H, ±1.5 ATR / 30-bar race (n decided 4,563; P(up first) 0.508):
-    - all three rows agree: **46.0% ± 2.1** (n 1,743) vs a drift-matched baseline of 50.3% (−4.3 pp);
-    - the 1H bias when D or 4H disagrees: 50.5% ± 1.6 (n 2,820) vs 49.9%;
-    - the weighted vote 0.5·D + 0.3·4H + 0.2·1H: 48.7% ± 1.5 (n 3,533) vs 50.3%;
-    - per symbol, "all agree" was below its baseline on all 5 (ES 0.478, NQ 0.487, YM 0.416, RTY 0.453, CL 0.457). The symbols are correlated index futures, so this is weak evidence, and it is exploratory. It is **not** a reason to fade agreement. It is a reason not to reward it.
+    - all three rows agree: **46.0%** (n 1,743) vs a drift-matched baseline of 50.3% (−4.3 pp; week-block 95% CI of the excess [−8.2, −0.6], R7-T2b);
+    - the 1H bias when D or 4H disagrees: 50.5% (n 2,820) vs 49.9%;
+    - the weighted vote 0.5·D + 0.3·4H + 0.2·1H: 48.7% (n 3,533) vs 50.3% (excess −1.6 pp, week-block CI [−4.6, +1.3]);
+    - per symbol, "all agree" was below its baseline on all 5 (ES 0.478, NQ 0.487, YM 0.416, RTY 0.453, CL 0.457). The symbols are correlated index futures, so this is weak evidence, and it is exploratory.
+  - **[R7-T2b]** With week-block CIs, all-three-agree is −4.3 pp [−8.2, −0.6] on CME but **+1.3 pp [−0.7, +3.6] on BTC 1H** (n 3,238 agreeing races, 313 weeks); the weighted vote is −1.6 [−4.6, +1.3] on CME and +0.7 [−0.9, +2.3] on BTC. The CME lean does not replicate on another asset class. It is **not** a reason to fade agreement, and it is a reason not to reward it.
   - The legacy v2 vote (structure 50% / displacement 20% / raids 30%) used as the side chooser loses 3.8-8.3 pp of first-touch accuracy against geometry, every block-bootstrap CI excluding 0; its Brier score is 15.3-24.8% worse [study: bias_dol §2.7].
   - The online draw-skill gate with a linear ramp switched on 8.2% of the time on random walks; a significance-gated version never switched on, on real data or random walks [study: ict_struct B4]. Gates must therefore be significance-based.
   - Consistent external reading: weak trends persist and strong trends tend to revert before they become statistically significant (Safari & Schmidhuber 2025 [study-verified]).
+  - Pending: project experiment E2 tests BALANCED (persistence K = 3 plus agreement with an HTF trend proxy) against FAST, net of costs (hypothesis H-BAL, `apex/research/experiments/E2_signals.md`). Its results had not been written up or red-teamed when this document was revised. A_min and the BALANCED agreement rule should be fixed from E2's verdict, not from this document.
 - **APEX recommendation:** **INCLUDE-CORE** as a confidence and abstention mechanism (M6 FQ, signal engine, M11), with the documented math and n_eff correction. Directional use (β_MTF > 0): **RESEARCH-ONLY**, gated per chart. Redundancy: m is the same information as F6 and the v2 sV; never feed both into M3.
-- **Sources:** R7-T2, R7-T3; [study: bias_dol §2.7-2.8, BIAS-1/2]; [study: ict_struct §2.3 B4]; [study: quant_regime §0.11]; spec §11, §13.2.
+- **Sources:** R7-T2, R7-T2b, R7-T3; [study: bias_dol §2.7-2.8, BIAS-1/2]; [study: ict_struct §2.3 B4]; [study: quant_regime §0.11]; `E2_signals.md` (pending); spec §11, §13.2.
 
 ### F9 · Previous-HTF-candle race readout
 - **Classification:** A (first-passage geometry); evidence strong for which-first, moderate for the P(decided) calibration.
@@ -421,7 +443,8 @@ E = established mechanics or exchange/platform documentation; A = academic or st
 - **Market mechanism:** Widely watched reference prices attract resting orders (stops beyond extremes, breakout entries). That is plausible mechanics (Osler 2005 on stop clustering in FX, as cited and graded strong by the study [study: bias_dol §1.10, via academic_sr S6]). Whether HTF levels are reached more than a same-distance random level is an empirical question, and the studies say: not measurably.
 - **Mathematical implementation:**
   - Candidates from chart-built trackers (exact print bars; v2 `f_rangeTrack` 807-833) for previous-period levels, and from F2/F3 for HTF swings (v2 registry 1779-1799).
-  - Tier t ∈ {chart 0.25, primary 0.45, HTF 0.65} (v2 `f_tierW` 506-516) is a **feature**, not a fixed score multiplier: it enters the ledger and the learned candidate model with weight 0 until measured.
+  - Tier t ∈ {chart pivot 0.25, STF pivot 0.45, HTF pivot 0.65, PDH/PDL 0.80, PWH/PWL 0.92} (v2 `f_tierW` 506-516) is a **feature**, not a fixed score multiplier: it enters the ledger and the learned candidate model with weight 0 until measured.
+  - **v2 rewards HTF levels twice.** Besides the tier weight, every HTF, daily and weekly pool gets a slower freshness decay: the half-life multiplier `hlMult` = √(TF ratio) (`hmH`, `hmS`, `hmD`, `hmW`, lines 1780-1797; used in the age term at 668 and the key-level score at 1818). Neither bonus has been measured. APEX keeps one tier attribute and one age model, and lets the ledger decide whether either matters.
   - HTF swing pivots register about p HTF bars plus the shift after the pivot (about 4 days on D). ICTS-7 proposes registering the current leg's weak extreme earlier, for correct labelling.
   - **Knowable at:** the first bar of the next period (previous-period levels); the pivot confirmation bar (swings).
 - **Required data:** chart OHLC; HTF requests for HTF swings.
@@ -430,9 +453,13 @@ E = established mechanics or exchange/platform documentation; A = academic or st
 - **Useful when:** as the candidate set for target ranking; for display ("PDH 23,140").
 - **Fails when:** a hand-set tier bonus promotes far HTF levels over nearer ones (v2 overhaul finding "key levels demoted by weaker pools stacked beyond them" is the mirror defect).
 - **Validation experiment:** the candidate-ledger test of the tier feature (owned by atlas 07/12, DOL ranking): H1 "HTF-tier candidates are reached within H more often than distance-matched non-HTF candidates"; metric: distance-matched lift; test: Holm across features; pass: Holm p < 0.05 with a positive lift on ≥ 3 of 5 symbols.
-- **Existing evidence:** confluence and tier lifts are negative but not significant after multiplicity (Holm 0.07-0.11) [study: calib_ml, gap table]. Prominence lowers 1H reach [study: ict_liq B4]. "Distance and volatility explain almost all of which pool is hit next" (study headline, HANDOFF §4).
+- **Existing evidence:**
+  - calib_ml B applied Holm to 22 feature-lift tests: external pools −0.27 logit (Holm p 0.07) and confluence −0.25 (Holm p 0.11) do not survive; the confluence, tier and draw pillars are "unsupported (no positive lift beyond distance), not proven harmful" [study: calib_ml finding 6].
+  - **[E3 H6]** (pre-registered, OOS): adding the level-type hierarchy (session / PD / PW / FVG vs swing) to distance + volatility made 1h **worse** (ΔBrier −0.83×10⁻⁴ [−1.38, −0.23]) and did not help 5m (+0.99 [−0.46, +2.34]); Holm p 0.10 / 1.00. E3's summary: the "session < day < week hierarchy" adds nothing measurable out of sample beyond a random level at the same distance [E3 B.0, B.6].
+  - **[E3 H1a]** the nearer previous-day extreme is taken first 72-74% OOS, but a random level pair at the same distances gives 69-76% (edge CIs include 0) [E3 B.0].
+  - Prominence lowers 1H reach (high tercile −1.4 ± 0.7 vs low +1.7 ± 0.7 pp) [study: ict_liq B4]. "Distance and volatility explain almost all of which pool is hit next" (study headline, HANDOFF §4).
 - **APEX recommendation:** **INCLUDE-CORE** as a candidate source (M4). The tier weight: **INCLUDE-CORE as a measured feature**, neutral by default. Redundancy: previous-period levels here are the same prices F9 races; HTF FVG edges overlap F13.
-- **Sources:** [study: calib_ml gap table]; [study: ict_liq §B4]; [study: ict_struct §1.14, ICTS-7]; [study: academic_sr via bias_dol §1.10, Osler 2005]; `baseline_v2.pine` 506-516, 807-833, 1779-1799.
+- **Sources:** [study: calib_ml finding 6, gap table]; [study: ict_liq §B4]; [study: ict_struct §1.14, ICTS-7]; [study: academic_sr via bias_dol §1.10, Osler 2005]; [E3 H1a, H6]; `baseline_v2.pine` 506-516, 668, 807-833, 1779-1799, 1818.
 
 ### F12 · HTF candle-close events and structure-flip alerts
 - **Classification:** D; none as a forecast (class lift ≈ 0).
@@ -505,8 +532,9 @@ E = established mechanics or exchange/platform documentation; A = academic or st
 |---|---|---|
 | HTF swing / internal bias | F6; v2 `htfBias`, `stfBias`, `exeIB` | 48.3-52.4% (8 markets) |
 | v2 draw vector sV = 0.5·htf + 0.3·stf + 0.2·exe IB | v2 1892 | part of D: −3.8 to −8.3 pp vs geometry |
-| MTF agreement m, A | F8 | all-agree 46.0% (n 1,743) |
+| MTF agreement m, A | F8 | all-agree −4.3 pp vs drift on CME (n 1,743), +1.3 pp on BTC (n 3,238): sign flips |
 | HTF trend / efficiency label | F7 | no family clears 2σ |
+| HTF structure alignment of a target (proximity × alignment) | M4 candidate feature | E3 H3: OOS ΔBrier CIs include 0 (1h, 5m) |
 | HTF premium / discount position | atlas 04; v2 Terminal | 49.1% (HTF, n ≈ 3,000); weight sign flips −0.32 to +0.20 |
 | ICT daily-bias rule (close-through / sweep-reject of the previous candle) | F12 class | geometry on the same cases is +2.0 to +6.5 pp better |
 | CRT shape | F12 class | 39-48% = null |
@@ -554,7 +582,7 @@ E = established mechanics or exchange/platform documentation; A = academic or st
 ```pine
 futureHigh = request.security(syminfo.tickerid, "1D", high, lookahead = barmerge.lookahead_on)
 ```
-"Note how the higher timeframe line is showing the timeframe's `high` value before it occurs." Publication of such scripts "will be moderated". Measured stakes: +10 pp of illusory win rate for a daily candle-direction feature [study: pine_eng §2.2]; only +0.9 to +1.6 pp for slow D/4H structure states [R7-T2], which is exactly why it can go unnoticed.
+"Note how the higher timeframe line is showing the timeframe's `high` value before it occurs." Publication of such scripts "will be moderated". Measured stakes: +10 pp of illusory win rate for a daily candle-direction feature [study: pine_eng §2.2]; only +1.1 to +2.2 pp for slow D/4H structure states (CME and BTC, week-block CIs excluding 0) [R7-T2b], which is exactly why it can go unnoticed.
 
 **FM2 · Developing HTF values on realtime bars: no offset, `lookahead_off`.** From the manual's comparison script [docs: repainting.md:150-176]:
 ```pine
@@ -642,7 +670,7 @@ Pre-registered experiments (proposed IDs; to be added to the experiment registry
 
 | ID | Hypothesis | Outcome | Sample / horizon | Baseline | Metric and test | Pass criterion |
 |---|---|---|---|---|---|---|
-| MTF-E1 | HTF context (F6 bias, F7 ER, F8 m·g) adds side skill beyond zero-drift geometry | Best buy-side finalist before best sell-side finalist (BIAS-1 trials) | ES, NQ, GC, EURUSD, BTCUSD × 15m/1H; H = 30 (10 daily); prequential | f_raceH conditional, μ = 0 | ΔLL per trial; one-sided lower bound, design effect 2 | Lower bound > 0 on ≥ 3 of 5 symbols, same sign in both halves. Expected: fail (studies) |
+| MTF-E1 | HTF context (F6 bias, F7 ER, F8 m·g) adds side skill beyond zero-drift geometry | Best buy-side finalist before best sell-side finalist (BIAS-1 trials) | ES, NQ, GC, EURUSD, BTCUSD × 15m/1H; H = 30 (10 daily); prequential | f_raceH conditional, μ = 0 | ΔLL per trial; one-sided lower bound, design effect 2 | Lower bound > 0 on ≥ 3 of 5 symbols, same sign in both halves. Expected: fail (studies; E3 H3 already failed the target-hit version) |
 | MTF-E2 | Forecast Quality with the agreement factor g ranks realised error | Brier of the side forecast; M7 path error at H | MTF-E1 data | FQ without g | Top-minus-bottom g tercile Brier; block bootstrap (20-trial blocks, 2,000 draws) | CI < 0 on ≥ 3 of 5 symbols; else g is display-only |
 | MTF-E3 | The F2 and F3 builds are reload-invariant; FM5 and the `[1]`+`lookahead_off` row behave as derived | Confirmed outputs per bar | 3 symbols × 15m/1H × D/W; 2,000 bars; PineTS prefix runs + Bar Replay | Leaked build (must fail) | Mismatch count, exact | 0 for F2/F3; > 0 for the leaked build |
 | MTF-E4 | The ledger detects a deliberately leaked HTF read | Ledger EDGE z with a leaked daily candle-direction feature | 6 CME futures 1H | Honest build | EDGE z difference | Leaked EDGE z ≥ 3 while the honest one is within ±2 (demonstrates detection power for fast features) |
@@ -650,13 +678,14 @@ Pre-registered experiments (proposed IDs; to be added to the experiment registry
 | MTF-E6 | Per-TF, per-third calibration of P(decided) improves F9 | (high first, low first, neither) at period end | NQ, ES, GC, EURUSD, BTCUSD; 4H and D periods | Raw f_raceH | Multi-class Brier; block bootstrap by week | CI excludes 0 on 4H periods |
 | MTF-E7 | LTF resolution of same-bar double touches beats the colour rule | Ordering vs 1-minute ground truth | 6 CME futures, 5m/15m/1H, Jan-Apr 2026 | Colour rule (88.1%) | Accuracy; McNemar | +3 pp, p < 0.01, coverage ≥ 80% |
 | MTF-E8 | HTF state is start-point invariant beyond a warm-up of W bars | Structure state and HTF levels | Runs starting at 5 different offsets | Full-history run | Mismatch rate after warm-up | 0 after W = 2p+2 HTF bars for structure; report learned-state drift separately |
-| MTF-E9 | Re-run R7-T2 as a confirmatory test with the APEX f_structure, tie-safe pivots and TradingView-aligned 4H bars | ±1.5 ATR / 30-bar race and 30-bar sign | 8 markets (ict_struct set) + 8 random walks | Drift-matched baseline and random-walk null | Excess vs null; Holm across 6 cells | Report; any cell with Holm p < 0.05 becomes a gated ledger candidate, nothing more |
+| MTF-E9 | Re-run R7-T2/T2b as a confirmatory test with the APEX f_structure, tie-safe pivots and TradingView-aligned 4H bars | ±1.5 ATR / 30-bar race and 30-bar sign | 8 markets (ict_struct set, including BTC) + 8 random walks | Drift-matched baseline and random-walk null | Excess vs null with week-block bootstrap; Holm across 6 cells × markets | Report; any cell with Holm p < 0.05 and the same sign on CME and BTC becomes a gated ledger candidate, nothing more |
 
 **Open questions**
 1. TradingView's 4H and D alignment per asset class (exchange session vs UTC midnight) needs a live-chart check; it changes F9's numbers, not the safety of F2.
 2. The residual realtime race in F3 (requested HTF feed vs chart feed on the closing tick) is documented as rare; MTF-E3's Bar Replay leg cannot reproduce it, so it remains a documented risk.
-3. Whether the "all three agree → slightly below baseline" lean of R7-T2 replicates out of sample (MTF-E9). It would be consistent with "strong trends revert" at short horizons, but it was found in exploration and must not be used.
+3. The "all three agree → below baseline" lean of R7-T2 on CME (−4.3 pp [−8.2, −0.6]) did **not** replicate on BTC (+1.3 pp [−0.7, +3.6]) in R7-T2b. It was found in exploration and must not be used. MTF-E9 decides whether anything remains on a pre-registered basis.
 4. Whether a per-chart estimate of ρ_jk is ever stable enough to replace the R7-T3 prior in n_eff.
+5. E2's H-BAL verdict (BALANCED with HTF-proxy agreement vs FAST, net of costs) should set A_min and whether BALANCED requires agreement at all.
 
 ---
 
@@ -681,15 +710,20 @@ Pre-registered experiments (proposed IDs; to be added to the experiment registry
 - `pine_eng.final.md`: §0, §1.1-1.2, §1.7, §1.12, §1.16, §1.20, §1.22, §2.1-2.2, §5, §6, PENG-2/9/10.
 - `x1_implied_vol.md`: §0.3 (cross-session staleness of D requests on RTH indices).
 - `x1_internals.md`: §3 gap table (v2's only data warning).
-- `calib_ml.final.md`: gap table (tier/confluence lifts, Holm 0.07-0.11; self-confluence).
+- `calib_ml.final.md`: finding 6 (external and confluence lifts, Holm p 0.07 and 0.11; tier unsupported), gap table (self-confluence).
 - `ict_liq.final.md`: §B4 (prominence and reach).
 - Literature verified by the studies and cited here: Moskowitz, Ooi & Pedersen (2012) *JFE* 104(2); Safari & Schmidhuber (2025) arXiv 2501.16772; Osler (2005) *JIMF* 24(2); Kurth, Eisler, Rej & Bouchaud (2026) arXiv 2607.01550.
 
+**Project experiments** (`apex/research/experiments/`)
+- `E3_dol_hypotheses.md`: pre-registration A.3 (H3 design), results B.0, B.1 (H1a), B.3 (H3), B.6 (H6), B.8 (multiplicity). Pre-registered, R10-checked.
+- `E2_signals.md`: pre-registration only (H-BAL); results pending at the time of writing.
+
 **R7 tests in this session** (`scratchpad/r7_tools/`, exploratory)
 - `r7_mtf.py` → `out_r7_mtf.txt` (R7-T2: MTF agreement and leak magnitude).
+- `r7_mtf_boot.py` → `out_r7_mtf_boot.txt` (R7-T2b: week-block bootstrap CIs for T2; BTC 1H 2019-2025 replication). Run with a Python that has numpy and pandas (`venv_E3_dol_hypotheses`).
 - `r7_mtf_corr.py` → `out_r7_mtf_corr.txt` (R7-T3: correlation of D/4H/1H states, n_eff, state-change rates).
 - `out_r7_sessions.txt` (session-split check).
-- Data: `brief/study/amt_data/cme/{ES,NQ,YM,RTY,CL}/*_1h_*.csv`.
+- Data: `brief/study/amt_data/cme/{ES,NQ,YM,RTY,CL}/*_1h_*.csv`; `brief/study/classic_tools/btc_1h.csv` (T2b).
 
 **Code**
 - `brief/baseline_v2.pine` (frozen DOL Engine v2): 20-37, 58-82, 447-482, 506-516, 564-566, 700-796, 807-833, 915-1017, 1172-1190.

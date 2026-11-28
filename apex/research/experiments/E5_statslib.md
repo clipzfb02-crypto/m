@@ -5,7 +5,7 @@ Role: R5 quant / validation library engineer. Key: `E5_statslib`.
 Deliverables:
 - `apex/validation/python/apexstats.py`: the library.
 - `apex/validation/python/test_apexstats.py`: the unit tests.
-- `apex/validation/python/experiments/E5_statslib/`: the real-data smoke test and the test runner. Outputs go to `out/`, which is git-ignored.
+- `apex/validation/python/experiments/E5_statslib/`: the real-data smoke test (`smoke_real_data.py`) and one exploratory script (`explore_block_size.py`). Outputs go to `out/`, which is git-ignored.
 
 Status of this document: **COMPLETE.**
 - Sections 1.1-1.5 were written before any code was run.
@@ -37,7 +37,7 @@ Resume history:
 ### 1.1 What is being tested
 The object under test is the library itself. Each hypothesis has the form "function F reproduces a known value, closed form or reference implementation within tolerance τ" or "procedure P has nominal frequency properties on synthetic data with a known truth". Pass and fail are decided only by the criteria below.
 
-### 1.2 Reference sources (verified this session)
+### 1.2 Reference sources (verified in the second attempt's session; DSR and PBO re-checked in this session, section 5)
 - **Deflated Sharpe Ratio:** Bailey & López de Prado (2014), primary PDF read this session from davidhbailey.com/dhbpapers/deflated-sharpe.pdf.
   - Eq. (1): E[max SR̂_n] ≈ E[SR̂_n] + √V[SR̂_n]·((1−γ)Z⁻¹[1−1/N] + γZ⁻¹[1−1/(N·e)]).
   - Eq. (2): DSR = Z[(SR̂ − SR̂₀)√(T−1) / √(1 − γ̂₃SR̂ + (γ̂₄−1)/4·SR̂²)].
@@ -173,3 +173,410 @@ New tests (pass criteria fixed now; seeds in the test file):
 Variants: T22h and T10b are the regression tests for F1-F3, and the other ten are the new direct tests (T27-T36). Each is run once with the criteria above. Any failure is reported, as in section 1.3.
 
 ---
+
+## 2. Unit-test results
+
+### 2.1 Run history
+All runs used `nice -n 10` and the venv `$SP/venv_E5_statslib`: Python 3.13, numpy 2.5.5, pandas 3.1.1, scipy 1.18.1, statsmodels 0.15.0, arch 9.0.0, pytest 9.2.0.
+
+| Run | When (UTC) | Code | Result | Notes |
+|---|---|---|---|---|
+| 1 | 2026-11-28 ~06:32 | T1-T26 as first written | **40 passed, 2 FAILED (T8, T9)** | The pytest log was not kept. The count comes from `out/test_values_run1.json`, which lacks exactly T8 and T9 (each test records its values after its asserts), and from the comments in the test file. Both failures were bugs in the test code, not the library (section 6.2). |
+| 2 | ~06:33-06:37 | T8/T9 test code fixed; library unchanged for every other test (all 40 other recorded values identical to run 1) | **42/42 passed** | `out/pytest_run2.txt`, `out/pytest_final.txt`; sha256 apexstats.py `af60056a…`, test file `bcbfd9c0…` |
+| 3 | ~20:17 (this session) | unchanged (same hashes) | **42/42 passed** | `out/pytest_run3_verify_unchanged.txt`. `test_values.json` is byte-identical to run 2. |
+| 4 | ~20:35 | F1-F3 fixed; 12 tests added (section 1.6) | **54/54 passed** | `out/pytest_run4.txt`; sha256 apexstats.py `bf02d891…`, test file `0f3495b0…`. All 39 T1-T26 value records are byte-identical to run 2. The new tests passed on their first run. |
+
+Reproduce:
+```
+cd apex/validation/python && nice -n 10 $SP/venv_E5_statslib/bin/python -m pytest -q test_apexstats.py
+```
+It takes about 30-90 s, depending on load. Measured values go to `experiments/E5_statslib/out/test_values.json`.
+
+### 2.2 Pre-registered tests T1-T26 (values from run 4, identical to runs 2 and 3)
+For Monte Carlo rates the Wilson 95% CI over replications is shown in brackets. It states the MC noise of the check itself.
+
+| ID | Criterion | Measured | Verdict |
+|---|---|---|---|
+| T1 | max abs diff vs statsmodels ≤ 1e-12 | 2.2e-16 over 3,588 (k, n, α) cases | PASS |
+| T1b | exact coverage at n = 20, p = 0.97 within 0.001 of 0.979 | 0.978992. Other cells: (20, 0.9) 0.9568; (50, 0.97) 0.9372; (100, 0.5) 0.9431; (30, 0.1) 0.9742 | PASS |
+| T1c | deff interval = Wilson on (k/deff, n/deff) | identical; n = 0 gives NaN | PASS |
+| T2 | stationary mean block within 3% of 10; circular contiguous; block 1 iid | mean block 9.923 (−0.8%); contiguous; continuation fraction 0.00105 (iid expectation 0.00100) | PASS |
+| T3 | AR(1) φ = 0.5, n = 500: stationary and circular coverage in [0.88, 0.97]; iid ≤ 0.85 | stationary 0.9175 [0.886, 0.941]; circular 0.9225 [0.892, 0.945]; iid 0.7375 [0.692, 0.778] (theory ≈ 0.74). Median automatic block 8.40 | PASS (block coverage is ≈ 3 pp below nominal: section 7) |
+| T4 | Sharpe CI coverage in [0.85, 0.97] | 0.930 [0.886, 0.958] (200 replications) | PASS |
+| T5 | optimal block length vs `arch`, rel diff ≤ 1e-6 | 4.8e-16 over 12 cases (φ 0-0.9, n 200-5000); e.g. φ = 0.9, n = 5000: SB 101.92, CB 116.67 in both | PASS |
+| T6 | NW LRV vs statsmodels HAC, rel ≤ 1e-10 | 1.5e-15 (lags 0-10) | PASS |
+| T7a | DM closed form ≤ 1e-12 | −1.661892004791959 vs −1.6618920047919588 | PASS |
+| T7b | DM size h = 1, T = 250, in [0.035, 0.065] | 0.0505 [0.042, 0.061] (default lags = 4) | PASS |
+| T7c | DM power > 0.80 | 0.984 [0.969, 0.992] | PASS |
+| T7d | h = 5, MA(4) d: uniform + HLN size in [0.03, 0.09]; Bartlett reported only | uniform + HLN 0.0525 [0.044, 0.063], 0 fallbacks. Bartlett default lags (5): **0.102** [0.090, 0.116]. Bartlett lags 4h = 20: 0.070 [0.060, 0.082] | PASS (the Bartlett over-size is documented in the docstring and section 7) |
+| T8 | identity residual ≤ 1e-12; special cases exact to 1e-12 | residual 2.8e-17 (uniform and quantile bins); unique-bin Murphy residual 0; perfect and climatology cases exact | PASS (run 2; run 1 failed on a test bug, section 6.2) |
+| T8b | calibrated n = 1e5: REL ≤ 0.001, ECE ≤ 0.01 | REL 1.39e-5, ECE 0.00282; calibration slope 1.005, intercept −0.0022 | PASS |
+| T9 | log loss: ln 2; direct formula; clipping | exact (1e-12) | PASS (run 2; run 1 failed on a test bug) |
+| T10 | bin counts sum to n; per-bin Wilson = `wilson_ci` | 10 bins, 2000 rows; exact | PASS |
+| T11 | hand 2-bin ECE | ECE 0.2, MCE 0.2 | PASS |
+| T12 | hand confusion matrix; NaN precision with no positives | exact | PASS |
+| T13 | calibration slope vs statsmodels Logit ≤ 1e-6 | coef diff 1.1e-16, SE diff 3.5e-18 | PASS |
+| T14 | PSR closed form ≤ 1e-12; P(PSR(0) > 0.95) under the null in [0.04, 0.06] | diff 0; 0.0519 [0.049, 0.055] (lower tail 0.0487) | PASS |
+| T15 | paper example: SR̂₀ within 5e-5 of 0.1132; DSR within 5e-4 of 0.9004, 0.9505, 0.9505 | SR̂₀ 0.113172 (annualised 1.7894); DSR 0.900397 (N = 100), 0.950502 (N = 46), 0.950491 (N = 88, normal). Plugging the paper's rounded 0.1132 gives 0.900257 | PASS |
+| T16 | E[max SR] formula vs MC, rel < 5% | N = 10: 1.47%; N = 100: 0.97%; N = 1000: 0.70% | PASS |
+| T16b | vs the exact order statistic: < 3% (N = 10), < 1% (N = 100, 1000) | 2.33%, 0.92%, 0.42%. The formula overstates E[max] at small N, which makes the DSR conservative | PASS (N = 100 is close to its 1% bound) |
+| T17 | N̂ for ρ̄ = 0, 1, 0.5 | 10, 1, 5.5 | PASS |
+| T18 | PSR(MinTRL) = 1 − α ≤ 1e-9 | MinTRL 287.79 for SR 0.1, skew −0.5, kurtosis 5; PSR = 0.95 | PASS |
+| T18b | (not in the pre-registered table: an unregistered "it runs" sanity check added with run 1) | DSR of the best of 20 pure-noise strategies 0.366, N̂ 19.99 | runs |
+| T19a | CSCV vs brute force, logits ≤ 1e-9, same PBO (purge 0 and 2) | max logit diff 0; PBO identical; callable metric identical | PASS |
+| T19b | pure noise N = 50, T = 1600, S = 16 (12,870 splits), 20 seeds: mean PBO in [0.35, 0.65] | mean 0.540 (sd 0.137, min 0.364, max 0.810) | PASS |
+| T19c | one skilled strategy: PBO ≤ 0.05 | PBO 0.000, P(OOS loss) 0.000; degradation slope −0.9995 (see section 7) | PASS |
+| T20 | Holm/BH/BY vs statsmodels: adj p ≤ 1e-12, same reject sets | 2.2e-16; 0 mismatches over 150 comparisons | PASS |
+| T20b | global null m = 20: Holm FWER and BH FDR in [0.03, 0.065] | Holm 0.0455 [0.040, 0.052]; BH 0.0473 [0.041, 0.054] | PASS |
+| T21 | splitters: no train/test label overlap; embargo; k-fold coverage | 7 walk-forward folds, train 290 = 300 − H after purge; k-fold exact cover; random t1 purge exact | PASS |
+| T22 | backtest hand cases: fills, costs, stop-first, gaps, horizon, forced, busy/last bar, equity, no lookahead | all exact. NQ BASE round trip 3.652 ticks = $18.26; ES 2.4608 ticks = $30.76. 19 trades unchanged by perturbing bars ≥ 250 | PASS (5 test functions) |
+| T23 | first passage: hand cases, and brute force n = 3000, H = 20 | 0 mismatches over 6,000 labels | PASS |
+| T24 | excursion = first passage; random walk vs Siegmund within 0.02 (n = 1e6, H = 50) | equality exact. abs diff at b/(σ√H) = 0.5, 1, 1.5, 2: 0.0015, 0.0003, 0.0011, 0.0001 | PASS |
+| T25 (amended, 1.5) | distances exact; labels = first passage; MAD ≤ 0.01 at 4000 draws; abs bias ≤ 0.005 at 400 draws | exact; exact; MAD 0.0063; bias −0.0026 | PASS. **The original wording (MAD ≤ 0.01 at 400 draws) would have FAILED: measured 0.0187** (section 6.1) |
+| T26 | Wilder ATR vs a loop ≤ 1e-9 | 0 | PASS |
+
+### 2.3 Post-resume tests (section 1.6), run 4, first and only run
+
+| ID | Criterion | Measured | Verdict |
+|---|---|---|---|
+| T22h | F1/F2 regression: exit at the entry open, gross 0, market + limit cost, MFE = MAE = 0 | long and short both exit at 100.0, cost 0.6005 pt (= 0.4565 + 0.144); excursions 0; the absolute-stop case also has zero excursions | PASS |
+| T10b | F3 regression: constant p, quantile bins | 1 bin; residual −5.6e-17 | PASS |
+| T27 | exact binomial p-values | 0.34375, 0.171875, 0.9453125 (exact) | PASS |
+| T28 | moving-block indices contiguous, no wrap | contiguous; max index 999 | PASS |
+| T29 | (a) p = 1 at mu0 = mean; (b) size in [0.02, 0.11], iid ≥ 0.15 | (a) 1.0. (b) stationary **0.100** [0.074, 0.133]; iid 0.2825 [0.241, 0.329] (theory ≈ 0.26) | PASS, but stationary sits near its upper bound: the test is anti-conservative here (sections 2.4 and 7) |
+| T30 | HAC t identity; vs statsmodels | identity exact; rel diff 6.0e-16 | PASS |
+| T31 | Andrews identity; within ±2 of the population lag 29 | 30 = manual 30 (sample ρ 0.5104) | PASS |
+| T32 | BSS = 0 vs itself; 1 if perfect; = (RES − REL)/UNC vs climatology | 0.21043611569250 vs 0.21043611569250 (diff 3.6e-16) | PASS |
+| T33 | `sharpe_se` vs MC SD of SR̂ (20,000 replications, T = 1000), rel < 3% | normal: 0.031718 vs 0.031709 (0.03%); Exp(1) skew 2 / kurtosis 9: 0.028650 vs 0.028866 (0.75%) | PASS |
+| T34 | PSR identity; normal sample moments | identity exact; skew −0.0032, raw kurtosis 2.9933 | PASS |
+| T35 | max drawdown and trade summary by hand | 4, 2, 0; win 0.5, profit factor 5/3, MDD $40 | PASS |
+| T36 | `backtest_df` = `backtest` | 22 identical trades; timestamps correct | PASS |
+
+### 2.4 EXPLORATORY (not pre-registered): block length vs bootstrap size and coverage
+Script: `experiments/E5_statslib/explore_block_size.py`, output in `out/explore_block_size.json`.
+- Design: AR(1) mean-zero series, 400 replications per cell, B = 499, seed 5150.
+- Variants: 7 cells, all reported.
+- "size" is the rejection rate of the centred bootstrap mean test at 5%. "coverage" is for the 95% percentile CI.
+
+| n | φ | block = automatic × | median block | size [Wilson] | coverage [Wilson] |
+|---|---|---|---|---|---|
+| 500 | 0 (control) | 1 | 1.2 | 0.0675 [0.047, 0.096] | 0.9325 [0.904, 0.953] |
+| 500 | 0.5 | 1 | 8.3 | 0.0875 [0.064, 0.119] | 0.8975 [0.864, 0.924] |
+| 500 | 0.5 | 2 | 16.4 | 0.0850 [0.061, 0.116] | 0.9150 [0.884, 0.939] |
+| 500 | 0.5 | 3 | 25.3 | 0.0725 [0.051, 0.102] | 0.9150 [0.884, 0.939] |
+| 2000 | 0.5 | 1 | 14.3 | 0.0700 [0.049, 0.099] | 0.9325 [0.904, 0.953] |
+| 2000 | 0.5 | 2 | 28.6 | 0.0475 [0.031, 0.073] | 0.9450 [0.918, 0.963] |
+| 2000 | 0.5 | 3 | 43.0 | 0.0600 [0.041, 0.088] | 0.9375 [0.909, 0.957] |
+
+Reading:
+- At n = 500 the dependent bootstrap rejects 7-10% of the time at nominal 5%. T29 (0.100) and this table's 0.0875 agree within MC noise.
+- The error shrinks at n = 2000.
+- Longer blocks look slightly better, but every pairwise difference lies inside the overlapping Wilson intervals. This is guidance, not a validated rule (section 7).
+
+## 3. Real-data smoke test (pre-registered S1-S3)
+Script: `experiments/E5_statslib/smoke_real_data.py`. Smoke run 1 was ~06:35 UTC (previous session). Run 2 used the post-F1-F3 code (this session), and its `out/smoke_results.json` is **byte-identical** to run 1.
+
+Data:
+- `NQ_1h_20250321_20260415.csv` (6,271 bars) and `ES_1h_20250321_20260415.csv` (6,270 bars), 2025-03-21 17:00 to 2026-04-15 22:00. The columns are `datetime, open, high, low, close, volume`.
+- I re-checked the timestamps this session:
+  - they are naive UTC and bar-open labelled;
+  - the CME maintenance hour is missing at 21:00 UTC in summer (Mon-Thu, Jun-Aug) and at 22:00 UTC in winter (Dec-Feb), which is consistent with 17:00-18:00 ET.
+- The four roll bars were each found exactly once, at indices 1242, 2613, 4309 and 5747.
+- Roll-bar open minus previous close: NQ +236.0, +247.25, +260.75, +164.75 pts; ES +5.25, +57.25, +56.5, +34.5 pts. These include the weekend gap, because every roll bar is a Sunday session open.
+- GC is not used.
+
+**S1, null engine check (PASS for both):**
+- 10% random entries, ±1, H = 10, one position at a time.
+- Force-exit at the close before each roll; entries are blocked on those bars.
+
+| | trades | skipped (busy / last bar) | exits (horizon / forced / end) | mean gross pts [95% stationary bootstrap] | mean net pts [95%] | win rate [Wilson] |
+|---|---|---|---|---|---|---|
+| NQ | 329 | 285 / 0 | 324 / 4 / 1 | +0.901 [−21.49, +25.19] (auto block 1.6) | −0.012 [−22.87, +22.79] | 0.505 [0.451, 0.558] |
+| ES | 329 | 284 / 1 | 324 / 4 / 1 | −0.230 [−5.62, +5.47] (auto block 11.7) | −0.845 [−6.10, +4.97] | 0.508 [0.454, 0.561] |
+
+Both gross CIs contain 0, as they must for random entries. Mean net = mean gross − round-trip cost exactly (NQ 0.913 pt, ES 0.6152 pt), because every exit here is a market exit.
+
+**S2, accounting invariants (PASS for both):**
+- every entry equals open[signal + 1];
+- every trade's cost equals the BASE round trip (NQ 3.652 ticks = $18.26; ES 2.4608 ticks = $30.76) to 1e-12;
+- Σ net USD = final equity to 1e-6;
+- 0 trades span a roll bar.
+
+**S3, descriptive distance-matched base rates (no hypothesis).**
+- p₀(d) = P(a level at close ± d·ATR14(t) is reached within H bars).
+- Eligible bars exclude any window containing a roll bar, and the 42 bars after each roll (ATR contamination).
+- The bootstrap is stationary with mean block 2H, B = 1000.
+- deff = (bootstrap SE / iid SE)².
+
+| sym | side | H | d (ATR) | n | p₀ | Wilson (iid) | bootstrap 95% | deff |
+|---|---|---|---|---|---|---|---|---|
+| NQ | buy | 20 | 0.5 | 5990 | 0.8826 | [0.8742, 0.8905] | [0.8644, 0.8985] | 4.4 |
+| NQ | buy | 20 | 1 | 5990 | 0.7629 | [0.7520, 0.7735] | [0.7337, 0.7958] | 8.0 |
+| NQ | buy | 20 | 2 | 5990 | 0.5294 | [0.5167, 0.5420] | [0.4902, 0.5696] | 10.8 |
+| NQ | buy | 20 | 3 | 5990 | 0.3549 | [0.3429, 0.3671] | [0.3169, 0.3953] | 10.2 |
+| NQ | sell | 20 | 0.5 | 5990 | 0.8561 | [0.8470, 0.8648] | [0.8320, 0.8786] | 6.3 |
+| NQ | sell | 20 | 1 | 5990 | 0.7331 | [0.7217, 0.7441] | [0.6982, 0.7638] | 8.8 |
+| NQ | sell | 20 | 2 | 5990 | 0.5366 | [0.5239, 0.5492] | [0.4950, 0.5763] | 10.3 |
+| NQ | sell | 20 | 3 | 5990 | 0.3793 | [0.3671, 0.3917] | [0.3384, 0.4154] | 9.9 |
+| NQ | buy | 60 | 0.5 | 5790 | 0.9516 | [0.9458, 0.9569] | [0.9361, 0.9663] | 8.1 |
+| NQ | buy | 60 | 1 | 5790 | 0.8886 | [0.8802, 0.8964] | [0.8597, 0.9161] | 12.8 |
+| NQ | buy | 60 | 2 | 5790 | 0.7575 | [0.7463, 0.7684] | [0.7019, 0.8102] | 25.1 |
+| NQ | buy | 60 | 3 | 5790 | 0.6390 | [0.6266, 0.6513] | [0.5734, 0.7047] | 27.9 |
+| NQ | sell | 60 | 0.5 | 5790 | 0.9164 | [0.9090, 0.9233] | [0.8971, 0.9333] | 6.6 |
+| NQ | sell | 60 | 1 | 5790 | 0.8454 | [0.8359, 0.8545] | [0.8173, 0.8734] | 9.7 |
+| NQ | sell | 60 | 2 | 5790 | 0.7152 | [0.7034, 0.7267] | [0.6756, 0.7620] | 14.3 |
+| NQ | sell | 60 | 3 | 5790 | 0.6026 | [0.5899, 0.6151] | [0.5471, 0.6556] | 18.7 |
+| ES | buy | 20 | 0.5 | 5989 | 0.8870 | [0.8787, 0.8947] | [0.8703, 0.9037] | 4.5 |
+| ES | buy | 20 | 1 | 5989 | 0.7656 | [0.7547, 0.7761] | [0.7338, 0.7935] | 8.1 |
+| ES | buy | 20 | 2 | 5989 | 0.5291 | [0.5165, 0.5418] | [0.4891, 0.5670] | 9.8 |
+| ES | buy | 20 | 3 | 5989 | 0.3390 | [0.3271, 0.3510] | [0.3047, 0.3732] | 8.2 |
+| ES | sell | 20 | 0.5 | 5989 | 0.8542 | [0.8451, 0.8629] | [0.8334, 0.8738] | 5.4 |
+| ES | sell | 20 | 1 | 5989 | 0.7273 | [0.7159, 0.7385] | [0.6919, 0.7597] | 9.0 |
+| ES | sell | 20 | 2 | 5989 | 0.5218 | [0.5091, 0.5344] | [0.4817, 0.5625] | 10.4 |
+| ES | sell | 20 | 3 | 5989 | 0.3693 | [0.3572, 0.3816] | [0.3299, 0.4089] | 10.7 |
+| ES | buy | 60 | 0.5 | 5789 | 0.9482 | [0.9422, 0.9536] | [0.9323, 0.9637] | 7.9 |
+| ES | buy | 60 | 1 | 5789 | 0.8865 | [0.8781, 0.8944] | [0.8575, 0.9143] | 12.1 |
+| ES | buy | 60 | 2 | 5789 | 0.7630 | [0.7519, 0.7738] | [0.7134, 0.8103] | 20.0 |
+| ES | buy | 60 | 3 | 5789 | 0.6357 | [0.6232, 0.6480] | [0.5695, 0.6955] | 26.8 |
+| ES | sell | 60 | 0.5 | 5789 | 0.9174 | [0.9101, 0.9242] | [0.9003, 0.9328] | 5.6 |
+| ES | sell | 60 | 1 | 5789 | 0.8414 | [0.8318, 0.8506] | [0.8126, 0.8722] | 9.3 |
+| ES | sell | 60 | 2 | 5789 | 0.7072 | [0.6953, 0.7188] | [0.6604, 0.7558] | 16.3 |
+| ES | sell | 60 | 3 | 5789 | 0.5830 | [0.5702, 0.5956] | [0.5210, 0.6449] | 23.0 |
+
+What S3 means for other experiments:
+- **(i) Baselines are large.** Any level 1 ATR away on 1h NQ/ES is reached within 20 bars about 73-77% of the time, and within 60 bars about 84-89% of the time. A raw "DOL level hit rate" means nothing until it is compared with the distance-matched p₀(d) (`distance_matched_random_levels`, `hit_rate_by_distance`).
+- **(ii) Overlapping windows inflate the variance a lot.** deff is 4-28, so iid Wilson intervals are 2-5× too narrow. Use `wilson_ci(deff=...)` or the bootstrap columns.
+- **(iii) Buy-side rates exceed sell-side rates at H = 60 for d ≥ 1.** This reflects the sample's upward drift (one year, one regime). The baseline must therefore be side-specific and fitted on the training window only.
+
+## 4. API documentation (`apex/validation/python/apexstats.py`)
+The library depends only on numpy, pandas and scipy. It has about 1,710 lines and 57 public names (`__all__`). Every function has a docstring with its formula. Import it with:
+```python
+import sys; sys.path.insert(0, "apex/validation/python"); import apexstats as ax
+```
+
+### 4.1 Conventions (they apply to every function)
+- **Arrays:** time-ordered, oldest first; index t is a bar.
+- **Decisions and fills:** a decision at bar t uses data ≤ t (bar t's close is known). Fills are at `open[t+1]` or later.
+- **Sharpe ratios** are per observation unless `periods_per_year` is given. Pass `T` in the same units.
+- **Moments:** kurtosis is RAW (normal = 3), as in Bailey & López de Prado. Skewness and kurtosis use the biased moment estimators.
+- **Randomness:** every random function takes `rng` (a seed or a `numpy.random.Generator`), so runs are reproducible.
+- **NaN handling:** non-finite rows are dropped in the scoring and bootstrap helpers. `bootstrap_mean_ci` drops NaNs before resampling, which breaks contiguity where they sit, so prefer arrays without NaNs.
+
+### 4.2 Functions
+
+**1. Proportions**
+- `wilson_ci(k, n, alpha=0.05, deff=1.0) -> (lo, hi)`: the Wilson score interval. It is vectorised and returns NaN where n = 0. `deff` > 1 applies the Kish effective-n correction (k/deff, n/deff) for overlapping or clustered samples.
+- `binomial_test(k, n, p0, alternative)`: the exact binomial p-value (scipy).
+
+**2. Bootstrap**
+- Index generators, each returning an (n_boot × n) matrix:
+  - `stationary_bootstrap_indices(n, mean_block, n_boot, rng)`: Politis-Romano, geometric blocks, circular;
+  - `circular_block_bootstrap_indices(n, block, n_boot, rng)`;
+  - `moving_block_bootstrap_indices(n, block, n_boot, rng)`: no wrap;
+  - `bootstrap_indices(n, n_boot, method, block, rng)`: dispatches on method 'stationary' | 'circular' | 'moving' | 'iid'.
+- `optimal_block_length(x) -> {'stationary', 'circular', 'M', 'm_hat'}`: Politis-White (2004) with the Patton-Politis-White (2009) correction. It is identical to `arch` to 5e-16 (T5).
+- `block_bootstrap(data, statistic='mean'|'sharpe'|callable, n_boot=2000, method='stationary', block=None, alpha=0.05, ci='percentile'|'basic'|'normal', rng=None, vectorized=False) -> BootstrapResult`:
+  - It works for any statistic.
+  - 2-D data resamples rows jointly, which keeps forecast/outcome pairs aligned.
+  - `block=None` chooses the block automatically from column 0.
+  - The result has fields `estimate, se, ci_low, ci_high, distribution, block, method, …` and `.as_dict()`.
+  - The work is chunked to cap memory.
+- `bootstrap_mean_ci`, `bootstrap_sharpe_ci`: convenience wrappers.
+- `bootstrap_mean_test(x, mu0, n_boot, method, block, alternative) -> {mean, p_value, se, block, n}`: the centred-distribution bootstrap test. The p-value is (1 + count)/(B + 1).
+
+**3. HAC and forecast comparison**
+- `autocovariances(x, max_lag)`: the biased, full-sample autocovariances.
+- Lag rules: `nw_lags(n)` is ⌊4(n/100)^{2/9}⌋; `andrews_lags(x)` is the AR(1) plug-in for the Bartlett kernel.
+- `newey_west_lrv(x, lags=None|'nw94'|'andrews'|int, kernel='bartlett'|'uniform')`: the long-run variance Ω; Var(mean) ≈ Ω/n. It matches statsmodels HAC to 1.5e-15 (T6).
+- `hac_mean_test(x, mu0, lags, kernel) -> {mean, se, t, p_value, n, lrv}`.
+- `diebold_mariano(e1, e2, h=1, loss='squared'|'absolute'|'none'|callable, lags=None, kernel='bartlett', hln=True, alternative) -> {stat, p_value, mean_d, lrv, lags, n, kernel_used, fallback, hln}`:
+  - `loss='none'` takes per-row losses directly (e.g. Brier or log-loss contributions of two forecasters).
+  - The HLN small-sample correction comes with t(T−1) p-values.
+  - **For h > 1 use `kernel='uniform'`** (section 7). A negative uniform variance falls back to Bartlett and is flagged.
+
+**4. Probability scoring**
+- `brier_score(p, y)`, `log_loss(p, y, eps=1e-15)`.
+- `brier_skill_score(p, y, p_ref)`: `p_ref` is a scalar (climatology) or per row (e.g. a distance-matched p₀).
+- `brier_decomposition(p, y, bins=10, strategy='uniform'|'quantile'|'unique') -> {brier, reliability, resolution, uncertainty, wbv, wbc, identity_residual, base_rate, n, n_bins_used}`:
+  - It is the Murphy decomposition with the Stephenson-Coelho-Jolliffe within-bin terms, so the identity BS = REL − RES + UNC + WBV − 2·WBC is exact.
+  - With `'unique'`, the classic three-term form is exact.
+- `reliability_table(p, y, bins, strategy, alpha) -> DataFrame[bin, p_lo, p_hi, n, mean_p, obs_rate, ci_lo, ci_hi, gap]`: the reliability curve with per-bin Wilson CIs. These are iid, so widen them for overlapping labels.
+- `expected_calibration_error(p, y, bins, strategy) -> {ece, mce, …}`: always report the binning with it.
+- `calibration_slope(p, y) -> {intercept, slope, se_*}`: logistic recalibration on logit(p). Perfect calibration has intercept 0 and slope 1; slope < 1 means over-confident.
+
+**5. Classification**
+- `confusion_metrics(y_true, y_pred, alpha) -> {tp, fp, tn, fn, precision, recall, fpr, specificity, npv, f1, accuracy, prevalence, precision_ci, recall_ci, fpr_ci}`. Zero denominators give NaN.
+
+**6. Sharpe family**
+- Basics: `sample_skew_kurt(r) -> (skew, raw kurt)`; `sharpe_ratio(r, periods_per_year=None)`.
+- `sharpe_se(sr, T, skew, kurt)`: the non-normal iid asymptotic SE (Mertens; Bailey-LdP). It matches MC to 0.03% for normal returns and 0.75% for skew 2 / kurtosis 9 (T33).
+- PSR: `probabilistic_sharpe_ratio(sr, T, skew, kurt, sr_benchmark)` and `psr_from_returns(r, sr_benchmark)`.
+- `expected_max_sharpe(n_trials, var_sr, mean_sr=0)`: Bailey-LdP 2014 eq. (1).
+- `deflated_sharpe_ratio(sr, T, n_trials, var_sr, skew, kurt, mean_sr=0) -> {dsr, sr0, z, …}`: eq. (2). It reproduces the paper's 0.9004 / 0.9505 / 0.9505 (T15).
+- `deflated_sharpe_from_trials(R, n_trials=None)`:
+  - It takes a T × N matrix of trial returns and computes the DSR of the best column.
+  - V[SR] is the cross-sectional variance of the column SRs.
+  - N defaults to N̂ = ρ̄ + (1 − ρ̄)M.
+- `effective_number_of_trials(corr=None, returns=None) -> {n_eff, rho_bar, M}`.
+- `min_track_record_length(sr, sr_benchmark, skew, kurt, alpha)`.
+
+**7. Backtest overfitting**
+- `pbo_cscv(M, n_blocks=16, metric='sharpe'|'mean'|'sum'|callable, purge=0) -> {pbo, logits, is_best, oos_of_best, slope, intercept, prob_oos_loss, n_combinations, …}`:
+  - It runs CSCV (Bailey et al. 2017) on a T × N matrix of per-period P&L of N configurations.
+  - `purge` trims training rows next to test blocks; use ≥ H for H-bar labels.
+  - The vectorised path equals a brute-force implementation exactly (T19a).
+
+**8. Multiple testing**
+- `holm(pvals, alpha) -> (reject, p_adj)`.
+- `benjamini_hochberg(pvals, q, method='bh'|'by') -> (reject, p_adj)`.
+- Both ignore NaNs and match statsmodels exactly (T20).
+
+**9. Splitting**
+- `walk_forward_splits(n, train_size, test_size, step=None, horizon=0, embargo=0, anchored=False, start=0, t1=None, drop_incomplete=True) -> [Fold(fold, train, test)]`.
+- `purged_kfold_splits(n, n_splits, horizon, embargo, t1)`.
+- `purge_embargo(train_idx, test_idx, t1, embargo)`.
+- Each label window is [i, t1_i] with t1 = i + horizon by default. Any train sample whose window intersects the test label span is purged. The embargo drops train samples just after a test segment.
+
+**10. Backtest engine**
+- `InstrumentSpec(symbol, tick_size, tick_value, commission_per_side, spread_ticks_rt, slippage_ticks_per_side, fee_pct_per_side, spread_pct_rt, slip_pct_per_side)`:
+  - Methods: `.point_value`, `.side_cost(price, 'market'|'limit')`, `.round_trip_cost()`.
+  - Market fill cost = half the spread + slippage + commission + fee. Limit fill cost = commission + fee.
+- `SPECS`: the E12 BASE scenario for ES, MES, NQ, MNQ, YM, RTY, GC, CL and BTC (spot, % model). NQ is 3.652 ticks round trip ($18.26) and ES is 2.4608 ticks ($30.76).
+- `cost_scenario(spec, 'low'|'base'|'stress')`.
+- `backtest(open_, high, low, close, signal, spec, horizon=None, stop_price=None, target_price=None, stop_dist=None, target_dist=None, same_bar='stop_first', entry_blocked=None, force_exit=None, contracts=1.0, index=None) -> BacktestResult(trades, equity, position, skipped, spec)`:
+  - Timing and positions:
+    - `signal[t]` ∈ {−1, 0, +1} is decided at t's close. Entry is a market order at `open[t+1]`.
+    - One position at a time. Busy and last-bar signals are counted, not executed.
+  - Stops and targets:
+    - Levels are absolute or given as distances from the actual fill.
+    - Same-bar ambiguity is resolved stop-first by default.
+    - A gap through the stop fills at the open (worse). A gap through the target fills at the open (better).
+    - An absolute stop or target already crossed at the entry open exits at that open (F1).
+  - Horizon and forced exits:
+    - The horizon exit is at `open[e+H]`.
+    - `force_exit[j]` exits at close[j] (rolls, session ends); entries are blocked on those bars.
+  - Costs and outputs:
+    - Market cost applies on entry and on stop, horizon, forced and end exits; limit cost applies on target exits.
+    - The trade log has entry/exit bars and prices, reason, stop, target, bars held, gross/cost/net pts, net currency, risk, R multiple, MFE and MAE.
+    - Equity is net currency marked to market at every close.
+- `backtest_df(df, signal, spec, time_col='ts', **kw)`, `trade_summary(trades, equity) -> dict`, `max_drawdown(equity)`.
+
+**11. Labelling**
+- `atr(high, low, close, length=14, method='wilder'|'sma')`: the same as Pine's `ta.atr` (SMA seed, then RMA).
+- `first_passage(high, low, level, side, horizon, ref=None, censor=True) -> (hit, bars_to_hit)` and `first_passage_at(high, low, bars, levels, side, horizon, ref, censor)`:
+  - Buy-side: hit when high[t+k] ≥ level. Sell-side: hit when low[t+k] ≤ level. k runs from 1 to H, so bar t itself never counts.
+  - A level on the wrong side of `ref[t]` gives NaN.
+  - A censored (truncated, no-hit) window gives NaN. Drop these rows; never count them as 0.
+- `forward_excursion(high, low, close, horizon, scale=None) -> (up, down)`: the maximum forward excursions, optionally in scale units (e.g. ATR). A level at close + d·scale is reached iff up ≥ d.
+- `hit_rate_by_distance(high, low, close, scale, horizon, dists, side, eligible=None, alpha, n_boot=0, block=None, rng)`: the base-rate table p₀(d), with Wilson, optional bootstrap CIs and deff.
+- `distance_matched_random_levels(high, low, close, scale, event_bars, event_dists, side, horizon, n_draws=20, eligible=None, rng=None, exclude_radius=0)`:
+  - For each real event at normalised distance d_e, it draws random eligible bars and places a level at the same d_e·scale.
+  - It labels these levels with the same first-passage rule and returns long format. Average `hit` per event to get the per-event baseline probability.
+  - Restrict `eligible` to the same split, and to windows free of rolls.
+
+### 4.3 Minimal example
+```python
+a = ax.atr(h, l, c, 14)
+res = ax.backtest(o, h, l, c, sig, ax.SPECS["NQ"], horizon=20, stop_dist=2*a, target_dist=3*a, force_exit=roll_eve)
+print(res.summary())                                   # n, win rate [Wilson], mean net, PF, MDD, ...
+print(ax.bootstrap_mean_ci(res.trades.net_pts.values, rng=1).as_dict())
+hit, k = ax.first_passage(h, l, level, "buy", 60)      # real DOL levels
+base = ax.distance_matched_random_levels(h, l, c, a, ev_bars, ev_dists, "buy", 60, n_draws=200, eligible=train_mask, rng=2)
+dm = ax.diebold_mariano(loss_model, loss_base, h=60, loss="none", kernel="uniform")
+```
+
+## 5. Validated references
+
+| Reference | What the library uses | How it was checked | Status |
+|---|---|---|---|
+| Bailey & López de Prado (2014), "The Deflated Sharpe Ratio", davidhbailey.com/dhbpapers/deflated-sharpe.pdf | eq. (1) E[max SR̂], eq. (2) DSR, the numerical example, App. 3 N̂ | **Re-checked this session** by retrieving the PDF in direct-quote mode through the Firecrawl service (this session's own network blocks davidhbailey.com). The quoted text gives N = 100, V = 1/2, T = 1250, γ̂₃ = −3, γ̂₄ = 10, SR̂₀ ≈ 0.1132 "non-annualized", DSR = 0.9004, "N=46 … 0.9505" and "Normal returns … 0.9505 after N=88", plus eqs. (1)-(2) as implemented. T15 reproduces all four numbers, so it is **not circular**: the targets come from the paper, not from the code. | VERIFIED |
+| Bailey, Borwein, López de Prado & Zhu (2017), "The Probability of Backtest Overfitting", davidhbailey.com/dhbpapers/backtest-prob.pdf | CSCV Alg. 2.3: S even, equal blocks, C(S, S/2) splits, ω̄_c = r̄/(N+1), λ_c = ln(ω̄/(1−ω̄)), f(λ) eq. (2.4) | **Re-checked this session** (same method). The quotes confirm each item, and also the misprint "if S = 16, we will form 12,780 combinations" (C(16, 8) = 12,870). PBO = ∫_{−∞}^{0} f(λ)dλ (counted as the share of λ_c ≤ 0) follows the previous session's reading and was not re-quoted this session. | VERIFIED (PBO integral: previous session) |
+| statsmodels 0.15.0 | Wilson CI, Holm/BH/BY, HAC OLS, Logit | reference implementation (T1, T6, T13, T20, T30) | max diff ≤ 2.2e-16 |
+| arch 9.0.0 | Politis-White / Patton-Politis-White block length | reference implementation (T5) | max rel diff 4.8e-16 |
+| Closed forms derived here | Wilson formula; exact binomial (T27); exact Wilson coverage (T1b); E[max of N iid N(0,1)] = ∫x·Nφ(x)Φ(x)^{N−1}dx (T16b); MinTRL as the inverse of PSR (T18); BSS = (RES − REL)/UNC (T32) | analytic | VERIFIED |
+| Murphy (1973) / Stephenson, Coelho & Jolliffe (2008) | BS = REL − RES + UNC + WBV − 2·WBC | Derived for this report: write p − y = (p − p̄_k) + (p̄_k − ō_k) + (ō_k − y), square and sum within bins. Two cross terms vanish, the third gives −2·WBC, and Σ_k Σ_{i∈k}(y_i − ō_k)² = UNC − RES for binary y. The identity residual is ≤ 3e-17 (T8). | VERIFIED |
+| Siegmund (1979) random-walk boundary correction | P(max_{k≤H} S_k ≥ b) ≈ 2(1 − Φ((b + 0.5826σ)/(σ√H))), with 0.5826 = −ζ(1/2)/√(2π) | checked numerically: −ζ(1/2)/√(2π) = 0.58260; Monte Carlo agreement ≤ 0.0015 (T24) | constant VERIFIED; the citation is from memory |
+| Mertens (2002) / Bailey & LdP (2012) SR standard error | (1 − γ₃SR + (γ₄−1)/4·SR²)/(T−1) | Monte Carlo (T33): 0.03% and 0.75% | formula VERIFIED by MC; the citation is from memory |
+| Diebold & Mariano (1995); Harvey, Leybourne & Newbold (1997) | DM statistic; HLN factor √((T+1−2h+h(h−1)/T)/T) with t(T−1) | closed form (T7a); size and power by MC (T7b-d) | behaviour VERIFIED by MC; citations from memory |
+| Not opened in either session (cited from memory) | Politis & Romano (1992, 1994), Politis & White (2004), PPW (2009), Newey & West (1987, 1994), Andrews (1991), Wilson (1927), Holm (1979), Benjamini & Hochberg (1995), Benjamini & Yekutieli (2001), López de Prado (2018, purging and embargo), Künsch (1989) | Each is backed by a reference implementation (statsmodels, arch), a closed form or Monte Carlo. The bibliographic details are unverified. | implementation VERIFIED; citations UNVERIFIED |
+
+## 6. Deviations, amendments and failures (all versions reported)
+
+### 6.1 Pre-run amendments (section 1.5, made before any run). The original versions are evaluated where the data allows.
+- **T25:**
+  - Original: MAD ≤ 0.01 with 400 draws. Measured **0.0187: it would have FAILED.**
+  - This is the expected binomial noise: SD ≈ 0.025 per event rate at 400 draws, so E|dev| ≈ 0.02. It is not a library error.
+  - Amended: MAD ≤ 0.01 with 4000 draws (0.0063) plus the bias check at 400 draws (−0.0026). Both PASS.
+- **T16** (1000 → 4000 replications), **T24** (n 200k → 1M) and the **S2 cost reference** (rounded → exact E12 model): the original versions were never run, so there is no original-version result to report.
+- **T16b** was added at the same time, before running.
+
+### 6.2 Run-1 failures (both in the test code; the library was unchanged)
+- **T8:** run 1 asserted WBV == 0.0 exactly with `strategy='unique'`. It failed on a 1e-29 float-summation residual. The pre-registered criterion is "exact to 1e-12", and the assertion now follows it. Measured: |WBV|, |WBC| ≤ 1e-12; Murphy residual 0.
+- **T9:** run 1 expected −ln(1e-15) for both clipped rows. In float64, 1 − (1 − 1e-15) = 9.992e-16, so the direct formula on the clipped values (the pre-registered criterion) differs from that. The expected value was corrected to the direct formula. Measured: exact.
+
+### 6.3 Post-resume code fixes (found by code review in this session, pre-registered in 1.6)
+- **F1:** an absolute target already reached at the entry open used to fill at the target price, booking a gross loss as a "target". It now exits at the open.
+- **F2:** an exit at the entry open now has MFE = MAE = 0.
+- **F3:** quantile bins with constant forecasts used to crash; they now form one bin.
+
+Impact of the fixes:
+- T1-T26 values and both smoke runs are byte-identical before and after.
+- `grep` over `apex/validation/python/experiments/` finds **no experiment that imports `apexstats`**, so no published number changes.
+
+### 6.4 Additions beyond the pre-registration
+- **T18b** (run 1): an unregistered "it runs" sanity check.
+- **Section 2.4:** an exploratory block-length study, labelled as such. Its 7 cells are all reported.
+
+### 6.5 Variant count
+- Pre-registered unit checks:
+  - T1-T26: 42 test functions, each run once with fixed tolerances. Runs 2-4 repeat identical seeds, not new variants.
+  - T22h, T10b, T27-T36: 12 tests, first run only.
+- Smoke: S1 and S2 on 2 instruments each; S3 has 32 descriptive cells (no test).
+- Exploratory: 7 cells.
+- Nothing was selected among variants, so no multiplicity correction applies.
+- Stochastic checks with interval criteria can still fail by chance. Across T3, T4, T7b-d, T14, T19b, T20b and T29, the chance of at least one spurious failure is a few percent at most. None failed.
+
+## 7. Usage guidance and known limitations (read this before using the library)
+1. **The block bootstrap is anti-conservative at moderate n.**
+   - Evidence: on AR(1) φ = 0.5 with n = 500, 95% intervals covered 0.90-0.92 (T3, section 2.4), and the bootstrap mean test rejected 0.0875-0.100 at nominal 0.05 (T29, section 2.4). At n = 2000 the results are close to nominal. A 2× block helped there (size 0.0475), but the difference is inside the MC noise.
+   - Guidance:
+     - Treat bootstrap p-values in roughly [0.02, 0.10] as borderline.
+     - Use B ≥ 1999 for any reported p-value.
+     - For overlapping H-bar labels, use a block ≥ max(automatic, 2H), as `hit_rate_by_distance` does.
+     - Never quote a single bootstrap CI as exact.
+2. **Diebold-Mariano with h > 1:** use `kernel='uniform'` (size 0.0525 at h = 5). The Bartlett default over-rejects at 0.102. Alternatively, block-bootstrap the loss differential with `bootstrap_mean_test`.
+3. **Overlapping first-passage windows:** on real NQ/ES 1h data, deff is 4-28 (S3). iid Wilson CIs on such hit rates are 2-5× too narrow. Use `wilson_ci(deff=…)` with a bootstrap-estimated deff, or the bootstrap CI.
+4. **Base rates are high and side-specific.** A 1-ATR level is reached within 20 1h bars about 73-77% of the time anyway (S3). Every DOL hit-rate claim must beat `distance_matched_random_levels` fitted on the training window only.
+5. **A single PBO value is noisy.** Pure noise gave PBO from 0.36 to 0.81 across 20 seeds (sd 0.137, T19b). Report PBO with the CSCV logit distribution, the degradation slope and P(OOS loss), and alongside DSR.
+6. **The CSCV degradation slope is mechanically negative.** With one dominant strategy it was −0.9995 (T19c): the IS and OOS halves are complements, so a higher IS mean implies a lower OOS mean for the same strategy. Do not read a negative slope alone as overfitting.
+7. **DSR inputs:**
+   - Use the number of INDEPENDENT trials (`effective_number_of_trials`) and the cross-trial V[SR̂] at the same frequency as T.
+   - With overlapping returns, use the effective T.
+   - `expected_max_sharpe` overstates the exact E[max] by 2.3% at N = 10 (T16b), which makes the DSR slightly conservative at small N.
+8. **Backtest engine limitations (by design):**
+   - It works on bars only. Intrabar order is unknown and is resolved stop-first by default.
+   - A limit target fills when the bar's range touches it, with no trade-through requirement and no queue position. This is optimistic for targets. Use `cost_scenario(..., 'stress')`, or move the target 1 tick beyond the level, to test sensitivity.
+   - No partial fills, no financing or margin, one position at a time.
+   - Rolls and session boundaries are the caller's job (`force_exit`, `entry_blocked`, `eligible`).
+9. **Labels:** censored first-passage labels are NaN. Drop them; never count them as misses. A level is only valid if it is known at bar t's close; for pivots that means from the confirmation bar, which the caller must enforce.
+10. **Not covered by this library (gaps for later work):**
+    - prediction-interval scoring (pinball loss, CRPS, Kupiec/Christoffersen coverage tests) for E1 forecast paths;
+    - the White Reality Check / Hansen SPA test;
+    - a multi-position or portfolio backtest.
+    - These are not needed for the assigned functions, but spec section 14.3 (forecast uncertainty) will need the first.
+11. **Data:**
+    - GC 1H is not used (the study found it corrupted).
+    - The data-lab loader `apexdata.py` and `data_catalog.json` did not exist at any check in this session (a filesystem-wide search at ~20:20 UTC), so the smoke test loads the raw CME CSVs.
+
+## 8. Files
+- `apex/validation/python/apexstats.py`: the library.
+- `apex/validation/python/test_apexstats.py`: 54 tests, T1-T36.
+- `apex/validation/python/experiments/E5_statslib/`:
+  - `smoke_real_data.py`: S1-S3;
+  - `explore_block_size.py`: exploratory;
+  - `.gitignore` (`out/`).
+- `apex/validation/python/experiments/E5_statslib/out/` (git-ignored):
+  - test values: `test_values.json` (current = run 4), `test_values_run1.json`, `test_values_run2.json`, `test_values_run4.json`;
+  - pytest logs: `pytest_run2.txt`, `pytest_final.txt`, `pytest_run3_verify_unchanged.txt`, `pytest_run4.txt`;
+  - smoke outputs: `smoke_results.json`, `smoke_results_run1.json`, `smoke_stdout*.txt`;
+  - exploratory outputs: `explore_block_size.json`, `explore_block_size_stdout.txt`.

@@ -3,11 +3,11 @@
 Author role: R7, multi-timeframe and intermarket specialist. Spec coverage: APEX_ULTIMATE_SPEC section 12, plus the intermarket parts of sections 13.2 (missing-data weights), 16 (news and event risk) and 21 (red team). APEX ∞ cross-reference: Module 14 (Intermarket Engine), §15 (macroeconomic and intermarket analysis) and §15.1 (news and event risk).
 
 **How to read the evidence tags**
-- **[R7-Tn]** is a test run by the R7 role in this workflow session on the study's local CME data. Scripts and raw outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r7_tools/`: `r7_corr.py` → `out_r7_corr.txt` (T1, correlation, stability, lead-lag), `r7_corr_null.py` → `out_r7_corr_null.txt` (T1b, a constant-correlation null with volatility clustering), `r7_corr_robust.py` → `out_r7_corr_robust.txt` (T1c, robust estimators). They are **exploratory**, not pre-registered. Every number is quoted here with its method, dataset and n, because the scratchpad can be cleared.
+- **[R7-Tn]** is a test run by the R7 role in this workflow session on the study's local CME data. Scripts and raw outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r7_tools/`: `r7_corr.py` → `out_r7_corr.txt` (T1, correlation, stability, lead-lag), `r7_corr_null.py` → `out_r7_corr_null.txt` (T1b, a constant-correlation null with volatility clustering), `r7_corr_robust.py` → `out_r7_corr_robust.txt` (T1c, robust estimators), `r7_corr_sup.py` → `out_r7_corr_sup.txt` (T1d, same-source 15-minute pairs including the sister pairs GC-SI, 6E-6B and micro BTC-ETH). They are **exploratory**, not pre-registered. Every number is quoted here with its method, dataset and n, because the scratchpad can be cleared.
 - **[study: key §x]** is a number from a combined study report (`brief/study/<key>.final.md`), replicated by that study's researcher B unless stated otherwise.
 - **[atlas: NN]** points to a sibling document in `apex/MARKET_KNOWLEDGE_BASE/`. Atlas 11 §3.9 (R5) already measured correlation instability on 15-minute data; R7-T1 extends it to 13 months of 1-hour data with a fairer null.
 - **[docs: file:line]** quotes the official Pine v6 manual mirror `docsrc/jabez4jc_pinescriptv6/`.
-- **[unverified]** means I could not open the source in this session and no study verified it. Web search was unavailable (credits exhausted). In particular, **no TradingView ticker below has been checked on a live chart** (tradingview.com is blocked by the proxy). Tickers are candidates; every one is a user input with a fail-soft path.
+- **[unverified]** means I could not open the source in this session and no study verified it. Web search was unavailable to the first pass of this document (credits exhausted) and was not used in the revision. In particular, **no TradingView ticker below has been checked on a live chart** (tradingview.com is blocked by the proxy). Tickers are candidates; every one is a user input with a fail-soft path.
 
 **Datasets used by R7-T1** (1-hour log returns, UTC, local CME files)
 - ES, NQ, YM, RTY 1H: 2025-03-21 → 2026-04-15 (5,993 aligned returns per pair).
@@ -15,6 +15,7 @@ Author role: R7, multi-timeframe and intermarket specialist. Spec coverage: APEX
 - GC: 15-minute bars resampled to 1H, 2026-01-20 → 2026-04-15 (1,172 aligned returns with ES). The GC 1H file is not used, because it splices contract months (study: smt_inter §1.5).
 - 6E (euro FX futures) 1H: 2026-03-08 → 2026-04-15 (607 with ES). MBT (micro bitcoin futures) 1H: 2026-02-23 → 2026-03-27 (529 with ES).
 - Returns are computed only between consecutive aligned hours (a gap of exactly 1 hour). No return spans a halt, a weekend or a missing bar.
+- **R7-T1d** uses 15-minute bars from one source (`brief/study/smt_data/cme/`, one timestamp convention for every symbol): ES, NQ, GC, SI (2026-01-20 → 04-15), 6E, 6B (2026-03-08 → 04-15), MBT and MET (micro bitcoin and micro ether futures, 2026-02-22 → 03-27). Returns only between consecutive aligned 15-minute bars.
 
 **Module map.** R5's IDs from atlas 11 (M0 DATA, M1 NORM, M2 REGIME, M3 BIAS, M4 DOL, M6 FQ, M8 CAL, M9 RISK, **M10 INTER**, MV harness) and M11 MTF from atlas 14.
 
@@ -52,10 +53,10 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 | Correlation of price levels | C | strong (against) | yes, but excluded | Trending levels give spurious values; ES-MBT levels −0.22 vs returns +0.53 [R7-T1] |
 | Rolling correlation of returns | A | strong (method) | yes | `ta.correlation` ignores `na` and reaches further back to fill the window [docs: reference/ta.md:491-509] |
 | Correlation instability | A | strong | yes | 100-bar window ρ varies 3.2-4.0× more than a constant-correlation null with volatility clustering [R7-T1b] |
-| Fisher-z confidence interval | A | strong (method) / weak as an iid CI for returns | yes | The iid CI is 4-8× too narrow for hourly returns; use a block bootstrap or the dispersion test [R7-T1] |
+| Fisher-z confidence interval | A | strong (method) / weak as an iid CI for returns | yes | The iid CI is 3.5-7.8× narrower than a block bootstrap on the long hourly samples; use a block bootstrap or the dispersion test [R7-T1] |
 | Robust correlation (Spearman, winsorised Pearson) | A | strong (method) | yes (proxy for Spearman in Pine) | ES-CL Pearson −0.27 vs Spearman −0.07: a few joint jump bars drive the Pearson value [R7-T1c] |
 | Beta / residual relative strength | A (method) / C (as a signal) | weak (null) | yes | Continuous pair residual +0.014 logit, not significant [study: smt_inter §1.11] |
-| Lead-lag at bar scale (≥ 1 min) | C | moderate (null) | yes | None beyond the noise band on CME 1H [R7-T1]; tick-scale lead-lag exists but is not tradable [study: smt_inter §1.11] |
+| Lead-lag at bar scale (≥ 1 min) | C | moderate (null) | yes | No liquid index pair beyond the band; scattered |ρ(L)| ≤ 0.11 elsewhere, none Holm-significant at 1H [R7-T1, T1d]; tick-scale lead-lag exists but is not tradable [study: smt_inter §1.11] |
 | SMT divergence as a reversal signal | C | moderate (against) | yes | 50.5% vs 50.8% reversal, n 16,258 / 16,187 [study: smt_inter §0.1] |
 | Persistent "sister-swept" state as a PoT modifier | C / A | weak | yes | Δlogit +0.078 [+0.023, +0.133], about +1.5-1.9 pp; placebo +0.014 [study: smt_inter §0.3] |
 | PSP, hidden (close) SMT, triad SMT, SMT × killzone | C | none | yes | No supporting statistics [study: smt_inter §2.5] |
@@ -108,15 +109,30 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
     Build the auto ticker from the chart's own prefix and contract suffix (`syminfo.prefix`, `syminfo.ticker`, `str.replace`), as smt_inter's corrected spec does; its finding was that a hard-coded exchange prefix for micro contracts would silently return `na` [study: smt_inter SMT-2].
   - **Request:** one unique call per reference, inheriting the chart's modifiers so sessions and roll handling match:
     ```pine
-    string tk = imOn and imSym != "" ? ticker.inherit(syminfo.tickerid, imSym) : ""
+    string imSym = imSym1 != "" ? imSym1 : autoRef   // autoRef = the asset-class default below, "" if none
+    string tk    = imOn and imSym != "" ? ticker.inherit(syminfo.tickerid, imSym) : ""
     [rH, rL, rC, rT] = request.security(tk, timeframe.period, [high[1], low[1], close[1], time[1]],
       lookahead = barmerge.lookahead_on, ignore_invalid_symbol = true)
     ```
     - `ticker.inherit()` builds a ticker "with the same modifiers as the `from_tickerid`, including session, dividend adjustment, currency conversion, non-standard chart type, back-adjustment, settlement-as-close" [docs: other_timeframes_and_data.md:1253-1258].
-    - An empty symbol requests the chart's own symbol [docs: reference/request.md:210], so a disabled module performs an inert, non-failing request.
+    - An empty symbol requests the chart's own symbol [docs: reference/request.md:210], so a disabled module performs an inert, non-failing request. The module then forces q_r = 0, so the self-request (correlation 1 with itself) never feeds a statistic.
     - `ignore_invalid_symbol = true`: "the function returns `na` values in such a case instead of raising an error" [docs: other_timeframes_and_data.md:126-130].
     - `[1]` with `lookahead_on` at the chart timeframe is listed as a safe lookahead case [docs: other_timeframes_and_data.md:200-205].
   - **Quality state** per reference r: q_r = 0 if `na`; else q_r = aligned-bar share over the last 100 bars × freshness flag (I2) × stability gate (I4). The panel shows "Reference: no data", "misaligned (61% bars aligned)" or "unstable correlation".
+  - **Graceful-degradation states** (evaluated on each confirmed bar, in this order; the first that applies wins):
+
+    | State | Condition | q_r | What the user sees | Effect on the rest of APEX |
+    |---|---|---|---|---|
+    | OFF | module disabled, or no reference (blank and no auto default) | 0 | nothing (row hidden) | none; identical to a build without M10 |
+    | NO DATA | requested values `na` (invalid symbol, not on the plan, before the reference's history starts) | 0 | "Reference: no data" | term removed; M6 notes "reference data missing" only if the user enabled it |
+    | CLOSED | reference not trading on this chart bar (I2 session rule) | 0 for this bar, state frozen | "Reference closed" | last valid state held for display, not used |
+    | MISALIGNED | aligned-bar share over the last 100 bars < 80% | 0 | "Misaligned (61% bars aligned)" | term removed |
+    | STALE / AHEAD | freshness guard fails (I2), e.g. delayed chart with a real-time reference | 0 on realtime bars | "Reference out of sync" | term removed live; history unaffected |
+    | INSUFFICIENT HISTORY | fewer than K·W aligned returns for the I4 gate | 0 | "Warming up (n/1,000)" | term removed |
+    | UNSTABLE | I4 gate fails | 0 | "Unstable correlation" | display of the current window only, labelled |
+    | OK | all checks pass | aligned share × 1 × 1 | correlation, stability, span | only the uses this document allows (display; I8 shift if enabled) |
+
+    The 80% aligned-share threshold is a judgement default, not a measured one; it only decides when the term is shown as usable.
   - **Knowable at:** the chart bar after the reference bar closes (the `[1]` read). The state is updated on confirmed bars only.
 - **Required data:** the reference symbol at the chart timeframe on the user's plan.
 - **Pine v6 availability:** feasible. Each reference is one unique `request.security` call; the cap is 40 (64 on Ultimate), with 127 tuple elements across all calls [docs: writing_scripts/limitations.md:202-306]. Budget: v2 uses 6 calls; this module adds at most 3-4 (section 5).
@@ -199,7 +215,7 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 - **Market mechanism:** correlations move with regimes. Past up-trends lowered and down-trends raised instantaneous correlations across 84 futures (Karami, Benichou, Benzaquen & Bouchaud 2019 [study-verified, smt_inter §1.5]); cross-correlations and lead-lag between stocks drifted over decades (Tóth & Kertész 2005 [study-verified]).
 - **Mathematical implementation:**
   - **Fisher transform:** z = atanh(ρ̂); under iid bivariate normal returns SE(z) ≈ 1/√(n − 3); CI = tanh(z ± 1.96/√(n − 3)).
-    - **This iid CI is far too narrow for market returns** (volatility clustering, fat tails, overlap). In R7-T1 the moving-block bootstrap (24-bar blocks, 1,000 draws) CI of the full-sample ρ was 4-8× wider: ES-YM iid [0.882, 0.893] vs block [0.836, 0.922]; ES-CL iid [−0.294, −0.238] vs block [−0.367, −0.160]. Never display the iid interval as "the" uncertainty.
+    - **This iid CI is far too narrow for market returns** (volatility clustering, fat tails, overlap). In R7-T1 the moving-block bootstrap (24-bar blocks, 1,000 draws) CI of the full-sample ρ was 3.5-7.8× wider on the six pairs with 4,300-6,000 returns (ES-YM iid [0.882, 0.893] vs block [0.836, 0.922]; ES-CL iid [−0.294, −0.238] vs block [−0.367, −0.160]), 2.4-2.5× wider on the GC pairs (about 1,170 returns), and 1.2-1.9× on the five-week 6E and MBT samples, where 24-bar blocks are few and the bootstrap itself is less reliable. The reason is that the sampling variance of ρ̂ depends on fourth moments, which volatility clustering and fat tails inflate; the 1/√(n − 3) formula assumes bivariate normality. Never display the iid interval as "the" uncertainty.
   - **Window dispersion** over K non-overlapping windows of W bars: z_k = atanh(ρ̂_k), z̄ = mean, s_z = sd.
     - Instability ratio IR = s_z·√(W − 3) (1 for a stable correlation under iid sampling) [atlas 11 §3.9].
     - Homogeneity statistic Q = (W − 3)·Σ_k (z_k − z̄)² ~ χ²(K − 1) under a constant correlation and iid sampling.
@@ -267,11 +283,12 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 - **Fails when:** a significant single lag is read as a tradable lead without multiple-testing correction, or when both lags ±1 are significant (non-synchronous trading, not leadership).
 - **Validation experiment (IM-E3):** H1: |ρ(±1)| exceeds the Holm-corrected band for at least one liquid pair at 5m/15m/1H. Sample: CME index futures, GC, CL, 6E; DXY and yields if data are obtained. Metric: ρ(L); test: Holm over pairs × lags. Pass: report only; any surviving pair becomes a gated ledger candidate, never a direct input.
 - **Existing evidence:**
-  - **[R7-T1]** 12 pairs × 4 lags = 48 tests on 1H returns. No liquid index pair exceeds the ±0.025 band (ES-NQ: −0.003 to +0.023). ES-GC shows alternating-sign values at the band edge (L−2 −0.064, L−1 +0.042, L+1 +0.066, L+2 −0.067; band ±0.057), which is noise-shaped. MBT vs ES/NQ is significant at **both** L−1 and L+1 (+0.10 to +0.11; band ±0.085): the signature of stale prices in a thin contract. About 2.4 of 48 tests are expected beyond the band by chance.
+  - **[R7-T1]** 12 pairs × 4 lags = 48 tests on 1H returns. No liquid index pair exceeds its ±1.96/√n band (ES-NQ: −0.003 to +0.023, band ±0.025). **8 of 48** values exceed the uncorrected iid band, against 2.4 expected by chance: ES-GC at L−2, L+1, L+2 (−0.064, +0.066, −0.067; band ±0.057; alternating signs), GC-CL at L−1 (−0.058; ±0.057), GC-6E at L−1 (+0.099; ±0.093), ES-MBT at L−1 (+0.103) and NQ-MBT at **both** L−1 and L+1 (+0.102, +0.112; band ±0.085). Two-sided significance at ±1 is the signature of stale prices in a thin contract (MBT), not of leadership. The largest single value, NQ-MBT L+1, has z = 2.58 (raw p ≈ 0.010), so **none survives Holm across 48 tests** (threshold p < 0.00104), and the iid band is itself too narrow for clustered returns (I4). The GC 1H series here was resampled from 15-minute bars of a different file, so a timestamp-convention mismatch could add spurious lag structure; T1d removes that doubt.
+  - **[R7-T1d]** Same-source 15-minute pairs (one timestamp convention), 6 pairs × 4 lags = 24 tests (L > 0: the first symbol leads): ES-NQ −0.031 to +0.011 (L−1 −0.031 just beyond the ±0.026 band), GC-SI +0.007 to +0.042 (L−1 +0.042, band ±0.029), 6E-6B +0.055 at L+1 (band ±0.039), MBT-MET +0.048 at L+2 (±0.042), ES-GC +0.048 at L+2 (±0.029), GC-6E all inside ±0.049. Five raw exceedances vs 1.2 expected; the smallest Holm-adjusted p is 0.028 (ES-GC at L+2: ES leading GC by 30 minutes, ρ = 0.048), computed under the too-narrow iid band. A lagged correlation of 0.05 explains 0.25% of the follower's 15-minute variance, before costs, and it was found in a 12-week sample. It is a diagnostic curiosity, not a usable lead.
   - Tick-level asymmetric lead-lag exists (liquid futures lead stocks); predicting the lagger's next mid-quote move is right 60.3-63.6% vs 56.7-59% from its own autocorrelation, but all profit is lost to the spread (−2.73 to −3.44 bp per trade), and accuracy decays with the time scale (Huth & Abergel 2014 [study-verified]). One-minute FX lead-lag is mostly absent (Basnarkov et al. 2019 [study-verified]).
   - Internals lag futures: market-wide order-imbalance predictability lasted ≤ 30 minutes in 1996, ≤ 10 in 1999 and ≤ 5 in 2002 (Chordia, Roll & Subrahmanyam 2005 [study-verified, x1_internals L2]).
 - **APEX recommendation:** **RESEARCH-ONLY** (diagnostic in MV; optional panel line "no lead at this timeframe"). Redundancy: none.
-- **Sources:** R7-T1; [study: smt_inter §1.11]; [study: x1_internals §0.1, L2-L5].
+- **Sources:** R7-T1, R7-T1d; [study: smt_inter §1.11]; [study: x1_internals §0.1, L2-L5].
 
 ### I7 · SMT divergence as a reversal signal
 - **Classification:** D (practitioner theory); C as a reversal signal, moderate evidence against.
@@ -325,12 +342,12 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
   - EURUSD vs DXY largely compares EURUSD with itself (57.6% weight); GBPUSD or USDCHF carry more independent information for an EURUSD chart [study: smt_inter §1.4].
   - Vendor correlation figures (EURUSD-DXY ≈ −0.97) are unverified vendor numbers; a quoted −0.93 was against the Broad Trade-Weighted Dollar, not DXY [study: smt_inter §1.4].
   - DXY and spot FX trading hours differ; unaligned bars must freeze the state.
-- **Useful when:** display for gold, FX and US equity charts.
+- **Useful when:** display for gold, FX and US equity charts. For an FX chart a sister pair is cleaner than DXY: **[R7-T1d]** 6E-6B (euro and pound futures) 15-minute returns correlated 0.881 (Spearman 0.850; n 2,530, five weeks; windows 0.82-0.91, no sign flips).
 - **Fails when:** a fixed sign is assumed. R7-T1 has no DXY data; its closest proxy, 6E (euro futures; a rising 6E means a weaker dollar), correlated **+0.50 with GC** (n 441, 2026-03-08 → 04-15; 4 windows, too few for a stability verdict) and +0.65 with ES (n 607). These are five-week numbers and say nothing about other periods.
 - **Validation experiment:** inside IM-E1 (a gated candidate) and IM-E2 (stability), once a DXY series is available.
 - **Existing evidence:** composition (strong); predictive value: none tested in the studies.
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (M10 display; off by default; I4-gated). Redundancy: on FX charts the DXY term mostly repeats the chart (EUR weight).
-- **Sources:** [study: smt_inter §1.4]; R7-T1; APEX ∞ spec §15.
+- **Sources:** [study: smt_inter §1.4]; R7-T1, R7-T1d (6E-6B); APEX ∞ spec §15.
 
 ### I10 · Treasury yields and bond futures
 - **Classification:** E (price-yield inverse relation; strong); none tested as a predictor.
@@ -356,11 +373,11 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 - **Pine v6 availability:** feasible.
 - **Proxy limitations:** continuous-futures roll gaps differ between GC and SI months; `ticker.inherit` carries the chart's back-adjustment setting to the reference [docs: other_timeframes_and_data.md:1253-1258].
 - **Useful when:** XAU and XAG charts (the user's earlier XAUUSD project); metals had the largest persistent sister lift (1.085-1.106) [study: smt_inter §2.3].
-- **Fails when:** the pair decouples (A measured GC-SI ρ 0.78-0.80 at 5m/15m; the 1h figure 0.22 came from a broken file) [study: smt_inter §1.5].
+- **Fails when:** the pair decouples (A measured GC-SI ρ 0.78-0.80 at 5m/15m; the 1h figure 0.22 came from a broken file) [study: smt_inter §1.5]. **[R7-T1d]** GC-SI 15-minute returns, 2026-01-20 → 04-15 (n 4,589): Pearson 0.798, Spearman 0.752, block-bootstrap CI [0.773, 0.824]; 100-bar windows p10 / p50 / p90 = 0.69 / 0.79 / 0.86, no sign flips, IR 1.79 (more stable than the index-vs-commodity pairs, still above the iid value of 1).
 - **Validation experiment:** IM-E4 (sister-state ledger) on XAUUSD/XAGUSD and GC/SI at 5m-1H.
 - **Existing evidence:** above; MQL5 blog snippet on XAU/XAG and BTC/ETH SMT: "9 out of 108 is not far from 5", i.e. at the false-positive rate (weak; page unreachable) [study: smt_inter §2.1].
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (M10, M4 via I8; off by default). Redundancy: the gold/silver ratio is a function of the same two series.
-- **Sources:** [study: smt_inter §1.5, §2.1, §2.3]; R7-T1 (GC rows).
+- **Sources:** [study: smt_inter §1.5, §2.1, §2.3]; R7-T1 (GC rows); R7-T1d (GC-SI).
 
 ### I12 · Crude oil
 - **Classification:** D; none tested as a predictor.
@@ -388,7 +405,7 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 - **Useful when:** sister-index SMT state (I8) and market context for stocks.
 - **Fails when:** "leadership" is read as a lead (I6: no 1H lead between index futures; NQ-minus-ES leadership proxy null [study: x1_internals §1.9]).
 - **Validation experiment:** IM-E4 for index sisters; IM-E1 for a stock's sector residual (gated).
-- **Existing evidence:** R7-T1 index rows (ρ 0.80-0.96, all unstable on the Fisher scale; NQ-YM p10 0.36); smt_inter's index sister lift 1.026.
+- **Existing evidence:** R7-T1 index rows (ρ 0.80-0.96, all unstable on the Fisher scale; NQ-YM p10 0.36); R7-T1d ES-NQ 15-minute 0.961 (n 5,533; IR 2.97); smt_inter's index sister lift 1.026.
 - **APEX recommendation:** index sisters: **INCLUDE-OPTIONAL** (I8 infrastructure); sector ETFs and generals: **RESEARCH-ONLY**. Redundancy: ES, SPY and the S&P cash index are one factor; pick one.
 - **Sources:** R7-T1; [study: smt_inter §2.3, SMT-2]; [study: x1_internals §1.9, L18].
 
@@ -454,9 +471,9 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 - **Useful when:** crypto charts (ETH with BTC as sister; BTC perps with funding).
 - **Fails when:** used on non-crypto charts as a lead (R7-T1: ES-MBT and NQ-MBT lag correlations look like stale-price artefacts, not leads).
 - **Validation experiment:** the x1_positioning ledger cell (funding rank × side first, vs calibrated geometry) per BTC chart, gated like BIAS-1.
-- **Existing evidence:** negative funding (shorts crowded): BSL run first **+5.2 ± 2.1 pp** above calibrated geometry (Binance BTC 1h, 2019-09 to 2025-01, 7,444 decided races), sign holding in both halves; crowded longs show a weaker mirror (−1.9 to −4.8 pp, n.s.) [study: x1_positioning §0.5]. R7-T1: ES-MBT return ρ +0.53 (n 529, 5 weeks).
+- **Existing evidence:** crypto sister pair **[R7-T1d]**: micro bitcoin vs micro ether futures (MBT-MET) 15-minute returns correlated 0.865 (Spearman 0.817; n 2,138, five weeks; windows 0.79-0.92). Negative funding (shorts crowded): BSL run first **+5.2 ± 2.1 pp** above calibrated geometry (Binance BTC 1h, 2019-09 to 2025-01, 7,444 decided races), sign holding in both halves; crowded longs show a weaker mirror (−1.9 to −4.8 pp, n.s.) [study: x1_positioning §0.5]. R7-T1: ES-MBT return ρ +0.53 (n 529, 5 weeks).
 - **APEX recommendation:** BTC/ETH sister: **INCLUDE-OPTIONAL**. Funding as a gated side-model candidate on BTC perps: **RESEARCH-ONLY → INCLUDE-OPTIONAL** once the per-chart ledger confirms it. Redundancy: the perp premium and funding rate are the same crowding information.
-- **Sources:** [study: x1_positioning §0.5, §0.7]; R7-T1.
+- **Sources:** [study: x1_positioning §0.5, §0.7]; R7-T1; R7-T1d (MBT-MET).
 
 ### I17 · Risk-on / risk-off composite
 - **Classification:** D; none.
@@ -476,7 +493,7 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 ### I18 · Manual event windows and event variance
 - **Classification:** E (the calendar facts are entered by the user); A for event-time variance (moderate).
 - **Definition:** User-entered dated events (YYYY-MM-DD HH:MM in a named time zone) and recurring time presets, each opening a window [t − pre, t + post] that tags bars as "event risk" and, optionally, scales expected variance.
-- **Market mechanism:** scheduled releases concentrate price discovery: the 08:30 CPI/NFP bar carries 3.9× (median 6.7×) the variance of the same hour on other days, the FOMC 14:00 bar 4.8× (median 8×) [study: x1_implied_vol §0.6]; GC reacts far more than CL at FOMC (4.9× vs 1.3×) [study: asset_specific ASSET-5]. A sweep inside a release window carries news, not raid information [study: asset_specific ASSET-5].
+- **Market mechanism:** scheduled releases concentrate price discovery: the 08:30 CPI/NFP bar carries 3.9× (median 6.7×) the variance of the same hour on other days, the FOMC 14:00 bar 4.8× (median 8×) [study: x1_implied_vol §0.6]; GC reacts far more than CL at FOMC (4.9× vs 1.3×, ES 2.7×; n = 8 meetings) [study: asset_specific ASSET-5]. A sweep inside a release window carries news, not raid information [study: asset_specific ASSET-5].
 - **Mathematical implementation:**
   - Parse once on the first bar: `str.split`, `str.trim`, `str.substring`, `str.tonumber`, then `timestamp(tz, y, m, d, h, mi)`, which handles DST through the IANA zone [study: asset_specific ASSET-5; legacy `DOL_Engine_early.pine` 981-999].
   - Window test per bar: event e is active if time < e1 and time + bar_ms > e0, with e0 = t_e − pre, e1 = t_e + post (defaults 15 / 60 minutes; a date without a time blocks the day) [legacy `DOL_Engine_early.pine` 1000-1011].
@@ -485,7 +502,7 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
   - **Knowable at:** before the event, by construction (the user entered it).
 - **Required data:** user input only. Earnings for stocks: `earnings.future_time` (the expected next earnings time, "only fetched once during the script's initial calculation") [docs: reference/earnings.md:45-57].
 - **Pine v6 availability:** feasible (`input.text_area`, string functions, `timestamp`).
-- **Proxy limitations:** the list is only as good as the user's entries. Dates change (the study recorded three NFP shifts in four months and an FOMC calendar revision) [study: asset_specific ASSET-5]. **APEX ships no pre-filled dates it cannot verify** (workspace inspection R19; the early engine pre-filled FOMC dates "from federalreserve.gov", which this session could not re-check).
+- **Proxy limitations:** the list is only as good as the user's entries. Dates change (the study recorded three NFP shifts in four months and an FOMC calendar revision) [study: asset_specific ASSET-5]. **APEX ships no pre-filled dates it cannot verify** (workspace inspection R19; the early engine pre-filled FOMC dates 2025-2027 "from federalreserve.gov", which this session could not re-check). The study recorded that the Fed revised its 2027 calendar on 2026-11-12 (December moved to November 17) [study: asset_specific ASSET-5], so such a list goes stale silently.
 - **Useful when:** traders who know their calendar; variance and cost realism around releases.
 - **Fails when:** empty (then the state is "event risk: unknown", never "no events"), or wrong (stale dates).
 - **Validation experiment (IM-E6):** H1: on bars inside correctly entered CPI/NFP/FOMC windows, realised variance exceeds the clock's forecast by the documented multiple, and the event-aware σ improves H-bar touch log-loss inside windows (x1_implied_vol: −7.6% with an additive rule). Sample: ES/NQ/GC 5m-1H 2022-2026 with a verified event list. Pass: log-loss improvement inside windows with a block-bootstrap CI excluding 0.
@@ -497,7 +514,7 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 - **Classification:** infeasible as news detection; A (moderate) as a volatility-event detector.
 - **Definition:** The claim "the indicator detects news" requires knowing that a scheduled or unscheduled information event occurred. Pine has no macro calendar or news feed.
 - **Market mechanism:** large, fast moves can come from news, from liquidity gaps, from stop cascades or from a single large order; price alone cannot tell which.
-- **Mathematical implementation (what *is* possible):** an **abnormal-move detector**: z_TR = (TR_t − E_clock[TR])/MAD_clock (true range vs the time-of-day expectation from atlas 09), optionally with volume z; flag when z_TR ≥ 4 (or TR ≥ k·ATR and volume ≥ m·average, the early engine's "spike" rule: 2.5× ATR and 3× volume, pause 10 bars [legacy `DOL_Engine_early.pine` 297-300]). Label: "abnormal move", never "news".
+- **Mathematical implementation (what *is* possible):** an **abnormal-move detector**: z_TR = (TR_t − E_clock[TR])/MAD_clock (true range vs the time-of-day expectation from atlas 09), optionally with volume z; flag when z_TR ≥ 4 (or TR ≥ k·ATR and volume ≥ m·average, the early engine's "spike" rule: 2.5× ATR and 3× volume, pause 10 bars [legacy `DOL_Engine_early.pine` 299-302]). Label: "abnormal move", never "news".
 - **Why a calendar cannot be inferred:**
   - `request.economic()` returns economic **values** (GDP, inflation, …) as a series [docs: other_timeframes_and_data.md:2033-2076]. The manual does not say that a value appears at its release timestamp, and it provides no schedule of upcoming releases. Whether its update timing matches the release time is unverified; it cannot warn *before* an event.
   - `earnings.future_time` exists only for stocks with earnings data [docs: reference/earnings.md:45-57].
@@ -528,19 +545,24 @@ The intermarket layer reads other instruments (the dollar, yields, metals, energ
 - **Sources:** [study: x1_implied_vol §0.7].
 
 ### I21 · Delayed-feed detector
-- **Classification:** E; strong.
+- **Classification:** E; strong for the problem (documented delays, a measured 585 s lag); moderate for this detection rule, which is timeframe-limited.
 - **Definition:** A realtime flag that the chart's own feed is delayed (for example CME data in 10-minute-delay mode on TradingView).
 - **Market mechanism:** none; data integrity. On a delayed chart, every realtime readout and every cross-symbol comparison with a real-time reference is out of sync.
-- **Mathematical implementation:** `feedDelayed = barstate.isrealtime and timenow > time_close + max(90000, tf_ms)`; latch `everDelayed` [study: x1_internals INT-6]. Effects: show "⚠ delayed feed"; set q_r = 0 for every reference on realtime bars while delayed; tag ledger trials opened on delayed realtime bars. **Knowable at:** each realtime tick (it uses `timenow`, which repaints by definition [docs: repainting.md:230-232]); never used on historical bars.
+- **Mathematical implementation:**
+  - INT-6's rule [study: x1_internals INT-6]: `feedDelayed = barstate.isrealtime and timenow > time_close + 90000`; latch `everDelayed := everDelayed or feedDelayed`. On a live feed the developing bar's `time_close` is in the future, so the test is false.
+  - **Correction (R7 derivation, untested):** the rule only sees a delay when the delayed bar has already closed, i.e. when the delay d exceeds the time left in the bar. With d = 10 minutes it fires on every realtime tick of a 1-5 minute chart, on part of each 15-minute bar, and **never** on 30-minute or higher charts. INT-6's suggested false-positive guard `max(90000, tf_ms)` makes it blind on every chart TF ≥ d. So the margin stays at 90 s, and the flag is shown as "delay check: n/a" on charts whose TF exceeds 5 minutes.
+  - Optional higher-TF probe (one more request; design only, not tested): read the last element of `request.security_lower_tf(syminfo.tickerid, "1", time_close)` on realtime bars; flag when `timenow − lastClose > 180000` on two consecutive realtime updates (the persistence guards against illiquid minutes with no trades). It is a realtime-only flag and never touches history.
+  - Effects: show "⚠ delayed feed"; set q_r = 0 for every reference on realtime bars while delayed; tag ledger trials opened on delayed realtime bars.
+  - **Knowable at:** each realtime tick (it uses `timenow`, which repaints by definition [docs: repainting.md:230-232]); never used on historical bars.
 - **Required data:** `timenow`, `time_close`, `barstate.isrealtime`.
-- **Pine v6 availability:** feasible; O(1).
-- **Proxy limitations:** sparse ticks on illiquid symbols can trip the margin (hence the timeframe-scaled margin).
+- **Pine v6 availability:** feasible and O(1) on chart TFs below the delay; partial above it (needs the optional 1-minute probe, one more request).
+- **Proxy limitations:** sparse ticks on illiquid symbols can trip the 90-s margin on 1-minute charts (a minute with no trade looks like a delay); the persistence rule reduces this. The detector cannot tell *how* delayed a feed is beyond "more than the bar's remaining time".
 - **Useful when:** always, whenever any reference symbol is enabled; also for the user's own awareness.
-- **Fails when:** applied to history (meaningless there).
-- **Validation experiment:** manual check on a delayed and a real-time feed; pass: the flag is on only on the delayed feed.
+- **Fails when:** applied to history (meaningless there); on chart TFs above the delay without the probe (blind); on symbols whose own data are sparse.
+- **Validation experiment:** manual check on a delayed and a real-time feed at 1m, 5m, 15m and 1H; pass: on 1m/5m the flag is on only on the delayed feed; on 15m it is intermittent as derived; on 1H it is "n/a" unless the optional probe is enabled, which must then flag only the delayed feed.
 - **Existing evidence:** the 585 s ES lag and the t = +14.3 artefact [study: x1_internals §2.2]; TradingView's statement that CME data are free in 10-minute-delay mode (via the study).
 - **APEX recommendation:** **INCLUDE-CORE** (M0). Redundancy: none.
-- **Sources:** [study: x1_internals §0.2, §2.2, INT-6]; [docs: repainting.md:230-232].
+- **Sources:** [study: x1_internals §0.2, §2.2, INT-6]; [docs: repainting.md:230-232]; [docs: reference/time.md:378-392] (`time_close`); I21 correction derived in this document.
 
 ---
 
@@ -598,9 +620,9 @@ The Pine Screener allows at most 5 requests [study: pine_eng §1.22], so the scr
 - **FMI-5 · Roll and adjustment mismatches:** without `ticker.inherit`, an ETH chart can compare against an RTH or unadjusted reference and fake sweeps at rolls [study: smt_inter §3].
 - **FMI-6 · Non-standard charts:** `ticker.inherit` also carries Heikin Ashi and other chart types into the reference request [docs: other_timeframes_and_data.md:1253-1258]; lower q_r on non-standard charts (atlas 14 F14).
 - **FMI-7 · Look-ahead in divergence statistics:** firing events at the swing bar instead of the confirmation bar inflates win rates from about 50% to 55-62% [study: smt_inter §1.1].
-- **FMI-8 · Multiple testing:** 48 lead-lag tests produce about 2.4 false positives at 5% (R7-T1); 88 SMT tests found none beyond chance [study: smt_inter §2.1]. Any per-chart intermarket "edge" needs Holm or a stricter z (SMT-5 uses z ≥ 2.5).
+- **FMI-8 · Multiple testing:** 48 lead-lag tests produce about 2.4 false positives at 5%; R7-T1 saw 8 raw exceedances under the too-narrow iid band and none after Holm; 88 SMT tests found none beyond chance [study: smt_inter §2.1]. Any per-chart intermarket "edge" needs Holm or a stricter z (SMT-5 uses z ≥ 2.5).
 - **FMI-9 · Correlation measured on levels:** sign flips (ES-MBT) and inflated values (GC-CL levels −0.54 vs returns −0.18) [R7-T1].
-- **FMI-10 · Bar Replay:** spread symbols do not work in Bar Replay [docs: other_timeframes_and_data.md:510]; synthetic references built as spreads cannot be replay-tested.
+- **FMI-10 · Bar Replay:** spread symbols do not work in Bar Replay [docs: other_timeframes_and_data.md:517]; synthetic references built as spreads cannot be replay-tested.
 
 **6.2 Asset-class differences**
 
@@ -620,7 +642,7 @@ The Pine Screener allows at most 5 requests [study: pine_eng §1.22], so the scr
 **6.4 What the intermarket layer cannot know**
 - Causation, intent or flows behind a co-movement.
 - Whether a news event happened, unless the user entered it.
-- Correlations outside the sample it has seen; the next window's correlation is only weakly predictable (persistence 0.40-0.84 across pairs, R7-T1).
+- Correlations outside the sample it has seen; the next window's correlation is only weakly predictable (persistence of window correlations 0.40-0.84 on the 8 pairs with at least 11 windows, R7-T1; the short 6E and MBT samples have too few windows to say).
 
 ---
 
@@ -649,7 +671,7 @@ The Pine Screener allows at most 5 requests [study: pine_eng §1.22], so the scr
 
 | ID | Hypothesis | Outcome | Sample / horizon | Baseline | Metric and test | Pass criterion |
 |---|---|---|---|---|---|---|
-| IM-E1 (= atlas 11 S8) | A stability-gated intermarket feature (I3/I5/I9/I10 candidates) improves direction-at-H log-loss over zero-drift geometry | sign(r_H) and the BIAS-1 side trial | ES, NQ, RTY, YM, CL, GC (+ DXY and yields when obtained); walk-forward by month; H = 12 (1H) | Geometry-only model | ΔLL; Diebold-Mariano with HAC lag H − 1 plus block bootstrap; Holm across candidates | CI > 0, same sign in both halves. Expected: fail → display-only |
+| IM-E1 (= atlas 11 S8) | A stability-gated intermarket feature (I3/I5/I9/I10 candidates) improves direction-at-H log-loss over zero-drift geometry | sign(r_H) and the BIAS-1 side trial | ES, NQ, RTY, YM, CL, GC (+ DXY and yields when obtained); walk-forward by month; H = 12 (1H) | Geometry-only model | ΔLL; Diebold-Mariano with HAC lag H − 1 plus block bootstrap; Holm across candidates | ΔLL ≥ 0.25% with CI > 0 (atlas 11's S8 threshold), same sign in both halves. Expected: fail → display-only |
 | IM-E2 | Window correlations are as stable as a volatility-clustered constant-correlation null | s_z over K windows | All pairs, 1H and 15m | Simulated null (500 draws) | Ratio and simulation p | p > 0.05 means "stable". Expected: unstable everywhere (R7-T1b) |
 | IM-E3 | Some liquid pair has a Holm-significant lag ±1 at 5m/15m/1H | ρ(L) | CME futures, 6E, GC; DXY/yields if obtained | ±1.96/√n band | Holm over pairs × lags; both-sided lags flagged as asynchronous | Report only; a survivor becomes a gated ledger candidate |
 | IM-E4 | The persistent sister-swept state lifts pool hits beyond the engine's own PoT, per chart | Pool hit within H | ES/NQ, GC/SI, BTC/ETH, EURUSD/GBPUSD; 5m-1H | Engine PoT (`f_potModel`), placebo with a 500-bar shift | Δlogit with symbol-day clusters | Δlogit > 0 with z ≥ 2 after ≥ 200 records, same sign in both halves; placebo n.s. |
@@ -678,10 +700,10 @@ The Pine Screener allows at most 5 requests [study: pine_eng §1.22], so the scr
 
 **Study reports** (`brief/study/`, combined A + B)
 - `smt_inter.final.md`: §0-3, SMT-1/2/3/4/5/6 (SMT evidence, sister state, DXY composition and correlation corrections, correlation regime, lead-lag literature).
-- `x1_internals.md`: §0-2, §4 (INT-1/2/3/6), §5 (internals availability, tests, delays, literature L1-L18).
+- `x1_internals.md`: §0-2, §4 (INT-1/2/3/6), §5 (internals availability, tests, delays, literature L1-L18). INT-6's delayed-feed rule is corrected here for chart timeframes above the delay (I21).
 - `x1_implied_vol.md`: §0 (implied volatility as a variance input; event variance; term-structure detector; cross-session staleness).
 - `x1_positioning.md`: §0.1, §0.5, §0.7 (gamma regime; crypto funding; COT null; TradingView positioning tickers).
-- `asset_specific.final.md`: ASSET-5 (asset-aware event calendar; recurring presets; calendar breakage).
+- `asset_specific.final.md`: §0 item 6 and ASSET-5 (FOMC bar multiples by asset, n = 8; NFP date shifts; the 2027 FOMC calendar revision; recurring presets; calendar breakage).
 - `pine_eng.final.md`: §1.22 (Pine Screener request cap).
 - `bias_dol.final.md`: §1.10 (stop-run cascades, Osler 2005, via academic_sr).
 - Literature verified by those studies and cited here: Karami, Benichou, Benzaquen & Bouchaud (2019) arXiv 1912.12354; Tóth & Kertész (2005) arXiv physics/0506071; Huth & Abergel (2014) arXiv 1111.7103; Basnarkov et al. (2019) arXiv 1906.10388; Gatev, Goetzmann & Rouwenhorst (2006) *RFS* 19(3); Do & Faff (2010) *FAJ* 66(4); Chordia, Roll & Subrahmanyam (2002, 2005) *JFE*; Brown & Cliff (2004) *JEF* 11; Wang, Keswani & Taylor (2006) *IJF* 22; Allez & Bouchaud (2010) arXiv 1009.4785; Kawaller, Koch & Koch (1987); Stoll & Whaley (1990); ICE USDX methodology (via smt_inter).
@@ -692,7 +714,8 @@ The Pine Screener allows at most 5 requests [study: pine_eng §1.22], so the scr
 - `r7_corr.py` → `out_r7_corr.txt` (R7-T1: return vs level correlation, iid vs block-bootstrap CIs, rolling dispersion, homogeneity, persistence, lead-lag).
 - `r7_corr_null.py` → `out_r7_corr_null.txt` (R7-T1b: constant-correlation null with EWMA volatility clustering, 500 draws).
 - `r7_corr_robust.py` → `out_r7_corr_robust.txt` (R7-T1c: Pearson, Spearman, winsorised, top-1% removal).
-- Data: `brief/study/amt_data/cme/{ES,NQ,YM,RTY,CL}/*_1h_*.csv`; `brief/study/smt_data/cme/GC/GC_15min_*.csv`, `6E/6E_1h_*.csv`, `MBT/MBT_1h_*.csv`.
+- `r7_corr_sup.py` → `out_r7_corr_sup.txt` (R7-T1d: same-source 15-minute pairs ES-NQ, GC-SI, 6E-6B, MBT-MET, ES-GC, GC-6E; correlation, stability, lead-lag with Holm). Run with a Python that has numpy and pandas (`venv_E3_dol_hypotheses`); the header label "Holm-p(48)" in that output is a typo for 24 tests, and the summary line is correct.
+- Data: `brief/study/amt_data/cme/{ES,NQ,YM,RTY,CL}/*_1h_*.csv`; `brief/study/smt_data/cme/GC/GC_15min_*.csv`, `6E/6E_1h_*.csv`, `MBT/MBT_1h_*.csv`; T1d: `brief/study/smt_data/cme/{ES,NQ,GC,SI,6E,6B,MBT,MET}/*_15min_*.csv`.
 
 **Code:** `apex/legacy/DOL_Engine_early.pine` 285-306 (news-guard inputs), 978-1011 (event parser and window test); `brief/baseline_v2.pine` 923-925, 939, 981-982 (all v2 requests are same-symbol); `apex/research/WORKSPACE_INSPECTION.md` R19 and coverage-map row 12.
 

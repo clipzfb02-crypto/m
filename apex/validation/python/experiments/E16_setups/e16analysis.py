@@ -70,6 +70,21 @@ def stats_block(g, v=V0, cost="n"):
     r["bars_hit"] = float(np.median(tr[f"bars_{v}"].values[oc == 1])) if (oc == 1).any() else np.nan
     r["S_atr"] = float(np.median(tr.S.values / tr.A.values)); r["D_atr"] = float(np.median(tr.D.values / tr.A.values))
     r["fallback"] = float(tr.fb.mean())
+    # spec 28.3 trade metrics (net R): win rate, average win / loss, profit factor (gross and net), worst losing run
+    w = nr > 0
+    r["win"] = float(w.mean())
+    r["avg_win"] = float(nr[w].mean()) if w.any() else np.nan
+    r["avg_loss"] = float(nr[~w].mean()) if (~w).any() else np.nan
+    r["pf_net"] = float(nr[w].sum() / -nr[~w].sum()) if (~w).any() and nr[~w].sum() < 0 else np.nan
+    gw = gr > 0
+    r["pf_gross"] = float(gr[gw].sum() / -gr[~gw].sum()) if (~gw).any() and gr[~gw].sum() < 0 else np.nan
+    o_ = np.argsort(tr.ts.values, kind="stable")
+    run = best = 0
+    for x in nr[o_]:
+        run = run + 1 if x <= 0 else 0
+        best = max(best, run)
+    r["max_consec_loss"] = int(best)
+    r["p05_R"] = float(np.percentile(nr, 5))
     return r
 
 
@@ -112,7 +127,8 @@ class Seq:
     """One position per setup per dataset: events in time order whose entry bar is after the previous taken exit."""
     def __init__(self, tr, v):
         g = tr.sort_values(["ds", "setup", "t"])
-        self.gid = pd.factorize(list(zip(g.ds.values, g.setup.values)))[0].astype(np.int64)
+        key = g.ds.astype(str).values.astype(object) + "|" + g.setup.astype(str).values.astype(object)
+        self.gid = pd.factorize(pd.Series(key))[0].astype(np.int64)
         self.e = (g.t.values + 1 + int(v[1])).astype(np.int64)
         self.x = g[f"x_{v}"].values.astype(np.int64)
         self.r = g[f"nR_{v}"].values
@@ -185,8 +201,10 @@ def fast_bal(g):
 
 
 def walk_forward(evs):
-    """Development walk-forward (A.8): selection on folds < f, applied to fold f."""
+    """Development walk-forward (A.8): selection on folds < f, applied to fold f. Returns per-fold rows and the
+    pooled (folds 2..5) portfolios with day-block bootstrap CIs."""
     res = []
+    pooled = {}
     for fam, ev in evs.items():
         tr = ev[(ev[f"st_{V0}"] == 0) & ev.setup_name.isin(SETUPS) & (ev.fold >= 0)]
         for f in range(1, 5):
@@ -210,7 +228,28 @@ def walk_forward(evs):
                             n_self=len(csf), self_nR=float(csf[f"nR_{V0}"].mean()) if len(csf) else np.nan,
                             self_rand=float(np.nanmean(csf[f"rnR_{V0}"].values)) if len(csf) else np.nan,
                             n_setups=len(sel), filters=",".join(selF), setups=",".join(sorted(sel))))
-    return pd.DataFrame(res)
+            cur = cur.assign(_sel=cur.setup_name.isin(sel).values)
+            fl = np.zeros(len(cur), bool)
+            for a in selF:
+                fl |= cur[a].values.astype(bool)
+            cur = cur.assign(_self=cur._sel.values & ~fl)
+            pooled.setdefault(fam, []).append(cur)
+    rows = []
+    for fam, parts in pooled.items():
+        P = pd.concat(parts)
+        for lab, m in (("ALL_SETUPS", np.ones(len(P), bool)), ("WF_SELECTED", P._sel.values),
+                       ("WF_SELECTED+FILTERS", P._self.values)):
+            g = P[m]
+            if len(g) < 2:
+                rows.append(dict(fam=fam, portfolio=lab, n=len(g)))
+                continue
+            mu, lo, hi, p = S.boot_mean(g[f"nR_{V0}"].values, g.date.values)
+            okr = np.isfinite(g[f"rnR_{V0}"].values)
+            ed, elo, ehi, ep = S.boot_mean((g[f"nR_{V0}"].values - g[f"rnR_{V0}"].values)[okr], g.date.values[okr])
+            gmu = float(g[f"gR_{V0}"].mean())
+            rows.append(dict(fam=fam, portfolio=lab, n=len(g), nR=mu, nR_lo=lo, nR_hi=hi, nR_p=p, gR=gmu,
+                             edge=ed, edge_lo=elo, edge_hi=ehi, edge_p=ep))
+    return pd.DataFrame(res), pd.DataFrame(rows)
 
 
 def wf_pooled(wf_rows_events):
@@ -333,7 +372,9 @@ def main(mode):
     T6 = pd.DataFrame(rows); T6.to_csv(os.path.join(OUT, f"{tag}_abstention.csv"), index=False)
     # ---------------- 7. walk-forward (dev only)
     if mode == "dev":
-        WF = walk_forward(evs); WF.to_csv(os.path.join(OUT, "dev_walkforward.csv"), index=False)
+        WF, WFP = walk_forward(evs)
+        WF.to_csv(os.path.join(OUT, "dev_walkforward.csv"), index=False)
+        WFP.to_csv(os.path.join(OUT, "dev_walkforward_pooled.csv"), index=False)
     # ---------------- 8. post-target split by close location (descriptive)
     rows = []
     for fam, ev in evs.items():
@@ -351,14 +392,17 @@ def main(mode):
                 dr = T4[(T4.fam == fam) & (T4.setup == s)]
                 dsr = float(dr.dsr.iloc[0]) if len(dr) else np.nan
                 fb = T5[(T5.fam == fam) & (T5.setup == s)]
-                E1 = bool(r.get("nR", -1) > 0 and r.get("edge", -1) > 0 and r.get("bh") is True)
+                bh_ok = r.get("bh")
+                bh_ok = bool(bh_ok) if isinstance(bh_ok, (bool, np.bool_)) else False
+                E1 = bool(np.nan_to_num(r.get("nR", -1), nan=-1) > 0 and np.nan_to_num(r.get("edge", -1), nan=-1) > 0
+                          and bh_ok)
                 E3 = bool(np.isfinite(dsr) and dsr >= 0.95 and pbo[fam][0] < 0.5)
                 ctx_g = bool(np.isfinite(r.get("gedge_lo", np.nan)) and (r["gedge_lo"] > 0 or r["gedge_hi"] < 0))
                 ctx_h = bool(np.isfinite(r.get("hitdiff_lo", np.nan)) and (r["hitdiff_lo"] > 0 or r["hitdiff_hi"] < 0))
                 bal_dev = bool(len(fb) and fb.perSig1.iloc[0] > fb.perSig0.iloc[0])
                 dec[f"{fam}|{s}"] = dict(E1=E1, E3=E3, dsr=dsr, pbo=pbo[fam][0], ctx_gross=ctx_g,
-                                         gross_sign=int(np.sign(r.get("gedge", 0) or 0)), ctx_hit=ctx_h,
-                                         hit_sign=int(np.sign(r.get("hitdiff", 0) or 0)), bal_dev=bal_dev,
+                                         gross_sign=int(np.sign(np.nan_to_num(r.get("gedge", 0), nan=0.0))), ctx_hit=ctx_h,
+                                         hit_sign=int(np.sign(np.nan_to_num(r.get("hitdiff", 0), nan=0.0))), bal_dev=bal_dev,
                                          nR=r.get("nR"), edge=r.get("edge"), gedge=r.get("gedge"), n=r.get("n"))
         abd = {}
         for fam in FAMS:

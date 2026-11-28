@@ -133,6 +133,11 @@ def run_target(name, d, meta, feat, aux, target, H, hmmP, primary):
             P["CLIM"] = M.clipp(np.full(ev.sum(), ytr.mean()))
             P["TREND"], _, _ = M.fit_predict("TREND", rows[["trend_sig"]].values[tr], ytr,
                                              rows[["trend_sig"]].values[ev], standardise=False)
+            P["MOM"], _, ftm = M.fit_predict("TREND", rows[["mom_sig"]].values[tr], ytr,
+                                             rows[["mom_sig"]].values[ev], standardise=False)
+            if ftm is not None:
+                res["coefs"].setdefault("MOM", {})[fold] = dict(coef=ftm[1].coef_[0].tolist(),
+                                                               intercept=float(ftm[1].intercept_[0]))
         # ---- ML models
         hk = "test" if fold == "test" else fold
         pi = hmmP[hk][t]
@@ -179,7 +184,8 @@ def run_target(name, d, meta, feat, aux, target, H, hmmP, primary):
             ent["log_d"] = rows.log_d.values[ev]
         if target == "c":
             ent.update(net=rows.net.values[ev], gross=rows.gross.values[ev], side=rows.side.values[ev],
-                       trend_agree=rows.trend_agree.values[ev], cost=rows.cost.values[ev])
+                       trend_agree=rows.trend_agree.values[ev], cost=rows.cost.values[ev],
+                       mom_agree=rows.mom_agree.values[ev], mr_agree=rows.mr_agree.values[ev])
             res["train_q"][fold] = qtr
         res["folds"][fold] = ent
         # ---- shuffled-label null on the final fit, (a) and (b) primary

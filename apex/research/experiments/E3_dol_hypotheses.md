@@ -705,3 +705,151 @@ At lvr = +0.3, the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
   - `primary_tests.{txt,json}`;
   - v1 (pre-fix) copies as `*_v1.*`.
 - Every random draw is seeded. Total runtime is about 10 minutes on one core.
+
+## Red-team verification (R10)
+
+- **Verifier and date:** R10 red team, 2026-11-28.
+- **Scope:** every claim in Parts B-D and all the code in `apex/validation/python/experiments/E3_dol_hypotheses/`.
+- **R10 files:** scripts in `r10/`; outputs in `out/r10/` (git-ignored).
+- **Interpreter:** `$SP/venv_E3_dol_hypotheses`.
+- **What R10 edited:**
+  - Part A is untouched.
+  - Corrections in Parts B-E are marked *R10*.
+  - `qc_data.py` got a comment only. No E3 output changes.
+
+### R10.1 What was reproduced
+
+1. **Full re-run.** I re-ran pipeline steps 2-11 of Part F (every step except `qc_data.py`) from a clean copy, changing only the output path.
+   - `h1_results`, `h1_tm_results`, `h2_results`, `transfer_results` and `primary_tests` are byte-identical to `out/`.
+   - `models_results_{1h,5m}` differ only in their timing lines.
+2. **Independent re-implementation** (`r10/r10lib.py`, `r10levels.py`, `r10_h1.py`, `r10_h2.py`; no import of `e3lib`).
+   - It differs from E3 on purpose: its own loaders; ATR via `ewm` instead of an SMA-seeded loop; pivots by explicit loop; its own level construction and race.
+   - Its random-level baseline is a Monte Carlo at the exact decision distances: 3,000 IS starts, a different seed, no grid and no interpolation.
+
+   | Test (OOS, pooled; edges in pp) | E3 | R10 independent |
+   |---|---|---|
+   | H1a 1h E_open edge (decisions / resolved) | +0.85 [−1.31, +2.97] (1476 / 1357) | +0.81 [−1.31, +3.01] (1476 / 1357) |
+   | H1a 1h E_ny | +2.43 [−1.02, +6.12] (617 / 525) | +2.34 [−1.20, +5.95] (617 / 525) |
+   | H1a 5m E_open | −2.16 [−6.91, +1.87] (342 / 324) | −2.11 [−6.75, +2.02] (342 / 324) |
+   | H1a 5m E_ny | +0.11 [−8.92, +8.27] (126 / 111) | +0.07 [−9.18, +8.43] (126 / 111) |
+   | H1b accuracy: 1h E_open / E_ny / 5m E_open / E_ny | 50.2 / 53.0 / 49.4 / 52.4% | 50.2 / 53.0 / 49.4 / 52.4% |
+   | H1c: 1h E_open / E_ny | +1.47 / +5.32 | +1.45 / +5.28 |
+   | H1c: 5m E_open / E_ny | −3.89 / −9.82 | −2.99 / −9.18 |
+   | H2 W edge: 1h / 5m | +0.65 / −0.89 | +0.60 / −0.90 |
+   | H2 R3 edge, 1h (resolved n) | +1.20 [+0.16, +2.31] (5318) | +1.12 [+0.03, +2.25] (5318) |
+   | H2 R3 edge, 5m | −0.98 [−1.86, −0.16] (7253) | −1.03 [−1.91, −0.19] (7253) |
+   | H2 R3 − W: 1h / 5m | +0.55 / −0.10 | +0.52 / −0.13 |
+
+   - Every count matches exactly. Edges agree within 0.1 pp, except the 5m H1c cells (0.6-0.9 pp).
+   - That gap is of the order of the random baseline's own sampling noise (R10.3), and R10 used half as many starts. It changes no sign and no significance.
+3. **Feature and outcome audit of the H3-H6 table** (`r10_features.py`).
+   - I recomputed 2,000 rows from raw bars with explicit loops: 400 each from NQ 1h, YM 1h, BTC 1h, NQL 5m and ES 5m. Features used only bars ≤ t; the outcome used bars t+1..t+60.
+   - Mismatches were 0 for: distance; hit60; the level existing by independent construction, with avail ≤ t and untraded at t; touch count; freshness; opposing-FVG count; stack; prior sweeps; and the 1h HTF bias.
+4. **HTF on 5m** (`r10_htf5m.py`).
+   - I recomputed the clock-hour bias from the last completed hour. It matches E3 on every bar of NQL, ES and CL.
+   - A lookahead (current-hour) version agrees with it on only about 95% of bars, so the check would have caught a lookahead.
+5. **Code read for leakage** (`e3lib`, `cands`, `h1`, `h2`, `models`, `transfer`).
+   - Pivots enter at their confirmation bar (i + 5). Session, day and week levels enter at the last bar of their instance. FVGs enter at the close of their third bar.
+   - A level is active from its avail bar up to, not including, its first trade-through.
+   - Touches, freshness and prior sweeps count bars ≤ t only. The MSS check uses swings confirmed by the bar being tested.
+   - HTF values come from the previous completed HTF bar.
+   - ATR and lvr are causal, with no full-sample normalisation. Spline knots are IS quantiles.
+   - Random-level surfaces use IS starts whose windows end before the OOS start.
+   - IS rows are purged (t + H < OOS start) and OOS rows are embargoed. Outcome windows start at t + 1; momentum looks back 12 bars.
+   - **No lookahead or leakage found.**
+6. **Pre-registration.**
+   - Part A is byte-identical to `out/prereg_snapshot.md`; I re-computed the SHA-256 (`5bec90bb…083b`).
+   - Git commit `0b8c3c9` (2026-11-28 05:57 UTC) holds exactly that snapshot. It predates the first H3-H6 output (06:01), so git confirms that H3-H6 were pre-registered.
+   - For H1/H2, the 2026-11-27 timing rests on `out/prereg_stamp.txt` alone, because those outputs were regenerated on 28 Nov.
+7. **Deviation D1** is as stated: v1 to v2 moved pooled H1 edges by ≤ 0.03 pp and H2 edges by ≤ 0.09 pp.
+8. **Data.**
+   - The CME 1h and 1min files use UTC bar-open labels. The CME halt hour is empty at 21:00 UTC in EDT and at 22:00 UTC in EST, and the first minute after the halt is :00.
+   - NQL stamps are ET bar-end times: the first stamp after the halt is 18:01 and the last before it is 17:00. E3's −1 min shift is correct.
+   - The GC exclusion is supported: 173 (1h) and 221 (1min) open gaps > 4 ATR, of which 80 and 101 jump and come back.
+   - Contract interleaving that E3's QC missed is in R10.2, item 5.
+9. **Transfer claims (B.7)**, checked against `transfer_results.txt`, are correct:
+   - the leave-one-out AUC is higher in 9 of 12 sets;
+   - the level error is within ±4.3 pp on 5m and 5-10 pp on 1h;
+   - RAND minus BASEown ranges from −0.0035 to +0.0076 Brier, and is significant only for BTC 1h and NQL 5m.
+10. **Medians in B.2:** the 1h R3M decision bar has median d_ext 3.30 and d_opp 1.28 ATR, as stated.
+
+### R10.2 Issues found and corrections
+
+| # | Issue | Evidence (`out/r10/`) | Effect on verdicts | Corrected in |
+|---|---|---|---|---|
+| 1 | The "real, replicated" H4b 1h barrier coefficient comes from BTC only | CME-only IS +0.053 (p = 0.36), OOS refit −0.077 (p = 0.37); each CME set −0.02 to +0.07. BTC-only IS −0.179, OOS refit −0.094 (week-clustered p = 0.088). (`r10_models.txt`, `r10_coefs.txt`) | None; H4b already fails | B.0, B.4, D.2 |
+| 2 | "lvr is the second real factor" holds on 5m and BTC 1h but is not shown on CME 1h | OOS ΔBrier from lvr: BTC +77.0 [+58.9, +95.5]; CME 1h +16.3 [−33.9, +57.2]; NQL +30.1 [+20.7, +40.3]; CME 5m +34.7 [+6.4, +62.0]. (`r10_models2.txt`) | None | B.6, D.1 |
+| 3 | The 1h IS coefficients in B.6 (PD, prior sweeps, stack) come from BTC | CME-only: PD −0.051 (p = 0.46), sweeps −0.160 (p = 0.07), stack +0.102 (p = 0.19). (`r10_coefs.txt`) | None; descriptive only | B.6 |
+| 4 | Date clusters and 2-4-day blocks are short for levels that persist for days; the marginal BH survivors are fragile | Week clusters move the H4b p from 0.0014 to 0.010. With 10-day blocks for H6, the BH survivors fall from 5 to 1 (5m session). (`r10_blocks.txt`) | None | B.8 |
+| 5 | E3's QC (> 4 ATR gaps) missed contract interleaving with a smaller spread | YM/RTY 1h in Jun and Sep 2025 (IS). YM/RTY 1min on Mar 15-18 2026 (5m OOS): single minutes about 300 YM / 16 RTY points off. (`r10_rollscan.txt`) | None. H1 ≤ 0.35 pp, H2 ≤ 0.06 pp pooled, H4b −0.105 → −0.112 | Part E, `qc_data.py` comment |
+| 6 | One 60/40 split only | With a 50/50 split no verdict changes. 1h R3 − W becomes +0.81 [+0.24, +1.38], but 5m R3 is −1.50. (`r10_h1_results.txt`, `r10_h2_results.txt`) | None | Part E |
+| 7 | Edge CIs treat the random-level baseline as fixed | Surface bootstrap, R10.3 | See R10.3 | R10.3 |
+| 8 | Pooled splits are chronological per dataset, not globally | Refits within one data group keep the lvr result (5m, BTC 1h) and the session result (NQL +54.7, CME 5m +60.5) | None | Part E |
+| 9 | i.i.d. Wilson CIs printed for raw hit rates on overlapping rows | 1h aligned: Wilson width 0.9 pp vs calendar block 5.9 pp (6.6×); 3-4× on 5m | None; the tests use block bootstraps | B.3 |
+| 10 | Wording: "weights justified by out-of-sample evidence" | They are IS-fitted coefficients whose OOS skill was checked | None | D.1 |
+| 11 | The experiment's JSON summary (not this report) says the transfer Brier CI "includes 0 in 10 of 12 sets" | It is 11 of 12. Only CL 1h excludes 0, in favour of the transferred curve. | None | Noted here |
+
+- No code bug changes any reported number.
+- I found no centred windows, future pivots, unfinished HTF bars, full-sample normalisation, or overlap between feature and outcome windows.
+- The variant list in B.8 matches the code paths.
+- The post-hoc additions are disclosed: D3 (time-matched baseline), D5 (reparametrisation) and B.7 (transfer).
+
+### R10.3 Uncertainty of the random-level baseline (new test)
+
+E3's CIs resample the OOS decisions and events but treat the RaceSurface as fixed.
+- **Method** (`r10_surface_unc.py`):
+  - Rebuild each dataset's surface 30 times from a 3-day moving-block bootstrap of IS trading days, with the same ≤ 6,000-start rule and the same `RaceSurface` code.
+  - Re-score the 8 primary H1a/H2 tests.
+  - Combine the event SE (E3's bootstrap, recomputed exactly) and the surface SD in quadrature.
+
+| Test (OOS pooled, pp) | E3 edge | E3 p | Event SE | Surface SD | Mean edge, bootstrapped surfaces | Total SE | p with surface |
+|---|---|---|---|---|---|---|---|
+| H1a 1h E_open | +0.85 | 0.444 | 1.10 | 0.20 | +0.82 | 1.12 | 0.451 |
+| H1a 1h E_ny | +2.43 | 0.175 | 1.79 | 0.27 | +2.37 | 1.81 | 0.180 |
+| H1a 5m E_open | −2.16 | 0.339 | 2.26 | 0.40 | −2.01 | 2.30 | 0.347 |
+| H1a 5m E_ny | +0.11 | 0.980 | 4.37 | 0.36 | +0.26 | 4.39 | 0.980 |
+| H2 R3 1h | +1.20 | 0.029 | 0.55 | 0.12 | +1.08 | 0.56 | 0.033 |
+| H2 R3 5m | −0.98 | 0.027 | 0.44 | 0.15 | −0.90 | 0.47 | 0.035 |
+| H2 R3 − W 1h | +0.55 | 0.083 | 0.32 | 0.02 | +0.53 | 0.32 | 0.084 |
+| H2 R3 − W 5m | −0.10 | 0.740 | 0.29 | 0.04 | −0.08 | 0.29 | 0.742 |
+
+- The baseline adds 0.02-0.40 pp of SD, which is small next to the event SE.
+- With the surface uncertainty included, Holm within H2 is 0.131 for R3 on both 1h and 5m (E3: 0.106), and min Holm within H1a is 0.718 (E3: 0.699). No threshold is crossed.
+- With bootstrapped surfaces the edges move slightly toward 0, so the fixed-surface estimates hide no effect.
+- The 0.6-0.9 pp gap between E3 and R10 in the 5m H1c cells is of the same order as this sampling noise. R10 used half as many starts, and it does not change a sign or a verdict.
+
+### R10.4 Verdict
+
+**Confirmed with corrections.**
+
+- **The headline is reproduced** two ways: exactly, by the full re-run; and independently, by the re-implementation (identical counts, edges within 0.1 pp).
+  - No pre-registered pass rule for H1-H6 is met.
+  - The main conclusion survives every R10 check. Distance in ATR carries the ranking information and the volatility regime shifts the level. Prior-day labels, sweep-and-reclaim, HTF alignment, FVGs, touch counts and the level hierarchy add nothing out-of-sample beyond a random level at the same distance.
+  - The R10 checks were: a leakage audit of code and rows, roll-window exclusion, a second split, coarser dependence corrections, baseline uncertainty and refits within each data group.
+- **Time of day on 5m is the most robust secondary result.** It holds on NQL alone (+54.7), on CME 5m alone (+60.5), in windows with no clock gap (+86.9), and at every block length tested.
+- **The corrections narrow three secondary claims:**
+  1. The H4b barrier coefficient and the 1h IS coefficients in B.6 describe BTC, not CME futures.
+  2. The lvr gain is established on 5m and on BTC 1h, but not yet on CME 1h.
+  3. Four of the five BH-significant secondary results are marginal under coarser dependence corrections. Only the 5m session effect survives all of them.
+- **APEX design after R10:**
+  - The Draw Score is distance (concave in ln d) plus lvr; treat the CME 1h lvr weight as provisional.
+  - On intraday charts, add a session clock to the probability level only.
+  - The opposing-FVG barrier count is a reason code; a tiny weight is defensible only for crypto on ≥ 1h charts.
+  - Every other factor stays neutral, as Part D says.
+  - On 5m, PD levels sit 5-9 pp below the curve OOS in both NQL and CME. That is a candidate for a later pre-registered test, not a weight now.
+
+### R10.5 Reproduction (R10)
+
+- Run from `r10/` with `$SP/venv_E3_dol_hypotheses/bin/python`, after the E3 pipeline (Part F).
+- Independent re-implementation: `r10_h1.py` and `r10_h2.py` (they use `r10lib.py` and `r10levels.py`).
+- Audits:
+  - `r10_features.py`: feature and outcome audit;
+  - `r10_htf5m.py`: 5m HTF bias;
+  - `r10_rollscan.py`: roll and timestamp scan.
+- Robustness:
+  - `r10_models.py`: lvr decomposition, H4b clusters and subsets, the session effect in no-gap windows, Wilson vs block CIs;
+  - `r10_models2.py`: lvr within data groups;
+  - `r10_coefs.py` and `r10_coefs5m.py`: cluster-robust coefficients, and CME-only and NQL-only fits;
+  - `r10_blocks.py`: block-length sensitivity and the BH list;
+  - `r10_surface_unc.py 30`: baseline-surface bootstrap.
+- Outputs go to `out/r10/*.txt`.

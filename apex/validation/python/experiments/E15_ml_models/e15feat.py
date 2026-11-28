@@ -749,6 +749,7 @@ def rows_b(d, meta, feat, aux, H, stride):
     df["t"] = t
     df["y"] = (fut[t] > c[t]).astype(int)
     df["trend_sig"] = np.sign(aux["ema20"][t] - aux["ema50"][t])
+    df["mom_sig"] = np.sign(c[t] - c[t - 20])  # added 28.2 momentum baseline (section C, pre-outcome)
     return df
 
 
@@ -793,4 +794,8 @@ def rows_c(d, meta, feat, aux, hold=12):
     df["cost"] = cost
     df["y"] = (net > 0).astype(int)
     df["trend_agree"] = (np.sign(aux["ema20"][t] - aux["ema50"][t]) == side).astype(int)
+    # added 28.2 baselines (section C, pre-outcome): momentum agreement and mean-reversion (pullback) agreement
+    cc = aux["c"]
+    df["mom_agree"] = (np.sign(cc[t] - cc[t - 20]) == side).astype(int)
+    df["mr_agree"] = (np.sign(cc[t] - aux["ema20"][t]) == -side).astype(int)
     return df
