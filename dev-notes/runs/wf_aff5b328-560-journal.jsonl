@@ -32,3 +32,5 @@
 {"type":"started","key":"v2:c8002fc15da606da16c58f6778d10f14cdfa1168b0d5485e69acf24b44adce87","agentId":"a306a76847aaf31a9","label":"redteam:R8_forecast_calib","phase":"Red-team"}
 {"type":"started","key":"v2:0947ab777ea4c122f018db658789d98cd7916e9d56063ad80fa959041790bc11","agentId":"afb8cf95375d6dc2d","label":"redteam:R9_pine","phase":"Red-team"}
 {"type":"started","key":"v2:0418e7b830efbc7c78f3d5bc8e2969592c56b473fc25d3ba01b4e4f194cdb400","agentId":"ad32e7588d2bf8070","label":"redteam:R5b_methods","phase":"Red-team"}
+{"type":"started","key":"v2:62d67cc8c0dd2e5b3dc6ca3152d795849ca805a35451245708ecbc13a6a0383a","agentId":"abefcdf4c4969568c","label":"redteam:R5_stats","phase":"Red-team"}
+{"type":"started","key":"v2:6ea6276358598d750a4d0bb0b921f8557629586724a43979072f9894c0d4cacf","agentId":"a3605f39d613b6728","label":"write:R9b_toolchain","phase":"Research"}

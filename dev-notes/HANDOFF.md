@@ -86,6 +86,10 @@ Read this first if you are a new session picking up the work. Everything needed 
     - No compression-breakout bonus. Trend/range labels are display-only: their stability equals window mechanics, so momentum vs mean-reversion logic must not switch on them.
   - KB expansion resumed as `w4kgjrgn4`.
   - **Atlas docs written:** 03, 04, 09, 10, 11, 12, 14, 15 (red-team reviews pending).
+- 2026-11-29 07:28 UTC: resumed after the 01:10 reset: part A `wca3zzn9o`, part B `wbddieiw0`, empirical-A `wg4o9z4er`, empirical-F `w6luav3ht`, empirical-C `wq8n40zdx`, empirical-E `wf60grrfr`.
+  - Still queued: KB expansion `wf_9cb39709-38b` and empirical-D `wf_5ef068e4-d8b`.
+  - Empirical-B, the overhaul and E16 are done; E16 is a clean null: no setup qualifies as BUY/SELL after costs.
+  - USER (2026-11-29): "i dont want anything failed". Every task must end COMPLETED: keep resuming every usage-limit-stopped agent until it finishes, and never deliver with skipped or failed items.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

@@ -35,3 +35,5 @@
 {"type":"started","key":"v2:df34fb439011c5256050e55ee2cbe574612a99e857a5e7a8b2bef32b9a23b4d9","agentId":"a0ea0ab5a02aadc0c","label":"redteam:R2_liquidity","phase":"Red-team"}
 {"type":"started","key":"v2:79700f678e549a1647ae2bc55523ec945580adbf8f2e31c6c961d70f3bb68ab6","agentId":"a84c87d0c0e29a1e7","label":"redteam:R3_ict","phase":"Red-team"}
 {"type":"started","key":"v2:b1c0975272928fe278c7937bec07efa6894b75831d12a1d5a50f226a1d370384","agentId":"ac418105f84063dd8","label":"redteam:R3_wyckoff_amt","phase":"Red-team"}
+{"type":"started","key":"v2:fc82dabb7d569fbfefc80f72f7f92c72dedc80129f736909fcb79117bc5b027e","agentId":"aba0cb6f0840811a7","label":"write:R4_mech_exec","phase":"Research"}
+{"type":"started","key":"v2:b5edcd1929f389b21a580c0a13870184e22fc6e44b6523d2c2f59b90d836112f","agentId":"a62a138539cfd0e6f","label":"write:R4_micro_vol","phase":"Research"}
