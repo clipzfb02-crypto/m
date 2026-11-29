@@ -1,0 +1,114 @@
+# Offline Pine toolchain (APEX validation harness)
+
+Three tools for checking Pine Script v6 files without TradingView. None of them is TradingView's compiler or runtime. What each one can and cannot prove is set out in [`../../research/OFFLINE_TOOLCHAIN.md`](../../research/OFFLINE_TOOLCHAIN.md); read it before you quote a result.
+
+| File | What it does |
+|---|---|
+| `validate.cjs` | Runs the static checks: `pinescript-v6-validator` plus the APEX lints APX1-APX5. The exit code is non-zero on any error. |
+| `run_pinets.mjs` | Runs a `.pine` file in PineTS on local OHLCV data and exports every plot series, alert event and drawing count to JSON. It works as a CLI and as a library. |
+| `repaint_test.mjs` | Three tests: **prefix** (no-repaint), **start** (start-point parity) and **live** (realtime approximation with a simulated clock). |
+
+## Install
+
+Node 18 or later. Tested with Node 22.23.5. Versions are pinned because PineTS parity changes between releases.
+
+```bash
+cd apex/validation/pine
+npm install --no-save pinets@0.13.1 pinescript-v6-validator@0.4.3
+```
+
+- `node_modules/` is git-ignored (`apex/.gitignore`). Do not commit it.
+- `--no-save` avoids creating a `package.json` or lockfile here. Every result file records the PineTS version it ran with.
+- PineTS is AGPL-3.0 and is used here only as a development tool. It is never shipped with the indicator.
+- 0.13.1 is the newest PineTS on npm (checked 2026-11-29). The 0.14.0 changelog in the study's clone lists fixes for two divergences found here, `barstate.isrealtime` and `time_tradingday`. Upgrade only as a controlled change, and re-run the probe suite after you do (OFFLINE_TOOLCHAIN.md §3 and §9).
+
+## Data format
+
+- **Chart data, JSON:** an array of `{open, high, low, close, volume, openTime, closeTime}`.
+  - Times are epoch milliseconds, UTC.
+  - Each bar is labelled by its open time.
+  - `closeTime` defaults to `openTime + timeframe`.
+- **Chart data, CSV:** a `datetime,open,high,low,close,volume` header.
+  - ISO times are read as UTC; `--csv-tz America/Chicago` changes that.
+  - Epoch seconds or milliseconds in the first column also work.
+  - The CME files in `study/amt_data/cme/*.csv` are UTC and load directly.
+- **Symbol info:** `--symbol NQ|MNQ|ES|MES|YM|RTY|GC|CL|BTC|EURUSD` uses a preset (default NQ). `--symbol-info FILE.json` overrides any subset of PineTS's `syminfo` fields: on top of the preset when `--symbol` is also given, otherwise on top of a generic futures base.
+  - Tick size and point value come from exchange contract specifications.
+  - The session and timezone strings imitate what TradingView reports. They are **not verified** against TradingView.
+- **Higher timeframes** requested by a script are aggregated from the finest native series that divides them. `--agg` controls how:
+  - `session` (the default for exchange sessions) groups by trading date: a CME session that opens at 17:00 CT counts as the next day; W is the ISO week of the trading date and M its month; intraday buckets are anchored at the session open.
+  - `grid` (the default for `24x7` symbols) uses PineTS's UTC calendar grid.
+  - `pinets` uses PineTS's own count-and-gap rule. Weekly and monthly bars are wrong with it on CME data (probe P2).
+- **Lower timeframes** for `request.security_lower_tf`: `--lower FILE@5`.
+- **Intermarket data:** `--symbol-data ES=FILE@60` (repeatable). It serves `request.security("CME_MINI:ES1!", ...)`.
+- **Missing data:** a symbol or timeframe that no file can build is served as empty data and reported under `unknown_tickers` / `missing_timeframes`. Treat any such run as invalid for the affected outputs.
+
+## Usage
+
+```bash
+# 1. static checks (exit 1 on errors; --strict also fails on warnings)
+node validate.cjs ../../APEX_ULTIMATE.pine
+node validate.cjs --json out/validate.json --quiet ../../APEX_ULTIMATE.pine ../../../indicators/dol_engine.pine
+
+# 2. run in PineTS and export all plots
+node run_pinets.mjs --script ../../APEX_ULTIMATE.pine --data NQ_60.json --tf 60 --symbol NQ --out out/nq60.json
+node run_pinets.mjs --script S.pine --data ES_60.json --tf 60 --symbol ES --lower ES_5.json@5 --symbol-data NQ=NQ_60.json@60
+node run_pinets.mjs --script S.pine --data NQ_60.json --tf 60 --inputs '{"Trading Mode":"Swing"}' --bars 3000 --skip 500
+#   --append debug.pine  appends plot() lines (global variables only) to expose internal series without editing the source
+
+# 3. repaint / parity tests (run the built-in controls on the same dataset first)
+node repaint_test.mjs --self-test --data NQ_60.json --tf 60 --symbol NQ
+node repaint_test.mjs --script S.pine --data NQ_60.json --tf 60 --symbol NQ --mode prefix --alerts --out out/prefix.json   # 6 cuts over the last 500 bars
+node repaint_test.mjs --script S.pine --data NQ_60.json --tf 60 --symbol NQ --mode prefix --cuts -500,-250,-13 --inputs '{"calcBars":20000}'
+node repaint_test.mjs --script S.pine --data NQ_60.json --tf 60 --symbol NQ --mode start --skips 250,1000 --out out/start.json
+node repaint_test.mjs --script S.pine --data NQ_60.json --tf 60 --symbol NQ --mode live --live-bars 8 --ticks 3 --live-window 1200 --out out/live.json
+node repaint_test.mjs ... --signals "DOL Price,DOL Score"   # restrict the comparison to named plots
+```
+
+Converting a CME CSV to JSON is optional, because CSV loads directly. If you do want JSON, this is the shape:
+
+```bash
+node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.readFileSync(i,'utf8').trim().split('\n').slice(1);fs.writeFileSync(o,JSON.stringify(L.map(l=>{const v=l.split(',');const t=Date.parse(v[0]+'Z');return{open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5],openTime:t,closeTime:t+m*60000}})))" NQ_1h.csv NQ_60.json 60
+```
+
+## Reading the results
+
+- **`validate.cjs`**
+  - It prints validator findings (severity 0 = error) and APEX lints.
+  - APX1 and APX3 errors are TradingView compile errors or future leaks; fix them.
+  - APX2 warnings are lazy-evaluation hazards; review them.
+  - APX4 and APX5 are inventories, not defects:
+    - APX4 lists constructs whose realtime behaviour cannot be tested offline;
+    - APX5 lists constructs on the PineTS parity register, whose PineTS results must be triaged.
+  - Suppress a lint you have reviewed with `// apex-ignore: APX2` on that line.
+- **`run_pinets.mjs` output JSON:**
+  - `meta` records the script and data SHA-256, the versions, the provider requests, and the unknown or missing data;
+  - `times` holds the bar open times;
+  - `plots` maps each title to one value per bar, with null for na;
+  - `alerts` holds alert events (`alertMode all` fires on every historical bar; `realtime` fires only on the last bar);
+  - `warnings` holds PineTS runtime warnings;
+  - `drawings` holds live object counts at the end.
+- **`repaint_test.mjs`:**
+  - exit 0 = PASS, 1 = a difference was found, 2 = harness error;
+  - each mismatch reports the bar, its time and both values;
+  - `prefix` must be identical for every confirmed signal;
+  - for `start`, the report gives agreement % and the number of bars until the runs converge;
+  - for `live`, it reports confirmed-value mismatches, provisional churn, and alert events on unconfirmed ticks or duplicated within a bar.
+
+## Controls (proof that the tests can fail)
+
+`node repaint_test.mjs --self-test --data D --tf TF --symbol S` runs a built-in control script through the prefix and start tests and asserts the expected pattern:
+- flagged: lookahead without an offset, `lookahead_off`, a `last_bar_index` window, and (in start mode) cumulative state;
+- passed: `[1]`+`lookahead_on` and a late-confirmed pivot.
+
+Run it on every dataset you test. A test that has never failed on a known-bad input proves nothing. Use several prefix cuts (the default is 6): a lookahead leak is invisible at a cut where the forming higher-timeframe bar already shows its final value. With only two cuts on GC 1h, the leak passed because the day's high was already in at both cut points.
+
+## Not reproducible offline (mark NOT RUN unless approximated and labelled)
+
+None of these can be reproduced here:
+- the TradingView compile itself;
+- Bar Replay;
+- true tick-by-tick realtime, including server-side alert execution, alert-dialog "repaint" warnings, the history limits of each plan, and the Profiler;
+- strategy fills that match TradingView's broker exactly.
+
+The `live` mode is an approximation and must be reported as one.

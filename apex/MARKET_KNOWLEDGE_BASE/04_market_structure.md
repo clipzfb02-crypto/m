@@ -6,7 +6,9 @@ Author role: R1, market structure and price action (professional futures trader 
 - **[R1-Tn]** is a test I ran in this session. Scripts and raw outputs: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r1_tools/` (`r1_struct.py` → `out_r1_struct.txt` for T1 and T2; `r1_bosref.py` → `out_r1_bosref.txt` for T3). Run with `python3 -I <script>`. They measure **mechanics only** (lag, density, survival of provisional pivots, event rates, convention differences). They make no forecasting claim, so they do not pre-empt the pre-registered E7 tests.
 - **[study: key]** is a number from a combined study report (`brief/study/<key>.final.md`), replicated by that study's researcher B unless the tag says "A only".
 - **[verified]** means I opened the source in this session. **[study-verified]** means a study report says it re-opened the source. **[unverified]** means neither.
-- **E7** is the pre-registered structure experiment, `apex/research/experiments/E7_structure_rules.md`. Its section A was frozen on 2026-11-27, with SHA-256 `06cdcf26…` in `apex/validation/python/experiments/E7_structure_rules/out/prereg.sha256`. **Its results are NOT RUN as of this document.** Nothing below quotes an E7 outcome.
+- **E7** is the pre-registered structure experiment, `apex/research/experiments/E7_structure_rules.md`. Its section A was frozen on 2026-11-27, with SHA-256 `06cdcf26…` in `apex/validation/python/experiments/E7_structure_rules/out/prereg.sha256`. When this document was drafted (2026-11-28) E7 had no results, and the original text quoted no E7 outcome.
+  - **[R10 update, 2026-11-29]** E7 has since been run and is marked COMPLETE (39 pre-registered tests, 6 pass the registered rule; E7 §B). It has **not yet been red-teamed**. R10 added its outcomes below, tagged **[E7 §x]**, wherever they bear on a claim. They replace the "NOT RUN" statements, and they change no "zero directional weight" recommendation.
+- **[R10-Cn]** is a check run by the red-team reviewer: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_struct04_tools/r10_checks.py` → `out_r10_checks.txt`, same loader and datasets. It is descriptive and exploratory, not a pre-registered test.
 
 **Datasets used by R1-T1..T3** (loaded with the E2 loader `apex/validation/python/experiments/E2_signals/e2data.py`, unchanged):
 
@@ -34,21 +36,26 @@ All rules below use this notation.
 - **ε_eq** = max(0.10·A_t, 2τ) is the equality tolerance. 0.10 ATR is the engine's `eqTol`.
 - **K@t** means "knowable at the close of bar t". In Pine this is the bar on which `barstate.isconfirmed` is true. An object "referenced to bar i, K@t" has its price on bar i, but nothing (score, signal, alert, drawing anchored as if known earlier) may use it before the close of bar t. Alerts use `alert.freq_once_per_bar_close` or are raised inside a `barstate.isconfirmed` block.
 - **HTF events** are read with the documented non-repainting idiom `request.security(sym, tf, expr[1], lookahead = barmerge.lookahead_on)`. The Pine docs say: "The `[1]` offset to the series and the use of `lookahead = barmerge.lookahead_on` are interdependent. *Neither* can be removed without compromising the integrity of the function" (`concepts/repainting.md`, local mirror) [verified]. An HTF event confirmed at the HTF bar's close becomes K@ the close of the first chart bar of the next HTF period (see the BOS entry, timing).
-- **Race geometry.** G(a, b) = b/(a + b) is the driftless probability that price moves +a before −b. The horizon-limited version is `f_raceH` (engine line 466). It is the baseline every "which side first" claim must beat (study: bias_dol §0.1, ict_struct B2).
+- **Race geometry.** G(a, b) = b/(a + b) is the probability that price moves +a before −b **under a driftless continuous martingale model**. It is a model value, not an empirical probability, until a ledger has calibrated it on a defined target, sample and horizon. [R10-C2]: a Gaussian random walk with small steps gives 0.649 ± 0.003 for G(3.5, 6.5) = 0.650 and 0.747 ± 0.003 for G(1, 3) = 0.750. The horizon-limited version is `f_raceH` (engine line 466). It is the baseline every "which side first" claim must beat (study: bias_dol §0.1, ict_struct B2).
 
 ---
 
 ## 1. Scope and role in APEX
 
 **The central finding.** Market structure is the best-defined objective vocabulary in discretionary trading, and it carries **no measurable information about direction or about which side's liquidity is taken first** at intraday horizons:
-- The draw vector built from structure (`D`) scored 47.4-52.7% on 8 markets, against 48.4-52.1% on matched random walks (study: ict_struct §0.1, 1H, first touch of ±1.5 ATR within 30 bars).
+- The engine's draw vector `D` (50% structure weight, plus displacement and liquidity events) scored 47.4-52.7% on 8 markets, against 48.4-52.1% on matched random walks (study: ict_struct §0.1, 1H, first touch of ±1.5 ATR within 30 bars). The 8 markets include 4 correlated index futures, so fewer than 8 are independent (ict_struct §2.3).
 - The HTF swing bias scored 48.3-52.4% (random walks 47.8-51.8%) (study: ict_struct §1.15).
 - MSS scored 49.4% (n 4,032; random walks 50.3%) (study: ict_struct B1).
 - Internal CHoCH scored 50.1% (n 2,467) (study: ict_struct B6).
+- **[E7 §B0, §B6]** The pre-registered replication agrees.
+  - The F3 state called the first-touched side −0.8 pp vs drift [−2.1, +0.5] (n 43,833 heavily overlapping bars, pooled 1h OOS).
+  - 0 of 4 state-direction tests pass.
+  - The states' 20-bar hit rate is 2.1-3.7 pp **below** the drift baseline, which is outside the sign-flip null.
+  - BTC supplies about 70% of the OOS events.
 
 What structure *does* give is **geometry, state and invalidation**:
 - where the protected and weak extremes are;
-- the dealing range, and so the calibrated race between them (65.3% observed vs 65.8% predicted, n 12,148; study: ict_struct B2);
+- the dealing range, and so the race between them. It was calibrated in the study: 65.3% observed vs 65.8% predicted, n 12,148 (study: ict_struct B2). That measurement used the **v2 rule (defect A present)**. For the corrected rule recommended here, the calibration is untested; see [R10-C5] in "Protected and weak extremes";
 - clear event timestamps;
 - a structural stop location;
 - range boundaries that act as liquidity levels.

@@ -136,8 +136,13 @@ All scripts: `apex/validation/python/experiments/E10_volume_vwap/` (`common.py`,
 - **6E ETH, reference = 1-second bars (82% single-price seconds), 23 sessions, 4-tick rows.** 1m: POC within 1 row 95.7%, VA Jaccard 1.00; 5m 82.6% / 0.94; 15m 78.3% / 0.94; 60m 30.4% / 0.91.
 - **Reading.** The *value area* is robust to bar resolution; the *POC* is fragile (it is an argmax over a flat-topped distribution). A Pine POC built from ≥ 15-minute intrabars should be displayed as a band, not a line.
 
+### B7. EXPLORATORY X2 (not pre-registered; run 2026-11-29 after B1-B6 were known; `x2_rvol_variants.py` → `out/x2_rvol_variants.txt`)
+- **(a) RVOL baseline, mean (as pre-registered) vs median of the same slot over the previous 20 sessions (N1 NQ 5m, 206,992 bars).** Spearman 0.964, but the median-based RVOL is about 15% higher (median ratio 1.146), because slot volume is right-skewed. With the same cut-offs the classes move: RVOL ≥ 1.5 on 14.8% (mean) vs 21.7% (median) of bars, RVOL < 0.8 on 44.0% vs 32.5%; 3-class agreement 81.0%, κ(≥ 1.5) 0.762, κ(< 0.8) 0.752. **Thresholds are not portable between the two baselines.** The median-baseline cut-offs that reproduce the mean-baseline class shares are high ≥ 1.76 and low < 0.93; with 1.75 / 0.93 the κ against the mean-baseline classes is 0.847 / 0.836.
+- **(b) Clock composition of OOS REJECT events.** All REJECT: Asia (18:00-03:00 ET) 40.1%, London (03:00-09:30) 29.5%, RTH 28.4%. **Low VPCT (≤ 0.4): Asia 91.0%**, London 2.8%, RTH 1.5%. High VPCT (≥ 0.8): Asia 11.1%, London 52.8%. Low clock-adjusted RVOL (< 0.8) has almost the base composition (Asia 41.5%, London 35.0%). The raw percentile is mostly a clock variable.
+- **(c) Post-hoc H1.4 with clock strata.** OOS: range-stratified −6.3 pp [−11.2, −1.7] (as B1); clock-stratified −7.0 [−14.7, +1.0]; clock × range −7.2 [−15.7, +1.3]. IS: −2.1, −2.1, +1.1 (all n.s.). Inside the Asia bucket, OOS low-VPCT e = +4.8 pp (n 681) vs high-VPCT −2.5 (n 126). The direction survives within Asia, but the CI includes 0 once clock is controlled, and the clock-adjusted RVOL version (H1.2) failed. **H1.4 cannot be separated from a time-of-day effect with this sample.** Grade stays weak; the confirmatory test is VX-08-1 in atlas doc 08.
+
 ## C. CONCLUSIONS FOR APEX
-1. RVOL / VPCT: no robust follow-through information at breakouts or sweeps; one weak cell (low-volume REJECT → re-taken). Ledger cell only.
+1. RVOL / VPCT: no robust follow-through information at breakouts or sweeps; one weak cell (low-volume REJECT → re-taken), which X2 shows is concentrated in Asia hours (91% of low-VPCT rejections) and not separable from clock. Ledger cell only, clock-stratified.
 2. Session VWAP stretch: no reversion or continuation edge at 5m or 1h; VWAP is context.
 3. Naked POC / VA edges: reached at the distance-matched rate. LVN band crossing: no speed effect. Profile levels are context, never targets.
 4. Delta proxies: 58-74% sign agreement from candles, ≈ 75-80% vs a 1-second tick rule only with 1-minute intrabars; 60-66% vs true aggressor flow on BTC with 1h intrabars; no predictive value. Label as "estimated buy/sell pressure (proxy)", opt-in.
@@ -151,4 +156,5 @@ All scripts: `apex/validation/python/experiments/E10_volume_vwap/` (`common.py`,
 - D4 (Q4): proxy sign 0 counts as disagreement (penalises bar-sign proxies at 1m where open = close is common); r and partial r are unaffected.
 - D5 (Q5): the interleave statistic used a fixed 0.5% move threshold as pre-registered; its non-specificity is a result, not a tuning target.
 - D6: X1 profile fidelity was added after the pre-registration and is exploratory only.
+- D7: X2 (RVOL mean vs median, clock composition, post-hoc H1.4 by clock) was added on 2026-11-29 after all results were known; it is exploratory and cannot confirm or overturn H1.4.
 - Not run: nothing from section A was skipped.

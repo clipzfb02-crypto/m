@@ -109,10 +109,11 @@ An earlier attempt was interrupted by a usage limit. It left section 1, `e1_run.
   - **GC 1h.** 747 bar-to-bar jumps over 1.5%, 289 of them jump-and-back (section 1 said 290; the difference is the counting rule). The jump-and-back bars have a median volume of 4, against 257 overall. This confirms the two contract months are interleaved, so GC 1h stays **excluded**.
   - **GC 1-minute.** 7 jumps and 0 jump-and-back, so GC 5m is kept.
     - **[R10 correction]** The 1.5% rule is too coarse for this file. It misses 166 interleaved prints on 2026-01-20 to 01-23, each about 0.7% off the main contract. It also misses that from CME day 2026-03-30 to the end of the file the series follows a thin, sparse contract: daily volume under 4k against a file median of about 170k, and 5-554 one-minute bars a day. That tail holds 483 of the 5,886 GC 5m holdout origins. See the R10 section.
+      - **[R10, second pass]** The median full-session day before 2026-03-27 trades about 133k, not 170k. The thinning starts on CME day 2026-03-27 (21k), and 759 holdout origins fall from that day on. The January prints come before the first GC 5m origin (2026-01-29), so they touch only early features and training.
   - **CL 1h.** 17 jump-and-back bars, 16 of them in March-April 2026. Their median volume is 9,691, against 3,375 overall. These are genuine shock bars and are kept.
     - **[R10 addition]** The CL 1h file also has three multi-day holes that the code treats as consecutive bars:
-      - 2025-06-20 → 07-13, with a −11.2% close-to-close step;
-      - 2025-07-31 → 08-10, with a −10.1% step;
+      - 2025-06-20 → 07-13, with a −11.2% close-to-close step (log return; −10.6% simple);
+      - 2025-07-31 → 08-10, with a −10.1% step (log; −9.6% simple);
       - 2025-11-30 → 12-07.
 
       It also has 20 low-volume off-contract bars, on 2025-06-19/20 and 09-01. All of these fall in training or WF-dev, before the CL holdout starts on 2026-01-08.
@@ -194,9 +195,12 @@ Column guide: MAE ratio vs RW [95% block-bootstrap CI] · one-sided DM p, raw (H
 - **c (fitted decay), d (vol-scaled drift with clock), a2 (historical drift), g (shrinkage).**
   - At H = 60 their MAE ratios are 0.997-1.011, and no difference is significant.
   - Over all horizons and pools they run from 0.997 to 1.022. The only values below 1 are 0.997-0.999 (c and d on CME 1h), and none is significant.
+  - **[R10 correction]** None is significantly *better*, but some are significantly *worse*. The block-bootstrap CI lies above 1 in 3 of the 12 H = 60 cells: c on CME 5m [1.001, 1.003], c on BTC [1.001, 1.010] and d on CME 5m [1.002, 1.011]. Over all horizons it lies above 1 in 11 of 36 cells: c in 6, d in 4 and g in 1, all on CME 5m or BTC. The excess is 0.1-1.9%, which is negligible, and every one of these bounds stays above 1 with blocks of 4H and 8H.
+    - The values below 1 also include g on CME 1h at H = 20 (0.9996) and a2 on CME 5m at H = 20 (1.0000 to four decimals).
   - The fitted parameters are unstable:
     - The momentum coefficient b of c changes sign by instrument. At 1h it is negative in every NQ and ES block (median −0.20 and −0.27, which is short-term reversal); at 5m its sign is mixed; for BTC it is positive.
     - The κ of d changes sign by instrument: CL 1h −0.34, BTC +0.17, NQ 5m −0.06.
+    - **[R10, second pass]** The negative sign holds at 1h in every CME symbol, not only NQ and ES: YM in 18 of 19 blocks (median −0.08), RTY in 19 of 19 (−0.11) and CL in 12 of 12 (−0.07). That is 87 of 88 CME 1h blocks.
     - **[R10 check]** The negative 1h coefficient is not an artefact of the off-contract bars. On the repaired data it is still negative in all 19 NQ and all 19 ES blocks, with medians of −0.17 and −0.25.
   - **g behaves as designed: it shrinks to almost nothing.** Its fitted weights are 0 in many blocks; YM 5m and GC 5m made exactly zero forecasts on 4,738 and 4,272 holdout origins. The result is a near-RW path with no measurable gain.
 - **Best per pool and horizon** (holdout MAE ratio, Holm p):
@@ -213,6 +217,30 @@ The CI half-widths of the near-zero methods are:
 - ±0.4-1.0% on BTC.
 
 The pre-registered "practically meaningful" threshold is a 2% MAE reduction. An effect of that size would have been detected on CME 5m and BTC. On CME 1h, detection is borderline for the noisiest method (d). The null is therefore informative, not just underpowered.
+
+**[R10 correction] The power claim above is too strong.** The R10 verifier computed the power of the pre-registered test itself (one-sided HAC/HLN DM), using each method's observed loss-differential variance (`e1_r10b_stats.py`). Each cell shows the probability of detecting a 2% MAE reduction, unadjusted at α = 0.05 / at the first Holm step, α = 0.05/33:
+
+| pool, H | a2 | c | d | e | g |
+|---|---|---|---|---|---|
+| CME 5m, 60 | 1.00 / 0.96 | 1.00 / 1.00 | 1.00 / 1.00 | 0.86 / 0.40 | 1.00 / 1.00 |
+| CME 5m, 120 | 0.82 / 0.34 | 1.00 / 1.00 | 1.00 / 1.00 | 0.29 / 0.03 | 1.00 / 1.00 |
+| CME 1h, 20 | 0.95 / 0.62 | 1.00 / 1.00 | 0.94 / 0.61 | 0.58 / 0.13 | 1.00 / 1.00 |
+| CME 1h, 60 | 0.31 / 0.03 | 0.99 / 0.88 | 0.60 / 0.14 | 0.20 / 0.02 | 1.00 / 1.00 |
+| CME 1h, 120 | 0.14 / 0.01 | 0.92 / 0.53 | 0.31 / 0.04 | 0.11 / 0.01 | 1.00 / 1.00 |
+| BTC, 60 | 1.00 / 0.94 | 1.00 / 1.00 | 1.00 / 0.96 | 0.99 / 0.84 | 1.00 / 1.00 |
+| BTC, 120 | 0.78 / 0.30 | 1.00 / 1.00 | 0.99 / 0.84 | 0.69 / 0.20 | 1.00 / 1.00 |
+
+At H = 20, every cell on CME 5m and BTC is 1.00 / 1.00.
+
+- **Where the null is informative:**
+  - c and g in every pool, except c on CME 1h at H = 120, which reaches only 0.53 at the Holm level;
+  - every method in the table on CME 5m and BTC at H ≤ 60, except e on CME 5m at H = 60.
+- **Where it is not informative:**
+  - a2, d and e on CME 1h at H ≥ 60;
+  - e and a2 at H = 120.
+
+  In these cells a real 2% gain would usually have been missed. They are not evidence that such a gain is absent.
+- **The b, c0 and f verdicts do not depend on power:** they are significantly worse than the RW.
 
 ## 5. Results: directional accuracy at H (holdout)
 
@@ -266,6 +294,7 @@ Of 99 trials, 38 have a positive mean. Three have a CI lower bound above 0; abou
 | BTC 1h | 120 | a2 | +1.37 [0.15, 2.68] | 316 | 0.296 |
 | BTC 1h | 60 | e | +0.58 [0.04, 1.21] | 633 | 0.210 |
 
+- **[R10 note]** The count of trials with a CI above 0 is Monte Carlo-sensitive. The bootstrap draws from one shared RNG stream, so the count depends on the seed and on the call order. Rerunning the economic bootstrap with five seeds gives 2, 3, 4, 4 and 4 such trials, always among CME 1h c at H = 60, BTC a2 at H = 60 and 120, and BTC e at H = 60 and 120. The DSR does not use the bootstrap and is unchanged.
 - **The maximum DSR is 0.555, far below 0.95.** None survives deflation for 33 trials per pool.
 - The CME 1h c result rests on 39 trades per symbol over five months. Its MAE ratio is not significant (p = 0.28), and its WF-dev direction was below always-up.
 - The BTC a2 result is long-the-historical-drift, which is buy-and-hold in a 2020-2025 bull market.
@@ -296,6 +325,18 @@ Each cell shows the coverage of [q10, q90] at k = 20 / 60 / 120 (nominal 0.80) �
 - **Why unconditional bands fail.** They under-cover in low volatility (0.63-0.73 at k = 60) and over-cover in high volatility (0.85-0.89). Volatility mean-reverts, so ATR-normalized moves are larger after quiet periods and smaller after loud ones.
 - **What conditioning on the volatility tercile does.** It removes that bias. The tercile coverage spread at k = 60 falls from 13-27 pp (U0) to 1-6 pp (U3).
 - **No scheme passes all three pools.**
+- **[R10 note] The pass/fail verdicts near the ±5 pp line are within sampling error.** The verdicts use point estimates. The weekly-block 95% CIs of coverage that `e1_eval.py` already stores are wide:
+  - CME 5m U3: k = 120 0.757 [0.708, 0.815];
+  - CME 1h U3: k = 120 0.794 [0.724, 0.862];
+  - CME 1h U2: k = 20 0.746 [0.700, 0.803];
+  - BTC U3: k = 120 0.744 [0.711, 0.773].
+
+  The CME 5m holdout spans only about six weekly blocks, so even its CIs are rough. "U3 passes CME 5m and fails BTC" is therefore not a resolved difference.
+- **Findings that are robust to sampling error:**
+  - unconditional bands are mis-sized by volatility tercile (a tercile spread of 13-27 pp);
+  - conditioning on the tercile removes most of that spread;
+  - U4 over-covers CME: CME 1h k = 120 0.882 [0.830, 0.932]; CME 5m k = 20 0.868 [0.847, 0.889];
+  - BTC under-covers at k = 120: the U3 CI ends at 0.773 and the U2 CI at 0.792.
 - **The centre hardly matters.** Bands around g, c or d have coverage within 1.3 pp of the RW-centred bands in every cell, because those centres are nearly flat.
 - **Median.** The q50 exceedance is 0.50-0.51 on CME 5m and BTC for U0/U3. On CME 1h at k = 120 it is 0.41-0.43: the median of past 120-bar moves, taken from the dev period's strong rally, overstated the holdout's moves.
 
@@ -371,6 +412,8 @@ Each cell gives the range of pooled holdout coverage across the pools where that
 - **The prior in section 1 held.** It predicted "no drift method passes".
 - **Part of the prior did not hold.** It predicted the volatility-clock bands would calibrate best. In fact, conditioning the empirical quantiles on the volatility tercile (U3) gives the most consistent calibration across volatility regimes, and the clock version (U2) fails on CME 1h.
 - **Uncertainty is the part that can be estimated honestly.** Use rolling, horizon-specific empirical residual quantiles, conditioned on the volatility tercile. Coverage is within about 2-3 pp of nominal once the window holds at least about 25 independent horizons, with a small residual under-coverage at the longest horizon.
+  - **[R10 qualifier]** The window rule ("about 25 independent horizons") comes from the post-hoc, exploratory analysis in 8.3, run on an already-seen holdout. For U3 at k ≥ 60 it rests on CME 5m and BTC only, because CME 1h has too little history. The pre-registered result is narrower: at W = 2000, U3 removes the tercile bias and meets the ±5 pp criterion on CME 5m and CME 1h, but not on BTC at k = 120. Those verdicts are within sampling error (8.1).
+- **[R10 qualifier] Power.** "No method beats the RW" is well powered for c and g, and for most methods on CME 5m and BTC at H ≤ 60. It is not well powered for a2, d and e on CME 1h at H ≥ 60, or at H = 120 (see 4.3). The methods that are significantly worse (b, c0, f) need no power argument.
 
 ## 11. Design implications for APEX (spec §14, §15, §25)
 
@@ -424,6 +467,8 @@ Each cell gives the range of pooled holdout coverage across the pools where that
   - **[R10 correction]** Roll jumps are present and unadjusted.
     - The index series switch contract at the Sunday open after the roll Thursday: 2025-12-14 23:00 UTC (NQ +1.03%, ES +0.82%, YM +0.68%, RTY +0.78%) and 2026-03-15 22:00 UTC (+0.67 / +0.52 / +0.62 / +0.40%).
     - Both switches are inside the CME 1h holdout, and the March switch is inside the 5m holdout, where it is 6.5-8 ATR(5m).
+      - **[R10, second pass]** Corrected sizes. In ATR of the previous bar, the March gap is NQ 7.9, ES 6.5, YM 8.1 and RTY 3.5 at 5m (so 3.5-8, not 6.5-8), and 0.7-1.8 at 1h. The December gap is 2.2-3.1 ATR(1h).
+      - The roll is inferred: the files carry no contract field. The evidence is that on both roll weekends, for all four indices, the Sunday-open gap is positive and matches the index calendar spread in sign and rough size. A genuine weekend move is mixed into each gap.
     - Around the June and September 2025 rolls the 1h series also carry thin or interleaved contract months.
     - The R10 section measures the effect: repairing the prints and excluding the roll windows leaves every conclusion unchanged.
 - **Approximate DM variance.** DM with Bartlett HAC at lag H only approximates the variance for overlapping forecasts and can be slightly anti-conservative. That does not matter here: no test is near significance.
@@ -447,6 +492,145 @@ nice -n 10 $V -I e1_eval.py           # metrics -> out/results.json, out/tables.
 $V -I e1_summary.py                   # pre-registered verdicts -> out/summary.md
 nice -n 10 $V -I e1_bands_posthoc.py  # exploratory band-window sensitivity -> out/bands_posthoc.json
 nice -n 10 $V -I e1_r10_clean.py      # R10: repair contract-month errors, rerun, re-evaluate -> out/r10_clean/
+nice -n 10 $V -I e1_r10_indep.py out/r10_clean/indep.json   # R10: independent a2/b/c0/c re-implementation
+nice -n 10 $V -I e1_r10_lookahead.py BTC_1h 40000           # R10: future-perturbation test (forecasts)
+nice -n 10 $V -I e1_r10_posctl.py                           # R10: synthetic positive control
+nice -n 10 $V -I e1_r10b_indep_ef.py CME_1h BTC_1h CME_5m   # R10 pass 2: independent e/f/RW/U3 re-implementation
+nice -n 10 $V -I e1_r10b_lookahead_bands.py NQ_1h 4500 CL_1h 3500 NQ_5m 13000 GC_5m 11000   # forecasts + band edges
+nice -n 10 $V -I e1_r10b_exclusion.py                       # R10 pass 2: data-error exclusion, own DM/Holm
+nice -n 10 $V -I e1_r10b_stats.py                           # R10 pass 2: CI block length, power, bootstrap seeds
 ```
 
 Data paths are set at the top of `e1_run.py`: the CME clone and BTC 1h in the session scratchpad. The bootstrap RNG seed is 20261127.
+
+## Red-team verification (R10)
+
+Verifier: R10 red team, 2026-11-29.
+
+**Status of this pass.** This is the second R10 pass.
+- **What the first pass left.** The first pass ran on 2026-11-28 and was interrupted before it wrote this section. It left:
+  - the inline **[R10 …]** notes in sections 2, 4, 8, 9, 10 and 12;
+  - the scripts `e1_r10_clean.py`, `e1_r10_indep.py`, `e1_r10_lookahead.py` and `e1_r10_posctl.py`.
+- **How this pass treated that work.** This pass did not trust the first pass either. It:
+  - reran all four of those scripts from scratch copies, with identical outputs: `e1_r10_lookahead.py` on BTC 1h finds no array differing at t ≤ N;
+  - checked every inline R10 number against the raw files or the script outputs;
+  - added the `e1_r10b_*.py` checks.
+- **Notes added by this pass** are marked **[R10, second pass]**, **[R10 correction]**, **[R10 note]** or **[R10 qualifier]**.
+- **Section 1 is untouched.** It is still a byte-for-byte prefix of this file: SHA-256 `fd1e5609…a31`, the version committed in `c467eff` at 2026-11-27 09:50:45 UTC.
+
+### R.1 What was reproduced
+
+| check | how | result |
+|---|---|---|
+| Full rerun | A fresh copy of `e1_run.py`, `e1_eval.py` and `e1_summary.py`, run in the same venv (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1). | All 2,856 forecast arrays are bit-identical to `out/*.npz`. `results.json` is identical except for the runtime fields. `tables.md` and `summary.md` are byte-identical. |
+| Report against `results.json` | A script over every headline number in sections 3-8. | Everything matches (see the list below the table). |
+| Independent re-implementation: a2, b50, b100, c0, c | `e1_r10_indep.py`, from the first pass. It does not import the E1 code; it was reviewed against section 1 and rerun. | 45 pool × H × method cells. Pooled holdout MAE ratios agree to 6e-10 and per-symbol ratios to 5e-9. |
+| Independent re-implementation: e, f, RW and U3 bands | `e1_r10b_indep_ef.py`, from this pass. It uses per-bar loops written from the section 1 text. | All 18 e and f cells agree to 4 decimals, e.g. f at H = 60 is 1.0667 on CME 1h and 1.0311 on BTC; e on CME 1h is 1.0212. The target is found at 91-99% of origins. U3 RW coverage is identical to 8.1 (k = 20 / 60 / 120): CME 5m 0.786 / 0.777 / 0.757, CME 1h 0.786 / 0.778 / 0.794, BTC 0.789 / 0.768 / 0.744. |
+| Independent statistics | `e1_r10b_exclusion.py`, with its own HAC/HLN DM and Holm. | Every holdout MAE ratio matches exactly, and every DM p to within 1e-16. |
+| No lookahead, end to end | `e1_r10b_lookahead_bands.py` replaces every bar after N with an unrelated random walk and reruns the whole pipeline. | Tested on NQ 1h, CL 1h, NQ 5m and GC 5m. At every origin ≤ N, all 114 forecast arrays and all 60 band-edge arrays are bit-identical. The band arrays cover U0-U4, the RW and g centres, and W = 2000 and expanding. After N, 105 of 114 and 60 of 60 change; the 9 unchanged arrays are the RW's zero forecasts. The first pass ran the forecast part on BTC 1h (N = 40,000) with the same result. |
+| Positive control | `e1_r10_posctl.py`, rerun; its output is identical to the first pass. Synthetic prices on the NQ 1h calendar with a persistent AR(1) drift (ρ = 0.995, t(4) shocks), 3 symbols per drift strength, run through the unchanged harness. | No drift: 0 of 12 checks pass (best raw p 0.038, Holm 1). Drift share 0.3: 0 pass (best ratio 0.990). Share 0.6: c passes at H = 60 and 120 (0.971 and 0.967; Holm 0.011 and 0.007), and g at H = 20 and 60 (0.973 and 0.952). So the harness can return a pass, it does not pass noise, and a drift worth 1% of MAE or less cannot be detected with these methods. |
+
+- **What the lookahead test adds.** It covers what the truncation tests in section 2 could miss: the pivots' confirmation lag, PDH/PDL, the clock tables, the purged walk-forward fits, g's weights and the realized-only band windows.
+- **Numbers checked against `results.json`:**
+  - point forecasts:
+    - 0 of 99 passes;
+    - smallest raw p: 0.278 for MAE and 0.288 for path-MAE;
+    - the three BTC g RMSE wins and their Holm values;
+    - best ratios: MAE 0.9972, RMSE 0.9947, path-MAE 0.9996;
+    - family ranges: b 1.069-2.176, c0 1.065-1.229, f 1.023-1.067, e 1.006-1.048;
+    - the whole H = 60 table;
+    - the RW MAE values;
+    - the IS Holm "wins";
+  - direction:
+    - the accuracy ranges;
+    - the five cells worse than always-up;
+    - the Wilson cells: 2 at H = 60, and 10 of 396 overall against about 9.9 expected at 2.5%;
+  - economics: 38 positive means, 3 CIs above 0, a maximum DSR of 0.555, and the costs in ATR;
+  - bands:
+    - the band table and its pass/fail verdicts;
+    - the 8.2 minimum-W table;
+    - the 8.3 ranges;
+    - the 14.2-16.0 ATR band width at k = 60;
+  - the fitted-parameter signs.
+- **Not verifiable.**
+  - The pre-crash `e1_eval.py` of 2026-11-27 is not in git, so the claim that the only edit was `axis=1` cannot be checked.
+  - What can be checked: its git history since the first commit shows only that edit, and the code implements section 1.4 as written.
+  - `e1_run.py` has an mtime of 2026-11-27 09:54, before the first forecast output.
+
+### R.2 Data errors
+
+**Verified from the raw files:**
+- **Index roll switches inside the holdout.** NQ, ES, YM and RTY have positive Sunday-open gaps on 2025-12-14 23:00 and 2026-03-15 22:00 UTC, of +0.40% to +1.03%, which matches the calendar spread.
+  - In ATR they are 3.5-8.1 ATR(5m) in March, and 0.7-1.8 ATR(1h) in March and 2.2-3.1 ATR(1h) in December.
+  - The roll is inferred: the files have no contract field.
+- **The GC 1-minute tail.** From CME day 2026-03-27 the file follows a thin contract: 21k that day, and from 2026-03-30 only 23-3,547 contracts and 5-554 bars a day, against a median full-session day of about 133k. That affects 759 GC 5m holdout origins from 03-27, 483 of them from 03-30.
+- **Problems in the training period only** (none falls in a holdout):
+  - NQ 1h trades only 1.5-8k a day from 2025-06-09 to 06-12, against about 400-600k, so the series follows a thin contract;
+  - CL 1h has multi-day holes;
+  - GC 1-minute has the January interleaving.
+
+**Effect on the conclusions:**
+- **By exclusion.** `e1_r10b_exclusion.py` uses the original forecasts and drops every origin whose window [t − 50, t + 120] touches an error: 171 per index 5m series, 342 per index 1h series and 879 for GC 5m.
+  - 0 of 99 tests pass.
+  - The best ratio is 0.9975 (d, CME 1h, H = 60, p = 0.41), and the smallest raw p is 0.27.
+  - By this script's own moving-block bootstrap, 67 of 99 cells are significantly worse, against 68 with all origins. The report's own CIs give 67 with all origins.
+  - The H = 60 ratios move by at most 0.04 (b50 on CME 1h, 1.722 → 1.684). c on CME 1h moves from 0.997 to 1.001.
+- **By repair and full rerun.** `e1_r10_clean.py` comes from the first pass and was rerun by this pass.
+  - **Rerun result.** The rerun matches the first pass exactly: the same repair log, all 2,856 repaired forecast arrays bit-identical, and every value in `results_r10_repaired.json` and `results_r10_repaired_rollx.json` identical.
+  - **The repairs** removed off-contract 1h bars (90 NQ, 14 ES, 62 YM, 42 RTY and 20 CL, all in June-September 2025), 3 YM and 7 RTY 1-minute prints, and the GC thin-tail days and January prints. The roll windows were excluded in the `repaired_rollx` variant.
+  - **Results on the repaired data:**
+    - 0 of 99 tests pass. The best ratio is 0.995 (c, CME 1h, H = 60, p = 0.15), and the only nominal p < 0.05 values are RMSE.
+    - f is still significantly worse in all 9 cells.
+    - U3 still passes CME 5m and CME 1h and fails BTC at k = 120.
+    - 4 economic trials have a CI above 0; the maximum DSR is 0.519.
+  - **Results with the roll windows also excluded:**
+    - 0 of 99 tests pass. The best ratio is 0.9965 (d, CME 1h, H = 60, p = 0.38).
+    - f is still significantly worse in all 9 cells, and the U3 verdicts are unchanged.
+    - 3 economic trials have a CI above 0; the maximum DSR is 0.497.
+- **A limit of the repair rules.** They use future bars to recognise bad prints: a centred 501-bar median, and the close after a run. That is acceptable for cleaning a data file but not for a live feature, so here they serve only as a sensitivity check.
+
+### R.3 Statistics
+
+- **Implementations.** DM with Bartlett HAC at lag H and the HLN correction, Holm and BH, Wilson, the circular block bootstrap and the DSR are all implemented correctly. The DSR follows Bailey and López de Prado, with non-excess kurtosis. Spot check: Wilson for 29/39 gives [0.589, 0.854].
+- **Block length.** 22 cells among f, e, a2, c, d and g have a CI above 1. All 22 keep a lower bound above 1 with blocks of 4H and 8H (`e1_r10b_stats.py`).
+- **Overlap.** Every CI accounts for overlapping horizons; no i.i.d. CI is applied to overlapping returns.
+  - The point-forecast CIs are block-bootstrap.
+  - The directional Wilson CIs use non-overlapping origins.
+  - The economic check uses non-overlapping trades with weekly blocks.
+- **Costs.** Per side, commission included: NQ 2 ticks, ES 1.25, YM 2, RTY 2, CL 1.25 and GC 1.25; BTC 5 bp. Entry is at O_{t+1} and exit at O_{t+H+1}. This is consistent with the brief.
+- **Multiple testing.** There are 33 tests per pool, with Holm and BH as pre-registered. The IS diagnostic and section 8.3 are labelled as what they are. The code contains no undisclosed variant or parameter search.
+
+### R.4 Corrections made
+
+No code in sections 1-8 and no pre-registered number was changed. The text corrections, each marked in place, are:
+1. **4.2 (F2-F3).** "No difference is significant" was wrong. None of the near-RW methods is significantly better, but 11 of 36 cells (c in 6, d in 4, g in 1) are significantly, though negligibly, worse: 0.1-1.9%.
+2. **4.3.** The power claim was too strong. A Holm-level power table now shows where the null is informative and where it is not: not for a2, d and e on CME 1h at H ≥ 60, and not for e and a2 at H = 120.
+3. **7.** The count of 3 CIs above 0 is Monte Carlo-sensitive: it is 2-4 across bootstrap seeds. The DSR is unchanged.
+4. **8.1.** The pass/fail verdicts at the ±5 pp line are within sampling error. The band findings that are robust are now listed.
+5. **10.**
+   - A post-hoc qualifier is added to the rule of at least 25 independent horizons.
+   - A power qualifier is added to the headline.
+6. **4.2.** The 1h coefficient of c is negative in 87 of 88 CME 1h blocks, across all five symbols, not just NQ and ES.
+7. **Notes from the first R10 pass.**
+   - The median full GC day is about 133k, not 170k.
+   - The CL steps are log returns.
+   - The March 5m roll gap is 3.5-8 ATR, because RTY's is 3.5.
+   - The roll switch is inferred, not observed.
+
+### R.5 Verdict
+
+**Confirmed with corrections.**
+
+The core result reproduces exactly and survives every attack tried:
+- No forward-path method beats a zero-drift random walk on the holdout.
+- Regression extrapolation (b), engine-style momentum (c0) and the DOL-target bridge (f) make the path measurably worse.
+- State drift (e) is an in-sample overfit.
+- Conditioning the band quantiles on the volatility tercile removes the regime mis-sizing of unconditional bands.
+
+The corrections narrow how strongly the results are claimed:
+- the power is limited on CME 1h and at H = 120;
+- "indistinguishable" becomes "slightly worse";
+- the band verdicts are within sampling error;
+- the window rule is post-hoc.
+
+None of them changes the design recommendation: a zero-drift cone with tercile-conditioned empirical quantiles, the DOL target as a separately labelled scenario, and a live coverage self-check.

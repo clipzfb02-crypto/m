@@ -227,7 +227,9 @@ def compute(df):
     terc = np.where(np.isnan(pct), -1, np.where(pct < 100 / 3, 0, np.where(pct < 200 / 3, 1, 2)))
     e20 = ema(c, 20)
     e50 = ema(c, 50)
-    sess_id = df.sess.astype("int64").values // 86_400_000_000_000
+    # session id in days, independent of the datetime resolution (pandas 3 stores datetime64[us]; the first
+    # run divided microseconds by ns-per-day, which collapsed every session into 1-5 ids: Part C, C2)
+    sess_id = df.sess.values.astype("datetime64[D]").astype(np.int64)
     bias, tu, td, su, sd, sh, sl = pools_engine(o, h, l, c, atr14, sess_id, 5, 0.25, 8.0)
     prev_atr = np.r_[np.nan, atr14[:-1]]
     body = np.abs(c - o)

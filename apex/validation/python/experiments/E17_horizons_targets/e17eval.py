@@ -472,6 +472,30 @@ def style_choices(dev, fams_loaded):
     return ch
 
 
+def dev_bands(cat, names):
+    """A7.3: the DEV-fitted U3 per-tercile [q10, q90] of z_H at each H (read from the parameters stored with the
+    TEST-split rows, which were fitted on DEV training origins only; no TEST outcome is read) and a power-law
+    summary q90 - q10 = a * H^alpha fitted over the 8 horizons."""
+    out = {}
+    m4 = cat["split"] == 4
+    A = np.column_stack([np.ones(len(HS)), np.log(HS)])
+    for i, nm in enumerate(names):
+        q = m4 & (cat["ds"] == i)
+        d = {}
+        for g in range(3):
+            r = np.flatnonzero(q & (cat["terc"] == g))
+            if len(r) == 0:
+                continue
+            u = cat["u3term"][r[0]]
+            w = u[:, 1] - u[:, 0]
+            coef = np.linalg.lstsq(A, np.log(w), rcond=None)[0]
+            d[g] = dict(q10={int(H): float(u[hi, 0]) for hi, H in enumerate(HS)},
+                        q90={int(H): float(u[hi, 1]) for hi, H in enumerate(HS)},
+                        width_a=float(np.exp(coef[0])), width_alpha=float(coef[1]))
+        out[nm] = d
+    return out
+
+
 def jsonable(o):
     if isinstance(o, dict):
         return {str(k): jsonable(v) for k, v in o.items()}
@@ -500,9 +524,14 @@ def main(stage):
         if stage == "test":
             res[fam]["transfer"] = transfer(fam, cat)
             res[fam]["pbo"] = pbo(fam, cat)
+        else:
+            res[fam]["dev_bands"] = dev_bands(cat, names)
+        del cat
         print(f"{stage} {fam} done {time.time()-t0:.0f}s", flush=True)
     if stage == "dev":
         ch = style_choices({f: res[f]["eval"] for f in loaded}, loaded)
+        for f in loaded:
+            ch[f]["bands_dev"] = res[f]["dev_bands"]
         js = json.dumps(jsonable(ch), indent=1, sort_keys=True)
         with open(os.path.join(OUT, "dev_choices.json"), "w") as fh:
             fh.write(js)

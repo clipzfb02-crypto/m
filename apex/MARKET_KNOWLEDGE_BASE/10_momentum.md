@@ -2,6 +2,8 @@
 
 Author role: R6, volatility, momentum and regime specialist. Spec coverage: APEX_ULTIMATE_SPEC section 8 (and the parts of sections 10, 13, 14 and 25 about redundant features, drift and "supporting features, not independent votes").
 
+**R10 review:** 2026-11-29. Independent red-team corrections were applied in place, keeping this structure. Each change, the recomputations and the residual concerns are listed in "Red-team review (R10)" at the end. R10's scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_vol09_tools/`.
+
 **Evidence tags** (same conventions as `09_volatility.md`):
 - **[R6-Tn]**: a test run by the R6 role in this workflow session. Code and raw outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r6_tools/`:
   - `mom_redund.py` T4 → `out_mom_{5m,5m_H48,1h,btc,eur,d}.txt`;
@@ -10,7 +12,7 @@ Author role: R6, volatility, momentum and regime specialist. Spec coverage: APEX
   - `gapfill_t7.py` T7 → `out_t7_*.txt`, the "causal factors" lines.
 - **Resume pass.** T4-T6 come from an earlier, interrupted R6 pass. I re-read the scripts and checked every quoted number against the raw outputs.
   - T5 residualised S on T and M with a **full-sample** OLS on ranks, which is in-sample by construction.
-  - **T7** rebuilds the factors exactly as Pine would: bounded transforms with rolling scales, and 500-bar rolling betas that use past bars only.
+  - **T7** rebuilds the factors exactly as Pine would: bounded transforms with rolling scales, and 500-bar rolling betas over bars t−499..t. This is causal (knowable at close t). The current bar is inside the window, though, so each residual is in-window rather than strictly out of sample (R10 code re-read; the effect at W = 500 should be negligible).
   - It then measures orthogonality and ICs out of sample. Where T7 changes a statement, the entry says so.
 - **[study: key]**: a number from a combined study report, replicated by its researcher B unless stated.
 - **[verified]**: the source record (abstract or RePEc page) was opened in this session; the resume pass re-opened Levine & Pedersen (2016) and Patton (2011); **[study-verified]**: a study report re-opened it; **[unverified]**: neither.
@@ -35,7 +37,7 @@ This document shows three things:
 2. **Their directional information at intraday horizons is close to zero.** ICs are within ±0.03 on 5-minute futures, negative on one year of 1H index futures, and small positive on daily indices, consistent with the study's finding that direction is close to a random walk at DOL horizons and with the academic split between daily-to-monthly time-series momentum and intraday noise.
 3. **A small orthogonal set is enough:** a trend-level factor T, a momentum-change factor M, and a stretch (mean-reversion) factor S residualised on T and M.
    - With full-sample residualisation, their pairwise correlations are |ρ| ≤ 0.02 on every family [R6-T5].
-   - With the causal Pine construction (bounded transforms, 500-bar rolling betas), the out-of-sample correlations are |ρ(T, S⊥)| ≤ 0.06 and |ρ(M, S⊥)| ≤ 0.04 on all 15 series [R6-T7].
+   - With the causal Pine construction (bounded transforms, trailing 500-bar rolling betas), the correlations after warm-up are |ρ(T, S⊥)| ≤ 0.06 and |ρ(M, S⊥)| ≤ 0.04 on all 15 series [R6-T7].
 
 **Modules fed:**
 - **BIAS** (Directional Bias Score B): T, M, S⊥ as *candidate* features of a per-chart learned model with zero prior weight; never as fixed votes.
@@ -102,7 +104,7 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
 - **Market mechanism:** A rising average is taken as evidence of an uptrend.
 - **Mathematical implementation:**
   - Slope_n,k = (E_n,t − E_n,t−k)/(k·u_t) (units of u per bar).
-  - **Identity:** E_t − E_{t−1} = α(C_t − E_{t−1}). So the one-bar EMA slope is exactly α times the price-to-EMA distance, and the k-bar slope is α Σ_{i=0}^{k−1}(C_{t−i} − E_{t−i−1}), a k-bar sum of distances. EMA slope carries no information beyond the distance series.
+  - **Identity:** E_t − E_{t−1} = α(C_t − E_{t−1}) = [α/(1 − α)]·(C_t − E_t). So the one-bar EMA slope is exactly proportional to the price-to-EMA distance (R10 checked numerically to 1e−14), and the k-bar slope is α Σ_{i=0}^{k−1}(C_{t−i} − E_{t−i−1}), a k-bar sum of distances. EMA slope carries no information beyond the distance series.
   - Knowable at close t.
 - **Required data:** closes.
 - **Pine v6 availability:** `ta.ema`, `ta.change(x, k)`. O(1). Feasible.
@@ -131,7 +133,7 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
 - **Useful when:** separation as the readable form of T on charts where traders expect it.
 - **Fails when:** treated as independent of slope, MACD or the stack.
 - **Validation experiment:** MOM-X1.
-- **Existing evidence:** [R6-T6] theory vs measured Spearman correlation (ES 5m / NQ 5m / ES 1H / BTC 1H / SPX daily): EMA20−50 vs MACD 0.89 vs 0.87-0.90; price−EMA20 vs EMA20−50 0.56 vs 0.55-0.58; price−EMA200 vs EMA50−200 0.90 vs 0.89-0.93. [R6-T4] separation and distance ICs are within ±0.03 on 5m, −0.06 to −0.07 on 1H (index futures, one year), +0.04 to +0.06 on daily.
+- **Existing evidence:** [R6-T6] theory vs measured Spearman correlation (ES 5m / NQ 5m / ES 1H / BTC 1H / SPX daily): EMA20−50 vs MACD 0.89 vs 0.87-0.90; price−EMA20 vs EMA20−50 0.56 vs 0.55-0.58; price−EMA200 vs EMA50−200 0.90 vs 0.89-0.93. [R6-T4] separation and distance ICs are within ±0.03 on 5m and −0.06 to −0.07 on 1H (index futures, one year). On daily, the slow separations and distances score +0.04 to +0.06, while price−EMA20 scores −0.006.
 - **APEX recommendation:** **INCLUDE-CORE** only as one member of the averaged T factor (EMA20−50 separation); price−EMA20 distance goes into S (stretch). Redundancy: medium-trend cluster (separation, slope, MACD line, 50-bar regression t) and fast cluster (distance, RSI, DMI, ROC).
 - **Sources:** Levine, A. & Pedersen, L. H. (2016), "Which Trend Is Your Friend?", *Financial Analysts Journal* 72(3), 51-66 [verified in the resume pass: IDEAS abstract, https://ideas.repec.org/a/taf/ufajxx/v72y2016i3p51-66.html]. Pine v6 reference `ta.ema` (opened). R6-T4, R6-T6.
 
@@ -150,7 +152,7 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
 - **Useful when:** the histogram as the M factor; the line as part of T.
 - **Fails when:** counted as a separate confirmation of a moving-average crossover (corr 0.87-0.90) or of the 50-EMA slope (0.95-0.96).
 - **Validation experiment:** MOM-X3 (M factor replication).
-- **Existing evidence:** [R6-T4] histogram IC: 5m H = 12 +0.006 (−0.050 to +0.026; CL negative), 5m H = 48 **+0.031 ± 0.009** (5 of 6 series positive; null −0.009), 1H H = 12 −0.030, BTC 1H **+0.037 ± 0.009** (null +0.009), daily −0.014. corr(histogram, 5-bar change of the 20-bar t-stat) 0.72-0.76; corr(histogram, medium-trend cluster) −0.10 to +0.12. These are among 16 features × 6 settings tested, so single cells near 2-3 SE are weak evidence.
+- **Existing evidence:** [R6-T4] histogram IC: 5m H = 12 +0.006 (−0.050 to +0.026; CL negative), 5m H = 48 **+0.031 ± 0.009** (5 of 6 series positive; null −0.009), 1H H = 12 −0.030, BTC 1H **+0.037 ± 0.009** (null +0.009), daily −0.014. corr(histogram, 5-bar change of the 20-bar t-stat) 0.72-0.76. The histogram's correlation with the medium-trend cluster depends on the member (R10 corrected from "−0.10 to +0.12"): with the EMA20−50 separation and the 50-EMA slope −0.11 to +0.12, with the MACD line +0.25 to +0.34, and with the 50-bar t −0.16 to −0.23. These are among 16 features × 6 settings tested, so single cells near 2-3 SE are weak evidence.
 - **APEX recommendation:** **INCLUDE-CORE** the histogram/u as a member of M (candidate feature, zero prior weight). The line is absorbed into T. Redundancy: line = medium trend; histogram = acceleration cluster.
 - **Sources:** Pine v6 reference `ta.macd` (opened). R6-T4, R6-T6.
 
@@ -256,7 +258,8 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
   - y_k = ln C_k, x_k = k over the window. Slope b = S_xy/S_xx with S_xx = n(n² − 1)/12. Residual variance s² = (S_yy − b·S_xy)/(n − 2). t = b/(s/√S_xx). Equivalently |t| = √((n − 2)R²/(1 − R²)), so |t| is monotone in R².
   - **Kernel:** b = Σ_{j=1}^{n−1} w_j Δy_j with w_j = 6j(n − j)/(n(n² − 1)) (a parabolic kernel peaking mid-window; the weights sum to 1).
   - O(1) with rolling sums of y, k·y and y² (as in `r6lib.reg_tstat`); `ta.linreg` gives the fitted endpoint.
-  - Bounded transform for scoring: T* = tanh(t/3).
+  - Bounded transform for scoring: T* = tanh(t/3). Pine v6 has no `math.tanh`; use the `math.exp` form given in the factor entry.
+  - Edge cases (R10): guard s² = 0 (a perfectly straight window, for example a stale feed) and S_yy = 0 (a flat price). Set t = 0 on a flat window and cap |t| when s² → 0, so one degenerate window cannot saturate T.
   - Defaults: n = 50 for the T factor, n = 20 inside the fast and acceleration measures.
   - Caution: residuals are autocorrelated, so |t| ≥ 2 does not mean 5% significance.
   - Knowable at close t.
@@ -320,7 +323,7 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
   - 1H (5 series): bearish 0.589 (n 157) vs control 0.529 [0.497]; bullish 0.504 (n 117) vs control 0.468 [0.453].
   - BTC 1H: bearish 0.501 (n 386), bullish 0.490 (n 301) [0.497 / 0.484].
   - Daily SPX + NDX (H = 10): bearish 0.389 (n 72), bullish 0.621 (n 29).
-  - Reading: no consistent effect; the one +9 pp cell (1H bearish, SE ≈ 0.04) is 1 of 10 cells and disagrees in sign with the daily bearish cell. Study: breadth (ADD) divergence at new highs/lows was not supported either (x1_internals).
+  - Reading: no consistent effect. The one +9 pp cell (1H bearish, SE ≈ 0.04) is 1 of 10 cells and disagrees in sign with the daily bearish cell (−12.7 pp vs its control, n 72). The 10 cells include EURUSD, whose divergence samples (n 16-31) are too small to report; the 5m bullish cell is +4.7 pp vs control (z ≈ 1.9). Study: breadth (ADD) divergence at new highs/lows was not supported either (x1_internals).
 - **APEX recommendation:** **RESEARCH-ONLY**. Not a signal, not a score input; optional debug label only after Phase 6. Redundancy: a divergence is a special case of sgn(T at price scale) ≠ sgn(M); the M factor already carries it.
 - **Sources:** Pine v6 reference `ta.pivothigh`, `ta.rsi` (opened). Study: x1_internals finding 3. R6-T4.
 
@@ -373,16 +376,16 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
 - **Definition:** How directional recent movement was, regardless of direction.
 - **Market mechanism:** Traders use it to decide between trend-following and fading.
 - **Mathematical implementation:**
-  - APEX uses one measure: G_t = |sER_20| (09_volatility.md), with the noise-floor threshold θ_20(α) = z_{1−α/2}·√(π/(2·20)) (0.46 at 10%, 0.55 at 5% false positives on a random walk).
+  - APEX uses one measure: G_t = |sER_20| (09_volatility.md), with the noise-floor threshold θ_20(α) = z_{1−α/2}·√(π/(2·20)) (0.46 at 10%, 0.55 at 5% false positives on a Gaussian random walk). R10: with fat-tailed or tick-rounded increments the rate rises to 12-15%, and the 10 real series checked exceed 0.46 on 9-16% of bars (09_volatility.md, efficiency entry).
   - Equivalent alternatives (do not add them): |t| of the 20-bar regression, R², ADX, the Choppiness Index.
   - Knowable at close t.
 - **Required data:** closes.
 - **Pine v6 availability:** O(1). Feasible.
 - **Proxy limitations:** none.
 - **Useful when:** REG display and ledger stratification (TREND-WITH vs TREND-AGAINST cells let each chart test "trends continue" on its own data; study: REG-2).
-- **Fails when:** as a forecast: label persistence at lag H equals a random walk's (kappa +0.04 to +0.09 vs +0.05 to +0.06; R6-T3 in 09_volatility.md).
+- **Fails when:** as a forecast: label persistence at lag H equals a random walk's. With the T3 rule, kappa is +0.03 to +0.07 vs +0.05 to +0.06 on a random walk (naive thresholds +0.04 to +0.09). With the documented rule, −0.015 to +0.06 vs +0.017 (R6-T3, R6-T7 in 09_volatility.md). E4 R5 found the same for ER, ADX and VR hysteresis labels against direction-randomised data.
 - **Validation experiment:** VOL-X6 in 09_volatility.md.
-- **Existing evidence:** [R6-T5] |sER20| vs |20-bar t| 0.64-0.71; ADX vs |sER20| 0.32-0.44. Study: ER20 ≥ 0.40 on 15.7% of random-walk bars; corr(ER20(t), ER20(t+20)) −0.04 to +0.01 (quant_regime).
+- **Existing evidence:** [R6-T5] |sER20| vs |20-bar t| 0.64-0.71; ADX vs |sER20| 0.32-0.44. Study: ER20 ≥ 0.40 on 15.7% of random-walk bars; corr(ER20(t), ER20(t+20)) −0.04 to +0.01 (quant_regime; the second figure is researcher A's test).
 - **APEX recommendation:** **INCLUDE-CORE** in REG (descriptive), zero weight in BIAS. Redundancy: strength cluster.
 - **Sources:** Study: quant_regime 1.1, 2.2, REG-2. R6-T3, R6-T5.
 
@@ -394,6 +397,8 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
   - Raw stretch: S_t = average of z-ranks (or bounded transforms) of (C_t − EMA20_t)/u and (RSI14 − 50)/50.
   - Raw S is strongly tied to the trend (corr(T, S) 0.57-0.64) and to M (0.51-0.57), so S alone mostly re-measures trend.
   - **Residual stretch:** S⊥_t = S_t − β_T,t·T_t − β_M,t·M_t, with rolling betas over W = 500 bars. Two regressors, closed form: with c_T = Cov(S,T), c_M = Cov(S,M), v_T = Var T, v_M = Var M, k = Cov(T,M): β_T = (c_T·v_M − c_M·k)/(v_T·v_M − k²), β_M = (c_M·v_T − c_T·k)/(v_T·v_M − k²). Rolling moments via `ta.sma` of products (O(1)).
+  - Edge case (R10): if the determinant v_T·v_M − k² ≤ ε (constant inputs during warm-up, or a flat feed), set both betas to 0 and S⊥ = S, and keep S⊥ out of BIAS until 500 valid bars exist.
+  - Use β_{t−1} instead of β_t for a strictly out-of-sample residual. R6-T7 used β_t.
   - Descriptive flag "EXTENDED" when |(C − EMA20)/u_H| ≥ 2 (no reversal claim).
   - Knowable at close t.
 - **Required data:** closes (OHLC for u).
@@ -451,13 +456,13 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
 - **Definition:** The recommended replacement for the whole list of section-8 indicators: one trend-level factor, one momentum-change factor and one residual stretch factor.
 - **Market mechanism:** None beyond the components; this is a measurement design that stops the same evidence being counted several times (spec 8, 13.2, 25).
 - **Mathematical implementation:**
-  - **Normalisation:** every raw input is volatility-scaled (divided by u) and passed through a bounded transform before averaging, so instruments and timeframes are comparable: φ(x) = tanh(x/c), with c set to the input's long-run robust scale (1.4826 × its median absolute value over 2,000 bars). Rank-based z-scores are the offline equivalent used in R6-T5.
+  - **Normalisation:** every raw input is volatility-scaled (divided by u) and passed through a bounded transform before averaging, so instruments and timeframes are comparable: φ(x) = tanh(x/c), with c set to the input's long-run robust scale (1.4826 × its median absolute value over 2,000 bars). Rank-based z-scores are the offline equivalent used in R6-T5. Guard c = 0 or na (a flat or warming feed): set φ = 0. R6-T7 set it to na.
   - **T (trend level, medium horizon):** T = mean{φ(t₅₀), φ((E20 − E50)/u), φ((E50,t − E50,t−10)/u)}. The three members correlate 0.88-0.98, so T ≈ any one of them; t₅₀ alone is an acceptable cheap form.
   - **M (momentum change):** M = mean{φ(MACD histogram/u), φ(t₂₀,t − t₂₀,t−5)}. corr(T, M) ≈ −0.1, so no residualisation is needed (M⊥ = M − β·T is optional).
   - **S⊥ (residual stretch):** S = mean{φ((C − E20)/u), φ((RSI14 − 50)/50)}; S⊥ = S − β_T·T − β_M·M with 500-bar rolling betas (closed form in the stretch entry).
   - **Optional slow context:** T_slow = φ((E50 − E200)/u) or the daily T via one request; only on daily and higher charts or as HTF context.
   - **Use in BIAS:** b_mom = w_T·T + w_M·M + w_S·S⊥ with weights learned online per chart (L2-shrunk logistic over the geometry baseline, prior 0, prequential scoring), used only if the side-model skill vs geometry is > 0 with z ≥ 2 after n ≥ 200 resolved events; otherwise b_mom = 0 and the panel says "momentum: no measured skill on this chart" (the BIAS-1/REG-6 design in the study).
-  - **Use in FCST:** forecast drift μ = 0 by default. If a chart-validated drift exists, shrink it: μ_eff = μ̂·max(0, 1 − 1/t²) (positive-part James-Stein; zero unless |t| > 1; study: quant_pot 1.10).
+  - **Use in FCST:** forecast drift μ = 0 by default. If a chart-validated drift exists, shrink it: μ_eff = μ̂·max(0, 1 − 1/t²) (positive-part James-Stein form; zero unless |t| > 1; study: quant_pot 1.10). For one drift parameter this is an empirical-Bayes plug-in rule, not a dominance result: the James-Stein theorem needs three or more parameters (R10). The t must use a dependence-robust (block) SE.
   - Knowable at close t (all inputs are confirmed-bar values).
 - **Required data:** OHLC.
 - **Pine v6 availability:** `ta.ema`, `ta.macd`, `ta.rsi`; rolling sums for the t-statistics; `ta.sma` of products for the betas.
@@ -470,8 +475,8 @@ Notation: Δ_t = C_t − C_{t−1} (price change); r_t = ln(C_t/C_{t−1}); EMA_
 - **Validation experiment:** MOM-X1 (orthogonality), MOM-X6 (learned block value).
 - **Existing evidence:**
   - [R6-T5], full-sample rank OLS (in-sample, so near-orthogonality is guaranteed by construction): corr(T, M) −0.05 to −0.14; corr(T, S) +0.57 to +0.64; corr(M, S) +0.51 to +0.57. After residualisation, corr(T, M⊥) ≈ 0.00, corr(T, S⊥) ≤ +0.02 and corr(M⊥, S⊥) ≤ ±0.01 on all 14 series.
-  - [R6-T7], the **causal Pine construction** (tanh transforms with rolling robust scales, 500-bar rolling betas), measured out of sample after a 2,600-bar warm-up on 15 series (6 × 5m, 5 × 1H, BTC, EUR, 2 daily):
-    - corr(T, S⊥) +0.01 to +0.06 and corr(M, S⊥) −0.04 to +0.01, so the rolling residualisation holds up out of sample;
+  - [R6-T7], the **causal Pine construction** (tanh transforms with rolling robust scales, 500-bar rolling betas), measured after a 2,600-bar warm-up on 15 series (6 × 5m, 5 × 1H, BTC, EUR, 2 daily). No full-sample fitting is involved, but each beta window includes the current bar:
+    - corr(T, S⊥) +0.01 to +0.06 and corr(M, S⊥) −0.04 to +0.01, so the rolling residualisation holds up without full-sample fitting;
     - corr(T, M) −0.05 to −0.14, so M needs no residualisation;
     - the tanh-based T agrees with the rank-based T at Spearman 0.997-1.000, so bounded transforms and ranks are interchangeable.
   - The endpoint residual of a 20-bar regression is not a clean alternative: it correlates −0.15 to −0.21 with t₅₀ and +0.40 to +0.43 with the MACD histogram [R6-T6].
@@ -534,18 +539,18 @@ PCA of 15 rank-normalised signed features: PC1 61% / 58% / 61% / 59% / 64%, PC2 
 
 ### 4.3 How to consolidate so evidence is never counted twice
 1. **One representative per cluster** (or an average of members, which is nearly the same number): T, S, M (and T_slow only on daily/HTF).
-2. **Gram-Schmidt order T → M → S.** M is already nearly orthogonal to T (−0.05 to −0.14). S is not (0.57-0.64 with T; 0.51-0.57 with M), so S is replaced by S⊥ = S − β_T T − β_M M with rolling betas. After this step all pairwise |ρ| ≤ 0.02 in-sample [R6-T5], and |ρ| ≤ 0.06 out of sample with the causal 500-bar betas [R6-T7].
+2. **Gram-Schmidt order T → M → S.** M is already nearly orthogonal to T (−0.05 to −0.14). S is not (0.57-0.64 with T; 0.51-0.57 with M), so S is replaced by S⊥ = S − β_T T − β_M M with rolling betas. After this step all pairwise |ρ| ≤ 0.02 in-sample [R6-T5], and |ρ| ≤ 0.06 with the causal trailing 500-bar betas [R6-T7].
 3. **Bounded, volatility-scaled inputs** so no single instrument's scale dominates (spec 13.1).
 4. **No fixed votes.** The legacy pattern "signal when k of {MA cross, MACD, RSI} agree" (`buy_sell_indicator.pine`) and the averaged RSI+MACD+DMI composite (`XAUUSD_Fast_Balanced_Pro.pine`, lines 206-218) count one or two factors several times. APEX replaces both with T, M, S⊥ and learned weights that start at zero.
 5. **Separate the volatility and structure modules.** Displacement bars, breakouts and squeeze fires are volatility events (09_volatility.md); market-structure bias (BOS/CHoCH) belongs to the structure module. Momentum features must not re-enter through those modules: if the structure module already uses a swing-trend state, T is a candidate only if the learned model shows incremental skill over it.
-6. **Drift.** No momentum feature sets forecast or probability drift unless the chart's ledger shows that a shrunk drift beats zero (the study measured the engine's 50-bar drift as the single largest probability error: +3.66% log-loss when removed, on all 6 symbols; race calibration slope 0.69 with drift; quant_pot findings 2-3).
+6. **Drift.** No momentum feature sets forecast or probability drift unless the chart's ledger shows that a shrunk drift beats zero (the study measured the engine's 50-bar drift as the single largest probability error: removing it improved PoT log-loss by 3.66%, CI +2.99 to +4.32%, on all 6 symbols; race calibration slope 0.69 with drift; quant_pot findings 2-3).
 
 ### 4.4 What the evidence says about direction
 - Intraday ICs are small: on 5m futures every feature is within ±0.03 at H = 12; at H = 48 the change and fast features show +0.02 to +0.04 (macdH +0.031 ± 0.009, 5 of 6 series positive), slow features −0.02 (n.s.).
 - On one year of 1H index futures all trend features are negative (−0.05 to −0.07), but the null shows −0.05 for slow features and the four equity index futures count as about 1.9 effective symbols (study: x1_tv_validation), so this is one noisy sample.
 - BTC 1H: M⊥ +0.047 ± 0.009 and S⊥ −0.053 ± 0.007 (8 years, one asset): momentum-change continuation with level mean reversion.
 - Daily indices 1999-2018: slow trend +0.05 to +0.07, consistent with TSMOM.
-- The study's direct test of the question that matters to a DOL engine (which pool is taken first): trend features added to distance geometry never improved out-of-sample log-loss by more than 0.25% on 23 series, including a higher-timeframe trend; choosing the side by an engine-like structure/displacement vote cost 9-12 pp of first-touch accuracy intraday (quant_regime 2.3-2.4). The current leg's direction does not say which pool goes first either (price_action finding 8).
+- The study's direct test of the question that matters to a DOL engine (which pool is taken first): trend features added to distance geometry never improved out-of-sample log-loss by more than 0.25% (researcher A's test, four families 1H/5m/15m/D; B added that a higher-timeframe trend clears no 2σ against its null either). Choosing the side by an engine-like structure/displacement vote cost 9-12 pp of first-touch accuracy intraday (23 series; quant_regime 2.3-2.4). The current leg's direction does not say which pool goes first either (price_action finding 8).
 
 ---
 
@@ -578,7 +583,7 @@ PCA of 15 rank-normalised signed features: PC1 61% / 58% / 61% / 59% / 64%, PC2 
 
 **Session and DST issues**
 - EMA and regression windows count bars, not clock time; across the CME daily halt or weekends, a 50-bar window covers very different amounts of trading. Keep windows in bars (stable estimates) but scale by the clock-aware unit.
-- Session VWAP must reset at the exchange's session start in the exchange time zone (CME 18:00 ET), which Pine's default daily anchor may not match on futures; DST is handled by IANA time zones.
+- Session VWAP must reset at the exchange's session start in the exchange time zone (CME 18:00 ET); DST is handled by IANA time zones. Pine's default anchor is `timeframe.change("1D")` (docs), i.e. the symbol's trading-day boundary. Whether that equals the 18:00 ET reopen on a given futures feed is unverified here, so check it per symbol.
 
 **Statistical failure modes**
 - **Data snooping:** 16 features × 6 settings × several horizons were examined in R6-T4; isolated cells at 2-3 SE are expected by chance. Only effects that replicate out of sample and across instruments count.
@@ -592,7 +597,7 @@ PCA of 15 rank-normalised signed features: PC1 61% / 58% / 61% / 59% / 64%, PC2 
 
 | Rank | Recommendation | Decision | Module | Why |
 |---|---|---|---|---|
-| 1 | Replace all section-8 indicators by the consolidated set T (trend level), M (momentum change), S⊥ (residual stretch), volatility-scaled and bounded | INCLUDE-CORE | BIAS (candidates), SETUP, CAL | 15 indicators ≈ 3 factors (PC1-3 = 88-92%). Kernel theory matches measured correlations within ±0.05 (all intraday pairs). Causal residual correlations are ≤ 0.06 out of sample [R6-T4, R6-T6, R6-T7] |
+| 1 | Replace all section-8 indicators by the consolidated set T (trend level), M (momentum change), S⊥ (residual stretch), volatility-scaled and bounded | INCLUDE-CORE | BIAS (candidates), SETUP, CAL | 15 indicators ≈ 3 factors (PC1-3 = 88-92%). Kernel theory matches measured correlations within ±0.05 (all intraday pairs). Causal residual correlations are ≤ 0.06 after warm-up, with trailing betas [R6-T4, R6-T6, R6-T7] |
 | 2 | Momentum weights in BIAS start at zero and are learned per chart (shrunk online logistic over geometry, prequential gate: skill > 0 with z ≥ 2 after ≥ 200 events) | INCLUDE-CORE | BIAS, CAL | Intraday ICs ≈ 0 and unstable in sign; study: trend adds ≤ 0.25% to side choice; ungated learners lose 3.6-5.5% |
 | 3 | Zero forecast drift by default; only a shrunk, chart-validated drift (James-Stein) may enter FCST | INCLUDE-CORE | FCST, DOL | The engine's drift was the largest single probability error (+3.66% log-loss) |
 | 4 | Direction-free strength = |sER20| with noise-floor thresholds, for REG display and ledger stratification only | INCLUDE-CORE | REG, CAL | Efficiency labels persist no more than a random walk's; useful for honest description and per-chart testing |
@@ -624,7 +629,7 @@ Pre-registered as in 09_volatility.md: 2-fold or walk-forward time splits, block
 | MOM-X3 | M⊥ (MACD histogram / Δt) has positive IC at about 4 hours on 5m futures and at 12 hours on crypto, out of sample | Volatility-normalised forward return | New data on the same futures; ETH and SOL 1H | H = 48 (5m), 12 (1H) | Null; IC = 0 | IC with block SE | IC > 0 with z ≥ 2 on ≥ 70% of the out-of-sample series; otherwise M keeps a zero prior | 5m H = 48 macdH +0.031 ± 0.009; BTC +0.046 ± 0.009 [R6-T4, R6-T7] |
 | MOM-X4 | Causal S⊥ shows mean reversion on crypto 1H and not on index futures | Volatility-normalised forward return | BTC (new period), ETH, SOL 1H; ES, NQ, RTY, YM 5m/1H | H = 12 | Null; IC = 0 | IC with block SE | Crypto IC < 0 with z ≤ −2 on ≥ 2 of 3 coins; index |IC| < 0.02 | BTC −0.054 ± 0.0075; index 5m −0.019 to +0.014 [R6-T7] |
 | MOM-X5 | Confirmed-pivot RSI divergence does not beat confirming pivots or the null | ±1 u race in the divergence direction from the confirmation bar p + L | All series | H = 12 (intraday), 10 (D) | Confirming-pivot control; null | Race difference with binomial SE; BH across cells | No-effect outcome if |div − control| < 3 pp on ≥ 80% of cells (stays RESEARCH-ONLY). An effect ≥ 3 pp with q < 0.05 on ≥ 3 asset classes would promote it to a learned feature | No consistent effect; one +9 pp cell of 10 [R6-T4] |
-| MOM-X6 | The learned momentum block (T, M, S⊥) improves the prequential log-loss of the BIAS side model over distance geometry *and over the structure module's swing bias* | Which of the two nearest pools is taken first | Every chart in the matrix, prequential (online) | Until decided, ≤ H | Geometry b/(a + b); geometry + structure bias | Prequential log-loss difference, cluster-robust (by day) z | Improvement ≥ 0.5% with z ≥ 2 on a chart switches the weights on for that chart; report the share of charts where this happens | Study: trend features add ≤ 0.25% over geometry on 23 series |
+| MOM-X6 | The learned momentum block (T, M, S⊥) improves the prequential log-loss of the BIAS side model over distance geometry *and over the structure module's swing bias* | Which of the two nearest pools is taken first | Every chart in the matrix, prequential (online) | Until decided, ≤ H | Geometry b/(a + b); geometry + structure bias | Prequential log-loss difference, cluster-robust (by day) z | Improvement ≥ 0.5% with z ≥ 2 on a chart switches the weights on for that chart; report the share of charts where this happens | Study: trend features add ≤ 0.25% over geometry (researcher A's test, 4 families) |
 | MOM-X7 | A shrunk T-based drift does not improve the forecast-direction Brier score intraday over zero drift | Sign of C_{t+H} − C_t | All series | H = 20, 60, 120 | Zero drift | Brier score and calibration slope; block bootstrap | Expected: no improvement intraday (keeps μ = 0). A daily improvement ≥ 0.5% with z ≥ 2 would allow a daily drift | Study: the engine's drift cost +3.66% log-loss |
 | MOM-X8 | Full-sample variance ratios are stable in sign between the two halves of the sample per instrument | VR(q) for q = 2, 4, 8, 16 | All series, split in halves | — | VR = 1 | Heteroskedasticity-robust z* in each half; sign agreement | Same sign and |z*| ≥ 2 in both halves before the diagnostic says "mean-reverting" or "trending" | Full samples: BTC 1H and SPX daily z* −2.3 to −4.1; others n.s. [R6-T4] |
 
@@ -648,7 +653,8 @@ Pre-registered as in 09_volatility.md: 2-fold or walk-forward time splits, block
 
 **Team documents read in this session**
 - `apex/research/experiments/E9_momentum_factors.md`: the R6 pre-registration of the Phase 6 momentum experiment on new datasets (NQ 2022-25, FX futures, BTC 4h/1d). No results were in it when read; MOM-X1 to X8 are designed to line up with it.
-- `apex/research/experiments/E4_regime_calibration.md` (summary: trend/range labels are no more persistent than on direction-randomised data; the BTC ER result is a near-miss after Holm correction).
+- `apex/research/experiments/E4_regime_calibration.md` (summary: trend/range labels are no more persistent than on direction-randomised data; the BTC ER result is a near-miss after Holm correction). R10 re-read the full §5.5 table (R10-verified): ER20, ADX and VR hysteresis labels match the null in dwell, switches and persistence, and no momentum-vs-reversion cell passes Holm.
+- E9 is still pre-registration only (checked by R10).
 - Legacy files: `apex/legacy/buy_sell_indicator.pine` (MA, MACD and RSI crossover votes counted against `min_signals`, lines 37-64) and `apex/legacy/XAUUSD_Fast_Balanced_Pro.pine` (RSI/MACD/DMI composite at lines 206-218; HTF EMAs with `[1]` and `lookahead_off` at lines 360-364).
 
 **Verified by the study reports**
@@ -666,3 +672,92 @@ Pre-registered as in 09_volatility.md: 2-fold or walk-forward time splits, block
 **Unverified in this session**
 - Appel's original MACD specification (the formula used is Pine's documented `ta.macd`).
 - Any claim that a specific RSI or MACD threshold is optimal; none was tested or is recommended.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team and QA. I did not write this document. Date: 2026-11-29.
+
+**Verdict: pass with fixes.** This document is in better shape than its companion.
+- What checks out:
+  - every quoted R6-T4/T5/T6/T7 number;
+  - every kernel identity (re-derived and recomputed independently);
+  - the Pine claims, including the absence of `math.tanh` in v6.
+- What needed fixing:
+  - one misstated correlation range;
+  - one imprecise identity;
+  - the "out-of-sample" wording for the T7 residuals;
+  - a misattributed "23 series";
+  - unguarded degenerate cases;
+  - an over-strong "James-Stein" label.
+- The main conclusions stand:
+  - 15 indicators reduce to about 3 factors, and the redundancy is mathematical.
+  - Intraday ICs are close to 0 and unstable in sign.
+  - Weights start at zero and are learned per chart behind a prequential gate.
+  - Forecast drift is zero by default.
+
+### What was checked
+1. **Completeness.** All 19 feature entries carry all 13 fields in order. Every spec-8 item is covered: EMA 20/50/100/200, slope, separation, RSI, MACD, ROC, DMI, ADX, VWAP, regression slope, acceleration, deceleration, divergence, persistence, trend strength and mean reversion. The redundancy and correlation analysis requested by spec 8 is section 4.
+2. **Numbers vs raw outputs.**
+   - `out_mom_*.txt` (T4): correlation matrices, PCA shares, ICs with nulls, divergence races, variance ratios, lag-1 autocorrelation, runs z.
+   - `out_factors_*.txt` (T5): trio correlations, residual correlations, strength correlations, trio ICs.
+   - `out_kernels.txt` (T6).
+   - The "causal factors" lines of `out_t7_*.txt` (T7).
+   - All quoted figures match, except the macdH-vs-cluster range in change 3 below.
+3. **Kernel theory recomputed independently** (`math_checks.py`). All 11 theory values reproduce to ±0.006: 0.865, 0.911, 0.777, 0.974, 0.890, 0.959, 0.935, 0.899, 0.785, 0.214, 0.561. Also checked:
+   - the OLS slope weights sum to 1 (n = 20, 50);
+   - hump peaks at 7.60 bars (12/26) and 14.26 bars (20/50);
+   - the RSI identity (RSI − 50)/50 = RMA(Δ)/RMA(|Δ|) holds exactly (max error 5e−16) when both RMAs are seeded alike, as in Pine;
+   - EMA mean ages 9.5 / 24.5 / 49.5 / 99.5;
+   - the EMA200 seed weight after 600 bars is 0.25%;
+   - tanh via `math.exp` with a ±20 clamp has max error 3e−16;
+   - 1.2533·E|x| = σ for Gaussian x;
+   - the two-regressor OLS closed form;
+   - the Lo-MacKinlay robust z* and the Wald-Wolfowitz moments (match the standard forms);
+   - an IC of 0.03 corresponds to about 0.1% of variance.
+4. **Pine claims vs the local v6 mirror:**
+   - the `math` namespace has no `tanh`;
+   - `ta.ema` and `ta.rma` take a simple int length;
+   - `ta.rsi` uses `ta.rma`;
+   - `ta.macd` returns [line, signal, hist];
+   - `ta.dmi(diLength, adxSmoothing)` returns [+DI, −DI, ADX];
+   - `ta.roc` = 100·change/src[length];
+   - `ta.vwap(source, anchor, stdev_mult)`: the default anchor is `timeframe.change("1D")`, and the `ta.vwap` variable uses hlc3;
+   - `ta.linreg` exists;
+   - `ta.median` exists, with series length.
+5. **Legacy references.** `XAUUSD_Fast_Balanced_Pro.pine` lines 206-218 (the composite) and 360-364 (`[1]` with `lookahead_off`) are correct. `buy_sell_indicator.pine` votes sit at lines 37-64, compared against `min_signals` at lines 69-70.
+6. **Study citations.** quant_regime (Kurth et al. Sharpe figures, Gao et al., Gurrib, Portnaya, Mesfin, Bulkowski, the ADX/CHOP/Hurst noise floors), quant_pot (drift +3.66%, James-Stein, VR at q = 30-60) and x1_tv_validation (1.9 effective symbols) all match.
+
+### Changes made (in place)
+1. **T7 "past bars only / out of sample".** `roll_beta2` uses windows t−499..t, which include the current bar. That is causal and Pine-implementable, but the residual is in-window rather than strictly out of sample. The wording was fixed in the header, section 1, the factor entry, §4.3 and recommendation 1. A note says to use β_{t−1} for a strictly out-of-sample residual.
+2. **EMA slope identity.** E_t − E_{t−1} = α(C_t − E_{t−1}) = [α/(1−α)](C_t − E_t). The earlier text said "α times the price-to-EMA distance", which holds only for the distance to the previous EMA.
+3. **MACD histogram vs medium-trend cluster.** The text said −0.10 to +0.12. Measured:
+   - −0.11 to +0.12 with the EMA20−50 separation and the 50-EMA slope;
+   - +0.25 to +0.34 with the MACD line;
+   - −0.16 to −0.23 with the 50-bar t.
+4. **Side-choice evidence attribution.** "≤ 0.25% on 23 series" is researcher A's test on four families. The "23 series" belongs to the D-first comparison. Fixed in §4.4 and MOM-X6. A's ER-persistence figure is tagged likewise in the trend-strength entry.
+5. **Drift wording.** "+3.66% log-loss when removed" now reads "removing it improved PoT log-loss by 3.66% (CI +2.99 to +4.32%)", which is the direction the study reports.
+6. **James-Stein label.** For a single drift parameter, μ̂·max(0, 1 − 1/t²) is an empirical-Bayes plug-in of James-Stein form. JS dominance needs three or more parameters. The note also says the t must use a block SE.
+7. **Edge cases added.**
+   - Regression t: flat or perfectly straight window (s² = 0, S_yy = 0).
+   - S⊥ betas: determinant ≤ ε, so betas = 0 and S⊥ stays out of BIAS until 500 valid bars exist.
+   - Bounded-transform scale c = 0 or na, so φ = 0.
+8. **Noise floor caveat for trend strength.** The 10% false-positive rate assumes Gaussian increments. Real series exceed 0.46 on 9-16% of bars (09_volatility.md, R10 check). The "Fails when" line now also quotes T7's documented-rule kappa and E4 R5.
+9. **Separation ICs on daily.** The slow separations and distances score +0.04 to +0.06; price−EMA20 scores −0.006 (it was folded into "+0.04 to +0.06").
+10. **Divergence reading.** The daily bearish −12.7 pp cell, the 5m bullish +4.7 pp (z ≈ 1.9) cell and the omitted EURUSD cells (n 16-31) are now disclosed.
+11. **VWAP anchor.** "Pine's default daily anchor may not match on futures" was replaced. The docs give the default as `timeframe.change("1D")`. Whether that equals the 18:00 ET reopen on a given futures feed is marked unverified, to be checked per symbol.
+12. **Sources.** E4 §5.5 was read with its tables (R10-verified). E9 is confirmed still pre-registration only.
+
+### E/A/D/C classification check
+- The classes are appropriate: D for practitioner indicators as signals, E for definitions, A for TSMOM, the variance ratio, runs and the factor construction, and C for universal mean reversion.
+- The grades match the evidence: "weak" or "none" intraday, "strong" only for TSMOM at daily-to-monthly horizons and for the orthogonality of the factor construction. No changes.
+
+### Residual concerns (not fixed here)
+1. **The BTC 1H pattern is a single asset and venue.** M⊥ +0.046 ± 0.009 and S⊥ −0.054 ± 0.0075 are the only consistently non-zero cells. BTC's runs z of +21 and VR < 1 point to a microstructure origin (bid-ask bounce in early years), which may not transfer to other venues or later periods. MOM-X3 and MOM-X4 must replicate it on ETH, SOL and a later BTC period.
+2. **1H index-futures ICs are one year and about 1.9 effective symbols.** Examples: the RTY T IC is −0.13 (T5) and −0.11 (T7), and the trend-feature ICs are −0.05 to −0.07. These are one noisy sample, not a mean-reversion finding.
+3. **Snooping.** 16 features × 6 settings × several horizons were examined. BH or Holm control was planned but has not been applied to the T4 cells quoted here, so single cells at 2-3 SE (5m macdH H = 48, DMI) are weak evidence. Their in-sample status rows say so.
+4. **Slow-feature SEs** (EMA200-based) use blocks shorter than the feature memory, so they are too small. The document already warns that the null spread is the better yardstick.
+5. **Levine & Pedersen (2016) and Patton (2011)** are tagged [verified] on R6's earlier session. R10 could not re-open them (the RePEc hosts are outside this session's network allowlist).
+6. **The robust scale** (a rolling median of |x| over 2,000 bars for about 7 inputs) is O(N) per bar each in Pine. The EWMA alternative (1.2533·EWMA|x|) is recommended for production but was not tested in T7, which used the rolling median.
+7. **Prequential gate size.** The gate (z ≥ 2 after ≥ 200 resolved events) is a design choice. With ICs of about 0.03, 200 events give an SE of about 0.07, so the gate will almost never open intraday. That is consistent with the zero-prior intent, but users should be told the momentum block is expected to stay off.

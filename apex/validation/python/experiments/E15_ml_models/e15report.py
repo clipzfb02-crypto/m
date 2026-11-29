@@ -297,6 +297,37 @@ w()
 w("### B.7 Deployment candidate LR15: coefficient sign stability, calibration and the pooled LR15-UNI fit")
 w()
 V["lr15"] = {}
+V["hmm_stab"] = {}
+_HMMC = {}
+for _ds in DSS:
+    _r = pickle.load(open(os.path.join(OUT, f"run_{_ds}.pkl"), "rb"))["runs"]
+    _HMMC[_ds] = {rk: _r[rk]["coefs"].get("HMM") for rk in _r}
+    del _r
+
+
+def coef_stability(model, run):
+    """A9 stability + calibration check for a per-dataset logistic (LR15 or the HMM per-regime logistic)."""
+    stab, slope_ok = {}, {}
+    for ds in DSS:
+        cf = _HMMC[ds].get(run) if model == "HMM" else A["lr15"].get(ds, {}).get(run)
+        if not cf or "test" not in cf:
+            continue
+        folds = [k for k in ("wf2", "wf3", "wf4", "wf5", "test") if k in cf]
+        Cm = np.array([cf[k]["coef"] for k in folds])
+        fin = np.array(cf["test"]["coef"])
+        big = np.abs(fin) >= 0.05
+        agree = (np.sign(Cm) == np.sign(fin)[None, :]).sum(0)
+        stab[ds] = bool(np.all(agree[big] >= int(np.ceil(0.8 * len(folds)))))
+        mm = MET[(MET.ds == ds) & (MET.run == run) & (MET.fold == "test") & (MET.model == model)]
+        sl = float(mm.cal_slope.iloc[0]) if not mm.empty else float("nan")
+        slope_ok[ds] = bool(0.8 <= sl <= 1.25)
+    n = len(stab)
+    return dict(stable_k=sum(stab.values()), slope_k=sum(slope_ok.values()), n=n,
+                stable=sum(stab.values()) >= np.ceil(2 / 3 * n), slope=sum(slope_ok.values()) >= np.ceil(2 / 3 * n))
+
+
+for tgt in ("a", "b", "c"):
+    V["hmm_stab"][tgt] = coef_stability("HMM", PRIMARY[tgt])
 for tgt in ("a", "b", "c"):
     run = PRIMARY[tgt]
     stab = {}
@@ -351,6 +382,23 @@ for rk, U in A["uni"].items():
             rows.append(f"{fk} Test net R: " + ", ".join(
                 f"{d} n {v[fk]['n']} {f(v[fk].get('net'))} [{f(v[fk].get('net_lo'))}, {f(v[fk].get('net_hi'))}]"
                 for d, v in U["per_ds"].items() if fk in v))
+        # A9 "LR15-UNI also beats the benchmark" for (c): the (c) value rule without the DSR term (no DSR is
+        # computed for the pooled fit; lenient, see section C10), either filter, >= 7 datasets and >= 4 instruments.
+        upass = {}
+        for d, v in U["per_ds"].items():
+            t_ = TR[(TR.ds == d) & (TR.fold == "test")].set_index("variant")
+            ta_net, hf_net = t_.loc["TAKE-ALL"].net, t_.loc["HEUR-F"].net
+            ok_any = False
+            for fk in ("UNI>0.5", "UNI>=q"):
+                x = v.get(fk, {})
+                if (x.get("n", 0) >= 30 and x.get("net", -1) > 0 and np.nan_to_num(x.get("net_lo", -1), nan=-1) > 0
+                        and x["net"] > ta_net and x["net"] > hf_net
+                        and np.nan_to_num(x.get("d_all_lo", -1), nan=-1) > 0):
+                    ok_any = True
+            upass[d] = ok_any
+        k, n, ins, ok = count_pass(upass)
+        V["uni"].setdefault(rk, {})["c_rule"] = dict(k=k, n=n, instruments=ins, beats=ok)
+        rows.append(f"(c) rule without DSR passed on {k}/{n} datasets")
     w(f"- LR15-UNI {rk} (n_dev {U['n_dev']}): " + "; ".join(rows))
 w()
 
@@ -386,17 +434,23 @@ for tgt, key in (("a", "a20_vs_HEUR1"), ("b", "b20"), ("c", "c")):
     elif tgt == "b":
         uni_ok = V["uni"].get("b20", {}).get("ZERO", {}).get("beats", False) and V["uni"].get("b20", {}).get("TREND", {}).get("beats", False)
     else:
-        uni_ok = False
+        uni_ok = V["uni"].get("c12", {}).get("c_rule", {}).get("beats", False)
+    hs = V["hmm_stab"][tgt]
     dep[tgt] = dict(lr15_rule=bool(passes_rule), hmm_rule=bool(hmm_rule), stable=bool(V["lr15"][tgt]["stable"]),
                     slope=bool(V["lr15"][tgt]["slope"]), uni=bool(uni_ok),
-                    deploy=bool(passes_rule and V["lr15"][tgt]["stable"] and V["lr15"][tgt]["slope"] and uni_ok))
+                    hmm_stable=bool(hs["stable"]), hmm_slope=bool(hs["slope"]),
+                    deploy=bool(passes_rule and V["lr15"][tgt]["stable"] and V["lr15"][tgt]["slope"] and uni_ok),
+                    # the HMM route has no pooled (UNI) analogue: HMM states are fitted per dataset and are not
+                    # comparable across datasets; it is reported, and flagged for review if it ever passes
+                    hmm_route=bool(hmm_rule and hs["stable"] and hs["slope"]))
 V["deployment"] = dep
 w("### B.10 Deployment rule (A9)")
 w()
 for tgt, d in dep.items():
-    w(f"- ({tgt}) LR15 passes target rule: {d['lr15_rule']}; HMM per-regime logistic passes: {d['hmm_rule']}; "
-      f"coefficients stable: {d['stable']}; calibration slope OK: {d['slope']}; LR15-UNI beats benchmark: {d['uni']} → "
-      f"**deploy: {d['deploy']}**")
+    w(f"- ({tgt}) LR15 passes target rule: {d['lr15_rule']}; coefficients stable: {d['stable']}; calibration slope "
+      f"OK: {d['slope']}; LR15-UNI beats benchmark: {d['uni']} → **deploy: {d['deploy']}**. HMM per-regime logistic "
+      f"passes target rule: {d['hmm_rule']} (stable {d['hmm_stable']}, slope OK {d['hmm_slope']}; HMM route "
+      f"{d['hmm_route']})")
 w()
 
 with open(os.path.join(OUT, "tables.md"), "w") as fh:

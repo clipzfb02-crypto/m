@@ -14,6 +14,8 @@
 - Three items were added: HAC / Diebold-Mariano (§3.20), drift monitoring (§3.17) and online higher moments (§3.5).
 - Every feature now uses exactly the required fields, and every validation experiment states all eight design elements.
 
+**R10 review:** 2026-11-29. Independent red-team corrections were applied in place, keeping this structure. Each change, the recomputations and the residual concerns are listed in "Red-team review (R10)" at the end. R10's scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_stats11_tools/` (`math_checks.py`, `data_checks.py`, `gc_check.py` → `out_*.txt`); numbers marked **[R10]** come from there.
+
 **Evidence conventions used in this document**
 - **[study:key]**: a number from a combined study report at `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/brief/study/<key>.final.md`, or `<key>.md` for the x1 lenses.
   - It is quoted with its sample and dataset.
@@ -39,9 +41,9 @@
     - CME ES, NQ, RTY, YM, CL and GC continuous 1-minute bars, 2026-01-20 → 2026-04-15, in UTC, 66-84k bars per symbol (`study/amt_data/cme/`), aggregated to 5, 15 and 60 minutes.
     - BTCUSD 1-hour bars, 2017-01-01 → 2025-01-07, 70,272 returns (`study/session_data/btc_1h.pkl`).
   - [R5] numbers marked **synthetic** check formulas only. They are not market evidence.
-- **[E1-wip]**: holdout numbers from the APEX experiment E1 (forecast paths, role R8), read this session from `apex/validation/python/experiments/E1_forecast_paths/out/summary.md`.
-  - Its pre-registration is frozen in `apex/research/experiments/E1_forecast_paths.md`.
-  - The results are not yet appended to that report or red-teamed. Treat them as **unverified, in progress**.
+- **[E1-wip]** (tag kept for traceability): holdout numbers from the APEX experiment E1 (forecast paths, role R8), read from `apex/validation/python/experiments/E1_forecast_paths/out/summary.md`.
+  - Its pre-registration is frozen in `apex/research/experiments/E1_forecast_paths.md` §1.
+  - **R10 update (2026-11-29):** the results have since been appended to that report (§2-§12) and red-teamed by R10, including a rerun on repaired data that left every conclusion unchanged. R10 re-checked every E1 number used here against that report and corrected the band-coverage ranges and the minimum band window (see the R10 section). E1's band-window rule (§8.3) is post-hoc (exploratory, on a seen holdout) and still needs Phase-6 confirmation.
 - **[docs]**: the local Pine v6 reference mirror at `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/docsrc/jabez4jc_pinescriptv6/`. The claims used here were re-opened this session:
   - `reference/ta.md`: `ta.dev` is the mean absolute deviation from the SMA; `ta.percentrank` returns `na` if the window contains `na`; `ta.linreg` = intercept + slope·(length − 1 − offset).
   - `language/type_system.md`: comparisons round floats to nine fractional digits.
@@ -99,16 +101,16 @@ The model-card template that every APEX model must complete is in §5.2.
    - Base rates are high. A level 1, 2 or 3 ATR away is traded through within 30 bars 75-80%, 54-62% and 39-47% of the time [study:skeptic, CME futures and EURUSD].
    - This matches Brownian first passage, 2Φ(−κd/√H), with κ = 1.39-1.54 [study:skeptic].
 3. **Out of sample on clean data, learners do not beat a well-calibrated distance baseline.**
-   - The distance-matched baseline has calibration slope 0.93-1.04 on 13 clean datasets (76,181 candidate probes) [study:calib_ml].
+   - The distance-matched baseline has calibration slope 0.93-1.04 on all 13 clean datasets (14 datasets in all, 76,181 candidate probes; the 14th is GC 1-hour with roll gaps) [study:calib_ml].
    - Ungated learners lose log-loss: unregularised online SGD scores −3.6 … −5.5%.
    - Gated learners cost ≤ 0.26% on clean data. On a corrupted base (GC 1-hour with roll gaps) they rescue +5.6 … +10.5% [study:calib_ml].
 4. **Drift estimated from recent bars is noise that hurts.**
    - Removing the 50-bar drift improves PoT log-loss by +3.66% on all 6 CME symbols [study:quant_pot]. 95% CI +2.99 … +4.32% by day-block bootstrap over 326 symbol-days (+2.32 … +4.82% clustered by calendar day); about 1.2 M rows, 5-minute bars, H = 30.
    - Extending the drift as a path also loses. Rolling-OLS drift paths (50-200 bars) have holdout MAE 1.07-2.18× the random walk on CME 5-minute, CME 1-hour and BTC 1-hour bars at H = 20-120. No method beat the random walk [E1-wip, 42,459 CME 5-minute holdout origins].
 5. **Fat tails make Gaussian bands wrong in a level-dependent way.**
-   - With a causal EWMA σ, ±1.2816σ√H covers 0.82-0.88 of H-bar returns instead of 0.80 on CME 5-minute bars at H = 1-60.
-   - ±2.5758σ√H covers 0.96-0.98 instead of 0.99 [R5 `out_gauss_cover.txt`, about 16k origins per series].
-   - BTC 1-hour under-covers at every level once H ≥ 30 (0.79 / 0.87 / 0.90 / 0.95 at nominal 80 / 90 / 95 / 99%).
+   - With a causal EWMA σ, ±1.2816σ√H covers 0.82-0.88 of H-bar returns instead of 0.80 on CME 5-minute bars at H = 1-60. The excess is significant at H ≤ 30 (≥ 3.2 batch-means SE); at H = 60 it is only 1.1-2.6 SE [R10 `out_data_checks.txt` §1].
+   - ±2.5758σ√H covers 0.96-0.98 instead of 0.99, 2.1-10 SE below nominal [R5 `out_gauss_cover.txt`, about 16k overlapping origins per series; SEs by R10].
+   - BTC 1-hour under-covers at 90 / 95 / 99% once H ≥ 30 (0.87 / 0.90 / 0.95, 6.7-12 SE below nominal). At 80% it is at or just below nominal: 0.792 ± 0.022 at H = 30 (−1.4 SE) and 0.778 ± 0.032 at H = 60 (−2.7 SE) [R10].
 6. **Overlapping outcomes and repeated looks inflate apparent evidence.**
    - Every-bar 30-bar outcomes have a design effect of about 4 [R5].
    - Re-checking z ≥ 2 after every record yields a false "edge" on 10-20% of null runs [study:calib_ml].
@@ -134,21 +136,21 @@ The grade measures the evidence for the concept's **role in APEX**, not the math
 | Median absolute deviation (MAD) | A | strong | yes | Robust scale with 50% breakdown. `ta.dev` is NOT MAD: it is the mean absolute deviation from the SMA [docs] |
 | Z-score / robust z-score | A | strong | yes | A normalisation transform, not a probability. Needs bounding (tanh or percentile) |
 | Percentile rank / rolling quantiles | A | strong | yes | Scale-free and distribution-free. Built-ins are exact over a lookback [docs] |
-| P² streaming quantile | A | moderate | yes | Median error ≤ 0.5% on stationary synthetic streams; 9-12% on real intraday \|r\| [R5]. Not recommended |
+| P² streaming quantile | A | moderate | yes | Median error 0.11-0.51% on stationary synthetic streams; 9-12% on real intraday \|r\| [R5]. Not recommended |
 | Fat tails: skewness, kurtosis, L-moments, tail index | A | strong (existence) / weak (as features) | yes | Excess kurtosis is unstable: ES 5-minute 343 → 4.9 after trimming 0.1% [R5]. Use L-kurtosis τ₄ for diagnostics |
-| Online higher moments (Pébay update) | A | strong (method) | yes | One-pass, exact to about 1e-14. Naive power sums lose about 4 digits of kurtosis on near-constant series [R5] |
-| Gaussian prediction bands ±zσ√H | A | strong (negative) | yes | Over-cover at 80-90%, under-cover at 99% [R5]; E1 Gaussian σ-clock band at 80% covers 0.81-0.88 [E1-wip] |
-| Empirical-quantile forecast bands | A | moderate | yes | Calibrated within ±5 pp only with ≥ 1,000-4,000 realised origins [E1-wip] |
+| Online higher moments (Pébay update) | A | strong (method) | yes | One-pass, exact to about 1e-14. Naive power sums keep only about 4 significant digits of kurtosis on a near-constant series (relative error 1.1e-4) [R5] |
+| Gaussian prediction bands ±zσ√H | A | strong (negative) | yes | Over-cover at 80% (significant at H ≤ 30 on CME; BTC from H = 30 is at or below nominal) and at 90% (significant only at H = 1); under-cover at 99% on every series [R5; CIs by R10]; E1's Gaussian σ-clock band at nominal 80% covered 0.79-0.88 (CME 0.81-0.88, BTC 0.79-0.83) [E1-wip] |
+| Empirical-quantile forecast bands | A | moderate | yes | Within about 2-3 pp of nominal only once the window holds ≥ 25 independent horizons, i.e. W ≥ 25·H origins (post-hoc, E1 §8.3). Pre-registered minimum W: 1,000-4,000, or never (U1 at k = 120) [E1-wip] |
 | Volatility normalisation (ATR, blended unit, volatility clock) | A | strong | yes | The single most useful transform. ATR14 alone is biased by mean reversion of volatility [study:quant_regime] |
 | Return autocorrelation | A | strong (≈ 0 at chart horizons) | yes | A diagnostic, not a signal. The real structure is \|r\| autocorrelation (volatility clustering) |
 | Variance ratio (Lo-MacKinlay) | A | strong | yes | Robust z* ≈ 0 for index futures; BTC 1-hour VR(4) = 0.920, z* −4.09 [R5]. A rolling VR or Hurst label is noise [study:quant_regime] |
 | Hurst-exponent regime labels | C | none (as classifier) | yes | Simulated SD 0.069 at w = 96; labels a random walk "persistent" on 12-16% of bars [study:quant_regime] |
-| Pearson / Spearman correlation | A | strong (method) | yes | Rolling-correlation dispersion is 2.1-8.5× its iid sampling noise; for weakly correlated pairs the sign flips in 28-60% of windows [R5] |
-| Correlation stability gate | A | moderate | yes | Required before any intermarket use (spec §12) |
+| Pearson / Spearman correlation | A | strong (method) | yes | Rolling-correlation dispersion is 2.1-8.5× the bivariate-normal benchmark [R5] but only 1.2-1.6× a time-shuffled null that keeps the fat tails [R10]. The sign flips in 28-60% of windows for ES-CL and CL-GC [R5] |
+| Correlation stability gate | A | weak | yes | Required before any intermarket use (spec §12). The thresholds are an untested R5 rule, and the dispersion must be judged against a shuffled null, not against 1 [R10] |
 | OLS linear regression (rolling) | A | strong (method) / weak (as signal) | yes | The slope is a parabolic-weighted mean return, with corr 0.91-0.95 to ROC over the same window (exact identity) [R5] |
 | Regression t-statistic / R² as "trend significance" | C | none | yes | On a driftless random walk, \|t\| > 2 in 83% of 50-bar windows and the median R² is 0.44 [R5, synthetic]. Never display |
 | Regression-drift path extrapolation | C | strong (negative) | yes | Holdout MAE 1.07-2.18× the random walk [E1-wip] |
-| Huber robust regression (IRLS) | A | moderate | yes | Feasible in Pine. Same slope sign as OLS in 98.2% of ES 5-minute windows [R5]: a small gain |
+| Huber robust regression (IRLS) | A | moderate | yes | Feasible in Pine. Same slope sign as OLS in 98.2% of ES 5-minute windows [R5]: little difference on clean data; the benefit on spiky data is untested |
 | Theil-Sen / repeated-median regression | A | moderate | yes | O(n²) per bar. 95.1-95.6% sign agreement with OLS [R5]. Research only |
 | Conditional probability with a distance-matched base rate | A | strong | yes | Every displayed rate must be shown against its base rate [study:skeptic] |
 | Beta-Binomial updating with shrinkage | A | strong | yes | The posterior mean (k + m·p₀)/(n + m) is already in the engine (`priorM = 30`) |
@@ -162,11 +164,11 @@ The grade measures the evidence for the concept's **role in APEX**, not the math
 | Exponential forgetting (discounted Beta-Binomial, EWMA rates) | A | moderate | yes | Effective memory 1/(1 − λ). Trades variance for adaptivity; no era effect was found to adapt to [study:x1_behavioral] |
 | Two-window drift monitor, read after every record | A | strong (negative as specified) | yes | False "changed" on 77% (N = 1,000) to 99% (N = 3,000) of null paths at \|z\| ≥ 2 [R5]. Needs an anytime boundary |
 | Proper scores (Brier, log-loss), reliability, calibration slope | A | strong | yes | The only legitimate basis for a "probability" label (spec §15) |
-| Wilson interval | A | strong | yes | Exact coverage 0.957-0.979 where Wald drops to 0.456 (n = 20, p = 0.97) [R5, exact computation] |
+| Wilson interval | A | strong | yes | Exact coverage 0.957-0.979 at n = 20 (0.935-0.979 over n = 20-300), where Wald drops to 0.456 (n = 20, p = 0.97) [R5, exact computation; re-computed by R10] |
 | Design effect / overlap-aware variance | A | strong | yes | deff ≈ 4 for every-bar 30-bar touch outcomes on ES/NQ 5-minute [R5] |
 | HAC (Newey-West) variance | A | strong | yes | Lag H−1 … 2H matches batch means: deff 3.8-4.4 vs 4.1-4.5 (ES/NQ 5-minute, H = 30) [R5] |
 | Diebold-Mariano paired forecast comparison | A | strong | yes (offline; paired grid in Pine) | Cancels the shared price path. Used by E1 with HLN correction [E1-wip] |
-| Cluster-robust SE across symbols (calendar-week clusters) | A | strong | yes (offline) | 6 CME symbols count as 3.1 effective; the 4 equity indices as 1.9 [study:x1_tv_validation] |
+| Cluster-robust SE across symbols (calendar-week clusters) | A | strong (method) | yes (offline) | 6 CME symbols count as 3.1 effective; the 4 equity indices as 1.9 [study:x1_tv_validation, 149 grid points: indicative] |
 | Confidence sequences (anytime-valid) | A | strong | yes | Peeking at z ≥ 2 gives a 10-20% false "edge" [study:calib_ml]; the boundary fixes it |
 | Power / minimum detectable effect (MDE) | A | strong | yes | Anytime MDE ≈ 3.9 SE. Per-chart MDE 5.5-9.5 pp vs effects of 2-5 pp [study:skeptic, x1_tv_validation] |
 | Mirror / placebo paired control | A | moderate | yes | False alarms 13.5% → 0.3-0.7% on 288 real null paths, with more power [study:skeptic] |
@@ -175,7 +177,7 @@ The grade measures the evidence for the concept's **role in APEX**, not the math
 | Monte Carlo (synthetic nulls, sign-flip and mirror series) | A | strong | yes (offline) | The tool used to validate every test in the study |
 | Bonferroni / Holm (FWER) | A | strong | yes | FWER 0.046-0.048 vs 0.922 unadjusted, m = 55 [R5, synthetic] |
 | Benjamini-Hochberg (FDR) | A | strong | yes | FDR 0.046, with more power than Holm [R5, synthetic] |
-| Deflated Sharpe Ratio | A | strong (theory) | yes (offline) | Needs the number of trials. The expected-maximum approximation is within 0.002 of Monte Carlo [R5, synthetic] |
+| Deflated Sharpe Ratio | A | strong (theory) | yes (offline) | Needs the number of trials. The expected-maximum approximation is within 0.0022 of Monte Carlo (≤ 6% relative) [R5, synthetic; R10 exact check]. A confidence level, not a probability of skill |
 | Probability of Backtest Overfitting (CSCV) | A | strong (theory) | yes (offline) | Noisy in a single study: 0.15-0.72 under a pure null [R5, synthetic] |
 | Walk-forward / prequential evaluation | A | strong | yes | Prequential grading is the in-Pine analogue |
 | Purging and embargo | A | strong | yes (offline) | Mandatory whenever labels span H bars |
@@ -218,7 +220,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     - Warm start: α_t = max(α, 1/t). This gives the cumulative mean for the first 1/α bars.
     - RiskMetrics uses λ = 1 − α = 0.94 on daily data [study:quant_pot, citing RiskMetrics 1996].
   - **Defaults:**
-    - returns: W = 50, which matches the engine's `potLen` (line 916), or an EWMA half-life of about one session;
+    - returns: W = 50, which matches the engine's `potLen` (declared at line 184, used at line 916), or an EWMA half-life of about one session;
     - ledger accumulators: expanding Welford.
   - **Knowable at:** bar t close.
     - On the realtime bar, `ta.*` includes the unclosed bar.
@@ -233,7 +235,9 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   1. Pine floats have "internal precision of 1e-16", and **comparison operators round float operands to nine fractional digits** [docs: type_system.md].
      - So `if sigma > 0` is false for σ < 5e-10. That is realistic for a price-unit SD on sub-micro-priced crypto tokens.
      - Compute scale on log returns or in ATR units, never in raw price units, before comparing.
-  2. The reference's "Pine equivalent" of `ta.stdev` snaps |x − mean| ≤ 1e-10 to 0 [docs: ta.md]. The same sub-micro-price hazard applies.
+  2. The reference's illustrative "Pine equivalent" of `ta.stdev` snaps |x − mean| ≤ 1e-10 to 0 [docs: ta.md].
+     - **R10 caveat:** the same listing, identical in both mirrors, returns the constant 15 for 1e-10 < |x − mean| ≤ 1e-4. That cannot be the built-in's behaviour, because it would break `ta.stdev` on log returns. The listing is therefore not a reliable specification, and whether the built-in snaps small deviations is **unverified**.
+     - Test it in PineTS and on TradingView (S13) before relying on it either way. Working in log returns or ATR units avoids the question.
   3. Running sums Σx² − (Σx)²/n: [R5] on ES and NQ 1-minute prices (W = 50), the relative error is median 1e-10, max 3e-8.
      - At ×1000 scale it is median 7e-7, max 6e-4.
      - That is acceptable at futures price scales in float64, but worse for large or near-constant series (volume², cumulative sums over 100k bars).
@@ -270,6 +274,9 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
 - **Market mechanism:** Intraday returns mix a calm bulk with rare jumps: news, rolls, bad prints and thin-session spikes. A robust scale measures the bulk without being captured by those bars. [R5] examples (`out_outliers.txt`):
   - on 2026-03-23 at 11:05 UTC all six CME futures jumped in the same minute (ES +180 bp, z ≈ 60; CL −458 bp);
   - YM printed ±66 bp jump-and-back bars on 2-29 contracts at 06:59-07:00 UTC on 2026-03-18.
+    - **R10 correction:** these are off-contract prints, not market moves. They come three days after the unadjusted 2026-03-15 22:00 UTC roll step (YM +59 bp), and their size matches that calendar spread.
+    - The same pattern appears in YM (3 jump-and-back pairs) and RTY (12 pairs of ±58-66 bp on 1-16 lots) on 2026-03-15..18 [R10 `out_data_checks.txt` §3; E1's R10 audit, E1 report §2].
+    - They show why a robust scale is needed for *data* defects.
 - **Mathematical implementation:**
   - **Exact rolling MAD over W bars:**
     - keep a ring buffer b of the last W values;
@@ -308,7 +315,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - Test: day-block bootstrap CI of the ratio difference.
   - Pass: the robust ratio is lower, and its CI excludes 0.
 - **Existing evidence:**
-  - [R5] SD/σ̂_MAD = 1.51-2.22 across 24 CME series and 2.02 on BTC 1-hour.
+  - [R5] SD/σ̂_MAD = 1.51-2.22 across 24 CME series and 2.02 on BTC 1-hour. The 2.22 is the defective raw GC 1-minute file (§3.7); with the flagged prints removed it is 1.85, so the clean CME range is 1.51-2.15 [R10 `out_gc_check.txt`].
   - The excess kurtosis trimmed at 0.1% falls by one to two orders of magnitude (§3.5).
 - **APEX recommendation:** INCLUDE-CORE (M1 NORM; M0 DATA as a spike detector).
   - Never use `ta.dev` as a robust scale.
@@ -377,7 +384,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - The built-ins accept a series-int length.
   - `ta.percentrank` and `ta.percentile_linear_interpolation` return `na` if any value in the window is `na`; `ta.percentile_nearest_rank` ignores `na` [docs]. Guard with warm-up logic.
   - `array.percentrank(id, index)` and `array.percentile_*` work on arrays [docs].
-  - Error-quantile windows of 1,000-4,000 values need a `var array<float>` ring buffer (≤ 100,000 elements [docs: limitations.md]) and a sort on scoring bars only.
+  - Error-quantile windows of max(1,000, 25·H) values (3,000 at H = 120) need a `var array<float>` ring buffer (≤ 100,000 elements [docs: limitations.md]) and a sort on scoring bars only.
   - The built-ins' cost is undocumented. Measure it with the Pine Profiler (pine_eng PENG-2).
 - **Proxy limitations:** these are numerical, not data, limits.
   - [R5] P² is accurate on stationary streams: median relative error 0.11-0.51% (max 1.2-6.0%) on iid |N|, |t₃| and GARCH-like series (synthetic, `out_quantile.txt`).
@@ -390,7 +397,8 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - the lookback straddles a structural change, such as a contract roll or a new session schedule;
   - volume is synthetic;
   - fewer than L bars exist. During warm-up return `na` and give a data-quality weight of 0 (spec §13.2).
-  - Error-quantile bands also fail with short windows: E1's rolling empirical 80% band covered 0.38-0.68 at W = 100 realised origins vs 0.79-0.80 at W = 2,000-4,000 (CME 5-minute, H = 20-120) [E1-wip].
+  - Error-quantile bands also fail with short windows: E1's rolling empirical 80% band covered 0.38-0.68 at W = 100 realised origins vs 0.77-0.80 at W = 2,000-4,000 (CME 5-minute, H = 20-120) [E1-wip]. R10 corrected the draft's "0.79-0.80", which left out H = 120 (0.766-0.780).
+    - E1's post-hoc analysis (E1 report §8.3, exploratory) shows that coverage depends on the number of independent horizons c = W/H, not on W itself: 0.68-0.79 at c = 5, and 0.776-0.799 once c ≥ 25.
 - **Validation experiment:**
   - H: percentile-normalised features have stable cross-instrument distributions.
   - Outcome: the distribution of PR per instrument and year.
@@ -407,7 +415,8 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
 - **APEX recommendation:** INCLUDE-CORE (M1 NORM, M2 REGIME), using the exact built-ins.
   - The SA tracker is INCLUDE-OPTIONAL, only for windows too long for the built-ins.
   - P²: EXCLUDE.
-  - Error-quantile bands need W ≥ 1,000 realised origins. Before that the band shows "calibrating" (M7).
+  - Error-quantile bands need W ≥ max(1,000, 25·H) realised origins. This is R10's correction of "W ≥ 1,000", following E1 §8.3; it is post-hoc and must be confirmed in Phase 6. Before that the band shows "calibrating" (M7).
+    - For H > 200 the rule needs more than 5,000 resolved origins, which exceeds a typical chart's calculation window, so long horizons stay "calibrating" on one chart.
   - Redundancy: redundant with the z-score (§3.3) for the same feature.
 - **Sources:** [docs] ta.md (`ta.percentrank`, `ta.percentile_*`), array.md, limitations.md; Jain & Chlamtac 1985 (unverified); Robbins & Monro 1951 (unverified); [R5] `out_dep.txt` G, `out_quantile.txt`; [E1-wip] summary.md "Band minimum sample W".
 
@@ -426,7 +435,10 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   3. intraday seasonality (a mixture again);
   4. microstructure (tick discreteness, bad prints, roll gaps).
 
-  Stop-loss cascades once a level is crossed are a mechanism for jumps exactly at liquidity [study:quant_pot, academic_sr, citing Osler 2005, verified by study]. The counterparties are liquidity providers whose quotes are run through.
+  Stop-loss cascades once a level is crossed are a candidate mechanism for extra moves at liquidity [study:quant_pot, academic_sr, citing Osler 2005].
+  - The documented effect is small: +0.27 to +2.35 hundredths of a percent beyond arbitrary levels, over 15 minutes to 2 hours, in FX; it is gone at 1-2 days. This is study A's reading, graded strong for FX; study B could not re-fetch Osler's papers.
+  - How much of the measured tail mass it explains is unmeasured.
+  - The counterparties are liquidity providers whose quotes are run through (a mechanism, not measured here).
 - **Mathematical implementation:** (descriptive; not for signals)
   - Report τ₄ and the SD/σ̂_MAD ratio rather than g₂.
   - **Online higher moments (Pébay update, one pass).** Per new x, with n₁ = n, n ← n + 1, δ = x − M₁, δ_n = δ/n, t₁ = δ·δ_n·n₁:
@@ -467,7 +479,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
 - **Validation experiment:** (S3, re-specified in this pass)
   - H: empirical-quantile bands in volatility units cover their nominal level within ±2 pp at 80% and 90% and within ±1 pp at 99%. Gaussian ±zσ√H bands with the same σ miss in the level-dependent direction measured below.
   - Outcome: whether the realised H-bar log return falls inside the band.
-  - Sample: 6 CME futures (5-minute and 1-hour) and BTC 1-hour. Walk-forward, with the band estimated from the last W ≥ 1,000 resolved origins only.
+  - Sample: 6 CME futures (5-minute and 1-hour) and BTC 1-hour, using repaired CME files (§6). Walk-forward, with the band estimated from the last W ≥ max(1,000, 25·H) resolved origins only (E1 §8.3: coverage depends on the number of independent horizons W/H, not on W).
   - Horizon: H ∈ {20, 60, 120}, plus H = 1 as a check.
   - Baseline: the Gaussian band with the same causal σ (EWMA, or σ-clock).
   - Metric: coverage, and coverage by volatility tercile.
@@ -515,14 +527,21 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     | BTC 1-hour | 30 | 0.792 | 0.865 | 0.904 | 0.949 |
     | BTC 1-hour | 60 | 0.778 | 0.853 | 0.894 | 0.943 |
 
-    - E1's pre-registered Gaussian σ-clock band (nominal 80%) covered 0.81-0.88 on holdout across CME 5-minute, CME 1-hour and BTC 1-hour. Its time-of-day-scaled and volatility-tercile empirical bands passed E1's own ±5 pp / ±8 pp-per-tercile criterion in most pools [E1-wip].
+    - **R10 sampling uncertainty.** The origins overlap, so only about n/H are independent. Batch means over blocks of 4H origins give 95% half-widths of ±0.003-0.007 at H = 1, ±0.012-0.029 at H = 30 and ±0.016-0.051 at H = 60.
+      - So the CME 80% excess at H = 60 (1.1-2.6 SE) and the BTC 80% shortfall at H = 30 (−1.4 SE) are not individually significant.
+      - The 99% shortfall is significant on every row (−2.1 to −29.5 SE) [R10 `out_data_checks.txt` §1].
+    - The GC 5-minute row comes from the defective GC 1-minute file (§3.7). The CME rows include session gaps and the unadjusted 2026-03-15 roll step.
+    - **E1 (corrected by R10).** E1's pre-registered Gaussian σ-clock band U4 (nominal 80%) covered 0.79-0.88 on holdout: CME 5-minute 0.83-0.87, CME 1-hour 0.81-0.88, BTC 1-hour 0.79-0.83. It passed E1's ±5 pp / ±8 pp-per-tercile criterion on BTC only.
+      - The volatility-tercile empirical band U3 passed on CME 5-minute and 1-hour but failed on BTC (k = 120 coverage 0.744).
+      - The time-of-day-clock band U2 passed on CME 5-minute and BTC but failed on CME 1-hour.
+      - No scheme passed all three pools [E1-wip; E1 report §8.1].
   - **Reading:**
     1. The skew and kurtosis of a three-month intraday sample are set by a handful of bars. Trimming 0.1% takes ES 5-minute from 343 to 4.9. The sign of skew is set by the biggest event: + for the indices and − for CL in this sample.
-    2. Hill α̂ is 2.4-4.6 on every series except GC 1-minute (1.87, the suspect January data, §3.7). The fourth moment may not exist, so the sample kurtosis is not a stable statistic. This is consistent with the "inverse cubic law" reported in the literature (Gopikrishnan et al. 1999, unverified).
+    2. Hill α̂ is 2.4-4.6 on every series except the raw GC 1-minute file (1.87). That value is a data artefact: with the interleaved prints of 2026-01-20..23 and the thin tail from 2026-03-30 removed, GC 1-minute gives 2.81 [R10 `out_gc_check.txt`; §3.7]. The fourth moment may not exist, so the sample kurtosis is not a stable statistic. This is consistent with the "inverse cubic law" reported in the literature (Gopikrishnan et al. 1999, unverified).
     3. On CME data, the clock plus volatility clustering explain most of the kurtosis. The conditional (vol-standardised) excess kurtosis is still 1.8-5.9.
     4. **On BTC, volatility standardisation makes the conditional tails fatter.** Jumps arrive out of calm states: 2019-04-02 04:00 UTC was +11.2% in one hour against an EWMA σ of 18.5 bp, so z = 60.4 [R5 `out_btc_jump.txt`, recomputed this pass]. A volatility model cannot anticipate these.
     5. BTC 1-hour excess kurtosis by calendar year ranges from 7.5 (2024) to 115 (2020) [R5]: it is unstable across samples.
-    6. The 99% Gaussian band under-covers on every series, and BTC under-covers at every level from H = 30. Gaussian "x% bands" are therefore not honest labels (spec §14.3, §15).
+    6. The 99% Gaussian band under-covers on every series, and BTC under-covers at 90-99% from H = 30 (at 80% it is within about 1-3 SE of nominal). Gaussian "x% bands" are therefore not honest labels (spec §14.3, §15).
   - [study:quant_pot]: Perelló et al. 2011 (paper read by study A) found that the Wiener model under-estimates first passage for x ≳ v_t and over-estimates it for x ≲ 0.1·v_t. An analytic σ₅₀ PoT at 6 ATR gives 0.118 vs a realised 0.150 (5-minute, H = 30).
   - [study:x1_implied_vol] has the option-implied view; it is not used here.
 - **APEX recommendation:**
@@ -630,8 +649,11 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Typical values** [R5 `out_dist.txt`]. Lag-1 ACF of returns:
     - within ±0.045 on 23 of 24 CME series (1-60 minutes);
     - −0.033 (BTC 1-hour), −0.051 (BTC daily);
-    - the exception is GC 1-minute at −0.164. It is −0.247 in January (n = 11,479) and ≈ 0 in February-March (n ≈ 27k each). That is non-stationarity or a data artefact; it is unexplained.
-  - Lag-1 ACF of |r|: 0.16-0.42 (CME) and 0.30 (BTC 1-hour).
+    - the exception is GC 1-minute at −0.164.
+      - **R10 correction:** it is −0.33 in January (n = 11,479; recomputed with R5's own functions, the draft's −0.247 could not be reproduced) and ≈ 0 in February-March (n ≈ 27k each).
+      - The January value is concentrated in 2026-01-20..23 (−0.48), where E1's R10 audit found 166 interleaved prints about 0.7% off the main contract. 2026-01-24..31 gives +0.005.
+      - With those days and the thin tail from 2026-03-30 removed, the whole-file lag-1 ACF is −0.001 [R10 `out_gc_check.txt`]. It is a **data artefact**, not market behaviour.
+  - Lag-1 ACF of |r|: 0.16-0.42 (CME; the 0.42 is the raw GC 1-minute file) and 0.30 (BTC 1-hour).
   - Deseasonalised log-range ACF on ES 5-minute: 0.63 (lag 1), 0.49 (1 hour), 0.34 (6.5 hours), 0.27 (1 day) [study:quant_pot].
   - [study:quant_regime] §1.8: SPY daily ρ(1) = −0.081 is magnitude-driven (sign test p = 0.11), citing Portnaya 2026.
 - **APEX recommendation:** RESEARCH-ONLY as a feature; INCLUDE-OPTIONAL as an M0 data-quality cue. |r| clustering is used implicitly through the volatility models (§3.6). n_eff is INCLUDE-CORE in MV.
@@ -671,7 +693,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Typical values** [R5 `out_dist.txt`], robust z* in parentheses:
     - ES/NQ/RTY/YM: VR(4) and VR(12) = 0.857-1.033 at 1-60 minutes, every |z*| ≤ 1.43.
     - CL 1-minute: VR(4) 1.077 (+2.38).
-    - GC 1-minute: 0.738 (−10.0), the January artefact of §3.7.
+    - GC 1-minute: 0.738 (−10.0), the January artefact of §3.7; 0.974 (−1.05) with the flagged prints removed [R10 `out_gc_check.txt`].
     - **BTC 1-hour: VR(4) 0.920 (−4.09), VR(12) 0.878 (−3.38).** That is significant short-horizon mean reversion over 2017-2025. BTC 4-hour and daily are not significant.
   - [study:quant_pot] VR at q = 30-60: ES 0.96, NQ 1.02-1.05, CL 1.00-1.03, GC 0.84-0.87, YM 0.91-0.94. √H scaling is acceptable.
   - Random-walk noise floor of the rolling VR-Hurst (q = 4, w = 96): mean 0.48, SD 0.069; above 0.55 on 12-16% of random-walk bars [study:quant_regime].
@@ -681,7 +703,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
 - **Sources:** [R5] `out_dist.txt`; [study:quant_regime] §1.4, §2.2; [study:quant_pot] §1.11; Lo & MacKinlay 1988 (via study; unverified here).
 
 ### 3.9 Correlation and its instability
-- **Classification:** A; strong for the method, and strong for instability as a fact.
+- **Classification:** A; strong for the method. Moderate for instability as a fact: the cross-asset pairs exceed a time-shuffled null by 1.45-1.62×, and ES-NQ is borderline (1.18×) [R10].
 - **Definition:**
   - Pearson ρ = Cov(x, y)/(σ_xσ_y). Spearman ρ_s is Pearson on ranks.
   - Fisher transform z = atanh(ρ̂), with SE ≈ 1/√(n − 3) for iid bivariate-normal samples.
@@ -697,7 +719,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Online Spearman** is not exact. Use ranks inside a ring buffer (O(W log W) on scoring bars), or Pearson on winsorised returns as a proxy.
   - **Stability statistic**, over K non-overlapping windows of length w:
     - z̄ = mean(atanh ρ̂_k) and s_z = sd(atanh ρ̂_k);
-    - the instability ratio IR = s_z·√(w − 3), which is 1 for a stable correlation;
+    - the instability ratio IR = s_z·√(w − 3). It is 1 for a stable correlation only under bivariate normality. Fat tails alone inflate it: a time-shuffled null (the same joint returns with the time order destroyed, so the correlation is stable by construction) gives IR ≈ 2.0-3.3 at w = 100 on CME 15-minute pairs [R10 `out_data_checks.txt` §4]. Judge IR against such a shuffled null, not against 1;
     - and the sign-flip share.
   - **Gate for use.** All of these must hold, otherwise the intermarket term contributes 0 and its data-quality weight is 0:
     - |tanh(z̄)| ≥ 0.3;
@@ -741,7 +763,13 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     | ES-CL | −0.49 (Spearman −0.24) | −0.90 … +0.41 | 4.6 | 0.40 |
     | CL-GC | −0.12 | −0.76 … +0.68 | 3.4 | 0.49 |
 
-    - Rolling correlation varies 2.1-8.5× more than iid sampling noise, on every pair and every window (50, 100, 250). Even the tightest pair (ES-NQ) is not stable on the Fisher scale.
+    - Rolling correlation varies 2.1-8.5× more than the bivariate-normal benchmark 1/√(w − 3), on every pair and every window (50, 100, 250).
+    - **R10 correction:** most of that excess is the fat-tailed sampling distribution of ρ̂, not time variation. Against a time-shuffled null (200 shuffles, w = 100, 15-minute bars) [R10 `out_data_checks.txt` §4]:
+      - ES-NQ's observed IR is 1.18× the null median (2.84 vs a null p95 of 2.68): borderline;
+      - ES-RTY, ES-YM, ES-GC, ES-CL and CL-GC are 1.45-1.62× the null median, all above the null p95;
+      - ES-CL's sign flips (0.40, vs 0.02 under the null) are genuine time variation; CL-GC's (0.49 vs 0.26) are partly sampling noise around ρ ≈ −0.1.
+
+      So the draft's "even ES-NQ is not stable" is not supported, while the cross-asset pairs are genuinely unstable.
     - Pearson and Spearman disagree strongly on ES-CL (−0.49 vs −0.24), because a few joint jump bars (2026-03-23) drive the Pearson value.
   - [study:x1_tv_validation §2.4]: a trend-side picker's paired DOL-vs-mirror residual on a common CME 1-hour grid (149 points) has a mean off-diagonal cross-symbol correlation of 0.18.
     - The 6 symbols are worth **3.1 effective symbols**, and the equity-index block (mean 0.37) is worth 1.9 of 4.
@@ -777,7 +805,9 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Normalise:** slope per bar in ATR, b_ATR = b/ATR14; or over the horizon, b·H/(ATR·√H).
   - **Drift use (M7 forecast):** never use b unshrunk as a forecast drift.
     - Positive-part James-Stein shrinkage: μ_eff = μ̂·max(0, 1 − (σ²/n)/μ̂²) = μ̂·max(0, 1 − 1/t²). It is zero unless |t| > 1 [study:quant_pot §1.10].
-    - With weight w and n = 50, the standardised barrier noise is 0.39·Z at H = 30 [study:quant_pot].
+      - **R10 caveat:** the name is by analogy. James-Stein dominance over the raw mean needs three or more jointly estimated means. For a single drift this is a heuristic shrinkage rule with no dominance guarantee.
+      - Its support here is empirical (removing the drift improves LL by +3.66%), and the default stays at zero drift.
+    - With the engine's drift weight w = 0.5 (`driftW`) and n = 50, the standardised barrier noise is w·√(H/n)·Z = 0.39·Z at H = 30 [study:quant_pot; arithmetic re-checked by R10].
   - **Prediction intervals.** The textbook OLS interval ŷ ± t·s·√(1 + 1/n + (x₀ − x̄)²/S_xx) assumes iid residuals around a true line.
     - Price is closer to a random walk, so its residuals are strongly autocorrelated, and the interval is far too narrow beyond the window.
     - Use horizon-specific empirical error quantiles instead (§3.4, §3.5).
@@ -838,7 +868,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - Siegel's repeated median: b = med_i med_{j≠i} slopes. Breakdown point 50%.
 - **Market mechanism:** The same as §3.10. Robustness matters when single prints are unreliable:
   - thin sessions;
-  - YM ±66 bp jump-and-back bars on 2-29 contracts [R5];
+  - off-contract prints, such as the YM ±66 bp jump-and-back bars on 2-29 contracts [R5] (expiring-contract prints after the 2026-03-15 roll, R10 §3.2);
   - roll gaps.
 - **Mathematical implementation:**
   - **Huber IRLS** (c = 1.345; about 95% Gaussian efficiency, unverified figure):
@@ -943,7 +973,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Forgetting (optional, §3.17).** Discount the sufficient statistics: k ← λk + y, n ← λn + 1.
     - The memory is 1/(1 − λ) records in total weight.
     - The variance-equivalent sample size is (1 + λ)/(1 − λ).
-  - **Posterior tail without an incomplete beta function:** P(θ > p₀ | data) ≈ Φ((logit θ̄ − logit p₀)/s), with s² ≈ 1/(θ̄(1 − θ̄)(n_eff + m)).
+  - **Posterior tail without an incomplete beta function:** P(θ > p₀ | data) ≈ Φ((logit θ̄ − logit p₀)/s), with s² ≈ 1/(θ̄(1 − θ̄)(n_eff + m)). This is a model posterior for internal gating. It is never displayed as a probability (spec §15).
   - **Gate:** apply a learned multiplier only when its residual passes the confidence-sequence boundary (§3.19). Clamp it to [0.85, 1.15].
   - **Knowable at:** posteriors update at resolution bars; readers use the last confirmed state.
 - **Required data:** the ledger.
@@ -1089,7 +1119,12 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     - enter "compressed" at z ≤ −0.43 and leave at z > −0.30;
     - enter "expanded" at z ≥ +0.43 and leave at z < +0.30.
     - ±0.43 are the normal terciles.
-    - E4 pre-registers a percentile version: enter at 20/80, leave at 30/70, minimum dwell 5 bars.
+    - E4 pre-registered a percentile version (Hys-A: enter at 20/80, leave at 30/70, minimum dwell 5 bars).
+    - **R10 update:** E4 has since reported, with its own R10 verification (E4 report §5-§6).
+      - It recommends the percentile rank of ATR14 over 500 bars, time-of-day-deseasonalised on intraday charts because the raw 5-minute ATR percentile largely follows the session clock.
+      - Its display default is Hys-B: enter at 15/85, leave at 35/65, dwell 10.
+      - The state carries only weak forecasting information: R² for the next-20-bar absolute range ≤ 0.07, and ≈ 0 at 60 bars on 1-hour and BTC. Hys-B's stability costs part of that information.
+      - The REG-2 z-score rule above and E4's percentile rule are alternatives. The architect must pick one (residual concern).
   - **Clock key:** the NY 3-hour block, `hour(time, tz)/3` (QPOT-03, TIME-2).
   - **Pooling:** the three-level formula of §3.13 with m = 30. Read a cell only after its count reaches max(150, 20H).
   - **Ledger split:** report hit/expected per cell, with Wilson intervals and n ≥ 20 (REG-2).
@@ -1097,7 +1132,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Knowable at:** bar t close. Learning uses the state at the window's start (`state[H]`).
 - **Required data:** OHLC; the session time zone.
 - **Pine v6 availability:** feasible (`var` arrays; the engine already has a regime-keyed surface).
-- **Proxy limitations:** DST shifts London-session cells for about 4 weeks a year. 3-hour blocks absorb most of it [study:quant_pot].
+- **Proxy limitations:** the US/UK DST mismatch shifts London-session cells for about 3-4 weeks a year. 3-hour blocks absorb most of it [study:quant_pot].
 - **Useful when:** calibrating PoT and forecast bands, and reporting accuracy by regime.
 - **Fails when:**
   - the key carries no information: the `htfBias` key, M12 trend rows −0.02 … +0.41% [study:quant_regime];
@@ -1116,8 +1151,9 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
 - **APEX recommendation:** INCLUDE-CORE.
   - M2 REGIME: the volatility state with hysteresis, for display and stratification only.
   - M4: surfaces keyed by time of day plus the blended unit.
+    - **R10 conflict note:** quant_regime found time-of-day rows plus the blended unit the best of 13 surface designs. E4 §6.2, on its own design, found no consistent gain from a time-of-day clock over regime rows and recommends the blended unit alone (with an R10 caveat that the comparison is one-sided). This is unresolved; Phase 6 must test both on the same ledger.
   - EXCLUDE trend-state keys for probability surfaces.
-- **Sources:** [study:quant_regime] REG-1, REG-2; [study:quant_pot] QPOT-03; `apex/research/experiments/E4_regime_calibration.md` (pre-registration only).
+- **Sources:** [study:quant_regime] REG-1, REG-2; [study:quant_pot] QPOT-03; `apex/research/experiments/E4_regime_calibration.md` (pre-registration §1, results §5-§6, R10 verification).
 
 ### 3.17 Non-stationarity: forgetting and drift monitoring
 - **Classification:**
@@ -1156,7 +1192,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     - So a per-chart drift verdict is both prone to false alarms and weak.
   - **Honest rule:**
     - Show the recent and earlier edges with intervals, with no verdict word, by default.
-    - Print "changed" only if |z_Δ| exceeds a threshold calibrated by Monte Carlo on the APEX placebo ledgers to ≤ 5% false alarms over the full history. That is ≈ 3.5-4.0 for N ≤ 3,000 independent records, and higher under overlap unless block variances are used.
+    - Print "changed" only if |z_Δ| exceeds a threshold calibrated by Monte Carlo on the APEX placebo ledgers to ≤ 5% false alarms over the full history. That is ≈ 3.5-4.0 for N ≤ 3,000 independent records, and higher under overlap unless block variances are used. (R10: 3.5 suffices at N = 1,000 (3.3%) but not at N = 3,000 (9.6%); the 4.0 end of the range was not simulated and is an extrapolation.)
     - Alternatively, look only at a fixed schedule (e.g. every 500 records) with a Bonferroni split over the looks.
   - **Knowable at:** at each booking; it reads only resolved records.
 - **Required data:** the ledger residuals (y − p₀) and their variances.
@@ -1257,6 +1293,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Confidence sequence:**
     - S = Σ(y − p₀), V = c_G·v_Block, ρ = 10;
     - ρ = 10 is tightest near V ≈ 82, about 370 trials at p ≈ 0.6. The boundary is 3.66 / 3.18 / 3.06 / 3.04 / 3.10 in z units at V = 10 / 25 / 50 / 100 / 250 [study:calib_ml];
+    - **R10 note on α:** those values use α = 0.05 in the two-sided formula, which spends about 0.025 on each side. That is how the panel's one-sided 0.025 budget maps onto u(v). Plugging α = 0.025 into the two-sided formula instead gives 4.02 / 3.48 / 3.32 / 3.28 / 3.33, about 0.0125 per side [R10 `out_math_checks.txt` §3]. The code and the model card must state which convention they use;
     - three-way verdict with materiality δ: BEATS if S > u; NO MATERIAL EDGE if the upper bound < δ·n; INCONCLUSIVE otherwise [study:skeptic; Darmanin 2026 verified by study].
   - **Always print the MDE** next to INCONCLUSIVE. Without it, "not measurable" reads as "no edge" [study:skeptic].
   - **Knowable at:** after each closed block.
@@ -1285,7 +1322,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     - n = 300: both 0.94-0.96.
   - **Design effect** [R5]. Every-bar random levels 2 ATR away, strict trade-through within H:
     - ES 5-minute, H = 30 (n = 16,736): iid SE 0.38 pp vs batch means (W = 2H) 0.79 pp, **deff 4.2**; stationary bootstrap 0.77 pp, deff 4.0; Newey-West (lag H − 1) 0.75 pp, deff 3.8;
-    - NQ 5-minute: deff 3.4-4.8;
+    - NQ 5-minute: deff 3.4-4.8. Two random-side seeds give 4.1 (`out_extra.txt`) and 4.7 (`out_dep.txt`) at W = 2H, so a single deff estimate carries about ±0.5 of seed noise;
     - ES and CL 1-hour, H = 12: deff 1.7-3.1.
     - Candidate probes (one per level per H bars): deff 1.4-2.8 [study:calib_ml].
     - On a non-overlapping grid (one record per H bars) with paired residuals: deff ≈ 1.06 [study:x1_tv_validation §2.3].
@@ -1373,7 +1410,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - Outcome: CI coverage of the true mean touch rate.
   - Sample: 2,000 synthetic paths with GARCH-like volatility, intraday seasonality and random levels (truth known), plus real-data agreement checks on ES/NQ/CL/GC 5-minute and 1-hour.
   - Horizon: H ∈ {12, 30, 60}.
-  - Baseline: the iid SE (expected coverage ≈ 75%).
+  - Baseline: the iid SE (expected coverage ≈ 67% at deff ≈ 4 and 83% at deff 2 [R10 arithmetic]).
   - Metric: coverage, and the ratio of SEs between methods.
   - Test: binomial CI on coverage.
   - Pass: coverage 93-97% for all three, and real-data SE ratios within [0.8, 1.25].
@@ -1429,7 +1466,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - Outcome: coverage.
   - Sample: GARCH-like synthetic paths with seasonality.
   - Horizon: H = 30.
-  - Baseline: the iid bootstrap (expected ≈ 75%).
+  - Baseline: the iid bootstrap (expected ≈ 67% at deff ≈ 4).
   - Metric: coverage.
   - Test: binomial CI.
   - Pass: coverage within [93%, 97%].
@@ -1505,7 +1542,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - **Expected maximum Sharpe of N trials under the null:** SR₀ = √(V[SR̂_n])·[(1 − γ)·Φ⁻¹(1 − 1/N) + γ·Φ⁻¹(1 − 1/(N·e))].
     - γ = 0.5772156649 (Euler-Mascheroni).
     - V[SR̂_n] is the variance of the Sharpe estimates across the N trials.
-  - **DSR** = PSR(SR₀): the probability that the true Sharpe exceeds the best-of-N null.
+  - **DSR** = PSR(SR₀): the confidence level (one minus a one-sided p-value) at which the observed Sharpe exceeds the expected best-of-N null Sharpe. Despite the name it is not a calibrated probability that the strategy has skill, so APEX reports it as "DSR = 0.xx", never as a % chance (spec §15).
   - Reference: Bailey & López de Prado (2014), J. Portfolio Management 40(5).
     - The primary text was **not opened** (host not reachable).
     - The structure (γ-blend, N, cross-trial SD of SR, non-normality term, T) was corroborated by a web-search summary of secondary sources in the earlier session, and every formula was checked by Monte Carlo below.
@@ -1519,7 +1556,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     - R net of costs (§3.28).
   - **Annualisation:** SR_ann = SR·√(periods per year) only for iid returns. With autocorrelated returns use a Lo-type correction (unverified), or compute DSR per trade.
   - **Do not feed the Strategy Tester's Sharpe into DSR.** It uses monthly returns with a 2% risk-free rate and depends on order sizing [study:x1_tv_validation §0.6]. Use exported per-trade R.
-  - **MinBTL:** (E[max of N standard normals])² / SR² years.
+  - **MinBTL:** (E[max of N standard normals])² / SR² years, with E[max] taken from the γ-blend approximation above.
   - **Knowable at:** offline, at the end of a fixed sample.
 - **Required data:** per-trade or per-period returns of the selected configuration, plus the Sharpe estimates of all trials.
 - **Pine v6 availability:** infeasible in a meaningful way.
@@ -1540,7 +1577,7 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
   - Test: DSR.
   - Pass: DSR ≥ 0.95 net of costs, plus a forward-only confirmation (§3.25).
 - **Existing evidence:**
-  - **Expected maximum** [R5, synthetic, `out_verify.txt` §1]. T = 500 iid N(0, 1) returns per strategy; Monte Carlo mean of max SR vs the SR₀ formula (V = 1/(T − 1)). The approximation holds within 0.002.
+  - **Expected maximum** [R5, synthetic, `out_verify.txt` §1]. T = 500 iid N(0, 1) returns per strategy; Monte Carlo mean of max SR vs the SR₀ formula (V = 1/(T − 1)). The approximation holds within 0.0022 (relative error 6% at N = 2, ≤ 3% for N ≥ 10). R10's exact integration of E[max of N normals] agrees: the γ-blend overstates it by 2.3% at N = 10 and 1.3% at N = 45, and understates it by 7.9% at N = 2 [R10 `out_math_checks.txt` §2].
 
     | N | Monte Carlo | formula |
     |---|---|---|
@@ -1559,14 +1596,14 @@ The common protocol (data, walk-forward, block variance, Holm) is in §8.
     - N = 10 trials: SR₀ = 0.0705, DSR = 0.739.
     - N = 45: SR₀ = 0.1001, **DSR = 0.499** (a coin flip).
     - If the trials are correlated so that V[SR̂_n] is half the iid value: DSR = 0.737.
-  - **MinBTL** [R5]: for N = 45 and an annual SR of 1 it gives 5.00 years. That matches "about 45 configurations exhaust 5 years" [study:skeptic citing Bailey et al. 2014].
-  - **[E1-wip] economic check.** Across 99 forecast-method trials after costs, 3 had a net-ATR CI above 0, and the maximum DSR was 0.555: a live example of deflation.
+  - **MinBTL** [R5]: for N = 45 and an annual SR of 1 it gives 5.00 years (4.87 years with the exact E[max] = 2.208 [R10]). That matches "about 45 configurations exhaust 5 years" [study:skeptic citing Bailey et al. 2014].
+  - **[E1-wip] economic check.** Across 99 forecast-method trials after costs, 3 had a net-ATR CI above 0, about the 2.5 expected by chance at a 2.5% one-sided tail (E1 report §7). The maximum DSR was 0.555: a live example of deflation.
 - **APEX recommendation:** INCLUDE-CORE in MV and BACKTEST_REPORT. EXCLUDE from the indicator UI.
 - **Sources:** [R5] `out_verify.txt` §1-3; [study:skeptic] §1.25, §2.2; [study:x1_tv_validation] §0.6; [E1-wip]; the quantstrat `deflated.Sharpe.R` listing and an encyclopedia entry via web-search summary (earlier session; secondary). Unverified: Bailey & López de Prado 2012 (PSR) and 2014 (DSR); Mertens 2002; Lo 2002.
 
 ### 3.24 Probability of Backtest Overfitting (PBO) by combinatorially symmetric cross-validation (CSCV)
 - **Classification:** A; strong (theory); offline only.
-- **Definition:** The probability that the configuration selected as best in sample ranks below the median out of sample.
+- **Definition:** The probability that the configuration selected as best in sample ranks below the median out of sample. It is estimated as a frequency over the C train/test splits, so it describes the selection procedure on this sample; it is not a calibrated forecast for future data.
 - **Market mechanism:** As §3.23: parameter searches overfit noise.
 - **Mathematical implementation:** (Bailey, Borwein, López de Prado & Zhu)
   1. Build M (T × N): the per-period performance of N configurations on the same bars.
@@ -1818,9 +1855,9 @@ Never count the same evidence twice. Each group below measures one underlying qu
 | Trend / momentum | OLS slope, ROC, EMA slope, EMA separation, EMA stack, MACD, signed ER, +DI − −DI | The OLS slope is a parabolic-weighted mean return, with corr 0.91-0.95 to ROC over the same window (exact) [R5]. EMA-based measures are exponentially weighted sums of the same returns. None adds side skill beyond geometry (≤ 0.25% LL) [study:quant_regime]. Extrapolated, they lose to the random walk [E1-wip] | One trend factor (ROC or OLS slope in ATR units), descriptive, with drift shrunk to 0 by default (spec §8) |
 | Regime labels | ER, CHOP, ADX, Hurst, VR | All describe the last window. Persistence ≈ 0; noise floors of 16-38% on a random walk [study:quant_regime] | The volatility state (persistent), plus at most one efficiency label for display, with base-rate disclosure |
 | Probability of the same event | analytic PoT, empirical surface, vol-clock PoT, calibrated PoT | Same target and horizon. Combine by a gated mixture, never by summing scores | Empirical surface (time-of-day rows, blended unit) → gated OPS calibration → display |
-| Forecast uncertainty | Gaussian ±zσ√H band, OLS prediction interval, empirical-quantile band, Monte Carlo fan | All describe the same H-bar error distribution. Gaussian and OLS intervals miscover [R5, §3.5, §3.10] | One empirical-quantile band in volatility units, shown only after W ≥ 1,000 resolved origins |
+| Forecast uncertainty | Gaussian ±zσ√H band, OLS prediction interval, empirical-quantile band, Monte Carlo fan | All describe the same H-bar error distribution. Gaussian and OLS intervals miscover [R5, §3.5, §3.10] | One empirical-quantile band in volatility units, shown only after W ≥ max(1,000, 25·H) resolved origins (R10 correction, E1 §8.3) |
 | Location-at-a-level features | confluence count, key-level tier, "self-confluence" of PDH/PDL with its own anchor | The engine double-counts a key level with its own anchor (+5.25 points) [study:calib_ml CAL-5] | One source-tier attribute; each distinct price counted once |
-| Correlated instruments | ES, NQ, RTY, YM | Cross-symbol return correlation 0.90-0.97 [R5]. 6 CME symbols are worth 3.1 effective symbols for paired residuals [study:x1_tv_validation] | Pool with n_eff = k/(1 + (k − 1)ρ̄), or calendar-week clusters |
+| Correlated instruments | ES, NQ, RTY, YM | Cross-symbol return correlation 0.90-0.97 [R5]. 6 CME symbols are worth 3.1 effective symbols for paired residuals [study:x1_tv_validation, 149 grid points: indicative] | Pool with n_eff = k/(1 + (k − 1)ρ̄), or calendar-week clusters |
 | Overlapping outcomes / long-run variance | every-bar H-window records; block variance; NW HAC; stationary or day-block bootstrap; Kish deff; ACF-based n_eff | All estimate the same long-run variance. deff ≈ 4 at H = 30 on 5-minute bars by every method (3.8-4.4) [R5] | Pine: open-keyed block variance (O(1)); MV: NW (L ≥ H − 1) for DM tests, and the block bootstrap for CIs. One method per report |
 | Adaptivity | rolling windows, EWMA moments, discounted Beta-Binomial, drift-triggered switching | All trade precision for responsiveness. Stacking them double-discounts the data | One adaptation mechanism per statistic. Surfaces stay cumulative with time-of-day rows; the drift row is display-only |
 | Verdict machinery | Wilson, confidence sequence, Holm, BH, DSR, PBO | Different roles that share one error budget | One α budget across all verdict words (0.025 + 0.025 in panel); Holm offline; DSR/PBO for tuned configurations only |
@@ -1868,7 +1905,7 @@ Never count the same evidence twice. Each group below measures one underlying qu
   - **No** normality assumption anywhere a coverage or probability label is printed (§3.5).
 - **Platform limits that shape the estimators** [docs: limitations.md, type_system.md]:
   - 500 ms per loop per bar;
-  - a total execution-time limit that depends on the plan;
+  - a total execution-time limit (documented in the mirror; its dependence on the plan is not stated there and is unverified);
   - collections ≤ 100,000 elements;
   - a historical buffer of 5,000 bars for most series (10,000 for OHLC and time);
   - float precision 1e-16, with comparisons rounded to 9 decimals;
@@ -1925,7 +1962,7 @@ Every scoring, probability or forecast component ships with a completed card in 
   - Output: a scenario plus an empirical band.
   - Targets: sign(r_H) (Brier vs 0.5 and vs the drift-free baseline); the terminal error in ATR (pinball loss at the 10/50/90% quantiles); band coverage (Kupiec).
   - Baselines: zero drift (random walk); EMA extension.
-  - Pass to show the band as an "x% band": coverage within ±2 pp OOS, worst tercile ≤ 5 pp, W ≥ 1,000 resolved origins. Otherwise label it "band (calibrating)".
+  - Pass to show the band as an "x% band": coverage within ±2 pp OOS, worst tercile ≤ 5 pp, W ≥ max(1,000, 25·H) resolved origins. Otherwise label it "band (calibrating)".
 - **M5/M3-Signal states.**
   - Output: a categorical signal.
   - Target: net R̄ of a fixed bracket (target, stop, time-out H) after costs, and the hit rate vs the gambler's-ruin base rate 1/(1 + RR).
@@ -1943,14 +1980,20 @@ Every scoring, probability or forecast component ships with a completed card in 
 
 - **Futures (continuous contracts):**
   - Roll gaps appear unless back-adjustment is enabled, and it is off by default on TradingView [study:calib_ml].
-  - Roll gaps corrupt surfaces (GC 1-hour CITL −4.25 pp, deff 7.7), κ (0.86 vs 1.39-1.54) and kurtosis. E1 found 747 jumps over 1.5% (290 jump-and-back) in the GC 1-hour file and excluded it [E1-wip pre-registration].
-  - Detect them with the M0 κ cue and the >4-ATR jump count, and exclude windows containing gaps from learning (CAL-10).
-  - The daily maintenance halt (22:00/23:00 UTC) inserts gap returns. Compute intra-session returns, or include the gap² term in variance.
+  - Roll gaps corrupt surfaces (GC 1-hour CITL −4.25 pp, deff 7.7), κ (0.86 vs 1.39-1.54) and kurtosis. E1 found 747 jumps over 1.5% in the GC 1-hour file and excluded it [E1-wip; E1 report §2]. Of these, 289 are jump-and-back on the rerun's counting rule (290 in the pre-registration; academic_sr counted 692 / 281 with another rule).
+  - **The local CME files have further defects** (E1's R10 audit, confirmed here by R10 for GC, YM and RTY):
+    - interleaved prints in GC 1-minute on 2026-01-20..23, and a thin, sparse GC tail from 2026-03-30;
+    - off-contract prints in YM and RTY 1-minute on 2026-03-15..18;
+    - unadjusted index roll steps at 2026-03-15 22:00 UTC: +0.40 to +0.67% on 1-hour bars (E1), and +0.52 to +0.71% on the 1-minute Sunday-open bar including the weekend move (R10: ES +71, YM +59, RTY +52 bp).
+
+    The raw GC 1-minute ACF, VR and Hill values in §3.5-§3.8 are artefacts of the first defect. Repair or exclude these before Phase 6.
+  - Detect them with the M0 κ cue and the >4-ATR jump count, and exclude windows containing gaps from learning (CAL-10). Off-contract prints near a roll are smaller (about one calendar spread, 0.4-1.3%), so the cue needs a jump-and-back test at that scale too.
+  - The daily maintenance halt (17:00-18:00 New York: 22:00-23:00 UTC in US winter, 21:00-22:00 UTC in US summer) inserts gap returns. Compute intra-session returns, or include the gap² term in variance.
 - **FX:**
   - No centralised volume: tick volume is not traded volume.
   - Weekend gaps.
   - Liquidity follows the London/NY clock.
-  - The DST mismatch between London and New York for about 3 weeks a year shifts session cells.
+  - The DST mismatch between London and New York for about 3-4 weeks a year shifts session cells.
   - Vendor files differ: the study's EURUSD "era" difference in the sweep-reject share (−13.2 pp, z −5.8) is partly attributed to different feeds [study:x1_behavioral].
 - **Equities and ETFs:**
   - Overnight gaps dominate the variance of daily bars.
@@ -1962,13 +2005,13 @@ Every scoring, probability or forecast component ships with a completed card in 
   - Exchange-specific feeds differ.
   - Jumps arrive from calm states: vol-standardised excess kurtosis rises to 204 on BTC 1-hour, and |z| > 6 occurs on 0.29% of hours [R5].
   - There is significant 1-hour mean reversion (VR(4) 0.920, z* −4.09, 2017-2025) [R5].
-  - Gaussian bands under-cover at every level from H = 30 [R5].
+  - Gaussian bands under-cover at 90-99% from H = 30; at 80% they are within sampling error of nominal [R5; CIs by R10].
   - Moments are unstable by year (excess kurtosis 7.5-115) [R5].
-  - Sub-micro-priced tokens hit Pine's 9-decimal comparison rounding and the `ta.stdev` ε-snapping, so work in log returns.
+  - Sub-micro-priced tokens hit Pine's 9-decimal comparison rounding, and possibly the `ta.stdev` ε-snapping (unverified, §3.1), so work in log returns.
 - **DST and time keys:**
   - Key time-of-day statistics to the exchange time zone, not UTC. TIME-3 measured a Brier gain of +3.9% NY-keyed vs +3.5% UTC-keyed [study:quant_pot].
   - Use 3-hour blocks to absorb residual DST effects.
-- **Thin sessions:** jump-and-back prints on tiny volume (YM 2026-03-18, 2-29 contracts, ±66 bp) [R5]. Use robust scale, and treat them as data events, not signals.
+- **Thin sessions and off-contract prints:** jump-and-back prints on tiny volume (YM 2026-03-18, 2-29 contracts, ±66 bp) [R5]. R10 traced these to expiring-contract prints after the 2026-03-15 roll (§3.2), so they are data defects; thin overnight sessions make such prints more frequent. Use robust scale, and treat them as data events, not signals.
 - **Event jumps:** a single cross-asset event (2026-03-23 11:05 UTC) dominates three-month moments [R5]. Stress tests must include such days (spec §21).
 - **Small samples and long horizons:**
   - The block count G = (calcBars − warm-up)/(2H) is 78 at H = 30 and 5 at H = 450 [study:calib_ml], so verdicts must say "H too long for the window".
@@ -1990,7 +2033,7 @@ Every scoring, probability or forecast component ships with a completed card in 
 | 5 | Overlap-aware inference everywhere: open-keyed centred blocks (W ≥ 2H, prefer 4H), deff, n_eff; Wilson for fixed-time rates | M8 CAL, MV | INCLUDE-CORE |
 | 6 | Beta-Binomial / Poisson-Gamma shrinkage and partial pooling for every cell rate (m = 30 for surfaces; α = 60 for lifts, λ₀-general form); no cliff gates | M4, M8, M2 | INCLUDE-CORE |
 | 7 | Gated online Platt scaling (2-parameter ONS) as the only default learner. Unregularised SGD and naive-Bayes multipliers are excluded | M8 CAL | INCLUDE-CORE |
-| 8 | Empirical-quantile forecast bands in volatility units, from ≥ 1,000 resolved origins. Gaussian bands are never labelled with a coverage percentage | M7 FCST, M6 | INCLUDE-CORE |
+| 8 | Empirical-quantile forecast bands in volatility units, from ≥ max(1,000, 25·H) resolved origins (R10 correction). Gaussian bands are never labelled with a coverage percentage | M7 FCST, M6 | INCLUDE-CORE |
 | 9 | Robust statistics: MAD-based scale with floors (never `ta.dev`); exact percentile ranks; bounded transforms; Pébay updates for any higher moment | M1 NORM | INCLUDE-CORE |
 | 10 | Volatility state with hysteresis for display and stratification; no trend-label keys in probability surfaces; time-of-day rows | M2 REGIME | INCLUDE-CORE |
 | 11 | Consolidate trend descriptors into one factor (the OLS slope/ROC identity); never display regression t or R² | M3 BIAS, M7 | INCLUDE-CORE |
@@ -1999,7 +2042,7 @@ Every scoring, probability or forecast component ships with a completed card in 
 | 14 | Data-quality module: roll-gap and jump count, κ cue, zero-return share, missing-volume flag → weights set to 0 | M0 DATA | INCLUDE-CORE |
 | 15 | Scores and calibration use bar-close values only. Live values are labelled and anchored to the bar-close value | M8, M4, display | INCLUDE-CORE |
 | 16 | Drift row (recent vs earlier edge with intervals), with a Monte-Carlo-calibrated "changed" threshold (≈ 3.5-4.0, not 2) and no automatic switching | M8 CAL (debug) | INCLUDE-OPTIONAL |
-| 17 | Intermarket correlation with a stability gate (Spearman, Fisher-z dispersion, sign-flip share), display-only until S8 passes | M10 INTER | INCLUDE-OPTIONAL |
+| 17 | Intermarket correlation with a stability gate (Spearman, Fisher-z dispersion judged against a time-shuffled null, sign-flip share), display-only until S8 passes | M10 INTER | INCLUDE-OPTIONAL |
 | 18 | Huber robust-slope toggle; SA quantile tracker for long windows; τ₄ / tail diagnostics in the debug dashboard | M7, M1, debug | INCLUDE-OPTIONAL |
 | 19 | Offset probit pillar lifts and stratified interaction readouts (measure-only); discounted (forgetting) surfaces compared prequentially | M8 CAL | RESEARCH-ONLY |
 | 20 | Variance ratio, ACF, Theil-Sen, P², moments as features; online Poisson bootstrap | MV | RESEARCH-ONLY |
@@ -2010,7 +2053,7 @@ Every scoring, probability or forecast component ships with a completed card in 
 ## 8. Open questions and Phase 6 experiments (pre-registered)
 
 **General protocol for all experiments:**
-- Data: 6 CME futures (ES, NQ, RTY, YM, CL, GC; 1-minute source aggregated to 5-minute, 15-minute and 1-hour), the NQ 1-minute 2022-2025 file, BTC 1-hour, EURUSD 1-hour and the S&P 500 daily where relevant. GC 1-hour is excluded unless repaired (contract interleaving).
+- Data: 6 CME futures (ES, NQ, RTY, YM, CL, GC; 1-minute source aggregated to 5-minute, 15-minute and 1-hour), the NQ 1-minute 2022-2025 file, BTC 1-hour, EURUSD 1-hour and the S&P 500 daily where relevant. GC 1-hour is excluded unless repaired (contract interleaving). GC 1-minute and its aggregates must be repaired first (interleaved prints 2026-01-20..23; thin tail from 2026-03-30), as must the YM/RTY off-contract prints of 2026-03-15..18; index roll steps are unadjusted (E1's R10 audit; repair code `e1_r10_clean.py`).
 - Walk-forward by month with an H-bar purge, and a chronological holdout (the second half) on which verdicts are read.
 - Block variance (W = 2H-4H, G ≥ 20), or NW with L ≥ H − 1 for DM tests. Day-block bootstrap CIs (2,000 resamples). Week-clustered SEs when pooling symbols.
 - Holm across this list for confirmatory claims. Costs as in §3.28.
@@ -2020,7 +2063,7 @@ Every scoring, probability or forecast component ships with a completed card in 
 |---|---|---|---|---|---|---|---|---|
 | S1 | The drift-free empirical PoT (time-of-day rows, blended unit, gated OPS) is calibrated | strict trade-through | shadow ledger, 6 CME + EURUSD + BTC, 5-min and 1-hour | H = 30 (5-min), 12 (1-hour) | distance-matched surface | calibration slope, CITL, LL | block-variance CIs | slope in [0.9, 1.1], \|CITL\| ≤ 2 pp, ≥ 100 events and non-events after deff, on ≥ 6 of 8 sets |
 | S2 | Shrunk regression drift does not improve direction or point accuracy | sign(r_H); terminal error (ATR) | 6 CME × 5-min/1-hour + BTC 1-hour, walk-forward | H = 20, 60, 120 | zero drift (random walk) | ΔLL; MAE ratio | one-sided DM (NW lag H, HLN), Holm | include drift only if Holm p < 0.05 on ≥ 5 of 7 sets |
-| S3 | Empirical-quantile bands in vol units cover nominal 80/90/99% | r_H inside the band | 6 CME × 5-min/1-hour + BTC 1-hour; band from the last W ≥ 1,000 resolved origins | H = 20, 60, 120 (and 1) | Gaussian ±zσ√H with the same causal σ | coverage, worst-tercile deviation | Kupiec LR on a non-overlapping grid + block-bootstrap CI | within ±2 pp (80/90%) and ±1 pp (99%), Kupiec p > 0.05 on ≥ 5 of 7 series, worst tercile ≤ 5 pp |
+| S3 | Empirical-quantile bands in vol units cover nominal 80/90/99% | r_H inside the band | 6 CME × 5-min/1-hour (repaired) + BTC 1-hour; band from the last W ≥ max(1,000, 25·H) resolved origins | H = 20, 60, 120 (and 1) | Gaussian ±zσ√H with the same causal σ | coverage, worst-tercile deviation | Kupiec LR on a non-overlapping grid + block-bootstrap CI | within ±2 pp (80/90%) and ±1 pp (99%), Kupiec p > 0.05 on ≥ 5 of 7 series, worst tercile ≤ 5 pp |
 | S4 | The mirror-paired anytime verdict is correctly sized | any false BEATS | placebo pickers, 6 CME × 2 TF × 3 clock windows × 8 seeds | full history, peeking each block | current `zEdge ≥ 2` rule | false-verdict share | Wilson CI | ≤ 2.5% overall, ≤ 5% worst cell |
 | S5 | The mirror verdict has power | detection | informed picker (+5 pp side excess), n ≈ 2,000 records | H = 30 / 12 | one-sample CS | power | Wilson CI | power ≥ 50% |
 | S6 | Gated OPS protects broken bases at negligible cost | LL per probe | 13 clean sets + roll-gap charts (back-adjustment off/on) | H = 30 / 12 | uncalibrated surface | ΔLL | day-block bootstrap | ≥ −0.3% clean, ≥ +2% roll-gap |
@@ -2033,18 +2076,18 @@ Every scoring, probability or forecast component ships with a completed card in 
 | S13 | Pine ports equal the Python references | numeric equality | 10 symbols × 3 TF incl. a sub-micro-priced token and a near-constant series | every bar | float64 two-pass / numpy | max relative error | deterministic tolerance | ≤ 1e-9; no negative variance; EWMA lag ±1 bar; Pébay moments ≤ 1e-9 |
 | S14 | BTC 1-hour mean reversion (VR(4) 0.92) is already absorbed by the empirical surface | touch | BTC 1-hour 2017-2025 | H = 30 | surface without a reversion term | ΔLL | DM + block bootstrap | reversion term adds < 0.5% LL (keep it out) |
 | S15 | A Monte-Carlo-calibrated drift threshold keeps false "changed" ≤ 5% | any "changed" flag | placebo ledgers, 6 CME × 2 TF × 8 seeds + synthetic shift injections | full history, read every booking | uncalibrated \|z\| ≥ 2 rule | false-alarm share; detection delay; power at 5 pp | Monte Carlo proportion, Wilson CI | upper bound ≤ 5%; report power as the MDE |
-| S16 | NW, block variance and the stationary bootstrap give correctly sized CIs for overlapping outcomes | CI coverage of the true touch rate | 2,000 synthetic GARCH + seasonality paths; real ES/NQ/CL/GC agreement | H = 12, 30, 60 | iid SE (≈ 75% expected) | coverage; SE ratio between methods | binomial CI | 93-97% coverage for all three; real-data SE ratios within [0.8, 1.25] |
+| S16 | NW, block variance and the stationary bootstrap give correctly sized CIs for overlapping outcomes | CI coverage of the true touch rate | 2,000 synthetic GARCH + seasonality paths; real ES/NQ/CL/GC agreement | H = 12, 30, 60 | iid SE (≈ 67-83% expected at deff 4-2) | coverage; SE ratio between methods | binomial CI | 93-97% coverage for all three; real-data SE ratios within [0.8, 1.25] |
 
 **Open questions.**
 1. What do `ta.percentile_*`, `array.sort` and the NW loop cost per bar on TradingView at L = 250-4,000? Measure with the Profiler. This decides whether exact MAD, percentiles and 1,000-origin error quantiles fit the time budget at 20k bars.
 2. Which wins per chart, the forward-variance clock or the blended unit? This needs TIME-4's per-chart scorecard inside APEX.
-3. Is the GC 1-minute January autocorrelation (−0.25) a data artefact or market behaviour? Check against a second data source before using GC 1-minute in Phase 6.
+3. Is the GC 1-minute January autocorrelation a data artefact or market behaviour? **Answered by R10:** a data artefact. It sits in the interleaved prints of 2026-01-20..23 flagged by E1's R10 audit (January lag-1 ACF −0.33; those four days −0.48; the rest of January +0.005). With those days and the thin tail removed, the file's lag-1 ACF is −0.001 and VR(4) 0.974 (`out_gc_check.txt`). Use the repaired file in Phase 6.
 4. What is the honest trial count N for the DSR of APEX defaults?
    - It must include the study's, the empirical tracks' and the architecture's design iterations. E1 alone ran 99 economic trials.
    - Propose N_eff from clustering the configuration grid's return correlations.
 5. How should the drift-monitor threshold be calibrated under overlap? The R5 simulation used independent records. Repeat it on real placebo ledgers with block variances (S15).
 6. Should the confidence-sequence ρ be 5 (tightest near 190 trials) or 10 (near 370 trials) for APEX's typical ledger sizes [study:calib_ml]? Decide from the expected records per 5,000 bars at default settings.
-7. E1's results are cited as [E1-wip]. When the E1 report is completed and red-teamed, re-check §3.4, §3.5, §3.10 and §3.23 against it, especially the band scheme definitions (U0-U4) and the economic-check DSR.
+7. E1's results are cited as [E1-wip]. **R10 update:** the E1 report is now complete and red-teamed, and R10 re-checked §3.4, §3.5, §3.10 and §3.23 against it (band ranges and the band-window rule corrected; the economic-check DSR confirmed). Still open: E1's band-window rule W ≥ 25·H and its U3 recommendation rest on post-hoc analysis of a seen holdout and must be confirmed in Phase 6 and by the live coverage self-check.
 
 ---
 
@@ -2065,7 +2108,8 @@ Every scoring, probability or forecast component ships with a completed card in 
   - `x1_tv_validation.md` (final): §0, §1.11-1.13, §2.1-2.7, §3;
   - `x1_behavioral.md` (final): §0, §2.2 T1-T5, §3, X1B-5.
   - Sibling references to `ict_time`, `bias_dol`, `trade_mgmt` and `x1_implied_vol` are as cited by those reports.
-- APEX experiment outputs: `apex/research/experiments/E1_forecast_paths.md` (pre-registration), `E4_regime_calibration.md` (pre-registration), and `apex/validation/python/experiments/E1_forecast_paths/out/summary.md` and `tables.md` ([E1-wip], unverified).
+- APEX experiment outputs: `apex/research/experiments/E1_forecast_paths.md` (pre-registration), `E4_regime_calibration.md` (pre-registration), and `apex/validation/python/experiments/E1_forecast_paths/out/summary.md` and `tables.md` ([E1-wip]).
+  - R10 (2026-11-29): both reports now hold results and an R10 verification (E1 §2-§12; E4 §5-§6 and "Red-team verification (R10)"). R10 re-read E1 §2-§10 and E4 §6 for this review.
 - Engine code (`brief/baseline_v2.pine`): `f_erfc` 411, `f_pot` 434, `f_race` 447, `f_raceH` 466, `f_logit` 484, `f_sigm` 488, `f_wilson` 492-503, `potSig` 916, `potMu` 917, `cluSt` 1077 and 1463-1469, `f_calMult` 1376, the EDGE z-test 2383-2391.
 - Legacy code: `apex/legacy/DOL_Engine_early.pine` (line 1022, the `ta.percentrank` volatility filter); `apex/legacy/liquidity-flow-pro.pine` (the "model confidence, NOT a probability" label, line 1081).
 - R5 computations, with scripts and outputs in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r5_stats_tools/`:
@@ -2086,7 +2130,7 @@ Every scoring, probability or forecast component ships with a completed card in 
   - Perelló, Gutiérrez-Roig & Masoliver 2011; Broadie, Glasserman & Kou 1997; Chang & Peres 1997.
   - Hansen, Kim & Kimbrough 2024; Engle & Sokalska 2012; Gao, Han, Li & Zhou 2018.
   - Kurth, Eisler, Rej & Bouchaud 2026; Safari & Schmidhuber 2025; Le 2026; Portnaya 2026.
-  - Osler 2000/2003/2005; Garzarelli et al. 2014; Chung & Bellotti 2021.
+  - Osler 2003/2005 (graded strong for FX by study A; study B could not re-fetch Osler's papers, and the Osler 2000 numbers are as A read them); Garzarelli et al. 2014; Chung & Bellotti 2021.
 - Overfitting, multiple testing and validation:
   - Mesfin 2026; Tangirala (SSRN 7483658); Darmanin 2026; Benhamou et al. 2026.
   - Coqueret 2023; Chen & Zimmermann 2022; Harvey & Liu 2020; Gençay 2026; Zhang 2026.
@@ -2125,3 +2169,130 @@ Every scoring, probability or forecast component ships with a completed card in 
 - In this environment, publisher, author and encyclopedia hosts are not on the network allowlist, and the Firecrawl allowance was exhausted in earlier sessions.
 - No web searches were run in this pass.
 - Formulas from those sources were therefore checked numerically (`verify_formulas.py`, `r5_extra.py`) instead of against the primary texts.
+
+---
+
+## Red-team review (R10)
+
+**Reviewer:** R10, independent red team and quality assurance. R10 did not write this document. Review date: 2026-11-29.
+
+**Verdict: PASS WITH FIXES.**
+- The structure is complete, and the mathematics is sound.
+- No fabricated source or number was found. One draft number could not be reproduced and was corrected (GC January ACF).
+- About two dozen corrections were applied in place. Most concern statistical significance, data defects in the local CME files, and E1 results that have since been finalised and red-teamed.
+- None of the corrections reverses a recommendation. Two tighten one: the band window becomes W ≥ max(1,000, 25·H), and the correlation gate must be judged against a time-shuffled null.
+
+### R10.1 What was checked, and how
+
+1. **Completeness.**
+   - A script checked every feature in §3: all 29 carry the 13 field labels used here (the 12 required fields plus "Existing evidence").
+   - Every validation experiment states the eight design elements. §3.10 writes "Pass criterion" and §3.28 writes "Baselines"; both are present.
+   - Spec §10 coverage: linear and rolling regression (§3.10), robust regression (§3.11), SD (§3.1), MAD (§3.2), z-scores (§3.3), percentile ranks (§3.4), autocorrelation (§3.7), return distributions, fat tails, skewness and kurtosis (§3.5), correlation (§3.9), volatility normalisation (§3.6), Bayesian updating (§3.13), conditional probability (§3.12), logistic models (§3.14), feature interactions (§3.15), regime-conditioned statistics (§3.16), bootstrap and Monte Carlo (§3.21), confidence intervals (§3.19), calibration curves (§3.18), significance (§3.22). The "target, sample, horizon, validation method" rule is the model card (§5.2).
+   - Spec §20.2 coverage: look-ahead, leakage and survivorship (§3.27); multiple testing (§3.22); overfitting and PBO (§3.24); walk-forward (§3.25); bootstrap and Monte Carlo (§3.21); calibration (§3.18); DSR (§3.23); costs (§3.28).
+   - Nothing required is missing.
+2. **Fact-check.**
+   - [R5] numbers: every one was traced to its raw `out_*.txt` file. R5's resume-pass scripts were also read: `gauss_cover.py` is causal (σ at origin t uses returns up to close t only), and the drift-monitor simulation matches the X1B-5 specification (n_R = 150, both windows ≥ 60, |z| ≥ 2).
+   - Study numbers re-located in the reports: quant_regime, skeptic, calib_ml, quant_pot, x1_tv_validation, x1_behavioral, academic_sr and smt_inter. Their study grades were checked as well.
+   - E1: every [E1-wip] number was checked against `out/summary.md` and the now-final E1 report.
+   - Engine line numbers were checked in the frozen `baseline_v2.pine`: `f_logit` 484-486, `f_wilson` 492-503, `potLen` 184 and 916, `f_calMult` 1376, `cluSt` 1077 and 1463-1469, verdict 2390. The legacy lines were checked too: `DOL_Engine_early.pine` 1022 and `liquidity-flow-pro.pine` 1081.
+3. **Pine feasibility.** Each claim was checked in the `jabez4jc_pinescriptv6` mirror, and the `ta.stdev` listing also in `mmmy_pine-script-doc-v6`:
+   - `ta.dev` is the mean absolute deviation from the SMA;
+   - `na` handling of `ta.percentrank`, the two percentile functions, `ta.median`, `ta.correlation`, `ta.linreg` and `ta.stdev`;
+   - the `ta.linreg` formula;
+   - comparisons round to nine fractional digits;
+   - `math.random` seeds give repeatable sequences;
+   - `time(…, bars_back = −1 … −500)` returns expected future times;
+   - 500 ms per loop, 100,000 collection elements, a 5,000 / 10,000-bar history buffer, 40 / 64 unique `request.*()` calls, a two-minute compile limit;
+   - `array.percentrank`, `array.standardize`, `matrix.inv` and `matrix.pinv` exist.
+
+   All hold, except the two caveats added in §3.1 and §5.1.
+4. **Mathematics.**
+   - Re-derived or numerically verified: Welford; the Pébay update (term order and normalisation); the Beta-Binomial posterior variance; the Poisson-Gamma conjugacy (the author's correction of the study's parameterisation is right); forgetting n_equiv; Wilson; the normal-mixture boundary; Lo-MacKinlay m and θ̂; the OLS weight identity and the O(1) rolling update; positive-part shrinkage; PSR, SR₀, DSR and MinBTL; the HLN factor; NW and Hansen-Hodrick weights; the cluster variance; the two-window z; the interaction sample size; the expected-reach optimum; Kupiec LR; Spiegelhalter z; Wald's identity; the purge condition.
+   - Units: every threshold is unit-free (ATR, σ, percentile, ticks, or a probability scale), so the formulas are instrument-agnostic.
+   - Edge cases: MAD = 0 floors, warm-up `na` paths and weight-0 rules are specified. Remaining gaps are listed under R10.3.
+   - Real-time knowability: every feature has a "Knowable at" field, and learning happens only at resolution bars. No look-ahead was found.
+   - Statistical validity: no normality assumption sits behind any printed coverage or probability label. DSR and PBO wording was softened so that neither reads as a probability of skill.
+5. **Independent recomputations** (R10 scripts in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_stats11_tools/`):
+
+   | Item | Document | R10 result |
+   |---|---|---|
+   | DSR worked example (SR 0.10, T 500, γ₃ −0.5, γ₄ 5) | PSR 0.985; DSR 0.739 (N 10), 0.499 (N 45), 0.737 (half V) | identical (0.500 with V = 0.002 unrounded) |
+   | Wilson vs Wald exact coverage | n 20, p 0.97: 0.979 vs 0.456 | identical; n 50: 0.937 vs 0.781 |
+   | corr(OLS slope, ROC) | √(5n(n+1)/(6(n²+1))) | weights match 6j(n−j)/(n(n²−1)) to 1e-17; corr 0.9527 / 0.9342 / 0.9218 / 0.9174 |
+   | Forgetting, h = 500 | n_equiv ≈ 1,443 | 1,443 (total weight 722) |
+   | E[max z], P(max ≥ 2) | 1.53 (20%), 2.21 (64%), 2.51 (90%) | 1.539 (0.206), 2.208 (0.645), 2.507 (0.900) |
+   | Expected-reach optimum | d ≈ 0.75σ√H, P ≈ 0.45 | 0.752, 0.452 |
+   | CS boundary, ρ = 10 | 3.66 / 3.18 / 3.06 / 3.04 / 3.10 | reproduced **at α = 0.05 two-sided** (4.02 / 3.48 / 3.32 / 3.28 / 3.33 at α = 0.025); optimum V = 82 |
+   | Gaussian coverage table | point values | identical; batch-means SEs added (R10.2, item 2) |
+   | GC 1-minute January lag-1 ACF | −0.247 (n 11,479) | **−0.329** (n 11,479) with R5's own functions |
+   | Rolling-correlation IR vs a shuffled null | "2.1-8.5× iid noise" | the shuffled null alone gives IR 2.0-3.3; observed / null = 1.18-1.62 |
+
+### R10.2 Changes made in this pass
+
+1. **Header and conventions.** Added the R10 note. Updated the [E1-wip] convention: E1 is now appended to its report and red-teamed (E1 §2-§12), and R10 re-checked every E1 number used.
+2. **Gaussian band significance** (§1 fact 5, §2 table, §3.5 table notes, reading 6, §6 crypto).
+   - Added batch-means SEs.
+   - The CME 80% excess is significant at H ≤ 30 but only 1.1-2.6 SE at H = 60.
+   - "BTC under-covers at every level from H = 30" was wrong at 80% (0.792 ± 0.022, −1.4 SE). It now reads "90-99%".
+   - The 99% shortfall is significant everywhere.
+3. **E1 band numbers** (§2 table, §3.4, §3.5).
+   - The W = 2,000-4,000 coverage is 0.77-0.80, not 0.79-0.80 (H = 120 had been left out).
+   - The Gaussian σ-clock band U4 covered 0.79-0.88, not 0.81-0.88 (BTC 0.79-0.83).
+   - "Passed … in most pools" is replaced by the actual pass pattern: U3 on CME only, U2 on CME 5-minute and BTC, U4 on BTC only, none on all three pools.
+4. **Band window rule** (§3.4, §3.5 S3, §4, §5.2 M7 card, §7 rec 8, §8 S3). "W ≥ 1,000 realised origins" becomes W ≥ max(1,000, 25·H). E1 §8.3 shows that coverage depends on W/H, not W: at W = 1,000 and H = 120 an "80%" band covers about 0.74-0.76. The rule is flagged as post-hoc, and the note says that H > 200 stays "calibrating" on one chart.
+5. **GC 1-minute artefact** (§3.5 reading 2, §3.7, §3.8, §3.2 evidence, §8 open question 3, §6).
+   - The January lag-1 ACF is −0.33, not −0.247 (irreproducible).
+   - It is explained by the 166 interleaved prints of 2026-01-20..23 found by E1's R10 audit. With those days and the thin tail removed: lag-1 ACF −0.001, VR(4) 0.974 (z* −1.05), Hill 2.81, SD/σ̂_MAD 1.85.
+   - "Unexplained" became "data artefact". Open question 3 is marked answered.
+6. **YM ±66 bp prints** (§3.2, §3.11, §6). They were described as thin-session market behaviour. R10 traced them to expiring-contract prints after the unadjusted 2026-03-15 roll: the YM roll step was +59 bp, and the same pattern appears in 3 YM and 12 RTY jump-and-back pairs on 2026-03-15..18. They are now labelled data defects.
+7. **CME data-defect list** (§6 futures, §8 protocol): GC interleaving and thin tail, YM/RTY off-contract prints, unadjusted roll steps (E1's numbers plus R10's 1-minute values), and the repair code. The κ cue also needs a jump-and-back test at calendar-spread scale.
+8. **Correlation instability** (§2 table, §3.9 classification, IR definition and evidence, §7 rec 17).
+   - IR = 1 holds only under bivariate normality. A time-shuffled null gives 2.0-3.3, and observed IR is 1.18-1.62× that null.
+   - "Even ES-NQ is not stable" is not supported (ES-NQ is borderline).
+   - Instability as a fact was downgraded from strong to moderate. The correlation stability gate was downgraded from moderate to weak (an untested rule).
+9. **CS boundary convention** (§3.19). The quoted z-values use α = 0.05 in the two-sided formula, about 0.025 per side. Values for α = 0.025 were added, and the code must state its convention.
+10. **DSR wording** (§2 table, §3.23). The DSR is a confidence level, not "the probability that the true Sharpe exceeds the null". The expected-maximum approximation holds within 0.0022, not 0.002. MinBTL is labelled as using the γ-blend (4.87 years with the exact E[max]).
+11. **PBO wording** (§3.24): it is a frequency over CSCV splits, not a forecast.
+12. **James-Stein caveat** (§3.10): a single-mean rule has no James-Stein dominance guarantee. The drift weight w = 0.5 is now stated.
+13. **`ta.stdev` listing** (§3.1, §6). The reference's "Pine equivalent" also returns the constant 15 for 1e-10 < |x − mean| ≤ 1e-4, in both mirrors. The listing is therefore not a specification, and the ε-snapping claim is marked unverified.
+14. **Execution-time limit** (§5.1): its dependence on the plan is not in the mirror, so it is marked unverified.
+15. **Osler cascades** (§3.5, §9): "a mechanism for jumps exactly at liquidity" was softened. The documented effect is +0.27 to +2.35 hundredths of a percent in FX, and B could not re-fetch Osler's papers.
+16. **calib_ml sample** (§1 fact 3): 76,181 probes cover 14 datasets; the slope range applies to the 13 clean ones.
+17. **Pébay wording** (§2): "lose about 4 digits" became "keep only about 4 significant digits".
+18. **Huber note** (§2): "a small gain" became "little difference on clean data; benefit on spiky data untested".
+19. **Wilson range** (§2): 0.935-0.979 over n = 20-300 was added.
+20. **Cross-symbol n_eff** (§2, §4): flagged as indicative (149 grid points).
+21. **Design-effect seed noise** (§3.19): NQ batch deff 4.1 vs 4.7 between two seeds.
+22. **iid coverage expectation** (§3.20, §3.21, §8 S16): "≈ 75%" became ≈ 67% at deff 4 (83% at deff 2).
+23. **Drift-monitor threshold** (§3.17): 3.5 suffices at N = 1,000 but not at 3,000. The 4.0 end of the range is an extrapolation.
+24. **E4 integration** (§3.16).
+    - E4's R10-verified recommendation was added: an ATR14 percentile (deseasonalised intraday) with Hys-B, carrying weak forecasting information.
+    - The conflict between E4 and quant_regime over time-of-day rows is flagged.
+    - The DST span was harmonised to 3-4 weeks.
+25. **Smaller fixes:** the daily halt is 21:00-22:00 UTC in US summer, not only 22:00/23:00 (§6). `potLen` is declared at line 184 (§3.1). The posterior-tail approximation is labelled internal only (§3.13). The E1 economic check now notes the ≈ 2.5 chance expectation (§3.23). Sources and open question 7 were updated. The P² median-error note in §2 now gives the measured 0.11-0.51% instead of "≤ 0.5%".
+
+### R10.3 Residual concerns (not fixed here)
+
+1. **Unrepaired data behind R5's CME statistics.**
+   - The §3.5 table, the kurtosis decomposition, the Gaussian coverage, the design effects and the correlation table were computed on the raw files.
+   - The GC rows and the YM / RTY tails are affected. R10 recomputed only GC.
+   - The conclusions are unlikely to change, but Phase 6 must rerun these on the repaired files (`e1_r10_clean.py`).
+2. **The band-window rule is post-hoc.** W ≥ 25·H comes from an exploratory analysis of a seen holdout (E1 §8.3), with a residual 1-2 pp under-coverage at k = 120 even at c = 50.
+3. **Unresolved design conflicts.**
+   - Volatility-state rule: REG-2's z-score with ±0.43 / ±0.30, or E4's percentile with Hys-B.
+   - Probability surface: time-of-day rows (quant_regime M8) or the blended unit alone (E4 §6.2).
+   - The architect must decide, ideally from one Phase-6 comparison on the same ledger.
+4. **The correlation null is imperfect.** R10's shuffle destroys volatility clustering as well as time variation in correlation, so the remaining 1.2-1.6× is an upper bound on genuine instability. The gate thresholds (|tanh z̄| ≥ 0.3, |z̄|/s_z ≥ 2, flips ≤ 10%) are untested.
+5. **Drift-monitor calibration.** R5's Monte Carlo uses independent records with known p. Real ledgers overlap and estimate p₀, so the threshold must come from real placebo ledgers (S15).
+6. **Single-seed point estimates.** The design effects and coverage values come from one random-side draw each; seed noise is about ±0.5 in deff. The batch-means SEs are themselves noisy at H = 60 (blocks of 4H origins: about 55-67 blocks per CME series and 290 for BTC).
+7. **Unverified items.**
+   - 48 standard references remain unverified: their primary texts were not opened, but their formulas were checked numerically.
+   - The `ta.stdev` ε-snapping and the plan dependence of the total execution-time limit are unverified.
+   - Osler's figures are as study A read them.
+   - Pine CPU cost of exact MAD, percentiles, 3,000-origin sorts and NW loops is unmeasured (open question 1).
+8. **Missing-data edge cases** not fully specified:
+   - behaviour when `syminfo.mintick` is coarse relative to ATR (MAD floor k_τ fixed at 0.5, untested);
+   - percentile ranks on series with long runs of ties beyond the mid-rank fix;
+   - the forward-variance clock across holidays (labelled "≈" but not corrected).
+9. **The DSR example uses V[SR] = 1/(T − 1)**, the iid-null value. Real trial sets are correlated, so N_eff must come from clustering (open question 4).
+10. **Length.** At about 210 KB (after this review) the document is long. MATHEMATICAL_SPECIFICATION.md should extract only the formulas, the defaults and the model cards.

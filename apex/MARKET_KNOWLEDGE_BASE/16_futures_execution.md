@@ -4,6 +4,15 @@ Author role: R4a, market mechanics, futures execution and transaction costs spec
 
 **Evidence tags** are the same as in doc 01: **[R4a-Tn]** = my tests in this session (`/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r4a_tools/`, written `$SP/r4a_tools/`); **[study: key]** = combined study reports; **[docs]** = local Pine v6 mirror; **[verified-web]** / **[search-summary]** / **[unverified]** as defined there. No quote, depth or fill data exist locally; every slippage number is either a documented assumption or a bar-derived bound, and is labelled so.
 
+**Revision note (2026-11-29, resumed pass).** The first-pass draft was re-verified, not rewritten.
+- The test scripts T2-T5 were re-run with identical outputs.
+- The Pine docs line citations (concepts/strategies.md:200-207, 1814-1816, 2007-2012; reference/strategy.md:338-360) and the study numbers were re-checked.
+- Corrections: the exact-then-through range (65-80%, not 68-80%).
+- Additions:
+  - CME matching-algorithm facts at search-summary grade;
+  - a cross-check of the BASE cost against the 2-point MNQ friction used in the literature;
+  - an audit of the fill rules already in the frozen DOL Engine v2 ledger (§6.1), so that APEX keeps what is correct.
+
 ---
 
 ## 1. Scope and role in APEX
@@ -27,7 +36,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 | Stop (market) order | E | strong | proxy | Becomes a market order at the trigger; slips; fills at the open on a gap |
 | Stop-limit order | E | strong | proxy | Can fail to fill on a gap or fast move (non-execution risk) |
 | MIT, IOC, FOK, GTC, GTD, OCO/bracket, trailing | E | strong | partial | Logic is modellable; queue and partial fills are not |
-| Price-time (FIFO) queue priority | E | strong (mechanism) | no | No queue data in OHLCV; matching algorithm differs by product [unverified per product] |
+| Price-time (FIFO) queue priority | E | strong (mechanism) | no | No queue data in OHLCV. FIFO on the E-mini S&P 500 and most liquid outright futures; allocation (pro-rata) algorithms on SOFR futures [search-summary] |
 | Partial fills | E | strong | no | Size and depth not visible |
 | Execution delay (decision at bar close → fill later) | E | strong | yes (as a rule) | Earliest fill = next bar open for confirmed signals |
 | Alert/webhook latency | E | strong (exists) | no | Not measurable from bars; seconds to minutes |
@@ -66,12 +75,12 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
   | OCO / bracket | One exit cancels the other | Sequencing inside a bar | Intrabar path rule decides which leg first |
   | Trailing stop | Stop follows the extreme | Path detail | Not graded on bars (path artefact) |
 
-- **Market mechanism:** A resting order supplies liquidity and waits in a queue; a marketable order takes liquidity and pays the spread. On a central limit order book (CME Globex) resting orders at a price are typically filled in time priority. Stops are dormant until triggered, then compete as market orders, often in a cascade [study: orderflow_micro §1.3, Osler 2005]. Exchanges add protections (e.g., CME Globex applies protection ranges to market and stop orders) [unverified in this session].
+- **Market mechanism:** A resting order supplies liquidity and waits in a queue; a marketable order takes liquidity and pays the spread. On a central limit order book (CME Globex) resting orders at a price are filled by the product's matching algorithm. For the E-mini S&P 500 and most liquid outright futures it is pure price-time priority (FIFO); short-term interest-rate products such as SOFR futures use allocation (pro-rata) steps, where FIFO is applied only to remainders [search-summary: Databento "CME matching algorithms explained"; CME client-site wiki "CME Globex Matching Algorithms"]. Stops are dormant until triggered, then compete as market orders, often in a cascade [study: orderflow_micro §1.3, Osler 2005]. Exchanges add protections (e.g., CME Globex applies protection ranges to market and stop orders) [unverified in this session].
 - **Mathematical implementation:** Each APEX setup carries `entryType ∈ {MARKET_NEXT_OPEN, LIMIT_AT_LEVEL, STOP_CONFIRM}` and the fill rule above. Ledgers record `entryType`, the fill price, and whether the fill was certain (trade-through) or uncertain (exact touch). Knowable: the order's existence at the confirming bar's close; the fill on a later bar.
 - **Required data:** OHLC; tick size.
 - **Pine v6 availability:** pure logic in an indicator; in a strategy twin `strategy.entry/exit/order` with `limit`/`stop` arguments [docs: concepts/strategies.md "Order types"]. Feasible.
 - **Proxy limitations:** no partial fills, no queue, no protection ranges, no rejections.
-- **Useful when:** labelling setups (doc 31 signal engineering), ledgers, the strategy twin.
+- **Useful when:** labelling setups (`apex/APEX_KNOWLEDGE_BASE/31_SIGNAL_ENGINEERING`), ledgers, the strategy twin.
 - **Fails when:** a user's broker uses different trigger prices (e.g., FX stops triggered on bid vs ask) or synthetic order types.
 - **Validation experiment:** parity test: the in-script ledger and the strategy twin produce the same fills on the same bars for each entry type (TVV-7). Pass: identical outcomes on ≥ 99.5% of trades; every mismatch explained by a documented rule.
 - **Existing evidence:** Pine docs order-type sections [docs]; study trade_mgmt §1.5 (entry models), §1.12 (limit-order risks); study x1_tv_validation §1.7 (fill mapping).
@@ -134,10 +143,10 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 - **Pine v6 availability:** pure logic; strategy parameter `backtest_fill_limits_assumption` (const int) [docs: reference/strategy.md:338, concepts/strategies.md:2007]. Feasible.
 - **Proxy limitations:** queue position, displayed depth, hidden/iceberg orders and the size printed at the level are all invisible. An exact touch on a 1-minute bar may have traded thousands of contracts at the level or only one.
 - **Useful when:** grading limit entries at pools, FVG edges and round numbers; choosing between a limit and a stop entry; low-granularity charts (FX futures 1m, ES 1m, CL 1m).
-- **Fails when:** the user's order is a few ticks inside the level (then the exact-touch problem moves to that price); markets with pro-rata matching [unverified per product].
+- **Fails when:** the user's order is a few ticks inside the level (then the exact-touch problem moves to that price); products with allocation (pro-rata) matching, where fill share depends on order size rather than queue time (SOFR futures [search-summary]; not relevant to the index, metal and energy futures APEX targets).
 - **Validation experiment:** R4A-X01 (doc 01): the 2.1/G law out of period. Plus: H: ledgers that count exact touches as fills overstate limit-entry hit rates by about `2.1/G` × (share of touch-and-reverse). Data: NQL and C1M. Metric: difference in win rate between optimistic and conservative fill modes for the sweep → MSS → FVG limit entry (trade_mgmt rules 1.5a). Pass (descriptive): reported per timeframe with bootstrap CI.
 - **Existing evidence:**
-  - [R4a-T5] First returns to confirmed pivot(3) levels, 2026 C1M: ES 1m (n = 14,824, G 8.4) exact 24.6%, +1 tick 16.2%, ≥ 2 ticks 59.2%, gap-through 0.7%; ES 5m (n = 3,015, G 20) exact 11.0%; ES 15m (n = 989) 5.1%; NQ 1m (n = 14,806, G 39) 5.4%; CL 1m (n = 14,515, G 8.9) 23.8%; 6E 1m (n = 6,697, G 3.0) 45.4%; GC 1m (n = 11,870, G 33) 6.5%. Of exact touches, 68-80% (1m/5m) were traded through within the next 5 bars.
+  - [R4a-T5] First returns to confirmed pivot(3) levels, 2026 C1M: ES 1m (n = 14,824, G 8.4) exact 24.6%, +1 tick 16.2%, ≥ 2 ticks 59.2%, gap-through 0.7%; ES 5m (n = 3,015, G 20) exact 11.0%; ES 15m (n = 989) 5.1%; NQ 1m (n = 14,806, G 39) 5.4%; CL 1m (n = 14,515, G 8.9) 23.8%; 6E 1m (n = 6,697, G 3.0) 45.4%; GC 1m (n = 11,870, G 33) 6.5%. Of exact touches, 65-80% on 1m/5m (68-80% excluding 6E 1m) were traded through within the next 5 bars. An order resting at the level therefore usually gets a second chance to fill, but only as price moves against the entry, which is the adverse-selection case of the next feature.
   - [R4a-T5 fit] median `share × G` = 2.09 (IQR 1.86-2.15) over 12 cells with G ≥ 8 and n ≥ 1,500; log-log slope −1.07.
   - [study: x1_tv_validation] touch minus trade-through hit-rate gap for random levels on the tick grid: ES 5m +0.82 pp (n 16,735), ES 1h +0.26, NQ 1h +0.05, CL 1h +0.34, GC 1h +0.07; largest where the tick is coarse relative to range.
 - **APEX recommendation:** INCLUDE-CORE (M21 conservative fill rule; M19 "fill uncertain" flag). Redundancy: G is shared with doc 01 and doc 17; the hit-rule asymmetry (strict trade-through for liquidity targets, touch for stops) already in the engine is consistent with this.
@@ -179,7 +188,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 - **Useful when:** after-cost statistics, the tradeability metric (doc 17), stop placement warnings.
 - **Fails when:** size is large relative to displayed depth (impact; out of scope), thin instruments with multi-tick spreads, limit-locked markets.
 - **Validation experiment:** H: APEX's BASE assumption is within a factor of 2 of realised slippage for 1-lot ES/NQ/CL market and stop orders. Data: user fill logs or broker execution reports (not available). Metric: median realised slippage in ticks by session. Pass: BASE within [0.5×, 2×] of median realised in RTH; thin-session multiplier within [0.5×, 2×]. NOT RUN (data need: fills or quotes).
-- **Existing evidence:** [study: trade_mgmt] with $4.50 per round turn + 1 tick slippage, the engine's 5-minute stop costs a median 0.027R (p90 0.11R); R̄ moves from −0.002 gross to −0.050 net (2 ticks: −0.080); a public Silver Bullet test assumed $4.50 + 2 ticks. [study: skeptic] Mesfin 2026 used a 2-point MNQ round-trip friction. [R4a-T3] release-minute ranges (event bound, below).
+- **Existing evidence:** [study: trade_mgmt] with $4.50 per round turn + 1 tick slippage, the engine's 5-minute stop costs a median 0.027R (p90 0.11R); R̄ moves from −0.002 gross to −0.050 net (2 ticks: −0.080); a public Silver Bullet test assumed $4.50 + 2 ticks. [study: skeptic] Mesfin 2026 (14 OHLCV signal families on MNQ 5m, 2021-2025) used a 2-point round-trip friction. That is 8 MNQ ticks ($4.00), between APEX's BASE (6.14 ticks) and STRESS (9.64 ticks) MNQ presets (doc 17), so the BASE preset is not lenient by that benchmark. [R4a-T3] release-minute ranges (event bound, below).
 - **APEX recommendation:** INCLUDE-CORE as an explicit, user-editable assumption with LOW/BASE/STRESS scenarios (M22, M21); every net number carries the scenario label. Redundancy: the slippage term is part of doc 17's round-trip cost; do not add it again to a separate "execution risk" score.
 - **Sources:** Pine docs reference/strategy.md:338-360, concepts/strategies.md:1872-2053 [docs]; study trade_mgmt §1.18, B2; study orderflow_micro §1.3; study skeptic §1.31; E12 pre-registration A3 (`apex/research/experiments/E12_tradeability.md`).
 
@@ -293,7 +302,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 ### Historical vs realtime execution behaviour
 - **Classification:** E; strong (platform docs).
 - **Definition:** On historical bars a script executes once per closed bar; on the realtime bar it executes on every tick unless restricted; alerts and strategy fills follow different timing.
-- **Market mechanism (platform):** the broker emulator fills on historical bars "after a bar closes" and on realtime bars "after a new tick" [docs: concepts/strategies.md:200]; `calc_on_every_tick` can make a strategy "behave differently across historical and realtime bars" [docs via study x1_tv_validation].
+- **Market mechanism:** a platform mechanism, not a market one. The broker emulator fills on historical bars "after a bar closes" and on realtime bars "after a new tick" [docs: concepts/strategies.md:200]; `calc_on_every_tick` can make a strategy "behave differently across historical and realtime bars" [docs via study x1_tv_validation].
 - **Mathematical implementation:** APEX's confirmed signals use `barstate.isconfirmed`; any live preview is labelled provisional and excluded from confirmed alerts (spec 19.1). Strategy twin: `calc_on_every_tick = false`. Alerts: `alert.freq_once_per_bar_close`; the platform halts a script's alerts after more than 15 alerts in 3 minutes [docs via study trade_mgmt §1.15].
 - **Required data:** none.
 - **Pine v6 availability:** feasible.
@@ -368,6 +377,21 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 - **Not available:** quotes, depth, queue, fills, latency, broker-specific trigger rules, exchange protection ranges.
 - **Data needs to validate the assumptions:** a quote (top-of-book) dataset for ES/NQ/CL/6E across sessions; user fill logs; FX spot quotes at rollover.
 
+### 6.1 Fill rules already in the frozen DOL Engine v2 ledger
+
+Line numbers refer to `brief/baseline_v2.pine` (frozen copy). The v2 accuracy ledger (`type Trial`, lines 375-395; `f_openTrial` 1425-1430; `f_step` 1433-1459) already implements most of the execution contract above. APEX should keep it and add the missing parts.
+
+| v2 rule (lines) | Matches this document? | APEX action |
+|---|---|---|
+| Entry reference = signal close: `entry = close`, risk = `math.abs(close - inv)` (1429-1430) | Yes, for **forecast** grading | Keep as the forecast reference; add a **trade** reference at `O_{t+1}` and label which one a statistic uses |
+| Liquidity targets need a strict trade-through (`high > edge`), arrays a touch (`high >= edge`) (1435) | Yes (trade-through for resting liquidity) | Keep. Price levels are on the tick grid, so `high > edge` means at least one tick through |
+| Stop hit on a touch (`low <= inv`) (1436) | Yes (conservative for the trader) | Keep |
+| Shortest-path intrabar rule: bull bar O-L-H-C, bear bar O-H-L-C; a gap beyond a barrier settles at the open (1438-1441, 1444-1450) | Yes (the Brownian optimum [study: trade_mgmt]) | Keep |
+| Gap through the stop booked at the open: `stopR = side·(open − entry)/risk` (1451-1452) | Yes (gap risk) | Keep; route these trials to the gap-risk statistics |
+| Ordinary stop exit booked at exactly −1R; target at `rr0`; time exit at the close (1457-1458) | Partly. No slippage on stops, no spread, no commission | Add the cost model (doc 17): `R_net = (side·(exit − entry) − c)/(risk + c)`; report gross and net |
+| No limit-entry ledger | — | Optional zone-plan ledger (`d/(d+e)`) with the conservative fill rule |
+| Alerts once per bar close (2080-2087) | Yes | Keep |
+
 ---
 
 ## 7. Limitations and failure modes by asset class
@@ -412,7 +436,13 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 4. **R4A-X11 Limit-fill optimism.** Win-rate difference between optimistic (touch) and conservative (trade-through) fills for limit entries, by timeframe; expected ≈ proportional to 2.1/G.
 5. **R4A-X12 Slippage assumption check.** Needs fills or quotes: BASE within [0.5×, 2×] of realised. NOT RUN (data need).
 6. **Parity (TVV-7).** Ledger vs strategy twin on ≥ 99.5% of trials.
-- Open questions: product-specific matching algorithms on CME (FIFO vs allocation) and exchange protection ranges [unverified]; broker trigger conventions for FX stops; whether micro books are materially thinner than E-mini books in thin sessions.
+7. **R4A-X21 Limit-fill law out of period.** Fill rate within ±4 pp of Σ d/(d+e), and win|fill within ±3 pp of Σ BE_zone, on NQL 2022-25. A win|fill more than 3 pp below BE is reported as adverse selection.
+8. **R4A-X22 Stop overshoot inside vs outside the sweep band.** The median bar range beyond the stop on the trigger bar is larger for stops inside the q80 band than outside (C1M 1m/5m; CI excluding 0).
+- Open questions:
+  - CME Globex protection ranges for market and stop orders, and stop-spike/velocity logic (not confirmed in this session).
+  - Whether every APEX target product uses FIFO. This is search-summary for the E-mini S&P 500 and for "most liquid outright futures" only.
+  - Broker trigger conventions for FX stops.
+  - Whether micro books are materially thinner than E-mini books in thin sessions.
 
 ---
 
@@ -428,4 +458,8 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 
 **Other project files:** `apex/research/experiments/E12_tradeability.md` (pre-registered cost table A3 and trade engine A7; results NOT RUN).
 
-**Unverified (not opened):** Roll (1984), Corwin & Schultz (2012), Abdi & Ranaldo (2017) bibliographic details; CME Globex matching algorithms and order protection ranges; broker FX stop-trigger conventions.
+**Search summaries (pages not opened, 2026-11-29):** Databento, "CME matching algorithms explained" (https://databento.com/blog/cme-matching-algorithms-explained); CME client-site wiki "CME Globex Matching Algorithms" and "Supported Matching Algorithms" (cmegroupclientsite.atlassian.net); NexusFi "futures exchange matching algorithms". Used for: the E-mini S&P 500 is FIFO; SOFR futures use an allocation/pro-rata algorithm with FIFO for remainders.
+
+**Frozen baseline:** `brief/baseline_v2.pine` lines 375-395, 1425-1459, 2080-2087 (ledger and alerts), read in this session.
+
+**Unverified (not opened):** Roll (1984), Corwin & Schultz (2012), Abdi & Ranaldo (2017) bibliographic details; CME Globex order protection ranges and velocity logic; broker FX stop-trigger conventions.

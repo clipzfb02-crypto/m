@@ -2,9 +2,16 @@
 
 Author role: R6, volatility, momentum and regime specialist. Spec coverage: APEX_ULTIMATE_SPEC section 9 (and the parts of sections 10, 13.1, 14.3 and 16 that depend on volatility).
 
+**R10 review:** 2026-11-29. Independent red-team corrections were applied in place, keeping this structure. Each change, the recomputations and the residual concerns are listed in "Red-team review (R10)" at the end. R10's scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_vol09_tools/`.
+
 **How to read the evidence tags**
 - **[R6-Tn]** is a test run by the R6 role in this workflow session on the study's local data. The scripts and raw outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r6_tools/` (`vol_est.py` T1, `vol_regime.py` T2/T3, `mom_redund.py` T4, `mom_factors.py` T5, `kernels.py` T6, `gapfill_t7.py` T7; outputs `out_*.txt`). Every number is quoted with its dataset and sample size.
-- **Resume pass.** T1-T6 were written by an earlier, interrupted R6 pass. In the resume pass I re-read every script and checked every quoted number against the raw output files. The pass found that T2/T3 had tested simpler versions of three recommended constructs: the raw (not deseasonalised) volatility state, ER thresholds of 0.40/0.32 without the 2-bar confirmation, and a linear (not log, not deseasonalised) shock z. **T7** (`gapfill_t7.py` → `out_t7_{5m,1h,btc,eur,d,rw}.txt`) tests the documented forms directly and fully causally, with the clock learned from past bars only. Where T7 changes a conclusion, the entry says so.
+- **Resume pass.** T1-T6 were written by an earlier, interrupted R6 pass. In the resume pass I re-read every script and checked every quoted number against the raw output files. The pass found that T2/T3 had tested simpler versions of three recommended constructs: the raw (not deseasonalised) volatility state, ER thresholds of 0.40/0.32 without the 2-bar confirmation, and a linear (not log, not deseasonalised) shock z. **T7** (`gapfill_t7.py` → `out_t7_{5m,1h,btc,eur,d,rw}.txt`) tests the documented forms directly, with the clock learned from past bars only. Where T7 changes a conclusion, the entry says so.
+  - *R10 qualification (code re-read).* T7 differs from the documented rules in three places:
+    - Its V-state hysteresis has no minimum dwell.
+    - Its COMP breakout group omits the break-bar condition m^s ≥ 1.
+    - Its clock unit √V(H) reads the clock factor at each future bar t+k (learned from bars up to t+k−1) and uses the actual future timestamps.
+  - The V-state and shock z are fully causal. The √V(H) breakout ratios carry a small look-ahead, much smaller than T1's.
 - **[study: key]** is a number from a combined study report (`brief/study/<key>.final.md`). It was replicated by the study's researcher B unless the tag says "as reported by A".
 - **[verified]** means the source record (abstract or publisher/RePEc page) was opened in this workflow session; the resume pass re-opened Patton (2011), Bollerslev (1986), Engle (1982) and Levine & Pedersen (2016). **[study-verified]** means a study report says it re-opened the source. **[unverified]** means neither.
 
@@ -51,7 +58,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 | ATR, RMA smoothing | E | strong | yes | Pine `ta.atr` = RMA of TR. Mean age n−1 bars. |
 | ATR, SMA smoothing | E | strong (definition) | yes | Mean age (n−1)/2. Intraday it forecasts 4-29% worse than RMA [R6-T1]. |
 | ATR percentile (raw) | D | weak | yes | Intraday it measures the time of day unless deseasonalised [R6-T3, R6-T7]. |
-| Close-to-close realised vol | A | strong | yes | Unbiased but noisiest. Worst forecaster in every family [R6-T1]. |
+| Close-to-close realised vol | A | strong | yes | Unbiased but noisy. Worst or near-worst forecaster on 5m, BTC and daily. Not on 1H (+2.0% vs ATR14, better than every pure range estimator) or EURUSD (−4.0%) [R6-T1; R10 corrected "worst in every family"]. |
 | Parkinson estimator | A | strong (theory), moderate (practice) | yes | Efficiency ≈5.2 in theory, 1.2-5 in practice. Breaks on gappy or thin data. |
 | Garman-Klass estimator | A | strong (theory), moderate (practice) | yes | Efficiency ≈7.4 in theory. Same gap problem; fix with the gap term. |
 | Rogers-Satchell estimator | A | strong (theory), moderate (practice) | yes | Drift-independent; ignores gaps. |
@@ -72,7 +79,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 | ADX / CHOP / Hurst / VR as regime switches | C | none | yes | Fire on 7-38% of random-walk bars (study: quant_regime). |
 | Hidden-Markov / Markov-switching regime | A (in sample) | weak (out of sample, intraday) | partial | The states that persist are volatility states. |
 | Hysteresis and minimum dwell | E (engineering) | strong (display stability) | yes | Cuts flips 2.4× (tested 0.40/0.32 rule) to 3.1× (documented 0.46/0.36 rule with 2-bar confirmation). Label information stays at random-walk level [R6-T3, R6-T7]. |
-| Intraday volatility clock | A | strong | yes | The largest measured improvement to touch probability in the study. |
+| Intraday volatility clock | A | strong (the seasonality exists); moderate (the forecast gain, which needs a per-chart scorecard) | yes | The largest measured improvement to touch probability in the study. It fails on jump-dominated or spliced series (GC 1H), and E4 found it carries the same intraday information as volatility-state rows. |
 | Scheduled-event variance | A | strong (mechanism), moderate (multiples) | partial (manual input) | Pine has no calendar. |
 | Low-liquidity periods | E (existence) | moderate | proxy | No bid/ask in Pine; clock, volume and time-gap proxies only. |
 | Implied volatility (VIX family) | A | strong (daily), moderate (intraday) | yes, for mapped symbols | Optional; small gain once the clock exists (study: x1_implied_vol). |
@@ -88,6 +95,8 @@ Notation used throughout:
 - EMA_n(x): α = 2/(n+1).
 - A_n = ATR over n bars (RMA unless stated). H = forecast horizon in bars (APEX default 60, range 20-120 per spec 14).
 - "Knowable at close t" means the value is final once bar t is confirmed (`barstate.isconfirmed`) and is used for signals from that close onward. Live (intrabar) values are display-only unless stated.
+- "Touch probability" (PoT) is the name of a model output: a forecast of how often a level is reached within H. It is not a calibrated probability by being named so. The user sees it labelled as a probability only after it passes the calibration gate in 13_probability_calibration.md; until then it is shown as a score.
+- Clock factors: s(τ) is the seasonal σ factor and s²(τ) the seasonal variance factor. The GK + gap proxy x_t is a variance (log² units), so it is deseasonalised by s²(τ_t), and TR (σ units) by s(τ_t).
 
 ### True range (gap-aware)
 - **Classification:** E; strong.
@@ -154,7 +163,7 @@ Notation used throughout:
 - **Sources:** Pine v6 reference `ta.percentrank`, `ta.percentile_*` (opened this session). Corsi (2009) [study-verified]. R6-T3.
 
 ### Close-to-close realised volatility
-- **Classification:** A; strong (as an unbiased estimator), and the weakest forecaster in practice.
+- **Classification:** A; strong (as an unbiased estimator). A poor forecaster in practice: worst or near-worst on 5m, BTC and daily, but not on 1H or EURUSD [R6-T1].
 - **Definition:** The standard deviation of close-to-close log returns over a window, or an EWMA of squared returns.
 - **Market mechanism:** It is the textbook realised variance at bar sampling. It uses one number per bar and discards the intrabar path, which makes it noisy.
 - **Mathematical implementation:**
@@ -166,7 +175,12 @@ Notation used throughout:
 - **Pine v6 availability:** `ta.stdev(source, length, biased)` (docs: biased = true by default, population estimate), `ta.ema`. O(1). Feasible.
 - **Proxy limitations:** It ignores intrabar range. The square root of an unbiased variance estimate is biased low for σ (Jensen; study: quant_pot 1.7).
 - **Useful when:** as the *target* of forecast evaluation (Σ r² over the horizon is an unbiased if noisy proxy of realised variance; Patton 2011 shows that QLIKE and MSE keep forecast rankings valid under such noisy proxies).
-- **Fails when:** used as the forecaster. [R6-T1] QLIKE vs ATR14-RMA: the engine's 50-bar close-to-close σ is +15.0% worse on 5m (H = 12), +2.0% on 1H (H = 6), +22.4% on BTC 1H, +7.0% (H = 1) and +26.3% (H = 5) on daily indices. An EWMA(20) of r² is +13.4%, +10.6%, +16.5% and +14.7% respectively.
+- **Fails when:** used as the forecaster. [R6-T1] QLIKE vs ATR14-RMA: the engine's 50-bar close-to-close σ is +15.0% worse on 5m (H = 12), +2.0% on 1H (H = 6), +22.4% on BTC 1H, +7.0% (H = 1) and +26.3% (H = 5) on daily indices. An EWMA(20) of r² is +13.4% (5m), +10.6% (1H), +16.5% (BTC) and +14.7% (daily H = 5).
+  - *R10 correction.* The 50-bar close-to-close σ is not the worst forecaster everywhere [R6-T1 raw outputs]:
+    - On 1H H = 6 it scores +2.0%, better than Parkinson (+10.3%), GK (+12.6%), RS (+14.9%) and GK + gap (+4.4%), and better than ATR14-SMA (+25.1%).
+    - On EURUSD H = 6 it scores −4.0%, i.e. better than ATR14.
+    - It is the worst on BTC and daily H = 5, and the worst non-collapsing estimator on 5m.
+  - The recommendation does not change: u_H beats it in every family.
 - **Validation experiment:** Covered by VOL-X1 (forward-variance unit) in section 8.
 - **Existing evidence:** R6-T1 above. The study found that switching the PoT σ from close-to-close to Yang-Zhang gains only +0.28% log-loss (CI −0.10 to +0.66%); the large gains come from seasonality and clustering, not from the estimator (study: quant_pot finding 7).
 - **APEX recommendation:** **EXCLUDE** as a forecaster (replace `potSig`). Keep r² as the evaluation target in CAL and in Phase 6. Redundancy: superseded by the GK+gap proxy and u_H.
@@ -191,9 +205,13 @@ Notation used throughout:
   - Knowable at close t.
 - **Required data:** OHLC, prior close.
 - **Pine v6 availability:** `math.log`, `math.max`, `ta.ema`, `ta.variance`/`ta.stdev`. O(1) per bar (YZ O(1) with rolling sums). Feasible.
-- **Proxy limitations:** They assume continuous trading inside the bar. Bars with missing minutes, zero range or stale prints break that assumption.
+- **Proxy limitations:** They assume continuous trading inside the bar. Bars with missing minutes, zero range or stale prints break that assumption. The log forms are undefined at zero or negative prices (the CL front month on 2020-04-20, spread and some rates symbols). Guard with `low > 0`, and fall back to TR-based quantities, which work in price differences.
 - **Useful when:** daily bars with real opens (small gains); as the input of a deseasonalised, clustered forecast intraday.
-- **Fails when:** pure intrabar estimators (no gap term) meet gappy or thin data. [R6-T1] On GC 5-minute bars (1.7% zero-range bars plus missing minutes between bars), Parkinson and GK forecasts collapsed: QLIKE +965% and +2,143% vs ATR14. GK + gap on the same data: −11.4%. Close-to-close drift estimates contaminate Parkinson and GK.
+- **Fails when:** pure intrabar estimators (no gap term) meet gappy or thin data. [R6-T1] On GC 5-minute bars (1.7% zero-range bars plus missing minutes between bars), Parkinson and GK forecasts collapsed: QLIKE +965% and +2,143% vs ATR14. GK + gap on the same data: −11.4%.
+  - *R10 qualifications.*
+    - The −11.4% has a block-bootstrap SE of 11.5, so it is not significant. What is robust is that the gap term avoids the collapse, not that GK + gap beats ATR14 on GC.
+    - The collapse SEs are themselves huge (±792 and ±1,845 pp), so a few bars drive it.
+    - Mechanism: Parkinson and GK ignore the close-to-open gap. After missing minutes they omit variance that the close-to-close target contains, and QLIKE penalises the resulting under-forecasts heavily. (This replaces a sentence about "close-to-close drift estimates", which the code does not support.)
 - **Validation experiment:** VOL-X1 (section 8): the GK + gap clock forecast vs ATR14 vs √(ATR14·ATR100) per chart, scored by QLIKE.
 - **Existing evidence:** [R6-T1] QLIKE vs ATR14-RMA, negative = better:
   - 5m H = 12 (ES, NQ, RTY, YM): Parkinson +1.3 to +2.0%, GK −0.9 to +4.1%, GK + gap −0.2 to +2.1%; CL: +5.7 to +8.8%; YZ(20) mean +4.3%.
@@ -213,7 +231,10 @@ Notation used throughout:
   - **HAR** (Corsi 2009): ln RV_{t→t+H} = b₀ + b_d ln RV_d + b_w ln RV_w + b_m ln RV_m, with daily, weekly and monthly components.
   - **Cheap Pine form (study: quant_regime REG-1):** u_t = A14_t^a · A100_t^{1−a}, a = 0.5, i.e. u = √(A14 · A100). In logs it shrinks the fast level halfway toward the slow level. Intraday only; on daily charts keep A14.
   - **Clock form (study: ict_time TIME-3; preferred when it wins the per-chart scorecard):** V_t(H) = Σ_{k=1}^{H} s²(τ_{t+k}) · [L_s + φ^k (L_f − L_s)], where s(·) is the seasonal factor, L_f and L_s are fast and slow deseasonalised levels, φ = 0.5^{1/30}. Then u_H = C_t·√V_t(H) (price units) and the per-bar equivalent is σ_eff = u_H/√H.
-  - τ_{t+k} must be the time of the k-th **future bar**, which skips halts and weekends: Pine `time(timeframe.period, bars_back = -k)` returns "the expected timestamp ... N bars after the current bar" for −1 to −500 (docs), or TIME-3's open-cell walk.
+    - The levels are variances of deseasonalised log returns (log² units, as x_t), so V_t(H) is dimensionless and C_t·√V_t(H) is in price.
+    - φ^k treats L_f as the level of bar t, which decays one step before bar t+1. The GARCH form above uses φ^{j−1} because σ²_{t+1} is already a one-step forecast. The two conventions differ by one factor φ ≈ 0.977 on the fast component; pick one and keep it.
+  - τ_{t+k} must be the time of the k-th **future bar**, not t + k·chartS. Pine `time(timeframe.period, bars_back = -k)` returns "the expected timestamp ... N bars after the current bar" for −1 to −500 (docs). TIME-3's open-cell walk is the alternative.
+    - Holidays and unscheduled halts: the docs do not say how expected timestamps treat them. Assume they follow the symbol's regular session schedule only, and verify on a chart before relying on it (unverified).
   - Knowable at close t (uses closed bars only; the expected future timestamps are deterministic).
 - **Required data:** OHLC, time, the exchange time zone.
 - **Pine v6 availability:** `ta.atr`, `math.pow`, `math.sqrt`; the clock needs `var` arrays (48 buckets × 7 weekdays), `hour(time, tz)`, `dayofweek(time, tz)`, `time(..., bars_back = -k)`. One O(H) walk per bar at global scope (not per level). Feasible.
@@ -227,13 +248,13 @@ Notation used throughout:
   - Study: race WIN≤H with σ_eff from the forward variance has calibration slope 1.00 vs 0.89 (constant σ) and 0.69 (engine with drift) (quant_pot 2.3).
   - [R6-T1] QLIKE vs ATR14-RMA, blended unit: 5m H = 12 +1.8%, 5m H = 48 −3.1%, 1H H = 6 −3.2%, 1H H = 24 −5.7%, BTC −1.3% / −6.6%, EUR −8.3% / −17.1%, daily +2.3% (H = 1) and +8.7% (H = 5).
   - [R6-T1] **GK + gap EWMA × clock**: 5m H = 12 **−13.3%** (all six series negative, −4.7 to −20.5%); 5m H = 48 −12.0%; 1H H = 6 **−24.0%** (−2.4 to −33.6%); 1H H = 24 +1.6% (the 24-bar window averages the clock out); BTC −0.5% / +2.5%; EURUSD −23.2% at H = 6 but **+7.4% at H = 24**. MZ R² on 1H H = 6 rises from 0.147 (ATR14) to 0.346.
-  - Per-series block-bootstrap SEs: about 2.4-3.2 pp on ES, NQ and YM 5m; RTY 5m −4.7% (SE 4.6); CL and GC 5m −14% (SE 11.7-12.8). The CL and GC gains are not individually significant.
+  - Per-series block-bootstrap SEs: about 2.4-2.6 pp on ES, NQ and YM 5m (R10 corrected from 2.4-3.2); RTY 5m −4.7% (SE 4.6); CL and GC 5m −14% (SE 11.7-12.8). The CL and GC gains are not individually significant.
   - Caveats on the T1 clock (it is an upper bound on what Pine will get):
     - The bucket factors were learned on the other half of the sample, and one of the two folds trains on later data.
     - The future-bar factors use the realised future timestamps, which know about holidays and halts that Pine's expected timestamps (`time(..., bars_back = -k)`) do not.
     - The fully causal clock of R6-T7 (expanding means over past bars only) is the realistic version; VOL-X1 must score that.
   - [R6-T1] HAR on GK + gap (fitted on the training half) is unstable intraday: 1H family mean +8.8% with one series at +66%. It does better on BTC (−3.0% / −11.2%) and EURUSD (−19.3% / −24.9%), and on daily it is SPX −6.7% and NDX +2.1% at H = 5.
-  - [R6-T7] The clock forward-variance unit √V(H) (causal) narrows the gap in forward range between compression and expansion breakouts. On 5m the COMP/EXP ratio is 1.01-1.15 with it vs 1.10-1.18 in ATR14 units (details in the breakout entry). It does not remove the gap.
+  - [R6-T7] The clock forward-variance unit √V(H) narrows the gap (causal bucket means, but read at the future bars and with the actual future timestamps; see the R10 note at the top) in forward range between compression and expansion breakouts. On 5m the COMP/EXP ratio is 1.01-1.15 with it vs 1.10-1.18 in ATR14 units (details in the breakout entry). It does not remove the gap.
 - **APEX recommendation:** **INCLUDE-CORE** (VOL; consumed by DOL, FCST, RISK, CAL). Ship three candidates {ATR14, √(ATR14·ATR100), clock V(H)} and select per chart by the CAL scorecard (lowest proper score with ≥ 2,000 resolved probes and z ≤ −2 against ATR14; hold ≥ 5 days). Daily and higher: ATR14 (or HAR when Phase 6 confirms it). Redundancy: this replaces potSig, ATR-unit surfaces and volatility-tercile rows.
 - **Sources:** Bollerslev (1986), *J. Econometrics* 31(3), 307-327 [verified this session: IDEAS/RePEc record and abstract]; Engle (1982), *Econometrica* 50(4), 987-1007 [verified this session: IDEAS/RePEc record]; Corsi (2009) [study-verified]; Pine v6 reference `time()` bars_back (opened). Study: quant_regime REG-1, ict_time TIME-3/4, quant_pot QPOT-02/05. R6-T1, R6-T7.
 
@@ -277,7 +298,7 @@ Notation used throughout:
   - [R6-T3] Label persistence of the **raw** ATR5/ATR100 state at a 1-hour lag on 5m: kappa +0.26 to +0.48 (6 series); BTC 1H +0.19; daily +0.33; random walk +0.007.
   - [R6-T7] **Deseasonalised** state (GK + gap / causal clock, L_f span 20, L_s span 5 days), kappa at lag 12: 5m +0.46 to +0.55; 1H +0.24 to +0.33; BTC +0.32; EURUSD +0.21; daily +0.39 to +0.41 at lag 10.
   - [R6-T7] An iid random walk gives +0.09 for this smoothed state: overlap of the 20-bar EWMA creates some persistence even without clustering. The real-data excess over that baseline (+0.15 to +0.46) is the clustering.
-  - [R6-T2] After an abnormal bar (robust z ≥ 4), the next 12 bars' range in units of the previous ATR is 4.6-5.3 vs 3.8-4.1 for all bars on 5m; BTC 4.59 vs 3.98; reproduced by the null (5.1-5.2 on 5m).
+  - [R6-T2] After an abnormal bar (robust z ≥ 4), the next 12 bars' range in units of the previous ATR is 4.6-5.3 vs 3.8-4.1 for all bars on 5m; BTC 4.59 vs 3.98; reproduced by the null (4.7-5.2 on 5m; R10 corrected from 5.1-5.2).
 - **APEX recommendation:** **INCLUDE-CORE** (VOL), as the fast/slow deseasonalised level pair. **EXCLUDE** GARCH fitting in Pine. Redundancy: the level pair is the same object as the V-axis of REG and the unit u_H; compute once.
 - **Sources:** RiskMetrics Technical Document (1996) [study-verified]; Bollerslev (1986) [verified, IDEAS record]; Engle (1982) [verified, IDEAS record]; Chou (2005) *J. Money, Credit and Banking* 37(3) [study-verified]; Corsi (2009) [study-verified]. Study: quant_pot 1.9, quant_regime 2.2. R6-T2, R6-T3.
 
@@ -287,12 +308,20 @@ Notation used throughout:
 - **Market mechanism:** Mean reversion of volatility. After compression, the next bars tend to move more than recent bars; after expansion, less. This is mechanical, not directional, and it is reproduced by direction-free nulls.
 - **Mathematical implementation:**
   - State variable: v_t = ln(L_f,t / L_s,t), the log ratio of the fast and slow deseasonalised levels (VOL).
-    - L_f = EWMA of x_t/s(τ_t) with span 20 bars (tested in R6-T7; TIME-3 uses potLen = 50; the scorecard chooses).
+    - L_f = EWMA of x_t/s²(τ_t) with span 20 bars (tested in R6-T7; TIME-3 uses potLen = 50; the scorecard chooses).
     - L_s = EWMA of the same series with span max(5 days of bars, 100).
-    - x_t is the GK + gap proxy and s(τ_t) is the clock factor learned from past bars only.
+    - x_t is the GK + gap proxy (a variance) and s²(τ_t) is the clock's variance factor, learned from past bars only.
     - Without the clock (daily and higher, or before warm-up): v_t = ln(A5/A100).
-  - Standardise with an EWMA of its own mean and variance, α = 2/2001: z_t = (v_t − μ_{t−1}) / σ_{t−1}. Using t−1 statistics keeps the bar from standardising itself.
-  - States with hysteresis (Schmitt trigger): enter COMPRESSED at z ≤ −0.43, leave at z > −0.30; enter EXPANDED at z ≥ +0.43, leave at z < +0.30 (±0.43 = the normal terciles; study: quant_regime REG-2). Minimum dwell 3 bars.
+    - Edge case: floor both levels before the log, L ≥ ε (for example (syminfo.mintick/C_t)²). A run of zero-range bars otherwise sends v_t to −∞. R6-T7 used 1e−18.
+  - Standardise with an EWMA of its own mean and variance, α = 2/2001: z_t = (v_t − μ_{t−1}) / σ_{t−1}. Using t−1 statistics keeps the bar from standardising itself. Guard σ_{t−1} = 0 or na: show WARMING and use no state.
+  - States with hysteresis (Schmitt trigger): enter COMPRESSED at z ≤ −0.43, leave at z > −0.30; enter EXPANDED at z ≥ +0.43, leave at z < +0.30 (study: quant_regime REG-2). Minimum dwell 3 bars.
+    - *R10: the "±0.43 = terciles" assumption is only approximate.* ±0.43 are terciles only if z is Gaussian. R10 measured the causal deseasonalised z on 7 series (`r10_vol09_tools/vstate_shares.py`):
+      - skew −0.18 to +0.51 and excess kurtosis +0.24 to +0.80;
+      - z ≤ −0.43 on 27-38% of bars and z ≥ +0.43 on 30-34%;
+      - with hysteresis, the COMPRESSED / NORMAL / EXPANDED shares are 0.29-0.40 / 0.26-0.33 / 0.33-0.38.
+      - Percentile thresholds of z over a trailing window are the distribution-free alternative (E4 uses percentiles).
+    - *R10: the dwell was not tested.* R6-T7's hysteresis had no minimum dwell, so the T7 flip counts and kappas below are for the rule without it. A dwell can only reduce flips further.
+    - *R10: a competing design.* E4 §6.1 (R10-verified) recommends a different construction for the same state: the 500-bar percentile of a time-of-day-deseasonalised ATR14, with Hys-B (enter ≤ 15th / leave > 35th; enter ≥ 85th / leave < 65th; dwell 10). The two designs have not been compared head to head; VOL-X11 does that.
   - Knowable at close t.
 - **Required data:** OHLC, time (for deseasonalising).
 - **Pine v6 availability:** O(1) recursions; `var int` state. Feasible.
@@ -302,18 +331,22 @@ Notation used throughout:
 - **Validation experiment:** VOL-X3 (section 8).
 - **Existing evidence:**
   - Persistence as above.
-  - Team experiment E4 (R1/R2), cited from its summary because the result tables were not in the file when read:
-    - ATR-percentile states last 1.6-3.9× longer than in shuffled data; BBW compression is barely more persistent than chance;
-    - the states carry little out-of-sample information about the next-20-bar range (R² ≤ 0.085) and none at 60 bars;
-    - the blended unit √(ATR14·ATR100) does as well as or better than regime rows on 1H and BTC.
-    - This agrees with using the state as an audit split and a display, not as a probability key.
-  - [R6-T7] Flips per 1,000 bars, deseasonalised vs raw state: 5m 40-50 vs 66-116; 1H 70-84 vs 144-164; BTC 75 vs 137; random walk 218 vs 313. Median dwell: 11-13 bars on 5m, 8-9 on 1H.
+  - Team experiment E4 (R1/R2). R10 read its result tables this session (`apex/research/experiments/E4_regime_calibration.md` §5.1-5.2, R10-verified with corrections):
+    - ATR-percentile Hys-A states last 1.6-3.9× longer than in shuffled data. The shuffle also destroys the session cycle, so the deseasonalised state's 2.5-2.7× is the clean measure. BBW compression is barely more persistent than chance.
+    - Information about the next-H range in ATR14 units (Y) is matched or exceeded by the shuffle null: a mechanical ATR14-unit effect, not regimes.
+    - Information about the absolute range (Ya):
+      - On 5m it is time-of-day seasonality: a time-of-day table alone gives R² 0.27, and the state adds −0.005 to +0.017.
+      - Only 1H at H = 20 shows information beyond the clock: incremental R² 0.035-0.043, failing Holm.
+      - (E4's earlier summary figure "R² ≤ 0.085" was R10-corrected.)
+    - R2: regime rows remove 71-95% of the state-conditional calibration bias on CME. On intraday CME, though, a clock-only surface does as well, and the regime adds nothing beyond it (it adds only on BTC). The blended unit is the default; regime rows are worth ≤ 0.3% log-loss.
+    - This agrees with using the state as an audit split and a display, not as a probability key, and with deseasonalising it intraday.
+  - [R6-T7] Flips per 1,000 bars, deseasonalised vs raw state (hysteresis without the 3-bar dwell): 5m 40-50 vs 66-116; 1H 70-84 vs 144-164; BTC 75 vs 137; random walk 218 vs 313. Median dwell: 11-13 bars on 5m, 8-9 on 1H.
   - [R6-T2], raw state: the forward range in ATR14 units by state depends on the unit.
     - On 1H: compressed 1.17-1.30 × the mean, expanded 0.73-0.87 (largely the clock).
     - On 5m the ATR14 unit is nearly state-neutral (0.95-1.06), while the blended unit over-corrects (compressed 0.75-0.95, expanded 1.09-1.23). This matches the study's −5.1 pp over-correction on 5m.
     - On a random walk the ATR14 unit alone produces 1.06 / 0.94 (measurement noise in the denominator).
 - **APEX recommendation:** **INCLUDE-CORE** (REG V-axis; CAL volatility split; UI optional row; ALERT "Volatility Expansion" optional). Not a directional input, and not a separate probability key. Redundancy: replaces ATR percentile, BBW percentile, squeeze and NR7 as the single compression/expansion measure.
-- **Sources:** Study: quant_regime REG-2, 2.6; ict_time TIME-3. R6-T2, R6-T3.
+- **Sources:** Study: quant_regime REG-2, 2.6; ict_time TIME-3. R6-T2, R6-T3, R6-T7. Team experiment E4 §5.1-5.2 and §6.1 (R10-verified). R10 distribution check `r10_vol09_tools/vstate_shares.py`.
 
 ### Volatility of volatility
 - **Classification:** A (in option pricing and risk); moderate there; none for this engine.
@@ -403,8 +436,8 @@ Notation used throughout:
   - Penetration: π_t = δ(C_t − B) / u_H,t.
   - Stretch: S_t = δ(C_t − EMA20_t) / u_H,t.
   - Expected forward range ratio: Q_t = E[R_{t,H}] / (κ·A14_t·√H) ≈ √(V_t(H) / (H·σ²_A14)), where R_{t,H} = max H − min L over t+1..t+H.
-  - **Breakout from compression:** z_{t−1} ≤ −0.43 and m^s_t ≥ 1. Then the forecast ratio Q > 1 (V(H) > H·σ²_A14): the forecast is more movement than ATR14 suggests, in **both** directions. Touch probabilities for pools on both sides rise and the cone widens.
-  - **Extension in an expanded market:** z_{t−1} ≥ +0.43 and S_t ≥ 2. Then the forecast ratio is Q < 1: less movement than ATR14 suggests. Distances measured in ATR14 look small and overstate reachability; the study measured the engine's touch probability as 5.5-8.2 pp too high in the expanded tercile (quant_regime 2.6).
+  - **Breakout from compression:** z_{t−1} ≤ −0.43 and m^s_t ≥ 1. Then the model forecasts Q > 1 (V(H) > H·σ²_A14), by construction of the mean-reverting forecast: the forecast is more movement than ATR14 suggests, in **both** directions. Touch probabilities for pools on both sides rise and the cone widens.
+  - **Extension in an expanded market:** z_{t−1} ≥ +0.43 and S_t ≥ 2. Then the model forecasts Q < 1: less movement than ATR14 suggests. Distances measured in ATR14 look small and overstate reachability; the study measured the engine's touch probability as 5.5-8.2 pp too high in the expanded tercile (quant_regime 2.6).
   - In both cases the operational difference is Q, i.e. which unit converts distance into reachability. The engine should use u_H = √V(H) and not reason from the label.
   - **What the data support** [R6-T7]: the forward range after compression breakouts is larger than after expanded-state breakouts, but by less than the label suggests, and the stretched-extension subgroup is *not* reliably below 1 in ATR14 units (evidence below). Q is a forecast to be scored, not a fact.
   - **What is not implied:** a higher probability of continuation for either event.
@@ -423,9 +456,9 @@ Notation used throughout:
   - Random walk: 0.503 / 0.518 / 0.487.
   - Reading: differences of −5 to +7 pp, of mixed sign across families, mostly within 2 SE of the null (SE ≈ 0.011-0.05), with 12 cells tested. No robust directional difference.
   - What is robust in T2: stretch at the break is 1.69-1.88 ATR after compression vs 2.04-2.44 ATR in expanded tape. The 12-bar forward range in ATR14 units is larger after compression breaks (1H 4.65 vs 3.28), and the null reproduces it (4.61 vs 3.49).
-  - [R6-T7] **The documented definitions** (deseasonalised z at t−1; EXP-STRETCH adds |C − EMA20| ≥ 2 ATR14), with the forward 12-bar range divided by each unit and relative to its all-bar mean (null in brackets where informative):
+  - [R6-T7] **The documented definitions** (deseasonalised z at t−1; EXP-STRETCH adds |C − EMA20| ≥ 2 ATR14). R10 note: T7 omits the break-bar condition m^s_t ≥ 1 and measures stretch unsigned in ATR14, not signed in u_H. Results use the forward 12-bar range divided by each unit and relative to its all-bar mean (null in brackets where informative):
     - 5m (6 series, n 280-352 COMP and 150-216 EXP per series). ATR14 unit: COMP 1.08-1.22, EXP 0.95-1.03, EXP-STRETCH 0.99-1.19. Clock unit √V(H): COMP 1.03-1.13, EXP 0.95-1.02. COMP/EXP ratio: 1.10-1.18 (ATR14), 1.01-1.15 (clock). The blended unit reverses the ratio (0.89-0.99) because it over-corrects.
-    - 1H (5 series, n 55-104 per group). ATR14: COMP 1.02-1.15, EXP 0.88-1.02, EXP-STRETCH 0.92-1.10. Clock: COMP 1.00-1.05, EXP 0.89-1.01.
+    - 1H (5 series, n 55-104 per COMP or EXP group, 31-44 for EXP-STRETCH). ATR14: COMP 1.02-1.15, EXP 0.88-1.02, EXP-STRETCH 0.92-1.10. Clock: COMP 1.00-1.05, EXP 0.89-1.01.
     - BTC 1H (n 1,360 / 678 / 435): ATR14 1.14 / 1.03 / 1.14; clock 1.12 / 1.03 / 1.13.
     - Daily SPX/NDX: the ratio reverses (COMP 0.92-0.99, EXP 1.02-1.04).
     - **Constant-volatility random walk** (60,000 bars): ATR14 COMP 1.05, EXP 0.93 (ratio 1.13); clock-form unit 1.07 / 0.92.
@@ -435,10 +468,13 @@ Notation used throughout:
     - The clock unit removes part of the gap; on daily data the effect reverses.
     - The practical rule stands (score the unit, widen the cone after compression), but the magnitude is small, and "extension in expanded tape → less movement" is not supported in ATR14 units on 5m.
   - [R6-T7] Direction under the documented definitions: race COMP minus null is −2.8 to +1.0 pp on 5m. On 1H, COMP is below the null in all 5 series (real 0.44-0.54 vs null 0.52-0.59; mean −5.4 pp, pooled z ≈ −1.7), the opposite sign to T2's BBW-based +6.6 pp. BTC COMP 0.503 vs 0.502. The sign changes with the definition of "compression": noise.
-  - Team experiment E4 (`apex/research/experiments/E4_regime_calibration.md`, R3: first Donchian-20 close break, ATR-percentile state with hysteresis at t−1, fail-within-5-bars vs a distance-matched mirror null, H = 20/60). Its summary line reports that compression breakouts do not differ from expansion extensions in failure rate or follow-through (R3 not supported). The result tables were not in the file when I read it, so this is cited from the summary only.
+  - Team experiment E4 (`apex/research/experiments/E4_regime_calibration.md` §5.3, R3: first Donchian-20 close break, ATR-percentile Hys-A state at t−1, H = 20/60; R10-verified). R10 read the result tables this session:
+    - No OOS difference between compression breakouts and expansion extensions in 5-bar failure or follow-through asymmetry on 1H, 5m or BTC (n C/E 186/164, 897/608, 645/363; Holm 0.68-1.0).
+    - Raw MFE in ATR14 units is larger after compression (+1.04 to +1.79 ATR at H = 20), but the gap disappears against a same-state random-bar baseline. This is the same unit artefact that R6-T7 found with the random walk.
+    - BTC only (R3c): 20-bar breaks fail (close back inside within 5 bars) more often than they extend by the same distance, in every state OOS (+0.09 to +0.17; Holm ≤ 0.013), against a mirror null that the sign-flip check shows is unbiased. This is one asset; E4 §6.5 allows it as a BTC context note, not a signal.
   - Study: NR7 breaks 0.482-0.515 (above); displacement bars 0.484-0.548 (quant_regime 2.8); MNQ: Asia-session expansion bars *reverse* at the next bar (T = −10.96) and ORB long T = 1.17-1.50 fails walk-forward (Mesfin 2026, study-verified).
 - **APEX recommendation:** **INCLUDE-CORE** as a volatility-path classification in VOL/REG. It drives a reason code and an optional label, and it selects nothing by itself: the unit u_H and the cone width come from the forward-variance model, scored per chart (VOL-X1), not from the label. **EXCLUDE** any directional or continuation weight in BIAS, DOL or SETUP. Redundancy: displacement bars, NR7 breaks and squeeze fires are the same event family.
-- **Sources:** Study: quant_regime 1.5, 2.6, 2.8, REG-5, REG-7; Mesfin (2026) arXiv:2605.04004 [study-verified]. R6-T2, R6-T7.
+- **Sources:** Study: quant_regime 1.5, 2.6, 2.8, REG-5, REG-7; Mesfin (2026) arXiv:2605.04004 [study-verified]. R6-T2, R6-T7. Team experiment E4 §5.3 and §6.5 (R10-verified).
 
 ### Gaps (session, weekend, overnight, roll)
 - **Classification:** E (mechanics); strong. Gap-fill magnetism: C.
@@ -456,7 +492,7 @@ Notation used throughout:
 - **Proxy limitations:** Pine cannot see the overnight auction or pre-market volume on RTH charts.
 - **Useful when:** variance accounting, gap-through handling of levels, risk warnings ("gap risk until the reopen").
 - **Fails when:** treated as a magnet.
-- **Validation experiment:** Hypothesis (risk, not direction): "Including the squared gap in the per-bar proxy improves QLIKE of the next-day variance forecast on equity, cash-index and CME charts." Metric: QLIKE with vs without the o² term. Pass: improvement on ≥ 80% of gappy series. Partial evidence: R6-T1 (GC 5m −11.4% vs +965% without).
+- **Validation experiment:** Hypothesis (risk, not direction): "Including the squared gap in the per-bar proxy improves QLIKE of the next-day variance forecast on equity, cash-index and CME charts." Metric: QLIKE with vs without the o² term. Pass: improvement on ≥ 80% of gappy series. Partial evidence: R6-T1 on GC 5m, where GK + gap scores −11.4% (SE 11.5, n.s.) against +965% for Parkinson and +2,143% for GK without the gap term. What this shows is that the gap term avoids a collapse, not that it gains.
 - **Existing evidence:**
   - Variance: GOOG daily, overnight return = 38% of daily return variance (study: asset_specific).
   - Gap-throughs: 38% of PD-level takes on CME Sunday opens are gap-throughs vs about 3% on weekday 18:00 opens (study: asset_specific).
@@ -471,6 +507,10 @@ Notation used throughout:
 - **Mathematical implementation:**
   - Deseasonalise first: TR*_t = TR_t / ŝ(τ_t) (clock factor in price units), else every session open is "abnormal".
   - Robust z in logs (TR is right-skewed): z_t = (ln TR*_t − med_N) / (1.4826·MAD_N), with med_N and MAD_N computed over bars t−N..t−1 (N = 100, excluding bar t).
+  - Edge cases (R10):
+    - Floor TR* at one tick before the log; a zero-range bar otherwise gives −∞.
+    - Floor MAD_N, for example at 0.05 in log units, or fall back to IQR/1.349. On tick-quantised thin data more than half of the 100 bars can share one TR value, and then MAD = 0.
+    - Require N valid bars before flagging.
   - Abnormal ⇔ z_t ≥ Z*, where Z* is adaptive: the 99.5th percentile of z over the last 2,000 bars, floored at 3. A fixed threshold is not universal:
     - [R6-T2] For the *linear, not deseasonalised* z of TR, P(z ≥ 5) is 2.1-4.0% on 5m CME, 1.7-3.2% on 1H, 3.0% BTC, 1.5% EUR and 0.9-1.3% daily, vs 0.15% on a Gaussian random walk. P(z ≥ 8) is 0.3-1.75% vs 0.00%.
     - [R6-T7] For the *documented* deseasonalised log-TR z, P(z ≥ 3) is 0.67-1.09% on 5m, 0.86-1.15% on 1H, 1.25% BTC, 1.02% EUR and 0.50-0.61% daily, vs 0.10% on the random walk. P(z ≥ 4) is 0.14-0.37% intraday vs 0.00%.
@@ -494,15 +534,15 @@ Notation used throughout:
     - 1H 0.446-0.568 (n 119-332);
     - BTC 0.526 ± 0.009 (n 3,204; null 0.500 ± 0.009);
     - EUR 0.466 (n 129); daily 0.482-0.512 (n 82-112).
-  - **Direction, mean close-to-close move** [R6-T7]: the move over the next 12 bars in the shock direction (sign of C_t − C_{t−1}), in ATR14_t units, with day-clustered SEs. Pooled across series assuming independence; the index futures are correlated (about 1.9 effective symbols of 4), so the pooled z overstates.
+  - **Direction, mean close-to-close move** [R6-T7]: the move over the next 12 bars in the shock direction (sign of C_t − C_{t−1}), in ATR14_t units, with day-clustered SEs. "Pooled" is the equal-weight mean across series, with SE assuming independence (R10 reproduced every pooled figure this way). The index futures are correlated (about 1.9 effective symbols of 4), so the pooled z overstates. With inverse-variance weights the 5m documented-z cell is +0.06 ± 0.12, not +0.22, so that cell depends on the weighting.
     - 5m, linear z ≥ 4: per series +0.04 to +0.39, pooled **+0.16 ± 0.06** (null +0.03 ± 0.05). Documented z ≥ 3: index futures +0.41 to +0.63 (SE 0.31-0.39), CL −0.32, GC −0.39; pooled +0.22 ± 0.13 (null −0.01 ± 0.12).
     - 1H, linear z ≥ 4: all 5 series negative, −0.11 to −0.49, pooled **−0.27 ± 0.07** (null +0.06 ± 0.08). Documented z ≥ 3: −0.25 to −0.74, pooled −0.50 ± 0.15 (n 36-65 per series).
-    - BTC 1H, linear z ≥ 4: **+0.21 ± 0.06** (n 3,196; null −0.01 ± 0.05). Documented z ≥ 3: **+0.35 ± 0.11** (n 870; null −0.19 ± 0.09). Race 0.527 ± 0.009 and 0.546 ± 0.017 (nulls 0.493 and 0.485). This is the only cell where the bounded race and the mean move agree.
+    - BTC 1H, linear z ≥ 4: **+0.21 ± 0.06** (n 3,196; null −0.01 ± 0.05). Documented z ≥ 3: **+0.35 ± 0.11** (n 870; null −0.19 ± 0.09). Race 0.527 ± 0.009 and 0.546 ± 0.017 (nulls 0.493 and 0.485). This is the only cell where the bounded race and the mean move agree. R10 caveat: the documented-z null (−0.19 ± 0.09) is itself 2.2 SE from zero, which suggests the day-clustered SEs may be too small. The real-minus-null gap should not be read as +0.54.
     - Daily SPX/NDX: −0.37 and −0.45 (SE 0.25 each; n 75-105). EURUSD: +0.02 ± 0.24.
   - **Reading.** The mean move after shocks is small, has the opposite sign on 5m and 1H index futures in the same months, and mostly does not show up in the bounded race. It is fat-tail-driven and timeframe-specific. No universal directional rule exists. BTC (8 years, one asset, one venue) shows a consistent shock-continuation lean that needs replication on other coins and venues (VOL-X5b).
 - **APEX recommendation:** **INCLUDE-CORE** (VOL shock flag → FQ, FCST, CAL winsorising, UI reason code). No directional weight by default. A per-chart learned directional term is allowed only through the BIAS learner with zero prior (10_momentum.md), never as a fixed rule.
   - Cone widening after shocks is gated per timeframe family by VOL-X5: the 1H magnitude effect (+3% to +12%) is too small to justify it on current data.
-  - Redundancy: displacement bars (the DOL Engine's `dispUp/dispDn`, lines 902-903 of the frozen copy) are a subset of the same event. Keep displacement only for its structural role (FVG quality), not as volatility or direction.
+  - Redundancy: displacement bars (the DOL Engine's `twoLeg`, `dispUp` and `dispDn`, lines 902-904 of the frozen copy) are a subset of the same event. Keep displacement only for its structural role (FVG quality), not as volatility or direction.
 - **Sources:** Study: ict_time 1.12 (Ederington & Lee), academic_sr finding 6, quant_regime 2.8, x1_tv_validation (effective symbols). R6-T2, R6-T7.
 
 ### Trend, range and transition regimes (efficiency axis) with adaptive thresholds and hysteresis
@@ -511,7 +551,11 @@ Notation used throughout:
 - **Market mechanism:** Traders expect different behaviour in trends and ranges. The tests show the label describes the window that just ended and does not forecast which side is taken next beyond distance geometry.
 - **Mathematical implementation:**
   - Kaufman efficiency ratio (signed): sER_n = (C_t − C_{t−n}) / Σ_{i=t−n+1}^{t} |C_i − C_{i−1}| ∈ [−1, 1]; ER = |sER|; n = 20. Guard a zero path.
-  - **Noise-floor-calibrated threshold (adaptive and universal):** under a driftless random walk ER_n ≈ |Z|·√(π/(2n)) (study: quant_regime 1.1). A threshold with false-positive rate α on a random walk is θ_n(α) = z_{1−α/2}·√(π/(2n)). For n = 20: θ(10%) = 0.46, θ(5%) = 0.55. The study's θ = 0.40 is exceeded on 15.7% of random-walk bars. ER is scale-free, so the same θ works on every instrument and timeframe.
+  - **Noise-floor-calibrated threshold (adaptive and universal):** under a driftless random walk ER_n ≈ |Z|·√(π/(2n)) (study: quant_regime 1.1). A threshold with false-positive rate α on a random walk is θ_n(α) = z_{1−α/2}·√(π/(2n)). For n = 20: θ(10%) = 0.46, θ(5%) = 0.55. The study's θ = 0.40 is exceeded on 15.7% of random-walk bars.
+    - ER is scale-free, so θ needs no per-instrument rescaling. Its false-positive rate, however, assumes thin-tailed, continuous increments.
+    - R10 simulation (`r10_vol09_tools/math_checks.py`), share of bars with ER20 ≥ 0.46: Gaussian 9.8%, GARCH(0.10, 0.85) 9.4%, tick-rounded Gaussian 11.7%, Student-t3 15.3%.
+    - On 10 real series (`er_real.py`) the share is 8.8-15.5%: 1H index futures about 15%, EURUSD 13.6%, 5m futures 9.5-11.7%. That excess may be fat tails or real trending; the data cannot separate them.
+    - Treat 0.46 as an approximate 10-15% noise floor, not an exact 10%.
   - Range threshold: ER < 0.15 (40% of random-walk bars, so "range" is the common state).
   - **Hysteresis (Schmitt trigger) and dwell:** enter TREND at ER ≥ θ_in = 0.46 with sign s; stay while ER ≥ θ_out = 0.36 and the sign is unchanged; enter RANGE at ER < 0.15, stay while ER < 0.20; otherwise MIXED. A change is accepted only after the new condition holds for c = 2 consecutive confirmed bars **and** at least D = 5 bars since the last change.
   - **Transition state:** TRANSITION for m = 5 bars after any change of the E-state, or while the V-state moves from COMPRESSED to EXPANDED.
@@ -531,7 +575,11 @@ Notation used throughout:
     - 77-85 changes per 1,000 bars on every series (5m, 1H, BTC, EUR, daily); median dwell 9-11.
     - Kappa at lag H: −0.015 to +0.06 (random walk: 80.5 changes, kappa +0.017).
   - Hysteresis makes the display 2.4-3.1× calmer than naive thresholds. It adds no information, and none was expected, because label persistence is at the random-walk level with any rule.
-  - Study: corr(ER20(t), ER20(t+20)) −0.04 to +0.01 on 23 series; the sign-flip null gives the same (quant_regime 2.2). With-HTF-trend excess over geometry: nothing clears 2σ against its null on five families (quant_regime 2.3).
+  - Study: corr(ER20(t), ER20(t+20)) −0.04 to +0.01 on 23 series; the sign-flip null gives the same (quant_regime 2.2; researcher A's test, with B's random-walk table agreeing).
+  - Team experiment E4 R5 (§5.5, R10-verified; tables read by R10 this session):
+    - ER20, ADX and VR hysteresis labels are indistinguishable from direction-randomised data in dwell, switches and persistence.
+    - Conditioning momentum vs reversion on them passed no Holm test. The BTC ER cell is a near-miss (Holm 0.06-0.11).
+    - E4 §6.5 suggests percentile hysteresis (enter > 70th, exit < 60th, dwell 5) if a trend measure is shown. This document prefers the noise-floor form because percentiles fix the share of bars in each state by construction. With-HTF-trend excess over geometry: nothing clears 2σ against its null on five families (quant_regime 2.3).
   - Study: in efficient trends the nearer pool is the with-trend pool 76-82% of the time (null 78-83%): "the draw continues" is geometry (quant_regime finding 3).
 - **APEX recommendation:** **INCLUDE-CORE** in REG as a descriptive label and a ledger stratifier, with zero directional weight by default. Any directional use must be learned per chart with zero prior weight and shrinkage (study: REG-6). Redundancy: ER, ADX, CHOP, R² of a regression and the TTM squeeze all measure efficiency; use ER only.
 - **Sources:** Kaufman, *Trading Systems and Methods*; TA-Lib ER (study-verified). Study: quant_regime 1.1, 2.2-2.6, REG-2/3/4/6. R6-T3.
@@ -562,7 +610,7 @@ Notation used throughout:
 - **Mathematical implementation:**
   - Model (Andersen & Bollerslev 1997; Engle & Sokalska 2012): r_t = σ_day·s(τ_t)·z_t; integrated variance over the horizon V(H) = Σ_{k=1}^{H} σ²_day·s²(τ_{t+k}).
   - Estimation (study: TIME-3, robust form): buckets of max(30 min, chart TF) keyed to the **exchange or New York time zone, never UTC**; weekday factor; additive EWMA of the deseasonalised ratio x_t / L_s with a cumulative-mean warm start (1/n), floors (factor ≥ 0.05, weekday ≥ 0.2), a ratio cap of 50 and a level-update cap of 25×; daily renormalisation so the bar-weighted mean factor is 1; memory 40 days.
-  - Forward walk over **future bars**: `time(timeframe.period, bars_back = -k)` (docs: expected timestamp for −1 to −500) or the open-cell walk that skips cells with fewer than 0.3 × the expected count (halts, weekends, closed hours).
+  - Forward walk over **future bars**: `time(timeframe.period, bars_back = -k)` (docs: expected timestamp for −1 to −500; `bars_back` is a series int, so a loop variable is accepted). The alternative is TIME-3's open-cell walk, which skips cells with fewer than 0.3 × the expected count (halts, weekends, closed hours). The docs do not say how expected timestamps handle holidays; that is unverified until checked on a chart.
   - Horizon gate: the clock matters when H × timeframe is shorter than about one day.
   - 24/7 crypto: 7 × 48 buckets; known spikes at the 00/08/16 UTC funding times (Hansen, Kim & Kimbrough 2024).
   - Knowable at close t.
@@ -699,7 +747,10 @@ Notation used throughout:
 - **CME futures (ES, NQ, RTY, YM, CL, GC, SI).** The default continuous chart is unadjusted: roll gaps (ES +35-55 points, NQ +150-250 points per quarter; CL monthly; GC bi-monthly) must be excluded from learning. The daily halt 17:00-18:00 ET and the Sunday reopen create gap bars (38% of PD-level takes on Sunday opens are gap-throughs). TradingView's "regular" session for futures is the full Globex session; the RTH session is `us_regular` (study: asset_specific). Without a real-time subscription CME data are 10 minutes delayed.
 - **Spot FX.** No central volume; tick volume only. The 17:00 New York rollover widens spreads and bid-plotted wicks can mislead the shock detector. Weekend gaps exist (48% of weeks have none). Volatility clock keyed to New York time; London buckets smear during DST mismatch weeks.
 - **US equities and ETFs.** Every RTH open gaps; the overnight return carries about 38% of daily variance (GOOG). Earnings create known jumps (`earnings.future_time` gives the next date). Splits and dividends need adjusted data. ETF and cash-index charts have no overnight bars.
-- **Cash indices (SPX, NDX).** No volume on many feeds; opens can equal the prior close on some vendors (the Yahoo-style daily index data used in R6-T1 had this quirk, which is one reason GK + gap did worse than GK on NDX daily).
+- **Cash indices (SPX, NDX).** No volume on many feeds, and opens can equal the prior close on some vendors.
+  - *R10 correction.* In the S&P 500 daily file used by R6-T1, the open equals the prior close on 40% of days (about 96% of days in 1999-2005), so the gap term is zero there. The NASDAQ file has genuine opens (0.2% equal).
+  - The quirk therefore does not explain why GK + gap did worse than GK on NDX daily (+1.1% vs −3.8% at H = 5). That remains unexplained.
+  - Range-based results on the SPX daily file before 2006 are distorted by the quirk.
 - **Crypto spot and perpetuals.** 24/7: no gaps, so the clock needs 7 × 48 buckets; weekends are compressed (0.46 and 0.72 of a weekend-inclusive ADR on Saturday and Sunday in 2023-25); funding times 00/08/16 UTC add variance spikes; exchange-specific prints and wicks differ by venue. CME crypto futures went 24/7 on 2026-05-29 (study: asset_specific).
 - **Thin markets and small caps.** Zero-range bars and missing minutes break pure range estimators (GC 5m example); GK + gap or TR must be used.
 
@@ -728,7 +779,7 @@ Notation used throughout:
 |---|---|---|---|---|
 | 1 | Forward-variance unit u_H with per-chart selection among {ATR14, √(ATR14·ATR100), clock V(H)}; replaces `potSig` and ATR-unit surfaces | INCLUDE-CORE | VOL → DOL, FCST, RISK, CAL | Largest measured gains: −13% to −24% QLIKE intraday [R6-T1; offline clock, an upper bound]; Brier +3.9-5.5% and hour bias 7.3 → 2.1 pp (study) |
 | 2 | Robust NY/exchange-keyed volatility clock (TIME-3 form) with real future-bar walk | INCLUDE-CORE | VOL | Removes −17..+11 pp hour bias; quantitative form of sessions and killzones |
-| 3 | GK + gap per-bar proxy; never pure intrabar estimators; close-to-close only as evaluation target | INCLUDE-CORE | VOL, CAL | Pure Parkinson/GK collapse on gappy data (+965% QLIKE on GC 5m); close-to-close is worst everywhere |
+| 3 | GK + gap per-bar proxy; never pure intrabar estimators; close-to-close only as evaluation target | INCLUDE-CORE | VOL, CAL | Pure Parkinson/GK collapse on gappy data (+965% QLIKE on GC 5m); close-to-close is worst or near-worst on 5m, BTC and daily (not on 1H or EURUSD) |
 | 4 | Deseasonalised V-axis (ln L_f/L_s z-score) with ±0.43/±0.30 hysteresis and dwell | INCLUDE-CORE | REG, CAL, UI | The only regime state that persists. Deseasonalised kappa at lag 12: +0.46..+0.55 (5m), +0.24..+0.33 (1H), +0.32 (BTC), vs +0.09 on a random walk. The raw state on 1H is the clock (kappa −0.05..−0.20) [R6-T7] |
 | 5 | Shock flag from the deseasonalised robust log-TR z with an adaptive threshold | INCLUDE-CORE | VOL → FQ, FCST, CAL, UI | Tails 5-12× a random walk; forward range +15..+36% (5m, BTC, daily) but only +3..+12% (1H); mean direction changes sign by timeframe, so no direction weight [R6-T2, R6-T7] |
 | 6 | Breakout-from-compression vs extension classification as a volatility-path label (reason code); the unit and cone come from the scored forward-variance model, not the label; zero directional weight | INCLUDE-CORE | VOL, REG, FCST | Answers spec 9 honestly: the difference is the forecast ratio Q = V(H)/(H·σ²_A14), not continuation. The empirical magnitude is small and partly estimator noise (random walk: 1.13×) [R6-T7] |
@@ -757,13 +808,14 @@ All experiments are pre-registered: the hypothesis, outcome, horizon, baseline, 
 | VOL-X2 | The clock improves touch-probability calibration when H × TF < 1 day and is neutral beyond | Level at k ∈ {1, 2, 3} u touched within H | Intraday series, all hours | H = 12, 30, 60 | ATR14 empirical surface | Brier and log-loss, day-block bootstrap z; mean absolute hour bias | Brier gain > 1% with z ≤ −2 on ≥ 70% of series with H × TF < 1 day; hour bias ≤ 3 pp | Study: +3.9% to +5.5% Brier, bias 7.3 → 2.1 pp |
 | VOL-X3 | The deseasonalised V-state persists at lag H on all intraday TFs; the raw state does not on 1H/4H | Tercile label at t vs t+H | Intraday series; iid random walk as benchmark | H = 12 and 1 day | Raw ATR5/ATR100 state; random-walk kappa | Cohen's kappa; block bootstrap CI | Deseasonalised kappa ≥ 0.2 and ≥ random-walk kappa + 0.1 on ≥ 80% of series, and > raw kappa on 1H/4H | Passes: 5m +0.46..+0.55, 1H +0.24..+0.33, BTC +0.32, EUR +0.21; random walk +0.09 [R6-T7] |
 | VOL-X4 | Breakouts from compression and extensions in expanded tape (documented definitions) do not differ in continuation, but differ in forward range in ATR14 units by more than estimator noise | (a) ±1 u race in the break direction; (b) R_{t,H}/A14_t relative to its mean | All series; each paired with its sign-flip null and an iid random walk | H = 12 (intraday), 10 (D) | Sign-flip null; random-walk ratio | (a) race minus null, BH-adjusted across cells; (b) ratio of group means, block bootstrap CI | (a) no-effect outcome if |race − null| < 3 pp in ≥ 80% of cells (a ≥ 3 pp effect with q < 0.05 on ≥ 3 asset classes would be reported as a directional finding); (b) COMP/EXP ratio > random-walk ratio (1.13) with the CI excluding it | (a) holds; (b) 5m 1.10-1.18, i.e. barely above the random walk [R6-T7] |
-| VOL-X5 | Shock bars predict higher forward range but no universal direction | (a) R_{t,H}/A14_{t−1} vs all bars; (b) ±1 u race and mean move in the shock direction | All series and nulls | H = 12 (intraday), 10 (D) | All bars; null | (a) ratio with block CI; (b) race − null and mean − null, day-clustered SE, BH-adjusted | (a) ratio ≥ 1.10 on ≥ 80% of the series in a timeframe family, else cone widening off for that family; (b) |race − null| < 3 pp | (a) passes 5m/BTC/D, fails 1H (3 of 5 below 1.10); (b) holds except BTC [R6-T2, R6-T7] |
+| VOL-X5 | Shock bars predict higher forward range but no universal direction | (a) R_{t,H}/A14_{t−1} vs all bars; (b) ±1 u race and mean move in the shock direction | All series and nulls | H = 12 (intraday), 10 (D) | All bars; null | (a) ratio with block CI; (b) race − null and mean − null, day-clustered SE, BH-adjusted | (a) ratio ≥ 1.10 on ≥ 80% of the series in a timeframe family, else cone widening off for that family; (b) |race − null| < 3 pp | (a) passes 5m/BTC/D, fails 1H (4 of 5 below 1.10: ratios 1.12, 1.08, 1.03, 1.03, 1.03; R10 corrected from 3 of 5); (b) holds except BTC [R6-T2, R6-T7] |
 | VOL-X5b | The BTC shock-continuation lean replicates on other crypto | Mean move and race in the shock direction | ETH, SOL 1H (spot), a BTC perpetual from another venue, 2025-26 | H = 12 | Sign-flip null | Mean − null with day-clustered SE; race − null | Both > 0 with z ≥ 2 on ≥ 2 of 3 series; otherwise treated as a one-series result | BTC 1H +0.21 ± 0.06 ATR, race +3.4 pp [R6-T7] |
 | VOL-X6 | Hysteresis + confirmation + dwell cut regime-label flips by ≥ 50% and leave label persistence at or above the random-walk level | Label changes; kappa at lag H | All series; random walk | — | Naive thresholds; random walk | Flips per 1,000 bars; median dwell; kappa | Flips ≤ 50% of naive, median dwell ≥ 7 bars, kappa ≥ random-walk kappa − 0.03 (the label is descriptive; no information gain is expected) | Passes: 77-85 vs 248-261 flips, dwell 9-11 [R6-T7] |
 | VOL-X7 | The implied-volatility blend (w by scorecard) improves touch log-loss over the clock + realised level on mapped symbols | Touch within H | ES/SPY, RTY, CL, GC, BTC with mapped IV symbols | H = 6, 12, 24 (1H); 1, 5 (D) | Clock + realised level (w = 0) | Log-loss with day-block CI | CI excludes 0 on SPX-linked 1H and daily; w = 0 chosen automatically where there is no gain | Study: +0.3% to +1.6% intraday, larger daily |
 | VOL-X8 | Manual event variance (added to a realised level) improves event-window touch log-loss | Touch within H, for windows containing the release | ES, NQ, ZN-linked charts on CPI/NFP/FOMC days | H = 6, 12 (1H); 12, 30 (5m) | No event input | Log-loss on event windows, event-clustered SE; unchanged elsewhere | Event-window gain ≥ 3% and non-event loss change within ±0.5% | Study, ES 1H 2025-26 (12 CPI/NFP and 8 FOMC release bars): −5.6% (m = 4) and −7.6% (m = 7) |
 | VOL-X9 | A volatility-of-volatility widening improves coverage of 80% H-bar move intervals | Close at t+H inside the interval | All series | H = 20, 60, 120 | Empirical quantiles without widening | Coverage error |cov − 0.80| and interval score; block bootstrap | Coverage error reduced by ≥ 25% with the interval score not worse | Untested |
 | VOL-X10 | Touch-probability calibration error is larger in flagged low-liquidity periods, and the flag-driven FQ reduction is justified | Touch within H | Intraday series with volume (futures) and without (FX) | H = 12, 30 | Unflagged periods | Expected calibration error by flag, day-block CI | ECE(flagged) − ECE(unflagged) > 1 pp with the CI excluding 0 | Untested |
+| VOL-X11 (R10) | The deseasonalised z-hysteresis V-state (this document) and E4's deseasonalised ATR14-percentile Hys-B state differ in persistence or information; pick the simpler one if they do not | Tercile label at t vs t+H; absolute forward range ln(R_{t,H}/A100_t) | Intraday series and D; iid random walk; time-of-day baseline | H = 12, 20, 60 | Time-of-day mean of the absolute range; random-walk kappa | Kappa minus random-walk kappa; incremental R² over the time-of-day baseline with day-block CI; flips per 1,000 bars | Choose the design with higher incremental R² beyond the clock (CI excluding 0); if neither clears 0, choose the one with fewer flips at equal kappa | Not run. E4: on 5m the absolute-range information is seasonal; R6-T7: deseasonalised kappa +0.46..+0.55 (5m) |
 
 **Open questions**
 1. Does the clock need separate shapes for the RTH and Globex parts of CME futures beyond what 30-minute buckets capture (cash-open drive)? The time-of-day surface learns the drive; the clock does not.
@@ -774,6 +826,7 @@ All experiments are pre-registered: the hypothesis, outcome, horizon, baseline, 
 6. Is the BTC-specific shock-direction lean real on other crypto pairs and venues (VOL-X5b)? It shows as +3.4 pp in the race and +0.21 ± 0.06 ATR in the mean move (n 3,196), and +0.35 ± 0.11 ATR with the documented z (n 870).
 7. Why does the mean move after shocks change sign between 5m (+) and 1H (−) on the same index futures? A plausible mechanism, untested: 5m shocks are mostly scheduled releases with follow-through, while 1H shocks are dominated by overnight and halt-edge bars that mean-revert. A time-of-day split of VOL-X5 answers it.
 8. How much of the compression/expansion forward-range gap survives a better unit? R6-T7 shows a random walk already produces 1.13× in ATR14 units. VOL-X4(b) uses that ratio as the benchmark.
+9. (R10) Which construction should the V-state use: z of ln(L_f/L_s) with ±0.43/±0.30 and dwell 3 (here), or E4's 500-bar percentile of a deseasonalised ATR14 with Hys-B and dwell 10? Both are deseasonalised and both are display/audit states; they have never been compared (VOL-X11). Phase 4 must pick one, not ship both.
 
 ---
 
@@ -786,8 +839,8 @@ All experiments are pre-registered: the hypothesis, outcome, horizon, baseline, 
 - Engle, R. F. (1982). Autoregressive conditional heteroscedasticity with estimates of the variance of United Kingdom inflation. *Econometrica* 50(4), 987-1007. https://ideas.repec.org/a/ecm/emetrp/v50y1982i4p987-1007.html [verified in the resume pass: IDEAS bibliographic record opened; no abstract available there].
 
 **Team documents read in this session**
-- `apex/research/experiments/E4_regime_calibration.md` (R6 + R8 pre-registration and summary; result tables absent at read time) and `E9_momentum_factors.md` (pre-registration only).
-- `apex/legacy/DOL_Engine_early.pine` (line 1022 `ta.percentrank(atr, 200)`), the frozen DOL Engine v2 copy (lines 87, 902-903, 915-917).
+- `apex/research/experiments/E4_regime_calibration.md` (R6 + R8). R6 read it before the result tables existed. R10 re-read it in its review session with the full results and the R10.0-R10.5 verification (§5.1-5.5, §6), and the entries above now cite those tables. `E9_momentum_factors.md` is still pre-registration only.
+- `apex/legacy/DOL_Engine_early.pine` (lines 1022-1025: `ta.percentrank(atr, 200)` with 20/80/95 cut-offs), the frozen DOL Engine v2 copy (lines 87, 902-904, 915-917).
 
 **Verified by the study reports** (see each report's source list for URLs)
 - quant_pot.final.md: Parkinson (1980); Garman & Klass (1980); Rogers & Satchell (1991); Yang & Zhang (2000), *J. Business* 73(3); Vințe, Ausloos & Furtună (2022), arXiv:2205.01370; Shu & Zhang (2006), *J. Futures Markets* 26(3); Alizadeh, Brandt & Diebold (2002), *J. Finance* 57(3); Chou (2005), *JMCB* 37(3); Andersen & Bollerslev (1997), *J. Empirical Finance* 4; Engle & Sokalska (2012), *J. Fin. Econometrics* 10(1); Hansen, Kim & Kimbrough (2024), *J. Fin. Econometrics* 22(1); RiskMetrics (1996); Corsi (2009); Perelló, Gutiérrez-Roig & Masoliver (2011), arXiv:1107.1174; Broadie, Glasserman & Kou (1997).
@@ -810,3 +863,116 @@ All experiments are pre-registered: the hypothesis, outcome, horizon, baseline, 
 **Unverified in this session**
 - Carter's original TTM Squeeze specification (only the practitioner description via the study's Barchart citation).
 - Exact efficiency constants beyond the study's table (the ≈6 for Rogers-Satchell is the study's figure).
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team and QA. I did not write this document. Date: 2026-11-29.
+
+**Verdict: pass with fixes.**
+- The main conclusions stand, and every R6-T1..T7 number that is quoted was checked against the raw outputs. The quoted numbers are accurate.
+  - Volatility is the persistent, forecastable axis and the unit; it carries no directional weight.
+  - Compression vs extension is a unit and volatility-path difference.
+  - Shock direction is timeframe-specific.
+  - Efficiency labels are descriptive only.
+- What needed fixing:
+  - one false overclaim ("close-to-close is the worst forecaster everywhere");
+  - one wrong data attribution (the open = prior close quirk);
+  - one wrong count (VOL-X5);
+  - several places where the T7 test differs from the documented rule;
+  - missing edge-case guards;
+  - an untested normality assumption;
+  - an E4 citation that predated E4's results.
+
+R10's scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_vol09_tools/`: `pool_check.py`, `math_checks.py`, `er_real.py`, `t23_check.py`, `vstate_shares.py` → `out_*.txt`, plus `out_spx_open_quirk.txt`.
+
+### What was checked
+1. **Completeness.** All 22 feature entries carry all 13 fields in order (script check). Every spec-9 item is covered, including adaptive thresholds, hysteresis and the compression-vs-extension requirement.
+2. **Numbers vs raw outputs.**
+   - Every quoted R6-T1 family mean was re-read in `out_volest_*.txt`, together with the 5m per-series figures used.
+   - R6-T2/T3 figures were re-parsed from `out_volreg_*.txt` (`t23_check.py`), including the n-weighted breakout races and forward ranges.
+   - R6-T7 V-state, ER, shock and breakout lines were re-read in `out_t7_*.txt`.
+   - The pooled shock means are not printed by T7, so R10 recomputed them: they reproduce exactly as equal-weight means.
+3. **Study citations.** Spot-checked by grep and reading in quant_regime (§1.1, 2.2, 2.6, 2.8, REG-2), quant_pot, ict_time (E17, E19, E25, TIME-3 parameters), asset_specific, session_stats, x1_implied_vol, price_action, x1_tv_validation, x1_positioning and academic_sr. All checked figures match, apart from the attribution tags listed under the changes.
+4. **Maths recomputed** (`math_checks.py`):
+   - RMA14: mean age 13, half-life 9.35, EMA span 27.
+   - GARCH w_H = 0.730 (φ = 0.5^{1/30}, H = 30).
+   - ER noise floor: θ(10%) = 0.461, θ(5%) = 0.549, P(ER ≥ 0.40) = 0.153 analytic and 0.155 simulated, P(ER < 0.15) = 0.41.
+   - BBW trend term √((n² − 1)/12) and Yang-Zhang k(20) = 0.139.
+   - Robust-scale constants (1.4826, 1.2533) and units and dimensions of u_H = C·√V(H): V is dimensionless.
+5. **Pine claims vs the local v6 mirror** (`jabez4jc_pinescriptv6/reference`, `writing_scripts/limitations.md`, `concepts/other_timeframes_and_data.md`), all confirmed:
+   - `ta.tr` = `ta.tr(false)` and `ta.tr(true)` handling of na;
+   - `ta.atr` = RMA of TR, and `ta.rma` seeded by an SMA;
+   - `ta.bbw` ×100 and `ta.kc` = EMA of TR;
+   - `ta.stdev` biased by default, `ta.percentrank` definition and na handling of the percentile functions;
+   - `time()`/`time_close()` with `bars_back` −1 to −500 (series int);
+   - 40 unique requests (64 on Ultimate) and the 500 ms loop limit;
+   - the 5,000-bar buffer (10,000 for OHLC/time);
+   - `ticker.modify(..., backadjustment = backadjustment.on)`, `earnings.future_time`, `ignore_invalid_symbol`, and dynamic requests on by default in v6.
+6. **Code re-read** of `gapfill_t7.py`, `vol_regime.py` (`vstate_hyst`, `ewm_z`), `vol_est.py` and `r6lib.sign_flip`.
+
+### Changes made (in place)
+1. **Close-to-close "worst everywhere" was false.** The classification row, the entry's classification and "Fails when", and section 7 rank 3 were corrected. On 1H H = 6 the 50-bar σ scores +2.0%, beating Parkinson, GK, RS, GK + gap and ATR14-SMA. On EURUSD H = 6 it scores −4.0%, beating ATR14. It is worst or near-worst on 5m, BTC and daily. The recommendation is unchanged.
+2. **GC 5m GK + gap.** The −11.4% has SE 11.5, so it is not significant. Its role was restated as "avoids the collapse". The collapse SEs (±792 and ±1,845 pp) were added. A mechanism sentence about "close-to-close drift estimates", which the code does not support, was replaced by the omitted-gap mechanism. The same qualification was made in the Gaps entry.
+3. **Open = prior close quirk.** It is in the S&P 500 file (40% of days, 96% in 1999-2005), not the NASDAQ file (0.2%). The document used it to explain an NDX result. It was corrected, and the NDX result is now marked unexplained.
+4. **VOL-X5 in-sample status.** On 1H, 4 of 5 series (not 3 of 5) are below the 1.10 forward-range ratio.
+5. **T7 vs the documented rules** (header note and in the entries):
+   - `vstate_hyst` has no minimum dwell, while the document specifies 3 bars.
+   - The COMP group omits m^s ≥ 1, and stretch is unsigned and in ATR14.
+   - The √V(H) unit reads the clock factor at future bars (learned up to t+k−1) and uses the actual future timestamps.
+   - "Fully causal" was softened accordingly. The V-state and the shock z remain causal.
+6. **Normality assumption behind ±0.43.** R10 measured the causal deseasonalised z on 7 series:
+   - skew −0.18 to +0.51, excess kurtosis +0.24 to +0.80;
+   - tail shares 27-38% and 30-34% instead of 33%;
+   - hysteresis state shares 0.29-0.40 / 0.26-0.33 / 0.33-0.38.
+   - These were added, with percentile thresholds named as the distribution-free option.
+7. **ER noise floor universality.**
+   - "The same θ works on every instrument and timeframe" was softened.
+   - Simulated rates of ER20 ≥ 0.46: Student-t3 15.3%, tick-rounded 11.7%, GARCH 9.4%.
+   - On 10 real series the rate is 8.8-15.5%.
+8. **E4 citations updated from summary to tables.** R10 read E4's result tables and R10 verification this session.
+   - V-axis evidence:
+     - the absolute-range information on 5m is time-of-day seasonality;
+     - the regime adds nothing beyond a clock on intraday CME;
+     - the "R² ≤ 0.085" summary figure was corrected by E4's R10.
+   - Breakout evidence:
+     - no out-of-sample compression/extension difference;
+     - the ATR14 MFE gap is a unit artefact;
+     - the BTC-only R3c failure tendency was added as a context note.
+   - Efficiency axis: E4 R5 null against direction-randomised data, plus E4's alternative percentile hysteresis.
+9. **Competing V-state designs surfaced.** E4 §6.1 recommends a deseasonalised ATR14 500-bar percentile with Hys-B (dwell 10). This document recommends a z of ln(L_f/L_s) with ±0.43/±0.30 (dwell 3). VOL-X11 and open question 9 were added so that Phase 4 picks one.
+10. **Edge cases added.**
+    - Log floor on L_f and L_s, and a σ_{t−1} = 0 guard on the V-axis.
+    - TR* floored at one tick, a MAD floor or IQR fallback, and N valid bars before flagging, on the shock z.
+    - Zero or negative prices for the log-range estimators.
+11. **Notation.** The V-axis deseasonalises the variance proxy by s²(τ), not s(τ), matching T7 and the clock formula. A notation bullet now defines s vs s², and the φ^k vs φ^{j−1} convention is explained.
+12. **Probability wording.** "Touch probability" is defined as the name of a model output whose user-facing probability label is gated by calibration (13_probability_calibration.md). This follows spec 25 and the honesty rules.
+13. **Pine feasibility.** `time(..., bars_back = -k)`: the docs confirm expected timestamps for −1..−500 with series int, but say nothing about holidays or unscheduled halts. The claim that it "skips halts and weekends" was softened, and holiday handling is marked unverified.
+14. **Smaller fixes.**
+    - Per-series clock SEs are 2.4-2.6 pp (not 2.4-3.2).
+    - The 5m shock null forward range is 4.7-5.2 (not 5.1-5.2).
+    - 1H EXP-STRETCH n is 31-44.
+    - Pooled shock means are equal-weight; with inverse-variance weights the 5m documented-z cell is +0.06 ± 0.12.
+    - The BTC documented-z null is itself −0.19 ± 0.09 (2.2 SE), a sign the SEs are understated.
+    - The model "forecasts" Q > 1 or Q < 1; it is not asserted as a fact.
+    - The displacement flags are lines 902-904 of the frozen copy (not 902-903).
+    - The legacy percentile filter is lines 1022-1025.
+    - The clock evidence grade was split: strong that seasonality exists, moderate for the forecast gain.
+
+### E/A/D/C classification check
+- No class changes were needed. The splits (E as description vs C as forecast for efficiency labels; C for the directional claim vs A for the volatility path in breakouts) are right.
+- The evidence grade for the clock was split, as noted under the changes. The E4 findings support the existing "weak" and "none" grades for the regime and breakout directional claims.
+
+### Residual concerns (not fixed here)
+1. **Clock gains are still upper bounds.** The −13% and −24% QLIKE gains (T1) use out-of-fold factors and realised future timestamps. No fully causal QLIKE run of the clock exists yet. VOL-X1 must supply it before u_H selection defaults to the clock.
+2. **The V-state design conflict** with E4 is unresolved (VOL-X11). The z thresholds also depend on the EWMA standardiser with α = 2/2001, a memory of about 1,000 bars. On 5m that is under 4 days, so it adapts quickly, and on daily data about 4 years.
+3. **Standard errors.** Several real-data nulls sit 2-3 SE from zero:
+   - BTC documented-z shock null −0.19 ± 0.09;
+   - 1H breakout null races up to 0.698 ± 0.069 (ES EXP-STRETCH);
+   - EURUSD null EXP race 0.362 ± 0.057.
+   - Binomial and day-clustered SEs probably understate the dependence between events. Treat differences of about 5 pp at n ≈ 100 as noise.
+4. **"Verified" external sources** (Patton 2011, Bollerslev 1986, Engle 1982) rest on R6's earlier session. R10's attempt to re-open them failed because the RePEc hosts are outside this session's network allowlist. They remain [verified] only on R6's record.
+5. **Pine runtime behaviour is untested** in a real TradingView session: future timestamps around holidays; the cost of `ta.percentile_nearest_rank(z, 2000, 99.5)` and of a per-bar MAD over 100 bars; H-step forward walks for H up to 120 on large datasets. The offline validator was not run on this document, because it contains no code.
+6. **The 1H index-futures sample is one year and about 1.9 effective symbols.** Every 1H "family" result (shock sign, breakout race, IC sign) is effectively one or two observations of the market.
+7. **Unexplained NDX daily result.** The slightly worse GK + gap score on NDX daily has no explanation. The SPX daily range-based results before 2006 are distorted by the vendor quirk, so the daily-family estimator ranking is weak evidence.

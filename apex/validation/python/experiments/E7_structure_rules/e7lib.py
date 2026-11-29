@@ -90,29 +90,42 @@ def load_real(name):
     return ds
 
 
+def load_repaired(name):
+    """Addendum A11.1: repaired 1h data (E15 loader: Panama at the 4 roll bars, bad = roll | E2 guard v2;
+    CL jump/hole guard). NQ_1h and BTC_1h are identical to the primary loader."""
+    if name in ("NQ_1h", "BTC_1h") or not name.endswith("_1h"):
+        return load_real(name)
+    sys.path.insert(0, os.path.join(HERE, "..", "E15_ml_models"))
+    import e15data  # noqa: E402
+    d, meta = e15data.load(name)
+    sess = (pd.to_datetime(d.sess).values.astype("datetime64[D]").astype(np.int64))
+    ds = DS(name, d.open.values, d.high.values, d.low.values, d.close.values, sess, d.bad.values, d.ts.values)
+    ds.meta = meta
+    ds.bad = d.bad.values.astype(bool)
+    return ds
+
+
 def signflip(ds, seed):
-    """Mirror each bar (its close-to-close move and shape) with a random sign. Keeps volatility
-    clustering, removes direction dependence. Guard bars and sessions are kept."""
+    """Addendum A11.2: mirror each bar (its close-to-close log move and its log bar shape) with a random sign.
+    Keeps volatility clustering, removes direction dependence. Guard bars and sessions are kept."""
     rng = np.random.default_rng(seed)
     n = ds.n
-    pc = np.concatenate([[ds.c[0]], ds.c[:-1]])
-    do, dh, dl, dc = ds.o - pc, ds.h - pc, ds.l - pc, ds.c - pc
+    lo, lh, ll, lc = np.log(ds.o), np.log(ds.h), np.log(ds.l), np.log(ds.c)
+    lpc = np.concatenate([[lc[0]], lc[:-1]])
+    do, dh, dl, dc = lo - lpc, lh - lpc, ll - lpc, lc - lpc
     s = rng.choice([-1.0, 1.0], n)
     s[0] = 1.0
     no = np.where(s > 0, do, -do)
     nh = np.where(s > 0, dh, -dl)
     nl = np.where(s > 0, dl, -dh)
     nc = np.where(s > 0, dc, -dc)
-    # rebuild (additive). Shift so that the minimum stays positive (percent-based rules need price > 0)
-    C = ds.c[0] + np.cumsum(np.concatenate([[0.0], nc[1:]]))
+    C = lc[0] + np.cumsum(np.concatenate([[0.0], nc[1:]]))
     PC = np.concatenate([[C[0]], C[:-1]])
     O, H, L = PC + no, PC + nh, PC + nl
-    O[0], H[0], L[0], C[0] = ds.o[0], ds.h[0], ds.l[0], ds.c[0]
-    m = min(L.min(), 0.0)
-    if m <= 0:
-        sh = -m + 0.5 * ds.c.mean()
-        O, H, L, C = O + sh, H + sh, L + sh, C + sh
-    out = DS(ds.name + f"_sf{seed}", O, H, L, C, ds.sess, ds.guard)
+    O[0], H[0], L[0], C[0] = lo[0], lh[0], ll[0], lc[0]
+    out = DS(ds.name + f"_sf{seed}", np.exp(O), np.exp(H), np.exp(L), np.exp(C), ds.sess, ds.guard)
+    if hasattr(ds, "bad"):
+        out.bad = ds.bad
     return out
 
 
@@ -218,6 +231,9 @@ def pivots(ds, method, pct_cache=None):
         b, c, p, t = zigzag_pivots(ds.h, ds.l, thr, pct, 20)
     else:
         raise ValueError(method)
+    if hasattr(ds, "bad"):  # A11.1: a pivot printed by a defective bar is not a structure level
+        k = ~ds.bad[b]
+        b, c, p, t = b[k], c[k], p[k], t[k]
     o = np.argsort(c, kind="stable")
     return dict(bar=b[o], conf=c[o], price=p[o], typ=t[o])
 
@@ -301,6 +317,169 @@ def run_structure(ds, piv, rule):
     mh = piv["typ"] == 1
     ml = piv["typ"] == -1
     return structure(ds.h, ds.l, ds.c, piv["conf"][mh], piv["price"][mh], piv["conf"][ml], piv["price"][ml], rule)
+
+
+@njit(cache=True)
+def swing_structure(h, l, c, hconf, hbar, hprice, lconf, lbar, lprice):
+    """Faithful port of the engine's f_structure swing machine (indicators/dol_engine.pine ~750-834),
+    on chart bars (no [1] shift needed off-platform). Internal break = close beyond the latest unbroken
+    swing (consumed on break). Swing bias: BOS when bias agrees or is 0; CHoCH only on a close through the
+    protected extreme (protL = loPH = lowest low since the latest swing-high pivot bar; protH = hiPL).
+    Returns per bar: sev (+1/-1/0 swing event), slab (0 first, 1 BOS, 2 CHoCH, -1 none), slev (level),
+    sbias (after bar t)."""
+    n = len(c)
+    sev = np.zeros(n, np.int64)
+    slab = np.full(n, -1, np.int64)
+    slev = np.full(n, np.nan)
+    sb = np.zeros(n, np.int64)
+    swH = np.nan; swL = np.nan; protH = np.nan; protL = np.nan
+    legH = np.nan; legL = np.nan; loPH = np.nan; hiPL = np.nan
+    bias = 0
+    ih = 0; il = 0
+    nh = len(hconf); nl = len(lconf)
+    for t in range(n):
+        legH = h[t] if not (legH == legH) else max(legH, h[t])
+        legL = l[t] if not (legL == legL) else min(legL, l[t])
+        newh = False
+        while ih < nh and hconf[ih] <= t:
+            pv = hprice[ih]; i0 = hbar[ih]
+            mn = l[i0]
+            for j in range(i0, t + 1):
+                if l[j] < mn:
+                    mn = l[j]
+            if (not (swH == swH)) or (not (loPH == loPH)) or pv >= swH:
+                loPH = mn
+            else:
+                loPH = min(loPH, l[t])
+            swH = pv
+            newh = True
+            ih += 1
+        if not newh:
+            loPH = l[t] if not (loPH == loPH) else min(loPH, l[t])
+        newl = False
+        while il < nl and lconf[il] <= t:
+            pv = lprice[il]; i0 = lbar[il]
+            mx = h[i0]
+            for j in range(i0, t + 1):
+                if h[j] > mx:
+                    mx = h[j]
+            if (not (swL == swL)) or (not (hiPL == hiPL)) or pv <= swL:
+                hiPL = mx
+            else:
+                hiPL = max(hiPL, h[t])
+            swL = pv
+            newl = True
+            il += 1
+        if not newl:
+            hiPL = h[t] if not (hiPL == hiPL) else max(hiPL, h[t])
+        upB = (swH == swH) and c[t] > swH
+        dnB = (swL == swL) and c[t] < swL
+        lvU = swH
+        lvD = swL
+        if upB:
+            swH = np.nan
+        if dnB:
+            swL = np.nan
+        if bias >= 0 and upB:
+            sev[t] = 1; slab[t] = 0 if bias == 0 else 1; slev[t] = lvU
+            protL = loPH if loPH == loPH else legL
+            legL = l[t]; legH = h[t]; bias = 1
+        elif bias == -1 and (protH == protH) and c[t] > protH:
+            sev[t] = 1; slab[t] = 2; slev[t] = protH
+            protL = legL
+            legL = l[t]; legH = h[t]; bias = 1
+        elif bias <= 0 and dnB:
+            sev[t] = -1; slab[t] = 0 if bias == 0 else 1; slev[t] = lvD
+            protH = hiPL if hiPL == hiPL else legH
+            legH = h[t]; legL = l[t]; bias = -1
+        elif bias == 1 and (protL == protL) and c[t] < protL:
+            sev[t] = -1; slab[t] = 2; slev[t] = protL
+            protH = legH
+            legH = h[t]; legL = l[t]; bias = -1
+        sb[t] = bias
+    return sev, slab, slev, sb
+
+
+def run_swing(ds, piv):
+    mh = piv["typ"] == 1
+    ml = piv["typ"] == -1
+    return swing_structure(ds.h, ds.l, ds.c, piv["conf"][mh], piv["bar"][mh], piv["price"][mh],
+                           piv["conf"][ml], piv["bar"][ml], piv["price"][ml])
+
+
+@njit(cache=True)
+def percentrank(x, length):
+    """Pine ta.percentrank: 100 * share of the previous `length` values <= current."""
+    n = len(x)
+    out = np.full(n, np.nan)
+    for t in range(length, n):
+        v = x[t]
+        if not (v == v):
+            continue
+        k = 0
+        ok = True
+        for j in range(t - length, t):
+            if not (x[j] == x[j]):
+                ok = False
+                break
+            if x[j] <= v:
+                k += 1
+        if ok:
+            out[t] = 100.0 * k / length
+    return out
+
+
+def bbw_pct(c, n=20, length=500):
+    s = pd.Series(c)
+    bbw = 4.0 * s.rolling(n).std(ddof=0) / s.rolling(n).mean()
+    return percentrank(bbw.values.astype(np.float64), length)
+
+
+def nr7(h, l):
+    r = pd.Series(h - l)
+    prevmin = r.shift(1).rolling(6).min()
+    return (r <= prevmin).values
+
+
+@njit(cache=True)
+def range_detector(h, l, c, start, on, box_lb, max_life):
+    """Q4 range boxes. start[t]: detector fires; on[t]: hysteresis condition. Box at t0 = [min L, max H] of
+    t0-box_lb+1..t0; while `on` stays true since t0 the box grows with every non-breaking bar, then freezes.
+    Break: C_t > top_{t-1} (up) or C_t < bot_{t-1} (down), for t0 < t <= t0+max_life; else the range expires."""
+    n = len(c)
+    m = n
+    T0 = np.empty(m, np.int64); TB = np.full(m, -1, np.int64); DR = np.zeros(m, np.int64)
+    TOP0 = np.empty(m); BOT0 = np.empty(m); TOPB = np.full(m, np.nan); BOTB = np.full(m, np.nan)
+    k = 0
+    active = False
+    ext = False
+    t0 = 0; top = 0.0; bot = 0.0
+    for t in range(n):
+        if active:
+            if c[t] > top:
+                TB[k] = t; DR[k] = 1; TOPB[k] = top; BOTB[k] = bot; k += 1; active = False
+                continue
+            if c[t] < bot:
+                TB[k] = t; DR[k] = -1; TOPB[k] = top; BOTB[k] = bot; k += 1; active = False
+                continue
+            if ext and on[t]:
+                top = max(top, h[t]); bot = min(bot, l[t])
+            else:
+                ext = False
+            if t - t0 >= max_life:
+                k += 1; active = False
+            continue
+        if start[t] and t >= box_lb:
+            t0 = t
+            top = h[t - box_lb + 1]; bot = l[t - box_lb + 1]
+            for j in range(t - box_lb + 1, t + 1):
+                if h[j] > top:
+                    top = h[j]
+                if l[j] < bot:
+                    bot = l[j]
+            T0[k] = t0; TOP0[k] = top; BOT0[k] = bot
+            active = True; ext = True
+    return T0[:k], TB[:k], DR[:k], TOP0[:k], BOT0[:k], TOPB[:k], BOTB[:k]
 
 
 # ----------------------------------------------------------------------------------------------
@@ -449,6 +628,27 @@ def boot_mean(df, col, Lb=4, reps=2000, seed=7):
     iid_se = d[col].std(ddof=1) / math.sqrt(n)
     deff = (se / iid_se) ** 2 if iid_se > 0 else np.nan
     return dict(est=est, lo=lo, hi=hi, se=se, p=p, n=n, deff=deff)
+
+
+def boot_diff(dfA, dfB, col, Lb=4, reps=2000, seed=7):
+    """Difference of means A - B, both event sets resampled with the same circular day blocks."""
+    a = dfA[["day", col]].dropna(); b = dfB[["day", col]].dropna()
+    if len(a) < 10 or len(b) < 10:
+        return dict(est=np.nan, lo=np.nan, hi=np.nan, se=np.nan, p=np.nan, n=len(a) + len(b))
+    ga = a.groupby("day")[col].agg(["sum", "count"]); gb = b.groupby("day")[col].agg(["sum", "count"])
+    days = np.union1d(ga.index.values, gb.index.values)
+    ga = ga.reindex(days, fill_value=0); gb = gb.reindex(days, fill_value=0)
+    SA, NA_ = ga["sum"].values, ga["count"].values.astype(float)
+    SB, NB = gb["sum"].values, gb["count"].values.astype(float)
+    est = SA.sum() / NA_.sum() - SB.sum() / NB.sum()
+    rng = np.random.default_rng(seed)
+    idx = _boot_idx(len(days), Lb, reps, rng)
+    bs = SA[idx].sum(1) / np.maximum(NA_[idx].sum(1), 1) - SB[idx].sum(1) / np.maximum(NB[idx].sum(1), 1)
+    se = bs.std(ddof=1)
+    lo, hi = np.percentile(bs, [2.5, 97.5])
+    from scipy.stats import norm
+    p = 2 * (1 - norm.cdf(abs(est) / se)) if se > 0 else np.nan
+    return dict(est=est, lo=lo, hi=hi, se=se, p=p, n=len(a) + len(b), nA=len(a), nB=len(b))
 
 
 def boot_slope(df, xcol, ycol, zcol=None, Lb=4, reps=2000, seed=7):

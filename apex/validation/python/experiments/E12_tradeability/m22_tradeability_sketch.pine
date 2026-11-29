@@ -1,0 +1,132 @@
+//@version=6
+// E12 deliverable: M22 cost model + tradeability gate SKETCH (reference for the Pine author, not the final module).
+// Evidence: apex/research/experiments/E12_tradeability.md (sections B-C). Costs are inputs, never tied to one symbol.
+indicator("E12 M22 tradeability sketch", overlay = true)
+
+// ---------------------------------------------------------------- cost inputs (BASE presets = E12 A3, labelled ESTIMATED)
+string G1 = "Costs"
+string costMode  = input.string("Auto preset", "Cost source", options = ["Auto preset", "Manual"], group = G1)
+string scen      = input.string("BASE", "Cost scenario", options = ["LOW", "BASE", "STRESS"], group = G1)
+float  mSpreadTk = input.float(1.0, "Manual: spread, round trip (ticks)", minval = 0.0, step = 0.25, group = G1)
+float  mSlipTk   = input.float(0.5, "Manual: slippage per side (ticks)", minval = 0.0, step = 0.25, group = G1)
+float  mCommSide = input.float(2.88, "Manual: commission + fees per side (account currency)", minval = 0.0, step = 0.01, group = G1)
+float  mPctSide  = input.float(0.05, "Manual (percent-fee symbols): fee per side (%)", minval = 0.0, step = 0.01, group = G1)
+float  thinMult  = input.float(1.5, "Thin-window spread/slippage multiplier (assumption)", minval = 1.0, step = 0.1, group = G1)
+
+string G2 = "Tradeability"
+float crrOk   = input.float(0.05, "Cost-to-risk OK below", minval = 0.0, step = 0.01, group = G2)
+float crrPoor = input.float(0.10, "Cost-to-risk POOR at or above", minval = 0.0, step = 0.01, group = G2)
+int   hBars   = input.int(12, "Horizon H (bars)", minval = 1, group = G2)
+float mPrior  = input.float(1.4, "EM prior: median H-bar favourable excursion / ATR", minval = 0.1, step = 0.05, group = G2)
+
+string G3 = "Event windows (manual list; no calendar feed exists in Pine)"
+string evText = input.text_area("", "Events: one per line 'YYYY-MM-DD HH:MM A|B' (exchange-agnostic, America/New_York)", group = G3)
+int preA  = input.int(5, "Tier A: minutes before", minval = 0, group = G3)
+int postA = input.int(45, "Tier A: minutes after (FOMC: use 120)", minval = 0, group = G3)
+int preB  = input.int(2, "Tier B: minutes before", minval = 0, group = G3)
+int postB = input.int(15, "Tier B: minutes after", minval = 0, group = G3)
+
+// ---------------------------------------------------------------- presets by root symbol (E12 A3 BASE)
+string root = syminfo.root
+float pSpread = switch root
+    "ES"  => 1.0
+    "MES" => 1.0
+    "NQ"  => 1.5
+    "MNQ" => 1.5
+    "YM"  => 1.0
+    "RTY" => 1.25
+    "GC"  => 1.5
+    "CL"  => 1.0
+    => na
+float pComm = switch root
+    "ES"  => 2.88
+    "NQ"  => 2.88
+    "YM"  => 2.88
+    "RTY" => 2.88
+    "MES" => 0.91
+    "MNQ" => 0.91
+    "GC"  => 3.15
+    "CL"  => 3.00
+    => na
+bool isPct    = syminfo.type == "crypto"
+bool hasPre   = not na(pSpread) or isPct
+bool manual   = costMode == "Manual"
+float spreadTk = manual ? mSpreadTk : pSpread
+float slipTk   = manual ? mSlipTk : 0.5
+float commSide = manual ? mCommSide : pComm
+float tickVal  = syminfo.mintick * syminfo.pointvalue
+
+// thin window (CME 16:00-18:00 ET): spread and slippage multiplier (assumption, not measured: no quote data)
+int etH = hour(time, "America/New_York")
+bool thin = etH >= 16 and etH < 18
+float sm = thin ? thinMult : 1.0
+
+// round-trip cost in price units; na = cost model incomplete (unknown symbol and no manual entry)
+float costPx = na
+if isPct
+    float fee = manual ? mPctSide : 0.05
+    float bp = scen == "LOW" ? 2 * fee * 100 : scen == "STRESS" ? 2 * fee * 100 + 1.0 * sm + 6.0 * sm : 2 * fee * 100 + 0.5 * sm + 2.0 * sm
+    costPx := bp * 1e-4 * close
+else if (manual or hasPre) and tickVal > 0
+    float com = 2 * commSide / tickVal
+    float tk = scen == "LOW" ? com : scen == "STRESS" ? 2 * spreadTk * sm + 3.0 * sm + com : spreadTk * sm + 2 * slipTk * sm + com
+    costPx := tk * syminfo.mintick
+bool costEstimated = not manual
+
+// ---------------------------------------------------------------- plan geometry (placeholder: last confirmed pivot low)
+float atr14 = ta.atr(14)
+float pl = ta.pivotlow(low, 3, 3)
+var float swingLow = na
+if not na(pl)
+    swingLow := pl
+float stopPx = na(swingLow) or swingLow >= close ? na : swingLow - math.max(2 * syminfo.mintick, 0.10 * atr14)
+float S  = na(stopPx) ? na : close - stopPx
+float EM = atr14 * mPrior   // M22 replaces mPrior with the per-hour rolling median of completed windows
+
+float crr = na(costPx) or na(S) or S <= 0 ? na : costPx / S          // cost-to-risk: zero-edge drag = -crr/(1+crr) R
+float cmr = na(costPx) or na(EM) or EM <= 0 ? na : costPx / EM       // cost-to-move: context, not a trade ranker
+float dragR = na(crr) ? na : -crr / (1 + crr)
+
+// ---------------------------------------------------------------- event windows (parsed once)
+var array<int> evT = array.new<int>()
+var array<string> evTier = array.new<string>()
+if barstate.isfirst and str.length(evText) > 0
+    array<string> rows = str.split(evText, "\n")
+    for r in rows
+        string s = str.trim(r)
+        if str.length(s) >= 16
+            int y  = int(str.tonumber(str.substring(s, 0, 4)))
+            int mo = int(str.tonumber(str.substring(s, 5, 7)))
+            int d  = int(str.tonumber(str.substring(s, 8, 10)))
+            int hh = int(str.tonumber(str.substring(s, 11, 13)))
+            int mi = int(str.tonumber(str.substring(s, 14, 16)))
+            if not na(y) and not na(mo) and not na(d) and not na(hh) and not na(mi)
+                evT.push(timestamp("America/New_York", y, mo, d, hh, mi))
+                evTier.push(str.contains(s, " B") ? "B" : "A")
+bool inEvA = false
+bool inEvB = false
+int barMs = timeframe.in_seconds() * 1000
+for i = 0 to evT.size() - 1
+    if evT.size() == 0
+        break
+    int e = evT.get(i)
+    bool isA = evTier.get(i) == "A"
+    int a0 = e - (isA ? preA : preB) * 60000
+    int a1 = e + (isA ? postA : postB) * 60000
+    if time < a1 and time + barMs > a0
+        if isA
+            inEvA := true
+        else
+            inEvB := true
+bool eventUnknown = evT.size() == 0
+
+// ---------------------------------------------------------------- state: worst of the binding reasons; never raises a score
+string state = na(costPx) ? "INCOMPLETE: no cost model" : na(crr) ? "INCOMPLETE: no structural stop" :
+     inEvA ? "POOR: event window" : crr >= crrPoor ? "POOR: cost/risk" : (crr >= crrOk or inEvB) ? "MARGINAL" : "OK"
+plotchar(crr, "Cost/risk", "", location.top, display = display.data_window)
+plotchar(dragR, "Zero-edge drag (R)", "", location.top, display = display.data_window)
+plotchar(cmr, "Cost/move", "", location.top, display = display.data_window)
+var table tb = table.new(position.top_right, 1, 1)
+if barstate.islast
+    string tag = (costEstimated ? " (ESTIMATED costs)" : "") + (eventUnknown ? " · event risk unknown" : "")
+    tb.cell(0, 0, state + tag, text_color = color.white, bgcolor = color.new(color.gray, 20))
