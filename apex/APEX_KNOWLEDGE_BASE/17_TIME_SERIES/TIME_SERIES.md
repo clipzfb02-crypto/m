@@ -19,20 +19,21 @@ NQ, ES, YM, RTY, CL, GC 5-minute 2026-01 → 2026-04 built from 1-minute bars; G
 | # | Question | Answer from the data | Evidence |
 |---|---|---|---|
 | 1 | Are prices stationary? | ⟦PENDING:T1summary⟧ | [K1-T1] |
-| 2 | Do returns have linear memory a chart could exploit? | No. Lag-1 ACF of returns is within ±0.045 on all 12 intraday series; once the standard error is made robust to volatility clustering, 0-1 of the first 20 lags is significant per series; AR(p)/ARMA(1,1) out-of-sample R² is negative (−1.5% to 0.0%) on every series. | [K1-T2] |
+| 2 | Do returns have linear memory a chart could exploit? | No. Lag-1 ACF of returns is within ±0.045 on all 12 intraday series; once the standard error is made robust to volatility clustering, 0-1 of the first 20 lags is significant per CME series and 3 on BTC 1h (ρ₁ = −0.036, robust Q*(20) p = 0.006); AR(p)/ARMA(1,1) out-of-sample R² is negative (−1.5% to 0.0%) on every series. | [K1-T2] |
 | 3 | Does volatility cluster? | Yes, strongly. ACF of \|r\| at lag 1 is 0.20-0.28 (1h) ⟦PENDING:T2abs5m⟧, robustly significant at every lag 1-10 on every series, still 0.07-0.20 at lag 20. | [K1-T2] |
 | 4 | Does the standard Ljung-Box test tell the truth on returns? | No. Under volatility clustering it over-rejects: on 1h CME, Ljung-Box Q(20) "finds" autocorrelation in 5/5 series, the robust portmanteau in 0/5. Simulated GARCH with zero linear autocorrelation: ⟦PENDING:T0lb⟧. | [K1-T2, T0] |
 | 5 | What does GARCH(1,1) look like on intraday futures? | On raw 1h CME returns it sits on the integrated boundary (α ≈ 0.33-0.41, β ≈ 0.59-0.67, α + β = 1.000) with Student-t ν ≈ 2.9. That is a misspecification signature of the deterministic intraday volatility pattern, reproduced in simulation ⟦PENDING:T0season⟧. | [K1-T3, T0] |
-| 6 | Which volatility forecast wins out of sample? | Models that divide out the intraday clock win by a wide margin at short horizons. On 1h at H = 1 the clock models cut normalised QLIKE by ~13-15% vs every non-clock model (DM t −5 to −8). Without a clock, calibrated ATR14 ≈ GARCH(1,1) > EWMA > rolling-50 SD > historical. Post-hoc: a Garman-Klass (range) EWMA × clock is best at H = 1 on all 11 intraday sets. | [K1-T3, T3b] |
-| 7 | Does the baseline engine's volatility unit (rolling 50-bar SD of price changes) hold up? | It is one of the weakest forecasts tested: worse than calibrated EWMA, ATR14, GARCH and every clock model at every horizon on 1h and 5m. | [K1-T3] |
-| 8 | Does a Kalman local-linear-trend slope estimate trend better than a rolling regression slope? | ⟦PENDING:T4summary⟧ | [K1-T4] |
-| 9 | Are there structural breaks in volatility? | ⟦PENDING:T5summary⟧ | [K1-T5] |
-| 10 | Do Markov-switching regimes add anything? | ⟦PENDING:T6summary⟧ | [K1-T6] |
+| 6 | Which volatility forecast wins out of sample? | Forms that divide out the intraday clock. At H = 1 the best clock model beats the best non-clock model by ΔQLIKE −0.12 to −0.31 on all five CME 1h series (DM t vs rolling-50 −5.7 to −10.9 on the four index futures) and on 5/6 CME 5m series; the gain fades by 1h H = 30. Without a clock, calibrated ATR14 is the best single forecast; raw-return GARCH(1,1) is not (integrated fits; the worst forecast at 1h H = 30). Post-hoc (T3c): the atlas-09 fast/slow GK+gap × clock unit beats calibrated ATR14 in 34/36 OOS cells (19 significant, none significantly worse) and is best of seven forms in 24/36; ATR14·ATR100 wins 4 cells (5m YM/RTY, H = 12-30). | [K1-T3, T3b, T3c] |
+| 7 | Does the baseline engine's volatility unit (rolling 50-bar SD of price changes) hold up? | Poorly: below the median of the 8-10 tested forecasts at H = 1 on all six 1h sets, never the best anywhere, mid-pack at H = 6-30. Replace it (§5 J). | [K1-T3] |
+| 8 | Does a Kalman local-linear-trend slope estimate trend better than a rolling regression slope? | As an estimator, yes: on synthetic local-linear-trend data the Kalman filter (= steady-state Holt) is the best causal slope estimator; the best rolling-OLS window is 12-17 % worse. As a forecaster, neither works: on real data MLE puts the slope-innovation variance at zero on 12/12 series, no trend estimator beats the random walk at H = 1, 12 or 60 (0/12), rolling-OLS slopes are 15-372 % worse (median, by window and horizon), and the baseline drift potMu is worse than zero at H = 60 on 12/12. | [K1-T4] |
+| 9 | Are there structural breaks in volatility? | Not demonstrably. BIC segmentation finds 2-8 breaks per series, but a no-break AR(1) with the same persistence produces at least as many in 12-94 % of paths; uncorrected ICSS and OLS-CUSUM reject on 100 % and 49-83 % of no-break paths. Only CL's mid-sample volatility rise survives a HAC Chow test (t 2.09). The detected 'breaks' measure persistence. | [K1-T5] |
+| 10 | Do Markov-switching regimes add anything? | No. The two states are volatility states (variance ratio 17-39), the filtered label switches every 4-6 bars, and the MS variance forecast never beats a fitted EWMA (DM t −0.02 to +1.50). | [K1-T6] |
 | 11 | Seasonality? | Hour-of-day volatility is huge and stable (Wald p ≈ 0, half-to-half profile correlation 0.86-0.94 on CME, 0.71 on BTC). Hour-of-day *mean* returns are not significant and flip sign between halves on 5/6 series. | [K1-T7] |
 
 **What APEX should do** (details in §11):
-- INCLUDE-CORE in Pine: a range-based EWMA variance divided by an intraday clock (time-of-day factor) as the volatility
-  unit and horizon variance; calibrated ATR14 as the fallback; returns, never price levels, for every statistical feature.
+- INCLUDE-CORE in Pine: the fast/slow Garman-Klass+gap volatility level deseasonalised by an intraday clock (atlas-09
+  form, tested in T3c) as the volatility unit and horizon variance, selected per chart against calibrated ATR14 and
+  √(ATR14·ATR100) by a proper-score scorecard; returns, never price levels, for every statistical feature; zero drift.
 - RESEARCH-ONLY (offline Python): unit-root tests, GARCH-family estimation, Kalman MLE, Bai-Perron and ICSS break
   detection, Markov switching, all used to audit and calibrate the Pine forms.
 - EXCLUDE: AR/ARMA/ARIMA mean forecasts, Kalman/regression slopes as forecast drift, rolling Hurst/VR or
@@ -933,7 +934,9 @@ Reading:
   and its profile correlation is 0.39.
 - **Weekday mean returns on NQ (p = 0.0015) and ES (p = 0.011):** with 24 tests in this table, NQ survives a Bonferroni
   threshold (0.05/24 = 0.0021) narrowly and ES does not. One year, ~55 weeks per weekday cell, one tariff-shock April:
-  this is **unconfirmed** and must not be used as a design input.
+  this is **unconfirmed** and must not be used as a design input. For completeness: the weekday mean profiles *are*
+  positively correlated between halves on the four index futures (0.92, 0.85, 0.84, 0.76; CL 0.26, BTC 0.57), but each
+  correlation is over five points and the four indices move together, so this is one weak replication, not four.
 
 Scorecard: P18 ("|r| hour Wald p < 0.001 and half-correlation > 0.8 in 6/6") → **5/6, fail on BTC (0.71)**; "r-mean hour
 profile correlation < 0.3 in ≥ 4/6" → **5/6, pass**.
@@ -975,16 +978,20 @@ bars (§6 G2, column "corr").
 | Ljung-Box on returns | — | — | **EXCLUDE** (over-rejects under clustering) | — | T2, T0 |
 | AR/ARMA/ARIMA mean forecast | fixed coefficients | yes | **EXCLUDE** (OOS R² < 0 everywhere) | — | T2 |
 | EWMA variance (custom λ) | `var float` recursion | yes | **INCLUDE-CORE** | M09 | T3 |
-| Range (GK + gap) EWMA × intraday clock | `var` arrays of bucket factors + recursion | yes | **INCLUDE-CORE** | M09, M12, M20 | T3, T3b, atlas 09 |
-| Calibrated ATR14 | `ta.atr(14)` × fixed scale | yes | **INCLUDE-CORE** fallback | M09, M02 | T3 |
+| Fast/slow GK+gap level × intraday clock (atlas-09 "GARCH-lite", form E) | `var` arrays of bucket factors, two EWMAs, forward walk with `time(timeframe.period, bars_back = -k)` | yes | **INCLUDE-CORE** (default candidate) | M09, M12, M20, M22 | T3c: beats ATR14 in 34/36 OOS cells |
+| Single-decay GK EWMA × clock | same, one EWMA | yes | **RESEARCH-ONLY** (dominated by the fast/slow form at H ≥ 12) | — | T3b, T3c |
+| √(ATR14·ATR100) unit | `ta.atr` | yes | **INCLUDE-CORE** candidate (won 5m YM/RTY at H = 12-30) | M09 | T3c |
+| Per-chart unit selection by proper score (QLIKE) | running loss sums per candidate | yes | **INCLUDE-CORE** (atlas-09 scorecard) | M21 | T3c (no single form wins everywhere) |
+| Calibrated ATR14 | `ta.atr(14)` × fixed scale | yes | **INCLUDE-CORE** (candidate, fallback, daily+) | M09, M02 | T3: best non-clock forecast |
 | Rolling-50 SD of price changes (baseline potSig) | `ta.stdev` | yes | **REWORK** (replace) | M09 | T3 |
-| GARCH(1,1) fixed parameters | 3-line recursion | yes | **RESEARCH-ONLY** (no gain over clock models) | — | T3 |
+| GARCH(1,1) fixed parameters | 3-line recursion | yes | **RESEARCH-ONLY** (raw-return fits integrated; worst at 1h H = 30; no gain over clock models) | — | T3 |
 | GARCH/GJR/EGARCH MLE | none | no | **RESEARCH-ONLY** (offline) | offline | T3 |
 | Kalman local level | = `ta.ema` | yes | **INCLUDE-OPTIONAL** (display smoother only) | M08/M25 | T4 |
 | Kalman LLT / Holt slope as drift | two recursions | yes | **EXCLUDE** | — | T4, E1 |
 | Baseline potMu drift | `ta.sma(chg, 50) × 0.5` | yes | **REWORK to 0** | M20 | T4 |
-| Chow / Bai-Perron / ICSS | offline | — | **RESEARCH-ONLY** (recalibration monitor) | M21 (offline) | T5 |
-| Markov switching | 2-state filter, fixed params | yes | **RESEARCH-ONLY**; **EXCLUDE** in Pine | M16 | T6 |
+| Chow / Bai-Perron / κ2-ICSS (wide bandwidth) | offline | — | **RESEARCH-ONLY** (recalibration monitor, always against a persistence null) | M21 (offline) | T5 |
+| Uncorrected ICSS / OLS-CUSUM as live alarms | O(1) recursions | yes | **EXCLUDE** (reject on 49-100 % of no-break paths) | — | T5 |
+| Markov switching | 2-state filter, fixed params | yes | **RESEARCH-ONLY**; **EXCLUDE** in Pine (label flips every 4-6 bars; no forecast gain) | M16 | T6 |
 | Hour-of-day volatility clock | `hour(time, tz)` + arrays | yes | **INCLUDE-CORE** | M12 | T7 |
 | Weekday vol factor | arrays | yes | **INCLUDE-OPTIONAL** (crypto on) | M12 | T7 |
 | Hour/weekday mean-return effects | — | — | **EXCLUDE** | — | T7 |
@@ -993,13 +1000,55 @@ bars (§6 G2, column "corr").
 
 ## 12. Pre-registered prediction scorecard (from `PREREG.md`)
 
-⟦PENDING:scorecard⟧
+PREREG SHA-256 `d298efd3…1e8e` re-verified at 20:38 UTC (unchanged since 06:18 UTC). Regression predictions P19-P22
+and T1b are scored in ECONOMETRICS §14.
+
+| ID | Prediction (abridged) | Result | Verdict |
+|---|---|---|---|
+| P1 | log price I(1) pattern (ADF no reject, KPSS reject) on ≥ 10/12 intraday series | ⟦PENDING:P1⟧ | ⟦PENDING:P1v⟧ |
+| P2 | returns: ADF and PP reject 12/12; KPSS no reject ≥ 9/12 | ⟦PENDING:P2⟧ | ⟦PENDING:P2v⟧ |
+| P3 | log daily RV: ADF rejects ≥ 4/6 | ⟦PENDING:P3⟧ | ⟦PENDING:P3v⟧ |
+| P4 | \|ρ₁(r)\| < 0.05 on ≥ 11/12 | ⟦PENDING:P4⟧ | ⟦PENDING:P4v⟧ |
+| P5 | ρ_k(\|r\|) > 0 and robust t > 2 for k = 1…10 on ≥ 11/12 | ⟦PENDING:P5⟧ | ⟦PENDING:P5v⟧ |
+| P6 | Ljung-Box Q(20) rejects at least as often as robust Q*(20) | ⟦PENDING:P6⟧ | ⟦PENDING:P6v⟧ |
+| P6b | deseasonalising lowers the daily-lag \|r\| ACF on ≥ 5/6 5m series | ⟦PENDING:P6b⟧ | ⟦PENDING:P6bv⟧ |
+| P7 | AR(p)/ARMA(1,1) OOS R² ≤ 0.5 % on 12/12 | ⟦PENDING:P7⟧ | ⟦PENDING:P7v⟧ |
+| P8 | 1h GARCH persistence in [0.90, 0.999] for NQ, ES, CL, BTC | integrated (1.000) on NQ, ES, CL; ⟦PENDING:P8btc⟧ | **fail** |
+| P9 | GJR γ > 0, \|t\| > 2 on NQ and ES 1h | γ 0.269 (t 5.7), 0.271 (t 5.6) | **pass** |
+| P10 | raw vs deseasonalised 5m persistence differ (exploratory) | ⟦PENDING:P10⟧ | exploratory |
+| P11 | 1h H = 1: GARCH ≈ fitted EWMA (\|Δ\| < 0.02) on ≥ 3/4 and both beat roll-50, ATR14, hist. | 0/4; 0/4 (calibrated ATR14 beats both) | **fail** |
+| P12 | 5m: a clock model beats every non-clock model at H = 12 and 30 on ≥ 5/6 | 3/6 (ES, YM, RTY lose to ATR14) | **fail** |
+| P12b | 1h H = 30: GARCH term structure beats flat fitted EWMA on ≥ 3/4 | 1/4 model scale (3/4 calibrated) | **fail** |
+| P13 | synthetic: Kalman (true) best everywhere; MLE within 10 %; best rolling OLS ≥ 10 % worse; Holt within 1 % | 3/4, 3/4, 4/4, 3/4 (failures only in the degenerate random-walk setting, oracle-initialisation artefact) | **fail as stated**; pass in the 3 trend settings |
+| P14 | real: no trend estimator beats RW by ≥ 1 %; rolling OLS worse than Kalman; potMu > 1 at H = 60 on ≥ 8/12 | 0/12; 12/12; 12/12 | **pass** |
+| P16 | (a) BIC ≥ 1 break everywhere; (b) no-break null rate > 20 %; (c) κ2 < IT | 6/6; 6/6 (71-100 %); 6/6 | **pass** |
+| P17 | MS P(high) vs EWMA percentile corr ≥ 0.6 on 3/3; MS not better than EWMA on ≥ 2/3 | 0/3 (0.36-0.49); 3/3 | **fail** (corr), pass (forecast) |
+| P18 | \|r\| hour profile Wald p < 0.001 and half-correlation > 0.8 on 6/6; mean-return hour profile half-correlation < 0.3 on ≥ 4/6 | 5/6 (BTC 0.71); 5/6 | **fail** (vol, BTC), pass (mean) |
+
+Every failed prediction is reported with its number; none was re-scored after the fact. The failures share a theme:
+I expected textbook daily-data behaviour (GARCH persistence 0.9-0.99, GARCH ≈ EWMA, a mean-reverting term structure),
+and intraday futures data do not behave that way until the intraday clock is removed.
 
 ---
 
 ## 13. Open issues
 
-⟦PENDING:open⟧
+1. **Causal clock.** T3/T3b/T3c froze a clock learned on the training half. The Pine version must learn it causally
+   (expanding or EWMA buckets); TS-V4 must score that version, plus the bucket learning rate and floor (placeholders in
+   the §5 F sketch).
+2. **Why the clock fails on 5m YM/RTY at H = 12-30** (ATR14·ATR100 wins there) is unexplained; candidates: the six-week
+   training clock does not transfer, or DST/holiday weeks in the test block. Per-chart selection covers it operationally.
+3. **Short samples.** CME 1h covers one year, CME 5m three months; BTC 1h nine years. All OOS conclusions need the
+   fresh-data replications listed (TS-V1 … V8).
+4. **GJR asymmetry** is strong on 1h equity indices and reversed on CL; an asymmetric fast-level update in the clock unit
+   is a Phase 6 candidate, not tested here.
+5. **Persistence nulls for breaks** used AR(1); a long-memory (ARFIMA/HAR) null would be stricter and is not run.
+6. **GC 5m** behaves differently (EGARCH best at H = 1, σ²_ε > 0 in the Kalman fit): consistent with the known 1-minute
+   artefact; any GC result needs a cleaned feed.
+7. **Weekday mean effects on NQ/ES** (p = 0.0015 / 0.011) are unconfirmed (TS-V8).
+8. **Run interruptions.** T2, T3 (in-sample block), T5 and T8 were cut off by the session limit in the first attempt and
+   resumed with the identical code (resume modes are labelled in the scripts); T4's scoring block crashed and was
+   re-scored from saved output. Partial first-run outputs are kept (`*_run1_partial.txt`).
 
 ---
 

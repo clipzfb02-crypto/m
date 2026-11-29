@@ -618,3 +618,127 @@ Real-data re-checks (`r10/r10_realdata.py`, NQ and ES 1h, same files as E5):
 - **R10-S3b:** S3 re-computed (a) with the corrected ES roll and (b) additionally excluding the thin back-month stretches and the flip-flop bar of R10.2. Reported side by side with E5's version; descriptive only.
 - **R10-deff:** S3's bootstrap deff cross-checked with a Bartlett HAC estimate, deff_HAC = LRV(y, lags 2H)/var(y).
 - **R10-DSR:** T15's four numbers recomputed with an independent 10-line implementation (no `apexstats` import).
+
+### R10.1 Reproduction of E5's own numbers
+- **Run 5 (R10, unchanged code, sha256 `bf02d891…` / `0f3495b0…`, the same as E5's run 4):** 54/54 passed in 78.9 s under `nice -n 15` on a shared, overloaded machine (load average ≈ 32). `out/test_values.json` is **byte-identical** to E5's run 4.
+- **Smoke S1-S3, unchanged script:** `out/smoke_results.json` is **byte-identical** to E5's (also after the D1-D4 fixes, which S1-S3 do not touch).
+- **DSR (T15) recomputed without `apexstats`** (`r10/r10_realdata.py::dsr_independent`, written from eqs. 1-2): SR̂₀ = 0.113172; DSR = 0.900397 (N = 100), 0.950502 (N = 46), 0.950491 (normal, N = 88). These agree with E5's values to all printed digits, and with the paper's 0.1132 / 0.9004 / 0.9505 / 0.9505 as E5 quotes them. I could not re-fetch the PDFs: the Firecrawl service returned HTTP 402 this session. So the targets' provenance rests on E5's quotes plus my own recollection of the paper's example (DSR ≈ 0.9004), which agrees.
+- **PBO noise level:** mean 0.540 over 20 seeds with sd 0.137 gives SE ≈ 0.031, so it is 1.3 SE from 0.5. That is consistent with E5's reading.
+- **Timestamps:** confirmed naive UTC, bar-open labelled. On Mon-Thu the 21:00 UTC bar is missing in Jun-Aug and the 22:00 UTC bar in Dec-Feb. Sunday sessions start at 22:00 (summer) or 23:00 UTC (winter), which is 18:00 ET.
+- **Costs:** every SPECS row reproduces E12 table A3: NQ 3.652, ES 2.4608, MES 3.456, MNQ 6.14, YM 3.152, RTY 3.402, GC 3.13 and CL 2.60 ticks, and BTC 12.5 bp. NQ market fills cost 1.25 ticks per side plus $2.88 commission, inside the brief's "1-2 ticks per side". Limit-target fills cost commission only and fill on touch, which E5 already flags as optimistic.
+
+### R10.2 Data errors found (they affect S1-S3 and every experiment that uses the calendar roll list)
+Scan: bar-to-bar |open − previous close| above 20-40× its median, and weekday (UTC date) volume below 10% of the median weekday volume, NQ/ES/YM/RTY 1h.
+- **ES rolls 3 weeks earlier than NQ.**
+  - ES: 2025-05-21 23:00 close 5860.50, then 2025-05-22 00:00 open 5917.75 (+57.25) on volume 36.
+  - From then until 2025-06-12, ES weekday volume is 0.6k-85k against a median of 1.25M. The series is on the September contract while it was still the back month. Volume normalises on 2025-06-13/16.
+  - At E5's ES "roll" (2025-06-08 22:00) the gap is +5.25, an ordinary weekend gap.
+  - NQ matches E5's list: it switches 2025-06-08 22:00 (+236.00, volume 36) and is thin until 06-12.
+- **Thin back-month stretches after the September switch:**
+  - Both instruments switch 2025-09-01 00:00 UTC (Labor Day, volumes 12 and 6) and stay thin for 10 weekdays, until 2025-09-12.
+  - Thin bars in total: ES 580, NQ 314 (16 + 10 and 4 + 10 weekdays).
+  - The December and March switches (2025-12-14 23:00, 2026-03-15 22:00) come after the volume roll, so there is no thin stretch.
+- **ES 2025-09-03 04:00 UTC is a single interleaved front-month bar.** O 6430.00 on volume 2,773, between back-month bars near 6486 on volumes 10-50. The jumps are −56.00 into the bar and +53.50 out of it. This is the same defect as the GC file, on one bar.
+- YM has several such interleaved bars (2025-06-09, 2025-09-04, 2025-09-10); YM is not used by E5.
+- E2 had already found the ES roll and the 2025-09-03 bar with its own detector (`E2_signals/e2data.py::guard_v2_extra`), so this is an independent replication of E2's finding.
+- Still hard-coding the calendar list for ES (owners should check): `E9_momentum_factors/e9lib.py`, `E10_volume_vwap/e10lib.py`, `E16_setups/e16data.py`, `kb/K2_information_theory/itlib.py`. E1's own R10 (`E1_forecast_paths/e1_r10_clean.py`) also flagged "ES 1h (Jun 2025)" and the thin NQ stretch.
+
+### R10.3 Library defects found by R10 and fixed (all with regression tests)
+The R10 test file was first run against the unfixed library (`out/pytest_r10_before_fixes.txt`): **7 failed, 7 passed**.
+- Passed: R1, R2, R7, R8, R9, R10, R11.
+- Failed: R3 (×3), R4, R5, R6 and R12.
+- After the fixes (run 6, `out/pytest_run6_r10.txt`): **68/68 pass** (54 E5 + 14 R10).
+  - sha256: `apexstats.py` `07e46e4a…`, `test_apexstats.py` unchanged `0f3495b0…`, `test_apexstats_r10.py` `e7ac44d8…`.
+  - All 51 E5 value records are unchanged.
+
+| ID | Function | Defect | Fix |
+|---|---|---|---|
+| **D1** | `purge_embargo` (`purged_kfold_splits`, `walk_forward_splits`) | The embargo started at the last test SAMPLE, max(test). López de Prado's Snippet 7.3 starts the right-hand train set at maxT1Idx + embargo, i.e. after the test's last LABEL end. The purge already removes everything up to max(t1[test]) = max(test) + H, so **any embargo ≤ H did nothing**. An embargo > H was H bars too short. Example: n = 1000, H = 10, embargo = 5, fold 1: train kept bars 410-414 although the label span ends at 409. I confirmed the snippet's logic against a public reproduction of AFML ch. 7 (`indices[maxT1Idx+mbrg:]`). E5's T21 did not catch this, because its assertion used the same max(test) convention. | embargo window (max t1[test], max t1[test] + embargo]. This is strictly more conservative; T21 still passes. Walk-forward folds (train strictly before test) are unaffected. |
+| **D2** | `optimal_block_length` → `block_bootstrap(block=None)`, `bootstrap_mean_ci`, `bootstrap_mean_test` | A constant series (e.g. a trade log whose net P&L values are all equal, or an all-hit indicator) raised `ZeroDivisionError`. | returns block 1 when the variance or the flat-top g0 is 0 |
+| **D3** | `first_passage(_at)`, and through it `distance_matched_random_levels` | A window containing a missing (NaN) bar and no observed hit was labelled **0, a silent miss**; the docstring promises censoring for unknown outcomes. `forward_excursion` already gives NaN there, so the two labellers disagreed. | such windows are NaN when censor = True; an observed hit still counts; censor = False keeps the old behaviour |
+| **D4** | `calibration_slope` | Perfect separation raised `LinAlgError` (the MLE does not exist). | NaN coefficients and `converged = False`; the normal path also returns `converged = True` (T13 values unchanged) |
+| doc | `pbo_cscv` | Identical (or fully tied) configurations give PBO = 1 (every logit is 0, and 0 counts as overfit). | documented; R7 pins it |
+| doc | `backtest` | A NaN entry open makes the trade and the whole equity curve NaN from that bar on. | documented in the docstring, with the roll warning |
+
+Test bug (mine, reported):
+- R12 as first written also asserted lo ≤ k/n ≤ hi with no tolerance. That assertion is not in the R12 criterion of R10.0.
+- It failed by float rounding only (hi = 0.9999999999999998 at k = n = 57; lo = 2.2e-19 at k = 0, n = 1000), and statsmodels gives identical values.
+- It now has a 1e-12 tolerance. The pre-registered R12 criterion passed in both runs.
+
+Adversarial tests that found nothing wrong (the library is right here):
+- **R1, the most important one:** `backtest` equals an independent loop simulator written from the docstring alone, on 400 random scenarios with 5,030 trades. Exits: stop 1,568, target 1,407, horizon 1,690, forced 265, end of data 100.
+  - Every field, the equity and the position match to 1e-9.
+  - The scenarios include tick-rounded exact ties with levels, gaps through levels, levels already crossed at the entry open, NaN levels, blocked bars and both same-bar rules.
+- **R2:** prefix invariance over 200 scenarios (1,250 trades): truncating the data never changes a closed trade or the earlier equity. This is a direct no-lookahead check of the engine.
+- **R7:** PBO is invariant to column order and to positive scaling.
+- **R8:** stationary-bootstrap marginals are uniform (chi-square p = 0.50 and 0.70).
+- **R9:** the deff estimator gives 0.945 on non-overlapping iid windows (H = 1) and 8.5 on H = 20 overlapping windows of a random walk.
+- **R10:** DM is antisymmetric, and loss = 'none' matches the computed squared losses.
+- **R11:** DSR decreases in N, and DSR(N = 1) = PSR.
+
+### R10.4 Real-data re-checks (`r10/r10_realdata.py`, `out/r10_realdata.json`, `out/r10_s3_compare.csv`)
+- **R10-S2b:** against the data roll bars, 0 of E5's S1 trades span a roll for NQ and for ES. So S2 holds, but for ES it holds by luck: no random position happened to be open across 2025-05-22 00:00.
+- **S1 re-run with the corrected ES roll (same signals):** ES 329 trades, mean gross −0.106 pts [−5.63, +5.72] (E5: −0.230 [−5.62, +5.47]). NQ unchanged. PASS.
+- **R10-S1b (pre-registered null with side-dependent exits: stop 1 ATR, target 1.5 ATR, H = 10, corrected rolls):**
+
+| | trades | exits stop / target / horizon / forced / end | mean gross pts [95% stationary bootstrap] | mean gross in ATR | verdict |
+|---|---|---|---|---|---|
+| NQ | 444 | 222 / 149 / 70 / 2 / 1 | +3.30 [−6.58, +13.06] | +0.045 | PASS |
+| ES | 453 | 244 / 136 / 70 / 2 / 1 | −0.64 [−2.73, +1.50] | −0.028 | PASS |
+
+- **S1 cannot detect lookahead (illustration, not a test):** NQ, 610 random-side signals, 10-bar hold.
+  - Correct fill at open[t+1]: −0.53 [−15.7, +14.3].
+  - Forbidden fill at the signal bar's close: −1.10 [−17.1, +14.4].
+  - Fill at the signal bar's open: −0.92 [−17.2, +15.0].
+  - All three CIs contain 0.
+  - A bug that leaks information into the side (side = sign of the future move) gives +140.2 [+115.6, +171.4] and is caught at once.
+  - The same pattern holds on ES.
+  - S1 therefore only tests that side × return has no bias. It says nothing about fill timing. The engine's timing is established by T22_no_lookahead, R1 and R2.
+- **R10-S3b, distance-matched base rates.**
+  - E5's version is reproduced to 5e-5 (rounding).
+  - (a) With the corrected ES roll, ES p₀ moves by at most 0.010; NQ is unchanged.
+  - (b) Also excluding the thin back-month stretches, the ES flip-flop bar, windows touching them and 42 bars of ATR contamination after them (n falls to 5,203-5,674): every cell moves by at most 0.014 (NQ buy H = 20, d = 2: 0.5294 → 0.5153). Every shift is inside E5's bootstrap CI.
+  - Headline after (b): a 1-ATR level is reached within 20 bars 0.728-0.756 of the time and within 60 bars 0.844-0.885, against E5's 0.727-0.766 and 0.841-0.889.
+  - Side asymmetry after (b): buy-side rates fall slightly and sell-side rates rise. E5's reading (iii), that the side asymmetry is regime drift, stands.
+- **R10-deff:** the Bartlett-HAC deff, LRV(y, lags 2H)/var(y), agrees with E5's bootstrap deff: the HAC/bootstrap ratio is 0.86-1.34 (median 1.04) across the 32 cells.
+  - E5 data: bootstrap 4.4-27.9, HAC 4.4-26.9.
+  - Cleaned data (b): bootstrap 4.5-23.3, HAC 4.4-25.3.
+  - E5's "deff 4-28, iid Wilson CIs 2-5× too narrow" is confirmed.
+
+### R10.5 Claims checked against the evidence
+| E5 claim | R10 finding |
+|---|---|
+| 54/54 tests pass; values reproducible | **Confirmed** (run 5 byte-identical; run 6 with fixes 68/68) |
+| DSR targets are from the paper, not circular | **Confirmed numerically** by an independent implementation. The PDF could not be re-fetched (Firecrawl 402). |
+| PBO ≈ 0.5 on noise, ≈ 0 with one skilled strategy | **Confirmed**. Caveat: identical columns give PBO = 1. |
+| Bootstrap anti-conservative at n ≈ 500 (size 0.10, coverage 0.92) | **Confirmed** as measured (AR(1) φ = 0.5 only). It is not a general rate for other dependence structures. |
+| DM: use the uniform kernel for h > 1 | **Confirmed** (T7d values reproduced) |
+| Design effect 4-28 on overlapping first-passage windows | **Confirmed**, by an independent HAC estimate as well |
+| S1: random entries show no edge | **True but uninformative.** It cannot detect timing or lookahead bugs. The rationale text was an overclaim (corrected inline). |
+| S2: accounting exact, 0 trades span a roll | Accounting **confirmed**. The roll check used a **wrong ES roll bar**; it still holds by chance against the data roll. |
+| S3 base rates 73-77% / 84-89% | **Confirmed within noise.** Cleaned-data values are 73-76% / 84-88%. |
+| "No experiment imports apexstats" | **No longer true** (E15). E15's numbers are unaffected by F1-F3 and D1-D4. |
+| Roll bars from E2/E10 | **Wrong for ES** (R10.2) |
+| `hit_rate_by_distance` uses block ≥ max(automatic, 2H) | **Inaccurate**: the default is 2H (corrected inline) |
+| Splitters implement López de Prado purging and embargo | Purging **confirmed**. Embargo **was wrong** (D1, fixed). |
+
+### R10.6 Verdict
+**CONFIRMED WITH CORRECTIONS.**
+- The library's core numerics are right and reproducible. E5's caveats about the bootstrap, Diebold-Mariano and the design effect stand.
+- The backtest engine passed an independent re-implementation (R1) and a prefix-invariance test (R2), which are stronger evidence than E5's own checks.
+- R10 found and fixed four real defects:
+  - D1, a no-op embargo in the purged splitters;
+  - D2, a crash on constant series in the automatic block length;
+  - D3, NaN bars labelled as misses in first passage;
+  - D4, a crash under separation in the calibration slope.
+- R10 found one data error that E5 inherited: the ES roll is on 2025-05-22 00:00, not 2025-06-08 22:00, and there are thin back-month stretches and an interleaved ES bar.
+- R10 also found two overclaims: what S1 can detect, and "no experiment imports the library".
+- None of this changes a published APEX number. The ES roll error moves E5's descriptive S3 rates by at most 0.014.
+- Experiments that still use the calendar roll list for ES should check the roll and thin-stretch handling.
+
+### R10.7 Files added by R10
+- `apex/validation/python/test_apexstats_r10.py`: R1-R12, 14 test functions.
+- `apex/validation/python/experiments/E5_statslib/r10/r10_realdata.py`: S2b, S1b, S1-power illustration, S3b, HAC deff, independent DSR.
+- `apex/validation/python/experiments/E5_statslib/out/` (git-ignored):
+  - `pytest_r10_before_fixes.txt`, `pytest_run6_r10.txt`, `r10_test_values.json`;
+  - `r10_realdata.json`, `r10_realdata_stdout.txt`, `r10_s3_compare.csv`, `r10_smoke_rerun_stdout.txt`.

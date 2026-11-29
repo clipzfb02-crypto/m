@@ -139,18 +139,32 @@ export class LocalProvider extends BaseProvider {
    * @param {object} o.symbolInfo syminfo object
    * @param {boolean} [o.calendarGrid] aggregate on the UTC calendar grid (24/7 markets); default false
    */
-  constructor({ series, symbolInfo, calendarGrid = false }) {
+  constructor({ series, symbolInfo, calendarGrid = false, others = {} }) {
     super({ requiresApiKey: false, providerName: 'LocalProvider' });
     this.series = Object.fromEntries(Object.entries(series).map(([k, v]) => [normTf(k), v]));
     this.symbolInfo = symbolInfo;
     this.calendarGrid = calendarGrid;
-    this.requests = [];        // log of (tf, rows) served, for the report
+    this.requests = [];        // log of (ticker, tf, rows) served, for the report
+    this.unknownTickers = new Set();
     this._aggCache = new Map();
+    // other symbols for intermarket requests: { tickerid: LocalProvider }
+    this.others = {};
+    for (const [tid, o] of Object.entries(others)) this.others[tid] = new LocalProvider({ series: o.series, symbolInfo: o.symbolInfo, calendarGrid: o.calendarGrid ?? calendarGrid });
   }
   getSupportedTimeframes() { return new Set(Object.keys(this.series)); }
   aggregatesOnCalendarGrid() { return this.calendarGrid; }
   configure() {}
-  async getSymbolInfo() { return this.symbolInfo; }
+  _route(tickerId) {
+    if (tickerId == null) return this;
+    const t = String(tickerId);
+    const names = (si) => [si.tickerid, si.ticker, `${si.prefix}:${si.ticker}`];
+    if (names(this.symbolInfo).includes(t)) return this;
+    for (const [tid, p] of Object.entries(this.others)) if (tid === t || names(p.symbolInfo).includes(t)) return p;
+    // ticker.new()/modifier strings ("={...}CME_MINI:NQ1!") end with the plain id
+    for (const p of [this, ...Object.values(this.others)]) if (names(p.symbolInfo).some(n => n && t.endsWith(n))) return p;
+    return null;
+  }
+  async getSymbolInfo(tickerId) { const p = this._route(tickerId); return p ? p.symbolInfo : { ...this.symbolInfo, tickerid: String(tickerId), ticker: String(tickerId) }; }
   async _getMarketDataNative(tickerId, tf) { return this.series[normTf(tf)] || []; }
 
   _pickSub(tf) {
@@ -172,13 +186,27 @@ export class LocalProvider extends BaseProvider {
     return agg;
   }
   async getMarketData(tickerId, timeframe, limit, sDate, eDate) {
+    const p = this._route(tickerId);
+    if (p === null) { this.unknownTickers.add(String(tickerId)); this.requests.push({ ticker: String(tickerId), tf: normTf(timeframe), n: 0, native: false }); return []; }
+    if (p !== this) { const r = await p.getMarketData(tickerId, timeframe, limit, sDate, eDate); this.requests.push(...p.requests.splice(0)); return r; }
     let rows = this._full(timeframe);
     if (sDate != null) rows = rows.filter(r => r.openTime >= sDate);
     if (eDate != null) rows = rows.filter(r => r.openTime <= eDate);
     if (limit) rows = rows.slice(-limit);
-    this.requests.push({ tf: normTf(timeframe), n: rows.length, native: !!this.series[normTf(timeframe)] });
+    this.requests.push({ ticker: this.symbolInfo.tickerid, tf: normTf(timeframe), n: rows.length, native: !!this.series[normTf(timeframe)] });
     return rows.map(r => ({ ...r }));   // copies: PineTS may mutate
   }
+}
+
+/** Cut every native series of another symbol at the chart's last close (prefix runs stay leak-free). */
+export function buildOthers(others, cut) {
+  const out = {};
+  for (const o of others) {
+    const series = {};
+    for (const s of o.series) series[normTf(s.tf)] = cut === undefined ? s.candles : s.candles.filter(r => r.openTime < cut);
+    out[o.symbolInfo.tickerid] = { series, symbolInfo: o.symbolInfo };
+  }
+  return out;
 }
 
 /** Build per-run native series: the chart series (optionally truncated to the first `bars` bars) plus lower
@@ -212,8 +240,8 @@ export function pinetsVersion() {
 }
 
 /** Run a script. Returns { ctx, pine, provider, ms }. Throws on transpile/runtime errors. */
-export async function runScript({ src, series, symbolInfo, chartTf, inputs = {}, alertMode = 'all', calendarGrid = false, maxLoops }) {
-  const provider = new LocalProvider({ series, symbolInfo, calendarGrid });
+export async function runScript({ src, series, symbolInfo, chartTf, inputs = {}, alertMode = 'all', calendarGrid = false, maxLoops, others = {} }) {
+  const provider = new LocalProvider({ series, symbolInfo, calendarGrid, others });
   const pine = new PineTS(provider, symbolInfo.tickerid, normTf(chartTf));
   pine.setAlertMode(alertMode);
   if (maxLoops) pine.setMaxLoops(maxLoops);
@@ -316,15 +344,29 @@ export function loadRunSpec(a) {
   const nativeHtf = list(a['native-htf']).map(parseAt).map(({ file, tf }) => ({ tf: normTf(tf), file, candles: loadCandles(file, tf, { csvTz }) }));
   const symbolInfo = loadSymbolInfo(a);
   const calendarGrid = a['calendar-grid'] === true || a['calendar-grid'] === 'true' || (a['calendar-grid'] === undefined && symbolInfo.session === '24x7');
+  // --symbol-data PRESET=FILE@TF (repeatable): another symbol for intermarket request.security() calls.
+  // PRESET is a key of SYMBOL_PRESETS (ES, GC, ...) or a path to a symbol-info JSON. Several files per symbol are allowed.
+  const othersMap = new Map();
+  for (const spec of list(a['symbol-data'])) {
+    const eq = spec.indexOf('=');
+    if (eq < 0) throw new Error(`--symbol-data expects PRESET=FILE@TF, got ${spec}`);
+    const key = spec.slice(0, eq), { file, tf } = parseAt(spec.slice(eq + 1));
+    const info = SYMBOL_PRESETS[key.toUpperCase()] ? { ...SYMBOL_PRESETS[key.toUpperCase()] } : { ...BASE_INFO, ...JSON.parse(fs.readFileSync(key, 'utf8')) };
+    const o = othersMap.get(info.tickerid) || { symbolInfo: info, series: [] };
+    o.series.push({ tf: normTf(tf), file, candles: loadCandles(file, tf, { csvTz }) });
+    othersMap.set(info.tickerid, o);
+  }
+  const others = [...othersMap.values()];
   const src = loadScript(a);
   const meta = {
     script: a.script, script_sha256: sha256Text(src), data: a.data, data_sha256: sha256File(a.data),
     lower: lower.map(l => ({ file: l.file, tf: l.tf, sha256: sha256File(l.file) })),
     native_htf: nativeHtf.map(l => ({ file: l.file, tf: l.tf, sha256: sha256File(l.file) })),
+    other_symbols: others.map(o => ({ tickerid: o.symbolInfo.tickerid, files: o.series.map(s => ({ file: s.file, tf: s.tf, sha256: sha256File(s.file) })) })),
     chart_tf: chartTf, symbol: symbolInfo.tickerid, calendar_grid: calendarGrid, inputs: loadInputs(a),
     pinets: pinetsVersion(), node: process.version, appended: list(a.append),
   };
-  return { chartTf, chart, lower, nativeHtf, symbolInfo, calendarGrid, src, inputs: meta.inputs, meta };
+  return { chartTf, chart, lower, nativeHtf, others, symbolInfo, calendarGrid, src, inputs: meta.inputs, meta };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -339,10 +381,12 @@ async function main() {
   const spec = loadRunSpec(a);
   const bars = a.bars ? Number(a.bars) : undefined;
   const series = buildSeries({ chart: spec.chart, chartTf: spec.chartTf, lower: spec.lower, nativeHtf: spec.nativeHtf, bars });
+  const cut = bars ? series[spec.chartTf].at(-1).closeTime : undefined;
   let res;
   try {
     res = await runScript({ src: spec.src, series, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs,
-      alertMode: a['alert-mode'] || 'all', calendarGrid: spec.calendarGrid, maxLoops: a['max-loops'] ? Number(a['max-loops']) : undefined });
+      alertMode: a['alert-mode'] || 'all', calendarGrid: spec.calendarGrid, maxLoops: a['max-loops'] ? Number(a['max-loops']) : undefined,
+      others: buildOthers(spec.others, cut) });
   } catch (e) {
     console.error(`RUNTIME/TRANSPILE ERROR in PineTS ${pinetsVersion()}: ${e && e.message ? e.message : e}`);
     if (a.verbose && e && e.stack) console.error(e.stack);
@@ -352,7 +396,7 @@ async function main() {
   const { times, plots, colors } = extractPlots(ctx, { colors: !!a.colors });
   const warnings = summarizeWarnings(ctx);
   const out = {
-    meta: { ...spec.meta, bars: times.length, ms, provider_requests: provider.requests },
+    meta: { ...spec.meta, bars: times.length, ms, provider_requests: provider.requests, unknown_tickers: [...provider.unknownTickers] },
     times, plots, ...(colors ? { colors } : {}),
     alerts: ctx.alerts || [], warnings, drawings: summarizeDrawings(ctx, { full: !!a.drawings }),
   };
@@ -362,7 +406,8 @@ async function main() {
     console.log(`OK PineTS ${out.meta.pinets} | ${times.length} bars | ${ms} ms | ${Object.keys(plots).length} plots | ${out.alerts.length} alert events | ${warnings.reduce((s, w) => s + w.count, 0)} runtime warnings`);
     console.log(`  non-null values per plot: ${nonNull.join(', ')}`);
     console.log(`  live drawings at end: ${JSON.stringify(summarizeDrawings(ctx))}`);
-    console.log(`  provider requests: ${JSON.stringify(provider.requests.reduce((m, r) => (m[r.tf + (r.native ? '' : '(agg)')] = r.n, m), {}))}`);
+    console.log(`  provider requests: ${JSON.stringify(provider.requests.reduce((m, r) => (m[`${r.ticker} ${r.tf}${r.native ? '' : '(agg)'}`] = r.n, m), {}))}`);
+    if (provider.unknownTickers.size) console.log(`  UNKNOWN tickers (served empty data): ${[...provider.unknownTickers].join(', ')}`);
     for (const w of warnings.slice(0, 10)) console.log(`  WARN x${w.count} (first bar ${w.firstBar}): ${w.message}`);
     if (a.out) console.log(`  wrote ${a.out}`);
   }

@@ -1,0 +1,442 @@
+# 17 · Risk, Transaction Costs and Tradeability
+
+Author role: R4a, market mechanics, futures execution and transaction costs specialist. Spec coverage: APEX_ULTIMATE_SPEC section 16 ("Risk and execution intelligence": spread, slippage, tick size, contract specifications, volatility, session liquidity, available movement, stop distance, reward-to-risk, target distance, execution delay, gaps, news/event risk, incomplete estimates, poor trade locations), section 12 (manual event windows; "do not claim to detect economic news without an actual calendar data source"), section 20.2 (transaction-cost sensitivity); APEX ∞ §15.1 (event risk), §20 (risk engine, EV with costs) and Module 22 (Risk Assessment Engine).
+
+**Evidence tags** as in doc 01: **[R4a-Tn]** = my tests (`/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r4a_tools/`, written `$SP/r4a_tools/`); **[study: key]**; **[docs]**; **[verified-web]**; **[search-summary]**; **[unverified]**. Cost figures are **assumptions** unless a row says it was measured; APEX shows them as such.
+
+---
+
+## 1. Scope and role in APEX
+
+The spec asks APEX to "identify poor trade locations and conditions where expected movement is insufficient relative to execution costs" and not to "encourage trading simply because a directional signal exists". The study and the experiments give a hard background for this:
+- Under a near-martingale, brackets, partials and trailing stops create no gross expectancy; measured changes are within ±0.01R [study: trade_mgmt B2, 61,804 5-minute and 109,999 1-hour paired records].
+- The gross per-trade content of tested OHLCV signals on liquid index futures is 0.07-1.50 points against a 2-point MNQ round-trip friction [study: skeptic §1.31, Mesfin 2026], and "most of the apparent edge in short-timeframe versions disappears once trades whose cost exceeds 10% of the risk are removed" (open-source sweep test, same section).
+- E1 found no forecast-path method beats the zero-drift random walk out of sample (0 of 99 tests) [HANDOFF, E1].
+
+So the most reliable thing APEX can say about a trade is often **how much of the plausible movement the costs will eat**, and **what the plan's risk really is** after spread, slippage, commissions, gaps and scheduled events. That is the Risk Assessment Engine's job.
+
+Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** (tradeability gate and net R:R), **M23 Signal** (an optional "poor tradeability" veto that turns BUY/SELL into NEUTRAL with a reason code), **M21 Calibration** (net R̄ ± SE, news tags, cost-labelled statistics), **M09 Volatility** (event-window variance multiplier), **M25 Visual / M26 Debug** (the tradeability line and the incomplete-estimate label), **M24 Alerts** (event-in-horizon alert).
+
+---
+
+## 2. Classification table
+
+| Concept | Class | Evidence grade | Objectively calculable? | One-line note |
+|---|---|---|---|---|
+| Bid-ask spread as a cost | E | strong | proxy (user input) | Not estimable from bars [R4a-T4] |
+| Slippage on market/stop orders | E + A | moderate | proxy (assumption) | Scenarios LOW/BASE/STRESS (doc 16) |
+| Commissions and exchange fees | E | strong (fee schedules exist) | yes (user input) | ES all-in round turn $2.80-$5.76 in 2026 [study: trade_mgmt P16] |
+| Round-trip cost in ticks / bp / pips | E (arithmetic) | strong | yes | `c = spread + 2·slip + 2·comm/TV` |
+| Cost in ATR (`c_ticks / G`) | E (arithmetic) + A | strong / moderate | yes | ES 1m 0.29 ATR, ES 5m 0.12, 6E 1m 0.97, MBT 1m 1.37 [R4a-T1] |
+| Available movement EM_H | A | moderate | yes | Median 12-bar favourable excursion ≈ 1.3-1.6 × ATR14 across 15 cells [R4a-T1] |
+| Cost-to-move ratio (CMR) | A | moderate | yes | First-order on 1m charts, small on 1h [R4a-T1] |
+| Cost-to-risk ratio (CRR) and cost in R | A | moderate | yes | 5m engine stop: median 0.027R [study: trade_mgmt] |
+| Tradeability TQ = (min(D, EM) − c)/(S + c) | A (proposed) | none yet (E12 NOT RUN) | yes | Pre-registered in E12 A7 |
+| Reward-to-risk (gross, net) | E (arithmetic) | strong | yes | Geometry, not edge [study: trade_mgmt] |
+| Breakeven win rate, net of costs | E (arithmetic) | strong | yes | `BE_net = (1 + c_R)/(1 + RR)` |
+| Stop distance in ticks/ATR; minimum viable stop | E + A | moderate | yes | Cost per R rises as 1/stop |
+| Session liquidity (thin windows cost more) | E + A | moderate (mechanism), none (APEX magnitude) | proxy | Spread multipliers are assumptions; no quotes |
+| Scheduled-event risk with a manual calendar | E + A | strong (mechanism), moderate (magnitudes) [R4a-T3] | yes (if user supplies dates) | Never invent timestamps |
+| Recurring "possible event" clock presets | A | moderate | yes (as possibility) | Calendars shift (shutdowns) [study: asset_specific H2] |
+| Gap / hold-through-break risk | E + A | moderate [R4a-T2] | yes | See doc 16 |
+| Position size from cash risk | E (arithmetic) | strong | yes | `syminfo.pointvalue` |
+| Measured EV: ledger R̄ net ± SE | A | moderate | yes | Model EV formulas are geometric artefacts [study: trade_mgmt] |
+| Funding cost on perpetuals | E | strong (mechanism) | partial | Premium-index request or user input |
+| Kelly, risk of ruin, VaR/CVaR on chart | A | strong (theory) | partial | Kelly f* = 0 at geometric win rates; invites over-sizing |
+| Incomplete-estimate labelling | E (spec requirement) | n/a | yes | State machine below |
+
+---
+
+## 3. Features
+
+### Round-trip cost model
+- **Classification:** E; strong (arithmetic and fee schedules). Spread and slippage magnitudes: assumptions (moderate).
+- **Definition:** The total cost of entering and exiting one unit, expressed in ticks (exchange-listed futures), basis points (crypto, equities) or pips (spot FX), and converted to price, ATR and R.
+- **Market mechanism:** A round trip of two marketable orders pays one full bid-ask spread relative to mid, plus slippage on each side, plus commissions and exchange/regulatory fees on each side. Limit orders save the spread but take non-fill and adverse-selection risk (doc 16). Crypto venues charge percentage maker/taker fees; equities have near-zero commissions but spreads in cents and small regulatory fees on sales.
+- **Mathematical implementation:**
+  - Ticks (futures): `c_t = s_RT + 2·ε + 2·F_side / TV`, with `s_RT` = one quoted spread in ticks, `ε` = slippage ticks per side, `F_side` = all-in commission and fees per side (account currency), `TV = syminfo.mintick · syminfo.pointvalue`.
+  - Price: `c = c_t · syminfo.mintick`. Basis points (crypto, equities): `c_bp = 2·fee_bp + s_bp + 2·ε_bp`; price `c = c_bp · close / 10⁴`. Pips (spot FX): `c = c_pips · pipSize` with `pipSize = 10·mintick` on 5-decimal feeds (`mintick` = 0.00001) [assumption: check the feed].
+  - In ATR: `c_A = c / ATR14 = c_t / G` (doc 01). In R for a plan with risk S: `c_R = c / S`.
+  - Modes: `LOW` (limit both sides, commission only), `BASE` (table below), `STRESS` (spread × 2, slippage 1.5 ticks per side; crypto 3 bp per side) — the E12 A3 scenarios.
+  - Knowable: inputs at bar 0; ATR and S at the confirming bar.
+- **Required data:** user inputs (or presets); tick size and point value; ATR.
+- **Pine v6 availability:** `input.float`, `syminfo.mintick`, `syminfo.pointvalue` [docs]. Feasible; no request.
+- **Proxy limitations:** the spread is not observable inside Pine; presets are typical-condition assumptions. Fees differ by broker, volume tier and membership.
+- **Useful when:** every net statistic, the tradeability gate, position size.
+- **Fails when:** the user's real costs differ from presets (wrong level of "net"); illiquid symbols with multi-tick spreads; currency conversion for non-USD accounts.
+- **Validation experiment:** H: APEX's net-of-cost conclusions do not change sign between BASE and STRESS for any result reported as "positive after costs". Data: every Phase 6 after-cost test. Metric: sign and CI of mean R_net at LOW/BASE/STRESS. Pass: a result is labelled "robust to costs" only if its CI excludes 0 at STRESS; otherwise "cost-sensitive".
+- **Existing evidence:** [study: trade_mgmt] 2026 ES all-in round turn $2.80 (exchange + NFA only) to $5.76 (an all-in retail broker) from fee schedules; $4.50 + 1 tick costs a median 0.027R on the engine's 5m stop, 0.009R on 1h. [study: skeptic] MNQ 2-point friction (Mesfin 2026). E12 A3 BASE table (below).
+- **APEX recommendation:** INCLUDE-CORE (M22). Inputs: asset-class preset (Auto), spread ticks, slippage ticks per side, commission per side; scenario selector LOW/BASE/STRESS. Redundancy: the only cost model in APEX; docs 16 and every net statistic read it.
+- **Sources:** study trade_mgmt §1.18, P16 (fee schedules: NexusFi, Tradeify, Top One/Tradovate, Topstep, CME fee schedule PDF as listed there); study skeptic §1.31; E12 pre-registration A3 (`apex/research/experiments/E12_tradeability.md`); CME tick values [verified-web].
+
+### Cost presets by asset class (realistic backtest assumptions)
+- **Classification:** E for commission structures; assumptions for spread/slippage; **all presets are labelled ESTIMATED**.
+- **Definition:** Default BASE round-trip costs used when the user has not entered their own.
+- **Market mechanism:** see the cost model. Micros carry about the same per-contract commission as E-minis on many brokers but a tenth of the tick value, so their cost in ticks is much higher.
+- **Mathematical implementation:** BASE presets (E12 A3 for ES…BTC; my extension for the rest, same rule):
+
+  | Instrument | Tick / TV | Comm. per side (USD) | Spread RT (ticks) | Slip per side (ticks) | **BASE RT** | LOW RT | STRESS RT | Status |
+  |---|---|---|---|---|---|---|---|---|
+  | ES | 0.25 / $12.50 | 2.88 | 1.0 | 0.5 | **2.46 ticks** | 0.46 | 5.46 | E12 A3 |
+  | MES | 0.25 / $1.25 | 0.91 | 1.0 | 0.5 | **3.46** | 1.46 | 6.46 | E12 A3 |
+  | NQ | 0.25 / $5.00 | 2.88 | 1.5 | 0.5 | **3.65** | 1.15 | 7.15 | E12 A3 |
+  | MNQ | 0.25 / $0.50 | 0.91 | 1.5 | 0.5 | **6.14** | 3.64 | 9.64 | E12 A3 |
+  | YM | 1.0 / $5.00 | 2.88 | 1.0 | 0.5 | **3.15** | 1.15 | 6.15 | E12 A3 |
+  | RTY | 0.10 / $5.00 | 2.88 | 1.25 | 0.5 | **3.40** | 1.15 | 6.65 | E12 A3 |
+  | GC | 0.10 / $10.00 | 3.15 | 1.5 | 0.5 | **3.13** | 0.63 | 6.63 | E12 A3 |
+  | CL | 0.01 / $10.00 | 3.00 | 1.0 | 0.5 | **2.60** | 0.60 | 5.60 | E12 A3 |
+  | MYM / M2K | $0.50 tick | 0.91 | 1.0 / 1.25 | 0.5 | **5.64 / 5.89** | 3.64 | 8.6-8.9 | extension; TV unverified |
+  | MGC / MCL | $1.00 tick | 0.91 | 1.5 / 1.0 | 0.5 | **4.32 / 3.82** | 1.82 | 6.8-7.3 | extension; TV unverified |
+  | 6E | 0.00005 / $6.25 | 2.88 | 1.0 | 0.5 | **2.92** | 0.92 | 5.92 | extension |
+  | Crypto perp (major pair) | % | 5 bp taker | 0.5 bp | 1 bp | **12.5 bp** | 4 bp (maker) | 16.5 bp | E12 A3; fee level unverified |
+  | Crypto spot (major pair) | % | 10 bp taker | 0.5 bp | 1 bp | **22.5 bp** | 20 bp | 26.5 bp | extension; fee level unverified |
+  | Spot FX major (EURUSD) | pip | incl. | — | — | **1.0 pip** | 0.5 | 2.0 | assumption [unverified] |
+  | US large-cap stock / major ETF | bp | 0 | ≈1 cent | ≈0.5 cent | **≈2-5 bp** | 1 bp | 10 bp | assumption [unverified] |
+  | Small/illiquid stock | bp | 0 | many cents | — | **≥ 20 bp** | — | ≥ 50 bp | assumption [unverified] |
+
+  Money per contract (BASE): ES 2.46 ticks × $12.50 = $30.75 per round trip (spread $12.50 + slippage $12.50 + commission $5.76); MES 3.46 × $1.25 = $4.33; NQ 3.65 × $5 = $18.25; MNQ 6.14 × $0.50 = $3.07.
+  - Session multiplier (assumption): spread × 1.5 in thin windows (16:00-18:00 ET on CME; 16:55-17:15 NY on spot FX/metals; weekends on crypto). Event multiplier: see the event-window feature.
+- **Required data:** profile (doc 01); presets compiled into the script.
+- **Pine v6 availability:** constants and `switch` on the profile. Feasible.
+- **Proxy limitations:** presets are typical; real spreads widen in thin sessions and news; fee levels for crypto, FX and equities above are general knowledge, not verified in this session.
+- **Useful when:** the user has not configured costs; first-look tradeability.
+- **Fails when:** the user's broker or tier differs; non-USD accounts.
+- **Validation experiment:** see the cost model (STRESS robustness). Additionally R4A-X12 (doc 16): BASE within [0.5×, 2×] of realised costs from user fill logs (NOT RUN; data need).
+- **Existing evidence:** E12 A3 table (pre-registered, sources in E12 section E); [study: trade_mgmt] P16 fee range.
+- **APEX recommendation:** INCLUDE-CORE (M22) as "ESTIMATED" defaults; the label stays until the user enters their own values. Redundancy: inputs to the cost model only.
+- **Sources:** E12 A3; study trade_mgmt P16; CME tick values [verified-web]; others [unverified].
+
+### Available movement EM_H
+- **Classification:** A; moderate.
+- **Definition:** The movement a trade can plausibly capture over the selected horizon H, in price units: the typical favourable excursion of a randomly directed trade from the bar's close.
+- **Market mechanism:** Costs are fixed per trade; movement scales with volatility and horizon. A trade on a quiet 1-minute chart has little room to pay for a fixed spread and commission.
+- **Mathematical implementation:**
+  - `EM_H(t) = ATR14_t · m_h(H)`, where `m_h(H)` is the rolling median, over completed windows only, of `MFE_dir/ATR14` at the bar's hour-of-day slot h (24 slots; 7×24 on 24/7 symbols), with `MFE_dir` = pooled up and down maximum favourable excursion over bars t+1..t+H. A window contributes only after it completes (at bar t+H), so nothing is backdated.
+  - Warm-up prior: `m(12) = 1.4` until each slot has ≥ 20 completed windows (from T1: median 12-bar MFE/ATR14 = 1.32-1.57 on 15 instrument × timeframe cells).
+  - Alternative when the volatility engine's forward variance is available (doc 09): `EM_H = κ · √V(H)` with κ fitted once offline; use whichever is better calibrated (open question).
+  - Knowable: ATR at bar t; `m_h` from windows that ended by bar t.
+- **Required data:** OHLC.
+- **Pine v6 availability:** arrays per hour slot (24 × ring buffer of 50 values); `hour(time, tzExchange)`. Feasible; O(1) per bar plus one completed-window update.
+- **Proxy limitations:** it measures typical movement, not the movement towards a particular target; it does not forecast direction.
+- **Useful when:** comparing costs to movement; scaling the reward term when no target exists.
+- **Fails when:** regime shifts (vol expansions) until the rolling medians adapt; event bars (handled by event windows); session breaks inside the horizon (windows spanning a gap > 4 h are excluded from the medians, as in T1).
+- **Validation experiment:** H: the hour-slot `m_h` gives better-calibrated EM than a constant 1.4. Data: NQL 5m 2022-25, C1M 5m. Metric: pinball loss of EM as a median forecast of realised MFE_dir. Pass: lower loss with a day-block bootstrap CI excluding 0.
+- **Existing evidence:** [R4a-T1] median MFE_dir(12)/ATR14: ES 1m 1.43, 5m 1.35, 15m 1.32, 1h 1.51; NQ (NQL 2022-25) 1m 1.40, 5m 1.36, 1h 1.57; CL 1m 1.34; BTC 1h 1.34; EURUSD 1h 1.45; 6E 1m 1.65 (granularity). Doc 09 shows the time-of-day clock dominates intraday volatility state (study: ict_time, E4).
+- **APEX recommendation:** INCLUDE-CORE (M22, reading M09). Redundancy: EM uses the same volatility clock as the forecast cone (doc 12); it is not a new volatility measure.
+- **Sources:** [R4a-T1] `t1_cmr.py` → `out_t1.txt`, `out_t1_cmr.csv`; E12 A7 (EM definition); doc 09.
+
+### Cost-to-move (CMR), cost-to-risk (CRR) and the tradeability metric TQ
+- **Classification:** A; CMR/CRR moderate (descriptive evidence); TQ proposed, evidence none until E12 runs.
+- **Definition:** Three numbers that say whether a plan's geometry leaves room after costs:
+  - `CMR = c / EM_H` — how much of the typical movement the round trip consumes;
+  - `CRR = c / S` — cost per unit of risk (`c_R`);
+  - `TQ = (min(D, EM_H) − c) / (S + c)` — net reward-to-risk with the reward capped by plausible movement (E12 A7).
+- **Market mechanism:** For a zero-edge bracket, `E[R_net] = −c_R`; any real edge must exceed it. On short timeframes c is a large share of ATR, so the same setup that is harmless on 1h is a guaranteed bleed on 1m.
+- **Mathematical implementation:**
+  - Inputs: c (cost model), EM_H (above), S = |entry − stop| from the plan's structural stop, D = |target − entry| from the DOL target.
+  - In the spec's own terms ("expected move in ATR vs round-trip cost in ticks"): `CMR = c_t / (m_h · G)`.
+  - Bands (defaults; to be validated by E12):
+    - CMR: OK < 0.10; MARGINAL 0.10-0.25; POOR ≥ 0.25.
+    - CRR: OK < 0.05; MARGINAL 0.05-0.10; POOR ≥ 0.10 (the open-source sweep test's 10% cut-off [study: skeptic §1.31]).
+    - TQ: POOR < 0.5; MARGINAL 0.5-1.0; OK ≥ 1.0 (E12 A7 absolute bands).
+  - Overall tradeability state = worst of the three bands; reason code names the binding one ("COST/MOVE 0.29", "COST/RISK 0.14", "NET R:R 0.4").
+  - No target → `Rw = EM_H` and the estimate is INCOMPLETE (no target). No structural stop → CRR and TQ INCOMPLETE; CMR still shown.
+  - Knowable: at the confirming bar (all inputs known then).
+  - Use: a gate and a reason code. With `vetoPoor = true` (default on in FAST and BALANCED? — default **on in BALANCED, off in FAST**), a POOR state turns a BUY/SELL into NEUTRAL with reason "poor tradeability". The metric never raises a score: good tradeability is a permission, not evidence of direction.
+- **Required data:** cost inputs; ATR; plan stop and target.
+- **Pine v6 availability:** arithmetic. Feasible.
+- **Proxy limitations:** costs are assumptions (ESTIMATED label); EM is typical movement, not target-specific; the bands are conventions until E12 validates them.
+- **Useful when:** scalping timeframes, micros, coarse-tick instruments (6E 1m), crypto with taker fees, thin sessions.
+- **Fails when:** costs are mis-entered; extreme volatility (EM lags); event windows (handled separately).
+- **Validation experiment:** E12 A7 (pre-registered, NOT RUN): H3a OOS mean R_net(bottom TQ tercile) − mean R_net(top tercile) < 0 with block-bootstrap CI excluding 0 in ≥ 60% of evaluable random-direction cells and in ≥ 2 instruments other than NQ/MNQ; H3b same for R_gross expected null (mechanism = cost channel); H3c POOR band mean R_net < 0. This document adopts E12 unchanged as R4A-X13/X14.
+- **Existing evidence:**
+  - [R4a-T1] CMR on MFE_dir, BASE costs, H = 12 (median-based):
+
+    | Instrument | 1m | 5m | 15m | 1h |
+    |---|---|---|---|---|
+    | ES / MES (2026) | 0.205 / 0.288 | 0.091 / 0.128 | 0.049 / 0.069 | 0.028 / 0.040 |
+    | NQ / MNQ (2026) | 0.066 / 0.112 | 0.029 / 0.048 | 0.015 / 0.026 | 0.009 / 0.015 |
+    | NQ / MNQ (2022-25, n = 1.05 M 1m bars) | 0.130 / 0.219 | 0.055 / 0.093 | 0.030 / 0.050 | 0.012 / 0.020 |
+    | YM | 0.175 | 0.073 | 0.038 | 0.020 |
+    | RTY | 0.213 | 0.092 | 0.049 | 0.027 |
+    | GC | 0.060 | 0.026 | 0.014 | — |
+    | CL | 0.217 | 0.093 | 0.051 | 0.047 |
+    | 6E (2026) | 0.584 | 0.266 | 0.146 | 0.062 |
+    | MBT (taker 12.5 bp) | 0.797 | 0.350 | 0.190 | — |
+    | BTC spot 1h (12.5 bp) | — | — | — | 0.117 |
+    | EURUSD 1h (1 pip) | — | — | — | 0.049 |
+
+  - Cost in ATR (`c_t/G`): ES 1m 0.29, MES 1m 0.41, ES 5m 0.12, MNQ 1m (2022-25) 0.31, CL 1m 0.29, 6E 1m 0.97, MBT 1m 1.37 ATR [R4a-T1]. Share of 1m bars whose ATR is smaller than the round-trip cost: CL 10.8%, MES 7.9%, RTY 5.6%, 6E 47.6%, MBT 76.8%.
+  - Session dependence (5m, 2022-25 NQL): NQ CMR on |ΔC| 0.096 in ASIA vs 0.026 in NY_AM (3.7×); MNQ 0.162 vs 0.044; ES (2026) 0.129 vs 0.048; 6E 0.325 vs 0.183. These assume a constant spread, so thin-session costs are understated.
+  - [study: trade_mgmt] cost in R for the engine stop with $4.50 + 1 tick: 5m median 0.027R (p90 0.11R; ES 0.042, CL 0.041, RTY 0.043, YM 0.037, NQ 0.013, GC 0.010); at a 0.5 ATR stop 0.087R; 1h 0.009R.
+- **APEX recommendation:** INCLUDE-CORE (M22, M19, M23 veto) with the bands as defaults labelled "provisional until E12". Redundancy: CMR and CRR both contain c; TQ contains both. The registry treats them as **one feature group (tradeability)** with one gate; the three numbers are reason codes, not three votes.
+- **Sources:** E12 A4, A7 (`apex/research/experiments/E12_tradeability.md`); [R4a-T1]; study trade_mgmt §1.18, B2; study skeptic §1.31.
+
+### Reward-to-risk and breakeven, net of costs
+- **Classification:** E; strong (arithmetic). Interpretation: A; moderate.
+- **Definition:** Gross `RR = D/S`; net `RR_net = (D − c)/(S + c)`; breakeven win rate `BE = 1/(1 + RR)`; net breakeven `BE_net = (1 + c_R)/(1 + RR)`.
+- **Market mechanism:** A higher R:R is not a better trade by itself: under a martingale the probability of reaching the target first falls exactly as R:R rises (`P = S/(S + D) = BE`), so the expectancy is zero before costs and `−c_R` after costs [study: trade_mgmt §1.2-§1.4]. Among races decided within H, the nearer barrier is favoured: decided races sat 2.1 pp (5m) / 1.9 pp (1h) below BE [study: trade_mgmt B1].
+- **Mathematical implementation:** as defined; displayed as `R:R 2.4 (net 2.1) · BE 29% (net 31%)`. The driftless conditional race probability (doc 13/QPOT-02) is shown beside BE, never a model "EV" formula. Knowable at the confirming bar.
+- **Required data:** plan stop, target, costs.
+- **Pine v6 availability:** arithmetic. Feasible.
+- **Proxy limitations:** none beyond the cost assumptions.
+- **Useful when:** every plan.
+- **Fails when:** presented as edge (it is not); targets beyond EM (TQ caps them).
+- **Validation experiment:** owned by study trade_mgmt (TM-1) and doc 13; here: H: realised decided-race win rate by R:R bucket equals the driftless conditional prediction within ±2 pp (NQL out of period). Pass: all buckets within ±2 pp.
+- **Existing evidence:** [study: trade_mgmt] the old HUD "EV = invWin·RR − (1 − invWin)" had corr +0.02 with realised R on 163,249 records and showed −0.39R where realised R was +0.03R for R:R > 4; at R:R 1.6 and c = 0.04, BE rises from 38.5% to 40.0%; a ±0.10R standard error on R̄ needs about 50/120/230/580 independent trades for R:R ≤ 1 / 1-2 / 2-4 / > 4.
+- **APEX recommendation:** INCLUDE-CORE (M22, M19 display). Redundancy: R:R is geometry; it must not add to Setup Quality as positive evidence.
+- **Sources:** study trade_mgmt §1.1-§1.4, §1.18, B1, TM-1, TM-8.
+
+### Stop distance normalisation and minimum viable stop
+- **Classification:** E + A; moderate.
+- **Definition:** The stop's distance in ticks, ATR and R-cost terms, and a floor below which costs dominate.
+- **Market mechanism:** Cost per R scales as 1/S. Tight stops lose to costs (Lo & Remorov 2017: tight stops underperform buy-and-hold on US stocks because of trading costs [study: trade_mgmt P2]). Stops inside the typical sweep band are hit by a large share of rejected sweeps [doc 16].
+- **Mathematical implementation:**
+  - `S_t = S/tick`, `S_A = S/ATR14`, `c_R = c/S`.
+  - Minimum viable stop for a target CRR ceiling `ρ` (default 0.10): `S_min = c/ρ`. Display "stop too tight for costs" when `S < S_min`, and the stop needed: `S_min/tick` ticks.
+  - Floors used by plans: `S ≥ max(4·tick, 0.25·ATR14)` (doc 01).
+  - Knowable at the confirming bar.
+- **Required data:** plan stop; costs; ATR.
+- **Pine v6 availability:** arithmetic. Feasible.
+- **Proxy limitations:** as for costs.
+- **Useful when:** scalping, micros, coarse ticks.
+- **Fails when:** a structural stop is genuinely tight and correct; the warning is informational.
+- **Validation experiment:** part of E12 H3d (Spearman ρ(−CRR, R_net)).
+- **Existing evidence:** [study: trade_mgmt] shadow-stop curve flat within ±0.01R gross from 0.5 to 3 ATR; after $4.50 + 1 tick, 0.5 ATR stops lose −0.12R at 5m.
+- **APEX recommendation:** INCLUDE-CORE (M22). Redundancy: same quantity as CRR; one reason code.
+- **Sources:** study trade_mgmt §1.17-§1.18, P2; study orderflow_micro §1.4-§1.5.
+
+### Scheduled-event risk with manual event windows (no calendar feed)
+- **Classification:** E (events and their timing are public mechanics) + A; strong for announcement volatility in the literature, moderate for magnitudes on NQ [R4a-T3].
+- **Definition:** User-supplied event timestamps (and optional recurring "possible" slots) define windows in which APEX flags event risk, widens variance and slippage assumptions, optionally blocks new signals, and tags ledger outcomes. APEX never invents event timestamps.
+- **Market mechanism:** Scheduled releases (CPI, NFP, FOMC, rate decisions, EIA inventories, earnings) reprice markets within seconds to minutes; depth is pulled, spreads widen, stops slip; volatility stays elevated for minutes to hours (Ederington & Lee 1993/1995; Scholtus et al. 2014; Lee 2012; Kurov et al. 2019 pre-release drift — all [study-verified via abstracts, asset_specific §1.6]). A release-bar sweep reflects news, not a stop run [study: asset_specific].
+- **Mathematical implementation:**
+  - Inputs: `input.text_area` lists of `YYYY-MM-DD HH:MM` in a stated IANA zone (default `America/New_York`), one list per tier; parsed once on `barstate.isfirst` with `str.split` and `timestamp(tz, y, m, d, h, mi)` (handles DST) [docs; study asset_specific ASSET-5]. A separate FOMC list (dates only, 14:00 ET).
+  - Window membership: `inEv_t = ∃ e: e − pre ≤ time_t < e + post` (bar interval overlap on coarse charts).
+  - Default windows from [R4a-T3]:
+
+    | Tier | Examples | pre | post | Basis |
+    |---|---|---|---|---|
+    | A | NFP, CPI, rate decisions | 5 min | 45 min | NQ first-Friday ratio ≥ 1.5× until +41 min |
+    | A-FOMC | FOMC statement + press conference | 5 min | 90 min | ratio still 3.0× at +90 min; second spike at 14:30 |
+    | B | weekly claims, other 08:30, 10:00 data, EIA | 2 min | 15 min | Thursday ratio < 1.5× after +11 min |
+    | Pre-release drift (optional) | tier A | 30 min | — | Kurov et al. 2019: drift from about 30 min before |
+
+  - Effects inside a window: (1) tradeability state at least MARGINAL, POOR for tier A within [e − pre, e + 15 min]; (2) stop slippage graded with the release-bar bound (doc 16); (3) variance multiplier handed to the volatility clock (doc 09, TIME-8), not a separate PoT path; (4) sweep evidence weight 0 for sweeps on bars overlapping `[e − 1 min, e + 15 min)` (study ASSET-5); (5) ledger trials tagged `news`; (6) optional alert "event inside horizon" when `e ∈ (time, time + H·tf]`.
+  - Recurring possible slots (off by default; labelled "possible"): US 08:30 weekdays (Thursday claims "certain"), 10:00 weekdays, EIA Wednesday 10:30 (CL family), FOMC list. They never block signals; they only widen assumptions.
+  - Knowable: list events are known in advance (as entered); recurring slots are clock rules.
+- **Required data:** the user's event list; bar times.
+- **Pine v6 availability:** `input.text_area` (up to 40,960 characters [study: x1_positioning §3]), `str.split`, `str.trim`, `str.substring`, `str.tonumber`, `timestamp(timezone, …)`, `earnings.future_time` for stocks [docs]. Feasible; parsing once.
+- **Proxy limitations:** no calendar feed exists in Pine; lists go stale; release dates shift (shutdowns moved NFP to Thu 2025-11-20, Tue 2025-12-16, Wed 2026-02-11; the Fed revised its 2027 calendar on 2026-11-12 [study: asset_specific H2]); unscheduled news is invisible.
+- **Useful when:** intraday trading on USD-linked assets; CL around EIA; stocks around earnings.
+- **Fails when:** the list is empty or stale (then state "event risk unknown"); events in other zones entered in the wrong zone.
+- **Validation experiment:** R4A-X09: H: outcome-ledger trials opened inside tier-A windows have worse calibration than trials outside, and excluding them improves the overall Brier score of the reach model. Data: NQL 5m 2022-25 with the 24 FOMC decision days and the first-Friday NFP proxy (labelled proxy). Metric: ECE and Brier inside vs outside; overall Brier with vs without exclusion. Pass: ECE inside ≥ 2 pp worse (bootstrap CI by day excluding 0) and overall Brier improves by ≥ 0.5% relative.
+- **Existing evidence:**
+  - [R4a-T3] NQ 1m, 2022-12 → 2025-12, median ratio of 1-minute true range to the same day's 08:00-08:19 mean:
+
+    | Day type (n days) | −1 min | release | +1 | +5 | +10 | +15 | +30 | +45 | below 1.5× from |
+    |---|---|---|---|---|---|---|---|---|---|
+    | First Friday, NFP proxy (36) | 1.93 | 16.41 | 5.59 | 3.21 | 2.84 | 2.19 | 2.17 | 1.44 | +41 min |
+    | Thursday, claims (155) | 1.03 | 4.96 | 2.63 | 1.85 | 1.57 | 1.45 | 1.47 | 1.15 | +11 min |
+    | Other weekdays (581) | 0.93 | 1.53 | 1.40 | 1.16 | 1.13 | 1.11 | 1.32 | 1.10 | +1 min |
+
+    FOMC decision days (24, ratio to 13:00-13:29): −1 min 1.54, 14:00 10.04, +1 6.12, +5 4.50, +10 3.02, +30 2.78, +31 (press conference) 4.14, +45 4.35, +60 4.16, +90 3.01; non-FOMC Wednesdays (132) stay 0.7-1.1.
+    Window ratio (summed TR in [e − 5, e + 15) vs [e − 35, e − 15)): first-Friday 3.92, Thursday 1.88, FOMC 2.94, other 08:30 1.19, non-FOMC 14:00 1.00, 11:00 control 0.86.
+  - [study: asset_specific] E2: FOMC 14:00 bar vs trailing 20-day median: GC 4.88×, ES 2.70×, NQ 2.32×, CL 1.34× (n = 8); E1: Thursday 08:00-hour bar ES 1.33× vs Monday 1.02×.
+- **APEX recommendation:** INCLUDE-CORE (M22, M09, M21, M24) with the manual lists; recurring possible slots INCLUDE-OPTIONAL. Default FOMC list pre-filled with the dates known at release, with a tooltip that the user must maintain it. Redundancy: one window object feeds variance, costs, sweep weights, signals and ledger tags; none of them adds an independent "news score".
+- **Sources:** [R4a-T3] `t3_events.py` → `out_t3.txt`; FOMC 2023-2025 decision dates from a WebSearch summary of the Federal Reserve's calendar announcements [search-summary; federalreserve.gov unreachable from this session]; study asset_specific §1.6, ASSET-5, E1, E2, H2; Pine docs reference/str.md, reference/time.md, reference/earnings.md [docs].
+
+### Session liquidity cost adjustment
+- **Classification:** E (thin sessions have wider spreads) + A; mechanism moderate, APEX magnitudes none (no quotes).
+- **Definition:** A spread/slippage multiplier for windows with low liquidity.
+- **Market mechanism:** Fewer participants means less depth and wider quotes: spot FX spreads are highest and volume lowest at 17:00 NY, and under 0.6% of daily FX volume trades 16:00-18:00 ET (Krohn, Mueller & Whelan AEA draft; BidFX — via study asset_specific C4); BTC weekend volume share fell to 13-16% of the week (Kaiko via study asset_specific F3).
+- **Mathematical implementation:** `c_t,sess = s_RT · m_sess + 2·ε · m_sess + 2·F/TV`, with `m_sess = 1.5` in the profile's thin windows (CME 16:00-18:00 ET; spot FX/metals 16:55-17:15 NY and the 18:00 reopen; crypto weekends), 1.0 otherwise. A per-chart volume-relative variant (optional): `m_sess = clamp(√(medianVol_slot / vol_slot), 1, 3)` using time-of-day volume medians on FULL-trust volume feeds only. Knowable at bar open (clock) or close (volume).
+- **Required data:** session clock; volume (optional).
+- **Pine v6 availability:** feasible.
+- **Proxy limitations:** the multiplier is an assumption; volume is not depth.
+- **Useful when:** Asia-session scalping, Sunday opens, FX rollover, crypto weekends.
+- **Fails when:** the user's broker quotes differ.
+- **Validation experiment:** R4A-X15: H: quoted spread in thin windows ≥ 1.3× RTH on ES/NQ/6E. Data: top-of-book quotes (not available). NOT RUN (data need).
+- **Existing evidence:** [R4a-T1] even with a constant spread, CMR is 2.7-3.7× higher in ASIA than NY_AM on index futures 5m; [study: asset_specific] C4, F3.
+- **APEX recommendation:** INCLUDE-OPTIONAL (M22), default on with the clock multiplier, labelled assumption. Redundancy: thin windows also lower EM (fewer ticks of movement); the multiplier applies to cost only.
+- **Sources:** study asset_specific §1.4, C4, F3; [R4a-T1] `out_t1_sess.csv`.
+
+### Hold-through-break (gap) risk in the risk readout
+- **Classification:** E + A; moderate [R4a-T2].
+- **Definition:** The plan-level warning that a position held across the next scheduled break can gap through its stop, with the measured probability and expected excess loss.
+- **Market mechanism / Mathematical implementation:** see doc 16 (gap-risk feature). Here the readout adds `P(through at S)` and `E[excess R | through]` to the risk line when the plan horizon crosses a break, and adds the expected gap excess to a "worst realistic loss" figure: `L_real = 1R + c_R + P(through)·E[excess]`.
+- **Required data:** gap history (doc 01).
+- **Pine v6 availability:** feasible.
+- **Proxy limitations:** tail estimates from ~100 gaps are unstable.
+- **Useful when:** swing holds, Friday afternoons, RTH-only charts (overnight gap > 1 ATR1h on 63-72% of nights [R4a-T2]).
+- **Fails when:** unscheduled closures.
+- **Validation experiment:** R4A-X10 (doc 16).
+- **Existing evidence:** [R4a-T2] (doc 16 table): weekend NQ 2022-25 P(|gap| > 1 ATR1h) 13.6%, excess 0.95R; RTH-only overnight 65.8%, excess 1.66R.
+- **APEX recommendation:** INCLUDE-CORE (M22). Redundancy: same object as doc 16's gap-risk flag; shown once.
+- **Sources:** [R4a-T2]; doc 16.
+
+### Position size from cash risk
+- **Classification:** E; strong (arithmetic).
+- **Definition:** Contracts (or units) such that the loss at the stop, including costs, equals the user's cash risk.
+- **Market mechanism:** none; bookkeeping.
+- **Mathematical implementation:** `q = floor(R_cash / (S · pv + c · pv))` for futures (`c` in price units; `pv = syminfo.pointvalue`); for non-futures `pv = 1` and q is in units; `syminfo.mincontract` gives the minimum size (crypto often < 1) [docs]. Display one decimal and "round down". Knowable at the confirming bar.
+- **Required data:** user's cash risk; stop; costs.
+- **Pine v6 availability:** `syminfo.pointvalue`, `syminfo.mincontract` [docs]. Feasible.
+- **Proxy limitations:** ignores currency conversion, margin, FX lot conventions and CFD multipliers.
+- **Useful when:** futures and stocks.
+- **Fails when:** FX/CFD (pointvalue 1 does not reflect lot size); the tooltip must say so.
+- **Validation experiment:** unit test on ES, MES, GC, AAPL, BTC with hand-computed sizes. Pass: exact.
+- **Existing evidence:** [study: trade_mgmt] TM-8 spec; Pine docs.
+- **APEX recommendation:** INCLUDE-OPTIONAL (M22), hidden when cash risk = 0. Redundancy: none.
+- **Sources:** study trade_mgmt TM-8; Pine docs reference/syminfo.md [docs].
+
+### Measured expectancy net of costs (ledger R̄ ± SE)
+- **Classification:** A; moderate.
+- **Definition:** The model-free average realised R of graded plans on the chart, net of the cost model, with its standard error and a drift (beta) adjustment, shown instead of any model-based EV.
+- **Market mechanism:** EV = P(win)·avg win − P(loss)·avg loss − costs (APEX ∞ §20.1). A model P(win) from geometry makes EV ≈ −c by construction; only measured outcomes can show edge.
+- **Mathematical implementation:** per graded trial: `R_net = R_gross − c_R`; drift-adjusted `R_adj = R_net − side·μ̂·τ/S` (study skeptic SKEP-4); display `R̄ net −0.03 ± 0.02 (n 214, BASE costs)`; colour only when |R̄| > 2·SE and SE ≤ 0.10R. Knowable: as trials resolve.
+- **Required data:** ledger trials (M21).
+- **Pine v6 availability:** arrays/UDT counters. Feasible.
+- **Proxy limitations:** per-chart samples are small (anytime MDE 5.5-9.5 pp per 5,000 bars [study: x1_tv_validation, skeptic]); overlapping trials need cluster SEs.
+- **Useful when:** judging whether anything on this chart beats costs.
+- **Fails when:** sample too small (show "insufficient sample"); regime change.
+- **Validation experiment:** owned by doc 13 / SKEP-4 and the strategy twin (Phase 6).
+- **Existing evidence:** [study: trade_mgmt] B2: R̄ −0.002 gross → −0.050 net on 5m CME (61,804 records); per-symbol 1h R̄ ranged −0.036 (ES) to +0.312 (GC trend beta) before drift adjustment.
+- **APEX recommendation:** INCLUDE-CORE (M21, M22 display). Redundancy: replaces every model EV readout.
+- **Sources:** study trade_mgmt TM-1, B2; study skeptic SKEP-4, §1.31; APEX ∞ §20.1.
+
+### Funding and carry costs (perpetuals, FX rollover)
+- **Classification:** E; strong (mechanism).
+- **Definition:** Periodic payments for holding a perpetual swap (funding) or a spot FX position past the rollover (swap/rollover interest).
+- **Market mechanism:** Binance-style funding `F = P̄ + clamp(0.01% − P̄, ±0.05%)` per 8 hours, settled at 00/08/16 UTC [study: x1_positioning §1.8]; the base rate 0.01% per 8 hours is 1 bp per settlement. FX rollover interest depends on the rate differential and the broker [unverified magnitudes].
+- **Mathematical implementation:** `c_fund,bp = 10⁴ · Σ_{k crossed} side·F_k` for a perp position held across settlements k (positive = cost for longs when F > 0). Added to c only for plans whose horizon crosses a settlement. Source: requested premium index (approximate funding estimate) or a user input (bp per 8 h). Knowable: last settled F.
+- **Required data:** premium index or user input.
+- **Pine v6 availability:** `request.security("BINANCE:BTCUSDT_PREMIUM", …)` (units to check) [study: x1_positioning §3]. Feasible.
+- **Proxy limitations:** venue-specific; estimated, not the settled rate.
+- **Useful when:** multi-hour perp holds.
+- **Fails when:** intraday scalps that cross no settlement (cost 0).
+- **Validation experiment:** none needed beyond a unit test of the arithmetic.
+- **Existing evidence:** [study: x1_positioning] formula and settlement times.
+- **APEX recommendation:** INCLUDE-OPTIONAL (M22), default user input 1 bp per 8 h on perps, off elsewhere. Redundancy: none.
+- **Sources:** study x1_positioning §1.8, §3.
+
+### Kelly sizing, risk of ruin, VaR/CVaR on the chart
+- **Classification:** A; strong (theory); not applicable at geometric win rates.
+- **Definition:** Growth-optimal fraction `f* = p − (1 − p)/RR`; probability of ruin; value at risk.
+- **Market mechanism:** With p from geometry, `p = BE` and `f* = 0`; a ledger p with wide CIs invites over-sizing [study: trade_mgmt §1.19].
+- **Mathematical implementation:** not implemented in Pine; documented in the user guide; Phase 6 may report risk-of-ruin for a strategy twin.
+- **Required data:** a calibrated p (not available on chart).
+- **Pine v6 availability:** computable but misleading.
+- **Proxy limitations:** n/a.
+- **Useful when:** offline portfolio analysis.
+- **Fails when:** shown with uncalibrated p.
+- **Validation experiment:** none.
+- **Existing evidence:** [study: trade_mgmt] §1.19.
+- **APEX recommendation:** EXCLUDE from the chart; RESEARCH-ONLY offline. Redundancy: none.
+- **Sources:** study trade_mgmt §1.19; APEX ∞ §20.
+
+### Incomplete-estimate labelling (data-quality states of the risk readout)
+- **Classification:** E (spec requirement: "where necessary inputs are unavailable, label the estimate as incomplete"); no evidence grade applies.
+- **Definition:** Every risk/tradeability readout carries a state that says which inputs are real, estimated or missing.
+- **Market mechanism:** not a market mechanism; honesty about inputs (spec 13.2: "a module with missing or unreliable data must not silently contribute a normal score").
+- **Mathematical implementation:**
+  - Flags: `costSrc ∈ {USER, PRESET, NONE}`, `stopSrc ∈ {STRUCT, ATR_FALLBACK, NONE}`, `tgtSrc ∈ {DOL, EM_ONLY, NONE}`, `evSrc ∈ {LIST, LIST_STALE (last entry older than 45 days), NONE}`, `emSrc ∈ {LEARNED, PRIOR}`, `dataOK` (no data gap/frozen bars in the ATR window; volume trust where used).
+  - State: COMPLETE if costSrc = USER, stopSrc = STRUCT, tgtSrc = DOL, evSrc = LIST (or the profile has no scheduled-event preset), emSrc = LEARNED, dataOK. ESTIMATED if any input is a preset/prior/fallback but none is NONE. INCOMPLETE if any is NONE.
+  - Display: `TRADEABILITY MARGINAL · est. (costs preset, events unknown)`; INCOMPLETE readouts never trigger the veto in either direction (they cannot make a signal look tradeable) and are excluded from net statistics unless the user opts in.
+  - Feature-registry weight: `w_q = 1.0` COMPLETE, `0.7` ESTIMATED, `0` INCOMPLETE for any score that uses tradeability (Setup Quality).
+  - Knowable at the confirming bar.
+- **Required data:** the flags above.
+- **Pine v6 availability:** feasible.
+- **Proxy limitations:** none.
+- **Useful when:** always.
+- **Fails when:** never; it can only be ignored.
+- **Validation experiment:** red-team fixtures (APEX ∞ §29): missing volume, zero costs, no target, empty event list, data gap. Pass: each produces the expected state and no normal-weight contribution.
+- **Existing evidence:** spec requirements; study asset_specific (volume dead test) and doc 01.
+- **APEX recommendation:** INCLUDE-CORE (M22, M15, M25). Redundancy: shares the data-quality weight mechanism of the feature registry; one mechanism, not a second one.
+- **Sources:** APEX_ULTIMATE_SPEC §13.2, §16; APEX ∞ §22 (missing-data states).
+
+---
+
+## 4. Interactions and redundancy
+
+1. **One tradeability group.** CMR, CRR, TQ, the minimum-viable-stop warning and net R:R all derive from the same four inputs (c, EM, S, D). The registry holds them as one group with one gate and several reason codes. Setup Quality may read the group once; it must not add separate points for "good R:R" and "good TQ".
+2. **Costs vs granularity vs fill certainty.** `c_A = c_t/G`; low G also means uncertain limit fills (doc 16). Show both, but only the cost channel enters the gate; fill uncertainty is a flag.
+3. **Event windows** affect variance (doc 09), cost (here), sweep weights (doc 03/05) and ledger tags (M21) through one object. Forecast Quality may be lowered by the variance multiplier; it must not also subtract a separate "news" penalty.
+4. **Session thinness** raises costs and lowers EM; both effects are real and point the same way, but the session clock is one input — document that CMR's session dependence is partly the volatility clock already used elsewhere.
+5. **Gap risk** appears in the realistic-loss figure here and as a flag in doc 16; it is one estimate.
+6. **R:R and DOL distance.** TQ caps the reward at EM, which already scales with volatility; the DOL engine's distance features (doc 03, E3: log distance in ATR) must not be re-added through TQ to the Draw Score. TQ is used for tradeability only, never for target ranking.
+
+---
+
+## 5. Data requirements and assumptions
+
+- **Inputs:** cost settings (or presets); plan stop and target from M19/M17; ATR and volatility clock from M09; session profile from M02/M12; the event lists; cash risk (optional).
+- **Assumptions:** costs are BASE presets until the user enters values; spread/slippage are not observable; session and event multipliers are assumptions; EM is typical movement; driftless geometry is the benchmark for R:R.
+- **Measured here:** EM ratios, CMR tables and session dependence [R4a-T1]; gap sizes [R4a-T2]; event-window profiles [R4a-T3]; the failure of bar-based spread estimators [R4a-T4].
+- **Not available:** quotes, broker fills, fee tiers, economic calendars, funding settlements across venues, equity/ETF intraday data.
+
+---
+
+## 6. Limitations and failure modes (asset classes, sessions, DST)
+
+- **Futures (E-mini vs micro):** micros pay similar commissions on a tenth of the tick value: BASE RT 3.46 ticks (MES) vs 2.46 (ES), 6.14 (MNQ) vs 3.65 (NQ). On 1m charts MES CMR 0.29 is POOR while ES 0.21 is MARGINAL [R4a-T1]. Thin Globex hours raise costs beyond the constant-spread numbers.
+- **FX futures and spot:** 6E 1m cost ≈ 0.97 ATR (POOR); spot FX costs depend on the broker; rollover windows; no real volume for volume-weighted cost models.
+- **Crypto:** taker fees dominate: MBT/BTC at 12.5 bp RT is 1.37 ATR on 1m, CMR 0.80 (POOR), 0.35 on 5m, 0.19 on 15m, 0.12 on 1h spot BTC [R4a-T1]; maker rebates change this but bring non-fill risk; funding adds cost on holds; weekend liquidity is thin; no circuit breakers.
+- **Equities/ETFs:** no local data; costs are bp assumptions; every open gaps (gap risk dominates for overnight holds); earnings are scheduled events (`earnings.future_time`), halts are not.
+- **Event calendars:** never computed; user lists go stale; release shifts happen (study asset_specific H2); FOMC calendars get revised.
+- **DST:** event times are entered in an IANA zone and parsed with `timestamp(tz, …)`; a list entered in UTC would be off by one hour for half the year. Thin-window clocks use exchange time.
+- **Statistical:** cost bands are conventions until E12 runs; per-chart R̄ needs hundreds of independent trials for ±0.1R precision.
+
+---
+
+## 7. Recommendations for APEX (ranked)
+
+| Rank | Recommendation | Decision | Module |
+|---|---|---|---|
+| 1 | Round-trip cost model with LOW/BASE/STRESS scenarios; every net number labelled | INCLUDE-CORE | M22, M21 |
+| 2 | Asset-class cost presets labelled ESTIMATED until the user enters costs | INCLUDE-CORE | M22 |
+| 3 | Tradeability group: CMR, CRR, TQ with bands, one gate, reason codes; veto POOR → NEUTRAL in BALANCED | INCLUDE-CORE | M22, M19, M23 |
+| 4 | Incomplete-estimate state machine (COMPLETE / ESTIMATED / INCOMPLETE) with registry weights | INCLUDE-CORE | M22, M15 |
+| 5 | Manual event windows (tiered lists, default windows from T3), event-in-horizon alert | INCLUDE-CORE | M22, M09, M21, M24 |
+| 6 | Net R:R and net breakeven beside the driftless race probability; no model EV | INCLUDE-CORE | M22, M19 |
+| 7 | Available movement EM_H from hour-slot median MFE/ATR (prior 1.4) | INCLUDE-CORE | M22 |
+| 8 | Minimum viable stop warning (`S_min = c/0.10`) | INCLUDE-CORE | M22 |
+| 9 | Hold-through-break gap risk in the realistic-loss line | INCLUDE-CORE | M22 |
+| 10 | Ledger R̄ net ± SE (drift-adjusted) | INCLUDE-CORE | M21 |
+| 11 | Session cost multiplier (assumption) | INCLUDE-OPTIONAL | M22 |
+| 12 | Recurring "possible event" slots | INCLUDE-OPTIONAL | M22 |
+| 13 | Position size from cash risk (incl. costs) | INCLUDE-OPTIONAL | M22 |
+| 14 | Funding cost on perps | INCLUDE-OPTIONAL | M22 |
+| 15 | Kelly / risk of ruin / VaR on chart | EXCLUDE (offline only) | — |
+| 16 | Spread estimated from OHLC | EXCLUDE | — |
+
+---
+
+## 8. Open questions and Phase 6 experiments
+
+1. **R4A-X13 (= E12 H3a, pre-registered).** OOS mean R_net(bottom TQ tercile) − mean R_net(top tercile) < 0; supported if in ≥ 60% of evaluable random-direction cells and ≥ 2 instruments other than NQ/MNQ; BH q = 0.10. E12 H3b (gross) expected null.
+2. **R4A-X14 (= E12 H3c).** OOS mean R_net in the POOR band < 0 with CI excluding 0.
+3. **R4A-X09 Event windows.** Tier-A trials worse calibrated; exclusion improves Brier ≥ 0.5%.
+4. **R4A-X16 Cost robustness rule.** Every Phase 6 "positive after costs" claim must hold at STRESS.
+5. **R4A-X17 EM calibration.** Hour-slot `m_h` vs constant 1.4: pinball loss.
+6. **R4A-X15 Session spread multiplier.** Needs quotes (NOT RUN).
+7. **R4A-X12 Preset realism.** Needs fills (NOT RUN).
+- Open questions: should EM come from the volatility engine's forward variance (doc 09) instead of empirical MFE medians? Are the CMR bands asset-class specific (crypto maker vs taker)? How should a POOR veto interact with FAST mode (default off)? What is the right staleness rule for event lists (45 days proposed)?
+
+---
+
+## 9. Sources
+
+**Opened in this session:**
+- Pine Script v6 docs mirror: reference/syminfo.md (mintick, pointvalue, mincontract); reference/str.md, reference/time.md (`timestamp(timezone, …)`), reference/earnings.md:45; concepts/strategies.md:1872-2053 (commission, slippage, unfilled limits); reference/strategy.md:338-360 [docs].
+- CME contract specifications (tick values) for ES, MES, NQ, MNQ, YM, RTY, GC, SI, CL [verified-web; see doc 01].
+
+**Search summaries:** Federal Reserve FOMC meeting calendars 2023-2025 (federalreserve.gov; dates used: 2023-02-01, 03-22, 05-03, 06-14, 07-26, 09-20, 11-01, 12-13; 2024-01-31, 03-20, 05-01, 06-12, 07-31, 09-18, 11-07, 12-18; 2025-01-29, 03-19, 05-07, 06-18, 07-30, 09-17, 10-29, 12-10) [search-summary].
+
+**Project files:** `apex/research/experiments/E12_tradeability.md` (pre-registration A3 costs, A4 move, A7 TQ and H3a-d; results NOT RUN); `dev-notes/HANDOFF.md` (E1, E3, E4 results).
+
+**Study reports:** trade_mgmt.final.md (§1.1-§1.19, B1-B2, TM-1, TM-8, P2, P16 and its fee-schedule sources); skeptic.final.md (§1.31 costs, Mesfin 2026, open-source sweep test; SKEP-4); asset_specific.final.md (§1.4, §1.6, ASSET-5, C4, E1, E2, F3, H2 and its literature: Ederington & Lee 1993/1995, Scholtus et al. 2014, Lee 2012, Kurov et al. 2019); x1_positioning.md (§1.8, §3 funding and request patterns); x1_tv_validation.md (power, cost in R); orderflow_micro.final.md (§1.4-§1.5).
+
+**My tests:** `$SP/r4a_tools/` — `t1_cmr.py` (→ `out_t1.txt`, `out_t1_cmr.csv`, `out_t1_sess.csv`), `t2_gaps.py` (→ `out_t2.txt`), `t3_events.py` (→ `out_t3.txt`), `t4_spread.py` (→ `out_t4.txt`).
+
+**Unverified (general knowledge, not opened):** crypto exchange fee levels (spot 10 bp, perp 5 bp taker), spot FX all-in 1-pip cost, equity bp costs and regulatory fees, micro-contract tick values, FX rollover interest magnitudes.
