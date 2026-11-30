@@ -95,6 +95,16 @@ Read this first if you are a new session picking up the work. Everything needed 
     - E7 structure: only fractal swing levels hold about 2 pp more than geometry; BOS/CHoCH, displacement (except BTC), range breaks and premium/discount carry NO directional information. Structure engine = labels and geometry only, zero directional weight.
     - E12 tradeability: the TQ metric ranks outcomes BACKWARDS, so it is withdrawn. Gate = cost-to-risk CRR = c/S (OK < 0.05, MARGINAL 0.05-0.10, POOR >= 0.10), a permission only. Event and weekend-gap stop risks are quantified.
 - 2026-11-30 09:42 UTC: user said "Try again". Resumed ALL 8 remaining runs: part A `w4p0uxmoo`, part B `wjh6dmxzb`, empirical-A `w98p0rty2`, F `w6gh8ymtk`, C `w77au0771`, D `w7mk91pfg`, E `wb6cyq2z2`, KB `w0zwvhb0b`.
+- 2026-11-30 ~10:20 UTC: the 5-hour limit hit again (reset 14:40). New results, each one a NULL that drives the architecture:
+  - **E15 ML:** no ML model is justified, so no deploy_candidate.
+    - HEUR2 (distance spline + ln(ATR14/ATR100) + side) is the best probability model. The raw driftless PoT is over-confident (slope 0.51-0.73).
+    - Direction: no model beats zero.
+    - Ablation: no feature group contributes on 7 or more of 12 datasets.
+  - **E16 setups:** none of the 20 setup types beats random after costs, so APEX emits no setup-based BUY/SELL by default.
+  - **E9 momentum:** 22 features hold about 2.6 dimensions and 10 votes count as about 2. There is no out-of-sample predictive value, so the directional weight is 0. RSI divergence is null.
+  - **E6 sweeps/lifecycle:** the taxonomy carries no direction, so it is bookkeeping only. Universal params: N=3 closes reclaim, K=3 acceptance, M=11 failed-break window, approach d50 = 0.33*H^0.57 ATR, display boundary p=0.33 ATR. No expiry rule. De-duplicate liqEvt and set wL=0.
+  - **E10 volume:** no reliable directional information.
+- 2026-11-30 14:40 UTC: user said "Try again". Resumed all 8: part A `w83revdpg`, part B `wakhxwq87`, empirical-A `w8hz9yao2`, F `wg1ezg35e`, C `wa6os70kt`, D `wpvyxn7sz`, E `w948uyo3z`, KB `wano4aleo`.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

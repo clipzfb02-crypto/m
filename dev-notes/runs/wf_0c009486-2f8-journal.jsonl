@@ -10,3 +10,5 @@
 {"type":"started","key":"v2:ebeff03c901b23b7262cdc0ef355840765a348d9a93ec935d3d7e36760f34f17","agentId":"aebe8adcc17db362e","label":"exp:E13_stress_suite","phase":"Experiment"}
 {"type":"started","key":"v2:7ec3be1284359b55ca6920e50b9867bcf8df754ac16fa37df9df7bd2f645f0c1","agentId":"a257a776e1d71158e","label":"exp:E14_pine_prototypes","phase":"Experiment"}
 {"type":"started","key":"v2:0afc0811d2b032bfc2444ecc0f05aa4181112012f346454d8e5d0c85abae7b37","agentId":"a5ecafaeb482b4c62","label":"verify:E12_tradeability","phase":"Verify"}
+{"type":"started","key":"v2:ebeff03c901b23b7262cdc0ef355840765a348d9a93ec935d3d7e36760f34f17","agentId":"a4eb5d98daf63eda3","label":"exp:E13_stress_suite","phase":"Experiment"}
+{"type":"started","key":"v2:7ec3be1284359b55ca6920e50b9867bcf8df754ac16fa37df9df7bd2f645f0c1","agentId":"a66b478543a46dfb5","label":"exp:E14_pine_prototypes","phase":"Experiment"}

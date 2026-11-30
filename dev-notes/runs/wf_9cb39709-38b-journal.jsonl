@@ -25,3 +25,5 @@
 {"type":"started","key":"v2:63afd1192989c02ce98336c441bc51371ab546ab76a425cf14fe08b64d5be142","agentId":"a8f95d7c6be953af3","label":"kb:K7_risk_math","phase":"Research"}
 {"type":"started","key":"v2:05feb154c5334b2a6d0153cc24e4f3c9f25e87b7d31329fd2e93ee9c14bbce9c","agentId":"a7a80e7f6376ead19","label":"kb:K8_signal_bt_data","phase":"Research"}
 {"type":"started","key":"v2:c95cdbdc7a385519f1178f3c1f1fc3aae5bc7ab5e66dbcc141e1f16f1db65514","agentId":"aa23119f5897b8312","label":"redteam:K1_econometrics_ts","phase":"Red-team"}
+{"type":"started","key":"v2:88e3613bc3f837dc514c07372b657f098750baa2d9e530e9ee6ed6cba558422d","agentId":"a81fb8ffbaa2bfa33","label":"kb:K2_information_theory","phase":"Research"}
+{"type":"started","key":"v2:e9051dcf9bcab876d46566f3bcd170d871bfdc05b8ba67a35497086cd0149225","agentId":"afb6265308660b6b3","label":"kb:K3_machine_learning","phase":"Research"}
