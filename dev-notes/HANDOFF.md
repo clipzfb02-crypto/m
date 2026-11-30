@@ -90,6 +90,11 @@ Read this first if you are a new session picking up the work. Everything needed 
   - Still queued: KB expansion `wf_9cb39709-38b` and empirical-D `wf_5ef068e4-d8b`.
   - Empirical-B, the overhaul and E16 are done; E16 is a clean null: no setup qualifies as BUY/SELL after costs.
   - USER (2026-11-29): "i dont want anything failed". Every task must end COMPLETED: keep resuming every usage-limit-stopped agent until it finishes, and never deliver with skipped or failed items.
+- 2026-11-29 ~08:30 UTC: the 5-hour limit hit again (reset 12:20).
+  - New verified results:
+    - E7 structure: only fractal swing levels hold about 2 pp more than geometry; BOS/CHoCH, displacement (except BTC), range breaks and premium/discount carry NO directional information. Structure engine = labels and geometry only, zero directional weight.
+    - E12 tradeability: the TQ metric ranks outcomes BACKWARDS, so it is withdrawn. Gate = cost-to-risk CRR = c/S (OK < 0.05, MARGINAL 0.05-0.10, POOR >= 0.10), a permission only. Event and weekend-gap stop risks are quantified.
+- 2026-11-30 09:42 UTC: user said "Try again". Resumed ALL 8 remaining runs: part A `w4p0uxmoo`, part B `wjh6dmxzb`, empirical-A `w98p0rty2`, F `w6gh8ymtk`, C `w77au0771`, D `w7mk91pfg`, E `wb6cyq2z2`, KB `w0zwvhb0b`.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

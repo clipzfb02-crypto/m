@@ -5,3 +5,5 @@
 {"type":"started","key":"v2:3b251cb78ce6ca1818f56687aecc3016ae610f34b07b16827296e88e17607536","agentId":"a41dd529eef7a85c0","label":"exp:E9_momentum_factors","phase":"Experiment"}
 {"type":"started","key":"v2:4c060d64aeab871509abdc434572c7b2ac747042d08b39e281e432e1b1c3ed8e","agentId":"a59e3ba7229b0ee38","label":"exp:E10_volume_vwap","phase":"Experiment"}
 {"type":"started","key":"v2:d76384206f14740b187c6b64b04357fc3e64e4e3c280d14bd7e1c7b3fe8ff4a0","agentId":"a3c66b7ac5f307150","label":"exp:E11_mtf_intermarket","phase":"Experiment"}
+{"type":"started","key":"v2:3b251cb78ce6ca1818f56687aecc3016ae610f34b07b16827296e88e17607536","agentId":"a3501ab02426acfd4","label":"exp:E9_momentum_factors","phase":"Experiment"}
+{"type":"started","key":"v2:4c060d64aeab871509abdc434572c7b2ac747042d08b39e281e432e1b1c3ed8e","agentId":"a9ebab9aea4be3c5f","label":"exp:E10_volume_vwap","phase":"Experiment"}

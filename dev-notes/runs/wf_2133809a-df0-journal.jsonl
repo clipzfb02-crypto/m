@@ -46,3 +46,5 @@
 {"type":"started","key":"v2:b1c0975272928fe278c7937bec07efa6894b75831d12a1d5a50f226a1d370384","agentId":"a795fe2afc601a51e","label":"redteam:R3_wyckoff_amt","phase":"Red-team"}
 {"type":"started","key":"v2:c896b77e49e0b01e66678d420aea9a7bcde7b74d1d3f04b8764b2428b1b4acab","agentId":"a29c9385709120698","label":"redteam:R4_mech_exec","phase":"Red-team"}
 {"type":"started","key":"v2:12a5aefe446fac964e6d46168e324637ce6ababb4651a9a360468ed71393e826","agentId":"aaa47fc057f15c1a2","label":"redteam:R4_micro_vol","phase":"Red-team"}
+{"type":"started","key":"v2:dc26b71b4997ae4e3bcd28ff83e9fc5543c9ac95cde7bbef798d010b01a2ae5a","agentId":"a6030e340080b4e7e","label":"write:D1_datalab","phase":"Research"}
+{"type":"started","key":"v2:5064671a9459deb79f4a9143a391bc9703924c42400ce32effffda507515a63f","agentId":"a22c57e1e7259aaee","label":"redteam:R1_structure","phase":"Red-team"}
