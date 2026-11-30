@@ -111,7 +111,7 @@ def windows(g, sym, years=None):
     y = ((win_hi[cand] > hi) | (win_lo[cand] < lo)).astype(int)
     dist = np.minimum(hi - o, o - lo)
     R = pd.DataFrame({"sym": sym, "i": cand, "date": g["date"][cand], "s": mod[cand], "o": o, "dist": dist, "y": y,
-                      "lvl": lvl[di[cand]]})
+                      "lvl": lvl[di[cand]], "far": np.maximum(hi - o, o - lo)})
     R["year"] = pd.DatetimeIndex(R.date).year
     return R, x, lr2, lvl, di
 

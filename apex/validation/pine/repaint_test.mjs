@@ -244,9 +244,10 @@ async function liveFresh(spec, ctx) {
     states.push({ t: { open: bar.open, high: bar.high, low: bar.low, close: bar.close, volume: bar.volume }, now: bar.closeTime, last: true });  // close update
     for (const st of states) {
       const partial = { openTime: bar.openTime, closeTime: bar.closeTime, open: st.t.open, high: st.t.high, low: st.t.low, close: st.t.close, volume: st.t.volume };
-      const rows = [...spec.chart.slice(first, i), partial];
+      // the chart starts at `first`, but higher timeframes keep the earlier history (as in the reference run)
+      const rows = [...spec.chart.slice(0, i), partial];
       const lower = spec.lower.map(l => ({ tf: l.tf, candles: l.candles.filter(c => c.closeTime <= st.now + 1) }));
-      const built = buildSeries({ chart: rows, chartTf: spec.chartTf, lower });
+      const built = buildSeries({ chart: rows, chartTf: spec.chartTf, lower, skip: first });
       clock.now = st.now;
       const r = await runScript({ src: spec.src, series: built, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs, agg: spec.agg, alertMode: 'realtime', others: buildOthers(spec.others, st.now + 1) });
       tickLog.push({ bar: i, now: st.now, confirmed: st.now >= bar.closeTime, vals: liveValues(r.ctx.plots, signals, bar.openTime) });

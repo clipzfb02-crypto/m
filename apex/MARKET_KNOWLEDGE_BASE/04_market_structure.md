@@ -100,31 +100,31 @@ E = established mechanics or documentation; A = academic or statistical evidence
 
 | Concept | Class | Evidence grade | Objectively calculable? | One-line note |
 |---|---|---|---|---|
-| Fractal swing pivot (N-bar) | D (detector); A (stops cluster near prior extremes) | strong (geometry); none (direction) | yes | K@ pivot + p. Density and lag are identical on the sign-flip null [R1-T1]. |
+| Fractal swing pivot (N-bar) | D (detector; "stops rest beyond swing extremes" is practitioner belief); A only for stop clustering just beyond FX **round numbers** (Osler) | strong (lag/density geometry); moderate-small for "holds more than a random level" (E7 Q1, not yet red-teamed); none (direction) | yes | K@ pivot + p. Density and lag are identical on the sign-flip null [R1-T1]. [E7 §B1]: traded through within 10 bars 2.1-2.4 pp less often than distance-matched random levels (F3 48.1% vs 50.3%, n 9,038 OOS; 6/6 markets). |
 | ATR ZigZag pivot (directional change) | A (DC scaling laws) | strong (law); none (edge) | yes | Alternates by construction. Variable lag: median 1-2 bars (k 1.5) or 5-7 bars (k 3). |
 | Percentage ZigZag pivot | D | none | yes | Not volatility-adaptive; redundant with the ATR ZigZag. |
 | Developing (provisional) pivot | E (a definition of what is not yet known) | strong (it often vanishes) | yes | Only 20-39% of new local highs become confirmed p-pivots [R1-T1]. |
 | Internal vs external structure | D | none (direction) | yes | Two knobs: pivot scale and break convention. |
 | HH / HL / LH / LL | D (Dow) | weak (with-trend legs overshoot +2.6 pp vs null) | yes | Needs an alternating swing sequence and an equality band. |
-| BOS (close through the leg-extreme swing) | D; A (daily TRB rule) | none intraday; strong-null after data-snooping correction (daily) | yes | The reference level must be the leg extreme, not the latest pivot [R1-T3]. |
+| BOS (close through the leg-extreme swing) | D; A (daily TRB rule) | none intraday (E7 Q2: 0/10 follow-through tests pass OOS); null after data-snooping correction (daily; study grade "strong", classics not re-fetched) | yes | The reference level must be the leg extreme, not the latest pivot [R1-T3]. |
 | CHoCH, latest-swing convention (internal) | D | none (50.1%, n 2,467) | yes | Flips about 2× as often as the protected convention [R1-T2]. |
-| CHoCH, protected convention (swing) | D | weak hint (53.7%, n 1,016; post hoc) | yes | A ledger hypothesis, not a weight. |
+| CHoCH, protected convention (swing) | D | none-weak: the post-hoc 53.7% (n 1,016) was **not confirmed** by E7 A_SCHOCH (52.0%, +2.0 pp vs drift [−1.6, +5.3], n 834 OOS, overlapping data) | yes | A ledger hypothesis at most, not a weight. |
 | MSS (raid, then close through the STL formed before it) | D | none (49.4%, n 4,032) | yes | Event and alert only, with measured follow-through. |
-| Protected / weak extremes | D (definition); A (race calibration) | strong (geometry) | yes | W-before-P race calibrated: 65.3% vs 65.8%, n 12,148. |
-| Structural displacement | D | none-weak (51.3%, n 4,347) | yes (ATR-normalised) | A qualifier, not a vote. Large intraday moves partly revert in the literature. |
+| Protected / weak extremes | D (definition); A (race calibration) | strong as geometry for the v2 rule (65.3% vs 65.8%, n 12,148); moderate for the corrected rule (untested; [R10-C5] −3.4 / −4.3 / −0.4 pp NQ/ES/BTC 1h, nulls similar) | yes | Calibration is rule-dependent; CAL grades it per chart. |
+| Structural displacement | D | none-weak (51.3%, n 4,347); E7 Q3: only body ≥ 2 ATR passes (+0.47 ATR at 20 bars), and that is BTC-only | yes (ATR-normalised) | A qualifier, not a vote. Large intraday moves partly revert in the literature. |
 | Failed breakout / breakdown | D | moderate-null (opposite edge at geometry) | yes | Close-based breakouts come back inside within 5 bars 53-62% of the time (null 48-53%). |
 | Acceptance beyond a level | D (AMT) | none | yes | Time/close persistence rule; an event, not a forecast. |
 | Trend continuation (structural trend state) | D; A (TSMOM at 1-12 months) | none intraday; strong monthly | yes | State, not signal, at chart horizons. |
 | Trend exhaustion | C | none-weak | proxy | The overshoot law is memoryless; a 5m thin-hours climax effect is the only measured exception. |
 | Consolidation / range formation | D; A (rectangles change distribution shape) | moderate (descriptive) | yes (frozen box) | Ranges do not raise P(both sides raided); compression does. |
-| Compression / expansion | A (volatility clustering) | strong (magnitude); none (direction) | yes | Owned by VOL/REG (`09_volatility.md`). NR7 breaks do not continue. |
+| Compression / expansion | A (volatility clustering) | strong (volatility clustering); weak for "expansion after compression" (in ATR(14) units it is largely a unit artefact: E7 §B4); none (direction) | yes | Owned by VOL/REG (`09_volatility.md`). NR7 breaks do not continue. |
 | Structural transition | D | none | yes (FSM) | A context label with hysteresis. |
-| Dealing range [protected, weak] | D (ICT) | strong (as race geometry) | yes | Replace the engine's last-pivot range (ICTS-4). |
-| Premium / discount / equilibrium | D (ICT) | none as direction (49.5% / 49.1%) | yes | In bullish structure, pos = P(weak high before protected low). |
+| Dealing range [protected, weak] | D (ICT) | strong as race geometry for the v2 rule; moderate for the corrected rule (see protected extremes) | yes | Replace the engine's last-pivot range (ICTS-4). |
+| Premium / discount / equilibrium | D (ICT) | none as direction (49.5% / 49.1%; E7 Q5: 0/5 OOS, sign changes with the period) | yes | In bullish structure, pos equals the driftless model value G for "weak high before protected low". That is a model value, calibrated only in the pooled study sample on the v2 rule; it is not a per-chart probability. |
 | OTE / Fibonacci levels | C | none (no level effect) | yes | Owned by `05_ict_smc.md`; excluded as a target. |
 | Trend following (structure-defined) | A (monthly); C (intraday) | strong monthly; none intraday | yes | Short-term trend has decayed since about 2009 on small-tick futures. |
 | Mean reversion (structure-defined) | A (asset- and timescale-specific) | weak-moderate | yes | Equities and crypto at minutes; thin hours; not tradable after costs in the cited tests. |
-| Breakout trading | C | moderate-null | yes | ORB 50.3% of 92,947 breaks; 20-bar breakout PF 0.86 after costs. |
+| Breakout trading | C | moderate-null | yes | ORB 50.3% of 92,947 breaks [unverified, A only]; 20-bar breakout PF 0.86 after costs. |
 | Swing trading on structure | D | none (geometry); open backtests negative | yes | Use for stop/target geometry, not edge. |
 | Scalping on micro-structure | D | none; costs dominate | yes | Ties and costs on coarse-tick contracts. |
 
@@ -133,9 +133,9 @@ E = established mechanics or documentation; A = academic or statistical evidence
 ## 3. Features
 
 ### Fractal swing pivots (N-bar)
-- **Classification:** D as a detector; A for the mechanism (stops cluster just beyond prior extremes and round numbers: Osler 2003/2005 [study-verified: academic_sr, price_action]). Grade: strong as geometry, none as a directional signal.
+- **Classification:** D as a detector. The A evidence covers only part of the mechanism: Osler (2003, about 9,700 RBS orders) found stop-buys clustered just **above round numbers** (14.4% in 01-10 vs 7.4% in 90-99) and take-profits at them. Osler (2005) found cascades after crossing FX round numbers (academic_sr §1.4; price_action L18 "via search summary"; Osler's own papers could not be re-opened by B). That stops also cluster beyond **swing extremes** is practitioner belief (D) and was not measured by Osler. Grade: strong as geometry; moderate-small that confirmed fractal levels "hold" slightly more than random levels (E7 Q1, below); none as a directional signal.
 - **Definition:** A swing high of strength (p_L, p_R) is a bar whose high dominates p_L older and p_R newer bars. Williams uses p = 2; ICT's "3-candle swing" is p = 1 (study: ict_struct §1.1).
-- **Market mechanism:** Resting stop and breakout orders accumulate beyond visible extremes, so a confirmed swing is a candidate liquidity pool. The other side: whoever is stopped out, and whoever provides liquidity to their market orders. The pivot itself carries no information about which side wins next.
+- **Market mechanism:** Practitioners hold that resting stop and breakout orders accumulate beyond visible extremes, so a confirmed swing is a candidate liquidity pool. The measured analogue is round-number clustering (Osler, above); OHLC data cannot show the orders. The other side: whoever is stopped out, and whoever provides liquidity to their market orders. The pivot itself carries no information about which side wins next.
 - **Mathematical implementation:**
   - **Pine native rule** (newest equal wins): SH_i ⇔ H_i ≥ max(H_{i−p_L..i−1}) **and** H_i > max(H_{i+1..i+p_R}). SL mirrors with lows.
     - TradingView does not document the tie rule. The `ta.pivothigh` reference says only "returns price of the pivot high point. It returns 'NaN', if there was no pivot high point" (`reference/ta.md`) [verified].
@@ -169,7 +169,8 @@ E = established mechanics or documentation; A = academic or statistical evidence
 
     That is about 4.3-4.9 F3 pivots per session day on 1H and about 53 on NQ 5m. "Same-type repeats" is the share of pivots whose predecessor is the same type, i.e. alternation violations.
   - Pine-rule tie effect: 12.0% of pivots on ES 5m and 40.6% on 6E 1m have an exact older tie in the left window (0.6-5.5% on 1H) (study: smc_impl §1.15).
-- **APEX recommendation:** **INCLUDE-CORE** (STRUCT, LIQ). Keep the native rule, add the tie count and first-print anchor, and never plot with an offset by default. Redundancy: the same pivots feed the liquidity pool registry (03) and the structure engine. Count them once as levels; they are not evidence of direction.
+  - **[E7 §B0, §B1]** (pre-registered; not yet red-teamed). Within 10 bars of confirmation, F2/F3/F5 levels are traded through 2.1-2.4 pp less often than distance-matched random levels: F3 48.1% vs 50.3%, n 9,038 OOS. That is 0.9-1.7 pp beyond the sign-flip null, with the same sign in 6/6 markets, and it passes the registered rule. The effect decays from N = 5 to N = 20, is about 4% of the base rate, and is 0.7-1.4 pp on NQ 5m. ATR-ZigZag levels show no such effect. E7 itself proposes it only as an optional, calibration-gated first-passage offset.
+- **APEX recommendation:** **INCLUDE-CORE** (STRUCT, LIQ). Keep the native rule, add the tie count and first-print anchor, and never plot with an offset by default. **[R10] Conflict to reconcile:** E7 §E (same author, written later) recommends instead a **hand-coded leftmost-wins** pivot, with internal p = 3 and swing p = 5. smc_impl SMC-8 argues for keeping the native rule. The lead architect must pick one rule and record it in `SPEC_RECONCILIATION.md`. Redundancy: the same pivots feed the liquidity pool registry (03) and the structure engine. Count them once as levels; they are not evidence of direction.
 - **Sources:** Pine v6 reference `ta.pivothigh` and `concepts/repainting.md` (local mirror) [verified]; study: ict_struct §1.1, B5; study: smc_impl §1.1, §1.15; Osler (2003) *J. Finance* 58(5) [study-verified via search summary in price_action L18]; [R1-T1].
 
 ### ATR ZigZag pivots (directional change)
@@ -177,18 +178,19 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Definition:** A swing extreme is confirmed when price retraces δ_t = k·A_t from the running extreme of the current leg. Highs and lows alternate by construction.
 - **Market mechanism:** It filters noise by size rather than by time. The overshoot after confirmation is approximately exponential with mean ≈ δ, which is also true for a driftless random walk (study: price_action §1.9). The detector is therefore a measuring device, not an informational edge.
 - **Mathematical implementation:**
-  - **Up mode.** Track the running max M and its bar b_M.
-    - If H_t > M: set M ← H_t (a bar that sets a new extreme never confirms, because intrabar order is unknown).
-    - Else: m ← min(m, L_t). If L_t ≤ M − k·A_t, confirm a swing high at b_M. **K@t.** Switch mode; the new running min is the lowest low after b_M, including bar t.
+  - **Up mode.** Track the running max M, its bar b_M, and the running min m of lows **after** b_M.
+    - If H_t > M: set M ← H_t, b_M ← t, m ← na (reset). A bar that sets a new extreme never confirms, because intrabar order is unknown.
+    - Else: m ← min(m, L_t) (m ← L_t if na). If L_t ≤ M − k·A_t, confirm a swing high at b_M. **K@t.** Switch mode with M_down ← m, b ← bar(m): the lowest low after b_M, including bar t.
+    - [R10] The reset of m on a new extreme was missing from the draft. Without it, m can hold a low from before b_M. `r1_struct.py` (`opp = nan` on a new extreme) and E7 §E S3 implement the reset.
   - Mirror for down mode.
   - Defaults:
     - k = 2 for "legs" (about a Brooks leg) in the shared leg engine (FCST overshoot readout, price-discovery projections);
     - k = 3 for "swings" (about 5 pivots per 100 bars, median swing about 5 ATR).
     - These follow study price_action §1.1 and the shared block (PA, section 4).
-  - Option: δ_t = k·√(A14_t·A100_t), the horizon-matched blended unit that study quant_regime found best calibrated for distances. It also dampens the session-hour effect (P(overshoot ≥ 1δ) is 0.33 for legs confirmed in Asia vs 0.44-0.45 in the London/NY morning on CME 1H; study: price_action B1). To be validated (STR-X1).
+  - Option: δ_t = k·√(A14_t·A100_t), the horizon-matched blended unit of study quant_regime §1.6. It corrects ATR14's volatility-state (mean-reversion) bias and is robust intraday at a = 0.5, but it hurts on daily bars. **[R10]** The draft said it "dampens the session-hour effect". That is unverified, and a slower unit carries New York's ranges into Asia even more. The session-hour effect itself is real: P(overshoot ≥ 1δ) is 0.33 for legs confirmed in Asia vs 0.44-0.45 in the London/NY morning on CME 1H (study: price_action B1). Its documented remedy is a time-of-day volatility clock or a deseasonalised ATR (QPOT-03 / TIME-2; E7 §E S3 via E4). To be validated (STR-X1, STR-X8).
 - **Required data:** OHLC and ATR.
 - **Pine v6 availability:** O(1) state machine on confirmed bars (`var` floats and ints, a 3-element pivot ring); the code block is in study price_action §4, "Shared building block". Feasible, cheap, no `request.*` needed on the chart timeframe.
-- **Proxy limitations:** δ is in ATR units, so it inherits ATR's lag after volatility regime changes. A gap bar can confirm a pivot with no tradable price in between. The intraday volatility clock changes pivot density by hour.
+- **Proxy limitations:** δ is in ATR units, so it inherits ATR's lag after volatility regime changes. A gap bar can confirm a pivot with no tradable price in between. The intraday volatility clock changes pivot density by hour: on NQ 1h, ZA1.5 gives 7.9 pivots per 100 bars in Asia vs 29.9 in New York, while fractal F3 density is flat across sessions [E7 §B1].
 - **Useful when:** an alternating swing sequence is needed (HH/HL typing, legs, overshoot readout), and pivots must scale with volatility across assets.
 - **Fails when:** volatility shifts abruptly (pivot drought after a spike, flood in quiet hours); the lag is long and variable for k = 3 (p90 14-18 bars).
 - **Validation experiment:** STR-X1 (= E7 Q1: ZA1.5, ZA3) for stability and lag; STR-X8 for the overshoot readout calibration by session clock.
@@ -216,7 +218,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Useful when:** daily and weekly equity charts, where traders think in percent; long histories with large price-level changes.
 - **Fails when:** intraday (session clock), and across volatility regimes.
 - **Validation experiment:** STR-X1 (E7 ZP1.5, ZP3) as a comparison arm only.
-- **Existing evidence:** [R1-T1]: with matched median thresholds it gives similar density (18-21 per 100 bars at 1.5) but shorter, more uneven lags (median 1-2, p90 8-14 at 3) and smaller median swings (3.0-4.0 ATR at 3) than the ATR version.
+- **Existing evidence:** [R1-T1]: with matched median thresholds it gives similar density at 1.5 (18-21 per 100 bars). At 3 it gives shorter, more uneven lags (median 1-2, p90 8-14) and smaller median swings (3.0-4.0 ATR) than the ATR version. [R10] Part of that comes from density: at 3 the percentage version prints 7.0-8.9 pivots per 100 bars vs 4.9-5.7 for ZA3 (same output file), so it is not density-matched at that scale. [E7 §B0.1]: ZP1.5 levels passed the Q1 "hold" test (−2.4 pp vs random levels); ZP3 failed its null band.
 - **APEX recommendation:** **RESEARCH-ONLY** (an E7 comparison arm). Redundant with the ATR ZigZag.
 - **Sources:** [R1-T1]; E7 §A3.
 
@@ -276,6 +278,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Existing evidence:**
   - Internal CHoCH 50.1% (n 2,467) vs random walk 50.4%; swing CHoCH 53.7% (n 1,016) vs 50.1% (study: ict_struct B6, post hoc).
   - [R1-T2], per 1,000 bars, latest-swing vs protected (FIX) flips: NQ1h 39.9 vs 22.4; ES1h 38.1 vs 23.8; BTC1h 33.7 vs 18.1; NQ5m 35.6 vs 19.8. Mean state run length 25-30 vs 42-55 bars. Nulls are similar.
+  - **[E7 §B6, §B7]** As every-bar direction calls (pooled 1h OOS, n 45,480 bars), the F3, F5, ZA3 and HTF states show no mean edge (excess y20 −0.03 to −0.09 ATR, every CI includes 0). Their 20-bar hit rates are 2.1-3.7 pp **below** drift, outside the null. The engine swing bias shows the same −2.8 pp. This is a mild contrarian sign with no mean edge, and it is not a probability.
 - **APEX recommendation:** External: **INCLUDE-CORE** (STRUCT state, zero direction weight). Internal: **INCLUDE-OPTIONAL** (display and event stream; off by default). Redundancy: internal and external at the same scale share pivots. Never sum them (the engine's `sV` did).
 - **Sources:** study: ict_struct §1.2, §1.4, B6; study: smc_impl §1.2; [R1-T2].
 
@@ -307,7 +310,8 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - **Full-body rule (strict option):** min(O_t, C_t) > R.
   - **Wick rule:** H_t > R. It is **not used for structure.** A wick-only bar (H_t > R ≥ C_t) is classified as a probe or sweep by the liquidity module.
   - **Ambiguous bar:** a bar that breaks both an up and a down reference under the same rule is skipped and flagged.
-  - **Reference for the external BOS (extreme convention):** R^H_t = max{SH_k : SH_k confirmed at or before t−1, pivot bar of SH_k after the last bullish break}, i.e. the highest confirmed swing high of the current leg. It is na until a swing high confirms after the break.
+  - **Reference for the external BOS (extreme convention):** R^H_t = max{SH_k : SH_k confirmed at or before t−1, pivot bar of SH_k **at or after** the last bullish break bar}, i.e. the highest confirmed swing high of the current leg. It is na until a swing high confirms after the break. In state b = 0 (no break yet), R^H = the latest confirmed, unbroken swing high.
+    - [R10-C4] The draft said "after". The break bar itself is often the leg's top pivot, and excluding it re-creates defect B. Under the strict reading the reference differs on 13.6% / 13.5% / 17.3% of BOS events (NQ1h / ES1h / BTC1h), and the state differs on 1.5-6.9% of bars.
   - **Reference for the internal BOS (latest convention):** the latest confirmed swing high not yet broken (DOL v2 `swH`).
   - **K@t.**
 - **Required data:** OHLC.
@@ -328,19 +332,25 @@ E = established mechanics or documentation; A = academic or statistical evidence
     | BTC1h | 18.1 | 34.1 | 16.1 | 12.0 |
     | NQ5m | 19.8 | 34.3 | 17.9 | 13.6 |
 
-    Nulls are close (e.g. NQ1h 21.6 / 39.2 / 20.2 / 14.6). The wick rule nearly doubles state flips; full-body cuts them 20-35%. This is geometry.
-  - [R1-T3]: with the latest-pivot reference, 41.8% (NQ1h, n 371), 41.1% (ES1h, n 146), 46.4% (BTC1h, n 1,618) and 44.0% (NQ5m, n 1,209) of bullish "BOS" events close below the leg's prior high, a median 1.1-1.6 ATR below it. Nulls 44-46%.
+    Nulls are close (e.g. NQ1h 21.6 / 39.2 / 20.2 / 14.6). The wick rule multiplies state flips by 1.7-1.9; full-body cuts them by 19-35% [R10-C1 recomputed: 34.8 / 18.9 / 33.7 / 31.3%]. This is geometry.
+  - [R1-T3]: with the latest-pivot reference, 41.8% (NQ1h, n 371), 41.1% (ES1h, n 146), 46.4% (BTC1h, n 1,618) and 44.0% (NQ5m, n 1,209) of bullish "BOS" events close below the leg's prior high. The broken pivot sits a median 1.1-1.6 ATR below that leg high. Nulls 44-46%. (R10 re-ran `r1_bosref.py`: real-data lines identical.)
+  - [R10-C4] With the leg-extreme reference and the FIX protected rule together, swing BOS events fall to 21.8 / 22.5 / 14.4 per 1,000 bars (NQ1h / ES1h / BTC1h), from 35-38 with the latest-pivot reference.
+  - **[E7 §B2]** (pooled 1h OOS; F2-F5 and ZA pivots).
+    - Close and wick confirmation have the same follow-through: paired Δ ex20 within ±0.04 ATR, all n.s. No break definition shows follow-through OOS (0/10).
+    - The close rule has 21-23 pp fewer 5-bar false breaks (by construction, partly) and fewer opposite breaks within 10 bars (F3: 21.2% vs 34.9%).
+    - After a close break, a re-close through the level within 5 bars is 4.5-7.7 pp more frequent than an equal-size extension, outside the null. This comes mostly from BTC.
 - **APEX recommendation:** **INCLUDE-CORE**: close rule (β = 0) as default, body as the strict option, extreme reference for external structure, latest reference for internal. Wick rule: **EXCLUDE** for structure (use it only for sweeps). Redundancy: the break rule is shared with the sweep/acceptance lifecycle (03). Use one definition.
 - **Sources:** study: smc_impl §1.2; study: ict_struct §1.3; `apex/legacy/liquidity-flow-pro.pine` lines 850-868; [R1-T2], [R1-T3].
 
 ### Break of structure (BOS)
 - **Classification:** D. A for the daily analogue (trading-range-break rule). Grade: none intraday; the daily TRB result is null after data-snooping correction.
 - **Definition:** A close through the current leg's highest confirmed swing high while the external state is already bullish (continuation). Bearish mirrors.
-- **Market mechanism:** A new high accepted on a close forces shorts above the old high to cover and triggers breakout entries (stop cascades: +0.27 to +2.35 hundredths of a percent for 15 minutes to 2 hours in FX, gone at 1-2 days; Osler 2005 [study-verified: academic_sr]). The other side: responsive sellers and profit-takers.
+- **Market mechanism:** The practitioner account: a new high accepted on a close forces shorts above the old high to cover and triggers breakout entries. The documented analogue is measured at **FX round numbers, not at swing highs**: crossing them adds +0.27 to +2.35 hundredths of a percent over 15 minutes to 2 hours, gone at 1-2 days (Osler 2005, as read by researcher A in academic_sr; B could not re-open it). The other side: responsive sellers and profit-takers.
 - **Mathematical implementation:** Bullish case, from state b = +1 or 0.
   1. **Trigger:** C_t > R^H_t (+β·A_t), K@t.
   2. **Protected low:** P_L ← min{L_s : s ∈ [bar(R^H_t), t]} (the FIX rule; see protected extremes).
-  3. **Weak high and leg:** W_H ← H_t; leg start ← t; R^H ← na; b ← +1.
+  3. **Weak high and leg:** W_H ← max{H_s : s ∈ [bar(R^H_t), t]}; leg start ← t; R^H ← na; b ← +1.
+     - [R10] The draft (and v2) used W_H ← H_t. That drops a higher wick probe printed between the pivot and the break bar (H > R^H with C ≤ R^H). The max over [bar(R^H), t] equals H_t when there was no probe.
   4. **BOS counter:** n_BOS ← n_BOS + 1 if b was already +1 (the first break from b = 0 is an "initial break").
   5. **Each later bar:** W_H ← max(W_H, H_t).
   6. **Attributes stored with the event:** break distance (C_t − R)/A_t; displacement flag; gap flag; HTF state at t; bars since the last BOS.
@@ -355,7 +365,8 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - Intraday technical rules on US index futures do not survive data-snooping tests (Marshall, Cahan & Cahan 2008 [study, not re-fetched]).
   - TRB on the DJIA 1897-1986 was significant against bootstrap nulls (Brock, Lakonishok & LeBaron 1992) but not out of sample after correction (Sullivan, Timmermann & White 1999) [study: classics, not re-fetched]. Profits were eliminated by costs on Chinese indexes (Zhu et al. 2015, arXiv 1504.04254 [study-verified, abstract]).
   - Tangirala (SSRN 7483658): 44 open-source SMC detectors, 2.2 M events, none beat random entry [study-verified abstract via skeptic §0.1].
-  - BOS events: 35-38 per 1,000 bars on F3, close rule [R1-T2].
+  - BOS events: 35-38 per 1,000 bars on F3, close rule, **latest-pivot reference** [R1-T2]. With the recommended leg-extreme reference: 14.4-22.5 per 1,000 [R10-C4].
+  - [E7 §B2] 0/10 BOS/CHoCH follow-through tests pass OOS. IS +0.14 to +0.40 ATR at 20 bars; OOS −0.07 to +0.08 ATR, every CI includes 0. Per market, CME is negative and BTC positive.
 - **APEX recommendation:** **INCLUDE-CORE** as an event and a state update with zero direction weight. Redundancy: a BOS overlaps with the "close beyond N-bar high" breakout (Donchian) and with sweep-hold events (03). Dedupe to one structural event per bar per side.
 - **Sources:** study: ict_struct §1.3, §2.1 S1, S11; study: academic_sr §0.6; [R1-T2].
 

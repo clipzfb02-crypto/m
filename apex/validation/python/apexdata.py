@@ -1115,9 +1115,298 @@ def _vendor_compare(rid, odf, tf, sess, tick, raw):
         return {"matched": 0, "key": key}
     eq = (np.abs(m[["open_a", "high_a", "low_a", "close_a"]].to_numpy()
                  - m[["open_v", "high_v", "low_v", "close_v"]].to_numpy()) <= tol).all(axis=1)
-    return {"key": key, "ours": int(len(odf)), "vendor": int(len(v)), "matched": int(len(m)),
-            "share_ohlc_equal": round(float(eq.mean()), 4),
-            "share_volume_equal": round(float(np.mean(m["volume_a"] == m["volume_v"])), 4)}
+    out = {"key": key, "ours": int(len(odf)), "vendor": int(len(v)), "matched": int(len(m)),
+           "share_ohlc_equal": round(float(eq.mean()), 4),
+           "share_volume_equal": round(float(np.mean(m["volume_a"] == m["volume_v"])), 4)}
+    if (~eq).any():
+        tt = m["time_a"] if "time_a" in m else m["time"]
+        out["mismatch_by_month"] = {k: int(x) for k, x in pd.Series(1, index=_utc(tt[~eq].to_numpy())
+                                    .strftime("%Y-%m")).groupby(level=0).sum().items()}
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------------
+# Post-build analyses: rolls, cross-source checks, catalog
+# ----------------------------------------------------------------------------------------------------------
+def _read_out(rid, tf, out):
+    p = os.path.join(out, f"{rid}_{tf}.csv.gz")
+    if not os.path.exists(p):
+        return None
+    d = pd.read_csv(p, dtype={"time": "int64"})
+    fp = os.path.join(out, "qc", f"{rid}_{tf}.flags.csv.gz")
+    fl = pd.read_csv(fp, dtype={"time": "int64", "flags": "int64"}) if os.path.exists(fp) else None
+    d["flags"] = 0
+    if fl is not None and len(fl):
+        d = d.drop(columns="flags").merge(fl, on="time", how="left")
+        d["flags"] = d["flags"].fillna(0).astype("int64")
+    return d
+
+
+ROLL_PEERS = ["ES", "NQ", "YM", "RTY"]
+MICRO_OF = {"MES": "ES", "MNQ": "NQ", "MYM": "YM", "M2K": "RTY"}
+
+
+def analyze_rolls(out: str = None) -> dict:
+    """Identify vendor roll stitches in the unadjusted US equity-index series.
+    Peer-residual rule: a level-shift bar of contract X whose bar-to-bar jump differs from the median jump of the
+    other three index minis at the same timestamp by >= 0.25% (a common news gap moves all four together; a
+    roll stitch moves only the contract that switched). Micros are compared with their mini. For NQ the
+    stitches are cross-checked against the back-adjusted NQL series (offset steps)."""
+    out = out or DATA
+    res: Dict[str, dict] = {}
+    for tf in ("1h", "1m"):
+        fr = {r: _read_out(r, tf, out) for r in ROLL_PEERS + list(MICRO_OF)}
+        if any(fr[r] is None for r in ROLL_PEERS):
+            continue
+        g = {}
+        for r, d in fr.items():
+            if d is None:
+                continue
+            j = np.log(d.open.to_numpy() / np.r_[np.nan, d.close.to_numpy()[:-1]])
+            g[r] = pd.DataFrame({"time": d.time, "g": j, "ls": (d.flags.to_numpy() & F_LEVEL_SHIFT) != 0,
+                                 "gap": d.open.to_numpy() - np.r_[np.nan, d.close.to_numpy()[:-1]],
+                                 "pc": np.r_[np.nan, d.close.to_numpy()[:-1]]}).set_index("time")
+        G = pd.concat({r: g[r]["g"] for r in ROLL_PEERS}, axis=1).dropna()
+        for r in list(g):
+            ev = []
+            cand = g[r].index[g[r]["ls"].to_numpy()]
+            for t in cand:
+                if r in ROLL_PEERS:
+                    if t not in G.index:
+                        continue
+                    others = G.loc[t, [p for p in ROLL_PEERS if p != r]]
+                    ref = float(np.median(others))
+                    basis = "median jump of the other three index minis"
+                else:
+                    mini = MICRO_OF[r]
+                    if t not in g[mini].index or not np.isfinite(g[mini].loc[t, "g"]):
+                        continue
+                    ref = float(g[mini].loc[t, "g"])
+                    basis = f"jump of {mini} at the same bar"
+                jr = float(g[r].loc[t, "g"])
+                resid = jr - ref
+                row = {"time": _iso(t), "tf": tf, "gap_points": round(float(g[r].loc[t, "gap"]), 4),
+                       "gap_pct": round(100 * jr, 4), "peer_ref_pct": round(100 * ref, 4),
+                       "residual_pct": round(100 * resid, 4),
+                       "spread_estimate_points": round(float(g[r].loc[t, "pc"] * (math.exp(resid) - 1)), 4),
+                       "basis": basis, "confirmed": bool(abs(resid) >= 0.0025)}
+                ev.append(row)
+            # micros that switched together with their mini: inherit the mini's confirmed roll
+            res.setdefault(r, {}).setdefault("events", []).extend(ev)
+        for r, mini in MICRO_OF.items():
+            if r not in res:
+                continue
+            mini_conf = {e["time"] for e in res.get(mini, {}).get("events", []) if e["confirmed"] and e["tf"] == tf}
+            for e in res[r]["events"]:
+                if e["tf"] == tf and not e["confirmed"] and e["time"] in mini_conf:
+                    e["confirmed"] = True
+                    e["basis"] += f"; same bar as a confirmed {mini} roll"
+                    # spread estimate: use the micro's own jump minus the peers' median at that bar
+                    if pd.Timestamp(e["time"]).value // 10**6 in G.index:
+                        t = pd.Timestamp(e["time"]).value // 10**6
+                        ref = float(np.median(G.loc[t, [p for p in ROLL_PEERS if p != mini]]))
+                        e["residual_pct"] = round(e["gap_pct"] - 100 * ref, 4)
+                        e["spread_estimate_points"] = round(float(g[r].loc[t, "pc"] *
+                                                                  (math.exp(e["residual_pct"] / 100) - 1)), 4)
+    # NQ vs back-adjusted NQL: offset steps on the 1h overlap
+    nq, nql = _read_out("NQ", "1h", out), _read_out("NQL", "1h", out)
+    if nq is not None and nql is not None:
+        m = nq.merge(nql, on="time", suffixes=("_v", "_l"))
+        offs = (m.close_v - m.close_l).to_numpy()
+        steps = []
+        for i in range(5, len(offs) - 5):
+            before, after = np.median(offs[i - 5:i]), np.median(offs[i:i + 5])
+            if abs(after - before) >= 40 and abs(offs[i] - before) >= 40 and abs(offs[i - 1] - before) < 40:
+                steps.append({"time": _iso(m.time.iloc[i]), "offset_before": round(float(before), 2),
+                              "offset_after": round(float(after), 2), "step_points": round(float(after - before), 2)})
+        res["NQ_vs_NQL"] = {"overlap_bars": int(len(m)), "start": _iso(m.time.iloc[0]), "end": _iso(m.time.iloc[-1]),
+                            "offset_levels_points": {str(k): int(x) for k, x in
+                                                     pd.Series(np.round(offs / 5) * 5).value_counts().head(8).items()},
+                            "steps": steps,
+                            "note": "offset = vendor NQ (unadjusted) - NQL (back-adjusted). It changes when either "
+                                    "series changes contract: steps at vendor stitches and at NQL's own (unknown) "
+                                    "roll dates."}
+    return res
+
+
+def cross_checks(raw: str = None, out: str = None) -> dict:
+    raw, out = raw or RAW, out or DATA
+    cc: Dict[str, dict] = {}
+
+    def eqshare(a, b, tick, key="time"):
+        m = a.merge(b, on=key, suffixes=("_a", "_b"))
+        if not len(m):
+            return {"overlap": 0}
+        tol = (tick or 1e-9) / 2
+        e = (np.abs(m[["open_a", "high_a", "low_a", "close_a"]].to_numpy()
+                    - m[["open_b", "high_b", "low_b", "close_b"]].to_numpy()) <= tol).all(axis=1)
+        return {"overlap_bars": int(len(m)), "share_ohlc_equal": round(float(e.mean()), 4),
+                "share_close_equal": round(float(np.mean(np.abs(m.close_a - m.close_b) <= tol)), 4),
+                "median_abs_close_diff_ticks": round(float(np.median(np.abs(m.close_a - m.close_b)) / (tick or 1)), 3),
+                "volume_ratio_median": round(float(np.nanmedian(m.volume_a / m.volume_b.replace(0, np.nan))), 4)}
+    # second source vs CME repo (same vendor?)
+    for sk, cme in (("MES_SK", "MES"), ("MGC_SK", "MGC"), ("SIL_SK", "SIL"), ("MNQ_SK", "MNQ")):
+        a, b = _read_out(sk, "1m", out), _read_out(cme, "1m", out)
+        if a is not None and b is not None:
+            r = eqshare(a, b, INSTR[cme]["tick"])
+            # daily volume after the CME file's last thin-free day (does the second source follow another contract?)
+            fa = session_frame(a.time.to_numpy(), "CME_GLOBEX")["tday"]
+            fb = session_frame(b.time.to_numpy(), "CME_GLOBEX")["tday"]
+            va = a.volume.groupby(fa.to_numpy()).sum()
+            vb = b.volume.groupby(fb.to_numpy()).sum()
+            j = pd.concat({"second_source": va, "cme_repo": vb}, axis=1).dropna()
+            r["daily_volume_last_10_common_tdays"] = {str(k.date()): [int(x), int(y)] for k, (x, y) in
+                                                      j.tail(10).iterrows()}
+            cc[f"{sk}_vs_{cme}"] = r
+    # same underlying, different contract size (symbol-change support)
+    for big, small in SAME_UNDERLYING:
+        a, b = _read_out(big, "1m", out), _read_out(small, "1m", out)
+        if a is None or b is None:
+            continue
+        cc[f"{big}_vs_{small}_1m"] = eqshare(a, b, max(INSTR[big]["tick"], INSTR[small]["tick"]))
+    # BTC 1h rebuilt from Bitstamp 1m vs the study's btc_1h.csv
+    p = os.path.join(raw, "study_cache", "classic_tools", "btc_1h.csv")
+    b1 = _read_out("BTC", "1h", out)
+    if os.path.exists(p) and b1 is not None:
+        s = pd.read_csv(p)
+        s = pd.DataFrame({"time": _ms(pd.to_datetime(s.datetime)), "open": s.open, "high": s.high, "low": s.low,
+                          "close": s.close, "volume": s.volume})
+        cc["BTC_1h_vs_study_btc_1h"] = eqshare(b1, s, 0.01)
+    # 1-second ('tick') files aggregated to 1m vs the vendor 1m (bar-label check)
+    for sym in ("6E", "MBT"):
+        try:
+            tp = _glob1(os.path.join(raw, "study_cache", "smt_ticks", f"{sym}_tick_*.csv"))
+        except FileNotFoundError:
+            continue
+        tk = pd.read_csv(tp)
+        tkd = _std(pd.DataFrame({"time": _ms(pd.to_datetime(tk.datetime, format="ISO8601")), "open": tk.open,
+                                 "high": tk.high, "low": tk.low, "close": tk.close, "volume": tk.volume}))
+        agg = resample(tkd, "1m", "CRYPTO_24x7", anchor="clock")
+        v1 = _read_out(sym, "1m", out)
+        if v1 is not None:
+            r = eqshare(agg, v1, INSTR[sym]["tick"])
+            r["volume_share_equal"] = round(float(np.mean(agg.merge(v1, on="time").pipe(
+                lambda m: m.volume_x == m.volume_y))), 4)
+            agg2 = agg.assign(time=agg.time + MS)      # alternative: labels at bar close
+            r["share_ohlc_equal_if_vendor_labels_were_bar_close"] = eqshare(agg2, v1, INSTR[sym]["tick"]).get(
+                "share_ohlc_equal")
+            cc[f"{sym}_1s_to_1m_vs_vendor_1m"] = r
+    return cc
+
+
+SPEC_TESTS = {1: "Historical testing", 2: "Out-of-sample testing", 3: "Walk-forward testing",
+              4: "Parameter sensitivity", 5: "Different market regimes", 6: "Different volatility conditions",
+              7: "Different sessions", 8: "Different instruments", 9: "Different timeframes", 10: "Bar Replay",
+              11: "Real-time behaviour", 12: "Missing-volume conditions", 13: "Data-gap conditions",
+              14: "Symbol changes", 15: "Session-boundary behaviour"}
+
+
+def _spec_support(rid: str, r: dict) -> dict:
+    """Which spec section 20.1 tests a dataset can support (Y), support partially (P) or cannot (N)."""
+    files = r.get("files", {})
+    intraday = [tf for tf in files if tf in ("1m", "5m", "15m", "1h")]
+    span = 0.0
+    for tf in ("1m", "1h", "1D"):
+        if tf in files and files[tf].get("start") and files[tf].get("end"):
+            span = max(span, (pd.Timestamp(files[tf]["end"]) - pd.Timestamp(files[tf]["start"])).days)
+    has_vol = any(q.get("has_volume") for q in r.get("qc_base", {}).values())
+    s = {}
+    s[1] = "Y"
+    s[2] = "Y" if span >= 365 else ("P" if span >= 60 else "N")
+    s[3] = "Y" if span >= 730 else ("P" if span >= 180 else "N")
+    s[4] = "Y"
+    s[5] = "Y" if span >= 1000 else ("P" if span >= 180 else "N")
+    s[6] = "Y" if span >= 365 else "P"
+    s[7] = "Y" if intraday else "N"
+    s[8] = "P"            # meaningful only across datasets: see the catalog matrix
+    s[9] = "Y" if len(files) >= 4 else ("P" if len(files) >= 2 else "N")
+    s[10] = "N"           # TradingView Bar Replay cannot be reproduced from files; prefix-replay harness only
+    s[11] = "P" if "1m" in files else "N"
+    s[12] = "Y" if not has_vol else "P"
+    s[13] = "Y" if any(q.get("holes", {}).get("count", 0) > 0 for q in r.get("qc_base", {}).values()) else "P"
+    s[14] = "P"
+    s[15] = "Y" if intraday else "N"
+    return {str(k): v for k, v in s.items()}
+
+
+def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dict:
+    path = path or CATALOG_PATH
+    reg = dataset_registry()
+    old = {}
+    if os.path.exists(path):
+        try:
+            with open(path) as f:
+                old = json.load(f).get("datasets", {})
+        except Exception:
+            old = {}
+    cat = {"schema": "apexdata catalog v1",
+           "generated_utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "builder": "apex/validation/python/apexdata.py build",
+           "file_format": "gzip CSV: time (UTC epoch ms of the bar open; 1D = nominal session open), open, high, "
+                          "low, close, volume (NaN when absent). Flags sidecar data/qc/<ID>_<tf>.flags.csv.gz.",
+           "flag_bits": {str(b): nm for b, nm in FLAG_NAMES.items()},
+           "clean_drops": [FLAG_NAMES[b] for b in FLAG_NAMES if CLEAN_DROP & b],
+           "exclusion_rules": {
+               "vendor_1h_offcontract_share_gt": EXCLUDE_VENDOR_1H_OFFCONTRACT_SHARE,
+               "thin_run_at_file_edge": ">= 3 consecutive thin trading days touching the start or end of a file",
+               "derived_files": "built only from base bars that pass clean (futures) / outside excluded windows"},
+           "sessions": {k: {kk: vv for kk, vv in session_spec(k).items() if kk != "key"} for k in SESSIONS},
+           "spec_tests": {str(k): v for k, v in SPEC_TESTS.items()},
+           "cross_checks": cc, "roll_analysis": rolls, "datasets": {}}
+    ids = list(reg) if not results else [i for i in reg if i in results or i in old]
+    for rid in ids:
+        r = results.get(rid)
+        if r is None:
+            cat["datasets"][rid] = old.get(rid, {})
+            continue
+        spec = reg[rid]
+        files = {}
+        for tf, f in r.get("files", {}).items():
+            f = dict(f)
+            f["status"] = "ok"
+            files[tf] = f
+        st = "built" if files else r.get("status", "missing_raw")
+        qb = r.get("qc_base", {})
+
+        def _short(q):
+            keys = ("bars", "start", "end", "span_days", "monotonic_strict", "nan_prices", "nonpositive_prices",
+                    "ohlc_inconsistent", "tick_check", "has_volume", "zero_volume_share", "zero_volume_longest_run_bars",
+                    "out_of_template_bars", "template_check", "off_contract_bars", "off_contract_share",
+                    "inout_single_bars", "inout_single_bars_unflagged", "stale_bars", "off_contract_by_month",
+                    "off_contract_median_volume", "all_bars_median_volume")
+            x = {k: q[k] for k in keys if k in q}
+            if "coverage" in q:
+                x["coverage"] = {k: v for k, v in q["coverage"].items() if k not in ("partial_tdays", "missing_tdays")}
+                x["coverage"]["missing_tdays"] = q["coverage"].get("missing_tdays", [])[:15]
+                x["coverage"]["partial_tdays"] = q["coverage"].get("partial_tdays", [])[:15]
+            if "holes" in q:
+                x["holes"] = q["holes"]
+            if "thin_tdays" in q:
+                x["thin_tdays"] = {"count": q["thin_tdays"]["count"], "runs_ge3": q["thin_tdays"].get("runs_ge3")}
+            if "level_shifts" in q:
+                x["level_shift_count"] = q["level_shifts"]["count"]
+            return x
+        rr = [e for e in rolls.get(rid, {}).get("events", []) if e.get("confirmed")]
+        entry = {k: spec.get(k) for k in ("id", "symbol", "name", "asset_class", "sector", "source", "url", "commit",
+                                          "licence", "session", "tick", "point_value", "adjustment",
+                                          "updater_contract", "note")}
+        entry["session_desc"] = SESSIONS[spec["session"]]["desc"]
+        entry["exchange_tz"] = SESSIONS[spec["session"]]["tz"]
+        entry.update(status=st, files=files, excluded_windows=r.get("excluded_windows", []),
+                     notes=r.get("notes", []), read=r.get("read"), plan=r.get("plan"),
+                     vendor_1h_status=r.get("vendor_1h_status"), vendor_1h_vs_1m=r.get("vendor_1h_vs_1m"),
+                     vendor_alignment_check=r.get("vendor_alignment_check"),
+                     qc={k: _short(v) for k, v in qb.items()},
+                     qc_derived=r.get("qc_derived"),
+                     rolls=sorted(rr, key=lambda e: e["time"]),
+                     roll_candidates_unconfirmed=len([e for e in rolls.get(rid, {}).get("events", [])
+                                                      if not e.get("confirmed")]),
+                     spec_test_support=_spec_support(rid, r))
+        cat["datasets"][rid] = entry
+    with open(path, "w") as f:
+        json.dump(cat, f, indent=1, default=str)
+    _CAT_CACHE.pop("c", None)
+    return cat
 
 
 # ----------------------------------------------------------------------------------------------------------
@@ -1289,7 +1578,19 @@ def main(argv=None):
         summary()
     else:
         only = a.only.split(",") if a.only else None
-        build(only=only, raw=a.raw, out=a.out)
+        results = build(only=only, raw=a.raw, out=a.out)
+        out = a.out or DATA
+        if only:   # merge with previously built results
+            for f in os.listdir(os.path.join(out, "qc")):
+                if f.endswith(".qc.json") and f[:-8] not in results:
+                    with open(os.path.join(out, "qc", f)) as fh:
+                        results[f[:-8]] = json.load(fh)
+        rolls = analyze_rolls(out)
+        cc = cross_checks(a.raw, out)
+        with open(os.path.join(out, "qc", "analysis.json"), "w") as fh:
+            json.dump({"rolls": rolls, "cross_checks": cc}, fh, indent=1, default=str)
+        write_catalog(results, rolls, cc)
+        print("catalog written:", CATALOG_PATH)
 
 
 if __name__ == "__main__":

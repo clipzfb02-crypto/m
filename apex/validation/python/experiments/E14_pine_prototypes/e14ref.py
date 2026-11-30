@@ -119,6 +119,89 @@ def ref_p2(d, h_list=(10, 30, 60), c=33, pooled=False):
     return out
 
 
+# ------------------------------------------------------------------------------------------------ P3
+EDGES = [0.3, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0, 6.0]
+Z = 1.96
+
+
+def bucket(d):
+    if d is None or not math.isfinite(d) or d < EDGES[0] or d >= EDGES[-1]:
+        return -1
+    for i in range(7):
+        if d < EDGES[i + 1]:
+            return i
+    return -1
+
+
+def phi_as(x):
+    """Abramowitz & Stegun 26.2.17, the same approximation as the Pine prototype."""
+    ax = abs(x); t = 1.0 / (1.0 + 0.2316419 * ax)
+    pdf = 0.3989422804014327 * math.exp(-0.5 * ax * ax)
+    poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+    up = 1.0 - pdf * poly
+    return up if x >= 0 else 1.0 - up
+
+
+def prior(d, h):
+    return min(1.0, max(0.0, 2.0 * phi_as(-d / (0.625 * math.sqrt(h)))))
+
+
+def wilson_hw(k, n):
+    return Z * math.sqrt(k * (n - k) / n + Z * Z / 4.0) / (n + Z * Z) if n > 0 else None
+
+
+def ref_p3(d, H=20, L=50, m=50, n_min=150, w_max=0.10, d_min=500):
+    Hh, Ll, C = d["H"], d["L"], d["C"]; N = len(C)
+    a = atr(Hh, Ll, C, 14)
+    up = np.full(N, np.nan); dn = np.full(N, np.nan)
+    for t in range(L, N):                                  # highest(high, L)[1]: bars t-L .. t-1
+        up[t] = Hh[t - L:t].max(); dn[t] = Ll[t - L:t].min()
+    pend = []                                              # [level, side, issued, bucket, p0]
+    nB = [0] * 7; kB = [0] * 7; eB = [0.0] * 7
+    seen = set(); distinct = 0; pmax = 0
+    out = {k: [None] * N for k in ["n%d" % b for b in range(7)] + ["k%d" % b for b in range(7)] + ["e%d" % b for b in range(7)] +
+           ["target bucket", "target d", "target p0", "target p_hat", "target wilson hw", "gate open", "distinct issue bars", "pending", "pending max"]}
+    for t in range(N):
+        ok = math.isfinite(a[t]) and a[t] > 0
+        dUp = (up[t] - C[t]) / a[t] if ok and math.isfinite(up[t]) else None
+        dDn = (C[t] - dn[t]) / a[t] if ok and math.isfinite(dn[t]) else None
+        bU, bD = bucket(dUp), bucket(dDn)
+        # 1) resolve, newest first (the same order as the Pine loop, so the float sums agree)
+        for i in range(len(pend) - 1, -1, -1):
+            lvl, side, iss, b, p0 = pend[i]
+            hit = Hh[t] >= lvl if side == 1 else Ll[t] <= lvl
+            if hit or t >= iss + H:
+                nB[b] += 1; kB[b] += 1 if hit else 0; eB[b] += p0
+                if iss not in seen:
+                    seen.add(iss); distinct += 1
+                del pend[i]
+        seen.discard(t - H)
+        # 2) issue
+        if bU >= 0:
+            pend.append([up[t], 1, t, bU, prior(dUp, H)])
+        if bD >= 0:
+            pend.append([dn[t], -1, t, bD, prior(dDn, H)])
+        pmax = max(pmax, len(pend))
+        # current target
+        upFirst = bU >= 0 and (bD < 0 or dUp <= dDn)
+        tB = bU if upFirst else bD
+        tD = dUp if upFirst else (dDn if bD >= 0 else None)
+        for b in range(7):
+            out["n%d" % b][t] = nB[b]; out["k%d" % b][t] = kB[b]; out["e%d" % b][t] = eB[b]
+        out["target bucket"][t] = tB
+        out["distinct issue bars"][t] = distinct; out["pending"][t] = len(pend); out["pending max"][t] = pmax
+        g = 0
+        if tB >= 0:
+            p0 = prior(tD, H); n_ = nB[tB]; k_ = kB[tB]; e_ = eB[tB]
+            hw = wilson_hw(k_, n_)
+            out["target d"][t] = tD; out["target p0"][t] = p0
+            out["target p_hat"][t] = min(1.0, max(0.0, p0 + (k_ - e_) / (m + n_)))
+            out["target wilson hw"][t] = hw
+            g = 1 if (n_ >= n_min and hw is not None and hw <= w_max and distinct >= d_min) else 0
+        out["gate open"][t] = g
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ comparison
 def compare(ref, pine, tol=1e-9, skip=()):
     rep = {}
