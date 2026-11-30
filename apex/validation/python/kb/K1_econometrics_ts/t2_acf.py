@@ -13,7 +13,7 @@ import sys
 warnings.filterwarnings("ignore")
 # Optional resume mode: python t2_acf.py SYM:tf,SYM:tf ... runs only those series and writes t2_acf_part.txt/csv
 ONLY = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else None
-TAG = "_part" if ONLY else ""
+TAG = ("_part_" + "_".join(sorted(x.replace(":", "") for x in ONLY))) if ONLY else ""
 out = open(f"{K.OUT}/t2_acf{TAG}.txt", "w")
 
 
@@ -136,7 +136,8 @@ P("\nP4 |rho1(r)|<0.05:", (df.rho1.abs() < 0.05).sum(), "of", len(df))
 P("P5 |r| ACF k=1..10 all positive & robust t>2:", (df.abs_pos_sig_1to10 == 10).sum(), "of", len(df))
 P("P6 LB20 rejects:", (df.LB20_p < 0.05).sum(), " robust Q*20 rejects:", (df.Qrob20_p < 0.05).sum())
 f5 = df[df.tf == "5m"]
-P("P6b deseasonalising reduces daily-lag |r| ACF:", (f5.h2_arho288_ds < f5.h2_arho288_raw).sum(), "of", len(f5))
+if len(f5):
+    P("P6b deseasonalising reduces daily-lag |r| ACF:", (f5.h2_arho288_ds < f5.h2_arho288_raw).sum(), "of", len(f5))
 P("P7 OOS R2 <= 0.5% AR:", (df.oosR2_AR <= 0.005).sum(), " ARMA:", (df.oosR2_ARMA <= 0.005).sum(), "of", len(df),
   "; <=0 AR:", (df.oosR2_AR <= 0).sum(), " ARMA:", (df.oosR2_ARMA <= 0).sum())
 out.close()

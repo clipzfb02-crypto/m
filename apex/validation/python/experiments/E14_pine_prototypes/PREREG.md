@@ -200,3 +200,29 @@ Written before any prototype was coded or run. Its SHA-256 is recorded in the re
 
 1. **Percentrank warm-up (P2, P4).** In PineTS 0.13.1 (source `ta/methods/percentrank.ts`, which claims TradingView parity), `ta.percentrank` returns na only while bar_index < length. After that, na window entries count as "not ≤" while the divisor stays `length`, so values are biased low until the window is free of na. E4's `pct_rank` returns na instead. Both prototypes therefore treat the percentrank as valid only when `bar_index >= 500 + 14 − 1` (every value in the 500-bar window has a valid ATR14). This makes the result independent of how na is handled. The Python references apply the same guard.
 2. **PineTS rounds** values to 10 decimals (`Context.precision`). The P2 builtin-vs-mirror check therefore passes at |diff| ≤ 1e-9 (the common float rule) instead of exactly 0, and the report states which one held.
+
+## Addendum B (2026-11-30, resume session; written before any P4/P5/P6 run, after the P1-P3 runs listed in the report)
+
+The first session was stopped by a usage limit after the P1 test and the P2/P3 parity runs. These points fill gaps the main text left open. None of them changes a P1-P3 definition.
+
+1. **P4 details.**
+   - Plots: "P4 pr" (the guarded percentrank), "P4 state", "P4 dwell", "P4 raw", "P4 switches".
+   - Raw state = E4 `classify(raw=True)` with lo = 20, hi = 80: 0 if p < 20, 2 if p > 80, else 1; −1 when p is na.
+   - Live: two windows of 6 replayed bars (4 synthetic ticks + the close update each). One window ends at the data's end; the other ends 3 bars after a Hys-B switch found in the full historical run, so that a switch happens on a replayed bar.
+   - Switch statistics come from the Pine output: switches per 1,000 valid bars, and the mean length of completed runs (the first and the last run are excluded because they are censored). They are descriptive, so no CI.
+2. **P5 details.**
+   - When s is na, r = 0.
+   - The run counter changes on confirmed bars only: run = 1 if r differs from the previous confirmed bar's r (or there is none), else run + 1.
+   - P starts at 0 (NEUTRAL).
+   - Plots: "P5 score", "P5 raw", "P5 run", "P5 state", "P5 changed", "P5 transitions" (cumulative), "P5 labels alive".
+   - Live: windows whose replayed bars contain a P transition: two in BALANCED and two in FAST, each ending 2 bars after a transition found in the full run, plus the data's last 6 bars in BALANCED.
+   - A duplicate is more than one `alert()` event on the same bar across all of that bar's ticks.
+3. **P6 details.**
+   - `ignore_invalid_symbol` is an `input.bool` (default true). Its documented qualifier is "input bool", so the control variant is an input change, not a second file.
+   - Status = 2 when the developing bar is final, else 0. The confirmed tuple is reported separately as "P6 conf ok" (status 1 when cC is not na).
+   - Consistency tolerance: half a tick. It is checked only when the previous period was built from its own first bar.
+   - The "throwing provider" makes `getMarketData` and `getSymbolInfo` throw for every ticker except the chart's.
+   - HTF guard runs: htf = "60" on a 60-minute chart must give "P6 htf enabled" = 0 and na outputs. htf = "240" is also run, as a smoke run.
+   - Informational probe: "P6 htf close" (`time_close(htf)`) against the expected daily close of the CME session.
+4. **Prefix tests for P2-P6:** `repaint_test.mjs --mode prefix --cuts -500,-250,-13` on every plot (P5 with `--alerts`), default inputs. The harness self-test (its known-bad and known-good controls) is run once on the same NQ 1h file, to show that the prefix test can fail on this dataset.
+5. **Static pass for P1-P6** is re-run in this session, for both the validator and the parser, and the full outputs are saved in `out/static/`.

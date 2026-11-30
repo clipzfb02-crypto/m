@@ -1,0 +1,103 @@
+//@version=6
+// APEX research prototype P6: safe higher-timeframe request, provisional vs confirmed, and an optional reference symbol.
+// RESEARCH ONLY, not production code. The definitions are pre-registered in
+// apex/validation/python/experiments/E14_pine_prototypes/PREREG.md (P6 and Addendum B).
+//
+// Confirmed HTF values: ONE tuple request with [1] + lookahead_on. On historical bars this returns the previous,
+// completed HTF bar from the first chart bar of each period; on realtime bars it returns the same values (the
+// documented non-repainting pattern, concepts/repainting.md). Never request a timeframe at or below the chart's.
+// Provisional HTF values: built locally from chart bars since the period began (timeframe.change), so the current,
+// still-forming HTF bar is visible but flagged provisional. They become final (status 2) on the confirmed chart bar
+// whose close equals the HTF bar's close (time_close(htf)).
+// Reference symbol (intermarket): a second tuple request with ignore_invalid_symbol, so a missing or unknown symbol
+// gives na and the script keeps running; its feature weight drops to 0 and the status reads "n/a".
+indicator("APEX proto P6 · safe HTF request", "P6 HTF", overlay = true)
+
+// ----------------------------------------------------------------------------------------------------- inputs
+string htfIn    = input.timeframe("D", "Higher timeframe")
+string refIn    = input.symbol("CME_MINI:ES1!", "Reference symbol")
+bool   ignoreIn = input.bool(true, "Ignore an invalid reference symbol (false = halt; control only)")
+bool   tblOn    = input.bool(true, "Status table")
+string detIn    = input.string("timeframe.change", "New-period detection", options = ["timeframe.change", "HTF time change"], tooltip = "timeframe.change: the pre-registered rule. HTF time change: a new period starts when the confirmed tuple's time[1] changes, so the developing bar uses the same bar boundaries as request.security (added after the 240-minute smoke run; see the E14 report).")
+
+// ----------------------------------------------------------------------------------------------------- guard: never at or below the chart timeframe
+bool   htfOk = timeframe.in_seconds(htfIn) > timeframe.in_seconds()
+string reqTf = htfOk ? htfIn : timeframe.period          // a harmless chart-TF request when disabled; its outputs are discarded
+
+// ----------------------------------------------------------------------------------------------------- confirmed values: one tuple, [1] + lookahead_on
+[sH, sL, sC, sT] = request.security(syminfo.tickerid, reqTf, [high[1], low[1], close[1], time[1]], lookahead = barmerge.lookahead_on)
+float cH = htfOk ? sH : na
+float cL = htfOk ? sL : na
+float cC = htfOk ? sC : na
+int   cT = htfOk ? sT : na
+
+// ----------------------------------------------------------------------------------------------------- provisional (developing) values, local
+bool tfChg  = timeframe.change(htfIn)                     // evaluated on every bar (not inside a lazy `and`)
+bool secChg = not na(cT) and not na(cT[1]) and cT != cT[1] // the request's own HTF bar boundary
+bool newP   = htfOk and (detIn == "HTF time change" ? secChg : tfChg)
+var float dH     = na
+var float dL     = na
+var float dC     = na
+var int   mism   = 0
+var int   checks = 0
+// Consistency: on the first chart bar of a new period, the confirmed tuple must equal the developing values of the
+// previous chart bar (both describe the HTF bar that has just closed). Checked on confirmed bars only, and only when
+// that period was built from its own first bar (dH is non-na only after the first period start).
+bool dValid = not na(dH[1])
+if newP and barstate.isconfirmed and dValid
+    checks += 1
+    float tol = syminfo.mintick / 2
+    if math.abs(cH - dH[1]) > tol or math.abs(cL - dL[1]) > tol or math.abs(cC - dC[1]) > tol
+        mism += 1
+if htfOk
+    if newP
+        dH := high
+        dL := low
+    else if not na(dH)
+        dH := math.max(dH, high)
+        dL := math.min(dL, low)
+    dC := na(dH) ? na : close
+
+// Early-final: on the confirmed chart bar that closes the HTF bar, the developing values are final.
+int  htfClose = time_close(htfIn)
+bool finalNow = htfOk and barstate.isconfirmed and not na(dH) and time_close == htfClose
+// Status of the HTF values in use: 0 = provisional (developing), 1 = confirmed via [1], 2 = developing bar final.
+int  status   = finalNow ? 2 : 0
+int  confOk   = na(cC) ? 0 : 1
+
+// ----------------------------------------------------------------------------------------------------- reference symbol (graceful when unavailable)
+[rC, rT] = request.security(refIn, reqTf, [close[1], time[1]], lookahead = barmerge.lookahead_on, ignore_invalid_symbol = ignoreIn)
+bool  refOk = htfOk and not na(rC)
+float refW  = refOk ? 1.0 : 0.0                           // an intermarket feature weight would be multiplied by this
+
+// ----------------------------------------------------------------------------------------------------- display
+plot(cH, "P6 cH", color = color.new(color.teal, 0), style = plot.style_stepline)
+plot(cL, "P6 cL", color = color.new(color.maroon, 0), style = plot.style_stepline)
+plot(dH, "P6 dH", color = color.new(color.teal, 70), style = plot.style_stepline)
+plot(dL, "P6 dL", color = color.new(color.maroon, 70), style = plot.style_stepline)
+var table tb = na
+if tblOn and barstate.islast
+    if na(tb)
+        tb := table.new(position.top_right, 2, 2, bgcolor = color.new(color.black, 20))
+    table.cell(tb, 0, 0, "HTF " + htfIn, text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 0, not htfOk ? "disabled (≤ chart TF)" : status == 2 ? "final" : "provisional", text_color = color.white, text_size = size.small)
+    table.cell(tb, 0, 1, refIn, text_color = color.white, text_size = size.small)
+    table.cell(tb, 1, 1, refOk ? str.tostring(rC, format.mintick) : "n/a (weight 0)", text_color = refOk ? color.white : color.gray, text_size = size.small)
+
+// ----------------------------------------------------------------------------------------------------- debug series (Data Window only)
+plot(cC,       "P6 cC",          display = display.data_window)
+plot(cT,       "P6 cT",          display = display.data_window)
+plot(dC,       "P6 dC",          display = display.data_window)
+plot(status,   "P6 status",      display = display.data_window)
+plot(confOk,   "P6 conf ok",     display = display.data_window)
+plot(newP ? 1 : 0, "P6 newP",    display = display.data_window)
+plot(dValid ? 1 : 0, "P6 dValid", display = display.data_window)
+plot(checks,   "P6 checks",      display = display.data_window)
+plot(mism,     "P6 mism",        display = display.data_window)
+plot(rC,       "P6 refC",        display = display.data_window)
+plot(rT,       "P6 refT",        display = display.data_window)
+plot(refOk ? 1 : 0, "P6 refOk",  display = display.data_window)
+plot(refW,     "P6 refW",        display = display.data_window)
+plot(htfOk ? 1 : 0, "P6 htf enabled", display = display.data_window)
+plot(htfClose, "P6 htf close",   display = display.data_window)
+plot(time_close, "P6 bar close", display = display.data_window)

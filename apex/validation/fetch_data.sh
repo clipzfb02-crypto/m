@@ -89,6 +89,7 @@ done
 for f in g1 g5 g6; do copy_if "$STUDY/x1_pos_data/spx/$f.csv" "$SC/x1_pos_data/spx/"; done
 copy_if "$STUDY/x1_pos_data/crypto/VivekWar_Crypto-Funding-Rate-Arbitrage.csv" "$SC/x1_pos_data/crypto/"
 copy_if "$STUDY/x1_pos_data/cot/23bde3_cot.csv" "$SC/x1_pos_data/cot/"
+copy_if "$STUDY/x1_pos_data/cot/ac7255_cot.csv" "$SC/x1_pos_data/cot/"
 copy_if "$STUDY/classic_tools/btc_1h.csv" "$SC/classic_tools/"
 # 1-second files already fetched by the study (6B, 6E, M6B, M6E, MBT, MET), used only for the bar-label check.
 if [ -d "$STUDY/smt_data/cme" ]; then

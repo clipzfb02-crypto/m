@@ -10,4 +10,13 @@ nice -n 10 $PY unc.py 1h 15m 5m > out/unc_stdout.txt
 nice -n 10 $PY expiry_hetero.py 1h 15m 5m > out/expiry_hetero_stdout.txt
 nice -n 10 $PY expiry_tod.py 1h 15m 5m > out/expiry_tod_stdout.txt
 nice -n 10 $PY summarize.py 1h 15m 5m > out/summary_stdout.txt
+# report tables, A.8 flags, and the 2026-11-30 exploratory checks / verification (Part C: C0, C9-C11)
+nice -n 10 $PY flags.py > out/flags.txt
+nice -n 10 $PY report_tables.py > out/report_tables_stdout.txt
+nice -n 10 $PY explore_K.py > out/explore_K_stdout.txt
+nice -n 10 $PY explore_fail.py > out/explore_fail_stdout.txt
+nice -n 10 $PY explore_Mmatched.py > out/explore_Mmatched_stdout.txt
+nice -n 10 $PY verify_independent.py ES 1h > out/verify_ES_1h.txt
+nice -n 10 $PY verify_independent.py ES 5m > out/verify_ES_5m.txt
+nice -n 10 $PY verify_numbers.py > out/verify_numbers.txt
 echo PIPELINE_DONE >> out/analyze_stdout.txt

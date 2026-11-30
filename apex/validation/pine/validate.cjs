@@ -17,6 +17,8 @@
 //                alert(), calc_on_every_tick, ...): Phase 6 must mark their realtime tests NOT RUN or approximate.
 //   APX5 info    constructs on the PineTS 0.13.1 runtime-parity register (probed divergences from documented
 //                TradingView semantics): PineTS results that depend on them must be triaged, not trusted.
+//   APX6 warning a plot/plotshape/bgcolor/... displayed with a negative offset: the value is shown before the bar
+//                that computed it (back-dating a pivot or signal).
 // Lints are heuristics: they can miss cases and can raise false positives. Suppress one on a line with
 // `// apex-ignore: APX2` (or `// apex-ignore` for all). Validator findings use the validator's `// pine-ignore`.
 //
@@ -201,6 +203,19 @@ function collectUserFuncs(lines) {
   return fns;
 }
 
+// APX6: plot-family call displayed with a negative offset (back-dating)
+function lintNegOffset(lines, raw) {
+  const findings = [];
+  for (const { text, line } of logicalLines(lines)) {
+    if (!/\b(plot|plotshape|plotchar|plotarrow|plotcandle|plotbar|bgcolor|barcolor|fill)\s*\(/.test(text)) continue;
+    const m = /\boffset\s*=\s*-\s*([\w.]+)/.exec(text);
+    if (m && !suppressed(raw[line], 'APX6')) {
+      findings.push({ id: 'APX6', severity: 1, line: line + 1, column: m.index + 1, message: `plot displayed with offset = -${m[1]}: the value appears ${m[1]} bar(s) before the bar that computed it. Historically it looks early; live it appears late (back-dating, APEX-inf spec §26). PineTS stores the offset as a display option only, so run repaint_test.mjs with its default display-offset comparison.` });
+    }
+  }
+  return findings;
+}
+
 // APX4 / APX5: informational inventories
 const OFFLINE_UNTESTABLE = [
   [/\bvarip\b/, 'varip (intrabar persistence: only differs from var on realtime ticks)'],
@@ -239,6 +254,7 @@ function runLints(src) {
     ...lintGlobalReassign(lines, raw),
     ...lintLazy(lines, raw),
     ...lintLookahead(lines, raw, fns),
+    ...lintNegOffset(lines, raw),
     ...inventory(lines, raw, OFFLINE_UNTESTABLE, 'APX4'),
     ...inventory(lines, raw, PINETS_PARITY, 'APX5'),
   ].sort((a, b) => a.line - b.line);

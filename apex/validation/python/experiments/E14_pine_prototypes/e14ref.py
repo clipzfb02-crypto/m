@@ -202,6 +202,55 @@ def ref_p3(d, H=20, L=50, m=50, n_min=150, w_max=0.10, d_min=500):
     return out
 
 
+# ------------------------------------------------------------------------------------------------ P4
+def ref_p4(d, pr_len=500, atr_len=14, c_in=15, c_out=35, e_in=85, e_out=65, dwell=10, raw_lo=20, raw_hi=80):
+    """State and raw state from E4's own classify() (imported, not re-implemented); the dwell counter and the switch
+    count are re-derived here from the PREREG text because classify() does not return them."""
+    sys.path.insert(0, os.path.join(HERE, "..", "E4_regime_calibration"))
+    from e4lib import classify
+    H, L, C = d["H"], d["L"], d["C"]; N = len(C)
+    a = atr(H, L, C, atr_len)
+    p = percentrank_guarded(a, pr_len, atr_len)
+    st = classify(p, c_in, c_out, e_in, e_out, dwell, raw=False)
+    raw = classify(p, raw_lo, raw_lo, raw_hi, raw_hi, 0, raw=True)
+    # counter and switches, PREREG P4 text (independent of classify's internals)
+    dw = [0] * N; sw = [0] * N; cur_dw = 0; n_sw = 0; prev = -1
+    for t in range(N):
+        if np.isfinite(p[t]):
+            if prev == -1:
+                cur_dw = 0
+            elif st[t] != prev:
+                cur_dw = 0; n_sw += 1
+            else:
+                cur_dw += 1
+        dw[t] = cur_dw; sw[t] = n_sw; prev = st[t]
+    return {"P4 pr": [None if not np.isfinite(v) else float(v) for v in p], "P4 state": [int(v) for v in st],
+            "P4 raw": [int(v) for v in raw], "P4 dwell": dw, "P4 switches": sw}
+
+
+# ------------------------------------------------------------------------------------------------ P5
+def ref_p5(d, mode="BALANCED"):
+    thr_n, thr_s, K = (0.5, 1.5, 1) if mode == "FAST" else (1.0, 2.0, 3)
+    H, L, C = d["H"], d["L"], d["C"]; N = len(C)
+    e = ema(C, 20); a = atr(H, L, C, 14)
+    out = {k: [None] * N for k in ["P5 score", "P5 raw", "P5 run", "P5 state", "P5 changed", "P5 transitions"]}
+    r_prev = None; run = 0; P = 0; ntr = 0
+    for t in range(N):
+        s = (C[t] - e[t]) / a[t] if (np.isfinite(e[t]) and np.isfinite(a[t]) and a[t] > 0) else None
+        if s is None:
+            r = 0
+        else:
+            r = 2 if s >= thr_s else (1 if s >= thr_n else (-2 if s <= -thr_s else (-1 if s <= -thr_n else 0)))
+        run = 1 if (r_prev is None or r != r_prev) else run + 1
+        r_prev = r
+        chg = 0
+        if run >= K and r != P:
+            P = r; chg = 1; ntr += 1
+        out["P5 score"][t] = s; out["P5 raw"][t] = r; out["P5 run"][t] = run; out["P5 state"][t] = P
+        out["P5 changed"][t] = chg; out["P5 transitions"][t] = ntr
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ comparison
 def compare(ref, pine, tol=1e-9, skip=()):
     rep = {}

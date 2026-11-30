@@ -4,10 +4,12 @@ APEX ∞ knowledge base, folder 16. Role: R5 econometrician / time-series analys
 Governing spec: `dev-notes/brief/APEX_INFINITY_SPEC.md`, Part V §8.6 (regression) with §8.3 (normalisation without
 leakage), §8.4 and Part XX (validation). Companion document: `17_TIME_SERIES/TIME_SERIES.md` (stationarity, ACF,
 ARMA, GARCH/EWMA, Kalman, breaks, Markov switching, seasonality).
-Written 2026-11-28. Every number tagged **[K1-Tn]** was computed in this session by the code in
+Written 2026-11-28; completed 2026-11-30 (resumed attempt: the unit-root/spurious-regression/cointegration block T1 was
+re-run to completion and filled in; the other numbers were re-checked against the saved outputs). Every number tagged
+**[K1-Tn]** was computed by the code in
 `apex/validation/python/kb/K1_econometrics_ts/` (outputs in its `out/` folder). Predictions were pre-registered in
 `PREREG.md` (SHA-256 `d298efd3c93b2dca1e33ed371794f7a33d9ba43c23244f16730b15878b1c1e8e`, stored in `out/prereg.sha256`
-at 06:18 UTC, before any result; the hash was re-verified at 20:38 UTC). **[atlas 11]** = `apex/MARKET_KNOWLEDGE_BASE/
+at 06:18 UTC, before any result; the hash was re-verified on 2026-11-28 20:38 UTC and 2026-11-30 09:43 UTC, unchanged). **[atlas 11]** = `apex/MARKET_KNOWLEDGE_BASE/
 11_statistical_mathematics.md`; **[E1]**, **[E3]**, **[E4]**, **[E5]**, **[E9]**, **[E15]** = reports in
 `apex/research/experiments/`; **[study:x]** = DOL research study report `x.final.md`.
 
@@ -34,8 +36,8 @@ return in units of the EWMA σ at t):
 | 4 | Do the classical diagnostics fire on these regressions? | All of them: Breusch-Pagan and White p < 1e-10 on 6/6; Durbin-Watson 0.166-0.175 (theory for 12-bar overlapping sums: 2/12 = 0.167); Ljung-Box(12) p ≈ 0; VIF of the trend trio 8.6-24.4 (max > 10 on 6/6). | [K1-T8, T0] |
 | 5 | Does HAC inference change conclusions? | Yes. Coefficients with \|t\| > 2: 0-8 per series with classical SEs vs 0-4 with Newey-West(12) SEs (fewer on 5/6, tie on 1). | [K1-T8] |
 | 6 | Are collinear trend features stable? | No. Fitting the same OLS on the two halves of the training block flips the sign of 1-3 of the 3 trend-slope coefficients on every series and of 4-10 of 14 coefficients overall (exploratory). | [K1-T8] |
-| 7 | Does regressing one random walk on another produce nonsense? | ⟦T1b⟧ | [K1-T1b, T0b] |
-| 8 | Are the equity-index futures cointegrated? | ⟦COINT⟧ | [K1-T1] |
+| 7 | Does regressing one random walk on another produce nonsense? | Yes. Two independent Gaussian random walks (n = 1,000, 2,000 simulations): \|t\| > 1.96 in 92.6 % of level regressions (median \|t\| 13.7, median R² 0.16, median DW 0.015), 5.0 % in first differences. Newey-West(12) SEs still reject in 75.8 %. The median \|t\| grows like √T (0.46-0.48·√T for T = 100 to 10,000). | [K1-T1b, T0b] |
+| 8 | Are the equity-index futures cointegrated? | Not demonstrably. Engle-Granger on 1h log prices does not reject "no cointegration" at 5 % for NQ~ES, YM~ES or RTY~ES in the full year or in either half (p 0.08-0.71), although the level regressions show R² 0.43-0.99 with Durbin-Watson 0.003-0.017, the spurious-regression signature. Level betas move 11-71 % between halves (YM~ES 0.68 → 1.17); return betas move 1-11 % (YM~ES 0.857 → 0.850; HAC t 38-90). | [K1-T1] |
 | 9 | Is the volatility-forecast skill real once tested properly? | Yes, and it is the one positive econometric result in this folder pair: see TIME_SERIES §5 (Diebold-Mariano with HAC, QLIKE). | [K1-T3] |
 
 **Formulas verified numerically in this session** [K1-T0b, T0c]: OLS normal equations (2e-16), ridge closed form and SVD
@@ -300,7 +302,7 @@ one-bar return is independent. A regression on such targets sees n rows but only
 - **Effective sample size:** n_eff ≈ n/H for overlapping targets; E5 measured design effects of 4-28 for first-passage
   hit rates on NQ/ES 1h [E5]. A Wilson or iid CI on such rates is too narrow by √(design effect).
 - **HAC is necessary, not sufficient:** it fixes variance estimation for stationary dependence. It does not fix
-  non-stationarity (spurious regression: NW SEs still reject ⟦T1b_hac⟧ of the time, §10) or specification search.
+  non-stationarity (spurious regression: NW(12) SEs still reject 75.8 % of the time, §10) or specification search.
 
 ### E. Data
 Residual series; the horizon H.
@@ -544,7 +546,7 @@ rows the effective n is ~200, so this AUC is within noise — not tested formall
 Cross-reference (where logistic regression does work): E3's OOS-checked touch model (log distance, its square,
 ln(ATR14/ATR100)) and E4's empirical first-passage surface. E15's prior (from study:calib_ml, as quoted in E15 §A0)
 is that no online learner beat the distance-matched touch baseline on clean data (best −0.06 … +0.15 % log loss); E15's
-own results were not yet available.
+own results section was still empty when this document was completed (2026-11-30).
 
 ### H. Failure
 - Probabilities from a direction logistic look "calibrated" near 0.5 because they never leave 0.5: calibration without
@@ -674,7 +676,43 @@ level regressions between symbols via `request.security` are feasible but meanin
 betas and correlations (`ta.correlation` on returns) are the valid form [DOC: reference/ta.md, opened].
 
 ### G. Reliability — results [K1-T1, T1b]
-⟦T1RESULTS⟧
+**Spurious regression (simulation, [K1-T1b] in `t1_unitroot.py`; growth rate from [K1-T0b]).** Independent Gaussian
+random walks y, x, n = 1,000, 2,000 pairs, OLS y on (1, x):
+
+| Regression | share \|t\| > 1.96 (nominal 5 %) | median \|t\| | median R² | median DW |
+|---|---|---|---|---|
+| levels, classical SE | **92.6 %** | 13.69 | 0.158 | 0.015 |
+| levels, Newey-West(12) SE (500 pairs) | **75.8 %** | — | — | — |
+| first differences, classical SE | 5.0 % | — | — | — |
+
+Median |t| = 4.59, 14.65, 48.30 at T = 100, 1,000, 10,000 (|t|/√T = 0.46-0.48) [K1-T0b]: more data makes the nonsense more
+"significant", not less. P(T1b) passes (> 50 % in levels, ≈ 5 % in differences).
+
+**Engle-Granger on equity-index futures (real data, 1h log closes on common timestamps; exploratory, no prediction).**
+
+| Pair (y ~ x) | sample | n | EG stat | EG p | levels β | levels R² | levels DW | returns β (HAC(24) t) | returns R² |
+|---|---|---|---|---|---|---|---|---|---|
+| NQ ~ ES | full | 6,270 | −3.02 | 0.107 | 1.237 | 0.988 | 0.0057 | 1.183 (86.9) | 0.935 |
+| NQ ~ ES | half 1 | 3,135 | −3.15 | 0.079 | 1.281 | 0.993 | 0.0129 | 1.151 (89.9) | 0.942 |
+| NQ ~ ES | half 2 | 3,135 | −1.87 | 0.594 | 1.088 | 0.761 | 0.0048 | 1.247 (75.3) | 0.925 |
+| YM ~ ES | full | 6,270 | −2.56 | 0.253 | 0.808 | 0.950 | 0.0054 | 0.855 (82.6) | 0.803 |
+| YM ~ ES | half 1 | 3,135 | −3.00 | 0.110 | 0.684 | 0.962 | 0.0171 | 0.857 (71.7) | 0.812 |
+| YM ~ ES | half 2 | 3,135 | −2.39 | 0.331 | 1.171 | 0.763 | 0.0083 | 0.850 (44.6) | 0.785 |
+| RTY ~ ES | full | 6,270 | −2.55 | 0.259 | 1.278 | 0.940 | 0.0051 | 1.224 (51.3) | 0.745 |
+| RTY ~ ES | half 1 | 3,135 | −3.13 | 0.083 | 1.103 | 0.962 | 0.0159 | 1.180 (37.9) | 0.744 |
+| RTY ~ ES | half 2 | 3,135 | −1.62 | 0.714 | 1.224 | 0.427 | 0.0034 | 1.310 (40.4) | 0.751 |
+
+Reading:
+- **No cointegration is demonstrated** in any of the 9 pair × sample tests at 5 % (p 0.08-0.71). The first halves come
+  closest (p 0.08-0.11), the second halves are far away (p 0.33-0.71): an index "spread" that looked tight for six months
+  stopped mean-reverting in the next six. One year is short for an EG test (low power, H below), so this is "not
+  demonstrated", not "proved absent".
+- **The level regressions look excellent and mean nothing:** R² up to 0.99 with DW ≈ 0.005 is exactly the simulated
+  spurious-regression pattern above. Level betas move 11-71 % between halves (YM ~ ES 0.68 → 1.17).
+- **The return regressions are the valid object:** betas 0.85-1.31 with HAC t 38-90 and R² 0.74-0.94, and they move
+  1-11 % between halves (YM ~ ES 0.857 → 0.850; NQ ~ ES 1.15 → 1.25; RTY ~ ES 1.18 → 1.31). The NQ and RTY changes are
+  economically meaningful (a 10 % hedge-ratio drift in six months), so even return betas need a rolling or EWMA estimate,
+  not a constant.
 
 ### H. Failure
 - Level-on-level regressions or "spreads" between indices treated as mean-reverting without a cointegration test.
@@ -745,7 +783,7 @@ tested library versions for Phase 6.
 ### G. Reliability — every OOS comparison in this folder pair
 | Forecast family | Benchmark | Result | Source |
 |---|---|---|---|
-| AR(p), ARMA(1,1) mean | zero | OOS R² −1.5 % to 0.0 % on 7/7 series completed in run 1 (remaining 5m series: TIME_SERIES §4) | [K1-T2] |
+| AR(p), ARMA(1,1) mean | zero | OOS R² −1.47 % to −0.01 % on 12/12 series (6 1h + 6 5m); AR(p) significantly worse than zero (DM t > 2) on 6/12 | [K1-T2] |
 | Kalman / rolling-OLS / baseline drift | random walk | 0/12 beat by ≥ 1 % at H = 1, 12, 60 | [K1-T4] |
 | OLS/Huber/ridge/lasso/EN/WLS mean | zero | ≤ +0.12 %, 39/42 cells negative | [K1-T8] |
 | Logistic direction | base rate | worse on 6/6 | [K1-T8] |
@@ -781,7 +819,7 @@ Goyal (2008) [search-verified]; Patton (2011) [atlas-verified]; atlas 11 §3.20,
 | Overlapping targets | DW ≈ 2/H, inflated t | DW 0.166-0.175 at H = 12; classical \|t\|>2 counts up to 8 vs HAC 4 | HAC lag ≥ H − 1; purge ≥ H |
 | Heteroskedasticity | BP/White reject; raw-return fits dominated by volatile bars | BP/White p < 1e-10 on 6/6; raw-target OLS worse than σ-scaled on 5/6 | σ-scaling; robust SEs |
 | Collinearity | VIF > 10, sign flips | trend-trio VIF up to 24.4; 1-3 sign flips of 3 between training halves | one feature per family (M15) |
-| Non-stationary regressors | spurious t, R², DW → 0 | ⟦T1b_short⟧ | returns, not levels |
+| Non-stationary regressors | spurious t, R², DW → 0 | independent random walks: \|t\| > 1.96 in 92.6 % (NW-HAC 75.8 %); index-futures levels: R² 0.43-0.99, DW ≤ 0.017, EG never rejects | returns, not levels |
 | No signal | OOS R² < 0, CV picks the null model | 39/42 cells negative; lasso/EN keep 0 features on 5/6 | EC-V1 gate; zero drift |
 | Calibration without resolution | probabilities near 0.5, worse log loss | logistic gain −0.0009 to −0.021 nats | "Draw Score" until calibrated (E3/E4) |
 | Distribution shift | coverage breaks | CL τ = 0.9 coverage 0.745; lower-tail QR gains smaller than upper | live coverage self-check (E1) |
@@ -818,8 +856,8 @@ Goyal (2008) [search-verified]; Patton (2011) [atlas-verified]; atlas 11 §3.20,
 
 | ID | Prediction (abridged) | Result | Verdict |
 |---|---|---|---|
-| T1b | Spurious regression: share \|t\| > 1.96 > 50 % in levels, ≈ 5 % in differences | ⟦T1b_score⟧ | ⟦T1b_verdict⟧ |
-| T1-coint | Engle-Granger on NQ~ES, YM~ES, RTY~ES (exploratory, no prediction) | ⟦COINT_short⟧ | exploratory |
+| T1b | Spurious regression: share \|t\| > 1.96 > 50 % in levels, ≈ 5 % in differences | levels 92.6 % (> 50 %); differences 5.0 % | **pass** |
+| T1-coint | Engle-Granger on NQ~ES, YM~ES, RTY~ES (exploratory, no prediction) | no EG rejection at 5 % in 9/9 pair × sample tests (p 0.08-0.71); levels R² 0.43-0.99 with DW ≤ 0.017 | exploratory |
 | P19 | Every mean model OOS R² ≤ 0.5 % on ≥ 5/6 | max +0.12 %; 6/6 | **pass** |
 | P20 | Logistic OOS gain < 0.002 nats on ≥ 5/6; AUC in [0.47, 0.54] | gain < 0.002 on 6/6 (all negative); AUC in range 5/6 (RTY 0.543) | **pass** (AUC part 5/6, as allowed by "≥ 5/6" reading of the family) |
 | P21 | QR gain ≥ 5 % at τ = 0.1 and 0.9 on ≥ 5/6; < 1 % at τ = 0.5 | tails 2/6 (τ = 0.9 alone: 6/6; τ = 0.1 alone: 2/6); median 6/6 | **fail** (tails), pass (median) |
@@ -845,6 +883,12 @@ literally above: 5/6 in range. No threshold was changed.
 5. **Phillips (1986)** bibliographic record not verified (web search did not return it).
 6. **NQ 5m long sample** (2022-2025, used by E2/E3/E15) was not used here; repeating T8 on it would test whether three
    years change any conclusion.
+7. **Return betas drift.** Between the two halves of the year, the 1h return beta of NQ on ES moved 1.15 → 1.25 and of
+   RTY on ES 1.18 → 1.31 (§10 G). M14 therefore needs a rolling or EWMA beta; which window minimises out-of-sample
+   hedge error was not tested here.
+8. **Cointegration power.** One year of 1h data gives Engle-Granger little power (first halves p 0.08-0.11). A
+   multi-year test (or Johansen on the three indices) is needed before "not cointegrated" is stated as a finding rather
+   than "not demonstrated".
 
 ---
 

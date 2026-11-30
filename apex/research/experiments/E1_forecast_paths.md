@@ -118,6 +118,7 @@ An earlier attempt was interrupted by a usage limit. It left section 1, `e1_run.
 
       It also has 20 low-volume off-contract bars, on 2025-06-19/20 and 09-01. All of these fall in training or WF-dev, before the CL holdout starts on 2026-01-08.
     - **[R10 addition]** At the index calendar spread (0.4-1.3%), the 1h files of NQ, ES, YM and RTY contain off-contract bars that the 1.5% rule cannot see. These are thin deferred-contract segments or interleaving around the June and September 2025 rolls: 90 / 14 / 62 / 42 bars. The YM and RTY 1-minute files have 3 and 7 such prints on 2026-03-15 to 03-18, inside the 5m holdout. See the R10 section.
+      - **[R10, third pass]** The data lab's independent off-contract rule finds more of these prints in the 5m holdout: YM 5 (3 on 03-16/18 and 2 on 04-02) and RTY 16 (13 on 03-15 to 03-18 and 3 on 04-02/03). Rerunning the CME 5m pool on the data lab's cleaned bars changes no conclusion (R.6).
   - **Feature truncation test.** Features computed on `data[:N]` equal the full-data features at every bar < N. Tested on NQ 1h (N = 3001), NQ 5m (N = 7777) and BTC 1h (N = 20011). Features checked: ATR, momentum, OLS slopes and line end, structure bias, volatility tercile, target level and distance bucket, squared returns and clock position. No mismatches.
   - **Fit truncation test.** Every walk-forward parameter fitted at refit T is identical whether the data ends at bar T or at the full length. Tested on NQ 1h (T = 2750) and ES 5m (T = 6000). Parameters checked: a2 μ; c b and half-life; d κ and ℓ; the e state means; the f reach rates and median hit times; and the training hit times.
 - **Code-review findings** (disclosed in section 9; none changes a conclusion):
@@ -265,6 +266,8 @@ At H = 20, every cell on CME 5m and BTC is 1.00 / 1.00.
     | a2 | −0.034 [−0.061, −0.009] |
     | e | −0.025 [−0.050, −0.002] |
 
+  - **[R10, third pass]** The list above is CME 1h only. At H = 60, c on BTC is also significantly worse than always-up: −0.032 [−0.062, −0.001]. Over all horizons, 28 of the 99 holdout cells are significantly worse than always-up (CME 1h 9, BTC 19, CME 5m 0), and none is better. On BTC at H = 20 and 120 almost every method trails always-up, because BTC rose over the 2020-2025 holdout.
+
 - **Per-symbol non-overlapping Wilson intervals with a lower bound above 50%** (only 2 cells out of all methods × symbols at H = 60):
   - CME 1h, method c, YM: 0.744 [0.589, 0.854], n = 39.
   - BTC, method e: 0.540 [0.501, 0.579], n = 633. It does not beat always-up: −0.004 [−0.011, 0.005].
@@ -296,6 +299,7 @@ Of 99 trials, 38 have a positive mean. Three have a CI lower bound above 0; abou
 
 - **[R10 note]** The count of trials with a CI above 0 is Monte Carlo-sensitive. The bootstrap draws from one shared RNG stream, so the count depends on the seed and on the call order. Rerunning the economic bootstrap with five seeds gives 2, 3, 4, 4 and 4 such trials, always among CME 1h c at H = 60, BTC a2 at H = 60 and 120, and BTC e at H = 60 and 120. The DSR does not use the bootstrap and is unchanged.
 - **The maximum DSR is 0.555, far below 0.95.** None survives deflation for 33 trials per pool.
+  - **[R10, third pass]** The DSR is computed on weekly returns, so its sample is the number of holdout weeks: 7 per trial on CME 5m, 20-22 on CME 1h and 225-227 on BTC. On CME 5m it rests on 7 observations and says little either way. The conclusion does not depend on it, since no trial's bootstrap CI or DSR comes close to a pass.
 - The CME 1h c result rests on 39 trades per symbol over five months. Its MAE ratio is not significant (p = 0.28), and its WF-dev direction was below always-up.
 - The BTC a2 result is long-the-historical-drift, which is buy-and-hold in a 2020-2025 bull market.
 
@@ -318,7 +322,7 @@ Each cell shows the coverage of [q10, q90] at k = 20 / 60 / 120 (nominal 0.80) �
 | scheme | passes on | notes |
 |---|---|---|
 | U3 | CME 5m, CME 1h | Fails BTC: k = 120 coverage 0.744. |
-| U2 | CME 5m, BTC | Fails CME 1h: k = 20 coverage 0.746, tercile spread 11.8 pp. |
+| U2 | CME 5m, BTC | Fails CME 1h: k = 20 coverage 0.746, worst tercile deviation 11.8 pp (high-volatility tercile at k = 20: 0.682). **[R10, third pass: this note said "tercile spread 11.8 pp"; 11.8 pp is the worst tercile's distance from 80%, not a spread.]** |
 | U4 | BTC only | Over-covers CME by up to 8 pp (0.83-0.88 everywhere except CME 1h k = 20, which is 0.805). Fat tails make ±1.28σ wider than the empirical 80%. |
 | U0, U1 | none | Every pool fails on terciles: the worst tercile deviation for the RW centre is 11.5-17.5 pp. |
 
@@ -441,7 +445,7 @@ Each cell gives the range of pooled holdout coverage across the pools where that
    - Band at k = C_t + ATR14_t × quantile_{10,50,90}(z_k | the current tercile).
    - Default window per tercile: W_g = 33·H realized origins (1,980 for H = 60). Implement it with a ring buffer and `array.percentile_linear_interpolation`, evaluated on the last bar only.
    - For a continuous cone, use anchors at, say, k ∈ {H/6, H/3, H/2, 2H/3, 5H/6, H} and interpolate linearly in √k between them. **This interpolation was NOT RUN, so it needs a check.**
-   - Fallback when per-tercile history is too short: U0 (unconditional, W = 33·H), labelled "not regime-adjusted". At W = 2000 its coverage is 2-18 pp too low in the low-volatility tercile and 4-9 pp too high in the high-volatility tercile.
+   - Fallback when per-tercile history is too short: U0 (unconditional, W = 33·H), labelled "not regime-adjusted". At W = 2000 its coverage is 2-18 pp too low in the low-volatility tercile and 3.5-9 pp too high in the high-volatility tercile, over all pools and k ∈ {20, 60, 120}. **[R10, third pass: the high-tercile range read "4-9 pp"; the smallest value is 3.5 pp, and the low-tercile range is 1.9-17.5 pp.]**
    - Do not use Gaussian ±1.28σ or plain ATR·√k bands as the default (U4 and U1 fail, see 8.1). The time-of-day clock (U2) is an optional future refinement only. It fails on CME 1h and needs a learned slot table.
 5. **Minimum sample before bands are shown: count independent horizons, n_eff = W/H.**
    - **n_eff ≥ 25** in the current tercile (W_g ≥ 25·H): show the cone normally.
@@ -499,13 +503,22 @@ nice -n 10 $V -I e1_r10b_indep_ef.py CME_1h BTC_1h CME_5m   # R10 pass 2: indepe
 nice -n 10 $V -I e1_r10b_lookahead_bands.py NQ_1h 4500 CL_1h 3500 NQ_5m 13000 GC_5m 11000   # forecasts + band edges
 nice -n 10 $V -I e1_r10b_exclusion.py                       # R10 pass 2: data-error exclusion, own DM/Holm
 nice -n 10 $V -I e1_r10b_stats.py                           # R10 pass 2: CI block length, power, bootstrap seeds
+nice -n 10 $V -I e1_r10c_indep_d.py                         # R10 pass 3: independent d, U2, U4 (own loader, no E1 import)
+nice -n 10 $V -I e1_r10c_econ_g.py                          # R10 pass 3: g weights, economics + DSR from raw opens, Wilson cells
+nice -n 10 $V -I e1_r10c_dataqc.py                          # R10 pass 3: E1 bars vs the data lab's bars and QC flags
+nice -n 10 $V -I e1_r10c_datalab.py                         # R10 pass 3: CME 5m pool rerun on the data lab's cleaned bars
+$V -I e1_r10c_claims.py                                     # R10 pass 3: report statements vs results.json
 ```
+
+The `e1_r10c_*` scripts read the data lab's files in `apex/validation/data/` (git-ignored, built 2026-11-29) and write to `out/r10c/`.
 
 Data paths are set at the top of `e1_run.py`: the CME clone and BTC 1h in the session scratchpad. The bootstrap RNG seed is 20261127.
 
 ## Red-team verification (R10)
 
 Verifier: R10 red team, 2026-11-29.
+
+**Third pass (2026-11-30).** A third R10 pass re-verified this experiment and the two passes below; its results, corrections and final verdict are in R.6. Its inline notes are marked **[R10, third pass]**.
 
 **Status of this pass.** This is the second R10 pass.
 - **What the first pass left.** The first pass ran on 2026-11-28 and was interrupted before it wrote this section. It left:
@@ -634,3 +647,63 @@ The corrections narrow how strongly the results are claimed:
 - the window rule is post-hoc.
 
 None of them changes the design recommendation: a zero-drift cone with tercile-conditioned empirical quantiles, the DOL target as a separately labelled scenario, and a live coverage self-check.
+
+### R.6 Third pass (R10, 2026-11-30)
+
+**Scope.** The workflow asked for this verification again. This pass trusted neither E1 nor the two earlier R10 passes. It spent its effort on what they had not covered:
+- the components nobody had re-implemented: method d, the clock bands U2 and U4, and g's purged weights;
+- the economic check and DSR, rebuilt from raw prices;
+- the data lab's independent QC (`apex/validation/data/`, built 2026-11-29, after both passes).
+
+Section 1 is still byte-identical to the version committed in `c467eff` (SHA-256 `fd1e5609…a31`). No E1 or earlier R10 code was changed; the five new scripts are `e1_r10c_*.py`.
+
+**Reproduced.**
+
+| check | how | result |
+|---|---|---|
+| Full rerun | Fresh copies of `e1_run.py`, `e1_eval.py` and `e1_summary.py`, run in the same venv (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1) into a scratch folder. | R6_REPRO |
+| Independent d, U2, U4 | `e1_r10c_indep_d.py`. It has its own loader, Wilder ATR, tercile rank, slot calendar, clock, EWMA and rolling quantiles, all written from section 1, and imports no E1 module. All 12 series. | **d:** the pooled holdout MAE ratios match to 1e-9 at every H. CME 1h: 0.99935 / 0.99933 / 1.02210. CME 5m: 1.00477 / 1.00602 / 1.00243. BTC: 1.01855 / 1.00791 / 1.01216. Per-symbol ratios match to 7e-10, and all 159 walk-forward κ̂ values to 6e-16. **U2 and U4:** coverage at k = 20, 60 and 120 and in every tercile is identical in all three pools, e.g. U2 CME 1h k = 20 0.746, U4 CME 1h k = 120 0.882, U2 BTC k = 120 0.759. |
+| g weights (purge) | `e1_r10c_econ_g.py` rebuilds every block's weights from the stored component forecasts, using only origins s ≤ T − 121, and then rebuilds g. | The weights match the stored ones to 3e-8 (float32 storage), and the g forecasts to 0.3% relative. On YM 5m, 23 of the 90 block × horizon fits have all five weights at 0: 9 because fewer than 1,000 training origins exist yet, and 14 because every coefficient was clipped at 0. On GC 5m it is 18 of 72 (9 and 9). This confirms that g shrinks to zero drift and uses no future outcome. |
+| Economics and DSR | Same script. Its own loader supplies raw opens; its own tick and cost table is NQ/ES 0.25, YM 1, RTY 0.1, CL 0.01, GC 0.1, with costs per side of 2 / 1.25 / 2 / 2 / 1.25 / 1.25 ticks and 5 bp for BTC. Its own DSR implementation. | All 99 trade counts are identical. The mean net P&L per trade matches to 1e-15 and the DSR to 3e-13. A fresh bootstrap seed (2,000 replications) puts 2 trials' CIs above 0 (CME 1h c at H = 60; BTC a2 at H = 120), inside the 2-4 range found in the second pass. |
+| Directional Wilson cells | Same script. | All 396 per-symbol non-overlapping cells are identical (lower bounds to 2e-9). 10 have a lower bound above 50%, against about 9.9 expected by chance. |
+| Report text against `results.json` | `e1_r10c_claims.py`, covering statements the earlier passes did not list. | Costs in ATR, the b, c0, f and e ranges (MAE and path-MAE), the nominal p < 0.05 cells (only BTC g on RMSE), the band verdicts with terciles at every k, the band widths and the q50 exceedance all match, apart from corrections 1-4 below. |
+
+**Data errors: cross-check against the data lab.** The data lab's QC rules were declared independently of R10's (`e1_r10c_dataqc.py`).
+- **Bars and timestamps.** The data lab confirms that the CME timestamps are UTC bar opens. E1's NQ, ES, YM, RTY and CL 5m bars and its NQ, ES and CL 1h bars are the data lab's bars: every timestamp is present except 4 CL 5m bars, and OHLC is equal on 99.9-100% of bars. The YM, RTY and CL 5m differences are the 1-minute prints that the data lab drops before it aggregates.
+- **CME 1h holdouts.**
+  - **NQ, ES and CL.** The data lab's flag files mark no off-contract, excluded or stale bar in any holdout origin's window [t − 50, t + 120].
+  - **YM and RTY.** Under its own pre-declared rule (off-contract share above 1%), the data lab excludes the vendor 1h files and rebuilds 1h from 1 minute: 71 and 68 off-contract bars, all in June-September 2025. This independently confirms R10's finding that these files carry off-contract bars, and that those bars sit in training only. The data lab does not publish the dates of the vendor files' 5 (YM) and 3 (RTY) stale bars.
+  - **Thin days.** The only thin days its QC lists inside the 1h holdouts are the 2025-11-28 half session (plus 2025-12-01 for CL) and the partial last day of the file. The data lab does not flag these as off-contract, and E1 keeps them.
+- **GC thin tail.** The data lab declares GC from 2026-03-26 22:00 UTC (CME day 2026-03-27) a thin-contract window and excludes it. That matches the second-pass correction. It finds no GC 1-minute off-contract print between 2026-01-27 and 2026-03-29.
+- **YM and RTY 1-minute prints inside the 5m holdout.** The data lab finds 5 and 16, not 3 and 7. See the note in section 2.
+- **BTC.** E1's BTC 1h is resampled from the same Bitstamp 1-minute file the data lab uses; closes agree on 99.999% of hours.
+  - The BTC holdout contains 5 zero-volume flat hours, and the longest run is 2 hours. 685 of 37,969 origins (1.8%) have one in their window.
+  - None of the data lab's outage windows falls in the BTC holdout.
+- **Rerun of the CME 5m pool on the data lab's cleaned bars** (`e1_r10c_datalab.py`). This drops the flagged prints and ends GC at 2026-03-26, which leaves 5,429 GC holdout origins instead of 5,886. Every E1 definition is unchanged.
+  - **Point forecasts.** 0 of 33 tests pass.
+    - The only MAE ratio below 1 is a2 at H = 20, 0.9997 (p = 0.42). The smallest p is 0.42 for MAE and 0.21 for RMSE.
+    - The same 24 of 33 CIs lie above 1, and every ratio moves by at most 0.011.
+    - f is still worse at every H: 1.032 [1.018, 1.048], 1.032 [1.012, 1.054] and 1.023 [1.002, 1.047].
+  - **Bands.** The U3 verdict is unchanged: coverage is 0.787 / 0.778 / 0.758 and the worst tercile is 0.750. U4 still over-covers (0.862 at k = 20).
+  - **Economics.** 1 of 33 trials has a CI above 0 (bL100 at H = 120, about 0.8 expected by chance), and the maximum DSR is 0.29.
+
+**What was hunted for and not found.**
+- **Lookahead.** The rebuilt d, U2, U4 and g use only causal windows, and they reproduce the stored arrays exactly. Together with the second pass's future-perturbation test, this rules out hidden future inputs in those components.
+- **Undisclosed variants.** There are 33 tests per pool, as pre-registered.
+- **Statistics.** No i.i.d. CI is applied to overlapping outcomes.
+- **Costs.** The tick sizes and costs are realistic. Round trips are 0.013-0.15 ATR, against typical 60-bar moves of 4.6-5.1 ATR.
+
+**Corrections made in this pass** (text only; no pre-registered number changed):
+1. **Section 5.** Significantly worse than always-up also includes BTC c at H = 60 (−0.032 [−0.062, −0.001]). Over all horizons, 28 of 99 cells are worse and none is better.
+2. **Section 7.** The DSR rests on the number of holdout weeks: 7 on CME 5m, 20-22 on CME 1h and 225-227 on BTC. It is close to uninformative on CME 5m.
+3. **Section 8.1.** The U2 note on CME 1h said "tercile spread 11.8 pp". The 11.8 pp is the worst tercile's deviation from 80% (0.682 at k = 20).
+4. **Section 11.4.** The U0 high-tercile over-coverage is 3.5-9 pp, not 4-9 pp.
+5. **Section 2.** The data lab counts 5 YM and 16 RTY off-contract 1-minute prints in the 5m holdout, against R10's 3 and 7. The data-lab rerun above shows this changes no conclusion.
+
+**Verdict of the third pass: confirmed with corrections.** It agrees with R.5.
+- Every headline number reproduces, now including independent re-implementations of every pre-registered method family and band scheme, and of the economic check from raw prices.
+- An independent data-quality rule set agrees with R10's data findings and changes no conclusion.
+- No forward-path method beats the zero-drift random walk on the holdout.
+- b, c0 and f make the path measurably worse, and e is an in-sample overfit.
+- Tercile-conditioned empirical bands remove the volatility-regime mis-sizing.
+- The qualifiers in R.4 still apply: limited power on CME 1h and at H = 120, near-RW methods that are slightly worse, band verdicts within sampling error, and a post-hoc window rule.

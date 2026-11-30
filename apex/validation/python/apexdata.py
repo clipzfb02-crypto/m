@@ -2,14 +2,17 @@
 
 Public API (import from Phase 6 code):
     load(symbol, tf, source=None, flags=False, clean=False, adjust=None, tz=None, start=None, end=None,
-         allow_excluded=False)  -> pandas.DataFrame
+         allow_excluded=False, drop_thin=False)  -> pandas.DataFrame
+         tf: 1m 5m 15m 1h 4h 1D (what exists: meta(id)['files']); '1h_vendor' = an EXCLUDED vendor 1h file,
+         loadable only with allow_excluded=True. adjust='panama' back-adjusts confirmed contract switches.
     meta(symbol)                 -> dict  (tick size, point value, asset class, session template, timezone,
-                                          roll notes, quality status, files)
+                                          roll table 'rolls' + 'roll_candidates', QC, excluded windows, files)
     datasets(kind=None)          -> list of dataset ids
     catalog()                    -> the parsed data_catalog.json
     resample(df, tf, session)    -> session-aware OHLCV resampling (bar-open timestamps)
-    session_frame(df, session)   -> adds trading day / session-relative columns
-    load_aux(name)               -> auxiliary non-OHLCV series (funding, COT)
+    session_frame(time_ms, session) -> trading day / session-relative minute / segment / UTC offset
+    load_aux(name)               -> auxiliary non-OHLCV series (AUX_NAMES: funding, COT, volatility indices)
+    analyze_rolls(), cross_checks() -> the post-build analyses written to data/qc/analysis.json
 
 Standardised files: apex/validation/data/<ID>_<tf>.csv.gz with columns
     time   UTC epoch milliseconds of the bar OPEN (1D bars: the nominal session open, as Pine's `time`)
@@ -19,6 +22,7 @@ detail in data/qc/<ID>.qc.json. data/ is git-ignored: never commit data.
 
 CLI (run with the scratchpad venv; -I keeps the downloaded files from shadowing modules):
     python -I apexdata.py build [--only ES,NQ,...] [--raw DIR] [--out DIR]
+    python -I apexdata.py catalog          (post-build analyses + data_catalog.json, no rebuild)
     python -I apexdata.py summary
     python -I apexdata.py selftest
 
@@ -1068,6 +1072,22 @@ def _build_one(spec: dict, raw: str, out: str, log) -> dict:
                             "flag_counts": _flag_summary(oflags)}
         if kind == "cme" and tf in ("4h", "1D"):
             res.setdefault("vendor_alignment_check", {})[tf] = _vendor_compare(rid, odf, tf, sess, tick, raw)
+    if kind == "cme" and res.get("vendor_1h_status") == "excluded":
+        # keep the excluded vendor 1h file loadable on request (load(id, '1h_vendor', allow_excluded=True)),
+        # with its flags, so the exclusion can be audited or overridden explicitly (never by default)
+        vdf, vfl = bases["vendor_1h"], base_flags["vendor_1h"].copy()
+        if res["excluded_windows"]:
+            vfl[_excluded_mask(vdf.time.to_numpy(), res["excluded_windows"])] |= F_EXCLUDED
+        fpath = os.path.join(out, f"{rid}_1h_vendor.csv.gz")
+        _write(vdf[["time", "open", "high", "low", "close", "volume"]], fpath)
+        _write_flags(vdf.time.to_numpy(), vfl, os.path.join(out, "qc", f"{rid}_1h_vendor.flags.csv.gz"))
+        res["files"]["1h_vendor"] = {
+            "path": os.path.relpath(fpath, VALID), "derived_from": "vendor_1h", "bars": int(len(vdf)),
+            "start": _iso(vdf.time.iloc[0]), "end": _iso(vdf.time.iloc[-1]), "sha256": _sha256(fpath),
+            "flag_counts": _flag_summary(vfl), "status": "excluded",
+            "reason": f"off-contract share {base_qc['vendor_1h'].get('off_contract_share')} > "
+                      f"{EXCLUDE_VENDOR_1H_OFFCONTRACT_SHARE} (pre-declared rule); clean=True drops the flagged "
+                      f"bars, but other contamination below the detection threshold may remain"}
     res["status"] = "built"
     return res
 
@@ -1142,90 +1162,386 @@ def _read_out(rid, tf, out):
     return d
 
 
-ROLL_PEERS = ["ES", "NQ", "YM", "RTY"]
-MICRO_OF = {"MES": "ES", "MNQ": "NQ", "MYM": "YM", "M2K": "RTY"}
+MICRO_OF = {"MES": "ES", "MNQ": "NQ", "MYM": "YM", "M2K": "RTY", "MGC": "GC", "SIL": "SI", "MHG": "HG",
+            "MCL": "CL", "QM": "CL", "MNG": "NG", "QG": "NG", "M6E": "6E", "E7": "6E", "M6B": "6B", "M6A": "6A"}
+# New York clock times at which scheduled US releases / the cash open / FOMC can gap adjacent bars genuinely.
+# A jump between adjacent bars opening at one of these times is not accepted as evidence of a contract switch.
+NEWS_NY_HHMM = {"08:30", "09:30", "10:00", "10:30", "14:00", "14:30", "16:00"}
+SWITCH_RULE = ("candidate: |open - previous close| >= 3 local median bar ranges and >= 4 ticks, neither bar "
+               "off-contract or stale, and persistent (median close of the next 10 bars on the new side by >= 50% "
+               "of the jump). Evidence: adjacent_bar_jump (no time gap between the bars and not at a US news / "
+               "cash-open clock time; a continuous auction does not jump between adjacent bars), volume_regime "
+               "(median volume of the next 46 bars / previous 46 bars > 5 or < 0.2: switch into or out of a thin "
+               "contract), reference_step (ES: ES-SPX daily basis step; NQ: vendor NQ - back-adjusted NQL "
+               "offset step), same_bar_as_confirmed_parent (micro / mini sibling). confirmed = at least one piece "
+               "of evidence and not rejected by a reference; rejected_by_reference = the reference shows no step.")
+
+
+def _switch_scan(d: pd.DataFrame, tick: float, tf: str) -> List[dict]:
+    """Persistent level jumps in an unadjusted series (time, open, high, low, close, volume, flags)."""
+    n = len(d)
+    if n < 30:
+        return []
+    t = d["time"].to_numpy()
+    o, h, l, c = (d[k].to_numpy() for k in ("open", "high", "low", "close"))
+    v = d["volume"].to_numpy(dtype="float64")
+    fl = d["flags"].to_numpy() if "flags" in d else np.zeros(n, "int64")
+    rng = h - l
+    gmed = float(np.nanmedian(rng[rng > 0])) if np.any(rng > 0) else 0.0
+    med = pd.Series(rng).rolling(201, min_periods=20, center=True).median().to_numpy()
+    med = np.where(np.isfinite(med) & (med > 0), med, gmed)
+    gap = np.r_[np.nan, o[1:] - c[:-1]]
+    gn = gap / np.where(med > 0, med, np.nan)
+    bad = (fl & (F_OFF_CONTRACT | F_STALE)) != 0
+    cand = (np.abs(gn) >= 3.0) & (np.abs(gap) >= 4 * (tick or 0.0)) & ~bad & ~np.r_[False, bad[:-1]]
+    step = TF_MIN[tf] * MS
+    ny = _utc(t).tz_convert("America/New_York").strftime("%H:%M")
+    W, K = 46, 10
+    out = []
+    for i in np.flatnonzero(cand):
+        if i < 2 or i > n - 3:
+            continue
+        pm = float(np.median(c[i:i + K]))
+        if not (np.sign(pm - c[i - 1]) == np.sign(gap[i]) and abs(pm - c[i - 1]) >= 0.5 * abs(gap[i])):
+            continue
+        vb = float(np.nanmedian(v[max(0, i - W):i])) if np.isfinite(v[max(0, i - W):i]).any() else np.nan
+        va = float(np.nanmedian(v[i:i + W])) if np.isfinite(v[i:i + W]).any() else np.nan
+        vr = va / vb if (np.isfinite(vb) and vb > 0) else np.nan
+        adjacent = bool(t[i] - t[i - 1] == step)
+        news = ny[i] in NEWS_NY_HHMM
+        # a jump across a data hole (missing template time, or > 74 h between bars) is a price change over the
+        # hole; volume on either side of a hole is not comparable, so it cannot confirm a switch
+        hole = bool((fl[i] & F_GAP_BEFORE) != 0 or (t[i] - t[i - 1]) > 74 * 3_600_000)
+        ev = []
+        if adjacent and not news:
+            ev.append("adjacent_bar_jump")
+        if np.isfinite(vr) and (vr > 5 or vr < 0.2) and not hole:
+            ev.append("volume_regime")
+        out.append({"i": int(i), "time": _iso(t[i]), "t_ms": int(t[i]), "gap_points": round(float(gap[i]), 6),
+                    "gap_pct": round(float(100 * gap[i] / c[i - 1]), 4), "gap_med_ranges": round(float(gn[i]), 2),
+                    "median_range_points": round(float(med[i]), 6), "adjacent": adjacent, "ny_time": ny[i],
+                    "news_clock": bool(news), "across_data_hole": hole,
+                    "hours_since_prev_bar": round(float((t[i] - t[i - 1]) / 3.6e6), 2),
+                    "volume_ratio_after_before": None if not np.isfinite(vr) else round(vr, 4), "evidence": ev})
+    return out
+
+
+def _ref_es_spx(out: str) -> Optional[pd.DataFrame]:
+    """Daily ES - SPX basis at the 16:00 New York close (ES 1h bar opening 15:00 NY vs SPX daily close)."""
+    es, spx = _read_out("ES", "1h", out), _read_out("SPX", "1D", out)
+    if es is None or spx is None:
+        return None
+    ts = _utc(es.time).tz_convert("America/New_York")
+    x = es.loc[(ts.hour == 15) & (ts.minute == 0)].copy()
+    x["d"] = _utc(x.time).tz_convert("America/New_York").strftime("%Y-%m-%d")
+    spx = spx.assign(d=_utc(spx.time).tz_convert("America/New_York").strftime("%Y-%m-%d"))
+    m = x.merge(spx[["d", "close"]], on="d", suffixes=("_f", "_c"))
+    if not len(m):
+        return None
+    m["basis"] = m.close_f - m.close_c
+    # window end = the 16:00 NY close of that day (bar open 15:00 + 1 h)
+    m["t_end"] = m["time"] + 60 * MS
+    return m[["d", "t_end", "close_f", "close_c", "basis"]].reset_index(drop=True)
+
+
+def _ref_nq_nql(out: str) -> Optional[pd.DataFrame]:
+    nq, nql = _read_out("NQ", "1h", out), _read_out("NQL", "1h", out)
+    if nq is None or nql is None:
+        return None
+    m = nq.merge(nql, on="time", suffixes=("_v", "_l"))
+    if not len(m):
+        return None
+    m["offset"] = m.close_v - m.close_l
+    return m[["time", "close_v", "close_l", "offset"]].reset_index(drop=True)
+
+
+def _ref_check(root: str, e: dict, refs: dict) -> Optional[dict]:
+    """Reference evidence for a candidate switch at e['t_ms']: the step of the reference spread across it."""
+    if root == "ES" and refs.get("ES") is not None:
+        r = refs["ES"]
+        before = r[r.t_end <= e["t_ms"]]
+        after = r[r.t_end > e["t_ms"]]
+        if not len(before) or not len(after):
+            return None
+        b0, b1 = before.iloc[-1], after.iloc[0]
+        if (b1.t_end - b0.t_end) > 5 * 86_400_000:
+            return None
+        stepv = float(b1.basis - b0.basis)
+        return {"reference": "ES - SPX daily basis at the 16:00 NY close", "from_day": b0.d, "to_day": b1.d,
+                "basis_before": round(float(b0.basis), 3), "basis_after": round(float(b1.basis), 3),
+                "step_points": round(stepv, 3)}
+    if root == "NQ" and refs.get("NQ") is not None:
+        r = refs["NQ"]
+        tt = r.time.to_numpy()
+        k = int(np.searchsorted(tt, e["t_ms"]))
+        if k < 5 or k + 5 > len(r) or abs(int(tt[k]) - e["t_ms"]) > 6 * 3_600_000:
+            return None
+        ob = float(np.median(r.offset.to_numpy()[k - 5:k]))
+        oa = float(np.median(r.offset.to_numpy()[k:k + 5]))
+        return {"reference": "vendor NQ - back-adjusted NQL, 1h closes (median of 5 bars each side)",
+                "offset_before": round(ob, 3), "offset_after": round(oa, 3), "step_points": round(oa - ob, 3)}
+    return None
+
+
+def _scan_root(root: str, out: str, refs: dict) -> dict:
+    ins = INSTR[root]
+    tick = ins["tick"]
+    res = {"files_scanned": {}, "events": []}
+    d1h, d1m = _read_out(root, "1h", out), _read_out(root, "1m", out)
+    if d1h is None:
+        return res
+    qp = os.path.join(out, "qc", f"{root}.qc.json")
+    src_1h = "1m"
+    if os.path.exists(qp):
+        with open(qp) as fh:
+            src_1h = json.load(fh).get("files", {}).get("1h", {}).get("derived_from", "1m")
+    ev = _switch_scan(d1h, tick, "1h")
+    for e in ev:
+        e["found_in"] = [f"1h ({'vendor 1h file' if src_1h == 'vendor_1h' else 'built from 1m'})"]
+    res["files_scanned"]["1h"] = {"bars": int(len(d1h)), "source": src_1h, "candidates": len(ev)}
+    # the 1m file can switch at other times than the vendor 1h file: scan it at 1h resolution as well
+    if d1m is not None and src_1h == "vendor_1h":
+        keep = (d1m["flags"].to_numpy() & CLEAN_DROP) == 0
+        h1 = resample(d1m.loc[keep].reset_index(drop=True), "1h", ins["session"])
+        h1["flags"] = 0
+        e2 = _switch_scan(h1, tick, "1h")
+        res["files_scanned"]["1m_as_1h"] = {"bars": int(len(h1)), "candidates": len(e2)}
+        for e in e2:
+            dup = [x for x in ev if abs(x["t_ms"] - e["t_ms"]) <= 3_600_000]
+            if dup:
+                dup[0]["found_in"].append("1m file (aggregated to 1h)")
+            else:
+                e["found_in"] = ["1m file (aggregated to 1h) only"]
+                ev.append(e)
+    dv = _read_out(root, "1h_vendor", out)
+    if dv is not None:
+        e3 = _switch_scan(dv, tick, "1h")
+        res["files_scanned"]["1h_vendor (excluded variant)"] = {"bars": int(len(dv)), "candidates": len(e3)}
+        for e in e3:
+            dup = [x for x in ev if abs(x["t_ms"] - e["t_ms"]) <= 3_600_000]
+            if dup:
+                dup[0]["found_in"].append("vendor 1h file (excluded variant)")
+            else:
+                e["found_in"] = ["vendor 1h file (excluded variant) only"]
+                ev.append(e)
+    for e in ev:
+        r = _ref_check(root, e, refs)
+        e["reference"] = r
+        e["status"] = "candidate"
+        if r is not None:
+            stp = r["step_points"]
+            if np.sign(stp) == np.sign(e["gap_points"]) and abs(stp) >= 0.5 * abs(e["gap_points"]):
+                e["evidence"].append("reference_step")
+            elif abs(stp) < 0.3 * abs(e["gap_points"]):
+                e["status"] = "rejected_by_reference"
+        if e["status"] == "candidate" and e["evidence"]:
+            e["status"] = "confirmed"
+        # size: the reference step when there is one; else the raw jump (adjacent bars: true move ~ +/- 1 median
+        # range; session-open bars: includes the genuine session gap)
+        if r is not None and "reference_step" in e["evidence"]:
+            e["size_points"], e["size_basis"] = r["step_points"], "reference step"
+        else:
+            e["size_points"] = e["gap_points"]
+            e["size_basis"] = ("raw jump between adjacent bars (+/- about 1 median range)" if e["adjacent"]
+                               else "raw jump at a session open (includes the genuine gap)")
+    # references can show a switch the jump filter missed (e.g. a weekend open where the spread is < 3 ranges)
+    if root in refs and refs[root] is not None and root == "ES":
+        r = refs["ES"]
+        db = r.basis.diff().to_numpy()
+        thr = 0.0025 * r.close_f.to_numpy()
+        t1 = d1h.time.to_numpy()
+        o, c = d1h.open.to_numpy(), d1h.close.to_numpy()
+        for k in np.flatnonzero(np.abs(db) >= thr):
+            a, b = int(r.t_end.iloc[k - 1]), int(r.t_end.iloc[k])
+            if any(a < x["t_ms"] <= b and "reference_step" in x["evidence"] for x in ev):
+                continue
+            idx = np.flatnonzero((t1 >= a) & (t1 < b))
+            idx = idx[idx > 0]
+            if not len(idx):
+                continue
+            g = o[idx] - c[idx - 1]
+            j = int(idx[np.argmax(np.abs(g))])
+            gj = float(o[j] - c[j - 1])
+            e = {"i": j, "time": _iso(t1[j]), "t_ms": int(t1[j]), "gap_points": round(gj, 6),
+                 "gap_pct": round(100 * gj / c[j - 1], 4), "adjacent": bool(t1[j] - t1[j - 1] == 60 * MS),
+                 "hours_since_prev_bar": round(float((t1[j] - t1[j - 1]) / 3.6e6), 2),
+                 "evidence": ["reference_step"], "found_in": ["ES-SPX basis step (largest jump in the window)"],
+                 "reference": {"reference": "ES - SPX daily basis at the 16:00 NY close", "from_day": r.d.iloc[k - 1],
+                               "to_day": r.d.iloc[k], "step_points": round(float(db[k]), 3)},
+                 "status": "confirmed" if np.sign(gj) == np.sign(db[k]) and abs(gj) >= 0.5 * abs(db[k])
+                 else "candidate", "size_points": round(float(db[k]), 3), "size_basis": "reference step"}
+            ev.append(e)
+    for e in ev:
+        e.pop("i", None)
+    res["events"] = sorted(ev, key=lambda x: x["t_ms"])
+    return res
+
+
+def _locate_1m(root: str, ev: List[dict], out: str) -> None:
+    """Find, for each 1h-level event, the 1m bar of the root's 1m file that carries the jump (time_1m)."""
+    d1m = _read_out(root, "1m", out)
+    if d1m is None or not len(d1m):
+        for e in ev:
+            e["time_1m"] = None
+        return
+    tm, om, cm = d1m.time.to_numpy(), d1m.open.to_numpy(), d1m.close.to_numpy()
+    for e in ev:
+        if e["t_ms"] < tm[0] or e["t_ms"] > tm[-1]:
+            e["time_1m"] = None
+            continue
+        idx = np.flatnonzero((tm >= e["t_ms"] - 3_600_000) & (tm < e["t_ms"] + 3_600_000))
+        idx = idx[idx > 0]
+        if not len(idx):
+            e["time_1m"] = None
+            continue
+        g = om[idx] - cm[idx - 1]
+        j = int(idx[np.argmax(g * np.sign(e["size_points"]))])     # largest jump in the switch direction
+        gj = float(om[j] - cm[j - 1])
+        e["gap_1m_points"] = round(gj, 6)
+        e["time_1m"] = _iso(tm[j]) if (np.sign(gj) == np.sign(e["size_points"]) and
+                                        abs(gj) >= 0.5 * abs(e["size_points"])) else None
+
+
+US_INDEX_PEERS = ["NQ", "YM", "RTY", "MES", "MNQ", "MYM", "M2K"]
+RESID_CONFIRM_PCT, RESID_REJECT_PCT = 0.45, 0.25
+
+
+def _es_residual(res: dict, out: str) -> None:
+    """US equity-index contracts: remove the market move measured on ES at the same bar. ES's own switch table is
+    confirmed by the ES-SPX basis, so ES's genuine move at a bar = its jump minus its switch size (if any).
+    residual% = jump% - beta * ES genuine move% (beta from 1h close-to-close returns). A quarterly carry is about
+    0.6-1.1% of price for these contracts; genuine weekend-gap residuals measured here are <= 0.35%.
+    |residual| >= RESID_CONFIRM_PCT with the jump's sign confirms; |residual| < RESID_REJECT_PCT rejects."""
+    es = _read_out("ES", "1h", out)
+    if es is None or "ES" not in res:
+        return
+    tE = es.time.to_numpy()
+    oE, cE = es.open.to_numpy(), es.close.to_numpy()
+    gE = pd.Series(np.r_[np.nan, 100 * (oE[1:] / cE[:-1] - 1)], index=tE)
+    rE = pd.Series(np.r_[np.nan, np.diff(np.log(cE))], index=tE)
+    esw = {e["t_ms"]: 100 * e["size_points"] / (e["gap_points"] / (e["gap_pct"] / 100)) for e in res["ES"]["events"]
+           if e["status"] == "confirmed" and e.get("gap_pct")}
+
+    def es_move(t):
+        if t not in gE.index or not np.isfinite(gE.loc[t]):
+            return None
+        return float(gE.loc[t] - esw.get(t, 0.0))
+    for root in US_INDEX_PEERS:
+        if root not in res:
+            continue
+        d = _read_out(root, "1h_vendor", out)      # the longer series when the vendor 1h was excluded
+        if d is None:
+            d = _read_out(root, "1h", out)
+        if d is None:
+            continue
+        d = d[(d["flags"].to_numpy() & CLEAN_DROP) == 0].reset_index(drop=True)
+        t, o, c = d.time.to_numpy(), d.open.to_numpy(), d.close.to_numpy()
+        rX = pd.Series(np.r_[np.nan, np.diff(np.log(c))], index=t)
+        j = pd.concat([rX, rE], axis=1, join="inner").dropna()
+        j = j[(j.abs() < 0.03).all(axis=1)]
+        beta = float(np.cov(j.iloc[:, 0], j.iloc[:, 1])[0, 1] / np.var(j.iloc[:, 1])) if len(j) > 100 else 1.0
+        res[root]["beta_vs_ES_1h"] = round(beta, 3)
+        evs = res[root]["events"]
+        known = {e["t_ms"] for e in evs}
+        # bars where ES switched: the peers may have switched at the same bar without passing the jump filter
+        pos = {int(x): k for k, x in enumerate(t)}
+        for tsw in esw:
+            if tsw in known or tsw not in pos or pos[tsw] == 0:
+                continue
+            k = pos[tsw]
+            gp = 100 * (o[k] / c[k - 1] - 1)
+            evs.append({"time": _iso(tsw), "t_ms": int(tsw), "gap_points": round(float(o[k] - c[k - 1]), 6),
+                        "gap_pct": round(float(gp), 4), "adjacent": bool(t[k] - t[k - 1] == 3_600_000),
+                        "hours_since_prev_bar": round(float((t[k] - t[k - 1]) / 3.6e6), 2), "evidence": [],
+                        "found_in": ["bar of a confirmed ES switch"], "status": "candidate", "reference": None,
+                        "size_points": round(float(o[k] - c[k - 1]), 6), "size_basis": "raw jump"})
+        for e in evs:
+            m = es_move(e["t_ms"])
+            if m is None or e["status"] == "rejected_by_reference":
+                continue
+            resid = e["gap_pct"] - beta * m
+            e["es_residual"] = {"es_genuine_move_pct": round(m, 4), "beta": round(beta, 3),
+                                "residual_pct": round(resid, 4)}
+            pc = e["gap_points"] / (e["gap_pct"] / 100) if e["gap_pct"] else None
+            if abs(resid) >= RESID_CONFIRM_PCT and np.sign(resid) == np.sign(e["gap_pct"]):
+                e["evidence"].append("residual_vs_ES_market_move")
+                if e["status"] == "candidate":
+                    e["status"] = "confirmed"
+                if "reference_step" not in e["evidence"] and pc:
+                    e["size_points"] = round(float(pc * resid / 100), 6)
+                    e["size_basis"] = "jump minus beta x ES genuine move"
+            elif abs(resid) < RESID_REJECT_PCT and "reference_step" not in e["evidence"]:
+                e["status"] = "conflicting_evidence" if e["status"] == "confirmed" else "rejected_by_reference"
+                e["reject_reason"] = "the jump is the market move measured on ES"
+        res[root]["events"] = sorted(evs, key=lambda x: x["t_ms"])
 
 
 def analyze_rolls(out: str = None) -> dict:
-    """Identify vendor roll stitches in the unadjusted US equity-index series.
-    Peer-residual rule: a level-shift bar of contract X whose bar-to-bar jump differs from the median jump of the
-    other three index minis at the same timestamp by >= 0.25% (a common news gap moves all four together; a
-    roll stitch moves only the contract that switched). Micros are compared with their mini. For NQ the
-    stitches are cross-checked against the back-adjusted NQL series (offset steps)."""
+    """Contract-switch (roll stitch) table for every CME root, from the unadjusted vendor series.
+    Rule: SWITCH_RULE. Micro / mini siblings inherit a confirmed parent switch at the same bar when their own
+    jump is within 50% of the parent's in percent. Also reports the reference series used (ES-SPX, NQ-NQL)."""
     out = out or DATA
-    res: Dict[str, dict] = {}
-    for tf in ("1h", "1m"):
-        fr = {r: _read_out(r, tf, out) for r in ROLL_PEERS + list(MICRO_OF)}
-        if any(fr[r] is None for r in ROLL_PEERS):
+    refs = {"ES": _ref_es_spx(out), "NQ": _ref_nq_nql(out)}
+    res: Dict[str, dict] = {"rule": SWITCH_RULE}
+    for root in INSTR:
+        res[root] = _scan_root(root, out, refs)
+    _es_residual(res, out)
+    for small, big in MICRO_OF.items():
+        if small not in res or big not in res:
             continue
-        g = {}
-        for r, d in fr.items():
-            if d is None:
+        pconf = [e for e in res[big]["events"] if e["status"] == "confirmed"]
+        for e in res[small]["events"]:
+            if e["status"] != "candidate":
                 continue
-            j = np.log(d.open.to_numpy() / np.r_[np.nan, d.close.to_numpy()[:-1]])
-            g[r] = pd.DataFrame({"time": d.time, "g": j, "ls": (d.flags.to_numpy() & F_LEVEL_SHIFT) != 0,
-                                 "gap": d.open.to_numpy() - np.r_[np.nan, d.close.to_numpy()[:-1]],
-                                 "pc": np.r_[np.nan, d.close.to_numpy()[:-1]]}).set_index("time")
-        G = pd.concat({r: g[r]["g"] for r in ROLL_PEERS}, axis=1).dropna()
-        for r in list(g):
-            ev = []
-            cand = g[r].index[g[r]["ls"].to_numpy()]
-            for t in cand:
-                if r in ROLL_PEERS:
-                    if t not in G.index:
-                        continue
-                    others = G.loc[t, [p for p in ROLL_PEERS if p != r]]
-                    ref = float(np.median(others))
-                    basis = "median jump of the other three index minis"
-                else:
-                    mini = MICRO_OF[r]
-                    if t not in g[mini].index or not np.isfinite(g[mini].loc[t, "g"]):
-                        continue
-                    ref = float(g[mini].loc[t, "g"])
-                    basis = f"jump of {mini} at the same bar"
-                jr = float(g[r].loc[t, "g"])
-                resid = jr - ref
-                row = {"time": _iso(t), "tf": tf, "gap_points": round(float(g[r].loc[t, "gap"]), 4),
-                       "gap_pct": round(100 * jr, 4), "peer_ref_pct": round(100 * ref, 4),
-                       "residual_pct": round(100 * resid, 4),
-                       "spread_estimate_points": round(float(g[r].loc[t, "pc"] * (math.exp(resid) - 1)), 4),
-                       "basis": basis, "confirmed": bool(abs(resid) >= 0.0025)}
-                ev.append(row)
-            # micros that switched together with their mini: inherit the mini's confirmed roll
-            res.setdefault(r, {}).setdefault("events", []).extend(ev)
-        for r, mini in MICRO_OF.items():
-            if r not in res:
-                continue
-            mini_conf = {e["time"] for e in res.get(mini, {}).get("events", []) if e["confirmed"] and e["tf"] == tf}
-            for e in res[r]["events"]:
-                if e["tf"] == tf and not e["confirmed"] and e["time"] in mini_conf:
-                    e["confirmed"] = True
-                    e["basis"] += f"; same bar as a confirmed {mini} roll"
-                    # spread estimate: use the micro's own jump minus the peers' median at that bar
-                    if pd.Timestamp(e["time"]).value // 10**6 in G.index:
-                        t = pd.Timestamp(e["time"]).value // 10**6
-                        ref = float(np.median(G.loc[t, [p for p in ROLL_PEERS if p != mini]]))
-                        e["residual_pct"] = round(e["gap_pct"] - 100 * ref, 4)
-                        e["spread_estimate_points"] = round(float(g[r].loc[t, "pc"] *
-                                                                  (math.exp(e["residual_pct"] / 100) - 1)), 4)
-    # NQ vs back-adjusted NQL: offset steps on the 1h overlap
-    nq, nql = _read_out("NQ", "1h", out), _read_out("NQL", "1h", out)
-    if nq is not None and nql is not None:
-        m = nq.merge(nql, on="time", suffixes=("_v", "_l"))
-        offs = (m.close_v - m.close_l).to_numpy()
+            for p in pconf:
+                if abs(p["t_ms"] - e["t_ms"]) <= 3_600_000 and np.sign(p["gap_pct"]) == np.sign(e["gap_pct"]) \
+                        and abs(e["gap_pct"] - p["gap_pct"]) <= 0.5 * abs(p["gap_pct"]):
+                    e["evidence"].append("same_bar_as_confirmed_parent")
+                    e["status"] = "confirmed"
+                    e["parent"] = big
+                    if p.get("size_basis") == "reference step":     # siblings quote the same price units
+                        e["size_points"], e["size_basis"] = p["size_points"], f"reference step of {big}"
+                    break
+    for root in INSTR:
+        _locate_1m(root, res[root]["events"], out)
+        evs = res[root]["events"]
+        for e in evs:
+            # a jump seen only in an excluded vendor file (e.g. GC's interleaved 1h) is not a roll of any file
+            # that load() serves by default; it stays available for load(id, '1h_vendor', adjust='panama')
+            if e["status"] == "confirmed" and e.get("found_in") and \
+                    all("excluded variant" in x for x in e["found_in"]):
+                e["status"] = "confirmed_in_excluded_file"
+        res[root]["summary"] = {k: int(sum(1 for e in evs if e["status"] == k))
+                                for k in ("confirmed", "confirmed_in_excluded_file", "candidate",
+                                          "rejected_by_reference", "conflicting_evidence")}
+    # reference diagnostics
+    if refs["ES"] is not None:
+        r = refs["ES"]
+        db = r.basis.diff()
+        res["ES_vs_SPX"] = {"days": int(len(r)), "start": r.d.iloc[0], "end": r.d.iloc[-1],
+                            "basis_steps_ge_0.25pct": [{"from_day": r.d.iloc[k - 1], "to_day": r.d.iloc[k],
+                                                        "step_points": round(float(db.iloc[k]), 3)}
+                                                       for k in np.flatnonzero(np.abs(db.to_numpy()) >=
+                                                                               0.0025 * r.close_f.to_numpy())],
+                            "median_abs_daily_basis_change_points": round(float(np.nanmedian(np.abs(db))), 3)}
+    if refs["NQ"] is not None:
+        r = refs["NQ"]
+        offs = r.offset.to_numpy()
         steps = []
         for i in range(5, len(offs) - 5):
-            before, after = np.median(offs[i - 5:i]), np.median(offs[i:i + 5])
-            if abs(after - before) >= 40 and abs(offs[i] - before) >= 40 and abs(offs[i - 1] - before) < 40:
-                steps.append({"time": _iso(m.time.iloc[i]), "offset_before": round(float(before), 2),
-                              "offset_after": round(float(after), 2), "step_points": round(float(after - before), 2)})
-        res["NQ_vs_NQL"] = {"overlap_bars": int(len(m)), "start": _iso(m.time.iloc[0]), "end": _iso(m.time.iloc[-1]),
-                            "offset_levels_points": {str(k): int(x) for k, x in
-                                                     pd.Series(np.round(offs / 5) * 5).value_counts().head(8).items()},
-                            "steps": steps,
-                            "note": "offset = vendor NQ (unadjusted) - NQL (back-adjusted). It changes when either "
-                                    "series changes contract: steps at vendor stitches and at NQL's own (unknown) "
-                                    "roll dates."}
+            b, a = np.median(offs[i - 5:i]), np.median(offs[i:i + 5])
+            if abs(a - b) >= 0.0025 * r.close_v.iloc[i] and abs(offs[i] - b) >= 0.5 * abs(a - b) and \
+                    abs(offs[i - 1] - b) < 0.5 * abs(a - b):
+                steps.append({"time": _iso(r.time.iloc[i]), "offset_before": round(float(b), 2),
+                              "offset_after": round(float(a), 2), "step_points": round(float(a - b), 2)})
+        vend = {e["time"] for e in res["NQ"]["events"] if e["status"] == "confirmed"}
+        for s in steps:
+            s["vendor_switch_at_same_bar"] = s["time"] in vend
+        res["NQ_vs_NQL"] = {"overlap_bars": int(len(r)), "start": _iso(r.time.iloc[0]), "end": _iso(r.time.iloc[-1]),
+                            "offset_steps": steps,
+                            "note": "offset = vendor NQ (unadjusted) - NQL (back-adjusted). Steps with a vendor jump "
+                                    "at the same bar are vendor switches; steps without one are NQL's own roll "
+                                    "dates (the back-adjustment constant changes)."}
     return res
 
 
@@ -1254,7 +1570,7 @@ def cross_checks(raw: str = None, out: str = None) -> dict:
             fb = session_frame(b.time.to_numpy(), "CME_GLOBEX")["tday"]
             va = a.volume.groupby(fa.to_numpy()).sum()
             vb = b.volume.groupby(fb.to_numpy()).sum()
-            j = pd.concat({"second_source": va, "cme_repo": vb}, axis=1).dropna()
+            j = pd.concat({"second_source": va, "cme_repo": vb}, axis=1, sort=True).dropna()
             r["daily_volume_last_10_common_tdays"] = {str(k.date()): [int(x), int(y)] for k, (x, y) in
                                                       j.tail(10).iterrows()}
             cc[f"{sk}_vs_{cme}"] = r
@@ -1291,6 +1607,38 @@ def cross_checks(raw: str = None, out: str = None) -> dict:
             r["share_ohlc_equal_if_vendor_labels_were_bar_close"] = eqshare(agg2, v1, INSTR[sym]["tick"]).get(
                 "share_ohlc_equal")
             cc[f"{sym}_1s_to_1m_vs_vendor_1m"] = r
+    # timezone / bar-label sanity across independent sources: return correlation at lags -1, 0, +1 bars. A
+    # correct alignment peaks at lag 0; a one-bar labelling or time-zone error moves the peak to +/-1.
+    def lagcorr(a, b, step_ms, nm):
+        if a is None or b is None:
+            return
+        ra = pd.Series(np.log(a.close.to_numpy() / a.open.to_numpy()), index=a.time.to_numpy())
+        rb = pd.Series(np.log(b.close.to_numpy() / b.open.to_numpy()), index=b.time.to_numpy())
+        res = {}
+        for lag in (-1, 0, 1):
+            x = pd.concat([ra, rb.rename(lambda t: t - lag * step_ms)], axis=1, join="inner").dropna()
+            res[str(lag)] = round(float(x.corr().iloc[0, 1]), 4) if len(x) > 30 else None
+        res["n_lag0"] = int(len(pd.concat([ra, rb], axis=1, join="inner").dropna()))
+        res["peak_lag"] = max((k for k in ("-1", "0", "1") if res[k] is not None), key=lambda k: res[k],
+                              default=None)
+        cc[f"tz_{nm}"] = res
+    lagcorr(_read_out("NQ", "1h", out), _read_out("NQL", "1h", out), 3_600_000, "NQ_vendor_vs_NQL_1h")
+    lagcorr(_read_out("NQ", "1m", out), _read_out("MNQ_SK", "1m", out), MS, "NQ_vs_MNQ_SK_1m")
+    lagcorr(_read_out("ES", "1m", out), _read_out("MES_SK", "1m", out), MS, "ES_vs_MES_SK_1m")
+    lagcorr(_read_out("BTC", "1D", out), _read_out("BTCUSD_CB_D", "1D", out), 86_400_000,
+            "BTC_bitstamp_vs_coinbase_tv_1D")
+    lagcorr(_read_out("BTC", "1h", out), _read_out("MBT", "1h", out), 3_600_000, "BTC_spot_vs_MBT_1h")
+    # ES daily (session open 18:00 NY) vs SPX cash (09:30 NY): same trading day key
+    es, spx = _read_out("ES", "1D", out), _read_out("SPX", "1D", out)
+    if es is not None and spx is not None:
+        ka = session_frame(es.time.to_numpy(), "CME_GLOBEX")["tday"].dt.strftime("%Y-%m-%d").to_numpy()
+        kb = _utc(spx.time).tz_convert("America/New_York").strftime("%Y-%m-%d")
+        a = pd.Series(np.log(es.close.to_numpy()), index=ka).diff()
+        b = pd.Series(np.log(spx.close.to_numpy()), index=kb).diff()
+        x = pd.concat([a, b], axis=1, join="inner").dropna()
+        cc["tz_ES_1D_vs_SPX_1D_close_to_close"] = {
+            "n": int(len(x)), "corr_same_tday": round(float(x.corr().iloc[0, 1]), 4),
+            "note": "close-to-close log returns keyed by trading day; rolls not removed"}
     return cc
 
 
@@ -1320,8 +1668,8 @@ def _spec_support(rid: str, r: dict) -> dict:
     s[7] = "Y" if intraday else "N"
     s[8] = "P"            # meaningful only across datasets: see the catalog matrix
     s[9] = "Y" if len(files) >= 4 else ("P" if len(files) >= 2 else "N")
-    s[10] = "N"           # TradingView Bar Replay cannot be reproduced from files; prefix-replay harness only
-    s[11] = "P" if "1m" in files else "N"
+    s[10] = "N"           # TradingView Bar Replay cannot be reproduced from files (needs TradingView itself)
+    s[11] = "P" if "1m" in files else "N"   # intrabar update simulation from 1m (1s for 6E/MBT); no live feed
     s[12] = "Y" if not has_vol else "P"
     s[13] = "Y" if any(q.get("holes", {}).get("count", 0) > 0 for q in r.get("qc_base", {}).values()) else "P"
     s[14] = "P"
@@ -1352,7 +1700,9 @@ def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dic
                "derived_files": "built only from base bars that pass clean (futures) / outside excluded windows"},
            "sessions": {k: {kk: vv for kk, vv in session_spec(k).items() if kk != "key"} for k in SESSIONS},
            "spec_tests": {str(k): v for k, v in SPEC_TESTS.items()},
-           "cross_checks": cc, "roll_analysis": rolls, "datasets": {}}
+           "cross_checks": cc,
+           "roll_analysis": {k: v for k, v in rolls.items() if k not in INSTR},
+           "datasets": {}}
     ids = list(reg) if not results else [i for i in reg if i in results or i in old]
     for rid in ids:
         r = results.get(rid)
@@ -1363,7 +1713,7 @@ def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dic
         files = {}
         for tf, f in r.get("files", {}).items():
             f = dict(f)
-            f["status"] = "ok"
+            f["status"] = f.get("status", "ok")
             files[tf] = f
         st = "built" if files else r.get("status", "missing_raw")
         qb = r.get("qc_base", {})
@@ -1386,7 +1736,13 @@ def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dic
             if "level_shifts" in q:
                 x["level_shift_count"] = q["level_shifts"]["count"]
             return x
-        rr = [e for e in rolls.get(rid, {}).get("events", []) if e.get("confirmed")]
+        evs = rolls.get(rid, {}).get("events", [])
+        ckeys = ("status", "time", "time_1m", "size_points", "size_basis", "gap_points", "gap_pct",
+                 "gap_med_ranges", "adjacent", "ny_time", "hours_since_prev_bar", "volume_ratio_after_before",
+                 "evidence", "found_in", "reference", "parent")
+        ok_st = ("confirmed", "confirmed_in_excluded_file")
+        rr = [{k: e.get(k) for k in ckeys if k in e} for e in evs if e.get("status") in ok_st]
+        rc = [{k: e.get(k) for k in ckeys if k in e} for e in evs if e.get("status") not in ok_st]
         entry = {k: spec.get(k) for k in ("id", "symbol", "name", "asset_class", "sector", "source", "url", "commit",
                                           "licence", "session", "tick", "point_value", "adjustment",
                                           "updater_contract", "note")}
@@ -1398,9 +1754,8 @@ def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dic
                      vendor_alignment_check=r.get("vendor_alignment_check"),
                      qc={k: _short(v) for k, v in qb.items()},
                      qc_derived=r.get("qc_derived"),
-                     rolls=sorted(rr, key=lambda e: e["time"]),
-                     roll_candidates_unconfirmed=len([e for e in rolls.get(rid, {}).get("events", [])
-                                                      if not e.get("confirmed")]),
+                     rolls=rr, roll_candidates=rc,
+                     roll_scan=rolls.get(rid, {}).get("files_scanned"),
                      spec_test_support=_spec_support(rid, r))
         cat["datasets"][rid] = entry
     with open(path, "w") as f:
@@ -1439,7 +1794,7 @@ def meta(symbol: str) -> dict:
 
 def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False, clean: bool = False,
          adjust: Optional[str] = None, tz: Optional[str] = None, start=None, end=None,
-         allow_excluded: bool = False, data_dir: Optional[str] = None) -> pd.DataFrame:
+         allow_excluded: bool = False, data_dir: Optional[str] = None, drop_thin: bool = False) -> pd.DataFrame:
     """Load a standardised OHLCV frame.
 
     symbol  dataset id from datasets() ('ES', 'NQL', 'BTC', 'GC', 'SPX', ...). source='SK' selects the
@@ -1447,8 +1802,11 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
     tf      one of 1m 5m 15m 1h 4h 1D (what exists for the id: see meta(id)['files']).
     flags   add the 'flags' bitmask column (see FLAG_NAMES).
     clean   drop bars flagged off_contract, excluded or stale (implies flags).
-    adjust  None (raw, default) or 'panama': subtract each confirmed roll gap from all earlier bars (only for
-            ids with a confirmed roll table; the gap at the roll bar includes any genuine overnight move).
+    adjust  None (raw, default) or 'panama': add each confirmed switch's size (new - old contract, see
+            meta(id)['rolls']) to all earlier bars. Uses the switch minute found in the 1m file for files built
+            from 1m and the 1h switch bar for files built from the vendor 1h file. Sizes from a reference step
+            are clean; raw-jump sizes carry about +/- 1 median bar range of genuine movement.
+    drop_thin  also drop bars of thin trading days (deferred or expiring contract followed by the vendor).
     tz      add a 'ts' column in this time zone (default UTC). 'time' stays UTC epoch ms of the bar open.
     allow_excluded  required to load a file whose catalog status is 'excluded'.
     """
@@ -1461,7 +1819,7 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
         raise PermissionError(f"{rid} {tf} is excluded: {fi.get('reason')}. Pass allow_excluded=True.")
     base = data_dir or DATA
     df = pd.read_csv(os.path.join(base, f"{rid}_{tf}.csv.gz"), dtype={"time": "int64"})
-    if flags or clean:
+    if flags or clean or drop_thin:
         fp = os.path.join(base, "qc", f"{rid}_{tf}.flags.csv.gz")
         fl = pd.read_csv(fp, dtype={"time": "int64", "flags": "int64"}) if os.path.exists(fp) else \
             pd.DataFrame({"time": [], "flags": []})
@@ -1469,14 +1827,25 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
         df["flags"] = df["flags"].fillna(0).astype("int64")
         if clean:
             df = df[(df["flags"] & CLEAN_DROP) == 0].reset_index(drop=True)
+        if drop_thin:
+            df = df[(df["flags"] & F_THIN_DAY) == 0].reset_index(drop=True)
     if adjust == "panama":
-        rolls = [r for r in m.get("rolls", []) if r.get("confirmed")]
+        st_ok = ("confirmed", "confirmed_in_excluded_file") if tf == "1h_vendor" else ("confirmed",)
+        rolls = [r for r in m.get("rolls", []) if r.get("status") in st_ok]
         if not rolls:
             raise ValueError(f"{rid}: no confirmed roll table; adjust='panama' unavailable")
+        from_1m = fi.get("derived_from") == "1m"
         adj = np.zeros(len(df))
         for r in rolls:
-            rt = pd.Timestamp(r["time"]).value // 10**6
-            adj[df["time"].to_numpy() < rt] += r["gap_points"]
+            when = r.get("time_1m") if from_1m else r.get("time")
+            if when is None:      # this switch is not present in the file this timeframe was built from
+                continue
+            rt = pd.Timestamp(when).value // 10**6
+            tfb = tf.split("_")[0]                      # '1h_vendor' -> '1h'
+            if not (tfb == "1m" or (tfb == "1h" and not from_1m)):
+                # bin containing the switch: earlier bins are adjusted; that bin itself is mixed and is left as is
+                rt = int(bin_start(np.array([rt], dtype="int64"), tfb, m["session"])[0])
+            adj[df["time"].to_numpy() < rt] += r["size_points"]
         for c in ("open", "high", "low", "close"):
             df[c] = df[c] + adj
     elif adjust is not None:
@@ -1493,10 +1862,46 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
     return df
 
 
+AUX_NAMES = ["BTCUSDT_FUNDING", "COT_ES", "COT_NQ", "VOL_INDICES"]
+_VOL_FILES = {"VIX": "s_VIX", "VIX1D": "s_VIX1D", "VIX9D": "s_VIX9D", "VIX3M": "s_VIX3M", "VVIX": "s_VVIX",
+              "SKEW": "s_SKEW", "OVX": "s_OVX", "GVZ": "s_GVZ"}
+
+
 def load_aux(name: str, raw: str = None) -> pd.DataFrame:
-    """Auxiliary non-OHLCV series read from the raw study cache: 'BTCUSDT_FUNDING' (Binance perpetual funding,
-    8-hourly, via a public GitHub CSV) or 'COT_ES' (CFTC Commitments of Traders, E-mini S&P, weekly)."""
+    """Auxiliary non-OHLCV series read from the raw study cache (AUX_NAMES):
+    'BTCUSDT_FUNDING'  Binance BTCUSDT perpetual funding, 8-hourly, 2019-09 .. 2026-06 (public GitHub CSV)
+    'COT_ES'           CFTC legacy Commitments of Traders, E-mini S&P 500, weekly 2006-2026 (as-of Tuesday,
+                       published the following Friday: lag it before use)
+    'COT_NQ'           CFTC Traders in Financial Futures rows, NASDAQ-100 consolidated, weekly 2022-2026
+    'VOL_INDICES'      daily closes of VIX, VIX1D, VIX9D, VIX3M, VVIX, SKEW, OVX, GVZ (Cboe history format) and
+                       Deribit DVOL (BTC). Column 'time' = 16:15 New York of the date for Cboe series = the earliest
+                       time the close is known; use it, not the date, to avoid look-ahead."""
     raw = raw or RAW
+    if name == "VOL_INDICES":
+        base = os.path.join(raw, "study_cache", "x1_iv_data")
+        cols = []
+        for nm, fn in _VOL_FILES.items():
+            fp = os.path.join(base, fn + ".csv")
+            if not os.path.exists(fp):
+                continue
+            d = pd.read_csv(fp)
+            cc = "CLOSE" if "CLOSE" in d.columns else nm
+            cols.append(pd.Series(d[cc].astype(float).to_numpy(),
+                                  index=pd.to_datetime(d["DATE"], format="%m/%d/%Y"), name=nm))
+        fp = os.path.join(base, "dvol2.csv")
+        if os.path.exists(fp):
+            d = pd.read_csv(fp)
+            cols.append(pd.Series(d["Deribit_DVOL_4pm_ET"].astype(float).to_numpy(),
+                                  index=pd.to_datetime(d["Date"]), name="DVOL_4pm_ET"))
+        w = pd.concat(cols, axis=1).sort_index()
+        avail = (w.index + pd.Timedelta(hours=16, minutes=15)).tz_localize("America/New_York")
+        w.insert(0, "time", _ms(pd.Series(avail)))
+        w.index.name = "date"
+        return w.reset_index()
+    if name == "COT_NQ":
+        d = pd.read_csv(os.path.join(raw, "study_cache", "x1_pos_data", "cot", "ac7255_cot.csv"))
+        d["time"] = _ms(pd.to_datetime(d.iloc[:, 0]))
+        return d
     if name == "BTCUSDT_FUNDING":
         d = pd.read_csv(os.path.join(raw, "study_cache", "x1_pos_data", "crypto",
                                      "VivekWar_Crypto-Funding-Rate-Arbitrage.csv"))
@@ -1567,7 +1972,7 @@ def summary() -> None:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("cmd", choices=["build", "summary", "selftest"])
+    ap.add_argument("cmd", choices=["build", "catalog", "summary", "selftest"])
     ap.add_argument("--only", default=None)
     ap.add_argument("--raw", default=None)
     ap.add_argument("--out", default=None)
@@ -1576,6 +1981,20 @@ def main(argv=None):
         selftest()
     elif a.cmd == "summary":
         summary()
+    elif a.cmd == "catalog":
+        # post-build only: roll analysis, cross-checks and catalog from the existing files and qc/*.qc.json
+        out = a.out or DATA
+        results = {}
+        for f in sorted(os.listdir(os.path.join(out, "qc"))):
+            if f.endswith(".qc.json"):
+                with open(os.path.join(out, "qc", f)) as fh:
+                    results[f[:-8]] = json.load(fh)
+        rolls = analyze_rolls(out)
+        cc = cross_checks(a.raw, out)
+        with open(os.path.join(out, "qc", "analysis.json"), "w") as fh:
+            json.dump({"rolls": rolls, "cross_checks": cc}, fh, indent=1, default=str)
+        write_catalog(results, rolls, cc)
+        print("catalog written:", CATALOG_PATH)
     else:
         only = a.only.split(",") if a.only else None
         results = build(only=only, raw=a.raw, out=a.out)

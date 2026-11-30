@@ -8,7 +8,7 @@ Author role: R1, market structure and price action (professional futures trader 
 - **[verified]** means I opened the source in this session. **[study-verified]** means a study report says it re-opened the source. **[unverified]** means neither.
 - **E7** is the pre-registered structure experiment, `apex/research/experiments/E7_structure_rules.md`. Its section A was frozen on 2026-11-27, with SHA-256 `06cdcf26…` in `apex/validation/python/experiments/E7_structure_rules/out/prereg.sha256`. When this document was drafted (2026-11-28) E7 had no results, and the original text quoted no E7 outcome.
   - **[R10 update, 2026-11-29]** E7 has since been run and is marked COMPLETE (39 pre-registered tests, 6 pass the registered rule; E7 §B). It has **not yet been red-teamed**. R10 added its outcomes below, tagged **[E7 §x]**, wherever they bear on a claim. They replace the "NOT RUN" statements, and they change no "zero directional weight" recommendation.
-- **[R10-Cn]** is a check run by the red-team reviewer: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_struct04_tools/r10_checks.py` → `out_r10_checks.txt`, same loader and datasets. It is descriptive and exploratory, not a pre-registered test.
+- **[R10-Cn]** is a check run by the red-team reviewer: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_struct04_tools/r10_checks.py` → `out_r10_checks.txt`, same loader and datasets. **[R10-C6]** is the second R10 pass in the same folder: `r10b_w1st.py`, `r10b_rwsub.py` and `r10b_rwseeds.py` → `out_r10b_*.txt`. It includes an independent re-implementation of the document's machine and of the v2 engine machine. All R10 checks are descriptive and exploratory, not pre-registered tests. The full change list is in "Red-team review (R10)" at the end.
 
 **Datasets used by R1-T1..T3** (loaded with the E2 loader `apex/validation/python/experiments/E2_signals/e2data.py`, unchanged):
 
@@ -31,7 +31,8 @@ All rules below use this notation.
 
 - Bar t has O_t, H_t, L_t, C_t. τ = `syminfo.mintick`.
 - **A_t** = Wilder ATR(14) at the close of t (`ta.atr(14)`). **A_{t−1}** is used wherever the current bar's own range would contaminate the threshold.
-- **A^f_t** = max(A_t, ATR200_t) is the slow-floored ATR. It is used for width gates, as the engine's `atrE` (line 877) does, so a quiet hour does not shrink every gate.
+- **A^f_t** = max(A_t, ATR200_t) is the slow-floored ATR. It is used for width gates, as the engine's `atrE` (line 878) does, so a quiet hour does not shrink every gate.
+- **Edge cases (all formulas below).** Every ratio has a positive denominator before it is used: A_t > 0 (and not na; until 14 bars exist, structure is UNDEFINED), DR_hi − DR_lo ≥ 0.5·A^f, and δ_t > 0. A failed guard gives na and "warming up", never 0. Levels that are na (no pivot yet) make the event impossible; they are not treated as 0.
 - **u_H** is the horizon volatility unit from `09_volatility.md` (VOL module). It is used for any distance that feeds a forecast or a touch probability.
 - **ε_eq** = max(0.10·A_t, 2τ) is the equality tolerance. 0.10 ATR is the engine's `eqTol`.
 - **K@t** means "knowable at the close of bar t". In Pine this is the bar on which `barstate.isconfirmed` is true. An object "referenced to bar i, K@t" has its price on bar i, but nothing (score, signal, alert, drawing anchored as if known earlier) may use it before the close of bar t. Alerts use `alert.freq_once_per_bar_close` or are raised inside a `barstate.isconfirmed` block.
@@ -55,7 +56,7 @@ All rules below use this notation.
 
 What structure *does* give is **geometry, state and invalidation**:
 - where the protected and weak extremes are;
-- the dealing range, and so the race between them. It was calibrated in the study: 65.3% observed vs 65.8% predicted, n 12,148 (study: ict_struct B2). That measurement used the **v2 rule (defect A present)**. For the corrected rule recommended here, the calibration is untested; see [R10-C5] in "Protected and weak extremes";
+- the dealing range, and so the race between them. It was calibrated in the study: 65.3% observed vs 65.8% predicted, n 12,148 (study: ict_struct B2). That measurement used the **v2 rule (defect A present)**. For the corrected rule recommended here, only exploratory R10 checks exist ([R10-C5], [R10-C6] in "Protected and weak extremes"). They are consistent with calibration within random-walk sampling spread, but they are not a test; STR-X8 decides;
 - clear event timestamps;
 - a structural stop location;
 - range boundaries that act as liquidity levels.
@@ -110,16 +111,16 @@ E = established mechanics or documentation; A = academic or statistical evidence
 | CHoCH, latest-swing convention (internal) | D | none (50.1%, n 2,467) | yes | Flips about 2× as often as the protected convention [R1-T2]. |
 | CHoCH, protected convention (swing) | D | none-weak: the post-hoc 53.7% (n 1,016) was **not confirmed** by E7 A_SCHOCH (52.0%, +2.0 pp vs drift [−1.6, +5.3], n 834 OOS, overlapping data) | yes | A ledger hypothesis at most, not a weight. |
 | MSS (raid, then close through the STL formed before it) | D | none (49.4%, n 4,032) | yes | Event and alert only, with measured follow-through. |
-| Protected / weak extremes | D (definition); A (race calibration) | strong as geometry for the v2 rule (65.3% vs 65.8%, n 12,148); moderate for the corrected rule (untested; [R10-C5] −3.4 / −4.3 / −0.4 pp NQ/ES/BTC 1h, nulls similar) | yes | Calibration is rule-dependent; CAL grades it per chart. |
+| Protected / weak extremes | D (definition); A (race calibration) | strong as geometry for the v2 rule (65.3% vs 65.8%, n 12,148); moderate for the corrected rule. It is a martingale identity, and on 30 driftless random walks it is calibrated (mean −0.0 pp, sd 1.9 pp) [R10-C6]. On real 1h data the point estimates are −3.4 / −4.3 / −0.4 pp (NQ/ES/BTC) [R10-C5], within or at the edge of that spread; not yet tested (STR-X8) | yes | CAL grades it per chart. |
 | Structural displacement | D | none-weak (51.3%, n 4,347); E7 Q3: only body ≥ 2 ATR passes (+0.47 ATR at 20 bars), and that is BTC-only | yes (ATR-normalised) | A qualifier, not a vote. Large intraday moves partly revert in the literature. |
 | Failed breakout / breakdown | D | moderate-null (opposite edge at geometry) | yes | Close-based breakouts come back inside within 5 bars 53-62% of the time (null 48-53%). |
 | Acceptance beyond a level | D (AMT) | none | yes | Time/close persistence rule; an event, not a forecast. |
 | Trend continuation (structural trend state) | D; A (TSMOM at 1-12 months) | none intraday; strong monthly | yes | State, not signal, at chart horizons. |
-| Trend exhaustion | C | none-weak | proxy | The overshoot law is memoryless; a 5m thin-hours climax effect is the only measured exception. |
+| Trend exhaustion | C | none-weak | proxy | The overshoot law is memoryless; a 5m thin-hours climax effect is the only measured exception. The "extension percentile" closed form is not calibrated for the extension defined here [R10-C3]. |
 | Consolidation / range formation | D; A (rectangles change distribution shape) | moderate (descriptive) | yes (frozen box) | Ranges do not raise P(both sides raided); compression does. |
 | Compression / expansion | A (volatility clustering) | strong (volatility clustering); weak for "expansion after compression" (in ATR(14) units it is largely a unit artefact: E7 §B4); none (direction) | yes | Owned by VOL/REG (`09_volatility.md`). NR7 breaks do not continue. |
 | Structural transition | D | none | yes (FSM) | A context label with hysteresis. |
-| Dealing range [protected, weak] | D (ICT) | strong as race geometry for the v2 rule; moderate for the corrected rule (see protected extremes) | yes | Replace the engine's last-pivot range (ICTS-4). |
+| Dealing range [protected, weak] | D (ICT) | strong as race geometry for the v2 rule; moderate for the corrected rule (see protected extremes); none as direction (E7 Q5) | yes | Replace the engine's last-pivot range (ICTS-4). |
 | Premium / discount / equilibrium | D (ICT) | none as direction (49.5% / 49.1%; E7 Q5: 0/5 OOS, sign changes with the period) | yes | In bullish structure, pos equals the driftless model value G for "weak high before protected low". That is a model value, calibrated only in the pooled study sample on the v2 rule; it is not a per-chart probability. |
 | OTE / Fibonacci levels | C | none (no level effect) | yes | Owned by `05_ict_smc.md`; excluded as a target. |
 | Trend following (structure-defined) | A (monthly); C (intraday) | strong monthly; none intraday | yes | Short-term trend has decayed since about 2009 on small-tick futures. |
@@ -150,7 +151,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
     - Justification: p = 3 gives about 19 pivots per 100 bars, p = 5 about 12 [R1-T1]. The choice is about lag and density. No p is predictively better (study: ict_struct).
 - **Required data:** OHLC only.
 - **Pine v6 availability:** `ta.pivothigh/pivotlow` built in, O(p) per bar. A hand-coded tie-aware variant uses `ta.highest/lowest` plus a p-bar loop (study: ICTS-9/SMC-8 code). Inside `request.security` it costs tuple elements: at most 127 across all `request.*` calls (`writing_scripts/limitations.md`, via study: ict_struct §4). Feasible.
-- **Proxy limitations:** The pivot is an OHLC extreme. It cannot say whether stops actually rest there or how many. Equal highs on coarse-tick feeds are partly a tick-grid artefact (ties at the window maximum: 22% of 5-bar windows on ES 5m, 40% on 6E 5m, 36% on EURUSD 1H; study: ict_struct §1.1).
+- **Proxy limitations:** The pivot is an OHLC extreme. It cannot say whether stops actually rest there or how many. Equal highs on coarse-tick feeds are partly a tick-grid artefact. Ties at the window maximum occur in 22% of 5-bar windows on ES 5m and 40% on 6E 5m (study: ict_struct §1.1), and 3-11% on 1H futures. [R10] The EURUSD 1H figure (36-38%) is not in the report text; it comes from the study's raw output `ict_struct_b_tools/out_ties.txt` (0.357 and 0.375 on its two samples).
 - **Useful when:** defining liquidity pools, structure references and invalidation levels, on any asset and timeframe.
 - **Fails when:**
   - Fast trends with no p-bar pullback produce no pivot, so no BOS reference exists.
@@ -371,7 +372,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Sources:** study: ict_struct §1.3, §2.1 S1, S11; study: academic_sr §0.6; [R1-T2].
 
 ### Change of character (CHoCH)
-- **Classification:** D. Grade: none (internal convention); weak, post-hoc hint (protected convention).
+- **Classification:** D. Grade: none (internal convention); none-weak (protected convention). The post-hoc study hint was not confirmed by E7 (see evidence).
 - **Definition:** The first close through the level that defends the current external state. Two conventions exist (study: ict_struct §1.4):
   - **Latest-swing (LuxAlgo / most TradingView SMC scripts):** a close through the latest confirmed higher low.
   - **Protected (DOL v2 swing bias, closer to ICT's "ITL is protected"):** a close through P_L, the low of the pullback that launched the last BOS.
@@ -395,23 +396,25 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - Internal CHoCH 50.1% (n 2,467).
   - Mahadzva (SSRN 7430998) reports "fade the CHoCH+FVG reversal" on G10 FX; graded weak and never opened by the project (study: ict_struct S2).
   - [R1-T2]: CHoCH per 1,000 bars, ENG / FIX / latest: 14.5 / 22.3 / 39.9 (NQ1h), 18.5 / 23.6 / 38.0 (ES1h), 12.5 / 18.1 / 33.7 (BTC1h), 14.6 / 19.8 / 35.6 (NQ5m).
+  - **[E7 §B7]** (pre-registered A11.3; not yet red-teamed). Swing CHoCH continued 52.0%, +2.0 pp vs drift [−1.6, +5.3], n 834 OOS (IS +1.6 pp), so the study hint is **not confirmed**. Swing BOS: −2.6 pp [−5.3, +0.2]. E7 ported the **live** engine machine (the `loPH` partial fix of defect A, with the latest-pivot BOS reference). The corrected machine recommended here has no CHoCH follow-through test yet (STR-X11).
 - **APEX recommendation:** Protected CHoCH: **INCLUDE-CORE** (event and state, zero weight; ledger bit `CHOCH` per study ICTS-8, which is RESEARCH-ONLY until STR-X11 passes). Internal CHoCH: **INCLUDE-OPTIONAL** (display/alerts off). Redundancy: a CHoCH often coincides with an MSS and with a failed BOS of the prior leg. Dedupe events; do not count both.
 - **Sources:** study: ict_struct §1.4, B6, S2; study: smc_impl §1.2; [R1-T2].
 
 ### Protected and weak extremes
-- **Classification:** D (definition); A for the race calibration. Grade: strong (geometry).
+- **Classification:** D (definition); A for the race calibration. Grade: strong as geometry for the v2 rule (study B2). Moderate for the corrected FIX rule: it holds as a martingale identity and passed an exploratory random-walk check [R10-C6], but there is no out-of-sample test yet (STR-X8).
 - **Definition:**
   - In a bullish external state, the **protected low** P_L is the low of the pullback that launched the last break: the structural invalidation.
   - The **weak high** W_H is the running high of the current leg: the textbook objective.
   - Bearish mirrors.
-- **Market mechanism:** Traders who bought the pullback place stops below P_L. Breakout and short-covering orders sit above W_H. The race between the two is pure first-passage geometry.
+- **Market mechanism:** Practitioners hold that traders who bought the pullback place stops below P_L, and that breakout and short-covering orders sit above W_H. OHLC data cannot confirm either. What is measurable is the race between the two levels, which is first-passage geometry.
 - **Mathematical implementation:**
   - **FIX rule:** P_L ← min{L_s : s ∈ [bar(R^H), t_break]}. **K@** t_break.
   - **DOL v2 (ENG) rule:** P_L ← min{L_s : s ∈ [t_prevbreak, t_break]}. This includes the previous break bar's low (lines 755-759), which produces defect A (struct-F1).
   - On a CHoCH, P_H ← W_H.
   - W_H ← max(W_H, H_t) on each bar, **K@t**. Internal breaks must not reset W_H (defect B).
   - **Weak-first readout:** WF_t = G(W_H − C_t, C_t − P_L) = (C_t − P_L)/(W_H − P_L) = pos_t. Horizon version: `f_raceH`.
-  - Display it as "W1st (geometric)". In the study's pooled sample it is a calibrated outcome frequency (target: weak extreme traded through before the protected extreme; 8 markets, 1H, races run to resolution). Per chart it must be graded by CAL before the word "probability" is used.
+  - Display it as "W1st (geometric)". In the study's pooled sample, **for the v2 rule**, it is a calibrated outcome frequency (target: weak extreme traded through before the protected extreme; 8 markets, 1H, races run to resolution). Per chart, and for the corrected rule, it must be graded by CAL before the word "probability" is used.
+  - Guards: WF is defined only when P_L < C_t < W_H and W_H − P_L ≥ 0.5·A^f. With a buffered CHoCH (β > 0), or after a skipped ambiguous bar, C_t can sit below P_L without a flip. WF is then clamped to [0, 1] and flagged "at invalidation"; it is not extrapolated.
 - **Required data:** OHLC.
 - **Pine v6 availability:** Already computed in v2 (`protH/protL`, `legH/legL`). The fixes change a few lines. Feasible.
 - **Proxy limitations:** "Protected" is a convention. No order-book evidence shows stops actually rest there.
@@ -422,8 +425,24 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - Weak-before-protected race: 0.653 observed vs 0.658 geometry, n 12,148 (8 markets 1H); random walks 0.673 / 0.675. Per market −3.4 pp (CL) to +3.0 pp (BTC) (study: ict_struct B2).
   - [R1-T2], FIX vs ENG: the protected low differs on 42.5% / 44.1% / 50.9% / 44.0% of bullish bars (NQ1h / ES1h / BTC1h / NQ5m), with ENG deeper by a median 2.31 / 1.89 / 1.53 / 1.41 ATR. Of FIX flips, 35 / 33 / 42 / 37% happen while ENG has not flipped; ENG catches up a median 5 / 4 / 8 / 6 bars later (p75 14-22) or never within the episode in 50 / 33 / 38 / 36% of those cases. Nulls are similar, so this is a mechanical property of the rule.
   - The inspection audit estimated about 8 HTF bars of median lag (struct-F1, "not yet verified"); [R1-T2] confirms the direction of the effect with a smaller median.
+  - **[R10-C5]** W1st under the corrected machine (FIX protected low + leg-extreme BOS reference). Probes every 6 bars from bar 250; races to resolution (≤ 500 bars); same-bar double touches and unresolved races dropped. Results, weak-first observed vs geometry:
+    - NQ1h 0.608 vs 0.642 (−3.4 pp, n 2,868);
+    - ES1h 0.588 vs 0.631 (−4.3 pp, n 1,000);
+    - BTC1h 0.600 vs 0.604 (−0.4 pp, n 12,292);
+    - sign-flip nulls −2.7 / −3.7 / +0.9 pp.
+  - **[R10-C6]** Is that shortfall a property of the corrected rule? R10 re-implemented both machines independently. The re-implementation reproduces R10-C4/C5 exactly and R1-T2's engine flip rates (14.6 / 18.7 / 12.5 per 1,000 bars). The same protocol was then run on more data:
+    - Engine (v2 port), real data: +0.6 / −0.6 / +0.7 pp (NQ / ES / BTC 1h). This agrees with study B2.
+    - 30 driftless Gaussian OHLC random walks of NQ_1h length (17,500 bars, 20 sub-steps per bar, no gaps):
+      - corrected rule: mean −0.0 pp, sd 1.9 pp, 2.5-97.5% range [−3.7, +2.8];
+      - engine rule: mean −0.6 pp, sd 1.4 pp.
+    - Reading:
+      - The corrected rule is not biased by construction.
+      - The NQ −3.4 pp sits at the edge of the random-walk spread. ES (6,270 bars, so a wider spread) and BTC lie inside it.
+      - The "n/3 overlap" standard errors printed by R10-C5 (1.6-2.7 pp) understate the real sampling spread.
+      - Whether real CME data are slightly optimistic for the corrected rule is open: STR-X8.
+    - Changing W_H at the break from H_t to max H over [bar(R^H), t] changes W1st by at most 0.3 pp.
 - **APEX recommendation:** **INCLUDE-CORE** (STRUCT, DOL, SETUP, FCST). Implement the FIX rule. Keep W as the running extreme, and register it as a labelled DOL candidate before pivot confirmation (study: ICTS-7). Redundancy: W1st equals the dealing-range position and the race geometry the DOL engine already uses. Display one number, not three.
-- **Sources:** study: ict_struct §1.8, B2, ICTS-4/5/7; `dev-notes/runs/overhaul-r1-findings.md` (struct-F1); [R1-T2].
+- **Sources:** study: ict_struct §1.8, B2, ICTS-4/5/7; `dev-notes/runs/overhaul-r1-findings.md` (struct-F1); [R1-T2]; [R10-C5], [R10-C6].
 
 ### Market structure shift (MSS, ICT)
 - **Classification:** D. Grade: none.
@@ -454,7 +473,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
   1. **Bar displacement:** one large-bodied bar closing near its extreme.
   2. **Leg displacement:** a fast multi-bar leg.
   3. **Structural displacement:** a displacement that also breaks structure, or closes beyond the 20-bar extreme.
-- **Market mechanism:** Aggressive market orders absorb resting liquidity faster than it is replenished. The literature finds that **large intraday moves partly revert** in equities (Zawadowski, Andor & Kertész 2006; Heston, Korajczyk & Sadka 2010 [study-verified, abstracts]), not that they continue by default.
+- **Market mechanism:** The usual account is that aggressive market orders consume resting liquidity faster than it is replenished. OHLC bars cannot show aggressor flow; body size is only a proxy. The literature finds that **large intraday moves partly revert** in equities (Zawadowski, Andor & Kertész 2006; Heston, Korajczyk & Sadka 2010 [study-verified, abstracts]), not that they continue by default.
 - **Mathematical implementation:**
   - **Bar:** DB_t ⇔ |C_t − O_t| ≥ k_d·A_{t−1} and |C−O|/(H−L) ≥ 0.6 and CL_t ≥ 0.75. Here CL_t = (C−L)/(H−L) for up bars and (H−C)/(H−L) for down bars.
     - Defaults: k_d = 1.2 (engine `dispMult`); the close-location gate is added from study PA-4.
@@ -463,6 +482,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
     - **K@t.**
   - **Range-unit variant (scale-free):** the percentile rank of (H−L) over the previous 100 bars ≥ 90 and CL ≥ 0.75. Intraday it needs the deseasonalised range from `09_volatility.md`, because raw range percentiles mostly measure the clock.
   - **Leg speed (research):** V_t = κ·(C_t − X_o)/(A_t·√n), with X_o = the origin swing, n = bars since the origin, κ = 1.5 (per-bar σ ≈ A/κ; measured κ 1.39-1.54 on CME, Brownian √(8/π) = 1.60; study: skeptic §0.2). The origin is a selected extreme, so V is biased upward and must be compared with the null.
+    - [R10 worked example, R10-C6 D1] Origin 4,980, close 5,021, A = 10, n = 9, κ = 1.5 gives V = 1.5·41/(10·3) = 2.05. That equals 41/((A/κ)·√9). Read naively it would be a two-sided N(0,1) tail of 0.04, but the origin-selection bias makes that tail too small. Show V as a percentile of the sign-flip null, not as a p-value. It is dimensionless: price units cancel through A.
   - **Structural:** DB_t and (C_t > R^H or C_t > max(H_{t−20..t−1})).
 - **Required data:** OHLC.
 - **Pine v6 availability:** Arithmetic and `ta.percentrank`. Feasible.
@@ -477,6 +497,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - A 5m price-only selling climax retraces 50% before the low is retaken +6.6 ± 2.5 pp more than the null (concentrated in thin hours; gone on 1H; continuation on BTC 1H) (study: wyckoff_sd §0.5).
   - Fast vs slow reversals do not predict leg length; the sign flips between timeframes (study: price_action B1).
   - MNQ: 14 OHLCV intraday momentum families, none passes out-of-sample gates (Mesfin 2026, arXiv 2605.04004 [study-verified, abstract]).
+  - **[E7 §B3, §C2]** (pre-registered; not yet red-teamed; pooled 1h OOS, ATR units, no costs). Of 7 displacement rules only DB2.0 passes: body ≥ 2·ATR[1] and body/range ≥ 0.6 gives +0.47 ATR at 20 bars [+0.19, +0.78], n 1,043 OOS. This is **BTC's effect**: BTC +0.62 in every year; without BTC +0.15 [−0.23, +0.55]; against a finer size-matched baseline +0.21 [−0.27, +0.68]. The engine rule (k = 1.2) gives +0.13 [−0.01, +0.28] and fails. E7 §E keeps it at weight 0 for CME and offers it only as a provisional crypto term.
 - **APEX recommendation:** **INCLUDE-CORE** as a graded descriptor and qualifier (STRUCT event attribute; FVG/OB quality in 05). **EXCLUDE** as a fixed directional vote (remove `wM` from `D`). The displacement × HTF hint is RESEARCH-ONLY (STR-X11). Redundancy: displacement overlaps with the FVG creation bar, with the momentum-change factor M (`10_momentum.md`) and with the volatility shock flag (09). Never count all three.
 - **Sources:** study: ict_struct §1.6, B6; study: quant_regime §2.8; study: price_action T3, PA-4; study: wyckoff_sd §0.5; Zawadowski et al. (2006), Heston et al. (2010) [study-verified, abstracts]; Mesfin (2026) [study-verified, abstract].
 
@@ -486,11 +507,12 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - A **failed breakout** is a close-confirmed break of a reference level R (swing high, range top, key level) that closes back inside within N_f bars. A failed breakdown mirrors it.
   - **Acceptance** is a break that holds N_a consecutive closes beyond R.
   - Both differ from a **wick probe** (same-bar H > R ≥ C), which the liquidity module classifies as a sweep.
-- **Market mechanism:** Breakout buyers above R are trapped if price returns inside. Brooks: "a failed breakout tends to test the other side of the range". The tests below find that this is geometry.
+- **Market mechanism:** The practitioner account is that breakout buyers above R are trapped if price returns inside. OHLC data cannot show whether such traders exist. Brooks: "a failed breakout tends to test the other side of the range" (quoted via study: price_action, not re-opened). The tests below find that this is close to geometry.
 - **Mathematical implementation:** For a break event at t₀ (C_{t₀} > R + β·A):
   - **FAILED** at the first t ∈ (t₀, t₀ + N_f] with C_t < R − β_f·A_t. **K@t.** Defaults N_f = 5 (Brooks/PA proxy), β_f = 0.
   - **ACCEPTED** if C_s > R for all s ∈ (t₀, t₀ + N_a]. **K@** t₀ + N_a. Default N_a = 3.
   - Otherwise **PENDING**, until one of the two or until t₀ + N_f.
+  - [R10] Precedence: with N_a = 3 < N_f = 5, a break can be ACCEPTED at t₀ + 3 and then close back inside at t₀ + 4. The first label to become knowable is final for that break record. ACCEPTED is terminal, and a later close back inside is logged as a new event in the level lifecycle (03), not as FAILED. A close exactly at R counts as neither.
   - On a range box, FAILED within 3 bars with penetration ≤ 1.5·A^f is the Wyckoff spring/upthrust variant (study: wyckoff_sd §1.1).
   - Store the failure depth (H_max − R)/A and the bars to failure.
 - **Required data:** OHLC.
@@ -501,7 +523,11 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Validation experiment:** STR-X10: failed break → opposite edge or the next opposite pool before the failed extreme, vs geometry, on held-out data by asset class. The E7 secondary outcomes false5 / ext5 / flip10 are part of STR-X2.
 - **Existing evidence:**
   - Close-based 20-bar breakouts come back inside within 5 bars 53-62% of the time (null 48-53%) (study: price_action T4).
-  - After a failure (2-8 ATR, 20-bar range), the opposite edge is reached before the failed extreme at the geometry rate: 1H +1.8 ± 0.8 pp (n 3,198; null +0.2), 5m −1.7 ± 0.8 pp (n 3,065; null −1.3), daily +0.7 ± 1.9 pp (n 480) (study: price_action B3).
+  - After a failure (2-8 ATR, 20-bar range), the opposite edge is reached before the failed extreme at close to the geometry rate (study: price_action B3, graded moderate-null by the study):
+    - 1H +1.8 ± 0.8 pp (n 3,198; null +0.2). [R10] This is about 2 SE above geometry and comes from the narrow 2-4 ATR ranges (+3.2 pp, n 1,738; 4-8 ATR +0.0). It is small, one timeframe and not replicated, but it is not exactly zero.
+    - 5m −1.7 ± 0.8 pp (n 3,065), equal to its null (−1.3).
+    - Daily +0.7 ± 1.9 pp (n 480).
+  - **[E7 §B2, §E S8]** (pre-registered; not yet red-teamed). The base rate of failure is 49-58% of close-rule breaks; failure is the modal outcome. Close breaks re-close through the level within 5 bars 4.5-7.7 pp more often than they extend by an equal size, outside the null, mostly from BTC. E7 gives it weight 0 and keeps it as a BTC asset note only.
   - Raids that close back inside lean toward **continuation**: 52.6% (n 1,402); +1.5 ± 0.7 pp (n 5,899) (study: ict_struct §0.3, ict_liq B7).
   - Pre-declared EURUSD H1 test: failed-breakout fade −0.085R, PF 0.87 (835 trades) after costs (study: bias_dol §1.10, GitHub study, moderate-weak).
   - Wyckoff spring excess over geometry +0.007 ± 0.032 (n 209) (study: wyckoff_sd §0.1).
@@ -515,7 +541,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Mathematical implementation:**
   - TREND_UP_t ⇔ b_t = +1 and n_BOS ≥ 1 since the last CHoCH. **K@** the bar of the confirming BOS.
   - Structure age = bars since the CHoCH; leg count = n_BOS.
-  - Extension e_t = (W_H − R_last)/δ_t, the overshoot beyond the last broken reference in leg units.
+  - Extension e_t = (W_H − R_last)/δ_b, the overshoot beyond the last broken reference in leg units. [R10] δ_b = k·A at the BOS bar, frozen for the leg, so that the unit does not drift with later ATR. This is the convention R10-C3b measured.
 - **Required data:** OHLC; HTF.
 - **Pine v6 availability:** From the state machine. Feasible.
 - **Proxy limitations:** A label of the past window, not a forecast.
@@ -526,6 +552,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - HTF swing bias 48.3-52.4% on 8 markets at 30 1H bars (random walks 47.8-51.8%) (study: ict_struct §1.15).
   - Always-In direction +0.2 ± 0.5 pp (n 10,169) (study: price_action T4).
   - Leg-side pool first at geometry: 1H −0.3 ± 0.4 pp; at a fresh 1H extreme −2.8 ± 0.9 pp (k 2) and −4.3 ± 1.1 pp (k 3) (study: price_action B2).
+  - **[E7 §B6]** (pre-registered; not yet red-teamed). As every-bar direction calls, the F3, F5, ZA3 and HTF states have 20-bar hit rates 2.1-3.7 pp **below** the drift baseline (outside the null) and no mean edge.
   - TSMOM: strong at 1-12 months; short-term trend Sharpe fell from about 0.8 to 0.1-0.4 after about 2009 on daily signals of 5-50 days, near zero on small-tick contracts (Kurth, Eisler, Rej & Bouchaud 2026 [study-verified]).
 - **APEX recommendation:** **INCLUDE-CORE** as a STRUCT/REG context state with zero intraday weight; a candidate BIAS feature on D/W charts behind the gate. Redundancy: it is highly correlated with the trend-level factor T of `10_momentum.md` at matched horizons. Use one.
 - **Sources:** study: ict_struct §1.15, S6, S7, S7b, S7c; study: price_action T4, B2; study: quant_regime §0.11; Moskowitz, Ooi & Pedersen (2012) *JFE* 104(2) [study, classic].
@@ -535,8 +562,14 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Definition:** A claim that a trend is near its end (shrinking swings, divergence, climax, failed BOS).
 - **Market mechanism:** Claimed: fewer new participants, profit-taking, climactic liquidation. Measured leg lengths follow a memoryless law, which is incompatible with a general rising reversal hazard.
 - **Mathematical implementation:** Research features only; each is K@ its confirmation bar.
-  - **Extension percentile** x_t = 1 − exp(−e_t), the share of legs that end before this extension under the exponential overshoot law. It is a description, not a hazard.
-  - **Swing contraction** s_k = |impulse_k|/|impulse_{k−1}| for consecutive same-direction external legs; flag if s_k < 1 twice.
+  - **Extension percentile** x_t = F̂(e_t), the share of past structural legs on this chart whose final extension ended below e_t. F̂ is the empirical CDF kept by CAL. It is a description, not a hazard.
+    - [R10-C3] The draft used the closed form 1 − exp(−e_t). That form fits the ZigZag **overshoot measured from the directional-change confirmation price**. R10-C3a, k = 2 on real 1h data: mean 1.04-1.14 δ, P(≥ 1δ) 0.35-0.40, vs Exp(1) 1.00 / 0.368.
+    - It does **not** fit e as defined here, which is measured from the broken reference with δ = 2·ATR at the BOS. R10-C3b, final extension of BOS legs on real 1h data:
+      - median 0.94 / 0.77 / 0.96 (NQ / ES / BTC), against 0.69 for Exp(1);
+      - P(e ≥ 1) 0.47 / 0.40 / 0.48, against 0.37;
+      - n 382 / 141 / 1,136; sign-flip nulls are similar.
+    - The closed form therefore overstates the share at e = 1 (0.632 vs measured 0.53-0.60). It also puts the median leg at the 54th-62nd "percentile".
+  - **Swing contraction** s_k = |impulse_k|/|impulse_{k−1}| for consecutive same-direction external legs; flag if s_k < 1 twice. Defined only when |impulse_{k−1}| ≥ 0.5·A^f, else na. On ZigZag legs this holds by construction, since every leg is ≥ δ. A ratio of two leg sizes is scale-free, but its noise is large. With i.i.d. leg sizes (the memoryless overshoot law), "s_k < 1 twice", i.e. three strictly decreasing legs, happens by chance with probability 1/6 ≈ 17% at every leg.
   - **Climax bar:** a new 20-bar extreme, range ≥ 2·A_{t−1}, close in the opposite half (study: wyckoff_sd).
   - **Failed BOS** (failed-breakout entry).
   - **Momentum divergence** (owned by `10_momentum.md`; there: no edge).
@@ -548,6 +581,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Validation experiment:** STR-X11 (ledger features, zero prior); climax replication on fresh data per asset and timeframe.
 - **Existing evidence:**
   - The overshoot law is exponential and memoryless; the previous leg's size has no information (study: price_action T1).
+  - [R10-C3] The extension measured from the broken reference is not Exp(1)-distributed (see the implementation above). The real and null distributions are similar, so it is geometry either way.
   - Climax: 5m +6.6 ± 2.5 pp (overnight +9.2 ± 3.1, n 231); 1H none; BTC 1H continuation (study: wyckoff_sd §0.5).
   - Divergence: no edge (`10_momentum.md`).
   - Schmidhuber: strong trends revert at critical significance, with small coefficients (study: ict_struct S6).
@@ -564,6 +598,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
     - Box = [min(L_a, L_b), max(H_a, H_b)]. **K@** the confirmation bar of the 4th swing.
     - This is a causal adaptation of the Lo-Mamaysky-Wang rectangle: 5 alternating extrema, tops and bottoms within 0.75% of their means (definition via study: wyckoff_sd §1.1). LMW smooth prices inside a rolling window and add a lag d so that conditional returns are measured "completely out-of-sample and without any look-ahead bias" [verified: paper excerpt].
   - **RB-C (compression-seeded; E7 Q4):** on a compression trigger (BB-width percentile ≤ 20 vs the previous 500, or NR7, or the compressed V-state of `09_volatility.md`), box = [min L, max H] of t₀−9..t₀. It extends to include non-breaking bars while the detector holds (hysteresis), then freezes. **K@t₀.**
+    - [R10, from E7 §E S15] After the results, E7 recommends the **NR7 seed** (10-bar box, extended while within 7 bars of the latest NR7, then frozen, 100-bar life). It does **not** recommend the BB-width seed: those boxes break within a median 4 bars, and E4 rejects BBW as a regime. Treat the BBW trigger as an E7 comparison arm, not a default.
   - **Break:** C_t > top + β·A_t; then FAILED / ACCEPTED as in the failed-breakout entry.
   - **Expiry:** after 100-400 bars without a break, or when price runs 5·A^f beyond an edge.
   - **Never use a rolling Donchian box:** it swallows springs.
@@ -577,25 +612,30 @@ E = established mechanics or documentation; A = academic or statistical evidence
   - Ranges (low ER, high CHOP) do not raise distance-matched P(both sides raided); compression does (15m/1H) (study: quant_regime §0.7).
   - Wyckoff box events at geometry; range edges reached at random-level rates (study: wyckoff_sd §0.1-0.2).
   - Bulkowski rectangle statistics: no random baseline; percentage moves without a volatility control (study: wyckoff_sd §0.10).
-  - Lo-Mamaysky-Wang: an algorithmic pattern method applied to US stocks 1962-1996 [verified: NBER abstract]. The finding that rectangle-conditioned return distributions differ in shape is graded strong by study: wyckoff_sd §0.9 (not re-read in the paper this session).
+  - Lo-Mamaysky-Wang: an algorithmic pattern method applied to US stocks 1962-1996 [verified by R1: NBER abstract; R10 could not re-open it because the host is not reachable from this session]. The finding that rectangle-conditioned return distributions differ in shape is graded strong by study: wyckoff_sd §0.9 (not re-read in the paper this session).
+  - **[E7 §B4, §E S15]** (pre-registered; not yet red-teamed; pooled 1h OOS).
+    - NR7 boxes: 0.92 per day, median 11 bars to the break.
+    - 63.1% of NR7 range breaks go with the prior 20-bar trend. The sign-flip null gives 66-70%, so that is 4.7 pp **below** geometry. It "passes" the two-sided rule but is not trend continuation.
+    - Follow-through after the break is n.s. Breaks fail more often than they extend (+5.6 pp).
+    - Post-break range expansion is the ATR14-unit artefact: decile-matched +0.20 ATR vs the null's +0.16.
 - **APEX recommendation:** **INCLUDE-CORE** as a level generator (range high/low pools, merged by 03's clustering) and as the RANGE state. Box display: INCLUDE-OPTIONAL (off). Zero direction weight. Redundancy: range edges usually coincide with swing pools (merge them) and with REG's low-efficiency state.
 - **Sources:** study: quant_regime §0.7, §2.8; study: wyckoff_sd §0.1-0.2, §0.10, §1.1; Lo, Mamaysky & Wang (2000), *J. Finance* 55(4), NBER w7613 [verified]; E7 §A6.
 
 ### Compression and expansion (structural view)
-- **Classification:** A (volatility clustering and mean reversion). Grade: strong for magnitude, none for direction.
+- **Classification:** A (volatility clustering and mean reversion). Grade: strong for volatility clustering; weak for "expansion after compression" once units are matched (E7 §B4); none for direction.
 - **Definition:**
   - **Structural compression:** shrinking alternating swing amplitudes (a triangle or wedge) or a compression-seeded box.
   - **Expansion:** a break out of compression with a range expansion.
   - The volatility state itself is defined in `09_volatility.md` (VOL/REG V-axis).
-- **Market mechanism:** Volatility clusters and mean-reverts (HAR, Corsi 2009, per 09). After compression the next H bars move more ATR(14) units than average, in **both** directions.
+- **Market mechanism:** Volatility clusters and mean-reverts (HAR, Corsi 2009, per 09). [R10] The draft said that after compression the next H bars move more ATR(14) units than average, in both directions. That is mostly a unit effect: ATR(14) is depressed after compression, so any later move looks large in ATR(14) units. E7 §B4 measured post-break expansion of +0.63 ATR raw (BW boxes) but only +0.20 after ATR-decile matching, equal to the null's +0.16 (E4 found the same). After NR7 the next range exceeds its 20-bar median only 26-45% of the time (below). Direction is not forecast either way.
 - **Mathematical implementation:**
-  - Swing-amplitude contraction: with a_k = |S_k − S_{k−1}| on the external ZigZag, flag CONTRACTING if a_k < a_{k−1} < a_{k−2}. **K@** the confirmation of S_k.
+  - Swing-amplitude contraction: with a_k = |S_k − S_{k−1}| on the external ZigZag, flag CONTRACTING if a_k < a_{k−1} < a_{k−2}. **K@** the confirmation of S_k. [R10] With i.i.d. swing sizes this flag fires by chance at 1/6 of swings, so it needs its null rate displayed next to it.
   - Expansion event: a box break (C beyond the edge) with (H−L)_t ≥ 1.5·A_{t−1}, or the 09 V-state switching to expanded (with 09's hysteresis).
   - The direction of a compression break is **not** forecast.
 - **Required data:** OHLC.
 - **Pine v6 availability:** Feasible.
 - **Proxy limitations:** Intraday "compression" is mostly the clock (NR7 bars cluster in quiet hours; `09_volatility.md`, NR7 entry).
-- **Useful when:** widening the forecast cone and the touch probabilities for both sides after a break (09); labelling "compression break: range expansion likely, direction not forecast".
+- **Useful when:** widening the forecast cone and the touch probabilities for both sides after a break, in 09's deseasonalised units (09); labelling "compression break: direction not forecast". [R10] The draft label also said "range expansion likely". That claim is not supported once ATR units are matched (E7 §B4), so it was removed.
 - **Fails when:** used for direction.
 - **Validation experiment:** STR-X4; 09's VOL-X4.
 - **Existing evidence:**
@@ -631,7 +671,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Sources:** study: quant_regime; study: wyckoff_sd §1.1; this document.
 
 ### Dealing range
-- **Classification:** D (ICT); A for its race interpretation. Grade: strong (as geometry).
+- **Classification:** D (ICT); A for its race interpretation. Grade: strong as race geometry for the v2 rule, moderate for the corrected rule (see protected extremes); none as direction.
 - **Definition:** The range of the current external leg:
   - bullish [P_L, W_H];
   - bearish [W_L, P_H];
@@ -651,7 +691,12 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Validation experiment:** STR-X5 (= E7 Q5): slope of the 20-bar forward return on (pos − 0.5) for PD_F3, PD_F5, PD_ICT, PD_ZA3, PD_N20.
 - **Existing evidence:**
   - The ICT rule "bull bias + discount → up" scored 49.5% (n 3,001) exec and 49.1% (n 2,878) HTF; the engine's old range 49.3% / 50.4%; random walks 49.0% / 50.2% (study: ict_struct B3).
-  - Pivot range on CME 1H: discount +2.1 to +2.4 pp, premium −2.9 pp (small reversion); IPDA20 on CME 1H: premium +15.2 pp (z 3.3), momentum in a bull market (study: ict_pd §2.6).
+  - Pivot range on CME 1H: discount +2.1 to +2.4 pp, premium −2.9 pp (small reversion; z 1.9 and −1.6, so not individually significant); IPDA20 on CME 1H: premium +15.2 pp (z 3.3), momentum in a bull market (study: ict_pd §2.6).
+  - **[E7 §B5, §C3]** (pre-registered; not yet red-teamed). The slope of the 20-bar return on (pos − 0.5) fails 0/5 OOS.
+    - IS slopes are positive (momentum, +0.26 to +0.93 ATR per unit of position). OOS they are −0.35 to +0.35, and every CI includes 0.
+    - CME OOS reverts (−0.85 to −1.4 per dataset). BTC OOS is about 0, and its yearly slope fell from +0.7 (2016-17) to about 0.
+    - The sign depends on the regime, so location gets no directional weight.
+    - Price is inside the ICT range on 99% of bars, vs 69% for the last-pivot range (E7 §E S13).
 - **APEX recommendation:** **INCLUDE-CORE** (replace `rngH/rngL`). Redundancy: identical to the protected/weak race.
 - **Sources:** study: ict_struct §1.9, B3, ICTS-4; study: ict_pd §2.6.
 
@@ -660,8 +705,8 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Definition:** Position inside the dealing range: premium above 50%, discount below, equilibrium near 50%.
 - **Market mechanism:** ICT claims "buy in discount". The measurable content is geometry: in bullish structure, discount means the protected low is nearer than the weak high (study: ict_struct §1.9).
 - **Mathematical implementation:**
-  - pos_t = (C_t − DR_lo)/(DR_hi − DR_lo). It lies in [0, 1] by construction in a defined state (C ≤ W_H and C ≥ P_L until a CHoCH).
-  - Zones: discount pos < 0.475; equilibrium 0.475 ≤ pos ≤ 0.525 (the LuxAlgo band; study: smc_impl §1.3); premium pos > 0.525. Deep zones (< 0.05 or > 0.95) are optional labels.
+  - pos_t = (C_t − DR_lo)/(DR_hi − DR_lo), defined only when DR_hi − DR_lo ≥ 0.5·A^f (else na). With the close rule at β = 0 it lies in [0, 1] in a defined state: C ≤ W_H always, and C ≥ P_L until a CHoCH. [R10] With a buffered CHoCH (β > 0), or after a skipped ambiguous bar, C can close below P_L without a flip, and pos is then negative. Example: P_L 4,980, W_H 5,040, A 10, β 0.1, C 4,979.5 gives pos −0.008 [R10-C6 D1]. Clamp to [0, 1] and label "at invalidation".
+  - Zones: discount pos < 0.475; equilibrium 0.475 ≤ pos ≤ 0.525 (the LuxAlgo equilibrium band; study: smc_impl §1.3); premium pos > 0.525. Deep zones (< 0.05 or > 0.95) are optional labels. [R10] LuxAlgo itself draws its "premium" and "discount" zones only as the outer 5% bands (smc_impl §1.3), i.e. this document's deep zones. The wide premium/discount halves used here are the ICT reading.
   - W1st = pos (bull) or 1 − pos (bear).
   - **K@t** on confirmed bars. A live value on the open bar is labelled provisional.
 - **Required data:** OHLC.
@@ -670,7 +715,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Useful when:** SETUP location (e.g. "long setups in deep premium have poor R:R to W_H"); UI.
 - **Fails when:** used as a direction vote.
 - **Validation experiment:** STR-X5.
-- **Existing evidence:** As for the dealing range. The learned weight on HTF position ranged from −0.32 to +0.20 across datasets (study: bias_dol §1.9).
+- **Existing evidence:** As for the dealing range, including E7 Q5 (0/5 OOS; the sign changes with the period). The learned weight on HTF position ranged from −0.32 to +0.20 across datasets (study: bias_dol §1.9).
 - **APEX recommendation:** **INCLUDE-CORE** as a location descriptor and the W1st readout (SETUP, UI optional). Zero direction weight. OTE / Fibonacci bands: **EXCLUDE** as targets (owned by 05). Redundancy: identical to race geometry and to distance-to-target in DOL.
 - **Sources:** study: ict_struct §1.9, §1.10; study: smc_impl §1.3; study: bias_dol §1.9.
 
@@ -732,7 +777,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Fails when:** as a directional strategy after costs.
 - **Validation experiment:** STR-X2, STR-X4, STR-X10.
 - **Existing evidence:**
-  - London opening-range breakout follow-through 50.3% of 92,947 breaks (fxbacktest via study: session_stats O1).
+  - London opening-range breakout follow-through 50.3% of 92,947 breaks (fxbacktest via study: session_stats O1; a vendor figure, not re-fetched [unverified]).
   - MNQ ORB is year-unstable, T ≤ 1.50 (Mesfin 2026).
   - EURUSD H1 20-bar breakout −0.094R, PF 0.86 (730 trades) after costs (study: bias_dol §1.10).
   - NR7 breaks: no continuation (above).
@@ -745,8 +790,9 @@ E = established mechanics or documentation; A = academic or statistical evidence
 - **Definition:** After a BOS, enter on a pullback (HL, discount, OTE, FVG) with the stop beyond P_L and the target at W_H or the next external pool.
 - **Market mechanism:** The trader buys near invalidation and aims at the objective. The odds are first-passage geometry.
 - **Mathematical implementation:**
-  - With entry E, stop S = P_L − b·A and target T: R:R = (T − E)/(E − S); P(T before S) ≈ G(T − E, E − S) = (E − S)/(T − S) under zero drift.
-  - Expected R under a martingale = 0 minus costs. Any edge must come from measured skill (CAL).
+  - With entry E, stop S = P_L − b·A and target T: R:R = (T − E)/(E − S). The driftless model value for "T before S" is G(T − E, E − S) = (E − S)/(T − S). It is a model value, not a calibrated probability.
+  - Expected R under a martingale = 0 minus costs: G·R:R − (1 − G) = (T − E)/(T − S) − (T − E)/(T − S) = 0 exactly. Any edge must come from measured skill (CAL).
+  - [R10 worked example, R10-C6 D1] E 5,000, S 4,978, T 5,040 gives R:R 1.818 and G 0.355, so E[R] = 0.000; with 0.1 R of costs, −0.100 R. A larger R:R only buys a smaller hit rate.
   - All quantities are K@ the setup bar.
 - **Required data:** OHLC; costs (RISK).
 - **Pine v6 availability:** Feasible (`f_raceH`).
@@ -765,7 +811,7 @@ E = established mechanics or documentation; A = academic or statistical evidence
 ### Methodology: scalping on micro-structure
 - **Classification:** D. Grade: none; costs dominate.
 - **Definition:** Structure from p = 1-2 pivots on 1-5 minute charts.
-- **Market mechanism:** Below about 15-30 minutes weak trends revert while strong ones persist (Safari & Schmidhuber 2025 [study-verified, full text]). Tick-size effects dominate on large-tick contracts.
+- **Market mechanism:** Up to about 15 minutes, weak trends revert. From about 30 minutes to a few hours, the linear trend term turns positive. From hours to days, small trends persist and strong ones revert. All coefficients are small (Schmidhuber 2021; Safari & Schmidhuber 2025 [study-verified, full text: ict_struct S6]). [R10] The draft said strong trends "persist" below 15-30 minutes. The study does not report that, so it was removed. Tick-size effects dominate on large-tick contracts.
 - **Mathematical implementation:** As above with p = 1-2 or ZigZag k = 1-1.5. Costs: expected move in u_H must exceed c·(spread + fees + slippage) (RISK).
 - **Required data:** OHLC; tick size; cost model.
 - **Pine v6 availability:** Feasible. Object limits matter: many events per day (F2 gives about 74 pivots per day on NQ 5m [R1-T1]).
@@ -814,7 +860,7 @@ The same piece of evidence must never be counted twice. Structure produces many 
   3. Driftless geometry is the baseline for all side and race questions (BIAS-8: drift hurts calibration).
   4. Back-adjusted continuous futures are used for structure (a roll gap in unadjusted series creates false breaks). TradingView `!1` continuous symbols are unadjusted unless back-adjustment is enabled in chart settings [unverified for every data plan]. Roll bars must be flagged.
 - **Pine budget:**
-  - `f_structure` currently returns 12 elements × 3 requests = 36 of the 127-element `request.*` tuple budget.
+  - `f_structure` currently returns 12 elements × 3 requests = 36 of the 127-element `request.*` tuple budget (frozen copy). The live file returns 14 elements (42); see the live-file note in §1.1. The 127 limit is verified in `writing_scripts/limitations.md` (local mirror) [R10].
   - The recommended additions (event code, W print time, internal state, range box top/bottom) add about 5 per call (≈ 51 total).
   - Object budget: structure labels and boxes only when enabled; cap at the last N events per type.
 
@@ -836,7 +882,7 @@ The same piece of evidence must never be counted twice. Structure produces many 
   - The CL 1h test file is low quality; the GC 1h file splices two contract months and must not be used (study: price_action, E7 §A1).
 - **FX:**
   - No central volume; feeds differ by broker, so pivots and ties differ.
-  - On 4-5 decimal feeds, exact ties occur in 36% (EURUSD 1H) to 40% (6E 5m) of 5-bar windows (study: ict_struct §1.1).
+  - On 4-5 decimal feeds, exact ties occur in 36-38% (EURUSD 1H; study raw output `out_ties.txt`) to 40% (6E 5m; ict_struct §1.1) of 5-bar windows.
   - The weekend gap creates a gap break on Monday's first bar.
 - **Equities and ETFs:**
   - Overnight gaps jump levels with no trade between, so close-rule breaks at the open are gap breaks (flag them).
@@ -849,7 +895,7 @@ The same piece of evidence must never be counted twice. Structure produces many 
   - Long histories with 100× price changes: use log or ATR units (all rules here are ATR-based).
 
 **Session and DST.**
-- The intraday volatility clock changes pivot density and ZigZag confirmation by hour (overshoot P(≥ 1δ) 0.33 in Asia vs 0.45 in the London/NY morning; study: price_action B1). Consider the blended unit or 09's clock-adjusted unit (STR-X8).
+- The intraday volatility clock changes pivot density and ZigZag confirmation by hour (overshoot P(≥ 1δ) 0.33 in Asia vs 0.45 in the London/NY morning; study: price_action B1). Use 09's clock-adjusted (deseasonalised) unit; test it in STR-X8. [R10] The blended unit √(A14·A100) is slower, so it does not remove the clock. In quant_regime it helped mainly when combined with time-of-day rows (M8).
 - DST: session windows must use exchange time zones (`time(tf, sess, tz)`), never fixed UTC offsets.
 - HTF daily bars on futures follow the exchange session, not the calendar day. Holiday half-sessions produce small HTF bars and spurious HTF pivots.
 - **HTF staleness (struct-F2):** with `[1]` + `lookahead_on`, the HTF state is one chart bar late at each HTF close and stays on the previous HTF bar over weekends and holidays until the next HTF bar opens. This is correct non-repainting behaviour, but the UI must show the "as of" HTF bar time.
@@ -878,7 +924,7 @@ The same piece of evidence must never be counted twice. Structure produces many 
    - each event carries its confirmation bar, the reference bar and price, attributes (break distance in ATR, displacement g, gap flag, HTF state) and a dedupe key;
    - no offset plotting by default; alerts once per bar close.
    - Evidence: spec §3, §19.1; Pine repainting docs [verified].
-3. **Dealing range [protected, weak], premium/discount and the W1st geometric readout** (INCLUDE-CORE; STRUCT, DOL, SETUP, UI optional). Replaces `rngH/rngL`. Evidence: ict_struct B2 (65.3% vs 65.8%, n 12,148), B3 (no direction).
+3. **Dealing range [protected, weak], premium/discount and the W1st geometric readout** (INCLUDE-CORE; STRUCT, DOL, SETUP, UI optional). Replaces `rngH/rngL`. Evidence: ict_struct B2 (65.3% vs 65.8%, n 12,148; v2 rule), B3 (no direction); E7 Q5 (0/5 OOS). For the corrected rule, the evidence is exploratory only [R10-C5/C6], so CAL must calibrate W1st before it is called a probability.
 4. **Protected extreme as the structural invalidation option, and the weak extreme as a labelled DOL candidate before pivot confirmation** (INCLUDE-CORE; DOL, SETUP, FCST). Evidence: ICTS-5/7.
 5. **Pivot robustness** (INCLUDE-CORE; STRUCT, LIQ): native `ta.pivothigh` plus the tie count and first-print anchor; the `hValid` fix (`hiS <= pivH`). Evidence: smc_impl §1.15; verified defect cs-hvalid-equal-high.
 6. **Shared ATR ZigZag leg engine** (k = 2; optional k = 3 swing scale) (INCLUDE-CORE; STRUCT, FCST, DOL price discovery). Evidence: price_action §4, T1, B1.
@@ -929,13 +975,26 @@ Primary data:
 | STR-X12 | No confirmed structure object or event changes when bars are appended (non-repaint) | event list on prefixes of length n vs the full series | — | identity | exact equality (PineTS prefix harness) | 0 differences |
 | STR-X12b | `ta.pivothigh` follows "newest equal wins" | pivot bars on ES 5m, 6E 1m | — | the hand-coded rule | count mismatches | 0 mismatches (else adopt the observed rule) |
 
+**[R10] E7 status of STR-X1..X6** (E7 §B0; pre-registered, run 2026-11-29, not yet red-teamed):
+- **STR-X1 / Q1.** PASS for F2, F3, F5 and ZP1.5: levels are traded through 2.1-2.4 pp less often than random levels at 10 bars. ZA1.5, ZA3 and ZP3 fail.
+- **STR-X2 / Q2.** 0/10 follow-through tests pass. The close rule has fewer false breaks and flips.
+- **STR-X3 / Q3.** 1/7 passes (DB2.0, BTC-only).
+- **STR-X4 / Q4.** NR7 "passes" below geometry, so it is not continuation. BW fails.
+- **STR-X5 / Q5.** 0/5.
+- **STR-X6 / Q6.** 0/4 direction tests. Hit rates are below drift.
+- The E7 swing machine is the live engine port, not the corrected machine of this document. STR-X7, STR-X8 and STR-X11 therefore still apply to the corrected machine.
+
 **Open questions.**
 1. Which scale should define "external" by default: F3 on each timeframe (engine heritage), F5, or ZigZag k = 3? The answer should come from lag, density and stability (STR-X1), not from direction (no skill).
 2. Does the FIX protected rule raise whipsaw enough to matter (STR-X7)?
 3. Can the one-chart-bar HTF staleness at HTF closes be removed without repaint (struct-F2)? One option is to read the HTF value with `lookahead_off` only on the chart bar whose `time_close` equals the HTF bar's close and `barstate.isconfirmed` is true. R9 must verify this in Bar Replay and in realtime.
 4. Is the Pine tie rule stable across TradingView versions (STR-X12b)?
 5. Should the bias table's internal fallback be shown at all? It mixes conventions.
-6. E7 results are NOT RUN. All Q1-Q6 conclusions above are priors from the study. If any E7 primary test passes, this document's "zero weight" recommendation for that feature must be revisited through the gated ledger, not by hand-setting a weight.
+6. [R10 update] E7 has been run: 6 of 39 primary tests pass. Two of the passes are real effects that bear on this document:
+   - Q1 fractal levels hold about 2 pp more than geometry;
+   - Q3 DB2.0, BTC only.
+
+   Per the rule stated in the draft, they may enter only through the gated ledger or calibration (E7 itself proposes an optional, calibration-gated first-passage offset and a provisional crypto term), never as hand-set weights. E7 has not yet been red-teamed. The pivot tie rule (native vs leftmost-wins) and the swing pivot scale (p = 3 vs p = 5) still conflict between this document and E7 §E. Phase 4 must decide them (see the Fractal pivots entry).
 
 ---
 
@@ -983,3 +1042,168 @@ Primary data:
 - Practitioner sources quoted from the study without re-opening [unverified]: Nordman Algorithms (MSS edge ratios); IvanSetuper (2022-model backtest); Tradeify (retracement depth); Bulkowski (thepatternsite NR7, rectangles, measured moves); Brooks (forum and books).
 
 **This session's tests:** [R1-T1], [R1-T2], [R1-T3]. Scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r1_tools/`.
+
+**Red-team checks:** [R10-C1..C6]. Scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_struct04_tools/`. E7 results were read in `apex/research/experiments/E7_structure_rules.md` (§B0-§B7, §E), which has not yet been red-teamed.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team and QA. I did not write this document. Dates: 2026-11-29 (first pass, already committed) and 2026-11-30 (second pass, which completes the review and adds this section).
+
+**Verdict: pass with fixes.**
+
+The central conclusions stand and are well supported:
+- structure carries no measurable intraday direction or first-side skill;
+- it supplies geometry, state and invalidation;
+- it should get zero fixed directional weight.
+
+R10 checked every quoted R1-T1..T3 number against the raw outputs, and they are accurate. The two v2 defects (A: protected low; B: latest-pivot BOS reference) are real. R10 confirmed them in the frozen copy, lines 728-774.
+
+What needed fixing:
+- one closed-form formula that is not calibrated for the quantity it was applied to (the extension "percentile");
+- one misquoted literature finding (Safari & Schmidhuber);
+- one unsupported label ("range expansion likely");
+- a false [0, 1] bound on the range position under a buffered CHoCH;
+- missing guards and an ACCEPTED/FAILED precedence rule;
+- several source attributions;
+- stale "E7 NOT RUN" statements;
+- a dangling [R10-C5] reference. The first pass had cited R10-C5 but never added it to the entry.
+
+R10's scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_struct04_tools/`:
+- `r10_checks.py` → `out_r10_checks.txt` (C1-C5);
+- `out_rerun_r1_*.txt` (re-runs of R1's scripts);
+- `r10b_w1st.py`, `r10b_rwsub.py`, `r10b_rwseeds.py` → `out_r10b_*.txt` (C6).
+
+### What was checked
+1. **Completeness.**
+   - All 25 feature entries carry all 13 fields in the same order (script check). The spec's 10 Phase-3 fields are a subset of these.
+   - Every spec §3 item is covered: swing highs and lows, internal and external structure, HH/HL/LH/LL, BOS, CHoCH, MSS, displacement, failed breakouts and breakdowns, continuation, exhaustion, consolidation, compression, expansion, range formation, transitions, premium, discount, equilibrium, dealing ranges, developing vs confirmed pivots, and knowable-at.
+   - The §2.2 methodologies that belong here are also covered: price action, trend following, mean reversion, breakout, swing trading and scalping.
+2. **R1 test numbers against the raw outputs** (`out_r1_struct.txt`, `out_r1_bosref.txt`):
+   - densities, lags, swing sizes and same-type repeats;
+   - provisional survival and vanish rates;
+   - the ZigZag and percentage-ZigZag tables;
+   - flip rates under the close / wick / buffered / body rules;
+   - ENG / FIX / latest CHoCH rates and run lengths;
+   - defect-A statistics, agreement rates and the R1-T3 lower-high shares and gaps.
+
+   All match within rounding. Re-running `r1_bosref.py` reproduces the real-data lines exactly. R10 also wrote an independent port of v2 `f_structure`, which reproduces R1-T2's engine flip rates exactly (14.6 / 18.7 / 12.5 per 1,000 bars).
+3. **Study citations, opened and grepped this session:**
+   - ict_struct: §0.1, §1.1, §1.8-1.9, §1.15, B1-B6, S2, S6, S7b/c, raw `out_ties.txt`;
+   - price_action: T1, T3, T4, B1(b), B2, B3, L3;
+   - quant_regime: §0.7, §0.11, §1.6, §2.8, R2, R16;
+   - wyckoff_sd: §0.1, §0.5, §1.1;
+   - bias_dol: §1.9, §1.10, NR7 table, B2;
+   - ict_liq: B7;
+   - ict_pd: §2.6;
+   - smc_impl: §1.2, §1.3, §1.15;
+   - skeptic: §0 items 1-2, C23;
+   - academic_sr: §0.6, §1.4;
+   - session_stats: O1.
+
+   All checked figures match, except the items corrected below.
+4. **E7 citations** (E7 §B0-§B7, §C, §E; read this session). All the E7 numbers inserted by the first pass match E7's tables. E7 has a small internal inconsistency: A_SCHOCH has n OOS 812 in the B0.1 table and 834 in B7. The document uses 834.
+5. **Engine line references** (frozen copy), checked:
+   - 466 (`f_raceH`), 709-782 (`f_structure`), 902, 923-925, 1518, 1542-1547, 1892-1895, 2294-2300, and the inputs `biasLen`, `pivLen`, `eqTol`, `dispMult`, `wS`/`wM`/`wL` (0.50 / 0.20 / 0.30, so `sV` is 50% of `D`).
+   - One reference was off: `atrE` is on line 878, not 877.
+   - The live-file note was spot-checked: `loPH` at live line 769, `protL := nz(loPH, legL)` at 806, `hValid` with `<=` at 830, and `upBrk` still on `swH` at 797.
+6. **Pine claims against the local v6 mirror (`jabez4jc_pinescriptv6`).** All are confirmed:
+   - the `ta.pivothigh` reference text, with ties undocumented;
+   - the `[1]` + `lookahead_on` "interdependent" quote and the warning on unshifted lookahead (`concepts/repainting.md`);
+   - "Plotting in the past": pivot scripts are "misleading", and the docs advise plotting **without** an offset by default;
+   - `barstate.isconfirmed` "will not work when used in a `request.security()` call" (`concepts/bar_states.md`);
+   - the 127 tuple-element limit (`writing_scripts/limitations.md`);
+   - "For futures, the 'Electronic trading hours' session *is* the regular session" (`concepts/sessions.md`);
+   - `alert.freq_once_per_bar_close` exists;
+   - the `ta.percentrank` definition.
+7. **Maths, recomputed independently** (C1, C2, C6 D1):
+   - Race: G(19, 41) = 0.6833 = pos. A Monte Carlo of G(3.5, 6.5) gives 0.649 ± 0.003 vs 0.650, and of G(1, 3) gives 0.747 vs 0.750.
+   - Swing: E 5,000 / S 4,978 / T 5,040 gives R:R 1.818 and G 0.355. E[R] = 0 exactly, which follows algebraically, and −0.10 R with 0.1 R of costs.
+   - Leg speed: V = 2.05, which equals d/((A/κ)√n). V is dimensionless.
+   - Position: P_L 4,980, W_H 5,040, β 0.1·A, C 4,979.5 gives pos −0.008. This counterexample shows the claimed [0, 1] bound fails.
+   - Flips/1,000 → mean run length (1,000/f), and pivots per 100 bars → pivots per day: consistent with the quoted figures.
+   - Swing-contraction null rate: three strictly decreasing i.i.d. legs occur with probability 1/3! = 1/6.
+   - Units: every threshold is in ATR or ticks, and every ratio is dimensionless.
+   - Knowability: every event is stamped at its confirmation bar, and no formula uses a future bar.
+
+### Changes made (in place)
+**First pass (2026-11-29, committed earlier):**
+1. Integrated the E7 results (header, §1, classification table, fractal, percentage-ZigZag, break-rule, BOS and internal-structure entries). Each is tagged [E7 §x] and marked "not yet red-teamed".
+2. Race geometry G is relabelled as a driftless model value, not an empirical probability [R10-C2 Monte Carlo]. Premium/discount "pos = P(...)" is relabelled the same way.
+3. Osler's evidence is narrowed to FX **round numbers**. "Stops cluster beyond swing extremes" is reclassified as practitioner belief (D) in the fractal entry, its mechanism and the BOS mechanism.
+4. Defect A: R1-T2 isolates defect A, and the combined fixed machine flips at 15.2 / 17.4 / 7.7 per 1,000 bars, against 14.6 / 18.7 / 12.5 for the engine [R10-C4]. So "the FIX rule flips earlier" holds for defect A alone. Defect B: separated as a label convention vs a bookkeeping defect. The 1.1-1.6 ATR gap is pivot-to-leg-high.
+5. Added the live-file note (`loPH`, the `hValid` fix, 14 elements, defect B unchanged). E7 ports the live machine.
+6. ATR ZigZag up-mode: added the missing reset of the running opposite extreme on a new high.
+7. Blended unit: "dampens the session-hour effect" is marked unverified. The documented remedy is a time-of-day clock or a deseasonalised ATR.
+8. Percentage ZigZag at k = 3 is not density-matched (7.0-8.9 vs 4.9-5.7 pivots per 100 bars).
+9. BOS reference: "pivot bar **after** the last break" was corrected to "**at or after**". The strict reading differs on 13.6 / 13.5 / 17.3% of BOS events and re-creates defect B [R10-C4].
+10. W_H at a BOS: H_t was replaced by max H over [bar(R^H), t], so a wick probe is not lost.
+11. Full-body flip cut: "20-35%" was corrected to 19-35% [R10-C1]. Added the BOS rate under the leg-extreme reference: 14.4-22.5 per 1,000 bars.
+12. Pivot tie-rule and scale conflict with E7 §E (leftmost-wins, swing p = 5) flagged for Phase 4.
+13. Classification-table grades:
+    - BOS daily: "strong-null" → null;
+    - protected CHoCH: post-hoc 53.7% not confirmed by E7;
+    - protected extremes and dealing range: grade made rule-dependent;
+    - displacement: E7 DB2.0 is BTC-only;
+    - compression: expansion after compression is a unit artefact;
+    - London ORB: marked unverified.
+
+**Second pass (2026-11-30, this run):**
+14. **[R10-C5] / [R10-C6] added to "Protected and weak extremes".** The first pass referred to them but never added them. R10 re-implemented the corrected machine and the engine machine independently, and both reproduce the earlier numbers exactly. Under the same protocol:
+    - the engine is calibrated on real data (+0.6 / −0.6 / +0.7 pp);
+    - on 30 driftless OHLC random walks of NQ_1h length, the corrected rule is calibrated on average (−0.0 pp, sd 1.9, 2.5-97.5% [−3.7, +2.8]).
+
+    So the real −3.4 / −4.3 / −0.4 pp are within or at the edge of sampling spread, and the "n/3" standard errors understate it. The first pass's downgrade to "moderate" is kept, but the reason is now "untested out of sample", not "rule-dependent miscalibration". Updated to match: the classification, the table row, §1 and recommendation 3. Added the WF guards (clamp, minimum width).
+15. **Extension percentile corrected** (Trend exhaustion, Trend continuation, table). 1 − exp(−e) fits the ZigZag overshoot measured from the confirmation price [R10-C3a]. It does not fit e measured from the broken reference [R10-C3b: median 0.77-0.96 vs 0.69; P(e ≥ 1) 0.40-0.48 vs 0.37; nulls similar].
+    - It is replaced by the per-chart empirical CDF F̂(e) (CAL).
+    - δ is frozen at the BOS bar.
+16. **Compression/expansion.**
+    - The mechanism "after compression the next bars move more ATR(14) units" is now marked as mostly a unit artefact (E7 §B4: decile-matched +0.20 vs null +0.16; NR7 26-45%).
+    - The "range expansion likely" label was removed and the grade aligned with the table.
+    - Swing-contraction flags now carry their 1/6 chance rate and a zero-denominator guard.
+17. **Scalping mechanism.** "Below 15-30 minutes weak trends revert while strong ones persist" misquoted the study. It now reads: up to about 15 minutes weak trends revert; from about 30 minutes to a few hours the linear term turns positive; from hours to days small trends persist and strong ones revert (ict_struct S6).
+18. **Failed breakouts.**
+    - "At the geometry rate" was softened. 1H is +1.8 ± 0.8 pp (about 2 SE), driven by 2-4 ATR ranges (+3.2 pp).
+    - Added E7 §E S8 (failure is the modal outcome; BTC re-close asymmetry).
+    - Added an ACCEPTED/FAILED precedence rule, because N_a < N_f made the two labels able to collide.
+19. **Premium/discount.**
+    - The [0, 1] bound now holds only with β = 0 and no skipped bar, with a counterexample and a clamp.
+    - LuxAlgo's own premium/discount zones are the outer 5% bands. Only the 0.475-0.525 equilibrium band is LuxAlgo's.
+    - The ict_pd pivot-range cells are noted as individually n.s. (z 1.9 and −1.6).
+    - Added E7 Q5 (0/5 OOS; regime-dependent sign).
+20. **E7 evidence added to the entries that lacked it:**
+    - CHoCH: A_SCHOCH +2.0 pp [−1.6, +5.3], n 834. It tests the live engine port, not the corrected machine.
+    - Displacement: DB2.0 is BTC's effect.
+    - Range box: NR7 with-trend breaks are 4.7 pp below geometry; follow-through n.s.; expansion is a unit artefact.
+    - Trend continuation: hit rates below drift.
+    - RB-C: E7 §E prefers the NR7 seed to the BB-width seed.
+21. **Stale statements.** Open question 6 ("E7 results are NOT RUN") was replaced, and E7's status was added to STR-X1..X6. The corrected machine still needs STR-X7, X8 and X11.
+22. **Swing trading.** "P(T before S)" was relabelled as a model value, with the E[R] = 0 derivation and a worked example. Leg speed: added a worked example and the warning that V is not a p-value.
+23. **Overclaims softened in mechanisms:**
+    - "traders place stops below P_L" (protected extremes);
+    - "aggressive market orders absorb liquidity" (displacement);
+    - "breakout buyers are trapped" (failed breakouts).
+
+    Each is now practitioner belief that OHLC cannot confirm.
+24. **Sources and attributions.**
+    - EURUSD 1H 36% ties: from the study's raw output (0.357 / 0.375), not the report text (two places).
+    - `atrE` is on line 878.
+    - London ORB marked unverified in the entry.
+    - Lo-Mamaysky-Wang: R10 could not re-open it (host unreachable).
+    - Kurth et al. figures confirmed in quant_regime R2.
+    - §5: live file 14 elements; the 127 limit is verified.
+    - §6: the blended unit does not remove the clock.
+25. **Global edge-case note** added to §0: positive denominators, na handling and warm-up.
+
+### Residual concerns
+1. **E7 has not been red-teamed.** Its numbers are quoted as reported. BTC supplies about 70% of its OOS events, and the four CME files overlap and are correlated.
+2. **The pivot rule is unresolved.** The candidates are native `ta.pivothigh` (newest equal wins; this document and smc_impl SMC-8) or hand-coded leftmost-wins (E7 §E, ICTS-9), and swing p = 3 (here) or p = 5 (E7). Phase 4 must decide and record the choice in `SPEC_RECONCILIATION.md`. The undocumented TradingView tie rule (STR-X12b) is still unchecked on TradingView itself.
+3. **W1st calibration of the corrected machine is exploratory only.** R10-C5/C6 use a probe-every-6-bars protocol that differs from study B2, and NQ −3.4 pp sits at the edge of the random-walk spread. STR-X8 must test it on held-out data before the UI calls W1st a calibrated frequency.
+4. **The defect-A fix differs between documents.** The document's FIX rule (min low over [bar(R^H), t]) and the live file's `loPH` (lowest low since the latest highest swing-high pivot) are close but not proven identical, and E7's machine keeps defect B. Phase 4 should test their equivalence with the prefix harness.
+5. **R1-T1..T3 used one sign-flip copy per dataset** (no null band), and ES 1h kept 4 roll bars. The quantities are mechanical, so this is unlikely to matter, but the "nulls are similar" statements are qualitative.
+6. **The structural FSM has unspecified tie-breaks.** Examples: a CHoCH inside a qualified RANGE box, and a box qualifying on the same bar as a BOS. D_min applies only to non-structural moves. These need an explicit priority table in Phase 4.
+7. **HTF timing** (open question 3, struct-F2) remains unverified in Bar Replay and real time.
+8. **Literature not re-opened by R10:** the Osler originals (study B could not either), Brock-Lakonishok-LeBaron, Sullivan-Timmermann-White, Moskowitz-Ooi-Pedersen, Marshall et al., Lo-Mamaysky-Wang (re-checked only via the study), and the vendor/practitioner figures (Nordman, IvanSetuper, Tradeify, Bulkowski, Brooks, fxbacktest). They are marked as such.
+9. **The failed-breakout 1H +1.8 pp cell** (narrow ranges) is a single unreplicated cell. It should be included in STR-X10 rather than ignored.
+10. **The extension-percentile CDF needs per-chart samples.** ES 1h produced only 141 BOS legs in 13 months, so F̂ will be noisy on short histories. CAL must show n.

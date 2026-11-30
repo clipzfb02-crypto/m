@@ -12,7 +12,9 @@
 //        [--symbol NQ | --symbol-info FILE.json] [--lower FILE@1 ...] [--native-htf FILE@D ...]
 //        [--symbol-data ES=FILE@60 ...] [--agg session|grid|pinets] [--bars N] [--skip K]
 //        [--inputs JSON|FILE.json] [--append SNIPPET.pine] [--alert-mode all|realtime] [--max-loops N]
-//        [--colors] [--drawings] [--out OUT.json] [--quiet] [--verbose]
+//        [--colors] [--drawings] [--display-offsets] [--out OUT.json] [--quiet] [--verbose]
+// --display-offsets: place each plot value where the chart shows it (bar + plot offset); the default keeps the bar
+//        that computed it. Non-zero offsets are always listed under "offsets" in the output.
 // Data: JSON = array of {open, high, low, close, volume, openTime, closeTime} (epoch ms, UTC);
 //       CSV  = header datetime,open,high,low,close,volume (ISO time, UTC unless --csv-tz), or epoch s/ms.
 // Higher timeframes the script requests are AGGREGATED from the finest native series that divides them,
@@ -379,18 +381,25 @@ export async function runScript({ src, series, history = {}, symbolInfo, chartTf
   return { ctx, pine, provider, ms: Date.now() - t0 };
 }
 
-/** Plot series aligned to the chart bars: { times:[openTime...], plots:{title:[v...]}, colors?:{title:[c...]} }.
- *  Drawing collections (titles starting with "__") are excluded. Missing entries are null. */
-export function extractPlots(ctx, { colors = false } = {}) {
+/** Plot series aligned to the chart bars: { times:[openTime...], plots:{title:[v...]}, offsets:{title:n}, colors?:{title:[c...]} }.
+ *  Drawing collections (titles starting with "__") are excluded. Missing entries are null.
+ *  PineTS stores a plot's `offset=` only as a display option: the value stays on the bar that computed it (probe P11).
+ *  displayOffset = true places each value where the chart DISPLAYS it (bar + offset), so a pivot back-dated with
+ *  offset = -5 after its confirmation shows up as a changed past value in a prefix test. Values shifted outside the
+ *  data are dropped. `offsets` reports every non-zero offset seen, per title. */
+export function extractPlots(ctx, { colors = false, displayOffset = false } = {}) {
   const times = Array.from(ctx.marketData, r => r.openTime);
   const idx = new Map(times.map((t, i) => [t, i]));
-  const plots = {}, cols = {};
+  const plots = {}, cols = {}, offsets = {};
   for (const [title, p] of Object.entries(ctx.plots || {})) {
     if (title.startsWith('__')) continue;
     const arr = new Array(times.length).fill(null), carr = colors ? new Array(times.length).fill(null) : null;
     for (const d of (p.data || [])) {
-      const i = idx.get(d.time);
+      let i = idx.get(d.time);
       if (i === undefined) continue;
+      const off = Number(d.options?.offset) || 0;
+      if (off) offsets[title] = off;
+      if (displayOffset && off) { i += off; if (i < 0 || i >= times.length) continue; }
       let v = d.value;
       if (typeof v === 'number' && !Number.isFinite(v)) v = null;
       arr[i] = v === undefined ? null : v;
@@ -399,7 +408,7 @@ export function extractPlots(ctx, { colors = false } = {}) {
     plots[title] = arr;
     if (carr) cols[title] = carr;
   }
-  return colors ? { times, plots, colors: cols } : { times, plots };
+  return colors ? { times, plots, offsets, colors: cols } : { times, plots, offsets };
 }
 
 export function summarizeDrawings(ctx, { full = false } = {}) {
@@ -506,7 +515,8 @@ export function loadRunSpec(a) {
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   if (a.help || !a.script) {
-    console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 22).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+    const hdr = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1);
+    console.log(hdr.slice(0, hdr.findIndex(l => !l.startsWith('//'))).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
     process.exit(a.help ? 0 : 2);
   }
   const spec = loadRunSpec(a);
@@ -527,11 +537,11 @@ async function main() {
     process.exit(1);
   }
   const { ctx, provider, ms } = res;
-  const { times, plots, colors } = extractPlots(ctx, { colors: !!a.colors });
+  const { times, plots, offsets, colors } = extractPlots(ctx, { colors: !!a.colors, displayOffset: !!a['display-offsets'] });
   const warnings = summarizeWarnings(ctx);
   const out = {
-    meta: { ...spec.meta, bars: times.length, skip, ms, provider_requests: provider.requests, unknown_tickers: [...provider.unknownTickers], missing_timeframes: [...provider.missing] },
-    times, plots, ...(colors ? { colors } : {}),
+    meta: { ...spec.meta, bars: times.length, skip, ms, display_offsets: !!a['display-offsets'], provider_requests: provider.requests, unknown_tickers: [...provider.unknownTickers], missing_timeframes: [...provider.missing] },
+    times, plots, offsets, ...(colors ? { colors } : {}),
     alerts: ctx.alerts || [], warnings, drawings: summarizeDrawings(ctx, { full: !!a.drawings }),
   };
   if (a.out) { fs.mkdirSync(path.dirname(path.resolve(a.out)), { recursive: true }); fs.writeFileSync(a.out, JSON.stringify(out)); }

@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "E2_signals"))
 import e2data  # noqa: E402
 
-OUT = os.path.join(HERE, "out")
+OUT = os.environ.get("E7_OUT", os.path.join(HERE, "out"))  # R10: override for independent re-runs
 os.makedirs(OUT, exist_ok=True)
 
 WARM = 600

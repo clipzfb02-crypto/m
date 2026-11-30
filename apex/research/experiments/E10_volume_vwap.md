@@ -1,6 +1,6 @@
 # E10_volume_vwap: honest volume, VWAP, volume-at-price and delta-proxy features (R4b)
 
-Status: PRE-REGISTRATION written 2026-11-27 before any outcome was computed. Only data inspection was done first (columns, time zones, gaps, zero volume, rolls, contract interleaving: `out/qc_data.txt`). The SHA-256 of section A is stored with a UTC timestamp in `apex/validation/python/experiments/E10_volume_vwap/out/prereg.sha256` before the first outcome run. Results are appended in section B; deviations from this plan are listed in section D.
+Status: PRE-REGISTRATION written 2026-11-27 before any outcome was computed. Only data inspection was done first (columns, time zones, gaps, zero volume, rolls, contract interleaving: `out/qc_data.txt`). The SHA-256 of section A is stored with a UTC timestamp in `apex/validation/python/experiments/E10_volume_vwap/out/prereg.sha256` before the first outcome run. Results are appended in section B; deviations from this plan are listed in section D. **Status 2026-11-30: COMPLETE.** On resume every script of sections A-B was re-run and reproduced its output byte for byte. Two wording errors in B4 were corrected. Extension E1-E6 was pre-registered in section E (hash in `out/prereg_sectionE.sha256`) and run; results are in section F. **The deliverable (which volume features APEX includes, how they are gated, and which are excluded) is section G.** Section C is the short summary.
 
 ---
 
@@ -121,8 +121,8 @@ All scripts: `apex/validation/python/experiments/E10_volume_vwap/` (`common.py`,
 - **H3.2 LVN crossing speed.** OOS cross within 15 min: LVN 0.492 (n 185) vs control 0.525 (n 486), stratified **−0.9 pp [−9.1, +6.6]**; IS +4.2 [−3.4, +12.5]. **FAIL.** Secondary (cross before retreating one row): OOS −4.6 [−8.1, −1.2] (opposite to the "fast through LVN" claim). C1: NQ −21.2 [−39.2, −5.9] (n 32), CL +15.9 (n 17), others ≈ 0. This design does not reproduce `amt_profile`'s "+7-9% higher 15-minute volatility at LVN rows" (a different statistic); treat "price moves fast through LVNs" as **unsupported** at the band-crossing level.
 
 ### B4. Q4 delta proxies vs reference
-- **CME (reference = 1-second tick rule; agreement, not accuracy; sign 0 of a proxy counts as disagreement).** Chart-bar proxies (P1 bar sign, P2 close location, P3 BVC) agree with the reference sign 58-74% at 5m-1h (6E 5m: 66.5 / 65.2 / 67.3%; r 0.44-0.55). Summed over **1-minute intrabars**, BVC (P6) and the tick rule (P7) reach **72-80%** at 5m-1h on 6E/6B/M6E/MBT/MET (r 0.60-0.75), and 82-88% on M6B (thin, few ticks per minute). Partial correlation given the bar's own return: chart-bar proxies 0.06-0.26; 1-minute-intrabar BVC/tick rule 0.42-0.84 (they carry information beyond the candle colour *about the tick rule*). Caveat: P7 and the reference are the same algorithm at two resolutions, so part of that agreement is shared method, not shared truth.
-- **BTC (truth = Binance taker-buy delta).** 1h: P1 66.0% (r 0.33), P2 62.4%, P3 65.8%; partial r given return 0.06-0.11. 4h with 1h intrabars: 60-64%; 1D with 24 × 1h intrabars: 57-62%. **Coarse intrabars add nothing against true aggressor flow** (replicates `orderflow_micro` D1). No true-aggressor dataset with ≤ 1-minute intrabars was available, so whether 1-minute intrabars approach the CME tick-rule agreement *against truth* is **untested**.
+- **CME (reference = 1-second tick rule; agreement, not accuracy; sign 0 of a proxy counts as disagreement).** Chart-bar proxies (P1 bar sign, P2 close location, P3 BVC) agree with the reference sign **52-74%** at 5m-1h (6E 5m: 66.5 / 65.2 / 67.3%; on the liquid 6E, 6B, M6E and MBT 60-74%; on the thin M6B 52-73% and MET 57-69%), r 0.34-0.64. Summed over **1-minute intrabars**, BVC (P6) and the tick rule (P7) reach **72-80%** at 5m-1h on 6E/6B/M6E/MBT/MET (r 0.60-0.75), and 79-88% on M6B (thin, few ticks per minute). Linear partial correlation given the bar's own return: P1/P2 −0.07 to 0.22; chart-bar BVC −0.02 to 0.57 (highest on the thin M6B, MET and M6E at 5m); 1-minute-intrabar BVC/tick rule 0.42-0.84. Caveat: P7 and the reference are the same algorithm at two resolutions, so part of that agreement is shared method, not shared truth. *(Corrected 2026-11-30 during resume verification: the first draft said 58-74% and 0.06-0.26 for the chart-bar proxies, which held only for the liquid contracts. The linear partial r of a bounded transform such as BVC can also be inflated by non-linearity; section F2 replaces it with a test against any function of the bar's own return.)*
+- **BTC (truth = Binance taker-buy delta).** 1h: P1 66.0% (r 0.33), P2 62.4%, P3 65.8%; partial r given return 0.06-0.11. 4h with 1h intrabars: 60-64%; 1D with 24 × 1h intrabars: 57-62%. **Coarse intrabars add nothing against true aggressor flow** (replicates `orderflow_micro` D1). No true-aggressor dataset with ≤ 1-minute intrabars was available, so whether 1-minute intrabars approach the CME tick-rule agreement *against truth* is **untested** here. *(Section F2 adds a cross-venue test: Bitstamp 1-minute intrabars do not beat the hourly candle against Binance truth.)*
 - **Predictive value.** OOS R² of r[t+1] on r[t] plus delta/V: 6E 5m −0.030% (vs −0.029% without delta), 6B 5m −0.287% (−0.274%), BTC 1h −0.016% (+0.012%). Even true delta adds nothing for next-bar returns.
 
 ### B5. Q5 volume quality
@@ -139,15 +139,24 @@ All scripts: `apex/validation/python/experiments/E10_volume_vwap/` (`common.py`,
 ### B7. EXPLORATORY X2 (not pre-registered; run 2026-11-29 after B1-B6 were known; `x2_rvol_variants.py` → `out/x2_rvol_variants.txt`)
 - **(a) RVOL baseline, mean (as pre-registered) vs median of the same slot over the previous 20 sessions (N1 NQ 5m, 206,992 bars).** Spearman 0.964, but the median-based RVOL is about 15% higher (median ratio 1.146), because slot volume is right-skewed. With the same cut-offs the classes move: RVOL ≥ 1.5 on 14.8% (mean) vs 21.7% (median) of bars, RVOL < 0.8 on 44.0% vs 32.5%; 3-class agreement 81.0%, κ(≥ 1.5) 0.762, κ(< 0.8) 0.752. **Thresholds are not portable between the two baselines.** The median-baseline cut-offs that reproduce the mean-baseline class shares are high ≥ 1.76 and low < 0.93; with 1.75 / 0.93 the κ against the mean-baseline classes is 0.847 / 0.836.
 - **(b) Clock composition of OOS REJECT events.** All REJECT: Asia (18:00-03:00 ET) 40.1%, London (03:00-09:30) 29.5%, RTH 28.4%. **Low VPCT (≤ 0.4): Asia 91.0%**, London 2.8%, RTH 1.5%. High VPCT (≥ 0.8): Asia 11.1%, London 52.8%. Low clock-adjusted RVOL (< 0.8) has almost the base composition (Asia 41.5%, London 35.0%). The raw percentile is mostly a clock variable.
-- **(c) Post-hoc H1.4 with clock strata.** OOS: range-stratified −6.3 pp [−11.2, −1.7] (as B1); clock-stratified −7.0 [−14.7, +1.0]; clock × range −7.2 [−15.7, +1.3]. IS: −2.1, −2.1, +1.1 (all n.s.). Inside the Asia bucket, OOS low-VPCT e = +4.8 pp (n 681) vs high-VPCT −2.5 (n 126). The direction survives within Asia, but the CI includes 0 once clock is controlled, and the clock-adjusted RVOL version (H1.2) failed. **H1.4 cannot be separated from a time-of-day effect with this sample.** Grade stays weak; the confirmatory test is VX-08-1 in atlas doc 08.
+- **(c) Post-hoc H1.4 with clock strata.** OOS: range-stratified −6.3 pp [−11.2, −1.7] (as B1); clock-stratified −7.0 [−14.7, +1.0]; clock × range −7.2 [−15.7, +1.3]. IS: −2.1, −2.1, +1.1 (all n.s.). Inside the Asia bucket, OOS low-VPCT e = +4.8 pp (n 681) vs high-VPCT −2.5 (n 126). The direction survives within Asia, but the CI includes 0 once clock is controlled, and the clock-adjusted RVOL version (H1.2) failed. **H1.4 cannot be separated from a time-of-day effect with this sample.** Grade stays weak; the confirmatory test is VX-08-1 in atlas doc 08. *(Run as E5 HF1/HF2 on 21 new instruments: FAIL; see F5.)*
 
-## C. CONCLUSIONS FOR APEX
-1. RVOL / VPCT: no robust follow-through information at breakouts or sweeps; one weak cell (low-volume REJECT → re-taken), which X2 shows is concentrated in Asia hours (91% of low-VPCT rejections) and not separable from clock. Ledger cell only, clock-stratified.
-2. Session VWAP stretch: no reversion or continuation edge at 5m or 1h; VWAP is context.
-3. Naked POC / VA edges: reached at the distance-matched rate. LVN band crossing: no speed effect. Profile levels are context, never targets.
-4. Delta proxies: 58-74% sign agreement from candles, ≈ 75-80% vs a 1-second tick rule only with 1-minute intrabars; 60-66% vs true aggressor flow on BTC with 1h intrabars; no predictive value. Label as "estimated buy/sell pressure (proxy)", opt-in.
-5. Feed quality: tick volume is fine for clock-slot seasonality, marginal for bar-level RVOL classes at 5m; single-venue crypto volume is a different measurement from other venues' volume (38.5% class disagreement). Detect na / zero / constant volume and down-weight.
-6. VP estimates from coarse intrabars: VA reliable, POC ± 1-3 rows; show POC as a band.
+## C. CONCLUSIONS FOR APEX (revised 2026-11-30 with sections E-F; the deliverable is section G)
+1. **RVOL / VPCT carry no follow-through information at breakouts or sweeps.** 1 of 4 primary cells passed (H1.4, the low-volume rejection being re-taken; Holm over all 9 primaries 0.045). X2 showed it is mostly a clock effect: 91% of low-VPCT rejections fall in Asia hours. It **failed the instrument hold-out on 21 new CME instruments** (E5 HF2: −1.4 pp [−6.0, +3.2]). The clock-adjusted version also failed (HF1: +1.7 pp [−3.2, +6.6]). The cell is dropped. Breakout volume (HF3, +4.2 pp [−0.4, +8.6], sign in 16/21 instruments) leans the hypothesised way in most samples (not C1 YM, −11.5; not NQ IS, −0.2) but never passes: ledger curiosity only, waiting for a true time hold-out.
+2. **Session VWAP stretch has no reversion or continuation edge at 5m or 1h** (Q2; E16's RG_VWAP setup also loses after costs). VWAP is context. Its σ bands cover about 65% (±1σ) and 97% (±2σ) of traded volume, not 68/95. The moment-consistent σ_u keeps that coverage stable from 1m to 1h charts; the standard σ shrinks on 1h (E6 PASS).
+3. **Naked POC and VA edges are reached at the distance-matched rate. LVN bands show no speed effect.** Profile levels are context, never targets. From coarse intrabars the VA is reliable but the POC is only good to ±1-3 rows, so it is shown as a band.
+4. **Candle "delta" is a re-expression of the price path, not order flow.**
+   - Chart-bar sign and close-location proxies add nothing beyond the bar's own return (Q4c ΔR² −0.020 to +0.018).
+   - Against **true** aggressor flow (Binance BTC), 1-minute intrabars from a linked venue do not beat the hourly candle: sign agreement 55-64% vs 62-66%, ΔR² ≤ 0.009 (Q4b).
+   - The 72-88% "agreement" with a CME 1-second tick rule is mostly two path-based estimates agreeing with each other.
+   - Label it "estimated pressure (proxy)", opt-in, zero weight. Even true delta does not predict the next bar.
+5. **Volume adds a statistically clear but small amount to the range forecast once volatility and the clock are in the model** (5m +0.007, 1h +0.0055 OOS R² at H = 12). That is below the pre-registered materiality bar (H9.1 FAIL). Most of volume's apparent value is the clock: without the clock term it appears to add +0.028 (5m) and +0.095 (1h).
+6. **Feed quality.**
+   - The zero, missing and constant-volume rules have 0% false flags on 9 clean feeds and flag ≥ 99.4% of natural zero runs (E4b PASS).
+   - The ATR-scaled interleave detector misses its specificity bound narrowly: YM 1h 2.08 per 1,000 vs ≤ 2 (E4a FAIL). It stays a Debug warning.
+   - Fixed RVOL cut-offs do not transfer between instruments (E4d FAIL); calibrate them per instrument.
+   - A continuous-futures series can sit on a not-yet-liquid contract for 4-11 sessions after an early switch, with volume at roughly 0.3-3% of normal. A simple RVOL-collapse gate catches this (X3, exploratory).
+   - Tick volume keeps the clock profile (r 0.95) but not bar-level RVOL classes at 5m. Single-venue crypto volume disagrees with another venue on 38.5% of RVOL classes.
 
 ## D. DEVIATIONS AND ADDITIONS
 - D1 (H2.2): the regression uses the unsigned forward return r on signed distances; the literal `y = sign(z)·r` on signed distances is degenerate (stated in the script header before running).
@@ -158,3 +167,286 @@ All scripts: `apex/validation/python/experiments/E10_volume_vwap/` (`common.py`,
 - D6: X1 profile fidelity was added after the pre-registration and is exploratory only.
 - D7: X2 (RVOL mean vs median, clock composition, post-hoc H1.4 by clock) was added on 2026-11-29 after all results were known; it is exploratory and cannot confirm or overturn H1.4.
 - Not run: nothing from section A was skipped.
+- D8 (section E, data access): `apexdata.load()` needs `apex/validation/data_catalog.json`, which is absent in this checkout. So `ext_common.py` reads the standardised data-lab files directly with the conventions apexdata documents, including its `clean` rule. `apexstats.py` (it needs scipy, so it runs in the apex venv) was used only as a cross-check: Holm, BH, Wilson and Wilder ATR agree exactly with `e10lib` on the E1 inputs. E10 keeps its own module so that sections A-B stay byte-reproducible.
+- D9 (E4c): section E did not say which RVOL baseline the doc-08 rule applies to. Both are reported. The rule is read on the median baseline, the production definition in doc 08. With the mean baseline, ordinary bars already have a median RVOL near 0.9, because a right-skewed slot distribution has mean > median, so the doc-08 thresholds would be biased.
+- D10 (E4b): the 99 unflagged bars of the MNQ zero stretch are the warm-up of the 100-bar window: the run starts at the first bar of the file. They are not detection misses.
+- D11 (E3): in the logs, TR is floored at 0.01·A because of zero-range bars. The RuntimeWarnings in `out/e3_run.log` come from bars whose slot baseline is not yet defined; those rows are dropped.
+- D12 (E2): hours with no Bitstamp volume leave the volume-weighted I1-I3 undefined. Those rows are dropped for those proxies only (n 16,544 vs 16,547).
+- D13: X3 (volume collapse) is exploratory. It was written after E4(c) showed RVOL of 0.003-0.008 after two vendor switches. One gate setting was run (window = one session, threshold 0.2). The script was re-run once to add a printout (multi-session runs only); no parameter changed.
+- D14 (E5): all 21 instruments had ≥ 20 events in each group for every hypothesis, so all enter the sign count.
+
+---
+
+## E. EXTENSION PRE-REGISTRATION (written 2026-11-30, resume session, before any outcome below was computed)
+
+Context. On resume, every script of sections A-B was re-run and reproduced its output byte for byte (`out/` diff empty for q1-q5, x1, x2). Three things were unfinished: the cross-question Holm promised in A8, the deliverable (which features to include, gate or exclude, including `syminfo.volumetype`), and the follow-ups atlas doc 08 lists that local data can now answer. Only data inspection was done before freezing this section: file spans, columns, sources and the data lab's QC flag counts (`apex/validation/data/qc/*.qc.json`). The SHA-256 of this section is stored with a UTC timestamp in `out/prereg_sectionE.sha256` before the first E-script runs.
+
+Data added (all local; the proxy blocks Binance, Coinbase and Dukascopy, so no new download is possible):
+- **D1** data lab 1-minute CME files `apex/validation/data/<SYM>_1m.csv.gz` (TopstepX via cme-futures-ohlc; UTC epoch ms, bar open) with QC flag sidecars. Bars flagged off_contract, excluded or stale are dropped before resampling (the data lab's `clean` rule). A bar flagged level_shift starts a new segment (roll or gap guard; conservative).
+- **D2** Bitstamp BTC/USD 1-minute (`BTC_1m.csv.gz`, 2012-2026) and its 1h aggregate. No aggressor side. Bars flagged excluded are dropped.
+- **D3** MNQ 1-minute 2026-01-02 → 05-01 (`MNQ_SK_1m`, nq-es-trader repo), whose first 16,422 bars carry volume 0 (data lab flag zero_vol): a natural volume-less segment.
+- **D4** spot EURUSD broker files `EURUSD_15M_15m` (MT5, 2022-10 → 2023-10) and `EURUSD_1H_1h` (2017-18).
+- Earlier sources N1, C1, C2, B1, B2, T1 as in A1.
+
+### E1. Cross-question Holm (bookkeeping for A8)
+Holm over the 9 primary OOS p-values (H1.1-H1.4, H2.1-H2.3, H3.1 POC, H3.2), taken from the existing outputs unchanged.
+
+### E2. Q4b/Q4c: what candle "delta" can recover of true aggressor flow
+- **Q4b truth:** Binance BTCUSDC 1h taker delta (B2), δ/V with δ = 2·takerBuy − V, 2024-01-01 → 2025-11-20. Charts: 1h and 4h.
+- **Proxies from Bitstamp 1-minute intrabars (D2), the same UTC hour** (what `request.security_lower_tf` at 1m would give on a single-venue chart): I1 tick rule Σ V_i s_i / Σ V_i (s_i = sign of ΔC on 1-minute closes, zero carried forward); I2 BVC Σ V_i (2Φ(ΔC_i/σ_i) − 1) / Σ V_i, σ_i = std of 1-minute ΔC over the previous 100 minutes; I3 close location Σ V_i (2C − H − L)/(H − L) / Σ V_i; I4-I6 the same three with equal minute weights (price path only). Comparators: Binance hourly-candle proxies P1-P3 (as A6) and Bitstamp hourly-candle proxies P1-P3 (separates the venue effect from the resolution effect).
+- **Q4c (all series of A6 plus Q4b):** incremental information beyond any function of the bar's own return. Own return x = (C − O)/A (chart venue). Model M0: δ/V on 20 quantile-bin dummies of x (bin edges from the first half). M1: M0 + proxy. Fit on the first half in time, ΔR² = R²(M1) − R²(M0) on the second half. This replaces the linear partial r, which a bounded transform of the return (BVC) can inflate without carrying new information.
+- **Pre-stated reading.** "1-minute intrabars recover aggressor information" (BTC) if the best I-proxy beats the best Binance hourly-candle proxy by ≥ 5 pp in sign agreement AND has OOS ΔR² ≥ 0.05 over M0. Otherwise candle delta is "a re-expression of the price path". For CME (reference = 1-second tick rule) the same ΔR² is reported; no pass rule.
+- Caveat stated in advance: Q4b is cross-venue (Bitstamp path and volume, Binance truth). It shows what a minute path carries about aggressor flow on a linked venue, not exactly what Binance 1-minute bars would give.
+
+### E3. Does volume add to the range forecast beyond volatility and the clock (VX-08-9), and how does that degrade on substitute volume?
+- **Primary data:** N1 NQ 5m and 1h, split as A2 (IS < 2024-07-01 ≤ OOS).
+- **Outcome:** y_t = ln((max H_{t+1..t+H} − min L_{t+1..t+H}) / A_t), A = Wilder ATR14 at t. H = 12 (primary) and 60 (secondary), on both TFs.
+- **Baseline B1 (doc 08):** 1, ln(ATR5_t/ATR14_t), ln(ATR14_t/ATR100_t), clock_t. clock_t = ln of the mean over k = 1..H of P_d(slot(t+k)), where P_d(s) is the mean of TR/A_{−1} at slot s over the 20 sessions before t's session d (min 10). Only past sessions enter P_d; the future slot identities come from the calendar.
+- **Baseline B2 (price only, stricter):** B1 + ln(TR_t/A_t) + ln(TR_{t−1}/A_t).
+- **Volume block V:** ln RVOL_t (E10 mean baseline, clipped to ±3); ln RVOL5_t = ln(Σ last 5 bars' V / Σ their slot baselines); ln CRVOL_t = ln(session-to-date V / mean session-to-date V at the same slot over the previous 20 sessions).
+- **Estimation:** OLS on IS. OOS R² = 1 − SSE/Σ(y − ȳ_IS)². ΔR² = R²(B+V) − R²(B), with a block-bootstrap CI over OOS session days (5m) or ISO weeks (1h), coefficients frozen.
+- **H9.1 (primary, Holm over the 2 TFs):** ΔR²(B1+V vs B1) ≥ 0.02 at H = 12 on 5m and 1h, CI lower bound > 0, same sign IS (in-sample ΔR²). Pass needs both TFs.
+- **H9.2 (secondary):** ΔR²(B2+V vs B2) ≥ 0.01 at H = 12 on both TFs, CI excluding 0.
+- **Degradation (descriptive, metric fixed in advance):** retention = ΔR²(substitute)/ΔR²(native volume), same model and split.
+  - (i) 6E, 6B, M6E, M6B 5m built from the 1-second files (T1): native volume vs tick count (1-second bars whose close changed) vs active seconds. Split first half / second half in time.
+  - (ii) BTC 1h: fit 2024, test 2025-01-01 → 2025-11-20. Native Binance base volume (B2) vs Binance trade count vs Bitstamp volume (D2). Slot = UTC hour.
+  - Reading: a substitute "keeps" the feature if retention ≥ 0.7 where the native ΔR² CI excludes 0; otherwise it is down-weighted.
+
+### E4. Gating rules on natural data
+- **(a) ATR-scaled interleave detector (VX-08-8).** Event at bar t: |C_t − C_{t−1}| > 1.5·A_{t−1} and |C_{t+1} − C_{t−1}| ≤ 0.1·|C_t − C_{t−1}|. Rate per 1,000 bars. Positive control: raw GC 1h (amt_data). Clean series: amt_data ES, NQ, YM, RTY, CL 1h; N1 NQ 1h; B1 and B2 BTC 1h. **Pass (doc 08): ≥ 20 per 1,000 on raw GC 1h and ≤ 2 per 1,000 on every clean 1h series.** Descriptive: x = 1.0 and 2.0; raw GC 1-minute; the data lab's cleaned GC 1h and 1m (evidence on whether its repair removed the interleave); clean 1-minute C1 series.
+- **(b) Missing and zero volume on natural feeds.** Rules over the last 100 bars as in Q5d: NO-VOLUME (all `na`, or Σ of the last 50 = 0), ZERO-HEAVY (zero share > 10%), CONSTANT (zero variance, or ≥ 20 identical consecutive values). Clean series (expected unflagged): C1 ES, NQ, YM, RTY, CL 1m; N1 NQ 5m; EURUSD 15m and 1h broker files; B2 Binance 1h. Known-bad: D3's zero stretch; Bitstamp 1m and 1h (zero-volume bars = no trade or outage). **Pass: false-positive flag rate ≤ 1% of bars on every clean series, and ≥ 95% of the bars inside zero runs of ≥ 100 bars flagged (NO-VOLUME or ZERO-HEAVY).** Detection lag (bars from a run's start to the first flag) reported. Bitstamp: flagged share by year (descriptive).
+- **(c) Roll-window RVOL depression (VX-08-11).** C2 1h ES, NQ, YM, RTY, unadjusted, with the 4 vendor rolls in ROLL_UTC (16 roll events). Hourly RVOL (E10 mean baseline; median baseline reported too). Windows: PRE = the 2 sessions before the roll bar's session; POST = the roll session and the 2 after. Metric: median RVOL in the window, pooled and per symbol. Rule (doc 08): ≤ 0.8 → keep a roll-window exclusion for that window; 0.9-1.1 → no exclusion needed; in between → inconclusive. Caveat: the vendor's roll dates are not TradingView's; the result describes this feed.
+- **(d) Median-baseline cut-off portability (VX-08-2, second part).** On C1 ES, NQ, YM, RTY, CL 5m, plus C2 1h and N1 1h: class shares with the mean baseline (≥ 1.5, < 0.8) vs the median baseline (≥ 1.75, < 0.93). Pass: every class share within ±3 pp per instrument; κ reported.
+
+### E5. Instrument hold-out of the only Q1 cells that showed anything (VX-08-1, VX-08-5, H1.4)
+- **Instruments, chosen by data-quality rules only (before any outcome):** data-lab 1-minute CME files with ≥ 30,000 bars and an off-contract share < 0.5%, excluding micro/mini duplicates of instruments already used, GC and the C1 five. Result: 6A, 6B, 6C, 6E, 6J, 6N, 6S, HG, HO, NG, SI, TN, UB, ZB, ZF, ZN, ZT, ZC, ZM, ZS, ZW (21). The same calendar period as C1 (2026-01 to 04-15), but instruments never used in Q1: an instrument hold-out, not a time hold-out.
+- **Bars:** 1-minute → 5m in ET. Session = ET date of ts + 6 h. Events, barriers, horizon (24 bars) and outcome e exactly as A3.
+- **Features:** VPCT (as A2); RVOLmed = V_t / median of V at the same HH:MM slot over the previous 20 sessions (min 10); classes high ≥ 1.75, low < 0.93 (doc 08 defaults).
+- **Hypotheses (Holm over 3), pooled over instruments:**
+  - HF1 (VX-08-1): REJECT, e(RVOLmed < 0.93) − e(RVOLmed ≥ 1.75) ≥ +3 pp. Strata: instrument × clock bucket (Asia 18-03, London 03-09:30, US 09:30-17 ET) × range tercile.
+  - HF2 (H1.4 replication): REJECT, e(VPCT ≥ 0.8) − e(VPCT ≤ 0.4) ≤ −3 pp. Strata: instrument × range tercile.
+  - HF3 (VX-08-5): HOLD, e(RVOLmed ≥ 1.75) − e(RVOLmed < 0.93) ≥ +3 pp. Strata: instrument × range tercile.
+  - Range-tercile cuts per instrument and class, from that instrument's own resolved events (no IS block exists).
+- **Statistic and CI:** the weighted stratified difference of `common.strat_boot`. Bootstrap clusters = session dates, shared across instruments so that cross-instrument correlation is respected.
+- **Pass:** pooled difference in the stated direction with |·| ≥ 3 pp, 95% CI excluding 0, Holm p < 0.05, and the same sign in a majority of the instruments that have ≥ 20 events in each group. Fail action as doc 08: drop the cell.
+
+### E6. VWAP band coverage of traded volume (VX-08-4b; descriptive plus one hypothesis)
+- N1 NQ, full ETH sessions. Reference = the session's 1-minute volume, each bar spread uniformly over [L, H].
+- Bands at the session close from chart TFs 1m, 5m and 1h, in two forms:
+  - standard: hlc3 point mass, σ² = Σ V p²/ΣV − VWAP²;
+  - moment-consistent: σ_u² = Σ V [(H − L)²/12 + (m − VWAP_u)²]/ΣV, with m = (H + L)/2.
+- Coverage_k = the share of reference volume inside VWAP ± kσ, for k = 1, 2. Median and IQR over sessions; Gaussian reference 68.3% and 95.4%.
+- **Hypothesis (doc 08):** at k = 1, the median 1h-chart coverage is within 5 pp of the 5m-chart coverage for σ_u, and not within 5 pp for the standard σ. Pass as stated.
+
+### E7. Variants and multiplicity
+The E-section adds 3 confirmatory families: H9 (2 tests, Holm), E4a (1 rule), E5 (3 tests, Holm). Everything else is descriptive with BH where several cells are compared. Variant count reported in F.
+
+---
+
+## F. EXTENSION RESULTS (2026-11-30; section E is unchanged: from its header to this one it equals `out/prereg_sectionE.txt`, SHA-256 96a520d1…)
+
+Scripts: `e1_holm9.py`, `e2_delta_truth.py`, `e3_range_volume.py`, `e4_gating.py`, `e5_fresh_instruments.py`, `e6_vwap_bands.py`, exploratory `x3_volume_collapse.py`, helpers `ext_common.py`. Outputs: `out/e*.txt`, `out/x3_volume_collapse.txt`, run logs `out/e*_run.log`. System python3 (numpy 2.5, pandas 3.0) with `-I`, under `nice -n 10`.
+
+### F0. Resume verification
+- All 8 scripts of sections A-B (q1, q1_groupmeans, q2-q5, x1, x2) were re-run. Every output is byte-identical to the stored one (`diff` empty).
+- The numbers spot-checked in B1-B3 and B5 (all primary cells, the replication extremes, the H2.2 coefficients, every Q5 rule result) match their outputs.
+- B4 had two over-broad ranges. Chart-bar sign agreement is 52-74% (not 58-74%) once the thin M6B and MET are included. Chart-bar BVC's linear partial r reaches 0.57 on thin contracts (not ≤ 0.26). Both are corrected in place and marked.
+- `apexstats.py` and `e10lib.py` give identical Holm, BH, Wilson and Wilder-ATR values.
+
+### F1. Cross-question Holm (A8)
+| H | raw p | Holm over 9 |
+|---|---|---|
+| H1.1 | 0.565 | 1.000 |
+| H1.2 | 0.658 | 1.000 |
+| H1.3 | 0.084 | 0.672 |
+| **H1.4** | 0.005 | **0.045** |
+| H2.1 | 0.108 | 0.756 |
+| H2.2 | 0.618 | 1.000 |
+| H2.3 | 0.965 | 1.000 |
+| H3.1 | 0.665 | 1.000 |
+| H3.2 | 0.799 | 1.000 |
+
+H1.4 survives the 9-test Holm at 5%, just. F5 shows it does not replicate on new instruments.
+
+### F2. What candle "delta" can and cannot recover (Q4b, Q4c)
+- **Q4c, CME, reference = 1-second tick rule (108 cells; n 249-7,633 bars per cell).** The 20 bins of the bar's own return x alone explain R² 0.02-0.36 of the reference δ/V. Added to those bins:
+  - **P1 bar sign and P2 close location add ΔR² −0.020 to +0.018 (36 cells)**: nothing beyond the bar's own return.
+  - **P3 BVC on the chart bar:** 5m: 6E +0.002, MBT +0.009, 6B +0.023; the thin M6E +0.075, MET +0.155, M6B +0.235. 15m-1h: −0.005 to +0.048. On thin contracts the open is often not the previous close, so close-to-close BVC carries the gap. It is not intrabar information.
+  - **Summed over 1-minute intrabars:** P4 (sign) +0.019 to +0.274; **P6 BVC and P7 tick rule +0.12 to +0.54 (all 36 CIs exclude 0; lowest lower bound +0.034).** These are gains against a path-based reference.
+- **Q4b, BTC, truth = Binance BTCUSDC taker delta, 2024-01-01 → 2025-11-20 (16,547 hours / 4,127 four-hour bars). Proxies from Bitstamp 1-minute bars** (cross-venue; 1h log-return correlation 0.9985).
+
+  | Chart | Hourly-candle proxies (Binance or Bitstamp): sign agreement / ΔR² over own-return bins | 1-minute-intrabar proxies I1-I6: sign / ΔR² | R² of own-return bins |
+  |---|---|---|---|
+  | 1h | 62.4-66.0% / −0.0006 to +0.0032 | 55.2-64.3% / −0.0043 to +0.0086 | 0.186 |
+  | 4h | 60.6-63.1% / −0.0012 to +0.0005 | 54.5-61.4% / −0.0040 to +0.0091 | 0.124 |
+
+  - Best intrabar proxy vs best candle proxy: −1.7 pp at 1h, −1.6 pp at 4h. Its ΔR² is +0.0026 / +0.0051. **The pre-stated rule (≥ +5 pp and ΔR² ≥ 0.05) is not met: against true aggressor flow, candle delta, even from 1-minute intrabars, is a re-expression of the price path.**
+  - The pure-path equal-weighted tick rule (I4) is the worst: 55.2% and 54.5% sign agreement.
+- **Reading.**
+  - The 72-88% CME "agreement" and its large ΔR² measure two path-based estimates agreeing at different resolutions. They say little about who initiated the trades. Against true aggressor flow, the path explains about 19% of δ/V at 1h through the bar's own return, and the 1-minute path adds under 1%.
+  - Caveat: the 1-minute path and its volume weights came from Bitstamp, not Binance. Whether Binance's own 1-minute bars do better is untested; the proxy blocks Binance downloads.
+  - What a candle "delta" can tell: the direction and size of the bar's own move, re-expressed (r 0.25-0.36 with true δ/V at 1h-4h). What it cannot tell: aggressor imbalance beyond that, absorption, iceberg or passive flow, or anything predictive (B4: even true delta adds nothing to next-bar returns).
+  - `request.footprint()` (Premium/Ultimate plans only, one call per script) also classifies lower-timeframe volume as "buy"/"sell" from intrabar price action [docs: concepts/other_timeframes_and_data.md 2617-2642]. It is the same proxy class, not exchange aggressor data.
+
+### F3. Volume in the range forecast (VX-08-9) and its degradation on substitute volume
+| N1 NQ | H | OOS R² B1 (ATR ratios + clock) | + volume block | ΔR² [95% CI] | IS ΔR² | over B2 (+ recent TR) |
+|---|---|---|---|---|---|---|
+| 5m | 12 | 0.3081 | 0.3151 | **+0.0069 [+0.0032, +0.0102]** | +0.0070 | +0.0057 [+0.0020, +0.0090] |
+| 5m | 60 | 0.4414 | 0.4628 | +0.0215 [+0.0104, +0.0313] | +0.0203 | +0.0208 [+0.0099, +0.0305] |
+| 1h | 12 | 0.4209 | 0.4264 | **+0.0055 [+0.0026, +0.0085]** | +0.0020 | +0.0014 [−0.0001, +0.0029] |
+| 1h | 60 | 0.1206 | 0.1226 | +0.0020 [−0.0015, +0.0056] | +0.0007 | +0.0007 [−0.0026, +0.0041] |
+
+- **H9.1 FAIL:** significant on both TFs (Holm p 0.001), but far below the 0.02 materiality bar. **H9.2 FAIL:** 1h adds nothing beyond the recent true ranges.
+- At the secondary horizon (5m, 60 bars = 5 h) the volume block reaches +0.02, stable IS/OOS.
+- **The clock does most of the work.** Without the clock term, the volume block appears to add +0.028 (5m H = 12) and +0.095 (1h H = 12). Clock-free tests overstate volume's value; this explains the study's "≤ 3 pp at 1H" (`wyckoff_sd` 2.7d) and extends it to 2022-2025 with a clock baseline.
+- IS coefficients (5m H = 12): ln RVOL +0.045, ln RVOL5 −0.094, ln CRVOL −0.068. A heavy bar slightly widens the next hour. A heavy session-to-date pace narrows it relative to an ATR that has already risen.
+- **Degradation.** The native volume block is not detectable in either short sample, so the pre-stated retention ratio is undefined:
+  - 6E, 6B, M6E, M6B 5m (5 weeks): ΔR² −0.042 to +0.002, all CIs include 0. Tick count and active seconds give the same ≈ 0 (−0.038 to +0.006).
+  - BTC 1h (2025 OOS): Binance volume +0.0033 [−0.0005, +0.0070]; Binance trade count +0.0039; Bitstamp volume +0.0019.
+  - Reading: on these feeds the feature has nothing measurable to lose. The degradation that matters is the class-level disagreement of Q5 (κ, 38.5% cross-venue flips).
+
+### F4. Gating rules on natural data
+- **(a) ATR-scaled interleave detector (x = 1.5·A): FAIL, narrowly.**
+  - Raw GC 1h: 43.3 per 1,000 bars (262 events).
+  - Clean 1h series: CL 0.44, BTC 0.48 / 0.48, ES 1.28, NQ 1.28, N1 NQ 1.37, RTY 1.60, **YM 2.08 (13 events) > 2**.
+  - Clean 1-minute series: 0.32-1.45. Raw GC 1-minute: 3.52.
+  - **Evidence on the GC repair:** the data lab's rebuilt GC 1h has 0.00 (1,072 bars), and its cleaned GC 1-minute has 0.96, inside the clean 1-minute range. The lab's off-contract removal eliminates the interleave signature.
+  - The separation is about 20×, so a threshold near 10 per 1,000 would split every series here. That threshold is post hoc and stays unvalidated: Debug warning only.
+- **(b) Missing and zero volume: PASS.**
+  - False flags 0.000% on all 9 clean feeds: C1 ES/NQ/YM/RTY/CL 1m, N1 5m, EURUSD broker 15m and 1h, Binance 1h.
+  - MNQ_SK zero stretch (16,422 bars): 99.40% flagged (the rest is window warm-up, D10).
+  - Bitstamp 1m: 1,060 zero runs of ≥ 100 bars (256,700 bars), 99.94% flagged, median lag 0 bars. Outside those runs, 31% of Bitstamp minutes are still ZERO-HEAVY (a thin single-venue minute feed).
+  - Bitstamp 1h: ZERO-HEAVY on 86.8% of 2012 hours, 4.0% of 2013, 0% from 2014.
+- **(c) Roll window (16 vendor switches, median baseline).**
+  - Pooled PRE (2 sessions before) 0.986 → no pre-roll exclusion needed. Pooled POST (switch session + 2) 0.698 → keep a post-switch exclusion. All-other-bars control: 1.02.
+  - Two of the four switches (2025-06 and 2025-09) are early. The series sat on a contract that was not yet liquid until roll week:
+    - POST RVOL 0.003-0.008 for all four indices in September, and for NQ, YM and RTY in June;
+    - ES had already switched by 2025-05-22. Its June PRE window is the collapsed one (0.07), and its June POST value (2.98) is liquidity returning against a collapsed baseline;
+    - ES session volume was 2.9k-30k contracts from 09-01 to 09-11, against 0.9-1.4M normally.
+  - The Dec and Mar switches show POST 0.67-1.06.
+  - This is a property of this vendor's roll rule. TradingView's roll rule was not tested, and `syminfo.current_contract` is a `simple string` (one value for the whole chart), so it cannot mark historical switches.
+- **(d) Median-baseline cut-off portability: FAIL.** 6 of 11 series fall outside ±3 pp: YM 5m, RTY 5m, CL 5m (high share 24.0% vs 32.8%), NQ 1h, CL 1h, N1 1h. κ between the two class definitions is 0.75-0.86. Fixed cut-offs do not transfer.
+- **X3 (exploratory): RVOL-collapse gate = median RVOLmed over the last session < 0.2.**
+  - Truth: sessions whose volume is below 10% of the trailing-20 median, excluding short sessions.
+  - Multi-session collapses: the June and September 2025 switches on each index (8 episodes, 4-11 sessions each) and one 2-session CL episode. The gate flags 87.1-94.2% of their bars (CL 100%) after a lag of 11-22 1h bars (about one session).
+  - Single-session holiday lows (Thanksgiving, Good Friday, Presidents' Day, 4 July) are not flagged on N1 or C1, and only in their last few bars on the vendor 1h files.
+  - Other bars flagged: 0.65-1.39% on the vendor 1h files, 0.000% on N1 (5m, 1h) and the C1 1-minute files.
+
+### F5. Instrument hold-out of the Q1 cells (21 new CME instruments; 9,705 resolved events; 5m; 2026-01 to 04-15)
+- **Base rates:**
+  - HOLD (close beyond the level) e = **−4.8 pp [−6.2, −3.5]** (n 4,748). Pooled over these FX, rate, grain, energy and metal contracts, breakouts are reversed more often than geometry implies; on N1 NQ the figure was +0.1. Not split by asset class.
+  - REJECT +1.4 [−0.5, +3.1] (n 4,957).
+- **corr(ln RVOLmed, range/ATR) = 0.30** at events.
+- **Primary family (Holm over 3), all FAIL:**
+
+  | H | Pooled stratified difference [95% CI] | Holm p | Sign agrees |
+  |---|---|---|---|
+  | HF1 (VX-08-1), REJECT, low − high RVOLmed, clock × range strata | +1.7 pp [−3.2, +6.6] | 1.00 | 13/21 |
+  | **HF2 (H1.4 replication)**, REJECT, high − low VPCT | **−1.4 pp [−6.0, +3.2]** | 1.00 | 14/21 |
+  | HF3 (VX-08-5), HOLD, high − low RVOLmed | +4.2 pp [−0.4, +8.6] | 0.228 | 16/21 |
+
+- Descriptive: HF2 with clock × range strata −1.9 [−7.8, +3.9]. 67.1% of low-VPCT rejections fall in Asia hours (N1: 91%).
+- **Decision (pre-registered fail action): the sweep-volume cell is dropped.**
+- Breakout volume has now leaned positive in Q1 OOS (+1.7 n.s.), C1 NQ/RTY (+18 / +16), C1 ES (+8) and E5 (+4.2, 16/21), but not in C1 YM (−11.5). It has never passed a confirmatory test, so it stays a ledger curiosity. A true time hold-out (data after 2026-04-15) is the only remaining test.
+
+### F6. VWAP band coverage of traded volume (N1 NQ, 734 full ETH sessions; median [IQR])
+| Chart | standard ±1σ | standard ±2σ | moment-consistent ±1σ | moment-consistent ±2σ |
+|---|---|---|---|---|
+| 1m | 64.9% [60.7, 68.9] | 96.8% [94.9, 98.8] | 65.1% [60.8, 69.0] | 96.8% [94.9, 98.8] |
+| 5m | 64.2% [60.4, 68.1] | 96.5% [94.4, 98.6] | 65.2% [60.9, 68.9] | 96.8% [95.0, 98.8] |
+| 1h | 58.5% [54.5, 63.7] | 93.9% [90.3, 96.8] | 66.6% [61.6, 70.3] | 97.4% [95.7, 99.1] |
+
+- **PASS:** at ±1σ the 1h-vs-5m gap is 1.4 pp for σ_u and 5.6 pp for the standard σ.
+- On 1h charts the standard σ is 8% smaller than on 1m charts (median ratio 0.918); σ_u is 1.018.
+- The bands are not Gaussian: ±1σ holds about 65% of volume and ±2σ about 97%. They are labelled with these measured coverages, never as probabilities.
+
+### F7. Variants and multiplicity (section E)
+- **Confirmatory families:**
+  - H9: 2 tests (Holm); FAIL.
+  - E4a: 1 rule; FAIL.
+  - E4b: 2 rules; PASS.
+  - E4d: 1 rule; FAIL.
+  - E5: 3 tests (Holm); all FAIL.
+  - E6: 1 hypothesis; PASS.
+  - E4c: a decision rule; PRE no exclusion, POST keep.
+- **Descriptive cells:** Q4c 108; Q4b 24; E3 8 + 4 clock-free + 15 degradation; E4a 57; E4b 12 series; E4c 32 windows × 2 baselines; E4d 11; E5 21 × 4 per-instrument cells; E6 12; X3 12 series × 1 gate setting.
+- **Nothing was tuned.** Every threshold was fixed in section E or doc 08, and X3 ran one setting.
+- **Whole-experiment count:**
+  - Section A: 9 primary tests, 1 pass (H1.4, which then failed its hold-out).
+  - Section E: 10 confirmatory tests or rules (H9 ×2, E4a, E4b ×2, E4d, E5 ×3, E6), 3 pass (E4b ×2, E6), plus the E4c decision rule.
+
+## G. DELIVERABLE: volume features for APEX (include, gate, exclude)
+
+Evidence keys refer to sections B and F of this report. "Weight" means weight in the Bias, Draw, Setup and Forecast scores (spec 13). A feature with zero weight can still be computed, displayed, used as a normaliser, or logged as a shadow-ledger cell.
+
+### G1. The volume-trust gate (computed first; one weight wV per volume group, applied once at the group level)
+The weights 1.0 / 0.6 / 0.4 / 0 are design values taken over from atlas doc 08 §3.1 and atlas-01. E10 supports their **ordering** (exchange volume > single venue ≈ tick proxy > none) but does not estimate the numbers.
+
+| Rule (known at bar t) | Pine v6 detection | Action | Evidence |
+|---|---|---|---|
+| Feed type FULL | `syminfo.type == "futures"` | wV = 1.0 | Exchange-matched volume. Every positive result in this report comes from such feeds |
+| Feed type PROXY | `syminfo.volumetype == "tick"`, or `syminfo.type` is `"forex"` or `"cfd"` | wV = 0.4. RVOL classes only on ≥ 1h charts. Clock profile OK | Q5a: tick count fails as an RVOL-class substitute at 5m on 6/6 symbols (κ 0.38-0.59) and passes at 1h on 3/6. Q5c: the hourly profile matches real volume, r 0.945 |
+| Feed type PARTIAL | `syminfo.type == "crypto"` (`volumetype` "base"/"quote" sets the unit label); `"stock"`, `"fund"`, `"dr"` | wV = 0.6. Label "single-venue volume" on crypto | Q5b: two BTC venues κ 0.47, RVOL class differs on 38.5% of event bars. Stocks: untested (no data) |
+| Feed type NONE | `syminfo.type == "index"`, or the NO-VOLUME rule below | wV = 0. VWAP falls back to TWAP, labelled. Profile falls back to TPO | — |
+| `volumetype` "n/a" | — | **Never** read as "no volume": the docs say it is set "on some symbols only, mostly in the crypto sector" | [docs: reference/syminfo.md 837-847] |
+| NO-VOLUME | all `na(volume)` over 100 bars, or `math.sum(nz(volume), 50) == 0` | wV = 0; every volume readout "n/a" | E4b: 0% false flags on 9 clean feeds; 99.4-99.9% of natural zero runs flagged |
+| ZERO-HEAVY | share of zero-volume bars in the last 100 > 10% | wV × 0.5; "VOL sparse" | E4b: Bitstamp 2012 (87% of hours), its thin 1-minute feed; never on clean feeds |
+| CONSTANT | `ta.stdev(volume, 100) == 0`, or ≥ 20 identical consecutive values | wV = 0; "VOL constant: synthetic?" | Q5d synthetic tests; 0% false flags (E4b) |
+| COLLAPSE (candidate) | `ta.median(rvol, one session of bars) < 0.2` | wV = 0 for RVOL and profile features; "VOL collapse: contract switch?" | X3, exploratory: 87-100% of contract-switch collapse bars after about one session; 0% on clean feeds; 0.65-1.4% on the vendor feed. **Validate in Phase 6 before shipping as more than a warning** |
+| Roll window | No historical switch marker exists: `syminfo.current_contract` is a `simple string` | Rely on COLLAPSE. Do not exclude the pre-roll sessions | E4c: PRE median RVOL 0.986 (no effect); POST 0.698 |
+| INTERLEAVED | immediate full reversals of moves > 1.5·ATR, counted per 1,000 bars | **Debug warning only** | E4a FAIL: YM 1h 2.08 vs bound 2; raw GC 1h 43.3; the data lab's repaired GC 0.00 / 0.96 |
+| Warm-up | fewer than 10 prior sessions at the slot | RVOL "n/a" | A2 |
+
+Sketch (not compiled; Phase 5 must compile and parity-test it):
+```pine
+// feed class from metadata (positive identification only)
+string vType  = syminfo.volumetype                      // "base" | "quote" | "tick" | "n/a"
+float  wFeed  = syminfo.type == "futures" ? 1.0 :
+                 (vType == "tick" or syminfo.type == "forex" or syminfo.type == "cfd") ? 0.4 :
+                 syminfo.type == "index" ? 0.0 : 0.6   // crypto, stock, fund, dr and unknown types: PARTIAL (unverified for non-crypto)
+// empirical gates (E4b, Q5d); all use bars <= t
+bool   noVol   = math.sum(nz(volume), 50) == 0
+float  zeroShr = math.sum(nz(volume) == 0 ? 1.0 : 0.0, 100) / 100.0
+var int same   = 0
+same := volume == volume[1] ? same + 1 : 0
+bool   constV  = ta.stdev(nz(volume), 100) == 0 or same >= 19   // 20 identical values
+float  wV      = noVol or constV ? 0.0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1.0)
+// COLLAPSE (candidate): rvol = median-slot RVOL (atlas doc 08 §3.2); nSessBars = bars per session on this TF
+// bool collapse = ta.median(rvol, nSessBars) < 0.2   -> wV := 0 for RVOL/profile features
+```
+
+### G2. INCLUDE
+| Feature | Role and display | Weight | Gating | Evidence |
+|---|---|---|---|---|
+| **Volume-trust gate (G1)** | data-quality state for every volume module; status line ("VOL: futures / tick proxy / single venue / n/a / sparse / collapse?") | carries wV | — | E4b, Q5, X3 |
+| **RVOL, median same-slot baseline** (N = 20 sessions, min 10) | normaliser for other volume features; readout "Vol 1.8× usual for 10:30"; thin-liquidity flag; input to COLLAPSE | **0** | wV ≥ 0.4; classes on PROXY feeds only at ≥ 1h | Q1, E5: no follow-through information. E4d: fixed cut-offs do not transfer, so class thresholds are per instrument (share-matched quantiles of its own RVOL history), or show the continuous value |
+| **Session VWAP + distance in ATR** | context line and readout | **0** | wV > 0, else a TWAP fallback labelled "no volume" | Q2: H2.1-H2.3 FAIL; VWAP adds nothing beyond TWAP/EMA at 5m; E16 RG_VWAP negative after costs |
+| **VWAP bands, moment-consistent σ_u** | optional display (Detailed mode), tooltip "±1σ ≈ 65%, ±2σ ≈ 97% of session volume (NQ 2022-25); not a probability" | **0** | as VWAP | E6 PASS: σ_u coverage stable from 1m to 1h; the standard σ shrinks 8% on 1h |
+| **Session volume profile from ≤ 1-minute intrabars** (`request.security_lower_tf`) | VA (70%) as a zone; POC as a band ±1-3 rows when intrabars are ≥ 15m; levels are context | **0** (never targets) | wV ≥ 0.6; PROXY feeds: profile labelled "tick-weighted"; NONE: TPO fallback | Q3: naked POC and VA edges reached at the random rate; X1 fidelity: VA robust, POC fragile |
+| **"Estimated buy/sell pressure (proxy)"** from 1-minute-intrabar BVC or tick rule | opt-in histogram, labelled "proxy, not order flow" | **0** | wV ≥ 0.6 and 1-minute intrabars available; off by default | B4, F2: it re-expresses the price path; vs true aggressor flow 55-64% sign agreement and ΔR² ≤ 0.009; no next-bar value even for true delta |
+
+### G3. EXCLUDE (do not build, or never weight)
+| Excluded use | Why |
+|---|---|
+| Volume as a breakout follow-through filter (high RVOL → continuation) | Q1 H1.1/H1.3 FAIL. E5 HF3 +4.2 pp [−0.4, +8.6] FAIL. Ledger curiosity only, pending a time hold-out |
+| Volume at sweeps: "stopping volume", low-volume poke, effort vs result, climax weights | Q1 H1.2 FAIL. H1.4 passed on the NQ OOS block (Holm over 9: 0.045) but is clock-confounded (X2) and **failed the 21-instrument hold-out** (E5 HF1/HF2). Study `wyckoff_sd` 2.6-2.7: null |
+| Raw (not clock-adjusted) volume percentile as a feature | It measures the clock: 91% (NQ) and 67% (21 instruments) of low-VPCT rejections fall in Asia hours (X2, E5) |
+| Fixed RVOL thresholds shared across instruments or TFs | E4d FAIL (6/11 series outside ±3 pp) |
+| VWAP-stretch reversion or continuation signals; band fades; bands as targets | Q2 FAIL (all 3); E16 RG_VWAP negative after costs; study `classic_levels` T4 |
+| VWAP bands described as 68% / 95% probability bands | E6: about 65% / 97%, and the standard σ depends on the chart TF |
+| Naked POC or VA edges as magnets or targets; LVN "fast travel" and HVN "stall" path costs | Q3 H3.1 and H3.2 FAIL; the secondary LVN statistic has the opposite sign; study `amt_profile` |
+| Candle delta, cumulative delta, delta divergence or absorption as order flow | F2/B4: proxy of the price path; no information beyond the own return against true flow; no predictive value |
+| Volume as liquidity-pool size in the DOL ranking | study `orderflow_micro` B6 (null) |
+| Volume block in the volatility/range forecast (M09), beyond the THIN flag | H9.1 FAIL: +0.0069 / +0.0055 OOS R² at H = 12, under the 0.02 bar; 1h adds nothing beyond recent true ranges (H9.2). The 5m/60-bar +0.02 is a Phase 6 candidate, not shipped |
+| Tick count as a substitute for real-volume RVOL classes on ≤ 15m charts | Q5a FAIL at 5m on 6/6 symbols |
+| Single-venue crypto volume presented as "market volume" | Q5b: 38.5% RVOL-class disagreement between venues |
+
+### G4. What could not be tested here (open, with the reason)
+- **True time hold-out** of the breakout-volume cell (VX-08-5) and the clock-adjusted sweep cell (VX-08-1). No local data after 2026-04-15 except 12 MNQ RTH sessions.
+- **Same-venue 1-minute truth test** (Binance 1-minute klines with taker volume). The proxy blocks data.binance.vision and api.binance.com (403).
+- **Broker tick volume vs futures volume in the same weeks** (VX-08-6) and a **3-venue crypto composite** (VX-08-7). No overlapping data; Dukascopy and Coinbase are also blocked.
+- **Pine-Python parity** of RVOL, profile and `ta.vwap` bands (VX-08-2/3/4a): Phase 5, needs the compiled script.
+- **The COLLAPSE gate and an ATR-scaled interleave threshold** need validation on a second vendor or on TradingView's own continuous contracts (Phase 6).
+
+### G5. Note for the atlas owner (doc 08)
+Doc 08 cites E10 and should absorb sections E-F: drop `SWP_VOL` (§3.16, E5); keep `BRK_VOL` a curiosity (§3.15, E5 HF3); move from fixed 1.75/0.93 cut-offs to per-instrument calibrated cut-offs (§3.2, E4d); add the measured band coverage and the σ_u preference (§3.8, E6); add the COLLAPSE candidate and the GC-repair evidence (§3.1, E4a, X3); delta = path re-expression against true flow (§3.x, F2); volume stays out of M09 (VX-08-9 = H9.1 FAIL).

@@ -44,7 +44,7 @@ UTC = dt.timezone.utc
 CT = ZoneInfo("America/Chicago")
 NY = ZoneInfo("America/New_York")
 LON = ZoneInfo("Europe/London")
-GENERATOR_VERSION = "1.0.0"
+GENERATOR_VERSION = "1.0.1"  # 1.0.1: description text corrected against the data (no data change)
 
 # ------------------------------------------------------------------------------------------------
 # Pre-registered checks. Written before any run (2026-11-29); check_stress.py implements exactly these.
@@ -439,11 +439,11 @@ def s01(R):
     times, vols = nq_base(rng, n)
     sim = Sim(rng, 20000.0)
     ohlc = [sim.step(0.00005) for _ in range(n)]
-    return S("S01_lowvol_synth", "Very low volatility (ATR about 4 ticks)", ["§21 very low volatility", "∞#4 extremely low ATR"],
+    return S("S01_lowvol_synth", "Very low volatility (ATR about 5 ticks)", ["§21 very low volatility", "∞#4 extremely low ATR"],
              "ATR collapses to a few ticks: equal-level tolerances, ATR-scaled thresholds and z-scores divide by a "
              "tiny number; tick rounding dominates the bar shape.",
              synth(times, ohlc, vols, 0.25), "60", "NQ", "synthetic", seed=1301,
-             provenance={"model": "GBM, sigma 0.00005/bar (about 1 point = 4 ticks at 20,000), 8 sub-steps, tick 0.25, CME calendar"})
+             provenance={"model": "GBM, sigma 0.00005/bar at 20,000, 8 sub-steps, tick 0.25, CME calendar; measured median ATR14 1.25 points = 5 ticks"})
 
 
 @scenario
@@ -547,8 +547,8 @@ def s07(R):
     p, b = R.window("NQ", "1", "2026-03-19T22:00:00", "2026-03-24T21:00:00")
     i = max_range_bar(b)
     return S("S07_spike_real_1m", "Real news spike: NQ 1-minute bar of 490 points", ["§21 news-like spikes", "§21 small timeframe"],
-             "Real NQ 1-minute data around 2026-03-23 11:05 UTC, a single 1-minute bar with a 490-point range (about 54x "
-             "the median 1-minute range), followed by 270- and 167-point bars; also a -315-point Sunday gap.",
+             "Real NQ 1-minute data around 2026-03-23 11:05 UTC, a single 1-minute bar with a 489.75-point range (about 39x "
+             "the median 1-minute range of the window, 12.5 points), followed by 270- and 167-point bars; also a -315-point Sunday gap.",
              b, "1", "NQ", "real", events={"max_range_bar": [i], "session_opens": session_opens(b), "big_gaps": big_gaps(b, 8.0)},
              provenance={"file": p, "window_utc": ["2026-03-19T22:00", "2026-03-24T21:00"], "transform": "none"})
 
@@ -685,8 +685,9 @@ def s13(R):
     short_s = [a for (a, z) in sess if (z - a) < 0.8 * medn]
     low_s = [a for (a, z), v in zip(sess, vols) if v < 0.4 * medv]
     return S("S13_thin_holiday_real", "Thin holiday sessions (Thanksgiving, Christmas, New Year)", ["§21 thin sessions", "∞#11 exchange holiday", "∞#1 low-volume market"],
-             "Real NQ 1h through Thanksgiving (2025-11-27), the Black-Friday half day, Christmas and New Year: early "
-             "closes, missing bars, near-zero volume and tiny ranges inside otherwise normal data.",
+             "Real NQ 1h through Thanksgiving (2025-11-27: halt after 17:00 UTC), the 2025-11-28 session (only 4 bars in the "
+             "data, nothing after 02:00 UTC), the Christmas Eve early close and Christmas, and New Year (no bars on 2026-01-01): "
+             "short sessions, missing bars and bar volume down to 409 (6% of the window median 6,718).",
              b, "60", "NQ", "real", events={"thin_bars_vol_le_5pct_median": thin, "short_session_starts": short_s,
                                              "low_volume_session_starts": low_s, "session_opens": session_opens(b)},
              provenance={"file": p, "window_utc": ["2025-11-17T00:00", "2026-01-10T00:00"], "transform": "none"})
@@ -817,8 +818,8 @@ def s22(R):
     p, b = R.window("CL", "60", "2025-06-01T00:00:00", "2025-09-15T00:00:00")
     holes = [i for i in range(1, len(b)) if b[i]["t"] - b[i - 1]["t"] > 4 * 86400000]
     return S("S22_data_holes_real", "Incomplete history with internal data holes (CL)", ["§21 incomplete historical data", "§20.1 data-gap conditions", "§21 different asset classes"],
-             "Real CL 1h with two vendor data holes (2025-06-23 -> 2025-07-13, 23 days; 2025-07-31 -> 2025-08-10, "
-             "10 days): bar_index keeps counting while weeks of time are missing; time-based logic and "
+             "Real CL 1h with two vendor data holes (last bar 2025-06-20 18:00 UTC, next 2025-07-13 22:00 UTC: 23 days; "
+             "2025-07-31 23:00 -> 2025-08-10 22:00 UTC: 10 days): bar_index keeps counting while weeks of time are missing; time-based logic and "
              "ages measured in bars disagree.", b, "60", "CL", "real",
              events={"data_holes": holes, "big_gaps": big_gaps(b, 5.0)},
              provenance={"file": p, "window_utc": ["2025-06-01", "2025-09-15"], "transform": "none"})
@@ -855,8 +856,10 @@ def s25(R):
     med, _ = gap_stats(b)
     bad = [i for i in range(1, len(b) - 1) if abs(b[i]["o"] - b[i - 1]["c"]) > 8 * med and b[i]["v"] <= 10]
     return S("S25_interleave_real", "Interleaved contract prints (GC back-month bars inside front-month data)", ["§21 continuous futures roll gaps", "§21 news-like spikes", "∞#7 futures rollover", "∞#8 unusual tick size"],
-             "Real GC 1h where single back-month bars (volume 1-4) jump about 150 points (15 median ranges) away "
-             "and back: indistinguishable from spikes for a naive engine; creates fake pools, fake sweeps and fake FVGs.",
+             "Real GC 1h where 143 low-volume bars (volume 1-10, versus thousands normally) open 91-158 points (median 125, "
+             "about 12 median 1h ranges of 10.1) away from the prior close, apparently prints of another contract; 89 of them "
+             "revert on the next bar, the rest come in short runs. Indistinguishable from spikes for a naive engine; "
+             "creates fake pools, fake sweeps and fake FVGs.",
              b, "60", "GC", "real", events={"interleaved_bars": bad},
              provenance={"file": p, "window_utc": ["2025-04-01", "2025-06-16"], "transform": "none"})
 
@@ -906,7 +909,7 @@ def s28(R):
 def s29(R):
     p, b = R.tail("CL", "60", 1500)
     return S("S29_overnight_CL_real", "Different asset class and session: crude oil (NYMEX)", ["§21 overnight sessions", "§21 different asset classes", "∞#12 different asset class"],
-             "Real CL 1h (tick 0.01, price about 60-90).", b, "60", "CL", "real",
+             "Real CL 1h (tick 0.01; price 58.5-117.6 in this window, median close 66.9).", b, "60", "CL", "real",
              events={"session_opens": session_opens(b)}, provenance={"file": p, "rows": "last 1500", "transform": "none"})
 
 

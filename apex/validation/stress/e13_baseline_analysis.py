@@ -23,11 +23,195 @@ def same(a, b):
     return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
 
 
+SPEC21 = ["very low volatility", "extremely high volatility", "sudden price gaps", "news-like spikes", "sideways markets",
+          "strong trends", "reversal days", "thin sessions", "missing volume", "incomplete historical data",
+          "continuous futures roll gaps", "overnight sessions", "daylight-saving changes", "different tick sizes",
+          "different asset classes", "extremely small chart timeframes", "extremely large chart timeframes",
+          "conflicting higher-timeframe data", "repeated pivot formation", "repeated liquidity sweeps",
+          "overlapping zones", "many objects on chart", "real-time candle updates"]
+
+
+def ev_text(ev, k=6):
+    out = []
+    for key, v in ev.items():
+        if key.endswith("_utc"):
+            out.append(f"{key} {v}")
+        elif isinstance(v, list):
+            out.append(f"{key} {v[:k]}" + (f" (+{len(v) - k})" if len(v) > k else ""))
+    return "; ".join(out)
+
+
+def catalogue(man):
+    """Scenario catalogue and spec-section-21 coverage, generated from the manifest (no hand-typed numbers)."""
+    print("## Scenario catalogue (generated from out/manifest.json)")
+    print("| ID | Title | Source | TF | Symbol (tick) | Bars | Time range (UTC) | Checks | Prefix cut | Key events (bar index) |")
+    print("|---|---|---|---|---|---:|---|---|---:|---|")
+    for sc in man["scenarios"]:
+        src = sc["source"] + (f", seed {sc['seed']}" if sc.get("seed") else "")
+        tick = (sc.get("symbol_info") or {}).get("mintick") or sc.get("tick") or ""
+        chk = ",".join(c.split("_")[0] for c in sc["checks"])
+        tr = " to ".join(x[:16] for x in (sc.get("time_range_utc") or []))
+        print(f"| {sc['id']} | {sc['title']} | {src} | {sc['tf']} | {sc['symbol']}{' (' + str(tick) + ')' if tick else ''} | {sc['n_bars']} | {tr} | {chk} | {sc.get('repaint_cut') or '-'} | {ev_text(sc.get('events') or {})} |")
+    print("\n## Spec section 21 coverage")
+    print("| Section 21 item | Scenarios |")
+    print("|---|---|")
+    for item in SPEC21:
+        keys = [item] + (["small timeframe"] if item.startswith("extremely small") else [])
+        ids = [sc["id"].split("_")[0] for sc in man["scenarios"] if any(k in x for x in sc["spec"] for k in keys)]
+        print(f"| {item} | {', '.join(ids) if ids else 'NONE'} |")
+    print("\n## Purposes")
+    for sc in man["scenarios"]:
+        print(f"- **{sc['id']}**: {sc['purpose']}")
+
+
+def load_res(rdir, sid):
+    p = os.path.join(rdir, sid + ".json")
+    if not os.path.exists(p):
+        return None
+    r = json.load(open(p))
+    return r if r.get("full", {}).get("ok") else None
+
+
+def atr14(c):
+    out, trs = [], []
+    for i, r in enumerate(c):
+        tr = r["high"] - r["low"] if i == 0 else max(r["high"], c[i - 1]["close"]) - min(r["low"], c[i - 1]["close"])
+        trs.append(tr)
+        w = trs[-14:]
+        out.append(sum(w) / len(w))
+    return out
+
+
+KIND = {0: "BSL", 1: "SSL", 2: "BULL FVG", 3: "BEAR FVG", 4: "BULL OB", 5: "BEAR OB", 6: "BULL BRK", 7: "BEAR BRK"}  # f_levelName in v2
+
+
+def extra(man, rdir, summ, a):
+    data = os.path.join(HERE, "out")
+    scs = {s["id"]: s for s in man["scenarios"]}
+
+    # ---- C4(d): targets beyond 50 ATR
+    print("\n## C4(d) targets more than 50 x ATR14 from the close: details")
+    print("| Scenario | bars | first-last bar | target price(s) | sides | kinds (_p kind) | distance / ATR14 (min-max) | distance / engine ATR (min-max) |")
+    print("|---|---:|---|---|---|---|---|---|")
+    for sid, chk in summ.items():
+        c4 = chk.get("C4_target_side", {})
+        if not c4.get("d_beyond_50atr"):
+            continue
+        r = load_res(rdir, sid)
+        c = json.load(open(os.path.join(data, scs[sid]["files"]["json"])))
+        A = atr14(c)
+        P = r["full"]["plots"]
+        bars = [i for i in range(len(c)) if P["DOL Price"][i] is not None and abs(P["DOL Price"][i] - c[i]["close"]) > 50 * max(A[i], r.get("mintick") or 0)]
+        px = sorted({P["DOL Price"][i] for i in bars})
+        d1 = [abs(P["DOL Price"][i] - c[i]["close"]) / A[i] for i in bars]
+        d2 = [abs(P["DOL Price"][i] - c[i]["close"]) / P["_p atr"][i] for i in bars if P["_p atr"][i]]
+        print(f"| {sid} | {len(bars)} | {bars[0]}-{bars[-1]} | {px[:4]} | {sorted({P['_p side'][i] for i in bars})} | {sorted({KIND.get(int(P['_p kind'][i]), P['_p kind'][i]) for i in bars})} | "
+              f"{min(d1):.0f}-{max(d1):.0f} | {(min(d2) if d2 else float('nan')):.0f}-{(max(d2) if d2 else float('nan')):.0f} |")
+
+    # ---- C5: drawings out of bounds
+    print("\n## C5 drawings out of bounds: details")
+    for sid, chk in summ.items():
+        c5 = chk.get("C5_bounds", {})
+        if c5.get("status") != "FAIL":
+            continue
+        r = load_res(rdir, sid)
+        c = json.load(open(os.path.join(data, scs[sid]["files"]["json"])))
+        lo, hi = c5["bounds"]
+        dr = r["full"]["drawings"]
+        last = c[-1]["close"]
+        A = atr14(c)[-1]
+        tgt = r["full"]["plots"]["DOL Price"][-1]
+        print(f"- {sid}: bounds [{lo}, {hi}], last close {last}, ATR14 {A:.2f}, active target {tgt}; over cap {c5.get('over_cap')}")
+        for kind, key, ys in (("line", "lines", ("y1", "y2")), ("box", "boxes", ("top", "bottom")), ("label", "labels", ("y",))):
+            for o in dr.get(key, []):
+                vals = [o.get(y) for y in ys]
+                bad = [v for v in vals if isinstance(v, (int, float)) and not (lo <= v <= hi)]
+                if bad:
+                    dist = max(abs(v - last) for v in bad) / A
+                    print(f"  - {kind} #{o.get('id')}: {dict(zip(ys, vals))} x {o.get('x1', o.get('left', o.get('x')))}..{o.get('x2', o.get('right', ''))} "
+                          f"({dist:.0f} ATR14 from the last close){' text ' + repr(o.get('text')) if o.get('text') else ''}")
+
+    # ---- volume sensitivity (exploratory): S15 (0), S16 (na), S17 (partial), S18 (spiked) share the same prices
+    print("\n## Missing-volume sensitivity (exploratory): same 1,500 NQ 1h bars, only the volume column differs")
+    vs = ["S15_vol_zero_real", "S16_vol_nan_real", "S17_vol_partial_real", "S18_vol_spike_real"]
+    R = {k: load_res(rdir, k) for k in vs}
+    print("| Pair | bars both have a target | same target price | same target side | same Draw Direction D | same DOL Score | alert events (a / b) | alert keys in both |")
+    print("|---|---:|---:|---:|---:|---:|---|---:|")
+    for i in range(len(vs)):
+        for j in range(i + 1, len(vs)):
+            x, y = R[vs[i]], R[vs[j]]
+            if not x or not y:
+                continue
+            X, Y = x["full"]["plots"], y["full"]["plots"]
+            n = len(X["DOL Price"])
+            both = [k for k in range(n) if X["DOL Price"][k] is not None and Y["DOL Price"][k] is not None]
+            sp = sum(1 for k in both if same(X["DOL Price"][k], Y["DOL Price"][k]))
+            ss = sum(1 for k in both if X["_p side"][k] == Y["_p side"][k])
+            sd = sum(1 for k in range(n) if same(X["Draw Direction D"][k], Y["Draw Direction D"][k]))
+            sc_ = sum(1 for k in both if same(X["DOL Score"][k], Y["DOL Score"][k]))
+            ka = {(e["bar"], e["id"], e["message"]) for e in x["full"]["alerts"]}
+            kb = {(e["bar"], e["id"], e["message"]) for e in y["full"]["alerts"]}
+            print(f"| {vs[i][:3]} vs {vs[j][:3]} | {len(both)} | {sp} ({sp / max(1, len(both)):.1%}) | {ss} ({ss / max(1, len(both)):.1%}) | {sd}/{n} | {sc_} ({sc_ / max(1, len(both)):.1%}) | {len(ka)} / {len(kb)} | {len(ka & kb)} |")
+
+    # ---- real-time replay details (C7)
+    print("\n## Real-time replay (C7) details")
+    for sid in ("S47_realtime_replay_real", "S48_realtime_cross_synth"):
+        c7 = summ.get(sid, {}).get("C7_realtime")
+        if not c7:
+            continue
+        print(f"- {sid}: status {c7['status']}, emulation valid {c7['emulation_valid']}, ticks ok {c7['ticks_ok']}/{c7['ticks_total']}, "
+              f"parity mismatches {c7['parity_mismatches']} {c7['parity_examples'][:3]}, confirmed-only events on unconfirmed ticks "
+              f"{c7['confirmed_events_on_unconfirmed_ticks']} {c7['early_examples'][:3]}")
+        for b, d in c7["flicker"].items():
+            parts = []
+            for p, v in d.items():
+                if isinstance(v, dict):
+                    vals = [None if x is None else round(x, 2) for x in v["values"]]
+                    parts.append(f"{p}: {v['changes']} changes {vals}" + (" RETRACTED" if v.get("retracted") else ""))
+            parts.append(f"live alerts per tick {d['live_alerts_per_tick']}")
+            print(f"  - bar {b}: " + "; ".join(parts))
+
+    # ---- C8 tick-size trio
+    c8 = json.load(open(os.path.join(rdir, "summary.json"))).get("C8_scale", {})
+    print("\n## Tick-size trio (C8): " + str(c8.get("status")))
+    for pr in c8.get("pairs", []):
+        print(f"- {pr['pair']}: alert Jaccard {pr['alert_jaccard']} (alert keys {pr['n_alerts']}), target-side agreement {pr['side_agreement']} on {pr['bars_both_target']} bars")
+
+    # ---- determinism versus the earlier (2026-11-29) run
+    odir = os.path.join(HERE, "out", "results", a.old_tag)
+    if os.path.isdir(odir):
+        print(f"\n## Determinism: this run versus {a.old_tag} (same script, PineTS and data)")
+        print("| Scenario | old run started (UTC) | old harness | plots identical | alert events identical | plot values differing (bars x plots) |")
+        print("|---|---|---|---|---|---:|")
+        cnt = defaultdict(lambda: [0, 0])
+        for sc in man["scenarios"]:
+            new, old = load_res(rdir, sc["id"]), load_res(odir, sc["id"])
+            if not new or not old:
+                continue
+            st0 = old.get("started_utc", "")
+            same_h = st0 >= a.harness_change_utc.replace("Z", "")
+            P, Q = new["full"]["plots"], old["full"]["plots"]
+            nd = sum(1 for k in P for i in range(len(P[k])) if k in Q and not same(P[k][i], Q[k][i]))
+            ka = sorted((e["bar"], e["id"], e["message"]) for e in new["full"]["alerts"])
+            kb = sorted((e["bar"], e["id"], e["message"]) for e in old["full"]["alerts"])
+            cnt["same harness" if same_h else "previous harness"][0] += 1
+            cnt["same harness" if same_h else "previous harness"][1] += (nd == 0 and ka == kb)
+            print(f"| {sc['id']} | {st0[:19]} | {'same' if same_h else 'previous (PineTS aggregation)'} | {nd == 0} | {ka == kb} | {nd} |")
+        print("Identical results: " + "; ".join(f"{k}: {v[1]}/{v[0]} scenarios" for k, v in cnt.items()))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="baseline_v2")
     ap.add_argument("--control-tag", default="baseline_v2_calc20k")
+    ap.add_argument("--catalogue", action="store_true", help="print the scenario catalogue and section-21 coverage only")
+    ap.add_argument("--old-tag", default="_old_baseline_v2_20261129", help="earlier run of the same script, for the determinism check")
+    ap.add_argument("--harness-change-utc", default="2026-11-29T08:09:21Z",
+                    help="mtime of the harness version used by --tag; earlier runs started before it used the previous harness")
     a = ap.parse_args()
+    if a.catalogue:
+        catalogue(json.load(open(os.path.join(HERE, "out", "manifest.json"))))
+        return
     rdir = os.path.join(HERE, "out", "results", a.tag)
     man = json.load(open(os.path.join(HERE, "out", "manifest.json")))
     summ = json.load(open(os.path.join(rdir, "summary.json")))["results"]
@@ -116,6 +300,7 @@ def main():
         c2 = chk.get("C2_defined", {})
         pf = chk.get("C9_perf", {})
         print(f"| {sid} | {next(s['n_bars'] for s in man['scenarios'] if s['id'] == sid)} | {c2.get('target_coverage_after_warmup', '')} | {pf.get('ms', '')} | {pf.get('bars_per_s', '')} | {pf.get('drawings', '')} |")
+    extra(man, rdir, summ, a)
 
 
 if __name__ == "__main__":

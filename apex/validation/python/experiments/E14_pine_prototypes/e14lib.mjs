@@ -91,3 +91,56 @@ export function wilson(k, n, z = 1.96) {
   const p = k / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, hw = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
   return [p, c - hw, c + hw];
 }
+
+/** Historical run on exactly these closed chart rows (no earlier history), with other symbols cut at the last close. */
+export async function runRows(sp, rows, { alertMode = 'all', providerClass } = {}) {
+  const built = buildSeries({ chart: rows, chartTf: sp.chartTf, lower: [] });
+  const r = await runScript({ src: sp.src, series: built, symbolInfo: sp.symbolInfo, chartTf: sp.chartTf, inputs: sp.inputs, alertMode,
+    agg: sp.agg, others: buildOthers(sp.others, rows.at(-1).closeTime), ...(providerClass ? { providerClass } : {}) });
+  const { times, plots } = extractPlots(r.ctx);
+  return { times, plots, alerts: r.ctx.alerts || [], drawings: summarizeDrawings(r.ctx, { full: true }), ms: r.ms };
+}
+
+/** Live (fresh-engine) approximation over the last K bars of sp.chart, compared with a historical run on the same rows.
+ *  Every listed plot must equal the historical value at the bar's close (confirmed tick). In addition:
+ *   carry:  updated at bar close only, so every unconfirmed tick shows the PREVIOUS bar's final value;
+ *   stable: known at the bar's open, so every tick of the bar shows the same value (it may differ from the previous bar);
+ *   provisional: allowed to churn intrabar; churn is counted, not failed.
+ *  Alerts: per bar, the events fired on the replayed bar (unconfirmed ticks must fire none; at most one per bar). */
+export async function liveCheck(sp, { K = 6, nTicks = 4, window = 1200, carry = [], stable = [], provisional = [], alertFilter = () => true } = {}) {
+  const N = sp.chart.length, histN = N - K, first = Math.max(0, histN - window);
+  const ref = await runRows(sp, sp.chart.slice(first));
+  const ticks = [];
+  await liveFresh(sp, { K, nTicks, window, onTick: (r, s) => {
+    const li = s.bar - first;                                   // index of the replayed bar inside the tick run
+    const vals = {};
+    for (const t of [...carry, ...stable, ...provisional]) vals[t] = r.plots[t] ? r.plots[t][li] : undefined;
+    const al = r.alerts.filter(a => a.bar_index === li && alertFilter(a));
+    ticks.push({ ...s, vals, alerts: al.map(a => a.message || a.title) });
+  } });
+  const bars = []; let confMism = 0, confChurn = 0, provChurn = 0, unconfAlerts = 0, dupBars = 0, alertMism = 0, prevFinal = null;
+  const byBar = new Map(); for (const t of ticks) { const a = byBar.get(t.bar) || []; a.push(t); byBar.set(t.bar, a); }
+  for (const [bar, arr] of byBar) {
+    const fin = arr.find(t => t.confirmed), un = arr.filter(t => !t.confirmed), ri = bar - first;
+    const row = { bar, time: sp.chart[bar].openTime, ticks: arr.length, conf_mismatch: [], conf_churn: [], prov_churn: {}, alerts_unconfirmed: 0, alerts_close: 0 };
+    for (const t of [...carry, ...stable, ...provisional]) if (!same(fin.vals[t], ref.plots[t][ri])) { row.conf_mismatch.push({ plot: t, live: fin.vals[t], hist: ref.plots[t][ri] }); confMism++; }
+    for (const t of carry) {
+      const want = prevFinal ? prevFinal[t] : ref.plots[t][ri - 1];
+      for (const u of un) if (!same(u.vals[t], want)) { row.conf_churn.push({ plot: t, tick: u.tick, live: u.vals[t], prev_final: want }); confChurn++; }
+    }
+    for (const t of stable) for (const u of un) if (!same(u.vals[t], fin.vals[t])) { row.conf_churn.push({ plot: t, tick: u.tick, live: u.vals[t], at_close: fin.vals[t] }); confChurn++; }
+    for (const t of provisional) { const n = un.filter(u => !same(u.vals[t], fin.vals[t])).length; row.prov_churn[t] = n; provChurn += n; }
+    row.alerts_unconfirmed = un.reduce((s, u) => s + u.alerts.length, 0); unconfAlerts += row.alerts_unconfirmed;
+    row.alerts_close = fin.alerts.length;
+    const histAlerts = ref.alerts.filter(a => a.bar_index === ri && alertFilter(a)).length;
+    row.alerts_hist = histAlerts; if (row.alerts_close !== histAlerts) alertMism++;
+    if (row.alerts_unconfirmed + row.alerts_close > 1) dupBars++;
+    row.alert_messages = fin.alerts;
+    bars.push(row);
+    prevFinal = fin.vals;
+  }
+  const pass = confMism === 0 && confChurn === 0 && unconfAlerts === 0 && dupBars === 0 && alertMism === 0;
+  return { method: `fresh-engine tick replay (approximation): ${K} bars x (${nTicks} synthetic ticks + close update), window ${window}`,
+    first, executions: ticks.length, confirmed_mismatches: confMism, confirmed_churn: confChurn, provisional_churn: provChurn,
+    alerts_on_unconfirmed_ticks: unconfAlerts, bars_with_duplicate_alerts: dupBars, bars_alert_count_differs_from_history: alertMism, pass, bars };
+}

@@ -7,7 +7,9 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 | Marker | Meaning |
 |---|---|
 | [study:key §x] | A number from a combined study report (`scratchpad/brief/study/<key>.final.md`, or `x1_*.md` for the gap lenses). That report states the dataset, the sample and whether the source was re-verified. I opened every report cited here in this session. |
-| [E3-prelim] | A number I read in this session (2026-11-28, 06:08-06:12 UTC) from the output files of the team's pre-registered experiment E3 (`apex/validation/python/experiments/E3_dol_hypotheses/out/`: `h1_results.txt`, `h2_results.txt`, `models_log_1h.txt`, `models_log_5m.txt`, `transfer_results.txt`). The run was still in progress and has **not** been red-teamed. Treat these as preliminary. Their pre-registration is `apex/research/experiments/E3_dol_hypotheses.md`. |
+| [E3-prelim] | A number I read in this session (2026-11-28, 06:08-06:12 UTC) from the output files of the team's pre-registered experiment E3 (`apex/validation/python/experiments/E3_dol_hypotheses/out/`: `h1_results.txt`, `h2_results.txt`, `models_log_1h.txt`, `models_log_5m.txt`, `transfer_results.txt`). The run was still in progress and has **not** been red-teamed. Treat these as preliminary. Their pre-registration is `apex/research/experiments/E3_dol_hypotheses.md`. *R10 (2026-11-30): E3 is now complete (Part B) and R10-verified (2026-11-28). Every E3 number quoted here was re-checked against Part B and `out/models_results_*.txt`; all match, except where a correction is marked "R10".* |
+| [E3-R10] | A correction from the R10 red-team section of `E3_dol_hypotheses.md` (R10.2, R10.4) or its outputs in `out/r10/` (opened 2026-11-30). |
+| [E6-prelim] | A number from `apex/research/experiments/E6_sweep_lifecycle.md` (Summary, Part B, Part D), read 2026-11-30 at about 10:00 UTC. Its status line says COMPLETE, but the file was still being written minutes before the read and has **not** been red-teamed. Treat as preliminary. |
 | [v2:Lnnn] | A line in the frozen baseline `scratchpad/brief/baseline_v2.pine` (2,448 lines), read in this session. |
 | [docs] | The Pine v6 documentation mirrors in `scratchpad/docsrc/`, read in this session. |
 | unverified | Nobody in this project opened the primary source. |
@@ -16,7 +18,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 
 **Headline: what the evidence says**
 
-1. **Distance and volatility decide which liquidity is reached.** Engine-faithful pools 0.25-4 ATR away are reached exactly as often as a distance-matched random level: +0.1 ± 0.4 pp on 1H (7 datasets, n 52,762) and +0.8 ± 0.6 pp on 5m (5 CME futures, n 30,887) [study:ict_liq §0.1]. In E3, a baseline of distance, volatility regime and side gives a Brier skill of +17.3% over climatology on 1H (OOS n 119,317). Each of 11 candidate ranking factors (source kind, age, freshness, touches, prior sweeps, opposing FVGs, stack, lvr², session, momentum, HTF alignment) then adds between −0.09% and +0.08%, and all of them together add −0.06% [E3-prelim, H6].
+1. **Distance and volatility decide which liquidity is reached.** Engine-faithful pools 0.25-4 ATR away are reached exactly as often as a distance-matched random level: +0.1 ± 0.4 pp on 1H (7 datasets, n 52,762) and +0.8 ± 0.6 pp on 5m (5 CME futures, n 30,887) [study:ict_liq §0.1]. In E3, a baseline of distance, volatility regime and side gives a Brier skill of +17.3% over climatology on 1H (OOS n 119,317). Each of 11 candidate ranking factors (source kind, age, freshness, touches, prior sweeps, opposing FVGs, stack, lvr², session, momentum, HTF alignment) then adds between −0.09% and +0.08% on 1H, and all of them together add −0.06% [E3-prelim, H6]. *R10 caveats:* the pooled 1H rows are about 76-78% BTC; the volatility-regime (lvr) gain is confirmed OOS on 5m and on BTC 1H but not on CME 1H (+16.3e-4 Brier, CI [−33.9, +57.2]e-4) [E3-R10].
 2. **Labels add about zero.**
    - Equal highs/lows: +0.3 ± 1.8 pp on 1H [study:ict_liq §1.2]. One sibling disagrees (see F05).
    - Test counts: no monotone effect.
@@ -26,10 +28,10 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 3. **A rejected sweep is not a reversal edge.**
    - After REJECT (close back inside), continuation leans +1.5 ± 0.7 pp on 1H (n 5,899) [study:ict_liq §1.8].
    - A confirmed sweep-and-reclaim (first close back inside within 3 bars) moves the reversal rate by +1.20 pp OOS on 1H [+0.16, +2.31] (n 5,495) but by −0.98 pp OOS on 5m [−1.86, −0.16] (n 7,511). The sign flips, so it fails its pre-registered pass rule [E3-prelim, H2].
-4. **The one supported path effect is small.** Each untouched opposing FVG between price and a pool lowers reach within 30 bars by about 2-3 pp: −2.8 ± 0.8 pp on 1H (n 4,757) and −2.1 ± 1.0 pp on 5m (n 3,387), negative in 11 of 12 datasets [study:ict_liq §1.7]. In E3 the 1H coefficient is −0.10 logit (p 0.001) and stays negative with a touched-FVG control. Its OOS Brier gain is not significant [E3-prelim, H4b].
+4. **The one path effect with support is small, and its generality is contested.** Each untouched opposing FVG between price and a pool lowers reach within 30 bars by about 2-3 pp: −2.8 ± 0.8 pp on 1H (n 4,757) and −2.1 ± 1.0 pp on 5m (n 3,387), negative in 11 of 12 datasets [study:ict_liq §1.7; exploratory]. In the pre-registered E3 the pooled 1H coefficient is −0.10 logit (p 0.001) and stays negative with a touched-FVG control, and its OOS Brier gain is not significant [E3-prelim, H4b]. *R10:* that pooled coefficient comes from BTC alone. CME-only 1H is +0.053 (p 0.36), and 5m is −0.028 (p 0.32), so E3 does not replicate the effect on CME futures [E3-R10].
 5. **Repeated touches neither strengthen nor weaken a level on bars.** Bounce memory exists at 45-90 s and decays within minutes to hours. The raw rise in "held more often" seen on bars is survivorship [study:academic_sr §0.1].
 
-**Design consequence.** The APEX DOL is a calibrated geometry backbone. Its inputs are distance in a volatility unit, the horizon, the intraday volatility clock and zero drift. Every liquidity label is a modifier that starts neutral and must earn weight on the user's chart. The one exception is the opposing-imbalance path cost, which starts with a small evidence-sized prior. Destination (which pool is reached) and reaction (what happens after it is reached) are two separate statistical processes.
+**Design consequence.** The APEX DOL is a calibrated geometry backbone. Its inputs are distance in a volatility unit, the horizon, the intraday volatility clock and zero drift. Every liquidity label is a modifier that starts neutral and must earn weight on the user's chart. The opposing-imbalance path cost is reported separately, as path resistance (APEX ∞ §7.6). It changes the reach estimate by default only on crypto charts of 1H and above, where both studies agree; everywhere else it starts neutral like every other label (R10 change, F23). Destination (which pool is reached) and reaction (what happens after it is reached) are two separate statistical processes.
 
 ---
 
@@ -107,7 +109,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 | 5 | Asia high/low | D | moderate (null, ±3 pp vs a day-bootstrap null, 7 markets plus an OOS EURUSD year) | yes | |
 | 6 | London high/low | D | moderate (null) | yes | |
 | 7 | New York (AM/PM) highs/lows | D | moderate (null). Small one-sided-afternoon lean, 8 of 8 datasets | yes | v2's bar-open membership is wrong on 76% of 1H days [study:ict_time §0] |
-| 8 | Confirmed swing highs/lows | E mechanism; C as a magnet | strong for stop placement and depth (Osler; Kavajecz & Odders-White); moderate null for reach | yes | Pools are where stops plausibly are, not attractors |
+| 8 | Confirmed swing highs/lows | A (indirect) mechanism; C as a magnet | moderate and indirect for stop placement (S/R locates limit depth, Kavajecz & Odders-White; published S/R interrupts trends, Osler 2000; no study measures stops beyond swing extremes directly [study:orderflow_micro §0.1]); moderate null for reach | yes | Pools are where stops plausibly are, not attractors. *R10: was "strong"; ict_liq says strong, orderflow_micro corrected it to moderate/indirect* |
 | 9 | Equal highs/lows (exact) | D | weak (conflicting: null in ict_liq; +0.29 logit on 1H in calib_ml) | yes | Conflict resolved by LIQ-E3 |
 | 10 | Relative equal highs/lows | D | weak (null) | yes (tolerance) | v2 merges only "left ≥ right" pairs |
 | 11 | Clustered highs/lows (≥ 3 constituents) | D | none (not tested separately) | yes | |
@@ -122,26 +124,26 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 | 20 | Retracement liquidity / inducement | D | none (definitions disputed) | proxy | |
 | 21 | FVG boundaries as targets | D | moderate (null: +0.4 / −0.6 / −1.6 pp) | yes | |
 | 22 | Imbalance boundaries (voids, BPR) | D | none | yes | |
-| 23 | Untouched opposing FVGs in the path | A | moderate (supports, small: −2 to −3 pp per zone) | yes | The only supported ICT path claim |
+| 23 | Untouched opposing FVGs in the path | A (small) | weak-moderate, conflicting (ict_liq −2 to −3 pp per zone in 11 of 12 datasets, exploratory; pre-registered E3: BTC 1H only, CME 1H +0.05 and 5m −0.03 logit, no OOS skill [E3-R10]) | yes | The only ICT path claim with any support; its generality is contested |
 | 24 | Previous displacement origins (OB-like) | D | moderate (null as targets: −1.8 to +2.4 pp) | yes | |
-| 25 | Fresh sweep-wick extreme | A | moderate (60.8% re-taken within 5 bars; only 38% ever become pivots) | yes | v2 never offers it |
+| 25 | Fresh sweep-wick extreme | D (stops beyond the new wick: plausible); A for the short-lived re-take excess, which is the post-sweep burst (row 38) | moderate for the 3-bar excess (+4.3 ± 1.0 pp); null at 30 bars. The raw 60.8% re-take within 5 bars is mostly geometry | yes | v2 never offers it. Only 38% ever become pivots |
 | 26 | Normalised-tolerance clustering | E (measurement design) | n/a | yes | |
 | 27 | "Repeated touches strengthen a level" | C | moderate-strong (null: no monotone effect on bars) | yes | |
-| 28 | Age / staleness | A | moderate (pools older than about 1-3 trading days reached 8-14 pp less on intraday charts); E3's log-age is null | yes | |
+| 28 | Age / staleness | A | weak, conflicting: academic_sr finds pools older than about 1-3 trading days reached 8-14 pp less on intraday charts (exploratory); E3's log-age is null; the pre-registered E6 finds no age effect once the baseline is matched on hour of day [E6-prelim] | yes | *R10: was "moderate"* |
 | 29 | Stacked pools / path crowding | C | moderate (heterogeneous: sign differs by market and timeframe) | yes | |
 | 30 | Prior sweeps at a price area | D | weak (null: E3 +0.08% Brier skill, not significant) | yes | |
 | 31 | 10-state lifecycle | E (definition) | n/a | yes | |
 | 32 | Wick probe | D label | null for direction | yes | |
 | 33 | Sweep and reclaim | D | strong null for reversal | yes | |
-| 34 | Breakout and acceptance | D | moderate null (E3 ACC: reversal 15.2% vs 16.9% geometry) | yes | |
-| 35 | Failed breakout | D | weak (reversal lean −1.5 ± 0.7 pp, sign-unstable; HOLD against the HTF trend 56% reversal, n 381) | yes | |
+| 34 | Breakout and acceptance | D | moderate null (E3 ACC: reversal 15.2% vs 16.9% geometry; E6: acceptance Youden J at real levels equals placebo J, −0.029 to +0.023 [E6-prelim]) | yes | |
+| 35 | Failed breakout | D | weak (reversal lean −1.5 ± 0.7 pp, sign-unstable; HOLD against the HTF trend 56% reversal, n 381; E6: failure rates after acceptance at real levels equal matched placebos [E6-prelim]) | yes | |
 | 36 | Sweep then continuation / then reversal | E (outcome labels) | n/a | yes | |
 | 37 | Unconfirmed sweep | E (real-time state) | n/a | yes (live only) | |
 | 38 | Post-sweep two-sided volatility burst | A | moderate-strong (next-3-bar range +15-23% after volatility matching, 6 intraday series) | yes | Absent on daily equities |
 | 39 | Stop cascades after crossing | A | strong (Osler 2005: 15 min-2 h) | proxy | |
 | 40 | "Stop hunting" intent | E (documented in FCA final notices) | n/a | **no** (cannot be identified from bars) | |
 | 41 | Distance + volatility geometry (first passage) | A | strong | yes | |
-| 42 | Intraday volatility clock | A | strong | yes | |
+| 42 | Intraday volatility clock | A | strong on 5m/15m (E3 5m +2.6% Brier skill, holds on NQL and CME separately); weak on 1H (+0.05%); the robust clock fails on GC 1H (−9.8% Brier) | yes | *R10: was "strong" without the TF split* |
 | 43 | Horizon-conditioned two-barrier race | A | strong | yes | |
 | 44 | Expected reach d·PoT(d) | A | moderate | yes | |
 | 45 | Target hierarchy / source tier | C | moderate (null) | yes | |
@@ -219,8 +221,11 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - **Interval membership**, not bar-open membership. A bar [t_o, t_c) belongs to window [w0, w1) if t_o < w1 and t_c > w0.
   - Use `time(timeframe.period, sess, tz)` only as the open test. Combine it with `time_close` for the end test [docs].
   - Windows that wrap midnight are split into two segments.
-  - **Confirmation bar:** the close of the last bar with t_c ≥ w1.
+  - **Confirmation bar:** the close of the *first* bar with t_c ≥ w1, i.e. the last bar that overlaps the window. *(R10: "the last bar with t_c ≥ w1" was ambiguous.)*
   - Available only if the chart TF ≤ (w1 − w0)/2. Otherwise the pool is unavailable rather than approximate.
+  - **R10 correction: overlap membership is still approximate when a window boundary is not on the chart's bar grid.** A straddling bar adds prices from outside the window. On 1H futures charts overlap membership cuts v2's NY AM error from 76% of days to 35% of days, by 6-7% of the day range when wrong [study:ict_time E19, TIME-1(a)]. It is exact only when w0 and w1 fall on bar boundaries.
+    - Exact bounds on charts above 30m: read 30-minute intrabars with `request.security_lower_tf(syminfo.tickerid, "30", [time, open, high, low])` and test membership per intrabar [study:ict_time TIME-1(b); docs: `request.security_lower_tf` returns arrays of all intrabars, up to 200,000 per call depending on the plan].
+    - Otherwise flag the pool "approximate" in its reason code.
   - Tags: ASIA H/L, LDN H/L, NY H/L, RTH H/L, ON H/L. Supersession as in F01: a session level's tag lasts until the same session's next instance confirms.
 - **Required data:** OHLC, bar open and close times, an IANA time zone input.
 - **Pine v6 availability:** `time()`, `time_close`, `session.isfirstbar_regular`, `input.session` [docs]. Feasible on charts of 1H and below.
@@ -243,7 +248,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - After-break residuals: Asia +4.2 pp (day-clustered z 2.0 among 5 ranges tested); London +1.7 (z 0.8); NY AM −2.5 (z −1.5); PD −0.5 (z −0.3) [study:session_stats §2.4]. Graded weak by that study.
   - Killzone or macro windows: +0.6 ± 0.5 pp, about 61k windows [study:ict_time, via WORKSPACE_INSPECTION X05].
   - Fixed affinities `f_kzAff` [v2:L597-602] are unsupported.
-- **APEX recommendation:** **INCLUDE-CORE** as sources on charts of 1H and below, with interval membership. Session affinity weights are EXCLUDED (F25). Redundancy: merges with swing pools at the same print.
+- **APEX recommendation:** **INCLUDE-CORE** as sources on charts of 1H and below, with interval membership, plus 30-minute intrabars where a window boundary is off the bar grid (R10). Session affinity weights are EXCLUDED (F25). Redundancy: merges with swing pools at the same print.
 - **Sources:** study session_stats.final §1.3-2.5; ict_time.final §0, G3, E19; [docs] concepts/sessions.md, reference/time.md; v2:L835-863, 971-976.
 
 ### F03 · Opening-range high/low
@@ -269,7 +274,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Sources:** study session_stats.final §1.9, §2.10; bias_dol.final X9; WORKSPACE_INSPECTION R24.
 
 ### F04 · Confirmed swing highs/lows (chart, STF, HTF; internal vs external)
-- **Classification:** E for the stop-placement mechanism; C as a magnet. Evidence grade: strong for mechanism, moderate null for reach.
+- **Classification:** A (indirect) for the stop-placement mechanism; C as a magnet. Evidence grade: moderate and indirect for the mechanism, moderate null for reach. *R10: was "E ... strong". No study measures stop orders beyond swing extremes directly. The evidence is S/R ↔ limit-order depth (Kavajecz & Odders-White) and published-S/R trend interruption (Osler 2000) [study:orderflow_micro §0.1, which corrected ict_liq's "strong"]. Only round-number stop clustering is strong (F08).*
 - **Definition:**
   - A swing high at bar p: H_p > max(H_{p−L..p−1}) (strict on the left) and H_p ≥ max(H_{p+1..p+R}) (non-strict on the right). Mirror for lows.
   - Default L = R = 5 on the chart (v2 and every study replication). STF and HTF swings come from R1's confirmed HTF structure.
@@ -281,6 +286,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Mathematical implementation:**
   - **Confirmation bar:** p + R. The pivot is never drawn or used before then.
   - TradingView's documentation does not state how `ta.pivothigh` breaks ties [docs reference/ta.md]. APEX therefore uses its own explicit test (R1). An equal right-side print becomes an exact-EQ constituent (F05).
+    - *R10 note:* smc_impl E12 established the native behaviour from two independent Pine-runtime re-implementations: the **newest** equal bar wins (an equal bar on the right disqualifies; one on the left does not). Evidence moderate; not in the official docs [study:smc_impl §0.5, E12]. The rule above (strict left, non-strict right) is the opposite (leftmost wins). Under it the second equal top is never a pivot, so the engine must add it as a constituent explicitly, as stated.
   - Prominence prom = (P − min(L_{p..p+R}))/A_p is recorded as an attribute.
   - HTF swings arrive through `request.security(..., f_swing()[1], lookahead = barmerge.lookahead_on)`, never from a timeframe below the chart (`f_tfSafe`) [v2:L564, 923-925].
 - **Required data:** OHLC; HTF via request.
@@ -328,7 +334,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - ict_liq B2, 1H: EQ +0.3 ± 1.8 pp (n 2,230); primed +0.1 ± 2.1; exact +0.7 ± 3.4; RH −1.6 ± 2.1. 5m: EQ −0.1 ± 2.1 (n 1,350); priming flips sign [study:ict_liq §1.2].
   - **Conflicting:** calib_ml pooled lift, EQ on 1H +0.291 logit (t +3.6; n 22,135, 633 clusters; Holm p 0.007); 5m +0.082 (t 0.7) [study:calib_ml §B(b)].
   - The two use different baselines and samples (candidate-ledger probes vs 30-bar reach from checkpoints). Both are null on 5m.
-  - Era test: EQ pools were swept *less* deeply after 2021 on BTC (1.18 → 0.76 ATR) [study:x1_behavioral §0.1].
+  - Era test: EQ pools were swept *less* deeply after 2021 on BTC (1.18 → 0.76 ATR; n 85 → 63, z −1.5, not significant) [study:x1_behavioral §0.1].
 - **APEX recommendation:** **INCLUDE-CORE** as detection and labels (part of the cluster object). The reach weight is 0 by default; EQ is ledger bit 0 and the first bit expected to earn weight. Redundancy: the same family as tests, constituents and "obviousness". One bit family, never several terms.
 - **Sources:** study ict_liq.final §1.2, ICT-11; calib_ml.final §B(b); x1_behavioral.md §0, §1.6; orderflow_micro.final §1.14; v2:L1090-1131.
 
@@ -368,6 +374,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - **Confirmation bar:** the first bar of the new day or period.
   - They live in the registry (dormant CONFIRMED) and enter ACTIVE only within the reach radius.
   - Label "loaded-history high", not "ATH". TradingView loads limited history, so a true all-time high cannot be verified.
+  - **Insufficient history (R10):** `ta.highest(high, 252)` is `na` until the daily context holds 252 bars. Whether the requested daily context reaches back before the first chart bar is not stated in the docs mirror (unverified). Treat `na` as "unavailable" (no pool, no label), never as 0, and show the 52-week level only once it is defined.
 - **Required data:** Daily OHLC history (at least 252 sessions for the 52-week value).
 - **Pine v6 availability:** 1 `request.security` call. Feasible.
 - **Proxy limitations:**
@@ -468,7 +475,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Pine v6 availability:** Feasible (v2 already does it).
 - **Proxy limitations:** None beyond the definition. The "imbalance" is a price gap, not observed order imbalance.
 - **Useful when:** as equal-footing candidates. The user's reference look ("Target: BEFVG") targets an FVG.
-- **Fails when:** given a quality bonus. Rejected low-quality FVGs beat the baseline by +7.0 pp (z 3.3) on CME 1H while accepted ones sit at −1.8 pp [study:ict_pd §0.2].
+- **Fails when:** given a quality bonus. Rejected low-quality FVGs beat the baseline by +7.0 pp (z 3.3) on CME 1H while accepted ones sit at −1.8 pp [study:ict_pd §0.2]. *R10: that +7.0 is one dataset. The same rejected group is −0.3 (CME 5m), −2.1 (BTC 1H) and −3.3 pp (daily), so the honest reading is "quality does not predict reach", not "low quality is better".*
 - **Validation experiment:** E3 H4a (pre-registered).
   - H: isolated FVGs are reached more than S(d).
   - Pass: the isolated edge > 0 with CI excluding 0 on both TFs.
@@ -491,12 +498,12 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Useful when:** as optional targets for SMC users.
 - **Fails when:** treated as a better destination than any level at the same distance.
 - **Validation experiment:** LIQ-E13 (OB family row in the ledger). H: the OB edge vs S(d). Pass: as LIQ-E1.
-- **Existing evidence:** OB reach −1.8 to +2.4 pp [study:ict_pd §0.1]. Nordman OB 73.7% vs 73.7% random (vendor; not re-fetched).
+- **Existing evidence:** OB reach −1.8 to +2.4 pp [study:ict_pd §0.1]. Nordman OB 73.7% vs 73.7% random (vendor; not re-fetched; unverified, and not used for any decision).
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (off by default), zero weight.
 - **Sources:** study ict_pd.final §0.1-0.3; skeptic.final §0.1.
 
 ### F13 · Fresh sweep-wick extreme (successor pool)
-- **Classification:** A; evidence grade moderate.
+- **Classification:** D for "stops sit beyond the new wick" (plausible, not measured); A for the short-lived re-take excess, which is the post-sweep burst (F20). Evidence grade: moderate for the 3-bar excess, null for reach at 30 bars. *R10: was "A; moderate". The 60.8% raw re-take rate is mostly geometry, because the wick sits very close to price.*
 - **Definition:** When a pool is swept and the post-sweep class is REJECTED or RECLAIMED (F18), the event extreme X_e becomes a new pool at once (OF-1). For buy-side, X_e = max H over ts..t_c.
 - **Market mechanism:** Faders place stops just beyond the new wick. Breakout buyers who were trapped exit below the old level. 60.8% of REJECT wicks are re-taken within 5 bars, but only 38.3% ever become pivot-5 pivots [study:orderflow_micro §1.7].
 - **Mathematical implementation:**
@@ -532,6 +539,8 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
     - n_τ = 2 (the tick floor: a tolerance below 2 ticks is noise on the price grid).
     - k_A = 0.10: v2's `eqTol`; practitioner settings are 0.10-0.15 ATR (LuxAlgo-style 0.1·ATR); it equals the q25 of REJECT penetration (0.11-0.12 ATR), so a second print inside it is within micro-poke noise [study:ict_liq §1.8, B10].
     - k_% = 0.5%: a sanity cap that binds only when the ATR is distorted by a gap, a roll or a data error. Percent normalisation alone would be wrong, because penetration medians span ×20 in % of price but only ×2.2 in ATR across 11 datasets [study:orderflow_micro §0.3].
+    - **Edge cases (R10):** ATR14 is `na` for the first 14 bars and medTR20 for the first 20. An `na` argument propagates through the arithmetic (the reference does not state what `math.max` returns for `na`; the docs' own examples guard `na` before calling it [docs faq/indicators.md, reference/ta.md]), so guard it: Ã = nz(√(ATR14·medTR20), nz(ATR14, high − low)), and tol = 2τ when both are `na`. Every tolerance term is in price units, so the formula is dimensionally consistent.
+    - *R10 note:* E3 and E6 used 0.10·ATR14, not 0.10·Ã. The Ã variant is untested; LIQ-E18b should include both.
   - **Membership** of a new level x on side s, at its confirmation bar:
     - for each live cluster c of side s in state S2-S4, δx = 0 if lo_c ≤ x ≤ hi_c, else the distance to the nearer of lo_c and hi_c;
     - x is eligible if δx ≤ tol_t and the new span max(hi_c, x) − min(lo_c, x) ≤ 2·tol_t (bounded span, no chain drift; Liquidity Flow Pro P14);
@@ -543,7 +552,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
     | Attribute | Definition |
     |---|---|
     | price P | The outermost constituent (hi for buy-side, lo for sell-side). This is the trade-through trigger |
-    | boundaries | The member band [lo, hi] and the stop band [P, P + s·δ], with δ = the learned REJECT median penetration (prior 0.25·A, F19), capped at the round (F08) |
+    | boundaries | The member band [lo, hi] and the stop band [P, P + s·δ], with δ = the learned same-bar REJECT median penetration (prior 0.25·A; measured 0.22-0.23 ATR in E6 [E6-prelim] and 0.23-0.28 in ict_liq), capped at the round (F08). *R10: this is not F19's wick-probe depth p (median max penetration of reclaims, about 0.33 ATR); the two are different quantities* |
     | constituents | Arrays of member price, bar and source code (cap 8); a source-tag bitmask |
     | meaningful touches | Count, last 8 touch bars and median time between touches (F15) |
     | age | Trading time since the first constituent's confirmation. Not bar count: bar-count decay means 10 h on 1m and 25 days on 1H [study:academic_sr §0.3] |
@@ -569,7 +578,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - k_A ∈ {0.05, 0.10, 0.15, 0.20}.
   - Outcomes: (i) the share of clusters with ≥ 2 constituents; (ii) the reach edge vs S(d) of the cluster trigger; (iii) the stability of Draw Score rankings (the share of bars on which the best target changes).
   - Pass: the reach edge is invariant across k_A within ±1 pp. Choose the k_A with the most stable ranking.
-- **Existing evidence:** E6 pre-registered the 0.10·A merge [apex/research/experiments/E6 §A.2]. No direct test of alternative tolerances exists yet.
+- **Existing evidence:** E6 pre-registered the 0.10·A merge [apex/research/experiments/E6 §A.2]. No direct test of alternative tolerances exists yet. At 0.10·ATR14, 40 / 39 / 23% of new level candidates (1h / 15m / 5m) fall within tolerance of a live level and merge at creation. E6 did not calibrate the tolerance [E6-prelim, Part D].
 - **APEX recommendation:** **INCLUDE-CORE**. Redundancy: absorbs EQ, multi-source tags and range or session coincidences into one object.
 - **Sources:** study ict_liq.final §1.2, §1.8; orderflow_micro.final §0.3; academic_sr.final §0.3; WORKSPACE_INSPECTION P14, R06; apex/legacy/liquidity-flow-pro.pine `f_addLevel` (bounded span, same-point dedupe; read in this session); v2:L1090-1131.
 
@@ -612,7 +621,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Sources:** study academic_sr.final §0.1, §0.5, §2.3; ict_liq.final §1.16, E4, E5; calib_ml.final §B(b); orderflow_micro.final §0.8; ict_pd.final §0.4; classic_levels.final §1.9; x1_behavioral.md §0.4; E3-prelim `models_log_*.txt`.
 
 ### F16 · Age, freshness and staleness (expiry)
-- **Classification:** A; evidence grade moderate (staleness lowers reach), with one conflicting E3 null.
+- **Classification:** A; evidence grade weak and conflicting. academic_sr (exploratory) finds that staleness lowers reach; E3's log-age is null; the pre-registered E6 finds no age effect once the baseline is matched on hour of day [E6-prelim]. *R10: was "moderate ... with one conflicting E3 null".*
 - **Definition:**
   - age = trading time since confirmation;
   - freshness = time since the last interaction;
@@ -643,11 +652,14 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - H: pools older than 24 h (1-5m) or 72 h (1H) are reached less than S(d) at matched distance and trend tercile.
   - Data: 1m/5m/1H CME and BTC, **without** a short-life cap (E3 capped swing life at 500 bars, which removed old pools).
   - Pass: the reach ratio < 0.95 with CI below 1 in both IS and OOS on at least 2 of 3 TFs. Then the STALE prior is applied by default with shrinkage weight m = 200 probes.
+  - *R10 addition:* the baseline must also be matched on the hour of day of the sample bar, because E6 showed that unmatched age buckets pick up the intraday volatility clock.
 - **Existing evidence:**
   - Stale pools: −6.9 pp (12-24 h) and −10.4 pp (24-72 h) on 1m; −9.9 / −13.6 pp beyond 24 / 72 h on 5m; −9.4 pp beyond 72 h on CME 1H; −4.6 pp on NQ/GC/EUR 1H. 6 of 6 symbols negative at 1m [study:academic_sr §0.3, §2.3].
   - Conflicting: log-age OOS ΔBrier −1.19e-4 on 1H (worse) and +1.23e-4 on 5m (n.s.) [E3-prelim, H6]. E3's universe limited swing life to 500 bars and PD to one day, so the regime differs.
   - calib_ml: log age +0.145 (5m) vs −0.260 (1H). Opposite signs, both Holm-significant [study:calib_ml §B(b)].
-- **APEX recommendation:** **INCLUDE-CORE** for the expiry rule and the age/freshness attributes. The reach ratio is a learned ledger bit (neutral default) until LIQ-E6 passes.
+  - **E6 (pre-registered, 21 dataset × TF series, pools 0.25-4 ATR, hit within 20 bars):** no age bucket (0 to ≥ 10 trading days; 0 to 2,000 bars) meets the pre-registered both-splits rule on any TF. The one hit, 15m at age 1 day (−5.6 IS / −3.5 OOS pp), vanishes against an hour-of-day-matched baseline (+0.4 / +1.6; exploratory). It was clock-time composition, not ageing. The only age effect is in *reaction*: levels 0-1 trading days old close back inside on the sweep bar 2-3 pp more often than placebos (5m and 15m IS; not significant OOS). E6 recommends expiry as a resource rule and no stale-level penalty [E6-prelim, B.6, Part E.4].
+  - *R10 reading:* the academic_sr deficits were measured against a distance-and-trend-matched baseline without clock matching, which is the confound E6 identified. The conflict is not resolved; LIQ-E6 must match on hour of day.
+- **APEX recommendation:** **INCLUDE-CORE** for the expiry rule (as a resource rule: object budget and age cap) and the age/freshness attributes. The reach ratio is a learned ledger bit (neutral default) until LIQ-E6 passes. *R10:* the optional user-enabled staleness priors above should stay off by default, and the input tooltip must say that the evidence conflicts.
 - **Sources:** study academic_sr.final §0.3, §2.3, ACAD-2; calib_ml.final §B(b); orderflow_micro.final §0.1; E3-prelim `models_log_*.txt`; v2:L668-673, 1814-1823.
 
 ### F17 · Stacked pools and path crowding (low-hanging fruit vs "outermost is the draw")
@@ -703,10 +715,10 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   |---|---|---|---|
   | T1 | ∅ → S1 | A source-specific provisional extreme exists: a pivot with its left side satisfied and fewer than R right bars; a running session, period or OR range | Display only, flagged provisional |
   | T1x | S1 → deleted | Invalidated before confirmation (a right-side bar exceeds the pivot; the window is still running) | No record. It was never assertable |
-  | T2 | S1 → S2 | The source's confirmation rule holds (F01-F13: pivot p + R; first bar of the next period; last bar overlapping the session; third FVG candle; close of the sweep classification bar for wick pools) **and** no trade-through of P since the print | Cluster merge (F14). A new id, or constituents added to an existing cluster |
+  | T2 | S1 → S2 | The source's confirmation rule holds (F01-F13: pivot p + R; first bar of the next period; last bar overlapping the session; third FVG candle; close of the sweep classification bar for wick pools) **and** no trade-through of P since the print | Cluster merge (F14). A new id, or constituents added to an existing cluster. *R10 edge case:* PD/PW/PM levels (and registry re-entries) are known at the open of their confirmation bar, which is outside the period that printed them, so that bar can itself trade through P. Then apply T2 and T7 on the same close: the level is recorded as born and swept (class by F19; GAP if it opened beyond P). It is never silently dropped. Pivots and session extremes cannot hit this case: their confirmation bar is inside the printing window or bounded by it |
   | T3 | S2 → S3 | Eligible: 0 < d ≤ d_max(H); zone lockout satisfied (≥ 3 bars and ≥ 1 ATR away); source enabled; chart-TF gate passed; wick-target flag on (wick pools only) | Opens a candidate-ledger probe (one per H window) |
   | T4 | S3 → S2 | Eligibility lost without a trade-through: d > 1.1·d_max(H) (hysteresis), or the source is disabled | Pending probes run to their end. No new probes while dormant |
-  | T5 | S3 → S4 | S_{s,b}(u; H_a = 3) ≥ 0.50 (empirical; analytic fallback 2Φ(−d·κ/√3) with κ = 1.5 per-bar σ = A/κ) | Optional "approaching" alert. The DOL incumbent is frozen against swaps while S4 (fixes v2's swap-just-before-hit) |
+  | T5 | S3 → S4 | S_{s,b}(u; H_a = 3) ≥ 0.50 (empirical; fallback d ≤ 0.33·H_a^0.57 ≈ 0.62 ATR, from E6's universal d50(H) [E6-prelim]). *R10: the original analytic fallback 2Φ(−d·κ/√3) with κ = 1.5 puts the 0.50 point at 0.78 ATR, about 25% beyond E6's measured d50(3) of 0.60-0.64 ATR (1h/15m/5m), because E6 rejects the √H scaling at short horizons (β 0.55-0.58)* | Optional "approaching" alert. The DOL incumbent is frozen against swaps while S4 (fixes v2's swap-just-before-hit) |
   | T6 | S4 → S3 | S_{s,b}(u; 3) < 0.35 (hysteresis) | — |
   | T7 | S2/S3/S4 → S5 | TT_t (strict, tick grid). If s·(O_t − P) > 0 the sweep class is GAP | **Removed from the destination set permanently.** Open probes on its edge resolve as hits. One sweep event per side per bar (rule D2). Successor wick pool spawned after classification (F13) |
   | T8 | S5 → S7 | c_0 ≤ 0 (closed back inside on ts) | Class WP or SR0 by depth (F19). REACT record opened at t_c = ts |
@@ -717,16 +729,17 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   | T12z | S5(zone) → S9 | Zones: a touch sets "reached" (destination hit); delivery to the configured depth (CE default, R3) sets MITIGATED. A full close through hands the zone to R3's inversion logic | — |
   | T13 | S1-S4 → S10 | Any of: (a) age > the source horizon (F16); (b) dormant in the registry and evicted at capacity; (c) a data segment break crosses its life (a bar gap > 3× the expected spacing on 24/7 symbols, > 80 h on CME; or a roll jump-and-back); (d) label superseded and no other source supports the price; (e) the user disabled the source | Probes are cancelled (not booked) if (c). Otherwise booked to their end. A ghost if it was ever the active DOL |
 
-  - **Defaults with justification** (calibration by E6 §A.4 supersedes them):
+  - **Defaults with justification** (calibration by E6 §A.4 supersedes them). *R10: E6 has now reported [E6-prelim, B.3 and Part D.1]; the defaults below are updated to its adopted values, with the author's original values in brackets.*
 
     | Parameter | Default | Justification |
     |---|---|---|
-    | N (reclaim window) | 3 | Multi-bar reclaims beyond bar 3 are rare: RECLAIM at +1 / +2 / +3 is 12-15 / 4.5-9.7 / 2.4-6.3% of sweeps [study:orderflow_micro §1.8]; E3 used N = 3 |
-    | K (acceptance) | 2 | The BA2 rule: close beyond plus the next bar holds. E6 Youden-J will calibrate it. Require N ≥ K so no unresolved class exists |
-    | M (failed-breakout window) | 5 | Close-based breakouts return inside within 5 bars 53-62% of the time (null 48-53%) [study:price_action §0.9] |
+    | N (reclaim window) | 3 (unchanged) | Multi-bar reclaims beyond bar 3 are rare: RECLAIM at +1 / +2 / +3 is 12-15 / 4.5-9.7 / 2.4-6.3% of sweeps [study:orderflow_micro §1.8]; E3 used N = 3. E6: N = 3 closes including the sweep bar, stable and universal on 1h/15m/5m (80-83% of reclaims within 20 bars happen by the 3rd close) |
+    | K (acceptance) | **3** (was 2) | E6's pre-registered Youden-J estimand is not identified (argmax at the grid edge, 6). On a target aligned to each rule's decision bar (exploratory) J is flat from k ≈ 3, and E6 adopts K = 3 = N. *R10 logic fix:* with the old K = 2 < N = 3 a close beyond on ts and ts+1 triggers acceptance at ts+1, so SR_2 (a reclaim at k = 2) could never occur and the +2 reclaims the N row cites would have been labelled FB. K = N removes both that dead class and any unresolved state |
+    | M (failed-breakout window) | **11** (was 5) | E6: q80 of failure time after a K = 3 acceptance, + 1 = 11 bars on every TF (OOS 11-12). The failure hazard equals the matched-placebo hazard, so M is bookkeeping, not behaviour. (Author's rationale: close-based breakouts return inside within 5 bars 53-62% of the time, null 48-53% [study:price_action §0.9]) |
     | H_r (reaction horizon) | 60 bars | Same as E3/E6 and the spec's default forecast horizon |
-    | H_a (approach horizon) | 3 bars | The post-sweep burst scale; E6 estimand d50(H) for H ∈ {3, 5, 10, 20} |
-    | d_max(H) | The distance where S_{s,b}(·; H) falls to 0.02; capped at the ejection distance (v2 15 × atrE) | Fallback 2.326·√H/κ ATR (≈ 12 ATR at H = 60, κ = 1.5), close to v2's 10/15 ATR |
+    | H_a (approach horizon) | 3 bars | The post-sweep burst scale. E6 measured d50(3) = 0.60-0.64 ATR and d80(3) ≈ 0.18 ATR; d50(H) ≈ 0.33·H^0.57 ATR, universal across 5m-1h. E6's own state table defines APPROACHING at the forecast horizon H instead (≈ 1.22 ATR at H = 10). APEX's S4 means "imminent", so H_a = 3 is kept, but the freeze-against-swaps rule must not be applied at the forecast H, where most targets would qualify |
+    | d_max(H) | The distance where S_{s,b}(·; H) falls to 0.02; capped at the ejection distance (v2 15 × atrE) | Fallback 2.326·√H/κ ATR (= 12.0 ATR at H = 60, κ = 1.5; R10 recomputed), close to v2's 10/15 ATR. *R10:* E6 rejects √H scaling (reach distance grows about as H^0.55-0.6), so this analytic fallback is only a cap, not a calibrated quantile |
+    | p (wick-probe depth, F19) | **0.33 ATR** (was a 0.25 prior) | E6: median max penetration of reclaims within N = 0.319 / 0.333 / 0.343 ATR (1h / 15m / 5m); per TF, not universal. WP and SR behave identically, so p is a display boundary only |
 
   - **Double-count prevention**, the "D-rules":
     - **D1, consumed once.** A pool is a destination only in S3/S4. After T7 it can never re-enter ranking, even if price returns. A later level at the same price is a **new** cluster (new id, lineage → parentId, priorSweeps + 1). It inherits no score credit.
@@ -756,6 +769,11 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - LIQ-E9 replays v2's `liqEvt` with per-pool summation vs D2 de-duplication. Reported: the over-count ratio, single-bar sign flips and the induced D change.
   - Pass for D2: none needed (correctness). The report quantifies the defect.
 - **Existing evidence:** Shares of sweep classes: same-bar REJECT 36-50%; still beyond after 3 bars 27-37% [study:orderflow_micro §1.8]. The v2 defects are documented in [study:ict_liq §0.8b-c].
+  - **E6 (pre-registered; 21 dataset × TF series, 84,578 first trade-throughs, 126,852 matched placebos; GC excluded)** [E6-prelim]:
+    - pooled 1h / 15m / 5m shares: gap-through 1.2 / 1.3 / 1.1%; WP 35.0 / 34.7 / 34.7%; SR 35.5 / 34.7 / 34.8%; unresolved after 3 closes 28.3 / 29.4 / 29.4%; 48.5-50.9% close back inside on the sweep bar;
+    - LIQ-E9 is answered: 23.9 / 19.5 / 16.6% of raid bars sweep ≥ 2 pools. v2's summed `liqEvt` over-counts raw increments by 1.15 / 1.10 / 1.10×, differs from one-event-per-side on 14-23% of raid bars, and flips sign on about 25% of raid bars either way. This supports D2 and the zero raid → D weight (§7.1);
+    - 0 of 42 subtype × TF × split real-minus-placebo tests pass; no transition carries directional information.
+- **Mapping to the APEX ∞ §7.4 state list (R10 completeness check).** APEX ∞ names 14 states. The 10 states here cover them as follows: Discovered + Provisional = S1; Touched = D8 (an attribute and reason code, not a state); Partially consumed = D7 (an inner constituent traded through, P not); Consumed = S9; Invalidated = T1x (before confirmation) or T13c (data break). E6 Part D gives a 14-state table built on the same thresholds. The architect should choose one list and keep both mappings in the specification.
 - **APEX recommendation:** **INCLUDE-CORE**.
 - **Sources:** spec §4.5; study ict_liq.final §0.8, §1.13; orderflow_micro.final §1.7-1.8; price_action.final §0.9; skeptic.final §0.11 (ghosts); apex/research/experiments/E6_sweep_lifecycle.md (pre-registration, read in this session); apex/legacy/liquidity-flow-pro.pine sweep/taken/test commit (read in this session); v2:L1554-1596.
 
@@ -773,7 +791,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   | **FB** · failed breakout | BA, then a close ≤ P within M bars of acceptance | the failure bar | S8 → S6 |
   | **CONT / REV** · sweep followed by continuation / reversal | The outcome of the REACT race from the classification bar (F28): continuation barrier U = X_e + x·A\* first (CONT) vs reversal barrier O first (REV) | the resolution bar | S6/S7/S8 → S9 |
 
-  - p = the wick-probe depth: the chart's learned median penetration of reclaimed sweeps, `p̂ = (n·med + 30·0.25)/(n + 30)` from the last 300 events, prior 0.25 ATR. These follow E6's pre-registered WP/SR definitions so that Phase 6 measures exactly what the engine labels.
+  - p = the wick-probe depth: the chart's learned median penetration of reclaimed sweeps, `p̂ = (n·med + 30·p₀)/(n + 30)` from the last 300 events. These follow E6's pre-registered WP/SR definitions so that Phase 6 measures exactly what the engine labels. *R10:* the prior is p₀ = 0.33 ATR, E6's measured value (0.319 / 0.333 / 0.343 on 1h / 15m / 5m) [E6-prelim]; the author's 0.25 was a REJECT-median figure, a different quantity. E6 found WP and SR behave identically, so p is a display boundary only.
 - **Market mechanism:**
   - A trade-through triggers whatever stops rested there. Whether price then continues depends on whether the triggered flow and new initiative exceed resting liquidity.
   - **A candle never proves that institutions hunted stops.** Stop hunting by G10 FX dealers is documented in the UK FCA's 2014-15 final notices (via orderflow_micro), but its frequency is unknown. Bars cannot identify who traded.
@@ -808,13 +826,14 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
     - **R3: +1.20 [+0.16, +2.31] (n 5,495) / −0.98 [−1.86, −0.16] (n 7,511): fails the pass rule;**
     - R3M (reclaim + MSS): reversal rate 66.9% vs geometry 68.7% (1H, edge −1.79 [−4.48, +1.00], n 1,349);
     - ACC: 15.2% vs 16.9% (−1.78 [−3.53, +0.01]).
-  - **R3M shows why raw rates mislead.** 67% "reversal" looks strong but is geometry: after the MSS the opposite pool sits 1.25 ATR away against 3.19 ATR to the new extreme.
+  - **R3M shows why raw rates mislead.** 67% "reversal" looks strong but is geometry: after the MSS the opposite pool sits a median 1.28 ATR away against 3.30 ATR to the new extreme (OOS 1H). *R10: the original 1.25 / 3.19 were the IS medians, quoted next to OOS rates.*
+  - **E6 (pre-registered, placebo design):** every subtype's P(continuation first) equals the driftless race geometry of its classification bar and the same subtype at a matched random price. 0 of 42 subtype × TF × split tests pass (smallest family Holm p 0.084) [E6-prelim].
   - ict_liq: REJECT +1.5 ± 0.7 pp continuation (1H, n 5,899); 5m +0.6 ± 0.9; HOLD with the 100-bar trend +2.3 ± 1.1; HOLD against −2.3 ± 1.6 [study:ict_liq §1.8].
   - ict_struct: REJECT → continuation 52.6% (n 1,402); HOLD against the HTF swing → reversal 56% (n 381).
   - orderflow_micro: any RECLAIM −1.5 ± 0.7 pp reversal lean (n 4,253, 9 datasets, signs mixed); depth buckets within ±2.6 pp.
   - Practitioner tests: Mesfin (MNQ 2021-25, 6,442 Asia "liquidity grabs"): fading and following both lose after friction; gross content 0.2-0.8 points [study:session_stats §2.4].
   - x1_behavioral: the REJECT share moved in opposite directions by market after 2021 (BTC 41.5% → 46-50%; EURUSD 50.0% → 36.8%).
-- **APEX recommendation:** **INCLUDE-CORE** as labels, events, alerts and REACT cells, with **no** forecast weight. Optional static prior: HOLD against the HTF trend → −0.5 continuation lean (ICT-9), gated by REACT.
+- **APEX recommendation:** **INCLUDE-CORE** as labels, events, alerts and REACT cells, with **no** forecast weight. Optional static prior, off by default: HOLD/BA against the HTF trend → λ = −0.10 logit on P(CONT) (about −2.5 pp), as in F28, gated by REACT. *R10: the original "−0.5 continuation lean" copied ICT-9's event weight into v2's `liqEvt`/D vector, which is not a logit or a pp lean; E6 found no level-specific effect for accepted or failed breakouts either.*
 - **Sources:** spec §4.6; study ict_liq.final §1.8, ICT-9; orderflow_micro.final §0.5, §0.9, §1.8, OF-2; ict_struct via ict_liq X2; session_stats.final §2.4; x1_behavioral.md §0.1; E3-prelim `h2_results.txt`; apex/research/experiments/E3_dol_hypotheses.md §A.2 and E6 §A.3.
 
 ### F20 · Post-sweep two-sided volatility burst
@@ -827,7 +846,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
     σ²_{t+j} ← σ²_{t+j}·(1 + b·e^{−(j + Δ)/τ_b})
 
     - Δ = bars since the last sweep event; τ_b = 5 bars;
-    - b prior 0.40, because next-3-bar range +15-23% means variance about ×1.32-1.51;
+    - **b prior 0.60** (R10 correction; was 0.40). A next-3-bar range ratio of 1.15-1.23 means a 3-bar variance ratio of 1.32-1.51 (range scales with √variance). But the multiplier decays inside those 3 bars: its mean over j = 1..3 is 1 + b·0.679 (at Δ = 0, τ_b = 5). Matching 1.32-1.51 needs b = 0.48-0.75. b = 0.40 gives only 1.27, i.e. a range ratio of 1.13, below every measured series. With b = 0.60 the implied range ratios are 1.19 / 1.11 / 1.04 at 3 / 10 / 30 bars, against the measured 1.15-1.23 / 1.08-1.15 / 1.04-1.10 [study:orderflow_micro §1.9]. R10 recomputed these numbers;
     - b is learned per chart as the ratio of realised to predicted two-sided range on sweep bars, shrunk with weight 50 events;
     - b = 0 on daily and higher charts of equities (no burst measured).
   - Applied to **both** the model and the ledger baseline (fairness: on BTC the unconditional baseline flatters EDGE by 2-3 pp after sweeps [study:orderflow_micro §1.9]).
@@ -860,14 +879,19 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
      - rows = side × time-of-day block b (8 × 3-hour blocks in `tz`, TIME-2);
      - partial pooling `p_cell = (nE·p̂_cell + 30·p_pooled)/(nE + 30)`, with nE = n/(0.6·H) for overlap [study:quant_pot §1.12-1.13].
   3. **Analytic prior**, driftless: `pA = 2Φ(−s·(e − C)/√V_H)`, with V_H = Σ_{j=1..H} σ²_{t+j} the forward variance from R6's clock plus F20.
-     - Future bar times come from `time(timeframe.period, "", bars_back = −j)`, valid for −1…−500 [docs reference/time.md], so weekends and halts are skipped.
+     - Future bar times come from `time(timeframe.period, bars_back = −j)`, valid for −1…−500 [docs reference/time.md]. *R10:* the docs say only that this returns the "expected" timestamp of the bar N bars ahead. They do not say whether weekends, the daily halt or holidays are skipped (unverified), and on non-time-based charts the value is unreliable [docs concepts/time.md]. Test it on CME, FX and crypto charts before the clock depends on it.
      - Fallback: σ = A/κ with κ = 1.5 (measured 1.39-1.54 on clean CME [study:skeptic §0.2]).
      - **No drift.** Drift costs 3.66% log-loss, CI +2.99 to +4.32% [study:quant_pot §0.2].
   4. **Blend:** `p0 = (nEff·pE + 30·pA)/(nEff + 30)` (v2 `f_potModel` form [v2:L1303-1311]). No 95% cap inside the maths (display only).
   5. **Warm-up prior** (before n ≥ max(150, 20·H) windows): the universal compact curve `logit p = a + b1·ln d + b2·(ln d)² + c·lvr + e·s`.
      - Fitted in E3 at H = 60: 1H a = 1.494, b1 = −1.019, b2 = −0.259, c = −1.341, e = +0.110; 5m a = 1.548, b1 = −1.053, b2 = −0.174, c = −0.573, e = −0.007.
-     - Leave-one-instrument-out Brier is within about ±0.01 of each instrument's own fit [E3-prelim, transfer; exploratory].
+     - Leave-one-instrument-out Brier is within about ±0.01 of each instrument's own fit (range −0.015 to +0.009) [E3-prelim, transfer; exploratory].
      - Interpolate the coefficients in log(TF seconds) between 5m and 1H. Outside that range, use the analytic prior only.
+     - **R10 limits on this prior:**
+       - d is in **ATR14** units, as fitted, not in the blended unit U of step 1.
+       - It was fitted at **H = 60 only**. At any other H, use the analytic prior.
+       - **Ranking transfers; level does not.** On 1H the leave-one-out curve missed each CME instrument's level by 5-10 pp (calibration-in-the-large −0.066 to −0.105). On 5m it was within ±4.3 pp. The 1H fit is about 76% BTC 2016-21 [E3 B.7].
+       - So the warm-up output is a ranking input. It needs an online intercept correction from the chart's own resolved candidates before any value is shown as a level, and it is never labelled a probability (R8 gate).
   6. **Reach classes** (available travel distance): CORE if d ≤ r50, EXTENDED if ≤ r80, STRETCH beyond. r_q = the empirical q-quantile of the H-bar excursion on side s (v2 `f_reachD` [v2:L1325-1338]).
   - **Confirmation:** computed at each confirmed close. The live value is anchored to the bar-close value. Live PoT moves a median 10.9 pp inside one 1H bar [study:x1_behavioral §0.5].
 - **Required data:** OHLC history (at least max(150, 20·H) windows), bar times, `tz`.
@@ -877,12 +901,14 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Fails when:**
   - history is short (use the prior);
   - after regime breaks;
-  - the clock fails on some charts (GC 1H −9.8% Brier with the robust clock [study:quant_pot §0.6]). The clock must therefore pass a per-chart scorecard to become the displayed PoT (R8).
+  - the clock fails on some charts (GC 1H −9.8% Brier with the robust clock [study:quant_pot §0.6]). The clock must therefore pass a per-chart scorecard to become the displayed PoT (R8);
+  - (R10) the base rate drifts between eras: E3's BASE under-predicted every OOS decile on 1H by 1-6 pp (OOS base rate 57.8% vs 53.9% IS; ECE 0.035) [E3 B.6];
+  - (R10) the analytic prior assumes √H scaling, which E6 rejects at short horizons (β 0.55-0.6): at H = 3 it puts d50 about 25% too far (0.78 vs 0.60-0.64 ATR) [E6-prelim]. Prefer the empirical surface wherever it is warm.
 - **Validation experiment:** LIQ-E15 + R8's calibration gate.
   - (a) Transfer: the universal curve on held-out instruments and timeframes (15m, 4H) vs each instrument's own surface. Pass: Brier difference CI includes 0 or favours the prior; calibration-in-the-large within ±0.03.
   - (b) Per chart: prequential Brier skill of the displayed PoT vs S(d) > 0, slope in [0.8, 1.2], n ≥ 200 probes before a probability label is shown.
 - **Existing evidence:**
-  - E3 H6 BASE (spline log d + lvr + side + dataset): +17.3% Brier skill vs climatology; +2.86% vs distance-only on 1H (OOS n 119,317); +14.5% / +1.46% on 5m (n 64,590) [E3-prelim].
+  - E3 H6 BASE (spline log d + lvr + side + dataset): +17.3% Brier skill vs climatology; +2.86% vs distance-only on 1H (OOS n 119,317); +14.5% / +1.46% on 5m (n 64,590) [E3-prelim]. *R10:* the gain over distance-only is the lvr term. Within data groups it is significant OOS on NQL 5m, CME 5m and BTC 1H, but not on CME 1H (+16.3e-4 [−33.9, +57.2]); treat the CME 1H lvr weight as provisional [E3-R10].
   - Time of day adds +2.62% Brier skill on 5m (CI excludes 0) and +0.05% on 1H [E3-prelim].
   - Volatility-state split +1.79% LL (all 6 symbols) [study:quant_pot §0.5].
   - Blended unit with time-of-day rows: best of 13 surface designs (Brier −3.04% on 5m and −5.82% on 15m; lower is better) [study:quant_regime §0].
@@ -898,14 +924,18 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Mathematical implementation:**
   1. Candidates are clusters and zones in S3/S4 with d > 0.
   2. **Modifier logit:** `β_i = Σ_b w_b·x_{ib}`, with feature bits x (§4 table). Every w_b = 0 until the ledger gate passes: |z_b| ≥ 2, n_b ≥ 100, shrinkage n/(n + 60) [study:ict_liq ICT-1].
-     - Exception: OPP (F23) with prior w = −0.10 per untouched opposing FVG, at most 2.
+     - Exception: OPP (F23) with prior w = −0.10 per untouched opposing FVG, at most 2, **only on crypto charts of 1H and above** (R10; elsewhere w = 0 until the gate passes, and OPP×n is shown as a separate path-resistance readout).
      - Bound |β_i| ≤ 0.30.
+     - *R10 multiple-testing note:* with 16 bits each gated at |z| ≥ 2 (two-sided α ≈ 0.046), a chart with **no** real effects shows at least one "earned" bit with probability 1 − 0.954^16 ≈ 0.52 at a single fixed look (0.73 false bits expected), and more under continuous monitoring (skeptic: v2's verdict printed a false "✓ EDGE" on 13.5% of real null paths because of peeking [study:skeptic, gap table]). The bound limits the damage but not the label. Use an anytime-valid or Holm/BH-adjusted gate across bits (SKEP-2), and show "earned" only for bits that pass it.
      - `p̃_i = σ(logit p0_i + β_i)`.
   3. **Expected reach objective:** `ER_i = d_i^γ · p̃_i`. γ is an input "Target preference":
      - Likely, γ = 0: favours near targets;
      - **Balanced, γ = 1 (default):** expected reach;
      - Far objective, γ = 2: favours outer pools (ICT's "objective").
   4. **Normalisation:** `ER*_s = max_{d ∈ grid} d^γ·S_{s,b}(d; H)`, the best a random level on that side could do now. **Draw Score** `DS_i = 100·min(1, ER_i/ER*_s)`.
+     - *R10 worked example (recomputed):* H = 60, γ = 1, analytic S with κ = 1.5. ER* = 1.755 ATR at d* = 3.9 ATR (z = dκ/√H = 0.752, S = 0.452). A target 2 ATR away with p̃ = 0.660 (the E3 1H compact curve at lvr = 0) has ER = 1.320 and DS = 75.2.
+     - *R10 honesty note:* with γ = 0, ER*_s is S at the smallest grid distance (≈ 1), so DS ≈ 100·p̃ and reads like a percentage. It must still be labelled "Draw Score" (never "%") until the R8 gate passes. ER_i uses p̃ (blended model) while ER*_s uses the empirical S, so DS can saturate at 100 when the model runs above the surface; log how often the `min(1, ·)` binds.
+     - *R10 edge cases:* if ER*_s is 0 or `na` (surface empty or not warm), DS = `na` and that side shows "no target". If S has no window yet at a cell, use the pooled row, then the analytic prior.
      - For **new** picks only, DS_i ← DS_i·min(1, d_i/0.5): proximity taper; "a zone price is sitting on is being delivered". It is applied to new picks only, so an incumbent is not swapped just before the hit.
   5. **Best per side:** argmax DS on each side.
      - A challenger must exceed the incumbent by h = 4 points on 2 consecutive confirmed bars (v2 P21).
@@ -943,7 +973,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   | Session relevance | clock (variance left) vs affinity | clock strong; affinity null | clock in the backbone; affinity excluded | clock on |
   | Confluence | anchors within 0.35 ATR | never positive | excluded (D3) | — |
   | Opposing structural barriers | untouched opposing OB/supply in the path | untested | ledger bit | 0 |
-  | FVGs in the path | untouched opposing FVGs | moderate (−2 to −3 pp) | modifier (F23) | −0.10 logit each |
+  | FVGs in the path | untouched opposing FVGs | weak-moderate, conflicting (ict_liq −2 to −3 pp; E3: BTC 1H only) | separate path-resistance readout and reason code; modifier on crypto ≥ 1H (F23) | −0.10 logit each on crypto ≥ 1H; 0 elsewhere (R10) |
   | Volatility conditions | U, lvr, vol state, burst | strong | backbone | on |
   | Momentum | 12-bar return toward the target (ATR) | null (E3 mom 0.00%) | ledger bit | 0 |
   | Approach behaviour | tests, approach speed | null | ledger bit | 0 |
@@ -951,7 +981,8 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   | Selected prediction horizon | H by mode | strong (horizon matters as much as distance) | drives S, V_H, the race, d_max | Scalping 30, Day 60, Swing 60 bars (input) |
 
 - **Required data:** F21 outputs, the pool list, the ledger.
-- **Pine v6 availability:** O(n) scoring with n ≤ 60. The race costs ≤ 400 series terms twice per bar (v2 `f_raceH`). Feasible.
+- **Pine v6 availability:** O(n) scoring with n ≤ 60. The race costs ≤ 400 series terms twice per bar (v2 `f_raceH`). Feasible per bar: any single loop is limited to 500 ms per bar [docs writing_scripts/limitations.md]. *R10:* the total execution time over all bars depends on the user's plan (same page), so the summed per-bar cost of this module, F14, F21 (H future-time calls), F23 (pools × zones) and F28 must be measured with the Pine Profiler on 20,000 or more bars before "feasible" is final.
+  - *R10 maths check of the race:* a Python port of v2 `f_raceH` gives, for a = 1, b = 2 ATR, σ = A/1.5, H = 20, zero drift: P(up first within H) = 0.6625, P(down first) = 0.3291, π_up = 0.668. A 20,000-path Monte Carlo with 50 sub-steps per bar gives 0.652 / 0.336 / 0.660, the small gap being the known discrete-monitoring bias. For zero drift the race with σ_eff = √(V_H/H) over H bars is exact under any deterministic variance path (a time change), so σ_eff loses nothing.
 - **Proxy limitations:** DS is a ranking score, **not a probability**. The PoT label requires the gate.
 - **Useful when:** choosing one destination per side and saying when there is none.
 - **Fails when:** H is mis-set for the trader's horizon, or the surface is not warm.
@@ -970,12 +1001,14 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Sources:** spec §4.7, §13; study quant_pot.final §1.3, §1.17; bias_dol.final §0-2.8, BIAS-1/2/8; calib_ml.final §0.8; skeptic.final SKEP-5, SKEP-8; ict_liq.final ICT-1, ICT-10; WORKSPACE_INSPECTION R02, R03, C2; v2:L660-696, 1964-2035.
 
 ### F23 · Opposing untouched imbalances in the path (ICT's "high-resistance run")
-- **Classification:** A (small); evidence grade moderate (supports).
+- **Classification:** A (small); evidence grade weak-moderate, **conflicting**. *R10: was "moderate (supports)". The exploratory ict_liq test supports it in 11 of 12 datasets. The pre-registered E3 finds it only on BTC 1H: CME-only 1H +0.053 (p 0.36), and its CI [−0.06, +0.16] excludes −0.10; 5m −0.028 (p 0.32); no OOS Brier skill on either TF [E3-R10].*
 - **Definition:** nOpp_i = the number of untouched opposing FVGs whose near edge lies strictly between price and target i: bearish FVGs above price for a buy-side target, bullish FVGs below price for a sell-side target. Size ≥ 0.15 ATR; removed once touched.
 - **Market mechanism:** In ICT terms, unrebalanced opposing arrays "resist" delivery. The neutral reading is that resting opposing interest or responsive activity near recent imbalances slows travel. The effect is small.
 - **Mathematical implementation:**
-  - β_OPP = −0.10·min(nOpp, 2) on the logit. This matches E3's 1H IS coefficient −0.1045 (se 0.0327). At p ≈ 0.45 it is about −2.5 pp per zone, matching ict_liq's −2 to −3 pp.
-  - The OPP bit goes in the ledger. The per-chart lift replaces the prior after the gate.
+  - β_OPP = −0.10·min(nOpp, 2) on the logit. This matches E3's 1H IS coefficient −0.1045 (se 0.0327). At p ≈ 0.45 it is about −2.5 pp per zone (R10 recomputed: −2.46 pp at p 0.45, −2.28 at p 0.66), matching ict_liq's −2 to −3 pp.
+  - **R10 default:** the prior applies only on crypto charts of 1H and above, where ict_liq (BTC −2.9 pp) and E3 (BTC 1H IS −0.179, OOS refit −0.094) agree. This is the E3 R10 recommendation. Everywhere else the default is w = 0.
+  - nOpp is always shown as a **separate path-resistance readout** (reason code OPP×n), not hidden inside the Draw Score. APEX ∞ §7.6 requires path resistance to be calculated separately from target attractiveness, and §7.7's example ("leading destination, but confidence is reduced because the route contains significant opposing structure") is exactly this readout.
+  - The OPP bit goes in the ledger. The per-chart lift replaces the prior (or the zero default) after the gate.
   - Strict inequality excludes the target's own edge.
   - **Confirmation:** FVGs are known at the close of their third candle. A "touched" flag is set on the first touch.
 - **Required data:** The FVG list (R3), including zones below the target-quality gate. ict_liq counted all FVGs ≥ 0.15 ATR, not only quality-gated ones.
@@ -993,9 +1026,11 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Existing evidence:**
   - 1H −2.8 ± 0.8 pp (n 4,757); 5m −2.1 ± 1.0 (n 3,387); ≥ 2 FVGs −2.6 / −1.7; negative in 11 of 12 datasets [study:ict_liq §1.7].
   - E3 H4b: 1H IS −0.1045 (p 0.0014), with touched control −0.0991 (p 0.0027), OOS refit −0.0902 (p 0.022). OOS ΔBrier +0.58e-4 [−3.42, +4.51] (n.s.). 5m IS −0.0281 (p 0.32) [E3-prelim].
+  - **R10:** the pooled 1H rows are 78% BTC, and the coefficient comes from BTC alone. BTC-only: IS −0.179 (p 4e-6), OOS refit −0.094 (week-clustered p 0.088). CME-only 1H: IS +0.053 (p 0.36), OOS refit −0.077 (p 0.37); each CME dataset alone is −0.02 to +0.07. With week clusters the pooled p is 0.010, and under the coarser BH correction it is q 0.111 [E3-R10, `out/r10/r10_coefs.txt`, opened by R10].
   - H6 alone: −0.02% (1H) and +0.02% (5m) Brier skill, both n.s.
-- **APEX recommendation:** **INCLUDE-CORE** with a small, ledger-guarded prior. Supply/demand and OB barriers are **RESEARCH-ONLY** ledger bits (untested). Redundancy: partly correlated with counter-trend paths. The effect survives trend stratification, so no momentum term is added.
-- **Sources:** study ict_liq.final §1.7, ICT-5; classic_levels.final §1.11; E3-prelim `models_log_1h.txt`, `models_log_5m.txt`.
+  - The two designs differ (ict_liq: pools 1-4 ATR, no same-side intermediate pool, 30 bars, in-sample; E3: 0.25-6 ATR, BASE + momentum + stack, 60 bars, pre-registered with an OOS split). LIQ-E12 must reconcile them.
+- **APEX recommendation:** **INCLUDE-CORE** as a separate path-resistance readout and ledger bit; the small −0.10 prior applies by default only on crypto ≥ 1H (R10 change; it was a universal prior). Supply/demand and OB barriers are **RESEARCH-ONLY** ledger bits (untested). Redundancy: partly correlated with counter-trend paths. The effect survives trend stratification, so no momentum term is added.
+- **Sources:** study ict_liq.final §1.7, ICT-5; classic_levels.final §1.11; E3-prelim `models_log_1h.txt`, `models_log_5m.txt`; `E3_dol_hypotheses.md` B.4, D.2, R10.2 item 1; APEX ∞ spec §7.6-7.7.
 
 ### F24 · Target hierarchy and higher-timeframe relevance
 - **Classification:** C; evidence grade moderate (null).
@@ -1034,7 +1069,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Proxy limitations:** n/a.
 - **Useful when:** never as a weight. As a display tag at most.
 - **Fails when:**
-  - a weekly or monthly open within 0.35 ATR of a pool lowers it: CME −6.25 pp (z −3.2) and −4.22 (z −4.6); BTC −3.39 (z −2.8) [study:classic_levels §0.4];
+  - a weekly or monthly open within 0.35 ATR of a pool lowers it: CME −6.25 pp (z −3.2) and −4.22 (z −4.6); BTC −3.39 (z −2.8) [study:classic_levels §0.4]. *R10:* the two numbers per market are horizons H = 24 and H = 8 on 1h bars only. Weekly-scale placebos placed at the pool are also negative (CME −1.7 to −2.9 pp), so part of the deficit is generic, and the study itself treats unreplicated |z| < 3 results as exploratory [study:classic_levels B6];
   - every PD/PW pool gets about +5 score points of self-confluence in v2.
 - **Validation experiment:** CL-3 bits with a phantom-level control, in the ledger.
   - H: an anchor within 0.35 ATR changes reach vs a phantom anchor.
@@ -1075,6 +1110,8 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Mathematical implementation:**
   - fr = the premium index or funding proxy from `request.security("<EXCHANGE>:<SYMBOL>_PREMIUM", "60", close[1], lookahead_on)`, rank over 2,160 hourly bars.
   - Ledger bit FUND-LO (rank ≤ 30%) on buy-side targets and FUND-HI (≥ 70%) for the REACT cell "SSL sweep with crowded longs".
+  - **R10: the tested definition differs from this one.** The x1_positioning test used Binance's settled 8-hour funding: its **sign** (funding < 0) for the buy-side tilt, and a **trailing 180-day rank** (≥ 70% / < 30%) for the SSL-sweep cells [study:x1_positioning T3, X1P-3]. An hourly `close[1]` of the premium index is not the funding rate. X1P-3 estimates funding as the 8-hour mean premium plus the clamp(0.01% − P̄, ±0.05%) interest term, and the units of `_PREMIUM` are verified only from community scripts (unverified).
+  - To grade what was tested, use FUND-NEG = estimated 8-hour funding < 0 for the buy-side bit, and a 180-day rank for FUND-HI. A 90-day rank and a rank-≤ 30% buy-side bit are untested variants and must be counted as such.
   - Weight 0 until the gate.
   - **Confirmation:** the last completed hour.
 - **Required data:** A premium or funding symbol (exchange-specific; must exist on TradingView). `ignore_invalid_symbol = true`.
@@ -1083,12 +1120,12 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - **Useful when:** on BTC/ETH perps.
 - **Fails when:** on spot-only or other assets; when funding is flat.
 - **Validation experiment:** LIQ-E17.
-  - H: with funding rank ≤ 30%, buy-side is first more than calibrated geometry.
+  - H: with estimated funding < 0 (the tested condition; R10), buy-side is first more than calibrated geometry.
   - OOS on 2025-26 BTC/ETH perps (not in the original sample).
   - Pass: excess ≥ 3 pp with CI excluding 0 on both assets.
 - **Existing evidence:**
   - Negative funding: BSL first +5.2 ± 2.1 pp above calibrated geometry (BTC 1H 2019-09 to 2025-01, 7,444 decided races; the sign holds in both halves).
-  - After an SSL sweep with crowded longs, continuation +6.1 ± 2.5 pp.
+  - After an SSL sweep with crowded longs (180-day funding rank ≥ 70%), continuation +6.1 ± 2.5 pp; with rank < 30% it reverses more often (−5.2 ± 2.5); signs hold in both halves. These are several cells on one asset and one venue; the study grades the whole "moderate-weak".
   - COT is null [study:x1_positioning §0.5].
   - OI flush does not mark a pool as spent [study:x1_positioning §0.6].
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (off by default; crypto perps only; gated).
@@ -1124,7 +1161,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - Process A then re-ranks the remaining pools. After a buy-side sweep, the next destination is chosen by the same backbone, so a continuation or reversal target appears without any reversal assumption.
   - **Confirmation:** events at the classification bar; outcomes at their resolution bar. Prequential: frozen at issue, scored at resolution.
 - **Required data:** Sweep events (F19), the pool list, the HTF bias (R7).
-- **Pine v6 availability:** UDT `RaidRec`, capped at 96 open records, 11 cells × 3 accumulators (ICT-2 design). O(records) per bar. Feasible.
+- **Pine v6 availability:** UDT `RaidRec`, capped at 96 open records, 11 cells × 3 accumulators (ICT-2 design). O(records) per bar. Feasible. *R10 consistency fix:* the cell definition above is 6 classes × 3 HTF states = **18 cells** (144 with the 8-block session split), not ICT-2's 11. With the n_c ≥ 60 gate that needs at least 1,080 resolved events before every cell can earn a lift. Most cells will show "geometry g" for a long time on 1H charts, which is the honest default.
 - **Proxy limitations:** Continuation and reversal are price outcomes. They say nothing about intent.
 - **Useful when:** for the honest answer to "what usually happens after a raid on this chart", and for alerts with measured odds.
 - **Fails when:** a static reversal sign is hard-coded. v2's REJECT → −1 mapping is wrong-signed and costs D its accuracy [study:ict_liq §0.2, ICT-9].
@@ -1139,6 +1176,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
   - skeptic: race 0.497-0.510 after holds and rejects (5m/15m/1h).
   - Turtle Soup never reliably above geometry (−0.129 to +0.082 on 9 datasets) [study:bias_dol §2.3].
   - E3 H2 above (fails).
+  - E6 (pre-registered, placebo-matched): 0 of 42 subtype × TF × split tests show directional information; every subtype's continuation rate equals its race geometry [E6-prelim]. This is a third independent design supporting the zero static prior.
   - Osler 2005: cascade continuation for 15 min-2 h after round-number crossings, gone or reversed at 1-2 days [study:academic_sr §0.6].
 - **APEX recommendation:** **INCLUDE-CORE** as a separate process, with a zero static prior, learned and gated lifts, and outputs that never enter the Draw Score.
 - **Sources:** spec §4.8, §25; study ict_liq.final §0.2, §1.8, ICT-2, ICT-9; bias_dol.final §2.3; skeptic.final §0; academic_sr.final §0.6; x1_positioning.md §0.5; E3-prelim `h2_results.txt`; v2:L1441, 1535, 1580-1582, 1891-1898.
@@ -1154,7 +1192,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 | **Geometry / variance** | distance, ATR, blended unit, lvr, vol state, time of day, post-sweep burst, gamma regime (R4/R6), horizon | All describe the variance between now and the horizon | One forward-variance model V_H feeds S, the analytic prior, the race and d_max (F20, F21). No separate "volatility conditions" weight |
 | **Pool size / obviousness** | EQ, constituent count, tests, prominence, round proximity, "obvious" level, cost-basis proxies | All proxy for "more resting orders" | One ledger bit family. Zero default. Only EQ is a leading candidate (F05) |
 | **Importance / hierarchy** | source tier, HTF source, key level, 52-week, range edge, session tag | Higher-order levels are also *farther* (distance confound) and older (staleness confound) | Reason codes plus the γ = 2 preference. Bits are measured conditional on distance |
-| **Path** | nIn (stack), nOpp FVG, OB/supply barriers, weekly-scale levels in the path | All grow with distance and with the weekly-range unit [study:classic_levels §1.11] | Only nOpp has a prior. All others are bits with **scale-matched phantom controls** |
+| **Path** | nIn (stack), nOpp FVG, OB/supply barriers, weekly-scale levels in the path | All grow with distance and with the weekly-range unit [study:classic_levels §1.11] | nOpp has a prior only on crypto charts of 1H and above (R10, F23); elsewhere it is a separate path-resistance readout with zero default weight. All others are bits with **scale-matched phantom controls** |
 | **Direction / bias** | HTF alignment, structure bias, D, premium/discount, ICT daily bias, momentum, CGO | Mostly trend proxies with about zero side skill beyond geometry | Not in DOL.RANK. They enter side selection only through the gated side model in the Bias module |
 | **Post-sweep** | sweep class, depth, close location, displacement, MSS, volume context, funding | Describe one event | One REACT record per side per bar (D2). Never in the Draw Score (D6) |
 | **Same price region** | PDH + swing + session high + EQ + FVG edge within tol | Same print or same stops | One cluster (D3). Tags only |
@@ -1205,7 +1243,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 
 | Asset class | Specific issues | Handling |
 |---|---|---|
-| **Index, energy and metal futures** | Continuous-contract rolls create jumps. A file interleaving two contract months produced false sweeps and a −31.5 pp artefact in one study [study:ict_liq App. A]. The Globex day is 18:00-17:00 ET with a daily halt. Settlement differs from the last trade | T13c segment and roll detection (jump-and-back > 4 ATR). Optional settlement as close (`ticker.modify(…, settlement_as_close = on)` [study:classic_levels §0.8]). Exchange-day periods |
+| **Index, energy and metal futures** | Continuous-contract rolls create jumps. A file interleaving two contract months produced false sweeps and a −31.5 pp artefact in one study [study:ict_liq App. A]. The Globex day is 18:00-17:00 ET with a daily halt. Settlement differs from the last trade | T13c segment and roll detection (jump-and-back > 4 ATR). *R10:* E3's R10 found that a > 4 ATR screen misses contract interleaving with a smaller spread (YM/RTY 1h in Jun and Sep 2025; single YM/RTY minutes about 300 / 16 points off in Mar 2026). A finer screen caught them: an open jump > 1.5× median TR on 1h (> 3× on 1-minute), reversed within 3 bars [E3 Part E, R10.2 item 5]. Use that. Optional settlement as close (`ticker.modify(…, settlement_as_close = on)` [study:classic_levels §0.8]). Exchange-day periods |
 | **FX** | A decentralised market. The feed is one venue's quotes. Volume is tick volume. Day boundary 17:00 ET. Weekend gaps | Volume terms off by default. Gap guard. Tolerances in ATR, never pips |
 | **Equities and ETFs** | RTH vs ETH charts give different PDH. Overnight gaps. Splits and dividends shift history. Halts | Chart-session aware. Gap guard. Adjusted data (TradingView setting). Halts show as segment breaks |
 | **Crypto spot** | 24/7. The UTC day is a convention. Venue-specific wicks (a "sweep" on one exchange may not exist on another). Funding-time volatility spikes at 00/08/16 UTC [study:quant_pot §1.8] | No session pools by default. The clock learns the funding spikes. Labels say "on this feed" |
@@ -1222,8 +1260,10 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 
 **Statistical limits**
 - The best-supported liquidity effects are 2-5 pp. A per-chart ledger with 5,000 bars detects at 80% power only 3.9-6.7 pp at a fixed look, and 5.5-9.5 pp anytime-valid [study:skeptic §0.7]. So "no measured edge" usually means "not measurable", not "no edge".
-- Multiple testing: 16 or more ledger bits need gates (|z| ≥ 2, n ≥ 100, bounds) and a three-way verdict (SKEP-2).
-- E3 numbers in this document are preliminary.
+- Multiple testing: 16 or more ledger bits need gates (|z| ≥ 2, n ≥ 100, bounds) and a three-way verdict (SKEP-2). *R10:* |z| ≥ 2 per bit is not enough on its own. Under a global null, about 52% of charts would show at least one passing bit at a single look (F22), so the gate needs a correction across bits or an anytime-valid boundary.
+- E3 numbers in this document were preliminary when written. R10 (2026-11-30) checked them against the final, R10-verified E3. All match; the corrections (H4b is BTC-only; lvr is not confirmed on CME 1H; R3M medians) are marked "R10".
+- E6 numbers are preliminary (not red-teamed) [E6-prelim].
+- Pine resource budget (R10): any single loop is limited to 500 ms per bar, and the total execution time depends on the user's plan [docs writing_scripts/limitations.md]. The per-module "feasible" claims in §3 have not been profiled together.
 
 **Red-team cases to test (spec §21):**
 - repeated sweeps of the same price within a few bars (D1 lineage, no double count);
@@ -1281,8 +1321,8 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 | 5 | Destination and reaction as separate processes; REACT with a zero static prior and gated per-chart lifts; never in the Draw Score (F28) | DOL.REACT | INCLUDE-CORE |
 | 6 | Sweep taxonomy (UNC/GAP/WP/SR/BA/FB/CONT-REV) with learned depth p; labels, alerts and REACT cells only (F19) | LIQ.SWEEP | INCLUDE-CORE |
 | 7 | Sources: PD/PW/PM (F01), sessions with interval membership (F02), swings (F04), EQ/RH labels (F05), range tags (F06), historical refs (F07), FVG targets (F11), wick successors (F13), round-number geometry (F08) | LIQ.MAP | INCLUDE-CORE |
-| 8 | Candidate (shadow) ledger with feature bits; gates |z| ≥ 2, n ≥ 100, bounded lifts; three-way verdict | LEDGER | INCLUDE-CORE |
-| 9 | Opposing-FVG path cost −0.10 logit per zone (max 2), ledger-guarded (F23) | DOL.RANK | INCLUDE-CORE |
+| 8 | Candidate (shadow) ledger with feature bits; gates \|z\| ≥ 2, n ≥ 100, bounded lifts, plus a correction across bits (R10); three-way verdict | LEDGER | INCLUDE-CORE |
+| 9 | Opposing-FVG path resistance as a separate readout and ledger bit; −0.10 logit per zone (max 2) prior only on crypto ≥ 1H, zero elsewhere (F23; R10 change) | DOL.RANK | INCLUDE-CORE |
 | 10 | Post-sweep burst variance term, learned amplitude, applied to model and baseline (F20) | DOL.RANK / LEDGER | INCLUDE-CORE |
 | 11 | Age in trading time; expiry rules; STALE bit neutral until LIQ-E6 (F16) | LIQ.LIFE | INCLUDE-CORE |
 | 12 | Opening range (F03), internal pivots as targets (F09), OB targets (F12), funding crowding (F27) | LIQ.MAP / DOL.RANK | INCLUDE-OPTIONAL |
@@ -1298,11 +1338,13 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 2. **Staleness vs E3.** academic_sr finds stale pools reached 8-14 pp less. E3's log-age adds nothing, but its universe capped pool life. LIQ-E6 re-tests without the cap.
 3. **Is the reclaim's sign market-specific or noise?** E3 R3 is +1.2 pp on 1H and −1.0 pp on 5m. Per-market REACT learning answers it per chart.
 4. **Draw Score γ.** Is expected reach (γ = 1) what traders want as the default? It changes the visible target compared with v2 (the nearer pool often wins). A UX decision for the architect, informed by LIQ-E13.
-5. **E3 status.** E3 results here are preliminary and must be re-checked after R10's verification. Part B of `E3_dol_hypotheses.md` is still empty.
-6. **Pivot ties.** TradingView does not document `ta.pivothigh` tie semantics. R1 must implement an explicit tie rule.
+5. **E3 status.** E3 results here are preliminary and must be re-checked after R10's verification. Part B of `E3_dol_hypotheses.md` is still empty. *R10 (2026-11-30): resolved. Part B is complete and R10-verified; see the [E3-prelim] note at the top. E6 is now reported too (not yet red-teamed); its thresholds are adopted in F18/F19.*
+6. **Pivot ties.** TradingView does not document `ta.pivothigh` tie semantics. R1 must implement an explicit tie rule. *R10: smc_impl E12 found from two runtime re-implementations that the newest equal bar wins (moderate evidence). APEX's leftmost-wins rule is a deliberate departure and must be documented as one.*
 7. **Mark vs last price** on perps for liquidation-based reasoning. TradingView charts last price by default.
 8. **Weekly-scale unit.** Distance in prior-week-range units still predicts lower reach after the ATR match [study:classic_levels §0.2]. Should a weekly term join the unit (CL-7)?
 9. **Overhaul remap.** The live `indicators/dol_engine.pine` is being overhauled. All v2 line references here are to the frozen baseline and must be re-mapped.
+10. **(R10) OPP generality.** ict_liq supports the opposing-FVG cost on CME, but E3 does not (CME 1H +0.05, CI excludes −0.10). LIQ-E12 must decide whether the prior can extend beyond crypto ≥ 1H.
+11. **(R10) Staleness vs clock.** academic_sr's staleness deficits were not matched on hour of day; E6 shows hour-matching removes its only age effect. LIQ-E6 must match on hour of day.
 
 **Phase 6 experiment register** (pre-registration rules: chronological 60/40 split, purge and embargo, day-block bootstrap, Holm within family, BH across families, every variant counted)
 
@@ -1313,18 +1355,18 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 | LIQ-E3 | EQ clusters are reached more than singles | Trade-through ≤ 30/60 | Singles at matched d; S(d) | Edge and offset-logit lift, Holm | Lift > 0, Holm p < 0.05 OOS both TFs, ≥ 5/7 datasets |
 | LIQ-E4 | Wick successors are reached more than a burst-matched placebo | Trade-through ≤ 5 / ≤ 30 | Placebo created on sweep bars | Edge pp | 30-bar edge CI > 0 both TFs |
 | LIQ-E5 | Touch count changes break odds, per kind | Break ≤ 12 bars after the k-th touch | k = 1 | Logit coefficient, Holm | Significant, same sign IS/OOS both TFs |
-| LIQ-E6 | Stale pools are reached less | Trade-through ≤ 30 | S(d) at matched d and trend | Reach ratio | < 0.95, CI < 1 IS and OOS on ≥ 2/3 TFs |
+| LIQ-E6 | Stale pools are reached less | Trade-through ≤ 30 | S(d) at matched d, trend **and hour of day** (R10) | Reach ratio | < 0.95, CI < 1 IS and OOS on ≥ 2/3 TFs |
 | LIQ-E7 | Stack effect is heterogeneous | Trade-through ≤ 30 | S(d); phantom stacks | Random-effects meta, I² | Universal default only if I² < 25% and pooled CI excludes 0 |
-| LIQ-E8 | Lifecycle thresholds p, N, K, M, d50 are stable (= E6 §A.4) | As E6 | IS CI | Stability | OOS point inside IS CI |
-| LIQ-E9 | v2's per-pool `liqEvt` over-counts (= E6 §A.5) | Replay | D2 de-duplication | Over-count ratio, flips | Report only |
+| LIQ-E8 | Lifecycle thresholds p, N, K, M, d50 are stable (= E6 §A.4) | As E6 | IS CI | Stability | OOS point inside IS CI. *R10: E6 reported (prelim): N = 3 stable and universal; p per TF (1h OOS just outside the IS CI); K not identified by the pre-registered estimand; M = 11; d50(H) universal* |
+| LIQ-E9 | v2's per-pool `liqEvt` over-counts (= E6 §A.5) | Replay | D2 de-duplication | Over-count ratio, flips | Report only. *R10: E6 reported (prelim): 1.15 / 1.10 / 1.10× raw over-count; sign flips on about 25% of raid bars* |
 | LIQ-E10 | Confirmed sweep-and-reclaim improves reversal (= E3 H2) | REV vs CONT ≤ 60 | RaceSurface; W class; placebo | Edge pp | E3 pre-registered rule |
 | LIQ-E11 | Burst term improves near-term touch probability | Touch ≤ 10 after a sweep | Model without the term | ΔLL, block CI | ≥ 4/6 datasets positive, none worse by > 1% |
-| LIQ-E12 | Opposing FVGs lower reach beyond distance (phantom-controlled) | Trade-through ≤ 30/60 | BASE + momentum + stack + touched + phantom | Logit coefficient; ΔBrier | Coefficient < 0 IS and OOS both TFs; phantom ≈ 0 |
+| LIQ-E12 | Opposing FVGs lower reach beyond distance (phantom-controlled) | Trade-through ≤ 30/60 | BASE + momentum + stack + touched + phantom | Logit coefficient; ΔBrier | Coefficient < 0 IS and OOS both TFs; phantom ≈ 0. *R10: report CME and crypto separately, with week-clustered SEs* |
 | LIQ-E13 | The Draw Score selector beats strong baselines | Hit ≤ H; ATR delivered; edge | NEAREST, GEO, MAX-ER, v2 score, RUNNER-UP | League table, paired bootstrap | ATR delivered > v2 (CI), edge ≥ NEAREST − 1 pp on ≥ 4/6 |
 | LIQ-E14 | The zero-drift σ_eff race is calibrated for side selection | Buy-side vs sell-side finalist first ≤ H | b/(a+b); drift race | Brier, slope | Slope in [0.9, 1.1]; Brier ≤ b/(a+b) on ≥ 5/7 |
 | LIQ-E15 | The universal reach curve transfers to unseen instruments and TFs | Trade-through ≤ 60 | Instrument's own surface | Brier diff, CITL | Diff CI ∋ 0 or favours the prior; abs(CITL) ≤ 0.03 |
 | LIQ-E16 | Per-chart REACT lifts improve continuation odds | CONT vs REV ≤ 60 | Geometry g | Prequential ΔLL | ≥ 6/8 non-negative, none worse by > 0.5% |
-| LIQ-E17 | Funding crowding tilts the first side (OOS 2025-26) | Buy-side first | Calibrated geometry | Excess pp | ≥ 3 pp, CI > 0 on BTC and ETH |
+| LIQ-E17 | Funding crowding tilts the first side (OOS 2025-26) | Buy-side first, given estimated funding < 0 (R10: the tested condition) | Calibrated geometry | Excess pp | ≥ 3 pp, CI > 0 on BTC and ETH |
 | LIQ-E18 | Sweep wicks stop short of rounds; tolerance sensitivity (18b) | Wick crosses R; cluster stats | Shifted-grid placebo; k_A grid | pp; ranking stability | ≤ −2 pp both TFs; reach invariant ±1 pp |
 | LIQ-E19 | 52-week breaks raise next-5-day range | Realised range | Matched non-break days | Ratio | ≥ 1.10, CI excludes 1 |
 
@@ -1337,7 +1379,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - Frozen baseline `scratchpad/brief/baseline_v2.pine` (lines cited above).
 - `apex/legacy/liquidity-flow-pro.pine` (`f_addLevel` bounded cluster; sweep/taken/test commit).
 - `apex/research/WORKSPACE_INSPECTION.md` §3 (preserve, rework and drop tables).
-- Pre-registrations `apex/research/experiments/E3_dol_hypotheses.md` and `E6_sweep_lifecycle.md` (Part A only; no results yet).
+- Pre-registrations `apex/research/experiments/E3_dol_hypotheses.md` and `E6_sweep_lifecycle.md` (Part A only; no results yet). *R10 (2026-11-30) also opened: E3 Part B-F and its R10 section; `E3_dol_hypotheses/out/models_results_{1h,5m}.txt`, `h1_results.txt`, `h2_results.txt`, `out/r10/r10_coefs.txt`; E6 Summary, B.3, B.5, B.6, Part D-E.*
 - E3 output files: `h1_results.txt`, `h2_results.txt`, `models_log_1h.txt`, `models_log_5m.txt`, `transfer_results.txt`, `transfer.py` (preliminary).
 - Pine v6 docs mirrors: `jabez4jc_pinescriptv6/concepts/sessions.md` (`time()` returns the bar's opening time, or `na` outside the session); `concepts/time.md` and `reference/time.md` (`bars_back` −1…−500 gives expected future bar times; `time_close`); `reference/ta.md` (`ta.pivothigh`, with no tie rule stated); `reference/session.md` (`session.isfirstbar_regular`); `reference/timeframe.md` (`timeframe.change`).
 
@@ -1355,7 +1397,7 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - Garzarelli, F. et al. (2014). *Sci. Rep.* 4:4487. Chung, K. & Bellotti, A. (2021), arXiv 2101.07410. Via academic_sr.
 - Broadie, Glasserman & Kou (1997). *Math. Finance* 7(4). Perelló et al. (2011), arXiv 1107.1174. Via quant_pot.
 - George, T. & Hwang, C.-Y. (2004). *J. Finance* 59(5). Driessen, Lin & Van Hemert (2013). *Rev. Finance* 17(1). Via classic_levels and academic_sr.
-- Bhattacharya, Holden & Jacobsen (2012). *Mgmt Sci.* Urquhart (2017). *Econ. Letters*. Via classic_levels and x1_behavioral.
+- Bhattacharya, Holden & Jacobsen (2012). *Mgmt Sci.* 58(2), via academic_sr (R10 attribution fix). Urquhart (2017). *Econ. Letters*, via classic_levels.
 - Gao, Han, Li & Zhou (2018). *JFE* 129(2). Via bias_dol and quant_pot.
 - Hansen, Kim & Kimbrough (2024). *J. Fin. Econometrics* 22(1). Via quant_pot.
 - Mok, Lam & Li (2000); Copeland, Lam & Jones (2004). Via session_stats.
@@ -1364,3 +1406,158 @@ Role: R2 · Liquidity engineering and DOL. Spec coverage: §4 in full (4.1-4.8),
 - UK FCA final notices on FX stop-loss triggering (Nov 2014; Barclays May 2015). Via orderflow_micro.
 - Preprints with capped grades: Mahadzva (SSRN 7430998), weak; Tangirala (SSRN 7483658), moderate null; Barot (SSRN 7148099, 7359378); Taylor (arXiv 2610.35887); Mesfin (arXiv 2605.04004). Via ict_liq, skeptic, bias_dol and session_stats.
 - **Unverified** (nobody in the project opened them): A's "8.7% of all orders at 00" (Osler); the tradingwyckoff CRT percentages; the "4,200-variant CRT backtest"; vendor pages (edgeful, Backtrex, Quantzee, Nordman). None of these is used for any APEX decision.
+
+---
+
+## Red-team review (R10)
+
+- **Reviewer:** R10, independent red team and quality assurance. R10 did not write this document.
+- **Date:** 2026-11-30.
+- **Verdict:** **PASS WITH FIXES.** The document is thorough, well structured and honest in tone. Nothing in it is fabricated: every study number R10 traced was found as quoted. The defects are of five kinds:
+  - claims overtaken by later results: E3 is now final and R10-verified, and E6 has reported;
+  - one design default built on a pooled coefficient that turned out to be BTC-only;
+  - several overstated evidence grades;
+  - one mis-derived constant;
+  - a few Pine and edge-case gaps.
+
+  All are fixed in place and marked "R10". The author's structure, feature numbering and 13-field format are unchanged.
+
+### R10.1 What was checked, and how
+- **Completeness.**
+  - A script check confirms that all 28 features carry all 13 fields: the 10 spec §1.2 Phase-3 fields, plus classification, existing evidence and recommendation.
+  - Spec §4.1-4.8 is covered item by item:
+    - §4.1/4.2 sources → F01-F08;
+    - §4.3 → F09-F12;
+    - §4.4 → F14-F16 and the attribute table;
+    - §4.5 → F18;
+    - §4.6 → F19-F20;
+    - §4.7 → the F22 factor table;
+    - §4.8 → F28.
+  - The §25 directives (neutral when weak; scores ≠ probabilities; no institutional claims) are respected.
+  - APEX ∞ §7, which CLAUDE.md names as the governing extension, was cross-checked as well (R10.4).
+- **Fact-check.** About 150 numeric or factual claims were traced to source:
+  - study reports: ict_liq, orderflow_micro, session_stats, quant_pot, quant_regime, calib_ml, bias_dol, academic_sr, classic_levels, ict_pd, price_action, ict_time, smc_impl, skeptic, x1_positioning, x1_behavioral;
+  - E3 Part B, its R10 section and its `out/` files (`models_results_{1h,5m}.txt`, `h1_results.txt`, `h2_results.txt`, `out/r10/r10_coefs.txt`);
+  - E6 (Summary, B.3, B.5, B.6, Part D-E);
+  - 20 cited lines of `baseline_v2.pine`;
+  - `apex/legacy/liquidity-flow-pro.pine` `f_addLevel`;
+  - spec quotes;
+  - the Pine docs mirror.
+- **Maths.** R10 recomputed the following in `scratchpad/r10_liq03/checks.py`; all values are in the text.
+  - Expected-reach maximiser: z* = 0.7518, PoT 0.452 (γ = 1); z* = 1.19, PoT 0.234 (γ = 2). The author's "z ≈ 0.75, PoT ≈ 45%" is confirmed.
+  - E3 compact curve at d = 0.5 / 1 / 2 / 4 ATR: 0.889 / 0.817 / 0.660 / 0.397 on 1H, matching E3 B.7.
+  - OPP prior: −0.10 logit = −2.46 pp at p 0.45 (confirmed).
+  - d_max fallback: 12.01 ATR at H = 60 (confirmed).
+  - The T5 analytic approach band and the F20 burst amplitude were both **wrong** (corrected; see R10.2).
+  - A Draw Score worked example (DS 75.2).
+  - v2 `f_raceH`, ported to Python and checked against a 20,000-path Monte Carlo (0.6625 vs 0.652; the gap is discrete-monitoring bias).
+  - The false-pass rate of 16 ledger bits under a global null (0.52).
+  - Units are price throughout the tolerance, the race and the analytic prior. The driftless race with σ_eff = √(V_H/H) is exact under a deterministic variance path.
+- **Pine feasibility** (docs mirror):
+  - confirmed: `time(…, bars_back = −1…−500)`, `timeframe.change("3M"/"12M")`, UDT fields holding arrays (objects.md), `request.security_lower_tf` (up to 200,000 intrabars), 40 / 64 unique requests, 500 ms per loop per bar;
+  - not stated in the docs: how future bar times treat weekends and halts; whether a daily request reaches back before the first chart bar; what `math.max` returns for `na`. These are marked unverified in the text.
+
+### R10.2 Changes made (all marked "R10" in the text)
+
+| # | Where | Change | Reason / evidence |
+|---|---|---|---|
+| 1 | Provenance table | Added the [E3-R10] and [E6-prelim] markers; noted that every quoted E3 number matches the final Part B | E3 is complete and R10-verified (2026-11-28); E6 reported 2026-11-30, not red-teamed |
+| 2 | Headline 1; F21 evidence | Caveat: pooled 1H rows are 76-78% BTC; the lvr gain is not confirmed OOS on CME 1H (+16.3e-4 [−33.9, +57.2]) | E3 R10.2 items 2-3 |
+| 3 | Headline 4; design consequence; §2 row 23; F22 step 2 and factor table; F23; §4 path family; §7.2 rank 9; Q10; LIQ-E12 | **Opposing-FVG prior no longer universal.** −0.10 logit/zone only on crypto ≥ 1H; elsewhere 0, with OPP×n as a separate path-resistance readout. Grade moderate → weak-moderate, conflicting | E3 R10: the pooled 1H coefficient is BTC-only. CME 1H is +0.053 (p 0.36; CI [−0.06, +0.16] excludes −0.10); 5m is −0.028 (p 0.32); no OOS skill. E3 Part D recommends exactly this default. APEX ∞ §7.6 requires path resistance separate from attractiveness |
+| 4 | §2 row 8; F04 | Stop-placement mechanism E/strong → A (indirect)/moderate | orderflow_micro §0.1 corrected ict_liq's "strong": there is no direct measurement of stops beyond swing extremes |
+| 5 | §2 row 25; F13 | Fresh wick: A/moderate → D concept + A (burst only); the raw 60.8% re-take is mostly geometry | orderflow_micro §1.7: +4.3 pp at 3 bars, ≈ 0 at 30 bars |
+| 6 | §2 row 28; F16; LIQ-E6; Q11 | Staleness moderate → weak, conflicting; LIQ-E6 must match on hour of day; optional staleness priors stay off | E6 B.6: no age effect once the baseline is hour-matched; the 15m hit was clock composition |
+| 7 | §2 rows 34-35, 42 | Added E6 placebo nulls; split the clock grade by TF (strong on 5m/15m, weak on 1H) | E6 B.3; E3 H6 (1H session +0.05%) |
+| 8 | F02 | Confirmation-bar wording fixed. Overlap membership is still wrong on 35% of 1H days (by 6-7% of the day range); exact bounds need 30m intrabars, otherwise the pool is flagged approximate | ict_time E19, TIME-1(a)/(b) |
+| 9 | F04; Q6 | Native `ta.pivothigh` tie behaviour noted (the newest equal bar wins, smc_impl E12); APEX's leftmost-wins rule is a documented departure | smc_impl §0.5 |
+| 10 | F05 | Era test: n 85 → 63, z −1.5 (not significant) | x1_behavioral table |
+| 11 | F07 | `na` guard for the 252-day request; history reach marked unverified | Edge case (insufficient history) |
+| 12 | F11 | The +7.0 pp "low-quality FVG" figure is one dataset (others −0.3 to −3.3) | ict_pd §0.2 table |
+| 13 | F12 | Nordman vendor figure marked unverified | §9's own unverified list |
+| 14 | F14 | Stop-band δ (REJECT median, prior 0.25) decoupled from F19's p; `na` guards; the Ã variant is untested; E6 merge share 40/39/23% | E6 B.3, Part D; ict_liq §1.8 |
+| 15 | F18 defaults | **K 2 → 3, M 5 → 11, p 0.25 → 0.33** (E6). Logic defect fixed: with K = 2 < N = 3, SR_2 was unreachable and +2 reclaims became FB. H_a = 3 kept, with E6's d50(3) | E6 B.3, Part D.1 |
+| 16 | F18 T5 | Analytic fallback 2Φ(−dκ/√3) puts the 0.5 point at 0.78 ATR vs E6's measured 0.60-0.64 → replaced with 0.33·H^0.57 | E6 T7 (√H rejected, β 0.55-0.58); R10 recompute |
+| 17 | F18 T2 | Edge case: a PD/PW/PM level whose confirmation bar trades through P is born and swept on the same close (it was undefined) | Transition-table completeness |
+| 18 | F18 evidence | E6 class shares; LIQ-E9 answered (1.15/1.10/1.10× over-count, about 25% sign flips); 0/42; APEX ∞ 14-state mapping | E6 Summary, B.7, Part D |
+| 19 | F19 | p prior 0.33; "−0.5 continuation lean" was ICT-9's `liqEvt` event weight, not a logit → λ = −0.10 (F28); R3M medians IS (1.25/3.19) → OOS (1.28/3.30); E6 evidence | ict_liq ICT-9 spec; E3 `h2_results.txt` lines 23 vs 62 |
+| 20 | F20 | **Burst b prior 0.40 → 0.60.** With decay τ_b = 5 the 3-bar mean multiplier is 1 + 0.679·b; matching the measured 3-bar variance 1.32-1.51 needs b = 0.48-0.75. b = 0.60 reproduces range ratios 1.19 / 1.11 / 1.04 at 3 / 10 / 30 bars | orderflow_micro §1.9; R10 recompute |
+| 21 | F21 | Future-bar-time claim softened (unverified). Warm-up curve limits: ATR14 units, H = 60 only, ranking transfers but level does not (1H CITL −0.066 to −0.105), never a probability label. Era drift; √H misfit | Docs time.md; E3 B.7, B.6; E6 T7 |
+| 22 | F22 | Worked DS example; γ = 0 makes DS ≈ 100·p̃ (must still read "Draw Score"); DS = `na` when the surface is empty; multiple-testing arithmetic; plan-dependent Pine budget; race check | R10 recompute; docs limitations.md; skeptic |
+| 23 | F25 | The classic_levels confluence figures are H = 24/8 on 1h bars only; weekly-scale placebos are also negative | classic_levels B6 |
+| 24 | F27; LIQ-E17 | The tested funding definition (sign of settled 8h funding; 180-day rank) differs from the proposed premium-index proxy and 90-day rank; the bits and the hypothesis are aligned to what was tested; `_PREMIUM` units unverified | x1_positioning T3, X1P-3 |
+| 25 | F28 | RaidRec cells 11 → 18 (6 classes × 3 HTF); ≥ 1,080 events needed before every cell can earn a lift; E6 added as a third null | Internal consistency; E6 |
+| 26 | §6 | Roll screen per E3 R10 (open jump > 1.5× median TR, reversed within 3 bars); multiple-testing note; E3/E6 status; Pine budget | E3 Part E, R10.2 item 5 |
+| 27 | §7.2 rank 8 | An unescaped \|z\| broke the table (7 columns in a 5-column table); escaped, and a cross-bit correction added | Markdown check |
+| 28 | §8 | Q5 resolved, Q6 updated, Q10-Q11 added; LIQ-E6/E8/E9/E12/E17 rows updated | Above |
+| 29 | §9 | Sources R10 opened added; Bhattacharya et al. attributed to academic_sr, not classic_levels or x1_behavioral | academic_sr S9 |
+
+### R10.3 Claims confirmed as written (sample)
+- ict_liq:
+  - B1 +0.1 ± 0.4 pp (n 52,762) and +0.8 ± 0.6 (n 30,887);
+  - EQ table;
+  - prominence −1.4 vs +1.7;
+  - IRL table +1.7 / −2.6;
+  - premium/discount +1.7 / +5.1;
+  - nIn table;
+  - opposing FVG −2.8 ± 0.8 (n 4,757), 11 of 12 datasets;
+  - REJECT +1.5 ± 0.7 (n 5,899);
+  - race +1.1 ± 0.5 (n 12,550);
+  - market signs NQ +4.9 / GC +6.1 / ES −4.6.
+- E3:
+  - H1a, H1b and H1c (n 4,446 / 2,952);
+  - H2 table;
+  - H3 ΔBrier;
+  - H4a/b coefficients;
+  - H5 break rates;
+  - H6 BSS (−0.093% to +0.075% on 1H; 5m session +2.62%);
+  - B.7 coefficients.
+- Other studies:
+  - quant_pot: 3.66% drift, 1.79%, slopes 1.00 / 0.69, ratio 1.99-2.02, 4.67×;
+  - skeptic: κ 1.39-1.54; MDE 3.9-6.7 / 5.5-9.5 pp;
+  - session_stats: 64% → 19%, σ_day ≈ ADR/1.55, 79-91%;
+  - calib_ml §B(b) table;
+  - bias_dol: 67-75% and 3.8-8.3 pp;
+  - x1_positioning: +5.2 ± 2.1 (n 7,444).
+- Pine and code:
+  - the cited v2 lines (strict trade-through, density, inner ×0.70, `potMu`, `liqEvt`, the same-print rule, the bar-path rule, `f_raceH`, `f_potModel`, `f_potBase`);
+  - the LFP bounded span 2·tol;
+  - spec §5 quotes.
+
+### R10.4 Completeness against APEX ∞ §7 (governing extension per CLAUDE.md)
+This document was written against APEX ULTIMATE §4. Against APEX ∞ §7 it still lacks:
+- **§7.1:** current-day and current-week *developing* high/low as candidates. Here they are S1, display-only and never ranked: defensible, but the choice must be stated in the architecture.
+- **§7.1:** a configurable custom session. F02 has fixed windows plus `input.session`; say explicitly that a user window is allowed.
+- **§7.2 and §7.7:** per-candidate fields:
+  - "number of independent formations";
+  - "invalidation condition";
+  - "expected time horizon";
+  - "competing destination";
+  - "feature reliability".
+
+  Constituents, F21's ETA and the NEXT race cover most of them, but they are not listed as candidate outputs.
+- **§7.3:** clustering-stability tests as volatility changes. LIQ-E18b covers the tolerance grid but not the volatility regimes.
+- **§7.4:** the 14 named states. A mapping is now given in F18; the architect must choose one list.
+- **§7.6:** obstacles beyond FVGs, OBs and the stack: VWAP zones, volume nodes, session boundaries, volatility exhaustion. Not covered here. The architect must assign them to a module (R4 volume and R6 volatility are the likely owners).
+
+### R10.5 Residual concerns (not fixed here)
+1. **E6 is not red-teamed.** K = 3, M = 11, p = 0.33 and d50(H) are adopted from a file that was still being written minutes before R10 read it. Re-check after E6's red team.
+2. **The OPP default change is a design decision.** It follows E3's R10 recommendation and spec §25, but the ict_liq-vs-E3 conflict on CME is unresolved. The architect should confirm it, and LIQ-E12 decides it.
+3. **Three evidence conflicts remain open:**
+   - EQ: ict_liq null vs calib_ml +0.29 logit (LIQ-E3);
+   - staleness: academic_sr vs E3 and E6 (LIQ-E6, now hour-matched);
+   - the sign of the reclaim effect by TF (REACT).
+4. **The evidence base is thin where it matters most.**
+   - 1H results are 76-78% BTC.
+   - CME 1H covers about 13 months and CME 5m about 3 months.
+   - The universal curve's level is off by 5-10 pp on CME 1H, so it serves only as a ranking prior with an online intercept.
+5. **Per-chart ledger multiplicity.** The gate as specified (|z| ≥ 2 per bit) would show a spurious "earned" bit on about half of null charts. The corrected gate (anytime-valid or BH across bits) is referenced but not specified in this document.
+6. **Pine budget and platform facts are unverified:**
+   - the summed per-bar cost (pools × zones, the race series, H future-time calls, REACT records) has not been profiled;
+   - the behaviour of future `time()` across weekends and halts;
+   - daily-request history before the first chart bar;
+   - `_PREMIUM` units;
+   - each 30m intrabar request for exact sessions uses one more request.
+7. **The analytic prior is misspecified at short horizons** (√H rejected). It should only ever be a fallback or a cap.
+8. **b = 0.60** assumes Brownian range-to-variance scaling. It remains a prior to be learned per chart (LIQ-E11).
+9. **v2 line references** point to the frozen baseline. The live file is being overhauled (Q9).
+10. **R10 did not re-run the study replications.** It traced numbers to their reports and E3 outputs and recomputed the formulas. Where a report itself flags its source as unverified (vendor pages, snippet-level sources), that status is carried through.

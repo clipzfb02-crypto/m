@@ -3,7 +3,9 @@
 APEX ∞ knowledge base, folder 17. Role: R5 econometrician / time-series analyst. Key: `K1_econometrics_ts`.
 Governing spec: `dev-notes/brief/APEX_INFINITY_SPEC.md`, Part V §8.7 and Part VII (§13 regimes, §13.2 transitions, §14 sessions).
 Companion document: `16_ECONOMETRICS/ECONOMETRICS.md` (regression, diagnostics, HAC, regularisation, forecast-evaluation tests).
-Written 2026-11-28. Every number in this document marked **[K1-Tn]** was computed in this session by the code in
+Written 2026-11-28; completed 2026-11-30 (resumed attempt: the unit-root, ACF, in-sample GARCH and simulation blocks were
+re-run to completion, every number already in the draft was re-checked against the saved outputs, and two labelled post-hoc
+checks, T3d and T3e, were added). Every number marked **[K1-Tn]** was computed by the code in
 `apex/validation/python/kb/K1_econometrics_ts/` (outputs in its `out/` folder). The predictions were pre-registered in
 `PREREG.md` (SHA-256 `d298efd3…1e8e`, written 06:17 UTC before any result). Numbers marked **[atlas]** come from
 `apex/MARKET_KNOWLEDGE_BASE/09_volatility.md` or `11_statistical_mathematics.md`; **[E1]** from
@@ -18,11 +20,11 @@ NQ, ES, YM, RTY, CL, GC 5-minute 2026-01 → 2026-04 built from 1-minute bars; G
 
 | # | Question | Answer from the data | Evidence |
 |---|---|---|---|
-| 1 | Are prices stationary? | ⟦PENDING:T1summary⟧ | [K1-T1] |
-| 2 | Do returns have linear memory a chart could exploit? | No. Lag-1 ACF of returns is within ±0.045 on all 12 intraday series; once the standard error is made robust to volatility clustering, 0-1 of the first 20 lags is significant per CME series and 3 on BTC 1h (ρ₁ = −0.036, robust Q*(20) p = 0.006); AR(p)/ARMA(1,1) out-of-sample R² is negative (−1.5% to 0.0%) on every series. | [K1-T2] |
-| 3 | Does volatility cluster? | Yes, strongly. ACF of \|r\| at lag 1 is 0.20-0.28 (1h) ⟦PENDING:T2abs5m⟧, robustly significant at every lag 1-10 on every series, still 0.07-0.20 at lag 20. | [K1-T2] |
-| 4 | Does the standard Ljung-Box test tell the truth on returns? | No. Under volatility clustering it over-rejects: on 1h CME, Ljung-Box Q(20) "finds" autocorrelation in 5/5 series, the robust portmanteau in 0/5. Simulated GARCH with zero linear autocorrelation: ⟦PENDING:T0lb⟧. | [K1-T2, T0] |
-| 5 | What does GARCH(1,1) look like on intraday futures? | On raw 1h CME returns it sits on the integrated boundary (α ≈ 0.33-0.41, β ≈ 0.59-0.67, α + β = 1.000) with Student-t ν ≈ 2.9. That is a misspecification signature of the deterministic intraday volatility pattern, reproduced in simulation ⟦PENDING:T0season⟧. | [K1-T3, T0] |
+| 1 | Are prices stationary? | No. Log price shows the unit-root pattern (ADF does not reject, KPSS rejects) on 12/12 intraday series; log returns are stationary by ADF, PP and KPSS on 12/12. \|r\| and log daily RV revert (ADF rejects 12/12 and 6/6), yet KPSS still rejects \|r\| on 11/12, the both-reject signature of long memory or level shifts. On 5 of 24 half-samples ADF "rejects" a unit root in log price (p 0.014-0.034): on a few thousand bars a trending or V-shaped path fools the test. | [K1-T1] |
+| 2 | Do returns have linear memory a chart could exploit? | No. Lag-1 ACF of returns is within ±0.042 on all 12 intraday series; once the standard error is made robust to volatility clustering, 0-1 of the first 20 lags is significant per CME series and 3 on BTC 1h (ρ₁ = −0.036, robust Q*(20) p = 0.006); AR(p)/ARMA(1,1) out-of-sample R² is negative (−1.5 % to −0.01 %) on every series, significantly worse than zero on 6 of 12 for AR(p). | [K1-T2] |
+| 3 | Does volatility cluster? | Yes, strongly. ACF of \|r\| at lag 1 is 0.20-0.31 (1h) and 0.25-0.35 (5m), robustly significant at every lag 1-10 on 12/12 series, still 0.12-0.22 at lag 20. | [K1-T2] |
+| 4 | Does the standard Ljung-Box test tell the truth on returns? | No. Under volatility clustering it over-rejects: on 1h CME, Ljung-Box Q(20) "finds" autocorrelation in 5/5 series, the robust portmanteau in 0/5. Simulated GARCH with zero linear autocorrelation: Ljung-Box(20) rejects on 90.7 % of paths at nominal 5 %, the robust Q* on 4.3 %. | [K1-T2, T0] |
+| 5 | What does GARCH(1,1) look like on intraday futures? | It sits on the integrated boundary (α + β = 1.000) on all six raw 1h sets (CME α = 0.33-0.53, β = 0.47-0.67; BTC α = 0.08, β = 0.92; Student-t ν ≈ 2.8-3.3) and on all six raw 5m sets. The intraday clock explains the *large α*, not the unit persistence: dividing it out cuts 1h CME α 4.6-7.4× (to 0.04-0.10) but leaves α + β ≥ 0.996, and in simulation an ignored clock *lowers* fitted persistence (0.95 → 0.77). BTC fitted one year at a time is still at 0.999-1.000. A long-memory FIGARCH fits better on 6/6 deseasonalised 1h series (d = 0.31-0.54): a single exponential decay has to set φ ≈ 1 to carry slowly decaying volatility memory (post-hoc T3d/T3e, L4 interpretation). | [K1-T3, T3d, T3e, T0] |
 | 6 | Which volatility forecast wins out of sample? | Forms that divide out the intraday clock. At H = 1 the best clock model beats the best non-clock model by ΔQLIKE −0.12 to −0.31 on all five CME 1h series (DM t vs rolling-50 −5.7 to −10.9 on the four index futures) and on 5/6 CME 5m series; the gain fades by 1h H = 30. Without a clock, calibrated ATR14 is the best single forecast; raw-return GARCH(1,1) is not (integrated fits; the worst forecast at 1h H = 30). Post-hoc (T3c): the atlas-09 fast/slow GK+gap × clock unit beats calibrated ATR14 in 34/36 OOS cells (19 significant, none significantly worse) and is best of seven forms in 24/36; ATR14·ATR100 wins 4 cells (5m YM/RTY, H = 12-30). | [K1-T3, T3b, T3c] |
 | 7 | Does the baseline engine's volatility unit (rolling 50-bar SD of price changes) hold up? | Poorly: below the median of the 8-10 tested forecasts at H = 1 on all six 1h sets, never the best anywhere, mid-pack at H = 6-30. Replace it (§5 J). | [K1-T3] |
 | 8 | Does a Kalman local-linear-trend slope estimate trend better than a rolling regression slope? | As an estimator, yes: on synthetic local-linear-trend data the Kalman filter (= steady-state Holt) is the best causal slope estimator; the best rolling-OLS window is 12-17 % worse. As a forecaster, neither works: on real data MLE puts the slope-innovation variance at zero on 12/12 series, no trend estimator beats the random walk at H = 1, 12 or 60 (0/12), rolling-OLS slopes are 15-372 % worse (median, by window and horizon), and the baseline drift potMu is worse than zero at H = 60 on 12/12. | [K1-T4] |
@@ -95,10 +97,16 @@ heteroskedastic sense.
 - **Joint reading:** ADF reject + KPSS accept → stationary; ADF accept + KPSS reject → unit root; both reject → long
   memory, breaks, or heteroskedasticity; neither → low power.
 - **Spurious regression** [K1-T1b]: OLS of one independent Gaussian random walk on another (n = 1,000, 2,000 sims)
-  gives |t| > 1.96 in ⟦PENDING:T1b_lv⟧ of cases (median R² ⟦PENDING:T1b_r2⟧, median Durbin-Watson ⟦PENDING:T1b_dw⟧);
-  in first differences the rate is ⟦PENDING:T1b_d⟧ (the nominal 5%). Newey-West HAC(12) SEs do not repair it
-  (⟦PENDING:T1b_hac⟧ rejection) because the problem is non-stationarity, not mis-measured variance.
-- **Power** [K1-T0]: ⟦PENDING:T0adf⟧
+  gives |t| > 1.96 in **92.6 %** of cases (median |t| 13.7, median R² 0.158, median Durbin-Watson 0.015);
+  in first differences the rate is 5.0 % (the nominal 5 %). Newey-West HAC(12) SEs do not repair it
+  (75.8 % rejection over 500 simulations) because the problem is non-stationarity, not mis-measured variance.
+- **Size and power** [K1-T0 item 4; 300 simulations, 100 for ADF at n = 6,000]: ADF (constant, AIC lag choice, 5 %) has
+  the right size on a random walk (5.0 % at n = 1,000 and at n = 6,000) but little power against slow mean reversion:
+  against AR(1) φ = 0.999 (half-life 693 bars) it rejects in 5.7 % (n = 1,000) and 12 % (n = 6,000) of samples; against
+  φ = 0.99 (half-life 69 bars) in 32 % (n = 1,000) and 100 % (n = 6,000). KPSS (level, 5 %) rejects 4.7 % / 6.7 % of iid
+  samples and 6.5 % / 4.0 % of stationary GARCH(0.08, 0.90, t₅) samples, and 98 % / 99.5 % of random walks (n = 1,000 /
+  6,000). Consequence: on a chart-length window (≤ 1,000 bars) a random walk and a process with a 700-bar half-life are
+  indistinguishable, so "is this market mean-reverting?" cannot be answered by a unit-root test on the chart.
 
 ### E. Data
 Close prices only (L1). Log transform first so the unit is a percentage, comparable across instruments and price levels.
@@ -113,7 +121,52 @@ Close prices only (L1). Log transform first so the unit is a percentage, compara
   from raw price levels.
 
 ### G. Reliability — results [K1-T1]
-⟦PENDING:T1table⟧
+Full samples; 5 % level; ADF with AIC lag choice; KPSS with automatic Bartlett bandwidth (statsmodels reports p only
+inside [0.01, 0.10], shown as ≤ 0.01 / ≥ 0.10); PP from `arch`. "ct" = constant and trend, "c" = constant. Output
+`out/t1_unitroot.txt`, `out/t1_unitroot.csv` (also both halves of every series), tables by `t1_tables.py`.
+
+| Series | n | log price: ADF-ct p | KPSS-ct p | KPSS-c p | PP-ct p | returns: ADF p | PP p | KPSS p | \|r\|: ADF p | KPSS p |
+|---|---|---|---|---|---|---|---|---|---|---|
+| NQ 1h | 6,270 | 0.67 | ≤ 0.01 | ≤ 0.01 | 0.54 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| ES 1h | 6,269 | 0.67 | ≤ 0.01 | ≤ 0.01 | 0.46 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| YM 1h | 6,269 | 0.30 | ≤ 0.01 | ≤ 0.01 | 0.17 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| RTY 1h | 6,269 | 0.24 | ≤ 0.01 | ≤ 0.01 | 0.13 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| CL 1h | 4,519 | 0.87 | ≤ 0.01 | ≤ 0.01 | 0.83 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| BTC 1h | 79,056 | 0.65 | ≤ 0.01 | ≤ 0.01 | 0.64 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| NQ 5m | 16,786 | 0.89 | ≤ 0.01 | ≤ 0.01 | 0.89 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | 0.093 |
+| ES 5m | 16,785 | 0.87 | ≤ 0.01 | ≤ 0.01 | 0.87 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| YM 5m | 16,783 | 0.75 | ≤ 0.01 | ≤ 0.01 | 0.73 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| RTY 5m | 16,773 | 0.55 | ≤ 0.01 | ≤ 0.01 | 0.61 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| CL 5m | 16,612 | 0.47 | ≤ 0.01 | ≤ 0.01 | 0.44 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+| GC 5m | 13,891 | 0.35 | ≤ 0.01 | ≤ 0.01 | 0.36 | < 0.001 | < 0.001 | ≥ 0.10 | < 0.001 | ≤ 0.01 |
+
+Log daily realised variance (sum of squared 1h returns per CME day 18:00-17:00 New York, BTC UTC day; partial days dropped):
+
+| Series | days | log daily RV: ADF stat | ADF p | KPSS p | PP p | ADF p half 1 / half 2 |
+|---|---|---|---|---|---|---|
+| NQ | 274 | -4.96 | < 0.001 | 0.090 | < 0.001 | 0.30 / < 0.001 |
+| ES | 274 | -5.65 | < 0.001 | 0.072 | < 0.001 | 0.029 / < 0.001 |
+| YM | 274 | -4.58 | < 0.001 | 0.086 | < 0.001 | 0.004 / < 0.001 |
+| RTY | 274 | -4.02 | 0.001 | ≥ 0.10 | < 0.001 | < 0.001 / 0.002 |
+| CL | 197 | -2.99 | 0.036 | ≤ 0.01 | < 0.001 | < 0.001 / 0.34 |
+| BTC | 3,294 | -4.89 | < 0.001 | 0.019 | < 0.001 | < 0.001 / 0.002 |
+
+Halves (24 intraday half-samples): log price ADF-ct no reject in 19/24, KPSS-ct reject in 23/24; returns ADF reject in 24/24, PP reject in 24/24, KPSS reject in 0/24.
+
+Reading:
+- **Prices are I(1); returns are I(0).** All 12 intraday log-price series fail to reject a unit root (ADF-ct p 0.24-0.89,
+  PP-ct p 0.13-0.89) and reject stationarity (KPSS ≤ 0.01, level and trend). All 12 return series reject the unit root
+  (ADF t −16 to −39) and never reject stationarity (KPSS ≥ 0.10, also on all 24 half-samples). P1, P2 pass.
+- **Half-samples are not reliable:** ADF-ct rejects the unit root in 5 of 24 log-price half-samples (YM, RTY, CL 1h and
+  ES, RTY 5m, all first halves, p 0.014-0.034), against about 1.2 expected under the null. Four of the five are
+  simultaneously rejected by KPSS, so the two tests contradict each other there. Over 2,000-8,000 bars (the 1h first
+  halves contain the April-2025 crash and recovery), a deterministic trend plus noise and a random walk are hard to tell
+  apart (see the power check in D).
+- **Volatility is mean-reverting but persistent.** |r| rejects the unit root everywhere (ADF p < 0.001) but KPSS also
+  rejects stationarity on 11/12 full samples and 20/24 halves; log daily RV is ADF-stationary on 6/6 (P3 passes) while
+  KPSS rejects on CL and BTC. "Both reject" is the textbook signature of long memory or level shifts, matching the
+  FIGARCH and break results (§5 G2, §7). The ADF on log RV loses its rejection in one half for NQ (p 0.30) and CL
+  (p 0.34): with 100-140 days, persistence near 0.6 is hard to separate from a unit root.
 
 ### H. Failure
 - Low power near the unit circle: a slowly mean-reverting series is indistinguishable from a random walk on chart
@@ -170,7 +223,7 @@ autocorrelation of absolute returns": Cont (2001), Quantitative Finance 1(2):223
 - **Robust portmanteau used here:** Q*(m) = Σ_{k=1}^{m} (ρ̂_k / SE_k)² ~ χ²_m. It uses only the diagonal of the robust
   covariance (Lobato et al. use a fuller version); it is a simplified variant, labelled as such.
 - **Overlapping targets:** the sum of H iid returns observed every bar has lag-1 autocorrelation (H − 1)/H and Durbin-
-  Watson ≈ 2/H [K1-T0 check: ⟦PENDING:T0ovl⟧]. Any test on overlapping H-bar outcomes must use HAC SEs with lag ≥ H − 1.
+  Watson ≈ 2/H [K1-T0 item 7, 12-bar sums of iid returns: lag-1 autocorrelation 0.917 vs theory 11/12 = 0.917; DW 0.166 vs 2/12 = 0.167]. Any test on overlapping H-bar outcomes must use HAC SEs with lag ≥ H − 1.
 - **Online (Pine) EWMA autocorrelation:** c_k ← c_k + α(x_t x_{t−k} − c_k), v ← v + α(x_t² − v), ρ̂_k = c_k / v [atlas 11 §3.7].
 
 ### E. Data
@@ -183,20 +236,51 @@ rolling Pearson ACF [DOC: reference/ta.md, opened]; the EWMA form above is O(1) 
 ### G. Reliability — results [K1-T2]
 Returns (r):
 
-⟦PENDING:T2tableR⟧
+Full sample of each series. "ρ₁/robust SE" is the robust t-ratio; PACF₂ is the lag-2 partial autocorrelation.
+
+| Series | n | ρ₁ | robust SE | iid SE | ρ₁/robust SE | PACF₂ | LB Q(20) p | robust Q*(20) p | lags 1-20 sig. (iid / robust) |
+|---|---|---|---|---|---|---|---|---|---|
+| NQ 1h | 6,270 | +0.0104 | 0.0276 | 0.0126 | +0.38 | +0.0254 | 7.5e-07 | 0.808 | 6 / 1 |
+| ES 1h | 6,269 | -0.0020 | 0.0323 | 0.0126 | -0.06 | +0.0249 | 1.7e-07 | 0.920 | 7 / 0 |
+| YM 1h | 6,269 | -0.0269 | 0.0307 | 0.0126 | -0.88 | +0.0035 | 0.0034 | 0.982 | 4 / 0 |
+| RTY 1h | 6,269 | -0.0417 | 0.0281 | 0.0126 | -1.48 | -0.0001 | 0.018 | 0.976 | 4 / 0 |
+| CL 1h | 4,519 | -0.0071 | 0.0259 | 0.0149 | -0.28 | -0.0114 | 7.3e-14 | 0.272 | 9 / 1 |
+| BTC 1h | 79,056 | -0.0363 | 0.0105 | 0.0036 | -3.47 | -0.0319 | 4.3e-43 | 0.006 | 10 / 3 |
+| NQ 5m | 16,786 | -0.0060 | 0.0127 | 0.0077 | -0.47 | -0.0063 | 0.0059 | 0.849 | 4 / 0 |
+| ES 5m | 16,785 | +0.0087 | 0.0160 | 0.0077 | +0.54 | -0.0320 | 1.2e-07 | 0.909 | 5 / 0 |
+| YM 5m | 16,783 | +0.0221 | 0.0232 | 0.0077 | +0.95 | -0.0296 | 8.7e-09 | 0.658 | 6 / 0 |
+| RTY 5m | 16,773 | +0.0146 | 0.0312 | 0.0077 | +0.47 | -0.0183 | 2.7e-05 | 0.870 | 5 / 0 |
+| CL 5m | 16,612 | +0.0303 | 0.0477 | 0.0078 | +0.63 | -0.0259 | 4.7e-12 | 0.496 | 8 / 1 |
+| GC 5m | 13,891 | -0.0340 | 0.0201 | 0.0085 | -1.70 | -0.0126 | 2.8e-05 | 0.689 | 5 / 0 |
 
 Absolute returns (|r|):
 
-⟦PENDING:T2tableA⟧
+| Series | ρ₁(\|r\|) | ρ₅ | ρ₁₀ | ρ₂₀ | ρ at one day (1h: 23, 24; 5m: 276, 288) | lags 1-10 positive with robust t > 2 | 2nd half ρ₂₈₈ raw → deseasonalised | 2nd half ρ₁₂ raw → deseasonalised |
+|---|---|---|---|---|---|---|---|---|
+| NQ 1h | 0.259 | 0.187 | 0.120 | 0.163 | 0.242, 0.233 | 10/10 | — | — |
+| ES 1h | 0.274 | 0.202 | 0.141 | 0.193 | 0.253, 0.239 | 10/10 | — | — |
+| YM 1h | 0.283 | 0.170 | 0.099 | 0.189 | 0.252, 0.226 | 10/10 | — | — |
+| RTY 1h | 0.254 | 0.138 | 0.065 | 0.161 | 0.224, 0.207 | 10/10 | — | — |
+| CL 1h | 0.204 | 0.184 | 0.161 | 0.197 | 0.188, 0.159 | 10/10 | — | — |
+| BTC 1h | 0.313 | 0.252 | 0.241 | 0.216 | 0.211, 0.215 | 10/10 | — | — |
+| NQ 5m | 0.249 | 0.201 | 0.167 | 0.116 | 0.150, 0.095 | 10/10 | 0.066 → 0.020 | 0.124 → 0.086 |
+| ES 5m | 0.247 | 0.207 | 0.161 | 0.122 | 0.132, 0.093 | 10/10 | 0.068 → 0.027 | 0.132 → 0.104 |
+| YM 5m | 0.290 | 0.212 | 0.168 | 0.125 | 0.154, 0.108 | 10/10 | 0.070 → 0.022 | 0.134 → 0.097 |
+| RTY 5m | 0.326 | 0.219 | 0.172 | 0.132 | 0.148, 0.097 | 10/10 | 0.058 → 0.015 | 0.133 → 0.119 |
+| CL 5m | 0.341 | 0.234 | 0.206 | 0.169 | 0.142, 0.109 | 10/10 | 0.042 → 0.044 | 0.147 → 0.175 |
+| GC 5m | 0.347 | 0.273 | 0.232 | 0.198 | 0.147, 0.129 | 10/10 | 0.057 → 0.048 | 0.210 → 0.208 |
+
+The two right-hand columns use a 30-minute New York time-of-day profile of |r| estimated on the first half and the ACF computed on the second half only (P6b).
 
 Reading:
-- **Returns have no exploitable linear memory.** ⟦PENDING:T2readR⟧
-- **Ljung-Box over-rejects.** Standard Q(20) rejects on ⟦PENDING:T2lbcount⟧; the robust Q*(20) on ⟦PENDING:T2qcount⟧.
+- **Returns have no exploitable linear memory.** ρ̂₁ lies between −0.042 (RTY 1h) and +0.030 (CL 5m) on the 12 series; with robust SEs only BTC 1h is significant (ρ̂₁ = −0.036, robust t −3.5; robust Q*(20) p = 0.006, 3 of 20 lags robustly significant). Even there ρ₁² ≈ 0.13 % of variance is the most a linear forecast could capture, and the AR/ARMA forecasts below do not capture it. With iid SEs, 4-10 of the first 20 lags look significant on every series; with robust SEs 0-1 do on the 11 futures series.
+- **Ljung-Box over-rejects.** Standard Q(20) rejects on 12/12 series (p ≤ 0.018 everywhere); the robust Q*(20) on 1/12 (BTC 1h, p = 0.006; all CME p ≥ 0.27).
   The difference is volatility clustering, not predictability. Simulation with zero linear autocorrelation
-  (GARCH(1,1) α = 0.10, β = 0.88, t4 innovations, n = 6,000, 300 paths) confirms it: ⟦PENDING:T0lb⟧.
+  (GARCH(1,1) α = 0.10, β = 0.88, t4 innovations, n = 6,000, 300 paths) confirms it: at nominal 5 %, Ljung-Box(20)
+  rejects on **90.7 %** of paths and the robust Q*(20) on **4.3 %** [K1-T0 item 5].
 - **Volatility clusters everywhere.** ρ(|r|) is positive and robustly significant at all lags 1-10 on
-  ⟦PENDING:T2abscount⟧ series, and still ≥ 0.06 at lag 20.
-- **Intraday seasonality dominates the long lags of |r| on 5m.** ⟦PENDING:T2season⟧
+  12/12 series, and still 0.12-0.22 at lag 20 and 0.09-0.25 at a lag of one day.
+- **Intraday seasonality dominates the long lags of |r| on 5m.** In the second half, the ACF of |r| at the one-day lag (288 five-minute bars) is 0.04-0.07 raw; dividing by the first-half time-of-day profile lowers it to 0.015-0.027 on the four equity indices (a 60-75 % reduction), to 0.048 on GC and not at all on CL (0.042 → 0.044). The one-hour lag (12 bars) falls less (e.g. NQ 0.124 → 0.086) and rises on CL (0.147 → 0.175): what remains after the clock is genuine clustering, which the clock does not remove and should not. P6b passes 5/6.
 
 ### H. Failure
 - iid standard errors (1/√T) and Ljung-Box on raw returns declare noise "significant" under volatility clustering.
@@ -254,10 +338,28 @@ Offline: AR(p) with p by AIC (max 10) and ARMA(1, 1), refitted on an expanding w
 bars). Feasible but pointless given G.
 
 ### G. Reliability — results [K1-T2]
-⟦PENDING:T2tableAR⟧
+Expanding refits (1h every 500 bars, 5m every 1,000, BTC every 5,000); 1-step forecasts over the second half; OOS R² against the zero forecast; DM t > 0 means the model is *worse* than zero (HAC lag 1).
 
-Every AR and ARMA forecast is worse than predicting zero. AIC chose p = 7-9 on the 1h index futures in most refits: in-
-sample criteria happily fit noise that does not survive out of sample. This replicates the study's conclusion that
+| Series | OOS origins | AR(p) OOS R² | ARMA(1,1) OOS R² | DM t AR vs zero | DM t ARMA vs zero | AIC-chosen p per refit |
+|---|---|---|---|---|---|---|
+| NQ 1h | 3,135 | -1.06 % | -0.09 % | +2.88 | +0.82 | 9,9,7,7,7,7,7 |
+| ES 1h | 3,135 | -1.25 % | -0.16 % | +3.35 | +1.37 | 7,7,7,7,7,7,7 |
+| YM 1h | 3,135 | -1.17 % | -0.59 % | +3.47 | +2.74 | 7,7,7,7,7,4,4 |
+| RTY 1h | 3,135 | -1.47 % | -1.30 % | +3.76 | +3.53 | 1,1,1,6,6,1,1 |
+| CL 1h | 2,260 | -1.19 % | -0.01 % | +1.96 | +0.10 | 0,0,1,4,10 |
+| BTC 1h | 39,528 | -0.19 % | -0.05 % | +1.54 | +0.49 | 10,10,10,10,10,10,10,10 |
+| NQ 5m | 8,393 | -0.05 % | -0.01 % | +1.10 | +0.70 | 0,0,0,0,0,5,5,5,5 |
+| ES 5m | 8,393 | -0.16 % | -0.01 % | +0.98 | +0.16 | 0,5,5,2,10,10,6,6,6 |
+| YM 5m | 8,392 | -0.39 % | -0.10 % | +1.16 | +0.32 | 2,7,7,7,10,10,6,6,6 |
+| RTY 5m | 8,387 | -1.09 % | -0.25 % | +3.40 | +2.59 | 10,10,10,10,10,10,2,2,2 |
+| CL 5m | 8,306 | -0.62 % | -0.37 % | +1.03 | +0.75 | 4,10,10,10,10,10,10,10,10 |
+| GC 5m | 6,946 | -0.74 % | -0.22 % | +2.38 | +0.97 | 4,10,10,4,10,4,4 |
+
+Every AR and ARMA forecast is worse than predicting zero (24/24 model × series cells have OOS R² ≤ 0), significantly so
+(DM t > 2) for AR(p) on NQ, ES, YM, RTY 1h and RTY, GC 5m and for ARMA(1,1) on YM, RTY 1h and RTY 5m. AIC chose p = 7-9 on
+NQ, ES and YM 1h and often the maximum p = 10 on BTC and the 5m series: in-sample criteria happily fit noise that does not
+survive out of sample. ARMA(1,1) loses less than AR(p)
+(two parameters instead of up to ten). This replicates the study's conclusion that
 direction at chart horizons is close to a random walk [study:quant_regime] and E1's finding that every drift
 extrapolation loses to the random walk [E1].
 
@@ -395,9 +497,72 @@ efficient than squared close-to-close returns for a Brownian path [atlas 09, stu
 
 **G1. In-sample fits (Student-t, unit-variance scaling).**
 
-⟦PENDING:T3insample⟧
+Full sample; returns divided by the SD of the first half; constant mean; Student-t innovations. Code `t3_garch.py`
+(modes `insample`, `insample2`), outputs `out/t3_garch_insample.txt` (NQ, ES, CL 1h) and `out/t3_garch_insample2.txt` (the
+rest, run 2026-11-30).
 
-**G2. Why 1h GARCH looks integrated: the intraday clock.** ⟦PENDING:T3seasonexplain⟧
+*1-hour bars:*
+
+| Set | n | GARCH α | GARCH β | α + β | ν | GJR γ (t) | EGARCH β | EGARCH γ (t) | lowest AIC | LB(10) on z² p (GARCH) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| NQ | 6,270 | 0.405 | 0.595 | 1.0000 | 2.88 | +0.269 (5.7) | 0.992 | −0.098 (−8.6) | EGARCH | 0.50 |
+| ES | 6,269 | 0.413 | 0.587 | 1.0000 | 2.98 | +0.271 (5.6) | 0.995 | −0.106 (−10.5) | EGARCH | 0.51 |
+| YM | 6,269 | 0.523 | 0.477 | 1.0000 | 2.80 | +0.250 (4.0) | 0.806 | −0.099 (−2.7) | EGARCH | 0.29 |
+| RTY | 6,269 | 0.529 | 0.471 | 1.0000 | 2.88 | +0.268 (4.2) | 0.800 | −0.103 (−3.2) | EGARCH | 0.95 |
+| CL | 4,519 | 0.325 | 0.675 | 1.0000 | 2.95 | −0.095 (−2.0) | 0.997 | +0.044 (5.3) | EGARCH | 1.00 |
+| BTC | 79,056 | 0.078 | 0.922 | 1.0000 | 3.26 | +0.012 (3.7) | fit failed | — | GJR | 0.86 |
+
+*5-minute bars, raw vs deseasonalised (30-minute New York time-of-day profile of r² from the first half):*
+
+| Set | n | GARCH α raw → deseas. | α + β raw → deseas. (half-life) | GJR γ raw (t) → deseas. (t) | EGARCH β raw → deseas. | ν raw → deseas. |
+|---|---|---|---|---|---|---|
+| NQ | 16,786 | 0.151 → 0.088 | 1.0000 → 0.9939 (113 bars ≈ 9.4 h) | +0.085 (8.0) → +0.066 (8.4) | 0.975 → 0.986 | 4.37 → 5.11 |
+| ES | 16,785 | 0.144 → 0.084 | 1.0000 → 0.9975 (282 bars ≈ 23.5 h) | +0.073 (7.2) → +0.061 (8.5) | 0.979 → 0.989 | 4.57 → 5.14 |
+| YM | 16,783 | 0.162 → 0.109 | 1.0000 → 0.9918 (85 bars ≈ 7.0 h) | +0.041 (3.8) → +0.042 (4.6) | 0.979 → 0.986 | 4.38 → 4.79 |
+| RTY | 16,773 | 0.152 → 0.101 | 1.0000 → 0.9931 (100 bars ≈ 8.3 h) | +0.050 (4.8) → +0.057 (7.1) | 0.978 → 0.987 | 4.29 → 4.78 |
+| CL | 16,612 | 0.130 → 0.085 | 1.0000 → 1.0000 | −0.010 (−1.0) → −0.022 (−3.1) | 0.991 → 0.995 | 4.54 → 4.46 |
+| GC | 13,891 | 0.144 → 0.135 | 1.0000 → 1.0000 | +0.086 (6.3) → +0.083 (5.7) | 0.982 → 0.986 | 3.96 → 3.97 |
+
+Notes:
+- **Fat tails dominate the likelihood:** Student-t beats Gaussian innovations by 2,100-2,550 AIC points on each CME 1h series
+  and by 30,200 on BTC; ν ≈ 2.8-3.3 on 1h means the fourth moment of the standardised shock does not exist.
+- **GARCH removes the clustering signature in-sample:** Ljung-Box(10) on squared standardised residuals has p = 0.29-1.00
+  (squared raw returns: p < 1e-16), even though the parameters sit on the boundary.
+- **Leverage:** GJR γ > 0 with t ≥ 3.8 on all four equity-index futures at 1h and 5m; CL has the opposite sign (1h t −2.0;
+  5m deseasonalised t −3.1); BTC has a small positive γ (0.012, t 3.7).
+- **EGARCH on raw intraday returns is fragile:** it has the best AIC on the five CME 1h series, but it lands on two different
+  kinds of optimum (β ≈ 0.99 on NQ, ES, CL; β ≈ 0.80 with α ≈ 0.86-1.06 on YM and RTY), it leaves significant clustering in
+  z² on NQ and ES (LB p 1e-5, 4e-6), and on BTC 1h the optimiser failed (α = 11.9, AIC 752,976 against 136,185 for GARCH):
+  that row is a failed fit, not an estimate.
+
+**G2. Why GARCH(1,1) sits on α + β = 1 on intraday data: the clock explains α; long memory is the likely reason for the
+persistence.** PREREG P8 expected 0.90-0.999; the earlier draft of this section then attributed the integrated fits to
+the deterministic intraday volatility cycle. The checks below show that this is only half right. G2 items 2-4 are **post-hoc**
+(scripts written on 2026-11-30 after G1 was seen; not pre-registered).
+
+1. **Simulation** [K1-T0 item 6]: a GARCH(1,1) with α = 0.05, β = 0.90 (persistence 0.95, t₅) multiplied by a deterministic
+   hourly spike (variance 4× at the peak hour), n = 6,000, 20 paths. Fitted on the raw series: median α = 0.143, β = 0.627,
+   **α + β = 0.767** (range 0.67-0.92); fitted after dividing out the known clock: α = 0.052, β = 0.893, α + β = 0.946
+   (0.93-0.97). An ignored clock inflates α (the shock term chases the cycle) and *lowers* the persistence; it does not
+   create a unit root.
+2. **Real data, deseasonalised** [K1-T3d, `t3d_persistence.py`]: dividing 1h returns by the first-half hour-of-day
+   profile (New York hour; max/min of the mean-r² profile 22-84 on CME, 2.2 on BTC by UTC hour) cuts α from 0.33-0.53 to
+   0.04-0.10 on the five CME series and raises ν from 2.8-3.0 to 3.0-3.6, as item 1 predicts, but α + β stays at
+   0.996-1.000 (1.0000 on NQ, ES, YM; 0.9957 RTY; 0.9962 CL); BTC goes from 1.0000 to 0.9875. On 5m (G1 table) the same
+   operation moves persistence off the boundary on 4/6 (half-lives 7-24 hours) but not on CL and GC.
+3. **Sub-samples** [K1-T3d]: BTC 1h fitted one calendar year at a time (2016-2024, 8,760-8,784 bars each, raw and
+   deseasonalised) gives α + β = 0.999-1.000 in 9/9 years. Shifts in the volatility level across the nine-year sample,
+   which bias GARCH persistence upward (Lamoureux & Lastrapes 1990), are therefore not the whole explanation either.
+4. **Long memory** [K1-T3e, `t3e_figarch.py`]: on the deseasonalised 1h series, FIGARCH(1, d, 1)-t has a lower AIC than
+   GARCH(1,1)-t on 6/6 (ΔAIC −6.5 to −153; BTC on its last 20,000 bars), with d = 0.31-0.54 (|t| 4.2-10.5). The |r| ACF of
+   §3 tells the same story: 0.12-0.22 at lag 20 and 0.16-0.25 at one day on 1h. This is consistent with the long-memory
+   description of volatility (Ding, Granger & Engle 1993): a single exponential decay has to set φ ≈ 1 to carry memory
+   that decays hyperbolically, so the estimate piles up at the boundary.
+
+Reading (L4 interpretation, supported by the L2 measurements above; FIGARCH is compared in-sample by AIC only and was
+not forecast-tested here): GARCH(1,1) persistence estimated on intraday data is not a usable "half-life of a shock".
+The practical consequence is the T3c result below: two exponential levels (fast and slow) with mean reversion between
+them approximate multi-scale memory and beat every single-decay form at H ≥ 6-12.
 
 **G3. Out-of-sample horse race, 1-hour (origins = every bar of the second half; expanding refits; normalised QLIKE,
 lower is better; "cal" = scaled by the training QLIKE-optimal constant).**
@@ -526,11 +691,13 @@ Summary over the 36 set × horizon cells:
   intraday sets (not 11/11 as an earlier draft said: on YM 5m returns-EWMA × clock scores 0.9935 vs 1.0003).
 
 **Scorecard of the pre-registered T3 predictions:**
-- **P8** (1h GARCH(1,1) persistence in [0.90, 0.999] for NQ, ES, CL, BTC) → **fail** on the three CME series fitted so far:
-  α + β = 1.0000 (integrated) for NQ, ES, CL; ⟦PENDING:P8btc⟧.
+- **P8** (1h GARCH(1,1) persistence in [0.90, 0.999] for NQ, ES, CL, BTC) → **fail, 0/4**: α + β = 1.0000 (integrated) for NQ, ES, CL
+  and BTC (YM and RTY too). See G2 for why.
 - **P9** (GJR γ > 0 with |t| > 2 for NQ and ES 1h) → **pass** (γ = 0.269, t 5.7; 0.271, t 5.6). CL γ = −0.095 (t −2.0)
   and EGARCH γ = +0.044 for CL: oil shows the opposite (inverse-leverage) sign, exploratory.
-- **P10** (exploratory, raw vs deseasonalised 5m persistence) → ⟦PENDING:P10⟧.
+- **P10** (exploratory, raw vs deseasonalised 5m persistence) → they differ in the parameters, not always in the sum:
+  raw α + β = 1.0000 on 6/6; deseasonalised 0.992-0.998 on NQ, ES, YM, RTY (half-lives 7-24 h) and 1.0000 on CL and GC;
+  α falls 33-42 % on the four equity indices and CL and 6 % on GC.
 - **P11** (1h H = 1: |QLIKE GARCH − QLIKE fitted EWMA| < 0.02 in ≥ 3/4 primary series, and both beat rolling-50, ATR14 and
   historical) → **fail, 0/4 on both clauses**. GARCH and EWMA are not close (differences −0.09 to +0.33), and calibrated
   ATR14 beats both on all four (ES: tie with calibrated GARCH, 0.0789 vs 0.0789).
@@ -541,8 +708,11 @@ Summary over the 36 set × horizon cells:
   3/4 after training calibration (NQ, ES, BTC), reported, not substituted.
 
 ### H. Failure
-- **Seasonality misspecification:** fitting GARCH to raw intraday returns produces α ≈ 0.3-0.4 and α + β = 1, because
-  the model uses its shock term to chase the deterministic daily cycle. Forecasts then over-react.
+- **Seasonality misspecification:** fitting GARCH to raw intraday returns produces α ≈ 0.3-0.5 on 1h because the shock
+  term chases the deterministic daily cycle; forecasts then over-react to every open and close (G2 item 1-2).
+- **Single-component misspecification:** even after the clock is removed, α + β ≈ 1 because one exponential decay cannot
+  represent multi-scale (long) memory (G2 items 3-4). A GARCH "half-life" estimated on intraday data is not meaningful;
+  the term-structure formula then degenerates to a flat forecast, and the long-run level σ̄² = ω/(1 − φ) is undefined.
 - **Fat tails:** ν ≈ 2.5-3 on 1h futures means the fourth moment does not exist; Gaussian QMLE standard errors and
   kurtosis-based diagnostics are unreliable. Use Student-t likelihood and robust losses.
 - **Jumps and roll gaps** enter the variance recursion at full weight; cap the update (atlas 09: 25× level cap).
@@ -572,10 +742,16 @@ pass in ≥ 2/3).
   Asymmetry: GJR γ is positive and significant on 1h equity indices (G1); an asymmetric update is a candidate for a
   Phase 6 test, not a default.
 - **EXCLUDE:** GARCH MLE in Pine; uncalibrated GARCH on raw intraday returns.
+- **Part VII §13.2 "volatility shock to normalisation":** on these data a shock does not decay at one rate (G2: FIGARCH
+  d ≈ 0.3-0.5; fast/slow form E beats single-decay forms), so a single "half-life" label is model-dependent (L4). The
+  measurable state is the ratio of the fast to the slow deseasonalised level, L_f/L_s (L2), which M16 can threshold for
+  expansion / normalisation; the thresholds must be calibrated and tested (TS-V7), not assumed.
 
 ### K. Sources
-See B; arch package documentation (model API) [DOC, used]; Pine v6 reference and limitations pages [DOC, opened];
-atlas 09 §"Volatility clustering" and §"Intraday volatility clock" for the GARCH-lite and clock design [atlas].
+See B; Lamoureux & Lastrapes (1990) JBES 8(2):225-234 [PR, opened abstract] and Ding, Granger & Engle (1993) J. Empirical
+Finance 1(1):83-106 [PR, search-verified] for G2; arch package documentation (GARCH, EGARCH, FIGARCH, HARCH model API)
+[DOC, used]; Pine v6 reference and limitations pages [DOC, opened]; atlas 09 §"Volatility clustering" and §"Intraday
+volatility clock" for the GARCH-lite and clock design [atlas].
 
 ---
 
@@ -986,6 +1162,7 @@ bars (§6 G2, column "corr").
 | Rolling-50 SD of price changes (baseline potSig) | `ta.stdev` | yes | **REWORK** (replace) | M09 | T3 |
 | GARCH(1,1) fixed parameters | 3-line recursion | yes | **RESEARCH-ONLY** (raw-return fits integrated; worst at 1h H = 30; no gain over clock models) | — | T3 |
 | GARCH/GJR/EGARCH MLE | none | no | **RESEARCH-ONLY** (offline) | offline | T3 |
+| FIGARCH / long-memory volatility | truncated fractional filter (hundreds of weights per bar) or extra EWMA levels | costly / yes | **RESEARCH-ONLY** (in-sample AIC better on 6/6 deseasonalised 1h series, d = 0.31-0.54; no OOS test) | offline; informs M09 decay design | T3e |
 | Kalman local level | = `ta.ema` | yes | **INCLUDE-OPTIONAL** (display smoother only) | M08/M25 | T4 |
 | Kalman LLT / Holt slope as drift | two recursions | yes | **EXCLUDE** | — | T4, E1 |
 | Baseline potMu drift | `ta.sma(chg, 50) × 0.5` | yes | **REWORK to 0** | M20 | T4 |
@@ -1000,22 +1177,22 @@ bars (§6 G2, column "corr").
 
 ## 12. Pre-registered prediction scorecard (from `PREREG.md`)
 
-PREREG SHA-256 `d298efd3…1e8e` re-verified at 20:38 UTC (unchanged since 06:18 UTC). Regression predictions P19-P22
+PREREG SHA-256 `d298efd3…1e8e` re-verified on 2026-11-28 20:38 UTC and 2026-11-30 09:43 UTC (unchanged since 2026-11-28 06:18 UTC). Regression predictions P19-P22
 and T1b are scored in ECONOMETRICS §14.
 
 | ID | Prediction (abridged) | Result | Verdict |
 |---|---|---|---|
-| P1 | log price I(1) pattern (ADF no reject, KPSS reject) on ≥ 10/12 intraday series | ⟦PENDING:P1⟧ | ⟦PENDING:P1v⟧ |
-| P2 | returns: ADF and PP reject 12/12; KPSS no reject ≥ 9/12 | ⟦PENDING:P2⟧ | ⟦PENDING:P2v⟧ |
-| P3 | log daily RV: ADF rejects ≥ 4/6 | ⟦PENDING:P3⟧ | ⟦PENDING:P3v⟧ |
-| P4 | \|ρ₁(r)\| < 0.05 on ≥ 11/12 | ⟦PENDING:P4⟧ | ⟦PENDING:P4v⟧ |
-| P5 | ρ_k(\|r\|) > 0 and robust t > 2 for k = 1…10 on ≥ 11/12 | ⟦PENDING:P5⟧ | ⟦PENDING:P5v⟧ |
-| P6 | Ljung-Box Q(20) rejects at least as often as robust Q*(20) | ⟦PENDING:P6⟧ | ⟦PENDING:P6v⟧ |
-| P6b | deseasonalising lowers the daily-lag \|r\| ACF on ≥ 5/6 5m series | ⟦PENDING:P6b⟧ | ⟦PENDING:P6bv⟧ |
-| P7 | AR(p)/ARMA(1,1) OOS R² ≤ 0.5 % on 12/12 | ⟦PENDING:P7⟧ | ⟦PENDING:P7v⟧ |
-| P8 | 1h GARCH persistence in [0.90, 0.999] for NQ, ES, CL, BTC | integrated (1.000) on NQ, ES, CL; ⟦PENDING:P8btc⟧ | **fail** |
+| P1 | log price I(1) pattern (ADF no reject, KPSS reject) on ≥ 10/12 intraday series | 12/12 (KPSS-ct and KPSS-c both) | **pass** |
+| P2 | returns: ADF and PP reject 12/12; KPSS no reject ≥ 9/12 | ADF 12/12, PP 12/12; KPSS no reject 12/12 (and 24/24 halves) | **pass** |
+| P3 | log daily RV: ADF rejects ≥ 4/6 | 6/6 (KPSS rejects CL, BTC) | **pass** |
+| P4 | \|ρ₁(r)\| < 0.05 on ≥ 11/12 | 12/12 (max \|ρ₁\| 0.042, RTY 1h) | **pass** |
+| P5 | ρ_k(\|r\|) > 0 and robust t > 2 for k = 1…10 on ≥ 11/12 | 12/12 | **pass** |
+| P6 | Ljung-Box Q(20) rejects at least as often as robust Q*(20) | LB rejects 12/12; robust Q* 1/12 (BTC) | **pass** |
+| P6b | deseasonalising lowers the daily-lag \|r\| ACF on ≥ 5/6 5m series | 5/6 (CL 5m 0.042 → 0.044 is the exception) | **pass** |
+| P7 | AR(p)/ARMA(1,1) OOS R² ≤ 0.5 % on 12/12 | 12/12 for both (all ≤ 0: AR −1.47 % to −0.05 %, ARMA −1.30 % to −0.01 %) | **pass** |
+| P8 | 1h GARCH persistence in [0.90, 0.999] for NQ, ES, CL, BTC | integrated (1.0000) on NQ, ES, CL and BTC (and YM, RTY) | **fail** (0/4) |
 | P9 | GJR γ > 0, \|t\| > 2 on NQ and ES 1h | γ 0.269 (t 5.7), 0.271 (t 5.6) | **pass** |
-| P10 | raw vs deseasonalised 5m persistence differ (exploratory) | ⟦PENDING:P10⟧ | exploratory |
+| P10 | raw vs deseasonalised 5m persistence differ (exploratory) | raw 1.0000 on 6/6; deseasonalised 0.992-0.998 on 4/6, 1.0000 on CL, GC; α −6 to −42 % | exploratory |
 | P11 | 1h H = 1: GARCH ≈ fitted EWMA (\|Δ\| < 0.02) on ≥ 3/4 and both beat roll-50, ATR14, hist. | 0/4; 0/4 (calibrated ATR14 beats both) | **fail** |
 | P12 | 5m: a clock model beats every non-clock model at H = 12 and 30 on ≥ 5/6 | 3/6 (ES, YM, RTY lose to ATR14) | **fail** |
 | P12b | 1h H = 30: GARCH term structure beats flat fitted EWMA on ≥ 3/4 | 1/4 model scale (3/4 calibrated) | **fail** |
@@ -1048,7 +1225,19 @@ and intraday futures data do not behave that way until the intraday clock is rem
 7. **Weekday mean effects on NQ/ES** (p = 0.0015 / 0.011) are unconfirmed (TS-V8).
 8. **Run interruptions.** T2, T3 (in-sample block), T5 and T8 were cut off by the session limit in the first attempt and
    resumed with the identical code (resume modes are labelled in the scripts); T4's scoring block crashed and was
-   re-scored from saved output. Partial first-run outputs are kept (`*_run1_partial.txt`).
+   re-scored from saved output. Partial first-run outputs are kept (`*_run1_partial.txt`). On 2026-11-30 the remaining
+   blocks were completed: T1 in full; T2 per series (`t2_acf.py SYM:tf,...` → `out/t2_acf_part_*.csv`, merged by
+   `t2_merge.py` into `out/t2_acf_merged.csv`, `t2_merged.txt`, `t2_tables.md`; the five CME 1h series were re-run and
+   reproduced the first run's numbers to the printed precision); T3 in-sample (`insample2`); T0 split into modes
+   (`basic`, `adf`, `rest`) because the single run stalled under machine load (items 1-3 and the n = 1,000 ADF line are
+   from the stalled single run, `out/t0_math_checks.txt`; the n = 6,000 ADF line is `out/t0_math_checks_adf.txt`; KPSS
+   and items 5-7 are `out/t0_math_checks_rest.txt`); the ADF power check at n = 6,000 uses 100
+   rather than 300 simulations, and the seasonality simulation (item 6) was replicated over 20 paths instead of one.
+9. **Long memory is not modelled in Pine.** T3e supports a long-memory reading of volatility (FIGARCH d ≈ 0.3-0.5) in
+   sample only. Whether a three-level (fast/medium/slow) clock unit, or a HAR-type combination of daily/weekly levels,
+   beats the two-level form E out of sample is untested (candidate for TS-V4's Phase 6 extension).
+10. **EGARCH fits on raw intraday data are unstable** (two optimum types, one outright failure on BTC). Any EGARCH
+   benchmark needs multiple starting values; not done here.
 
 ---
 
@@ -1076,6 +1265,8 @@ Peer-reviewed [PR]:
 - Dickey, D. A. & Fuller, W. A. (1979). Distribution of the estimators for autoregressive time series with a unit root.
   *JASA* 74(366a):427-431. [search-verified]
 - Diebold, F. X. & Inoue, A. (2001). Long memory and regime switching. *J. Econometrics* 105(1):131-159. [search-verified]
+- Ding, Z., Granger, C. W. J. & Engle, R. F. (1993). A long memory property of stock market returns and a new model.
+  *J. Empirical Finance* 1(1):83-106. [search-verified 2026-11-30: bibliographic record only]
 - Engle, R. F. (1982). Autoregressive conditional heteroscedasticity… *Econometrica* 50(4):987-1007. [atlas-verified]
 - Engle, R. F. & Sokalska, M. E. (2012). Forecasting intraday volatility in the US equity market: multiplicative
   component GARCH. *J. Financial Econometrics* 10(1):54-83. [study-verified]
@@ -1095,6 +1286,9 @@ Peer-reviewed [PR]:
   [search-verified]
 - Kwiatkowski, D., Phillips, P. C. B., Schmidt, P. & Shin, Y. (1992). Testing the null hypothesis of stationarity
   against the alternative of a unit root. *J. Econometrics* 54(1-3):159-178. [search-verified]
+- Lamoureux, C. G. & Lastrapes, W. D. (1990). Persistence in variance, structural change, and the GARCH model. *J. Business
+  & Economic Statistics* 8(2):225-234, doi 10.1080/07350015.1990.10509794. [opened 2026-11-30: EconPapers abstract —
+  GARCH persistence is overstated when deterministic structural shifts are ignored; daily stock returns and Monte Carlo]
 - Ljung, G. M. & Box, G. E. P. (1978). On a measure of lack of fit in time series models. *Biometrika* 65(2):297-303.
   [search-verified]
 - Lobato, I., Nankervis, J. C. & Savin, N. E. (2001). Testing for autocorrelation using a modified Box-Pierce Q test.
@@ -1119,3 +1313,12 @@ collections) [opened]. statsmodels 0.15.0, arch 9.0.0, scikit-learn 1.9.1, ruptu
 
 Network note: `ideas.repec.org` was not reachable from this session (DNS blocked); several records were verified
 through search-result excerpts instead, and the web-search credit of one search provider ran out mid-session.
+
+Code and outputs (all in `apex/validation/python/kb/K1_econometrics_ts/`; Python venv
+`scratchpad/venv_K1_econometrics_ts`, statsmodels 0.15.0, arch 9.0.0, scipy 1.18.1, numpy 2.5.5, pandas 3.1.1):
+`PREREG.md` (+ `out/prereg.sha256`); `kbdata.py` (loader, NW/DM helpers); `t0_math_checks.py` → `out/t0_math_checks*.txt`
+(modes basic/adf/rest); `t1_unitroot.py` → `out/t1_unitroot.txt/.csv`; `t2_acf.py` + `t2_merge.py` → `out/t2_*`;
+`t3_garch.py` → `out/t3_garch_*.txt`, `t3_race_*.csv`; `t3_summary.py` → `out/t3_summary.txt`; `t3b_range_clock.py`,
+`t3c_vol_unit.py` (post-hoc) → `out/t3b_*`, `out/t3c_*`; `t3d_persistence.py`, `t3e_figarch.py` (post-hoc, 2026-11-30)
+→ `out/t3d_*`, `out/t3e_*`; `t4_kalman.py`, `t4_score.py` → `out/t4_*`; `t5_breaks.py` → `out/t5_*`; `t6_markov.py` →
+`out/t6_*`; `t7_season.py` → `out/t7_*`.

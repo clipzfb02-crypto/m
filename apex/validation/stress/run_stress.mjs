@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // run_stress.mjs: run a Pine v6 script in PineTS over the E13 stress suite and save the raw per-scenario results
 // (plots, alert events, final drawings, warnings, errors) for check_stress.py. No pass/fail logic lives here: the
-// pre-registered checks are implemented once, in Python (stress_checks.py), so the PineTS results and the Python
+// pre-registered checks are implemented once, in Python (check_stress.py), so the PineTS results and the Python
 // reference outputs are judged by the same code.
 //
 // Usage:

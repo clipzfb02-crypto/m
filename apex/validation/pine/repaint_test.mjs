@@ -4,13 +4,18 @@
 //   node repaint_test.mjs --script FILE.pine --data CHART.json --tf 60 [--symbol NQ] [any run_pinets.mjs data option]
 //        [--mode prefix|start|live|all]            (default prefix)
 //        [--signals "Title A,Title B"]             (plots to compare; default every plot)
-//        [--tol 1e-9] [--alerts] [--out REPORT.json] [--quiet]
-//   node repaint_test.mjs --self-test --data CHART.json --tf 60 [--symbol NQ]   built-in controls (no --script needed)
+//        [--tol 1e-9] [--alerts] [--raw-offsets] [--out REPORT.json] [--quiet]
+//        prefix/start compare plots where the chart DISPLAYS them (bar + plot offset), so offset = -k back-dating is
+//        caught; --raw-offsets compares the computing bar instead. live always uses the computing bar.
+//   node repaint_test.mjs --self-test --data CHART.json --tf 60 [--symbol NQ] [--with-live]
+//        built-in controls (no --script needed); --with-live also runs the live approximation on them
 //   prefix: [--cuts -500,-250]   prefix lengths, negative = N-k, positive = absolute (the full run N is always added)
 //           [--ncuts 6] [--cut-span 500]  default when --cuts is absent: 6 cuts spread over the last 500 bars
 //           [--last-k 0]          also exclude the last k bars of each prefix from the comparison
 //   start:  [--skips 250,500]     chart start offsets compared with the run that starts at bar 0
 //           [--min-agree 1] [--converge-within B]  pass rule (defaults: exact identity after the later start)
+//           [--tail W]            also report agreement over the last W bars; --min-agree then applies to that window
+//                                 (PENG-10 rule: --tail 1000 --min-agree 0.98 --converge-within 2*H)
 //   live:   [--live-bars 20] [--ticks 4] [--ticks-from FILE@TF] [--live-window W] [--live-engine fresh|stream]
 //           last K bars replayed as intrabar ticks; W = closed bars kept before them (speed); stream = experimental
 //
@@ -77,12 +82,14 @@ function compareAlerts(refAlerts, testAlerts, t0, t1) {
     examples: [...onlyRef.slice(0, 3).map(k => 'ref only: ' + k), ...onlyTest.slice(0, 3).map(k => 'test only: ' + k)] };
 }
 
-async function runOnce(spec, { bars, skip = 0, alertMode = 'all' }) {
+async function runOnce(spec, { bars, skip = 0, alertMode = 'all', rawOffsets = false }) {
   const built = buildSeries({ chart: spec.chart, chartTf: spec.chartTf, lower: spec.lower, nativeHtf: spec.nativeHtf, bars, skip });
   const rows = built.series[spec.chartTf];
   const cut = bars && bars < spec.chart.length ? rows.at(-1).closeTime : undefined;
   const r = await runScript({ src: spec.src, series: built, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs, agg: spec.agg, alertMode, others: buildOthers(spec.others, cut) });
-  const p = extractPlots(r.ctx);
+  // values are compared where the chart DISPLAYS them (plot offset applied), so a value back-dated with a negative
+  // offset after confirmation is a changed past value (--raw-offsets compares the computing bar instead)
+  const p = extractPlots(r.ctx, { displayOffset: !rawOffsets && spec.displayOffset !== false });
   return { ...p, alerts: r.ctx.alerts || [], ms: r.ms, n: rows.length, skip };
 }
 
@@ -124,17 +131,27 @@ async function testStart(spec, a, log) {
   const N = spec.chart.length;
   const skips = (list(a.skips).length ? list(a.skips) : ['250', '500']).map(Number).filter(s => s > 0 && s < N - 1);
   const tol = Number(a.tol ?? 1e-9), minAgree = Number(a['min-agree'] ?? 1), within = a['converge-within'] !== undefined ? Number(a['converge-within']) : null;
-  log(`start-point test: reference starts at bar 0; test runs start at ${skips.join(', ')}`);
+  // --tail W: also measure agreement over the last W bars only (pine_eng PENG-10 Step 1: >= 98% agreement over the last
+  // 1,000 confirmed bars). When given, the --min-agree rule is applied to the tail window instead of all common bars.
+  const tail = a.tail !== undefined ? Number(a.tail) : null;
+  log(`start-point test: reference starts at bar 0; test runs start at ${skips.join(', ')}${tail ? `; tail window = last ${tail} bars` : ''}`);
   const ref = await runOnce(spec, {});
   const signals = list(a.signals).length ? list(a.signals) : Object.keys(ref.plots);
-  const res = { mode: 'start', N, skips, signals, min_agree: minAgree, converge_within: within, runs: [] };
+  const res = { mode: 'start', N, skips, signals, min_agree: minAgree, converge_within: within, tail, runs: [] };
   for (const s of skips) {
     const t = await runOnce(spec, { skip: s });
     const cmp = comparePlots(ref, t, signals, { from: s, to: N, tol, testOffset: s });
-    for (const v of Object.values(cmp)) if (!v.error) v.converged_after_bar = v.last_mismatch ? v.last_mismatch.bar + 1 : s, v.bars_to_converge = v.last_mismatch ? v.last_mismatch.bar + 1 - s : 0;
-    const pass = Object.values(cmp).every(v => !v.error && v.agree_pct >= 100 * minAgree && (within === null ? v.mismatches === 0 || minAgree < 1 : v.bars_to_converge <= within));
+    const tcmp = tail ? comparePlots(ref, t, signals, { from: Math.max(s, N - tail), to: N, tol, testOffset: s }) : null;
+    for (const [k, v] of Object.entries(cmp)) {
+      if (v.error) continue;
+      v.converged_after_bar = v.last_mismatch ? v.last_mismatch.bar + 1 : s;
+      v.bars_to_converge = v.last_mismatch ? v.last_mismatch.bar + 1 - s : 0;
+      if (tcmp) { v.tail_compared = tcmp[k].compared; v.tail_mismatches = tcmp[k].mismatches; v.tail_agree_pct = tcmp[k].agree_pct; }
+    }
+    const agreeOf = (v) => (tail ? v.tail_agree_pct : v.agree_pct);
+    const pass = Object.values(cmp).every(v => !v.error && agreeOf(v) >= 100 * minAgree && (within === null ? v.mismatches === 0 || minAgree < 1 : v.bars_to_converge <= within));
     res.runs.push({ skip: s, start_time: iso(spec.chart[s].openTime), ms: t.ms, signals: cmp, pass });
-    log(`  start ${s} (${iso(spec.chart[s].openTime)}): ${pass ? 'PASS' : 'FAIL'} | ` + Object.entries(cmp).map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k}: agree ${v.agree_pct}% converged after ${v.bars_to_converge} bars`).join(' | '));
+    log(`  start ${s} (${iso(spec.chart[s].openTime)}): ${pass ? 'PASS' : 'FAIL'} | ` + Object.entries(cmp).map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k}: agree ${v.agree_pct}%${tail ? ` (last ${v.tail_compared}: ${v.tail_agree_pct}%)` : ''} converged after ${v.bars_to_converge} bars`).join(' | '));
   }
   res.pass = res.runs.every(r => r.pass);
   return res;
@@ -300,7 +317,8 @@ async function testLive(spec, a, log) {
   }
   const ticks = spec.chart.map((b, i) => i < histN - 1 ? null : ticksFor(b, subAll ? subAll.filter(s => s.openTime >= b.openTime && s.openTime < b.closeTime) : null, nSynth));
   log(`live test (${engine} engine): bars [${first}, ${histN}) closed, then ${K} bars replayed as ticks (${subAll ? `${subTf} sub-bars from ${a['ticks-from']}` : `${nSynth} synthetic ticks per bar`}), simulated clock`);
-  const ref = await runOnce(spec, { skip: first });                         // historical run on the same window
+  // historical run on the same window; values at the computing bar, like the live ticks (liveValues)
+  const ref = await runOnce(spec, { skip: first, rawOffsets: true });
   const refPlots = Object.fromEntries(Object.entries(ref.plots).map(([k, v]) => [k, (i) => v[i - first]]));
   const signals = list(a.signals).length ? list(a.signals) : Object.keys(ref.plots);
   const realNow = Date.now; const clock = { now: spec.chart[histN - 1].closeTime };
@@ -316,24 +334,36 @@ async function testLive(spec, a, log) {
   for (const t of tickLog) { if (t.confirmed) finalByBar.set(t.bar, t.vals); else { const arr = provByBar.get(t.bar) || []; arr.push(t.vals); provByBar.set(t.bar, arr); } }
   const per = {};
   for (const s of signals) {
-    let n = 0, bad = 0, missing = 0, churnTicks = 0, provTicks = 0, firstMm = null;
+    let n = 0, bad = 0, missing = 0, churnTicks = 0, provTicks = 0, intraTicks = 0, firstMm = null;
     for (let i = histN; i < N; i++) {
       const fin = finalByBar.get(i);
       if (!fin) { missing++; continue; }
       n++;
       const h = refPlots[s] ? refPlots[s](i) : undefined;
       if (!same(h ?? null, fin[s], tol)) { bad++; if (!firstMm) firstMm = { bar: i, time: iso(spec.chart[i].openTime), historical: h ?? null, live_confirmed: fin[s] }; }
-      for (const pv of provByBar.get(i) || []) { provTicks++; if (!same(pv[s], fin[s], tol)) churnTicks++; }
+      // churn: provisional value differs from this bar's final value (also counts values that only change at the close)
+      // intrabar: provisional value already differs from the PREVIOUS bar's confirmed value, i.e. the plot moved before
+      // the bar closed. 0 intrabar ticks = the plot behaves as a confirmed-only value on these bars.
+      const prevFin = finalByBar.get(i - 1)?.[s] ?? (refPlots[s] ? refPlots[s](i - 1) : undefined);
+      for (const pv of provByBar.get(i) || []) {
+        provTicks++;
+        if (!same(pv[s], fin[s], tol)) churnTicks++;
+        if (!same(prevFin ?? null, pv[s], tol)) intraTicks++;
+      }
     }
-    per[s] = { live_bars: n, bars_without_confirmed_update: missing, confirmed_mismatches: bad, first_mismatch: firstMm, provisional_ticks: provTicks, provisional_ticks_differing_from_final: churnTicks };
+    per[s] = { live_bars: n, bars_without_confirmed_update: missing, confirmed_mismatches: bad, first_mismatch: firstMm, provisional_ticks: provTicks,
+      provisional_ticks_differing_from_final: churnTicks, provisional_ticks_moved_intrabar: intraTicks };
   }
   const perBar = {};
   for (const e of alerts) { const k = `${e.bar_index}|${e.type}|${e.title || e.id}`; perBar[k] = (perBar[k] || 0) + 1; }
   const dup = Object.entries(perBar).filter(([, v]) => v > 1);
   const unconfirmedAlerts = alerts.filter(e => e.confirmed === false).length;
   const pass = Object.values(per).every(v => v.confirmed_mismatches === 0 && v.bars_without_confirmed_update === 0);
-  log(`  live: ${tickLog.length} executions recorded, ${alerts.length} alert events (${unconfirmedAlerts} on unconfirmed ticks), ${dup.length} (bar, alert) keys fired more than once`);
-  for (const [s, v] of Object.entries(per)) log(`  ${s}: confirmed mismatches ${v.confirmed_mismatches}/${v.live_bars}${v.first_mismatch ? ' first ' + JSON.stringify(v.first_mismatch) : ''} | provisional churn ${v.provisional_ticks_differing_from_final}/${v.provisional_ticks} ticks | bars without confirmed update ${v.bars_without_confirmed_update}`);
+  // In the fresh engine every tick is an independent run, so an alert whose condition holds on several ticks of a bar is
+  // recorded once per tick; TradingView's freq_once_per_bar would fire only the first. The duplicate count is therefore
+  // an upper bound on duplicates (ticks on which the condition held), not a count of alerts TradingView would send.
+  log(`  live: ${tickLog.length} executions recorded, ${alerts.length} alert events (${unconfirmedAlerts} on unconfirmed ticks), ${dup.length} (bar, alert) keys true on more than one tick${engine === 'fresh' ? ' (upper bound: freq_once_per_bar dedup is not emulated)' : ''}`);
+  for (const [s, v] of Object.entries(per)) log(`  ${s}: confirmed mismatches ${v.confirmed_mismatches}/${v.live_bars}${v.first_mismatch ? ' first ' + JSON.stringify(v.first_mismatch) : ''} | provisional churn ${v.provisional_ticks_differing_from_final}/${v.provisional_ticks} ticks, moved intrabar ${v.provisional_ticks_moved_intrabar}/${v.provisional_ticks} | bars without confirmed update ${v.bars_without_confirmed_update}`);
   return { mode: 'live', engine, window_first_bar: first, hist_bars: histN, live_bars: K, tick_source: subAll ? `${a['ticks-from']}` : `synthetic x${nSynth}`, signals: per,
     alerts: { events: alerts.length, on_unconfirmed_ticks: unconfirmedAlerts, keys_fired_more_than_once: dup.slice(0, 20), sample: alerts.slice(0, 5) }, pass,
     caveat: engine === 'stream'
@@ -355,6 +385,7 @@ if not na(ph)
 winDep = bar_index >= last_bar_index - 300 ? ta.sma(close, 10) : na
 var float cumUp = 0.0
 cumUp += close > open ? 1 : 0
+plot(ta.highest(high, 11), "backHi", offset = -5)
 plot(safeHTF, "safeHTF")
 plot(leakHTF, "leakHTF")
 plot(offHTF, "offHTF")
@@ -366,30 +397,43 @@ async function selfTest(spec, a, log) {
   spec.src = CONTROL_SRC; spec.meta.script = '(built-in controls)'; spec.meta.script_sha256 = null;
   const pre = await testPrefix(spec, { ...a, signals: undefined, alerts: false }, log);
   const st = await testStart(spec, { ...a, signals: undefined }, log);
+  // --with-live: also run the live approximation on the controls (slower: one fresh run per tick)
+  const lv = a['with-live'] ? await testLive(spec, { ...a, signals: undefined, 'live-bars': a['live-bars'] || 24, ticks: a.ticks || 3, 'live-window': a['live-window'] || 600 }, log) : null;
   const pm = (sig) => pre.runs.reduce((s, r) => s + (r.signals[sig]?.mismatches || 0), 0);
   const sm = (sig) => Math.min(...st.runs.map(r => r.signals[sig]?.agree_pct ?? 100));
+  const lm = (sig) => lv?.signals?.[sig]?.confirmed_mismatches;
   const checks = [
     ['prefix passes [1]+lookahead_on', pm('safeHTF') === 0],
     ['prefix passes a late-confirmed pivot', pm('lastPH') === 0],
     ['prefix flags lookahead_on without offset', pm('leakHTF') > 0],
     ['prefix flags lookahead_off (realtime repaint)', pm('offHTF') > 0],
     ['prefix flags a last_bar_index window', pm('winDep') > 0],
+    // a centred 11-bar high shown with offset = -5: the back-dated pivot / zigzag pattern (spec APEX-inf §26)
+    ['prefix flags a value back-dated with offset = -5', spec.displayOffset === false || pm('backHi') > 0],
     ['start passes [1]+lookahead_on', sm('safeHTF') === 100],
     ['start flags cumulative state', sm('cumUp') < 100],
   ];
+  if (lv) checks.push(
+    ['live passes [1]+lookahead_on', lm('safeHTF') === 0],
+    ['live passes a late-confirmed pivot', lm('lastPH') === 0],
+    ['live flags lookahead_off (realtime value differs from history)', lm('offHTF') > 0],
+    ['live flags lookahead_on without offset', lm('leakHTF') > 0]);
   for (const [name, ok] of checks) log(`  control: ${ok ? 'OK  ' : 'FAIL'} ${name}`);
-  return { mode: 'self-test', checks: checks.map(([name, ok]) => ({ name, ok })), prefix: pre, start: st, pass: checks.every(([, ok]) => ok) };
+  return { mode: 'self-test', checks: checks.map(([name, ok]) => ({ name, ok })), prefix: pre, start: st, ...(lv ? { live: lv } : {}), pass: checks.every(([, ok]) => ok) };
 }
 
 async function main() {
   const a = parseArgs(process.argv.slice(2));
   if (a['self-test'] && !a.script) a.script = new URL(import.meta.url).pathname;   // placeholder; replaced by CONTROL_SRC
   if (a.help || !a.script) {
-    console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 30).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+    const hdr = fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1);
+    console.log(hdr.slice(0, hdr.findIndex(l => !l.startsWith('//'))).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
     process.exit(a.help ? 0 : 2);
   }
   const quiet = !!a.quiet; const log = (m) => { if (!quiet) console.log(m); };
   const spec = loadRunSpec(a);
+  spec.displayOffset = !a['raw-offsets'];
+  spec.meta.display_offsets = spec.displayOffset;
   const modes = a['self-test'] ? ['self-test'] : a.mode === 'all' ? ['prefix', 'start', 'live'] : [String(a.mode || 'prefix')];
   const report = { meta: { ...spec.meta, bars: spec.chart.length, modes, pinets: pinetsVersion(), started: new Date().toISOString() }, results: [] };
   for (const m of modes) {
