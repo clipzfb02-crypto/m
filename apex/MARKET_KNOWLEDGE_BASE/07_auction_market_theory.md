@@ -15,6 +15,7 @@ APEX ∞ (governing) adds Part II §4, §4.1 and §4.2 (excess, trend auctions, 
 - **[study: key]** is a number from a combined study report (`brief/study/<key>.final.md`). That study's researcher B replicated it unless the tag says "A only". The main source is `amt_profile.final.md` (CME 1H 2025-26 and 1-minute 2026, BTC 1H 2017-25, week-clustered SEs).
 - **[study-verified]** means a study report says it re-opened the source. **[unverified]** means nobody in the project did. **No web source was opened in this session.** Pine statements cite the local docs mirror (`scratchpad/docsrc/jabez4jc_pinescriptv6/`) and are marked **[docs]**.
 - Line numbers refer to `brief/baseline_v2.pine` (frozen DOL Engine v2, 2,448 lines). I spot-checked lines 202-207, 978-984, 1384-1424 and 1943-1948 in this session.
+- **R10 review:** 2026-11-30. An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. R10 re-ran R3b-T1, T2/T3 and T2b in the same venv, and all three outputs reproduced byte for byte. Each change and the residual concerns are listed in "Red-team review (R10)" at the end. R10's scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_wyk_amt_tools/`.
 
 **Datasets used by R3b-T1..T3**
 
@@ -31,10 +32,10 @@ APEX ∞ (governing) adds Part II §4, §4.1 and §4.2 (excess, trend auctions, 
 - Bar t: O_t, H_t, L_t, C_t, V_t. τ = `syminfo.mintick`. A_t = Wilder ATR(14). **ADR14** = mean of the prior 14 RTH (or session) ranges, known at the session open.
 - **Session** = the auction window being profiled. RTH 09:30-16:00 ET for US index futures and equities. The CME day 18:00-17:00 ET for a "full-session" profile. 00:00-24:00 UTC for crypto. A user-defined window for FX. Sessions are defined in the exchange time zone with IANA strings, never in the chart's local time (APEX ∞ §14).
 - **Profile** p(r) = volume (VP) or TPO count (time-price opportunities, MP) in row r. Row height h, in ticks or price units.
-- **POC** = argmax_r p(r). Ties go to the row nearest the profile midpoint (the CQG rule). **VA(70%)** = grown from the POC row by adding the larger adjacent row one row at a time until ≥ 70% of the total; ties go to the upper row. **VAH** / **VAL** = the upper edge of the top VA row / the lower edge of the bottom VA row.
+- **POC** = argmax_r p(r). Ties go to the row nearest the profile midpoint (the CQG rule). **VA(70%)** = grown from the POC row by adding the larger adjacent row one row at a time until ≥ 70% of the total; ties go to the upper row. [R10] This is the one-row rule most platforms use. The CBOT/Sierra Chart original compares *pairs* of rows, and the two rules give different VAH/VAL on the same profile (R10 check C12; study: amt_profile §1.5). R3b-T1/T2 used the one-row rule with the CQG POC tie rule (checked in the code). **VAH** / **VAL** = the upper edge of the top VA row / the lower edge of the bottom VA row.
 - **A period** = 09:30-10:00 ET; **IB** (initial balance) = 09:30-10:30 ET (A + B periods). Vendors differ: tradeify's "IB" is the first two hourly periods 09:00-11:00 [study: amt_profile §1.11].
 - **K@t** = knowable at the close of bar t (`barstate.isconfirmed`). A completed-session statistic (POC, VA, single prints, poor high) is K@ the last bar of that session. A **developing** statistic is K@ each bar close as a *provisional* value and must be labelled "developing".
-- **Geometry** G = (C − S)/(T − S): the driftless probability of touching T before S. **Fill − mirror**: P(touch level ℓ) − P(touch the level mirrored about the current price). Under a driftless walk both differences are 0.
+- **Geometry** G = (C − S)/(T − S): the probability of touching T before S for a driftless continuous-path model. [R10] It is a model value, not an empirical frequency. With strict trade-throughs on a tick grid, the effective levels move by one tick. For OD's close-to-extreme cases that lowers the true G by about 1-2 pp, which makes R3b-T2's excess slightly conservative (R10 check C10). **Fill − mirror**: P(touch level ℓ) − P(touch the level mirrored about the current price). Under a driftless walk both differences are 0.
 - **Distance-matched baseline S(d)**: the empirical probability that the K-bar excursion exceeds d ATR in that direction, conditioned on clock time (and, after B7, on the volatility state). Unmatched baselines manufacture −6 to −11 pp edges (clock) and ±6-8 pp edges (volatility state) [study: amt_profile §0.8].
 
 ---
@@ -47,14 +48,14 @@ APEX ∞ (governing) adds Part II §4, §4.1 and §4.2 (excess, trend auctions, 
 - **Acceptance outside value does not mean continuation.** The sign flips between CME (−4.3 pp) and BTC (+2.3 pp) [study: amt_profile §0.5].
 - **The dominant bar-level effect is the volatility state, not profile structure:** a ±6-8 pp swing in hit rates by volatility tercile [study: amt_profile §0.3].
 - **Two small, internally consistent effects survive:**
-  - **LVNs are crossed faster** (+7.9 pp [+0.5, +15.8], n 794, NQ practitioner study; A +7-9% at 15 minutes) [study: amt_profile §0.7].
+  - **LVNs are crossed faster than HVNs** (+7.9 pp [+0.5, +15.8], n 794, a public NQ practitioner study known only through a secondary write-up; A: LVN rows 7-9% more volatile at 15 minutes, equal at 1H) [study: amt_profile §0.7, X15, E-OWN-8].
   - **The POC is reached from inside the value area** slightly more often than a random level (+1.9 pp CME, +2.0 pp BTC; weak).
 - **New this session [R3b-T2].**
   - On NQ 2022-25 (n 719 sessions), an objectively classified **open-drive** takes its A-period extreme before the opposite one more often than geometry: **+6.2 ± 2.2 pp (n 134)**, symmetric for up and down drives.
   - Directional opens **outside the prior day's range** show **+6.2 ± 2.0 pp (n 197)**.
   - Neither replicated on the short 2026 CME block (OD −5.4 ± 7.0 pp, n 28; underpowered). With about 13 primary cells tested, the grade is **weak**.
 - **[R3b-T3]** A **failed IB extension** reaches the opposite IB extreme *less* often than geometry (−8.3 ± 3.6 pp, n 155). "Failed auction → other side" is not supported.
-- **[R3b-T1]** Bar-built volume profiles are accurate enough for context only when built from ≤ 5-minute intrabars. Close-only allocation is poor, and a TPO profile is a different statistic from a volume profile.
+- **[R3b-T1]** Bar-built volume profiles are accurate enough for context only when built from ≤ 5-minute intrabars. Close-only allocation is poor, and a TPO profile is a different statistic from a volume profile. [R10] "Accurate enough" is a median statement. Even 5-minute intrabars leave a p90 POC error of 0.42 (6E) to 1.40 (6B) hourly-bar ranges against 1-second references. The NQ figures are measured against a 1-minute uniform profile, not a trade tape, so they understate the true error.
 
 **So APEX treats AMT as follows:**
 1. A **context and vocabulary layer**, all at evidence level L2/L3. It covers session or composite profile estimates (POC, VA, LVN), IB, open location, open type, value relationship, acceptance state, day-type-so-far and balance state. All are labelled as **estimates from OHLCV** and are OFF the chart by default.
@@ -87,7 +88,7 @@ APEX ∞ (governing) adds Part II §4, §4.1 and §4.2 (excess, trend auctions, 
 - **Volume at price.** A bar records only that V units traded somewhere between L and H. Any profile from bars is an allocation *assumption* (uniform, range/body split, close-only). Only tick data or exchange footprints show where volume traded. Pine's `request.footprint()` gives per-bar footprint rows, but only on Premium/Ultimate plans and with one call per script [docs: `reference/request.md`, `writing_scripts/limitations.md`].
 - **Aggressor side.** Initiative and responsive buying are defined by *who initiated* trades and *where relative to value*. Bars show neither. APEX's initiative/responsive labels are **location labels** (where price traded and was accepted relative to prior value), not order-flow facts.
 - **Other-timeframe participants** (Dalton's OTF). Their presence is inferred from range extension and acceptance. Their identity and intent are L5 interpretations.
-- **TPO vs volume.** The two are different statistics. They agree on the broad shape but disagree on POC by a median 0.15-0.84 hourly-bar ranges [R3b-T1]. Platforms also disagree with each other: changing VA 70% → 80% moved the ES VAH on 31 of 49 sessions, and changing the tie rule moved it on 10 of 49 [study: amt_profile §1.2].
+- **TPO vs volume.** The two are different statistics. They agree on the broad shape but disagree on POC by a median 0.15 (NQ) to 1.00 (MBT, n 9) hourly-bar ranges [R3b-T1; R10: the range was given as 0.15-0.84, which omitted MBT]. Platforms also disagree with each other: changing VA 70% → 80% moved the ES VAH on 31 of 49 sessions, and changing the tie rule moved it on 10 of 49 [study: amt_profile §1.2].
 
 ---
 
@@ -97,24 +98,24 @@ E = established market mechanics or exchange documentation; A = academic or stat
 
 | Concept | E/A/D/C | Evidence grade | Objectively calculable? | One-line note |
 |---|---|---|---|---|
-| Two-way auction, price discovery, opening/closing auctions | E | strong (exchange mechanics) | n/a (mechanism) | Exchange call auctions are documented; continuous trading is a double auction |
+| Two-way auction, price discovery, opening/closing auctions | E | strong (exchange mechanics) | n/a (mechanism) | Exchange call auctions are documented; continuous trading is a double auction. [R10] No feature entry here by design: opening and closing auctions are owned by `01_market_mechanics.md` ("Opening and closing auctions"), order-book mechanics (APEX ∞ §4 "competitive auctions") by `02_market_microstructure.md` §3.3-3.5, and the APEX "price discovery" state (no pool within `maxATR`) by study price_action PA-1, through the shared leg engine of `04_market_structure.md` (FCST/DOL price-discovery projections) |
 | Balance vs imbalance | D (as profile reading); A for the measurable proxy (volatility clustering) | moderate (proxy) | proxy (REG state) | The volatility state carries the measurable content |
 | Acceptance vs rejection | D / C | moderate evidence of no continuation edge | yes (N closes / time beyond) | CME −4.3 pp vs BTC +2.3 pp after acceptance |
 | Initiative vs responsive activity | D | none (as order flow); weak (location) | proxy (location only) | Aggressor side is unobservable in OHLCV |
 | Failed auction (look above/below and fail, 80% rule) | C | moderate evidence against | yes | 80% rule ≈ base rate; failed IB extension −8.3 pp [R3b-T3] |
 | Value migration (two-day VA relationship) | C (as bias); D (description) | moderate evidence of no information | yes | χ² 1.05; VA does not overlap 42% of days |
-| Range extension beyond IB | E/D (descriptive) | moderate (descriptive); C as continuation | yes | IB broken on 96-98% of days; accepted extension −3.8 pp [R3b-T3] |
+| Range extension beyond IB | A (descriptive statistics, large n; Brownian-range logic); D for Dalton's OTF reading; C as continuation [R10: was E/D; a break rate is a statistic, not exchange mechanics] | moderate (descriptive); C as continuation | yes | IB broken on 96-98% of days; accepted extension −3.8 pp [R3b-T3] |
 | Rotation / rotation factor | D | none (untested) | yes | "Both sides raided" (C2) has weak price-only and TICK support |
-| Trend day / day types (Dalton) | D (taxonomy); A for intraday momentum | strong but small (first→last half-hour R² 1.6%) | yes (ex post); proxy (live) | Day type is known at the close; the live version is a state |
+| Trend day / day types (Dalton) | D (taxonomy); A for intraday momentum | intraday momentum exists (SPY 1993-2013, R² 1.6% in sample / 1.2% out of sample) but is not usable: 0 of 14 MNQ families pass after costs. Graded moderate (exists) / none (usable) in ict_time E10 [R10: was "strong but small"] | yes (ex post); proxy (live) | Day type is known at the close; the live version is a state |
 | Opening auction: open location vs prior value | D | weak | yes | Directional opens outside the prior range +6.2 pp on NQ-P only [R3b-T2] |
-| Open types (OD, OTD, ORR, OA) | D | weak (one dataset, unreplicated) | yes (rules are arbitrary) | First published statistic: OD +6.2 ± 2.2 pp (n 134) [R3b-T2] |
+| Open types (OD, OTD, ORR, OA) | D | weak (one dataset, unreplicated) | yes (rules are arbitrary) | First project statistic (none published): OD +6.2 ± 2.2 pp (n 134 decided) [R3b-T2] |
 | Initial balance (IB) and extensions | E/D (descriptive) | moderate (descriptive) | yes (≤ 30m charts) | IB extremes reached at random-level rates |
 | Opening range (OR) | D | moderate null as direction | yes | Owned by 03 F03; used as a unit |
 | TPO profile (Market Profile) | E (definition, CBOT) | n/a (construction) | yes (from ≤ 30m bars) | Different statistic from VP |
 | Volume profile (session, composite, fixed, visible range) | E (definition) | n/a; fidelity measured [R3b-T1] | proxy (allocation assumption) | Needs ≤ 5m intrabars for POC precision |
 | POC / developing POC | C (as magnet or bias) | moderate evidence of no edge | proxy | Prior POC 83.6% vs 84.7% random; dPOC direction −0.5 pp |
 | Value area / developing VA | C (as target); D (context) | moderate evidence of no edge | proxy | POC from inside the VA +1.9 / +2.0 pp (weak) |
-| HVN / LVN | A (book-gap mechanism); C for "LVN rejects" | weak (speed +); none (rejection, HVN pull) | proxy | Faster through LVNs +7.9 pp; rejection +0 to +2.5 pp |
+| HVN / LVN | D for the bar-scale speed claim APEX would use; A only for the book-scale mechanism (Farmer et al. 2004, not re-opened in the project) [R10: was A]; C for "LVN rejects" | weak (speed +); none (rejection, HVN pull) | proxy | Faster through LVNs than HVNs +7.9 pp (secondary write-up); rejection +0 to +2.5 pp |
 | Single prints / tails (excess) | D / C | weak | proxy (TPO, tick rows) | Fill statistics have no baseline |
 | Poor highs / poor lows | C | weak (null) | proxy | +1.0 pp [−2.8, +4.8] vs tailed extremes |
 | Naked (virgin) POC | C | moderate evidence of no edge | proxy | The "85% revisited" figure is a distance artifact |
@@ -138,7 +139,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
     - "IMBALANCE ▲/▼" = REG TREND± (efficiency above the trend threshold, with dwell);
     - "TRANSITION" = REG MIXED.
   - K@ the REG state's confirmation bar (hysteresis included).
-  - Optional profile descriptor for the tooltip: the session profile's kurtosis-like concentration κ = (VA width ÷ session range). Small κ (≤ 0.4) = concentrated ("D"), large = elongated. K@ session end (completed) or each bar (developing).
+  - Optional profile descriptor for the tooltip: the session profile's kurtosis-like concentration κ = (VA width ÷ session range). Small κ (≤ 0.4) = concentrated ("D"), large = elongated. K@ session end (completed) or each bar (developing). [R10] For reference, a normal-shaped profile truncated at ±3σ gives κ ≈ 0.35 and a flat profile 0.70, so 0.4 is a plausible cut (R10 check C13). κ = na when the session range is 0 or the profile has fewer than 3 rows.
 - **Required data:** OHLC (REG); volume or time for the optional κ.
 - **Pine v6 availability:** Already computed by REG/VOL; a label mapping. Feasible.
 - **Proxy limitations:** "Two-sided trade" is inferred from price paths. A quiet trend and a balance can share low volatility. The profile shape depends on the allocation assumption and the row size.
@@ -167,7 +168,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Proxy limitations:** Closes beyond a level do not show that "value" moved, i.e. that volume built there. The time-share form ignores volume. On volume-less symbols it is the only form.
 - **Useful when:** lifecycle states "Accepted beyond" vs "Rejected" for pools and range edges (shared with 03 F18); the AUCTION context row ("VALUE ▲ accepted above (4h)").
 - **Fails when:** read as "continuation is likely". On CME, targets further from value after acceptance are reached *less* often within the same bar (−4.3 pp at 120 h); on BTC *more* (+2.3 pp) [study: amt_profile B4].
-- **Validation experiment:** AMT-X5 (ledger bit EXT_FROM_VALUE; cohort-demeaned lift, per chart). Global test on held-out NQ 1H 2022-25: within-snapshot lift of targets away from value after acceptance. Pass for a fixed rule: same sign and |lift − 1| ≥ 0.03 with CI excluding 1 on ≥ 2 asset classes. Expected: fails (sign-unstable), so the bit stays learned per chart.
+- **Validation experiment:** AMT-X5 (ledger bit EXT_FROM_VALUE; cohort-demeaned lift, per chart). Global test on held-out NQ 1H 2022-12 → 2025-02 [R10: was "2022-25", but the study's CME 1H data starts 2025-03-21, so March-December 2025 is not held out]: within-snapshot lift of targets away from value after acceptance. Pass for a fixed rule: same sign and |lift − 1| ≥ 0.03 with CI excluding 1 on ≥ 2 asset classes. Expected: fails (sign-unstable), so the bit stays learned per chart.
 - **Existing evidence:**
   - Within-bar, accepted (≥ 3 closes beyond the VA): CME 48 h −2.7 pp (z −1.4), 120 h −4.3 (z −2.0), 240 h −3.2 (z −1.5); BTC 120 h +2.3 (z +1.6). Probe (1-2 closes): CME −1.7 / +1.3 / +0.8; BTC +4.0 (z 1.95) [study: amt_profile B4].
   - Pooled vs within-snapshot lift for EXT_FROM_VALUE: 0.917 / 0.971 (CME 48 h) … 0.964 / 1.030 (BTC) [study: amt_profile B6].
@@ -251,7 +252,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Sources:** study: amt_profile §1.6, E-OWN-10, X1, X15.
 
 ### Range extension beyond the initial balance
-- **Classification:** E/D (descriptive geometry); C as a continuation signal; evidence grade: moderate (descriptive statistics, large n); moderate-null for continuation. APEX ∞ level: L3.
+- **Classification:** A/D (descriptive statistics and Brownian-range geometry; Dalton's OTF reading is D); C as a continuation signal; evidence grade: moderate (descriptive statistics, large n); moderate-null for continuation. APEX ∞ level: L3. [R10: was E/D.]
 - **Definition:** Trade beyond the IB high or low. Extension levels sit at IB ± k·IBR, where IBR = IBH − IBL. Dalton reads extension as other-timeframe participation.
 - **Market mechanism:** The IB is a short sample of the day's range. By the arcsine/Brownian range logic, a one-hour sample is almost always exceeded later in a 6.5-hour session. Extension *size* scales with the day's volatility.
 - **Mathematical implementation:**
@@ -281,7 +282,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Market mechanism:** Rotational sessions are two-sided: responsive participants dominate and both sides of the range get tested.
 - **Mathematical implementation:**
   - On the 30-minute clock (period k, high h_k, low l_k): rf_k = sgn(h_k − h_{k−1}) + sgn(l_k − l_{k−1}); RF_t = Σ_{k ≤ t} rf_k since the session start. **K@** each 30-minute close.
-  - Normalised: RF* = RF / (2·k_elapsed) ∈ [−1, 1].
+  - Normalised: RF* = RF / (2·(k_elapsed − 1)) ∈ [−1, 1], where k_elapsed − 1 is the number of period-to-period comparisons; na for k_elapsed < 2. [R10: was RF/(2·k_elapsed), which can never reach ±1 and is biased toward 0 early: at k = 4 its maximum is 0.75 (R10 check C8). The |RF*| thresholds below are arbitrary operationalisations either way.]
   - "Rotational" if |RF*| ≤ 0.25 after ≥ 4 periods.
   - Price-only analogue on any timeframe: the efficiency ratio (REG).
 - **Required data:** OHLC; a 30-minute clock.
@@ -291,19 +292,19 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Fails when:** added alongside ER as an independent input.
 - **Validation experiment:** AMT-X7: does |RF*| (or a balanced TICK tape on US index futures) raise P(both nearest pools raided within 60 minutes) beyond distance, clock and volatility state? Logistic, leave-one-day-out, ≥ 300 sessions. Pass: LOO log-loss gain ≥ 1% with CI excluding 0, and the same sign in a second asset class.
 - **Existing evidence:**
-  - Balanced TICK tape (|30-min TICK mean| ≤ ~65): +6.2 pp [+1.1, +12.5] more "both nearest pools raided within 60 min" than geometry, clock and volatility predict (base rate 9%). The only internals effect that survived controls, at one-of-many-tests strength: weak [study: x1_internals T5].
+  - Balanced TICK tape (|30-min TICK mean| ≤ ~64, the sample's lower tercile): +6.2 pp [+1.1, +12.5] more "both nearest pools raided within 60 min" than geometry, clock and volatility predict (base rate 9%). The only internals effect that survived controls, at one-of-many-tests strength: weak [study: x1_internals T5].
   - Price efficiency terciles show no gradient for C2 [study: x1_internals T5].
   - Compression raises distance-matched P(both sides raided) at 15m/1H [study: quant_regime, via 04_market_structure].
 - **APEX recommendation:** **RESEARCH-ONLY** (data-window value; candidate ledger bit). Redundancy: ER and REG efficiency (M16) and compression (09). RF must not be a second efficiency vote.
 - **Sources:** study: x1_internals §2.7; study: quant_regime (via 04); Dalton (1990) [definition, unverified in project sources].
 
 ### Trend-day behaviour and day types
-- **Classification:** D for the Dalton taxonomy (Normal, Normal variation, Trend, Neutral, Double distribution, Non-trend); A for intraday momentum (strong but small); evidence grade: strong for "the first half-hour predicts the last half-hour" (R² 1.6%, SPY); none for live day-type classification from internals; weak for live price-based states. APEX ∞ level: L3 at the close (descriptive), L4 live (state).
+- **Classification:** D for the Dalton taxonomy (Normal, Normal variation, Trend, Neutral, Double distribution, Non-trend); A for intraday momentum. Evidence grade: moderate that "the first half-hour predicts the last half-hour" exists (SPY 1993-2013, R² 1.6% in sample, 1.2% out of sample); none as a usable rule (0 of 14 MNQ intraday-momentum families pass after costs) [study: ict_time E10; R10: was "strong"]. None for live day-type classification from internals; weak for live price-based states. APEX ∞ level: L3 at the close (descriptive), L4 live (state).
 - **Definition:** A trend day opens near one extreme, closes near the other, extends the range well beyond the IB, and has shallow retracements; "price stays above/below VWAP all day" (Raschke, via practitioner summaries) [study: x1_internals §1.2]. Day types follow the TradingView documentation's table via tradeify [study: amt_profile §1.11].
 - **Market mechanism:**
   - Other-timeframe participants with a one-sided view keep accepting new prices, and responsive liquidity is overwhelmed.
-  - Measurable traces: intraday return persistence on high-volatility or news days. The first half-hour return predicts the last half-hour return (Gao, Han, Li & Zhou 2018, *JFE*) [study-verified: session_stats O8].
-  - Late-day flows (hedging, rebalancing) are the documented mechanism in that literature.
+  - Measurable traces: intraday return persistence on high-volatility or news days. The first half-hour return predicts the last half-hour return (Gao, Han, Li & Zhou 2018, *JFE* 129(2)) [study-verified: B2 in ict_time E10; session_stats O8 cites it at A level].
+  - That literature attributes it to late-day trading flows. The specific mechanism was not verified in project sources [R10: was "the documented mechanism"].
 - **Mathematical implementation:**
   - **Day type at the close** (descriptive, **K@** the session's last bar). With e⁺ = max(0, H − IBH) and e⁻ = max(0, IBL − L):
     - non-trend if e⁺ = e⁻ = 0;
@@ -324,7 +325,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Metric: excess vs the logistic, session-clustered.
   - Pass: ≥ +5 pp with CI excluding 0 on the test half, and the same sign on CME-R.
 - **Existing evidence:**
-  - Gao et al. (2018): R² 1.6% (SPY), strong [study-verified].
+  - Gao et al. (2018): R² 1.6% in sample, 1.2% out of sample (SPY 1993-2013) [study-verified, ict_time E10 (B2)]. On MNQ 2021-25, 0 of 14 intraday-momentum families pass after costs (Mesfin 2026, preprint) [study: ict_time E10]. Exists: moderate; usable: none.
   - Trend-day share (score |C−O|/(H−L) ≥ 0.6) 26% in 33 sessions. |ES move since open| correlates with the trend score: +0.42 at 10:00, +0.51 at 10:30 (partly mechanical). |ADD|, |VOLD| and TICK are unrelated [study: x1_internals T1].
   - [R3b-T2] Continuation 10:00 → 16:00 is predicted by the A-period move (logistic slope +0.379 per ADR on NQ-P, +0.535 on CME-R). Open types add little beyond it (OD +1.4 ± 4.4 pp, OTD +3.6 ± 3.5, ORR −1.7 ± 4.4; NQ-P).
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (AUCTION context: the day type at the close in the session summary; the live state as a context label, OFF by default). Zero weight; any use goes through REG. Redundancy: REG trend state, VWAP side (VOLUME), IB extension, RF. These are one construct, so count once.
@@ -346,10 +347,11 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Validation experiment:** part of AMT-X1.
 - **Existing evidence:**
   - [R3b-T2] NQ-P location frequencies: outRange 285 (40%), inVA 253 (35%), inRange 181 (25%).
-  - Directional opens by location (race excess): outRange **+6.2 ± 2.0 pp** (n 197), inRange +4.3 ± 2.9 (n 113), inVA −1.2 ± 2.8 (n 155). Symmetric up and down for outRange (+6.1 / +6.3) [R3b-T2b, post-hoc].
+  - Directional opens by location (race excess): outRange **+6.2 ± 2.0 pp** (n 197), inRange +4.3 ± 2.9 (n 113), inVA −1.2 ± 2.8 (n 155) [R3b-T2; the location split is a reporting stratum declared in the docstring before the run]. Symmetric up and down for outRange (+6.1 / +6.3) [R3b-T2b, post-hoc]. [R10: the location cells were tagged T2b/post-hoc; only the up/down split is.]
+  - [R10] Multiple testing: the outRange cell has z ≈ 3.1 (two-sided p ≈ 0.002), so it nominally survives Bonferroni at 15 tests (adjusted p ≈ 0.03), unlike OD. But it did not replicate on CME-R (−5.1 ± 5.0, n 74). It also overlaps OD: 60 of the 135 OD sessions opened outRange. The grade stays weak.
   - CME-R: outRange −5.1 ± 5.0 pp (n 74); inVA +4.5 ± 3.8 (n 34).
   - Opening reversals after large opening moves in S&P futures 1987-2002, weakened after costs (Grant, Wolf & Yu 2005; Fung, Mok & Lam 2000) [study-verified: session_stats §2.9].
-  - Index RTH gap fill − mirror +6.9 pp (n 204, 2026) [study: session_stats §2.9].
+  - Index RTH gap fill − mirror +6.9 pp (n 204, 2026) [study: session_stats §2.9, A only; R10 added the tag].
   - A gap-fill fade on MNQ 2021-25 has T = −0.3 to −0.6 (Mesfin 2026, preprint) [study-verified abstract].
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (context label and ledger stratum). Zero weight until AMT-X1 passes. Redundancy: the opening-gap object of `05_ict_smc.md` (ORG/NDOG, study ICTPD-6) and 03's settlement / RTH-gap proposals (CL-4, PA-2); PDH/PDL pools (03 F01). Open location must not be a vote alongside a gap vote.
 - **Sources:** [R3b-T2], [R3b-T2b]; study: session_stats §1.10, §2.9; study: amt_profile §1.12.
@@ -380,11 +382,12 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Horizon: to 16:00 ET. Metric: excess over G, session-clustered SE.
   - Pass: ≥ +3 pp, 95% CI excluding 0, both directions, with T2's rules unchanged.
   - Secondary outcome: open retest fill − mirror ≤ −5 pp.
+  - **[R10] Power.** T2's per-event SE implies about 0.255/√n_OD. OD is about 19% of sessions. Eighty per cent power (one-sided α 0.05) at the T2 point estimate (+6.2 pp) needs about 105 OD events, i.e. about 560 sessions. If the true effect is half that, the usual winner's-curse shrinkage, it needs about 420 OD events, i.e. about 2,200 sessions. A "≥ 250 sessions" NQ block is therefore underpowered. Pool ES/YM/RTY over ≥ 2 years each instead, with day-clustered SEs.
 - **Existing evidence:** [R3b-T2], NQ-P, n 719:
 
   | Type | n | A-extreme race: hit / geometry / excess ± SE | Open retest: fill / mirror / diff ± SE | Close beyond C_A in the type's direction vs logistic on the A move |
   |---|---|---|---|---|
-  | OD | 135 | 0.925 / 0.864 / **+0.062 ± 0.022** | 0.348 / 0.467 / −0.119 ± 0.068 | 0.556 vs 0.542 (+0.014 ± 0.044) |
+  | OD | 135 (134 decided) | 0.925 / 0.864 / **+0.062 ± 0.022** | 0.348 / 0.467 / −0.119 ± 0.068 | 0.556 vs 0.542 (+0.014 ± 0.044) |
   | OTD | 203 | 0.881 / 0.860 / +0.021 ± 0.022 | 0.557 / 0.680 / −0.123 ± 0.058 | 0.567 vs 0.530 (+0.036 ± 0.035) |
   | ORR | 129 | 0.829 / 0.809 / +0.021 ± 0.032 | 0.884 / 0.860 / +0.023 ± 0.044 | 0.504 vs 0.521 (−0.017 ± 0.044) |
   | OA | 252 | up-first 0.520 vs geometry 0.523 | — | — |
@@ -393,7 +396,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Direction split (post-hoc, T2b): OD ▲ +6.0 ± 2.8 (n 67), OD ▼ +6.3 ± 3.4 (n 67). The NQ 2022-25 up-drift does not explain it.
   - All directional types pooled: +3.3 ± 1.5 pp (n 465).
   - **Replication, CME-R** (ES+NQ+YM+RTY, 45 days, day-clustered): OD −5.4 ± 7.0 pp (n 28); OTD −2.6 ± 5.1 (n 66); ORR +1.9 ± 4.3 (n 42); all directional −1.8 ± 3.6 (n 136). Underpowered, but the point estimates disagree.
-  - Multiple testing: about 13 primary cells (3 types × 3 outcomes + 4 pooled/location cells) plus 2 T3 cells. The OD race (z ≈ 2.8, two-sided p ≈ 0.005) would not survive Bonferroni at 15 tests (adjusted p ≈ 0.07).
+  - Multiple testing: about 13 primary cells (3 types × 3 outcomes + 4 pooled/location cells) plus 2 T3 cells. The OD race (z ≈ 2.8, two-sided p ≈ 0.005) would not survive Bonferroni at 15 tests (adjusted p ≈ 0.07). [R10, recomputed: z = 2.82, p = 0.0048, ×15 = 0.072.] The directional-outRange cell (z ≈ 3.1) does survive nominally (adjusted p ≈ 0.03). See the opening-auction entry for why it stays weak.
 - **APEX recommendation:** **RESEARCH-ONLY** (AMT-X1 must pass on held-out data first). Then **INCLUDE-OPTIONAL** as a context label with per-chart ledger rows, never a weight. Redundancy:
   - the open type is a function of the A-period path, which the opening range (03 F03) and the first-30-minute return (intraday momentum) also summarise;
   - the open-retest outcome is the gap/ORG object's question (`05_ict_smc.md` opening gaps; PA-2 / ICTPD-6);
@@ -435,7 +438,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Definition:** Each 30-minute period prints its letter on every price row its range touched. The TPO count per row is the number of periods that traded there. RTH index futures have 13 periods (A-M). Typical row sizes: ES 2.5 points, NQ 10 points (tradeify) [study: amt_profile §1.2].
 - **Market mechanism:** Time at price as a measure of acceptance. It needs no volume.
 - **Mathematical implementation:**
-  - Rows of height h = k·τ. Default k: rows = clamp(ceil(ADR14/τ/80), 1, …), i.e. about 80 rows per ADR, as TradingView's "Auto".
+  - Rows of height h = k·τ. Default k = max(1, ceil(ADR14/(80·τ))), i.e. about 80 rows per ADR, close to TradingView's "Auto" (about 80 rows over the last 300 bars). Until 14 sessions exist, use the mean range of the sessions available, or the prior day's range. [R10: the formula was labelled "rows =", but it computes k, the ticks per row.]
   - For each completed period k with range [l_k, h_k]: add +1 to rows ⌊(l_k − base)/h⌋ … ⌊(h_k − base)/h⌋, with a difference array, O(1) per period, prefix sum at read time.
   - POC/VA as in §0, with TPO counts.
   - **K@** each period close (developing) and at the session end (completed).
@@ -463,6 +466,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - **Allocation:** spread each source bar's volume **uniformly over the tick rows it spans**, with a difference array, O(1) per bar: +w at row(l), −w at row(h)+1, where w = V/(n_rows spanned).
   - **Do not** allocate at the close (C1): it is the worst proxy tested. v2's 60/40 range/body split is a heuristic with no measured advantage.
   - **Rows:** tick rows, or k ticks for display. Row count matters far less than source-bar size (U1r48 vs U1: VA Jaccard 0.94-0.96).
+  - **Row cap [R10].** Tick rows are not instrument-agnostic. A BTCUSDT day (about $3,000 at a $0.01 tick) is about 300,000 tick rows, and a 120-hour composite about 800,000, beyond the 100,000-element collection limit. NQ (about 900 per RTH session) and 6E (about 800) are fine. Use h = τ·max(1, ceil(R_ref/(N_max·τ))), with R_ref = ADR14 (session) or the composite range, and N_max ≈ 1,000-2,000. Re-base the difference array when the developing range outgrows it (R10 check C9).
   - **POC/VA:** as §0. The one-row VA loop runs ≤ rows iterations once per update, not every bar.
   - **Timing:** a completed session profile is **K@** the session's last bar. A developing profile is **K@** each bar, provisional. A composite is rebuilt at each new hour (v2) or session.
   - **Visible-range profiles are display-only:** `chart.left_visible_bar_time` makes the script re-execute on scroll, and alerts "may lead to repainting" [docs: `reference/chart.md`].
@@ -473,7 +477,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - At 1-minute intrabars, 100K covers about 72 CME ETH days (23 h × 60 min per day), or about 256 sessions on a chart set to RTH only (390 min per day). Older bars get empty arrays, so the profile is **not available over most of a long history**. A data-availability flag (Data Integrity, M01) must mark profile features as missing there, and the ledger must not count them.
   - The 500 ms per-bar loop limit [docs] is met by the difference array: O(intrabars) per bar plus O(rows) per profile read.
   - `request.footprint()` (exact per-bar volume rows with VA) is Premium/Ultimate-only with one call per script [docs], so it is unsuitable for a universal indicator. At most an optional "exact rows" mode with a fallback.
-- **Proxy limitations:** An allocation assumption: uniform spreading cannot know whether a bar's volume traded at its high or its low. Back-adjusted continuous futures shift price levels at rolls. Fidelity [R3b-T1] (mechanics; reference built from the same trades; errors are aggregation loss only):
+- **Proxy limitations:** An allocation assumption: uniform spreading cannot know whether a bar's volume traded at its high or its low. Back-adjusted continuous futures shift price levels at rolls. Fidelity [R3b-T1] (mechanics; reference built from the same trades; errors are aggregation loss only). [R10] The NQ reference is itself a 1-minute uniform profile, not a trade tape, so the NQ columns measure loss *relative to 1-minute bars* and understate the true error. The 6E/6B 1-second references are near-exact, because most 1-second bars span 0-1 tick:
 
   | Proxy | NQ RTH vs 1-min ref (n 735): POC error ticks median / p90 | … in hourly-bar-range units median / p90 | VA Jaccard | 6E vs 1-s ref (n 17): POC within 2 ticks | 6B vs 1-s ref (n 23): POC within 2 ticks |
   |---|---|---|---|---|---|
@@ -538,7 +542,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Sources:** study: amt_profile §1.5, E-OWN-1/2, B6, B8, AMT-3; [R3b-T1].
 
 ### High-volume and low-volume nodes (HVN / LVN), and the v2 path cost
-- **Classification:** A for the mechanism at book scale: large price changes occur at gaps in the order book (Farmer et al. 2004), strong but only a proxy at bar scale. "Price moves faster through LVNs" has weak-positive evidence. C for "LVNs reject" (weak to null) and "HVNs stall or pull" (null). APEX ∞ level: L2 (estimate).
+- **Classification:** A for the mechanism at book scale: large price changes occur at gaps in the order book (Farmer et al. 2004). That is strong in the literature, but the project never re-opened it, and a bar-scale LVN is only a proxy for a book gap. D for the claim APEX would actually use, "price moves faster through LVNs (than HVNs)": weak-positive evidence from a secondary write-up and A's 15-minute volatility test [R10: the letter was A]. C for "LVNs reject" (weak to null) and "HVNs stall or pull" (null). APEX ∞ level: L2 (estimate).
 - **Definition:** HVN = a local maximum (peak) of the profile. LVN = a local minimum (trough), typically between two HVNs [study: amt_profile §1.8].
 - **Market mechanism:** Thin historical volume suggests little resting interest, so price can traverse quickly. Thick volume suggests two-sided interest that slows price.
 - **Mathematical implementation:**
@@ -651,7 +655,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Classification:** D; evidence grade: moderate null as targets.
 - **Definition:** Overnight (Globex) high and low; "overnight inventory" = where the RTH open sits relative to the overnight range (long or short inventory needing correction).
 - **Market mechanism:** Overnight participants' positions are said to be corrected early in RTH.
-- **Mathematical implementation:** Owned by `03_liquidity_theory.md` F02 (session extremes, including the overnight session). AMT uses the overnight range only as the "inventory" descriptor: inv = (O_RTH − ON_mid)/(ONH − ONL) ∈ [−0.5, 0.5]. **K@** the first RTH bar.
+- **Mathematical implementation:** Owned by `03_liquidity_theory.md` F02 (session extremes, including the overnight session). AMT uses the overnight range only as the "inventory" descriptor: inv = (O_RTH − ON_mid)/(ONH − ONL), normally in [−0.5, 0.5]. **K@** the first RTH bar. [R10] It can fall slightly outside that interval if the 09:30 print trades outside the overnight range. It is na when ONH = ONL (a halted or illiquid overnight session).
 - **Required data:** OHLC on a futures ETH chart.
 - **Pine v6 availability:** Feasible (03 F02).
 - **Proxy limitations:** "Inventory" is not observable; this is position in a range.
@@ -707,6 +711,11 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - per bit b: s_b = Σ_{i∈b}(y_i − pBase_i − r̄); add s_b to fR[b] and s_b² to fV[b] (the cohort is the cluster); add n_b to fN[b] and Σ pBase_i to fE[b].
   - lift_b = 1 + fR/fE; z_b = fR/√fV; gate |z| ≥ 2 and n ≥ 100; shrink w = n/(n + 60); bound ±15% [study: amt_profile AMT-2].
 - **Why it matters.** Centring by the cohort mean also cancels, to first order, any bar-level bias in pBase (clock, volatility), so feature lifts are robust before REG and TIME fixes land. It applies equally to ICT, SMC, Wyckoff (CLXREV/CLXEXT) and classic-level bits. CAL (M21) should adopt it as the default feature-lift estimator.
+- **[R10] Statistical caveats that CAL must handle.**
+  1. *"Cancels to first order" applies only to bias that is common to the cohort.* Demeaning removes a bar-level shift in pBase (clock, volatility state). It does not remove pBase error that varies **within** the cohort, for example a misfit of S(d) at large distances. That error loads onto any bit correlated with distance, such as VP_OUT (beyond-range targets are farther) and NEAR_EDGE. Calibrate pBase in distance bands, or add distance-band indicators to the cohort design, before reading those lifts.
+  2. *Repeated looks.* The gate (|z| ≥ 2, n ≥ 100) is re-evaluated on every bar as data accumulate. Under the null, about 5% of bits are gated at any moment, and over a long chart most null bits cross |z| = 2 at some point, so multipliers flicker on and off. Use hysteresis: on at |z| ≥ 2.5-3, off below 1.5-2. Better still, use an always-valid sequential bound.
+  3. *Multiplicity.* With 16-25 bits per chart (ICT-1 plus AMT plus Wyckoff), |z| ≥ 2 leaves about one null bit active per chart at any time. A family-wise threshold, roughly |z| ≥ 3 for about 20 bits, together with the existing shrinkage w and the ±15% bound, keeps the damage small.
+  4. *Cohorts in which every probe carries bit b* give s_b = 0, which is correct because they carry no ranking information. On sparse charts this makes the effective n much smaller than fN suggests, so the gate's "n ≥ 100" should count only probes in mixed cohorts.
 
 **Correlated AMT features in the ledger.** IN_VALUE, NEAR_EDGE, POC_IN and PATH_THICK are correlated, because a target inside the VA is usually behind a thick path. In the cohort design each gets its own demeaned sum, but the *product* of gated multipliers must be capped (v2-style clamp 0.80-1.25) so that correlated bits cannot compound.
 
@@ -726,7 +735,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 | Cash indices, CFDs | None (zero or na) | As the underlying | AMT-5 time-at-price fallback with a readout |
 
 **Pine data budget.**
-- Profiles from 1-minute intrabars cover about 72 ETH days (100K intrabars); from 5-minute intrabars about 360. Beyond that, profile features are **missing** (M01 flag), never zero.
+- Profiles from 1-minute intrabars cover about 72 ETH days (100K intrabars); from 5-minute intrabars about 360. Crypto (24 h) at 1 minute covers about 69 days. Expert and Ultimate plans raise the cap to 125K / 200K [docs]. Beyond that, profile features are **missing** (M01 flag), never zero. [R10: arithmetic re-checked, check C5.]
 - Requests: one `request.security_lower_tf` for intrabars, one `request.security("30")` for the TPO/acceptance clock, and optionally +3 for internals. Well under the 40 cap [docs].
 - Drawings: VA/POC lines (≤ 3), LVN boxes (≤ 2 per side), IB lines (≤ 2); all OFF by default.
 
@@ -738,7 +747,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 
 - **RTH-centric theory.** Market Profile was built for pit sessions with a defined open and close. On 23-hour futures, 24-hour FX and 24/7 crypto, the "session" is a choice, and IB, open types and single prints change with that choice. APEX must show the session definition in every AUCTION tooltip.
 - **DST and time zones.**
-  - US DST shifts RTH in UTC by an hour twice a year. Europe changes on different dates, so for 2-3 weeks the London-NY overlap changes.
+  - US DST shifts RTH in UTC by an hour twice a year. Europe changes on different dates, so the London-NY overlap changes for about 3 weeks in March and about 1 week around the turn of October/November [R10: was "2-3 weeks"].
   - Use `time(tf, "0930-1600", "America/New_York")`. Never fixed UTC offsets or the chart time zone (APEX ∞ §14).
   - `time()` tests the bar *open*: on 1H charts "0930-1600" excludes the 09:00 bar that contains 09:30-10:00 [study: price_action §1.7]. IB and open types therefore require ≤ 30m charts or intrabars.
 - **Half-days and holidays.** Sessions under 380 one-minute bars were excluded from T1-T3. In Pine, detect short sessions (the session end before 16:00) and suppress day-type and IB statistics.
@@ -753,10 +762,10 @@ E = established market mechanics or exchange documentation; A = academic or stat
 
 ## 7. Recommendations for APEX (ranked)
 
-1. **AMT-2 · Cohort-demeaned (within-snapshot) lift estimator for every ledger feature** → CAL (M21). **INCLUDE-CORE.** It fixes regime confounding for all features, not only AMT ones [study: amt_profile B6].
+1. **AMT-2 · Cohort-demeaned (within-snapshot) lift estimator for every ledger feature** → CAL (M21). **INCLUDE-CORE.** It fixes regime confounding for all features, not only AMT ones [study: amt_profile B6]. [R10] Adopt it with the §4 caveats: within-cohort distance bias, a gate with hysteresis or a sequential bound, a family-wise z threshold, and n counted in mixed cohorts only.
 2. **AMT-1 · Fix the profile path cost:** no clamp bonus for beyond-range targets (×1.00), neutral thick (×1.00), mild thin penalty (×0.97), learned replacement once gated → DOL (M17), VOLUME (M10). **INCLUDE-CORE** if a path multiplier is kept; otherwise remove it (neutral).
 3. **AMT-5 · Volume-less fallback and data-quality flags:** detect zero/na volume, switch to time-at-price, show "Profile: time-at-price (no volume)", and flag the intrabar coverage limit → VOLUME (M10), Data Integrity (M01). **INCLUDE-CORE.**
-4. **Profile engine from ≤ 5-minute intrabars, uniform tick-row allocation; never close-only** → VOLUME (M10). **INCLUDE-CORE** (computation), display OFF by default. Supported by R3b-T1.
+4. **Profile engine from ≤ 5-minute intrabars, uniform tick-row allocation with a row cap (N_max ≈ 1,000-2,000 rows; tick rows overflow on fine-tick symbols such as BTCUSDT) [R10]; never close-only** → VOLUME (M10). **INCLUDE-CORE** (computation), display OFF by default. Supported by R3b-T1.
 5. **AUCTION context row** (Detailed mode): balance name (from REG), value relationship, acceptance state, initiative/responsive location label, IB extension multiple, open location and type, day-type-so-far → AUCTION (M11), VIS (M25). **INCLUDE-OPTIONAL**, zero weight.
 6. **AMT-4 · Honest LVN display** (troughs, in-price LVN, distance limit, truthful tooltip) → VIS (M25). **INCLUDE-OPTIONAL.**
 7. **AMT-3 · Composite/session VA and POC lines** (labelled estimates) → VIS. **INCLUDE-OPTIONAL.**
@@ -772,16 +781,16 @@ All experiments use `apexstats.py` (E5) and are pre-registered (SHA-256 of secti
 
 | ID | Hypothesis (pre-registered) | Outcome | Sample | Horizon | Baseline | Metric / test | Pass criterion |
 |---|---|---|---|---|---|---|---|
-| AMT-X1 | OD (and directional opens outside the prior range) take the A-period extreme in their direction first more often than geometry | A-extreme race (strict trade-through); secondary: open retest fill − mirror | Held-out RTH data not used in R3b-T2: ES/YM/RTY 1-minute ≥ 2 years, or NQ after 2025-12, ≥ 250 sessions | 10:00 → 16:00 ET | Driftless geometry G; mirror level | Excess, session-clustered (day-clustered if pooled); one-sided z, plus the up/down split | ≥ +3 pp, 95% CI > 0, both directions, rules unchanged; secondary fill − mirror ≤ −5 pp |
+| AMT-X1 | OD (and directional opens outside the prior range) take the A-period extreme in their direction first more often than geometry | A-extreme race (strict trade-through); secondary: open retest fill − mirror | Held-out RTH data not used in R3b-T2: ES/YM/RTY 1-minute ≥ 2 years, or NQ after 2025-12, ≥ 250 sessions. [R10] 250 sessions give about 47 OD events and SE ≈ 0.037: underpowered. Need ≈ 560 sessions for 80% power at +6.2 pp, ≈ 2,200 at +3.1 pp | 10:00 → 16:00 ET | Driftless geometry G; mirror level | Excess, session-clustered (day-clustered if pooled); one-sided z, plus the up/down split | ≥ +3 pp, 95% CI > 0, both directions, rules unchanged; secondary fill − mirror ≤ −5 pp |
 | AMT-X2 | Open-type ledger rows are stable enough to show | Per-chart OD/OTD/ORR race excess | Per-chart rolling, CME and NQ | session | Geometry | Split-half sign agreement | Same sign in both halves for ≥ 70% of instruments; else rows stay grey |
-| AMT-X3 | A failed IB extension does **not** rotate to the opposite IB extreme (expected excess ≤ 0) | Opposite IB extreme before the broken extreme + 0.25·IBR | As AMT-X1 | 11:00 → 16:00 | Geometry | Excess; CI | No-rotation rule kept if the CI upper bound is < +2 pp |
+| AMT-X3 | A failed IB extension does **not** rotate to the opposite IB extreme (expected excess ≤ 0) | Opposite IB extreme before the broken extreme + 0.25·IBR | As AMT-X1 | 11:00 → 16:00 | Geometry | Excess; CI | No-rotation rule kept if the CI upper bound is < +2 pp. [R10] With SE ≈ 0.036 at n 155, that needs an estimate ≤ about −5 pp. At a true 0 it needs n ≈ 2,100 events, so failing this bound is not evidence for rotation, and "no rotation rule" stays the default |
 | AMT-X4 | The Pine profile engine reproduces the Python reference | POC/VAH/VAL row equality; TPO counts | Fixed fixtures (NQ, 6E, BTC) in PineTS | n/a | Python reference (T1 code) | Exact match / within 1 row | 100% within 1 row; ≥ 95% exact |
 | AMT-X4b | 1-minute uniform intrabars give POC error ≤ 0.10 hourly-bar range (median) | POC/VA error vs a 1-second reference | 6E/6B plus ≥ 1 more 1-second instrument (more days) | n/a | 1-second reference | Median / p90 error; VA Jaccard | Median ≤ 0.10, VA Jaccard ≥ 0.95 |
-| AMT-X5 | Profile bits have no fixed ranking value across asset classes | Within-snapshot lift of VP_OUT, PATH_THIN, PATH_THICK, LVN_BAR, NEAR_EDGE, IN_VALUE, EXT_FROM_VALUE, POC_IN | NQ 1H/15m 2022-25 (held out from the study's CME 2025-26), BTC 1H 2023-25 | H = 30 bars | Cohort mean residual (AMT-2) | Lift, cohort-clustered z | A fixed default needs the same sign, \|lift − 1\| ≥ 0.03, CI excluding 1 in ≥ 2 asset classes; otherwise learned per chart only |
+| AMT-X5 | Profile bits have no fixed ranking value across asset classes | Within-snapshot lift of VP_OUT, PATH_THIN, PATH_THICK, LVN_BAR, NEAR_EDGE, IN_VALUE, EXT_FROM_VALUE, POC_IN | NQ 1H/15m 2022-12 → 2025-02 (held out from the study's CME 1H 2025-03 → 2026-04; R10 removed the overlapping 2025-03 → 12), BTC 1H 2023-25 (the study's BTC 1H covered 2017-25, so for BTC this is a re-test, not held out [R10]) | H = 30 bars | Cohort mean residual (AMT-2) | Lift, cohort-clustered z | A fixed default needs the same sign, \|lift − 1\| ≥ 0.03, CI excluding 1 in ≥ 2 asset classes; otherwise learned per chart only |
 | AMT-X6 | Balanced TICK tape → both nearest pools raided within 60 min more than distance, clock and volatility predict | Both pools raided | ≥ 150 new aligned sessions (internals + ES) | 60 min | LOO logistic on distance, clock, volatility | Excess; day bootstrap | ≥ +3 pp, CI > 0 |
 | AMT-X7 | Rotation factor or profile κ adds to REG for C2 | Both pools raided | NQ 5m/15m 2022-25; BTC 15m | 60 min / 12 bars | REG state + distance + clock | LOO log-loss | Gain ≥ 1%, CI > 0, in 2 asset classes |
 | AMT-X8 | (Pre-registered elsewhere) naked RTH POC magnet; LVN speed | As E10 H3.1 / H3.2 | E10 data | E10 | E10 | E10 | E10's frozen criteria (cite, do not duplicate) |
-| AMT-X9 | The live trend-day state at 11:00 predicts the close beyond the 11:00 price better than the move-so-far | sign(C_16 − C_11) = state direction | NQ-P split 2022-23 fit / 2024-25 test; CME-R | 11:00 → 16:00 | Logistic on (C_11 − O)/ADR14 | Excess vs logistic; session clusters | ≥ +5 pp, CI > 0 on the test half, same sign on CME-R |
+| AMT-X9 | The live trend-day state at 11:00 predicts the close beyond the 11:00 price better than the move-so-far | sign(C_16 − C_11) = state direction | NQ-P split 2022-23 fit / 2024-25 test; CME-R. [R10] Both were already seen by R3b-T2/T3 (continuation logistic, day types, accepted extension), so the test half is not pristine; prefer ES/YM/RTY held-out data | 11:00 → 16:00 | Logistic on (C_11 − O)/ADR14 | Excess vs logistic; session clusters | ≥ +5 pp, CI > 0 on the test half, same sign on CME-R |
 
 **Open questions.**
 1. Does OD's A-extreme effect exist in ES, YM and RTY with a long history? The 2026 block was too short. **Data need:** ≥ 2 years of ES/YM/RTY 1-minute bars.
@@ -810,7 +819,7 @@ All experiments use `apexstats.py` (E5) and are pre-registered (SHA-256 of secti
 - Kavajecz & Odders-White (2004). *RFS* 17(4) [study-verified].
 - Chung & Bellotti (2021). arXiv 2101.07410; Garzarelli et al. (2014). *Sci. Rep.* 4:4487 [study-verified].
 - Farmer, Gillemot, Lillo, Mike & Sen (2004). *Quantitative Finance* 4(4) [not re-opened by the study; via orderflow_micro].
-- Gao, Han, Li & Zhou (2018). Market intraday momentum. *JFE* [study-verified: session_stats O8].
+- Gao, Han, Li & Zhou (2018). Market intraday momentum. *JFE* 129(2):394-414 [study-verified: ict_time E10 (B2); R10 corrected the provenance from session_stats O8, which cites it at A level].
 - Fung, Mok & Lam (2000). *J. Banking & Finance* 24(7); Grant, Wolf & Yu (2005). *J. Banking & Finance* 29(5) [study-verified: session_stats §2.9].
 - Mesfin (2026). arXiv 2605.04004 (MNQ preprint) [study-verified abstract].
 - Chordia, Roll & Subrahmanyam (2002, 2005). *JFE* [study-verified: x1_internals L1-L2].
@@ -827,3 +836,113 @@ All experiments use `apexstats.py` (E5) and are pre-registered (SHA-256 of secti
 - `reference/ta.md`: `ta.vwap(source, anchor)`; `reference/timeframe.md`: `timeframe.change()`.
 
 **Internal cross-references:** `03_liquidity_theory.md` (F01-F05, F18-F19), `04_market_structure.md` (acceptance/failure, range box, quant_regime findings), `05_ict_smc.md` (FVG, liquidity voids, opening gaps, US cash-open drive), `06_wyckoff.md`, `09_volatility.md` (REG, VOL, intraday clock), `10_momentum.md`, the volume and VWAP atlas item 8 (R4b), `apex/research/experiments/E10_volume_vwap.md` (H3.1, H3.2, Q4, Q5), `E16_setups.md` (RG_VAROT, EX_ORB definitions; results not quoted).
+
+---
+
+## Red-team review (R10)
+
+**Reviewer:** R10, independent red team and quality assurance (did not write this document). **Date:** 2026-11-30. **Verdict: PASS WITH FIXES.**
+- The document is accurate and unusually careful about baselines. R10 found no fabricated number.
+- The author's three new tests reproduce exactly, and every study statistic checked matches its source.
+- The corrections fix:
+  - two overstated grades or letters;
+  - mis-tagged pre-declared and post-hoc cells;
+  - held-out samples that overlap data already used;
+  - underpowered pass rules;
+  - one instrument-agnosticism defect (tick rows) and one normalisation error (rotation factor);
+  - an incomplete multiple-testing statement;
+  - missing statistical caveats on AMT-2, the one INCLUDE-CORE methodological recommendation.
+
+**What R10 checked** (scripts and outputs in `scratchpad/r10_wyk_amt_tools/`)
+- **Reproduction.** R10 re-ran `r3b_profile_fidelity.py`, `r3b_open_types.py` and `r3b_open_types_dirsplit.py` with `venv_E10_volume_vwap`. All three outputs are byte-identical to the author's (`out_rerun_*.txt`).
+- **Test code read:**
+  - the docstring of `r3b_open_types.py` fixes the definitions before the run, and declares the open-location split as a reporting stratum;
+  - POC ties use the CQG midpoint rule; the VA is one-row with ties going up;
+  - races use strict trade-throughs; NQ timestamps are shifted −1 minute to the bar open.
+  - All match §0 and the entries.
+- **Format.** `fields_check.py`: all 23 features carry all 13 fields in order, before and after the edits.
+- **Spec coverage.**
+  - Spec §6, auction half: all eleven items are present.
+  - Spec §2.2 Market Profile and Volume Profile, and the §7 profile items: present.
+  - APEX ∞ Part II §4, §4.1 and §4.2: present, except price discovery, competitive auctions and equilibrium. These have no feature entry; the §2 row now names their owners (01, 02, price_action PA-1 / 04 leg engine).
+- **Fact-check, about 60 numeric claims**, against these sources (all matched except the items corrected below):
+  - `amt_profile.final.md` §0-§5, read in full;
+  - `session_stats.final.md`: O1, O4, O8, §1.9, §2.4, §2.9, §2.10;
+  - `x1_internals.md`: §0, T1, T5, §2.8;
+  - `price_action.final.md`: §0.9, T4, B3, §1.7;
+  - `ict_time.final.md`: E10;
+  - `WORKSPACE_INSPECTION.md`.
+- **Pine docs** (local mirror). All verified:
+  - `limitations.md`: intrabars 100K / 125K / 200K; 500 ms loop limit; 40/64 `request.*` calls; drawing limits; 100,000-element collections; the footprint note;
+  - `reference/request.md`: `request.footprint(ticks_per_row, va_percent, imbalance_percent)`, one call per script;
+  - `concepts/sessions.md`: the ETH-is-regular quote;
+  - `reference/chart.md`: re-execution on scroll and the alert-repainting remark;
+  - `ta.vwap(source, anchor)`;
+  - `time(timeframe, session, timezone)` returns the bar's *opening* timestamp.
+- **Maths recomputed** (`r10_math_checks.py` → `out_r10_math_checks.txt`):
+  - **C4, Bonferroni.** OD z = 2.82, p = 0.0048, ×15 = 0.072, which confirms the document. The outRange cell has z = 3.10, p = 0.0019, ×15 = 0.029, which the document did not mention.
+  - **C5, intrabar coverage.** 72.5 / 256 / 362 / 69 sessions, which confirms the document.
+  - **C6, arcsine law.** P(the day's maximum is set in the first hour of 6.5) = 0.257, which supports "a one-hour sample is almost always exceeded".
+  - **C8, rotation-factor bound.** See change 13.
+  - **C9, tick-row counts.** See change 23.
+  - **C10, tick-strict geometry.**
+  - **C11, rounding of the T2/T3 cells.** All within 0.001.
+  - **C12, VA rules.** The one-row and two-row (CBOT) rules give different VAs on the same toy profile.
+  - **C13, κ reference values.**
+
+**Changes made (all marked [R10] in place)**
+1. **§0 VA.** Noted that one-row is the platform rule, while the CBOT/Sierra original compares pairs of rows, which gives different VAH/VAL. The T1/T2 code uses one-row with the CQG POC tie rule.
+2. **§0 Geometry.** G is now a model probability. Tick-strict levels lower the true G by about 1-2 pp near the extreme, so T2's excess is slightly conservative.
+3. **§1.2 TPO vs VP.** The POC gap was "0.15-0.84 hourly-bar ranges"; it is 0.15 (NQ) to 1.00 (MBT, n 9).
+4. **§1 LVN finding.** The +7.9 pp is "faster than HVNs", from a secondary write-up. A's own result: 7-9% more volatile at 15 minutes, equal at 1H.
+5. **§1 R3b-T1 summary.** "Accurate enough" is a median statement. At 5m the p90 POC error is still 0.42-1.40 hourly ranges on 6E/6B, and the NQ reference is a 1-minute proxy, so its errors are understated. The same caveat is added to the fidelity table.
+6. **§2 table, two-way auction row.** Added the owners of the APEX ∞ §4 items that have no feature entry here (completeness).
+7. **§2 table and entry, range extension.** E/D became A/D: a break rate is a statistic, not exchange mechanics.
+8. **§2 table and trend-day entry.**
+   - "Strong" for intraday momentum is now "moderate (exists), none (usable)": R² 1.6% in sample / 1.2% out of sample, and 0 of 14 MNQ families pass after costs [ict_time E10].
+   - "Late-day flows … are the documented mechanism" is softened to "not verified in project sources".
+   - The Gao provenance is corrected: B2-verified in ict_time E10, where session_stats O8 cites it at A level.
+9. **§2 table, open types.** "First published statistic" became "first project statistic (none published)", with "n 134 decided" (the table's 135 includes one undecided session).
+10. **§2 table and LVN entry.** The letter was "A". The claim APEX uses (bar-scale LVN speed) is D with weak support. The A applies only to the book-gap mechanism (Farmer et al. 2004), which the project never re-opened.
+11. **Opening-auction entry.**
+    - The location cells were tagged "[R3b-T2b, post-hoc]". They are pre-declared T2 strata; only the up/down split is post-hoc.
+    - Added: the outRange cell nominally survives Bonferroni (adjusted p ≈ 0.03), but it failed on CME-R (−5.1 ± 5.0, n 74) and overlaps OD (60 of 135 OD sessions). Grade stays weak.
+    - The +6.9 pp RTH-gap result is tagged "A only".
+12. **Open-types entry.** Multiple-testing arithmetic recomputed, and the outRange cell cross-referenced.
+13. **Rotation factor.** RF* = RF/(2·k) can never reach ±1 (maximum 0.75 at k = 4) because there are k − 1 comparisons. Corrected to RF/(2·(k − 1)), na for k < 2.
+14. **Balanced-TICK threshold.** "~65" became "~64", as in x1_internals T5.
+15. **AMT-X1 power.** 250 sessions give about 47 OD events (SE ≈ 0.037). Eighty per cent power needs about 560 sessions at +6.2 pp, or about 2,200 at +3.1 pp. Pool ES/YM/RTY instead.
+16. **AMT-X3 power.** "CI upper bound < +2 pp" needs n ≈ 2,100 at a true 0, so failing it is not evidence for rotation.
+17. **AMT-X5 samples** (acceptance entry and §8). NQ 2022-25 overlaps the study's CME 1H from 2025-03-21, so it is restricted to 2022-12 → 2025-02. BTC 2023-25 was in the study's 2017-25 set: a re-test, not a hold-out.
+18. **AMT-X9.** The NQ-P 2022-23 / 2024-25 halves and CME-R were already seen by T2/T3, so they are not pristine.
+19. **TPO rows.** The formula labelled "rows =" computes k (ticks per row). Fixed, with a warm-up fallback while ADR14 is na.
+20. **Volume-profile rows.**
+    - Tick rows are not instrument-agnostic: about 300,000 per BTCUSDT day and about 800,000 per 120-hour composite, over the 100,000-element cap.
+    - Added h = τ·max(1, ceil(R_ref/(N_max·τ))) with N_max ≈ 1,000-2,000, plus re-basing of the difference array.
+    - §7 recommendation 4 updated to match.
+21. **κ.** Added reference values (normal profile ≈ 0.35, flat profile 0.70) and na guards.
+22. **Overnight inventory.** It can fall outside [−0.5, 0.5]; na when ONH = ONL.
+23. **Data budget.** Added crypto (69 days at 1 minute) and the 125K / 200K plan caps.
+24. **AMT-2, §4.** Added four caveats that CAL must handle:
+    - demeaning cancels only cohort-common pBase bias, not distance-varying bias, which loads onto VP_OUT and NEAR_EDGE;
+    - repeated looks: the gate is re-tested every bar; use hysteresis or a sequential bound;
+    - multiplicity: with 16-25 bits, about one null bit is active at any moment at |z| ≥ 2;
+    - all-bit cohorts contribute s_b = 0, so n should be counted in mixed cohorts only.
+    - §7 recommendation 1 references these caveats.
+25. **§6 DST.** "2-3 weeks" is right for March only. Autumn is about 1 week.
+
+**Classification and honesty check.**
+- After these edits the E/A/D/C letters match the claims APEX would rely on.
+- Initiative and responsive labels are explicitly location labels, not order flow.
+- "Excess" and "OTF" intent are marked as order-flow claims that bars cannot verify.
+- No score is called a probability. Empirical hit rates carry n, and G is labelled a model value.
+- No web source was opened by R10.
+
+**Residual concerns (not fixed; for Phase 4/6)**
+1. **The only new positive result is weak.** The OD race (+6.2 pp) and the directional-outRange race are both from one instrument and one period (NQ 2022-25), and both failed on the small 2026 block. Expect shrinkage. AMT-X1 must use ES/YM/RTY with ≥ 560 sessions (better ≥ 2,000); NQ-P is no longer pristine.
+2. **Hold-out bookkeeping.** NQ 1m 2022-25 is the declared hold-out for many experiments across 06 and 07 (WYK-X1-X4, AMT-X1, X5, X9). A shared registry in E5 must record which runs touched which data and date range.
+3. **Profile fidelity rests on 49 FX/MBT sessions with a true 1-second reference.** NQ was measured against a 1-minute proxy. AMT-X4b (more 1-second data) should run before the "≤ 5-minute intrabars" rule is treated as settled, particularly for tails (p90).
+4. **Coverage.** At 1-minute intrabars, profile features exist for only about 72 ETH days. Per-chart ledger bits for profile features will therefore stay grey on most charts, and Open question 3 (mixing 1-minute and 5-minute profiles) is a bias risk to test, not a free fix.
+5. **AMT-1's ×0.97 thin-path penalty** has a fixed sign, but BTC's within-bar thin effect is +1.1 pp. The penalty is small and the learned lift replaces it once gated, so this is acceptable, but it is a fixed weight on an asset-class-dependent sign.
+6. **Volume semantics by feed** (equities consolidated vs primary; FX tick volume; single-venue crypto) remain unverified. The VA and POC are labelled estimates, which is the right mitigation.
+7. **AMT-2 is the right estimator but not yet a specification.** Phase 4 must fix the sequential gate, the multiplicity threshold, distance-band calibration of pBase and the single-ledger integration with CAL-3. That should happen before any bit is allowed to move rankings.

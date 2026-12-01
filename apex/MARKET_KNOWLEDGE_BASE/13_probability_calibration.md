@@ -17,7 +17,7 @@
 
 APEX shows five kinds of number and never lets one pass for another: **K1 heuristic scores**, **K2 relative ranks**, **K3 model estimates**, **K4 calibrated probabilities**, and **R realised rates** (descriptive records of past outcomes). Only K4 may be called a probability, and only for a registered outcome (§3.2), a stated horizon and this chart's own resolved outcomes.
 
-The evidence supports one probability backbone: the distance-matched, driftless first-passage surface that DOL Engine v2 already learns. Its calibration slope is 0.93-1.04 and its calibration-in-the-large is −1.4 to +2.0 pp on 13 clean datasets (76,181 candidate probes) [study:calib_ml], and slope 0.99 with ECE 0.004 on about 1.2 M rows [study:quant_pot]. No learner improves it on clean data. A **gated** two-parameter online Platt map costs at most 0.04% log loss there and recovers +5.6% on the one roll-gapped chart. Isotonic and binned recalibration lose on 13 of 13 clean sets [R8-G], and E4 found the same in 48 of 48 comparisons [E4].
+The evidence supports one probability backbone: the distance-matched, driftless first-passage surface that DOL Engine v2 already learns. Its calibration slope is 0.93-1.04 and its calibration-in-the-large is −1.4 to +2.0 pp on 13 clean datasets (76,181 candidate probes) [study:calib_ml], and slope 0.99 with ECE 0.004 on about 1.2 M rows [study:quant_pot]. No learner improves it on clean data. A **gated** two-parameter online Platt map costs at most 0.04% log loss there and recovers +5.6% on the one roll-gapped chart. Isotonic and binned recalibration lose on 13 of 13 clean sets [R8-G], and E4 found the same in 48 of 48 comparisons [E4] (R10: point estimates on shared data; 3 of the 48 CIs include 0).
 
 The **label gate** (§3.18) promotes a K3 model estimate to a K4 probability only when all of these hold:
 - at least 100 effective events and 100 effective non-events have resolved;
@@ -25,7 +25,7 @@ The **label gate** (§3.18) promotes a K3 model estimate to a K4 probability onl
 - the calibration slope lies in [0.8, 1.25];
 - at least 20 closed blocks and 1,000 bars of resolved span exist.
 
-On real candidate probes this gate showed a probability label for materially miscalibrated forecasts on 0.3% of checks, and on 2 of 102 miscalibrated streams at any point. The rule "n ≥ 200 and ECE ≤ 5 pp" did so on 7.8% of checks and 36% of streams. The cost is availability. A calibrated forecast earned the label on 100% of the last 1,000 bars of 1-hour charts, but on only 43% of the last 1,000 bars of 5,000-bar 5-minute charts [R8-G].
+On real candidate probes this gate showed a probability label for materially miscalibrated forecasts on 0.3% of checks, and on 2 of 102 miscalibrated streams at any point. *(R10: the 0.3% is diluted by early checks at which no gate could fire yet. Among the checks at which the sample clauses held, it is 1.0% (69 of 7,031).)* The rule "n ≥ 200 and ECE ≤ 5 pp" did so on 7.8% of checks and 36% of streams. The cost is availability. A calibrated forecast earned the label on 100% of the last 1,000 bars of 1-hour charts, but on only 43% of the last 1,000 bars of 5,000-bar 5-minute charts [R8-G].
 
 Direction never reaches K4, because no directional skill exists to calibrate [E1]. The scenario's track record is an R record (doc 12 §3.17).
 
@@ -71,7 +71,7 @@ Direction never reaches K4, because no directional skill exists to calibrate [E1
   | 5-minute | 11/18 | 43% (median 19%) | median 3,825 bars |
   | S&P daily | 1/1 | 100% | at 1,000 bars |
 
-  The 5-minute streams that never earned it had |CITL| ≈ 1.8-2.3 pp, and adding an anytime half-width of about 4 pp at about 2,500 probes exceeds 5 pp.
+  Five of the seven 5-minute streams that never earned it had |CITL| ≈ 1.8-2.3 pp, and adding an anytime half-width of about 4 pp at about 2,500 probes exceeds 5 pp. *(R10 correction: the other two, GC 5m stream 2 (|CITL| 0.7 pp, 2,104 probes) and YM 5m stream 0 (1.1 pp, 2,515 probes), were well calibrated but did not meet the combined sample and interval clauses within 5,000 bars. The first version said all of them had |CITL| ≈ 1.8-2.3 pp. R10 recomputed a half-width of 4.1 pp at n = 2,500, mean p(1 − p) = 0.2 and deff 2.)*
 - GC 1-hour raw (CITL −6.0 pp on all probes, −4.25 pp after the first 300 [study:calib_ml]): **no** gate ever labelled it.
 - **Pre-registered hypotheses:**
   - H-G1 (GC5 false labels ≤ 5% of checks and ≤ 10% of streams): **pass** (0.3%, 2.0%).
@@ -98,6 +98,10 @@ Direction never reaches K4, because no directional skill exists to calibrate [E1
   - H-C2 (PAV and binning worse than raw on ≥ 12/13 clean sets): **pass**, 13/13 each.
   - H-C3 (gated OPS gains > 2% on GC 1-hour): **pass**, +5.59%.
 - **Unexpected:** OE50 did not rescue the broken base. E4 found that it repaired a wrong cross-asset prior on BTC (−0.93% / −1.39% log loss). This conflict is open (§8, P4).
+- **R10 reproduction (2026-11-30).**
+  - The script's SHA-256 still matches the stamped pre-registration hash.
+  - Re-running `r8_label_gate.py` unchanged in a separate folder reproduced `label_gate.csv` and `calibrators.csv` exactly. Every Part 1 and Part 2 figure above was recomputed from the CSVs and matches.
+  - One deviation from §3.18: the script counts blocks that have any resolved probe, not only *closed* blocks. A closed-blocks-only variant gave 0.29% false labels (ever 2.0%) and 57.9% availability (18/25), so the deviation is immaterial.
 
 ---
 
@@ -168,7 +172,7 @@ E = established mechanics, mathematics or exchange documentation; A = academic o
 | Precision, recall, FPR, AUC | A | strong (method) | yes | Must be compared with a rate-matched placebo |
 | Histogram binning / calibeating ("tracking") | C | strong (against, on-chart) | yes | Worse than raw on 13/13 clean sets [R8-G] |
 | Isotonic regression (PAV), bounded buffer | C | strong (against, on-chart) | yes | Worse on 13/13 [R8-G]; 48/48 [E4] |
-| Online Platt scaling (ONS), gated | A | moderate-strong | yes | Costs ≤ 0.04% clean, +5.6% broken base [R8-G] |
+| Online Platt scaling (ONS), gated | A | moderate | yes | Costs ≤ 0.04% clean, +5.6% broken base [R8-G] (one broken base, exploratory; R10 downgraded from moderate-strong) |
 | Beta-Binomial shrinkage of rates | A | strong | yes | Cure for small-n noise; replaces cliffs |
 | Observed-minus-expected shift (OE50) | A | mixed | yes | Robust in E4; failed to rescue GC 1h [R8-G] |
 | Beta / temperature calibration | A | weak (no gain here) | yes | Nothing beyond Platt-on-logit [study:calib_ml] |
@@ -219,7 +223,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
   - **Type transitions:**
     - K3 → K4 only through the gate of §3.18; K4 → K3 when the gate's hysteresis bound fails.
     - K1 and K2 can never become K4 directly. A score becomes K3 only through an explicit score-to-probability model, such as Platt on the score, which must then pass the same gate.
-  - **Validated asset classes for K3 "≈x% model":** the classes and timeframe bands where research has shown the backbone calibrated. Currently these are CME index, energy and metals futures at 5 minutes to 1 hour, EURUSD 1 hour and S&P 500 daily [study:calib_ml; study:quant_pot; E4]. The list lives in the MV validation registry and is updated only by MV.
+  - **Validated asset classes for K3 "≈x% model":** the classes and timeframe bands where research has shown the backbone calibrated. Currently these are CME index and energy futures at 5 minutes to 1 hour, gold (GC) at 5 minutes only, EURUSD 1 hour and S&P 500 daily [study:calib_ml; study:quant_pot; E4]. *(R10 correction: the first version said "metals at 5 minutes to 1 hour". GC 1-hour is the documented broken base (CITL −4.25 to −6.0 pp, deff 7.7), and no other metal was tested.)* The list lives in the MV validation registry and is updated only by MV.
   - **Knowable at:** the type is decided at the last confirmed bar. A realtime tick never changes a type.
 - **Required data:** the gate state per outcome and H (§3.18); the asset-class registry.
 - **Pine v6 availability:** feasible. String formatting via `str.tostring`; a `switch` on the type. O(1).
@@ -282,7 +286,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
   - **Driftless race:** P(target first | decided ≤ H) = P_W/(P_W + P_L), with P_W = f_raceH(a, b, σ_eff, 0, H) and P_L = f_raceH(b, a, σ_eff, 0, H) (466-482). σ_eff = √(V_H/H) from the forward-variance clock (doc 12 §3.5).
   - **Drift baseline** for direction (doc 12 §3.17): b_t = u if s = +1 and 1 − u if s = −1, where u is the window's share of up-moves at H.
   - **Naive selectors** for target choice: the nearest pool, a random candidate, the runner-up by score, the "geometry" pick (max d·p₀), and v2's old score [study:calib_ml CAL-3; study:skeptic SKEP-5].
-  - **Analytic sanity anchor:** p₀ ≈ 2Φ(−dκ/√H) with per-bar σ = ATR/κ and κ = √(8/π) ≈ 1.60. This gives 77% / 56% / 38% at 1 / 2 / 3 ATR, H = 30, against measured 75-80% / 54-62% / 39-47%; measured κ is 1.39-1.54 [study:skeptic §0.2, B].
+  - **Analytic sanity anchor:** p₀ ≈ 2Φ(−dκ/√H) with per-bar σ = ATR/κ and κ = √(8/π) ≈ 1.60. This gives 77% / 56% / 38% at 1 / 2 / 3 ATR, H = 30, against measured 75-80% / 54-62% / 39-47%; measured κ is 1.39-1.54 [study:skeptic §0.2, B]. *(R10 recomputed: 0.770 / 0.559 / 0.381.)*
   - **Knowable at:** t. Every baseline uses only windows completed before t (`f_bump` from completed windows, 1527-1532).
 - **Required data:** OHLC, ATR, the empirical surface, the level registry.
 - **Pine v6 availability:** feasible; already in v2 (p₀, race). The mirror costs one extra record per DOL record.
@@ -308,8 +312,8 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
   - p(d, side, g) = (n_eff,g·p̂_E,g(d) + m·p_parent(d))/(n_eff,g + m), with m = 30. The parent is the pooled row, whose own parent is the analytic prior p_A (partial pooling, `11` §3.13).
   - **Drift = 0 everywhere** (QPOT-01). This replaces v2's `f_potModel(…, potMu·side)` (2067), which carries a 50-bar drift into the analytic prior.
   - **State g** (one of):
-    - (a) the volatility tercile with partial pooling (+1.79% log loss, CI +1.45 … +2.13%, all 6 CME symbols [study:quant_pot]);
-    - (b) the blended unit u = √(ATR14·ATR100) as the distance unit (E4 P3, the post hoc default). It cuts the expansion-state CITL from −5.6 / −6.3 / −8.3 pp to −2.0 / −3.2 / −3.5 pp (1h H20 / 1h H60 / 5m H60) [E4 §6.2].
+    - (a) a volatility tercile with partial pooling (+1.79% log loss, CI +1.45 … +2.13%, all 6 CME symbols [study:quant_pot]). *(R10: quant_pot's tercile is of the forward-variance ratio q = √V_H/(ATR·√H), not of the ATR14-percentile tercile g that the cone and the calibration audit use. For the ATR-percentile state the evidence is E4's regime rows, which cut the state-conditional reliability error by 71-95% on CME [E4 §5.2].)*
+    - (b) the blended unit u = √(ATR14·ATR100) as the distance unit (E4 P3, the post hoc default). It cuts the expansion-state CITL from −5.6 / −6.3 / −8.3 pp to −2.0 / −3.2 / −3.5 pp (1h H20 / 1h H60 / 5m H60) [E4 §6.2]. *(R10, from E4's own R10 caveat: "removes most" holds at H = 20 only; at H = 60 it removes about half, and it loses to regime rows on 5m by 0.47-0.60% log loss.)*
     - The choice belongs to R2/R5 (doc 03 F21). This document requires only that the **calibration audit is per state** (§3.8).
   - **Grade the uncapped value.** v2 caps at 0.95 in `f_pot` (444) and `f_potModel` (1310). The cap moves to display only (QPOT-09); its impact on grading is ≤ 0.4 pp [study:quant_pot §1.18].
   - **Shipped prior (optional):** a research surface per asset class, or E3's compact curve logit p = a + b₁ ln d + b₂ (ln d)² + c·lvr (pooled IS coefficients: 1h a = +1.494, b₁ = −1.019, b₂ = −0.259, c = −1.341; 5m a = +1.548, b₁ = −1.053, b₂ = −0.174, c = −0.573) [E3 B.7].
@@ -320,7 +324,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
 - **Pine v6 availability:** feasible; it exists in v2 (`sUp`/`sDn` arrays, 3 rows × 61 bins). A tercile split triples the rows (3 × 3 × 61 ints per side).
 - **Proxy limitations:**
   - It is the touch rate of a *random* level. It knows nothing about order books.
-  - The surface is blind to the clock unless keyed by time of day (TIME-2); E4 found that adding the clock to the surface was not consistently better.
+  - The surface is blind to the clock unless keyed by time of day (TIME-2). E4 found that adding the clock to regime rows was not consistently better. *(R10, from E4's red team: on intraday CME the clock-only surface matches or beats the regime rows (regime + clock vs clock only: 5m −0.04% / +0.07%, CIs include 0) [E4 R10.3 item 5]. On 5m the "state" information is largely session seasonality.)*
   - BTC keeps a +2.2 … +3.5 pp level error under every static model, because the 2021-2025 period travelled further in ATR units than 2016-2020 [E4 §5.2].
 - **Useful when:** always, as the K3 PoT and as p₀.
 - **Fails when:** the data are corrupted (roll gaps, interleaved contract months); after a regime shift in travel per ATR (BTC eras); beyond the grid (d > 15 ATR, rare).
@@ -374,7 +378,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
   - **Exact for continuous forecasts** (derived in this pass; known in the literature as the generalised decomposition, Stephenson, Coelho & Jolliffe 2008, **unverified**): B = REL − RES + UNC + WBV − 2·WBC, with:
     - WBV = (1/n)Σ_kΣ_{i∈k}(p_i − p̄_k)² (within-bin forecast variance);
     - WBC = (1/n)Σ_kΣ_{i∈k}(p_i − p̄_k)(y_i − ȳ_k) (within-bin covariance).
-    - Derivation: within bin k, Σ(p_i − y_i)² = Σ(p_i − p̄_k)² − 2Σ(p_i − p̄_k)(y_i − ȳ_k) + n_k(p̄_k − ȳ_k)² + n_kȳ_k(1 − ȳ_k). Then use Σ_k n_kȳ_k(1 − ȳ_k) = nȳ(1 − ȳ) − Σ_k n_k(ȳ_k − ȳ)².
+    - Derivation: within bin k, Σ(p_i − y_i)² = Σ(p_i − p̄_k)² − 2Σ(p_i − p̄_k)(y_i − ȳ_k) + n_k(p̄_k − ȳ_k)² + n_kȳ_k(1 − ȳ_k). Then use Σ_k n_kȳ_k(1 − ȳ_k) = nȳ(1 − ȳ) − Σ_k n_k(ȳ_k − ȳ)². *(R10 re-derived the identity and checked it numerically: on 5,000 simulated forecasts in 10 equal-mass bins, Brier and REL − RES + UNC + WBV − 2·WBC agree to 3e-17.)*
   - **Online sufficient statistics per bin:** [n_k, Σp, Σy, Σp², Σpy]. Every term above follows from them: WBV_k = Σp² − n_kp̄_k²; WBC_k = Σpy − n_kp̄_kȳ_k.
   - **Skill:**
     - BSS_ref = 1 − B/B_ref, with B_ref computed from the reference forecast frozen on the same records (p₀ primary, climatology secondary);
@@ -457,7 +461,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
   - CITL = ȳ − p̄ (observed minus forecast).
   - **Calibration slope b and intercept a:** the logistic regression y ~ a + b·logit p (Cox 1958, via study). b < 1 means over-confident and b > 1 under-confident.
   - **Calibration intercept** (slope fixed at 1): the a that solves Σ(y_i − σ(a + z_i)) = 0.
-  - **Calibration hierarchy** (Van Calster et al. 2016, verified by study calib_ml B): mean (CITL), weak (a = 0 and b = 1), moderate (the reliability curve), strong (correct for every covariate pattern; "unrealistic"). Moderate calibration guarantees non-harmful decisions.
+  - **Calibration hierarchy** (Van Calster et al. 2016, verified by study calib_ml B): mean (CITL), weak (a = 0 and b = 1), moderate (the reliability curve), strong (correct for every covariate pattern; "unrealistic"). The authors argue that moderate calibration suffices for non-harmful risk-based decisions. *(R10: softened from "guarantees"; only the abstract was verified, via the study.)* Note that the §3.18 gate certifies only mean and weak calibration, not moderate.
   - **Spiegelhalter's z** = Σ(y − p)(1 − 2p)/√Σ(1 − 2p)²p(1 − p).
 - **Market mechanism:** none.
 - **Mathematical implementation:**
@@ -523,7 +527,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
 - **Existing evidence:**
   - 10-bin tracking was worse than raw on 13/13 clean sets (−0.55 … −1.68%) and did not rescue GC 1h (−0.72%) [R8-G];
   - TOPS −1.4 … −3.1% [study:calib_ml B1];
-  - 10-bin recalibration was worse than its prior in E4's 48/48 comparisons and never fell below about 3.6 pp error [E4 §5.4].
+  - 10-bin recalibration was worse than its prior in E4's 48/48 comparisons and never fell below about 3.6 pp error [E4 §5.4]. (R10: the 48/48 are point estimates on shared data; 3 CIs, all BTC random-design cells, include 0.)
 - **APEX recommendation:** **EXCLUDE** (the bins remain a *display* in §3.8, never a re-map). Redundancy: isotonic (§3.12).
 - **Sources:** [R8-G]; [study:calib_ml] §1.9, B1; [E4] §5.4, §6.3.
 
@@ -544,13 +548,13 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
 - **Useful when:** offline in MV, on pooled data with thousands of independent outcomes. Niculescu-Mizil & Caruana 2005 put the crossover with Platt at about 1,000 points (figure not re-verified, per study calib_ml B).
 - **Fails when:** used on a chart ledger.
 - **Validation experiment:** none further for on-chart use.
-- **Existing evidence:** PAV was worse than raw on 13/13 clean sets (−1.63 … −2.95%) and gained only +0.28% on GC 1h, where gated Platt gained +5.59% [R8-G]. In E4, isotonic was worse than its prior in 48/48 comparisons and never reached < 5 pp error in the grid design [E4 §5.4].
+- **Existing evidence:** PAV was worse than raw on 13/13 clean sets (−1.63 … −2.95%) and gained only +0.28% on GC 1h, where gated Platt gained +5.59% [R8-G]. In E4, isotonic was worse than its prior in 48/48 comparisons (R10: point estimates; 3 CIs include 0) and never reached < 5 pp error in the grid design [E4 §5.4].
 - **APEX recommendation:** **EXCLUDE** from production. **RESEARCH-ONLY** in MV for pooled offline calibration of shipped priors. Redundancy: binning (§3.11).
 - **Sources:** [R8-G]; [E4] §5.4, §6.3; [study:calib_ml] §1.8; Niculescu-Mizil & Caruana 2005 (via study; not re-verified).
 
 ### 3.13 Platt / logistic recalibration: online Platt scaling by Online Newton Step, behind a prequential gate
 
-- **Classification:** A; moderate-strong (theory strong; on-chart benefit is protective, not an edge).
+- **Classification:** A; moderate. The theory is strong; the on-chart benefit is protective, not an edge, and it rests on one broken base (GC 1h) in exploratory reruns of the same probes [study:calib_ml; R8-G]. *(R10: downgraded from moderate-strong; P3 on fresh unadjusted vs back-adjusted data is the real test.)*
 - **Definition:** a two-parameter map p' = σ(a + b·logit p), learned online. On logit p it contains the identity (a = 0, b = 1), so it can leave a calibrated backbone untouched [study:calib_ml B-fix; Kull et al. 2017's objection applies to Platt on raw scores].
 - **Market mechanism:** none. It protects against a broken base: TradingView continuous futures are not back-adjusted by default (TradingView help centre, via [study:calib_ml], verified by study B by search), so roll-gap-corrupted surfaces are a realistic user situation.
 - **Mathematical implementation** (Gupta & Ramdas 2023, ICML, verified by study calib_ml B):
@@ -721,21 +725,23 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
     | Cone "80% range" | n_eff ≥ 25 (doc 12 §3.12) |
     | Directional "probability" | never (§3.21) |
 
-  - **Interval next to a K4 number:** "±5", the gate's guaranteed in-the-large tolerance. A per-level interval is not shown, because a ±1.96·√(deff·p(1 − p)/n_b) interval per bucket needs about 150-400 resolved outcomes per bucket to reach ±10 pp [E4 §5.4].
+  - **Interval next to a K4 number:** "±5", the gate's certified in-the-large tolerance. *(R10: "guaranteed" was softened. The certificate is asymptotic, because the CS uses an estimated block variance (Proxy limitations). It covers the average over all probes, not the displayed level's own bucket, and it holds on this chart's past, not its future.)* A per-level interval is not shown, because a ±1.96·√(deff·p(1 − p)/n_b) interval per bucket needs about 150-400 resolved outcomes per bucket to reach ±10 pp [E4 §5.4].
   - **Knowable at:** the gate is re-evaluated on confirmed bars (every bar for (a)-(c) and (e)-(f); every 50 bars for the IRLS slope). Realtime ticks read the last confirmed gate state.
 - **Required data:** the candidate ledger; the active ledger; the volatility tercile; the asset-class registry.
 - **Pine v6 availability:** feasible. O(1) per bar for (a), (c), (e) and (f) from `var` sums; the strided IRLS for (d) (§3.9); `f_csBound` from §3.17.
 - **Proxy limitations:**
   - the gate certifies in-the-large and slope calibration, not calibration at every level ("moderate" calibration);
   - the probes come from one chart's history, which may not represent the future regime (BTC eras [E4]);
-  - CS validity is asymptotic with an estimated variance.
+  - CS validity is asymptotic with an estimated variance;
+  - *(R10 addition)* the gate is evaluated on role-0 probes (all candidates), while the displayed number belongs to the *selected* target. Clause (f) only requires the selected targets' CITL to be "not proven outside ±δ", a non-rejection with little power at N_sel/deff ≈ 30. A selection-correlated miscalibration can therefore pass. P1 should report clause (f)'s power;
+  - *(R10 addition)* the slope clause (d) is a point estimate re-checked at every evaluation, not an anytime-valid interval. The two false labels in [R8-G] came through it (Q2).
 - **Useful when:** always. It decides the type of every PoT and race probability.
 - **Fails when:**
   - histories are short. On 5,000-bar 5-minute charts a calibrated backbone earned K4 on only 43% of the last 1,000 bars [R8-G]. The honest state is then K3, which the label shows;
   - the backbone is slightly but genuinely miscalibrated (|CITL| ≈ 2 pp). Then the gate needs more data; that is intended.
 - **Validation experiment:** P1 (§8), the confirmatory replication on fresh data.
-- **Existing evidence:** [R8-G] Part 1:
-  - GC5 false label on 0.3% of checks and on 2.0% of 102 materially miscalibrated stream-variants;
+- **Existing evidence:** [R8-G] Part 1 (reproduced exactly by R10, §0.3):
+  - GC5 false label on 0.3% of checks and on 2.0% of 102 materially miscalibrated stream-variants. *(R10: 1.0% (69 of 7,031) of the checks at which the gate's sample clauses held. The per-check rate is diluted by early checks where no gate can fire, so compare gates on the "ever" rate.)*
   - the E3-style rule "n ≥ 200 and ECE ≤ 5 pp": 7.8% and 36.3%; the fixed-time variant: 0.9% and 8.8%;
   - availability for the calibrated backbone in the last 1,000 bars: GC5 58.8%, fixed-time 99.4%, E3-style 100%;
   - on 1-hour streams GC5 reached 100% of the last 1,000 bars (median first label at 2,500 bars).
@@ -771,7 +777,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
 - **Fails when:** the old conditional versions are shown without "|hit". They read 2-3× too optimistic.
 - **Validation experiment:** P7 (§8).
 - **Existing evidence:**
-  - ETA|hit shows 9 bars at 2 ATR where the true median time to touch is 19-25 bars (Brownian 8.7 vs 22.4), and 12-13 bars at 3 ATR where the truth is "> 30" (Brownian 13.4 vs 50);
+  - ETA|hit shows 9 bars at 2 ATR where the true median time to touch is 19-25 bars (Brownian 8.7 vs 22.4), and 12-13 bars at 3 ATR where the truth is "> 30" (Brownian 13.4 vs 50); *(R10 recomputed the Brownian values with σ = ATR/1.6 and H = 30: conditional medians 8.8 and 13.4 bars, unconditional 22.5 and 50.6 bars.)*
   - heat|hit 1.6-2.3 ATR vs 3.2-5.1 ATR over all trials;
   - EV −0.62R (target 2R, σ√H = 1R) to −0.97R (3R) where the truth is 0 [study:skeptic §0.4, Monte Carlo and 7 datasets].
 - **APEX recommendation:** **INCLUDE-CORE** (M8 CAL; the Terminal/Detailed HUD). Redundancy: the race triple uses the same `f_raceH` as §3.20.
@@ -811,7 +817,7 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
 - **Useful when:** never as a probability.
 - **Fails when:** shown as "direction 64%", which spec §14/§15 and E1 §11.8 forbid.
 - **Validation experiment:** doc 12 F4.
-- **Existing evidence:** 0 of 99 pre-registered path tests beat the random walk. Directional accuracy at H = 60 was 0.48-0.55 against always-up 0.502 / 0.537 / 0.529 (CME 5m / CME 1h / BTC), with no CI excluding 0 [E1 §4-5].
+- **Existing evidence:** 0 of 99 pre-registered path tests beat the random walk. Directional accuracy at H = 60 was 0.41-0.55 against always-up 0.502 / 0.537 / 0.529 (CME 5m / CME 1h / BTC). No method beat always-up with a CI excluding 0, and 28 of the 99 holdout cells were significantly *worse* than always-up [E1 §4-5]. *(R10: the first version said 0.48-0.55; CME 1h ranged down to 0.411.)*
 - **APEX recommendation:** **EXCLUDE** as a K3/K4 number; the R record only (doc 12 §3.17). Redundancy: none.
 - **Sources:** [E1] §5, §11.8; doc 12 §3.11, §3.17.
 
@@ -975,8 +981,8 @@ Notation (extends `11_statistical_mathematics.md` §1 and doc 12 §3):
 **Required data.**
 - **Core:** OHLC, bar timestamps and `syminfo.mintick`. No volume is needed for any probability in this document.
 - **Ledgers:** confirmed-bar history of at least 1,000 bars of resolved outcomes for any K4 label. In practice:
-  - about 2,500-6,000 bars on 1-hour charts at H = 30;
-  - about 4,000-10,000+ bars on 5-minute charts [R8-G];
+  - in [R8-G], the first label came at 2,300-3,425 bars on the six 1-hour charts at H = 30 (median 2,500);
+  - on 5-minute charts it came at 3,825-4,250 bars where it came at all; 7 of 18 streams were not labelled within 5,000 bars, so a longer history (an extrapolated 5,000-10,000+ bars, **unverified**) is needed there. *(R10: the first version gave "2,500-6,000" and "4,000-10,000+" bars without marking the upper ends as extrapolations.)*
   - more at H = 60-120, because probes per bar fall as 1/H.
 - **Optional:** the asset-class validation registry (shipped by MV); the forward-variance clock (doc 12 §3.5) for σ_eff.
 
@@ -1145,3 +1151,64 @@ The CME Jan-Apr 2026, EURUSD and S&P sets may be used only as a secondary replic
 - `Trial` 375-395; `f_clamp` 400; `f_phi` 417; `f_pot` 434-444; `f_race` 447-462; `f_raceH` 466-482; `f_logit` 484-486; `f_sigm` 488-489; `f_wilson` 492-503.
 - `f_bump`/`f_surv` 1265-1280; `f_empPoT` 1284-1300; `f_potModel` 1303-1311; `f_potBase` 1314-1322; `f_reachD` 1325-1338; `f_invalidation` 1343-1364; `f_raceAdj` 1367-1371; `f_calMult` 1376-1382; `f_openTrial` 1426-1431; `f_step` 1434-1459; `f_book` 1461-1500.
 - Live PoT 2063-2068; ETA 2107-2126; Clean label 2225-2226; HUD 2240, 2246; EV 2359-2363; EDGE panel 2383-2400; family rows 2410-2418.
+
+---
+
+## Red-team review (R10)
+
+**Reviewer:** R10, independent red team and quality assurance (2026-11-30). R10 did not write this document. The author's structure is kept; every edit in the body is marked *(R10 …)*.
+
+**What R10 did.**
+- **Completeness.** All 25 features carry the 12 required fields and Sources. Every spec §15 item is mapped:
+  - the four number kinds;
+  - the five named outcomes, plus coverage and trade R;
+  - Brier, log loss, calibration, precision, recall, FPR, forecast error (via doc 12 §3.16) and baselines;
+  - the "no 95% merely because a score is high" rule.
+- **Reproduction of [R8-G].**
+  - The script's SHA-256 matches the pre-registration stamp (`862a172e…`, stamped 2026-11-28 20:20:12Z; the script has not been modified since).
+  - Re-run unchanged in `scratchpad/r10_r8/rerun/`: `label_gate.csv` and `calibrators.csv` are identical to the author's.
+  - Every Part 1 and Part 2 number in §0.3, §3.11-§3.18 and §6 was recomputed from the CSVs.
+  - A variant run (`r10_gate_variant.py`) measured the false-label rate conditional on the sample clauses, and the closed-blocks-only G clause.
+- **Fact-check.**
+  - The study numbers in this document were checked against `calib_ml.final.md`, `quant_pot.final.md`, `skeptic.final.md`, `x1_behavioral.md`, `x1_tv_validation.md` and `ict_time.final.md`, and against E1, E3 (B.3, B.7, H4b) and E4 (§5.2, §5.4, §6, R10).
+  - Of 70+ numeric claims checked, all but those listed below matched their source.
+- **Maths.**
+  - Re-derived the generalised Murphy decomposition and checked it numerically.
+  - Checked the two-sided normal-mixture boundary against the mixture-martingale derivation: Ville's inequality on √(ρ/(V+ρ))·exp(S²/(2(V+ρ))) gives u(V) = √((V+ρ)·ln((V+ρ)/(ρα²))) at two-sided level α. It matches calib_ml's verified form.
+  - Also checked: the Beta-Binomial posterior variance, the IRLS step, the ONS update, the Brownian ETA formulas, the conditional ETA quantile inversion, the direction-mirror identity D = 2(y − b), and the AUC histogram formula.
+  - Recomputed the analytic anchor (0.770 / 0.559 / 0.381) and the Brownian ETAs (8.8 / 13.4 / 22.5 / 50.6 bars).
+- **Pine feasibility.** Every claim was checked against the docs mirror: collections ≤ 100,000 elements; loops ≤ 500 ms per bar; no `erf` or normal-CDF built-in in `reference/math.md`; `array.percentile_linear_interpolation` (na on an empty array); `array.sort_indices`. The DOL v2 line references were spot-checked in `baseline_v2.pine`: all correct (`f_potBase` uses n/(0.6H) and `priorM` = 30 as stated).
+
+**Changes made (each is marked in the text).**
+1. **§3.1, overclaim of validated classes.** "Metals at 5 minutes to 1 hour" became "gold at 5 minutes only". GC 1h is the documented broken base, so it cannot be a validated class for "≈x% model".
+2. **§3.4, mis-attributed evidence.** The +1.79% log-loss gain of a "volatility tercile" belongs to quant_pot's forward-variance ratio q = √V_H/(ATR·√H), not to the ATR-percentile tercile used by the audit and the cone. The E4 evidence for the ATR-percentile state was added, together with E4's own caveats: the blended unit removes only about half the bias at H = 60, and on intraday CME the clock-only surface matches the regime rows.
+3. **§0.3, wrong summary of [R8-G].** Not all of the never-labelled 5m streams had |CITL| 1.8-2.3 pp. Two were well calibrated (0.7 and 1.1 pp) and still failed the sample and interval clauses within 5,000 bars, so the availability cost is larger than the text implied.
+4. **§0.1, §3.18, the false-label rate.** "0.3% of checks" is diluted by early checks at which no gate can fire. Conditional on the sample clauses holding it is 1.0%. The "ever" rate (2.0% vs 36.3% for the ECE gate) is the fair comparison. The conclusion stands.
+5. **§3.21, wrong range.** Directional accuracy is 0.41-0.55, not 0.48-0.55 (CME 1h 0.411). Added that 28 of 99 cells are significantly worse than always-up.
+6. **§3.13 and §2, grade.** Gated Platt went from moderate-strong to moderate: one broken base, in exploratory reruns of the same probes.
+7. **§3.9, §3.18, wording.**
+   - "Moderate calibration guarantees non-harmful decisions" is softened to the authors' argument, with a note that the gate certifies only mean and weak calibration.
+   - "Guaranteed ±5" becomes "certified (asymptotically), in the large, on past data".
+8. **§3.11, §3.12, §0.1, E4's 48/48.** Marked as point estimates on shared data, with 3 CIs including 0 (E4's own R10 note).
+9. **§3.18 Proxy limitations, two gaps added.**
+   - Clause (f) is a low-power non-rejection on the *selected* targets, while the gate runs on all candidates, so selection-correlated miscalibration can pass.
+   - The slope clause is a point estimate re-checked repeatedly, not anytime-valid.
+10. **§5, history requirements.** Replaced by the measured [R8-G] first-label bars. The upper ends ("6,000", "10,000+") are marked as extrapolations.
+
+**Honesty and classification check.**
+- No number is called a probability without the K4 gate. The FAST/BALANCED modes and the direction outcome are explicitly kept out of K3/K4. No "institutional" or intent language was found.
+- The E/A/D/C classes are appropriate. The adjusted grades are listed above.
+
+**Residual concerns (not fixed; for the architect and Phase 6).**
+- **One exploratory test.** The label gate's operating characteristics come from a single exploratory test, by the same author, on probes already analysed by calib_ml (CME Jan-Apr 2026, EURUSD, S&P). The "materially miscalibrated" truth uses the gate's own thresholds, and five of the six variants are synthetic logit distortions. P1 on fresh data is required before the gate is called validated.
+- **Availability.** On 5,000-bar 5-minute charts a calibrated backbone earns K4 on only about 43% of the last 1,000 bars, and 7 of 18 streams never earn it. Most intraday users will see K3 ("PoT ≈x%*"). Q3 (K3 on the Clean chart) is therefore a first-order product decision, not a detail.
+- **Under-confidence.** It slips through the point-estimate slope clause (Q2). A slope-CI clause, or an anytime-valid slope test, should be tested in P1.
+- **The state clause (e).** It is untested (P10). E4 shows pooled checks can hide ±4-8 pp state bias.
+- **K3 in validated classes.** "≈x% model" rests on research calibration from one calendar period (Jan-Apr 2026 for CME). BTC shows that era drift of +2.2 … +3.5 pp survives every static model.
+- **Scratchpad.** The tools in `scratchpad/r8_tools/` and R10's `scratchpad/r10_r8/` should be copied into `apex/validation/python/experiments/` before cleanup.
+- **Platform.** IRLS timing in Pine, Bar Replay and realtime behaviour are NOT RUN.
+
+**Verdict for this document: PASS WITH FIXES.**
+- The core design is well supported and honestly scoped: typed labels; a driftless distance-matched backbone; a single gated Platt calibrator; mirror-controlled anytime verdicts that never say "NO EDGE"; survivorship-free readouts.
+- R10 found one overclaimed validated asset class, one mis-attributed piece of evidence, one wrong summary of the author's own experiment, one wrong range, a diluted headline rate and several overstated grades or wordings. All are corrected in place.
+- The [R8-G] experiment reproduces exactly.

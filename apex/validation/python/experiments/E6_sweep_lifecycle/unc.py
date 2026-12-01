@@ -6,6 +6,7 @@ import json, sys
 import numpy as np, pandas as pd
 from numba import njit
 import e6lib as L
+from analyze import Boot, ratio
 
 MIN = {"5m": 5, "15m": 15, "1h": 60}
 
@@ -59,10 +60,23 @@ def run(tf):
                               "w": D.w.values[ok] if lab == "placebo" else 1.0,
                               "matched": (D.nmatch.values[ok] > 0) if lab == "real" else True,
                               "split": D.split.values[ok] if lab == "real" else D.split_real.values[ok],
+                              "date": D.date.values[ok] if lab == "real" else D.date_pair.values[ok],
                               "n_total": len(D)})
             rows.append(r)
     X = pd.concat(rows, ignore_index=True)
     out = {"tf": tf}
+    # R10 fix: events that share a sweep bar have identical outcomes (31-42% of real events share their bar with
+    # another pool), so i.i.d. Wilson CIs are too narrow. ci_block = day-block bootstrap (same scheme as analyze.py).
+    import pickle
+    alld = np.unique(np.concatenate([pickle.load(open(L.OUT + f"obj_{nm}_{tf}.pkl", "rb"))["bars"]["dates"]
+                                     for nm in L.DATASETS[tf]]))
+    B = Boot(alld, 1 if tf == "5m" else 2)
+
+    def bci(xx, mm, ww):
+        if mm.sum() == 0:
+            return None
+        _, rb = ratio(B, xx.date.values[mm], (xx.reject.values[mm] * ww[mm]).astype(float), ww[mm].astype(float))
+        return L.pci(rb)
     for lab in ("real_all", "real_matched", "placebo"):
         if lab == "real_all":
             x = X[X["pop"] == "real"]
@@ -72,16 +86,19 @@ def run(tf):
             x = X[X["pop"] == "placebo"]
         w = x.w.values.astype(float)
         res = {"n": int(len(x)), "coverage_by_ds": x.groupby("ds").size().to_dict(),
-               "P_reject": float(np.average(x.reject, weights=w))}
+               "P_reject": float(np.average(x.reject, weights=w)),
+               "P_reject_ci_block": bci(x, np.ones(len(x), bool), w)}
         for lo, hi in ((0, 1 / 3), (1 / 3, 2 / 3), (2 / 3, 1.01)):
             mm = (x.frac >= lo) & (x.frac < hi)
             k = float((x.reject[mm] * w[mm]).sum()); n = float(w[mm].sum())
             res[f"frac_{lo:.2f}-{min(hi, 1):.2f}"] = {"n": int(mm.sum()), "share_of_events": float(mm.mean()),
-                                                     "P_reject": k / n if n else np.nan, "ci": L.wilson(k, n) if n else None}
+                                                     "P_reject": k / n if n else np.nan, "ci": L.wilson(k, n) if n else None,
+                                                     "ci_block": bci(x, mm.values, w)}
         for lo, hi in ((0, 0.1), (0.1, 0.25), (0.25, 0.5), (0.5, 1.0), (1.0, 99)):
             mm = (x.penb >= lo) & (x.penb < hi)
             k = float((x.reject[mm] * w[mm]).sum()); n = float(w[mm].sum())
-            res[f"penb_{lo}-{hi}"] = {"n": int(mm.sum()), "P_reject": k / n if n else np.nan, "ci": L.wilson(k, n) if n else None}
+            res[f"penb_{lo}-{hi}"] = {"n": int(mm.sum()), "P_reject": k / n if n else np.nan, "ci": L.wilson(k, n) if n else None,
+                                      "ci_block": bci(x, mm.values, w)}
         # joint: late breach (last third) and shallow first-minute penetration
         mm = (x.frac >= 2 / 3) & (x.penb < 0.25)
         k = float((x.reject[mm] * w[mm]).sum()); n = float(w[mm].sum())

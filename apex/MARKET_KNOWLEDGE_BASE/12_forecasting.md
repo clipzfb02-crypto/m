@@ -15,7 +15,7 @@
 No candidate drift method beats a zero-drift random walk out of sample. The methods tested were regression extrapolation, momentum with decay, volatility-scaled drift, state drift, a bridge to the DOL target, and a shrinkage blend. The test covered 99 pre-registered cells: 6 CME futures at 5 minutes, 5 at 1 hour and BTC at 1 hour, at H = 20, 60 and 120 [E1]. Several of these methods are measurably *worse* than the flat line. What *can* be estimated honestly is the **uncertainty**. Horizon-specific empirical quantiles of past realised moves, conditioned on the volatility tercile, are calibrated to within about 2-3 pp of nominal once enough independent horizons are stored [E1]. APEX therefore draws:
 1. **one Scenario Path**: the typical path of past moves that went the bias direction. It is linear in bars [R8-S], it ends at the conditional median move, and it is coloured by the bias state (green or red). Its label says it is a scenario and shows the scenario's measured track record;
 2. **an uncertainty cone** (q10-q90), from rolling out-of-sample residual quantiles, which is optional but recommended as a minimal on-by-default cue;
-3. **a structural invalidation level** with a random-walk race probability that has been calibrated on real bars [study:quant_pot].
+3. **a structural invalidation level** with a random-walk race probability that has been calibrated on real bars [study:quant_pot]. *(R10: that calibration used DOL v2-style barriers on 6 CME 5-minute futures at H = 30; with APEX's structural invalidation level it is untested, F6.)*
 
 The statistically optimal point forecast, the **Expected Path**, stays flat until the chart's own ledger proves directional skill, and the online evaluation scores it against the random walk on every confirmed bar.
 
@@ -37,12 +37,12 @@ The statistically optimal point forecast, the **Expected Path**, stays flat unti
 | Check | Result | Sample |
 |---|---|---|
 | [R8-I] √k interpolation, 6 anchors {H/6, …, H} | Between anchors: \|coverage(interp) − coverage(direct)\| ≤ 0.6 pp; interval-score ratio 0.995-1.003. **Below the first anchor it fails**: +1.5 to +4.2 pp over-coverage, interval-score ratio up to 1.022. | 8,531 CME 5m, 1,442 CME 1h and 3,800 BTC 1h evaluation origins at H = 60; 7,703 CME 5m and 3,797 BTC at H = 120. W_g = 25·H per tercile. |
-| [R8-I] 8 anchors {1, 3, H/6, …, H} | Max \|Δcoverage\| 1.0 pp (CME 5m, H = 120, k = 10: 0.810 vs 0.800); interval-score ratio ≤ 1.003. **Passes** the stated rule (≤ 1.5 pp, ≤ 1.01). | same |
+| [R8-I] 8 anchors {1, 3, H/6, …, H} | Max \|Δcoverage\| 1.0 pp (CME 5m, H = 120, k = 10: 0.810 vs 0.800); interval-score ratio ≤ 1.003. **Passes** the stated rule (≤ 1.5 pp, ≤ 1.01). *(R10: the 8-anchor set was added after the 6-anchor run failed below its first anchor, so this pass is post hoc on the same data.)* | same |
 | [R8-I] single-anchor √(k/H) scaling from H | Over-covers short k by up to +6.3 pp (CME 5m H = 60, k = 5; at H = 120, k = 5: 0.861 vs 0.800); interval-score ratio up to 1.18 (CME 5m H = 120, k = 2). **Fails.** | same |
 | [R8-S] shape of realised scenario paths, H = 60 | median(s·z_k \| s·z_H > 0)/median(s·z_H \| s·z_H > 0) lies within ±0.054 of k/H at every k in every pool, and the mean ratio within ±0.02. √(k/H) is off by up to 0.26. | 93,418 CME 5m, 26,267 CME 1h and 78,371 BTC 1h origins |
 | [R8-S] conditional terminal magnitude | median \|z_60\| = 3.56 / 3.61 / 3.18 ATR14 (CME 5m / CME 1h / BTC). The conditional median given the scenario side equals the unconditional median of \|z\| to 0.01 ATR. | same |
-| [R8-S] how clean realised scenarios are | Of the paths that *ended* on the scenario side, 54.8% / 59.1% / 50.0% first went more than 1 ATR the other way, and 32.3% / 38.7% / 26.3% more than 2 ATR. | same |
-| [R8-D] design effect of every-bar direction outcomes | deff/H = 0.60-0.72 (theory 1 + 2H(1 − 2/π) ≈ 0.73·H). Re-run in the resume pass: 0.72 / 0.60 / 0.69 at H = 20 / 60 / 120, identical to the first run (fixed seed). | synthetic, 400 reps × 6,000 origins |
+| [R8-S] how clean realised scenarios are | Of the paths that *ended* on the scenario side, 54.8% / 59.1% / 50.0% at some point during the H bars went more than 1 ATR the other way, and 32.3% / 38.7% / 26.3% more than 2 ATR. | same |
+| [R8-D] design effect of every-bar direction outcomes | deff/H = 0.60-0.72 in the 400-rep run (theory 1 + 2H(1 − 2/π) ≈ 0.73·H). Re-run in the resume pass: 0.72 / 0.60 / 0.69 at H = 20 / 60 / 120, identical to the first run (fixed seed). **R10 correction:** the 0.60 at H = 60 is Monte Carlo noise (400 reps give a relative SE of about 7%). A 3,000-rep re-run gives 0.70 / 0.73 / 0.73, and the exact finite-n theory gives 0.73 / 0.73 / 0.72. Use deff ≈ 0.73·H. | synthetic iid Gaussian, 400 reps × 6,000 origins (R10: 3,000 reps) |
 
 ### 0.4 Changes in the resume pass
 
@@ -63,7 +63,7 @@ The spec (§14) asks the forecasting engine to answer six questions. This docume
 | 2. Most relevant liquidity target? | Best target on the scenario side, drawn as an overlay, never as the path | M4 DOL | Reach ≈ a random level at the same distance [study:skeptic, calib_ml] |
 | 3. Expected path under the current scenario? | **Scenario Path** P^S (one path, bias-coloured) | M7 FCST | Shape: E + [R8-S]; magnitude: empirical; direction: unproven |
 | 4. What could invalidate it? | Structural invalidation level L_inv, a statistical range break, and the race P(target before L_inv) | M7 FCST + M4 DOL | Race maths correct; driftless race with forward variance has calibration slope 1.00 [study:quant_pot] |
-| 5. How uncertain? | q10-q90 cone from rolling out-of-sample residual quantiles, tercile-conditioned, with live coverage | M7 FCST + M6 FQ | Calibrated within ±3 pp once n_eff ≥ 25 [E1] |
+| 5. How uncertain? | q10-q90 cone from rolling out-of-sample residual quantiles, tercile-conditioned, with live coverage | M7 FCST + M6 FQ | Calibrated within ±3 pp once n_eff ≥ 25 [E1 §8.3, post hoc on an already-seen holdout] |
 | 6. Selected horizon? | H ∈ [20, 120], default 60; every statistic is kept per H | M7 FCST | Per-horizon statistics are mandatory (APEX ∞ §16.1) |
 
 **Module IDs.** This document uses R5's proposed IDs from `11_statistical_mathematics.md` §1: M1 NORM, M2 REGIME, M3 BIAS, M4 DOL, M6 FQ, M7 FCST, M8 CAL and MV (the offline validation harness). The architect may rename them.
@@ -97,32 +97,33 @@ E = established mechanics or mathematics; A = academic or statistical evidence; 
 | Concept | Class | Evidence grade | Objectively calculable? | One-line note |
 |---|---|---|---|---|
 | Zero-drift random walk (flat median at last close) | E/A | strong | yes | Baseline. Nothing tested beats it [E1] |
-| Historical mean drift | A | strong (null) | yes | MAE 1.000-1.011 vs RW; it is buy-and-hold in disguise [E1] |
+| Historical mean drift | A | moderate (null) | yes | MAE 1.000-1.011 vs RW; it is buy-and-hold in disguise [E1]. R10: E1's power table shows the null is uninformative on CME 1h at H ≥ 60 and at H = 120 |
 | Rolling OLS drift extrapolation (50/100/200) | C | strong (against) | yes | 7-118% worse than RW [E1] |
 | Momentum with a fixed decay (DOL v2 style EMA of normalised returns) | C | strong (against) | yes | 6.5-23% worse [E1] |
-| Fitted AR(1)/OU momentum decay, half-life | A | moderate (null) | yes | 0.997-1.006; the coefficient changes sign by instrument [E1] |
-| Volatility-scaled drift with a time-of-day clock | A | moderate (null as drift) | yes | 0.999-1.008; κ changes sign [E1] |
+| Fitted AR(1)/OU momentum decay, half-life | A | moderate (null) | yes | 0.997-1.006; the coefficient changes sign by instrument; slightly but significantly *worse* than RW on CME 5m and BTC at H = 60 [E1 §4.2 R10] |
+| Volatility-scaled drift with a time-of-day clock | A | moderate (null as drift) | yes | 0.999-1.008; κ changes sign; significantly worse on CME 5m at H = 60, 1.006 [1.002, 1.011] [E1] |
 | √time scaling and the volatility clock as a *time axis* | E/A | moderate | proxy (future bar times) | Valid for bands and shape; fails as a stand-alone PoT on GC/CL [study:quant_pot, ict_time] |
 | State-dependent drift (structure bias × volatility tercile) | C | moderate (against, overfit) | yes | 6% better in sample, 2% worse out of sample [E1] |
 | Target-aware bridge toward the DOL, weighted by reach rate | C | strong (against, as a point forecast) | yes | 2.3-6.7% worse, all 9 cells [E1] |
-| Barrier effects (opposing pools or FVGs in the path) | D/A | weak | proxy | Opposing FVGs cut reach by 2-3 pp [study:ict_pd via HANDOFF]; crowding is heterogeneous [study:academic_sr] |
+| Barrier effects (opposing pools or FVGs in the path) | D/C | weak (contested) | proxy | −2 to −3 pp per opposing FVG in [study:ict_liq], but the pre-registered E3 H4b test failed: the 1h coefficient comes from BTC only (CME-only +0.053, p 0.36) and OOS skill is nil [E3]; crowding is heterogeneous [study:academic_sr] |
 | Trend-regime-conditioned scenarios | C | moderate (against) | yes | Trend labels have random-walk persistence; no momentum/reversion switch [E4 R5; study:quant_regime] |
 | Shrinkage blend / ensemble of drift components | A | moderate (null) | yes | Converges to RW by design [E1] |
 | Kalman local-level / local-trend, Bayesian model averaging | A | weak/none (for drift here) | yes | Local level ≈ lagged level (worse than last close); local trend = drift extrapolation |
 | **Scenario Path** (bias-conditional bridge to the conditional median move) | E (shape) + A (magnitude) + C (direction) | moderate (shape) / none (direction) | yes | The one drawn path; explicitly conditional |
-| **Expected Path** with a calibrated directional tilt | A | strong (it is flat until skill is proven) | yes | Statistically correct point forecast |
+| **Expected Path** with a calibrated directional tilt | A | strong for the flat default; the tilt rule is untested (F5) | yes | Statistically correct point forecast |
 | Empirical horizon-specific residual quantiles | A | strong | yes | Honest uncertainty [E1] |
 | Volatility-tercile conditioning of the quantiles (U3) | A | moderate | yes | Removes the 13-27 pp tercile coverage spread [E1] |
-| √k interpolation between anchor horizons (8 anchors) | A | moderate (exploratory) | yes | ≤ 1.0 pp vs direct quantiles [R8-I] |
+| √k interpolation between anchor horizons (8 anchors) | A | moderate (exploratory, post hoc) | yes | ≤ 1.0 pp vs direct quantiles [R8-I] |
 | Gaussian ±1.28σ√k or ATR·√k bands | C | moderate (against) | yes | Over-cover CME by up to 8 pp; fail the tercile test [E1] |
-| Structural invalidation level | D (concept) / E (race maths) | moderate | yes | Must be confirmed by close; a touch is too noisy |
+| Structural invalidation level | D (concept) / E (race maths) | weak (the rule is untested, F6; the geometry facts are strong) | yes | Must be confirmed by close; a touch is too noisy |
 | Target-before-invalidation race (driftless, forward variance) | E/A | strong | yes | Slope 1.00 on 479,485 decided races [study:quant_pot] |
 | Target position within the cone; reflection consistency | E/A | strong | yes | P(touch ≤ H) = 2·P(beyond at H), ratio 1.99-2.02 on real bars [study:quant_pot] |
 | Point error vs RW (MAE/RMSE ratio, Diebold-Mariano) | A | strong | yes | Scored online and offline |
-| Directional hit rate with Wilson CI vs drift baseline | A | strong | yes | Must use n_eff ≈ n/(0.7H) or non-overlapping origins |
+| Directional hit rate with Wilson CI vs drift baseline | A | strong | yes | Must use n_eff ≈ n/(0.75H) or non-overlapping origins |
 | Interval coverage, tail rates, interval score | A | strong | yes | Gneiting-Raftery interval score (cited via E1) |
 | Forecast Quality Score (M6) | A (components) | n/a (heuristic score) | yes | Built from sample adequacy and live coverage, never from direction agreement |
 | Non-repainting recompute schedule | E | strong | yes | Confirmed-bar recompute; stored forecasts frozen |
+| Higher-timeframe alignment as a forecast component (added by R10, §3.21) | D (claim) / C (as a drift or side rule) | moderate (against) | yes | Pre-registered E3 H3: no gain over distance; doc 14 §1.1: no skill at 20-120 bars |
 
 ---
 
@@ -162,7 +163,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 
 ### 3.2 Historical mean drift
 
-- **Classification:** A; strong (null result).
+- **Classification:** A; moderate (null result). *(R10: downgraded from strong. E1's own power table shows that a real 2% gain would usually have been missed for a2 on CME 1h at H ≥ 60 (power 0.31 / 0.03 at H = 60) and at H = 120 everywhere. The null is informative on CME 5m and BTC at H ≤ 60.)*
 - **Definition:** extrapolate the training-sample mean per-bar move: P̂(t,k) = C_t + μ̂·k·A_t, with μ̂ = mean over training origins of (C_{s+1} − C_s)/A_s.
 - **Market mechanism:** a positive equity risk premium or a crypto bull market produces a drift. It is tiny per bar and regime-dependent; whoever sells to the drift-follower is paid the same premium in reverse when the regime turns.
 - **Mathematical implementation:** walk-forward μ̂ from purged training origins (s ≤ T − H − 1), refit every R bars. Knowable at t. Standard error of μ̂ over n bars: σ/√n; shrink with positive-part James-Stein, μ_eff = μ̂·max(0, 1 − (σ²/n)/μ̂²) [study:quant_pot §1.10].
@@ -219,7 +220,8 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Existing evidence:**
   - c0 (engine style): 6.5-23% worse everywhere, every CI above 1 [E1].
   - c (fitted): holdout MAE 0.997-1.006 at H = 60. The best cell is CME 1h H = 60, 0.997 [0.987, 1.007], p = 0.28.
-  - b̂ is negative on every NQ/ES 1h block (median −0.20 and −0.27, short-term reversal), mixed on 5m and positive on BTC [E1 §4.2].
+  - b̂ is negative on every NQ/ES 1h block (median −0.20 and −0.27, short-term reversal), mixed on 5m and positive on BTC [E1 §4.2]. E1's red team extends this to 87 of 88 CME 1h blocks.
+  - *(R10 addition.)* Not significantly better anywhere, but significantly *worse* in two H = 60 cells: CME 5m 1.002 [1.001, 1.003] and BTC 1.006 [1.001, 1.010] [E1 §4.2, R10 correction]. The excess is negligible (0.1-0.6%).
   - E4 R5: trend/range states do not set the sign of momentum vs reversion on CME; BTC ER is a near miss (Holm 0.11/0.06) [E4 §5.5].
 - **APEX recommendation:** **EXCLUDE** from the path (both forms). **RESEARCH-ONLY** as an MV diagnostic of autocorrelation sign per instrument. Redundancy: overlaps with §3.3 and with every momentum oscillator in `10_momentum.md`.
 - **Sources:** [E1] methods c0, c; [E4] R5; [study:quant_regime] §0.11.
@@ -246,10 +248,10 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Fails when:**
   - as a drift: κ̂ changes sign (CL 1h −0.34, BTC +0.17, NQ 5m −0.06) [E1];
   - as a stand-alone PoT: it loses on CL (−1.8% LL) and GC (−1.2%) and fails on GC 1h (−9.8% Brier) [study:quant_pot, ict_time];
-  - as a cone (U2): it fails on CME 1h (k = 20 coverage 0.746; tercile spread 11.8 pp) [E1].
+  - as a cone (U2): it fails on CME 1h (k = 20 coverage 0.746; worst tercile 11.8 pp from nominal, the high-volatility tercile at 0.682) [E1 §8.1; R10 wording fix: 11.8 pp is not a spread].
 - **Validation experiment:** F3 (§8). Does the clock-bent Scenario Path have lower conditional path-MAE than the linear one on intraday charts?
 - **Existing evidence:**
-  - Drift use: holdout MAE 0.999-1.008, n.s. [E1].
+  - Drift use: holdout MAE 0.999-1.008 at H = 60, never significantly better than RW, and significantly worse on CME 5m, 1.006 [1.002, 1.011] [E1 §4.1-4.2]. *(R10: the earlier "n.s." was wrong for CME 5m.)*
   - Time-axis use in the race: σ_eff = √(V_H/H) gives calibration slope 1.00 and +0.74% LL over the trailing σ [study:quant_pot, 479,485 decided races].
   - Clock-keyed PoT surfaces: +3.9% / +5.5% Brier on 5m (H = 30 / 60) [study:ict_time].
 - **APEX recommendation:**
@@ -301,7 +303,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 
 ### 3.8 Barrier effects from opposing liquidity and FVGs
 
-- **Classification:** D (practitioner claim: opposing levels "block" the path) with A evidence that is weak and heterogeneous.
+- **Classification:** D (practitioner claim: opposing levels "block" the path); C as a measured effect (contested: one study found it, the pre-registered E3 test did not); weak.
 - **Definition:** levels between price and the target (opposing pools, untouched opposing FVGs, high-volume nodes) slow or stop the move. As a path feature: stall, or reduce the slope, at each barrier.
 - **Market mechanism:** take-profit and limit orders cluster at salient levels and can absorb flow. Stops beyond them can accelerate it once crossed (Osler 2005, via [study:academic_sr]). Both directions exist, so the net effect is ambiguous.
 - **Mathematical implementation (candidate):**
@@ -322,9 +324,13 @@ Notation (extends `11_statistical_mathematics.md` §1):
   - Metric: offset-logit coefficient with a cluster-robust SE.
   - Test: Holm over barrier types × timeframes.
   - Pass: coefficient < 0 with Holm p < 0.05 on ≥ 2 of 3 pools and the same sign in both halves.
-- **Existing evidence:** opposing untouched FVGs cut reach by 2-3 pp, "the only ICT path claim with support" (study headline in `dev-notes/HANDOFF.md`; source report [study:ict_pd], not re-read here, so treat the number as the study's). Crowding is heterogeneous [study:academic_sr].
-- **APEX recommendation:** **RESEARCH-ONLY** for path shaping. A barrier term may enter M4's reach model only after the test above. Redundancy: overlaps with M4's path-cost and crowding terms; count it once, in M4.
-- **Sources:** [study:academic_sr] §0.4, §0.6; HANDOFF study headline (ict_pd); Osler 2005 (via study).
+- **Existing evidence** *(R10: rewritten; the first version cited the wrong study and omitted the pre-registered test)*:
+  - For: each untouched opposing FVG between price and a pool lowers reach within 30 bars by −2.8 ± 0.8 pp on 1H (n 4,757) and −2.1 ± 1.0 pp on 5m (n 3,387), negative in 11 of 12 datasets [study:ict_liq §0.4]. This is the source of the HANDOFF headline, not ict_pd.
+  - Against: the pre-registered E3 H4b test is **not supported**. The pooled 1h coefficient (−0.105 per FVG, Holm 0.003) comes entirely from BTC; CME-only it is +0.053 (p 0.36); OOS ΔBrier +0.58 [−3.42, +4.51] ×10⁻⁴ [E3 §B, R10 table]. HANDOFF itself now says the effect is BTC-only.
+  - Against: arrays in the path show no reaction at first touch (≈ 50%), so study ict_pd B advises against an opposing-array penalty [study:ict_pd §1, row 22].
+  - Crowding is heterogeneous [study:academic_sr].
+- **APEX recommendation:** **RESEARCH-ONLY** for path shaping. A barrier term may enter M4's reach model only after the test above, and per market (BTC vs CME differ). Redundancy: overlaps with M4's path-cost and crowding terms; count it once, in M4.
+- **Sources:** [study:ict_liq] §0.4; [E3] H4b (Part B and its R10 table); [study:ict_pd] row 22; [study:academic_sr] §0.4, §0.6; Osler 2005 (via study).
 
 ### 3.9 Regime-conditioned scenarios, ensembles and state-space models
 
@@ -365,7 +371,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Definition:** the typical path that price followed in the past, over H bars, *in the cases where the move ended on the scenario side*. It is drawn from the last confirmed close in the bias direction. It answers spec question 3, "the expected path under the current scenario", as a conditional statement. It is not a forecast of direction.
 - **Market mechanism:** none is claimed. The construction is geometric:
   - Conditional on the terminal move, the expected path of a process with exchangeable increments is the straight bridge, E[z_k | z_H] = (k/H)·z_H.
-  - Under deterministic time-varying variance it is the bridge in volatility time, E[z_k | z_H] = (V(k)/V(H))·z_H.
+  - Under deterministic time-varying variance it is the bridge in volatility time, E[z_k | z_H] = (V(k)/V(H))·z_H. *(R10: this second identity is exact for independent Gaussian increments; for other increment laws it is an approximation.)*
   - The magnitude is the median of past realised moves.
   - Who is on the other side: nobody; it is an illustration of "if right, typically this far, about this fast".
 - **Mathematical implementation:**
@@ -382,22 +388,23 @@ Notation (extends `11_statistical_mathematics.md` §1):
   4. **Path:** P^S_t(k) = C_t + s_t·A_t·M_{H,g_t}·φ(k), k = 0..H.
   5. **Neutral:** if s_t = 0, draw the flat Expected Path (§3.11) in the neutral colour, labelled "No directional scenario".
   6. **Sample gate:** draw the coloured path only when the k = H buffer of tercile g_t holds ≥ 10·H realised origins (n_eff ≥ 10; same rule as the cone, §3.12).
-     - Otherwise use M_H = 0.674·Q_RW·√H as a placeholder, labelled "provisional", where Q_RW is the per-bar sd proxy A_t/1.6 (the Brownian range constant, [study:skeptic]: κ = 1.39-1.54 measured).
+     - Otherwise use M_H = 0.674·√H/κ (in ATR units) as a placeholder, labelled "provisional". The per-bar sd is ≈ A_t/κ in price, i.e. 1/κ in ATR units, with κ = √(8/π) ≈ 1.6 (the Brownian range constant; [study:skeptic] measured κ = 1.39-1.54 on clean CME data). At H = 60 this gives 3.26 ATR (3.60 with κ = 1.45), close to the measured 3.18-3.61. *(R10 unit fix: the first version wrote 0.674·(A_t/1.6)·√H, a price quantity, which step 4 would then multiply by A_t a second time.)*
   7. **Knowable at:** t (confirmed close). All inputs are realised by t.
 - **Honesty obligations (part of the feature, not optional):**
   - The label says "Scenario", never "forecast" or "prediction".
-  - The label shows the scenario's **track record**: the share of past scenarios on this chart and horizon whose move ended on the scenario side, with a Wilson CI on n_eff (§3.17). Expected value from [E1]: about 48-55%.
-  - The tooltip states the adverse-excursion fact: about half of realised scenarios first moved more than 1 ATR against the scenario (50.0-59.1% [R8-S]).
+  - The label shows the scenario's **track record**: the share of past scenarios on this chart and horizon whose move ended on the scenario side, with a Wilson CI on n_eff (§3.17). Expected value: about 50% plus or minus the window's drift. In [E1] at H = 60 the 11 methods ranged 0.41-0.55 (pooled), against always-up 0.50-0.54. *(R10: the first version said 48-55%; CME 1h went down to 0.411.)*
+  - The tooltip states the adverse-excursion fact: about half of realised scenarios at some point moved more than 1 ATR against the scenario (50.0-59.1% [R8-S]).
   - The path is never bent toward the DOL target (§3.7). The target is a separate marker. The point where the path crosses the target level gives "if the scenario plays out, the target is typically reached near bar k_x".
 - **Required data:** close, ATR, tercile, bias state; optional clock.
 - **Pine v6 availability:** feasible. O(1) per bar (it reads the median from the existing buffer); H + 1 polyline points on redraw (§3.20).
 - **Proxy limitations:** the direction comes from a structure-based bias, not from any measured edge. On asset classes where the realised distribution is skewed (single stocks around earnings, crypto liquidation cascades), median|z| ≠ conditional median; the side-specific median is available from the same buffer if needed.
+  - *(R10 addition.)* [R8-S] conditioned only on the *terminal sign* of all origins. It did not condition on the M3 bias state, so the shape and magnitude given "bias bullish and the move ended up" are untested (F3). [R8-S] and [R8-I] also used E1's raw loader, not the repaired data of E1 R.2 (off-contract 1h bars, the GC 5m thin tail, roll gaps). E1's own conclusions did not change after repair, but these two checks were not re-run.
 - **Useful when:** the trader wants to see "how far and how fast, if my bias is right", in volatility-consistent units. It is visible: about 3.2-3.6 ATR at H = 60, which meets spec §14's visibility requirement without inventing drift.
 - **Fails when:** read as a forecast. The track record must stay on the label. A "clean" path suggests clean moves, but realised scenarios are noisy (32-39% go more than 2 ATR adverse on CME [R8-S]); the cone shows this.
 - **Validation experiment:** F3 and F4 (§8).
   - F3 asks whether, among realised scenarios, the linear bridge has the lowest conditional path-MAE against √k-shaped, clock-bent and target-bent alternatives.
   - F4 asks whether the scenario side beats the drift baseline (expected: no).
-- **Existing evidence:** [R8-S] shape and magnitude (descriptive, 198,056 origins in total); [E1] direction ≈ 50% (no method beats always-up; the accuracy range of 11 methods at H = 60 is 0.48-0.55).
+- **Existing evidence:** [R8-S] shape and magnitude (descriptive, 198,056 origins in total; R10 recomputed the summary from `scenario_shape.json`: max |median ratio − k/H| 0.053, max |mean ratio − k/H| 0.020, max |√(k/H) − median ratio| 0.263); [E1] direction ≈ 50% (no method beats always-up; the pooled accuracy range of the 11 methods at H = 60 is 0.41-0.55, and 28 of 99 holdout cells are significantly *worse* than always-up [E1 §5]).
 - **APEX recommendation:** **INCLUDE-CORE** as the single drawn path (M7), with the honesty obligations above. Redundancy:
   - its magnitude equals the cone's |q| at k = H and, by the reflection identity, the 50% reach-band distance of M4 (`f_reachD(·, 0.5)`, lines 1325-1338);
   - these three must agree within sampling error (cross-module consistency check in MV);
@@ -406,7 +413,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 
 ### 3.11 The Expected Path (statistical point forecast with a calibrated directional tilt)
 
-- **Classification:** A; strong. It is flat unless skill is demonstrated.
+- **Classification:** A; strong for the flat default (it equals §3.1). It is flat unless skill is demonstrated. *(R10: the shrink-and-gate tilt rule itself is untested; F5 is NOT RUN.)*
 - **Definition:** the point forecast that minimises expected absolute error, given the chart's measured probability that the scenario side is right.
 - **Market mechanism:** none. This is the decision-theoretic consequence of §3.1 and §3.17.
 - **Mathematical implementation:**
@@ -415,12 +422,13 @@ Notation (extends `11_statistical_mathematics.md` §1):
     - π̃ = 0.5 + X/(N_eff + m), with m = 200 (a prior worth 200 independent horizons of zero excess);
     - π̃ := 0.5 unless the anytime-valid confidence sequence on Σ(y − b) excludes 0 (doc 13 §3.17).
     - Why not raw hits: Σ(y − 0.5) credits the window's drift as skill (always-up was right 53.7% of the time on CME 1h at H = 60 [E1 §5]). It would re-introduce the historical-drift method a2, which E1 rejected (holdout MAE ratio 1.002-1.011).
-  - Let G be the CDF of |z_H| in the current tercile (from the k = H buffer).
+  - Let G be the CDF of |z_H| in the current tercile (from the k = H buffer). *(R10: the buffer stores residuals e = z − f. While π̃ = 0.5, f = 0 and e = z. Once a tilt is active, rebuild z = e + f from the stored centre, or G describes the wrong variable.)*
   - The median of the mixture "side right with probability π̃, magnitude ~G" is:
     - m_H = s·G⁻¹((π̃ − 0.5)/π̃) if π̃ > 0.5;
-    - m_H = 0 if π̃ = 0.5.
+    - m_H = 0 if π̃ = 0.5;
+    - m_H = −s·G⁻¹((0.5 − π̃)/(1 − π̃)) if π̃ < 0.5. *(R10 addition: the first version had no case for a confirmed negative excess. E1 found several methods significantly worse than always-up on CME 1h, so this case is realistic. The architect may instead clip π̃ at 0.5 for display; then the Expected Path is no longer the scored median and the Debug row must say so.)*
   - Path: P^E_t(k) = C_t + A_t·m_H·φ(k).
-  - **Size of the tilt for realistic skill:** with π̃ = 0.55 and a half-normal |z| whose median is 3.56 ATR, m_H = 5.28·Φ⁻¹(0.5455) ≈ 0.6 ATR. Even 55% directional skill moves the median path only about 0.6 ATR at H = 60, against a cone half-width of about 7 ATR.
+  - **Size of the tilt for realistic skill:** with π̃ = 0.55 and a half-normal |z| whose median is 3.56 ATR, m_H = 5.28·Φ⁻¹(0.5455) ≈ 0.6 ATR. Even 55% directional skill moves the median path only about 0.6 ATR at H = 60, against a cone half-width of about 7 ATR. *(R10 recomputed: σ = 3.56/0.6745 = 5.278, G⁻¹(0.0909) = 0.603 ATR, and a 2-million-draw Monte Carlo of the mixture gives a median of 0.603; the half-normal q80 is 6.76 ATR.)*
   - Knowable at t.
 - **Required data:** as §3.10, plus the scenario ledger.
 - **Pine v6 availability:** feasible. G⁻¹ comes from the buffer's percentile (§3.12).
@@ -447,6 +455,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
   2. **Ring buffers:** R_{k,g} for k ∈ K and g ∈ {0, 1, 2}, each of capacity W_g = 33·H (E1's default, 1,980 at H = 60).
      - On every confirmed bar t and each anchor k: let s = t − k. If s is past warm-up, append e_{s,k} = (C_t − C_s)/A_s − f_{s,k} to R_{k,g_s}, using circular indexing (`array.set` at position count mod W_g; avoid `array.shift`).
      - In Pine, C_s = `close[k]`, A_s = `atr[k]`, g_s = `g[k]`; `max_bars_back` must cover 120.
+     - *(R10 edge cases.)* Skip the append when A_s is na or ≤ 0 (warm-up, zero-range data) or g_s is na (the first 500 bars of `ta.percentrank`). Grow each buffer with `array.push` until it holds W_g values, then overwrite cyclically. Do not pre-fill it with na: the Pine docs say array statistics skip na values but return na for an empty or all-na array, and they do not say explicitly how `percentile_linear_interpolation` ranks around na entries.
   3. **Quantiles:** Q̂_{k,g}(τ) = `array.percentile_linear_interpolation(R_{k,g}, 100τ)`, for τ ∈ {0.10, 0.50, 0.90}, plus {0.05, 0.95} for the statistical invalidation (§3.14, untested).
   4. **Interpolation** to every k = 1..H (§3.13).
   5. **Cone:** lower(k) = C_t + A_t·(f_{t,k} + Q̃_{k,g_t}(0.10)) and upper(k) = C_t + A_t·(f_{t,k} + Q̃_{k,g_t}(0.90)).
@@ -454,7 +463,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
      - n_eff ≥ 25: show normally (expected coverage 0.776-0.799 [E1 §8.3]);
      - 10 ≤ n_eff < 25: show dashed, labelled "provisional" (expected 0.74-0.80);
      - n_eff < 10: no band; show "not enough history for a range". Calling such a band "80%" would be misleading: expected 0.68-0.79, typically 0.70-0.75.
-     - Fallback **U0**: the same buffers pooled over terciles, labelled "not regime-adjusted", with the same thresholds on the pooled count. At W = 2,000 it is 2-18 pp too narrow in the low tercile and 4-9 pp too wide in the high tercile [E1].
+     - Fallback **U0**: the same buffers pooled over terciles, labelled "not regime-adjusted", with the same thresholds on the pooled count. At W = 2,000 it is 2-18 pp too narrow in the low tercile and 3.5-9 pp too wide in the high tercile [E1 §11.4; R10: E1's third pass corrected "4-9" to "3.5-9"].
   7. **History needed** (H = 60): 25·60 = 1,500 realised origins per tercile ≈ 4,500 + 500 (percentile warm-up) + 60 bars ≈ 5,100 bars. H = 120 needs about 9,600 bars. On short charts the fallback and provisional rules apply.
   8. **Cost:**
      - memory 8 anchors × 3 terciles × 33·H floats = 95,040 at H = 120 in 24 arrays (each ≤ 3,960 elements, under the 100,000 limit [docs]);
@@ -467,6 +476,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
   - Past quantiles cannot foresee future volatility *shifts*: a residual 1-2 pp under-coverage persists at k = 120 even at c = 50 [E1].
   - They cannot foresee drift-regime shifts either: CME 1h, q50 exceedance 0.40-0.46 and coverage 0.73-0.76 at k ≥ 35 late in the holdout, even with direct per-k quantiles [R8-I].
   - Roll gaps contaminate buffers (§6).
+  - *(R10 addition.)* On 5-minute charts the ATR-percentile state's information about the next-H absolute range is mostly time-of-day seasonality: a 30-minute clock table alone gives R² 0.27, and the state adds nothing reliable beyond it [E4 R10.2]. On 5m the tercile therefore partly acts as a clock proxy. The coverage result itself is direct [E1], but the clock × tercile cone (U2 × U3) is untested.
 - **Useful when:** always, with the sample rule. It is the main honest content of the forecast.
 - **Fails when:**
   - history is short (n_eff < 10);
@@ -476,7 +486,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Existing evidence** [E1 §8, holdout, W = 2,000]:
   - U3 coverage at k = 20 / 60 / 120: CME 5m 0.786 / 0.777 / 0.757; CME 1h 0.786 / 0.778 / 0.794; BTC 0.789 / 0.768 / 0.744.
   - Tercile spread at k = 60 falls from 13-27 pp (U0) to 1-6 pp (U3).
-  - U3 passes the pre-registered band criterion on CME 5m and CME 1h. It fails BTC at k = 120 (0.744) because W/3 = 667 gives c ≈ 5.6, which is the reason for the W_g = 33·H rule.
+  - U3 passes the pre-registered band criterion on CME 5m and CME 1h. It fails BTC at k = 120 (0.744). That is consistent with W/3 = 667 giving only c ≈ 5.6 independent horizons, which motivates the W_g = 33·H rule (post hoc, E1 §8.3). *(R10: E1's weekly-block CIs straddle the pass line, e.g. BTC U3 k = 120 0.744 [0.711, 0.773] and CME 5m 0.757 [0.708, 0.815], so "passes CME, fails BTC" is not a resolved difference [E1 §8.1 R10 note].)*
   - No scheme passes all three pools as pre-registered.
   - Gaussian U4 over-covers CME by up to 8 pp; ATR·√k U1 and U0 fail every tercile test.
 - **APEX recommendation:** **INCLUDE-CORE** (M7 cone; M6 inputs). Redundancy:
@@ -486,7 +496,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 
 ### 3.13 Anchor horizons and √k interpolation of the cone
 
-- **Classification:** A; moderate (exploratory, post hoc on seen data).
+- **Classification:** A; moderate (exploratory, post hoc on seen data; the 8-anchor set was chosen after the 6-anchor run failed below its first anchor).
 - **Definition:** store residual quantiles only at a few anchor horizons, and interpolate linearly in √k between neighbouring anchors to obtain a continuous cone for k = 1..H.
 - **Market mechanism:** none. Between anchors the spread grows roughly like √k, and linear interpolation in √k absorbs the slow change in tail shape. Short horizons are more leptokurtic than √k scaling from a longer horizon implies, so extrapolating below the first anchor over-states width.
 - **Mathematical implementation:**
@@ -505,7 +515,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
     - k ≥ 15: |Δ| ≤ 0.6 pp (CME 5m ≤ 0.4; CME 1h ≤ 0.6; BTC ≤ 0.4); interval-score ratio 0.995-1.003.
     - k = 3: Δ = +1.6 (CME 5m), +4.2 (CME 1h), +2.2 pp (BTC); interval-score ratio up to 1.022.
     - H = 120, k = 5: +2.7 (CME 5m), +4.1 pp (BTC).
-  - **8 anchors** {1, 3, 10, …, 60}: max |Δ| 0.7 pp at H = 60 and 1.0 pp at H = 120 (CME 5m k = 10); interval-score ratio ≤ 1.003.
+  - **8 anchors** {1, 3, 10, …, 60}: max |Δ| 0.6 pp at H = 60 and 1.0 pp at H = 120 (CME 5m k = 10); interval-score ratio ≤ 1.002. *(R10 recomputed from `cone_interp_A8.json`: 0.62 / 0.62 / 0.45 pp at H = 60 and 1.03 / 0.82 pp at H = 120; the first version said 0.7 pp.)*
   - **Single anchor** √(k/H): CME 5m H = 120 k = 5 coverage 0.861 vs 0.800, interval-score ratio 1.15 (1.18 at k = 2).
   - Samples: 8,531 / 1,442 / 3,800 evaluation origins at H = 60; 7,703 / 0 (insufficient history) / 3,797 at H = 120 (CME 5m / CME 1h / BTC); W_g = 25·H.
 - **APEX recommendation:** **INCLUDE-CORE** with the 8-anchor set. Redundancy: none.
@@ -513,7 +523,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 
 ### 3.14 Structural invalidation and the scenario lifecycle
 
-- **Classification:** D for the concept ("a scenario is wrong when structure breaks against it"); E for the probability maths used with it; moderate overall.
+- **Classification:** D for the concept ("a scenario is wrong when structure breaks against it"); E for the probability maths used with it. Overall weak: the rule itself is untested (F6), only the geometry is strong. *(R10: downgraded from "moderate overall".)*
 - **Definition:** a scenario has explicit conditions under which APEX stops presenting it (spec §14 Q4; APEX ∞ §16.4).
 - **Market mechanism:** a confirmed break of the structural reference that defines the bias (the protected swing) changes the structure description itself. A move beyond the range of most past same-horizon moves signals a volatility regime the buffers have not seen. Neither predicts the next move; both mean the stated condition no longer describes the market.
 - **Mathematical implementation:**
@@ -522,7 +532,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
      - require C_t − L_inv ≥ 0.5·A_t, else use the next older confirmed swing low;
      - if none lies within the cone's lower q10 at k = H, use L_inv = C_t + A_t·Q̃_{H,g}(0.10) (statistical fallback, labelled "range-based").
      - This mirrors DOL v2's `f_invalidation` logic (lines 1343-1364: the nearest opposing pool, else the execution swing, else 1.5 ATR) but anchors it to the structure reference that defines the bias.
-  2. **Confirmation:** invalidated at the first confirmed close beyond L_inv. A wick touch is not enough. Touch-based invalidation would fire too often: a driftless path touches a level 1 ATR away within 60 bars with probability 2Φ(−1/(σ√60/A)) ≈ 0.88 when σ ≈ A/1.6 (reflection formula, [study:quant_pot] §1.1). And realised scenarios go more than 1 ATR adverse first in 50-59% of cases [R8-S].
+  2. **Confirmation:** invalidated at the first confirmed close beyond L_inv. A wick touch is not enough. Touch-based invalidation would fire too often: a driftless path touches a level 1 ATR away within 60 bars with probability 2Φ(−1/(σ√60/A)) ≈ 0.84 when σ ≈ A/1.6, and 0.84-0.86 with the measured κ = 1.39-1.54 (reflection formula, [study:quant_pot] §1.1). *(R10 recomputed: 2Φ(−1.6/√60) = 2Φ(−0.207) = 0.836. The first version said 0.88, which would need κ ≈ 1.17.)* And realised scenarios at some point go more than 1 ATR adverse in 50-59% of cases [R8-S].
   3. **Statistical range break:** the elapsed path leaves the 90% two-sided band, z_{t0,j} < Q̃_j(0.05) for a bullish scenario started at t0 (elapsed j bars). This is labelled "outside expected range", a volatility-shock flag; the 5%/95% quantiles are untested in E1 and need F1's extension.
   4. **Bias flip:** M3's confirmed state changes side → the scenario is *replaced* ("forecast direction changed" alert), not invalidated.
   5. **Regime change:** M2 enters EXPANDED (with hysteresis) → the cone is recomputed with the new tercile, and the label says "uncertainty re-estimated". Not an invalidation.
@@ -565,7 +575,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Useful when:** next to the target overlay, as "target before invalidation ≈ x%".
 - **Fails when:** a drift is added: slope 0.69 with the engine's drift [study:quant_pot].
 - **Validation experiment:** F6 (race calibration slope in [0.9, 1.1], |CITL| ≤ 3 pp on fresh data). The number-type label follows doc 13 §3.18.
-- **Existing evidence:** 598,178 races (479,485 decided within H = 30) on 6 CME 5m futures. Calibration slope: b/(a+b) 1.20; driftless σ₅₀ 0.89; engine drift 0.69; driftless σ_eff 1.00, the best log-loss (+4.29% over the engine, CI +3.38 … +5.11%) [study:quant_pot §2.3a]. Reflection ratio 1.99-2.02 at 0.5-4 ATR (5m H = 30; 1h H = 12) [study:quant_pot].
+- **Existing evidence:** 598,178 races (479,485 decided within H = 30) on 6 CME 5m futures. Calibration slope: b/(a+b) 1.20; driftless σ₅₀ 0.89; engine drift 0.69; driftless σ_eff 1.00, the best log-loss (+4.29% over the engine, CI +3.38 … +5.11%) [study:quant_pot §2.3a]. Reflection ratio 1.99-2.02 at 0.5-4 ATR (5m H = 30; 1h H = 12) [study:quant_pot]. *(R10: the races used DOL v2's barriers (nearest opposing pool, else the execution swing, else 1.5 ATR) at H = 30, not APEX's structural L_inv at H = 60. The σ₅₀ → σ_eff gain was +0.74% overall but −0.05% on GC [study:quant_pot §2.3].)*
 - **APEX recommendation:** **INCLUDE-CORE** for (a) as a model probability (doc 13 typed label) and (c) as an MV consistency test; **INCLUDE-OPTIONAL** for (b) in the tooltip. Redundancy: (a) is the same race as M4's WIN≤H; compute it once.
 - **Sources:** [study:quant_pot] §1.1-1.3, §2.3, QPOT-01/02; [study:skeptic] §0.12.
 
@@ -601,9 +611,9 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Mathematical implementation:**
   - Hit: y_t = 1{s_t·z_{t,H} > ε} for s_t ≠ 0; ties with |z_{t,H}| ≤ ε are excluded and counted, with ε = max(1 tick, 0.01·A_t)/A_t.
   - **Drift baseline:** over the same window, u = share of all origins (any s) with z_{t,H} > ε among |z| > ε. Baseline for a scenario hit: b_t = u if s_t = +1, 1 − u if s_t = −1. Excess = mean(y − b).
-  - **Effective sample:** every-bar outcomes overlap; deff ≈ 0.6-0.73·H ([R8-D]; quant_pot uses n/(0.6H) for touch indicators). Two honest options:
+  - **Effective sample:** every-bar outcomes overlap; deff ≈ 0.73·H for sign outcomes ([R8-D] theory, confirmed by R10's 3,000-rep re-run: 0.70-0.73; the 0.60 in R8-D's 400-rep run was Monte Carlo noise). This is for iid Gaussian increments only; quant_pot uses n/(0.6H) for touch indicators. Two honest options:
     - (i) score only non-overlapping origins (every H-th bar from the scenario start);
-    - (ii) score all, with n_eff = n/(0.7·H).
+    - (ii) score all, with n_eff = n/(0.75·H) (slightly conservative). *(R10: changed from n/(0.7·H), which is about 4% anti-conservative against the theory.)*
     - Recommended: (i) for the label, (ii) only in Debug.
   - **Wilson 95% CI** on k/n_eff hits (`f_wilson`, DOL v2 lines 492-503, with Kish deflation k/deff and n/deff).
   - **Anytime validity:** the label may say "edge" only via the mirror-controlled confidence sequence in doc 13 §3.17. Repeatedly checking a fixed-time Wilson CI inflates false claims (10-20% within 100-1,000 looks [study:calib_ml]).
@@ -628,7 +638,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
     - cover = 1{q10 ≤ z ≤ q90}; below = 1{z < q10}; above = 1{z > q90}; median exceedance = 1{z > q50};
     - interval score (α = 0.2): IS = (q90 − q10) + (2/α)(q10 − z)·1{z < q10} + (2/α)(z − q90)·1{z > q90} (Gneiting & Raftery 2007, cited via [E1]).
   - Summaries per anchor and per tercile over the last N_c resolved cones, with N_c = 25·H/S stride origins (≈ 25 independent horizons).
-  - Interval for coverage: Wilson on n_eff = (resolved count)·S/k.
+  - Interval for coverage: Wilson on n_eff = (resolved count)·min(1, S/k). *(R10 fix: the first version used count·S/k, which exceeds the raw count, an impossible effective sample, at anchors k < S, e.g. k = 1 or 3 with S = 5 at H = 60.)*
   - Display (Detailed mode): "range check: 77% inside the 80% band (last 25 horizons)". Shown only when n_eff ≥ 25; otherwise "range check: calibrating".
   - Optional proper score for the whole forecast distribution: CRPS approximated by the pinball loss summed over τ ∈ {0.05, 0.1, …, 0.95}, if more quantiles are stored. RESEARCH-ONLY.
   - Knowable at t + k.
@@ -659,6 +669,7 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Required data:** buffers, ledger, M0 flags, M2 state.
 - **Pine v6 availability:** feasible. O(1).
 - **Proxy limitations:** weights are set by hand. It summarises; it does not predict.
+  - *(R10 addition.)* Q_cov is mostly sampling noise at the allowed sample sizes. With n_eff = 10 the SE of ĉ is about 12.6 pp, and even at the buffer's maximum n_eff = 33 it is about 7 pp, against a 10-pp scale in Q_cov. Consider shrinking ĉ toward 0.80 (for example (n_eff·ĉ + 25·0.80)/(n_eff + 25)), or using ĉ only at n_eff ≥ 25 to match §3.18's display rule. F10 decides.
 - **Useful when:** deciding how much weight to give the cone and the scenario on an unfamiliar chart.
 - **Fails when:** read as a probability or as "chance the forecast is right".
 - **Validation experiment:**
@@ -713,6 +724,29 @@ Notation (extends `11_statistical_mathematics.md` §1):
 - **Existing evidence:** platform documentation [docs]. The DOL v2 ledger pattern is leak-free on confirmed bars [study:calib_ml §3.1].
 - **APEX recommendation:** **INCLUDE-CORE** (M7 Visual). Redundancy: replaces DOL v2's tether line (lines 2234-2235) as the main forward visual; keep the target zone.
 - **Sources:** [docs] `visuals/lines_and_boxes.md` (polyline signature, 10,000 points, 100 polylines, 500 future bars), `reference/chart.md` (`chart.point.from_index`); [study:x1_behavioral] X1B-3; [study:ux_design] §1.11 (uncertainty displays improve decisions: Fernandes et al. 2018; Joslyn & LeClerc 2012, via study, verified by study B).
+
+### 3.21 Higher-timeframe alignment as a forecast component (added by R10)
+
+*Spec §14.1 lists "higher-timeframe alignment" among the components to evaluate. The first version of this document did not cover it. This entry was added by R10 from sources opened in the review: E3 H3 and `14_multi_timeframe.md` §1.1.*
+
+- **Classification:** D as a practitioner claim ("trade with the higher timeframe"); C as a drift, side or path-shaping rule (tested and unsupported); moderate (against).
+- **Definition:** using the direction of a confirmed higher-timeframe structure, trend or candle to tilt the path, to choose the scenario side, or to raise the reach probability of targets aligned with it.
+- **Market mechanism:** the claim is that larger participants trade on higher timeframes, so their direction persists. Measured HTF direction carries no out-of-sample skill at 20-120 bars once distance and drift are controlled. The raw "aligned targets hit more often" gap is geometry: aligned targets are closer and, in a bullish sample, mostly upside [E3 B.3].
+- **Mathematical implementation (as tested):**
+  - E3 H3: a logistic reach model, BASE (spline of ln d, volatility ratio, side, dataset) plus an aligned / counter / none indicator. The HTF bias is taken from the last *completed* HTF bar (`[1]` basis, so it is knowable at t). Calendar-block CIs.
+  - For a path: drift = κ·HTF side. Nothing was fitted, because the reach and direction tests failed first.
+  - Knowable at t only with the confirmed HTF read (doc 14 F2).
+- **Required data:** OHLC on a higher timeframe via `request.security` with the confirmed `[1]` pattern.
+- **Pine v6 availability:** feasible (doc 14 F2); it costs request budget.
+- **Proxy limitations:** HTF structure definitions vary (pivot lengths, trading day vs clock hour). Other definitions might behave differently, but every family tested failed the same way (doc 14 §1.1).
+- **Useful when:** as context only: HTF levels as targets (doc 14 F9, F11), the volatility state, and lower Forecast Quality when the HTF data are missing or disagree (doc 14 F8, F14). Never as a direction vote in the path.
+- **Fails when:** used as a drift or side rule. Choosing the target side by a multi-timeframe vote was worse than pure geometry on all 5 datasets in study bias_dol (via doc 14 §1.1, not re-opened by R10).
+- **Validation experiment:** covered by F4. Report the scenario-side excess for "M3 side agrees with the HTF side" vs "disagrees", Holm-adjusted together with F4's cells. Expected null.
+- **Existing evidence:**
+  - E3 H3 (pre-registered, out of sample): ΔBrier vs the distance and volatility base +0.26 [−0.79, +1.31] ×10⁻⁴ (1h, OOS n 99,798) and −1.87 [−4.26, +0.45] ×10⁻⁴ (5m, OOS n 45,128). The aligned-vs-counter coefficient is −0.009 (p 0.90) on 1h and +0.064 (p 0.34) on 5m. **Not supported** [E3 §B.3].
+  - Doc 14 §1.1 (R7) compiles further tests from the studies: HTF swing bias calls the next ±1.5 ATR move 48.3-52.4% of the time vs 47.8-51.8% for matched random walks (8 markets, study ict_struct); D/4H/1H agreement has an excess over drift of −4.3 pp [−8.2, −0.6] on CME 1h and +1.3 pp [−0.7, +3.6] on BTC 1h. These numbers are quoted via doc 14 and were not re-opened by R10.
+- **APEX recommendation:** **EXCLUDE** as a path drift, a side tilt or a reach bonus. HTF context stays in M11 MTF (doc 14) for levels, the volatility state and data-quality flags. Redundancy: M3's bias already contains the structure information; adding an HTF vote would count direction twice (§4).
+- **Sources:** [E3] H3 (§A.3 pre-registration, §B.3 results); `14_multi_timeframe.md` §1.1, F2, F8, F9, F11, F14 (R7); [study:ict_struct], [study:bias_dol], [study:quant_regime] via doc 14.
 
 ---
 
@@ -792,7 +826,7 @@ Both describe volatility. Neither adds direction. Using the clock *and* the terc
 - **Short history.** n_eff = count/H. At H = 120 the normal cone needs about 9,600 bars. Many charts will show "provisional" or "no range" at long horizons. That is the honest state. Plan bar limits differ by subscription (typical TradingView loads range from about 5,000 to 20,000+ bars; **unverified** exact figures).
 - **Volatility shifts.** Past quantiles lag: there is a residual 1-2 pp under-coverage at k = 120 even at c = 50 [E1 §8.3]. The k = 120 label should read "≈78% range" unless live coverage says otherwise.
 - **Drift regime shifts.** CME 1h late-holdout q50 exceedance was 0.40-0.46 with direct quantiles [R8-I]. A window that contains a strong rally carries a skewed band into a falling market. The median line stays at zero drift (§3.11), so the centre is protected; the band's asymmetry is not.
-- **Overlap.** Every resolved statistic uses n_eff, not raw counts (design effect ≈ 0.6-0.73·H for direction [R8-D]; VIF/H 0.21-0.83 for touches [study:quant_pot]).
+- **Overlap.** Every resolved statistic uses n_eff, not raw counts (design effect ≈ 0.73·H for direction [R8-D theory; R10 re-run]; VIF/H 0.21-0.83 for touches [study:quant_pot]).
 - **Multiple looks.** Fixed-time intervals re-checked every bar overstate certainty. Claims of "edge" need anytime-valid inference (doc 13 §3.17).
 
 **Asset-class differences.**
@@ -837,7 +871,7 @@ Both describe volatility. Neither adds direction. Using the clock *and* the terc
 | 11 | Barrier terms (opposing FVGs/pools) in reach probabilities only, after the MV test | RESEARCH-ONLY | M4, MV |
 | 12 | Fitted momentum decay as an autocorrelation-sign diagnostic | RESEARCH-ONLY | MV |
 | 13 | Kalman/BMA, CRPS multi-quantile bands, exponential-forgetting histograms | RESEARCH-ONLY | MV |
-| 14 | Regression extrapolation, engine-style momentum, state drift, target-bent path, trend-regime switching, Gaussian/ATR·√k bands, single-anchor √k scaling | EXCLUDE | — |
+| 14 | Regression extrapolation, engine-style momentum, state drift, target-bent path, trend-regime switching, Gaussian/ATR·√k bands, single-anchor √k scaling, HTF-alignment drift or side tilt (§3.21, added by R10) | EXCLUDE | — |
 
 **What changes from DOL Engine v2.**
 - v2 has no forward path; its forward visuals are the target zone and a dotted tether to the target (lines 2215-2235).
@@ -857,7 +891,7 @@ The CME Jan-Apr 2026 and BTC 2016-2025 sets may be used only as a secondary repl
 
 | ID | Hypothesis (pre-registered) | Outcome | Sample | Horizon | Baseline | Metric | Test | Pass criterion |
 |---|---|---|---|---|---|---|---|---|
-| F1 | The U3 cone with 8 √k-interpolated anchors, W_g = 33·H and the n_eff ≥ 25 rule is calibrated | 1{q10 ≤ z_k ≤ q90} at anchors and at non-anchor k | Fresh NQ 2022-25 5m/15m/1h, every 5th origin after warm-up; chronological second half | H ∈ {20, 40, 60, 80, 100, 120} | U0 (unconditional) and direct per-k quantiles | Coverage by k and tercile; interval score | Wilson on n_eff = n·S/k; block bootstrap (block 2H) | Coverage within ±3 pp of 80% at every k; each tercile within ±5 pp; interpolated vs direct within 1.5 pp; better tercile balance than U0 |
+| F1 | The U3 cone with 8 √k-interpolated anchors, W_g = 33·H and the n_eff ≥ 25 rule is calibrated | 1{q10 ≤ z_k ≤ q90} at anchors and at non-anchor k | Fresh NQ 2022-25 5m/15m/1h, every 5th origin after warm-up; chronological second half | H ∈ {20, 40, 60, 80, 100, 120} | U0 (unconditional) and direct per-k quantiles | Coverage by k and tercile; interval score | Wilson on n_eff = n·min(1, S/k); block bootstrap (block 2H) | Coverage within ±3 pp of 80% at every k; each tercile within ±5 pp; interpolated vs direct within 1.5 pp; better tercile balance than U0 |
 | F2 | The Pine cone equals the Python reference | Quantiles at anchors | PineTS run on 3 symbols × 2 timeframes | H = 60, 120 | Python `numpy.quantile` (linear) | Max \|Δq\| in ATR | Exact comparison | ≤ 0.01 ATR (exact percentile); ≤ 0.03·√k ATR (histogram tracker) |
 | F3 | Among realised scenarios, the linear bridge has the lowest conditional path error | PMAE over k = 1..H of P^S vs C_{t+k}, given s·z_H > 0 | As F1; scenarios from M3 | H = 60 (primary), 20, 120 | √k shape; clock-bent bridge; target-bent shape (p̂-weighted to the DOL) | Conditional PMAE ratio | HAC-DM (lag H), Holm over 3 comparisons × 3 H | Linear ≤ √k and ≤ target-bent (ratio ≤ 1.00, Holm p < 0.05 for √k); clock-bent replaces linear only if it wins with Holm p < 0.05 on intraday charts |
 | F4 | M3's scenario side has no directional skill at H (null expected) | y = 1{s·z_H > ε} | As F1, non-overlapping origins | H = 20, 60, 120 | Drift baseline b_t (same-window up rate) | Excess hit rate | Wilson; paired block bootstrap; Holm over 3 H × pools | Report only. "Skill" is declared only if the excess CI excludes 0 after Holm in ≥ 2/3 pools, the same sign in both halves, and ≥ 2 pp |
@@ -870,7 +904,7 @@ The CME Jan-Apr 2026 and BTC 2016-2025 sets may be used only as a secondary repl
 
 **Open questions.**
 - Q1. Should the Scenario Path start from the last close (rolling, the default here) or stay anchored at the scenario start until a lifecycle event (a "committed scenario")? Committed paths are more accountable but go stale. Proposal: rolling path plus frozen origin ghosts (§3.20); a user test in Phase 6.
-- Q2. Is the blended unit u = √(ATR14·ATR100) better than ATR14 + tercile for the cone? It removes most state bias in PoT surfaces [E4 P3] but was not tested for cones. Add a variant to F1.
+- Q2. Is the blended unit u = √(ATR14·ATR100) better than ATR14 + tercile for the cone? It removes most state bias in PoT surfaces at H = 20 but only about half at H = 60, and it loses to regime rows on 5m [E4 P3, §6.2 R10 caveat]. It was not tested for cones. Add a variant to F1.
 - Q3. 90% bands (q05/q95) for the statistical invalidation: E1 validated only 80%. F1 should report 90% coverage too.
 - Q4. Equities and ETFs: should horizons that cross the overnight gap be buffered separately? Needs equity data.
 - Q5. Does conditioning the Scenario magnitude on the side (skewed markets) beat median|z|? Test inside F3 on BTC and equities.
@@ -894,6 +928,10 @@ The CME Jan-Apr 2026 and BTC 2016-2025 sets may be used only as a secondary repl
 - `skeptic.final.md`: base rates; ETA/EV survivorship; anytime-valid mirror EDGE; adverse-excursion facts.
 - `ict_time.final.md`: clock; cash-open drive; DST keying; arcsine baselines.
 - `academic_sr.final.md`: barrier and crowding heterogeneity; stale-pool effect.
+- `ict_liq.final.md` §0.4 (added by R10): the −2 to −3 pp opposing-FVG barrier estimate.
+- `ict_pd.final.md` row 22 (added by R10): arrays in the path show no reaction at first touch.
+- E3 · DOL hypotheses (added by R10): `apex/research/experiments/E3_dol_hypotheses.md` H3 (HTF alignment) and H4b (FVG barriers), with its R10 table.
+- `14_multi_timeframe.md` §1.1 (R7; added by R10): HTF direction evidence.
 - `x1_tv_validation.md`: strategy-twin evaluation; grid protocol; MDE per sample.
 - `x1_behavioral.md`: automation bias; outcome-symmetric visual record; intrabar PoT swings.
 - `ux_design.final.md`: uncertainty displays improve decisions (Fernandes et al. 2018; Joslyn & LeClerc 2012), verified by study B.
@@ -921,3 +959,64 @@ The CME Jan-Apr 2026 and BTC 2016-2025 sets may be used only as a secondary repl
 
 **DOL Engine v2 (frozen copy `brief/baseline_v2.pine`)**
 - Race and PoT maths 430-482; Wilson 492-503; `f_empPoT` 1284-1300; `f_potModel` 1303-1311; `f_potBase` 1314-1322; `f_reachD` 1325-1338; `f_invalidation` 1343-1364; `f_raceAdj` 1367-1373; ETA 2107-2126; target visuals 2215-2240.
+
+---
+
+## Red-team review (R10)
+
+**Reviewer:** R10, independent red team and quality assurance (2026-11-30). R10 did not write this document. The author's structure is kept; every edit in the body is marked *(R10 …)*.
+
+**What R10 did.**
+- Checked the 12 required fields for all 20 features: all present. Added the missing spec §14.1 component (higher-timeframe alignment) as §3.21, with all 12 fields.
+- Opened and fact-checked every number in §0-§8 against E1 (§3-§11 and its R10 passes), E3 (H3, H4b), E4 (§5.2, §5.4, §5.5, §6, R10), the study reports quant_pot, calib_ml, skeptic, ict_time, ict_liq, ict_pd, academic_sr and x1_behavioral, `14_multi_timeframe.md` §1.1, the R8 outputs `cone_interp.json`, `cone_interp_A8.json` and `scenario_shape.json`, and the frozen `baseline_v2.pine`.
+- Re-ran [R8-D] (seed-identical) and a 3,000-rep version, and recomputed the [R8-I] and [R8-S] summaries from their JSON outputs.
+- Recomputed eight worked examples numerically (`scratchpad/r10_r8/worked_examples.py`): the touch probability in §3.14, the tilt in §3.11 (closed form and a 2-million-draw Monte Carlo), the provisional magnitude in §3.10, the Wilson half-width in §3.17, the §3.12 memory count, and three from doc 13.
+- Verified the Pine claims against the local docs mirror: the `polyline.new` signature, 10,000 points, 100 polylines, `xloc.bar_index` 500 bars into the future, collections ≤ 100,000 elements, the 500 ms loop limit, `time(…, bars_back = −1 … −500)`, `array.percentile_linear_interpolation` (na on an empty array), `chart.point.from_index`, `barstate.islastconfirmedhistory`, and `max_polylines_count` (default ≈ 50).
+- Spot-checked 40 DOL v2 line references: all correct.
+
+**Changes made (each is marked in the text).**
+1. **§3.14, maths error.** P(touch 1 ATR within 60 bars) is 2Φ(−1.6/√60) = 0.836, not 0.88; it is 0.84-0.86 with the measured κ. The same 0.88 appears in the author's recommendation R8-F04; the lead should carry the fix there.
+2. **§3.10 step 6, unit error.** The provisional magnitude was written in price units (0.674·(A_t/1.6)·√H) and then multiplied by A_t again in step 4. Corrected to 0.674·√H/κ in ATR units (3.26 ATR at H = 60).
+3. **§3.18, effective-sample error.** n_eff = count·S/k exceeds the raw count for k < S. Corrected to count·min(1, S/k), here and in F1.
+4. **§3.17 and §6, design effect.** deff/H "0.60-0.73" rested on a 400-rep Monte Carlo whose H = 60 value (0.60) is noise. Theory and a 3,000-rep re-run give 0.70-0.73. The overlapping-origin rule changes from n/(0.7H) to n/(0.75H).
+5. **§3.11, missing case.** The tilt formula had no branch for a confirmed negative excess (π̃ < 0.5). R10 added the median −s·G⁻¹((0.5 − π̃)/(1 − π̃)) and noted that G must be rebuilt from z, not from the residuals, once f ≠ 0.
+6. **§3.8 and §2, wrong source and overstated evidence.** The "2-3 pp" barrier effect comes from study ict_liq, not ict_pd. The pre-registered E3 H4b test **failed**: the effect is BTC-only and CME-only is +0.053 (p 0.36). Reclassified D/C, weak (contested).
+7. **§3.5 and §2, wrong "n.s." / tercile wording.** Drift method d is significantly worse on CME 5m (1.006 [1.002, 1.011]). Method c is significantly worse on CME 5m and BTC (§3.4). U2's 11.8 pp is the worst tercile's distance from nominal, not a spread (E1's own R10 correction).
+8. **Downgraded grades:**
+   - historical drift a2: strong → moderate (null), because E1's power table makes the null uninformative on CME 1h at H ≥ 60;
+   - structural invalidation: moderate → weak (the rule is untested);
+   - the Expected Path's grade now applies to the flat default only (the tilt rule is untested).
+9. **§3.10 and §3.13, rounding and wording.**
+   - The E1 directional range is 0.41-0.55, not 0.48-0.55.
+   - The 8-anchor maximum at H = 60 is 0.6 pp, not 0.7.
+   - The [R8-S] adverse excursion is "at some point", not "first".
+   - The 8-anchor set is flagged as post hoc.
+10. **§3.12, edge cases and caveats.**
+    - Guards added for na or zero ATR and for the tercile warm-up; buffers grow by push and are not pre-filled with na.
+    - The U0 high-tercile figure is corrected from 4-9 to 3.5-9 pp (E1's third pass).
+    - "Fails BTC because c ≈ 5.6" is softened to "consistent with", since E1's CIs straddle the pass line.
+    - E4's finding that the 5m state is mostly time-of-day seasonality is added.
+11. **§3.10 and §3.15, scope notes.**
+    - [R8-S] conditioned on the terminal sign, not on the bias state, and used unrepaired data.
+    - The race calibration used v2 barriers at H = 30, not APEX's L_inv at H = 60.
+12. **§3.19.** Q_cov is mostly sampling noise at n_eff 10-33 (SE 7-13 pp against a 10-pp scale); R10 suggested shrinkage.
+13. **§3.21 (new).** Higher-timeframe alignment: EXCLUDE as a drift or side tilt (E3 H3 not supported; doc 14 §1.1).
+
+**What R10 confirmed unchanged:**
+- every E1 headline number in §0-§8 (0 of 99, MAE ratios, coverage tables, the c-sweep, the interval scores, the U3/U4 verdicts);
+- the [R8-I] 6-anchor and single-anchor figures;
+- the [R8-S] shape and magnitude figures (to the stated rounding);
+- the quant_pot race, reflection and clock numbers;
+- the Brownian identities (bridge, reflection, interval score, mixture median);
+- the non-repainting draw schedule;
+- the Pine object budget.
+
+**Residual concerns (not fixed; for the architect and Phase 6).**
+- Every result that makes the cone shippable is post hoc or exploratory on already-seen data: the c ≥ 25 rule, W_g = 33·H, 8-anchor interpolation and the Scenario shape. F1 and F3 on fresh data are the real tests. Until they run, the cone's "80%" is a design target, not a confirmed property.
+- E1's CIs around coverage (±3-6 pp on the 1h pools) are as wide as the pass criteria, so "calibrated within ±3 pp" is a point-estimate statement.
+- The Scenario Path is drawn in the bias colour with no demonstrated directional skill. The honesty obligations (Scenario label, track record, cone) carry the whole burden. A user test (Q1, the X1B behaviour work) should confirm that users do not read it as a forecast.
+- The structural invalidation rule, the FQS composite, the Expected Path tilt and the clock-bent path are all untested (F3, F5, F6, F10).
+- The scratchpad tools ([R8-I/S/D]) can be lost; the lead should copy `r8_tools/` (and R10's `scratchpad/r10_r8/`) into `apex/validation/python/experiments/`.
+- Bar Replay and live realtime behaviour of the draw schedule are NOT RUN (offline only).
+
+**Verdict for this document: PASS WITH FIXES.** The core conclusion is sound and well evidenced: no drift beats a random walk, so honesty lies in the uncertainty cone. R10 found three formula errors (the touch probability, a unit error, an effective-sample bound), one missing formula case, one mis-sourced and overstated evidence claim (FVG barriers), several overstated grades and one missing spec component. All are corrected in place.

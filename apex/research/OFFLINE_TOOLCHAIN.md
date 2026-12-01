@@ -1,6 +1,22 @@
 # Offline Pine toolchain: what it can and cannot prove
 
-Role R9b (Pine engineering + QA), written 2026-11-29. The harness is in `apex/validation/pine/` (`validate.cjs`, `run_pinets.mjs`, `repaint_test.mjs`, `README.md`). Scratch evidence (probe scripts, raw outputs) is in the session scratchpad under `r9b/`; the commands in §9 regenerate every number quoted here.
+Role R9b (Pine engineering + QA). Drafted 2026-11-29, completed 2026-11-30. The harness is in `apex/validation/pine/` (`validate.cjs`, `run_pinets.mjs`, `repaint_test.mjs`, `README.md`). Scratch evidence (probe scripts, raw outputs) is in the session scratchpad under `r9b/`; the commands in §9 regenerate every number quoted here.
+
+The 2026-11-30 session resumed an interrupted draft. It did not take the draft on trust; it re-ran these on the final harness code:
+- the validator and lint table (§2.1);
+- the whole probe suite (§3). All 136 verdicts and their details are identical to the first run; only wall times differ;
+- the three CME self-tests and control C1 (§4.3). All numbers are identical;
+- the baseline live approximation (§4.4 d). The earlier live result came from an older harness version.
+
+It then added:
+- a smoke matrix over the baseline's modes and styles (§4.1);
+- gzip input for the data lab's files;
+- a first 24×7 self-test (BTC 1h). It **failed 2 of 12 controls**, which exposed harness defect H-9: in `grid` mode, `lookahead_off` was invisible. The defect is fixed and BTC now passes 12/12 (§4.3, §4.5);
+- lint APX7 and control C2 for `lookahead_off` requests;
+- parity entry R-12;
+- the pre-registered Phase 6 tests (§7.1).
+
+Only the first self-tests ran on an idle machine. Everything after them shared 4 CPUs with other agents (load average about 40), so wall times here are not performance figures.
 
 Evidence tags used below:
 - **[ran]**: produced in this session by the commands in §9.
@@ -16,7 +32,7 @@ Claim classes: E = established mechanics / documentation; A = statistical eviden
 ## 0. Summary
 
 1. **There is no TradingView compiler or runtime here.** The toolchain has three independent layers:
-   - static checks: `pinescript-v6-validator` 0.4.3 plus five APEX lints written for this project;
+   - static checks: `pinescript-v6-validator` 0.4.3 plus seven APEX lints (APX1-APX7) written for this project;
    - an offline Pine runtime: PineTS 0.13.1, whose own README calls native v6 support "experimental" [study: pine_eng §1.17];
    - a syntax parser: pynescript, via `tools/pine_parse.sh`.
 
@@ -31,7 +47,8 @@ Claim classes: E = established mechanics / documentation; A = statistical eviden
    - ES 5m: 16,786 bars in 107.6 s.
 
    All 5 plots, all 4 alertconditions and the 4 `alert()` calls produce events. Drawings (labels, lines, boxes, table) are created and garbage-collected. Nothing in the baseline failed to run.
-4. **Construct support matrix (§3): 33 construct groups probed against independent JavaScript references on real data.**
+   - A smoke matrix of 10 runs also passed (§4.1): every Trading Mode × both Display Styles with the full accuracy panel, PoT Analytic, and panel and calibration off. It gave 0 runtime errors or warnings and 0 missing data.
+4. **Construct support matrix (§3): 34 construct groups probed against independent JavaScript references on real data** (136 checks; re-run on the final harness with identical verdicts).
    - Exact match: UDTs, methods, arrays, maps, matrices; every `ta.*` function asked for (including warm-up seeds); `request.security` with `[1]`+`lookahead_on`, `lookahead_off`, tuples, `gaps_on`; `request.security_lower_tf`; intermarket requests; timezone-aware time functions; `var`; historical `barstate.isconfirmed`; drawing setters and getters with garbage collection; `alert()` and `alertcondition()` events; and the v6 semantics (lazy `and`/`or`, int division, dynamic `for` bounds).
    - **Divergences found** (the parity register, §5):
      - PineTS's own weekly/monthly aggregation misplaces the Sunday-evening CME session (3,579 of 6,071 bars wrong). Fixed in the harness by session-aware aggregation.
@@ -39,18 +56,26 @@ Claim classes: E = established mechanics / documentation; A = statistical eviden
      - `session.isfirstbar/islastbar` split at midnight.
      - `barstate.isrealtime/ishistory` are wrong on the last bar of a closed dataset.
      - The streaming engine reads `request.security` values from stale slots (a PineTS rollback defect: 51 of 60 live bars wrong; 3 of 60 with a harness patch).
+     - PineTS has no "confirmed realtime" state for HTF requests (R-12). The harness's partial-bar convention restores TradingView's realtime value on the chart's last bar.
 5. **The no-repaint test works and has been shown to fail when it should** (controls, §4.3).
-   - The prefix test flags a lookahead-without-offset read, a `lookahead_off` read, a `last_bar_index` window, and (in start mode) cumulative state.
+   - The prefix test flags a lookahead-without-offset read, a `lookahead_off` read, a `last_bar_index` window, a value back-dated with a negative plot offset, and (in start mode) cumulative state.
    - It passes `[1]`+`lookahead_on` and a late-confirmed pivot.
-   - The built-in `--self-test` passes on NQ 1h, GC 1h and ES 5m.
+   - The built-in `--self-test` (12 assertions with `--with-live`) passes on NQ 1h, GC 1h, ES 5m and BTC 1h.
+   - On BTC it first failed 2 of 12. In `grid` aggregation the partial HTF bar kept its calendar close, so `lookahead_off` was invisible to prefix and live (H-9). The fix closes the partial bar at its last sub-bar in every mode. APX7 now flags `lookahead_off` statically. Control C2 shows that, in PineTS, `expr[1]` with `lookahead_off` (the legacy XAUUSD pattern) also differs between live and history.
    - One lesson from the controls: with only two prefix cuts on GC 1h, the leak control PASSED, because the day's high had already printed at both cut points. The default is now 6 cuts.
 6. **DOL v2 baseline repaint results (§4.4):**
-   - **No repaint.** With the calculation window covering all bars (`calcBars = 20000`), every plot and every alert event is identical between the full run and prefixes ending at 5,771, 6,021 and 6,258 bars (NQ 1h).
+   - **No repaint.** With the calculation window covering all bars (`calcBars = 20000`), every plot and every alert event is identical between the full run and prefixes ending at 5,771, 6,021 and 6,258 bars (NQ 1h), and at 6 cuts on GC 1h.
    - **Reload dependence is real.** With the default 5,000-bar window, the window start moves with `last_bar_index`:
      - DOL Price differs on 186-779 past bars;
      - DOL Score and the ledger differ on almost every bar, the last included.
-   - **Start-point parity FAILS PENG-10's ≥ 98% rule.** Target agreement is 97.4% (start 250) and 96.2% (start 1,000), and the learned state never converges.
+   - **Start-point parity FAILS PENG-10's rule** (≥ 98% over the last 1,000 bars and disagreements gone within 60 bars).
+     - Target-price agreement over the last 1,000 bars is 99.7% (start 250) and 96.4% (start 1,000), and disagreements persist for thousands of bars.
+     - DOL Score and the ledger agree on 0% of those bars: the learned state never converges.
+     - With calibration off, target agreement rises to 99.9% / 99.6% and DOL Score to 98.3% / 95.3%, but the disagreements still do not die out. A second path-dependent component remains (hypotheses in §4.4 c).
    - This is the PENG-10 risk, measured for the first time. APEX must not let plotted signals depend on `last_bar_index` or on unbounded cumulative state.
+   - **Live approximation PASSES on confirmed values** (NQ 1h, the last 8 bars × 3 synthetic ticks): 0/8 confirmed mismatches on all 5 plots.
+     - Only `DOL PoT %` moves intrabar.
+     - The sweep alert fires on unconfirmed ticks by design. Its condition, a touch of a committed level, is monotone within the bar (§4.4 d).
 7. **Not reproducible offline, so mark NOT RUN or "approximated":** the TradingView compile, Bar Replay, tick-level realtime, server-side alerts, plan-dependent history depth, execution-time and memory limits, the Profiler, chart rendering, non-standard chart types, and symbol changes.
    - `repaint_test.mjs --mode live` approximates realtime with a simulated clock (§4.2). It must be reported as an approximation.
 
@@ -61,8 +86,8 @@ Claim classes: E = established mechanics / documentation; A = statistical eviden
 | Layer | Tool | Version | Status |
 |---|---|---|---|
 | L1 static | `pinescript-v6-validator` (MIT) | 0.4.3, latest on npm (checked 2026-11-29) [ran] | Line-based checker, no AST or type inference (its README). 475 function signatures; semantic checks S1-S10 |
-| L1 static | APEX lints APX1-APX5 in `validate.cjs` | written here | Regex heuristics (§2.2); validated on known legacy defects |
-| L0 syntax | pynescript via `tools/pine_parse.sh` | venv in scratchpad | Syntax only. Earlier diff-mode runs on the overhaul passed (160 and 163 chunks, `parse_run1.txt`, `final_fix_parse.log`). A full parse of the baseline (415 chunks) was started here and stopped: the shared machine was overloaded (load average about 22 on 4 CPUs). Not re-run |
+| L1 static | APEX lints APX1-APX7 in `validate.cjs` | written here | Regex heuristics (§2.2); validated on known legacy defects and controls |
+| L0 syntax | pynescript via `tools/pine_parse.sh` | venv in scratchpad | Syntax only. Earlier diff-mode runs on the overhaul passed (160 and 163 chunks, `parse_run1.txt`, `final_fix_parse.log`). A full parse of the baseline (415 chunks) was started on 2026-11-29 and stopped because the shared machine was overloaded (load average about 22 on 4 CPUs). It was restarted on 2026-11-30 at low priority (load average about 40). When this document was finalised it had reached chunk 157 of 415 after 27 minutes, and it had no verdict yet, because the wrapper prints results only at the end (`r9b/out/parse_baseline_full2.txt` receives them if the run completes). **A full L0 parse of the baseline therefore remains NOT RUN.** For APEX, run it in diff mode (`pine_parse.sh NEW OLD`) on each Phase 5 change, which checks only the changed chunks |
 | L2 runtime | PineTS (AGPL-3.0; LuxAlgo) | **0.13.1**, the newest on npm (published 2026-10-27) [ran: `npm view`] | The study's GitHub clone is 0.14.0 (2026-11-13, not on npm) [study: pine_eng §1.17; its CHANGELOG lines 53, 55]. 0.14.0 lists fixes for two divergences found here (R-4 `isrealtime`, R-2 `time_tradingday`). It is unknown whether it fixes R-6 |
 | Runtime host | Node | v22.23.5 | |
 
@@ -79,13 +104,15 @@ The legacy MNQ ORB harness pinned PineTS 0.10.0 [study via WORKSPACE_INSPECTION 
 
 ### 2.1 Validator 0.4.3 on the baseline and the legacy scripts [ran]
 
+Re-run 2026-11-30 with identical results (`r9b/out/validate_all_v3.json`). "Lines" is the count `validate.cjs` prints, which is `wc -l` + 1 because every file ends with a newline.
+
 | File | Lines | Validator errors / warnings | APEX lint errors / warnings / info |
 |---|---|---|---|
-| `baseline_v2.pine` (frozen DOL v2) | 2,449 | **0 / 2** | 0 / 0 / 8 |
-| `indicators/dol_engine.pine` (live, post-overhaul) | 2,682 | 0 / 2 | 0 / 0 / 8 |
+| `baseline_v2.pine` (frozen DOL v2, SHA-256 `ed19e7b2…`) | 2,449 | **0 / 2** | 0 / 0 / 8 |
+| `indicators/dol_engine.pine` (live, post-overhaul, SHA-256 `b542af8c…`, unchanged since commit 48fb4d3) | 2,683 | 0 / 2 | 0 / 0 / 8 |
 | `legacy/dol_engine_v2_00a405a.pine` (byte copy of the baseline) | 2,449 | 0 / 2 | 0 / 0 / 8 |
 | `legacy/DOL_Engine_early.pine` | 2,549 | 0 / 1 | 0 / 0 / 7 |
-| `legacy/XAUUSD_Fast_Balanced_Pro.pine` | 1,249 | 0 / 6 | **5 / 8** / 3 |
+| `legacy/XAUUSD_Fast_Balanced_Pro.pine` | 1,249 | 0 / 6 | **5 / 13** / 3 (8 before APX7 was added; the 5 new warnings are APX7 at lines 360-364) |
 | `legacy/buy_sell_indicator.pine` (v5) | 118 | **1** / 5 | 0 / 0 / 1 |
 | `legacy/liquidity-flow-pro.pine` | 1,616 | 0 / 0 | 0 / 0 / 5 |
 | `legacy/mnq_orb/MNQ_5m_ORB_Signals.pine` | 307 | 0 / 0 | 0 / 0 / 2 |
@@ -106,6 +133,7 @@ Details:
 | APX4 | info | Constructs whose realtime behaviour cannot be tested offline: `varip`, `barstate.isrealtime/isnew`, `timenow`, `alert()`, `alertcondition()`, `calc_on_every_tick`, viewport, `last_bar_index` | Baseline: `last_bar_index` (lines 1519, 1525, 2038), `alert()` (2080-2087), `alertcondition()` (2090-2093) |
 | APX5 | info | Constructs on the PineTS parity register (§5) | Baseline: `barstate.ishistory` (line 1525). Its PineTS last-bar value differs from TradingView's (R-4) |
 | APX6 | warning | A plot-family call (`plot`, `plotshape`, `plotchar`, `bgcolor`, `fill`, …) displayed with a negative `offset`: the value is shown before the bar that computed it, which back-dates a pivot or signal (APEX ∞ §26) | Flags both lines of probe P11 (`offset = -5`). 0 hits on the baseline, the live file and every legacy script (none uses `offset`). The validator does not flag it |
+| APX7 | warning | `request.security(...)` with `lookahead_off` (explicit or default) on another timeframe. On realtime bars it returns the forming HTF bar's values, so values change after a reload; with `expr[1]` the realtime value is one HTF bar fresher than the historical one [doc: other_timeframes_and_data.md:246, 426 ("the only recommended method to avoid repainting" is `[1]` + `lookahead_on`); repainting.md:138-140]. Added 2026-11-30 because the dynamic detection of `lookahead_off` rests on the harness's partial-bar convention: it was missing in `grid` mode until H-9, and it is invisible at cuts that end an HTF period (§4.3, R-12) | Flags XAUUSD lines 360-364 (`close[1]` / `ta.ema(...)[1]` with `lookahead_off`) and both `lookahead_off` lines of control C2. Does not flag C2's `[1]`+`lookahead_on` or same-timeframe call. 0 hits on the baseline, the live file and the other legacy scripts |
 
 **Limits:** the lints are regex heuristics on comment- and string-blanked source.
 - They do not resolve types or scopes beyond simple declarations.
@@ -162,8 +190,9 @@ The data is real: NQ 1h, 6,271 bars, 2025-03-21 → 2026-04-15; ES 5m, 16,786 ba
 
 Totals:
 - The consolidated run (`r9b/out/probes.json`) made **136 checks: 109 MATCH, 12 RUNS, 9 MISMATCH, 5 INFO, 1 ACCEPTED**.
-  - All 9 mismatches are the divergences listed as R-1 to R-4 in §5.
+  - All 9 mismatches are the divergences listed as R-1 to R-4 in §5: R-1 (1, the M series under PineTS aggregation), R-2 (2), R-3 (4), R-4 (2).
   - The ACCEPTED check is the negative control: PineTS accepted invalid code.
+  - It was re-run on 2026-11-30 against the final harness library (`probes_rerun.log`; the first run is kept as `probes_2026-11-29.json`). All 136 verdicts and detail strings are identical; only the eight "executes" rows differ, in wall time.
 - Outside that file: `p2_check.mjs` (3 runs × 9 D/W series: 26 MATCH, 1 MISMATCH, the W series under PineTS aggregation, R-1) and P10 (alert modes, 2 checks confirming R-7), both run 2026-11-30.
 - By construct group (34 rows): 26 supported, 5 partial or conditional (W/M aggregation, `varip`, `isrealtime/ishistory`, pivot ties unverified, plot offsets), 3 unsupported (`time_tradingday`, `session.*` flags, compile checks). Rows 28-31 "run" or are "supported as events" and are counted as supported. Each verdict holds only for the constructs and datasets probed (E, tool behaviour; grade **strong for PineTS-vs-reference equality**, **none for PineTS-vs-TradingView equality** beyond what the docs state).
 
@@ -174,7 +203,7 @@ Not probed, so their status is **unknown**:
 - `ticker.new/modify` and Heikin Ashi;
 - `strategy.*` (the legacy harness found a fill-rule difference);
 - `log.*`;
-- `input.*` overrides beyond `calcBars` (used in §4.4);
+- `input.*` overrides by title. By variable name they are verified by effect for `calcBars`, `useCal`, `modeIn`, `uiStyle`, `accView` and `potModel` (§4.1, §4.4). Title keys resolve per [src] `namespaces/input/utils.ts:78-89`, but no run used them;
 - `chart.point` arithmetic;
 - libraries (`import`).
 
@@ -203,17 +232,33 @@ Observations:
 - **Runtime cost:** about 8.7 ms per bar on 1h and 6.4 ms per bar on 5m, on a shared, heavily loaded machine. This is a PineTS cost, not a TradingView execution-time estimate. TradingView's limits cannot be measured offline (NOT RUN; the Profiler is an in-platform tool) [study: pine_eng §1.8].
 - **The live (post-overhaul) `indicators/dol_engine.pine` also executes** on NQ 1h: 6,271 bars, 117.5 s, 6 plots (the 5 above plus "Swept DOL Price", 310 non-null), 3,434 alert events, 0 runtime warnings. It additionally requests W (57 aggregated bars). The run (`r9b/runs/live_NQ_60.json`) used a snapshot whose SHA-256 (`b542af8c…`) equals the current file at commit 48fb4d3, checked 2026-11-30.
 
+**Smoke matrix (PENG-7 test 1) [ran 2026-11-30].** The script ran over every Trading Mode × both Display Styles with `accView = Full`, plus PoT Model Analytic and plus `accView = Off` with `useCal = false`: 10 runs on NQ 1h (6,271 bars). Script `probes2/smoke_matrix.mjs`; results in `r9b/out/smoke_{A,B}.json`; script and data SHA-256 `ed19e7b2…` / `1b05cf3a…`.
+
+| Inputs | Runtime errors / warnings | Non-null DOL Price (of 6,271) | Ledger Hit % | Alert events | Drawings alive at end (labels / lines / boxes / tables) |
+|---|---|---|---|---|---|
+| Swing × Clean / Terminal | 0 / 0 | 4,914 | 4,696 | 3,490 | 1 / 6 / 8 / 1 (Terminal: 11 lines) |
+| Day Trading × Clean / Terminal | 0 / 0 | 4,764 | 4,698 | 3,354 | 1 / 6 / 8 / 1 (Terminal: 11 lines) |
+| Scalping × Clean / Terminal | 0 / 0 | 4,775 | 4,696 | 3,438 | 1 / 6 / 8 / 1 (Terminal: 11 lines) |
+| Custom × Clean / Terminal | 0 / 0 | 4,785 | 4,696 | 3,586 | 1 / 6 / 8 / 1 (Terminal: 11 lines) |
+| PoT Model Analytic (other inputs default) | 0 / 0 | 4,764 | 4,698 | 3,354 | 1 / 6 / 8 / 1 |
+| Accuracy Panel Off + calibration off | 0 / 0 | 4,747 | 0 (ledger off, as designed) | 3,440 | 1 / 6 / 8 / 1 |
+
+Notes:
+- Every run had 0 unknown tickers and 0 missing timeframes, and Draw Direction D was non-null on all 6,271 bars.
+- Wall times were 181-312 s per run, on a machine with load average about 40 on 4 CPUs (other agents were running). They are not a performance figure.
+- Not covered: the GC and ES datasets in this matrix (default inputs only, table above); `Theme`, `HUD` and table-position inputs (display only); and the full 20,000-bar window. Phase 6 T2 extends the matrix.
+
 ### 4.2 What each repaint_test mode proves
 
 | Mode | Procedure | Proves | Does not prove |
 |---|---|---|---|
-| `prefix` (no-repaint) | Runs on bars [0,n) for several n, and on all N. Every HTF ends with the partial bar aggregated from the prefix. Plots and (with `--alerts`) alert events are compared on the overlapping bars | A value plotted on bar i does not depend on bars after i (no lookahead, no historical repaint), under PineTS semantics. Also catches plotted values that depend on `last_bar_index` | Behaviour of intrabar ticks; TradingView-specific HTF alignment |
+| `prefix` (no-repaint) | Runs on bars [0,n) for several n, and on all N. Every HTF ends with the partial bar aggregated from the prefix, closed at the prefix's last bar, so that bar sees the forming HTF value as a realtime bar does (H-9). Plots and (with `--alerts`) alert events are compared on the overlapping bars | A value plotted on bar i does not depend on bars after i (no lookahead, no historical repaint), under PineTS semantics. Also catches plotted values that depend on `last_bar_index`, and (on the prefix's last bar) `lookahead_off` reads | Behaviour of intrabar ticks; TradingView-specific HTF alignment |
 | `start` (start-point parity, PENG-10) | The chart starts at bar s (HTFs keep their earlier history). Compared with the run that starts at bar 0 | How much path-dependent state (ledgers, learned weights, windows, `var` warm-up) changes outputs, and after how many bars the runs converge | Which start TradingView uses: it depends on the plan and on alignment rules [doc: repainting.md "dataset variations", via pine_eng §1.16] |
 | `live` (approximation) | The last K bars are replayed as intrabar ticks with a simulated clock (`Date.now`), so `barstate.isconfirmed` is false until the close. Ticks come from a lower-timeframe file or a synthetic O→extreme→extreme→C path. Engine `fresh` (default) re-runs everything per tick; engine `stream` uses PineTS `stream()` with `var` rollback | The final confirmed value of each bar equals the historical run's (realtime/history parity of confirmed outputs). It also reports provisional churn on unconfirmed ticks, alerts on unconfirmed ticks, and duplicate alerts per bar | Exact TradingView realtime: tick timing, rollback edge cases (`fresh` does not exercise rollback; `stream` has a known PineTS defect, R-6), and server-side alerts. Never equivalent to Bar Replay |
 
 ### 4.3 Controls: the tests can fail [ran]
 
-Script `r9b/probes/C1_repaint_controls.pine`, run on NQ 1h (N = 6,271):
+Script `r9b/probes/C1_repaint_controls.pine`, run on NQ 1h (N = 6,271). Re-run on 2026-11-30 with the final harness (`r9b/out/rt_C1_final.json`, `--mode all`): every prefix, start and `fresh`-live number below is identical. The overall verdict is FAIL, as it must be with known-bad controls in the script.
 
 | Plot | Construct | prefix (cuts 5,771 / 6,021 / 6,258) | start (skip 250 / 1,000) | live, `fresh`, 30 bars × 4 ticks, window 1,500 | Expected |
 |---|---|---|---|---|---|
@@ -232,17 +277,35 @@ Reading the `live` columns:
 - **churn** = a provisional (unconfirmed-tick) value differs from that bar's final value: the user saw something that later changed. A plot with churn > 0 shows provisional values and must be labelled or gated (spec §19.1).
 - **moved intrabar** = a provisional value already differs from the previous bar's confirmed value: the plot updates before the close. It is nonzero even for safe constructs (`safeHTF` 6/72 at new daily bars, `lastPH` 3/72 when a pivot is visible from the first tick with churn 0), so it describes behaviour and is not a defect signal by itself.
 
-**Built-in self-test** (`repaint_test.mjs --self-test [--with-live]`, the same controls embedded in the harness, plus `backHi`): 8 assertions (12 with `--with-live`), using 6 prefix cuts over the last 500 bars, start offsets 250 and 500 and, with `--with-live`, 24 live bars × 3 synthetic ticks after a 600-bar window. Results with the final harness code [ran, 2026-11-30; `r9b/out/rt_selftest3_{NQ_60,GC_60,ES_5}.json`]:
+**Built-in self-test** (`repaint_test.mjs --self-test [--with-live]`, the same controls embedded in the harness, plus `backHi`): 8 assertions (12 with `--with-live`), using 6 prefix cuts over the last 500 bars, start offsets 250 and 500 and, with `--with-live`, 24 live bars × 3 synthetic ticks after a 600-bar window. Results with the final harness code [ran 2026-11-30 (`rt_selftest3_*`), then re-run on an idle machine after the session resumed (`rt_selftest4_*`, every number identical); `r9b/out/`]:
 
-| Dataset | Assertions | `leakHTF` mismatches at the 6 cuts | Live confirmed mismatches: safeHTF / lastPH / offHTF / leakHTF (of 24) | Live churn on `lastPH` | Wall time |
+| Dataset | Assertions | `leakHTF` mismatches at the 6 cuts | Live confirmed mismatches: safeHTF / lastPH / offHTF / leakHTF (of 24) | Live churn on `lastPH` | Wall time (loaded / idle machine) |
 |---|---|---|---|---|---|
-| NQ 1h (6,271 bars) | **12/12** | 1, 0, 0, 4, 0, 17 | 0 / 0 / 22 / 21 | 0/72 | 31 s |
-| GC 1h (6,067) | **12/12** | 0, 0, 0, 5, 12, 0 | 0 / 0 / 20 / 7 | 0/72 | 28 s |
-| ES 5m (16,786) | **12/12** | 70, 160, 237, 51, 127, 218 | 0 / 0 / 22 / 13 | **2/72** | 46 s |
+| NQ 1h (6,271 bars) | **12/12** | 1, 0, 0, 4, 0, 17 | 0 / 0 / 22 / 21 | 0/72 | 31 s / 13.5 s |
+| GC 1h (6,067) | **12/12** | 0, 0, 0, 5, 12, 0 | 0 / 0 / 20 / 7 | 0/72 | 28 s / 11.8 s |
+| ES 5m (16,786) | **12/12** | 70, 160, 237, 51, 127, 218 | 0 / 0 / 22 / 13 | **2/72** | 46 s / 19.1 s |
+| BTC 1h, data lab `BTC_1h.csv.gz` (130,206 bars, 24×7, `grid` mode) | **12/12** after H-9 (10/12 before: both `lookahead_off` controls passed falsely) | 8, 0, 7, 1, 5, 0 | 0 / 0 / 22 / 3 | 0/72 | 8.2 min (loaded) |
 
-- `backHi` is flagged with exactly 5 mismatches at every cut on all three datasets; `offHTF` with exactly 1 (the prefix's last bar).
+- `backHi` is flagged with exactly 5 mismatches at every cut on all four datasets. `offHTF` is flagged with exactly 1 (the prefix's last bar) at every cut on the three CME datasets.
 - On GC the leak shows at only 2 of 6 cuts. This confirms the coverage lesson below: fewer cuts could have missed it.
 - On ES 5m the late-confirmed pivot (`lastPH`) shows churn 2/72: a pivot was visible on unconfirmed ticks and vanished at the close. Its confirmed values still match history (0/24). This is the realtime pivot behaviour that spec §19.1 ("avoid unconfirmed pivot backdating", "distinguish provisional values") is about, and the harness measures it.
+- On BTC (after H-9), `offHTF` is flagged at 5 of 6 cuts. The sixth cut ends at 23:00Z, the day's last hour, where the partial day equals the complete one.
+- After the H-9 change the NQ self-test was re-run: its report is identical to the run before the change, ignoring timings (`rt_selftest5_NQ_60.json`).
+
+**Control C2: `lookahead_off` variants** (`r9b/probes2/C2_lookahead_off.pine`; `--mode all`, 6 cuts, skip 250, live 24 bars × 3 ticks, window 600) [ran 2026-11-30]:
+
+| Plot | Construct | prefix, NQ 1h / BTC 1h (mismatches per cut) | start 250 | live confirmed mismatches, NQ / BTC (of 24) | APX7 |
+|---|---|---|---|---|---|
+| `offRaw` | `request.security(D, high)` | 1 at every cut / 1 at every cut | 100% | 22 / 22 | flagged |
+| `off1` | `request.security(D, high[1])`, lookahead off (the legacy XAUUSD pattern) | 1 at every cut / 1 at every cut | 100% | 22 / 22 | flagged |
+| `on1` | `request.security(D, high[1], lookahead_on)` | 0 / 0 | 100% | 0 / 0 | not flagged |
+| `same` | `request.security(timeframe.period, high)` | 0 / 0 | 100% | 0 / 0 (churn only, the bar's own high) | not flagged |
+
+How to read C2:
+- `off1` shows the documented realtime/history difference of `expr[1]` with `lookahead_off`. On NQ's first live bar the live confirmed value is the previous day's high (26,003.25), while history shows the day before that (25,599.25).
+- So the legacy XAUUSD calls at lines 360-364 repaint on reload, even though they carry `[1]`. APX7 reports them.
+- The numbers are PineTS behaviour under the harness's partial-bar convention (R-12). TradingView itself is unverified here, but the direction agrees with the docs (other_timeframes_and_data.md:246).
+- **Real sub-bar ticks** (`--ticks-from`), C2 on ES 1h with the ES 5m file as ticks (`rt_C2_ES60_ticks5.json`): 6 live bars, 12 five-minute ticks each plus the close, 78 executions. `on1` gave 0/6 confirmed mismatches; `offRaw` and `off1` gave 4/6. The real-tick path T7 needs works.
 
 **Coverage lesson** [ran]:
 - The first GC 1h self-test used two cuts (N−500, N−250). It **missed the lookahead leak**: at both cuts (2026-03-08 22:00Z and 2026-03-23 18:00Z) the forming day's high had already printed, so the leaked value equalled the value seen at the cut (day high 5,210.4 and 4,537.1, both reached by the cut).
@@ -279,30 +342,66 @@ The plots compared are DOL Price, DOL Score, DOL PoT %, Draw Direction D and Led
   - the displayed DOL Score and the ledger differ on every bar, the last bar included.
 - This is the reload, alert and replay divergence that pine_eng PENG-10 predicted from code review ("magnitude none until Step 1 runs"). **It is now measured on the frozen baseline.**
 
-**(c) Start-point parity: default inputs.** Each test run starts later; agreement is measured on the common bars.
+**(c) Start-point parity (PENG-10 Step 1).** Each test run starts later (skip 250 or 1,000 bars; higher timeframes keep their earlier history), and agreement with the run that starts at bar 0 is measured on the common bars.
 
-Agreement is shown over all common bars and, as PENG-10 Step 1 specifies, over the last 1,000 bars (`--tail 1000`; run 2026-11-30, `r9b/out/rt_base_start_peng10.json`; the all-bars figures equal the previous attempt's run).
+The rule. PENG-10's acceptance rule is ≥ 98% agreement on target identity over the last 1,000 confirmed bars, with the first disagreement dying out within 2·H bars (H = `potH` = 30, so 60 bars). It compares targets by (kind, price, anchor time). The baseline plots expose only the price, so DOL Price is the proxy. Agreement is shown over all common bars and over the last 1,000 bars (`--tail 1000`).
+
+Default inputs (run 2026-11-30, `r9b/out/rt_base_start_peng10.json`; the all-bars figures equal the previous attempt's run):
 
 | Start | DOL Price: all / last 1,000 | DOL Score | PoT % | Draw D | Ledger Hit % |
 |---|---|---|---|---|---|
 | 250 (2025-04-07) | 97.44% / **99.7%** (last difference at bar 5,860) | 36.32% / 0% (differs to the end) | 87.39% / 99.7% | 95.93% / 100% (last difference at bar 4,780) | 38.43% / 0% (to the end) |
 | 1,000 (2025-05-23) | 96.22% / **96.4%** (last difference at bar 6,261) | 21.00% / 0% | 40.41% / 93.0% | 96.36% / 98.0% (last difference at bar 5,998) | 41.04% / 0% |
 
-With calibration off (`--inputs '{"useCal":false}'`, PENG-10 Step 1.4): NOCAL_RESULT
+**DOL v2 fails the rule.**
+- Start 250 meets the 98% level (99.7%), but its disagreements persist for 5,611 bars instead of dying out within 60.
+- Start 1,000 fails both parts: 96.4% over the last 1,000 bars, with a difference 10 bars before the end.
+- The learned state (`f_calMult`, ledger, race statistics) never converges: DOL Score and Ledger Hit % agree on 0% of the last 1,000 bars. The study predicted this from the unbounded cumulative sums.
 
-- PENG-10's acceptance rule is ≥ 98% agreement on target identity over the last 1,000 confirmed bars, with the first disagreement dying out within 2·H bars (H = `potH` = 30, so 60 bars). It compares targets by (kind, price, anchor time); the baseline plots expose only the price, so DOL Price is used as the proxy.
-- **DOL v2 fails it.**
-  - Start 250 meets the 98% level (99.7%), but its disagreements persist for 5,611 bars instead of dying out within 60.
-  - Start 1,000 fails both parts: 96.4% over the last 1,000 bars, with a difference 10 bars before the end.
-  - The learned state (`f_calMult`, ledger, race statistics) never converges: DOL Score and Ledger Hit % agree on 0% of the last 1,000 bars. This is what the study predicted from the unbounded cumulative sums.
-- **Architectural requirement for APEX:**
-  - plotted signal and target values must not depend on `last_bar_index` or on unbounded cumulative state;
-  - ledger and calibration displays must either use bounded or decayed memory that converges (PENG-10 Step 2) or be labelled as history-dependent;
-  - Phase 6 test T5 enforces this.
+With calibration off (`--inputs '{"useCal":false}'`, PENG-10 Step 1.4; `r9b/out/rt_base_start_peng10_nocal.json`, the same script and data hashes):
 
-**(d) Live approximation: `fresh` engine, default inputs, the last 8 bars × 3 synthetic ticks, window of 1,200 closed bars.**
+| Start | DOL Price: all / last 1,000 | DOL Score | PoT % | Draw D | Ledger Hit % |
+|---|---|---|---|---|---|
+| 250 | 99.60% / **99.9%** (last difference at bar 5,860) | 98.44% / 98.3% (last at 5,862) | 89.25% / 99.9% | 95.93% / 100% | 81.48% / 0% |
+| 1,000 | 98.73% / **99.6%** (last at 6,012) | 95.47% / 95.3% (last at 6,012) | 40.96% / 95.0% | 97.63% / 98.0% | 64.86% / 0% |
 
-LIVE_RESULT
+What the two runs show together:
+- **Calibration explains most of the score divergence.** DOL Score agreement over the last 1,000 bars rises from 0% to 98.3% (start 250) and 95.3% (start 1,000) when `useCal` is off.
+- **Target-price agreement then clears the 98% level** (99.9% and 99.6%), **but the convergence rule still fails.** Sporadic disagreements continue 5,611 and 5,013 bars after the later start, against the 60 allowed. So a second path-dependent component remains.
+  - Candidates from the code review [study: pine_eng §1.16]: the race adjustment `f_raceAdj` (cumulative `raceSt`), the 2-bar challenger hysteresis, pool trimming before `inCalc`, and the Empirical PoT model, whose agreement also stays at 95% at start 1,000.
+  - These are **hypotheses**: these runs do not isolate them. A follow-up toggles them one at a time.
+- **Ledger Hit % agrees on 0% of the last 1,000 bars in both runs.** That is expected: the displayed accuracy statistics are cumulative by design (PENG-10 keeps them so). They must be labelled history-dependent, not "fixed".
+
+**Architectural requirement for APEX:**
+- plotted signal and target values must not depend on `last_bar_index` or on unbounded cumulative state;
+- ledger and calibration displays must either use bounded or decayed memory that converges (PENG-10 Step 2) or be labelled as history-dependent;
+- Phase 6 test T5 (§7.1) enforces this. Classification: E (tool measurement of the engine's own behaviour); grade moderate (one instrument, one timeframe, PineTS semantics).
+
+**(d) Live approximation: `fresh` engine, default inputs, the last 8 bars × 3 synthetic ticks, window of 1,200 closed bars.** Run 2026-11-30 with the final harness (`r9b/out/rt_base_live4.json`; script `ed19e7b2…`, data `1b05cf3a…`; 23 min on the loaded machine). It replaces the previous attempt's runs: `rt_base_live.json` used the H-1 defect, and `rt_base_live2.json` used an older version of the harness, although its numbers agree.
+
+| Plot | Confirmed mismatches (of 8) | Provisional churn (of 24 ticks) | Moved intrabar (of 24) | Reading |
+|---|---|---|---|---|
+| DOL Price | **0** | 3 | 0 | Updates only at the close |
+| DOL Score | **0** | 18 | 0 | Updates only at the close |
+| DOL PoT % | **0** | 18 | **18** | Moves intrabar: a provisional value (it uses the live close) |
+| Draw Direction D | **0** | 24 | 0 | Changes at every close, never intrabar |
+| Ledger Hit % | **0** | 3 | 0 | Updates only at the close |
+
+How to read the columns:
+- **Confirmed mismatches = 0 on every plot:** each live bar's final value equals the historical value. Realtime/history parity of confirmed outputs **PASSES** in this approximation.
+- **Churn without intrabar movement** only means the value changed at the close; the user never saw an unconfirmed value.
+- **Only `DOL PoT %` shows provisional values.** It is a data-window plot. Under APEX ∞ §26 such a value must be labelled provisional or computed from the confirmed close.
+
+Alerts:
+- 6 events on bar 6,268 (2026-04-15 19:00Z), 4 of them on unconfirmed ticks: `alert()` #2 and `alertcondition("DOL Target Swept")`, each true on 2 of the 3 ticks and at the close.
+- This is the baseline's **intentional intrabar sweep alert**: `liveSweep = activeLv.touched(high, low)` (line 1504), fired with `alert.freq_once_per_bar` (line 2085). It tests a target committed on an earlier confirmed bar.
+  - Within a bar the high only rises and the low only falls, so once the touch is seen it stays true at the close. The event is monotone, and the confirmed run agrees.
+  - It is therefore not an "unconfirmed preview of a confirmed alert" in the sense of APEX ∞ §26, but it is an intrabar alert and must be documented as one.
+  - TradingView would send it once per bar; the count of 3 is the documented upper bound (H-5).
+- The other three alerts (`annNow`, `newIfvgEvent`, `drawFlip`) are gated on `barstate.isconfirmed` / `freq_once_per_bar_close` and fired on no unconfirmed tick.
+- APEX rule (T7): an alert may fire on unconfirmed ticks only if it is declared intrabar and its condition is monotone within the bar.
+
+Classification: E (tool behaviour), grade **weak to moderate**. It is one dataset and 8 bars, with synthetic ticks. `fresh` does not exercise `var` rollback (R-6), and PineTS cannot represent a confirmed realtime tick (R-12). It must be reported as "approximated (offline)", never as a realtime test.
 
 ### 4.5 Harness defects found and fixed during characterisation [ran]
 
@@ -316,6 +415,9 @@ A harness that tests other code needs its own audit trail. These were found whil
 | H-4 | After H-3, the `live` reference used display positions while live ticks were read at the computing bar | `backHi` showed 21/24 false live mismatches | The live reference reads the computing bar too | Only the control's live row |
 | H-5 | `live` counted an alert true on several ticks as several alerts, although `freq_once_per_bar` fires once | Baseline sweep alert: 3 events on one bar | The log and README now call it an upper bound | Wording only |
 | H-6 | `start` measured agreement over all common bars only, not PENG-10's last-1,000-bar window | Comparison with pine_eng PENG-10 Step 1 | `--tail W`; `--min-agree` applies to the tail | Adds the PENG-10 numbers in §4.4 c |
+| H-7 | `validate.cjs`: the header described APX3 on user functions as a warning, but the code gives info when the body contains offsets; `--help` cut the text off before the exit-code line | Review in the resumed session (2026-11-30) | Header corrected; `--help` prints the whole header comment | None (wording only; findings unchanged, re-run in §2.1) |
+| H-8 | The loader could not read the data lab's gzipped files (`apex/validation/data/*.csv.gz`), so Phase 6 would have had to convert 362 files by hand | Review against DATA_CATALOG | `loadCandles` decompresses `.gz` transparently. The change is backward compatible with the stress suite, which imports the same function | None; the BTC 1h self-test in §4.3 uses it |
+| H-9 | In `grid` aggregation (the default for 24×7 symbols), the last partial HTF bar kept PineTS's calendar `closeTime`. `session` and `pinets` aggregation close it at the last sub-bar. So on 24×7 data the chart's last bar never saw the forming HTF bar, and `lookahead_off` reads were invisible to both `prefix` and `live` | First self-test on a 24×7 dataset (BTC 1h, data lab, 130,206 bars; `rt_selftest4_BTC_60_before_H9.log`): **10/12**. `offHTF`: 0 mismatches at all 6 cuts; live 0/24 confirmed mismatches with churn 69/72. A partial C2 run on the old module: `offRaw` and `off1` IDENTICAL at the first cut | `LocalProvider._full` clamps the last aggregated bar's `closeTime` to its last sub-bar's close in every mode. This is a no-op for `session`/`pinets` and for complete periods. New lint APX7 is the static guard that does not depend on the mode | The CME results (all `session` mode) are unchanged; NQ regression re-run in §4.3. The sibling stress suite's BTC scenarios use `grid` mode and should be re-run (open issue). BTC after the fix: §4.3 |
 
 ---
 
@@ -336,6 +438,7 @@ Every PineTS result that touches one of these must be triaged, not taken at face
 | R-9 | Strategy fills: PineTS needs a trade-through for limit orders, while TradingView fills on a touch | [study via WORKSPACE_INSPECTION §4.9 / I2 §5.4] | Does not apply to the indicator. Use a Python simulator for performance numbers |
 | R-10 | `"0000-0000"` session VWAP: PineTS 0.10.0 gave hlc3, while the docs imply it never resets | [study: I2 T6, on 0.10.0]; not re-tested on 0.13.1 | APEX should not use a 24-hour session string for a VWAP reset. Re-probe if VWAP is used |
 | R-11 | A plot's `offset` is stored only as a display option; the value is recorded on the computing bar. A naive per-bar comparison therefore cannot see back-dating | [ran] P11 | The harness applies offsets (display position) in `prefix`/`start` by default and reads the computing bar in `live`; APX6 flags negative offsets statically. Not a TradingView divergence: it concerns how outputs are read |
+| R-12 | PineTS has no "confirmed realtime" execution for HTF requests. `barstate.isconfirmed` is `closeTime <= Date.now()`, but the realtime branch of `request.security` (forming HTF value with `lookahead_off`) needs `closeTime > Date.now()`. At a live bar's confirming tick, HTF values are therefore selected with historical rules, whereas on TradingView that tick still runs as a realtime bar | [src] `Barstate.ts:34-39`, `security.ts:221`, `findSecContextIdx.ts:27`; [ran] control C2 (§4.3) | The harness closes the partial HTF bar at the last sub-bar (all aggregation modes since H-9), so the historical rule returns the forming bar on the chart's last bar, which is TradingView's realtime value. C2 shows the effect: `high[1]` with `lookahead_off` gives 22/24 confirmed live mismatches on NQ 1h. Behaviour that depends on both states at once is not reproducible; mark it NOT RUN |
 
 ---
 
@@ -347,7 +450,7 @@ Every PineTS result that touches one of these must be triaged, not taken at face
 - No-repaint on confirmed bars (prefix), with controls showing the test can fail.
 - Start-point sensitivity and convergence (start).
 - Parity between historical and live-approximated confirmed values, plus provisional churn and duplicate-alert counts on synthetic or lower-timeframe ticks (live, approximation).
-- Static red flags: validator errors, global reassignment, lazy-operand stateful calls, HTF reads without an offset.
+- Static red flags: validator errors, global reassignment, lazy-operand stateful calls, HTF reads without an offset, `lookahead_off` HTF reads, and plots back-dated with a negative offset.
 
 **Cannot prove:**
 - That TradingView compiles the script. PineTS and the validator both accepted invalid code (R-8). This is **NOT RUN** offline.
@@ -365,7 +468,7 @@ Every PineTS result that touches one of these must be triaged, not taken at face
 ## 7. How Phase 5 and Phase 6 should use it
 
 **Phase 5 (development, single writer on `APEX_ULTIMATE.pine`), per module:**
-1. `node validate.cjs APEX_ULTIMATE.pine`: 0 validator errors and 0 APX1/APX3 errors are required. Every APX2 warning is fixed or reviewed and suppressed with a reason. APX6 (negative plot offset) must be 0 on any signal, target or forecast plot.
+1. `node validate.cjs APEX_ULTIMATE.pine`: 0 validator errors and 0 APX1/APX3 errors are required. Every APX2 warning is fixed or reviewed and suppressed with a reason. APX6 (negative plot offset) and APX7 (`lookahead_off` HTF request) must be 0 on any signal, target or forecast path.
 2. `run_pinets.mjs` smoke on NQ 1h and ES 5m with default inputs: 0 runtime errors, 0 `unknown_tickers` and `missing_timeframes`, non-na core plots after warm-up.
 3. **Reference parity for each new module.**
    - Append debug `plot()` lines with `--append`. They expose globals only, so keep module outputs as globals or export them through a debug plot block. Watch the 64-plot limit; split across runs.
@@ -375,15 +478,37 @@ Every PineTS result that touches one of these must be triaged, not taken at face
    - Run it with a calculation window that covers all bars, to separate true repaint from window effects.
    - Then run it again with the default window, to measure the window effect.
 5. Avoid the constructs in §5 (R-2, R-3, R-4) in core logic, or make them testable some other way.
-6. Keep `request.*` expressions free of `[0]` reads with `lookahead_on` (APX3). Keep `ta.*` out of lazy operands (APX2).
+6. Request every higher timeframe as `expr[1]` with `lookahead = barmerge.lookahead_on`: no `[0]` read with `lookahead_on` (APX3) and no `lookahead_off` (APX7). Keep `ta.*` out of lazy operands (APX2).
 7. Before trusting any PASS on a new dataset, run `repaint_test.mjs --self-test --with-live` on it: all 12 control assertions must hold.
 8. Keep every value that a confirmed alert or a BUY/SELL marker reads in a plot (or a `--append` debug plot), so `prefix` and `live` can see it. Drawings are compared only as end-of-run object state.
 
 **Phase 6 (validation):**
-- Run the experiments listed in the structured output (T1-T10), pre-registered with their pass criteria.
+- Run the harness tests T1-T10 in §7.1. They are pre-registered with their pass criteria, and the DOL v2 baseline result is the reference.
 - Report every result with the dataset hash, the PineTS version and the exact command.
 - Triage any difference against §5 before calling it a defect or a PineTS artefact.
 - Mark the TradingView compile, Bar Replay, realtime ticks, server alerts, limits and the Profiler as **NOT RUN**, or "approximated (offline)" where `--mode live` was used. Give the user a short in-platform checklist: paste and compile; Bar Replay Forward over 200 bars against a fresh load; one live alert compared with the chart after a reload.
+
+### 7.1 Pre-registered harness tests for Phase 6
+
+Rules:
+- Every test runs on at least NQ 1h, ES 5m and GC 1h (`r9b/data`, or the data lab's `apex/validation/data/*.csv.gz`), plus one 24×7 dataset (BTC 1h) for asset-class coverage.
+- A test result is quoted with the script SHA-256, the data SHA-256, the PineTS version and the exact command.
+- "Signal plots" means every plot or debug plot that carries a BUY/SELL marker, a target identity or price, a lifecycle state or a forecast value. History-dependent displays (accuracy panels) are declared as such in advance and tested only by T5's convergence rule.
+
+| ID | Test | Command (core) | Pass criterion | DOL v2 baseline (reference) |
+|---|---|---|---|---|
+| T1 | Static gate | `validate.cjs` | 0 validator errors; 0 APX1/APX3 errors; 0 APX6 and 0 APX7 on signal paths; every APX2 warning fixed or suppressed with a reason; APX5 hits only in code paths whose offline tests are marked triaged | 0 errors, 2 S3 warnings, 8 info |
+| T2 | Smoke matrix (PENG-7 test 1) | `run_pinets.mjs` × every Trading Mode × display style × 4 datasets | 0 runtime errors or warnings; 0 `unknown_tickers` / `missing_timeframes`; core plots non-na on ≥ 95% of bars after warm-up; drawings alive at end ≤ the declared budget | §4.1: 0 errors on 3 datasets with default inputs, and 10/10 mode × style runs on NQ 1h |
+| T3 | Controls | `repaint_test.mjs --self-test --with-live` on each dataset | 12/12 assertions. A failed control voids every T4-T7 result on that dataset | 12/12 on NQ 1h, GC 1h, ES 5m and (after H-9) BTC 1h (§4.3) |
+| T4 | No-repaint (prefix, window covering all bars) | `--mode prefix --alerts` (6 cuts over the last 500 bars), calculation window ≥ N | 0 mismatches on every signal plot at every cut; 0 differing alert keys | IDENTICAL on NQ 1h (3 cuts) and GC 1h (6 cuts) (§4.4 a) |
+| T5 | Start-point parity (PENG-10) | `--mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within 2H` | Target identity and signal plots: ≥ 98% over the last 1,000 bars and disagreements gone within 2·H bars. Declared history-dependent displays: reported, not gated | FAIL (§4.4 c) |
+| T6 | Reload dependence (prefix, default inputs) | `--mode prefix --alerts`, default inputs | 0 mismatches on signal plots. Any difference is confined to declared history-dependent displays | DOL Price differs on 186-779 past bars; alerts on 130-406 keys (§4.4 b) |
+| T7 | Live approximation | `--mode live --live-bars 24 --ticks 3`, plus one run with real sub-bars (`--ticks-from ES_5@5` on ES 1h) | 0 confirmed mismatches on every plot. Alert events on unconfirmed ticks only for alerts declared intrabar-monotone (e.g. a touch of a committed level). Provisional churn > 0 only on plots labelled provisional. Reported as "approximated (offline)" | §4.4 d |
+| T8 | Reference parity per module | `--append` debug plots vs the Python reference (`apex/validation/python`) | Exact equality for int/bool series; float relative error ≤ 1e-9 after the declared warm-up, on ≥ 2 datasets | Pattern proven by the legacy ORB harness (WORKSPACE_INSPECTION §4.9) |
+| T9 | Data perturbation (spec §20.1 tests 12-15, §21) | Edit the JSON: volume → NaN; delete bars; splice a roll gap; DST weeks; tick-size presets; 1m and 1D charts; `--bars 300` | 0 runtime errors; no NaN in signal plots; declared confidence reduction when volume is missing; drawings within budget | Not run on the baseline |
+| T10 | Object budget and cost proxy | `run_pinets.mjs --drawings`, wall time per 10k bars | Alive objects per type ≤ the declared budget and ≤ `max_*_count` at the end of every run, and per bar through a debug plot of the pool sizes. PineTS ms/bar within 2× of the previous commit (a regression proxy only, not TradingView's limit) | 1 label, 6 lines, 8 boxes, 1 table alive; 8.7 ms/bar (1h, loaded machine) |
+
+Not offline tests (NOT RUN; give the user an in-platform checklist): the TradingView compile, Bar Replay Forward over 200 bars against a fresh load, one live alert compared with the chart after a reload, and the Profiler.
 
 ---
 
@@ -404,12 +529,12 @@ The APEX ∞ spec (`dev-notes/brief/APEX_INFINITY_SPEC.md`) adds two test lists 
 
 | APEX ∞ requirement | Offline status |
 |---|---|
-| §26 zero-repaint audit: pivot and HTF confirmation, security requests, future references, lookahead, signal placement | RUNNABLE for plots: `prefix` (with the controls) plus `validate.cjs` APX3 and APX6. A pivot plotted at its confirmation bar passes `prefix` (control `lastPH`). A value shown with a negative `offset` fails it, because plots are compared at their display position (R-11; control `backHi`). **Not covered:** a drawing (label, box, line) placed at `bar_index - k` after confirmation, because drawings are compared only as end-of-run object state. Expose such markers as plots (e.g. `plotshape` at the confirmation bar) or review them by hand |
+| §26 zero-repaint audit: pivot and HTF confirmation, security requests, future references, lookahead, signal placement | RUNNABLE for plots: `prefix` (with the controls) plus `validate.cjs` APX3, APX6 and APX7. A pivot plotted at its confirmation bar passes `prefix` (control `lastPH`). A value shown with a negative `offset` fails it, because plots are compared at their display position (R-11; control `backHi`). **Not covered:** a drawing (label, box, line) placed at `bar_index - k` after confirmation, because drawings are compared only as end-of-run object state. Expose such markers as plots (e.g. `plotshape` at the confirmation bar) or review them by hand |
 | §26 alert timing; "never allow an unconfirmed preview to trigger confirmed alerts" | APPROXIMATED: `live` reports alert events on unconfirmed ticks per alert. TradingView's server-side firing is NOT RUN |
 | §26.1 historical/live equivalence: a live confirmed signal appears historically in the same place | APPROXIMATED: `live` compares each bar's confirmed live value with the historical run's |
 | §26.1 targets not recalculated with future knowledge; lifecycle changes causally correct | RUNNABLE: `prefix` over every target and state plot, with `--alerts` |
 | §26.1 forecast updates follow declared rules | RUNNABLE only for what is plotted or exported through debug plots; the rules themselves are checked by reference parity (§7, step 3) |
-| Red-team 53 maximum drawing objects | RUNNABLE as object state: P7 shows PineTS enforces `max_*_count` with the documented garbage collection; count alive objects per bar via `--drawings`. Rendering is NOT RUN |
+| Red-team 53 maximum drawing objects | RUNNABLE as object state: P7 shows PineTS enforces `max_*_count` with the documented garbage collection. `--drawings` reports the objects alive at the end of a run; per-bar counts need a debug plot of the pool sizes. Rendering is NOT RUN |
 | Red-team 54 maximum practical historical window | PARTIAL: PineTS runs 20,000+ bars (§4.1 runs 16,786). TradingView's plan-dependent depth, execution-time and memory limits are NOT RUN |
 | Red-team 55 insufficient warm-up data | RUNNABLE: `--bars` with a small N, or `--skip` close to the end |
 | Red-team 56 realtime updates | APPROXIMATED (`live`) |
@@ -426,8 +551,11 @@ The APEX ∞ spec (`dev-notes/brief/APEX_INFINITY_SPEC.md`) adds two test lists 
 SP=<scratchpad>; H=apex/validation/pine
 cd $H && npm install --no-save pinets@0.13.1 pinescript-v6-validator@0.4.3
 # static
-node validate.cjs --json $SP/r9b/out/validate_all_v2.json --quiet $SP/brief/baseline_v2.pine ../../../indicators/dol_engine.pine ../../legacy/*.pine ../../legacy/mnq_orb/*.pine
-# data (CME CSVs are UTC): see README for the CSV->JSON one-liner; files used: NQ_60, GC_60, ES_60, ES_5 (amt_data/cme)
+node validate.cjs --json $SP/r9b/out/validate_all_v3.json --quiet $SP/brief/baseline_v2.pine ../../../indicators/dol_engine.pine ../../legacy/*.pine ../../legacy/mnq_orb/*.pine
+# data: study/amt_data/cme/{NQ,GC,ES}/*_1h_20250321_20260415.csv and ES/ES_5min_20260120_20260415.csv (UTC times),
+#   converted by r9b/csv2json.mjs (bar open time + TF = closeTime) to r9b/data/{NQ_60,GC_60,ES_60,ES_5}.json.
+#   The CSVs (and the data lab's *.csv.gz) also load directly; JSON is only faster to re-read.
+node $SP/r9b/csv2json.mjs $SP/brief/study/amt_data/cme/NQ/NQ_1h_20250321_20260415.csv $SP/r9b/data/NQ_60.json 60   # likewise GC, ES 1h and ES 5m
 # baseline execution
 node run_pinets.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --out $SP/r9b/runs/base_NQ_60.json
 node run_pinets.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/GC_60.json --tf 60 --symbol GC --out $SP/r9b/runs/base_GC_60.json
@@ -436,14 +564,20 @@ node run_pinets.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/ES_5
 node $SP/r9b/probes/probes.mjs            # writes $SP/r9b/out/probes.json
 node $SP/r9b/probes/p2_check.mjs $SP/r9b/data/NQ_60.json 60 NQ $SP/r9b/probes/p2_htf.pine session|pinets   # $SP/r9b/out/p2_check_rerun.txt
 node $SP/r9b/probes2/p10.mjs
+# smoke matrix (PENG-7 test 1): every Trading Mode x Display Style with accView Full, plus PoT Analytic and accView Off + useCal off
+node $SP/r9b/probes2/smoke_matrix.mjs $SP/brief/baseline_v2.pine $SP/r9b/data/NQ_60.json 60 NQ $SP/r9b/out/smoke_A.json '[{"modeIn":"Swing","uiStyle":"Clean","accView":"Full"}, ...]'   # full lists in r9b/out/smoke_{A,B}.json meta
 # controls: built-in self-test on every dataset, then the C1 script for the stream engine
-node repaint_test.mjs --self-test --with-live --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --out $SP/r9b/out/rt_selftest3_NQ_60.json   # also GC_60, ES_5
+node repaint_test.mjs --self-test --with-live --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --out $SP/r9b/out/rt_selftest4_NQ_60.json   # also GC_60, ES_5
+node repaint_test.mjs --self-test --with-live --data ../data/BTC_1h.csv.gz --tf 60 --symbol BTC --out $SP/r9b/out/rt_selftest5_BTC_60.json   # data lab, 24x7 (after H-9)
+node repaint_test.mjs --script $SP/r9b/probes/C1_repaint_controls.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --mode all --cuts -500,-250,-13 --skips 250,1000 --live-bars 30 --ticks 4 --live-window 1500 --out $SP/r9b/out/rt_C1_final.json
 node repaint_test.mjs --script $SP/r9b/probes/C1_repaint_controls.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --mode live --live-bars 30 --ticks 4 --live-window 1500 --live-engine stream
+node repaint_test.mjs --script $SP/r9b/probes2/C2_lookahead_off.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --mode all --skips 250 --live-bars 24 --ticks 3 --live-window 600   # and --data ../data/BTC_1h.csv.gz --symbol BTC
+node validate.cjs $SP/r9b/probes/P9_neg.pine $SP/r9b/probes2/P11_offset.pine $SP/r9b/probes2/C2_lookahead_off.pine   # lint controls: APX1+S7, APX6 x2, APX7 x2
 # baseline repaint / reload / start-point / live
 node repaint_test.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --mode prefix --cuts -500,-250,-13 --alerts [--inputs '{"calcBars":20000}']
 node repaint_test.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/GC_60.json --tf 60 --symbol GC --mode prefix --alerts --inputs '{"calcBars":20000}'
 node repaint_test.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within 60 [--inputs '{"useCal":false}']
-node repaint_test.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --mode live --live-bars 8 --ticks 3 --live-window 1200 [--alerts]
+node repaint_test.mjs --script $SP/brief/baseline_v2.pine --data $SP/r9b/data/NQ_60.json --tf 60 --symbol NQ --mode live --live-bars 8 --ticks 3 --live-window 1200 --out $SP/r9b/out/rt_base_live4.json
 ```
 
 The probe scripts (`r9b/probes/`, `r9b/probes2/`) live in the session scratchpad, which a cleanup can erase. They are not among this role's assigned output files; copying them to `apex/validation/pine/probes/` is listed as an open issue.
@@ -452,20 +586,22 @@ The probe scripts (`r9b/probes/`, `r9b/probes2/`) live in the session scratchpad
 
 **Opened in this session:**
 - Docs mirror, `jabez4jc_pinescriptv6`:
-  - concepts/other_timeframes_and_data.md:99, 192-247 (gaps, lookahead semantics);
+  - concepts/other_timeframes_and_data.md:99, 192-247 (gaps, lookahead semantics), 419-426 (the only recommended non-repainting form), 583 (lower-timeframe lookahead);
+  - concepts/repainting.md:15-16, 136-140, 184-190 (`request.security` realtime repainting);
   - concepts/bar_states.md:63-67;
   - migration_guides/to_pine_version_6.md:777-809 (lazy `and`/`or`);
   - concepts/alerts.md:22, 104, 165;
   - visuals/lines_and_boxes.md:22, 107, 1223;
   - reference/ta.md:1206-1218 (pivothigh signature; no tie rule stated).
 - Docs mirror, `mmmy_pine-script-doc-v6`: concepts/time.md:262, 407-411 (`time_tradingday`); language/user-defined-functions.md:32 (no global modification).
-- PineTS 0.13.1 source (npm source map): `marketData/aggregation.ts`, `timeframe.ts`, `namespaces/request/methods/security.ts`, `utils/findSecContextIdx.ts`, `namespaces/Barstate.ts`, `namespaces/Session.ts`, `namespaces/ta/utils/pivotWindow.ts`, `PineTS.class.ts` (stream, `_runPaginated`, `updateTail`, `_popLastBar`, `_snapshotVarState`), `Context.class.ts` (precision).
+- PineTS 0.13.1 source (npm source map): `marketData/aggregation.ts` (line 126: grid `closeTime` = calendar end), `marketData/BaseProvider.ts:112-185`, `namespaces/input/utils.ts:78-89` (input keys: variable name, then title), `timeframe.ts`, `namespaces/request/methods/security.ts`, `utils/findSecContextIdx.ts`, `namespaces/Barstate.ts` (lines 22-39), `namespaces/Session.ts`, `namespaces/ta/utils/pivotWindow.ts`, `PineTS.class.ts` (stream, `_runPaginated`, `updateTail`, `_popLastBar`, `_snapshotVarState`), `Context.class.ts` (precision).
 - PineTS 0.14.0 CHANGELOG in the study's clone (`study/pine_eng_tools/pinets/CHANGELOG.md`, lines 3, 53, 55, 60-86).
 - npm registry metadata for `pinets` and `pinescript-v6-validator` (`npm view`, 2026-11-29).
 - The study report `study/pine_eng.final.md` (re-opened 2026-11-30): §1.2, §1.10, §1.16, §1.17, PENG-7 and PENG-10.
 - `dev-notes/brief/APEX_ULTIMATE_SPEC.md` §19-25 and `dev-notes/brief/APEX_INFINITY_SPEC.md` §25.2, §26-26.1 and red-team tests 53-60 (opened 2026-11-30).
 - `pinescript-v6-validator` README and type definitions.
 - Legacy harness: `apex/legacy/mnq_orb/{validate.cjs, run_pinets.mjs, verify.py}`.
+- `dev-notes/HANDOFF.md` (line 59: "0 errors, 2 intentional warnings"), `apex/research/DATA_CATALOG.md` (data-lab files and formats), `apex/validation/stress/run_stress.mjs` and its README (how the stress suite uses this library).
 
 **Verified by study and inspection reports (not re-opened at source):**
 - pine_eng §0, §1.2, §1.10, §1.16, §1.17, PENG-6/7/10;
@@ -473,3 +609,12 @@ The probe scripts (`r9b/probes/`, `r9b/probes2/`) live in the session scratchpad
 - I2_signal_lineage §5.
 
 TradingView's own pages (reference manual, support articles) are **unverified** here, because tradingview.com is blocked.
+
+## 11. Open issues
+
+1. **Probe scripts live only in the scratchpad.** `r9b/probes/` and `r9b/probes2/` hold P1-P11, C1, C2, the smoke matrix and the independent references, and a cleanup can erase them. They are not among this role's assigned files. The lead should decide whether to copy them to `apex/validation/pine/probes/` (small text files) so that §3 stays reproducible.
+2. **The stress suite's BTC scenarios** (`apex/validation/stress/`, `grid` aggregation) ran before H-9. Any result there that reads a `lookahead_off` HTF value on the last bar of a truncated or live run should be re-run.
+3. **The full pynescript parse of the baseline** (415 chunks) was restarted on 2026-11-30 at low priority on the shared machine, but it had not finished when this document was finalised (§1). The validator and PineTS layers do not depend on it.
+4. **The second path-dependent component in DOL v2** (§4.4 c, with calibration off) is not isolated. Candidates: `f_raceAdj`, the challenger hysteresis, pool trimming before `inCalc`, and the Empirical PoT. APEX's design should avoid all of them in plotted signals, whatever the outcome.
+5. **PineTS 0.14.0** (not on npm) lists fixes for R-2 and R-4. When it is published, upgrade as a controlled change: re-run §3, §4.3 and §9, and re-check R-6 and R-12.
+6. **The intraday HTF bucket alignment** (240 anchored at the CME session open), **the pivot tie rule** and **the bar-open session rule** are PineTS-vs-reference results. Their TradingView behaviour is unverified until an in-platform check.

@@ -276,6 +276,7 @@ def c5_bounds(res, sc, con, candles, tick):
     nonfin = [(k, i) for k, i, y in ys if num(y) is None]
     out = [(k, i, y) for k, i, y in ys if num(y) is not None and not (blo <= num(y) <= bhi)]
     proj_bad = []
+    atr_all = atr14_series(candles, tick) if con.get("projection_plots") else []
     for p in con.get("projection_plots", []):
         arr = f["plots"].get(p)
         if arr is None:
@@ -283,7 +284,7 @@ def c5_bounds(res, sc, con, candles, tick):
         for i, v in enumerate(arr):
             if num(v) is None:
                 continue
-            a = atr14_series(candles, tick)[i]
+            a = atr_all[i]
             ww = candles[max(0, i - 499): i + 1]
             l2, h2 = min(r["low"] for r in ww), max(r["high"] for r in ww)
             if not (l2 - 10 * a <= num(v) <= h2 + 10 * a):
@@ -320,7 +321,11 @@ def c6_repaint(res, sc, con):
     pa = {(a["type"], a["id"], a["message"], a["bar"]) for a in pre["alerts"] if a["bar"] >= start}
     only_full, only_pre = sorted(fa - pa, key=lambda x: x[3]), sorted(pa - fa, key=lambda x: x[3])
     bad = bool(diffs_in or only_full or only_pre)
+    # informational (not part of the pre-registered rule): a signal plot drawn with offset != 0 is displayed at
+    # bar + offset on TradingView; a negative offset back-dates the display, which this value comparison cannot see.
+    offs = {p: o for p, o in (full.get("offsets") or {}).items() if p in con.get("signal_plots", []) and o}
     return {"status": FAIL if bad else PASS, "prefix_bars": nb, "full_bars": N, "compared_from_bar": start,
+            "signal_plot_display_offsets": offs if "offsets" in full else "not recorded (runner without offsets)",
             "bars_differing": len(diffs_in), "first_diff_bar": diffs_in[0] if diffs_in else None,
             "diff_bars": runs_text(diffs_in), "per_plot": dict(per),
             "alerts_only_in_full": len(only_full), "alerts_only_in_prefix": len(only_pre),
@@ -341,8 +346,10 @@ def c7_realtime(res, sc, con):
     full = res["full"]
     ticks = [t for t in rt["ticks"] if t.get("ok")]
     sig = [p for p in con.get("signal_plots", []) if p in full["plots"]]
-    # emulation validity: the replayed bar must be unconfirmed in every tick run
-    conf_flags = [t.get("confirmed_last") for t in ticks]
+    # emulation validity: the replayed bar must be unconfirmed in every tick run. The flag is the contract's
+    # confirmed_plot (barstate.isconfirmed as 0/1) on the partial bar; run_stress.mjs also stores '_p confirmed'.
+    cp = con.get("confirmed_plot", "_p confirmed")
+    conf_flags = [num(t["last"]["plots"].get(cp)) if cp in t["last"]["plots"] else t.get("confirmed_last") for t in ticks]
     emul_ok = all(v == 0 for v in conf_flags if v is not None) and any(v is not None for v in conf_flags)
     # (a) parity once confirmed
     bars = sorted({t["bar"] for t in ticks})
@@ -385,7 +392,8 @@ def c7_realtime(res, sc, con):
             "flicker": flick}
 
 
-def c8_scale(results, man):
+def c8_scale(results, man, con=None):
+    side_plot = ((con or {}).get("target") or {}).get("side") or "_p side"
     trio = [s for s in man["scenarios"] if s.get("group") == "trio"]
     rs = {s["id"]: results.get(s["id"]) for s in trio}
     if len(trio) < 2 or any(r is None or not r.get("full", {}).get("ok") for r in rs.values()):
@@ -399,7 +407,7 @@ def c8_scale(results, man):
             sa = {(a["bar"], a["type"], a["id"]) for a in A["alerts"]}
             sb = {(a["bar"], a["type"], a["id"]) for a in B["alerts"]}
             jac = len(sa & sb) / len(sa | sb) if (sa | sb) else 1.0
-            side_a, side_b = A["plots"].get("_p side"), B["plots"].get("_p side")
+            side_a, side_b = A["plots"].get(side_plot), B["plots"].get(side_plot)
             agree = both = 0
             if side_a and side_b:
                 for x, y in zip(side_a, side_b):
@@ -510,7 +518,7 @@ def main(argv=None):
             res = json.load(f)
         results[sc["id"]] = res
         summary[sc["id"]] = check_scenario(res, sc, con, data_dir)
-    c8 = c8_scale(results, man)
+    c8 = c8_scale(results, man, con)
     for sc in man["scenarios"]:
         if sc["id"] in summary and "C8_scale" in sc["checks"]:
             summary[sc["id"]]["C8_scale"] = c8

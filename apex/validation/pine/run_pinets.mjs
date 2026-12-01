@@ -16,15 +16,18 @@
 // --display-offsets: place each plot value where the chart shows it (bar + plot offset); the default keeps the bar
 //        that computed it. Non-zero offsets are always listed under "offsets" in the output.
 // Data: JSON = array of {open, high, low, close, volume, openTime, closeTime} (epoch ms, UTC);
-//       CSV  = header datetime,open,high,low,close,volume (ISO time, UTC unless --csv-tz), or epoch s/ms.
+//       CSV  = header datetime|time,open,high,low,close,volume (ISO time, UTC unless --csv-tz), or epoch s/ms;
+//       either may be gzipped (FILE.csv.gz, FILE.json.gz), e.g. the data lab's apex/validation/data/*.csv.gz.
 // Higher timeframes the script requests are AGGREGATED from the finest native series that divides them,
 // by exchange trading session (--agg session, the default unless the session is 24x7). A truncated run
-// (--bars) therefore ends with a partial HTF bar, exactly like a live chart: no future data can leak.
+// (--bars) therefore ends with a partial HTF bar, exactly like a live chart: no future data can leak. In every
+// mode that partial bar closes at its last sub-bar, so the chart's last bar sees the forming HTF value (realtime).
 // --bars N keeps chart bars [0, N); --skip K drops the first K chart bars (HTFs keep the earlier history).
 
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PineTS, BaseProvider, Indicator, aggregateCandles, localTimeToUTC, TIMEFRAME_SECONDS } from 'pinets';
@@ -104,9 +107,12 @@ export function sha256Text(t) { return crypto.createHash('sha256').update(t).dig
 
 export function loadCandles(file, tf, { csvTz = 'UTC' } = {}) {
   const durMs = tfSeconds(tf) * 1000;
-  const text = fs.readFileSync(file, 'utf8');
+  // .gz files (the data lab's apex/validation/data/*.csv.gz) are decompressed transparently
+  const buf = fs.readFileSync(file);
+  const text = file.endsWith('.gz') ? zlib.gunzipSync(buf).toString('utf8') : buf.toString('utf8');
+  const base = file.replace(/\.gz$/, '');
   let rows;
-  if (file.endsWith('.json')) {
+  if (base.endsWith('.json')) {
     rows = JSON.parse(text).map(r => ({ open: +r.open, high: +r.high, low: +r.low, close: +r.close, volume: r.volume == null ? NaN : +r.volume,
       openTime: +r.openTime, closeTime: r.closeTime == null ? +r.openTime + durMs : +r.closeTime }));
   } else {
@@ -300,6 +306,15 @@ export class LocalProvider extends BaseProvider {
     let agg = null;
     if (this.agg === 'session') agg = aggregateBySession(subData, k, this.clock);
     if (agg === null) agg = aggregateCandles(subData, k, sub, { calendarGrid: this.agg === 'grid' });
+    // The last aggregated bar is partial when the data stops inside its period (a truncated prefix run, a live tick,
+    // or simply the end of the file). Its closeTime is clamped to the last sub-bar's close, so PineTS treats it as
+    // closing on the chart's last bar: lookahead_off reads then see the forming HTF value there, as a realtime bar does
+    // on TradingView. 'session' and 'pinets' aggregation already do this; PineTS's 'grid' mode sets the calendar end,
+    // which made the prefix and live tests blind to lookahead_off on 24x7 data (OFFLINE_TOOLCHAIN.md, H-9).
+    if (agg.length && subData.length) {
+      const lastSub = subData[subData.length - 1], lb = agg[agg.length - 1];
+      if (lb.closeTime > lastSub.closeTime && lb.openTime <= lastSub.openTime) agg[agg.length - 1] = { ...lb, closeTime: lastSub.closeTime };
+    }
     this._aggCache.set(k, agg);
     return agg;
   }

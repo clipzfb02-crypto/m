@@ -64,13 +64,15 @@ def build(name, tf, nrep_seed=0):
     day = df.day.values; dates = df.dayk.dt.strftime("%Y-%m-%d").values
     cand = L.build_candidates(df)
     cap = max(2_000_000, n * 60)
-    (price, tier, src, end, reason, merged_into, nshift, nmerge, s_lv, s_t, s_px, s_d, s_src, ns) = L.simulate(
+    (price, tier, src, end, reason, merged_into, nshift, nmerge, s_lv, s_t, s_px, s_d, s_src, ns,
+     sh_lv, sh_t, sh_px) = L.simulate(
         h, l, c, atr, seg, cand.avail.values.astype(np.int64), cand.side.values.astype(np.int64),
         cand.price.values.astype(float), cand.src.values.astype(np.int64), cand.tier.values.astype(float),
         L.MERGE_TOL, L.EJECT_ATR, L.MAX_AGE, 5, 6.0, cap)
     if ns > cap:
         raise RuntimeError("sample capacity exceeded")
     lv = cand.copy()
+    lv["price0"] = cand.price.values            # price at creation (R10: for as-of lookups; `price` is the final price)
     lv["price"] = price; lv["tier"] = tier; lv["src"] = src; lv["end"] = end; lv["reason"] = reason
     lv["merged_into"] = merged_into; lv["nshift"] = nshift; lv["nmerge"] = nmerge
     lv["src0"] = cand.src.values
@@ -194,7 +196,10 @@ def build(name, tf, nrep_seed=0):
     obj = {"name": name, "tf": tf, "n": n, "oos_first": oos_first,
            "bars": {"open": o, "high": h, "low": l, "close": c, "atr": atr, "seg": seg, "day": day, "dates": dates,
                     "lab": lab, "bar_split": bar_split, "sbk": sbk},
-           "lv": lv, "ev": ev, "pl": pl, "sm": sm, "lq": lq, "S": Sx}
+           "lv": lv, "ev": ev, "pl": pl, "sm": sm, "lq": lq, "S": Sx,
+           # R10: merge-driven price shifts (level index, bar, new price), sorted by level then bar
+           "lv_shift": pd.DataFrame({"lv": sh_lv, "t": sh_t, "px": sh_px}).sort_values(["lv", "t"], kind="stable")
+                         .reset_index(drop=True)}
     pickle.dump(obj, open(L.OUT + f"obj_{name}_{tf}.pkl", "wb"), protocol=4)
     nrs = pd.Series(reason).value_counts().sort_index().to_dict()
     msg = (f"{tf} {name}: bars {n} cand {len(cand)} reasons {nrs} events {len(ev)} (gap {int(gap.sum())}) "

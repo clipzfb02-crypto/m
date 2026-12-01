@@ -9,7 +9,9 @@
   - `p1_test.mjs`, `p4_test.mjs`, `p5_test.mjs`, `p6_test.mjs`;
   - `e14ref.py`, the independent Python references for P2-P5;
   - `e14_stats.py`, the reported statistics for P2 and P3;
-  - `parity_controls.py`.
+  - `parity_controls.py`;
+  - `controls/*.pine` and `static_controls.sh`, the static-layer negative controls (session 3);
+  - `rerun_prefix.sh` and `compare_rerun.py`: the first re-runs every prefix test, the leak control and the harness self-test with the current harness; the second compares the results with the originals per cut and per signal (session 3).
 - **Tools:**
   - `apex/validation/pine/validate.cjs` (pinescript-v6-validator 0.4.3 + APEX lints);
   - `$SP/tools/pine_parse.sh` (pynescript);
@@ -25,6 +27,7 @@
 | Prefix no-repaint test | every plot, 3 cuts; P5 also compares alert events |
 | Python parity (P2-P5) | 0 mismatches over 6,271 bars on every compared series |
 | Live tick-replay approximation (P1, P4, P5, P6) | 0 confirmed-value mismatches, 0 intrabar churn in confirmed state, 0 alerts on unconfirmed ticks, 0 duplicate alerts |
+| Reproduction on the current harness (session 3) | validator, prefix suite, self-test, leak control and the P6 test re-run: every verdict and count identical |
 
 Every test layer was shown to be able to fail (Part B.2).
 
@@ -69,7 +72,7 @@ Every test layer was shown to be able to fail (Part B.2).
 - `out/p1_test.json`;
 - the P2/P3 PineTS runs and parity files.
 
-This session did the following:
+Session 2 (2026-11-30, about 09:45-10:20 UTC) did the following:
 - **Re-verified the existing work:**
   - the script hashes of P1-P3 are unchanged since their runs (`e1f6e316…`, `7de9a8b4…`, `c2c352f0…`);
   - re-ran the validator and the parser;
@@ -77,11 +80,39 @@ This session did the following:
   - re-ran P2 parity (default and U0) and ran the P2/P3 prefix tests that were missing.
 - **Built the rest:** P4-P6, their references and drivers, the live tests, the controls, this report and the README.
 
+**Session 3 (2026-11-30, 14:40-15:10 UTC; resumed after another usage limit).** Session 2 had stopped with these items unfinished:
+- the P6 parse (its output file was empty);
+- the Part C.7 parser table (a placeholder) and the "see report" parser cells in the README;
+- the files `out/static/validate_all.*` and `out/static/static_controls.txt`, which the report cited but which did not exist.
+
+Session 3 did the following. Nothing it found required a change to any prototype, so the six script hashes are unchanged.
+1. **Re-checked inputs.**
+   - The six script hashes equal `out/static/script_sha256.txt`.
+   - `PREREG.md` equals its last recorded hash (`2f4b6532…`).
+   - Every parse output is newer than its script.
+2. **Recomputed the headline numbers from the raw PineTS run files,** independently of `e14_stats.py`. All match the tables in Part C:
+   - P2 inside/total and both Wilson intervals at each horizon;
+   - P3 gate-open bars (4,628 of 6,271, first at bar 756), pending max 40, and the 7 bucket n/K;
+   - P4 187 switches on 5,758 valid bars;
+   - P5 transitions and raw flips in both modes, and 20 labels alive.
+3. **Completed the static layer.**
+   - The P6 parse: 53/53 OK.
+   - `validate_all.*`, regenerated with the current `validate.cjs`, which now includes APX7.
+   - The static controls, made reproducible (`controls/`, `static_controls.sh`; Part B.2).
+4. **Re-ran the dynamic tests on the current harness.** The harness had changed since the session-2 runs, and it was edited again during session 3: `validate.cjs` and `run_pinets.mjs` at 14:52-14:53 UTC, uncommitted.
+   - **Prefix suite** (`rerun_prefix.sh`, harness `repaint_test.mjs` `bda841eb…`, `run_pinets.mjs` `270e42f4…`), compared by `compare_rerun.py`:
+     - every prototype prefix test, the leak control and the harness self-test agree with the session-2 results on every cut and every originally compared signal (`out/rerun_prefix/compare.txt`: ALL IDENTICAL);
+     - the current self-test has one extra control ("prefix flags a value back-dated with offset = -5"), and it is OK;
+     - the leak control now compares all 20 plots: the 17 it had not compared before show 0 mismatches.
+   - **P6 test** (`p6_test.mjs`): re-run because its BTC (24×7) run uses the grid aggregation that the `run_pinets.mjs` change touched. Excluding timings, 0 differences from session 2 (`out/p6_test_session2.json` vs `out/p6_test.json`).
+   - **Not re-run:** the P1, P4 and P5 drivers request no HTF data, so the aggregation change cannot affect them.
+5. **Added the TradingView compile-risk desk review** (Part E.4) and the P1 point-constructor note (Part C, P1).
+
 ## Part B · Method
 
 ### B.1 Test layers (the same for every prototype)
 
-1. **Validator** (`validate.cjs`): pinescript-v6-validator 0.4.3 plus the APEX lints APX1-APX5. Pass = 0 errors, 0 APX1/APX3, 0 APX2 warnings. Full output: `out/static/validate_all.txt` and `.json`.
+1. **Validator** (`validate.cjs`): pinescript-v6-validator 0.4.3 plus the APEX lints. PREREG names APX1-APX5. The current harness also has APX6 (negative plot offsets) and APX7 (`lookahead_off` on another timeframe; added during session 3, uncommitted), and session 3 re-ran the validator with both. Pass = 0 errors, 0 APX1/APX3, 0 APX2 warnings. Full output: `out/static/validate_all.txt` and `.json`.
 2. **Parser** (`pine_parse.sh`): pynescript parses every top-level chunk. Pass = every chunk "parsed OK". Output: `out/static/parse_<P>.txt`.
 3. **PineTS run** on NQ 1h (all 6,271 bars).
 4. **Python parity** (P2-P5). An independent reference, written from PREREG, is compared bar by bar on every debug series:
@@ -121,6 +152,17 @@ This session did the following:
 
 A "0 errors" result therefore does not mean the file compiles on TradingView.
 
+**Reproducibility of the static controls (session 3).**
+- Session 2 ran the static controls, but `out/static/static_controls.txt` and `validate_all.*` were never written before the usage limit stopped it.
+- Session 3 copied the five control files from the scratchpad into `controls/`.
+  - `ctl_leak` (from P6), `ctl_undefined` and `ctl_type` (from P4) are each a prototype with one deliberate one-line defect, confirmed by `diff`.
+  - `ctl_fn` and `ctl_syntax` are minimal standalone files.
+- `static_controls.sh` now regenerates `out/static/static_controls.txt` from them. The verdicts are the same as the table above:
+  - validator: 2 errors on `ctl_fn`; APX3 error on `ctl_leak`; 0 errors on `ctl_syntax`, `ctl_undefined` and `ctl_type`;
+  - parser: FAIL on `ctl_syntax` (chunk at line 3); 31/31 OK on `ctl_undefined` and `ctl_type`;
+  - PineTS: transpile error on `ctl_undefined` ("Undeclared identifier", exit 1); `ctl_type` runs (exit 0, 10 plots, 1,000 bars, no error).
+- `validate_all.txt` / `.json` were regenerated with the harness's current `validate.cjs` (SHA-256 `f9a0d324…`). That version adds an APX7 lint (`lookahead_off` on another timeframe) after the session-2 runs. All six prototypes still give 0 errors and 0 warnings; P5 keeps its 2 APX4 info notes.
+
 ---
 
 ## Part C · Results per prototype
@@ -138,6 +180,10 @@ Script hashes of the final files are in `out/static/script_sha256.txt`. The NQ 1
 - Drawing happens only when `barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)` is true, and only if the signature has changed: (anchor bar, bias, H, mode, target in ticks, band, xloc). The old polyline and label are deleted first.
 - `max_polylines_count = 4`, `max_labels_count = 2`.
 - x-coordinates: `bar_index + k` (default), or `time(timeframe.period, bars_back = -k)` with `xloc.bar_time`.
+- **Point constructor.** Each point is built with `chart.point.new(time, index, price)`, which fills both x fields.
+  - `chart.point.from_index(index, price)` sets only the index, and `chart.point.from_time(time, price)` sets only the time (`reference/chart.md:121-167`).
+  - `polyline.new(..., xloc)` reads only the field that `xloc` names (`reference/polyline.md:44`).
+  - Filling both fields lets the xloc input switch without changing how points are built. With `xloc.bar_index` the result is identical to `from_index`.
 
 **Results.**
 
@@ -151,7 +197,7 @@ Script hashes of the final files are in `out/static/script_sha256.txt`. The NQ 1
 | Live approximation (6 bars × 5 executions) | PASS. On unconfirmed ticks the path stays anchored at bar−1 and is identical to the previous bar's final path; it moves to the bar at its close. 1 polyline per execution |
 | `xloc.bar_time` (informational, PREREG P1 e) | **Not testable in PineTS.** `time(tf, bars_back = -k)` returns na, so 60 of 61 points have no time. TradingView documents −1…−500 as supported (`reference/time.md:298`) |
 
-`p1_test.mjs` was re-run in this session with the identical verdict (`out/p1_test.json`; session 1's copy is `out/p1_test_session1.json`).
+`p1_test.mjs` was re-run in session 2 with the identical verdict (`out/p1_test.json`; session 1's copy is `out/p1_test_session1.json`).
 
 ### P2 · Rolling out-of-sample residual quantiles (`P2_residual_quantiles.pine`, 168 lines)
 
@@ -202,9 +248,9 @@ Script hashes of the final files are in `out/static/script_sha256.txt`. The NQ 1
 
 | Item | Result |
 |---|---|
-| Validator / parser | 0 / 0 errors; parser: see Part C.7 |
+| Validator / parser | 0 errors, 0 warnings; parser 75/75 chunks OK |
 | PineTS | Runs (about 5.6 s) |
-| Python parity | PASS: 30 series × 6,271 bars (n, K, E for 7 buckets; target bucket, d, p0, p̂, Wilson hw; gate; distinct issue bars; pending; pending max), 0 mismatches. Checked on session 1's run (`out/p3_parity.json`) and on a fresh run in this session (`out/p3_parity_session2.json`) |
+| Python parity | PASS: 30 series × 6,271 bars (n, K, E for 7 buckets; target bucket, d, p0, p̂, Wilson hw; gate; distinct issue bars; pending; pending max), 0 mismatches. Checked on session 1's run (`out/p3_parity.json`) and on a fresh run in session 2 (`out/p3_parity_session2.json`) |
 | Queue bound | pending max **40** ≤ 2(H+1) = 42 |
 | Prefix | IDENTICAL on all 30 plots at 3 cuts |
 
@@ -243,7 +289,7 @@ Script hashes of the final files are in `out/static/script_sha256.txt`. The NQ 1
 
 | Item | Result |
 |---|---|
-| Validator / parser | 0 / 0 errors; parser: see Part C.7 |
+| Validator / parser | 0 errors, 0 warnings; parser 31/31 chunks OK |
 | PineTS | Runs (about 2.3 s) |
 | Python parity vs E4's own `classify()` | PASS: P4 pr, state, raw, dwell, switches; 0 mismatches over 6,271 bars (`out/p4_parity.json`) |
 | Prefix | IDENTICAL, 10 plots × 3 cuts |
@@ -282,7 +328,7 @@ The minimum completed run is 11 bars, not 10. E4's counter allows a switch only 
 | Item | BALANCED | FAST |
 |---|---|---|
 | Validator | 0 errors, 0 warnings, 2 info (APX4: `alert()` and `alertcondition()` cannot be tested realtime offline) | same file |
-| Parser | see Part C.7 | |
+| Parser | 36/36 chunks OK | same file |
 | Python parity (score, raw, run, state, changed, transitions) | PASS, 0 mismatches (`out/p5_parity.json`) | PASS, 0 (`out/p5_parity_fast.json`) |
 | Raw flips → published transitions | 1,673 → **529** (84.4 per 1,000 bars) | 2,053 → 2,053 (K = 1) |
 | `alert()` events (mode all) | 529 = transitions; 1 per bar; exactly on the transition bars | 2,053; same |
@@ -313,7 +359,7 @@ The minimum completed run is 11 bars, not 10. E4's counter allows a switch only 
 
 | Item | Result |
 |---|---|
-| Validator / parser | 0 / 0 errors; parser: see Part C.7 |
+| Validator / parser | 0 errors, 0 warnings (also with the new APX7 lint); parser 53/53 chunks OK (session 3) |
 | D on NQ 1h with ES data | 276 new periods, **275 checks, 0 mismatches**. conf ok on 6,267 bars. refOk from bar 4 onward except at 1 bar (below) |
 | refOk exception | bar 5,816 (2026-03-18 21:00 UTC = 16:00 CT, inside CME's daily maintenance hour). NQ has a bar there and ES has none, so the ES daily request returns na for that one bar. Explained by the data. **Lesson:** hold the last valid reference value through an isolated na |
 | No ES data (unknown ticker, empty series), ignore = true | Runs. refOk = 0 on every bar. **Non-reference outputs identical to the ES run** (0 differences) |
@@ -332,7 +378,20 @@ The minimum completed run is 11 bars, not 10. E4's counter allows a switch only 
 
 ### C.7 Parser results (pynescript, every top-level chunk)
 
-PARSER_TABLE_PLACEHOLDER
+`$SP/tools/pine_parse.sh` splits a file into top-level chunks and runs pynescript on each one. A chunk passes when pynescript reports "parsed OK". It checks syntax only: no names, no types, no semantics.
+
+| File | Script SHA-256 (start) | Chunks | Result | Output | Run |
+|---|---|---|---|---|---|
+| `P1_forward_path.pine` | `e1f6e316…` | 34 | **34 OK, 0 FAIL** | `out/static/parse_P1_forward_path.txt` | session 2 |
+| `P2_residual_quantiles.pine` | `7de9a8b4…` | 49 | **49 OK, 0 FAIL** | `out/static/parse_P2_residual_quantiles.txt` | session 2 |
+| `P3_online_calibration.pine` | `c2c352f0…` | 75 | **75 OK, 0 FAIL** | `out/static/parse_P3_online_calibration.txt` | session 2 |
+| `P4_regime_hysteresis.pine` | `bc97fa31…` | 31 | **31 OK, 0 FAIL** | `out/static/parse_P4_regime_hysteresis.txt` | session 2 |
+| `P5_signal_alerts.pine` | `32cfa9f5…` | 36 | **36 OK, 0 FAIL** | `out/static/parse_P5_signal_alerts.txt` | session 2 |
+| `P6_safe_htf.pine` | `2a2400f4…` | 53 | **53 OK, 0 FAIL** | `out/static/parse_P6_safe_htf.txt` | session 3 (8 min 26 s wall time on a 4-CPU machine at load ≈ 40) |
+
+- Every parse output was written after the last change to its script, and every script hash still equals `out/static/script_sha256.txt` (re-checked in session 3), so the table describes the final files.
+- Session 2 started the P6 parse but was stopped before it finished, which left an empty output file. Session 3 ran it again, completely.
+- **Parser control:** a file with an unclosed parenthesis FAILs at that chunk (`FAIL c001_L3`). The undeclared-identifier and type-error copies of P4 parse cleanly (31/31), as expected for a syntax-only check (`out/static/static_controls.txt`).
 
 ---
 
@@ -346,7 +405,7 @@ PARSER_TABLE_PLACEHOLDER
    - The first driver treated the single refOk gap and the 240 smoke mismatches as failures.
    - The revised driver records the refOk gap as data-explained only if the chart bar has no ES bar at the same time. It scores 240/W/D with the HTF-time-change rule, and reports the 240 timeframe.change run without scoring it, as Addendum B says ("smoke").
 3. **P4 live window.** The first run used a 1,200-bar window. It was re-run with the full history, so that the replayed switch is the same switch the full run shows. Both runs passed.
-4. **P5 controls** (the ungated script, and the `alertcondition` live pass) were added during this session. They are controls, not pass criteria of the prototype.
+4. **P5 controls** (the ungated script, and the `alertcondition` live pass) were added during session 2. They are controls, not pass criteria of the prototype.
 5. **Exploratory, not pre-registered:**
    - the P3 n_eff gate sensitivity;
    - the P2 coverage split by the origin gate;
@@ -399,6 +458,24 @@ PARSER_TABLE_PLACEHOLDER
 - Phase 5 should bound the learning window: the last N resolved outcomes, or a ring like P2's, so that charts with at least N bars converge.
 - It should also show n with every learned number.
 
+### E.4 TradingView compile-risk review (session 3; docs-checked, NOT compiled)
+
+The static controls (Part B.2) show that neither the validator nor the parser checks names or types. Session 3 therefore read each prototype line by line against the v6 reference for the constructs most likely to behave differently on TradingView than in PineTS. This is a desk review: it lowers the risk but does not replace the compile.
+
+| Construct | Where | Docs | Finding |
+|---|---|---|---|
+| `int / int` | P2 `n / h` (gate); P3 `k * (n - k) / n` (Wilson); P2 `(lo + hi) / 2` inside `math.floor` | `migration_guides/to_pine_version_6.md:332-357`; `language/operators.md:57` | In v6, dividing two ints that do not divide evenly **always** gives a fraction, whatever the qualifiers. P3's Wilson half-width is therefore computed in float on TradingView, as it is in PineTS and the Python reference. P2's gate is unaffected either way (`floor(n/h) ≥ 25 ⇔ n/h ≥ 25` for integer thresholds). **Phase 5 rule:** wrap in `int()` wherever truncation is intended. |
+| `time(tf, bars_back = -k)` with `k` from a loop | P1 | `reference/time.md:298` | `bars_back` is a **series int**, so a loop variable is legal; −1…−500 gives the expected future time. |
+| `str.tostring(bool)` | P1 signature | `reference/str.md:497` | Accepted (series bool). |
+| `timeframe.change(htfIn)` | P6 | `reference/timeframe.md:119` | `timeframe` is a series string. P6 calls it on every bar at global scope, not inside a lazy `and`. |
+| `polyline.new(..., xloc = xl, line_style = sty)` with variable arguments | P1 | `reference/polyline.md:41-49` | `xloc`, `line_style`, colours and width are all **series**, so variables are legal; only `force_overlay` is const. |
+| History references with an input offset (`q10[h]`, `atr14[h]`, `g[h]`) | P2 | `errors/RE10143.md` | The runtime sizes each buffer from the references made on the first 244 bars. P2 uses the same constant offset per call site on every bar from bar 0, so automatic sizing covers it. **Phase 5 rule:** any offset that can grow after load (on realtime bars, or with data-dependent lengths) needs an explicit `max_bars_back()`. |
+| Drawings and the time buffer | P1, P3, P5 | `errors/RE10143.md` ("Historical buffer errors in realtime drawings") | Drawings convert x-coordinates to time internally, so anchoring far in the *past* on realtime bars can raise RE10143. P1 anchors at the current bar and extends forward ≤ 120 bars; P3 and P5 draw at the current bar. Not exposed. |
+| History-dependent calls inside `if` or loops (warning CW10003) | P2-P6 | `errors/CW10003.md` | Every function that uses `[]` (`f_horizon` in P2) and every history-dependent builtin (`ta.*`, `timeframe.change`) is called at global scope on every bar. The functions called inside `if barstate.isconfirmed` (`add`, `quant`, `f_step`, `f_name`, `f_prior`) use no `[]`. |
+| `time()` inside P1's build loop | P1 | `errors/CW10003.md` | Whether TradingView raises the CW10003 *warning* for a `time()` call with a timeframe inside a loop is **unknown offline**. It would be a warning, not an error. If it appears, compute future times as `time + k * timeframe.in_seconds() * 1000` (this ignores session gaps). |
+
+**Conclusion.** No construct in P1-P6 is documented to fail compilation or to behave differently from what the offline tests assumed. The open items are TradingView-only: the possible CW10003 warning in P1, plus everything already NOT RUN in Part G.
+
 ---
 
 ## Part F · Recommendations for Phase 5
@@ -448,7 +525,10 @@ PARSER_TABLE_PLACEHOLDER
   - P3 hit rates describe demo levels (prior 50-bar extremes), in sample, with heavily overlapping probes.
 - **The n_eff = n/h (n/H) correction is a heuristic,** neither exact nor necessarily conservative for every dependence structure.
 - **PineTS run times are not TradingView performance.** The TradingView Profiler is NOT RUN.
-- **The shared harness was changing during this work.** Another agent was editing `apex/validation/pine/*.mjs` and `validate.cjs` during this session; git shows them modified against HEAD. E14's results come from the harness versions present at run time. A re-run after harness changes should reproduce them, but that has not been checked.
+- **The shared harness was changing during this work.** Another agent edited `apex/validation/pine/*.mjs` and `validate.cjs` during sessions 2 and 3, the last time at 14:52-14:53 UTC on 2026-11-30, uncommitted.
+  - Session 3 re-ran the validator, the whole prefix suite (with the self-test and the leak control) and the P6 test on the newest versions: `validate.cjs` `f9a0d324…`, `run_pinets.mjs` `270e42f4…`, `repaint_test.mjs` `bda841eb…`. Every verdict and every per-cut, per-signal count reproduced (Part A, session 3).
+  - The P1, P4 and P5 live drivers and the P2-P5 parity runs were not re-run, because the harness changes (gzip input; the closing time of the last partial HTF bar under grid aggregation; the APX7 lint) do not touch them.
+  - Later harness changes are not covered.
 - **NOT RUN, with the reason:**
   - TradingView compile of P1-P6 (no access);
   - Bar Replay (no access);
@@ -474,4 +554,6 @@ cd ../python/experiments/E14_pine_prototypes
 python e14ref.py p2|p3|p4|p5 OUT.json [--inputs '{"mode":"FAST"}']               # parity (apexvenv)
 nice -n 10 node p1_test.mjs; nice -n 10 node p4_test.mjs; nice -n 10 node p5_test.mjs; nice -n 10 node p6_test.mjs
 python e14_stats.py; python -I parity_controls.py
+bash static_controls.sh                      # static negative controls -> out/static/static_controls.txt
+bash rerun_prefix.sh && python -I compare_rerun.py   # prefix suite on the current harness, compared with out/prefix/
 ```

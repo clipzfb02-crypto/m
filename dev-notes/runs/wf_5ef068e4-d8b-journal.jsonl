@@ -14,3 +14,4 @@
 {"type":"started","key":"v2:6ab834a4db010f795d5e67014f72c517ad55e3f7433875ad56bf8abcea7810e6","agentId":"a1101362e564dc934","label":"verify:E9_momentum_factors","phase":"Verify"}
 {"type":"started","key":"v2:6ab834a4db010f795d5e67014f72c517ad55e3f7433875ad56bf8abcea7810e6","agentId":"a8639af4fe6b5479d","label":"verify:E9_momentum_factors","phase":"Verify"}
 {"type":"started","key":"v2:d76384206f14740b187c6b64b04357fc3e64e4e3c280d14bd7e1c7b3fe8ff4a0","agentId":"a0a7f20db0d760120","label":"exp:E11_mtf_intermarket","phase":"Experiment"}
+{"type":"started","key":"v2:44cb67e12db5e42aa0fea47f9719ede2a81da4a971e5aa019a8e3c807d9176b8","agentId":"a892ac17df326fcfe","label":"verify:E10_volume_vwap","phase":"Verify"}

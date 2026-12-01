@@ -4,7 +4,7 @@ Three tools for checking Pine Script v6 files without TradingView. None of them 
 
 | File | What it does |
 |---|---|
-| `validate.cjs` | Runs the static checks: `pinescript-v6-validator` plus the APEX lints APX1-APX6. The exit code is non-zero on any error. |
+| `validate.cjs` | Runs the static checks: `pinescript-v6-validator` plus the APEX lints APX1-APX7. The exit code is non-zero on any error. |
 | `run_pinets.mjs` | Runs a `.pine` file in PineTS on local OHLCV data and exports every plot series, alert event and drawing count to JSON. It works as a CLI and as a library. |
 | `repaint_test.mjs` | Three tests: **prefix** (no-repaint), **start** (start-point parity) and **live** (realtime approximation with a simulated clock). |
 
@@ -28,16 +28,18 @@ npm install --no-save pinets@0.13.1 pinescript-v6-validator@0.4.3
   - Times are epoch milliseconds, UTC.
   - Each bar is labelled by its open time.
   - `closeTime` defaults to `openTime + timeframe`.
-- **Chart data, CSV:** a `datetime,open,high,low,close,volume` header.
+- **Chart data, CSV:** a `datetime,open,high,low,close,volume` header (the time column may also be called `time`, `timestamp` or `date`).
   - ISO times are read as UTC; `--csv-tz America/Chicago` changes that.
-  - Epoch seconds or milliseconds in the first column also work.
+  - Epoch seconds or milliseconds in the time column also work.
   - The CME files in `study/amt_data/cme/*.csv` are UTC and load directly.
+- **Gzip:** `FILE.csv.gz` and `FILE.json.gz` are decompressed transparently. The data lab's files (`apex/validation/data/<SYM>_<TF>.csv.gz`, epoch-ms `time` column; see `apex/research/DATA_CATALOG.md`) load directly, e.g. `--data ../data/BTC_1h.csv.gz --tf 60 --symbol BTC`.
 - **Symbol info:** `--symbol NQ|MNQ|ES|MES|YM|RTY|GC|CL|BTC|EURUSD` uses a preset (default NQ). `--symbol-info FILE.json` overrides any subset of PineTS's `syminfo` fields: on top of the preset when `--symbol` is also given, otherwise on top of a generic futures base.
   - Tick size and point value come from exchange contract specifications.
   - The session and timezone strings imitate what TradingView reports. They are **not verified** against TradingView.
 - **Higher timeframes** requested by a script are aggregated from the finest native series that divides them. `--agg` controls how:
   - `session` (the default for exchange sessions) groups by trading date: a CME session that opens at 17:00 CT counts as the next day; W is the ISO week of the trading date and M its month; intraday buckets are anchored at the session open.
   - `grid` (the default for `24x7` symbols) uses PineTS's UTC calendar grid.
+  - In every mode, the last higher-timeframe bar of a run that ends inside its period is closed at its last sub-bar, so the chart's last bar sees the forming HTF value, as a realtime bar does (OFFLINE_TOOLCHAIN.md H-9, R-12).
   - `pinets` uses PineTS's own count-and-gap rule. Weekly and monthly bars are wrong with it on CME data (probe P2).
 - **Lower timeframes** for `request.security_lower_tf`: `--lower FILE@5`.
 - **Intermarket data:** `--symbol-data ES=FILE@60` (repeatable). It serves `request.security("CME_MINI:ES1!", ...)`.
@@ -83,6 +85,7 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
   - APX1 and APX3 errors are TradingView compile errors or future leaks; fix them.
   - APX2 warnings are lazy-evaluation hazards; review them.
   - APX6 warnings are plots shown with a negative `offset` (back-dating a pivot or signal); remove them from signal plots.
+  - APX7 warnings are `request.security()` calls with `lookahead_off` on another timeframe: they return the forming higher-timeframe bar on realtime bars and repaint after a reload. Use `expr[1]` with `lookahead = barmerge.lookahead_on`. This is the guard that does not depend on the aggregation mode (see below).
   - APX4 and APX5 are inventories, not defects:
     - APX4 lists constructs whose realtime behaviour cannot be tested offline;
     - APX5 lists constructs on the PineTS parity register, whose PineTS results must be triaged.
@@ -91,7 +94,7 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
   - `meta` records the script and data SHA-256, the versions, the provider requests, and the unknown or missing data;
   - `times` holds the bar open times;
   - `plots` maps each title to one value per bar, with null for na;
-  - `alerts` holds alert events (`alertMode all` fires on every historical bar; `realtime` fires only on the last bar);
+  - `alerts` holds alert events (`alertMode all` fires on every historical bar; `realtime` fires only on the last bar, which PineTS treats as realtime even on a closed dataset, unlike TradingView: parity entry R-7);
   - `warnings` holds PineTS runtime warnings;
   - `drawings` holds live object counts at the end.
 - **`repaint_test.mjs`:**
@@ -109,6 +112,8 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
 - passed: `[1]`+`lookahead_on` and a late-confirmed pivot.
 
 `--with-live` adds the live approximation on the same controls: `[1]`+`lookahead_on` and the late pivot must give 0 confirmed mismatches; `lookahead_off` and lookahead without an offset must be flagged.
+
+How `lookahead_off` is caught: in every truncated or live run, the last higher-timeframe bar is partial, and the provider closes it at the last available sub-bar. On the chart's last bar PineTS therefore returns the forming HTF value, which is what a realtime bar shows on TradingView. Historical bars keep the previous completed HTF value, so a `lookahead_off` read differs on the prefix's last bar and on each live bar's confirmed value. Until 2026-11-30 the `grid` mode (24×7 symbols) kept the calendar close instead, and both controls passed falsely on BTC (OFFLINE_TOOLCHAIN.md, H-9). `validate.cjs` APX7 flags the same pattern statically, whatever the mode.
 
 Run it on every dataset you test. A test that has never failed on a known-bad input proves nothing. Use several prefix cuts (the default is 6): a lookahead leak is invisible at a cut where the forming higher-timeframe bar already shows its final value. With only two cuts on GC 1h, the leak passed because the day's high was already in at both cut points.
 

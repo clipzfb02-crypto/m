@@ -12,13 +12,18 @@
 //   APX2 warning a ta.* / request.* call in the right operand of `and` / `or`: v6 evaluates and/or lazily, so the
 //                call is skipped on some bars and its history gets gaps.
 //   APX3 error   request.security(..., lookahead_on) whose expression has no [n>=1] history offset: future leak on
-//                historical bars. Warning instead when the expression is a user function (offset not verifiable).
+//                historical bars. When the expression is a user function the offset cannot be verified: warning if
+//                no [n>=1] offset is visible in its body, info (review needed) if its body contains offsets.
 //   APX4 info    constructs whose behaviour cannot be reproduced offline (varip, barstate.isrealtime, timenow,
 //                alert(), calc_on_every_tick, ...): Phase 6 must mark their realtime tests NOT RUN or approximate.
 //   APX5 info    constructs on the PineTS 0.13.1 runtime-parity register (probed divergences from documented
 //                TradingView semantics): PineTS results that depend on them must be triaged, not trusted.
 //   APX6 warning a plot/plotshape/bgcolor/... displayed with a negative offset: the value is shown before the bar
 //                that computed it (back-dating a pivot or signal).
+//   APX7 warning request.security(...) with lookahead_off (explicit or default) on another timeframe: realtime
+//                values come from the forming HTF bar and repaint after a reload, even with expr[1] (docs: the only
+//                recommended non-repainting form is expr[1] + lookahead_on). The prefix test cannot always see this
+//                (OFFLINE_TOOLCHAIN.md §4.3), so this static check is the mode-independent guard.
 // Lints are heuristics: they can miss cases and can raise false positives. Suppress one on a line with
 // `// apex-ignore: APX2` (or `// apex-ignore` for all). Validator findings use the validator's `// pine-ignore`.
 //
@@ -173,8 +178,17 @@ function lintLookahead(lines, raw, userFuncs) {
       const named = Object.fromEntries(args.filter(a => /^[a-z_]+\s*=(?!=)/.test(a)).map(a => [a.split('=')[0].trim(), a.slice(a.indexOf('=') + 1).trim()]));
       const pos = args.filter(a => !/^[a-z_]+\s*=(?!=)/.test(a));
       const look = named.lookahead ?? pos[4];
-      if (!look || !/lookahead_on/.test(look)) continue;
       const expr = named.expression ?? pos[2] ?? '';
+      if (!look || !/lookahead_on/.test(look)) {
+        // APX7: lookahead_off (explicit or default). On realtime bars the call returns values from the forming HTF bar,
+        // so plotted values change after a reload; with expr[1] it is one HTF bar fresher in realtime than on history.
+        const tf = (named.timeframe ?? pos[1] ?? '').trim();
+        const sameTf = /^(timeframe\.period|""|'')$/.test(tf);
+        if (!sameTf && !suppressed(raw[line], 'APX7')) {
+          findings.push({ id: 'APX7', severity: 1, line: line + 1, column: m.index + 1, message: `request.security() with ${look ? 'lookahead_off' : 'default lookahead (lookahead_off)'}: on realtime bars it returns the forming higher-timeframe bar's values${/\[\s*[1-9]\d*\s*\]/.test(expr) ? ' (with the [n] offset, one HTF bar fresher than on historical bars)' : ''}, so values repaint after a reload. The docs' only recommended non-repainting form is expr[1] with lookahead = barmerge.lookahead_on. A lower-timeframe request has other semantics; suppress after review.` });
+        }
+        continue;
+      }
       if (/\[\s*[1-9]\d*\s*\]/.test(expr)) continue;           // has an offset somewhere
       const fn = /^(\w+)\s*\(/.exec(expr);
       if (suppressed(raw[line], 'APX3')) continue;
@@ -286,7 +300,7 @@ function main() {
     else if (a === '--strict') opt.strict = true;
     else if (a === '--no-lints') opt.lints = false;
     else if (a === '--quiet') opt.quiet = true;
-    else if (a === '--help' || a === '-h') { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 24).map(s => s.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
+    else if (a === '--help' || a === '-h') { const L = fs.readFileSync(__filename, 'utf8').split('\n').slice(2); console.log(L.slice(0, L.findIndex(s => !s.startsWith('//'))).map(s => s.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
     else files.push(a);
   }
   if (!files.length) { console.error('usage: node validate.cjs [--json OUT] [--strict] [--no-lints] [--quiet] FILE.pine ...'); process.exit(2); }

@@ -13,6 +13,7 @@ Author role: R4b, market microstructure and order-flow data specialist. Spec cov
 - The web was mostly unreachable. In the first pass the general search quota was exhausted and exchange hosts (for example CME's client wiki) did not resolve. In the resumed pass the scraping service ran out of credits, so TradingView's Help Center articles (volume footprint, the built-in Volume Delta indicator) **could not be opened**. **No exchange rulebook was re-opened.** Exchange mechanics below are standard, but I mark the specific exchange claims that I could not check.
 - The E10 outputs quoted here were re-checked against the raw files in `out/` in the resumed pass (pre-registration hash, Q1-Q5 and X1 numbers). A further exploratory run, **[E10-X2]** (`x2_rvol_variants.py`, 2026-11-29), is used in `08`.
 - Baseline line numbers refer to the frozen `brief/baseline_v2.pine` (2,448 lines).
+- **R10 review:** 2026-11-30. An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. E10 was extended on 2026-11-30 (sections E-F of `E10_volume_vwap.md`, after this document was written); R10 absorbed the results that change claims here, tagged **[E10-F2]** etc. R10 re-ran `x2_rvol_variants.py` and `e6_vwap_bands.py`: both outputs reproduced byte for byte. R10's own descriptive checks are `scratchpad/r10_ms02_08_tools/r10_checks.py` → `out_r10_checks.txt` (exploratory, not pre-registered). Each change and the residual concerns are listed in "Red-team review (R10)" at the end.
 
 ---
 
@@ -44,7 +45,7 @@ The observability ladder that governs every decision:
 | Level | Data | Pine v6 access | APEX use |
 |---|---|---|---|
 | 0 | Chart OHLCV | built-ins | everything |
-| 1 | Intrabar OHLCV (seconds to minutes) | `request.security_lower_tf` (all plans; 100K intrabars on non-professional plans, 125K Expert, 200K Ultimate) [docs: writing_scripts/limitations.md 261-271; study: pine_eng] | volume-at-price, delta *proxies*, sub-bar ordering |
+| 1 | Intrabar OHLCV (seconds to minutes) | `request.security_lower_tf` (all plans; up to 100K intrabars on non-professional plans, 125K Expert, 200K Ultimate) [docs: writing_scripts/limitations.md 261-271; study: pine_eng]. **[R10]** The newer docs mirror says the request's `calc_bars_count` defaults to "the same as the number of chart bars available for the symbol and timeframe" (5K-40K by plan) [docs: reference/request.md 300; writing_scripts/limitations.md 412-420]; the older mirror says the default is 100,000 [docs-mmmy: pine-script-reference/Functions.md 10018]. Pass `calc_bars_count` explicitly to get the plan's intrabar budget | volume-at-price, delta *proxies*, sub-bar ordering |
 | 2 | TradingView volume footprint (buy/sell volume per row) | `request.footprint()`: Premium/Ultimate plans only; one call per script [docs: reference/request.md 150-170] | not in the main script (§3.17) |
 | 3 | Last bid / ask at each tick | `bid`, `ask` built-ins, **only on the "1T" chart timeframe**; `na` elsewhere; updated only when a trade prints [docs: reference/bar_variables.md, `ask`/`bid`; release_notes.md Feb 2025] | not usable by a bar-based engine (§3.2) |
 | 4 | Trade tape with exchange aggressor flag | not available | — |
@@ -82,8 +83,8 @@ E = established mechanics or exchange documentation; A = academic or statistical
 | Almgren-Chriss; implementation shortfall; arrival price | A/E | strong (framework) | partly (cost accounting only) | L2 | Use IS accounting in M22; no optimal-execution model |
 | Slippage and execution cost | E | strong | user input + bar proxies | L2 | Incomplete when the user gives no cost |
 | Adverse selection | A | strong (theory) | no | L4 | Why limit fills at levels are conditionally worse |
-| Aggressor-side volume; trade classification (tick rule, Lee-Ready, BVC) | A | moderate | proxy | L2 (proxy) | 58-74% sign agreement from candles [E10-Q4] |
-| TradingView footprint buy/sell volume | E (product) | — | partial (Premium; itself a classification) | L2 (proxy) | Docs: volume is categorised "based on intrabar price action" |
+| Aggressor-side volume; trade classification (tick rule, Lee-Ready, BVC) | A | moderate | proxy | L2 (proxy) | 52-74% sign agreement from chart-bar candles vs a 1-s tick-rule reference; 60-66% vs true BTC taker flow, and 1-minute intrabars do not beat the candle against truth [E10-Q4, E10-F2; R10 corrected from 58-74%] |
+| TradingView footprint buy/sell volume | E (product) | strong that it exists and is a price-action classification (docs); none for its accuracy [R10: grade was blank] | partial (Premium; itself a classification) | L2 (proxy) | Docs: volume is categorised "based on intrabar price action" |
 | Volume imbalance / order-flow imbalance (OFI) | A | strong (contemporaneous, book data) | no (book OFI); proxy (trade imbalance) | L2 (proxy) | Predictive value at bar scale: none [E10-Q4] |
 | Cumulative delta (CVD) | E (definition) / D (use) | weak | proxy | L2 (proxy) | Proxy CVD ≈ cumulative candle colour × volume |
 | Delta divergence, absorption, exhaustion | D → C | none to contradicted | proxy | L5 claims | Absorption is the norm on rejection bars and leans continuation [study: orderflow_micro B3] |
@@ -102,12 +103,13 @@ E = established mechanics or exchange documentation; A = academic or statistical
 ### 3.1 Price grid: tick size, ticks per ATR, large-tick flag
 - **Classification:** E; strong.
 - **Definition:** The minimum price increment (tick) and its relation to typical movement. The ratio R_t = A_t / tick says how many ticks an average bar spans. A market is "large-tick" at a timeframe when the spread is almost always one tick and queues are long relative to trade size.
-- **Market mechanism:** On a large-tick contract price moves in discrete one-tick steps after a queue is depleted, so queue sizes carry information (queue imbalance predicts the next mid-price move much better for large-tick than for small-tick Nasdaq stocks [paper-index: Gould & Bonart 2015, arXiv 1512.03492]). Short-term trend following collapsed after about 2009 on small-tick futures but survived on large-tick ones [study: quant_regime, Kurth, Eisler, Rej & Bouchaud 2026]. Every fixed-tick rule ("1-2 ticks beyond the swing") behaves differently across instruments: the rejected-sweep median depth spans ×2.2 in ATR units but ×20 in percent of price across 11 series [study: orderflow_micro §1.4].
+- **Market mechanism:** On a large-tick contract price moves in discrete one-tick steps after a queue is depleted, so queue sizes carry information (on 10 liquid Nasdaq stocks, queue imbalance gave "a considerable improvement" in predicting the next mid-price move for large-tick stocks and "a moderate improvement" for small-tick ones [paper-index: Gould & Bonart 2015, arXiv 1512.03492; R10 re-opened, wording softened from "much better"]). Fast trend following on *daily* signals (τ = 5-50 days, about 100 futures) collapsed after about 2009 on small-tick contracts but survived on large-tick ones [study: quant_regime, Kurth, Eisler, Rej & Bouchaud 2026; R10: the draft said "short-term", which could be read as intraday]. Every fixed-tick rule ("1-2 ticks beyond the swing") behaves differently across instruments: the rejected-sweep median depth spans ×2.2 in ATR units but ×20 in percent of price across 11 series [study: orderflow_micro §1.4].
 - **Mathematical implementation:**
   - tick = `syminfo.mintick`; R_t = A_t / tick (known at t).
   - `ticks(x) = x / syminfo.mintick`; `atrUnits(x) = x / A_t`.
   - Large-tick flag at the chart TF: LT_t = 1 if median over 200 bars of (H − L)/tick < 4, else 0 (a bar typically spans fewer than 4 ticks). Default 4 is a judgement: at ≤ 3 ticks per bar, one-tick rounding changes ATR-unit features by ≥ 25%. Untuned; evaluate in Phase 6.
-  - Cost in ATR units: c_ATR = (spread + 2·slippage) · tick / A_t (`08` and §3.7).
+  - Cost in ATR units: c_ATR = (spread + 2·slippage + fee_ticks) · tick / A_t, round trip, all in ticks (§3.7) [R10: fee term added for consistency with §3.7].
+  - Edge cases: A_t is `na` during the first 14 bars (and 0 on a flat feed), and a non-positive `syminfo.mintick` is guarded even though no case was observed. The ratios then return `na` and every downstream feature shows `n/a`, never 0 [R10].
 - **Required data:** `syminfo.mintick`, `syminfo.pointvalue`, chart OHLC.
 - **Pine v6 availability:** built-ins; trivial cost. Feasible.
 - **Proxy limitations:** The bar range is not the spread. LT_t says "few ticks per bar", not "one-tick spread"; FX feeds with fractional pips and crypto with tiny ticks are always small-tick.
@@ -206,14 +208,19 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - **Kyle's λ:** the price response per unit of signed order flow: ΔP = λ·(signed flow) + noise (Kyle 1985) [unverified].
   - **Almgren-Chriss:** choose a liquidation trajectory minimising expected cost plus a risk-aversion multiple of cost variance, with linear permanent and temporary impact (Almgren & Chriss 2000) [unverified].
   - **Implementation shortfall (IS):** side·(average fill price − decision price)·Q plus fees plus the opportunity cost of unfilled size. **Arrival price** = the mid (or last) when the order is released.
+  - **Temporary vs permanent impact [R10, added for ∞ §3.3]:** the temporary part is the price concession paid while the order executes and decays afterwards; the permanent part is the shift in price that remains. Executing faster raises temporary impact (and cost) but lowers the risk of price drift while waiting; Almgren-Chriss formalises that speed-risk trade-off. Maitrier et al. (below) report impact that decays as an inverse square root of time after execution, i.e. a large share of it is transient.
 - **Market mechanism:** Revealed liquidity is tiny, so large orders are split and executed over long periods; order flow is long-memory and impact is concave [paper-index: Bouchaud, Farmer & Lillo 2008, arXiv 0809.0822]. A V-shaped latent supply/demand profile explains the square root [paper-index: Tóth et al. 2011, arXiv 1105.1694]. On all trading accounts of all liquid Tokyo Stock Exchange stocks over eight years, δ = 1/2 within statistical error at the stock and trader level [paper-index: Sato & Kanazawa, arXiv 2411.13965]. The square root already holds for single child orders once the market has "digested" them, followed by an inverse-square-root decay in time, and synthetic (scrambled) metaorders show the same law: impact is largely mechanical [paper-index: Maitrier, Loeper, Kanazawa & Bouchaud, arXiv 2502.16246].
 - **Mathematical implementation (what APEX can do):**
   - IS accounting for signals (M22): decision price = signal bar close C_t; arrival = O_{t+1}; expected fill = O_{t+1} + side·(s/2 + slip)·tick. Report cost and the arrival gap |O_{t+1} − C_t| / A_t as measured quantities (known at t+1). This is what E12 uses.
-  - Impact for a user size Q (optional): I ≈ Y·σ_D·√(Q/V̄_D), with V̄_D = 20-session median of daily volume via `request.security(syminfo.tickerid, "D", volume[1], lookahead_on)`, σ_D = daily ATR/price or 20-day close-to-close σ, and Y = 0.5 as a placeholder. For retail sizes in index futures the result is far below one tick and is dominated by the half-spread, which is the honest output ("impact negligible vs spread"). Y is unknown per instrument, so the number is an order-of-magnitude note, never a precise cost.
+  - Impact for a user size Q (optional): I (price units) ≈ Y·σ_D·P·√(Q/V̄_D), with σ_D the daily return volatility (20-day close-to-close σ of log returns; ATR_D/P is a rougher substitute), P the price, V̄_D the 20-session median of daily volume via `request.security(syminfo.tickerid, "D", ta.median(volume, 20)[1], lookahead = barmerge.lookahead_on)`, and Y = 0.5 as a placeholder. Divide by `syminfo.mintick` for ticks. [R10: the draft mixed a dimensionless σ with a price-unit result, and its request returned only yesterday's volume, not a 20-session median.]
+  - **[R10] What the formula gives for retail sizes is instrument-dependent, so "negligible" cannot be asserted in general.** With Y = 0.5 and local data (`out_r10_checks.txt` F):
+    - ES (C1, to 2026-04-15: P 7,058, σ_D 1.07%, V̄_D 1.70M): 1 lot 0.12 ticks, 10 lots 0.37, 100 lots 1.16;
+    - NQ (N1, to 2025-12-11: P 26,091, σ_D 1.22%, V̄_D 597K): 1 lot 0.82 ticks, 10 lots 2.6, 100 lots 8.2.
+    On ES the half-spread (0.5 tick at a 1-tick spread) dominates; on NQ the formula's number is already larger at 1 lot. These Q/V ratios (10⁻⁶ to 10⁻⁴) are far below typical metaorder sizes. Maitrier et al. report the square root already for single child orders on the TSE, but whether Y and the law carry over to one-lot futures orders is not established by any source opened here [unverified]. Y is unknown per instrument, so the number is an order-of-magnitude note, never a precise cost; the honest output compares it with the user's spread input and says which dominates.
   - Kyle's λ from bars: λ̂ = Cov(ΔC_j, δ̂_j)/Var(δ̂_j) over intrabars j of a session. **Not adopted**, for two reasons.
     - Every Pine δ̂ (§3.8) is itself computed from price changes, so λ̂ is mechanically positive and uninterpretable.
     - Inferred trade signs can flip the measured λ. On a prediction-market order book where on-chain settlement gives the true aggressor, trade direction inferred from the public feed agreed with the truth on only 59% of buckets. Kyle's λ changed sign between inferred and true directions on 60% and 43% of markets in two 7-day windows [paper-index: Dubach 2026, arXiv 2604.24366; a crypto-style venue, not a futures exchange].
-  - Amihud illiquidity on bars: ILLIQ_t = |ln(C_t/C_{t−1})| / (C_t·V_t) (Amihud 2002) [unverified]. It is a ratio of volatility to dollar volume; clock-normalised relative volume (`08` §3.2) captures "thin" periods more directly.
+  - Amihud illiquidity on bars: ILLIQ_t = |ln(C_t/C_{t−1})| / (C_t·V_t) (Amihud 2002) [unverified]; on futures the denominator needs `syminfo.pointvalue` to be a currency volume, and it is undefined on zero-volume bars [R10]. It is a ratio of volatility to dollar volume; clock-normalised relative volume (`08` §3.2) captures "thin" periods more directly.
 - **Required data:** for the law itself: metaorders (account-level data). For APEX's use: daily volume, volatility, user size, user spread.
 - **Pine v6 availability:** IS accounting feasible (M22); impact note feasible (one daily request, often shared with existing HTF requests); λ and Almgren-Chriss not meaningful in an indicator.
 - **Proxy limitations:** V_D on a continuous futures symbol is the active contract's volume around rolls; crypto V_D is single-venue (`08` §3.18); Y varies.
@@ -221,7 +228,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Fails when:** presented as a precise slippage forecast; applied to tiny orders where the half-spread dominates.
 - **Validation experiment:** E12 tradeability (IS from signal close to next open, by session) — already registered. For impact itself none is possible without execution data (data need DN-3).
 - **Existing evidence:** [paper-index] Tóth et al. 2011; Bouchaud, Farmer & Lillo 2008; Sato & Kanazawa 2024; Maitrier et al. 2025; Muhle-Karbe, Ouazzani Chahdi, Rosenbaum & Szymanski 2026 (arXiv 2601.23172: a unified Hawkes model gives power-law impact consistent with the square root).
-- **APEX recommendation:** IS accounting **INCLUDE-CORE** (M22). Size-aware square-root impact note **INCLUDE-OPTIONAL** (off by default; only when the user enters a size; labelled "order-of-magnitude"). Kyle's λ, Amihud ILLIQ, Almgren-Chriss: **RESEARCH-ONLY** (documentation). Redundancy: ILLIQ overlaps ATR and relative volume.
+- **APEX recommendation:** IS accounting **INCLUDE-CORE** (M22). Size-aware square-root impact note **INCLUDE-OPTIONAL** (off by default; only when the user enters a size; labelled "order-of-magnitude"; shown next to the half-spread, never replaced by "negligible" without that comparison [R10]). Kyle's λ, Amihud ILLIQ, Almgren-Chriss: **RESEARCH-ONLY** (documentation). Redundancy: ILLIQ overlaps ATR and relative volume.
 - **Sources:** Tóth et al. (2011) arXiv 1105.1694; Bouchaud, Farmer & Lillo (2008) arXiv 0809.0822; Sato & Kanazawa arXiv 2411.13965; Maitrier et al. arXiv 2502.16246; Muhle-Karbe et al. arXiv 2601.23172 [all paper-index]; Kyle (1985) Econometrica 53(6); Almgren & Chriss (2000) J. Risk 3; Amihud (2002) J. Financial Markets 5(1) [unverified].
 
 ### 3.7 Slippage and execution cost
@@ -254,9 +261,9 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Mathematical implementation (Pine, bar t, intrabars j ∈ J_t at intrabar timeframe τ):**
   - Bar sign: δ̂¹_t = Σ_j V_j·sign(C_j − O_j).
   - Close location: δ̂²_t = Σ_j V_j·(2C_j − H_j − L_j)/(H_j − L_j) (0 when H_j = L_j).
-  - BVC: δ̂³_t = Σ_j V_j·(2Φ(z_j) − 1), z_j = ΔC_j / σ_j, σ_j = standard deviation of ΔC over the previous 100 intrabars (computed inside the lower-TF context, so no look-ahead).
+  - BVC: δ̂³_t = Σ_j V_j·(2Φ(z_j) − 1), z_j = ΔC_j / σ_j, σ_j = standard deviation of ΔC over the last 100 intrabars up to and including j (computed inside the lower-TF context, so no look-ahead). If σ_j = 0 (100 flat intrabars on a thin symbol) z_j is undefined: set the term to 0 and count it as "unclassified" [R10].
   - Intrabar tick rule: δ̂⁴_t = Σ_j V_j·s_j, s_j = sign(C_j − C_{j−1}) carried forward when zero.
-  - Normalised: f_t = δ̂_t / Σ_j V_j ∈ [−1, 1]. Known at the close of t; provisional while t is live.
+  - Normalised: f_t = δ̂_t / Σ_j V_j ∈ [−1, 1]; `na` when Σ_j V_j = 0 or the intrabar array is empty [R10]. Known at the close of t; provisional while t is live.
   - Pine sketch (one request; τ = "1" when the chart TF ≤ 60 minutes, else the largest TF giving ≥ 24 intrabars):
     ```pine
     f_ts() =>
@@ -264,20 +271,24 @@ E = established mechanics or exchange documentation; A = academic or statistical
         float d = math.sign(ta.change(close))
         s := d != 0 ? d : s
         s
+    f_z() =>
+        float sd = ta.stdev(ta.change(close), 100)
+        sd > 0 ? ta.change(close) / sd : 0.0      // [R10] zero-variance guard
     [ltV, ltZ, ltS] = request.security_lower_tf(syminfo.tickerid, ltfTau,
-         [volume, ta.change(close) / ta.stdev(ta.change(close), 100), f_ts()], ignore_invalid_timeframe = true)
+         [volume, f_z(), f_ts()], ignore_invalid_timeframe = true, calc_bars_count = 100000)   // [R10] explicit budget
     ```
     Whether a user function with `var` state evaluates correctly inside the lower-TF context must be confirmed by compilation and a parity test in Phase 5 [unverified].
 - **Required data:** intrabar OHLCV; true aggressor data only for validation.
-- **Pine v6 availability:** `request.security_lower_tf`, one extra request; 100K intrabars ≈ 69 days of 1-minute bars for a 24-hour market. Feasible (partial history on long charts).
+- **Pine v6 availability:** `request.security_lower_tf`, one extra request; 100K intrabars ≈ 69 days of 1-minute bars for a 24-hour market, **only if** `calc_bars_count` is set (the newer docs give a default equal to the chart-bar count, which is 3.6-29 days of 1-minute CME data for 5K-40K bars [R10; `out_r10_checks.txt` E]). Feasible (partial history on long charts).
 - **Proxy limitations (measured):**
-  - **Against a 1-second tick-rule reference (CME 6E, 6B, M6E, M6B, MBT, MET; 2026-03-08 → 04-15):** chart-bar proxies agree on sign 58-74% at 5m-1h (6E 5m: bar sign 66.5%, close location 65.2%, BVC 67.3%; Pearson r 0.44-0.55). Summed over **1-minute intrabars**, BVC and the tick rule agree **72-80%** (r 0.60-0.75; 82-88% on thin M6B). Their partial correlation with the reference given the bar's own return is 0.42-0.84, vs 0.06-0.26 for candle proxies [E10-Q4]. Caveat: the intrabar tick rule and the reference are the same algorithm at two resolutions, so part of the agreement is shared method, not truth.
+  - **Against a 1-second tick-rule reference (CME 6E, 6B, M6E, M6B, MBT, MET; 2026-03-08 → 04-15):** chart-bar proxies agree on sign **52-74%** at 5m-1h (6E 5m: bar sign 66.5%, close location 65.2%, BVC 67.3%, Pearson r 0.44-0.55; all six series r 0.34-0.64). Summed over **1-minute intrabars**, BVC and the tick rule agree **72-80%** on 6E/6B/M6E/MBT/MET (r 0.60-0.75) and **79-88%** on the thin M6B. Their partial correlation with the reference given the bar's own return is 0.42-0.84, vs −0.07 to 0.22 for bar sign and close location and −0.02 to 0.57 for chart-bar BVC (highest on thin contracts) [E10-Q4, rows re-read by R10]. [R10 corrected: the draft gave 58-74%, "82-88% on M6B" (the M6B 1h tick rule is 82.8% but BVC 78.6%) and 0.06-0.26; E10 B4 itself was corrected the same way on 2026-11-30.] Against any function of the bar's own return (20 return bins), bar sign and close location add ΔR² −0.020 to +0.018; 1-minute-intrabar BVC and tick rule add +0.12 to +0.54 [E10-F2, Q4c]. Caveat: the intrabar tick rule and the reference are the same algorithm at two resolutions, so this agreement is mostly two path-based estimates agreeing with each other, not truth (E10's own reading).
   - **Against true aggressor flow (Binance BTCUSDC, taker-buy volume, 16,560 hours 2024-01 → 2025-11):** 1h bar sign 66.0% (r 0.33), close location 62.4%, BVC 65.8%; partial r given return 0.06-0.11. With 1h intrabars, 4h bars 60-64% and daily bars 57-62%: **coarse intrabars add nothing** [E10-Q4; study: orderflow_micro D1, 60-66%].
+  - **[E10-F2, Q4b; added by R10] 1-minute intrabars against true aggressor flow (cross-venue).** Proxies built from Bitstamp 1-minute bars of the same UTC hour, scored against Binance taker delta (16,547 hours; 1h returns of the two venues correlate 0.9985): the volume-weighted 1-minute tick rule (the estimator recommended below) agrees on sign **61.9%** at 1h and 60.7% at 4h, below the Binance hourly bar sign (66.0% / 63.1%). The best intrabar proxy (equal-weight BVC) reaches 64.3% / 61.4%; the equal-weight tick rule is the worst (55.2% / 54.5%). Over the bar's own return, intrabar proxies add ΔR² ≤ 0.009. The pre-registered rule (≥ +5 pp and ΔR² ≥ 0.05) is not met: **against true flow, a 1-minute candle "delta" is a re-expression of the price path.** Caveat: the minute path came from a different venue than the truth; a same-venue test (Binance 1-minute klines) was blocked by the network proxy.
   - Literature: BVC is less accurate than the tick rule and Lee-Ready (Chakrabarty, Pascual & Shkilko 2015) [study-verified].
     - On ground-truth settlement data from a prediction market (1.20 billion trades), aggregate tick-rule and BVC accuracy is 49.83% and 50.51%, and the classification errors bias inferred VPIN and OFI [paper-index: Qin & Yang 2026, arXiv 2606.04217].
     - On a different prediction-market sample with quotes (16.6 million prints), equal-day balanced accuracy is 0.942 for Lee-Ready, 0.768 for the tick test and 0.670 for retrospective BVC. Under share-volume weights the measured five-minute taker impact is +0.689 cents with true signs but −0.374 (tick) and −0.119 cents (BVC) with inferred signs. That sign reversal disappears when tied print rows are excluded [paper-index: Dubach 2026, arXiv 2610.06412]. **Correction from the first pass**: the draft said "sign errors reverse measured impact" without the tied-print condition.
     - Prediction markets are a long way from CME futures. These papers show how a classifier *can* fail against ground truth, not how it fails on ES or NQ.
-  - So: a candle tells you the sign of true delta about two times in three; whether 1-minute intrabars get closer to *true* aggressor flow is **untested** in this project (no fine-grained truth data; DN-1).
+  - So: a candle tells you the sign of true delta about two times in three. The one available test of 1-minute intrabars against *true* aggressor flow (cross-venue, above) found **no improvement**; a same-venue test is still open (DN-1). [R10: the draft said "untested"; E10-F2 has since run the cross-venue version.]
   - **TradingView's "up/down volume".** TradingView ships built-in Up/Down Volume and Volume Delta indicators. My understanding is that they request lower-timeframe bars and assign each bar's volume to "up" or "down" from its price direction [unverified: the Help Center article and the library that does the request are not in the docs mirror, and the article could not be opened]. The mirror documents only two relevant paths:
     - `request.security_lower_tf` (arrays of intrabar OHLCV);
     - `request.footprint` (§3.13), which "categorizes volume values from lower timeframes as 'buy' (upward) or 'sell' (downward) based on intrabar price action" [docs: concepts/other_timeframes_and_data.md 2619].
@@ -285,10 +296,10 @@ E = established mechanics or exchange documentation; A = academic or statistical
     Whatever the exact rule, any up/down split built from intrabar price direction belongs to the same estimate class as δ̂¹/δ̂⁴ above. It must carry the same proxy label. It is not exchange aggressor data.
 - **Useful when:** a trader wants a labelled pressure readout; ledger cells that test delta context on the user's own chart.
 - **Fails when:** read as order flow; on FX (tick volume, `08` §3.17); on bars with few intrabars; when the intrabar history runs out (older bars silently have no data, must show `na`).
-- **Validation experiment:** VX-02-1 (§8): truth test with 1-minute Binance klines (taker-buy volume is in every kline): does the 1-minute intrabar tick rule reach ≥ 75% sign agreement with true 1h delta?
+- **Validation experiment:** VX-02-1 (§8): truth test with 1-minute Binance klines (taker-buy volume is in every kline): does the 1-minute intrabar tick rule reach ≥ 75% sign agreement with true 1h delta? [R10: the cross-venue version (E10-F2) gave 61.9%; the same-venue version remains open.]
 - **Existing evidence:** [E10-Q4]; [study: orderflow_micro D1, L27]; [paper-index] Qin & Yang 2026; Dubach 2026.
-- **APEX recommendation:** **INCLUDE-OPTIONAL** (M10, off by default): the intrabar tick-rule estimate. Against the 1-second reference it ties with intrabar BVC: 6E 5m 73.5% vs 75.3%, 15m 73.6% vs 76.4%, 1h 75.6% vs 74.7%. The tick rule is chosen because trade-level studies rank it above BVC against ground truth (Chakrabarty et al.; Dubach 0.768 vs 0.670). Its agreement with a tick-rule reference is partly shared method, so the tie flatters it slightly. It is shown as "Est. buy-sell pressure (tick-rule proxy on 1-min bars; not exchange aggressor data)", with `na` when intrabars are missing or `syminfo.volumetype == "tick"` is detected (`08` §3.17). **Never** a score input to D, Draw or Setup. Redundancy: candle proxies are mostly the bar's return (partial r 0.06-0.26), so they duplicate momentum and close location; if the block is on, show one estimator only.
-- **Sources:** E10 (`out/q4_delta_proxies.txt`); Chakrabarty, Pascual & Shkilko (2015) JFM 25; Easley, López de Prado & O'Hara (2016) JFE 120(2) [study-verified]; Qin & Yang (2026) arXiv 2606.04217; Dubach (2026) arXiv 2610.06412 [paper-index]; Lee & Ready (1991) J. Finance 46(2) [unverified]; [docs: concepts/other_timeframes_and_data.md 1024-1060; writing_scripts/limitations.md 261-271].
+- **APEX recommendation:** **INCLUDE-OPTIONAL** (M10, off by default), as a labelled display only: the intrabar tick-rule estimate. Against the 1-second reference it ties with intrabar BVC: 6E 5m 73.5% vs 75.3%, 15m 73.6% vs 76.4%, 1h 75.6% vs 74.7%. The tick rule was chosen because trade-level studies rank it above BVC against ground truth (Chakrabarty et al.; Dubach 0.768 vs 0.670). **[R10] Against true BTC aggressor flow, built from 1-minute bars, it does worse than the hourly candle (61.9% vs 66.0%) and the equal-weight BVC does slightly better (64.3%) [E10-F2]; neither carries aggressor information beyond the price path.** The choice between the two is therefore a labelling convention, not an accuracy ranking, and the readout must not be described as closer to order flow than a candle. It is shown as "Est. buy-sell pressure (tick-rule proxy on 1-min bars; not exchange aggressor data)", with `na` when intrabars are missing or `syminfo.volumetype == "tick"` is detected (`08` §3.17). **Never** a score input to D, Draw or Setup. Redundancy: chart-bar candle proxies are mostly the bar's return (partial r −0.07 to 0.22 for bar sign and close location; ΔR² over return bins −0.020 to +0.018 [E10-F2]), so they duplicate momentum and close location; if the block is on, show one estimator only.
+- **Sources:** E10 (`out/q4_delta_proxies.txt`; `out/e2_delta_truth.txt` [R10]); Chakrabarty, Pascual & Shkilko (2015) JFM 25; Easley, López de Prado & O'Hara (2016) JFE 120(2) [study-verified]; Qin & Yang (2026) arXiv 2606.04217; Dubach (2026) arXiv 2610.06412 [paper-index]; Lee & Ready (1991) J. Finance 46(2) [unverified]; [docs: concepts/other_timeframes_and_data.md 1024-1060; writing_scripts/limitations.md 261-271].
 
 ### 3.9 Volume imbalance and order-flow imbalance (OFI)
 - **Classification:** A; strong for book OFI (contemporaneous); none for bar-level predictive use.
@@ -297,7 +308,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Mathematical implementation:** Book OFI: not computable. Bar trade-imbalance proxy: f_t of §3.8; smoothed ī_t = EMA_5(f_t).
 - **Required data:** quotes and sizes (book OFI); intrabars (proxy).
 - **Pine v6 availability:** book OFI infeasible; proxy feasible (§3.8).
-- **Proxy limitations:** inherits §3.8's 60-75% sign agreement; at bar scale the contemporaneous relation is already in the bar's return.
+- **Proxy limitations:** inherits §3.8's sign agreement (52-88% against a path-based reference, 55-66% against true flow [R10 corrected from "60-75%"]); at bar scale the contemporaneous relation is already in the bar's return.
 - **Useful when:** never as a forecast at APEX timeframes; as a display only.
 - **Fails when:** used to predict. Measured: OOS R² of r_{t+1} on r_t plus δ/V is −0.030% (vs −0.029% without) on 6E 5m with the reference delta, −0.287% (vs −0.274%) on 6B 5m, and −0.016% (vs +0.012%) on BTC 1h with **true** delta [E10-Q4].
 - **Validation experiment:** none beyond VX-02-1; the predictive question is answered negatively at 5m/1h.
@@ -312,7 +323,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Mathematical implementation:** proxy CVD̂_t = Σ_{u=a}^{t} δ̂⁴_u, normalised by Σ V_u (∈ [−1, 1]); session anchor from the Session Engine; divergence = H_t > max(H over the previous k bars since a) and CVD̂_t < CVD̂ at that earlier high, confirmed at t. Proxy CVD is close to "cumulative candle direction weighted by volume", so it largely restates price.
 - **Required data:** as §3.8.
 - **Pine v6 availability:** feasible on top of §3.8.
-- **Proxy limitations:** error accumulates: a 66% sign agreement per bar gives a CVD path whose correlation with the true path decays with the number of bars; a proxy-CVD divergence can appear purely from classification error.
+- **Proxy limitations:** the proxy CVD never converges to the true path. [R10 corrected: the draft said its correlation with the true path "decays with the number of bars". With independent per-bar errors the correlation of cumulative sums equals the per-bar correlation, while the absolute tracking error Σ(δ̂ − δ) grows like √n, or like n under any bias.] Measured on BTC 1h with true taker delta (Binance, 2024-01 → 2025-11, bar-sign proxy, UTC-day anchor; `out_r10_checks.txt` G): per-bar correlation 0.40; correlation of the cumulative paths 0.58 after 4 hours and 0.44 after 24 hours; the cumulative paths agree in sign 66% after 1 hour and 60-61% after 12-24 hours. A proxy-CVD divergence can therefore appear purely from classification error.
 - **Useful when:** display for traders who ask for it, clearly labelled.
 - **Fails when:** treated as evidence of institutional absorption (∞ L5).
 - **Validation experiment:** VX-02-5 (§8) on true taker data (BTC, ETH): divergence at new 20-bar extremes vs a race against geometry.
@@ -352,7 +363,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 
 ### 3.13 TradingView volume footprint (`request.footprint`), stacked imbalance
 - **Classification:** E (product documentation); the underlying split is itself a classification proxy.
-- **Definition:** For each bar, rows of `ticks_per_row` ticks with buy volume, sell volume, delta, POC/VAH/VAL rows and imbalance flags (a row has a buy imbalance when its buy volume exceeds the sell volume of the row below by `imbalance_percent`, default 300%) [docs: reference/request.md 150-170; reference/footprint.md; reference/volume_row.md]. Stacked imbalance (practitioner): ≥ 3 consecutive rows with same-side imbalance.
+- **Definition:** For each bar, rows of `ticks_per_row` ticks with buy volume, sell volume, delta, POC/VAH/VAL rows and imbalance flags (a row has a buy imbalance when its buy volume exceeds the sell volume of the row below by `imbalance_percent`, default 300%) [docs: reference/request.md 150-170; reference/footprint.md; reference/volume_row.md]. Stacked imbalance (practitioner): ≥ 3 consecutive rows with same-side imbalance. **[R10, added for ∞ §3.4 "bid volume / ask volume / delta imbalance"]** On platforms with a trade feed, footprint columns are called "bid volume" (sells hitting the bid) and "ask volume" (buys lifting the ask), and the diagonal comparison above is the "delta imbalance". TradingView's columns are "buy"/"sell" from a price-action classification (below), so they must not be labelled bid or ask volume (§5.1).
 - **Market mechanism:** as §3.8-3.11.
 - **Mathematical implementation:** `footprint fp = request.footprint(ticksPerRow, 70, 300)`; `fp.delta()`, `fp.poc()`, `row.has_buy_imbalance()`.
 - **Required data:** TradingView's intrabar data.
@@ -407,6 +418,8 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - **Why the margin must be a fixed 90 s and the latch is required (corrected in the resumed pass).** With a delay d, at real time τ the chart shows the bar that contains τ − d. Its close time lies in (τ − d, τ − d + tf]. The test fires only while that close is more than 90 s in the past, which is a fraction ≈ (d − 90 s)/tf of each bar when tf > d.
     - With d = 10 min, the test is true on every realtime tick on a 1m or 5m chart. On a 1H chart it is true only from about 1.5 to 10 minutes after each hourly boundary (real time). During that window the delayed chart still shows the previous hour's bar, whose close is already past. The latch turns this into a permanent flag within one bar.
     - The first-pass draft used a margin of `max(90000, tfMs)`. That margin can never fire when tf ≥ d (15m, 1H, 4H charts on a 10-minute delay), so it was wrong and has been removed.
+    - [R10 check, `out_r10_checks.txt` D: simulated real time, d = 600 s] Share of real time the fixed-margin test is true: 1m and 5m 100%; 15m 56.7%; 1H 14.2%; 4H 3.5%; D 0.6%, each equal to (d − 90 s)/tf. The first-pass margin: 0% from 15m up. A live feed (d = 0): 0% on every TF. The derivation above is correct.
+  - **[R10] Persistence before latching.** Because the latch makes any single false positive permanent, latch only after the base test holds on ≥ 3 realtime updates within one bar. On a delayed liquid feed the 8.5-minute post-boundary window has many updates; a single late update (a post-close settlement or corrected print on a daily or weekly chart, or a lone tick after a halt) then cannot set the flag. Whether such late updates arrive more than 90 s after `time_close` on TradingView was not verified; VX-02-3 tests D and W charts and the post-close window.
   - Faster, TF-independent variant when the script already has a 1-minute request (for example the §3.8 block or the `08` profile): `t1 = request.security(syminfo.tickerid, "1", time_close)`. Flag the feed as delayed when `barstate.isrealtime and timenow − t1 > 120000` on 3 consecutive realtime updates. The 3-update persistence guards illiquid symbols, where a minute can pass with no trade.
   - Known at: the first realtime update that satisfies the test; historical bars cannot be classified.
 - **Required data:** `timenow`, `time_close`.
@@ -414,7 +427,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Proxy limitations:**
   - Historical bars cannot be checked.
   - Detection on charts above the delay is intermittent (hence the latch).
-  - In Bar Replay `timenow` is wall-clock time while bars are replayed, so the flag will (correctly) say the data is not live. The label there should read "replay / not live" rather than "delayed" (to be confirmed in VX-02-3).
+  - In Bar Replay `timenow` is probably wall-clock time while bars are replayed, so the flag would say the data is not live, and the label there should read "replay / not live" rather than "delayed". [R10: unverified; the docs mirror says nothing about `timenow` or `barstate.isrealtime` in Bar Replay. To be confirmed in VX-02-3.]
 - **Useful when:** always: header warning, alert suffix "(delayed feed)", and disabling cross-symbol realtime logic.
 - **Fails when:** the chart is in Bar Replay (realtime semantics differ; must be tested).
 - **Validation experiment:** VX-02-3 (§8).
@@ -472,7 +485,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 ## 4. Interactions and redundancy
 
 1. **One estimated-flow family.** Bar-sign delta, close-location delta, BVC delta, intrabar tick-rule delta, proxy CVD, proxy imbalance, footprint delta and VPIN all derive from intrabar price changes and volume. They are one feature family with one toggle and one displayed estimator (the intrabar tick rule, §3.8). They are never summed or used as confirmations of each other.
-2. **Estimated flow vs price momentum.** Candle-based delta proxies have partial correlation 0.06-0.26 with the reference once the bar's own return is controlled [E10-Q4]: they are mostly the return. If ever admitted to a score, they would double-count the Trend Engine's momentum and the close-location features. Default: zero weight.
+2. **Estimated flow vs price momentum.** Candle-based delta proxies (bar sign, close location) have partial correlation −0.07 to 0.22 with the reference once the bar's own return is controlled, and add ΔR² −0.020 to +0.018 over any function of the return [E10-Q4, E10-F2; R10 corrected from 0.06-0.26]: they are mostly the return. Against true BTC flow, even 1-minute-intrabar proxies add ΔR² ≤ 0.009 [E10-F2]. If ever admitted to a score, they would double-count the Trend Engine's momentum and the close-location features. Default: zero weight.
 3. **Absorption vs the REJECT class.** 68.6% of rejected sweeps already carry "delta into the pool" [study: orderflow_micro B3]. An absorption label adds almost nothing beyond the sweep class in M06.
 4. **Post-sweep burst vs volatility state.** The burst factor (§3.15) multiplies σ on top of the regime and session volatility clocks; it must not be added as a separate "volatility expansion" vote in M16.
 5. **Spread estimators vs ATR.** OHLC spread estimators track volatility; adopting them would count ATR twice. Spread is a user input.
@@ -486,7 +499,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 | Item | Source | Assumption / handling |
 |---|---|---|
 | OHLCV, time | chart | L1; volume quality checked in `08` §3.1 |
-| Intrabars | `request.security_lower_tf` | 100K intrabars on non-professional plans (≈ 69 days of 1-minute 24h data); older chart bars get `na` for intrabar features and must say so |
+| Intrabars | `request.security_lower_tf` | 100K intrabars on non-professional plans (≈ 69 days of 1-minute 24h data) when `calc_bars_count` is set; the documented default is the chart-bar count (5K-40K) [R10]; older chart bars get `na` for intrabar features and must say so |
 | Tick size, point value | `syminfo.mintick`, `syminfo.pointvalue` | continuous back-adjusted futures may sit off-grid |
 | Spread, slippage, fees | user inputs | unknown → "incomplete" labels |
 | Session clock | Session Engine (exchange time zone, DST-aware) | roll windows configurable |
@@ -530,7 +543,7 @@ Red-team rule: a grep of the source for the forbidden wording must return only c
 - **Equities and ETFs:** fragmented venues and off-exchange trading; what TradingView reports as volume for a US stock (consolidated or not, extended hours or not) was not verified in this session [unverified]. Opening and closing auctions concentrate volume in single prints.
 - **Crypto spot and perpetuals:** volume and taker flow are venue-specific (`08` §3.18); perpetual funding and liquidations create forced flow; OI misquotation [study-verified]; 24/7 sessions, so "session" anchors are conventions (UTC day).
 - **Session and DST:** the burst factor and any session-anchored CVD must use exchange-time sessions; DST shifts move UTC-clocked features by an hour twice a year (US and UK switch on different dates, e.g. 2026-03-08 vs 2026-03-29).
-- **Pine-specific:** intrabar features are provisional on realtime bars; they must not feed confirmed alerts until `barstate.isconfirmed`; `request.security_lower_tf` returns empty arrays on bars without data; a user function with `var` inside a lower-TF request needs a compile and parity check.
+- **Pine-specific:** intrabar features are provisional on realtime bars; they must not feed confirmed alerts until `barstate.isconfirmed`; `request.security_lower_tf` returns empty arrays on bars without data; a user function with `var` inside a lower-TF request needs a compile and parity check; without an explicit `calc_bars_count` the intrabar history may be only the chart-bar count [R10; docs mirrors disagree on the default].
 - **Failure modes to red-team:** proxy delta on FX tick volume; proxy delta on bars older than the intrabar budget; delayed feed with cross-symbol requests; a label that implies order-book knowledge; the footprint call locking out lower plans.
 
 ---
@@ -545,7 +558,7 @@ Red-team rule: a grep of the source for the forbidden wording must return only c
 | 4 | Spread, slippage and fee as user inputs; "incomplete" when unknown; roll-window spread-risk flag | INCLUDE-CORE | M22 |
 | 5 | Execution convention: market entry at next open + costs; stop exits with gap-through; limit fills only on trade-through; implementation-shortfall accounting from the signal close | INCLUDE-CORE | M22 (and E12) |
 | 6 | Post-sweep volatility factor applied to model and baseline alike | INCLUDE-CORE | M09 → M17, M20, M21 |
-| 7 | Estimated buy-sell pressure (intrabar tick rule on 1-minute bars) with proxy CVD, opt-in, display and ledger only | INCLUDE-OPTIONAL | M10, M21, M25 |
+| 7 | Estimated buy-sell pressure (intrabar tick rule on 1-minute bars) with proxy CVD, opt-in, display and ledger only; labelled a re-expression of the price path (no better than the candle against true flow, E10-F2) [R10] | INCLUDE-OPTIONAL | M10, M21, M25 |
 | 8 | Size-aware square-root impact note when the user enters a size | INCLUDE-OPTIONAL | M22 |
 | 9 | Delta context at sweeps as a neutral tooltip with this chart's base rate; ledger cell | RESEARCH-ONLY | M06, M21 |
 | 10 | Market internals as ledger cells (US index futures only) | RESEARCH-ONLY | M14, M21 |
@@ -558,13 +571,13 @@ Red-team rule: a grep of the source for the forbidden wording must return only c
 
 Pre-registration rules for every experiment: hypotheses and pass criteria frozen before outcomes; out-of-sample decision block; block bootstrap by session (intraday) or ISO week (hourly); Holm within the primary family.
 
-- **VX-02-1 Proxy delta vs true aggressor flow with 1-minute intrabars.** Data: Binance public 1-minute klines (they carry taker-buy volume) for BTCUSDT and ETHUSDT, 2023-2025. Hypothesis: the intrabar tick rule on 1-minute bars agrees with the true 1h delta sign ≥ 75% (vs 66% for the 1h bar sign). Metric: sign agreement, Pearson r, partial r given return. Baseline: 1h bar sign. Pass: agreement ≥ 75% and partial r ≥ 0.3 on the second half. If it fails, the optional block is relabelled "candle-direction volume" and kept off by default.
+- **VX-02-1 Proxy delta vs true aggressor flow with 1-minute intrabars.** Data: Binance public 1-minute klines (they carry taker-buy volume) for BTCUSDT and ETHUSDT, 2023-2025. Hypothesis: the intrabar tick rule on 1-minute bars agrees with the true 1h delta sign ≥ 75% (vs 66% for the 1h bar sign). Metric: sign agreement, Pearson r, partial r given return. Baseline: 1h bar sign. Pass: agreement ≥ 75% and partial r ≥ 0.3 on the second half. If it fails, the optional block is relabelled "candle-direction volume" and kept off by default. **[R10] Status:** the cross-venue version (Bitstamp 1-minute path, Binance truth, E10-F2) gave 61.9% at 1h, below the 66.0% hourly-candle baseline; it fails this rule. The same-venue run is blocked (data.binance.vision and api.binance.com return 403 through the proxy) and stays open.
 - **VX-02-2 OHLC spread estimators vs true spread.** Data: crypto best bid/ask snapshots (bookTicker) or a TradingView 1T logger (DN-2). Hypothesis: Spearman ρ(Ŝ, true spread) ≥ 0.5 after partialling out |return| and range. Pass otherwise EXCLUDE stands.
 - **VX-02-3 Delayed-feed detector.**
   - Synthetic: replay a realtime feed shifted by 0, 1, 10 and 15 minutes.
-  - Live: a CME symbol without a subscription vs with one, on 1m, 5m, 15m, 1H and 4H charts.
+  - Live: a CME symbol without a subscription vs with one, on 1m, 5m, 15m, 1H and 4H charts, and [R10] on D and W charts across the post-close window (settlement or corrected prints after `time_close`) and the first ticks after the daily halt.
   - Pass:
-    - zero false positives on live feeds over 5 sessions, including an illiquid symbol;
+    - zero false positives on live feeds over 5 sessions, including an illiquid symbol and the D/W post-close window [R10];
     - with the latched base test, detection within one chart bar on every TF (on TF > delay, at the first post-boundary window);
     - with the 1-minute variant, detection within 3 realtime updates;
     - documented behaviour in Bar Replay.
@@ -581,10 +594,78 @@ Pre-registration rules for every experiment: hypotheses and pass criteria frozen
 
 **Opened in this session**
 - Pine v6 docs mirror (`scratchpad/docsrc/jabez4jc_pinescriptv6/`): `reference/request.md` 150-170 (`request.footprint`); `reference/footprint.md`; `reference/volume_row.md`; `concepts/other_timeframes_and_data.md` 1024-1060 (`request.security_lower_tf`), 2617-2642 and 2778-2790 (footprint, "categorizes volume ... based on intrabar price action"); `writing_scripts/limitations.md` 209-221, 261-271 (request limits, intrabars); `reference/bar_variables.md` (`ask`, `bid`: "available only on the '1T' timeframe"); `release_notes.md` (February 2025 bid/ask; March 2023 seconds timeframes in `request.security_lower_tf`); `reference/syminfo.md` 837-847 (`volumetype`); `reference/time.md` (`timenow`).
-- Paper index (abstracts; all re-opened in the resumed pass on 2026-11-29): Tóth et al. (2011) arXiv 1105.1694; Bouchaud, Farmer & Lillo (2008) arXiv 0809.0822; Sato & Kanazawa, arXiv 2411.13965; Maitrier, Loeper, Kanazawa & Bouchaud, arXiv 2502.16246; Maitrier & Bouchaud, arXiv 2506.07711; Muhle-Karbe, Ouazzani Chahdi, Rosenbaum & Szymanski, arXiv 2601.23172; Cont, Kukanov & Stoikov, arXiv 1011.6402; Takahashi (2025) arXiv 2508.06788; Qin & Yang (2026) arXiv 2606.04217; Dubach (2026) arXiv 2610.06412 and arXiv 2604.24366; Będowska-Sójka & Echaust (2020) Entropy 22(7):783, PMC7517344; Brouty, Garcin & Roccaro (2024) arXiv 2407.17401; Gould & Bonart (2015) arXiv 1512.03492; Lehalle & Mounjid (2016) arXiv 1610.00261; Bonart & Gould (2015) arXiv 1511.04116; Huang, Pulido, Rosenbaum, Saliba & Sfendourakis (2019) arXiv 1902.10743. (The first pass also listed Aldridge 2026, arXiv 2607.01377, as context. It is not used in the text and was not re-opened, so it has been removed.)
+- Paper index (abstracts; all re-opened in the resumed pass on 2026-11-29): Tóth et al. (2011) arXiv 1105.1694; Bouchaud, Farmer & Lillo (2008) arXiv 0809.0822; Sato & Kanazawa, arXiv 2411.13965; Maitrier, Loeper, Kanazawa & Bouchaud, arXiv 2502.16246; Maitrier & Bouchaud, arXiv 2506.07711; Muhle-Karbe, Ouazzani Chahdi, Rosenbaum & Szymanski, arXiv 2601.23172; Cont, Kukanov & Stoikov, arXiv 1011.6402; Takahashi (2025) arXiv 2508.06788; Qin & Yang (2026) arXiv 2606.04217; Dubach (2026) arXiv 2610.06412 and arXiv 2604.24366; Będowska-Sójka & Echaust (2020) Entropy 22(7):783, PMC7517344; Brouty, Garcin & Roccaro (2024) arXiv 2407.17401; Gould & Bonart (2015) arXiv 1512.03492; Lehalle & Mounjid (2016) arXiv 1610.00261; Bonart & Gould (2015) arXiv 1511.04116; Huang, Pulido, Rosenbaum, Saliba & Sfendourakis (2019) arXiv 1902.10743. (The first pass also listed Aldridge 2026, arXiv 2607.01377, as context. It is not used in the text and was not re-opened, so it has been removed.) [R10: Maitrier & Bouchaud, arXiv 2506.07711, is listed here but not cited in the text.]
+- **Re-opened by R10 (2026-11-30, paper index):** Dubach arXiv 2604.24366 and 2610.06412; Qin & Yang 2606.04217; Sato & Kanazawa 2411.13965; Maitrier et al. 2502.16246; Muhle-Karbe et al. 2601.23172; Gould & Bonart 1512.03492; Takahashi 2508.06788; Lehalle & Mounjid 1610.00261; Będowska-Sójka & Echaust PMC7517344. Each abstract supports the claim made here, with the wording changes listed in the R10 section.
+- **R10 docs checks:** `reference/request.md` 148-170, 289-312 (`calc_bars_count` default "the same as the number of chart bars available"); `writing_scripts/limitations.md` 261-271, 412-420 (chart-bar counts by plan); `reference/bar_variables.md` (`ask`/`bid`); `reference/time.md` 81-87, 127-137 (`time_close`, `timenow`); `concepts/other_timeframes_and_data.md` 2617-2645; the older mirror `mmmy_pine-script-doc-v6/pine-script-reference/Functions.md` 10018 (default 100,000).
+- **E10 sections E-F (2026-11-30):** `out/e2_delta_truth.txt` (Q4b, Q4c), `out/e1_holm9.txt`.
 - Docs added in the resumed pass: `release_notes.md` 311-371 (January 2026 footprint release) and 590-599 (February 2025 `bid`/`ask`); `concepts/other_timeframes_and_data.md` 2617-2645 (footprint plan restriction and runtime error); `reference/bar_variables.md` 7-16, 42-48 (`ask`/`bid` update "only on new ticks").
 - E10 experiment (this session): `apex/research/experiments/E10_volume_vwap.md` sections B-D; `apex/validation/python/experiments/E10_volume_vwap/out/q4_delta_proxies.txt`, `q5_volume_quality.txt`, `q1_volume_events.txt`.
 
 **Verified by a study report** (`brief/study/`): orderflow_micro.final.md (Osler 2003/2005/2000; Kavajecz & Odders-White 2004; Farmer et al. 2004; Chakrabarty, Pascual & Shkilko 2015; Easley, López de Prado & O'Hara 2016; Zotikov & Antonov 2019; Kitron & Wengrowicz 2026; Kim & Hansen 2026; Garcia Seuma 2026; Chitra 2025; Cheng et al. 2021; Giagkiozis & Said 2023; FCA FX final notices 2014-15); x1_internals.md (Chordia, Roll & Subrahmanyam 2002/2005; Patzelt & Bouchaud 2017; TradingView CME delay statement); academic_sr.final.md; amt_profile.final.md; wyckoff_sd.final.md; asset_specific.final.md; quant_regime.final.md (Kurth et al. 2026); pine_eng.final.md.
 
 **Cited from the literature, not opened by anyone in the project [unverified]:** Kyle (1985) Econometrica 53(6) 1315-1335; Glosten & Milgrom (1985) JFE 14(1) 71-100; Lee & Ready (1991) J. Finance 46(2) 733-746; Roll (1984) J. Finance 39(4) 1127-1139; Corwin & Schultz (2012) J. Finance 67(2) 719-760; Abdi & Ranaldo (2017) RFS 30(12); Amihud (2002) J. Financial Markets 5(1) 31-56; Almgren & Chriss (2000) J. Risk 3(2); Easley, López de Prado & O'Hara (2012) RFS 25(5); Andersen & Bondarenko (2014) J. Financial Markets; CME Globex matching-algorithm documentation (host unreachable).
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team (did not write this document). Date: 2026-11-30. Scripts and outputs: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_ms02_08_tools/` (`r10_checks.py` → `out_r10_checks.txt`, SHA-256 5caa7456…; `rerun_x2.py`, `rerun_e6.py`). All R10 numbers are descriptive and exploratory, not pre-registered.
+
+**What was checked**
+- **Format.** A script check confirms that all 19 features carry all 13 fields (the 10 spec Phase-3 fields plus classification, existing evidence and recommendation). Spec §7 and ∞ §3.1-3.4 items are all covered; two were thin and were added (temporary vs permanent impact and execution speed in §3.6; bid/ask volume and delta imbalance in §3.13).
+- **Study numbers** re-read against the reports: orderflow_micro §1.4 (×2.2 vs ×20), L1-L3 (14.4% / 7.4% / 9.3%, 0.46 days), L16-L17, L26 (icebergs), B3 (68.6%, +4.7 ± 2.2, n 305), B9 (+0.7 ± 0.8, n 10,792), B10 (×1.15-1.23 / 1.08-1.15 / 1.04-1.10; daily 0.96-0.99), B11, D1, OF-6 formula; x1_internals (585 s / 930 s, t +14.3 → −0.4, −3.2 pp [−13.7, +7.8], +6.2 pp, CRS 30/10/5 min); asset_specific C4 and §1.1; academic_sr S4; wyckoff_sd §2.6; quant_regime (Kurth et al.). All match, except the two wording issues listed below.
+- **E10 numbers** re-read against `out/q4_delta_proxies.txt` and `out/e2_delta_truth.txt`. Four ranges in §3.8 were wrong (below).
+- **Paper-index sources:** ten abstracts re-opened (listed in §9). All support their claims; Gould & Bonart was overstated.
+- **Docs:** `request.footprint` (plan limit, one call, runtime error, "based on intrabar price action"), `bid`/`ask` (1T only, updated on trades), `timenow`, `time_close`, `syminfo.current_contract` (`simple string`), and the intrabar limits all match the mirror. The `calc_bars_count` default was missing (below).
+- **Maths, recomputed:**
+  - Φ ≈ 1/(1 + e^(−1.702x)) has max abs error 0.0095 (at x = −0.57), so "≈ 0.01" is right.
+  - Delayed-feed detector: simulated real time with d = 600 s reproduces (d − 90 s)/tf exactly (15m 56.7%, 1H 14.2%, 4H 3.5%, D 0.6%). The first-pass margin is 0% from 15m up, and a live feed gives 0% on every TF. The author's corrected derivation is right.
+  - Square-root impact recomputed on local ES and NQ data (below).
+  - IS, round-trip cost and the Corwin-Schultz, Abdi-Ranaldo and Roll formulas have consistent units and match their standard forms (the original papers stay unverified).
+
+**Changes made (each marked [R10] in the text)**
+1. **§3.8, §2, §3.9, §4, §7: candle-proxy ranges corrected.**
+   - Chart-bar sign agreement: 58-74% → **52-74%** (thin M6B/MET included).
+   - M6B 1-minute-intrabar agreement: "82-88%" → **79-88%** (1h BVC 78.6%).
+   - Candle partial r: "0.06-0.26" → **−0.07 to 0.22** for bar sign and close location, and −0.02 to 0.57 for chart-bar BVC.
+   - Pearson r 0.44-0.55 is 6E 5m only; across all six series it is 0.34-0.64.
+   - E10 corrected its own B4 the same way on 2026-11-30.
+2. **§3.8 absorbs E10-F2 (run after this document was written).** Against true BTC aggressor flow, 1-minute intrabar proxies do **not** beat the hourly candle. The recommended volume-weighted tick rule scores 61.9% vs 66.0% for the candle, and ΔR² over the bar's own return is ≤ 0.009. The draft said "untested" and described the tick rule as the best measured proxy.
+   - The estimator stays INCLUDE-OPTIONAL as a labelled display, but its rationale is rewritten: tick rule vs BVC is a labelling choice, not an accuracy ranking.
+   - VX-02-1 status updated: the cross-venue version fails, and the same-venue version is blocked.
+3. **§3.6: square-root impact.**
+   - Units fixed: I = Y·σ_D·P·√(Q/V̄_D) in price units.
+   - Request fixed: the draft's `volume[1]` gave yesterday's volume, not a 20-session median.
+   - The claim "for retail sizes in index futures the result is far below one tick and dominated by the half-spread" was **false for NQ**. With Y = 0.5 the formula gives 0.82 ticks at 1 lot and 2.6 ticks at 10 lots on NQ (2025-12 data), vs 0.12 / 0.37 ticks on ES (2026-04). The text now gives the numbers and requires a comparison with the user's spread instead of "negligible".
+   - Extrapolation to Q/V ≈ 10⁻⁶ is marked unverified.
+4. **§3.6:** temporary vs permanent impact and the speed-risk trade-off were added (∞ §3.3). Units and the zero-volume case were added to the Amihud formula.
+5. **§3.10: wrong statistical claim fixed.** "Proxy-CVD correlation with the true path decays with the number of bars" does not hold. With independent errors the correlation of sums equals the per-bar correlation; what grows is the absolute tracking error.
+   - Measured on BTC 1h with true delta: per-bar r 0.40; cumulative r 0.58 at 4 h and 0.44 at 24 h; cumulative sign agreement 66% → 60-61%.
+6. **§1 ladder, §3.8, §5, §6: `calc_bars_count`.**
+   - The newer docs mirror says a request's default history equals the chart-bar count (5K-40K by plan), not the 100K intrabar cap. The older mirror says 100,000.
+   - The "≈ 69 days of 1-minute data" holds only if `calc_bars_count` is passed. The Pine sketch now passes it.
+7. **§3.8 sketch:** zero-variance guard for BVC z, `na` when Σ V = 0, and the σ window wording ("including j").
+8. **§3.16: delayed feed.**
+   - Added persistence (≥ 3 realtime updates) before latching, because the latch makes any single false positive permanent (post-close settlement or late prints on D/W charts).
+   - The Bar Replay behaviour is marked unverified.
+   - VX-02-3 extended to D/W charts and the post-close window.
+   - The simulation result was added.
+9. **§3.1, wording and scope.**
+   - Gould & Bonart: "much better" → "considerable vs moderate improvement" (their abstract).
+   - Kurth et al. concerns daily 5-50-day trend signals, not "short-term" trading.
+   - Cost formula: fee term added, consistent with §3.7.
+   - `na` guards: ATR warm-up and a non-positive tick.
+10. **§2:** the footprint row had a blank evidence grade; it is now filled.
+11. **§9:** an unused source is flagged (Maitrier & Bouchaud 2506.07711), and the R10 re-opened sources, docs lines and E10 E-F outputs are listed.
+
+**Classification check.** The E/A/D/C labels are appropriate. No "institutional", "smart money" or probability wording was found outside the forbidden-wording list and quotations. The only "probability" mentions are the defined ones (fill probability in Lehalle & Mounjid, pBase as a calibrated ledger quantity owned elsewhere).
+
+**Residual concerns (not fixed here)**
+- **`calc_bars_count` default:** the two docs mirrors disagree. Phase 5 must test which default the platform uses; until then, always pass it explicitly.
+- **Delayed-feed detector:** whether TradingView delivers post-close updates more than 90 s after `time_close` on live D/W futures charts is unknown. The persistence rule is a design guard, not a validated fix. Bar Replay semantics are unverified.
+- **Delta truth test:** the only test against true aggressor flow is cross-venue (Bitstamp path vs Binance truth). A same-venue test may still show a gain from 1-minute intrabars. Until it runs, the estimator must not be described as closer to order flow than a candle.
+- **Impact note:** Y = 0.5 and the law's validity at one-lot sizes are unverified. The ES/NQ numbers depend on the σ and volume windows chosen (last 40-60 sessions).
+- **Unverified:** Kyle, Glosten-Milgrom, Lee-Ready, Roll, Corwin-Schultz, Abdi-Ranaldo, Amihud, Almgren-Chriss and Easley et al. 2012 remain unopened. The formulas match the standard forms R10 knows, but no one in the project opened the originals.
+- **E10 G1 sketch (outside this file):** it tests `syminfo.type == "cfd"`, but "cfd" is not a documented `syminfo.type` value [docs: reference/syminfo.md 831]. See `08` R10 review.
+
+**Verdict:** pass with fixes. The document's central conclusions hold: no order-book data, labelled proxies only, zero weight, the post-sweep volatility factor, and the execution conventions. The factual errors were in ranges and in one impact claim, and the E10 extension had made two passages stale. All are corrected in place.

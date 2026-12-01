@@ -125,21 +125,21 @@ var array<float> b1 = array.new<float>()
 var array<float> b2 = array.new<float>()
 var array<float> b3 = array.new<float>()
 var array<float> b4 = array.new<float>()
-var array<float> by = array.new<float>()
+var array<float> bl = array.new<float>()
 if not na(f1H) and not na(f2H) and not na(f3H) and not na(f4H) and not na(cH)
     b1.push(f1H)
     b2.push(f2H)
     b3.push(f3H)
     b4.push(f4H)
-    by.push(close > cH ? 1.0 : 0.0)
-    if by.size() > B
+    bl.push(close > cH ? 1.0 : 0.0)
+    if bl.size() > B
         b1.shift()
         b2.shift()
         b3.shift()
         b4.shift()
-        by.shift()
+        bl.shift()
 float p = na
-int nb = by.size()
+int nb = bl.size()
 if not na(f1) and not na(f2) and not na(f3) and not na(f4) and nb >= K and nb > 0
     dist = array.new<float>(nb, 0.0)
     for i = 0 to nb - 1
@@ -151,7 +151,7 @@ if not na(f1) and not na(f2) and not na(f3) and not na(f4) and nb >= K and nb > 
     idx = dist.sort_indices(order.ascending)
     float s = 0.0
     for j = 0 to K - 1
-        s += by.get(idx.get(j))
+        s += bl.get(idx.get(j))
     p := (s + 1.0) / (K + 2.0)
 plot(p, "p_knn")
 """

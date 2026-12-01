@@ -59,9 +59,10 @@ def catalogue(man):
         keys = [item] + (["small timeframe"] if item.startswith("extremely small") else [])
         ids = [sc["id"].split("_")[0] for sc in man["scenarios"] if any(k in x for x in sc["spec"] for k in keys)]
         print(f"| {item} | {', '.join(ids) if ids else 'NONE'} |")
-    print("\n## Purposes")
+    print("\n## Purposes and expected behaviour")
     for sc in man["scenarios"]:
-        print(f"- **{sc['id']}**: {sc['purpose']}")
+        exp = "; ".join(sc.get("expect") or [])
+        print(f"- **{sc['id']}**: {sc['purpose']}" + (f" *Expected:* {exp}." if exp else ""))
 
 
 def load_res(rdir, sid):
@@ -200,6 +201,140 @@ def extra(man, rdir, summ, a):
         print("Identical results: " + "; ".join(f"{k}: {v[1]}/{v[0]} scenarios" for k, v in cnt.items()))
 
 
+def msg_kind(m):
+    """'DOL Engine ▸ new target: BSL @ 1.0 · ...' -> 'new target'; alertcondition templates -> their title."""
+    m = re.sub(r"^DOL Engine ▸ ", "", m or "")
+    return re.split(r"[:·]", m)[0].strip()
+
+
+def expectations(man, rdir):
+    """Scenario-specific '[inspect]' expectations (manifest field 'expect') measured on the baseline. Exploratory."""
+    data = os.path.join(HERE, "out")
+    scs = {s["id"]: s for s in man["scenarios"]}
+
+    def get(prefix):
+        sid = next((k for k in scs if k.startswith(prefix)), None)
+        r = load_res(rdir, sid) if sid else None
+        c = json.load(open(os.path.join(data, scs[sid]["files"]["json"]))) if r else None
+        return sid, scs.get(sid), r, c
+
+    def alerts(r, lo=0, hi=10 ** 9, typ="alert"):
+        return [a for a in r["full"]["alerts"] if a["type"] == typ and lo <= a["bar"] < hi]
+
+    def kinds(al):
+        k = defaultdict(int)
+        for a in al:
+            k[msg_kind(a["message"])] += 1
+        return dict(k)
+
+    print("\n## Scenario-specific expectations measured on the baseline (exploratory; manifest field 'expect')")
+    sid, sc, r, c = get("S02")
+    if r:
+        P = r["full"]["plots"]
+        al = alerts(r, 610, 1000)
+        ids = [P["_p id"][i] for i in range(610, 1000)]
+        print(f"- {sid} flat block (bars 610-999, O=H=L=C): alert() events {len(al)} {kinds(al)}; target-id changes "
+              f"{sum(1 for x, y in zip(ids, ids[1:]) if x != y)}; bars with a target {sum(1 for x in ids if x is not None)}/390; "
+              f"_p atr at bar 999 {P['_p atr'][999]}; alerts on bars 1000-1009 {kinds(alerts(r, 1000, 1010))}")
+    sid, sc, r, c = get("S42")
+    if r:
+        P = r["full"]["plots"]
+        pool = [x for x in P["_p pool"] if x is not None]
+        ev = sc["events"]
+        tids = {lvl: sorted({P["_p id"][i] for i in range(len(c)) if P["DOL Price"][i] is not None and abs(P["DOL Price"][i] - lvl) < 1e-9}) for lvl in (101.0, 100.0)}
+        nt = [a for a in alerts(r) if "new target" in a["message"]]
+        at = defaultdict(int)
+        for a in nt:
+            m = LEVEL_RE.match(re.sub(r"^DOL Engine ▸ ", "", a["message"]))
+            if m:
+                at[m.group("px")] += 1
+        print(f"- {sid} ({len(ev['pivot_high_bars'])} equal highs at 101.00, {len(ev['pivot_low_bars'])} equal lows at 100.00): "
+              f"pool size max {max(pool)}, final {pool[-1]}; distinct target ids whose price is exactly 101.00: {len(tids[101.0])}, "
+              f"100.00: {len(tids[100.0])}; 'new target' alerts {len(nt)}, the 6 most frequent prices {sorted(at.items(), key=lambda kv: -kv[1])[:6]}")
+    sid, sc, r, c = get("S43")
+    if r:
+        P = r["full"]["plots"]
+        ev = sc["events"]
+        acc = ev["acceptance_bar"][0]
+        L = ev["level"][0]
+        hi_sw = max(c[b]["high"] for b in ev["sweep_bars"])       # the sweep wicks print at L + 1..4 ticks
+        band = lambda x: x is not None and L - 1e-9 <= x <= hi_sw + 1e-9
+        sw = [a for a in alerts(r, 0, acc + 1) if "swept" in a["message"]]
+        swb = sorted({a["bar"] for a in sw})
+        pxs = [LEVEL_RE.match(re.sub(r"^DOL Engine ▸ ", "", a["message"])) for a in sw]
+        in_band = sum(1 for m in pxs if m and band(float(m.group("px").replace(",", ""))))
+        tgt = [i for i in range(len(c)) if band(P["DOL Price"][i])]
+        segs = sorted({P["_p id"][i] for i in tgt})
+        after = [i for i in tgt if i > acc]
+        print(f"- {sid} (12 sweeps of {L:.2f}, wick highs up to {hi_sw:.2f}, on bars {ev['sweep_bars']}; acceptance bar {acc}): "
+              f"'target swept' alerts before acceptance {len(sw)} on {len(swb)} bars, of which on a sweep bar {sum(1 for b in swb if b in ev['sweep_bars'])} "
+              f"and naming a price in [{L:.2f}, {hi_sw:.2f}] {in_band}; bars whose active target lies in that band {len(tgt)} "
+              f"({len(segs)} target objects; after acceptance {len(after)}); _p liveSweep on the sweep bars {[P['_p liveSweep'][b] for b in ev['sweep_bars']]}")
+    for pre in ("S23", "S24", "S26"):
+        sid, sc, r, c = get(pre)
+        if not r:
+            continue
+        P = r["full"]["plots"]
+        A = atr14(c)
+        rows = []
+        for rb in sc["events"]["roll_bars"]:
+            k = kinds(alerts(r, rb, rb + 3))
+            d = [round(abs(P["DOL Price"][i] - c[i]["close"]) / A[i], 1) if P["DOL Price"][i] is not None else None for i in range(rb, min(rb + 6, len(c)))]
+            rows.append(f"roll bar {rb}: alerts on bars {rb}-{rb + 2} {k}; target distance/ATR14 on bars {rb}..{rb + 5} {d}")
+        print(f"- {sid}: " + "; ".join(rows))
+    sid, sc, r, c = get("S25")
+    if r:
+        P = r["full"]["plots"]
+        bad = sc["events"]["interleaved_bars"]
+        ids = P["_p id"]
+        seg_first = {}
+        for i, x in enumerate(ids):
+            if x is not None and (i == 0 or ids[i - 1] != x):
+                seg_first.setdefault((x, P["DOL Price"][i]), i)
+        fake_segs = []
+        for (tid, px), f in seg_first.items():
+            src = [b for b in bad if f - 50 <= b <= f and px is not None and (abs(px - c[b]["high"]) < 1e-9 or abs(px - c[b]["low"]) < 1e-9)]
+            if src:
+                fake_segs.append((tid, px, f, src[-1]))
+        fset = {(t, p) for t, p, _, _ in fake_segs}
+        fbars = sum(1 for i in range(len(c)) if (ids[i], P["DOL Price"][i]) in fset)
+        ntb = sum(1 for x in P["DOL Price"] if x is not None)
+        sw = [a for a in alerts(r) if a["bar"] in set(bad) and "swept" in a["message"]]
+        print(f"- {sid} ({len(bad)} interleaved back-month prints): target objects whose price equals the high/low of such a print made "
+              f"0-50 bars before the target first appears: {len(fake_segs)} of {len(seg_first)} target objects, active on {fbars} of {ntb} target bars; "
+              f"examples (id, price, first bar, print bar) {fake_segs[:3]}; 'target swept' alerts on the print bars {len(sw)}")
+    for pre in ("S39", "S40", "S41", "S45", "S38"):
+        sid, sc, r, c = get(pre)
+        if r:
+            print(f"- {sid} (chart {sc['tf']}): series requested {r['full'].get('provider_requests')}; missing timeframes {r['full'].get('missing_tfs')}")
+    for pre in ("S19", "S20", "S21"):
+        sid, sc, r, c = get(pre)
+        if r:
+            P = r["full"]["plots"]
+            allna = [k for k, v in P.items() if all(x is None for x in v)]
+            first = {k: next((i for i, x in enumerate(v) if x is not None), None) for k, v in P.items() if k in ("DOL Price", "_p atr", "Ledger Hit %", "Draw Direction D")}
+            print(f"- {sid}: plots na on every bar {allna}; first defined bar {first}; alert() events {kinds(alerts(r))}")
+    sid, sc, r, c = get("S06")
+    if r:
+        ev = sc["events"]
+        parts = []
+        for k in ("wick_up", "wick_dn", "close_through", "bad_print", "v_reversal"):
+            for b in ev[k]:
+                parts.append(f"{k} {b}: {kinds(alerts(r, b, b + 1))}")
+        print(f"- {sid} alerts on the event bars: " + "; ".join(parts))
+    for pre in ("S08", "S12"):
+        sid, sc, r, c = get(pre)
+        if r:
+            P = r["full"]["plots"]
+            d = [x for x in P["Draw Direction D"] if x is not None]
+            flips = kinds([a for a in alerts(r) if "flipped" in a["message"]])
+            ann = sum(1 for x in P["_p annNow"] if x == 1)
+            sides = [x for x in P["_p side"] if x is not None]
+            print(f"- {sid}: Draw Direction D mean {sum(d) / len(d):+.3f}, share > 0 {sum(1 for x in d if x > 0) / len(d):.1%}, share == 0 "
+                  f"{sum(1 for x in d if x == 0) / len(d):.1%}; draw-flip alerts {flips}; new-target announcements {ann} on {len(c)} bars; "
+                  f"buy-side target share {sum(1 for x in sides if x == 1) / max(1, len(sides)):.1%}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="baseline_v2")
@@ -301,6 +436,7 @@ def main():
         pf = chk.get("C9_perf", {})
         print(f"| {sid} | {next(s['n_bars'] for s in man['scenarios'] if s['id'] == sid)} | {c2.get('target_coverage_after_warmup', '')} | {pf.get('ms', '')} | {pf.get('bars_per_s', '')} | {pf.get('drawings', '')} |")
     extra(man, rdir, summ, a)
+    expectations(man, rdir)
 
 
 if __name__ == "__main__":

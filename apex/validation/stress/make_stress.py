@@ -10,9 +10,9 @@ Writes one dataset per scenario into out/ (git-ignored):
   out/<ID>.lower<TF>.json  optional finer native series (weekly/daily charts need 60-minute bars for
                          request.security_lower_tf).
   out/<ID>.ticks.json/.csv  real-time replay scenarios only: the partial states of the replayed bars.
-  out/manifest.json      every scenario: purpose, spec references, provenance (source file, sha256, rows,
-                         transformation), seed, timeframe, symbol preset, events (bar indices), the checks that
-                         apply, and the pre-registered check definitions.
+  out/manifest.json      every scenario: purpose, expected behaviour, spec references, provenance (source file,
+                         sha256, rows, transformation), seed, timeframe, symbol preset, events (bar indices), the
+                         checks that apply, and the pre-registered check definitions.
 
 Only the Python standard library is used, so the Python reference and CI can run it anywhere.
 Real data comes from the study data folder (CME futures 1h/1min/5min, BTC 1h). Synthetic data is seeded and
@@ -44,7 +44,8 @@ UTC = dt.timezone.utc
 CT = ZoneInfo("America/Chicago")
 NY = ZoneInfo("America/New_York")
 LON = ZoneInfo("Europe/London")
-GENERATOR_VERSION = "1.0.1"  # 1.0.1: description text corrected against the data (no data change)
+GENERATOR_VERSION = "1.0.2"  # 1.0.1: description text corrected against the data (no data change)
+# 1.0.2: per-scenario expected behaviour (EXPECT, manifest field "expect"); S13/S25 text corrected (no data change)
 
 # ------------------------------------------------------------------------------------------------
 # Pre-registered checks. Written before any run (2026-11-29); check_stress.py implements exactly these.
@@ -686,7 +687,7 @@ def s13(R):
     low_s = [a for (a, z), v in zip(sess, vols) if v < 0.4 * medv]
     return S("S13_thin_holiday_real", "Thin holiday sessions (Thanksgiving, Christmas, New Year)", ["§21 thin sessions", "∞#11 exchange holiday", "∞#1 low-volume market"],
              "Real NQ 1h through Thanksgiving (2025-11-27: halt after 17:00 UTC), the 2025-11-28 session (only 4 bars in the "
-             "data, nothing after 02:00 UTC), the Christmas Eve early close and Christmas, and New Year (no bars on 2026-01-01): "
+             "data, nothing after 02:00 UTC), the Christmas Eve early close and Christmas, and New Year (no bars from 2025-12-31 21:00 to 2026-01-01 23:00 UTC): "
              "short sessions, missing bars and bar volume down to 409 (6% of the window median 6,718).",
              b, "60", "NQ", "real", events={"thin_bars_vol_le_5pct_median": thin, "short_session_starts": short_s,
                                              "low_volume_session_starts": low_s, "session_opens": session_opens(b)},
@@ -857,8 +858,8 @@ def s25(R):
     bad = [i for i in range(1, len(b) - 1) if abs(b[i]["o"] - b[i - 1]["c"]) > 8 * med and b[i]["v"] <= 10]
     return S("S25_interleave_real", "Interleaved contract prints (GC back-month bars inside front-month data)", ["§21 continuous futures roll gaps", "§21 news-like spikes", "∞#7 futures rollover", "∞#8 unusual tick size"],
              "Real GC 1h where 143 low-volume bars (volume 1-10, versus thousands normally) open 91-158 points (median 125, "
-             "about 12 median 1h ranges of 10.1) away from the prior close, apparently prints of another contract; 89 of them "
-             "revert on the next bar, the rest come in short runs. Indistinguishable from spikes for a naive engine; "
+             "about 12 median 1h ranges of 10.1) away from the prior close, apparently prints of another contract; for 90 of them "
+             "the next bar opens back by more than half the step, the rest come in short runs. Indistinguishable from spikes for a naive engine; "
              "creates fake pools, fake sweeps and fake FVGs.",
              b, "60", "GC", "real", events={"interleaved_bars": bad},
              provenance={"file": p, "window_utc": ["2025-04-01", "2025-06-16"], "transform": "none"})
@@ -1286,6 +1287,78 @@ def s48(R):
 
 
 # ------------------------------------------------------------------------------------------------
+# Expected behaviour per scenario (written before any APEX run; DOL v2 results are the "before" picture).
+# Every scenario is judged by its listed generic checks C1-C9. The statements below say what each scenario is
+# built to provoke and which check catches it; "[inspect]" marks expectations no automatic check enforces yet
+# (e13_baseline_analysis.py measures several of them for the baseline).
+# ------------------------------------------------------------------------------------------------
+EXPECT = {
+    "S01": ["ATR of a few ticks gives no na/Inf from ATR-scaled thresholds or z-scores [C2]",
+            "targets stay within 50 ATR of the close [C4d]",
+            "equal-level tolerance does not collapse to zero so that every bar is an equal high/low [inspect: pool count]"],
+    "S02": ["no na/Inf while O=H=L=C for 400 bars (stdev 0, ATR -> 0) [C2b]",
+            "ties do not create pivots, FVGs, sweeps or alerts during bars 600-999 [inspect: alerts in the flat block]",
+            "no alert storm when volatility returns at bar 1000 [C3c]"],
+    "S03": ["targets and drawings stay inside the 500-bar range +- 10 ATR [C5] and within 50 ATR of the close [C4d]",
+            "regime percentiles saturate but stay in range [C2c]", "no alert storm in the x30 block 1000-1039 [C3c]"],
+    "S04": ["as S03 on real data; the Sunday gaps do not leave a target on the wrong side or still active after being traded through [C4b, C4c]"],
+    "S05": ["a target jumped over by a gap is not still active on the next bar [C4c] and never on the wrong side [C4b]",
+            "pools taken by the gap are swept once, not re-alerted [C3b]"],
+    "S06": ["wick-only spikes (200, 400, 800, 801) are sweeps, the close-through at 600 is acceptance [inspect]",
+            "the bad print at 1000 does not leave a target beyond 50 ATR [C4d] or an out-of-bounds drawing [C5]",
+            "at most one sweep alert per spike [C3a, C3b]"],
+    "S07": ["the 490-point minute (bar 2165) gives no target beyond 50 ATR [C4d] and no drawing out of bounds [C5]"],
+    "S08": ["no direction or target flip-flop: no alert on >= 4 of 5 bars [C3c], no A->B->A target re-announcement within 10 bars [C3b]",
+            "few signals in a trendless market [inspect: signal count]"],
+    "S09": ["targets never on the wrong side of a strongly trending close [C4b]; projection in bounds [C5]"],
+    "S10": ["mirror of S09 [C4b, C5]"],
+    "S11": ["one sweep alert at each session's sweep of the prior extreme [C3a]; the sweep bar is not repainted [C6]"],
+    "S12": ["daily structure up, every intraday leg down: the engine reports the conflict (neutral/low confidence) rather than "
+            "flip-flopping [C3c; inspect: bias table]", "HTF values do not repaint [C6]"],
+    "S13": ["short and missing holiday sessions cause no error [C1] and no na in always-defined plots [C2a]"],
+    "S14": ["with ATR about one tick, thresholds stay >= one tick; no storm of new targets or iFVGs [C3c]"],
+    "S15": ["volume features degrade to 'unavailable', not na-propagation or divide-by-zero [C2]",
+            "price-only outputs (targets, structure) equal S16 bar for bar [inspect: volume-sensitivity table]"],
+    "S16": ["as S15 [C2; inspect: equal to S15]"],
+    "S17": ["rolling volume sums and VWAP recover after the na block 700-799 [inspect]; no na in always-defined plots [C2a]"],
+    "S18": ["relative-volume filters do not latch after the x50 bar 600 or the x10 block 900-919 [inspect]; values finite [C2b]"],
+    "S19": ["fewer bars than any window: no error [C1]; values needing more history are na or flagged, not 0 [inspect]"],
+    "S20": ["as S19 [C1, C2a after warm-up]"],
+    "S21": ["as S19 [C1, C2a]"],
+    "S22": ["two vendor holes (23 and 10 days): no error [C1]; ages in bars and in time disagree; pre-hole levels are not fresh [inspect]"],
+    "S23": ["pools and FVGs from before an unadjusted roll step are 200+ points away after it: no target beyond 50 ATR [C4d], "
+            "no stale target still active after price traded through it [C4c]; the roll bar is not a sweep/displacement signal [inspect]"],
+    "S24": ["as S23 for a mid-week switch that is not at a session open [C4c, C4d]"],
+    "S25": ["back-month prints (interleaved_bars) create no persistent pool or target 10+ median ranges away [C4d; inspect]"],
+    "S26": ["as S23 on synthetic +1.5% steps [C4c, C4d, C5]"],
+    "S27": ["session levels and the 17:00 CT trading-day boundary (not midnight) are correct [inspect; dst_check.py D2 for S30-S32]"],
+    "S28": ["runs on the COMEX session and 0.1 tick [C1, C2]"],
+    "S29": ["runs on the NYMEX session and 0.01 tick [C1, C2]"],
+    "S30": ["killzones and day/week boundaries follow exchange-local time across both transitions (dst_check.py D1-D3: zero offset errors)"],
+    "S31": ["as S30 for the US spring change on 1-minute bars"],
+    "S32": ["as S30 for both spring changes on 5-minute bars"],
+    "S33": ["scale invariance with S34/S35: alert Jaccard >= 0.80 and target-side agreement >= 90% [C8]"],
+    "S34": ["as S33 [C8]"],
+    "S35": ["as S33 [C8]"],
+    "S36": ["tick-quantised ATR and 0-1 tick FVGs: no zero-width zones, no explosion of equal-level pools [inspect], no storm [C3c]"],
+    "S37": ["FX session and tick volume: no error or na [C1, C2]"],
+    "S38": ["24/7 series without session halts: session-based levels still defined, daily boundary at 00:00 UTC [inspect]"],
+    "S39": ["contexts below the chart timeframe (D/240/60 on W) are clamped or disabled, never silently wrong [inspect]; no error [C1]"],
+    "S40": ["as S39 on a daily chart [C1; inspect]"],
+    "S41": ["HTF contexts built from 1-minute bars; run time reported [C9]; repaint compared inside the calculation window [C6]"],
+    "S42": ["27 equal highs at 101.00 and 27 equal lows at 100.00 merge into one pool each, not 27 [inspect: _p pool]",
+            "no re-announcement of the same price [C3b]"],
+    "S43": ["one sweep alert per sweep bar (12) and none on other bars before acceptance [inspect: sweep alerts vs sweep_bars; C3b]",
+            "after acceptance (bar 1021) 20,000.00 is no longer an active buy-side target [C4c]"],
+    "S44": ["overlapping FVGs are merged or capped: drawing counts <= caps [C5]; tied targets do not flip each bar [C3c]"],
+    "S45": ["drawing counts <= 500 per type [C5]; no error [C1]; run time reported [C9]"],
+    "S46": ["as S45 with every collection pushed to its cap [C5, C1, C9]"],
+    "S47": ["after replay, confirmed values equal the historical run [C7a]; no confirmed-only event or once-per-bar-close alert "
+            "on an unconfirmed tick [C7b]; live flicker counted [C7c]"],
+    "S48": ["as S47; a live sweep flag may flicker (labelled live) but the confirmed sweep alert fires at most once, at bar close [C7]"],
+}
+
+# ------------------------------------------------------------------------------------------------
 # Driver
 # ------------------------------------------------------------------------------------------------
 
@@ -1315,6 +1388,7 @@ def write_scenario(sc, out):
         sc["checks"] = sc["checks"] + ["C6_repaint"]
     if sc["warmup"] is None:
         sc["warmup"] = default_warmup(tf)
+    sc["expect"] = EXPECT.get(sc["id"][:3], [])
     nv = sum(1 for b in bars if b["v"] is None or (isinstance(b["v"], float) and math.isnan(b["v"])))
     sc["stats"] = {
         "n_volume_na": nv,

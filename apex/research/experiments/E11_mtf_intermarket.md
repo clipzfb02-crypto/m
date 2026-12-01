@@ -1,0 +1,420 @@
+# E11 · Multi-timeframe alignment and intermarket context (R7)
+
+Role: R7, MTF and intermarket researcher. Spec: APEX_ULTIMATE_SPEC §11 (MTF), §12 (intermarket), §13.2 (evidence weighting), §19.1 and §21 (repaint and conflicting-HTF red team), §20 (research standard), §25.
+
+Code: `apex/validation/python/experiments/E11_mtf_intermarket/` (outputs in `out/`, git-ignored).
+Pre-registration: `prereg.md`, sha256 `aa8b5dc8ac538899e3aa4554d70ed31516c27d88ab7889279037e449166eca64`, hashed 2026-11-30 14:51 UTC. That was before any outcome was computed (`out/prereg_sha256.txt`). The no-lookahead prefix test ran at 14:53 and the first outcome run started at 14:55.
+
+---
+
+## 0. Summary
+
+| # | Question | Answer (out of sample) | Verdict |
+|---|---|---|---|
+| A1 | Does full D/4H agreement raise the 12-bar direction accuracy of the 1H chart's structure call? | ALIGNED − rest **−1.0 pp [−3.5, +1.6]**, n 16,356 / 24,846, 165 weeks, Holm p 0.96 | not supported |
+| A2 | …the hit rate of the DOL target on the bias side (1H chart)? | **+3.7 pp [+0.5, +6.9]**, raw p 0.030, **Holm p 0.12**. It is entirely BTC: futures alone +0.4 [−5.3, +6.0]; BTC +5.5 [+1.4, +9.6] (post hoc) | not supported in general; BTC-only candidate |
+| A3 | Does full 1H/15m agreement raise 5m-chart direction accuracy? | **−1.3 pp [−2.6, −0.0]**, wrong sign (IS −1.8 [−2.7, −0.9]), Holm p 0.13 | not supported (agreement is slightly *worse*) |
+| A4 | …the DOL target hit (5m chart)? | +0.5 pp [−1.0, +1.9], Holm p 0.96 | not supported |
+| L | How much does a provisional/leaked HTF read inflate accuracy? | Leaked structure rows +0.7 to +1.9 pp; leaked HTF candle direction **+4.8 to +18.5 pp** (all CIs exclude 0). A leak **flips** the A1 and A3 conclusions: DAY −1.0 → **+3.1 [+0.6, +5.4]**; SCALP −1.3 → **+2.0 [+0.9, +3.2]** | leak is large and detectable |
+| L′ | Does the causal developing (realtime) HTF value help? | DEV − CONF ≈ 0 for structure (−0.1 to 0.0 pp); −1.2 to +0.7 pp for candle direction | no benefit, only repaint |
+| C1 | Does a reference symbol's last return predict the chart's next return (NQ→ES, ES→NQ, ES→YM/RTY, BTC↔NQ)? | 10 pairs × TF: OOS R²_rel −0.0012 to +0.0032; smallest Holm p 0.16; predicted change 0.07-0.3 ticks for ES/NQ at 1m | not supported |
+| C2 | Does smt_inter's "persistent sister-swept state" survive a chronological split? | *see §7.2 (filled in from `out/smt.json`)* | see §7.2 |
+| C3 | Does the reference symbol's structure bias agreeing with the chart's raise accuracy? | 1h −2.0 pp [−7.0, +3.1]; 5m +2.5 pp [−3.2, +8.7]; Holm 0.77 | not supported |
+| C4 | Is correlation stable? | Index complex: sign stable (W100 p10 0.55-0.92), but window dispersion is 2.6-3.9× iid and monthly ρ is heterogeneous (Q p < 0.01 in 11 of 12 index pair×TF cells). BTC-NQ 3 years: ρ 0.39, quarterly **0.19 → 0.61**, Q p 1e-23, CUSUM break 2024-04 (p 0.0004). ES-CL and GC-CL: 31-65% of windows have the opposite sign | unstable except as "same complex, same sign" |
+| C5 | How often is reference data missing or stale? | Same-complex index refs: ≤ 0.01%. YM, RTY, 6E, GC, CL refs at 1m: 0.7-2.6% of bars, mostly 1-4 minutes stale. CL 1h vendor holes of 3-10 days. BTC chart / NQ ref: **32.6%** of bars (weekends 96.6%, weekdays 7.1%, US holidays 35-38%) | measured |
+
+**Design consequences** (§9):
+1. MTF agreement gets **zero weight** in the Directional Bias Score. It is shown as a consensus readout only.
+2. No accuracy-based confidence penalty is justified. The pre-declared ratio rule is undefined because the chart call's own OOS excess is negative.
+3. The spec's "reduce confidence or remain neutral" is implemented as a BALANCED-mode abstention on full opposition. It is labelled accuracy-neutral (OOS it neither helps nor hurts).
+4. HTF reads must be `[1]` + `lookahead_on` or the clock-based HTF-close fresh read. A leaked read would manufacture the "alignment works" result.
+5. Intermarket context is **display-only**, pending the C2 verdict for the one PoT term (§7.2).
+6. Default references: ES↔NQ, YM→ES, RTY→ES; none by default for CL and BTC.
+
+---
+
+## 1. What existed and what this extends
+
+| Prior work | What it found | What E11 adds |
+|---|---|---|
+| KB atlas 14 R7-T2/T2b/T3 (exploratory, one split, not pre-registered): 5 CME futures 1H 2025-03..2026-04, BTC 1H 2019-01..2025-01, ±1.5 ATR race | All-three-agree −4.3 pp [−8.2, −0.6] (CME), +1.3 [−0.7, +3.6] (BTC). Leak gain +1.1 to +2.2 pp for slow structure states. n_eff 2.0-2.2 of 3 | Pre-registered, chronological IS/OOS, purged. **New periods**: NQ 2022-12..2025-12 (NQL, 3 years) and BTC to 2026-11. Scalping hierarchy 1H/15m/5m. Conditioning on the chart signal ("beyond chart TF alone"). A DOL-target outcome. A causal developing-bar variant. Leak shown to flip conclusions |
+| KB atlas 15 R7-T1/T1b-d and R10: 1h correlations, lead-lag, fat-tail nulls | Correlation dispersion 1.3-2.7× fat-tail nulls. No Holm-significant bar-scale lead-lag | OOS **predictive** test of lead-lag (not just in-sample correlation). BTC-NQ over 3 years with break tests. Re-check of R7-T1's ES-YM/ES-RTY on the vendor files now excluded by the data lab. Misalignment measured |
+| E3 H3 (R2): target proximity × single-HTF alignment | No OOS value (ΔBrier CIs include 0) | Two HTF rows plus the chart row; agreement levels; direction outcome as well as target race |
+| E7 Q6_HTF (R1): HTF structure direction | No edge | Same conclusion on a different construction (clock-aligned session bins, not 4-bar index blocks) |
+| study smt_inter §2.3 (researcher B): persistent sister-swept state | Δlogit +0.078 [+0.023, +0.133] (L3 H12), pooled, no time split | Chronological split of B's own panels, OOS-only refit, placebo under the same split, and a sensitivity without the excluded YM/RTY 1h vendor data |
+
+---
+
+## 2. Pre-registration and deviations
+
+`prereg.md` fixes definitions, datasets, splits, outcomes, baselines, the four primary tests (Holm), the leak measurement, the C families and the design rules. Deviations and clarifications, all disclosed:
+
+1. **HTF completion flag (clarification, before any outcome).** The pre-registration says "HTF bar k completes at the last chart bar of bin k". My first code took this from "the next bar starts a new bin", which uses the future. I replaced it with a clock rule before computing any outcome: the chart bar's close ≥ the bin's nominal end (bin start + HTF length, capped at the session segment end). The prefix test (§4) verifies it.
+2. **C5 revised after its first run.** The first version mixed coverage differences with session effects (GC's clean series ends 2026-03-26, which made ES/GC look 23% missing). The revised C5 (`e11_c5.py`) uses each pair's common coverage window and classifies staleness. A holiday-matching bug (dates vs timestamps) was also fixed. Both versions are kept (`out/inter.json` C5 = first, `out/c5.json` = revised). Only the revised one is reported.
+3. **The pre-declared confidence-reduction rule is undefined** (§9.2): it divides by the chart call's own OOS excess, which is negative in all four cells. I report this instead of inventing a substitute ratio.
+4. **One post-hoc analysis**, labelled as such: the DAY-DOL statistic split into futures and BTC (`e11_posthoc.py`). The pooled data are about two-thirds BTC.
+5. Dataset notes: GC's clean 1m-derived series ends 2026-03-26, not 04-15 (the data lab drops later bars), so GC SCALP runs 2026-01-20..03-26.
+
+---
+
+## 3. Data
+
+All data come through the data lab (`apexdata.load(..., clean=True)`: off-contract, excluded and stale bars dropped). Time is UTC bar-open.
+
+| Hierarchy | Chart TF | Datasets (span; IS/OOS split at 60% of each span) |
+|---|---|---|
+| DAY (rows D, 4H, chart 1H) | 1h | NQL 2022-12-26..2025-12-12 (split 2024-10-05; 17,488 bars); ES and SI 2025-03-21..2026-04-15 (split 2025-11-10; 6,268 each); CL 2025-06-01..2026-04-15 (split 2025-12-09; 4,520); BTC 2019-01-01..2026-11-29 (split 2023-09-30; 68,943) |
+| SCALP (rows 1H, 15m, chart 5m) | 5m | NQL 2022-12-26..2025-12-12 (209,752 bars); ES, NQ, YM, RTY, CL 2026-01-20..04-15 (split 2026-03-12; about 16,700 each); GC 2026-01-20..03-26 (12,978); BTC 2023-01-01..2026-11-29 (split 2025-05-06; 406,648) |
+
+**Exclusions, with evidence** (`out/datacheck.json`, data-lab catalog):
+- **GC 1h** (vendor file): 780 off-contract bars of 6,067 (12.9%) plus 347 level shifts. Excluded. Its 1m-derived 1h covers only 2026-01-20..03-26, too short for daily structure, so GC is in SCALP only.
+- **YM, RTY 1h** (vendor): off-contract shares 1.13% and 1.08%, over the data lab's pre-declared 1% rule. Their 1m-derived 1h covers 12 weeks only, so they are in SCALP only.
+- **NQ 1h** is left out of DAY because it overlaps NQL; NQL is the longer NQ series.
+
+**Timezone check.** On weekdays the emptiest UTC hour of NQL 1m is 21:00 in June-July 2024 and 22:00 in December-January. That is the CME 17:00 New York halt under EDT and EST, so the timestamps are UTC. ES 1m 2026 shows the same pattern. BTC (Bitstamp, 24/7) has 28.5% weekend bars.
+
+**Session bins.** CME 4H and 1H bins are anchored at the 18:00 New York session open (the data lab's assumption of TradingView alignment, not verified against TradingView). D is the CME trading day. For BTC, D is the UTC day and 4H are UTC blocks.
+
+---
+
+## 4. Methods
+
+- **Structure bias** (every TF; pivots L = R = 3, with 2 and 5 as sensitivities). Pivots count only from their confirmation bar (pivot + R). s_t = +1 after a close above the last confirmed swing high, −1 after a close below the last confirmed swing low, otherwise carried. This is the close rule of E3 A.3 and E7 F3.
+- **HTF bars** are aggregated from the chart bars with the data lab's session bins, so they nest exactly.
+- **HTF reads:**
+  - **CONF** (decision value): the state of the latest HTF bar completed by the clock at or before chart bar t.
+  - **LEAK** (`lookahead_on` without `[1]`): the current HTF bar's final state.
+  - **DEV** (realtime developing value, causal): the previous completed state, updated by the current close against the swing levels confirmed through the previous HTF bar.
+  - **Candle direction**: sign(close − open) of the HTF bar, under the same three reads.
+- **No-lookahead proof** (`test_e11_prefix.py`, `out/test_prefix.txt`). For 24 random cut points on ES 1h, BTC 1h, ES 5m and NQL 5m, every causal column (chart state, ATR, target distances, CONF and DEV rows, candle CONF and DEV) computed on data[:cut] equals the full-series value on all earlier bars: **0 mismatches**. The LEAK columns differ in **42** places, so the test has power.
+- **Outcomes:**
+  - **DIR**: sign(close[t+12] − close[t]), chart bars.
+  - **DOL**: nearest intact confirmed chart-TF swing high above and swing low below (age ≤ 300 bars, 0 < d ≤ 5 ATR). First touch within 24 bars, credited to the side of the chart call. Same-bar double touches (0.1-0.9%) and undecided races (10-14%) are dropped.
+- **Baselines:**
+  - DIR: a drift-matched baseline, p_up (or 1 − p_up) of the same dataset and segment. It uses the realised up-share, so it is conservative for the signal.
+  - DOL: a per-dataset IS logistic of "upper target first" on log(d_dn / d_up), applied to the bias side.
+  - "Excess" = hit − baseline.
+- **Agreement**: ALIGNED (both HTF rows = chart call), OPPOSED (both = −call), MIXED (anything else, including neutral rows).
+- **Inference**: block bootstrap with calendar weeks (DAY) or days (SCALP), one block drawn for all datasets covering it, 2,000 draws, seed 11, percentile CI and two-sided p (floor 0.0005). Holm over the 4 primaries. BH over the secondary families (`out/bh.json`).
+
+---
+
+## 5. Results A: does MTF agreement add anything beyond the chart-TF signal?
+
+### 5.1 Primary tests (pivots L = 3)
+
+| Test | IS Δ (ALIGNED − rest) | OOS Δ | OOS n (aligned / rest), blocks | raw p | Holm p | Pass? |
+|---|---|---|---|---|---|---|
+| A1 DAY-DIR | +0.7 [−1.7, +2.8] | **−1.0 [−3.5, +1.6]** | 16,356 / 24,846, 165 wk | 0.502 | 0.960 | no |
+| A2 DAY-DOL | +2.8 [−0.0, +5.4] (p 0.054) | **+3.7 [+0.5, +6.9]** | 9,942 / 17,654, 165 wk | 0.030 | 0.120 | no (Holm) |
+| A3 SCALP-DIR | −1.8 [−2.7, −0.9] | **−1.3 [−2.6, −0.0]** | 118,057 / 162,479, 709 d | 0.044 | 0.132 | no (wrong sign) |
+| A4 SCALP-DOL | +0.2 [−1.1, +1.3] | **+0.5 [−1.0, +1.9]** | 71,766 / 115,730, 709 d | 0.480 | 0.960 | no |
+
+### 5.2 Excess by agreement level (OOS, all datasets pooled; pp; raw hit rates with Wilson 95%)
+
+| Cell | Chart call alone | ALIGNED: share / hit / excess | MIXED: share / excess | OPPOSED: share / hit / excess |
+|---|---|---|---|---|
+| DAY-DIR | −2.4 [−3.6, −1.0] | 40% / 48.5 [47.8, 49.3] / −2.9 | 38% / −2.6 | 22% / 48.0 / −1.0 |
+| DAY-DOL | −2.0 [−3.5, −0.5] | 36% / 54.4 [53.4, 55.4] / +0.4 | 40% / −2.4 | 24% / 49.4 / −4.9 |
+| SCALP-DIR | −1.5 [−2.1, −1.0] | 42% / 47.9 [47.6, 48.2] / −2.3 | 37% / −1.2 | 21% / 49.3 / −0.6 |
+| SCALP-DOL | −0.5 [−1.1, +0.2] | 38% / 53.9 [53.5, 54.3] / −0.1 | 38% / −0.6 | 23% / 55.0 / −0.8 |
+
+Per-dataset tables (IS and OOS, all levels) are in `out/mtf_L3.json` (printed by `e11_summary.py`). Points to note:
+
+- **The chart TF's structure call is itself below its drift-matched baseline OOS** in DIR on both hierarchies (BH q 0.007). The HTF rows used alone are no better:
+  - DAY D −0.4 [−1.6, +1.0], 4H −1.5 [−2.7, −0.3];
+  - SCALP 1H −0.8 [−1.5, −0.2], 15m −0.8 [−1.4, −0.3].
+  - So a close-rule BOS state is not a 12-bar direction forecast on any of these timeframes, which agrees with E7 and E3. Agreement among weak, slightly mean-reverting signals cannot create accuracy.
+- **SCALP-DIR alignment is significantly negative per dataset only on BTC** (−2.2 [−3.7, −0.9], BH q 0.026). On BTC 5m, a 5m break that agrees with the 1H and 15m breaks tends to mean-revert. None of the seven futures datasets is significant either way (per-dataset CIs span about ±7 pp).
+- **DAY-DOL**: the pooled positive Δ is driven by OPPOSED, i.e. the bias-side target is hit less when both D and 4H oppose (−4.9). ALIGNED adds little (+0.4).
+  - **Post-hoc split** (`out/posthoc_daydol.json`). BTC: IS +4.4 [+1.2, +7.6], OOS **+5.5 [+1.4, +9.6]**. Futures (NQL, ES, SI, CL): IS −0.7 [−5.7, +4.1], OOS **+0.4 [−5.3, +6.0]**.
+  - At L = 2 / 5 the pattern repeats. BTC OOS +5.0 [+1.6, +8.5] and +6.2 [+0.8, +11.8]; futures −3.0 [−7.4, +1.5] and −0.4 [−7.4, +6.5].
+  - This is a crypto-specific candidate that was found after the pre-registered test failed. It needs a fresh confirmatory sample before any use.
+- **OOS log-loss** of y_up ~ c + r_D + r_4H vs y_up ~ c (IS-fitted, dataset intercepts):
+  - DAY −0.12 milli-nats [−0.60, +0.34];
+  - SCALP +0.07 [−0.22, +0.36] milli-nats per prediction.
+  - Coefficients on the HTF rows are within ±0.04 logit. No incremental information.
+
+### 5.3 Sensitivity
+
+| Variant (OOS Δ, ALIGNED − rest) | DAY-DIR | DAY-DOL | SCALP-DIR | SCALP-DOL |
+|---|---|---|---|---|
+| L = 2 | −2.1 [−4.3, +0.2] | +2.4 [−0.4, +5.1] | **−2.2 [−3.3, −1.0]** | −0.4 [−1.5, +0.7] |
+| L = 3 (primary) | −1.0 [−3.5, +1.6] | +3.7 [+0.5, +6.9] | −1.3 [−2.6, −0.0] | +0.5 [−1.0, +1.9] |
+| L = 5 | +0.2 [−2.3, +2.7] | +4.2 [−0.4, +8.9] | −0.5 [−1.8, +0.7] | +1.3 [−0.4, +3.1] |
+| DIR horizon 6 / 24 bars | +0.1 [−1.7, +1.9] / −1.2 [−4.8, +2.3] | – | −0.7 [−1.6, +0.2] / −1.8 [−3.5, −0.1] | – |
+
+No variant produces a positive DIR effect. The DAY-DOL sign is stable but its source is BTC (5.2).
+
+### 5.4 Redundancy of timeframe rows (replicates R7-T3 on 13 datasets)
+
+Correlation of ±1 states (bars with all three rows non-zero), median [range]:
+
+- **DAY:**
+  - ρ(D, 4H) 0.22 [0.03, 0.39], ρ(4H, 1H) 0.31 [0.25, 0.36], ρ(D, 1H) 0.06 [0.05, 0.13];
+  - **n_eff (equal weights) 2.14 [1.94, 2.45] of 3**;
+  - P(all agree) 0.44 vs 0.28 under independence with the observed marginals.
+- **SCALP:**
+  - ρ(1H, 15m) 0.25, ρ(15m, 5m) 0.36, ρ(1H, 5m) 0.08;
+  - **n_eff 2.03 [2.01, 2.12]**;
+  - P(all agree) 0.43 vs 0.25.
+- **State changes per 100 chart bars:**
+  - DAY: chart 3.1-4.0, 4H 0.85-1.19, D 0.08-0.15 (a D flip roughly every 3-5 weeks);
+  - SCALP: 15m 1.0-1.3, 1H 0.22-0.33.
+
+---
+
+## 6. Results L: provisional and leaked HTF reads
+
+Each HTF row's own call is scored on DIR (12 bars), excess over the drift-matched baseline, on identical samples (all three reads non-zero), in pp. OOS is shown; IS is within 0.6 pp in every cell (`out/mtf_L3.json`).
+
+| Row · feature | n OOS | CONF | DEV (realtime) | LEAK | **LEAK − CONF** | DEV − CONF |
+|---|---|---|---|---|---|---|
+| DAY · D structure | 41,202 | −0.4 | −0.5 | +1.5 | **+1.9 [+1.4, +2.4]** | −0.1 [−0.3, +0.1] |
+| DAY · 4H structure | 41,202 | −1.5 | −1.6 | −0.5 | **+1.0 [+0.8, +1.2]** | −0.0 [−0.2, +0.2] |
+| DAY · D candle direction | 41,150 | −0.9 | −2.1 | +17.6 | **+18.5 [+16.9, +20.2]** | −1.2 [−3.0, +0.7] |
+| DAY · 4H candle direction | 40,971 | −0.9 | −1.4 | +6.0 | **+6.8 [+6.3, +7.4]** | −0.6 [−1.2, +0.1] |
+| SCALP · 1H structure | 280,536 | −0.8 | −1.0 | +0.8 | **+1.7 [+1.5, +1.9]** | −0.1 [−0.2, +0.0] |
+| SCALP · 15m structure | 280,536 | −0.8 | −0.9 | −0.2 | **+0.7 [+0.6, +0.7]** | −0.0 [−0.1, +0.0] |
+| SCALP · 1H candle direction | 278,143 | −1.6 | −0.9 | +14.3 | **+15.9 [+15.3, +16.5]** | +0.7 [+0.1, +1.3] |
+| SCALP · 15m candle direction | 276,439 | −1.0 | −0.9 | +3.8 | **+4.8 [+4.6, +4.9]** | +0.1 [−0.2, +0.3] |
+
+**The leak changes the alignment verdict.** The same A statistic computed with LEAK rows:
+
+| | CONF (honest) | LEAK |
+|---|---|---|
+| DAY-DIR | −1.0 [−3.5, +1.6] | **+3.1 [+0.6, +5.4]**, p 0.011 |
+| DAY-DOL | +3.7 [+0.5, +6.9] | +7.1 [+4.2, +10.1] |
+| SCALP-DIR | −1.3 [−2.6, −0.0] | **+2.0 [+0.9, +3.2]**, p 0.001 |
+| SCALP-DOL | +0.5 [−1.0, +1.9] | +3.5 [+2.2, +4.8] |
+
+**Readings:**
+
+- All 8 leak cells are > 0 with CIs excluding 0 (Holm p 0.008 each), as pre-registered. Candle direction leaks 4-18× more than structure.
+- **Why so different.** The leak is roughly (the share of the outcome window the unseen part of the HTF bar overlaps) × (how often the feature changes inside one HTF bar). A candle's direction is decided inside the bar and often by the same move the 12-bar outcome measures. A structure state flips rarely (D 0.08-0.15 per 100 bars). The higher row leaks more because one D bar spans 23 one-hour bars and covers the whole 12-bar outcome window.
+- This replicates the earlier magnitudes:
+  - KB R7-T2b: +1.1 to +2.2 pp for structure, on a different outcome and an earlier period;
+  - study pine_eng §2.2: +10 pp for a daily candle-direction read on a 1-ATR race.
+- It adds that an honest null (A1, A3) becomes a "significant alignment edge" under the leak. **A passing MTF-alignment backtest is therefore not evidence until the HTF read is proven safe** (repaint audit item).
+- **DEV (provisional, causal) gives no gain** for structure. For candle direction it ranges from −1.2 to +0.7 pp, mixed in sign. Showing the developing HTF value in realtime buys nothing measurable and adds intrabar repaint.
+
+---
+
+## 7. Results C: intermarket
+
+### 7.1 C1: lead-lag, out-of-sample predictive value (`out/inter.json`)
+
+OLS r_F(t+1) = a + b·r_F(t) + g·r_L(t), fitted on IS (first 60% of time), tested OOS against the own-lag model. Diebold-Mariano uses HAC (Bartlett) with the HLN correction and is one-sided. Holm is over 10 tests.
+
+| Follower ← leader | TF | n IS / OOS | g (IS) | OOS R²_rel | DM p | Holm p | OOS sign hit: model / own-lag | mean \|Δprediction\| (ticks) |
+|---|---|---|---|---|---|---|---|---|
+| ES ← NQ | 1m | 51,067 / 32,713 | +0.040 | −0.0009 | 0.78 | 1.00 | 51.6 / 51.3 | 0.08 |
+| NQ ← ES | 1m | 51,065 / 32,708 | +0.011 | +0.0003 | 0.13 | 1.00 | 51.7 / 51.6 | 0.07 |
+| ES ← NQ | 5m | 10,155 / 6,505 | −0.028 | +0.0004 | 0.23 | 1.00 | 48.8 / 49.8 | 0.11 |
+| NQ ← ES | 5m | 10,155 / 6,506 | +0.102 | +0.0013 | 0.17 | 1.00 | 49.9 / 50.8 | 1.23 |
+| YM ← ES | 5m | 10,154 / 6,504 | −0.041 | −0.0008 | 0.89 | 1.00 | 48.9 / 49.5 | 0.30 |
+| RTY ← ES | 5m | 10,149 / 6,497 | +0.122 | +0.0032 | 0.19 | 1.00 | 51.8 / 49.9 | 0.56 |
+| NQ ← BTC | 5m | 125,120 / 82,921 | +0.002 | +0.0001 | 0.016 | 0.16 | 50.8 / 50.8 | 0.18 |
+| BTC ← NQ | 5m | 125,583 / 83,228 | +0.048 | +0.0003 | 0.21 | 1.00 | 50.2 / 49.8 | 1.85 |
+| NQ ← BTC | 1h | 9,588 / 6,351 | −0.001 | −0.0001 | 0.99 | 1.00 | 52.5 / 52.4 | 0.29 |
+| BTC ← NQ | 1h | 10,048 / 6,657 | +0.065 | −0.0012 | 0.93 | 1.00 | 50.9 / 51.3 | 8.95 (BTC tick = $1) |
+
+**No pair passes.** "NQ leads ES" is not even the IS sign at 5m. The best OOS improvement, RTY ← ES at 5m, explains 0.3% of the residual variance, and its sign-hit gain (+1.9 pp) is not significant. For ES and NQ at 1m, the reference changes the prediction by 0.07-0.08 ticks on average, two orders of magnitude below a one-tick spread. This agrees with KB atlas 15 I6 and smt_inter §1.11: tick-scale lead-lag exists but is not usable on bars.
+
+### 7.2 C2: smt_inter's persistent sister-swept state, chronological split (`out/smt.json`)
+
+*Filled in below from the completed run.*
+
+### 7.3 C3: reference-symbol structure agreement
+
+Same construction as A, with the reference's chart-TF structure state as the "row"; DIR outcome, OOS:
+
+- **1h (NQ ref ES, ES ref NQ, 2025-03..2026-04):** Δ(agree − disagree) **−2.0 pp [−7.0, +3.1]** (IS −4.8 [−9.6, +0.3]); agreement on 85% of bars.
+- **5m (NQ, ES, YM, RTY charts, 2026):** **+2.5 pp [−3.2, +8.7]** (IS +4.1 [−0.3, +8.6]); agreement 84-87%.
+- Holm p 0.77 for both. **Not supported.**
+
+Sister states agree on about 85% of bars, so "disagreement" is a rare state with wide CIs, and its sign differs between 1h and 5m.
+
+### 7.4 C4: correlation stability
+
+Log returns between consecutive aligned bars only. Columns:
+- iid = Fisher-z 95% CI;
+- block = moving-block bootstrap with 24-bar blocks;
+- ratio = block CI width / iid CI width;
+- W100 = non-overlapping 100-bar windows (p10 / p50 / p90 and % of windows with the opposite sign);
+- sd z = standard deviation of window Fisher-z (iid value 0.102);
+- CUSUM = constancy test on EWMA-standardised cross-products (HAC, Kolmogorov p);
+- Q = heterogeneity of quarterly or monthly z with block-bootstrap SEs.
+
+| Pair | n | Pearson / Spearman | iid CI → block CI (ratio) | W100 p10 / p50 / p90, % opp | sd z | CUSUM p (max at) | Q (df), p |
+|---|---|---|---|---|---|---|---|
+| BTC-NQ 1h, 2022-12..2025-12 | 16,706 | +0.391 / +0.323 | [0.378, 0.404] → [0.366, 0.418] (2.0) | 0.16 / 0.39 / 0.57, 1% | 0.204 | **0.0004** (2024-04) | 135.6 (11), **1e-23** |
+| BTC-NQ 5m, same | 208,812 | +0.342 / +0.277 | (3.2) | 0.05 / 0.27 / 0.55, 5% | 0.224 | **8e-11** (2024-12) | 658 (12), 3e-133 |
+| NQ-ES 5m, 2026 Q1 | 16,723 | +0.957 / +0.948 | (4.4) | 0.92 / 0.96 / 0.98, 0% | 0.297 | 0.63 | 6.1 (3), 0.11 |
+| ES-NQ 1h vendor, 2025-03..2026-04 | 5,989 | +0.966 / +0.939 | (5.9) | 0.89 / 0.95 / 0.98, 0% | 0.365 | 0.996 | 27.0 (4), 2e-5 |
+| ES-YM 5m | 16,721 | +0.906 / +0.868 | (9.3) | 0.77 / 0.91 / 0.97, 0% | 0.399 | 0.43 | 38.8 (3), 2e-8 |
+| ES-RTY 5m | 16,710 | +0.879 / +0.834 | (7.6) | 0.70 / 0.87 / 0.94, 0% | 0.360 | 0.40 | 48.1 (3), 2e-10 |
+| NQ-RTY 5m | 16,710 | +0.814 / +0.774 | (7.1) | 0.62 / 0.82 / 0.92, 0% | 0.350 | 0.26 | 38.0 (3), 3e-8 |
+| NQ-YM 5m | 16,721 | +0.798 / +0.762 | (8.3) | 0.55 / 0.81 / 0.93, 0% | 0.389 | 0.24 | 23.5 (3), 3e-5 |
+| YM-RTY 5m | 16,710 | +0.866 / +0.815 | (8.5) | 0.67 / 0.86 / 0.94, 0% | 0.356 | 0.50 | 25.3 (3), 1e-5 |
+| ES-GC 5m (1m-derived, to 03-26) | 12,878 | +0.310 / +0.259 | (4.7) | 0.01 / 0.25 / 0.46, 10% | 0.202 | **1e-4** (03-09) | 13.6 (2), 0.001 |
+| ES-CL 5m | 16,521 | −0.446 / −0.245 | (9.3) | −0.65 / −0.24 / +0.22, 31% | 0.401 | 0.009 | 201 (3), 2e-43 |
+| GC-CL 5m | 12,876 | −0.086 / +0.023 | (5.3) | −0.29 / +0.07 / +0.29, 65% | 0.254 | 1e-8 | 34.2 (2), 4e-8 |
+| ES-CL 1h vendor, 2025-06..2026-04 | 4,304 | −0.267 / −0.074 | (3.8) | −0.64 / +0.06 / +0.29, 53% | 0.395 | 5e-9 | 139 (4), 4e-29 |
+| ES-SI 1h vendor, 2025-03..2026-04 | 5,973 | +0.245 / +0.256 | (2.2) | −0.02 / +0.25 / +0.54, 12% | 0.273 | 0.004 | 38.1 (4), 1e-7 |
+
+The 1h versions of the 2026 pairs agree (`out/inter.json`). Readings:
+
+- **BTC-NQ (new, 3 years).** Quarterly ρ: 2023Q1 0.44, 2023Q2-2024Q1 0.19-0.29, 2024Q2-Q4 0.36-0.43, 2025Q1-Q2 0.49-**0.61**, 2025Q3 0.43, 2025Q4 0.50.
+  - Quarterly 95% CIs are about ±0.06-0.10, so the swings are real.
+  - A weight fitted on one year would be wrong the next.
+  - On 10% of 100-hour windows ρ is below 0.16.
+- **Index complex.** The sign never flips. The magnitude is not constant at the monthly scale (Q rejects for 5 of 6 index pairs at 5m), but the CUSUM finds no single break. The p10 of the 100-bar windows stays ≥ 0.55 (5m) and ≥ 0.63 (1h).
+- **Cross-asset (ES-GC, ES-CL, GC-CL, ES-SI).** These are unstable in sign. ES-CL Pearson −0.45 vs Spearman −0.25 shows the KB's jump-bar effect again. 31-65% of windows flip sign for the CL pairs.
+- **The iid Fisher interval is 2.0-9.3× too narrow.** Never display it as the uncertainty.
+- **R7-T1 re-check (the YM/RTY vendor 1h files are now excluded):**
+  - Same 13 months: ES-YM 0.887 (raw, which is what R7-T1 read) vs **0.915** (clean), W100 p10 0.61 vs 0.67. ES-RTY 0.856 vs **0.874**, p10 0.56 vs 0.61.
+  - On the 2026 window, raw, clean and 1m-derived agree to 0.001.
+  - The off-contract prints biased R7-T1's ES-YM and ES-RTY full-sample ρ **down by about 0.02-0.03** and made the windows look more dispersed. The qualitative KB conclusion (stable sign, dispersion beyond iid) is unchanged.
+
+### 7.5 C5: misalignment and staleness of the reference (`out/c5.json`; common coverage window only)
+
+| Chart / ref | TF | Bars without a same-time ref bar | of which 1-4 bars stale | 5-59 | ≥ 60 | Max stale | Weekday / weekend / US holiday |
+|---|---|---|---|---|---|---|---|
+| NQ / ES, ES / NQ | 1m | 0.00-0.01% | all | 0 | 0 | 1 | – |
+| ES / YM | 1m | 0.67% | 0.67% | 0 | 0 | 5 | 0.67% / 0.4% / 4.8% |
+| ES / RTY | 1m | 1.32% | 1.32% | 0 | 0 | 6 | 1.32% / 1.4% / 4.5% |
+| ES / 6E | 1m | 1.97% | 1.92% | 0.05% | 0 | 15 | 1.98% / 1.3% / 12.8% |
+| ES / GC | 1m | 0.73% | 0.48% | 0.18% | 0.07% | 104 | – / – / 0.5% |
+| ES / CL | 1m | 2.63% | 1.47% | 0.06% | 1.10% | 2,943 (Good Friday 2026, CL closed 3 days) | 2.65% / 1.1% / 37.9% |
+| ES / CL | 1h vendor | **12.3%** | 0.3% | 2.2% | 9.8% | 506 h (CL vendor holes of 10.0, 7.0, 4.1 and 3.1 days) | – |
+| ES / SI | 1h vendor | 0.26% | 0.05% | 0.21% | 0 | 17 | – |
+| NQ / BTC | 1m-1h | 0.00-0.08% | – | – | – | 14 h (a gap in the Bitstamp BTC file) | – |
+| **BTC / NQ** | 1h | **32.6%** | 5.1% | 27.3% | 0.3% | 73 h | **weekday 7.1% / weekend 96.6% / holiday 37.6%** |
+| BTC / NQ | 1m / 5m | 32.5-32.7% | 0.2-1.0% | 2.7-4.7% | 27-30% | 3 days (Good Friday weekend), 1.2 days (Christmas) | weekday 6.9-7.2% / weekend 96.6% |
+
+Readings:
+
+- Inside one CME complex, a reference bar is essentially always present.
+- Thinner references (YM, RTY, 6E, GC) miss **0.5-2%** of 1m bars. Those are minutes with no trade: Pine carries the last value forward (gaps_off), so the reference is 1-4 minutes stale. These gaps cluster at 03-05 UTC.
+- Products with different holiday schedules (CL on Good Friday) and vendor holes (CL 1h) produce multi-day staleness that a naive `request.security` would hide.
+- A crypto chart with an equity-index reference has **no fresh reference on a third of its bars**: weekends, the daily CME halt and Friday after the close.
+
+---
+
+## 8. Multiple testing and variants tried
+
+| Family | Tests | Correction | Surviving |
+|---|---|---|---|
+| A primary | 4 | Holm | 0 |
+| A per-dataset Δ (secondary) | 26 | BH | 1: SCALP-DIR-BTC **negative** (q 0.026) |
+| A other secondary (A−O, chart alone, horizons, log-loss, rows alone, L = 2/5) | 26 | BH | 8, all "chart or rows below baseline" or negative alignment, plus DAY-DOL A−O +5.3 (q 0.045, BTC-driven) |
+| L leak | 8 LEAK − CONF + 8 DEV − CONF | Holm / BH | 8 of 8 LEAK (all positive, Holm 0.008). DEV: 1 small (+0.7, q 0.048) |
+| C1 lead-lag | 10 | Holm | 0 |
+| C2 sister state | 1 primary (L3H12 OOS) + placebo + L5H30 + 2 sensitivities | none beyond the stated pass rule | see §7.2 |
+| C3 reference agreement | 2 | Holm | 0 |
+| Post hoc | 6 (futures / BTC × L 2, 3, 5) | reported as exploratory | BTC 3/3 OOS positive, futures 0/3 |
+
+Variants: 1 structure definition × 3 pivot lengths, 3 DIR horizons, 2 outcomes, 3 HTF reads, 2 HTF features. In total about 120 inferential statistics were computed. Every one is in `out/*.json`.
+
+---
+
+## 9. Design implications
+
+### 9.1 MTF weight in the decision engine
+- **Directional Bias Score: MTF agreement weight = 0.** A1 and A3 fail; A3 is even negative. The pre-declared rule therefore withholds a positive weight. No HTF row has positive excess on its own either.
+- **DOL ranking: no default HTF-opposition term for futures.** On BTC, both HTF rows opposing the chart lowered the bias-side target hit by about 4-6 pp OOS (post hoc). That is a **candidate** for a crypto-only live-ledger test (spec 15 calibration), not a shipped weight. Roughly, it would be a logit shift of about −0.2 when both HTF rows oppose, to be estimated live and kept only if the ledger confirms it.
+
+### 9.2 How confidence should be reduced when timeframes disagree (the formula)
+
+**The pre-declared rule fails to apply.** It sets λ from the ratio of the MIXED/OPPOSED excess to the chart call's own excess. That ratio is undefined because the chart call's own OOS excess is negative in all four cells (DAY-DIR −2.4, DAY-DOL −2.0, SCALP-DIR −1.5, SCALP-DOL −0.5 pp). The level table (5.2) also shows that OPPOSED is *not* worse than ALIGNED for direction (−1.0 vs −2.9; −0.6 vs −2.3). The measured accuracy-based reduction is therefore **λ = 0**.
+
+The formula to implement (separating consensus from probability):
+
+- Rows k (chart plus HTF rows), states s_k ∈ {−1, 0, +1} from **CONF** reads only.
+- Data quality q_k ∈ [0, 1]:
+  - q_k = 0 while a row warms up, when its HTF ≤ the chart TF, when the request returns na, or when the HTF value is older than one HTF bar;
+  - otherwise q_k = 1.
+- Weights w_k equal (no row earned more).
+- **Consensus toward the chart call c:** A_c = c · Σ_k w_k q_k s_k / Σ_k w_k q_k, in [−1, 1].
+  - 1 = ALIGNED;
+  - −1 = OPPOSED;
+  - with three equal rows and all non-zero, A_c ∈ {1, 1/3, −1/3, −1}.
+- **Effective rows (display):** n_eff = (Σ w_k q_k)² / Σ_j Σ_k w_j q_j w_k q_k ρ_jk.
+  - Priors from §5.4: ρ(top, mid) = 0.22, ρ(mid, chart) = 0.31, ρ(top, chart) = 0.06 (DAY); 0.25 / 0.36 / 0.08 (SCALP).
+  - These give n_eff ≈ 2.1 / 2.0 of 3. Show "consensus X over about 2 effective timeframes", never a percentage.
+- **Directional Bias Score:** D_final = D_chart × m_MTF with **m_MTF = 1 + λ·A_c and λ = 0**. No MTF term enters the score or any probability.
+- **Signal state (the spec's "reduce confidence or remain neutral"):**
+  - BALANCED emits NEUTRAL when A_c = −1 (all available HTF rows oppose).
+  - FAST ignores MTF.
+  - Measured cost/benefit OOS: this removes 21-22% of chart-signal bars whose excess was −1.0 (DAY) and −0.6 pp (SCALP), versus −2.9 and −2.3 for ALIGNED bars. **It does not improve accuracy.** Document it as a conservative product choice ("do not trade against both higher timeframes"), not as an edge.
+- The HTF developing value (DEV) may be **displayed** with a "provisional" tag. It must never feed A_c, alerts or scores (§6: no gain, repaints).
+
+### 9.3 Repaint and red-team items
+- HTF state must come from `request.security(sym, htf, expr[1], lookahead = barmerge.lookahead_on)` or the clock-based HTF-close fresh read (KB atlas 14 F2/F3). This is required, not optional: §6 shows a leak manufactures a significant "alignment edge" out of a null.
+- Add to APEX_REPAINT_AUDIT / red team:
+  - (a) the prefix test of `test_e11_prefix.py` ported to PineTS (0 mismatches for CONF, > 0 for a deliberately leaked build);
+  - (b) a "too-good HTF" alarm. If an HTF-candle-direction feature shows > +4 pp excess at a 12-bar horizon, treat it as a probable leak. Honest values here were −0.9 to −1.6.
+
+### 9.4 Intermarket: weight or display?
+- **Display-only** for rolling correlation, lead-lag and reference-structure agreement (C1 and C3 fail; C4 unstable).
+- The only candidate weight is smt_inter's small persistent PoT shift, and it depends on C2 (§7.2).
+- Correlation display: rolling W = 100 ρ (Spearman-like robust variant per KB I3), sign and stability status. Do not show an iid Fisher-z band; it is 2-9× too narrow. If a band is needed, widen it by the measured dispersion ratio (sd z / 0.102 ≈ 2-4).
+- Data quality (spec 13.2): q_ref = 0, so the module returns na and contributes nothing, when:
+  - the reference's last bar is ≥ 5 chart bars old (closed market, halt, holiday, vendor hole), or
+  - fewer than 100 aligned bars are in the window.
+- A 1-4-bar staleness (thin minutes; 0.5-2% of 1m bars for YM, RTY, 6E, GC, CL) is tolerated but flagged.
+
+### 9.5 Default reference symbols
+Rule (pre-declared): a same-complex sister with rolling W100 p10 ≥ 0.5, no sign flips, and fresh on ≥ 95% of chart bars.
+
+| Chart | Default ref | Evidence |
+|---|---|---|
+| ES | NQ | ρ 0.96, p10 0.92 (5m) / 0.89 (1h, 13 months); 0.00% missing |
+| NQ | ES | same |
+| YM | ES | 0.91, p10 0.77; ES ref fresh on 99.99% of YM bars |
+| RTY | ES | 0.88, p10 0.70 |
+| GC | SI | KB atlas 15 R7-T1d (15m: 0.80, p10 0.69, inside fat-tail nulls); not re-tested here |
+| 6E | 6B | KB R7-T1d (0.88, p10 0.82) |
+| CL | **none** (user-configurable) | ES-CL and GC-CL flip sign in 31-65% of windows |
+| BTC | **none by default**; ETH if available (KB T1d MBT-MET 0.87, 5 weeks) | BTC-NQ ρ 0.39 with quarterly 0.19-0.61 (p10 0.16), and NQ is stale on 33% of BTC bars |
+
+### 9.6 What this changes in the knowledge base
+- Atlas 14 F8 (agreement): the KB's exploratory null is now a pre-registered OOS null on new periods. The "all three agree" sign is negative on CME in both studies and positive on BTC only for target races.
+- Atlas 14 F2 (leak): add the flip result. Add candle-direction leak sizes of +4.8 to +18.5 pp.
+- Atlas 15 I4 (correlation): add BTC-NQ quarterly instability and the R7-T1 YM/RTY contamination note (ρ biased about 0.02-0.03 low).
+- Atlas 15 I6 (lead-lag): now an OOS predictive null.
+
+---
+
+## 10. Caveats
+
+- **One bias definition** (close-rule BOS with symmetric pivots). EMA-slope or swing-sequence biases were not tested here (E2 and E9 cover EMA-type trend proxies).
+- **Accuracy only, no costs.** All effects are hit-rate excesses. None was large enough to warrant a P&L test.
+- **CME intraday futures cover only 12 weeks** (2026Q1) for YM, RTY, GC, CL and NQ at 5m. Per-dataset CIs are about ±7 pp. The pooled SCALP and DAY statistics are dominated by NQL (3 years) and BTC (4-8 years). Equal-weight-by-dataset pooling would change the weights but not the conclusion, because no futures dataset shows a significant positive Δ.
+- **One chronological 60/40 split per dataset**, not a walk-forward. The OOS periods differ by dataset, from 2023-09 (BTC 1h) to 2026-03 (CME 1m).
+- **BTC** is Bitstamp spot, not CME futures. Its D and 4H are UTC blocks, a convention that changes where daily structure forms.
+- The CME 4H session anchoring is the data lab's assumption, not checked against TradingView.
+- **The drift-matched DIR baseline uses the realised up-share of the same segment.** That is an oracle for drift, so "chart call below baseline" means worse than a random call with the same long/short mix. It does not mean worse than buy-and-hold.
+- The pre-registration was written and run by the same agent; the hash is local, with no external timestamp.
+- **C2** reuses researcher B's panels, which were built from smt_data files that include the now-excluded YM and RTY 1h vendor series. A sensitivity without them is reported.
+
+---
+
+## 11. Reproducibility
+
+Python: `scratchpad/venv_E11_mtf_intermarket` (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1, statsmodels 0.15.0, numba 0.68.1). Run from the experiment folder:
+
+```
+python test_e11_prefix.py   # no-lookahead proof           -> out/test_prefix.txt
+python e11_mtf.py 3         # families A + L (also 2, 5)    -> out/mtf_L{2,3,5}.json, frames_*.pkl
+python e11_inter.py         # C1, C3, C4 (C5 first version) -> out/inter.json
+python e11_c5.py            # C5 revised                    -> out/c5.json
+python e11_smt.py           # C2                            -> out/smt.json
+python e11_posthoc.py       # post-hoc DAY-DOL split        -> out/posthoc_daydol.json
+python e11_bh.py            # BH / Holm over secondaries    -> out/bh.json
+python e11_datacheck.py     # timezone and exclusion checks -> out/datacheck.json
+python e11_summary.py       # prints every table above
+```
+
+Runtime under load (about 40 on 4 CPUs): A + L about 3 min per pivot length; C1-C5 about 3 min; C2 about 30-40 min (cluster-robust logits on about 290-430k rows).

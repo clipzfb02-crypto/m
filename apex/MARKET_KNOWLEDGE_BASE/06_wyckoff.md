@@ -8,6 +8,7 @@ Author role: R3b, Wyckoff and auction-market specialist. Spec coverage: APEX_ULT
 - **No web source was opened in this session.** The web tools were not needed: every published number below comes through a study report and carries that report's verification status. Pine statements cite the local docs mirror (`scratchpad/docsrc/jabez4jc_pinescriptv6/`), opened in this session and marked **[docs]**.
 - **[R3b-Tn]** is a test the R3b role ran in this session. Scripts and raw outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r3b_tools/`. The Wyckoff concepts were already tested by the study on 19+ series, so no new Wyckoff outcome test was run. The R3b tests (profile fidelity, open types) belong to `07_auction_market_theory.md`.
 - Line numbers refer to the frozen DOL Engine v2 copy `brief/baseline_v2.pine` (2,448 lines). I spot-checked lines 888-895, 1384-1424, 1579-1582 and 1943-1948 in this session.
+- **R10 review:** 2026-11-30. An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. Each change and the residual concerns are listed in "Red-team review (R10)" at the end. R10's scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_wyk_amt_tools/`.
 
 ---
 
@@ -15,10 +16,10 @@ Author role: R3b, Wyckoff and auction-market specialist. Spec coverage: APEX_ULT
 
 The notation follows `04_market_structure.md` §0, so that both documents can share one range-box object.
 - Bar t has O_t, H_t, L_t, C_t, V_t. τ = `syminfo.mintick`. A_t = Wilder ATR(14). A^f_t = max(A_t, ATR200_t) is the slow-floored ATR, used for width gates (as v2's `atrE`).
-- **vr_t** = relative volume. On intraday charts it is V_t ÷ the median volume of the same clock slot over the last 20 sessions. On daily and higher charts it is V_t ÷ SMA20(V)_{t−1}. The study found that raw V/SMA20 is dominated by the intraday volume cycle on ≤ 5m charts [study: wyckoff_sd §1.9].
+- **vr_t** = relative volume. On intraday charts it is V_t ÷ the median volume of the same clock slot over the last 20 sessions. On daily and higher charts it is V_t ÷ SMA20(V)_{t−1}. The study found that raw V/SMA20 is dominated by the intraday volume cycle on ≤ 5m charts [study: wyckoff_sd §1.9]. **[R10] Edge cases:** vr_t = na (never 0 and never ∞) when V_t is na, when the denominator is 0 or na (thin overnight slots, the first 20 sessions, volume-less symbols), or when fewer than 10 of the 20 slot samples exist. Every volume gate then falls back to its price-only form.
 - **clv_t** = (C_t − L_t)/(H_t − L_t), the close location value (0.5 when H = L).
 - **K@t** means "knowable at the close of bar t", i.e. the bar on which `barstate.isconfirmed` is true. An event labelled at bar i but K@t must not drive a score, signal, alert or drawing before t.
-- **Geometry** G = (C − S)/(T − S) is the driftless probability that price touches target T before stop S (gambler's ruin). Every Wyckoff "next move" claim must beat it, and the study's race tests report **excess = (hit − G)_real − (hit − G)_null** against bar-shuffled surrogates.
+- **Geometry** G = (C − S)/(T − S) is the probability that price touches target T before stop S for a driftless continuous-path model (gambler's ruin). **[R10]** It is a model value, not an empirically calibrated frequency, and it is exact only for a continuous martingale. With a strict trade-through on a tick grid, the effective levels are T + τ and S − τ. For a level within a few ticks, that moves G by up to 1-2 pp (R10 check C10). Every Wyckoff "next move" claim must beat it, and the study's race tests report **excess = (hit − G)_real − (hit − G)_null** against bar-shuffled surrogates.
 - **Grades** (task convention): strong = peer-reviewed or large replicated quantitative study; moderate = reproducible statistics with a proper baseline; weak = statistics without a baseline, or small, mixed or non-replicating samples; none = folklore or unfalsifiable.
 
 ---
@@ -34,7 +35,7 @@ The notation follows `04_market_structure.md` §0, so that both documents can sh
 - **Cause and effect.** Wider or longer ranges do not produce larger moves in ATR units [study: wyckoff_sd §2.5]. No published test of point-and-figure count targets exists [study: wyckoff_sd §1.8].
 - **Effort versus result** (volume) adds no measurable information at 5m, 1H or daily [study: wyckoff_sd §2.6, §2.7c-d].
 
-The **one positive finding** is not Wyckoff-specific. It is the minute-scale liquidity-provision reversal, which happens to look like a selling climax and automatic rally. On CME 5m, after a price-only climax bar, the 50% retracement of the leg comes before the extreme is retaken **+6.6 ± 2.5 pp** more often than in nulls. The result survives a time-of-day-stratified null (+6.8 ± 2.5 pp) and is concentrated in thin, off-session hours. It is gone on 1H and reverses into continuation on BTC 1H [study: wyckoff_sd §2.7b, §2.7f].
+The **one positive finding** is not Wyckoff-specific. It is the minute-scale liquidity-provision reversal, which happens to look like a selling climax and automatic rally. On CME 5m, after a price-only climax bar, the 50% retracement of the leg comes before the extreme is retaken **+6.6 ± 2.5 pp** more often than in nulls. The result survives a time-of-day-stratified null (+6.8 ± 2.5 pp) and is concentrated in thin, off-session hours. It is gone on 1H and reverses into continuation on BTC 1H [study: wyckoff_sd §2.7b, §2.7f]. **[R10]** It is an in-sample result from one CME 5m block of about 3 months (2026-01 → 04). 5m is the only sub-hour timeframe tested, and the off-session split was added after the pooled result was seen. It has not been tested on held-out data (WYK-X2).
 
 **So APEX treats Wyckoff as follows:**
 1. **Objective event labels** (level-3 events in the APEX ∞ hierarchy): climax-anchored trading range, SC/BC, AR, ST, spring/UTAD, SOS/SOW. All carry **zero directional or draw weight**. Each shows its measured per-chart rate against geometry.
@@ -79,8 +80,8 @@ E = established market mechanics or exchange documentation; A = academic or stat
 | Trading range (TR), creek/ice | D (definition); A for "rectangle-conditioned returns differ in shape" | moderate (descriptive); none (direction) | yes (frozen box or climax-anchored) | Range edges are pools at random-level reach; the box is shared with STRUCT |
 | Phases A-E | D / C | none | no (provisional until markup) | Phase labels need the outcome to be certain; EXCLUDE |
 | Preliminary support / supply (PS/PSY) | D | none | proxy | Folded into the climax run; no separate event |
-| Selling / buying climax (SC/BC) | A (minute-scale reversal literature); C as a 1H+ reversal | moderate at ≤ 5m; none/opposite at 1H+ | yes (price-only) | +6.6 ± 2.5 pp at 5m (thin hours); continuation on BTC 1H |
-| Automatic rally / reaction (AR) | D | weak | yes | Defines the range top; AR → retest through the climax extreme +3.4 to +5.4 pp on CME 5m only |
+| Selling / buying climax (SC/BC) | A for the mechanism (the minute-scale reversal literature, which studies larger shocks); D for this 2-ATR bar rule; C as a 1H+ reversal | moderate at 5m, in-sample only (one 3-month block, unreplicated) [R10]; none/opposite at 1H+ | yes (price-only) | +6.6 ± 2.5 pp at 5m (thin hours); continuation on BTC 1H |
+| Automatic rally / reaction (AR) | D | weak | yes | Defines the range top. AR → retest through the climax extreme: +4.5 to +5.4 pp on CME 5m only (pooled CME 1H + 5m: +3.4 to +3.7) [R10] |
 | Secondary test (ST) | D / C | weak (contradicted at 5m) | yes | "ST holds above SC" contradicted on CME 5m |
 | Spring / shakeout | C | moderate evidence of **no** edge | yes | Excess +0.007 to +0.022 (canonical); never a reversal vote |
 | Upthrust / UTAD | C | moderate evidence of no edge | yes | −0.049 to +0.079, sign flips |
@@ -94,7 +95,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 | Range measured move | C | moderate evidence of geometry | yes | MM-first 0.571 vs geometry 0.565 |
 | Effort vs result / VSA bars | A (volume-return literature, conflicting sign); C for bar rules | strong (stylised facts), none (bar rules) | proxy (volume unsigned) | No information at 5m/1H/daily in two independent tests |
 | Weis waves / shortening of the thrust | D | none (descriptive) | yes (zigzag + volume) | Overlaps momentum deceleration |
-| Partial rise / partial decline | C | weak (Bulkowski without baseline) | yes | Bulkowski's 74-91% rates are geometry (0.71-0.81) |
+| Partial rise / partial decline | C | weak (Bulkowski without baseline) | yes | Bulkowski's 57-91% rates are mostly geometry (0.71-0.81) [R10: range was 74-91%, which omitted 57%] |
 | Coil / range-bound "density" before a pool (v2) | C | moderate evidence of no effect | yes | Sign-unstable, ≤ 1.6 pp |
 | Inducement sweeps before a pool (v2) | C | moderate (saturated: a constant) | yes | ≥ 2/3 on 86-98% of bars |
 | Supply/demand zones and odds enhancers (Seiden school) | C | moderate evidence of no reach effect | yes | Departure strength, base length and freshness do not change reach |
@@ -106,7 +107,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 ### Climax-anchored trading range (with creek and ice)
 - **Classification:** D (definition); A for Lo-Mamaysky-Wang's "rectangle-conditioned return distributions differ in shape" (strong for shape, not for direction); evidence grade for any directional use: none. APEX ∞ output level: L3 (objectively defined event).
 - **Definition:** A trading range (TR) is where "the previous trend has been halted and there is relative equilibrium between supply and demand" (Wyckoff Analytics, Pruden/Fraser school [A's reading]). In accumulation it is bounded by the selling-climax low (plus ST lows) and the automatic-rally high. The top is the "creek". Distribution mirrors this, and its support is the "ice". The canonical construction anchors the box on a climax and the reaction that follows it, not on arbitrary rolling extremes.
-- **Market mechanism:** A climax is a burst of one-sided aggressive trade, typically stop-loss and forced orders, that exhausts the available liquidity on the other side. Liquidity providers then take the other side. Price rebounds (AR) until the flow balances, and two-sided trade continues inside the box. The counterparties are liquidity providers, short-horizon mean-reversion traders and hedgers. Whether the provider is "smart money" is unknowable (§1.2).
+- **Market mechanism:** In the liquidity-provision reading (Grossman-Miller), a climax is a burst of one-sided aggressive trade that exhausts the available liquidity on the other side. Stop-loss and forced orders plausibly contribute, but OHLCV cannot show them [R10: was "typically stop-loss and forced orders", stated as fact]. Liquidity providers then take the other side. Price rebounds (AR) until the flow balances, and two-sided trade continues inside the box. The likely counterparties are liquidity providers, short-horizon mean-reversion traders and hedgers. Who they actually are, and whether any of them is "smart money", is unknowable from bars (§1.2).
 - **Mathematical implementation:** A state machine on confirmed bars, O(1) per bar. Defaults come from the climax-anchored detector the study reconstructed from the MIT-licensed `tianyaphoto/wyckoff` parameters; no code was copied [study: wyckoff_sd §1.1]. All thresholds are in ATR units.
   1. **IDLE → CLIMAX** at bar i, if:
      - prior downtrend: C_i < SMA50_i;
@@ -167,30 +168,31 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Sources:** study: wyckoff_sd §1.2.
 
 ### Selling climax and buying climax (price-only climax bar)
-- **Classification:** A at ≤ 5 minutes (minute-scale reversal literature, replicated in project data) with grade moderate at 5m; C as a reversal rule at 1H and above, with grade none (or the opposite sign). APEX ∞ level: L3 event; any directional use is L4 and learned.
+- **Classification:** A for the mechanism. The minute-scale reversal literature is strong, but it studies larger shocks: statistically extreme drift bursts, and hourly moves > 4% at 8× normal volatility. The project's bar rule (a 2-ATR bar at a new 20-bar extreme) is a much milder event, so the literature supports the mechanism and is *consistent with* the rule; it does not replicate the rule [R10: was "replicated in project data"]. D/A for the rule itself at 5m: moderate, but in-sample only (one CME block of about 3 months, n 359, null-controlled, not yet held out). 5m is the only sub-hour timeframe tested, so "≤ 5m" is an extrapolation [R10]. C as a reversal rule at 1H and above, with grade none (or the opposite sign). APEX ∞ level: L3 event; any directional use is L4 and learned.
 - **Definition:** SC: "widening spread and selling pressure usually climaxes, as heavy or panicky selling by the public is being absorbed … Often price will close well off the low" [A's reading of Wyckoff Analytics]. BC mirrors it. APEX uses a **price-only** bar definition, because volume does not change the effect (below).
 - **Market mechanism:**
   - A one-sided burst consumes resting liquidity. Prices overshoot. Liquidity providers then earn a premium for absorbing the imbalance (Grossman-Miller; Nagel 2012). The premium is largest when liquidity is scarce, so partial reversals should be strongest in thin hours.
   - The drift-burst literature documents the minute-scale form: about 71% of 5-minute bursts are reversals, partial and not full (ES: −37.39 bps in 5 minutes, then +8.01 bps over the next 55 minutes, a 21% retrace) (Christensen, Oomen & Renò) [study-verified, full text].
   - Extreme 60-minute moves revert partly within the next hour and not after it (Zawadowski, Andor & Kertész 2006) [study-verified, full text].
   - Above a few hours, markets trend (Safari & Schmidhuber 2025) [study-verified].
-  - The other side is liquidity providers. The stopped-out traders are the initiators.
+  - In this reading, liquidity providers take the other side and forced or stopped-out traders initiate. OHLCV shows neither side [R10: was stated as fact].
 - **Mathematical implementation:**
   - `SC_t` = L_t < min(L_{t−20..t−1}) **and** H_t − L_t ≥ 2.0·A_{t−1} **and** clv_t ≥ 0.5. **K@t.**
   - `BC_t` = H_t > max(H_{t−20..t−1}) **and** H_t − L_t ≥ 2.0·A_{t−1} **and** clv_t ≤ 0.5. **K@t.**
   - Leg reference: legH = max(H_{t−20..t}) (SC) or legL = min(L_{t−20..t}) (BC).
   - Reversal objective: AR50 = L_t + 0.5·(legH − L_t) for an SC; the mirror for a BC.
-  - Measured outcome: a race over K = 30 bars. AR50 touched first counts as a reversal; a strict trade-through of L_t counts as continuation.
+  - Measured outcome: a race over K = 30 bars. AR50 traded through first counts as a reversal; a strict trade-through of L_t counts as continuation. The study code uses a strict trade-through (`h > ar50`) for AR50 too, not a touch. A bar that crosses both levels, or a race left undecided after K bars, is dropped. Events whose close is already at or beyond AR50 are skipped [R10, checked in `wyckoff_b2_tools/climax_tod.py`].
+  - **Edge cases [R10]:** require A_{t−1} > 0 and H_t − L_t ≥ 2τ. On a flat history ATR is 0, so "range ≥ 2·A" would hold for any bar. The first 20 bars and the first 14 bars of ATR are na, so no event fires. The study ran on log prices; on a linear chart, ATR-scaled thresholds are equivalent to first order.
   - Ledger bits (from WYK-3), active for 10 bars after the climax:
     - `CLXREV` = a candidate pool on the reversal side whose near edge lies between C and AR50 + 0.5·A;
     - `CLXEXT` = a pool on the continuation side within 1·A beyond the climax extreme.
-    - Each bit has a zero prior and is gated by the ledger rule (|z| ≥ 2, n ≥ 100, bound ±15%).
+    - Each bit has a zero prior and is gated by the ledger rule (|z| ≥ 2, n ≥ 100, bound ±15%). [R10] That gate is re-tested on every bar across 16-25 bits; see the gate caveats in `07_auction_market_theory.md` §4 (hysteresis or a sequential bound, a family-wise threshold).
   - Optional session flag `cxOff` = the climax bar lies outside the instrument's main session (M12). It scopes the bit to thin hours, where the effect lives.
   - Defaults (20 bars, 2.0·A, clv 0.5) are the study's pre-declared values [study: wyckoff_sd §2.7b]; none was tuned.
 - **Required data:** OHLC. Session times (exchange time zone) for the optional thin-hours split.
 - **Pine v6 availability:** `ta.lowest`, `ta.highest` and `ta.atr` at global scope, plus four `var` state variables. Feasible; negligible cost.
 - **Proxy limitations:** The bar does not show panic, absorption or who provided liquidity. The classic volume confirmation is not needed: low-effort climaxes revert at least as much as high-effort ones. A bar of ≥ 2 ATR on an intraday chart is often a news print, so the event-variance flag (`09_volatility.md`) should be shown with it.
-- **Useful when:** ≤ 5m charts on liquid index futures, especially overnight and in the pre-open (08:30-09:30 ET), as a *learned* reversal-side bit in the ledger.
+- **Useful when:** 5m charts on liquid CME futures, especially overnight (n 231, +9.2 ± 3.1 pp), as a *learned* reversal-side bit in the ledger. The 08:30-09:30 ET bucket (+15.4 ± 9.2 pp) has n 26 and is not significant (1.7σ). It also contains the scheduled 08:30 ET US data releases, which "Fails when" below excludes, so it is not a usable scope [R10].
 - **Fails when:**
   - 1H charts on CME futures (null);
   - BTC 1H (continuation);
@@ -204,6 +206,10 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Metric: excess (pp); cluster SE by day.
   - Test: one-sided z, together with the predeclared sign test across years.
   - Pass: excess ≥ +3 pp with a 95% CI excluding 0, overall and in the off-session bucket. And on the same NQ data resampled to 1H, excess ≤ +1 pp (scope check). A positive 1H result would contradict the scoping and block promotion to a fixed rule.
+  - **[R10] Notes.**
+    - The 1H scope check is not fully held out: A's NQ 1H set covered 2024-26, and B's CME 1H covered 2025-03 → 2026-04, which overlaps NQ 2024-25.
+    - Power: the study's CME 5m block gave 54 decided NQ selling climaxes in about 3 months (`out_climax_tod.txt`). Three years of NQ should give roughly 600, so SE ≈ √(0.22/600) ≈ 0.02, which is adequate for a +3 pp threshold. The off-session bucket will be about two thirds of that.
+    - R10 deliberately did **not** run this test, to keep the hold-out unused for the pre-registered run.
 - **Existing evidence:**
   - CME 5m, 6 instruments: SC +0.066 ± 0.025 (n 359; positive on all six: ES +0.06, NQ +0.09, GC +0.02, RTY +0.13, YM +0.08, CL +0.07 after the null). BC +0.041 ± 0.032 (n 221) [study: wyckoff_sd §2.7b].
   - Time-of-day-stratified null: SC +0.068 ± 0.025, BC +0.038 ± 0.032 [study: wyckoff_sd §2.7f].
@@ -274,9 +280,10 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Fails when:** used as a reversal vote or a target bonus; in trends (no valid box); in Phase B (without the ST gate).
 - **Validation experiment:** WYK-X1.
   - H0 (expected): on held-out data, spring → opposite edge first has zero excess over geometry plus bar-shuffled nulls.
-  - Sample: NQ 1m 2022-12 → 2023-12 resampled to 5m/15m/1H (outside the study's NQ 1H 2024-26 window), plus BTC 1H 2023-25 split as a later block. Pre-declared detectors: canonical strict, canonical loose, and RB-S box. Horizon K = 30 bars.
+  - Sample: NQ 1m 2022-12 → 2023-12 resampled to 5m/15m/1H (outside the study's NQ 1H 2024-26 window), plus BTC 1H 2023-25 split as a later block. [R10] The study's BTC 1H set covered 2017-25 (70,273 bars), so the BTC block is a re-test of seen data, not a hold-out. A held-out crypto sample needs post-2025 BTC data or a second coin. Pre-declared detectors: canonical strict, canonical loose, and RB-S box. Horizon K = 30 bars.
   - Metric: excess; cluster SE by range.
   - Pass (for any positive use): excess ≥ +3 pp, CI excluding 0, in ≥ 2 asset classes and ≥ 2 timeframes out of sample, with the same sign in the mirror event (UTAD). Equivalence check for the label-only design: |excess| < 3 pp (TOST at α = 0.05).
+  - **[R10] Power of the equivalence check.** With SE ≈ √(0.22/n), and about 8% more for the null's variance, TOST at ±3 pp passes only when n ≥ about 660-770 decided events, even if the true excess is exactly 0. 80% power needs about 2,100-2,400 (R10 check C7). The study's pooled cells held 76-301 springs. The declared sample (one NQ year plus BTC 2023-25) will very likely give a non-significant TOST under a true null, so that outcome must **not** be read as evidence for an edge. The label-only, zero-weight design is the default whatever the TOST result; only the positive-use rule needs a pass.
 - **Existing evidence:**
   - Canonical: strict +0.007 ± 0.032 (n 209; hit 0.292 vs geometry 0.286); loose +0.018 ± 0.027 (n 301); BTC 1H +0.022 ± 0.040 (n 137) [study: wyckoff_sd §2.7a].
   - Rolling frozen box, 7 datasets: +0.016 ± 0.039 (n 143), −0.044 ± 0.041 (n 132), −0.075 ± 0.054 (n 76), −0.013 ± 0.040 (n 138) [study: wyckoff_sd §2.2].
@@ -288,6 +295,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
     - failed range breakout → opposite edge at geometry: 1H +1.8 ± 0.8 pp (n 3,198), 5m −1.7 ± 0.8 pp (n 3,065) [study: price_action B3];
     - REJECT (close back inside) raids lean slightly toward continuation: +1.5 ± 0.7 pp (n 5,899) [study: ict_liq B7].
   - Practitioner "spring win rates" ("about 72%"; 22/32 = 68.8% on one EURUSD sample) have no method and no baseline: grade none [study: wyckoff_sd W26].
+  - **[R10] What "no edge" means here.** Each canonical cell's 95% CI spans about ±5.5-8 pp, and the cells share data. So the evidence rules out the large edges that practitioners claim (a 20-40 pp "spring win rate" above geometry). It does not rule out a small edge of 2-4 pp in either direction. That is why the label carries zero weight and why WYK-X1 needs a large n.
 - **APEX recommendation:** **INCLUDE-OPTIONAL** (Wyckoff layer, off by default) as a labelled event with its honesty rate, and as an alert. **Never** a reversal vote, target bonus or setup trigger on its own. v2's `liqEvt` reversal vote is dropped (03 §7.1; F18/F19 events with a zero static prior, study ICT-9). Redundancy:
   - a spring is the same object as a sweep-and-reclaim of a range-low pool (03 F19, class "sweep and reclaim") and a failed breakdown of the range box (04);
   - use one lifecycle record; the Wyckoff layer only adds the name and the range context.
@@ -467,15 +475,15 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - A bar cannot tell these apart.
 - **Mathematical implementation:**
   - `e_t` = ln(vr_t) (time-of-day normalised intraday). `r_t` = (H_t − L_t)/A_{t−1}. `p_t` = |C_t − O_t|/A_{t−1}.
-  - Absorption flag: percentile_500(e_t) ≥ 0.80 and percentile_500(r_t) ≤ 0.20. **K@t.**
+  - Absorption flag: percentile_W(e_t) ≥ 0.80 and percentile_W(r_t) ≤ 0.20, with W = 300 [R10: was percentile_500, which contradicts the ≤ 300 lookback in "Pine v6 availability" below and the study's B2 note on `max_bars_back` = 500]. The flag is na (not false) while fewer than W valid e_t values exist. **K@t.**
   - No demand: C_t > C_{t−1}, r_t ≤ 0.8, V_t < min(V_{t−1}, V_{t−2}). No supply mirrors it.
   - Guard symbols without volume: `ta.cum(nz(volume)) == 0` → feature state "NO VOLUME".
 - **Required data:** OHLCV with meaningful volume.
-- **Pine v6 availability:** `ta.percentrank` (series length allowed [study: wyckoff_sd §5]), with a lookback ≤ 300 to respect `max_bars_back`, plus a 20-session same-slot median via a ring buffer per clock slot (on intraday charts, 20 × slots-per-day floats; ≤ 100,000 elements [docs: `writing_scripts/limitations.md`, collections limit]). Feasible.
+- **Pine v6 availability:** `ta.percentrank` (series length allowed [study: wyckoff_sd §5]), with a lookback ≤ 300 to respect `max_bars_back`, plus a 20-session same-slot median via a ring buffer per clock slot (on intraday charts, 20 × slots-per-day floats; ≤ 100,000 elements [docs: `writing_scripts/limitations.md`, collections limit]). Feasible. **[R10]** On a 1-minute CME chart that is 1,380 × 20 = 27,600 floats. On sub-minute charts it exceeds the cap (15-second bars: 5,520 slots × 20 = 110,400), so use coarser slots (for example 5-minute slots) or disable the time-of-day normalisation there.
 - **Proxy limitations:** Volume is unsigned. It does not say which side was aggressive. FX tick volume counts quote updates. Crypto volume is one venue. A wick with high volume does not show passive absorption (APEX ∞ §3).
 - **Useful when:** as a descriptive data-window value; as a data-quality check (volume present or absent).
 - **Fails when:** weighted in either direction. The published sign of volume conditioning conflicts, and the project's tests are null.
-- **Validation experiment:** WYK-X4 (equivalence). On held-out NQ 5m/1H and BTC 1H, split climax, spring and sweep events by e_t tercile; the per-tercile excess over geometry must differ by < 3 pp (TOST, α = 0.05). If equivalence fails with a consistent sign in ≥ 2 asset classes, consider a gated ledger bit. E10 Q1 (pre-registered; relative volume after breakouts and sweeps) covers the general question and should be cited instead of re-run.
+- **Validation experiment:** WYK-X4 (equivalence). On held-out NQ 5m/1H and BTC 1H, split climax, spring and sweep events by e_t tercile; the per-tercile excess over geometry must differ by < 3 pp (TOST, α = 0.05). **[R10]** A difference of two terciles has an SE about √2 times that of one cell, so TOST at ±3 pp needs about 1,300+ events per tercile. Only the pooled sweep events can reach that, so for climaxes and springs the equivalence will stay unresolved. As in WYK-X1, the default (no volume feature) does not depend on passing TOST. If equivalence fails with a consistent sign in ≥ 2 asset classes, consider a gated ledger bit. E10 Q1 (pre-registered; relative volume after breakouts and sweeps) covers the general question and should be cited instead of re-run.
 - **Existing evidence:**
   - Swept pools (daily + EURUSD 1H with volume): REJECT by vr < 0.8 / 0.8-1.5 / > 1.5 → −0.010 / +0.047 / +0.033 continuation edge (n 60 / 520 / 222); HOLD −0.024 / +0.008 / +0.013 [study: wyckoff_sd §2.6].
   - CME 5m climaxes: low-effort ≥ high-effort reversal (above) [study: wyckoff_sd §2.7c].
@@ -526,9 +534,9 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Definition:** v2's "density" claim (from a reference product) is that a pool formed after range-bound coiling, or after repeated small sweeps ("inducement"), is a bigger draw. Code at 888-895; weights at 683 and 687.
 - **Market mechanism:** Hypothesised: stops accumulate during coiling, and inducement sweeps "build" liquidity. Measured: no effect on reach.
 - **Mathematical implementation:**
-  - v2 (as is): `coilScore` = clamp((Σ_{densLen}(H − L) / (max H − min L) − 2)/4, 0, 1); `induceBar` = (H > max(H_{t−5..t−1}) and C < that) or the mirror; `indScore` = min(1, count_{densLen}/3).
+  - v2 (as is): `coilScore` = clamp((Σ_{densLen}(H − L) / (max H − min L) − 2)/4, 0, 1), with overlap := 0 when max H = min L (v2 line 890; R10 added the guard to the formula); `induceBar` = (H > max(H_{t−5..t−1}) and C < that) or the mirror; `indScore` = min(1, count_{densLen}/3).
   - **WYK-1 neutralisation:** wherever the density formula reads coil or induce, use the population constants COIL0 = 0.55 and IND0 = 0.93 (medians of the per-series means over 15 series [study: wyckoff_sd §2.4]). This keeps each family's mean density, and so the liquidity-versus-array balance, while removing the variance. A "Classic" input keeps v2's live weights.
-  - **Birth-value fix:** store coil and induce at the pool's birth bar, using `coilScore[off]` with off = bar_index − birthBar, guarded off ≤ 450 because `max_bars_back` = 500 (line 32). v2 passes the *current* bar's values at 1848 (registry re-entry) and 1862 (HTF FVG) [study: wyckoff_sd §3, WYK-1].
+  - **Birth-value fix:** store coil and induce at the pool's birth bar, using `coilScore[off]` with off = bar_index − birthBar, guarded off ≤ 450 because `max_bars_back` = 500 (the `indicator()` declaration at line 31; R10 corrected "line 32"). v2 passes the *current* bar's values at 1848 (registry re-entry) and 1862 (HTF FVG) [study: wyckoff_sd §3, WYK-1].
   - **De-saturated display values:** `coilPct` = `ta.percentrank(overlap, 300)`/100; `sweepN` = Σ_{densLen} [a sweep of the prior 20-bar extreme by ≥ 0.10·A_{t−1} with a close back inside]. Both are K@t, shown in the tooltip ("shown, not weighted"), and available as zero-prior ledger bits COIL / SWEPT.
 - **Required data:** OHLC.
 - **Pine v6 availability:** Already computed in v2. The neutralisation is an S-sized edit. Feasible.
@@ -631,7 +639,7 @@ The Wyckoff vocabulary renames objects that other APEX modules already define. T
   - *FX:* no central volume; the 17:00 ET rollover produces wide, illiquid bars that can pass the 2·A climax filter. Exclude 16:55-17:10 ET bars from climax detection on FX.
   - *Equities and ETFs:* overnight gaps make the first bar of the day a frequent "climax". The cash open prints before most components trade, which distorts the first bar of cash indices [study: session_stats §2.9]. Earnings gaps are information shocks, not liquidity shocks.
   - *Crypto spot and perps:* 24/7 trading with no session structure. Weekend liquidity is thinner. On BTC 1H climaxes **continue** (−3.5 to −6.5 pp), so a fixed reversal bit would be wrong-signed. Perp liquidation cascades look like climaxes. Their continuation versus reversal depends on positioning data (funding, OI) that OHLCV lacks (03 F27).
-- **Session and DST.** The thin-hours scoping uses New York clock slots. DST transitions shift the Europe/US overlap for 2-3 weeks each spring and autumn. Use IANA time-zone strings in `time()` (`"America/New_York"`), never fixed UTC offsets. The study's time-of-day-stratified null used New York clock slots, so DST is respected there.
+- **Session and DST.** The thin-hours scoping uses New York clock slots. DST transitions shift the Europe/US overlap for about 3 weeks in March (US: second Sunday; EU: last Sunday) and about 1 week around the turn of October/November (EU: last Sunday of October; US: first Sunday of November) [R10: was "2-3 weeks each spring and autumn"]. Use IANA time-zone strings in `time()` (`"America/New_York"`), never fixed UTC offsets. The study's time-of-day-stratified null used New York clock slots, so DST is respected there.
 - **Timeframe dependence.** The climax effect reverses sign between 5m and 1H, which is consistent with the reversion-below-hours, trend-above-hours literature (W24). The bit must therefore be learned per chart *and* per timeframe. A ledger learned on 5m must not be reused on 1H.
 - **Data delay.** On a delayed CME feed, realtime bars are 10 minutes old. Wyckoff events are price-only and unaffected in substance, but alerts fire late, and that must be disclosed.
 
@@ -662,10 +670,10 @@ All experiments use the APEX statistics library (`E5_statslib`, `apexstats.py`) 
 | ID | Hypothesis (pre-registered) | Outcome | Sample | Horizon | Baseline | Metric / test | Pass criterion |
 |---|---|---|---|---|---|---|---|
 | WYK-X0 | Detector mechanics are non-degenerate and Pine = Python | Event rates, durations, lags; event-bar equality | NQ 1m 2022-25 → 5m/15m/1H; CME 1h; BTC 1H | n/a | Python reference | Rates; exact match on fixture | ≥ 1 confirmed range per 2,000 bars and ≤ 1 per 50; 100% event-bar match |
-| WYK-X1 | Spring/UTAD → opposite edge first has **no** excess (equivalence) | Opposite edge traded through before the spring low (UT high) | NQ 2022-12 → 2023-12 (5m/15m/1H), BTC 1H 2023-25; 3 detectors | 30 bars | Geometry + bar-shuffled nulls (6) | Excess, cluster SE by range; TOST ±3 pp | Label-only design accepted if \|excess\| < 3 pp (TOST p < 0.05). Any positive use needs ≥ +3 pp with CI > 0 in ≥ 2 asset classes and timeframes |
-| WYK-X2 | Price-only SC at ≤ 5m reaches AR50 before retaking the low more than geometry + ToD null; ≤ 0 at 1H | AR50 touched before L_t traded through | NQ 2022-25 resampled to 5m (held out) and to 1H (scope check) | 30 bars | ToD-stratified bar permutation (6 surrogates) | Excess, day-clustered SE; one-sided z | 5m: ≥ +3 pp, CI > 0, overall and off-session. 1H: ≤ +1 pp |
+| WYK-X1 | Spring/UTAD → opposite edge first has **no** excess (equivalence) | Opposite edge traded through before the spring low (UT high) | NQ 2022-12 → 2023-12 (5m/15m/1H), BTC 1H 2023-25 (already in the study's 2017-25 BTC set: a re-test, not a hold-out [R10]); 3 detectors | 30 bars | Geometry + bar-shuffled nulls (6) | Excess, cluster SE by range; TOST ±3 pp | Any positive use needs ≥ +3 pp with CI > 0 in ≥ 2 asset classes and timeframes. TOST ±3 pp is reported, but it needs n ≳ 700 decided events to pass at a true 0 (≈ 2,100 for 80% power) [R10]; the label-only design is the default whatever the TOST result |
+| WYK-X2 | Price-only SC at 5m reaches AR50 before retaking the low more than geometry + ToD null; ≤ 0 at 1H | AR50 traded through (strict, as in the study code) before L_t traded through [R10] | NQ 2022-25 resampled to 5m (held out) and to 1H (scope check) | 30 bars | ToD-stratified bar permutation (6 surrogates) | Excess, day-clustered SE; one-sided z | 5m: ≥ +3 pp, CI > 0, overall and off-session. 1H: ≤ +1 pp (the 1H scope check overlaps the study's 2024-26 1H windows, so it is not fully held out [R10]) |
 | WYK-X3 | After AR confirmation, the climax extreme is retaken before the AR extreme more than geometry (5m) | Race climax extreme vs AR extreme | As WYK-X2 | 30 bars | Geometry + nulls | Excess, cluster SE | ≥ +3 pp, CI > 0 on 5m; else descriptive only |
-| WYK-X4 | Volume tercile does not change the excess (equivalence) | Per-tercile excess for climax, spring and sweep events | NQ 5m/1H with real volume; BTC 1H with venue volume | 30 bars | Same events, other terciles | Difference of excess; TOST ±3 pp | Equivalence holds → no volume feature. A consistent sign in ≥ 2 asset classes → gated ledger bit only |
+| WYK-X4 | Volume tercile does not change the excess (equivalence) | Per-tercile excess for climax, spring and sweep events | NQ 5m/1H with real volume; BTC 1H with venue volume. [R10] Held out only for NQ 5m and NQ 1H before 2025-03; BTC 1H 2017-25 was used by the study | 30 bars | Same events, other terciles | Difference of excess; TOST ±3 pp | Equivalence holds → no volume feature. A consistent sign in ≥ 2 asset classes → gated ledger bit only. [R10] A tercile difference needs ≈ 1,300 events per tercile for TOST to pass; unresolved equivalence keeps the default (no volume feature) |
 | WYK-X5 | SOS/SOW measured move is reached before the opposite edge at geometry | MM touched before the opposite edge | As WYK-X1 | 60 bars | Geometry + nulls | Excess | Any use needs ≥ +3 pp, CI > 0, same sign for SOS and SOW in ≥ 2 classes |
 | WYK-X6 | A range in a prior trend breaks with the trend more than 50% | Break side vs prior-trend side | Stratum of STR-X4 (E7 Q4) | to break or expiry | 0.5 and volatility-matched random boxes | Difference, cluster SE | As E7 Q4 (frozen); the Wyckoff stratum is reported, not re-tested |
 | WYK-X7 | Neutral coil/inducement does not worsen DOL selection | EDGE z, per-family hit vs expected, switch rate | Engine replay on CME 1h, NQ 5m, BTC 1h | potH | Classic weights | Paired difference, block bootstrap | EDGE difference within its 95% CI and switch rate not higher |
@@ -708,3 +716,78 @@ All experiments use the APEX statistics library (`E5_statslib`, `apexstats.py`) 
 - `concepts/sessions.md`: `session.isfirstbar_regular` and "for futures, the 'Electronic trading hours' session *is* the regular session".
 
 **Internal cross-references:** `04_market_structure.md` (range box RB-S, failed breakouts, STR-X4), `03_liquidity_theory.md` (F04, F06, F15, F16, F18-F20, F27, F28, §7.1), `05_ict_smc.md` (zone object, order blocks), `09_volatility.md` (abnormal moves, compression, intraday clock), `10_momentum.md`, `07_auction_market_theory.md` (AMT-2 cohort lifts), `apex/research/experiments/E7_structure_rules.md`, `E10_volume_vwap.md`, `E16_setups.md` (definitions only; results not quoted).
+
+---
+
+## Red-team review (R10)
+
+**Reviewer:** R10, independent red team and quality assurance (did not write this document). **Date:** 2026-11-30. **Verdict: PASS WITH FIXES.** The document is accurate, well sourced and honest about the null results. R10 found no fabricated number. Every Wyckoff statistic checked matches `wyckoff_sd.final.md` or a sibling report to the digit. The corrections below fix overstated grades, scope extrapolations, held-out samples that are not held out, and three formula or edge-case defects.
+
+**What R10 checked** (scripts and outputs in `scratchpad/r10_wyk_amt_tools/`)
+- **Format.** `fields_check.py`: all 21 features carry all 13 fields in the required order, before and after the edits.
+- **Spec coverage.** Spec §6, Wyckoff half: accumulation, distribution, reaccumulation, redistribution, spring, upthrust, sign of strength, sign of weakness, test and shakeout. All are present (shakeout inside the spring entry). The auction half is in `07_auction_market_theory.md`.
+- **Fact-check, about 50 numeric claims** against the study files R10 opened in this session:
+  - `wyckoff_sd.final.md` §0-§6, read in full;
+  - `price_action.final.md` §0, §1.7 and B3;
+  - `bias_dol.final.md` §2.3;
+  - `ict_liq.final.md` B7;
+  - `x1_internals.md` §0;
+  - `session_stats.final.md` (cash-open note).
+  - All of the following match: canonical spring, UTAD, SOS, SOW and AR cells; rolling-box cells; magnet table; climax bars and ToD null; volume splits; coil and inducement saturation; freshness; S/D zones; Bulkowski; W8, W9 and W19-W29 entries; Turtle Soup; REJECT +1.5 ± 0.7 (n 5,899); failed range breakout +1.8 / −1.7 pp; memoryless legs; Filimonov & Sornette; the 10-minute CME delay.
+- **v2 line references** re-read in the frozen copy: 31-32, 202-207, 570-571, 622-624, 668-671, 681-688, 888-895, 997, 1007, 1579-1582, 1848, 1862, 1943-1948. They match, except `max_bars_back`, which is on line 31, not 32.
+- **Pine docs** (local mirror):
+  - `limitations.md`: 500 ms loop limit, 40/64 `request.*` calls, 500 line/box/label IDs and 100 polylines, 100,000-element collections, and 100K/125K/200K intrabars;
+  - `user_defined_functions.md` line 29: a function "cannot modify … any global variables";
+  - `ta.percentrank(source, length)` with a series int length;
+  - `concepts/sessions.md`: "For futures, the 'Electronic trading hours' session *is* the regular session".
+  - All verified.
+- **Maths recomputed** (`r10_math_checks.py` → `out_r10_math_checks.txt`):
+  - **C1, WYK-1 score impact.** v2 weights sum to 100 and score = 100·raw·mult, so the maximum deviation from the neutral constants is 5.54 points for pools and 7.02 / 8.88 points for arrays (v2 / ICTPD-1). That confirms "5.5" and "7-9". The deviation is asymmetric: the upward maximum is only 2.46.
+  - **C2, freshness ramp.** 0.429 at age 5, 0.851 at 100, 0.561 at 500, 0.315 at 1,000. 10 × Δ = 4.22 points, which confirms "0.43 vs 0.85" and "about 4.2".
+  - **C3, SE.** √(0.22/n) reproduces every quoted SE: 0.032 / 0.027 / 0.040 / 0.025 / 0.032. Adding the variance of a 6-surrogate null raises them by about 8%. Minor; not changed.
+  - **C7, equivalence power** (used for the TOST notes).
+  - **C10, tick-strict geometry** (used for the §0 note).
+
+**Changes made (all marked [R10] in place)**
+1. **§0 Geometry.** G is now described as a model probability (a driftless continuous path), not an empirical frequency, with the tick-strictness caveat (≤ 1-2 pp near a level).
+2. **§0 vr.** Added edge cases: na, never 0 or ∞, when the denominator is 0 or na, in the first 20 sessions, or on volume-less symbols. Gates fall back to price-only.
+3. **§1 positive finding.** It is now labelled in-sample: one 3-month CME 5m block; 5m is the only sub-hour timeframe tested; the off-session split was added after the pooled result was seen; not yet held out.
+4. **§2 table, SC/BC row.** The letter was "A" for the bar rule; it is now A for the mechanism and D for the 2-ATR rule. The grade "moderate at ≤ 5m" is now "moderate at 5m, in-sample only".
+5. **§2 table, AR row.** "+3.4 to +5.4 pp on CME 5m only" mixed the pooled 1H+5m value (+3.4) with 5m-only values. It now reads 5m +4.5 to +5.4, pooled +3.4 to +3.7.
+6. **§2 table, partial rise/decline.** "74-91%" omitted Bulkowski's 57% (partial rise in tops). Corrected to 57-91%.
+7. **Climax-anchored range, mechanism.** "Typically stop-loss and forced orders" was stated as fact. It is now framed as the liquidity-provision reading, which OHLCV cannot show.
+8. **SC/BC, classification.**
+   - The literature (drift bursts, > 4% hourly shocks) studies much larger events than a 2-ATR bar, so "replicated in project data" is replaced by "consistent with".
+   - "≤ 5m" is flagged as an extrapolation, because only 5m was tested.
+9. **SC/BC, mechanism.** "The stopped-out traders are the initiators" is now an interpretation, not a fact.
+10. **SC/BC, implementation.**
+    - The AR50 outcome is a strict trade-through in the study code (`h > ar50`), not a touch. Ambiguous and undecided races are dropped, and events whose close is already at or beyond AR50 are skipped. Checked in `climax_tod.py`.
+    - Added edge cases: A_{t−1} > 0 and H − L ≥ 2τ. With a flat history, ATR = 0 would make every new low a "climax".
+11. **SC/BC, "Useful when".** The 08:30-09:30 ET bucket was presented as a useful scope. It has n 26 and +15.4 ± 9.2 pp (1.7σ, not significant), and it contains the scheduled 08:30 releases that "Fails when" excludes. It is no longer offered as a scope.
+12. **WYK-X2 notes.**
+    - The 1H scope check overlaps the study's 1H windows (A: NQ 2024-26; B: CME 2025-03 → 2026-04).
+    - Power is adequate: about 54 NQ events per quarter gives about 600 over 3 years.
+    - R10 deliberately did not run the test, to keep the hold-out unused.
+13. **Spring: "no edge" made precise.** Each cell's CI spans about ±5.5-8 pp. The data rule out large practitioner edges, not a 2-4 pp effect.
+14. **WYK-X1 and WYK-X4 power** (§3 and §8). TOST at ±3 pp needs n ≳ 660-770 decided events to pass at a true 0, about 2,100-2,400 for 80% power, and about 1,300 per tercile for WYK-X4. The declared samples are far smaller. A non-significant TOST must therefore not be read as evidence for an edge, and the zero-weight design is the default regardless.
+15. **WYK-X1 and WYK-X4 samples.** BTC 1H 2023-25 was inside the study's BTC 2017-25 set, so it is a re-test, not a hold-out.
+16. **Effort vs result.**
+    - `percentile_500` contradicted the entry's own "lookback ≤ 300" and the study's `max_bars_back` note. Changed to W = 300, na until warm.
+    - Added the sub-minute-chart overflow of the same-slot buffer: 15-second bars need 110,400 floats, over the 100,000 cap.
+17. **Coil formula.** Added v2's zero-range guard (overlap := 0 when max H = min L).
+18. **`max_bars_back` line reference.** Corrected from line 32 to line 31.
+19. **§6 DST.** "2-3 weeks each spring and autumn" is wrong for autumn. The US/EU offsets differ by about 3 weeks in March and about 1 week around late October / early November.
+20. **WYK-X2 table row.** "≤ 5m" became "5m", and "AR50 touched" became "AR50 traded through (strict)".
+
+**Classification and honesty check.**
+- E/A/D/C letters are otherwise appropriate. Every participant claim (accumulation, composite operator, absorption, "strong hands") is already C or L5 and excluded from outputs.
+- No score is called a probability. The only probabilities are G, now labelled a model value, and the study's empirical hit rates, which carry sample sizes.
+- No web source was opened by R10. Literature statuses are inherited from the study reports, as the document states.
+
+**Residual concerns (not fixed; for Phase 4/6)**
+1. **The climax bit rests on one 3-month CME 5m block.** Until WYK-X2 runs on NQ 2022-25 5m, CLXREV and CLXEXT should not even be built as ledger bits. The doc already says RESEARCH-ONLY, which is correct. Its effect size will probably shrink on held-out data (winner's curse, and a post-hoc session split).
+2. **The study's SEs** (√(0.22/n)) ignore the null's sampling variance (+8%) and the overlap of events within a range. They are slightly optimistic. Settings that share data are robustness checks, not replications, as the study itself says.
+3. **Hold-out contamination risk.** NQ 1m 2022-25 is now the declared hold-out for WYK-X1, X2, X3 and X4, and for AMT-X1, X5 and X9. Each pre-registered run spends it once. A shared registry of which experiment has touched which data is needed (E5 statslib), or later experiments will lose their held-out status without anyone noticing.
+4. **One range object.** "One range object, owned by STRUCT" is stated but not specified. Phase 4 must define how the climax-anchored box and RB-S coexist on the same price region (priority, merge, or "one per region"). Otherwise the honesty ledger could grade the same sweep under two names.
+5. **Same-slot median volume** needs a robust minimum-sample rule (R10 suggested ≥ 10 of 20 slots). Holidays and half-days break slot alignment; that needs a test fixture in WYK-X0.
+6. **The WYK-1 ±5.5 / ±9 point figures** are maxima under v2's weights. APEX's DOL rebuild (03) may drop the density pillar, in which case WYK-1 reduces to "do not port". That depends on the 03 decision, not on this document.

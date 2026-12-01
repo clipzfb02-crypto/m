@@ -61,7 +61,13 @@ diff = 0
 for i in idx:
     r = E.iloc[i]; td = int(r.td1); s = int(r.side); P = r.price; a = r.A; c = C[td]
     cand = LV[(LV.side == -s) & (LV.avail <= td) & ((LV.end < 0) | (LV.end > td))]
-    d = (c - cand.price.values) if s == 1 else (cand.price.values - c)
+    # as-of price (R10): creation price plus merge shifts at or before td
+    sh = o["lv_shift"]; sh = sh[(sh.t <= td) & sh.lv.isin(cand.index)]
+    px = cand.price0.copy()
+    if len(sh):
+        lastpx = sh.groupby("lv").px.last()
+        px.loc[lastpx.index] = lastpx.values
+    d = (c - px.values) if s == 1 else (px.values - c)
     d = d[d >= 0.25 * a]
     Oo = (c - d.min() if s == 1 else c + d.min()) if len(d) and d.min() <= 6 * a else P - s * 3 * a
     U = P + s * a

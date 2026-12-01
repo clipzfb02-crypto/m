@@ -11,6 +11,13 @@ Status: **COMPLETE** (2026-11-30).
   - 2026-11-30 (this run): every stage was re-verified with an independent plain-Python re-derivation (Part C, C0).
     One defect in a real-vs-placebo contrast was corrected (C11). Three exploratory checks were added (C9, C10, C11),
     and Parts B-G were written.
+  - 2026-11-30 (R10 red team): a from-scratch re-implementation and independent statistics reproduce the headline
+    numbers.
+    - Two code defects were fixed and the pipeline re-run: a small lookahead in the race target O, and i.i.d. CIs in
+      the UNC table.
+    - Roll interleaving in YM / RTY 1h was found.
+    - Seven statements were corrected in place (marked "R10").
+    - Verdict: **confirmed with corrections**; see "Red-team verification (R10)" at the end.
 - Part A below is unchanged; its SHA-256 matches `out/prereg.sha256`.
 - Results are in Part B, deviations / corrections / exploratory work in Part C, **the state-transition table in
   Part D**, design implications in Part E, reproduction in Part F and limitations in Part G.
@@ -39,15 +46,21 @@ excluded (corrupt file).
      - accepted and held: 13.3 / 12.5 / 12.5%.
    - About half of all sweeps (48.5-50.9%) close back inside on the sweep bar itself.
 2. **No subtype carries directional information.**
-   - Every subtype's P(continuation first) equals the driftless race geometry of where its classification bar closes.
-   - It also equals the same subtype at a matched random (placebo) price.
+   - Every subtype's P(continuation first) tracks the driftless race geometry of where its classification bar closes,
+     within about ±5 pp. (R10 correction: it does not *equal* it in every cell. 8 of 42 subtype × TF × split cells
+     have an excess vs geometry whose CI excludes 0, and 2 survive BH: 15m WP OOS +4.0 and 5m WP OOS +2.2 pp. The
+     residual is mostly a small continuation lean of reclaims on 15m / 5m.)
+   - It also matches the same subtype at a matched random (placebo) price.
    - 0 of 42 subtype × TF × split real-minus-placebo tests pass the pre-registered rule (|Δ| ≥ 2 pp, Holm p < 0.05
-     OOS, same sign IS). The smallest family-Holm p is 0.084 (15m WP OOS +4.6 pp, but IS +0.2 pp).
+     OOS, same sign IS). The smallest family-Holm p is 0.084 (15m WP OOS +4.6 pp, IS +0.2 pp). This cell meets every
+     other A.8 condition, so it is a near miss, not a clean null (R10).
    - This replicates E3 H2, `ict_liq` B7, `ict_struct` and `skeptic` C4 with a different design (placebo levels
      rather than a race surface).
 3. **Calibrated thresholds** (IS estimate [95% day-block CI]; OOS checked):
-   - **Reclaim window N = 3 closes**, including the sweep bar. It is universal and stable on all TFs: 83 / 80 / 80% of
-     the reclaims that happen within 20 bars happen by the 3rd close.
+   - **Reclaim window N = 3 closes**, including the sweep bar. It is universal and stable across the pooled TF
+     families: 83 / 80 / 80% of the reclaims that happen within 20 bars happen by the 3rd close. (R10: on 15m and 5m the
+     pooled CDF passes 80% at the 3rd close by only 0.1-0.2 pp, and the per-dataset IS value is 4 for NQL 5m, which is
+     68% of the 5m pool, and for 6B 5m. N = 3 is a defensible pooled choice on the 3-vs-4 edge.)
    - **Wick-probe depth p = 0.32 [0.31, 0.33] / 0.33 [0.32, 0.35] / 0.34 [0.34, 0.35] ATR** (1h / 15m / 5m).
      - It is per-TF, not universal, and the 1h OOS value (0.331) is just outside the IS CI.
      - The penetration at which a same-bar close back inside is a coin flip is **p50x ≈ 0.38 ATR** (universal,
@@ -65,6 +78,9 @@ excluded (corrupt file).
    - **Failed-breakout window M** after acceptance:
      - **M = 11** bars for K = 3: 1h 11 [11, 12], 15m 11 [10, 13], 5m 11 [11, 12]; OOS 12 / 11 / 11.
      - M = 15 / 14 / 13 for the pre-registered K = 6.
+     - R10: time to failure is counted from 1 (the first bar after acceptance), so the pre-registered M = q80 + 1 is
+       one bar wider than the 80% window. M = 11 covers 82.6-84.7% of the failures within 20 bars; the q80 itself is
+       10 on every TF. The estimand is kept as pre-registered.
      - The failure hazard declines slowly, from 5-7% to 2-3% per bar, and equals the matched-placebo hazard (C10,
        C11). M is bookkeeping, not a behavioural boundary.
 4. **Approaching band.**
@@ -84,7 +100,7 @@ excluded (corrupt file).
    - **Expiry should be a resource rule (age cap / object budget), not an evidence rule.**
 6. **Unconfirmed sweep (intrabar).**
    - A live bar that pierces a level closes back inside 49-51% of the time, whether the breach came early or late in
-     the bar (all thirds within ±3 pp).
+     the bar (thirds 46.8-53.6% across TFs, IS and OOS; R10 corrected "±3 pp", since 1h OOS first third is 53.6%).
    - Only the penetration reached in the breach minute shifts it:
      - < 0.1 ATR → 54 / 60 / 70% close back inside (1h / 15m / 5m);
      - ≥ 1 ATR → 36 / 33 / 26%.
@@ -272,6 +288,14 @@ Conventions:
   - BTC is a gap-free hourly UTC series.
 - **GC excluded** (as pre-registered). Own re-check: 128 open gaps > 4 ATR on the 1h file, of which 66 jump back within
   one bar; 220 / 96 on the 1-minute file. These are interleaved contract months; no repair was attempted.
+- **R10 correction: YM and RTY 1h have the same defect on a small scale** (`r10_islands.py`, `out/r10/islands.txt`).
+  - Around the June and September 2025 rolls they contain 20 and 18 "island" bars: the bar opens > 2 ATR away and the
+    next bar opens back within 0.5 ATR of the pre-island close. Example: YM 2025-09-01 10:00 ET opens 338 points
+    (−4.9 ATR) below the prior close, and 11:00 opens back.
+  - ES 1h has 1 island bar, and RTY 15m / 5m have 1-3 bars in March 2026. GC 1h has 640.
+  - Events with an island bar between level origin and ts + 19: 169 (0.43%) on 1h, 16 on 15m, 13 on 5m.
+  - They are not repaired. Excluding them moves no real-minus-placebo Δ by more than 0.5 pp and changes no A.8
+    decision (`r10_stats.py`).
 - **NQL truncation (new finding).** `Dataset_NQ_1min_2022_2025.csv` has exactly 1,048,575 rows, the spreadsheet row
   limit. It ends 2025-12-11 20:51 ET, mid-session, so the file is truncated. The incomplete last day is excluded by
   construction.
@@ -420,6 +444,9 @@ classification close, U and O. The excess is P(CONT) − mean g. Δ is the match
   - The nominal p < 0.05 cells change sign or vanish between IS and OOS:
     - 1h SR OOS −2.8 (IS −0.4);
     - 15m WP OOS +4.6 (IS +0.2);
+    - R10 note on these two: the IS value is ≈ 0 but has the same sign, so both meet every A.8 condition except Holm
+      (family Holm 0.30 and 0.084). With placebos clustered on their own date instead of the paired real event's
+      date, Holm falls to 0.063 and 0.056. They still fail, but 15m WP is a near miss.
     - 15m LR IS −7.4 (OOS −1.1);
     - 5m FB IS −4.1 (OOS +1.6);
     - 1h AH IS +0.7 (OOS −0.5).
@@ -741,8 +768,8 @@ The de-duplicated variant adds one event per side per bar (the largest |evt × t
   - expiry by trading-day bucket per TF × split (6 buckets).
   - Holm is applied within each family, BH across all 124.
 - **BH survivors (q = 0.05): 10.**
-  - 8 are expiry-bucket edges vs the unconditional S: 15m age 0 IS/OOS, 1, 2 (BH 0.061, borderline), 3-4 and 5-9 IS;
-    1h age 0 IS and 5-9 OOS; 5m age 1 IS.
+  - 8 are expiry-bucket edges vs the unconditional S: 15m age 0 IS and OOS, ages 1, 3-4 and 5-9 IS; 1h age 0 IS and
+    5-9 OOS; 5m age 1 IS. (R10: 15m age 2 IS, BH 0.061, is borderline and is not one of the 8.)
   - The 15m ones are removed by hour-of-day matching (exploratory).
   - 2 are WP excess vs geometry OOS (5m +2.2, 15m +4.0). Neither survives the placebo contrast: Holm 0.55 and 0.084.
   - **No real-vs-placebo test survives Holm or BH.**
@@ -787,6 +814,10 @@ The engine semantics replayed were checked against the source. In `baseline_v2.p
 - pools are iterated newest first, and the clamp is applied sequentially.
 
 The overhauled `indicators/dol_engine.pine` keeps the same lines (1663, 1708-1710).
+
+R10 caveat on C0: `verify_independent.py` re-reads the pipeline's own level set (`obj['lv']`) and its final level
+prices. So it checks the event features and the race walk, but it could not detect a level-construction error or the
+O-pricing lookahead (R10.2-1). The red-team section below closes that gap with a from-scratch build.
 
 **C1 · Resume and freeze.** The 2026-11-27 attempt wrote Part A but stored no hash. On 2026-11-29 `out/` was empty and
 no E6 code existed, so no outcome had been computed. The hash of Part A was then stored (`out/prereg.sha256`,
@@ -975,7 +1006,7 @@ UNC flag.
 | 5 | Approaching [Approaching] | d ≤ d_app(H) = 0.33·H^0.57 (≈ 1.22 ATR at H = 10), i.e. P(reach within H) ≥ ½ on the random-level surface. Preferred: read P_reach(H) from the live first-passage surface (E4) and enter at ≥ 0.5. Optional sub-flag "imminent": d ≤ d80(H = 3) ≈ 0.18 ATR. | d > d_app → 4 (no hysteresis calibrated); touch → 6; trade-through → 7 | Reach rate equals the random-level rate within ±2 pp beyond 1 ATR; −2 to −5 pp under 1 ATR at H ≤ 5 |
 | 6 | Touched | `high ≥ P − 1 tick` and `high ≤ P` (equal high, no trade-through). Display / reason code only. | Trade-through → 7; d > d_app → 4 | Not measured by E6 (definition only) |
 | 7a | Swept, unconfirmed (UNC) | **Intrabar, display only:** the live bar has `high > P`. Never used in scoring or alerts (it repaints by design). | The bar closes → 7b / 8 / 9 | P(close back inside) = 50.6 / 49.5 / 49.1%, independent of when in the bar the breach came. Breach-minute penetration < 0.1 A: 53.8 [52.4, 55.3] / 59.5 [58.0, 61.0] / 69.7 [68.6, 70.8]%; ≥ 1 A: 35.6 [28.0, 43.9] / 33.4 [29.7, 37.3] / 26.2 [24.5, 27.9]% |
-| 7b | Swept [Swept] | Bar ts closed beyond (`close[ts] > P`), after `high[ts] > P`. Flag GAP if `open[ts] > P` (1.1-1.3%; excluded from all E6 statistics). Record pen = max(high − P)/A. | Close ≤ P at k = 1 or 2 → 9; closes > P at k = 0, 1, 2 → 10 | 47.9 / 49.9 / 50.4% of all first trade-throughs close beyond on ts |
+| 7b | Swept [Swept] | Bar ts closed beyond (`close[ts] > P`), after `high[ts] > P`. Flag GAP if `open[ts] > P` (1.1-1.3%; excluded from all E6 statistics). Record pen = max(high − P)/A. | Close ≤ P at k = 1 or 2 → 9; closes > P at k = 0, 1, 2 → 10 | 47.9 / 49.8 / 50.4% of all first trade-throughs close beyond on ts (R10: 15m was 49.9; exact 49.84%) |
 | 8 | Rejected [Rejected] | Same-bar close back inside: `close[ts] ≤ P`. Label WP if pen < p, else SR. | Terminal for this pool (it was traded through); it may be reborn only as a new level from a new pivot | 50.9 / 48.9 / 48.5% of all first trade-throughs. Real minus placebo: +0.5 / +2.2 / +3.1 pp IS, +1.5 / +1.1 / +1.2 OOS |
 | 9 | Reclaimed [Reclaimed] | First close ≤ P at k = 1 or 2 (within N = 3 closes), or the failed-breakout path from 10 (label FB). WP / SR by max penetration up to the reclaim bar. | Terminal for this pool | k = 1: 13.9 / 14.6 / 14.7%; k = 2: 5.7 / 5.9 / 6.3% of all first trade-throughs. FB: 12.9 / 14.8 / 15.1% |
 | 10 | Accepted beyond [Accepted beyond] | K = 3 consecutive closes > P (k = 0, 1, 2); acceptance bar = ts + 2. Alternative (best J, not adopted): any close ≥ P + 0.25·A at k ≤ 2. | A close ≤ P within M = 11 bars after the acceptance bar → 9 (FB); no such close for 11 bars → 12 | 28.3 / 29.4 / 29.4%. Time to failure: flat hazard 3-7% per bar, equal to placebo |
@@ -998,8 +1029,10 @@ UNC flag.
 1. **Implement the lifecycle as bookkeeping and display, not as evidence.** WP / SR / FB / AH / Accepted are reason
    codes. None may move the Draw Score or the bias (A.8 fails on all 42 cells; WP = SR; J real = J placebo; failure
    rates real = placebo, C10 / C11).
-2. **Use N = K = 3 closes and M = 11 bars on every TF.** They are universal in ATR / bar units across 5m-1h and 7
-   instruments, so per-instrument tuning is not supported. Keep p = 0.33 ATR only as the WP / SR display boundary.
+2. **Use N = K = 3 closes and M = 11 bars on every TF.** They are universal in ATR / bar units across the pooled
+   5m-1h families, so per-TF tuning is not supported. Per instrument, N is 3-4 (4 for NQL 5m and 6B 5m; R10), which is
+   no reason to tune: the 3-vs-4 boundary moves the reclaim coverage by about 3 pp. Keep p = 0.33 ATR only as the
+   WP / SR display boundary.
 3. **The approach band is a probability, not a distance.**
    - Enter "Approaching" at P_reach(H) ≥ 0.5 on the E4 first-passage surface.
    - Fallback constant: d ≤ 0.33·H^0.57 ATR.
@@ -1041,6 +1074,13 @@ UNC flag.
 - Seeds: placebo group shuffle 12345, placebo draw 777, bootstrap 0 (expiry_hetero 1).
 - Verification scripts: `verify_independent.py <SYM> <TF>` and `verify_numbers.py` (both run at the end of
   `run_all.sh`).
+- R10 red-team scripts (also run by `run_all.sh`; outputs in `out/r10/`):
+  - `r10_independent.py <SYM> <TF>`: from-scratch build, no `e6lib` import;
+  - `r10_samples.py <SYM> <TF>`: sampled live levels;
+  - `r10_islands.py`: contract-interleaving scan;
+  - `r10_stats.py`: T4, A.8, Holm/BH, block, clustering and island sensitivity;
+  - `r10_stats2.py [frames_dir]`: positive level effects under different dependence models;
+  - `r10_diff.py`: outputs before (`out/pre_r10/`) vs after the R10 code fixes.
 
 ## Part G · Limitations and caveats
 
@@ -1070,6 +1110,9 @@ UNC flag.
   - GC is excluded.
   - The CME clone's roll handling is unknown. Gap bars (|O − C₁| > 2 ATR) are counted, and gap-throughs are flagged
     and excluded.
+  - R10: the index files show no quarterly roll jump. But YM and RTY 1h interleave contract months around the June and
+    September 2025 rolls (20 / 18 island bars; B.0). The affected events (0.43% of 1h) are kept; excluding them changes
+    no conclusion.
   - The NQL file is truncated (C7).
 - **Multiple testing.** 124 pre-registered p-values (Holm within 20 families, BH across all). The exploratory analyses
   (Part C) are not FDR-controlled and are used only to choose bookkeeping conventions (K) or to check claims, never to

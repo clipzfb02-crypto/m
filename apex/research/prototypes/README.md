@@ -13,6 +13,12 @@ None of this was compiled on TradingView. No TradingView compiler or runtime is 
 - the pynescript syntax parser;
 - the PineTS 0.13.1 runtime on real CME NQ 1h data (6,271 bars, 2025-03-21 → 2026-04-15).
 
+Session 3 (2026-11-30) re-checked everything after a usage-limit stop:
+- the script hashes are unchanged;
+- the headline numbers, recomputed from the raw run files, match;
+- the missing P6 parse was run;
+- the validator, the full prefix suite (with the harness self-test and the leak control) and the P6 test were re-run on the newest shared harness, and every verdict and count was identical (report Part A).
+
 ## What each file does and what passed
 
 | File | Mechanism | Validator | Parser | PineTS on NQ 1h | Prefix repaint test |
@@ -20,11 +26,11 @@ None of this was compiled on TradingView. No TradingView compiler or runtime is 
 | `P1_forward_path.pine` | One dotted/dashed `polyline` of H+1 points (H 20-120, default 60), green bull / red bear, drawn into the future from the last **confirmed** bar. Rebuilt only on the last bar when its signature changes. Optional band (one closed polyline). | 0 errors, 0 warnings | 34/34 chunks OK | Runs. 1 polyline (2 with the band) + 1 label; 1 build per load. Drawn points equal the formula (max rel. error 2e-15) | IDENTICAL at 3 cuts; the drawing of each prefix run equals the full-run recompute |
 | `P2_residual_quantiles.pine` | Zero-drift forecast errors in ATR units, realised h bars later. Kept in a bounded ring per horizon (10/30/60) × volatility tercile, with a sorted mirror, so q10/q50/q90 cost O(1). Out-of-sample coverage self-check. | 0 / 0 | 49/49 OK | Runs. Python parity 0 mismatches on 22 series × 6,271 bars (U3 and U0). Builtin `array.percentile_linear_interpolation` vs explicit Hazen formula: max \|diff\| 1e-10 (PineTS rounding) | IDENTICAL |
 | `P3_online_calibration.pine` | Beta-Binomial (prior strength m) per distance bucket. Updated only when a probe resolves (touch within H, or expiry). Wilson CI. Shows "P(touch) %" only when n ≥ N_min and half-width ≤ W, otherwise "Draw Score". | 0 / 0 | 75/75 OK | Runs. Parity 0 mismatches on 30 series. Pending queue max 40 ≤ bound 42 | IDENTICAL |
-| `P4_regime_hysteresis.pine` | ATR14 percentile over 500 bars. COMPRESSED/NORMAL/EXPANDED with enter/exit thresholds (15/35, 85/65) and a 10-bar minimum dwell (E4 Hys-B). Confirmed bars only. | 0 / 0 | see report | Runs. Parity with E4's own `classify()`: 0 mismatches. Live approximation: 0 intrabar state churn | IDENTICAL |
-| `P5_signal_alerts.pine` | STRONG BUY / BUY / NEUTRAL / SELL / STRONG SELL with K-bar persistence. One `alert(…, alert.freq_once_per_bar_close)` per transition, plus 5 `alertcondition`s. At most 20 labels alive, the oldest deleted explicitly. | 0 / 0 (2 info: alert APIs) | see report | Runs. Parity 0 mismatches. Alerts = transitions (529 BALANCED, 2,053 FAST), 1 per bar. Live: 0 alerts on unconfirmed ticks, 0 duplicates | IDENTICAL, including alerts |
-| `P6_safe_htf.pine` | One tuple `request.security(…, [high[1], low[1], close[1], time[1]], lookahead_on)`. Guard against an HTF at or below the chart's. Local developing bar flagged provisional. Reference symbol with `ignore_invalid_symbol` → weight 0, "n/a". | 0 / 0 | see report | Runs. D: 275 consistency checks, 0 mismatches. A missing or throwing reference symbol: the script continues, other outputs unchanged. Control with ignore = false halts | IDENTICAL (D, and 240 with HTF-time detection) |
+| `P4_regime_hysteresis.pine` | ATR14 percentile over 500 bars. COMPRESSED/NORMAL/EXPANDED with enter/exit thresholds (15/35, 85/65) and a 10-bar minimum dwell (E4 Hys-B). Confirmed bars only. | 0 / 0 | 31/31 OK | Runs. Parity with E4's own `classify()`: 0 mismatches. Live approximation: 0 intrabar state churn | IDENTICAL |
+| `P5_signal_alerts.pine` | STRONG BUY / BUY / NEUTRAL / SELL / STRONG SELL with K-bar persistence. One `alert(…, alert.freq_once_per_bar_close)` per transition, plus 5 `alertcondition`s. At most 20 labels alive, the oldest deleted explicitly. | 0 / 0 (2 info: alert APIs) | 36/36 OK | Runs. Parity 0 mismatches. Alerts = transitions (529 BALANCED, 2,053 FAST), 1 per bar. Live: 0 alerts on unconfirmed ticks, 0 duplicates | IDENTICAL, including alerts |
+| `P6_safe_htf.pine` | One tuple `request.security(…, [high[1], low[1], close[1], time[1]], lookahead_on)`. Guard against an HTF at or below the chart's. Local developing bar flagged provisional. Reference symbol with `ignore_invalid_symbol` → weight 0, "n/a". | 0 / 0 | 53/53 OK | Runs. D: 275 consistency checks, 0 mismatches. A missing or throwing reference symbol: the script continues, other outputs unchanged. Control with ignore = false halts | IDENTICAL (D, and 240 with HTF-time detection) |
 
-"see report" means the parser was still running when this README was written; the report gives its final result.
+Every count above is "chunks parsed OK / chunks". No chunk failed in any file (report Part C.7).
 
 ## API constraints found (docs + offline probes)
 
@@ -45,6 +51,12 @@ None of this was compiled on TradingView. No TradingView compiler or runtime is 
   - With `false`, the script halts, as documented.
   - An *empty* series gives na and does not halt, even with `false`.
 - **`array.percentile_linear_interpolation`:** TradingView does not document its interpolation rule. PineTS uses the Hazen position. The prototypes use an explicit formula, so they do not depend on the builtin.
+- **`chart.point` constructors.** `from_index` fills only the index and `from_time` only the time; `polyline.new` reads only the field its `xloc` names. P1 uses `chart.point.new(time, index, price)` so that the xloc input can switch. With `xloc.bar_index` the result is the same as with `from_index`.
+- **v6 integer division:** `int / int` that does not divide evenly always gives a fraction, whatever the qualifiers (v6 migration guide). P3's Wilson `k*(n−k)/n` is therefore float on TradingView, as it is offline. Use `int()` wherever truncation is intended.
+- **History buffers.** TradingView sizes each `[]` buffer from the offsets used on the first 244 bars (`errors/RE10143.md`).
+  - P2's input offsets are constant from bar 0, so they are covered.
+  - An offset that can grow after load needs `max_bars_back()`.
+- **Possible compiler warning:** CW10003 ("should be called on each calculation") may appear for the `time(…, bars_back = -k)` call inside P1's build loop. Whether it does is unknown offline, and it would be a warning, not an error. Every other history-dependent call in P1-P6 is at global scope. The full desk review is in report Part E.4.
 - **The static layer is weak.**
   - What it caught:
     - the validator, an unknown builtin and a missing required argument;

@@ -11,14 +11,16 @@ Results and data live in `out/` (git-ignored; regenerate with the commands below
 
 | File | Role |
 |---|---|
-| `make_stress.py` | Generates the 48 scenarios (real CME/BTC segments and seeded synthetic series) as PineTS JSON and CSV, plus `out/manifest.json`. Standard library only; byte-identical on re-run. |
+| `make_stress.py` | Generates the 48 scenarios (real CME/BTC segments and seeded synthetic series) as PineTS JSON and CSV, plus `out/manifest.json` (purpose, expected behaviour, provenance, events and applicable checks per scenario). Standard library only; data files byte-identical on re-run (verified 2026-11-30: all 48 data, tick and lower-timeframe sha256 equal). |
 | `run_stress.mjs` | Runs a Pine v6 script in PineTS over the suite (full run, prefix run for the repaint check, tick-by-tick real-time replay). Writes raw results only. |
 | `run_python_ref.py` | Runs a Python reference module over the suite and writes the same result schema. |
 | `check_stress.py` | The pre-registered checks C1-C9 (definitions in `make_stress.CHECKS`, copied into the manifest). Writes `summary.json` and `summary.md`. |
 | `contracts/*.json` | Per-implementation contract: which plots mean what (target price/side/top/bottom/id, signal plots, confirmed-only events, live events, ranges, warm-up, calculation window). |
 | `probes/*.pine` | Optional snippet appended to the script at run time to expose internal state as data-window plots (the baseline needs one; APEX should expose these plots natively). |
 | `example_ref.py` | A tiny causal Python model used only to prove the Python side of the pipeline. Not APEX. |
-| `planted_ref.py`, `selftest.py` | Positive controls: planted defects (lookahead, na, Inf, range, wrong-side target, duplicate alert, out-of-bounds drawing, confirmed alert on an unconfirmed tick, live/historical mismatch). `selftest.py` asserts each is detected and that the clean model passes. |
+| `planted_ref.py`, `selftest.py` | Positive controls: 13 planted defects (lookahead, na, Inf, out-of-range value, duplicate alert on one bar, alert storm, wrong-side target, touched target still active, target 100 ATR away, out-of-bounds drawing, confirmed event on an unconfirmed tick, live/historical mismatch, scale-dependent alert rule). `selftest.py` asserts each is detected and that the clean model passes C1, C2, C4-C8 (C3 is expected to flag the toy model's target re-announcements). |
+| `dst_check.py` | Harness-validity check for S30-S32 (killzones, trading-day and week boundaries versus exchange-local clock time across the DST changes); needs a run with `contracts/dol_v2_dst.json`. |
+| `e13_baseline_analysis.py` | Root-cause tables for the DOL v2 "before" picture (re-announcements, storms, C4/C5 details, C6 calculation-window control, volume sensitivity, C7, C8, determinism) and the per-scenario `expect` measurements; `--catalogue` prints the scenario catalogue and section-21 coverage. Exploratory. |
 
 ## Quick start
 
@@ -56,7 +58,10 @@ Useful flags: `--only S01,S47` (id prefixes), `--skip S45,S46` (the two 20,000-b
   acceptance, stacked overlapping bull/bear FVGs, and 20,000-bar real 1-minute and object-maximising synthetic series.
 - **E, real time:** the last 6 bars of a real series replayed 8 ticks each, and a bar whose close crosses a swept level back and forth.
 
-Conventions: times are epoch ms UTC labelled by bar open; `closeTime = openTime + timeframe`; missing volume is `null` in JSON and
+Every manifest entry also lists `expect`: what the scenario is built to provoke and which check catches it; `[inspect]`
+marks expectations no automatic check enforces yet (`e13_baseline_analysis.py` measures several for the baseline).
+
+Conventions: times are epoch ms UTC labelled by bar open (the CME files are UTC: the daily halt sits at 22:00 UTC in winter and 21:00 UTC in summer); `closeTime = openTime + timeframe`; missing volume is `null` in JSON and
 `NaN` in CSV; `symbol` is a preset of `../pine/run_pinets.mjs` with optional `symbol_info` overrides.
 
 ## Checks (pre-registered; full text in `out/manifest.json` → `checks`)
@@ -91,6 +96,7 @@ two values differ (about 50% per scenario); continuous values or lookaheads span
   "projection_plots": ["forecast endpoint plot", "..."],
   "signal_plots": ["plots compared by C6 and C7(a)"],
   "confirmed_events": ["0/1 plots that may only be 1 on confirmed bars"],
+  "confirmed_plot": "_p confirmed",          // barstate.isconfirmed as 0/1 (C7 emulation-validity check)
   "live_events": ["0/1 plots allowed to change intrabar"], "live_plots": ["..."],
   "calc_window_bars": 5000 | null,
   "max_drawings": {"lines": 500, "boxes": 500, "labels": 500, "polylines": 100}

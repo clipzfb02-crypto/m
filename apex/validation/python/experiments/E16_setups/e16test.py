@@ -4,8 +4,11 @@ out/dev_decisions.json.
 1. Hash dev_decisions.json (out/dev_decisions.sha256) so the development decisions are provably frozen before the
    test split is read.
 2. Run e16analysis.main("test"): the same tables on the untouched test split (out/test_*.csv).
-3. Apply the A.10 decision rules mechanically (out/final_decisions.csv, out/final_abstention.csv,
-   out/final_fast_balanced.csv). No threshold is chosen here; every rule is the pre-registered one.
+3. Apply the A.10 decision rules mechanically (out/final_decisions.csv, which includes the FAST vs BALANCED rule as
+   column `balanced_preferred`, and out/final_abstention.csv). No threshold is chosen here; every rule is the
+   pre-registered one.
+   (R10, 2026-11-30: docstring corrected; it previously listed an out/final_fast_balanced.csv that the code never wrote.
+   No code path was changed.)
 """
 import hashlib
 import json

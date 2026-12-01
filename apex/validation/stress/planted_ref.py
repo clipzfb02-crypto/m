@@ -30,5 +30,27 @@ def run(candles, scenario, confirmed):
         P["_p annNow"][-1] = 1                 # C7(b) confirmed-only event on an unconfirmed tick
         if n > 1 and P["DOL Price"][n - 2] is not None:
             P["DOL Price"][n - 2] += 1.0       # C7(a) the confirmed bar's value depends on the live tick
+    tick = (scenario.get("symbol_info") or {}).get("mintick") or scenario.get("tick") or 0.0
+    if n > 520:
+        # C4(c): a buy-side target whose zone the bar trades into (high > bottom) is still the same target next bar
+        i = next((k for k in range(450, 470) if candles[k]["high"] > candles[k]["close"]), None)
+        if i is not None:
+            c, h = candles[i]["close"], candles[i]["high"]
+            lvl = c + (h - c) / 2.0
+            lvl2 = max(candles[i + 1]["close"], lvl)
+            for k, v in ((i, lvl), (i + 1, lvl2)):
+                P["DOL Price"][k] = P["_p top"][k] = P["_p bottom"][k] = v
+                P["_p side"][k], P["_p id"][k] = 1, 999999
+        # C4(d): a target 100 ATR above the close
+        j = 500
+        P["DOL Price"][j] = P["_p top"][j] = P["_p bottom"][j] = candles[j]["close"] + 100.0 * max(P["_p atr"][j] or 0.0, tick, 1e-9)
+        P["_p side"][j], P["_p id"][j] = 1, 888888
+    if n > 710:
+        for k in range(700, 705):                  # C3(c): the same alert on 5 consecutive bars (storm)
+            A.append({"type": "alert", "id": "storm", "message": "PLANTED storm", "freq": "once_per_bar_close", "bar": k})
+    # C8: a scale-dependent rule: new-target alerts are dropped when the target is closer than 25 price units
+    # (an absolute threshold; at FX prices every target is closer, at BTC prices almost none is)
+    A[:] = [a for a in A if not (a.get("id") == "newtarget" and P["DOL Price"][a["bar"]] is not None
+                                 and abs(P["DOL Price"][a["bar"]] - candles[a["bar"]]["close"]) < 25.0)]
     out["drawings"]["lines"].append({"y1": 1e9, "y2": candles[-1]["close"]})   # C5 out of bounds
     return out

@@ -30,6 +30,11 @@ Run order: `e15run.py <ds>` → `e15analyze.py` → `e15report.py` → `e15supp.
   - LR15 for (a) fails the pre-registered coefficient sign-stability check: 7/12 datasets, 8 required.
   - Even if it had passed, it would add only about 1 % over a non-ML 6-parameter heuristic.
   - What the engine should use instead is in D3.
+- **Red-team verification (R10, 2026-11-30): confirmed with corrections** (section "Red-team verification (R10)" at
+  the end). Headline medians, labels, splits and the no-deployment decision reproduce; no leakage found. Corrections:
+  the secondary H = 60 "LR15 7/12 vs HEUR1" pass is bootstrap Monte Carlo noise (6/12 at 20,000 draws), and the (a)
+  "LR15 beats HEUR1, 8/12" verdict is fragile on the 16-day CME 5m Test windows (5-10/12 depending on the inference
+  method). A frozen pooled HEUR2 surface does as well as per-dataset HEUR2, which supports D3.1.
 
 ---
 
@@ -293,7 +298,7 @@ descriptive). The HMM, LR15 and level-kind tables are from `out/hmm_desc.md`, `o
 |---|---|---|
 | (a) touch within 20 bars: does ML beat the engine's PoT heuristic (HEUR1)? | **LR15 yes** (8/12 datasets, 5 instruments); LR, TREE, GBM, KNN, HMM **no** (0-4/12) | median ΔLL vs HEUR1: LR15 +4.85 %, LR +2.40 %, TREE +2.39 %, GBM +1.00 %, KNN +1.20 %, HMM +0.01 % |
 | (a) does ML beat the stronger heuristic HEUR2 (distance spline + vol + side, 6 parameters)? | **No model** (best: LR15 3/12) | HEUR2 itself beats HEUR1 on 9/12 (median +3.76 %). LR15 vs HEUR2: median +1.26 % on Test, **−0.32 % over the 47 WF folds** (positive in 45 % of folds). |
-| (a) H = 60 (secondary) | LR15 7/12 vs HEUR1 (4 instruments); vs HEUR2 1/12 | median ΔLL vs HEUR1: LR15 +4.28 %, HEUR2 +3.07 % |
+| (a) H = 60 (secondary) | LR15 7/12 vs HEUR1 (4 instruments); vs HEUR2 1/12. **R10 correction: 6/12 (fails) with 20,000 bootstrap draws; the 7th pass (NQL_1h, Holm p 0.042) is Monte Carlo noise (R10-1)** | median ΔLL vs HEUR1: LR15 +4.28 %, HEUR2 +3.07 % |
 | (b) direction at H = 20 / 60: beats ZERO **and** TREND? | **No model, 0/12** at both horizons | ML is often much **worse** than a coin flip: median ΔLL vs ZERO at H = 20 is GBM −11.3 %, LR −6.2 %, LR15 −2.9 %. Calibration slopes are about 0. |
 | (c) DOL-onset setup proxy, net of costs: does an ML filter add value? | **No model, 0/12** (every model, both filters) | TAKE-ALL net R/trade < 0 on 9/12 datasets. Of 144 ML-filter variants, 0 have DSR ≥ 0.95. |
 | Feature-group ablation (27.3) | **No group contributes** on ≥ 7/12 datasets for any target | (a): LIQUIDITY 4/12 and VOLATILITY 2-4/12; STRUCTURE, TREND, MOMENTUM and VOLUME 0-1/12 |
@@ -832,8 +837,9 @@ PD = PDH/PDL rows: this is the spec 28.2 "previous-high/low target model" popula
    ln(ATR14/ATR100), plus side. It is the E3 BASE. It beats HEUR1 on 9 of 12 datasets covering 5 instruments (median
    +3.76 %), and on 87 % of the 47 WF folds. It has the best median ECE (0.025). Its gain comes from the shape of
    distance: in ATR units and concave, not the Brownian σ50·√H scaling. That is what E3 and E4 found.
-3. **LR15 passes the target rule against HEUR1**, on 8 of 12 datasets covering 5 instruments (median +4.85 %). Its
-   margin over HEUR2 is small and does not hold up:
+3. **LR15 passes the target rule against HEUR1**, on 8 of 12 datasets covering 5 instruments (median +4.85 %).
+   *(R10-1/R10-2: 9/12 with 20,000 bootstrap draws, but 5-6/12 with block t-tests or sign-flip tests, because the four
+   CME 5m Test windows have only 16 days; read it as a fragile pass.)* Its margin over HEUR2 is small and does not hold up:
    - It is +1.26 % on Test (median) and significant after Holm on 3 of 12 datasets (NQL_15m, NQL_5m, ES_5m).
    - It is **−0.32 % over the WF folds** (median), and positive in 45 % of them.
    - The pooled LR15-UNI shows the same picture: 7/12 vs HEUR1, but only 4/12 vs HEUR2 (median +0.72 %).
@@ -861,12 +867,16 @@ PD = PDH/PDL rows: this is the spec 28.2 "previous-high/low target model" popula
    models learn is real. It is also the link the heuristics already use.
 
 **(b) Direction at H.** No model beats ZERO and TREND on any dataset, at H = 20 or H = 60.
-- CLIM, TREND and MOM are all within about ±1 % of ZERO.
+- CLIM, TREND and MOM are within about ±0.5 % of ZERO in median (+0.19 / +0.40 / +0.30 %); per dataset they range
+  −3.1 … +1.7 % (ES_1h about −3 % for all three: its Dev up-share was 0.58, its Test up-share 0.475). *(R10-3 wording
+  correction; the earlier text said "all within about ±1 %".)*
 - Every ML model except the HMM (+0.17 %, it stays at the base rate) is **worse than a coin flip** in median log
   loss: GBM −11.3 %, LR −6.2 %, TREE −4.3 %, LR15 −2.9 %, KNN −1.4 % (H = 20). The median Test calibration slopes of LR, TREE, GBM, KNN and LR15 are −0.06 to 0.06 (HMM 0.60),
   so their p̂ carries no directional information.
 - On 10 of 12 datasets (all except RTY_1h and NQL_5m) the real LR and/or GBM score **below** their own shuffled-label
-  null band (B.8). They fit Dev-period patterns that reversed in Test.
+  null band (B.8). They fit Dev-period patterns that reversed in Test. *(R10-4: with 5 null draws, "below the band"
+  happens by chance with probability 1/6 per learner and dataset; the 10/12 count is collectively far above chance, but
+  the "reversed patterns" reading is an interpretation, not a test.)*
 - The fitted MOM coefficient is about 0, with mixed signs (−0.16 … +0.06). Neither momentum nor mean reversion holds
   at these horizons.
 - This confirms E1 (zero drift) and E9 (momentum features are redundant and non-predictive).
@@ -997,7 +1007,9 @@ Does machine learning beat simple heuristics out of sample? **Only against a wea
 target. Never for direction or for the setup.**
 
 - **(a) Touch within H bars.**
-  - A 15-feature logistic (LR15) beats the engine's recalibrated driftless PoT (HEUR1) on 8 of 12 datasets.
+  - A 15-feature logistic (LR15) beats the engine's recalibrated driftless PoT (HEUR1) on 8 of 12 datasets. *(R10-2:
+    the point estimates favour LR15 on 11/12, but the significance count is 5-10/12 depending on the inference
+    method, because four of the datasets have 16-day Test windows.)*
   - It does **not** beat HEUR2, a 6-parameter heuristic (distance spline + ln(ATR14/ATR100) + side): 3 of 12 on Test,
     and −0.32 % median over the walk-forward folds.
   - GBM, kNN, the depth-3 tree, the full 50-feature logistic and the HMM per-regime recalibration do worse than LR15,

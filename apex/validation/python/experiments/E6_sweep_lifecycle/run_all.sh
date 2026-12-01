@@ -2,6 +2,7 @@
 # Full E6 pipeline (outputs in out/). Usage: bash run_all.sh
 set -e
 cd "$(dirname "$0")"
+mkdir -p out/r10
 PY=/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/venv_E6_sweep_lifecycle/bin/python
 nice -n 10 $PY qc.py > out/qc_stdout.txt
 nice -n 10 $PY build.py 1h 15m 5m > out/build_stdout.txt
@@ -20,3 +21,13 @@ nice -n 10 $PY verify_independent.py ES 1h > out/verify_ES_1h.txt
 nice -n 10 $PY verify_independent.py ES 5m > out/verify_ES_5m.txt
 nice -n 10 $PY verify_numbers.py > out/verify_numbers.txt
 echo PIPELINE_DONE >> out/analyze_stdout.txt
+# R10 red-team verification (2026-11-30): independent re-implementation, island (contract-interleaving) scan,
+# re-derived statistics with stress tests. BTC 1h and NQL 5m independent runs take several minutes each.
+nice -n 10 $PY -W ignore r10_islands.py > out/r10/islands_stdout.txt
+nice -n 10 $PY -W ignore r10_stats.py > out/r10/stats_stdout.txt
+nice -n 10 $PY -W ignore r10_stats2.py > out/r10/stats2_stdout.txt
+for a in "ES 1h" "NQL 15m" "6B 5m" "BTC 1h" "NQL 5m"; do nice -n 10 $PY -W ignore r10_independent.py $a > /dev/null; done
+for a in "ES 1h" "CL 1h"; do nice -n 10 $PY -W ignore r10_samples.py $a > /dev/null; done
+# outputs before vs after the R10 fixes (only if the pre-fix copy exists)
+if [ -d out/pre_r10 ]; then nice -n 10 $PY -W ignore r10_diff.py > /dev/null; fi
+echo R10_DONE >> out/analyze_stdout.txt

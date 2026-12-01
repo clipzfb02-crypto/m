@@ -308,14 +308,21 @@ def est_K_aligned(B, E, P):
 def races(o, D, td, Xs=XS):
     b = o["bars"]; lv = o["lv"]
     keep = ~lv.reason.isin([5, 7]).values
+    # R10 fix: opposite levels are priced AS OF the decision bar (creation price + merge shifts at or before td);
+    # the final lv.price leaked merges that happen after td.
+    lid = np.flatnonzero(keep)
     la = lv.avail.values[keep].astype(np.int64); le = lv.end.values[keep].astype(np.int64)
-    ls = lv.side.values[keep].astype(np.int64); lp = lv.price.values[keep].astype(float)
-    order = np.argsort(la, kind="stable"); la, le, ls, lp = la[order], le[order], ls[order], lp[order]
+    ls = lv.side.values[keep].astype(np.int64); lp = lv.price0.values[keep].astype(float)
+    order = np.argsort(la, kind="stable"); la, le, ls, lp, lid = la[order], le[order], ls[order], lp[order], lid[order]
+    sh = o["lv_shift"]
+    first = np.searchsorted(sh.lv.values, lid); last = np.searchsorted(sh.lv.values, lid, side="right")
+    sh_start = first.astype(np.int64); sh_cnt = (last - first).astype(np.int64)
     td = np.asarray(td, np.int64)
     lo = np.searchsorted(la, td - L.MAX_AGE - 2).astype(np.int64)
     hi = np.searchsorted(la, td, side="right").astype(np.int64)
     P = D.price.values.astype(float); s = D.side.values.astype(np.int64); A = D.A.values.astype(float)
-    O, found = L.opp_level(b["close"], td, P, s, A, la, le, ls, lp, lo, hi)
+    O, found = L.opp_level(b["close"], td, P, s, A, la, le, ls, lp, lo, hi, sh_start, sh_cnt,
+                           sh.t.values.astype(np.int64), sh.px.values.astype(float))
     res = {"O_found": found}
     for X in Xs:
         code, tt, g = L.race(b["high"], b["low"], b["close"], b["seg"], td, P, s, A, O, X, L.HR)

@@ -264,6 +264,10 @@ def simulate(high, low, close, atr, seg, c_avail, c_side, c_price, c_src, c_tier
     s_lv = np.empty(cap, np.int64); s_t = np.empty(cap, np.int64); s_px = np.empty(cap); s_d = np.empty(cap)
     s_src = np.empty(cap, np.int64)   # source AT SAMPLE TIME (the final src would leak later merges)
     ns = 0
+    # R10 fix (2026-11-30): log of merge-driven price shifts (level, bar, new price) so that later consumers can use
+    # the price a level had AS OF a decision bar; `price` returned below is the FINAL price (look-ahead for any
+    # decision taken before a later shift).
+    sh_lv = np.empty(nc, np.int64); sh_t = np.empty(nc, np.int64); sh_px = np.empty(nc); nsh = 0
     ci = 0
     for t in range(n):
         k = 0
@@ -309,6 +313,7 @@ def simulate(high, low, close, atr, seg, c_avail, c_side, c_price, c_src, c_tier
                         outer = c_price[ci] < price[best]
                     if outer:
                         price[best] = c_price[ci]; nshift[best] += 1
+                        sh_lv[nsh] = best; sh_t[nsh] = t; sh_px[nsh] = c_price[ci]; nsh += 1
                     if c_tier[ci] > tier[best]:
                         tier[best] = c_tier[ci]; src[best] = c_src[ci]
                 else:
@@ -327,7 +332,8 @@ def simulate(high, low, close, atr, seg, c_avail, c_side, c_price, c_src, c_tier
                     if ns < cap:
                         s_lv[ns] = j; s_t[ns] = t; s_px[ns] = price[j]; s_d[ns] = d; s_src[ns] = src[j]
                     ns += 1
-    return price, tier, src, end, reason, merged_into, nshift, nmerge, s_lv, s_t, s_px, s_d, s_src, ns
+    return (price, tier, src, end, reason, merged_into, nshift, nmerge, s_lv, s_t, s_px, s_d, s_src, ns,
+            sh_lv[:nsh], sh_t[:nsh], sh_px[:nsh])
 
 
 @njit(cache=True)
@@ -382,8 +388,11 @@ def event_paths(open_, high, low, close, seg, ts_a, P_a, s_a, A_a, kmax):
 
 
 @njit(cache=True)
-def opp_level(close, td_a, P_a, s_a, A_a, lv_avail, lv_end, lv_side, lv_price, lo_a, hi_a):
-    """Nearest live opposite-side level >= 0.25 A beyond close[td]; fallback P - 3A (BSL; mirrored)."""
+def opp_level(close, td_a, P_a, s_a, A_a, lv_avail, lv_end, lv_side, lv_price, lo_a, hi_a,
+              sh_start, sh_cnt, sh_t, sh_px):
+    """Nearest live opposite-side level >= 0.25 A beyond close[td]; fallback P - 3A (BSL; mirrored).
+    lv_price is the level's price at creation; merge-driven shifts (sh_*: per level, sorted by bar) are applied only
+    when they happened at or before td (R10 fix: the final price leaked later merges into the decision at td)."""
     m = len(td_a)
     O = np.full(m, np.nan); found = np.zeros(m, np.bool_)
     for e in range(m):
@@ -397,9 +406,15 @@ def opp_level(close, td_a, P_a, s_a, A_a, lv_avail, lv_end, lv_side, lv_price, l
                 continue
             if lv_end[j] >= 0 and lv_end[j] <= td:
                 continue
-            d = (c - lv_price[j]) if s == 1 else (lv_price[j] - c)
+            px = lv_price[j]
+            for q in range(sh_start[j], sh_start[j] + sh_cnt[j]):
+                if sh_t[q] <= td:
+                    px = sh_px[q]
+                else:
+                    break
+            d = (c - px) if s == 1 else (px - c)
             if d >= 0.25 * A and d < bd:
-                bd = d; best = lv_price[j]
+                bd = d; best = px
         if bd <= 6.0 * A:
             O[e] = best; found[e] = True
         else:
