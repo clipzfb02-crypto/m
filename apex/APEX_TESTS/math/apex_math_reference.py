@@ -397,6 +397,9 @@ def main():
     DS = rrn * (1 + crr) + crr
     print(f"D/S = RR_net·(1+CRR) + CRR = {DS:.4f}; BE = (1+CRR)/(1+D/S) = {(1 + crr) / (1 + DS):.4f}; 1/(1+RR_net) = {1 / (1 + rrn):.4f}")
     print(f"POOR example CRR′ = 0.14 → drag = {-0.14 / 1.14:.4f} R; CRR bands: drag at 0.05 = {-0.05 / 1.05:.4f}, at 0.10 = {-0.10 / 1.10:.4f}")
+    print("zero-edge expected net R in two R units (E12: R = S + c, drag −CRR/(1+CRR); O7/E16/E17: R = S, drag −CRR):")
+    for crr_ in (0.0312, 0.05, 0.10, 0.14):
+        print(f"  CRR′ = {crr_:.4f}: E12 unit {-crr_ / (1 + crr_):+.4f} R; O7 unit {-crr_:+.4f} R")
 
     hdr('EX-11', 'CMR bands: E12 derived them at H = 12 (EM = 1.4·A); APEX uses EM_H = A·M_{H,g}')
     S_med = 1.9

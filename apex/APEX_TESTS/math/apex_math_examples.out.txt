@@ -77,6 +77,11 @@ O7 net R with entry 21,402.25: target +0.8297 R, stop -1.0274 R
 [EX-10] Break-even worked example (ARCH §11.2): CRR = 0.03, RR_net = 0.81
 D/S = RR_net·(1+CRR) + CRR = 0.8643; BE = (1+CRR)/(1+D/S) = 0.5525; 1/(1+RR_net) = 0.5525
 POOR example CRR′ = 0.14 → drag = -0.1228 R; CRR bands: drag at 0.05 = -0.0476, at 0.10 = -0.0909
+zero-edge expected net R in two R units (E12: R = S + c, drag −CRR/(1+CRR); O7/E16/E17: R = S, drag −CRR):
+  CRR′ = 0.0312: E12 unit -0.0303 R; O7 unit -0.0312 R
+  CRR′ = 0.0500: E12 unit -0.0476 R; O7 unit -0.0500 R
+  CRR′ = 0.1000: E12 unit -0.0909 R; O7 unit -0.1000 R
+  CRR′ = 0.1400: E12 unit -0.1228 R; O7 unit -0.1400 R
 
 [EX-11] CMR bands: E12 derived them at H = 12 (EM = 1.4·A); APEX uses EM_H = A·M_{H,g}
 H= 12: M ≈ 1.40 ATR → CRR = (M/S)·CMR = 0.737·CMR; CRR 0.05/0.10 ↔ CMR 0.068/0.136
