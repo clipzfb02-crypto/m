@@ -13,7 +13,7 @@
 # pinned commit, so the bytes are reproducible. Hosts that the session proxy blocked on 2026-11-29
 # (cdn.cboe.com, data.binance.vision, stooq.com, api.github.com) are NOT used; the few study files that
 # came from them are copied from the study cache instead and are marked "study_cache" in data_catalog.json.
-# Licences: see apex/research/DATA_CATALOG.md section 2. Several sources have NO data licence: research
+# Licences: see apex/research/DATA_CATALOG.md section 3. Several sources have NO data licence: research
 # use only, no redistribution.
 set -euo pipefail
 
@@ -45,7 +45,8 @@ fetch_sparse() {
       git cat-file -e "$ref^{commit}" 2>/dev/null || git fetch -q --filter=blob:none origin "$ref"
       git checkout -q --detach "$ref"
     fi
-    echo "  $(basename "$dir") @ $(git rev-parse --short HEAD) ($(git log -1 --format=%ci)): $(git ls-files | wc -l) files"
+    # count only the files checked out by the sparse patterns ('H'), not the skip-worktree index entries ('S')
+    echo "  $(basename "$dir") @ $(git rev-parse --short HEAD) ($(git log -1 --format=%ci)): $(git ls-files -v | awk '/^H /{n++} END{print n+0}') files checked out"
   )
 }
 

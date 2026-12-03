@@ -43,7 +43,9 @@ npm install --no-save pinets@0.13.1 pinescript-v6-validator@0.4.3
   - `pinets` uses PineTS's own count-and-gap rule. Weekly and monthly bars are wrong with it on CME data (probe P2).
 - **Lower timeframes** for `request.security_lower_tf`: `--lower FILE@5`.
 - **Intermarket data:** `--symbol-data ES=FILE@60` (repeatable). It serves `request.security("CME_MINI:ES1!", ...)`.
+  - Supply it at the chart timeframe or lower. A native series coarser than the chart (e.g. `NQ=NQ_D.json@D` on a 1h chart) would keep its complete last bar in truncated and live runs, which hides a lookahead leak from the prefix test; the harness refuses it in those runs (OFFLINE_TOOLCHAIN.md H-10).
 - **Missing data:** a symbol or timeframe that no file can build is served as empty data and reported under `unknown_tickers` / `missing_timeframes`. Treat any such run as invalid for the affected outputs.
+- **Missing volume:** an absent volume column, an empty cell, `nan`, or a JSON `null` / `""` loads as NaN (na in Pine). Before 2026-12-03 an empty CSV cell loaded as 0 (H-12).
 
 ## Usage
 
@@ -75,7 +77,7 @@ node repaint_test.mjs ... --signals "DOL Price,DOL Score"   # restrict the compa
 Converting a CME CSV to JSON is optional, because CSV loads directly. If you do want JSON, this is the shape:
 
 ```bash
-node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.readFileSync(i,'utf8').trim().split('\n').slice(1);fs.writeFileSync(o,JSON.stringify(L.map(l=>{const v=l.split(',');const t=Date.parse(v[0]+'Z');return{open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5],openTime:t,closeTime:t+m*60000}})))" NQ_1h.csv NQ_60.json 60
+node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.readFileSync(i,'utf8').trim().split('\n').slice(1);fs.writeFileSync(o,JSON.stringify(L.map(l=>{const v=l.split(',');const t=Date.parse(v[0]+'Z');return{open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:(v[5]||'').trim()===''?null:+v[5],openTime:t,closeTime:t+m*60000}})))" NQ_1h.csv NQ_60.json 60
 ```
 
 ## Reading the results
@@ -88,7 +90,8 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
   - APX7 warnings are `request.security()` calls with `lookahead_off` on another timeframe: they return the forming higher-timeframe bar on realtime bars and repaint after a reload. Use `expr[1]` with `lookahead = barmerge.lookahead_on`. This is the guard that does not depend on the aggregation mode (see below).
   - APX4 and APX5 are inventories, not defects:
     - APX4 lists constructs whose realtime behaviour cannot be tested offline;
-    - APX5 lists constructs on the PineTS parity register, whose PineTS results must be triaged.
+    - APX5 lists constructs on the PineTS parity register, whose PineTS results must be triaged. Its weekly/monthly entry reads string literals (`"W"`, `"1M"`, `"2D"`); a timeframe held in a variable or an input is not detected.
+  - The validator's own S1 warning suggests `lookahead=barmerge.lookahead_off` as a fix. Do not follow that: `lookahead_off` still repaints in realtime (APX7). Use `expr[1]` with `lookahead_on`.
   - Suppress a lint you have reviewed with `// apex-ignore: APX2` on that line.
 - **`run_pinets.mjs` output JSON:**
   - `meta` records the script and data SHA-256, the versions, the provider requests, and the unknown or missing data;
@@ -100,7 +103,7 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
 - **`repaint_test.mjs`:**
   - exit 0 = PASS, 1 = a difference was found, 2 = harness error;
   - each mismatch reports the bar, its time and both values;
-  - `prefix` must be identical for every confirmed signal. Plots are compared where the chart displays them (bar + plot `offset`), because PineTS keeps a negative offset only as a display option; `--raw-offsets` compares the computing bar instead;
+  - `prefix` must be identical for every confirmed signal. Plots are compared where the chart displays them (bar + plot `offset`), because PineTS keeps a negative offset only as a display option; `--raw-offsets` compares the computing bar instead. With `--alerts`, events are compared by (bar, type, title/id) as `differing_keys` and also with their message text as `differing_messages`; both must be 0. A prefix test only sees dependencies that cross a cut, so use several cuts;
   - for `start`, the report gives agreement % (all common bars and, with `--tail W`, the last W bars) and the number of bars until the runs converge;
   - for `live`, it reports confirmed-value mismatches, provisional churn, and alert events on unconfirmed ticks or true on more than one tick of a bar. With the default `fresh` engine each tick is a separate run, so the once-per-bar dedup of `alert.freq_once_per_bar` is not emulated: the duplicate count is an upper bound, not the number of alerts TradingView would send.
   - A `prefix` run with the script's default calculation window also measures **reload dependence**: if a script limits its work to `bar_index >= last_bar_index - N`, its past values change when the chart is loaded later. Run once with the window covering all bars (true repaint) and once with defaults (reload effect), and report both.

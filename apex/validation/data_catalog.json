@@ -1,6 +1,6 @@
 {
  "schema": "apexdata catalog v1",
- "generated_utc": "2026-11-30T10:07:32Z",
+ "generated_utc": "2026-12-03T10:30:57Z",
  "builder": "apex/validation/python/apexdata.py build",
  "file_format": "gzip CSV: time (UTC epoch ms of the bar open; 1D = nominal session open), open, high, low, close, volume (NaN when absent). Flags sidecar data/qc/<ID>_<tf>.flags.csv.gz.",
  "flag_bits": {
@@ -41,7 +41,7 @@
     3,
     4
    ],
-   "desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "offset_min": 360,
    "rel_segments": [
     [
@@ -549,7 +549,141 @@
   }
  },
  "roll_analysis": {
-  "rule": "candidate: |open - previous close| >= 3 local median bar ranges and >= 4 ticks, neither bar off-contract or stale, and persistent (median close of the next 10 bars on the new side by >= 50% of the jump). Evidence: adjacent_bar_jump (no time gap between the bars and not at a US news / cash-open clock time; a continuous auction does not jump between adjacent bars), volume_regime (median volume of the next 46 bars / previous 46 bars > 5 or < 0.2: switch into or out of a thin contract), reference_step (ES: ES-SPX daily basis step; NQ: vendor NQ - back-adjusted NQL offset step), same_bar_as_confirmed_parent (micro / mini sibling). confirmed = at least one piece of evidence and not rejected by a reference; rejected_by_reference = the reference shows no step.",
+  "rule": "candidate: |open - previous close| >= 3 local median bar ranges and >= 4 ticks, neither bar off-contract or stale, and persistent (median close of the next 10 bars on the new side by >= 50% of the jump). Evidence: adjacent_bar_jump (no time gap between the bars and not at a US news / cash-open clock time; a continuous auction does not jump between adjacent bars), volume_regime (median volume of the next 46 bars / previous 46 bars > 5 or < 0.2: switch into or out of a thin contract), reference_step (ES: ES-SPX daily basis step; NQ: vendor NQ - back-adjusted NQL offset step), same_bar_as_confirmed_parent (micro / mini sibling), residual_vs_ES_market_move (US index roots), sibling_offset_step (R10: a persistent step in the close offset of two same-underlying siblings = exactly one of them switched; the step is its size). confirmed = at least one piece of evidence and not rejected by a reference; rejected_by_reference = the reference shows no step.",
+  "sibling_offset_steps": {
+   "ES_vs_MES": [
+    {
+     "time": "2025-05-22T00:00:00Z",
+     "previous_common_bar": "2025-05-21T23:00:00Z",
+     "offset_before": 0.0,
+     "offset_after": -53.75,
+     "step_points": -53.75,
+     "attribution": "matched ES event 2025-05-22T00:00:00Z"
+    },
+    {
+     "time": "2025-06-08T22:00:00Z",
+     "previous_common_bar": "2025-06-06T20:00:00Z",
+     "offset_before": -54.0,
+     "offset_after": 0.25,
+     "step_points": 54.25,
+     "attribution": "matched MES event 2025-06-08T22:00:00Z"
+    }
+   ],
+   "NQ_vs_MNQ": [],
+   "YM_vs_MYM": [],
+   "RTY_vs_M2K": [
+    {
+     "time": "2026-03-08T22:00:00Z",
+     "previous_common_bar": "2026-03-06T21:00:00Z",
+     "offset_before": 0.0,
+     "offset_after": 13.6,
+     "step_points": 13.6,
+     "volume_ratio_after_before": {
+      "RTY": 1.5195,
+      "M2K": 0.0297
+     },
+     "attribution": "added M2K switch 2026-03-08T22:00:00Z (volume regime one-sided)"
+    },
+    {
+     "time": "2026-03-15T22:00:00Z",
+     "previous_common_bar": "2026-03-13T20:00:00Z",
+     "offset_before": 15.7,
+     "offset_after": 0.0,
+     "step_points": -15.7,
+     "attribution": "matched RTY event 2026-03-15T22:00:00Z"
+    }
+   ],
+   "GC_vs_MGC": [
+    {
+     "time": "2026-01-25T23:00:00Z",
+     "previous_common_bar": "2026-01-23T21:00:00Z",
+     "offset_before": -37.2,
+     "offset_after": 0.1,
+     "step_points": 37.3,
+     "volume_ratio_after_before": {
+      "GC": 2.5074,
+      "MGC": 0.1691
+     },
+     "attribution": "added MGC switch 2026-01-25T23:00:00Z (volume regime one-sided)"
+    }
+   ],
+   "SI_vs_SIL": [
+    {
+     "time": "2025-08-21T00:00:00Z",
+     "previous_common_bar": "2025-08-20T23:00:00Z",
+     "offset_before": 0.0,
+     "offset_after": -0.485,
+     "step_points": -0.485,
+     "attribution": "matched SI event 2025-08-21T00:00:00Z"
+    },
+    {
+     "time": "2025-08-24T22:00:00Z",
+     "previous_common_bar": "2025-08-22T20:00:00Z",
+     "offset_before": -0.505,
+     "offset_after": 0.0,
+     "step_points": 0.505,
+     "attribution": "matched SIL event 2025-08-24T22:00:00Z"
+    }
+   ],
+   "HG_vs_MHG": [],
+   "CL_vs_MCL": [],
+   "CL_vs_QM": [
+    {
+     "time": "2026-03-09T10:00:00Z",
+     "previous_common_bar": "2026-03-09T09:00:00Z",
+     "offset_before": -0.28,
+     "offset_after": 0.09,
+     "step_points": 0.37,
+     "volume_ratio_after_before": {
+      "CL": 0.5675,
+      "QM": 0.4153
+     },
+     "attribution": "unattributed"
+    },
+    {
+     "time": "2026-03-09T11:00:00Z",
+     "previous_common_bar": "2026-03-09T10:00:00Z",
+     "offset_before": -0.28,
+     "offset_after": 0.13,
+     "step_points": 0.41,
+     "volume_ratio_after_before": {
+      "CL": 0.5675,
+      "QM": 0.417
+     },
+     "attribution": "unattributed"
+    },
+    {
+     "time": "2026-03-09T20:00:00Z",
+     "previous_common_bar": "2026-03-09T19:00:00Z",
+     "offset_before": 0.03,
+     "offset_after": -0.195,
+     "step_points": -0.225,
+     "volume_ratio_after_before": {
+      "CL": 0.5623,
+      "QM": 0.4721
+     },
+     "attribution": "unattributed"
+    },
+    {
+     "time": "2026-03-10T02:00:00Z",
+     "previous_common_bar": "2026-03-10T01:00:00Z",
+     "offset_before": -0.195,
+     "offset_after": 0.025,
+     "step_points": 0.22,
+     "volume_ratio_after_before": {
+      "CL": 0.5928,
+      "QM": 0.6
+     },
+     "attribution": "unattributed"
+    }
+   ],
+   "NG_vs_MNG": [],
+   "NG_vs_QG": [],
+   "6E_vs_M6E": [],
+   "6E_vs_E7": [],
+   "6B_vs_M6B": [],
+   "6A_vs_M6A": []
+  },
   "ES_vs_SPX": {
    "days": 265,
    "start": "2025-03-21",
@@ -618,7 +752,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -1220,7 +1354,8 @@
      "evidence": [
       "adjacent_bar_jump",
       "volume_regime",
-      "reference_step"
+      "reference_step",
+      "sibling_offset_step"
      ],
      "found_in": [
       "1h (vendor 1h file)"
@@ -1313,7 +1448,8 @@
       "from_day": "2026-03-13",
       "to_day": "2026-03-16",
       "step_points": 49.56
-     }
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -1524,7 +1660,8 @@
       "basis_before": 9.37,
       "basis_after": 5.13,
       "step_points": -4.24
-     }
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -1551,7 +1688,8 @@
       "basis_before": 56.02,
       "basis_after": 50.5,
       "step_points": -5.52
-     }
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -1578,7 +1716,8 @@
       "basis_before": 38.61,
       "basis_after": 35.01,
       "step_points": -3.6
-     }
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -1626,7 +1765,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -2238,6 +2377,11 @@
       "offset_before": -708.5,
       "offset_after": -479.25,
       "step_points": 229.25
+     },
+     "es_residual": {
+      "es_genuine_move_pct": 0.0866,
+      "beta": 1.189,
+      "residual_pct": 0.9792
      }
     },
     {
@@ -2267,6 +2411,11 @@
       "offset_before": -494.0,
       "offset_after": -259.75,
       "step_points": 234.25
+     },
+     "es_residual": {
+      "es_genuine_move_pct": 0.0891,
+      "beta": 1.189,
+      "residual_pct": 0.9445
      }
     },
     {
@@ -2288,7 +2437,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.0315,
+      "beta": 1.189,
+      "residual_pct": 1.072
+     }
     },
     {
      "status": "confirmed",
@@ -2306,7 +2460,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.2273,
+      "beta": 1.189,
+      "residual_pct": 0.9472
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -2372,7 +2532,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0409,
+      "beta": 1.189,
+      "residual_pct": -0.0404
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -2439,7 +2605,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8527,
+      "beta": 1.189,
+      "residual_pct": 0.195
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -2459,7 +2631,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8036,
+      "beta": 1.189,
+      "residual_pct": -0.1277
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -2479,7 +2658,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.1915,
+      "beta": 1.189,
+      "residual_pct": 0.1146
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -2499,7 +2685,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.2202,
+      "beta": 1.189,
+      "residual_pct": 0.0571
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -2547,7 +2740,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -3175,7 +3368,12 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0383,
+      "beta": 0.847,
+      "residual_pct": 0.7582
+     }
     },
     {
      "status": "confirmed_in_excluded_file",
@@ -3197,7 +3395,12 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.0267,
+      "beta": 0.847,
+      "residual_pct": 0.7045
+     }
     },
     {
      "status": "confirmed_in_excluded_file",
@@ -3218,7 +3421,12 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.0315,
+      "beta": 0.847,
+      "residual_pct": 0.7109
+     }
     },
     {
      "status": "confirmed",
@@ -3236,7 +3444,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.2273,
+      "beta": 0.847,
+      "residual_pct": 0.8138
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -3257,7 +3471,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.3547,
+      "beta": 0.847,
+      "residual_pct": -0.011
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -3273,7 +3493,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0409,
+      "beta": 0.847,
+      "residual_pct": -0.0323
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -3292,7 +3518,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.0124,
+      "beta": 0.847,
+      "residual_pct": 0.129
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -3311,7 +3543,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.221,
+      "beta": 0.847,
+      "residual_pct": -0.2378
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -3330,7 +3568,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.8168,
+      "beta": 0.847,
+      "residual_pct": -0.0079
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -3349,7 +3593,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8527,
+      "beta": 0.847,
+      "residual_pct": 0.2295
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "candidate",
@@ -3369,7 +3619,13 @@
       "1h (built from 1m)",
       "vendor 1h file (excluded variant)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8036,
+      "beta": 0.847,
+      "residual_pct": -0.256
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -3389,7 +3645,14 @@
       "1h (built from 1m)",
       "vendor 1h file (excluded variant)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.1915,
+      "beta": 0.847,
+      "residual_pct": -0.0864
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -3409,7 +3672,14 @@
       "1h (built from 1m)",
       "vendor 1h file (excluded variant)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.2202,
+      "beta": 0.847,
+      "residual_pct": -0.013
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -3457,7 +3727,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -4085,25 +4355,38 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.0315,
+      "beta": 1.193,
+      "residual_pct": 0.8167
+     }
     },
     {
      "status": "confirmed",
      "time": "2026-03-15T22:00:00Z",
      "time_1m": "2026-03-15T22:00:00Z",
-     "size_points": 16.610136,
-     "size_basis": "jump minus beta x ES genuine move",
+     "size_points": 15.7,
+     "size_basis": "sibling offset step vs M2K",
      "gap_points": 9.9,
      "gap_pct": 0.4001,
      "adjacent": false,
      "hours_since_prev_bar": 50.0,
      "evidence": [
-      "residual_vs_ES_market_move"
+      "residual_vs_ES_market_move",
+      "sibling_offset_step"
      ],
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.2273,
+      "beta": 1.193,
+      "residual_pct": 0.6713
+     },
+     "own_size_estimate": 16.610136,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -4124,7 +4407,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.2278,
+      "beta": 1.193,
+      "residual_pct": -0.1813
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "candidate",
@@ -4143,7 +4432,12 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.3547,
+      "beta": 1.193,
+      "residual_pct": 0.4149
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -4159,7 +4453,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0409,
+      "beta": 1.193,
+      "residual_pct": -0.0391
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -4178,7 +4478,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.0124,
+      "beta": 1.193,
+      "residual_pct": 0.1147
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "candidate",
@@ -4197,7 +4503,12 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.3859,
+      "beta": 1.193,
+      "residual_pct": 0.3032
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -4213,7 +4524,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0891,
+      "beta": 1.193,
+      "residual_pct": 0.0202
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -4232,7 +4549,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.221,
+      "beta": 1.193,
+      "residual_pct": 0.1117
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -4251,7 +4574,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.8168,
+      "beta": 1.193,
+      "residual_pct": 0.235
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -4270,7 +4599,13 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8527,
+      "beta": 1.193,
+      "residual_pct": 0.1745
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -4290,7 +4625,14 @@
       "1h (built from 1m)",
       "vendor 1h file (excluded variant)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.1915,
+      "beta": 1.193,
+      "residual_pct": -0.1226
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -4310,7 +4652,14 @@
       "1h (built from 1m)",
       "vendor 1h file (excluded variant)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.2202,
+      "beta": 1.193,
+      "residual_pct": -0.0993
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -4358,7 +4707,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -4939,8 +5288,8 @@
      "status": "confirmed",
      "time": "2025-06-08T22:00:00Z",
      "time_1m": null,
-     "size_points": 49.587918,
-     "size_basis": "jump minus beta x ES genuine move",
+     "size_points": 54.25,
+     "size_basis": "sibling offset step vs ES",
      "gap_points": 54.75,
      "gap_pct": 0.911,
      "gap_med_ranges": 5.09,
@@ -4950,19 +5299,26 @@
      "volume_ratio_after_before": 0.0378,
      "evidence": [
       "volume_regime",
-      "residual_vs_ES_market_move"
+      "residual_vs_ES_market_move",
+      "sibling_offset_step"
      ],
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0866,
+      "beta": 0.992,
+      "residual_pct": 0.8251
+     },
+     "own_size_estimate": 49.587918
     },
     {
      "status": "confirmed",
      "time": "2025-09-01T00:00:00Z",
      "time_1m": null,
-     "size_points": 51.019139,
-     "size_basis": "jump minus beta x ES genuine move",
+     "size_points": 51.47,
+     "size_basis": "reference step of ES",
      "gap_points": 56.75,
      "gap_pct": 0.8747,
      "gap_med_ranges": 7.57,
@@ -4978,14 +5334,21 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "ES",
+     "es_residual": {
+      "es_genuine_move_pct": 0.0891,
+      "beta": 0.992,
+      "residual_pct": 0.7864
+     },
+     "own_size_estimate": 51.019139
     },
     {
      "status": "confirmed",
      "time": "2025-12-14T23:00:00Z",
      "time_1m": null,
-     "size_points": 60.131852,
-     "size_basis": "jump minus beta x ES genuine move",
+     "size_points": 58.65,
+     "size_basis": "reference step of ES",
      "gap_points": 58.0,
      "gap_pct": 0.8488,
      "gap_med_ranges": 4.83,
@@ -4999,14 +5362,21 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "ES",
+     "es_residual": {
+      "es_genuine_move_pct": -0.0315,
+      "beta": 0.992,
+      "residual_pct": 0.88
+     },
+     "own_size_estimate": 60.131852
     },
     {
      "status": "confirmed",
      "time": "2026-03-15T22:00:00Z",
      "time_1m": "2026-03-15T22:00:00Z",
-     "size_points": 50.934092,
-     "size_basis": "jump minus beta x ES genuine move",
+     "size_points": 49.56,
+     "size_basis": "reference step of ES",
      "gap_points": 36.0,
      "gap_pct": 0.5434,
      "adjacent": false,
@@ -5017,7 +5387,15 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "ES",
+     "es_residual": {
+      "es_genuine_move_pct": -0.2273,
+      "beta": 0.992,
+      "residual_pct": 0.7688
+     },
+     "own_size_estimate": 50.934092,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -5038,7 +5416,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.2278,
+      "beta": 0.992,
+      "residual_pct": -0.0889
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "candidate",
@@ -5057,7 +5441,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.3547,
+      "beta": 0.992,
+      "residual_pct": -0.2925
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -5073,7 +5462,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0409,
+      "beta": 0.992,
+      "residual_pct": -0.0363
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -5092,7 +5487,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.221,
+      "beta": 0.992,
+      "residual_pct": 0.0216
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -5111,7 +5512,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.8168,
+      "beta": 0.992,
+      "residual_pct": -0.0813
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "candidate",
@@ -5130,7 +5537,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8527,
+      "beta": 0.992,
+      "residual_pct": 0.3156
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -5150,7 +5562,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.1915,
+      "beta": 0.992,
+      "residual_pct": 0.1497
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -5170,7 +5589,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.2202,
+      "beta": 0.992,
+      "residual_pct": 0.1868
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -5218,7 +5644,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -5819,8 +6245,8 @@
      "status": "confirmed",
      "time": "2025-06-08T22:00:00Z",
      "time_1m": null,
-     "size_points": 203.797524,
-     "size_basis": "jump minus beta x ES genuine move",
+     "size_points": 229.25,
+     "size_basis": "reference step of NQ",
      "gap_points": 226.25,
      "gap_pct": 1.0374,
      "gap_med_ranges": 4.74,
@@ -5835,14 +6261,21 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "NQ",
+     "es_residual": {
+      "es_genuine_move_pct": 0.0866,
+      "beta": 1.189,
+      "residual_pct": 0.9345
+     },
+     "own_size_estimate": 203.797524
     },
     {
      "status": "confirmed",
      "time": "2025-09-01T00:00:00Z",
      "time_1m": null,
-     "size_points": 209.079217,
-     "size_basis": "jump minus beta x ES genuine move",
+     "size_points": 234.25,
+     "size_basis": "reference step of NQ",
      "gap_points": 234.0,
      "gap_pct": 0.9941,
      "gap_med_ranges": 6.37,
@@ -5858,7 +6291,14 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "NQ",
+     "es_residual": {
+      "es_genuine_move_pct": 0.0891,
+      "beta": 1.189,
+      "residual_pct": 0.8882
+     },
+     "own_size_estimate": 209.079217
     },
     {
      "status": "confirmed",
@@ -5879,7 +6319,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "NQ",
+     "es_residual": {
+      "es_genuine_move_pct": -0.0315,
+      "beta": 1.189,
+      "residual_pct": 1.1156
+     }
     },
     {
      "status": "confirmed",
@@ -5897,7 +6343,14 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "NQ",
+     "es_residual": {
+      "es_genuine_move_pct": -0.2273,
+      "beta": 1.189,
+      "residual_pct": 0.9205
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -5918,7 +6371,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.2278,
+      "beta": 1.189,
+      "residual_pct": -0.049
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "candidate",
@@ -5937,7 +6396,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.3547,
+      "beta": 1.189,
+      "residual_pct": -0.4825
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -5953,7 +6417,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0409,
+      "beta": 1.189,
+      "residual_pct": -0.0499
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -5972,7 +6442,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.221,
+      "beta": 1.189,
+      "residual_pct": -0.2372
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -5991,7 +6467,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.8168,
+      "beta": 1.189,
+      "residual_pct": -0.2332
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -6011,7 +6493,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8036,
+      "beta": 1.189,
+      "residual_pct": -0.1176
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -6031,7 +6520,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.1915,
+      "beta": 1.189,
+      "residual_pct": 0.1653
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -6051,7 +6547,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.2202,
+      "beta": 1.189,
+      "residual_pct": 0.1529
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -6099,7 +6602,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -6706,7 +7209,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0866,
+      "beta": 0.845,
+      "residual_pct": 0.7557
+     }
     },
     {
      "status": "confirmed",
@@ -6728,7 +7236,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0734,
+      "beta": 0.845,
+      "residual_pct": 0.6809
+     }
     },
     {
      "status": "confirmed",
@@ -6749,7 +7262,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "YM",
+     "es_residual": {
+      "es_genuine_move_pct": -0.0315,
+      "beta": 0.845,
+      "residual_pct": 0.8139
+     }
     },
     {
      "status": "confirmed",
@@ -6767,7 +7286,14 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "YM",
+     "es_residual": {
+      "es_genuine_move_pct": -0.2273,
+      "beta": 0.845,
+      "residual_pct": 0.6349
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -6788,7 +7314,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.3547,
+      "beta": 0.845,
+      "residual_pct": -0.3611
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -6804,7 +7335,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0409,
+      "beta": 0.845,
+      "residual_pct": -0.0346
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -6823,7 +7360,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.0124,
+      "beta": 0.845,
+      "residual_pct": 0.1433
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -6839,7 +7382,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0891,
+      "beta": 0.845,
+      "residual_pct": -0.0535
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "candidate",
@@ -6858,7 +7407,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.221,
+      "beta": 0.845,
+      "residual_pct": -0.3849
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -6877,7 +7431,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.8168,
+      "beta": 0.845,
+      "residual_pct": -0.0927
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -6897,7 +7457,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.8036,
+      "beta": 0.845,
+      "residual_pct": -0.1208
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -6917,7 +7484,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.1915,
+      "beta": 0.845,
+      "residual_pct": -0.0457
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -6937,7 +7511,13 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.2202,
+      "beta": 0.845,
+      "residual_pct": 0.4494
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -6985,7 +7565,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -7616,7 +8196,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0866,
+      "beta": 1.192,
+      "residual_pct": 0.8196
+     }
     },
     {
      "status": "confirmed",
@@ -7637,7 +8222,39 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "RTY",
+     "es_residual": {
+      "es_genuine_move_pct": -0.0315,
+      "beta": 1.192,
+      "residual_pct": 0.8088
+     }
+    },
+    {
+     "status": "confirmed",
+     "time": "2026-03-08T22:00:00Z",
+     "time_1m": "2026-03-08T22:00:00Z",
+     "size_points": 13.6,
+     "size_basis": "sibling offset step vs RTY",
+     "gap_points": 7.8,
+     "gap_pct": 0.3091,
+     "adjacent": false,
+     "hours_since_prev_bar": 49.0,
+     "volume_ratio_after_before": 0.0297,
+     "evidence": [
+      "sibling_offset_step",
+      "volume_regime"
+     ],
+     "found_in": [
+      "M2K - RTY 1h close offset step (R10 sibling check)"
+     ],
+     "reference": {
+      "reference": "M2K - RTY 1h close offset (median of 5 common bars each side); RTY stayed on one contract",
+      "offset_before": 0.0,
+      "offset_after": 13.6,
+      "step_points": 13.6
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -7658,7 +8275,12 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.3547,
+      "beta": 1.192,
+      "residual_pct": -0.2863
+     }
     },
     {
      "status": "rejected_by_reference",
@@ -7674,7 +8296,13 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.0409,
+      "beta": 1.192,
+      "residual_pct": -0.0391
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -7693,7 +8321,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.0124,
+      "beta": 1.192,
+      "residual_pct": 0.1083
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -7712,7 +8346,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 1.221,
+      "beta": 1.192,
+      "residual_pct": -0.0838
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -7731,7 +8371,13 @@
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": 0.8168,
+      "beta": 1.192,
+      "residual_pct": 0.006
+     },
+     "reject_reason": "the jump is the market move measured on ES"
     },
     {
      "status": "rejected_by_reference",
@@ -7747,7 +8393,14 @@
      "found_in": [
       "bar of a confirmed ES switch"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -0.2273,
+      "beta": 1.192,
+      "residual_pct": -0.0263
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "rejected_by_reference",
@@ -7767,7 +8420,14 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "es_residual": {
+      "es_genuine_move_pct": -1.2202,
+      "beta": 1.192,
+      "residual_pct": -0.0181
+     },
+     "reject_reason": "the jump is the market move measured on ES",
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -7815,7 +8475,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -8270,7 +8930,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -8318,7 +8979,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "J26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -10210,7 +10871,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "J26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -11040,7 +11701,34 @@
      "found_in": [
       "vendor 1h file (excluded variant) only"
      ],
-     "reference": null
+     "reference": null,
+     "parent": "GC"
+    },
+    {
+     "status": "confirmed",
+     "time": "2026-01-25T23:00:00Z",
+     "time_1m": "2026-01-25T23:00:00Z",
+     "size_points": 37.3,
+     "size_basis": "sibling offset step vs GC",
+     "gap_points": 59.2,
+     "gap_pct": 1.188,
+     "adjacent": false,
+     "hours_since_prev_bar": 50.0,
+     "volume_ratio_after_before": 0.1691,
+     "evidence": [
+      "sibling_offset_step",
+      "volume_regime"
+     ],
+     "found_in": [
+      "MGC - GC 1h close offset step (R10 sibling check)"
+     ],
+     "reference": {
+      "reference": "MGC - GC 1h close offset (median of 5 common bars each side); GC stayed on one contract",
+      "offset_before": -37.2,
+      "offset_after": 0.1,
+      "step_points": 37.3
+     },
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -11109,7 +11797,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -11734,7 +12422,7 @@
      "time": "2025-08-21T00:00:00Z",
      "time_1m": null,
      "size_points": 0.485,
-     "size_basis": "raw jump between adjacent bars (+/- about 1 median range)",
+     "size_basis": "sibling offset step vs SIL",
      "gap_points": 0.485,
      "gap_pct": 1.2804,
      "gap_med_ranges": 4.85,
@@ -11744,12 +12432,14 @@
      "volume_ratio_after_before": 0.1901,
      "evidence": [
       "adjacent_bar_jump",
-      "volume_regime"
+      "volume_regime",
+      "sibling_offset_step"
      ],
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "own_size_estimate": 0.485
     }
    ],
    "roll_candidates": [
@@ -11837,7 +12527,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -12498,8 +13188,8 @@
      "status": "confirmed",
      "time": "2025-08-24T22:00:00Z",
      "time_1m": null,
-     "size_points": 0.635,
-     "size_basis": "raw jump at a session open (includes the genuine gap)",
+     "size_points": 0.505,
+     "size_basis": "sibling offset step vs SI",
      "gap_points": 0.635,
      "gap_pct": 1.6332,
      "gap_med_ranges": 6.68,
@@ -12508,12 +13198,14 @@
      "hours_since_prev_bar": 50.0,
      "volume_ratio_after_before": 0.1863,
      "evidence": [
-      "volume_regime"
+      "volume_regime",
+      "sibling_offset_step"
      ],
      "found_in": [
       "1h (vendor 1h file)"
      ],
-     "reference": null
+     "reference": null,
+     "own_size_estimate": 0.635
     }
    ],
    "roll_candidates": [
@@ -12582,7 +13274,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -13130,7 +13822,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -13625,7 +14317,8 @@
      "found_in": [
       "1m file (aggregated to 1h) only"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -13673,7 +14366,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "J26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -14516,7 +15209,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -15316,7 +16009,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_candidates": [
@@ -15376,7 +16070,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -15396,7 +16091,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -15444,7 +16140,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -16782,7 +17478,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -16802,7 +17499,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -16822,7 +17520,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -16870,7 +17569,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -17349,7 +18048,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -17397,7 +18097,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "J26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -18150,7 +18850,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -18170,7 +18871,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -18190,7 +18892,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -18210,7 +18913,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -18230,7 +18934,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -18297,7 +19002,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "J26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -18725,7 +19430,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -18745,7 +19451,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -18793,7 +19500,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "J26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -19314,7 +20021,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -19334,7 +20042,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -19354,7 +20063,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -19402,7 +20112,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -19965,7 +20675,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -19985,7 +20696,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -20033,7 +20745,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "K26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -20609,7 +21321,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -20657,7 +21370,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -21097,7 +21810,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -21145,7 +21859,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -21867,7 +22581,7 @@
     {
      "status": "candidate",
      "time": "2026-01-25T23:00:00Z",
-     "time_1m": null,
+     "time_1m": "2026-01-25T23:00:00Z",
      "size_points": 0.006,
      "size_basis": "raw jump at a session open (includes the genuine gap)",
      "gap_points": 0.006,
@@ -21881,7 +22595,8 @@
      "found_in": [
       "1m file (aggregated to 1h) only"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -21901,7 +22616,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -21921,7 +22637,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -21941,7 +22658,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -21989,7 +22707,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -22442,7 +23160,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -22490,7 +23209,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -22937,7 +23656,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -22985,7 +23705,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -23566,7 +24286,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -23614,7 +24335,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -24081,7 +24802,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -24554,7 +25275,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -25022,7 +25743,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -25503,7 +26224,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -25957,7 +26678,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -26005,7 +26727,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -26478,7 +27200,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -26936,7 +27658,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -26984,7 +27707,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -27422,7 +28145,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -27442,7 +28166,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -27490,7 +28215,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -27955,7 +28680,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -28395,7 +29120,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -28443,7 +29169,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -28882,7 +29608,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -28930,7 +29657,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -29375,7 +30102,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -29423,7 +30151,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "M26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -29869,7 +30597,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -30552,7 +31281,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -31224,7 +31954,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -31896,7 +32627,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -31915,7 +32647,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -32686,7 +33419,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -32705,7 +33439,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -32724,7 +33459,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -34519,7 +35255,7 @@
     {
      "status": "candidate",
      "time": "2026-02-05T14:30:00Z",
-     "time_1m": null,
+     "time_1m": "2026-02-05T14:30:00Z",
      "size_points": -4.625,
      "size_basis": "raw jump at a session open (includes the genuine gap)",
      "gap_points": -4.625,
@@ -34533,7 +35269,8 @@
      "found_in": [
       "1h (built from 1m)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -34577,7 +35314,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "H26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -35017,7 +35754,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -35037,7 +35775,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -35085,7 +35824,7 @@
    "adjustment": "unadjusted front-contract series stitched by the vendor (roll rule undocumented); contract IDs fixed at the 2026-03-21 backfill",
    "updater_contract": "H26",
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -35581,7 +36320,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     },
     {
      "status": "candidate",
@@ -35601,7 +36341,8 @@
       "1h (vendor 1h file)",
       "1m file (aggregated to 1h)"
      ],
-     "reference": null
+     "reference": null,
+     "time_1m_rule": "first 1m bar of the session (switch at a session open)"
     }
    ],
    "roll_scan": {
@@ -35649,7 +36390,7 @@
    "adjustment": "back-adjusted continuous (method undocumented; no roll jumps found)",
    "updater_contract": null,
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -36506,7 +37247,7 @@
    "adjustment": "unknown (single contract period)",
    "updater_contract": null,
    "note": "rows before the first on-tick-grid session are a NDX-derived synthetic series (identical to mnq_ndx_jan_feb_2026.csv): excluded window",
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -36968,7 +37709,7 @@
    "adjustment": "unknown",
    "updater_contract": null,
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -37488,7 +38229,7 @@
    "adjustment": "unknown",
    "updater_contract": null,
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {
@@ -37962,7 +38703,7 @@
    "adjustment": "unknown",
    "updater_contract": null,
    "note": null,
-   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's 24/7 crypto launch, after these data end).",
+   "session_desc": "CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt 17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; its launch date is unverified.)",
    "exchange_tz": "America/New_York",
    "status": "built",
    "files": {

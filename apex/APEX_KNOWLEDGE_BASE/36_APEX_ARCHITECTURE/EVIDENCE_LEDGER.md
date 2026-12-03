@@ -9,6 +9,7 @@
   - KB docs 16, 17, 18, 19, 23 and 24 in `apex/APEX_KNOWLEDGE_BASE/`;
   - `apex/research/WORKSPACE_INSPECTION.md`, `DATA_CATALOG.md` and `prototypes/README.md`.
 - **Rule used throughout:** every number is quoted from a report section that is named in the row. Where two sources disagree, both are given and the disagreement is listed in Part 2. Nothing here is a new result.
+- **As of:** report states read on 2026-12-03. R10 verdicts for **E9** and **E12** (both "confirmed with corrections") and E11's addendum C6 landed while this ledger was being written; they are included. E8's R10 pass was still in progress (inline corrections only). Re-check the rows marked **P** against Part 5 when further verdicts land.
 
 ---
 
@@ -65,11 +66,11 @@ L5 items are never shown as fact. In this ledger an L5 concept is either EXCLUDE
 | E5 | statistics library | complete | **VC** (R10.6) | — |
 | E6 | sweep taxonomy, lifecycle | complete | **VC** (inline, status header) | — |
 | E7 | structure rules | complete | **VC** (status header) | — |
-| E8 | sessions, time, level types | complete | **P** | session engine, level-type neutrality on more types, clock resolution |
-| E9 | momentum factors | complete | **P** (`r10_verify.py` exists) | zero momentum weight |
+| E8 | sessions, time, level types | complete | **P** (R10 in progress on 2026-12-03: inline corrections landed, e.g. Tokyo step +0.384 → +0.379 after a DST-class fix; no verdict yet) | session engine, level-type neutrality on more types, clock resolution |
+| E9 | momentum factors | complete | **VC** (R10.6, landed 2026-12-03 while this ledger was written: 0/38 useful at both H unchanged; the CME 1h H = 60 reversion P-ICs fall to 0 under a calibrated null; T5 Wilson intervals 2.6-5.8× too narrow) | — |
 | E10 | volume, VWAP, profile, delta | complete | **P** (`r10/` in progress) | volume gate, VWAP/profile decisions |
-| E11 | MTF, intermarket | complete | **P** (C2 scripts modified in the working tree) | MTF λ = 0, BALANCED abstention, sister-swept shift |
-| E12 | tradeability, costs, events | complete | **P** | CRR gate thresholds, event tiers, gap risk |
+| E11 | MTF, intermarket | complete (resumed twice; addendum C6 SMT-at-sweep added 2026-12-03, not supported) | **P** (no R10 section yet) | MTF λ = 0, BALANCED abstention, sister-swept shift |
+| E12 | tradeability, costs, events | complete | **VC** (landed 2026-12-03: gap/event rates are per position; overshoot is an upper bound on slippage; CRR assumes risk-based sizing; event test on decision *and* entry bar) | — |
 | E13 | 60-test stress suite | **`RESULTS_PLACEHOLDER`: not run** | **NR** | release; repaint claims |
 | E14 | Pine prototypes P1-P6 | complete (offline) | **P**; TradingView compile, Bar Replay and realtime alerts **NOT RUN** | Pine mechanics of cone, regime, alerts, HTF |
 | E15 | ML vs heuristics, ablation | complete | **VC** (two passes) | — |
@@ -149,7 +150,7 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 | 51 | Midnight open and session opens as anchors | ∞14 | exists: input L235, `f_sessOpen` L850-856, anchors L1045-1050 | WI X08; atlas 05 #13 | Midnight open +0.3 ± 1.1 pp, 1,412 instrument-days | A | L3 | **OPTIONAL-OFF** | Display anchors, zero weight. |
 | 52 | Candidate data model (id, source, side, price, bounds, formation and confirmation time, age, touches, cluster id, ATR and tick distance, HTF relevance, sweep count, state, invalidation, expiry) | ∞7.2 | partial: `type Level` L334-367, `f_newLevel` L1177 | E6 Part D; atlas 03 | Needed by the state table | VC | L2/L3 | **CORE** | Bookkeeping; tick distance and confirmation time must be added. |
 | 53 | De-duplication at creation: merge within 0.10·A into a live same-side level (outer price, max tier) | ∞7.2-7.3 | exists: `f_findLiq`, `f_mergeAt`, `f_mergeLiq` L1183-1233 | E6 D.1 | 40.2 / 39.0 / 22.9% of candidates merge (1h / 15m / 5m); the 0.10 tolerance itself is not calibrated | VC | L2 | **CORE** | Spec: no duplicate candidates. |
-| 54 | Exact anchoring on the printing candle (`f_anchorScan`, `f_barAtTime`, `f_x`) | ∞25.5 | exists L1234-1303, `f_x` L421, `max_bars_back(time, 5000)` L37 | WI P10 | — | — | L1 | **CORE** (display) | Preserve v2 logic. |
+| 54 | Exact anchoring on the printing candle (`f_anchorScan`, `f_barAtTime`, `f_x`) | ∞25.5 | exists L1234-1303, `f_x` L421, `max_bars_back(time, 5000)` L39 | WI P10 | — | — | L1 | **CORE** (display) | Preserve v2 logic. |
 | 55 | Origin lockout (array not a target until price has left: 3 bars and 1 ATR) | ∞7.7 | exists: inputs L145-146, `evaluate` L696+ | atlas 05 #2; WI P22 | Median first touch 2 bars after formation (study) | A | L2 | **CORE** (bookkeeping) | Prevents self-targeting. |
 | 56 | Pool budget and ejection (`poolMax` 40; far levels ejected) | ∞25.5 | exists L141-145, step 3 L1686-1721, step 18 L2152-2169 | E6 D.2 states 13-14 | Ejected 0.2-0.5% (1h), 1.8-3.0% (15m), 6.8-7.8% (5m) of candidates; no age at which a level behaves differently | VC | L2 | **CORE** (resource rule) | Expiry is a resource rule, not evidence. |
 
@@ -166,7 +167,7 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 
 | # | Feature | Spec § | DOL v2 status | Tested? | Result (key numbers, n) | R10 | L | DECISION | Rationale |
 |---|---|---|---|---|---|---|---|---|---|
-| 61 | 14-state liquidity machine (Discovered … Expired) | ∞7.4 | partial: track/sweep/partial/eject L680-691, steps 2-3 L1677-1721 | E6 Part D | Full transition table with observed shares (84,578 first trade-throughs, 126,852 placebos, 21 series) | VC | L3 | **CORE** (bookkeeping, no direction) | Conflict C-15 (10 vs 14 states). |
+| 61 | 14-state liquidity machine (Discovered … Expired) | ∞7.4 | partial: track/sweep/partial/eject L680-691, steps 2-3 L1677-1721 | E6 Part D | Full transition table with observed shares (84,580 first trade-throughs, 126,853 placebos, 21 series; R10 BTC daylight-saving fix, no A.8 decision changed) | VC | L3 | **CORE** (bookkeeping, no direction) | Conflict C-15 (10 vs 14 states). |
 | 62 | Sweep = strict trade-through (`high > P`); exact equal = "touched" | ∞7.4 | exists: `touched()` L653-655 | E3 A.0; E6 A.2 | Definition used by every reach test | VC | L3 | **CORE** | One sweep definition engine-wide. |
 | 63 | Reclaim window N = 3 closes (incl. the sweep bar) | ∞7.4 | missing | E6 T3, D.1 | 83 / 80 / 80% of reclaims within 20 bars happen by the 3rd close; per dataset 4 for NQL 5m and 6B 5m (3-vs-4 moves coverage ≈ 3 pp) | VC | L3 | **CORE** | Universal across 5m-1h. |
 | 64 | Acceptance K = 3 consecutive closes beyond | ∞7.4 | missing | E6 C9, D.1 | Pre-registered estimand not identified (rises to the grid edge, K = 6); real J = placebo J (−0.029 to +0.023); exploratory plateau from k = 2-5 | VC | L3 | **CORE** (convention, K = N) | Bookkeeping; acceptance is not level-specific. |
@@ -204,13 +205,13 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 
 | # | Feature | Spec § | DOL v2 status | Tested? | Result (key numbers, n) | R10 | L | DECISION | Rationale |
 |---|---|---|---|---|---|---|---|---|---|
-| 89 | Moving averages (EMA/SMA/WMA/HMA/KAMA/DEMA/TEMA), stacks, slopes, separations, crosses | ∞11, U8 | missing | E9 Q1-Q3; E2 B1; E16 B_TREND | 22 trend/momentum features hold ≈ 2.6 effective dimensions (PC1 55-59%); 0/38 signals useful at H = 20 and H = 60; EMA-cross baseline negative after costs in every TF | P | L2 | **EXCLUDE** (as inputs/votes); one EMA200 line **OPTIONAL-OFF** | Redundant and uninformative. |
-| 90 | RSI, Stoch, StochRSI, MACD, ROC, CCI, DMI/ADX, W%R, TSI | ∞11.1 | missing | E9 Q1, T5 | 68 of 231 pairs redundant (dist20~RSI 0.98, slope50~MACD 0.98, RSI~DI diff 0.93); 10 classic votes have mean ρ 0.43-0.48 → N_eff ≈ 1.9-2.0 of 10; all 10 agree on 24.5-29.6% of bars (76-144× independence); hit rate flat in vote count | P | L2 | **EXCLUDE** | Spec: RSI and StochRSI are not two confirmations. |
-| 91 | Consolidated factors TREND, MOMCHG (⊥), STRETCH | ∞11, ∞22.2 | missing | E9 D1; E15 ablation | 0 P-IC in 570 OOS tests at H = 20 (4.6% at abs z > 1.96 = null rate); 0/24 models add over TREND-only; 22-feature ridge loses 0.008-0.014 IC; TREND/MOMENTUM groups 0-1/12 datasets in E15 | P (E9) / VC (E15) | L2/L4 | **CONTEXT-ONLY** | One descriptive trend state; weight 0 in every regime. |
-| 92 | Divergence (RSI regular/hidden, multi-swing) | ∞11.2 | missing | E9 Q4; E16 RV_DIVERG | 0/12 tests; CME confirmed-pivot divergences reverse first 50.5% vs 50.2% without divergence; BTC mixed sign | P / VC | L3 | **EXCLUDE** (as signal); label **OPTIONAL-OFF** | A warning label at most. |
+| 89 | Moving averages (EMA/SMA/WMA/HMA/KAMA/DEMA/TEMA), stacks, slopes, separations, crosses | ∞11, U8 | missing | E9 Q1-Q3; E2 B1; E16 B_TREND | 22 trend/momentum features hold ≈ 2.6 effective dimensions (PC1 55-59%); 0/38 signals useful at H = 20 and H = 60; EMA-cross baseline negative after costs in every TF | VC | L2 | **EXCLUDE** (as inputs/votes); one EMA200 line **OPTIONAL-OFF** | Redundant and uninformative. |
+| 90 | RSI, Stoch, StochRSI, MACD, ROC, CCI, DMI/ADX, W%R, TSI | ∞11.1 | missing | E9 Q1, T5 | 68 of 231 pairs redundant (dist20~RSI 0.98, slope50~MACD 0.98, RSI~DI diff 0.93); 10 classic votes have mean ρ 0.43-0.48 → N_eff ≈ 1.9-2.0 of 10; all 10 agree on 24.5-29.6% of bars (76-144× independence); hit rate flat in vote count | VC | L2 | **EXCLUDE** | Spec: RSI and StochRSI are not two confirmations. |
+| 91 | Consolidated factors TREND, MOMCHG (⊥), STRETCH | ∞11, ∞22.2 | missing | E9 D1; E15 ablation | 0 P-IC in 570 OOS tests at H = 20 (4.6% at abs z > 1.96 = null rate); 0/24 models add over TREND-only; 22-feature ridge loses 0.008-0.014 IC; TREND/MOMENTUM groups 0-1/12 datasets in E15 | VC | L2/L4 | **CONTEXT-ONLY** | One descriptive trend state; weight 0 in every regime. |
+| 92 | Divergence (RSI regular/hidden, multi-swing) | ∞11.2 | missing | E9 Q4; E16 RV_DIVERG | 0/12 tests; CME confirmed-pivot divergences reverse first 50.5% vs 50.2% without divergence; BTC mixed sign | VC | L3 | **EXCLUDE** (as signal); label **OPTIONAL-OFF** | A warning label at most. |
 | 93 | Trend efficiency ER20 (direction-free) | ∞13.1 | missing | E4 R5; atlas 09 #7 | Trend/range labels no more persistent than on direction-randomised data; ER hysteresis 0.46 enter / 0.36 exit cuts flips to 77-85 per 1,000 bars vs 248-261 naive | VC / A | L2 | **CONTEXT-ONLY** | Display and ledger stratification only. |
 | 94 | "EXTENDED" stretch descriptor (abs(price − EMA20) ≥ 2·u_H) | ∞11 | missing | atlas 10 #5; E16 RV_EXHAUST | No reversal edge (setup dropped) | A / VC | L2 | **OPTIONAL-OFF** | Location context; no reversal claim. |
-| 95 | Per-chart learned momentum weight (shrunk online logistic) | ∞22.4 | missing | atlas 10 #2 vs E9, E15 | E9: no regime gives any factor a reliable sign (5/240 Holm-significant differences = chance); E15 (b) 0/12 | P / VC | L4 | **EXCLUDE** | Conflict C-14. |
+| 95 | Per-chart learned momentum weight (shrunk online logistic) | ∞22.4 | missing | atlas 10 #2 vs E9, E15 | E9: no regime gives any factor a reliable sign (5/240 Holm-significant differences = chance); E15 (b) 0/12 | VC | L4 | **EXCLUDE** | Conflict C-14. |
 | 96 | Forecast drift from momentum / regression (v2 `potMu`, `driftW` 0.5) | ∞16.3 | exists: L967-969, used in `f_potModel` L1425 and live PoT L2280 | E1 §4-5; E15 HEUR0; study quant_pot | Regression extrapolation 7-118% worse than the random walk; engine-style momentum 6-23% worse; zero drift improves log loss +3.66% (CI +2.99 to +4.32, 326 symbol-days) | VC | L2 | **EXCLUDE** (drift = 0 everywhere) | Largest single probability error in v2. |
 
 ### 1H. Volatility and regime (Modules 09, 16)
@@ -223,8 +224,8 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 | 100 | Compression-breakout bonus / expansion-extension penalty | ∞9, U9 | missing | E4 R3; E7 Q4; E16 EX_COMPRESS | No OOS difference in failure rate or follow-through; BTC 20-bar breakouts fail more than they extend in every state (one asset) | VC | L4 | **EXCLUDE** (label only; BTC context note) | — |
 | 101 | Volatility shock / abnormal-move flag (TR ≥ 3 ATR) | ∞9.3, ∞13 | missing (early engine spike detector, WI R20) | E17 B3; atlas 09 #5 | Cone coverage after shocks needs widening for ≈ H/4 bars (descriptive only); forward range +15 to +36% (5m, BTC, daily), +3 to +12% (1H); mean direction changes sign by TF | P / A | L3 | **CONTEXT-ONLY** | Widens the cone and feeds tradeability; never direction. |
 | 102 | Trend / range / transition labels (spec's 10 market states) | ∞13 | missing | E4 R5; E16 AB_UNSTABLE; KB 17 Q10 | Labels' stability equals their window mechanics; Markov-switching labels flip every 4-6 bars | VC / A | L4 | **CONTEXT-ONLY** | Display; no logic switches on them. |
-| 103 | Regime-adaptive weights (momentum in trend, mean reversion in balance) | ∞22.4 | missing | E9; E4 R5; atlas 00 MTH-3 | No regime gives a reliable sign (chance-level count) | P / VC | L4 | **EXCLUDE** | Spec says test, not assume; tested null. |
-| 104 | Volatility estimators (GK+gap, Parkinson, RS, YZ, EWMA, GARCH) | ∞9 | missing: v2 uses σ50 = stdev of close changes L967 | atlas 09 #3; KB 17 Q5, Q7 | Pure intrabar estimators collapse on gappy data (+965% QLIKE on GC 5m); v2 σ50 below the median of 8-10 forecasts at H = 1 on all six 1h sets; GARCH sits on the integrated boundary | A | L2 | **OPTIONAL-OFF** (GK+gap level); GARCH in Pine **EXCLUDE** | ATR14 / blended unit stays the shipped unit. |
+| 103 | Regime-adaptive weights (momentum in trend, mean reversion in balance) | ∞22.4 | missing | E9; E4 R5; atlas 00 MTH-3 | No regime gives a reliable sign (chance-level count) | VC | L4 | **EXCLUDE** | Spec says test, not assume; tested null. |
+| 104 | Volatility estimators (GK+gap, Parkinson, RS, YZ, EWMA, GARCH) | ∞9 | missing: v2 uses σ50 = stdev of close changes L968 | atlas 09 #3; KB 17 Q5, Q7 | Pure intrabar estimators collapse on gappy data (+965% QLIKE on GC 5m); v2 σ50 below the median of 8-10 forecasts at H = 1 on all six 1h sets; GARCH sits on the integrated boundary | A | L2 | **OPTIONAL-OFF** (GK+gap level); GARCH in Pine **EXCLUDE** | ATR14 / blended unit stays the shipped unit. |
 | 105 | Absolute-range forecast from the volatility state | ∞9.3 | missing | E4 R1, T1; KB 16 Q3 | State adds ≈ 0 beyond time of day except 1h H = 20 (+0.043 [0.000, 0.081], Holm 0.27); quantile regression on volatility lowers pinball at τ 0.9 by 5.6-15.3% | VC / A | L4 | **CONTEXT-ONLY** | Enters only through the cone quantiles (row 192). |
 | 106 | HMM / GMM / ML regime engine | ∞13, ∞18 | missing | E15 D3.7; KB 19 §9 | HMM splits bars into "quiet" and "single large bar" | VC | L4 | **EXCLUDE** | — |
 | 107 | Implied-volatility blend, vol-of-vol widening, HAR | ∞9 | missing | atlas 09 #11, #14, #15 | IV +0.3 to +1.6% intraday over the clock; vol-of-vol untested; HAR mixed (−6.7% SPX, +2.1% NDX) | A | L2 | **OPTIONAL-OFF** / research | — |
@@ -234,7 +235,7 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 | # | Feature | Spec § | DOL v2 status | Tested? | Result (key numbers, n) | R10 | L | DECISION | Rationale |
 |---|---|---|---|---|---|---|---|---|---|
 | 108 | RVOL vs median same-slot baseline (N = 20 sessions, ≥ 10) | ∞12 | missing | E10 Q1, E5 (HF1-HF3), E4d | No follow-through information at breakouts or sweeps; the one pass (H1.4, Holm 0.045) is 91% Asia hours and failed the 21-instrument hold-out (−1.4 pp [−6.0, +3.2]); fixed cut-offs do not transfer (6/11 series outside ±3 pp) | P | L2 | **CONTEXT-ONLY** | Readout, normaliser and THIN input. |
-| 109 | THIN / low-liquidity flag (RVOL ≤ 0.3) | ∞12, ∞20.3 | missing | atlas 08 #4; E12 B1 | Asian/thin hours cost 2.4-3.6× more per unit of movement | A / P | L2 | **CORE** | Feeds tradeability and alert suppression. |
+| 109 | THIN / low-liquidity flag (RVOL ≤ 0.3) | ∞12, ∞20.3 | missing | atlas 08 #4; E12 B1 | Asian/thin hours cost 2.4-3.6× more per unit of movement | A / VC | L2 | **CORE** | Feeds tradeability and alert suppression. |
 | 110 | Volume as breakout/sweep filter (stopping volume, effort vs result, climax) | ∞12, U4.6 | missing | E10 G3; atlas 06 WYK-3 | H1.1-H1.3 fail; breakout volume HF3 +4.2 pp [−0.4, +8.6] fails | P / A | L2/L5 | **EXCLUDE** | — |
 | 111 | Session VWAP and distance in ATR | ∞12.2 | missing | E10 Q2; E16 RG_VWAP | No reversion or continuation edge at 5m or 1h; VWAP setup negative after costs | P / VC | L2 | **OPTIONAL-OFF** | Context; TWAP fallback labelled "no volume". |
 | 112 | VWAP σ_u bands | ∞12.2 | missing | E10 E6 | Cover ≈ 65% (±1σ) and ≈ 97% (±2σ) of traded volume, not 68/95; σ_u stable from 1m to 1h, standard σ shrinks 8% on 1h | P | L2 | **OPTIONAL-OFF** (Detailed) | Never described as probability bands. |
@@ -252,7 +253,7 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 
 | # | Feature | Spec § | DOL v2 status | Tested? | Result (key numbers, n) | R10 | L | DECISION | Rationale |
 |---|---|---|---|---|---|---|---|---|---|
-| 122 | Session templates in home IANA zones, DST re-evaluated daily, configurable | ∞14 | partial: one zone input `tz` = America/New_York L234; Asia 20:00-00:00, London 02:00-05:00, NY AM 09:30-12:00 NY time L117-121 | E8 H2c, H2d, D.2 | London-open volume step follows London time (+0.559 [+0.384, +0.738]); Tokyo step follows Tokyo time (+0.384); an ET-fixed London window differs on 83.3% of US/UK mismatch days | P | L1 | **CORE** | Spec: never hard-code one local clock. Conflict C-27. |
+| 122 | Session templates in home IANA zones, DST re-evaluated daily, configurable | ∞14 | partial: one zone input `tz` = America/New_York L234; Asia 20:00-00:00, London 02:00-05:00, NY AM 09:30-12:00 NY time L117-121 | E8 H2c, H2d, D.2 | London-open volume step follows London time (+0.559 [+0.384, +0.738]); Tokyo step follows Tokyo time (+0.379 [+0.288, +0.471] after an R10 DST-class fix, was +0.384); an ET-fixed London window differs on 83.3% of US/UK mismatch days | P | L1 | **CORE** | Spec: never hard-code one local clock. Conflict C-27. |
 | 123 | Session-membership exactness test, lower-TF intrabar fallback, "approximate" flag | ∞14 | missing (bar-open `time()` L851, L888) | E8 H2a, H2b | See row 40: 80.2% of 1H NY AM days wrong with bar-open membership | P | L1 | **CORE** | — |
 | 124 | Killzones, killzone affinity `f_kzAff`, off-killzone hysteresis ×2 | ∞14 | exists: `f_kzAff` L627-633 used at L2135; killzones L1052-1062; `kzHx` 2.0 L176 | WI X05; atlas 05 #8; E3 H6 | Macro windows +0.6 ± 0.5 pp (61k); session take rates within ±3 pp of the null | A / VC | L4 | **EXCLUDE** (affinity, hysteresis); killzone HUD label ≤ 1H **OPTIONAL-OFF** | — |
 | 125 | Time-of-day volatility clock in the reach-probability **level** (intraday) | ∞14.1, ∞9.3 | missing | E3 B.6 + R10; E8 D.1.4; E15 D3.3; E4 §6.2 + R10 | E3 5m session ΔBrier +55.7 ×1e-4 [+37.8, +71.4], ΔAUC +0.018, Holm < 1e-4, the only secondary result that survives every R10 correction (1h +0.98, Holm 0.63). E8: clock must be at least hourly, half-hourly near 09:30 (a 3-hour clock leaves ±10 pp). E15: only recurring extra term, "not deployable on this evidence". E4: do not add (one-sided; on 5m the clock-only surface matches or beats regime rows) | VC (E3, E4, E15) / P (E8) | L2 | **CONTEXT-ONLY → CORE-provisional for the level only** | Changes all candidates' level together; cannot re-rank. Conflict C-02. |
@@ -283,9 +284,9 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 | 140 | Lead-lag predictive term | ∞15 | missing | E11 C1 | 10 pairs × TF: OOS R²_rel −0.0012 to +0.0032; smallest Holm p 0.16 | P | L4 | **EXCLUDE** | — |
 | 141 | Reference-symbol structure agreement | ∞15 | missing | E11 C3 | 1h −2.0 pp [−7.0, +3.1]; 5m +2.5 pp [−3.2, +8.7]; Holm 0.77 | P | L4 | **EXCLUDE** | — |
 | 142 | Persistent sister-swept reach shift (PoT logit += β·f_sisW(age)·q_ref, β prior +0.05) | ∞15 | missing | E11 C2, §9.4 | OOS refit +0.138 logit [+0.058, +0.218] (n 168,321 pool-bars, 19,787 in state); placebo −0.035; IS-fitted model improves OOS log loss 0.115 milli-nats/row [0.038, 0.187] (≈ +1 pp); IS alone +0.047 [−0.030, +0.125] | P | L4 | **OPTIONAL-OFF** (provisional) | The only intermarket term that passed its pre-declared rule; target level only, never direction. Conflict C-13. |
-| 143 | SMT divergence as a reversal input | ∞15 | missing | atlas 15 #11; E11 (SMT-5 stands) | — | A / P | L4 | **EXCLUDE** (labelled event **OPTIONAL-OFF**) | — |
+| 143 | SMT divergence (at a sweep or as a reversal input) | ∞15 | missing | E11 C6 (addendum pre-registered 2026-12-03 10:07 UTC, before outcomes); atlas 15 #11 | Adjusted for overshoot and raid class, the OOS SMT coefficient is −0.074 [−0.182, +0.033] for the 1-ATR reversal race and −0.061 [−0.191, +0.068] for opposite-pool-first (Holm p 0.35, 13,448 / 10,295 events); raw OOS reversal rate 49.5% with SMT vs 51.0% without; the IS-fitted term makes OOS log loss worse | P | L4 | **EXCLUDE** (as an input); labelled event **OPTIONAL-OFF** | Both OOS signs negative; display only. |
 | 144 | Macro relationships (DXY, yields, risk-on/off, curve, basis) | ∞15 | missing | atlas 15 #13-14; KB 16 Q8 | Index futures not demonstrably cointegrated (p 0.08-0.71) | A | L4 | **EXCLUDE** (display references **OPTIONAL-OFF**) | Spec: no permanent relationships. |
-| 145 | Manual event windows (text area, tiers A-FOMC / A / B, America/New_York timestamps, empty by default, "unknown" when empty) | ∞15.1 | missing (early engine pre-filled dates, WI R19) | E12 C5, T4d-e | FOMC first-5-minute 1m range 3.7× [3.2, 4.3] other days (still ≥ 2.7× at +120 min); NFP proxy 2.7× [2.1, 3.3]; tier-B Thursday 1.7×; 5m structural stop hit within 30 min on 69% / 68% of FOMC / NFP days (controls 28% / 45%); CPI NOT RUN | P | L1 (input) | **CORE** | Feeds tradeability POOR/MARGINAL; never invents timestamps. |
+| 145 | Manual event windows (text area, tiers A-FOMC / A / B, America/New_York timestamps, empty by default, "unknown" when empty) | ∞15.1 | missing (early engine pre-filled dates, WI R19) | E12 C5, T4d-e | FOMC first-5-minute 1m range 3.7× [3.2, 4.3] other days (still ≥ 2.7× at +120 min); NFP proxy 2.7× [2.1, 3.3]; tier-B Thursday 1.7×; 5m structural stop hit within 30 min on 69% / 68% of positions on FOMC / first-Friday days (controls 28% / 45%; R10: per day, one side's stop is hit on 96% / 89%); the 1.3-1.6R overshoot is an upper bound on slippage (R10); first Friday dilutes NFP (R10: 8 of 36 were not NFP days); CPI NOT RUN | VC | L1 (input) | **CORE** | Feeds tradeability POOR/MARGINAL; never invents timestamps. R10 amendment (design, untested): test the window on the decision bar **and** the entry bar; an event inside the plan horizon → MARGINAL. |
 | 146 | News/event detection from price; calendar claims without a feed | ∞15.1 | missing | spec prohibition | — | — | L5 | **EXCLUDE** | — |
 
 ### 1M. DOL ranking and target reach (Module 17)
@@ -317,7 +318,7 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 | 164 | Brownian prior 2Φ(−d/(0.625·√H)), d in ATR14 (no validated surface) | ∞17 | partial: `f_pot` with σ50 | E4 R4, §6.3 | Within 1-6 pp of the truth before any learning; with blended-unit distances untested | VC | L4 | **CORE** (fallback prior only) | Never displayed as a probability. |
 | 165 | On-chart level learner: shrunk observed-minus-expected shift per distance bucket (m = 50, 7 buckets, cohort-delayed at t + H) | ∞17.1 | missing (v2 has `f_calMult`, `f_raceAdj`) | E4 R4, §6.3; E15 D3.2; E3 D.5 | Test CITL positive for nearly every model (+0.06 to +0.09 logit) → the level must adapt; on CME with the shipped prior the shift costs 0.3-1.3% log loss → enable by default only without a validated surface or after the drift audit | VC | L4 | **CORE** (level learner) | Conflict C-06 (vs gated online Platt). |
 | 166 | Online isotonic, 10-bin, Beta, temperature, SGD, naive-Bayes recalibration | ∞17.1 | missing (early engine SGD, WI X09) | E4 R4; atlas 13 #18 | Isotonic/binned worse than their prior in 48/48 comparisons (point estimates; 3 CIs include 0) | VC | L4 | **EXCLUDE** | — |
-| 167 | `f_calMult` per-family score multiplier | U13.2 | exists: `f_calMult` L1498-1505, `useCal` ON L163, used L2129-2132 | WI R12 (study calib_ml) | Under a true null it sits ≥ 10% off 1 for 66% / 47% / 33% of families at n = 10 / 40 / 80 | A | L4 | **EXCLUDE** | Noise multiplier. |
+| 167 | `f_calMult` per-family score multiplier | U13.2 | exists: `f_calMult` L1498-1505, `useCal` ON L162, used L2129-2132 | WI R12 (study calib_ml) | Under a true null it sits ≥ 10% off 1 for 66% / 47% / 33% of families at n = 10 / 40 / 80 | A | L4 | **EXCLUDE** | Noise multiplier. |
 | 168 | `f_raceAdj` ledger-corrected race | ∞17 | exists L1489-1497, used L2349 | atlas 13 #7 | — | A | L4 | **EXCLUDE** (replaced by the gated calibrator) | — |
 | 169 | Probability-label gate (K3 → K4; else "Draw Score") | ∞17.1, U15 | missing (v2 always shows %) | E3 D.5; E4 §6.4; atlas 13 §3.18 (R8-G); E14 P3 | atlas 13 gate false-labels 1.0% of eligible checks vs 7.8% (36% of streams) for "n ≥ 200 and ECE ≤ 5 pp"; naive Wilson on raw probe counts opens the gate on 73.8% of bars vs 2.1% with n_eff = n/H (E14 P3); availability 100% of last 1,000 bars on 1h charts, 43% on 5,000-bar 5m charts | VC / A / P | L4 | **CORE** (compound gate, Part 3.4) | Conflict C-04. |
 | 170 | Accuracy ledger (open trial, step, book; candle-colour intrabar order) | ∞19.1 (stage 8) | exists: L1157, `f_openTrial/f_step/f_book` L1548-1623, step 20 L2250 | WI P08, R11 | Leak-free (study skeptic); colour rule orders high/low right 88.1% vs 80.6% for TradingView's rule (≈ 140k CME bars) | A | R | **CORE** | Outcome tracking; verdict wording reworked (row 171). |
@@ -332,7 +333,7 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 
 | # | Feature | Spec § | DOL v2 status | Tested? | Result (key numbers, n) | R10 | L | DECISION | Rationale |
 |---|---|---|---|---|---|---|---|---|---|
-| 177 | Directional Bias Score (composite of structure, momentum, DOL, HTF) | ∞33, U13 B | partial: D vector L2085-2093 | E2 C1-C4; E9; E15 (b); E17 T1; E1 §5 | E2: 0 of 64 candidate × dataset tests pass; C4 COMPOSITE FAST pooled OOS net −0.088 R [−0.151, −0.023]. E15 (b): 0/12 vs ZERO and TREND, ML worse than a coin. E17: direction BSS −0.020 to +0.004 in every cell, 0/160 tests, AUC 0.49-0.53. E1: no method beats 50% or always-up | VC / P (E2, E9, E17) | L4 | **CONTEXT-ONLY** | Descriptive state; never a probability; no group weight. |
+| 177 | Directional Bias Score (composite of structure, momentum, DOL, HTF) | ∞33, U13 B | partial: D vector L2085-2093 | E2 C1-C4; E9; E15 (b); E17 T1; E1 §5 | E2: 0 of 64 candidate × dataset tests pass; C4 COMPOSITE FAST pooled OOS net −0.088 R [−0.151, −0.023]. E15 (b): 0/12 vs ZERO and TREND, ML worse than a coin. E17: direction BSS −0.020 to +0.004 in every cell, 0/160 tests, AUC 0.49-0.53. E1: no method beats 50% or always-up | VC / P (E2, E17) | L4 | **CONTEXT-ONLY** | Descriptive state; never a probability; no group weight. |
 | 178 | Setup taxonomy (20 setups: trend continuation, reversal, range, expansion, liquidity destination) as BUY/SELL | ∞19 | missing (early engine trade modes, WI X14) | E16 B.1-B.4 + R10 | 59 setup × TF cells, 229,587 trades: 0 EMIT, 0 positive context, 1 inverse context, 57 dropped; 0/59 pass BH or Holm; max development DSR 0.0007; mean net R −0.091 (dev) / −0.105 (test); before costs every setup ≈ a random entry with the same geometry (MFE ≈ MAE ≈ 2.0 ATR) | VC | L4 | **EXCLUDE** (as BUY/SELL); recognition **CONTEXT-ONLY** with the per-chart ledger | — |
 | 179 | TC_RETEST on 1h ("retest of a fresh break") | ∞19 | missing | E16 B.1 + R10.3 | Gross edge vs matched random −0.132 R [−0.192, −0.070] dev, −0.116 [−0.220, −0.010] test (n 2,559 / 1,052); R10: BTC 1h with the nearest-pool target (67% of trades); without BTC −0.067 [−0.248, +0.137]; with a 2R target −0.046 [−0.129, +0.038] | VC | L4 | **CONTEXT-ONLY** (caution reason code "BTC 1h") | Never scored as continuation confluence. |
 | 180 | **Rare + qualified BUY/SELL marker** (user decision 1: draw, volatility and cost checks align; NEUTRAL most of the time; states its tested record) | ∞23.2, ∞33 | missing | closest tested rules: E2 C3 DOL_DIR (toward the nearer liquidity); E15 (c) (same idea, ML filters); E16 LQ_APPROACH; E12 CRR gate | E2 C3 pooled OOS: FAST −0.086 R [−0.146, −0.029] (n 9,932), BALANCED −0.065 R [−0.143, +0.011] (n 5,449); 0 PASS on 8 datasets. E15 (c): 0/12 filters, TAKE-ALL net R < 0 on 9/12. E16 LQ_APPROACH: no edge after costs. No tested rule with these components has a positive edge after costs | VC (E15, E16) / **P (E2)** | L4 | **CORE** (user-binding) as a **qualified state marker**, typed K2/R, with its track-record text; no edge claimed | The marker exists because the user decided it; the evidence forbids presenting it as an edge. Part 3.12; conflict C-10. |
@@ -368,13 +369,13 @@ Columns: **#** · **feature** · **spec §** (∞ = APEX ∞; U = APEX ULTIMATE)
 
 | # | Feature | Spec § | DOL v2 status | Tested? | Result (key numbers, n) | R10 | L | DECISION | Rationale |
 |---|---|---|---|---|---|---|---|---|---|
-| 203 | Round-trip cost model c (ticks) = spread·m + 2·slip·m + 2·F/TV; LOW/BASE/STRESS; presets by `syminfo.root` labelled ESTIMATED; other symbols INCOMPLETE until the user enters costs | ∞20.3, U16 | missing (early engine hard-coded roots, WI R18) | E12 C3; atlas 17 #1-2 | BASE RT: ES 2.46, MES 3.46, NQ 3.65, MNQ 6.14, YM 3.15, RTY 3.40, GC 3.13, CL 2.60 ticks; crypto 12.5 bp; m = 1.5 in thin windows (CME 16:00-18:00 ET). Spread and slippage are assumptions; fees partly verified | P | L1/L2 | **CORE** | Spec §16: label incomplete estimates. |
-| 204 | Cost-to-risk gate CRR = c/S (OK < 0.05, MARGINAL 0.05-0.10, POOR ≥ 0.10) | ∞1.2 Q15, ∞20 | missing | E12 B3, C1-C2 | Realised net R by NQ 1m OOS CRR quintile −0.030 / −0.060 / −0.079 / −0.133 / −0.266 vs predicted drag −0.021 / −0.045 / −0.075 / −0.125 / −0.278; ρ(−CRR, R_net) > 0 in 23/25 cells; fresh-data confirmation H3e met in 1 of 3 NQ cells (rule missed on power; direction consistent in every evaluable cell, 9/10 rows significant) | P | L2 | **CORE** (permission only) | Never raises a BUY/SELL score; POOR → NEUTRAL in BALANCED, warning in FAST. |
-| 205 | TQ tradeability metric (min(D, EM) − c)/(S + c) | ∞20 | missing | E12 H3a | Holds in 0 of 25 P0 cells; reversed (CI excluding 0) in 14 of 25; ρ(TQ, CRR) +0.56 to +0.82 | P | L4 | **EXCLUDE** | Ranks outcomes backwards. |
-| 206 | Cost-to-move CMR = c/EM_H (context; OK < 0.07, MARGINAL 0.07-0.135, POOR ≥ 0.135) | ∞20.3 | missing | E12 C1-C2 | Does not rank trades within a chart (ρ ≈ 0 in 22/25); bands derived from CRR ≈ 0.74·CMR, not separately tested | P | L2 | **CONTEXT-ONLY** | Used when no structural stop exists. |
-| 207 | Net R:R (D − c)/(S + c) and break-even win rate (1 + CRR)/(1 + RR) | ∞20 | exists: `showInv` OFF L185, `f_invalidation` L1465-1488 | E12 C1; E16 X1 | Median net R:R toward the nearest target 0.6-1.0 on futures, ≥ 1 on 36-51% of bars; a "poor R:R" filter removes the less-bad trades | P / VC | L2 | **CONTEXT-ONLY** | Display only; never feeds setup quality. |
-| 208 | Structural stop / invalidation level (nearest opposing pool or protected swing) | ∞16.4, ∞20 | exists: `f_invalidation` L1465-1488 | E12 B2; atlas 12 #4 | Median structural stop 1.7-2.3 ATR; nearest DOL target 1.6-2.4 ATR | P | L3 | **CORE** (geometry) | Needed by CRR, race and invalidation. |
-| 209 | Gap-risk flag and realistic worst-case loss L_real = 1R + CRR + P_thr·E[excess] | ∞20.3 | missing | E12 B4, C5 | Weekend: a 1h structural stop opened beyond the stop 13-16% of the time on E-minis 2025-26 (NQ 2023-25: 3.7%), median overshoot 0.9-1.6R; daily halt 0-1.6%; defaults halt 2%/1R, weekend 15%/1.5R (+0.22R), RTH overnight 33%/1R | P | L3 | **CORE** | A swing hold over a weekend is at least MARGINAL. |
+| 203 | Round-trip cost model c (ticks) = spread·m + 2·slip·m + 2·F/TV; LOW/BASE/STRESS; presets by `syminfo.root` labelled ESTIMATED; other symbols INCOMPLETE until the user enters costs | ∞20.3, U16 | missing (early engine hard-coded roots, WI R18) | E12 C3; atlas 17 #1-2 | BASE RT: ES 2.46, MES 3.46, NQ 3.65, MNQ 6.14, YM 3.15, RTY 3.40, GC 3.13, CL 2.60 ticks; crypto 12.5 bp; m = 1.5 in thin windows (CME 16:00-18:00 ET). Spread and slippage are assumptions; fees partly verified | VC | L1/L2 | **CORE** | Spec §16: label incomplete estimates. |
+| 204 | Cost-to-risk gate CRR = c/S (OK < 0.05, MARGINAL 0.05-0.10, POOR ≥ 0.10) | ∞1.2 Q15, ∞20 | missing | E12 B3, C1-C2 | Realised net R by NQ 1m OOS CRR quintile −0.030 / −0.060 / −0.079 / −0.133 / −0.266 vs predicted drag −0.021 / −0.045 / −0.075 / −0.125 / −0.278; ρ(−CRR, R_net) > 0 in 23/25 cells; fresh-data confirmation H3e met in 1 of 3 NQ cells (rule missed on power; direction consistent in every evaluable cell, 9/10 rows significant). R10 qualifier: the R-unit gate assumes risk-based sizing (contracts ∝ 1/S); with a fixed number of contracts the relevant ratio is CMR; given a zero gross edge, the reversal of TQ follows largely from arithmetic | VC | L2 | **CORE** (permission only) | Never raises a BUY/SELL score; POOR → NEUTRAL in BALANCED, warning in FAST. |
+| 205 | TQ tradeability metric (min(D, EM) − c)/(S + c) | ∞20 | missing | E12 H3a | Holds in 0 of 25 P0 cells; reversed (CI excluding 0) in 14 of 25; ρ(TQ, CRR) +0.56 to +0.82 | VC | L4 | **EXCLUDE** | Ranks outcomes backwards. |
+| 206 | Cost-to-move CMR = c/EM_H (context; OK < 0.07, MARGINAL 0.07-0.135, POOR ≥ 0.135) | ∞20.3 | missing | E12 C1-C2 | Does not rank trades within a chart (ρ ≈ 0 in 22/25); bands derived from CRR ≈ 0.74·CMR, not separately tested | VC | L2 | **CONTEXT-ONLY** | Used when no structural stop exists. |
+| 207 | Net R:R (D − c)/(S + c) and break-even win rate (1 + CRR)/(1 + RR) | ∞20 | exists: `showInv` OFF L185, `f_invalidation` L1465-1488 | E12 C1; E16 X1 | Median net R:R toward the nearest target 0.6-1.0 on futures, ≥ 1 on 36-51% of bars; a "poor R:R" filter removes the less-bad trades | VC | L2 | **CONTEXT-ONLY** | Display only; never feeds setup quality. |
+| 208 | Structural stop / invalidation level (nearest opposing pool or protected swing) | ∞16.4, ∞20 | exists: `f_invalidation` L1465-1488 | E12 B2; atlas 12 #4 | Median structural stop 1.7-2.3 ATR; nearest DOL target 1.6-2.4 ATR | VC | L3 | **CORE** (geometry) | Needed by CRR, race and invalidation. |
+| 209 | Gap-risk flag and realistic worst-case loss L_real = 1R + CRR + P_thr·E[excess] | ∞20.3 | missing | E12 B4, C5 | Weekend: a 1h structural stop opened beyond the stop on 13-16% of positions on E-minis 2025-26 (NQ 2023-25: 3.7%); R10: per weekend one side was gapped through on 24-30% in 2025-26 but on 1 of 101 NQ weekends in 2023-24 (regime-dependent; the 15% default is conservative); median overshoot 0.9-1.6R (an upper bound on slippage); daily halt 0-1.6%; defaults halt 2%/1R, weekend 15%/1.5R (+0.22R), RTH overnight 33%/1R | VC | L3 | **CORE** | A swing hold over a weekend is at least MARGINAL. |
 | 210 | On-chart EV, win rate as edge, profit factor, Sharpe, Kelly, VaR/CVaR, risk of ruin | ∞20-20.1 | exists: EV readout (WI X02) | E2; E16; WI X02 (study skeptic) | v2 EV shows −0.62R to −0.97R where the martingale truth is 0; no signal has positive net expectancy | VC / A | R | **EXCLUDE** (on chart) | Offline validation metrics only. |
 | 211 | Position sizing, daily loss limit, trade manager | ∞20.2 | missing (early engine, XAU) | WI C8 | — | — | L4 | **EXCLUDE** from default | Informational risk panel at most, OFF. |
 | 212 | Execution timing contract (decide at close t, fill at O_{t+1}; trade-through limit fills; shortest-path intrabar rule; gaps settle at the open) | ∞20.3, ∞28 | partial: ledger records | atlas 16 #1-3; WI P29 | — | A | L1 | **CORE** | Used by the ledger and the strategy twin. |
@@ -448,7 +449,7 @@ Each entry names the sources, states what they say, and gives the clerk's recomm
 | **C-11** | **Default horizon** | **Spec ∞23.1:** default 60, range ≈ 20-120. **E1:** H = 60, drift equally absent at 20/60/120. **E17 B4 (P):** frozen defaults 1m 60, 5m 10, 15m 5, 1h 20 (60 acceptable); "the default is a convention, not a quality ranking"; 15m bands fail beyond H = 20. | Keep **60** as the visible default (spec), each H using its own tables (C-03). Enforce E17's cost ranges per style; on 15m flag the cone "provisional" beyond 20 bars. | **provisional** (E17 pending) |
 | **C-12** | **MTF agreement maths and HTF read** | **Atlas 14 F8 / #5:** agreement g = C·A^γ as a bounded confidence and abstention input; **F3 / #4:** fresh read on the HTF-closing bar CORE. **E11 §9.2-9.3 (P):** measured λ = 0 (no accuracy-based penalty); BALANCED NEUTRAL only on full opposition, labelled accuracy-neutral; ship `[1]` + `lookahead_on`; the fresh read only after a TradingView check (E14 could not test it). | Follow **E11**: λ = 0; consensus readout; BALANCED abstains on A_c = −1 as a declared product choice; `[1]` + `lookahead_on` default; fresh read OPTIONAL-OFF. | **provisional** (E11 pending) |
 | **C-13** | **Sister-swept reach shift size** | **E11 C2, §9.4 (P):** prior β = +0.05 logit (the IS value whose OOS gain was validated), live estimate clamped [0, 0.15]. **Atlas 15 I8:** prior +0.08 logit. | **E11's +0.05**; OPTIONAL-OFF until E11's R10 verdict. | **provisional** |
-| **C-14** | **Momentum weights** | **Atlas 10 #2:** momentum weights start at zero but are learned per chart (shrunk online logistic, gate z ≥ 2 after ≥ 200 events). **E9 (P), E15 (VC), atlas 00 MTH-2:** weight 0 in every regime; no direction model beats zero. **KB 19:** "no on-chart learner". | **Weight 0 shipped; no on-chart directional learner** in v1. A per-chart directional record may be shown as R only. | resolved |
+| **C-14** | **Momentum weights** | **Atlas 10 #2:** momentum weights start at zero but are learned per chart (shrunk online logistic, gate z ≥ 2 after ≥ 200 events). **E9 (VC), E15 (VC), atlas 00 MTH-2:** weight 0 in every regime; no direction model beats zero. **KB 19:** "no on-chart learner". | **Weight 0 shipped; no on-chart directional learner** in v1. A per-chart directional record may be shown as R only. | resolved |
 | **C-15** | **Lifecycle state count** | **APEX ULTIMATE §4.5, atlas 03 F18:** 10 states. **APEX ∞ §7.4:** 14 states. **E6 Part D:** the 14 states with the 10 names in brackets. | Adopt **E6 Part D (14 states)**; ULTIMATE names are aliases. | resolved |
 | **C-16** | **Structure scales and ZigZag** | **Atlas 04 #1, #6:** fractal p = 3 on each requested TF; shared ATR-ZigZag leg engine k = 2 CORE. **E7 §E (VC):** p = 3 internal, p = 5 swing; ZigZag k = 3 display-only (no hold effect, session-dependent density). **v2:** `pivLen` 5 (chart), `biasLen` 3 (HTF). | **E7**: chart p = 3 internal / p = 5 swing; HTF bias p = 3 (v2); ZigZag OPTIONAL-OFF. Adopt atlas 04's defect fixes (FIX protected rule, leg-extreme BOS reference, `hValid` fix) as bug fixes; STR-X7 tests whipsaw. | resolved |
 | **C-17** | **Opposing-FVG path cost** | **WI R02:** add an opposing-FVG path cost (study ict_liq −2.8 ± 0.8 pp at 1H, n 4,757). **E3 H4b + R10 (VC):** the effect is BTC-only (CME 1h +0.053, p 0.36), no OOS skill. **Atlas 03 #9:** −0.10 logit per zone, max 2, crypto ≥ 1H only. | **Reason code by default**; crypto ≥ 1h tiny weight OPTIONAL-OFF. | resolved |
@@ -459,10 +460,263 @@ Each entry names the sources, states what they say, and gives the clerk's recomm
 | **C-22** | **Distance unit for probabilities** | **v2:** σ50 = stdev of 50 close changes (`potSig`). **E3/E15:** ATR14 plus the lvr term. **E4:** one surface in the blended unit u = √(ATR14·ATR100). **Atlas 09 #1:** per-chart choice among {ATR14, blend, clock} by scorecard (offline upper bound). **KB 17 Q7:** σ50 is below the median of 8-10 volatility forecasts. | **Drop σ50.** E3's compact curve uses d in ATR14 with lvr; the per-chart empirical surface is keyed in u. These encode closely related information: d_u = D/√(ATR14·ATR100) = d·√(ATR14/ATR100) = d·exp(lvr/2), so ln d_u = ln d + lvr/2. Per-chart unit selection OPTIONAL-OFF. Never feed u-distances into E3's ATR14 coefficients. | resolved |
 | **C-23** | **Pivot tie rule** | **E7 S2:** hand-coded leftmost-wins. **Atlas 03 Q6 (smc_impl, moderate):** TradingView `ta.pivothigh` appears to let the newest equal bar win. | Hand-code **leftmost-wins** and document the departure; STR-X12b measures the TradingView behaviour. | resolved |
 | **C-24** | **Session definitions** | **v2:** Asia 20:00-00:00, London 02:00-05:00, NY AM 09:30-12:00, all America/New_York. **E3:** analysis buckets ASIA 18:00-02:00, LON 02:00-08:00, NY 08:00-18:00 ET. **E8 D.2 (P):** home IANA zones: Asia 09:00-13:00 Asia/Tokyo, London 07:00-10:00 Europe/London, NY AM 09:30-12:00 and NY PM 13:30-16:00 America/New_York; "London open" = 08:00 London. | **E8 templates as defaults**, user-configurable, with the exactness test and the "approximate" flag. E3's windows were analysis buckets, not product sessions. | **provisional** (E8 pending) |
-| **C-25** | **Event windows** | **E12 C5 (P):** tiers A-FOMC (pre 5 / post 120 min), A (5 / 45), B (2 / 15); CPI not measured. **Atlas 15 #5, WI R19:** empty by default, never pre-filled with unverified dates. **Early engine:** pre-filled FOMC dates. | **E12 tiers, empty by default**, "event risk unknown" when empty or stale. | **provisional** (E12 pending) |
+| **C-25** | **Event windows** | **E12 C5 (VC):** tiers A-FOMC (pre 5 / post 120 min), A (5 / 45), B (2 / 15); CPI not measured. **Atlas 15 #5, WI R19:** empty by default, never pre-filled with unverified dates. **Early engine:** pre-filled FOMC dates. | **E12 tiers, empty by default**, "event risk unknown" when empty or stale; apply E12's R10 amendment (decision bar and entry bar; event inside horizon → MARGINAL). | resolved |
 | **C-26** | **Classic-look label line 2** | **User (reference look):** "Target: BEFVG / PoT: 70.1%". **User decision 2:** "Target: <type> / <Draw Score or calibrated PoT>". **v2:** live PoT with drift, capped 95% (L2280, L2449). **Spec U4.7:** Draw Score until calibrated. | Line 2 = **"Draw Score: n"** (bar-close value) until the C-04 gate passes for that outcome and H; then "PoT(H bars): xx% ± yy (calibrated on this chart, n = …)". "Swept ✓" state kept. | resolved |
 | **C-27** | **Request budget** | **Atlas 18 R9-07:** ≤ 5 unique requests by default. **Needs:** three HTF structure rows, HTF FVG, the 1H profile feed (v2 already uses 5), plus intrabar session fallback, an optional reference symbol, daily/weekly levels. | Merge each context into one tuple request; drop the 1H profile feed by default (profile OPTIONAL-OFF); reference symbol OFF by default; intrabar session fallback only when the exactness test fails. Re-count in Phase 5. | resolved (engineering check pending) |
-| **C-28** | **CMR bands** | Doc 17 (old): 0.10 / 0.25. **E12 C2 (P):** derived from CRR: OK < 0.07, MARGINAL 0.07-0.135, POOR ≥ 0.135 (not separately tested). | **E12** values, CONTEXT-ONLY. | resolved |
+| **C-28** | **CMR bands** | Doc 17 (old): 0.10 / 0.25. **E12 C2 (VC):** derived from CRR: OK < 0.07, MARGINAL 0.07-0.135, POOR ≥ 0.135 (not separately tested). | **E12** values, CONTEXT-ONLY. | resolved |
 | **C-29** | **Forecast Quality vs timeframe disagreement** | **WI C14, atlas 00 MTH-10:** disagreement across rows/horizons lowers the Forecast Quality score. **E11 (P):** disagreement has no accuracy effect (λ = 0). **E1, atlas 12 #7:** FQ from sample, coverage, data quality and stability, never from directional agreement. | FQ = n_eff × live coverage × data quality × regime stability; **MTF disagreement is a readout, not an FQ input.** | resolved |
 | **C-30** | **User preferences vs spec** (WI §6, 15 conflicts, updated by the 2026-12-01 user decisions) | C1 default look; C2 PoT label; C3 HUD readouts; C4 "always a DOL"; C5 blue/red; C6 marker vs target colour; C7 hand-set FAST/BALANCED thresholds; C8 entry/SL/TP and sizing; C9 "Execution" row naming; C10 hard-coded instruments; C11 LFP up/down %; C12 win-rate goal; C13 live PoT and intrabar sweep alert; C14 "no lagging Neutral"; C15 "0 errors on TradingView". | **C1** resolved by user decision 2 (Clean default + "Classic DOL look" preset). **C2** = C-26. **C3** one Debug dashboard OFF, biased readouts dropped (rows 157, 171, 210). **C4** both best targets always computed; markers and path may be NEUTRAL. **C5** resolved by user decision 3. **C6** marker/path colour from the state, zone colour from the target side; tooltip explains disagreement. **C7** = C-21. **C8** invalidation, target, R:R and tradeability flag on the marker; sizing and daily limits out of the default (row 211). **C9** rows renamed, auto-fit kept. **C10** `syminfo` + inputs + presets labelled ESTIMATED. **C11** dropped. **C12** every rate with break-even, baseline, n and H. **C13** confirmed alerts; live sweep opt-in "provisional". **C14** the table may read NEUTRAL. **C15** offline checks; the TradingView compile is marked NOT RUN and done by the user. | resolved (C8 still needs the user's one-line confirmation per WI §6) |
 | **C-31** | **Spec ∞23.1 "clearly identify bullish or bearish direction" vs evidence of no directional skill** | Spec and user want a coloured direction; E1, E9, E15 (b), E17 T1 find no directional skill at any horizon. | Colour = **descriptive state**, never a forecast; the path and markers say so in words (C-08, C-10). Direction is never given a probability (E1 §11.8; E17 D.3). | resolved |
+
+---
+
+## 3. The minimal-sufficient model: what actually carries information
+
+Across E1-E17 only four things carry measurable, out-of-sample information:
+1. **Distance to a level in ATR**, for whether the level is reached within H bars (E3, E8, E15, E17).
+2. **The volatility regime** (lvr, or the blended unit), for the *level* of that reach probability (E3, E4, E15).
+3. **Time of day on intraday charts**, also for the level only (E3 R10; E4 R10 T1).
+4. **The horizon-specific spread of future moves**, i.e. uncertainty, not direction (E1, E17).
+
+Costs are not information about direction. They decide whether any move is worth trading (E12). Everything else is geometry, bookkeeping or display. The sections below give the formulas with their sources; nothing in them was fitted for this ledger.
+
+### 3.1 Units (E3 A.0; E4 §6.2)
+
+- True range TR_t = max(H_t − L_t, abs(H_t − C_{t−1}), abs(L_t − C_{t−1})).
+- A_t = ATR14_t = Wilder RMA(14) of TR on the chart TF. ATR100_t = Wilder RMA(100) of TR.
+- Volatility regime **lvr_t = ln(ATR14_t / ATR100_t)**.
+- Blended unit **u_t = √(ATR14_t · ATR100_t)**.
+- Distance to a level P: **d = abs(P − C_t) / ATR14_t** (chart TF). In the blended unit d_u = d·exp(lvr/2).
+- Ticks come from `syminfo.mintick`; tick value = `syminfo.mintick × syminfo.pointvalue` (E12 C3).
+
+### 3.2 Target reach (K3): the only ranking information
+
+- **Outcome** (E3 D.5): strict trade-through of the level price (`high > P` for highs, `low < P` for lows, on the tick grid) within bars t+1 … t+H, from the close of the decision bar t. An exact touch is not a hit.
+- **Candidates:** active (untraded) pools at 0.25 ≤ d ≤ 6 ATR.
+- **Compact curve** (E3 B.7, pooled in-sample fits whose out-of-sample skill was checked; H = 60 bars; standard errors in brackets):
+
+  logit p = a + b1·ln d + b2·(ln d)² + c·lvr + e·side
+
+  | TF group | a | b1 (ln d) | b2 (ln d)² | c (lvr) | e (side) |
+  |---|---|---|---|---|---|
+  | 1h-like (≈ 78% BTC rows) | +1.494 (0.038) | −1.019 (0.052) | −0.259 (0.031) | −1.341 (0.097) | +0.110 (0.037) → **set 0** |
+  | 5m-like | +1.548 (0.037) | −1.053 (0.058) | −0.174 (0.032) | −0.573 (0.045) | −0.007 (0.035) → **set 0** |
+
+  - Illustrative values (E3 B.7), side = 0, lvr = 0: 1h 0.89 / 0.82 / 0.66 / 0.40 and 5m 0.90 / 0.83 / 0.68 / 0.44 at d = 0.5 / 1 / 2 / 4 ATR. At lvr = +0.3 the 1h values become 0.84 / 0.75 / 0.57 / 0.31.
+  - **Arithmetic cross-check (computed here, not a new result):** the Brownian prior below gives 0.92 / 0.84 / 0.68 / 0.41 at the same distances for H = 60, i.e. within ≈ 3 pp of the compact curve at lvr = 0.
+  - Validity limits: H = 60 only; d in chart-TF ATR14; the CME 1h lvr weight is provisional (OOS gain n.s. on 13 months, E3 R10.2 #2); the 1h *level* misses unseen instruments by 5-10 pp, so the chart's own level correction (3.4) is mandatory (E3 B.7).
+  - Other horizons need their own fitted tables (E17 B2: a 5-bar surface used at 60 bars under-predicts by 42-45 pp). Never rescale by √H (the width exponent is 0.39-0.77, E17 B4).
+- **Fallback prior** where no validated table exists (E4 §6.3): **p₀(d) = 2·Φ(−d / (0.625·√H))**, d in ATR14, within 1-6 pp of the truth before learning.
+- **Never displayed:** the engine's analytic PoT with σ50 and drift (`f_pot`/`f_potModel`): calibration slope 0.51-0.73, in range on 0 of 12 datasets (E15 D3.1).
+- **Draw Score (K2)** = the rank of p among candidates, separately per side. lvr and the clock move all candidates' levels together and do not reorder them (E3 B.6), so within a side the rank is the distance order. Its only measured content is "nearer levels are reached more often". Level type, age, freshness, touches, stack, confluence, HTF alignment, momentum, prior sweeps and FVG type all get weight 0 (E3 D.2; E8 D.1; E15 D3.4).
+- **Which side first** (E8 D.1.3): at long horizons P(upper first | resolved) ≈ d_dn / (d_up + d_dn) (within 2 pp at H = 60); at short horizons use the empirical race surface (the ratio understates the nearer level by 3-7 pp at H = 12). Report "neither within H" separately (18-41% at H = 12). The race uses zero drift (E1; E15).
+- **Optional, provisional:** intraday clock factor on the level (C-02); sister-swept shift PoT_logit += 0.05·f_sisW(age)·q_ref, with f = 0 at ages 0-1, 1 at ages 2-31, a linear taper to 0 over 32-47, live β clamped to [0, 0.15], combined as β_live = (β_prior/0.04² + β̂/se²)/(1/0.04² + 1/se²) (E11 §9.4); crypto ≥ 1h opposing-FVG term −0.1 logit per FVG, cap 2 (E3 D.2).
+
+### 3.3 Volatility regime (E4 §6.1; E14 P4)
+
+- pct_t = percentile rank of ATR14 over 500 bars (`ta.percentrank(ta.atr(14), 500)`). On charts ≤ 1h, replace ATR14 by the deseasonalised series: TR_t divided by the mean TR of the same time-of-day slot over the last 20 sessions, smoothed by RMA 14.
+- **Hys-B:** enter COMPRESSED at pct ≤ 15 and leave when pct > 35; enter EXPANDED at pct ≥ 85 and leave when pct < 65; minimum dwell 10 bars; otherwise NORMAL. Hys-A (20/30, 80/70, dwell 5) as an option for 1h-like charts.
+- Feed the **continuous** pct, not the label, into anything quantitative. The label is display, ledger stratification and calibration audit only (conditional reliability table by state, E4 §6.2).
+- No compression-breakout bonus, no expansion penalty (E4 R3). If a trend state is shown: ER20 with enter > 70th percentile, exit < 60th, dwell 5, and no forecasting claim (E4 §6.5).
+
+### 3.4 Calibration and the label gate (E4 §6.3-6.4; atlas 13 §3.18; E14 P3; E15 D3.2)
+
+- **Prior:** the shipped table (3.2) for the chart's asset class, TF group and H; else p₀(d).
+- **Level learner (OE50):** p = p_prior(d) + (K_b − E_b)/(m + n_b), m = 50, seven distance buckets with edges 0.3, 0.75, 1.25, 1.75, 2.5, 3.5, 5, 6 ATR. K_b and E_b are the observed and expected hits in bucket b. Each outcome is applied only at t + H, even after an early hit (cohort-delayed). At most one probe per bucket per bar; sample size counted in bars, n_eff = resolved outcomes ÷ levels tracked per bar. Default ON only where no validated table exists, or after the drift audit fires (it costs 0.3-1.3% log loss on CME with the shipped prior).
+- **Excluded learners:** online isotonic or 10-bin recalibration (worse than the prior in 48/48), unregularised SGD, naive-Bayes lifts, `f_calMult`.
+- **Gate from K3 to K4** (all clauses, per outcome and per H; C-04):
+  1. ≥ 100 effective events and ≥ 100 effective non-events resolved;
+  2. anytime-valid confidence sequence for calibration-in-the-large inside ±5 pp;
+  3. calibration slope in [0.8, 1.25];
+  4. ≥ 20 closed blocks and ≥ 1,000 bars of resolved span;
+  5. ≥ 500 distinct issue bars, and ≥ 150 effective outcomes in any bucket whose value is displayed (≥ 400 spanning ≥ 200 bars for a fixed-level ledger);
+  6. veto: ECE ≤ 6 pp over the last ≥ 1,000 resolved outcomes.
+- **Interval next to any %:** ±1.96·√(deff·p(1 − p)/n_b), floored at ±5 pp; deff = 2 for sparse probing, about 8 (H = 20) and 12 (H = 60) for a fixed-level ledger.
+- **Calibration readout** ("calibrated: ECE x pp") only with ≥ 2,000 resolved outcomes over ≥ 1,000 bars.
+- Availability to expect: on 1h charts the gate was open on 100% of the last 1,000 bars; on 5,000-bar 5m charts on 43% (atlas 13, exploratory).
+
+### 3.5 Liquidity lifecycle (E6 Part D; universal across 5m-1h)
+
+- A = ATR14 at the previous close; P = level price; ts = the first bar with `high > P` (BSL shown; SSL mirrored).
+- **Gap-through:** `open[ts] > P` → flag GAP, no sweep evidence (1.1-1.3%).
+- **Rejected:** `close[ts] ≤ P` (label WP if penetration < 0.33·A, else SR).
+- **Reclaimed:** first close ≤ P at k = 1 or 2 (N = 3 closes including ts).
+- **Accepted beyond:** closes > P at k = 0, 1, 2 (K = 3). **Failed breakout:** a close ≤ P within M = 11 bars after the acceptance bar; otherwise **Consumed** after 11 bars.
+- **Approaching:** P_reach(H) ≥ 0.5 from 3.2, or the constant d ≤ 0.33·H^0.57 ATR (≈ 1.22 at H = 10). Optional "imminent": d ≤ 0.18 ATR (d80 at H = 3).
+- **Unconfirmed (intrabar) sweep:** display-only tag; never in scoring or alerts (closes back inside 49-51%).
+- **Invariants:** merge candidates within 0.10·A of a live same-side level at creation; a pool's first trade-through ends its life; one event per side per bar in any aggregate; no transition carries directional weight; no evidence-based expiry (resource rules: pool budget 40, ejection beyond 15 ATR).
+
+### 3.6 Structure geometry (E7 §E)
+
+- Confirmed pivot (leftmost wins): H_i > max(H_{i−p … i−1}) and H_i ≥ max(H_{i+1 … i+p}); p = 3 internal, p = 5 swing; knowable at bar i + p.
+- BOS/CHoCH = **close** beyond the protected reference; failed break = re-close through within 5 bars; MSS = raid then close through the pre-run swing within 8 bars; EQH/EQL within 0.1·ATR14.
+- HTF state only from `request.security(sym, htf, expr[1], lookahead = barmerge.lookahead_on)`; new HTF period from the request's own `time[1]` (E14 P6).
+- All of it: weight 0 for direction. The geometry feeds levels, invalidation and reason codes.
+
+### 3.7 Uncertainty cone (E1 §11.4-11.5; E17 B4, D.5)
+
+- At each origin s and anchor horizon j, store **z_j(s) = (C_{s+j} − C_s) / ATR14_s** once realised (s + j ≤ t), tagged with the volatility tercile g(s): the percentile rank of ATR14/close over the trailing 500 bars, cut at 1/3 and 2/3.
+- **Band:** C_t + ATR14_t × quantile_{10, 50, 90}(z_k given g(t)) at anchors k ∈ {H/6, H/3, H/2, 2H/3, 5H/6, H} (atlas 12 adds k = 1 and 3), interpolated in √k between anchors (**not yet tested**).
+- **Window:** W_g = 33·H realised origins per tercile (1,980 at H = 60).
+- **Display rule:** n_eff = W_g/H ≥ 25 → normal; 10-25 → dashed "provisional"; < 10 → no band, "not enough history for a range". U0 (unconditional) fallback labelled "not regime-adjusted".
+- Re-anchor every bar; never a frozen fan. Wording: "80% of closes at H bars", not "the path stays inside" (only 17-59% of paths stay entirely inside, E17 D.5).
+- **Expected Path** = the band median ≈ C_t (zero drift; E1 §11.1). At H = 60 the 80% band is ≈ 14-16 ATR wide (E1 §11.2), so the cone is visible without inventing drift.
+- Live self-check: realised coverage of past cones ("last 200 cones: 77% inside the 80% band").
+- Forecast Quality score (K1) = sample (n_eff) × live coverage × data quality × regime stability; never directional agreement.
+
+### 3.8 Tradeability (E12 C1-C5): permission only
+
+- c = round-trip cost; S = abs(entry − structural stop); D = abs(target − entry); EM_H = ATR14 × m_h(H) (rolling per-hour median, prior 1.4 until a slot has ≥ 20 windows).
+- **CRR = c/S** (the gate); zero-edge drag in R = −c/(S + c) = −CRR/(1 + CRR).
+- CMR = c/EM_H (context when no stop exists); RR_net = (D − c)/(S + c) (display); BE_net = (1 + CRR)/(1 + RR) (display).
+- **States**, worst reason wins, recomputed only at a confirming bar: INCOMPLETE (no cost model) → POOR (inside a tier-A event window [e − pre, e + 15 min]) → POOR (CRR ≥ 0.10) → INCOMPLETE (no structural stop) → MARGINAL (0.05 ≤ CRR < 0.10, a tier-B window, the rest of a tier-A window, or a scheduled break inside the horizon) → OK (CRR < 0.05).
+- **Cost:** c_ticks = s_RT·m + 2·ε·m + 2·F/TV, m = 1.5 in thin windows (CME 16:00-18:00 ET) else 1.0; presets by `syminfo.root` labelled ESTIMATED (BASE RT ticks: ES 2.46, MES 3.46, NQ 3.65, MNQ 6.14, YM 3.15, RTY 3.40, GC 3.13, CL 2.60; crypto 12.5 bp); any other symbol INCOMPLETE until the user enters costs.
+- **Gap risk:** L_real = 1R + CRR + P_thr·E[excess]; defaults daily halt 2% / 1R, weekend 15% / 1.5R, RTH-only overnight 33% / 1R.
+- **Event windows** (manual input, America/New_York, empty by default): A-FOMC pre 5 / post 120 min; A (NFP, CPI, tier-1) pre 5 / post 45; B pre 2 / post 15 (MARGINAL only).
+- BALANCED: POOR → NEUTRAL. FAST: the marker stays with a POOR warning. Good tradeability never raises any score.
+- **E12 R10 qualifiers (2026-12-03):** CRR in R units assumes risk-based sizing; with a fixed contract count, show CMR. Test event windows on the decision bar and on the entry bar, and treat an event inside the plan horizon as MARGINAL (design amendment, untested). Gap and event rates are per position; the quoted overshoots are upper bounds on slippage.
+
+### 3.9 MTF consensus (E11 §9.2; provisional)
+
+- Rows k with states s_k ∈ {−1, 0, +1} from confirmed reads only; data quality q_k ∈ {0, 1} (0 while warming up, when HTF ≤ chart TF, when the request returns na, or when the value is older than one HTF bar); equal weights w_k.
+- **A_c = c · Σ w_k q_k s_k / Σ w_k q_k** ∈ [−1, 1] toward the chart call c.
+- n_eff = (Σ w_k q_k)² / Σ_j Σ_k w_j q_j w_k q_k ρ_jk, with ρ priors 0.22 / 0.31 / 0.06 (Day) and 0.25 / 0.36 / 0.08 (Scalp) → ≈ 2.0-2.1 of 3.
+- **m_MTF = 1 + λ·A_c with λ = 0.** BALANCED emits NEUTRAL when A_c = −1 (a declared product choice, accuracy-neutral). FAST ignores MTF.
+
+### 3.10 Volume trust (E10 G1; provisional)
+
+- wFeed = 1.0 (`syminfo.type == "futures"`); 0.4 (`volumetype == "tick"`, forex, cfd); 0 (index); 0.6 (crypto, stock, fund, dr, unknown).
+- wV = 0 if `math.sum(nz(volume), 50) == 0` or volume is constant (stdev over 100 = 0, or ≥ 20 identical values); else wFeed × (0.5 if the zero-volume share over 100 bars > 10% else 1).
+- Volume has zero weight in every score. wV only controls whether volume readouts are shown and how they are labelled.
+
+### 3.11 Zero-weight list (computed or not, never in any score, rank, direction or probability)
+
+Structure state, BOS/CHoCH, MSS, displacement, premium/discount, range breaks (E7); every sweep subtype and `liqEvt` (E6, E3 H2, E16); level type, hierarchy, age, freshness, touches, stack, confluence, prior sweeps, FVG type (E3, E8); momentum, trend, stretch, divergence, MA stacks (E9, E15); volume, RVOL, VWAP, profile levels, candle delta (E10); HTF agreement, lead-lag, correlation, reference structure (E11); all 20 setups and all abstention filters (E16); ML models (E15); direction at any horizon (E1, E9, E15, E17); time of day for *ranking* (E3).
+
+### 3.12 The evidence-compatible marker rule (user decision 1 implemented without claiming an edge)
+
+The user requires rare, qualified BUY/SELL markers. The evidence offers **no rule with a positive edge after costs**, and the rule closest to "move toward the liquidity draw" is the one E2 tested as C3 (nearer liquidity). C3 is significantly negative in FAST: −0.086 R per trade [−0.146, −0.029], n 9,932. E15 (c) and E16 LQ_APPROACH found no edge either. So the marker can only be a **qualified state**, defined by permission gates, and it must say so. At a confirmed bar t, emit only on a transition into the state, and only when all of these hold:
+
+1. **Draw:** a best target exists on side s, Active, with 0.25 ≤ d ≤ 6 ATR (E3 band), and the reach model is out of warm-up.
+2. **Volatility:** regime not EXPANDED, no TR ≥ 3 ATR shock within the last H/4 bars, and cone n_eff ≥ 25 (a range can be shown honestly).
+3. **Cost:** tradeability OK (CRR < 0.05 with a structural stop), no tier-A event window, no scheduled break inside the horizon.
+4. **Data:** cost model not INCOMPLETE; non-standard chart guard passed; delayed-feed guard passed.
+5. **Mode:** BALANCED also requires 1-bar confirmation and A_c ≠ −1; FAST does not.
+6. **Persistence:** at least 6 bars since the last marker on that side; invalidated when the structural stop boundary is traded through.
+
+- **Typing:** K2/L4 "qualified draw state". The tooltip and alert state:
+  - the side and target;
+  - the invalidation level, CRR and R:R;
+  - the tested record ("rules of this kind showed no edge after costs: E2 C3 FAST −0.09 R per trade, n 9,932; E16 0 of 59 setups qualified");
+  - the live per-chart ledger (n, share reaching the target before the stop, mean net R with CI, and the same for the placebo ledger once it exists).
+- **Expected rarity:** at the stop itself, CRR is POOR on 51-80% of 1m E-mini bars, 22-49% of 5m bars, 10-27% of 15m bars and 2-14% of 1h bars (E12 C2). The OK share is smaller still, so on 1m-5m charts NEUTRAL dominates by construction.
+- **Provisional:** E2's R10 verdict is not written. (E12's R10 landed on 2026-12-03 as "confirmed with corrections"; its qualifier applies: the CRR gate assumes risk-based sizing.)
+
+---
+
+## 4. What APEX can honestly claim, and what it cannot
+
+### 4.1 Can claim (each with its evidence and type)
+
+| # | Claim (wording to use) | Evidence | Type / level |
+|---|---|---|---|
+| 1 | "Nearer liquidity levels, measured in ATR, are reached more often within H bars than farther ones; the Draw Score ranks targets by that." | E3 B.6 (Brier skill +14-17% vs climatology, ΔAUC ≈ +0.21-0.23); E15 HEUR2 beats Platt-recalibrated PoT on 9/12; E17 touch BSS 0.083-0.256, ECE ≤ 0.027 | K2 rank, L4 |
+| 2 | "When short-term volatility is high relative to its longer average, a target a fixed number of ATR away is reached less often." | E3 lvr −1.34 (1h) / −0.57 (5m); OOS gain on 5m and BTC 1h (CME 1h not yet confirmed) | K3, L2 |
+| 3 | "On this chart, target-reach estimates are calibrated: ECE x pp over n resolved targets at H bars" (only after the gate). | E4, atlas 13 gate; E3 transfer | K4, L4 |
+| 4 | "80% of closes H bars ahead fell inside this range" (a range, not a direction), with live coverage shown. | E1 U3 (within ≈ 2-3 pp of nominal at n_eff ≥ 25); E17 TEST coverage 0.77-0.85 | R / K3, L2 |
+| 5 | "No drift forecast is detectable; the path is a scenario." | E1 (0/99); E17 (0/160 direction tests) | statement of a null |
+| 6 | "Volatility regime: compressed / normal / expanded" (descriptive, persistent). | E4 R1 (2.5-2.7× the shuffled persistence, deseasonalised) | L4 label |
+| 7 | "Cost uses x% of your risk (CRR); at POOR, a zero-edge trade loses about y R per trade to costs." | E12 (realised net R tracks the drag across CRR quintiles) | L2, arithmetic + R |
+| 8 | "A scheduled event or weekend lies inside your horizon; stops are gapped or overshot more often there." | E12 C5 + R10 (weekend gap-through on 13-16% of positions 2025-26, regime-dependent; FOMC first-5-min range 3.7×) | R, L3 |
+| 9 | Geometric facts: "level swept (closed back inside within 3 closes)", "accepted beyond", "BOS by close", "FVG", "session high" with their confirmation time. | E6, E7 (definitions; knowable-at stamps; prefix-tested) | L3 events |
+| 10 | "Which side is likely first, from distance alone" (race geometry), with "neither within H" shown separately. | E8 P1c (within 2 pp at H = 60); study 65.3% vs 65.8%, n 12,148 | K3, L4 |
+| 11 | "This marker's historical class showed no edge after costs; here is its live record on this chart." | E2, E15 (c), E16 | R |
+| 12 | "APEX contains no machine-learning model and no on-chart learner; its numbers come from fixed, offline-fitted heuristic maps monitored on the chart." | E15 D2; KB 19 §9 | statement |
+| 13 | "Confirmed values do not change on later bars" (only after the Phase 6 repaint audit passes; today: offline prefix tests on prototypes only). | E14 (prototypes IDENTICAL at 3 cuts); TradingView compile and Bar Replay NOT RUN | process claim, conditional |
+
+### 4.2 Cannot claim (forbidden wording and why)
+
+| # | Must not claim | Why |
+|---|---|---|
+| 1 | Any directional probability or accuracy ("70% bullish", "BUY accuracy x%") | No directional skill at any horizon (E1 §5; E9; E15 (b); E17 T1: 0/160) |
+| 2 | That BUY/SELL markers, setups or modes have an edge, a high win rate or positive expectancy | E2 0/64; E16 0/59 (net R −0.09 to −0.11); E15 (c) 0/12 |
+| 3 | That the drawn path is a forecast of where price will go, or that price "must" reach the target | E1 (target-bent and drift paths are worse than flat); E17 |
+| 4 | "PoT xx%" before the chart's calibration gate passes; any % from the raw analytic PoT | E15 HEUR0 slope 0.51-0.73; E3 level transfer error 5-10 pp on 1h; atlas 13 |
+| 5 | That BALANCED is "more accurate" than FAST | E16 B.7 (same expectancy; waiting costs ≈ 0.4 R); E2 H-BAL n.s. |
+| 6 | That sweeps, reclaims, CHoCH/MSS, failed breaks or rejected raids signal reversal (or acceptance signals continuation) | E3 H2; E6 B.2 (0/42); E7 Q2/Q6; E16 B.9 |
+| 7 | That higher-timeframe alignment improves the odds | E3 H3; E11 A1-A4 (alignment slightly *worse* on 5m) |
+| 8 | That level type matters (weekly > daily > session), or that fresh, untouched, stacked or "strong" pools are better targets | E3 H5/H6; E6 B.6; E8 P1a/P1b |
+| 9 | That volume, RVOL, VWAP, POC/VA/LVN or candle "delta" reveal buying/selling, absorption or order flow | E10 (Q1-Q4; delta = a re-expression of the price path) |
+| 10 | Institutional intent: smart money, manipulation, stop hunts, inducement as intent, accumulation/distribution, "institutional order blocks" | Level 5 (APEX ∞ §1.3, §35.4); no test can observe intent |
+| 11 | That momentum/oscillator agreement or divergence confirms direction | E9 (N_eff ≈ 2 of 10 votes; 0/38 useful; divergence 0/12) |
+| 12 | That a compression breakout is more likely to run, or that regime labels tell when to fade or follow | E4 R3, R5; E7 Q4 |
+| 13 | That event times are known without the user's input, or that news is detected | E12 C5; spec §15.1 |
+| 14 | That intermarket correlation or lead-lag predicts the chart | E11 C1, C3, C4 |
+| 15 | That uncertainty bands are Gaussian "68/95%" bands, or that a 5-bar result holds at 60 bars | E1 U1/U4 fail; E17 B2 (transfer 42-45 pp off); E10 (VWAP bands ≈ 65/97% of volume) |
+| 16 | Validated behaviour on equities, ETFs, options, spot FX intraday, or open interest | DATA_CATALOG §0: no such data; FX evidence is KB-level only |
+| 17 | "Compiles with 0 errors on TradingView" or "verified non-repainting in Bar Replay" | Not run (no TradingView access); E13 suite not run |
+
+---
+
+## 5. Pending verifications and the decisions that hang on them
+
+| Pending item | Decisions marked provisional | What would change them |
+|---|---|---|
+| **E2** R10 verdict not written (checks ran: `out/r10/`) | marker record text (rows 180-182; C-10, C-21) | a reversal of the E2 nulls (unlikely: R10 adversarial tests pass and E15/E16 agree) |
+| **E8** R10 in progress (inline corrections landing; no verdict) | session templates and exactness test (rows 40, 122-123, 129; C-24); level-type neutrality for PW/OR/ON types (rows 37, 128); clock resolution (row 125; C-02); cash-open window (row 126) | session-membership or hierarchy results failing to reproduce |
+| ~~E9~~ **verified 2026-12-03 (VC)** | zero momentum weight (rows 89-92, 95, 103; C-14) now rests on verified evidence | — (R10 re-judging removed even the CME 1h H = 60 P-ICs under a calibrated null) |
+| **E10** R10 in progress | volume-trust gate (row 12), VWAP/profile decisions (rows 108-119; C-18) | gate false-flag rates; none of the "exclude" rows depends on a positive finding |
+| **E11** R10 pending (C2 scripts modified in the working tree) | λ = 0, BALANCED abstention (rows 133-134; C-12); sister-swept shift (row 142; C-13); reference defaults (row 138) | the C2 sister-swept sign not holding OOS → drop row 142 |
+| ~~E12~~ **verified 2026-12-03 (VC)** | CRR gate, presets, gap and event defaults (rows 145, 203-209; Part 3.8; gate 3.12) now verified; apply its corrections (per-position rates, upper-bound overshoot, risk-based sizing qualifier, decision + entry bar event test) | — |
+| **E13** not run | every "no repaint" and stress claim (rows 226-228; Part 4.1 #13) | — (must run before release) |
+| **E14** R10 pending; TradingView compile, Bar Replay and realtime alerts NOT RUN | Pine mechanics (rows 2-5, 97, 192, 213, 225-227) | a TradingView compile error or a Bar Replay difference |
+| **E17** R10 pending; TEST evaluated twice (disclosed) | per-H tables, horizon ranges, default 60 (rows 197-198, 202; C-11); invalidation rules (rows 186, 195-196; C-09) | per-H calibration not reproducing |
+| **CME 1h lvr weight** (E3 R10.2 #2, verified as "not established") | row 148 on CME 1h | Phase 6 data after 2026-04-15 |
+| **√k cone interpolation** NOT RUN in E1 (atlas 12 R8-I exploratory) | row 194 | Phase 6 F1 |
+| **Label-gate parameters** (atlas 13 R8-G exploratory) | row 169; C-04 | Phase 6 P1 |
+| **Atlas/KB study-level items** (A in the R10 column) | all OPTIONAL-OFF research rows; rows 44, 47, 50, 162 | the named LIQ-, ICT-, VOL-, STR- experiments in atlas §8 |
+
+**Phase 6 tests this ledger relies on** (already pre-registered in the atlas):
+- VOL-X11 (volatility-state choice, C-01);
+- LIQ-E3 (EQ, C-19);
+- LIQ-E13 (Draw Score objective, C-07);
+- LIQ-E12 (opposing FVG beyond crypto, C-17);
+- F1 (cone with √k interpolation);
+- P1 (label gate);
+- P3/P4 (calibrator winner, C-06);
+- STR-X7 / STR-X12b (structure fixes, ties);
+- E15 D3.3 (HEUR2 + session on fresh data, C-02);
+- E13 (all 60 red-team tests).
+
+---
+
+## 6. Module view (APEX ∞ §21): what each of the 26 modules may carry, by evidence
+
+| Module | Ledger rows | Evidence-backed role | Must not do |
+|---|---|---|---|
+| 01 Data Integrity | 2, 11-19, 225-227 | quality states, gates, guards | treat missing as negative |
+| 02 Instrument Normalisation | 6-10 | ATR14, ATR100, lvr, u, ticks, cost units | fixed point / % thresholds |
+| 03 Market Structure | 20-35 | pivots, close-rule events, protected/weak geometry, labels | any directional weight |
+| 04 Liquidity Database | 36-56 | candidates, de-dup, anchoring, registry, budget | type/tier weights |
+| 05 Liquidity Clustering | 57-60 | bounded clusters, price-region object | stack or confluence strength |
+| 06 Liquidity Lifecycle | 61-76 | 14-state bookkeeping, N = K = 3, M = 11, d_app | reversal/continuation credit |
+| 07 Imbalance Engine | 77-88 | FVG geometry, void merge, mitigation, optional iFVG/OB/breaker display | quality or ICT-time weights |
+| 08 Trend Engine | 89-96 | one descriptive trend state; drift = 0 | votes, learned weights, drift |
+| 09 Volatility Engine | 97-107, 10 | Hys-B state, continuous percentile, shock flag, clock factor | breakout bonuses, regime switching |
+| 10 Volume Engine | 12-13, 108-119 | trust gate, RVOL/THIN, optional VWAP/profile displays | any score weight, order-flow claims |
+| 11 Auction Engine | 114-116 | optional context row | targets from POC/VA, 80% rule |
+| 12 Session Engine | 122-130 | IANA templates, exactness test, confirmation timing, open-volatility label | killzone affinity, hierarchy |
+| 13 HTF Engine | 3-5, 131-137 | `[1]` + `lookahead_on`, templates, consensus readout | provisional reads in scores |
+| 14 Intermarket Engine | 138-146 | optional references; event-window input | direction terms (except the optional sister-swept level shift) |
+| 15 Feature Registry | 235-236 | typed, grouped, causal registry | weighted directional sums |
+| 16 Regime Engine | 97, 102-103, 106 | descriptive regime labels | logic switches, HMM |
+| 17 DOL Ranking Engine | 147-160 | reach-model rank per side, race geometry, reason codes | pillar scores, D vector |
+| 18 Directional Engine | 177, 34, 152 | descriptive state only | probabilities, votes |
+| 19 Setup Engine | 178-179, 184 | setup recognition as context with ledger | BUY/SELL from setups |
+| 20 Forecast Engine | 189-202 | flat Expected Path, U3 cone, scenario path, per-H tables | drift, target-bent paths |
+| 21 Calibration Engine | 161-176, 232 | shipped prior, OE50, compound gate, ledgers | online isotonic, `f_calMult`, % before the gate |
+| 22 Risk Assessment Engine | 203-212 | cost model, CRR gate, gap/event flags, invalidation geometry | TQ, EV/Kelly on chart |
+| 23 Signal Engine | 180-188 | qualified state markers, NEUTRAL default, transitions | edge claims, STRONG tiers |
+| 24 Alert Engine | 213-214 | confirmed transition alerts with record text | intrabar alerts by default |
+| 25 Visual Engine | 215-224 | Clean default, Classic preset, colours, typed labels | L5 wording, live PoT |
+| 26 Debug and Diagnostics | 170-174, 220, 229-230 | scorecards, ledgers, reason codes, prequential monitor | — |

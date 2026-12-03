@@ -4,6 +4,7 @@ Status: **COMPLETE** (executed 2026-11-29 on resume).
 - The pre-registration (section A) was written 2026-11-27 09:57 UTC and is reproduced below unchanged. Its SHA-256 was stored on resume, before any E12 computation (`apex/validation/python/experiments/E12_tradeability/results/prereg.sha256`, which explains the timing).
 - Addendum A10 was written and hashed 2026-11-29 07:43 UTC, after the Part 3 result and before the confirmation run.
 - Results are in B, deliverables (formula, thresholds, cost inputs, incomplete rules, gap and event design) in C, deviations in D, sources in E, reproduction in F, and NOT RUN items in G.
+- **R10 red-team verification 2026-12-03: CONFIRMED WITH CORRECTIONS.** Every result file was reproduced byte for byte and the core engine independently; the corrections (wording of the gap and event rates, the event-slippage claim, B2 prose slips, the M22 sketch, a missing reproduction step) are marked **[R10 …]** inline and listed in the final section.
 
 Spec coverage: section 16 (risk and execution intelligence), 13.1 (normalisation), 15 (outcomes), 20 (costs, OOS, CIs), 21 (gaps, thin sessions, roll gaps, DST) and 25 ("when there is no good trade").
 
@@ -13,6 +14,7 @@ Spec coverage: section 16 (risk and execution intelligence), 13.1 (normalisation
 - The pre-registered confirmation on new 2026 data pointed the same way in every evaluable cell but missed its own decision rule on power (1 of 3 NQ cells).
 - Costs are first-order on 1m charts (13-29% of the typical 12-bar move on index futures, 80% for BTC with taker fees), modest on 5m-15m and small on 1h.
 - Weekend gaps and FOMC/NFP windows are where structural stops fail most: gapped through on 13-16% of weekends (2025-26), and hit within 30 minutes on about two thirds of FOMC and NFP days, overshooting by a median of 1.3-1.6R.
+  - **[R10 correction]** Both rates are per position (long and short counted separately). A long or a short 1h stop was gapped through on 24-30% of weekends in 2025-26, but on 1 of 101 NQ weekends in 2023-24, so the rate is regime-dependent. Per day, one side's 5m stop was hit within 30 minutes on 96% of FOMC and 89% of first-Friday days. The 1.3-1.6R is the extreme of the 1m breach bar beyond the stop, an **upper bound** on slippage: no breach bar opened beyond the stop, so the fill cannot be measured from 1m bars (lower bound 0).
 
 ---
 
@@ -253,6 +255,7 @@ Code and outputs: `apex/validation/python/experiments/E12_tradeability/` (sectio
 5. **Gaps and events.** A position held over a weekend with a structural 1h stop opened beyond the stop 13-16% of the time on E-minis in 2025-26 (NQ 2023-25: 3.7%), with a median overshoot of 0.9-1.6R. Over the daily halt the rate is 0-1.6%; on ordinary bars it is ≈ 0.
    - On FOMC and first-Friday (NFP-proxy) mornings, the first 5 minutes of 1m range are 3.7× and 2.7× other days.
    - A 5m structural stop is hit within 30 minutes on 69% and 68% of those days (controls 28% and 45%), with a median overshoot on the breach bar of 1.3-1.6R.
+   - **[R10 correction]** "of those days" and "of weekends" above are per position. The overshoot is the breach bar's extreme, an upper bound on slippage, not a fill (R10.5).
 
 ### B1. Part 1: available move vs round-trip cost (A4)
 
@@ -503,10 +506,13 @@ The numbers reproduce the independent atlas script R4a-T1 to the third decimal o
 Findings:
 - **Stop distance is about 1.9 ATR at the median everywhere** (range of medians 1.7-2.3; p25 ≈ 1.0-1.4, p75 ≈ 2.9-3.6). The structural stop scales with volatility, so in R units the cost burden is set by the timeframe's cost/ATR (T1).
   - The wide buffer adds ≈ 0.2 ATR; p = 5 adds ≈ 0.5 ATR. Both lower CRR by 10-20% and the net R:R by about the same amount.
+    - **[R10 correction]** Median CRR falls by 4-12% (median 10%) with the wide buffer and by 13-26% (median 22%) with p = 5 (`results/r10/counts.txt`).
 - **The nearest DOL target is closer than the stop on about half the bars** (median RR_gross ≈ 0.87-1.17). RR_net ≥ 2 on only 17-30% of futures bars (BTC 1m 8%). This is the geometry, not a defect: the nearest of 7 candidate levels is usually near.
 - **Signal onsets** (E2-C1 FAST) have wider stops (2.3-3.0 ATR, because a structure break just happened above the last swing low) and nearer targets (1.0-1.7 ATR). Their RR_net (median 0.36-0.68 on futures; BTC 1m 0.04) is lower than at random bars, and their CRR is slightly lower than at random bars.
+  - **[R10 correction]** Over all cells in `p2_all.csv`: stops 2.2-3.0 ATR and RR_net 0.30-0.68 on futures. CRR is lower than at random bars in 36 of 36 cells.
 - **Sweep events:**
   - On 15m and 1h the swing stop often sits just beyond the sweep low (S ≈ 0.4-0.7 ATR), which gives an attractive-looking net RR (3.2-5.2) and about twice the CRR of the swept-level stop.
+    - **[R10 correction]** The net RR range is 2.6-5.2. The CRR ratio is 1.4-3.3 (median 2.0).
   - On 1m and 5m there is often **no** confirmed swing low below the sweep extreme ("no stop" 0.33-0.55), so the swing-stop estimate is INCOMPLETE there.
   - The swept-level stop (1.0-2.2 ATR) always exists at a sweep and is the natural invalidation for sweep setups.
 - **INCOMPLETE rates:** no swing stop on 4.5-6.4% of bars, no target on 0.5-5.1% (more on 1h, where PDH/PWH are often already traded through).
@@ -556,6 +562,7 @@ Definition used, exactly as registered:
 - **H3a: 0 of 25 cells support it; 14 of 25 reject it in the opposite direction.**
   - Reversed cells: NQ 1m, MNQ 1m, MNQ 5m, NQ 15m, MNQ 15m, YM 1h, ES 15m, MES 15m, RTY 5m, RTY 15m, CL 5m, CL 15m, GC 15m, BTC 1h.
   - Every sensitivity agrees: LOW cost (13 reversed), STRESS (16), stop-first intrabar rule (14), trades with a complete target only (14), and E2's repaired CME guard (0 of 12 hold; ES/MES 15m, RTY 5m/15m and YM 1h still reversed).
+  - **[R10 note]** NQ/MNQ and ES/MES share every trade and differ only in cost, so the 25 cells are 18 price-series × TF cells: H3a holds in 0 of 18 and is reversed in 11 of 18. The C1M cells also share one quarter (2026 Q1). The verdict is unchanged.
 - **Mean R_gross ≈ 0** in the large samples (NQ 1m −0.004, NQ 5m +0.012, BTC 1h −0.001). Random-direction brackets have no gross edge (A0 prior confirmed). **Mean R_net** is −0.03 to −0.20 per trade: the cost drag.
 
 **T3b. P1 (E2-C1 STRUCT_MOM FAST onsets) and P2 (E2-C2 SWEEP_RECLAIM FAST onsets), OOS.** P2 has too few onsets for terciles in most cells. As with P0, ρ(TQ, R_net) is negative or ≈ 0 and ρ(−CRR, R_net) positive in most cells. The single P1 "hold" (YM 1h) does not survive BH (adjusted p 0.97).
@@ -843,6 +850,8 @@ Definition used, exactly as registered:
   - E-minis 1h, 2025-26: median |gap| 0.42-0.64 ATR1h; ≥ 1 ATR1h on 30-34% of weekends.
   - NQ 2023-25: median 0.22 ATR1h; ≥ 1 ATR1h on 13%.
   - A structural 1h stop held over the weekend was gapped through on 13-16% of weekends (2025-26) and 3.7% (NQ 2023-25). A structural 5m stop was gapped through on 18-41%. Median overshoot 0.9-1.6R (1h) and 2.3-4.1R (5m).
+  - **[R10 correction]** These are rates per position (T4b counts long and short separately). Per weekend, one side's 1h stop was gapped through on 24-30% of weekends in 2025-26.
+  - **[R10 note]** The two NQ sources agree on all 34 overlapping weekends (identical gaps and gap-throughs), so the 2023-25 vs 2025-26 difference is regime, not data: NQ weekends with a gap-through were 0 of 50 in 2023, 1 of 51 in 2024, 10 of 50 in 2025 and 7 of 14 in 2026 (`results/r10/gaps.txt`).
 - **Daily halt:** median |gap| ≈ 0.08 ATR1h. Gapped through 0-1.6% of the time (1h stops) and 3-6% (5m stops).
 - **RTH-only charts:** the overnight gap is ≥ 1 ATR1h on 64-74% of days. A 1-ATR1h stop on a random-direction position is gapped through on about a third of nights.
 - **Events:**
@@ -851,7 +860,9 @@ Definition used, exactly as registered:
   - Thursday 08:30: 1.7× [1.47, 1.96]. Below 1.5× at +11 min.
   - The all-weekday 08:30 slot is only 1.45× its same-day baseline (median).
   - Inside FOMC and NFP windows a 5m structural stop is hit within 30 minutes about 2/3 of the time, overshooting by a median 1.3-1.6R (94-133 NQ ticks; p90 171-374 ticks), against 0.2-0.4R on control days.
+    - **[R10 correction]** "Overshoot" is the extreme of the breach bar beyond the stop, an upper bound on slippage. 27 of 33 FOMC hits and 37 of 47 first-Friday hits occur inside the release minute, and no breach bar opened beyond the stop. A 1m-resolution fill estimate is therefore 0 and the true slippage lies between 0 and these values. "2/3" is per position; per day, one side's stop was hit on 96% (FOMC) and 89% (first Friday) of days (`results/r10/events.txt`).
   - The 2026 CME 1m data has only 3 first Fridays, so its event CIs are wide.
+  - **[R10 note]** The first-Friday proxy dilutes NFP. By the reviewer's recollection of the BLS calendar (not verifiable offline), 8 of the 36 first Fridays were not NFP release days: 2023-03-03, 2023-12-01, 2024-03-01, 2025-01-03, 2025-07-04, 2025-10-03, 2025-11-07 and 2025-12-05. On the 34 recalled actual dates the ratio is **3.50× [3.01, 4.04]** (proxy 2.69×), the per-position hit rate is 0.76 and the decay to < 1.5× is unchanged (+39 min). The 8 non-NFP first Fridays run at 0.57×. The tier-A design in C5 is unaffected.
 
 ---
 
@@ -874,6 +885,10 @@ Inputs at the confirming bar t:
 | Net breakeven win rate | BE_net = (S + c)/(D + S) = (1 + CRR)/(1 + RR) | Display beside R:R | arithmetic |
 | ~~TQ~~ | ~~(min(D, EM) − c)/(S + c)~~ | **Withdrawn**: ranks outcomes backwards (H3a reversed in 14 of 25 cells) | B3 |
 
+**[R10 qualifier]**
+- The gate's value is in R units, so it assumes risk-based sizing: with a fixed risk per trade, contracts scale with 1/S and the cost per trade in R is c/S. With a fixed number of contracts the expected zero-edge cost per trade is c whatever the stop, and the relevant ratio is CMR.
+- Given E[R_gross] ≈ 0 (the A0 prior), the H3a reversal and the H3e direction follow largely from arithmetic, since R_net = R_gross·S_e/(S_e + c) − c/(S_e + c). Their empirical content is that tight stops show no offsetting gross edge.
+
 State, worst reason wins, recomputed only at a confirming bar:
 1. **INCOMPLETE (no cost model):** unknown symbol class and no manual costs. Show no CRR or CMR and say so.
 2. **POOR (event):** inside a tier-A event window [e − pre, e + 15 min] (C5).
@@ -881,6 +896,11 @@ State, worst reason wins, recomputed only at a confirming bar:
 4. **INCOMPLETE (no structural stop):** show CMR with its band and say "no structural stop".
 5. **MARGINAL:** 0.05 ≤ CRR < 0.10, or inside a tier-B window, or inside the rest of a tier-A window, or a scheduled break inside the plan horizon (C5).
 6. **OK:** CRR < 0.05.
+
+**[R10 amendment, design only, not tested on data]**
+- Test the event windows on the decision bar *and* the entry bar. Testing the decision bar alone rates OK a plan decided at the 13:55 close of a 5m chart that enters 5 minutes before a 14:00 release.
+- Add "an event inside the plan horizon" to the MARGINAL reasons, as for scheduled breaks.
+- Both are implemented in the revised sketch (R10.4).
 
 Use:
 - Tradeability is a **permission, never evidence of direction**. Good tradeability never raises a BUY/SELL score.
@@ -907,6 +927,11 @@ Use:
 ### C3. Per-instrument cost defaults (inputs, never hardcoded to one symbol)
 
 Pine inputs (sketch: `apex/validation/python/experiments/E12_tradeability/m22_tradeability_sketch.pine`; static validator 0 errors / 0 warnings and pynescript parse OK; **not a TradingView compile**):
+- **[R10]** The sketch was revised by R10 (R10.4) to match A5, C1 and C5.
+- The revised file passes the validator with 0 errors and 0 warnings and parses as a whole file with pynescript.
+- It runs in PineTS 0.13.1 on NQ 5m and passes the prefix and live repaint tests.
+- Its structural stops equal E12's `sl_p3` on all 15,518 comparable bars.
+- It is still not a TradingView compile.
 - cost source "Auto preset | Manual";
 - scenario "LOW | BASE | STRESS";
 - spread RT (ticks), slippage per side (ticks), commission and fees per side (account currency), fee per side (%) for percent-fee symbols;
@@ -962,6 +987,11 @@ with conservative defaults from T4b:
 
 The weekend default adds ≈ 0.22R of expected extra loss, more than double the POOR cost threshold. A swing hold over a weekend is therefore at least MARGINAL on any chart.
 
+**[R10 note]**
+- The P_thr values are per position, which is the right unit for a held position.
+- The weekend default of 15% reflects the 2025-26 regime. In 2023-24 the NQ rate was about 1% of weekends (1 of 101), so 15% is a conservative default, not a typical value.
+- The 5m column comes from 2-11 weekends (CME 1m) plus the NQL 5m series. It is reliable for NQL only.
+
 **Event-window input** (no calendar feed exists in Pine; APEX never invents event times):
 - **Input:** `input.text_area`, one event per line `YYYY-MM-DD HH:MM T` in America/New_York, with tier T ∈ {A, B}. It is parsed once on `barstate.isfirst` with `str.split`, `str.substring`, `str.tonumber` and `timestamp("America/New_York", …)`, which handles DST.
   - A bar is inside a window when its interval overlaps [e − pre, e + post).
@@ -977,6 +1007,7 @@ The weekend default adds ≈ 0.22R of expected extra loss, more than double the 
 - **Effects inside a window:**
   1. the tradeability state (C1);
   2. the stop-slippage assumption rises to STRESS plus "may fill ≥ 1R beyond the stop" in tier A (measured median 1.3-1.6R on NQ 5m structural stops);
+     - **[R10 correction]** The 1.3-1.6R is the extreme of the 1m breach bar beyond the stop, an upper bound. No breach bar opened beyond the stop, so the fill is not measurable from 1m bars (between 0 and that bound). Word the warning as "the release minute moved a median 1.3-1.6R beyond such stops; fills can slip by up to that", not "may fill ≥ 1R".
   3. sweep evidence on the release bars gets weight 0 (doc 17, study ASSET-5);
   4. ledger trials are tagged `news`;
   5. optional alert "event inside horizon".
@@ -1023,6 +1054,7 @@ The weekend default adds ≈ 0.22R of expected extra loss, more than double the 
 
 **Commissions and fees** (all-in per side = commission + exchange + NFA + clearing). Search-summary grade: the pages could not be opened from this session, because `intercom.help` is outside the session's network allowlist and the scraping service had no credits on 2026-11-29.
 - Tradeify help center: ES, NQ, YM and RTY $5.76 round trip all-in (= $2.88 per side); MES and MNQ $1.82 (= $0.91 per side). [Tradeify trading commission fees](https://intercom.help/tradeify/en/articles/10468315-trading-commission-fees); copy at [help.tradeify.co](https://help.tradeify.co/en/articles/10468315-trading-commission-fees) and [tradeify-test](https://intercom.help/tradeify-test/en/articles/11809351-trading-commission-fees).
+- **[R10 upgrade to verified-web, 2026-12-03]** R10 opened the Tradeify page through the Firecrawl scraper (cached 2026-12-02; page dated 2026-10-17). It lists round trip all-in: ES, NQ, YM and RTY $5.76; MES and MNQ $1.82; GC $6.20; CL $5.98; MGC and MCL $2.12. A3's GC $6.30 and CL $6.00 differ by at most $0.10 (≤ 0.01 tick), which is immaterial.
 - Another firm's Tradovate-account table: GC $6.20 and CL $6.00 round trip. [Top One Futures commissions on Tradovate accounts](https://intercom.help/top-one-futures/en/articles/12829687-top-one-futures-commissions-and-fees-on-tradovate-accounts). A3 uses GC $6.30, CL $6.00.
 - Range context: ES 2026 round trip $2.80 (exchange + NFA only) to $5.76 all-in, from study trade_mgmt §1.18 / P16, citing [NexusFi futures trading costs](https://nexusfi.com/a/risk-management/futures-trading-costs), the Topstep and Top One pages, and the [CME fee schedule (2026-09-14)](https://www.cmegroup.com/company/files/cme-fee-schedule-2026-09-14.pdf).
 - Tradovate breakdown context (third-party review, November 2026): exchange + NFA about $1.39 per side for ES/NQ and $0.36 for MES/MNQ, plus clearing $0.19 ([QuantVPS Tradovate review](https://www.quantvps.com/blog/tradovate-review); [Tradovate all-in rates PDF, 2025](https://www.tradovate.com/TradovateAllInRates050925.pdf); [Tradovate community fee explainer](https://community.tradovate.com/t/understanding-futures-regulatory-fees-exchange-fees-and-tradovates-commission-plans/2100)). The A3 E-mini figure ($2.88 per side) sits at the top of the published all-in range, so it is conservative for most retail accounts.
@@ -1057,6 +1089,11 @@ Python: `$SP/venv_E12_tradeability` (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1, nu
 | Pre-registration hashes | – | `prereg.sha256`, `prereg_frozen_secA.md`, `prereg_addendum_A10.md` |
 
 Shared code: `e12lib.py` (loaders, A3 cost model, numba kernels for pivots, stops, targets and the bracket engine, bootstrap helpers). The trade engine replays exactly: `e12_p3_diag.py` asserts that its re-run reproduces the stored decision bars.
+
+**[R10 fix]**
+- No script wrote `results/p2_all.csv`, which `e12_tables.py` reads, so a clean re-run stopped at the tables step.
+- `run_p23.sh` now merges the registered-guard `results/p2/*.csv` into it as its last step. The output is byte-identical to the committed file.
+- R10's checks are in `r10/` (see `r10/README.md`), with outputs in `results/r10/`.
 
 ---
 

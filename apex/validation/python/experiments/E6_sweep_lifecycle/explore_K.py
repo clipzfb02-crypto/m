@@ -66,6 +66,13 @@ for tf in (sys.argv[1:] or L.TFS):
             out["M"][f"K{K}|{spl}"] = {kk: mm[kk] for kk in ("n_acc", "n_fail20", "share_fail20", "share_fail20_placebo",
                                                               "q80_ttf", "M", "M_ci")}
             out["M"][f"K{K}|{spl}"]["haz_excess_j1"] = (mm["hazard"][0]["excess"], mm["hazard"][0]["ci"])
+            # R10 fix (2026-12-03): the contrast above compares ALL real accepted events with placebos that exist only
+            # for MATCHED real events (the C11 defect). The placebo contrast is now also reported on matched events.
+            em = E[(E.split == sp) & (E.nmatch > 0)]
+            mmm = est_M(B, em, PL[PL.split_real == sp], K)
+            out["M"][f"K{K}|{spl}"]["matched"] = {"share_fail20": mmm["share_fail20"],
+                                                  "share_fail20_placebo": mmm["share_fail20_placebo"],
+                                                  "haz_excess_j1": (mmm["hazard"][0]["excess"], mmm["hazard"][0]["ci"])}
     # (4) frequencies when K = N = 3 (pooled, all splits): reclaim before 3 closes beyond = WP/SR; c0 >= 3 = BA
     e = E[~E.gap]
     n_all = len(E)
@@ -90,7 +97,10 @@ for tf in (sys.argv[1:] or L.TFS):
     for k, v in out["M"].items():
         P_(f"  M {k}: M {v['M']} CI {v['M_ci']} q80 {v['q80_ttf']} accepted {v['n_acc']} fail<=20 {v['n_fail20']} "
            f"share {v['share_fail20']:.3f} vs placebo {v['share_fail20_placebo']:.3f}; hazard excess j=1 {100 * v['haz_excess_j1'][0]:+.1f} "
-           f"[{100 * v['haz_excess_j1'][1][0]:+.1f},{100 * v['haz_excess_j1'][1][1]:+.1f}]")
+           f"[{100 * v['haz_excess_j1'][1][0]:+.1f},{100 * v['haz_excess_j1'][1][1]:+.1f}] (ALL real vs placebo: unmatched populations, "
+           f"see C11) | MATCHED real: share {v['matched']['share_fail20']:.3f} vs placebo {v['matched']['share_fail20_placebo']:.3f}; "
+           f"hazard excess j=1 {100 * v['matched']['haz_excess_j1'][0]:+.1f} [{100 * v['matched']['haz_excess_j1'][1][0]:+.1f},"
+           f"{100 * v['matched']['haz_excess_j1'][1][1]:+.1f}]")
     P_("  freq with K = N = 3 (share of all first trade-throughs):", {k: (round(100 * v, 1) if k not in ("n", "M_used") else v) for k, v in out["freq_K3"].items()})
 json.dump(res, open(L.OUT + "explore_K.json", "w"), indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
 open(L.OUT + "explore_K.txt", "w").write("\n".join(lines) + "\n")

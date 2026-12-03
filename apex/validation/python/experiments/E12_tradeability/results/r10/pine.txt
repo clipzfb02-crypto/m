@@ -1,5 +1,41 @@
 ### static validator
-== /home/user/m/apex/validation/python/experiments/E12_tradeability/m22_tradeability_sketch.pine (194 lines, //@version=6)
+== /home/user/m/apex/validation/python/experiments/E12_tradeability/m22_tradeability_sketch.pine (202 lines, //@version=6)
    validator 0.4.3: 0 errors, 0 warnings, 0 info | apex lints: 0 errors, 0 warnings, 0 info
 RESULT: PASS (no errors; this is not a TradingView compile)
 ### pynescript, whole file (the chunked pine_parse.sh splits at a column-0 'else' and reports a false FAIL)
+m22_sketch_30ee4d6.pine: parsed OK
+m22_tradeability_sketch.pine: parsed OK
+### PineTS run, NQ 5m (data lab), events from r10_pinets_inputs.json, debug plots appended
+  non-null values per plot: Cost/risk:15763, Zero-edge drag (R):15763, Cost/move:16774, dbg_evApoor:16787, dbg_evAmarg:16787, dbg_evB:16787, dbg_break:16787, dbg_weekend:16787, dbg_stop:15767, dbg_cost:16787, dbg_nlows:16787, dbg_isPL:16787, dbg_isPH:16787, dbg_evInH:16787
+  live drawings at end: {"labels":0,"lines":0,"boxes":0,"linefills":0,"polylines":0,"tables":1}
+  provider requests: {"CME_MINI:NQ1! 5":16787}
+  wrote /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_e12_v2/pine_run/nq5.json
+### parity with E12 Python (event windows, break flag, stop, cost)
+dbg_evApoor bars: 10 ['01-28 13:50', '01-28 13:55', '01-28 14:00', '01-28 14:05', '01-28 14:10', '03-18 13:50', '03-18 13:55', '03-18 14:00', '03-18 14:05', '03-18 14:10']
+dbg_evAmarg bars: 12 ['01-28 14:15', '01-28 14:20', '01-28 14:25', '01-28 14:30', '01-28 14:35', '01-28 14:40', '03-18 14:15', '03-18 14:20', '03-18 14:25', '03-18 14:30', '03-18 14:35', '03-18 14:40']
+dbg_evB bars: 5 ['02-05 08:20', '02-05 08:25', '02-05 08:30', '02-05 08:35', '02-05 08:40']
+dbg_evInH bars: 36 ['01-28 13:00', '01-28 13:05', '01-28 13:10', '01-28 13:15', '01-28 13:20', '01-28 13:25', '01-28 13:30', '01-28 13:35', '01-28 13:40', '01-28 13:45', '01-28 13:50', '01-28 13:55', '02-05 07:30', '02-05 07:35', '02-05 07:40', '02-05 07:45', '02-05 07:50', '02-05 07:55', '02-05 08:00', '02-05 08:05', '02-05 08:10', '02-05 08:15', '02-05 08:20', '02-05 08:25', '03-18 13:00', '03-18 13:05', '03-18 13:10', '03-18 13:15', '03-18 13:20', '03-18 13:25', '03-18 13:30', '03-18 13:35', '03-18 13:40', '03-18 13:45', '03-18 13:50', '03-18 13:55']
+break flag: bars 660 | expected (16:00-16:55 ET bars) 720 | mismatches 60 | weekend-flag bars on Fridays only: True 121
+stop parity on 16487 common bars: both defined 15518 | only Pine 0 | only E12 0 | |diff| <= 1e-6 share 1.0
+cost (points) outside 16:00-18:00 ET: [0.913] | inside: [1.2255]
+### prefix repaint test
+  prefix 16287 (2026-04-14T03:45:00Z): IDENTICAL | Cost/risk: 0/16287 | Zero-edge drag (R): 0/16287 | Cost/move: 0/16287
+  prefix 16377 (2026-04-14T11:15:00Z): IDENTICAL | Cost/risk: 0/16377 | Zero-edge drag (R): 0/16377 | Cost/move: 0/16377
+  prefix 16454 (2026-04-14T17:40:00Z): IDENTICAL | Cost/risk: 0/16454 | Zero-edge drag (R): 0/16454 | Cost/move: 0/16454
+  prefix 16544 (2026-04-15T02:10:00Z): IDENTICAL | Cost/risk: 0/16544 | Zero-edge drag (R): 0/16544 | Cost/move: 0/16544
+  prefix 16620 (2026-04-15T08:30:00Z): IDENTICAL | Cost/risk: 0/16620 | Zero-edge drag (R): 0/16620 | Cost/move: 0/16620
+  prefix 16711 (2026-04-15T16:05:00Z): IDENTICAL | Cost/risk: 0/16711 | Zero-edge drag (R): 0/16711 | Cost/move: 0/16711
+wrote /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_e12_v2/pine_run/prefix.json
+RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+### live (intrabar) test, revised sketch, real 1m ticks
+  Cost/risk: confirmed mismatches 0/12 | provisional churn 60/60 ticks, moved intrabar 0/60 | bars without confirmed update 0
+  Zero-edge drag (R): confirmed mismatches 0/12 | provisional churn 60/60 ticks, moved intrabar 0/60 | bars without confirmed update 0
+  Cost/move: confirmed mismatches 0/12 | provisional churn 60/60 ticks, moved intrabar 0/60 | bars without confirmed update 0
+wrote /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_e12_v2/pine_run/live_revised.json
+RESULT: PASS (live pass) | PineTS 0.13.1 | offline approximation, not TradingView
+### live (intrabar) test, original sketch, real 1m ticks
+  Cost/risk: confirmed mismatches 0/12 | provisional churn 48/60 ticks, moved intrabar 60/60 | bars without confirmed update 0
+  Zero-edge drag (R): confirmed mismatches 0/12 | provisional churn 48/60 ticks, moved intrabar 60/60 | bars without confirmed update 0
+  Cost/move: confirmed mismatches 0/12 | provisional churn 36/60 ticks, moved intrabar 60/60 | bars without confirmed update 0
+wrote /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_e12_v2/pine_run/live_original.json
+RESULT: PASS (live pass) | PineTS 0.13.1 | offline approximation, not TradingView

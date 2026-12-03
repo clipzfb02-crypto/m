@@ -16,6 +16,9 @@ Completion (2026-11-30): two further resumed sessions ran and verified Parts 1-3
 They wrote Part B (results), Part C (deviations and post-hoc checks) and Part D (recommendations, limitations,
 reproduction). The headline and verdict table are in B.0.
 
+R10 red-team verification (2026-12-03): CONFIRMED WITH CORRECTIONS. No verdict changes. The corrections are marked
+"R10" in Parts B-D, and the evidence is in the last section.
+
 ---
 
 ## Part A · Pre-registration (frozen before outcomes)
@@ -223,14 +226,14 @@ CL 1m; ES, NQ, YM, RTY, CL, BTC 1h). Part 2: 9 sessions x 5 TFs x 2 alignments x
 
 | ID | Hypothesis (pre-registered) | n | Effect [95% CI] | Verdict |
 |---|---|---|---|---|
-| P1a | A level type is reached more or less often than a distance/side/time/volatility-matched random level (NQL OOS, H 60, Holm 33) | 412-102,503 events per cell | all 33 cells within -2.4..+10.4 pp; 0 Holm-significant; largest PW 15m +7.2 [-0.9, +14.9] (IS -4.5) | not supported |
+| P1a | A level type is reached more or less often than a distance/side/time/volatility-matched random level (NQL OOS, H 60, Holm 33) | 412-102,503 events per cell | all 33 cells within -2.3..+10.4 pp (R10: was "-2.4"; the minimum is ASIA 60m -2.35); 0 Holm-significant; largest PW 15m +7.2 [-0.9, +14.9] (IS -4.5). 80% power under the Holm rule needs about 6.5-8.7 pp per session/OR/ON type on 5m/15m (R10, out/r10/p1a_mde.txt) | not supported |
 | P1b | PW - PD > 0 and PD - SES > 0 at equal distance (NQL OOS, >= 2/3 TFs) | 936-57,129 events | PW - PD +5.2 / **+9.0 [+1.3, +16.5]** / +4.5 (IS -6.1 / -6.4 / -1.0); PD - SES +0.1 / -1.6 / -0.0 | not supported |
 | P1c | The nearer of the nearest pair is reached first more than the IS race surface predicts (NQL OOS, >= 2/3 TFs) | 5,910-20,442 races | +0.79 [-0.11, +1.68] / +0.51 [-0.77, +1.88] / +0.58 [-1.02, +2.36] | not supported |
 | P1c-typed | A type wins its race more or less often than the surface predicts (Holm 33) | 60-36,453 races | 0/33 Holm; NY AM 15m -4.1 [-6.9, -1.2] (Holm 0.19) | not supported |
 | H2a | A1 bar-open membership is exact iff both boundaries are bar boundaries | 57,113 instances, 268 cells | 0 errors in 148 on-boundary cells (33,297 instances); 50-95% per off-boundary class (31-100% per cell); 0 violations | supported |
 | H2b | 1H NY AM, A1: either extreme wrong on > 50% of NQL days | 764 days | 80.2% = 613/764 (Wilson [77.3, 82.9]) | supported |
 | H2c-London | London-open volume step follows London time (mismatch minus aligned > 0) | 54 vs 711 days | +0.559 [+0.384, +0.738] (week-cluster) | supported |
-| H2c-Tokyo | Tokyo-open step follows Tokyo time (US daylight minus standard > 0) | 507 vs 259 days | +0.384 [+0.297, +0.475] (week-cluster) | supported |
+| H2c-Tokyo | Tokyo-open step follows Tokyo time (US daylight minus standard > 0) | 507 vs 259 days | +0.379 [+0.288, +0.471] (week-cluster; R10 DST-class fix, was +0.384 [+0.297, +0.475]) | supported |
 | H2d | Definition error of NY-anchored London/Asia windows (quantified) | 54 / 257 days | 83.3% / 85.2% of days with a different high or low | quantified (no threshold) |
 | H3a | Cash-open residual > 0 in each NQL year | 1,207-1,277 windows / year | +13.8 [+11.9, +15.6]; +10.6 [+8.4, +12.8]; +14.3 [+12.5, +16.1] pp | supported (3/3) |
 | H3b | Same under a causal prior-20-day clock | 1,207-1,277 | +14.4; +10.7; +14.1 pp (all CIs > +8) | supported (3/3) |
@@ -278,8 +281,13 @@ matched baseline, in pp:
 The OOS reach rates themselves range from 0.37 (NY AM, 5m) to 0.73 (NY PM, 60m), and the baseline tracks each one to
 within 2.4 pp for every session, opening-range and overnight type. Power: on NQL the 95% CI half-widths are 1.3-3.5
 pp for swings, 1.8-3.0 pp for pooled sessions, 3.2-6.4 pp for each session, opening-range and overnight type, and
-8-15 pp for PW/PM. An intraday-type effect of about 4-5 pp (5m/15m) or 6 pp (60m) would have been detected; PW/PM are
-underpowered. Their largest OOS point estimates
+8-15 pp for PW/PM. ~~An intraday-type effect of about 4-5 pp (5m/15m) or 6 pp (60m) would have been detected~~
+(R10 correction: that overstates the power. From the bootstrap SEs, 80% power at the pre-registered Holm level
+(first step, alpha 0.05/33) needs |edge| of about 6.5-8.7 pp for one session, opening-range or overnight type on
+5m/15m, 8-13 pp on 60m, 7.6-8.3 pp for PD and 2.7-7.2 pp for swings; at an unadjusted 5% level, 4.6-6.1 pp on
+5m/15m. Per-type effects of up to about 5 pp are therefore not excluded one by one; the pooled-session cell
+(half-width 1.8-3.0 pp) bounds an effect shared by all sessions more tightly. `out/r10/p1a_mde.txt`.) PW/PM are
+underpowered (Holm-level MDE 16-31 pp). Their largest OOS point estimates
 (PW +7.2 on 15m, p = 0.081; PM +10.4 on 60m) have the opposite sign in-sample. The pooled CME 1m 5m replication edges
 go both ways (PD -3.1, PW +5.9, OR15 -5.5, ON +6.5; none with CI excluding 0).
 
@@ -390,7 +398,11 @@ Truth is the set of 1-minute bars whose open lies in [start, end) in the session
 | End inside a bar (start on a boundary) | 8 | 1,729 | 50.1% | 31% - 60% |
 | Both inside a bar | 60 | 12,162 | 94.6% | 56% - 100% |
 
-No cell violates the rule in either direction. Every session boundary here is a multiple of 15 minutes, so A1 (Pine
+No cell violates the rule in either direction. (R10 note: the "exact when both boundaries are bar boundaries" half
+holds by construction here, because the chart bars are aggregates of the same 1-minute bars that define the truth; the
+0 errors in 33,297 instances confirm the code, not a market property. The empirical content of H2a and H2b is the error
+rate when a boundary falls inside a bar, and its transfer to TradingView rests on the bar-anchor assumption in D.5.)
+Every session boundary here is a multiple of 15 minutes, so A1 (Pine
 `time()`, which returns the bar's opening time or `na` if the bar is not in the session; Pine v6 docs, Sessions) is
 exact on 1m, 5m and 15m for all nine sessions and all datasets. It fails exactly where a boundary falls inside a bar.
 An inside start OMITS the session's first minutes (on 1H, NY AM loses 09:30-09:59). An inside end CONTAMINATES the
@@ -450,12 +462,15 @@ maps to [03:00, 06:00) ET, which contains no 4h bar open (bars open at 02:00 and
 
 | Test (per-day log volume step; contrast of DST classes) | NQL contrast [95% CI] | p | CME 2026 replication |
 |---|---|---|---|
-| London open: step(04:00) - step(03:00) ET, mismatch minus aligned | **+0.559 [+0.397, +0.728]** (54 vs 711 days) | 0.0005 | ES +0.79*, NQ +0.58*, YM +0.67*, RTY +0.84*; GC +0.49 (p 0.07), CL +0.26 (n.s.); 6E/6B +0.01/+0.05 (n.s.) |
-| Tokyo open: step(20:00) - step(19:00) ET, US daylight minus US standard | **+0.384 [+0.288, +0.482]** (507 vs 259) | 0.0005 | ES +0.30*, NQ/YM/RTY +0.14 to +0.30 (n.s.), CL -0.32 (n.s.) |
+| London open: step(04:00) - step(03:00) ET, mismatch minus aligned | **+0.559 [+0.397, +0.728]** i.i.d.; week-cluster [+0.384, +0.738] (54 vs 711 days) | 0.0005 | ES +0.79*, NQ +0.58*, YM +0.67*, RTY +0.84*; GC +0.49 (p 0.07), CL +0.26 (n.s.); 6E/6B +0.01/+0.05 (n.s.) |
+| Tokyo open: step(20:00) - step(19:00) ET, US daylight minus US standard | **+0.379 [+0.280, +0.478]** i.i.d.; week-cluster [+0.288, +0.471] (507 vs 259) (R10 DST-class fix; was +0.384 [+0.288, +0.482]) | 0.0005 | ES/NQ/YM/RTY +0.12 to +0.28, all CIs include 0 (R10 fix; was "ES +0.30*"), CL -0.39 (n.s.) |
 | WM/R 4 pm London fix: spike(12:00) - spike(11:00) ET, mismatch minus aligned (secondary) | NQL -0.05 (n.s.) | 0.25 | **6E +1.40 [+0.99, +1.83], 6B +1.31 [+0.79, +1.90]**; equity indices n.s. |
 | LBMA gold PM (15:00 London): spike(11:00) - spike(10:00) ET, mismatch minus aligned (added, see C.4) | NQL +0.03 (n.s.) | 0.46 | **GC +0.85 [+0.51, +1.18]** |
 
-\* = CI excludes 0 (day-block bootstrap; p printed as 0.0005 is the bootstrap floor 1/2000).
+\* = CI excludes 0. R10 correction: these CIs (and p) come from an i.i.d. day bootstrap within each DST class
+(`anchoring()`), not the pre-registered day-block bootstrap (deviation C.4); p printed as 0.0005 is the floor 1/2000.
+Only the two NQL week-cluster CIs (C.4) are dependence-robust. The CME 2026, 6E/6B and GC contrasts rest on 3 mismatch
+weeks (15 days) and are descriptive.
 
 In US/UK mismatch weeks the London-open volume step moves from 03:00 to 04:00 ET, so it stays at 08:00 London. The
 Tokyo-open step stays at 09:00 Tokyo. The FX fix and gold-auction spikes stay on London time. The mirror contrasts
@@ -477,8 +492,9 @@ to the home clock, not to New York time.
 3. **Otherwise compute the level from intrabars (A5).** Call `request.security_lower_tf()` at the largest TF that
    divides every boundary used: 30 for :30 boundaries, 15 for OR15 at 09:30/09:45, 60 for whole-hour sessions. Take the
    max/min of the intrabars whose OPEN time is in the session. This was exact in every cell. Pine's intrabar history is
-   bounded: by default `calc_bars_count` = 100,000 bars, the maximum on non-professional plans (up to 200,000 by plan;
-   Pine v6 reference, `request.security_lower_tf`; User Manual, Other timeframes and data). For example, 15m intrabars
+   bounded by the plan's intrabar limit: 100K intrabars on non-professional plans, 125K on Expert, 200K on Ultimate
+   (Pine v6 User Manual, Limitations > Intrabars). `calc_bars_count` defaults to the chart bars available and cannot
+   exceed that limit (R10 wording fix: the draft said "by default calc_bars_count = 100,000"). For example, 15m intrabars
    on a 4h chart cover about 6,250 chart bars. Beyond that history, fall back to A1 and flag the level "approximate",
    or do not draw it.
 4. **Never use overlap, contained or midpoint rules.** None is exact, and none dominates A1.
@@ -542,8 +558,13 @@ more trending than a random walk with the same minute variance.
   falls in the first 5 minutes is 0.757 at 09:30 and 0.713 at 09:40, vs 0.675 at 11:40 and 0.676 at 13:20. A
   simulated zero-drift random walk with the same bar construction gives 0.659 (20,000 paths, 30 sub-steps per minute;
   0.657 with 60; MC SE 0.003; `out/p3_rw_benchmark.txt`). With about 760 days per start time, the binomial SE of each
-  observed share is about 0.016. The open concentrates the window's excursion in its first minutes beyond what the
-  minute-variance clock and the mid-day pattern imply.
+  observed share is about 0.016. ~~The open concentrates the window's excursion in its first minutes beyond what the
+  minute-variance clock and the mid-day pattern imply.~~ R10 correction: the 0.659 benchmark has CONSTANT variance, so
+  it cannot test "beyond the minute-variance clock". A random walk that follows the NQL minute-of-day variance clock
+  gives 0.750 at 09:30 (0.766 with 0.25-tick rounding), and one that follows each window's realised 1-minute Parkinson
+  variance gives 0.763 (0.775), against 0.757 observed; at 09:40, 0.691-0.711 against 0.713 (`out/r10/rw_hetero.txt`).
+  The front-loading at the open is what the variance clock itself predicts. It is consistent with the timing reading
+  below, and it is not separate evidence of an excess.
 - *Range ratio.* E[ln(H/L)^2] over 20 minutes divided by the sum of the 1-minute Parkinson terms is about 1 at the open
   in every year (n.s. vs the rest of RTH). So the excess is not a larger 20-minute range per unit of minute variance.
 - Interpretation: the residual is a timing/clock effect. Variance arrives in a burst right at 09:30, and the pool built
@@ -656,16 +677,19 @@ in A.1, this experiment keeps its own `e8data.py` (E15/E2 loaders plus the 1-min
   | Contrast | Estimate | Week-cluster CI (5,000 reps) | 5-day moving-block CI |
   |---|---|---|---|
   | London | +0.559 | [+0.384, +0.738] (11 vs 144 weeks), p = 0.0002 | [+0.369, +0.738] |
-  | Tokyo | +0.384 | [+0.297, +0.475] (102 vs 53 weeks) | [+0.293, +0.474] |
+  | Tokyo | +0.379 (R10 fix; was +0.384) | [+0.288, +0.471] (105 vs 56 weeks; was [+0.297, +0.475], 102 vs 53) | [+0.292, +0.466] |
 
   The CME 2026 replications (3 mismatch weeks) keep the i.i.d. CIs and are descriptive only.
+  R10: the Tokyo row was recomputed after a DST-classification fix in `e8data._dst_fast` (it evaluated each date at
+  00:00 UTC, so the six US-switch Sunday evenings were put in the wrong class); see the R10 section.
 
 **C.5 Part 3 exploratory work** (`e8_p3_explore.py`, written after H3c failed, so not pre-registered): the range
 ratio, the two-sided specification check, the timing of window extremes and the GC-vs-MGC cross-check. The label
 "uniform-ish BM ~0.33" printed in `out/p3_explore.txt` is wrong: 1/3 is the arcsine-law value for the argmax alone.
 For the EARLIER of argmax/argmin over 20 one-minute bars, the earlier draft cited a simulated value with no code behind
 it. `e8_p3_rw_benchmark.py` now computes it: 0.659 (30 sub-steps per minute) and 0.657 (60), MC SE 0.003; argmax alone
-0.335 / 0.330. This report uses 0.659.
+0.335 / 0.330. This report uses 0.659. (R10: 0.659 is the constant-variance value; with the minute-of-day variance
+clock the benchmark is 0.750-0.766 at 09:30, which matches the observed 0.757. See B.3 and the R10 section.)
 
 **C.6 Reporting conventions.**
 - p-values printed as 0 are below 1e-10 (normal approximation with the bootstrap or cluster SE).
@@ -747,7 +771,8 @@ so they are diagnostics, not verdicts.
 1. **Level type gets zero weight in reach probability and in target ranking.** This covers PD/PW/PM, Asia/London/NY
    AM/NY PM, OR15/OR30, ON and swing. It holds on 0 of 33 Holm tests, fails the hierarchy test in both directions,
    and is robust to an hourly clock (C.8). The type is a label and a reason code only. This confirms E3 (H1, H6) and
-   E15 (HEUR2: distance spline + ln(ATR14/ATR100) + side) with more level types and more data.
+   E15 (HEUR2: distance spline + ln(ATR14/ATR100) + side) with more level types and more data. (R10: read "zero
+   weight" as "no type effect was detected; per-type effects below about 5-8 pp are not excluded", see B.1 power.)
 2. **Do not rank PW above PD above a session level at equal distance.** Rank by the first-passage surface (distance,
    volatility, time of day).
 3. **Nearest pair, "which first".** At long horizons P(upper first | resolved) ~ d_dn / (d_up + d_dn); the gambler's-
@@ -780,7 +805,9 @@ so they are diagnostics, not verdicts.
 - **Equity-index cash open, 09:20-10:00 ET.** This is a variance-timing feature for the volatility clock: the pre-open
   hour's range breaks +10.6 to +14.3 pp more often than a clock-only null, and +6 to +8 pp more under an exact
   two-sided null. It is NOT a directional signal (H3c fails). Label it as an "open volatility window", with no bias
-  arrow.
+  arrow. (R10: the +6 to +8 pp left under the two-sided null is not explained by when the variance arrives inside the
+  window, because a driftless Brownian path's exit probability depends only on the integrated variance, which the null
+  already uses. Its mechanism is unidentified; the "no direction" result and this engine use are unaffected.)
 - **CL 09:00 and GC 08:20 opens.** Not shown: Holm 0.11 and 0.25 on about 60 days.
 - **"London open" means 08:00 London.** The volume-anchoring evidence (H2c) supports this.
 
@@ -822,3 +849,160 @@ nice -n 10 $PY e8_p1_robust_hourly.py  # C.8 hourly re-score
 nice -n 10 $PY e8_p2_membership.py && $PY e8_p2_h2a.py && $PY e8_p2_h2c_cluster.py
 nice -n 10 $PY e8_p3_drive.py && $PY e8_p3_explore.py && $PY e8_p3_rw_benchmark.py
 ```
+
+---
+
+## Red-team verification (R10)
+
+Verifier: R10 red team, 2026-12-03. I did not trust the report. I re-read Part A and all 12 scripts line by line, re-ran
+Parts 2 and 3 unchanged, and wrote independent re-implementations that import no E8 code: one Part 1 cell family, H2b,
+H2c, H2d and H3a. I then ran targeted checks for leakage, dependence and benchmarks. R10 code is in
+`apex/validation/python/experiments/E8_session_time/r10/`; `run_r10.sh` runs all of it. Outputs are in `out/r10/`
+(git-ignored), and the pre-fix Part 2 outputs are kept in `out/r10/pre_r10/`. Python: `$SP/apexvenv`.
+
+### R10.1 Pre-registration and provenance
+- The Part A SHA-256 recomputes to `d50effa2…747fc7fe` (= `out/prereg.sha256`) from both the current file and commit
+  `03a64fa`. R10 changed only Parts B-D and added this section.
+- Commit `03a64fa` (2026-11-29 08:09:52 UTC) contains only Part A and `e8data.py`. The first outcome file is
+  `p3_run.log` at 08:12:44, so the order is verified.
+- I found no undisclosed variant. The one earlier Part 1 run in the scratchpad (`e8_p1_test`, an ES/CL subset) gave
+  byte-identical event and race files with the final code. The C.7 variant count is complete as far as I can see.
+
+### R10.2 Data and clocks (checked independently)
+- **NQL.** The header is `timestamp ET`. Monday-Thursday labels run from 18:01 to 17:00, and 17:01-18:00 never appears.
+  The volume spike is at the 09:31 label in both summer and winter (median 4,855 and 5,002, against 770 and 922 at
+  09:30), with smaller spikes at 08:31 and 16:00. So the labels are ET bar closes with DST, and the -1 minute shift is
+  right (`out/r10/nql_clock.txt`).
+  - The file has exactly 1,048,575 rows, the Excel row limit. It is an export truncated at 2025-12-11 20:52 ET, so its
+    last trading day is partial. The coverage rule handles that, but the series end is an artefact, not a market date.
+- **EXT (MNQ, MES, MGC).** The timestamps are UTC: the cash-open spike is at 13:30 UTC in April.
+  - The MNQ file is RTH-only (14:30-21:00 UTC) in January-February 2026 and full Globex from March. E8's in-sample
+    MNQ clock mixes the two.
+  - Rebuilding that clock from full days only changes the fresh-holdout cell from +13.38 [+2.79, +23.98] to +13.59
+    [+3.05, +24.14] (`out/r10/ext_clock.txt`). No correction is needed.
+- **GC.** GC 1h is excluded. GC 1m enters only H3e and descriptive Part 2 cells, and all of them are labelled as
+  repaired data. I did not re-derive the repair.
+- **Rolls.** The CME 1m index roll is Panama-adjusted, marked bad and starts a new segment, and no outcome window can
+  cross it. NQL is back-adjusted and has one segment. The native 1h files use the E15 guard. Checked in the code.
+- **Pine `time()`.** The v6 User Manual (Inputs) says that if the bar's time "(the time at the bar's open) is not in
+  the session, time() returns na". A1 is therefore the Pine behaviour, as the report assumes.
+
+### R10.3 Lookahead and leakage audit
+- **Part 1: none found.**
+  - A level becomes available at the later of its last member bar's close and the nominal window end. It enters at
+    the first decision bar whose close is at or after that time.
+  - Liveness is checked on base bars from availability to the close of t. The outcome uses bars t+1..t+H, and the
+    first trade-through comes strictly after t by construction.
+  - Swing pivots become available at the close of bar p+5, the confirmation bar.
+  - ATR14 and ATR100 are causal Wilder. The lvr cut points, the reach baseline and the race surface come from IS bars
+    only. IS events whose window reaches OOS are purged, and the first ceil(H days)+1 OOS days are embargoed.
+  - There is no full-sample normalisation and no centred window.
+- **Part 2.** The truth comes from 1-minute data and there is no fitted model, so there is no leakage question.
+- **Part 3: one look-ahead, pre-registered and harmless.**
+  - The H3a null uses the same-day Parkinson level (the whole ET date) and an in-year clock. That is look-ahead inside
+    the null, pre-registered to replicate the study. H3b is fully causal (prior-20-day clock, prior-120-minute level)
+    and gives the same answer.
+  - Every logistic null is fitted on a whole year of outcomes. That is legitimate for testing a null, but not usable
+    as a live predictor.
+  - The "fresh holdout" is fresh DATA, never used by the study or by E8. Its clock and logistic are fitted on that same
+    data, so it replicates the H3a design on new data; it is not an out-of-sample forecast test.
+
+### R10.4 What was reproduced
+
+| Claim | Original | R10 | How | Match |
+|---|---|---|---|---|
+| P1 NQL 15m H60, OOS edge (n) | PD -1.85 (13,938); NYAM -1.48 (15,707); LON +0.77 (11,632); SW +0.37 (95,067) | PD -1.85 (13,938); NYAM -1.48; LON +0.77 (11,632); SW +0.37 | independent code (raw CSV, own 15m bars, ATR, levels, liveness, baseline) | exact; n differs only by the 1 NYAM and 15 SW events with no IS stratum (C.3) |
+| same, IS edge | +1.88 / -0.40 / +0.32 / -1.02 | +1.88 / -0.40 / +0.32 / -1.02 | same | exact (n identical) |
+| P1a family | 33 cells, 0 Holm, 0 BH, range -2.4..+10.4 | 33 cells, min p 0.081, 0 Holm, 0 BH, range -2.35..+10.4 | statsmodels Holm/BH on `p1_reach_stats.csv` | yes (rounding fixed) |
+| P1c nearer-first, NQL OOS 5/15/60m | 0.696/0.702/0.680 vs surface 0.688/0.697/0.674, geometry 0.678/0.687/0.673 | 0.696/0.702/0.680; 0.688/0.696/0.674; 0.678/0.687/0.672 | recomputed from the race files | yes |
+| P1c typed | 0/33 Holm, smallest Holm 0.19 | 0/33, smallest 0.185 | statsmodels Holm | yes |
+| P1b PW - PD | NQL 15m OOS +9.0 [+1.3, +16.5]; CME 1h OOS -14.3 [-24.2, -5.8] | +9.0, week-cluster [+1.9, +17.1]; -14.3, week-cluster [-24.4, -4.4] | week-cluster bootstrap (R10.5 #5) | estimates exact; verdict unchanged |
+| H2b | 613/764 = 80.2% [77.3, 82.9]; high 38.9%, low 43.2%; 130 ticks; 22.5% | identical | independent code | exact |
+| H2d London | aligned 0.0% (711); mismatch 83.3% (54) | identical | independent code | exact |
+| H2c London | +0.559, week-cluster [+0.384, +0.738] | +0.559 [+0.382, +0.739]; step(03:00) -0.107 [-0.204, -0.009], step(04:00) +0.452 [+0.339, +0.571] | independent code | yes |
+| H2c Tokyo | +0.384 [+0.297, +0.475] | +0.379 [+0.287, +0.466] | independent code | corrected (R10.5 #1) |
+| H2a, H2b, H2d, all membership cells | `p2_membership.csv`, `p2_definition.csv` | byte-identical after re-run | unchanged re-run (with the R10 DST fix) | yes |
+| H3a 2023/24/25 | +13.76 [+11.90, +15.62] / +10.61 [+8.39, +12.83] / +14.31 [+12.49, +16.14] | +13.76 [+11.90, +15.62] / +10.61 [+8.40, +12.83] / +14.31 [+12.48, +16.13]; 5-day block bootstrap [+11.84, +15.53] / [+8.27, +12.73] / [+12.56, +16.04] | independent code (statsmodels Logit) | exact |
+| C.5 near+far null | +9.33 / +8.34 / +10.85 | +9.33 / +8.34 / +10.86 | same | yes |
+| H3b, H3c, H3e, CME 2026 replication (+13.09), EXT holdout (+13.38) | `p3_drive.txt` | byte-identical | unchanged re-run | yes |
+
+The E8 spot-check (C.1, 87 levels) shares E8's loaders and instance logic, so it is not independent; the R10 Part 1
+re-implementation is.
+
+### R10.5 Issues hunted and what was done
+
+1. **DST-class bug: corrected in code and report.**
+   - `e8data._dst_fast` normalised every instant to 00:00 UTC. As a result `dst_regime()` and the H2c day classes
+     were evaluated at 00:00 UTC (19:00 or 20:00 ET of the previous evening), not at 12:00 UTC as documented.
+   - The six US-switch Sunday evenings (Globex reopens at 18:00 ET) were put in the pre-switch class. That affects
+     only the Tokyo contrast, which uses 19:00-20:15 ET data.
+   - Fixed: the state is now evaluated at the given instant.
+   - Re-run: `p2_membership.csv` and `p2_definition.csv` are byte-identical, so every session-instance class was
+     already right. The London, WM/R and LBMA contrasts are unchanged. NQL Tokyo moves from +0.384 to +0.379,
+     week-cluster [+0.288, +0.471] (`out/r10/h2c_sunday.txt`), and still passes.
+   - The CME 2026 Tokyo replication "ES +0.30*" becomes ES +0.27 [-0.01, +0.54]: no CME symbol now has a CI excluding
+     0 (i.i.d.). B.0, B.2 and C.4 are updated.
+2. **H2c CIs mislabelled: corrected.** The B.2 footnote called the H2c CIs "day-block bootstrap". They are i.i.d.
+   day resamples within each DST class (the deviation disclosed in C.4). The footnote now says so, the NQL rows show
+   both CIs, and the CME/FX/GC replications (3 mismatch weeks) are labelled descriptive.
+3. **"Front-loaded extremes beyond the clock": an overclaim, corrected (B.3, C.5).**
+   - E8's benchmark of 0.659 is a constant-variance random walk.
+   - A random walk that follows the NQL minute-of-day variance clock gives 0.750 at 09:30 (0.766 tick-rounded), and
+     one that follows each window's realised minute variance gives 0.763 (0.775). Observed: 0.757.
+   - At 09:40 the benchmarks give 0.688-0.711 against 0.713 observed (`out/r10/rw_hetero.txt`).
+   - The front-loading is what the clock predicts, so it is not evidence of an excess.
+4. **P1a power overstated: corrected (B.1, B.0, D.1).**
+   - The report said 4-5 pp per session type "would have been detected".
+   - From the bootstrap SEs, 80% power at the Holm level needs 6.5-8.7 pp per session/OR/ON type on 5m/15m and
+     8.1-13.2 pp on 60m (`out/r10/p1a_mde.txt`).
+   - The null is real but bounded: per-type effects up to about 5 pp are not excluded.
+5. **Week-level dependence of PW/PM: checked, holds.**
+   - A week-cluster bootstrap of PW - PD (`out/r10/p1b_weekclust.txt`) widens the CIs only a little: NQL 15m OOS
+     [+1.9, +17.1], CME 1h OOS [-24.4, -4.4] (22 weeks with PW events), and IS spans 0 everywhere. P1b still fails.
+   - The CME 1h reversal stays nominally significant. It is one of many contrasts, the IS estimate is -1.8, and the
+     report rightly does not act on it.
+6. **Overlapping samples.**
+   - Part 1 resamples per-day sums in day blocks of ceil(H in days)+1, so windows that span blocks are a residual risk
+     only for PW/PM (#5).
+   - Part 3 uses day-cluster SEs, and a 5-day block bootstrap gives the same CIs (R10.4).
+   - H2c now has week-cluster CIs. No i.i.d. CI drives a verdict.
+7. **H2a is partly tautological: note added (B.2).** Chart bars are built from the same 1-minute bars as the truth,
+   so "exact when both boundaries are bar boundaries" holds by construction. The 0 errors in 33,297 instances check
+   the code. The empirical content is the off-boundary error rate, and its transfer to TradingView depends on the bar
+   anchor (D.5).
+8. **Pine intrabar limit: wording corrected (B.2 item 3).** Per the Limitations page, the plan's intrabar limit is
+   100K on non-professional plans, 125K on Expert and 200K on Ultimate. `calc_bars_count` defaults to the available
+   chart bars and does not default to 100,000.
+9. **What "Tokyo time" means.** Japan has no DST, so Tokyo anchoring equals UTC anchoring (and Seoul anchoring). H2c
+   separates it from New York time, not from UTC. I checked two confounds:
+   - Sydney co-opening (ASX opens together with Tokyo under Australian standard time): +0.375 [+0.278, +0.473] with
+     AU standard time vs +0.390 [+0.265, +0.523] with AU DST.
+   - Season: using only February-April and October-December dates gives +0.357 [+0.238, +0.476].
+   Neither confound explains the effect (`out/r10/indep_p2.txt`).
+10. **Cash-open mechanism: note added to D.3.** For a driftless Brownian path, the exit probability depends only on
+    the integrated variance, which the two-sided null already contains. The +6 to +8 pp it leaves therefore cannot be
+    "variance timing inside the window". What is established is the size of the excess and that it has no direction
+    (H3c). Its cause is open.
+11. **Minor fixes.** The P1a range minimum is -2.35, so B.0 now says -2.3, not -2.4. Rounding elsewhere checks out.
+
+**Not re-checked by R10:**
+- the C.8 post-hoc analyses (the hourly re-score and the OR - SW pattern);
+- the per-instrument CME 1m, CME 1h and BTC Part 1 cells beyond reading the CSVs;
+- the GC repair rule itself;
+- the Part 4 template text, which makes no data claim beyond B.2-B.3.
+
+### R10.6 Verdict
+
+**CONFIRMED WITH CORRECTIONS.**
+- Every headline number reproduces. Part 1 (one cell family), H2b, H2c, H2d and H3a reproduce exactly with
+  independent code, and Parts 2-3 reproduce byte-for-byte on an unchanged re-run.
+- Part 1 has no look-ahead or leakage. Part 3's only look-ahead lies inside the pre-registered H3a null, and the causal
+  H3b neutralises it.
+- The corrections are: the DST-class bug (Tokyo +0.384 -> +0.379; the CME ES Tokyo replication is no longer
+  significant), the mislabelled H2c CIs, the "front-loaded beyond the clock" overclaim, the overstated P1a power,
+  Pine-limit wording, and one rounding.
+- No B.0 verdict changes: P1a, P1b and P1c are not supported; H2a, H2b and H2c are supported (H2a partly by
+  construction); H3a and H3b are supported; H3c is not supported; H3e is inconclusive.
+- The engine guidance in D.1-D.4 stands, with two qualifications:
+  - "Zero level-type weight" means no detected effect, with per-type effects below about 5-8 pp not excluded.
+  - The cash-open window is a no-direction volatility flag whose residual cause is unidentified.

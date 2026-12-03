@@ -1,0 +1,9 @@
+NQ_1m_NQL: sp vs sf same decision bars True; exits that differ (ambiguous bars) 51 of 32853; target exits sp 0.330 vs sf 0.328; trades without target 0.013
+NQ_5m_NQL: sp vs sf same decision bars True; exits that differ (ambiguous bars) 14 of 6510; target exits sp 0.336 vs sf 0.334; trades without target 0.022
+ES_15m_C1M: sp vs sf same decision bars True; exits that differ (ambiguous bars) 0 of 172; target exits sp 0.279 vs sf 0.279; trades without target 0.041
+BTC_1h_BTC1H: sp vs sf same decision bars True; exits that differ (ambiguous bars) 6 of 2523; target exits sp 0.364 vs sf 0.362; trades without target 0.029
+NQ RT cost LOW/BASE/STRESS: [1.152, 3.652, 7.152]
+MNQ RT cost LOW/BASE/STRESS: [3.64, 6.14, 9.64]
+ES RT cost LOW/BASE/STRESS: [0.461, 2.461, 5.461]
+BTC RT cost LOW/BASE/STRESS: [10.0, 12.5, 17.0]
+V1-V3 change the gross gap (|dg_V - dg_V0|) median/max: {'V1': (0.0, 0.034), 'V2': (0.0019, 0.182), 'V3': (0.0104, 0.222)} | share of gap-stop exits median 0.0019 | share spanning a break range 0.0 0.121

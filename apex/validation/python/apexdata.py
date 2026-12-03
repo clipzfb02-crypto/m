@@ -1174,7 +1174,9 @@ SWITCH_RULE = ("candidate: |open - previous close| >= 3 local median bar ranges 
                "cash-open clock time; a continuous auction does not jump between adjacent bars), volume_regime "
                "(median volume of the next 46 bars / previous 46 bars > 5 or < 0.2: switch into or out of a thin "
                "contract), reference_step (ES: ES-SPX daily basis step; NQ: vendor NQ - back-adjusted NQL "
-               "offset step), same_bar_as_confirmed_parent (micro / mini sibling). confirmed = at least one piece "
+               "offset step), same_bar_as_confirmed_parent (micro / mini sibling), residual_vs_ES_market_move (US "
+               "index roots), sibling_offset_step (R10: a persistent step in the close offset of two same-underlying "
+               "siblings = exactly one of them switched; the step is its size). confirmed = at least one piece "
                "of evidence and not rejected by a reference; rejected_by_reference = the reference shows no step.")
 
 
@@ -1390,6 +1392,16 @@ def _locate_1m(root: str, ev: List[dict], out: str) -> None:
         if e["t_ms"] < tm[0] or e["t_ms"] > tm[-1]:
             e["time_1m"] = None
             continue
+        # R10 2026-12-03: a switch at a session open (the 1h event follows a break) is the first 1m bar of that
+        # session. The largest-jump search below can pick a later off-contract toggle when the genuine session gap
+        # runs against the switch (M2K 2026-03-08: open gap -27 points, switch +13.6, search picked 22:26).
+        if not e.get("adjacent", True) and (e.get("hours_since_prev_bar") or 0) > 1:
+            k = int(np.searchsorted(tm, e["t_ms"]))
+            if 0 < k < len(tm) and tm[k] < e["t_ms"] + 3_600_000 and (tm[k] - tm[k - 1]) > 30 * MS:
+                e["gap_1m_points"] = round(float(om[k] - cm[k - 1]), 6)
+                e["time_1m"] = _iso(tm[k])
+                e["time_1m_rule"] = "first 1m bar of the session (switch at a session open)"
+                continue
         idx = np.flatnonzero((tm >= e["t_ms"] - 3_600_000) & (tm < e["t_ms"] + 3_600_000))
         idx = idx[idx > 0]
         if not len(idx):
@@ -1858,7 +1870,8 @@ def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dic
         evs = rolls.get(rid, {}).get("events", [])
         ckeys = ("status", "time", "time_1m", "size_points", "size_basis", "gap_points", "gap_pct",
                  "gap_med_ranges", "adjacent", "ny_time", "hours_since_prev_bar", "volume_ratio_after_before",
-                 "evidence", "found_in", "reference", "parent", "es_residual", "reject_reason", "own_size_estimate")
+                 "evidence", "found_in", "reference", "parent", "es_residual", "reject_reason", "own_size_estimate",
+                 "time_1m_rule")
         ok_st = ("confirmed", "confirmed_in_excluded_file")
         rr = [{k: e.get(k) for k in ckeys if k in e} for e in evs if e.get("status") in ok_st]
         rc = [{k: e.get(k) for k in ckeys if k in e} for e in evs if e.get("status") not in ok_st]
@@ -2002,8 +2015,10 @@ def load_aux(name: str, raw: str = None) -> pd.DataFrame:
     """Auxiliary non-OHLCV series read from the raw study cache (AUX_NAMES):
     'BTCUSDT_FUNDING'  Binance BTCUSDT perpetual funding, 8-hourly, 2019-09 .. 2026-06 (public GitHub CSV)
     'COT_ES'           CFTC legacy Commitments of Traders, E-mini S&P 500, weekly 2006-2026 (as-of Tuesday,
-                       published the following Friday: lag it before use)
-    'COT_NQ'           CFTC Traders in Financial Futures rows, NASDAQ-100 consolidated, weekly 2022-2026
+                       published the following Friday). 'time' = the as-of date; join on 'time_available'
+                       (conservative: the Monday after the as-of Tuesday, 00:00 New York) to avoid look-ahead
+    'COT_NQ'           CFTC Traders in Financial Futures rows, NASDAQ-100 consolidated, weekly 2022-2026 (same
+                       'time' / 'time_available' convention as COT_ES)
     'VOL_INDICES'      daily closes of VIX, VIX1D, VIX9D, VIX3M, VVIX, SKEW, OVX, GVZ (Cboe history format) and
                        Deribit DVOL (BTC). Column 'time' = 16:15 New York of the date for Cboe series = the earliest
                        time the close is known; use it, not the date, to avoid look-ahead."""
@@ -2029,9 +2044,16 @@ def load_aux(name: str, raw: str = None) -> pd.DataFrame:
         w.insert(0, "time", _ms(pd.Series(avail)))
         w.index.name = "date"
         return w.reset_index()
+    def _cot_available(asof) -> np.ndarray:
+        # R10: 'time' is the as-of Tuesday (00:00 UTC), NOT when the report could be known. CFTC normally publishes
+        # on the Friday after (15:30 New York; general knowledge, unverified; holiday weeks later), so a
+        # conservative availability time is the following Monday 00:00 New York (as-of + 6 days).
+        loc = (pd.to_datetime(asof).dt.normalize() + pd.Timedelta(days=6)).dt.tz_localize("America/New_York")
+        return _ms(loc)
     if name == "COT_NQ":
         d = pd.read_csv(os.path.join(raw, "study_cache", "x1_pos_data", "cot", "ac7255_cot.csv"))
         d["time"] = _ms(pd.to_datetime(d.iloc[:, 0]))
+        d["time_available"] = _cot_available(d.iloc[:, 0])
         return d
     if name == "BTCUSDT_FUNDING":
         d = pd.read_csv(os.path.join(raw, "study_cache", "x1_pos_data", "crypto",
@@ -2042,6 +2064,7 @@ def load_aux(name: str, raw: str = None) -> pd.DataFrame:
     if name == "COT_ES":
         d = pd.read_csv(os.path.join(raw, "study_cache", "x1_pos_data", "cot", "23bde3_cot.csv"))
         d["time"] = _ms(pd.to_datetime(d.report_date_as_yyyy_mm_dd))
+        d["time_available"] = _cot_available(d.report_date_as_yyyy_mm_dd)
         return d
     raise KeyError(name)
 

@@ -9,7 +9,7 @@ j = json.load(open(sys.argv[1]))
 t = pd.to_datetime(np.array(j["times"], dtype="int64"), unit="ms", utc=True).tz_convert("America/New_York").tz_localize(None)
 P = pd.DataFrame({k: np.array([np.nan if v is None else v for v in j["plots"][k]], float) for k in j["plots"]}, index=t)
 # 1) event windows
-for lab in ("dbg_evApoor", "dbg_evAmarg", "dbg_evB"):
+for lab in ("dbg_evApoor", "dbg_evAmarg", "dbg_evB", "dbg_evInH"):
     on = P.index[P[lab] == 1]
     print(lab, "bars:", len(on), [str(x)[5:16] for x in on])
 # 2) scheduled-break flag: expected = 5m bars that open 16:00-16:55 ET on weekdays (time_close + 60 min > 17:00)

@@ -35,7 +35,9 @@
 //   defect in request.security contexts is patched; residual HTF differences at session boundaries remain).
 //   Ticks come from a lower-timeframe file (--ticks-from) or from a synthetic O -> near extreme -> far extreme -> C path.
 //
+// --alerts compares events by (bar, type, title/id) and by their message text; both must match.
 // Exit code 0 = every selected comparison passed, 1 = a difference was found, 2 = harness error.
+// R10 red-team review (2026-12-03): fixes are marked "R10" in the code; see OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -70,23 +72,29 @@ function comparePlots(ref, test, signals, { from, to, tol, refOffset = 0, testOf
   }
   return out;
 }
-function alertKey(e) { return `${e.time}|${e.type}|${e.title || e.id || ''}`; }
+function alertKey(e, withMsg = false) { return `${e.time}|${e.type}|${e.title || e.id || ''}` + (withMsg ? `|${e.message ?? ''}` : ''); }
+// differing_keys compares (bar time, type, title/id); differing_messages also compares the message text, which carries
+// the target price/score in alert() calls (R10: before, an alert whose payload changed with the same key passed).
 function compareAlerts(refAlerts, testAlerts, t0, t1) {
   const inWin = (e) => e.time >= t0 && e.time < t1;
-  const R = new Map(), T = new Map();
-  for (const e of refAlerts.filter(inWin)) R.set(alertKey(e), (R.get(alertKey(e)) || 0) + 1);
-  for (const e of testAlerts.filter(inWin)) T.set(alertKey(e), (T.get(alertKey(e)) || 0) + 1);
-  const onlyRef = [...R.keys()].filter(k => R.get(k) !== T.get(k));
-  const onlyTest = [...T.keys()].filter(k => T.get(k) !== R.get(k));
-  return { ref_events: [...R.values()].reduce((s, v) => s + v, 0), test_events: [...T.values()].reduce((s, v) => s + v, 0), differing_keys: onlyRef.length + onlyTest.length,
-    examples: [...onlyRef.slice(0, 3).map(k => 'ref only: ' + k), ...onlyTest.slice(0, 3).map(k => 'test only: ' + k)] };
+  const diff = (withMsg) => {
+    const R = new Map(), T = new Map();
+    for (const e of refAlerts.filter(inWin)) R.set(alertKey(e, withMsg), (R.get(alertKey(e, withMsg)) || 0) + 1);
+    for (const e of testAlerts.filter(inWin)) T.set(alertKey(e, withMsg), (T.get(alertKey(e, withMsg)) || 0) + 1);
+    return { R, T, onlyRef: [...R.keys()].filter(k => R.get(k) !== T.get(k)), onlyTest: [...T.keys()].filter(k => T.get(k) !== R.get(k)) };
+  };
+  const k = diff(false), m = diff(true);
+  return { ref_events: [...k.R.values()].reduce((s, v) => s + v, 0), test_events: [...k.T.values()].reduce((s, v) => s + v, 0),
+    differing_keys: k.onlyRef.length + k.onlyTest.length, differing_messages: m.onlyRef.length + m.onlyTest.length,
+    examples: [...k.onlyRef.slice(0, 3).map(x => 'ref only: ' + x), ...k.onlyTest.slice(0, 3).map(x => 'test only: ' + x),
+      ...(k.onlyRef.length + k.onlyTest.length === 0 ? [...m.onlyRef.slice(0, 2).map(x => 'ref message: ' + x), ...m.onlyTest.slice(0, 2).map(x => 'test message: ' + x)] : [])] };
 }
 
 async function runOnce(spec, { bars, skip = 0, alertMode = 'all', rawOffsets = false }) {
   const built = buildSeries({ chart: spec.chart, chartTf: spec.chartTf, lower: spec.lower, nativeHtf: spec.nativeHtf, bars, skip });
   const rows = built.series[spec.chartTf];
   const cut = bars && bars < spec.chart.length ? rows.at(-1).closeTime : undefined;
-  const r = await runScript({ src: spec.src, series: built, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs, agg: spec.agg, alertMode, others: buildOthers(spec.others, cut) });
+  const r = await runScript({ src: spec.src, series: built, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs, agg: spec.agg, alertMode, others: buildOthers(spec.others, cut, spec.chartTf) });
   // values are compared where the chart DISPLAYS them (plot offset applied), so a value back-dated with a negative
   // offset after confirmation is a changed past value (--raw-offsets compares the computing bar instead)
   const p = extractPlots(r.ctx, { displayOffset: !rawOffsets && spec.displayOffset !== false });
@@ -116,9 +124,9 @@ async function testPrefix(spec, a, log) {
     const lastBar = comparePlots(full, pr, signals, { from: n - 1, to: n, tol });
     const r = { prefix: n, ms: pr.ms, last_bar_time: iso(spec.chart[n - 1].openTime), signals: cmp, last_bar_only: Object.fromEntries(Object.entries(lastBar).map(([k, v]) => [k, v.mismatches === 0])) };
     if (a.alerts) r.alerts = compareAlerts(full.alerts, pr.alerts, -Infinity, spec.chart[n - 1 - lastK + 1]?.openTime ?? Infinity);
-    r.pass = Object.values(cmp).every(v => !v.error && v.mismatches === 0) && (!r.alerts || r.alerts.differing_keys === 0);
+    r.pass = Object.values(cmp).every(v => !v.error && v.mismatches === 0) && (!r.alerts || (r.alerts.differing_keys === 0 && r.alerts.differing_messages === 0));
     res.runs.push(r);
-    log(`  prefix ${n} (${r.last_bar_time}): ${r.pass ? 'IDENTICAL' : 'DIFFERS'} | ` + Object.entries(cmp).map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k}: ${v.mismatches}/${v.compared}${v.first_mismatch ? ` first@${v.first_mismatch.bar}` : ''}`).join(' | ') + (r.alerts ? ` | alerts differ: ${r.alerts.differing_keys}` : ''));
+    log(`  prefix ${n} (${r.last_bar_time}): ${r.pass ? 'IDENTICAL' : 'DIFFERS'} | ` + Object.entries(cmp).map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k}: ${v.mismatches}/${v.compared}${v.first_mismatch ? ` first@${v.first_mismatch.bar}` : ''}`).join(' | ') + (r.alerts ? ` | alerts differ: ${r.alerts.differing_keys} keys, ${r.alerts.differing_messages} with message` : ''));
   }
   res.pass = res.runs.every(r => r.pass);
   return res;
@@ -266,7 +274,7 @@ async function liveFresh(spec, ctx) {
       const lower = spec.lower.map(l => ({ tf: l.tf, candles: l.candles.filter(c => c.closeTime <= st.now + 1) }));
       const built = buildSeries({ chart: rows, chartTf: spec.chartTf, lower, skip: first });
       clock.now = st.now;
-      const r = await runScript({ src: spec.src, series: built, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs, agg: spec.agg, alertMode: 'realtime', others: buildOthers(spec.others, st.now + 1) });
+      const r = await runScript({ src: spec.src, series: built, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs, agg: spec.agg, alertMode: 'realtime', others: buildOthers(spec.others, st.now + 1, spec.chartTf) });
       tickLog.push({ bar: i, now: st.now, confirmed: st.now >= bar.closeTime, vals: liveValues(r.ctx.plots, signals, bar.openTime) });
       for (const e of r.ctx.alerts || []) if (e.bar_index === i - first) alerts.push({ ...e, bar_index: i, simNow: st.now, confirmed: st.now >= bar.closeTime });
     }
@@ -344,7 +352,8 @@ async function testLive(spec, a, log) {
       // churn: provisional value differs from this bar's final value (also counts values that only change at the close)
       // intrabar: provisional value already differs from the PREVIOUS bar's confirmed value, i.e. the plot moved before
       // the bar closed. 0 intrabar ticks = the plot behaves as a confirmed-only value on these bars.
-      const prevFin = finalByBar.get(i - 1)?.[s] ?? (refPlots[s] ? refPlots[s](i - 1) : undefined);
+      // a confirmed live na on the previous bar is a value (na), not a reason to fall back to history (R10)
+      const prevFin = finalByBar.has(i - 1) ? finalByBar.get(i - 1)[s] : (refPlots[s] ? refPlots[s](i - 1) : undefined);
       for (const pv of provByBar.get(i) || []) {
         provTicks++;
         if (!same(pv[s], fin[s], tol)) churnTicks++;
@@ -399,8 +408,11 @@ async function selfTest(spec, a, log) {
   const st = await testStart(spec, { ...a, signals: undefined }, log);
   // --with-live: also run the live approximation on the controls (slower: one fresh run per tick)
   const lv = a['with-live'] ? await testLive(spec, { ...a, signals: undefined, 'live-bars': a['live-bars'] || 24, ticks: a.ticks || 3, 'live-window': a['live-window'] || 600 }, log) : null;
-  const pm = (sig) => pre.runs.reduce((s, r) => s + (r.signals[sig]?.mismatches || 0), 0);
-  const sm = (sig) => Math.min(...st.runs.map(r => r.signals[sig]?.agree_pct ?? 100));
+  // a missing or errored control plot yields NaN, so both its "passes" and its "flags" assertion fail (R10: a missing
+  // plot used to count as 0 mismatches / 100% agreement, i.e. a silent pass)
+  const bad = (v) => !v || v.error;
+  const pm = (sig) => pre.runs.some(r => bad(r.signals[sig])) ? NaN : pre.runs.reduce((s, r) => s + r.signals[sig].mismatches, 0);
+  const sm = (sig) => !st.runs.length || st.runs.some(r => bad(r.signals[sig])) ? NaN : Math.min(...st.runs.map(r => r.signals[sig].agree_pct));
   const lm = (sig) => lv?.signals?.[sig]?.confirmed_mismatches;
   const checks = [
     ['prefix passes [1]+lookahead_on', pm('safeHTF') === 0],

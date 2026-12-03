@@ -23,6 +23,8 @@
 // (--bars) therefore ends with a partial HTF bar, exactly like a live chart: no future data can leak. In every
 // mode that partial bar closes at its last sub-bar, so the chart's last bar sees the forming HTF value (realtime).
 // --bars N keeps chart bars [0, N); --skip K drops the first K chart bars (HTFs keep the earlier history).
+// --symbol-data series must be at the chart timeframe or lower in truncated runs (a coarser native series would leak).
+// R10 red-team review (2026-12-03): fixes are marked "R10" in the code; see OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
 
 import fs from 'node:fs';
 import path from 'node:path';

@@ -28,6 +28,7 @@
 // `// apex-ignore: APX2` (or `// apex-ignore` for all). Validator findings use the validator's `// pine-ignore`.
 //
 // Exit code: 1 if any error (validator severity 0 or an APX error), else 0. --strict also fails on warnings.
+// R10 red-team review (2026-12-03): fixes are marked "R10" in the code; see OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
 
 const fs = require('fs');
 const path = require('path');
