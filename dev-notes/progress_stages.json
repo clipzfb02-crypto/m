@@ -27,7 +27,8 @@
  },
  {
   "name": "3b-4 Synthesis + architecture",
-  "total": 20
+  "total": 15,
+  "run": "wf_5427c91a-15f"
  },
  {
   "name": "5 Build APEX_ULTIMATE.pine",

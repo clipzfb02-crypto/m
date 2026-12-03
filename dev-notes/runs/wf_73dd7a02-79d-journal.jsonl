@@ -20,3 +20,5 @@
 {"type":"started","key":"v2:e35ce4b20ac28b6794b3690193d4ffa11e0528dd9b7f9768eec8121d71495d1d","agentId":"ad9379461b4df1b66","label":"verify:E6_sweep_lifecycle","phase":"Verify"}
 {"type":"started","key":"v2:c1ad0eb93b4c0581d534a26925ae073e5703d6d797abb3cec1a7d5a5561653f4","agentId":"ac2b9c537ad19dc26","label":"verify:E7_structure_rules","phase":"Verify"}
 {"type":"started","key":"v2:daf463fc81f4f05d37fdcee8fa62dfe50b389f312ec6de2730843b524c09f7e3","agentId":"adbf583bb107f413d","label":"verify:E8_session_time","phase":"Verify"}
+{"type":"started","key":"v2:e35ce4b20ac28b6794b3690193d4ffa11e0528dd9b7f9768eec8121d71495d1d","agentId":"a482cc741e6e4b4f0","label":"verify:E6_sweep_lifecycle","phase":"Verify"}
+{"type":"started","key":"v2:c1ad0eb93b4c0581d534a26925ae073e5703d6d797abb3cec1a7d5a5561653f4","agentId":"a09445b4f9a92bb0d","label":"verify:E7_structure_rules","phase":"Verify"}

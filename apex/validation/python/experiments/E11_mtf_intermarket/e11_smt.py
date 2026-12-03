@@ -57,6 +57,10 @@ def coef(m, k):
 
 def oos_ll(P):
     I = P[P.seg == "IS"]; O = P[P.seg == "OOS"]
+    # An IS-fitted model can only score OOS rows whose asset class it has seen. This is a no-op for every panel and
+    # filter except the 'strict' data-quality filter (e11_c2_dq.py), which leaves no IS crypto / FX rows.
+    n_oos_all = len(O)
+    O = O[O.ac.isin(set(I.ac.unique()))]
     m1 = fit(BASE + " + sF + sP + sO", I)
     m0 = fit(BASE + " + sF + sO", I)
     p1 = np.clip(m1.predict(O), 1e-9, 1 - 1e-9); p0 = np.clip(m0.predict(O), 1e-9, 1 - 1e-9)
@@ -75,7 +79,8 @@ def oos_ll(P):
     sub = O[O.sP == 1]
     lift = float(sub.hit.mean() / m0.predict(sub).mean()) if len(sub) else np.nan
     return dict(dLL=float(d.mean()), lo=float(np.percentile(bs, 2.5)), hi=float(np.percentile(bs, 97.5)),
-                p_less=float((bs >= 0).mean()), n_oos=len(O), n_sP_oos=len(sub), lift_sP_oos=lift,
+                p_less=float((bs >= 0).mean()), n_oos=len(O), n_oos_unscorable=n_oos_all - len(O),
+                n_sP_oos=len(sub), lift_sP_oos=lift,
                 sP_is=coef(m1, "sP"))
 
 

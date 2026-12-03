@@ -45,3 +45,5 @@
 {"type":"started","key":"v2:c95cdbdc7a385519f1178f3c1f1fc3aae5bc7ab5e66dbcc141e1f16f1db65514","agentId":"a66ca3ef4ed13218b","label":"redteam:K1_econometrics_ts","phase":"Red-team"}
 {"type":"started","key":"v2:955f006dae13540f6688e78273637e1188215ac863b0bdf1284b31cc4bf77722","agentId":"a3ae835f15e5de186","label":"redteam:K2_information_theory","phase":"Red-team"}
 {"type":"started","key":"v2:ed9f361e5715e8be38dca0bd8dc0554839566f043b78bb2a73d7877849d0c71a","agentId":"aafd1cc19cbd3fc80","label":"redteam:K3_machine_learning","phase":"Red-team"}
+{"type":"started","key":"v2:9fa8ffa1f5d26cb96e4d0acd6eb3fad16550b782f9fc058208eeb229e861f89b","agentId":"a0e4f10969bb13fc5","label":"kb:K4_asset_classes","phase":"Research"}
+{"type":"started","key":"v2:0926983e1081c547fe97ab9e1a82a4f90e931d6d497cedccd4ff47c7ab509b15","agentId":"aaba142161ee8ba6c","label":"kb:K5_macro_news","phase":"Research"}

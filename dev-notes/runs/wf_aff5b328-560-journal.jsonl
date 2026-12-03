@@ -57,3 +57,5 @@
 {"type":"started","key":"v2:0947ab777ea4c122f018db658789d98cd7916e9d56063ad80fa959041790bc11","agentId":"af3e996d5f656e977","label":"redteam:R9_pine","phase":"Red-team"}
 {"type":"started","key":"v2:0418e7b830efbc7c78f3d5bc8e2969592c56b473fc25d3ba01b4e4f194cdb400","agentId":"af57fb804429910db","label":"redteam:R5b_methods","phase":"Red-team"}
 {"type":"started","key":"v2:1ed406d65782f624e09aea3a44f9758bb795ac50a3a19f03d89afa61c5b5cf2f","agentId":"aa19b6ebc26171e3e","label":"redteam:R9b_toolchain","phase":"Red-team"}
+{"type":"started","key":"v2:0947ab777ea4c122f018db658789d98cd7916e9d56063ad80fa959041790bc11","agentId":"aae23c554c1da5239","label":"redteam:R9_pine","phase":"Red-team"}
+{"type":"started","key":"v2:0418e7b830efbc7c78f3d5bc8e2969592c56b473fc25d3ba01b4e4f194cdb400","agentId":"a8a3704bb3fcb3c41","label":"redteam:R5b_methods","phase":"Red-team"}

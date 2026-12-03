@@ -112,6 +112,10 @@ Read this first if you are a new session picking up the work. Everything needed 
   2. Bias table OFF by default, with a 1-click preset that restores the old look (bias table + neon target zone + tether label).
   3. Marker colours green/red by default; blue/red available as a setting.
 - 2026-12-03 10:05 UTC: resumed the research runs and launched the PHASE 4 ARCHITECTURE workflow in parallel. The main results are in; verifications are pending, so dependent decisions are marked provisional and reconciled after they land.
+- 2026-12-03 10:10 UTC:
+  - Research resumed: A `we4gt4azn`, B `wuqwpgvce`, empirical-A `wu8cel515`, F `wz70vvj2k`, C `w3s861i3o`, D `whkccjrgj`, E `wq2hptsop`, KB `wqn2bo9pn`.
+  - PHASE 4 ARCHITECTURE launched: `wa9yekhlw` (run `wf_5427c91a-15f`). Its stages are evidence ledger → 3 drafts → 3 judges → APEX_ARCHITECTURE.md + BUILD_PLAN.md → specs (MATHEMATICS, DOL, FORECASTING, FEATURE_REGISTRY, DATA_LIMITATIONS, DOL_V2_MIGRATION, VALIDATION_PLAN) → 2 red-teams.
+  - Outputs go to apex/ and apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

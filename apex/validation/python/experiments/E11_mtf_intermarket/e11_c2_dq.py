@@ -70,14 +70,24 @@ def kept_shares(path, filt):
 
 
 if __name__ == "__main__":
+    import os
     bad, info = bad_days()
     F = make_filters(bad)
-    res = {"bad_day_info": info, "gc_window_from_day": GC_WIN_DAY, "kept": {}, "runs": []}
+    path = f"{E.OUT}/smt_dq.json"
+    # Resume: keep runs already completed (an earlier attempt was interrupted after the GCwin runs).
+    prev = json.load(open(path)) if os.path.exists(path) else {}
+    done = {r["name"]: r for r in prev.get("runs", [])}
+    res = {"bad_day_info": info, "gc_window_from_day": GC_WIN_DAY, "kept": prev.get("kept", {}),
+           "runs": list(done.values())}
     for fname, filt in F.items():
-        res["kept"][fname] = {pn: kept_shares(S.PANELS[pn], filt) for pn in ("L3H12", "L3H12_placebo")}
+        if fname not in res["kept"]:
+            res["kept"][fname] = {pn: kept_shares(S.PANELS[pn], filt) for pn in ("L3H12", "L3H12_placebo")}
         print(fname, "kept", json.dumps(res["kept"][fname]["L3H12"]), flush=True)
     for fname, filt in F.items():
         for pn in ("L3H12", "L3H12_placebo", "L5H30"):
+            if f"{pn}_{fname}" in done:
+                print("skip (done)", f"{pn}_{fname}", flush=True)
+                continue
             r = S.run(f"{pn}_{fname}", S.PANELS[pn], False, filt)
             res["runs"].append(r)
             json.dump(res, open(f"{E.OUT}/smt_dq.json", "w"), indent=1, default=str)

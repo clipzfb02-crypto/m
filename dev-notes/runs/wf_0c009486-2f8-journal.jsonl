@@ -18,3 +18,5 @@
 {"type":"started","key":"v2:0afc0811d2b032bfc2444ecc0f05aa4181112012f346454d8e5d0c85abae7b37","agentId":"a1dae1ecb1a1a8f7a","label":"verify:E12_tradeability","phase":"Verify"}
 {"type":"started","key":"v2:ebeff03c901b23b7262cdc0ef355840765a348d9a93ec935d3d7e36760f34f17","agentId":"aad1d099a466261a6","label":"exp:E13_stress_suite","phase":"Experiment"}
 {"type":"started","key":"v2:61700bbdaa5203e833617f27c126581c18c1420280948faf4e97683e2af1c8b7","agentId":"aef3716f58462822c","label":"verify:E14_pine_prototypes","phase":"Verify"}
+{"type":"started","key":"v2:0afc0811d2b032bfc2444ecc0f05aa4181112012f346454d8e5d0c85abae7b37","agentId":"ade17e486f997bf02","label":"verify:E12_tradeability","phase":"Verify"}
+{"type":"started","key":"v2:ebeff03c901b23b7262cdc0ef355840765a348d9a93ec935d3d7e36760f34f17","agentId":"a9740e697558cdfaa","label":"exp:E13_stress_suite","phase":"Experiment"}

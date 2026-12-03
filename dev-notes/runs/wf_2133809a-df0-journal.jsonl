@@ -67,3 +67,5 @@
 {"type":"started","key":"v2:c896b77e49e0b01e66678d420aea9a7bcde7b74d1d3f04b8764b2428b1b4acab","agentId":"a49935e3d6ef6054f","label":"redteam:R4_mech_exec","phase":"Red-team"}
 {"type":"started","key":"v2:12a5aefe446fac964e6d46168e324637ce6ababb4651a9a360468ed71393e826","agentId":"af1f4cdacc14eac28","label":"redteam:R4_micro_vol","phase":"Red-team"}
 {"type":"started","key":"v2:95fcbd9756df004eb8216a67c27050d3db16749d16ece1c033e4006b6539580c","agentId":"a8bddb298cc999126","label":"redteam:D1_datalab","phase":"Red-team"}
+{"type":"started","key":"v2:c896b77e49e0b01e66678d420aea9a7bcde7b74d1d3f04b8764b2428b1b4acab","agentId":"acd08b9cc318b984b","label":"redteam:R4_mech_exec","phase":"Red-team"}
+{"type":"started","key":"v2:12a5aefe446fac964e6d46168e324637ce6ababb4651a9a360468ed71393e826","agentId":"a092f277b2904bbd3","label":"redteam:R4_micro_vol","phase":"Red-team"}
