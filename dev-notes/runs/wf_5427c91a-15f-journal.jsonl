@@ -15,3 +15,5 @@
 {"type":"started","key":"v2:92b5c8917e86bd19ae05a632e92265dfc865436b654f0968984ec2ec83f85b8e","agentId":"a1a2fdfe89094d35e","label":"spec:migration","phase":"Synthesis"}
 {"type":"started","key":"v2:befbdb6ddf71a60e768fba3624d5ab62434c07d429c91591a12f67c4bf4964a4","agentId":"ad8f8d2e2a8a66fd4","label":"redteam:RT_math","phase":"Red-team"}
 {"type":"started","key":"v2:bac9563bb19d00267f4164d9799dfa36758e363580a134246fb9f7c84c7eef15","agentId":"a1ead0f6c01be110b","label":"redteam:RT_pine","phase":"Red-team"}
+{"type":"started","key":"v2:fabc4ad18375363ae2139f6f6b31ce540e49a25fadc8575d4cf530618987b811","agentId":"a1c01b619800e3838","label":"draft:D1_pine","phase":"Drafts"}
+{"type":"started","key":"v2:0d39de18c41fb1e4e2f5b5ab5ba7965157190ff9704533f3850e86af628708a5","agentId":"a5157d995762dfa3a","label":"draft:D2_quant","phase":"Drafts"}

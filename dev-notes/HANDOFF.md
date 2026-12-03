@@ -116,6 +116,10 @@ Read this first if you are a new session picking up the work. Everything needed 
   - Research resumed: A `we4gt4azn`, B `wuqwpgvce`, empirical-A `wu8cel515`, F `wz70vvj2k`, C `w3s861i3o`, D `whkccjrgj`, E `wq2hptsop`, KB `wqn2bo9pn`.
   - PHASE 4 ARCHITECTURE launched: `wa9yekhlw` (run `wf_5427c91a-15f`). Its stages are evidence ledger → 3 drafts → 3 judges → APEX_ARCHITECTURE.md + BUILD_PLAN.md → specs (MATHEMATICS, DOL, FORECASTING, FEATURE_REGISTRY, DATA_LIMITATIONS, DOL_V2_MIGRATION, VALIDATION_PLAN) → 2 red-teams.
   - Outputs go to apex/ and apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/.
+- 2026-12-03 ~10:40 UTC: the 5-hour limit hit (reset 15:00). Only the architecture's EVIDENCE_LEDGER finished (236 rows, 31 conflicts, the minimal-sufficient model).
+  - Research verifications still pending: E6, E10-E17, D1 and R9b toolchain red-teams, and KB K6/K7/K8 plus 5 KB red-teams.
+- 2026-12-03 21:20 UTC: user said "Try again". The ARCHITECTURE was resumed ALONE (`wzd53l4ge`) so the critical path gets the budget.
+  - Resume the research runs (A, B, C, D, E, F, KB: run ids above) AFTER the architecture finishes or when budget allows.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;
