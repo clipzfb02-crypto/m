@@ -1486,7 +1486,8 @@ def _sibling_offset_steps(res: dict, out: str) -> dict:
     offset = close_small - close_big means that exactly ONE of them changed contract at that bar, and the step is a
     clean measure of that switch's size (the other root stayed on one contract across the step). Default 1h files,
     clean bars only. Step: |median of the next SIB_K common bars - median of the previous SIB_K| >= SIB_STEP_PCT %
-    of price, with the step bar itself on the new side and the bar before on the old side (the NQ-NQL detector).
+    of price and >= 4 ticks of the coarser contract, with the step bar itself on the new side and the bar before on
+    the old side (the NQ-NQL detector).
       matched    a confirmed event of one root in (previous common bar - 1 h, step bar + 1 h] with the consistent sign
                  and 0.5-2x the size: evidence 'sibling_offset_step' is added and, unless the event already has a
                  reference-step size, the step becomes its size (size_basis 'sibling offset step vs X').
@@ -1513,11 +1514,12 @@ def _sibling_offset_steps(res: dict, out: str) -> dict:
         tt = m.time.to_numpy()
         off = (m.close_s - m.close_b).to_numpy()
         px = m.close_b.to_numpy()
+        min_step = 4 * max(INSTR[big]["tick"], INSTR[small]["tick"])     # >= 4 ticks of the coarser contract
         steps = []
         for i in range(SIB_K, len(off) - SIB_K):
             b, a = float(np.median(off[i - SIB_K:i])), float(np.median(off[i:i + SIB_K]))
             s = a - b
-            if abs(s) >= SIB_STEP_PCT / 100 * px[i] and abs(off[i] - b) >= 0.5 * abs(s) and \
+            if abs(s) >= max(SIB_STEP_PCT / 100 * px[i], min_step) and abs(off[i] - b) >= 0.5 * abs(s) and \
                     abs(off[i - 1] - b) < 0.5 * abs(s):
                 steps.append((i, b, a, s))
         rows = []

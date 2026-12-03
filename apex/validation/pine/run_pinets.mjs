@@ -129,7 +129,9 @@ export function loadCandles(file, tf, { csvTz = 'UTC' } = {}) {
       if (/^\d{9,13}$/.test(raw)) t = raw.length <= 10 ? Number(raw) * 1000 : Number(raw);
       else if (csvTz === 'UTC' || /[zZ]|[+-]\d\d:?\d\d$/.test(raw)) t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : raw.replace(' ', 'T') + 'Z');
       else { const [d, tm] = raw.replace('T', ' ').split(' '); t = localTimeToUTC(d, (tm || '00:00').slice(0, 5), csvTz); }
-      return { open: +v[io], high: +v[ih], low: +v[il], close: +v[ic], volume: iv >= 0 ? +v[iv] : NaN, openTime: t, closeTime: t + durMs };
+      // an empty volume cell is missing volume (NaN), not zero volume (R10: `+''` gave 0, which defeats spec §20.1 test 12)
+      const vol = iv >= 0 && v[iv] !== undefined && v[iv].trim() !== '' ? +v[iv] : NaN;
+      return { open: +v[io], high: +v[ih], low: +v[il], close: +v[ic], volume: vol, openTime: t, closeTime: t + durMs };
     });
   }
   rows = rows.filter(r => Number.isFinite(r.openTime) && Number.isFinite(r.close)).sort((a, b) => a.openTime - b.openTime);
@@ -335,12 +337,21 @@ export class LocalProvider extends BaseProvider {
   }
 }
 
-/** Cut every native series of another symbol at the chart's last close (prefix runs stay leak-free). */
-export function buildOthers(others, cut) {
+/** Cut every native series of another symbol at the chart's last close (prefix runs stay leak-free).
+ *  With `chartTf`, a cut run refuses another symbol's native series that is COARSER than the chart: its last bar
+ *  (openTime < cut) is the complete file bar and holds data from after the cut. That leak is invisible to the prefix
+ *  test, because the full run reads the same complete bar. Same rule as buildSeries() for the chart symbol's native
+ *  HTFs (R10). Supply other symbols at the chart timeframe or lower and let the provider aggregate. */
+export function buildOthers(others, cut, chartTf) {
   const out = {};
+  const chartSec = chartTf ? tfSeconds(chartTf) : null;
   for (const o of others) {
     const series = {};
-    for (const s of o.series) series[normTf(s.tf)] = cut === undefined ? s.candles : s.candles.filter(r => r.openTime < cut);
+    for (const s of o.series) {
+      if (cut !== undefined && chartSec !== null && tfSeconds(s.tf) > chartSec)
+        throw new Error(`--symbol-data ${o.symbolInfo.tickerid} ${normTf(s.tf)}: a native series coarser than the chart timeframe is not allowed in truncated or live runs (its last bar would leak data from after the cut); supply it at the chart timeframe or lower`);
+      series[normTf(s.tf)] = cut === undefined ? s.candles : s.candles.filter(r => r.openTime < cut);
+    }
     out[o.symbolInfo.tickerid] = { series, symbolInfo: o.symbolInfo, agg: o.agg };
   }
   return out;
@@ -541,12 +552,12 @@ async function main() {
   const built = buildSeries({ chart: spec.chart, chartTf: spec.chartTf, lower: spec.lower, nativeHtf: spec.nativeHtf, bars, skip });
   const chartRows = built.series[spec.chartTf];
   if (!chartRows.length) throw new Error('no chart bars left after --skip/--bars');
-  const cut = bars ? chartRows.at(-1).closeTime : undefined;
+  const cut = bars && bars < spec.chart.length ? chartRows.at(-1).closeTime : undefined;
   let res;
   try {
     res = await runScript({ src: spec.src, series: built, symbolInfo: spec.symbolInfo, chartTf: spec.chartTf, inputs: spec.inputs,
       alertMode: a['alert-mode'] || 'all', agg: spec.agg, maxLoops: a['max-loops'] ? Number(a['max-loops']) : undefined,
-      others: buildOthers(spec.others, cut) });
+      others: buildOthers(spec.others, cut, spec.chartTf) });
   } catch (e) {
     console.error(`RUNTIME/TRANSPILE ERROR in PineTS ${pinetsVersion()}: ${e && e.message ? e.message : e}`);
     if (a.verbose && e && e.stack) console.error(e.stack);
