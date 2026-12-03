@@ -5,7 +5,7 @@ Author role: R4a, market mechanics, futures execution and transaction costs spec
 **How to read the evidence tags**
 - **[R4a-Tn]** is a test I ran in this session on the study's local data. Scripts and raw outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r4a_tools/` (written `$SP/r4a_tools/` below): `r4lib.py` (loaders), `t0_sanity.py` (tick grid), `t1_cmr.py` (available move vs cost), `t2_gaps.py` (session-break gaps and roll steps), `t3_events.py` (event windows), `t4_spread.py` (bar-based spread estimators), `t5_touch.py` (touch vs trade-through), `t6_tickvol.py` (activity count vs volume). Outputs are `out_t*.txt` / `out_t*.csv`. Every number is quoted with its dataset and n.
 - **[study: key]** is a number from a combined study report (`brief/study/<key>.final.md`, or `<key>.md` for the x1 lenses), replicated by that report's researcher B unless stated.
-- **[verified-web]** means the primary page was opened by this role. CME contract-spec pages opened: ES, MES, NQ, MNQ, YM, RTY, GC, SI, CL (2026-11-28, first pass). **[search-summary]** means a web-search result summary, not the page itself (in the 2026-11-29 pass cmegroup.com could not be reached from this session's network and the scraping service had no credits, so the micro, 6E, MBT, ZN, NG and grain facts added then are search-summary grade). **[docs]** means the local Pine v6 mirror (`docsrc/jabez4jc_pinescriptv6/`). **[unverified]** means none of these.
+- **[verified-web]** means the primary page was opened by this role. CME contract-spec pages opened: ES, MES, NQ, MNQ, YM, RTY, GC, SI, CL (2026-11-28, first pass). **[search-summary]** means a web-search result summary, not the page itself (in the 2026-11-29 pass cmegroup.com could not be reached from this session's network and the scraping service had no credits, so the micro, 6E, MBT, ZN, NG and grain facts added then are search-summary grade; **[R10]** the MYM, M2K, MGC, MCL, 6E and MBT rows were upgraded to verified-web on 2026-12-01). **[docs]** means the local Pine v6 mirror (`docsrc/jabez4jc_pinescriptv6/`). **[unverified]** means none of these.
 - Revision history:
   - First pass (2026-11-28): a bug in the first run of T1/T2 was found and fixed (pandas 3 stores timestamps in microseconds, so the gap guard never fired). All numbers come from the corrected run.
   - Resumed pass (2026-11-29): the first-pass draft was re-verified, not rewritten.
@@ -13,7 +13,7 @@ Author role: R4a, market mechanics, futures execution and transaction costs spec
     - Every Pine docs line citation and every study-report number quoted here was re-checked against its source.
     - Corrections: the micro-contract rows (MCL is financially settled; MGC is physically settled); the 2025-06-08 roll note; the T6 definition.
     - Additions: notional value, margin and leverage; term structure and roll yield; non-decimal price grids (Treasury futures); other commodity futures (energy, grains, price limits); a consolidated instrument-agnostic calculation map (§5.1); and an audit of how the frozen DOL Engine v2 handles instruments (§5.2).
-  - R10 red-team pass (2026-11-30): corrections were applied in place and this structure was kept. **[R10]** marks a correction or a check by that pass. R10's scripts and outputs are in `$SP/r10_mech_tools/` (`r10_checks.py`, `r10_c4.py`, `math_checks.py` → `out_r10_checks.txt`, `out_math_checks.txt`). Each change and the residual concerns are listed in "Red-team review (R10)" at the end.
+  - R10 red-team pass (2026-11-30, completed 2026-12-01): corrections were applied in place and this structure was kept. **[R10]** marks a correction or a check by that pass. R10's scripts and outputs are in `$SP/r10_mech_tools/` (`r10_checks.py`, `r10_c4.py`, `math_checks.py`, `r10b_math.py` → `out_r10_checks.txt`, `out_math_checks.txt`, `out_r10b_math.txt`; re-runs of the author's T0, T1b, T5 and T6 in `rerun_r10/` and `rerun_r10b/`, all byte-identical). On 2026-12-01 the scraping service could reach cmegroup.com again, so R10 opened the MYM, M2K, MGC, MCL, 6E and MBT contract-spec pages and upgraded those rows to [verified-web]. Each change and the residual concerns are listed in "Red-team review (R10)" at the end.
 
 **Datasets used by my tests**
 - C1M: CME 1-minute OHLCV, UTC, 2026-01-20 → 2026-04-15, ES, NQ, YM, RTY, GC, CL (≈83,000 bars each; GC 67,323 before de-interleaving). Unadjusted continuous.
@@ -131,12 +131,12 @@ E = established market mechanics or exchange documentation; A = academic or stat
     | GC | 100 troy oz | 0.10 | $10.00 | Sun-Fri 18:00-17:00, 60-min break from 17:00 | Monthly (26 consecutive) | Deliverable | 12:30 CT, 3rd-last business day of the contract month |
     | SI | 5,000 troy oz | 0.005 | $25.00 | same as GC | Monthly | Deliverable | 12:25 CT, 3rd-last business day |
     | CL | 1,000 barrels | 0.01 | $10.00 | Sun-Fri 17:00-16:00 CT (= 18:00-17:00 ET), 60-min break | Monthly | Deliverable | 3 business days before the 25th of the prior month |
-    | MYM | $0.50 × DJIA | 1.00 | $0.50 | as YM | Quarterly | Financial | 3rd Friday (as YM) [search-summary: tick and multiplier; CBOT rulebook ch. 28 excerpt and broker pages] |
-    | M2K | $5 × Russell 2000 | 0.10 | $0.50 | as RTY (Sun 18:00 - Fri 17:00 ET, daily break 17:00-18:00) | Quarterly (Mar, Jun, Sep, Dec), 5 consecutive quarters | Financial | 09:30 ET, 3rd Friday [**[R10]** verified-web: CME M2K contract-spec page, opened 2026-11-30] |
-    | MGC | 10 troy oz | 0.10 | $1.00 | as GC | [unverified] | Physically settled [search-summary] | [unverified] |
-    | MCL | 100 barrels | 0.01 | $1.00 | as CL | Monthly | **Financially settled** (CL is deliverable) [search-summary] | One business day before the corresponding CL contract [search-summary] |
-    | 6E | €125,000 | 0.00005 | $6.25 | Globex, as CME FX | Quarterly H/M/U/Z (other sources list more months) | Deliverable [unverified] | 2nd business day before the 3rd Wednesday of the contract month [search-summary, broker source]; tick grid confirmed in data [R4a-T0] |
-    | MBT | 0.1 BTC | 5.00 per BTC | $0.50 | 24/7 since 2026-05-29 with a weekend maintenance window [study: asset_specific] | Monthly | Financial, against the CME CF Bitcoin Reference Rate (16:00 London) [search-summary] | 16:00 London on the last Friday of the contract month (broker wording; CME words it relative to the final-settlement day) [search-summary]; tick grid confirmed in data [R4a-T0] |
+    | MYM | $0.50 × DJIA | 1.00 | $0.50 | as YM (Sun 18:00 - Fri 17:00 ET, daily break 17:00-18:00) | Quarterly (Mar, Jun, Sep, Dec), 4 consecutive quarters | Financial | 09:30 ET, 3rd Friday [**[R10]** verified-web, CME MYM contract-spec page, opened 2026-12-01] |
+    | M2K | $5 × Russell 2000 | 0.10 | $0.50 | as RTY (Sun 18:00 - Fri 17:00 ET, daily break 17:00-18:00) | Quarterly (Mar, Jun, Sep, Dec), 5 consecutive quarters | Financial | 09:30 ET, 3rd Friday [**[R10]** verified-web: CME M2K contract-spec page, opened 2026-11-30 and re-opened 2026-12-01] |
+    | MGC | 10 troy oz | 0.10 | $1.00 | as GC (Sun-Fri 18:00-17:00 ET, 60-min break from 17:00) | Feb, Apr, Jun, Aug, Oct and Dec in the nearest 24 months | Deliverable | 3rd-last business day of the contract month [**[R10]** verified-web, CME Micro Gold contract-spec page, opened 2026-12-01; the draft had the listing cycle and last trade as unverified] |
+    | MCL | 100 barrels | 0.01 | $1.00 | as CL (Sun 17:00 - Fri 16:00 CT, 60-min break from 16:00 CT) | Monthly, current year + next 3 calendar years | **Financially settled** against the CL final settlement (CL is deliverable) | 1 business day before the corresponding CL contract's last trade [**[R10]** verified-web, CME Micro WTI contract-spec page, opened 2026-12-01] |
+    | 6E | €125,000 | 0.00005 | $6.25 | Sun-Fri 17:00-16:00 CT, 60-min break from 16:00 CT | Quarterly (Mar, Jun, Sep, Dec) for 20 consecutive quarters, plus serial months | Deliverable | 09:16 CT, 2 business days before the 3rd Wednesday of the contract month [**[R10]** verified-web, CME Euro FX contract-spec page, opened 2026-12-01]; tick grid confirmed in data [R4a-T0] |
+    | MBT | 0.1 BTC | 5.00 per BTC | $0.50 | 24/7 except maintenance Saturday 02:00-04:00 CT and Mon-Fri 16:00-16:02 CT | 6 consecutive months + 4 further quarterly months | Financial, against the CME CF Bitcoin Reference Rate | 16:00 London on the last Friday of the contract month (earlier if that day is not a London and US business day) [**[R10]** verified-web, CME Micro Bitcoin contract-spec page, opened 2026-12-01]; tick grid confirmed in data [R4a-T0] |
     | ZN (10-year T-note) | $100,000 face value | ½ of 1/32 point (= 1/64 = 0.015625) | $15.625 | [unverified] | Quarterly [unverified] | Deliverable [unverified] | [unverified] [search-summary: tick and value] |
     | NG (Henry Hub natural gas) | 10,000 mmBtu | 0.001 | $10.00 | [unverified] | Monthly [unverified] | [unverified] | [unverified] [search-summary: unit, tick, value] |
     | ZC (corn) | [unverified] | [unverified] | [unverified] | Split day session with a morning break [unverified exact times] | [unverified] | Deliverable [unverified] | Daily price limit: initial $0.30/bu, expanded $0.45/bu from 2026-05-01; limits reset each May and November [search-summary of CME notice SER-9730 and the grain price-limit FAQ] |
@@ -224,7 +224,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - **[R10] Daily and higher charts of session-limited symbols.** On a D chart `chartSec = 86,400`, so the Δt rule flags only bars after a ≥ 2-day break: Mondays and post-holiday days. On a daily stock chart every bar opens after an overnight break, yet Tuesday-Friday bars would not be flagged. That misses most of the GOOG-daily gap-throughs (study B4: 38.4% of PDH takes) that motivate this guard. The study's ASSET-2 code has the same gap. Rule: `gapBar_t = ΔtRule or (sessLimited and timeframe.isdwm)`, with `sessLimited` true for the US stocks/ETF and cash-index profiles and for RTH-only futures charts. Intraday charts of those symbols are already covered by the Δt rule, because the overnight break is ≥ 2 bars long.
   - `gap_t = open_t − close_{t−1}`; size in ticks `gap_t / tk` and in units of the last completed 1-hour ATR(14) (`A1h`), or of the chart ATR when the chart is ≥ 1H.
   - Gap-through for a buy-side level with near edge `E`: `gapBar and open > E` (sell-side mirror). On a gap-through: remove the level as "GAPPED", not "SWEPT"; add no raid/sweep evidence; the ledger records `gapHit = true` (the target was reached; it still counts as a hit, and can be filtered).
-  - Classes: halt (gap ≤ 120 min and reopen at the session open), weekend (> 40 h), other (holiday, outage).
+  - Classes: halt (gap ≤ 120 min and reopen at the session open), RTH overnight (session-limited profiles and RTH-only charts, 120 min < gap ≤ 40 h), weekend (> 40 h), other (holiday, outage). **[R10]** The RTH-overnight class was added: doc 16 keeps a separate gap buffer per class, and its gap sizes (median 1.55 ATR1h on NQ [R4a-T2]) differ from both halts and weekends.
   - Knowable: at the open of the gap bar (time and open are known at the first tick); classification is final at once.
 - **Required data:** bar time and open/close.
 - **Pine v6 availability:** `time`, `time[1]`, `timeframe.in_seconds()`, `timeframe.isdwm` [docs: reference/timeframe.md]. Feasible, no request.
@@ -326,7 +326,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
   - Second-contract request: `tk2 = syminfo.prefix + ":" + syminfo.root + "2!"`; `c2 = request.security(tk2, timeframe.period, close)`. The "2!" naming is TradingView's continuous second-month convention; it is not confirmed for every root, so guard with `na(c2)`.
   - Spread in ticks: `cs_t = (close − c2) / tk`.
   - State: `CONTANGO` if `c2 > close + 2·tk`; `BACKWARDATION` if `c2 < close − 2·tk`; else `FLAT`.
-  - Annualised carry: `carry = ln(c2 / close) / Δτ`, with Δτ the listing gap in years (0.25 for quarterly index futures, 1/12 for monthly CL). This needs a per-root listing-cycle table; without one, show ticks only.
+  - Annualised carry: `carry = ln(c2 / close) / Δτ`, with Δτ the listing gap in years (0.25 for quarterly index futures, 1/12 for monthly CL). This needs a per-root listing-cycle table; without one, show ticks only. **[R10]** Edge case: guard `close > 0 and c2 > 0` (and `na(c2)`), because the logarithm is undefined for non-positive prices; front-month WTI settled below zero in April 2020 [general knowledge, not opened here]. Fall back to the tick spread.
   - Roll-step forecast: on an unadjusted continuous chart the next switch jumps by about `c2 − c1`. This is shown as a notice ("next roll ≈ +x ticks") during the last 10 trading days before the expected switch.
   - Knowable: at each confirmed bar (both series closed). A 1-bar lag on the request is unnecessary when both series run on the same timeframe and the value is used only at confirmed bars.
 - **Required data:** the second continuous contract; optionally a spot or cash-index series for the basis (cash indices trade only in RTH and have stale opening prints [study: asset_specific]).
@@ -430,7 +430,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 ### Opening and closing auctions (equities, ETFs, futures settlement)
 - **Classification:** E; strong (the auctions exist); the share of volume is A/E; moderate [search-summary].
 - **Definition:** US listing exchanges open and close the regular session with single-price call auctions (NYSE opening/closing auctions; Nasdaq Opening/Closing Cross). Imbalance information is published before the cross.
-- **Market mechanism:** Index funds and benchmarked investors trade at the close; closing-auction volume concentrates liquidity in one print. Recent estimates put the US closing auction around 9-12% of consolidated volume (NYSE: 9.44% of notional across US equities in Q2 2024; an academic estimate 7.5% in 2018 vs 3.1% in 2010) [search-summary of NYSE data-insights and an AEA 2021 paper; pages not opened].
+- **Market mechanism:** Between the opening and closing auctions, exchanges run a continuous double auction: a central limit order book in which incoming marketable orders match resting buy and sell limit orders by price, then by the venue's priority rule (doc 16). Futures have one such book per contract; US equities trade the same stock on many lit exchanges, electronic communication networks and alternative trading systems, and off-exchange, which is one reason a single venue's volume differs from the consolidated tape (**[R10]** added to cover APEX ∞ §2.3 "ECNs" and "continuous double auctions"; established market structure, no source opened in this pass; doc 02 does not cover it either). Index funds and benchmarked investors trade at the close; closing-auction volume concentrates liquidity in one print. Recent estimates put the US closing auction around 9-12% of consolidated volume (NYSE: 9.44% of notional across US equities in Q2 2024; an academic estimate 7.5% in 2018 vs 3.1% in 2010) [search-summary of NYSE data-insights and an AEA 2021 paper; pages not opened].
 - **Mathematical implementation:** APEX cannot see the auction book. It can only flag the first and last RTH bar (`session.isfirstbar_regular`, `session.islastbar_regular`) and mark their volume as auction-inclusive, so volume percentiles exclude them or treat them as a separate bucket: `relVol_t` computed against the same time-of-day bucket only. Knowable at the bar.
 - **Required data:** intraday bars with session information.
 - **Pine v6 availability:** `session.isfirstbar_regular`, `session.islastbar_regular`, `session.ismarket` [docs: concepts/sessions.md]. Note: `islastbar` may not fire on thin symbols if no update occurs in the last bar [docs]. Feasible.
@@ -473,7 +473,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Market mechanism:** Futures trade on one central limit order book, so the count is complete. FX is a decentralised OTC market with no consolidated tape, so a broker feed can only count its own updates. Equities trade across many venues and off-exchange. Crypto is fragmented across venues with different participants and fees.
 - **Mathematical implementation:**
   - Volume trust weight `wV ∈ {1.0 FULL, 0.6 PARTIAL, 0.4 PROXY, 0 NONE}` from the profile; override input.
-  - Empirical dead-volume test (replaces `syminfo.volumetype`): `vDead = sum(volume, 50) == 0`. If dead → `wV = 0`, volume features off, panel shows "VOL n/a".
+  - Empirical dead-volume test (replaces `syminfo.volumetype`): `vDead = math.sum(nz(volume), 50) == 0`. If dead → `wV = 0`, volume features off, panel shows "VOL n/a". **[R10]** The draft wrote `sum(volume, 50) == 0`. In v6 the function is `math.sum` [docs: reference/math.md:412], and a feed that returns `na` volume would never be flagged, because every comparison with an `na` operand returns false [docs: language/type_system.md:907]. `nz()` makes `na` volume count as dead.
   - `syminfo.volumetype == "tick"` → PROXY label "tick volume".
   - Volume features must be time-of-day relative (`v_t / median(v at the same clock slot over 20 days)`), which removes most of the session-share distortion of tick counts.
   - Knowable at each bar; the dead test needs 50 bars of history.
@@ -611,7 +611,7 @@ Line numbers refer to the frozen copy `brief/baseline_v2.pine` (2,448 lines).
 |---|---|---|
 | Index futures (ES, NQ, YM, RTY + micros) | Roll steps on unadjusted charts (0.7-3.1 ATR1h at the last two rolls across the four indices, ES 1.4-3.1 [R4a-T2]; **[R10]** corrected from "1.4-3.1", which was ES only); Sunday gaps; RTH-only charts carry overnight gaps of median 1.3-1.8 ATR1h | Roll handler; gap guard; gap-aware ATR on RTH charts |
 | Energy (CL) | 12 rolls a year; vendor data holes; event spikes (EIA Wed 10:30) | Roll handler; data-gap flag; event preset |
-| Micros (MES, MNQ, MYM, M2K, MGC, MCL) | Same prices as the parent, 1/10 tick value (cost in ticks higher, doc 17); MCL settles financially and expires one day before CL [search-summary] | Cost presets per symbol; roll handler detects the switch, no date table |
+| Micros (MES, MNQ, MYM, M2K, MGC, MCL) | Same prices as the parent, 1/10 tick value (cost in ticks higher, doc 17); MCL settles financially and expires one business day before CL; MGC lists only the Feb/Apr/Jun/Aug/Oct/Dec months [verified-web, R10] | Cost presets per symbol; roll handler detects the switch, no date table |
 | Treasury futures (ZN, ZB …) | 32nds/64ths grid; decimal `str.tostring` output | Tick arithmetic unchanged; 32nds label helper |
 | Agricultural futures (ZC, ZS, ZW …) | Split day session; daily price limits (limit-locked flat bars with volume); irregular listing cycles; USDA report days | Gap detector catches the pause; frozen-bar flag; user event list; no limit-lock scoring |
 | Metals (GC, SI) | Bi-monthly rolls; feeds that interleave contract months (0.70% of GC 1m bars open > 0.3% from the prior close [R4a-T0]; 65% of those revert within 5 bars **[R10]**); FOMC reaction 4.9× normal bar [study: asset_specific E2, n = 8] | De-interleave check in M01 (flag "spliced feed"); event preset |
@@ -682,7 +682,7 @@ Line numbers refer to the frozen copy `brief/baseline_v2.pine` (2,448 lines).
   - The mapping of `"us_regular"` daily requests onto ETH bars.
   - Whether `syminfo.mintick` equals the broker's tradeable tick on major FX feeds.
   - The current CME price-limit rule text (Rule 589 not opened).
-  - The current grain and NG session times, and the exact 6E and MBT last-trade rules (cmegroup.com unreachable from this session and the scraping service out of credits; these items are search-summary or unverified as marked). The user can allow cmegroup.com in the session's network settings so the pages can be opened directly. **[R10]** The M2K page was opened through the scraping service on 2026-11-30 (tick 0.10 = $0.50 confirmed). The service then ran out of credits, so MGC, MCL, 6E and MBT could not be re-opened.
+  - The current grain and NG session times (cmegroup.com unreachable from this session's own network; these items are search-summary or unverified as marked). The user can allow cmegroup.com in the session's network settings so the pages can be opened directly. **[R10]** Resolved for the micros, 6E and MBT: the M2K page was opened through the scraping service on 2026-11-30, and on 2026-12-01 the MYM, M2K, MGC, MCL, 6E and MBT pages were opened the same way (cached copies dated 2026-11-29 to 2026-12-01). The 6E and MBT last-trade rules are now verified-web (table above).
 
 ---
 
@@ -693,6 +693,7 @@ Line numbers refer to the frozen copy `brief/baseline_v2.pine` (2,448 lines).
 - Pine Script v6 docs mirror (`docsrc/jabez4jc_pinescriptv6/`): reference/syminfo.md (mintick, pointvalue, mincontract, type, session, timezone, root, current_contract, expiration_date, volumetype, basecurrency); reference/ticker.md:130-178 (`ticker.modify`, `ticker.new`, backadjustment, settlement_as_close); reference/time.md (`time_tradingday`, `time()`); reference/math.md:338 (`round_to_mintick`); reference/timeframe.md:166; reference/request.md:168-170 (`request.footprint` limits); reference/earnings.md:45; concepts/sessions.md (session strings, named sessions, `session.*` variables); concepts/time.md (time-zone strings, IANA vs UTC offsets); writing_scripts/limitations.md:206 (40/64 unique requests) [docs].
 
 **Search summaries (pages not opened), 2026-11-29 pass:**
+- (**[R10]** The MYM, MGC, MCL, 6E and MBT entries below were superseded on 2026-12-01 by the opened contract-spec pages; see "Opened by R10" further down.)
 - Micro E-mini Dow: CBOT rulebook chapter 28 excerpt (https://www.cmegroup.com/content/dam/cmegroup/rulebook/CBOT/III/28.pdf), NinjaTrader and Schwab pages ($0.50 × DJIA, 1-point tick = $0.50).
 - Micro E-mini Russell 2000: CME Micro E-mini products overview (https://www.cmegroup.com/education/courses/micro-e-mini-futures/micro-e-mini-futures-products-overview.html) ($5 × index; tick not confirmed in this pass). **[R10]** Superseded: R10 opened the CME M2K contract-spec page (https://www.cmegroup.com/markets/equities/russell/micro-e-mini-russell-2000.contractSpecs.html) on 2026-11-30: $5 × Russell 2000; outright tick 0.10 = $0.50; quarterly, 5 consecutive quarters; financially settled; terminates 09:30 ET on the 3rd Friday [verified-web].
 - Micro Gold: NYMEX/COMEX rulebook chapter 120 (https://www.cmegroup.com/rulebook/NYMEX/1a/120.pdf) and the CME microsuite metals page (10 troy oz, $0.10 = $1.00, physically settled).
@@ -712,4 +713,86 @@ Line numbers refer to the frozen copy `brief/baseline_v2.pine` (2,448 lines).
 
 **My tests:** `$SP/r4a_tools/` — `t0_sanity.py` → `out_t0.txt`; `t1_cmr.py` → `out_t1.txt`, `out_t1_cmr.csv`, `out_t1_sess.csv`; `t1b_emratio.py` → `out_t1b.txt` (added 2026-11-29); `t2_gaps.py` → `out_t2.txt`, `out_t2_gaps.csv`, `out_t2_roll.txt`; `t5_touch.py` → `out_t5.txt`, `out_t5_fit.txt`; `t6_tickvol.py` → `out_t6.txt`. Re-run outputs (2026-11-29, identical): `rerun/`. Python: `$SP/venv_E12_tradeability/bin/python` (numpy 2.5.5, pandas 3.1.1).
 
-**Unverified (stated from general knowledge, not opened or not confirmed by search):** MGC listing cycle and last-trade rule; 6E settlement type; ZN/NG/ZC hours, listing cycles and settlement; current grain session times; CME Globex protection ranges; the commodity carry literature.
+**Opened by R10 (2026-12-01, through the scraping service; cached copies of the CME pages dated 2026-11-29 to 2026-12-01):** CME contract-spec pages for Micro E-mini Dow (MYM), Micro E-mini Russell 2000 (M2K), Micro Gold (MGC), Micro WTI Crude Oil (MCL), Euro FX (6E) and Micro Bitcoin (MBT) on cmegroup.com [verified-web]: `markets/equities/dow-jones/micro-e-mini-dow`, `markets/equities/russell/micro-e-mini-russell-2000`, `markets/metals/precious/e-micro-gold`, `markets/energy/crude-oil/micro-wti-crude-oil`, `markets/fx/g10/euro-fx` and `markets/cryptocurrencies/bitcoin/micro-bitcoin`, each `.contractSpecs.html` under https://www.cmegroup.com/. They supersede the search-summary entries above for those six contracts.
+
+**Unverified (stated from general knowledge, not opened or not confirmed by search):** ZN/NG/ZC hours, listing cycles and settlement; current grain session times; CME Globex protection ranges; the commodity carry literature. (**[R10]** The MGC listing cycle and last-trade rule and the 6E settlement type were removed from this list: verified-web on 2026-12-01.)
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team and QA. I did not write this document. Pass started 2026-11-30; completed 2026-12-01. Corrections were made in place and are marked **[R10]**.
+
+**Verdict: pass with fixes.** The instrument layer is sound and honestly sourced. Every R4a test number I sampled reproduces exactly. The fixes are one factual inversion (the DST direction), one estimator error (σ²_gap), several missing edge-case guards, two formula errors, and contract facts that were search-summary grade and could now be verified.
+
+**Scripts and outputs.** Folder: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_mech_tools/`.
+- `r10_checks.py` → `out_r10_checks.txt` (C1-C4, on the study's local data, descriptive).
+- `math_checks.py` → `out_math_checks.txt` (M1-M11).
+- `r10b_math.py` → `out_r10b_math.txt` (B1-B7).
+- `fields_check.py`: field completeness.
+- Re-runs of the author's T0, T1b, T5 and T6 are in `rerun_r10/` and `rerun_r10b/`. All four are byte-identical to `r4a_tools/out_t*.txt`.
+
+### What was checked
+- **Format.** All 19 feature entries carry all 13 fields (12 + Sources) in order (`fields_check.py`).
+- **APEX ∞ §2.1 and §2.3 coverage.** Every listed instrument and concept is covered or explicitly scoped out (options, swaps and forwards). The exception was "ECNs / continuous double auctions", which is now added.
+- **Pine docs citations,** opened in the mirror:
+  - syminfo.md: 76-78 (`expiration_date` = "start of the last day"), 110-114 (`mincontract`), 165-167 (`mintick = minmove/pricescale`), 837-847 (`volumetype`);
+  - constants.md:160; str.md:506-508;
+  - math.md:338 (`round_to_mintick`) and 412 (`math.sum`);
+  - ticker.md:130-145; request.md:166-170 (`request.footprint`); limitations.md:204-206 (40/64 requests);
+  - timeframe.md (`timeframe.isdwm`); sessions.md:35-37 (overnight session strings); time.md:89-97 (`time_tradingday`);
+  - language/type_system.md:907 (comparisons with `na` return false).
+  - All match.
+- **Frozen v2 line citations:** 107-108, 219, 221-226, 567, 945, 982, 1112, 1116, 1142, 1216, 1509, 1780, 1792, 1797 and 1864. All match the quoted code.
+- **Study numbers** checked against the reports:
+  - asset_specific: A1 (93% of 15 days, graded moderate), B1 (70-85%, n = 216), B2 (58.5% vs 50.9%), B4 (38.4/29.4%; 10.3/10.0%; 37.9/37.5%; CL 8.6/23.1%), B5 (+1-2%, p90 +14-17%; GOOG 38%), D1 (90.9% vs 87.6%, n = 11), E2 (GC 4.88×, n = 8), F1 (0.83 → 0.70 → 0.46), C4 (BidFX < 0.6%);
+  - x1_positioning: X1P-T3 +5.2 ± 2.1 pp (n = 586); corr 0.16; He et al. > 50%;
+  - orderflow_micro: ×2.2 in ATR vs ×20 in %; 60-66%.
+  - All match.
+- **Author's tests:**
+  - T0 grids, and GC 474 jumps (0.70%);
+  - T2 gap table and roll steps;
+  - T6 (r 0.864/0.737, 0.920/0.884; Asia 15.6% vs 10.6%; 15.4 vs 4.4 contracts per change).
+  - All match the raw outputs.
+- **Contract facts:** six CME contract-spec pages opened on 2026-12-01 (below).
+- **Worked examples recomputed:**
+  - DST: London 08:00 = 04:00 ET on 2026-03-16 and 2026-10-28, 03:00 otherwise (M6).
+  - Risk share of notional: ES 10 points at 6,000 is 0.167% for any q (M11).
+  - Cost in ATR: ES 1m 0.293, 6E 1m 0.964, MBT 1m 1.364 (M9).
+  - Session ratios: ES 2.63×, YM 3.67×, RTY 3.23×, NQ 2.60× (M10).
+  - σ²_gap estimator bias (C2).
+  - GC interleave reversion (C3).
+
+### Changes made (in place)
+1. **Exact-touch "probability" → "share".** It is an empirical frequency for pivot(3) levels in one 2026 quarter, not a calibrated probability for other level types.
+2. **DST direction corrected** (§3 session templates and §6). In the US/EU mismatch weeks European opens fall one hour **later** in New York time (04:00, not 03:00 ET). The draft said "earlier". Recomputed with IANA zones (M6), and consistent with study A1.
+3. **A1 caveat added.** The shift is "not clean" on EUR/GBP futures (the 02:00 ET bucket stays elevated). A1 rests on one spring (15 days).
+4. **Measured clock initialisation.** `bpd` is `na` until the first full day, so the `dBars/bpd` test never starts. Seed it, show a "warm-up" label, and re-seed on a symbol or timeframe change.
+5. **Gap bars on D/W/M charts of session-limited symbols.** The Δt rule misses Tuesday-Friday daily stock bars, which are most of the GOOG gap-throughs that motivate the guard. Added `or (sessLimited and timeframe.isdwm)`, and updated §5.1.
+6. **σ²_gap estimator.** The median of squared gaps is a quantile, not a variance: 0.455·σ² for normal gaps, and 0.40 of the mean on real NQ RTH gaps (R10-C2, n = 758). It would understate overnight variance about 2.5×. Replaced by a q95-winsorised mean with a 20-gap prior.
+7. **Roll detection assumption stated.** Additive back-adjustment (TradingView support 43000685266, via study). A ratio method would make `adjD` drift.
+8. **GC interleave.** T0 does not test reversion. R10-C3: 65.4% (310/474) of > 0.3% open jumps reopen within 0.1% of the pre-jump close within 5 bars.
+9. **Expiry notice.** The draft compared calendar days with a trading-day threshold. Now ≤ 7 calendar days, labelled.
+10. **Risk share of notional.** `S·pv/N` dropped q; it is now `S·pv·q/N = S/close`.
+11. **FX rollover cost multiplier.** ×2 contradicted doc 17's 1.5. Aligned to 1.5 and labelled an assumption.
+12. **Roll-step range.** "1.4-3.1 ATR1h" was ES only; it is 0.7-3.1 across the four indices (§5.2, §6).
+13. **Contract table upgraded to verified-web** for MYM, M2K, MGC, MCL, 6E and MBT. R10 opened the CME pages through the scraping service on 2026-11-30 (M2K) and 2026-12-01 (all six; cached copies dated 2026-11-29 to 2026-12-01). This filled the MGC listing cycle and last trade, which the draft had as unverified: Feb/Apr/Jun/Aug/Oct/Dec in the nearest 24 months; deliverable; 3rd-last business day. It also corrected or extended:
+    - 6E: 20 quarterly months plus serial months; deliverable; 09:16 CT, 2 business days before the 3rd Wednesday;
+    - MBT: maintenance Sat 02:00-04:00 CT and Mon-Fri 16:00-16:02 CT; listing;
+    - MCL: listing cycle and last trade;
+    - MYM: 4 consecutive quarters.
+    - Sources, §6 and the unverified list were updated.
+14. **Dead-volume test made `na`-safe:** `math.sum(nz(volume), 50) == 0`. The draft's `sum(volume, 50) == 0` uses a non-v6 name, and it can never flag an `na`-volume feed, because comparisons with `na` return false.
+15. **RTH-overnight gap class added** (120 min < gap ≤ 40 h). Doc 16 keeps a separate buffer per class.
+16. **Carry edge case.** `ln(c2/close)` is guarded for non-positive prices (general knowledge: WTI's negative settlement in April 2020), with a fallback to the tick spread.
+17. **APEX ∞ §2.3 coverage.** Added continuous double auctions and ECNs/ATS/off-exchange trading to the auctions feature, as established mechanics with no source opened. Doc 02 does not cover them.
+
+### Residual concerns
+- **Granularity law.** The 2.1/G law (R4a-T5) comes from one 2026 quarter and pivot(3) levels only; R4A-X01 (out of period, other level types) is not run. Use it as a display heuristic, not a calibrated rate.
+- **Units in R10-C2.** C2 measured gaps in ETH ATR1h units, not gap-aware ATRg. The winsorised-mean recommendation holds, but the magnitude on an RTH-only chart's own ATRg is untested.
+- **Still search-summary or unverified:** ZN, NG and ZC hours, listing and settlement; current grain hours; CME Rule 589 price-limit text; Globex protection ranges; matching algorithms (doc 16); closing-auction shares; the "2!" second-month naming per root; TradingView's roll-date rule.
+- **How the CME pages were opened.** They are a third-party scrape (cached copies), not a direct browser view. They were consistent with the data grids [R4a-T0] and the author's first-pass pages.
+- **Halts and limit-locks.** The frozen-bar flag cannot distinguish a limit-lock from a quiet market (the document says so); a limit-locked run prints flat bars with volume and is not caught.
+- **The `sessLimited` flag** on daily RTH-only futures charts depends on the profile or user setting. A misclassified profile reopens the daily gap-through hole.
+- **Not validated in TradingView:** the asset-class auto-profile (R4A-X07), the price-grid helpers (X19) and the split-session coverage (X20) all need TradingView.
+- **Size.** The document is now about 108 KB, above the typical range, because of the required additions.

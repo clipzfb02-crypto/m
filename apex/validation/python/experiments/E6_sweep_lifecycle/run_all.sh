@@ -13,7 +13,7 @@ nice -n 10 $PY expiry_tod.py 1h 15m 5m > out/expiry_tod_stdout.txt
 nice -n 10 $PY summarize.py 1h 15m 5m > out/summary_stdout.txt
 # report tables, A.8 flags, and the 2026-11-30 exploratory checks / verification (Part C: C0, C9-C11)
 nice -n 10 $PY flags.py > out/flags.txt
-nice -n 10 $PY report_tables.py > out/report_tables_stdout.txt
+nice -n 10 $PY report_tables.py | tee out/report_tables.txt > out/report_tables_stdout.txt
 nice -n 10 $PY explore_K.py > out/explore_K_stdout.txt
 nice -n 10 $PY explore_fail.py > out/explore_fail_stdout.txt
 nice -n 10 $PY explore_Mmatched.py > out/explore_Mmatched_stdout.txt
@@ -28,6 +28,8 @@ nice -n 10 $PY -W ignore r10_stats.py > out/r10/stats_stdout.txt
 nice -n 10 $PY -W ignore r10_stats2.py > out/r10/stats2_stdout.txt
 for a in "ES 1h" "NQL 15m" "6B 5m" "BTC 1h" "NQL 5m"; do nice -n 10 $PY -W ignore r10_independent.py $a > /dev/null; done
 for a in "ES 1h" "CL 1h"; do nice -n 10 $PY -W ignore r10_samples.py $a > /dev/null; done
+# R10 (2026-12-01): reach baseline S pooled vs side-specific (pre-registered) vs side x hour; own d50 / beta
+nice -n 10 $PY -W ignore r10_sideS.py > out/r10/sideS.txt
 # outputs before vs after the R10 fixes (only if the pre-fix copy exists)
 if [ -d out/pre_r10 ]; then nice -n 10 $PY -W ignore r10_diff.py > /dev/null; fi
 echo R10_DONE >> out/analyze_stdout.txt

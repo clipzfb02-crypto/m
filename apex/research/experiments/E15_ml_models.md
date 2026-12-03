@@ -30,11 +30,20 @@ Run order: `e15run.py <ds>` → `e15analyze.py` → `e15report.py` → `e15supp.
   - LR15 for (a) fails the pre-registered coefficient sign-stability check: 7/12 datasets, 8 required.
   - Even if it had passed, it would add only about 1 % over a non-ML 6-parameter heuristic.
   - What the engine should use instead is in D3.
-- **Red-team verification (R10, 2026-11-30): confirmed with corrections** (section "Red-team verification (R10)" at
-  the end). Headline medians, labels, splits and the no-deployment decision reproduce; no leakage found. Corrections:
-  the secondary H = 60 "LR15 7/12 vs HEUR1" pass is bootstrap Monte Carlo noise (6/12 at 20,000 draws), and the (a)
-  "LR15 beats HEUR1, 8/12" verdict is fragile on the 16-day CME 5m Test windows (5-10/12 depending on the inference
-  method). A frozen pooled HEUR2 surface does as well as per-dataset HEUR2, which supports D3.1.
+- **Red-team verification (R10, 2026-11-30 and 2026-12-01): confirmed with corrections.** Details are in the section
+  "Red-team verification (R10)" at the end.
+  - **Reproduced:** the headline medians, labels, splits, purge and embargo, the costs and the no-deployment decision.
+    A bit-exact end-to-end re-run of the frozen runner was done (RTY_1h, ES_5m).
+  - **No leakage found.** The prefix no-lookahead test now passes on all 12 datasets. Time-clean pooled refits leave
+    the LR15-UNI result unchanged (7/12).
+  - **Correction 1:** the secondary H = 60 "LR15 7/12 vs HEUR1" pass is bootstrap Monte Carlo noise (6/12 at 20,000
+    draws).
+  - **Correction 2:** the (a) "LR15 beats HEUR1, 8/12" verdict is fragile: 5-10/12 depending on the inference method.
+    The A8 bootstrap rejects a true null in 14-17 % of cases at nominal 5 % on the 16-day CME 5m Test windows, and 3
+    of the 8 passes are on those windows.
+  - **Not affected:** the null results (no model beats HEUR2, (b), (c), ablation). A liberal test can only inflate
+    passes.
+  - **Supports D3.1:** a frozen pooled HEUR2 surface matches per-dataset HEUR2 in median (−0.02 % time-clean).
 
 ---
 
@@ -893,7 +902,9 @@ PD = PDH/PDL rows: this is the spec 28.2 "previous-high/low target model" popula
   - 8 have a net CI lower bound > 0: RTY_5m 4, CL_1h 3, RTY_1h 1.
   - 19 beat random same-size subsets at p < 0.05. Variants on one dataset share trades, so these counts are not
     independent.
-  - The best DSR is 0.92 (CL_1h TREE≥q, 66 trades). The cluster on RTY_5m (TREE and GBM) comes from a 16-day Test
+  - The best DSR is 0.92 (CL_1h TREE≥q, 66 trades). *(R10-5: on 16-day windows the A8 bootstrap rejects a true null
+    about 14-17 % of the time at nominal 5 %, and about 11 % on CL_1h, so these CI-lower-bound > 0 counts are
+    inflated.)* The cluster on RTY_5m (TREE and GBM) comes from a 16-day Test
     month, and NQ_5m, ES_5m and YM_5m do not replicate it.
   - The WF PBO is 0.00-0.80. The IS→OOS rank slope is negative on every dataset. The DOL-onset proxy is not worth
     filtering. This matches E2 and E16.
@@ -905,10 +916,13 @@ PD = PDH/PDL rows: this is the spec 28.2 "previous-high/low target model" popula
   - VOLATILITY: 2/12 (LR), 4/12 (GBM).
   - CONTEXT (session/hour): 3/12 (LR), 2/12 (GBM).
 - STRUCTURE, TREND, MOMENTUM and VOLUME contribute on 0-1 of 12. Removing them makes the combined model no worse.
-- In permutation importance, log_d dominates (median ≈ 190-200 milli-nats). Every other single feature is below 15.
+- In permutation importance, log_d dominates (median 198 milli-nats for LR, 188 for GBM). Every other single feature is
+  below 15. *(R10-9 wording: the earlier text said "≈ 190-200".)*
   The ranking of the minor features is unstable: the mean Spearman across WF folds is 0.39 (LR) and 0.21 (GBM), and
   across datasets 0.26 / 0.16.
-- For (b) and (c), every group's median drop-X contribution is within ±0.0011 nats, and ≤ 0 for LR. The GBM
+- For (b) and (c), no group's median drop-X contribution exceeds +0.0011 nats, and every LR median is negative (down to
+  −0.0183 nats for LIQUIDITY in (b)): dropping the group helps LR. *(R10-8 correction: the earlier text said "within
+  ±0.0011 nats", which holds only for the (c) GBM medians.)* The GBM
   importance rankings are noise (Spearman 0.00-0.07).
 
 **Why the one near-candidate failed (descriptive, `out/lr15_diag.md`).**
@@ -1069,7 +1083,10 @@ criteria are met.
 ### D4. Limits of this study
 
 - The CME 1h/5m Test windows are short: about 68 session days for 1h and 16 for 5m. Most CME rejections are
-  low-power. The decisive (a) comparisons rely on the long NQ 2022-25 and BTC 2016-25 sets.
+  low-power. The decisive (a) comparisons rely on the long NQ 2022-25 and BTC 2016-25 sets. *(R10-5: the passes are
+  not reliable there either. On the 16-day windows the A8 day-block bootstrap rejects a true null in 14-17 % of
+  simulated nulls at nominal 5 %, so CME 5m passes are weak evidence; three of LR15's eight (a) passes vs HEUR1 are
+  on those windows.)*
 - Dataset periods overlap across instruments. The 12 datasets are therefore not 12 independent experiments, and the
   "≥ 7 of 12" counts overstate independent evidence. The CME 5m sets share one quarter.
 - The (c) setup is one proxy (the E2 C3 DOL_DIR onset, 12-bar hold). Other setups are E16's subject.

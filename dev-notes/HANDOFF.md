@@ -105,6 +105,13 @@ Read this first if you are a new session picking up the work. Everything needed 
   - **E6 sweeps/lifecycle:** the taxonomy carries no direction, so it is bookkeeping only. Universal params: N=3 closes reclaim, K=3 acceptance, M=11 failed-break window, approach d50 = 0.33*H^0.57 ATR, display boundary p=0.33 ATR. No expiry rule. De-duplicate liqEvt and set wL=0.
   - **E10 volume:** no reliable directional information.
 - 2026-11-30 14:40 UTC: user said "Try again". Resumed all 8: part A `w83revdpg`, part B `wakhxwq87`, empirical-A `w8hz9yao2`, F `wg1ezg35e`, C `wa6os70kt`, D `wpvyxn7sz`, E `w948uyo3z`, KB `wano4aleo`.
+- 2026-12-01 ~10:30 UTC: the account hit its WEEKLY limit (reset Dec 2 21:00 UTC). The research phase used about a week of budget.
+  - BUDGET RULE: be economical. The critical path is architecture → build → validation; research QA runs in parallel.
+- **USER DECISIONS (2026-12-01, AskUserQuestion):**
+  1. BUY/SELL = "Rare + qualified": markers only when the liquidity draw, volatility and cost checks all line up; NEUTRAL most of the time; each marker states its tested track record.
+  2. Bias table OFF by default, with a 1-click preset that restores the old look (bias table + neon target zone + tether label).
+  3. Marker colours green/red by default; blue/red available as a setting.
+- 2026-12-03 10:05 UTC: resumed the research runs and launched the PHASE 4 ARCHITECTURE workflow in parallel. The main results are in; verifications are pending, so dependent decisions are marked provisional and reconciled after they land.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

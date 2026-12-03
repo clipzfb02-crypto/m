@@ -116,7 +116,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 | Volume type and trust weight | E | strong | yes | L1 | Must gate every volume feature |
 | Missing, zero, constant, interleaved volume | E | strong | yes | L1/L3 | Rules validated on synthetic degradations [E10-Q5d] |
 | Relative volume vs the same clock slot (RVOL) | A (normaliser) / C (signal) | moderate / none | yes | L2 | Removes the intraday U-shape; no forecasting value found; fixed class cut-offs do not transfer between instruments [E10-F4d, R10] |
-| Cumulative (session-to-date) RVOL | A/D | weak | yes | L2 | Smoother; equities-style "in play" filter; untested here |
+| Cumulative (session-to-date) RVOL | A/D | weak | yes | L2 | Smoother; equities-style "in play" filter; only tested inside the E3 range-forecast block, which failed [E10-F3, R10] |
 | Raw volume percentile (VPCT) | C | none, clock-confounded | yes | L2 | 91% (NQ) and 67% (21 instruments) of low-VPCT REJECT events fall in Asia hours [E10-X2, E10-F5]; its one pass failed the hold-out [R10 grade weak → none] |
 | Robust volume z, spikes, anomalies | A | moderate (descriptive) | yes | L2 | Volume is close to log-normal within stationary patches [paper-index]; tails are heavy: z ≥ 3 on 2.3% of NQ 5m bars, not 0.13% [R10] |
 | Volume expansion and contraction | A | weak for forecasting | yes | L2 | Collinear with range (r 0.33-0.35) [E10-Q1]; a volume block (ln RVOL, 5-bar RVOL, cumulative RVOL) adds +0.0055 to +0.0069 OOS R² to the 12-bar range forecast, below the pre-registered 0.02 bar [E10-F3] |
@@ -266,9 +266,9 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Pine v6 availability:** as §3.2 (a second buffer of the same size). Feasible.
 - **Proxy limitations:** as §3.2. It is also dominated by the first high-volume hour of the session.
 - **Useful when:** a one-number "session activity" readout in the Debug panel; day-type context for `07`.
-- **Fails when:** treated as a trend-day predictor. No test exists. One related test: a gap-plus-first-30-minutes-plus-first-bar-RVOL classifier on MNQ 5m (947 days) flags 4.4% of days, but none of 8 directional configurations passed out of sample [paper-index: Mesfin 2026, arXiv 2605.11423].
-- **Validation experiment:** folded into VX-08-9 (does CRVOL at 10:30 ET change the 60-bar range forecast error beyond the ATR ratio?).
-- **Existing evidence:** none direct.
+- **Fails when:** treated as a trend-day predictor. No test exists. One related test: a gap-plus-first-30-minutes-plus-first-bar-RVOL classifier on MNQ 5m (947 days) flags 4.4% of days, but none of 8 directional configurations passed out of sample [paper-index: Mesfin 2026, arXiv 2605.11423; R10 re-opened: 40 classifier days, best T = 1.46].
+- **Validation experiment:** folded into VX-08-9. **[E10-F3, R10]** E10 E3 put ln CRVOL into the volume block of the range forecast. The block failed the 0.02 materiality bar (H9.1 FAIL). CRVOL's own IS coefficient was negative (−0.068 at 5m, H = 12): a busy session-to-date pace narrows the next hour's range relative to an ATR that has already risen. No trend-day test was run.
+- **Existing evidence:** none direct; part of the E3 block [E10-F3].
 - **APEX recommendation:** **RESEARCH-ONLY** (Debug readout, ledger covariate). Redundancy: overlaps the session volatility clock and `07` day-type context.
 - **Sources:** Mesfin (2026) arXiv 2605.11423 [paper-index].
 
@@ -312,16 +312,21 @@ E = established mechanics or exchange documentation; A = academic or statistical
     - otherwise NORMAL.
   - THIN_t = RVOL_t ≤ 0.3 on a FULL or PARTIAL feed. On PROXY feeds the threshold applies only at ≥ 1H (§3.17).
   - All thresholds are judgements (untuned). The hysteresis width keeps states from flipping every bar (spec §9).
+  - **[R10] Measured firing rates** (NQ 5m 2022-25, median slot baseline, n = 206,992 bars; `out_r10b_checks.txt` E; descriptive):
+    - THIN fires on 1.74% of bars (Asia 2.09%, London 1.68%, RTH 1.54%).
+    - EXPANSION holds on 23.6% of bars and CONTRACTION on 23.0% (mean EXPANSION run 13.2 bars). These are not rare states: about half of all bars are outside NORMAL.
+    - The ratio thresholds are fixed, so their firing rates will differ by instrument and timeframe, as the class cut-offs of §3.2 do [E10-F4d]. If a fixed rarity is wanted, use quantiles of the chart's own history, from past bars only.
 - **Required data:** §3.2.
 - **Pine v6 availability:** O(1). Feasible.
 - **Proxy limitations:**
   - Expansion is largely the volatility state seen through volume: corr(log RVOL, range/ATR) = 0.33 [E10-Q1].
   - Relative volume adds ≤ 3 pp OOS R² for next-30-bar range at 1H and nothing at 5m beyond ln(ATR5/ATR100) [study: wyckoff_sd §2.7d].
+  - **[E10-F3, R10]** With the clock in the baseline, the volume block (ln RVOL, 5-bar RVOL, cumulative RVOL) adds +0.0069 [+0.0032, +0.0102] (5m) and +0.0055 [+0.0026, +0.0085] (1H) OOS R² at H = 12 on NQ 2022-25. That is below the pre-registered 0.02 bar (H9.1 FAIL). At 1H it adds nothing beyond the last two true ranges (H9.2 FAIL: +0.0014 [−0.0001, +0.0029]).
   - THIN cannot see spreads or depth (`02` §3.2, §3.5).
 - **Useful when:** THIN feeds the low-liquidity flag (`09`) that widens hysteresis, lowers Forecast Quality and suppresses breakout/sweep alerts on thin bars. EXPANSION/CONTRACTION as Debug context.
 - **Fails when:** EXPANSION is added as a separate "volatility expansion" vote next to M09's V-axis (double count); "compression with drying volume → breakout" is asserted without a test.
-- **Validation experiment:** VOL-X10 (owned by `09`) for the thin flag; VX-08-9 for whether volume state adds to the range forecast beyond the ATR ratio on the full NQ 2022-2025 sample.
-- **Existing evidence:** [study: wyckoff_sd §2.7d]; [E10-Q1 collinearity]; Zheng et al. 2014 [paper-index].
+- **Validation experiment:** VOL-X10 (owned by `09`) for the thin flag. VX-08-9 was run as E10 E3 and FAILED [E10-F3; R10]. The one candidate left is the secondary 5m / 60-bar cell (+0.0215 [+0.0104, +0.0313]), a Phase 6 confirmatory test, not a shipped input.
+- **Existing evidence:** [study: wyckoff_sd §2.7d]; [E10-Q1 collinearity; E10-F3]; Zheng et al. 2014 [paper-index; R10 re-opened]; [R10] firing rates above.
 - **APEX recommendation:** THIN **INCLUDE-CORE** as a data-quality input to M09/M22/M24. EXPANSION/CONTRACTION **INCLUDE-OPTIONAL** (Debug only, zero weight). Redundancy: M09's V-axis and seasonal clock.
 - **Sources:** Zheng et al. arXiv 1403.5193 [paper-index]; study wyckoff_sd; atlas-09.
 
@@ -336,7 +341,10 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - **NVI**: cumulative returns on volume-down bars.
   - Volume SMA/EMA.
 - **Market mechanism (claimed):** "Volume precedes price." In practice each oscillator is a volume-weighted transform of the bar's own return or close location.
-- **Mathematical implementation:** Pine built-ins `ta.obv`, `ta.accdist`, `ta.pvt`, `ta.nvi`, `ta.mfi()` [docs: reference/ta.md 7, 31, 56, 99, 1009]. OBV is exactly the cumulative bar-sign delta proxy of `02` §3.8 (δ̂¹ on chart bars). A/D is the cumulative close-location proxy (δ̂²). Both proxies have partial correlation 0.06-0.26 with a tick-level reference once the bar's return is controlled [E10-Q4].
+- **Mathematical implementation:** Pine built-ins `ta.obv`, `ta.accdist`, `ta.pvt`, `ta.nvi`, `ta.mfi()` [docs: reference/ta.md 7, 31, 56, 99, 1009].
+  - **[R10] OBV is the close-to-close variant of the bar-sign proxy, not the same series.** The docs define it as `ta.cum(math.sign(ta.change(close)) * volume)` [docs: reference/ta.md 56-71]; `02` §3.8's δ̂¹ uses sign(C − O). They coincide only when each bar opens at the previous close. On NQ 5m (n = 208,985 bars) the two signs differ on 4.0% of bars, and their per-session sums correlate 0.993 (767 sessions) [`out_r10b_checks.txt` B]. So OBV belongs to the same proxy family. The draft said "exactly".
+  - A/D is the cumulative close-location proxy (δ̂²).
+  - Both proxies have partial correlation **−0.07 to 0.22** with a tick-level reference once the bar's return is controlled [E10-Q4 as corrected 2026-11-30; R10: the draft gave 0.06-0.26]. Against any function of the bar's own return (20 bins) they add ΔR² −0.020 to +0.018 [E10-F2].
 - **Required data:** OHLCV.
 - **Pine v6 availability:** built-ins, O(1). Feasible.
 - **Proxy limitations:** They restate price; their "divergences" share the selection artefacts of price divergences [study: price_action L19, Filimonov & Sornette 2011].
@@ -352,11 +360,12 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Definition:** The volume-weighted average price since the session anchor a:
   VWAP_t = Σ_{k=a}^{t} V_k·p_k / Σ_{k=a}^{t} V_k, with p_k = hlc3_k by default.
 - **Market mechanism:**
-  - VWAP is the benchmark against which much institutional execution is measured. About half of institutional flow is VWAP-benchmarked, a weak-moderate source [study: classic_levels P10]. Execution algorithms slice orders along the expected volume curve, and forecasting that curve is a research field of its own [paper-index: Cucuringu, Li & Zhang 2025, arXiv 2505.08180]. Who is on the other side: benchmarked algorithms trade *around* VWAP, not toward it.
+  - VWAP is a standard execution benchmark (E). The figure "about half of institutional flow is VWAP-benchmarked" comes from a working paper citing a bank survey; the study graded it weak-moderate and did not open it [study: classic_levels P10, class A, not A✓; **unverified**, R10]. Execution algorithms slice orders along the expected volume curve, and forecasting that curve is a research field of its own [paper-index: Cucuringu, Li & Zhang 2025, arXiv 2505.08180]. Who is on the other side: benchmarked algorithms trade *around* VWAP, not toward it.
   - CME's E-mini S&P daily settlement is a 30-second VWAP ending 15:00 CT (since 26 Oct 2020) [study-verified: classic_levels P16].
   - **The update identity** (exact, from the definition):
     VWAP_t − VWAP_{t−1} = (V_t / W_t)·(p_t − VWAP_{t−1}).
     VWAP is a filter whose gain g_t = V_t / W_t decays roughly as 1/n through the session. Early in the session it chases price; late in the session it barely moves. It always moves *toward* price, so "price returns to VWAP" is partly mechanical [study: classic_levels §1.7].
+    [R10 recomputed on one NQ 5m session (276 bars): the identity holds to 2.7e-12 points; the gain is 0.239 at bar 2 and 0.0009 at the last bar; `out_r10b_checks.txt` C.]
 - **Mathematical implementation:**
   - `[vw, up, lo] = ta.vwap(src, anchor, mult)`: anchor is a bool that resets the sums when true; the function returns `na` until the anchor first becomes true [docs: reference/ta.md 1787-1852].
   - **Anchors per asset class** (exchange time zones as IANA names, never fixed UTC offsets; ∞ §14):
@@ -369,7 +378,9 @@ E = established mechanics or exchange documentation; A = academic or statistical
     | Crypto | 00:00 UTC (`timeframe.change("D")`) | optional 13:30 UTC "US session" anchor | Any crypto anchor is a convention [study: classic_levels §1.7] |
     | Weekly / monthly | `timeframe.change("W")`, `("M")` | — | §3.10 |
 
-  - **Validity.** VWAP_valid_t requires (i) the anchor has occurred on this chart (the first partial session after load is invalid), (ii) ≥ 6 bars since the anchor (as in E10), and (iii) W_t > 0. If not, the value is `n/a`.
+  - **[R10] RTH anchor on coarse futures charts.** `time(tf, session, tz)` returns `na` "if the time point is outside the session", and the time point is the bar's open [docs: reference/time.md 287-300]. In the project's vendor data, CME 1H bars open on the hour from 18:00 ET (TradingView's own alignment is unverified). On such charts the 09:00 bar is outside "0930-1600", so the first RTH bar opens at 10:00. A chart-bar RTH VWAP then leaves out the 09:30-10:00 cash-open volume, one of the heaviest half-hours of the day. On charts whose bars do not open at 09:30, compute the RTH VWAP from ≤ 30-minute intrabars, or label the anchor with its real time ("RTH VWAP from 10:00").
+
+  - **Validity.** VWAP_valid_t requires (i) the anchor has occurred on this chart (the first partial session after load is invalid), (ii) ≥ 6 bars since the anchor (as in E10), and (iii) W_t > 0. If not, the value is `n/a`. [R10] (iii) matters on thin feeds: a session that opens with zero-volume bars has W = 0 and VWAP = 0/0 until the first trade.
   - **Reset behaviour.**
     - A holiday session resets normally but has few bars.
     - A halt inside the session does not reset.
@@ -405,11 +416,24 @@ E = established mechanics or exchange documentation; A = academic or statistical
     S_t = S_{t−1} + V_t (p_t − μ_{t−1})(p_t − μ_t);
     σ²_t = S_t / W_t.
     It avoids subtracting two large numbers (Σ V p² / W and μ², both of order price²). With 64-bit floats the naive form is adequate for most symbols, but the incremental form returns exactly 0 on a one-bar session and never a negative variance.
+    - **[R10] Guard:** skip the update when V_t ≤ 0 or `na`. Otherwise a zero-volume anchor bar gives W_t = 0 and V_t / W_t = 0/0, and `na` propagates to every later bar of the session. Checked: unguarded gives `nan`, guarded gives the exact two-pass value [`out_r10_checks.txt` B; `out_r10b_checks.txt` D].
+    - [R10] The naive form's expected relative error is about ε·(p/σ)² with ε = 2.2e-16: 2e-10 for an NQ session (p/σ ≈ 1,000), 1e-9 for 6E, and 9e-6 even for a very quiet BTC minute patch (p/σ ≈ 200,000) [`out_r10b_checks.txt` G]. It fails only at p/σ ≳ 10⁷, which no session window reaches.
   - **Moment-consistent (within-bar) variant.** The standard form treats each bar's volume as traded at one price, so σ_t = 0 on the first bar of a session and is too small on coarse charts (a 1H session VWAP has about 23 points). If each bar's volume is spread uniformly over [L_k, H_k], as in the profile engine (§3.12), the law of total variance gives the variance of that volume-at-price distribution exactly:
     VWAP^u_t = Σ V_k m_k / W_t, with m_k = (H_k + L_k)/2;
     σ²_{u,t} = Σ V_k [ (H_k − L_k)²/12 + (m_k − VWAP^u_t)² ] / W_t.
     With intrabars, apply the same formula to the intrabars (the within-bar term shrinks toward zero at 1-minute resolution). This variant makes the bands the first two moments of the same distribution whose 70% mass is the value area. It is a proxy built on the same uniform-allocation assumption as the profile.
-  - **Band semantics.** The volume-at-price distribution is not normal (often bimodal), so ±1σ does not contain 68% of volume and ±2σ is not a "95%" band. Bands are descriptive; they are never labelled with a probability. VX-08-4 measures how much of the session's 1-minute volume actually falls inside ±1σ and ±2σ.
+  - **Band semantics.** The volume-at-price distribution is not normal (often bimodal), so ±1σ does not contain 68% of volume and ±2σ is not a "95%" band. Bands are descriptive; they are never labelled with a probability.
+  - **[E10-F6, R10] Measured coverage** (VX-08-4b, run; N1 NQ, 734 full ETH sessions; share of the session's 1-minute volume, spread uniformly over each bar's range, inside the band; median [IQR]):
+
+    | Chart | standard ±1σ | standard ±2σ | moment-consistent ±1σ | moment-consistent ±2σ |
+    |---|---|---|---|---|
+    | 1m | 64.9% [60.7, 68.9] | 96.8% [94.9, 98.8] | 65.1% [60.8, 69.0] | 96.8% [94.9, 98.8] |
+    | 5m | 64.2% [60.4, 68.1] | 96.5% [94.4, 98.6] | 65.2% [60.9, 68.9] | 96.8% [95.0, 98.8] |
+    | 1h | 58.5% [54.5, 63.7] | 93.9% [90.3, 96.8] | 66.6% [61.6, 70.3] | 97.4% [95.7, 99.1] |
+
+    - The pre-registered hypothesis **PASSED**: the 1h-vs-5m gap at ±1σ is 1.4 pp for σ_u and 5.6 pp for the standard σ. On 1h charts the standard σ is 8% smaller than on 1m charts (median ratio 0.918); σ_u is 1.018.
+    - So ±1σ holds about 65% and ±2σ about 97% of session volume on NQ, with a session-to-session IQR of about ±4 pp. These coverages are one instrument's descriptive statistics. They may be quoted in a tooltip ("≈ 65% / 97% of session volume, NQ 2022-25"), never as a probability for the chart in view.
+    - Coverage of traded volume is not the chance that price stays inside the band.
   - Known at the close of t.
 - **Required data:** as §3.7; intrabars for the exact variant.
 - **Pine v6 availability:** built-in bands, or three running sums (O(1)). Feasible.
@@ -418,9 +442,9 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Fails when:** used as targets or fade levels:
   - ±2σ bands are reached about at the random-level rate on CME and less often on BTC (−1.70 / −1.44 pp, z −4.3 / −3.7) [study: classic_levels T4];
   - session-VWAP stretch in σ units carries no stable reversion or continuation at 5m or 1h [E10-Q2; §3.11].
-- **Validation experiment:** VX-08-4 (§8) (band coverage of traded volume; parity with `ta.vwap`).
-- **Existing evidence:** [study: classic_levels T4]; [E10-Q2].
-- **APEX recommendation:** **INCLUDE-OPTIONAL** (display, off by default). The moment-consistent variant is preferred if bands are shown, because it agrees with the profile engine. **EXCLUDE** bands as targets. Redundancy: VAH/VAL (`07`); Bollinger-type price bands (`09`).
+- **Validation experiment:** VX-08-4 (§8): (b) coverage run as E10 E6, PASS [E10-F6]; (a) parity with `ta.vwap` still open (Phase 5).
+- **Existing evidence:** [study: classic_levels T4]; [E10-Q2, E10-F6].
+- **APEX recommendation:** **INCLUDE-OPTIONAL** (display, off by default). The moment-consistent variant is preferred if bands are shown: it agrees with the profile engine, and its coverage does not depend on the chart timeframe [E10-F6]. **EXCLUDE** bands as targets. Redundancy: VAH/VAL (`07`); Bollinger-type price bands (`09`).
 - **Sources:** [docs: reference/ta.md 1787-1852]; study classic_levels §1.7, T4; E10 `q2_vwap_deviation.txt`.
 
 ### 3.9 Anchored VWAP (objective anchors only)
@@ -455,7 +479,8 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Mathematical implementation:**
   - N-bar form: RVWAP_t = Σ_{k=t−N+1}^{t} V_k p_k / Σ V_k = `ta.vwma(hlc3, N)`. The docs define vwma as `sma(source*volume, length) / sma(volume, length)`, which is the same quantity [docs: reference/ta.md 1856-1858].
   - Time-window form: keep arrays of (time, V, V·p, V·p²); on each bar push the new bar and shift entries with time ≤ time_t − T. With bar count n_T in the window, the cost is amortised O(1).
-  - σ: the windowed analogue of §3.8 from the three sums. The incremental update does not apply to removals, so use the sums (64-bit floats suffice).
+  - σ: the windowed analogue of §3.8 from the three sums. A removal ("downdate") form of the incremental update exists but is less stable, so use the sums (64-bit floats suffice: relative error ≈ ε·(p/σ)², about 2e-12 for a 24-hour BTC window [R10, `out_r10b_checks.txt` G]).
+  - [R10] Guard: `ta.vwma` and the window sums give 0/0 when every bar in the window has zero volume (thin feeds, outages); show `n/a`, not 0.
   - Weekly / monthly: `timeframe.change("W")` / `("M")` anchors. On CME the week starts Sunday 18:00 ET; on crypto Monday 00:00 UTC [study: classic_levels §1.8]. A window spanning a futures roll is flagged (§3.20).
   - Known at t.
 - **Required data:** OHLCV with volume.
@@ -508,7 +533,8 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - **Rows:** ρ = k·tick. Compute at fine rows (k = max(1, round(range_est / (200·tick)))), then rebin to about 48-100 display rows. Rebinning a fine 1-minute profile to 48 rows costs almost nothing: VA Jaccard 0.96, POC error 6 ticks median [atlas-07 R3b-T1, U1r48]. Row keys r = floor(price / ρ), stored in a `map<int, float>` so a developing session can extend its range without re-basing (≤ 50,000 pairs [docs: writing_scripts/limitations.md 367]). For a fixed window, a contiguous array with a difference-array update is cheaper.
   - **Allocation (uniform, the best measured proxy):** for intrabar j with rows r_lo = floor(L_j/ρ) … r_hi = floor(H_j/ρ), add V_j / (r_hi − r_lo + 1) to each row. Difference-array form: D[r_lo] += w; D[r_hi + 1] −= w; prefix-sum once per profile read. **Do not** allocate at the close or at hlc3. With 1-minute bars at 4-tick NQ rows, close-only and hlc3-point allocation give VA Jaccard 0.74 vs 0.97 for uniform 5-minute bars [E10-X1]. The v2 60/40 range/body split has no measured advantage (60-minute 60/40: POC within 1 row 37.5% but p90 error 0.254 ATR_D vs 0.160 for 60-minute uniform [E10-X1]).
   - **Coverage:** cov = (number of intrabars received in the window) / (expected count). Below 0.9 the profile is labelled "partial"; below 0.5 it is `n/a`. Older chart bars beyond the intrabar budget get empty arrays (§5), and the profile must say so rather than silently shrink.
-  - **Timing:** a completed session profile is known at the session's last bar. A developing profile is known at each bar and is provisional. A rolling composite is rebuilt on each new source bar or session [atlas-07]. Visible-range profiles re-execute on scroll and are display-only (`chart.left_visible_bar_time`) [atlas-07, citing docs: reference/chart.md; not re-opened here].
+    - **[R10] Pass `calc_bars_count` explicitly.** Without it, "the number of requested bars is the same as the number of chart bars available for the symbol and timeframe" [docs: writing_scripts/limitations.md 269]. That gives 5K-40K intrabars (the minimum chart-bar counts by plan [docs: writing_scripts/limitations.md 412-420]), not the 100K budget of §5. At 1-minute intrabars on CME that is 3.6-29 trading days instead of 72 [R10 recomputed, `out_r10_checks.txt` E]. The older docs mirror differs (see `02` R10 review), so Phase 5 must test which default applies.
+  - **Timing:** a completed session profile is known at the session's last bar. A developing profile is known at each bar and is provisional. A rolling composite is rebuilt on each new source bar or session [atlas-07]. Visible-range profiles are display-only (`chart.left_visible_bar_time`): scripts using it "automatically re-execute when its value updates", for example when the user scrolls, and alerts keep the value from the moment of creation, "which may lead to repainting" [docs: reference/chart.md 79-90; R10 re-opened].
   - **No-volume symbols:** time-at-price fallback (§3.23).
 - **Required data:** intrabar OHLCV with real volume.
 - **Pine v6 availability:** one `request.security_lower_tf` call (shared with the `02` delta block if both are on); a map or array; O(rows per intrabar) per bar plus O(rows) per read, within the 500 ms per-bar loop limit [docs: writing_scripts/limitations.md 29]. Feasible.
@@ -539,7 +565,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - a traded-volume node is called a "wall" or "resting liquidity".
 - **Validation experiment:** VX-08-3 (§8) (Pine-Python parity) = `07` AMT-X4; `07` AMT-X4b (production-proxy fidelity on more instruments).
 - **Existing evidence:** [E10-X1]; [atlas-07 R3b-T1]; [study: amt_profile §1.3, G1].
-- **APEX recommendation:** **INCLUDE-CORE** as the profile engine (M10 compute → M11 consume): ≤ 5-minute intrabars, uniform allocation at fine rows, coverage flag, "est." label. **No** fixed score weight. Redundancy: VWAP and σ_u are the first two moments of the same distribution (§3.8). Never count VA and VWAP bands as separate confluence.
+- **APEX recommendation:** **INCLUDE-CORE** as the profile engine (M10 compute → M11 consume): ≤ 5-minute intrabars on charts up to 1H, uniform allocation at fine rows, coverage flag, "est." label. **No** fixed score weight. [R10] Above 1H the source-bar rule above switches to 15-minute intrabars for history depth; the POC band then widens to the 15-30-minute value (§3.13), and the readout must name the intrabar resolution. Redundancy: VWAP and σ_u are the first two moments of the same distribution (§3.8). Never count VA and VWAP bands as separate confluence.
 - **Sources:** E10 `x1_profile_fidelity.txt`; atlas-07; study amt_profile; [docs: writing_scripts/limitations.md 29, 261-271, 367; reference/request.md 284-310].
 
 ### 3.13 POC estimate (shown as a band)
@@ -578,7 +604,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Sources:** E10 `q3_profiles.txt`; atlas-07; study amt_profile.
 
 ### 3.15 Volume behaviour around breakouts (trade-through and close beyond a liquidity level)
-- **Classification:** C; none (0 of 2 pre-registered primary cells passed; replications mixed).
+- **Classification:** C; none (0 of 2 pre-registered primary cells passed; replications mixed; the 21-instrument hold-out FAILED [E10-F5, R10]).
 - **Definition:** The volume of the first bar that trades through a liquidity level and *closes beyond* it (HOLD, acceptance). The claim under test: high-volume breakouts follow through more.
 - **Market mechanism (claimed and documented):**
   - Claimed: participation behind the move confirms it.
@@ -594,7 +620,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - Volume classes: RVOL (E10's mean baseline) ≥ 1.5 vs < 0.8; VPCT ≥ 0.8 vs ≤ 0.4.
   - The statistic is the high-minus-low difference stratified by range/ATR terciles, because volume is collinear with range.
   - Known at the close of t.
-  - APEX ledger cell (proposed): `BRK_VOL` ∈ {high, mid, low} by median-baseline RVOL (≥ 1.75 / < 0.93), with the same outcome, per chart.
+  - APEX ledger cell (proposed): `BRK_VOL` ∈ {high, mid, low} by median-baseline RVOL, with the same outcome, per chart. [R10] The 1.75 / 0.93 cut-offs are an NQ 5m default only. They do not transfer [E10-F4d], so the cell uses per-instrument cut-offs at the quantiles of the chart's own RVOL history that give the intended class shares (§3.2).
 - **Required data:** OHLCV with real volume; M04/M06 events.
 - **Pine v6 availability:** O(1) at event bars. Feasible.
 - **Proxy limitations:** RVOL depends on the feed (§3.1, §3.17, §3.18). corr(log RVOL, range/ATR) = 0.33, so range must be controlled.
@@ -605,15 +631,19 @@ E = established mechanics or exchange documentation; A = academic or statistical
     - H1.1 (RVOL): +1.7 pp [−3.7, +7.3] (n 1,049 / 438), Holm p 1.000, IS −0.2: **FAIL**.
     - H1.3 (VPCT): +4.2 pp [−0.6, +8.8] (n 1,311 / 638), Holm p 0.252, IS −0.6: **FAIL** [E10-Q1].
   - Replications (BH over 48 cells): C1 5m (2026-01 → 04) HOLD-RVOL NQ +18.2 [+3.3, +31.1] (BH p 0.204), RTY +16.4 [+7.3, +25.2] (BH p 0.024, the only HOLD cell surviving BH apart from a 10-event 1h artefact), ES +8.4, CL +3.0, YM −11.5 (n 71-149 per group). 1h cells have 8-43 events per group. Sign agreement with the hypothesis: HOLD-RVOL 7 of 12, HOLD-VPCT 5 of 12 [E10-Q1]. A later-period NQ/RTY effect is possible but not established.
+  - **[E10-F5, R10] Instrument hold-out (VX-08-5 as pre-registered in E10 E5):** 21 CME instruments never used in Q1 (FX, rates, grains, energy, metals; 5m, 2026-01 → 04-15; 9,705 resolved events). HF3, HOLD, high − low median-baseline RVOL (≥ 1.75 vs < 0.93), range-stratified: **+4.2 pp [−0.4, +8.6]**, Holm p 0.228, sign agreement 16 of 21 instruments: **FAIL**.
+    - Breakout volume has now leaned positive in Q1 OOS, C1 NQ/RTY/ES and this hold-out, but not in C1 YM or the NQ IS block. It has never passed a confirmatory test.
+    - On these 21 instruments the HOLD base rate itself is **−4.8 pp [−6.2, −3.5]** (n 4,748): pooled, closes beyond the level were reversed more often than geometry implies, unlike NQ (+0.1). Not split by asset class.
+    - This is an instrument hold-out over the same calendar period as C1, not a time hold-out. The time hold-out (data after 2026-04-15) remains the only open test.
   - Daily and EURUSD 1H swept pools that closed beyond: vr < 0.8 / 0.8-1.5 / > 1.5 continuation edge −0.024 / +0.008 / +0.013 (n 55 / 694 / 272) [study: wyckoff_sd §2.6].
   - Fourteen intraday OHLCV signal families on MNQ 5m 2021-2025, including volume rules: gross content 0.07-1.50 points vs a 2-point friction floor; none passes walk-forward [study: skeptic C21, Mesfin 2026].
-- **Validation experiment:** VX-08-5 (§8): true hold-out replication of H1.1 with the median baseline on index futures data after 2025-12.
+- **Validation experiment:** VX-08-5 (§8). The instrument hold-out was run and FAILED [E10-F5]; the true time hold-out on index futures after 2026-04-15 stays open.
 - **Existing evidence:** as above.
-- **APEX recommendation:** **RESEARCH-ONLY** (ledger cell `BRK_VOL`, M21); optional neutral tooltip. No score, filter or alert gate. Redundancy: conditions the sweep class (`03` F19); not a separate class; overlaps range/ATR.
-- **Sources:** E10 `q1_volume_events.txt`, `q1_groupmeans.txt`; study academic_sr, wyckoff_sd, skeptic.
+- **APEX recommendation:** **RESEARCH-ONLY** (ledger cell `BRK_VOL`, M21, a "ledger curiosity" in E10's words); optional neutral tooltip. No score, filter or alert gate. Redundancy: conditions the sweep class (`03` F19); not a separate class; overlaps range/ATR.
+- **Sources:** E10 `q1_volume_events.txt`, `q1_groupmeans.txt`, `e5_fresh_instruments.txt`; study academic_sr, wyckoff_sd, skeptic.
 
 ### 3.16 Volume behaviour around sweeps (trade-through and close back inside), effort vs result, climaxes
-- **Classification:** C; weak at best, and clock-confounded.
+- **Classification:** C; none. [R10: was "weak at best, and clock-confounded". The one passing NQ cell is clock-confounded and failed the 21-instrument hold-out (E10-F5).]
 - **Definition:** The volume of a REJECT bar, one that trades through a level and closes back inside. Claims tested:
   - "stopping volume": high-volume rejections reverse more;
   - "effort without result": heavy volume and little progress means absorption and reversal;
@@ -621,22 +651,28 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Market mechanism:**
   - The claims are footprint vocabulary without bar-level validation (`02` §3.11).
   - A plausible alternative: a thin poke triggers few of the stops beyond the level, so residual liquidity remains and the level is re-taken soon. 60.8% of rejected-sweep wicks are re-taken within 5 bars [study: orderflow_micro §1.7].
-- **Mathematical implementation:** as §3.15 with REJECT events (C_t ≤ P). Same classes and outcome. Positive e = the level is re-broken (continuation through it). APEX ledger cell (proposed): `SWP_VOL` by clock-adjusted RVOL class, **stratified by clock bucket** (Asia 18-03, London 03-09:30, RTH open 09:30-11, mid 11-14, late 14-16, post 16-17 ET for CME; UTC thirds for crypto).
+- **Mathematical implementation:** as §3.15 with REJECT events (C_t ≤ P). Same classes and outcome. Positive e = the level is re-broken (continuation through it). The proposed ledger cell `SWP_VOL` (clock-adjusted RVOL class, **stratified by clock bucket**: Asia 18-03, London 03-09:30, RTH open 09:30-11, mid 11-14, late 14-16, post 16-17 ET for CME; UTC thirds for crypto) was **dropped** under VX-08-1's pre-registered fail action after the E10-F5 hold-out [R10].
 - **Required data:** as §3.15.
 - **Pine v6 availability:** feasible.
 - **Proxy limitations:** as §3.15. VPCT is mostly a clock variable on intraday charts (§3.4).
-- **Useful when:** ledger research only.
+- **Useful when:** offline research only (the ledger cell is dropped) [R10].
 - **Fails when:** used as a reversal signal.
   - E10 primary (NQ 5m OOS):
     - Base rate, REJECT (n 2,829): P(continuation first) 0.345 vs geometry 0.340, e = +0.5 [−1.3, +2.3].
     - H1.2 (RVOL ≥ 1.5 vs < 0.8): −1.3 pp [−6.6, +4.4] (n 727 / 732), IS −2.4: **FAIL**.
     - H1.4 (VPCT ≥ 0.8 vs ≤ 0.4): **−6.3 pp [−11.2, −1.7]** (n 1,136 / 748), Holm p 0.020, IS −2.1 [−6.6, +2.8]: **PASS** under the pre-registered rule. The difference comes from the *low* side: low-VPCT rejections e = +4.2 [+0.8, +8.0] (n 748, re-broken more than geometry), high-VPCT −1.9 [−4.5, +0.5]. The low clock-adjusted RVOL group is +1.9 [−1.3, +5.6] (n 732) [E10-Q1].
     - Replications: sign agreement 8 of 12, no REJECT cell significant after BH [E10-Q1].
+    - [E10-F1, R10] Holm over all 9 primary hypotheses of E10 section A: H1.4 adjusted p **0.045**. It survives, just.
   - **Clock confound [E10-X2, exploratory, post-hoc].**
     - 91.0% of low-VPCT REJECT events fall in Asia hours (base 40.1%); high-VPCT ones fall mostly in London (52.8%).
     - Stratified by clock bucket, the OOS difference is −7.0 pp [−14.7, +1.0]; by clock × range −7.2 [−15.7, +1.3]; IS −2.1 and +1.1.
     - Within Asia, low-VPCT e +4.8 (n 681) vs high-VPCT −2.5 (n 126).
     - The direction survives inside Asia, but it cannot be separated from a time-of-day effect with this sample, and the clock-adjusted RVOL version failed.
+  - **[E10-F5, R10] Instrument hold-out: all FAIL** (21 new CME instruments, 5m, 2026-01 → 04-15; REJECT n 4,957; Holm over 3):
+    - HF1 (VX-08-1), low − high median-baseline RVOL, clock × range strata: +1.7 pp [−3.2, +6.6], Holm p 1.00, sign agreement 13 of 21.
+    - HF2 (H1.4 replication), high − low VPCT, range strata: **−1.4 pp [−6.0, +3.2]**, Holm p 1.00, 14 of 21. With clock × range strata −1.9 [−7.8, +3.9].
+    - 67.1% of low-VPCT rejections fall in Asia hours (NQ: 91%).
+    - Decision (pre-registered fail action): the sweep-volume cell is dropped.
   - Effort vs result at swept pools (daily and EURUSD 1H with volume): REJECT continuation edge by vr < 0.8 / 0.8-1.5 / > 1.5: −0.010 / +0.047 / +0.033 (n 60 / 520 / 222) [study: wyckoff_sd §2.6].
   - Price-only climaxes on CME 5m (selling climax → 50% retrace before the low is retaken): by vr ≥ 2.5 / 1-2.5 / < 1: +0.048 ± 0.026 (n 239) / +0.074 ± 0.042 (98) / +0.197 ± 0.082 (22). Time-of-day-normalised high / mid / low: +0.076 ± 0.031 / +0.074 ± 0.042 / +0.055 ± 0.073. "High effort does not strengthen the reversal" [study: wyckoff_sd §2.7c].
   - True aggressor delta at BTC 1H rejections: "absorption" (delta into the pool) on 68.6% of REJECT bars; the clearly absorbed subset leans continuation (+4.7 ± 2.2 pp at 30 bars) [study: orderflow_micro B3].
@@ -645,10 +681,10 @@ E = established mechanics or exchange documentation; A = academic or statistical
     - the direction of volume conditioning of weekly reversals conflicts between Conrad, Hameed & Niden (1994) and Cooper (1999) [study-verified, abstracts].
     - At minutes: negative drift bursts revert most when volume is high, and "these effects are not present in positive drift bursts" (Christensen, Oomen & Renò) [study-verified: wyckoff_sd W8].
   - Selection artefact: volume and volatility peaks at trend extremes reproduce in a random walk once extremes are chosen after the fact [study: price_action L19, Filimonov & Sornette 2011].
-- **Validation experiment:** VX-08-1 (§8): the confirmatory, clock-adjusted test.
+- **Validation experiment:** VX-08-1 (§8), the confirmatory clock-adjusted test: run as an instrument hold-out (E10 E5 HF1), FAIL. A time hold-out was not run; it could only reopen the question, since the cell is dropped.
 - **Existing evidence:** as above.
-- **APEX recommendation:** **RESEARCH-ONLY** (ledger cell `SWP_VOL`, clock-stratified, M21). **Never** a reversal weight. No "stopping volume", "absorption" or "no supply" label (`02` §5.1). Redundancy: overlaps the REJECT class itself and the post-sweep volatility burst (`02` §3.15).
-- **Sources:** E10 `q1_volume_events.txt`, `q1_groupmeans.txt`, `x2_rvol_variants.txt`; study wyckoff_sd, orderflow_micro, price_action.
+- **APEX recommendation:** **EXCLUDE** [R10: was RESEARCH-ONLY with a `SWP_VOL` ledger cell; changed to follow the pre-registered fail action, E10 C1 and G3]. **Never** a reversal weight. No "stopping volume", "absorption" or "no supply" label (`02` §5.1). Rejection-bar RVOL may still be logged as a raw covariate in the ledger's research export, never as a class or cell. Redundancy: overlaps the REJECT class itself and the post-sweep volatility burst (`02` §3.15).
+- **Sources:** E10 `q1_volume_events.txt`, `q1_groupmeans.txt`, `x2_rvol_variants.txt`, `e1_holm9.txt`, `e5_fresh_instruments.txt`; study wyckoff_sd, orderflow_micro, price_action.
 
 ### 3.17 FX and CFD tick volume, and trade intensity
 - **Classification:** E (definition); A, moderate, as a proxy for activity.
@@ -658,7 +694,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - Some FX aggregators supply their own traded volume instead [atlas-01; which feeds is unverified].
 - **Market mechanism:** Spot FX has no consolidated tape, so a broker can only count its own updates. More participants means more updates, so tick counts track activity but not quantity.
 - **Mathematical implementation:**
-  - Trust class PROXY (wV = 0.4) when `syminfo.volumetype == "tick"` or `syminfo.type == "forex"` / CFD without an exchange.
+  - Trust class PROXY (wV = 0.4) when `syminfo.volumetype == "tick"` or `syminfo.type == "forex"`, or for a broker CFD identified by the rules of §3.1. [R10] There is no `syminfo.type` value "cfd" [docs: reference/syminfo.md 829-833], so a CFD cannot be recognised by type; it arrives as "index", "commodity", "spot" or similar [unverified per symbol].
   - Allowed: clock-slot RVOL and THIN at ≥ 1H; the clock profile at any TF (seasonality); a tick-weighted profile labelled "tick-weighted profile (est.)", or the TPO fallback (§3.23) by user choice.
   - Not allowed: RVOL classes on < 1H bars, delta proxies (`02` §3.8 shows `n/a · tick volume`), VWAP labelled as volume-weighted (label "tick-weighted VWAP").
   - Known at t.
@@ -668,6 +704,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
   - Pre-stated substitute rule: Spearman(RVOL) ≥ 0.8 and κ(RVOL ≥ 1.5) ≥ 0.6.
   - At 5m, tick count fails on 6 of 6 symbols (Spearman 0.60-0.89, κ 0.38-0.59). Active seconds pass on 2 of 6 (M6E, M6B).
   - At 1h, tick count passes on 3 of 6: 6B (0.890 / 0.602), M6E (0.922 / 0.786), M6B (0.906 / 0.772). 6E fails narrowly (0.906 / 0.593); MBT (n 32) and MET (n 96) fail. corr(log) is 0.76-0.97 throughout [E10-Q5a].
+  - [R10] Sample sizes are small: 1h results rest on 27-29 sessions per symbol (n 292-411 hours) for the four FX contracts, 13 sessions (MBT) and 15 (MET), all from one 2026 spring window [`q5_volume_quality.txt` rows re-read]. The 1h "pass" sits at the threshold (6B κ 0.602 vs 0.6). Treat the ≥ 1H allowance as provisional until VX-08-6.
   - The clock profile transfers well: mean log volume by hour, EURUSD spot broker tick volume (2017-18) vs 6E real volume (2026): Pearson 0.945 (UTC hour), the same peak (14 UTC) and trough (04 UTC) [E10-Q5c].
   - Thin sessions are overstated: on 6E the Asia session carries 15.6% of price changes but 10.6% of contracts; median contracts per price change 15.4 on 6E vs 4.4 on MBT [atlas-01 R4a-T6].
 - **Useful when:** seasonality, coarse thinness, a session-activity readout on FX.
@@ -688,8 +725,11 @@ E = established mechanics or exchange documentation; A = academic or statistical
 - **Mathematical implementation:**
   - Trust class PARTIAL (wV = 0.6). The label always names the venue and the units ("Volume: Binance spot only, BTC").
   - RVOL, profile and VWAP are computed on the chart venue.
-  - Optional reference venue (RESEARCH-ONLY): `request.security("<VENUE>:<PAIR>", "", volume)` for up to 2 more venues, summed in **base units**. Quote-unit volumes are converted with the `currency` argument or `request.currency_rate`. Cost: one request per venue (of 40).
-  - Long-window comparisons (years) must use base units. Quote volume rises with price; the 20-session RVOL baseline is barely affected.
+  - Optional reference venue (RESEARCH-ONLY): `request.security("<VENUE>:<PAIR>", "", volume)` for up to 2 more venues, summed in **base units**. Cost: one request per venue (of 40 unique `request.*` calls, 64 on Ultimate [docs: writing_scripts/limitations.md 206]).
+  - **[R10] Quote → base conversion.** The draft said quote-unit volumes are converted "with the `currency` argument or `request.currency_rate`". That is wrong. `request.currency_rate` "provides a daily rate" between two currencies [docs: reference/request.md 7-17], and the `currency` argument converts "values expressed in currency units (e.g., `open`, `high`, `low`, `close`)" [docs: reference/request.md 218, 298]. Neither turns USDT into BTC. Base volume = quote volume / price, and the right price is the bar's own VWAP, which a bar does not carry.
+    - Dividing by hlc3 is a good approximation. On Binance BTCUSDC 1h (n = 16,560 bars, 2024-01 → 2025-11), quote / hlc3 recovers base volume with median |error| 0.038% and p99 0.37% (max 1.75%); quote / close is worse (median 0.12%, p99 0.93%) [`out_r10b_checks.txt` A; exploratory]. The error is bounded by the bar's range: median (H − L)/L is 0.55%.
+    - A currency conversion (USDT → USD) is needed in addition only when venues quote in different currencies.
+  - Long-window comparisons (years) must use base units. Quote volume rises with price; the 20-session RVOL baseline is barely affected. [R10 checked: on the same BTC 1h file, 20-day same-hour RVOL in quote vs base units has Spearman 0.9955 and median ratio 1.004 (p1-p99 0.87-1.26).]
 - **Required data:** venue symbols.
 - **Pine v6 availability:** feasible; composite costs requests.
 - **Proxy limitations (measured):** Between a BTC 1H file of unknown venue and Binance BTCUSDC over 8,929 overlapping hours (2024-01-01 → 2025-01-07), prices agree (median close ratio 1.000007), but volume does not:
@@ -707,7 +747,7 @@ E = established mechanics or exchange documentation; A = academic or statistical
 ### 3.19 Equities and ETFs: venue scope, auctions and extended hours
 - **Classification:** E; strong (auctions exist); feed scope unverified.
 - **Definition:** US stock and ETF volume can be consolidated across venues or come from one venue, with or without pre- and post-market prints. TradingView's definition for each feed was **not verified** in this project.
-- **Market mechanism:** Listing exchanges open and close with single-price auctions. Closing-auction volume has been estimated at about 9-12% of consolidated volume [atlas-01, search summary, not opened]. Extended hours are thin. 24-hour (overnight venue) prints exist on supported stocks [study: asset_specific §1.1].
+- **Market mechanism:** Listing exchanges open and close with single-price auctions. Closing-auction volume has been estimated at about 9-12% of consolidated volume [atlas-01, search summary, not opened: **unverified**, R10]. Extended hours are thin. 24-hour (overnight venue) prints exist on supported stocks [study: asset_specific §1.1].
 - **Mathematical implementation:**
   - Slot RVOL (§3.2) absorbs the auction spike, because the first and last RTH bars are compared only with themselves.
   - Flag those bars with `session.isfirstbar_regular` / `session.islastbar_regular` [atlas-01; docs: concepts/sessions.md] for the Debug panel.

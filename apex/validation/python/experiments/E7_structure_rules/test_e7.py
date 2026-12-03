@@ -47,7 +47,14 @@ def feats(ds, pct):
     s0 = np.nan_to_num(st, nan=101.0) <= 20
     s1 = np.nan_to_num(st, nan=101.0) <= 35
     rd = L.range_detector(ds.h, ds.l, ds.c, s0, s1, 10, 100)
-    return out, piv, rd
+    # R10 (2026-12-01): the NR7 detector (the one E7 recommends, S15) is prefix-tested too
+    nr = L.nr7(ds.h, ds.l)
+    last = pd.Series(np.where(nr, np.arange(n), np.nan)).ffill().values
+    onNR = np.nan_to_num(np.arange(n) - last, nan=1e9) <= 7
+    out["nr7"] = nr.astype(float)
+    out["onNR7"] = onNR.astype(float)
+    rd_nr = L.range_detector(ds.h, ds.l, ds.c, nr, onNR, 10, 100)
+    return out, piv, (rd, rd_nr)
 
 
 def prefix_test(name, cuts):
@@ -71,16 +78,22 @@ def prefix_test(name, cuts):
                     bad += 1
                     print("FAIL pivots", name, cut, m, fld)
                     break
-        # ranges resolved (break or expiry) before the cut
-        T0f, TBf = rdf[0], rdf[1]
-        T0p, TBp = rdp[0], rdp[1]
-        endf = np.where(TBf >= 0, TBf, T0f + 100)
-        kf = endf < cut
-        endp = np.where(TBp >= 0, TBp, T0p + 100)
-        kp = endp < cut
-        if not (np.array_equal(T0f[kf], T0p[kp]) and np.array_equal(TBf[kf], TBp[kp])):
-            bad += 1
-            print("FAIL ranges", name, cut)
+        # ranges resolved (break or expiry) before the cut; BW and (R10) NR7 detectors, incl. box edges
+        for det, (rf, rp) in zip(("BW", "NR7"), zip(rdf, rdp)):
+            T0f, TBf = rf[0], rf[1]
+            T0p, TBp = rp[0], rp[1]
+            endf = np.where(TBf >= 0, TBf, T0f + 100)
+            kf = endf < cut
+            endp = np.where(TBp >= 0, TBp, T0p + 100)
+            kp = endp < cut
+            same = np.array_equal(T0f[kf], T0p[kp]) and np.array_equal(TBf[kf], TBp[kp])
+            if same:
+                for j in (3, 4, 5, 6):  # TOP0, BOT0, TOPB, BOTB
+                    a, b = rf[j][kf], rp[j][kp]
+                    same = same and bool(((a == b) | (np.isnan(a) & np.isnan(b))).all())
+            if not same:
+                bad += 1
+                print("FAIL ranges", det, name, cut)
     return bad
 
 

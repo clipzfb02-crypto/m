@@ -79,8 +79,10 @@ def oos_ll(P):
                 sP_is=coef(m1, "sP"))
 
 
-def run(name, path, drop=False):
+def run(name, path, drop=False, filt=None):
     P = prep(path, drop)
+    if filt is not None:          # data-quality sensitivity (e11_c2_dq.py); applied after the split is fixed
+        P = P[filt(P)].copy()
     r = dict(name=name, drop_ymrty_1h=drop, n=len(P),
              n_by_seg=P.seg.value_counts().to_dict(),
              split_days={tf: [int(g.day.min()), int(g.day.max())] for tf, g in P.groupby("tf")})

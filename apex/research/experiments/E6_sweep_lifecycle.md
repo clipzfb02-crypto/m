@@ -11,12 +11,14 @@ Status: **COMPLETE** (2026-11-30).
   - 2026-11-30 (this run): every stage was re-verified with an independent plain-Python re-derivation (Part C, C0).
     One defect in a real-vs-placebo contrast was corrected (C11). Three exploratory checks were added (C9, C10, C11),
     and Parts B-G were written.
-  - 2026-11-30 (R10 red team): a from-scratch re-implementation and independent statistics reproduce the headline
-    numbers.
+  - 2026-11-30 and 2026-12-01 (R10 red team): a from-scratch re-implementation and independent statistics reproduce
+    the headline numbers.
     - Two code defects were fixed and the pipeline re-run: a small lookahead in the race target O, and i.i.d. CIs in
-      the UNC table.
+      the UNC table. The re-run moved some displayed T4 values by one unit in the last digit; they are updated in place.
+    - One undisclosed deviation from Part A was found and quantified: the reach baseline S pools both sides instead of
+      the pre-registered side-specific S_up (C14). It changes nothing: ≤ 0.35 pp on any edge and no decision.
     - Roll interleaving in YM / RTY 1h was found.
-    - Seven statements were corrected in place (marked "R10").
+    - Ten statements were corrected in place (marked "R10").
     - Verdict: **confirmed with corrections**; see "Red-team verification (R10)" at the end.
 - Part A below is unchanged; its SHA-256 matches `out/prereg.sha256`.
 - Results are in Part B, deviations / corrections / exploratory work in Part C, **the state-transition table in
@@ -408,15 +410,15 @@ classification close, U and O. The excess is P(CONT) − mean g. Δ is the match
 
 | TF | Subtype | split | n | P(CONT) [CI] | g | excess vs geometry [CI] | placebo excess | Δ real − placebo [CI] | p(Δ) |
 |---|---|---|---|---|---|---|---|---|---|
-| 1h | WP | IS / OOS | 8063 / 5407 | 53.7 [52.5, 55.1] / 54.8 [53.2, 56.4] | 52.8 / 53.9 | +1.0 [−0.3, +2.3] / +0.9 [−0.7, +2.4] | +0.9 / +1.1 | +1.4 [−0.9, +3.4] / +1.1 [−1.9, +4.1] | 0.23 / 0.47 |
-| 1h | SR | IS / OOS | 8053 / 5659 | 54.6 / 54.5 | 54.2 / 55.1 | +0.4 [−1.0, +1.8] / −0.5 [−2.1, +1.1] | +0.6 / +0.1 | −0.4 [−2.7, +1.9] / −2.8 [−5.5, −0.2] | 0.72 / 0.043 |
+| 1h | WP | IS / OOS | 8063 / 5407 | 53.7 [52.5, 55.1] / 54.8 [53.2, 56.4] | 52.8 / 53.9 | +1.0 [−0.2, +2.3] / +0.9 [−0.7, +2.4] | +0.9 / +1.1 | +1.4 [−0.9, +3.5] / +1.1 [−1.9, +4.1] | 0.22 / 0.47 |
+| 1h | SR | IS / OOS | 8053 / 5659 | 54.6 / 54.5 | 54.2 / 55.1 | +0.4 [−0.9, +1.8] / −0.5 [−2.2, +1.1] | +0.6 / +0.1 | −0.4 [−2.7, +1.9] / −2.7 [−5.5, −0.2] | 0.72 / 0.044 |
 | 1h | UR | IS / OOS | 6438 / 4442 | 90.9 / 91.6 | 91.0 / 91.2 | −0.0 / +0.4 | +0.4 / +0.6 | −0.1 / −0.2 | 0.84 / 0.71 |
-| 1h | LR | IS / OOS | 1571 / 1173 | 50.1 / 47.3 | 49.2 / 48.0 | +1.0 / −0.8 | +4.8 / +1.7 | −1.6 [−7.4, +4.1] / −3.9 [−10.4, +2.4] | 0.57 / 0.22 |
+| 1h | LR | IS / OOS | 1571 / 1173 | 50.1 / 47.3 | 49.2 / 48.0 | +1.0 / −0.7 | +4.8 / +1.7 | −1.6 [−7.4, +4.1] / −3.9 [−10.4, +2.4] | 0.57 / 0.22 |
 | 1h | BA | IS / OOS | 4867 / 3262 | 93.9 / 94.5 | 93.8 / 94.5 | +0.0 / −0.1 | +0.5 / +0.4 | −0.3 / −1.0 [−2.1, +0.2] | 0.58 / 0.083 |
 | 1h | FB | IS / OOS | 1760 / 1233 | 52.8 / 49.3 | 49.4 / 50.5 | +3.4 [+0.7, +6.2] / −1.2 [−4.5, +2.2] | +3.5 / +2.6 | +1.1 / −4.9 [−11.4, +1.2] | 0.66 / 0.12 |
 | 1h | AH | IS / OOS | 3103 / 2027 | 98.3 / 97.6 | 98.3 / 98.1 | +0.1 / −0.6 | −0.3 / −0.2 | +0.7 [+0.0, +1.3] / −0.5 | 0.025 / 0.28 |
-| 1h | ALL (from ts) | IS / OOS | 22556 / 15511 | 68.3 / 69.3 | 68.1 / 69.0 | +0.2 [−0.5, +1.0] / +0.3 [−0.6, +1.2] | +0.5 / +0.7 | +0.3 / −0.4 | 0.65 / 0.59 |
-| 15m | WP | IS / OOS | 2514 / 1734 | 69.7 / 71.0 | 66.9 / 67.0 | +2.8 [+0.6, +4.9] / +4.0 [+1.4, +6.8] | +2.5 / +1.3 | +0.2 [−2.5, +2.9] / +4.6 [+0.9, +8.2] | 0.90 / 0.012 |
+| 1h | ALL (from ts) | IS / OOS | 22556 / 15511 | 68.3 / 69.3 | 68.1 / 69.0 | +0.2 [−0.5, +1.0] / +0.3 [−0.5, +1.2] | +0.5 / +0.7 | +0.3 / −0.4 | 0.64 / 0.59 |
+| 15m | WP | IS / OOS | 2514 / 1734 | 69.7 / 71.0 | 66.9 / 67.0 | +2.8 [+0.6, +5.0] / +4.0 [+1.4, +6.8] | +2.5 / +1.3 | +0.2 [−2.5, +2.9] / +4.6 [+0.9, +8.2] | 0.90 / 0.012 |
 | 15m | SR | IS / OOS | 2508 / 1749 | 65.0 / 66.1 | 63.9 / 64.1 | +1.2 / +2.0 | +0.5 / +2.4 | −0.3 / −0.1 | 0.85 / 0.95 |
 | 15m | UR | IS / OOS | 2153 / 1463 | 93.7 / 95.6 | 94.2 / 94.5 | −0.6 / +1.1 | −0.3 / +1.7 | −1.0 / −0.8 | 0.20 / 0.33 |
 | 15m | LR | IS / OOS | 577 / 384 | 56.4 / 67.2 | 61.4 / 64.0 | −5.0 [−9.6, −0.3] / +3.2 | +0.3 / −0.8 | −7.4 [−13.3, −1.1] / −1.1 | 0.017 / 0.77 |
@@ -429,9 +431,13 @@ classification close, U and O. The excess is P(CONT) − mean g. Δ is the match
 | 5m | UR | IS / OOS | 5752 / 3808 | 94.2 / 94.2 | 94.6 / 94.5 | −0.3 / −0.3 | +0.2 / −0.0 | −0.4 / +0.2 | 0.32 / 0.72 |
 | 5m | LR | IS / OOS | 1545 / 1052 | 64.1 / 65.0 | 64.9 / 64.3 | −0.7 / +0.7 | −0.3 / +0.1 | −0.1 / +1.7 | 0.98 / 0.41 |
 | 5m | BA | IS / OOS | 4207 / 2756 | 96.7 / 96.9 | 96.6 / 96.9 | +0.1 / −0.0 | −0.2 / +0.3 | +0.2 / +0.1 | 0.65 / 0.81 |
-| 5m | FB | IS / OOS | 1794 / 1096 | 61.0 / 63.8 | 63.9 / 63.7 | −2.9 [−5.4, −0.1] / +0.1 | −0.3 / −0.5 | −4.1 [−7.6, −0.5] / +1.6 | 0.026 / 0.47 |
+| 5m | FB | IS / OOS | 1794 / 1096 | 61.0 / 63.8 | 63.8 / 63.7 | −2.9 [−5.4, −0.1] / +0.1 | −0.3 / −0.5 | −4.1 [−7.6, −0.5] / +1.6 | 0.026 / 0.47 |
 | 5m | AH | IS / OOS | 2413 / 1658 | 98.5 / 98.4 | 98.5 / 98.6 | +0.1 / −0.2 | −0.2 / +0.2 | +0.2 / −0.4 | 0.45 / 0.24 |
-| 5m | ALL | IS / OOS | 19480 / 12700 | 78.3 / 79.1 | 77.6 / 77.7 | +0.7 [+0.0, +1.4] / +1.4 [+0.6, +2.3] | +0.9 / +0.3 | −0.4 / +1.3 [+0.1, +2.3] | 0.40 / 0.026 |
+| 5m | ALL | IS / OOS | 19480 / 12700 | 78.3 / 79.1 | 77.6 / 77.7 | +0.7 [+0.0, +1.4] / +1.5 [+0.6, +2.3] | +0.9 / +0.3 | −0.4 / +1.3 [+0.1, +2.3] | 0.40 / 0.026 |
+
+R10: T4 shows the values after the as-of O fix (R10.2-1). Compared with the pre-fix table, 13 displayed numbers moved
+by one unit in the last digit, e.g. 1h SR OOS Δ −2.8 → −2.7 (p 0.043 → 0.044). No P(CONT), n or A.8 decision changed
+(`out/r10/diff.txt`, `out/report_tables_stdout.txt`).
 
 - **The raw rates are pure geometry.**
   - A reclaim (WP/SR/LR/FB) has P(CONT) of 47-71%: the race restarts from inside the level.
@@ -442,16 +448,17 @@ classification close, U and O. The excess is P(CONT) − mean g. Δ is the match
   - No subtype has |Δ| ≥ 2 pp with family-Holm p < 0.05 OOS and the same sign IS on any TF. **Verdict: every subtype is
     a label, not a signal.**
   - The nominal p < 0.05 cells change sign or vanish between IS and OOS:
-    - 1h SR OOS −2.8 (IS −0.4);
+    - 1h SR OOS −2.7 (IS −0.4);
     - 15m WP OOS +4.6 (IS +0.2);
     - R10 note on these two: the IS value is ≈ 0 but has the same sign, so both meet every A.8 condition except Holm
-      (family Holm 0.30 and 0.084). With placebos clustered on their own date instead of the paired real event's
+      (family Holm 0.31 and 0.084). With placebos clustered on their own date instead of the paired real event's
       date, Holm falls to 0.063 and 0.056. They still fail, but 15m WP is a near miss.
     - 15m LR IS −7.4 (OOS −1.1);
     - 5m FB IS −4.1 (OOS +1.6);
     - 1h AH IS +0.7 (OOS −0.5).
 - **WP vs SR (the behavioural test of p).** The difference in excess is +0.5 [−1.1, +2.2] / +1.4 [−0.6, +3.4] (1h IS /
-  OOS), +1.6 / +2.0 (15m), and +0.7 / +0.2 (5m). All p ≥ 0.16. **p is a cosmetic boundary**: wick probes and sweeps
+  OOS), +1.6 / +2.0 (15m), and +0.7 / +0.2 (5m). All p ≥ 0.15 (smallest 0.157, 1h OOS; R10 corrected "≥ 0.16").
+**p is a cosmetic boundary**: wick probes and sweeps
   with reclaim behave alike.
 - **A small continuation lean exists, but it is not a level property.**
   - The excess vs geometry of all sweeps from ts is positive (1h +0.2 / +0.3, 15m +1.8 / +2.1, 5m +0.7 / +1.4). This
@@ -596,6 +603,15 @@ The data are the 1-minute paths inside the chart bar that first trades through t
 | 5m | real (all) | 32784 | 49.1 | 49.4 / 49.4 / 47.3 | 69.7 / 56.6 / 42.2 / 30.4 / 26.2 |
 | 5m | real (matched) vs placebo | 22076 / 63141 | 48.8 vs 46.5 | 49.1 / 49.2 / 47.2 vs 46.3 / 47.0 / 46.0 | 69.9 / 57.1 / 42.5 / 30.1 / 25.1 vs 58.9 / 53.0 / 40.9 / 30.0 / 25.0 |
 
+- **R10: CIs for T6.** 31-42% of real events share their sweep bar with another pool, so their outcomes are identical,
+  and i.i.d. Wilson CIs are too narrow. `unc.py` now also writes day-block bootstrap CIs (`ci_block` in
+  `out/unc_<tf>.json`, same scheme as B.2). Real (all), 1h / 15m / 5m:
+  - P(close back inside): 50.6 [49.2, 52.1] / 49.5 [48.4, 50.6] / 49.1 [48.3, 49.7];
+  - breach-minute penetration < 0.1 ATR: 53.8 [52.2, 55.5] / 59.5 [58.0, 61.0] / 69.7 [68.6, 70.9];
+  - breach-minute penetration ≥ 1 ATR: 35.6 [26.6, 44.5] / 33.4 [26.5, 40.9] / 26.2 [23.4, 29.0];
+  - breach in the last third: 49.3 [46.8, 51.9] / 48.6 [46.8, 50.5] / 47.3 [45.9, 48.7].
+
+  The block CIs are up to 1.9× as wide as Wilson (15m, ≥ 1 ATR). No point estimate and no conclusion changes.
 - **An unconfirmed sweep is a coin flip whose odds do not improve as the bar ages.** IS vs OOS by third: 1h 48.5 / 51.2
   / 49.5 vs 53.6 / 49.7 / 49.2; 5m 49.0 / 49.5 / 47.9 vs 49.9 / 49.1 / 46.8.
 - The only live predictor is how far the breach has gone. In the breach minute, the median first-bar penetration is 4×
@@ -608,6 +624,8 @@ The data are the 1-minute paths inside the chart bar that first trades through t
 
 The sample is live levels every 5 bars at 0-6 ATR (ATR at the decision close). Reach means a strict trade-through within
 H bars; the curves are isotonic fits. S is the distance-matched random-level curve from all bars of the same split.
+(R10: S pools up and down excursions, whereas Part A pre-registered a side-specific S. The side-specific S moves no
+edge by more than 0.35 pp; see C14.)
 
 **T7 · d50 and d80 (ATR), IS [CI] and OOS**
 
@@ -657,7 +675,8 @@ Scaling d50 = c·H^β, with β [CI]:
 
 ### B.6 Expiry (A.4-6)
 
-**(a) Reach edge by age.** Hit within 20 bars minus S(d), for pools 0.25-4 ATR, by age since availability.
+**(a) Reach edge by age.** Hit within 20 bars minus S(d), for pools 0.25-4 ATR, by age since availability. (R10: the
+pre-registered side-specific S gives the same edges within 0.3 pp and the same decisions; C14.)
 
 | TF | age (trading days) | IS edge vs S [CI] | IS vs hour-matched S (EXPLORATORY) | OOS edge vs S [CI] | OOS vs hour-matched |
 |---|---|---|---|---|---|
@@ -968,6 +987,21 @@ bootstrap (500 reps). Results are in B.6.
   - matched-only failure hazard.
 - Nothing exploratory enters the A.8 pass/fail decisions.
 
+**C14 · Deviation found by R10: the reach baseline S pools both sides** (`build.py`; check in `r10_sideS.py`,
+`out/r10/sideS.txt`, `out/r10/sideS.json`).
+- Part A (A.2) pre-registers a side-specific baseline: `S_up(d, H)` for BSL, mirrored (down excursions) for SSL.
+- `build.py` concatenates the up and down excursions of every bar into one side-symmetric S. The code comment says so,
+  but the report did not.
+- With drift (BTC 2016-2025, the 2025-26 index rally), the up and down curves differ. Also, the BSL share of sampled
+  live levels varies with age: 48-61% by age bucket, and 70% for 15m OOS ≥ 10 days. So the pooled S could bias the
+  expiry and approach edges.
+- R10 recomputed both with the pre-registered side-specific S, and with a side × ET-hour version of the C8 control:
+  - **Expiry (a).** Every age-bucket edge moves by ≤ 0.28 pp. The A.4-6 decisions are unchanged: 1h none, 15m 1 day,
+    5m none with S; none on any TF with the side × hour baseline.
+  - **Approach band.** Every level-minus-S distance-band edge moves by ≤ 0.33 pp.
+  - d50 / d80 of the level curve do not depend on S.
+- Conclusion: an undisclosed but immaterial deviation. The reported pooled-S numbers in B.5, B.6 and Part D are kept, and every conclusion drawn from them holds under the pre-registered side-specific S.
+
 ## Part D · Liquidity lifecycle state-transition table (deliverable)
 
 **Scope.** These rules apply to point liquidity levels (swing highs/lows, session, prior-day / prior-week extremes)
@@ -1005,7 +1039,7 @@ UNC flag.
 | 4 | Active [Active] | Live from `avail + 1`. | d ≤ d_app → 5; `high > P` → 6/7; d > 15 (chart swings) or a data hole → 13; budget / age cap → 14 | — |
 | 5 | Approaching [Approaching] | d ≤ d_app(H) = 0.33·H^0.57 (≈ 1.22 ATR at H = 10), i.e. P(reach within H) ≥ ½ on the random-level surface. Preferred: read P_reach(H) from the live first-passage surface (E4) and enter at ≥ 0.5. Optional sub-flag "imminent": d ≤ d80(H = 3) ≈ 0.18 ATR. | d > d_app → 4 (no hysteresis calibrated); touch → 6; trade-through → 7 | Reach rate equals the random-level rate within ±2 pp beyond 1 ATR; −2 to −5 pp under 1 ATR at H ≤ 5 |
 | 6 | Touched | `high ≥ P − 1 tick` and `high ≤ P` (equal high, no trade-through). Display / reason code only. | Trade-through → 7; d > d_app → 4 | Not measured by E6 (definition only) |
-| 7a | Swept, unconfirmed (UNC) | **Intrabar, display only:** the live bar has `high > P`. Never used in scoring or alerts (it repaints by design). | The bar closes → 7b / 8 / 9 | P(close back inside) = 50.6 / 49.5 / 49.1%, independent of when in the bar the breach came. Breach-minute penetration < 0.1 A: 53.8 [52.4, 55.3] / 59.5 [58.0, 61.0] / 69.7 [68.6, 70.8]%; ≥ 1 A: 35.6 [28.0, 43.9] / 33.4 [29.7, 37.3] / 26.2 [24.5, 27.9]% |
+| 7a | Swept, unconfirmed (UNC) | **Intrabar, display only:** the live bar has `high > P`. Never used in scoring or alerts (it repaints by design). | The bar closes → 7b / 8 / 9 | P(close back inside) = 50.6 / 49.5 / 49.1%, independent of when in the bar the breach came. Breach-minute penetration < 0.1 A: 53.8 [52.2, 55.5] / 59.5 [58.0, 61.0] / 69.7 [68.6, 70.9]%; ≥ 1 A: 35.6 [26.6, 44.5] / 33.4 [26.5, 40.9] / 26.2 [23.4, 29.0]% (R10: day-block CIs; the earlier Wilson CIs were too narrow) |
 | 7b | Swept [Swept] | Bar ts closed beyond (`close[ts] > P`), after `high[ts] > P`. Flag GAP if `open[ts] > P` (1.1-1.3%; excluded from all E6 statistics). Record pen = max(high − P)/A. | Close ≤ P at k = 1 or 2 → 9; closes > P at k = 0, 1, 2 → 10 | 47.9 / 49.8 / 50.4% of all first trade-throughs close beyond on ts (R10: 15m was 49.9; exact 49.84%) |
 | 8 | Rejected [Rejected] | Same-bar close back inside: `close[ts] ≤ P`. Label WP if pen < p, else SR. | Terminal for this pool (it was traded through); it may be reborn only as a new level from a new pivot | 50.9 / 48.9 / 48.5% of all first trade-throughs. Real minus placebo: +0.5 / +2.2 / +3.1 pp IS, +1.5 / +1.1 / +1.2 OOS |
 | 9 | Reclaimed [Reclaimed] | First close ≤ P at k = 1 or 2 (within N = 3 closes), or the failed-breakout path from 10 (label FB). WP / SR by max penetration up to the reclaim bar. | Terminal for this pool | k = 1: 13.9 / 14.6 / 14.7%; k = 2: 5.7 / 5.9 / 6.3% of all first trade-throughs. FB: 12.9 / 14.8 / 15.1% |
@@ -1081,6 +1115,7 @@ UNC flag.
   - `r10_stats.py`: T4, A.8, Holm/BH, block, clustering and island sensitivity;
   - `r10_stats2.py [frames_dir]`: positive level effects under different dependence models;
   - `r10_diff.py`: outputs before (`out/pre_r10/`) vs after the R10 code fixes.
+  - `r10_sideS.py [tf ...]`: reach baseline S pooled vs side-specific vs side × hour; own d50 / d80 / β (C14).
 
 ## Part G · Limitations and caveats
 
@@ -1101,6 +1136,8 @@ UNC flag.
     69.7 vs 58.9%) conditions on the final-bar penetration and should not be read as a level effect.
 - **The S(d) baseline is unconditional.** A live level is untouched by construction (the current bar's high is ≤ P),
   and S does not impose that. This probably explains part of the −2 to −5 pp reach edge under 1 ATR (B.5).
+- **The S(d) baseline pools both sides** (C14), whereas Part A pre-registered a side-specific S_up. R10 checked that the
+  side-specific version changes no edge by more than 0.35 pp and no decision.
 - **Race definition.**
   - U = P ± X·A against the nearest live opposite level O (fallback P ∓ 3A), within 60 bars.
   - Other targets (e.g. structural BOS / CHoCH, displacement) were not tested here. E7 covers structure.

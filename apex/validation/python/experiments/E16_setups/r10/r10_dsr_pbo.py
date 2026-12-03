@@ -46,5 +46,7 @@ for mode in ("dev", "test"):
               f"{max(dsr(i, V, N) for i in prim):.4f} | best primary {keys[ip][0]} SR {sr[ip]:.3f} PSR(0) "
               f"{AS.probabilistic_sharpe_ratio(sr[ip], T, stats.skew(M[:, ip]), stats.kurtosis(M[:, ip], fisher=False)):.3f} "
               f"DSR(N=20, null V=1/(T-1)) {dsr(ip, 1.0 / (T - 1), 20):.3f} | best variant {keys[jb][0]}|{keys[jb][1]} "
-              f"SR {sr[jb]:.3f} DSR {dsr(jb, V, N):.3f} DSR(null V) {dsr(jb, 1.0 / (T - 1), N):.3f} | "
+              f"SR {sr[jb]:.3f} PSR(0) "
+              f"{AS.probabilistic_sharpe_ratio(sr[jb], T, stats.skew(M[:, jb]), stats.kurtosis(M[:, jb], fisher=False)):.3f} "
+              f"DSR {dsr(jb, V, N):.3f} DSR(null V) {dsr(jb, 1.0 / (T - 1), N):.3f} | "
               f"PBO apexstats (drops the FIRST T mod 16 days) {pbo:.3f} | effective trials {neff:.0f}", flush=True)

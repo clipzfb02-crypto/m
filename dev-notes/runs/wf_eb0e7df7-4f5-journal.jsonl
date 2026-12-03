@@ -20,3 +20,6 @@
 {"type":"started","key":"v2:48e6c30acb38e4a538ea988f8575ba60cf89ce477a31207b8abad94eafa0663b","agentId":"a44f2fefb056c8280","label":"verify:E15_ml_models","phase":"Verify"}
 {"type":"started","key":"v2:648134ce5e77f102d7011444acf1170fd9f2e1a4dc0eae570cdf4c7a41ac0fc7","agentId":"a4f0baec3c88c8de2","label":"verify:E16_setups","phase":"Verify"}
 {"type":"started","key":"v2:9424105a8086fc8b80fc3a5b31a4457c37a7666ef668bae4d2e2437fdcbd3f7e","agentId":"ae9862fb95622b35e","label":"verify:E17_horizons_targets","phase":"Verify"}
+{"type":"started","key":"v2:48e6c30acb38e4a538ea988f8575ba60cf89ce477a31207b8abad94eafa0663b","agentId":"a627031e0e5f11982","label":"verify:E15_ml_models","phase":"Verify"}
+{"type":"started","key":"v2:648134ce5e77f102d7011444acf1170fd9f2e1a4dc0eae570cdf4c7a41ac0fc7","agentId":"a5726177253b1bb49","label":"verify:E16_setups","phase":"Verify"}
+{"type":"started","key":"v2:9424105a8086fc8b80fc3a5b31a4457c37a7666ef668bae4d2e2437fdcbd3f7e","agentId":"a09ebae14c2b5667d","label":"verify:E17_horizons_targets","phase":"Verify"}

@@ -54,13 +54,17 @@ function enc(v) {
 function extract(ctx, { drawings = true } = {}) {
   const times = Array.from(ctx.marketData, r => r.openTime);
   const idx = new Map(times.map((t, i) => [t, i]));
-  const plots = {};
+  const plots = {}, offsets = {};
   for (const [title, p] of Object.entries(ctx.plots || {})) {
     if (title.startsWith('__')) continue;
     const arr = new Array(times.length).fill(null);
     for (const d of (p.data || [])) {
       const i = idx.get(d.time);
       if (i !== undefined) arr[i] = enc(d.value);
+      // PineTS keeps a plot's `offset=` as a display option only (the value stays on the bar that computed it);
+      // TradingView displays it at bar + offset. Recorded so check_stress.py can flag back-dated signal plots.
+      const off = Number(d.options?.offset) || 0;
+      if (off) offsets[title] = off;
     }
     plots[title] = arr;
   }
@@ -83,7 +87,7 @@ function extract(ctx, { drawings = true } = {}) {
     const tl = tp?.data?.length ? tp.data[tp.data.length - 1].value : [];
     dr.tables = (Array.isArray(tl) ? tl : []).filter(o => o && !o._deleted).length;
   }
-  return { times, plots, alerts, drawings: dr, warnings: H.summarizeWarnings(ctx) };
+  return { times, plots, offsets, alerts, drawings: dr, warnings: H.summarizeWarnings(ctx) };
 }
 
 function symbolInfoOf(sc) {

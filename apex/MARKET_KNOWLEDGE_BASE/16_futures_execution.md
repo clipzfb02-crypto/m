@@ -75,6 +75,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
   | IOC / FOK | No resting | Fill size | Not modellable (size and depth) |
   | GTC / GTD | Persistence | — | Ledger expiry H bars (vertical barrier) |
   | OCO / bracket | One exit cancels the other | Sequencing inside a bar | Intrabar path rule decides which leg first |
+  | Conditional (OTO, contingent on another fill or on a price/time condition) **[R10]** | The child order exists only after its condition is met | Execution of the child; broker-side vs exchange-side handling differs | The child is created at the earliest bar on which the condition is confirmed and fills under its own row's rule from the next price; a child that would trigger inside the parent's fill bar is decided by the intrabar path rule and flagged "same-bar" (the path is inferred, not seen) |
   | Trailing stop | Stop follows the extreme | Path detail | Not graded on bars (path artefact) |
 
 - **Market mechanism:** A resting order supplies liquidity and waits in a queue; a marketable order takes liquidity and pays the spread. On a central limit order book (CME Globex) resting orders at a price are filled by the product's matching algorithm. For the E-mini S&P 500 and most liquid outright futures it is pure price-time priority (FIFO); short-term interest-rate products such as SOFR futures use allocation (pro-rata) steps, where FIFO is applied only to remainders [search-summary: Databento "CME matching algorithms explained"; CME client-site wiki "CME Globex Matching Algorithms"]. Stops are dormant until triggered, then compete as market orders, often in a cascade [study: orderflow_micro §1.3, Osler 2005]. Exchanges add protections (e.g., CME Globex applies protection ranges to market and stop orders) [unverified in this session].
@@ -218,6 +219,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
   - Flag `holdThroughBreak` when an open plan's horizon crosses a known break: next daily halt (futures 17:00 ET), Friday close (futures/FX), RTH close (stocks/RTH-only charts). The flag shows the measured per-chart P(through) at the plan's stop distance.
   - Per-chart learning: keep the last 100 gap-bar sizes in ATR units **per break class** (daily halt, weekend, RTH overnight); P(through) is their empirical exceedance at k. **[R10]** One pooled buffer would mix halt gaps (median 0.07 ATR1h) with weekend gaps (median 0.24-1.1) and understate weekend risk.
   - **[R10] Sample sufficiency.** A 5m chart with 20,000 bars holds about 70 trading days, so about 14 weekends; a 1m chart holds 2-3 weekends. Per-chart weekend exceedance is therefore unusable on intraday charts. Until a class has ≥ 30 gaps, use E12's conservative defaults (E12 C5: daily halt P_thr 2%, excess 1R; weekend 15%, 1.5R; RTH-only overnight 33%, 1R) and label them "prior".
+  - **[R10] The prior depends on the stop size.** E12 C5's defaults are for 1h-type structural stops. For 5m-type structural stops E12 measured much higher rates: daily halt 3-6%, weekend 18-41%, with a weekend median excess of 2.3-4.1R (E12 C5 table, T4b). A 5m plan held over a weekend therefore carries about 0.4-1.7R of expected extra loss, not the 0.22R of the 1h default (`r10b_math.py` B6). The prior should be read at the plan's stop distance `k = S/A1h` (a lookup by k, interpolated between the two E12 columns), not as one number per break class.
   - Knowable: the break schedule is known in advance from the session; gap sizes are known at each reopen.
 - **Required data:** bar times; gap flag (doc 01); the 1-hour ATR14 (A1h).
 - **Pine v6 availability:** `time`, session functions; arrays for the last 100 gaps per class. Feasible. **[R10]** On charts below 1H, A1h needs one `request.security(syminfo.tickerid, "60", ...)` call (from the 40/64 budget) or an in-script aggregation of chart bars into hourly true ranges; the draft did not cost this.
@@ -324,7 +326,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 - **Market mechanism:** not a market mechanism; a measurement contract.
 - **Mathematical implementation:**
   - Forecast mode: `process_orders_on_close = true` (entry at the signal close), `slippage = 0`, `commission_value = 0`, targets for liquidity levels at `edge + side·mintick` (trade-through) or `backtest_fill_limits_assumption = 1`.
-  - Trade mode: `process_orders_on_close = false` (next open), `slippage` = the integer part of BASE (half-spread + slippage) per side, `commission_type = strategy.commission.cash_per_contract`, `commission_value` = BASE commission per side plus the fractional tick remainder in cash (see the slippage feature; **[R10]** `slippage` is const int), `backtest_fill_limits_assumption = 1`. The limit fills of `backtest_fill_limits_assumption` pay no spread or slippage, which matches the LOW scenario for limit entries.
+  - Trade mode: `process_orders_on_close = false` (next open), `slippage` = the integer part of BASE (half-spread + slippage) per side, `commission_type = strategy.commission.cash_per_contract`, `commission_value` = BASE commission per side plus the fractional tick remainder in cash (see the slippage feature; **[R10]** `slippage` is const int), `backtest_fill_limits_assumption = 1`. The limit fills of `backtest_fill_limits_assumption` pay no spread or slippage, which matches the LOW scenario for limit entries. **[R10]** Caveat: commission applies to every fill, so the fractional-tick remainder carried as cash commission is also charged on limit fills (at most 0.25 tick per side for the BASE presets). Report it, or run limit-entry setups with a separate commission value.
   - Time stop: `strategy.close(id, immediately = true)` at bar0 + H.
   - Report every R statistic as gross or net with the scenario label.
 - **Required data:** none beyond the chart.
@@ -388,13 +390,13 @@ Line numbers refer to `brief/baseline_v2.pine` (frozen copy). The v2 accuracy le
 | v2 rule (lines) | Matches this document? | APEX action |
 |---|---|---|
 | Entry reference = signal close: `entry = close`, risk = `math.abs(close - inv)` (1429-1430) | Yes, for **forecast** grading | Keep as the forecast reference; add a **trade** reference at `O_{t+1}` and label which one a statistic uses |
-| Liquidity targets need a strict trade-through (`high > edge`), arrays a touch (`high >= edge`) (1435) | Yes (trade-through for resting liquidity) | Keep. Price levels are on the tick grid, so `high > edge` means at least one tick through |
+| Liquidity targets need a strict trade-through (`high > edge`), arrays a touch (`high >= edge`) (1435) | Yes (trade-through for resting liquidity) | Keep. Price levels are on the tick grid, so `high > edge` means at least one tick through. **[R10]** That holds only when `edge` is a raw bar price. A derived edge (a cluster mean of equal highs, a midpoint, an ATR offset) can sit between ticks, and then an exact touch of the higher price passes `high > edge`. APEX should round derived edges with `math.round_to_mintick` and test `high > edge + 0.5·tick`, which is one tick through for on-grid prices and robust to binary rounding |
 | Stop hit on a touch (`low <= inv`) (1436) | Yes (conservative for the trader) | Keep |
 | Shortest-path intrabar rule: bull bar O-L-H-C, bear bar O-H-L-C; a gap beyond a barrier settles at the open (1438-1441, 1444-1450) | Yes (the Brownian optimum [study: trade_mgmt]) | Keep |
 | Gap through the stop booked at the open: `stopR = side·(open − entry)/risk` (1451-1452) | Yes (gap risk) | Keep; route these trials to the gap-risk statistics |
 | Ordinary stop exit booked at exactly −1R; target at `rr0`; time exit at the close (1457-1458) | Partly. No slippage on stops, no spread, no commission | Add the cost model (doc 17): `R_net = (side·(exit − entry) − c)/(risk + c)`; report gross and net |
 | No limit-entry ledger | — | Optional zone-plan ledger (`d/(d+e)`) with the conservative fill rule |
-| Alerts once per bar close (2080-2088) | Partly. **[R10]** The new-target, iFVG and draw-flip alerts use `alert.freq_once_per_bar_close` (2081, 2083, 2088), but the target-swept alert uses `alert.freq_once_per_bar` (2084-2085). It fires intrabar on a touch of the unconfirmed realtime bar (`liveSweep`, 1504), and the `alertcondition` at 2092 is also unconfirmed | Keep the bar-close alerts. Label the swept alert "live / provisional" or move it to bar close, so that no confirmed-signal alert fires intrabar (spec 19.1) |
+| Alerts once per bar close (2080-2088) | Partly. **[R10]** The new-target, iFVG and draw-flip alerts use `alert.freq_once_per_bar_close` (2081, 2083, 2088), but the target-swept alert uses `alert.freq_once_per_bar` (2084-2085). It fires intrabar on a touch of the unconfirmed realtime bar (`liveSweep`, 1504), and the `alertcondition` at 2092 is also unconfirmed (for `alertcondition` the user picks the frequency in the alert dialog, so it fires intrabar unless they choose "Once Per Bar Close") | Keep the bar-close alerts. Label the swept alert "live / provisional" or move it to bar close, so that no confirmed-signal alert fires intrabar (spec 19.1) |
 
 ---
 
@@ -467,3 +469,75 @@ Line numbers refer to `brief/baseline_v2.pine` (frozen copy). The v2 accuracy le
 **Frozen baseline:** `brief/baseline_v2.pine` lines 375-395, 1425-1459, 2080-2087 (ledger and alerts), read in this session. **[R10]** re-read 1433-1458, 1504 and 2080-2092; every cited line matches, apart from the alert-frequency correction in §6.1.
 
 **Unverified (not opened):** Roll (1984), Corwin & Schultz (2012), Abdi & Ranaldo (2017) bibliographic details; CME Globex order protection ranges and velocity logic; broker FX stop-trigger conventions.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team and QA. I did not write this document. Pass started 2026-11-30; completed 2026-12-01. Corrections were made in place and are marked **[R10]**. Scripts and outputs are in `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_mech_tools/` (see doc 01's review for the file list).
+
+**Verdict: pass with fixes.** The execution contract is correct and well grounded:
+- next-open trade reference;
+- conservative 1-tick trade-through for limits;
+- the shortest-path intrabar rule;
+- gap-through stops booked at the open;
+- costs kept as labelled assumptions.
+
+The fixes were:
+- two formula errors (an unfinished event-fill formula, and a stop-band unit error);
+- one platform error (`slippage` is an integer);
+- a pooled gap buffer that mixed break classes;
+- gap priors that ignored stop size;
+- an alert in the frozen v2 that fires intrabar despite the "once per bar close" claim;
+- missing E12 results.
+
+### What was checked
+- **Format.** All 14 feature entries carry all 13 fields in order.
+- **APEX ∞ coverage.** §3.2 order types were complete except "conditional orders" (added). §20.3 trade execution is complete: spread, commission, slippage, stop execution, limit non-fill, impact, latency, gap risk and contract size.
+- **Pine docs:**
+  - strategies.md:198-207 (emulator path, gaps), 1812-1817 (`process_orders_on_close`), 2005-2012 (slippage outside the bar; the limit-execution input);
+  - strategy.md:338 (signature), 353 (`backtest_fill_limits_assumption`), 358 (`slippage` const int), 460-470 (`strategy.close(..., immediately)`);
+  - faq/alerts.md:201 (more than 15 alerts in 3 minutes halts alerts).
+  - All match.
+- **Frozen v2:** ledger 1425-1459, `liveSweep` 1504, alerts 2078-2092. The fill rules match §6.1; the alert-frequency claim did not (fixed).
+- **Studies:**
+  - trade_mgmt: 0.881-0.887 vs 0.806-0.807; 64%/70%; T4-A fill 0.696 vs 0.735 and 0.752 vs 0.774; +0.016R at 3.2 SE;
+  - orderflow_micro: 41.0% pooled, BTC 46-57%; q80 ≈ 2.2·q50 (0.39-0.82 ATR); REJECT q50 0.16-0.36 ATR;
+  - x1_tv_validation T4 and race numbers.
+  - All match.
+- **Author's tests:** T3 (`out_t3.txt`: release-minute ranges 308/713/799, 112/338, FOMC 252/159/84/22) matches. T5 re-run is byte-identical.
+- **E12 numbers** (B0, T4b, T4d, C5) match `E12_tradeability.md`.
+- **Worked examples recomputed:**
+  - Limit race with d = 3, e = 1, r = 2: P(fill) 0.75, P(win | fill) 0.20 = 1/(1 + RR_zone) (M3).
+  - Gap excess in R: stop 1 ATR and gap 1.5 ATR give 0.5R; stop 0.5 ATR gives 2.0R (M4).
+  - Twin slippage per side: ES/YM/CL 1.0, RTY 1.125, NQ/GC 1.25 ticks.
+  - Sample sufficiency: 20,000 5m bars = 72.5 days ≈ 14 weekends (B6).
+
+### Changes made (in place)
+1. **Market impact.** "Negligible for 1-10 lots" is now labelled an assumption (no data).
+2. **Event-fill formula.** The draft's `ε_s = min(R_bar/2, …)` was unfinished. It is now `min(S + R_bar/2, high)` (central) and `high` (worst) for buy stops, mirrored for sells. The cap stops a central case from filling beyond the bar.
+3. **Strategy-twin slippage.** `slippage` is `const int`, so the BASE 0.5 tick cannot be entered. The tester fills at trade prices, so the half-spread must be added too. The integer part goes in `slippage` and the remainder in cash commission; trade-mode settings updated.
+4. **Gap-risk learning per break class** (halt, weekend, RTH overnight). The pooled buffer mixed halt gaps (median 0.07 ATR1h) with weekend gaps.
+5. **Sample sufficiency.** Per-chart weekend exceedance is unusable on intraday charts (about 14 weekends in 20,000 5m bars). E12 C5 priors are used until a class has ≥ 30 gaps.
+6. **The 1-hour ATR needs a request,** or in-script aggregation, on charts below 1H; it is now costed.
+7. **E12 (COMPLETE) results added.**
+   - Weekend gap-through of structural 1h stops: 13-16% on the E-minis in 2025-26 (NQ 2023-25: 3.7%), overshoot 0.9-1.6R.
+   - FOMC and first-Friday 5m stops are hit within 30 minutes on 69% and 68% of days (controls 28% and 45%), with a breach-bar overshoot of 1.3-1.6R.
+8. **Stop-band unit error.** The draft added an ATR-unit quantile to a price; it is now `P + q80·ATR + max(1, ε_s)·tick`, with the prior q80 ≈ 0.55 ATR.
+9. **v2 alerts.** §6.1 said "alerts once per bar close". The target-swept alert uses `alert.freq_once_per_bar` (2084-2085) on the unconfirmed `liveSweep` (1504), so it fires intrabar. For its `alertcondition` (2092), the user's dialog setting decides. Recommendation: label it provisional or move it to bar close.
+10. **Gap prior depends on stop size.** E12 C5's defaults are for 1h-type stops. For 5m-type stops E12 measured 3-6% (halt) and 18-41% (weekend), with a weekend excess of 2.3-4.1R, i.e. 0.4-1.7R of expected extra loss against 0.22R. The prior is now read at k = S/A1h.
+11. **Trade-through on derived edges.** `high > edge` is one tick through only for on-grid edges. Cluster means, midpoints and ATR offsets must be rounded with `math.round_to_mintick` and tested as `high > edge + 0.5·tick`.
+12. **Twin caveat.** The cash-commission remainder is also charged on limit fills (at most 0.25 tick per side for BASE).
+13. **Conditional (OTO/contingent) orders** added to the order-type table (APEX ∞ §3.2).
+14. **Wording.** "Tradeability metric" → "tradeability gate (CRR)", because TQ was withdrawn in doc 17. E12 is now cited as COMPLETE.
+
+### Residual concerns
+- **No data behind slippage.** No quote, depth or fill data exists, so every slippage and spread number is an assumption; R4A-X12 cannot be run locally.
+- **Event-fill convention.** The central case `R_bar/2` is a convention. E12's measured overshoot (1.3-1.6R on the breach bar, NQ 5m) is the better calibration target for Phase 6.
+- **Gap priors depend on the period.** They are 13-16% in 2025-26 against 3.7% on NQ in 2023-25, so a fixed prior can be stale. Label it with its period.
+- **Weak sources:**
+  - Matching algorithms (FIFO for the E-mini S&P 500; pro-rata for SOFR) are search-summary grade.
+  - Globex protection ranges are unverified.
+  - The bibliographic details for Roll, Corwin-Schultz and Abdi-Ranaldo are unverified (the formulas are the standard forms).
+- **The exact-touch law** (2.1/G) is from one 2026 quarter.
+- **Bar Magnifier coverage** limits are quoted via a study, not opened.

@@ -102,16 +102,16 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
   | RTY | 0.10 / $5.00 | 2.88 | 1.25 | 0.5 | **3.40** | 1.15 | 6.65 | E12 A3 |
   | GC | 0.10 / $10.00 | 3.15 | 1.5 | 0.5 | **3.13** | 0.63 | 6.63 | E12 A3 |
   | CL | 0.01 / $10.00 | 3.00 | 1.0 | 0.5 | **2.60** | 0.60 | 5.60 | E12 A3 |
-  | MYM / M2K | $0.50 tick | 0.91 | 1.0 / 1.25 | 0.5 | **5.64 / 5.89** | 3.64 | 8.64 / 9.14 | extension; MYM TV search-summary, M2K TV unverified |
-  | MGC / MCL | $1.00 tick | 0.91 | 1.5 / 1.0 | 0.5 | **4.32 / 3.82** | 1.82 | 7.82 / 6.82 | extension; TV search-summary |
-  | 6E | 0.00005 / $6.25 | 2.88 | 1.0 | 0.5 | **2.92** | 0.92 | 5.92 | extension |
+  | MYM / M2K | $0.50 tick | 0.91 | 1.0 / 1.25 | 0.5 | **5.64 / 5.89** | 3.64 | 8.64 / 9.14 | extension; TV verified-web (**[R10]**, CME pages opened 2026-12-01) |
+  | MGC / MCL | $1.00 tick | 0.91 | 1.5 / 1.0 | 0.5 | **4.32 / 3.82** | 1.82 | 7.82 / 6.82 | extension; TV verified-web (**[R10]**, 2026-12-01) |
+  | 6E | 0.00005 / $6.25 | 2.88 | 1.0 | 0.5 | **2.92** | 0.92 | 5.92 | extension; TV verified-web (**[R10]**, 2026-12-01) |
   | Crypto perp (major pair) | % | 5 bp taker | 0.5 bp | 1 bp | **12.5 bp** | 4 bp (maker) | 17.0 bp | E12 A3 BASE; STRESS by the E12 rule (spread × 2, 3 bp slip per side); fee level unverified |
   | Crypto spot (major pair) | % | 10 bp taker | 0.5 bp | 1 bp | **22.5 bp** | 20 bp (if maker = taker) | 27.0 bp | extension; fee level unverified |
   | Spot FX major (EURUSD) | pip | incl. | — | — | **1.0 pip** | 0.5 | 2.0 | assumption [unverified] |
   | US large-cap stock / major ETF | bp | 0 | ≈1 cent | ≈0.5 cent | **≈2-5 bp** | 1 bp | 10 bp | assumption [unverified] |
   | Small/illiquid stock | bp | 0 | many cents | — | **≥ 20 bp** | — | ≥ 50 bp | assumption [unverified] |
 
-  Money per contract (BASE): ES 2.46 ticks × $12.50 = $30.75 per round trip (spread $12.50 + slippage $12.50 + commission $5.76); MES 3.46 × $1.25 = $4.33; NQ 3.65 × $5 = $18.25; MNQ 6.14 × $0.50 = $3.07.
+  Money per contract (BASE): ES 2.4608 ticks × $12.50 = $30.76 per round trip (spread $12.50 + slippage $12.50 + commission $5.76); MES 3.456 × $1.25 = $4.32; NQ 3.652 × $5 = $18.26; MNQ 6.14 × $0.50 = $3.07. **[R10]** The draft printed $30.75, $4.33 and $18.25 by multiplying the rounded tick totals; its own components sum to $30.76, $4.32 and $18.26 (`r10b_math.py` B1).
   - Arithmetic check of every row: `RT = spread + 2·slip + 2·comm/TV`; LOW = `2·comm/TV`; STRESS = `2·spread + 2·1.5 + 2·comm/TV` (crypto: `2·fee + 2·spread + 2·3 bp`). All rows recomputed on 2026-11-29.
   - External cross-check: the MNQ falsification study used a 2-point round-trip friction (8 ticks) [study: skeptic §1.31, C21]. That sits between BASE (6.14) and STRESS (9.64), so the BASE preset is not lenient by that benchmark.
   - Session multiplier (assumption): spread and slippage × 1.5 in thin windows (16:00-18:00 ET on CME; 16:55-17:15 NY on spot FX/metals; weekends on crypto), as in the session-liquidity feature and E12 C3. **[R10]** The draft said "spread × 1.5" here but applied the multiplier to slippage as well in the formula below. Event multiplier: see the event-window feature.
@@ -217,7 +217,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 ### Reward-to-risk and breakeven, net of costs
 - **Classification:** E; strong (arithmetic). Interpretation: A; moderate.
 - **Definition:** Gross `RR = D/S`; net `RR_net = (D − c)/(S + c)`; breakeven win rate `BE = 1/(1 + RR)`; net breakeven `BE_net = (1 + c_R)/(1 + RR)`.
-- **Market mechanism:** A higher R:R is not a better trade by itself: under a martingale the probability of reaching the target first falls exactly as R:R rises (`P = S/(S + D) = BE`), so the expectancy is zero before costs and `−c_R` after costs [study: trade_mgmt §1.2-§1.4]. Among races decided within H, the nearer barrier is favoured: decided races sat 2.1 pp (5m) / 1.9 pp (1h) below BE [study: trade_mgmt B1].
+- **Market mechanism:** A higher R:R is not a better trade by itself: under a martingale the probability of reaching the target first falls exactly as R:R rises (`P = S/(S + D) = BE`), so the expectancy is zero before costs and `−c/(S + c) = −c_R/(1 + c_R)` after costs in the R_net convention (≈ `−c_R` when c_R is small; **[R10]** the draft wrote `−c_R`, which overstates the drag by 5% at CRR 0.05 and 9% at 0.10, `r10b_math.py` B3) [study: trade_mgmt §1.2-§1.4]. Among races decided within H, the nearer barrier is favoured: decided races sat 2.1 pp (5m) / 1.9 pp (1h) below BE [study: trade_mgmt B1].
 - **Mathematical implementation:** as defined; displayed as `R:R 2.4 (net 2.1) · BE 29% (net 32%)`. **[R10]** Recomputed: net 2.1 at gross 2.4 implies c_R = 0.097, so BE_net = 1.097/3.4 = 32.3% (= 1/(1 + RR_net)); the draft printed 31%. The driftless conditional race probability (doc 13/QPOT-02) is shown beside BE, labelled as a geometric benchmark, never a model "EV" formula. It may not carry a "%" probability label unless doc 13's calibration gate passes: E15 found the raw driftless PoT over-confident (calibration slope 0.51-0.73) [HANDOFF, E15] **[R10]**. Knowable at the confirming bar.
 - **Required data:** plan stop, target, costs.
 - **Pine v6 availability:** arithmetic. Feasible.
@@ -311,7 +311,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 - **Market mechanism:** stops are dormant orders; when the market reopens beyond them after a halt, weekend or (on RTH-only charts) the overnight session, they fill at the reopening price (doc 16, gap-risk feature).
 - **Mathematical implementation:**
   - When the plan horizon crosses a scheduled break, the risk line adds `P(through at S)` and `E[excess R | through]`. Both are taken from the chart's last 100 gap bars (doc 16).
-  - A "worst realistic loss" figure is added: `L_real = 1R + c_R + P(through)·E[excess]`, all in R. `P(through)` is the one-sided exceedance at the plan's stop distance in units of the 1-hour ATR: half the two-sided rate for a random direction. **[R10]** Despite its name, `L_real` is an expected loss given a stop-out, not a worst case; label it "expected loss if stopped". Until a break class has ≥ 30 gaps on the chart, use E12 C5's defaults (daily halt 2% / 1R; weekend 15% / 1.5R, which adds ≈ 0.22R; RTH-only overnight 33% / 1R) and label them "prior" (see doc 16, gap risk).
+  - A "worst realistic loss" figure is added: `L_real = 1R + c_R + P(through)·E[excess]`, all in R. `P(through)` is the one-sided exceedance at the plan's stop distance in units of the 1-hour ATR: half the two-sided rate for a random direction. **[R10]** Despite its name, `L_real` is not a worst case. It is the loss at the stop plus an *unconditional* gap allowance, in units of S (gross R). It is also not the expected loss given a stop-out: a gap through the stop always ends in a stop-out, so `E[loss | stopped] = 1 + c_R + (P_thr / P(stopped))·E[excess]`, which is larger whenever P(stopped) < 1. Example: P_thr 15%, excess 1.5R, CRR 0.05 gives L_real 1.275R, but E[loss | stopped] is 1.425R at P(stopped) 0.6 and 1.612R at 0.4 (`r10b_math.py` B4). Label it "stop loss + gap allowance" and never "worst case" or "probability". With the R_net convention the same figure is `1 + P_thr·E[excess]/(1 + c_R)` net R. Until a break class has ≥ 30 gaps on the chart, use E12 C5's defaults (daily halt 2% / 1R; weekend 15% / 1.5R, which adds ≈ 0.22R; RTH-only overnight 33% / 1R) and label them "prior" (see doc 16, gap risk). **[R10]** These defaults are for 1h-type structural stops; E12 measured 18-41% and 2.3-4.1R over weekends for 5m-type stops, so the prior must be read at the plan's stop size (doc 16).
   - Knowable: the break schedule is known in advance from the session; the gap statistics update at each reopen.
 - **Required data:** gap history (doc 01).
 - **Pine v6 availability:** feasible.
@@ -327,7 +327,13 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 - **Classification:** E; strong (arithmetic).
 - **Definition:** Contracts (or units) such that the loss at the stop, including costs, equals the user's cash risk.
 - **Market mechanism:** none; bookkeeping.
-- **Mathematical implementation:** `q = mc · floor(R_cash / ((S + c) · pv) / mc)`, with `mc = syminfo.mincontract` (1 for most futures; often < 1 on crypto) [docs], `c` in price units and `pv = syminfo.pointvalue`; for non-futures `pv = 1` and q is in units. If `q < mc`, show "risk too small for one unit" instead of 0. Display "round down". **[R10]** The draft floored to whole contracts and then asked for one decimal, which is inconsistent for fractional crypto sizes; flooring to `mincontract` steps fixes both. Guard: `S + c > 0`. Knowable at the confirming bar.
+- **Mathematical implementation:** `q = mc · floor(R_cash / ((S + c) · pv) / mc)`, with `mc = syminfo.mincontract` (1 for most futures; often < 1 on crypto) [docs], `c` in price units and `pv = syminfo.pointvalue`; for non-futures `pv = 1` and q is in units. If `q < mc`, show "risk too small for one unit" instead of 0. Display "round down". **[R10]** Worked examples (`r10b_math.py` B5): $500 risk, 10-point stop, BASE cost 2.46 ticks: ES raw 0.94 → 0 contracts ("risk too small"); MES raw 9.42 → 9. BTC $100 risk, $500 stop, 12.5 bp at $60,000, mincontract 0.001: 0.173. Add a small epsilon inside the floor (`math.floor(x/mc + 1e-9)`), because binary division can return 2.9999… for an exact 3.
+  - **[R10] Other sizing rules of APEX ∞ §20.2** (arithmetic only, all informational; none is evidence and none assumes a funded-account rule). They differ only in how `R_cash` is set, and all feed the same `q` formula:
+    - fixed dollar risk: `R_cash` = user input (above);
+    - percent-of-equity / fixed fractional: `R_cash = f · E`, with the user's equity `E` and fraction `f` as inputs (Pine does not know the account);
+    - volatility sizing: already implied when the stop is ATR-scaled, because `S ∝ ATR` makes `q ∝ 1/ATR` at fixed `R_cash`; a separate "volatility target" sizing is not added;
+    - drawdown-aware: `R_cash = f · E · max(0, 1 − DD/DD_max)`, with the user's current drawdown `DD` and limit `DD_max` as inputs;
+    - Kelly-based: excluded (see the Kelly feature; `f* = 0` at geometric win rates). **[R10]** The draft floored to whole contracts and then asked for one decimal, which is inconsistent for fractional crypto sizes; flooring to `mincontract` steps fixes both. Guard: `S + c > 0`. Knowable at the confirming bar.
 - **Required data:** user's cash risk; stop; costs.
 - **Pine v6 availability:** `syminfo.pointvalue`, `syminfo.mincontract` [docs]. Feasible.
 - **Proxy limitations:** ignores currency conversion, margin, FX lot conventions and CFD multipliers.
@@ -341,11 +347,11 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 ### Measured expectancy net of costs (ledger R̄ ± SE)
 - **Classification:** A; moderate.
 - **Definition:** The model-free average realised R of graded plans on the chart, net of the cost model, with its standard error and a drift (beta) adjustment, shown instead of any model-based EV.
-- **Market mechanism:** EV = P(win)·avg win − P(loss)·avg loss − costs (APEX ∞ §20.1). A model P(win) from geometry makes EV ≈ −c by construction; only measured outcomes can show edge.
+- **Market mechanism:** EV = P(win)·avg win − P(loss)·avg loss − costs (APEX ∞ §20.1). A model P(win) from geometry makes EV ≈ −c by construction (−c in price; −c/(S + c) in net R); only measured outcomes can show edge.
 - **Mathematical implementation:** per graded trial: `R_net = (R_gross − c_R)/(1 + c_R)` (the cost model's convention; **[R10]** the draft wrote `R_gross − c_R`); drift-adjusted `R_adj = R_net − side·μ̂·τ/(S + c)` (study skeptic SKEP-4, in the same risk unit), with μ̂ estimated only from bars before the trial (no look-ahead); display `R̄ net −0.03 ± 0.02 (n 214, BASE costs)`; colour only when |R̄| > 2·SE and SE ≤ 0.10R. Knowable: as trials resolve.
 - **Required data:** ledger trials (M21).
 - **Pine v6 availability:** arrays/UDT counters. Feasible.
-- **Proxy limitations:** per-chart samples are small (anytime MDE 5.5-9.5 pp per 5,000 bars [study: x1_tv_validation, skeptic]); overlapping trials need cluster SEs.
+- **Proxy limitations:** per-chart samples are small (anytime MDE 5.5-9.5 pp of hit rate per 5,000 bars [study: x1_tv_validation, skeptic]; **[R10]** that MDE is for hit rates, not R̄; for R̄ the trade_mgmt rule of thumb applies: about 50-580 independent trades for ±0.10R, depending on R:R); overlapping trials need cluster SEs.
 - **Useful when:** judging whether anything on this chart beats costs.
 - **Fails when:** sample too small (show "insufficient sample"); regime change.
 - **Validation experiment:** owned by doc 13 / SKEP-4 and the strategy twin (Phase 6).
@@ -390,6 +396,12 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 - **Mathematical implementation:**
   - Flags: `costSrc ∈ {USER, PRESET, NONE}`, `stopSrc ∈ {STRUCT, ATR_FALLBACK, NONE}`, `tgtSrc ∈ {DOL, EM_ONLY, NONE}`, `evSrc ∈ {LIST, LIST_STALE (last entry older than 45 days), NONE}`, `emSrc ∈ {LEARNED, PRIOR}`, `dataOK` (no data gap/frozen bars in the ATR window; volume trust where used).
   - State: COMPLETE if costSrc = USER, stopSrc = STRUCT, tgtSrc = DOL, evSrc = LIST (or the profile has no scheduled-event preset), emSrc = LEARNED, dataOK. ESTIMATED if any input is a preset/prior/fallback but none is NONE. INCOMPLETE if any is NONE.
+  - **[R10] Correction: completeness is per readout, not global.** Read literally, the rule above makes the whole readout INCOMPLETE when there is no event list or no target, and the next bullet then switches the cost veto off. Most users will have no event list, so the CRR gate would almost never act. It also contradicts this document's own rule ("No target: … CRR is unaffected") and E12 C4. The rule is therefore:
+    - **CRR gate and drag**: INCOMPLETE only if costSrc = NONE or stopSrc = NONE (then CMR is shown as context), or if `dataOK` is false inside the plan horizon (E12 C4 item 8); ESTIMATED if costSrc = PRESET.
+    - **R:R and BE**: additionally INCOMPLETE if tgtSrc = NONE.
+    - **Event part**: evSrc = NONE or LIST_STALE gives the label "event risk unknown" (E12 C4 item 6). It never makes the gate INCOMPLETE and never implies "no event".
+    - **CMR and EM**: emSrc = PRIOR → ESTIMATED.
+    - The registry weight `w_q` below uses the state of the CRR gate.
   - Display: `TRADEABILITY MARGINAL · est. (costs preset, events unknown)`; INCOMPLETE readouts never trigger the cost veto in either direction (they cannot make a signal look tradeable) and are excluded from net statistics unless the user opts in. **[R10]** Exception, following E12 C1's order (worst reason wins): a tier-A event POOR state ranks above "INCOMPLETE (no structural stop)", so the event veto still applies when the stop is missing. Only "INCOMPLETE (no cost model)" outranks everything.
   - **[R10]** Event-list staleness: E12 C4 uses "older than the chart's last bar"; this draft uses "last entry older than 45 days". Phase 4 must pick one (open question 8).
   - Feature-registry weight: `w_q = 1.0` COMPLETE, `0.7` ESTIMATED, `0` INCOMPLETE for any score that uses tradeability (Setup Quality).
@@ -500,4 +512,6 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 
 **Frozen baseline:** `brief/baseline_v2.pine` lines 23, 151, 375-395, 1425-1459, 2080-2081, 2110-2130, 2245-2246, 2359-2363 (read in this session).
 
-**Unverified (general knowledge, not opened):** crypto exchange fee levels (spot 10 bp, perp 5 bp taker), spot FX all-in 1-pip cost, equity bp costs and regulatory fees, the M2K tick value, FX rollover interest magnitudes.
+**Opened by R10 (2026-12-01):** CME contract-spec pages for MYM, M2K, MGC, MCL, 6E and MBT (tick values $0.50, $0.50, $1.00, $1.00, $6.25 and $0.50) [verified-web; see doc 01 §9]. They supersede the 2026-11-29 search summaries above.
+
+**Unverified (general knowledge, not opened):** crypto exchange fee levels (spot 10 bp, perp 5 bp taker), spot FX all-in 1-pip cost, equity bp costs and regulatory fees, FX rollover interest magnitudes. (**[R10]** The M2K tick value was removed from this list: verified-web.)

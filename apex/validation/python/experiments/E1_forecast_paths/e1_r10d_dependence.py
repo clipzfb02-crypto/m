@@ -19,8 +19,10 @@ What the earlier R10 passes did not test:
   D. Adversarial Monte-Carlo tests of the E1 statistics helpers (e1_eval.dm_test, e1_eval.cbb_ratio) under
      a known null: a fat-tailed random walk with volatility clustering; two persistent forecasts +delta and
      -delta of equal expected loss (by symmetry). Rejection rate of the one-sided 5% DM test (nominal 0.05)
-     and coverage of ratio = 1 by the 95% block-bootstrap CI (nominal 0.95), at series lengths and horizons
-     like the CME 1h and CME 5m holdouts.
+     at Bartlett lags H (pre-registered), 2H and 4H, and coverage of ratio = 1 by the 95% block-bootstrap CI
+     (nominal 0.95), at series lengths and horizons like the CME 1h and CME 5m holdouts.
+  E. The section 4.3 power table (e1_r10b_stats.py) uses the same Bartlett-lag-H variance. Recomputed with
+     lags H, 2H and 4H: power to detect a 2% MAE reduction, alpha 0.05 and first Holm step 0.05/33.
 """
 import os, sys, json, math
 import numpy as np
@@ -198,7 +200,7 @@ def part_c(S):
 # ----------------------------------------------------------------------------- D. Monte-Carlo size tests
 def sim_null(n, H, reps):
     """Rejection rate of one-sided 5% DM (Bartlett lag H and 2H) and 95% CBB coverage of ratio 1."""
-    rej1 = rej2 = cov = 0
+    rej1 = rej2 = rej4 = cov = 0
     for _ in range(reps):
         m = n + H + 300
         eps = rng.normal(0, 0.1, m)
@@ -215,23 +217,44 @@ def sim_null(n, H, reps):
         d = la - lb
         rej1 += dm_p(d, H, H) < 0.05
         rej2 += dm_p(d, H, 2 * H) < 0.05
-        lo, hi = E.cbb_ratio(la, lb, 2 * H)
+        rej4 += dm_p(d, H, 4 * H) < 0.05
+        lo, hi = E.cbb_ratio(la, lb, 2 * H, reps=1000)
         cov += (lo <= 1.0 <= hi)
-    return dict(n=n, H=H, reps=reps, reject_L1H=rej1 / reps, reject_L2H=rej2 / reps, ci_cover=cov / reps)
+    return dict(n=n, H=H, reps=reps, reject_L1H=rej1 / reps, reject_L2H=rej2 / reps, reject_L4H=rej4 / reps,
+                ci_cover=cov / reps)
 
 
 def part_d():
-    E.NBOOT = 400
     res = []
     for n, H, reps in ((2325, 60, 300), (2325, 120, 300), (7330, 60, 200)):
         r = sim_null(n, H, reps)
-        k1, k2 = int(round(r['reject_L1H'] * reps)), int(round(r['reject_L2H'] * reps))
-        r['reject_L1H_wilson'] = list(E.wilson(k1, reps)[1:])
-        r['reject_L2H_wilson'] = list(E.wilson(k2, reps)[1:])
+        for key in ('reject_L1H', 'reject_L2H', 'reject_L4H'):
+            r[key + '_wilson'] = list(E.wilson(int(round(r[key] * reps)), reps)[1:])
         r['ci_cover_wilson'] = list(E.wilson(int(round(r['ci_cover'] * reps)), reps)[1:])
         res.append(r)
         print('D', r, flush=True)
     return res
+
+
+# ----------------------------------------------------------------------------- E. power by HAC bandwidth
+def part_e(S):
+    za, zh = stats.norm.ppf(0.95), stats.norm.ppf(1 - 0.05 / 33)
+    out = []
+    for pool, names in E.POOLS.items():
+        for H in HS:
+            for m in ('a2', 'c', 'd', 'e', 'g'):
+                am, ar = E.pooled_series(S, names, m, H, 'HOLD', 'abs')
+                d = am - ar
+                n = len(d)
+                corr = math.sqrt((n + 1 - 2 * H + H * (H - 1) / n) / n)
+                rec = dict(pool=pool, H=H, m=m)
+                for mult in (1, 2, 4):
+                    se = math.sqrt(nw(d, mult * H) / n) / corr
+                    shift = 0.02 * ar.mean() / se
+                    rec[f'pow_L{mult}H'] = [float(stats.norm.cdf(shift - za)), float(stats.norm.cdf(shift - zh))]
+                    rec[f'lrv_L{mult}H'] = float(nw(d, mult * H))
+                out.append(rec)
+    return out
 
 
 if __name__ == '__main__':
@@ -249,6 +272,11 @@ if __name__ == '__main__':
             print(f"  {r['pool']:7s} H={r['H']:3d} {r['m']:5s} beta={r['beta']:+.3f} [{r['beta_ci'][0]:+.3f},{r['beta_ci'][1]:+.3f}]"
                   f" hit={r['hit']:.3f} up={r['up']:.3f} hit-up CI [{r['hit_minus_up_ci'][0]:+.3f},{r['hit_minus_up_ci'][1]:+.3f}]"
                   f" sym>0 {sum(b > 0 for b in r['beta_per_symbol'])}/{len(r['beta_per_symbol'])}")
+    R['E'] = part_e(S); print('E done', flush=True)
+    for r in R['E']:
+        print(f"  {r['pool']:7s} H={r['H']:3d} {r['m']:2s} power L=H {r['pow_L1H'][0]:.2f}/{r['pow_L1H'][1]:.2f}"
+              f"  2H {r['pow_L2H'][0]:.2f}/{r['pow_L2H'][1]:.2f}  4H {r['pow_L4H'][0]:.2f}/{r['pow_L4H'][1]:.2f}"
+              f"  LRV 4H/H {r['lrv_L4H'] / r['lrv_L1H']:.2f}")
     R['D'] = part_d(); print('D done', flush=True)
 
     def conv(o):

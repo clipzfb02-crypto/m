@@ -44,8 +44,12 @@ UTC = dt.timezone.utc
 CT = ZoneInfo("America/Chicago")
 NY = ZoneInfo("America/New_York")
 LON = ZoneInfo("Europe/London")
-GENERATOR_VERSION = "1.0.2"  # 1.0.1: description text corrected against the data (no data change)
+GENERATOR_VERSION = "1.1.0"  # 1.0.1: description text corrected against the data (no data change)
 # 1.0.2: per-scenario expected behaviour (EXPECT, manifest field "expect"); S13/S25 text corrected (no data change)
+# 1.0.3: S30 text corrected (London opens one hour LATER in New York time in the mismatch week; no data change)
+# 1.1.0: S49 (FVG mitigation/expiry) and S50 (trend exhaustion) added for APEX ∞ Part XXI tests 28-30, 37; ∞ tags added
+#        to scenarios that already exercise tests 18, 20, 23, 40, 42, 43, 47, 48, 52; manifest written atomically.
+#        S01-S48 data unchanged.
 
 # ------------------------------------------------------------------------------------------------
 # Pre-registered checks. Written before any run (2026-11-29); check_stress.py implements exactly these.
@@ -461,7 +465,7 @@ def s02(R):
     ohlc += [sim.step(SIG) for _ in range(n3)]
     for i in range(n1, n1 + n2):
         vols[i] = 5.0
-    return S("S02_flatline_synth", "Flat line: 400 identical bars (zero range, ATR -> 0)", ["§21 very low volatility", "∞#4 extremely low ATR", "∞#44 flat market"],
+    return S("S02_flatline_synth", "Flat line: 400 identical bars (zero range, ATR -> 0)", ["§21 very low volatility", "∞#4 extremely low ATR", "∞#44 flat market", "∞#48 target never reached"],
              "O=H=L=C for 400 bars after a normal series: ATR decays toward zero (division by zero risk), stdev is 0, "
              "every bar is an equal high and an equal low (pivot ties), then volatility returns abruptly.",
              synth(times, ohlc, vols, 0.25), "60", "NQ", "synthetic", seed=1302,
@@ -535,7 +539,8 @@ def s06(R):
         ohlc.append(sim.step(SIG, **ev.get(i, {})))
         if i in ev:
             vols[i] *= 8
-    return S("S06_spikes_synth", "News-like spikes and a bad print", ["§21 news-like spikes", "∞#19 wick-only penetration", "∞#17 fake breakout", "∞#46 sudden reversal"],
+    return S("S06_spikes_synth", "News-like spikes and a bad print", ["§21 news-like spikes", "∞#19 wick-only penetration", "∞#17 fake breakout", "∞#46 sudden reversal",
+              "∞#18 genuine breakout", "∞#20 close beyond structure"],
              "Wick-only spikes of 12 ATR up and down (close back inside), a 10-ATR close-through that holds, a "
              "double spike up then down, a bad print (+-5% both wicks, normal close) and a -15/+14 ATR V reversal.",
              synth(times, ohlc, vols, 0.25), "60", "NQ", "synthetic", seed=1306,
@@ -575,7 +580,7 @@ def s09(R):
     times, vols = nq_base(rng, n)
     sim = Sim(rng, 20000.0)
     ohlc = [sim.step(0.0015, drift=0.0006) for _ in range(n)]
-    return S("S09_trend_up_synth", "Strong up-trend", ["§21 strong trends", "∞#34 strong trend", "∞#45 forecast strong trend"],
+    return S("S09_trend_up_synth", "Strong up-trend", ["§21 strong trends", "∞#34 strong trend", "∞#45 forecast strong trend", "∞#47 target reached early"],
              "Drift +0.06%/bar with sigma 0.15%/bar (+145% over the series): sell-side pools are left far behind, "
              "buy-side targets keep being taken; a target must never sit on the wrong side of price.",
              synth(times, ohlc, vols, 0.25), "60", "NQ", "synthetic", seed=1309,
@@ -589,7 +594,7 @@ def s10(R):
     times, vols = nq_base(rng, n)
     sim = Sim(rng, 20000.0)
     ohlc = [sim.step(0.0015, drift=-0.0006) for _ in range(n)]
-    return S("S10_trend_down_synth", "Strong down-trend", ["§21 strong trends", "∞#34 strong trend"],
+    return S("S10_trend_down_synth", "Strong down-trend", ["§21 strong trends", "∞#34 strong trend", "∞#47 target reached early"],
              "Mirror of S09 (drift -0.06%/bar).", synth(times, ohlc, vols, 0.25), "60", "NQ", "synthetic", seed=1310,
              provenance={"model": "GBM drift -0.0006/bar, sigma 0.0015/bar"})
 
@@ -636,7 +641,7 @@ def s11(R):
         ls = [x[2] for x in path]
         prev_hi, prev_lo, px = max(hs), min(ls), path[-1][3]
     ohlc = ohlc[:n]
-    return S("S11_reversal_days_synth", "Reversal days (V and inverted-V sessions)", ["§21 reversal days", "∞#36 reversal", "∞#26 sweep and reclaim", "∞#46 sudden reversal"],
+    return S("S11_reversal_days_synth", "Reversal days (V and inverted-V sessions)", ["§21 reversal days", "∞#36 reversal", "∞#26 sweep and reclaim", "∞#46 sudden reversal", "∞#42 signal invalidation"],
              "Every session first sweeps the prior session's low (V) or high (inverted V) by 0.3-0.8 ATR, then reverses "
              "2-4 ATR the other way: sweep-and-reclaim, CHoCH and forecast-direction changes every session.",
              synth(times, [tuple(x) for x in ohlc], vols, 0.25), "60", "NQ", "synthetic", seed=1311,
@@ -921,7 +926,8 @@ def s30(R):
     ev["session_opens"] = session_opens(b)
     return S("S30_dst_fall_1h_real", "DST transitions, autumn (EU 2025-10-26, US 2025-11-02)", ["§21 daylight-saving changes", "∞#10 daylight-saving transition"],
              "Real NQ 1h across the EU and US autumn DST changes: the CME session open moves from 22:00 to 23:00 UTC "
-             "and London opens one hour earlier in New York time for one week. Session windows, killzones and "
+             "and, for the week between the two changes, London opens one hour later than usual in New York time (London on "
+             "GMT, New York still on EDT: 08:00 London = 04:00 New York). Session windows, killzones and "
              "day boundaries must follow exchange time.", b, "60", "NQ", "real", events=ev,
              provenance={"file": p, "window_utc": ["2025-10-06", "2025-11-22"], "transform": "none"})
 
@@ -1092,7 +1098,8 @@ def s42(R):
         path[i][1] = top
     for i in piv_lo:
         path[i][2] = bot
-    return S("S42_pivot_repeat_synth", "Repeated pivot formation at exactly the same price", ["§21 repeated pivot formation", "∞#14 repeated equal highs", "∞#15 repeated equal lows", "∞#16 repeated pivot changes", "∞#32 cluster duplication"],
+    return S("S42_pivot_repeat_synth", "Repeated pivot formation at exactly the same price", ["§21 repeated pivot formation", "∞#14 repeated equal highs", "∞#15 repeated equal lows", "∞#16 repeated pivot changes", "∞#32 cluster duplication",
+              "∞#23 pool formation"],
              f"A range in which {len(piv_hi)} swing highs print at exactly 101.00 and {len(piv_lo)} swing lows at exactly "
              "100.00 (nothing trades beyond): equal-high counters, cluster merging and pool de-duplication must not "
              "create duplicate pools or unbounded counters.", synth(times, [tuple(x) for x in path], vols, tick), "60", "NQ", "synthetic",
@@ -1140,7 +1147,8 @@ def sweep_repeat_bars(seed=1343):
 @scenario
 def s43(R):
     times, path, vols, sweeps, accept, L, tick = sweep_repeat_bars()
-    return S("S43_sweep_repeat_synth", "Repeated sweeps of the same level, then acceptance", ["§21 repeated liquidity sweeps", "∞#24 repeated pool interaction", "∞#25 sweep", "∞#27 acceptance beyond pool", "∞#41 duplicate signal"],
+    return S("S43_sweep_repeat_synth", "Repeated sweeps of the same level, then acceptance", ["§21 repeated liquidity sweeps", "∞#24 repeated pool interaction", "∞#25 sweep", "∞#27 acceptance beyond pool", "∞#41 duplicate signal",
+              "∞#23 pool formation", "∞#18 genuine breakout", "∞#20 close beyond structure"],
              "Twelve wicks 1-4 ticks through 20,000.00 that close back below, then a close above and a trend away "
              "(acceptance). Tests one sweep alert per sweep, no re-announcement of the same swept pool, and correct "
              "swept -> accepted lifecycle.", synth(times, [tuple(x) for x in path], vols, tick), "60", "NQ", "synthetic", seed=1343,
@@ -1171,7 +1179,8 @@ def s44(R):
             bars.append((o, max(o, c) + 0.2 * a * rng.random(), min(o, c) - 0.2 * a * rng.random(), c))
             px = c
     bars = bars[:n]
-    return S("S44_overlap_zones_synth", "Overlapping zones: stacked bull and bear FVGs in one band", ["§21 overlapping zones", "∞#21 multiple overlapping ranges", "∞#31 multiple competing targets", "∞#32 cluster duplication"],
+    return S("S44_overlap_zones_synth", "Overlapping zones: stacked bull and bear FVGs in one band", ["§21 overlapping zones", "∞#21 multiple overlapping ranges", "∞#31 multiple competing targets", "∞#32 cluster duplication",
+              "∞#52 conflicting target ranking"],
              "Three-bar displacement legs of 1.5-2.5 ATR alternate up and down inside a +-2 ATR band: dozens of "
              "bullish and bearish FVGs/OBs overlap at the same prices. Tests zone merging, competing-target ties "
              "and object limits.", synth(times, bars, vols, 0.25), "60", "NQ", "synthetic", seed=1344,
@@ -1278,12 +1287,140 @@ def s48(R):
             st_.update(h=max(last["h"], hi), l=min(last["l"], lo))
         ticks.append({"bar": n - 1, "seq": k, "final": k == len(seq) - 1, **{kk: (q(vv, tick) if kk in "ohlc" else vv) for kk, vv in st_.items()}, "t": last["t"]})
     bars[-1]["h"], bars[-1]["l"] = ticks[-1]["h"], ticks[-1]["l"]
-    return S("S48_realtime_cross_synth", "Real-time updates: the close crosses a swept level back and forth", ["§21 real-time candle updates", "∞#56 realtime updates", "∞#25 sweep", "§19.1 repainting prevention"],
+    return S("S48_realtime_cross_synth", "Real-time updates: the close crosses a swept level back and forth", ["§21 real-time candle updates", "∞#56 realtime updates", "∞#25 sweep", "§19.1 repainting prevention",
+              "∞#40 threshold boundary", "∞#43 delayed confirmation"],
              "The S43 construction cut at its 10th sweep bar; that last bar is replayed with closes alternating "
              "1-3 ticks either side of 20,000.00. Close-dependent live values flicker; confirmed signals must not.",
              bars, "60", "NQ", "synthetic", seed=1343, repaint_cut=None, ticks=ticks, checks=ALL_CHECKS + ["C7_realtime"],
              events={"replayed_bars": [n - 1], "level": [L], "sweep_bars": sweeps[:10]},
              provenance={"model": "S43 bars [0, 10th sweep]; final bar tick closes listed in tick_path order"})
+
+
+# ---- Group F: lifecycle and forecast constructions (APEX ∞ Part XXI tests with no data case above) -------
+
+def fvg_fill_events(bars, i_c, bot, top):
+    """For a bullish FVG [bot, top] completed on bar i_c, measured on the final bars: the first later bar whose low
+    enters the gap (touch = partial mitigation) and the first later close below its bottom (full mitigation)."""
+    touch = full = None
+    for k in range(i_c + 1, len(bars)):
+        if touch is None and bars[k]["l"] < top:
+            touch = k
+        if bars[k]["c"] < bot:
+            full = k
+            break
+    return touch, full
+
+
+@scenario
+def s49(R):
+    rng = random.Random(1349)
+    n = 1500
+    times, vols = nq_base(rng, n)
+    tick = 0.25
+    a = 20000.0 * SIG * ATRK                     # about 50 points
+    rows, plan = [], []
+    px = [20000.0]
+
+    def leg(to, m, noise=0.12):
+        path = waypoint_path(rng, [px[0], to], [m], noise * a, tick)
+        rows.extend(path)
+        px[0] = path[-1][3]
+
+    def bull_fvg(kind):
+        o = px[0]                                 # A: small bar; B: 3.2 ATR displacement; C: gap above A's high
+        A = [o, o + 0.3 * a, o - 0.1 * a, o + 0.2 * a]
+        B = [A[3], A[3] + 3.4 * a, A[3] - 0.05 * a, A[3] + 3.2 * a]
+        top = A[1] + 1.0 * a
+        C = [B[3], B[3] + 0.4 * a, top, B[3] + 0.3 * a]
+        rows.extend([A, B, C])
+        px[0] = C[3]
+        plan.append((kind, len(rows) - 1))
+        return A[1], top
+
+    for _ in range(10):                            # block 1: partial mitigation (close back inside the gap, then up)
+        bot, top = bull_fvg("partial")
+        leg(px[0] + 1.5 * a, 10)
+        leg(top - 0.5 * (top - bot), 10)
+        leg(px[0] + 4.0 * a, 15)
+    leg(px[0] + 20.0 * a, 60)                      # lift block 2 above every block-1 gap
+    for _ in range(10):                            # block 2: full mitigation (close below the gap bottom)
+        bot, top = bull_fvg("full")
+        leg(px[0] + 1.5 * a, 10)
+        leg(bot - 1.0 * a, 14)
+        leg(px[0] - 1.0 * a, 10)
+    leg(px[0] + 3.0 * a, 20)
+    never_from = len(rows)
+    for _ in range(4):                             # block 3: gaps never revisited (expiration / aging)
+        bull_fvg("never")
+        leg(px[0] + 2.0 * a, 12)
+    leg(px[0] + 15.0 * a, n - len(rows))
+    rows = rows[:n]
+    bars = synth(times, [tuple(x) for x in rows], vols, tick)
+    # block 3: nothing trades back into a 'never' gap (lows clamped one tick above its top)
+    for kind, i_c in plan:
+        if kind != "never":
+            continue
+        top = bars[i_c]["l"]
+        for k in range(i_c + 1, n):
+            b = bars[k]
+            if b["l"] < top + tick:
+                b["l"] = top + tick
+                b["o"], b["c"] = max(b["o"], b["l"]), max(b["c"], b["l"])
+                b["h"] = max(b["h"], b["o"], b["c"])
+    ev = {"fvg_bars": [], "fvg_type": [], "fvg_bottom": [], "fvg_top": [], "first_touch_bar": [], "full_fill_bar": []}
+    for kind, i_c in plan:
+        bot, top = bars[i_c - 2]["h"], bars[i_c]["l"]
+        assert top > bot, ("S49 gap", i_c, bot, top)
+        touch, full = fvg_fill_events(bars, i_c, bot, top)
+        if kind == "never":
+            assert touch is None and full is None, ("S49 never-gap revisited", i_c, touch, full)
+        for k_, v_ in (("fvg_bars", i_c), ("fvg_type", kind), ("fvg_bottom", bot), ("fvg_top", top),
+                       ("first_touch_bar", touch), ("full_fill_bar", full)):
+            ev[k_].append(v_)
+    ev["never_block_start"] = [never_from]
+    return S("S49_fvg_mitigation_synth", "FVG lifecycle: partial mitigation, full mitigation, never revisited",
+             ["∞#23 pool formation", "∞#28 partial mitigation", "∞#29 full mitigation", "∞#30 expiration",
+              "∞#33 target disappearing incorrectly"],
+             "24 bullish FVGs of about one displacement ATR, built from an explicit three-bar pattern: 10 are traded back into "
+             "and closed inside (partial mitigation), 10 are closed through (full mitigation), 4 are never revisited during "
+             "the last ~600 bars (aging/expiry). Fill events are measured on the final bars and listed per gap.",
+             bars, "60", "NQ", "synthetic", seed=1349, tick=tick, events=ev,
+             provenance={"model": "waypoint legs (noise 0.12 ATR) around explicit A/B/C FVG triplets; block-3 lows clamped "
+                                  "one tick above each 'never' gap; fill bars measured on the quantised bars"})
+
+
+@scenario
+def s50(R):
+    rng = random.Random(1350)
+    n1, n2, n3, n4 = 400, 300, 200, 300
+    n = n1 + n2 + n3 + n4
+    times, vols = nq_base(rng, n)
+    sim = Sim(rng, 20000.0)
+    ohlc, anchor = [], None
+    for i in range(n):
+        if i < n1:
+            ohlc.append(sim.step(0.0015, drift=0.0008))
+        elif i < n1 + n2:
+            ohlc.append(sim.step(0.0015, drift=0.0008 * (1.0 - (i - n1) / n2)))
+        elif i < n1 + n2 + n3:
+            if anchor is None:
+                anchor = sim.x
+            ohlc.append(sim.step(0.0012, ou=(0.08, anchor)))
+        else:
+            ohlc.append(sim.step(0.0015, drift=-0.0008))
+    bars = synth(times, ohlc, vols, 0.25)
+    st_ = bars[n1 + n2: n1 + n2 + n3]
+    return S("S50_trend_exhaustion_synth", "Trend exhaustion: trend, decaying drift, stall, reversal",
+             ["§21 strong trends", "∞#37 trend exhaustion", "∞#34 strong trend", "∞#45 forecast strong trend",
+              "∞#42 signal invalidation", "∞#47 target reached early", "∞#48 target never reached"],
+             "400 bars of strong up-trend (drift +0.08%/bar, sigma 0.15%), 300 bars whose drift decays linearly to zero, "
+             "a 200-bar mean-reverting stall, then 300 bars of down-trend: buy-side targets are taken quickly in the trend, "
+             "those above the stall high are never reached, and the direction must weaken, go neutral and flip.",
+             bars, "60", "NQ", "synthetic", seed=1350,
+             events={"phase_starts": [0, n1, n1 + n2, n1 + n2 + n3], "phases": ["trend", "decay", "stall", "reversal"],
+                     "stall_high": [max(b["h"] for b in st_)], "stall_low": [min(b["l"] for b in st_)]},
+             provenance={"model": "GBM sigma 0.0015 drift +0.0008 (400), drift decaying to 0 (300), OU theta 0.08 sigma 0.0012 "
+                                  "around the stall start (200), drift -0.0008 (300)"})
 
 
 # ------------------------------------------------------------------------------------------------
@@ -1356,6 +1493,14 @@ EXPECT = {
     "S47": ["after replay, confirmed values equal the historical run [C7a]; no confirmed-only event or once-per-bar-close alert "
             "on an unconfirmed tick [C7b]; live flicker counted [C7c]"],
     "S48": ["as S47; a live sweep flag may flicker (labelled live) but the confirmed sweep alert fires at most once, at bar close [C7]"],
+    "S49": ["a gap target that price trades into (first_touch_bar) is not still the same active target on the next bar [C4c]",
+            "a fully mitigated gap (close below its bottom, full_fill_bar) is never an active target afterwards [inspect]",
+            "the 4 never-revisited gaps are kept or expired by a documented aging rule, never silently re-ranked as fresh [inspect]",
+            "no gap target disappears before it is touched, swept or explicitly expired [inspect: target changes without a touch]"],
+    "S50": ["buy-side targets are taken quickly in the trend; those above the stall high are never reached; no target on the "
+            "wrong side [C4b] or still active after being traded through [C4c]",
+            "direction weakens in the decay, goes neutral in the stall and flips in the reversal without flip-flopping "
+            "[C3c; inspect: Draw Direction D by phase]", "projection and drawings stay in bounds through the regime change [C5]"],
 }
 
 # ------------------------------------------------------------------------------------------------
@@ -1476,8 +1621,10 @@ def main(argv=None):
         "checks": CHECKS,
         "scenarios": allsc,
     }
-    with open(man_path, "w") as f:
+    tmp = man_path + ".tmp"
+    with open(tmp, "w") as f:
         json.dump(man, f, indent=1)
+    os.replace(tmp, man_path)   # atomic: a runner reading the manifest never sees a half-written file
     print(f"manifest: {man_path} ({len(allsc)} scenarios)")
 
 
