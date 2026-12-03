@@ -120,6 +120,13 @@ Read this first if you are a new session picking up the work. Everything needed 
   - Research verifications still pending: E6, E10-E17, D1 and R9b toolchain red-teams, and KB K6/K7/K8 plus 5 KB red-teams.
 - 2026-12-03 21:20 UTC: user said "Try again". The ARCHITECTURE was resumed ALONE (`wzd53l4ge`) so the critical path gets the budget.
   - Resume the research runs (A, B, C, D, E, F, KB: run ids above) AFTER the architecture finishes or when budget allows.
+- 2026-12-03 23:00 UTC:
+  - The architecture synthesis is DONE: `apex/APEX_ARCHITECTURE.md` (144 KB) and `36_APEX_ARCHITECTURE/BUILD_PLAN.md` (S0-S20; each step has a gate G1-G6, milestones at S9/S14/S20, and user compile checkpoints 1-3 at S9/S14/S20). The specs and red-teams are running.
+  - Key honest design points:
+    - the forward path is FLAT (zero drift) with an 80% U3 cone, grey unless a qualified state is live, labelled "no-drift scenario · not a forecast"; a sloped bridge is not in v1 (reopened only if the user asks);
+    - markers are rare qualified states with their tested record.
+  - The Phase 5 build workflow script is ready: `dev-notes/workflows/apex-p5-build.js`. Launch with `Workflow({scriptPath: '/home/user/m/dev-notes/workflows/apex-p5-build.js', args: {steps: ['S0', 'S1', …, 'S9']}})`.
+  - Plan: part 1 = S0-S9, then user compile 1; part 2 = S10-S14, then user compile 2; part 3 = S15-S20, then user compile 3.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

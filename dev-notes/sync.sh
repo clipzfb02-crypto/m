@@ -16,3 +16,5 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01LHSxJrY7ayMCWKn7R95Bj9" -- dev-notes CLAUDE.md apex
   for i in 1 2 3 4; do git push -q -u origin claude/determined-lovelace-erktyz && break; sleep $((2**i)); done
 fi
+# always push (build agents may have committed locally)
+for i in 1 2 3; do git push -q -u origin claude/determined-lovelace-erktyz 2>/dev/null && break; sleep $((2**i)); done
