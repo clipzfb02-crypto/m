@@ -113,7 +113,8 @@ export function loadCandles(file, tf, { csvTz = 'UTC' } = {}) {
   const base = file.replace(/\.gz$/, '');
   let rows;
   if (base.endsWith('.json')) {
-    rows = JSON.parse(text).map(r => ({ open: +r.open, high: +r.high, low: +r.low, close: +r.close, volume: r.volume == null ? NaN : +r.volume,
+    // missing volume (null, absent or "") stays NaN; `+""` would silently give 0 (R10)
+    rows = JSON.parse(text).map(r => ({ open: +r.open, high: +r.high, low: +r.low, close: +r.close, volume: r.volume == null || r.volume === '' ? NaN : +r.volume,
       openTime: +r.openTime, closeTime: r.closeTime == null ? +r.openTime + durMs : +r.closeTime }));
   } else {
     const lines = text.trim().split(/\r?\n/);
