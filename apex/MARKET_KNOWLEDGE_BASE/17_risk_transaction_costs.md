@@ -17,7 +17,7 @@ Author role: R4a, market mechanics, futures execution and transaction costs spec
   - a cross-check against the 2-point MNQ friction used in the literature;
   - a note that the frozen DOL Engine v2 has no cost model.
 
-**R10 review (2026-11-30).** An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. Scripts and outputs: `$SP/r10_mech_tools/` (`r10_checks.py`, `r10_c4.py`, `math_checks.py` → `out_r10_checks.txt`, `out_math_checks.txt`). The largest change: this draft described E12 as NOT RUN, but **E12 is COMPLETE** (`apex/research/experiments/E12_tradeability.md`, executed 2026-11-29). Its pre-registered TQ metric failed out of sample and ranked outcomes backwards, so TQ is withdrawn here and replaced by E12's deliverable C1: the cost-to-risk gate CRR, CMR as context, and R:R as display only. Each change and the residual concerns are listed in "Red-team review (R10)" at the end.
+**R10 review (2026-11-30).** An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. Scripts and outputs: `$SP/r10_mech_tools/` (`r10_checks.py`, `r10_c4.py`, `math_checks.py` → `out_r10_checks.txt`, `out_math_checks.txt`). The largest change: this draft described E12 as NOT RUN, but **E12 is COMPLETE** (`apex/research/experiments/E12_tradeability.md`, executed 2026-11-29). Its pre-registered TQ metric failed out of sample and ranked outcomes backwards, so TQ is withdrawn here and replaced by E12's deliverable C1: the cost-to-risk gate CRR, CMR as context, and R:R as display only. Each change and the residual concerns are listed in "Red-team review (R10)" at the end. **[R10, 2026-12-03]** A completion pass re-ran T1 and T3 (byte-identical), recomputed the worked examples (`r10c_math.py` → `out_r10c_math.txt`), fixed five further items and wrote the closing review section, which the 2026-11-30/12-01 pass had not reached.
 
 ---
 
@@ -41,7 +41,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 |---|---|---|---|---|
 | Bid-ask spread as a cost | E | strong | proxy (user input) | Not estimable from bars [R4a-T4] |
 | Slippage on market/stop orders | E + A | moderate | proxy (assumption) | Scenarios LOW/BASE/STRESS (doc 16) |
-| Commissions and exchange fees | E | strong (fee schedules exist) | yes (user input) | ES all-in round turn $2.80-$5.76 in 2026 [study: trade_mgmt P16] |
+| Commissions and exchange fees | E | strong (mechanism); moderate (the preset levels: fee schedules graded moderate in study trade_mgmt P16) **[R10]** | yes (user input) | ES all-in round turn $2.80-$5.76 in 2026 [study: trade_mgmt P16] |
 | Round-trip cost in ticks / bp / pips | E (arithmetic) | strong | yes | `c = spread + 2·slip + 2·comm/TV` |
 | Cost in ATR (`c_ticks / G`) | E (arithmetic) + A | strong / moderate | yes | ES 1m 0.29 ATR, ES 5m 0.12, 6E 1m 0.96, MBT 1m 1.36 [R4a-T1] |
 | Available movement EM_H | A | moderate | yes | Median of MFE_dir(12)/ATR14 = 1.44 (range 1.33-1.66) over 36 instrument × timeframe cells, but 0.75-1.91 across 5m session blocks [R4a-T1b] |
@@ -53,10 +53,11 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 | Stop distance in ticks/ATR; minimum viable stop | E + A | moderate | yes | Cost per R rises as 1/stop |
 | Session liquidity (thin windows cost more) | E + A | moderate (mechanism), none (APEX magnitude) | proxy | Spread multipliers are assumptions; no quotes |
 | Scheduled-event risk with a manual calendar | E + A | strong (mechanism), moderate (magnitudes) [R4a-T3] | yes (if user supplies dates) | Never invent timestamps |
-| Recurring "possible event" clock presets | A | moderate | yes (as possibility) | Calendars shift (shutdowns) [study: asset_specific H2] |
+| Recurring "possible event" clock presets | A | weak **[R10]** (was moderate) | yes (as possibility) | Calendars shift (shutdowns) [study: asset_specific H2]; the all-weekday 08:30 slot is only 1.45× its same-day baseline, "weak, off by default" [E12 T4e, C5] |
 | Gap / hold-through-break risk | E + A | moderate [R4a-T2] | yes | See doc 16 |
 | Position size from cash risk | E (arithmetic) | strong | yes | `syminfo.pointvalue` |
 | Measured EV: ledger R̄ net ± SE | A | moderate | yes | Model EV formulas are geometric artefacts [study: trade_mgmt] |
+| Performance statistics (win rate, PF, MDD, Sharpe/Sortino/Calmar, VaR/CVaR, exposure) **[R10]** | E (definitions) | strong as definitions; weak as per-chart evidence | yes (ledger or strategy twin) | Functions of the same trials as R̄; MDD grows with n; research-only except a small debug panel |
 | Funding cost on perpetuals | E | strong (mechanism) | partial | Premium-index request or user input |
 | Kelly, risk of ruin, VaR/CVaR on chart | A | strong (theory) | partial | Kelly f* = 0 at geometric win rates; invites over-sizing |
 | Incomplete-estimate labelling | E (spec requirement) | n/a | yes | State machine below |
@@ -217,7 +218,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 ### Reward-to-risk and breakeven, net of costs
 - **Classification:** E; strong (arithmetic). Interpretation: A; moderate.
 - **Definition:** Gross `RR = D/S`; net `RR_net = (D − c)/(S + c)`; breakeven win rate `BE = 1/(1 + RR)`; net breakeven `BE_net = (1 + c_R)/(1 + RR)`.
-- **Market mechanism:** A higher R:R is not a better trade by itself: under a martingale the probability of reaching the target first falls exactly as R:R rises (`P = S/(S + D) = BE`), so the expectancy is zero before costs and `−c/(S + c) = −c_R/(1 + c_R)` after costs in the R_net convention (≈ `−c_R` when c_R is small; **[R10]** the draft wrote `−c_R`, which overstates the drag by 5% at CRR 0.05 and 9% at 0.10, `r10b_math.py` B3) [study: trade_mgmt §1.2-§1.4]. Among races decided within H, the nearer barrier is favoured: decided races sat 2.1 pp (5m) / 1.9 pp (1h) below BE [study: trade_mgmt B1].
+- **Market mechanism:** A higher R:R is not a better trade by itself: under a martingale the probability of reaching the target first falls exactly as R:R rises (`P = S/(S + D) = BE`), so the expectancy is zero before costs and `−c/(S + c) = −c_R/(1 + c_R)` after costs in the R_net convention (≈ `−c_R` when c_R is small; **[R10]** the draft wrote `−c_R`. That is exact in units of S, the convention of study trade_mgmt §1.18 (a loss pays −1 − c), but it is 5% larger at CRR 0.05 and 9% larger at 0.10 than the same drag expressed in the R_net convention used here, `r10b_math.py` B3; the difference is the unit, not an error of arithmetic) [study: trade_mgmt §1.2-§1.4]. Among races decided within H, the nearer barrier is favoured: decided races sat 2.1 pp (5m) / 1.9 pp (1h) below BE [study: trade_mgmt B1].
 - **Mathematical implementation:** as defined; displayed as `R:R 2.4 (net 2.1) · BE 29% (net 32%)`. **[R10]** Recomputed: net 2.1 at gross 2.4 implies c_R = 0.097, so BE_net = 1.097/3.4 = 32.3% (= 1/(1 + RR_net)); the draft printed 31%. The driftless conditional race probability (doc 13/QPOT-02) is shown beside BE, labelled as a geometric benchmark, never a model "EV" formula. It may not carry a "%" probability label unless doc 13's calibration gate passes: E15 found the raw driftless PoT over-confident (calibration slope 0.51-0.73) [HANDOFF, E15] **[R10]**. Knowable at the confirming bar.
 - **Required data:** plan stop, target, costs.
 - **Pine v6 availability:** arithmetic. Feasible.
@@ -254,7 +255,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 - **Market mechanism:** Scheduled releases (CPI, NFP, FOMC, rate decisions, EIA inventories, earnings) reprice markets within seconds to minutes; depth is pulled, spreads widen, stops slip; volatility stays elevated for minutes to hours (Ederington & Lee 1993/1995; Scholtus et al. 2014; Lee 2012; Kurov et al. 2019 pre-release drift — all [study-verified via abstracts, asset_specific §1.6]). A release-bar sweep reflects news, not a stop run [study: asset_specific].
 - **Mathematical implementation:**
   - Inputs: `input.text_area` lists of `YYYY-MM-DD HH:MM` in a stated IANA zone (default `America/New_York`), one list per tier; parsed once on `barstate.isfirst` with `str.split` and `timestamp(tz, y, m, d, h, mi)` (handles DST) [docs; study asset_specific ASSET-5]. A separate FOMC list (dates only, 14:00 ET). E12 C5 proposes the equivalent single list with a tier letter per line (`YYYY-MM-DD HH:MM T`); either works. Malformed lines must be skipped and counted ("k lines ignored"), never parsed into a wrong timestamp (**[R10]** edge case: `str.tonumber` returns `na` on bad input, and `timestamp()` with an `na` part must not create an event).
-  - Window membership: `inEv_t = ∃ e: e − pre ≤ time_t < e + post` (bar interval overlap on coarse charts).
+  - Window membership: `inEv_t = ∃ e: time_t < e + post and time_close_t > e − pre` (the bar's interval [time, time_close) overlaps [e − pre, e + post)). **[R10]** The draft tested the bar's open time only (`e − pre ≤ time_t < e + post`), which misses the bar that contains the release on any chart coarser than `pre`: a 1h bar opening 08:00 does not satisfy it for an 08:30 event with pre = 5 min (`r10c_math.py` D2). `time_close` is `na` only on the realtime bar of tick and price-based charts [docs: reference/time.md:81-83]; there, use `time + timeframe.in_seconds()·1000`.
   - Default windows from [R4a-T3]:
 
     | Tier | Examples | pre | post | Basis |
@@ -264,7 +265,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
     | B | weekly claims, other 08:30, dated 10:00 data, EIA | 2 min | 15 min | Thursday ratio < 1.5× after +11 min |
     | Pre-release drift (optional) | tier A | 30 min | — | Kurov et al. 2019: drift from about 30 min before |
 
-  - Effects inside a window: (1) tradeability state at least MARGINAL, POOR for tier A within [e − pre, e + 15 min]; (2) stop slippage graded with the release-bar bound (doc 16); (3) variance multiplier handed to the volatility clock (doc 09, TIME-8), not a separate PoT path; (4) sweep evidence weight 0 for sweeps on bars overlapping `[e − 1 min, e + 15 min)` (study ASSET-5); (5) ledger trials tagged `news`; (6) optional alert "event inside horizon" when `e ∈ (time, time + H·tf]`.
+  - Effects inside a window: (1) tradeability state at least MARGINAL, POOR for tier A within [e − pre, e + 15 min]; (2) stop slippage graded with the release-bar bound (doc 16); (3) variance multiplier handed to the volatility clock (doc 09, TIME-8), not a separate PoT path; (4) sweep evidence weight 0 for sweeps on bars overlapping `[e − 1 min, e + 15 min)` (study ASSET-5); (5) ledger trials tagged `news`; (6) optional alert "event inside horizon" when `e ∈ [time_close, time_close + H·tf_ms)`, with `tf_ms = timeframe.in_seconds()·1000`. **[R10]** The draft's `(time, time + H·tf]` started the horizon at the confirming bar's open, so an event already printed inside that bar triggered the alert, and the last bar of the horizon was cut short; the plan's horizon starts at the earliest fill, `time_close` of the confirming bar (doc 16 timing contract).
   - Recurring possible slots (off by default; labelled "possible"): US 08:30 weekdays (Thursday claims "certain"), EIA Wednesday 10:30 (CL family), FOMC list. They never block signals; they only widen assumptions. A blanket 10:00 weekday slot is **not** a default; 10:00 releases (ISM, JOLTS, consumer sentiment) are not daily and belong in the dated list. **[R10] Evidence corrected.** The draft justified this with "the 10:00 window shows no elevation (window ratio 0.93, n = 772 days)". That ratio compares [09:55, 10:15) with [09:25, 09:45), a baseline that contains the 09:30 cash-open spike, so it cannot show elevation. R10-C1 on the same NQ data (772 weekdays): the 10:00 minute's median true range is 85 ticks against 51 at 09:59, and the 10:00 minute is 1.34× the mean of the previous 10 minutes (controls: 10:30 1.07×, which includes Wednesday EIA days; 11:00 1.10×). On average, the 10:00 minute is elevated, presumably by the release days in the sample, but the spike is short and not daily.
   - Knowable: list events are known in advance (as entered); recurring slots are clock rules.
 - **Required data:** the user's event list; bar times.
@@ -327,7 +328,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 - **Classification:** E; strong (arithmetic).
 - **Definition:** Contracts (or units) such that the loss at the stop, including costs, equals the user's cash risk.
 - **Market mechanism:** none; bookkeeping.
-- **Mathematical implementation:** `q = mc · floor(R_cash / ((S + c) · pv) / mc)`, with `mc = syminfo.mincontract` (1 for most futures; often < 1 on crypto) [docs], `c` in price units and `pv = syminfo.pointvalue`; for non-futures `pv = 1` and q is in units. If `q < mc`, show "risk too small for one unit" instead of 0. Display "round down". **[R10]** Worked examples (`r10b_math.py` B5): $500 risk, 10-point stop, BASE cost 2.46 ticks: ES raw 0.94 → 0 contracts ("risk too small"); MES raw 9.42 → 9. BTC $100 risk, $500 stop, 12.5 bp at $60,000, mincontract 0.001: 0.173. Add a small epsilon inside the floor (`math.floor(x/mc + 1e-9)`), because binary division can return 2.9999… for an exact 3.
+- **Mathematical implementation:** `q = mc · floor(R_cash / ((S + c) · pv) / mc)`, with `mc = syminfo.mincontract` (1 for most futures; often < 1 on crypto) [docs], `c` in price units and `pv = syminfo.pointvalue`; for non-futures `pv = 1` and q is in units. If `q < mc`, show "risk too small for one unit" instead of 0. Display "round down". **[R10]** Worked examples (`r10b_math.py` B5): $500 risk, 10-point stop, each contract's own BASE cost: ES (2.46 ticks) raw 0.94 → 0 contracts ("risk too small"); MES (3.46 ticks) raw 9.20 → 9. (**[R10, 2026-12-03]** the earlier example applied the ES cost to MES and printed raw 9.42; `r10c_math.py` D1.) BTC $100 risk, $500 stop, 12.5 bp at $60,000, mincontract 0.001: 0.173. Add a small epsilon inside the floor (`math.floor(x/mc + 1e-9)`), because binary division can return 2.9999… for an exact 3.
   - **[R10] Other sizing rules of APEX ∞ §20.2** (arithmetic only, all informational; none is evidence and none assumes a funded-account rule). They differ only in how `R_cash` is set, and all feed the same `q` formula:
     - fixed dollar risk: `R_cash` = user input (above);
     - percent-of-equity / fixed fractional: `R_cash = f · E`, with the user's equity `E` and fraction `f` as inputs (Pine does not know the account);
@@ -348,7 +349,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 - **Classification:** A; moderate.
 - **Definition:** The model-free average realised R of graded plans on the chart, net of the cost model, with its standard error and a drift (beta) adjustment, shown instead of any model-based EV.
 - **Market mechanism:** EV = P(win)·avg win − P(loss)·avg loss − costs (APEX ∞ §20.1). A model P(win) from geometry makes EV ≈ −c by construction (−c in price; −c/(S + c) in net R); only measured outcomes can show edge.
-- **Mathematical implementation:** per graded trial: `R_net = (R_gross − c_R)/(1 + c_R)` (the cost model's convention; **[R10]** the draft wrote `R_gross − c_R`); drift-adjusted `R_adj = R_net − side·μ̂·τ/(S + c)` (study skeptic SKEP-4, in the same risk unit), with μ̂ estimated only from bars before the trial (no look-ahead); display `R̄ net −0.03 ± 0.02 (n 214, BASE costs)`; colour only when |R̄| > 2·SE and SE ≤ 0.10R. Knowable: as trials resolve.
+- **Mathematical implementation:** per graded trial: `R_net = (R_gross − c_R)/(1 + c_R)` (the cost model's convention; **[R10]** the draft wrote `R_gross − c_R`); drift-adjusted `R_adj = R_net − side·μ̂·τ/(S + c)` (study skeptic SKEP-4, in the same risk unit), with μ̂ estimated only from bars before the trial (no look-ahead); display `R̄ net −0.03 ± 0.02 (n 214, BASE costs)`; colour only when R̄ is outside an anytime-valid confidence-sequence bound (study calib_ml CAL-2, as used by skeptic SKEP-2) and SE ≤ 0.10R. **[R10]** The draft coloured at |R̄| > 2·SE. The ledger is re-read on every bar, so that is a repeated-look test: on real no-skill paths the skeptic study found a false "✓" at some look on 13.5% of paths with z ≥ 2 (skeptic §0, item 5), and R10's null simulation of a zero-edge RR 2 bracket ledger gives |z| > 2 at some look from n = 30 on 33% of 2,000 paths against 4.5% at a single final look (`r10c_math.py` D5). Even with the anytime bound, the colour means "outside the band", not "edge": the skeptic study also needs a mirror control before calling an edge. Knowable: as trials resolve.
 - **Required data:** ledger trials (M21).
 - **Pine v6 availability:** arrays/UDT counters. Feasible.
 - **Proxy limitations:** per-chart samples are small (anytime MDE 5.5-9.5 pp of hit rate per 5,000 bars [study: x1_tv_validation, skeptic]; **[R10]** that MDE is for hit rates, not R̄; for R̄ the trade_mgmt rule of thumb applies: about 50-580 independent trades for ±0.10R, depending on R:R); overlapping trials need cluster SEs.
@@ -359,10 +360,30 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 - **APEX recommendation:** INCLUDE-CORE (M21, M22 display). Redundancy: replaces every model EV readout.
 - **Sources:** study trade_mgmt TM-1, B2; study skeptic SKEP-4, §1.31; APEX ∞ §20.1.
 
+### Performance and portfolio risk statistics (APEX ∞ §20 list) **[R10, added 2026-12-03]**
+- **Classification:** E (arithmetic definitions); strong as definitions. As evidence on one chart's ledger: A; weak (small, overlapping samples; see below).
+- **Definition:** The statistics APEX ∞ §20 lists that the draft did not cover, all computed on graded trials in net R (cost model's R_net convention): win rate `p̂ = W/n`; average win `W̄` and average loss `L̄` (R); profit factor `PF = Σ wins / |Σ losses|`; maximum drawdown `MDD` of the cumulative net-R curve; recovery factor `net R / MDD`; Sharpe-type ratio `mean(R)/sd(R)` per trade; Sortino-type ratio `mean(R)/downside deviation` (deviation of R below 0); Calmar `annualised return / MDD`; tail risk as empirical VaR_α (the α-quantile of R) and CVaR_α (the mean of R beyond it); exposure (share of bars with an open trial); correlated risk (the sum of same-direction open risk across correlated symbols).
+- **Market mechanism:** none; bookkeeping. Every one of them is a function of the same trial outcomes as ledger R̄, so none adds independent evidence.
+- **Mathematical implementation:**
+  - Identities: expectancy `E[R] = p·W̄ − (1 − p)·L̄`; `PF = p·W̄ / ((1 − p)·L̄)`, so PF > 1 ⇔ E[R] > 0. Worked example (`r10c_math.py` D6): a zero-edge RR 2 bracket (p = 1/3) has gross PF 1.000 and E 0; at CRR 0.05 the net win is (2 − 0.05)/1.05 = 1.857R, net PF 0.929 and E −0.0476R = −c_R/(1 + c_R), matching the cost model.
+  - Guards: PF is `na` with no losing trial (show "no losses, n = …", never ∞); ratios are `na` when sd or downside deviation is 0 or n < 30; Calmar needs a calendar span and is not computed on charts with < 1 year of trials.
+  - No normality: VaR/CVaR are empirical quantiles of R, never `μ − z·σ`. Sharpe and Sortino are per-trade and not annualised: annualising needs non-overlapping trials at a fixed frequency, which ledgers do not have.
+  - Path dependence: MDD grows with the number of trials even with zero edge. On a null net ledger (RR 2, CRR 0.05) the median MDD is 16.9R at n = 100, 39.0R at n = 400 and 105R at n = 1,600 (D6), so MDD and recovery factor are comparable only at equal n.
+  - Knowable: as trials resolve; nothing is backdated.
+- **Required data:** ledger trials (M21) or the Phase 6 strategy twin.
+- **Pine v6 availability:** in an indicator, arrays or running sums over the ledger (feasible). In the strategy twin, `strategy.grossprofit`, `strategy.grossloss`, `strategy.wintrades`, `strategy.losstrades`, `strategy.max_drawdown`, `strategy.max_runup` [docs: reference/strategy.md:95-323], and the tester report shows profit factor, Sharpe and Sortino [docs: concepts/strategies.md:117-123]. Calmar is not built in. Exposure across symbols and correlated risk need the user's open positions, which Pine does not see.
+- **Proxy limitations:** R-multiple statistics ignore sizing and compounding, so they are not account statistics; overlapping trials inflate n; ratio statistics have wide sampling error at per-chart n.
+- **Useful when:** Phase 6 reports at LOW/BASE/STRESS cost, with block-bootstrap CIs, compared at equal n.
+- **Fails when:** small n; regime changes; many variants are compared (selection); MDD compared across charts with different n.
+- **Validation experiment:** unit tests on hand-computed ledgers (the D6 example). Pass: exact. No forecasting hypothesis applies.
+- **Existing evidence:** none beyond the ledger results above (trade_mgmt B2; E12; E16). The definitions are standard [general knowledge; bibliographic origins of the Sharpe, Sortino and Calmar ratios not opened: unverified].
+- **APEX recommendation:** win rate, W̄, L̄, PF and n beside ledger R̄ net: INCLUDE-OPTIONAL (M21 debug panel), with the cost-scenario label. Sharpe, Sortino, Calmar, MDD, recovery factor, VaR/CVaR: RESEARCH-ONLY (Phase 6 strategy twin and offline reports), never on the chart. Exposure and correlated risk: EXCLUDE from the indicator (positions unknown); user-guide note only. Redundancy: all are functions of the same trials as R̄; none may enter a score.
+- **Sources:** APEX ∞ §20, §20.1; Pine docs reference/strategy.md, concepts/strategies.md [docs]; `r10c_math.py` D6.
+
 ### Funding and carry costs (perpetuals, FX rollover)
 - **Classification:** E; strong (mechanism).
 - **Definition:** Periodic payments for holding a perpetual swap (funding) or a spot FX position past the rollover (swap/rollover interest).
-- **Market mechanism:** Binance-style funding `F = P̄ + clamp(0.01% − P̄, ±0.05%)` per 8 hours, settled at 00/08/16 UTC [study: x1_positioning §1.8]; the base rate 0.01% per 8 hours is 1 bp per settlement. FX rollover interest depends on the rate differential and the broker [unverified magnitudes].
+- **Market mechanism:** Binance-style funding `F = P̄ + clamp(0.01% − P̄, ±0.05%)` per 8 hours, settled at 00/08/16 UTC, with faster intervals when the rate is capped [study: x1_positioning §1.8] (**[R10]** the interval clause added; a fixed 8-hour count undercounts settlements then); the base rate 0.01% per 8 hours is 1 bp per settlement. FX rollover interest depends on the rate differential and the broker [unverified magnitudes].
 - **Mathematical implementation:** `c_fund,bp = 10⁴ · Σ_{k crossed} side·F_k` for a perp position held across settlements k (positive = cost for longs when F > 0). Added to c only for plans whose horizon crosses a settlement. Source: requested premium index (approximate funding estimate) or a user input (bp per 8 h). Knowable: last settled F.
 - **Required data:** premium index or user input.
 - **Pine v6 availability:** `request.security("BINANCE:BTCUSDT_PREMIUM", …)` (units to check) [study: x1_positioning §3]. Feasible.
@@ -401,6 +422,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
     - **R:R and BE**: additionally INCOMPLETE if tgtSrc = NONE.
     - **Event part**: evSrc = NONE or LIST_STALE gives the label "event risk unknown" (E12 C4 item 6). It never makes the gate INCOMPLETE and never implies "no event".
     - **CMR and EM**: emSrc = PRIOR → ESTIMATED.
+    - **[R10, 2026-12-03] Two E12 C4 rules the draft lacked:** fewer than 100 bars of history makes CMR/EM INCOMPLETE (C4 item 5); an unknown session template (non-CME or irregular `syminfo.session`) makes the gap-risk part INCOMPLETE and switches the thin-window multiplier off with a label (C4 item 7).
     - The registry weight `w_q` below uses the state of the CRR gate.
   - Display: `TRADEABILITY MARGINAL · est. (costs preset, events unknown)`; INCOMPLETE readouts never trigger the cost veto in either direction (they cannot make a signal look tradeable) and are excluded from net statistics unless the user opts in. **[R10]** Exception, following E12 C1's order (worst reason wins): a tier-A event POOR state ranks above "INCOMPLETE (no structural stop)", so the event veto still applies when the stop is missing. Only "INCOMPLETE (no cost model)" outranks everything.
   - **[R10]** Event-list staleness: E12 C4 uses "older than the chart's last bar"; this draft uses "last entry older than 45 days". Phase 4 must pick one (open question 8).
@@ -477,6 +499,7 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 | 15 | Kelly / risk of ruin / VaR on chart | EXCLUDE (offline only) | — |
 | 16 | Spread estimated from OHLC | EXCLUDE | — |
 | 17 | TQ = (min(D, EM) − c)/(S + c) as a gate or score (**[R10]** failed E12 H3a, reversed in 14 of 25 cells) | EXCLUDE | — |
+| 18 | **[R10]** Win rate, W̄, L̄, profit factor and n beside ledger R̄ (cost-labelled); Sharpe/Sortino/Calmar/MDD/VaR only in Phase 6 reports | INCLUDE-OPTIONAL (panel) / RESEARCH-ONLY | M21 |
 
 ---
 
@@ -514,4 +537,134 @@ Modules fed: **M22 Risk Assessment** (all features here), **M19 Setup Quality** 
 
 **Opened by R10 (2026-12-01):** CME contract-spec pages for MYM, M2K, MGC, MCL, 6E and MBT (tick values $0.50, $0.50, $1.00, $1.00, $6.25 and $0.50) [verified-web; see doc 01 §9]. They supersede the 2026-11-29 search summaries above.
 
+**Opened by R10 (2026-12-03), Pine docs mirror:** reference/time.md:81-83 (`time_close`), 207-210 (`hour(time, timezone)`), 417-427 (`timestamp(timezone, …)`); reference/str.md:468-483 (`str.tonumber` returns `na` on malformed input); reference/strategy.md:95-323 (`strategy.grossprofit`, `grossloss`, `wintrades`, `losstrades`, `max_drawdown`, `max_runup`), 336-360 (signature, `slippage` const int); reference/syminfo.md:110-116 (`mincontract`); reference/earnings.md:45-51; concepts/strings.md:7 and concepts/inputs.md:303 (40,960 characters); concepts/strategies.md:117-123 (profit factor, Sharpe, Sortino in the tester report), 1872-2053 [docs].
+
 **Unverified (general knowledge, not opened):** crypto exchange fee levels (spot 10 bp, perp 5 bp taker), spot FX all-in 1-pip cost, equity bp costs and regulatory fees, FX rollover interest magnitudes. (**[R10]** The M2K tick value was removed from this list: verified-web.)
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team and QA. I did not write this document. The first pass (2026-11-30 to 2026-12-01) made the in-place corrections marked **[R10]** but stopped before this section. A completion pass on 2026-12-03 re-checked those corrections, made the fixes marked **[R10, 2026-12-03]** and wrote this section.
+
+**Verdict: pass with fixes.** The cost arithmetic, the presets and every measured number I sampled are correct, and the document is honest about what is an assumption. The substantive problems were:
+- it predated E12, so it promoted a tradeability metric (TQ) that E12 then showed ranks outcomes backwards;
+- its completeness rule would have switched the cost veto off for most users;
+- several edge cases in the event-window and ledger formulas;
+- one statistical-validity error (a repeated-look 2·SE colour rule);
+- the APEX ∞ §20 performance statistics were missing.
+
+**Scripts and outputs.** Folder: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10_mech_tools/`.
+- `math_checks.py` → `out_math_checks.txt` (M1 presets, M2 breakeven, M9 cost in ATR, M10 session ratios).
+- `r10b_math.py` → `out_r10b_math.txt` (B1 money per round trip, B2 band edges, B3 conventions, B4 L_real, B5 sizing).
+- `r10_checks.py` → `out_r10_checks.txt` (C1 10:00 control on NQ 1m, C4 median of ratio vs ratio of medians).
+- `r10c_math.py` → `out_r10c_math.txt` (D1-D6, 2026-12-03).
+- `rerun_r10c/`: the author's T1 (`t1_cmr.py`, with both CSVs) and T3 (`t3_events.py`) re-run with the E12 virtualenv on 2026-12-03. Both are byte-identical to `r4a_tools/out_t1*.{txt,csv}` and `out_t3.txt`; T3 differs only by pandas deprecation warnings, which went to stderr.
+
+### What was checked
+- **Format.** All 15 feature entries (14 by the author and one added by R10) carry all 13 fields in order (`fields_check.py`).
+- **Spec coverage.**
+  - APEX_ULTIMATE_SPEC §16: every listed item is covered. Execution delay is covered through doc 16's timing contract.
+  - APEX ∞ §15.1, §20.1-§20.3 and Module 22: covered.
+  - The APEX ∞ §20 list of performance statistics (win rate, average win and loss, maximum drawdown, recovery and profit factor, Sharpe, Sortino, Calmar, tail risk, exposure, correlated risk) was covered nowhere in `MARKET_KNOWLEDGE_BASE`. It is now a feature here.
+- **Arithmetic, all recomputed:**
+  - every preset row (BASE, LOW and STRESS; the micros and 6E; crypto 12.5/17.0 and 22.5/27.0 bp) and the BASE dollar figures;
+  - the MNQ 2-point friction (8 ticks, between BASE 6.14 and STRESS 9.64);
+  - the drag at the band edges (0.048R and 0.091R);
+  - the derived CMR bands (CRR = 0.737·CMR, so 0.068 and 0.136);
+  - BE_net in the display example (32.3%);
+  - BE at R:R 1.6 and c 0.04 (38.5% → 40.0%);
+  - Kelly f* = 0 at p = BE;
+  - the L_real example, gross and net;
+  - the sizing examples.
+- **Author's measurements against the raw outputs:**
+  - all 48 CMR table cells;
+  - the cost-in-ATR values and the shares of 1m bars where ATR < cost;
+  - the session ratios (2.6-3.7× on the index futures; 6E 1.78, MBT 1.73);
+  - every T1b multiplier, the 36-cell median and range (1.441, 1.327-1.656), the session blocks and the NY_PM range 1.19-1.29;
+  - the full T3 event table and its window ratios;
+  - the RTH-only overnight 63-72% and the weekend 13.6%/0.95R and RTH 65.8%/1.66R gap figures (`out_t2.txt`).
+  - All match.
+- **E12 (`apex/research/experiments/E12_tradeability.md`):**
+  - A3 presets; B0 verdicts (H3a 0 of 25 and 14 of 25 reversed; H3b 17 of 25; H3c 6 of 25; H3d 23/23/3 of 25; H3e 1 of 3; H3f);
+  - the T3d quintiles; ρ(TQ, CRR) +0.56 to +0.82;
+  - the C2 POOR shares (51-80% / 22-49% / 10-27% / 2-14%; BTC 99/92/73/48%);
+  - the C5 gap defaults and the T4b rates;
+  - the T4d stop hits (0.69/0.68 vs 0.28/0.45) and the T4e decay (FOMC 2.71 at +120 min).
+  - All match.
+- **Study reports:**
+  - trade_mgmt: B2 n = 61,804/109,999; P16 $2.80-$5.76; 0.027R/p90 0.109R and the per-symbol values; 0.087R; 0.009R; 163,249 records and +0.02; −0.39R; 50/120/230/580 trades; −2.1/−1.9 pp; −0.036 to +0.312; −0.12R; Lo & Remorov via abstract;
+  - skeptic §1.31/C21: 0.07-1.50 points, the 2-point friction, and the quoted 10%-of-risk sentence;
+  - asset_specific: C4 (BidFX < 0.6% for 16:00-18:00 ET; Krohn et al.), F3 (13-16%), H2 (the three shutdown dates; the 2027 revision on 2026-11-12), E1, E2 and the §1.6 literature (study-verified via abstracts);
+  - x1_positioning §1.8 (the funding formula and settlements) and §3 (40,960 characters);
+  - x1_tv_validation (MDE 5.5-9.5 pp);
+  - HANDOFF E1 (0 of 99), E15 (slope 0.51-0.73) and E16 (no setup type beats random after costs).
+  - All match.
+- **Pine docs:** each citation listed under "Opened by R10 (2026-12-03)" in §9 was opened, and each matches the use made of it.
+- **Frozen v2** (`brief/baseline_v2.pine`): lines 23, 151, 1451-1458 (gross ledger R), 2080-2081 ("PoT %" alert), 2245-2246 and 2359-2363 (gross EV) all match §5.
+
+### Changes made (in place)
+First pass (2026-11-30 to 12-01), marked **[R10]**:
+1. **E12 integrated.** The draft called E12 NOT RUN; it is COMPLETE.
+   - TQ is reclassified C with no evidence (H3a reversed in 14 of 25 cells) and withdrawn from the definitions, the bands, the state machine, the interactions and the recommendations (rank 17: EXCLUDE).
+   - E12 C1 replaces it: the CRR gate, the drag reason code, CMR as context and R:R as display only.
+   - The provisional CMR 0.10/0.25 and TQ bands are replaced by the E12 C2 bands.
+   - The validation experiments and §8 now carry their results.
+2. **One R_net convention** (`(R_gross − c_R)/(1 + c_R)`, so a stop-out is −1R net) across the cost model, R:R and the ledger.
+3. **BASE dollar figures** corrected to $30.76, $4.32 and $18.26. The draft multiplied rounded tick totals.
+4. **Session multiplier.** The text and the formula now agree: it applies to spread and slippage.
+5. **Contract facts.** The micro and 6E tick values are now verified-web (CME pages opened 2026-12-01).
+6. **EM.**
+   - The thin-window block is not uniformly low (GC 1.91, MBT 1.51).
+   - The median-of-ratio vs ratio-of-medians gap is 0.268 at most, not "up to 0.4".
+   - EM's calibration test is low priority now that no gate reads EM.
+7. **BE_net** in the display example is 32%, not 31%. A "%" label on the driftless race probability now needs doc 13's calibration gate (E15).
+8. **Event inputs.**
+   - Malformed lines are skipped and counted.
+   - The FOMC post-window is 120 min (E12 T4e/C5), not 90.
+   - The 10:00 "no elevation" evidence is corrected: its baseline window contains the 09:30 open. The minute-level check gives 1.34×.
+   - The E12 event results are added.
+9. **Volume-relative session multiplier:** the reference volume is defined, a zero guard is added, and the √ link is labelled an assumption.
+10. **L_real** is relabelled "stop loss + gap allowance", not a worst case.
+    - The conditional loss given a stop-out and the net-R form are given.
+    - E12 C5 priors are used until a break class has ≥ 30 gaps, read at the plan's stop size.
+11. **Position size** floors to `mincontract` steps with an epsilon. The other APEX ∞ §20.2 sizing rules are added, all informational.
+12. **Ledger.** The MDE figure applies to hit rates, not R̄.
+13. **Completeness is per readout,** not global. The literal rule would have made the gate INCOMPLETE, and the veto inactive, for every user without an event list. A tier-A event POOR state outranks a missing stop. The conflicting staleness rule is flagged for Phase 4.
+14. **§4 and §6:** TQ references removed; ES 1m CMR is POOR, not MARGINAL, under the E12 bands; 6E is 0.96 everywhere.
+
+Completion pass (2026-12-03), marked **[R10, 2026-12-03]**:
+
+15. **Sizing example.** MES now uses its own BASE cost (3.46 ticks): raw 9.20 → 9. The example had applied the ES cost and printed 9.42 (D1).
+16. **Event-window membership** now tests interval overlap, `time < e + post and time_close > e − pre`. The open-time rule missed the release bar on any chart coarser than `pre` (D2). A fallback is given for a `na` `time_close`.
+17. **Event-in-horizon alert.** The window now starts at the confirming bar's `time_close`. The old window counted an event that had already printed inside the confirming bar.
+18. **Ledger colour rule.** A fixed |R̄| > 2·SE rule is a repeated-look test.
+    - Skeptic: 13.5% false "✓" on real null paths.
+    - R10 null simulation: 33% of paths cross at some look against 4.5% at one look (D5).
+    - The rule is replaced by an anytime-valid bound (CAL-2), with the caveat that colour means "outside the band", not edge.
+19. **Grades.**
+    - Recurring "possible event" presets are downgraded from moderate to weak (E12: all-weekday 08:30 is 1.45×, "weak").
+    - Commissions are split: mechanism strong; preset levels moderate (P16's own grade).
+20. **Convention wording.** The draft's `−c_R` drag is exact in units of S (the trade_mgmt §1.18 convention). The note no longer calls it an overstatement without saying the unit differs.
+21. **Funding** settles at faster intervals when the rate is capped (x1_positioning §1.8).
+22. **E12 C4 items 5 and 7** were added to the incomplete-estimate rules: fewer than 100 bars; unknown session template.
+23. **New feature: performance and portfolio risk statistics.** It has all 13 fields.
+    - Identities PF = pW̄/((1 − p)L̄) and PF > 1 ⇔ E > 0. Worked example: net PF 0.929 and E −0.0476R at CRR 0.05 (D6).
+    - Guards: PF `na` with no losses; ratios `na` at sd 0 or n < 30.
+    - No normality: empirical VaR/CVaR.
+    - No annualisation of overlapping trials.
+    - MDD grows with n on a null ledger (16.9R, 39.0R and 105R at n = 100, 400 and 1,600).
+    - Classification row and recommendation rank 18 added.
+
+### Residual concerns
+- **No data behind spread and slippage.** All spread and slippage presets are assumptions: no quote, depth or fill data exists, and R4A-X12 and X15 are NOT RUN. Crypto, FX and equity fee levels are unverified.
+- **The CRR bands are conventions.** E12 confirmed their direction out of sample, but the A10 decision rule was missed on power, and the NQ 5m OK band is not calibrated (H3f). The CMR bands are derived, not tested.
+- **EM ring buffer is too short on 1m charts.** Pooled up and down, a buffer of 50 values per hour slot holds only about 25 minutes of that slot. On 1m charts `m_h` is therefore a noisy, partly same-day estimate. Phase 4 should size the buffer in days of the slot (for example ≥ 20 days, subsampled) and keep the 1.4 prior until it fills. R4A-X17 is NOT RUN.
+- **Event inputs remain proxies.**
+  - Staleness rule: 45 days here vs E12 C4's "older than the chart's last bar". Unresolved.
+  - The FOMC dates are search-summary grade.
+  - The event profiles use proxies (first Friday, Thursday); CPI is not measured.
+  - The tier-A POOR part (e − 5 → e + 15) is shorter than the measured elevation (+39 to +41 min). MARGINAL covers the rest; this is a design choice.
+- **Two allowances are untested conventions.** L_real halves a two-sided exceedance, which assumes symmetric gaps; that is not tested. The central event-fill convention `R_bar/2` is also a convention (doc 16).
+- **`time_close` is not fully documented.** The docs do not say what `time_close` returns for a session's last partial bar. It matters at session ends for the overlap rule and for doc 01's halt edge case; check it in TradingView.
+- **The performance-statistics feature has no data behind it.** It rests on standard definitions and R10's simulations. The bibliographic origins of the Sharpe, Sortino and Calmar ratios were not opened.

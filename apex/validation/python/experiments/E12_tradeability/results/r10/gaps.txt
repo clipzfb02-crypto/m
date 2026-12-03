@@ -1,0 +1,19 @@
+/home/user/m/apex/validation/python/experiments/E12_tradeability/r10/r10_gaps.py:14: Pandas4Warning: The 'lsuffix' and 'rsuffix' keywords in DataFrame.join are deprecated and will be removed in a future version. Use the 'suffixes' keyword instead.
+  j = nql[cols].join(c1h[cols], how="inner", lsuffix="_nql", rsuffix="_c1h")
+(1) NQ overlapping weekends 34 (2025-03-28..2025-12-05): corr(gap ticks) 1.0000, median |tick diff| 0.00, gap-throughs NQL 7 vs C1H 7
+(2) gap-through of the primary swing stop set at the pre-gap bar
+    C1H CL 1h: weekends 31, per position 1/60 = 0.017; per weekend (either side) 1/31 = 0.032
+    C1H ES 1h: weekends 50, per position 13/92 = 0.141; per weekend (either side) 13/50 = 0.260
+    C1H NQ 1h: weekends 50, per position 15/91 = 0.165; per weekend (either side) 15/50 = 0.300
+    C1H RTY 1h: weekends 50, per position 15/99 = 0.152; per weekend (either side) 15/50 = 0.300
+    C1H YM 1h: weekends 50, per position 12/94 = 0.128; per weekend (either side) 12/50 = 0.240
+    C1M CL 5m: weekends 2, per position 1/4 = 0.250; per weekend (either side) 1/2 = 0.500
+    C1M ES 5m: weekends 11, per position 9/22 = 0.409; per weekend (either side) 9/11 = 0.818
+    C1M GC 1h: weekends 7, per position 3/12 = 0.250; per weekend (either side) 3/7 = 0.429
+    NQL NQ 1h: weekends 149, per position 10/271 = 0.037; per weekend (either side) 10/149 = 0.067
+    NQL NQ 5m: weekends 149, per position 53/291 = 0.182; per weekend (either side) 53/149 = 0.356
+(3) NQ weekend gaps by year (median |gap| in ATR1h; weekends with a gap-through on either side)
+    2023: weekends 50, median |gap| 0.167 ATR1h, >=1 ATR1h 0.10, gap-through weekends 0
+    2024: weekends 51, median |gap| 0.130 ATR1h, >=1 ATR1h 0.00, gap-through weekends 1
+    2025: weekends 50, median |gap| 0.457 ATR1h, >=1 ATR1h 0.28, gap-through weekends 10
+    2026: weekends 14, median |gap| 0.755 ATR1h, >=1 ATR1h 0.43, gap-through weekends 7

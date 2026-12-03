@@ -35,6 +35,7 @@ cmegroup.com were outside this session's allowed network); **[unverified]**. Evi
 | 6 | When are FX gaps and quiet hours? | Weekly reopen Sunday 17:00 NY (both spot files). Weekend gap median **0.60 ATR1h / 7.3 pips** (2017-18) and **0.35 ATR1h / 5.5 pips** (2022-23); 6E futures 0.73 ATR1h (n = 5). The 17:00 NY rollover hour's median range is **0.65×** the median hour; the busiest hour is 10:00 NY (London/NY overlap). | [K4-T4], [K4-T9] |
 | 7 | Is the long daily EURUSD history clean? | No. It is a vendor splice: in 2002-04 the median |ΔClose| is 0.74-0.76 ATR vs 0.34-0.45 later; the open equals the prior close on ~80% of days in 2002-2012 (every day except Mondays), on **100%** of days in 2014-2023 (weekend gaps erased) and on ~1.5% from 2025. Weekend-gap visibility depends on the vendor. | [K4-T2b], [K4-T2] |
 | 8 | Do FX futures share one intraday clock with index futures? | No. FX futures put 17% of robust variance into 03:00-06:00 NY (London open) vs 9% for index futures; class-mean clock correlation FX vs equity index 0.68 (robust). | [K4-T3b] |
+| 9 | Do ATR thresholds beat pip thresholds on spot FX? | Yes. Out-of-sample exceedance score (mean |e − 10%|): GM 0.37 / ATR14 0.88 vs fixed-pip 3.91 pp (1h 2017-18); ATR14 0.41 vs fixed-pip 5.92 pp (15m 2022-23). A pip threshold fired on 12-19% or on 3-5% of later bars depending on the period. | [K4-T18] P18.1 PASS |
 
 **Decisions** (§10): INCLUDE-CORE ATR units for all FX thresholds (pips only as a display and cost-input unit), the
 quote-direction (inversion) flag for spot↔futures comparisons, volume trust PROXY (activity count) with time-of-day
@@ -387,8 +388,19 @@ Thresholds in ATR14 (events) / GM (probability surface), never pips. On ≤ 5m F
 will usually say POOR, which is the honest answer. **M02/M22: INCLUDE-CORE.**
 
 ### I. Validation
-**K4-FX-X07:** the T2 normaliser test on the two intraday spot files (calibrate on the first 25%, 4 blocks). Pass:
-ATR14 or GM beats FIXED-pip by ≥ 2 pp. NOT RUN (cheap; Phase 6).
+**K4-FX-X07 → run as [K4-T18] (PREREG2 P18.1): PASS.** The T2 normaliser design on the two intraday spot files
+(k calibrated on the first 25%, out-of-sample score = mean |exceedance − 10%| over 4 chronological blocks; lower is
+better; [min, max] block exceedance in brackets):
+
+| File | n | FIXED (pips) | PCT | ATR14 | ATR100 | GM |
+|---|---|---|---|---|---|---|
+| EURUSD 1h 2017-18 | 4,900 | 3.91 [11.9, 18.5] | 1.97 | 0.88 [8.5, 9.6] | 0.82 | **0.37** [9.2, 10.3] |
+| EURUSD 15m 2022-23 | 24,324 | 5.92 [2.9, 5.4] | 6.56 | **0.41** [9.7, 10.8] | 0.44 | 0.42 |
+
+A fixed pip threshold calibrated in the first quarter of each file fires on 12-19% of later 1h bars (2017-18, rising
+volatility) and on only 3-5% of later 15m bars (2022-23, falling volatility); ATR-based thresholds stay within
+8.5-10.9%. The doc-24 rule "pips for display and costs, ATR for thresholds" is therefore tested on spot FX too, not only
+on FX futures.
 
 ### K. Sources
 [K4-T1], [K4-T1b], [K4-T1c], [K4-T6]; [atlas 01]; [atlas 17].
@@ -472,7 +484,8 @@ Not exposed: bid/ask, spreads, swap rates, forward points, the feed's counting r
 
 ## 12. Pre-registered Phase-6 experiments
 K4-FX-X01 feed agreement, X02 inversion sign, X03 forward points vs rate differential, X04 gap visibility per feed, X05
-paired spot/futures volume, X06 fingerprint audit, X07 intraday normaliser test, X08 fix-window effect.
+paired spot/futures volume, X06 fingerprint audit, X08 fix-window effect: NOT RUN (each needs TradingView or data not
+held locally). X07 intraday normaliser test: **RUN as K4-T18, PASS** (§7).
 
 ## 13. Sources
 - **Official statistics / documentation:** BIS Triennial Central Bank Survey 2025 (press release 2025-09-30; Quarterly
@@ -480,4 +493,6 @@ paired spot/futures volume, X06 fingerprint audit, X07 intraday normaliser test,
 - **Peer-reviewed (cited via study abstracts):** Ito & Hashimoto (2006) JJIE; Evans (2018); Krohn, Mueller & Whelan
   (2024) [study: asset_specific]. **Unverified, not opened:** Du, Tepper & Verdelhan (2018); Brunnermeier, Nagel &
   Pedersen (2008); T+1/T+2 settlement and triple-swap conventions.
-- **Project:** [K4-T1, T1b, T1c, T2, T2b, T3b, T4, T6, T7, T9]; atlas 01, 17; study asset_specific; E10; loader.
+- **Project:** [K4-T1, T1b, T1c, T2, T2b, T3b, T4, T6, T7, T9, T18]; atlas 01, 17; study asset_specific; E10; loader.
+  T18 was pre-registered in `PREREG2.md` (SHA-256 `3b083845…a11245`) and run 2026-12-01; re-run 2026-12-03 with
+  byte-identical output.

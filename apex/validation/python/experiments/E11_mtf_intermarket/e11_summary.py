@@ -121,8 +121,61 @@ def smt():
               f"IS sP {o['sP_is']['b']:+.3f} [{o['sP_is']['lo']:+.3f}, {o['sP_is']['hi']:+.3f}]")
 
 
+def smt_dq():
+    """C2 data-quality sensitivity (e11_c2_dq.py)."""
+    R = json.load(open(f"{O}/smt_dq.json"))
+    print("\n## C2 data-quality sensitivity (GCwin, strict)")
+    for f, v in R["kept"].items():
+        x = v["L3H12"]
+        tot = {s: (sum(x[k]["n"] for k in x if k.startswith(s)), sum(x[k]["kept"] for k in x if k.startswith(s)),
+                   sum(x[k]["n_sP"] for k in x if k.startswith(s)), sum(x[k]["kept_sP"] for k in x if k.startswith(s)))
+               for s in ("IS", "OOS")}
+        print(f"  {f} kept (L3H12): " + "; ".join(f"{s} {a[1]}/{a[0]} rows, sP {a[3]}/{a[2]}" for s, a in tot.items())
+              + " | by seg x class " + ", ".join(f"{k} {x[k]['kept']}/{x[k]['n']}" for k in sorted(x)))
+    for r in R["runs"]:
+        o = r["oos_ll"]
+        print(f"  {r['name']}: IS sP {ci1(r['IS']['sP'])} (n {r['IS']['n']}, sP {r['IS']['n_sP']}) | OOS sP {ci1(r['OOS']['sP'])} "
+              f"p {r['OOS']['sP']['p']:.4f} (n {r['OOS']['n']}, sP {r['OOS']['n_sP']}) | OOS dLL x1000 {1000 * o['dLL']:+.3f} "
+              f"[{1000 * o['lo']:+.3f}, {1000 * o['hi']:+.3f}] p(less) {o['p_less']:.3f}, unscorable {o.get('n_oos_unscorable', 'n/a (run predates the field; all classes in IS)')} "
+              f"| lift sP OOS vs IS model {o['lift_sP_oos']:.3f} | OOS lift by class " +
+              ", ".join(f"{a} {b['lift']:.3f} (n {b['n']})" for a, b in r["OOS"]["lift_by_ac"].items()))
+
+
+def ci1(x):
+    return f"{x['b']:+.3f} [{x['lo']:+.3f}, {x['hi']:+.3f}]"
+
+
+def c6():
+    """C6 addendum: SMT at a sweep, chronological split (e11_c6.py)."""
+    R = json.load(open(f"{O}/c6.json"))
+    print("\n## C6 SMT at a sweep (addendum)")
+    for r in R["runs"]:
+        print(f"  {r['name']} ({r['ctrl']}), events {r['n_events']}")
+        for k in ("C6a_race1", "C6b_nextLiq"):
+            rr = r[k]
+            for s in ("IS", "OOS"):
+                x = rr[s]
+                f = lambda v: f"{100 * v[0]:.1f} [{100 * v[1]:.1f}, {100 * v[2]:.1f}]" if v else "-"
+                print(f"    {k} {s}: n {x['n']} (smt {x['n_smt']}) beta {ci1(x)} p {x['p']:.3f} | smt {f(x['rate_smt'])} "
+                      f"joint {f(x['rate_joint'])}")
+            if "oos_ll" in rr:
+                o = rr["oos_ll"]
+                print(f"    {k} OOS dLL x1000 {1000 * o['dLL']:+.3f} [{1000 * o['lo']:+.3f}, {1000 * o['hi']:+.3f}] p(less) {o['p_less']:.3f}")
+    print("  primary verdict:", json.dumps(R["primary_verdict"]))
+
+
+def flag():
+    """Completion-flag check (e11_flagcheck.py)."""
+    R = json.load(open(f"{O}/flagcheck.json"))
+    print("\n## Completion-flag check")
+    for r in R:
+        print(f"  {r['rid']} {r['chart_tf']} row {r['row']}: bins {r['n_bins']}, fired {100 * r['share_bins_fired']:.1f}%, "
+              f"max per bin {r['max_fires_per_bin']}, off-final {r['fires_not_on_final_bar']}, "
+              f"struct CONF=LEAK {100 * r['share_struct_conf_eq_leak']:.1f}%, candle CONF=LEAK {100 * r['share_candle_conf_eq_leak']:.1f}%")
+
+
 if __name__ == "__main__":
-    what = sys.argv[1:] or ["mtf", "inter", "smt"]
+    what = sys.argv[1:] or ["mtf", "inter", "smt", "smt_dq", "c6", "flag"]
     for w in what:
         try:
             if w == "mtf":

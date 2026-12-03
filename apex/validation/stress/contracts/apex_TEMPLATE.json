@@ -1,0 +1,21 @@
+{
+  "name": "APEX ULTIMATE (TEMPLATE: copy to apex.json and replace the plot names with the ones APEX_ULTIMATE.pine exposes)",
+  "notes": "Written by E13 (2026-12-03) before APEX exists. APEX should expose these values natively as display.data_window plots (side as +1/-1, ids as numbers, events as 0/1), so no probe is needed. Every plot named here must exist in the script, or the check that uses it reports it missing. Inputs: override by input title, e.g. {\"Forecast horizon\": 20} and {\"Forecast horizon\": 120} for APEX inf Part XXI tests 51 and 50 (run the suite once per variant with its own --tag).",
+  "probe": null,
+  "inputs": {},
+  "warmup": 50,
+  "always_defined": ["APEX state", "APEX ATR"],
+  "always_defined_after": {"APEX ATR": 14},
+  "ranges": {"APEX draw score": [0, 100], "APEX state": [-2, 2], "APEX target side": [-1, 1]},
+  "joint_defined": [["APEX target price", "APEX target side", "APEX target top", "APEX target bottom", "APEX target id", "APEX draw score"]],
+  "target": {"price": "APEX target price", "side": "APEX target side", "top": "APEX target top", "bottom": "APEX target bottom", "id": "APEX target id"},
+  "projection_plots": ["APEX path end", "APEX band upper end", "APEX band lower end"],
+  "signal_plots": ["APEX state", "APEX target price", "APEX target side", "APEX target id", "APEX draw score", "APEX path end",
+                   "APEX buy event", "APEX sell event", "APEX new target event", "APEX sweep event", "APEX reclaim event"],
+  "confirmed_events": ["APEX buy event", "APEX sell event", "APEX new target event", "APEX sweep event", "APEX reclaim event"],
+  "confirmed_plot": "APEX confirmed",
+  "live_events": [],
+  "live_plots": [],
+  "calc_window_bars": null,
+  "max_drawings": {"lines": 500, "boxes": 500, "labels": 500, "polylines": 100}
+}

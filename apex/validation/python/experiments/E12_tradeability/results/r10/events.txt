@@ -1,0 +1,8 @@
+days: first Fridays 36, of which not NFP (recalled) 8; actual-NFP set 34 (in data)
+                                        event  n_days  tr5_ratio           ci  p_hit_per_position  p_hit_per_day  excess_R_med_upper  excess_R_med_lower_1m  share_breach_bar_opens_beyond  below_1p5_from_min
+                                   FOMC 14:00      24       3.66 [3.17, 4.28]               0.688          0.958                1.26                    0.0                          0.000                 NaN
+               08:30 first Friday (E12 proxy)      36       2.69 [2.16, 3.25]               0.681          0.889                1.56                    0.0                          0.000                39.0
+08:30 NFP actual dates [recalled, unverified]      34       3.50 [3.01, 4.04]               0.758          0.971                1.90                    0.0                          0.000                39.0
+        08:30 first Fridays that were not NFP       8       0.57 [0.41, 0.84]               0.333          0.625                0.09                    0.0                          0.000                11.0
+            control 14:00 (non-FOMC weekdays)     748        NaN          NaN               0.277          0.479                0.18                    0.0                          0.000                 NaN
+             control 08:30 (not first Friday)     736        NaN          NaN               0.445          0.680                0.36                    0.0                          0.005                 NaN

@@ -14,6 +14,7 @@ Author role: R4a, market mechanics, futures execution and transaction costs spec
     - Corrections: the micro-contract rows (MCL is financially settled; MGC is physically settled); the 2025-06-08 roll note; the T6 definition.
     - Additions: notional value, margin and leverage; term structure and roll yield; non-decimal price grids (Treasury futures); other commodity futures (energy, grains, price limits); a consolidated instrument-agnostic calculation map (§5.1); and an audit of how the frozen DOL Engine v2 handles instruments (§5.2).
   - R10 red-team pass (2026-11-30, completed 2026-12-01): corrections were applied in place and this structure was kept. **[R10]** marks a correction or a check by that pass. R10's scripts and outputs are in `$SP/r10_mech_tools/` (`r10_checks.py`, `r10_c4.py`, `math_checks.py`, `r10b_math.py` → `out_r10_checks.txt`, `out_math_checks.txt`, `out_r10b_math.txt`; re-runs of the author's T0, T1b, T5 and T6 in `rerun_r10/` and `rerun_r10b/`, all byte-identical). On 2026-12-01 the scraping service could reach cmegroup.com again, so R10 opened the MYM, M2K, MGC, MCL, 6E and MBT contract-spec pages and upgraded those rows to [verified-web]. Each change and the residual concerns are listed in "Red-team review (R10)" at the end.
+  - R10 completion pass (2026-12-03): one edge case added (the daily halt is not flagged on 2h-4h charts); see the review addendum.
 
 **Datasets used by my tests**
 - C1M: CME 1-minute OHLCV, UTC, 2026-01-20 → 2026-04-15, ES, NQ, YM, RTY, GC, CL (≈83,000 bars each; GC 67,323 before de-interleaving). Unadjusted continuous.
@@ -222,6 +223,7 @@ E = established market mechanics or exchange documentation; A = academic or stat
 - **Mathematical implementation:**
   - `gapBar_t = (time_t − time_{t−1}) ≥ max(2 · chartSec, 1800 s) · 1000`. The 30-minute floor stops thin symbols with skipped minutes from counting (study asset_specific).
   - **[R10] Daily and higher charts of session-limited symbols.** On a D chart `chartSec = 86,400`, so the Δt rule flags only bars after a ≥ 2-day break: Mondays and post-holiday days. On a daily stock chart every bar opens after an overnight break, yet Tuesday-Friday bars would not be flagged. That misses most of the GOOG-daily gap-throughs (study B4: 38.4% of PDH takes) that motivate this guard. The study's ASSET-2 code has the same gap. Rule: `gapBar_t = ΔtRule or (sessLimited and timeframe.isdwm)`, with `sessLimited` true for the US stocks/ETF and cash-index profiles and for RTH-only futures charts. Intraday charts of those symbols are already covered by the Δt rule, because the overnight break is ≥ 2 bars long.
+  - **[R10, 2026-12-03] Daily halt on 2h-4h charts.** On CME futures the 60-minute halt makes Δt = 2h between the 16:00 bar and the 18:00 bar on a 2h chart, and 4h between the 14:00 and 18:00 bars on a 4h chart, which is below `2·chartSec` (4h and 8h). The Δt rule therefore flags the halt on 1h and lower charts only. The impact is small (halt gaps: median 0.07 ATR1h; stops gapped through 0-1.6% of the time [R4a-T2; E12 B4]), and weekends are still flagged on every intraday timeframe. A rule on the bar boundaries, `time_t − time_close_{t−1} ≥ 1800·1000`, would catch the halt at any timeframe if `time_close` of a session's last (partial) bar equals the session end. The docs do not state that (reference/time.md:81-83), so it is **unverified** and must be checked in TradingView before it replaces or joins the Δt rule.
   - `gap_t = open_t − close_{t−1}`; size in ticks `gap_t / tk` and in units of the last completed 1-hour ATR(14) (`A1h`), or of the chart ATR when the chart is ≥ 1H.
   - Gap-through for a buy-side level with near edge `E`: `gapBar and open > E` (sell-side mirror). On a gap-through: remove the level as "GAPPED", not "SWEPT"; add no raid/sweep evidence; the ledger records `gapHit = true` (the target was reached; it still counts as a hit, and can be filtered).
   - Classes: halt (gap ≤ 120 min and reopen at the session open), RTH overnight (session-limited profiles and RTH-only charts, 120 min < gap ≤ 40 h), weekend (> 40 h), other (holiday, outage). **[R10]** The RTH-overnight class was added: doc 16 keeps a separate gap buffer per class, and its gap sizes (median 1.55 ATR1h on NQ [R4a-T2]) differ from both halts and weekends.
@@ -796,3 +798,15 @@ Reviewer: R10, independent red team and QA. I did not write this document. Pass 
 - **The `sessLimited` flag** on daily RTH-only futures charts depends on the profile or user setting. A misclassified profile reopens the daily gap-through hole.
 - **Not validated in TradingView:** the asset-class auto-profile (R4A-X07), the price-grid helpers (X19) and the split-session coverage (X20) all need TradingView.
 - **Size.** The document is now about 108 KB, above the typical range, because of the required additions.
+
+### Completion pass (2026-12-03)
+- **Gap detector edge case added.** On CME futures the 60-minute daily halt gives Δt = 2h on a 2h chart and 4h on a 4h chart. Both are below `2·chartSec`, so the Δt rule flags the halt only on charts of 1h and below. Weekends are still flagged on every intraday timeframe.
+  - Impact is small: halt gaps have a median of 0.07 ATR1h, and E12 found stops gapped through 0-1.6% of the time.
+  - A boundary rule, `time − time_close[1] ≥ 30 min`, is proposed. It works only if `time_close` of a session's last partial bar equals the session end, which the docs do not state (reference/time.md:81-83). It is therefore marked unverified and must be checked in TradingView.
+- **Re-checked without change:**
+  - field completeness (19 of 19);
+  - the T2 halt, weekend and RTH gap rows against `out_t2.txt`;
+  - the normalisation-layer definitions;
+  - §5.1 of the calculation map.
+- **Re-run.** The author's T1 and T3 were re-run on 2026-12-03 (`rerun_r10c/`); both are byte-identical. Docs 16 and 17 rely on them, and this document cites T1.
+

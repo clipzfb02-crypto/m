@@ -63,7 +63,7 @@ F_OHLC_BAD = 1          # high < max(open, close), low > min(open, close) or hig
 F_OFF_CONTRACT = 2      # print from another contract month interleaved into the series (in-out or low-volume run)
 F_LEVEL_SHIFT = 4       # bar opens with a persistent jump: roll stitch or genuine gap (see roll table)
 F_GAP_BEFORE = 8        # data hole before this bar: template-open time missing beyond the threshold
-F_THIN_DAY = 16         # trading day volume < 15% of the trailing 20-day median
+F_THIN_DAY = 16         # trading day volume < 15% of the trailing 20-day median, or < 15% of the whole-file median
 F_ZERO_VOL = 32         # volume == 0 (on Bitstamp: a filled flat candle, i.e. no trade or outage)
 F_OUT_OF_TEMPLATE = 64  # bar outside the nominal session template
 F_EXCLUDED = 128        # inside a declared excluded window (see the dataset's excluded_windows)
@@ -87,8 +87,9 @@ EXCLUDE_VENDOR_1H_OFFCONTRACT_SHARE = 0.01
 SESSIONS = {
     "CME_GLOBEX": dict(tz="America/New_York", segments=[("18:00", "17:00")], weekdays=[0, 1, 2, 3, 4],
                        desc="CME Globex 23h: Sun-Fri 18:00-17:00 New York (17:00-16:00 Chicago), daily halt "
-                            "17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto (until CME's "
-                            "24/7 crypto launch, after these data end)."),
+                            "17:00-18:00 NY. Equity index, metals, energy, FX, rates, crypto. (A 24/7 CME crypto "
+                            "schedule is not seen in these data: MBT/MET have 0 out-of-template bars to 2026-03-27; "
+                            "its launch date is unverified.)"),
     "CME_GRAINS": dict(tz="America/Chicago", segments=[("19:00", "07:45"), ("08:30", "13:20")],
                        weekdays=[0, 1, 2, 3, 4],
                        desc="CBOT grains/oilseeds: Sun-Fri 19:00-07:45 and Mon-Fri 08:30-13:20 Chicago."),
@@ -1476,10 +1477,119 @@ def _es_residual(res: dict, out: str) -> None:
         res[root]["events"] = sorted(evs, key=lambda x: x["t_ms"])
 
 
+SIB_STEP_PCT, SIB_K, SIB_W = 0.25, 5, 46
+
+
+def _sibling_offset_steps(res: dict, out: str) -> dict:
+    """R10 2026-12-03. Same-underlying siblings (SAME_UNDERLYING: e.g. RTY/M2K, GC/MGC) quote the same price. While
+    both follow the same contract month their 1h closes agree within a few ticks, so a persistent step in
+    offset = close_small - close_big means that exactly ONE of them changed contract at that bar, and the step is a
+    clean measure of that switch's size (the other root stayed on one contract across the step). Default 1h files,
+    clean bars only. Step: |median of the next SIB_K common bars - median of the previous SIB_K| >= SIB_STEP_PCT %
+    of price, with the step bar itself on the new side and the bar before on the old side (the NQ-NQL detector).
+      matched    a confirmed event of one root in (previous common bar - 1 h, step bar + 1 h] with the consistent sign
+                 and 0.5-2x the size: evidence 'sibling_offset_step' is added and, unless the event already has a
+                 reference-step size, the step becomes its size (size_basis 'sibling offset step vs X').
+      added      no event in either root, and exactly one root's 1h volume regime changes at the step (median volume
+                 of the next SIB_W bars / previous SIB_W > 5 or < 0.2): a confirmed event is added to that root.
+      unattributed / ambiguous   reported only.
+    Limitations: an excursion shorter than SIB_K bars (an undetected off-contract run) is not seen; a switch made by
+    both siblings at the same bar leaves no step (that is the normal case and needs no reconciliation)."""
+    diag: Dict[str, list] = {}
+    for big, small in SAME_UNDERLYING:
+        if big not in res or small not in res:
+            continue
+        frames = {}
+        for r in (big, small):
+            d = _read_out(r, "1h", out)
+            if d is None or not len(d):
+                break
+            frames[r] = d[(d["flags"].to_numpy() & CLEAN_DROP) == 0].reset_index(drop=True)
+        if len(frames) < 2:
+            continue
+        m = frames[big][["time", "close"]].merge(frames[small][["time", "close"]], on="time", suffixes=("_b", "_s"))
+        if len(m) < 4 * SIB_K:
+            continue
+        tt = m.time.to_numpy()
+        off = (m.close_s - m.close_b).to_numpy()
+        px = m.close_b.to_numpy()
+        steps = []
+        for i in range(SIB_K, len(off) - SIB_K):
+            b, a = float(np.median(off[i - SIB_K:i])), float(np.median(off[i:i + SIB_K]))
+            s = a - b
+            if abs(s) >= SIB_STEP_PCT / 100 * px[i] and abs(off[i] - b) >= 0.5 * abs(s) and \
+                    abs(off[i - 1] - b) < 0.5 * abs(s):
+                steps.append((i, b, a, s))
+        rows = []
+        for i, b, a, s in steps:
+            t0, t1 = int(tt[i - 1]), int(tt[i])
+            row = {"time": _iso(t1), "previous_common_bar": _iso(t0), "offset_before": round(b, 4),
+                   "offset_after": round(a, 4), "step_points": round(s, 4)}
+            hit = {}
+            for r, sg in ((big, -np.sign(s)), (small, np.sign(s))):
+                hit[r] = [e for e in res[r]["events"] if e["status"] == "confirmed"
+                          and t0 - 3_600_000 < e["t_ms"] <= t1 + 3_600_000 and np.sign(e["size_points"]) == sg
+                          and 0.5 * abs(s) <= abs(e["size_points"]) <= 2 * abs(s)]
+            if hit[big] and hit[small]:
+                row["attribution"] = "ambiguous (events in both roots)"
+            elif hit[big] or hit[small]:
+                r = big if hit[big] else small
+                e = hit[r][0]
+                row["attribution"] = f"matched {r} event {e['time']}"
+                e.setdefault("evidence", []).append("sibling_offset_step")
+                if not str(e.get("size_basis", "")).startswith("reference step"):
+                    e["own_size_estimate"] = e.get("own_size_estimate", e.get("size_points"))
+                    e["size_points"] = round(float(s if r == small else -s), 6)
+                    e["size_basis"] = f"sibling offset step vs {small if r == big else big}"
+            else:
+                vr = {}
+                for r in (big, small):
+                    f = frames[r]
+                    ft, fv = f.time.to_numpy(), f.volume.to_numpy(dtype="float64")
+                    j = int(np.searchsorted(ft, t0, side="right"))       # first own bar after the last common old bar
+                    if j < SIB_W // 4 or j >= len(ft) - SIB_W // 4:
+                        vr[r] = None
+                        continue
+                    vb, va = np.nanmedian(fv[max(0, j - SIB_W):j]), np.nanmedian(fv[j:j + SIB_W])
+                    vr[r] = float(va / vb) if np.isfinite(vb) and vb > 0 and np.isfinite(va) else None
+                row["volume_ratio_after_before"] = {k: (None if v is None else round(v, 4)) for k, v in vr.items()}
+                reg = [r for r in (big, small) if vr[r] is not None and (vr[r] > 5 or vr[r] < 0.2)]
+                if len(reg) == 1:
+                    r = reg[0]
+                    f = frames[r]
+                    ft, fo, fc = f.time.to_numpy(), f.open.to_numpy(), f.close.to_numpy()
+                    j = int(np.searchsorted(ft, t0, side="right"))
+                    gp = float(fo[j] - fc[j - 1])
+                    other = small if r == big else big
+                    ev = {"time": _iso(ft[j]), "t_ms": int(ft[j]), "gap_points": round(gp, 6),
+                          "gap_pct": round(100 * gp / fc[j - 1], 4), "adjacent": bool(ft[j] - ft[j - 1] == 3_600_000),
+                          "hours_since_prev_bar": round(float((ft[j] - ft[j - 1]) / 3.6e6), 2),
+                          "volume_ratio_after_before": round(vr[r], 4),
+                          "evidence": ["sibling_offset_step", "volume_regime"],
+                          "found_in": [f"{small} - {big} 1h close offset step (R10 sibling check)"],
+                          "status": "confirmed",
+                          "reference": {"reference": f"{small} - {big} 1h close offset (median of {SIB_K} common bars "
+                                                     f"each side); {other} stayed on one contract",
+                                        "offset_before": round(b, 4), "offset_after": round(a, 4),
+                                        "step_points": round(s, 4)},
+                          "size_points": round(float(s if r == small else -s), 6),
+                          "size_basis": f"sibling offset step vs {other}"}
+                    res[r]["events"].append(ev)
+                    res[r]["events"].sort(key=lambda x: x["t_ms"])
+                    row["attribution"] = f"added {r} switch {ev['time']} (volume regime one-sided)"
+                else:
+                    row["attribution"] = "unattributed"
+            rows.append(row)
+        diag[f"{big}_vs_{small}"] = rows
+    return diag
+
+
 def analyze_rolls(out: str = None) -> dict:
     """Contract-switch (roll stitch) table for every CME root, from the unadjusted vendor series.
     Rule: SWITCH_RULE. Micro / mini siblings inherit a confirmed parent switch at the same bar when their own
-    jump is within 50% of the parent's in percent. Also reports the reference series used (ES-SPX, NQ-NQL)."""
+    jump is within 50% of the parent's in percent, and the parent's reference-step size when it has one. Then the
+    sibling offset check (_sibling_offset_steps, R10) adds switches that one sibling made and the other did not.
+    Also reports the reference series used (ES-SPX, NQ-NQL, sibling offsets)."""
     out = out or DATA
     refs = {"ES": _ref_es_spx(out), "NQ": _ref_nq_nql(out)}
     res: Dict[str, dict] = {"rule": SWITCH_RULE}
@@ -1491,17 +1601,24 @@ def analyze_rolls(out: str = None) -> dict:
             continue
         pconf = [e for e in res[big]["events"] if e["status"] == "confirmed"]
         for e in res[small]["events"]:
-            if e["status"] != "candidate":
+            if e["status"] not in ("candidate", "confirmed"):
                 continue
             for p in pconf:
                 if abs(p["t_ms"] - e["t_ms"]) <= 3_600_000 and np.sign(p["gap_pct"]) == np.sign(e["gap_pct"]) \
                         and abs(e["gap_pct"] - p["gap_pct"]) <= 0.5 * abs(p["gap_pct"]):
-                    e["evidence"].append("same_bar_as_confirmed_parent")
-                    e["status"] = "confirmed"
+                    if e["status"] == "candidate":
+                        e["evidence"].append("same_bar_as_confirmed_parent")
+                        e["status"] = "confirmed"
                     e["parent"] = big
-                    if p.get("size_basis") == "reference step":     # siblings quote the same price units
+                    # R10 2026-12-03: siblings that switch at the same bar switch between the same two contracts,
+                    # so the parent's clean reference-step size replaces the sibling's own estimate even when the
+                    # sibling was already confirmed by another rule (before: MNQ kept its 'jump minus beta x ES'
+                    # sizes, about 25 points below NQ's NQL-reference sizes in June and September 2025).
+                    if p.get("size_basis") == "reference step" and e.get("size_basis") != "reference step":
+                        e["own_size_estimate"] = e.get("size_points")
                         e["size_points"], e["size_basis"] = p["size_points"], f"reference step of {big}"
                     break
+    res["sibling_offset_steps"] = _sibling_offset_steps(res, out)
     for root in INSTR:
         _locate_1m(root, res[root]["events"], out)
         evs = res[root]["events"]
@@ -1739,7 +1856,7 @@ def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dic
         evs = rolls.get(rid, {}).get("events", [])
         ckeys = ("status", "time", "time_1m", "size_points", "size_basis", "gap_points", "gap_pct",
                  "gap_med_ranges", "adjacent", "ny_time", "hours_since_prev_bar", "volume_ratio_after_before",
-                 "evidence", "found_in", "reference", "parent")
+                 "evidence", "found_in", "reference", "parent", "es_residual", "reject_reason", "own_size_estimate")
         ok_st = ("confirmed", "confirmed_in_excluded_file")
         rr = [{k: e.get(k) for k in ckeys if k in e} for e in evs if e.get("status") in ok_st]
         rc = [{k: e.get(k) for k in ckeys if k in e} for e in evs if e.get("status") not in ok_st]
@@ -1805,7 +1922,11 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
     adjust  None (raw, default) or 'panama': add each confirmed switch's size (new - old contract, see
             meta(id)['rolls']) to all earlier bars. Uses the switch minute found in the 1m file for files built
             from 1m and the 1h switch bar for files built from the vendor 1h file. Sizes from a reference step
-            are clean; raw-jump sizes carry about +/- 1 median bar range of genuine movement.
+            (ES-SPX basis, NQ-NQL offset, a sibling's offset) are clean; raw-jump sizes carry about +/- 1 median
+            bar range of genuine movement; 'jump minus beta x ES' sizes disagreed between same-bar siblings by up to
+            about 0.2% of price (R10: YM/MYM 83 points on 2026-03-15), so adjusted levels far before such a switch
+            can be off by that much. On '1h_vendor' files (excluded) the roll table is NOT validated: R10 found
+            YM's wrong (see DATA_CATALOG.md section 5.5), so a warning is issued.
     drop_thin  also drop bars of thin trading days (deferred or expiring contract followed by the vendor).
     tz      add a 'ts' column in this time zone (default UTC). 'time' stays UTC epoch ms of the bar open.
     allow_excluded  required to load a file whose catalog status is 'excluded'.
@@ -1830,6 +1951,10 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
         if drop_thin:
             df = df[(df["flags"] & F_THIN_DAY) == 0].reset_index(drop=True)
     if adjust == "panama":
+        if tf == "1h_vendor":
+            import warnings
+            warnings.warn(f"{rid} 1h_vendor: roll table of an excluded vendor file is not validated (R10 found "
+                          f"YM's 2025 entries wrong); treat panama-adjusted levels as unreliable", stacklevel=2)
         st_ok = ("confirmed", "confirmed_in_excluded_file") if tf == "1h_vendor" else ("confirmed",)
         rolls = [r for r in m.get("rolls", []) if r.get("status") in st_ok]
         if not rolls:
@@ -1850,10 +1975,14 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
             df[c] = df[c] + adj
     elif adjust is not None:
         raise ValueError("adjust must be None or 'panama'")
+    def _bound_ms(x) -> int:          # naive = UTC; tz-aware Timestamps are converted (R10: these used to raise)
+        ts = pd.Timestamp(x)
+        ts = ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+        return int(ts.value // 10**6)
     if start is not None:
-        df = df[df["time"] >= pd.Timestamp(start, tz="UTC").value // 10**6]
+        df = df[df["time"] >= _bound_ms(start)]
     if end is not None:
-        df = df[df["time"] <= pd.Timestamp(end, tz="UTC").value // 10**6]
+        df = df[df["time"] <= _bound_ms(end)]
     df = df.reset_index(drop=True)
     ts = _utc(df["time"].to_numpy())
     df["ts"] = ts.tz_convert(tz) if tz else ts

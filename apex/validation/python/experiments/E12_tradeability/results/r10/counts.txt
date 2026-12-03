@@ -1,0 +1,27 @@
+BASE|sp|all|g1 P0: evaluable, holds, reversed(CI>0), unique series-TF, reversed unique = (25, 0, 14, 18, 11)
+LOW|sp|all|g1 P0: evaluable, holds, reversed(CI>0), unique series-TF, reversed unique = (25, 0, 13, 18, 10)
+STRESS|sp|all|g1 P0: evaluable, holds, reversed(CI>0), unique series-TF, reversed unique = (25, 0, 16, 18, 12)
+BASE|sf|all|g1 P0: evaluable, holds, reversed(CI>0), unique series-TF, reversed unique = (25, 0, 14, 18, 11)
+BASE|sp|complete|g1 P0: evaluable, holds, reversed(CI>0), unique series-TF, reversed unique = (25, 0, 14, 18, 11)
+BASE|sp|all|g2 P0: evaluable, holds, reversed(CI>0), unique series-TF, reversed unique = (12, 0, 5, 9, 4)
+primary P1 (23, 1, 2)
+primary P2 (2, 0, 0)
+BH rejections: 0 of 50 ; YM 1h P1 p_bh [0.96981]
+H3b: gross CI includes 0: 17 positive excl: 8 negative excl: 0
+  n_oos of gross-positive cells: [143, 171, 172, 172, 198, 518, 2198, 2198]
+H3c holds: 6 ['NQ_1m_NQL', 'MNQ_1m_NQL', 'NQ_5m_NQL', 'MNQ_5m_NQL', 'ES_1h_C1H', 'BTC_1h_BTC1H'] ; of those OK band worse: 5
+H3d rho(TQ)<0 CI excl: 23  rho(-CRR)>0 CI excl: 23  rho(-CMR)>0 CI excl: 3  rho(-CMR)<0 CI excl: 0
+  rho(-CMR) CI includes 0: 22
+mean R_net range: -0.197 -0.029
+
+--- B2 prose ranges (results/p2_all.csv) ---
+all bars: no stop 0.045-0.064 | no target 0.005-0.051 | RRg p50 0.866-1.167 | RRn>=2 futures 0.172-0.298
+P1 onsets (all cells): S ATR p50 2.168-2.972 | D ATR p50 0.992-1.692 | RRn p50 futures 0.300-0.677 | BTC [['15m', 0.40858], ['1h', 0.4466], ['1m', 0.039023], ['5m', 0.30754]]
+P1 CRR p50 lower than all-bars in 36 of 36
+sweep_events|swing_p3_buf0.10 ['15m', '1h'] S ATR p50 0.356-0.720 RRn p50 2.554-5.247 no stop 0.043-0.214 CRR p50 0.012-0.930
+sweep_events|swing_p3_buf0.10 ['1m', '5m'] S ATR p50 0.421-3.885 RRn p50 0.814-2.412 no stop 0.326-0.549 CRR p50 0.017-0.853
+sweep_events|swept_level_stop ['15m', '1h'] S ATR p50 0.988-1.585 RRn p50 1.414-2.658 no stop 0.000-0.000 CRR p50 0.008-0.279
+sweep_events|swept_level_stop ['1m', '5m'] S ATR p50 1.192-2.227 RRn p50 0.872-2.794 no stop 0.000-0.000 CRR p50 0.017-0.485
+CRR ratio swing/swept 15m+1h: {'min': 1.44, '50%': 1.99, 'max': 3.33}
+wide buf adds S ATR: {'min': -0.06, '50%': 0.2, 'max': 0.2}  CRR drop %: {'min': 0.044, '50%': 0.099, 'max': 0.116}
+p5 adds S ATR: {'min': 0.31, '50%': 0.56, 'max': 0.68}  CRR drop %: {'min': 0.126, '50%': 0.22, 'max': 0.257}

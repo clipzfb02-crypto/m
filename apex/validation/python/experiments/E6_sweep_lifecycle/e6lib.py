@@ -49,8 +49,13 @@ EMBARGO_DAYS = 2
 # ============================================================================ loading
 def _finish(df, btc=False, gap_hours=80.0):
     """df: t (naive ET bar-open), open, high, low, close[, volume][, tu]. Adds seg, day/week keys, session buckets."""
-    df = df.sort_values("t").drop_duplicates("t").reset_index(drop=True)
-    step = df.t.diff().dt.total_seconds().fillna(0) / 3600.0
+    # R10 fix (2026-12-03): BTC trades 24/7, so the US fall-back hour (01:00 ET) occurs twice and is duplicated in
+    # naive ET. Sorting / de-duplicating on naive ET dropped one of the two real hourly bars on each fall-back day
+    # (9 bars, 2016-2024; the unstable sort kept an arbitrary copy). BTC is now ordered and de-duplicated on its UTC
+    # stamp `tu`. CME / NQL have no duplicate naive-ET stamps (DST switches while the exchange is closed).
+    key = "tu" if btc else "t"
+    df = df.sort_values(key, kind="stable").drop_duplicates(key).reset_index(drop=True)
+    step = df[key].diff().dt.total_seconds().fillna(0) / 3600.0
     df["seg"] = (step > gap_hours).cumsum().astype(np.int64)
     if btc:
         tu = df["tu"]
@@ -253,8 +258,9 @@ def build_candidates(df):
 
 @njit(cache=True)
 def simulate(high, low, close, atr, seg, c_avail, c_side, c_price, c_src, c_tier,
-             merge_tol, eject_atr, max_age, samp_every, samp_maxd, cap):
-    """Sequential level lifecycle. reason: 0 alive at data end, 1 HIT (first strict trade-through), 2 EJECT,
+             merge_tol, eject_atr, max_age, samp_every, samp_maxd, cap, samp_off=0):
+    """Sequential level lifecycle. Live levels are sampled on bars with t % samp_every == samp_off (R10: samp_off
+    added 2026-12-03 for the sampling-phase sensitivity in r10_phase.py; the pipeline uses the default 0). reason: 0 alive at data end, 1 HIT (first strict trade-through), 2 EJECT,
     3 AGE, 4 SEG (data hole), 5 MERGED into an existing live level at creation, 7 skipped (no ATR)."""
     nc = len(c_avail); n = len(high)
     price = c_price.copy(); tier = c_tier.copy(); src = c_src.copy()
@@ -321,7 +327,7 @@ def simulate(high, low, close, atr, seg, c_avail, c_side, c_price, c_src, c_tier
             else:
                 reason[ci] = 7; end[ci] = c_avail[ci]
             ci += 1
-        if samp_every > 0 and t % samp_every == 0 and atr[t] > 0:
+        if samp_every > 0 and t % samp_every == samp_off and atr[t] > 0:
             for q in range(nlive):
                 j = live[q]
                 if c_side[j] == 1:

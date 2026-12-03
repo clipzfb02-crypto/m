@@ -13,7 +13,7 @@ Author role: R4a, market mechanics, futures execution and transaction costs spec
   - a cross-check of the BASE cost against the 2-point MNQ friction used in the literature;
   - an audit of the fill rules already in the frozen DOL Engine v2 ledger (§6.1), so that APEX keeps what is correct.
 
-**R10 review (2026-11-30).** An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. Scripts and outputs: `$SP/r10_mech_tools/`. Each change and the residual concerns are listed in "Red-team review (R10)" at the end. E12 (`apex/research/experiments/E12_tradeability.md`) is now COMPLETE; its results are cited where they bear on execution.
+**R10 review (2026-11-30).** An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. Scripts and outputs: `$SP/r10_mech_tools/`. Each change and the residual concerns are listed in "Red-team review (R10)" at the end. E12 (`apex/research/experiments/E12_tradeability.md`) is now COMPLETE; its results are cited where they bear on execution. **[R10, 2026-12-03]** A completion pass fixed the event-bar stop-fill anchor (see the review addendum).
 
 ---
 
@@ -182,7 +182,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
   - Stop order (buy stop at S): `fill = max(S, O_t) + ε_s · tick` on the trigger bar t; on a gap bar `fill = O_t + ε_s · tick`. Bound inside a bar: `fill ≤ high_t` (buy) — the bar range is the worst case.
   - Scenario values (BASE from study E12 A3, LOW/STRESS as sensitivity): `ε = 0.5` tick per side BASE, `1.5` STRESS, `0` LOW (limit-only); spread 1 tick (ES, YM, CL), 1.25 (RTY), 1.5 (NQ, GC) BASE; ×2 STRESS.
   - Session multiplier (assumption, doc 17): `m_sess = 1.5` in thin windows (16:00-18:00 ET, FX rollover), 1.0 otherwise.
-  - Event multiplier: inside a scheduled-event window, a buy stop triggered on the release bar fills at `min(S + R_bar/2, high_t)` (central case) and at `high_t` (worst case); sell stops mirror with `max(S − R_bar/2, low_t)` and `low_t`. `R_bar = high_t − low_t`. The trade is flagged "event fill". **[R10]** The draft wrote `ε_s = min(R_bar/2, …)`, an unfinished formula, and its central case could fill beyond the bar's extreme when the stop sits near it. The cap at the extreme fixes both.
+  - Event multiplier: inside a scheduled-event window, a buy stop triggered on the release bar fills at `min(max(S, O_t) + R_bar/2, high_t)` (central case) and at `high_t` (worst case); sell stops mirror with `max(min(S, O_t) − R_bar/2, low_t)` and `low_t`. `R_bar = high_t − low_t`. The trade is flagged "event fill". **[R10]** The draft wrote `ε_s = min(R_bar/2, …)`, an unfinished formula, and its central case could fill beyond the bar's extreme when the stop sits near it. The cap at the extreme fixes both. **[R10, 2026-12-03]** The first fix still anchored at S, so on a release bar that gaps beyond the stop it could fill below the open, at a price that never traded (buy stop 100, bar O 105 H 106 L 104: `min(101, 106)` = 101; anchored at the open: 106; `r10c_math.py` D3). The anchor is now `max(S, O_t)`, as in the ordinary stop rule above.
   - Strategy twin: `slippage` argument (const int, ticks; applied to market and stop fills only, "to make the fill price less favorable") [docs: reference/strategy.md:358]; excessive values can fill outside the bar [docs: concepts/strategies.md:2007]. **[R10]** Because `slippage` is an integer, the BASE 0.5-tick slippage cannot be entered as such. The tester also fills market orders at chart (trade) prices, so the half-spread must be added too. Per side: `s/2 + ε` = 1.0 tick for ES, YM and CL (enter `slippage = 1`), 1.125 for RTY and 1.25 for NQ and GC (enter `slippage = 1` and add the remainder as cash commission, `(s/2 + ε − 1) · TV` per contract).
   - Knowable: scenario parameters are inputs; bar-range bounds are known at the bar's close.
 - **Required data:** OHLC; user's spread/slippage inputs; event list (doc 17).
@@ -246,7 +246,7 @@ Modules fed: **M21 Calibration** (fill contract), **M19 Setup** (entry-type fiel
 - **Classification:** A; moderate (own test, 3 years of NQ) + strong literature on announcement volatility [study-verified].
 - **Definition:** Around scheduled releases the bar range explodes and depth is pulled; a stop or market order inside the release minute can fill anywhere in that minute's range.
 - **Market mechanism:** Depth is withdrawn before the release and total book depth falls in the release minute (Scholtus et al. 2014, via study asset_specific); most of the price adjustment comes within about 40 seconds, with some overreaction corrected in minutes 2-3 (Ederington & Lee 1995); volatility stays elevated for about 15 minutes and slightly for hours (Ederington & Lee 1993).
-- **Mathematical implementation:** Event window membership from doc 17. Inside the window: stop fills graded at the bar's extreme in the adverse direction when the trigger bar is the release bar (worst case), and at stop + `R_bar/2` capped at that extreme as the central case (buy stop: `min(S + R_bar/2, high)`); both reported. **[R10]** Cap added; see the slippage feature. E12 (T4d, B0) measured the consequence on NQ 5m structural stops: on FOMC and first-Friday mornings the stop was hit within 30 minutes on 69% and 68% of days (controls 28% and 45%), with a median overshoot on the breach bar of 1.3-1.6R. Knowable: the window is known in advance only if the user supplied the event; the bar range at the bar's close.
+- **Mathematical implementation:** Event window membership from doc 17. Inside the window: stop fills graded at the bar's extreme in the adverse direction when the trigger bar is the release bar (worst case), and at stop + `R_bar/2` capped at that extreme as the central case (buy stop: `min(max(S, open) + R_bar/2, high)`, anchored at the open when the release bar gaps beyond the stop; **[R10, 2026-12-03]** the anchor was S); both reported. **[R10]** Cap added; see the slippage feature. E12 (T4d, B0) measured the consequence on NQ 5m structural stops: on FOMC and first-Friday mornings the stop was hit within 30 minutes on 69% and 68% of days (controls 28% and 45%), with a median overshoot on the breach bar of 1.3-1.6R. Knowable: the window is known in advance only if the user supplied the event; the bar range at the bar's close.
 - **Required data:** OHLC; user event list.
 - **Pine v6 availability:** `timestamp(tz, …)` for parsing event times [docs]. Feasible.
 - **Proxy limitations:** the bar range bounds the fill; the actual fill depends on queue and speed. Unscheduled news is invisible.
@@ -541,3 +541,13 @@ The fixes were:
   - The bibliographic details for Roll, Corwin-Schultz and Abdi-Ranaldo are unverified (the formulas are the standard forms).
 - **The exact-touch law** (2.1/G) is from one 2026 quarter.
 - **Bar Magnifier coverage** limits are quoted via a study, not opened.
+
+### Completion pass (2026-12-03)
+- **Event-bar stop fill on a gap bar fixed** (slippage feature and event-time feature). The first R10 fix anchored the central case at S: `min(S + R_bar/2, high)`. On a release bar that opens beyond the stop, that fills below the open, at a price that never traded. Example: buy stop 100, bar O 105 H 106 L 104 gives 101. The anchor is now `max(S, O_t)` (sells: `min(S, O_t)`), as in the ordinary stop rule (`r10_mech_tools/r10c_math.py` D3).
+- **Re-checked without change:**
+  - the twin slippage arithmetic: s/2 + ε per side is 1.0 tick (ES, YM, CL), 1.125 (RTY) and 1.25 (NQ, GC); the cash remainder is at most 0.25 tick per side;
+  - `strategy()` signature and `slippage` const int (reference/strategy.md:338, 358);
+  - concepts/strategies.md:1814 (`process_orders_on_close`) and 1872-2053 (costs);
+  - the E12 T4d stop-hit rates and overshoots.
+- **Note:** the event-window membership rule this document imports from doc 17 now uses interval overlap (doc 17 change 16).
+

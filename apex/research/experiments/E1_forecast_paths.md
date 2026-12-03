@@ -141,6 +141,11 @@ An earlier attempt was interrupted by a usage limit. It left section 1, `e1_run.
 
 - Holdout origins per pool: CME 5m 42,459; CME 1h 10,751; BTC 1h 37,969.
 - The origins overlap, so the number of independent H-bar windows is about origins/H. At H = 60 that is ≈700 (CME 5m), ≈180 (CME 1h) and ≈630 (BTC).
+  - **[R10, fourth pass] correction: the CME figures count each symbol's windows separately, so they overstate the independent sample about 5×.** The symbols of a pool trade at the same timestamps and co-move:
+    - Distinct holdout timestamps: 7,333 (CME 5m), 2,325 (CME 1h), 37,969 (BTC). At H = 60 that is **≈122 (CME 5m), ≈39 (CME 1h) and ≈633 (BTC)** distinct-time 60-bar windows; at H = 120, ≈61 / ≈19 / ≈316.
+    - The 60-bar moves of NQ, ES, YM and RTY correlate at 0.92 (5m) and 0.77 (1h) on average.
+    - For b100 and c0 the pooled loss differential carries the information of only about 1.2-1.4 (CME 5m) and 1.7-2.1 (CME 1h) independent symbols (`e1_r10d_dependence.py`, part A).
+    - The pre-registered pooled DM test and the block-bootstrap CIs already work on the cross-sectional mean per timestamp, so they include this dependence. Only this count was overstated. See R.7.
 - There is no BTC 5m file, so BTC appears at 1h only.
 
 ## 4. Results: point forecasts (terminal error at t+H, holdout = headline)
@@ -188,6 +193,7 @@ Column guide: MAE ratio vs RW [95% block-bootstrap CI] · one-sided DM p, raw (H
 - **c0: naive engine-style momentum** (EMA of normalized returns, fixed 12-bar half-life). 6.5% to 23% worse everywhere, with every CI above 1.
 - **f: target-aware bridge to the nearest DOL-style level, weighted by the past reach rate.**
   - 2.3% to 6.7% worse, and all 9 pool × horizon CIs exclude 1 on the worse side. Examples: CME 1h H = 60 1.067 [1.033, 1.104]; BTC H = 20 1.042 [1.034, 1.050].
+    - **[R10, fourth pass] qualifier: robustly 8 of 9.** A Monte Carlo under a known null shows that the pre-registered 95% block-bootstrap CIs cover only 0.91-0.93 at these sample sizes (R.7). The CME 5m H = 120 cell (1.023 [1.002, 1.046]) is marginal: once the CI is widened to true 95% coverage its lower bound is 0.999, and the worse-direction DM test gives Holm p = 0.095. The other 8 cells stay significant under both checks.
   - It is never better than the RW in any symbol.
   - Shaping the path toward the nearest liquidity level makes the forecast measurably less accurate, even when the shift is discounted by its historical reach rate.
 - **e: state-dependent drift** (structure bias × volatility tercile).
@@ -410,7 +416,7 @@ Each cell gives the range of pooled holdout coverage across the pools where that
   |---|---|---|
   | Regression extrapolation (b family) | 7-118% | significant |
   | The engine's current momentum style (c0) | 6-23% | significant |
-  | The target-aware bridge toward the nearest liquidity level (f) | 2-7% | significant in all 9 cells |
+  | The target-aware bridge toward the nearest liquidity level (f) | 2-7% | significant in all 9 cells. **[R10, fourth pass]** Robust in 8 of 9; CME 5m H = 120 is marginal once the bootstrap's measured under-coverage is corrected (R.7) |
   | State-dependent drift (e) | 1-5% out of sample | **[R10 correction]** significantly worse in 2 of 9 cells (CME 5m H = 20 [1.002, 1.016]; BTC H = 20 [1.003, 1.011]), with the CI including 1 in the other 7; it looked 6% better in-sample |
 
 - **The prior in section 1 held.** It predicted "no drift method passes".
@@ -435,6 +441,12 @@ Each cell gives the range of pooled holdout coverage across the pools where that
    - Draw the centre line at the band median. Empirically this is almost exactly the last close; the rolling q50 offset can be used, and it is ≈ 0.
    - Draw the q10-q90 cone for k = 1..H around it.
    - Colour the cone green or red by the current **bias state** from the structure/DOL modules. The label must say what the colour means, for example "Bias: bullish (structure) · drift forecast: none detected · 80% range".
+     - **[R10, fourth pass] post-hoc caution (exploratory; not pre-registered, holdout already seen, one of 108 cells).** The structure bias carries no reliable directional content. Its Mincer-Zarnowitz slope on the ATR-normalized H-move (holdout, block-bootstrap CI) is:
+       - CME 5m: H = 60 −0.17 [−0.68, +0.34];
+       - CME 1h: H = 60 **−0.90 [−1.48, −0.31]**, with a bias hit rate of 0.430 against 0.537 for always-up, and negative in 5 of 5 symbols;
+       - BTC: H = 60 +0.34 [+0.02, +0.71], with a hit rate of 0.499 against 0.529 for always-up.
+
+       Over the CME 1h holdout, the bullish/bearish colour would have pointed the wrong way more often than not. The colour must stay a description of structure; its label and the user guide must say it is not a direction forecast.
    - **The cone carries the visual weight required by spec §14.** At H = 60 the 80% band spans about 14-16 ATR (±7-8 ATR), so it is large and visible without inventing drift.
 3. **The DOL target as a separate overlay.**
    - It may be drawn as a labelled conditional scenario ("if bias holds → target X"), never as the expected path.
@@ -476,6 +488,10 @@ Each cell gives the range of pooled holdout coverage across the pools where that
     - Around the June and September 2025 rolls the 1h series also carry thin or interleaved contract months.
     - The R10 section measures the effect: repairing the prints and excluding the roll windows leaves every conclusion unchanged.
 - **Approximate DM variance.** DM with Bartlett HAC at lag H only approximates the variance for overlapping forecasts and can be slightly anti-conservative. That does not matter here: no test is near significance.
+  - **[R10, fourth pass] measured.** In a Monte Carlo under a known null with these sample sizes (1,000 replications; `e1_r10d_mc.py`), the one-sided 5% test rejects at 0.046-0.069, so the statement holds.
+  - The bigger issue is the block bootstrap: its nominal 95% CIs of the MAE ratio cover only 0.91-0.93, and longer blocks cover less (8H: 0.81-0.92), because few blocks remain.
+  - The MAE results do not change with the HAC lag: the smallest p is 0.28, 0.28 and 0.30 at lags H, 2H and 4H.
+  - The "significantly worse" findings are checked against both effects in R.7.
 - **Fixed structure parameters.** Structure and target parameters were fixed: pivot length 5, the target candidate set, and the distance buckets. Other definitions could behave differently. However, every family failed in the same direction, and the study's broader finding ("direction ≈ random walk, volatility structured") predicts this.
 - **Post-hoc band evidence.** The band-window rule (8.3) and the U3 recommendation lean on post-hoc analysis of a seen holdout. They should be confirmed by APEX's live self-check (implication 7) and in the Phase-6 validation.
 - **NOT RUN:**
@@ -508,9 +524,15 @@ nice -n 10 $V -I e1_r10c_econ_g.py                          # R10 pass 3: g weig
 nice -n 10 $V -I e1_r10c_dataqc.py                          # R10 pass 3: E1 bars vs the data lab's bars and QC flags
 nice -n 10 $V -I e1_r10c_datalab.py                         # R10 pass 3: CME 5m pool rerun on the data lab's cleaned bars
 $V -I e1_r10c_claims.py                                     # R10 pass 3: report statements vs results.json
+nice -n 10 $V -I e1_r10d_unit.py                            # R10 pass 4: adversarial unit tests of the stats helpers (exit 0 = pass)
+nice -n 10 $V -I e1_r10d_indep.py                           # R10 pass 4: RW MAE, b100/c0 ratios + DM, U0 coverage from raw CSVs (no E1 import)
+nice -n 10 $V -I e1_r10d_dependence.py                      # R10 pass 4: effective sample, HAC-lag sensitivity, post-hoc MZ slopes, power
+nice -n 10 $V -I e1_r10d_mc.py                              # R10 pass 4: Monte-Carlo size of the DM test, coverage of the block-bootstrap CI
 ```
 
-The `e1_r10c_*` scripts read the data lab's files in `apex/validation/data/` (git-ignored, built 2026-11-29) and write to `out/r10c/`.
+The `e1_r10c_*` scripts read the data lab's files in `apex/validation/data/` (git-ignored, built 2026-11-29) and write to `out/r10c/`. The `e1_r10d_*` scripts write to `out/r10d/`.
+
+**[R10, fourth pass] CPU contention.** numpy uses multithreaded OpenBLAS here. On a shared, oversubscribed machine its threads spin-wait: `e1_eval.py` took 17.7 min instead of about 80 s. With `OPENBLAS_NUM_THREADS=1` it takes about 2 min. With one thread, 134 values in `results.json` differ in the last bits (maximum relative difference 2.2e-15), because large dot products are summed in a different order; nothing else changes. The default thread count reproduces the stored files bit for bit.
 
 Data paths are set at the top of `e1_run.py`: the CME clone and BTC 1h in the session scratchpad. The bootstrap RNG seed is 20261127.
 
@@ -519,6 +541,8 @@ Data paths are set at the top of `e1_run.py`: the CME clone and BTC 1h in the se
 Verifier: R10 red team, 2026-11-29.
 
 **Third pass (2026-11-30).** A third R10 pass re-verified this experiment and the two passes below; its results, corrections and final verdict are in R.6. Its inline notes are marked **[R10, third pass]**.
+
+**Fourth pass (2026-12-03).** A fourth R10 pass completed the full rerun that the third pass left unfinished. It also tested what no earlier pass had: the effective sample size, the true size of the DM test and the true coverage of the block-bootstrap CIs, plus adversarial unit tests of the statistics helpers. Its results, corrections and verdict are in R.7. Its inline notes are marked **[R10, fourth pass]**.
 
 **Status of this pass.** This is the second R10 pass.
 - **What the first pass left.** The first pass ran on 2026-11-28 and was interrupted before it wrote this section. It left:
@@ -606,6 +630,7 @@ Verifier: R10 red team, 2026-11-29.
 
 - **Implementations.** DM with Bartlett HAC at lag H and the HLN correction, Holm and BH, Wilson, the circular block bootstrap and the DSR are all implemented correctly. The DSR follows Bailey and López de Prado, with non-excess kurtosis. Spot check: Wilson for 29/39 gives [0.589, 0.854].
 - **Block length.** 22 cells among f, e, a2, c, d and g have a CI above 1. All 22 keep a lower bound above 1 with blocks of 4H and 8H (`e1_r10b_stats.py`).
+  - **[R10, fourth pass] This check is weaker than it looks.** Under a known null, longer blocks make the bootstrap CI cover *less*, not more: 0.91-0.93 at 2H, 0.87-0.92 at 4H, 0.81-0.92 at 8H (`e1_r10d_mc.py`), because only 5-30 blocks remain. R.7 re-checks these cells with a coverage-corrected CI and with the worse-direction DM test: 19 of the 22 survive both checks. f on CME 5m at H = 120 and d on BTC at H = 120 fail both. c on BTC at H = 120 passes the CI check but has a Holm p of 0.078.
 - **Overlap.** Every CI accounts for overlapping horizons; no i.i.d. CI is applied to overlapping returns.
   - The point-forecast CIs are block-bootstrap.
   - The directional Wilson CIs use non-overlapping origins.
@@ -661,7 +686,7 @@ Section 1 is still byte-identical to the version committed in `c467eff` (SHA-256
 
 | check | how | result |
 |---|---|---|
-| Full rerun | Fresh copies of `e1_run.py`, `e1_eval.py` and `e1_summary.py`, run in the same venv (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1) into a scratch folder. | R6_REPRO |
+| Full rerun | Fresh copies of `e1_run.py`, `e1_eval.py` and `e1_summary.py`, run in the same venv (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1) into a scratch folder. | **[R10, fourth pass] correction.** This cell held an unfilled placeholder, "R6_REPRO". The third pass's rerun was only partial: its forecast stage rerun reproduces all 2,856 arrays bit for bit (checked by the fourth pass with the third pass's own comparison script), but its evaluation stage never ran (the eval log is empty), so `results.json`, `tables.md` and `summary.md` were not regenerated by that pass. The fourth pass completed a full rerun, with everything identical (R.7). |
 | Independent d, U2, U4 | `e1_r10c_indep_d.py`. It has its own loader, Wilder ATR, tercile rank, slot calendar, clock, EWMA and rolling quantiles, all written from section 1, and imports no E1 module. All 12 series. | **d:** the pooled holdout MAE ratios match to 1e-9 at every H. CME 1h: 0.99935 / 0.99933 / 1.02210. CME 5m: 1.00477 / 1.00602 / 1.00243. BTC: 1.01855 / 1.00791 / 1.01216. Per-symbol ratios match to 7e-10, and all 159 walk-forward κ̂ values to 6e-16. **U2 and U4:** coverage at k = 20, 60 and 120 and in every tercile is identical in all three pools, e.g. U2 CME 1h k = 20 0.746, U4 CME 1h k = 120 0.882, U2 BTC k = 120 0.759. |
 | g weights (purge) | `e1_r10c_econ_g.py` rebuilds every block's weights from the stored component forecasts, using only origins s ≤ T − 121, and then rebuilds g. | The weights match the stored ones to 3e-8 (float32 storage), and the g forecasts to 0.3% relative. On YM 5m, 23 of the 90 block × horizon fits have all five weights at 0: 9 because fewer than 1,000 training origins exist yet, and 14 because every coefficient was clipped at 0. On GC 5m it is 18 of 72 (9 and 9). This confirms that g shrinks to zero drift and uses no future outcome. |
 | Economics and DSR | Same script. Its own loader supplies raw opens; its own tick and cost table is NQ/ES 0.25, YM 1, RTY 0.1, CL 0.01, GC 0.1, with costs per side of 2 / 1.25 / 2 / 2 / 1.25 / 1.25 ticks and 5 bp for BTC. Its own DSR implementation. | All 99 trade counts are identical. The mean net P&L per trade matches to 1e-15 and the DSR to 3e-13. A fresh bootstrap seed (2,000 replications) puts 2 trials' CIs above 0 (CME 1h c at H = 60; BTC a2 at H = 120), inside the 2-4 range found in the second pass. |
@@ -707,3 +732,102 @@ Section 1 is still byte-identical to the version committed in `c467eff` (SHA-256
 - b, c0 and f make the path measurably worse, and e is an in-sample overfit.
 - Tercile-conditioned empirical bands remove the volatility-regime mis-sizing.
 - The qualifiers in R.4 still apply: limited power on CME 1h and at H = 120, near-RW methods that are slightly worse, band verdicts within sampling error, and a post-hoc window rule.
+
+### R.7 Fourth pass (R10, 2026-12-03)
+
+**Scope.** This pass trusted neither E1 nor the three earlier R10 passes. An attempt on 2026-12-01 was interrupted before it wrote anything here. It left `e1_r10d_dependence.py` and `e1_r10d_indep.py`; this pass reviewed both line by line, reran them, and added `e1_r10d_unit.py` and `e1_r10d_mc.py`.
+- **Section 1** is still a byte-for-byte prefix of the version committed in `c467eff` (2026-11-27 09:50:45 UTC): the first 9,706 bytes hash to `fd1e5609…a31`.
+- **No E1 code was changed.** The report corrections below are text only.
+
+**Reproduced.**
+
+| check | how | result |
+|---|---|---|
+| Full rerun, all stages | Scratch copies of `e1_run.py`, `e1_eval.py`, `e1_summary.py` and `e1_bands_posthoc.py` (SHA-256 identical to the repository files), same venv, default threads. | All 2,856 forecast arrays are bit-identical. The 12 meta files, `results.json` and `bands_posthoc.json` are equal apart from runtime fields. `tables.md` and `summary.md` are byte-identical. This replaces the third pass's unfinished rerun (R.6). |
+| Same, single-threaded | `OPENBLAS_NUM_THREADS=1` | 134 values differ in the last bits (maximum relative difference 2.2e-15), from summation order. No other change. |
+| Independent subset from raw CSVs | `e1_r10d_indep.py`: its own loader, Wilder ATR, OLS slope, EMA, percentile rank, DM test, a **moving**-block bootstrap (E1 uses a circular one) and its own U0 quantile windows. It imports no E1 module. CME 1h and BTC 1h, H = 20 / 60 / 120. | RW MAE matches to 5e-9, b100 and c0 MAE ratios to 5e-10, DM p to 1e-11. U0 coverage, overall and per tercile, is identical. The moving-block CIs are close to E1's: CME 1h H = 60 b100 [1.245, 1.539] vs [1.221, 1.506]; c0 [1.154, 1.263] vs [1.133, 1.253]. The output is byte-identical to the interrupted attempt's. |
+| Statistics helpers | `e1_r10d_unit.py`, 18 adversarial tests. Holm and BH against brute-force references on 300 random p-value sets with ties and NaNs; Wilson against `scipy.stats.binomtest` at k = 0..n; the HAC variance against a direct double sum; the DM sign convention, NaN guard and HLN factor; bootstrap degenerate cases and wrap-around; the DSR against its closed form. | 18 of 18 pass. Wilson matches scipy to 4e-9 and the HAC variance matches to 1e-15. |
+| Code review for lookahead | A fresh reading of `e1_run.py` and `e1_eval.py`. | Nothing new. Pivots are used from bar i + 5. Ranks are trailing. PDH/PDL come from the completed prior day. Fits use s ≤ T − 121. Band quantiles use residuals with s ≤ t − k. Trades enter at O_{t+1} and exit at O_{t+H+1}. The only non-causal input is the active-slot calendar, already disclosed in 9.1 (dev origins only). |
+
+**New tests** (`e1_r10d_dependence.py` parts A, B, C and E; `e1_r10d_mc.py`).
+
+1. **Effective sample size (part A).**
+   - Distinct holdout timestamps: CME 5m 7,333, CME 1h 2,325, BTC 37,969. At H = 60 that gives **122 / 39 / 633** distinct-time windows, against the ≈700 / ≈180 / ≈630 stated in section 3. At H = 120 it gives 61 / 19 / 316.
+   - Mean cross-symbol correlation of the 60-bar move: 0.92 across the four equity indices on 5m, 0.77 on 1h. Across all symbols it is 0.28 and 0.33, because CL and GC sometimes move against the indices.
+   - **Effective number of independent symbols in the pooled loss differential**, N_eff = mean_s(LRV_s/n_s) / (LRV_pool/n_pool), with Bartlett lag H:
+
+     | method | CME 5m (6 symbols) | CME 1h (5 symbols) |
+     |---|---|---|
+     | b100 | 1.2-1.3 | 1.7-1.9 |
+     | c0 | 1.3-1.4 | 1.9-2.1 |
+     | a2 | 2.3-2.5 | 1.4-1.5 |
+     | e | 1.5-2.3 | 1.4-1.7 |
+     | f | 1.8-2.1 | 2.3-2.4 |
+     | d | 3.0-4.9 | 3.2-4.5 |
+     | g | 2.3-5.1 | 2.7-4.3 |
+     | c | 9.7-15.6 | 2.1-3.1 |
+
+   - **Why c exceeds N on 5m.** Its fitted 5m coefficient is positive for NQ, YM, CL and GC but negative for ES and RTY in almost every holdout block, although NQ and ES move almost together. The per-symbol loss differentials therefore partly cancel: their mean pairwise correlation is −0.08, minimum −0.82. That is sign noise in the fitted parameter, not extra information, and it supports section 4.2's "the fitted parameters are unstable".
+   - **Consequence.** The pre-registered pooled tests are not affected, because they work on the cross-sectional mean. Section 3's count of independent windows was overstated about 5×, and is corrected in place.
+2. **HAC bandwidth (part B).** The 99 holdout cells were retested with Bartlett lags H, 2H and 4H.
+   - MAE: the smallest p is 0.278 / 0.282 / 0.299; no cell is below 0.05 at any lag.
+   - Path-MAE: 0.288 / 0.296 / 0.258; none below 0.05.
+   - RMSE: the only nominal cells are BTC g, 3 → 2 → 1 below 0.05 as the lag grows, with the smallest Holm p 0.67 → 1 → 1.
+   - The null does not depend on the bandwidth.
+3. **Size of the DM test and coverage of the block-bootstrap CI** (`e1_r10d_mc.py`, 1,000 replications per setting).
+   - **The null.** A fat-tailed random walk (t4 innovations) with AR(1) log-volatility (φ = 0.98), with overlapping H-bar moves and two persistent forecasts ±δ built from past momentum. Future moves are conditionally symmetric, so the true MAE ratio is exactly 1 and the loss differential has no autocovariance beyond lag H − 1.
+
+     | n, H | DM size, pre-registered (Bartlett lag H + HLN) | DM size, rectangular lag H − 1 | 95% CBB coverage, block 2H (pre-registered) | 4H | 8H |
+     |---|---|---|---|---|---|
+     | 2325, 20 | 0.057 [0.044, 0.073] | 0.039 | 0.914 [0.895, 0.930] | 0.910 | 0.901 |
+     | 2325, 60 | 0.054 [0.042, 0.070] | 0.040 | 0.907 [0.887, 0.924] | 0.892 | 0.859 |
+     | 2325, 120 | 0.046 [0.035, 0.061] | 0.055 | 0.911 [0.892, 0.927] | 0.869 | 0.810 |
+     | 7330, 60 | 0.069 [0.055, 0.086] | 0.059 | 0.927 [0.909, 0.942] | 0.923 | 0.915 |
+
+   - **The DM test is close to nominal**, at most about 2 pp anti-conservative. Section 12's caveat stands. (Part D of `e1_r10d_dependence.py` gave 0.05-0.11 from only 200-300 replications; those Monte Carlo CIs contain these values.)
+   - **The block-bootstrap "95%" CIs are really about 91-93% intervals, and longer blocks make them worse** (only 5-30 blocks remain). The second pass's block-length check (R.3) therefore did not test robustness in the safe direction.
+4. **Are the "significantly worse" findings robust?** 67 holdout cells have a CI above 1. Each was re-checked two ways:
+   - (i) the CI widened to true 95% coverage, scaling the half-width by 1.96/1.68 to match the worst observed 90.7% coverage;
+   - (ii) the one-sided worse-direction DM test, whose size is near nominal per item 3, with Holm correction over 33 tests per pool.
+
+   **64 of 67 survive both.**
+   - b (36 cells) and c0 (9): all survive, with Holm p ≤ 0.0074.
+   - f: 8 of 9 survive. **CME 5m H = 120 (1.023 [1.002, 1.046]) does not:** widened lower bound 0.999, Holm p 0.095.
+   - e: both of its cells survive, so section 10's "significantly worse in 2 of 9 cells" stands.
+   - Near-RW methods c, d and g: 9 of 11 survive. d on BTC at H = 120 fails both checks (widened lower bound 0.9999, Holm 0.078). c on BTC at H = 120 passes the widened CI (1.0001) but not Holm (0.078).
+5. **Power by bandwidth (part E).** With lag 2H or 4H the section 4.3 table changes little, e.g. CME 1h H = 60: c 0.99/0.88 → 0.98/0.77, d 0.60/0.14 → 0.46/0.08. The cells classed as informative and uninformative stay the same.
+6. **POST-HOC, exploratory: Mincer-Zarnowitz slopes (part C).** These are not pre-registered: 108 cells on an already-seen holdout, and the CME 1h result rests on about 39 distinct windows.
+   - **Slope definition.** The slope through the origin of the ATR-normalized realized H-move on the forecast, with symbols resampled jointly by a circular block bootstrap (blocks of 2H).
+   - **CME 1h, H = 60: trend-following signals pointed the wrong way.**
+     - b50 −0.17 [−0.30, −0.06];
+     - c0 −0.21 [−0.35, −0.04];
+     - f −0.53 [−0.89, −0.15];
+     - **the structure bias −0.90 [−1.48, −0.31]**, with a hit rate of 0.430 against 0.537 for always-up, and negative in 5 of 5 symbols.
+   - **The reversal-fitted c had a positive slope** (+1.08 [+0.13, +2.03]) but no MAE gain (0.997, p = 0.28). This matches the negative 1h momentum coefficient in section 4.2: the CME 1h holdout showed short-term reversal.
+   - **CME 5m:** every slope's CI includes 0. The bias is −0.17 [−0.68, +0.34].
+   - **BTC:** many slopes are positive (bias +0.34 [+0.02, +0.71] at H = 60; a2 +0.79). Through-origin slopes reward any forecast that leans long in the 2020-2025 up-drift, though, and no hit rate beats always-up.
+   - **Design consequence** (note added in 11.2): the bias colour of the cone is a description of structure. It must not be presented, or read, as a direction forecast.
+
+**What was hunted for and not found.**
+- **Lookahead.** None beyond the disclosed calendar item.
+- **Fills.** No fill at the signal bar's close.
+- **Statistics.** No i.i.d. CI on overlapping outcomes: per-symbol Wilson CIs use non-overlapping origins, and the pooled CIs use blocks.
+- **Variants.** No undisclosed variant: 33 tests per pool, matching section 1.
+- **Costs.** No change from R.3.
+- **Data.** Nothing new beyond R.2 and R.6. The GC 1h file stays excluded.
+
+**Corrections made in this pass** (text only; no pre-registered number changed):
+1. **Section 3.** The "independent 60-bar windows" count for the CME pools added up the symbols' windows. The distinct-time counts are about 122 (CME 5m) and 39 (CME 1h), and the symbols co-move strongly.
+2. **Sections 4.2 and 10.** f is "significantly worse in all 9 cells" robustly in 8 of 9; CME 5m H = 120 is marginal.
+3. **R.3.** The block-length check is weaker than it read. 19 of its 22 cells survive the coverage-corrected checks.
+4. **R.6.** The "R6_REPRO" placeholder is replaced: the third pass's full rerun stopped after the forecast stage.
+5. **Section 11.2.** Added the post-hoc caution on the bias colour.
+6. **Section 12.** The DM size and the bootstrap under-coverage are now measured.
+7. **Section 13.** Added the r10d scripts and the CPU-contention note.
+
+**Verdict of the fourth pass: confirmed with corrections.**
+- **What reproduces.** Every stored output reproduces exactly from the code, and an independent re-implementation from the raw files reproduces the headline subset.
+- **The pre-registered conclusion is unchanged.** 0 of 99 tests pass, at any HAC bandwidth, and the DM test is shown to hold close to its nominal size.
+- **Methods that are worse.** b and c0 are robustly and substantially worse than the random walk. f is robustly worse in 8 of 9 cells.
+- **What the corrections narrow.** They narrow the stated sample size, not the result: the CME evidence rests on about 39 (1h) to 122 (5m) distinct 60-bar windows from one regime each, which is why the power qualifiers in 4.3 matter.
+- **The design recommendation stands**, with one added caution: a zero-drift centre, tercile-conditioned empirical bands, the DOL target as a separate labelled scenario, a live coverage self-check, and a bias colour that is explicitly not a direction forecast.

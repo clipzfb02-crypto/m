@@ -4,8 +4,8 @@ Role: R1+R2 setup / signal researcher. Key: `E16_setups`. Spec: Part XI §19, §
 Code: `apex/validation/python/experiments/E16_setups/` (outputs in `out/`, git-ignored).
 Run: `e16run.py <datasets>` → `e16analysis.py dev` → `e16test.py` (freezes the dev decisions by hash, reads the test split once) → `e16tables.py`.
 
-**Headline (test split evaluated once, 2026-11-28):** 20 setup types × 3 timeframe families (59 cells; EX_ORB is not applicable on 1h), 229,587 primary-variant trades. **0 setups qualify as BUY/SELL, 0 as positive context, 1 as inverse context (TC_RETEST on 1h, worse than random), 57 dropped.** (R10 red team: everything reproduced. The TC_RETEST 1h
-effect is driven by BTC_1h and depends on the nearest-pool target; see the R10 section at the end.) Before costs, every setup behaves like a random entry with the same stop/target geometry; after costs nearly all lose (mean net R −0.091 dev / −0.105 test). DSR ≤ 0.0015 for every primary variant. No abstention filter is adopted. BALANCED only trades less: the same per-trade expectancy, and about −0.4 R paid per trade for waiting. See Part B for results, Part D for the APEX recommendations and Part E for caveats.
+**Headline (test split evaluated once, 2026-11-28):** 20 setup types × 3 timeframe families (59 cells; EX_ORB is not applicable on 1h), 229,587 primary-variant trades. **0 setups qualify as BUY/SELL, 0 as positive context, 1 as inverse context (TC_RETEST on 1h, worse than random), 58 dropped.** (R10 red team: everything reproduced. This line originally said "57 dropped"; the 59 cells are 1 inverse context + 58 DROP, as in B.1 and `out/final_decisions.csv`. The TC_RETEST 1h
+effect is driven by BTC_1h and depends on the nearest-pool target. "0 positive context" is a knife-edge result: EX_STRUCT 15m misses the hit-rate CONTEXT route by 0.0008 on its development CI bound. It passes that route under three alternative implementations of the random baseline or the bootstrap, with no R edge. See the R10 section at the end.) Before costs, every setup except TC_RETEST 1h behaves like a random entry with the same stop/target geometry; after costs nearly all lose (mean net R −0.091 dev / −0.105 test). DSR ≤ 0.0015 for every primary variant. No abstention filter is adopted. BALANCED only trades less: the same per-trade expectancy, and about −0.4 R paid per trade for waiting. See Part B for results, Part D for the APEX recommendations and Part E for caveats.
 
 ## Part A · Pre-registration (frozen 2026-11-28, BEFORE any setup outcome was computed)
 
@@ -245,7 +245,7 @@ Per setup and TF family, primary variant:
 | `test_e16.py` prefix test | every detector and `finalize()` recomputed on data truncated at the cut; events before the cut must be identical | NQL_1h, ES_5m, YM_1h, BTC_1h, 10 cuts: **0 mismatches** (no lookahead) |
 | Independent re-simulation (separate pure-Python code) | 300 random dev events × 4 datasets × 2 variants (k0_S_24, k1_R2_12) | 2,386 trades: **0 mismatches** in status, outcome, exit bar and net R |
 | Independent trigger recount (pandas, per segment) | raw TC_BREAKOUT and EX_VOLEXP triggers | ES_1h 339 = 339 and 317 = 317; NQL_15m 3,889 = 3,889 and 3,019 = 3,019 |
-| Matched random coverage | M = 10 valid matches per traded event | k = 0: 100% of traded events have 10 (asserted on all 18 datasets); k = 1: 3.6-10.0% have fewer than 10, and 31 traded events have none (excluded from the edge mean) |
+| Matched random coverage | M = 10 valid matches per traded event | k = 0: 100% of traded events have 10 (asserted on all 18 datasets); k = 1: 3.6-10.0% have fewer than 10, and 31 traded events have none (excluded from the edge mean). These figures are for the development split, setups and baselines. R10: k = 2 was not reported. There, 19.8-30.2% of development events (pooled 23%) have fewer than 10 matches and 129 have none (test: 20.0-30.9%, 56). The k = 2 edges in B.7 therefore rest on fewer matches |
 | Freeze of the development decisions | `out/dev_decisions.json` SHA-256 `0f5829af08102afac0b8fe4824bf0e3b46b82e224b3bea8d7b8a354ecd55a743` | written 2026-11-28 20:31:31 UTC by `e16test.py` **before** `main("test")` ran; Part A hash `5006b682…c75a7` unchanged |
 
 Population. 303,127 raw setup triggers on the 18 primary datasets → 230,866 after the cooldown and risk/target rules (A.3).
@@ -285,6 +285,22 @@ results are in T.2. Skips by rule are in `out/meta_<ds>.json` and in B.8.
   [−0.160, +0.185]. The three test cells with p < 0.05 positive (TC_PULLBACK 5m +0.057, LQ_POST_CONT 5m +0.059, TC_MOMENTUM 15m
   +0.155) all had NEGATIVE development edges (−0.016, −0.020, −0.028). This is what the multiple-testing count predicts: a selection
   on development would have picked a different set.
+  - *R10 (pass 3, independent random baselines):* the development winners are partly noise in the 10-draw random baseline. With
+    R10's own matched random entries and M = 50 draws per event, the development gross edges are +0.083 [−0.037, +0.207]
+    (RG_FAILEXT 5m), +0.147 [−0.005, +0.301] (RV_EXHAUST 15m) and +0.135 [−0.006, +0.276] (RG_REJECT 1h). No development cell
+    keeps a gross-edge CI above 0.
+- **R10 (pass 3): EX_STRUCT 15m is a knife-edge DROP.** Post-test and descriptive; the pre-registered decision stands.
+  - Its development hit-rate difference vs matched random is +0.0255 [−0.0008, +0.0495]. The CI misses "excludes 0" by 0.0008.
+    On test it is +0.027, one-sided p = 0.040.
+  - It passes the hit-rate CONTEXT route under three alternatives: R10's stationary bootstrap of the same random draws, and
+    R10's independent random baselines with M = 10 and M = 50. In all three the development CI excludes 0 and the test one-sided
+    p is 0.0115-0.046.
+  - What it shows is a 2-4 pp higher target-hit rate with **no R edge**: gross edge +0.039 / +0.003, net R +0.012 / +0.009 per
+    trade, every CI including 0.
+  - Its development evidence (z ≈ 2.0-2.5) does not survive a correction over the 118 development cell-routes (59 cells × 2
+    CONTEXT routes). The CONTEXT rule carries 13-19 cell-routes to the test, so at least one chance pass at one-sided 5% has a
+    probability of about 0.5.
+  - TC_RETEST 1h (gross edge, z ≈ −4.2) is the only cell-route that survives that correction, under all four implementations (R10.5).
 
 ### B.2 What the setups do (aggregate over the 59 setup × timeframe cells; full tables in T.1)
 
@@ -439,7 +455,8 @@ raid → reversal mapping (`liqEvt` −1) has no reversal edge.
     test, but only 7 of 14 positive ones.
 - **Instruments** (setup × dataset, n ≥ 30 in both splits): 258 cells. 1 is significant in both splits: BTC_1h TC_RETEST, edge −0.158 /
   −0.147 R. 1 cell had a development net R CI above 0 (NQL_15m RG_FAILEXT, +0.153, n = 195); on test it is +0.128 [−0.128, +0.392], n = 79.
-  1 of 258 test cells has a net R CI above 0.
+  1 of 258 test cells has a net R CI above 0. (R10 names it: RTY_1h RV_CHOCH, +0.248 [+0.050, +0.471], n = 39. Its development
+  value is +0.016 [−0.136, +0.178], n = 105. A zero-mean null would give about 6.5 such cells per split.)
 - Read honestly: the evidence that some setups are worse than random in some contexts is more stable than any evidence that a setup is
   better than random.
 
@@ -506,11 +523,21 @@ All changes below were made BEFORE the test split was read (20:31 UTC), unless s
    - The cooldown wording in item 3 was corrected.
    - The `e16test.py` docstring no longer lists an output file the code never wrote.
    - The verification code is in `r10/`.
+8. **R10 pass 3 (2026-12-03, after the test):** no decision, threshold or E16-computed number was changed.
+   - The 2026-12-01 R10 re-run, never written up, is now reported (R10.1 #12-#15). Three new checks were added (#16-#19).
+   - Text corrections, marked "R10 (pass 3)":
+     - headline: "0 positive context" is a knife edge; "every setup" now excepts TC_RETEST 1h;
+     - B.0: k = 2 random-match coverage;
+     - B.1: EX_STRUCT 15m knife edge; the development winners under independent baselines;
+     - B.10: the test instrument cell is named;
+     - Part E: a wrong sentence from the first R10 pass is corrected.
+   - `r10/run_all.sh` now runs all 15 R10 scripts.
 
 ## Part D · Recommendations for APEX
 
 1. **BUY/SELL: emit none of the 20 setups as a BUY or SELL signal, on any timeframe.** None passes the pre-registered gate. All are
-   indistinguishable from random entries with the same geometry before costs, and negative after costs; none survives DSR. A BUY
+   indistinguishable from random entries with the same geometry before costs (TC_RETEST 1h is worse), and negative after costs;
+   none survives DSR. A BUY
    marker from any of these definitions would imply an edge the data does not show (spec Part XXVII 10, 11, 23, 24).
 2. **Context only (descriptive, no direction claimed):** the setups may be RECOGNISED and shown as state descriptions, for example
    "sweep and reclaim of PDL", "CHoCH up", "approaching BSL 0.8 ATR", "ORB long", with the per-chart outcome ledger of §19.1.8 shown
@@ -524,6 +551,9 @@ All changes below were made BEFORE the test split was read (20:31 UTC), unless s
      resolved outcomes only. The words "not better than random entries" need a causal placebo ledger inside the indicator: for
      example, placebo entries at fixed bar intervals with the setup's median S/A and D/A, resolved by the same engine. Without one,
      the label must not make a claim against random entries.
+   - *R10 (pass 3):* EX_STRUCT 15m (a break with displacement) hits its target 2-4 pp more often than random entries with the same
+     geometry, in both splits and under three of four implementations (B.1). Its R expectancy is the same as random. That does not
+     justify a directional label or a "higher probability" claim. It is a candidate for a fresh pre-registered test on new data.
 3. **Drop as signals:** everything else. Most detectors (sweep, CHoCH/BOS, pool reached, compression) are still needed as market-state
    inputs to the DOL map and regime modules. "Drop" applies to their use as a trade trigger, not to the state machine.
 4. **No-trade is the default output.** It is not adopted because of a filter; it follows from the null. None of the seven abstention
@@ -558,7 +588,9 @@ All changes below were made BEFORE the test split was read (20:31 UTC), unless s
 - **Bootstrap variant (added by R10).** R10 recomputed the per-cell CIs with a day-level stationary bootstrap (B = 2,000). Every
   point estimate is identical. CIs whose bound lies within about ±0.01 of 0 can change class. Examples: the development gross-edge
   CIs of RG_FAILEXT 5m and RV_EXHAUST 15m (lower bounds +0.005 and +0.006) include 0 under the stationary bootstrap. On test, one
-  cell moves into "net R CI < 0" and one moves out of it. No A.10 decision changes. With small n, a non-circular moving-block
+  cell moves into "net R CI < 0" and one moves out of it. One A.10 decision would change. EX_STRUCT 15m passes the hit-rate CONTEXT
+  route: development CI [+0.0014, +0.0492], test one-sided p = 0.046 (B.1, R10.5). (The first R10 pass wrote "no A.10 decision
+  changes" here; R10 pass 3 found that this was wrong.) With small n, a non-circular moving-block
   bootstrap is visibly narrower; B_PDHL 5m test, n = 94, shows this. Do not use it for these cells.
 
 ---
@@ -1074,12 +1106,26 @@ planned risk |C_t − I|; p = one-sided bootstrap p of edge ≤ 0; PF = profit f
 
 ## Red-team verification (R10)
 
-R10 · red-team verifier, 2026-11-30. Brief: do not trust E16; reproduce its key computations, look for leakage, overfitting,
-statistical errors, cost errors and overclaims; fix what can be fixed. R10's code is in
-`apex/validation/python/experiments/E16_setups/r10/`. `run_all.sh` takes about 4 minutes with numba. Logs and outputs go to
-`out/r10/` (git-ignored): `r10_rerun.log`, `r10_prefix_features.log`, `r10_headline.log` + `r10_headline.json` + `r10_{dev,test}_cells.csv`,
-`r10_dsr_pbo.log`, `r10_retest.log`, `r10_retest_variants.log` and `r10_misc.log`. R10 did not re-tune or re-decide anything.
-The test split was already spent, so every R10 analysis of it is descriptive.
+R10 · red-team verifier. Brief: do not trust E16; reproduce its key computations, look for leakage, overfitting, statistical
+errors, cost errors and overclaims; fix what can be fixed.
+
+Three passes:
+- **Pass 1 (2026-11-30):** R10.1 #1-#11, R10.2-R10.4 and the first verdict.
+- **Pass 2 (2026-12-01):** an interrupted re-run. It wrote four more scripts and their logs but never updated this report.
+- **Pass 3 (2026-12-03):**
+  - re-ran every script of passes 1 and 2; all logs are identical apart from timing lines;
+  - reports pass 2 (#12-#15) and adds four checks (#16-#19);
+  - adds R10.5 and P10-P14, and revises the verdict (R10.6).
+
+Code and outputs:
+- R10's code is in `apex/validation/python/experiments/E16_setups/r10/`. `run_all.sh` runs all 15 scripts in about 10 minutes
+  with numba.
+- Logs and outputs go to `out/r10/` (git-ignored), one `<script>.log` per script, plus:
+  - `r10_headline.json` and `r10_{dev,test}_cells.csv`;
+  - `r10_rand_all{,_m50}.pkl` and `r10_rand_all{,_m50}_cells.csv`;
+  - the pass-2 logs as first written, in `prev_20261201/`.
+
+R10 did not re-tune or re-decide anything. The test split was already spent, so every R10 analysis of it is descriptive.
 
 ### R10.1 What was reproduced
 
@@ -1096,6 +1142,14 @@ The test split was already spent, so every R10 analysis of it is descriptive.
 | 9 | Walk-forward (B.5) | Selection on folds < f, applied to fold f | Reproduced exactly: n 1,862 / 834 / 845; net R −0.118 / +0.011 / −0.034; edge −0.024 / +0.031 / +0.057 |
 | 10 | Costs | Recomputed from tick, tick value, commission, spread and slip, and checked against E12 A3 | ES 0.615, NQ 0.913, YM 3.15, RTY 0.340, CL 0.026, BTC 12.5 bp (stress 17 bp) all match. Costs are charged once per round trip, in price units divided by the planned risk; BTC is charged as a share of the entry price. Correct |
 | 11 | Report tables | Appendix diffed against `out/report_tables.md`; B.3, B.6, B.7, B.9, B.10 and final decisions checked against `out/*.csv` | The appendix is identical apart from heading names. Every quoted number in B.1-B.10 matches its CSV, including the 605 regime/session cells (7.9% / 9.4% significant, 5 replicate, all negative), the 258 instrument cells and BALANCED preferred in 27 of 59 |
+| 12 | (pass 2) Lookahead AT the last bar | E16's prefix test and #3 compare triggers only at t < cut − 1, so a detector that read bar t + 1 would escape at t = cut − 2. `r10_lastbar.py` compares, at t = cut − 1 exactly: the 61 feature arrays except the calendar flatten flag, the raw triggers and the finalized events. 150 cuts, each placed on a bar that carries a trigger, in CL_1h, RTY_1h, ES_15m, NQ_5m, NQL_15m and BTC_1h | 287 raw triggers and 239 events at t = cut − 1: **0 differences** |
+| 13 | (pass 2) Trade engine, every setup and variant | `r10_resim.py`: an independent pure-Python engine written from A.4 / A.6 (confirmation, fills, gap exits, ties, flatten, EX_ORB 16:00 exit, costs). 6 random events per setup, dataset and split: 852 strata (20 setups and 4 baselines × 18 datasets × 2 splits) × 12 variants | 60,768 simulations. Status identical in **60,768 / 60,768**: 34,170 traded, 26,396 unconfirmed, 10 invalid fills, 192 flattened before entry. Exit bar, gross, net and stress R identical (max difference 0) |
+| 14 | (pass 2) A.10 re-applied from the Part A text | `r10_decisions.py`: R10's own BH, E1-E5, CONTEXT, BALANCED and abstention rules, applied to the stored tables | 60 / 60 rows agree with `final_decisions.csv`: 58 DROP, 1 INVERSE_CONTEXT, 1 N/A. BH gives 0 rejections with m = 59 and with m = 60 (A.9 says "60 primary tests"). E1 and E3 fail in 59 / 59 cells. BALANCED preferred in 27 / 59. No abstention filter is adopted. The regime/session and instrument replication counts of B.10 reproduce |
+| 15 | (pass 2) B.7 table | `r10_b7_coverage.py` recomputes every B.7 entry from `out/*_fast_balanced.csv` | Every entry matches. Paired cost of waiting: family means −0.38 to −0.41 R (unweighted over setups; trade-weighted −0.40 to −0.45). CI < 0 in 59 / 59 cells in both splits |
+| 16 | (pass 3) Matched random baseline, every cell | `r10_rand_all.py`, which shares no code with E16: ATR, percentile and C/N/E regime (from `r10_retest`); session buckets; split / purge / embargo; candidate draws (seed 20261203); engine and costs. Covers every traded primary-variant event: 290,319 setup and baseline trades, both splits | Split, vol regime and session agree with E16 at **all 290,319 event bars**. Cell means: edge +0.000 / −0.015 (E16 +0.000 / −0.018); gross edge −0.001 / −0.016 (E16 −0.001 / −0.019). Cell gross edges correlate 0.938 / 0.925; max cell edge difference 0.059 / 0.065. BH: 0 of 59, smallest dev p 0.011. On test, no baseline edge CI excludes 0 |
+| 17 | (pass 3) Low-noise random baseline | Same as #16 with M = 50 matches per event (seed 20261204) | Edge −0.000 / −0.017; gross edge −0.001 / −0.018; cell gross edges correlate 0.963 / 0.945. BH: 0 of 59, smallest dev p 0.024. No development cell has a gross-edge CI above 0 (E16: 3). CONTEXT: see R10.5 |
+| 18 | (pass 3) GC exclusion evidence | `r10_gc_coverage.py` reads the raw 1h CSVs with pandas only. Controls: the other CME symbols from the same vendor over the same span | **GC_1h vs the controls (ES, NQ, YM, RTY, CL):** 369 in-out bars (6.1% vs 0-0.4%); 441 one-print bars (7.3% vs ≤ 0.6%); 33 jump-and-back gaps > 4 ATR (vs 0). **Interleaving:** the in and out gaps cancel (median residual 3.8% of the gap), so prints from a contract 100-120 points away are mixed in. Example, 2025-03-25 05:00 UTC: close 3048.2, a bar at 3166.5, next open 3050.7. **Conclusion:** the A.1 numbers match and the exclusion is justified |
+| 19 | (pass 3) Coverage, unnamed cell, freeze | B.0 coverage recounted per dataset and split for k = 1 and 2. The test instrument cell that B.10 counted but did not name. SHA-256 of `out/prereg_frozen.md` and `out/dev_decisions.json` | **Coverage:** B.0's k = 1 figures (3.6-10.0%, 31 with none) are correct for the development split, setups and baselines. The k = 2 shortfall (about 23%) was missing and has been added. **Unnamed cell:** RTY_1h RV_CHOCH, now named. **Freeze:** both hashes match (`5006b682…c75a7`, `0f5829af…a743`) |
 
 ### R10.2 Leakage and overfitting hunt
 
@@ -1155,16 +1209,55 @@ The finding is real in development but narrow and fragile. The reason code in Pa
 | P3 | low (precision) | "Per-trade net R changes by at most 0.05 R" holds only for family averages. Single cells move up to 0.32 R. | Reworded in B.7 |
 | P4 | low (precision) | "Median MFE and MAE about 2.0 ATR for almost every setup" is only approximately true. | Ranges added in B.2 |
 | P5 | low (robustness) | PBO depends on which T mod 16 days are dropped. Example, 5m test: 0.32 vs 0.44. | Sensitivity added to B.4; every value is < 0.5, and E3 fails through DSR regardless |
-| P6 | low (robustness) | CI classes within about ±0.01 of 0 depend on the bootstrap variant. The development gross-edge CIs of the "winners" RG_FAILEXT 5m and RV_EXHAUST 15m include 0 under a stationary bootstrap. A non-circular moving-block bootstrap is too narrow at small n (B_PDHL 5m test). | Caveat added to Part E; no A.10 decision changes under either variant |
+| P6 | low (robustness) | CI classes within about ±0.01 of 0 depend on the bootstrap variant. The development gross-edge CIs of the "winners" RG_FAILEXT 5m and RV_EXHAUST 15m include 0 under a stationary bootstrap. A non-circular moving-block bootstrap is too narrow at small n (B_PDHL 5m test). | Caveat added to Part E. (Pass 3: the original claim here, "no A.10 decision changes under either variant", was wrong. One decision changes under the stationary bootstrap: EX_STRUCT 15m, see P10.) |
 | P7 | low (leakage, immaterial) | The data-cleaning guard looks one bar ahead and uses a full-sample median range. | Quantified: 11 of 290,319 trades. Left unchanged as data repair, documented in R10.2 |
 | P8 | low (feasibility) | D.2's per-chart ledger label "not better than random entries so far" cannot be computed in Pine without a placebo ledger. | Feasibility note added to D.2: show count, hit rate and net R with a normal-approximation CI; claim "vs random" only with a causal placebo ledger |
 | P9 | documentation | Part C described the cooldown as counting from the previous *raw* trigger; the code counts from the previous trigger that passed the cooldown. The `e16test.py` docstring listed an output file that is never written. | Part C wording fixed; docstring fixed (no code path changed) |
+| P10 | medium (robustness of a decision) | EX_STRUCT 15m is a knife-edge DROP. The pre-registered implementation misses the hit-rate CONTEXT route by 0.0008 on the development CI bound, and three alternative implementations pass it (R10.5). The headline and Part D said "0 positive context" without qualification. | The decision is unchanged, because the seed and bootstrap were pre-registered. Headline, B.1, D.2 and Part E qualified; R10.5 added. For future CONTEXT rules, use M ≥ 50 matches or several seeds, and carry development-significant cells to the test with a multiplicity correction |
+| P11 | low (arithmetic) | The headline said "57 dropped", but 59 cells = 1 INVERSE_CONTEXT + 58 DROP (B.1, `final_decisions.csv`). The E16 hand-off summary repeated "57". | Headline corrected |
+| P12 | low (disclosure) | B.0 reported random-match coverage only for k = 1. At k = 2, 20-30% of traded events have fewer than the 10 matches A.5 asks for, and 185 have none: `rand_batch` draws 40 candidates and only about a quarter confirm | Added to B.0. It adds noise to the k = 2 edges, which no decision uses |
+| P13 | low (overclaim) | The headline and D.1 said every setup behaves like a random entry before costs. TC_RETEST 1h is worse, and it is the one cell-route whose development evidence survives a family-wide correction. | "except TC_RETEST 1h" added to both |
+| P14 | low (completeness and process) | B.10 counted one test instrument cell with net R CI > 0 without naming it. Pass 2's checks existed only as logs, and `run_all.sh` did not run them. | B.10 names RTY_1h RV_CHOCH (dev +0.016, n = 105; one of 258, against about 6.5 under a zero-mean null). Pass 2 is reported as #12-#15. `run_all.sh` now runs all 15 scripts |
 
-No problem was found with the costs, the purge and embargo, the abstention ledger, the walk-forward, the BH / Holm / DSR formulas,
-the matched-random construction (the k = 0 coverage of 10 valid matches was confirmed through the reproduced tables), the frozen test
-read, or the A.10 mechanics.
+No problem was found with any of the following:
+- the costs, the purge and embargo, the abstention ledger and the walk-forward;
+- the BH / Holm / DSR formulas;
+- the matched-random construction: the k = 0 coverage of 10 valid matches was confirmed through the reproduced tables, and in pass 3
+  the whole construction was rebuilt independently for every cell (#16, #17);
+- the frozen test read, the A.10 mechanics and the GC exclusion.
 
-### R10.5 Verdict
+### R10.5 CONTEXT decisions under four implementations (pass 3; post-test, descriptive)
+
+A.10's CONTEXT rule: the development CI of the gross edge or of the hit-rate difference vs matched random excludes 0, and the test
+estimate has the same sign with one-sided p < 0.05. `r10_context_robustness.py` applies it to four implementations of the same
+pre-registered quantities:
+- **E16:** E16's draws (seed 20261128, M = 10) and a circular day-block bootstrap (B = 1,000). This is the pre-registered run.
+- **STAT:** E16's draws and R10's day-level stationary bootstrap (B = 2,000).
+- **IND10:** R10's independent draws (#16).
+- **IND50:** R10's independent draws with M = 50 (#17).
+
+| Implementation | cell-routes carried to the test | P(≥ 1 chance pass) | CONTEXT | EX_STRUCT 15m hit-rate difference: dev [CI] / test (one-sided p) | TC_RETEST 1h gross edge: dev [CI] / test (one-sided p) |
+|---|---|---|---|---|---|
+| E16 (pre-registered) | 15 | 0.54 | TC_RETEST 1h (inverse) | +0.0255 [−0.0008, +0.0495] / +0.027 (0.040): DROP | −0.133 [−0.192, −0.070] / −0.116 (0.018) |
+| STAT | 13 | 0.49 | TC_RETEST 1h (inverse), **EX_STRUCT 15m** | +0.0255 [+0.0014, +0.0492] / +0.027 (0.046) | −0.133 [−0.192, −0.072] / −0.116 (0.019) |
+| IND10 | 17 | 0.58 | TC_RETEST 1h (inverse), **EX_STRUCT 15m** | +0.0299 [+0.0070, +0.0531] / +0.039 (0.013) | −0.126 [−0.181, −0.066] / −0.127 (0.0085) |
+| IND50 | 19 | 0.62 | TC_RETEST 1h (inverse), **EX_STRUCT 15m** | +0.0238 [+0.0010, +0.0459] / +0.038 (0.0115) | −0.1265 [−0.180, −0.069] / −0.120 (0.0105) |
+
+The "P(≥ 1 chance pass)" column assumes the carried routes are independent and each passes the test with probability 0.05.
+
+Reading:
+- **TC_RETEST 1h (INVERSE_CONTEXT) is robust to the implementation.** Its development evidence (z = −4.2 to −4.5) is the only one
+  of the 118 development cell-routes (59 cells × 2 routes) that survives BH (q = 0.10) and Holm (0.05). For that correction the
+  normal approximation from the CI is used, because B = 1,000 cannot resolve p < 0.002. R10.3's narrowing to BTC 1h with the
+  nearest-pool target still applies.
+- **EX_STRUCT 15m is the knife edge.** Under three of the four implementations it would be positive CONTEXT through the hit-rate
+  route. Its development z of 2.0-2.5 fails BH and Holm over the 118 routes. The rule carries 13-19 routes to the test without a
+  multiplicity correction, so one marginal test pass is about as likely as not by chance. The effect itself is a 2-4 pp higher hit
+  rate with no R edge: gross edge +0.039 [−0.026, +0.107] / +0.003 [−0.070, +0.081]; net R +0.012 / +0.009, CIs including 0.
+- The pre-registered decision (DROP) stands, and D.1-D.7 do not change. The honest statement is "0 or 1 positive-context cells,
+  depending on Monte-Carlo noise in the random baseline, with no expectancy edge either way".
+
+### R10.6 Verdict
 
 **Confirmed with corrections.** The null result of E16 reproduces exactly and is robust:
 - No setup qualifies as BUY/SELL on 5m, 15m or 1h.
@@ -1177,3 +1270,26 @@ read, or the A.10 mechanics.
 The single INVERSE_CONTEXT cell (TC_RETEST 1h) is a correct pre-registered decision and is reproduced by independent code, but it is
 a BTC 1h, nearest-pool-target effect. It is not evidence about retests on CME futures, and the stop-placement mechanism suggested in
 X3 is not supported. Recommendations D.1 and D.3-D.7 stand unchanged. D.2 is narrowed as above.
+
+**Pass 3 (2026-12-03): still confirmed with corrections.**
+
+What reproduced:
+- Every script of passes 1 and 2 re-ran with identical results.
+- The pass-2 checks hold:
+  - no lookahead even at the last bar before a cut;
+  - an independent engine agrees on all 60,768 sampled simulations, across every setup, baseline and variant;
+  - the A.10 rules re-applied from the text agree on 60 / 60 rows.
+- The core quantity, the edge vs matched random entries, was rebuilt for every cell with independent code and independent draws.
+  The cell means match: +0.000 / −0.015 vs E16's +0.000 / −0.018. With either 10 or 50 matches per event, 0 of 59 cells pass BH.
+- The GC exclusion is supported by the raw data: contract months are interleaved in 6% of the GC 1h bars.
+
+Corrections:
+- **Decision robustness (P10):** "0 positive context" is a knife edge. EX_STRUCT 15m passes the hit-rate CONTEXT route under three
+  of four implementations. That is a 2-4 pp hit-rate difference with no R edge, from evidence that fails a family-wide correction.
+  A sentence by the first R10 pass claiming that no decision changes under its bootstrap variant was wrong and is corrected.
+- **Arithmetic (P11):** the headline count "57 dropped" is 58.
+- **Disclosure (P12-P14):** the k = 2 random-match shortfall, the unnamed test instrument cell, and the overclaim "every setup is
+  random before costs".
+
+None of these corrections changes the conclusion. No setup is a BUY/SELL signal on any timeframe, there is no expectancy edge,
+and no-trade is the default.

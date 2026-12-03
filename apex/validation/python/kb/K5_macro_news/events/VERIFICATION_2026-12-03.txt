@@ -1,0 +1,17 @@
+K5 event-calendar re-verification, 2026-12-03 (resumed session). All fetches via the Firecrawl scrape service (the sandbox proxy blocks these hosts).
+1. FOMC calendar: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm  scrapeId 01a23b5f-7123-7248-9410-6d49ec0b79ac HTTP 200,
+   footer "Last Update: November 18, 2026". Saved VERBATIM as raw_fed_fomc_calendar_2026-12-03.md (the 2026-12-01 file was a transcription).
+   Result: every FOMC_DECISION date, every SEP flag (*) and every FOMC_MINUTES date in k5_events.py matches the verbatim page. 2025-08-22 is a
+   notation vote (no statement meeting) and is correctly absent.
+2. FOMC statement time: monetary20240918a.htm "For release at 2:00 p.m. EDT" (scrapeId 01a23b5f-bc10-716e-90ee-b5fd2a8f39f8).
+3. FOMC minutes time (previously UNVERIFIED): monetary20241009a.htm "Minutes of the FOMC, September 17-18, 2024 / For release at 2:00 p.m. EDT"
+   (scrapeId 01a23b5f-bbed-737a-a46b-3440cb3f251e). One page; 14:00 ET is now verified on one minutes release, assumed for the rest.
+4. BLS embargo times: empsit_02112026.htm "embargoed until 8:30 a.m. (ET) Wednesday, February 11, 2026" (scrapeId 01a23b60-0216-738b-94e7-e29ce430942a);
+   cpi_02132026.htm "embargoed until 8:30 a.m. (ET) Friday, February 13, 2026" (scrapeId 01a23b60-0270-7799-8408-8db198f734db).
+   Both dates are in events.csv. Together with the 2026-12-01 checks (cpi_10242025, empsit_11202025) four archive files confirm the
+   "file name = release date" convention.
+5. EIA WPSR schedule: https://www.eia.gov/petroleum/supply/weekly/schedule.php scrapeId 01a23b67-756c-7298-afa3-837743b7e27c; saved as
+   raw_eia_wpsr_schedule_2026-12-03.md. Standard Wednesday 10:30 ET; the six 2026 exceptions match EIA_EXCEPTIONS_2026 in k5_events.py.
+6. events.csv rebuilt from k5_events.py in a scratch copy: sha256 4337678b643cd5e885607a8952574517af15df07fc1f2bb11d1abb1ad2db1f9f (identical to
+   the hash stored in out/prereg.sha256 before any outcome was computed).
+7. Programmatic parse of the verbatim Fed page (2026-12-03): 48/48 decision dates 2021-2026, 24/24 SEP flags and 40/40 minutes dates (2022-2026) equal k5_events.py exactly.

@@ -1,0 +1,5 @@
+### static validator
+== /home/user/m/apex/validation/python/experiments/E12_tradeability/m22_tradeability_sketch.pine (194 lines, //@version=6)
+   validator 0.4.3: 0 errors, 0 warnings, 0 info | apex lints: 0 errors, 0 warnings, 0 info
+RESULT: PASS (no errors; this is not a TradingView compile)
+### pynescript, whole file (the chunked pine_parse.sh splits at a column-0 'else' and reports a false FAIL)

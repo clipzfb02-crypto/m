@@ -220,10 +220,16 @@ def us_dst(ts_utc):
 
 
 def _dst_fast(ts_utc, tz):
-    days = pd.DatetimeIndex(pd.Series(ts_utc).dt.normalize().unique())
-    x = days.tz_localize("UTC").tz_convert(tz)
-    lut = dict(zip(days, [bool(v.dst()) for v in x]))
-    return pd.Series(ts_utc).dt.normalize().map(lut).values.astype(bool)
+    """DST state of `tz` AT each given UTC instant (lookup over the unique instants).
+    R10 fix (2026-12-03): the earlier version normalised every instant to 00:00 UTC before the lookup, so callers that
+    pass 'date + 12 h' (dst_regime, the H2c day classes) were evaluated at 00:00 UTC (19:00/20:00 ET of the previous
+    evening), not at 12:00 UTC as documented. That misclassified the six US-switch Sunday evenings in the Tokyo H2c
+    contrast (out/r10/h2c_sunday.txt). Session instances (S_utc) and the London contrast are unaffected."""
+    s = pd.to_datetime(pd.Series(ts_utc)).reset_index(drop=True)
+    u = pd.DatetimeIndex(s.unique())
+    x = u.tz_localize("UTC").tz_convert(tz)
+    lut = dict(zip(u, [bool(v.dst()) for v in x]))
+    return s.map(lut).values.astype(bool)
 
 
 def dst_regime(ts_utc):

@@ -31,6 +31,22 @@ SPEC21 = ["very low volatility", "extremely high volatility", "sudden price gaps
           "overlapping zones", "many objects on chart", "real-time candle updates"]
 
 
+INF_NAMES = {k + 1: v for k, v in enumerate([
+    "low-volume market", "missing volume", "sudden volume spike", "extremely low ATR", "extremely high ATR", "large gap",
+    "futures rollover", "unusual tick size", "overnight session", "daylight-saving transition", "exchange holiday",
+    "different asset class", "no clear swing structure", "repeated equal highs", "repeated equal lows",
+    "repeated pivot changes", "fake breakout", "genuine breakout", "wick-only penetration", "close beyond structure",
+    "multiple overlapping ranges", "contradictory HTF structure", "pool formation", "repeated pool interaction", "sweep",
+    "sweep and reclaim", "acceptance beyond pool", "partial mitigation", "full mitigation", "expiration",
+    "multiple competing targets", "cluster duplication", "target disappearing incorrectly", "strong trend",
+    "sideways market", "reversal", "trend exhaustion", "conflicting features", "missing feature", "threshold boundary",
+    "duplicate signal", "signal invalidation", "delayed confirmation", "flat market", "forecast strong trend",
+    "sudden reversal", "target reached early", "target never reached", "volatility shock", "long forecast horizon",
+    "short forecast horizon", "conflicting target ranking", "maximum drawing objects",
+    "maximum practical historical window", "insufficient warm-up data", "realtime updates", "Bar Replay",
+    "symbol change", "timeframe change", "chart reload"])}
+
+
 def ev_text(ev, k=6):
     out = []
     for key, v in ev.items():
@@ -59,6 +75,16 @@ def catalogue(man):
         keys = [item] + (["small timeframe"] if item.startswith("extremely small") else [])
         ids = [sc["id"].split("_")[0] for sc in man["scenarios"] if any(k in x for x in sc["spec"] for k in keys)]
         print(f"| {item} | {', '.join(ids) if ids else 'NONE'} |")
+    print("\n## APEX ∞ Part XXI tests 1-60: offline coverage")
+    print("Scenarios carrying the test tag. Tests without a tag have no offline data case: they need TradingView itself "
+          "(57-60) or a script feature the checks read through the contract (e.g. signal and forecast plots).")
+    print("| Test | Scenarios |")
+    print("|---|---|")
+    for k in range(1, 61):
+        tag = f"∞#{k} "
+        hit = [(sc["id"].split("_")[0], x[len(tag):]) for sc in man["scenarios"] for x in sc["spec"] if x.startswith(tag)]
+        name = hit[0][1] if hit else INF_NAMES.get(k, "")
+        print(f"| {k}. {name} | {', '.join(h[0] for h in hit) if hit else 'no offline scenario'} |")
     print("\n## Purposes and expected behaviour")
     for sc in man["scenarios"]:
         exp = "; ".join(sc.get("expect") or [])
@@ -100,9 +126,9 @@ def extra(man, rdir, summ, a):
             continue
         r = load_res(rdir, sid)
         c = json.load(open(os.path.join(data, scs[sid]["files"]["json"])))
-        A = atr14(c)
+        A = [max(x, r.get("mintick") or 0) for x in atr14(c)]   # floored at one tick, as in check C4(d)
         P = r["full"]["plots"]
-        bars = [i for i in range(len(c)) if P["DOL Price"][i] is not None and abs(P["DOL Price"][i] - c[i]["close"]) > 50 * max(A[i], r.get("mintick") or 0)]
+        bars = [i for i in range(len(c)) if P["DOL Price"][i] is not None and abs(P["DOL Price"][i] - c[i]["close"]) > 50 * A[i]]
         px = sorted({P["DOL Price"][i] for i in bars})
         d1 = [abs(P["DOL Price"][i] - c[i]["close"]) / A[i] for i in bars]
         d2 = [abs(P["DOL Price"][i] - c[i]["close"]) / P["_p atr"][i] for i in bars if P["_p atr"][i]]
@@ -158,7 +184,8 @@ def extra(man, rdir, summ, a):
     print("\n## Real-time replay (C7) details")
     for sid in ("S47_realtime_replay_real", "S48_realtime_cross_synth"):
         c7 = summ.get(sid, {}).get("C7_realtime")
-        if not c7:
+        if not c7 or "emulation_valid" not in c7:
+            print(f"- {sid}: {c7.get('status') if c7 else 'no result'} ({(c7 or {}).get('reason', '')})")
             continue
         print(f"- {sid}: status {c7['status']}, emulation valid {c7['emulation_valid']}, ticks ok {c7['ticks_ok']}/{c7['ticks_total']}, "
               f"parity mismatches {c7['parity_mismatches']} {c7['parity_examples'][:3]}, confirmed-only events on unconfirmed ticks "
@@ -182,8 +209,8 @@ def extra(man, rdir, summ, a):
     odir = os.path.join(HERE, "out", "results", a.old_tag)
     if os.path.isdir(odir):
         print(f"\n## Determinism: this run versus {a.old_tag} (same script, PineTS and data)")
-        print("| Scenario | old run started (UTC) | old harness | plots identical | alert events identical | plot values differing (bars x plots) |")
-        print("|---|---|---|---|---|---:|")
+        print("| Scenario | other run started (UTC) | other run's harness | plots identical | alert events identical | final drawings identical (ignoring PineTS object ids) | plot values differing (bars x plots) |")
+        print("|---|---|---|---|---|---|---:|")
         cnt = defaultdict(lambda: [0, 0])
         for sc in man["scenarios"]:
             new, old = load_res(rdir, sc["id"]), load_res(odir, sc["id"])
@@ -195,9 +222,13 @@ def extra(man, rdir, summ, a):
             nd = sum(1 for k in P for i in range(len(P[k])) if k in Q and not same(P[k][i], Q[k][i]))
             ka = sorted((e["bar"], e["id"], e["message"]) for e in new["full"]["alerts"])
             kb = sorted((e["bar"], e["id"], e["message"]) for e in old["full"]["alerts"])
-            cnt["same harness" if same_h else "previous harness"][0] += 1
-            cnt["same harness" if same_h else "previous harness"][1] += (nd == 0 and ka == kb)
-            print(f"| {sc['id']} | {st0[:19]} | {'same' if same_h else 'previous (PineTS aggregation)'} | {nd == 0} | {ka == kb} | {nd} |")
+            def geo(r):   # PineTS numbers objects with a per-process counter, so ids differ between processes
+                return {k: ([{f: v for f, v in o.items() if f != "id"} for o in x] if isinstance(x, list) else x)
+                        for k, x in (r["full"].get("drawings") or {}).items()}
+            dsame = geo(new) == geo(old)
+            cnt["same harness" if same_h else "older harness"][0] += 1
+            cnt["same harness" if same_h else "older harness"][1] += (nd == 0 and ka == kb and dsame)
+            print(f"| {sc['id']} | {st0[:19]} | {'same' if same_h else 'older harness'} | {nd == 0} | {ka == kb} | {dsame} | {nd} |")
         print("Identical results: " + "; ".join(f"{k}: {v[1]}/{v[0]} scenarios" for k, v in cnt.items()))
 
 
@@ -322,6 +353,38 @@ def expectations(man, rdir):
             for b in ev[k]:
                 parts.append(f"{k} {b}: {kinds(alerts(r, b, b + 1))}")
         print(f"- {sid} alerts on the event bars: " + "; ".join(parts))
+    sid, sc, r, c = get("S49")
+    if r:
+        P = r["full"]["plots"]
+        ev = sc["events"]
+        n = len(c)
+        rows = []
+        for k in range(len(ev["fvg_bars"])):
+            bot, top, typ = ev["fvg_bottom"][k], ev["fvg_top"][k], ev["fvg_type"][k]
+            act = [i for i in range(n) if P["_p top"][i] is not None and abs(P["_p top"][i] - top) < 1e-9 and abs(P["_p bottom"][i] - bot) < 1e-9]
+            ff = ev["full_fill_bar"][k]
+            ft = ev["first_touch_bar"][k]
+            rows.append((typ, bool(act), len([i for i in act if ff is not None and i > ff]),
+                         len([i for i in act if ft is not None and i > ft]), act[-1] if act else None))
+        for typ in ("partial", "full", "never"):
+            rr = [x for x in rows if x[0] == typ]
+            print(f"- {sid} {typ} gaps ({len(rr)}): ever the active target {sum(x[1] for x in rr)}; active bars after the gap was fully "
+                  f"mitigated {sum(x[2] for x in rr)}; active bars after the first touch {sum(x[3] for x in rr)}; last active bar per gap {[x[4] for x in rr]}")
+        print(f"- {sid} final drawings: boxes {[(b.get('top'), b.get('bottom'), b.get('left')) for b in r['full']['drawings']['boxes']]}")
+    sid, sc, r, c = get("S50")
+    if r:
+        P = r["full"]["plots"]
+        ev = sc["events"]
+        st_hi = ev["stall_high"][0]
+        bounds = ev["phase_starts"] + [len(c)]
+        for k, ph in enumerate(ev["phases"]):
+            a_, b_ = bounds[k], bounds[k + 1]
+            d = [P["Draw Direction D"][i] for i in range(a_, b_) if P["Draw Direction D"][i] is not None]
+            sides = [P["_p side"][i] for i in range(a_, b_) if P["_p side"][i] is not None]
+            above = sum(1 for i in range(a_, b_) if P["DOL Price"][i] is not None and P["DOL Price"][i] > st_hi)
+            print(f"- {sid} phase {ph} (bars {a_}-{b_ - 1}): Draw Direction D mean {sum(d) / max(1, len(d)):+.3f}, share > 0 "
+                  f"{sum(1 for x in d if x > 0) / max(1, len(d)):.1%}; buy-side target share {sum(1 for x in sides if x == 1) / max(1, len(sides)):.1%} "
+                  f"of {len(sides)} target bars; target above the stall high ({st_hi}) on {above} bars; alert() events {kinds(alerts(r, a_, b_))}")
     for pre in ("S08", "S12"):
         sid, sc, r, c = get(pre)
         if r:
@@ -340,9 +403,10 @@ def main():
     ap.add_argument("--tag", default="baseline_v2")
     ap.add_argument("--control-tag", default="baseline_v2_calc20k")
     ap.add_argument("--catalogue", action="store_true", help="print the scenario catalogue and section-21 coverage only")
-    ap.add_argument("--old-tag", default="_old_baseline_v2_20261129", help="earlier run of the same script, for the determinism check")
-    ap.add_argument("--harness-change-utc", default="2026-11-29T08:09:21Z",
-                    help="mtime of the harness version used by --tag; earlier runs started before it used the previous harness")
+    ap.add_argument("--old-tag", default="baseline_v2_rerun_20261203",
+                    help="a second run of the same script on the same data, for the determinism check")
+    ap.add_argument("--harness-change-utc", default="2026-12-01T09:39:06Z",
+                    help="mtime of the newest harness file (run_stress.mjs) used by --tag; a run started before it used an older harness")
     a = ap.parse_args()
     if a.catalogue:
         catalogue(json.load(open(os.path.join(HERE, "out", "manifest.json"))))
@@ -427,6 +491,32 @@ def main():
                 return sum(1 for i in range(lo, nb) if not same(F[p][i], P[p][i]))
             anyd = sum(1 for i in range(s0, nb) if any(not same(F[p][i], P[p][i]) for p in ("DOL Price", "DOL Score", "Draw Direction D", "Ledger Hit %", "_p id", "_p side")))
             print(f"| {sc['id']} | {tag} | {N}/{nb} | {s0} | {anyd} | {nd('DOL Price')} | {nd('_p id', max(s0, nb - 1000))} | {nd('Ledger Hit %')} |")
+
+    print("\n## Alert rates across scenarios (scenarios with >= 150 bars; scenario-cluster bootstrap)")
+    print("The scenarios are constructions, not a random sample of markets: the interval describes the spread across this "
+          "suite (10,000 resamples of scenarios, percentile 95%), not a population rate.")
+    rows = []
+    for sc in man["scenarios"]:
+        r = load_res(rdir, sc["id"])
+        c3 = summ.get(sc["id"], {}).get("C3_alerts", {})
+        if not r or sc["n_bars"] < 150 or "n_alert_events" not in c3:
+            continue
+        al = [x for x in r["full"]["alerts"] if x["type"] == "alert"]
+        nb = sc["n_bars"]
+        rows.append({"new target / 100 bars": 100.0 * sum(1 for x in al if "new target" in x["message"]) / nb,
+                     "new iFVG / 100 bars": 100.0 * sum(1 for x in al if "new iFVG" in x["message"]) / nb,
+                     "target swept / 100 bars": 100.0 * sum(1 for x in al if "swept" in x["message"]) / nb,
+                     "C3b level re-alerts / 1000 bars": 1000.0 * c3["level_realerts_within_10"] / nb,
+                     "C3c storm windows (alert()) / 1000 bars": 1000.0 * sum(x["windows"] for x in c3["storm_alerts"] if x["alert"].startswith("alert:")) / nb})
+    if rows:
+        import random as _r
+        rng = _r.Random(13)
+        print(f"| Rate (n = {len(rows)} scenarios) | mean | 95% interval | min | max |")
+        print("|---|---:|---|---:|---:|")
+        for k in rows[0]:
+            v = [x[k] for x in rows]
+            bs = sorted(sum(rng.choice(v) for _ in v) / len(v) for _ in range(10000))
+            print(f"| {k} | {sum(v) / len(v):.2f} | [{bs[249]:.2f}, {bs[9749]:.2f}] | {min(v):.2f} | {max(v):.2f} |")
 
     print("\n## Target coverage and run time")
     print("| Scenario | bars | target coverage after warm-up | ms | bars/s | final drawings |")

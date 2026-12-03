@@ -13,7 +13,7 @@ Author role: R4b, market microstructure and order-flow data specialist. Spec cov
 - The web was mostly unreachable. In the first pass the general search quota was exhausted and exchange hosts (for example CME's client wiki) did not resolve. In the resumed pass the scraping service ran out of credits, so TradingView's Help Center articles (volume footprint, the built-in Volume Delta indicator) **could not be opened**. **No exchange rulebook was re-opened.** Exchange mechanics below are standard, but I mark the specific exchange claims that I could not check.
 - The E10 outputs quoted here were re-checked against the raw files in `out/` in the resumed pass (pre-registration hash, Q1-Q5 and X1 numbers). A further exploratory run, **[E10-X2]** (`x2_rvol_variants.py`, 2026-11-29), is used in `08`.
 - Baseline line numbers refer to the frozen `brief/baseline_v2.pine` (2,448 lines).
-- **R10 review:** 2026-11-30. An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. E10 was extended on 2026-11-30 (sections E-F of `E10_volume_vwap.md`, after this document was written); R10 absorbed the results that change claims here, tagged **[E10-F2]** etc. R10 re-ran `x2_rvol_variants.py` and `e6_vwap_bands.py`: both outputs reproduced byte for byte. R10's own descriptive checks are `scratchpad/r10_ms02_08_tools/r10_checks.py` → `out_r10_checks.txt` (exploratory, not pre-registered). Each change and the residual concerns are listed in "Red-team review (R10)" at the end.
+- **R10 review:** 2026-11-30. An independent red-team pass applied corrections in place and kept this structure. **[R10]** marks a correction or a check by that pass. E10 was extended on 2026-11-30 (sections E-F of `E10_volume_vwap.md`, after this document was written); R10 absorbed the results that change claims here, tagged **[E10-F2]** etc. R10 re-ran `x2_rvol_variants.py` and `e6_vwap_bands.py`: both outputs reproduced byte for byte. R10's own descriptive checks are `scratchpad/r10_ms02_08_tools/r10_checks.py` → `out_r10_checks.txt` (exploratory, not pre-registered). Each change and the residual concerns are listed in "Red-team review (R10)" at the end. A completion pass on 2026-12-03 re-checked the document, fixed one cross-reference and added an addendum to that section.
 
 ---
 
@@ -46,7 +46,7 @@ The observability ladder that governs every decision:
 |---|---|---|---|
 | 0 | Chart OHLCV | built-ins | everything |
 | 1 | Intrabar OHLCV (seconds to minutes) | `request.security_lower_tf` (all plans; up to 100K intrabars on non-professional plans, 125K Expert, 200K Ultimate) [docs: writing_scripts/limitations.md 261-271; study: pine_eng]. **[R10]** The newer docs mirror says the request's `calc_bars_count` defaults to "the same as the number of chart bars available for the symbol and timeframe" (5K-40K by plan) [docs: reference/request.md 300; writing_scripts/limitations.md 412-420]; the older mirror says the default is 100,000 [docs-mmmy: pine-script-reference/Functions.md 10018]. Pass `calc_bars_count` explicitly to get the plan's intrabar budget | volume-at-price, delta *proxies*, sub-bar ordering |
-| 2 | TradingView volume footprint (buy/sell volume per row) | `request.footprint()`: Premium/Ultimate plans only; one call per script [docs: reference/request.md 150-170] | not in the main script (§3.17) |
+| 2 | TradingView volume footprint (buy/sell volume per row) | `request.footprint()`: Premium/Ultimate plans only; one call per script [docs: reference/request.md 150-170] | not in the main script (§3.13) [R10, 2026-12-03: the draft pointed to §3.17, which is VPIN] |
 | 3 | Last bid / ask at each tick | `bid`, `ask` built-ins, **only on the "1T" chart timeframe**; `na` elsewhere; updated only when a trade prints [docs: reference/bar_variables.md, `ask`/`bid`; release_notes.md Feb 2025] | not usable by a bar-based engine (§3.2) |
 | 4 | Trade tape with exchange aggressor flag | not available | — |
 | 5 | Order book depth (Level 2, market-by-price) | not available | — |
@@ -669,3 +669,32 @@ Reviewer: R10, independent red team (did not write this document). Date: 2026-11
 - **E10 G1 sketch (outside this file):** it tests `syminfo.type == "cfd"`, but "cfd" is not a documented `syminfo.type` value [docs: reference/syminfo.md 831]. See `08` R10 review.
 
 **Verdict:** pass with fixes. The document's central conclusions hold: no order-book data, labelled proxies only, zero weight, the post-sweep volatility factor, and the execution conventions. The factual errors were in ranges and in one impact claim, and the E10 extension had made two passages stale. All are corrected in place.
+
+**Addendum: completion pass, 2026-12-03.** A second R10 session re-checked this document; the 2026-11-30 pass had left `08`'s review section unwritten, and that is now done there.
+
+Scripts: `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/r10c_ms02_08/`.
+
+**Re-runs.** `r10_checks.py` and `x2_rvol_variants.py` reproduced their stored outputs byte for byte.
+
+**Independent recomputations** (`out_r10c_worked_examples.txt`):
+- **Square-root impact**, from the inputs in §3.6, with I = 0.5·σ_D·P·√(Q/V̄_D):
+  - NQ: 0.206 / 0.651 / 2.060 points = 0.82 / 2.61 / 8.24 ticks for 1 / 10 / 100 lots;
+  - ES: 0.029 / 0.092 / 0.290 points = 0.12 / 0.37 / 1.16 ticks.
+
+  Units check: the dimensionless σ_D times price P gives price units, and Q/V̄_D is dimensionless.
+- **Delayed-feed duty cycle**, simulated on a 1-second grid with d = 600 s. The fixed 90 s margin gives 100 / 100 / 56.6 / 14.1 / 3.5 / 0.6% on 1m / 5m / 15m / 1H / 4H / D. The closed form (d − 90)/tf agrees to grid resolution. The first-pass `max(90 s, tf)` margin is 0% from 15m up.
+
+**Re-checked against the docs mirror:**
+- `request.footprint` signature, defaults and imbalance rule (reference/request.md 150-170; reference/volume_row.md 49-61);
+- the `calc_bars_count` text in both mirrors;
+- the chart-bar minimums (writing_scripts/limitations.md 412-420);
+- the requesting-footprints-on-other-datasets section (concepts 2778-2790).
+
+**Re-checked against E10:** the §3.8 rows for 6E/6B in `out/e2_delta_truth.txt` match.
+
+**Change:**
+24. **§1 ladder:** the footprint row pointed to "§3.17" (VPIN). It now points to §3.13.
+
+No other error was found. The verdict above stands: **pass with fixes.**
+
+**Residual concern carried to `08` and E10.** E10's G1 deliverable says no historical switch marker exists, because `syminfo.current_contract` is a `simple string`. That overlooks `asset_specific` ASSET-4's back-adjusted-difference detector. `08` §3.20 now uses ASSET-4. E10 G1 is outside this review's files and should be updated by its owner.

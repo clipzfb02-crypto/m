@@ -1,7 +1,7 @@
 # 18 · Pine Script v6 Implementation
 
 Role: R9, Pine Script v6 engineering. Governs APEX ULTIMATE spec §19 (and APEX ∞ Part XVII §25, Part XVIII §26).
-Status: written 2026-11-28 from the local docs mirror, the completed study, the legacy inspection reports and one new measurement (§3 F23). Nothing here was compiled on TradingView, because tradingview.com is unreachable from this environment. Every compile claim is grounded in a quoted doc file instead.
+Status: written 2026-11-28 from the local docs mirror, the completed study, the legacy inspection reports and one new measurement (§3 F23). Red-teamed by R10 on 2026-12-03 (corrections are marked *(R10 …)* in place; the change list is in the final section). Nothing here was compiled on TradingView, because tradingview.com is unreachable from this environment. Every compile claim is grounded in a quoted doc file instead.
 
 **Citation keys.**
 - `[J] path:line` is the official-manual mirror at `scratchpad/docsrc/jabez4jc_pinescriptv6/`. It is current to the October 2026 release notes (`[J] release_notes.md:9`). Every limit number in this document comes from `[J]`.
@@ -48,7 +48,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 
 | Concept | E/A/D/C | Evidence grade | Verifiable offline? | One-line note |
 |---|---|---|---|---|
-| F1 Qualifiers (const < input < simple < series) | E | strong | yes (compiler-type rules; partly by validator) | A "simple" parameter rejects a "series" argument; check every `ta.*` length qualifier |
+| F1 Qualifiers (const < input < simple < series) | E | strong | yes (compiler-type rules; partly by validator) | A "simple" parameter rejects a "series" argument; `ta.atr`/`ta.ema`/`ta.rma` lengths are simple int (R10 corrected `ta.ema`) |
 | F2 `na` rules (bool never `na`; `na` comparisons are false) | E | strong | yes | `na()`/`nz()` reject bool in v6; `math.max(na, x)` is `na` |
 | F3 Lazy `and`/`or` and conditional history calls | E | strong | yes (lint R2/R7) | A `ta.*` call on the right of `and`/`or`/`?` misses bars |
 | F4 Tuples | E | strong | yes | One qualifier for all elements; no type keywords; `_` discards |
@@ -58,19 +58,19 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 | F8 Loops (dynamic bounds, 500 ms per bar) | E | strong | yes (lint R4) | `to_num` is re-read every iteration; guard `0 .. size−1` |
 | F9 Function scope (no `:=` on globals, no nesting, no recursion) | E | strong | yes (lint R1) | The user's XAUUSD script fails to compile on exactly this |
 | F10 Declaration order (no forward references) and other v6 breaking changes | E | strong | yes (lint R5/R6) | Functions see only globals declared above them |
-| F11 Non-repainting HTF read (`expr[1]` + `lookahead_on`) | E + A | strong | proxy | A leaked daily read inflates a no-edge win rate from 49.6% to 59.5% |
+| F11 Non-repainting HTF read (`expr[1]` + `lookahead_on`) | E + A | strong (E) / moderate (A) | proxy | A leaked daily read inflates a no-edge win rate from 49.6% to 59.5% (6 CME futures 1H, about 33k signals) |
 | F12 Request budget, tuple merge, UDT requests, dynamic requests | E | strong | yes (count) | 40 unique calls (64 on Ultimate); 127 tuple elements in total |
-| F13 Lower-timeframe data (`request.security_lower_tf`) | E | strong | proxy | Arrays of intrabars; empty arrays where no data exist; 100K–200K intrabar cap |
+| F13 Lower-timeframe data (`request.security_lower_tf`) | E | strong | proxy | Arrays of intrabars; empty arrays where no data exist; 100K–200K intrabar cap, reached only with an explicit `calc_bars_count` (R10) |
 | F14 Feed, time-axis and chart-type contexts | E | strong (mechanism) | no | Heikin Ashi context leaks into `syminfo.tickerid` requests; EOD and intraday feeds differ |
 | F15 Drawing budgets and `max_*_count` | E | strong | yes (count) | 500 lines, boxes and labels; 100 polylines; 9 tables; default about 50 |
 | F16 Object lifecycle and update-in-place | E | strong (mechanism) / moderate (cost) | proxy | Rollback deletes objects created on the open bar; setters cost about half of `*.new` |
 | F17 Alerts (`alert()` / `alertcondition()`) and deduplication | E | strong | no (live only) | Server "mirror image" of script and inputs; `{{plot_0..19}}` placeholders |
 | F18 Bar states and realtime rollback | E | strong | proxy | `isconfirmed` is the only state that reproduces on history |
-| F19 Dataset start point and reload / alert / replay parity | E | moderate | proxy | Path-dependent state differs between chart, alert and replay |
+| F19 Dataset start point and reload / alert / replay parity | E (+ A for v2's magnitude) | moderate | proxy | Path-dependent state differs between chart, alert and replay; v2 fails start-point parity in PineTS (R10, from OFFLINE_TOOLCHAIN §4.4) |
 | F20 Execution, compile, size and plot budgets; Profiler | E (C for plan time budgets) | strong / weak | no | 64 plot counts; 100,256 tokens; 1,000 variables per scope; plan time budget undocumented |
 | F21 Inputs (`display`, `active`, `inline`, enums) | E | strong | yes (count) | Non-bool and non-colour inputs print in the legend by default |
-| F22 Instrument-agnostic units, sessions, time zones, DST | E | strong | proxy | Use IANA zones; `time(tf, session)` tests the bar's *open* time |
-| F23 Offline verification toolchain (validator, parser, PineTS, R9 lint) | A | moderate | yes | The validator passed a script that cannot compile; the new lint caught it |
+| F22 Instrument-agnostic units, sessions, time zones, DST | E (design constants D) | strong (platform facts) / none–weak (constants) | proxy | Use IANA zones; `time(tf, session)` tests the bar's *open* time; arithmetic overlap test; a unit family, not one ATR (R10) |
+| F23 Offline verification toolchain (validator, parser, PineTS, R9 lint) | A | moderate | yes | The validator passed a script that cannot compile; the new lint caught it; see `apex/research/OFFLINE_TOOLCHAIN.md` for the full matrix (R10) |
 | F24 Diagnostics (Pine Logs, Data Window export) | E | strong (logs) / weak (CSV export) | no | 10,000 historical log lines shown |
 
 ---
@@ -82,7 +82,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Definition:** Every value carries a type and a qualifier. The qualifiers are "const" (compile time), "input" (input time), "simple" (fixed from the first bar) and "series" (may change on every bar). "Any variable, parameter, or operation that accepts a value with a specific qualifier also allows a value of the same type with a *weaker* qualifier, but **not** one that is stronger" (`[J] language/type_system.md:17-52`). Reference types (UDTs, collections, drawings) are always "series" (same section, Note). In v6, mutable variables are always "series" (`[J] migration_guides/to_pine_version_6.md:359`).
 - **Market mechanism:** Not a market effect. Qualifier errors are the most common way a correct algorithm fails to compile. The cost lands on the user, who sees a red error instead of a chart. APEX is assembled from many specialists' formulas, so any "series" length that reaches a "simple" parameter breaks the build.
 - **Mathematical implementation:** The rule: the qualifier of an expression is the strongest qualifier among its operands. Engineering checks:
-  1. Look up each built-in parameter in `[J] reference/*.md`. `ta.atr(length)` takes **simple int** (`[J] reference/ta.md:229`). `ta.sma`, `ta.ema`, `ta.highest`, `ta.stdev` and `ta.percentrank` take **series int** (`ta.md:1508, 649ff, 707, 1541, 1166`). Adaptive ATR lengths are therefore impossible without a hand-written true-range average.
+  1. Look up each built-in parameter in `[J] reference/*.md`. `ta.atr(length)`, `ta.ema(source, length)` and `ta.rma(source, length)` take **simple int** (`[J] reference/ta.md:229, 650, 1333`). `ta.sma`, `ta.wma`, `ta.highest`, `ta.stdev` and `ta.percentrank` take **series int** (`ta.md:1508, 1899, 707, 1541, 1166`). Adaptive ATR, EMA and RMA lengths are therefore impossible without a hand-written recursion (e.g. a `var float` updated with α = 1/len or 2/(len+1)). *(R10 correction: the original listed `ta.ema` as series int; the reference says simple int.)*
   2. `indicator()` arguments are const; `max_bars_back(var, num)` needs a const `num` ≤ 5000 (`[J] reference/core.md:163-202, 248-313`).
   3. `input.*(display = …)` takes **const plot_display**. `plot(display = …)` takes **input plot_display**, so an input bool may switch a plot's display but not an input's (study `ux_design` §2.6, citing `input.md:27` and `plot.md:243`).
   4. Function parameters without a qualifier keyword are inferred: "series" first, "simple" if a call inside needs it (`[J] language/user_defined_functions.md:382`). All elements of a returned tuple share one qualifier (`:289`).
@@ -109,7 +109,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Market mechanism:** Spec §19 requires "Do not confuse `na` handling with valid zero values". A missing volume bar, a missing HTF value or an unformed pivot is *unknown*, not zero. If `nz()` turns it into 0, a module silently contributes a normal score, which spec §13.2 forbids.
 - **Mathematical implementation:**
   - Three-valued logic needs an int: −1 / 0 / +1 for bias, plus a separate `bool xKnown`. Never use a bool for a three-state quantity (`to_pine_version_6.md:128-251` shows the exact v5→v6 failure).
-  - Use `nz(x, fallback)` only where 0 (or the fallback) is the *semantically correct* value. Otherwise carry `na` through and add a data-quality weight `q ∈ {0, 1}` with `q = na(x) ? 0 : 1`. The feature contributes `q · w · f(x)`, and the module's weight renormalises over available features (spec §13.2).
+  - Use `nz(x, fallback)` only where 0 (or the fallback) is the *semantically correct* value. Otherwise carry `na` through and add a data-quality weight `q ∈ {0, 1}` with `q = na(x) ? 0 : 1`. The feature contributes `c = q == 1 ? w · f(x) : 0.0`, **not** `q · w · f(x)`: `na` propagates through arithmetic (`[J] language/type_system.md:914`, "prevent them from propagating"), so `0 · w · na` is `na`, not 0. The module renormalises over available features, `M = Σc / Σ(q·w)`, and only when `Σ(q·w) > 0`. Otherwise the module output is `na` with a "no data" reason code, never 0 (spec §13.2). *(R10 correction.)*
   - `var float hi = na` followed by `hi := math.max(nz(hi, high), high)` (the doc fix).
   - `x[1]` on a bool on bar 0 is `false`, not `na`. Any "previous state was true" logic must also check `bar_index > 0`.
   - Evaluated on every bar; no lag.
@@ -210,7 +210,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   - `once` may be used for one-time initialisation keyed on a closed-bar condition. It is optional; `barstate.isfirst` blocks do the same.
 - **Required data:** none.
 - **Pine v6 availability:** Native. Feasible.
-- **Proxy limitations:** PineTS lists rollback as implemented (study `pine_eng` §1.17), but it is an emulator.
+- **Proxy limitations:** PineTS lists rollback as implemented (study `pine_eng` §1.17), but it is an emulator. The installed 0.13.1 has a measured rollback defect: in streaming mode, `request.security` secondary contexts read stale slots (51 of 60 live bars wrong for a `D high[1]` probe; register R-6 in `apex/research/OFFLINE_TOOLCHAIN.md` §5). Offline `var`/rollback evidence therefore comes from the `fresh` live engine only, and is an approximation. *(R10 addition.)*
 - **Useful when:** Lifecycle states, ledgers, pools (`var`); live tick-count debug (`varip`).
 - **Fails when:** A `varip` "touched" latch is set intrabar and survives a bar that closed back inside the level. On reload, that bar becomes historical and the latch never sets: repaint.
 - **Validation experiment:** V-F6 = EXP-P1 (prefix-truncation repaint test) restricted to state variables. Pass: every `var` state matches between the full run and the streamed run at each confirmed bar.
@@ -233,7 +233,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   1. Keep every history reference ≤ a documented maximum `Kmax` per series. For APEX: `Kmax(OHLC, time) ≤ 5000` by policy, even though the platform allows 10,000 for those series.
   2. Make the deepest reference happen inside the first 244 bars. Either use a fixed offset from bar 0, or call `max_bars_back(series, K)` for each series that is first referenced late (only in realtime or only on the last bar).
   3. Do **not** set the global `max_bars_back` unless the Profiler shows restarts (global execution count > bar count).
-  4. Clamp drawing x-coordinates: `x = math.max(x, bar_index − (Ktime − 1))`, where `Ktime` is the `time` buffer size (v2 `f_x`, `v2:404-405`).
+  4. Clamp drawing x-coordinates: `x = math.max(x, bar_index − (Ktime − 1))`, where `Ktime` is the `time` buffer size (v2 `f_x`, `v2:404-405`). On 24/7 symbols a 1-minute chart's PWH can sit up to 10,080 bars back (7 × 1,440), beyond both `Ktime` ≤ 5000 and the 10,000-bar drawing limit. The clamp then draws the anchor at the buffer edge, so the drawn left edge is approximate and must not be read as the anchor time (study `pine_eng` §1.5). *(R10 addition.)*
   - Buffer sizing is decided while history loads; it does not lag any signal.
 - **Required data:** none.
 - **Pine v6 availability:** `max_bars_back()`; `indicator(max_bars_back = …)`. Feasible.
@@ -253,7 +253,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   - "If the script modifies the `to_num` during a loop iteration, the loop header uses the new value" (`[J] language/loops.md:256`). The v6 migration guide confirms that `for` loops re-evaluate their stopping criteria before each iteration (`[J] migration_guides/to_pine_version_6.md:980ff`).
   - **Doc inconsistency:** `[J] language/arrays.md:223` still says "the `to` value is only evaluated once upon entry". The newer loops page and migration guide govern. Write code that is correct under both readings: never mutate the bound inside the loop.
   - "`for` loops do not execute if the `to` expression is `na`" (`arrays.md:223`). That gives the documented guard `for i = 0 to (array.size(a) == 0 ? na : array.size(a) - 1)` (`arrays.md:1276`).
-  - The count direction is fixed from the *initial* from/to values (`loops.md:244-260, 425`). `for i = 0 to -1` therefore counts **down**, through 0 and −1, which is the classic empty-array crash.
+  - The count direction is fixed from the *initial* from/to values (`loops.md:244-260, 280, 425`). `for i = 0 to -1` therefore counts **down**, through 0 and −1, which is the classic empty-array crash.
   - "The execution time for any loop on any single bar is limited to 500 milliseconds. The outer loop of embedded loops counts as one loop" (`[J] writing_scripts/limitations.md:29`).
   - A `for…in` over an array may change the array's size; a `for…in` over a map may not (`loops.md:563, 906`).
 - **Market mechanism:** Liquidity clustering and target ranking iterate over pools on every confirmed bar. A loop that is quadratic in pools, run on 40,000 bars, is the most likely cause of a timeout, which the user would experience as "it doesn't run".
@@ -313,6 +313,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
     - `linewidth ≥ 1` (:873);
     - `transp` is removed (:946);
     - no `[]` on literals or UDT fields (:584, :625).
+  - **Duplicate declarations (spec §19).** A local variable that reuses an outer-scope name *shadows* it. The compiler gives only a **warning**, and the manual notes that shadowing is usually an unintended `=` where `:=` was meant (`[J] language/variable_declarations.md:766-770`). APEX treats every shadowing warning as a defect. *(R10 addition: spec §19 "No duplicate declarations" was not covered. No current lint detects shadowing; the TradingView compile warning list is the check.)*
 - **Market mechanism:** None. The ordering rule forces a dependency-ordered file, which happens to match the APEX ∞ requirement of no circular dependencies (spec Part XIII).
 - **Mathematical implementation:** The file order in §7.4 is a topological sort of the module graph. Each function lists the globals it reads in its doc comment (style guide). Lint R5 flags calls to user functions or methods before their definition; R6 flags function bodies that read globals declared below them.
 - **Required data:** none.
@@ -326,7 +327,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Sources:** `[J] language/user_defined_functions.md:719`; `[J] language/operators.md:251`; `[J] writing_scripts/style_guide.md`; `[J] migration_guides/to_pine_version_6.md`.
 
 ### F11 · Non-repainting higher-timeframe read: `expr[1]` inside the request plus `lookahead_on`
-- **Classification:** E (mechanism) plus A (cost of getting it wrong); strong.
+- **Classification:** E (mechanism), strong; plus A (cost of getting it wrong), moderate (one own replication with a deliberately simple signal).
 - **Definition:**
   - "The most reliable approach to achieve non-repainting results is to use an `expression` argument that only references past bars (e.g., `close[1]`) while using `barmerge.lookahead_on`" (`[J] concepts/other_timeframes_and_data.md:1398`). "The `[1]` offset … and the use of `lookahead = barmerge.lookahead_on` are interdependent. *Neither* can be removed" (`[J] concepts/repainting.md:189`).
   - Without the offset, `lookahead_on` "will return data from the future on historical bars" (`repainting.md:202-220`).
@@ -406,8 +407,10 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   - Lower-timeframe requests are "**not** immune to repainting": the historical and realtime feeds differ and providers can revise data (`:1455-1504`).
 - **Market mechanism:** Intrabar arrays let APEX resolve which of high or low came first inside a bar (the same-bar race in the ledger), approximate volume at price, and estimate intrabar path. These are still candle data, not ticks; spec Part XVII §25.4 forbids "exact tick-by-tick reconstruction" claims.
 - **Mathematical implementation:**
-  - Use: `[iH, iL] = request.security_lower_tf(tkr, ltf, [high, low], ignore_invalid_timeframe = true)`, read only under `barstate.isconfirmed`.
-  - Choose `ltf = timeframe.from_seconds(math.max(60, timeframe.in_seconds() / k))` with k chosen so that chart bars × k ≤ intrabar cap / 2 over the calibration window.
+  - Use: `[iH, iL] = request.security_lower_tf(tkr, ltf, [high, low], ignore_invalid_timeframe = true, calc_bars_count = ltfBarsIn)`, read only under `barstate.isconfirmed`.
+    - **Pass `calc_bars_count` explicitly** (a simple int, e.g. an input defaulting to 100,000, the smallest plan cap). Without it, the request retrieves only "the number of chart bars available for the symbol and timeframe", i.e. the plan's chart-bar count, not the intrabar cap (`[J] reference/request.md:300`; `writing_scripts/limitations.md:269`). On a Basic plan and a 1H chart with 1-minute intrabars, that is about 5,000 / 60 ≈ 83 chart bars. This reading of the reference is unverified on TradingView. *(R10 addition.)*
+  - Choose `ltf = timeframe.from_seconds(int(math.max(60, timeframe.in_seconds() / k)))` with k chosen so that chart bars × k ≤ intrabar cap / 2 over the calibration window. The `int()` is required: in v6, int ÷ int gives a fractional result (`to_pine_version_6.md:330-358`), and `timeframe.from_seconds()` takes an int (`[J] reference/timeframe.md:137-143`). The original formula without `int()` would not compile. *(R10 correction.)*
+    - Worked sizing (R10, arithmetic): a 1H chart with a 5,000-bar window gives k ≤ 10 (6-minute intrabars) on the 100K cap, k ≤ 12 (5-minute) on Expert's 125K and k ≤ 20 (3-minute) on Ultimate's 200K. With a 10,000-bar window the Basic plan gets k ≤ 5 (12-minute intrabars).
   - Race resolution: first index j where `iH[j] ≥ target`, versus first index where `iL[j] ≤ stop`. Ties within one intrabar remain "ambiguous" and are counted (study `pine_eng` PENG-9).
   - Coverage flag: `ltfOK = iH.size() > 0`. When it is false, fall back to the candle-colour rule.
   - Knowable at the chart bar's close.
@@ -417,9 +420,29 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Useful when:** Ledger race resolution; volume-at-price approximation on charts above 1H (v2 `v2:982, 999-1008`).
 - **Fails when:** The chart timeframe is at or below the requested lower timeframe (`na` everywhere); or the intrabar cap leaves the older part of the calibration window uncovered.
 - **Validation experiment:** V-F13. Hypothesis: with intrabar resolution on, the share of ledger trials resolved by assumption ("ambiguous") falls below 1% on 1H charts, and hit-rate estimates change by less than their 95% CI half-width compared with the colour rule. Outcome: AMBIG share; hit % with and without. Sample: 6 CME futures, 1H, 1 year (local data, Python replica). Horizon: trials of H = 30 bars. Baseline: colour rule. Metric: AMBIG %; Δhit. Test: two-proportion z-test. Pass: AMBIG < 1% and |Δhit| below the CI half-width. If Δhit is large, the colour rule biases the ledger and resolution becomes core.
+  - **R10 caveat: the AMBIG < 1% bar is plan-dependent.** R10 measured the share of chart bars whose high and low print inside the same intrabar, by intrabar size. Data: 6 CME futures (ES, NQ, YM, RTY, GC, CL), 1-minute ground truth, 2026-01-20 to 2026-04-15; script `scratchpad/r10_18/ltf_ambig.py`.
+
+    | Chart TF | Intrabar | Bars | Same-intrabar share |
+    |---|---|---|---|
+    | 5m | 1m | 97,254 | 3.93% |
+    | 1H | 1m | 8,092 | 0.06% |
+    | 1H | 5m | 8,125 | 0.84% |
+    | 1H | 6m | 8,134 | 1.08% |
+    | 1H | 10m | 8,162 | 2.99% |
+    | 4H | 1m / 5m / 15m | 2,110-2,133 | 0.05% / 0.24% / 1.36% |
+
+    - With the sizing rule above, the Basic plan's 6-minute intrabars (5,000-bar window) give about 1.1%, so the pass bar is met only with intrabars of 5 minutes or less (Expert/Ultimate, or a shorter window).
+    - On 5m charts, even 1-minute intrabars leave about 3.9% ambiguous.
+    - Report AMBIG per plan and timeframe against these offline rates instead of one universal 1% threshold.
+    - These counts are of chart bars (high and low in the same intrabar), not ledger trials. A trial is ambiguous whenever *one intrabar spans both of its levels*. That can happen even when the bar's high and low print in different intrabars, so trial-level AMBIG can be *higher* than these shares. It is unmeasured; V-F13 must measure it directly.
 - **Existing evidence:** Study `pine_eng` §2.1 (own replication; CME ES, NQ, YM, RTY, GC, CL 1-minute bars, 2026-01-20 to 2026-04-15):
   - the colour rule orders high and low correctly **88.1%** (5m, n = 97,230 bars) to **88.6%** (1H, n = 8,092), versus 80.5–81.8% for the open-proximity rule;
   - both extremes print inside the same 1-minute bar on 3.9% of 5m bars and ≤ 0.1% of 1H bars.
+  - **R10 extension (open question 8), own replication this session, same method** (`scratchpad/r10_18/order_rules_lab2.py`; data lab files `apex/validation/data/{ES,6E,BTC}_1m.csv.gz`). Values are the share of unambiguous bars where each rule orders high and low correctly, colour vs TradingView:
+    - ES (control), 2026-01-20 to 2026-04-15: 5m 0.881 vs 0.809 (n = 16,055), reproducing the study;
+    - 6E (an FX future), 2026-03-08 to 2026-04-15: 5m 0.878 vs 0.829 (n = 7,151); 1H 0.886 vs 0.814 (n = 639); 4H 0.940 vs 0.837 (n = 166);
+    - BTC (crypto), 2025-06-01 to 2026-11-29: 5m 0.910 vs 0.822 (n = 150,059); 15m 0.894 vs 0.808 (n = 52,233); 1H 0.883 vs 0.795 (n = 13,103); 4H 0.871 vs 0.797 (n = 3,277).
+    - The colour rule wins in every cell. Grade: moderate (one crypto pair; one FX future over 5 weeks). Spot FX remains untested, because the data lab has no 1-minute spot FX.
 - **APEX recommendation:** INCLUDE-OPTIONAL (off by default): race resolution in the ledger and calibration; the volume-profile feed above 1H as in v2. Overlaps with F12 (budget) and doc 08 (volume at price).
 - **Sources:** `[J] concepts/other_timeframes_and_data.md:579-614, 1024-1246, 1455-1504`; `[J] writing_scripts/limitations.md:261-271`; study `pine_eng` §1.14, §2.1, PENG-9.
 
@@ -528,6 +551,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   - **Gating.** Live alerts only for targets that were announced (study `competitors` COMP-2 Part A found v2's sweep alert fires for never-shown targets when Minimum PoT > 0).
   - **Message.** It includes `syminfo.tickerid`, `timeframe.period`, the event, prices rounded with `str.tostring(x, format.mintick)`, and the score kind ("Draw Score", never "probability" unless calibrated). JSON option: build numbers with `str.tostring`, never `str.format`, whose default pattern adds thousands separators (study `competitors` §1.7).
   - **alertcondition set.** One per spec §18 event class (BUY, SELL, STRONG BUY, STRONG SELL, NEUTRAL transition, new target, target reached, sweep, reclaim, forecast changed, forecast invalidated) = 11 plot counts. Messages are const, with `{{plot("…")}}` referring to stable plot titles among the first 20 plots.
+    - *(R10 note.)* The mirror documents the 20-plot restriction only for the indexed `{{plot_0}}`…`{{plot_19}}` form. For `{{plot("title")}}` it states no index limit (`alerts.md:303, 362-365`). Keeping title placeholders within the first 20 plots is a conservative design choice, not a documented limit.
   - **Duplicate prevention between mechanisms.** Document that users should create *either* one "Any alert() function call" alert (filtered by per-class input toggles) *or* individual alertcondition alerts. Both fire on the same bar if both exist.
 - **Required data:** none.
 - **Pine v6 availability:** Native. Feasible. alertcondition calls cost plot counts (F20).
@@ -570,7 +594,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   - Heavy one-off work runs on `barstate.islastconfirmedhistory` (`bar_states.md:104-108`).
 - **Required data:** none.
 - **Pine v6 availability:** Native. Feasible.
-- **Proxy limitations:** PineTS implements rollback and reports `isrealtime` false when the market is closed (study `pine_eng` §1.17). It is still an emulator; Bar Replay is the official realtime reproduction (study `pine_eng` §1.21, citing RE10143.md).
+- **Proxy limitations:** PineTS's changelog lists rollback and "`isrealtime` false when the market is closed" (study `pine_eng` §1.17), but that changelog describes 0.14.0. The installed 0.13.1 reads `barstate.isrealtime = true` and `ishistory = false` on the last bar of a closed dataset (R-4). It also has the streaming rollback defect (R-6), and it has no "confirmed realtime" state for HTF requests (R-12) (`apex/research/OFFLINE_TOOLCHAIN.md` §5). The `barstate.isconfirmed` gate is unaffected. It is still an emulator; Bar Replay is the official realtime reproduction (study `pine_eng` §1.21, citing RE10143.md). *(R10 correction.)*
 - **Useful when:** Always.
 - **Fails when:**
   - A live metric decides visibility. v2's `dolShown` comes from the live PoT; it matters only when Minimum PoT > 0 (study `pine_eng` PENG-4).
@@ -581,7 +605,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Sources:** `[J] concepts/bar_states.md`; `[J] language/execution_model.md:125-480`; `[J] concepts/repainting.md:55-135, 222-237`; study `pine_eng` §1.2; study `competitors` §1.10.
 
 ### F19 · Dataset start point and reload / alert / replay parity
-- **Classification:** E; moderate (mechanism documented; magnitude for APEX unmeasured).
+- **Classification:** E; moderate (mechanism documented). Magnitude for v2: A, moderate, measured offline in PineTS after this document was first written (see Existing evidence). *(R10 update.)*
 - **Definition:**
   - Chart history starts at plan-dependent bar counts (40,000 Ultimate; 25,000 Expert; 20,000 Premium; 10,000 Essential and Plus; 5,000 others) and aligns to period boundaries:
     - 1–14 min to the week;
@@ -595,7 +619,22 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Market mechanism:** Path-dependent state makes the chart, the server alert and Bar Replay start from different bars. Examples: pools carried from early history, cumulative calibration multipliers, challenger hysteresis. They can then pick different targets from the same prices. The user would see "the alert named a target my chart does not show".
 - **Mathematical implementation:**
   - (a) Every learned quantity uses exponentially decayed sums: `S_t = λ·S_{t−1} + x_t`, with λ = 0.99. The effective memory is 1/(1−λ) ≈ 100 events. Two runs that start at different points converge geometrically once they share about 3/(1−λ) = 300 events (study `pine_eng` PENG-10).
-  - (b) The calculation window is explicit: `inCalc = bar_index ≥ last_bar_index − calcBars`. Optionally use the platform's `calc_bars_count` for the same purpose.
+    - **R10 correction: λ = 0.99 conflicts with the calibration documents' minimum samples, so it cannot be the default.** A decayed learner's sum of weights is W = 1/(1−λ) and its Kish effective sample is n_K = (1+λ)/(1−λ); a start-point difference shrinks as λⁿ after n shared events. R10 recomputed these (`scratchpad/r10_18/decay_ess.py`):
+
+      | λ | W | n_K | n for 5% residual | n for 1% |
+      |---|---|---|---|---|
+      | 0.99 | 100 | 199 | 298 | 458 |
+      | 0.998 | 500 | 999 | 1,496 | 2,300 |
+      | 0.999 | 1,000 | 1,999 | 2,994 | 4,603 |
+
+      - With λ = 0.99 the learner can never hold the ≥ 2,000 resolved outcomes that doc 13 requires before showing an ECE (`13_probability_calibration.md` §3.8, display rule), nor the ≥ 1,000 outcomes E4 requires for a learned % (HANDOFF, E4 minimum-n).
+      - Reaching n_K ≥ 2,000 needs λ ≥ 0.999, which then needs about 3,000 shared events to converge to a 5% residual. At doc 13's probe density (2,477-3,473 probes per 5,000 bars) that is about 4,300-6,000 bars, more than the 5,000-bar Basic-plan history.
+      - So start-point parity and the display minima cannot both be met by one decayed sum. Module 21 must set λ per quantity from doc 13's minimum-n. Learned quantities must enter plotted values only through doc 13's shrinkage to the prior (m = 30), so that residual start-point differences move plotted values by less than display resolution. Ledger and calibration displays that cannot converge are labelled "history-dependent".
+    - A 5% residual is not agreement: a residual difference still flips any decision whose margin is smaller than it (near-ties in target ranking).
+  - (b) **R10 correction: a `last_bar_index`-relative window is itself a source of reload dependence.** The original rule was `inCalc = bar_index ≥ last_bar_index − calcBars`. That window's start moves with the end of the loaded history, so a reload changes past outputs. Measured on frozen v2 in PineTS (NQ 1h, N = 6,271, default `calcBars = 5000`): reloading 13 to 500 bars later changed DOL Price on 186-779 past bars and DOL Score on 4,165-4,618 bars. With `calcBars = 20000` (window covering all bars) the same runs were identical (`apex/research/OFFLINE_TOOLCHAIN.md` §4.4 a-b). Rule:
+    - confirmed state that feeds plotted values, signals or alerts is computed on every bar (bounded memory, warm-up counted from bar 0) and never gated by `last_bar_index`;
+    - a `last_bar_index` window may scope only rendering and *displayed* window statistics, which are labelled "last N bars" (d);
+    - the platform's `calc_bars_count` moves the start point with each load in the same way, so it is a performance lever only, not a parity fix.
   - (c) Cross-run identities are keyed on (kind, price, anchor time), never on run-local ids (study `pine_eng` G35).
   - (d) Displayed statistics state their window ("last N bars").
 - **Required data:** none.
@@ -603,9 +642,12 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Proxy limitations:** The server-alert start point cannot be reproduced offline.
 - **Useful when:** Calibration (Module 21), the ledger, and every hysteresis or commitment rule.
 - **Fails when:** Cumulative, unbounded learners are used (v2 `f_calMult`, `f_raceAdj`; `v2:1366-1382`).
-- **Validation experiment:** EXP-P2 (§8): start-point parity with N versus N−1000 calculated bars. Pass: ≥ 98% of the last 1,000 confirmed bars agree on (kind, price, anchor time) of the active target, and the first disagreement dies out within 2·H bars.
-- **Existing evidence:** Mechanism only. Magnitude for v2: none measured (study `pine_eng` PENG-10, I1 §2.7).
-- **APEX recommendation:** INCLUDE-CORE (bounded memory plus the parity test as a release gate). Overlaps with Module 21 and F18.
+- **Validation experiment:** EXP-P2 (§8): start-point parity with N versus N−1000 calculated bars. Pass: ≥ 98% of the last 1,000 confirmed bars agree on (kind, price, anchor time) of the active target, and the first disagreement dies out within 2·H bars. The harness exists: `apex/validation/pine/repaint_test.mjs --mode start` (OFFLINE_TOOLCHAIN §9).
+- **Existing evidence:** *(R10 update: now measured; the original said "mechanism only, none measured" (study `pine_eng` PENG-10, I1 §2.7).)* `apex/research/OFFLINE_TOOLCHAIN.md` §4.4c ran PENG-10 Step 1 on frozen v2 in PineTS 0.13.1 (NQ 1h, N = 6,271; DOL Price as the target proxy):
+  - start 250 / 1,000 bars later: target-price agreement over the last 1,000 bars 99.7% / 96.4%; DOL Score 0% / 0%. Disagreements persist for 5,611 / 5,013 bars, not the ≤ 60 allowed. **v2 fails the rule.**
+  - Calibration off: 99.9% / 99.6% target agreement and 98.3% / 95.3% DOL Score, but disagreements still persist. A second path-dependent component remains. The candidates (race adjustment, challenger hysteresis, pool trimming before `inCalc`, the empirical PoT) are hypotheses, not isolated.
+  - Grade: moderate (one instrument, one timeframe, PineTS semantics). Classification of the magnitude: A.
+- **APEX recommendation:** INCLUDE-CORE (bounded memory plus the parity test as a release gate). Overlaps with Module 21 and F18. *(R10: bounded memory is necessary but, per the calibration-off run above, not sufficient; every path-dependent rule (hysteresis, pool trimming, windows) must be either memory-bounded or removed from plotted outputs, and EXP-P2 isolates them one at a time.)*
 - **Sources:** `[J] concepts/repainting.md:268-303`; `[J] language/execution_model.md:482-632`; `[J] reference/core.md:163ff`; study `pine_eng` §1.16, PENG-10.
 
 ### F20 · Execution, compile, size, plot and log budgets; the Pine Profiler
@@ -674,7 +716,7 @@ The "objectively calculable?" column becomes **verifiable offline?**:
 - **Sources:** `[J] concepts/inputs.md`; `[J] reference/input.md`; `[J] errors/CW10026.md`; `[J] language/enums.md`; study `ux_design` §1.1-1.2; study `pine_eng` §1.9.
 
 ### F22 · Instrument-agnostic calculation: ticks, point value, ATR units, sessions, time zones, DST
-- **Classification:** E; strong.
+- **Classification:** E; strong for the platform facts. *(R10:)* the design constants below are D with evidence grade none or weak, and remain unvalidated: the ATR floor κ, the volume rule (0.9 over 200 bars), the FX pip heuristic and the default session zone.
 - **Definition** (`[J] reference/syminfo.md`):
   - `syminfo.mintick` (simple float) and `syminfo.mintick = syminfo.minmove / syminfo.pricescale`.
   - `syminfo.pointvalue`: chart price × point value = actual price. It is usually 1 except futures; e.g. GC is 100 oz.
@@ -691,13 +733,26 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   - `tick = syminfo.mintick`.
   - `dTicks(p) = math.round((p − close) / tick)`, an integer distance.
   - `dATR(p) = (p − close) / atrE`, where `atrE = math.max(ATR(14), κ · ATR(200))` and κ = 0.5. That floor keeps quiet sessions from inflating distances (study `smc_impl` SMC-5: on 5m, ATR14/ATR200 ranges from about 0.55 to 1.6 across the day).
-  - `dPct(p) = 100 · (p / close − 1)`.
-  - `cashPerContract(p) = |p − close| · syminfo.pointvalue`. Label it "per 1 contract or unit"; no spread or commission data exist.
+    - **R10 corrections:**
+      1. **κ = 0.5 has no source.** SMC-5 specifies `atrE = max(ATR14, ATR200)`, i.e. κ = 1. Its evidence grade is *weak*, and it is scoped to pool geometry (EQ tolerance, stack window, test band), not to every distance. The 0.55-1.6 range is SMC-5's *hour-of-day medians* (`smc_impl` E15), not the bar-level range.
+      2. **κ changes the unit on most bars.** R10 measured how often each floor binds, with Wilder ATR (`scratchpad/r10_18/math_checks.py`; data `study/amt_data/cme`; 6 futures; 5m from 1m, 2026-01-20 to 2026-04-15, about 95k bars; 1H 2025-03-21 to 2026-04-15, about 33k bars):
+         - κ = 0.5 binds on 8.1% of 5m bars and 1.1% of 1H bars;
+         - κ = 1 binds on 59.9% (5m) and 58.7% (1H).
+         - The bar-level ATR14/ATR200 runs from 0.31-0.51 (1st percentile) to 1.7-2.4 (99th) by symbol.
+      3. **One unit cannot serve every consumer.** Docs 09, 11 and 13 fit and calibrate the probability surfaces in √(ATR14·ATR100) or clock units, and show ATR14 for display (`09_volatility.md` rec. 1; `11_statistical_mathematics.md` rec. 3; `13_probability_calibration.md` §3.4). So Module 02 exposes a **unit family**: ATR14, ATR200, `atrE` (geometry only) and the blended unit u = √(ATR14·ATR100). Each consumer uses the unit its rule or calibration was fitted in, and a feature must never be silently re-expressed in another unit.
+      4. **Warm-up.** `math.max` returns `na` if either argument is `na` (`[J] language/type_system.md:942`), so `atrE` is `na` until ATR(200) exists (about 200 bars). Use `atrE = na(atr200) ? atr14 : math.max(atr14, κ·atr200)`, and gate every division on `unit > 0` (flat or illiquid data can give ATR = 0).
+  - `dPct(p) = 100 · (p / close − 1)`. *(R10: guard `close > 0`; continuous futures, spreads and synthetic symbols can print zero or negative prices. Front-month CL settled below zero in April 2020 (general market knowledge, unverified here), so `dPct` must return `na` there.)*
+  - `cashPerContract(p) = |p − close| · syminfo.pointvalue`. Label it "per 1 contract or unit"; no spread or commission data exist. *(R10: the result is in the symbol's quote currency, `syminfo.currency`, not the account currency; label it with that currency.)*
   - FX "pips" (`10 · mintick` when `type == "forex"`) is a **heuristic**: correct for 5-digit and 3-digit (JPY) quotes, wrong for 4-digit feeds. Prefer ticks and ATR.
   - Tolerances are always max(n_ticks · tick, f · atrE). Never use absolute price constants.
   - Price equality on raw prices may use `==` (same tick grid). Derived prices (midpoints, averages) compare with `|a − b| ≤ 0.5 · tick`.
   - **Volume availability** (data-quality flag): `volOK = ta.sma(volume > 0 ? 1.0 : 0.0, 200) ≥ 0.9` and `not na(volume)`, evaluated each bar. Tick volume on FX feeds is a *proxy* of activity, not traded size, and must be labelled.
   - **Sessions:** session strings live in an input IANA zone. The default is "America/New_York" for ICT-style windows, as v2 does at `v2:219`. Membership uses an *overlap* test on sub-session charts: `inS = not na(time(timeframe.period, s, tz)) or not na(time_close(timeframe.period, s, tz))`. Session features are disabled when the chart timeframe is ≥ the session length; v2 uses `intraOK ≤ 1H`, `v2:947`. The overlap test fixes the 1H NY AM membership error found by the study (HANDOFF "Time" item).
+    - **R10 correction: the OR-test's correctness depends on an undocumented boundary rule, so the arithmetic test below replaces it.**
+      - The manual says `time_close()` returns `na` "if the time point is outside the session" (`[J] reference/time.md:380`) and that the functions test bars that "open/close within" the session (`concepts/time.md:752`). It never states whether a close timestamp *equal to the session start* counts as inside.
+      - R10 worked example (`scratchpad/r10_18/session_overlap.py`, deterministic, v2's default windows): if the start is inclusive, the OR-test adds one wrong bar per session per day on 5m, 15m and 1H charts, namely the bar that *ends* exactly at the session start (e.g. 01:55-02:00 for London 02:00-05:00). That bar's high or low would leak into session ranges. The OR-test still fixes the 1H misses for 09:30 and 13:30 starts.
+      - The arithmetic test is correct by construction: build the session's `S` and `E` for the bar's trading day with `timestamp(tz, year(time, tz), month(time, tz), dayofmonth(time, tz), hh, mm)` (E + 1 day when the session wraps midnight; also test the previous day's window), then `inS = time < E and time_close > S`. In the worked example it had 0 errors on every timeframe and session; the bar-open test missed bars on 1H and 4H.
+      - A one-line TradingView check settles the OR-test question: on a 5m chart, is `time_close(timeframe.period, "0200-0500", tz)` non-`na` on the 01:55 bar?
   - **Day boundaries:** use `timeframe.change("D")` (exchange session) for prior-day levels. Midnight-NY anchors use `time("D", "0000-0000", "America/New_York")` style windows. Never use the chart's or the user's local time (APEX ∞ §14; reconciliation table).
   - **DST:** IANA zones handle shifts. Validation must include the weeks where the US and Europe change on different dates (March and October/November).
   - All of these are known on the current bar; session membership is known at bar open.
@@ -707,16 +762,17 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   - `pointvalue` is per chart unit and says nothing about margin or fees.
   - `volumetype` is incomplete.
   - Continuous futures roll gaps are not flagged by any documented variable. `syminfo.current_contract` and `syminfo.expiration_date` exist (`syminfo.md:29, 76`), but using them for roll detection is unverified.
+  - *(R10)* Offline session tests: in PineTS 0.13.1, `time_tradingday` returns the bar-open calendar date for overnight sessions (R-2), and `session.isfirstbar/islastbar` split at midnight (R-3) (`apex/research/OFFLINE_TOOLCHAIN.md` §5). Offline session tests must therefore use `time("D")` / `timeframe.change("D")` or the arithmetic window, not these built-ins.
 - **Useful when:** Every distance, tolerance, threshold and session feature.
 - **Fails when:**
   - Fixed-offset time zones ("UTC-5") break at DST.
-  - Session tests on bar open misclassify 1H bars.
+  - Session tests on bar open misclassify 1H bars; the time()/time_close() OR-test may add the bar that ends at the session start (R10, above).
   - A sub-dollar stock has a different real tick than `mintick`. Unverified; treat as a known risk.
 - **Validation experiment:** EXP-P8 (§8): an instrument matrix. Pass:
   - no runtime errors;
   - integer tick distances;
   - session windows aligned in exchange time across DST weeks;
-  - identical ATR-unit statistics on a price-rescaled copy of the same series (×100), proving scale invariance.
+  - identical ATR-unit statistics on a price-rescaled copy of the same series (×100, with `mintick` scaled by the same factor, otherwise tick rounding breaks exact equality), demonstrating scale invariance on the tested series.
 - **Existing evidence:**
   - v2 computes in ATR units, uses IANA `tz` and clamps intraday features (`v2:219, 874-947`).
   - Study `session_stats` and HANDOFF report the bar-open session misclassification on 1H.
@@ -751,16 +807,29 @@ The "objectively calculable?" column becomes **verifiable offline?**:
   | File | Validator errors | R1 | R2 | R3 | R4 | R5 | R6 | R7 | Requests / tuple elements | Inputs / without `display` |
   |---|---|---|---|---|---|---|---|---|---|---|
   | v2 frozen (2,448 lines) | 0 (2 warnings) | 0 | 0 | 0 | 2* | 0 | 0 | 0 | 6 / 52 | 104 / 76 |
-  | v2 live post-overhaul (2,682 lines) | not run | 0 | 0 | 0 | 2* | 0 | 0 | 0 | 8 / ≈62 | 105 / 0 |
+  | v2 live post-overhaul (2,682 lines) | 0 (2 warnings) ‡ | 0 | 0 | 0 | 2* | 0 | 0 | 0 | 8 / ≈62 | 105 / 0 |
   | Legacy XAUUSD strategy (1,248 lines) | **0** (6 warnings) | **5** | 10 | 5 | 0 | 0 | 0 | 2 | 5 / 5 | 86 / 58 |
-  | Legacy early DOL engine | not run | 0 | 0 | 0 | 4† | 0 | 0 | — | 6 / ≈33 | 186 / 107 |
+  | Legacy early DOL engine | 0 (1 warning) ‡ | 0 | 0 | 0 | 4† | 0 | 0 | 0 ‡ | 6 / ≈33 | 186 / 107 |
 
   - \* Adjudicated as implicit guards (F8): false positives under the strict rule.
   - † Not adjudicated (legacy, out of scope).
+  - ‡ R10 re-run (2026-12-03): the original table said "not run" for these validator cells and "—" for R7. All other cells were re-run by R10 and reproduce exactly. Outputs: `scratchpad/r10_18/rerun/validator.txt`, `lint.txt`.
   - **Result:** the validator reports **0 errors** on the XAUUSD script, which cannot compile on TradingView because `f_killLines()` reassigns globals (I2 D1, doc-confirmed). Lint R1 flags all 5 offending lines.
   - Lint R3 flags the script's 5 `lookahead_off` HTF requests, which I2 §2.10 independently classified "Partial" (lag on history).
   - On v2, R1/R2/R3/R5/R6/R7 = 0, consistent with v2's documented compile status and study `pine_eng`'s manual review.
 - **Existing evidence:** As above. I2 also reports that PineTS missed the XAUUSD blocker. PineTS has not been run on v2: `npm install` was denied in an earlier session (study `pine_eng` §1.17). The `pine_harness` folder now contains it, but no v2 run is recorded.
+  - **R10 update: superseded by the toolchain deliverable `apex/research/OFFLINE_TOOLCHAIN.md`** (written after this document).
+    - **PineTS on v2.** PineTS 0.13.1 runs frozen v2 on real CME data with no runtime error (NQ 1h, GC 1h, ES 5m; §0.3, §4.1). R10 re-ran the NQ 1h case with `apex/validation/pine/run_pinets.mjs`: 6,271 bars, 0 runtime warnings, 5 plots, 3,354 alert events, 148 s wall time on this machine (the deliverable reports 54.6 s; wall time is load-dependent). Output: `scratchpad/r10_18/rerun/pinets_nq60.log`.
+    - **PineTS limits.** Its support matrix has 34 construct groups and a 12-item parity register (§3, §5). The register shows PineTS accepts invalid code (R-8) and has rollback and session defects (R-2 to R-6, R-12), so a PineTS run is never a compile or a realtime test.
+    - **Project lints.** The project gate now has seven lints, APX1-APX7, in `apex/validation/pine/validate.cjs`. R10 re-ran them:
+      - XAUUSD: APX1 = 5 errors (the `f_killLines` lines); APX2 = 8 warnings (lines 297, 298, 452, 458, 459, 469, 475, 476); APX7 = 5 warnings (lines 360-364);
+      - v2: 0 errors, 0 warnings, 8 info.
+    - **Lint overlap and gaps.**
+      - APX1, APX2 and APX7 overlap R9's R1, R2 and R3.
+      - R9's R4 (loop guards), R5 and R6 (forward references) and R7 have no APX equivalent.
+      - APX6 (negative plot `offset`, i.e. back-dating) has no R9 equivalent.
+      - R9 R2's 10 XAUUSD hits include the two ternary lines 395-396 (`… ? (close − ta.lowest(low, 10)) / atrVal : 0.0`). Those calls sit in a conditional ternary branch, which CW10003 covers, so the hits are valid, though APX2 checks only `and`/`or`.
+    - **Gate.** Validator + APX1-APX7 + R9 R4-R7 (until merged) + parser + the PineTS smoke, prefix and start tests. `pine_lint.py` sits in the scratchpad, which cleanup can erase; it must be copied next to `validate.cjs` before Phase 5.
 - **APEX recommendation:** INCLUDE-CORE as process: validator + parser + R9 lint (adjudicated) + PineTS smoke and prefix tests before each integration; a TradingView compile by the user before release. The lint lives under `apex/APEX_TESTS/` once Phase 5 starts (this document writes nothing there).
 - **Sources:** this session's runs; I2 §2, D1; WSI S7; study `pine_eng` §1.17, PENG-7.
 
@@ -793,14 +862,14 @@ Several of these rules protect the same property. Implement each mechanism once 
 
 | Shared property | Mechanisms that overlap | Consolidation |
 |---|---|---|
-| "Historical equals live" | F6 (`var`), F11 (`[1]` + lookahead), F18 (`isconfirmed` gate), F17 (close-frequency alerts), F16 (create at confirmation) | One test proves them together: EXP-P1 (prefix truncation), plus EXP-P3 (Bar Replay). Do not write separate repaint tests per module. |
+| "Historical equals live" | F6 (`var`), F11 (`[1]` + lookahead), F18 (`isconfirmed` gate), F17 (close-frequency alerts), F16 (create at confirmation) | One test checks them together: EXP-P1 (prefix truncation), plus EXP-P3 (Bar Replay). Do not write separate repaint tests per module. A pass shows no difference on the tested datasets under PineTS semantics; it does not prove the property in general. *(R10 wording.)* |
 | History consistency of `ta.*` | F3 (lazy eval), F7 (buffers), F8 (no `ta.*` in loops) | One rule, H1: all history-dependent calls are evaluated at global scope every bar. Lint R2 and R7 check it. |
 | Compile safety of declarations | F1, F9, F10, F21 | One static gate: validator + lint R1/R5/R6 + parser. The user's TradingView compile is the final arbiter. |
 | Request cost | F11 (one wrapper per context), F12 (budget), F13 (LTF) | One budget ledger in Module 13. Prior-day and prior-week levels can come from the chart-timeframe trackers (`v2` `f_rangeTrack`) *or* from D/W requests. Keep one source per level and add the other only to repair partial first periods, as the live file does (`live:1015-1020`). |
 | Visual load | F15 (budgets), F16 (lifecycle), F20 (plot counts) | BUY/SELL markers are `plotshape` (plot counts, full history). Zones and labels are drawings (budget). Never draw the same event both ways. |
 | Freshness versus repaint | F11 freshness variant versus plain `[1]` | The variant replaces `[1]` only on the HTF-closing chart bar. It is one code path with a fallback, not two parallel bias series. |
 | Alert duplicates | `alert()` "any call" alert versus per-event `alertcondition()` | The same event can fire through both. The user guide states "use one or the other". Inside the script, one event decision variable feeds both (`evtNewTarget` feeds `alert()` and `alertcondition()`), so they can never disagree. |
-| Unit normalisation | F22 ticks, ATR, % | Module 02 computes each unit once. Features consume Module 02 outputs, never `syminfo.mintick` or `ta.atr` directly, so the slow-floored ATR applies everywhere. |
+| Unit normalisation | F22 ticks, ATR, % | Module 02 computes each unit once. Features consume Module 02 outputs, never `syminfo.mintick` or `ta.atr` directly. *(R10 correction: not "the slow-floored ATR everywhere". Module 02 exposes a unit family (ATR14, `atrE` for geometry, √(ATR14·ATR100) for probabilities), and each consumer uses the unit its calibration was fitted in; see F22.)* |
 
 ---
 
@@ -816,7 +885,7 @@ Several of these rules protect the same property. Implement each mechanism once 
 - **Assumptions:**
   1. The `[J]` mirror reflects the current manual (October 2026 release notes). It contains one internal inconsistency (loop bounds, F8); the newer pages govern.
   2. TradingView help-page facts (screener caps, alert throttle, alert-history growth) are taken from the study reports' search summaries and were not opened in this session. They are graded moderate.
-  3. The colour rule for same-bar ordering generalises beyond the 6 CME futures it was measured on. Crypto and FX are untested (study `pine_eng` §2.1).
+  3. The colour rule for same-bar ordering generalises beyond the 6 CME futures it was measured on. Crypto and FX are untested (study `pine_eng` §2.1). *(R10: now measured on BTC and the 6E FX future, where it wins in every cell (F13). Spot FX and equities remain untested.)*
   4. PineTS's v6 support is experimental. Disagreements with TradingView are triaged against TradingView.
 
 ---
@@ -850,7 +919,7 @@ Several of these rules protect the same property. Implement each mechanism once 
   - US and EU DST change on different dates, which shifts the London/NY overlap by an hour for 2–3 weeks a year. IANA zones handle each region separately, but session *definitions* written in one zone keep their meaning only in that zone.
 - **Non-standard charts** (HA, Renko and others): synthetic OHLC. Guarded (F14).
 - **Thin data:** `session.islastbar` may never fire (`sessions.md:371`); `request.security_lower_tf` can return empty arrays (F13).
-- **Plan differences:** chart depth 5k–40k bars (F19), intrabars 100K–200K, requests 40 vs 64. APEX must work on the smallest plan's limits by default (5,000 bars), so the ledger warm-up must fit within 5,000 bars.
+- **Plan differences:** chart depth 5k–40k bars (F19), intrabars 100K–200K, requests 40 vs 64. APEX must work on the smallest plan's limits by default (5,000 bars), so the ledger warm-up must fit within 5,000 bars. *(R10:)* A decayed learner large enough for doc 13's display minima (λ ≥ 0.999) needs about 4,300-6,000 bars to converge across start points (F19), which does not fit within 5,000 bars. Intrabar coverage also needs an explicit `calc_bars_count` (F13).
 
 ---
 
@@ -865,14 +934,14 @@ Several of these rules protect the same property. Implement each mechanism once 
 | 3 | R9-03 | Static gate before every integration: validator + parser + R9 lint (R1–R7, adjudicated) + PineTS smoke and prefix tests. TradingView compile by the user before release | INCLUDE-CORE | process / 26 |
 | 4 | R9-04 | Alert event model: confirmed events at `freq_once_per_bar_close`; one live class only if intrabar-monotone and announced; dedup by (class, entity); 11 alertconditions sharing the same event variables; never `freq_all` | INCLUDE-CORE | 24 |
 | 5 | R9-05 | Drawing lifecycle: persistent setter-updated objects for fixed visuals; capped FIFO pools for variable visuals; polyline redraw and all rendering on `barstate.islast`; script-side caps ≤ 80% of declared budgets | INCLUDE-CORE | 25 |
-| 6 | R9-06 | Instrument normalisation module (ticks, ATR with slow floor, %, cash per contract, volume-availability flag) and an IANA-zone session engine with an overlap membership test | INCLUDE-CORE | 02, 12 |
+| 6 | R9-06 | Instrument normalisation module (ticks; a unit family of ATR14, slow-floored `atrE` for geometry only and √(ATR14·ATR100) for probabilities; %; cash per contract in `syminfo.currency`; volume-availability flag) and an IANA-zone session engine with an *arithmetic* overlap membership test (R10-corrected) | INCLUDE-CORE | 02, 12 |
 | 7 | R9-07 | Request budget ledger: ≤ 5 unique requests by default; ≤ 100 tuple elements; merge same-context calls; intermarket capped at 4 symbols | INCLUDE-CORE | 13, 14 |
-| 8 | R9-08 | Bounded-memory learned state (decay λ = 0.99) and the start-point parity release gate | INCLUDE-CORE | 21 |
+| 8 | R9-08 | Bounded-memory learned state (decay λ set per quantity from doc 13's minimum-n; λ = 0.99 is too short) and the start-point parity release gate; confirmed state never gated by `last_bar_index` (R10-corrected) | INCLUDE-CORE | 21 |
 | 9 | R9-09 | History-buffer policy: targeted `max_bars_back()` for late-referenced series; `time` buffer sized to the anchor policy; x-clamp; global parameter only if the Profiler shows restarts | INCLUDE-CORE | 01 |
 | 10 | R9-10 | Settings hygiene: `display.none` on all non-bool/colour inputs; bounds on every numeric input; exact `active` map; CW10026-safe rows; enums for mode dropdowns | INCLUDE-CORE | 25 (inputs) |
 | 11 | R9-11 | Non-standard chart guard (`chart.is_standard`): warning, confirmed signals and ledger suppressed | INCLUDE-CORE | 01 |
 | 12 | R9-12 | `na`-aware data-quality weights (no silent zeros) | INCLUDE-CORE | 15 |
-| 13 | R9-13 | Plot-count plan: ≤ 35 of 64; stable first-20 output contract for placeholders | INCLUDE-CORE | 24, 26 |
+| 13 | R9-13 | Plot-count plan: ≤ 35 of 64; stable first-20 output contract for placeholders (the 20-plot limit is documented for `{{plot_N}}` only) | INCLUDE-CORE | 24, 26 |
 | 14 | R9-14 | Profiler release gate (execution count = bars; time budget measured; 3 runs) | INCLUDE-CORE | process |
 | 15 | R9-15 | Intrabar race resolution with `request.security_lower_tf` | INCLUDE-OPTIONAL | 21 |
 | 16 | R9-16 | Diagnostics: gated `log.info` decision trail; export plots | INCLUDE-OPTIONAL | 26 |
@@ -896,11 +965,13 @@ Several of these rules protect the same property. Implement each mechanism once 
 11. Does EXP-P3 pass in TradingView: Bar Replay Forward output equals the reloaded chart's output at every confirmed bar?
 12. Are non-standard charts guarded (signals and ledger suppressed)?
 13. Is the forecast path rebuilt only from confirmed state, with its live update (if any) labelled a scenario?
+14. *(R10 addition)* Is every confirmed output that feeds a plot, signal or alert independent of `last_bar_index` (and of `calc_bars_count`), so that a reload cannot change past values? A `last_bar_index` window may scope only rendering and labelled "last N bars" display statistics (F19 (b); OFFLINE_TOOLCHAIN §4.4b measured 186-779 changed past DOL Price bars on v2).
+15. *(R10 addition)* Does no plot use a negative `offset` that back-dates a value (APX6; APEX ∞ §26)?
 
 ### 7.3 Engineering checklist (pre-merge gate for every module)
 
 1. `//@version=6`; one `indicator()` with `overlay = true`, `max_lines_count`, `max_boxes_count`, `max_labels_count` and `max_polylines_count` set from the worst-case audit (F15). No global `max_bars_back` unless V-F7 shows restarts.
-2. File order follows §7.4. Lint R5 = R6 = 0 (no forward references).
+2. File order follows §7.4. Lint R5 = R6 = 0 (no forward references). No shadowing warnings (spec §19 "no duplicate declarations"; F10, R10 addition).
 3. No `:=` or compound assignment on globals or parameters inside functions (lint R1 = 0).
 4. All `ta.*`, `math.sum`, `request.*` and stateful UDF calls are at global scope, unconditional (lint R2 = R7 = 0). No CW10003 at compile.
 5. Every loop: guarded bounds, bound not mutated, removals in descending loops, no `ta.*` inside, last-bar-only where possible.
@@ -910,11 +981,11 @@ Several of these rules protect the same property. Implement each mechanism once 
 9. Request ledger updated: unique calls (≤ 5 default), tuple elements (≤ 100).
 10. Plot ledger updated: ≤ 35 counts; plot colours simple or input; the first 20 plots are the stable output contract.
 11. Drawing ledger updated: worst-case objects per type ≤ 80% of declared.
-12. Units: all distances via Module 02 (ticks, ATR, %); no instrument constants. A grep for literal prices and tick sizes returns nothing.
-13. Sessions: IANA zone input, overlap membership test, disabled above session length.
+12. Units: all distances via Module 02 (ticks, the ATR unit family, %); each consumer states which unit it was calibrated in; no instrument constants. A grep for literal prices and tick sizes returns nothing.
+13. Sessions: IANA zone input, arithmetic overlap membership test (`time < E and time_close > S`), disabled above session length.
 14. No dead or experimental code paths; no destructured-but-unused tuple values.
 15. Comments on every non-trivial formula (spec §19.2); the function header lists the globals read.
-16. Validator 0 errors, parser OK, lint adjudicated, PineTS smoke run without runtime errors on the instrument matrix (EXP-P8).
+16. Validator 0 errors, APX1-APX7 lints clean or suppressed with a reviewed `// apex-ignore`, parser OK, R9 lint R4-R7 adjudicated, PineTS smoke run without runtime errors on the instrument matrix (EXP-P8).
 
 ### 7.4 Single-file module organisation and naming conventions
 
@@ -961,7 +1032,7 @@ The order is a topological sort of the APEX ∞ module graph, so no forward refe
 | Topic | v2 implementation (frozen copy) | Verdict for APEX |
 |---|---|---|
 | HTF requests | `f_structure` and `f_htfFvg` return `[1]`-shifted tuples; requested with `lookahead_on` through `f_tfSafe` (`v2:701-796, 923-939, 564-565`) | **KEEP** unchanged (study `pine_eng`: "do not touch"). Add the struct-F2 freshness variant as integrated by the overhaul, gated on V-F11b. Merge 923 and 939 (same context) |
-| Confirmed engine | One `if barstate.isconfirmed and not na(atr) and atr > 0` block (`v2:1518`) with `inCalc` and `tailBar` (`v2:1519-1525`) | **KEEP** the pattern; split the block into the module sub-sections of §7.4 |
+| Confirmed engine | One `if barstate.isconfirmed and not na(atr) and atr > 0` block (`v2:1518`) with `inCalc` and `tailBar` (`v2:1519-1525`) | **KEEP** the gate pattern; split the block into the module sub-sections of §7.4. *(R10:)* **CHANGE** `inCalc`: v2's `last_bar_index − calcBars` window made reloads change past DOL Price on 186-779 bars (OFFLINE_TOOLCHAIN §4.4b), so it must not gate state that feeds plotted values (F19 (b)) |
 | Live items | Live sweep against the committed target (`v2:1504-1509`); live PoT readout (`v2:2062-2068`) | **KEEP** the sweep (intrabar-monotone); gate it to announced targets (COMP-2A). Replace the PoT readout with a confirmed Draw Score; any live number is labelled live |
 | State | `var` UDT arrays and scalars (`v2:1022-1079`); no `varip` | **KEEP** |
 | Buffers | Global `max_bars_back = 500` (`v2:31`); `max_bars_back(time, 5000)` (`v2:37`); `f_x` clamp (`v2:404-405`) | **KEEP** the time buffer and clamp. Replace the global 500 with targeted calls *if* V-F7 shows no restarts without it |
@@ -970,9 +1041,9 @@ The order is a topological sort of the APEX ∞ module graph, so no forward refe
 | Table | `var table`, cleared and rebuilt on `barstate.islast` (`v2:2291-2311`) | **KEEP** last-bar-only updates; overwrite cells instead of clearing (PENG-5, low priority) |
 | Alerts | 4 `alert()` (3 close, 1 live), 4 static `alertcondition` (`v2:2079-2093`) | **IMPROVE** to the F17 event model: timeframe in messages, gating, 11 spec classes, placeholders |
 | Inputs | 104 inputs, 76 printing in the legend (`v2:59-237`); CW10026 ×4 (`v2:230-237`) | **REPLACE** with the F21 hygiene. The overhaul fixed `display` in the live file (lint: 0 without `display`) |
-| Units and sessions | ATR-normalised distances; IANA `tz` default "America/New_York" (`v2:219`); session membership by `time()` on bar open (`v2:970-975`) | **KEEP** the ATR normalisation and IANA zone; **IMPROVE** to the overlap membership test and the slow-floored ATR |
-| Same-bar ordering | Candle-colour rule in `f_step` (`v2:1440-1441`) | **KEEP** (measured better than TradingView's convention: 88.1% vs 80.6%); add an ambiguity counter |
-| Learned state | Cumulative `f_calMult`, `f_raceAdj`; ledger from `last_bar_index − calcBars` (`v2:1366-1382, 2038`) | **REPLACE** with bounded memory (F19) |
+| Units and sessions | ATR-normalised distances; IANA `tz` default "America/New_York" (`v2:219`); session membership by `time()` on bar open (`v2:970-975`) | **KEEP** the ATR normalisation and IANA zone; **IMPROVE** to the arithmetic overlap membership test and the unit family (slow-floored ATR for geometry only) (R10-corrected) |
+| Same-bar ordering | Candle-colour rule in `f_step` (`v2:1440-1441`) | **KEEP** (measured better than TradingView's convention: 88.1% vs 80.6% at 5m on 6 CME futures, n = 97,230; R10 also: BTC 91.0% vs 82.2% at 5m, n = 150,059; 6E 87.8% vs 82.9%, n = 7,151); add an ambiguity counter |
+| Learned state | Cumulative `f_calMult`, `f_raceAdj`; ledger from `last_bar_index − calcBars` (`v2:1366-1382, 2038`) | **REPLACE** with bounded memory (F19). *(R10:)* measured in PineTS: DOL Score start-point agreement 0% over the last 1,000 bars, rising to 95-98% with calibration off, so the learners dominate, but a second path-dependent component remains (OFFLINE_TOOLCHAIN §4.4c) |
 | Non-standard charts | No guard | **ADD** the F14 guard |
 | Data window | 5 plots, `display.data_window` (`v2:2444-2448`) | **KEEP** the pattern within the first-20 output contract |
 
@@ -990,10 +1061,11 @@ The order is a topological sort of the APEX ∞ module graph, so no forward refe
   - Test: exact equality (floats within 1e-9 relative).
   - Pass: 100% for confirmed outputs; any mismatch is a defect.
   - Live outputs are excluded and reported separately.
+  - *(R10)* The harness exists: `apex/validation/pine/repaint_test.mjs --mode prefix`. Its controls show it can fail: it flags leaks, `lookahead_off`, `last_bar_index` windows and negative offsets (OFFLINE_TOOLCHAIN §4.3). Frozen v2 passes it on NQ 1h (3 cuts) and GC 1h (6 cuts) only with `calcBars = 20000`; with the default window, reloads change past values (§4.4 a-b). Use at least 6 cuts: with 2 cuts, a leak control passed by chance (§0.5).
 - **EXP-P2 · Start-point parity.**
   - Hypothesis: the active target and signal state agree on ≥ 98% of the last 1,000 confirmed bars between runs started at N and N−1000 calculated bars, and the first disagreement disappears within 2·H bars.
   - Sample: the 5 datasets above × 3 timeframes.
-  - Baseline: v2's cumulative learners (expected to fail).
+  - Baseline: v2's cumulative learners. *(R10: no longer only expected. Measured to fail in PineTS: 99.7% / 96.4% target agreement, DOL Score 0%, disagreements persisting for more than 5,000 bars; OFFLINE_TOOLCHAIN §4.4c.)* Phase 6 also toggles each path-dependent rule separately (race adjustment, challenger hysteresis, pool trimming, empirical PoT) to isolate the residual component.
   - Metric: agreement %; convergence lag.
   - Test: exact count.
   - Pass: ≥ 98% and lag ≤ 2·H.
@@ -1014,7 +1086,7 @@ The order is a topological sort of the APEX ∞ module graph, so no forward refe
   - Baseline: the validator.
   - Metric: recall; adjudicated false-positive rate.
   - Pass: recall = 100% on the corpus; 0 unadjudicated findings.
-  - Partial result this session: R1 recall 5/5 on XAUUSD versus the validator's 0/5.
+  - Partial result this session: R1 recall 5/5 on XAUUSD versus the validator's 0/5. *(R10 re-run: reproduced. The project's APX1 also catches 5/5, and OFFLINE_TOOLCHAIN's negative control P9 adds one planted case.)*
 - **EXP-P6 · Alert deduplication and gating.**
   - Hypothesis: across ≥ 3 live or replayed sessions, alerts per (class, entity, bar) ≤ 1; 0 alerts for unannounced targets; 0 intrabar alerts from close-based conditions; every fired (class, entity) reappears in the reloaded historical event series.
   - Metric: counts from the TradingView alert log versus the script's event plots.
@@ -1040,7 +1112,9 @@ The order is a topological sort of the APEX ∞ module graph, so no forward refe
 5. What is TradingView's exact `ta.pivothigh` tie rule? Study `smc_impl` §1.15 reports "newest equal bar wins" from two emulators; a one-line TradingView check remains.
 6. Does a never-executed dynamic request still load its dataset? Undocumented (study `pine_eng` "considered").
 7. Which `syminfo` field, if any, reliably flags continuous-futures rolls? `current_contract` is unverified.
-8. How far does the colour rule for same-bar ordering hold on crypto and FX? Untested.
+8. How far does the colour rule for same-bar ordering hold on crypto and FX? Untested. *(R10: partly answered. It holds on BTC (2025-06 to 2026-11, 5m to 4H) and on the 6E future (5 weeks); see F13. Spot FX and equities remain open.)*
+9. *(R10)* Does `time_close(tf, session, tz)` treat a bar close equal to the session start as inside the session? The answer decides whether the time()/time_close() OR-test adds a pre-session bar (F22). It is a one-line TradingView check; until it is done, use the arithmetic test.
+10. *(R10)* Which λ (or window) per learned quantity reconciles start-point parity with doc 13's display minima? Neither λ = 0.99 nor λ = 0.999 satisfies both (F19). The answer is Module 21's decision, informed by EXP-P2 runs at several λ.
 
 ---
 
@@ -1080,3 +1154,99 @@ The order is a topological sort of the APEX ∞ module graph, so no forward refe
 - `scratchpad/r9_lint/pine_lint.py` (written for this document) on v2 frozen, v2 live and four legacy files;
 - `scratchpad/pine_harness/validate.cjs` (`pinescript-v6-validator` 0.4.3) on v2 frozen and the XAUUSD legacy script.
 - Results are in F23.
+
+**Added by the R10 review (2026-12-03; opened or run in the review session):**
+- `apex/research/OFFLINE_TOOLCHAIN.md` (§0, §2.2, §4.4, §5, §6, §9): the toolchain deliverable, PineTS runs of v2, the parity register.
+- `[J] reference/request.md:300` (`calc_bars_count` default); `reference/timeframe.md:132-164`; `reference/time.md:378-410`; `concepts/time.md:752`; `language/variable_declarations.md:766-770`; `concepts/alerts.md:303, 362-365`; `language/type_system.md:914, 942`; `reference/ta.md` (ema 650, rma 1333, wma 1899).
+- `apex/MARKET_KNOWLEDGE_BASE/09_volatility.md`, `11_statistical_mathematics.md`, `13_probability_calibration.md` (§3.3, §3.4, §3.8) for the unit and minimum-n rules.
+- Scripts and outputs in `scratchpad/r10_18/`:
+  - `session_overlap.py`, `decay_ess.py`, `math_checks.py`, `ltf_ambig.py`, `order_rules_lab2.py`, `cite_extract.py`, `fields_check.py`;
+  - outputs in `scratchpad/r10_18/rerun/`: validator, lint, the PineTS NQ 1h log, session overlap, decay/ESS, ATR floor, intrabar ambiguity, order rules.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team and QA. I did not write this document. Review date: 2026-12-03. An earlier R10 attempt was interrupted by the usage limit before it wrote anything into this file. Every number below was recomputed in this session; none is carried over from that attempt.
+
+**Verdict: PASS WITH FIXES.**
+- The document is well sourced. All 181 `[J] file:line` citations resolve in the mirror; a 182nd regex match was the `[M]` cite, which also exists. The quoted passages I read support their claims.
+- The 36 `v2:NNN` ranges I checked point at the cited code. The study numbers match their reports. All 24 features carry the 13 template fields, which cover the spec's 10 required fields.
+- I found and fixed in place:
+  - two Pine errors (a wrong qualifier claim and a formula that would not compile);
+  - one arithmetic bug (`na` propagation);
+  - one new correctness risk (the session OR-test);
+  - two cross-document conflicts (the ATR unit; the decay λ versus doc 13's minimum-n);
+  - one recommendation that measurably causes reload repaint (the `last_bar_index` window);
+  - stale toolchain evidence superseded by `apex/research/OFFLINE_TOOLCHAIN.md`.
+
+### What was checked
+- **Citations.** `scratchpad/r10_18/cite_extract.py` printed every cited mirror range (181 `[J]` plus 1 `[M]`). I read the load-bearing ones directly: limits, qualifiers, `time`/`time_close`, `timeframe.from_seconds`, `calc_bars_count`, placeholders, rollback, `varip`, shadowing, loops and the migration guide.
+- **Study claims.**
+  - `pine_eng`: §1.1-1.22, §2.1 (88.1-88.6% vs 80.5-81.8%; n = 97,230 / 8,092), §2.2 (49.6% vs 59.5%, about 33k signals) and §2.3. All match.
+  - `ux_design`: about 411 legend characters, 0 of 24 files hide inputs, the hide pattern in 10 of 24 files, §2.6. All match.
+  - `competitors`: the 15-in-3-minutes throttle, alert-fatigue override rates of 79.8-90%, `str.format` separators, COMP-2A, COMP-7, COMP-9. All match.
+  - `smc_impl`: SMC-5, the tie rule, backpainting. These match, except for κ (change 8).
+  - `session_stats` / `ict_time`: the 1H NY AM range is wrong on 76.2% of days. Matches.
+- **Toolchain re-run (R10, 2026-12-03).**
+  - `pinescript-v6-validator` 0.4.3 on 4 files: v2 frozen 0 errors / 2 warnings; live 0 / 2; XAUUSD 0 / 6; early DOL 0 / 1.
+  - `pine_lint.py` on the same 4 files: every cell of the F23 table reproduces.
+  - Project APX lints (`apex/validation/pine/validate.cjs`): XAUUSD APX1 = 5 errors, APX2 = 8, APX7 = 5; v2 = 0 / 0 / 8 info.
+  - PineTS 0.13.1 `run_pinets.mjs` on v2 NQ 1h: 6,271 bars, 0 runtime warnings.
+  - The F23 support matrix matches reality. Its "not run" cells and its statement that "PineTS has not been run on v2" were stale and are corrected (changes 13-14).
+- **Worked examples recomputed (Python; scripts and outputs in `scratchpad/r10_18/`).**
+  1. Platform arithmetic: 162,560 / 20,320 = 8.00× restarts; (228.3 − 340.8)/340.8 = −33.0% from the merge; v2 tuple elements 12×3 + 5 + 6 + 5 = 52, live 52 + 6 + 4 = 62; plot plan 4 + 20 + 11 = 35 of 64; tuple headroom 127 − 100 = 27; λ = 0.99 gives λ³⁰⁰ = 0.049. All as stated.
+  2. Decayed-learner effective sample versus doc 13's minimum-n (`decay_ess.py`). This produced change 10.
+  3. ATR-floor binding rates on 6 CME futures (`math_checks.py`). This produced change 8.
+  4. Same-intrabar ambiguity by intrabar size (`ltf_ambig.py`). This produced change 15.
+  5. Session membership under four rules (`session_overlap.py`). This produced change 7.
+  6. The colour rule versus TradingView's rule on BTC and 6E (`order_rules_lab2.py`). This answered open question 8 in part.
+  7. FX pip heuristic: 10 × mintick is right for 5-digit and 3-digit (JPY) quotes and wrong for 4-digit feeds, as stated.
+
+### Changes made (in place)
+1. **F1, §2.** `ta.ema` (and `ta.rma`) take **simple int**, not series int (`ta.md:650, 1333`). Corrected the list and the consequence: adaptive EMA and RMA lengths also need hand-written recursions.
+2. **F2.** `q · w · f(x)` is `na`, not 0, when `x` is `na`, because `na` propagates (`type_system.md:914`). Replaced with `c = q == 1 ? w·f(x) : 0.0` and renormalisation guarded by `Σ(q·w) > 0`; otherwise "no data", never 0.
+3. **F13.** `timeframe.from_seconds(math.max(60, timeframe.in_seconds()/k))` passes a float in v6 (int ÷ int is fractional), and the function takes an int, so it would not compile. Wrapped it in `int()`.
+4. **F13.** Without `calc_bars_count`, `request.security_lower_tf` retrieves only the plan's chart-bar count, not the intrabar cap (`request.md:300`; `limitations.md:269`). Added the explicit argument and a worked sizing per plan.
+5. **F6.** Added the PineTS 0.13.1 streaming rollback defect R-6 (51 of 60 live bars wrong for a `D high[1]` probe).
+6. **F18.** "PineTS reports `isrealtime` false when the market is closed" describes 0.14.0's changelog. The installed 0.13.1 does the opposite on the last bar (R-4) and has no confirmed-realtime HTF state (R-12). Corrected.
+7. **F22, §6, §7.3, §7.5.** The `time() or time_close()` OR-test depends on an undocumented boundary rule. If a close timestamp equal to the session start counts as inside, the OR-test adds one wrong pre-session bar per session per day on 5m, 15m and 1H charts (worked example). Replaced it with the arithmetic overlap `time < E and time_close > S`, which had 0 errors on every timeframe and session in the example. Added open question 9.
+8. **F22, §2.** κ = 0.5 has no source: SMC-5 specifies κ = 1, graded weak, for pool geometry only. The binding rates are 8.1% of 5m bars and 1.1% of 1H bars at κ = 0.5, versus about 59-60% at κ = 1 (6 CME futures, about 95k 5m and 33k 1H bars). The "0.55-1.6" range is SMC-5's hour-of-day medians. Added the warm-up `na` guard and the ATR > 0 guard.
+9. **§4, §7.1 R9-06, §7.3 item 12, §7.5.** "The slow-floored ATR applies everywhere" conflicts with docs 09, 11 and 13, which fit the probabilities in √(ATR14·ATR100) or clock units. Replaced it with a Module 02 **unit family**: each consumer uses the unit its calibration was fitted in.
+10. **F19 (a), §7.1 R9-08, §6, §8 Q10.** λ = 0.99 gives W = 100 and Kish n = 199, below doc 13's ECE display minimum (≥ 2,000 outcomes, §3.8) and E4's ≥ 1,000. λ ≥ 0.999 meets that minimum but needs about 3,000 shared events (about 4,300-6,000 bars) to converge to a 5% residual, which exceeds the Basic plan's 5,000 bars. Recorded the trade-off: λ is set per quantity from doc 13, learned terms reach plotted values only through shrinkage, and non-converging displays are labelled history-dependent. Also noted that a 5% residual still flips near-tie decisions.
+11. **F19 (b), §7.2 new item 14, §7.5.** The recommended `inCalc = bar_index ≥ last_bar_index − calcBars` is itself a reload-repaint source. Measured on v2 in PineTS: 186-779 past DOL Price bars changed on reload; the runs were identical with the window covering all bars (OFFLINE_TOOLCHAIN §4.4 a-b). Rewrote the rule so confirmed state never depends on `last_bar_index` or `calc_bars_count`. Changed §7.5's "KEEP `inCalc`" to CHANGE.
+12. **F19 evidence, classification, recommendation; §8 EXP-P2.** "Magnitude unmeasured" is superseded. v2 fails start-point parity: 99.7% / 96.4% target agreement, DOL Score 0%, disagreements persisting for more than 5,000 bars. With calibration off it is 99.9% / 99.6% but still persistent, so bounded memory is necessary but not sufficient. Added the existing harness commands.
+13. **F23 evidence.** "PineTS has not been run on v2" is superseded by OFFLINE_TOOLCHAIN (runs of NQ 1h, GC 1h and ES 5m; a 10-run smoke matrix). Added R10's re-run, the APX1-APX7 lints and their overlap with and gaps against R1-R7, the R2 ternary hits (valid under CW10003), and the risk that `pine_lint.py` is erased from the scratchpad.
+14. **F23 table.** Filled the validator cells marked "not run" (live 0/2, early DOL 0/1) and R7 "—" → 0, all R10 re-runs.
+15. **F13 V-F13.** "AMBIG < 1% on 1H" is plan-dependent. Measured: 0.06% with 1m intrabars, 0.84% with 5m, 1.08% with 6m (the Basic plan's sizing), 2.99% with 10m; 3.93% on 5m charts even with 1m intrabars. Added the table. Noted that trial-level ambiguity can exceed these bar-level shares and is unmeasured.
+16. **F13, §5 assumption 3, §7.5, §8 Q8.** Partly answered open question 8: the colour rule beats TradingView's convention in every cell on BTC (5m 0.910 vs 0.822, n = 150,059; 1H 0.883 vs 0.795, n = 13,103) and on 6E (5m 0.878 vs 0.829, n = 7,151). The ES control reproduces the study. Grade moderate; spot FX is untested.
+17. **F17, §7.1 R9-13.** The 20-plot limit is documented only for `{{plot_N}}`; `{{plot("title")}}` has no stated limit. Kept the policy and corrected the wording.
+18. **F11, §2.** The grade was split: E strong (mechanism) and A moderate (leak magnitude, one simple-signal replication).
+19. **§4, EXP-P8.** "Proves" became "checks" and "demonstrating on the tested series". EXP-P8's ×100 rescale must scale `mintick` too.
+20. **F10, §7.3 item 2 (spec gap).** Spec §19 "No duplicate declarations" was not covered. Added: shadowing is only a compiler warning (`variable_declarations.md:766-770`); APEX treats it as a defect.
+21. **Additions.**
+    - F7: on 24/7 1-minute charts a PWH anchor can sit 10,080 bars back, so the clamped left edge is approximate.
+    - F22: `dPct` guards against prices ≤ 0; cash is labelled in `syminfo.currency`; the design constants are marked D, unvalidated; offline session tests must avoid the PineTS-broken `time_tradingday` and `session.*` built-ins (R-2, R-3).
+    - §7.2 item 15: negative plot offsets (APX6).
+    - EXP-P1: harness pointer; at least 6 cuts.
+    - §9: R10 sources and scripts.
+
+No production code was edited, and no file other than this document was written apart from scratch scripts in `scratchpad/r10_18/`.
+
+### Residual concerns (not resolvable offline; carried to Phase 6 or the user's TradingView steps)
+1. **Unverified behaviour that only TradingView can settle:**
+   - `time_close(…, session)` boundary semantics (Q9);
+   - the `calc_bars_count` default reading for `security_lower_tf`;
+   - the struct-F2 freshness variant under realtime feed races (V-F11b; PineTS cannot represent it, R-12);
+   - `{{plot("title")}}` beyond plot 20;
+   - the `ta.pivothigh` tie rule;
+   - whether `display.price_scale` plots enter autoscale;
+   - CSV export of Data-Window-only plots;
+   - whether a never-executed dynamic request loads its dataset;
+   - plan execution-time budgets (graded weak);
+   - the sub-dollar tick risk.
+2. **TradingView help-page facts are still second-hand:** the screener's 5 requests and 500 bars, the 15-in-3-minutes throttle, alert-history growth and chart export. They come via the study reports' search summaries and were not opened in this review (web access unused). They stay graded moderate.
+3. **The λ versus minimum-n tension (F19, Q10) is unresolved by design.** Module 21 must choose λ per quantity, and EXP-P2 should be run at several λ. The second path-dependent component in v2 is not yet isolated.
+4. **The R9 lint and the R10 scripts live in the session scratchpad.** Copy them to `apex/validation/pine/` before Phase 5, or the F23 evidence becomes unreproducible.
+5. **The R4 "implicit guard" adjudications (F8) are correct for v2** (`f_profile` is reached only with `lvV.size() ≥ 12`; `vSm` has `lvnRows` ≥ 10 rows), but they rely on input bounds. APEX should guard locally, as F8 says.
+6. **The κ, volume-flag and pip constants (F22) are untested design choices.** The ATR floor's benefit is graded weak in SMC-5 and was not measured against outcomes here.

@@ -3,7 +3,12 @@
 Role: R1 market-structure analyst. Key: `E7_structure_rules`. Spec: sections 3, 20, 21, 25.
 Code: `apex/validation/python/experiments/E7_structure_rules/` (outputs in `out/`, git-ignored).
 
-Status: COMPLETE (2026-11-29). **Red-team verified by R10 (2026-11-30 / 2026-12-01): CONFIRMED WITH CORRECTIONS.** Every headline number reproduces, including through an independent reimplementation; no lookahead or leakage was found. Two readings are narrowed (Q1 is carried by BTC; Q3 DB2.0 is bar-size momentum), and one intraday reading line was wrong. See "Red-team verification (R10)" at the end; inline corrections are marked **R10**. Pre-registration written 2026-11-27 ~10:00 UTC, before any outcome was computed (only format checks had been run). The SHA-256 of section A is in `out/prereg.sha256`, stamped 2026-11-27T09:56:07Z. A pre-results addendum (A11) was written on resume, 2026-11-29, and hashed in `out/prereg_addendum.sha256` (07:34:28Z) before the first outcome run. Results are in section B, post-hoc checks in C, deviations in D, the recommended rule set in E, limitations in F.
+Status: COMPLETE (2026-11-29). **Red-team verified by R10 (2026-11-30 / 2026-12-01 / 2026-12-03): CONFIRMED WITH CORRECTIONS.** Every headline number reproduces, including through an independent reimplementation re-executed on 2026-12-03; no lookahead or leakage was found. Readings narrowed:
+- Q1 is carried by BTC.
+- Q3 DB2.0 is bar-size momentum.
+- "Breaks fail more often than they extend" (Q2, Q4) is BTC-only out of sample.
+
+One reading is strengthened: the below-drift hit rate of the structure state (Q6) also holds on CME alone. One intraday reading line was wrong. See "Red-team verification (R10)" at the end; inline corrections are marked **R10**. Pre-registration written 2026-11-27 ~10:00 UTC, before any outcome was computed (only format checks had been run). The SHA-256 of section A is in `out/prereg.sha256`, stamped 2026-11-27T09:56:07Z. A pre-results addendum (A11) was written on resume, 2026-11-29, and hashed in `out/prereg_addendum.sha256` (07:34:28Z) before the first outcome run. Results are in section B, post-hoc checks in C, deviations in D, the recommended rule set in E, limitations in F.
 
 **Summary.** 39 pre-registered tests; 6 pass the registered rule.
 - 4 are real and small: fractal swing levels hold about 2 pp more than geometry (F2, F3, F5, ZP1.5).
@@ -16,7 +21,8 @@ Status: COMPLETE (2026-11-29). **Red-team verified by R10 (2026-11-30 / 2026-12-
 
 Null results:
 - BOS/CHoCH, close vs wick, the structure state, premium/discount and range-break follow-through carry no directional information out of sample.
-- The structure state's 20-bar hit rate is 2-4 pp below drift.
+- The structure state's 20-bar hit rate is 2-4 pp below drift (**R10:** on CME and on BTC separately).
+- "Breaks fail more often than they extend" is BTC-only out of sample (**R10**).
 - The study's 'structure does not predict the first-touched side' replicates (−0.8 pp).
 
 Recommendation: the structure engine is geometry and labels with zero directional weight; BOS confirmation by close; fractal pivots with p = 3 (internal) and p = 5 (swing); see section E.
@@ -172,11 +178,15 @@ Run: `e7run.py real` (8 datasets + 4 repaired), `e7run.py null 1h|id` (20 sign-f
    - IS was positive (+0.14 to +0.40 ATR at 20 bars) but did not hold OOS (−0.07 to +0.08, every CI includes 0). Per market, CME is negative and BTC positive.
    - Close and wick confirmation have the same follow-through (paired Δ within ±0.04 ATR, all n.s.).
    - The close rule has 21-23 pp fewer 5-bar false breaks and 36-59% fewer opposite breaks within 10 bars. **Close confirmation is the default (A10).**
-   - After a close break, a re-close through the level within 5 bars is 4.5-7.6 pp more frequent than an equal-size extension (**R10:** was "7.7"; 4.8-7.7 pp beyond the null mean). This is outside the null and comes mostly from BTC.
-   - **R10 (post-hoc, leave-one-market-out).** Without BTC, CME 1h OOS breaks are followed by *reversal*.
-     - F3 wick −0.30 [−0.50, −0.11] and ZA1.5 close −0.34 [−0.56, −0.12] ATR meet the registered rule; CME IS is ≈ 0.
+   - After a close break, a re-close through the level within 5 bars is 4.5-7.6 pp more frequent than an equal-size extension (**R10:** was "7.7"; 4.8-7.7 pp beyond the null mean). This is outside the pooled null. **R10:** OOS it is BTC-only.
+     - BTC: +8.2 to +12.0 pp, above its band.
+     - CME pool: −1.7 to −4.0 pp (F3 −2.9 [−8.2, +2.4]), inside its band. CME IS was +4.5 [−0.5, +9.8], also n.s.
+   - **R10 (post-hoc, leave-one-market-out).** Without BTC, 5 of 39 tests meet the registered rule on the CME pool.
+     - Two are post-break *reversal*: Q2 F3 wick −0.30 [−0.50, −0.11] and ZA1.5 close −0.34 [−0.56, −0.12] ATR. CME IS is ≈ 0 for both.
+     - Q6_HTF: the HTF structure state as a 20-bar call, −0.311 [−0.550, −0.065] ATR. Its IS has the same sign (−0.235); on repaired data IS is −0.227 [−0.412, −0.030] and OOS −0.283 [−0.506, −0.051].
+     - Q1_ZP3, and Q4a_NR7 (geometry).
      - The repaired data give the same result.
-     - It depends on the period (it matches the CME OOS reversion in C3) and was one of 234 post-hoc comparisons, so it is not a signal. It reinforces the zero weight.
+     - These are 5 of 234 post-hoc comparisons (39 tests × 6 left-out markets), and none survives a correction for that search. The Q2 reversal depends on the period (it matches the CME OOS reversion in C3). The CME contrarian HTF reading is a lead for a fresh pre-registration in Phase 6, not a signal. Both reinforce the zero weight.
 3. **Displacement (Q3). 1/7 passes: DB2.0, body ≥ 2·ATR14[1] with body/range ≥ 0.6.**
    - Follow-through is +0.47 ATR at 20 bars OOS [+0.19, +0.78] (IS +0.40), with a dose-response across k: +0.09 / +0.21 / +0.47 for k = 1.0 / 1.5 / 2.0.
    - **The effect is BTC's (C2).** BTC is +0.62 IS and OOS and positive in all 9 years. Without BTC it is +0.15 [−0.23, +0.55]. Against a finer size-matched baseline it is +0.21 [−0.27, +0.68].
@@ -197,6 +207,10 @@ Run: `e7run.py real` (8 datasets + 4 repaired), `e7run.py null 1h|id` (20 sign-f
    - The study's null replicates: the F3 state calls the first-touched side −0.8 pp vs drift [−2.1, +0.5], n 43,833 bars.
    - Direction: 0/4 mean tests pass (excess y20 from −0.03 to −0.09 ATR).
    - The state's 20-bar **hit rate is 2.1-3.7 pp BELOW the drift baseline**. That is outside the null for all four states. For F3 it is negative in 6/6 markets both OOS and IS.
+   - **R10.** Unlike Q1, this is not BTC-only.
+     - The CME pool alone (NQ, ES, YM, RTY, CL) is below its own sign-flip band for F3 (−3.9 pp [−6.9, −0.7]), F5 (−3.1), HTF (−5.2) and the engine swing bias (−3.7). ZA3 (−1.8) is inside.
+     - CME IS has the same sign: F3 −2.5 [−4.5, −0.5]. The repaired data give the same result (F3 OOS −3.9, IS −2.2 pp).
+     - Each single CME market is inside its own (wide) band; only the pools resolve it.
    - The structure state is not a directional probability. If anything it is a mild contrarian sign call, with no mean edge.
 7. **A11.3, swing CHoCH (the study's post-hoc 53.7% hint): not confirmed.**
    - 52.0% continuation vs 50.0% drift: +2.0 pp [−1.6, +5.3], n 834 OOS (IS +1.6 pp). NQ 15m shows +4.8 pp [+0.2, +9.3]; NQ 5m shows −0.3 pp.
@@ -465,6 +479,7 @@ Reading:
   - About 19-21% of consecutive fractal pivots repeat the same type (two highs in a row). ZigZag alternates by construction.
 - **Sessions.**
   - Fractal density is flat across ET sessions (NQ 5m F3: 18.3-19.4 per 100 bars), so Asia produces as many fractal pivots as New York.
+  - **R10:** on 1h it is only roughly flat. NQ_1h F3 is 18.3 / 18.1 / 21.5 / 15.7 per 100 bars, so NY is about 17% denser than Asia. The 15m "post" cell (27.5) covers 4 bars a day.
   - ATR-ZigZag density follows the session: NQ 1h ZA1.5 gives 7.9 in Asia vs 29.9 in NY. ATR14 is not time-of-day deseasonalised, so it carries New York's ranges into Asia.
 - **Stability.**
   - Fractal levels are taken out within 5-20 bars 1.3-2.6 pp less often than distance-matched random levels. In C1 every fractal D5/D10/D20 is outside its null band.
@@ -506,8 +521,9 @@ Reading:
   - The close rule also flips less (F3: 21.2% vs 34.9% opposite breaks within 10 bars).
   - Both false-break rates are at or slightly below their null values (C1). The difference is mechanical, not market information, but it still means fewer flips on the chart.
 - **Failure vs extension.**
-  - close false5 − ext5 is +4.5 to +7.7 pp for F2/F3/F5/ZA1.5, outside the null (null ≈ 0). By year (C4) it is BTC +0.02 to +0.16 in every year, and index futures +0.03 to +0.06 in 2023-24 and ≈ 0 in 2025-26.
+  - close false5 − ext5 is +4.5 to +7.6 pp (**R10:** was "+7.7"; F2 is +0.0758) for F2/F3/F5/ZA1.5, outside the null (null ≈ 0). By year (C4) it is BTC +0.02 to +0.16 in every year, and index futures +0.03 to +0.06 in 2023-24 and ≈ 0 in 2025-26.
   - This matches E4: BTC breakouts fail more often than they extend.
+  - **R10:** OOS this is BTC-only. The CME pool is −1.7 to −4.0 pp, inside its own null band; BTC is +8.2 to +12.0 pp (`out/r10c_secondary_by_pool.md`).
 
 ### B3. Q3 displacement
 
@@ -555,7 +571,7 @@ Reading:
 - **Edges.**
   - "Nearer edge first" is 6.5-9.4 pp below the static gambler's-ruin value. The sign-flip null shows the same deficit (C1: −8.1 / −5.9 pp), because the box extends during the detector's on-phase and so invalidates the static geometry. Relative to the null the difference is −1.3 / −0.5 pp: nothing.
 - **Direction.** With-trend break shares are below their null (above).
-- **Failure vs extension.** Breaks fail (re-close inside within 5 bars) 5.6-7.1 pp more often than they extend by the same distance, which is outside the null.
+- **Failure vs extension.** Breaks fail (re-close inside within 5 bars) 5.6-7.1 pp more often than they extend by the same distance, which is outside the null. **R10:** BTC only. BTC is +10.6 (BW) / +10.9 (NR7) pp, above its band; the CME pool is +1.1 / −4.0 pp, inside.
 - **Expansion.** Post-break realised range is at the null once the ATR level is matched.
 
 ### B5. Q5 premium / discount
@@ -819,14 +835,14 @@ Every event below is evaluated on confirmed bars only (`barstate.isconfirmed`). 
 | S5 | **Protected reference** | Latest confirmed swing (conf ≤ t−1) not yet broken. Consumed by a break, re-armed by the next confirmation | – | – | – | – |
 | S6 | **BOS / CHoCH (internal)** | **Close** beyond the protected reference. BOS if with the current state, CHoCH if against; the first break is unlabelled; a bar breaking both sides is skipped | p = 3 pivots, close rule | close of the break bar | 0/10 follow-through. Close = wick on follow-through. Close has 21-23 pp fewer false breaks and 36-59% fewer flips → **close rule** | **0**. Label plus invalidation geometry |
 | S7 | **Sweep / wick-only break** | H_t > ref and C_t ≤ ref (mirror for lows) | – | bar close | ex20 n.s. (−0.04 to +0.15 ATR) | 0 here. Liquidity event for the DOL lifecycle (E6) |
-| S8 | **Failed breakout / breakdown** | Close-rule break at t, then a close back through the same level at t+1..t+5 | F = 5 bars | the re-close bar | Base rate 49-58% of close breaks (the modal outcome). Fails more often than it extends: +4.5 to +7.6 pp raw, +4.8 to +7.7 pp vs the null mean (R10 fix), mostly BTC | 0. Label; an asset note for BTC only |
+| S8 | **Failed breakout / breakdown** | Close-rule break at t, then a close back through the same level at t+1..t+5 | F = 5 bars | the re-close bar | Base rate 49-58% of close breaks (the modal outcome). Fails more often than it extends: +4.5 to +7.6 pp raw, +4.8 to +7.7 pp vs the null mean (R10 fix). **R10:** BTC only OOS (CME pool −1.7 to −4.0 pp, inside null) | 0. Label; an asset note for BTC only |
 | S9 | **Swing (external) structure** | Engine `f_structure` port: bias flips by a BOS with bias or a close through the protected extreme (protL = lowest low since the latest swing-high pivot bar; protH mirrors) | p = 3 (engine `biasLen`) | break-bar close | Swing CHoCH +2.0 pp [−1.6, +5.3] (study hint not confirmed). Swing BOS −2.6 pp | 0. Label. The leg ends feed S13 |
 | S10 | **MSS (ICT)** | A raid of a prior swing, then a close through the swing formed before the run, within 8 bars | 8 bars | close | study B1: 49.4% (n 4,032) | 0. Reason code |
-| S11 | **Structure state / trend label** (internal, swing, HTF) | Direction of the last S6 break; S9 bias; HTF = the same on completed HTF bars (`request.security(..., expr[1], lookahead_on)`) | – | bar close; HTF on its completed bar | Direction 0/4. **Hit rate 2.1-3.7 pp below drift** (outside null) | **0**. Must be labelled "structure", never shown as or mapped to P(up) |
+| S11 | **Structure state / trend label** (internal, swing, HTF) | Direction of the last S6 break; S9 bias; HTF = the same on completed HTF bars (`request.security(..., expr[1], lookahead_on)`) | – | bar close; HTF on its completed bar | Direction 0/4. **Hit rate 2.1-3.7 pp below drift** (outside null; **R10:** also on CME alone, IS and OOS) | **0**. Must be labelled "structure", never shown as or mapped to P(up) |
 | S12 | **Displacement** | body ≥ k·ATR14[1] and body/range ≥ 0.6 (engine two-candle variant allowed for FVG quality) | k = 1.2 (DENG, descriptive); "strong" k = 2.0 | bar close | DENG +0.13 (fail). k = 2.0 +0.47 ATR at 20 bars (PASS) but BTC-only (BTC +0.62 every year; index +0.15 n.s.) and largely bar size | 0 for index futures / CME. Crypto: optional continuation term ≈ +0.5 ATR at 20 bars after a k = 2.0 bar, **provisional** until Phase 6 re-tests it on new BTC data and other crypto. **R10:** the effect belongs to the 1-bar return, not to displacement quality (size-matched BTC +0.11 [−0.24, +0.51]). Any such term must be keyed on the signed 1-bar return in ATR, not on the displacement label |
 | S13 | **Dealing range, premium / discount, equilibrium** | ICT range of the current leg from S6/S9: bull [protL, legH], bear [legL, protH]. pos = (C − L)/(H − L). Discount < 0.5 < premium. Equilibrium = 0.5 | ranges: ICT leg (default); last-pivot (p = 5) as an alternative | every bar close | 0/5 OOS. Sign changes with the period (CME OOS reversion, BTC ≈ 0, IS momentum). Price is inside the ICT range on 99% of bars vs 69% for the last-pivot range | 0 for direction. Display; the geometric "weak extreme first" probability (study ICTS-4, calibrated geometry) may be shown |
 | S14 | IPDA 20-session range | max H / min L over 20 × bars-per-session | 20 sessions | bar close | 0 (+0.17 n.s.) | 0. Naming of targets only |
-| S15 | **Compression / range formation** | Regime: E4 ATR-percentile Hys-B (not BBW). Range box (display): start on an NR7 bar (H−L ≤ min of the previous 6); box = [min L, max H] of the last 10 bars; extends with non-breaking bars while within 7 bars of the latest NR7, then freezes; break = close beyond; expires after 100 bars | NR7, 10-bar box, 7-bar hysteresis, 100-bar life | detector bar close; break-bar close | 0.92 boxes per day (1h), median 11 bars to break, P(up) 0.58. With-trend breaks = geometry (−4.7 pp vs null). Follow-through n.s. Expansion = ATR artefact. Fails > extends +5.6 pp | 0. Box edges are DOL levels. No breakout-direction, expansion or failed-break bonus |
+| S15 | **Compression / range formation** | Regime: E4 ATR-percentile Hys-B (not BBW). Range box (display): start on an NR7 bar (H−L ≤ min of the previous 6); box = [min L, max H] of the last 10 bars; extends with non-breaking bars while within 7 bars of the latest NR7, then freezes; break = close beyond; expires after 100 bars | NR7, 10-bar box, 7-bar hysteresis, 100-bar life | detector bar close; break-bar close | 0.92 boxes per day (1h), median 11 bars to break, P(up) 0.58. With-trend breaks = geometry (−4.7 pp vs null). Follow-through n.s. Expansion = ATR artefact. Fails > extends +5.6 pp (**R10:** BTC only) | 0. Box edges are DOL levels. No breakout-direction, expansion or failed-break bonus |
 | S16 | Expansion | E4 EXPANDED regime (ATR percentile ≥ 85, exit < 65) | – | bar close | E4 | regime input only (E4) |
 | S17 | Trend continuation / exhaustion / transitions | Continuation = S6 BOS with state. Exhaustion = S8 failed break or S9 swing CHoCH. Transition = an S11 state flip | – | as their parts | all n.s. | 0. Labels |
 
@@ -871,3 +887,131 @@ The full run takes about 15 minutes on 3 cores.
 **Pre-registration hashes:**
 - `out/prereg_frozen.md`: SHA-256 06cdcf26…cc63, stamped 2026-11-27T09:56:07Z.
 - `out/prereg_addendum.md`: SHA-256 91cc182f…b407, stamped 2026-11-29T07:34:28Z.
+
+---
+
+## Red-team verification (R10)
+
+Verifier: R10 red team. Passes on 2026-11-30, 2026-12-01 and 2026-12-03; the third pass completed the verification and wrote this section. Scripts are `r10_*.py`, `r10b_*.py` and `r10c_*.py` beside the E7 code; outputs are `out/r10*`.
+
+**Verdict: CONFIRMED WITH CORRECTIONS.**
+- The 6/39 registered passes and every registered null reproduce exactly.
+- No lookahead, leakage, timezone error or undisclosed variant was found.
+- Several readings were too broad and are narrowed: they hold on BTC 1h only.
+- One reading is strengthened.
+- The recommendation in section E (structure = geometry and labels, zero directional weight) stands, and the corrections reinforce it.
+
+### R1. What was reproduced
+1. **Independent reimplementation** (`r10_independent.py`).
+   - It shares only the raw loader `e2data.py` with E7. ATR, split and purge, guard window, leftmost-wins fractals, the close-rule state machine, NR7 boxes, P/D ranges, first-touch labels and the circular day-block bootstrap were rewritten from the text of section A.
+   - The Q1 baseline is computed exactly (the empirical excursion survival over all eligible bars), not with 20 random bars.
+   - It was re-executed on 2026-12-03 into a scratch directory, and the output is identical to the stored `out/r10_independent.json`.
+
+   | statistic (pooled 1h OOS) | E7 report | R10 independent |
+   |---|---|---|
+   | Q1_F3 D10 (n 9,038) | −0.023 [−0.032, −0.014] | −0.0230 [−0.0318, −0.0145]; S10 0.4805 vs B10 0.5036 |
+   | Q1_F3 IS (n 13,743) | −0.022 [−0.030, −0.016] | −0.0233 [−0.0304, −0.0163] |
+   | Q2_F3_close ex20 (n 3,161) | −0.050 [−0.189, +0.094] | −0.0505 [−0.1835, +0.0871] |
+   | Q3_DB2.0 ex20 (n 1,043) | +0.473 [+0.187, +0.782] | +0.4733 [+0.2066, +0.7647]; BTC +0.6216, without BTC +0.1542 |
+   | Q4a_NR7 (n 1,671) | +0.131 [+0.108, +0.155] | +0.1314 [+0.1075, +0.1558] |
+   | Q5_PD_F3 slope (n 31,117) | −0.351 [−0.740, +0.020] | −0.3507 [−0.7072, +0.0163] |
+   | Q6_F3 ex20 / hit20 − drift (n 45,480) | −0.085 / −3.7 pp | −0.0853 / −3.67 pp [−5.09, −2.19] |
+   | Q6R_F3 (n 43,833) | −0.008 [−0.021, +0.005] | −0.0078 [−0.0213, +0.0065] |
+
+   Every n matches exactly. Q1 differs in the third decimal because R10 uses the exact baseline instead of 20 random bars per pivot. The other estimates match to 3-4 decimals, and the CIs differ only through the bootstrap seed.
+2. **No-lookahead prefix test** (`test_e7.py`, A11.4).
+   - It was re-run on 2026-11-30, 2026-12-01 and 2026-12-03: 0 mismatches at 18 cut points (ES_1h, NQ_1h, BTC_1h), and the toy tests pass.
+   - R10 extended it to the NR7 range detector that E7 recommends (S15), including the box edges at start and break.
+3. **Tables.** All 159 rows of `out/tables.md` and `out/verdict_table.md` appear verbatim in sections B0.1-B7.
+4. **Pre-registration.**
+   - `prereg_frozen.md` and `prereg_addendum.md` match their stored SHA-256.
+   - The addendum (07:34:28Z) predates the first outcome frame (`frames_v1_NQ_1h.pkl`, 07:38:55Z).
+   - Section A of this report equals the frozen file apart from whitespace.
+
+### R2. Lookahead, leakage and data audit (code read of `e7lib.py` and `e7run.py`)
+- **Pivots.**
+  - Fractal pivots are confirmed at i+p, and the state machine reads only pivots with conf ≤ t−1.
+  - The engine swing port reads conf ≤ t. That is legitimate: the pivot is known at t's close, and a just-confirmed fractal high cannot be closed through on its confirmation bar.
+  - ZigZag confirms at the threshold bar with ATR_t, and a new-extreme bar cannot confirm.
+  - Q1 outcomes use bars cf+1..cf+N.
+- **HTF state.** It maps from completed 4-bar blocks only: `kk = (t+1)//4 − 1`.
+- **Ranges and percentiles.** The range break compares C_t with the box as of t−1. `percentrank` excludes the current bar. NR7 uses the previous 6 ranges.
+- **Displacement.** It uses ATR[t−1]. The matched-baseline deciles are fitted on IS.
+- **Normalisation.** Nothing is normalised over the full sample.
+  - The ZP percentage and the r1 deciles come from IS.
+  - The drift baseline uses the mean of the same split, a disclosed control (A2), not a feature.
+  - `bars_per_sess` (full-sample count) only sets the PD_N20 window length, a constant (about 23-24 bars per session on 1h).
+- **Splits.** Chronological 60/40. IS events whose 60-bar window reaches OOS are purged. Every event window containing a guard bar is dropped.
+- **Timezones and DST.**
+  - The CME 1h files are UTC, converted to America/New_York. NQ 1-minute is ET-stamped (close-label shifted to open).
+  - NQ_1h and ES_1h have no bars in the 17:00 ET maintenance hour, in both summer and winter (checked 2023-07-12, 2023-12-13, 2024-03-13, 2024-11-06).
+  - CME session = ET date of (open + 6 h). BTC = UTC.
+- **Rolls and data defects.**
+  - The 4 CME roll bars are guarded.
+  - The repaired-data rerun (Panama plus guard v2) changes no verdict, and R10's leave-one-out tables on the repaired data agree.
+  - GC exclusion is confirmed: 747 hourly jumps > 1.5%, of which 289 jump and come back.
+- **Dependence.** The CIs are circular day-block bootstraps that cluster across symbols by calendar date, not i.i.d.
+  - The Wilson CIs in B2 use the bootstrap design effect.
+  - Block-length sensitivity (`r10b_blocklen.md`, L = 4/10/20/40 days): no PASS changes. The largest Holm p of a pass is DB2.0 at 0.019 (L = 40). The Q6 hit-rate and Q2 failure-minus-extension CIs barely move.
+- **Variants.** Every frame `e7run.analyze` builds is reported. There is no hidden variant. R10's own post-hoc comparisons are counted in R4.
+
+### R3. Corrections and narrowed readings
+1. **Q1 fractal levels hold more than geometry: established on BTC 1h only** (`r10_lomo.md`, `r10_q1_controls.md`, `r10_q1_ties.md`).
+   - BTC is 71% of OOS pivots.
+   - Each CME market's null mean is itself negative (−0.4 to −5.1 pp). All 24 market × method cells lie below their null mean, but only BTC is outside its own band (F2, F3, ZP1.5).
+   - The CME-only pool fails the registered rule for F2/F3/F5/ZP1.5. F3: −2.2 pp, null −1.2 [−3.0, +0.1].
+   - The CME D5/D20 secondary statistics are all inside the CME null (`r10c_secondary_by_pool.md`).
+   - Pooled, the effect survives an hour-of-day-matched baseline (F3 −1.9 pp vs null −0.3 [−1.0, +0.5]) and an ATR-percentile-matched baseline (−2.3 vs −0.6).
+   - It also survives tick ties: 1h tie shares are 0.05-0.19%; D_mid is −1.96 to −2.47 pp.
+   - On NQ 5m, F3 falls inside a tick-rounded null (D_ge −0.31 [−0.92, +0.35]); F5 survives (−1.49 [−2.26, −0.71] vs [−1.20, +0.12]).
+2. **Q3 DB2.0 is 1-bar-return momentum** (`r10_db2_sizematch.md`).
+   - The C2 bin match kept only 218 of 1,043 OOS events. Matching every event to its 50 nearest non-event bars by signed 1-bar return gives:
+     - all events +0.17 [−0.11, +0.47] ATR;
+     - BTC +0.11 [−0.24, +0.51];
+     - without BTC +0.31 [−0.08, +0.70].
+   - The body/range "displacement" quality adds nothing measurable. Any crypto continuation term must be keyed on the 1-bar return, not on the label.
+3. **"Breaks fail more often than they extend" is BTC-only OOS** (new, `r10c_secondary_by_pool.md`).
+   - Q2 close rule, false5 − ext5:
+     - CME pool −1.7 (F2), −2.9 (F3), −4.0 (F5) and −3.2 (ZA1.5) pp, all inside the CME null;
+     - BTC +12.0, +11.8, +8.2 and +10.7 pp, all above its band.
+     - CME F3 IS is +4.5 [−0.5, +9.8], n.s.
+   - Q4: BTC +10.6 (BW) / +10.9 (NR7) pp, above; CME +1.1 / −4.0 pp, inside.
+   - The report said "mostly BTC"; that is corrected in B0, B2, B4 and E (S8, S15).
+4. **Q6 below-drift hit rate: strengthened** (new). Unlike Q1, it holds on the CME pool alone.
+   - The CME pool is below its own band for F3 −3.9 pp [−6.9, −0.7], F5 −3.1, HTF −5.2 and the engine swing bias −3.7.
+   - The same sign holds IS (F3 −2.5 [−4.5, −0.5]) and on the repaired data (F3 OOS −3.9, IS −2.2).
+   - BTC is below its band too. It cannot be a tie bias: bars with R20 = 0 are 0.00-0.29%.
+   - The state is a mildly contrarian *sign* call with no stable mean edge. That confirms the S11 rule: it must never be shown as or mapped to P(up).
+5. **Leave-one-market-out** (`r10_lomo.md`, 234 post-hoc comparisons).
+   - Without BTC, 5 tests meet the registered rule on CME: Q2 F3 wick and ZA1.5 close (post-break reversal; IS ≈ 0), Q6_HTF, Q1_ZP3, and Q4a_NR7 (geometry).
+   - Q6_HTF has the same sign IS: −0.235 ATR, and on repaired data IS −0.227 [−0.412, −0.030], OOS −0.283 [−0.506, −0.051]. It is a lead for a fresh Phase 6 pre-registration (CME HTF structure state as a contrarian 20-bar call), not a signal: about 1 in 234.
+   - Without NQ, ES, YM, RTY or CL, the 6 registered passes keep (F5 drops without ES).
+6. **Intraday reading line.**
+   - The original "Q1 F3 clears its band on 5m only / none on both timeframes" was wrong: 21 of 78 intraday OOS estimates lie outside their bands, and Q1_F3 does on both timeframes.
+   - A 20-copy interpolated 2.5-97.5% band is missed by an exchangeable draw 12.75% of the time (simulated), so about 10 of 78 would be outside by chance.
+7. **Numbers.**
+   - Close-break false5 − ext5 is +4.5 to +7.6 pp, not "+7.7" (fixed in B0 and B2); it is +4.8 to +7.7 pp beyond the null mean.
+   - The 1h fractal session density is only roughly flat; a note is added in B1.
+
+### R4. Remaining limitations found by R10 (not fixable in this experiment)
+- **The coarse null.** Criterion 4 of the pass rule uses a 20-copy band with a ~13% two-sided miss rate, not 5%. On its own it is weak. Here it is always combined with criteria 1-3.
+- **Secondary cells outside their null.** In the 1h by-pool breakdown 13 of 69 CME cells are outside, against about 9 expected by chance, and 41 of 69 BTC cells. Most E7 "structure effects" are therefore a BTC 2016-2025 phenomenon; the CME cluster is the Q6 hit-rate deficit.
+- **The CME OOS window.** It is about 5 months for ES/YM/RTY (2025-11 → 2026-04). Every CME-specific statement above has low power.
+- **R10 post-hoc comparisons.** About 640 in total:
+  - leave-one-out 234; Q1 baseline controls 6; 1h ties 80;
+  - DB2.0 matching 12; block lengths 108 (CIs of 27 statistics at 4 lengths); intraday ties 4; by-pool 138; Q6 per market 60.
+  - None creates a new claim. They only narrow or confirm E7's readings.
+
+### R5. Reproduction (R10)
+From `apex/validation/python/experiments/E7_structure_rules/`, with `$SP/venv_E7_structure_rules`:
+- `python test_e7.py`;
+- `python r10_independent.py` (about 1 min);
+- `python r10_q1_controls.py`;
+- `python r10_q1_ties.py`;
+- `python r10_db2_sizematch.py`;
+- `python r10_lomo.py`;
+- `python r10_q6hit.py`;
+- `python r10b_blocklen_intraday.py`;
+- `python r10c_secondary_by_pool.py` (needs `out/frames_v1_*.pkl` and `out/null_sec_1h.pkl` from `e7run.py` / `e7checks.py`).
+
+`E7_OUT=<dir>` redirects outputs for an isolated rerun.

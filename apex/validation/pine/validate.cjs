@@ -47,13 +47,18 @@ const SEV = ['ERR', 'WARN', 'INFO', 'HINT'];
 // ------------------------------------------------------------------------------------------------
 // Source preprocessing: blank comments and string contents (keep line/column positions).
 // ------------------------------------------------------------------------------------------------
-function blank(src) {
+// keepStrings = true blanks comments only (used by checks that must read string literals, e.g. a "W" timeframe).
+function blank(src, { keepStrings = false } = {}) {
   const out = [];
   for (const line of src.split('\n')) {
     let s = '', inStr = null;
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
-      if (inStr) { if (ch === '\\') { s += '  '; i++; continue; } if (ch === inStr) { inStr = null; s += ch; } else s += ' '; continue; }
+      if (inStr) {
+        if (ch === '\\') { s += keepStrings ? line.slice(i, i + 2) : '  '; i++; continue; }
+        if (ch === inStr) { inStr = null; s += ch; } else s += keepStrings ? ch : ' ';
+        continue;
+      }
       if (ch === '"' || ch === "'") { inStr = ch; s += ch; continue; }
       if (ch === '/' && line[i + 1] === '/') { s += ' '.repeat(line.length - i); break; }
       s += ch;
@@ -68,7 +73,19 @@ const TYPE_PREFIX = `(?:(?:var|varip|const|simple|series)\\s+)*(?:(?:int|float|b
 const DECL_RE = new RegExp(`^\\s*${TYPE_PREFIX}(${IDENT})\\s*=(?!=)`);
 const TUPLE_DECL_RE = /^\s*\[([^\]]+)\]\s*=(?!=)/;
 const REASSIGN_RE = new RegExp(`(?:^|[^.\\w])(${IDENT})\\s*(:=|\\+=|-=|\\*=|/=|%=)`, 'g');
-const FUNC_HDR_RE = new RegExp(`^(?:export\\s+)?(?:method\\s+)?(${IDENT})\\s*\\(([^)]*)\\)\\s*=>\\s*(.*)$`);
+const FUNC_START_RE = new RegExp(`^(?:export\\s+)?(?:method\\s+)?(${IDENT})\\s*\\(`);
+// Function header `name(params) => body` at column 0. The parameter list is matched with balanced parentheses, so
+// default values that contain calls (`f(len = math.max(1, 2)) =>`) are recognised (R10: a [^)]* regex missed them).
+// Returns [line, name, params, bodyOnSameLine] or null.
+function funcHeader(l) {
+  const m = FUNC_START_RE.exec(l);
+  if (!m) return null;
+  let depth = 1, k = m[0].length;
+  while (k < l.length && depth > 0) { if (l[k] === '(') depth++; else if (l[k] === ')') depth--; k++; }
+  if (depth !== 0) return null;
+  const rest = /^\s*=>\s*(.*)$/.exec(l.slice(k));
+  return rest ? [l, m[1], l.slice(m[0].length, k - 1), rest[1]] : null;
+}
 
 function suppressed(rawLine, id) {
   const m = /\/\/\s*apex-ignore(?::\s*([A-Z0-9, ]+))?/.exec(rawLine || '');
@@ -89,7 +106,7 @@ function lintGlobalReassign(lines, raw) {
     const l = lines[i];
     if (!l.trim()) continue;
     if (indentOf(l) === 0) {
-      const fh = FUNC_HDR_RE.exec(l);
+      const fh = funcHeader(l);
       inFunc = !!fh && fh[3].trim() === '';
       if (fh) continue;
       if (/^(type|enum|import|indicator|strategy|library)\b/.test(l)) continue;
@@ -99,9 +116,9 @@ function lintGlobalReassign(lines, raw) {
   }
   // pass 2: function bodies
   for (let i = 0; i < lines.length; i++) {
-    const fh = indentOf(lines[i]) === 0 ? FUNC_HDR_RE.exec(lines[i]) : null;
+    const fh = indentOf(lines[i]) === 0 ? funcHeader(lines[i]) : null;
     if (!fh || fh[3].trim() !== '') continue;
-    const locals = new Set(fh[2].split(',').map(p => p.split('=')[0].trim().split(/\s+/).pop()).filter(Boolean));
+    const locals = new Set(splitArgs(fh[2]).map(p => p.split('=')[0].trim().split(/\s+/).pop()).filter(Boolean));
     locals.add('this');
     for (let j = i + 1; j < lines.length; j++) {
       const l = lines[j];
@@ -124,8 +141,12 @@ function lintGlobalReassign(lines, raw) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Logical lines (join continuation lines: a line is continued while parentheses/brackets are open)
+// Logical lines (join continuation lines: a line is continued while parentheses/brackets are open, or when the next
+// line is wrapped Pine-style, i.e. indented by a width that is not a multiple of four [doc: writing_scripts/
+// style_guide.md:206-214]. R10 added the second rule: `c = a and⏎     ta.crossover(x, y)` was missed by APX2.)
 // ------------------------------------------------------------------------------------------------
+const indentWidth = (l) => { const m = /^[ \t]*/.exec(l)[0]; return m.replace(/\t/g, '    ').length; };
+const isWrapped = (l) => l !== undefined && l.trim() !== '' && indentWidth(l) % 4 !== 0;
 function logicalLines(lines) {
   const out = [];
   let buf = null, start = 0, depth = 0;
@@ -133,7 +154,7 @@ function logicalLines(lines) {
     const l = lines[i];
     if (buf === null) { buf = l; start = i; } else buf += ' ' + l.trim();
     for (const ch of l) { if (ch === '(' || ch === '[') depth++; else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1); }
-    if (depth === 0) { out.push({ text: buf, line: start }); buf = null; }
+    if (depth === 0 && !isWrapped(lines[i + 1])) { out.push({ text: buf, line: start }); buf = null; }
   }
   if (buf !== null) out.push({ text: buf, line: start });
   return out;
@@ -208,7 +229,7 @@ function lintLookahead(lines, raw, userFuncs) {
 function collectUserFuncs(lines) {
   const fns = new Map();
   for (let i = 0; i < lines.length; i++) {
-    const fh = indentOf(lines[i]) === 0 ? FUNC_HDR_RE.exec(lines[i]) : null;
+    const fh = indentOf(lines[i]) === 0 ? funcHeader(lines[i]) : null;
     if (!fh) continue;
     let body = fh[3];
     for (let j = i + 1; j < lines.length && (lines[j].trim() === '' || indentOf(lines[j]) > 0); j++) body += '\n' + lines[j];
@@ -247,14 +268,17 @@ const PINETS_PARITY = [
   [/\bsession\.(ismarket|ispremarket|ispostmarket)\b/, 'session.ismarket/ispremarket/ispostmarket: PineTS 0.13.1 returns constants (true/false/false)'],
   [/\btime_tradingday\b/, 'time_tradingday: PineTS 0.13.1 returns the calendar date, not the date the session ends (probe P5)'],
   [/\bbarstate\.(isrealtime|ishistory)\b/, 'barstate.isrealtime/ishistory: PineTS 0.13.1 marks the last bar of a closed historical dataset realtime (probe P6)'],
-  [/\brequest\.security\s*\([^)]*"(W|M|\d+[DWM])"/, 'weekly/monthly request.security: use run_pinets.mjs --agg session (PineTS grid aggregation misplaces the Sunday-evening futures session; probe P2)'],
+  // matched against source with string literals kept (third element true): the timeframe is a string literal, which
+  // the default blanking erases. Before R10 this entry ran on blanked text and could never fire. A timeframe passed
+  // through a variable or input (input.timeframe("W")) is still not detected.
+  [/\brequest\.security\s*\([^)]*["'](W|M|\d+[DWM])["']/, 'weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the Sunday-evening futures session; probe P2)', true],
   [/\bstrategy\./, 'strategy.* fills: PineTS fill rules differ from TradingView (limit orders need a trade-through; legacy MNQ ORB harness)'],
 ];
-function inventory(lines, raw, table, id) {
+function inventory(lines, raw, table, id, linesWithStrings = lines) {
   const out = [];
-  for (const [re, label] of table) {
+  for (const [re, label, withStrings] of table) {
     const hits = [];
-    lines.forEach((l, i) => { if (re.test(l) && !suppressed(raw[i], id)) hits.push(i + 1); });
+    (withStrings ? linesWithStrings : lines).forEach((l, i) => { if (re.test(l) && !suppressed(raw[i], id)) hits.push(i + 1); });
     if (hits.length) out.push({ id, severity: 2, line: hits[0], column: 1, message: `${label}; lines ${hits.slice(0, 12).join(', ')}${hits.length > 12 ? ` (+${hits.length - 12} more)` : ''}` });
   }
   return out;
@@ -263,6 +287,7 @@ function inventory(lines, raw, table, id) {
 function runLints(src) {
   const raw = src.split('\n');
   const lines = blank(src);
+  const linesWithStrings = blank(src, { keepStrings: true });
   const fns = collectUserFuncs(lines);
   return [
     ...lintGlobalReassign(lines, raw),
@@ -270,7 +295,7 @@ function runLints(src) {
     ...lintLookahead(lines, raw, fns),
     ...lintNegOffset(lines, raw),
     ...inventory(lines, raw, OFFLINE_UNTESTABLE, 'APX4'),
-    ...inventory(lines, raw, PINETS_PARITY, 'APX5'),
+    ...inventory(lines, raw, PINETS_PARITY, 'APX5', linesWithStrings),
   ].sort((a, b) => a.line - b.line);
 }
 

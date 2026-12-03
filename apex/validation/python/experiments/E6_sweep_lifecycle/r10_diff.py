@@ -1,12 +1,16 @@
-# R10 red-team (E6): compare the outputs before (out/pre_r10/) and after (out/) the R10 code fixes.
+# R10 red-team (E6): compare the outputs before (out/<old>/) and after (out/) R10 code fixes.
+# Usage: python r10_diff.py [old_dir = pre_r10] [out_name = diff.txt]
+#   pre_r10  -> diff.txt     : before the 2026-11-30 fixes (as-of O, UNC CIs) vs now (cumulative, incl. later fixes)
+#   pre_r10c -> diff_dst.txt : before the 2026-12-03 fix (BTC DST duplicate hour) vs now
 # Walks every numeric leaf of res_<tf>.json / unc_<tf>.json / explore_*.json / expiry_*.json and reports the largest
 # absolute differences, and counts events whose race code or geometry g changed (opposite level priced as of td).
 # Output: out/r10/diff.txt
-import json, os
+import json, os, sys
 import numpy as np, pandas as pd
 
 OUT = "/home/user/m/apex/validation/python/experiments/E6_sweep_lifecycle/out/"
-OLD = OUT + "pre_r10/"
+OLD = OUT + (sys.argv[1] if len(sys.argv) > 1 else "pre_r10") + "/"
+OUTNAME = sys.argv[2] if len(sys.argv) > 2 else "diff.txt"
 lines = []
 P_ = lambda *a: (lines.append(" ".join(str(x) for x in a)), print(" ".join(str(x) for x in a), flush=True))
 
@@ -41,7 +45,9 @@ for fn in sorted(f for f in os.listdir(OLD) if f.endswith(".json")):
 for tf in ("1h", "15m", "5m"):
     for kind in ("E", "P"):
         o = pd.read_pickle(OLD + f"{kind}_{tf}.pkl"); n = pd.read_pickle(OUT + f"{kind}_{tf}.pkl")
-        assert len(o) == len(n)
+        if len(o) != len(n):
+            P_(f"{kind}_{tf}: rows {len(o)} -> {len(n)} (row-wise comparison skipped)")
+            continue
         msg = []
         for col in ("ALL", "C1", "C2", "C3"):
             for X in (0.5, 1.0, 2.0):
@@ -50,4 +56,4 @@ for tf in ("1h", "15m", "5m"):
                 dg = np.abs(o[gg].values - n[gg].values); dg = dg[np.isfinite(dg)]
                 msg.append(f"{col}/X{X}: code {dc}, g {int((dg > 1e-12).sum())} (max {dg.max() if len(dg) else 0:.3f})")
         P_(f"{kind}_{tf} ({len(n)} rows): " + "; ".join(msg))
-open(OUT + "r10/diff.txt", "w").write("\n".join(lines) + "\n")
+open(OUT + "r10/" + OUTNAME, "w").write("\n".join(lines) + "\n")

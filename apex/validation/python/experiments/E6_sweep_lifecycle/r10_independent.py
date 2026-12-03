@@ -37,9 +37,11 @@ def load(sym, tf):
         d = (d.set_index("t")[["open", "high", "low", "close"]]
              .resample(rule, label="left", closed="left")
              .agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna().reset_index())
-    d = d.sort_values("t").drop_duplicates("t").reset_index(drop=True)
+    # R10 (2026-12-03): order / de-duplicate BTC on UTC; its naive-ET fall-back hour is duplicated (see e6lib._finish)
+    key = "tu" if sym == "BTC" else "t"
+    d = d.sort_values(key, kind="stable").drop_duplicates(key).reset_index(drop=True)
     gap_h = 3.0 if sym == "BTC" else 80.0
-    d["seg"] = (d.t.diff().dt.total_seconds().fillna(0) > gap_h * 3600).cumsum()
+    d["seg"] = (d[key].diff().dt.total_seconds().fillna(0) > gap_h * 3600).cumsum()
     if sym == "BTC":
         base = d["tu"]
     else:

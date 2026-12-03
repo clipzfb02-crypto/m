@@ -17,7 +17,12 @@ Where atlas 01 already established a mechanism, this document cites it and adds 
 - **[K4-Tn]**: a test run for this document. Code: `apex/validation/python/kb/K4_asset_classes/` (`tN_*.py`), outputs
   in its `out/` folder, summary in `out/RESULTS.md`. Predictions were pre-registered in `PREREG.md`
   (SHA-256 `093d58d3a6b19f1b11388cf50832bf4ddd21c4e4eac991c0f4ed61529f495ffd`, written 14:56 UTC 2026-11-30 before
-  any result). Every deviation is listed in RESULTS.md.
+  any result). Every deviation is listed in RESULTS.md. Tests T11-T18 (`PREREG2.md`, SHA-256 `3b083845…a11245`) and
+  T19-T22 (`PREREG3.md`, SHA-256 `21e5d904…ff71cd`) were added for docs 24-27; the ones that touch futures are cited
+  here as well.
+- **Revision 2026-12-03 (resume pass):** the §8 weekend-gap maximum and the §13 risk table were corrected after K4-T12
+  showed that the 17.7-ATR "weekend gap" was a 239-hour vendor data hole; T11 (energy report clock), T12 (micro vs
+  parent), T16 (MBT basis) and T21 (implied-volatility context of the test window) were added to §0, §8 and §10.
 - **[atlas NN]**, **[E-n]** (`apex/research/experiments/`), **[study: x]** (`brief/study/x.final.md`): earlier verified
   project work, cited as such.
 - **[docs]**: the local Pine v6 reference mirror (`docsrc/jabez4jc_pinescriptv6/reference/*.md`), opened in this session.
@@ -38,7 +43,9 @@ Where atlas 01 already established a mechanism, this document cites it and adds 
 - NQL: NQ 1-minute back-adjusted, 2022-12-26 → 2025-12-11 (1,048,575 bars).
 - SPX daily 1999-2026 (for the ES basis).
 - **Window caveat:** 2026-01-20 → 2026-04-15 was unusually volatile for energy and metals (CL annualised 86%, SI 98%,
-  PL 83% **[K4-T1b]**; one cross-asset shock on 2026-03-23 07:05 New York, §8). Every level number below is
+  PL 83% **[K4-T1b]**; one cross-asset shock on 2026-03-23 07:05 New York, §8). Confirmed independently by the published
+  implied-volatility indices: the window medians of OVX (crude) and GVZ (gold) sat at the 98.4th and 99.3rd percentile
+  of their 2009-2025 history, VIX at the 66.7th **[K4-T21]**. Every level number below is
   window-specific; the **ratios, laws and rankings** are the transferable content.
 
 ---
@@ -58,6 +65,8 @@ Where atlas 01 already established a mechanism, this document cites it and adds 
 | 9 | Is a mean-of-squares intraday volatility clock stable over 2-3 months? | **No.** Split-half r ≥ 0.80 for only 5/34 roots: one 5-minute shock (2026-03-23 07:05 NY, CL −13.1%) dominates. A median-based clock is stable for index futures (r 0.96-0.98) but not for coarse-grid rates. Class templates still differ (within-class r 0.87 vs between-class 0.60). | [K4-T3] P3.1 FAIL, P3.2 PASS; [K4-T3b] post-hoc |
 | 10 | Is futures volume informative about activity? | Yes. Deseasonalised log volume vs log range, Spearman ρ ≥ 0.5 for 28/31 liquid roots (median 0.587; index 0.74, metals 0.73, energy 0.67, rates 0.56, FX 0.51). | [K4-T7] P7.1 PASS |
 | 11 | Do limit or halt fingerprints show in the 1m data on crash days? | On the four NQ days in 2022-25 with ≥ 5% moves from the prior 15:59 NY close (2025-04-03/04/09/10), there were **no** 2-10 minute data holes and no flat-bar runs. Max overnight drop 6.70%, below the 7% overnight limit (limit rule: search-summary; reference price approximate). | [K4-T6] descriptive |
+| 12 | Was the test window normal? | Not for energy and metals: the window medians of the published implied-volatility indices were at the **98.4th (OVX, crude) and 99.3rd (GVZ, gold) percentile** of 2009-2025; VIX was at the 66.7th. Level numbers for CL, GC, SI, PL are crisis levels; equity-index levels are ordinary. | [K4-T21] P21.1-3 PASS |
+| 13 | Does a scheduled report show in the clock? | Report-slot 5m bars are large (CL 10:30 NY 1.74× the median daytime bar, NG 2.82×), but the weekday contrast (report day vs other days) was **not** significant with 9-13 report days per root. | [K4-T11] P11.1-4 FAIL (low power) |
 
 **Decisions for APEX** (§11 for the full table): INCLUDE-CORE the unit system (ticks + ATR + granularity regime),
 ATR-multiple thresholds (never points or %), the measured timeframe exponent instead of √time constants, the roll
@@ -531,7 +540,11 @@ Clock `c_s = E[r²|slot s] / Σ_s E[r²|slot s]` over 48 half-hour New-York slot
 | Livestock | 0.020 / 0.051 / 458 | **0.363** / 1.51 / 25% / 24 | **0.254** / 90 |
 | Crypto futures (MBT, MET) | 0.031 / 0.160 / 1,074 | 2.459 / 5.53 / 75% / 8 | — |
 
-P4.1 PASS in 5/5 evaluable classes. The worst single weekend gap was **17.7 ATR1h (energy)**; the worst halt gap 5.4.
+P4.1 PASS in 5/5 evaluable classes. The largest "weekend" event in the table, 17.7 ATR1h (CL, 2025-08-10), is **not a
+weekend gap**: it follows a 239-hour vendor data hole. A post-hoc re-count that drops events whose closed interval
+exceeds 80 h (9 of 461 events, all energy or livestock data holes) leaves the medians nearly unchanged (energy 0.911 →
+0.868, livestock 0.363 → 0.342) and puts the largest genuine weekend gap at **15.4 ATR1h (energy)**; equity index 5.9,
+metals 8.2, grains 6.0, FX 5.8, rates 5.3 **[K4-T12 post-hoc, RESULTS deviation 7]**. The worst halt gap was 5.4.
 
 **Clock [K4-T3, T3b].** Pre-registered mean-r² clock: split-half r ≥ 0.8 for **5/34 roots (P3.1 FAIL)**. Cause: one
 5-minute bar, 2026-03-23 07:05 New York, moved CL −13.1%, ES −3.2%, ZN +0.85%, 6E +0.75% on heavy volume; the top 5 bars
@@ -666,6 +679,10 @@ metals 0.73, energy 0.67, grains 0.66, crypto futures 0.60, rates 0.56, livestoc
 6M 0.43, 6J 0.50. No 1m bar had zero volume (the vendor omits empty minutes); flat 1m bars (high = low) range from
 0.7% (GC) to 44% (TN, ZB, 6M), which is the granularity effect again. In the loader's cross-check the micro/parent
 1m volume ratio is 0.23 (NQ vs MNQ) to 0.85 (ES vs MES) [loader cross_checks; ratio direction as defined there].
+Commodity micros **[K4-T12]** (median 1m volume micro/parent, contracts; equal-close share; median close difference):
+MGC/GC **3.97×**, 13%, 2 ticks; SIL/SI **3.48×**, 12%, 2 ticks; MCL/CL 0.70×, 32%, 1 tick; MHG/HG 0.44×; MNG/NG 0.17×;
+QM/CL 0.04×; QG/NG 0.05×. In notional terms (MGC = 1/10 of GC, SIL = 1/5 of SI) the metal micros carry 40-70% of the
+parent's notional flow in this window: a micro chart is a different book with its own prints, not a scaled copy.
 
 ### F-J
 - **Pine:** `volume` is complete for the displayed contract only; on a continuous chart it switches contract with the
@@ -730,7 +747,8 @@ settlement procedure, holiday calendar, contract-month volume split.
 | Risk | Size measured here | APEX guard |
 |---|---|---|
 | Roll gap on unadjusted continuous charts (§29.7) | ES +75-94 bp, NQ +95-107 bp per quarter; CL −228 bp; 2-5 ATR1h | roll handler; recommend back-adjusted charts |
-| Weekend gap (§29.6) | median 0.30-0.91 ATR1h by class; P(>1 ATR) 15-46%; max 17.7 | gap guard; no sweep evidence from gap bars |
+| Weekend gap (§29.6) | median 0.30-0.91 ATR1h by class; P(>1 ATR) 15-46%; max 15.4 (energy; 17.7 was a data hole) | gap guard; no sweep evidence from gap bars |
+| Vendor data hole mistaken for a weekend | CL 2025-07-13 (556 h hole, −10.2%) and 2025-08-10 (239 h, −9.7%): genuine moves across holes, not rolls [K4-T12] | M01 gap-length check: a closed interval longer than the template's longest scheduled break is a data hole, flagged separately |
 | Limit move / halt (§29.6) | none observed in the data; NQ −6.7% vs 7% limit | frozen/data-gap flags |
 | Single-bar shock (§29.5, §29.49) | 2026-03-23 07:05 NY: CL −13.1% in 5 min | quantile thresholds, robust clocks, regime hysteresis (E4) |
 | Unusual tick size (§29.8) | G at 1m < 4 for 21/36 roots | `gReg` gating |
@@ -754,7 +772,8 @@ robust clock as deseasonaliser (§8), K4-X07 mini/micro volume consistency (§10
 - Pine Script v6 reference mirror: `reference/syminfo.md` (lines cited in §11), `reference/ticker.md:130-197`,
   `reference/session.md:101-125`, `concepts/sessions.md:199, 287-304` [docs] — official documentation.
 - Project data and code: `apexdata.py` (loader, roll table, cross-checks, session templates), `data_catalog.json`;
-  K4 tests `t0`-`t9_t10` and outputs [K4-Tn].
+  K4 tests `t0`-`t9_t10` and outputs [K4-Tn]; from the 2026-12-03 revision also `t11` (energy reports), `t12`
+  (micro/parent, data holes), `t16` (MBT basis, used in doc 27) and `t19_t22_addendum3` (T21 implied-volatility context).
 - Project reports: atlas 01, 16, 17, 18; E4, E10; study asset_specific, session_stats [cited as such].
 
 **Verified by an earlier pass (atlas 01, 2026-11-28):** CME contract-spec pages for ES, MES, NQ, MNQ, YM, RTY, GC, SI, CL

@@ -11,7 +11,7 @@ Results and data live in `out/` (git-ignored; regenerate with the commands below
 
 | File | Role |
 |---|---|
-| `make_stress.py` | Generates the 48 scenarios (real CME/BTC segments and seeded synthetic series) as PineTS JSON and CSV, plus `out/manifest.json` (purpose, expected behaviour, provenance, events and applicable checks per scenario). Standard library only; data files byte-identical on re-run (verified 2026-11-30: all 48 data, tick and lower-timeframe sha256 equal). |
+| `make_stress.py` | Generates the 50 scenarios (real CME/BTC segments and seeded synthetic series) as PineTS JSON and CSV, plus `out/manifest.json` (purpose, expected behaviour, provenance, events and applicable checks per scenario). Standard library only; data files byte-identical on re-run (verified 2026-12-03 with generator 1.1.0: all 50 data, tick and lower-timeframe files equal to the previous generation). |
 | `run_stress.mjs` | Runs a Pine v6 script in PineTS over the suite (full run, prefix run for the repaint check, tick-by-tick real-time replay). Writes raw results only. |
 | `run_python_ref.py` | Runs a Python reference module over the suite and writes the same result schema. |
 | `check_stress.py` | The pre-registered checks C1-C9 (definitions in `make_stress.CHECKS`, copied into the manifest). Writes `summary.json` and `summary.md`. |
@@ -19,8 +19,9 @@ Results and data live in `out/` (git-ignored; regenerate with the commands below
 | `probes/*.pine` | Optional snippet appended to the script at run time to expose internal state as data-window plots (the baseline needs one; APEX should expose these plots natively). |
 | `example_ref.py` | A tiny causal Python model used only to prove the Python side of the pipeline. Not APEX. |
 | `planted_ref.py`, `selftest.py` | Positive controls: 13 planted defects (lookahead, na, Inf, out-of-range value, duplicate alert on one bar, alert storm, wrong-side target, touched target still active, target 100 ATR away, out-of-bounds drawing, confirmed event on an unconfirmed tick, live/historical mismatch, scale-dependent alert rule). `selftest.py` asserts each is detected and that the clean model passes C1, C2, C4-C8 (C3 is expected to flag the toy model's target re-announcements). |
+| `contracts/apex_TEMPLATE.json` | Starting point for the APEX contract: the plots APEX must expose and the fields Phase 6 fills in once the plot names exist. |
 | `dst_check.py` | Harness-validity check for S30-S32 (killzones, trading-day and week boundaries versus exchange-local clock time across the DST changes); needs a run with `contracts/dol_v2_dst.json`. |
-| `e13_baseline_analysis.py` | Root-cause tables for the DOL v2 "before" picture (re-announcements, storms, C4/C5 details, C6 calculation-window control, volume sensitivity, C7, C8, determinism) and the per-scenario `expect` measurements; `--catalogue` prints the scenario catalogue and section-21 coverage. Exploratory. |
+| `e13_baseline_analysis.py` | Root-cause tables for the DOL v2 "before" picture (re-announcements, storms, C4/C5 details, C6 calculation-window control, volume sensitivity, C7, C8, determinism) and the per-scenario `expect` measurements; `--catalogue` prints the scenario catalogue, the section-21 coverage and the APEX ∞ Part XXI (tests 1-60) coverage. Exploratory. |
 
 ## Quick start
 
@@ -31,7 +32,7 @@ $PY -I make_stress.py                        # writes out/*.json, out/*.csv, out
 $PY -I selftest.py                           # the checks catch every planted defect
 
 # PineTS (node 22; the harness and pinets live in ../pine)
-nice -n 10 node run_stress.mjs --script ../../APEX_ULTIMATE.pine --contract contracts/apex.json --tag apex --jobs 2
+nice -n 10 node run_stress.mjs --script ../../APEX_ULTIMATE.pine --contract contracts/apex.json --tag apex --jobs 2   # apex.json: copy of apex_TEMPLATE.json, filled in
 $PY -I check_stress.py --tag apex --contract contracts/apex.json      # -> out/results/apex/summary.md
 
 # Python reference
@@ -43,7 +44,7 @@ Useful flags: `--only S01,S47` (id prefixes), `--skip S45,S46` (the two 20,000-b
 
 ## Scenarios
 
-48 scenarios in five groups (full catalogue with events in the report):
+50 scenarios in six groups (full catalogue with events in the report):
 
 - **A, volatility and price action:** low volatility, a 400-bar flat line, x10/x30 volatility shocks, the real April 2025 NQ
   tariff crash, gaps of 3-40 ATR, wick spikes and a bad print, the real 490-point NQ 1-minute bar, OU chop, strong up and
@@ -57,6 +58,8 @@ Useful flags: `--only S01,S47` (id prefixes), `--skip S45,S46` (the two 20,000-b
 - **D, structure:** 27 swing highs at exactly 101.00 and 27 lows at exactly 100.00, twelve 1-4 tick sweeps of 20,000.00 then
   acceptance, stacked overlapping bull/bear FVGs, and 20,000-bar real 1-minute and object-maximising synthetic series.
 - **E, real time:** the last 6 bars of a real series replayed 8 ticks each, and a bar whose close crosses a swept level back and forth.
+- **F, lifecycle and forecast constructions:** 24 explicit bullish FVGs (10 partly mitigated, 10 fully mitigated, 4 never
+  revisited) and a trend that decays, stalls and reverses (APEX ∞ Part XXI tests 28-30, 33, 37, 42, 47, 48).
 
 Every manifest entry also lists `expect`: what the scenario is built to provoke and which check catches it; `[inspect]`
 marks expectations no automatic check enforces yet (`e13_baseline_analysis.py` measures several for the baseline).
@@ -80,7 +83,7 @@ Conventions: times are epoch ms UTC labelled by bar open (the CME files are UTC:
 
 Sensitivity note (from `selftest.py`): a lookahead that flips a ±1 value at a single bar is caught by one prefix cut only when the
 two values differ (about 50% per scenario); continuous values or lookaheads spanning several bars are caught almost surely, and with
-44 scenarios carrying a cut a systematic lookahead is very unlikely to escape every one.
+46 scenarios carrying a cut a systematic lookahead is very unlikely to escape every one.
 
 ## Contract schema
 

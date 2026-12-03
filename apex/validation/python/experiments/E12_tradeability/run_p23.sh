@@ -40,4 +40,7 @@ C1M RTY 5m 2 --p3
 C1M RTY 15m 2 --p3
 C1H RTY 1h 2 --p3
 JOBS
+# R10 (2026-12-03): merge the registered-guard Part 2 tables into results/p2_all.csv, which e12_tables.py reads.
+# This step was missing; the committed p2_all.csv is byte-identical to its output.
+nice -n 10 $PY -c "import glob, pandas as pd; fs = sorted(f for f in glob.glob('results/p2/*.csv') if not f.endswith('_g2.csv')); pd.concat([pd.read_csv(f) for f in fs], ignore_index=True).to_csv('results/p2_all.csv', index=False, float_format='%.5g')"
 echo ALL_DONE

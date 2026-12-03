@@ -1,9 +1,10 @@
 # E11 · Multi-timeframe alignment and intermarket context (R7)
 
-Role: R7, MTF and intermarket researcher. Spec: APEX_ULTIMATE_SPEC §11 (MTF), §12 (intermarket), §13.2 (evidence weighting), §19.1 and §21 (repaint and conflicting-HTF red team), §20 (research standard), §25.
+Role: R7, MTF and intermarket researcher. Spec: APEX_ULTIMATE_SPEC §11 (MTF), §12 (intermarket), §13.2 (evidence weighting), §19.1 and §21 (repaint and conflicting-HTF red team), §20 (research standard), §25. APEX ∞ (governing): §15 (macro and intermarket: "optional reference symbols only when supported", "rolling correlations and stability checks", no permanent relationships), Module 13 (Higher-Timeframe Engine, "safely confirmed MTF context") and Module 14 (Intermarket Engine).
 
 Code: `apex/validation/python/experiments/E11_mtf_intermarket/` (outputs in `out/`, git-ignored).
 Pre-registration: `prereg.md`, sha256 `aa8b5dc8ac538899e3aa4554d70ed31516c27d88ab7889279037e449166eca64`, hashed 2026-11-30 14:51 UTC. That was before any outcome was computed (`out/prereg_sha256.txt`). The no-lookahead prefix test ran at 14:53 and the first outcome run started at 14:55.
+Addendum C6 (SMT at a sweep): `prereg_addendum_c6.md`, sha256 `d558865fb3a95f0b853774b56bbf2592b63c4d07439d5292d5e3e7bff255c8ac`, hashed 2026-12-03 10:07 UTC before any C6 outcome was computed (`out/prereg_c6_sha256.txt`).
 
 ---
 
@@ -17,18 +18,19 @@ Pre-registration: `prereg.md`, sha256 `aa8b5dc8ac538899e3aa4554d70ed31516c27d88a
 | A4 | …the DOL target hit (5m chart)? | +0.5 pp [−1.0, +1.9], Holm p 0.96 | not supported |
 | L | How much does a provisional/leaked HTF read inflate accuracy? | Leaked structure rows +0.7 to +1.9 pp; leaked HTF candle direction **+4.8 to +18.5 pp** (all CIs exclude 0). A leak **flips** the A1 and A3 conclusions: DAY −1.0 → **+3.1 [+0.6, +5.4]**; SCALP −1.3 → **+2.0 [+0.9, +3.2]** | leak is large and detectable |
 | L′ | Does the causal developing (realtime) HTF value help? | DEV − CONF ≈ 0 for structure (−0.1 to 0.0 pp); −1.2 to +0.7 pp for candle direction | no benefit, only repaint |
-| C1 | Does a reference symbol's last return predict the chart's next return (NQ→ES, ES→NQ, ES→YM/RTY, BTC↔NQ)? | 10 pairs × TF: OOS R²_rel −0.0012 to +0.0032; smallest Holm p 0.16; predicted change 0.07-0.3 ticks for ES/NQ at 1m | not supported |
-| C2 | Does smt_inter's "persistent sister-swept state" (sister took its twin 2-31 bars ago, chart pool intact) survive a chronological split? | OOS refit **+0.138 logit [+0.058, +0.218]** (n 168,321 pool-bars, 19,787 in state); placebo −0.035 [−0.168, +0.099]. The IS-fitted model improves OOS log-loss by 0.115 milli-nats/row [0.038, 0.187] (about +1 pp hit rate). But IS alone is +0.047 [−0.030, +0.125]. Robust to dropping YM/RTY 1h and GC's thin tail; C2_DQ_SUMMARY | **supported (small)**: sign holds OOS, size unstable |
+| C1 | Does a reference symbol's last return predict the chart's next return (NQ→ES, ES→NQ, ES→YM/RTY, BTC↔NQ)? | 10 pairs × TF: OOS R²_rel −0.0012 to +0.0032; smallest Holm p 0.16; the reference moves the prediction by 0.07-0.08 ticks for ES/NQ at 1m (0.1-1.2 ticks at 5m) | not supported |
+| C2 | Does smt_inter's "persistent sister-swept state" (sister took its twin 2-31 bars ago, chart pool intact) survive a chronological split? | OOS refit **+0.138 logit [+0.058, +0.218]** (n 168,321 pool-bars, 19,787 in state); placebo −0.035 [−0.168, +0.099]. The IS-fitted model improves OOS log-loss by 0.115 milli-nats/row [0.038, 0.187] (about +1 pp hit rate). But IS alone is +0.047 [−0.030, +0.125]. The OOS result survives every data-quality filter: without YM/RTY 1h +0.128 [+0.044, +0.212]; without GC's excluded window +0.133 [+0.051, +0.214]; strict (no symbol-day with any data-lab-dropped bar) +0.132 [+0.040, +0.225]. Under the strict filter IS shrinks to +0.018 [−0.067, +0.103] | **supported (small)**: sign holds OOS, size unstable |
 | C3 | Does the reference symbol's structure bias agreeing with the chart's raise accuracy? | 1h −2.0 pp [−7.0, +3.1]; 5m +2.5 pp [−3.2, +8.7]; Holm 0.77 | not supported |
 | C4 | Is correlation stable? | Index complex: sign stable (W100 p10 0.55-0.92), but window dispersion is 2.6-3.9× iid and monthly ρ is heterogeneous (Q p < 0.01 in 11 of 12 index pair×TF cells). BTC-NQ 3 years: ρ 0.39, quarterly **0.19 → 0.61**, Q p 1e-23, CUSUM break 2024-04 (p 0.0004). ES-CL and GC-CL: 31-65% of windows have the opposite sign | unstable except as "same complex, same sign" |
 | C5 | How often is reference data missing or stale? | Same-complex index refs: ≤ 0.01%. YM, RTY, 6E, GC, CL refs at 1m: 0.7-2.6% of bars, mostly 1-4 minutes stale. CL 1h vendor holes of 3-10 days. BTC chart / NQ ref: **32.6%** of bars (weekends 96.6%, weekdays 7.1%, US holidays 35-38%) | measured |
+| C6 | Does an SMT divergence at a liquidity sweep (chart sweeps, sister fails to take its twin) predict reversal or the opposite pool, out of sample? (addendum; extends smt_inter Q1) | Adjusted for overshoot and raid class, OOS SMT coefficient: 1-ATR reversal race **−0.074 [−0.182, +0.033]**, opposite-pool-first **−0.061 [−0.191, +0.068]**, Holm p 0.35 both (13,448 / 10,295 events). Raw OOS reversal rate SMT 49.5% vs joint 51.0%. At L5 H30 the IS-fitted SMT term makes OOS log-loss worse | not supported (both OOS signs negative) |
 
 **Design consequences** (§9):
 1. MTF agreement gets **zero weight** in the Directional Bias Score. It is shown as a consensus readout only.
 2. No accuracy-based confidence penalty is justified. The pre-declared ratio rule is undefined because the chart call's own OOS excess is negative.
 3. The spec's "reduce confidence or remain neutral" is implemented as a BALANCED-mode abstention on full opposition. It is labelled accuracy-neutral (OOS it neither helps nor hurts).
 4. HTF reads must be `[1]` + `lookahead_on` (the default). The clock-based HTF-close fresh read is also causal, but its Pine early-final test is unverified offline (E14 R-12). A leaked read would manufacture the "alignment works" result.
-5. Intermarket context gets **zero weight in direction** (bias score, signal state); correlation, lead-lag and reference structure are display-only. The one exception earned by the pre-declared rule (C2 passed) is target-specific: a small **PoT logit shift of +0.05** for a pool whose sister twin was taken 2-31 bars ago. That is about +1 pp. It is gated by reference freshness and calibrated on the live ledger, which may shrink it to 0 (§9.4).
+5. Intermarket context gets **zero weight in direction** (bias score, signal state, raid classification); correlation, lead-lag, reference structure and SMT-at-sweep are display-only (C1, C3, C6 fail). The one exception earned by the pre-declared rule (C2 passed) is target-specific: a small **PoT logit shift of +0.05** for a pool whose sister twin was taken 2-31 bars ago. That is about +1 pp. It is gated by reference freshness and calibrated on the live ledger, which may shrink it to 0 (§9.4).
 6. Default references: ES↔NQ, YM→ES, RTY→ES (GC↔SI and 6E↔6B from KB evidence); none by default for CL and BTC.
 
 ---
@@ -41,7 +43,8 @@ Pre-registration: `prereg.md`, sha256 `aa8b5dc8ac538899e3aa4554d70ed31516c27d88a
 | KB atlas 15 R7-T1/T1b-d and R10: 1h correlations, lead-lag, fat-tail nulls | Correlation dispersion 1.3-2.7× fat-tail nulls. No Holm-significant bar-scale lead-lag | OOS **predictive** test of lead-lag (not just in-sample correlation). BTC-NQ over 3 years with break tests. Re-check of R7-T1's ES-YM/ES-RTY on the vendor files now excluded by the data lab. Misalignment measured |
 | E3 H3 (R2): target proximity × single-HTF alignment | No OOS value (ΔBrier CIs include 0) | Two HTF rows plus the chart row; agreement levels; direction outcome as well as target race |
 | E7 Q6_HTF (R1): HTF structure direction | No edge | Same conclusion on a different construction (clock-aligned session bins, not 4-bar index blocks) |
-| study smt_inter §2.3 (researcher B): persistent sister-swept state | Δlogit +0.078 [+0.023, +0.133] (L3 H12), pooled, no time split | Chronological split of B's own panels, OOS-only refit, placebo under the same split, and a sensitivity without the excluded YM/RTY 1h vendor data |
+| study smt_inter §2.3 (researcher B): persistent sister-swept state | Δlogit +0.078 [+0.023, +0.133] (L3 H12), pooled, no time split | Chronological split of B's own panels, OOS-only refit, placebo under the same split, and data-quality sensitivities (without the excluded YM/RTY 1h vendor data, GC's excluded window, and every symbol-day with a data-lab-dropped bar) |
+| study smt_inter §1.1/§2.2 Q1 (A's events, B's re-analysis): SMT at a sweep | Reversal race SMT 49.7-50.5% vs joint 50.7-51.0%; the raw "opposite pool first" tilt (+0.140 logit) falls to +0.016 [−0.064, +0.096] once the chart's own overshoot and raid class are controlled. Pooled, no time split | C6: the same events under a pre-registered chronological split, coefficient fitted on IS and OOS separately, OOS log-loss of the IS-fitted model, Holm, placebo, data-quality sensitivities |
 
 ---
 
@@ -56,7 +59,14 @@ Pre-registration: `prereg.md`, sha256 `aa8b5dc8ac538899e3aa4554d70ed31516c27d88a
 5. Dataset notes: GC's clean 1m-derived series ends 2026-03-26, not 04-15 (the data lab drops later bars), so GC SCALP runs 2026-01-20..03-26.
 6. **C2 cluster unit (clarification).** The pre-registration says "symbol-day clusters". B's panels carry a cluster id of asset class × UTC day (`b_sync.py`: `clu = ac + '_' + day`), and `e11_smt.py` used it. That unit is coarser than symbol-day (pairs of the same class on the same day share a cluster), so the CIs are, if anything, conservative. Not re-run with symbol-day clusters.
 7. **C2 data-quality sensitivity (added after the C2 primary run, disclosed).** B built the panels from the raw vendor files in `study/smt_data`. Since then the data lab has flagged some of those series, and one flagged stretch lies inside C2's OOS period: GC's declared excluded window from 2026-03-26 22:00 UTC (a thin expiring-contract segment). The pre-registered sensitivity covered only the YM/RTY 1h vendor files. `e11_c2_dq.py` adds two filters (GC window; strict "no data-lab-dropped bar that UTC day on either symbol"). They are reported as sensitivities, not as a new primary test. The GC 1h vendor file itself is not in the panels: B excluded metals 1h.
-8. **Resumed run.** This report was drafted before an interruption and completed afterwards. On resumption every table in §5-§7 was re-checked against `out/*.json` by re-running `e11_summary.py`. The prereg hash was re-verified (unchanged). The completion-flag check in §4 and the C2 data-quality sensitivity were added; nothing else was re-run.
+8. **Resumed run (twice).** This report was drafted before an interruption and completed afterwards. On the first resumption (2026-12-01) every table in §5-§7 was re-checked against `out/*.json`, the completion-flag check in §4 was run inline, and the C2 data-quality sensitivity was started. That attempt was interrupted after the GCwin filter; the strict filter had not run, and two placeholders remained in this report. On the second resumption (2026-12-03):
+   - the prereg hash was re-verified (unchanged) and every table in §3-§7 was re-checked against `out/*.json` (`e11_summary.py`, plus `c5.json`, `posthoc_daydol.json`, `bh.json`, `datacheck.json`); all numbers matched except one wording error in the C1 summary row (tick sizes), now corrected;
+   - `e11lib.py` was re-read against the pre-registration (pivot confirmation at i + R, CONF from completed bins only, LEAK = final state of the current bin, DEV from the previous bin's levels, purge of IS rows within the maximum horizon of the split);
+   - the C2 strict filter was run (`e11_c2_dq.py` made resume-aware; the 3 GCwin runs were kept, not recomputed);
+   - the completion-flag check was turned into a script (`e11_flagcheck.py`, `out/flagcheck.json`) and extended to CL 1h, NQL 5m and BTC 5m;
+   - addendum C6 was pre-registered and run (deviation 9).
+9. **Addendum C6 (added on the second resumption, pre-registered before computing).** The assignment asks explicitly about SMT divergence at liquidity sweeps. The original pre-registration re-tested only smt_inter Q2 (C2). `prereg_addendum_c6.md` was written and hashed before any C6 outcome was computed. I had seen the study's pooled Q1 numbers (§1) but no split-specific number. C6 is reported as its own Holm family of 2.
+10. **`oos_ll` scoring restriction (C2 strict filter only).** The strict filter leaves no IS rows for crypto and FX (MET is flagged on all 29 of its days; the flagged 6E/6B days fall in early March). An IS-fitted model cannot score OOS rows of a class it has never seen, so `e11_smt.oos_ll` now scores only OOS rows whose asset class occurs in IS. This is a no-op for every other run: there all four asset classes have IS rows (IS class counts in `out/smt.json` and in the GCwin kept table of `out/smt_dq.json`), so no OOS row can be unscorable. Those runs predate the change and were not recomputed. Under the strict filter, 26,349 OOS rows (L3 H12) are unscorable; the OOS refit coefficient still uses every kept OOS row.
 
 ---
 
@@ -67,7 +77,7 @@ All data come through the data lab (`apexdata.load(..., clean=True)`: off-contra
 | Hierarchy | Chart TF | Datasets (span; IS/OOS split at 60% of each span) |
 |---|---|---|
 | DAY (rows D, 4H, chart 1H) | 1h | NQL 2022-12-26..2025-12-12 (split 2024-10-05; 17,488 bars); ES and SI 2025-03-21..2026-04-15 (split 2025-11-10; 6,268 each); CL 2025-06-01..2026-04-15 (split 2025-12-09; 4,520); BTC 2019-01-01..2026-11-29 (split 2023-09-30; 68,943) |
-| SCALP (rows 1H, 15m, chart 5m) | 5m | NQL 2022-12-26..2025-12-12 (209,752 bars); ES, NQ, YM, RTY, CL 2026-01-20..04-15 (split 2026-03-12; about 16,700 each); GC 2026-01-20..03-26 (12,978); BTC 2023-01-01..2026-11-29 (split 2025-05-06; 406,648) |
+| SCALP (rows 1H, 15m, chart 5m) | 5m | NQL 2022-12-26..2025-12-12 (209,752 bars); ES, NQ, YM, RTY, CL 2026-01-20..04-15 (split 2026-03-12; about 16,700 each); GC 2026-01-20..03-26 (split 2026-02-28; 12,978); BTC 2023-01-01..2026-11-29 (split 2025-05-06; 406,648) |
 
 **Exclusions, with evidence** (`out/datacheck.json`, data-lab catalog):
 - **GC 1h** (vendor file): 780 off-contract bars of 6,067 (12.9%) plus 347 level shifts. Excluded. Its 1m-derived 1h covers only 2026-01-20..03-26, too short for daily structure, so GC is in SCALP only.
@@ -90,11 +100,12 @@ All data come through the data lab (`apexdata.load(..., clean=True)`: off-contra
   - **DEV** (realtime developing value, causal): the previous completed state, updated by the current close against the swing levels confirmed through the previous HTF bar.
   - **Candle direction**: sign(close − open) of the HTF bar, under the same three reads.
 - **No-lookahead proof** (`test_e11_prefix.py`, `out/test_prefix.txt`). For 24 random cut points on ES 1h, BTC 1h, ES 5m and NQL 5m, every causal column (chart state, ATR, target distances, CONF and DEV rows, candle CONF and DEV) computed on data[:cut] equals the full-series value on all earlier bars: **0 mismatches**. The LEAK columns differ in **42** places, so the test has power.
-- **Completion-flag check** (run on resumption). The prefix test proves CONF is causal, but not that the clock rule fires. If it never fired, CONF would silently become the one-bar-late `[1]` read. Per HTF bin, the flag fires exactly once, and on the bin's final chart bar:
-  - ES 1h: D 95.7%, 4H 99.5%; NQL 1h: D 95.8%, 4H 99.5%; BTC 1h: D 99.8%, 4H 100%; ES 5m: 1H 99.9%, 15m 100%;
-  - it never fires more than once;
-  - the rest (about 4% of CME days) are bins whose last chart bar closes before the nominal session end (early closes, missing final bars). There CONF falls back to the previous HTF bar until the next bin starts, which is the conservative `[1]` read.
-  - The structure state under CONF equals LEAK on 96.6-97.7% of chart bars. For structure, the whole leak of §6 therefore comes from the 2-3% of bars where they differ. Candle direction differs far more often, because it is decided inside the HTF bar.
+- **Completion-flag check** (`e11_flagcheck.py`, `out/flagcheck.json`). The prefix test proves CONF is causal, but not that the clock rule fires. If it never fired, CONF would silently become the one-bar-late `[1]` read. Share of HTF bins in which the flag fires on the bin's final chart bar:
+  - ES 1h: D 95.7%, 4H 99.5%; NQL 1h: D 95.8%, 4H 99.5%; BTC 1h: D 99.8%, 4H 100.0%; CL 1h: D 94.5%, 4H 99.2%;
+  - ES 5m: 1H 99.9%, 15m 100%; NQL 5m: 1H 99.9%, 15m 100.0%; BTC 5m: 1H 100.0%, 15m 100%;
+  - it never fires more than once per bin and never on any other chart bar (0 cases in 14 dataset × row cells);
+  - the rest (about 4-5% of CME days) are bins whose last chart bar closes before the nominal session end (early closes, missing final bars). There CONF falls back to the previous HTF bar until the next bin starts, which is the conservative `[1]` read.
+  - The structure state under CONF equals LEAK on 96.3-97.7% of chart bars. For structure, the whole leak of §6 therefore comes from the 2-4% of bars where they differ. Candle direction under CONF equals LEAK on only 49-66% of chart bars (D rows 49-51%, 15m rows 64-66%), because it is decided inside the HTF bar.
 - **Outcomes:**
   - **DIR**: sign(close[t+12] − close[t]), chart bars.
   - **DOL**: nearest intact confirmed chart-TF swing high above and swing low below (age ≤ 300 bars, 0 < d ≤ 5 ATR). First touch within 24 bars, credited to the side of the chart call. Same-bar double touches (0.1-0.9%) and undecided races (10-14%) are dropped.
@@ -187,14 +198,16 @@ Each HTF row's own call is scored on DIR (12 bars), excess over the drift-matche
 | SCALP · 1H candle direction | 278,143 | −1.6 | −0.9 | +14.3 | **+15.9 [+15.3, +16.5]** | +0.7 [+0.1, +1.3] |
 | SCALP · 15m candle direction | 276,439 | −1.0 | −0.9 | +3.8 | **+4.8 [+4.6, +4.9]** | +0.1 [−0.2, +0.3] |
 
-**The leak changes the alignment verdict.** The same A statistic computed with LEAK rows:
+**The leak changes the alignment verdict.** The same A statistic (OOS Δ, ALIGNED − rest) computed with the three HTF reads:
 
-| | CONF (honest) | LEAK |
-|---|---|---|
-| DAY-DIR | −1.0 [−3.5, +1.6] | **+3.1 [+0.6, +5.4]**, p 0.011 |
-| DAY-DOL | +3.7 [+0.5, +6.9] | +7.1 [+4.2, +10.1] |
-| SCALP-DIR | −1.3 [−2.6, −0.0] | **+2.0 [+0.9, +3.2]**, p 0.001 |
-| SCALP-DOL | +0.5 [−1.0, +1.9] | +3.5 [+2.2, +4.8] |
+| | CONF (honest) | DEV (realtime provisional, causal) | LEAK (backtest artefact) |
+|---|---|---|---|
+| DAY-DIR | −1.0 [−3.5, +1.6] | −0.8 [−3.4, +1.7] | **+3.1 [+0.6, +5.4]**, p 0.011 |
+| DAY-DOL | +3.7 [+0.5, +6.9] | +4.0 [+0.8, +7.1] | +7.1 [+4.2, +10.1] |
+| SCALP-DIR | −1.3 [−2.6, −0.0] | −1.4 [−2.7, −0.1] | **+2.0 [+0.9, +3.2]**, p 0.001 |
+| SCALP-DOL | +0.5 [−1.0, +1.9] | +0.5 [−0.9, +2.0] | +3.5 [+2.2, +4.8] |
+
+The provisional-but-causal read (DEV) reproduces the honest conclusions; only the leaked read (the provisional HTF bar's *final* value, which a backtest sees and a live chart does not) manufactures an edge.
 
 **Readings:**
 
@@ -258,10 +271,23 @@ Lift by asset class (hit / prediction of a model fitted within the segment on si
 | IS | 1.004 (n 22,586) | 1.123 (6,368) | 0.721 (376) | 1.096 (1,391) |
 | OOS | 1.071 (13,283) | 1.051 (1,956) | 1.103 (3,041) | 1.080 (1,507) |
 
-C2_DQ_PLACEHOLDER
+**Data-quality sensitivity** (`e11_c2_dq.py`, `out/smt_dq.json`; added after the primary run, deviations 7 and 10). The panels carry only the UTC day, so the filters work on (symbol, timeframe, UTC day) and are applied after the split is fixed:
+- **GCwin** drops GC/SI rows from 2026-03-26 on (GC's declared excluded window). This removes 4,342 of 13,254 OOS metals rows (676 sP rows); IS is unchanged.
+- **strict** drops every row on a UTC day on which the chart or the sister has at least one bar the data lab drops under `clean=True` (off-contract, excluded, stale), at the panel's timeframe (5m/15m: flags of the 1m base file; 1h: the 1h file the panel used, i.e. the vendor file for YM, RTY, GC). It removes 13% of IS and 16% of OOS rows: all IS crypto (MET is flagged on 29 of 29 days) and all IS FX (the 6E/6B flagged days fall in early March), 26% of IS metals, 85% of OOS crypto and 9% of OOS index rows.
+
+| Panel | IS sP Δlogit (n; sP rows) | **OOS sP Δlogit, refit on OOS rows** (n; sP rows) | OOS Δlog-loss of the IS-fitted model (milli-nats per row) | Placebo, OOS refit |
+|---|---|---|---|---|
+| L3 H12, primary (for reference) | +0.047 [−0.030, +0.125] | +0.138 [+0.058, +0.218] | −0.115 [−0.187, −0.038] | −0.035 [−0.168, +0.099] |
+| L3 H12, GCwin | +0.047 [−0.030, +0.125] (233,468; 30,721) | **+0.133 [+0.051, +0.214]**, p 0.001 (163,979; 19,111) | −0.109 [−0.185, −0.036], p 0.004 | −0.033 [−0.169, +0.104] |
+| L3 H12, strict | +0.018 [−0.067, +0.103] (203,291; 26,635) | **+0.132 [+0.040, +0.225]**, p 0.005 (141,496; 16,277) | −0.044 [−0.082, −0.009], p 0.006 (index and metals rows only; 26,349 unscorable) | −0.040 [−0.183, +0.102] |
+| L5 H30, GCwin | +0.065 [−0.042, +0.171] | +0.124 [+0.000, +0.248], p 0.049 | −0.141 [−0.327, +0.035] | – |
+| L5 H30, strict | +0.041 [−0.076, +0.158] | +0.088 [−0.044, +0.219], p 0.19 | −0.083 [−0.204, +0.031] | – |
+
+Under the strict filter the OOS lift by class (hit / IS-segment model without the sister term, descriptive) is index 1.070 (n 11,911), FX 1.104 (3,041), metals 1.018 (1,142), crypto 0.908 (183).
 
 **Readings:**
 - **The pre-registered criterion is met.** On L3 H12 the sP coefficient fitted on OOS rows alone is +0.138 with a CI excluding 0, and the placebo's OOS CI includes 0. L5 H30 agrees in sign, with its lower bound just above 0. The YM/RTY-1h sensitivity keeps the L3 H12 result.
+- **It survives the data-quality filters.** The OOS refit is +0.128 to +0.138 under every filter, with every CI excluding 0, and every placebo stays null. The IS-fitted model still lowers OOS log-loss under the strict filter, on index and metals rows only. The secondary L5 H30 loses significance under the strict filter (+0.088, CI includes 0). The weak link is unchanged and slightly worse: the IS coefficient, never significant, falls to +0.018 under the strict filter.
 - **It is also a genuine out-of-sample prediction, but a tiny one.** The model fitted on IS rows only, with its small IS coefficient (+0.047), lowers the OOS log-loss by 0.115 milli-nats per pool-bar (CI excludes 0). That is under 0.02% of the 0.647-nat entropy of a 35% outcome. In hit-rate terms, OOS pool-bars in the persistent state are hit 2.8% (relative) more often than the IS model without the term predicts, about +1.0 pp. The placebo shows no gain.
 - **The sign is stable across the split; the size is not.** IS alone is not significant (+0.047 [−0.030, +0.125]), and the OOS refit is about three times larger. The pooled study value (+0.078) sits between them. By class, index pairs moved from no effect IS (1.004) to 1.071 OOS. FX has almost no IS rows (6E/6B data start 2026-03-08).
   - The OOS window is short on 5m/15m (about 4.5 weeks), so this cannot be read as "the effect is growing".
@@ -271,7 +297,7 @@ C2_DQ_PLACEHOLDER
   - +0.078 (study, pooled) ≈ +1.8 pp;
   - +0.138 (OOS refit) ≈ +3.1 pp.
   - It refines the probability of reaching one specific pool. It is not a direction forecast: C1 and C3 found no directional value in the reference symbol.
-- smt_inter's other findings are not re-tested here. The fresh (age 0-1) sister effect is explained by the chart's own path; SMT at a sweep is not a reversal signal (a pooled null). Neither changes: the fresh-state coefficient sF is again null in both segments (IS −0.043 [−0.114, +0.027], OOS +0.033 [−0.061, +0.127]).
+- smt_inter's fresh (age 0-1) sister effect is explained by the chart's own path. That does not change: the fresh-state coefficient sF is again null in both segments (IS −0.043 [−0.114, +0.027], OOS +0.033 [−0.061, +0.127]). SMT at a sweep is re-tested in §7.6.
 
 ### 7.3 C3: reference-symbol structure agreement
 
@@ -348,6 +374,33 @@ Readings:
 - Products with different holiday schedules (CL on Good Friday) and vendor holes (CL 1h) produce multi-day staleness that a naive `request.security` would hide.
 - A crypto chart with an equity-index reference has **no fresh reference on a third of its bars**: weekends, the daily CME halt and Friday after the close.
 
+### 7.6 C6 (addendum): SMT divergence at a liquidity sweep, chronological split (`e11_c6.py`, `out/c6.json`)
+
+**What smt_inter found** (§1.1, §2.2; A's events, B's re-analysis). The chart sweeps (trades through) a confirmed pivot; "SMT" if the sister has not taken its time-matched twin by the decision bar, "joint" if it has. Pooled over all dates, the 1-ATR reversal race was 49.7-50.5% after SMT and 50.7-51.0% after joint sweeps. SMT sweeps did take the opposite pool first more often (+0.140 logit raw at L3 H12 g1), but that fell to +0.016 [−0.064, +0.096] once the chart's own overshoot beyond the level (exA: 0.60 ATR for SMT vs 1.06 for joint) and the raid class were controlled. A shallow sweep simply leaves the opposite pool relatively closer.
+
+**What C6 adds** (`prereg_addendum_c6.md`). The same event files (`study/smt_tools/E_*.pkl`) under the C2 split rule: per timeframe at 60% of its day range, 1-day embargo. 5m/15m: IS 2026-01-20..03-11, OOS 2026-03-15..04-15; 1h: IS 2025-03-24..11-10, OOS 2025-11-13..2026-04-15. Model: logit y ~ smt + exA + C(cls) + C(tf) + C(ac), fitted separately on IS and on OOS rows, clustered by asset class × UTC day. Primary: L3 H12, decision one bar after the sweep with the sister read one bar late (Pine-realistic). Holm over the two outcomes.
+
+| Config · outcome | IS β_smt (events; SMT) | **OOS β_smt** (events; SMT) | OOS raw rate: SMT vs joint (Wilson 95%) | OOS Δlog-loss of the IS model, with − without smt (milli-nats) |
+|---|---|---|---|---|
+| **L3 H12 g1 · reversal race (C6a)** | −0.034 [−0.131, +0.064] (18,306; 7,817) | **−0.074 [−0.182, +0.033]**, p 0.18, Holm 0.35 (13,448; 4,751) | 49.5 [48.1, 51.0] vs 51.0 [50.0, 52.1] | −0.09 [−0.29, +0.11] |
+| **L3 H12 g1 · opposite pool first (C6b)** | +0.066 [−0.036, +0.167] (14,411; 6,168) | **−0.061 [−0.191, +0.068]**, p 0.35, Holm 0.35 (10,295; 3,783) | 45.8 [44.3, 47.4] vs 44.1 [42.9, 45.4] | +0.33 [−0.18, +0.82] |
+| L5 H30 g1 · reversal race | +0.043 [−0.073, +0.158] | −0.138 [−0.271, −0.005], p 0.042 | 48.8 [47.1, 50.6] vs 51.9 [50.5, 53.4] | **+0.33 [+0.01, +0.67]** (worse) |
+| L5 H30 g1 · opposite pool first | +0.119 [−0.040, +0.277] | −0.133 [−0.318, +0.051] | 42.2 [40.2, 44.1] vs 43.5 [41.9, 45.2] | **+1.33 [+0.03, +2.75]** (worse) |
+| L3 H12 g0 · reversal race | −0.017 [−0.104, +0.070] | +0.005 [−0.109, +0.120] | 50.1 [48.9, 51.4] vs 50.9 [49.7, 52.0] | +0.01 [−0.12, +0.13] |
+| L3 H12 g0 · opposite pool first | −0.014 [−0.115, +0.086] | −0.002 [−0.144, +0.140] | 39.2 [37.9, 40.6] vs 37.1 [35.8, 38.3] | +0.01 [−0.11, +0.14] |
+| L3 H12 g0 placebo (sister shifted 500) · reversal | −0.214 [−0.383, −0.045] | −0.022 [−0.230, +0.187] | 51.8 vs 52.3 | – |
+| L3 H12 g0 placebo · opposite pool | +0.005 [−0.216, +0.226] | −0.084 [−0.336, +0.168] | 40.6 vs 42.5 | – |
+| L3 H12 g1 **unadjusted** (no exA, no class) · opposite pool | **+0.181 [+0.083, +0.279]** | +0.087 [−0.051, +0.224] | (as C6b) | +0.18 [−1.44, +1.78] |
+
+Sensitivities (L3 H12 g1, adjusted, OOS β_smt): without the YM/RTY 1h pairs, reversal −0.069 [−0.181, +0.044] and opposite pool −0.098 [−0.233, +0.038]; without GC's excluded window, −0.086 [−0.196, +0.023] and −0.070 [−0.203, +0.063].
+
+**Readings:**
+- **Neither primary test passes; both OOS coefficients are negative.** Out of sample, an SMT sweep reverses slightly *less* often than a joint sweep (49.5% vs 51.0%), and no configuration shows a positive OOS coefficient with a CI excluding 0.
+- **The raw "SMT → opposite liquidity" tilt is real but geometric.** Unadjusted, it is significant in IS (+0.181) and halves OOS (+0.087, CI includes 0). Adjusted for the chart's own overshoot and raid class it is +0.066 IS and −0.061 OOS. This confirms B's explanation out of sample: the engine already sees the overshoot without a second symbol.
+- **At L5 H30 the noise points the other way.** SMT sweeps continued more often OOS (−0.138, raw p 0.042, one of 12 secondary OOS coefficients, not significant after any correction), and the IS-fitted SMT term made OOS log-loss significantly *worse* on both outcomes. A model that learned "SMT means reversal" from IS data would have lost accuracy.
+- **The placebo is a weak control in this design.** With the sister shifted 500 bars, almost every sweep is "SMT" (10,893 of 11,758 IS events) and the few remaining "joint" events are a selected group, which explains the IS placebo coefficient of −0.214. The OOS placebo is null.
+- **FX subgroup.** smt_inter flagged "FX: SMT continues more" as noise. It appears again OOS (reversal: SMT 46.2% vs joint 55.1%, n 1,790), but the 6E/6B data start 2026-03-08, so the study's FX events lay almost entirely inside this OOS window. This is not an independent replication. It is recorded, not used.
+
 ---
 
 ## 8. Multiple testing and variants tried
@@ -359,11 +412,12 @@ Readings:
 | A other secondary (A−O, chart alone, horizons, log-loss, rows alone, L = 2/5) | 26 | BH | 8, all "chart or rows below baseline" or negative alignment, plus DAY-DOL A−O +5.3 (q 0.045, BTC-driven) |
 | L leak | 8 LEAK − CONF + 8 DEV − CONF | Holm / BH | 8 of 8 LEAK (all positive, Holm 0.008). DEV: 1 small (+0.7, q 0.048) |
 | C1 lead-lag | 10 | Holm | 0 |
-| C2 sister state | 1 primary (L3H12 OOS) + placebo + L5H30 (+ placebo) + 2 pre-registered sensitivities + 2 data-quality filters × 3 panels (added) | none beyond the stated pass rule (a single primary) | primary passes (p 0.0007); placebos null; L5H30 p 0.044; sensitivities in §7.2 |
+| C2 sister state | 1 primary (L3H12 OOS) + placebo + L5H30 (+ placebo) + 2 pre-registered sensitivities + 2 data-quality filters × 3 panels (added) | none beyond the stated pass rule (a single primary) | primary passes (p 0.0007); placebos null; L5H30 p 0.044; all 3 L3H12 sensitivities (no YM/RTY 1h, GCwin, strict) keep a CI excluding 0 (p ≤ 0.005); L5H30 strict p 0.19 |
 | C3 reference agreement | 2 | Holm | 0 |
+| C6 SMT at a sweep (addendum) | 2 primary (reversal, opposite pool; L3H12 g1) + 12 secondary OOS coefficients (L5H30, g0, placebo, 2 data-quality filters, unadjusted; × 2 outcomes) | Holm over the 2 primaries | 0; both primary OOS coefficients negative; 1 secondary raw p < 0.05, **negative** (L5H30 reversal) |
 | Post hoc | 6 (futures / BTC × L 2, 3, 5) | reported as exploratory | BTC 3/3 OOS positive, futures 0/3 |
 
-Variants: 1 structure definition × 3 pivot lengths, 3 DIR horizons, 2 outcomes, 3 HTF reads, 2 HTF features. In total about 120 inferential statistics were computed. Every one is in `out/*.json`.
+Variants: 1 structure definition × 3 pivot lengths, 3 DIR horizons, 2 outcomes, 3 HTF reads, 2 HTF features; C2 × 3 data filters; C6 × 7 event sets/specifications. In total about 175 inferential statistics were computed (about 120 in families A, L, C1-C5; 18 in the C2 data-quality runs; 38 in C6). Every one is in `out/*.json`.
 
 ---
 
@@ -410,6 +464,7 @@ The formula to implement (separating consensus from probability):
 
 ### 9.4 Intermarket: weight or display?
 - **Display-only** for rolling correlation, lead-lag and reference-structure agreement (C1 and C3 fail; C4 unstable). **Weight 0** for any intermarket term in the Directional Bias Score and the signal state.
+- **SMT divergence at a sweep: weight 0 everywhere** (C6 fails; both OOS coefficients negative). It stays out of D, the signal state and the raid classification, and gets no PoT term. smt_inter SMT-5 stands: "SMT" may be shown as a label and recorded in the ledger (SMT-3's SMT-vs-joint race), and a reversal reading is unlocked only if the user's own ledger shows SMT-REV − JOINT-REV > 0 with z ≥ 2.5. The reason code should say what the evidence says: "SMT: sister did not confirm; historically no reversal edge (OOS 49.5% vs 51.0%)".
 - **One small weight is earned: the persistent sister-swept PoT shift** (study SMT-4, C2 passed). The pre-declared rule allows a non-zero weight only for a term whose test passed, so this is the only one. Implementation:
   - **Where.** Only in the Buy-/Sell-Side Draw scores and the active target's PoT. Not in D, not in the signal state, not in the raid classification (smt_inter SMT-5 stands).
   - **When.**
@@ -419,7 +474,7 @@ The formula to implement (separating consensus from probability):
     - Ages 0-1 (fresh sweep) contribute **0**: sF is null in both segments (§7.2) and in the study.
     - Ages 32-47 taper linearly to 0. This is smt_inter's `f_sisW` design choice, not tested here (sO is null).
     - Intraday chart TFs only (5m-1h, the tested range).
-  - **Size.** PoT_logit += β · f_sisW(age) · q_ref, with **prior β = +0.05**. That is the IS-fitted coefficient, the value whose OOS log-loss gain was validated, and about +1 pp at a 35% base. It is deliberately below the study's pooled +0.08 and the OOS refit +0.14. Clamp the live estimate to [0, +0.15].
+  - **Size.** PoT_logit += β · f_sisW(age) · q_ref, with **prior β = +0.05**. That is the IS-fitted coefficient, the value whose OOS log-loss gain was validated, and about +1 pp at a 35% base. It is deliberately below the study's pooled +0.08 and the OOS refits (+0.13 to +0.14 under every data filter). Across the data-quality variants the IS estimate ranges from +0.018 (strict) to +0.047, so 0.05 is the top of the IS range, not a conservative floor; the ledger guard below matters. Clamp the live estimate to [0, +0.15].
   - **Calibration.** Spec §15 ledger: re-estimate β on the user's own symbol pair from resolved pool outcomes, offset by the engine's own PoT logit.
     - Combine it with the prior by precision weighting: β_live = (β_prior/0.04² + β̂/se²) / (1/0.04² + 1/se²). Here 0.04 is the IS standard error, from about 30,000 state pool-bars.
     - A single chart cannot resolve a 0.05 effect quickly. On 5m it takes many months of resolved state bars for se to approach 0.04. The ledger is mainly a guard against a sign reversal: switch the term off if β̂ < 0 with its 95% CI excluding 0.
@@ -451,7 +506,8 @@ Rule (pre-declared): a same-complex sister with rolling W100 p10 ≥ 0.5, no sig
 - Atlas 14 F2 (leak): add the flip result. Add candle-direction leak sizes of +4.8 to +18.5 pp.
 - Atlas 15 I4 (correlation): add BTC-NQ quarterly instability and the R7-T1 YM/RTY contamination note (ρ biased about 0.02-0.03 low).
 - Atlas 15 I6 (lead-lag): now an OOS predictive null.
-- Atlas 15 / study smt_inter grade for the persistent sister state: from "weak (pooled, no split)" to **"weak-to-moderate: sign confirmed out of sample, size unstable"**. Record the IS / OOS / pooled triplet (+0.047 / +0.138 / +0.078) rather than a single number.
+- Atlas 15 / study smt_inter grade for the persistent sister state: from "weak (pooled, no split)" to **"weak-to-moderate: sign confirmed out of sample and robust to data-quality filters, size unstable"**. Record the IS / OOS / pooled triplet (+0.047 / +0.138 / +0.078) rather than a single number, and note IS +0.018 under the strict data filter.
+- Atlas 15 / study smt_inter grade for "SMT at a sweep predicts reversal": from "against, moderate" (pooled) to **"against, moderate-to-strong: null under a pre-registered time split, both OOS coefficients negative, the raw next-liquidity tilt explained by the chart's own overshoot out of sample"**.
 
 ---
 
@@ -465,9 +521,10 @@ Rule (pre-declared): a same-complex sister with rolling W100 p10 ≥ 0.5, no sig
 - The CME 4H session anchoring is the data lab's assumption, not checked against TradingView.
 - **The drift-matched DIR baseline uses the realised up-share of the same segment.** That is an oracle for drift, so "chart call below baseline" means worse than a random call with the same long/short mix. It does not mean worse than buy-and-hold.
 - The pre-registration was written and run by the same agent; the hash is local, with no external timestamp.
-- **C2** reuses researcher B's panels, which were built from the raw smt_data vendor files. Those include the now-excluded YM and RTY 1h vendor series and GC's thin-contract tail. The sensitivities without them are in §7.2.
-- **C2's OOS period is short on intraday timeframes.** For 5m/15m it is 2026-03-14..04-15 (about 4.5 weeks); for 1h it is 2025-11-13..2026-04-15. The asset-class mix also differs between IS and OOS: FX (6E/6B) starts 2026-03-08, so it is almost entirely OOS.
-- **Not tested, for lack of data:** DXY, Treasury yields, market breadth and sector ETFs (spec §12 / ∞ §15). Also not tested: the Swing hierarchy (W/D/4H), because too few weekly swings exist in ≤ 3 years of futures data; and a re-test of smt_inter Q1 (SMT at a sweep as a reversal signal), which was a pooled null and was not pre-registered here.
+- **C2** reuses researcher B's panels, which were built from the raw smt_data vendor files. Those include the now-excluded YM and RTY 1h vendor series and GC's thin-contract tail. The sensitivities without them are in §7.2. The data-quality filters work at the day level (the panels carry no bar times), so a flagged bar removes its whole UTC day; the strict filter therefore also removes nearly all crypto rows.
+- **C2's and C6's OOS periods are short on intraday timeframes.** For 5m/15m it is 2026-03-14..04-15 (about 4.5 weeks); for 1h it is 2025-11-13..2026-04-15. The asset-class mix also differs between IS and OOS: FX (6E/6B) starts 2026-03-08, so it is almost entirely OOS.
+- **C6** was pre-registered on the second resumption, after the study's pooled Q1 numbers were known (but before any split-specific number). It reuses researcher A's event files, built from the raw vendor bars (same data caveat as C2; the YM/RTY 1h and GC-window sensitivities do not change it). The 500-bar placebo is a weak control for SMT-vs-joint comparisons (§7.6).
+- **Not tested, for lack of data:** DXY, Treasury yields, market breadth and sector ETFs (spec §12 / ∞ §15). Also not tested: the Swing hierarchy (W/D/4H), because too few weekly swings exist in ≤ 3 years of futures data.
 
 ---
 
@@ -481,11 +538,13 @@ python e11_mtf.py 3         # families A + L (also 2, 5)    -> out/mtf_L{2,3,5}.
 python e11_inter.py         # C1, C3, C4 (C5 first version) -> out/inter.json
 python e11_c5.py            # C5 revised                    -> out/c5.json
 python e11_smt.py           # C2                            -> out/smt.json
-python e11_c2_dq.py         # C2 data-quality sensitivity   -> out/smt_dq.json
+python e11_c2_dq.py         # C2 data-quality sensitivity   -> out/smt_dq.json (resume-aware: keeps finished runs)
+python e11_c6.py            # C6 addendum, SMT at a sweep   -> out/c6.json
+python e11_flagcheck.py     # HTF completion-flag check     -> out/flagcheck.json
 python e11_posthoc.py       # post-hoc DAY-DOL split        -> out/posthoc_daydol.json
 python e11_bh.py            # BH / Holm over secondaries    -> out/bh.json
 python e11_datacheck.py     # timezone and exclusion checks -> out/datacheck.json
-python e11_summary.py       # prints every table above
+python e11_summary.py       # prints every table above (sections: mtf inter smt smt_dq c6 flag)
 ```
 
-Runtime under load (about 40 on 4 CPUs): A + L about 3 min per pivot length; C1-C5 about 3 min; C2 about 30-40 min (cluster-robust logits on about 290-430k rows).
+Runtime under load (about 40 on 4 CPUs): A + L about 3 min per pivot length; C1-C5 about 3 min; C2 about 30-40 min (cluster-robust logits on about 290-430k rows). On a lightly loaded machine (2026-12-03, run concurrently): the C2 data-quality script with its 3 strict runs 14 min, C6 under 1 min, the flag check under 1 min.

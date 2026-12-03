@@ -6,6 +6,8 @@ Status: PRE-REGISTRATION written 2026-11-27 ~09:56 UTC, before any feature or ou
 
 Status update 2026-11-30: COMPLETE. The first attempt was stopped by a usage limit after writing section A and a draft `e9lib.py`; no outcome had been computed. On resume, section A was checked unchanged against its stored hash (`ffcdd398…`, 2026-11-27T09:56:41Z). The draft library was audited and kept (primitives) or extended (data repair, divergence events). A data defect found in the CME 1h files was repaired before any outcome was computed (C1). The conventions the analysis needed were frozen in `out/deviations_preoutcome.md` (SHA `a5722f58…`, 2026-11-30T09:57:55Z) before the first outcome statistic. Then everything in A6-A9 was run. Results are in B, deviations in C, design implications in D, caveats in E, and reproduction steps in F.
 
+Status update 2026-12-03: **red-team verified by R10** (last section). The pipeline reproduces exactly from the raw files and has no lookahead; every verdict and every design implication stands. Two corrections: (1) the 24 H = 60 P-ICs rest on a block bootstrap that is anti-conservative on the short OOS segments, and with calibrated sampling SDs 0 to 13 of them survive depending on the null model, all in the one CME 1h episode; (2) the T5 plain-Wilson counts are not valid because the outcomes overlap. Inline notes are marked **[R10]**.
+
 **Executive summary (all numbers out of sample unless marked IS):**
 1. **Redundancy (Q1).** The 22 directional trend/momentum features hold about 2.6 effective dimensions (eigen participation ratio 2.51-2.75 in all 15 datasets).
    - PC1 alone explains 55-59%; 3 components reach 80%.
@@ -15,11 +17,13 @@ Status update 2026-11-30: COMPLETE. The first attempt was stopped by a usage lim
 3. **Predictive value (Q3).** **No raw feature, factor, cluster factor or principal component is "useful"**: 0 of 38 signals at H = 20 and 0 of 38 at H = 60.
    - At H = 20 there is not a single P-IC in 570 OOS tests. 4.6% have |z| > 1.96, which is the null rate (IS: 20%).
    - The only P-ICs are 24 at H = 60. 23 are reversion-signed trend/momentum ICs of −0.10 to −0.39 in the CME 1h OOS window Dec 2025-Apr 2026: YM_1h 20, RTY_1h 3. That is one market episode, not independent confirmations. The 2026 5m CME series show the opposite sign over the same months, and NQ 2024-25 shows ≈ 0. The 24th is ADX on 6B_5m.
+   - **[R10]** These 24 come from E9's block bootstrap, which rejects 7-18% of true-null tests on the short OOS segments (nominal 5%). With calibrated sampling SDs the H = 60 count is 0 (simulated null, NQ placebo, mean of both placebos) or 13 (BTC placebo alone; YM_1h 12, RTY_1h 1). The 6B ADX P-IC never survives. "One episode, not useful" is unchanged. Of the four 2026 5m series, three (not all) have the opposite sign, and none has a CI excluding 0.
    - No regime (volatility, trend/range, session) gives a factor a reliable sign. There are 5 Holm-significant regime differences in 240 tests, the chance level.
    - No feature adds OOS value over the TREND-only baseline: 0 of 24 models × 2 H pass. The 22-feature ridge loses 0.008-0.014 IC.
 4. **Vote inflation (T5).** The 10 classic votes have mean pairwise ρ = 0.43-0.48, so **N_eff ≈ 1.9-2.0 of 10** in every dataset. All 10 agree on 24.5-29.6% of OOS bars, versus 0.19-0.35% if independent (76-144×).
    - The realised hit rate is flat in |S| (|S| = 10 is no better than |S| = 1).
    - The registered "naive-Bayes exceeds the Wilson upper bound in ≥ 2/3 of datasets" rule is **not met** (5/15 at H = 20, 8/15 at H = 60). The votes have no skill, so the naive model is often confidently wrong in the other direction. The exploratory sign-agnostic version finds overconfidence in 13/15 and 14/15 datasets (6/15 and 9/15 after the design-effect correction).
+   - **[R10]** Only the design-effect counts are valid: the plain Wilson interval ignores the 20/60-bar outcome overlap (design effect 7-34). Neither 6/15 nor 9/15 reaches 2/3. The robust part of T5 needs no interval: N_eff ≈ 2, agreement 76-144× independence, and a flat hit rate.
 5. **RSI divergence (Q4).** 0 of 12 pre-registered tests pass.
    - On CME, confirmed-pivot divergences reverse first 50.5% of the time vs 50.2% for the same price pattern without divergence (base rate 50.0%); the 20/60-bar mean difference is −0.01 to −0.08 ATR, CIs include 0.
    - BTC is mixed in sign: +4.3 to +4.6 pp reversal-first, but a mean move of −0.23 to −0.46 ATR in the *continuation* direction.
@@ -351,10 +355,12 @@ Per signal, across the 15 datasets (OOS, y = (C_{t+H} − C_t)/ATR14; unsigned f
 
 - **Useful signals: 0 of 38 at H = 20 and 0 of 38 at H = 60.** Every raw feature, the trend-only baseline (b1 = sign(EMA20 − EMA50)), the DOL comparator, the three A-set factors, the five cluster factors and the three PCs are **not useful**.
 - **H = 20: no P-IC at all.** 4.6% of the 570 OOS tests have |z| > 1.96, the null rate. IS: 20.5%. The IS "significance" does not survive out of sample (`out/x4_zdist.csv`). OOS ICs are as often positive as negative (48.4%).
+  - **[R10]** E9's own test rejects 7-18% of true-null tests on the short datasets (R10.2), so 4.6% is at or below its real null rate. The H = 60 OOS share, not quoted here, is 12.8% (IS 16.8%).
 - **High-power datasets pin the effect near zero.**
   - NQ_L5m (83,641 OOS bars, Oct 2024-Dec 2025): TREND +0.016 [−0.011, +0.042], MOMCHG −0.016 [−0.028, −0.005], STRETCH −0.021 [−0.041, −0.001]. The two CI-excluding values fail BH and disagree in sign with other CME datasets: MOMCHG is +0.043 [+0.010, +0.077] on NQ_5m26 and +0.040 [+0.007, +0.073] on ES_5m.
   - BTC_1h (31,363 OOS bars, 2021-2025): every |IC| ≤ 0.032.
 - **H = 60: 24 P-ICs; 23 come from one episode.**
+  - **[R10]** Under calibrated sampling SDs 0-13 of the 24 survive, depending on the null model (R10.3). E9's |z| for the 23 CME ones is 2.9-6.6; calibrated it is 1.7-3.2 (simulated null) or 1.9-3.6 (BTC placebo).
   - They sit in YM_1h (20) and RTY_1h (3). Trend and momentum features there predict *reversion* over the next 60 hours. YM: TREND −0.283 [−0.453, −0.122], tstat50 −0.387, roc40 −0.355, MACD −0.345. ES_1h is similar but fails BH (TREND −0.207 [−0.439, −0.020]).
   - The OOS window is the same ~4.5 months for all three (late Nov 2025 → Apr 2026), and ES, YM and RTY are highly correlated. This is **one market episode, not three confirmations**.
   - Over the same months the 5m CME series give positive ICs at their own 60-bar (5 h) horizon (NQ_5m26 TREND +0.096, ES_5m +0.069, CIs include 0). NQ 2024-25 gives ≈ 0.
@@ -543,6 +549,7 @@ V10 = {stack, slope20, slope50, sep20_50, sep50_200, dist20, RSI, macdh, roc10, 
 - **Ten votes are worth about two.**
 - All 10 agree (|S| = 10) on **24.5-29.6% of OOS bars, versus 0.19-0.35% if they were independent** with the same marginal rates: 76-144× more often. |S| ≥ 8 occurs on 41-47% of bars versus 2-3%.
 - An engine that reads "8 of 10 indicators agree" as rare, strong confluence would fire on almost half the bars.
+  - **[R10]** Wording: |S| ≥ 8 means *at least 9* of the 10 votes agree (S = 2k − 10). "8 of 10" (|S| ≥ 6) is more frequent still, so the point holds a fortiori.
 
 (b) **Naive-Bayes confidence vs the realised hit rate.**
 - Per-vote OOS accuracy is 0.39-0.62; the per-dataset means are 0.42-0.54.
@@ -550,6 +557,7 @@ V10 = {stack, slope20, slope50, sep20_50, sep50_200, dist20, RSI, macdh, roc10, 
 - **Registered rule:** naive p > realised Wilson upper bound in the |S| ≥ 8 bucket in ≥ 2/3 of datasets. It is met in **5/15 (H = 20) and 8/15 (H = 60)**, and in 3/15 and 4/15 with the design-effect-adjusted Wilson. **Vote inflation as registered is NOT demonstrated.**
 - **Why it fails:** the votes have no skill. Where they are anti-predictive OOS (CME 1h, BTC_1h), the naive model is confidently wrong in the *other* direction (YM_1h H = 60: naive p = 0.05 against a realised 0.35). The registered one-sided rule does not count that.
 - **Exploratory X3 (post hoc).** The sign-agnostic version asks whether |p_naive − 0.5| exceeds the far end of the realised CI. That holds in **13/15 (H = 20) and 14/15 (H = 60)** datasets with plain Wilson, and in 6/15 and 9/15 with the design-effect-adjusted interval (the deff of the bucket hit rate is 7-34 because 20/60-bar outcomes overlap).
+- **[R10]** The bracketed Wilson intervals in the table above are i.i.d. intervals on overlapping outcomes. They are 2.6-5.8× too narrow (√deff, deff 6.9-33.6), so the plain-Wilson counts (registered rule 5/15 and 8/15, X3 13/15 and 14/15) overstate the evidence. Quote the design-effect versions (registered 3/15 and 4/15, X3 6/15 and 9/15; `out/x3_overconfidence.csv`). Because the deff comes from the same block bootstrap (R10.2), even these are upper bounds.
 
 (c) **IC of the vote sum.**
 - IC(S) is never better than one vote or TREND:
@@ -757,6 +765,7 @@ The study (`bias_dol.final.md`) found the v2 structure/momentum side vote has co
 - **The OOS windows differ by dataset** (B1), from 2 weeks (FX) to 3 years (BTC_1d).
   - FX (2-week OOS, 11 bootstrap blocks; 6 calendar blocks in the pooled Q4) and BTC_1d (9 blocks OOS at H = 60) have very wide, possibly anti-conservative CIs.
   - With few blocks the percentile bootstrap undercovers.
+  - **[R10]** Measured (R10.2): the registered 95% CI excludes 0 in 9.5-13% (CME 1h), 7-12% (CME 5m 2026), 13-15% (FX) and 12-18% (BTC_1d) of true-null tests. The problem is not limited to FX and BTC_1d: it covers the CME 1h datasets that carry 23 of the 24 P-ICs.
 - **Spearman IC tests monotone association.** Non-monotone shapes are not tested beyond the regime cells: for example a cubic "weak trends persist, strong revert" (Safari & Schmidhuber 2025, cited in the study) or tail-only effects. If such an effect exists it is small: no regime cell or quintile-like split (the trend regime is a percentile split of ER) shows it reliably.
 - **Only H = 20 and 60 bars are tested,** as registered. E17 covers other horizons.
 - **No transaction costs.** Any IC this small would not survive costs at these horizons (E2, E16).
@@ -785,3 +794,92 @@ Inputs:
 - E2's `e2data.guard_v2_extra`.
 
 All seeds are fixed (bootstrap seed = H, +100 T3, +200 T4, +300/+400 T5, +500 + p + H Q4).
+
+---
+
+## Red-team verification (R10)
+
+Verifier R10, 2026-12-03. A first R10 pass (2026-11-30) wrote `r10_verify.py` and the first null runs but stopped before checking anything else. This pass reran everything the verdict relies on. Code: `apex/validation/python/experiments/E9_momentum_factors/r10_verify.py` (subcommands `rerun`, `compare`, `indep`, `data`, `null`, `calib`, `placebo`; its docstring lists the exact runs). Outputs: `out/r10_*.csv` (git-ignored). Python: `$SP/apexvenv` (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1).
+
+### R10.1 What was reproduced
+
+| Check | How | Result |
+|---|---|---|
+| Pre-registration integrity | SHA-256 of `out/prereg_frozen.md` and `out/deviations_preoutcome.md`; section A of this file against the frozen file | `ffcdd398…` and `a5722f58…` match the stored values. Section A is byte-identical to the frozen file, before and after the R10 edits. |
+| Full pipeline from the raw files | `rerun`: `e9feat.build` for all 24 datasets (15 + 9 as-registered), then `e9analyze.main`, into a scratch folder with today's inputs (vendor files, data-lab QC sidecars, E2 guard). Then `compare`. | All 24 stored `res_*` tables are reproduced: max absolute difference 0 (8e-15 in the two JSON files), identical NaN patterns and labels. The C14 crash does not recur. |
+| Independent re-implementation | `indep`: own pandas/scipy code for Wilder ATR/RSI/DMI/ADX, EMAs, rolling-OLS t-stat, VWAP, signed ER, the factors, row sets and Spearman ICs; own loop-based pivots and first passage; BTC and NQ_L loaders rebuilt from the raw files | 192 feature arrays (6 datasets): max relative difference 1.8e-11, 0 NaN-pattern mismatches. 168 ICs (7 signals × 6 datasets × 2 H × IS/OOS): max difference 2.1e-7, identical n. Q4 (16 cells): 1.8e-15. T5 \|S\| ≥ 8 bucket (12 cells): identical. Loaders: identical rows and prices. |
+| No lookahead | `test_e9_causal.py` rerun on YM_1h, RTY_1h and 6B_5m (the P-IC datasets) and BTC_1d; code reading | 0 mismatches (8 random cuts × 60 arrays + both divergence event lists per dataset). By reading: pivots are used only from i + p; the percent rank uses the previous 500 values; n(x) is a trailing RMS (no full-sample normalisation); outcomes use t+1..t+H; IS ends H bars before the cut. Every outcome-fitted model (T4 OLS/ridge, winsorisation, standardisation) is fitted on its own dataset's IS. The pooled-IS fits (β_S, clusters, PCs, X1) use features only, so the calendar overlap between one dataset's IS and another's OOS leaks no outcome. |
+| Timezones | Position of the daily CME halt in the raw files | CME 1h: the missing hour is 21:00 UTC in summer and 22:00 UTC in winter (= 17:00 ET), so the files are UTC open-labelled, as assumed. FX 5m: halt at 21:00 UTC after the US DST switch, so UTC. NQ 1-minute: labels 17:01-18:00 ET are missing, so the file is ET close-labelled and the −1 min shift is right. |
+| Rolls and interleaving (C1) | `data`: the same symbol in two vendor files; cross-instrument residuals | The repaired ES/YM/RTY 1h closes match the 1-minute files bucketed to 1h over 2026-01-20..04-15 (1,334-1,335 hours): corr 1.000, max difference 0.06 robust SD. Cross-instrument (YM~ES, RTY~ES, ES~YM): 0-5 jump-and-back residual pairs > 6 SD per segment. Each one inspected is an RTH-open (09:00-10:00 ET) idiosyncratic move or a move of the reference instrument, not a stray contract print. The OOS window that carries the P-ICs is clean. NQ_L1h's 8 largest open gaps (1.9-4.2 ATR) are all Sunday 18:00 reopens, none at a quarterly roll, so the source is back-adjusted. Repair logs: 0 residual in-out bars; the Panama gaps at the Dec/Mar rolls (ES 56.5/34.5, YM 332/289) have the size of real calendar spreads. |
+| GC | Code reading | GC and CL are never loaded (not in `DATASETS`), as registered. |
+| Headline numbers | Stored `res_*`/`x*` tables against the text | Every number checked in the executive summary and B1-B9 matches: 0/38 useful at both H; P-IC 0 (H = 20) and 24 (H = 60: YM_1h 20, RTY_1h 3, 6B_5m 1); OOS \|z\| > 1.96 4.6% at H = 20; 68/231 redundant pairs; PC1 0.546-0.590, k80 = 3, PR 2.51-2.75; β_S = 0.7128; X1 coefficients (+0.0693, −0.7244), with max \|ρ\| 0.136/0.118; N_eff 1.89-2.04; the registered T5 rule 5/15 and 8/15 (deff 3/15, 4/15); Q4 all 12 rows; T3 5/240; T4 0 passes; open-entry max \|ΔIC\| 0.0056. |
+
+### R10.2 Problem found: the registered block bootstrap is anti-conservative on short OOS segments
+
+The P-IC rule uses a 95% percentile CI from a non-overlapping block bootstrap with B = max(2H, bars per session), plus BH on a normal p from the bootstrap SE (C5). The OOS segments are short: CME 1h holds 18 blocks at H = 60 (55 at H = 20), FX 10-11, BTC_1d 9-27, the 2026 CME 5m series 24. Caveat E suspected undercoverage for FX and BTC_1d only. R10 measured it for all four short shapes.
+
+**Null simulation** (`null`, `calib`). GARCH(1,1)-t random walks (8 sub-steps per bar for OHLC) have no mean predictability, so every true IC = 0. Paths shaped like each dataset were pushed through E9's own code: features, n(x), the frozen factor definitions, `rows`, and the same bootstrap and seeds, for all 37 signals (dol replaced by noise).
+
+| Shape (E9 datasets) | Reps | OOS blocks H = 20 / 60 | Null tests with CI excluding 0, H = 20 | H = 60 | Same with B = max(4H, bps), H = 20 / 60 | True SD of the IC / median bootstrap SE, H = 20 / 60 |
+|---|---|---|---|---|---|---|
+| cme1h (ES/YM/RTY_1h) | 380 | 55 / 18 | 9.5% | 13.0% | 10.3% / 16.0% | 1.12 / 1.14 |
+| cme5m26 (NQ/ES/YM/RTY 5m, 2026) | 40 | 24 / 24 | 7.2% | 11.5% | 7.2% / 11.5% | 1.05 / 1.17 |
+| fx5m (6E/6B) | 190 | 11 / 10 | 13.2% | 14.7% | 13.2% / 14.7% | 1.23 / 1.26 |
+| btc1d (BTC_1d) | 150 | 27 / 9 | 12.2% | 18.3% | 14.7% / 24.3% | 1.10 / 1.16 |
+
+- The nominal rate is 5%. Longer blocks make it worse because they leave fewer blocks.
+- On average the true SD of the IC exceeds the median bootstrap SE by 5-26%, and with 9-55 blocks the SE is also noisy. The tests that reject are therefore preferentially the ones whose SE happened to come out low.
+- **Real-data placebo** (`placebo`): the real YM/ES/RTY 1h OOS features (H = 60, all 38 signals) were paired with unrelated, equally long outcome stretches from NQ_L1h (1,469 windows, about 8 independent) and BTC_1h (7,626 windows, about 37 independent).
+  - The IC's sampling SD is 0.66-1.20 × the simulated null SD (median 0.94-1.00), so the simulated null is realistic.
+  - For the 23 CME P-ICs, the BTC-placebo SD is 1.03-2.06 × E9's bootstrap SE (median 1.54), e.g. dist20 0.078 vs 0.038 and roc10 0.055 vs 0.027.
+  - In-sample HAC (Bartlett, lag 4H) does not fix this: median HAC SE / bootstrap SE = 1.04 (0.83-1.24). Both estimate a long-run variance from only about 10-30 effective observations.
+- **Not simulated:** NQ_L 5m/15m/1h and BTC 1h/4h, which have hundreds of blocks. The cme1h H = 20 case (55 blocks, SD/SE ≈ 1.12) suggests their tests are mildly anti-conservative too (about 7% at nominal 5%), not badly.
+
+### R10.3 Re-judged results
+
+The P-IC rule was re-applied with the IC's sampling SD from a calibrated null (z = IC / SD_null; the same-sign and BH q = 0.10 rules over the 570 tests per H are unchanged). The four simulated shapes cover 10 datasets. The placebo variants replace the SD for the three CME 1h datasets at H = 60. E9's own p is kept for the 5 long datasets, which is the lenient direction. Files: `out/r10_rejudged_oos.csv`, `out/r10_rejudged_placebo.csv`, `out/r10_pic_sensitivity.csv`, `out/r10_rejudged_asregistered.csv`.
+
+| Sampling SD used | P-IC H = 20 | P-IC H = 60 | Where | "Useful" signals |
+|---|---|---|---|---|
+| E9 block bootstrap (as reported in B4) | 0 | 24 | YM_1h 20, RTY_1h 3, 6B_5m 1 | 0 / 38 |
+| Simulated GARCH null | 0 | **0** | — | 0 / 38 |
+| Real-data placebo, NQ_L1h outcomes | 0 | **0** | — | 0 / 38 |
+| Real-data placebo, BTC_1h outcomes | 0 | **13** | YM_1h 12, RTY_1h 1 | 0 / 38 |
+| Real-data placebo, mean of the two sources | 0 | **0** | — | 0 / 38 |
+| As-registered data (B9), simulated null | 0 | **0** (E9 rule: 19) | — | 0 / 38 |
+
+- For the 23 CME 1h P-ICs, \|z\| is 2.88-6.56 with E9's bootstrap SE, 1.66-3.23 with the simulated null SD and 1.92-3.57 with the BTC placebo SD.
+- BH is step-up: the BTC-placebo variant passes 13 because 13 p-values fall under k × 0.10/570, not because any single one is extreme (smallest p 0.00036).
+- So the CME 1h H = 60 reversion sits **on the BH boundary**. It is not the strong result B4's 24 P-ICs (E9 p down to 1e-10) suggest.
+- What remains true: 28% of the 111 CME 1h OOS tests at H = 60 have calibrated \|z\| > 1.96 (E9's z: 50%). The Dec 2025-Apr 2026 reversion is a real nominal deviation, but it is one episode on three co-moving index futures, carried by about 2 effective dimensions. That is E9's own reading ("one market episode"). On every other calibrated shape and horizon, the calibrated \|z\| > 1.96 rate is 0-5.4%.
+- The 6B_5m ADX P-IC has calibrated z = 2.20 (p = 0.028) and does not survive any variant.
+- No variant meets the "useful" rule (≥ 3 datasets in ≥ 2 groups), so **0 of 38 useful at both H is unchanged**.
+
+### R10.4 Other corrections and notes
+
+1. **T5 intervals (i.i.d. CIs on overlapping samples).** The B7 table's bracketed Wilson intervals, and the registered rule's comparison, treat bars whose 20/60-bar outcomes overlap as independent. The design effect is 6.9-33.6, so they are 2.6-5.8× too narrow.
+   - The plain-Wilson counts (registered rule 5/15 and 8/15, X3 13/15 and 14/15) overstate the evidence.
+   - The valid counts are the design-effect ones: 3/15 and 4/15 for the registered rule, 6/15 and 9/15 for X3. None reaches 2/3, and since the deff comes from the same bootstrap, they are upper bounds.
+   - The parts of T5 that need no interval stand: N_eff ≈ 2 of 10, agreement 76-144× independence, and the flat hit rate in \|S\|.
+2. **Wording.** \|S\| ≥ 8 means *at least 9* of the 10 votes agree. "8 of 10 agree" (\|S\| ≥ 6) is even more frequent than the 41-47% quoted, so the point holds a fortiori.
+3. **Omitted figure.** B4 quotes the OOS \|z\| > 1.96 share at H = 20 (4.6%) but not at H = 60 (12.8%; IS 16.8%). Calling 4.6% "the null rate" is fair only in the sense that E9's own test rejects 7-18% of true-null tests on the short datasets.
+4. **"The 2026 5m CME series show the opposite sign".** At H = 60 TREND is +0.096 (NQ), +0.069 (ES), +0.013 (RTY) and −0.015 (YM). Three of four have the opposite sign, not all, and none has a CI excluding 0.
+5. **Other bootstrap-based results** (T3 regime cells and differences, T4 ΔIC, Q4 CIs, X1) use the same bootstrap and inherit its anti-conservative bias. Each is already null or fails its pass rule, so calibration can only remove the few nominally significant cells (the 5 Holm-significant regime differences, the 1-2-dataset T4 counts, X1's one NQ_5m26 cell). They were not recomputed.
+6. **No other defect found.** Specifically: no undisclosed variant (every family in B10 matches the code); C1-C13 were hashed before outcomes, as stated; and the C14 partial rerun is harmless, since the full rerun reproduces every file.
+
+### R10.5 Not checked
+- The D1 formulas were checked against the code, not run in Pine. Pine's `ta.ema` seeds with an SMA and e9lib with the first value; after the 600-bar warm-up the seed's weight in EMA200 is 0.3%.
+- BTC timestamps were taken as UTC, as registered; this only moves the daily cut of BTC_1d.
+- The bootstrap size for the long datasets (NQ_L, BTC_1h/4h) was not simulated (R10.2).
+
+### R10.6 Verdict: confirmed with corrections
+
+E9 reproduces bit for bit from the raw files. An independent re-implementation agrees to machine precision. There is no lookahead, timezones and roll repairs are right, and GC is excluded. Its conclusions stand:
+- the 22 trend/momentum features hold about 2.6 dimensions;
+- 10 classic votes are worth about 2;
+- no feature, factor or combination is useful out of sample at 20 or 60 bars;
+- no regime gives a reliable sign;
+- confirmed-pivot RSI divergence has no edge on CME;
+- every directional weight is 0.
+
+**Correction:** the 24 H = 60 P-ICs (19 as-registered) are inflated by an anti-conservative block bootstrap on short OOS segments. With calibrated sampling SDs, 0-13 survive depending on the null model, all in the single CME 1h Dec 2025-Apr 2026 episode, and none counts toward "useful". The T5 plain-Wilson counts must be replaced by the design-effect counts. The design implications in D need no change. The general lesson for the other tracks: an IC CI from a block bootstrap with fewer than about 30 blocks should be calibrated by simulation or placebo before it is called significant.

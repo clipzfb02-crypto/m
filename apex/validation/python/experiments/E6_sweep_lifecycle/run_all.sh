@@ -30,6 +30,11 @@ for a in "ES 1h" "NQL 15m" "6B 5m" "BTC 1h" "NQL 5m"; do nice -n 10 $PY -W ignor
 for a in "ES 1h" "CL 1h"; do nice -n 10 $PY -W ignore r10_samples.py $a > /dev/null; done
 # R10 (2026-12-01): reach baseline S pooled vs side-specific (pre-registered) vs side x hour; own d50 / beta
 nice -n 10 $PY -W ignore r10_sideS.py > out/r10/sideS.txt
-# outputs before vs after the R10 fixes (only if the pre-fix copy exists)
-if [ -d out/pre_r10 ]; then nice -n 10 $PY -W ignore r10_diff.py > /dev/null; fi
+# R10 (2026-12-03): DST duplicate-hour audit, independent re-check of the headline numbers from the frames / JSON
+nice -n 10 $PY -W ignore r10_dst.py > /dev/null
+nice -n 10 $PY -W ignore r10_recheck.py > /dev/null
+# outputs before vs after the R10 fixes (only if the pre-fix copies exist):
+#   pre_r10 = before the 2026-11-30 fixes (cumulative diff), pre_r10c = before the 2026-12-03 BTC DST fix
+if [ -d out/pre_r10 ]; then nice -n 10 $PY -W ignore r10_diff.py pre_r10 diff.txt > /dev/null; fi
+if [ -d out/pre_r10c ]; then nice -n 10 $PY -W ignore r10_diff.py pre_r10c diff_dst.txt > /dev/null; fi
 echo R10_DONE >> out/analyze_stdout.txt
