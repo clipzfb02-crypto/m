@@ -231,8 +231,12 @@ Further rules from the same official pages:
   - CME Allocation then floors a_i and zeroes allocations below 2.
   - The residual R = Q − Σ_i ⌊a_i⌋·1{⌊a_i⌋ ≥ 2} is allocated FIFO.
 - **Dimension check:** a_i is in contracts. The ratio q_i/Σq is dimensionless.
-- **Edge case:** if all q_i < 2Q/Σq ⋅ (…), every pro-rata allocation can round to zero and the FIFO step allocates
-  everything. The algorithm is then FIFO in disguise.
+- **Edge case (derived and checked numerically, `math_checks_resume.py` (g)):** ⌊a_i⌋ < 2 for every i iff a_i < 2 for
+  every i, i.e. iff **Q · max_i q_i < 2 · Σ_j q_j**. Then every pro-rata allocation is zeroed and the FIFO step allocates
+  everything: the algorithm is FIFO in disguise. Example: Q = 3 against q = (5, 5, 5) gives a = (1, 1, 1) → (0, 0, 0)
+  pro-rata, 3 contracts FIFO; Q = 10 against the same queue gives (3, 3, 3) pro-rata and 1 contract FIFO. Small incoming
+  orders on an Allocation product are therefore matched by time priority. (The 2-contract floor is the rule as summarised
+  from the CME page in B; the per-product parameters were not opened.)
 - **FIFO fill condition** for a resting buy at price L with Q_ahead contracts ahead:
   - fill iff the cumulative sell-aggressor volume at L ≥ Q_ahead + own size, or price trades below L.
   - Q_ahead is unobservable from OHLCV, so a fill at "touch" is undetermined (**[atlas 16]**).
@@ -353,6 +357,13 @@ Auctions concentrate liquidity and produce reference prices: openings, closings 
   - A uniform share would be 2.2%.
   - The cash-equity opening auction is the largest single discovery event for the index futures, even though the futures
     themselves trade continuously through it. Details in **[doc 04]** §4.
+- **[K6-PD-T4]** The cash index's own daily "open" is a computed value, not an auction price. Components that have not
+  yet opened enter it at the previous close (CME final-settlement page; the CME SOQ article calls the opening value "at
+  best a misnomer").
+  - Measured on one vendor's SPX daily file, 59 days: the open gap regressed on ES 16:00 → 09:30 has **slope 0.710
+    [0.626, 0.767]**, R² 0.954.
+  - The close-to-close slope is 0.982 [0.928, 1.015].
+  - This repeats [K4-T17] in doc 26 §5 on the same data. Details in **[doc 04]** §4 E(b).
 - **[K6-EM-T3(a)]** The maintenance halt is visible: zero bars 17:00-17:59 ET Monday-Thursday in ES, YM, RTY and MES. NQ
   has one bar and MNQ two: 1-lot prints stamped exactly 17:00.
 - The closing window 15:30-16:30 ET has the **lowest micro-contract share** of the day:

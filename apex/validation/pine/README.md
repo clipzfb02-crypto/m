@@ -10,7 +10,7 @@ Three tools for checking Pine Script v6 files without TradingView. None of them 
 
 ## Install
 
-Node 18 or later. Tested with Node 22.23.5. Versions are pinned because PineTS parity changes between releases.
+Node 18 or later is the validator's declared requirement (`engines`); PineTS declares none, and only Node 22.23.5 has been tested. Versions are pinned because PineTS parity changes between releases.
 
 ```bash
 cd apex/validation/pine
@@ -20,7 +20,7 @@ npm install --no-save pinets@0.13.1 pinescript-v6-validator@0.4.3
 - `node_modules/` is git-ignored (`apex/.gitignore`). Do not commit it.
 - `--no-save` avoids creating a `package.json` or lockfile here. Every result file records the PineTS version it ran with.
 - PineTS is AGPL-3.0 and is used here only as a development tool. It is never shipped with the indicator.
-- 0.13.1 is the newest PineTS on npm (checked 2026-11-29). The 0.14.0 changelog in the study's clone lists fixes for two divergences found here, `barstate.isrealtime` and `time_tradingday`. Upgrade only as a controlled change, and re-run the probe suite after you do (OFFLINE_TOOLCHAIN.md §3 and §9).
+- 0.13.1 is the newest PineTS on npm (checked 2026-11-29 and again by R10 on 2026-12-04; 0.4.3 is still the newest validator). The 0.14.0 changelog in the study's clone lists fixes for two divergences found here, `barstate.isrealtime` and `time_tradingday`. Upgrade only as a controlled change, and re-run the probe suite after you do (OFFLINE_TOOLCHAIN.md §3 and §9).
 
 ## Data format
 
@@ -31,6 +31,8 @@ npm install --no-save pinets@0.13.1 pinescript-v6-validator@0.4.3
 - **Chart data, CSV:** a `datetime,open,high,low,close,volume` header (the time column may also be called `time`, `timestamp` or `date`).
   - ISO times are read as UTC; `--csv-tz America/Chicago` changes that.
   - Epoch seconds or milliseconds in the time column also work.
+  - Separate `date` and `time` columns are joined (before R10's third pass only the time-of-day column was read, so every row was dropped).
+  - A row whose time or close does not parse is dropped with a warning on stderr; a file in which no row parses is an error. Both used to be silent, which could leave an intermarket symbol empty without any flag.
   - The CME files in `study/amt_data/cme/*.csv` are UTC and load directly.
 - **Gzip:** `FILE.csv.gz` and `FILE.json.gz` are decompressed transparently. The data lab's files (`apex/validation/data/<SYM>_<TF>.csv.gz`, epoch-ms `time` column; see `apex/research/DATA_CATALOG.md`) load directly, e.g. `--data ../data/BTC_1h.csv.gz --tf 60 --symbol BTC`.
 - **Symbol info:** `--symbol NQ|MNQ|ES|MES|YM|RTY|GC|CL|BTC|EURUSD` uses a preset (default NQ). `--symbol-info FILE.json` overrides any subset of PineTS's `syminfo` fields: on top of the preset when `--symbol` is also given, otherwise on top of a generic futures base.
@@ -84,11 +86,11 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
 
 - **`validate.cjs`**
   - It prints validator findings (severity 0 = error) and APEX lints.
-  - APX1 and APX3 errors are TradingView compile errors or future leaks; fix them. APX1 covers reassigning a global **or a parameter** inside a function (both are compile errors). APX3 checks every element of a requested tuple separately.
+  - APX1 and APX3 errors are TradingView compile errors or future leaks; fix them. APX1 covers reassigning a global **or a parameter** inside a function (both are compile errors), including a single-line body such as `f(x) => x := x + 1` (missed before R10's third pass). APX3 checks every element of a requested tuple separately. An offset held in a variable (`high[n]`) is an APX3 **warning**: it is safe only if the offset is at least 1 on every bar.
   - APX3 warnings mean a `request.security(..., lookahead_on)` evaluates a user function whose returned value (its last top-level line) has no visible `[n>=1]` offset. Fix it or review it and suppress it with a reason. APX3 info (every returned element is offset) still needs a review: the lint does not see a mixed expression such as `close[1] + high`, nor a value returned from inside an `if` block (OFFLINE_TOOLCHAIN.md §2.2, limits).
-  - APX2 warnings are lazy-evaluation hazards; review them.
+  - APX2 warnings are lazy-evaluation hazards; review them. Since R10's third pass they also cover a user function or method in a lazy operand whose body uses `ta.*`/`request.*` or the `[]` history operator, directly or through another function (TradingView's CW10003 warning covers the same case).
   - APX6 warnings are plots shown with a negative `offset` (back-dating a pivot or signal); remove them from signal plots.
-  - APX7 warnings are `request.security()` calls with `lookahead_off` on another timeframe: they return the forming higher-timeframe bar on realtime bars and repaint after a reload. Use `expr[1]` with `lookahead = barmerge.lookahead_on`. This is the guard that does not depend on the aggregation mode (see below).
+  - APX7 warnings are `request.security()` calls with `lookahead_off` on another timeframe: they return the forming higher-timeframe bar on realtime bars and repaint after a reload. Use `expr[1]` with `lookahead = barmerge.lookahead_on`. This is the guard that does not depend on the aggregation mode (see below). A `lookahead` argument that is not a literal (`lookahead = la`) is also reported here, as unresolved. The reference manual's alternative, an index switch on `barstate.isrealtime` with `lookahead_off`, is flagged too; review it, and note that PineTS gets `barstate.isrealtime` wrong on the last bar (R-4), so it cannot be tested offline.
   - APX4 and APX5 are inventories, not defects:
     - APX4 lists constructs whose realtime behaviour cannot be tested offline;
     - APX5 lists constructs on the PineTS parity register, whose PineTS results must be triaged. Its weekly/monthly entry reads string literals (`"W"`, `"1M"`, `"2D"`), also inside or after one nested call (`f_tfSafe("W")`, `ticker.new(...)`); a timeframe held in a variable or an input, or a literal two calls deep, is not detected.
@@ -103,11 +105,11 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
   - `warnings` holds PineTS runtime warnings;
   - `drawings` holds live object counts at the end.
 - **`repaint_test.mjs`:**
-  - exit 0 = PASS, 1 = a difference was found, 2 = harness error;
+  - exit 0 = PASS, 1 = a difference was found, 2 = harness error (including an exception inside the live replay, which exited 1 before R10's third pass);
   - each mismatch reports the bar, its time and both values;
-  - `prefix` must be identical for every confirmed signal. Plots are compared where the chart displays them (bar + plot `offset`), because PineTS keeps a negative offset only as a display option; `--raw-offsets` compares the computing bar instead. With `--alerts`, events are compared by (bar, type, title/id) as `differing_keys` and also with their message text as `differing_messages`; both must be 0. A prefix test only sees dependencies that cross a cut, so use several cuts;
-  - for `start`, the report gives agreement % (all common bars and, with `--tail W`, the last W bars) and the number of bars until the runs converge;
-  - for `live`, the synthetic ticks (`--ticks N`) follow the colour rule: a bull bar goes O→L→H→C and a bear bar O→H→L→C, so the bar's low (bull) or high (bear) prints first whatever its distance from the open. It reports confirmed-value mismatches, provisional churn, and alert events on unconfirmed ticks or true on more than one tick of a bar. With the default `fresh` engine each tick is a separate run, so the once-per-bar dedup of `alert.freq_once_per_bar` is not emulated: the duplicate count is an upper bound, not the number of alerts TradingView would send.
+  - `prefix` must be identical for every confirmed signal. Plots are compared where the chart displays them (bar + plot `offset`), because PineTS keeps a negative offset only as a display option; `--raw-offsets` compares the computing bar instead. A plot that has an offset is **also** compared at its computing bar (`computing_bar_mismatches`; both must be 0): with a positive offset the newest values before a cut are displayed beyond it, and a display-only comparison missed them (H-17, control C3). With `--alerts`, events are compared by (bar, type, title/id) as `differing_keys` and also with their message text as `differing_messages`; both must be 0. A prefix test only sees dependencies that cross a cut, so use several cuts;
+  - for `start`, the report gives agreement % (all common bars and, with `--tail W`, the last W bars) and the number of bars until the runs converge, counted to the **last** disagreement (`bars_to_converge` = last mismatching bar + 1 − start). `--converge-within` gates on that strict reading: one isolated disagreement late in the sample fails it even if every run of disagreements is short. PENG-10's wording also admits a per-episode reading; state which one a test uses (OFFLINE_TOOLCHAIN §4.4 c, T5);
+  - for `live`, the synthetic ticks (`--ticks N`) follow the colour rule: a bull bar goes O→L→H→C and a bear bar O→H→L→C, so the bar's low (bull) or high (bear) prints first whatever its distance from the open. It reports confirmed-value mismatches, provisional churn, and alert events on unconfirmed ticks or true on more than one tick of a bar. With the default `fresh` engine each tick is a separate run, so the once-per-bar dedup of `alert.freq_once_per_bar` is not emulated: the duplicate count is an upper bound, not the number of alerts TradingView would send. Other symbols (`--symbol-data`) are served with their complete current bar on unconfirmed ticks, so provisional intermarket values and unconfirmed-tick alerts can see that symbol's close.
   - A `prefix` run with the script's default calculation window also measures **reload dependence**: if a script limits its work to `bar_index >= last_bar_index - N`, its past values change when the chart is loaded later. Run once with the window covering all bars (true repaint) and once with defaults (reload effect), and report both.
 
 ## Controls (proof that the tests can fail)

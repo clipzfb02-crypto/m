@@ -9,11 +9,14 @@
 // Layer 2: APEX lints (regex heuristics written for this project, see ../../research/OFFLINE_TOOLCHAIN.md):
 //   APX1 error   a global variable or a parameter reassigned (:=, +=, ...) inside a user function: a TradingView
 //                compile error that both the validator 0.4.3 and PineTS miss (legacy XAUUSD f_killLines, lines
-//                731-746). Parameters since the R10 second pass.
-//   APX2 warning a ta.* / request.* call in the right operand of `and` / `or`: v6 evaluates and/or lazily, so the
-//                call is skipped on some bars and its history gets gaps.
+//                731-746). Parameters since the R10 second pass; single-line bodies (`f(x) => x := 1`) since the third.
+//   APX2 warning a ta.* / request.* call, or (R10 third pass) a call to a user function or method whose body uses
+//                ta.* / request.* or the [] history operator (directly or through another such function), in the right
+//                operand of `and` / `or`: v6 evaluates and/or lazily, so the call is skipped on some bars and its
+//                history gets gaps (TradingView warns with CW10003).
 //   APX3 error   request.security(..., lookahead_on) whose expression, or any element of a tuple expression, has no
-//                [n>=1] history offset: future leak on historical bars. When an element is a user-function call, the
+//                [n>=1] history offset: future leak on historical bars. An offset held in a variable (`high[n]`) is a
+//                warning, not an error (R10 third pass). When an element is a user-function call, the
 //                function's return line (its last top-level line) is checked: warning if a returned element has no
 //                visible [n>=1] offset, info (review needed) if every one has. If the return line cannot be located,
 //                the body rule applies (warning if no offset in the body, info otherwise). Not seen: a mixed
@@ -25,15 +28,16 @@
 //                R-13 (time_close(tf), negative bars_back, intraday time()/timeframe.change() grids) since R10.
 //   APX6 warning a plot/plotshape/bgcolor/... displayed with a negative offset: the value is shown before the bar
 //                that computed it (back-dating a pivot or signal).
-//   APX7 warning request.security(...) with lookahead_off (explicit or default) on another timeframe: realtime
-//                values come from the forming HTF bar and repaint after a reload, even with expr[1] (docs: the only
-//                recommended non-repainting form is expr[1] + lookahead_on). The prefix test cannot always see this
-//                (OFFLINE_TOOLCHAIN.md §4.3), so this static check is the mode-independent guard.
+//   APX7 warning request.security(...) with lookahead_off (explicit, default, or a non-literal lookahead argument) on
+//                another timeframe: realtime values come from the forming HTF bar and repaint after a reload, even with
+//                expr[1] (concepts docs: the only recommended non-repainting form is expr[1] + lookahead_on). The
+//                reference manual's barstate.isrealtime index switch is flagged too (not testable offline, R-4). The
+//                prefix test cannot always see this (OFFLINE_TOOLCHAIN.md §4.3), so this is the mode-independent guard.
 // Lints are heuristics: they can miss cases and can raise false positives. Suppress one on a line with
 // `// apex-ignore: APX2` (or `// apex-ignore` for all). Validator findings use the validator's `// pine-ignore`.
 //
 // Exit code: 1 if any error (validator severity 0 or an APX error), else 0. --strict also fails on warnings.
-// R10 red-team review (2026-12-03, second pass 2026-12-04): fixes are marked "R10" in the code; see
+// R10 red-team review (2026-12-03, second and third passes 2026-12-04): fixes are marked "R10" in the code; see
 // OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
 
 const fs = require('fs');
@@ -124,12 +128,27 @@ function lintGlobalReassign(lines, raw) {
   // pass 2: function bodies
   for (let i = 0; i < lines.length; i++) {
     const fh = indentOf(lines[i]) === 0 ? funcHeader(lines[i]) : null;
-    if (!fh || fh[3].trim() !== '') continue;
+    if (!fh) continue;
     // Parameters may not be reassigned either [doc: jabez language/user_defined_functions.md:1042-1044, "Cannot modify
     // global variables or parameters"; mmmy language/user-defined-functions.md:32]. R10: before, parameters were treated
     // as ordinary locals, so `f(int n) =>⏎    n := n + 1` passed both this lint and the validator 0.4.3.
     const params = new Set(splitArgs(fh[2]).map(p => p.split('=')[0].trim().split(/\s+/).pop()).filter(Boolean));
     const locals = new Set();
+    const check = (l, lineNo, colBase, rawLine) => {
+      REASSIGN_RE.lastIndex = 0; let m;
+      while ((m = REASSIGN_RE.exec(l))) {
+        const name = m[1];
+        if (locals.has(name) || suppressed(rawLine, 'APX1')) continue;
+        if (params.has(name)) {
+          findings.push({ id: 'APX1', severity: 0, line: lineNo + 1, column: colBase + m.index + 1, message: `parameter '${name}' is reassigned with '${m[2]}' inside function '${fh[1]}'. TradingView rejects this (a function cannot modify its parameters); copy it into a local variable first.` });
+        } else if (globals.has(name)) {
+          findings.push({ id: 'APX1', severity: 0, line: lineNo + 1, column: colBase + m.index + 1, message: `global '${name}' is reassigned with '${m[2]}' inside function '${fh[1]}' (declared at global scope). TradingView rejects this ("cannot modify global variable in function"); pass it as a parameter, use a UDT field, or return the value.` });
+        }
+      }
+    };
+    // R10 third pass: a single-line body (`f() => counter := 0`, `f(x) => x := x + 1`) was skipped entirely, although
+    // the second form was documented as caught. The text after `=>` is now checked the same way.
+    if (fh[3].trim() !== '') { check(fh[3], i, lines[i].length - fh[3].length, raw[i]); continue; }
     for (let j = i + 1; j < lines.length; j++) {
       const l = lines[j];
       if (!l.trim()) continue;
@@ -138,16 +157,7 @@ function lintGlobalReassign(lines, raw) {
       const t = TUPLE_DECL_RE.exec(l); if (t) t[1].split(',').map(s => s.trim()).forEach(n => locals.add(n));
       const fo = new RegExp(`^\\s*for\\s+(?:\\[\\s*(${IDENT})\\s*,\\s*(${IDENT})\\s*\\]|(${IDENT}))`).exec(l);
       if (fo) [fo[1], fo[2], fo[3]].filter(Boolean).forEach(n => locals.add(n));
-      REASSIGN_RE.lastIndex = 0; let m;
-      while ((m = REASSIGN_RE.exec(l))) {
-        const name = m[1];
-        if (locals.has(name) || suppressed(raw[j], 'APX1')) continue;
-        if (params.has(name)) {
-          findings.push({ id: 'APX1', severity: 0, line: j + 1, column: m.index + 1, message: `parameter '${name}' is reassigned with '${m[2]}' inside function '${fh[1]}'. TradingView rejects this (a function cannot modify its parameters); copy it into a local variable first.` });
-        } else if (globals.has(name)) {
-          findings.push({ id: 'APX1', severity: 0, line: j + 1, column: m.index + 1, message: `global '${name}' is reassigned with '${m[2]}' inside function '${fh[1]}' (declared at global scope). TradingView rejects this ("cannot modify global variable in function"); pass it as a parameter, use a UDT field, or return the value.` });
-        }
-      }
+      check(l, j, 0, raw[j]);
     }
   }
   return findings;
@@ -174,15 +184,43 @@ function logicalLines(lines) {
 }
 
 // APX2: stateful call in the right operand of and/or
-function lintLazy(lines, raw) {
+// R10 third pass: user functions and methods count too when their body calls ta.* / request.* or uses the [] history
+// operator, directly or through another such user function. TradingView's CW10003 covers them ("A similar warning also
+// occurs if a ternary or and/or operation executes a history-dependent function call conditionally" [doc: errors/
+// CW10003.md]); before, `c = a and f_cross()` with `f_cross() => ta.crossover(...)` passed.
+// history reference = `x[k]` on one line ([ \t], not \s: a tuple `[a, b]` that starts a body line is not one)
+const HIST_IN_BODY = /\b(?:ta|request)\.[a-z_]+\s*\(|[\w)\]][ \t]*\[[ \t]*[^\]\s]/;
+function historyDependentFuncs(userFuncs) {
+  const hist = new Set([...userFuncs].filter(([, f]) => HIST_IN_BODY.test(f.body)).map(([n]) => n));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [n, f] of userFuncs) {
+      if (hist.has(n)) continue;
+      const re = /\b([A-Za-z_]\w*)\s*\(/g; let c;
+      while ((c = re.exec(f.body))) if (c[1] !== n && hist.has(c[1])) { hist.add(n); changed = true; break; }
+    }
+  }
+  return hist;
+}
+function lintLazy(lines, raw, userFuncs = new Map()) {
   const findings = [];
+  const hist = historyDependentFuncs(userFuncs);
   for (const { text, line } of logicalLines(lines)) {
     const re = /\b(and|or)\b/g; let m;
     while ((m = re.exec(text))) {
       const rhs = text.slice(m.index + m[0].length);
-      const call = /\b(ta\.[a-z_]+|request\.[a-z_]+)\s*\(/.exec(rhs);
+      let call = /\b(ta\.[a-z_]+|request\.[a-z_]+)\s*\(/.exec(rhs), what = null;
+      if (call) what = `'${call[1]}()'`;
+      else {
+        const ure = /(\.?)\b([A-Za-z_]\w*)\s*\(/g; let u;
+        while ((u = ure.exec(rhs))) {
+          const f = userFuncs.get(u[2]);
+          // a plain call, or a dot call to a function declared as a method (not ta.x / math.x namesakes)
+          if (f && hist.has(u[2]) && (u[1] === '' || f.isMethod)) { call = u; what = `user function '${u[2]}()' (its body uses ta.*/request.* calls or the [] history operator)`; break; }
+        }
+      }
       if (call && !suppressed(raw[line], 'APX2')) {
-        findings.push({ id: 'APX2', severity: 1, line: line + 1, column: m.index + 1, message: `'${call[1]}()' appears to the right of '${m[1]}'. Pine v6 evaluates and/or lazily, so this call is skipped on bars where the left side decides; its internal history then has gaps. Compute it unconditionally on its own line first.` });
+        findings.push({ id: 'APX2', severity: 1, line: line + 1, column: m.index + 1, message: `${what} appears to the right of '${m[1]}'. Pine v6 evaluates and/or lazily, so this call is skipped on bars where the left side decides; its internal history then has gaps (TradingView compile warning CW10003). Compute it unconditionally on its own line first.` });
         break;
       }
     }
@@ -234,7 +272,12 @@ function lintLookahead(lines, raw, userFuncs) {
         const tf = (named.timeframe ?? pos[1] ?? '').trim();
         const sameTf = /^(timeframe\.period|""|'')$/.test(tf);
         if (!sameTf && !suppressed(raw[line], 'APX7')) {
-          findings.push({ id: 'APX7', severity: 1, line: line + 1, column: m.index + 1, message: `request.security() with ${look ? 'lookahead_off' : 'default lookahead (lookahead_off)'}: on realtime bars it returns the forming higher-timeframe bar's values${/\[\s*[1-9]\d*\s*\]/.test(expr) ? ' (with the [n] offset, one HTF bar fresher than on historical bars)' : ''}, so values repaint after a reload. The docs' only recommended non-repainting form is expr[1] with lookahead = barmerge.lookahead_on. A lower-timeframe request has other semantics; suppress after review.` });
+          // R10 third pass: a lookahead argument that is neither literal (`lookahead = la`) was reported as "lookahead_off";
+          // it is now named as unresolved. The reference manual's index switch (expr[barstate.isrealtime ? 1 : 0] with
+          // lookahead_off, then [barstate.isrealtime ? 0 : 1] outside the call) is also flagged here: it depends on
+          // barstate.isrealtime, which PineTS 0.13.1 gets wrong on the last bar (R-4), so it is not testable offline.
+          const lk = !look ? 'default lookahead (lookahead_off)' : /lookahead_off/.test(look) ? 'lookahead_off' : `a lookahead argument that is not a literal ('${look.slice(0, 40)}'; treated as lookahead_off, so the APX3 offset check did not run)`;
+          findings.push({ id: 'APX7', severity: 1, line: line + 1, column: m.index + 1, message: `request.security() with ${lk}: on realtime bars it returns the forming higher-timeframe bar's values${/\[\s*[1-9]\d*\s*\]/.test(expr) ? ' (with the [n] offset, one HTF bar fresher than on historical bars)' : ''}, so values repaint after a reload. The concepts docs call expr[1] with lookahead = barmerge.lookahead_on the only recommended non-repainting method; the reference manual's barstate.isrealtime index switch is also flagged and is not testable offline (R-4). A lower-timeframe request has other semantics; suppress after review.` });
         }
         continue;
       }
@@ -249,6 +292,9 @@ function lintLookahead(lines, raw, userFuncs) {
       for (const e of unoff) {
         const fn = /^(\w+)\s*\(/.exec(e);
         if (fn && !/^(ta|math|request|array|str|nz)$/.test(fn[1]) && userFuncs.has(fn[1])) findings.push(userFuncFinding(fn[1], userFuncs.get(fn[1]), line, m.index));
+        // R10 third pass: an offset held in a variable or expression (`high[n]`, `close[off + 1]`) is not provably >= 1,
+        // but it is not a definite leak either; before, it was reported as an error like a plain `high`.
+        else if (VAR_OFFSET.test(e)) findings.push({ id: 'APX3', severity: 1, line: line + 1, column: m.index + 1, message: `request.security(..., lookahead_on) with expression '${e.slice(0, 60)}' uses a history offset held in a variable or expression; it is safe only if that offset is >= 1 on every bar. Use a literal [1] or confirm by review and suppress with a reason.` });
         else plain.push(e);
       }
       if (plain.length) findings.push({ id: 'APX3', severity: 0, line: line + 1, column: m.index + 1, message: `request.security(..., lookahead_on) with expression '${(elems.length > 1 ? plain.join(', ') : expr).slice(0, 60)}' has no [n>=1] history offset${elems.length > 1 ? ' (tuple element)' : ''}: it reads the still-forming higher-timeframe bar (future leak on history, repaint in realtime). Use expr[1] with lookahead_on.` });
@@ -257,6 +303,8 @@ function lintLookahead(lines, raw, userFuncs) {
   return findings;
 }
 const HAS_OFFSET = /\[\s*[1-9]\d*\s*\]/;
+// a history index that is not an integer literal (a variable or an expression), e.g. high[n]; [0] is a literal
+const VAR_OFFSET = /[\w)\]]\s*\[\s*(?!\d+\s*\])[^\]\s][^\]]*\]/;
 // `[a, b[1]]` -> ['a', 'b[1]']; any other expression -> [expression]
 function tupleElems(expr) {
   const e = (expr || '').trim();
@@ -289,7 +337,7 @@ function collectUserFuncs(lines) {
         if (!/^(if|else|for|while|switch)\b/.test(t) && !DECL_RE.test(t) && !TUPLE_DECL_RE.test(t) && !/^[\w.]+\s*(:=|\+=|-=|\*=|\/=|%=)/.test(t)) ret = t;
       }
     }
-    fns.set(fh[1], { body, ret });
+    fns.set(fh[1], { body, ret, isMethod: /^(?:export\s+)?method\s/.test(lines[i]) });
   }
   return fns;
 }
@@ -356,7 +404,7 @@ function runLints(src) {
   const fns = collectUserFuncs(lines);
   return [
     ...lintGlobalReassign(lines, raw),
-    ...lintLazy(lines, raw),
+    ...lintLazy(lines, raw, fns),
     ...lintLookahead(lines, raw, fns),
     ...lintNegOffset(lines, raw),
     ...inventory(lines, raw, OFFLINE_UNTESTABLE, 'APX4'),

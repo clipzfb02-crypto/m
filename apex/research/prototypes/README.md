@@ -19,6 +19,24 @@ Session 3 (2026-11-30) re-checked everything after a usage-limit stop:
 - the missing P6 parse was run;
 - the validator, the full prefix suite (with the harness self-test and the leak control) and the P6 test were re-run on the newest shared harness, and every verdict and count was identical (report Part A).
 
+**R10 red-team verification (2026-12-04).** An independent verifier re-ran everything on the harness as it stood that day:
+- the validator, the parser, every PineTS run, the parity, the P1/P4/P5/P6 drivers, the prefix suite and the start-point spot checks;
+- a separate Python recomputation of every headline number from the CSV.
+
+Every verdict and count reproduced; the raw run outputs are identical value for value. R10 made four corrections:
+- one wrong sentence about the n_eff CI (above);
+- the far-bucket prior ratio, which is about 1.9-2.9×, not 2-3×;
+- the parity-register IDs;
+- a precision note on the synthetic ticks.
+
+It added four exploratory findings:
+- the P3 label is an unlabelled live preview;
+- P2 and P3 pass a live approximation E14 had not run;
+- the 240 prefix test is exercised at only 2 of its 3 cuts;
+- the two effective-n options for P3 differ 4-8×.
+
+Details are in the report, section "Red-team verification (R10)".
+
 ## What each file does and what passed
 
 | File | Mechanism | Validator | Parser | PineTS on NQ 1h | Prefix repaint test |
@@ -56,7 +74,8 @@ Every count above is "chunks parsed OK / chunks". No chunk failed in any file (r
 - **History buffers.** TradingView sizes each `[]` buffer from the offsets used on the first 244 bars (`errors/RE10143.md`).
   - P2's input offsets are constant from bar 0, so they are covered.
   - An offset that can grow after load needs `max_bars_back()`.
-- **Possible compiler warning:** CW10003 ("should be called on each calculation") may appear for the `time(…, bars_back = -k)` call inside P1's build loop. Whether it does is unknown offline, and it would be a warning, not an error. Every other history-dependent call in P1-P6 is at global scope. The full desk review is in report Part E.4.
+- **Possible compiler warning:** CW10003 ("should be called on each calculation") may appear for the `time(…, bars_back = -k)` call inside P1's build loop. Whether it does is unknown offline, and it would be a warning, not an error. The official docs use the same pattern (a `time(…, bars_back = -i)` call in a `for` loop under `if barstate.islast`), so the risk is low (R10). Every other history-dependent call in P1-P6 is at global scope. The full desk review is in report Part E.4.
+- **Live preview in P3 (R10, spec §19.1).** P3's last-bar label is computed from the unconfirmed close. In the R10 tick replay, its text changed within the bar on 11 of 12 bars and switched between "P(touch …)" and "Draw Score" on 4. Phase 5 must label such a value as live, or compute it from the last confirmed bar.
 - **The static layer is weak.**
   - What it caught:
     - the validator, an unknown builtin and a missing required argument;
@@ -80,7 +99,7 @@ A TradingView compile stays mandatory before release.
    - Read the forecast back from Pine's own history (`close[h]`, `atr[h]`, `g[h]`); no pending queue is needed.
    - Keep a ring plus sorted mirror per (horizon, tercile), with W = 33·h.
    - Gate the band on n_eff = n/h.
-   - On NQ 1h, OOS coverage of the nominal 80% band was 77.3% (h = 10), 75.9% (h = 30) and 73.5% (h = 60). With n_eff, every CI includes 0.80 except h = 10's, whose upper end is 0.806.
+   - On NQ 1h, OOS coverage of the nominal 80% band was 77.3% (h = 10), 75.9% (h = 30) and 73.5% (h = 60). With n_eff, all three CIs include 0.80; h = 10's only just (upper end 0.806). *(R10 correction: this line used to say that h = 10's CI excluded 0.80.)*
 3. **Probability label.**
    - The P3 mechanics work, but **a Wilson gate on the raw probe count is not honest.** Probes from consecutive bars overlap. The gate opened on 73.8% of bars with the naive n and on 2.1% with n_eff = n/H.
    - Phase 5 must compute the gate's CI on an effective n (or on distinct levels), together with E4's ECE and minimum-n rules.

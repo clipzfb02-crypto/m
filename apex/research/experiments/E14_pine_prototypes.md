@@ -122,7 +122,8 @@ Session 3 did the following. Nothing it found required a change to any prototype
    For P4 the reference imports E4's own `classify()`.
 5. **Prefix repaint test** (`repaint_test.mjs --mode prefix --cuts -500,-250,-13`): every plot, and alert events for P5. Each prefix run sees partial HTF bars, exactly as a live chart would. PASS = identical.
 6. **Live approximation** (P1, P4, P5, P6) with `liveCheck` / `liveFresh` in `e14lib.mjs`.
-   - Each replayed bar runs as 4 synthetic intrabar ticks (O → near extreme → far extreme → C) plus a close update, with a simulated clock. Each tick is a fresh PineTS run, so `barstate.isconfirmed` is false until the close.
+   - Each replayed bar runs as 4 synthetic intrabar ticks along the path O → near extreme → far extreme → C, plus a close update, with a simulated clock. Each tick is a fresh PineTS run, so `barstate.isconfirmed` is false until the close.
+   - *(R10 precision note.)* The 4 ticks are interpolated points on that path, at 3/4 of O → near extreme, half-way between the extremes, 1/4 of far extreme → C, and C (`e14lib.mjs`, `liveFresh`). So no unconfirmed tick reaches the bar's true high or low; only the close update carries the full range. A behaviour triggered only by a bar's extreme (a P3 touch, a P6 developing high) is first seen at the close update. No verdict depends on this.
    - Each plot is classed as one of:
      - **carry**: updated at the close only, so every unconfirmed tick must show the previous bar's final value;
      - **stable**: known at the open, so it must be constant within the bar;
@@ -231,7 +232,7 @@ Script hashes of the final files are in `out/static/script_sha256.txt`. The NQ 1
 
 - E1 expected 0.75-0.80. h = 10 and h = 30 fall inside that range; h = 60 is slightly below it.
 - The naive CIs exclude 0.80 at every horizon, so the band is somewhat too narrow.
-- With n_eff, every interval includes 0.80 except h = 10's, whose upper end is 0.806.
+- With n_eff, all three intervals include 0.80; h = 10's only just (upper end 0.806). *(R10 correction: an earlier version said h = 10's interval excluded 0.80.)*
 - On this one dataset the evidence cannot separate "slightly too narrow" from sampling noise.
 
 ### P3 · Online calibration, Beta-Binomial per distance bucket (`P3_online_calibration.pine`, 168 lines)
@@ -269,8 +270,8 @@ Script hashes of the final files are in `out/static/script_sha256.txt`. The NQ 1
 **The gate.** With the pre-registered naive Wilson rule, the gate is open on **4,628 of 6,271 bars (73.8%)**, first at bar 756. With the same rule but the half-width computed on n_eff = n/H, it is open on **130 bars (2.1%)**.
 
 - Probes issued on consecutive bars point at the same level and resolve together, so they are far from independent.
-- n/H is a rough, conservative correction, but even it shows that the naive gate overstates certainty by a factor of about 4.5 in half-width.
-- The prior is close in the near buckets. It underestimates the far buckets by 2-3× (0.254 vs 0.136; 0.149 vs 0.051), and the gap is larger than the n_eff CIs.
+- n/H is a rough correction (not shown to be conservative; Part G), but even it shows that the naive gate overstates certainty by a factor of about 4.5 in half-width.
+- The prior is close in the near buckets. It underestimates the far buckets by about 1.9× and 2.9× (0.254 vs 0.136; 0.149 vs 0.051), and the gap is larger than the n_eff CIs. *(R10: "2-3×" corrected to the computed ratios.)*
 - The P3 shift term (K − E)/(m + n) corrects this as n grows, which is the E4 design. This is an in-sample description of demo levels on one dataset, not a validated probability.
 
 ### P4 · Hysteresis regime state machine (`P4_regime_hysteresis.pine`, 90 lines)
@@ -431,11 +432,13 @@ The minimum completed run is 11 bars, not 10. E4's counter allows a switch only 
 
 ### E.2 PineTS 0.13.1 behaviour found here (additions to the OFFLINE_TOOLCHAIN.md parity register)
 
-| Proposed ID | Divergence or behaviour | Evidence | Handling |
+*R10 note on the IDs.* This table first proposed R-11, R-12 and R-13 for its three rows. Those IDs now mean other things in the register (`OFFLINE_TOOLCHAIN.md` §5): R-11 is the plot-offset display rule and R-12 the missing confirmed-realtime HTF state. The register records all three rows below under one entry, **R-13 (a)-(c)** (time functions on another timeframe). The first column now uses the register IDs.
+
+| Register ID | Divergence or behaviour | Evidence | Handling |
 |---|---|---|---|
-| R-11 | `time(tf, bars_back = -k)` returns na; the source reads `Series.get(-k)` | P1: 60 of 61 points have no time | Test future paths with `xloc.bar_index` only. A `bar_time` path is NOT RUN offline |
-| R-12 | `time_close(htf)` returns the **open** of the HTF period that contains the bar's close time (`tradingPeriodStart(closeTime)`), not the HTF bar's close | P6 probe: 274/276 | Early-final logic (`time_close == time_close(htf)`) is NOT RUN offline. Do not let logic depend on it |
-| R-13 | `timeframe.change("240")` uses a UTC 4-hour grid; the harness's session aggregation anchors at the session open. The two disagree | P6: 1,693/1,699 | Derive period starts from the request's own `time[1]`. TradingView's anchor is unverified |
+| R-13 (a) (first proposed here as R-11) | `time(tf, bars_back = -k)` returns na; the source reads `Series.get(-k)` | P1: 60 of 61 points have no time | Test future paths with `xloc.bar_index` only. A `bar_time` path is NOT RUN offline |
+| R-13 (b) (first proposed as R-12) | `time_close(htf)` returns the **open** of the HTF period that contains the bar's close time (`tradingPeriodStart(closeTime)`), not the HTF bar's close | P6 probe: 274/276 | Early-final logic (`time_close == time_close(htf)`) is NOT RUN offline. Do not let logic depend on it |
+| R-13 (c) (first proposed as R-13) | `timeframe.change("240")` uses a UTC 4-hour grid; the harness's session aggregation anchors at the session open. The two disagree | P6: 1,693/1,699 | Derive period starts from the request's own `time[1]`. TradingView's anchor is unverified |
 | (note) | `alert()` with `freq_once_per_bar_close` is gated on `isconfirmed` by PineTS itself; `alertcondition()` is not | P5 control | Intrabar-alert tests must look at `alertcondition`, or at the script's own gate |
 | (note) | An empty series never halts, even with `ignore_invalid_symbol = false`; a throwing provider does halt | P6 | A test of "symbol not found" needs a throwing provider |
 | (note) | PineTS rounds to 10 decimals; the builtin percentile and the Hazen formula agree to 1e-10 | P2 | Compare floats with a tolerance ≥ 1e-9 |
@@ -472,7 +475,7 @@ The static controls (Part B.2) show that neither the validator nor the parser ch
 | History references with an input offset (`q10[h]`, `atr14[h]`, `g[h]`) | P2 | `errors/RE10143.md` | The runtime sizes each buffer from the references made on the first 244 bars. P2 uses the same constant offset per call site on every bar from bar 0, so automatic sizing covers it. **Phase 5 rule:** any offset that can grow after load (on realtime bars, or with data-dependent lengths) needs an explicit `max_bars_back()`. |
 | Drawings and the time buffer | P1, P3, P5 | `errors/RE10143.md` ("Historical buffer errors in realtime drawings") | Drawings convert x-coordinates to time internally, so anchoring far in the *past* on realtime bars can raise RE10143. P1 anchors at the current bar and extends forward ≤ 120 bars; P3 and P5 draw at the current bar. Not exposed. |
 | History-dependent calls inside `if` or loops (warning CW10003) | P2-P6 | `errors/CW10003.md` | Every function that uses `[]` (`f_horizon` in P2) and every history-dependent builtin (`ta.*`, `timeframe.change`) is called at global scope on every bar. The functions called inside `if barstate.isconfirmed` (`add`, `quant`, `f_step`, `f_name`, `f_prior`) use no `[]`. |
-| `time()` inside P1's build loop | P1 | `errors/CW10003.md` | Whether TradingView raises the CW10003 *warning* for a `time()` call with a timeframe inside a loop is **unknown offline**. It would be a warning, not an error. If it appears, compute future times as `time + k * timeframe.in_seconds() * 1000` (this ignores session gaps). |
+| `time()` inside P1's build loop | P1 | `errors/CW10003.md` | Whether TradingView raises the CW10003 *warning* for a `time()` call with a timeframe inside a loop is **unknown offline**. It would be a warning, not an error. If it appears, compute future times as `time + k * timeframe.in_seconds() * 1000` (this ignores session gaps). *R10 addition:* the official docs use the same pattern, `time(timeframe.period, sessionInput, bars_back = -i)` and `time_close(…, bars_back = -i)` inside a `for` loop under `if barstate.islast` (`faq/times_dates_and_sessions.md:300-317`, `concepts/sessions.md:130-137`). So it is documented usage and the warning risk is low, though still unverified. |
 
 **Conclusion.** No construct in P1-P6 is documented to fail compilation or to behave differently from what the offline tests assumed. The open items are TradingView-only: the possible CW10003 warning in P1, plus everything already NOT RUN in Part G.
 
@@ -498,7 +501,9 @@ The static controls (Part B.2) show that neither the validator nor the parser ch
 3. **Probability vs Draw Score (§15, §25).**
    - Keep P3's resolve-only updates and its bounded queue.
    - **Do not use the naive Wilson gate.** Compute the half-width on an effective n (n/H, or distinct target levels), and add E4's ECE ≤ 6 pp over ≥ 1,000 outcomes and ≥ 500 distinct bars.
-   - Ship the distance prior with the learned shrunk shift, because the prior is 2-3× too low beyond 3.5 ATR on the demo levels.
+   - *(R10.)* The two effective-n choices are not interchangeable. On these demo levels the number of distinct (side, level) targets per bucket (258-424) is 4-8× larger than n/H (36-98), because `highest(high, 50)[1]` moves by small steps. Prefer n/H or a block bootstrap; do not use distinct levels unless nearby levels are clustered first.
+   - *(R10, spec §19.1.)* P3's last-bar label is computed from the live, unconfirmed close (target, d, p0, p̂, gate), so on a realtime bar its text can change, or switch between "P(touch …)" and "Draw Score", before the bar closes. It is a live preview and must be labelled as one, or computed from the last confirmed bar. See the R10 section for the measured churn.
+   - Ship the distance prior with the learned shrunk shift, because the prior is about 1.9-2.9× too low beyond 3.5 ATR on the demo levels.
 4. **Regime (§9).** Use P4 as written: confirmed-only `var` state and E4 Hys-B. It halves the switch rate with a minimum run of 11 bars and no intrabar churn. Feed the continuous percentile into the maths; the label is for display and gating only.
 5. **Signals and alerts (§13.3, §18).**
    - Put the state machine, `alert()` and `alertcondition()` all behind `barstate.isconfirmed`.
@@ -533,9 +538,9 @@ The static controls (Part B.2) show that neither the validator nor the parser ch
   - TradingView compile of P1-P6 (no access);
   - Bar Replay (no access);
   - realtime alert delivery and alert-dialog repaint warnings (server-side);
-  - `xloc.bar_time` paths (R-11);
-  - early-final status 2 (R-12);
-  - TradingView's 4h anchor for CME (unverifiable);
+  - `xloc.bar_time` paths (register R-13 a);
+  - early-final status 2 (register R-13 b);
+  - TradingView's 4h anchor for CME (unverifiable; register R-13 c);
   - TradingView halting on an existing symbol with no data in range.
 
 ## Part H · Reproduction
@@ -557,3 +562,103 @@ python e14_stats.py; python -I parity_controls.py
 bash static_controls.sh                      # static negative controls -> out/static/static_controls.txt
 bash rerun_prefix.sh && python -I compare_rerun.py   # prefix suite on the current harness, compared with out/prefix/
 ```
+
+## Red-team verification (R10)
+
+R10 is the red-team verifier, run as one workflow step on 2026-12-04, about 19:50-20:20 UTC. It re-ran E14's scripts, validator, parser and PineTS drivers, and re-derived the headline numbers with separate code. Nothing in this section was pre-registered. R10's additions are exploratory and marked as such.
+
+**Setup.**
+- **Prototypes.** The six prototypes were **not edited**. Their SHA-256 prefixes stayed P1 `e1f6e316`, P2 `7de9a8b4`, P3 `c2c352f0`, P4 `bc97fa31`, P5 `32cfa9f5`, P6 `2a2400f4`, so all hash-anchored evidence above is still valid.
+- **Harness.** At the start (commit `4942c5a`) the hashes were:
+  - `validate.cjs` `25119a8c`
+  - `repaint_test.mjs` `621303e5`
+  - `run_pinets.mjs` `90eb105c`
+
+  The shared `validate.cjs` and `repaint_test.mjs` then changed again during R10 (19:55-19:57 UTC; uncommitted) to `edad34d4` and `9a318a3a`. R10's validator run and prefix rerun used those newer versions. `run_pinets.mjs` stayed `90eb105c` until every R10 PineTS run had finished (the last at 20:01 UTC). At 20:05 UTC, after all R10 runs, the harness changed once more (`run_pinets.mjs` `1fda93bd`, `repaint_test.mjs` `829e3447`; uncommitted). That change is not covered. PineTS 0.13.1.
+- **Workdir.** `$SP/r10v_e14`. It holds:
+  - copies of the E14 drivers, with only the paths made absolute;
+  - all R10 outputs (`e14/out/`, `parse/`);
+  - R10's own scripts: `indep.py`, `indep2.py`, `cmp_tests.py` and `e14/r10_live_p2p3.mjs`.
+
+### R10.1 What was reproduced
+
+Every verdict and number below matches the report.
+
+| Layer | R10 re-run | Result |
+|---|---|---|
+| Validator (0.4.3 + APX lints, `edad34d4`) | P1-P6 | 0 errors and 0 warnings on all six. P5 has its 2 APX4 info notes. **New:** this lint version also gives APX5 *info* notes on P1 (`time(…, bars_back = -k)`, lines 56 and 85) and P6 (`time_close(htf)`, line 62), which point to register R-13. So the "0 info" in the P1 and P6 tables applies to the earlier lint set only. Info notes are not failures. |
+| Parser (pynescript, `pine_parse.sh`) | P1-P6 and the syntax-error control | P1 34/34, P2 49/49, P3 75/75, P4 31/31, P5 36/36, P6 53/53 chunks OK. The control FAILs at chunk `c001_L3`, as designed. |
+| PineTS runs (P1, P2 ×3 variants, P3, P4, P5 BALANCED/FAST) | 8 runs | All exit 0. The outputs equal the originals value for value. |
+| Parity (`e14ref.py`) | P2 ×3 (22 series), P3 (30), P4 (5), P5 ×2 (6) | 0 mismatches over 6,271 bars, every series. `parity_controls.py`: all 4 parity negative controls detected (5,186-40,886 mismatches). |
+| Drivers `p1/p4/p5/p6_test.mjs` | all | Every verdict PASS. The JSON outputs have **0 differences** from the originals, timings excluded (`cmp_tests.py`). This includes: <ul><li>P1's prefix drawings (max rel. error 2.0e-15) and its live anchors;</li><li>P4 and P6 live (0 confirmed mismatches, 0 churn);</li><li>P5's 529 / 2,053 transitions = alert() = alertcondition events, alerts only at close, and the ungated alertcondition control DETECTED (10 unconfirmed events, 3 duplicate bars).</li></ul> |
+| Prefix suite (`rerun_prefix.sh` on `9a318a3a`) | self-test, P2-P6, P6 240, leak control | Pass/fail is unchanged everywhere, and the leak control still FAILs. The per-cut content is identical, except that P5 and P5 FAST report "DIFFERENCES FOUND". The only cause is a field the newer harness adds (`differing_messages: 0`) to the alert comparison. |
+| Start-point (`--mode start`, P3, P4, P5) | +250 and +1,000 bars | Same as E.3: P4 state 95.8% / 90.2% after 524 bars; P5 state 99.98% (41 bars) / 99.85% (21 bars); P3 p̂ 11.9% / 12.0%, gate 97.2% / 86.5%. P2 start-point was not re-run. |
+| Stats (`e14_stats.py`) | P2, P3 | `p2_stats.json` and `p3_stats.json` equal the originals. |
+
+**Independent recomputation** (`indep.py`; numpy only; written from PREREG.md and the report, without importing `e14ref.py`, `e14_stats.py` or E4's `classify()`; read straight from the NQ 1h CSV, N = 6,271). It reproduces:
+- **P2.** Coverage 0.7727 / 0.7591 / 0.7355 (n = 5,425 / 4,770 / 3,750). Wilson CIs on n: [0.761, 0.784] / [0.747, 0.771] / [0.721, 0.749]. On n_eff = n/h: [0.736, 0.806] / [0.687, 0.819] / [0.615, 0.829].
+- **P3.** All 7 buckets (n, K, rate, both Wilson CIs, midpoint prior). Gate open on 4,628 bars (73.8%), first at bar 756. With n_eff: 130 bars (2.1%). Pending max 40; 5,465 distinct issue bars.
+- **P4.** Hys-B: 187 switches (32.48 per 1,000 valid bars). Completed runs: mean 30.38, median 17, min 11. Raw tercile: 391 switches.
+- **P5.** BALANCED: 529 transitions out of 1,673 raw flips (68.4% removed). FAST: 2,053 transitions.
+
+**v6 desk checks against the docs mirror** (all consistent with the code):
+- **P1 drawing limits.** Horizon maxval 120, so at most 121 points, which is well inside both the 500-bar `xloc.bar_index` future limit (`visuals/lines_and_boxes.md:1252`) and the 10,000-point polyline limit. `max_polylines_count = 4`, but at most 2 are alive at once.
+- **P1 lifecycle.** Polylines are deleted, then re-created; polylines have no setters, so this is the documented update pattern. Drawing happens only on `islastconfirmedhistory` or a confirmed last bar, behind a signature check.
+- **P1 signature.** `polyline.new` matches the v6 signature.
+- **P5 alerts.** `alert()` is called inside `if barstate.isconfirmed` with `alert.freq_once_per_bar_close`. `alertcondition()` correctly has no frequency argument.
+- **P5 labels.** They sit in a capped array with `shift` + `delete`, and stay below `max_labels_count = 50`.
+- **P6 HTF.** It uses the `[1]` + `lookahead_on` tuple pattern.
+
+### R10.2 Problems found and corrected
+
+| # | Problem | Fix (where) |
+|---|---|---|
+| 1 | **Wrong statement (P2):** "with n_eff, h = 10's interval excludes 0.80". The recomputed interval is [0.736, 0.806], which contains 0.80. | Corrected in Part C/P2 and in `prototypes/README.md` (P2 bullet). |
+| 2 | **Imprecise number (P3):** the far-bucket prior was said to be "2-3×" too low. The computed ratios are 0.254 / 0.136 = 1.87 and 0.149 / 0.051 = 2.92. | "about 1.9× and 2.9×" (Part C/P3); "about 1.9-2.9×" (Part F.3). |
+| 3 | **Internal contradiction (P3):** n/H was called "conservative" in Part C, while Part G says it is not necessarily conservative. | Part C/P3 now says "a rough correction (not shown to be conservative; Part G)". |
+| 4 | **ID collision:** E.2 proposed register IDs R-11, R-12 and R-13. In `OFFLINE_TOOLCHAIN.md` §5, R-11 is the plot-offset display rule and R-12 is "no confirmed-realtime HTF state"; the three E14 items are R-13 (a), (b) and (c) there. | E.2 table and Part G now use R-13 (a)/(b)/(c), with a note on the first IDs. |
+| 5 | **Imprecise method text** (B.1, item 6): the 4 live ticks are interpolated *between* O, the extremes and C. No unconfirmed tick reaches the bar's true high or low. No verdict depends on this. | Precision note in B.1. |
+| 6 | **Understated (E.4, CW10003):** the risk was described as unknown, but the official docs use the same `time(…, bars_back = -i)` pattern inside a `for` loop under `barstate.islast` (`faq/times_dates_and_sessions.md:300-317`, `concepts/sessions.md:130-137`). | Evidence added in E.4 and the README; still NOT compiled. |
+| 7 | **Missing caution (Part F.3)** on the choice of effective n for P3 (see R10.3 d). | Bullet added in F.3. |
+| 8 | **Unflagged §19.1 issue:** P3's last-bar label is a live preview (see R10.3 b). | Bullet added in F.3, plus a README note. The prototype was left unchanged on purpose, so that the hash-anchored evidence stays valid. Phase 5 must label such a value as live, or compute it from the last confirmed bar. |
+
+### R10.3 Exploratory additions (not pre-registered)
+
+**a) P2 and P3 live approximation** (`e14/r10_live_p2p3.mjs`; same fresh-engine replay as P4-P6: K = 6 bars, 4 ticks, 30 executions per window). E14 had not live-tested P2 or P3.
+- **P2.** "Carry" outputs (q10, q50, q90, n, gate, inside and total for each h) on 2 windows (last 6 bars; ending at bar 4,000): **PASS**, 0 confirmed mismatches, 0 churn.
+- **P3.** The counts (n, k and e per bucket), distinct issue bars, pending and pending max: **PASS** on 2 windows (last 6 bars; ending at bar 3,000), 0 confirmed mismatches, 0 churn. The current-target outputs (bucket, d, p0, p̂, half-width, gate) churn within the bar, as expected for provisional values: 61 and 90 changed values.
+
+**b) P3 label churn** (last 12 bars, 4 ticks each). The label text changed within the bar on **11 of 12** bars:
+- it switched between "P(touch …)" and "Draw Score" on **4 of 12**;
+- it vanished on at least one tick on **8 of 12** (no qualifying target).
+
+Within single bars, the displayed P(touch) moved 48.4% → 72.7% (bar 6,259) and 53.5% → 80.2% (bar 6,260). At most one label was ever alive, so the object lifecycle is fine. The defect is the unlabelled live preview (spec §19.1). The console line in the run log says "form flips on 9", but that count wrongly includes the no-label ticks; the recount from the JSON gives 4.
+
+**c) P6 240-minute prefix test.** The pre-registered prefix cuts are 5,771, 6,021 and 6,258.
+- **Cut 6,021 cannot detect a 240 leak.** The harness aggregates 240 by session (`meta.aggregation = "session"`), and the CME session opens at 22:00 UTC in DST, so the 240 buckets run 22-02, 02-06, 06-10, 10-14 and 14-18 UTC. The 6,021-bar prefix ends with the 17:00 UTC bar, which closes the 14:00-18:00 bucket. With no truncated bucket at the end, a leak has nothing to reveal.
+- **The control confirms it.** R10 ran a 240 copy of the leak control (`e14/out/r10_extra/control_P6_leak_240.txt`). It **FAILs at 5,771** (1 bar differs in cH, cL and cC) and **at 6,258** (3 bars differ in cH and cC). At 6,021 it is **IDENTICAL**.
+- **Consequence.** The P6 240 prefix PASS rests on 2 effective cuts, not 3. Phase 5 should choose cuts that do not fall on HTF bucket boundaries.
+
+**d) Effective n.**
+- **P2** (`indep2.py`). Splitting the scored origins into h non-overlapping sub-samples (origins ≡ o mod h) gives sub-sample sizes of about n/h:
+  - h = 10: coverages range 0.747-0.797 (n ≈ 540-545 each);
+  - h = 30: 0.717-0.816;
+  - h = 60: 0.607-0.812.
+
+  Every sub-sample CI except one (at h = 60) contains the full-sample estimate. For h = 10, the spread is about ±1.4 binomial SD. So n_eff = n/h is consistent with the data for P2.
+- **P3.** The number of distinct (side, level) targets per bucket is 258-424; n/H is 36-98. The distinct count is 4-8× larger because `ta.highest(high, 50)[1]` moves in small steps, so distinct levels overstate the information. Weighting each level equally shifts the far-bucket rates up: 0.280 vs 0.254, and 0.227 vs 0.149.
+
+### R10.4 Still NOT RUN
+
+- TradingView compile, Bar Replay, realtime alert delivery and alert-dialog repaint warnings: no access.
+- `xloc.bar_time` paths, early-final status 2, and TradingView's 4h anchor: register R-13 (a)/(b)/(c).
+- P2's start-point test: not re-run by R10.
+- Harness versions: the 19:55-19:57 change is covered for the validator and the prefix suite. The drivers ran on `run_pinets.mjs` `90eb105c`. The 20:05 change (`run_pinets.mjs` `1fda93bd`, `repaint_test.mjs` `829e3447`) came after every R10 run and is not covered.
+
+The tradeability, cost-model and stress-suite checks in the generic red-team brief do not apply to E14 (Pine prototypes, no trading rules): N/A.
+
+### R10.5 Verdict
+
+**Confirmed with corrections.** Every pre-registered verdict, every count and every headline statistic reproduced, through two routes: re-runs bit-identical to the originals, and a separate implementation. There were six text errors or understatements and two missing cautions; all are corrected above, and none changes a PASS/FAIL verdict. Two findings matter for Phase 5:
+- the P3 label is an unlabelled live preview;
+- the P6 240-minute prefix test is effectively exercised at only 2 of its 3 cuts.

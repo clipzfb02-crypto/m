@@ -7,6 +7,8 @@
 //        [--tol 1e-9] [--alerts] [--raw-offsets] [--out REPORT.json] [--quiet]
 //        prefix/start compare plots where the chart DISPLAYS them (bar + plot offset), so offset = -k back-dating is
 //        caught; --raw-offsets compares the computing bar instead. live always uses the computing bar.
+//        prefix ALSO compares every plot that has an offset at its computing bar (R10 third pass, H-17): with offset = +k
+//        the newest k values before a cut are displayed beyond it and a display-only comparison never sees them.
 //   node repaint_test.mjs --self-test --data CHART.json --tf 60 [--symbol NQ] [--with-live]
 //        built-in controls (no --script needed); --with-live also runs the live approximation on them
 //   prefix: [--cuts -500,-250]   prefix lengths, negative = N-k, positive = absolute (the full run N is always added)
@@ -38,7 +40,8 @@
 //
 // --alerts compares events by (bar, type, title/id) and by their message text; both must match.
 // Exit code 0 = every selected comparison passed, 1 = a difference was found, 2 = harness error.
-// R10 red-team review (2026-12-03): fixes are marked "R10" in the code; see OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
+// R10 red-team review (2026-12-03; second and third passes 2026-12-04): fixes are marked "R10" in the code; see
+// OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -99,7 +102,11 @@ async function runOnce(spec, { bars, skip = 0, alertMode = 'all', rawOffsets = f
   // values are compared where the chart DISPLAYS them (plot offset applied), so a value back-dated with a negative
   // offset after confirmation is a changed past value (--raw-offsets compares the computing bar instead)
   const p = extractPlots(r.ctx, { displayOffset: !rawOffsets && spec.displayOffset !== false });
-  return { ...p, alerts: r.ctx.alerts || [], ms: r.ms, n: rows.length, skip };
+  // R10 (third pass, H-17): the computing-bar values too. With a POSITIVE offset the values of the last k bars before a
+  // prefix cut are displayed beyond the cut and dropped, so a display-only comparison never sees them (control C3:
+  // lookahead_off shown with offset = 3 gave 0 mismatches at 6 cuts). testPrefix compares offset plots at both positions.
+  const raw = Object.keys(p.offsets || {}).length ? extractPlots(r.ctx, { displayOffset: false }).plots : p.plots;
+  return { ...p, rawPlots: raw, alerts: r.ctx.alerts || [], ms: r.ms, n: rows.length, skip };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -122,12 +129,19 @@ async function testPrefix(spec, a, log) {
   for (const n of cuts) {
     const pr = await runOnce(spec, { bars: n });
     const cmp = comparePlots(full, pr, signals, { from: 0, to: n - lastK, tol });
+    // H-17 (R10 third pass): a plot with a non-zero offset is ALSO compared at its computing bar, because a positive
+    // offset pushes the newest values past the cut, where the display comparison drops them. Both must match.
+    const offSig = spec.displayOffset === false ? [] : signals.filter(s => full.offsets?.[s] || pr.offsets?.[s]);
+    if (offSig.length) {
+      const raw = comparePlots({ ...full, plots: full.rawPlots }, { ...pr, plots: pr.rawPlots }, offSig, { from: 0, to: n - lastK, tol });
+      for (const s of offSig) if (cmp[s] && !cmp[s].error) { cmp[s].computing_bar_mismatches = raw[s].error ? NaN : raw[s].mismatches; cmp[s].computing_bar_first_mismatch = raw[s].first_mismatch ?? null; }
+    }
     const lastBar = comparePlots(full, pr, signals, { from: n - 1, to: n, tol });
     const r = { prefix: n, ms: pr.ms, last_bar_time: iso(spec.chart[n - 1].openTime), signals: cmp, last_bar_only: Object.fromEntries(Object.entries(lastBar).map(([k, v]) => [k, v.mismatches === 0])) };
     if (a.alerts) r.alerts = compareAlerts(full.alerts, pr.alerts, -Infinity, spec.chart[n - 1 - lastK + 1]?.openTime ?? Infinity);
-    r.pass = Object.values(cmp).every(v => !v.error && v.mismatches === 0) && (!r.alerts || (r.alerts.differing_keys === 0 && r.alerts.differing_messages === 0));
+    r.pass = Object.values(cmp).every(v => !v.error && v.mismatches === 0 && (v.computing_bar_mismatches === undefined || v.computing_bar_mismatches === 0)) && (!r.alerts || (r.alerts.differing_keys === 0 && r.alerts.differing_messages === 0));
     res.runs.push(r);
-    log(`  prefix ${n} (${r.last_bar_time}): ${r.pass ? 'IDENTICAL' : 'DIFFERS'} | ` + Object.entries(cmp).map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k}: ${v.mismatches}/${v.compared}${v.first_mismatch ? ` first@${v.first_mismatch.bar}` : ''}`).join(' | ') + (r.alerts ? ` | alerts differ: ${r.alerts.differing_keys} keys, ${r.alerts.differing_messages} with message` : ''));
+    log(`  prefix ${n} (${r.last_bar_time}): ${r.pass ? 'IDENTICAL' : 'DIFFERS'} | ` + Object.entries(cmp).map(([k, v]) => v.error ? `${k}: ${v.error}` : `${k}: ${v.mismatches}/${v.compared}${v.first_mismatch ? ` first@${v.first_mismatch.bar}` : ''}${v.computing_bar_mismatches !== undefined ? ` (computing bar: ${v.computing_bar_mismatches})` : ''}`).join(' | ') + (r.alerts ? ` | alerts differ: ${r.alerts.differing_keys} keys, ${r.alerts.differing_messages} with message` : ''));
   }
   res.pass = res.runs.every(r => r.pass);
   return res;
@@ -457,10 +471,13 @@ async function main() {
     else throw new Error(`unknown --mode ${m}`);
   }
   report.pass = report.results.every(r => r.pass);
+  // R10 third pass: a live-mode exception is caught and returned as { pass: false, error }; it is a harness error
+  // (exit 2, as the header says), not a detected difference (exit 1). Before, it exited 1 and read as FAIL.
+  const harnessError = report.results.some(r => r.error || r.live?.error);
   report.meta.finished = new Date().toISOString();
   if (a.out) { fs.mkdirSync(path.dirname(path.resolve(a.out)), { recursive: true }); fs.writeFileSync(a.out, JSON.stringify(report, null, 1)); log(`wrote ${a.out}`); }
-  console.log(`RESULT: ${report.pass ? 'PASS' : 'FAIL'} (${report.results.map(r => `${r.mode} ${r.pass ? 'pass' : 'fail'}`).join(', ')}) | PineTS ${pinetsVersion()} | offline approximation, not TradingView`);
-  process.exit(report.pass ? 0 : 1);
+  console.log(`RESULT: ${harnessError ? 'HARNESS ERROR' : report.pass ? 'PASS' : 'FAIL'} (${report.results.map(r => `${r.mode} ${r.error || r.live?.error ? 'error' : r.pass ? 'pass' : 'fail'}`).join(', ')}) | PineTS ${pinetsVersion()} | offline approximation, not TradingView`);
+  process.exit(harnessError ? 2 : report.pass ? 0 : 1);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

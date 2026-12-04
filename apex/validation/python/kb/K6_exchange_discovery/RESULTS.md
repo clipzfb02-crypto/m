@@ -79,3 +79,50 @@ The narrative is in the three knowledge-base documents:
 8. **The "second vendor" is not independent.**
    - The data lab had already recorded `share_ohlc_equal = 1.0` (MES_SK vs MES) in `data/qc/analysis.json`. I had read only the key names before pre-registering.
    - Consequences: the MES_SK/MNQ_SK replication of PD-T1 is a different time window, not a different vendor. EM-T1 cannot measure cross-provider volume disagreement.
+
+## Resumed attempt (2026-12-04 ~19:50-20:30 UTC)
+
+**Reproduction.** `pd_t3_intraday.py`, `pd_t1_posthoc.py` and `pd_t2_infoshares.py` were re-run unchanged on the resumed
+attempt. Every number they print matches the rows above (PD-T3 VS shares, block WPCs and R² checkpoints; PD-T2 CS, IS
+bounds and CIs; post-hoc ACF and tail regression). The re-run overwrote `out/pd_t3_intraday.*`, `out/pd_t1_posthoc.*`
+and `out/pd_t2_infoshares.*` with identical content (fixed seeds).
+
+**Addendum pre-registration.** `PREREG_ADDENDUM_PD_T4_T5.md`, sha256 `88a9bf3c…` in `out/prereg_addendum.sha256`,
+written before `pd_t4_t5.py` existed. What I had seen before writing it is listed in the file.
+
+| ID | Prediction (short) | Result | n | Verdict |
+|---|---|---|---|---|
+| P23 | SPX close-to-close vs ES 16:00-to-16:00: corr ≥ 0.98, slope CI inside [0.90, 1.10] | corr 0.994 [0.983, 0.999]; slope 0.982 [0.928, 1.015]; residual RMSE 10.7 bp | 59 days (2026-01-21 → 04-15) | PASS |
+| P24 | SPX daily open reflects only part of the overnight futures move: slope on ES(09:30) < 1, CI excludes 1 | **slope 0.710 [0.626, 0.767]**, R² 0.954; raw-difference RMSE 23.6 bp; median \|SPX gap\| 27 bp vs median \|ES 16:00→09:30\| 36 bp | 59 | PASS |
+| P25 | R² largest at τ = 09:30 or 09:31 | largest at 09:30 (0.954); 09:25 0.949, 09:31 0.949, 09:35 0.915, 10:00 0.767 | 59 | PASS |
+| P26 | OOS R² rel own for BTC ← MBT smaller than +0.0166 (MBT ← BTC) | **+0.0053** (vs zero +0.0040; sign-hit 0.534); ρ(+1) = 0.032, ρ(−1) = 0.027; A = +0.010 [−0.002, 0.021] | 27,405 sync minutes; 12,129 / 11,993 train/test | PASS (weak prediction) |
+
+Reading of P24 (L4, consistent with the CME and S&P DJI method pages cited in PRICE_DISCOVERY.md): the vendor's SPX
+"open" is an index value computed while part of the index still carries the previous close, so it captures about 71% of
+the overnight move that ES had already priced. In 2005 the same vendor file has open = previous close on 97% of days, a
+different (fully stale) convention.
+
+**Post-hoc, not pre-registered** (`pa_t2_posthoc_gao.py`, written after PA-T2 was null): the Gao-Han-Li-Zhou form,
+r_first = previous 16:00 → 10:00. NQL IS b = −0.0085 (t −0.56), OOS b = −0.026 (t −0.94), OOS sign-hit 0.485; ES 2026
+b = +0.004 (t 0.16); NQ 2026 b = −0.008 (t −0.31). Null in both forms.
+
+**Derivation checks** (`math_checks_resume.py` → `out/math_checks_resume.json`; verification, not hypothesis tests):
+- Epps from Poisson last-trade staleness: E[ρ̂(Δ)] ≈ ρ(1 − s/Δ), s = 1/λ1 + 1/λ2 − 2/(λ1+λ2) = 50 s for the MATH-4
+  design. Matches the simulation at Δ = 5/15/30/60 min (0.750/0.850/0.875/0.888 vs 0.753/0.841/0.864/0.887); fails at
+  Δ ≤ 2 min, where the first-order formula ignores truncation (0.15 vs 0.41 at 1 min).
+- Epps-implied effective staleness (L4): ES/NQ 0.9 s, ES/MES 0.5 s, MBT/BTC 4.3 s.
+- Pure-noise CS: theory s2²/(s1²+s2²) = 0.80 vs VECM 0.806 (p = 2), 0.799-0.789 (p = 1-30).
+- WPC sign form = Barclay-Hendershott form (max abs difference 3e-17).
+- ILS = 0.5 exactly when IS1/IS2 = CS1/CS2; at the MATH-2ii IS midpoint ILS = 0.194; across the IS bounds 0.02-0.98.
+- Put-call parity, BS gamma (closed form vs finite difference), bond DV01 (bump vs duration) agree to ≥ 7 digits.
+- CME Allocation: every pro-rata allocation rounds to zero iff Q·max(q) < 2·Σq (checked on three examples).
+- ES−MES 1m last-trade log difference: AR(1) 0.016, SD 0.73 ticks, 59% of synchronous minutes exactly 0 ticks, 97.8%
+  within 1 tick (n = 83,790). It is bounce noise with no persistence, which is why PD-T2 cannot identify leadership.
+
+**Deviations on the resumed attempt.** (9) PD-T4/PD-T5 were added after the original pre-registration, under their own
+addendum. (10) `out/prereg.sha256` exists with the original hash (`f0db2b04…`, mtime 09:27, before every output file).
+
+**Disclosure found after running PD-T4 (11).** Doc 26 §5 (`26_EQUITIES/EQUITIES.md`, test K4-T17 by the asset-class track)
+had already run the same regression on the same 59 days: slope 0.710, CI 0.628-0.766. I had not read that section before
+writing the addendum. P24 therefore reproduces K4-T17 from independent code on the same data and vendor. It is **not**
+independent evidence. The CI differs only through the bootstrap draws.

@@ -22,6 +22,8 @@ Results and data live in `out/` (git-ignored; regenerate with the commands below
 | `contracts/apex_TEMPLATE.json` | Starting point for the APEX contract: the plots APEX must expose and the fields Phase 6 fills in once the plot names exist. |
 | `dst_check.py` | Harness-validity check for S30-S32 (killzones, trading-day and week boundaries versus exchange-local clock time across the DST changes); needs a run with `contracts/dol_v2_dst.json`. |
 | `e13_baseline_analysis.py` | Root-cause tables for the DOL v2 "before" picture (re-announcements, storms, C4/C5 details, C6 calculation-window control, volume sensitivity, C7, C8, determinism) and the per-scenario `expect` measurements; `--catalogue` prints the scenario catalogue, the section-21 coverage and the APEX ∞ Part XXI (tests 1-60) coverage. Exploratory. |
+| `r10_e13_checks.py` | R10 red-team checks (2026-12-04): re-derives the R10 corrections to the E13 report from `out/` (S43 is not a repeated sweep of one level, the S42 re-announcement spacing, the S49 stale iFVG box, the S02 PoT gap, the C8 rounding cause); `--write-exact-trio DIR` writes an exact integer-tick trio and `--exact-trio RESULTS MANIFEST` judges it with the unchanged C8 code. |
+| `controls/r10_planted_controls.pine`, `contracts/r10_planted*.json` | Pine positive controls for C6 and C7 (HTF lookahead leak, chart-length dependence, unconfirmed "confirmed" event, real-time counter, and a developing HTF value that C7 cannot see). Not an indicator. |
 
 ## Quick start
 
@@ -127,8 +129,10 @@ probe is needed and the same plots serve the user's Data Window.
 - PineTS is an emulator ("experimental" native v6). A pass here does not prove TradingView compiles the script or behaves the same.
   The in-platform items (compile, Profiler, Bar Replay, live alerts, symbol and timeframe change, chart reload) stay NOT RUN until a
   human runs them in TradingView.
-- The real-time replay is a fresh run per tick with `Date.now()` pinned inside the partial bar. That equals TradingView's rollback
-  model for scripts without `varip`; it cannot see `varip` effects or PineTS's own streaming code.
+- The real-time replay is a fresh run per tick with `Date.now()` pinned inside the partial bar. It reproduces rollback between ticks,
+  but the confirming run recomputes the bar as historical, so it cannot see a committed real-time value that differs from what a reload
+  computes (developing HTF values, `barstate.isrealtime`/`ishistory` branches, `timenow`, `varip`), nor PineTS's own streaming code
+  (R10, 2026-12-04: the planted `devD` control in `controls/r10_planted_controls.pine` passes C7). Lint those constructs statically.
 - Higher timeframes are aggregated from the chart series by `../pine/run_pinets.mjs` (session-aware for futures). TradingView's exact
   HTF bar alignment is not verified offline.
 - Synthetic scenarios are constructions, not market models; they target code paths, not statistics.

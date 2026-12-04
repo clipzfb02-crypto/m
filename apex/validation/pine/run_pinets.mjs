@@ -17,6 +17,8 @@
 //        that computed it. Non-zero offsets are always listed under "offsets" in the output.
 // Data: JSON = array of {open, high, low, close, volume, openTime, closeTime} (epoch ms, UTC);
 //       CSV  = header datetime|time,open,high,low,close,volume (ISO time, UTC unless --csv-tz), or epoch s/ms;
+//       separate date and time columns are joined. Rows whose time or close does not parse are dropped with a
+//       warning; a file in which no row parses is an error (R10 third pass: both used to be silent);
 //       either may be gzipped (FILE.csv.gz, FILE.json.gz), e.g. the data lab's apex/validation/data/*.csv.gz.
 // Higher timeframes the script requests are AGGREGATED from the finest native series that divides them,
 // by exchange trading session (--agg session, the default unless the session is 24x7). A truncated run
@@ -24,7 +26,8 @@
 // mode that partial bar closes at its last sub-bar, so the chart's last bar sees the forming HTF value (realtime).
 // --bars N keeps chart bars [0, N); --skip K drops the first K chart bars (HTFs keep the earlier history).
 // --symbol-data series must be at the chart timeframe or lower in truncated runs (a coarser native series would leak).
-// R10 red-team review (2026-12-03): fixes are marked "R10" in the code; see OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
+// R10 red-team review (2026-12-03; third pass 2026-12-04): fixes are marked "R10" in the code; see OFFLINE_TOOLCHAIN.md,
+// "Red-team review (R10)".
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -123,10 +126,13 @@ export function loadCandles(file, tf, { csvTz = 'UTC' } = {}) {
     const hdr = lines[0].toLowerCase().split(',').map(s => s.trim());
     const ix = (n) => hdr.indexOf(n);
     const it = [ix('datetime'), ix('time'), ix('timestamp'), ix('date')].find(i => i >= 0) ?? 0;
+    // R10 third pass: a split `date,time` header (no datetime column) used to read only the time-of-day column, so every
+    // row failed to parse and was dropped silently; the two columns are now joined.
+    const split = ix('datetime') < 0 && ix('timestamp') < 0 && ix('date') >= 0 && ix('time') >= 0 ? [ix('date'), ix('time')] : null;
     const io = ix('open'), ih = ix('high'), il = ix('low'), ic = ix('close'), iv = ix('volume');
     rows = lines.slice(1).map(l => {
       const v = l.split(',');
-      const raw = v[it].trim();
+      const raw = split ? `${v[split[0]].trim()} ${v[split[1]].trim()}` : v[it].trim();
       let t;
       if (/^\d{9,13}$/.test(raw)) t = raw.length <= 10 ? Number(raw) * 1000 : Number(raw);
       else if (csvTz === 'UTC' || /[zZ]|[+-]\d\d:?\d\d$/.test(raw)) t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : raw.replace(' ', 'T') + 'Z');
@@ -136,7 +142,12 @@ export function loadCandles(file, tf, { csvTz = 'UTC' } = {}) {
       return { open: +v[io], high: +v[ih], low: +v[il], close: +v[ic], volume: vol, openTime: t, closeTime: t + durMs };
     });
   }
+  // R10 third pass: rows whose time or close does not parse used to vanish without a word, so an unparseable file gave
+  // an empty series (an intermarket symbol then silently returned na). All dropped = error; some dropped = warning.
+  const nIn = rows.length;
   rows = rows.filter(r => Number.isFinite(r.openTime) && Number.isFinite(r.close)).sort((a, b) => a.openTime - b.openTime);
+  if (nIn > 0 && rows.length === 0) throw new Error(`${file}: none of ${nIn} rows has a parseable time and close (check the time column and --csv-tz)`);
+  if (rows.length < nIn) console.warn(`WARNING ${file}: dropped ${nIn - rows.length} of ${nIn} rows with an unparseable time or close`);
   // drop exact duplicate timestamps (keep the last)
   const out = [];
   for (const r of rows) { if (out.length && out[out.length - 1].openTime === r.openTime) out[out.length - 1] = r; else out.push(r); }
