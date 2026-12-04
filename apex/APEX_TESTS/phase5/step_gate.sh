@@ -16,7 +16,10 @@
 #               indicators/dol_engine.pine): 0 parse errors. The pynescript venv is $PYNE_VENV (default: the
 #               session scratchpad's venv); when dev-notes/venv is absent the unchanged script runs from a scratch
 #               copy whose ../venv links to $PYNE_VENV.
-#   G3 lints    lint_selftest.sh (controls) then lint_apex.sh --step <k> (the step's blocking lints must pass)
+#   G3 lints    lint_selftest.sh (controls for both tools) then lint_apex.sh --step <k> (the step's blocking lints
+#               must pass) and the Pine-reality checks reality_apex.mjs --step <k> --base <G2 baseline> (BUILD_PLAN §1:
+#               plot budget, no global reassignment in functions, history calls, collection caps, drawing x;
+#               RC-PLOT/RC-GLOB always block, the other three block on the step's new or changed lines)
 #   G4 smoke    run_pinets.mjs on NQ 1h (full), ES 5m (--bars 8000) and BTC 1h (--bars 8000); gate_eval.mjs g4
 #               with the step's core plots and warm-up from gate_steps.conf
 #   G5 prefix   repaint_test.mjs --self-test --with-live (12/12 controls, OFFLINE_TOOLCHAIN T3) on NQ 1h and GC 1h,
@@ -66,7 +69,7 @@ say ""
 say "- file: \`$PINE\` sha256 \`$(sha $PINE)\` ($(wc -l < $PINE) lines); G2 baseline \`$BASE\` sha256 \`$(sha $BASE)\`"
 say "- git HEAD \`$(git rev-parse --short HEAD)\`; config line (gate_steps.conf): \`$CONF\`"
 say "- tools: node $(node --version), PineTS $(node -e "console.log(require('./$VP/node_modules/pinets/package.json').version)" 2>/dev/null || echo '?'), validator $(node -e "console.log(require('./$VP/node_modules/pinescript-v6-validator/package.json').version)" 2>/dev/null || echo '?')"
-for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh; do
+for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/reality_apex.mjs $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh; do
   say "  - \`$f\` sha256 \`$(sha $f)\`"; done
 say ""
 
@@ -91,8 +94,10 @@ echo "G2: ${RES[G2]}" >> $OUT/S${K}_g2.txt
 block $OUT/S${K}_g2.txt
 
 # ---- G3 APEX lints ----
-say "### G3 APEX lints (ARCH §7.3; schedule for S${K})"
-{ bash $P5/lint_selftest.sh; s1=$?; bash $P5/lint_apex.sh --step $K --max-show 8 $PINE; s2=$?; echo "G3: $([ $s1 -eq 0 ] && [ $s2 -eq 0 ] && echo PASS || echo FAIL)"; } > $OUT/S${K}_g3.txt 2>&1
+say "### G3 APEX lints (ARCH §7.3; schedule for S${K}) and Pine-reality checks (BUILD_PLAN §1)"
+{ bash $P5/lint_selftest.sh; s1=$?; bash $P5/lint_apex.sh --step $K --max-show 8 $PINE; s2=$?
+  node $P5/reality_apex.mjs --step $K --base $BASE --max-show 8 $PINE; s3=$?
+  echo "G3: $([ $s1 -eq 0 ] && [ $s2 -eq 0 ] && [ $s3 -eq 0 ] && echo PASS || echo FAIL)"; } > $OUT/S${K}_g3.txt 2>&1
 RES[G3]=$(tail -1 $OUT/S${K}_g3.txt | awk '{print $2}')
 block $OUT/S${K}_g3.txt
 

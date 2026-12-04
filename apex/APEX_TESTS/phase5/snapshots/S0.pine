@@ -8,9 +8,10 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S0. Apart from this header and the indicator() declaration,
-//  the code below is DOL v2 byte for byte and behaves exactly as v2. The APEX
-//  modules replace it step by step (S1-S20).
+//  Build status: step S0. Apart from this header and the indicator() declaration
+//  (APEX name; max_polylines_count = 10 for the path and cone; behind_chart = true,
+//  its default, stated explicitly per ARCH §5), the code below is DOL v2 byte for
+//  byte and behaves exactly as v2. The APEX modules replace it step by step (S1-S20).
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
@@ -48,7 +49,7 @@
 //  confirmed chart bar that closes it. The PoT readout and the intrabar sweep
 //  alert are deliberately live (unclosed data).
 // ═══════════════════════════════════════════════════════════════════════════════
-indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, max_bars_back = 500,
+indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
   max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)
 
 // Drawings convert bar_index x-coordinates to time internally. Give `time` a
