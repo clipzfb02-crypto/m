@@ -126,7 +126,7 @@ __all__ = [
     "PARAMS", "WARMUP", "GATED", "EXACT", "PLOT_MAP", "OPTIONAL_PLOT_MAP",
     "pivots_f08", "pivots_pine_form", "engine_mask", "structure_internal", "structure_swing",
     "structure_e7_engine", "failed_breaks", "mss_events", "eq_marks", "er20", "trend_state", "nr7_box",
-    "compute", "summarize", "main",
+    "compute", "summarize", "e7check", "import_research", "main",
 ]
 
 PARAMS: Dict[str, Any] = {
@@ -1144,6 +1144,134 @@ def summarize(df: pd.DataFrame, out: pd.DataFrame, diag: Mapping[str, Any], *, s
         "last_time": _iso(int(out["time"].iloc[-1])) if len(out) else None,
         "pivot_density": pv_dens, **{k: v for k, v in diag.items()},
     }
+
+
+# =====================================================================================================
+# agreement with the research code (E7 e7lib, E4 e4lib): the BUILD_PLAN S5 "E7 Python reference"
+# =====================================================================================================
+E7_DIR = os.path.join(rc.REPO, "apex", "validation", "python", "experiments", "E7_structure_rules")
+E4_DIR = os.path.join(rc.REPO, "apex", "validation", "python", "experiments", "E4_regime_calibration")
+
+
+def import_research() -> Tuple[Any, Any]:
+    """Import e7lib and e4lib unchanged. numba is not in the reference venv: a stub whose njit is the identity
+    decorator stands in while e7lib is imported (pure-Python execution of the same functions), then is removed.
+    E7_OUT defaults to the system temp dir so the import creates no directory in the repo."""
+    import importlib
+    import tempfile
+    import types
+    stub = None
+    try:
+        import numba  # noqa: F401
+    except ImportError:
+        stub = types.ModuleType("numba")
+        stub.njit = lambda *a, **k: a[0] if (a and callable(a[0])) else (lambda f: f)   # type: ignore[attr-defined]
+        sys.modules["numba"] = stub
+    os.environ.setdefault("E7_OUT", tempfile.gettempdir())
+    try:
+        for d in (E7_DIR, E4_DIR):
+            if d not in sys.path:
+                sys.path.insert(0, d)
+        e7 = importlib.import_module("e7lib")
+        e4 = importlib.import_module("e4lib")
+    finally:
+        if stub is not None and sys.modules.get("numba") is stub:
+            del sys.modules["numba"]
+    return e7, e4
+
+
+def e7check(df: pd.DataFrame, compare: str = "raw") -> Dict[str, Any]:
+    """Compare this module, run as the research code runs (engine 'all': every bar from bar 0; pivot visibility
+    'prev'; tie rules of the experiments), with e7lib / e4lib on the same bars. Returns mismatch counts (all 0
+    expected) and event counts. compare 'raw' = the research code's raw double comparisons; 'tv9' shows how many
+    decisions the nine-digit rounding would change (0 on tick-grid data)."""
+    e7, e4 = import_research()
+    h, l, c = (df[k].to_numpy(dtype=np.float64) for k in ("high", "low", "close"))
+    n = len(df)
+    allbars = np.ones(n, dtype=bool)
+    res: Dict[str, Any] = {"rows": n, "compare": compare}
+    for p in (3, 5):
+        bars, confs, prices, typs = e7.fractal_pivots(h, l, p)
+        e7set = {(int(cf), int(ty), int(b), float(pr)) for b, cf, pr, ty in zip(bars, confs, prices, typs)}
+        pv = pivots_f08(h, l, p, compare)
+        mine = {(int(t), 1, int(pv["ph_bar"][t]), float(pv["ph"][t])) for t in np.flatnonzero(pv["ph_bar"] >= 0)}
+        mine |= {(int(t), -1, int(pv["pl_bar"][t]), float(pv["pl"][t])) for t in np.flatnonzero(pv["pl_bar"] >= 0)}
+        res[f"pivots{p}"] = {"e7_events": len(e7set), "ref_events": len(mine), "only_e7": len(e7set - mine),
+                             "only_ref": len(mine - e7set)}
+        o = np.argsort(confs, kind="stable")
+        bars, confs, prices, typs = bars[o], confs[o], prices[o], typs[o]
+        mh, ml = typs == 1, typs == -1
+        evdir, evlev, evlab, st, pL, pH, lgH, lgL = e7.structure(h, l, c, confs[mh], prices[mh], confs[ml],
+                                                                 prices[ml], 0)
+        mI = structure_internal(h, l, c, pv, run=allbars, visibility="prev", compare=compare)
+        e7brk = (evdir * np.where(evlab >= 0, evlab + 1, 0)).astype(np.int64)
+
+        def neq(a: np.ndarray, b: np.ndarray) -> int:
+            a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
+            return int(np.sum(~((a == b) | (np.isnan(a) & np.isnan(b)))))
+
+        res[f"internal{p}"] = {
+            "e7_events": int((evdir != 0).sum()), "brk_mismatch_bars": int((e7brk != mI["brk"]).sum()),
+            "lvl_mismatch_bars": neq(np.where(evdir != 0, evlev, np.nan), mI["lvl"]),
+            "state_mismatch_bars": int((st != mI["st"]).sum()),
+            "e7_protL_mismatch_bars": neq(pL, mI["protL_e7"]), "e7_protH_mismatch_bars": neq(pH, mI["protH_e7"]),
+        }
+        fa, _ex = e7.false_ext(c, np.flatnonzero(evdir != 0).astype(np.int64), evdir[evdir != 0].astype(np.int64),
+                               evlev[evdir != 0], 5, False)
+        fbr = failed_breaks(c, mI["brk"], mI["lvl"], run=allbars, window=5, tie="e7", compare=compare)
+        fbs = failed_breaks(c, mI["brk"], mI["lvl"], run=allbars, window=5, tie="strict", compare=compare)
+        ref_fa = (fbr["events"][:, 2] >= 0).astype(np.int8) if len(fbr["events"]) else np.zeros(0, np.int8)
+        res[f"failed_break{p}"] = {
+            "e7_false5": int(fa.sum()), "ref_e7tie_failed": int(ref_fa.sum()),
+            "event_mismatch": int((ref_fa != fa).sum()) if len(ref_fa) == len(fa) else -1,
+            "ref_strict_failed": int((fbs["events"][:, 2] >= 0).sum()) if len(fbs["events"]) else 0}
+        hb = np.flatnonzero(pv["ph_bar"] >= 0)
+        lb = np.flatnonzero(pv["pl_bar"] >= 0)
+        sev, slab, slev, sb = e7.swing_structure(h, l, c, hb.astype(np.int64), pv["ph_bar"][hb], pv["ph"][hb],
+                                                 lb.astype(np.int64), pv["pl_bar"][lb], pv["pl"][lb])
+        E = structure_e7_engine(h, l, c, pv, run=allbars)
+        sw = structure_swing(h, l, c, pv, run=allbars, visibility="prev", compare=compare)
+        res[f"e7_engine_swing{p}"] = {
+            "e7_events": int((sev != 0).sum()), "port_event_mismatch": int((sev != E["sev"]).sum()
+                                                                            + (slab != E["slab"]).sum()),
+            "port_state_mismatch": int((sb != E["st"]).sum()),
+            "arch_machine_events": int((sw["brk"] != 0).sum()),
+            "arch_vs_e7_engine_state_differs_bars": int((sb != sw["st"]).sum()),
+        }
+    nr = e7.nr7(h, l)
+    last = pd.Series(np.where(nr, np.arange(n), np.nan)).ffill().values
+    onNR = np.nan_to_num(np.arange(n) - last, nan=1e9) <= 7
+    T0, TB, DR, TOP0, BOT0, TOPB, BOTB = e7.range_detector(h, l, c, nr, onNR, 10, 100)
+    bx = nr7_box(h, l, c, run=allbars, compare=compare)
+    ev = bx["boxEv"]
+    starts = np.flatnonzero(ev == 1)
+    brk_bars = np.flatnonzero(np.abs(ev) == 2)
+    k = TB >= 0
+    res["nr7_box"] = {
+        "e7_boxes_closed": int(len(T0)), "nr7_mismatch_bars": int((np.asarray(nr, bool) != bx["nr7"]).sum()),
+        "start_mismatch": int(not np.array_equal(starts[:len(T0)], T0)),
+        "break_mismatch": int(not (np.array_equal(brk_bars, TB[k]) and np.array_equal(np.sign(ev[brk_bars]), DR[k]))),
+        "top0_mismatch": int(np.sum(bx["boxTop"][T0] != TOP0)) if len(T0) else 0,
+        "topb_mismatch": int(np.sum(bx["boxTop"][TB[k] - 1] != TOPB[k])) if k.any() else 0,
+        "botb_mismatch": int(np.sum(bx["boxBot"][TB[k] - 1] != BOTB[k])) if k.any() else 0,
+        "expired_e7": int((~k).sum()), "expired_ref": int((ev == 3).sum()),
+    }
+    er_ref = er20(c, 20)
+    er_e4 = e4.er(c, 20)
+    pct_ref = rc.percentrank(er_ref, 500)
+    pct_e7 = e7.percentrank(er_ref, 500)
+    s_e4 = e4.classify(pct_ref, 30, 40, 70, 60, 5, False)
+    s_e4m = np.where(s_e4 < 0, np.nan, s_e4 - 1.0)
+    s_ref, _ = trend_state(pct_ref, run=allbars, ties="e4")
+    s_arch, _ = trend_state(pct_ref, run=allbars, ties="arch")
+
+    def neqf(a: np.ndarray, b: np.ndarray) -> int:
+        return int(np.sum(~((a == b) | (np.isnan(a) & np.isnan(b)))))
+
+    res["trend"] = {"er_mismatch_bars": neqf(er_e4, er_ref), "pct_vs_e7_percentrank_mismatch_bars":
+                    neqf(pct_e7, pct_ref), "state_e4ties_vs_e4_classify_mismatch_bars": neqf(s_e4m, s_ref),
+                    "arch_ties_vs_e4_classify_differs_bars": neqf(s_e4m, s_arch)}
+    return res
 
 
 _ID = re.compile(r"(?P<sym>[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)_(?P<tf>1m|5m|15m|1h|4h|1D)(?:_vendor)?(?:\.csv\.gz)?")
