@@ -9,7 +9,11 @@
 #      on NQ 1h: S1 equals S0 on every plot, alert and drawing count; and the toggles took effect (S1 draws more
 #      lines and labels than its default run), so the comparison exercised the kept renderer.
 #   B5 none of the removed identifiers is left in code (comments stripped), and the kept elements are present.
-#   B6 the validator result: 0 errors, and no warning that S0 did not have.
+#   B6 the validator result: 0 errors (validator and APX lints), and no error or warning that S0 did not have.
+#      Findings are matched by source, check, severity and message with digits normalised, counted per key (a
+#      second copy of a warning is new); the flagged line's source text is not part of the key, because S1 edits
+#      flagged lines (e.g. the first alert() call). Severity is numeric in validate.cjs (0 error, 1 warning,
+#      >= 2 info); info findings are listed, not gated.
 set -u
 P5=apex/APEX_TESTS/phase5; OUT=$P5/out; VP=apex/validation/pine; DATA=apex/validation/data
 PINE=apex/APEX_ULTIMATE.pine; S0=$P5/snapshots/S0.pine
@@ -130,17 +134,23 @@ if (!theme || theme[1] !== "\"Classic\", \"Custom\"") bad++;
 console.log(`  checked ${gone.length} removed identifiers/strings, ${keep.length} kept identifiers, ${plots.length} plots`);
 console.log(bad ? `B5: FAIL (${bad})` : "B5: PASS"); process.exit(bad ? 1 : 0);' "$(pwd)/$PINE" || rc=1
 
-echo "B6 · validator: 0 errors and no new warning against S0"
+echo "B6 · validator: 0 errors and no new error or warning against S0"
 node $VP/validate.cjs --json $OUT/S1_val_s0.json --quiet $S0 > /dev/null
 node $VP/validate.cjs --json $OUT/S1_val_s1.json --quiet $PINE > /dev/null
 node -e '
 const a = require(process.argv[1]).reports[0], b = require(process.argv[2]).reports[0];
-const key = (x) => [x.source, x.checkId, x.severity, String(x.message).replace(/\d+/g, "#"), x.code].join("|");
-const ka = new Set(a.findings.map(key)), nb = b.findings.filter((x) => !ka.has(key(x)));
+const key = (x) => [x.source, x.checkId, x.severity, String(x.message).replace(/\d+/g, "#")].join("|");
+const tally = (r) => r.findings.reduce((m, x) => m.set(key(x), (m.get(key(x)) || 0) + 1), new Map());
+const ta = tally(a), tb = tally(b);
 console.log(`  S0: ${a.validator.errors} errors, ${a.validator.warnings} warnings; lints ${a.lints.errors}/${a.lints.warnings}/${a.lints.info}`);
 console.log(`  S1: ${b.validator.errors} errors, ${b.validator.warnings} warnings; lints ${b.lints.errors}/${b.lints.warnings}/${b.lints.info}`);
-for (const x of b.findings) console.log(`    S1 finding L${x.line} ${x.source}/${x.checkId} ${x.severity}: ${String(x.message).slice(0, 110)}`);
-for (const x of nb) console.log(`    NEW vs S0: L${x.line} ${x.checkId} ${x.severity}`);
-const ok = b.validator.errors === 0 && nb.filter((x) => x.severity !== "info").length === 0;
+for (const x of b.findings) console.log(`    S1 finding L${x.line} ${x.source}/${x.checkId} sev ${x.severity}: ${String(x.message).slice(0, 110)}`);
+let newBad = 0;
+for (const [k, n] of tb) { const was = ta.get(k) || 0; if (n <= was) continue;
+  const sev = Number(k.split("|")[2]);
+  console.log(`    ${sev <= 1 ? "NEW" : "new info (not gated)"} vs S0 (${n} vs ${was}): ${k.slice(0, 140)}`);
+  if (sev <= 1) newBad++; }
+for (const [k, n] of ta) if (n > (tb.get(k) || 0)) console.log(`    gone vs S0 (${tb.get(k) || 0} vs ${n}): ${k.slice(0, 140)}`);
+const ok = b.validator.errors === 0 && b.lints.errors === 0 && newBad === 0;
 console.log(ok ? "B6: PASS" : "B6: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT/S1_val_s0.json" "$(pwd)/$OUT/S1_val_s1.json" || rc=1
 exit $rc

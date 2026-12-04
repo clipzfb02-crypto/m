@@ -341,7 +341,6 @@ type Zone
     float qual     = 0.0
     bool  tookLiq  = false
     box   bx
-    line  ce
 
 // External liquidity registry (MTF swings, key levels): lives outside the pool so
 // a far pool can re-enter it whenever price comes back within range.
@@ -1676,21 +1675,16 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                             box.set_top(mz.bx, mz.top)
                             box.set_bottom(mz.bx, mz.bottom)
                             box.set_left(mz.bx, math.min(box.get_left(mz.bx), f_x(z.createdBar)))
-                        if not na(mz.ce)
-                            line.set_y1(mz.ce, (mz.top + mz.bottom) / 2.0)
-                            line.set_y2(mz.ce, (mz.top + mz.bottom) / 2.0)
-                            line.set_x1(mz.ce, math.min(line.get_x1(mz.ce), f_x(z.bornBar)))
                     else
                         box ib = na
                         if showIFVG
-                            // plain filled zone (v2's Clean style; the Terminal tag text and CE line were removed in S1)
+                            // plain filled zone (v2's Clean style); S1 removed the Terminal style's tag text and CE line, and the Zone.ce handle
                             ib := box.new(f_x(z.createdBar), z.top, bar_index + extBars, z.bottom, border_color = color.new(ic, classic ? 50 : 55), border_width = 1,
                               bgcolor = color.new(ic, classic ? 75 : 85))
                         ifvgs.push(Zone.new(top = z.top, bottom = z.bottom, dir = nd, bornBar = z.bornBar, createdBar = bar_index, bx = ib))
                         if ifvgs.size() > ifvgMax
                             Zone oldest = ifvgs.shift()
                             box.delete(oldest.bx)
-                            line.delete(oldest.ce)
                     newIfvgEvent := true
                     ifvgMsg      += (ifvgMsg == "" ? "" : " | ") + (nd == 1 ? "bullish " : "bearish ") + str.tostring(z.bottom, format.mintick) + " – " + str.tostring(z.top, format.mintick)
                     fvgTrk.remove(i)
@@ -1709,12 +1703,9 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                 bool faded  = (z.dir == 1 ? close - z.top : z.bottom - close) / atrE > ejectD
                 if z.closesIn > ifvgMaxIn or failed or faded
                     box.delete(z.bx)
-                    line.delete(z.ce)
                     ifvgs.remove(i)
                 else if tailBar and not na(z.bx)
                     box.set_right(z.bx, bar_index + extBars)
-                    if not na(z.ce)
-                        line.set_x2(z.ce, bar_index + extBars)
 
     // ── 7 · Order Block → Breaker flip (only blocks that took liquidity) ──────
     if obTrk.size() > 0
@@ -2233,8 +2224,6 @@ if barstate.islast
     for z in ifvgs
         if not na(z.bx)
             box.set_right(z.bx, xR)
-        if not na(z.ce)
-            line.set_x2(z.ce, xR)
 
     // ── candidate pool ────────────────────────────────────────────────────────
     if showPool and pool.size() > 0

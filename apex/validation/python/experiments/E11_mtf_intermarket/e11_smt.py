@@ -3,7 +3,12 @@
 Reuses researcher B's panels (study/smt_b_tools/panel_*.pkl, built by b_sync.py with Pine's 1-bar delay) and B's
 own-path specification (b_fit3.py). New here: a pre-registered time split (per timeframe at 60% of its date range,
 1-day embargo), the coefficient estimated on OOS rows alone, the OOS log-loss gain of the IS-fitted model, the placebo
-under the same split, and a sensitivity without the 1h YM/RTY pairs (their vendor 1h file is now excluded)."""
+under the same split, and a sensitivity without the 1h YM/RTY pairs (their vendor 1h file is now excluded).
+
+R10 note (2026-12-04): these panels ARE smt_inter's discovery sample. B chose the state and its 2-31 age bucket on all
+dates, and fitting B's model on the union of this script's IS + EMB + OOS rows reproduces the study's +0.078 exactly
+(r10/r10b_verify.py C2). The OOS segment is 40% of that sample, so this split is a within-discovery check, not a test on
+unseen data. Re-run unchanged on bars after 2026-04-15 for a confirmation."""
 import json
 import sys
 

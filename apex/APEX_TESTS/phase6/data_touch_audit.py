@@ -27,21 +27,31 @@ What it does
                decision, harness and conformance runs, unit and self tests).
      A dataset window is FITTED if any pass used it as FIT or DECIDE (VALIDATION_PLAN 2.2: "a window counts as
      fresh only if no design decision was fitted on it"; a TEST verdict that chose the design is such a use),
-     DESCRIPTIVE-ONLY if only DESC passes read it, FRESH if nothing read it.
-  3. Cross-check. Every (experiment, source) pair the static scan finds must be covered by a curated entry;
-     anything uncovered is reported as UNCOVERED and, conservatively, counted as touched (FITTED) until a
-     human classifies it. The run fails (exit 1) on UNCOVERED reads of a candidate-fresh source.
+     DESCRIPTIVE-ONLY if only DESC passes read it, FRESH if nothing read it. Touch is per market and time window,
+     not per file: a second file of the same underlying over the same time (MES_SK = MES bar for bar; Binance vs
+     Bitstamp BTC 1h log-return correlation 0.9985) carries the same price path, so it shares the window (EQUIV).
+  3. Cross-checks (exit 1 on failure).
+     a. Coverage: every (experiment, source) pair the static scan finds must be covered by a curated entry;
+        anything uncovered is reported as UNCOVERED and, conservatively, counted as touched until classified.
+     b. Resolution: every file whose closure reaches a candidate-fresh source (a file or data-lab id holding CME
+        rows after 2026-04-15 or BTC rows after 2025-01-07) must have a RESOLVE entry saying, with file:line, whether
+        it reads those rows (POST), reads them but no such row enters any statistic (READ-UNUSED), or provably
+        does not read them (NO-POST). An unresolved flag counts as a touch.
+     c. Tags: every curated entry names only known window tags (D4 must be split into D4a/D4b, D8 into D8s/D8r).
 
 Usage (from the repository root; the APEX venv python with -I):
   python -I apex/APEX_TESTS/phase6/data_touch_audit.py scan     [--scratchpad DIR]
   python -I apex/APEX_TESTS/phase6/data_touch_audit.py report   (scan + regenerate the AUTO blocks of DATA_TOUCH.md
-                                                                 and data_touch_inventory.csv)
+                                                                 and data_touch_inventory.csv; sweeps the session
+                                                                 scratchpad when it exists)
   python -I apex/APEX_TESTS/phase6/data_touch_audit.py check    (scan + consistency checks only; exit 1 on failure)
 
-Outputs: apex/APEX_TESTS/phase6/out/data_touch_scan.json (full detail, not committed),
+Outputs: apex/APEX_TESTS/phase6/out/data_touch_scan.json (full detail, git-ignored),
          apex/APEX_TESTS/phase6/data_touch_inventory.csv (one row per scanned file, committed),
          AUTO blocks inside apex/APEX_TESTS/phase6/DATA_TOUCH.md.
-Written 2026-12-04 for Phase 6 preparation. Reads no APEX output and computes no Phase 6 statistic.
+Written 2026-12-04 for Phase 6 preparation. Reads no market data, no APEX output and computes no Phase 6 statistic:
+the only data file it opens is apex/validation/data_catalog.json (ids and file spans). It never opens the files of
+the independence rule (VALIDATION_PLAN 1.1) and does not scan itself.
 """
 import ast
 import csv
@@ -69,17 +79,19 @@ SCOPES = [  # (label, root relative to APEX, recursive)
     ("supp:proto", "research/prototypes", True),
     ("supp:math", "APEX_TESTS/math", True),
     ("supp:phase5", "APEX_TESTS/phase5", True),
+    ("supp:phase6", "APEX_TESTS/phase6", True),
 ]
 CODE_EXT = (".py", ".mjs", ".cjs", ".js", ".sh", ".pine")
 SKIP_DIRS = {"out", "results", "node_modules", "__pycache__", ".git", "snapshots", "rerun_out"}
 # Independence rule (VALIDATION_PLAN 1.1): these are never opened, not even to be scanned.
 NEVER_OPEN = [os.path.join(APEX, "APEX_ULTIMATE.pine"), os.path.join(APEX, "APEX_TESTS", "phase5", "snapshots"),
               os.path.join(REPO, "indicators", "dol_engine.pine")]
+SELF = os.path.abspath(__file__)   # the audit names every source token itself; it reads only data_catalog.json
 
 
 def never_open(path):
     p = os.path.abspath(path)
-    return any(p == n or p.startswith(n + os.sep) for n in NEVER_OPEN)
+    return any(p == n or p.startswith(n + os.sep) for n in NEVER_OPEN) or p == SELF
 
 
 def discover():
@@ -509,6 +521,8 @@ def experiment_of(path):
         return "MATH"
     if parts[:2] == ["APEX_TESTS", "phase5"]:
         return "P5"
+    if parts[:2] == ["APEX_TESTS", "phase6"]:
+        return "P6"
     return "?"
 
 
@@ -713,7 +727,8 @@ def _reach_nodes(graph, start):
     return seen
 
 
-SWEEP_RX = re.compile(r"mnq_2026_1min|dl_e8|nqes/data|NQ_5min\.csv|BTCUSDC-1h|BTCUSDC-4h|BTCUSDC-1d-1704|BTCUSDT-1d|"
+SWEEP_RX = re.compile(r"mnq_2026_1min|dl_e8|nqes/data|(?:ES|NQ)_[25]min|(?:MES|MGC|SIL)_1min|"
+                      r"BTCUSDC-1h|BTCUSDC-4h|BTCUSDC-1d-1704|BTCUSDT-1d|"
                       r"\b(?:MNQ|MES|MGC|SIL)_SK\b|BTC_(?:1m|5m|15m|1h|4h|1D)\.csv\.gz|load\(\s*['\"]BTC['\"]|"
                       r"load_lab\(\s*['\"]BTC['\"]|BTCUSD_CB_D")
 SWEEP_SKIP = {"apexvenv", "node_modules", "site-packages", "__pycache__", ".git", "venv"}

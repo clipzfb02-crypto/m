@@ -14,6 +14,8 @@
 // - "event risk unknown" also when every listed event is older than the bar (C4 rule 6);
 // - tier F = FOMC with its own MARGINAL tail (120 min, C5), so FOMC and NFP can share one list;
 // - CMR uses the EM prior only and its data-window title says so (C4 rule 5).
+// R10 third pass (2026-12-04): the bar that closes at 17:00 ET now counts the halt in its horizon (its plan is entered at
+// the 18:00 reopen); before, the 16:55 bar on 5m (16:00 on 1h) was not flagged (60 of 720 expected NQ 5m bars in PineTS).
 indicator("E12 M22 tradeability sketch", overlay = true)
 
 // ---------------------------------------------------------------- cost inputs (BASE presets = E12 A3, labelled ESTIMATED)
@@ -189,11 +191,13 @@ bool eventUnknown = evT.size() == 0 ? true : evT.max() < time
 
 // ---------------------------------------------------------------- scheduled break inside the plan horizon (CME futures)
 // horizon = entry at the next open (time_close) to the close of bar t + H. Next halt = 17:00 ET (daily halt; Friday = weekend).
+// A bar that closes at 17:00 ET (the last bar before the halt) counts the halt in its horizon: its plan is entered at the
+// 18:00 reopen, so the reopen gap acts on the stop and target set at this bar (R10 2026-12-04, third pass).
 // +24 h is exact here: CME DST switches happen on Sunday 02:00, when no halt falls between the two dates. Symbols other
 // than CME Globex futures: gap risk is not assessed (E12 C4 rule 7) and is labelled so (crypto trades 24/7).
 string tz = "America/New_York"
 int haltToday = timestamp(tz, year(time_close, tz), month(time_close, tz), dayofmonth(time_close, tz), 17, 0)
-int nextHalt = time_close >= haltToday ? haltToday + 86400000 : haltToday
+int nextHalt = time_close > haltToday ? haltToday + 86400000 : haltToday
 bool breakInH = isCME and time_close + hBars * barMs > nextHalt
 bool weekendInH = breakInH and dayofweek(nextHalt, tz) == dayofweek.friday
 

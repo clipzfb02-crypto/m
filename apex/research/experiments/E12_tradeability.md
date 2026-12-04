@@ -5,7 +5,8 @@ Status: **COMPLETE** (executed 2026-11-29 on resume).
 - Addendum A10 was written and hashed 2026-11-29 07:43 UTC, after the Part 3 result and before the confirmation run.
 - Results are in B, deliverables (formula, thresholds, cost inputs, incomplete rules, gap and event design) in C, deviations in D, sources in E, reproduction in F, and NOT RUN items in G.
 - **R10 red-team verification 2026-12-03: CONFIRMED WITH CORRECTIONS.** Every result file was reproduced byte for byte and the core engine independently; the corrections (wording of the gap and event rates, the event-slippage claim, B2 prose slips, the M22 sketch, a missing reproduction step) are marked **[R10 …]** inline and listed in the final section.
-- **R10 second pass 2026-12-04: CONFIRMED WITH CORRECTIONS.** A fresh full re-run, a new independent re-implementation on other cells, a prefix (look-ahead) test of every decision-time feature and an independent Part 4 check all reproduce E12. Four defects in the M22 sketch were fixed, and three text slips and one look-ahead in a descriptive A10 column were corrected. The final section "Red-team verification (R10)", which the 2026-12-03 note above refers to but which had not been written, now holds both passes.
+- **R10 second pass 2026-12-04: CONFIRMED WITH CORRECTIONS.** A fresh full re-run, a new independent re-implementation on other cells, a prefix (look-ahead) test of every decision-time feature and an independent Part 4 check all reproduce E12. Four defects in the M22 sketch were fixed, and three text slips and one look-ahead in a descriptive A10 column were corrected. The final section "Red-team verification (R10)" was still not written at the end of this pass.
+- **R10 third pass 2026-12-04 (evening): CONFIRMED WITH CORRECTIONS.** Re-ran the pipeline (byte-identical) and the earlier R10 scripts (identical output), wrote a new independent re-implementation on three more P3 cells and four CMR cells (identical point estimates), and fixed a fifth Pine defect (the last bar before the 17:00 ET halt was not flagged). It wrote the final section "Red-team verification (R10)", which covers all three passes.
 
 Spec coverage: section 16 (risk and execution intelligence), 13.1 (normalisation), 15 (outcomes), 20 (costs, OOS, CIs), 21 (gaps, thin sessions, roll gaps, DST) and 25 ("when there is no good trade").
 
@@ -564,7 +565,7 @@ Definition used, exactly as registered:
   - Reversed cells: NQ 1m, MNQ 1m, MNQ 5m, NQ 15m, MNQ 15m, YM 1h, ES 15m, MES 15m, RTY 5m, RTY 15m, CL 5m, CL 15m, GC 15m, BTC 1h.
   - Every sensitivity agrees: LOW cost (13 reversed), STRESS (16), stop-first intrabar rule (14), trades with a complete target only (14), and E2's repaired CME guard (0 of 12 hold; ES/MES 15m, RTY 5m/15m and YM 1h still reversed).
     - **[R10 2026-12-04, strength]** Only the cost scenarios perturb much (mean OOS R_net moves by up to ±0.09R and the IS tercile cut points move). The stop-first rule changes 0-51 exits per cell (at most 1.1% of a cell's trades), complete-only drops 0.6-6.1% of trades, and the repaired guard removes 0-8 trades in 4 of 12 cells and changes no exit. Their agreement is therefore close to automatic, not independent evidence (`results/r10/r10c_sens.txt`).
-  - **[R10 note]** NQ/MNQ and ES/MES share every trade and differ only in cost, so the 25 cells are 18 price-series × TF cells: H3a holds in 0 of 18 and is reversed in 11 of 18. The C1M cells also share one quarter (2026 Q1). The verdict is unchanged.
+  - **[R10 note]** NQ/MNQ and ES/MES share every trade and differ only in cost, so the 25 cells are 18 price-series × TF cells: H3a holds in 0 of 18 and is reversed in 11 of 18 under at least one of the two costs (10 of 18 under both; NQ 5m is reversed at MNQ cost only, **[R10 pass 3]**). The C1M cells also share one quarter (2026 Q1). The verdict is unchanged.
 - **Mean R_gross ≈ 0** in the large samples (NQ 1m −0.004, NQ 5m +0.012, BTC 1h −0.001). Random-direction brackets have no gross edge (A0 prior confirmed). **Mean R_net** is −0.03 to −0.20 per trade: the cost drag.
 
 **T3b. P1 (E2-C1 STRUCT_MOM FAST onsets) and P2 (E2-C2 SWEEP_RECLAIM FAST onsets), OOS.** P2 has too few onsets for terciles in most cells. As with P0, ρ(TQ, R_net) is negative or ≈ 0 and ρ(−CRR, R_net) positive in most cells. The single P1 "hold" (YM 1h) does not survive BH (adjusted p 0.97).
@@ -942,6 +943,7 @@ Pine inputs (sketch: `apex/validation/python/experiments/E12_tradeability/m22_tr
   - futures presets applied by `syminfo.root` alone, so a stock with root CL or ES (e.g. NYSE:CL) got CL futures costs (7.8-9.9% of price). Presets now need `syminfo.type == "futures"`;
   - "event risk unknown" ignored a list whose events are all in the past (C4 rule 6).
   - Also: a tier F (FOMC) with its own 120-minute MARGINAL tail, so FOMC and NFP can share one list (C5), and the CMR is labelled "EM prior" (C4 rule 5). The sketch's EM is the 1.4 prior only, not the per-hour median of C1.
+- **[R10 pass 3 fix]** (R10.4c) The bar that closes at 17:00 ET (the last bar before the halt; 16:55 on 5m, 16:00 on 1h) did not count the halt in its horizon, although its plan is entered at the 18:00 reopen. In PineTS NQ 5m, 60 of 720 expected bars were unflagged. Fixed (`time_close > haltToday`): 720 of 720.
 - cost source "Auto preset | Manual";
 - scenario "LOW | BASE | STRESS";
 - spread RT (ticks), slippage per side (ticks), commission and fees per side (account currency), fee per side (%) for percent-fee symbols;
@@ -1120,3 +1122,160 @@ Shared code: `e12lib.py` (loaders, A3 cost model, numba kernels for pivots, stop
   - GC 1h has 925 windows; MBT 1m-15m covers 5 weeks; CL 1h data has holes of up to 23 days.
 - **The value of the CRR gate on a real APEX signal is NOT RUN:** P1 and P2 are E2 proxies, and E2 found no signal with an edge after costs. The gate's demonstrated value is avoiding the cost drag, not producing an edge.
 - **EM_H calibration** (hour-slot medians vs a constant 1.4, pinball loss; doc 17 R4A-X13): NOT RUN.
+
+---
+
+## Red-team verification (R10)
+
+**Verdict: CONFIRMED WITH CORRECTIONS.** Every E12 result reproduces from the raw data, and independent code written from the pre-registration text reproduces the core engine exactly. The pre-registered verdicts (H3a not supported and reversed, H3e not supported by its rule but consistent in direction) stand. The corrections are wording and scope fixes in the text and fixes to the M22 Pine sketch (pass 1's revision, four defects in pass 2, one in pass 3). None changes a pre-registered verdict.
+
+Three R10 passes:
+- **Pass 1 (2026-12-03)** and **pass 2 (2026-12-04 morning)** made the inline **[R10 …]** corrections above, but stopped before writing this section.
+- **Pass 3 (2026-12-04 evening)** wrote this section. It did not take the earlier passes on trust: it re-ran the pipeline and the earlier R10 scripts, wrote new independent code for cells neither earlier pass covered, and checked the Pine sketch against the v6 docs mirror.
+
+Scripts: `apex/validation/python/experiments/E12_tradeability/r10/` (index in `r10/README.md`). Outputs: `results/r10/` (pass 3 files are prefixed `r10d_`). Python: `$SP/venv_E12_tradeability` (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1, numba 0.68.1). Pine: `apex/validation/pine/` (pinets 0.13.1, pinescript-v6-validator 0.4.3) and pynescript (`$SP/tools/parse_one.py`).
+
+### R10.1 Re-run from raw data
+- **Pass 3:** `bash r10/r10_rerun.sh SCRATCH` (QC, Parts 1-4, A10, diagnosis, tables in a clean copy).
+  - 57 result files are byte-identical. `qc.txt` differs only in its timing lines.
+  - The 27 trade-level `.npz` files are array-identical (430,730 trade rows).
+  - Output: `results/r10/r10d_rerun.txt`. Passes 1 and 2 got the same result (`rerun.txt`, `r10c_rerun.txt`).
+- **Pre-registration integrity:**
+  - Section A in this report is byte-identical to `results/prereg_frozen_secA.md` (apart from the closing `---` separator), and that file hashes to the stored SHA-256 `15bb79ed…`.
+  - The A10 text is identical to `results/prereg_addendum_A10.md` (`ef433399…`).
+  - Ordering: the file mtimes (addendum 07:43, A10 results 07:44) agree with "hashed before the confirmation ran". Git cannot prove it, because all of E12 was committed at once (30ee4d6).
+  - No Part 3 or diagnosis script reads the A10 data (NQ C1M). Their dataset lists contain only NQL for NQ.
+
+### R10.2 Independent re-implementations
+Each pass wrote code that does not import `e12lib`, `e2features` or `apexstats`: its own loaders, guards, ATR, pivots, stops, DOL targets, bracket engine, m_h, TQ and bootstrap.
+
+| Pass | Script | Cells | Result |
+|---|---|---|---|
+| 1 | `r10_indep_nql.py` | NQL 5m, 15m, 1h | trades and d_net match (`indep_nql.txt`; not re-run in pass 3) |
+| 2 | `r10c_indep.py` | NQ 1m, ES/MES 15m, BTC 1h, the A10 cells, CMR for NQ 1m / ES 1m / BTC 1h | match (`r10c_indep.txt`; not re-run in pass 3) |
+| 3 | `r10d_indep.py` | P0 primary: CL 15m C1M, RTY 5m C1M, ES 1h C1H. CMR_MFE (H = 12, BASE): CL 1m, RTY 5m, ES 1h, GC 15m | **identical n and point estimates**; CIs differ only by bootstrap seed (`r10d_indep.txt`) |
+
+Pass 3 detail:
+- CL 15m: d_net +0.3918 (E12 +0.3918), d_gross +0.3845 (E12 +0.3845).
+- RTY 5m: d_net +0.3552 (E12 +0.3552), d_gross +0.2702 (E12 +0.2702).
+- ES 1h: d_net −0.0742 (E12 −0.0742), d_gross −0.1010 (E12 −0.1010).
+- Spearman ρ values agree to 3 decimals. CMR_MFE agrees to 4 decimals with the same window counts.
+
+Part 1 also matches the earlier atlas script R4a-T1 (`$SP/r4a_tools/out_t1_cmr.csv`): ES 1m 0.205, NQ 1m NQL 0.1304, BTC 1h 0.1166.
+
+### R10.3 Verdict counts (`r10d_counts.py`, own code on the result files)
+These reproduce exactly:
+- **H3a:** 0 of 25 P0 cells hold; 14 of 25 are reversed with the CI excluding 0. P1: 1 of 23 holds (YM 1h, BH p 0.97). P2: 0 of 2. BH: 0 of 50.
+- **Sensitivities:** reversed in 13 / 16 / 14 / 14 of 25 and 5 of 12, with 0 holds in each.
+- **H3b:** 17 of 25 CIs include 0. The 8 exclusions are all positive, all with ≤ 2,198 OOS trades.
+- **H3c:** 6 of 25, with the OK band worse in 5 of those 6.
+- **H3d:** 23 / 23 / 3 of 25. ρ(−CMR, R_net) is never significantly negative, so "≈ 0 in 22 of 25" holds.
+- **ρ(TQ, CRR):** +0.558 to +0.818 over the 18 diagnosis cells, and +0.442 to +0.817 with the micros (`r10c_rho.py` re-run: identical).
+- **A10:** POOR is below OK in 10 of 10 evaluable cells, with the CI excluding 0 in 9. 1 of 3 NQ cells holds. The TQ record is reversed in 12 of 12 rows.
+- **B0, B2 and C2 prose ranges** checked against `p2_all.csv`:
+  - stops 1.69-2.30 ATR; DOL distance 1.61-2.36 ATR;
+  - futures median RR_net 0.61-1.04, with RR_net ≥ 1 on 36-51% of bars;
+  - CRR ≥ 0.10 on E-minis: 51-80% (1m), 22-49% (5m), 10-27% (15m), 2-14% (1h);
+  - Asian/NY_AM CMR ratio 2.40-3.55 (index futures, 1m-15m).
+
+One wording fix. The pass 1 note "reversed in 11 of 18" price-series × TF cells counts a series as reversed if either of its costs is. NQ 5m is reversed at MNQ cost only, so the count under both costs is 10 of 18. The note is amended in place.
+
+### R10.4 M22 Pine sketch (`m22_tradeability_sketch.pine`)
+- **v6 correctness, checked against the docs mirror (`$SP/docsrc/mmmy_pine-script-doc-v6`):**
+  - The signatures match: `str.substring(source, begin_pos[, end_pos])`, `timestamp(timezone, y, m, d, hh, mm)` (series overload), `dayofweek(time, timezone)`, `timeframe.in_seconds()` (default = chart TF), `str.split`, `array.max`, and `plotchar` with an empty `char` for data-window-only output.
+  - A `for` loop whose `from` exceeds its `to` counts down, as the swing search assumes.
+  - There are no `xloc`, future bar indices, polylines, labels, lines, boxes or alerts, so the polyline, future-index and alert-frequency limits do not apply.
+  - The only drawing object is one `var` table, created once and written on `barstate.islast`. PineTS confirms that 1 table and no other drawings exist at the end.
+- **Repaint safety:**
+  - Swing buffers are pushed only on `barstate.isconfirmed`. The displayed state, CRR, drag and CMR are latched on confirmed bars.
+  - Pass 3 re-ran `r10_pine.sh`. The PineTS prefix test was identical on 6 prefixes. In the live test on real 1m ticks, 0 of 60 ticks moved the displayed values intrabar (the pre-R10 original: 60 of 60).
+  - The stops equal E12's `sl_p3` on 15,518 of 15,518 comparable NQ 5m bars. Cost is 0.913 points (NQ BASE 3.652 ticks) and 1.2255 points in the thin window.
+- **Earlier fixes reproduced:**
+  - Pass 1's revision (A5 stop rule, C1 reason order, C5 windows, entry-bar exposure, event-in-horizon).
+  - Pass 2's four fixes and tier F. `r10c_pine_symbols.sh` re-run gives the same summary byte for byte (`r10d_pine_symbols.txt`).
+- **New defect, fixed in pass 3 (R10.4c):**
+  - The scheduled-break flag missed the last bar before the 17:00 ET halt. A bar whose `time_close` is exactly 17:00 took the *next day's* halt, so its plan (entered at the 18:00 reopen, with the reopen gap acting on the stop and target set at that bar) showed no gap risk.
+  - In PineTS on NQ 5m, 60 of 720 expected bars were unflagged, all of them the 16:55 bar (on 1h charts, the 16:00 bar).
+  - Fix: `time_close > haltToday` instead of `>=`. After the fix, 720 of 720 bars are flagged with 0 mismatches. Weekend flags rose from 121 to 132 bars, all on Fridays.
+- **Re-verified after the fix:** validator 0 errors / 0 warnings; whole-file pynescript parse OK; PineTS parity, prefix and live tests as recorded in `results/r10/r10d_pine.txt`.
+- **Open limitations (not fixed, design notes for the Pine author):**
+  - CME holiday early closes are not modelled; the flag assumes a 17:00 ET halt every weekday.
+  - An unknown tier letter in the event list is silently read as tier A, and malformed lines are skipped silently. Showing a parse count would make both visible.
+  - EM is the constant 1.4 prior.
+  - Still **not a TradingView compile**.
+
+### R10.5 Part 4 gaps and events
+- **Independent code (`r10d_events.py`, own NQL loader):**
+  - FOMC 14:00 TR ratio 3.663 [3.17, 4.26] (E12 3.66 [3.16, 4.27]).
+  - First-Friday 08:30 TR ratio 2.693 [2.19, 3.26] (E12 2.69 [2.12, 3.26]).
+- **Weekend gap-through of the primary 1h stop (C1H)**, recounted with R10's own features:
+  - NQ 15/91, ES 13/92, YM 12/94 and RTY 15/99 positions, exactly E12's T4b counts.
+  - Per weekend: 30%, 26%, 24% and 30% (pass 1's correction confirmed).
+- **Earlier-pass checks re-run in pass 3, with identical output:**
+  - `r10_events.py`: per day, one side's 5m stop was hit within 30 minutes on 95.8% of FOMC and 88.9% of first-Friday days. No breach bar opened beyond the stop, so the "overshoot" is an upper bound with a 1m-resolution lower bound of 0.
+  - `r10_gaps.py`: the NQL and C1H weekend gaps agree on all overlapping weekends.
+- **Checked by pass 3: are the T4b CIs too narrow?** No.
+  - The Wilson CIs count the long and short position of one weekend as two trials.
+  - A gap moves against one side only, so the two outcomes are mutually exclusive. The per-position count therefore has a smaller variance than a binomial (p(1 − 2p) vs p(1 − p) per pair), and the intervals are slightly conservative, not too narrow.
+  - For a per-weekend rate, use a CI over weekends, e.g. NQ C1H 15/50 = 30% [Wilson 19%, 44%].
+- **Not re-verifiable offline:**
+  - The FOMC dates agree with the reviewer's own knowledge.
+  - Pass 1's list of 8 first Fridays that were not NFP days is the reviewer's recollection, consistent with pass 3's.
+
+### R10.6 Cost assumptions
+- **A3 arithmetic:** every BASE value recomputes (ES 2.46, MES 3.46, NQ 3.65, MNQ 6.14, YM 3.15, RTY 3.40, GC 3.13, CL 2.60 ticks; BTC 12.5 bp), as do the LOW and STRESS columns of C3. `cost_units` implements A3 exactly. Tick sizes and values match the CME specs cited in E.
+- **Commissions:** pass 1 opened the Tradeify table (verified-web, cached 2026-12-02). Pass 3 did not re-open it.
+- **Spreads and slippage:** assumptions, labelled as such and bracketed by LOW/STRESS. The one-tick ES and 1-2 tick NQ spreads are plausible for regular hours, but no quote data exists.
+- **Constant cost by session:** T1c's ASIA/THIN ratios assume one spread for every session, which understates thin-session cost. The report says so, and the Pine sketch adds a 1.5× thin-window multiplier as an untested assumption.
+- **MBT (BTC 1m-15m):**
+  - The rows apply a crypto taker-fee model (5 bp per side) to CME Micro Bitcoin prices. At the sample's median price ($70,025) that is $3.50 per contract per side, the same order as a per-contract all-in fee, but the actual MBT fee was not checked.
+  - The 0.5 bp spread is below MBT's 1-tick minimum ($5 ≈ 0.71 bp). A one-tick spread would raise BASE from 12.5 to about 12.7 bp (CMR_MFE 0.798 → about 0.81). This is immaterial and is not corrected.
+  - For BTC spot, pass 2's note stands: 5 bp per side understates the base-tier fees of the largest spot venue.
+- **Sizing (pass 1 qualifier):** CRR is the cost per trade in R only under risk-based sizing.
+
+### R10.7 Leakage
+Code review of `e12lib.py`, `e12_part23.py`, `e12_p3_summary.py`, `e12_h3e.py`, `e12_part1.py` and `e12_part4.py`:
+- **Decision-time features use bars ≤ t.** Pivots are usable at i + p. PDH and PWH come from the previous session or ISO week.
+  - Pass 2's prefix test (21 features on 7 datasets, full series vs truncated prefixes) was re-run in pass 3: identical on every prefix (`r10d_prefix.txt`).
+- **m_h** comes from IS windows that end before the split (t + H < split).
+- **TQ tercile cut points** come from IS trades of the same proxy, dataset and cost.
+- **Segments:** the OOS segment starts after an H-bar embargo. The engine stops a segment's trades at its end, so no IS trade runs into OOS. P0 directions come from a fixed seed.
+- **Part 4:** gap stops are taken at the pre-gap bar. ATR scalings use values known at the pre-gap close or at the previous session.
+- **Residual items, outcome-blind or descriptive only:**
+  - The CL guard (robust σ) and the D1 in-out guard (median bar range) use full-sample statistics for data repair.
+  - The A10 "TQ for the record" used the full-sample EM; pass 2 corrected this with pre-cut EM, and the reversal remains 12 of 12.
+  - Part 2's unreported `share_D_le_EM` column uses a full-sample m.
+- None affects a pre-registered test.
+
+### R10.8 Scope notes
+- **Stress suite:** none in E12 (that is E13), so the scenario check does not apply here. The nearest equivalents, the H3a sensitivities, each do what they claim:
+  - LOW and STRESS change c;
+  - `sf` changes the intrabar tie rule;
+  - complete-only drops no-target trades;
+  - g2 swaps in the repaired guard.
+  - Pass 2 measured how little the non-cost variants perturb the trades. Its `r10c_sens.py` was not re-run in pass 3.
+- **What CRR's confirmation means:** with E[R_gross] ≈ 0, a POOR-vs-OK gap in R_net follows largely from arithmetic (pass 1 qualifier). The empirical content is the absence of an offsetting gross edge at tight stops, which pass 3's re-run confirms (H3f residuals, T3d quintiles).
+
+### R10.9 Corrections made, all passes
+- **Pass 1:**
+  - gap and event rates are per position;
+  - the overshoot is an upper bound;
+  - B2 prose slips;
+  - the M22 sketch revision and the event-window design amendment;
+  - the missing `p2_all.csv` merge step in `run_p23.sh`;
+  - the sizing qualifier;
+  - the Tradeify upgrade to verified-web;
+  - the NFP actual-date sensitivity.
+- **Pass 2:**
+  - the sensitivity-strength note;
+  - ρ(TQ, CRR) including the micros;
+  - the look-ahead in the A10 TQ record;
+  - BE_net wording;
+  - the BTC fee note;
+  - four Pine fixes plus tier F and the "EM prior" label.
+- **Pass 3:**
+  - Pine fix R10.4c (halt boundary);
+  - "11 of 18" reworded to "11 of 18 under at least one cost, 10 under both";
+  - a per-weekend CI for the gap-through rate (R10.5);
+  - the MBT spread and fee note (R10.6);
+  - the header status line now points to this section.

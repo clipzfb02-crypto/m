@@ -28,3 +28,12 @@ Python: `$SP/venv_E12_tradeability` (numpy 2.5.5, pandas 3.1.1, scipy 1.18.1, nu
 | `r10c_a10tq.py` | A10 "TQ for the record": full-sample EM (E12) vs EM from pre-cut windows vs the 1.4 prior | `r10c_a10tq.txt` |
 | `r10c_pine_symbols.sh BEFORE.pine WORKDIR` | M22 sketch before/after the 2026-12-04 fixes on BTC, EURUSD (Manual), a stock with root CL, a EUREX futures symbol, CME CL; tier-F and stale-list event logic on NQ 5m. Helpers: `r10c_pine_summ.py`, `r10c_dbg_before.pine`, `r10c_dbg_after.pine`, `r10c_sym_*.json` | `r10c_pine_symbols.txt` |
 | `r10_pine.sh` (re-run) | Validator, pynescript, PineTS parity, prefix and live tests: the 2026-12-03 sketch (identical output to `pine.txt`) and the fixed sketch | `r10c_pine.txt` |
+
+**Third pass (2026-12-04 evening, prefix `r10d_`).** Outputs `../results/r10/r10d_*.txt`. This pass wrote the report's final section "Red-team verification (R10)". It re-ran `r10_rerun.sh` (`r10d_rerun.txt`), `r10c_prefix.py` (`r10d_prefix.txt`), `r10c_pine_symbols.sh` (`r10d_pine_symbols.txt`), `r10c_rho.py`, `r10c_a10tq.py`, `r10_events.py` and `r10_gaps.py`; their outputs were identical to the earlier files.
+
+| Script | What it checks | Output |
+|---|---|---|
+| `r10d_indep.py` | Independent re-implementation from the pre-registration text (no `e12lib`/`e2features`/`apexstats`; plain Python loops; own bootstrap) on P0 cells no earlier pass covered: CL 15m C1M, RTY 5m C1M, ES 1h C1H; plus CMR_MFE (H = 12, BASE) for CL 1m, RTY 5m, ES 1h, GC 15m | `r10d_indep.txt` |
+| `r10d_counts.py` | Recount of every B0 verdict count, the sensitivities, BH, H3b-H3d, ρ(TQ, CRR), A10 and the "unique price series" count | `r10d_counts.txt` |
+| `r10d_events.py` | Own NQL loader: FOMC and first-Friday TR ratios; weekend gap-through of the 1h stop per position and per weekend (C1H NQ/ES/YM/RTY) with `r10d_indep` features | `r10d_events.txt` |
+| `r10_pine.sh` (re-run on the fixed sketch) | Validator, whole-file pynescript, PineTS parity (break flag now 720/720), prefix and live tests after the third-pass fix (halt boundary: `time_close > haltToday`) | `r10d_pine.txt` |

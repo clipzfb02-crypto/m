@@ -249,7 +249,9 @@ corrected run. Source files: `out/results_{dev,test}.json`, `out/summary_{dev,te
   ECE, and U3 5→60 coverage (raw and √-rescaled).
 - **Prior-session extreme as the selected target** (after the C2 fix): 5.7% (NQL_1h), 4.2% (BTC_1h), 0.5% (NQL_15m),
   0.1% (NQL_5m), 0.0% (ES_5m, RTY_1m) of scenarios (`out/pdh_share.txt`).
-- **TEST sample sizes** at H = 60 (origins / scenario origins / non-overlapping trades):
+- **TEST sample sizes** at H = 60 (origins / scenario origins / non-overlapping trades). [R10b: the "origins"
+  column is the directional row count, with ties C_{t+H} = C_t excluded (598 / 130 / 15 / 23). All valid TEST origins
+  at H = 60, the magnitude/path n, are 112,483 / 81,862 / 20,737 / 33,912.]
 
   | family | origins | scenario origins | non-overlapping trades |
   |---|---|---|---|
@@ -434,6 +436,9 @@ PMAE ratio vs P0 (zero-drift RW, the E1 winner; < 1 = better). RW PMAE in ATR14 
     - Level-only P3 has a TEST PMAE ratio of 0.9997-1.0014 in all 12 datasets checked.
     - Slope-only matches the full P3 ratio to within 0.0003: at H = 120, 0.984 (NQL_1h), 1.044 (YM_1h) and 1.088
       (BTC_1h). The recomputed full P3 ratio matches the stored value to 4 decimals.
+      [R10b: "within 0.0003" holds at H = 120 only. At H = 60 the level part adds up to +0.0006, and at H = 20 up to
+      +0.0014 (NQ_5m: slope-only 0.9997, full 1.0011). At short H the two parts are of the same, negligible size;
+      the slope dominates only where P3 deviates materially from the RW.]
     - The 1h family's +6.5% at H = 120 is mostly BTC's moving slope, with YM's frozen drift adding to it.]
 - **Shrink coefficients** γ_k (`out/verify3.txt`): fitted on DEV, they are small and change sign across instruments of
   the same family. Examples:
@@ -493,7 +498,10 @@ Mean R per trade (all valid TEST scenario origins, overlapping), gross / **net**
 | 15m | −0.012 / **−0.028** [−0.048, −0.009] / −0.005 [−0.025, 0.015] | −0.026 / **−0.043** [−0.087, 0.002] / −0.014 [−0.060, 0.032] | −0.034 / **−0.050** [−0.109, 0.008] / −0.020 [−0.079, 0.038] | −0.046 / **−0.063** [−0.119, −0.001] / −0.032 [−0.089, 0.031] |
 | 1h | −0.012 / **−0.101** [−0.119, −0.083] / −0.020 [−0.037, −0.004] | −0.031 / **−0.120** [−0.155, −0.085] / −0.039 [−0.075, −0.006] | −0.040 / **−0.130** [−0.173, −0.081] / −0.048 [−0.091, 0.000] | −0.043 / **−0.135** [−0.182, −0.088] / −0.052 [−0.099, −0.006] |
 
-- **Outcome:** net mean R is negative at all 32 family × H cells, and no gross CI lies above 0. The gross CIs at H = 60
+- **Outcome:** net mean R is negative at all 32 family × H cells, and no gross CI lies above 0. [R10b: these are
+  point estimates. The net CI lies entirely below 0 in 22 of 32 cells. In the other 10 (5m at H ≥ 20, and 15m at
+  H = 20-80) net R is indistinguishable from 0, not demonstrably negative. No cell is positive, so the verdict "no
+  positive trade outcome" stands.] The gross CIs at H = 60
   are [−0.031, 0.004] (1m), [−0.011, 0.065] (5m), [−0.092, 0.024] (15m) and [−0.081, 0.006] (1h).
 - **DSR** over the 32 trials is ≤ 0.036 everywhere (the largest is 15m H = 80). Positive trade outcome: 0 of 32.
 - **5m by instrument:** the 5m gross is positive but its CI includes 0, and it does not hold per instrument. At
@@ -503,7 +511,9 @@ Mean R per trade (all valid TEST scenario origins, overlapping), gross / **net**
   structural target/stop placement subtracts value. [R10: this attribution is wrong. The matched random entries copy
   a and b in ATR units and keep the direction, so the edge cannot isolate target/stop placement. It measures the
   *timing* of scenario origins. The negative 1h edge, with CIs excluding 0 at H = 5, 20 and 120 (upper limit 0.000
-  at H = 60), says that scenario origins are worse entry times than random origins with the same geometry.]
+  at H = 60), says that scenario origins are worse entry times than random origins with the same geometry.
+  [R10b: the CI also excludes 0 at H = 40: −0.049 [−0.089, −0.009]. The correct list is H = 5, 20, 40 and 120. The
+  upper limits are +0.0003 at H = 10 and 60, and +0.001/+0.002 at H = 80/100.]]
 - **Mirror scenario** (opposite direction, swapped levels), net R at H = 60: −0.148 (1m), −0.115 (5m), −0.018 (15m),
   −0.061 (1h). Matched random: −0.109, −0.042, −0.030, −0.082.
 - **Spec 28.3 descriptive metrics** (non-overlapping TEST trades, `out/trade_desc.md`), e.g. at H = 60 net:
@@ -615,7 +625,7 @@ both splits.]
   H = 20). A cone re-anchored at the landmark bar (C_L, ATR14_L, tercile at L) restores 0.74-0.81. The 0.74 is 15m
   after a vol shock.
 - **Descriptive, not pre-registered:** after a vol shock (I3), even the re-anchored cone under-covers relative to
-  not-fired scenarios: −11 pp (15m, H = 60), −3 pp (5m), +0.4 pp (1m), +0.3 pp (1h). At H = 20 the gaps are −17
+  not-fired scenarios: −11 pp (15m, H = 60), −3 pp (5m), +0.4 pp (1m) [R10b: +0.3 pp; JSON +0.0032], +0.3 pp (1h). At H = 20 the gaps are −17
   (15m), −9 (5m), −6 (1m) and −1 pp (1h). The vol tercile lags a shock.
 
 **Practical behaviour of the rules.**
@@ -785,11 +795,15 @@ and its bootstrap resamples one instrument's days.
    - state "80% of closes at H", not "the path stays inside": only 17-59% of paths stay entirely inside;
    - widen the cone after a TR ≥ 3·ATR shock, pending a follow-up test;
    - on 15m, flag the band as provisional beyond 20 bars (TEST tercile miscoverage).
+   - [R10b: fit the U3 quantiles per instrument, as for L2/F3 in item 2. The pooled pass hides 49 of 136 failing
+     dataset × H cells on TEST (R10.5). Every CME 5m set under-covers at H ≥ 40-60, YM_1h fails at every H, and
+     NQL_1h over-covers at H = 10-60. Treat the CME 5m/1h cone beyond about 40 bars as provisional.]
 6. **Magnitude:**
    - the vol-tercile (or blended-unit) quantiles of |move|/ATR add 2-6% pinball skill only on 1h and 15m at H ≥ 40
      (present but < 2% at H = 20);
    - on 1m and 5m the unconditional per-H quantiles are as good;
-   - never use the Gaussian √H magnitude (worse everywhere).
+   - never use the Gaussian √H magnitude (worse everywhere) [R10b: worse in 29 of 32 cells, as corrected in B1 T4;
+     the 3 exceptions (15m, H ≥ 80) have CIs spanning 0, so it is never demonstrably better].
 7. **Invalidation:** "invalidated" means the boundary is touched. I1-I4 events only re-anchor the cone (and widen it
    after shocks); they do not hide the scenario. This satisfies spec §16.4 ("do not continue displaying a forecast
    after its defining conditions have clearly failed"): the defining condition is the boundary, and the probabilities
@@ -814,6 +828,7 @@ and its bootstrap resamples one instrument's days.
   dominated by NQL (2022-2025) and BTC (2016-2025). GC is excluded; CL is used at 1h only.
 - TEST was evaluated twice (C2), and C1 was introduced after the first look. The null findings are robust to this.
   The positive liquidity and first-passage findings have CIs far from zero and match WF-dev to within ±0.03 BSS.
+  [R10b: within ±0.035. One of the 96 L2/L3/F3 cells is beyond 0.03: 1h L2 at H = 100, TEST − WF-dev = −0.034.]
 - The block bootstrap resamples session days jointly across instruments but cannot capture longer regime dependence.
   Single-family results (15m) are weaker.
 - All results use the length-5 pivot pool definition and the nearest-pool scenario of A3. Other pool hierarchies
@@ -829,10 +844,14 @@ and its bootstrap resamples one instrument's days.
 
 ## Red-team verification (R10)
 
-Written 2026-12-04 (R10 red-team pass; a first partial pass ran on 2026-12-03).
+Written 2026-12-04 (R10 red-team pass; a first partial pass ran on 2026-12-03). That pass was interrupted before
+it filled two result cells of R10.1. A **second, independent R10 pass (R10b, 2026-12-04)** did not trust the first
+one. It re-verified it with its own code, completed it, and made 9 further corrections, marked "[R10b …]". See
+R10.9.
 - **Code:** `apex/validation/python/experiments/E17_horizons_targets/r10/`, made up of `r10_rerun.py`,
   `r10_lookahead.py`, `r10_claims.py`, `r10_indep.py`, `r10_eval_repro.py`, `r10_kalman.py`, `r10_generic.py` and
-  `r10_tablecheck.py`.
+  `r10_tablecheck.py` (first pass), plus `r10b_second_pass.py` (second pass; it shares no code with the `r10_*.py`
+  files).
 - **Outputs:** `out/r10/` (git-ignored).
 - **What R10 left untouched:** no E17 production file (`e17*.py`) and no file in `out/` outside `out/r10/` was
   changed. Part A (still identical to `out/prereg_frozen.md`, SHA-256 `0daeb889…2b759`) and Part C are unchanged.
@@ -851,14 +870,19 @@ Written 2026-12-04 (R10 red-team pass; a first partial pass ran on 2026-12-03).
   - On TEST the 1h usable set is 20-120, not 10-120.
   - Several Part D statements overreach.
   - 13 smaller numeric slips were fixed: 8 table cells and 5 text ranges.
+- **Second pass (R10b, R10.9).** Independent code confirms all of the above. 17 of 17 datasets rerun bit-identical,
+  and the evaluation reruns byte-identical. Nine more slips are corrected. The most material are:
+  - net trade R is significantly negative in only 22 of 32 cells; the other 10 (5m and 15m) are ≈ 0, not negative;
+  - the 1h edge CI also excludes 0 at H = 40;
+  - the U3 cone must be fitted per instrument.
 
 ### R10.1 What was reproduced
 
 | # | check | scope | result |
 |---|---|---|---|
 | 1 | Pre-registration and DEV freeze | report vs `out/prereg_frozen.md`; `dev_choices.json` | The frozen file appears verbatim at offset 0 of this report. Both SHA-256 values match their stamp files. A fresh `dev_choices.json` from the unchanged code (check 3) has the frozen hash `4c2c8ed9…bcd3d`. |
-| 2 | Bit-identical rerun of `e17run.py` (`r10_rerun.py`, written to `out/r10/rerun/`) | all 17 datasets × 66 stored arrays | ⟨RERUN⟩ |
-| 3 | End-to-end evaluation rerun (`r10_eval_repro.py`): unchanged `e17eval.py` and `e17summ.py` in a sandbox, fixed bootstrap seeds | WF-dev and TEST, 4 families | ⟨EVALREPRO⟩ |
+| 2 | Bit-identical rerun of `e17run.py` (`r10_rerun.py`, written to `out/r10/rerun/`) | all 17 datasets × 66 stored arrays | All 17 × 66 arrays are bit-identical (`out/r10/rerun_compare.txt`), with every Kalman MLE and every split size unchanged. The first pass covered 16 datasets. NQL_1m was interrupted and was rerun to completion by the second pass (`out/r10/rerun3_NQL_1m.log`). |
+| 3 | End-to-end evaluation rerun (`r10_eval_repro.py`): unchanged `e17eval.py` and `e17summ.py` in a sandbox, fixed bootstrap seeds | WF-dev and TEST, 4 families | The fresh `dev_choices.json` has the frozen SHA-256 `4c2c8ed9…bcd3d`. `results_dev.json`, `results_test.json`, `decisions_dev.json`, `decisions_test.json` and `summary_test.md` are byte-identical to the originals (`out/r10/evalrepro.txt`; `cmp` by the second pass). Every CI, p-value, Holm decision, PBO and DSR therefore reproduces exactly. |
 | 4 | Independent reimplementation from raw bars (`r10_indep.py`): own list-scan pivots and pools, own PAV isotonic, sklearn logistic, own U3/P1/trade code | NQL_1h, ES_5m, RTY_1m, CL_1h, NQL_15m, BTC_1h; TEST; H = 5/20/60/120 | Identical: TEST origins, side s, a, b, tercile, lvr, touch times, every label. L2 and F3 predictions: max diff 0. D6: ≤ 1.3e-13. U3 coverage, P1 ratio, trade n and net R: equal to 4 decimals. In all 6, the last training label bar precedes the first TEST origin, so the 121-bar purge holds. |
 | 5 | Lookahead perturbation (`r10_lookahead.py`): every bar after a cut N replaced by a random walk | NQL_1h and ES_5m; cuts inside TEST and inside wf3 | At t ≤ N, nothing changes: no prediction, feature, label with t + 120 ≤ N, or Kalman parameter. Only lm*_phat differs, the landmark outcome term, which by design uses bars after t + j. **Positive control** (purge = 0): the perturbation then reaches pre-cut predictions (ES_5m pliq changes in 6 of 6 rows; NQL_1h pdir, qmag and u3term change), so the test has power. |
 | 6 | Report tables vs JSON (`r10_tablecheck.py`) | 922 cells in B0-B4, at printed precision | 8 rounding slips of ≤ 0.001 in 7 places, corrected (R10.6). A rerun on the corrected report gives 0 mismatches in 922. |
@@ -1076,3 +1100,77 @@ in `r10/`.
 - **CME 1m/5m TEST windows are about one month,** so per-instrument TEST statistics for them are imprecise.
 - **E17's own brute-force label and kernel checks** (`e17_verify*.py`) were not rerun. The independent
   reimplementation (R10.1 check 4) covers the same fields for 6 datasets.
+  [R10b: rerun since. All three reproduce byte-identical outputs (R10.9).]
+
+### R10.9 Second red-team pass (R10b): what was re-verified, with independent code
+
+**Why.** The first R10 pass was interrupted: R10.1 checks 2 and 3 had no result, and its NQL_1m rerun had not
+finished. R10b treated E17 and the first pass as untrusted and re-derived the main claims of both with its own code.
+- **Code:** `r10/r10b_second_pass.py`, which shares no code with `r10_*.py` and uses only `e17data.load` and the
+  stored `.npz` arrays; and `r10/r10b_runverify.py`.
+- **Outputs:** `out/r10/second_pass_{A..E}.txt`, `out/r10/rerun3_NQL_1m.log` and `out/r10/rerun_verify*.txt`.
+- **Untouched:** no `e17*.py`, no first-pass `r10_*.py`, and no file in `out/` outside `out/r10/`.
+
+| # | check (R10b) | result |
+|---|---|---|
+| 1 | NQL_1m rerun of the unchanged `e17run.py`, the dataset the first pass left unfinished | 66/66 arrays bit-identical; **17 of 17 datasets now reproduce bit for bit** |
+| 2 | `cmp` of the first pass's sandboxed `e17eval`/`e17summ` rerun against the originals | `results_{dev,test}.json`, `decisions_{dev,test}.json`, `dev_choices.json` and `summary_test.md` are byte-identical |
+| 3 | Hashes and timeline | `prereg_frozen.md` and `dev_choices.json` match their stamped SHA-256 values. The first 18,106 bytes of this report are byte-identical to `prereg_frozen.md`. No `e17*.py` changed after the final TEST evaluation (08:14 UTC on 2026-11-29) except the disclosed descriptive `e17trade_desc.py` and `e17_verify3.py` (C5). |
+| 4 | Own reading of `e17run/feat/core/eval/summ.py` for leakage | No leakage found. **Purge:** `orig + 121 ≤ orig[e0]`. **Pivots and pools:** confirmed at p + 5, the pool stack stays monotone, and structure bias uses bars ≤ t. **Training-only fits:** every fit (logit standardisation, isotonic bins, D4 cuts, σ̂₁, tercile quantiles, γ_k, regime cells, `pwin_clim`) uses training rows. **Kalman:** the likelihood ends at the first evaluation origin − 1 and the forecasts use the filtered state, not the smoothed one. **Other:** `dev_bands` reads only DEV-fitted parameters. |
+| 5 | Own numpy Kalman filter with the stored TEST-fit parameters (NQL_1h, YM_1h, BTC_1h, NQ_5m; H = 20/60/120) | The level-only, slope-only and full P3 ratios equal the R10.3 numbers and the stored P3 ratio to 4 decimals |
+| 6 | Own per-dataset ECE/CITL and U3 coverage code (R10.5) | 49 / 29 / 24 failing cells of 136, the same cells as the first pass |
+| 7 | Own structure-bias engine (plain loops from A3), forward excursions, window validity and origin set; GEN_bias for the 15m and 1h families (7 datasets) on TEST | The own origin sets equal E17's, and the label identity y_liq = 1{excursion ≥ a} holds. Own GEN_bias equals the first pass's (max diff 0). Family BSS and CITL equal `generic.txt` at all 8 H. |
+| 8 | Brute-force scenario geometry from A3 on 3 datasets the first pass did not cover (YM_1h, RTY_5m, NQ_1m; 500 random TEST scenarios each) | 0 mismatches in T/a, I/b, y_liq and y_fp over 1,500 scenarios and 11,695 (origin, H) labels |
+| 9 | E17's own `e17_verify.py`, `e17_verify2.py` and `e17_verify3.py`, rerun with output redirected | All three outputs are byte-identical to `out/verify{,2,3}.txt` |
+| 10 | Headline ranges of Parts B/D and of the first-pass corrections re-read from the JSON (`second_pass_A.txt`, 56 lines), plus `r10_tablecheck.py` rerun on the edited report | All headline ranges reproduce (e.g. T1 BSS −0.0195..+0.0040; L2 ECE max 0.027; F3 31/32 calibrated; path min 0.9975; DSR max 0.0356 at 15m H = 80; transfer L2 5→60 ECE 0.419-0.448). Tables: 922 cells, 0 mismatches. The 9 text slips below were found. |
+
+**Corrections made by R10b** (all in place, marked "[R10b …]"):
+1. **R10.1 checks 2 and 3:** the empty result cells are filled (rows 1-2 above).
+2. **B1 T6, first-pass edit:** the 1h edge vs matched random has a CI excluding 0 at H = 5, 20, **40** and 120. The
+   first pass omitted H = 40 (−0.049 [−0.089, −0.009]).
+3. **B1 T6 outcome:** "net negative at all 32 cells" is about point estimates. The net CI excludes 0 in only 22 of
+   32. For 5m at H ≥ 20 and 15m at H = 20-80, net R is indistinguishable from 0.
+4. **B1 T5, first-pass edit:** "slope-only = full P3 within 0.0003" holds at H = 120 only. The level part adds up to
+   +0.0006 at H = 60 and +0.0014 at H = 20 (NQ_5m).
+5. **B3 descriptive I3:** the 1m re-anchored gap at H = 60 is +0.3 pp, not +0.4 pp.
+6. **B0:** the "origins" column is the directional count, with ties excluded. All valid origins at H = 60 number
+   112,483 / 81,862 / 20,737 / 33,912.
+7. **Part D item 6:** "Gaussian √H magnitude worse everywhere" becomes 29 of 32 cells, and never demonstrably
+   better. The first pass fixed B1 but not Part D.
+8. **Part D caveats:** WF-dev vs TEST agreement is ±0.035 BSS, not ±0.03 (1h L2 at H = 100: −0.034).
+9. **Part D item 5:** the U3 cone must be fitted per instrument (49/136 per-dataset failures). The CME 5m/1h cone
+   beyond about 40 bars is provisional.
+
+**Assessment of the first R10 pass.**
+- Its reproductions and its four new analyses hold under independent code. These are the profile likelihood, the
+  GENERIC benchmark, the per-instrument calibration and the lookahead perturbation.
+  - The lookahead perturbation was not rerun; its stored arrays were re-checked instead. Every pre-cut difference,
+    in `lm*_phat` only, is at a row whose landmark t + j lies after the cut. There are 0 differing rows with
+    t + j ≤ N in all 4 cuts × 3 H.
+- Its 15 corrections were re-checked against the JSON. The two that R10b re-touched (items 2 and 4 above) were
+  incomplete, not wrong in direction.
+- **One nuance on R10.4.** GEN_bias is estimated from far more rows than L2 and without binning. Its small BSS
+  advantage (≤ 0.007) is therefore partly estimation efficiency, not evidence against pools. The "no magnet, no
+  barrier" conclusion rests on a different number: GEN_bias stays calibrated on the scenario rows themselves
+  (|CITL| ≤ 0.027 on TEST). A magnet would make it under-predict there, and a barrier would make it over-predict.
+  - The ±0.03 CITL tolerance cannot exclude a pool effect of up to about 2-3 pp.
+  - The only consistent sign is a small barrier tendency on 15m at H ≥ 40, +1.4 to +2.7 pp on TEST.
+
+**R10b verdict: confirmed with corrections.**
+- E17's stored numbers are computationally exact. They reproduce bit for bit from raw data (17/17 datasets) and
+  byte for byte through evaluation.
+- No leakage, test-set tuning or undisclosed hyperparameter search was found. The only TEST-informed changes are the
+  disclosed C1/C2/C4 and the first-pass-labelled Swing "60 acceptable".
+- The substantive conclusions stand:
+  - no directional, path or trade edge;
+  - touch and first-passage probabilities are skilful and calibrated per H (pooled), and are distance geometry;
+  - per-H fitting is mandatory;
+  - no withdrawal on I1-I4; re-anchor the cone.
+- The corrections are numeric precision and scope (per-instrument calibration, the CI status of the net trade
+  result). None reverses a conclusion.
+- **ML:** E17 fits no ML model and writes no `deploy_candidate.json`, so there is nothing to deploy-check.
+- **Pine:** the R10.7 feasibility notes are sound.
+  - Touch probabilities need only `ta.highest`/`ta.lowest` over completed windows and per-H histograms. Keep them
+    split by structure bias for GEN_bias: 2 × 8 histograms, well inside the 100,000-element array limit.
+  - F3 needs 4 coefficients per H and instrument.
+  - The U3 cone is a per-instrument, per-H, per-tercile table.
