@@ -8,3 +8,5 @@
 {"type":"started","key":"v2:c405d8bb0a66177696a93f8532f5d16edc036dc4a0a2acc9792b5d433485e477","agentId":"a43da5b10f8129e04","label":"write:SUTR_ranking","phase":"SUT-R modules"}
 {"type":"started","key":"v2:7ddfdaa9276f57c606d3e65acc6756e4c858b91e7b1c4eb975dcb16e92254fcf","agentId":"a00492db026a8bb07","label":"write:SUTR_signal","phase":"SUT-R modules"}
 {"type":"started","key":"v2:5d1ca5278abe6c10b3ccf5e1ef6b70cd47ffa6230a38ff38056894194498621d","agentId":"a5621ad300cd2ca5a","label":"verify:VP0b_data_touch","phase":"Verify"}
+{"type":"started","key":"v2:48b98e8d66536115a3f0df474acee14ebf0e68fb7b8698af4809d2c59efb47f5","agentId":"a77360ef04ad364c7","label":"write:VP0b_data_touch","phase":"Pre-flight"}
+{"type":"started","key":"v2:d5e381d3eca50efe808feb1d9e9f142c5598b09287e0a24a0b08d9fdd5c930ca","agentId":"a31f04bb22dfc6ad7","label":"design:SUTR_architect","phase":"SUT-R design"}

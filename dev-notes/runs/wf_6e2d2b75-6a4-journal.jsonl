@@ -12,3 +12,5 @@
 {"type":"started","key":"v2:be1b5371286ec5d644650d994abbbad3be882f59d04a3707fab1625b89cc2814","agentId":"a0476d2051bd9fc80","label":"write:S13","phase":"Write"}
 {"type":"started","key":"v2:2ece1aea19d602d7dc1cb0896742f72fd3e712150574faf1079259e1dade237b","agentId":"a8c0224964ae43319","label":"write:S15","phase":"Write"}
 {"type":"started","key":"v2:6ce323f1cda834dc9e21eccdb891f20574e3ca73dbf54fec4d0648d4eaffa242","agentId":"aa4eb4056fc4a65a1","label":"index:refs","phase":"Index"}
+{"type":"started","key":"v2:5c8f40589fd42f5a9484cebc7159efe013f1548f835fcefc2948eb77a776be59","agentId":"a7b5fb09c34546e4d","label":"write:S3","phase":"Write"}
+{"type":"started","key":"v2:f9fc6550f77e6a03af773b819c4b9d6fdb801e9de74aaba99dacbe55f0e37fbc","agentId":"a06549f65398f48b4","label":"write:S4","phase":"Write"}
