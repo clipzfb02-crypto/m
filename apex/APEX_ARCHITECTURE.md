@@ -24,8 +24,8 @@ APEX ∞ is one Pine v6 indicator (`apex/APEX_ULTIMATE.pine`, about 3,600-4,000 
    - the horizon-specific spread of future moves (uncertainty).
 
    Everything else (structure, sweeps, momentum, volume, HTF agreement, setups, ML) has zero weight in every score, rank, direction, marker and probability (ledger Part 3; E1, E3, E6, E7, E9, E10, E11, E15, E16, E17).
-2. **The engine runs on every confirmed bar.** No state depends on `last_bar_index`, every learned quantity lives in a bounded ring, and every stride is keyed on the bar's timestamp. Two charts that load the same window therefore agree.
-3. **The 26 spec modules run in a fixed topological order.** Five declared previous-bar edges break every apparent cycle (§3).
+2. **The engine runs on every confirmed bar.** No state depends on `last_bar_index`, every learned quantity lives in a bounded ring, and every stride is keyed on the bar's timestamp. Two charts that load the same window therefore agree, once their liquidity pools agree (pool memory is bounded by distance, not by time; §10.4, P6-S1).
+3. **The 26 spec modules run in a fixed topological order.** Six declared previous-bar edges break every apparent cycle (§3).
 4. **The DOL ranking uses a frozen prior only:** the E3 B.7 5m-like curve where it is research-calibrated, the zero-drift reflection prior p₀ elsewhere. On-chart learning (OE50) changes the displayed *level*, never the order or the selection (§8).
 5. **Numbers are typed:** K1 score, K2 rank, K3 model estimate, K4 calibrated probability, R realised rate. Every output carries an evidence level L1-L4, and L5 never appears as fact. One formatter is the only code that can print "%" (§7).
 6. **K4 appears only after this chart's compound calibration gate passes** for that outcome and horizon. Until then the Classic label reads "Draw Score n (rank)" (§10).
@@ -165,14 +165,14 @@ M21i(issue) reads M17, M09, M12 only     M24, M25, M26: sinks (read only)
 
 **Topological order in the engine block:**
 
-M02 → M01 → M13 → M12 → M14 → **M21 (resolve)** → **M06** → M03 → M07 → M04 → M05 → M08 → M09 → M10 → M11 → M16 → M15 → M17 → M18 → M19 → M20 → M22 → M23 → **M21 (issue)** → M24 → (last bar only) M25 → M26.
+M02 → M01 → M13 → M12 → M14 → **M21 (resolve)** → **M06** → M03 → M07 → M04 → M05 → M08 → M09 → M10 → M11 → M16 → M15 → M17 → M18 → M19 → M20 → M22 → M23 → **M21 (issue)** → M24 → (last bar only) M25 → M26. Exception: M25's label pools (markers, outcome tags, ghosts, outcome traces) are created inside the engine at the event bar (§4.3 V4), so their x is the event bar; everything else in M25 runs on the last bar (RT_pine).
 
 Spec numbers do not follow this order:
 - M13 runs before M03 because the HTF tuples feed structure.
 - M07 runs before M04 because imbalance targets are inserted through M04's API.
 - M06 runs before the inserts of the same bar (edge E-5 below).
 
-### 3.3 The five declared previous-bar edges (every apparent cycle is broken by one)
+### 3.3 The six declared previous-bar edges (every apparent cycle is broken by one; E-6 added by RT_pine)
 
 | Edge | Apparent cycle | How it is broken | Causality argument |
 |---|---|---|---|
@@ -180,7 +180,8 @@ Spec numbers do not follow this order:
 | E-2 | M06 ↔ M17 | M06 owns the price-event states (touch, sweep, reject, reclaim, accept, consume, invalidate, expire). M17 owns only the **derived** state 4 ↔ 5 (Active ↔ Approaching) after it computes `pPrior` | both use bar-t data; M17 runs after M06 |
 | E-3 | M20 ↔ M23 ↔ M25 | M20 outputs geometry and n_eff only. M23 reads n_eff and EM_H. M25 applies the colour from M23's scenario state | one-way: M20 → M23 → M25 |
 | E-4 | M23 → M23, M17 → M17 | cooldowns, pending confirmation, challenger counters and the marked-level set read only `var` state from earlier bars | memory is bounded: cooldown 6 bars, challenger 1-2 bars, confirmation 1 bar |
-| E-5 | M04 ↔ M06 | M06 steps the pool **as it stood at the end of bar t−1**. Candidates inserted by M04 at bar t enter the lifecycle at t + 1 | a pivot, session or HTF level confirmed at bar t cannot be traded through by bar t itself: the confirming bar lies inside the level's own window. This corrects D1, whose topological list put M06 after M04 while its step list ran M06 first |
+| E-5 | M04 ↔ M06 | M06 steps the pool **as it stood at the end of bar t−1**. Candidates inserted by M04 at bar t enter the lifecycle at t + 1 | for chart pivots and sessions the confirming bar lies inside the level's own window, so it cannot trade through the level. **This does not hold for levels that arrive with a new period** (R4-R6 PD/PW/PM, R1/R2 HTF/STF pivots and HTF FVGs appear on the first chart bar of the new period, outside their window). Those are **guarded at insertion** (v2 `f_pushExt` `high <= px` L1305, `f_anchorScan` validity L1243-1246, HTF FVG `hOk` L2044): a level whose arrival bar already traded through it (BSL `high > P`, SSL `low < P`, zone re-entered) is not inserted and its key goes to the dead-keys ring (RT_pine; DOL_V2_MIGRATION AI-1). This corrects D1, whose topological list put M06 after M04 while its step list ran M06 first |
+| E-6 | M09/M10 slot tables ↔ §10 global series | the TR and volume slot tables are `var` arrays written by M09/M10 in engine step E8; the deseasonalised ratio, its RMA14 and `ta.percentrank` (and RVOL) are global series (§4.1) evaluated **before** the engine on the next bar, so they read the tables as of t−1 | the slot mean must exclude the current bar's session anyway (F-17: "previous sessions"); the tables are therefore declared in §10 of the file, before the series that read them (RT_pine) |
 
 No other back-edge exists. Phase 5 enforces this with the forward-reference lints and a review of every `var` read (BUILD_PLAN step gates).
 
@@ -193,8 +194,8 @@ No other back-edge exists. Phase 5 enforces this with the forward-reference lint
 Every history-dependent built-in is called here, unconditionally, so none is called conditionally (CW10003; E14 E.4):
 - `ta.atr(14)`, `ta.rma(tr, 100)`, `ta.atr(200)`;
 - `ta.percentrank(·, 500)` ×2 (pct_ds or pct_raw, and the tercile series);
-- `ta.pivothigh/low` (3, 3) and (5, 5) with the leftmost-wins correction;
-- `ta.highest(high, H)`, `ta.lowest(low, H)` (probe resolution);
+- the p = 3 and p = 5 fractal pivots in MATH F-08's form (`ta.highest/lowest(·, p)` and their `[p + 1]` reads; leftmost wins by construction, so no post-filter on `ta.pivothigh`'s undocumented tie rule is needed);
+- hiH = `ta.highest(high, H)`, loH = `ta.lowest(low, H)` (probe resolution; read as hiH[j] after a skipped engine bar);
 - ER20 inputs; `ta.change`;
 - all eight requests (§16.1).
 
@@ -204,13 +205,13 @@ Plain history reads (`close[k]`, `atr14[k]`, `g[k]`) are allowed inside the engi
 
 | Step | Module | Work | Replaces v2 |
 |---|---|---|---|
-| E0 | 02, 01 | units; dq states; warm-up (bar count ≥ 513 for the 500-bar percentile, E14 Addendum A); integrity ring | gate L1646, `inCalc` L1647 removed |
+| E0 | 02, 01 | units; dq states; warm-up (bar count ≥ 513 for the 500-bar percentile, E14 Addendum A); integrity ring. **`dataOK` does not contain the warm-up** (RT_pine): it is "required inputs valid" (OHLC and `time` non-na, A computable). Warm-up is the separate flag `warm` that gates probes, the DS ring, the placebo and the Q check (N0), so the lifecycle, cone rings and slot tables run from the first bars | gate L1646, `inCalc` L1647 removed |
 | E1 | 13, 12, 14 | new-period flags from `time[1]`; q_k; session trackers finalise at the containing bar; D/W/M levels; event state for t, the entry bar and (t, t + H] | L975-1062 |
-| E2 | 21 resolve | resolve probes with t₀ + H = t: y = 1{`ta.highest(high, H)` > P} (BSL) or 1{`ta.lowest(low, H)` < P} (SSL); add to the block of t₀; close and evict blocks; on resolution bars, recompute OE50 shifts (+ PAV) and the gate | steps 0 and 2 (L1655-1685) |
-| E3 | 06 | lifecycle on `lqPool` and `lqWatch` as of t−1 (§6.2); dead-keys ring; drop raided registry entries | steps 3-4 (L1686-1728) |
+| E2 | 21 resolve | resolve every pending probe whose bars since issue j′ = `bar_index` − bar₀ ≥ H: y = 1{hiH[j′ − H] > P} (BSL) or 1{loH[j′ − H] < P} (SSL), with hiH = `ta.highest(high, H)` and loH = `ta.lowest(low, H)` computed at global scope; j′ = H is the normal case, j′ > H happens only after bars on which the engine did not run; a probe whose window holds a HOLE flag is discarded and counted (MATH F-46, AI-8; GAP windows are kept, FORECAST FI-1, RT_math); add to the block of t₀; close and evict blocks; on resolution bars, update OE50 shifts (+ PAV) and the gate from running sums (§10.4) | steps 0 and 2 (L1655-1685) |
+| E3 | 06 | **first** the segment-break check (a HOLE on this bar invalidates levels whose window it cuts, before any price event, DOL AI-19); then lifecycle on `lqPool` and `lqWatch` as of t−1 (§6.2); dead-keys ring; drop raided registry entries | steps 3-4 (L1686-1728) |
 | E4 | 03 | confirm pivots at t = i + p; close-rule events; protH/protL; range box; EQ marks | step 1; `f_structure` on chart |
 | E5 | 07 | FVG detect and void merge; mitigation crop; FVG → iFVG; optional OB/breaker; targets via M04 | steps 5-8, 13 |
-| E6 | 04 | insert chart swings, HTF/STF pivots, PD/PW/PM, sessions, OR, range edges; merge at creation within 0.10·A; registry re-entry (every 5th bar or on a new entry); HTF FVG parking; ejection beyond 15·`atrE`; budget trim (farthest first) | steps 9-12, 18 |
+| E6 | 04 | insert chart swings, HTF/STF pivots, PD/PW/PM, sessions, OR, range edges; merge at creation within 0.10·A; arrival guards (edge E-5); registry re-entry within 10·`atrE` (on τ mod 5 = 0 or on a new entry; never `bar_index % 5`, principle 6); HTF FVG parking; ejection beyond 15·`atrE`; budget trim (farthest first) | steps 9-12, 18 |
 | E7 | 05 | per-side sort; bounded-span regions; attributes | step 16 |
 | E8 | 08, 09, 10, 11 | ER hysteresis; TR slot update; Hys-B; shock clock; tercile; volume trust and slot table; optional profile | — |
 | E9 | 16, 15 | regime label; registry snapshot | — |
@@ -256,7 +257,7 @@ On the last bar it draws. Nothing reads the future: every request is `[1]` + `lo
 
 | § | Section | Contents | Modules |
 |---|---|---|---|
-| §00 | Header | `//@version=6`; licence; honesty statement with the NOT RUN list; `indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, max_bars_back = 500, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500, max_polylines_count = 10)`; `max_bars_back(time, 5000)`; comment ledgers of requests, plots and drawings | — |
+| §00 | Header | `//@version=6`; licence; honesty statement with the NOT RUN list; `indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500, max_polylines_count = 10)`; `max_bars_back(time, 5000)`; comment ledgers of requests, plots and drawings | — |
 | §01 | Constants | `ST_*` (14 states), `KD_*`, `SRC_*`, `NK1..NK4/NKR`, `LV1..LV5`, `RC_*` reason bits, `N_*` abstention codes, `DQ_*`, colour constants, prior coefficient tables | all |
 | §02 | Inputs and effective settings | 11 groups (§17.5); preset resolution (`eff*`), TF ladder, H and its derived constants (S_p, W_g, W_cal, W_blk, anchors), style data | 13, 25 |
 | §03 | Types | `Liq`, `Watch`, `Region`, `Zone`, `Ext`, `Probe`, `Trade`, `Scen`, `Marker`, `Feat` (§6.1) | 04-07, 20-23 |
@@ -264,16 +265,23 @@ On the last bar it draws. Nothing reads the future: every request is `[1]` + `lo
 | §05 | Methods | `Liq.nearEdge/distance/touched/tradedThrough/key/sameAs`; `Zone` helpers; ring helpers | 04, 06, 20 |
 | §06 | Series functions | `f_structure` (12 shifted outputs), `f_htfFvg`, `f_ctxH` (structure + FVG + `time[1]`), `f_ctxS` (structure + `time[1]`), `f_rangeTrack`, `f_sessTrack` | 03, 07, 12, 13 |
 | §07 | M02/M01 series | TR, A, Ā, ATR200, `atrE`, lvr, u, TV, GAP, HOLE, `stdChart`, warm-up | 01, 02 |
-| §08 | Requests | R1-R8 with the budget comment; derived s_k, q_k, new-period flags; event-list parse on `barstate.isfirst` | 13, 14 |
+| §08 | Requests | R1-R8 with the budget comment; derived s_k, q_k, new-period flags; event-list parse on `barstate.isfirst` into `var` arrays **declared here** (§11 comes later, and Pine has no forward references; RT_pine) | 13, 14 |
 | §09 | Session series | slot index; per-day session bounds via `timestamp(tz, …)`; exactness test; trackers; PD/PW/PM; OR; break calendar | 12 |
-| §10 | Context series | pivots; displacement; raw FVG booleans; ER20; TR slot ratio; percentranks; Hys-B inputs; tercile; shock; volume trust; `ta.highest/lowest(H)` | 03, 07-11, 21 |
-| §11 | State | every `var` collection and scalar (§6.3) | 04-07, 17, 20-24 |
+| §10 | Context series | pivots (F-08 form: `high[p] > ta.highest(high, p)[p + 1] and high[p] >= ta.highest(high, p)`, no reliance on `ta.pivothigh`'s tie rule, MATH AI-14); displacement; raw FVG booleans; ER20; **the M09/M10 slot-table `var` arrays, declared here** (edge E-6), then the TR slot ratio and RVOL; percentranks; Hys-B inputs; tercile; shock; volume trust; hiH/loH = `ta.highest/lowest(H)` | 03, 07-11, 21 |
+| §11 | State | every other `var` collection and scalar (§6.3) | 04-07, 17, 20-24 |
 | §12 | State helpers | M04 insert/merge/anchor; M05 region builder; M06 `stepLife`; M21 read API; M22 cost and survival helpers; M23 ledger helpers | 04-06, 21-23 |
 | §13 | Engine | `if barstate.isconfirmed and dataOK`: E0-E17 | 01-24, 26 |
 | §14 | Live | `…Live` readouts (provisional sweep tag); never written to `var` | 06, 25 |
 | §15 | Alerts | `alert()` dispatch from confirmed flags; 15 `alertcondition`s at global scope | 24 |
 | §16 | Visuals | V1-V3 | 25 |
 | §17 | Debug and data window | dashboard; ≈ 18 typed data-window plots; gated `log.info` | 26 |
+
+**Pine scoping rules this layout must respect (RT_pine; docs `writing_scripts/debugging.md`, `limitations.md`):**
+- **A function or method cannot reassign a global variable** of a fundamental type (`int`, `float`, `bool`, `string`, `color`); it can only mutate collections and UDT fields through their references. The §12 state helpers therefore mutate arrays and UDT objects only. Module scalars that a helper must change (id counter, cooldowns, challenger counters, scenario state, gate state) live as fields of one `var` UDT object per module (e.g. `var M17State s17 = M17State.new()`), or are assigned inline in §13. A helper that "sets `leadSide`" compiles only in that form.
+- **No forward references.** §04-§06 helpers and methods come before the §07 series and the §11 state, so they read no global declared later: A, C, the tick size and any state they need are arguments (`Liq.distance(c, a)`, not a read of `atr14`). The exceptions in this table (slot tables in §10, event arrays in §08) exist for the same reason.
+- **1,000 variables per scope.** The confirmed block of §13 is one scope; nested `if` blocks and functions are their own scopes. Each engine step E0-E17 is a function or method call (or its own nested block), so no single scope collects the locals of all eighteen steps (§16.5).
+- **History-dependent built-ins** (`ta.*`, `[]` on a function's own locals) stay at global scope (§4.1); inside §13 only history reads of global series (`close[k]`, `atr14[k]`, `g[k]`, `hiH[j]`) appear. Any offset that can grow after load stays ≤ 500 (`max_bars_back = 500`): k ≤ H ≤ 120, the anchor scan ≤ 300, late probe resolution j′ − H ≤ 400 (else the probe is discarded).
+- **Z-order is script-wide:** `behind_chart` (default `true`, stated explicitly in the `indicator()` call) puts every drawing behind the candles, which is what the iFVG row of §13.2 asks; Pine has no per-object z-order.
 
 ---
 
@@ -311,7 +319,7 @@ type Liq
     int   rank      = na     // K2 within side (M17)
 ```
 
-- **Identity across runs:** the key triple (kind, `math.round(price / syminfo.mintick)`, `formT`), never `id`. Alerts, the marked-level set, the dead-keys ring and ledgers all use it (atlas 18 F19 (c)).
+- **Identity across runs:** the key triple (kind, `math.round(price / syminfo.mintick)`, `formT`), never `id`. Alerts, the marked-level set, the dead-keys ring and ledgers all use it (atlas 18 F19 (c)). **The key is frozen at creation** in an added field `int keyTk` (the price in ticks at insertion): an outward merge or a zone crop moves `price`/`top`/`bottom` but never the key, so a merged pool cannot earn a second marker or a second alert (RT_pine; DOL AI-7, DOL_V2_MIGRATION AI-3). The DOL specification's other additive fields (`oTop`, `oBot`, `lastTouch`, DOL AI-8) are adopted with it.
 - **Duplicates:** merged at creation within 0.10·A of a live same-side level (E6 D.1, v2 `f_findLiq/f_mergeAt` L1183-1230). The merge keeps the outer price and counts `eqCount`. v2's tier upgrade becomes an attribute only.
 
 **Other types:**
@@ -322,14 +330,14 @@ type Liq
 | `Region` | M05 price region | side, lo, hi, centre, nMembers, nIndep (distinct formT), srcMask, touches, dAtr, primary member key | ≤ 40, rebuilt each bar |
 | `Zone` | FVG / OB / iFVG tracker (v2 L368-379) | v2 fields + `ce`, `formAtr`, `mitig` (0 none / 1 touch / 2 CE / 3 full), `nMerged`, owned box handle | FVG 60, OB 30, iFVG ≤ 10 |
 | `Ext` | external registry entry (v2 L382-389) | v2 fields + `formT` | 60; **evict the farthest in `atrE`** (replaces v2's evidence-free tier-decay key, L1975-1984) |
-| `Probe` | calibration probe (§10.3) | side, bucket b, key, price P, d, `pDisp` (frozen displayed value), `pPrior`, τ₀ (issue timestamp index), issue `time`, tercile g, session bucket s, role (1 = that side's best target) | pending ≤ 14·(⌈H/S_p⌉ + 1) (182 at H = 60) |
+| `Probe` | calibration probe (§10.3) | side, bucket b, key, price P, d, `pDisp` (frozen displayed value), `pPrior`, τ₀ (issue timestamp index), bar₀ (issue `bar_index`; differences are reload-stable, so resolution counts bars, not τ), issue `time`, tercile g, session bucket s, role (1 = that side's best target) | pending ≤ 14·(⌈H/S_p⌉ + 1): 182 at H = 60, worst 210 at H = 40 |
 | `Trade` | O7 ledger record (marker, mirror or placebo) | role, side, emit bar time, entry (set at the next open), T, I, c, S (R unit), status, exit, netR, bars | open ≤ 64; closed results in rings of 300 per role |
 | `Scen` | the live scenario shown on the chart | side, key of T, T, I, C_emit, emit time, H, state | one |
 | `Marker` | drawn marker and its outcome tag | side, emit time, label handle, tag handle, trade id | 50 FIFO (label deleted with its record) |
 | `Feat` | registry row | name, group, L, dq, value, wDir (always 0.0) | ≈ 30, built on bar 0 |
 | `QBuf` | one cone ring with an optional sorted mirror (E14 P2) | `ring`, `sorted`, `head`, `cap`, `mirrorOn` | 24 objects (8 anchors × 3 terciles), cap W_g = 33·H each |
 
-- **Calibration blocks** are one flat `array<float>` with a fixed stride of 135 statistics per block (§10.4). Pine has no fixed-size struct arrays, and a flat array keeps memory predictable.
+- **Calibration blocks** are one flat `array<float>` with a fixed stride of 144 values per block: the 142 statistics of §10.4 plus the `bar_index` of the block's first and last issue bar (MATH F-49). Pine has no fixed-size struct arrays, and a flat array keeps memory predictable.
 - **Cone rings** are separate `QBuf` objects, so no single array approaches the 100,000-element limit.
 
 ### 6.2 The 14-state liquidity lifecycle (spec §7.4; E6 Part D; C-15)
@@ -365,7 +373,7 @@ States: 1 Discovered, 2 Provisional, 3 Confirmed, 4 Active, 5 Approaching, 6 Tou
 3. Aggregates (alerts, reason codes) take one event per side per bar.
 4. No transition writes any score, rank, direction or probability.
 
-**Universal parameters** (E6, verified on 5m-1h): N = 3, K = 3, M = 11, d_app(H) = 0.33·H^0.57 ATR (1.82 / 2.70 / 3.40 / 4.01 / 4.55 / 5.06 at H = 20 / 40 / 60 / 80 / 100 / 120), display boundary 0.33·A, no evidence-based expiry. v2's `liqEvt` is deleted (row 68).
+**Universal parameters** (E6, verified on 5m-1h): N = 3, K = 3, M = 11, d_app(H) = 0.33·H^0.57 ATR (1.82 / 2.70 / 3.40 / 4.01 / 4.56 / 5.05 at H = 20 / 40 / 60 / 80 / 100 / 120; RT_math corrected 4.55 / 5.06; E6 fitted it on H ≤ 20, so H ≥ 40 is extrapolated, MATH AI-7), display boundary 0.33·A, no evidence-based expiry. v2's `liqEvt` is deleted (row 68).
 
 **Cost:** `stepLife` is O(1) per candidate; the lifecycle is O(P + W) = O(40 + 32) per bar. Removals use descending loops guarded by `size() > 0`.
 
@@ -376,14 +384,14 @@ States: 1 Discovered, 2 Provisional, 3 Confirmed, 4 Active, 5 Approaching, 6 Tou
 - Enter COMPRESSED at π ≤ 15 and leave at π > 35. Enter EXPANDED at π ≥ 85 and leave at π < 65.
 - Dwell 10: no transition is evaluated until the dwell counter reaches 10, so the minimum completed run is 11 bars (E14 P4).
 - Hys-A (20/30, 80/70, dwell 5) is an input for 1h-like charts.
-- pct_ds stays WARMUP until every slot used in the last 500 bars has ≥ 20 sessions of history.
+- pct_ds stays WARMUP until every slot used in the last 500 bars has ≥ 5 sessions of history (E4's tested imputation: ratio 1.0 below 5; the slot mean uses min(n_j, 20) previous sessions; MATH F-17, AI-5). RT_pine changed this from "≥ 20 sessions", which contradicted BUILD_PLAN S9 and needs ≈ 28,100 bars on CME 1m and ≈ 6,000 on 5m, more than a 5,000-bar (Basic) or 10,000-bar chart loads (`limitations.md` "Chart bars"). Even at 5 sessions 1m needs ≈ 7,400 bars, so Scalping markers on 1m need a ≥ 10,000-bar plan (`APEX_DATA_LIMITATIONS.md` §6). N0 prints the binding counter ("volatility slots 3/5 sessions"), not only the 513-bar count.
 - Quantitative consumers read the continuous percentile. The label gates exactly one thing: no marker in EXPANDED.
 
 **Cone status (M20).** n_eff = count(R_{H,g_t})/H:
 - n_eff ≥ 25 → NORMAL;
 - 10 ≤ n_eff < 25 → PROVISIONAL (dashed, labelled);
 - n_eff < 10 → NONE ("not enough history for a range");
-- tercile WARMUP → U0 (pooled over terciles, "not regime-adjusted", same thresholds on the pooled count).
+- U0 (pooled over terciles, "not regime-adjusted", same thresholds on the pooled count) when the current tercile's ring has n_eff < 10 but the pooled count reaches 10. While g itself is warming up no ring receives appends, so there is no band at all (MATH AI-6; FORECASTING F-40).
 
 On 15m-30m with H > 20 the status is capped at PROVISIONAL [P-E17].
 
@@ -426,10 +434,10 @@ No consumer maps a non-VALID value to 0 or to a score.
 | `tfOpenBar` map | M04 | ≤ 4,000 pairs | under the 50,000-pair map limit |
 | TR and volume slot tables (≤ 1h) | M09, M10 | 48 slots × 20 sessions each = 960 floats | flat rings per slot (30-minute slots; 1h uses 60-minute) |
 | cone rings | M20 | 8 anchors × 3 terciles × W_g = 33·H → 24 rings ≤ 3,960 floats each at H = 120 (≈ 95,000 total; each array ≤ 100,000) | 3 sorted mirrors at k = H |
-| coverage ring | M20 | 25·H/S origins (≈ 300) | — |
-| pending probes | M21 | ≤ 182 (H = 60), ≤ 182 (H = 120, S_p = 10) | — |
-| calibration blocks | M21 | B_max × 135 stats (B_max ≤ 250) ≤ 33,750 floats | §10.4 |
-| Draw Score ring | M17 | 2 × 500 | — |
+| coverage ring | M20 | ⌈25·H/S⌉ origins (≤ 334) | — |
+| pending probes | M21 | ≤ 182 (H = 60, 80, 120), 196 (H = 100), worst 210 (H = 40) | — |
+| calibration blocks | M21 | B_max × 144 (142 stats + 2 bar stamps); B_max ≤ 253 by the W_blk floor of §10.4 → ≤ 36,432 floats | §10.4 (RT_pine: without the floor, Custom H = 5 with W_cal = 20,000 on a 4h or daily chart needs 1,002 blocks = 144,288 floats, over the 100,000-element limit) |
+| Draw Score ring | M17 | 2 × 500 + a sorted mirror of ≤ 1,000 | — |
 | ledgers | M23 | 64 open + 3 roles × 300 closed | — |
 | marked-level set | M23 | 200 keys | FIFO |
 | markers / outcome tags | M25 | 50 / 50 | FIFO |
@@ -478,11 +486,11 @@ f_fmtProb(float p, int k, float hw) =>
 ```
 
 Lints run at every Phase 5 step (`apex/APEX_TESTS/phase5/lint_apex.sh`, created in BUILD_PLAN S0):
-1. **L-PCT:** the character `%` appears in no string literal except inside `f_fmtProb` (and the R interval formatter it calls).
+1. **L-PCT:** the character `%` appears in no string literal except inside `f_fmtProb` (and the R interval formatter it calls) and **one whitelisted `const string` in §01 that names the cone band** (e.g. `BAND_TXT = "80% range"`, used by the input title, the status line and the cone tooltip "80% of closes H bars ahead fell inside this range"). The band level is a quantile definition, not a probability; without this exception the lint blocks text that §9.2, §13.1 and §17.5 require (RT_pine; FORECASTING FI-10). Format strings such as `"#.##%"` and `format.percent` count as `%`.
 2. **L-WORDS:** none of the L5 words, nor "accuracy", "win rate", "edge" outside the R-verdict builder, "high probability" or "strong".
 3. **L-LBI:** no `last_bar_index` and no `calc_bars_count` inside §13 (the engine) or in any `var` assignment.
 4. **L-TIME:** `timenow`, `barstate.isrealtime`, `barstate.isnew` and `varip` appear only in the delayed-feed display helper and the `…Live` section.
-5. **L-REQ:** every `request.*` sits in §08 at global scope; none uses `lookahead_off`; every requested expression is `[1]`-shifted (APX3/APX7).
+5. **L-REQ:** every `request.*` sits in §08 at global scope; none uses `lookahead_off`; every `request.security` expression is `[1]`-shifted (APX3/APX7). **Exception:** R7 `request.security_lower_tf` returns the chart bar's own intrabars unshifted by design; the lint instead checks that its arrays are read only inside the §13 confirmed block and that its timeframe argument is **not** wrapped in `f_tfSafe` (which would turn a lower TF into the chart TF). The lint also counts ≤ 8 calls and ≤ 60 tuple elements.
 6. **L-TAG:** every `label.new`, `table.cell` tooltip, `alert()` message builder and `plot()` title contains a tag token `[L` or `[K` or `[R]`.
 
 ### 7.4 Output → type map (spec §33 required outputs included)
@@ -554,7 +562,9 @@ cell(𝒞, 𝒢, H) = RESEARCH  if 𝒞 ∈ {EQIDX, ENERGY} and chart TF ≤ 15 
                = NONE      otherwise                                   (no cell is VALIDATED at launch)
 
 RESEARCH:  η = 1.548 − 1.053·ln d̃ − 0.174·(ln d̃)² − 0.573·lvr,   d̃ = clamp(d, 0.25, 6),   p_prior = 1/(1 + e^(−η))   (E3 B.7 5m-like, side term 0)
-NONE:      p_prior = p₀(d, H) = 2·Φ(−d / (0.625·√H))                                                                          (E4 §6.3; regime-blind)
+NONE:      p_prior = p₀(d̃, H) = 2·Φ(−d̃ / (0.625·√H)), the same d̃                                                             (E4 §6.3; regime-blind)
+
+(RT_math, with DOL §16 AI-4: both cells read the clamped d̃. With unclamped d a target retained at d < 0.25 would give p₀ → 1 as d → 0 and an infinite logit in the Draw Score ring; with d̃ the largest p₀ is 0.971 at H = 120. Candidates in the 0.25-6 band are unaffected.)
 ```
 
 - **Asset class 𝒞** from `syminfo`: EQIDX = futures roots {ES, MES, NQ, MNQ, YM, MYM, RTY, M2K}; ENERGY = {CL, MCL}; METALS = {GC, MGC, SI}; CRYPTO = `syminfo.type == "crypto"`; OTHER = everything else.
@@ -570,6 +580,7 @@ NONE:      p_prior = p₀(d, H) = 2·Φ(−d / (0.625·√H))                   
 
   SHA-256 of the data and code goes into `APEX_CHANGELOG.md` (D2 §5.1). This is an offline data task (BUILD_PLAN S10 builds the table structure; the exports are a Phase 6 task) and never blocks Phase 5.
 - **OE50 is ON for every cell at launch**, because every cell is NONE or RESEARCH (§10.3). K4 comes only from the chart's own gate.
+- **Implementation of p₀ (RT_pine; MATH AI-4, DOL_V2_MIGRATION AI-8):** a dedicated uncapped `f_p0(d, H) = 2·f_phi(−d / (0.625·math.sqrt(H)))`. v2 `f_pot` must **not** be reused for the prior: it caps at 0.95 (L461), which ties every candidate within ≈ 0.30 ATR at H = 60 in the rank and clips the DS logits, and its `sig` argument is the per-bar σ (it multiplies by √h itself), so passing 0.625·√H would scale by √H twice. `f_raceH` (first touch, survival N(k)) takes the per-bar σ₁ = 0.625.
 - **Never displayed:** v2's analytic PoT with σ50 and drift (calibration slope 0.51-0.73; in range on 0 of 12 datasets, E15 D3.1).
 
 ### 8.3 Ranking, leading destination and Approaching (frozen inputs only)
@@ -577,7 +588,7 @@ NONE:      p_prior = p₀(d, H) = 2·Φ(−d / (0.625·√H))                   
 - **Within-side rank (K2):** Active candidates in the band, ordered by `pPrior` descending. lvr is common to all candidates at a bar and the curve is monotone, so this is the distance order: nearest first (E3 B.6). Rank 1 = the side's **best target** T_σ.
 - **Display stability:** a challenger replaces the incumbent after leading for 2 confirmed bars in BALANCED (1 in FAST), or immediately when the incumbent dies (row 154; v2 L2204-2211 minus the killzone multiplier).
 - **Leading destination:** side σ leads when T_σ exists and either the other side has no in-band target or pPrior(T_σ) > pPrior(T_−σ) + 1e-6. Equal priors mean no leading side. With the same curve on both sides this is the nearer target in ATR. It is described as "the nearer liquidity is above/below", never as a forecast: toward-nearest *travel* is 49.4-53.0% (E3 H1b), and the nearer level wins the first-touch race 66-70%, within 2 pp of geometry (E8 P1c; E3 H1a).
-- **Approaching (derived state 5):** `pPrior(T, H) ≥ 0.5`. Under lvr warm-up the fallback is d ≤ 0.33·H^0.57. The forms agree: at H = 60 the RESEARCH curve crosses 0.5 at 3.40 ATR, p₀ at 3.27 ATR, and E6's d50 is 3.40 ATR.
+- **Approaching (derived state 5):** `pPrior(T, H) ≥ 0.5`. Under lvr warm-up the fallback is d ≤ 0.33·H^0.57. The forms agree: at H = 60 the RESEARCH curve crosses 0.5 at 3.40 ATR (at lvr = 0; 3.02-3.81 for lvr from +0.3 to −0.3), p₀ at 3.27 ATR, and E6's d50 is 3.40 ATR, an extrapolation, since E6 fitted d50 = c·H^β on H ≤ 20 only. The fallback never binds: without a valid lvr the cell is NONE and p₀ exists whenever d does (MATH AI-7, RT_math).
 - **No learned state enters selection** (principle 10). This fixes D1's ranking on OE50-shifted values and D3's approaching clause switching to K4.
 
 ### 8.4 The Draw Score (K2 · L4)
@@ -591,7 +602,7 @@ DS_σ   = round(100 · #{x ∈ 𝓡 : x ≤ η*_σ,t} / #𝓡)           "DS —
 - **Meaning:** "this target is easier to reach within H bars (by distance and volatility regime) than DS of every 100 leading targets this chart showed over the last 500 bars". It is an order statistic, not an outcome frequency: a near target in a quiet regime can read DS 95 while its K3 estimate is ≈0.85.
 - **Keyed per prior source:** values enter the ring only after warm-up (bar ≥ 513), when the source is fixed for the run. A change of H, asset class or TF recomputes the chart and empties the ring, so one ring never mixes θ-based and p₀-based logits.
 - **Rejected alternative:** "Draw #r of N" (D1) always reads "#1" for the leading target, so it carries no information.
-- **Cost:** the ECDF is computed on the last bar and at marker creation only (O(1,000)).
+- **Cost and Pine form (RT_pine; DOL AI-6):** DS is needed on every confirmed bar (data-window plots 7-8, §13.6), so the ring keeps a sorted mirror: each bar removes the two values leaving the ring (`array.binary_search_leftmost` finds an equal element, then `array.remove`) and inserts the two new ones (`array.insert` at `array.binary_search_rightmost`), O(log n) searches plus native shifts of ≤ 1,000 elements. The count #{x ≤ v} is i + 1 when i = `array.binary_search_rightmost(sorted, v)` lands on an element equal to v, else i. **`array.binary_search_leftmost` alone is wrong here:** it returns "the last element less than v, or 0 if v is below the first element", so it is off by one and ambiguous at the bottom of the ring (docs `reference/array.md`).
 
 ### 8.5 First-touch geometry and ETA (K3, Detailed/Debug only)
 
@@ -634,7 +645,7 @@ DS_σ   = round(100 · #{x ∈ 𝓡 : x ≤ η*_σ,t} / #𝓡)           "DS —
 
 - **Anchors** K = {1, 3, ⌊H/6⌉, ⌊H/3⌉, ⌊H/2⌉, ⌊2H/3⌉, ⌊5H/6⌉, H}, de-duplicated.
 - **Rings** R_{k,g} for each anchor k and tercile g ∈ {0, 1, 2}, capacity W_g = 33·H (E1 §11.4):
-  - On every confirmed bar and each k: s = t − k. Skip if A_s ≤ 0 or na, if g_s is na, or if a GAP/HOLE lies in (s, t]. Otherwise append z = (C_t − C_s)/A_s to R_{k,g_s}.
+  - On every confirmed bar and each k: s = t − k. Skip if A_s ≤ 0 or na, if g_s is na, or if a HOLE lies in (s, t] (GAP windows are kept: the tested U3 and the E4 probes kept them, and E17 cut segments only at data holes and rolls, so dropping the largest genuine moves would make the band and the calibration sample unlike the tested ones; FORECAST FI-1, RT_math). GAP stays a marker data check (N3). Otherwise append z = (C_t − C_s)/A_s to R_{k,g_s}.
   - The values come from `close[k]`, `atr14[k]`, `g[k]`, so no origin queue is needed (E14 P2).
   - The ring grows by push up to W_g and then overwrites cyclically, with no na pre-fill.
 - **Tercile** g = the percentile rank of A/C over the trailing 500 bars, cut at 1/3 and 2/3.
@@ -662,11 +673,11 @@ DS_σ   = round(100 · #{x ∈ 𝓡 : x ≤ η*_σ,t} / #𝓡)           "DS —
 - **Live coverage self-check** (R · L2):
   - Origins every S = max(1, round(H/12)) bars, keyed on τ: freeze (q10, q90) at k = H for g_t.
   - At t + H, score cover = 1{q10 ≤ z ≤ q90}, below and above.
-  - Ring of the last 25·H/S origins (≈ 25 independent horizons). ĉ overall and per tercile, with a Wilson interval on n_eff = count·S/H.
+  - Ring of the last ⌈25·H/S⌉ origins (≈ 25 independent horizons; rounded **up**: at H = 40, S = 3, rounding to nearest gives 333 origins and n_eff 24.975, so the readout would never leave "calibrating"; FORECAST FI-2, RT_math). ĉ overall and per tercile, with a Wilson interval on n_eff = count·S/H.
   - Detailed shows "range check: 77% inside the 80% band (last 25 horizons)" once n_eff ≥ 25, else "range check: calibrating".
 - **FQS** (spec "Forecast score", K1, Debug and tooltip): FQS = 100·Q_n·Q_cov·Q_data·Q_reg, where
-  - Q_n = min(1, n_eff/25);
-  - Q_cov = max(0, 1 − abs(ĉ_s − 0.80)/0.10) with ĉ_s = (n_eff·ĉ + 25·0.80)/(n_eff + 25);
+  - Q_n = min(1, n_eff,cone/25), with the cone's n_eff = size(R_{H,g_t})/H;
+  - Q_cov = max(0, 1 − abs(ĉ_s − 0.80)/0.10) with ĉ_s = (n_eff,cov·ĉ + 25·0.80)/(n_eff,cov + 25), with the coverage n_eff = count·S/H (two different samples; FORECAST FI-3, RT_math);
   - Q_data = 1 − the share of the last H bars with an integrity flag;
   - Q_reg = 1 if the tercile is unchanged for ≥ H/6 bars, else 0.8.
 
@@ -708,8 +719,8 @@ A scenario exists only while a marker's record is LIVE. Its defining condition i
 - **Stride** S_p = max(1, round(H/12)) (5 bars at H = 60, 10 at H = 120). A bar issues probes when τ mod S_p = 0, with τ = floor(`time`/tf_ms), never `bar_index`.
 - **Buckets** b = 1…7 with edges {0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5, 6} ATR. These are E4's edges with the first moved from 0.30 to 0.25 to cover the candidate domain.
 - **Issue:** at most one probe per side per bucket, the nearest Active candidate in that bucket, so ≤ 14 per issue bar. The probe freezes (side, b, key, P, d, `pDisp` at issue, `pPrior`, τ₀, tercile g, session bucket s, role). Role 1 = that side's best target, which is always the nearest candidate in the lowest occupied bucket and therefore always probed.
-- **Resolution** at exactly τ₀ + H bars later (counted in bars since issue), even after an early hit (E4 BB50c): y = 1{`ta.highest(high, H)` > P} for BSL or 1{`ta.lowest(low, H)` < P} for SSL. On that bar the built-in covers exactly (t₀, t₀ + H], so resolution is O(1) with no per-bar tracking (D2 §5.3).
-- **Pending queue** ≤ 14·(⌈H/S_p⌉ + 1) = 182 at H = 60.
+- **Resolution** exactly H **bars** after issue (`bar_index` − bar₀ = H; τ is calendar time and must not be used to count bars, because it advances across session breaks), even after an early hit (E4 BB50c): y = 1{`ta.highest(high, H)` > P} for BSL or 1{`ta.lowest(low, H)` < P} for SSL. On that bar the built-in covers exactly (t₀, t₀ + H], so resolution is O(1) with no per-bar tracking (D2 §5.3). If the engine did not run on that bar (`dataOK` false), the first later engine bar resolves it with the shifted read hiH[j′ − H] / loH[j′ − H] (§4.2 E2; j′ − H ≤ 400, else discarded); a probe whose window holds a HOLE flag is discarded and counted (MATH F-46) (GAP windows are kept: the tested U3 and the E4 probes kept them, and E17 cut segments only at data holes and rolls, so dropping the largest genuine moves would make the band and the calibration sample unlike the tested ones; FORECAST FI-1, RT_math).
+- **Pending queue** ≤ 14·(⌈H/S_p⌉ + 1): 182 at H = 60, worst 210 at H = 40. The queue is FIFO by issue bar, so each bar checks only its head.
 - No probes are issued before warm-up (bar ≥ 513), so one run never mixes prior sources.
 
 ### 10.3 OE50 level learner, with a monotone projection
@@ -722,7 +733,7 @@ shift_b  = (K_b − E_b) / (50 + n_b)    (m = 50; E4 §5.4, §6.3)
 p_disp   = clamp(p_prior + shift_{b(i)}, 0.01, 0.99)
 ```
 
-- **Monotone projection** (D2 D-15, untested): evaluate p_disp at the 7 bucket midpoints and apply pool-adjacent-violators so the values never increase with distance; re-derive the shifts. This is a structural display constraint (a farther target never shows a higher value than a nearer one), not an isotonic recalibration: no map from p to y is fitted.
+- **Monotone projection** (D2 D-15, untested): apply weighted pool-adjacent-violators (weights 50 + n_b) to the seven **shifts** so they never increase with b. Because p_prior decreases with d, this guarantees that a farther target never shows a higher value than a nearer one for every lvr. (The earlier text applied PAV to p_disp at the bucket midpoints; that leaves jumps at bucket edges, e.g. p_disp(1.7499) = 0.712 < p_disp(1.7501) = 0.782, MATH AI-2, EX-18, so the Debug monotonicity invariant would fire. Adopted by RT_pine.) This is a structural display constraint, not an isotonic recalibration: no map from p to y is fitted.
 - **ON for every cell at launch** (all are NONE or RESEARCH). For a future VALIDATED cell it is ON only after the drift audit fires: on CME with a good prior the shift costs 0.3-1.3% log loss (E4 R4 #4).
 - **Drift audit** (D1 Q7, now operational):
   - S₀ = Σ(y − p_prior) over 𝒲, with block variance V₀;
@@ -744,14 +755,17 @@ p_disp   = clamp(p_prior + shift_{b(i)}, 0.01, 0.99)
   - 10 fixed-width probability bins × (n, Σy, Σp) for the ECE readout (30);
   - distinct issue bars (1);
   - prior-only S₀, SV₀ for the drift audit (2).
-- **The window 𝒲** = the closed blocks whose span lies in the last W_cal bars, plus the open blocks. Evicting a block subtracts nothing: sums are recomputed over the ring on resolution bars, O(B·10).
-- **Ring capacity** B_max = ceil(W_cal / W_blk) + 2 ≤ 252 blocks (worst case H = 20 on a 1h chart) → ≤ 36,000 floats.
-- **Why blocks:** the gate needs only additive statistics and a between-block variance, so no per-record storage is required. Two charts with ≥ W_cal + H + 513 bars loaded hold identical blocks (principle 6), which removes E14 E.3's start-point divergence.
+- **The window 𝒲** = the closed blocks whose span lies in the last W_cal bars, plus the open blocks. Each block also stores the `bar_index` of its first and last issue bar (stride 144), because τ is calendar time and advances across weekends, halts and holidays without bars, so window membership is decided by bar_index_t − lastIssueBar ≤ W_cal (bar differences are reload-stable; MATH F-49).
+- **Units of the block length (RT_pine).** Block index = floor(τ₀ / W_blkτ) with W_blkτ = ⌈W_blk / ρ_tpl⌉ τ-units, where ρ_tpl is the session template's share of calendar time that carries bars (crypto 1.0; CME futures 0.68; FX 0.71; RTH-only equities intraday 0.19; daily charts of 5-day markets 0.71; weekly and above 1.0). Keyed on τ alone (as first written), a block on CME 1h holds ≈ 0.68·W_blk bars and on a 1h RTH equity chart ≈ 0.2·W_blk, so up to 5× more blocks fall inside W_cal than B_max allows.
+- **Ring capacity** B_max = ceil(W_cal / W_blk) + 3, with the floor **W_blk ≥ ⌈W_cal / 250⌉** (added by RT_pine), so B_max ≤ 253 → ≤ 36,432 floats in one array. Without the floor, Custom H = 5 on a 4h or daily chart with W_cal = 20,000 needs 1,002 blocks = 144,288 floats, which exceeds the 100,000-element collection limit and halts the script. The floor only lengthens blocks (≥ 40 bars at W_cal = 10,000), which keeps G ≥ 25 and is conservative for the between-block variance. **Hard guard:** if the ring is full when a block opens (an unlisted session type, holidays), the oldest block is evicted and a Debug counter records the shortened window; the array never grows past B_max.
+- **Running sums, not recomputation (RT_pine).** The window keeps one accumulator vector of the 142 statistics: a resolved probe adds to its block and to the accumulator; an evicted block's vector is subtracted (142 operations); the between-block variance uses running Σ S_g², Σ S_g·N_g and Σ N_g² over closed blocks (V = G/(G − 1)·(Σ S_g² − 2ē·Σ S_g N_g + ē²·Σ N_g²)), kept per group (overall, terciles, sessions, role-1, prior-only). The gate is then O(142) per resolution bar. The text first said "recomputed over the ring, O(B·10)": a full pass is B × 142 reads (≈ 18,000 at H = 20 on 1h every 2 bars; ≈ 36,000 every bar at H = 10), which would dominate §16.4. An optional full recompute at each block close (amortised ≤ 450 reads per bar) bounds floating drift.
+- **Why blocks:** the gate needs only additive statistics and a between-block variance, so no per-record storage is required. Two charts with ≥ W_cal + H + 513 bars loaded hold identical blocks (principle 6) **provided their candidate pools agree**, which removes E14 E.3's start-point divergence from the learner itself. Caveat (RT_pine): probes are the nearest pool candidates, and the pool's memory is not bounded in time (an unswept HTF pivot or PMH from long before W_cal stays while it is within 15·`atrE`), so parity is measured by P6-S1, not guaranteed by construction.
 - **Window size from clause (c)'s arithmetic:**
   - Calibrated displays with p(1 − p) ≈ 0.21 need n ≥ 790 / 5,180 / 8,950 resolved records at deff = 1 / 5 / 8 (D2 §5.5, re-checked here: at n = 5,180, deff 5, u/n = 0.0500).
   - With ≈ 7 occupied buckets per issue bar (a design assumption that Phase 6 measures), 8,950 records need ≈ 1,280 issue bars, so W_cal ≥ 1,280·S_p.
-  - **W_cal = max(10,000, 1,300·S_p) bars** (10,000 for H ≤ 92, 10,400 at H = 100, 13,000 at H = 120). The input range is 5,000-20,000.
-  - On shorter charts the window is all available bars, and every learned number prints its n.
+  - **Per-cell arithmetic (RT_math, computed here; it binds since §10.5 (e)/(e′) are equivalences):** a tercile holds ≈ 1/3 of the records, so at ≈ 7 occupied buckets per issue bar and H = 60 the default W_cal = 10,000 (≈ 14,000 records, ≈ 4,700 per tercile) supports K4 only while deff ≲ 4.6. deff 5 / 8 need W_cal ≈ 11,100 / 19,200 for S = 0 exactly, and ≈ 16,200 / 27,500 for an even chance under sampling noise. W_cal = 20,000 supports deff ≲ 8.3. Session cells on ≤ 1h charts are thinner still (a bucket with 20% of records needs 5/3 of the tercile figure). The default stays 10,000: P6-P1 chooses among 5,000 / 10,000 / 20,000 on its pre-registered grid (W4), and the zero-drift simulation measured deff 2.2-3.8 for the probe layout alone, before volatility regimes.
+  - **W_cal = max(10,000, 1,300·S_p) bars** (10,000 for H < 90, i.e. every grid H ≤ 80; 10,400 at H = 100, 13,000 at H = 120; MATH AI-3). The input range is 5,000-20,000.
+  - On shorter charts the window is all available bars, and every learned number prints its n. TradingView loads at least 5,000 / 10,000 / 20,000 / 25,000 / 40,000 bars on Basic / Essential-Plus / Premium / Expert / Ultimate plans (`limitations.md` "Chart bars"), so the full window (W_cal + H + 513 ≈ 10,600 bars at H = 60) needs Premium or above; `APEX_DATA_LIMITATIONS.md` §6 lists what each plan can show.
 
 ### 10.5 The K3 → K4 gate (per outcome O5/O1 and per H; C-04, re-derived)
 
@@ -759,20 +773,21 @@ Statistics over 𝒲, on the **frozen displayed values** p̂ = p_disp at issue:
 - n records, k = Σy, S = Σ(y − p̂);
 - G closed blocks, E_g and N_g per block, ē = S/n;
 - V = G/(G − 1)·Σ_g (E_g − N_g·ē)²;
-- deff = V / Σ p̂(1 − p̂);
-- u(v) = √((v + ρ)·ln((v + ρ)/(ρ·α²))) with ρ = 10, α = 0.05: the normal-mixture confidence sequence (Howard et al. 2021, via A13 §3.17).
+- deff = max(1, V / Σ p̂(1 − p̂)) (the floor keeps few or negatively correlated blocks from loosening clauses (a), (g) and the K4 interval below iid; MATH AI-11, RT_math);
+- u(v) = √((v + ρ)·ln((v + ρ)/(ρ·α²))) with ρ = 10, α = 0.05: the two-sided normal-mixture confidence sequence (Howard et al. 2021, via A13 §3.17; re-derived by RT_math from the mixture martingale √(ρ/(V + ρ))·exp(S²/(2(V + ρ))) and Ville's inequality).
 
 **K4 switches ON** (in this chart, for O5/O1, at this H) only when **all** hold:
 - **(a) Sample:** k/deff ≥ 100 and (n − k)/deff ≥ 100; G ≥ 20 closed blocks; resolved span ≥ 1,000 bars; ≥ 500 distinct issue bars (A13 (a); E4 §6.4 counted in bars).
 - **(b) Frozen:** the graded number is the bar-close displayed value, uncapped.
 - **(c) Calibration in the large, as an equivalence:** abs(S)/n + u(V)/n ≤ 0.05.
 - **(d) Weak calibration:** slope b̂ ∈ [0.8, 1.25] from a logistic fit of y on logit p̂ over the 20 logit bins, refreshed every 50 bars (a point estimate, not anytime-valid; A13 R10).
-- **(e) No proven volatility-tercile bias** for the current tercile: not (abs(CITL_g) − u(V_g)/n_g > 0.05).
-- **(e′) No proven session bias** on charts ≤ 1h, for the current session bucket, by the same rule. This guards K4 against the time-of-day level effect, the only E3 secondary effect that survives every R10 correction (5m ΔBrier +55.7e-4), without adding an untested model term (the clock term stays OFF: E15 D3.3 "not deployable").
+- **(e) Calibrated in the current volatility tercile, as an equivalence** (RT_math): abs(S_g)/n_g + u(V_g)/n_g ≤ 0.05 for g = g_t, with S_g, n_g, V_g from that tercile's records (the per-tercile block sums of §10.4).
+- **(e′) Calibrated in the current session bucket**, on charts ≤ 1h, by the same equivalence rule. This guards K4 against the time-of-day level effect, the only E3 secondary effect that survives every R10 correction (5m ΔBrier +55.7e-4), without adding an untested model term (the clock term stays OFF: E15 D3.3 "not deployable").
+- *Why equivalence and not "no proven bias" (RT_math).* (e)/(e′) were first written as not (abs(CITL_g) − u(V_g)/n_g > 0.05), which fails open. OE50 corrects only the bucket average, so a prior that is off by ±0.10 in one tercile stays ≈ ±0.067 off in that tercile while clause (c) passes overall. In a zero-drift simulation through this gate (computed here: 150 streams each at 10,000 and 20,000 bars, H = 60, 14 probe slots per issue bar), K4 was ON with the current cell off by > 0.05 in 72-86% of one-tercile ±0.10 streams and 96-99% of one-session ±0.10 streams. That fails P6-P1 by construction, and no W_cal or hysteresis setting repairs it. The equivalence form blocked every one of those streams and was ON at the end of 95% (10k bars) and 100% (20k bars) of calibrated streams. Its cost: each cell needs its own n (≈ 790 / 5,170 / 8,950 at deff 1 / 5 / 8), so K4 appears later and is OFF in thin cells (e.g. the "other" session bucket). That is the honest reading of "calibrated on this chart" for the bar the user is looking at.
 - **(f) The selected targets are not proven miscalibrated:** once N_sel/deff ≥ 30, not (abs(CITL_sel) − u(V_sel)/N_sel > 0.05).
 - **(g) The displayed target's bucket is supported:** n_b/deff ≥ 150 (E4 §6.4; overall deff, a flagged simplification).
 
-**K4 switches OFF** when (c) fails at 0.06, when b̂ ∉ [0.75, 1.33], or when (a), (e), (e′) or (f) fails. The hysteresis is untested (A13); Phase 6 P6-P1 measures it.
+**K4 switches OFF** when (c), (e) or (e′) fails at 0.06, when b̂ ∉ [0.75, 1.33], or when (a) or (f) fails. The hysteresis is untested (A13); Phase 6 P6-P1 measures it.
 
 **No ECE veto in v1** (declared deviation A-6, §20):
 - A fixed "ECE ≤ 6 pp" veto would reject a perfectly calibrated display under grid-like probing about half the time: E4 R10 shows a median ECE of 5.5-8.7 pp at 1,000 outcomes for a perfect forecast.
@@ -783,6 +798,7 @@ Statistics over 𝒲, on the **frozen displayed values** p̂ = p_disp at issue:
 **Interval next to a K4 number:** max(5 pp, 1.96·√(deff·p(1 − p)/n_b)). It is never narrower than the gate's certified tolerance.
 
 **What availability to expect:** clause (c) alone needs the n above, and with a true CITL of 2 pp, 2,400 / 15,650 / 26,950. K4 is therefore reachable on long, well-calibrated charts, and a 2 pp bias keeps "Draw Score" on screen for a long time: the gate is doing its job. Phase 6 P6-P1 measures availability and the false-label rate of exactly this implementation.
+- *Arithmetic notes (RT_math, computed here).* The n above assume S = 0 exactly; a perfectly calibrated display, with its sampling noise, passes (c) with probability ½ only at n ≈ 1,200 / 7,500 / 12,800 (deff 1 / 5 / 8). Clauses (e)/(e′) apply the same numbers to the current cell. Two simulation facts bear on the deff assumption: (i) with zero drift and constant volatility, 14 probe slots per issue bar at S_p = 5 gave deff 3.8 for S over a 10,000-bar window (2.2 with 8 slots), because up- and down-side residuals of one path cancel; a persistent tercile-level bias raised it to 8.6-8.9; (ii) the block variance V under-states Var(S) by 5-9% at W_blk = 120-400 bars when several probes share each issue bar (adjacent blocks share outcome windows), so the CS is ≈ 3-5% narrow. P6-P1's simulator, with regime-switching volatility, measures both on this implementation.
 
 ### 10.6 What M21 never does
 
@@ -810,8 +826,16 @@ CRR      = c / S                                     the gate under risk-based s
 N(k)     = 1 − Π(a, b; k) − Π(b, a; k)               zero-drift survival: P(neither T nor I reached k bars after entry), a = D/A, b = S/A, σ1 = 0.625
 g_j      = P_thr,j · E[excess_j]  in R               E12 C5 defaults: daily halt 0.02·1R = 0.02 R; weekend or holiday 0.15·1.5R = 0.225 R; RTH-only overnight 0.33·1R = 0.33 R
 CRR′     = CRR + Σ_{breaks j in (t, t+H]} N(k_j)·g_j  survival-weighted break cost (k_j = bars from entry to break j; terms with N < 0.005 dropped; ≤ 3 terms)
-drag_R   = −CRR′ / (1 + CRR′)                         zero-edge expected net R per trade
-CMR      = c / EM_H                                   the gate under fixed-contract sizing (OK < 0.07, MARGINAL 0.07-0.135, POOR ≥ 0.135; C-28)
+drag_R   = −CRR′                                      zero-edge expected net R per trade in the O7 unit R = S (the unit of the
+                                                      live record, the placebo and the quoted E16/E17 records; E12's unit
+                                                      R = S + c gives −CRR′/(1 + CRR′), 0.017 R smaller at CRR′ 0.14; MATH AI-17)
+CRR′_fix = (c + S·Σ_j N(k_j)·g_j) / (1.9·A_t)         the gate under fixed-contract sizing, with the CRR bands (OK < 0.05, MARGINAL
+                                                      0.05-0.10, POOR ≥ 0.10). E12 C2 derived its CMR bands 0.07 / 0.135 as exactly
+                                                      this translation (median structural stop 1.9 ATR, E12's EM = 1.4 ATR ≈ the
+                                                      H = 12 move). Applied to APEX's EM_H at H = 60 (≈ 3.3 ATR) the same bands would
+                                                      be ≈ 2.4× more lenient (MATH AI-1; RT_math). With risk-based sizing the same
+                                                      numerator over S is CRR′
+CMR      = c / EM_H                                   readout only ("costs are x of the typical H-bar move"); C-28's bands are not used
 CMR_H    = c / EM_H at the selected H                 horizon usability: "H too short for costs" when > 0.10 (E17 A7 (c), computed live)
 RR_gross = D / S;   RR_net = (D − c)/(S + c)
 BE       = (1 + CRR)/(1 + D/S) = 1/(1 + RR_net)       break-even hit rate (E12), printed as a decimal
@@ -819,7 +843,7 @@ L_real   = 1R + CRR + Σ N(k_j)·g_j                    expected worst-case loss
 ```
 
 - **Why survival weighting.** E12 R10 states the gap and event rates **per position held**. A blanket "scheduled break inside the horizon → MARGINAL" (ledger 3.12, D1, D3) blocks every CME 1h marker at H ≥ 23 bars, because every such horizon crosses the daily halt, and ≈ 65% of 15m bars too. D2's unweighted sum over-counts breaks the position never reaches.
-- **Example** (computed here): with a = b = 2 ATR, a position survives 24 bars with probability ≈ 0.07. A 1h daily halt then adds ≈ 0.01 R on average, while a weekend six bars after a Friday entry adds ≈ 0.13 R (POOR).
+- **Example** (computed here): with a = b = 2 ATR, a position survives 24 bars with probability ≈ 0.07. A 1h daily halt then adds ≈ 0.01 R on average, while a weekend six bars after a Friday entry adds ≈ 0.14 R (0.139; POOR).
 - **Status:** an untested design amendment; Phase 6 P6-B1 checks it against E12's realised gap losses.
 - **Worked break-even example** (D3's was double-counted): CRR = 0.03, RR_net = 0.81 → D/S = 0.81·1.03 + 0.03 = 0.864 → BE = 1.03/1.864 = 0.553.
 - **Cost of the survival term:** it is computed only when every earlier check has passed (§12.3 order), with ≤ 3 breaks × 2 series of ≤ 400 terms.
@@ -828,15 +852,15 @@ L_real   = 1R + CRR + Σ N(k_j)·g_j                    expected worst-case loss
 
 1. **INCOMPLETE:** no cost model → "n/a: enter costs".
 2. **POOR:** a tier-A event window [e − pre, e + 15 min] overlaps the decision bar or the entry bar (FAST: t + 1; BALANCED: checked at t for t + 1, and at emission for t + 2). The entry bar's interval is [`time_close`, `time_close` + tf) of the preceding bar; across a session gap this is approximate, and flagged.
-3. **POOR:** CRR′ ≥ 0.10 (fixed contracts: CMR ≥ 0.135).
+3. **POOR:** CRR′ ≥ 0.10 (fixed contracts: CRR′_fix ≥ 0.10).
 4. **INCOMPLETE:** no structural stop in [0.5, 8] ATR.
 5. **MARGINAL** on any of:
-   - 0.05 ≤ CRR′ < 0.10 (fixed: 0.07 ≤ CMR < 0.135);
+   - 0.05 ≤ CRR′ < 0.10 (fixed: 0.05 ≤ CRR′_fix < 0.10);
    - a tier-B window on the decision or entry bar;
    - the remainder of a tier-A window;
    - a registered event inside (t, t + H];
    - CMR_H > 0.10.
-6. **OK:** CRR′ < 0.05 (fixed: CMR < 0.07) and none of the above.
+6. **OK:** CRR′ < 0.05 (fixed: CRR′_fix < 0.05) and none of the above.
 
 **Event windows** are a manual `input.text_area` (one line per event, "YYYY-MM-DD HH:MM T", America/New_York, tier A or B; FOMC flagged A-FOMC), **empty by default** and never pre-filled (C-25).
 - A-FOMC: pre 5 / post 120 min. A (NFP, CPI, tier-1): pre 5 / post 45. B: pre 2 / post 15 (MARGINAL only).
@@ -865,11 +889,11 @@ Good tradeability never raises any score. Under user decision 1, markers require
 
 | Check | Condition | Reason it exists (none is an edge claim) |
 |---|---|---|
-| **Q · Data** | `dataOK`; `chart.is_standard`; bar ≥ 513 with Ā and the percentile valid; no GAP/HOLE/roll flag in (t − H, t]; cost model not INCOMPLETE | every displayed number must be computable honestly (spec §22.3). **No delayed-feed gate:** `timenow` exists only in realtime, so a gate on it would make live markers differ from historical ones (spec §26.1; D1 D-1 = D3 D-T4). A delayed feed is a chip warning and an alert suffix |
+| **Q · Data** | `dataOK`; `chart.is_standard`; bar ≥ 513 with Ā and the percentile valid; no GAP/HOLE flag in (t − H, t] (v1 has no separate roll detector: Pine exposes no historical roll marker, so a roll counts only when it opens beyond 4·A as a GAP; DOL_V2_MIGRATION AI-10, REGISTRY RI-2; RT_pine); cost model not INCOMPLETE | every displayed number must be computable honestly (spec §22.3). **No delayed-feed gate:** `timenow` exists only in realtime, so a gate on it would make live markers differ from historical ones (spec §26.1; D1 D-1 = D3 D-T4). A delayed feed is a chip warning and an alert suffix |
 | **V · Volatility** | Hys-B ∉ {EXPANDED, WARMUP}; no TR ≥ 3·A[1] within the last ⌈H/4⌉ bars; cone status NORMAL or PROVISIONAL (default; NORMAL-only is an input) | the reach level is worst-calibrated in expansion (E4 §6.2); cones under-cover after shocks for about H/4 bars (E17 B3); the range must be honestly showable |
 | **C · Horizon** | CMR_H ≤ 0.10 | below this the round trip exceeds 10% of the typical H-bar move (E17 A7 (c), B4) |
 | **D · Draw** | T_s exists, Active, 0.25 ≤ a ≤ 6, outside origin lockout; s is the leading destination; T_s is Approaching (`pPrior(T_s, H) ≥ 0.5`); a structural stop with 0.5 ≤ b ≤ 8 exists | E3 candidate band; user decision 1 ("the liquidity draw lines up"); E6 d50; A12 §3.14. **No race threshold:** D2's race ≥ 0.60 has no basis and selects R:R ≤ ≈0.67 by construction |
-| **C · Cost** | tradeability(s) = OK (§11.3): CRR′ < 0.05, no tier-A window on the decision or entry bar, no tier-B window, no registered event inside the horizon | user decision 1 binds in **both** modes |
+| **C · Cost** | tradeability(s) = OK (§11.3): CRR′ < 0.05 (CRR′_fix < 0.05 under fixed contracts), no tier-A window on the decision or entry bar, no tier-B window, no registered event inside the horizon | user decision 1 binds in **both** modes |
 
 **Persistence (spec §19.2; E16 B.8: transition-defined signals need almost no cooldown):**
 - **one marker per (side, level key)**, the main rarity rule;
@@ -884,10 +908,10 @@ The checks run in this order. The first failing one, for the leading side, is th
 
 | Code | Status-line text (line 2) | Tooltip | Check |
 |---|---|---|---|
-| N0 | warming up 412/513 | volatility percentile, ATR100 or session slots still warming | Q |
+| N0 | warming up 412/513, or "volatility slots 3/5 sessions" (whichever binds) | volatility percentile, ATR100 or session slots still warming; on 1m the slot rule binds for ≈ 7,400 bars (§6.3) | Q |
 | N1 | non-standard chart | Heikin Ashi, Renko and similar change OHLC; markers and ledgers are off | Q |
 | N2 | costs unknown: enter costs | no preset for this symbol; Settings → Costs | Q |
-| N3 | data gap in horizon | a gap-through, roll or > 4 h hole lies inside the horizon | Q |
+| N3 | data gap in horizon | a gap-through (> 4 ATR open gap, which catches large contract rolls) or a > 4 h hole lies inside the horizon; smaller roll steps are not detected (use back-adjusted continuous charts) | Q |
 | N4 | event: FOMC +38 min (A) | inside a tier-A window on the decision or entry bar; release-minute ranges were 3.7× normal (E12) | C |
 | N5 | volatility expanded (pct 91) | reach estimates are least reliable here (E4) | V |
 | N6 | shock 7 bars ago | ranges under-cover for about H/4 bars after a ≥ 3 ATR bar (E17) | V |
@@ -895,9 +919,9 @@ The checks run in this order. The first failing one, for the leading side, is th
 | N8 | H too short for costs | the round trip exceeds 10% of the typical 60-bar move here | C |
 | N9 | no target within 0.25-6 ATR | — | D |
 | N10 | no leading side | both sides' best targets are equally near | D |
-| N11 | target not yet approaching (4.2 ATR; needs ≤ 3.4) | within H bars it is less likely than not to trade, by distance | D |
+| N11 | target not yet approaching (4.2 ATR; needs ≤ 3.4, computed live from the active prior and lvr; MATH AI-16) | within H bars it is less likely than not to trade, by distance | D |
 | N12 | no structural stop 0.5-8 ATR | no opposite pool in range; the plan has no defined invalidation | D |
-| N13 | cost POOR (CRR′ 0.14) | a zero-edge trade loses ≈ 0.12 R to costs alone | C |
+| N13 | cost POOR (CRR′ 0.14) | a zero-edge trade loses ≈ 0.14 R to costs alone | C |
 | N14 | cost MARGINAL (CRR′ 0.07) / event in horizon / tier-B window | markers need OK in both modes | C |
 | N15 | level already marked | one marker per level and side | persistence |
 | N16 | cooldown 4 bars | markers on one side are ≥ 6 bars apart | persistence |
@@ -916,7 +940,7 @@ Wording rules: plain trader words; numbers with units; no moralising; no implica
 | Leading-target challenger | 1 bar | 2 bars |
 | Cost, data, volatility, draw, range | identical | identical |
 | Cooldown, per-level rule | identical (6 bars; E16 B.8 gives no basis for different values) | identical |
-| Honest description (mode tooltip) | "earlier markers" | "fewer, later markers with the same expected result per trade; in testing, waiting one bar cost about 0.4 R per confirmed trade (E16 B.7); neither mode is more accurate" |
+| Honest description (mode tooltip) | "earlier markers" | "fewer, later markers; in testing the net result per trade was about the same as FAST on average (E16 B.7): the later entry gives back what the confirmation selects; neither mode is more accurate". (RT_math: the earlier text "waiting one bar cost about 0.4 R per confirmed trade" quoted E16's paired, mechanical comparison, which E16 R10 says is not evidence, and read as a 0.4 R loss per BALANCED trade, contradicting "the same expected result") |
 
 E16 B.7: 40% / 40% / 35% of signals confirm at k = 1 on 5m / 15m / 1h, so BALANCED shows roughly 60-65% fewer markers. This replaces D1's "the qualification held on the previous bar", which was not the tested rule.
 
@@ -944,11 +968,11 @@ Range    80% of closes in 60 bars: 21,180 – 21,620 (provisional, n_eff 14)   [
 Tested   Rules of this kind showed no edge after costs:            [R, offline]
          • the same target/stop geometry: net R below 0 in 32 of 32 horizon × timeframe cells; on 1h worse than
            matched random entries (CI below 0 at H = 5, 20, 120) [E17 T6, provisional]
-         • toward the nearer liquidity: −0.086 R per trade [−0.146, −0.029], H = 12 bars, n 9,932 over 8 datasets
-           (53% NQ 5m, 20% BTC 1h) [E2 C3, provisional]
+         • toward the nearer liquidity: −0.086 R per trade [−0.146, −0.029] (trade-level CI), H = 12 bars, n 9,932
+           over 8 datasets (53% NQ 5m, 20% BTC 1h) [E2 C3, provisional]
          • 0 of 59 setup variants qualified after costs [E16]
-Here     last 300 markers: 6/14 target before stop [24–66%] · mean net −0.04 R [−0.31, +0.22]   [R]
-Placebo  same geometry, deterministic random side: 7/15 · −0.06 R   [R] · verdict: none before 30 markers
+Here     last 300 markers: 11/26 target before stop [26–61%] · mean net −0.07 R [−0.64, +0.50] · n 26   [R]
+Placebo  same geometry, deterministic random side: 12/31 · −0.05 R · n 31   [R] · verdict: none before 30 markers
 Context  BALANCED · Day Trading · H 60 · events: unknown (no list) · confirmed at the 14:35 ET bar close
 ```
 
@@ -973,10 +997,11 @@ Context  BALANCED · Day Trading · H 60 · events: unknown (no list) · confirm
 - **Causal placebo ledger:**
   - Every H bars (τ mod H = 0), when the Q data check holds, one record opens in a deterministic pseudo-random direction (an integer hash of τ, so it is reload-stable).
   - Its geometry copies the median a/A and b/A of this chart's last 30 markers (until 30 exist: a = 2.0, b = 1.9, E12 medians).
+  - **Default-geometry records are shown but excluded from the verdict** (RT_math). Markers have b > a by construction whenever the stop pool is itself a rankable candidate (MATH F-60), while the default has a > b. Under zero drift both ledgers have gross expectation 0, but their zero-edge drags −c/S differ with S, so mixing geometries biases marker − placebo under the null.
   - Same costs and O7 engine; ring of 300.
   - This is what makes "compared with random entries" sayable at all (E16 R10 feasibility note).
 - **Three-way verdict** (A13 §3.17; Debug and the tooltip's verdict line):
-  - an anytime-valid confidence sequence on the difference of block-aggregated mean net R (marker − placebo);
+  - an anytime-valid confidence sequence on the difference of block-aggregated mean net R (marker − placebo): Δ̂ ± u(n_M²·V̂_Δ)/n_M, with V̂_Δ the cluster variance of the difference over common time blocks (MATH F-67; the same statistic as P6-M1, RT_math);
   - BEATS if the CS lies above +0.02 R; WORSE if below −0.02 R; NO MATERIAL EDGE if inside ±0.02 R; otherwise INCONCLUSIVE, with the MDE printed;
   - no verdict words before ≥ 30 effective markers and ≥ 20 blocks;
   - the words "edge" and "no edge" appear only through this builder.
@@ -1058,14 +1083,14 @@ The legend shows only "APEX": every input uses `display = display.none` and ever
 
 - **Which target the single zone shows:**
   1. while a scenario is live, its target;
-  2. otherwise the leading destination, with a 2-bar challenger whatever the mode, so the zone does not hop between sides.
+  2. otherwise the leading destination, with a 2-bar challenger whatever the mode, so the zone does not hop between sides. This challenger is **state**: its counter is a field of M17's state object, updated in the confirmed engine (E10), not in the last-bar renderer, which has no history to count bars with (RT_pine).
 
   The other side is available on hover in the table's tooltip. This replaces v2's draw-vector side selection (row 152).
 - **What the preset hides:** the two Clean target lines (the single zone replaces them).
 - **What the preset keeps** (user question Q1): markers, outcome tags, path, cone and status line keep their own toggles, default ON. They are spec-required outputs (∞ §23, §33), and markers are rare.
 - **Honesty inside the Classic look:**
   - Line 2 never shows an uncalibrated "%". The old "PoT: 70.1%" never returns.
-  - Table tooltips: "Confirmed swing structure on 4H: BULLISH. Structure state, not a forecast. Structure states showed no directional skill in testing (E7) [L4]."
+  - Table tooltips: "Confirmed swing structure on 4H as of the last completed 4H bar before the current one: BULLISH. Structure state, not a forecast. Structure states showed no directional skill in testing (E7) [L4]." The "as of" clause discloses a regression against v2: with the unshifted fresh read dropped (§16.1), after the market closes (evenings, weekends) the D and 4H rows still show the previous completed HTF bar until the next one opens (RT_pine; DOL_V2_MIGRATION AI-2; the overhaul's P1 fix rp-bias-done/struct-F2 is not carried).
   - When the table and a marker disagree, the marker tooltip says "the table describes structure; the marker describes a qualified liquidity draw; neither predicts direction" (WI C6).
 
 ### 13.3 Colours, accessibility, phones
@@ -1098,8 +1123,8 @@ D3 put the Detailed checks chip and the Classic table both at top right, and Pin
 - **Polylines** have no setters, so they are rebuilt only when their signature changes, on `barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)` (E14 P1). They stay anchored at the last confirmed bar on unconfirmed ticks.
 - **Coordinates:**
   - always `xloc.bar_index` (PineTS cannot test `bar_time` futures, R-11);
-  - future x ≤ x0 + H + 20 ≤ x0 + 140 < 500;
-  - past x is clamped by v2 `f_x` inside the 5,000-bar `time` buffer (v2 L39).
+  - future x ≤ x0 + H + 20 ≤ x0 + 140 < 500 (the documented future limit; the collision shift of §13.3 adds ≤ 10 bars, still < 500);
+  - past x is clamped by v2 `f_x` (`math.max(x, bar_index − 4999)`) inside the 5,000-bar `time` buffer (v2 L39). This also keeps every left edge inside the documented 10,000-bar limit for `xloc.bar_index` drawings, which a Classic zone anchored at a PMH printing candle on a 1m chart (≈ 30,000 bars back) would otherwise break. **Every** past x goes through `f_x`, including outcome traces, ghosts, session/HTF level lines and the Classic zone (RT_pine).
 - **Script caps** keep each type at ≤ 80% of its declaration (400), so garbage collection never deletes the live target's objects (atlas 18 F15).
 
 ### 13.6 Data window (typed titles, `display.data_window`, stable order)
@@ -1110,7 +1135,7 @@ D3 put the Detailed checks chip and the Classic table both at top right, and Pin
 | 2 | `APEX marker event −1/0/+1 [L4]` | non-zero only on emission bars, so the prefix test sees markers (drawings are compared only as end state, OFFLINE_TOOLCHAIN §7 item 8) |
 | 3-4 | `Target ▲ price [L1]`, `Target ▼ price [L1]` | target identity |
 | 5-6 | `Dist ▲ ATR [L2]`, `Dist ▼ ATR [L2]` | — |
-| 7-8 | `Draw Score ▲ [K2·L4]`, `Draw Score ▼ [K2·L4]` | per bar via a sorted mirror of the DS ring and `array.binary_search_leftmost` |
+| 7-8 | `Draw Score ▲ [K2·L4]`, `Draw Score ▼ [K2·L4]` | per bar via a sorted mirror of the DS ring and `array.binary_search_rightmost` with the equality fix of §8.4 (not `…_leftmost`) |
 | 9-10 | `Reach ▲ H [K4·L4, na until calibrated]`, `Reach ▼ H [K4·L4, na until calibrated]` | K3 is never exported as a number |
 | 11 | `Stop price [L3]` | — |
 | 12 | `CRR′ [L2]` | — |
@@ -1180,7 +1205,8 @@ APEX ✓ TARGET REACHED · MNQ1! 5m · PDH 21,450.25 · BUY state from 14:35 · 
 | 4 | No reload dependence | no `last_bar_index` / `calc_bars_count` in state; the only history limiter is an optional fixed-date engine start (`input.time`, default none) | OFFLINE_TOOLCHAIN §4.4b (v2: 186-779 bars changed) |
 | 5 | Pivots at confirmation | events at i + p; the anchor is drawn left only as display, with `confT` in the tooltip; no negative plot offsets | E7 §E; APX6 |
 | 6 | Sessions | final at the close of the chart bar containing the session end (fixes v2's one-bar lag, L898-902) | E8 D.2.3 (VC) |
-| 7 | LTF arrays | read only inside the confirmed block | atlas 18 §7.2 Q3 |
+| 7 | LTF arrays | read only inside the confirmed block. R7 is the one unshifted request (lint L-REQ exception): it is used only where a session boundary falls inside a chart bar, and only the intrabars **before** that boundary enter the session H/L; those intrabars are complete before the containing chart bar closes, so the realtime and historical values agree (RT_pine) | atlas 18 §7.2 Q3 |
+| 7b | Levels that arrive with a new period | PD/PW/PM and HTF/STF pivots and HTF FVGs are inserted only if the arrival bar has not already traded through them (edge E-5 guards) | DOL_V2_MIGRATION AI-1; VALIDATION_PLAN X-ARRIVE |
 | 8 | Live values | `…Live` suffix; never written to `var`; never in confirmed alerts; no live value decides visibility (v2 `dolShown` removed) | atlas 18 F18 |
 | 9 | Forbidden in logic | no `varip`, `barstate.isnew`, `barstate.isrealtime`, `timenow` (only the delayed-feed display), `time_tradingday`, `session.isfirstbar/islastbar` (untestable offline, PineTS R-2/R-3) | lint L-TIME; atlas 18 R9-18 |
 | 10 | Alerts | `freq_once_per_bar_close`; flags from the confirmed block; one opt-in intrabar class, monotone and announced | E14 P5 (gated: 0 intrabar alerts; ungated control: 10) |
@@ -1224,11 +1250,17 @@ All calls sit in §08 at global scope and run unconditionally (whether an unexec
   - the unshifted "fresh" pair: a standing leak hazard, and the fresh read on the HTF-closing bar is untestable offline (R-11, R-12);
   - the 1H OHLCV profile feed;
   - the D/W partial-period fold logic.
-- **On charts ≥ D:** R4 (and R5, R6 at or below the chart TF) is discarded by `f_tfSafe`, and the prior day comes from the chart's own `high[1]`/`low[1]`.
+- **On charts ≥ D:** `f_tfSafe` does **not** discard a request; it substitutes the chart TF when the requested TF is lower (v2 L583-584). Unguarded, R4 on a weekly chart would return the **previous week's** high labelled PDH. Each of R4-R6 therefore carries a validity flag: used only when its TF is strictly above the chart TF; when equal, the level comes from the chart's own `high[1]`/`low[1]` (identical values); when below, the source is off (n/a, no candidate). The same flag sets q_k = 0 for R1-R3 (RT_pine).
 
 ### 16.2 Plots
 
 18 data-window plots (§13.6) + 15 `alertcondition`s = **33 of 64** plot counts (`alertcondition` counts toward the limit, `limitations.md`). There is no `plotshape` layer: markers are labels, because only labels carry a per-marker tooltip.
+
+**Plot-count rules (RT_pine):**
+- Every exported plot uses a **constant** colour: a series colour adds a second plot count per call (`limitations.md` "Plot limits").
+- A `plot()` counts even when its display is off, so input toggles do not save plot counts.
+- **Transient parity plots** that BUILD_PLAN gates use (S2, S3, S7, S10, S12 and others) count too. At most **31** may exist at any step (33 + 31 = 64), and S20 removes all of them; a parity plot that must survive goes into the 18 or replaces one.
+- The VALIDATION_PLAN probe (`apex_probe.pine`, appended at run time) has the same 31-count budget whenever the probed file is meant to compile on TradingView; it packs flags into bitmask plots. PineTS does not enforce the limit (unverified), so a probe that passes offline can still exceed 64 on TradingView.
 
 ### 16.3 Drawings (script caps 400 each of the declared 500; polylines cap 8 of 10)
 
@@ -1256,7 +1288,7 @@ Tables: ≤ 4 (§13.4).
 | Work | Bound | Est. ops (average) |
 |---|---|---|
 | Lifecycle (`lqPool` + `lqWatch`) | O(40 + 32) | ≈ 900 |
-| Registry re-entry (every 5th bar or on a new entry; largest single loop 60 × 40 = 2,400 visits) | O(R·P)/5 | ≈ 500 |
+| Registry re-entry (τ mod 5 = 0 or on a new entry; largest single loop 60 × 40 = 2,400 visits) | O(R·P)/5 | ≈ 500 |
 | Anchor scan on a new pivot (≤ 300, ≈ 1 in 5 bars) | O(300)/5 | ≈ 60 |
 | FVG / iFVG / OB trackers | 60 / 10 / 30 | ≈ 400 |
 | Regions (sort + sweep) | O(P log P) | ≈ 250 |
@@ -1264,7 +1296,7 @@ Tables: ≤ 4 (§13.4).
 | DS ring (sorted mirror insert/remove, 2 binary searches) | native | ≈ 60 |
 | Cone ring appends (8) + 3 sorted-mirror updates at k = H | O(1) + native shifts | ≈ 150 |
 | Coverage origins | O(1) | ≈ 20 |
-| Probe resolution + block adds; gate recompute on resolution bars (O(B·10) every S_p bars) | — | ≈ 600 |
+| Probe resolution + block adds; gate update from running sums on resolution bars (O(142) every S_p bars; a block eviction subtracts 142; IRLS slope every 50 bars ≤ 25 × 20; §10.4). A full ring pass instead would cost B × 142 ≈ 5,300 (H = 60, 5m) to 36,000 (H = 10, 1h) reads per resolution bar | — | ≈ 600 |
 | Probe issue (≤ 14 bucket searches over ≤ 40 candidates, every S_p bars) | — | ≈ 120 |
 | Trades (≤ 64 open) + placebo | O(T) | ≈ 600 |
 | Percentranks (builtin, 2 × 500) | — | ≈ 1,000 |
@@ -1280,18 +1312,19 @@ Tables: ≤ 4 (§13.4).
 ### 16.5 Memory and compiled size
 
 - **Memory:** collections per §6.4; every array is ≤ 100,000 elements, and the total is ≈ 150k floats.
-- **Compiled size** is the second risk at ≈ 3,600-4,000 lines: the IL-token limit (100,256 per D1/D2's reading of `limitations.md`) and 1,000 variables per scope.
+- **Compiled size** is the second risk at ≈ 3,600-4,000 lines: the IL-token limit (100,256 tokens, confirmed in the docs mirror `limitations.md` "Compiled tokens") and 1,000 variables per scope. The compiler discards only code that cannot affect an output; code behind an input toggle is still compiled, so an OPTIONAL-OFF layer costs tokens until it is deleted.
 - **Mitigation:**
-  - keep engine locals inside the confirmed block's scope;
+  - keep engine locals out of the global scope, and split the confirmed block: one function/method or nested block per engine step, module scalars as fields of one `var` state object per module (§5 scoping rules). "Locals inside the confirmed block's scope" alone would put the locals of all eighteen steps into one scope with the same 1,000 limit;
+  - long constant strings (marker "Tested" block, tooltips) are built once as `const string`s, not repeated;
   - the OPTIONAL-OFF research layers are the first to drop: M11 profile, OB/breaker, the reference request R8, the random-level baseline.
 
 ### 16.6 Mitigation ladder (applied in order if the Profiler fails; never by reintroducing `last_bar_index` gating)
 
 1. raise the probe stride (S_p = round(H/8));
-2. registry re-entry every 10 bars;
+2. registry re-entry on τ mod 10 = 0;
 3. 60-minute slot tables on ≤ 1h charts;
 4. cone anchors 8 → 6;
-5. gate recompute only at block close;
+5. gate clauses re-evaluated only at block close (the running sums of §10.4 are already O(142));
 6. a **fixed-date engine start** (`input.time`, default off): an absolute date is identical on every reload that covers it.
 
 ---
@@ -1326,7 +1359,7 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 
 ### 17.3 Horizon
 
-- **Input:** "Horizon" = Auto | 20 | 40 | 60 | 80 | 100 | 120 bars; Custom adds 5 and 10. These are E17's fitted grid. D1's 30 and 90 are not offered: each selectable H needs its own tables and rings (E17 D.1).
+- **Input:** "Horizon" = Auto | 20 | 40 | 60 | 80 | 100 | 120 bars; Custom adds 5 and 10. These are E17's fitted grid. D1's 30 and 90 are not offered: each selectable H needs its own tables and rings (E17 D.1). **Pine form (RT_pine):** an input's `options` list is a constant and cannot depend on another input, so the one dropdown lists all eight values, with 5 and 10 labelled "(Custom style)". They take effect only with Style = Custom; with any other style the chart uses 20 and the amber note says why. H is an "input int" after resolution (simple), which `ta.highest(high, H)`, `ta.lowest(low, H)` and the ring sizes require.
 - **Derived per H:**
   - S_p = max(1, round(H/12));
   - W_g = 33·H;
@@ -1352,6 +1385,7 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 | OE50 | m = 50, 7 buckets | E4 |
 | Cooldown | 6 bars | E16 B.8 |
 | Stop floor | b ≥ 0.5 ATR (≤ 8) | A12 §3.14 |
+| Fixed v2 constants whose inputs are removed (RT_pine; DOL_V2_MIGRATION AI-5) | pool zone depth `zoneATR` 0.20 (Classic zone height; display only); FVG quality gate `fvgQMin` 0.45 (clutter filter, row 78); registry and parked-HTF-FVG **re-entry within 10·`atrE`**, below the 15·`atrE` ejection so a level cannot oscillate in and out. None enters d, a rank or a score | v2 L106-107, L128, L1996, L2038 |
 
 ### 17.5 Inputs (≈ 86; v2 had 105)
 
@@ -1445,13 +1479,13 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 
 | ID | Question | Data and method | Pass / consequence |
 |---|---|---|---|
-| **P6-M1** | Do APEX markers do worse than random entries? (**kill rule**) | the exact §12 definition and O7 fills, BALANCED and FAST, on CME NQ/ES/YM/RTY/GC/CL 5m/15m/1h and BTC 1h, walk-forward OOS; an anytime CS on the block-aggregated difference (marker − placebo) in net R | **if the CS lies entirely below −0.02 R on CME for a TF group, markers default OFF for that TF group**, the status line says "markers off: worse than random entries in testing", and the user is told before release. NO MATERIAL EDGE or INCONCLUSIVE: markers stay with the "no edge" record. BEATS changes no wording until it replicates on a fresh period |
+| **P6-M1** | Do APEX markers do worse than random entries? (**kill rule**) | the exact §12 definition and O7 fills, BALANCED and FAST, on CME NQ/ES/YM/RTY/GC/CL 5m/15m/1h and BTC 1h, walk-forward OOS; the block-aggregated difference (marker − placebo) in net R with its cluster variance V̂_Δ (MATH F-67). **KILL is decided on the fixed-sample 95% interval Δ̂ ± 1.96·√V̂_Δ**: Phase 6 looks once, so the anytime boundary (the chart's, which looks every bar) would only cost power, being 1.6-1.8× wider. BEATS and NO MATERIAL EDGE need the anytime CS (RT_math) | **if the fixed-sample interval lies entirely below −0.02 R on CME for a TF group, markers default OFF for that TF group**, the status line says "markers off: worse than random entries in testing", and the user is told before release. NO MATERIAL EDGE or INCONCLUSIVE: markers stay with the "no edge" record. BEATS changes no wording until it replicates on a fresh period |
 | **P6-M2** | Are markers rare but alive? | same data, default inputs | ≤ 10 markers per side per 1,000 bars and ≥ 1 per side per 2,000 bars on 5m-1h CME in BALANCED; report 1m separately (costs may legitimately keep it below the floor); report the share of bars with a live scenario (soft target ≤ 1/3). Failure → adjust only persistence or the range requirement, never the cost check, and re-measure on a fresh period |
 | P6-M3 | Range requirement | P6-M1/M2 with "Provisional allowed" vs "Full" | report both; keep the default unless M1 differs between them |
 | **P6-P1** | K4 availability and false-label rate of this exact gate | simulated probe streams through the block-window gate: calibrated, and miscalibrated by 2/5/10 pp uniformly, by tercile and by session; plus the data-lab series | "ever" false-label rate ≤ 2% on miscalibrated streams; availability reported at 5k/10k/20k bars; W_cal and the off-hysteresis re-tuned only inside this pre-registered test |
 | P6-P1b | Debiased ECE veto | as P1 | adopt only if its false-veto rate on calibrated streams is ≤ 2% and it lowers P1's false-label rate |
-| **P6-F1** | √k cone interpolation | E1 data; coverage at interpolated k | within 2 pp of nominal, else draw anchors only |
-| P6-B1 | Survival-weighted break cost | E12 per-position gap and halt losses | CRR′ mean within the CI of the realised extra loss |
+| **P6-F1** | √k cone interpolation | E1 data; coverage at interpolated k | within 2 pp of nominal **and** within 1 pp of the anchor coverage on the same origins, else draw anchors only. If the anchors miss nominal by as much as the interpolated points, the failure is the window's, not the interpolation's: it goes to W5, and "anchors only" would not fix it (RT_math) |
+| P6-B1 | Survival-weighted break cost | E12 per-position gap and halt losses | CRR′ mean within the CI of the realised extra loss, **and** that CI's half-width ≤ 0.05 R per break class; a wider CI is INCONCLUSIVE, not a pass (a non-rejection test passes trivially on few positions; RT_math) |
 | **P6-R1** | Every-bar engine within time limits (user, EXP-P4 Profiler) | 3 runs on 20k-40k-bar 1m/5m charts | median ≤ 50% of the failure point; else the §16.6 ladder in order |
 | P6-S1 | Start-point parity | harness T5 with ≥ W_cal + H + 513 bars | signal plots ≥ 98% agreement over the last 1,000 bars; DS and K4 identical |
 | — | Harness T1-T10; E13's 60 tests; ledger tests VOL-X11, LIQ-E3, LIQ-E12, LIQ-E13, P3/P4, STR-X7/X12b, E15 D3.3 | as pre-registered | as pre-registered |
@@ -1482,6 +1516,8 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 | A-18 | E12: EM_H = A·m_h (per-hour median) | EM_H = A·M_{H,g} from the cone ring | one distribution, no duplicate state |
 | A-19 | row 192: P2 every-bar sorted mirrors for all anchors | mirrors at k = H only; other anchors sorted on the last bar | per-bar cost; same Hazen estimator; parity re-test in BUILD_PLAN S11 |
 | A-20 | E4 bucket edges start at 0.30 | 0.25 | covers the candidate domain (negligible) |
+| A-21 | C-28: fixed-contract bands CMR 0.07 / 0.135 | CRR′_fix = (c + S·Σ N·g)/(1.9·A) with the CRR bands; CMR is a readout (RT_math) | E12 C2 derived 0.07 / 0.135 at E12's EM = 1.4 ATR; A-18 changed EM_H to the H-bar median (≈ 3.3 ATR at H = 60), which would make the same bands ≈ 2.4× more lenient (MATH AI-1, EX-11) |
+| A-22 | C-04 (e): "no proven tercile bias" | (e)/(e′) as equivalence clauses for the current cell (RT_math) | the "not proven" form leaves K4 ON with the current cell off by > 0.05 in 72-99% of simulated one-cell ±0.10 streams (§10.5) |
 
 ---
 
@@ -1510,7 +1546,7 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 ### 22.1 For the user (three; defaults chosen so the build can proceed)
 
 1. **Classic preset scope.** Should "Classic DOL look" keep the markers, path, cone and status line ON (default here: they are spec-required outputs and markers are rare), or restore the old look exactly (markers and path OFF, the status in the table's last row)?
-2. **Default sizing basis.** Should the cost check assume risk-based sizing (CRR = costs ÷ stop, default here) or a fixed number of contracts (CMR = costs ÷ typical move)? This matters for prop traders on fixed-contract micros. It changes which bars are blocked for costs (E12 R10).
+2. **Default sizing basis.** Should the cost check assume risk-based sizing (CRR = costs ÷ stop, default here) or a fixed number of contracts (CRR′_fix = costs ÷ a typical 1.9-ATR stop, E12 C2's translation; §11.2)? This matters for prop traders on fixed-contract micros. It changes which bars are blocked for costs (E12 R10).
 3. **Empty event list.** With no events pasted, should markers carry "events: unknown" and still appear (default here), or be blocked until a current list is entered?
 
 ### 22.2 For Phase 6 or a later version
@@ -1552,12 +1588,204 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 | W1 | the marker ledger is worse than the placebo beyond −0.02 R on CME (P6-M1) | markers default OFF on that TF group, and the user is told before release |
 | W2 | users read the flat path as broken, or ask for a slope | reopen the sloped bridge as an opt-in, never the default, with its realised record on the line |
 | W3 | BALANCED emits ≈ 0 markers per 2,000 bars on 5m-15m CME with typical history | adjust the range requirement or persistence (never the cost check), then re-measure on a fresh period |
-| W4 | the K4 gate false-labels > 2% (P6-P1), or never opens on calibrated 1h streams with ≥ 10,000 bars | re-tune the gate inside the pre-registered P1, never by eye |
+| W4 | the K4 gate false-labels > 2% (P6-P1), or never opens on calibrated 1h streams with ≥ 10,000 bars | re-tune the gate inside the pre-registered P1, never by eye. (RT_math: the gate as first written, with "no proven bias" cell clauses, false-labelled 72-99% of one-tercile/one-session ±0.10 streams in a zero-drift simulation; no W_cal or hysteresis value can repair that, which is why §10.5 (e)/(e′) are now equivalence clauses) |
 | W5 | live cone coverage < 0.74 at n_eff ≥ 25 on fresh data | label that pool "≈ x% observed", or widen by a documented factor |
 | W6 | E2's or E17's R10 reverses a finding | the tested-record text and the horizon rules change |
 | W7 | the Profiler fails even after the ladder | trade reach for speed only through the fixed-date start; principle 4 stays |
 | W8 | the TradingView compile or Bar Replay shows a confirmed value changing later | fix before release; no "no repaint" claim |
-| W9 | two users with ≥ W_cal + H + 513 bars see different K4 or DS values | the bounded-window implementation is wrong (P6-S1) |
+| W9 | two users with ≥ W_cal + H + 513 bars see different K4 or DS values | the bounded-window implementation is wrong (P6-S1), unless their candidate pools differ: pool memory is not bounded in time (§10.4 caveat), so P6-S1 first compares the pools and reports pool-driven differences separately (RT_pine) |
 | W10 | the session clause (e′) is almost always the failing clause | the time-of-day level effect is too large to leave out of the model; promote the clock term through E15 D3.3 |
 
 *End of APEX_ARCHITECTURE.md. Every number is quoted from the cited report sections or recomputed from published coefficients ("computed here"). No new experimental result is claimed.*
+
+---
+
+## Red-team review (RT_pine)
+
+- **Role:** Pine v6 feasibility and consistency red team (not an author of this document, BUILD_PLAN or the companion specifications).
+- **Date:** 2026-12-03, about 23:45-24:00 UTC. The math red team (RT_math) edited §10.5, §19.2 and §23 in parallel; RT_pine did not touch the gate clauses.
+- **Method:**
+  - Read this document and BUILD_PLAN in full, and the "Architecture issues" sections of the seven companion specifications.
+  - Checked every budget against the Pine v6 docs mirror (`writing_scripts/limitations.md`, `reference/array.md`, `concepts/inputs.md`, `writing_scripts/debugging.md`, `visuals/overview.md`).
+  - Checked the reused v2 functions against `indicators/dol_engine.pine` (`f_x` L421, `f_tfSafe` L583, `f_pot` L451-461, `f_raceH` L483-500, `f_structure` L750-835, `f_htfFvg` L837-848, the requests at L975-1067).
+  - Counted the test datasets in `apex/validation/data/`.
+- **Not run:** TradingView compile, Profiler and Bar Replay (no access). No Pine code exists yet, so every finding is a design or desk check.
+
+### What holds (checked, no change)
+
+| Budget or rule | Platform limit (docs) | Design | Verdict |
+|---|---|---|---|
+| Unique `request.*` calls | 40 (64 Ultimate) | 8 | OK |
+| Tuple elements, all requests together | 127 | 60: R1 12 + 5 + 1, R2/R3 13 each, R4-R6 3 each, R7 3, R8 4 (v2's `f_structure` returns 14, minus the unshifted pair = 12; `f_htfFvg` returns 5, all shifted) | OK |
+| Plot counts | 64 | 33 (18 data-window plots + 15 `alertcondition`s) | OK, with the transient-plot rule added in §16.2 |
+| Lines / boxes / labels | 500 each (declared) | worst ≈ 127 / 39 / 156; script caps 400 | OK |
+| Polylines | 100 IDs; 10,000 points each | 2 objects, ≤ 242 points | OK |
+| Future `xloc.bar_index` | 500 bars | ≤ x0 + 150 | OK |
+| Past `xloc.bar_index` | 10,000 bars | `f_x` clamps to 4,999 | OK once every past x uses `f_x` (§13.5) |
+| History buffer | 5,000 (10,000 for OHLC/time) | `max_bars_back = 500`, `max_bars_back(time, 5000)`; offsets ≤ 500 | OK |
+| Loop time | 500 ms per loop | largest loop ≈ 2,400 visits | OK |
+| Collections | 100,000 elements; maps 50,000 pairs | cone rings ≤ 3,960 each; `tfOpenBar` ≤ 4,000 pairs | OK; the calibration block ring was the exception, fixed below |
+| Strings | 40,960 characters | event list ≤ 200 lines; tooltips ≈ 1-2 k | OK |
+| `input(…, active = …)`, `input.text_area`, `display`, `chart.is_standard`, `polyline.new` with series style and colour | v6 | as used | OK |
+| `alertcondition` | global scope, constant message | as specified | OK |
+
+Repaint checks:
+- **HTF reads:** R1-R6 and R8 are `[1]` + `lookahead_on`, and new periods come from the request's own `time[1]`.
+- **Pivots:** confirmed at i + p.
+- **Sessions:** final at the containing bar.
+- **Polylines:** rebuilt at the last confirmed bar only.
+- **`timenow`:** display only.
+- **Strides:** keyed on τ.
+- **Probes:** resolve cohort-delayed.
+
+The R7 lower-TF request is the only unshifted read. It is safe because only intrabars before the session boundary enter the session high and low, and those are complete before the containing chart bar closes (§15 rule 7).
+
+User decisions:
+- **Markers:** rare and qualified, with cost OK in both modes and the tested record printed (§12).
+- **Default chart:** clean, with the bias table OFF.
+- **Classic DOL look:** one-click, with the D/4H/1H table, one dashed neon zone with a glow core, a dashed tether to "Target: <type> / Draw Score n (rank)" or the calibrated PoT, and dark-green iFVG boxes (§13.2).
+- **Marker colours:** green/red by default, blue/red as a setting (§12.5).
+
+All three decisions are honoured. Module ids M01-M26 match across this document, BUILD_PLAN (S0-S20 cover every module) and DOL_V2_MIGRATION.
+
+### Errors found and fixed in place
+
+| # | Severity | Finding | Fix (where) |
+|---|---|---|---|
+| P-1 | **H: runtime halt** | The calibration block ring can exceed Pine's 100,000-element collection limit. Custom H = 5 with the allowed W_cal = 20,000 on a 4h or daily chart gives W_blk = 20 and B_max = 1,002 blocks, which is 144,288 floats in one array. §6.1/§6.4 also said 135 statistics per block and B_max ≤ 250; §10.4 said 142 and "≤ 252 (H = 20 on 1h)", but H = 20 actually gives 127. | Stride 144 (142 statistics + 2 bar stamps); floor W_blk ≥ ⌈W_cal/250⌉, so B_max ≤ 253 and ≤ 36,432 floats; a full ring evicts its oldest block (§6.1, §6.4, §10.4; BUILD_PLAN S12; MATH F-48; REGISTRY CAL-02; VALIDATION_PLAN AC-8 and test 51) |
+| P-2 | **H: wrong statistics** | Blocks were keyed on τ (calendar time) but sized in bars. On CME a τ-block holds about 0.68 of W_blk bars, and on RTH-only equities about 0.2, so up to 5× more blocks fall inside W_cal than B_max holds. Window membership in bars also needs a bar stamp. | W_blkτ = ⌈W_blk/ρ_tpl⌉ by session template; first and last issue `bar_index` stored per block (as MATH F-49 proposed) (§10.4) |
+| P-3 | **H: execution time** | "Sums are recomputed over the ring on resolution bars, O(B·10)" understates the cost: a full pass reads B × 142 values. That is ≈ 18,000 reads every 2 bars at H = 20 on 1h, and ≈ 36,000 every bar at H = 10, which would dominate §16.4's 6.5k-ops-per-bar budget. | Running accumulators: add on resolution, subtract on eviction, and between-block variance from three running sums. The gate costs O(142) (§10.4, §16.4, §16.6 rung 5; BUILD_PLAN S12; MATH F-49) |
+| P-4 | **H: wrong prior** | BUILD_PLAN S10 told the writer to build p₀ from v2 `f_pot` with σ = 0.625·√H. `f_pot` caps at 0.95, and its `sig` is the per-bar σ (it multiplies by √h itself), so the prior would be scaled by √H twice and tied for near targets. | A dedicated uncapped `f_p0`, plus an assert that p₀(0.25, 60) = 0.959 (§8.2; BUILD_PLAN S10; MATH AI-4, DOL_V2_MIGRATION AI-8) |
+| P-5 | **H: wrong DS** | `array.binary_search_leftmost` returns "the last element less than v, or 0", so DS was off by one and ambiguous at the bottom of the ring. §8.4 also computed DS only on the last bar, while the data window needs it every bar. | Every-bar sorted mirror; count via `binary_search_rightmost` with the equality fix; a brute-force assert (§8.4, §13.6; BUILD_PLAN S10; DOL AI-6) |
+| P-6 | **H: compile failure** | Forward references in the file layout. The §10 slot-ratio series read slot tables declared in §11, and the §08 event parse wrote arrays declared in §11. The resulting undeclared back-edge (tables written in E8, read by global series on the next bar) was not in §3.3. | Tables declared in §10 and event arrays declared in §08; edge **E-6** declared (§3.3, §5; BUILD_PLAN S9) |
+| P-7 | **H: compile failure** | Pine functions cannot reassign global variables of fundamental types (docs `debugging.md`). §5 §12 "state helpers" set module scalars (ids, cooldowns, challenger counters, scenario state). | Per-module `var` state objects whose fields helpers may mutate; one function or nested block per engine step, which also keeps each scope under 1,000 variables (§5 scoping rules, §16.5; BUILD_PLAN common checks, S3) |
+| P-8 | **H: availability** | Warm-up was inconsistent: §6.3 said ≥ 20 sessions per slot, BUILD_PLAN S9 said 5. Under 20 sessions, Hys-B stays WARMUP for ≈ 28,100 bars on CME 1m and ≈ 6,000 on 5m, more than a 5,000- or 10,000-bar plan loads, so V would block every Scalping marker. | 5 sessions (E4's tested imputation), with the true counter shown in N0 (§6.3, N0; BUILD_PLAN S9; MATH F-17 note) |
+| P-9 | M: repaint | Edge E-5's argument ("the confirming bar lies inside the level's window") is false for levels that arrive with a new period (PD/PW/PM, HTF/STF pivots, HTF FVGs). | Arrival guards kept from v2, plus rule 7b (§3.3, §4.2 E6, §15; BUILD_PLAN S7; DOL_V2_MIGRATION AI-1) |
+| P-10 | M: wrong outcomes | Probe resolution "at τ₀ + H" mixed τ with bar counts. If the engine skips the resolution bar (`dataOK` false), `ta.highest(high, H)` covers a shifted window. | Count bars via a stored bar₀; late resolution with hiH[j′ − H] ≤ 400, else discard; GAP/HOLE windows discarded (§4.2 E2, §6.1 `Probe`, §10.2; BUILD_PLAN S12; MATH F-46) |
+| P-11 | M: silent mislabel | "R4-R6 are discarded by `f_tfSafe` on charts ≥ D" is false. `f_tfSafe` substitutes the chart TF, so on a weekly chart R4 returns last week's high as "PDH". | A validity flag per request (§16.1; BUILD_PLAN S4) |
+| P-12 | M: lint blocks required text | L-PCT forbids every "%" outside `f_fmtProb`, yet §9.2, §13.1 and §17.5 require "80% range". L-REQ requires every request to be `[1]`-shifted, which R7 is by design not. | `BAND_TXT` whitelist; R7 exemption with confirmed-block-only reads and no `f_tfSafe` around its TF (§7.3) |
+| P-13 | M: reload identity | The key triple used the live price, which outward merges and crops change, so a merged pool could earn a second marker. | Frozen creation key `keyTk` (§6.1; BUILD_PLAN S7; DOL AI-7, DOL_V2_MIGRATION AI-3) |
+| P-14 | M: principle 6 | Registry re-entry "every 5th bar" (v2 `bar_index % 5`), and the re-entry distance was left undefined once `maxATR` was removed. | τ mod 5; 10·`atrE`; three v2 constants made explicit (§4.2 E6, §16.4, §16.6, §17.4; BUILD_PLAN S7; DOL_V2_MIGRATION AI-5/AI-9) |
+| P-15 | M: undefined identifier | The Q·Data check and N3 used a "roll flag" that no module defines. Pine has no historical roll marker. | integInH = GAP ∨ HOLE; the residual is disclosed (§12.2, N3; MATH F-06) |
+| P-16 | M: dead state | U0 ("tercile WARMUP") could never show a band, because rings get no appends while g is na. | U0 when the current tercile's n_eff < 10 but the pooled count is ≥ 10 (§6.3; BUILD_PLAN S11; MATH AI-6) |
+| P-17 | M: false invariant | PAV on p_disp at the bucket midpoints leaves jumps at bucket edges, so "a farther target never shows a higher value" fails and the Debug invariant would fire. | Weighted PAV on the shifts (§10.3; BUILD_PLAN S12; MATH AI-2) |
+| P-18 | M: test cannot run | The S12 start-point test named `NQ_1h` (6,271 bars), which is fewer than W_cal + H + 513 + 1,000 = 11,533 at any grid H. | `NQL_1h` (17,488 bars) (BUILD_PLAN S12) |
+| P-19 | M: input options | Pine `options` lists are constants, so "Custom adds 5 and 10" cannot be a dynamic dropdown. | One list of eight values; 5 and 10 effective only in Custom (§17.3; BUILD_PLAN S10) |
+| P-20 | L | `dataOK` and the warm-up were conflated (if `dataOK` contained the warm-up, the lifecycle, rings and slot tables would not run before bar 513). DOL AI-19's segment-break check came after the sweep events. The Classic 2-bar challenger had no owner with history. `behind_chart` (script-wide z-order) was unstated. The plot-count rules (series colour = 2 counts, toggles save nothing, transient parity plots, a 31-count probe budget) were unstated. Pending-probe worst case is 210, not 182. "H ≤ 92" should read "H < 90". The 10,000-bar past limit and the 500-bar future limit were not cited. The Classic table hid the AI-2 staleness regression. The §0, §10.4 and W9 parity claims ignored that pool memory is not bounded in time. | §0, §3.2, §4.1, §4.2 E0/E3, §5, §6.4, §10.2, §10.4, §13.2, §13.5, §16.2, §16.5, §23 W9; BUILD_PLAN common checks, S3, S8, S15, S16, S20; VALIDATION_PLAN §1.3 |
+
+### Residual concerns (not fixed here; owner in brackets)
+
+1. **Total execution time is the top risk and is unmeasured.** The every-bar engine is estimated at ≈ 6.5-10k primitive operations per bar, ≈ 2.6-4 × 10⁸ at 40k bars. The plan time limit is undocumented. Only the user's Profiler (P6-R1) can settle it [user, Phase 6].
+2. **Compiled size (100,256 IL tokens) cannot be measured offline.** Only an overflow is reported. At 3,600-4,000 lines plus long tooltip strings, compile checkpoints 1-3 are the only test [user].
+3. **Start-point parity is not guaranteed by construction.** The liquidity pool's memory (unswept HTF/registry levels within 15·`atrE`) is not time-bounded, so DS, probes and K4 can differ between loads until the pools agree. P6-S1 must compare pools first [Phase 6].
+4. **Plan-dependent availability.** The full W_cal window needs ≈ 10,600 bars (a Premium plan). On 1m, the 5-session slot warm-up still needs ≈ 7,400 bars, so a Basic plan never leaves WARMUP. This is stated in `APEX_DATA_LIMITATIONS.md` §6 and should lead the user guide [Phase 7].
+5. **Mathematical items left to RT_math or the lead architect** (cross-document inconsistencies that are not Pine questions):
+   - MATH AI-1: the CMR bands were derived at H = 12 but are applied at the selected H.
+   - MATH AI-17: drag_R = −CRR′/(1 + CRR′) is in E12's R unit, while the O7 ledger uses R = S, so one tooltip mixes two units.
+   - MATH AI-11: deff floor at 1.
+   - MATH AI-10: the on-chart verdict will almost always read INCONCLUSIVE.
+   - FORECASTING FI-1: GAP windows are dropped from cone rings that were calibrated with them.
+   - DOL AI-4: incumbent retention below 0.25 ATR.
+   - DOL AI-11: the Approaching threshold under p₀ versus E6's d50.
+   - REGISTRY RI-4: `syminfo.type` values for crypto spot/perpetuals.
+6. **TradingView-only behaviours stay unverified [P-E14]:**
+   - `alertcondition` `{{plot("…")}}` placeholders whose titles contain non-ASCII characters ("▲", "′"). If they fail, use ASCII aliases.
+   - The CW10003 warning on `time()` in loops.
+   - PineTS not enforcing the 64-plot limit.
+   - Mobile tooltips.
+7. **The probe plot budget is unverified.** The VALIDATION_PLAN probe lists ≈ 33-37 single-value exports. It must pack flags to stay ≤ 31 if it is ever compiled with the script on TradingView.
+
+**Verdict: PASS WITH FIXES.**
+- The architecture and build plan can be implemented in one Pine v6 file within the documented limits, once the fixes above are applied.
+- No offline tool would have caught these:
+  - P-1 halts the script at the collection limit.
+  - P-2, P-4 and P-5 produce wrong statistics, priors or Draw Scores.
+  - P-3 blows the per-bar time budget.
+  - P-6 and P-7 fail to compile.
+  - P-8 keeps markers off on typical plans.
+- None needs a change to a user decision or to the evidence-based design.
+
+---
+
+## Red-team review (RT_math)
+
+- **Role:** mathematics and statistics red team, not an author of this document or its companions.
+- **Date:** 2026-12-03/04, about 23:15-00:30 UTC.
+- **Scope:** this document, BUILD_PLAN, APEX_MATHEMATICS, APEX_DOL_SPECIFICATION, APEX_FORECASTING_SPECIFICATION, APEX_FEATURE_REGISTRY, APEX_DATA_LIMITATIONS, DOL_V2_MIGRATION (read for maths only) and VALIDATION_PLAN.
+- **Coordination:** RT_pine edited in parallel and had already applied MATH AI-2, AI-3, AI-5, AI-8 and AI-14 (§10.2-§10.4, §6.3, §6.4). Those are not repeated here. Every edit below is tagged "RT_math" where it was made.
+- **Method:**
+  - Re-ran `apex/APEX_TESTS/math/apex_math_reference.py`. The output was byte-identical before any change.
+  - Recomputed every formula, worked example and threshold below in Python (scipy 1.18, numpy 2.5).
+  - Checked the quoted numbers against the experiment reports and, for E2 (no written results yet), against `apex/validation/python/experiments/E2_signals/out/summary.md`.
+  - Wrote and ran a gate simulation, kept as `apex/APEX_TESTS/math/rt_math_gate_sim.py` with its output in `rt_math_gate_sim.out.txt`. It uses fixed seeds and reproduces exactly.
+  - Extended the reference script: EX-19 gains the half-pass n; EX-28 and EX-30 gain the paired-block verdict. The new SHA-256 prefixes are in MATH's header.
+- **Not run:** no experiment was re-run, and no TradingView or PineTS run was made. The simulations are reduced models, stated as such, not evidence about markets.
+
+### Checked and consistent (recomputed, no change)
+
+- **Priors:**
+  - The RESEARCH coefficients 1.548 / −1.053 / −0.174 / −0.573 and their SEs equal the E3 B.7 5m row. The 1h-like row (1.494 / −1.019 / −0.259 / −1.341) is correctly left unused.
+  - d* = 0.0485 ATR. The 0.5-crossings are 3.397 ATR (lvr 0), 3.81 (lvr −0.3) and 3.02 (lvr +0.3).
+  - p₀ tables are correct. σ₁ = 1/√(8/π) = 0.6267 ≈ 0.625 (E4 line 134), and 0.42156 = Φ⁻¹(0.75)·0.625.
+- **Two-barrier race series** (v2 `f_raceH`, μ = 0), checked against a Brownian-bridge-corrected Monte Carlo (200,000 paths, 10 sub-steps, exact crossing probabilities):
+  - Π(1, 2; 20): 0.6591 vs 0.6585 ± 0.0011;
+  - Π(1.8, 2.1; 60): 0.5381 vs 0.5395;
+  - Π(2, 2; 6): 0.1913 vs 0.1922 / 0.1901.
+  - The series is the continuous-monitoring answer, so the BUILD_PLAN S10 assert 0.659 ± 0.002 holds.
+  - Survival: N(6) = 0.617, N(24) = 0.0707, N(15; 1.8, 2.1) = 0.189.
+- **The §12.7 marker arithmetic:** CRR 0.0274, CRR′ 0.0312, RR 0.857 / 0.808, BE 0.553, the BE identity (S + c)/(D + S) = 1/(1 + RR_net), and the worked example 0.553.
+- **The CS boundary:** u(v) re-derived from the two-sided normal-mixture martingale.
+- **Clause (c) sample sizes:** 789 / 5,172 / 8,949, and 2,361 / 15,638 / 26,901 at a true CITL of 2 pp.
+- **Sizes and bounds:** W_cal floor (H < 90), B_max, the pending bound (worst 210), cone anchors, the history needed for NORMAL and PROVISIONAL, ETA50, Wilson(0.77, n_eff 25) = [0.576, 0.892], and the FQS example 50.0.
+- **E12:**
+  - the CRR bands equal E12 C2;
+  - E12's CMR bands are the CRR bands at a 1.9-ATR stop and EM = 1.4 ATR (CRR = 0.737·CMR).
+- **E16 B.7:** confirmation shares 0.40 / 0.40 / 0.35.
+- **E17 T6:** net R < 0 in all 32 cells; on 1h, edge vs matched random has a CI below 0 at H = 5, 20 and 120 (the other H overlap 0). E17 B2: 42-45 pp. E17 D.5: 0.17-0.59.
+- **E2 C3:** −0.086 R [−0.146, −0.029], n 9,932 (53% NQ 5m, 20% BTC 1h), matches the E2 summary line 481.
+- **Other quoted results:** E1 0/99 and coverage 0.776-0.799 at c ≥ 25; E15 slope 0.51-0.73; E4 R10 perfect-forecast ECE 5.5-8.7 pp; E8 66-70%; E3 H1b 49.4-53.0%; Hys-B parameters.
+
+### Errors found and fixed in place
+
+| # | Sev. | Finding (with the arithmetic) | Fix (where) |
+|---|---|---|---|
+| M-1 | **H** | **K4 gate clauses (e)/(e′) failed open.** "No proven tercile/session bias" lets K4 show while the current cell is miscalibrated. OE50 corrects only bucket averages, so a prior off by ±0.10 in one tercile stays ≈ ±0.067 off there while (c) passes overall. In a zero-drift simulation (150 streams each at 10k and 20k bars), K4 was ON with the current cell off by > 0.05 in **72-86%** of one-tercile and **96-99%** of one-session ±0.10 streams. That guarantees a P6-P1 failure that W4's re-tune of W_cal and the hysteresis cannot repair. The equivalence form blocked every such stream and was ON at the end of 95% / 100% of calibrated streams. | (e)/(e′) are now equivalences for the current cell; the OFF rule is updated (§10.5, A-22, W4). Also MATH B12.3, DOL §10, REGISTRY CAL-04, and the VALIDATION P6-P1 prediction plus a reported role-1 pattern |
+| M-2 | **H** (fixed-contract mode) | **CMR bands applied to the wrong unit.** C-28's 0.07 / 0.135 are E12's CRR bands translated at E12's EM = 1.4 ATR (≈ the H = 12 move). A-18 redefined EM_H as the H-bar median (≈ 3.3 ATR at H = 60), so the same bands would be ≈ 2.4× more lenient (MATH AI-1, EX-11). | CRR′_fix = (c + S·Σ N·g)/(1.9·A) with the CRR bands. This is E12's own translation, and it needs no cone ring (§11.2, §11.3, §12.2, §22.1 Q2, A-21). Also MATH F-57/F-59/Part C, REGISTRY RSK-05/09 and BUILD_PLAN S13 |
+| M-3 | **H** | **Gap windows were dropped from the cone rings and the probes.** The U3 evidence kept them: E1 has no gap filter (its roll gaps of 3.5-8 ATR were inside), E17 cut segments only at holes and rolls, and E4 excluded whole files. Skipping every window with abs(O − C[1]) > 4·A[1] removes the largest genuine moves (halt and weekend reopens on 1m-5m), so the band would be narrower than tested and the calibration sample unlike E4's (FORECAST FI-1). | Rings, probes and coverage now skip only HOLE windows. GAP stays the N3 marker data check (§9.2, §10.2, E2 step). Also MATH F-37/F-46, BUILD_PLAN S11/S12 and FORECAST §3.2, FI-1 |
+| M-4 | M | **Two R units in one tooltip.** drag_R = −CRR′/(1 + CRR′) is in E12's unit S + c, while the ledgers, the placebo and the quoted records use R = S. N13 said "≈ 0.12 R" where the O7 drag is 0.14 R (MATH AI-17). | drag_R = −CRR′; N13 reads 0.14 R (§11.2, §12.3). Also MATH F-57, REGISTRY RSK-07, VALIDATION VP-D8 and BUILD_PLAN |
+| M-5 | M | **The verdict statistic was inconsistent across documents.** §12.8 and P6-M1 name one CS on the block-aggregated difference; MATH F-67 used two one-ledger CS with a union bound (valid but wider), yet VALIDATION called them "one statistic". | F-67 is now the paired-block form Δ̂ ± u(n_M²·V̂_Δ)/n_M (§12.8). EX-28 now gives CS [−0.25, +0.29]. EX-30 gives ±0.26 R at 300 records per ledger, and NO MATERIAL EDGE needs ≈ 78,000 records per ledger (union bound: ±0.39 R, ≈ 171,000). Script and MATH AI-10 are updated |
+| M-6 | M | **The placebo mixed geometries.** Until 30 markers exist the placebo uses a = 2.0, b = 1.9 (a > b), while markers have b > a (MATH F-60). The zero-edge drag −c/S differs with S, so marker − placebo is biased under the null. Those records stay in the 300-record ring. | Default-geometry records are shown but excluded from the verdict (§12.8; MATH F-65) |
+| M-7 | M | **The BALANCED tooltip was misleading.** "Waiting one bar cost about 0.4 R per confirmed trade" quotes E16 B.7's paired comparison, which E16 R10 calls mechanical and not evidence. It reads as a 0.4 R loss per BALANCED trade, contradicting "the same expected result" (per-trade net R within 0.05 R on family averages). | Tooltip rewritten (§12.4) |
+| M-8 | M | **The marker mock-up broke the rules it illustrates.** "Here 6/14 … [24–66%]" shows a record below the 20-marker minimum (§12.7 says "collecting" there), and Wilson(6/14) is [21–67%]. The E2 C3 interval is a trade-level bootstrap that ignores overlap, but was quoted unqualified. | Mock-up now "11/26 [26–61%] · −0.07 R [−0.64, +0.50] · n 26" (CS half-width u(26·0.81)/26 = 0.57); placebo "12/31 · n 31"; E2 C3 labelled "(trade-level CI)" (§12.7) |
+| M-9 | M | **The P6-M1 kill rule lacked power and used the wrong boundary.** It uses the anytime boundary although Phase 6 looks once. Its sensitivity numbers ignored the placebo's variance, though the placebo (≈ 17 records per 1,000 bars at H = 60) is about as large as the marker ledger. With n_P = n_M the anytime half-width is 0.26 / 0.15 / 0.09 R at n_M = 300 / 1,000 / 3,000. Detecting E17's measured −0.05 R with 80% power would need ≈ 50,000 markers (anytime) or ≈ 17,400 (fixed). | KILL is decided on the fixed-sample cluster-robust interval (1.6-1.8× narrower). BEATS and NO MATERIAL EDGE keep the anytime CS. The power statement is added: P6-M1 protects only against harm ≳ 0.1 R, and INCONCLUSIVE is reported with its MDE, never as "no harm" (§19.2; VALIDATION §3.4, §5.5) |
+| M-10 | M | **P6-F1's decision mixed two error sources.** It judged interpolated coverage against nominal only, so a window error (E1: −1 to −2 pp at k = 120) could trigger "anchors only", which would not fix it. | Pass also requires the interpolated coverage within 1 pp of the anchor coverage on the same origins. A window failure goes to W5 (§19.2; VALIDATION P6-F1) |
+| M-11 | M | **P6-B1 passed by non-rejection.** "π̄ inside the CI of X̄" passes trivially on few break-crossing positions. | Also requires a CI half-width ≤ 0.05 R per break class, else INCONCLUSIVE (§19.2; VALIDATION P6-B1) |
+| M-12 | M | **p₀ had no distance clamp.** It was evaluated at unclamped d, so an incumbent retained below 0.25 ATR (DOL AI-4) gives p₀ → 1 and an infinite logit in the Draw Score ring. | Both prior cells read d̃ = clamp(d, 0.25, 6), so p₀ ≤ 0.971 (§8.2; MATH F-28, F-33) |
+| M-13 | M | **The coverage ring was one origin short at H = 40.** At H = 40, S = 3, a ring of round(25·H/S) = 333 origins gives n_eff 24.975 < 25, so the range check never leaves "calibrating" (FORECAST FI-2). | Ring of ⌈25·H/S⌉ origins (334 at H = 40) (§9.3, §6.4; MATH F-42; REGISTRY FC-06) |
+| M-14 | L | **deff had no floor.** It could fall below 1 and loosen (a), (g) and the K4 interval (MATH AI-11). | deff = max(1, ·) (§10.5) |
+| M-15 | L | **FQS used one n_eff symbol for two samples** (cone and coverage) (FORECAST FI-3). | Q_n reads n_eff,cone; ĉ_s reads n_eff,cov (§9.3; MATH F-43) |
+| M-16 | L | **d_app values and status were off.** d_app(100) = 4.555 and d_app(120) = 5.054 were printed as 4.55 and 5.06. E6 fitted d50 on H ≤ 20 only. The lvr fallback for Approaching never binds (MATH AI-7). | 4.56 / 5.05, marked as extrapolated, with the fallback described as dead (§6.2, §8.3; DOL §8.5) |
+| M-17 | L | **N11 printed a constant threshold.** "Needs ≤ 3.4" holds only at lvr 0; the threshold runs 3.02-3.81 for lvr from +0.3 to −0.3 (MATH AI-16). | Computed live (§12.3) |
+| M-18 | L | **The weekend example was rounded down.** A weekend six bars after entry costs 0.139 R, not "≈ 0.13". | 0.14 R (0.139) (§11.2) |
+| M-19 | L | **A DOL label prior was unreachable.** "Prior ≈0.59" for a 1.8-ATR PDH at H = 60 cannot occur: the RESEARCH curve gives 0.68-0.71 and p₀ gives 0.71. | DOL §10.5 table: prior ≈0.68, shift −0.05, reach ≈0.63 |
+| M-20 | L | **The b > a property was overstated.** MATH F-60's "every marker has b > a" needs the stop pool to be a rankable candidate; a Touched pool or one inserted at t can break it. E[gross R] = 0 does not depend on it. | Condition stated (MATH F-60) |
+| M-21 | L | **Availability arithmetic was missing.** Clause (c)'s n assume S = 0 exactly; a calibrated display passes with probability ½ only at 1,199 / 7,536 / 12,848. With per-cell equivalence, W_cal = 10,000 supports K4 only for deff ≲ 4.6 at ≈ 7 probes per issue bar (20,000: deff ≲ 8.3). The data-limitations table counted n once. | §10.4 and §10.5 notes; MATH B12.3, F-47 and EX-19; DATA_LIMITATIONS §6 row: ≈ 3,100 / 11,700 / 19,800 bars at deff 1 / 5 / 8 |
+| M-22 | L | **VALIDATION text errors:** P6-S1 "11,573" is 10,573 after the skip plus the 1,000-bar skip; the VP-0e range EX-21 should be EX-30; the X-PATH U0 trigger was stale. | Corrected |
+
+### Residual concerns (not fixed; owner in brackets)
+
+1. **K4 will be rare, and that is now honest rather than optimistic.** Every cell must be certified on its own, so K4 needs W_cal above 10,000 once deff ≳ 4.6, and it is OFF in thin session buckets. Real deff is unknown. The simulation gives 2.2-3.8 for the probe layout alone (up- and down-side residuals of one path cancel) and 8.6-8.9 with a persistent regime-level bias. A regime-switching P6-P1 simulator, where ATR lags realised volatility, will produce per-tercile miscalibration of the regime-blind p₀ by itself. K4 may stay OFF on most charts [P6-P1; lead architect for the W_cal default].
+2. **Clause (f) on the selected targets is still a fail-open "not proven" guard.** Role-1 probes are the lowest occupied bucket's, so their bias is largely the bucket's, which OE50 corrects, but not entirely. P6-P1 now reports a role-1 pattern; if it false-labels > 2%, (f) becomes an equivalence [P6-P1].
+3. **The CS is only asymptotically anytime-valid.** V is estimated, and Bernoulli residuals are not exactly sub-Gaussian with variance V. The simulation shows V under-states Var(S) by 5-9% at W_blk 120-400 bars (CS ≈ 3-5% narrow). P6-P1 measures the resulting false-label rate [P6-P1].
+4. **The on-chart verdict can almost never fire.** At 300 records per ledger the difference CS is ±0.26 R. The user guide must say it reads INCONCLUSIVE with its MDE, and that harm is judged offline (P6-M1), which itself detects only harm ≳ 0.1 R [user guide; Phase 6].
+5. **DOL AI-11 is an evidence tension, not an arithmetic error.** The Approaching threshold under p₀ (0.4216·√H) and E6's d50 (0.33·H^0.57) differ by +0.07 to −0.44 ATR over H = 20-120, and both are extrapolations beyond H = 20. The only direct evidence is at H = 60, from E3 B.7 5m (3.40 vs p₀ 3.27), and it sides with E6. The threshold is a permission, not a displayed probability [lead architect; DOL-P2].
+6. **Survival-weighted break costs (CRR′) use E12's per-position defaults g_j whatever the stop distance.** P_thr falls as b grows, so wide stops are over-charged and tight ones under-charged. P6-B1 now has a precision rule [P6-B1].
+7. **Two things remain unvalidated:** √k interpolation (NOT RUN in E1; P6-F1), and the meaning of FQS (K1, FORECAST FI-15).
+8. **Pending verifications** still behind the quoted numbers: [P-E2] (E2 has no written results section; its CI is trade-level), [P-E17] (T6 sentence, horizon rules, shock window), [P-E11], [P-E10], [P-E14], [NR-E13]. Nothing in this review depends on them, except the cell for the marker "Tested" text.
+
+**Verdict: PASS WITH FIXES.** The mathematics of the priors, race, survival, cone and costs is correct and matches the evidence. Three high-severity defects are fixed in place:
+- the K4 gate's fail-open cell clauses (it would have shown miscalibrated "%" labels);
+- the fixed-contract cost bands (2.4× too lenient);
+- the gap-window exclusion (a cone narrower than the tested one).
+
+The validation plan is now internally consistent. Its kill rule is honest about its limited power.

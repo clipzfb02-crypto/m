@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+// gate_eval.mjs: pass/fail evaluation of the Phase 5 step gate (BUILD_PLAN §1) from tool outputs.
+//
+//   node gate_eval.mjs g1 VALIDATE.json FILE.pine
+//        G1 static: 0 validator errors; 0 APX1/APX3 errors; 0 APX6/APX7; 0 unsuppressed APX2 warnings;
+//        every "// apex-ignore: APXn" suppression in FILE carries a written reason (>= 10 characters).
+//   node gate_eval.mjs g4 RUN.json --core "Plot A,Plot B" --warmup last:5000|K [--min-cover 0.95]
+//        G4 smoke (one run_pinets.mjs output): 0 runtime warnings; 0 unknown tickers / missing timeframes;
+//        every core plot non-na on >= min-cover of the bars after warm-up; drawings alive at the end within the
+//        ARCH §16.3 / §13.4 caps (lines, boxes, labels <= 400; polylines <= 8; tables <= 4); ms/bar reported.
+//        --warmup K      the first K bars are warm-up;
+//        --warmup last:K only the last K bars count (v2's calcBars window, S0-S2).
+// Prints one PASS/FAIL line per criterion and a final "G1: PASS|FAIL" / "G4 <name>: PASS|FAIL". Exit 0 = pass.
+import fs from 'node:fs';
+
+const [mode, file, ...rest] = process.argv.slice(2);
+const opt = {}; for (let i = 0; i < rest.length; i++) if (rest[i].startsWith('--')) { opt[rest[i].slice(2)] = rest[i + 1]; i++; } else opt._ = rest[i];
+let fail = 0;
+const crit = (ok, text) => { if (!ok) fail++; console.log(`  ${ok ? 'pass' : 'FAIL'}  ${text}`); };
+
+if (mode === 'g1') {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const rep = j.reports[0];
+  const f = rep.findings || [];
+  const by = (id, sev) => f.filter(x => x.source === 'apex-lint' && x.checkId === id && (sev === undefined || x.severity === sev)).length;
+  console.log(`  validator ${rep.validator.version}: ${rep.validator.errors} errors, ${rep.validator.warnings} warnings, ${rep.validator.info} info | APEX lints APX1-7: ${rep.lints.errors} errors, ${rep.lints.warnings} warnings, ${rep.lints.info} info | file sha256 ${rep.sha256}`);
+  crit(rep.validator.errors === 0, `validator errors = ${rep.validator.errors} (need 0)`);
+  crit(by('APX1', 0) + by('APX3', 0) === 0, `APX1/APX3 errors = ${by('APX1', 0) + by('APX3', 0)} (need 0)`);
+  crit(by('APX6') + by('APX7') === 0, `APX6/APX7 findings = ${by('APX6') + by('APX7')} (need 0)`);
+  crit(by('APX2') === 0, `unsuppressed APX2 warnings = ${by('APX2')} (need 0: fix, or suppress with a written reason)`);
+  const src = fs.readFileSync(opt._ || rep.file, 'utf8').split('\n');
+  const badSup = [];
+  src.forEach((l, i) => { const m = l.match(/apex-ignore:\s*(APX\d)\b(.*)$/); if (m && m[2].replace(/^[\s:,\-]+/, '').trim().length < 10) badSup.push(i + 1); });
+  crit(badSup.length === 0, `APX suppressions without a written reason = ${badSup.length}${badSup.length ? ' (lines ' + badSup.join(', ') + ')' : ''}`);
+  for (const x of f.filter(x => x.severity <= 1)) console.log(`        [${x.severity === 0 ? 'ERR' : 'WARN'}] ${x.source} ${x.checkId} L${x.line}: ${String(x.message).slice(0, 140)}`);
+  console.log(`G1: ${fail ? 'FAIL' : 'PASS'}`);
+} else if (mode === 'g4') {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const N = j.times.length, m = j.meta;
+  const minCover = opt['min-cover'] ? Number(opt['min-cover']) : 0.95;
+  const w = String(opt.warmup || '0');
+  const from = w.startsWith('last:') ? Math.max(0, N - Number(w.slice(5))) : Math.min(N, Number(w));
+  const name = opt.name || m.data;
+  console.log(`  ${m.script} on ${m.data} (tf ${m.chart_tf}, ${N} bars ${new Date(j.times[0]).toISOString().slice(0, 10)} → ${new Date(j.times[N - 1]).toISOString().slice(0, 10)}, agg ${m.aggregation}, inputs ${JSON.stringify(m.inputs)})`);
+  console.log(`  script sha256 ${m.script_sha256} | data sha256 ${m.data_sha256} | PineTS ${m.pinets} | node ${m.node}`);
+  console.log(`  PineTS time ${m.ms} ms = ${(m.ms / N).toFixed(2)} ms/bar (machine-dependent, not a TradingView figure) | ${Object.keys(j.plots).length} plots | ${j.alerts.length} alert events`);
+  const nw = (j.warnings || []).reduce((s, x) => s + x.count, 0);
+  crit(nw === 0, `runtime warnings = ${nw}${nw ? ' :: ' + j.warnings.slice(0, 3).map(x => x.message).join(' | ') : ''}`);
+  crit(m.unknown_tickers.length === 0 && m.missing_timeframes.length === 0, `unknown tickers = ${JSON.stringify(m.unknown_tickers)}, missing timeframes = ${JSON.stringify(m.missing_timeframes)}`);
+  const core = String(opt.core || '').split(',').map(s => s.trim()).filter(Boolean);
+  crit(core.length > 0, `core plots declared: ${JSON.stringify(core)}`);
+  for (const t of core) {
+    const v = j.plots[t];
+    if (!v) { crit(false, `core plot ${JSON.stringify(t)} missing from the output`); continue; }
+    const seg = v.slice(from), nn = seg.filter(x => x !== null).length, cov = seg.length ? nn / seg.length : 0;
+    crit(cov >= minCover, `core plot ${JSON.stringify(t)} non-na on ${nn}/${seg.length} bars after warm-up (${(100 * cov).toFixed(2)} pct; need >= ${(100 * minCover).toFixed(0)} pct; warm-up ${w} = first ${from} bars)`);
+  }
+  for (const [t, v] of Object.entries(j.plots)) if (!core.includes(t)) console.log(`  info  plot ${JSON.stringify(t)} (not core): non-na ${v.slice(from).filter(x => x !== null).length}/${N - from} after warm-up`);
+  const d = j.drawings, caps = { lines: 400, boxes: 400, labels: 400, polylines: 8, tables: 4 };
+  const over = Object.entries(caps).filter(([k, c]) => (d[k] || 0) > c);
+  crit(over.length === 0, `drawings alive at end ${JSON.stringify(d)} within caps ${JSON.stringify(caps)}`);
+  console.log(`G4 ${name}: ${fail ? 'FAIL' : 'PASS'}`);
+} else {
+  console.error('usage: gate_eval.mjs g1 VALIDATE.json FILE.pine | g4 RUN.json --core "A,B" --warmup last:K|K [--min-cover 0.95] [--name X]');
+  process.exit(2);
+}
+process.exit(fail ? 1 : 0);

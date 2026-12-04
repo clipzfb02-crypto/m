@@ -520,6 +520,21 @@ def main():
         print(f"true CITL {citl:.2f}: n needed at deff 1 / 5 / 8 = "
               + " / ".join(f"{n_for_clause_c(d, citl):,}" for d in (1, 5, 8)))
 
+    # RT_math: the n above assume S = 0 exactly. A calibrated display has |S| ~ |N(0, V)|, median 0.6745·√V;
+    # clause (c) then passes with probability 1/2 only when 0.6745·√V/n + u(V)/n ≤ 0.05.
+    def n_half(deff, pq=0.21, delta=0.05):
+        lo, hi = 1, 10_000_000
+        while lo < hi:
+            mid = (lo + hi) // 2
+            V = deff * mid * pq
+            if 0.6745 * math.sqrt(V) / mid + u_cs(V) / mid <= delta:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
+    print("[RT_math] calibrated display passes (c) with probability 1/2 at n = "
+          + " / ".join(f"{n_half(d):,}" for d in (1, 5, 8)) + " (deff 1 / 5 / 8)")
+
     hdr('EX-20', 'Design effect, deff-adjusted Wilson, K4 interval and the ECE noise floor')
     blocks = [(-3.0, 40), (5.5, 42), (-1.0, 38), (8.0, 41), (-6.5, 40), (2.0, 39), (0.5, 40), (-4.0, 41)]
     n = sum(nn for _, nn in blocks)
@@ -655,6 +670,25 @@ def main():
     print(f"Δ = {dlt:+.4f} R, CS [{lo_:+.3f}, {hi_:+.3f}] → {verdict} (MDE ≈ {mde:.3f} R); "
           f"verdict words allowed only with n_eff ≥ 30 and G ≥ 20")
 
+    # RT_math: the statistic ARCH §12.8 and P6-M1 specify is ONE CS on the difference, with the cluster variance
+    # of the difference over common time blocks: V_Δ = G/(G−1)·Σ_g[(S_Mg − n_Mg·μ_M)/n_M − (S_Pg − n_Pg·μ_P)/n_P]²,
+    # half-width h = u(n_M²·V_Δ)/n_M. The union bound above is valid but wider; it is kept for comparison only.
+    VD = Gm / (Gm - 1) * sum(((vm_ - cm_ * mm) / nm - (vp_ - cp_ * mpl) / npl) ** 2
+                             for (vm_, cm_), (vp_, cp_) in zip(mk, pl_))
+    hD = u_cs(nm ** 2 * VD) / nm
+    loD, hiD = dlt - hD, dlt + hD
+    if loD > 0.02:
+        vD = 'BEATS'
+    elif hiD < -0.02:
+        vD = 'WORSE'
+    elif loD > -0.02 and hiD < 0.02:
+        vD = 'NO MATERIAL EDGE'
+    else:
+        vD = 'INCONCLUSIVE'
+    mdeD = hD + 0.84 * math.sqrt(VD)
+    print(f"[RT_math] paired-block CS (F-67 as amended): V_Δ = {VD:.5f}, CS [{loD:+.3f}, {hiD:+.3f}] → {vD} "
+          f"(MDE ≈ {mdeD:.3f} R)")
+
     hdr('EX-30', 'Resolution of the on-chart verdict: CS half-width of (marker − placebo) with per-trade variance σ_R² = 1 R²')
     for n_ in (30, 100, 300, 3000, 30000):
         h1 = u_cs(1.0 * n_, alpha=0.025) / n_
@@ -668,6 +702,17 @@ def main():
         else:
             lo = mid + 1
     print(f"records per ledger needed for a ±0.02 R difference CS (σ_R = 1, deff 1): {lo:,}")
+    # RT_math: the paired-block statistic with independent ledgers of equal size has V_Δ = 2/n, h = u(2n)/n.
+    for n_ in (30, 100, 300, 3000, 30000):
+        print(f"[RT_math] paired-block, n = {n_:>6} per ledger: difference ±{u_cs(2.0 * n_) / n_:.3f} R")
+    lo, hi = 1, 10 ** 9
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if u_cs(2.0 * mid) / mid <= 0.02:
+            hi = mid
+        else:
+            lo = mid + 1
+    print(f"[RT_math] paired-block: records per ledger for a ±0.02 R difference CS (σ_R = 1, deff 1): {lo:,}")
 
     hdr('EX-29', 'Coverage self-check origins and Wilson on n_eff = count·S/H')
     for H in (20, 60, 120):

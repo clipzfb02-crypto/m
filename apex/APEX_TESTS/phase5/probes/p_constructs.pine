@@ -1,0 +1,128 @@
+//@version=6
+// APEX Phase 5 S0 probe (BUILD_PLAN S0): which Pine v6 constructs the later steps rely on run in PineTS 0.13.1.
+// Every plot is compared with an independent JavaScript reference by check_p_constructs.mjs.
+// Constructs: input.enum, input.string(options = ...), input.text_area, str.split, str.tonumber,
+// timestamp(tz, ...), polyline.new(array<chart.point>), array.binary_search_leftmost, array.insert /
+// array.remove on a sorted array, map<int, int>, and a UDT holding an array<float> field.
+// This is a test script: not a TradingView compile, never shipped. Signatures checked against the docs mirror
+// (reference/input.md, str.md, time.md, polyline.md, chart.md, array.md, map.md).
+indicator("APEX S0 construct probe", overlay = false, max_polylines_count = 10)
+
+enum OpMode
+    balanced = "BALANCED"
+    fast     = "FAST"
+
+OpMode opE    = input.enum(OpMode.balanced, "Mode enum", display = display.none)
+string opS    = input.string("BALANCED", "Mode string", options = ["BALANCED", "FAST"], display = display.none)
+string evText = input.text_area("2026-01-28 14:00 A-FOMC\n2026-02-06 08:30 A\n2026-02-11 08:30 B\n2026-06-17 14:00 A-FOMC\nbad line", "Event list")
+
+type Ring
+    array<float> vals
+    int          cap = 5
+
+method add(Ring r, float v) =>
+    r.vals.push(v)
+    if r.vals.size() > r.cap
+        r.vals.shift()
+    r.vals.size()
+
+// P1-P2 · dropdown inputs (defaults, and overrides by the harness's --inputs)
+plot(opE == OpMode.fast ? 1 : 0, "P1 enum is fast")
+plot(str.tostring(opE) == "FAST" ? 1 : str.tostring(opE) == "BALANCED" ? 0 : -1, "P1 enum title code")
+plot(opS == "FAST" ? 1 : 0, "P2 string option is FAST")
+
+// P3 · event list: input.text_area -> str.split -> str.tonumber -> timestamp("America/New_York", ...)
+var array<int> evT    = array.new<int>()
+var array<int> evTier = array.new<int>()
+var int        evBad  = 0
+if barstate.isfirst
+    array<string> rows = str.split(evText, "\n")
+    for row in rows
+        array<string> f = str.split(str.trim(row), " ")
+        bool ok = false
+        if f.size() >= 3
+            array<string> d  = str.split(f.get(0), "-")
+            array<string> hm = str.split(f.get(1), ":")
+            if d.size() == 3 and hm.size() == 2
+                float yy = str.tonumber(d.get(0))
+                float mo = str.tonumber(d.get(1))
+                float dd = str.tonumber(d.get(2))
+                float hh = str.tonumber(hm.get(0))
+                float mi = str.tonumber(hm.get(1))
+                if not na(yy) and not na(mo) and not na(dd) and not na(hh) and not na(mi)
+                    evT.push(timestamp("America/New_York", int(yy), int(mo), int(dd), int(hh), int(mi), 0))
+                    evTier.push(str.startswith(f.get(2), "A") ? 1 : 2)
+                    ok := true
+        if not ok
+            evBad += 1
+plot(evT.size(), "P3 events parsed")
+plot(evBad, "P3 rows rejected")
+plot(evT.size() > 0 ? evT.get(0) : na, "P3 event 1 ms")
+plot(evT.size() > 1 ? evT.get(1) : na, "P3 event 2 ms")
+plot(evT.size() > 2 ? evT.get(2) : na, "P3 event 3 ms")
+plot(evT.size() > 3 ? evT.get(3) : na, "P3 event 4 ms")
+plot(evTier.size() > 3 ? evTier.get(2) * 10 + evTier.get(3) : na, "P3 tiers 3 and 4")
+plot(na(str.tonumber("x1")) ? 1 : 0, "P3 tonumber of junk is na")
+
+// P4 · polyline.new(array<chart.point>): a flat path (open) and a cone (closed, filled), rebuilt on the last bar
+var polyline plPath = na
+var polyline plCone = na
+var int      plPts  = 0
+var int      plLast = 0
+if barstate.islast
+    array<chart.point> path = array.new<chart.point>()
+    array<chart.point> cone = array.new<chart.point>()
+    for k = 0 to 20
+        path.push(chart.point.from_index(bar_index + k, close))
+        cone.push(chart.point.from_index(bar_index + k, close + k * syminfo.mintick))
+    for k = 20 to 0
+        cone.push(chart.point.from_index(bar_index + k, close - k * syminfo.mintick))
+    polyline.delete(plPath)
+    polyline.delete(plCone)
+    plPath := polyline.new(path, xloc = xloc.bar_index, line_color = color.gray, line_style = line.style_dotted)
+    plCone := polyline.new(cone, closed = true, xloc = xloc.bar_index, line_color = na, fill_color = color.new(color.gray, 90))
+    plPts  := path.size() * 1000 + cone.size()
+    plLast := path.get(path.size() - 1).index - bar_index
+plot(barstate.islast ? plPts : na, "P4 points path*1000+cone")
+plot(barstate.islast ? plLast : na, "P4 last path index offset")
+
+// P5 · sorted mirror of the previous 50 closes: binary_search_leftmost + insert + remove
+const int N5 = 50
+var array<float> fifo = array.new<float>()
+var array<float> srt  = array.new<float>()
+// The two doc mirrors disagree on a target below the first element (jabez: 0; mmmy: "the next smallest element
+// to the left", i.e. none), so that case is guarded explicitly and probed separately below ("P5 below first").
+int pos = 0
+if srt.size() > 0
+    if close <= srt.first()
+        pos := 0
+    else
+        pos := srt.binary_search_leftmost(close)
+        if srt.get(pos) < close
+            pos += 1
+int below = pos
+srt.insert(pos, close)
+fifo.push(close)
+if fifo.size() > N5
+    float old = fifo.shift()
+    srt.remove(srt.binary_search_leftmost(old))
+plot(below, "P5 previous closes below close")
+plot(srt.size(), "P5 mirror size")
+plot(srt.size() > 25 ? srt.get(25) : na, "P5 sorted 25")
+plot(array.binary_search_leftmost(array.from(-2.0, 0.0, 1.0, 5.0, 9.0), 3.0), "P5 doc example")
+plot(array.binary_search_leftmost(array.from(4, 5, 5, 5), 5), "P5 doc repeats")
+plot(array.binary_search_leftmost(array.from(-2.0, 0.0, 1.0, 5.0, 9.0), -5.0), "P5 below first")
+plot(array.binary_search_leftmost(array.from(-2.0, 0.0, 1.0, 5.0, 9.0), 10.0), "P5 above last")
+
+// P6 · map<int, int>: bars seen so far per UTC hour
+var map<int, int> hourCount = map.new<int, int>()
+int hUtc = hour(time, "UTC")
+hourCount.put(hUtc, (hourCount.contains(hUtc) ? hourCount.get(hUtc) : 0) + 1)
+plot(hourCount.get(hUtc), "P6 count this UTC hour")
+plot(hourCount.size(), "P6 map size")
+
+// P7 · UDT with an array<float> field, mutated through a method
+var Ring ring = Ring.new(array.new<float>(), 5)
+int ringSize = ring.add(close)
+plot(ringSize, "P7 ring size")
+plot(ring.vals.avg(), "P7 ring mean")

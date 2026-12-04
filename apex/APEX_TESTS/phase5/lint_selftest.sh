@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# lint_selftest.sh: proves lint_apex.sh can fail (bad.pine) and passes compliant code (good.pine).
+# Expected counts are fixed here; any difference fails (exit 1).
+set -u
+D="$(cd "$(dirname "$0")" && pwd)"
+declare -A BAD=( [L-PCT]=3 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=1 [L-REQ]=4 [L-TAG]=2 )
+rc=0
+check() { # file label expect-array-name
+  local out; out="$("$D/lint_apex.sh" --max-show 0 "$D/lint_controls/$1")"; local code=$?
+  for l in L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG; do
+    local got; got=$(printf '%s\n' "$out" | awk -v l="$l" '$1 == l { print $3 }')
+    local exp=0; [ "$1" = bad.pine ] && exp=${BAD[$l]}
+    if [ "$got" = "$exp" ]; then echo "  ok   $1 $l: $got finding(s) (expected $exp)"; else echo "  FAIL $1 $l: $got finding(s), expected $exp"; rc=1; fi
+  done
+  if [ "$1" = bad.pine ] && [ $code -ne 1 ]; then echo "  FAIL bad.pine: exit $code, expected 1"; rc=1; fi
+  if [ "$1" = good.pine ] && [ $code -ne 0 ]; then echo "  FAIL good.pine: exit $code, expected 0"; rc=1; fi
+}
+echo "lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)"
+check bad.pine; check good.pine
+[ $rc -eq 0 ] && echo "LINT SELF-TEST: PASS" || echo "LINT SELF-TEST: FAIL"
+exit $rc

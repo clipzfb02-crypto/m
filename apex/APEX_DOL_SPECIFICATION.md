@@ -399,7 +399,7 @@ T_σ is the single "best target" every consumer reads: the leading destination, 
 - The threshold distance d½ printed in reason code N11 ("needs ≤ 3.4") is the inverse of the active prior:
   - RESEARCH: with a = 1.548, b1 = −1.053, b2 = −0.174, c = −0.573, L½ = [−b1 − √(b1² − 4·b2·(a + c·lvr))]/(2·b2), d½ = clamp(e^{L½}, 0.25, 6). At H = 60: **3.81 / 3.40 / 3.02 ATR** at lvr = −0.3 / 0 / +0.3 (computed here).
   - NONE (p₀): d½ = Φ⁻¹(0.75)·0.625·√H = **0.4216·√H** → 1.89 / 2.67 / 3.27 / 3.77 / 4.22 / 4.62 ATR at H = 20 / 40 / 60 / 80 / 100 / 120.
-  - For comparison, E6's measured d50 = 0.33·H^0.57: 1.82 / 2.70 / 3.40 / 4.01 / 4.55 / 5.05 (§16 AI-11).
+  - For comparison, E6's measured d50 = 0.33·H^0.57: 1.82 / 2.70 / 3.40 / 4.01 / 4.56 / 5.05 (§16 AI-11; fitted on H ≤ 20, so H ≥ 40 is extrapolated; RT_math corrected 4.55).
 - "Imminent" reason code: d ≤ 0.18.
 - No hysteresis on 4 ↔ 5 (none was calibrated, E6 D.2). Approaching changes no number; it is a reason code and one clause of M23's D check.
 
@@ -478,7 +478,7 @@ p_disp,i  = clamp(pPrior_i + shift_{b(d̃_i)}, 0.01, 0.99), then PAV over the 7 
 
 ### 10.4 The K3 → K4 gate (ARCH §10.5, unchanged here)
 
-K4 switches ON, in this chart, for O5/O1 at this H, only when all hold over 𝒲 on the frozen displayed values: (a) k/deff ≥ 100 and (n − k)/deff ≥ 100, ≥ 20 closed blocks, resolved span ≥ 1,000 bars, ≥ 500 distinct issue bars; (b) the graded number is the bar-close displayed value; (c) abs(S)/n + u(V)/n ≤ 0.05 (normal-mixture confidence sequence, ρ = 10, α = 0.05); (d) slope b̂ ∈ [0.8, 1.25]; (e) no proven bias in the current volatility tercile; (e′) on charts ≤ 1h, no proven bias in the current session bucket; (f) the selected (role-1) targets are not proven miscalibrated once N_sel/deff ≥ 30; (g) the displayed target's bucket has n_b/deff ≥ 150. OFF when (c) fails at 0.06, b̂ ∉ [0.75, 1.33], or (a), (e), (e′) or (f) fails. No ECE veto (ARCH A-6).
+K4 switches ON, in this chart, for O5/O1 at this H, only when all hold over 𝒲 on the frozen displayed values: (a) k/deff ≥ 100 and (n − k)/deff ≥ 100, ≥ 20 closed blocks, resolved span ≥ 1,000 bars, ≥ 500 distinct issue bars; (b) the graded number is the bar-close displayed value; (c) abs(S)/n + u(V)/n ≤ 0.05 (normal-mixture confidence sequence, ρ = 10, α = 0.05); (d) slope b̂ ∈ [0.8, 1.25]; (e) calibration in the current volatility tercile as an equivalence, abs(S_g)/n_g + u(V_g)/n_g ≤ 0.05; (e′) on charts ≤ 1h, the same in the current session bucket (RT_math, ARCH A-22: the "no proven bias" form fails open); (f) the selected (role-1) targets are not proven miscalibrated once N_sel/deff ≥ 30; (g) the displayed target's bucket has n_b/deff ≥ 150. OFF when (c), (e) or (e′) fails at 0.06, b̂ ∉ [0.75, 1.33], or (a) or (f) fails. No ECE veto (ARCH A-6).
 
 - A K4 number is shown for candidate i only when the gate is ON and clause (g) holds for b(d̃_i). Interval: ± max(5 pp, 1.96·√(deff·p(1 − p)/n_b)).
 - Expected availability: clause (c) alone needs n ≥ 790 / 5,180 / 8,950 resolved records at deff 1 / 5 / 8, and with a true 2-pp bias 2,400 / 15,650 / 26,950 (ARCH §10.5). On most charts the target therefore reads "Draw Score" for a long time. That is the gate working.
@@ -488,7 +488,7 @@ K4 switches ON, in this chart, for O5/O1 at this H, only when all hold over 𝒲
 | State | Clean target label | Classic label line 2 | Detailed / Debug tooltip | Data window (plots 9-10) |
 |---|---|---|---|---|
 | warm-up (bar < 513 or #𝓡 < 100) | "PDH ▲ 1.8 ATR · DS —" | "Draw Score — (rank)" | "ranking warms up 412/513" | na |
-| K3 (gate OFF) | "PDH ▲ 1.8 ATR · DS 74" | "Draw Score 74 (rank)" | "reach ≈0.62 est. within 60 bars · prior ≈0.59 + learned shift +0.03 (n 412) · <source label> [K3·L4]" (never "%") | na |
+| K3 (gate OFF) | "PDH ▲ 1.8 ATR · DS 74" | "Draw Score 74 (rank)" | "reach ≈0.63 est. within 60 bars · prior ≈0.68 + learned shift −0.05 (n 412) · <source label> [K3·L4]" (RT_math: the earlier "prior ≈0.59" is not reachable at 1.8 ATR and H = 60, where the RESEARCH curve gives 0.68-0.71 for lvr 0.19-0 and p₀ gives 0.71) (never "%") | na |
 | K4 (gate ON, (g) holds) | "PDH ▲ 1.8 ATR · PoT 60b 64% ±6" | "PoT(60): 64% ±6" | "calibrated on this chart: 64% ±6 within 60 bars, n 1,240 in this bucket [K4·L4]" | 0.64 |
 | target traded through | "PDH ✓ swept" for 3 bars | "Swept ✓" for 3 bars | event label (§6.1) | — |
 

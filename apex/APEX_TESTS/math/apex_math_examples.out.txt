@@ -152,6 +152,7 @@ u(10000) = 359.35
 n = 5,180, deff 5, p(1−p)=0.21: u/n = 0.04996
 true CITL 0.00: n needed at deff 1 / 5 / 8 = 789 / 5,172 / 8,949
 true CITL 0.02: n needed at deff 1 / 5 / 8 = 2,361 / 15,638 / 26,901
+[RT_math] calibrated display passes (c) with probability 1/2 at n = 1,199 / 7,536 / 12,848 (deff 1 / 5 / 8)
 
 [EX-20] Design effect, deff-adjusted Wilson, K4 interval and the ECE noise floor
 toy: G=8, n=321, S=+1.5, V=190.09, Σp(1−p)=67.4 → deff = 2.820
@@ -223,6 +224,7 @@ first 12 quadratic sides at τ = 5,600,000 + 60·j: [1, -1, -1, 1, -1, 1, 1, 1, 
 [EX-28] Three-way verdict on marker − placebo mean net R (two one-ledger CS at α/2 each, union bound)
 marker n=31, mean -0.0484 R, V=13.26; placebo n=33, mean -0.0697 R, V=9.20; G=21
 Δ = +0.0213 R, CS [-0.801, +0.844] → INCONCLUSIVE (MDE ≈ 0.948 R); verdict words allowed only with n_eff ≥ 30 and G ≥ 20
+[RT_math] paired-block CS (F-67 as amended): V_Δ = 0.00131, CS [-0.246, +0.289] → INCONCLUSIVE (MDE ≈ 0.298 R)
 
 [EX-30] Resolution of the on-chart verdict: CS half-width of (marker − placebo) with per-trade variance σ_R² = 1 R²
 n =     30 per ledger: half-width per ledger 0.624 R → difference ±1.248 R (NO MATERIAL EDGE needs ±0.020)
@@ -231,6 +233,12 @@ n =    300 per ledger: half-width per ledger 0.193 R → difference ±0.386 R (N
 n =   3000 per ledger: half-width per ledger 0.066 R → difference ±0.132 R (NO MATERIAL EDGE needs ±0.020)
 n =  30000 per ledger: half-width per ledger 0.023 R → difference ±0.045 R (NO MATERIAL EDGE needs ±0.020)
 records per ledger needed for a ±0.02 R difference CS (σ_R = 1, deff 1): 171,273
+[RT_math] paired-block, n =     30 per ledger: difference ±0.786 R
+[RT_math] paired-block, n =    100 per ledger: difference ±0.436 R
+[RT_math] paired-block, n =    300 per ledger: difference ±0.262 R
+[RT_math] paired-block, n =   3000 per ledger: difference ±0.091 R
+[RT_math] paired-block, n =  30000 per ledger: difference ±0.031 R
+[RT_math] paired-block: records per ledger for a ±0.02 R difference CS (σ_R = 1, deff 1): 78,255
 
 [EX-29] Coverage self-check origins and Wilson on n_eff = count·S/H
 H=20: S=2, ring = 25·H/S = 250 origins → n_eff = 25.0; ĉ = 193/250 = 0.772, Wilson on n_eff [0.576, 0.892]
