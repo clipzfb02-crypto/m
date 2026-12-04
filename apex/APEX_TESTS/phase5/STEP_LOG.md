@@ -1410,3 +1410,134 @@ B: PASS
 - G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
 - G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S1.pine` sha256 `a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
 - **S1 GATE: PASS**
+
+## S1 step writer notes · 2026-12-04
+
+**Record of S1:** the gate entry of 2026-12-04T19:43:43Z above (file and snapshot sha256 `a7147c91…`).
+- A first S1 attempt edited `apex/APEX_ULTIMATE.pine` (sha256 `0e28b81b…`) and wrote `behavioural/S1.sh`. A workflow sync
+  commit (`4942c5a`, "dev-notes: sync research and workflow state") took both into git.
+- Its gate run (09:25Z) was never recorded in this log; its `out/` files show it stopped during G4 on the usage limit.
+- This attempt checked that work line by line against the S1 card, ARCH §13.1 and §18, D1 §14 and DOL_V2_MIGRATION. It
+  finished the missing scope (item 7 below), fixed a defect in the B6 check (decision 2), re-ran the gate and makes the
+  "APEX Phase 5 S1" commit.
+- The workflow's sync job committed the gated files before the step commit could: sync commit `8eff274` (19:48Z) holds
+  this attempt's `.pine`, `snapshots/S1.pine`, `behavioural/S1.sh` and the gate entry above.
+  - The committed `.pine` and snapshot are byte-identical to the gated file (sha256 `a7147c91…`).
+  - The committed `behavioural/S1.sh` is the gated script (sha256 `b88d1fc2…`).
+  - The "APEX Phase 5 S1" commit therefore carries only these notes.
+
+### Scope delivered (S1 card; v2 anchors, DOL_V2_MIGRATION rows)
+1. **Terminal HUD and panel** (v2 L2455-2474, L2541-2668; M205, M210):
+   - removed the HUD label (score meter, PoT, ETA|hit, DRAW, killzone, AGE, R:R, WIN≤H, EV);
+   - removed the 4 × 22 panel (PREM/DISC, DRAW meter, TARGET, PoT, R:R/WIN/EV, POOL, ACCURACY, the "✓ EDGE" verdict,
+     BARS→HIT, heat, family rates, RACE, PF);
+   - removed the helpers `f_grpName`, `f_meter`, `f_signed`, `f_biasTxt`, `f_kzName`, and `f_cell`, the panel's
+     own cell helper (M074, M082, M083, M084; `f_cellC` and `f_biasCol` are kept for the bias table);
+   - removed the inputs `uiStyle` (with `clean`) and `hudSize`, and the display part of `accView` (decision 1);
+   - the table is now the Clean "Timeframe | Bias" table only (2 × 6, the rows v2's Clean branch fills); group "Bias Table".
+2. **LVN zones** (L2475-2512; M206): removed the drawing and the inputs `showLVN`, `lvnThr`, `lvnN`, the colours `cLVN`
+   and `uLVN`, and the group `G_LVN`.
+   - `needVP` becomes `usePathVP`.
+   - The VP refresh condition loses its LVN-only `tailBar` branch, which was reachable only with `showLVN` on.
+   - `lvnHours` and `lvnRows` stay until S2 (discrepancy D1).
+3. **HTF objective** (L1127-1128, L2378-2388; M041, M128, M199): removed
+   - `showObj`, `objId` and `activeCtr`;
+   - the `oI`/`oS`/`oKey` ranking inside the engine (display-only);
+   - the objective line and label;
+   - the `objId` exclusion in the secondary targets;
+   - the " · counter-draw" note in the zone tooltip (`activeCtr`).
+4. **Reach bands** (L1447-1462, L2411-2419; M043, M145, M201): removed `showReach`, `f_reachD`, `f_reachClass`,
+   `reachU50/U20/D50/D20`, and the band boxes and lines.
+5. **ETA|hit and WIN≤H readouts** (inside L2316-2349; M194, M195): removed
+   - `medHit`, `etaHit` and the last-bar similarity scan over `dHit`/`ttHit`;
+   - `invRR` and `invWin` (the `f_raceAdj` call).
+   The last-bar block now computes only the invalidation price, and only when "Show Invalidation" is on. That input
+   was titled "Show Invalidation + R:R"; the R:R text existed only in the HUD, so the Clean view never showed it.
+6. **Themes** (L243-316; M057): Neon / Matrix / Ice / Mono removed; Classic and Custom kept, with their exact v2 colours.
+   The light-background ink (`lightBg`, `inkC`, `coreC`) and the Classic table colours are unchanged.
+7. **Terminal iFVG styling** (in L1756-1797): every `clean` branch collapses to the Clean path. That removes:
+   - the "iFVG ▲/▼" tag text;
+   - the left edge at `bornBar` instead of `createdBar`;
+   - the Terminal border and fill transparencies;
+   - the dashed CE line.
+   This attempt also removed `Zone.ce` and its guarded uses (merge, eviction, upkeep, last-bar extension). After
+   the CE line went, `Zone.ce` was never assigned, so that code was dead. S8 adds CE as a price field (M062).
+8. **Alert and sweep texts** always use `f_tgtName`, the Clean naming, which is what v2 printed by default. B3 shows
+   3,434 / 2,762 / 3,936 alert events identical, messages included.
+- **Kept** (card "Keep"):
+  - the Clean neon-zone renderer;
+  - the bias table;
+  - iFVG drawing;
+  - the 6 data-window plots;
+  - secondary targets, the candidate pool, the ghost trail and the invalidation line.
+- **Interfaces:** no engine variable changes. B1/B3 show every plot and alert identical to S0 on NQ 1h, ES 5m and BTC 1h.
+
+### Decisions
+1. **`accView` → `useLedger`** (bool "DOL Ledger", default ON).
+   - In v2, `accView` did two jobs: it chose the panel's accuracy display, and (`!= "Off"`) it gated the asserted-DOL
+     ledger. The ledger feeds the "Ledger Hit %" plot and `useCal`.
+   - The card removes only its display part, so the gate survives as a bool whose default reproduces v2's default
+     ("Compact" means ledger on); B3 shows "Ledger Hit %" identical.
+   - M048 replaces it with the Debug ledgers in S15/S19.
+2. **B6 fix in `behavioural/S1.sh`** (a test defect, not a code defect). The first attempt's B6 keyed each validator
+   finding on its flagged line's source text (`x.code`), and filtered info findings with `x.severity !== "info"`.
+   - validate.cjs severities are numeric (0 error, 1 warning, ≥ 2 info), so the filter never matched.
+   - S1 legitimately edits the first `alert()` line (it drops `clean ? … : …`), so the unchanged APX4 info finding on
+     that line counted as "new", and B6 failed.
+   - B6 now:
+     - matches findings on source, check, severity and the message with its digits normalised, and counts them per key
+       (a second copy of a warning is new);
+     - gates errors and warnings;
+     - lists info findings without gating them;
+     - requires 0 validator and 0 APX-lint errors.
+   - Control run outside the gate: injecting a duplicate of the `liqEvt` S3 warning and a fabricated warning into the
+     S1 report made B6 FAIL with "NEW (2 vs 1)" and "NEW (1 vs 0)". The real reports PASS: S0 and S1 both show
+     0 errors, 2 validator warnings and lints 0/3/8.
+3. **`gate_steps.conf` unchanged.** S1 keeps S0's core plots and warm-up (`last:5000`, the v2 `calcBars` window until
+   S3), and its card requires no G5, so the S0 line applies.
+
+### Discrepancies (the architecture wins; recorded per BUILD_PLAN process rules)
+- **D1 · LVN inputs `lvnHours` and `lvnRows`.**
+  - The S1 card removes "LVN zones and their inputs (L216-221)", and M051 lists L217-221 under S1.
+  - But `lvnHours` (profile depth) and `lvnRows` (profile rows) also drive the volume-profile path cost
+    (`usePathVP`, default ON), which the S2 card removes. Deleting them now would change the engine or hard-code its
+    parameters, against S1's "Interfaces: no engine variable changes".
+  - They stay, in group "Volume Profile" with `active = usePathVP`. **S2 must delete them** with `usePathVP`,
+    `f_pathVol`, the VP cache and the 1H profile feed.
+  - ARCH §18 removes both features and is silent on the order, so this is a plan-internal ordering issue.
+- **D2 · `uiStyle` and `clean` are removed at S1.**
+  - The card removes "the Terminal branch of `uiStyle`", which leaves a single-option input. M038 schedules the View +
+    Look replacement at S17-S18, and M060 schedules `clean` for S2-S4.
+  - Nothing needs either in between: `clean` was constantly true once Terminal was gone. Removing them now is the
+    card's scope with the dead remainder cleared; no architecture text is affected.
+- **D3 · `f_cell` is removed at S1, not S18 (M084).** It was the Terminal panel's cell helper and had no other caller
+  once the panel went.
+
+### Left for later steps (inherited engine state that the removed displays used to read; owner in brackets)
+- **Ledger statistics with no reader after S1:** `ttHit`, `maeHit`, `dHit`, `roll50`, `stBars`, `stPV`, and `cluSt`
+  (read only by its own update). `stMae` already had no reader in v2.
+  - They are engine state, not displays, so S1 leaves them.
+  - M133 replaces or removes them [S15].
+- **`raceSt`** is read only by `f_raceAdj`, which has no caller since the WIN≤H readout went [S2 removes `f_raceAdj`;
+  `raceSt` goes in S15].
+- **`f_wilson`** has no caller since the panel went [S12 improves it, M071].
+- The `G_ACC` group title "Accuracy Engine" and other L-WORDS findings are report-only until S15. S1 reduces the
+  report-only counts from S0's L-PCT 17 → 8 and L-WORDS 11 → 4.
+
+### Acceptance evidence (S1 card)
+- **G1-G4 and G6:** PASS; G5 N/A (card).
+  - G2: pynescript parsed all 36 changed chunks against `snapshots/S0.pine`.
+  - G3: the RC-PLOT plot count is 10 of 64, unchanged.
+- **B1 (card):** "DOL Price", "DOL Score" and "Swept DOL Price" are identical to S0 on every bar of NQ 1h (6,271) and ES 5m (8,000).
+- **B2 (card):** the objects alive at the end equal S0's on NQ 1h, ES 5m and BTC 1h (no type over).
+- **B3:** with default inputs, S1 equals S0 on all 6 plots, every alert event (messages included) and the end-state drawing counts on all three datasets.
+- **B4:** with the kept displays ON (invalidation, 2 secondary targets, candidate pool, ghost trail) on NQ 1h, S1 equals S0 everywhere.
+  - End-state drawings: 16 labels, 40 lines, 14 boxes.
+  - Those are more than the default run's 1 / 6 / 2, so the comparison exercised the kept renderer.
+- **B5:** 48 removed identifiers and strings are absent from code (comments stripped). The 16 kept identifiers and the 6 plots are present; the theme options are exactly "Classic", "Custom".
+- **B6:** 0 errors; no new error or warning against S0.
+- **PineTS cost (machine-dependent, not a TradingView figure).**
+  - Same-load pair from the dry run: S0 vs S1 with the toggles ON on NQ 1h, 43,656 vs 43,377 ms (6.96 vs 6.92 ms/bar).
+  - The G4 figures (NQ 15.16, ES 10.83, BTC 12.80 ms/bar) were taken with three runs in parallel on a loaded
+    4-core machine. They are not comparable to S0's baseline.
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6).
