@@ -8,10 +8,13 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S0. Apart from this header and the indicator() declaration
-//  (APEX name; max_polylines_count = 10 for the path and cone; behind_chart = true,
-//  its default, stated explicitly per ARCH §5), the code below is DOL v2 byte for
-//  byte and behaves exactly as v2. The APEX modules replace it step by step (S1-S20).
+//  Build status: step S1. S0 copied DOL v2 and changed only this header and the
+//  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
+//  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
+//  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
+//  LVN zones, the HTF objective, reach bands, the ETA|hit and WIN<=H readouts and
+//  the Neon / Matrix / Ice / Mono themes. The engine still behaves as v2; the
+//  APEX modules replace it step by step (S2-S20).
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
@@ -19,7 +22,7 @@
 //  data) are not a TradingView compile and cannot prove TradingView behaviour.
 //  No "non-repainting" claim is made until the Phase 6 repaint audit passes.
 // ───────────────────────────────────────────────────────────────────────────────
-//  Inherited DOL v2 engine (true of the code at S0; superseded as steps land):
+//  Inherited DOL v2 engine (true of the code at S1; superseded as steps land):
 //
 //  Pools liquidity targets (chart / STF / HTF swings, PDH-PDL, PWH-PWL, session
 //  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers), scores every one
@@ -71,9 +74,9 @@ const string G_DOL   = "DOL Display"
 const string G_POT   = "Probability of Touch"
 const string G_ACC   = "Accuracy Engine"
 const string G_IFVG  = "Inversion FVG"
-const string G_LVN   = "Volume Profile"
+const string G_VP    = "Volume Profile"
 const string G_GHOST = "Ghost Trail"
-const string G_TABLE = "Bias Table · Panel"
+const string G_TABLE = "Bias Table"
 const string G_CONF  = "Sessions & Killzones"
 const string G_COL   = "Theme"
 
@@ -195,19 +198,12 @@ float ctrMult = input.float(0.50, "Counter-Draw Multiplier", minval = 0.0, maxva
 float kzHx    = input.float(2.0, "Off-Killzone Hysteresis x", minval = 1.0, step = 0.25, group = G_FLOW, display = display.none)
 
 // ── DOL display ───────────────────────────────────────────────────────────────
-string uiStyle   = input.string("Clean", "Display Style", options = ["Clean", "Terminal"], group = G_DOL,
-  tooltip = "Clean: target zone with a Target / PoT label and a compact Timeframe / Bias table.\nTerminal: full HUD (score, draw, killzone, R:R) and the accuracy panel.", display = display.none)
 bool   showDOL   = input.bool(true, "Show Active DOL", group = G_DOL)
 int    secN      = input.int(0, "Secondary Targets", minval = 0, maxval = 5, group = G_DOL, display = display.none)
-bool   showObj   = input.bool(false, "Show HTF Objective", group = G_DOL,
-  tooltip = "The strongest liquidity pool on the side order flow points to, ranked without proximity.")
-bool   showInv   = input.bool(false, "Show Invalidation + R:R", group = G_DOL)
-bool   showReach = input.bool(false, "Show Reach Bands", group = G_DOL,
-  tooltip = "Empirical median / 80th-percentile excursion over the PoT horizon for this symbol.")
+bool   showInv   = input.bool(false, "Show Invalidation", group = G_DOL)
 bool   showPool  = input.bool(false, "Show Candidate Pool", group = G_DOL)
 int    extBars   = input.int(20, "Right Extension (bars)", minval = 2, maxval = 100, group = G_DOL, display = display.none,
   tooltip = "How far the target zone, the iFVG zones and the Target / PoT label extend past the last candle. If the label is off-screen, scroll the chart left or increase the chart's right margin.")
-string hudSize   = input.string("Normal", "HUD (Terminal style)", options = ["Compact", "Normal", "Large"], group = G_DOL, display = display.none, active = uiStyle == "Terminal")
 
 // ── Probability of Touch ──────────────────────────────────────────────────────
 float  minPoT   = input.float(0.0, "Minimum PoT to Show DOL (%)", minval = 0.0, maxval = 95.0, step = 1.0, group = G_POT, display = display.none, tooltip = "Hides the active DOL (and holds its New DOL Target Active alert) while its live Probability of Touch is below this value. PoT is capped at 95%.")
@@ -220,9 +216,9 @@ float  priorM   = input.float(30.0, "Analytic Prior Strength", minval = 0.0, ste
   tooltip = "Pseudo-observations of the analytic model in the empirical blend.", display = display.none)
 
 // ── Accuracy engine ───────────────────────────────────────────────────────────
-string accView = input.string("Compact", "Accuracy Panel", options = ["Off", "Compact", "Full"], group = G_ACC,
-  tooltip = "Terminal style. Grades every DOL the engine asserted on confirmed bars: hit rate, edge over a distance-matched random level, bars-to-hit, heat, first-touch race.", display = display.none)
-int    warmup  = input.int(300, "Ledger Warm-up (bars)", minval = 0, maxval = 5000, group = G_ACC, display = display.none, active = accView != "Off" or useCal)
+bool useLedger = input.bool(true, "DOL Ledger", group = G_ACC,
+  tooltip = "Grades every DOL the engine asserted on confirmed bars against a distance-matched random level; its hit rate is the Ledger Hit data-window value. It also runs whenever Adaptive Calibration is on.")
+int  warmup    = input.int(300, "Ledger Warm-up (bars)", minval = 0, maxval = 5000, group = G_ACC, display = display.none, active = useLedger or useCal)
 
 // ── iFVG ──────────────────────────────────────────────────────────────────────
 bool showIFVG  = input.bool(true, "Show iFVG Zones", group = G_IFVG)
@@ -233,20 +229,18 @@ int  trackAge  = input.int(500, "Zone Tracking Window (bars)", minval = 20, maxv
   tooltip = "FVGs and Order Blocks older than this stop being watched for inversion / breaker flips.", display = display.none)
 
 // ── Volume profile ────────────────────────────────────────────────────────────
-bool  showLVN  = input.bool(false, "Show LVN Zones", group = G_LVN)
-int   lvnHours = input.int(120, "Profile Depth (1H bars)", minval = 24, maxval = 1000, group = G_LVN, display = display.none, active = showLVN or usePathVP)
-int   lvnRows  = input.int(48, "Profile Rows", minval = 10, maxval = 200, group = G_LVN, display = display.none, active = showLVN or usePathVP)
-float lvnThr   = input.float(0.30, "LVN Threshold (x Peak)", minval = 0.05, maxval = 0.9, step = 0.05, group = G_LVN, display = display.none, active = showLVN)
-int   lvnN     = input.int(2, "LVNs Each Side", minval = 1, maxval = 5, group = G_LVN, display = display.none, active = showLVN)
+// Feeds only the Volume-Profile Path Cost, which S2 removes with these two inputs (the LVN display went in S1).
+int   lvnHours = input.int(120, "Profile Depth (1H bars)", minval = 24, maxval = 1000, group = G_VP, display = display.none, active = usePathVP)
+int   lvnRows  = input.int(48, "Profile Rows", minval = 10, maxval = 200, group = G_VP, display = display.none, active = usePathVP)
 
 // ── Ghost trail ───────────────────────────────────────────────────────────────
 bool showGhost = input.bool(false, "Show Ghost Trail", group = G_GHOST,
   tooltip = "Faint dotted outline left where the active DOL was swept or ejected (price ran too far away), so recently respected or abandoned targets stay readable without cluttering live analysis.")
 int  ghostMax  = input.int(12, "Max Ghosts", minval = 1, maxval = 100, group = G_GHOST, display = display.none, active = showGhost)
 
-// ── Terminal panel ────────────────────────────────────────────────────────────
-bool   showTable  = input.bool(true, "Show Bias Table / Panel", group = G_TABLE,
-  tooltip = "Clean style: Timeframe / Bias table. Terminal style: full panel with draw, target, PoT and accuracy.")
+// ── Bias table ───────────────────────────────────────────────────────────────
+bool   showTable  = input.bool(true, "Show Bias Table", group = G_TABLE,
+  tooltip = "Timeframe / Bias table: the confirmed swing structure of each timeframe, or its internal structure while the swing is undecided.")
 string tablePosIn = input.string("Top Right", "Position", options = ["Top Right", "Middle Right", "Bottom Right", "Top Left", "Bottom Left"], group = G_TABLE, display = display.none, active = showTable)
 
 // ── Sessions & killzones ──────────────────────────────────────────────────────
@@ -260,71 +254,25 @@ string kzNA    = input.session("0700-1000", "NY AM Killzone", group = G_CONF, di
 string kzNP    = input.session("1330-1600", "NY PM Killzone", group = G_CONF, display = display.none)
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
-string theme  = input.string("Classic", "Theme", options = ["Classic", "Neon", "Matrix", "Ice", "Mono", "Custom"], group = G_COL, display = display.none)
+string theme  = input.string("Classic", "Theme", options = ["Classic", "Custom"], group = G_COL, display = display.none)
 color  uAbove = input.color(#00E5FF, "Custom · Buy-side", group = G_COL, inline = "c1", active = theme == "Custom")
 color  uBelow = input.color(#FF2BD6, "Sell-side", group = G_COL, inline = "c1", active = theme == "Custom")
 color  uBull  = input.color(#00FF9C, "Custom · Bullish", group = G_COL, inline = "c2", active = theme == "Custom")
 color  uBear  = input.color(#FF4D6D, "Bearish", group = G_COL, inline = "c2", active = theme == "Custom")
-color  uLVN   = input.color(#FFC400, "Custom · LVN", group = G_COL, inline = "c3", active = theme == "Custom")
-color  uGhost = input.color(#7D8799, "Ghost", group = G_COL, inline = "c3", active = theme == "Custom")
+color  uGhost = input.color(#7D8799, "Custom · Ghost", group = G_COL, inline = "c3", active = theme == "Custom")
 color  uPanel = input.color(#0B0F14, "Custom · Panel", group = G_COL, inline = "c4", active = theme == "Custom")
 color  uText  = input.color(#C9D1D9, "Text", group = G_COL, inline = "c4", active = theme == "Custom")
 
-// Classic (default): lime buy-side / red sell-side on a black panel
-color cAbove = switch theme
-    "Neon"   => #00E5FF
-    "Matrix" => #39FF14
-    "Ice"    => #7DF9FF
-    "Mono"   => #F5F5F5
-    "Custom" => uAbove
-    => #39FF14
-color cBelow = switch theme
-    "Neon"   => #FF2BD6
-    "Matrix" => #FFB000
-    "Ice"    => #B388FF
-    "Mono"   => #9E9E9E
-    "Custom" => uBelow
-    => #FF1744
-color cIBull = switch theme
-    "Neon"   => #00FF9C
-    "Matrix" => #39FF14
-    "Ice"    => #64FFDA
-    "Mono"   => #D0D0D0
-    "Custom" => uBull
-    => #00C864
-color cIBear = switch theme
-    "Neon"   => #FF4D6D
-    "Matrix" => #FF3131
-    "Ice"    => #FF6E9C
-    "Mono"   => #757575
-    "Custom" => uBear
-    => #E63C3C
-color cLVN = switch theme
-    "Matrix" => #C6FF00
-    "Ice"    => #FFD180
-    "Mono"   => #BDBDBD
-    "Custom" => uLVN
-    => #FFC400
-color cGhost = switch theme
-    "Mono"   => #616161
-    "Custom" => uGhost
-    => #7D8799
-color cPanel = switch theme
-    "Neon"   => #0B0F14
-    "Matrix" => #020A02
-    "Ice"    => #0A1020
-    "Mono"   => #111111
-    "Custom" => uPanel
-    => #000000
-color cText = switch theme
-    "Neon"   => #C9D1D9
-    "Matrix" => #B9F6CA
-    "Ice"    => #E3F2FD
-    "Mono"   => #E0E0E0
-    "Custom" => uText
-    => #FFFFFF
-// solid blends of panel and text colour: Clean label, table body / header / grid / frame
+// Classic (default): lime buy-side / red sell-side on a black panel; Custom: the colours above
 bool  classic = theme == "Classic"
+color cAbove  = classic ? #39FF14 : uAbove
+color cBelow  = classic ? #FF1744 : uBelow
+color cIBull  = classic ? #00C864 : uBull
+color cIBear  = classic ? #E63C3C : uBear
+color cGhost  = classic ? #7D8799 : uGhost
+color cPanel  = classic ? #000000 : uPanel
+color cText   = classic ? #FFFFFF : uText
+// solid blends of panel and text colour: Clean label, table body / header / grid / frame
 color cLblBg  = color.from_gradient(0.086, 0.0, 1.0, cPanel, cText)
 color cHdrBg  = classic ? #25272C : color.from_gradient(0.18, 0.0, 1.0, cPanel, cText)
 color cTblBg  = classic ? #1B1F24 : color.from_gradient(0.11, 0.0, 1.0, cPanel, cText)
@@ -342,7 +290,6 @@ int   H       = math.min(potH, 450)
 float delivAt = delivIn == "Touch" ? 0.0 : delivIn == "Full Fill" ? 1.0 : 0.5
 float bStep   = math.max(maxATR * ejectMult, 10.0) / NB   // excursion grid reaches the eject distance
 float chartS  = math.max(timeframe.in_seconds(), 1)
-bool  clean   = uiStyle == "Clean"
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -576,21 +523,6 @@ f_shortName(int kind, int src) =>
         => f_levelName(kind, src)
     kind >= 2 and src == 2 ? "HTF " + base : base
 
-f_grpName(int g) =>
-    switch g
-        0 => "CHART LIQ"
-        1 => "EXT LIQ"
-        2 => "FVG"
-        3 => "OB · BRK"
-        => "ALL"
-
-f_meter(float score, int width) =>
-    int n = math.round(f_clamp(score, 0.0, 100.0) / 100.0 * width)
-    str.repeat("▰", n) + str.repeat("▱", width - n)
-
-f_signed(float x, string fmt) =>
-    (x >= 0 ? "+" : "") + str.tostring(x, fmt)
-
 f_tfLabel(string tf) =>
     float m = str.tonumber(tf)
     na(m) ? (tf == "1D" ? "D" : tf == "1W" ? "W" : tf == "1M" ? "M" : tf) : m >= 60 and m % 60 == 0 ? str.tostring(m / 60) + "H" : str.tostring(m) + "m"
@@ -627,20 +559,8 @@ f_pos(string p) =>
         "Bottom Right" => position.bottom_right
         => position.top_right
 
-f_biasTxt(int b) =>
-    b == 1 ? "▲ BULL" : b == -1 ? "▼ BEAR" : "◆ NEUT"
-
 f_biasCol(int b) =>
     b == 1 ? cIBull : b == -1 ? cIBear : cGhost
-
-f_kzName(int k) =>
-    switch k
-        1 => "ASIA KZ"
-        2 => "LONDON KZ"
-        3 => "NY AM KZ"
-        4 => "NY PM KZ"
-        0 => "OFF-KZ"
-        => "HTF"
 
 // Session-specific target affinity: London raids Asia, NY raids London and PD.
 f_kzAff(int k, int src) =>
@@ -649,9 +569,6 @@ f_kzAff(int k, int src) =>
         3 => src == 4 ? 1.20 : src == 6 ? 1.15 : src == 3 ? 1.05 : 1.0
         4 => src == 5 ? 1.15 : src == 6 ? 1.10 : 1.0
         => 1.0
-
-f_cell(table t, int c, int r, string txt, color tc, color bg) =>
-    table.cell(t, c, r, txt, text_color = tc, bgcolor = bg, text_halign = text.align_left, text_size = size.small, text_font_family = font.family_monospace)
 
 // Clean-style table cell: centred, small, bold, default font (matches the reference table weight)
 f_cellC(table t, int c, int r, string txt, color tc, color bg) =>
@@ -1080,7 +997,7 @@ int   kz      = not timeframe.isintraday or timeframe.in_seconds() > 3600 ? -1 :
 float hystEff = kz == 0 ? hyst * kzHx : hyst
 
 // ── 1H OHLCV feed for the volume profile ─────────────────────────────────────
-bool needVP  = showLVN or usePathVP
+bool needVP  = usePathVP
 bool h1Lower = timeframe.in_seconds() > 3600
 [h1O, h1H, h1L, h1C, h1V, h1T] = request.security(syminfo.tickerid, f_tfSafe("60"), [open[1], high[1], low[1], close[1], volume[1], time[1]], lookahead = barmerge.lookahead_on)
 [iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, "60", [open, high, low, close, volume], ignore_invalid_timeframe = true)
@@ -1146,8 +1063,6 @@ var int   annPend     = -1
 var int   challId     = -1
 var int   challN      = 0
 var int   activeSince = 0
-var int   objId       = -1
-var bool  activeCtr   = false
 var Level activeLv    = na
 var float obSwingH    = na
 var float obSwingL    = na
@@ -1462,23 +1377,6 @@ f_potBase(float d, int side) =>
             out := (nEff * pE + priorM * pA) / (nEff + priorM)
     f_clamp(out, 0.01, 0.99)
 
-// Smallest distance (ATR) whose empirical H-bar reach probability falls to q.
-f_reachD(array<int> S, int r, float q) =>
-    float n = S.get(r * NB1)
-    float d = na
-    if n >= math.max(150.0, 20.0 * H)
-        float prev = 1.0
-        for j = 1 to NB
-            float s = S.get(r * NB1 + j) / n
-            if s <= q
-                d := (j - 1 + (prev - q) / math.max(prev - s, 1e-9)) * bStep
-                break
-            prev := s
-    d
-
-f_reachClass(float dA, float r50, float r20) =>
-    na(r50) ? "" : dA <= r50 ? "CORE" : not na(r20) and dA <= r20 ? "EXTENDED" : "STRETCH"
-
 // Invalidation for a target: just beyond the nearest opposing pool (or the
 // execution swing, or 1.5 ATR). Returns [invalidation, R:R, P(target first)].
 f_invalidation(Level tgt) =>
@@ -1649,7 +1547,7 @@ string sweepMsg = ""
 if liveSweep
     liveId   := activeLv.id
     sweptPx  := activeLv.price
-    sweepMsg := "DOL Target Swept ▸ " + (clean ? f_tgtName(activeLv.kind, activeLv.src) : f_levelName(activeLv.kind, activeLv.src)) + " @ " + str.tostring(activeLv.price, format.mintick) + " · " + syminfo.ticker + " " + timeframe.period
+    sweepMsg := "DOL Target Swept ▸ " + f_tgtName(activeLv.kind, activeLv.src) + " @ " + str.tostring(activeLv.price, format.mintick) + " · " + syminfo.ticker + " " + timeframe.period
 // a sweep alert only follows a target that was announced (the PoT filter may have held it back);
 // read before the engine runs, which can announce the replacement on this same bar
 bool sweepAlert = liveSweep and liveId == lastAnnId
@@ -1753,9 +1651,8 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                 bool inverted = z.dir == 1 ? close < z.bottom : close > z.top
                 if inverted
                     int   nd = -z.dir
-                    // Classic Clean iFVGs use a teal-green, distinct from the bias-table green
-                    bool  icl = clean and classic
-                    color ic  = nd == 1 ? (icl ? #00B478 : cIBull) : cIBear
+                    // Classic iFVGs use a teal-green, distinct from the bias-table green
+                    color ic  = nd == 1 ? (classic ? #00B478 : cIBull) : cIBear
                     // an inversion that mostly overlaps a live same-direction iFVG widens that
                     // zone instead of stacking a second translucent box on top of it
                     int mzI = -1
@@ -1778,23 +1675,18 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                         if not na(mz.bx)
                             box.set_top(mz.bx, mz.top)
                             box.set_bottom(mz.bx, mz.bottom)
-                            box.set_left(mz.bx, math.min(box.get_left(mz.bx), f_x(clean ? z.createdBar : z.bornBar)))
+                            box.set_left(mz.bx, math.min(box.get_left(mz.bx), f_x(z.createdBar)))
                         if not na(mz.ce)
                             line.set_y1(mz.ce, (mz.top + mz.bottom) / 2.0)
                             line.set_y2(mz.ce, (mz.top + mz.bottom) / 2.0)
                             line.set_x1(mz.ce, math.min(line.get_x1(mz.ce), f_x(z.bornBar)))
                     else
-                        box   ib = na
-                        line  il = na
+                        box ib = na
                         if showIFVG
-                            // Clean style: plain filled zone; Terminal style: tagged zone with a CE line
-                            ib := box.new(f_x(clean ? z.createdBar : z.bornBar), z.top, bar_index + extBars, z.bottom, border_color = color.new(ic, icl ? 50 : clean ? 55 : 35), border_width = 1,
-                              bgcolor = color.new(ic, icl ? 75 : clean ? 85 : 86), text = clean ? "" : nd == 1 ? "iFVG ▲" : "iFVG ▼", text_size = size.tiny, text_color = color.new(ic, 15),
-                              text_halign = text.align_right, text_valign = text.align_center, text_font_family = font.family_monospace)
-                            if not clean
-                                il := line.new(f_x(z.bornBar), (z.top + z.bottom) / 2.0, bar_index + extBars, (z.top + z.bottom) / 2.0,
-                                  color = color.new(ic, 55), style = line.style_dashed, width = 1)
-                        ifvgs.push(Zone.new(top = z.top, bottom = z.bottom, dir = nd, bornBar = z.bornBar, createdBar = bar_index, bx = ib, ce = il))
+                            // plain filled zone (v2's Clean style; the Terminal tag text and CE line were removed in S1)
+                            ib := box.new(f_x(z.createdBar), z.top, bar_index + extBars, z.bottom, border_color = color.new(ic, classic ? 50 : 55), border_width = 1,
+                              bgcolor = color.new(ic, classic ? 75 : 85))
+                        ifvgs.push(Zone.new(top = z.top, bottom = z.bottom, dir = nd, bornBar = z.bornBar, createdBar = bar_index, bx = ib))
                         if ifvgs.size() > ifvgMax
                             Zone oldest = ifvgs.shift()
                             box.delete(oldest.bx)
@@ -2111,7 +2003,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         lastDirSide := dirSide
 
     // ── 15 · volume-profile cache ─────────────────────────────────────────────
-    if inCalc and needVP and lvV.size() >= 12 and (usePathVP ? (newHour or h1Lower or vpSm.size() == 0) : tailBar)
+    if inCalc and needVP and lvV.size() >= 12 and (newHour or h1Lower or vpSm.size() == 0)
         [vSm, vLo, vStep] = f_profile(lvnRows)
         vpSm   := vSm
         vpLo   := vLo
@@ -2192,8 +2084,6 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         int   gI   = -1
         float gS   = -1.0
         int   curI = -1
-        int   oI   = -1
-        float oS   = -1.0
         if pool.size() > 0
             for i = 0 to pool.size() - 1
                 Level lv = pool.get(i)
@@ -2206,15 +2096,6 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                     gI := i
                 if lv.id == activeId
                     curI := i
-                // HTF objective: strongest liquidity on the draw side, ranked without proximity
-                if tailBar and lv.isLiquidity() and dirSide != 0 and lv.side == dirSide
-                    float oKey = lv.mult * (wFresh * lv.fresh + wConf * lv.conf + wDens * lv.dens + wDraw * lv.draw)
-                    if oKey > oS
-                        oS := oKey
-                        oI := i
-        objId := -1
-        if oI >= 0
-            objId := pool.get(oI).id
         float curS    = -1.0
         int   curSide = 0
         if curI >= 0
@@ -2258,7 +2139,6 @@ if barstate.isconfirmed and not na(atr) and atr > 0
             // no DOL on this bar: the next target is announced even when it is the same
             // level coming back (from out of range, or an HTF FVG leaving the parking list)
             lastAnnId := -1
-        activeCtr := not na(activeLv) and dirSide != 0 and activeLv.side != dirSide
         if pickId != activeId
             newDolEvent := pickId >= 0 and pickId != lastAnnId
             // the announcement waits until the target is actually shown (PoT filter)
@@ -2267,7 +2147,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
             activeSince := bar_index
 
         // ── 20 · ledger: grade every H-bar window in which a DOL was asserted ─
-        if (accView != "Off" or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
+        if (useLedger or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
             bool has = false
             for t in openT
                 if t.lvId == activeLv.id
@@ -2293,8 +2173,8 @@ if barstate.isconfirmed and not na(atr) and atr > 0
 // ═══════════════════════════════════════════════════════════════════════════════
 bool  sweptNow  = liveSweep and not na(activeLv) and activeLv.id == liveId
 float activePoT = na
-// needed on every bar: live HUD, the pending-announcement PoT filter and the
-// "DOL PoT %" data-window plot (f_potModel is O(1))
+// needed on every bar: the zone label, the pending-announcement PoT filter and
+// the "DOL PoT %" data-window plot (f_potModel is O(1))
 if not na(activeLv) and nz(atr) > 0
     activePoT := sweptNow ? 0.95 : f_potModel(math.max(0.0, activeLv.distance(close)), activeLv.side, potMu * activeLv.side)
 bool dolShown = not na(activePoT) and activePoT * 100.0 >= minPoT
@@ -2309,7 +2189,7 @@ if annNow
 // ALERTS
 // ═══════════════════════════════════════════════════════════════════════════════
 if annNow
-    alert("New DOL Target Active ▸ " + (clean ? f_tgtName(activeLv.kind, activeLv.src) : f_levelName(activeLv.kind, activeLv.src)) + (activeLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(activeLv.price, format.mintick) +
+    alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(activeLv.price, format.mintick) +
       " (zone " + str.tostring(activeLv.bottom, format.mintick) + " – " + str.tostring(activeLv.top, format.mintick) + ") · PoT " + str.tostring(activePoT * 100.0, "0.0") +
       "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
 if newIfvgEvent
@@ -2332,40 +2212,11 @@ var array<box>   dB  = array.new<box>()
 var array<line>  dLn = array.new<line>()
 var array<label> dLb = array.new<label>()
 
-float reachU50 = na
-float reachU20 = na
-float reachD50 = na
-float reachD20 = na
-float medHit   = na
-float etaHit   = na
-float invL     = na
-float invRR    = na
-float invWin   = na
-if barstate.islast
-    // only what the chosen style displays: Clean shows none of these unless Reach
-    // Bands / Invalidation are on, and this block runs on every realtime tick
-    if not clean or showReach
-        reachU50 := f_reachD(sUp, htfBias + 1, 0.5)
-        reachU20 := f_reachD(sUp, htfBias + 1, 0.2)
-        reachD50 := f_reachD(sDn, 1 - htfBias, 0.5)
-        reachD20 := f_reachD(sDn, 1 - htfBias, 0.2)
-    if not clean and ttHit.size() > 0
-        medHit := ttHit.median()
-    if not na(activeLv) and nz(atr) > 0
-        if not clean
-            // typical bars-to-hit of past DOLs that were taken from a similar distance
-            float      dNow = math.max(0.0, activeLv.distance(close)) / atr
-            array<int> sim  = array.new<int>()
-            for [i, dd] in dHit
-                if math.abs(dd - dNow) <= 0.5
-                    sim.push(ttHit.get(i))
-            if sim.size() >= 5
-                etaHit := sim.median()
-        if not clean or showInv
-            [i0, i1, i2] = f_invalidation(activeLv)
-            invL   := i0
-            invRR  := i1
-            invWin := f_raceAdj(i2)
+float invL = na
+// the invalidation line only; this block runs on every realtime tick
+if barstate.islast and showInv and not na(activeLv) and nz(atr) > 0
+    [i0, i1, i2] = f_invalidation(activeLv)
+    invL := i0
 
 if barstate.islast
     for b in dB
@@ -2377,8 +2228,7 @@ if barstate.islast
     dB.clear()
     dLn.clear()
     dLb.clear()
-    int    xR     = bar_index + extBars
-    string hudTxS = hudSize == "Large" ? size.normal : size.small
+    int xR = bar_index + extBars
     // keep iFVG zones flush with the DOL zone on the live bar (the engine runs on confirmed bars only)
     for z in ifvgs
         if not na(z.bx)
@@ -2394,17 +2244,6 @@ if barstate.islast
                 color pc = lv.side == 1 ? cAbove : cBelow
                 dLn.push(line.new(f_x(lv.anchorBar), lv.price, xR, lv.price, color = color.new(pc, 80), style = line.style_dotted, width = 1))
 
-    // ── HTF objective ─────────────────────────────────────────────────────────
-    if showObj and objId >= 0 and objId != activeId and pool.size() > 0
-        for i = 0 to pool.size() - 1
-            Level ob = pool.get(i)
-            if ob.id == objId
-                color oc = ob.side == 1 ? cAbove : cBelow
-                dLn.push(line.new(f_x(ob.anchorBar), ob.price, xR, ob.price, color = color.new(oc, 35), style = line.style_dashed, width = 2))
-                dLb.push(label.new(xR, ob.price, "◇ OBJECTIVE · " + ob.tag(), style = label.style_label_left, color = color.new(cPanel, 100),
-                  textcolor = color.new(oc, 15), size = size.tiny, text_font_family = font.family_monospace))
-                break
-
     // ── secondary targets ─────────────────────────────────────────────────────
     if secN > 0 and pool.size() > 1
         array<int> taken = array.new<int>()
@@ -2413,7 +2252,7 @@ if barstate.islast
             float sS = -1.0
             for i = 0 to pool.size() - 1
                 Level lv = pool.get(i)
-                if lv.id != activeId and lv.id != objId and not taken.includes(i) and lv.score > sS
+                if lv.id != activeId and not taken.includes(i) and lv.score > sS
                     sS := lv.score
                     sI := i
             if sI >= 0
@@ -2427,21 +2266,11 @@ if barstate.islast
                       style = label.style_label_left, color = color.new(cPanel, 100), textcolor = color.new(sc, 25), size = size.tiny,
                       text_font_family = font.family_monospace))
 
-    // ── reach bands ───────────────────────────────────────────────────────────
-    if showReach and nz(atr) > 0
-        if not na(reachU50) and not na(reachU20)
-            dB.push(box.new(bar_index, close + reachU20 * atr, xR, close + reachU50 * atr, border_color = color.new(cAbove, 100), bgcolor = color.new(cAbove, 95)))
-            dLn.push(line.new(bar_index, close + reachU50 * atr, xR, close + reachU50 * atr, color = color.new(cAbove, 60), style = line.style_dashed, width = 1))
-        if not na(reachD50) and not na(reachD20)
-            dB.push(box.new(bar_index, close - reachD50 * atr, xR, close - reachD20 * atr, border_color = color.new(cBelow, 100), bgcolor = color.new(cBelow, 95)))
-            dLn.push(line.new(bar_index, close - reachD50 * atr, xR, close - reachD50 * atr, color = color.new(cBelow, 60), style = line.style_dashed, width = 1))
-
-    // ── active DOL zone + HUD ─────────────────────────────────────────────────
+    // ── active DOL zone ──────────────────────────────────────────────────────
     if showDOL and not na(activeLv) and dolShown
         color  c    = activeLv.side == 1 ? cAbove : cBelow
-        float  dAtr = math.max(0.0, activeLv.distance(close)) / atr
         int    aX   = f_x(activeLv.anchorBar)
-        string tip  = activeLv.tag() + " · score " + str.tostring(activeLv.score, "0.0") + (activeCtr ? " · counter-draw" : "") +
+        string tip  = activeLv.tag() + " · score " + str.tostring(activeLv.score, "0.0") +
           "\nProximity " + str.tostring(activeLv.prox * 100.0, "0") + " · Freshness " + str.tostring(activeLv.fresh * 100.0, "0") +
           " · Confluence " + str.tostring(activeLv.conf * 100.0, "0") + " · Density " + str.tostring(activeLv.dens * 100.0, "0") +
           " · Draw " + str.tostring(activeLv.draw * 100.0, "0") + " · Mult x" + str.tostring(activeLv.mult, "0.00")
@@ -2449,95 +2278,34 @@ if barstate.islast
             dLn.push(line.new(bar_index, invL, xR, invL, color = color.new(cIBear, 40), style = line.style_dotted, width = 1))
             dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, 100),
               textcolor = color.new(cIBear, 20), size = size.tiny, text_font_family = font.family_monospace))
-        if clean
-            // dashed zone, glowing core line, dashed tether into a Target / PoT label
-            // light backgrounds: lime / white on white vanish, so stroke with a darker ink and a solid core
-            color inkC  = lightBg ? color.from_gradient(0.35, 0.0, 1.0, c, #000000) : c
-            color coreC = lightBg ? inkC : color.new(color.white, 15)
-            dB.push(box.new(aX, activeLv.top, xR, activeLv.bottom, border_color = color.new(inkC, 75), border_width = 1,
-              border_style = line.style_dashed, bgcolor = color.new(inkC, 92)))
-            // five-layer glow with a white-hot filament core
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 90), width = 10))
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 80), width = 7))
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 60), width = 4))
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 30), width = 2))
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = coreC, width = 1))
-            dLn.push(line.new(bar_index, close, xR, activeLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
-            // MTF pools carry their real timeframe (4H BSL, D BEFVG) instead of STF / HTF
-            string tNm = f_tgtName(activeLv.kind, activeLv.src)
-            string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, "0.0") + "%")
-            dLb.push(label.new(xR, activeLv.price, tTx,
-              style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
-        else
-            int zA = int(math.round(92.0 - activeLv.score * 0.12))
-            dB.push(box.new(aX, activeLv.top, xR, activeLv.bottom, border_color = color.new(c, 45), border_width = 1, bgcolor = color.new(c, zA)))
-            // layered core line → neon glow
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(c, 90), width = 9))
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(c, 75), width = 4))
-            dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = c, width = 1))
-            // tether from live price to the zone edge
-            dLn.push(line.new(bar_index, close, xR, activeLv.nearEdge(), color = color.new(c, 50), style = line.style_dotted, width = 1))
-            string cls  = activeLv.side == 1 ? f_reachClass(dAtr, reachU50, reachU20) : f_reachClass(dAtr, reachD50, reachD20)
-            string head = sweptNow ? "✕ SWEPT ▸ " : activeCtr ? "⚠ COUNTER-DRAW ▸ " : "◈ DOL ▸ "
-            string txt  = head + activeLv.tag() +
-              "\nSCORE " + str.tostring(activeLv.score, "0.0") + "  " + f_meter(activeLv.score, 10) +
-              "\nPoT   " + str.tostring(activePoT * 100.0, "0.0") + "%" + (cls == "" ? "" : " · " + cls) + (na(etaHit) ? "" : " · ETA|hit ~" + str.tostring(etaHit, "0") + "b")
-            if hudSize != "Compact"
-                txt += "\nDRAW  " + (drawD >= 0 ? "▲ " : "▼ ") + f_signed(drawD, "0.00") + "  " + f_kzName(kz) +
-                  "\nDIST  " + str.tostring(dAtr, "0.00") + " ATR · AGE " + str.tostring(bar_index - activeSince) + "b"
-                if showInv and not na(invL)
-                    float ev = invWin * invRR - (1.0 - invWin)
-                    txt += "\nR:R   " + str.tostring(invRR, "0.0") + " · WIN≤H " + str.tostring(invWin * 100.0, "0") + "% · EV " + f_signed(ev, "0.00") + "R"
-            dLb.push(label.new(xR, activeLv.price, txt, style = label.style_label_left, color = color.new(cPanel, 8), textcolor = c,
-              size = hudTxS, textalign = text.align_left, text_font_family = font.family_monospace, tooltip = tip))
-
-    // ── LVN zones from the cached 1H volume profile ───────────────────────────
-    if showLVN and vpSm.size() > 2 and vpStep > 0 and lvB.size() > 0
-        int   rows = vpSm.size()
-        float peak = vpSm.max()
-        if peak > 0
-            // contiguous low-volume runs become LVN zones; runs that reach the
-            // profile's tails are skipped (tails are always thin)
-            array<float> zBot = array.new<float>()
-            array<float> zTop = array.new<float>()
-            int runStart = -1
-            for r = 1 to rows - 2
-                bool thin = vpSm.get(r) < peak * lvnThr
-                if thin and runStart < 0
-                    runStart := r
-                if runStart >= 0 and (not thin or r == rows - 2)
-                    int runEnd = thin ? r : r - 1
-                    if runStart > 1 and runEnd < rows - 2
-                        zBot.push(vpLo + runStart * vpStep)
-                        zTop.push(vpLo + (runEnd + 1) * vpStep)
-                    runStart := -1
-            int nZ = zBot.size()
-            if nZ > 0
-                int lvLeft = f_x(lvB.first())
-                int below  = 0
-                for q = nZ - 1 to 0
-                    if zTop.get(q) < close and below < lvnN
-                        below += 1
-                        dB.push(box.new(lvLeft, zTop.get(q), xR, zBot.get(q), border_color = color.new(cLVN, 75), bgcolor = color.new(cLVN, 91),
-                          text = "LVN", text_size = size.tiny, text_color = color.new(cLVN, 30), text_halign = text.align_right,
-                          text_font_family = font.family_monospace))
-                int above = 0
-                for q = 0 to nZ - 1
-                    if zBot.get(q) > close and above < lvnN
-                        above += 1
-                        dB.push(box.new(lvLeft, zTop.get(q), xR, zBot.get(q), border_color = color.new(cLVN, 75), bgcolor = color.new(cLVN, 91),
-                          text = "LVN", text_size = size.tiny, text_color = color.new(cLVN, 30), text_halign = text.align_right,
-                          text_font_family = font.family_monospace))
+        // dashed zone, glowing core line, dashed tether into a Target / PoT label
+        // light backgrounds: lime / white on white vanish, so stroke with a darker ink and a solid core
+        color inkC  = lightBg ? color.from_gradient(0.35, 0.0, 1.0, c, #000000) : c
+        color coreC = lightBg ? inkC : color.new(color.white, 15)
+        dB.push(box.new(aX, activeLv.top, xR, activeLv.bottom, border_color = color.new(inkC, 75), border_width = 1,
+          border_style = line.style_dashed, bgcolor = color.new(inkC, 92)))
+        // five-layer glow with a white-hot filament core
+        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 90), width = 10))
+        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 80), width = 7))
+        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 60), width = 4))
+        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 30), width = 2))
+        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = coreC, width = 1))
+        dLn.push(line.new(bar_index, close, xR, activeLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
+        // MTF pools carry their real timeframe (4H BSL, D BEFVG) instead of STF / HTF
+        string tNm = f_tgtName(activeLv.kind, activeLv.src)
+        string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, "0.0") + "%")
+        dLb.push(label.new(xR, activeLv.price, tTx,
+          style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// TERMINAL PANEL
+// BIAS TABLE
 // ═══════════════════════════════════════════════════════════════════════════════
-var table dash = table.new(f_pos(tablePosIn), 4, 22, bgcolor = clean ? cTblBg : color.new(cPanel, 4), frame_color = clean ? cTblFrm : color.new(cAbove, 55),
-  frame_width = 1, border_color = clean ? cTblGrd : color.new(cText, 88), border_width = 1)
+// 2 columns x 6 rows: header, three timeframes, the chart-TF warning and the target row
+var table dash = table.new(f_pos(tablePosIn), 2, 6, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
 
-// Clean style: Timeframe | Bias (swing bias, internal bias while the swing is undecided)
-if showTable and barstate.islast and clean
-    table.clear(dash, 0, 0, 3, 21)
+// Timeframe | Bias (swing bias, internal bias while the swing is undecided)
+if showTable and barstate.islast
+    table.clear(dash, 0, 0, 1, 5)
     f_cellC(dash, 0, 0, "Timeframe", cHdrTx, cHdrBg)
     f_cellC(dash, 1, 0, "Bias", cHdrTx, cHdrBg)
     for k = 0 to 2
@@ -2556,133 +2324,6 @@ if showTable and barstate.islast and clean
     if showDOL and not dolShown
         f_cellC(dash, 0, fRow, "Target", cGhost, na)
         f_cellC(dash, 1, fRow, na(activeLv) ? "NONE" : "FILTERED", cGhost, na)
-
-// Terminal style: full panel
-if showTable and barstate.islast and not clean
-    table.clear(dash, 0, 0, 3, 21)
-    color hdr = color.new(cAbove, 84)
-    color dim = color.new(cText, 40)
-    f_cell(dash, 0, 0, "◈ DOL ENGINE v2", cAbove, hdr)
-    f_cell(dash, 1, 0, fitK > 0 ? "AUTO-FIT" : str.upper(modeIn), cText, hdr)
-    f_cell(dash, 2, 0, f_kzName(kz), kz > 0 ? cLVN : dim, hdr)
-    f_cell(dash, 3, 0, theme, dim, hdr)
-    f_cell(dash, 0, 1, "TF", dim, na)
-    f_cell(dash, 1, 1, "SWING", dim, na)
-    f_cell(dash, 2, 1, "INTERNAL", dim, na)
-    f_cell(dash, 3, 1, "ZONE", dim, na)
-    int row = 2
-    for k = 0 to 2
-        string nm = k == 0 ? "HTF  " + f_tfLabel(tfH) : k == 1 ? "STF  " + f_tfLabel(tfS) : "EXEC " + f_tfLabel(tfE)
-        int    sb = k == 0 ? htfBiasT : k == 1 ? stfBiasT : exeBiasT
-        int    ib = k == 0 ? htfIBT : k == 1 ? stfIBT : exeIBT
-        float  rh = k == 0 ? htfRH : k == 1 ? stfRH : exeRH
-        float  rl = k == 0 ? htfRL : k == 1 ? stfRL : exeRL
-        string zn = "—"
-        if not na(rh) and not na(rl) and rh > rl
-            float pos = f_clamp((close - rl) / (rh - rl), 0.0, 1.0)
-            zn := (pos >= 0.5 ? "PREM " : "DISC ") + str.tostring(pos * 100.0, "0") + "%"
-        f_cell(dash, 0, row, nm, cText, na)
-        bool rowNa = k == 0 ? tfNaH : k == 1 ? tfNaS : tfWarn
-        f_cell(dash, 1, row, rowNa ? "— N/A" : f_biasTxt(sb), rowNa ? cGhost : f_biasCol(sb), na)
-        f_cell(dash, 2, row, rowNa ? "— N/A" : f_biasTxt(ib), rowNa ? cGhost : f_biasCol(ib), na)
-        f_cell(dash, 3, row, rowNa ? "—" : zn, rowNa ? cGhost : cText, na)
-        row += 1
-    int dS = drawD >= dGate ? 1 : drawD <= -dGate ? -1 : 0
-    f_cell(dash, 0, row, "DRAW", dim, na)
-    f_cell(dash, 1, row, (drawD >= 0 ? "▲ " : "▼ ") + f_signed(drawD, "0.00"), f_biasCol(dS), na)
-    f_cell(dash, 2, row, f_meter(50.0 + 50.0 * drawD, 8), f_biasCol(dS), na)
-    f_cell(dash, 3, row, dS == 1 ? "BUY-SIDE" : dS == -1 ? "SELL-SIDE" : "BALANCED", dim, na)
-    row += 1
-    if not na(activeLv)
-        color tc = activeLv.side == 1 ? cAbove : cBelow
-        f_cell(dash, 0, row, activeCtr ? "TARGET ⚠" : "TARGET", dim, na)
-        f_cell(dash, 1, row, f_levelName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ↑" : " ↓"), tc, na)
-        f_cell(dash, 2, row, str.tostring(activeLv.score, "0.0") + " pts", tc, na)
-        f_cell(dash, 3, row, dolShown ? f_meter(activeLv.score, 8) : "FILTERED", dolShown ? tc : dim, na)
-        row += 1
-        float dA = math.max(0.0, activeLv.distance(close)) / atr
-        string cls = activeLv.side == 1 ? f_reachClass(dA, reachU50, reachU20) : f_reachClass(dA, reachD50, reachD20)
-        f_cell(dash, 0, row, "PoT", dim, na)
-        f_cell(dash, 1, row, na(activePoT) ? "—" : str.tostring(activePoT * 100.0, "0.0") + "%", tc, na)
-        f_cell(dash, 2, row, cls == "" ? potModel : cls, cText, na)
-        f_cell(dash, 3, row, str.tostring(dA, "0.00") + " ATR", cText, na)
-        row += 1
-        if not na(invRR)
-            float tEV = invWin * invRR - (1.0 - invWin)
-            f_cell(dash, 0, row, "R:R", dim, na)
-            f_cell(dash, 1, row, str.tostring(invRR, "0.0"), cText, na)
-            f_cell(dash, 2, row, "WIN≤H " + str.tostring(invWin * 100.0, "0") + "%", cText, na)
-            f_cell(dash, 3, row, "EV " + f_signed(tEV, "0.00") + "R", tEV > 0.2 ? cIBull : tEV >= 0 ? cLVN : cIBear, na)
-            row += 1
-    else
-        f_cell(dash, 0, row, "TARGET", dim, na)
-        f_cell(dash, 1, row, "scanning…", dim, na)
-        row += 1
-    f_cell(dash, 0, row, "POOL", dim, na)
-    f_cell(dash, 1, row, str.tostring(pool.size()) + " lvls", cText, na)
-    f_cell(dash, 2, row, str.tostring(extReg.size()) + " ext", cText, na)
-    f_cell(dash, 3, row, str.tostring(ifvgs.size()) + " iFVG", cText, na)
-    row += 1
-    if accView != "Off"
-        float nA = stN.get(4)
-        float kA = stK.get(4)
-        f_cell(dash, 0, row, "◈ ACCURACY", cAbove, hdr)
-        f_cell(dash, 1, row, "H=" + str.tostring(H) + "b", dim, hdr)
-        f_cell(dash, 2, row, "n " + str.tostring(nA, "#"), dim, hdr)
-        f_cell(dash, 3, row, "", dim, hdr)
-        row += 1
-        if nA > 0
-            // overlapping records share a price path: widen the interval by the design effect
-            float  vInd    = stPV.get(4)
-            float  vEdge   = math.max(vInd, cluSt.get(2) + cluSt.get(1) * cluSt.get(1))
-            float  deff    = vInd > 0 ? vEdge / vInd : 1.0
-            [ciLo, ciHi] = f_wilson(kA / deff, nA / deff)
-            float  edgePP  = 100.0 * (kA - stPE.get(4)) / nA
-            float  zEdge   = vEdge > 0 ? (kA - stPE.get(4)) / math.sqrt(vEdge) : na
-            string verdict = nA < 20 or na(zEdge) ? "CALIBRATING" : zEdge >= 2.0 ? "✓ EDGE" : zEdge >= 1.0 ? "~ WEAK" : "✕ NO EDGE"
-            color  vCol    = nA < 20 or na(zEdge) ? dim : zEdge >= 2.0 ? cIBull : zEdge >= 1.0 ? cLVN : cIBear
-            f_cell(dash, 0, row, "DOL HIT", dim, na)
-            f_cell(dash, 1, row, str.tostring(100.0 * kA / nA, "0.0") + "%", cText, na)
-            f_cell(dash, 2, row, "[" + str.tostring(100.0 * ciLo, "0") + "–" + str.tostring(100.0 * ciHi, "0") + "]", dim, na)
-            float roll = roll50.size() > 0 ? 100.0 * roll50.sum() / roll50.size() : na
-            f_cell(dash, 3, row, na(roll) ? "" : "L50 " + str.tostring(roll, "0") + "%", cText, na)
-            row += 1
-            f_cell(dash, 0, row, "EDGE", dim, na)
-            f_cell(dash, 1, row, f_signed(edgePP, "0.0") + "pp", vCol, na)
-            f_cell(dash, 2, row, na(zEdge) ? "z —" : "z " + str.tostring(zEdge, "0.0"), vCol, na)
-            f_cell(dash, 3, row, verdict, vCol, na)
-            row += 1
-            float avgTT  = kA > 0 ? stBars.get(4) / kA : na
-            float p80Mae = maeHit.size() >= 5 ? maeHit.percentile_linear_interpolation(80) : na
-            f_cell(dash, 0, row, "BARS→HIT", dim, na)
-            f_cell(dash, 1, row, na(avgTT) ? "—" : "avg " + str.tostring(avgTT, "0.0"), cText, na)
-            f_cell(dash, 2, row, na(medHit) ? "—" : "med " + str.tostring(medHit, "0"), cText, na)
-            f_cell(dash, 3, row, na(p80Mae) ? "" : "heat " + str.tostring(p80Mae, "0.00"), cText, na)
-            row += 1
-            if accView == "Full"
-                for g = 0 to 3
-                    float ng = stN.get(g)
-                    float kg = stK.get(g)
-                    f_cell(dash, 0, row, f_grpName(g), dim, na)
-                    f_cell(dash, 1, row, ng >= 10 ? str.tostring(100.0 * kg / ng, "0") + "%" : "—", cText, na)
-                    f_cell(dash, 2, row, "n " + str.tostring(ng, "#"), dim, na)
-                    f_cell(dash, 3, row, kg > 0 ? "avg " + str.tostring(stBars.get(g) / kg, "0.0") + "b" : "", dim, na)
-                    row += 1
-                float rN  = raceSt.get(0)
-                float rAll = raceSt.get(4)
-                float pf  = raceSt.get(6) > 0 ? raceSt.get(5) / raceSt.get(6) : na
-                f_cell(dash, 0, row, "RACE", dim, na)
-                f_cell(dash, 1, row, rN > 0 ? "WIN " + str.tostring(100.0 * raceSt.get(1) / rN, "0") + "%" : "—", cText, na)
-                f_cell(dash, 2, row, rAll > 0 ? "avg " + f_signed(raceSt.get(3) / rAll, "0.00") + "R" : "—", cText, na)
-                f_cell(dash, 3, row, na(pf) ? "" : "PF " + str.tostring(pf, "0.00"), cText, na)
-                row += 1
-        else
-            f_cell(dash, 0, row, "LEDGER", dim, na)
-            f_cell(dash, 1, row, "collecting…", dim, na)
-            row += 1
-    if tfWarn
-        f_cell(dash, 0, row, "⚠ CHART TF", cIBear, na)
-        f_cell(dash, 1, row, "> EXEC TF", cIBear, na)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DATA WINDOW

@@ -28,14 +28,17 @@ Run order: `e15run.py <ds>` → `e15analyze.py` → `e15report.py` → `e15supp.
   on 0-1/12. Distance in ATR dominates the permutation importance.
 - **Deployment.** **No ML model is justified; `deploy_candidate.json` is not written.**
   - LR15 for (a) fails the pre-registered coefficient sign-stability check: 7/12 datasets, 8 required.
-  - Even if it had passed, it would add only about 1 % over a non-ML 6-parameter heuristic.
+  - Even if it had passed, it would add only about 1 % over a non-ML 6-parameter heuristic. *(R10.7: 6 slopes; with
+    the intercept, 7 fitted coefficients plus 5 knots.)*
   - What the engine should use instead is in D3.
-- **Red-team verification (R10; passes on 2026-11-30/12-01 and 2026-12-03): CONFIRMED WITH CORRECTIONS.** Details are
-  in the section "Red-team verification (R10)" at the end.
+- **Red-team verification (R10; passes on 2026-11-30/12-01, 2026-12-03 and 2026-12-04): CONFIRMED WITH
+  CORRECTIONS.** Details are in the section "Red-team verification (R10)" at the end; the third pass is R10.7.
   - **Reproduced:**
     - the pre-registration (hash, and git: section A is unchanged since its 2026-11-28 commit);
-    - the labels and DOL onsets, by independent brute force: complete sets, nothing missing or extra;
+    - the labels and DOL onsets, by independent brute force: complete sets, nothing missing or extra, now on all 12
+      datasets;
     - all 71,631 (c) costs, the splits, purge and embargo, DSR and sign stability;
+    - every headline count and median of (a), (b) and (c), with the third pass's own code;
     - the no-deployment decision.
   - **Bit-exact re-runs:**
     - The frozen runner was re-run on RTY_1h, ES_5m and YM_1h.
@@ -45,22 +48,31 @@ Run order: `e15run.py <ds>` → `e15analyze.py` → `e15report.py` → `e15supp.
     - The Panama roll-adjustment look-ahead was measured and is negligible.
     - Time-clean pooled refits leave the LR15-UNI result unchanged (7/12).
   - **Correction 1:** the secondary H = 60 "LR15 7/12 vs HEUR1" pass is bootstrap Monte Carlo noise. It is 6/12 at
-    20,000 draws.
-  - **Correction 2:** the (a) "LR15 beats HEUR1, 8/12" verdict is a pass of the pre-registered procedure only; it is
-    not robust.
-    - The A8 day-block bootstrap is anti-conservative. For LR15 vs HEUR1 it rejects a true null in 7-10 % of cases
-      at nominal 5 % on the long and 1h sets and 9-18 % on the 16-day CME 5m windows; over the three (a) comparisons
-      the range is 4-21 %.
-    - Under size-correct tests LR15 passes on 4-6/12 datasets (size-calibrated 4/12, sign-flip 5/12, block t-test
-      6/12), below the 7 required.
-    - The same holds for HEUR2 vs HEUR1 (9/12 becomes 4/12 size-calibrated).
-    - Both are better than HEUR1 by point estimate on 11/12 datasets. The direction is consistent; per-dataset
-      significance is not.
-  - **Not affected:** the null results (no model beats HEUR2, (b), (c), ablation), because a liberal test can only
-    inflate passes. Nor is the no-deployment decision affected: under size-correct inference the target-rule leg and
-    the LR15-UNI leg (3/12) fail as well as sign stability.
+    20,000 draws, and 6/12 under a HAC t-test.
+  - **Correction 2 (second pass, revised by the third pass):** the (a) "LR15 beats HEUR1, 8/12" verdict is a
+    **marginal** pass. It is neither robust nor a failure.
+    - Under a HAC t-test and under a day-level sign-flip randomisation test, LR15 passes on exactly 7/12 datasets
+      (5 instruments). That is the threshold. The A8 bootstrap gives 8/12 at 1,000 draws and 9/12 at 20,000.
+    - The A8 percentile day-block bootstrap is close to nominal on the long and 1h sets and liberal on the four
+      16-day CME 5m windows. For LR15 vs HEUR1 under day-level sign flips, its size at nominal 5 % is 3-8 % and
+      9-13 % respectively (300 null replicates, Monte Carlo SE about 1.3 points). Over the three (a) comparisons it
+      is 3-10 % and 9-15 %.
+    - The second pass reported "4-6/12, below the 7 required" (size-calibrated 4/12, 2-day sign flip 5/12) and an A8
+      size of 7-18 %. Those numbers came from tests whose exchangeable unit is a fixed 2-day block. On a 16-day
+      window that leaves 8 units, so no such test can give a two-sided p below 2/2^8 = 0.0078. Under Holm across 12
+      datasets, such a p passes only if at least six other datasets have smaller p-values (6 × 0.0078 = 0.047), and
+      none did. The 4-5/12 counts are that resolution floor, not evidence against the effect.
+    - HEUR2 vs HEUR1: 9/12 under the A8 bootstrap and the HAC test, 8/12 under day-level sign flips (second pass:
+      4/12).
+    - Both LR15 and HEUR2 are better than HEUR1 by point estimate on 11/12 datasets.
+  - **Not affected:** the null results (no model beats HEUR2: 3/12 under every test; (b); (c); ablation). Nor is the
+    no-deployment decision affected. Under robust tests the target-rule leg and the LR15-UNI leg both pass at exactly
+    7/12. The decision rests on the failed sign-stability leg (7/12 against 8; the third pass shows it does not depend
+    on the solver) and on LR15's margin of about 1 % over HEUR2.
   - **Supports D3.1:** a frozen pooled HEUR2 surface matches per-dataset HEUR2 in median: +0.25 % in a full-period
     refit, −0.02 % time-clean.
+  - **Scope (third pass):** HEUR0 is the analytic, driftless component of the engine's PoT. The PoT that DOL Engine
+    v2 shows by default ("Empirical" blend, drift weight 0.5, horizon 30) was not tested.
 
 ---
 
@@ -322,7 +334,7 @@ descriptive). The HMM, LR15 and level-kind tables are from `out/hmm_desc.md`, `o
 
 | Question | Pre-registered verdict | Key numbers |
 |---|---|---|
-| (a) touch within 20 bars: does ML beat the engine's PoT heuristic (HEUR1)? | **LR15 yes** (8/12 datasets, 5 instruments); LR, TREE, GBM, KNN, HMM **no** (0-4/12). **R10: a pass of the pre-registered procedure, not robust: 4-6/12 under size-correct tests (R10.3)** | median ΔLL vs HEUR1: LR15 +4.85 %, LR +2.40 %, TREE +2.39 %, GBM +1.00 %, KNN +1.20 %, HMM +0.01 % |
+| (a) touch within 20 bars: does ML beat the engine's PoT heuristic (HEUR1)? | **LR15 yes** (8/12 datasets, 5 instruments); LR, TREE, GBM, KNN, HMM **no** (0-4/12). **R10: a marginal pass: 7/12 (5 instruments) under HAC and day-level randomisation tests, exactly the threshold (R10.7)** | median ΔLL vs HEUR1: LR15 +4.85 %, LR +2.40 %, TREE +2.39 %, GBM +1.00 %, KNN +1.20 %, HMM +0.01 % |
 | (a) does ML beat the stronger heuristic HEUR2 (distance spline + vol + side, 6 parameters)? | **No model** (best: LR15 3/12) | HEUR2 itself beats HEUR1 on 9/12 (median +3.76 %). LR15 vs HEUR2: median +1.26 % on Test, **−0.32 % over the 47 WF folds** (positive in 45 % of folds). |
 | (a) H = 60 (secondary) | LR15 7/12 vs HEUR1 (4 instruments); vs HEUR2 1/12. **R10 correction: 6/12 (fails) with 20,000 bootstrap draws; the 7th pass (NQL_1h, Holm p 0.042) is Monte Carlo noise (R10-1)** | median ΔLL vs HEUR1: LR15 +4.28 %, HEUR2 +3.07 % |
 | (b) direction at H = 20 / 60: beats ZERO **and** TREND? | **No model, 0/12** at both horizons | ML is often much **worse** than a coin flip: median ΔLL vs ZERO at H = 20 is GBM −11.3 %, LR −6.2 %, LR15 −2.9 %. Calibration slopes are about 0. |
@@ -859,14 +871,22 @@ PD = PDH/PDL rows: this is the spec 28.2 "previous-high/low target model" popula
 1. **The engine's raw PoT is over-confident.** HEUR0 (`f_pot` with mu = 0) has a median Test calibration slope of 0.71,
    and the slope is in [0.8, 1.25] on 0 of 12 datasets. A two-parameter Platt recalibration (HEUR1) fixes most of this:
    slope 0.93, in range on 10 of 12. HEUR0 is 1.64 % worse in log loss than HEUR1 (median), and worse on all 12 datasets.
+   *(R10.7 scope: HEUR0 is `f_pot` with mu = 0, i.e. the engine's "Analytic" PoT with Drift Weight 0, and the analytic
+   prior inside `f_potBase`. The PoT that DOL Engine v2 shows by default is the "Empirical" model, which blends an
+   on-chart empirical surface with `f_pot` at drift weight 0.5 and horizon 30 (`baseline_v2.pine` 181-185, 1303-1312;
+   that file is the frozen copy `apex/legacy/dol_engine_v2_00a405a.pine`, identical SHA-256).
+   That default was not tested here.)*
 2. **Most of the gain is not machine learning.** HEUR2 is a 6-parameter logistic: a natural spline in ln(d/ATR), plus
-   ln(ATR14/ATR100), plus side. It is the E3 BASE. It beats HEUR1 on 9 of 12 datasets covering 5 instruments (median
+   ln(ATR14/ATR100), plus side. *(R10.7: "6 parameters" counts the slopes. With the intercept it has 7 fitted
+   coefficients, plus 5 spline knots set at Dev quantiles of ln(d/ATR); HEUR1's "2 numbers" include its intercept.)* It is the E3 BASE. It beats HEUR1 on 9 of 12 datasets covering 5 instruments (median
    +3.76 %), and on 87 % of the 47 WF folds. It has the best median ECE (0.025). Its gain comes from the shape of
    distance: in ATR units and concave, not the Brownian σ50·√H scaling. That is what E3 and E4 found.
 3. **LR15 passes the target rule against HEUR1**, on 8 of 12 datasets covering 5 instruments (median +4.85 %).
-   *(R10-1/R10-2: 9/12 with 20,000 bootstrap draws, but 5-6/12 with block t-tests or sign-flip tests, and 4/12 with a
-   size-calibrated version of the A8 test (R10.3). For this comparison the A8 bootstrap is anti-conservative on every
-   dataset (size 7-18 % at nominal 5 %), most of all on the four 16-day CME 5m Test windows. Read it as a pass of the pre-registered procedure that is not robust.)* Its margin over HEUR2 is small and does not hold up:
+   *(R10-1/R10-2, revised by R10.7: 9/12 with 20,000 bootstrap draws; 7/12 (5 instruments) under a HAC t-test and
+   under day-level sign-flip randomisation. The A8 bootstrap is liberal on the four 16-day CME 5m Test windows (size
+   9-13 % at nominal 5 %) and close to nominal elsewhere (3-8 %). The second pass's lower counts (4-6/12) came from
+   2-day exchangeable units, whose smallest attainable p on a 16-day window (2/2^8) cannot pass Holm. Read it as a
+   marginal pass of the rule, exactly at the 7/12 threshold under robust tests.)* Its margin over HEUR2 is small and does not hold up:
    - It is +1.26 % on Test (median) and significant after Holm on 3 of 12 datasets (NQL_15m, NQL_5m, ES_5m).
    - It is **−0.32 % over the WF folds** (median), and positive in 45 % of them.
    - The pooled LR15-UNI shows the same picture: 7/12 vs HEUR1, but only 4/12 vs HEUR2 (median +0.72 %).
@@ -1041,10 +1061,11 @@ Does machine learning beat simple heuristics out of sample? **Only against a wea
 target. Never for direction or for the setup.**
 
 - **(a) Touch within H bars.**
-  - A 15-feature logistic (LR15) beats the engine's recalibrated driftless PoT (HEUR1) on 8 of 12 datasets. *(R10-2:
-    the point estimates favour LR15 on 11/12, but the significance count is 4-10/12 depending on the inference
-    method. Under size-correct tests it is 4-6/12, below the 7 required (R10.3). The A8 bootstrap is anti-conservative,
-    most of all on the four 16-day Test windows.)*
+  - A 15-feature logistic (LR15) beats the engine's recalibrated driftless PoT (HEUR1) on 8 of 12 datasets. *(R10-2,
+    revised by R10.7: the point estimates favour LR15 on 11/12. The significance count is 7/12 (5 instruments) under
+    a HAC t-test and under day-level sign-flip randomisation, exactly the threshold, and 8-9/12 under the A8
+    bootstrap, which is liberal on the four 16-day Test windows. It is a marginal pass. The second pass's 4-6/12 came
+    from 2-day exchangeable units that cannot reach Holm significance on 16-day windows.)*
   - It does **not** beat HEUR2, a 6-parameter heuristic (distance spline + ln(ATR14/ATR100) + side): 3 of 12 on Test,
     and −0.32 % median over the walk-forward folds.
   - GBM, kNN, the depth-3 tree, the full 50-feature logistic and the HMM per-regime recalibration do worse than LR15,
@@ -1083,13 +1104,16 @@ criteria are met.
    (HEUR1: 2 numbers). Better still, use the E3/E4 surface: a spline in ln(d/ATR) plus the volatility state
    (HEUR2-type). Here it beat HEUR1 on 9 of 12 datasets and 5 instruments, with median ECE 0.025. This is a fitted
    heuristic, not ML, and it is what E4 already specifies (an empirical first-passage surface per asset class).
-   *(R10.3: the 9/12 rests on the anti-conservative A8 bootstrap; size-calibrated it is 4/12. The recommendation rests
-   on consistency instead:*
+   *(R10.3/R10.7: the 9/12 holds under a HAC t-test (9/12) and under day-level sign-flip randomisation (8/12). The
+   second pass's size-calibrated 4/12 was a resolution floor of 2-day units on the 16-day windows (R10.7). The
+   recommendation also rests on consistency:*
    - *HEUR2 is better than HEUR1 by point estimate on 11/12 datasets and in 87 % of the 47 WF folds;*
    - *a single pooled HEUR2 surface is better than HEUR1 on 12/12 Test sets;*
    - *its calibration slope is in range on 12/12.*
    *Its functional form was chosen from E3 results whose OOS period contains this Test (R10.2), so the fresh-data
-   test of item 3 is needed before its coefficients are frozen.)*
+   test of item 3 is needed before its coefficients are frozen. Its coefficients also belong to a label horizon: E15
+   fitted H = 20 and H = 60 bars only, while the engine's PoT horizon defaults to 30 bars. A frozen surface has to be
+   fitted and checked at each horizon it is shown for (R10.7).)*
 2. **Keep the probability level adaptive.** Test calibration-in-the-large is positive for nearly every model and
    dataset (≈ +0.06 to +0.09 logit). The E4 shrunk online level shift (m = 50, cohort-delayed) is the right tool. A
    richer model is not.
@@ -1111,16 +1135,19 @@ criteria are met.
 ### D4. Limits of this study
 
 - The CME 1h/5m Test windows are short: about 68 session days for 1h and 16 for 5m. Most CME rejections are
-  low-power. The decisive (a) comparisons rely on the long NQ 2022-25 and BTC 2016-25 sets. *(R10-5: the passes are
-  not reliable there either. On the 16-day windows the A8 day-block bootstrap rejects a true null in 14-17 % of
-  simulated nulls at nominal 5 %, so CME 5m passes are weak evidence; three of LR15's eight (a) passes vs HEUR1 are
-  on those windows.)*
+  low-power. The decisive (a) comparisons rely on the long NQ 2022-25 and BTC 2016-25 sets. *(R10-5, revised by
+  R10.7: on the 16-day windows the A8 day-block bootstrap rejects a true null in about 9-15 % of simulated nulls at
+  nominal 5 % (day-level sign-flip null; the first pass's 14-17 % and the second pass's 9-21 % both used fixed 2-day
+  pairs), so CME 5m passes are weak evidence. Three of LR15's eight (a) passes vs HEUR1 are on those windows; two
+  of them, ES_5m and RTY_5m, also pass the HAC and day-level randomisation tests.)*
 - Dataset periods overlap across instruments. The 12 datasets are therefore not 12 independent experiments, and the
   "≥ 7 of 12" counts overstate independent evidence. The CME 5m sets share one quarter.
-- *(R10.3)* The A8 percentile day-block bootstrap is anti-conservative. At nominal 5 % its size is 6-8 % on the long
-  sets, 4-12 % on the CME 1h sets and 9-21 % on the 16-day sets (Monte Carlo SE about 1 point). The positive
-  per-dataset verdicts in B.2 are therefore optimistic, most of all on the 5m sets. The
-  null verdicts are not affected.
+- *(R10.3, revised by R10.7)* The A8 percentile day-block bootstrap is liberal on short windows. Under a day-level
+  sign-flip null its size at nominal 5 % is 3-10 % on the long and CME 1h sets and 9-15 % on the 16-day sets, over
+  the three (a) comparisons (300 replicates, Monte Carlo SE about 1.3 points). The first two passes (second pass:
+  3.6-20.6 %) used a fixed 2-day-pair null, which inflates the rejection rate of a moving-block test. The positive
+  per-dataset verdicts in B.2 are therefore somewhat optimistic, most of all on the 5m sets: LR15 vs HEUR1 drops
+  from 8/12 to 7/12 under HAC or day-level randomisation tests. The null verdicts are not affected.
 - *(R10.2)* The Test windows are not fresh with respect to the project's design choices. E3 used the same source files
   (CME 1h and 5m, BTC 1h, and the NQ 1-min file resampled to 5m) with OOS = the last 40 % of days. That OOS period
   covers the period of every E15 Test window. HEUR2's functional form and the LR15 feature lists
@@ -1149,6 +1176,12 @@ criteria are met.
   - Scripts `r10/r10b_*.py`, `r10/rerun_to.py` and `r10/chain_rerun.py`; outputs in `out/r10/r10b/`.
   - It did not take the first pass on trust: it read the first pass's scripts, re-derived the key numbers with its
     own code, and added the checks marked *new*.
+- **Third pass (2026-12-04, R10.7).**
+  - Scripts `r10/r10c_*.py`; outputs in `out/r10/r10c/`.
+  - It took neither the author nor the first two passes on trust. It recomputed the headline numbers with its own
+    code, extended the brute-force label check to the six datasets not yet covered, tested the LR15 sign-stability
+    verdict for solver sensitivity, and re-examined the second pass's size and size-correction method. It revised
+    R10.3, R10.4 and R10.6 where that method was found wanting (marked "revised by R10.7").
 - Nothing in the frozen chain (`e15data`/`e15feat`/`e15models`/`e15run`/`e15analyze`/`e15report`/`e15supp`/`e15deploy`)
   was changed. B.1-B.10 remain the pre-registered record. Corrections are made as marked notes in the text and here.
 
@@ -1217,7 +1250,9 @@ criteria are met.
 
   This confirms R10-1: the secondary H = 60 pass is Monte Carlo noise. The first pass found the same, with 3 seeds.
 - **Size of the A8 test.** *New numbers:* exchangeable null (random sign per day block of the per-day loss-difference
-  sums), 500 replicates.
+  sums), 500 replicates. *(Revised by R10.7: the "day block" here is a fixed, non-overlapping 2-day pair. That null
+  inflates the rejection rate of a moving-block test. Under day-level sign flips the size is 3-10 % on the long and
+  1h sets and 9-15 % on the 16-day sets.)*
   - Rejection rate at nominal 5 %, over the three (a) comparisons (Monte Carlo SE about 1 point; `stats.txt`):
 
     | Sets | Range | LR15 vs HEUR1 |
@@ -1225,12 +1260,16 @@ criteria are met.
     | Long sets (NQL_1h, BTC_1h, NQL_15m, NQL_5m) | 5.6-7.8 % | 7.2-7.8 % |
     | CME 1h sets | 3.6-12.0 % | 6.8-10.2 %, CL_1h the highest |
     | 16-day CME 5m sets | 9.0-20.6 % | 9.0-18.0 % |
-  - The first pass found 14-17 % for the 5m sets (centred null) and 11 % for CL_1h.
+  - The first pass found 14-17 % for the 5m sets (centred null) and 11 % for CL_1h. *(R10.7: it too flipped fixed
+    2-day pairs, of the centred sums; `r10/r10_size.py`.)*
   - The percentile day-block bootstrap is therefore anti-conservative in nearly every case, most of all on short
     windows. The two exceptions are LR15 vs HEUR2 on YM_1h and RTY_1h, at 3.6 % and 4.4 %, within Monte Carlo error
     of 5 %. Its tails are too thin: on BTC_1h, 2 % of null replicates already give p = 0.
 - **Size-correct pass counts, (a) H = 20, Holm across the 12 datasets.** *New:* calibrated on the bootstrap z against
-  the same null.
+  the same null. *(Revised by R10.7: with 2-day units a 16-day window has 8 units, so the smallest attainable
+  two-sided p is 2/2^8 = 0.0078. With 500 replicates the floor is 1/501 elsewhere. A 5m dataset can then pass Holm
+  across 12 only if at least six other datasets have smaller p-values (6 × 0.0078 = 0.047), and none did. Under a HAC t-test and day-level sign-flip randomisation the counts are LR15 vs HEUR1 7/12,
+  HEUR2 vs HEUR1 8-9/12, LR15 vs HEUR2 3/12 and LR15-UNI vs HEUR1 7/12.)*
 
   | Comparison | Passes | Instruments | Datasets |
   |---|---|---|---|
@@ -1242,8 +1281,9 @@ criteria are met.
   The first pass, for LR15 vs HEUR1: block t-test 6/12, sign-flip randomisation 5/12.
 - **Reading.**
   - The (a) "LR15 beats HEUR1" verdict (8/12) is a pass of the pre-registered procedure. Under size-correct tests it
-    is 4-6/12, below the 7 required, so it is not robust.
-  - The same is true of HEUR2's 9/12.
+    is 4-6/12, below the 7 required, so it is not robust. *(Revised by R10.7: 7/12 under HAC and day-level
+    randomisation, a marginal pass.)*
+  - The same is true of HEUR2's 9/12. *(Revised by R10.7: 8-9/12 under those tests.)*
   - The direction is not in doubt: LR15 and HEUR2 are each better than HEUR1 by point estimate on 11/12 datasets, in
     70 % / 87 % of WF folds respectively.
   - What fails is per-dataset significance on short, dependent Test windows.
@@ -1257,14 +1297,20 @@ criteria are met.
 
 - **No deployment candidate.** `deploy_candidate.json` does not exist. `out/deploy_decision.json` records that the A9
   rule failed for (a), (b) and (c). That is correct, and it is robust:
-  - (a) LR15 fails sign stability (7/12, independently recomputed).
+  - (a) LR15 fails sign stability (7/12, independently recomputed; R10.7: the same 7/12 with a fully converged
+    Newton solver).
   - Under size-correct inference it would also fail the target-rule leg (4-6/12) and the LR15-UNI leg (3/12).
+    *(Revised by R10.7: under HAC and day-level randomisation both legs pass at exactly 7/12. The deployment
+    decision rests on sign stability and on LR15's margin of about 1 % over HEUR2, as the author wrote in D2.)*
   - (b) and (c) fail every leg.
 - **The no-ML statement** in D2 (spec 18.2) is consistent with the evidence.
 - **D3.1's HEUR2-type surface is feasible in Pine.**
   - Inputs: ATR14 and ATR100 via `ta.rma(ta.tr(true), n)`, ln(d/ATR), three restricted-cubic-spline terms with 5 fixed
     knots (plain `math.max(u, 0)^3` arithmetic), lvr and side.
   - That is 7 coefficients plus 5 knots per asset class and timeframe, with no history buffer beyond ATR100.
+  - *(R10.7)* The coefficients also depend on the label horizon. E15 fitted H = 20 and H = 60 bars only; the
+    engine's PoT horizon input defaults to 30 bars. So one coefficient set is needed per horizon offered, and each
+    must be fitted and checked.
   - Its coefficients must come from a frozen pooled fit and pass the fresh-data test of D3.3 before use (see R10.2 on
     reuse). It is labelled "Draw Score" until the E4 calibration criteria are met.
 
@@ -1287,9 +1333,25 @@ criteria are met.
     a pooled surface that is better on 12/12 with slope in range on 12/12. A fresh-data condition is added.
   - **Section C "known approximation":** measured.
   - **D4:** three limits added (test size, cross-experiment reuse, multiplicity across models).
+- **Third pass (R10.7):**
+  - **Header R10 bullet:** Correction 2 revised to a marginal pass (7/12 under robust tests). The HEUR2 counts are
+    revised, the engine-PoT scope bullet is added, and the third pass is listed.
+  - **Answer table, row (a):** the R10 note revised to "a marginal pass: 7/12 (5 instruments) under HAC and
+    day-level randomisation".
+  - **B.14 item 1:** scope note. HEUR0 is the analytic driftless PoT; the engine's default "Empirical" PoT (drift
+    weight 0.5, horizon 30) was not tested.
+  - **B.14 item 2:** HEUR2 has 7 fitted coefficients (6 slopes and an intercept) plus 5 Dev-quantile knots, not
+    "6 parameters".
+  - **B.14 item 3 and D1:** the second pass's size-corrected 4-6/12 is replaced by the robust counts.
+  - **D3.1:** the HEUR2 counts are revised, and a horizon caveat is added (fitted at H = 20 and 60; the engine
+    default is 30).
+  - **D4:** the bootstrap size limits are revised to the day-level null.
+  - **R10.3, R10.4 and R10.6:** revision notes added in place. Second-pass text that was superseded is kept and
+    marked, not deleted.
 - **Code:** no frozen file was changed. Added verification scripts:
   - `r10/r10b_indep.py`, `r10b_panama.py`, `r10b_prefix.py`, `r10b_stats.py`, `r10b_uni.py`, `r10b_misc.py`;
-  - `r10/rerun_to.py` and `r10/chain_rerun.py`.
+  - `r10/rerun_to.py` and `r10/chain_rerun.py`;
+  - *third pass:* `r10/r10c_core.py`, `r10c_lr15solver.py`, `r10c_infer.py`, `r10c_uni.py` and `r10c_stretch.py`.
 
 ### R10.6 Verdict
 
@@ -1299,13 +1361,171 @@ criteria are met.
 - **Every published table** is the frozen code's exact output.
 - **The null results stand:** (b) direction, (c) setup filters after costs, the ablation, and "no model beats HEUR2".
 - **The deployment decision stands** (no ML model; no `deploy_candidate.json`), and it no longer hangs on one dataset
-  of sign stability.
+  of sign stability. *(Revised by R10.7: under HAC and day-level randomisation the target-rule and LR15-UNI legs pass
+  at exactly 7/12. The decision rests on sign stability, 7/12 against 8 and robust to the solver, and on LR15 adding
+  only about 1 % over HEUR2.)*
 - **Corrected:**
   - the only positive ML verdict, "(a) LR15 beats HEUR1 8/12", passes the pre-registered procedure but not
-    size-correct inference (4-6/12);
-  - HEUR2's 9/12 likewise (4/12 size-calibrated);
-  - the H = 60 LR15 pass is Monte Carlo noise (6/12).
+    size-correct inference (4-6/12); *(revised by R10.7: it is a marginal pass, 7/12 with 5 instruments under HAC and
+    day-level randomisation)*
+  - HEUR2's 9/12 likewise (4/12 size-calibrated); *(revised by R10.7: 8-9/12)*
+  - the H = 60 LR15 pass is Monte Carlo noise (6/12; R10.7: 6/12 under HAC, 4/12 under day-level sign flips);
+  - *(R10.7)* "the engine's raw PoT is over-confident" holds for the analytic driftless PoT (HEUR0). The engine's
+    default "Empirical" PoT was not tested.
+  - *(R10.7)* HEUR2 has 7 fitted coefficients plus 5 knots, not 6 parameters.
 - **What the product may claim:**
   - a frozen, recalibrated distance-plus-volatility surface (HEUR2-type) is consistently better calibrated and sharper
     than the raw driftless PoT;
   - no machine-learning model adds dependable value.
+
+### R10.7 Third pass (2026-12-04)
+
+**Scripts and outputs.**
+- Scripts in `r10/`; outputs in `out/r10/r10c/`. Each script states its method in its docstring.
+- `r10c_core.py` and `r10c_infer.py` use only numpy and scipy on the stored per-row predictions. They import no
+  frozen module, no `apexstats` and no earlier R10 script.
+- `r10c_lr15solver.py` and `r10c_uni.py` import `e15models.Prep` (training-set imputation and standardisation), and
+  `r10c_uni.py` also imports the LR15 column list from `e15feat`. Everything else, including the A2 splits, is
+  re-implemented.
+- `r10c_stretch.py` reuses the second pass's brute-force checker, `r10b_indep.check_stretch`, which does not import
+  `e15feat`, on new Test stretches.
+
+**1. Reproduced with own code** (`core.txt`; numbers as printed, no rounding up).
+- **Row totals:** (a) 472,290 rows, Test 120,145; (b) 209,221, Test 53,629; (c) 71,631 onsets, Test 18,058.
+- **(a) H = 20 against HEUR1:**
+  - Median ΔLL: LR15 +4.85 %, HEUR2 +3.76 %, LR +2.40 %, TREE +2.39 %, KNN +1.20 %, GBM +1.00 %, HMM +0.01 %,
+    HEUR0 −1.64 %. HEUR0 is worse on 12/12.
+  - Point estimates favour LR15 and HEUR2 on 11/12 each (CL_1h is the exception), and LR15 over HEUR2 on 10/12.
+  - Pass counts with an own bootstrap: LR15 8/12 (5 instruments) at B = 1,000 and 9/12 at B = 20,000.
+  - HEUR2 vs HEUR1 is **8/12 at B = 1,000 with this seed** (B.2 has 9/12) and 9/12 at B = 20,000. At B = 1,000 a
+    count can move by one with the seed; R10.3 already showed this for H = 60.
+  - LR15 vs HEUR2: 3/12, median +1.26 %.
+- **(a) H = 60:** LR15 vs HEUR1 is 7/12 (4 instruments) at B = 1,000 and 6/12 at B = 20,000. This confirms R10-1.
+- **Calibration, (a) H = 20 Test** (own unpenalised Newton fit):
+
+  | Model | Slope, median | Slope range | Slope in [0.8, 1.25] | ECE, median |
+  |---|---|---|---|---|
+  | HEUR0 | 0.706 | 0.508-0.727 | 0/12 | 0.0512 |
+  | HEUR1 | 0.927 | 0.743-1.270 | 10/12 | 0.0396 |
+  | HEUR2 | 0.950 | 0.718-1.127 | 10/12 | 0.0249 |
+  | LR15 | 0.922 | 0.673-1.161 | 11/12 | 0.0277 |
+
+  LR15's one out-of-range dataset is CL_1h, at 0.673.
+- **(b) median ΔLL against ZERO:** GBM −11.34 %, LR −6.23 %, TREE −4.29 %, LR15 −2.88 %, KNN −1.40 %, HMM +0.17 %,
+  CLIM +0.19 %, TREND +0.40 %, MOM +0.30 %.
+- **(c) TAKE-ALL on Test:** gross > 0 on 7/12 and net < 0 on 9/12. The cost per trade runs from 0.0124 (NQL_1h) to
+  0.2072 ATR (BTC_1h).
+- **Deployment file:** there is no `deploy_candidate.json` anywhere in the tree. `out/deploy_decision.json` records the
+  failure for (a), (b) and (c).
+
+**2. Labels and events: the brute-force check now covers all 12 datasets** (`stretch.txt`).
+- The second pass's independent checker was run on contiguous 300-bar Test stretches of the six datasets it had not
+  covered: YM_1h and RTY_1h (bars 5,602-5,901), and NQ_5m, ES_5m, YM_5m and NQL_5m.
+- **(a):** 3,328 rows in all. Each dataset has 0 missing, 0 extra and 0 label mismatches. HEUR0 agrees within
+  2.2e-14, and log_d within 1.3e-15.
+- **(c):** 263 onsets: identical sets and identical sides.
+- With the second pass's six datasets (R10.1 #4), every dataset now has a brute-force completeness check.
+
+**3. LR15 sign stability does not depend on the solver** (`lr15_solver.txt`).
+- **Why test it:** the frozen fit is lbfgs at the default tolerance (1e-4), with UserWarning silenced. hz and log_d
+  correlate at about −0.9, so a loosely converged fit could flip a small coefficient.
+- **Method:** every LR15 fit (wf2-wf5 and the final fit, on all 12 datasets) was refitted three ways: as frozen;
+  with lbfgs at tol 1e-10; and with newton-cholesky at tol 1e-12.
+- **Result:**
+  - The frozen refit reproduces the stored coefficients to 4.4e-16, after 11-20 iterations.
+  - The largest frozen-vs-Newton coefficient difference is 6.0e-3, on BTC_1h.
+  - The A9 sign rule gives **7/12 for all three solvers**, with the same unstable coefficients:
+    - NQL_1h: hz;
+    - ES_1h: rvr and sess_asia;
+    - YM_1h: is_pd and side;
+    - CL_1h: hz, struct and rvol_tod;
+    - RTY_5m: hz and path_stack.
+- **Reading:** the sign-stability failure, which decides A9, is a property of the data and not of the optimiser.
+
+**4. Robust inference re-examined** (`infer.txt`, `uni.txt`).
+- **The question:** the second pass replaced the pre-registered A8 counts with "size-correct" counts (4-6/12).
+  Its null flipped the signs of fixed, non-overlapping 2-day pairs, and its calibrated p had a floor.
+- **What is wrong with that method:**
+  - The 16-day 5m windows have only 8 such units, so the smallest attainable two-sided p is 2/2^8 = 0.0078. Under
+    Holm across 12 datasets, a 5m dataset can pass only if at least six other datasets have smaller p-values
+    (6 × 0.0078 = 0.047). No more than five ever did. For ES_5m the exact 2-day sign-flip p is 0.0156 (floor
+    0.0078); day-level randomisation gives 0.0003, and HAC gives below 0.0001.
+  - A fixed-pair null imposes perfect dependence within each pair, which the data do not show (next bullet). It
+    inflates the measured rejection rate of the moving-block test: up to 22 % under fixed pairs (N2), against at
+    most 15 % under day-level flips (N1).
+  - The lag-1 autocorrelation of the daily linearised contributions is small (−0.2 to +0.3). Lags 2-3 reach −0.5
+    only on the 16-day sets, where they are estimated from 16 points. That does not justify pairing days.
+- **The alternatives used here:**
+  - a HAC (Newey-West Bartlett) t-test on the linearised daily ratio contributions, with Newey-West lags and also
+    with L = 5, and a t(n−1) reference;
+  - exact or Monte Carlo sign-flip randomisation with 1-day units (and, for comparison, 2-day units);
+  - the A8 bootstrap at B = 20,000.
+
+  Holm is applied across the 12 datasets, and a pass is ΔLL > 0 with Holm p < 0.05.
+
+  | (a) Test comparison | A8, B = 20,000 | HAC t (NW lags and L = 5) | Sign flip, 1-day | Sign flip, 2-day |
+  |---|---|---|---|---|
+  | LR15 vs HEUR1, H = 20 | 9/12 | **7/12** (5 instruments) | **7/12** (5 instruments) | 5/12 (3) |
+  | HEUR2 vs HEUR1, H = 20 | 9/12 | 9/12 (5) | 8/12 (5) | 3/12 (2) |
+  | LR15 vs HEUR2, H = 20 | 3/12 | 3/12 (2) | 3/12 (2) | 2/12 (1) |
+  | LR15-UNI vs HEUR1, H = 20 | 7/12 (B.7) | 7/12 (5) | 7/12 (5) | 3/12 (2) |
+  | LR15 vs HEUR1, H = 60 | 6/12 (R10.3) | 6/12 (4) | 4/12 (3) | 3/12 (2) |
+  | HEUR2 vs HEUR1, H = 60 | 5/12 (own, `core.txt`) | 5/12 (3) | 4/12 (2) | 3/12 (2) |
+
+  - The LR15 vs HEUR1 HAC and day-flip passes are NQL_1h, YM_1h, BTC_1h, NQL_15m, NQL_5m, ES_5m and RTY_5m.
+  - ES_1h (HAC p 0.029), RTY_1h (0.048), NQ_5m (0.013) and YM_5m (0.019) are significant alone but not after Holm.
+  - The pooled LR15-UNI refit reproduces B.7 exactly. Its robust passes are BTC_1h, NQL_15m, NQL_5m and the four
+    16-day CME 5m datasets.
+- **Size of the frozen A8 test**, 300 null replicates per dataset (Monte Carlo SE about 1.3 points at 5 %):
+
+  | Null | Long sets (NQL_1h, BTC_1h, NQL_15m, NQL_5m) | CME 1h sets | 16-day CME 5m sets |
+  |---|---|---|---|
+  | N1: day-level sign flips, LR15 vs HEUR1 | 4.0-8.3 % | 2.7-7.7 % | 9.3-13.3 % |
+  | N1: over all three comparisons | 4.0-8.3 % | 2.7-10.3 % | 9.0-14.7 % |
+  | N2: fixed 2-day pairs (the second pass's null), all three | 5.3-12.0 % | 3.0-11.3 % | 10.7-22.0 % |
+  | N3: circular 5-day blocks of the centred contributions, all three | 3.7-11.3 % | 1.3-8.3 % | 0.0-14.0 % (erratic) |
+
+  - On the long and 1h sets, A8 is near its nominal size to mildly liberal (2.7-10.3 % under N1).
+  - On the 16-day sets it rejects about two to three times too often (9-15 %).
+  - The size simulation of the N3 null has its own correction. A first draft re-centred every replicate, which
+    forces a zero estimate and a size of 0. It was discarded, and its output is kept as `infer_draft_N3bug.txt`.
+- **Reading:**
+  - The pre-registered A8 verdict for LR15 vs HEUR1 (8/12 at B = 1,000; 9/12 at B = 20,000) overstates the margin.
+  - With a size-appropriate test it is 7/12 with 5 instruments: **exactly at the A8 threshold, so a marginal pass**.
+    The second pass's "fails (4-6/12)" is withdrawn. It came from the 2-day resolution floor, not from the data.
+  - HEUR2 vs HEUR1 holds at 8-9/12. "No model beats HEUR2" holds under every test (3/12).
+  - The H = 60 LR15 result fails under every test.
+
+**5. Consequences for the deployment decision.**
+- Under robust inference the A9 target-rule leg (7/12) and the LR15-UNI leg (7/12) both pass, exactly at the
+  threshold.
+- The calibration leg passes (11/12).
+- The sign-stability leg fails: 7/12 against the 8 required, and the same for every solver.
+- The decision "no deployment" therefore stands. It rests on one pre-registered leg, which is robust, and on the
+  practical point in D2: LR15 adds only about +1.26 % (median) over a 7-coefficient surface (HEUR2) that needs no
+  machine learning.
+
+**6. Scope and feasibility notes.**
+- **Engine PoT scope.**
+  - HEUR0 is `f_pot` with mu = 0, the analytic, driftless PoT.
+  - The engine's default PoT is "Empirical": it blends a per-symbol empirical surface into the analytic value, with
+    drift weight 0.5 and horizon 30 (`baseline_v2.pine` 181-185, 1303-1312).
+  - So E15 shows that the analytic driftless PoT is over-confident (slope 0.51-0.73). It does not show that the PoT
+    users see by default is over-confident. B.14 item 1 now says so.
+- **Pine feasibility of D3.1.**
+  - The surface needs ATR14, ATR100, ln(d/ATR), three restricted-cubic-spline terms (5 knots), lvr and side: 7
+    coefficients and 5 knots. All of it is O(1) per level per bar in Pine.
+  - The coefficients are per label horizon, so a Pine input that changes the horizon needs one fitted and checked
+    coefficient set per allowed value.
+
+**7. Verdict of the third pass.** Still **CONFIRMED WITH CORRECTIONS**.
+- **No leakage, cost error, hyperparameter search or use of the Test set for tuning was found.** The brute-force
+  label check now covers all 12 datasets.
+- **Corrected:**
+  - the second pass's own over-correction of the (a) LR15 verdict;
+  - the HEUR2 counts under robust tests;
+  - the scope of the engine-PoT claim;
+  - the HEUR2 parameter count;
+  - the horizon dependence of the Pine surface;
+  - the B = 1,000 seed sensitivity, which is now disclosed.
+- **Unchanged:** the null results for (b) and (c), "no model beats HEUR2", and the decision not to deploy.

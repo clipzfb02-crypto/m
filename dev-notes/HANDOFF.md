@@ -143,6 +143,11 @@ Read this first if you are a new session picking up the work. Everything needed 
   - DONE 2026-12-04 ~09:18 UTC: PHASE 4 ARCHITECTURE COMPLETE (`wf8f0hkyi`). RT_math pass 2 = pass_with_fixes (M-23…M-31: race display as a joint triple; drag_R = −CRR with gap_R separate; placebo opens only under the same Q/V/C permissions and the verdict compares R before costs; MDE includes the 0.02 R margin; NONE label; DATA_LIMITATIONS §6). Residual: the CRR′ gate blocks on a gap tail whose expected cost is 0 (E12 C5 tail-risk permission; user guide must say so).
   - VP-0a: VALIDATION_PLAN frozen; hash in `apex/APEX_TESTS/phase6/prereg.sha256`.
   - Launched PHASE 6 PREP `wsrixyxrl` (run `wf_3790a21e-49e`, no args): VP-0b data-touch audit, VP-0c/d controls, SUT-R architect + modules liquidity/lifecycle/ranking/signal (each verified). The SUT-R INTEGRATION (wire the phase5 refs + modules into sutr_engine.py, then the stress-suite interface) is a later workflow, after test support finishes.
+  - DONE ~09:50 UTC: EMPIRICAL-C COMPLETE (`wemez53vn`). verify:E6 = confirmed_with_corrections. Corrections that touch the design (all keep the ARCH decisions; record them in the reconciliation pass):
+    - 1h expiry: the side-specific S gives age 5-9 days (a knife edge: 20/30 seeds; it vanishes under the hour-matched control) → keep "no expiry rule", disclose the knife edge.
+    - d50/d80 universality overclaim: d50(H=5) fails the C4 rule by 0.013 ATR; 1h c 0.308, β 0.591 [0.561, 0.628] after the DST fix → d_app = 0.33·H^0.57 stays a fallback only.
+    - K=3 failure hazard is 11-13% falling to 3-5% (not 5-7%); q80 = 10 IS / 11 at 1h OOS → M = 11 stays.
+  - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**
   1. When Parts A and B finish:

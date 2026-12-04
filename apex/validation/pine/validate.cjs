@@ -7,17 +7,22 @@
 // Layer 1: pinescript-v6-validator (independent line-based checker; NOT TradingView's compiler).
 //          Severity 0 = error (will not compile, per the validator), 1 = warning, 2+ = info.
 // Layer 2: APEX lints (regex heuristics written for this project, see ../../research/OFFLINE_TOOLCHAIN.md):
-//   APX1 error   a global variable reassigned (:=, +=, ...) inside a user function: a TradingView compile error
-//                that both the validator 0.4.3 and PineTS miss (legacy XAUUSD f_killLines, lines 731-746).
+//   APX1 error   a global variable or a parameter reassigned (:=, +=, ...) inside a user function: a TradingView
+//                compile error that both the validator 0.4.3 and PineTS miss (legacy XAUUSD f_killLines, lines
+//                731-746). Parameters since the R10 second pass.
 //   APX2 warning a ta.* / request.* call in the right operand of `and` / `or`: v6 evaluates and/or lazily, so the
 //                call is skipped on some bars and its history gets gaps.
-//   APX3 error   request.security(..., lookahead_on) whose expression has no [n>=1] history offset: future leak on
-//                historical bars. When the expression is a user function the offset cannot be verified: warning if
-//                no [n>=1] offset is visible in its body, info (review needed) if its body contains offsets.
+//   APX3 error   request.security(..., lookahead_on) whose expression, or any element of a tuple expression, has no
+//                [n>=1] history offset: future leak on historical bars. When an element is a user-function call, the
+//                function's return line (its last top-level line) is checked: warning if a returned element has no
+//                visible [n>=1] offset, info (review needed) if every one has. If the return line cannot be located,
+//                the body rule applies (warning if no offset in the body, info otherwise). Not seen: a mixed
+//                expression with one offset term (close[1] + high), or `f() + close` (judged by f alone).
 //   APX4 info    constructs whose behaviour cannot be reproduced offline (varip, barstate.isrealtime, timenow,
 //                alert(), calc_on_every_tick, ...): Phase 6 must mark their realtime tests NOT RUN or approximate.
 //   APX5 info    constructs on the PineTS 0.13.1 runtime-parity register (probed divergences from documented
-//                TradingView semantics): PineTS results that depend on them must be triaged, not trusted.
+//                TradingView semantics): PineTS results that depend on them must be triaged, not trusted. Includes
+//                R-13 (time_close(tf), negative bars_back, intraday time()/timeframe.change() grids) since R10.
 //   APX6 warning a plot/plotshape/bgcolor/... displayed with a negative offset: the value is shown before the bar
 //                that computed it (back-dating a pivot or signal).
 //   APX7 warning request.security(...) with lookahead_off (explicit or default) on another timeframe: realtime
@@ -28,7 +33,8 @@
 // `// apex-ignore: APX2` (or `// apex-ignore` for all). Validator findings use the validator's `// pine-ignore`.
 //
 // Exit code: 1 if any error (validator severity 0 or an APX error), else 0. --strict also fails on warnings.
-// R10 red-team review (2026-12-03): fixes are marked "R10" in the code; see OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
+// R10 red-team review (2026-12-03, second pass 2026-12-04): fixes are marked "R10" in the code; see
+// OFFLINE_TOOLCHAIN.md, "Red-team review (R10)".
 
 const fs = require('fs');
 const path = require('path');
@@ -119,8 +125,11 @@ function lintGlobalReassign(lines, raw) {
   for (let i = 0; i < lines.length; i++) {
     const fh = indentOf(lines[i]) === 0 ? funcHeader(lines[i]) : null;
     if (!fh || fh[3].trim() !== '') continue;
-    const locals = new Set(splitArgs(fh[2]).map(p => p.split('=')[0].trim().split(/\s+/).pop()).filter(Boolean));
-    locals.add('this');
+    // Parameters may not be reassigned either [doc: jabez language/user_defined_functions.md:1042-1044, "Cannot modify
+    // global variables or parameters"; mmmy language/user-defined-functions.md:32]. R10: before, parameters were treated
+    // as ordinary locals, so `f(int n) =>⏎    n := n + 1` passed both this lint and the validator 0.4.3.
+    const params = new Set(splitArgs(fh[2]).map(p => p.split('=')[0].trim().split(/\s+/).pop()).filter(Boolean));
+    const locals = new Set();
     for (let j = i + 1; j < lines.length; j++) {
       const l = lines[j];
       if (!l.trim()) continue;
@@ -132,7 +141,10 @@ function lintGlobalReassign(lines, raw) {
       REASSIGN_RE.lastIndex = 0; let m;
       while ((m = REASSIGN_RE.exec(l))) {
         const name = m[1];
-        if (globals.has(name) && !locals.has(name) && !suppressed(raw[j], 'APX1')) {
+        if (locals.has(name) || suppressed(raw[j], 'APX1')) continue;
+        if (params.has(name)) {
+          findings.push({ id: 'APX1', severity: 0, line: j + 1, column: m.index + 1, message: `parameter '${name}' is reassigned with '${m[2]}' inside function '${fh[1]}'. TradingView rejects this (a function cannot modify its parameters); copy it into a local variable first.` });
+        } else if (globals.has(name)) {
           findings.push({ id: 'APX1', severity: 0, line: j + 1, column: m.index + 1, message: `global '${name}' is reassigned with '${m[2]}' inside function '${fh[1]}' (declared at global scope). TradingView rejects this ("cannot modify global variable in function"); pass it as a parameter, use a UDT field, or return the value.` });
         }
       }
@@ -189,6 +201,21 @@ function splitArgs(s) { // s = text inside the call's parentheses
   if (cur.trim()) args.push(cur.trim());
   return args;
 }
+// APX3 on a user function: R10 checks the RETURNED expression (the body's last top-level logical line) when it can be
+// located. Before, any [n] anywhere in the body gave info, so a function that offsets a local but returns `high` passed.
+function userFuncFinding(name, { body, ret }, line, col) {
+  const at = { id: 'APX3', line: line + 1, column: col + 1 };
+  if (ret !== null) {
+    const rUnoff = tupleElems(ret).filter(e => !HAS_OFFSET.test(e));
+    return rUnoff.length
+      ? { ...at, severity: 1, message: `request.security(..., lookahead_on) evaluates user function '${name}()', whose returned value(s) ${rUnoff.map(e => `'${e.slice(0, 40)}'`).join(', ')} carry no visible [n>=1] offset: possible future leak on historical bars. Offset them, or confirm by review that they hold only offset values and suppress with a reason.` }
+      : { ...at, severity: 2, message: `request.security(..., lookahead_on) evaluates user function '${name}()'; every returned value carries a visible [n>=1] offset (checked). Confirm by review that each offset applies to the whole returned value.` };
+  }
+  const ok = HAS_OFFSET.test(body);
+  return ok
+    ? { ...at, severity: 2, message: `request.security(..., lookahead_on) evaluates user function '${name}()', whose returned value could not be located (the body ends in a nested block) and whose body contains [n] offsets; confirm by review that every returned value is offset.` }
+    : { ...at, severity: 1, message: `request.security(..., lookahead_on) evaluates user function '${name}()' and no [n>=1] offset is visible in its body: possible future leak on historical bars.` };
+}
 function lintLookahead(lines, raw, userFuncs) {
   const findings = [];
   for (const { text, line } of logicalLines(lines)) {
@@ -211,30 +238,58 @@ function lintLookahead(lines, raw, userFuncs) {
         }
         continue;
       }
-      if (/\[\s*[1-9]\d*\s*\]/.test(expr)) continue;           // has an offset somewhere
-      const fn = /^(\w+)\s*\(/.exec(expr);
       if (suppressed(raw[line], 'APX3')) continue;
-      if (fn && !/^(ta|math|request|array|str|nz)$/.test(fn[1]) && userFuncs.has(fn[1])) {
-        const body = userFuncs.get(fn[1]);
-        const ok = /\[\s*[1-9]\d*\s*\]/.test(body);
-        findings.push({ id: 'APX3', severity: ok ? 2 : 1, line: line + 1, column: m.index + 1, message: ok
-          ? `request.security(..., lookahead_on) evaluates user function '${fn[1]}()', whose body contains [n] offsets; confirm by review that every returned value is offset (not machine-verifiable).`
-          : `request.security(..., lookahead_on) evaluates user function '${fn[1]}()' and no [n>=1] offset is visible in its body: possible future leak on historical bars.` });
-      } else {
-        findings.push({ id: 'APX3', severity: 0, line: line + 1, column: m.index + 1, message: `request.security(..., lookahead_on) with expression '${expr.slice(0, 60)}' has no [n>=1] history offset: it reads the still-forming higher-timeframe bar (future leak on history, repaint in realtime). Use expr[1] with lookahead_on.` });
+      // A tuple expression is checked element by element (R10: before, one offset anywhere passed the whole tuple, so
+      // `[high[1], low]` leaked `low` silently). A non-tuple expression passes if an offset appears anywhere in it, so a
+      // mixed expression such as `close + high[1]` is still NOT detected (heuristic limit, OFFLINE_TOOLCHAIN.md §2.2).
+      const elems = tupleElems(expr);
+      const unoff = elems.filter(e => !HAS_OFFSET.test(e));
+      if (!unoff.length) continue;
+      const plain = [];                // un-offset elements that are not user-function calls: definite leaks
+      for (const e of unoff) {
+        const fn = /^(\w+)\s*\(/.exec(e);
+        if (fn && !/^(ta|math|request|array|str|nz)$/.test(fn[1]) && userFuncs.has(fn[1])) findings.push(userFuncFinding(fn[1], userFuncs.get(fn[1]), line, m.index));
+        else plain.push(e);
       }
+      if (plain.length) findings.push({ id: 'APX3', severity: 0, line: line + 1, column: m.index + 1, message: `request.security(..., lookahead_on) with expression '${(elems.length > 1 ? plain.join(', ') : expr).slice(0, 60)}' has no [n>=1] history offset${elems.length > 1 ? ' (tuple element)' : ''}: it reads the still-forming higher-timeframe bar (future leak on history, repaint in realtime). Use expr[1] with lookahead_on.` });
     }
   }
   return findings;
 }
+const HAS_OFFSET = /\[\s*[1-9]\d*\s*\]/;
+// `[a, b[1]]` -> ['a', 'b[1]']; any other expression -> [expression]
+function tupleElems(expr) {
+  const e = (expr || '').trim();
+  if (e.startsWith('[') && e.endsWith(']')) {
+    let depth = 0, closesAtEnd = true;
+    for (let k = 0; k < e.length; k++) { if (e[k] === '[') depth++; else if (e[k] === ']') { depth--; if (depth === 0 && k < e.length - 1) { closesAtEnd = false; break; } } }
+    if (closesAtEnd) return splitArgs(e.slice(1, -1));
+  }
+  return [e];
+}
+// name -> { body, ret }: ret is the function's returned expression (its last top-level logical line), or null when the
+// body ends inside a nested block (if/switch/for), where the returned value cannot be located by a regex.
 function collectUserFuncs(lines) {
   const fns = new Map();
   for (let i = 0; i < lines.length; i++) {
     const fh = indentOf(lines[i]) === 0 ? funcHeader(lines[i]) : null;
     if (!fh) continue;
-    let body = fh[3];
-    for (let j = i + 1; j < lines.length && (lines[j].trim() === '' || indentOf(lines[j]) > 0); j++) body += '\n' + lines[j];
-    fns.set(fh[1], body);
+    let body = fh[3], j = i + 1;
+    for (; j < lines.length && (lines[j].trim() === '' || indentOf(lines[j]) > 0); j++) body += '\n' + lines[j];
+    let ret = null;
+    if (fh[3].trim() !== '') ret = fh[3].trim();
+    else {
+      const bl = lines.slice(i + 1, j);
+      const base = bl.find(l => l.trim() !== '');
+      const ll = logicalLines(bl).filter(x => x.text.trim() !== '');
+      const last = ll[ll.length - 1];
+      if (base !== undefined && last && indentOf(bl[last.line]) === indentOf(base)) {
+        const t = last.text.trim();
+        // a bare `expr` line is the return value; `x = expr` or `x := expr` returns x (unknown here)
+        if (!/^(if|else|for|while|switch)\b/.test(t) && !DECL_RE.test(t) && !TUPLE_DECL_RE.test(t) && !/^[\w.]+\s*(:=|\+=|-=|\*=|\/=|%=)/.test(t)) ret = t;
+      }
+    }
+    fns.set(fh[1], { body, ret });
   }
   return fns;
 }
@@ -270,10 +325,19 @@ const PINETS_PARITY = [
   [/\btime_tradingday\b/, 'time_tradingday: PineTS 0.13.1 returns the calendar date, not the date the session ends (probe P5)'],
   [/\bbarstate\.(isrealtime|ishistory)\b/, 'barstate.isrealtime/ishistory: PineTS 0.13.1 marks the last bar of a closed historical dataset realtime (probe P6)'],
   // matched against source with string literals kept (third element true): the timeframe is a string literal, which
-  // the default blanking erases. Before R10 this entry ran on blanked text and could never fire. A timeframe passed
-  // through a variable or input (input.timeframe("W")) is still not detected.
-  [/\brequest\.security\s*\([^)]*["'](W|M|\d+[DWM])["']/, 'weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the Sunday-evening futures session; probe P2)', true],
+  // the default blanking erases. Before R10 this entry ran on blanked text and could never fire. The argument list may
+  // contain one level of nested calls before the literal (`ticker.new(...)`) or the literal may sit inside one
+  // (`f_tfSafe("W")`, the optional `\([^()"']*` group); before the R10 follow-up a `[^)]*` regex stopped at the first
+  // `)`, and an intermediate R10 version swallowed `("W")` whole and lost the live file's line-1020 hit (regression
+  // caught by re-running the live file). Not detected: a timeframe passed through a variable or input
+  // (input.timeframe("W")), a literal two calls deep (f(g("W"))), and a call wrapped over several lines with the
+  // literal on a continuation line. A literal in the expression argument can raise a false positive (info only).
+  [/\brequest\.security\s*\((?:[^()]|\([^()]*\))*?(?:\([^()"']*)?["'](\d*[WM]|\d+D)["']/, 'weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the Sunday-evening futures session; probe P2)', true],
   [/\bstrategy\./, 'strategy.* fills: PineTS fill rules differ from TradingView (limit orders need a trade-through; legacy MNQ ORB harness)'],
+  // R10 probes P12-P14 (OFFLINE_TOOLCHAIN.md R-13): time functions on another timeframe
+  [/\b(time|time_close)\s*\([^)]*bars_back\s*=\s*-/, 'time()/time_close() with a negative bars_back: PineTS 0.13.1 returns na on every bar for both (TradingView returns the expected future timestamp); logic gated on it is not exercised offline (probes P12/P12b, R-13)'],
+  [/\btime_close\s*\(\s*[^)\s]/, 'time_close(tf): PineTS 0.13.1 returns the session OPEN for "D" and a UTC-grid bucket time for intraday timeframes (probes P12/P13, R-13)'],
+  [/\b(time|time_close|timeframe\.change)\s*\(\s*["']\d+["']/, 'time()/timeframe.change() on an intraday timeframe: PineTS 0.13.1 uses a UTC-epoch grid, unlike its session-anchored request.security() buckets (probes P13/P14, R-13)', true],
 ];
 function inventory(lines, raw, table, id, linesWithStrings = lines) {
   const out = [];

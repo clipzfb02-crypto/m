@@ -84,19 +84,21 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
 
 - **`validate.cjs`**
   - It prints validator findings (severity 0 = error) and APEX lints.
-  - APX1 and APX3 errors are TradingView compile errors or future leaks; fix them.
+  - APX1 and APX3 errors are TradingView compile errors or future leaks; fix them. APX1 covers reassigning a global **or a parameter** inside a function (both are compile errors). APX3 checks every element of a requested tuple separately.
+  - APX3 warnings mean a `request.security(..., lookahead_on)` evaluates a user function whose returned value (its last top-level line) has no visible `[n>=1]` offset. Fix it or review it and suppress it with a reason. APX3 info (every returned element is offset) still needs a review: the lint does not see a mixed expression such as `close[1] + high`, nor a value returned from inside an `if` block (OFFLINE_TOOLCHAIN.md §2.2, limits).
   - APX2 warnings are lazy-evaluation hazards; review them.
   - APX6 warnings are plots shown with a negative `offset` (back-dating a pivot or signal); remove them from signal plots.
   - APX7 warnings are `request.security()` calls with `lookahead_off` on another timeframe: they return the forming higher-timeframe bar on realtime bars and repaint after a reload. Use `expr[1]` with `lookahead = barmerge.lookahead_on`. This is the guard that does not depend on the aggregation mode (see below).
   - APX4 and APX5 are inventories, not defects:
     - APX4 lists constructs whose realtime behaviour cannot be tested offline;
-    - APX5 lists constructs on the PineTS parity register, whose PineTS results must be triaged. Its weekly/monthly entry reads string literals (`"W"`, `"1M"`, `"2D"`); a timeframe held in a variable or an input is not detected.
+    - APX5 lists constructs on the PineTS parity register, whose PineTS results must be triaged. Its weekly/monthly entry reads string literals (`"W"`, `"1M"`, `"2D"`), also inside or after one nested call (`f_tfSafe("W")`, `ticker.new(...)`); a timeframe held in a variable or an input, or a literal two calls deep, is not detected.
+    - Since R10, APX5 also flags `time_close(tf)`, a negative `bars_back`, and intraday `time()` / `timeframe.change()` calls. PineTS 0.13.1 gets these wrong (parity entry R-13): a negative `bars_back` gives na, `time_close("D")` gives the session open, and intraday `time("240")` uses a UTC grid that differs from its own `request.security("240")` buckets. Logic gated on them (e.g. "has the HTF bar just closed?") is not exercised correctly offline. `timeframe.change("D")` and `("W")` are correct.
   - The validator's own S1 warning suggests `lookahead=barmerge.lookahead_off` as a fix. Do not follow that: `lookahead_off` still repaints in realtime (APX7). Use `expr[1]` with `lookahead_on`.
   - Suppress a lint you have reviewed with `// apex-ignore: APX2` on that line.
 - **`run_pinets.mjs` output JSON:**
   - `meta` records the script and data SHA-256, the versions, the provider requests, and the unknown or missing data;
   - `times` holds the bar open times;
-  - `plots` maps each title to one value per bar, with null for na;
+  - `plots` maps each title to one value per bar, with null for na. A repeated title gets a suffix (`x`, `x#1`) and an untitled plot is keyed by position (`#2`), so give plots unique titles when you compare two versions of a script (probe P15, OFFLINE_TOOLCHAIN.md §11);
   - `alerts` holds alert events (`alertMode all` fires on every historical bar; `realtime` fires only on the last bar, which PineTS treats as realtime even on a closed dataset, unlike TradingView: parity entry R-7);
   - `warnings` holds PineTS runtime warnings;
   - `drawings` holds live object counts at the end.
@@ -105,7 +107,7 @@ node -e "const fs=require('fs');const [i,o,m]=process.argv.slice(1);const L=fs.r
   - each mismatch reports the bar, its time and both values;
   - `prefix` must be identical for every confirmed signal. Plots are compared where the chart displays them (bar + plot `offset`), because PineTS keeps a negative offset only as a display option; `--raw-offsets` compares the computing bar instead. With `--alerts`, events are compared by (bar, type, title/id) as `differing_keys` and also with their message text as `differing_messages`; both must be 0. A prefix test only sees dependencies that cross a cut, so use several cuts;
   - for `start`, the report gives agreement % (all common bars and, with `--tail W`, the last W bars) and the number of bars until the runs converge;
-  - for `live`, it reports confirmed-value mismatches, provisional churn, and alert events on unconfirmed ticks or true on more than one tick of a bar. With the default `fresh` engine each tick is a separate run, so the once-per-bar dedup of `alert.freq_once_per_bar` is not emulated: the duplicate count is an upper bound, not the number of alerts TradingView would send.
+  - for `live`, the synthetic ticks (`--ticks N`) follow the colour rule: a bull bar goes O→L→H→C and a bear bar O→H→L→C, so the bar's low (bull) or high (bear) prints first whatever its distance from the open. It reports confirmed-value mismatches, provisional churn, and alert events on unconfirmed ticks or true on more than one tick of a bar. With the default `fresh` engine each tick is a separate run, so the once-per-bar dedup of `alert.freq_once_per_bar` is not emulated: the duplicate count is an upper bound, not the number of alerts TradingView would send.
   - A `prefix` run with the script's default calculation window also measures **reload dependence**: if a script limits its work to `bar_index >= last_bar_index - N`, its past values change when the chart is loaded later. Run once with the window covering all bars (true repaint) and once with defaults (reload effect), and report both.
 
 ## Controls (proof that the tests can fail)
@@ -126,6 +128,7 @@ None of these can be reproduced here:
 - the TradingView compile itself;
 - Bar Replay;
 - true tick-by-tick realtime, including server-side alert execution, alert-dialog "repaint" warnings, the history limits of each plan, and the Profiler;
-- strategy fills that match TradingView's broker exactly.
+- strategy fills that match TradingView's broker exactly;
+- logic that depends on `time_close(tf)`, `time(tf, bars_back = -k)` or intraday `time(tf)` grids (PineTS divergence R-13; TradingView's 240 alignment for CME is unverified).
 
 The `live` mode is an approximation and must be reported as one.

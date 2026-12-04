@@ -107,6 +107,8 @@ def dol_rows(F, hi="HI_conf", lo="LO_conf", coefs=None):
 
 
 def level_table(D):
+    # R10 note: the 'wilson' interval below is the pre-registered iid interval. Chart bars carry overlapping 12/24-bar
+    # outcomes and persistent states, so it is 2.6-3.6x too narrow (r10/r10_ci.py); the report shows block-bootstrap CIs.
     rows = []
     for (rid, seg), g in list(D.groupby(["rid", "seg"])) + [(("ALL", s), D[D.seg == s]) for s in ("IS", "OOS")]:
         r = dict(rid=rid, seg=seg, n=len(g), hit=g.hit.mean(), base=g.base.mean(), ex=g.ex.mean())

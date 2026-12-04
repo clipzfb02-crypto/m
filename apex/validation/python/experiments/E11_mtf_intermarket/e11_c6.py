@@ -15,6 +15,9 @@ import statsmodels.formula.api as smf
 import e11lib as E
 
 ST = "/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/brief/study/smt_tools"
+# R10 note (2026-12-04): in smt_study.build the 'd1' (dly) argument only affects the Q2 'blead' events. The Q1 smt/joint
+# label of these files is `u <= s`, i.e. the sister is read THROUGH the decision bar s = sweep + g (same-bar read), not
+# with Pine's one-bar delay. r10/r10_c6.py relabels with a true [1] read (sister through s - 1); the primary stays null.
 FILES = {"L3H12_g1": f"{ST}/E_L3_H12_g1_d1_s0.pkl", "L5H30_g1": f"{ST}/E_L5_H30_g1_d1_s0.pkl",
          "L3H12_g0": f"{ST}/E_L3_H12_g0_d0_s0.pkl", "L3H12_g0_placebo": f"{ST}/E_L3_H12_g0_d0_s500.pkl"}
 ADJ = " + exA + C(cls) + C(tf) + C(ac)"
@@ -37,6 +40,16 @@ def prep(path, filt=None):
     if filt == "noYMRTY1h":
         P = P[~((P.tf == "1h") & P.pair.str.contains("YM|RTY"))]
     elif filt == "GCwin":
+        P = P[~(P.pair.str.contains("GC") & (P.day >= GC_WIN_DAY))]
+    elif filt == "noGC1h":
+        # R10 fix: researcher A's smt_study (unlike B's b_sync) did NOT skip metals at 1h, so GC/SI 1h events are
+        # built from the corrupt GC 1h vendor file (12.9% off-contract bars, 347 level shifts; excluded by the data lab
+        # and everywhere else in E11). 1,126 of the 33,270 L3H12_g1 events.
+        P = P[~((P.tf == "1h") & (P.ac == "metals"))]
+    elif filt == "allDQ":
+        # R10: every data-quality filter at once (no GC 1h, no YM/RTY 1h, no GC excluded window)
+        P = P[~((P.tf == "1h") & (P.ac == "metals"))]
+        P = P[~((P.tf == "1h") & P.pair.str.contains("YM|RTY"))]
         P = P[~(P.pair.str.contains("GC") & (P.day >= GC_WIN_DAY))]
     return P
 
@@ -124,6 +137,8 @@ if __name__ == "__main__":
     out.append(run("L3H12_g1_noYMRTY1h", FILES["L3H12_g1"], "noYMRTY1h", with_ll=False))
     out.append(run("L3H12_g1_GCwin", FILES["L3H12_g1"], "GCwin", with_ll=False))
     out.append(run("L3H12_g1_unadjusted", FILES["L3H12_g1"], None, RAW))
+    out.append(run("L3H12_g1_noGC1h", FILES["L3H12_g1"], "noGC1h"))              # R10 fix (corrupt GC 1h vendor)
+    out.append(run("L3H12_g1_allDQ", FILES["L3H12_g1"], "allDQ"))                # R10: all data-quality filters
     prim = out[0]
     ps = [prim[k]["OOS"]["p"] for k in OUTC]
     hp = holm(ps)

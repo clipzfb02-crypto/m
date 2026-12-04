@@ -5,6 +5,15 @@
 // reason order follows C1; tier-A POOR only for [e - pre, e + 15 min), rest of the window MARGINAL (C5);
 // scheduled-break flag (C1 item 5, C5); event windows tested on the decision bar AND the entry bar, an event inside the
 // plan horizon -> MARGINAL (R10 design amendment, not tested on data); state recomputed only on confirmed bars (C1).
+// R10 fixes (2026-12-04), each reproduced in PineTS before the fix:
+// - presets apply to futures only (a stock whose root is ES or CL, e.g. NYSE:CL, got futures costs);
+// - the thin-window multiplier and the 17:00 ET halt flag apply to CME Globex futures only (C4 rule 7; BTC got 13.75 bp
+//   instead of 12.5 bp at 16:00-18:00 ET);
+// - Manual commission is per contract for futures and a % fee of price for every other symbol (EURUSD Manual cost was
+//   5.76 price units: an account-currency amount divided by a 0.00001 tick value);
+// - "event risk unknown" also when every listed event is older than the bar (C4 rule 6);
+// - tier F = FOMC with its own MARGINAL tail (120 min, C5), so FOMC and NFP can share one list;
+// - CMR uses the EM prior only and its data-window title says so (C4 rule 5).
 indicator("E12 M22 tradeability sketch", overlay = true)
 
 // ---------------------------------------------------------------- cost inputs (BASE presets = E12 A3, labelled ESTIMATED)
@@ -13,8 +22,8 @@ string costMode  = input.string("Auto preset", "Cost source", options = ["Auto p
 string scen      = input.string("BASE", "Cost scenario", options = ["LOW", "BASE", "STRESS"], group = G1)
 float  mSpreadTk = input.float(1.0, "Manual: spread, round trip (ticks)", minval = 0.0, step = 0.25, group = G1)
 float  mSlipTk   = input.float(0.5, "Manual: slippage per side (ticks)", minval = 0.0, step = 0.25, group = G1)
-float  mCommSide = input.float(2.88, "Manual: commission + fees per side (account currency)", minval = 0.0, step = 0.01, group = G1)
-float  mPctSide  = input.float(0.05, "Manual (percent-fee symbols): fee per side (%)", minval = 0.0, step = 0.01, group = G1)
+float  mCommSide = input.float(2.88, "Manual (futures): commission + fees per side per contract (account currency)", minval = 0.0, step = 0.01, group = G1)
+float  mPctSide  = input.float(0.05, "Manual (crypto, stocks, FX, other non-futures): fee per side (% of price)", minval = 0.0, step = 0.01, group = G1)
 float  thinMult  = input.float(1.5, "Thin-window spread/slippage multiplier (assumption)", minval = 1.0, step = 0.1, group = G1)
 
 string G2 = "Tradeability"
@@ -25,10 +34,11 @@ int   hBars   = input.int(12, "Horizon H (bars)", minval = 1, group = G2)
 float mPrior  = input.float(1.4, "EM prior: median H-bar favourable excursion / ATR", minval = 0.1, step = 0.05, group = G2)
 
 string G3 = "Event windows (manual list; no calendar feed exists in Pine)"
-string evText = input.text_area("", "Events: one per line 'YYYY-MM-DD HH:MM A|B' (America/New_York)", group = G3)
-int preA  = input.int(5, "Tier A: minutes before", minval = 0, group = G3)
-int poorA = input.int(15, "Tier A: POOR until minutes after", minval = 0, group = G3)
-int postA = input.int(45, "Tier A: MARGINAL until minutes after (FOMC: use 120)", minval = 0, group = G3)
+string evText = input.text_area("", "Events: one per line 'YYYY-MM-DD HH:MM A|F|B' (America/New_York; F = FOMC)", group = G3)
+int preA  = input.int(5, "Tier A/F: minutes before", minval = 0, group = G3)
+int poorA = input.int(15, "Tier A/F: POOR until minutes after", minval = 0, group = G3)
+int postA = input.int(45, "Tier A: MARGINAL until minutes after", minval = 0, group = G3)
+int postF = input.int(120, "Tier F (FOMC): MARGINAL until minutes after", minval = 0, group = G3)
 int preB  = input.int(2, "Tier B: minutes before", minval = 0, group = G3)
 int postB = input.int(15, "Tier B: minutes after", minval = 0, group = G3)
 
@@ -56,29 +66,37 @@ float pComm = switch root
     => na
 bool isPct    = syminfo.type == "crypto"
 bool isFut    = syminfo.type == "futures"
-bool hasPre   = not na(pSpread) or isPct
+// CME Globex: the 17:00 ET daily halt, the Friday 17:00 weekend and the 16:00-18:00 ET thin window apply (C3, C5)
+string pfx    = syminfo.prefix
+bool isCME    = isFut and (str.startswith(pfx, "CME") or str.startswith(pfx, "CBOT") or str.startswith(pfx, "COMEX") or
+     str.startswith(pfx, "NYMEX"))
+bool hasPre   = (isFut and not na(pSpread)) or isPct   // futures presets never apply to a stock with the same root
 bool manual   = costMode == "Manual"
 float spreadTk = manual ? mSpreadTk : pSpread
 float slipTk   = manual ? mSlipTk : 0.5
 float commSide = manual ? mCommSide : pComm
 float tickVal  = syminfo.mintick * syminfo.pointvalue
 
-// thin window (CME 16:00-18:00 ET): spread and slippage multiplier (assumption, not measured: no quote data)
+// thin window (CME 16:00-18:00 ET): spread and slippage multiplier (assumption, not measured: no quote data).
+// Other symbols: off and labelled so (C4 rule 7).
 int etH = hour(time, "America/New_York")
-bool thin = etH >= 16 and etH < 18
+bool thin = isCME and etH >= 16 and etH < 18
 float sm = thin ? thinMult : 1.0
 
 // round-trip cost in price units; na = cost model incomplete (unknown symbol and no manual entry)
 float costPx = na
 if isPct
+    // crypto: spread 0.5 bp RT and slippage 1 bp per side (A3); only the fee is a Manual input
     float fee = manual ? mPctSide : 0.05
     float bp = scen == "LOW" ? 2 * fee * 100 : scen == "STRESS" ? 2 * fee * 100 + 1.0 * sm + 6.0 * sm : 2 * fee * 100 + 0.5 * sm + 2.0 * sm
     costPx := bp * 1e-4 * close
 else if (manual or hasPre) and tickVal > 0
-    float com = 2 * commSide / tickVal
+    // futures: commission per contract in account currency (assumed = the symbol's currency) over the tick value;
+    // any other symbol (reached only in Manual): the % fee of price, in ticks
+    float com = isFut ? 2 * commSide / tickVal : 2 * mPctSide / 100 * close / syminfo.mintick
     float tk = scen == "LOW" ? com : scen == "STRESS" ? 2 * spreadTk * sm + 3.0 * sm + com : spreadTk * sm + 2 * slipTk * sm + com
     costPx := tk * syminfo.mintick
-bool costEstimated = not manual
+bool costEstimated = not manual and not na(costPx)
 
 // ---------------------------------------------------------------- structural stop (E12 A5: p = 3; usable at bar i + p)
 // swing high at i: H[i] > max(H[i-p..i-1]) and H[i] >= max(H[i+1..i+p]); swing low mirrors. Stop = the most recent of the
@@ -118,7 +136,7 @@ if side == "Short" and swHighs.size() > 0
             stopPx := v + buf
             break
 float S  = na(stopPx) or na(atr14) ? na : math.abs(close - stopPx)
-float EM = atr14 * mPrior   // M22 replaces mPrior with the per-hour rolling median of completed windows
+float EM = atr14 * mPrior   // prior only, labelled "EM prior" (C4 rule 5); M22 replaces it with the per-hour rolling median of completed windows (C1)
 
 float crr = na(costPx) or na(S) or S <= 0 ? na : costPx / S          // cost-to-risk: zero-edge drag = -crr/(1+crr) R
 float cmr = na(costPx) or na(EM) or EM <= 0 ? na : costPx / EM       // cost-to-move: context, not a trade ranker
@@ -139,7 +157,8 @@ if barstate.isfirst and str.length(evText) > 0
             int mi = int(str.tonumber(str.substring(s, 14, 16)))
             if not na(y) and not na(mo) and not na(d) and not na(hh) and not na(mi)
                 evT.push(timestamp("America/New_York", y, mo, d, hh, mi))
-                evTier.push(str.upper(str.trim(str.substring(s, 16))) == "B" ? "B" : "A")
+                string tierIn = str.upper(str.trim(str.substring(s, 16)))
+                evTier.push(tierIn == "B" ? "B" : tierIn == "F" ? "F" : "A")
 // The plan decided at this bar's close is exposed over [time, entry-bar close): the decision bar and the entry bar.
 // (R10: testing the decision bar alone missed a plan decided at 13:55 on a 5m chart and entered 5 min before a 14:00 release.)
 // An event anywhere in the plan horizon [time_close, time_close + H bars) makes the plan at least MARGINAL, like a scheduled break.
@@ -151,10 +170,11 @@ bool inEvAMarg = false
 bool inEvB = false
 bool evInH = false
 for [i, e] in evT
-    bool isA = evTier.get(i) == "A"
+    string tierE = evTier.get(i)
+    bool isA = tierE != "B"   // tiers A and F share the POOR part; F (FOMC) has the longer MARGINAL tail
     int a0 = e - (isA ? preA : preB) * 60000
     int aP = e + poorA * 60000
-    int a1 = e + (isA ? postA : postB) * 60000
+    int a1 = e + (tierE == "F" ? postF : isA ? postA : postB) * 60000
     if isA
         if time < aP and expEnd > a0
             inEvAPoor := true
@@ -164,16 +184,17 @@ for [i, e] in evT
         inEvB := true
     if e >= time_close and e < horEnd
         evInH := true
-bool eventUnknown = evT.size() == 0
+// C4 rule 6: an empty list, or one whose newest event is older than this bar, says nothing about future events
+bool eventUnknown = evT.size() == 0 ? true : evT.max() < time
 
 // ---------------------------------------------------------------- scheduled break inside the plan horizon (CME futures)
 // horizon = entry at the next open (time_close) to the close of bar t + H. Next halt = 17:00 ET (daily halt; Friday = weekend).
-// +24 h is exact here: CME DST switches happen on Sunday 02:00, when no halt falls between the two dates. Other symbol
-// types: gap risk is not assessed (E12 C4 rule 7) and is labelled so.
+// +24 h is exact here: CME DST switches happen on Sunday 02:00, when no halt falls between the two dates. Symbols other
+// than CME Globex futures: gap risk is not assessed (E12 C4 rule 7) and is labelled so (crypto trades 24/7).
 string tz = "America/New_York"
 int haltToday = timestamp(tz, year(time_close, tz), month(time_close, tz), dayofmonth(time_close, tz), 17, 0)
 int nextHalt = time_close >= haltToday ? haltToday + 86400000 : haltToday
-bool breakInH = isFut and time_close + hBars * barMs > nextHalt
+bool breakInH = isCME and time_close + hBars * barMs > nextHalt
 bool weekendInH = breakInH and dayofweek(nextHalt, tz) == dayofweek.friday
 
 // ---------------------------------------------------------------- state (C1 order: worst binding reason wins; never raises a score)
@@ -193,9 +214,9 @@ if barstate.isconfirmed
     gapConf := weekendInH ? " · GAP RISK: weekend in horizon" : breakInH ? " · GAP RISK: daily halt in horizon" : ""
 plotchar(crrConf, "Cost/risk", "", location.top, display = display.data_window)
 plotchar(dragConf, "Zero-edge drag (R)", "", location.top, display = display.data_window)
-plotchar(cmrConf, "Cost/move", "", location.top, display = display.data_window)
+plotchar(cmrConf, "Cost/move (EM prior)", "", location.top, display = display.data_window)
 var table tb = table.new(position.top_right, 1, 1)
 if barstate.islast
     string tag = (costEstimated ? " (ESTIMATED costs)" : "") + (eventUnknown ? " · event risk unknown" : "") + gapConf +
-         (isFut or isPct ? "" : " · gap risk not assessed")
+         (isCME or isPct ? "" : " · gap risk not assessed, no thin-window multiplier")
     tb.cell(0, 0, stConf + tag, text_color = color.white, bgcolor = color.new(color.gray, 20))

@@ -9,6 +9,9 @@
      (excluding the 2026-02-16 and 2026-04-03 holidays) are "collapsed"; events whose session or any of the 20 sessions in
      its RVOL baseline window is collapsed are dropped, and HF1-HF3 re-run.
 Uses E5's own build/test code; tick sizes from the data lab's qc.json specs.
+NOTE (R10, 2026-12-04): part (b) is too blunt. It drops 75-82% of the FX events, so "clean baseline" and "no FX" get
+mixed (HF3 +0.1 pp). r10_e5_cleanbase.py replaces it: rebuild RVOLmed without the collapsed sessions and keep the
+events. Part (a) stands.
 Run: python3 -I r10_e5_checks.py -> ../out/r10_e5_checks.txt
 """
 import json

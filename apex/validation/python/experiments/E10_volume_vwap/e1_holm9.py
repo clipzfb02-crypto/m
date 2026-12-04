@@ -1,4 +1,7 @@
-"""E10 extension E1: Holm over the 9 primary OOS hypotheses (A8), parsed from the unchanged q1/q2/q3 outputs."""
+"""E10 extension E1: Holm over the 9 primary OOS hypotheses (A8), parsed from the unchanged q1/q2/q3 outputs.
+R10 note (2026-12-04): the parsed p values come from 2,000 resamples at one seed. H1.4's 0.005 is at the lucky end of its
+Monte Carlo spread; r10/r10_bootp.py recomputes all 9 with 50,000 resamples (H1.4 p 0.0083 -> Holm(9) 0.075).
+This script is kept unchanged so that its output stays reproducible."""
 import re
 import sys
 sys.path.insert(0, "/home/user/m/apex/validation/python/experiments/E10_volume_vwap")

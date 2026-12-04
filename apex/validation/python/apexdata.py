@@ -80,6 +80,50 @@ CLEAN_DROP = F_OFF_CONTRACT | F_EXCLUDED | F_STALE
 # off-contract bars exceed 1% of bars is excluded and the 1h/4h/1D files are rebuilt from the cleaned 1m file.
 EXCLUDE_VENDOR_1H_OFFCONTRACT_SHARE = 0.01
 
+# POST-HOC exclusions (R10 2026-12-04). NOT pre-declared rules: each was added after a red-team check found residual
+# contamination that clean=True does not remove. load() sets the 'excluded' bit (128) on these bars of the listed
+# timeframes (so clean=True drops them) and write_catalog() lists them with post_hoc=True. Label any result that
+# depends on them as post hoc.
+POST_HOC_EXCLUDED = {
+    "M2K": [{"from": "2026-03-08T22:00:00Z", "to": "2026-03-13T20:59:00Z", "tfs": ["1m", "5m", "15m"],
+             "reason": "R10 post hoc: the vendor 1m series alternates between the H26 and M26 contracts in blocks of "
+                       "1-5 hours with normal volume (the off-contract detector catches only the thin blocks); the "
+                       "clean M2K - RTY 1m offset steps by +/-14.5..17 points 19 times between 2026-03-09 13:08 and "
+                       "03-13 20:36 UTC while RTY stays on H26. The vendor 1h file (M2K 1h/4h/1D) is on M26 "
+                       "throughout and is not affected."}],
+}
+
+# Roll tables that failed an R10 check (2026-12-04). load(adjust='panama') issues a warning for these. Entries:
+# root -> list of (timeframes it applies to, or None for all, text). Roots with complete quarterly tables in the
+# vendor-1h span that passed the sibling / reference checks: ES, NQ, MES, MNQ, MYM (MYM, and NQ/MNQ in December
+# and March, carry 'jump minus beta x ES' sizes: RMS error 0.07% of price, max 0.12%, on 8 switches whose size is
+# known from a reference).
+PANAMA_CAVEATS = {
+    "M2K": [(None, "the September 2025 switch (about 2025-08-31 22:00 UTC, about +20 points) is missing: the thin "
+                   "Sunday-session bars after it are flagged off-contract, which hid the jump from the scan, while "
+                   "the M2K/ES close ratio shows no step across 2025-09-01 although ES switched. Panama-adjusted "
+                   "M2K 1h/4h/1D before 2025-09 are therefore about 0.85% too low.")],
+    "YM": [(None, "the 2026-03-15 size (378.5) rests on one opening print: the same-bar sibling MYM gives 295.3 "
+                  "and medians of the first 15-60 one-minute closes give 295-307 for both, so YM levels adjusted "
+                  "across 2026-03-15 may be about 80 points (0.17%) too high."),
+           (("1h_vendor",), "the 2025 entries are wrong: two September events (09-04, 09-09) and no June event, "
+                            "while the raw YM - MYM offset shows YM switched with MYM on 2025-06-08/09 and "
+                            "2025-08-31/09-01.")],
+    "RTY": [(("1h_vendor",), "the June and September 2025 switches are missing (only December 2025 is found).")],
+    "GC": [(("1h_vendor",), "the 36 'confirmed_in_excluded_file' entries are toggles between interleaved contract "
+                            "months (12.9% off-contract bars), not rolls: a panama series built from them is "
+                            "meaningless. Use clean=True without adjust, or the 1m-built GC files."),
+           (None, "the 1m file's own G26 -> J26 switch (about 2026-01-20 19:59 UTC, about +34.9) is not in the "
+                  "roll table, so the first ~5.5 hours of GC 1m stay on the old contract.")],
+    "SI": [(None, "incomplete: one confirmed switch (2025-08-21) in 13 months, while silver rolls about five "
+                  "times a year; SIL's 2025-06-22 switch has no SI counterpart although the SI - SIL offset shows "
+                  "no step there.")],
+    "SIL": [(None, "incomplete: two confirmed switches in 13 months; silver rolls about five times a year.")],
+    "CL": [(None, "one confirmed switch (2026-02-01, volume evidence only; the size includes the genuine weekend "
+                  "gap) and no matching MCL / QM switch, although the clean CL - MCL 1m offset has no step: one of "
+                  "the tables is wrong. Monthly CL rolls are mostly below the detection threshold.")],
+}
+
 # ----------------------------------------------------------------------------------------------------------
 # Session templates. segments are (start, end) local wall-clock times; start >= end means the segment starts
 # on the previous calendar day. Trading day (tday) = the date on which the session ENDS (Pine time_tradingday).
@@ -1880,7 +1924,8 @@ def write_catalog(results: dict, rolls: dict, cc: dict, path: str = None) -> dic
                                           "updater_contract", "note")}
         entry["session_desc"] = SESSIONS[spec["session"]]["desc"]
         entry["exchange_tz"] = SESSIONS[spec["session"]]["tz"]
-        entry.update(status=st, files=files, excluded_windows=r.get("excluded_windows", []),
+        ph = [dict(w, post_hoc=True) for w in POST_HOC_EXCLUDED.get(rid, [])]       # R10, applied by load()
+        entry.update(status=st, files=files, excluded_windows=list(r.get("excluded_windows", [])) + ph,
                      notes=r.get("notes", []), read=r.get("read"), plan=r.get("plan"),
                      vendor_1h_status=r.get("vendor_1h_status"), vendor_1h_vs_1m=r.get("vendor_1h_vs_1m"),
                      vendor_alignment_check=r.get("vendor_alignment_check"),
@@ -1933,7 +1978,10 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
             second-source id f'{symbol}_SK' where one exists.
     tf      one of 1m 5m 15m 1h 4h 1D (what exists for the id: see meta(id)['files']).
     flags   add the 'flags' bitmask column (see FLAG_NAMES).
-    clean   drop bars flagged off_contract, excluded or stale (implies flags).
+    clean   drop bars flagged off_contract, excluded or stale (implies flags). 'excluded' includes the R10
+            post-hoc windows in POST_HOC_EXCLUDED (applied here, not in the flag sidecar files). The flags are
+            OFFLINE quality filters: off_contract / stale use the next bar, thin_day uses the whole trading day's
+            and the whole file's volume. Use them to select a sample, never as real-time features.
     adjust  None (raw, default) or 'panama': add each confirmed switch's size (new - old contract, see
             meta(id)['rolls']) to all earlier bars. Uses the switch minute found in the 1m file for files built
             from 1m and the 1h switch bar for files built from the vendor 1h file. Sizes from a reference step
@@ -1941,7 +1989,10 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
             bar range of genuine movement; 'jump minus beta x ES' sizes disagreed between same-bar siblings by up to
             about 0.2% of price (R10: YM/MYM 83 points on 2026-03-15), so adjusted levels far before such a switch
             can be off by that much. On '1h_vendor' files (excluded) the roll table is NOT validated: R10 found
-            YM's wrong (see DATA_CATALOG.md section 5.5), so a warning is issued.
+            YM's wrong (see DATA_CATALOG.md section 5.5), so a warning is issued. Roots in PANAMA_CAVEATS (M2K,
+            YM, RTY 1h_vendor, GC, SI, SIL, CL) have tables that are incomplete or doubtful: a warning names the
+            problem. The adjustment is additive in points, so it shifts levels but distorts percentage returns
+            of the old segments (use raw data within one contract for return or round-number tests).
     drop_thin  also drop bars of thin trading days (deferred or expiring contract followed by the vendor).
     tz      add a 'ts' column in this time zone (default UTC). 'time' stays UTC epoch ms of the bar open.
     allow_excluded  required to load a file whose catalog status is 'excluded'.
@@ -1961,15 +2012,22 @@ def load(symbol: str, tf: str, source: Optional[str] = None, flags: bool = False
             pd.DataFrame({"time": [], "flags": []})
         df = df.merge(fl, on="time", how="left")
         df["flags"] = df["flags"].fillna(0).astype("int64")
+        ph = [w for w in POST_HOC_EXCLUDED.get(rid, []) if tf in w["tfs"]]
+        if ph:              # R10 post-hoc exclusions: flagged 'excluded' here, so clean=True drops them
+            mk = _excluded_mask(df["time"].to_numpy(), ph)
+            df.loc[mk, "flags"] = df.loc[mk, "flags"].to_numpy() | F_EXCLUDED
         if clean:
             df = df[(df["flags"] & CLEAN_DROP) == 0].reset_index(drop=True)
         if drop_thin:
             df = df[(df["flags"] & F_THIN_DAY) == 0].reset_index(drop=True)
     if adjust == "panama":
+        import warnings
         if tf == "1h_vendor":
-            import warnings
             warnings.warn(f"{rid} 1h_vendor: roll table of an excluded vendor file is not validated (R10 found "
                           f"YM's 2025 entries wrong); treat panama-adjusted levels as unreliable", stacklevel=2)
+        for tfs, txt in PANAMA_CAVEATS.get(rid, []):
+            if tfs is None or tf in tfs:
+                warnings.warn(f"{rid} {tf} adjust='panama' (R10 caveat): {txt}", stacklevel=2)
         st_ok = ("confirmed", "confirmed_in_excluded_file") if tf == "1h_vendor" else ("confirmed",)
         rolls = [r for r in m.get("rolls", []) if r.get("status") in st_ok]
         if not rolls:
@@ -2018,7 +2076,10 @@ def load_aux(name: str, raw: str = None) -> pd.DataFrame:
                        published the following Friday). 'time' = the as-of date; join on 'time_available'
                        (conservative: the Monday after the as-of Tuesday, 00:00 New York) to avoid look-ahead
     'COT_NQ'           CFTC Traders in Financial Futures rows, NASDAQ-100 consolidated, weekly 2022-2026 (same
-                       'time' / 'time_available' convention as COT_ES)
+                       'time' / 'time_available' convention as COT_ES). 'time_available' follows the normal
+                       schedule only: during US government shutdowns (2018-12 .. 2019-01 and 2025-10 .. 2025-11;
+                       general knowledge, unverified) reports were published weeks late, so those weeks must be
+                       dropped or lagged further (R10).
     'VOL_INDICES'      daily closes of VIX, VIX1D, VIX9D, VIX3M, VVIX, SKEW, OVX, GVZ (Cboe history format) and
                        Deribit DVOL (BTC). Column 'time' = 16:15 New York of the date for Cboe series = the earliest
                        time the close is known; use it, not the date, to avoid look-ahead."""

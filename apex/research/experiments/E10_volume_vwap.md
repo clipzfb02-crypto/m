@@ -1,6 +1,6 @@
 # E10_volume_vwap: honest volume, VWAP, volume-at-price and delta-proxy features (R4b)
 
-Status: PRE-REGISTRATION written 2026-11-27 before any outcome was computed. Only data inspection was done first (columns, time zones, gaps, zero volume, rolls, contract interleaving: `out/qc_data.txt`). The SHA-256 of section A is stored with a UTC timestamp in `apex/validation/python/experiments/E10_volume_vwap/out/prereg.sha256` before the first outcome run. Results are appended in section B; deviations from this plan are listed in section D. **Status 2026-11-30: COMPLETE.** On resume every script of sections A-B was re-run and reproduced its output byte for byte. Two wording errors in B4 were corrected. Extension E1-E6 was pre-registered in section E (hash in `out/prereg_sectionE.sha256`) and run; results are in section F. **The deliverable (which volume features APEX includes, how they are gated, and which are excluded) is section G.** Section C is the short summary.
+Status: PRE-REGISTRATION written 2026-11-27 before any outcome was computed. Only data inspection was done first (columns, time zones, gaps, zero volume, rolls, contract interleaving: `out/qc_data.txt`). The SHA-256 of section A is stored with a UTC timestamp in `apex/validation/python/experiments/E10_volume_vwap/out/prereg.sha256` before the first outcome run. Results are appended in section B; deviations from this plan are listed in section D. **Status 2026-11-30: COMPLETE.** On resume every script of sections A-B was re-run and reproduced its output byte for byte. Two wording errors in B4 were corrected. Extension E1-E6 was pre-registered in section E (hash in `out/prereg_sectionE.sha256`) and run; results are in section F. **The deliverable (which volume features APEX includes, how they are gated, and which are excluded) is section G.** Section C is the short summary. **R10 red-team verification 2026-12-04: final section. Verdict: confirmed with corrections. Corrections are marked "(R10)" in place; no verdict on a pre-registered test changes.**
 
 ---
 
@@ -142,7 +142,7 @@ All scripts: `apex/validation/python/experiments/E10_volume_vwap/` (`common.py`,
 - **(c) Post-hoc H1.4 with clock strata.** OOS: range-stratified −6.3 pp [−11.2, −1.7] (as B1); clock-stratified −7.0 [−14.7, +1.0]; clock × range −7.2 [−15.7, +1.3]. IS: −2.1, −2.1, +1.1 (all n.s.). Inside the Asia bucket, OOS low-VPCT e = +4.8 pp (n 681) vs high-VPCT −2.5 (n 126). The direction survives within Asia, but the CI includes 0 once clock is controlled, and the clock-adjusted RVOL version (H1.2) failed. **H1.4 cannot be separated from a time-of-day effect with this sample.** Grade stays weak; the confirmatory test is VX-08-1 in atlas doc 08. *(Run as E5 HF1/HF2 on 21 new instruments: FAIL; see F5.)*
 
 ## C. CONCLUSIONS FOR APEX (revised 2026-11-30 with sections E-F; the deliverable is section G)
-1. **RVOL / VPCT carry no follow-through information at breakouts or sweeps.** 1 of 4 primary cells passed (H1.4, the low-volume rejection being re-taken; Holm over all 9 primaries 0.045). X2 showed it is mostly a clock effect: 91% of low-VPCT rejections fall in Asia hours. It **failed the instrument hold-out on 21 new CME instruments** (E5 HF2: −1.4 pp [−6.0, +3.2]). The clock-adjusted version also failed (HF1: +1.7 pp [−3.2, +6.6]). The cell is dropped. Breakout volume (HF3, +4.2 pp [−0.4, +8.6], sign in 16/21 instruments) leans the hypothesised way in most samples (not C1 YM, −11.5; not NQ IS, −0.2) but never passes: ledger curiosity only, waiting for a true time hold-out.
+1. **RVOL / VPCT carry no follow-through information at breakouts or sweeps.** 1 of 4 primary cells passed (H1.4, the low-volume rejection being re-taken; Holm within Q1 0.020, 0.033 with 50,000 resamples). *(R10: the "Holm over all 9 primaries 0.045" first reported here came from a lucky 2,000-resample p. With 50,000 resamples p = 0.008 and Holm over 9 = 0.075, so H1.4 does not survive the 9-test correction; see the R10 section.)* X2 showed it is mostly a clock effect: 91% of low-VPCT rejections fall in Asia hours. It **failed the instrument hold-out on 21 new CME instruments** (E5 HF2: −1.4 pp [−6.0, +3.2]). The clock-adjusted version also failed (HF1: +1.7 pp [−3.2, +6.6]). The cell is dropped. Breakout volume (HF3, +4.2 pp [−0.4, +8.6], sign in 16/21 instruments) leans the hypothesised way in most samples (not C1 YM, −11.5; not NQ IS, −0.2) but never passes: ledger curiosity only, waiting for a true time hold-out. *(R10: with a tick-consistent baseline and RVOL baselines cleaned of non-front-contract sessions it is +3.4 pp [−1.5, +8.0], 15/21, and the lean sits mostly in the 7 FX contracts; non-FX +1.4 pp [−4.0, +7.0].)*
 2. **Session VWAP stretch has no reversion or continuation edge at 5m or 1h** (Q2; E16's RG_VWAP setup also loses after costs). VWAP is context. Its σ bands cover about 65% (±1σ) and 97% (±2σ) of traded volume, not 68/95. The moment-consistent σ_u keeps that coverage stable from 1m to 1h charts; the standard σ shrinks on 1h (E6 PASS).
 3. **Naked POC and VA edges are reached at the distance-matched rate. LVN bands show no speed effect.** Profile levels are context, never targets. From coarse intrabars the VA is reliable but the POC is only good to ±1-3 rows, so it is shown as a band.
 4. **Candle "delta" is a re-expression of the price path, not order flow.**
@@ -268,6 +268,8 @@ Scripts: `e1_holm9.py`, `e2_delta_truth.py`, `e3_range_volume.py`, `e4_gating.py
 
 H1.4 survives the 9-test Holm at 5%, just. F5 shows it does not replicate on new instruments.
 
+*(R10 correction: the raw p values come from 2,000 bootstrap resamples at one seed. H1.4's 0.005 is at the lucky end of its Monte Carlo spread. With 50,000 resamples, two independent implementations give p = 0.0083 and 0.0080, so Holm over 9 = 0.075. Over 100 seeds of 2,000 resamples, 9p < 0.05 in only 17% of them. **H1.4 does not survive the 9-test Holm.** It still passes the pre-registered within-Q1 Holm, 4 × 0.0083 = 0.033, but with ISO-week instead of session-day blocks p = 0.019 and Holm(4) = 0.077. The other eight rows do not change in substance (`out/r10_bootp.txt`).)*
+
 ### F2. What candle "delta" can and cannot recover (Q4b, Q4c)
 - **Q4c, CME, reference = 1-second tick rule (108 cells; n 249-7,633 bars per cell).** The 20 bins of the bar's own return x alone explain R² 0.02-0.36 of the reference δ/V. Added to those bins:
   - **P1 bar sign and P2 close location add ΔR² −0.020 to +0.018 (36 cells)**: nothing beyond the bar's own return.
@@ -319,6 +321,7 @@ H1.4 survives the 9-test Holm at 5%, just. F5 shows it does not replicate on new
   - Bitstamp 1h: ZERO-HEAVY on 86.8% of 2012 hours, 4.0% of 2013, 0% from 2014.
 - **(c) Roll window (16 vendor switches, median baseline).**
   - Pooled PRE (2 sessions before) 0.986 → no pre-roll exclusion needed. Pooled POST (switch session + 2) 0.698 → keep a post-switch exclusion. All-other-bars control: 1.02.
+  - *(R10: 7 of the 16 POST windows are the collapsed early switches (0.003-0.008), and they set the pooled median. On the 8 normal Dec/Mar switches the POST median is 0.80 (0.67-1.06), which sits exactly on the ≤ 0.8 rule boundary. The "keep" decision is therefore not robust. Pine has no historical switch marker anyway (G1), so no exclusion can be built; what remains is a mild post-switch RVOL depression of about 20% that the COLLAPSE gate does not catch.)*
   - Two of the four switches (2025-06 and 2025-09) are early. The series sat on a contract that was not yet liquid until roll week:
     - POST RVOL 0.003-0.008 for all four indices in September, and for NQ, YM and RTY in June;
     - ES had already switched by 2025-05-22. Its June PRE window is the collapsed one (0.07), and its June POST value (2.98) is liquidity returning against a collapsed baseline;
@@ -335,6 +338,7 @@ H1.4 survives the 9-test Holm at 5%, just. F5 shows it does not replicate on new
 ### F5. Instrument hold-out of the Q1 cells (21 new CME instruments; 9,705 resolved events; 5m; 2026-01 to 04-15)
 - **Base rates:**
   - HOLD (close beyond the level) e = **−4.8 pp [−6.2, −3.5]** (n 4,748). Pooled over these FX, rate, grain, energy and metal contracts, breakouts are reversed more often than geometry implies; on N1 NQ the figure was +0.1. Not split by asset class.
+  - *(R10 correction: this base rate is a **tick-discreteness artefact**, not a market property. On these contracts the median 5m ATR is only 1.6-9.0 ticks for 18 of 21 (HG 15, SI 54, HO 137). A barrier at U is reached only at the first tick ≥ U, and D only at the first tick ≤ D, so both effective barriers sit farther out than the continuous g = (C − D)/(U − D) assumes. With the driftless baseline computed on the tick grid (g', barriers rounded outward), HOLD e = −0.95 pp [−2.34, +0.38] and REJECT +0.12 [−1.71, +1.84]. For events with ATR < 10 ticks the bias is −6.1 → −1.2 pp. N1 NQ (median 45 ticks) is unaffected: H1.1-H1.4 move by ≤ 0.06 pp (`out/r10_e5_checks.txt`, `out/r10_misc.txt`).)*
   - REJECT +1.4 [−0.5, +3.1] (n 4,957).
 - **corr(ln RVOLmed, range/ATR) = 0.30** at events.
 - **Primary family (Holm over 3), all FAIL:**
@@ -348,6 +352,10 @@ H1.4 survives the 9-test Holm at 5%, just. F5 shows it does not replicate on new
 - Descriptive: HF2 with clock × range strata −1.9 [−7.8, +3.9]. 67.1% of low-VPCT rejections fall in Asia hours (N1: 91%).
 - **Decision (pre-registered fail action): the sweep-volume cell is dropped.**
 - Breakout volume has now leaned positive in Q1 OOS (+1.7 n.s.), C1 NQ/RTY (+18 / +16), C1 ES (+8) and E5 (+4.2, 16/21), but not in C1 YM (−11.5). It has never passed a confirmatory test, so it stays a ledger curiosity. A true time hold-out (data after 2026-04-15) is the only remaining test.
+- *(R10, sensitivity, not pre-registered; verdicts unchanged.)*
+  - Part of HF3 is the same tick artefact. High-RVOL breakouts have a larger ATR in ticks (median within-instrument ratio 1.21), so they suffer less of the bias. With g', HF3 is +3.3 pp [−1.2, +7.8], 15/21.
+  - The vendor series also sits on a non-front contract in the first sessions of several files: FX 03-09 to 03-11, ZC and ZW in late January, rates 02-23 and 02-24, and NG in its expiry week. Session volume is 13-30% of normal, and those sessions enter later events' RVOL baselines. Rebuilding RVOLmed without them changes it by a median 0-8%. HF1/HF2/HF3 become +2.2 / −0.7 / +3.4 pp, all CIs include 0, Holm ≥ 0.57 (g', `out/r10_e5_cleanbase.txt`).
+  - The HF3 lean sits in FX: +10.1 pp [+0.4, +19.3] on 6/7 FX contracts vs +1.4 pp [−4.0, +7.0] on the 14 others. That is a post-hoc slice and is not evidence for any rule.
 
 ### F6. VWAP band coverage of traded volume (N1 NQ, 734 full ETH sessions; median [IQR])
 | Chart | standard ±1σ | standard ±2σ | moment-consistent ±1σ | moment-consistent ±2σ |
@@ -385,15 +393,15 @@ The weights 1.0 / 0.6 / 0.4 / 0 are design values taken over from atlas doc 08 �
 | Rule (known at bar t) | Pine v6 detection | Action | Evidence |
 |---|---|---|---|
 | Feed type FULL | `syminfo.type == "futures"` | wV = 1.0 | Exchange-matched volume. Every positive result in this report comes from such feeds |
-| Feed type PROXY | `syminfo.volumetype == "tick"`, or `syminfo.type` is `"forex"` or `"cfd"` | wV = 0.4. RVOL classes only on ≥ 1h charts. Clock profile OK | Q5a: tick count fails as an RVOL-class substitute at 5m on 6/6 symbols (κ 0.38-0.59) and passes at 1h on 3/6. Q5c: the hourly profile matches real volume, r 0.945 |
+| Feed type PROXY | `syminfo.volumetype == "tick"`, or `syminfo.type` is `"forex"` or `"cfd"` | wV = 0.4. RVOL classes only on ≥ 1h charts. Clock profile OK | Q5a: tick count fails as an RVOL-class substitute at 5m on 6/6 symbols (κ 0.38-0.59) and passes at 1h on 3/6. Q5c: the hourly profile matches real volume, r 0.945. *(R10: the v6 reference list of `syminfo.type` values [docs: reference/syminfo.md] has no "cfd". It does have "spot", "commodity", "swap", "spread", "option", "economic" and "fundamental", and these fall to the 0.6 default in the sketch. Phase 5 must check what broker CFDs and spot metals actually return. "economic" and "fundamental" should map to NONE.)* |
 | Feed type PARTIAL | `syminfo.type == "crypto"` (`volumetype` "base"/"quote" sets the unit label); `"stock"`, `"fund"`, `"dr"` | wV = 0.6. Label "single-venue volume" on crypto | Q5b: two BTC venues κ 0.47, RVOL class differs on 38.5% of event bars. Stocks: untested (no data) |
 | Feed type NONE | `syminfo.type == "index"`, or the NO-VOLUME rule below | wV = 0. VWAP falls back to TWAP, labelled. Profile falls back to TPO | — |
 | `volumetype` "n/a" | — | **Never** read as "no volume": the docs say it is set "on some symbols only, mostly in the crypto sector" | [docs: reference/syminfo.md 837-847] |
 | NO-VOLUME | all `na(volume)` over 100 bars, or `math.sum(nz(volume), 50) == 0` | wV = 0; every volume readout "n/a" | E4b: 0% false flags on 9 clean feeds; 99.4-99.9% of natural zero runs flagged |
 | ZERO-HEAVY | share of zero-volume bars in the last 100 > 10% | wV × 0.5; "VOL sparse" | E4b: Bitstamp 2012 (87% of hours), its thin 1-minute feed; never on clean feeds |
 | CONSTANT | `ta.stdev(volume, 100) == 0`, or ≥ 20 identical consecutive values | wV = 0; "VOL constant: synthetic?" | Q5d synthetic tests; 0% false flags (E4b) |
-| COLLAPSE (candidate) | `ta.median(rvol, one session of bars) < 0.2` | wV = 0 for RVOL and profile features; "VOL collapse: contract switch?" | X3, exploratory: 87-100% of contract-switch collapse bars after about one session; 0% on clean feeds; 0.65-1.4% on the vendor feed. **Validate in Phase 6 before shipping as more than a warning** |
-| Roll window | No historical switch marker exists: `syminfo.current_contract` is a `simple string` | Rely on COLLAPSE. Do not exclude the pre-roll sessions | E4c: PRE median RVOL 0.986 (no effect); POST 0.698 |
+| COLLAPSE (candidate) | `ta.median(rvol, one session of bars) < 0.2` | wV = 0 for RVOL and profile features; "VOL collapse: contract switch?" | X3, exploratory: 87-100% of contract-switch collapse bars after about one session; 0% on clean feeds; 0.65-1.4% on the vendor feed. **Validate in Phase 6 before shipping as more than a warning**. *(R10: the gate needs ≥ 10 prior sessions, so it cannot see a series that starts on a non-front contract. It also does not clean the RVOL baseline of the 20 sessions that follow. Recommendation, low cost and untested in Pine: leave COLLAPSE-flagged sessions out of the slot baselines. On the E5 files the effect is small, a median 0-8% on RVOL; see the R10 section.)* |
+| Roll window | No historical switch marker exists: `syminfo.current_contract` is a `simple string` | Rely on COLLAPSE. Do not exclude the pre-roll sessions | E4c: PRE median RVOL 0.986 (no effect); POST 0.698. *(R10: 0.80 on the 8 normal switches, at the rule boundary; see F4c.)* |
 | INTERLEAVED | immediate full reversals of moves > 1.5·ATR, counted per 1,000 bars | **Debug warning only** | E4a FAIL: YM 1h 2.08 vs bound 2; raw GC 1h 43.3; the data lab's repaired GC 0.00 / 0.96 |
 | Warm-up | fewer than 10 prior sessions at the slot | RVOL "n/a" | A2 |
 
@@ -428,8 +436,8 @@ float  wV      = noVol or constV ? 0.0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1.0)
 ### G3. EXCLUDE (do not build, or never weight)
 | Excluded use | Why |
 |---|---|
-| Volume as a breakout follow-through filter (high RVOL → continuation) | Q1 H1.1/H1.3 FAIL. E5 HF3 +4.2 pp [−0.4, +8.6] FAIL. Ledger curiosity only, pending a time hold-out |
-| Volume at sweeps: "stopping volume", low-volume poke, effort vs result, climax weights | Q1 H1.2 FAIL. H1.4 passed on the NQ OOS block (Holm over 9: 0.045) but is clock-confounded (X2) and **failed the 21-instrument hold-out** (E5 HF1/HF2). Study `wyckoff_sd` 2.6-2.7: null |
+| Volume as a breakout follow-through filter (high RVOL → continuation) | Q1 H1.1/H1.3 FAIL. E5 HF3 +4.2 pp [−0.4, +8.6] FAIL (R10: +3.4 [−1.5, +8.0] with tick-consistent geometry and clean baselines; lean concentrated in FX). Ledger curiosity only, pending a time hold-out |
+| Volume at sweeps: "stopping volume", low-volume poke, effort vs result, climax weights | Q1 H1.2 FAIL. H1.4 passed on the NQ OOS block (Holm within Q1 0.033 with 50,000 resamples; R10: **not** significant over all 9 primaries, Holm 0.075) but is clock-confounded (X2) and **failed the 21-instrument hold-out** (E5 HF1/HF2). Study `wyckoff_sd` 2.6-2.7: null |
 | Raw (not clock-adjusted) volume percentile as a feature | It measures the clock: 91% (NQ) and 67% (21 instruments) of low-VPCT rejections fall in Asia hours (X2, E5) |
 | Fixed RVOL thresholds shared across instruments or TFs | E4d FAIL (6/11 series outside ±3 pp) |
 | VWAP-stretch reversion or continuation signals; band fades; bands as targets | Q2 FAIL (all 3); E16 RG_VWAP negative after costs; study `classic_levels` T4 |
@@ -449,4 +457,117 @@ float  wV      = noVol or constV ? 0.0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1.0)
 - **The COLLAPSE gate and an ATR-scaled interleave threshold** need validation on a second vendor or on TradingView's own continuous contracts (Phase 6).
 
 ### G5. Note for the atlas owner (doc 08)
-Doc 08 cites E10 and should absorb sections E-F: drop `SWP_VOL` (§3.16, E5); keep `BRK_VOL` a curiosity (§3.15, E5 HF3); move from fixed 1.75/0.93 cut-offs to per-instrument calibrated cut-offs (§3.2, E4d); add the measured band coverage and the σ_u preference (§3.8, E6); add the COLLAPSE candidate and the GC-repair evidence (§3.1, E4a, X3); delta = path re-expression against true flow (§3.x, F2); volume stays out of M09 (VX-08-9 = H9.1 FAIL).
+Doc 08 cites E10 and should absorb sections E-F: drop `SWP_VOL` (§3.16, E5); keep `BRK_VOL` a curiosity (§3.15, E5 HF3); move from fixed 1.75/0.93 cut-offs to per-instrument calibrated cut-offs (§3.2, E4d); add the measured band coverage and the σ_u preference (§3.8, E6); add the COLLAPSE candidate and the GC-repair evidence (§3.1, E4a, X3); delta = path re-expression against true flow (§3.x, F2); volume stays out of M09 (VX-08-9 = H9.1 FAIL). *(R10: also correct the citation "H1.4, Holm 0.045" to Holm(9) 0.075 / Holm(4) 0.033 wherever it was copied; EVIDENCE_LEDGER row 108 carries it. Any experiment that uses the continuous barrier geometry g on contracts whose ATR is under about 10 ticks should check the tick-consistent g' first.)*
+
+---
+
+## Red-team verification (R10)
+
+Verifier R10, 2026-12-04. The work started in an earlier, interrupted R10 pass (2026-11-30 and 2026-12-03) and was finished here. Every result below was re-read from its output file today. Scripts are in `apex/validation/python/experiments/E10_volume_vwap/r10/` and outputs in `out/r10_*.txt`. Run them with `python3 -I`, system numpy 2.5 / pandas 3.0.
+
+### R1. What was reproduced
+
+**Byte-for-byte re-run.** All 15 scripts (q1, q1_groupmeans, q2-q5, x1-x3, e1-e6) were re-run on 2026-12-03 in an isolated copy where only the paths changed. All 15 outputs are byte-identical to the stored `out/` files; I compared them today.
+
+**Pre-registration integrity.**
+- The SHA-256 of sections A and E as they stand today equals the stored hashes: 94542a8f… frozen 2026-11-27T09:58:31Z, and 96a520d1… frozen 2026-11-30T09:52:57Z.
+- Section A in the first commit of this report (0b8c3c9, 2026-11-28) equals the frozen text, and that commit contains no results.
+- The first section-E output was written at 09:53:10Z, 13 s after section E was frozen.
+
+**Independent re-implementation of the Q1 primary family** (`r10_q1_independent.py`). It shares no code with E10 and was built from the text of A2/A3 alone: own loader, Wilder ATR, RVOL, VPCT, swings, PDH/PDL, barrier race, range strata and session bootstrap.
+- Resolved events are 11,350, identical to E10's 2,915 + 2,862 + 2,801 + 2,772.
+- OOS stratified differences (E10 in brackets): H1.1 +1.30 (+1.7); H1.2 −1.54 (−1.3); H1.3 +4.16 (+4.2); H1.4 −6.31 [−11.02, −1.42] (−6.3 [−11.2, −1.7]).
+- The IS values agree within 0.1 pp. Group sizes are identical for H1.3/H1.4 and within 3 for H1.1/H1.2.
+- The small H1.1 gap comes from an ambiguity in A2. "Previous 20 sessions" (missing slot = no observation) and E10's "previous 20 occurrences of the slot" give different RVOL on 9.4% of events. It is immaterial.
+
+**Numbers against outputs.** Every number in B1, F1-F6 and X3 that R10 checked matches its output file. That covers the B1 primary table, all Q4b/Q4c ranges in F2, the F3 table and degradation ranges, F4 (a)-(d), the F5 table and the F6 table. Q5 and X1 were checked only through the byte-identical re-run.
+
+**Data conventions** (`r10_data_conventions.py`):
+- N1 is close-labelled: bars at 17:00 are present and none at 18:00, so the −1 min shift is right. The recomputed ETH VWAP equals the file's (median |diff| 2.5e-6).
+- N1 1h vs the vendor NQ 1h: log-return correlation 0.996 at lag 0 and about 0 at ±1 h. No hour offset; DST is handled.
+- The vendor 1-minute files halt at 17:00-17:59 ET, so the UTC → ET conversion is right in both DST regimes.
+- The data-lab NQ 1m equals the amt_data NQ 1min on all 83,919 bars.
+- Binance vs Bitstamp 1h returns: correlation 0.9985 at lag 0 and about 0 at ±1, so the Q4b alignment is right.
+- N1 prices are 100% on the 0.25 grid.
+- The A1 statement that no ES/NQ/GC/RTY tick files exist is correct; the task brief was wrong about this.
+
+### R2. Lookahead, leakage and design audit (code read line by line)
+| Item | Finding |
+|---|---|
+| Pivots | Swing i needs bars i+1..i+5; it becomes the active level after bar i+5 has been tested, so the first possible trade-through is at i+6. OK |
+| PDH/PDL | From the completed prior session. OK |
+| Q1 outcome | Barriers use ATR[t−1], the race starts at t+1, RVOL/VPCT use V ≤ t, and the range terciles are cut on IS. OK |
+| Q2 | VWAP, σ and TWAP are session-cumulative; EMA is causal; ATR is at t; the forward window stays inside a segment. OK |
+| Q3 | ATR_D from prior sessions; "naked" is checked against touches before the observation open; the survival baseline is a baseline, not a feature. OK |
+| Q4 / E2 | BVC σ from the prior 100 bars (`shift(1)`); M0 bin edges from the first half; ΔR² on the second half with frozen coefficients. OK |
+| E3 | Clock factor from the previous 20 sessions only (`rolling().shift(1)`) plus calendar slot identities; target t+1..t+H; volume ≤ t. **No purge** at the IS/OOS boundary. R10 re-fitted with the last H IS rows dropped: ΔR² is unchanged (5m H=12 +0.00693 → +0.00693; 1h H=12 +0.00545 → +0.00544; `out/r10_misc.txt`) |
+| E4a | The detector uses C_{t+1}. That is fine for a rate per 1,000 bars, but a Pine version fires one bar late. Not stated in G1; noted here |
+| HTF | No HTF values are used anywhere |
+| Normalisation | No full-sample statistic enters any feature. (R10's own collapse filter uses a full-sample median, but only as an analysis-side data filter) |
+| CIs | All are block bootstraps: session days for intraday, ISO weeks for 1h, session dates shared across instruments in E5. No i.i.d. CI on overlapping windows. Wilson is used only for single proportions |
+| Rolls | N1 back-adjusted; C1/C2 roll and gap guards; E5 data-lab level-shift segments. OK, but see R3.4 on volume regimes |
+| GC | Excluded from Q1-Q3 and E5. Used only as the E4a positive control; the repaired data-lab GC is reported separately. OK |
+| Variants | The code runs exactly what B (header), D and F7 list; no undisclosed variant was found |
+
+### R3. Problems found and what was corrected (marked "(R10)" in the text)
+1. **"H1.4 survives Holm over 9 (0.045)" is a Monte Carlo artefact** (F1, C1, G3; also copied to EVIDENCE_LEDGER row 108).
+
+   With 50,000 resamples, E10's code gives p = 0.0083 and the independent code gives 0.0080. Three fresh seeds at 20,000 resamples give 0.0079-0.0095 (`out/r10_h14_seeds.txt`). Over 100 seeds of 2,000 resamples, the median is 0.0080 [0.0030, 0.0160] and 9p < 0.05 in 17% of them. The high-precision Holm values:
+
+   | H | p (50,000) | Holm (9) |
+   |---|---|---|
+   | H1.1 | 0.567 | 1.000 |
+   | H1.2 | 0.623 | 1.000 |
+   | H1.3 | 0.083 | 0.665 |
+   | **H1.4** | **0.0083** | **0.075** |
+   | H2.1 | 0.122 | 0.851 |
+   | H2.2 | 0.597 (20,000) | 1.000 |
+   | H2.3 | 0.971 | 1.000 |
+   | H3.1 | 0.732 | 1.000 |
+   | H3.2 | 0.798 | 1.000 |
+
+   The pre-registered rule is Holm within Q1, and H1.4 still passes it (0.033). That pass is fragile: with ISO-week blocks p = 0.019 and Holm(4) = 0.077. Purging the first OOS session changes nothing (−6.14 pp [−10.71, −1.61]). H1.4 has already failed its hold-out (E5), so no decision changes.
+2. **The E5 HOLD base rate of −4.8 pp is a tick-discreteness artefact** (F5).
+   - On 18 of the 21 hold-out contracts the median 5m ATR is 1.6-9.0 ticks. Barriers are reached only on the grid beyond them, so the continuous g overstates P(continuation first). Mean g is 0.741 vs 0.702 on the grid.
+   - With g' (gambler's-ruin probability on the tick grid, barriers rounded outward), HOLD is −0.95 pp [−2.34, +0.38] and REJECT +0.12 pp [−1.71, +1.84].
+   - By ATR bucket: < 10 ticks (n 3,626) goes from −6.1 to −1.2 pp; 10-30 ticks (n 570) stays at −4.7; ≥ 30 ticks (n 552) is +4.6. The last two are small cells without CIs, and they offset each other.
+   - The primary N1 NQ data are unaffected: median ATR is 45 ticks, and H1.1-H1.4 move by ≤ 0.06 pp.
+3. **HF3 (breakout volume) is weaker than reported** (C1, F5, G3).
+   - High-RVOL breakouts have a 1.21× larger ATR in ticks within each instrument, so they carry less of the artefact.
+   - With g', HF3 is +3.3 pp [−1.2, +7.8] (15/21). With a clean RVOL baseline as well (R3.4), it is +3.4 pp [−1.5, +8.0], Holm 0.573, 15/21.
+   - The lean is in FX: +10.1 pp [+0.4, +19.3] on 6/7 FX contracts vs +1.4 pp [−4.0, +7.0] on the 14 others. That is a post-hoc slice. "Leans positive on 16/21 instruments" should not be read as support.
+4. **Non-front-contract volume regimes in the E5 files** (new; extends X3).
+   - The vendor series sits on a contract that is not yet front, or is expiring, for 1-9 sessions on 17 of 21 instruments. Session volume in those sessions is 13-30% of the median: FX 03-09 to 03-11 on M26; ZC/ZW late January on K26; the five rate contracts 02-23 and 02-24 on M26; HG 02-18 and 02-19; NG 03-25 and 03-26 in its J26 expiry week. HO, SI, ZM and ZS have none.
+   - These sessions enter later events' 20-session RVOL baselines. Rebuilding RVOLmed without them (`r10_e5_cleanbase.py`) changes it by a median 0-8%. HF1/HF2/HF3 become +2.2 / −0.7 / +3.4 pp, all CIs include 0, and every verdict is unchanged.
+   - The COLLAPSE gate (G1) cannot catch a series that starts on such a contract, because it needs 10 prior sessions. It also does not clean the baseline that follows; G1 now recommends leaving flagged sessions out of the baselines.
+   - The interrupted R10 pass tried a cruder check, dropping every event within 20 sessions of a collapse (`r10_e5_checks.py` (b), HF3 +0.1 pp). That removes 75-82% of the FX events and confounds the question; it is superseded.
+5. **E4(c): the pooled POST median of 0.698 is set by the 7 collapsed early-switch windows.** On the 8 normal Dec/Mar switches the POST median is 0.80 (0.67-1.06), exactly on the ≤ 0.8 boundary, so the "keep exclusion" decision is not robust. Pine cannot mark historical switches anyway.
+6. **G1 sketch.**
+   - The v6 reference list of `syminfo.type` values has no "cfd". "spot", "commodity", "swap", "spread", "option", "economic" and "fundamental" fall to the 0.6 default; "economic" and "fundamental" should map to NONE. Phase 5 must check what broker CFDs return.
+   - The interleave warning fires one bar late (R2).
+7. **Wording.** C4 and F2 correctly say "intrabars from a linked venue". Any summary that drops the qualifier overclaims; the experiment's own JSON summary does ("against true aggressor flow, 1-minute intrabars do not beat the hourly candle"). The test is cross-venue (Bitstamp path, Binance truth). A same-venue test is still open (G4).
+8. **Minor.**
+   - E6 passes on a thin margin: the standard σ gap is 5.6 pp against a "> 5" bar. The robust half is σ_u's 1.4 pp stability.
+   - A1 dates the MBT 1-second file from 03-08, but it starts 03-09. Immaterial.
+   - D8 was true when written: `data_catalog.json` was first committed on 2026-11-30 at 14:40, after the E runs.
+
+Code changes: R10 scripts only (`r10_q1_independent.py`, `r10_bootp.py`, `r10_data_conventions.py`, `r10_e5_checks.py`, `r10_e5_cleanbase.py`, `r10_misc.py`, `r10_h14_seeds.py`). `e1_holm9.py` and `e5_fresh_instruments.py` got docstring pointers only. Their logic is unchanged and `out/e1_holm9.txt` re-runs byte-identical, so the record stays reproducible.
+
+### R4. What R10 did not check
+- No independent re-implementation of Q2-Q5, E2-E4 or E6. Those were checked by reading the code, the byte-identical re-run and comparing numbers to outputs.
+- The Q1/Q2 replication cells were not re-derived. (The C2 OOS block, 2025-11 → 2026-04, contains no collapse episode, so the C2 replication RVOL is not contaminated by the June and September 2025 switches.)
+- No time hold-out exists for anything (G4).
+
+### R5. Verdict: CONFIRMED WITH CORRECTIONS
+- **Every pre-registered verdict stands:**
+  - H1.1-H1.3, H2.1-H2.3, H3.1 and H3.2 FAIL.
+  - H1.4 PASSes within Q1 but is fragile, is **not** significant over all 9 primaries, and fails the hold-out.
+  - H9.1 and H9.2 FAIL; E4a FAIL; E4b PASS; E4d FAIL.
+  - E5 HF1-HF3 FAIL; E6 PASS.
+- **No lookahead, leakage, timezone or roll error was found** that changes a result.
+- **The deliverable (G) is supported:** volume as gated context with zero score weight. The corrections make the two residual "leans" weaker: H1.4 over 9 tests, and HF3 breakout volume. They do not strengthen anything.
+- **Two claims were wrong and are corrected:** "H1.4 survives Holm over 9" and "breakouts on FX, rate and grain contracts reverse more than geometry implies".
+- **Downstream:**
+  - EVIDENCE_LEDGER row 108 cites "Holm 0.045"; it should read Holm(9) 0.075 / Holm(4) 0.033. Status CONTEXT-ONLY is unchanged.
+  - Row 110 should add HF3's R10 value of +3.4 pp [−1.5, +8.0]. Status EXCLUDE is unchanged.
+  - Experiments that apply the continuous barrier geometry to contracts with fewer than about 10 ticks of ATR should re-check with g'.

@@ -4,6 +4,9 @@ HF1 (VX-08-1): REJECT, e(RVOLmed < 0.93) - e(RVOLmed >= 1.75) >= +3 pp, strata i
 HF2 (H1.4)   : REJECT, e(VPCT >= 0.8) - e(VPCT <= 0.4) <= -3 pp, strata instrument x range tercile
 HF3 (VX-08-5): HOLD,   e(RVOLmed >= 1.75) - e(RVOLmed < 0.93) >= +3 pp, strata instrument x range tercile
 Bootstrap clusters = session dates shared across instruments.  Run: python3 -I e5_fresh_instruments.py
+R10 note (2026-12-04): the continuous geometry g = (C - D)/(U - D) is biased on contracts whose 5m ATR is only a few
+ticks (barriers are reached only at the next tick beyond them). The HOLD base rate -4.8 pp is that artefact (-0.95 pp
+with tick-consistent g'). See r10/r10_e5_checks.py (a) and r10/r10_e5_cleanbase.py; this script is kept unchanged.
 """
 import sys
 

@@ -1,6 +1,6 @@
 {
  "schema": "apexdata catalog v1",
- "generated_utc": "2026-12-03T10:30:57Z",
+ "generated_utc": "2026-12-04T09:32:50Z",
  "builder": "apex/validation/python/apexdata.py build",
  "file_format": "gzip CSV: time (UTC epoch ms of the bar open; 1D = nominal session open), open, high, low, close, volume (NaN when absent). Flags sidecar data/qc/<ID>_<tf>.flags.csv.gz.",
  "flag_bits": {
@@ -7657,7 +7657,19 @@
      "status": "ok"
     }
    },
-   "excluded_windows": [],
+   "excluded_windows": [
+    {
+     "from": "2026-03-08T22:00:00Z",
+     "to": "2026-03-13T20:59:00Z",
+     "tfs": [
+      "1m",
+      "5m",
+      "15m"
+     ],
+     "reason": "R10 post hoc: the vendor 1m series alternates between the H26 and M26 contracts in blocks of 1-5 hours with normal volume (the off-contract detector catches only the thin blocks); the clean M2K - RTY 1m offset steps by +/-14.5..17 points 19 times between 2026-03-09 13:08 and 03-13 20:36 UTC while RTY stays on H26. The vendor 1h file (M2K 1h/4h/1D) is on M26 throughout and is not affected.",
+     "post_hoc": true
+    }
+   ],
    "notes": [],
    "read": {
     "1m": {

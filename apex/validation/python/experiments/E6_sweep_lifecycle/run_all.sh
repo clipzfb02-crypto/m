@@ -26,13 +26,22 @@ echo PIPELINE_DONE >> out/analyze_stdout.txt
 nice -n 10 $PY -W ignore r10_islands.py > out/r10/islands_stdout.txt
 nice -n 10 $PY -W ignore r10_stats.py > out/r10/stats_stdout.txt
 nice -n 10 $PY -W ignore r10_stats2.py > out/r10/stats2_stdout.txt
-for a in "ES 1h" "NQL 15m" "6B 5m" "BTC 1h" "NQL 5m"; do nice -n 10 $PY -W ignore r10_independent.py $a > /dev/null; done
+# R10 (2026-12-04): the from-scratch build covers all 21 series (was 5 on 2026-11-30)
+for a in "ES 1h" "NQ 1h" "YM 1h" "RTY 1h" "CL 1h" "NQL 1h" "BTC 1h" "NQL 15m" "ES 15m" "NQ 15m" "YM 15m" "RTY 15m" \
+         "CL 15m" "NQL 5m" "ES 5m" "NQ 5m" "YM 5m" "RTY 5m" "CL 5m" "6E 5m" "6B 5m"; do
+  nice -n 10 $PY -W ignore r10_independent.py $a > /dev/null; done
 for a in "ES 1h" "CL 1h"; do nice -n 10 $PY -W ignore r10_samples.py $a > /dev/null; done
 # R10 (2026-12-01): reach baseline S pooled vs side-specific (pre-registered) vs side x hour; own d50 / beta
 nice -n 10 $PY -W ignore r10_sideS.py > out/r10/sideS.txt
 # R10 (2026-12-03): DST duplicate-hour audit, independent re-check of the headline numbers from the frames / JSON
 nice -n 10 $PY -W ignore r10_dst.py > /dev/null
 nice -n 10 $PY -W ignore r10_recheck.py > /dev/null
+# R10 (2026-12-03): placebo-draw (10 alternative draws) and sampling-phase (5 phases) sensitivity
+nice -n 10 $PY -W ignore r10_seeds.py > /dev/null
+nice -n 10 $PY -W ignore r10_phase.py > /dev/null
+# R10 (2026-12-04): bootstrap-seed knife edges (30 seeds) and the failure hazard by bar for K = 3 / 6
+nice -n 10 $PY -W ignore r10_knife.py 30 > /dev/null
+nice -n 10 $PY -W ignore r10_hazard.py > /dev/null
 # outputs before vs after the R10 fixes (only if the pre-fix copies exist):
 #   pre_r10 = before the 2026-11-30 fixes (cumulative diff), pre_r10c = before the 2026-12-03 BTC DST fix
 if [ -d out/pre_r10 ]; then nice -n 10 $PY -W ignore r10_diff.py pre_r10 diff.txt > /dev/null; fi

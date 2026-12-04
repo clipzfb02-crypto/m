@@ -5,6 +5,7 @@ Status: **COMPLETE** (executed 2026-11-29 on resume).
 - Addendum A10 was written and hashed 2026-11-29 07:43 UTC, after the Part 3 result and before the confirmation run.
 - Results are in B, deliverables (formula, thresholds, cost inputs, incomplete rules, gap and event design) in C, deviations in D, sources in E, reproduction in F, and NOT RUN items in G.
 - **R10 red-team verification 2026-12-03: CONFIRMED WITH CORRECTIONS.** Every result file was reproduced byte for byte and the core engine independently; the corrections (wording of the gap and event rates, the event-slippage claim, B2 prose slips, the M22 sketch, a missing reproduction step) are marked **[R10 …]** inline and listed in the final section.
+- **R10 second pass 2026-12-04: CONFIRMED WITH CORRECTIONS.** A fresh full re-run, a new independent re-implementation on other cells, a prefix (look-ahead) test of every decision-time feature and an independent Part 4 check all reproduce E12. Four defects in the M22 sketch were fixed, and three text slips and one look-ahead in a descriptive A10 column were corrected. The final section "Red-team verification (R10)", which the 2026-12-03 note above refers to but which had not been written, now holds both passes.
 
 Spec coverage: section 16 (risk and execution intelligence), 13.1 (normalisation), 15 (outcomes), 20 (costs, OOS, CIs), 21 (gaps, thin sessions, roll gaps, DST) and 25 ("when there is no good trade").
 
@@ -562,6 +563,7 @@ Definition used, exactly as registered:
 - **H3a: 0 of 25 cells support it; 14 of 25 reject it in the opposite direction.**
   - Reversed cells: NQ 1m, MNQ 1m, MNQ 5m, NQ 15m, MNQ 15m, YM 1h, ES 15m, MES 15m, RTY 5m, RTY 15m, CL 5m, CL 15m, GC 15m, BTC 1h.
   - Every sensitivity agrees: LOW cost (13 reversed), STRESS (16), stop-first intrabar rule (14), trades with a complete target only (14), and E2's repaired CME guard (0 of 12 hold; ES/MES 15m, RTY 5m/15m and YM 1h still reversed).
+    - **[R10 2026-12-04, strength]** Only the cost scenarios perturb much (mean OOS R_net moves by up to ±0.09R and the IS tercile cut points move). The stop-first rule changes 0-51 exits per cell (at most 1.1% of a cell's trades), complete-only drops 0.6-6.1% of trades, and the repaired guard removes 0-8 trades in 4 of 12 cells and changes no exit. Their agreement is therefore close to automatic, not independent evidence (`results/r10/r10c_sens.txt`).
   - **[R10 note]** NQ/MNQ and ES/MES share every trade and differ only in cost, so the 25 cells are 18 price-series × TF cells: H3a holds in 0 of 18 and is reversed in 11 of 18. The C1M cells also share one quarter (2026 Q1). The verdict is unchanged.
 - **Mean R_gross ≈ 0** in the large samples (NQ 1m −0.004, NQ 5m +0.012, BTC 1h −0.001). Random-direction brackets have no gross edge (A0 prior confirmed). **Mean R_net** is −0.03 to −0.20 per trade: the cost drag.
 
@@ -622,6 +624,7 @@ Definition used, exactly as registered:
 
 #### B3.2 Why TQ fails (structure)
 - TQ rises as S falls. Over the OOS trades, **ρ(TQ, CRR) = +0.56 to +0.82** in every dataset (T3c), so high TQ largely means "tight stop".
+  - **[R10 2026-12-04]** T3c lists the 18 price series. Over all 25 cells, including the micros (own TQ under their own cost), the range is +0.44 to +0.82 (MNQ 1m +0.44, MES 5m +0.59; `results/r10/r10c_rho.txt`).
 - Under zero edge, E[R_net | S] = −c/(S + c), which is most negative for tight stops.
 - The A0 prior was right that any power would come through the cost channel. The registered metric's cost term (c in both numerator and denominator) is too weak against its 1/S geometry term, so it ranks the cost channel backwards.
 - This is the R:R fallacy documented in the study (trade_mgmt §1.2-1.4): under a near-martingale, a higher R:R is not a better trade.
@@ -711,6 +714,7 @@ Definition used, exactly as registered:
   - The secondary cells cover the same quarter as the Part 3 C1M cells at another timeframe, so they are not independent confirmation.
 - **H3f: partly calibrated.** NQ 1m residuals ≈ 0 in all bands. NQ 5m OK band −0.067R [−0.120, −0.017] (a gross loss beyond the drag in a 1,005-trade sample).
 - **TQ on the same new data ranks backwards again:** R_net of the bottom TQ tercile is higher than the top in 12 of 12 rows.
+  - **[R10 2026-12-04, leakage]** This record computes EM with the median MFE/ATR of the *full* 2026 sample (`tq_note` in `h3e_confirmation.csv`), a look-ahead in a descriptive column. With m taken only from windows that end before the 60% cut, or with the 1.4 prior, the bottom tercile is still higher in 12 of 12 rows (`results/r10/r10c_a10tq.txt`). H3e itself uses no EM.
 - **Honest summary:** the cost-to-risk gate points the right way wherever there are enough tight-stop trades to measure, and its expected size is arithmetic (−c/(S + c)). Its primary pre-registered confirmation still failed on power. It is adopted as a **documented-arithmetic gate with partial empirical confirmation**, not as a validated predictor.
 
 ### B4. Part 4: gaps, events and stops (A8)
@@ -882,7 +886,7 @@ Inputs at the confirming bar t:
 | Zero-edge drag shown to the user | drag_R = −c/(S + c) | Reason code, e.g. "COST −0.09R/trade" | arithmetic |
 | Cost-to-move | CMR = c / EM_H | **Context**: how expensive this timeframe/session is. Used instead of CRR when there is no structural stop | T1-T1c; does **not** rank trades within a chart (ρ ≈ 0 in 22 of 25 cells) |
 | Net R:R | RR_net = (D − c)/(S + c) | **Display only** | T2; never evidence (B3.2) |
-| Net breakeven win rate | BE_net = (S + c)/(D + S) = (1 + CRR)/(1 + RR) | Display beside R:R | arithmetic |
+| Net breakeven win rate | BE_net = (S + c)/(D + S) = (1 + CRR)/(1 + D/S) = 1/(1 + RR_net) | Display beside R:R | arithmetic (**[R10 2026-12-04]** the RR here is the gross D/S, not RR_net; wording clarified) |
 | ~~TQ~~ | ~~(min(D, EM) − c)/(S + c)~~ | **Withdrawn**: ranks outcomes backwards (H3a reversed in 14 of 25 cells) | B3 |
 
 **[R10 qualifier]**
@@ -932,6 +936,12 @@ Pine inputs (sketch: `apex/validation/python/experiments/E12_tradeability/m22_tr
 - It runs in PineTS 0.13.1 on NQ 5m and passes the prefix and live repaint tests.
 - Its structural stops equal E12's `sl_p3` on all 15,518 comparable bars.
 - It is still not a TradingView compile.
+- **[R10 fixes 2026-12-04]** (R10.4) Four defects reproduced in PineTS and fixed:
+  - the thin-window multiplier applied to every symbol (BTC cost 13.75 bp instead of 12.5 bp at 16:00-18:00 ET), and the 17:00 ET halt flag to every futures symbol (712 of 1,500 bars on a EUREX test symbol). Both now apply to CME Globex prefixes only (C4 rule 7);
+  - in Manual mode a non-futures symbol divided the per-side commission in account currency by its tick value (EURUSD cost 5.76 price units, about 500% of price). Non-futures symbols now use the % fee;
+  - futures presets applied by `syminfo.root` alone, so a stock with root CL or ES (e.g. NYSE:CL) got CL futures costs (7.8-9.9% of price). Presets now need `syminfo.type == "futures"`;
+  - "event risk unknown" ignored a list whose events are all in the past (C4 rule 6).
+  - Also: a tier F (FOMC) with its own 120-minute MARGINAL tail, so FOMC and NFP can share one list (C5), and the CMR is labelled "EM prior" (C4 rule 5). The sketch's EM is the 1.4 prior only, not the per-hour median of C1.
 - cost source "Auto preset | Manual";
 - scenario "LOW | BASE | STRESS";
 - spread RT (ticks), slippage per side (ticks), commission and fees per side (account currency), fee per side (%) for percent-fee symbols;
@@ -953,7 +963,7 @@ with m = 1.5 in thin windows (CME 16:00-18:00 ET) and 1.0 otherwise.
 | RTY | 0.10 / $5.00 | $2.88 | 1.25 | 0.5 | 1.15 / **3.40** / 6.65 | $17.01 | same |
 | GC | 0.10 / $10.00 | $3.15 | 1.5 | 0.5 | 0.63 / **3.13** / 6.63 | $31.30 | fee [search-summary: $6.20 RT on one Tradovate table; A3 $6.30] |
 | CL | 0.01 / $10.00 | $3.00 | 1.0 | 0.5 | 0.60 / **2.60** / 5.60 | $26.00 | fee [search-summary: $6.00 RT] |
-| BTC / crypto (percent fee) | % of price | 5 bp taker | 0.5 bp | 1 bp | 10 / **12.5** / 17 bp | – | fee level [unverified, general knowledge] |
+| BTC / crypto (percent fee) | % of price | 5 bp taker | 0.5 bp | 1 bp | 10 / **12.5** / 17 bp | – | fee level [unverified, general knowledge]. **[R10 2026-12-04]** 5 bp fits perpetual-futures base tiers; spot base tiers are higher (about 10 bp per side at the largest venue, general knowledge, unverified), so on spot the preset understates cost. The MBT 1m-15m rows use this model on CME Micro Bitcoin prices, whose per-contract fees differ (not checked) |
 | Any other symbol | `syminfo` | Manual only | Manual | Manual | – | – | **INCOMPLETE** until the user enters costs |
 
 - Every preset is labelled **ESTIMATED** until the user switches to Manual.
@@ -1055,6 +1065,7 @@ The weekend default adds ≈ 0.22R of expected extra loss, more than double the 
 **Commissions and fees** (all-in per side = commission + exchange + NFA + clearing). Search-summary grade: the pages could not be opened from this session, because `intercom.help` is outside the session's network allowlist and the scraping service had no credits on 2026-11-29.
 - Tradeify help center: ES, NQ, YM and RTY $5.76 round trip all-in (= $2.88 per side); MES and MNQ $1.82 (= $0.91 per side). [Tradeify trading commission fees](https://intercom.help/tradeify/en/articles/10468315-trading-commission-fees); copy at [help.tradeify.co](https://help.tradeify.co/en/articles/10468315-trading-commission-fees) and [tradeify-test](https://intercom.help/tradeify-test/en/articles/11809351-trading-commission-fees).
 - **[R10 upgrade to verified-web, 2026-12-03]** R10 opened the Tradeify page through the Firecrawl scraper (cached 2026-12-02; page dated 2026-10-17). It lists round trip all-in: ES, NQ, YM and RTY $5.76; MES and MNQ $1.82; GC $6.20; CL $5.98; MGC and MCL $2.12. A3's GC $6.30 and CL $6.00 differ by at most $0.10 (≤ 0.01 tick), which is immaterial.
+  - **[R10 2026-12-04]** Not re-verified in the second pass: the scraper had no credits and the help-center hosts are outside this session's network allowlist. The figures rest on the 2026-12-03 scrape.
 - Another firm's Tradovate-account table: GC $6.20 and CL $6.00 round trip. [Top One Futures commissions on Tradovate accounts](https://intercom.help/top-one-futures/en/articles/12829687-top-one-futures-commissions-and-fees-on-tradovate-accounts). A3 uses GC $6.30, CL $6.00.
 - Range context: ES 2026 round trip $2.80 (exchange + NFA only) to $5.76 all-in, from study trade_mgmt §1.18 / P16, citing [NexusFi futures trading costs](https://nexusfi.com/a/risk-management/futures-trading-costs), the Topstep and Top One pages, and the [CME fee schedule (2026-09-14)](https://www.cmegroup.com/company/files/cme-fee-schedule-2026-09-14.pdf).
 - Tradovate breakdown context (third-party review, November 2026): exchange + NFA about $1.39 per side for ES/NQ and $0.36 for MES/MNQ, plus clearing $0.19 ([QuantVPS Tradovate review](https://www.quantvps.com/blog/tradovate-review); [Tradovate all-in rates PDF, 2025](https://www.tradovate.com/TradovateAllInRates050925.pdf); [Tradovate community fee explainer](https://community.tradovate.com/t/understanding-futures-regulatory-fees-exchange-fees-and-tradovates-commission-plans/2100)). The A3 E-mini figure ($2.88 per side) sits at the top of the published all-in range, so it is conservative for most retail accounts.

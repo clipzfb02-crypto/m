@@ -277,6 +277,8 @@ D6 logistic BSS vs climatology / ECE:
 - **Spec 28.2 rule baselines** (trend D2, momentum D3, mean reversion D4, structure bias D5): BSS lies in
   [−0.018, +0.004] in every cell.
 - **Pre-registered tests:** 0 of 160 show skill under either p-value version. AUC is 0.49-0.53 at every H.
+  [R10: that range holds for D6; over all five directional models it is 0.47-0.53, with the minimum at 0.468 (D3
+  momentum, 15m, H = 40).]
 - **Base rates:** the up-rate rises with H, from 0.506-0.533 at H = 5 to 0.529-0.572 at H = 120. This is the drift of
   the 2022-2025 sample; climatology already carries it.
 - **Model selection:** the PBO of choosing the best directional model at H = 60 is 0.58 (1m), 0.61 (5m), 0.65 (15m)
@@ -300,16 +302,32 @@ L2 per-H isotonic distance surface, BSS vs climatology / ECE:
 - **Significance:** 96 of 96 model × H × family tests are present and meaningful under the SE-based Holm of C1. The
   95% CI of L2 at H = 60 is [0.148, 0.168] (1m), [0.136, 0.165] (5m), [0.118, 0.178] (15m) and [0.103, 0.153] (1h).
 - **L2 calibration:** calibrated (ECE ≤ 0.05, |CITL| ≤ 0.03, slope 0.8-1.2) at all 8 H in all 4 families.
+  [R10: this is the pre-registered pooled criterion. Per dataset (`out/r10/prob_per_dataset.txt`, slope not
+  checked), L2 is outside the ECE/CITL bounds in 29 of 136 dataset × H cells, and F3 in 24 of 136. The failures are
+  concentrated in ES/YM/RTY/CL 1h (ES_1h L2 CITL +0.046 to +0.071 at H ≥ 40; CL_1h F3 CITL +0.07 to +0.13 at H ≥ 60)
+  and in CME 5m (ES/YM at long H; RTY_5m L2 at H = 10-60, CITL up to +0.057). BTC_1h L2 has CITL −0.036/−0.034 at
+  H = 20/40. All five 1m datasets pass everywhere. The NQL datasets pass everywhere except NQL_15m F3 at H = 120.
+  The pooled 1h result is carried by BTC, and the pooled 5m/15m results by NQL.]
 - **L3 compact logistic** (ln a, (ln a)², lvr): also calibrated everywhere, and its BSS is ≥ L2 in every cell. The
   margin is +0.001-0.003 on 1m and +0.002-0.016 on 1h. It grows with H on 5m (+0.034 at H = 120) and reaches +0.08 on
   15m (0.227 vs 0.147 at H = 60).
 - **L1 horizon-scaled Brownian formula** (σ̂₁ fitted once, scaled by √H):
-  - BSS is 0.02-0.03 below L2 at short H;
+  - BSS is 0.02-0.03 below L2 at short H [R10: 0.017-0.030 below at H = 5, and 0.006-0.030 over H ≤ 20];
   - it over-predicts by +4 to +6 pp (CITL) at H ≤ 20 and is calibrated only at long H on 1m/5m/15m (never on 1h);
   - the theory transfer across H is roughly right in ranking but not in level.
 - **Ranking power** falls with H: L2 AUC drops from 0.78-0.83 at H = 5 to 0.69-0.73 at H = 120. Far pools become
   reachable, so distance separates less.
 - **WF-dev vs TEST** L2 BSS at H = 60: 0.150/0.159 (1m), 0.132/0.150 (5m), 0.131/0.147 (15m), 0.155/0.128 (1h).
+- **[R10, added; descriptive, not pre-registered] The touch skill is distance geometry, not pool identity.** Every
+  E17 touch and first-passage model (L1-L3, F1-F3) uses only a, b, H and lvr. R10 tested whether the *selected pool*
+  is touched more often (magnet) or less often (barrier) than an arbitrary price level at the same ATR distance. The
+  benchmark GEN_bias is the training survival function of side- and bias-matched maximum excursions.
+  - On TEST, BSS(L2) − BSS(GEN_bias) is −0.007 to +0.001 in all 32 family × H cells. It is significantly negative
+    (the generic level is better) at H ≤ 10 in every family, for example 1h at H = 5: −0.0069 [−0.0093, −0.0041].
+  - |CITL(GEN_bias)| ≤ 0.027 everywhere. WF-dev gives the same picture.
+  - Under the rule stated before the run, the pool adds nothing measurable in any family. The probability is that of
+    *a level at this distance*.
+  - Details are in "Red-team verification (R10)", section R10.4.
 
 #### T3 First passage (target before invalidation, within H): calibrated only when fitted per horizon
 
@@ -335,7 +353,8 @@ BSS vs climatology / ECE:
 - **F1 martingale ratio b/(a+b):**
   - it is the infinite-horizon answer, so at short H it is badly wrong: it over-predicts by 35 pp at H = 5;
   - its skill becomes positive only from H ≈ 20, and it approaches calibration at H ≥ 80-120 (1m, 5m).
-- **F2 zero-drift analytic two-barrier formula** (σ̂₁ only): it ranks as well as F3 (BSS within 0.03) but
+- **F2 zero-drift analytic two-barrier formula** (σ̂₁ only): it ranks as well as F3 (BSS within 0.03 [R10: within
+  0.034; the largest gap is 1h at H = 5]) but
   over-predicts by +4 to +6 pp at short H.
 - **Ranking power:** AUC of F3 falls from 0.79-0.83 (H = 5) to 0.73-0.76 (H = 120).
 
@@ -358,6 +377,8 @@ Pinball skill vs per-H unconditional quantiles G0 / [q10, q90] coverage:
 - **5m:** G3 shows 0.032 [0.021, 0.043] at H = 120, but it fails the per-dataset criterion.
 - **1m:** no meaningful skill at any H.
 - **G1 Brownian transfer:** worse than G0 everywhere (−0.4% to −3.7%) and under-covers at long H (5m H = 120: 0.694).
+  [R10: worse in 29 of 32 cells, not everywhere. On 15m at H = 80/100/120 it is +0.002/+0.010/+0.004, with CIs
+  spanning 0.]
 - **Prior falsified.** The prior expected magnitude skill to be largest at short H. It is largest at H = 40-80.
   Mechanism: at short H, ATR14_t already sets the scale, and the DEV band widths of the three vol terciles are nearly
   equal at H = 5 (NQL_5m: [−1.77, +1.77] / [−1.74, +1.78] / [−1.76, +1.73] ATR). Over longer horizons volatility mean-reverts. In ATR14_t units, a
@@ -371,7 +392,7 @@ PMAE ratio vs P0 (zero-drift RW, the E1 winner; < 1 = better). RW PMAE in ATR14 
 | family | method | H=5 | H=20 | H=60 | H=120 |
 |---|---|---|---|---|---|
 | 1m | RW PMAE | [0.90] | [1.71] | [3.03] | [4.45] |
-| 1m | P1 rolling OLS raw | 1.028 | 1.088 | 1.214 | 1.361 |
+| 1m | P1 rolling OLS raw | 1.028 | 1.087 | 1.214 | 1.361 |
 | 1m | P3 Kalman LLT raw | 1.0025 | 1.0007 | 1.0004 | 1.0004 |
 | 1m | P4 Kalman shrunk | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
 | 1m | P5 / P6 regime drift raw / shrunk | 1.0004 / 1.0004 | 1.0002 / 1.0002 | 1.0011 / 1.0006 | 1.0028 / 1.0014 |
@@ -384,7 +405,7 @@ PMAE ratio vs P0 (zero-drift RW, the E1 winner; < 1 = better). RW PMAE in ATR14 
 | 15m | P3 / P4 | 1.0018 / 1.0004 | 0.9997 / 1.0009 | 0.9987 / 1.0026 | 0.9975 / 1.0046 |
 | 15m | P5 / P6 | 0.9992 / 0.9992 | 0.9985 / 0.9985 | 1.0046 / 1.0031 | 0.9996 / 0.9982 |
 | 1h | RW PMAE | [0.88] | [1.77] | [3.23] | [4.79] |
-| 1h | P1 | 1.032 | 1.098 | 1.199 | 1.309 |
+| 1h | P1 | 1.032 | 1.098 | 1.198 | 1.309 |
 | 1h | P3 / P4 | 1.0070 / 1.0000 | 1.0197 / 1.0037 | 1.0403 / 1.0060 | 1.0647 / 1.0083 |
 | 1h | P5 / P6 | 1.0009 / 1.0008 | 1.0038 / 1.0035 | 1.0048 / 1.0038 | 1.0082 / 1.0033 |
 
@@ -395,11 +416,25 @@ PMAE ratio vs P0 (zero-drift RW, the E1 winner; < 1 = better). RW PMAE in ATR14 
   0.11 (1h). A low PBO here only means that the near-RW variants (P4/P2) keep their rank. They are ≈ RW.
 - **Q4 answer, Kalman local linear trend.** Per dataset, the Gaussian MLE gives:
   - r ≈ 0.21-0.34·ATR (observation noise) and q_μ ≈ 0.59-0.72·ATR (level noise);
-  - **q_β ≈ 1e-9 to 3e-3·ATR (slope noise): the slope state is effectively frozen.**
+  - **q_β ≈ 1e-9 to 3e-3·ATR (slope noise): the slope state is effectively frozen.** [R10: except on BTC_1h, below.]
 
   The likelihood prefers a local-level model: there is no time-varying trend for the filter to track. P3's deviation
   from RW comes from the level offset μ_{t|t} − C_t (a pull back towards the filtered level). That deviation is
   −0.25% to +6.5% across families: worst on 1h, ≈ 0 elsewhere.
+
+  [R10 correction (`r10/r10_kalman.py` → `out/r10/kalman.txt`; profile likelihood on the TEST-fit training span for
+  12 datasets).
+  - **The q_β ≈ 0 MLE is real on CME/NQL, not an optimiser artefact.** With (r, q_μ) re-maximised, fixing
+    q_β = 1e-2 lowers the log-likelihood by 14 to 2,168 across the 10 CME/NQL datasets (NQL_1h −24.4, NQL_1m −2,168).
+  - **BTC_1h is the exception.** Its MLE is interior (q_β = 2.6e-3), and q_β = 1e-4 is rejected (ΔLL −26.1). Its
+    filtered slope moves: the sd of β_{t|t}/ATR on TEST is 0.034, against 0.001-0.009 elsewhere. CL_1h is also
+    interior (1.2e-3), but its likelihood is flat (−0.7 at 1e-4).
+  - **The mechanism sentence above is wrong.** The deviation comes from the *slope* term k·β_{t|t}, the training
+    drift extrapolated over k bars, not from the level offset.
+    - Level-only P3 has a TEST PMAE ratio of 0.9997-1.0014 in all 12 datasets checked.
+    - Slope-only matches the full P3 ratio to within 0.0003: at H = 120, 0.984 (NQL_1h), 1.044 (YM_1h) and 1.088
+      (BTC_1h). The recomputed full P3 ratio matches the stored value to 4 decimals.
+    - The 1h family's +6.5% at H = 120 is mostly BTC's moving slope, with YM's frozen drift adding to it.]
 - **Shrink coefficients** γ_k (`out/verify3.txt`): fitted on DEV, they are small and change sign across instruments of
   the same family. Examples:
   - P2 OLS at k = 60: +0.023 (NQL_1m), −0.18 (ES_5m), −0.29 (CL_1h), +0.12 (BTC_1h);
@@ -431,6 +466,16 @@ min-max over vol terciles in brackets:
   for both terminal and path-mean coverage. On 15m (NQL only) terminal coverage passes only at H ≤ 20 (path-mean
   coverage passes at all H). At H ≥ 40 the TEST low-vol tercile over-covers (0.89-0.90), and the high-vol tercile
   under-covers at H = 40-80 (0.73-0.77). WF-dev in those cells: low 0.78-0.81, high 0.75-0.77.
+  [R10: the pass is the pre-registered pooled criterion. Per dataset (`out/r10/u3_per_dataset.txt`), U3 terminal
+  coverage fails the same ±5/±8 pp rule in 49 of 136 dataset × H cells on TEST.
+  - **All four CME 5m sets** fail at H ≥ 40-60, with 0.69-0.75 at H = 120 and tercile minima down to 0.57.
+  - **NQL_15m** fails at H ≥ 40.
+  - **CME 1h:** YM_1h fails at every H (0.70-0.76), ES_1h at H = 10-80 (0.69 at H = 40) and RTY_1h at 4 of 8 H.
+  - **CL_1h** fails at H ≥ 40, with terciles of 0.33-1.00 (small n).
+  - **NQL_1h** over-covers (0.85-0.86 at H = 20-60).
+  - All five 1m datasets pass at every H. The pooled 5m pass is carried by NQL_5m, and the 1h pass by BTC_1h.
+  - The CME 1m/5m TEST windows are about one month, so part of this is noise. However, the long-H under-coverage
+    appears in all four CME 5m datasets.]
 - **U0** fails at long H on 5m, 15m and 1h because it ignores the vol state.
 - **U4 Gaussian band** over-covers at short H (0.85-0.86 at H = 5, from fat tails) and under-covers at long H on 5m.
 - **A pointwise 80% band is not an 80% path envelope.** The share of realised paths entirely inside the U3 band falls
@@ -455,7 +500,10 @@ Mean R per trade (all valid TEST scenario origins, overlapping), gross / **net**
   H = 60 net R is −0.004 for NQL_5m and +0.033 for NQ_5m (n = 78), and negative for ES, YM and RTY
   (`out/trade_desc.md`).
 - **1h vs matched random:** the scenario trade is worse than random entries with the same geometry at several H. The
-  structural target/stop placement subtracts value.
+  structural target/stop placement subtracts value. [R10: this attribution is wrong. The matched random entries copy
+  a and b in ATR units and keep the direction, so the edge cannot isolate target/stop placement. It measures the
+  *timing* of scenario origins. The negative 1h edge, with CIs excluding 0 at H = 5, 20 and 120 (upper limit 0.000
+  at H = 60), says that scenario origins are worse entry times than random origins with the same geometry.]
 - **Mirror scenario** (opposite direction, swapped levels), net R at H = 60: −0.148 (1m), −0.115 (5m), −0.018 (15m),
   −0.061 (1h). Matched random: −0.109, −0.042, −0.030, −0.082.
 - **Spec 28.3 descriptive metrics** (non-overlapping TEST trades, `out/trade_desc.md`), e.g. at H = 60 net:
@@ -472,7 +520,7 @@ Mean R per trade (all valid TEST scenario origins, overlapping), gross / **net**
   bars are not stored). They are descriptive only, and E2/E12/E16 cover them for the signal studies.
 - **A first-passage probability is not a trade-win probability (spec §16.2).** Using F3 as P(net R > 0) gives BSS vs
   the climatology of net > 0 of:
-  - −0.30 to −0.39 at H = 5 (ECE 0.26-0.31), where 66% of trades end at the time exit;
+  - −0.30 to −0.39 at H = 5 (ECE 0.26-0.31 [R10: 0.25-0.30]), where 66% of trades end at the time exit;
   - +0.12 to +0.18 only at H ≥ 60.
 
   The first-passage success rate at H = 60 is 0.49-0.52; P(net > 0) is 0.53-0.56.
@@ -490,7 +538,7 @@ Mean R per trade (all valid TEST scenario origins, overlapping), gross / **net**
 | 5m | F3 | 0.316 | 0.016 | −0.316 | −0.255 | +0.191 | yes |
 | 5m | D6 | 0.029 | 0.021 | −0.029 | −0.004 | −0.010 | no |
 | 15m | L2 | 0.437 | 0.014 | −0.437 | −0.718 | +0.147 | yes |
-| 15m | F3 | 0.290 | 0.011 | −0.290 | −0.180 | +0.205 | yes |
+| 15m | F3 | 0.290 | 0.011 | −0.290 | −0.179 | +0.205 | yes |
 | 15m | D6 | 0.022 | 0.008 | −0.022 | −0.001 | −0.004 | no |
 | 1h | L2 | 0.448 | 0.025 | −0.448 | −0.762 | +0.128 | yes |
 | 1h | F3 | 0.311 | 0.017 | −0.311 | −0.260 | +0.166 | yes |
@@ -530,7 +578,7 @@ H = 60 (j = 15 bars):
 
 | family | rule | fire rate | raw reach fired / not | O1 excess-over-geometry diff [95% CI] | origin-band coverage fired / not | re-anchored band coverage fired / not |
 |---|---|---|---|---|---|---|
-| 1m | I1 structural break | 0.46 | 0.336 / 0.464 | +0.007 [−0.008, 0.021] | 0.771 / 0.886 | 0.805 / 0.808 |
+| 1m | I1 structural break | 0.46 | 0.336 / 0.464 | +0.006 [−0.008, 0.021] | 0.771 / 0.886 | 0.805 / 0.808 |
 | 1m | I2 opposing sweep + displacement | 0.17 | 0.304 / 0.426 | −0.009 [−0.027, 0.011] | 0.690 / 0.862 | 0.801 / 0.808 |
 | 1m | I3 vol shock (TR ≥ 3·ATR) | 0.08 | 0.335 / 0.412 | −0.029 [−0.062, 0.003] | 0.633 / 0.851 | 0.810 / 0.806 |
 | 1m | I4 regime change | 0.16 | 0.399 / 0.407 | +0.004 [−0.013, 0.020] | 0.797 / 0.840 | 0.802 / 0.808 |
@@ -538,18 +586,22 @@ H = 60 (j = 15 bars):
 | 5m | I2 | 0.17 | 0.326 / 0.442 | −0.011 [−0.055, 0.034] | 0.677 / 0.859 | 0.783 / 0.807 |
 | 5m | I3 | 0.11 | 0.371 / 0.428 | −0.008 [−0.063, 0.044] | 0.602 / 0.855 | 0.774 / 0.806 |
 | 5m | I4 | 0.22 | 0.396 / 0.429 | −0.029 [−0.058, 0.002] | 0.805 / 0.834 | 0.832 / 0.794 |
-| 15m | I1 | 0.48 | 0.374 / 0.432 | +0.039 [−0.013, 0.089] | 0.799 / 0.898 | 0.809 / 0.846 |
+| 15m | I1 | 0.48 | 0.374 / 0.432 | +0.039 [−0.012, 0.088] | 0.799 / 0.898 | 0.809 / 0.846 |
 | 15m | I2 | 0.18 | 0.359 / 0.414 | −0.003 [−0.069, 0.063] | 0.721 / 0.879 | 0.777 / 0.839 |
 | 15m | I3 | 0.15 | 0.344 / 0.415 | −0.043 [−0.109, 0.018] | 0.649 / 0.887 | 0.736 / 0.845 |
-| 15m | I4 | 0.35 | 0.384 / 0.415 | −0.014 [−0.064, 0.037] | 0.845 / 0.854 | 0.860 / 0.811 |
+| 15m | I4 | 0.35 | 0.384 / 0.415 | −0.014 [−0.064, 0.036] | 0.845 / 0.854 | 0.860 / 0.811 |
 | 1h | I1 | 0.45 | 0.347 / 0.442 | +0.021 [−0.021, 0.062] | 0.742 / 0.855 | 0.771 / 0.771 |
-| 1h | I2 | 0.23 | 0.301 / 0.428 | −0.007 [−0.059, 0.040] | 0.677 / 0.841 | 0.783 / 0.768 |
+| 1h | I2 | 0.22 | 0.301 / 0.428 | −0.007 [−0.059, 0.040] | 0.677 / 0.841 | 0.783 / 0.768 |
 | 1h | I3 | 0.22 | 0.327 / 0.420 | −0.039 [−0.086, 0.002] | 0.670 / 0.842 | 0.774 / 0.771 |
 | 1h | I4 | 0.34 | 0.388 / 0.405 | −0.002 [−0.042, 0.040] | 0.784 / 0.814 | 0.776 / 0.769 |
 
 **Raw outcomes.** Invalidated scenarios do reach their target less often (−5 to −15 pp for I1/I2/I3). The drop is
 fully explained by the new geometry at the landmark: the target is farther away in current-ATR units, and the
-geometry-only surface p̂(d_L, R) already predicts it.
+geometry-only surface p̂(d_L, R) already predicts it. [R10: "fully" is too strong. The tests find no excess beyond
+geometry; they do not show it to be zero. I3 (vol shock) has a negative O1 at H = 120 on TEST in 1m, 5m and 15m
+with unadjusted CIs that exclude 0: −0.023 [−0.039, −0.004], −0.079 [−0.135, −0.016] and −0.091 [−0.160,
+−0.014]. WF-dev shows the same sign in those cells. None survives Holm, and the sign is positive at H = 20 on 5m in
+both splits.]
 
 **Pre-registered tests.**
 - **O1 excess reach:** 1 of 48 tests significant (SE-based Holm < 0.05): 15m, H = 120, I2, −0.127 [−0.205, −0.055].
@@ -589,7 +641,7 @@ The usable sets below are frozen on WF-dev by the A7 rules and re-checked on TES
 | Scalping (1m: NQL, ES, NQ, YM, RTY) | 60, 80, 100, 120 | 60 | same: H ≥ 60 pass; H ≤ 40 fail (c) | Cost. At H = 5 a round trip is 23-31% of the median 5-bar move on NQL/ES/YM/RTY 1m (NQ 10%); at H = 40 it is 7.6-10.7%. |
 | Day (5m: NQL, ES, NQ, YM, RTY) | 10, 20, 40, 60, 80, 100, 120 | 10 | same: H ≥ 10 pass | H = 5 cost (ES 13.7%, RTY 13.1%, YM 10.5%) |
 | Day (15m: NQL only) | 5-120 (all 8) | 5 | **only 5, 10, 20 pass**; H ≥ 40 fail (a) (low-vol tercile over-covers by 9-10 pp) | none on DEV; single dataset, weaker evidence |
-| Swing (1h: NQL, ES, YM, RTY, CL, BTC) | 10, 20, 40, 80, 100, 120 | 20 | 10-120 all pass (H = 60 passes on TEST) | H = 5 cost (BTC 15%; CL 9.6% just passes). H = 60 excluded on DEV by L2 CITL −0.0303 vs bound ±0.03, a knife-edge |
+| Swing (1h: NQL, ES, YM, RTY, CL, BTC) | 10, 20, 40, 80, 100, 120 | 20 | 10-120 all pass (H = 60 passes on TEST) [R10 correction: **20-120 pass**. H = 10 fails (c) on TEST, where the BTC_1h cost burden is 0.154 (0.098 on WF-dev); at H = 5 BTC is 0.231] | H = 5 cost (BTC 15%; CL 9.6% just passes). H = 60 excluded on DEV by L2 CITL −0.0303 vs bound ±0.03, a knife-edge |
 
 The A7 default rule (highest WF-dev L2 BSS) mechanically picks the shortest usable H, because BSS vs climatology falls
 with H as the base rate rises. **The default is therefore a convention, not a quality ranking across horizons.** Any
@@ -627,6 +679,9 @@ by origin vol tercile low / mid / high; width ≈ a·H^α):
 2. **Do not withdraw the displayed scenario on I1 (structure break), I2 (opposing sweep with displacement), I3 (vol
    shock) or I4 (regime change).** On TEST none carries information beyond the current geometry. Recompute the touch
    and first-passage probabilities each bar from the current distance and ATR; that already absorbs the lower reach.
+   [R10: more precisely, none passes the pre-registered test. That is absence of evidence. I3 leans negative: at H = 60
+   it is negative in all four families on TEST (n.s.). At H = 120 the unadjusted CIs exclude 0 in three families (B3).
+   On WF-dev, 10 of 48 O1 tests were significant under the SE-based Holm, against 1 of 48 on TEST.]
 3. **Re-anchor the cone.** After I1, I2 or I3, the cone drawn from the scenario origin is wrong (−10 to −25 pp
    coverage). Draw it from the current bar each bar (rolling), never as a frozen fan from the scenario origin.
 4. **After a vol shock, widen the cone** for at least the next H/4 bars (e.g. use the high-vol tercile's quantiles or a
@@ -704,12 +759,25 @@ and its bootstrap resamples one instrument's days.
    bands separately for each H the user can select. Never reuse a 5-bar surface or band at another H, or rescale it by
    √H (B2: −42 to −45 pp touch bias, 28-30% band coverage). A user-facing "horizon" input must switch to that
    horizon's own fitted tables.
+   [R10: the −42 to −45 pp and 28-30% figures are for the *unrescaled* transfer and do not measure √H rescaling.
+   √H-rescaled bands cover 0.71-0.78. That is not flagged by the pre-registered ±10 pp rule, although the tercile
+   criterion fails on 5m/15m/1h. The √H-scaled Brownian touch formula L1 over-predicts by 4-6 pp at H ≤ 20 and is
+   roughly calibrated at long H on 1m/5m/15m. Fitting per H remains the better rule, but B2 does not show that √H
+   rescaling is catastrophic.]
 2. **Target-specific labels.** The liquidity-touch and first-passage probabilities are the only forecast numbers with
    out-of-sample skill and calibration at every horizon. Label them as such ("touch within H", "target before stop
    within H"). They must never be shown as "win probability" or "direction probability": the trade outcome is negative
    net, and F3 as a win probability has BSS −0.30 to −0.39 at H = 5.
+   [R10, three qualifications:
+   - They are the only *probability* forecasts with skill. The magnitude quantiles G2/G3 also have present and
+     meaningful skill, in 16 cells (1h and 15m, H ≥ 40).
+   - The touch/first-passage skill is distance geometry (B1 T2, GENERIC benchmark). Any level at the same ATR
+     distance gets the same probability, so the label must not suggest that the pool itself is special.
+   - Calibration holds pooled. Per instrument it fails in 29/136 (L2) and 24/136 (F3) cells, mostly CME/CL 1h, so
+     per-instrument tables are needed.]
 3. **Direction:** show no directional probability at any horizon. The bias colour stays descriptive.
-4. **Path:** keep E1's zero-drift scenario cone. The Kalman local trend (slope variance → 0 under MLE), rolling
+4. **Path:** keep E1's zero-drift scenario cone. The Kalman local trend (slope variance → 0 under MLE [R10: on
+   CME/NQL; interior on BTC_1h and CL_1h, where the extrapolated slope makes P3 worse]), rolling
    regression (3-42% worse) and regime-conditioned drift all fail to improve it at any H. The DOL target remains a
    separately labelled scenario endpoint, not a drawn route.
 5. **Cone:**
@@ -736,6 +804,9 @@ and its bootstrap resamples one instrument's days.
    | Swing | 1h | 10-120 bars | 20 (60 acceptable) |
 
    Below these ranges, round-trip costs exceed 10% of the typical move.
+   [R10, Swing row: TEST supports 20-120 only, because H = 10 fails the cost rule on BTC_1h in TEST (B4). Making
+   H = 60 "acceptable" overrides the frozen WF-dev exclusion after TEST was read, so it is a post-TEST judgement.
+   The frozen WF-dev usable set is {10, 20, 40, 80, 100, 120}.]
 
 ### Caveats
 
@@ -749,3 +820,259 @@ and its bootstrap resamples one instrument's days.
   (E3: neutral) were not re-tested here.
 - No separate "previous-high/low target model" (spec 28.2) was fitted. The prior-session extreme is part of the pool
   set, and E3 found prior-day labels neutral.
+- [R10] Pooled calibration hides per-instrument failures: U3 fails in 49/136, L2 in 29/136 and F3 in 24/136
+  dataset × H cells. The touch skill is generic distance geometry. The NQL dataset of every family is built from
+  the same NQ 1-minute history (registry source `Dataset_NQ_1min`), and NQL dominates the 1m/5m/15m pools. The four
+  families are therefore not independent replications. See "Red-team verification (R10)".
+
+---
+
+## Red-team verification (R10)
+
+Written 2026-12-04 (R10 red-team pass; a first partial pass ran on 2026-12-03).
+- **Code:** `apex/validation/python/experiments/E17_horizons_targets/r10/`, made up of `r10_rerun.py`,
+  `r10_lookahead.py`, `r10_claims.py`, `r10_indep.py`, `r10_eval_repro.py`, `r10_kalman.py`, `r10_generic.py` and
+  `r10_tablecheck.py`.
+- **Outputs:** `out/r10/` (git-ignored).
+- **What R10 left untouched:** no E17 production file (`e17*.py`) and no file in `out/` outside `out/r10/` was
+  changed. Part A (still identical to `out/prereg_frozen.md`, SHA-256 `0daeb889…2b759`) and Part C are unchanged.
+- **Edits:** corrections inside Parts B and D are marked "[R10 …]".
+
+**Verdict: confirmed with corrections.**
+- **What stands:**
+  - every headline number reproduces exactly, and no leakage was found;
+  - the null results stand: no directional skill, the random walk is not beaten, the trade outcome is net-negative,
+    and no invalidation rule passes the withdraw test;
+  - the per-horizon transfer danger stands.
+- **What was corrected:** the interpretation.
+  - The touch and first-passage skill is distance geometry, not a pool property.
+  - The Kalman mechanism was misattributed.
+  - Pooled calibration hides per-instrument failures.
+  - On TEST the 1h usable set is 20-120, not 10-120.
+  - Several Part D statements overreach.
+  - 13 smaller numeric slips were fixed: 8 table cells and 5 text ranges.
+
+### R10.1 What was reproduced
+
+| # | check | scope | result |
+|---|---|---|---|
+| 1 | Pre-registration and DEV freeze | report vs `out/prereg_frozen.md`; `dev_choices.json` | The frozen file appears verbatim at offset 0 of this report. Both SHA-256 values match their stamp files. A fresh `dev_choices.json` from the unchanged code (check 3) has the frozen hash `4c2c8ed9…bcd3d`. |
+| 2 | Bit-identical rerun of `e17run.py` (`r10_rerun.py`, written to `out/r10/rerun/`) | all 17 datasets × 66 stored arrays | ⟨RERUN⟩ |
+| 3 | End-to-end evaluation rerun (`r10_eval_repro.py`): unchanged `e17eval.py` and `e17summ.py` in a sandbox, fixed bootstrap seeds | WF-dev and TEST, 4 families | ⟨EVALREPRO⟩ |
+| 4 | Independent reimplementation from raw bars (`r10_indep.py`): own list-scan pivots and pools, own PAV isotonic, sklearn logistic, own U3/P1/trade code | NQL_1h, ES_5m, RTY_1m, CL_1h, NQL_15m, BTC_1h; TEST; H = 5/20/60/120 | Identical: TEST origins, side s, a, b, tercile, lvr, touch times, every label. L2 and F3 predictions: max diff 0. D6: ≤ 1.3e-13. U3 coverage, P1 ratio, trade n and net R: equal to 4 decimals. In all 6, the last training label bar precedes the first TEST origin, so the 121-bar purge holds. |
+| 5 | Lookahead perturbation (`r10_lookahead.py`): every bar after a cut N replaced by a random walk | NQL_1h and ES_5m; cuts inside TEST and inside wf3 | At t ≤ N, nothing changes: no prediction, feature, label with t + 120 ≤ N, or Kalman parameter. Only lm*_phat differs, the landmark outcome term, which by design uses bars after t + j. **Positive control** (purge = 0): the perturbation then reaches pre-cut predictions (ES_5m pliq changes in 6 of 6 rows; NQL_1h pdir, qmag and u3term change), so the test has power. |
+| 6 | Report tables vs JSON (`r10_tablecheck.py`) | 922 cells in B0-B4, at printed precision | 8 rounding slips of ≤ 0.001 in 7 places, corrected (R10.6). A rerun on the corrected report gives 0 mismatches in 922. |
+| 7 | Text claims vs JSON (`r10_claims.py`, plus inline checks) | about 120 numeric statements | 5 wrong numeric ranges, 1 wrong factual claim (the Swing TEST set) and 6 interpretive overclaims, corrected (R10.6) |
+| 8 | Timeline (file mtimes and logs) | C1, C2 | C1 was written one minute after the first, buggy TEST evaluation, as disclosed. `e17eval.py` was not modified after the final TEST evaluation. Run 1 (`out/run1_bug_sessid/`) and run 2 differ by small amounts, and no conclusion changes, consistent with C2. |
+
+### R10.2 Leakage and overfitting audit
+
+- **Future pivots.** A length-5 pivot becomes a pool only at p + 5. The independent list-scan engine (check 4)
+  reproduces s, a and b exactly, and the perturbation test (check 5) shows that no pre-cut pool depends on later bars.
+- **Incomplete higher-timeframe bars.** E17 has no cross-timeframe features. The 5m/15m/1h bars are resampled with
+  label = left and closed = left, and every feature at origin t uses bars ≤ t. At most one partial final bar per
+  dataset is possible, which is negligible.
+- **Full-sample normalisation.** None found:
+  - D6 is standardised on training rows;
+  - the percentile rank uses the past 500 bars;
+  - ATR is a causal RMA;
+  - the vol-tercile cuts, isotonic bins, logit coefficients, γ_k and band quantiles are fitted on training rows only.
+- **Target overlap and purge.** A training origin needs orig + 121 ≤ the first evaluation origin. Since 121 = max H + 1,
+  no training label window reaches the evaluation block. The Kalman MLE uses bars before the first evaluation origin.
+  Both were verified independently.
+- **Feature selection or tuning on TEST.**
+  - The features, bins (0.25 ATR), logistic C and model lists are fixed in Part A.
+  - The only estimated hyperparameters are the Kalman variances, fitted by training MLE.
+  - The DEV choices were hash-frozen before the final TEST run, and that run reproduces (checks 1 and 3).
+  - Disclosed post-TEST changes (C1, C2, C4) do not move a substantive conclusion. R10 checked this against both
+    p-value versions stored in the JSON.
+  - One undisclosed post-TEST judgement was found: Part D's "Swing 60 acceptable" overrides the frozen exclusion. It
+    is now labelled.
+- **Statistics.**
+  - The block bootstrap resamples session days with a block length that grows with H (1h at H = 120: 8 days).
+  - Holm is applied over the declared families. DSR covers the 32 trials, and PBO uses CSCV.
+  - The C1 SE-based p is a normal approximation. It is irrelevant for L2/F3, whose CIs are far from 0, but it decides
+    the marginal WF-dev I3 cells (C4).
+- **Costs.** The E16 BASE round-trip costs are used, with BTC at 12.5 bp. The gross−net gap in R is flat across H, as
+  it must be: 0.0973-0.0976 R on 1m and 0.0886-0.0915 R on 1h.
+- **ML.** E17 fits no ML model and has no `deploy_candidate.json`. For Pine feasibility see R10.7.
+
+### R10.3 Kalman local linear trend: profile likelihood and decomposition (`out/r10/kalman.txt`)
+
+For each dataset, q_β was fixed on a grid, (r, q_μ) were re-maximised by Nelder-Mead on the TEST-fit training span,
+and ΔLL = LL(q_β) − LL̂ is reported. A drop > 1.92 rejects at 5% (χ²₁). The stored LL̂ was recomputed exactly for
+every dataset. The P3 forecast on TEST origins was then split into its level part (μ_{t|t} − C_t)/ATR and its slope
+part k·β_{t|t}/ATR.
+
+| dataset | q̂_β (TEST fit) | ΔLL at q_β = 1e-4 / 1e-3 / 1e-2 | sd β_{t\|t}/ATR (TEST) | H = 120 PMAE ratio: level-only / slope-only / full P3 |
+|---|---|---|---|---|
+| NQL_1m | 1.1e-06 | −32.9 / −367.3 / −2168.2 | 0.0010 | 1.0002 / 0.9991 / 0.9992 |
+| RTY_1m | 2.2e-05 | −1.3 / −17.8 / −120.3 | 0.0046 | 0.9998 / 1.0050 / 1.0048 |
+| NQL_5m | 3.5e-06 | −7.5 / −57.2 / −563.0 | 0.0014 | 1.0002 / 0.9987 / 0.9989 |
+| ES_5m | 4.5e-05 | −0.1 / −4.2 / −33.7 | 0.0024 | 1.0001 / 1.0016 / 1.0017 |
+| NQ_5m | 8.7e-05 | −0.0 / −2.3 / −26.8 | 0.0047 | 1.0002 / 1.0017 / 1.0019 |
+| NQL_15m | 1.3e-05 | −1.7 / −13.6 / −149.9 | 0.0022 | 1.0001 / 0.9974 / 0.9975 |
+| NQL_1h | 2.1e-09 | −0.2 / −3.2 / −24.4 | 0.0029 | 1.0001 / 0.9840 / 0.9840 |
+| ES_1h | 3.3e-09 | −0.0 / −1.3 / −15.4 | 0.0035 | 0.9998 / 1.0091 / 1.0088 |
+| YM_1h | 1.2e-09 | −0.0 / −1.8 / −14.1 | 0.0051 | 0.9999 / 1.0443 / 1.0443 |
+| RTY_1h | 3.3e-09 | −0.0 / −1.5 / −15.4 | 0.0024 | 0.9997 / 0.9991 / 0.9988 |
+| CL_1h | 1.2e-03 | −0.7 / −0.0 / −7.7 | 0.0086 | 0.9998 / 0.9873 / 0.9871 |
+| BTC_1h | 2.6e-03 | −26.1 / −5.2 / −33.4 | 0.0336 | 1.0003 / 1.0881 / 1.0882 |
+
+- **"Slope variance → 0" is a genuine likelihood result on the 10 CME/NQL datasets.** The longer the series, the more
+  sharply a moving slope is rejected.
+- **BTC_1h is the exception:** an interior MLE, q_β = 1e-4 rejected, and a slope sd 4-34× larger than elsewhere.
+- **The P3 deviation from the RW is the slope term.** At H = 120 the slope-only ratio equals the full P3 ratio to
+  ±0.0003. The level-only ratio is 0.9997-1.0014 in all 12 datasets and all three H checked (20, 60, 120).
+- **The B1 statement that the deviation comes from the level offset was therefore wrong, and is corrected in place.**
+  The frozen slope is the training drift, extrapolated linearly: favourable where TEST drifted the same way (NQL_1h;
+  CL_1h at H = 120 only), harmful where it did not (YM_1h, BTC_1h).
+
+### R10.4 GENERIC benchmark: is the selected pool special? (`r10_generic.py` → `out/r10/generic.txt`)
+
+**Question and decision rule.** Both were written in the script header before it was run.
+- **Question:** is the selected pool touched more often (magnet) or less often (barrier) than an arbitrary price
+  level at the same ATR distance?
+- **Benchmark GEN_bias:** for a scenario with s = ±1, the training survival function of the same-side maximum
+  excursion over H, taken over the training origins whose structure bias equals s. It is fitted per dataset, split
+  and H on exactly the E17 training origins.
+- **Decision rule:** if |BSS(L2) − BSS(GEN_bias)| < 0.01 and |CITL(GEN_bias)| < 0.03, the skill is generic geometry.
+- **Status:** descriptive. It has 64 comparisons, no Holm correction, and was run after TEST had been read.
+- **Label identity:** y_liq = 1{own-side excursion ≥ a} was checked on every scenario row of all 17 datasets and
+  holds everywhere.
+
+| split | family | BSS L2 (H = 5 → 120) | L2 − GEN_bias, range | cells with CI < 0 / > 0 | CITL L2, range | CITL GEN_bias, range |
+|---|---|---|---|---|---|---|
+| TEST | 1m | 0.256 → 0.115 | −0.0023 to −0.0003 | 2 (H = 5, 10) / 0 | −0.0014 to +0.0070 | −0.0032 to +0.0046 |
+| TEST | 5m | 0.248 → 0.104 | −0.0025 to −0.0011 | 2 (H = 5, 10) / 0 | −0.0130 to −0.0006 | −0.0160 to +0.0031 |
+| TEST | 15m | 0.222 → 0.117 | −0.0033 to +0.0009 | 2 (H = 5, 10) / 0 | −0.0135 to +0.0184 | −0.0031 to +0.0266 |
+| TEST | 1h | 0.185 → 0.083 | −0.0069 to +0.0014 | 3 (H = 5, 10, 20) / 0 | −0.0260 to −0.0122 | −0.0039 to +0.0044 |
+| WF-dev | 1m | 0.255 → 0.113 | −0.0026 to −0.0011 | 5 (H = 5, 10, 20, 80, 100) / 0 | +0.0033 to +0.0056 | −0.0003 to +0.0029 |
+| WF-dev | 5m | 0.233 → 0.094 | −0.0031 to −0.0006 | 4 (H = 5, 10, 20, 120) / 0 | +0.0021 to +0.0049 | +0.0015 to +0.0063 |
+| WF-dev | 15m | 0.218 → 0.103 | −0.0049 to −0.0008 | 1 (H = 10) / 0 | −0.0009 to +0.0140 | +0.0052 to +0.0205 |
+| WF-dev | 1h | 0.198 → 0.112 | −0.0071 to −0.0025 | 2 (H = 5, 10) / 0 | −0.0303 to −0.0138 | −0.0126 to +0.0064 |
+
+- **Result.** In all 4 families and both splits the rule says "generic geometry". The arbitrary level at the same
+  distance is never worse than L2 (no CI > 0) and is often slightly better. Its estimate uses all training origins,
+  not only the scenario rows, and is not binned.
+  - The unmatched version GEN_both (both sides, all origins) gives the same picture, with |CITL| ≤ 0.021 on TEST.
+  - There is no material magnet or barrier effect.
+    - On 5m at H ≥ 40, pools are touched 1.1-1.6 pp more than a generic level on TEST, but 0.15-0.30 pp less on
+      WF-dev: the sign does not replicate.
+    - On 15m at H ≥ 40 they are touched 1.4-2.7 pp less on TEST and 0.6-2.1 pp less on WF-dev. That is a small
+      barrier tendency, below the ±3 pp threshold, in a single dataset.
+- **Implication.** E17's "liquidity" probability is the probability that price travels a distance within H. That
+  distance is set by where the nearest pool happens to be, but the pool itself adds nothing measurable to the
+  probability. The same holds for F3, whose inputs are a, b, H and lvr only.
+  - Wording: APEX may label it "P(price reaches this level within H)". It should not present it as evidence that
+    liquidity attracts price.
+  - Practical upside: the surface can be estimated from every bar's excursions, which gives more data and no
+    pool-specific labels (R10.7).
+- **Side observation.** On 1h, L2 under-predicts the touch rate (CITL −0.012 to −0.026 on TEST, and −0.0303 at H = 60
+  on WF-dev, the knife-edge that excluded H = 60 from the Swing set). GEN_bias does not (|CITL| ≤ 0.013 on both
+  splits). The 1h L2 calibration miss is therefore most likely an estimation artefact of the binned scenario-row
+  surface (fewer rows, 0.25-ATR bins), not a property of the target. R10 did not isolate which of the two causes it.
+
+### R10.5 Per-instrument calibration (descriptive; `out/r10/u3_per_dataset.txt`, `out/r10/prob_per_dataset.txt`)
+
+The A7 calibration rules apply to the pooled family. R10 applied the same bounds per dataset on TEST:
+- U3: ±5 pp pooled and every tercile ±8 pp;
+- L2/F3: ECE ≤ 0.05 and |CITL| ≤ 0.03 (slope not checked).
+
+The table lists the number of the 8 H that fail.
+
+| dataset | U3 band | L2 touch | F3 first passage |
+|---|---|---|---|
+| NQL_1m, ES_1m, NQ_1m, YM_1m, RTY_1m | 0 | 0 | 0 |
+| NQL_5m | 0 | 0 | 0 |
+| ES_5m | 5 (H = 40-120) | 2 (H = 100, 120) | 3 (H = 80-120) |
+| NQ_5m | 5 (H = 40-120) | 0 | 2 (H = 60, 80) |
+| YM_5m | 4 (H = 60-120) | 3 (H = 80-120) | 0 |
+| RTY_5m | 4 (H = 60-120) | 4 (H = 10-60) | 1 (H = 40) |
+| NQL_15m | 5 (H = 40-120) | 0 | 1 (H = 120) |
+| NQL_1h | 4 (H = 10-60, over-coverage) | 0 | 0 |
+| ES_1h | 5 (H = 10-80) | 6 (H = 20-120) | 5 (H = 40-120) |
+| YM_1h | 8 | 3 (H = 60-100) | 2 (H = 10, 120) |
+| RTY_1h | 4 (H = 10, 60-100) | 4 (H = 20, 40, 100, 120) | 5 (H = 10, 20, 80-120) |
+| CL_1h | 5 (H = 40-120) | 5 (H = 20, 60-120) | 5 (H = 40-120) |
+| BTC_1h | 0 | 2 (H = 20, 40) | 0 |
+| **total (of 136)** | **49** | **29** | **24** |
+
+- **1m.** Calibrated per instrument everywhere.
+- **5m and 1h.** The pooled passes are carried by NQL_5m and BTC_1h (73k of 105k 1h scenario origins).
+- **The CME 5m long-H band under-coverage is systematic.** All four instruments are at 0.69-0.75 at H = 120.
+- **The CME 1h cells are small.** Their TEST span is about 4 months, so part of their failures is noise.
+- **Caveat.** These per-dataset tables carry no multiplicity control.
+- **Design consequence.** APEX must fit and monitor its tables per instrument. A family-pooled table would be
+  miscalibrated on ES/YM/RTY/CL 1h.
+
+### R10.6 Corrections made (all in place, marked [R10 …])
+
+Numbers:
+1. **Table rounding slips (8 cells in 7 places), corrected:**
+   - path 1m P1 H = 20: 1.088 → 1.087;
+   - path 1h P1 H = 60: 1.199 → 1.198;
+   - B2 15m F3 BSS 5→60: −0.180 → −0.179;
+   - B3 1m I1 O1: +0.007 → +0.006;
+   - B3 15m I1 CI: [−0.013, 0.089] → [−0.012, 0.088];
+   - B3 15m I4 CI upper: 0.037 → 0.036;
+   - B3 1h I2 fire rate: 0.23 → 0.22.
+2. **T1 AUC:** 0.49-0.53 holds for D6 only. All five models give 0.47-0.53, minimum 0.468 (D3, 15m, H = 40).
+3. **T2 L1 gap to L2:** 0.017-0.030 at H = 5 and 0.006-0.030 over H ≤ 20 (was "0.02-0.03").
+4. **T3 F2 gap to F3:** up to 0.034 (was "within 0.03").
+5. **T4 G1:** worse than G0 in 29 of 32 cells, not "everywhere". On 15m at H = 80/100/120 it is +0.002/+0.010/+0.004,
+   with CIs spanning 0.
+6. **T6 F3-as-win ECE at H = 5:** 0.25-0.30 (was 0.26-0.31).
+
+Interpretation:
+
+7. **T5 Kalman mechanism.** The deviation comes from the slope term, not the level offset. BTC_1h has an interior
+   q_β (R10.3). Part D item 4 is qualified accordingly.
+8. **T2 GENERIC benchmark added.** The touch skill is distance geometry (R10.4). Part D item 2 now says so.
+9. **Per-instrument calibration added** to B1 (L2/F3 and U3) and to the caveats (R10.5).
+10. **T6 matched random.** The 1h negative edge measures the timing of scenario origins, not target/stop placement,
+    because the random entries copy a and b.
+11. **B3 "fully explained by geometry"** is softened to "no evidence beyond geometry". At H = 120 on TEST, I3 is
+    negative with unadjusted CIs excluding 0 in 1m, 5m and 15m, with the same sign on WF-dev. Holm is not significant.
+12. **B4 Swing TEST re-check.** It passes for 20-120, not 10-120, because H = 10 fails the cost rule on BTC_1h in TEST
+    (0.154). Part D item 8 now states this, and labels "60 acceptable" as a post-TEST override of the frozen
+    WF-dev set.
+13. **Part D item 1.** The −42 to −45 pp and 28-30% figures belong to the unrescaled transfer, not to √H rescaling.
+    √H-rescaled bands cover 0.71-0.78, and L1 (a √H model) is 4-6 pp off at short H.
+14. **Part D item 2.** "Only forecast numbers with skill" is qualified: G2/G3 magnitude skill exists in 16 cells. The
+    geometry caveat and the per-instrument caveat are added.
+15. **B4 invalidation item 2.** "None carries information beyond geometry" is changed to "none passes the
+    pre-registered test", with the WF-dev count (10/48 O1 significant vs 1/48 on TEST) and the I3 lean.
+
+No code change was needed. R10 found no defect in `e17*.py` that alters any stored number. Every R10 analysis lives
+in `r10/`.
+
+### R10.7 Pine feasibility of the Part D recommendations
+
+- **Touch probability.** Given R10.4, the cheapest valid on-chart estimator is the empirical survival function of
+  past maximum excursions in ATR units, per H.
+  - Per bar it needs one running max/min over the last H bars, plus a sorted array or a fixed-bin histogram per H.
+  - Only origins whose H-bar window has completed (origin ≤ t − H) may enter the sample; otherwise the estimate looks
+    ahead.
+  - With 8 H × about 5,000 stored excursions, it stays well inside Pine's array limits. Offline per-instrument tables
+    of the isotonic L2 bins work as well.
+- **F3 first passage.** Four coefficients per H per instrument (an offline table), evaluated with one `math.exp`.
+- **U3 cone.** Per-H, per-tercile q10/q90 tables, either offline or estimated on-chart under the same completed-window
+  rule. For the per-k fan (k = 1..H), use the per-tercile power-law smoother a·k^α instead of storing H × 3 × 2
+  quantiles. Re-anchoring at the current bar is trivial.
+- **Invalidation.** Invalidation means a touch of the boundary, a single comparison per bar.
+- **Scope.** None of this needs `request.security` or future bars. Everything required is computable causally in
+  Pine v6.
+
+### R10.8 Remaining caveats (not fixable by R10)
+
+- **TEST was evaluated twice, and C1 was introduced after the first look.** Both are disclosed. R10 confirms that no
+  substantive conclusion depends on them; the WF-dev I3 withdraw signal is the only result that does.
+- **R10 analyses are descriptive and post-TEST.** This covers the GENERIC benchmark (R10.4) and the per-instrument
+  tables (R10.5). They correct interpretations, not pre-registered decisions.
+- **The families are not independent.** The NQL datasets of all four families come from one NQ 1-minute history
+  (2022-12 → 2025-12; the source file is cut at the 1,048,575-row spreadsheet limit), and NQL dominates the
+  1m/5m/15m pools.
+- **CME 1m/5m TEST windows are about one month,** so per-instrument TEST statistics for them are imprecise.
+- **E17's own brute-force label and kernel checks** (`e17_verify*.py`) were not rerun. The independent
+  reimplementation (R10.1 check 4) covers the same fields for 6 datasets.

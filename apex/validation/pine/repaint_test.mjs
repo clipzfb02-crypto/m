@@ -33,7 +33,8 @@
 //   --live-engine fresh (default): each tick is a fresh run (exact w.r.t. PineTS history; no var rollback tested).
 //   --live-engine stream: PineTS stream() with var rollback between ticks; EXPERIMENTAL (a PineTS 0.13.1 rollback
 //   defect in request.security contexts is patched; residual HTF differences at session boundaries remain).
-//   Ticks come from a lower-timeframe file (--ticks-from) or from a synthetic O -> near extreme -> far extreme -> C path.
+//   Ticks come from a lower-timeframe file (--ticks-from) or from a synthetic colour-rule path (bull bar O -> L -> H -> C,
+//   bear bar O -> H -> L -> C; see ticksFor). It is not the 'nearer extreme first' path. [R10: header corrected to match the code]
 //
 // --alerts compares events by (bar, type, title/id) and by their message text; both must match.
 // Exit code 0 = every selected comparison passed, 1 = a difference was found, 2 = harness error.

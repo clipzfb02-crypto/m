@@ -3,7 +3,7 @@
 Role: R2 Liquidity engineer. Key: `E6_sweep_lifecycle`. Spec: §4.5 (lifecycle), §4.6 (sweep intelligence), §20, §21, §25.
 Code: `apex/validation/python/experiments/E6_sweep_lifecycle/` (outputs in `out/`, git-ignored).
 
-Status: **COMPLETE** (2026-11-30).
+Status: **COMPLETE** (2026-11-30). R10 red-team verified 2026-12-04: **confirmed with corrections**.
 - History:
   - 2026-11-27: an interrupted attempt wrote Part A.
   - 2026-11-29: a second attempt froze Part A's hash, wrote the code, ran every pre-registered estimand and drafted
@@ -16,10 +16,30 @@ Status: **COMPLETE** (2026-11-30).
     - Two code defects were fixed and the pipeline re-run: a small lookahead in the race target O, and i.i.d. CIs in
       the UNC table. The re-run moved some displayed T4 values by one unit in the last digit; they are updated in place.
     - One undisclosed deviation from Part A was found and quantified: the reach baseline S pools both sides instead of
-      the pre-registered side-specific S_up (C14). It changes nothing: ≤ 0.35 pp on any edge and no decision.
+      the pre-registered side-specific S_up (C14). It moves no edge by more than 0.35 pp. (2026-12-04: after the BTC
+      fix below it does change one decision. With the pre-registered S, the 1h expiry rule returns 5-9 days instead
+      of none, on a knife edge; see C14 and B.6.)
     - Roll interleaving in YM / RTY 1h was found.
     - Ten statements were corrected in place (marked "R10").
-    - Verdict: **confirmed with corrections**; see "Red-team verification (R10)" at the end.
+  - 2026-12-03 (R10, second pass):
+    - A daylight-saving defect in the BTC loader was fixed (R10.4 P1). It dropped one of the two 01:00 ET bars at each
+      US fall-back: 9 bars.
+    - The pipeline was re-run.
+    - Three sensitivity checks were added: placebo-draw (10 draws), sampling-phase (5 phases) and an independent
+      re-check of the headline numbers.
+    - The matched-only failure contrast (C11) was carried into the K = 3 window M (C9).
+  - 2026-12-04 (R10, third pass):
+    - A clean end-to-end re-run from the raw CSVs reproduced every output.
+    - The from-scratch build now covers all 21 series.
+    - A bootstrap-seed knife-edge test (`r10_knife.py`) and the failure-hazard curves (`r10_hazard.py`) were added.
+    - Statements that the 12-03 re-run had made stale, or that were overclaims, were corrected in place (marked
+      "R10, 12-04"). The main ones:
+      - the 1h expiry decision under the pre-registered S, and the 5m expiry knife edge;
+      - two universality flags;
+      - the 1h approach-band values;
+      - the K = 3 failure hazard;
+      - the WP-vs-SR family wording.
+  - Verdict: **confirmed with corrections**; see "Red-team verification (R10)" at the end.
 - Part A below is unchanged; its SHA-256 matches `out/prereg.sha256`.
 - Results are in Part B, deviations / corrections / exploratory work in Part C, **the state-transition table in
   Part D**, design implications in Part E, reproduction in Part F and limitations in Part G.
@@ -57,6 +77,8 @@ excluded (corrupt file).
    - 0 of 42 subtype × TF × split real-minus-placebo tests pass the pre-registered rule (|Δ| ≥ 2 pp, Holm p < 0.05
      OOS, same sign IS). The smallest family-Holm p is 0.084 (15m WP OOS +4.6 pp, IS +0.2 pp). This cell meets every
      other A.8 condition, so it is a near miss, not a clean null (R10).
+     - R10, 12-04: the pipeline's placebo draw is the most favourable of 11. Over 10 alternative draws this Δ is +2.3
+       to +4.0 pp (mean +3.4) and the best Holm is 0.193 (R10.3).
    - This replicates E3 H2, `ict_liq` B7, `ict_struct` and `skeptic` C4 with a different design (placebo levels
      rather than a race surface).
 3. **Calibrated thresholds** (IS estimate [95% day-block CI]; OOS checked):
@@ -65,7 +87,8 @@ excluded (corrupt file).
      pooled CDF passes 80% at the 3rd close by only 0.1-0.2 pp, and the per-dataset IS value is 4 for NQL 5m, which is
      68% of the 5m pool, and for 6B 5m. N = 3 is a defensible pooled choice on the 3-vs-4 edge.)
    - **Wick-probe depth p = 0.32 [0.31, 0.33] / 0.33 [0.32, 0.35] / 0.34 [0.34, 0.35] ATR** (1h / 15m / 5m).
-     - It is per-TF, not universal, and the 1h OOS value (0.331) is just outside the IS CI.
+     - It is per-TF, not universal, and the 1h OOS value (0.331) is just outside the IS CI. (R10, 12-04: this holds
+       for all 30 bootstrap seeds tested; the IS CI upper bound ranges 0.327-0.329.)
      - The penetration at which a same-bar close back inside is a coin flip is **p50x ≈ 0.38 ATR** (universal,
        stable).
      - WP and SR behave identically, so p is a cosmetic boundary.
@@ -82,24 +105,50 @@ excluded (corrupt file).
      - **M = 11** bars for K = 3: 1h 11 [11, 12], 15m 11 [10, 13], 5m 11 [11, 12]; OOS 12 / 11 / 11.
      - M = 15 / 14 / 13 for the pre-registered K = 6.
      - R10: time to failure is counted from 1 (the first bar after acceptance), so the pre-registered M = q80 + 1 is
-       one bar wider than the 80% window. M = 11 covers 82.6-84.7% of the failures within 20 bars; the q80 itself is
-       10 on every TF. The estimand is kept as pre-registered.
-     - The failure hazard declines slowly, from 5-7% to 2-3% per bar, and equals the matched-placebo hazard (C10,
-       C11). M is bookkeeping, not a behavioural boundary.
+       one bar wider than the 80% window. M = 11 covers 82.6-84.7% of the failures within 20 bars. The q80 itself is
+       10 on every TF IS (OOS 11 at 1h, 10 at 15m and 5m). The estimand is kept as pre-registered.
+     - The failure hazard falls with time since acceptance. It equals the matched-placebo hazard (C10, C11), so M is
+       bookkeeping, not a behavioural boundary.
+       - K = 3 (R10, 12-04, `out/r10/hazard.txt`): 11.0-13.4% at the first bar after acceptance, falling to 2.9-4.5%
+         by the 10th bar. Matched real minus placebo at bar 1 is +0.0 to +1.1 pp, and every CI includes 0.
+       - K = 6: from 5.9-7.3% to 1.8-3.1%.
+       - The earlier "5-7% to 2-3%" was the K = 6 curve.
 4. **Approaching band.**
    - Reach probability within H falls smoothly with distance; there is no knee.
    - Real levels are reached like a random price at the same distance, within about ±2 pp beyond 1 ATR. Levels under
-     1 ATR away are reached 2-5 pp less over H ≤ 5 bars (IS; mixed OOS).
-   - **d50(H) ≈ 0.32-0.36 · H^0.55-0.58 ATR** (H = 10: 1.18-1.28 ATR); **d80(H = 10) = 0.41-0.47 ATR**. These values
-     are universal across 5m-1h.
-   - The √H law is rejected: the β CIs (0.52-0.62) exclude 0.5.
+     1 ATR away are reached 2-6 pp less over H ≤ 5 bars (IS; mixed OOS). (R10, 12-04: was "2-5"; 1h 0-0.5 ATR at
+     H = 3 is −5.8.)
+   - **d50(H) ≈ c · H^β ATR with c = 0.31-0.36 and β = 0.55-0.59** (H = 10: 1.18-1.28 ATR); **d80(H = 10) = 0.41-0.45
+     ATR**. (R10, 12-04: the 1h values after the BTC fix; was 0.32-0.36 · H^0.55-0.58 and 0.41-0.47.)
+   - These values are close across 5m-1h. Under the operational "universal" rule (C4: the three IS CIs share a value),
+     6 of the 8 d50 / d80 × H estimands and β are universal (R10, 12-04: was "universal" without exception).
+     - d50(H = 5) misses by 0.013 ATR. It fails in all 30 bootstrap seeds tested, but passes in 3 of the 5 sampling
+       phases.
+     - d80(H = 20) misses by 0.005 ATR. It passes in 7 of 30 seeds and 4 of 5 phases.
+     - d50(H = 10) is universal at the pipeline phase but fails in 3 of 5 phases (R10.3).
+     - So the per-TF values are close but not interchangeable at every H.
+   - The √H law is rejected: the β CIs (0.52-0.63) exclude 0.5.
 5. **Expiry.** No level age, in trading days untouched or in bars, is robustly reached less than a random level in
    both IS and OOS.
-   - The one pre-registered hit, 15m age 1 day (−5.6 / −3.5 pp), vanishes when the baseline is matched on hour of day
+   - The one robust pre-registered hit, 15m age 1 day (−5.6 / −3.5 pp), vanishes when the baseline is matched on hour of day
      (EXPLORATORY: +0.4 / +1.6 pp). It was clock-time composition, not ageing.
+   - R10, 12-04: a second, knife-edge hit is 1h age 5-9 days (IS −2.7 pp, OOS −5.6 to −5.7 pp).
+     - With the pre-registered side-specific S, the A.4-6 rule returns 5-9 days: the IS CI upper bound is −0.00 pp.
+       With the pooled S it returns none: the upper bound is +0.04 pp.
+     - Over 30 bootstrap seeds the bucket passes in 20 / 30 with the side-specific S and 14 / 30 with the pooled S.
+       It also passes in 2 of 5 sampling phases.
+     - It fails the side × hour control (IS −2.5 [−5.0, +0.3]). It fails the "from that bucket on" reading of A.4-6,
+       because ≥ 10 days IS is +1.7 to +1.8. Its family-Holm p IS (pooled S) is 0.24.
+     - This is not robust evidence of ageing.
+   - R10, 12-04: 5m age 1 day is a similar knife edge (OOS upper bound −0.10 to +0.25 pp over 30 seeds). The rule
+     returns it in 14 / 30 seeds with the pooled S and 7 / 30 with the side-specific S, and it vanishes with the hour
+     control (+1.1 / +1.4 pp). 15m age 1 day passes in 30 / 30 seeds and all 5 phases, and is removed by the hour
+     control (above).
    - The only level effect is in *reaction*. Fresh levels are closed back inside on the sweep bar 2-3 pp more often
      than matched placebos: 5m IS +3.3 pp at age 0, +2.9 at 1 day, gone from 2 days. It is not significant OOS
-     (+1.7, p = 0.054) and has no directional consequence.
+     (+1.7, p = 0.054) and has no directional consequence. (R10: the OOS p is a placebo-draw knife edge. It is
+     < 0.05 in 6 of 10 alternative placebo draws, with mean +1.8 pp. The 5m reaction effect may therefore replicate
+     OOS at age 0; it remains small and non-directional.)
    - **Expiry should be a resource rule (age cap / object budget), not an evidence rule.**
 6. **Unconfirmed sweep (intrabar).**
    - A live bar that pierces a level closes back inside 49-51% of the time, whether the breach came early or late in
@@ -459,7 +508,8 @@ R10: T4 shows the values after both R10 code fixes.
     - 1h AH IS +0.7 (OOS −0.6).
     - R10 note on 15m WP: its IS value is ≈ 0 but has the same sign, so it meets every A.8 condition except Holm (family
       Holm 0.084). Under an i.i.d. calendar-week bootstrap, or with placebos clustered on their own date, Holm is
-      0.062-0.063. It still fails, but it is a near miss (R10.3 adds the placebo-draw spread).
+      0.062-0.063. It still fails, but it is a near miss. R10.3 adds the placebo-draw spread: over 10 alternative
+      draws Δ is +2.3 to +4.0 (mean +3.4) and the best Holm 0.193, so part of the +4.6 is a favourable draw.
     - Before the BTC daylight-saving fix, 1h SR OOS (−2.7, p 0.044) was also a nominal cell. With the corrected data
       and its re-drawn placebos it is −2.2 (p 0.10).
 - **WP vs SR (the behavioural test of p).** The difference in excess is +0.5 [−1.1, +2.1] / +1.4 [−0.5, +3.4] (1h IS /
@@ -663,8 +713,15 @@ Scaling d50 = c·H^β, with β [CI]:
     H = 10 curve at 1h, level vs S: 0.85 / 0.89 at 0.25 ATR, 0.72 / 0.72 at 0.65, 0.55 / 0.56 at 1.05, 0.45 / 0.43 at
     1.45, 0.28 / 0.29 at 2.05.
   - "Approaching" is therefore a probability statement (P_reach(H) ≥ ½ or ≥ 0.8), not a fixed ATR distance.
-- **The values are universal and track the random-level curve.**
-  - Every d50(H) and d80(H) has overlapping IS CIs across 1h, 15m and 5m (`flags.txt`).
+- **The values are close across TFs and track the random-level curve.**
+  - Under the operational universality rule (C4), 6 of the 8 d50(H) / d80(H) and β have a common IS CI across 1h,
+    15m and 5m (`flags.txt`). d50(H = 5) and d80(H = 20) do not.
+  - R10, 12-04 correction: the text said "every d50(H) and d80(H)".
+  - These flags are themselves noisy (`out/r10/knife.txt`, `out/r10/phase.txt`).
+    - d50(H = 5) fails in all 30 bootstrap seeds, but passes in 3 of 5 sampling phases.
+    - d80(H = 20) passes in 7 / 30 seeds.
+    - d50(H = 10) and d80(H = 3 or 10) fail in 1-3 of the 5 phases.
+    - β is universal in every phase.
   - Several OOS values sit outside the IS CI (e.g., 1h d50 at H = 5 and H = 20). The random-level S shifts by a similar
     amount (1h d50_S at H = 20: 1.817 → 1.969), so the drift is a market-wide volatility-scaling change, not a level
     effect.
@@ -681,8 +738,9 @@ Scaling d50 = c·H^β, with β [CI]:
 
 ### B.6 Expiry (A.4-6)
 
-**(a) Reach edge by age.** Hit within 20 bars minus S(d), for pools 0.25-4 ATR, by age since availability. (R10: the
-pre-registered side-specific S gives the same edges within 0.3 pp and the same decisions; C14.)
+**(a) Reach edge by age.** Hit within 20 bars minus S(d), for pools 0.25-4 ATR, by age since availability.
+(R10: the pre-registered side-specific S gives the same edges within 0.3 pp. It flips one knife-edge decision, 1h
+5-9 days, listed below; C14. Corrected 12-04: was "the same decisions".)
 
 | TF | age (trading days) | IS edge vs S [CI] | IS vs hour-matched S (EXPLORATORY) | OOS edge vs S [CI] | OOS vs hour-matched |
 |---|---|---|---|---|---|
@@ -705,10 +763,22 @@ pre-registered side-specific S gives the same edges within 0.3 pp and the same d
 | 5m | 5-9 | −3.5 | −1.7 | +3.0 | +3.8 |
 
 - Pre-registered rule: expiry age = the first bucket with edge ≤ −2 pp and its CI below 0 in both IS and OOS.
-  - **1h: none**. 5-9 days: OOS −5.9 but IS −2.3 [−4.9, +0.4].
+  - **1h: none with the pooled S; 5-9 days with the pre-registered side-specific S. This is a knife edge.**
+    - Pooled S: IS −2.7 [−5.2, +0.04], OOS −5.7 [−9.4, −2.2].
+    - Side-specific S: IS −2.7 [−5.2, −0.00], OOS −5.6 [−9.2, −2.0] (`out/r10/sideS.txt`).
+    - The IS upper bound sits on 0. Over 30 bootstrap seeds the rule returns 5-9 in 20 / 30 (side-specific S) and
+      14 / 30 (pooled S) (`out/r10/knife.txt`). It returns 5-9 in 2 of the 5 sampling phases (`out/r10/phase.txt`).
+    - The bucket fails the side × hour control (IS −2.5 [−5.0, +0.3]; C14). It fails a "from that bucket on" reading
+      of A.4-6, because ≥ 10 days IS is +1.8. Its family-Holm p is 0.24 IS.
+    - (R10, 12-04: the previous text "5-9 days: OOS −5.9 but IS −2.3 [−4.9, +0.4]" predates the BTC daylight-saving
+      fix.)
   - **15m: age 1 trading day** (−5.6 / −3.5). It does not hold "from" that bucket on: the OOS buckets ≥ 2 days are not
     significant.
-  - **5m: none**.
+  - **5m: none**. R10, 12-04: this is also a knife edge.
+    - Age 1 day is IS −2.7 [−4.4, −1.0] and OOS −2.2 [−4.3, +0.2].
+    - The rule returns 1 day in 14 / 30 bootstrap seeds (pooled S), 7 / 30 (side-specific S) and in 1 of 5 sampling
+      phases.
+    - Like 15m age 1, it vanishes with the hour-matched baseline (+1.1 / +1.4).
 - On the bar axis (8 buckets, 0-9 … 1000-2000 bars) no bucket meets the rule on any TF. The closest are 1h 100-249 bars
   (−2.2 IS, −4.2 OOS) and 15m 250-499 bars (−10.9 IS, −1.0 OOS).
 - **EXPLORATORY (C8).** S(d) ignores clock time, but age buckets have characteristic clock-time compositions: a level of
@@ -723,8 +793,11 @@ pre-registered side-specific S gives the same edges within 0.3 pp and the same d
   1h session −1.7 / −0.4 (IS / OOS), PD/PW −0.9 / −2.4, swing −0.9 / +1.2.
   - The exceptions are the tiny PD/PW age-0 cells on 15m and 5m (n = 41-119): +5 to +9 pp with CIs spanning 0.
 - **Conclusion (a): no data-supported age or session count after which a level stops behaving differently from a random
-  level.** On the reach dimension a level is never measurably different from a random price at the same distance and
-  clock time.
+  level.** There are two knife-edge exceptions (R10, 12-04):
+  - the 1h 5-9 day bucket under the pre-registered S. It is not monotone (≥ 10 days IS +1.8) and is not robust to the
+    bootstrap seed, the sampling phase or the hour control;
+  - the 5m 1 day bucket, which passes in some bootstrap seeds and is removed by the hour control.
+  On the reach dimension a level is never robustly different from a random price at the same distance and clock time.
 
 **(b) Reaction by age.** Real minus placebo, same-bar close back inside, by age in trading days (T8b).
 
@@ -739,6 +812,10 @@ bucket stops being significant.
 - 1h: there is no effect in the youngest bucket, so it falls back to (a).
 - 15m: 1 trading day, IS only.
 - 5m: 2 trading days IS; OOS the youngest bucket is not significant (p 0.054), so it falls back to (a).
+  - R10, 12-04: both halves are draw-dependent.
+  - Over 10 alternative placebo draws (`out/r10/seeds.txt`), 5m age 0 OOS is p < 0.05 in 6 of 10 (mean +1.8 pp).
+  - 5m age 1 IS is p < 0.05 in only 3 of 10, which gives 1 day IS in most draws.
+  - The reaction-expiry age on 5m is therefore 1-2 trading days, with partial OOS support.
 - Reclaim within N shows the same pattern, weaker: 5m IS age 0 is +2.2 [+1.3, +3.1].
 - **Conclusion (b).** Real levels of 0-1 trading days old are closed back inside on the sweep bar about 2-3 pp more often
   than random prices (5m and 15m IS; OOS the same sign but not significant). The effect is gone by 2 days. B.2 shows
@@ -789,7 +866,8 @@ The de-duplicated variant adds one event per side per bar (the largest |evt × t
 - **Pre-registered p-values: 124.** The families are:
   - real-vs-placebo excess per TF × split (7 subtypes each);
   - excess vs geometry per TF × split;
-  - WP vs SR per TF × split;
+  - WP vs SR per split, with the three TFs in one family (R10, 12-04: was "per TF × split"; `summarize.py` forms 2
+    families of 3, which gives the 20 families);
   - expiry by trading-day bucket per TF × split (6 buckets).
   - Holm is applied within each family, BH across all 124.
 - **BH survivors (q = 0.05): 10.**
@@ -902,8 +980,8 @@ and ET hour of the sample bar (B.6).
 
   | TF / split | c0 ≥ 2 | c0 ≥ 3 | c0 ≥ 4 | best count k | dist0.25 − best | K_plateau |
   |---|---|---|---|---|---|---|
-  | 1h IS | −0.010 [−0.022, +0.002] | −0.004 [−0.014, +0.005] | −0.003 [−0.010, +0.005] | 5 | +0.036 [+0.021, +0.052] | 2 |
-  | 1h OOS | −0.021 [−0.037, −0.007] | −0.002 [−0.015, +0.010] | −0.003 [−0.014, +0.006] | 6 | +0.036 [+0.017, +0.055] | 3 |
+  | 1h IS | −0.010 [−0.023, +0.002] | −0.005 [−0.015, +0.004] | −0.003 [−0.011, +0.004] | 5 | +0.036 [+0.020, +0.051] | 2 |
+  | 1h OOS | −0.021 [−0.036, −0.006] | −0.001 [−0.014, +0.012] | −0.003 [−0.014, +0.006] | 6 | +0.037 [+0.018, +0.056] | 3 |
   | 15m IS | −0.040 [−0.066, −0.016] | −0.019 [−0.041, +0.000] | −0.017 [−0.031, −0.002] | 6 | +0.018 [−0.014, +0.046] | 3 |
   | 15m OOS | −0.035 [−0.061, −0.009] | −0.025 [−0.048, −0.002] | −0.008 [−0.027, +0.010] | 6 | +0.009 [−0.028, +0.046] | 4 |
   | 5m IS | −0.022 [−0.036, −0.009] | −0.012 [−0.022, −0.002] | −0.009 [−0.017, −0.001] | 5 | +0.014 [−0.002, +0.031] | 5 |
@@ -911,7 +989,11 @@ and ET hour of the sample bar (B.6).
 
   - K_plateau is the smallest k whose CI of J_k − J_best includes 0.
   - J levels: c0 ≥ 3 has J 0.210 / 0.175 / 0.161 (IS) against best-count J 0.214 / 0.195 / 0.173. The loss from
-    stopping at k = 3 is 0.2-2.5 Youden points (IS and OOS).
+    stopping at k = 3 is 0.1-2.5 Youden points (IS and OOS).
+  - R10, 12-04: the 1h rows are updated to the current `out/explore_K.txt` (after the BTC daylight-saving fix).
+    Before, they differed by ≤ 0.001: in the CI bounds, the two c0 ≥ 3 points and the OOS dist0.25 point. The lower end
+    of the loss range was 0.2.
+    No K_plateau changed.
 - **Decision for the state table: K = 3.**
   - Reasons:
     - (i) K_plateau ranges over 2-5 with no stable value;
@@ -1002,11 +1084,22 @@ bootstrap (500 reps). Results are in B.6.
   live levels varies with age: 48-61% by age bucket, and 70% for 15m OOS ≥ 10 days. So the pooled S could bias the
   expiry and approach edges.
 - R10 recomputed both with the pre-registered side-specific S, and with a side × ET-hour version of the C8 control:
-  - **Expiry (a).** Every age-bucket edge moves by ≤ 0.28 pp. The A.4-6 decisions are unchanged: 1h none, 15m 1 day,
-    5m none with S; none on any TF with the side × hour baseline.
+  - **Expiry (a).** Every age-bucket edge moves by ≤ 0.28 pp.
+    - With the side-specific S, the A.4-6 decisions are 1h **5-9 days**, 15m 1 day and 5m none. With the side ×
+      hour baseline they are none on every TF.
+    - R10, 12-04 correction: this bullet said "decisions unchanged: 1h none". That was true before the BTC
+      daylight-saving fix (R10.4 P1).
+    - After the fix the 1h 5-9 bucket sits on the threshold:
+      - IS upper bound −0.00 (side-specific S) vs +0.04 (pooled S);
+      - over 30 bootstrap seeds it passes in 20 (side-specific S) and 14 (pooled S);
+      - the 0.3 pp shift between the two baselines is smaller than the bootstrap's own Monte-Carlo error.
   - **Approach band.** Every level-minus-S distance-band edge moves by ≤ 0.33 pp.
   - d50 / d80 of the level curve do not depend on S.
-- Conclusion: an undisclosed but immaterial deviation. The reported pooled-S numbers in B.5, B.6 and Part D are kept, and every conclusion drawn from them holds under the pre-registered side-specific S.
+- Conclusion: an undisclosed deviation that is immaterial to every estimate (≤ 0.35 pp).
+  - It flips one decision that is on a knife edge under either baseline: 1h expiry 5-9 days.
+  - The reported pooled-S numbers in B.5, B.6 and Part D are kept.
+  - The pre-registered-S decision is reported next to them (B.6, D.1).
+  - Every other conclusion holds under the pre-registered side-specific S.
 
 ## Part D · Liquidity lifecycle state-transition table (deliverable)
 
@@ -1028,12 +1121,17 @@ UNC flag.
 | (M for the pre-registered K = 6) [T3] | 15 [14, 16] {15} | 14 [13, 15] {13} | 13 [13, 14] {13} | (14) | stable, universal |
 | Wick-probe depth p (ATR) [T3] | 0.319 [0.311, 0.328] {0.331} | 0.333 [0.319, 0.349] {0.335} | 0.343 [0.335, 0.351] {0.344} | **0.33** (label only) | per TF; 1h OOS just outside the IS CI; behaviourally cosmetic (WP = SR) |
 | Coin-flip penetration p50x (ATR) [T3] | 0.440 [0.372, 0.479] {0.414} | 0.414 [0.324, 0.449] {0.383} | 0.375 [0.354, 0.393] {0.373} | (0.38) | stable, universal |
-| Approaching, d50(H) = c·H^β [T7] | c 0.317, β 0.582 [0.550, 0.612] | c 0.317, β 0.565 [0.532, 0.620] | c 0.356, β 0.550 [0.516, 0.583] | **c 0.33, β 0.57** | universal; √H rejected |
-| d50 at H = 10 (ATR) [T7] | 1.223 [1.190, 1.269] {1.289} | 1.178 [1.022, 1.255] {1.206} | 1.283 [1.180, 1.354] {1.226} | **≈ 1.22** | universal (common CI 1.190-1.255) |
-| d80 at H = 10 (ATR) [T7] | 0.466 [0.418, 0.493] {0.429} | 0.409 [0.337, 0.551] {0.466} | 0.412 [0.334, 0.469] {0.462} | **≈ 0.44** | universal |
-| d80 at H = 3 (ATR) [T7] | 0.149 [0.095, 0.191] {0.198} | 0.198 [0.128, 0.265] {0.187} | 0.197 [0.156, 0.229] {0.283} | **≈ 0.18** | universal; OOS drifts up on 1h / 5m |
-| Expiry age (evidence) [T8, B.6] | none | none (the S hit is clock-time; none hour-matched) | none | **none** | → resource cap |
+| Approaching, d50(H) = c·H^β [T7] | c 0.308, β 0.591 [0.561, 0.628] | c 0.317, β 0.565 [0.532, 0.620] | c 0.356, β 0.550 [0.516, 0.583] | **c 0.33, β 0.57** | β universal; √H rejected. d50 / d80 universal at 6 of 8 H (not d50 H = 5, d80 H = 20; B.5) |
+| d50 at H = 10 (ATR) [T7] | 1.212 [1.172, 1.262] {1.286} | 1.178 [1.022, 1.255] {1.206} | 1.283 [1.180, 1.354] {1.226} | **≈ 1.22** | universal (common CI 1.180-1.255) |
+| d80 at H = 10 (ATR) [T7] | 0.448 [0.399, 0.483] {0.443} | 0.409 [0.337, 0.551] {0.466} | 0.412 [0.334, 0.469] {0.462} | **≈ 0.43** | universal (common CI 0.399-0.469) |
+| d80 at H = 3 (ATR) [T7] | 0.156 [0.108, 0.187] {0.204} | 0.198 [0.128, 0.265] {0.187} | 0.197 [0.156, 0.229] {0.283} | **≈ 0.18** | universal; OOS drifts up on 1h / 5m |
+| Expiry age (evidence) [T8, B.6] | none with the pooled S; 5-9 days with the pre-registered side-specific S (knife edge: IS CI upper −0.00; 20 / 30 bootstrap seeds; none with side × hour) | 1 day with S (clock-time; none hour-matched) | none (knife edge: 1 day in 14 / 30 seeds; none hour-matched) | **none** | → resource cap. The 1h and 5m hits are not robust (R10, 12-04) |
 | Merge tolerance at creation (ATR) | 0.10 (engine) | 0.10 | 0.10 | **0.10** | not calibrated by E6; 40 / 39 / 23% of candidates merge |
+
+R10, 12-04: the 1h approach-band rows now show the T7 values after the BTC daylight-saving fix.
+- They were c 0.317, β 0.582; d50(10) 1.223; d80(10) 0.466; d80(3) 0.149.
+- The adopted d80(H = 10) moves from 0.44 to 0.43, the midpoint of the common CI.
+- The expiry row now states the pre-registered-S decision.
 
 **D.2 · States and transitions**
 
@@ -1043,17 +1141,17 @@ UNC flag.
 | 2 | Provisional [Candidate] | A pivot with 1..R−1 right-side bars (R = 5 chart, 3 HTF), or an HTF swing whose confirming HTF bar is still open. Not scored, may vanish. | R right bars complete / HTF bar closes → 3; violated → dropped | — |
 | 3 | Confirmed [Confirmed] | At `avail` (the pivot confirmation bar; the last bar of the completed HTF bar, session, day or week). **De-dup:** if within 0.10·A of a live same-side level, merge into it (outer price, max tier); no new pool. | Next bar → 4 | 40.2 / 39.0 / 22.9% of candidates are merged here |
 | 4 | Active [Active] | Live from `avail + 1`. | d ≤ d_app → 5; `high > P` → 6/7; d > 15 (chart swings) or a data hole → 13; budget / age cap → 14 | — |
-| 5 | Approaching [Approaching] | d ≤ d_app(H) = 0.33·H^0.57 (≈ 1.22 ATR at H = 10), i.e. P(reach within H) ≥ ½ on the random-level surface. Preferred: read P_reach(H) from the live first-passage surface (E4) and enter at ≥ 0.5. Optional sub-flag "imminent": d ≤ d80(H = 3) ≈ 0.18 ATR. | d > d_app → 4 (no hysteresis calibrated); touch → 6; trade-through → 7 | Reach rate equals the random-level rate within ±2 pp beyond 1 ATR; −2 to −5 pp under 1 ATR at H ≤ 5 |
+| 5 | Approaching [Approaching] | d ≤ d_app(H) = 0.33·H^0.57 (≈ 1.22 ATR at H = 10), i.e. P(reach within H) ≥ ½ on the random-level surface. Preferred: read P_reach(H) from the live first-passage surface (E4) and enter at ≥ 0.5. Optional sub-flag "imminent": d ≤ d80(H = 3) ≈ 0.18 ATR. | d > d_app → 4 (no hysteresis calibrated); touch → 6; trade-through → 7 | Reach rate equals the random-level rate within ±2 pp beyond 1 ATR; −2 to −6 pp under 1 ATR at H ≤ 5 (R10, 12-04: was −2 to −5) |
 | 6 | Touched | `high ≥ P − 1 tick` and `high ≤ P` (equal high, no trade-through). Display / reason code only. | Trade-through → 7; d > d_app → 4 | Not measured by E6 (definition only) |
 | 7a | Swept, unconfirmed (UNC) | **Intrabar, display only:** the live bar has `high > P`. Never used in scoring or alerts (it repaints by design). | The bar closes → 7b / 8 / 9 | P(close back inside) = 50.6 / 49.5 / 49.1%, independent of when in the bar the breach came. Breach-minute penetration < 0.1 A: 53.8 [52.2, 55.5] / 59.5 [58.0, 61.0] / 69.7 [68.6, 70.9]%; ≥ 1 A: 35.6 [26.6, 44.5] / 33.4 [26.5, 40.9] / 26.2 [23.4, 29.0]% (R10: day-block CIs; the earlier Wilson CIs were too narrow) |
 | 7b | Swept [Swept] | Bar ts closed beyond (`close[ts] > P`), after `high[ts] > P`. Flag GAP if `open[ts] > P` (1.1-1.3%; excluded from all E6 statistics). Record pen = max(high − P)/A. | Close ≤ P at k = 1 or 2 → 9; closes > P at k = 0, 1, 2 → 10 | 47.9 / 49.8 / 50.4% of all first trade-throughs close beyond on ts (R10: 15m was 49.9; exact 49.84%) |
 | 8 | Rejected [Rejected] | Same-bar close back inside: `close[ts] ≤ P`. Label WP if pen < p, else SR. | Terminal for this pool (it was traded through); it may be reborn only as a new level from a new pivot | 50.9 / 48.9 / 48.5% of all first trade-throughs. Real minus placebo: +0.5 / +2.2 / +3.1 pp IS, +1.7 / +1.1 / +1.2 OOS |
 | 9 | Reclaimed [Reclaimed] | First close ≤ P at k = 1 or 2 (within N = 3 closes), or the failed-breakout path from 10 (label FB). WP / SR by max penetration up to the reclaim bar. | Terminal for this pool | k = 1: 13.9 / 14.6 / 14.7%; k = 2: 5.7 / 5.9 / 6.3% of all first trade-throughs. FB: 12.9 / 14.8 / 15.1% |
-| 10 | Accepted beyond [Accepted beyond] | K = 3 consecutive closes > P (k = 0, 1, 2); acceptance bar = ts + 2. Alternative (best J, not adopted): any close ≥ P + 0.25·A at k ≤ 2. | A close ≤ P within M = 11 bars after the acceptance bar → 9 (FB); no such close for 11 bars → 12 | 28.3 / 29.4 / 29.4%. Time to failure: flat hazard 3-7% per bar, equal to placebo |
+| 10 | Accepted beyond [Accepted beyond] | K = 3 consecutive closes > P (k = 0, 1, 2); acceptance bar = ts + 2. Alternative (best J, not adopted): any close ≥ P + 0.25·A at k ≤ 2. | A close ≤ P within M = 11 bars after the acceptance bar → 9 (FB); no such close for 11 bars → 12 | 28.3 / 29.4 / 29.4%. Time to failure (K = 3): hazard 11-13% at the first bar after acceptance, falling to 3-5% by bar 10; equal to the matched placebo (bar-1 excess +0.0 to +1.1 pp, all CIs include 0). R10, 12-04: was "flat hazard 3-7% per bar" (`out/r10/hazard.txt`) |
 | 11 | Partially consumed | Clusters / zones only: some constituents traded through, the outer edge not. (E6 tested point levels; not calibrated.) | Outer edge traded through → 7 | Not measured |
 | 12 | Consumed [Mitigated] | Accepted and held for M = 11 bars (AH). Removed from the target set. | Terminal | 15.4 / 14.6 / 14.3% |
 | 13 | Invalidated | Non-price removal: ejected (chart swing more than 15 ATR away at a close), data hole / roll / symbol change (segment break), or merged into another level at creation (3). | Terminal | Ejected: 0.2-0.5% (1h), 1.8-3.0% (15m), 6.8-7.8% (5m) of candidates; E6's 2,000-bar analysis cap ended 0-2.2% |
-| 14 | Expired [Expired] | **Resource rule, not evidence:** the pool budget is exceeded (engine `poolMax` 40: the lowest-ranked pools leave first) or an optional age cap is reached (E6 analysed levels up to 2,000 bars old). E6 found no age (0 to ≥ 10 trading days, 0 to 2,000 bars) at which a level is reached differently from a random price at the same distance and hour. | Terminal | Optional "fresh" reason code for age ≤ 1 trading day: the same-bar rejection excess (+2-3 pp IS) disappears from 2 days |
+| 14 | Expired [Expired] | **Resource rule, not evidence:** the pool budget is exceeded (engine `poolMax` 40: the lowest-ranked pools leave first) or an optional age cap is reached (E6 analysed levels up to 2,000 bars old). E6 found no age (0 to ≥ 10 trading days, 0 to 2,000 bars) at which a level is robustly reached differently from a random price at the same distance and hour. The one knife-edge exception is 1h 5-9 days under the pre-registered side-specific S (B.6); it fails the hour control. | Terminal | Optional "fresh" reason code for age ≤ 1 trading day: the same-bar rejection excess (+2-3 pp IS) disappears from 2 days |
 
 **D.3 · Invariants (double counting).**
 - (i) A pool produces at most **one** sweep event: its first strict trade-through ends its life (states 8, 9, 12). It is
@@ -1078,8 +1176,10 @@ UNC flag.
    - Fallback constant: d ≤ 0.33·H^0.57 ATR.
    - Real levels need no level-specific reach model (`ict_liq` B1, E3).
 4. **Expiry is a resource rule.** Keep the engine's pool budget (`poolMax`) and its 15-ATR ejection; an age cap is
-   optional (E6 found no ageing up to 2,000 bars). Do not add "stale level" penalties: the pre-registered 15m signal is
-   a clock-time artefact (C8).
+   optional (E6 found no robust ageing up to 2,000 bars). Do not add "stale level" penalties.
+   - The pre-registered 15m signal is a clock-time artefact (C8).
+   - The 1h 5-9 day hit under the pre-registered S is a knife edge that fails the hour control and is not monotone in
+     age (B.6; R10, 12-04).
 5. **The unconfirmed sweep is display-only.** It is a coin flip that does not sharpen as the bar ages. Show it as a
    transient tag, never in scoring or alerts (repaint rule §19.1).
 6. **Fix `liqEvt` double counting.** De-duplicate to one event per side per bar. Better still, set `wL = 0` and keep
@@ -1115,13 +1215,24 @@ UNC flag.
 - Verification scripts: `verify_independent.py <SYM> <TF>` and `verify_numbers.py` (both run at the end of
   `run_all.sh`).
 - R10 red-team scripts (also run by `run_all.sh`; outputs in `out/r10/`):
-  - `r10_independent.py <SYM> <TF>`: from-scratch build, no `e6lib` import;
+  - `r10_independent.py <SYM> <TF>`: from-scratch build, no `e6lib` import (run on all 21 series since 2026-12-04);
   - `r10_samples.py <SYM> <TF>`: sampled live levels;
   - `r10_islands.py`: contract-interleaving scan;
   - `r10_stats.py`: T4, A.8, Holm/BH, block, clustering and island sensitivity;
   - `r10_stats2.py [frames_dir]`: positive level effects under different dependence models;
   - `r10_diff.py`: outputs before (`out/pre_r10/`) vs after the R10 code fixes.
-  - `r10_sideS.py [tf ...]`: reach baseline S pooled vs side-specific vs side × hour; own d50 / d80 / β (C14).
+  - `r10_sideS.py [tf ...]`: reach baseline S pooled vs side-specific vs side × hour; own d50 / d80 / β (C14);
+  - `r10_dst.py`: daylight-saving duplicate-hour audit of every raw source (R10.4 P1);
+  - `r10_recheck.py`: independent re-check of the headline numbers (calendar-week bootstrap A.8, multiple-testing
+    recount, availability audit);
+  - `r10_seeds.py [tf ...]`: 10 alternative placebo draws;
+  - `r10_phase.py [tf ...]`: the 5 possible 5-bar sampling phases;
+  - `r10_knife.py [nseed]`: bootstrap-seed sweep of the knife-edge decisions: expiry (a), universality of d50 / d80
+    and stability of p (`out/r10/knife.txt`);
+  - `r10_hazard.py [tf ...]`: failure hazard by bar after acceptance for K = 3 and K = 6 (`out/r10/hazard.txt`).
+- R10, 12-04: a clean end-to-end re-run from the raw CSVs, in an isolated copy with no cached pickles, reproduces
+  every output. That covers `res_<tf>.json`, `unc_<tf>.json`, the expiry JSONs, `flags.txt`, `report_tables.txt`, the
+  `explore_*` outputs and the event and placebo frames; all are bit-identical.
 
 ## Part G · Limitations and caveats
 
@@ -1141,9 +1252,18 @@ UNC flag.
   - It does **not** make intrabar contrasts fair. The UNC real-vs-placebo gap in the shallowest breach bin (5m:
     69.7 vs 58.9%) conditions on the final-bar penetration and should not be read as a level effect.
 - **The S(d) baseline is unconditional.** A live level is untouched by construction (the current bar's high is ≤ P),
-  and S does not impose that. This probably explains part of the −2 to −5 pp reach edge under 1 ATR (B.5).
+  and S does not impose that. This probably explains part of the −2 to −6 pp reach edge under 1 ATR (B.5).
 - **The S(d) baseline pools both sides** (C14), whereas Part A pre-registered a side-specific S_up. R10 checked that the
-  side-specific version changes no edge by more than 0.35 pp and no decision.
+  side-specific version changes no edge by more than 0.35 pp. It does flip the knife-edge 1h expiry decision (none →
+  5-9 days); see B.6. (R10, 12-04: was "and no decision".)
+- **Knife-edge decisions (R10, 12-04).** Several A.4 / A.8 decisions sit within the Monte-Carlo error of a 1,000-rep
+  percentile bootstrap, or within the variation from the placebo draw and the sampling phase. Each is reported with how
+  often it passes (R10.3):
+  - 1h expiry 5-9 days and 5m expiry 1 day;
+  - the universality of d50(H = 5) and d80(H = 20);
+  - 5m reaction age 0 OOS;
+  - 15m WP OOS.
+  None of them changes a design implication.
 - **Race definition.**
   - U = P ± X·A against the nearest live opposite level O (fallback P ∓ 3A), within 60 bars.
   - Other targets (e.g. structural BOS / CHoCH, displacement) were not tested here. E7 covers structure.
@@ -1161,3 +1281,252 @@ UNC flag.
   (Part C) are not FDR-controlled and are used only to choose bookkeeping conventions (K) or to check claims, never to
   claim an effect.
 - **No costs, no trading test.** E6 calibrates state definitions. It does not evaluate a strategy.
+
+---
+
+## Red-team verification (R10)
+
+Verifier: R10 (red team). The E6 report and code were not trusted: every headline number was reproduced from
+independently written code or from a clean re-run, and the decision rules were stress-tested. Three passes:
+- **2026-11-30 / 12-01.**
+  - A from-scratch re-implementation on 5 series and independent statistics code.
+  - Two code fixes: the as-of race target O, and day-block CIs for the UNC table.
+  - The side-pooled S deviation (C14) and the YM / RTY island scan.
+- **2026-12-03.**
+  - The BTC daylight-saving fix (R10.4 P1) and a full re-run.
+  - Placebo-draw and sampling-phase sensitivity.
+  - An independent re-check of the headline numbers.
+- **2026-12-04 (final).**
+  - A clean end-to-end re-run from the raw CSVs.
+  - The from-scratch build extended to all 21 series.
+  - A bootstrap-seed knife-edge test and the failure-hazard curves.
+  - Correction of the statements that the 12-03 re-run had left stale.
+
+Scripts are `r10_*.py` in the E6 folder (Part F); outputs are in `out/r10/`. Corrections in Parts B-G are marked
+"R10" (11-30 to 12-03) or "R10, 12-04".
+
+### R10.1 What was reproduced
+
+| Check | How | Result |
+|---|---|---|
+| Pre-registration | git history and hash | Part A of the current report is identical to Part A in commit `0b8c3c9` (2026-11-28 05:57 UTC). The first E6 code commit is `30ee4d6` (2026-11-29). `out/prereg_snapshot.md` (SHA-256 `54bfc85b…` = `out/prereg.sha256`) is contained verbatim in both. **Genuine.** |
+| End-to-end reproducibility | `qc → build → analyze → unc → expiry_hetero → expiry_tod → summarize → flags → report_tables → explore_*`, re-run from the raw CSVs in an isolated copy with no cached pickles | **Bit-identical.** Every `res_<tf>.json`, `unc_<tf>.json`, expiry and `explore_*` JSON matches leaf for leaf (0 differences). `qc.txt`, `flags.txt`, `report_tables.txt`, `summary_1h_15m_5m.txt` and `explore_*.txt` are byte-identical, as are all 21 level / event objects and the 6 event / placebo frames. The pipeline is deterministic. |
+| Levels, events, taxonomy, races | `r10_independent.py` on **all 21 series**: own CSV loaders, ATR, pivots, 4H / D swings, sessions, PD / PW, merge lifecycle, features, classification and as-of race; no `e6lib` import | Identical on every series: bars and ATR (max diff 3e-14); candidates by source (e.g. BTC 42,361); end reasons; first trade-throughs on (ts, side, price), **84,580 of 84,580**; subtype labels and race codes (0 mismatches; max \|g\| diff 7e-15). Per-dataset IS N and K are identical on 21 / 21 and M on 17 / 21. The 4 M differences (6E 5m, NQ 5m, NQL 1h, YM 15m) are all series whose own K ≠ 6. The pipeline evaluates their M at their own K, the R10 script at K = 6: a definitional difference, not a defect. |
+| Sampled live levels (approach band, expiry) | `r10_samples.py`, from-scratch lifecycle | ES 1h (8,159 samples) and CL 1h (6,034; 5 data segments): identical level, bar, as-of price, d, reach at H = 3 / 5 / 10 / 20, split and age. |
+| Classification, T2, T3 | `r10_recheck.py`: own classification from the raw event features | 0 label mismatches at levels 1 / 2 / 3, real and placebo, on every TF. T2 shares and the T3 point estimates (N 3 / 3 / 3, p 0.319 / 0.333 / 0.343, K 6 / 6 / 6, M 15 / 14 / 13; K = 3: M 11 / 11 / 11) reproduce. |
+| T4 contrasts, A.8 | `r10_stats.py`: own moving-block day bootstrap (seed 2026). `r10_recheck.py`: i.i.d. calendar-week bootstrap, placebos clustered on their own date. Independent pandas point estimates. | All 42 Δ identical (to 0.01 pp); p within 0.033 of the pipeline. **A.8 fails in all 42 cells under every dependence model.** The smallest OOS family-Holm is 0.062-0.089, always 15m WP. |
+| Multiple testing | recount from `res_<tf>.json` and `summarize.py` | 124 p-values in 20 families: 6 placebo and 6 geometry (TF × split), 6 expiry (TF × split), 2 WP-vs-SR (per split, 3 TFs each). 10 BH survivors (B.8). No real-vs-placebo test survives: min Holm 0.084, min BH 0.123. |
+| `liqEvt` replay | against the Pine source | Decay 0.5^(1/24); pools iterated newest first; HOLD `close > top`, REJECT `close < price` (SSL mirrored); sequential clamp to ±1; D = 0.30 · Δ`liqEvt`. Matches `baseline_v2.pine` (strict `touched` 622-623, 1535, 1559, 1580-1582) and `dol_engine.pine` (1663, 1688, 1708-1710, 2088). |
+| Lookahead / availability | `r10_recheck.py` (6): explicit availability rules re-derived and checked on every series | 0 violations: chart pivots at origin + 5 (65,152), 4H swings (9,441) and D swings (1,413) at the last chart bar of the 3rd confirming HTF bar, PD (15,090), PW (2,606), sessions (45,262); no trade-through between origin and avail (125,954); event = first strict trade-through at the as-of price (84,580). Event features use ATR[ts − 1]; sampled features use bars ≤ t; IS events within 140 bars (samples within 20 bars) of the OOS start are purged; 2-day embargo. |
+| Data: timezones, DST, rolls, GC | `qc.py`, `r10_dst.py`, `r10_islands.py` | CME 1h / 1-min sources: 0 duplicate naive-ET stamps. BTC: 9 fall-back duplicates (fixed, R10.4 P1). GC 1h: 128 gaps > 4 ATR and 640 island bars against ≤ 20 in any other file, so **the exclusion is justified**. NQL is truncated at 1,048,575 rows. YM / RTY 1h roll interleaving (20 / 18 island bars) touches 0.43% of 1h events and is immaterial. |
+| Report tables | the report against the current outputs | T1-T9, T3b, T4, T5b, T6, T7, T8, T8b and C9-C11 match `report_tables.txt`, `flags.txt` and `explore_*.txt`, apart from the stale statements corrected in R10.2 (8). |
+
+### R10.2 Defects found and corrected
+
+Code (fixed; outputs regenerated):
+1. **(R10.2-1) Lookahead in the race's opposite level O** (2026-11-30).
+   - `analyze.races` priced each live opposite level at its *final* price, after any later 0.10-ATR merge that had
+     moved it outward. A decision at bar td therefore used merges that happened after td.
+   - Fix: `e6lib.simulate` logs every merge-driven shift, and `build.py` stores the log and the creation price.
+     `e6lib.opp_level`, `analyze.races` and `verify_independent.py` now price O as of td.
+   - Impact: R10.4 P2.
+2. **BTC daylight-saving duplicate hour** (2026-12-03): see R10.4 P1.
+3. **i.i.d. CIs on clustered events** (2026-11-30).
+   - 31.5 / 35.9 / 42.3% of real events (5m / 15m / 1h) share their sweep bar and side with another pool, so their
+     outcomes are identical.
+   - `unc.py` now also reports day-block bootstrap CIs (`ci_block`; T6, D.2 row 7a). They are up to 1.9× as wide as
+     Wilson. No point estimate changed.
+4. **Unmatched failure contrast carried into C9** (2026-12-03). `explore_K.py` compared all real accepted events with
+   placebos that exist only for matched events (the C11 defect). It now also reports the matched-only contrast for
+   K = 3, and the K = 3 failure excess vanishes (C9, C11).
+
+Undisclosed deviation and data:
+
+5. **The reach baseline S pools both sides** (C14), whereas Part A pre-registered a side-specific S_up.
+   - It moves no edge by more than 0.35 pp.
+   - After P1 it flips one knife-edge decision: 1h expiry 5-9 days (R10.3).
+6. **Roll interleaving in YM / RTY 1h** (flagged, not repaired).
+   - 20 / 18 island bars around the June and September 2025 rolls.
+   - Excluding the 169 affected events (0.43%) moves no Δ by more than 0.5 pp and changes no decision.
+
+Text corrected on 2026-11-30 to 12-03 (marked "R10"):
+
+7. (a) Subtype rates *track* geometry within about ±5 pp; they do not equal it.
+     - 8 of 42 excess-vs-geometry CIs exclude 0, and 2 survive BH: 15m WP OOS +4.0 and 5m WP OOS +2.2 pp.
+   (b) 15m WP OOS (+4.6, IS +0.2) meets every A.8 condition except Holm (0.084). It is a near miss, not a clean null.
+   (c) UNC: "all thirds within ±3 pp" → 46.8-53.6%.
+   (d) M = q80 + 1 is one bar wider than an 80% window.
+   (e) N = 3 is a pooled choice on the 3-vs-4 edge. The per-dataset N is 4 for NQL 5m and 6B 5m.
+   (f) C0's verification reused the pipeline's level set; R10.1 closes the gap.
+   (g) B.8's BH list wrongly included 15m expiry age 2. D.2 row 7b's 15m share is 49.8%.
+   (h) T4 1h after P1: SR OOS −2.7 (p 0.044) → −2.2 (p 0.10).
+
+Text corrected on 2026-12-04 (marked "R10, 12-04"). These are statements the 12-03 re-run left stale, plus overclaims:
+
+8. (a) **1h expiry (A.4-6 a).** B.6, C14, the History, Summary item 5, D.1, D.2 row 14, Part E item 4 and Part G
+       said or implied "1h: none" and "the side-specific S changes no decision". After P1:
+       - with the pre-registered side-specific S the rule returns **5-9 days** (IS −2.7 [−5.2, −0.00], OOS −5.6
+         [−9.2, −2.0]);
+       - with the pooled S it returns none (IS upper bound +0.04);
+       - B.6 also showed the pre-fix numbers (IS −2.3 [−4.9, +0.4], OOS −5.9).
+
+       The report now states both decisions and their fragility (R10.3). The 5m "none" was found to be a knife edge
+       as well (1 day in 14 / 30 seeds), and is flagged in B.6 and D.1.
+   (b) **Universality of the approach band.** B.5 said "every d50(H) and d80(H) has overlapping IS CIs", and the
+       Summary said "universal". `flags.txt` shows that d50(H = 5) and d80(H = 20) fail the operational rule, by
+       0.013 and 0.005 ATR.
+   (c) **1h approach-band values in the Summary and D.1** were pre-P1:
+       - c 0.317 → 0.308;
+       - β 0.582 [0.550, 0.612] → 0.591 [0.561, 0.628];
+       - d50(10) 1.223 → 1.212;
+       - d80(10) 0.466 → 0.448;
+       - d80(3) 0.149 → 0.156;
+       - common d50(10) CI 1.190-1.255 → 1.180-1.255;
+       - β CI range 0.52-0.62 → 0.52-0.63;
+       - adopted d80(10) 0.44 → 0.43.
+   (d) **Failure hazard.** D.2 row 10 ("flat hazard 3-7% per bar") and Summary item 3 ("5-7% to 2-3%") described the
+       K = 6 curve, or no curve. For the adopted K = 3 the hazard falls from 11.0-13.4% at bar 1 to 2.9-4.5% at bar
+       10. It equals the matched placebo at bar 1 (+0.0 to +1.1 pp, all CIs include 0; `out/r10/hazard.txt`).
+   (e) **The q80 of the K = 3 failure time** is 10 on every TF IS, but 11 at 1h OOS (was "10 on every TF").
+   (f) **B.8 family wording.** WP-vs-SR is tested per split with the three TFs in one family, not "per TF × split".
+   (g) **Approach reach edge under 1 ATR** is −2 to −6 pp (1h 0-0.5 ATR at H = 3: −5.8), not −2 to −5 (Summary,
+       D.2 row 5, Part G).
+   (h) **C9 1h rows** were pre-P1. They differed by ≤ 0.001, and the loss range is now 0.1-2.5 Youden points.
+
+No other code defect was found. In particular, the following were checked and are free of lookahead:
+- pivots (available at pivot + 5);
+- HTF swings from completed HTF bars only;
+- session, day and week extremes;
+- ATR at ts − 1 and sampled features;
+- the purge and embargo;
+- the placebo construction (same split, side and session bucket, untouched for 10 bars).
+
+Normalisation is per event (ATR at ts − 1), never full-sample.
+
+### R10.3 Stress tests and knife edges
+
+- **Dependence model (`r10_stats.py`, `r10_recheck.py`).**
+  - Block length 5 and 10 trading days instead of 1-2: every T4 p below 0.25 moves by ≤ 0.04. Larger p move by up to
+    0.13 (5m FB OOS 0.47 → 0.34). The 11-30 text said "every p ≤ 0.04".
+  - i.i.d. calendar-week bootstrap: 15m WP OOS Holm 0.062.
+  - Placebos clustered on their own date: Holm 0.063.
+  - A.8 passes 0 of 42 in every case.
+- **Placebo draw (`r10_seeds.py`, 10 alternative group-shuffle / draw seed pairs).**
+  - A.8 passes 0 cells in every draw.
+  - 15m WP OOS Δ: pipeline +4.57; the 10 alternative draws give mean +3.37, range +2.29 to +3.99. The best
+    alternative-draw Holm is 0.193.
+    - The pipeline's draw is the most favourable of the 11, so **the "near miss" is partly a lucky draw**.
+  - 1h SR OOS: pipeline −2.24, alternative mean −2.07, min Holm 0.429.
+  - The 5m reaction effect at age 0 OOS (B.6 b, pipeline +1.7, p 0.054) is p < 0.05 in **6 of 10** alternative draws
+    (mean +1.8). "OOS not significant" is therefore itself draw-dependent.
+    - The 5m reaction-expiry reading (2 days IS, fall back to (a) OOS) is fragile.
+    - The effect stays small and non-directional.
+  - 15m LR IS is Holm < 0.05 in 4 of 10 draws. It is IS only, and A.8 requires OOS.
+  - J real − placebo: OOS no rule has a CI excluding 0 in any draw.
+    - IS, the 5m count rules c0 ≥ 4-6 are about −0.02 (real *below* placebo) with a CI excluding 0 in 7-8 of 10 draws.
+      The pipeline draw shows the same.
+    - Elsewhere at most 2 of 10 draws exclude 0 for any single rule.
+    - Acceptance is not more informative at real levels.
+- **Sampling phase (`r10_phase.py`; levels sampled every 5 bars, phases 0-4).**
+  - 1h expiry returns 5-9 days in phases 0 and 4 under the side-specific S, and in phase 4 under the pooled S.
+  - 15m returns age 1 in all 5 phases (both baselines).
+  - 5m returns none in phases 0-3 and age 1 day in phase 4.
+  - Universality flags flip with the phase. d50(H = 5) is N in phases 0 and 2. d50(H = 10) is N in phases 1, 3 and
+    4. d80(H = 3) is N in phase 1. d80(H = 10) is N in phase 3. d80(H = 20) is N only in phase 0. β is universal in
+    every phase.
+- **Bootstrap seed (`r10_knife.py`; 30 seeds × 1,000 reps).** A decision taken at a 95% percentile bound carries the
+  Monte-Carlo error of the bootstrap itself.
+  - **1h expiry 5-9 days**: the rule returns 5-9 in **20 / 30** seeds with the side-specific S and **14 / 30** with
+    the pooled S. The IS CI upper bound ranges −0.18 to +0.31 pp (side-specific) and −0.13 to +0.33 pp (pooled).
+    - The OOS bound is below 0 in 30 / 30 seeds.
+    - No other 1h bucket passes in any seed.
+  - **15m expiry age 1 day**: 30 / 30 seeds, both baselines.
+  - **5m expiry age 1 day** (pipeline: none) is also a knife edge.
+    - The rule returns it in 14 / 30 seeds with the pooled S and 7 / 30 with the side-specific S.
+    - The OOS upper bound ranges −0.10 to +0.25 pp across the two baselines.
+    - It vanishes with the hour-matched baseline (+1.1 / +1.4 pp), like 15m age 1.
+  - **p stability**:
+    - 1h is stable in 0 / 30 seeds: OOS 0.3305 lies above the IS upper bound, 0.3274-0.3287, in every seed. "1h
+      unstable" is robust.
+    - 15m and 5m are stable in 30 / 30.
+  - **Universality** (the three per-TF IS CIs share a value):
+    - d50 and d80 at H = 3 and 10, d80(H = 5) and d50(H = 20) are universal in 30 / 30 seeds.
+    - d50(H = 5) is universal in 0 / 30 (gap −0.015 to −0.005 ATR).
+    - d80(H = 20) is universal in 7 / 30 (−0.013 to +0.008 ATR).
+- **Lookahead audit.** The from-scratch build with explicit availability rules gives the identical level set, and the
+  audit has 0 violations (R10.1).
+- **Roll gaps.** The index futures show no quarterly roll jump; their largest gaps are weekend and holiday opens. CL's
+  three largest gaps (−17.7, −11.5 and +13.0 ATR) are two segment breaks (data holes > 80 h) and one weekend open.
+  Gap-throughs are excluded as pre-registered.
+
+**Reading.** Every directional and level-specific conclusion survives all of these perturbations:
+- A.8 fails in every cell;
+- J real = J placebo;
+- failure rates real = placebo;
+- WP = SR;
+- no robust ageing.
+
+What does not survive are claims of the form "exactly this decision" on the threshold-type estimands:
+- the 1h 5-9 day and 5m 1 day expiry;
+- the universality of single d50 / d80 cells;
+- the significance of the 5m OOS reaction at age 0;
+- the size of the 15m WP near miss.
+
+The report now reports these as knife edges.
+
+### R10.4 Code fixes: impact of the re-runs
+
+- **P1 · BTC daylight-saving duplicate hour (2026-12-03; `r10_dst.py`, `out/r10/dst.txt`, `out/r10/diff_dst.txt`).**
+  - The defect.
+    - The loaders convert UTC to naive ET and de-duplicated on the naive-ET stamp.
+    - BTC trades through the US fall-back hour, so its two 01:00 ET bars collided at every fall-back from 2016 to
+      2024, and one was dropped (9 bars, 0.011%).
+    - The unstable sort kept an arbitrary copy.
+    - The CME sources have 0 duplicates: the market is closed at the Sunday 02:00 ET switch.
+  - The fix: `e6lib._finish` orders and de-duplicates BTC on UTC.
+  - Impact on the data:
+    - BTC bars 79,048 → 79,057;
+    - events 84,578 → 84,580 and placebos 126,852 → 126,853;
+    - 499 BTC events (2.07%) have a fall-back hour in their window.
+  - 15m and 5m outputs are bit-identical.
+  - On 1h the changed bar list re-drew BTC's seeded placebos and shifted its 5-bar sampling phase. That moved:
+    - 1h placebo columns by up to 1.6 pp (SR OOS Δ −2.7 → −2.2);
+    - the 1h approach band (d50(10) 1.223 → 1.212, β 0.582 → 0.591);
+    - the 1h 5-9 day expiry IS edge (−2.3 [−4.9, +0.4] → −2.7 [−5.2, +0.04]).
+  - T4's real-event columns moved by ≤ 0.1 pp.
+  - The 12-03 pass updated T4 and T7 but left the items in R10.2 (8). They are corrected here.
+- **P2 · As-of opposite level O (2026-11-30; R10.2-1; `out/r10/diff_Ofix.txt`).**
+  - No real-event race code changed. At most 2 placebo race codes per TF and X changed (15m, 5m).
+  - g changed on ≤ 385 of 38,915 1h events and on ≤ 29 events per race on 15m / 5m.
+  - 13 displayed numbers moved by one unit in the last digit.
+  - No decision changed.
+
+### R10.5 Verdict
+
+**CONFIRMED WITH CORRECTIONS.**
+- **The pipeline is engine-faithful and, after the fixes, free of lookahead.**
+  - Two code defects were found and fixed: a small lookahead in the as-of race target (P2) and the BTC
+    daylight-saving duplicate hour (P1).
+  - A clean re-run from the raw CSVs reproduces every output bit for bit.
+  - A from-scratch build of all 21 series reproduces every level, event, label and race (84,580 / 84,580).
+- **Every headline result reproduces and survives the stress tests:**
+  - the taxonomy frequencies;
+  - **A.8 fails on all 42 subtype cells**, so every subtype is a label, not a signal. There are 0 passes under every
+    dependence model tried, in all 11 placebo draws and under the block-length variants;
+  - WP = SR;
+  - J real = J placebo;
+  - failed breakouts no more frequent than at random prices;
+  - N = 3, per-TF p (1h unstable), K not identified at the grid edge, M = 11 for K = 3;
+  - the `liqEvt` over-count and the de-duplicate / `wL = 0` recommendation.
+- **The corrections:**
+  - (i) The 1h expiry decision under the pre-registered side-specific S is **5-9 days**, not none.
+    - It is a knife edge: 20 / 30 bootstrap seeds, 2 / 5 sampling phases, fails the hour control, not monotone.
+    - It does not change the design implication (expiry is a resource rule), but the report no longer says that no
+      pre-registered age rule fires on 1h.
+    - The 5m "none" is a knife edge too: 1 day in 14 / 30 seeds, removed by the hour control.
+  - (ii) The approach band is close across TFs but not universal in every cell.
+  - (iii) The stale post-P1 1h values, the K = 3 hazard, the WP-vs-SR family wording and smaller wording fixes are
+    corrected.
+  - (iv) Two further results are reported with their draw dependence: the 15m WP near miss is partly a favourable
+    placebo draw, and the 5m OOS reaction at age 0 is significant in 6 of 10 alternative draws.
+- **None of the corrections changes a design implication in Part E.**
