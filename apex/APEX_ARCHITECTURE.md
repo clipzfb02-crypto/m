@@ -1799,3 +1799,43 @@ All three decisions are honoured. Module ids M01-M26 match across this document,
 - the gap-window exclusion (a cone narrower than the tested one).
 
 The validation plan is now internally consistent. Its kill rule is honest about its limited power.
+
+### Second pass (RT_math, 2026-12-04)
+
+- **Why there is a second pass:** this RT_math task was started three times. The first run wrote everything above. The second left `apex/APEX_TESTS/math/rt_math2_checks.py` (checks R2-1 to R2-9) but applied no edit. This pass re-ran that script, extended it (R2-10 to R2-14), checked each candidate against the text, and applied the fixes below. Output: `apex/APEX_TESTS/math/rt_math2_checks.out.txt` (fixed seeds; reproduces exactly).
+- **Not run:** no experiment was re-run. Simulations are reduced models (zero drift, Brownian paths, iid residuals), not market evidence. `apex_math_reference.py` is unchanged, so MATH's SHA-256 prefixes stay valid. Every edit is tagged "RT_math pass 2".
+
+| # | Sev. | Finding (with the arithmetic) | Fix (where) |
+|---|---|---|---|
+| M-23 | M | **The race display mixed a conditional and an unconditional number.** "▲ first ≈0.64 … neither ≈0.22" shows P↑ = Π↑/(Π↑ + Π↓), conditional on a decided race, beside the unconditional N. A reader infers ▼ first = 1 − 0.64 − 0.22 = 0.14; the truth is Π(b, a) = 0.281 (a = 3.226, b = 5.034, H = 60: Π↑ 0.499, Π↓ 0.281, N 0.220; R2-1). This breaks the typed-number rule for a K3 value | Display is the joint triple "▲ first ≈0.50 · ▼ first ≈0.28 · neither … ≈0.22", which sums to 1. P↑ appears only in Debug, labelled "of races decided" (§8.5; MATH F-34; DOL §11 row and reaction-odds rule; FORECAST display table; REGISTRY DOL-08) |
+| M-24 | M | **The zero-edge drag counted gap risk as a cost.** drag_R = −CRR′ includes Σ N·g. But O7 fills a gap through T at the open, as it does a gap through I, so MATH §A3's optional-stopping result E[R_gross] = 0 holds with breaks in the horizon. Simulated with a 1.5-ATR gap at bar 6: E[gross R] = −0.0016 ± 0.0025, while the one-sided excess beyond the stop is 0.041 R (R2-2). E12 T3d validated the drag as −c/(S + c), with no break term (REGISTRY RSK-03). N13 said a POOR trade "loses ≈ 0.14 R to costs alone" even when the 0.14 was a weekend gap term | drag_R = −CRR. The break term is the separate readout gap_R = CRR′ − CRR, "gap risk beyond the stop (a tail, not an average cost)". The CRR′ **gate is unchanged**: E12 C5's tail-risk permission is kept as a declared choice (§11.2, §12.3 N13; MATH F-57, EX-10; REGISTRY RSK-07; VALIDATION VP-D8 now predicts −CRR; BUILD_PLAN S13 `gapR*`) |
+| M-25 | M | **The placebo was not permission-matched, so the verdict leaned toward BEATS.** The placebo opened on every data-clean slot, while markers must pass CRR′ < 0.05. Under zero drift E[net R] = −CRR per record, so E[marker − placebo] = CRR̄_P − CRR̄_M > 0 with no directional content. A reduced model gives +0.012 R (identity +0.017 R; R2-10) against the 0.02 R materiality margin. The same bias pushes the offline KILL rule toward "not harmful", so a protective rule failed open | The placebo opens only where Q, V and both C checks hold for its own side and geometry (skipped slots counted). The verdict and P6-M1 compare **R before costs** (net R + CRR_i), which removes the cost mix exactly. Each ledger's net R stays on its own line; the cost-mix offset is a Debug readout (§12.8, §19.2; MATH F-65, F-67; VALIDATION P6-M1) |
+| M-26 | M | **The MDEs omitted the 0.02 R margin, and the power claim was optimistic.** KILL needs Δ̂ < −0.02 − 1.96·SE, so its 80%-power MDE is 0.02 + 2.80·SE: 0.42 / 0.25 / 0.15 / 0.09 R at n_M = n_P = 100 / 300 / 1,000 / 3,000 (R2-11). The plan said "protects against harm ≳ 0.1 R", which needs ≈ 2,450 markers per ledger, more than D1-D3 yield per TF group at P6-M2's rates. The on-chart MDE is 0.02 + h + 0.84·√V̂ (EX-28: 0.32 R, not 0.30) | Formulas and statements corrected (VALIDATION P6-M1 verdict and power; MATH F-67, EX-28; §12.8; residual concern 4 above) |
+| M-27 | L | **The anytime guarantee on sliding windows was unquantified.** 𝒲 and the 300-record ring slide. Under H₀, the chance of ever crossing rose from 1.8% over one 14,000-record window to 3.5% over four, against 1.8% for a cumulative sum (R2-8): still below α for ≤ 40,000-bar charts, but growing with length | Quantified as note (iii) in §10.5 and in §12.8. P6-P1 reports the false-label rate against windows elapsed (VALIDATION §5 item 5). Already listed as provisional in §19.1 |
+| M-28 | L | **The NONE label overstated the wait for a band.** It printed 3·(10·H − size(R_{H,g_t})), the bars until the *current tercile* reaches PROVISIONAL. A U0 band appears at a pooled count of 10·H, i.e. after 10·H − Σ_g size bars: 100 vs 1,290 bars at H = 60 with 500 pooled and 170 in the tercile (R2-6) | NONE label uses 10·H − Σ_g size. The per-tercile count stays the N7 marker reason (§9.2; FORECAST §3.6) |
+| M-29 | L | **A DATA_LIMITATIONS §6 row was stale.** The 2 pp-bias row still read "deff 1 only" in every column after the per-cell rule. 2,361 records per tercile need ≈ 5,630 bars, so a 5,000-bar chart cannot reach K4 (it would need deff ≲ 0.9), and the default window allows deff ≲ 1.8. The 5,000 column of the S = 0 row is deff ≲ 2.3, not "deff 1 only" (R2-14) | Both rows corrected |
+| M-30 | L | **One cone-history figure was too high.** NORMAL at H = 20 is 76·20 + 500 = 2,020 bars, printed ≈ 2,100 (DATA_LIMITATIONS already had 2,020; R2-13) | ≈ 2,000 (§9.2) |
+| M-31 | L | **A symbol collided across sections.** §10.5 defined V with "E_g" without saying it is a residual sum, two sections after §10.3's E_b = Σ p_prior. Read as expected hits, V measures block-size spread, not calibration error | Defined as E_g = Σ(y − p̂) = §10.4's S_g (§10.5) |
+
+**Re-checked in this pass, and consistent (no change):**
+- **Window sizing:** §10.4's per-cell W_cal figures: 11,100 / 19,200 (S = 0), 16,200 / 27,500 (even chance), deff ≲ 4.6 / 8.3. DATA_LIMITATIONS' 3,100 / 11,700 / 19,800 (clause (a)'s 500 issue bars bind at deff 1).
+- **Coverage ring:** N_cov = 250 / 334 / 300 / 286 / 313 / 300 for H = 20 … 120. The Wilson detection limits at n_eff 25 and 50 are ≤ 0.643 / ≥ 0.957 and ≤ 0.689 / ≥ 0.911.
+- **Mock-up intervals:** Wilson 11/26 [0.255, 0.611] and 12/31 [0.237, 0.562]; CS half-width 0.57 R at n 26.
+- **Constants:** p₀ = 0.95 at d = 0.304 ATR (H = 60), which matches the f_pot tie note; survival N(24; 2, 2) = 0.0707, N(6) = 0.617, N(15; 1.8, 2.1) = 0.189.
+- **P6-M1 arithmetic:** fixed-sample half-widths 0.160 / 0.088 / 0.051 R, KILL at Δ̂ < −0.11 R for n = 1,000, and ≈ 17,400 markers per ledger for a −0.05 R effect (this one already included the margin).
+- **Learner and gate:** OE50 = the Beta-binomial posterior-mean shift; PAV on shifts gives a monotone p_disp; the slope band [0.8, 1.25] = [0.8, 1/0.8] with OFF at [0.75, 1/0.75]; the mixture CS boundary; EM_H fallback 0.42156·√H.
+
+**Residual concerns added by this pass (owner in brackets):**
+9. **CRR′ still gates on a tail whose expected cost is zero.** A weekend six bars into a = b = 2 ATR adds 0.139 to CRR′ (POOR), while the expected net R stays −CRR. That is E12 C5's deliberate tail-risk permission, now labelled as such. P6-B1 tests the tail's size. If the user wants permissions to depend on expected cost only, the gate becomes CRR [lead architect; user guide].
+10. **"BEATS" now speaks about selection before costs.** The user guide must say that the verdict compares markers with random entries under the same permissions before costs, and that each ledger's net line carries the costs [user guide].
+11. **The permission-matched placebo opens fewer records**, so n_P and the verdict's power fall further. P6-M1 reports n_P and the skipped slots [Phase 6].
+12. **N7 can mislead in U0.** "not enough history for a range" also fires while a U0 band is drawn; "… for a regime-adjusted range" would be exact [FORECAST owner].
+13. **The P6-M1 MDE stays large.** At the marker counts D1-D3 can yield, it is ≈ 0.15-0.4 R. The kill rule catches gross harm only; "INCONCLUSIVE (MDE x R)" is the expected Phase 6 result [Phase 6; user guide].
+
+**Verdict after the second pass: PASS WITH FIXES.**
+- The core mathematics (priors, race, survival, cone, gate arithmetic) stands.
+- This pass fixed three medium defects of honesty or statistics:
+  - a displayed race whose numbers implied a wrong third probability;
+  - a gap tail presented as an expected cost;
+  - a placebo comparison that leaned toward BEATS and failed open on the kill rule.
+- It also put the materiality margin back into every MDE. None of these changes a user decision or a gate threshold.
