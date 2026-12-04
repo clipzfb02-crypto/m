@@ -694,7 +694,13 @@ def scan(scratchpad=None):
     for p, m in models.items():
         dyn_any[p] = any(x["dyn"] for x in m["nodes"].values())
     for p, rec in recs.items():
-        reach = src[(p, ENTRY)] | src.get((p, MAIN), set())
+        starts = [(p, ENTRY), (p, MAIN)]
+        if rec["kind"] == "test" and p.endswith(".py"):
+            # unittest/pytest call every top-level test class and function by reflection, so nothing in the module
+            # references them: count the whole module as run (verifier fix; test_ref_s4_htf_levels.py reads BTC_1h
+            # inside a TestCase and was missed)
+            starts.append((p, ALL))
+        reach = set().union(*[src.get(k, set()) for k in starts])
         defines = src[(p, ALL)]
         rec["reach"] = sorted(x for x in reach if not x.startswith("ID:"))
         rec["reach_ids"] = sorted(x[3:] for x in reach if x.startswith("ID:"))
@@ -704,7 +710,7 @@ def scan(scratchpad=None):
         rec["dynamic"] = dyn_any[p]
         # provenance: which files contribute each reached source (first hop files)
         prov = defaultdict(set)
-        for (q, n) in _reach_nodes(graph, (p, ENTRY)) | _reach_nodes(graph, (p, MAIN)):
+        for (q, n) in set().union(*[_reach_nodes(graph, k) for k in starts]):
             for t in direct.get((q, n), ()):
                 prov[t].add(os.path.relpath(q, REPO) + ("" if n in (ENTRY, ALL) else f"::{n}"))
         rec["provenance"] = {k: sorted(v)[:6] for k, v in prov.items()}
@@ -1045,8 +1051,10 @@ ent("E12", "R10", "D1/D2/D3/D4a", "r10/*.py, r10_pine.sh (M22 sketch on data-lab
     "ends 2026-04-15", "DESC", R + "E12_tradeability.md R10; " + X + "E12_tradeability/r10/r10_indep_nql.py:6-9, "
     "r10_pine.sh:5-6", ["NQL_RAW", "LAB", "STUDY_CME", "STUDY_BTC1H", "DERIVED"])
 ent("E12", "R10", "D4b", "r10c_pine_symbols.sh: PineTS before/after runs of the M22 sketch on data-lab BTC 1h",
-    "last 1,500 bars of BTC_1h (2026-09-28 -> 2026-11-29)", "DESC",
-    X + "E12_tradeability/r10/r10c_pine_symbols.sh:12-14 (--bars 1500)", ["LAB", "DERIVED"],
+    "file parsed whole; the script runs on the first 1,500 bars only (2012-01-01 -> 2012-03-03 11:00): --bars N keeps "
+    "chart bars [0, N), so no row after 2025-01-07 enters (read, unused)", "DESC",
+    X + "E12_tradeability/r10/r10c_pine_symbols.sh:12-14 (--bars 1500); apex/validation/pine/run_pinets.mjs header "
+    "comment and buildSeries (chart.slice(skip, end), end = bars)", ["LAB", "DERIVED"],
     "checks that a code fix changes symbol-class handling; no value chosen on outcomes.")
 
 # ---- E13 stress suite (D8)
@@ -1156,14 +1164,18 @@ ent("KB", "K7", "D1/D3/D4a/D4b/X-IDX", "K7 risk maths (PREREG written 2026-12-04
     K + "K7_risk_math/PREREG.md; t1_hwr.py:29, 65; t3_var.py:23, 91; t4_sharpe.py:126-135; t5_corr.py:31, 77-78",
     ["LAB", "DERIVED"], "no contract document cites K7 as of this audit; conservative class FIT.")
 ent("OT", "main", "D1/D2/D4a/D4b", "PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h",
-    "per command line; BTC 1h self-test on the whole file (130,206 bars) and --bars N tails", "DESC",
+    "per command line; BTC 1h self-test on the whole file (130,206 bars); --bars N runs keep the first N bars "
+    "(run_pinets.mjs header comment and buildSeries)", "DESC",
     "apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md",
     ["LAB", "DERIVED"], "harness controls and v2 baselines; nothing fitted.")
 ent("P5", "main", "D1/D2/D4b", "Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC "
     "1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line",
-    "BTC 1h last 8,000 bars (2026-01-08 -> 2026-11-29); references on NQ 1h, ES 5m, BTC 1h 2025-2026", "DESC",
+    "G4 and S1: BTC 1h --bars 8000 = the first 8,000 bars (2012-01-01 -> 2012-11-29; read, unused for D4b); references "
+    "and their tests on NQ 1h, ES 5m and BTC 1h: BTC whole, from bar 120,000 (after 2025-01-07) and 2025-2026", "DESC",
     "apex/APEX_TESTS/phase5/step_gate.sh:23-26, 105-110 (G4: non-na coverage of core plots); behavioural/S1.sh:2-14, "
-    "38-40 (S1 = S0 equality checks); ref/ref_s3_atr.py:88, 716; ref/ref_s4_htf_levels.py:814-816", ["LAB", "DERIVED"],
+    "44 (S1 = S0 equality checks); apex/validation/pine/run_pinets.mjs buildSeries (--bars = end index); "
+    "ref/ref_s3_atr.py:84-88, 716; ref/ref_s4_htf_levels.py:814-816; ref/tests/test_ref_s3_atr.py:421; "
+    "ref/tests/test_ref_s4_htf_levels.py:261, 311-312, 366", ["LAB", "DERIVED"],
     "build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on "
     "outcomes. Phase 5 is still running: its STEP_LOG is the record.")
 ent("P6", "prep", "D1/D2/D4a/D4b/D8s", "Phase 6 preparation: VP-0c harness controls (control probes, no APEX script) on "
@@ -1248,7 +1260,9 @@ res(x + "E11_mtf_intermarket/r10/r10_inter.py", "POST", "D4b", "E11 R10", "WNB =
 res(x + "E11_mtf_intermarket/r10/r10_mtf.py", "POST", "D4b", "E11 R10", "E.load with the report's spans (175, 242-249)")
 res(x + "E11_mtf_intermarket/r10/r10b_verify.py", "POST", "D4b", "E11 R10",
     "second R10 pass: E.load('BTC', '1h', start='2019-01-01'), no end (164); stored out/mtf_L3.json and c5.json (115, 241)")
-res(x + "E12_tradeability/r10/r10c_pine_symbols.sh", "POST", "D4b", "E12 R10", "--bars 1500 of BTC_1h (13-14)")
+res(x + "E12_tradeability/r10/r10c_pine_symbols.sh", "READ-UNUSED", "D4b", "E12 R10",
+    "--bars 1500 of BTC_1h (13-14) = chart bars [0, 1500) = 2012-01-01..2012-03-03 (run_pinets.mjs buildSeries); the rest "
+    "of the file is parsed, not run")
 res(K + "K3_machine_learning/t0_math.py", "NO-POST", "-", "KB K3",
     "loads only NQL_1h (153); the BTC flag is k3lib's DATASETS table in the import closure")
 res(K + "K3_machine_learning/t1_leakage.py", "POST", "D4b", "KB K3", "k3lib BTC_1h start 2017-01-01, no end (k3lib.py:22, 30)")
@@ -1295,8 +1309,19 @@ res("apex/APEX_TESTS/phase5/ref/ref_s4_htf_levels.py", "POST", "D4b", "P5",
     "Phase 5 reference: reads the data file named on the command line (814-816, 889); BTC preset row (138). Equality "
     "checks against the Pine build only")
 res("apex/validation/python/apexdata.py", "POST", "all", "LIB", "the data-lab builder, QC and catalog read every file whole")
-res("apex/APEX_TESTS/phase5/step_gate.sh", "POST", "D4b", "P5", "G4: BTC_1h --bars 8000 (110)")
-res("apex/APEX_TESTS/phase5/behavioural/S1.sh", "POST", "D4b", "P5", "BT=(... BTC_1h ... --bars 8000) (40)")
+res("apex/APEX_TESTS/phase5/step_gate.sh", "READ-UNUSED", "D4b", "P5",
+    "G4: BTC_1h --bars 8000 (110) = chart bars [0, 8000) = 2012-01-01..2012-11-29 (run_pinets.mjs buildSeries; "
+    "ref_s3_atr.py:84-85 'BTC 1h 2012 (the first 8,000 bars'); the rest of the file is parsed, not run")
+res("apex/APEX_TESTS/phase5/behavioural/S1.sh", "READ-UNUSED", "D4b", "P5",
+    "BT=(... BTC_1h ... --bars 8000) (44) = chart bars [0, 8000) = 2012-01-01..2012-11-29 (run_pinets.mjs buildSeries)")
+# Verifier additions (2026-12-04): test modules are now scanned whole (unittest/pytest run their classes by reflection).
+res("apex/APEX_TESTS/phase5/ref/tests/test_ref_s3_atr.py", "READ-UNUSED", "D4b", "P5",
+    "TestPineTSProbe: run_probe(..., 'BTC_1h', bars=3000) (421) = chart bars [0, 3000) = 2012-01-01..2012-05-04 in "
+    "run_pinets.mjs (buildSeries) and refcommon.load (bars = end index, refcommon.py:291); equality checks only")
+res("apex/APEX_TESTS/phase5/ref/tests/test_ref_s4_htf_levels.py", "POST", "D4b", "P5",
+    "BTC_1h whole in the period-level property test (CASES 256, compute 261), from bar 120,000 (311-312; the file has at "
+    "most 114,120 hourly bars before 2025-01-07) and a PineTS run with --skip 128500 (366); equality and property "
+    "checks only, nothing fitted")
 res("apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh", "POST", "D4b", "P6 prep",
     "VP-0c BTC_1h harness self-test on the whole file (control probes only)")
 

@@ -3,7 +3,7 @@ apex/APEX_TESTS/math/apex_math_reference.py,supp:math,MATH,main,script,733,325b4
 apex/APEX_TESTS/math/rt_math2_checks.py,supp:math,MATH,main,lib,218,6fa5657b32d1,,,,,2026-12-04,,
 apex/APEX_TESTS/math/rt_math_gate_sim.py,supp:math,MATH,main,lib,121,1af0b67befd3,,,,,2026-12-03,,
 apex/APEX_TESTS/phase5/behavioural/S0.sh,supp:phase5,P5,main,script,50,c6d66bf885db,LAB,LAB,NQ,APEX_TESTS/phase5/compare_runs.mjs,,,
-apex/APEX_TESTS/phase5/behavioural/S1.sh,supp:phase5,P5,main,script,157,b88d1fc29a41,LAB,LAB,BTC;ES;NQ,APEX_TESTS/phase5/compare_runs.mjs;APEX_TESTS/phase5/compare_runs.mjs;APEX_TESTS/phase5/compare_runs.mjs,,43:cli:ES=(--data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000) | 44:cli:BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000),POST D4b
+apex/APEX_TESTS/phase5/behavioural/S1.sh,supp:phase5,P5,main,script,157,b88d1fc29a41,LAB,LAB,BTC;ES;NQ,APEX_TESTS/phase5/compare_runs.mjs;APEX_TESTS/phase5/compare_runs.mjs;APEX_TESTS/phase5/compare_runs.mjs,,43:cli:ES=(--data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000) | 44:cli:BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000),READ-UNUSED D4b
 apex/APEX_TESTS/phase5/compare_runs.mjs,supp:phase5,P5,main,script,56,69613b220986,,,,,,,
 apex/APEX_TESTS/phase5/gate_eval.mjs,supp:phase5,P5,main,script,73,bff4c6f8e05b,,,,,,,
 apex/APEX_TESTS/phase5/lint_apex.sh,supp:phase5,P5,main,script,345,8cd8cd674f85,,,,,,,
@@ -18,20 +18,22 @@ apex/APEX_TESTS/phase5/reality_apex.mjs,supp:phase5,P5,main,script,422,12f8ba080
 apex/APEX_TESTS/phase5/ref/compare_pinets.py,supp:phase5,P5,main,script,537,827722ea2e67,LAB,LAB,,APEX_TESTS/phase5/ref/refcommon.py,,,
 apex/APEX_TESTS/phase5/ref/ref_s3_atr.py,supp:phase5,P5,main,script,769,e726e343cb63,LAB,LAB,BTC;CL;ES;GC;M2K;MCL;MES;MGC;MNQ;MYM;NQ;RTY;SI;YM,APEX_TESTS/phase5/ref/refcommon.py,2025-05-22T00:00:00;2025-06-08T22:00:00;2025-06-12;2025-09-01T00:00:00;2025-09-03T04:00:00;2025-09-03T05:00:00;2025-09-12;2025-12-14T23:00:00;2026-03-15T22:00:00,,POST D4b
 apex/APEX_TESTS/phase5/ref/ref_s4_htf_levels.py,supp:phase5,P5,main,script,912,44fdcbc57495,LAB,LAB,BTC;CL;ES;GC;MES;MNQ;NQ;RTY;YM,APEX_TESTS/phase5/ref/refcommon.py,,,POST D4b
+apex/APEX_TESTS/phase5/ref/ref_s5_structure.py,supp:phase5,P5,main,script,1248,87474e176e25,LAB,LAB,NQ,APEX_TESTS/phase5/ref/refcommon.py;APEX_TESTS/phase5/ref/ref_s3_atr.py,,,
 apex/APEX_TESTS/phase5/ref/refcommon.py,supp:phase5,P5,main,lib,840,6ffb6412b558,LAB,LAB,,validation/python/apexdata.py,,,
 apex/APEX_TESTS/phase5/ref/tests/fixtures/dump_bars.mjs,supp:phase5,P5,main,script,25,b3a277066c39,,,,,,,
 apex/APEX_TESTS/phase5/ref/tests/fixtures/s3_probe.pine,supp:phase5,P5,main,pine,39,13ddbf26c228,,,,,,,
 apex/APEX_TESTS/phase5/ref/tests/fixtures/s4_htf_probe.pine,supp:phase5,P5,main,pine,43,1ad36b26e97b,,,,,,,
 apex/APEX_TESTS/phase5/ref/tests/fixtures/ta_probe.pine,supp:phase5,P5,main,pine,43,1cc24a183391,,,,,,,
-apex/APEX_TESTS/phase5/ref/tests/test_ref_s3_atr.py,supp:phase5,P5,main,test,449,e331ba793006,LAB,LAB,ES;NQ,APEX_TESTS/phase5/ref/compare_pinets.py;APEX_TESTS/phase5/ref/ref_s3_atr.py;APEX_TESTS/phase5/ref/refcommon.py,2025-09-01T00:00:00;2026-03-15T22:00:00,,
-apex/APEX_TESTS/phase5/ref/tests/test_ref_s4_htf_levels.py,supp:phase5,P5,main,test,419,374a6a72976a,LAB,LAB,NQ,APEX_TESTS/phase5/ref/compare_pinets.py;APEX_TESTS/phase5/ref/ref_s4_htf_levels.py;APEX_TESTS/phase5/ref/refcommon.py,2024-12-01;2024-12-30;2024-12-31;2024-12-31T20:00;2024-12-31T23:00;2025-01-01;2025-01-01T04:00;2025-01-01T05:00;2025-01-06;2025-01-14T00:00;2025-03-01;2025-03-09;2025-03-09T21:00;2025-03-09T22:00;2025-03-10;2025-03-10T03:00;2025-03-17;2025-03-19;2025-03-19T12:00;2025-03-19T13:30;2025-03-21T17:00;202,,
+apex/APEX_TESTS/phase5/ref/tests/test_ref_s3_atr.py,supp:phase5,P5,main,test,449,e331ba793006,LAB,LAB,BTC;CL;ES;GC;M2K;MCL;MES;MGC;MNQ;MYM;NQ;RTY;SI;YM,APEX_TESTS/phase5/ref/compare_pinets.py;APEX_TESTS/phase5/ref/ref_s3_atr.py;APEX_TESTS/phase5/ref/refcommon.py,2025-09-01T00:00:00;2026-03-15T22:00:00,,READ-UNUSED D4b
+apex/APEX_TESTS/phase5/ref/tests/test_ref_s4_htf_levels.py,supp:phase5,P5,main,test,419,374a6a72976a,LAB,LAB,BTC;CL;ES;GC;MES;MNQ;NQ;RTY;YM,APEX_TESTS/phase5/ref/compare_pinets.py;APEX_TESTS/phase5/ref/ref_s4_htf_levels.py;APEX_TESTS/phase5/ref/refcommon.py,2024-12-01;2024-12-30;2024-12-31;2024-12-31T20:00;2024-12-31T23:00;2025-01-01;2025-01-01T04:00;2025-01-01T05:00;2025-01-06;2025-01-14T00:00;2025-03-01;2025-03-09;2025-03-09T21:00;2025-03-09T22:00;2025-03-10;2025-03-10T03:00;2025-03-17;2025-03-19;2025-03-19T12:00;2025-03-19T13:30;2025-03-21T17:00;202,,POST D4b
 apex/APEX_TESTS/phase5/ref/tests/test_refcommon.py,supp:phase5,P5,main,test,698,7f4a5e99546a,LAB,LAB,NQ,APEX_TESTS/phase5/ref/compare_pinets.py;APEX_TESTS/phase5/ref/refcommon.py,2023-02-29T00:00:00;2025-03-21 17:00:00;2025-03-21T17:00;2025-03-21T18:00:00;2025-03-21T20:00:00;2025-03-21T21:00:00;2025-03-21T24:00:00;2025-03-22,,
-apex/APEX_TESTS/phase5/step_gate.sh,supp:phase5,P5,main,script,186,c564b145cb20,LAB,LAB,BTC;ES;GC;NQ,APEX_TESTS/phase5/gate_eval.mjs;APEX_TESTS/phase5/reality_apex.mjs;APEX_TESTS/phase5/gate_eval.mjs,,"109:cli:node $VP/run_pinets.mjs --script $PINE --data $DATA/ES_5m.csv.gz --tf  | 110:cli:node $VP/run_pinets.mjs --script $PINE --data $DATA/BTC_1h.csv.gz --tf | 151:cli:node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --sy | 151:cli:node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --sy | 152:cli:echo ""[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 --con | 152:cli:echo ""[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 --con",POST D4b
+apex/APEX_TESTS/phase5/step_gate.sh,supp:phase5,P5,main,script,186,c564b145cb20,LAB,LAB,BTC;ES;GC;NQ,APEX_TESTS/phase5/gate_eval.mjs;APEX_TESTS/phase5/reality_apex.mjs;APEX_TESTS/phase5/gate_eval.mjs,,"109:cli:node $VP/run_pinets.mjs --script $PINE --data $DATA/ES_5m.csv.gz --tf  | 110:cli:node $VP/run_pinets.mjs --script $PINE --data $DATA/BTC_1h.csv.gz --tf | 151:cli:node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --sy | 151:cli:node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --sy | 152:cli:echo ""[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 --con | 152:cli:echo ""[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 --con",READ-UNUSED D4b
 apex/APEX_TESTS/phase6/ref/apex_ref.py,supp:phase6,P6,main,script,15,c8522b3f28ae,,,,APEX_TESTS/phase6/ref/sutr_engine.py,,,
 apex/APEX_TESTS/phase6/ref/run_stress_sutr.py,supp:phase6,P6,main,script,32,31db0f069738,,,,validation/stress/run_python_ref.py,,,
-apex/APEX_TESTS/phase6/ref/sutr_engine.py,supp:phase6,P6,main,script,858,8cb8a78f7b83,,,,APEX_TESTS/phase6/ref/sutr_types.py,,,
-apex/APEX_TESTS/phase6/ref/sutr_types.py,supp:phase6,P6,main,lib,1733,99cc78c83654,,,,,,,
-apex/APEX_TESTS/phase6/ref/tests/test_types.py,supp:phase6,P6,main,test,448,e58f3e3a26b3,,,,APEX_TESTS/phase6/ref/sutr_types.py;APEX_TESTS/math/apex_math_reference.py,,,
+apex/APEX_TESTS/phase6/ref/sutr_engine.py,supp:phase6,P6,main,script,863,42b55c5f3a1e,,,,APEX_TESTS/phase6/ref/sutr_types.py,,,
+apex/APEX_TESTS/phase6/ref/sutr_types.py,supp:phase6,P6,main,lib,1737,512876ca308f,,,,,,,
+apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py,supp:phase6,P6,main,test,328,2b484f503ae3,,,BTC;CL;E7;ES;GC;M2K;MCL;MES;MGC;MNQ;MYM;NQ;RTY;SI;YM,APEX_TESTS/phase6/ref/sutr_engine.py;APEX_TESTS/phase6/ref/sutr_types.py;validation/stress/run_python_ref.py;APEX_TESTS/phase6/ref/apex_ref.py,,,
+apex/APEX_TESTS/phase6/ref/tests/test_types.py,supp:phase6,P6,main,test,452,7f24835a11f2,,,BTC;CL;ES;GC;M2K;MCL;MES;MGC;MNQ;MYM;NQ;RTY;SI;YM,APEX_TESTS/phase6/ref/sutr_types.py;APEX_TESTS/math/apex_math_reference.py,,,
 apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh,supp:phase6,P6,main,script,34,6a2676041b17,LAB,LAB,BTC;ES;GC;NQ,,,,POST D4b
 apex/APEX_TESTS/phase6/vp0/summarize_vp0.py,supp:phase6,P6,main,summary,147,8129f59e7cc1,,,BTC;ES;GC;NQ,,,,
 apex/research/prototypes/P1_forward_path.pine,supp:proto,E14,main,pine,107,e1f6e316784a,,,,,,,
@@ -40,8 +42,8 @@ apex/research/prototypes/P3_online_calibration.pine,supp:proto,E14,main,pine,168
 apex/research/prototypes/P4_regime_hysteresis.pine,supp:proto,E14,main,pine,90,bc97fa31013e,,,,,,,
 apex/research/prototypes/P5_signal_alerts.pine,supp:proto,E14,main,pine,76,32cfa9f50a1b,,,,,,,
 apex/research/prototypes/P6_safe_htf.pine,supp:proto,E14,main,pine,104,2a2400f4eacd,,,,,,,
-apex/validation/pine/repaint_test.mjs,supp:pine,OT,main,test,482,9a318a3a3b60,,,,,,,
-apex/validation/pine/run_pinets.mjs,supp:pine,OT,main,script,593,90eb105cd166,,,,,,,
+apex/validation/pine/repaint_test.mjs,supp:pine,OT,main,test,486,829e344767a7,,,,,,,
+apex/validation/pine/run_pinets.mjs,supp:pine,OT,main,script,604,1fda93bd9a77,,,,,,,
 apex/validation/pine/validate.cjs,supp:pine,OT,main,script,464,edad34d4ad4c,,,,,,,
 apex/validation/python/apexdata.py,supp:lib,LIB,main,script,2232,b9f97de871af,LAB;NQL_RAW,LAB;NQL_RAW,*,,2022-12-26;2023-01-02;2023-01-16;2023-02-20;2023-04-07;2023-05-29;2023-06-19;2023-07-04;2023-09-04;2023-11-23;2023-12-25;2024-01-01;2024-01-15;2024-02-19;2024-03-01 00:00;2024-03-29;2024-05-27;2024-06-19;2024-07-04;2024-09-02;2024-11-28;2024-12-25;2025-01-01;2025-01-07;2025-01-07 00:01;2025-01-09;20,"2149:compare:str(f.tday.iloc[0].date()) == ""2026-07-14""",POST all
 apex/validation/python/apexstats.py,supp:lib,LIB,main,lib,1763,07e46e4a2715,,,,,,,
@@ -119,7 +121,7 @@ apex/validation/python/experiments/E12_tradeability/r10/r10c_dbg_before.pine,pri
 apex/validation/python/experiments/E12_tradeability/r10/r10c_indep.py,primary,E12,R10,script,361,7f5d8d8dbf5d,DERIVED;NQL_RAW;STUDY_BTC1H;STUDY_CME,DERIVED;NQL_RAW;STUDY_BTC1H;STUDY_CME,BTC;ES;MES;MNQ;NQ;NQL,,2025-06-08 22:00;2025-09-01 00:00;2025-12-14 23:00;2026-03-15 22:00;2026-12-03;2026-12-04,,
 apex/validation/python/experiments/E12_tradeability/r10/r10c_part4.py,primary,E12,R10,lib,132,dca74f9fabc5,STUDY_CME,DERIVED;NQL_RAW;STUDY_CME,BTC;ES;NQ;RTY;YM,validation/python/experiments/E12_tradeability/r10/r10c_indep.py,2023-02-01;2023-03-22;2023-05-03;2023-06-14;2023-07-26;2023-09-20;2023-11-01;2023-12-13;2024-01-31;2024-03-20;2024-05-01;2024-06-12;2024-07-31;2024-09-18;2024-11-07;2024-12-18;2025-01-29;2025-03-19;2025-05-07;2025-06-18;2025-07-30;2025-09-17;2025-10-29;2025-12-10;2026-12-04,,
 apex/validation/python/experiments/E12_tradeability/r10/r10c_pine_summ.py,primary,E12,R10,script,32,9a15c2d5b783,,,,,2026-12-04,,
-apex/validation/python/experiments/E12_tradeability/r10/r10c_pine_symbols.sh,primary,E12,R10,script,34,d36fe13cc939,LAB,LAB,BTC;CL;ES;EURUSD_1H;NQ,,2026-01-28 14:00;2026-02-05 08:30;2099-01-02 08:30,"13:cli:r --script ""$B"" --data ""$DATA/BTC_1h.csv.gz"" --tf 60 --symbol BTC --ba | 14:cli:r --script ""$A"" --data ""$DATA/BTC_1h.csv.gz"" --tf 60 --symbol BTC --ba | 16:cli:r --script ""$B"" --data ""$DATA/EURUSD_1H_1h.csv.gz"" --tf 60 --symbol EU | 17:cli:r --script ""$A"" --data ""$DATA/EURUSD_1H_1h.csv.gz"" --tf 60 --symbol EU | 19:cli:r --script ""$B"" --data ""$DATA/CL_1h.csv.gz"" --tf 60 --symbol-info ""$HE | 20:cli:r --script ""$A"" --data ""$DATA/CL_1h.csv.gz"" --tf 60 --symbol-info ""$HE | 21:cli:r --script ""$A"" --data ""$DATA/CL_1h.csv.gz"" --tf 60 --symbol-info ""$HE | 23:cli:r --script ""$B"" --data ""$DATA/ES_",POST D4b
+apex/validation/python/experiments/E12_tradeability/r10/r10c_pine_symbols.sh,primary,E12,R10,script,34,d36fe13cc939,LAB,LAB,BTC;CL;ES;EURUSD_1H;NQ,,2026-01-28 14:00;2026-02-05 08:30;2099-01-02 08:30,"13:cli:r --script ""$B"" --data ""$DATA/BTC_1h.csv.gz"" --tf 60 --symbol BTC --ba | 14:cli:r --script ""$A"" --data ""$DATA/BTC_1h.csv.gz"" --tf 60 --symbol BTC --ba | 16:cli:r --script ""$B"" --data ""$DATA/EURUSD_1H_1h.csv.gz"" --tf 60 --symbol EU | 17:cli:r --script ""$A"" --data ""$DATA/EURUSD_1H_1h.csv.gz"" --tf 60 --symbol EU | 19:cli:r --script ""$B"" --data ""$DATA/CL_1h.csv.gz"" --tf 60 --symbol-info ""$HE | 20:cli:r --script ""$A"" --data ""$DATA/CL_1h.csv.gz"" --tf 60 --symbol-info ""$HE | 21:cli:r --script ""$A"" --data ""$DATA/CL_1h.csv.gz"" --tf 60 --symbol-info ""$HE | 23:cli:r --script ""$B"" --data ""$DATA/ES_",READ-UNUSED D4b
 apex/validation/python/experiments/E12_tradeability/r10/r10c_prefix.py,primary,E12,R10,lib,53,bdcfafce05d3,,NQL_RAW;STUDY_BTC1H;STUDY_CME;STUDY_SMT,BTC;CL;ES;GC;MBT;NQ;NQL;RTY;YM,validation/python/experiments/E12_tradeability/e12lib.py;validation/python/experiments/E2_signals/e2features.py,2026-12-04,,
 apex/validation/python/experiments/E12_tradeability/r10/r10c_rho.py,primary,E12,R10,lib,34,9b2c8a8dbe15,DERIVED,DERIVED,BTC;CL;ES;GC;MES;MNQ;NQ;RTY;YM,validation/python/experiments/E12_tradeability/e12lib.py,2026-12-04,,
 apex/validation/python/experiments/E12_tradeability/r10/r10c_sens.py,primary,E12,R10,lib,43,f87265690296,DERIVED,DERIVED,,,2026-12-04,,
@@ -503,6 +505,7 @@ apex/validation/python/kb/K6_exchange_discovery/em_posthoc_missing.py,supp:kb,KB
 apex/validation/python/kb/K6_exchange_discovery/em_tests.py,supp:kb,KB:K6,main,script,206,cddffd4d1249,,LAB,CL;ES;GC;MBT;MES;MES_SK;MNQ;MNQ_SK;NQ;NQL;RTY;YM,validation/python/kb/K6_exchange_discovery/k6common.py,,,READ-UNUSED D5
 apex/validation/python/kb/K6_exchange_discovery/k6common.py,supp:kb,KB:K6,main,lib,274,046074d86efa,,LAB,,validation/python/apexdata.py,1970-01-01,29:load(start=):start | 29:load(end=):end,
 apex/validation/python/kb/K6_exchange_discovery/math_checks.py,supp:kb,KB:K6,main,lib,76,1b4ef386907d,,LAB,,validation/python/kb/K6_exchange_discovery/k6common.py,2026-01-01,,
+apex/validation/python/kb/K6_exchange_discovery/math_checks_instruments.py,supp:kb,KB:K6,main,lib,60,7fa0eabcff24,,LAB,,validation/python/kb/K6_exchange_discovery/k6common.py,,,
 apex/validation/python/kb/K6_exchange_discovery/math_checks_posthoc.py,supp:kb,KB:K6,main,lib,19,8946d952bd71,,LAB,,validation/python/kb/K6_exchange_discovery/k6common.py,,,
 apex/validation/python/kb/K6_exchange_discovery/math_checks_resume.py,supp:kb,KB:K6,main,lib,92,b3e34089088f,,LAB,ES;MES,validation/python/kb/K6_exchange_discovery/k6common.py,,,
 apex/validation/python/kb/K6_exchange_discovery/pa_t2_posthoc_gao.py,supp:kb,KB:K6,main,script,47,49d41853e013,,LAB,ES;NQ;NQL,validation/python/kb/K6_exchange_discovery/pa_tests.py;validation/python/kb/K6_exchange_discovery/k6common.py,,,
@@ -522,9 +525,10 @@ apex/validation/python/kb/K7_risk_math/t3_var.py,supp:kb,KB:K7,main,lib,183,be32
 apex/validation/python/kb/K7_risk_math/t3b_cf_diag.py,supp:kb,KB:K7,main,lib,65,f577600faa8c,,LAB,BTC,validation/python/kb/K7_risk_math/k7lib.py,2015-01-01,"33:load(start=):""2015-01-01""",POST D4b
 apex/validation/python/kb/K7_risk_math/t4_sharpe.py,supp:kb,KB:K7,main,lib,183,f97c60fe8ff0,,LAB,BTC;CL;ES;GC;MES;MNQ;NQ;NQL;RTY;SPX;YM,validation/python/kb/K7_risk_math/k7lib.py,2015-01-01,"126:load(start=):""2015-01-01"" | 135:load(start=):start",POST D4b
 apex/validation/python/kb/K7_risk_math/t5_corr.py,supp:kb,KB:K7,main,lib,150,b478f8a41ecc,,LAB,BTC;CL;ES;GC;MES;MET;MNQ;NQ;RTY;SPX;YM,validation/python/kb/K7_risk_math/k7lib.py,2015-01-01;2025-06-01,"31:load(start=):start | 31:load(end=):end | 77:load(start=):""2015-01-01"" | 78:load(start=):""2015-01-01""",POST D4b
-apex/validation/python/test_apexstats.py,supp:lib,LIB,main,test,1042,0f3495b08bae,,,,validation/python/apexstats.py,2025-01-01,,
-apex/validation/python/test_apexstats_r10.py,supp:lib,LIB,R10,test,372,e7ac44d8f471,,,,validation/python/apexstats.py,,,
+apex/validation/python/test_apexstats.py,supp:lib,LIB,main,test,1042,0f3495b08bae,,,BTC;CL;ES;GC;MES;MNQ;NQ;RTY;YM,validation/python/apexstats.py,2025-01-01,,
+apex/validation/python/test_apexstats_r10.py,supp:lib,LIB,R10,test,372,e7ac44d8f471,,,BTC;CL;ES;GC;MES;MNQ;NQ;RTY;YM,validation/python/apexstats.py,,,
 apex/validation/stress/check_stress.py,supp:stress,E13,main,script,561,2f4b3c7072bd,,,,,,,
+apex/validation/stress/controls/r10_planted_controls.pine,supp:stress,E13,R10,pine,31,d5c7ab35de4c,,,,,,,
 apex/validation/stress/dst_check.py,supp:stress,E13,main,script,159,0b4c1c537217,,,,,2026-11-30,,
 apex/validation/stress/e13_baseline_analysis.py,supp:stress,E13,main,script,534,b09b566502cc,,,,,2026-12-01T09:39:06,,
 apex/validation/stress/example_ref.py,supp:stress,E13,main,script,73,a46b1479d729,,,,,,,
@@ -532,6 +536,7 @@ apex/validation/stress/make_stress.py,supp:stress,E13,main,script,1633,6152d0677
 apex/validation/stress/planted_ref.py,supp:stress,E13,main,script,57,52c87f0db283,,,,validation/stress/example_ref.py,,,
 apex/validation/stress/probes/dol_v2_dst_probe.pine,supp:stress,E13,main,pine,10,aeb6743cfef0,,,,,,,
 apex/validation/stress/probes/dol_v2_probe.pine,supp:stress,E13,main,pine,19,633ec94c7e69,,,,,,,
+apex/validation/stress/r10_e13_checks.py,supp:stress,E13,R10,script,201,fca9c724243a,,,,validation/stress/check_stress.py,2026-12-04,,
 apex/validation/stress/run_python_ref.py,supp:stress,E13,main,script,158,e1c5140502cb,,,,,,,
 apex/validation/stress/run_stress.mjs,supp:stress,E13,main,script,251,65140adc805a,,,,,,,
 apex/validation/stress/selftest.py,supp:stress,E13,main,test,52,bd795c63bb76,,,,,,,

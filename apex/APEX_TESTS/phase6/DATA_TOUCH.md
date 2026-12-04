@@ -93,9 +93,10 @@ Each Python file is parsed with `ast`. Shell and JS files are scanned as text. F
 - **Local imports and invoked scripts.**
 
 Sources and ids then propagate through the import graph to a fixed point. A script counts as reading everything its
-imported loaders can read: `<entry>` and `<main>` nodes, aliases resolved, `sys.path` inserts evaluated. This
-over-approximation is deliberate: "if a script could have read a window and you cannot prove it did not, mark it
-touched".
+imported loaders can read: `<entry>` and `<main>` nodes, aliases resolved, `sys.path` inserts evaluated. A test
+module (`test_*.py`) counts as running every top-level class and function, because unittest and pytest call them by
+reflection. This over-approximation is deliberate: "if a script could have read a window and you cannot prove it did
+not, mark it touched".
 
 ### 2.3 Curated classification
 
@@ -153,7 +154,8 @@ PineTS fixtures. Study-cache spans were checked on the files' first and last row
 ### 2.6 Cross-checks (`check` exits 1 on any failure)
 
 - **a. Coverage.** Every (experiment, source family) pair found by the scan is covered by a curated entry of that
-  experiment.
+  experiment. `check` fails on an uncovered pair whose source is a candidate-fresh file or the data lab. Other
+  uncovered pairs (study-cache files, which end at the cut-offs) are printed but do not fail.
 - **b. Resolution.** Every file whose import closure reaches a candidate-fresh source must have a resolution with
   file:line. A candidate-fresh source is a raw file holding CME rows after 2026-04-15 or BTC rows after 2025-01-07,
   or a data-lab id with such rows: MNQ_SK, MES_SK, MGC_SK, SIL_SK, BTC or BTCUSD_CB_D. The possible resolutions are:
@@ -270,6 +272,11 @@ Using it would need a Deviations entry.
   D4b's market window, so it is FITTED either way.
 - **X-IDX (SPX and VIX 1D after 2026-04-15): FITTED** by K4-T2, which reads SPX 1D whole as a normaliser candidate.
   K6 PD-T4 reads SPX whole and drops the post-cut days. No APEX chart timeframe uses these series.
+  - VIX on its own: repository scripts read its tail only descriptively. K5 T4/T7 look VIX up strictly before ES dates
+    that end 2026-04-15 (`t4_corr.py:33, 54-82`), and K4 T21 prints yearly medians (`t19_t22_addendum3.py:150`).
+  - The fit on the VIX tail is in the dev-notes x1 study tools, which fit term-structure scales on SPX daily
+    2022-05..2026-11 with VIX (`x1_daily2.py:68-76`, `x1_regime.py:38-45`). Cross-check b does not cover SPX or VIX,
+    because the plan's fresh windows are CME and BTC only.
 
 ## 4. Per-dataset tables
 
@@ -329,8 +336,8 @@ Each table lists every curated pass that read the window. The columns are:
 | KB | K5 | K5 macro news: S1 NQL 1m, S2 CME 1m, S3 BTC 1m, S4 1h incl. BTC | S3 BTC 1m 2023-01-01 -> 2025-12-11; S4 1h 2025-03-21 -> 2026-04-15 (BTC included); S2 2026-01-20 -> 04-15 | FIT | apex/validation/python/kb/K5_macro_news/PREREG.md:14-19; k5lib.py:16-19 | class defaults (post-event exclusion, pre-event windows) chosen on S1/S2; BTC enters the cross-asset tests. Not separable by script output, so the conservative class is FIT. |
 | KB | K6 | K6 exchange discovery (PREREG written 2026-12-04, after the plan freeze): PD-T1 lead-lag pairs incl. MES_SK vs MNQ_SK (whole) and MBT vs BTC; EM-T1 vendor comparison; PD-T2 info shares | MES_SK 2026-03-15 -> 2026-05-04 and MNQ_SK 2026-03-04 -> 2026-05-01 (clean=True; chronological halves by day, coefficients fitted on H1 and scored on H2, which holds the tail); EM-T1 trims both series to the overlap with MES/MNQ (ends 2026-04-15); BTC 2026-02-20 -> 2026-03-29 | FIT | apex/validation/python/kb/K6_exchange_discovery/PREREG.md:15-21 (data), 32-35 (H1/H2 split); RESULTS.md:54-65, 81 ('the MES_SK/MNQ_SK replication of PD-T1 is a different time window'); pd_t1_leadlag.py:11-19; em_tests.py:16-19; pd_t2_infoshares.py:8-13; pd_t4_t5.py:84 (PD-T5 BTC <- MBT, same BTC window; PREREG_ADDENDUM_PD_T4_T5.md); k6common.py:27-29 | no contract document (ARCH, ledger, registry, MATH, DOL, FORECASTING, BUILD_PLAN) cites K6 as of this audit; counted FIT because its fitted coefficients and verdicts may still feed the atlas. |
 | KB | K7 | K7 risk maths (PREREG written 2026-12-04, after the plan freeze): NQL, NQ, ES, CL 1h; BTC 1h and 1D; SPX, IXIC 1D | BTC 1h 2015-01-01 -> 2026-11-29 (t1_hwr), BTC 1D 2015-01-01 -> 2026-11-29 (t3_var, t4_sharpe, t5_corr) | FIT | apex/validation/python/kb/K7_risk_math/PREREG.md; t1_hwr.py:29, 65; t3_var.py:23, 91; t4_sharpe.py:126-135; t5_corr.py:31, 77-78 | no contract document cites K7 as of this audit; conservative class FIT. |
-| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars) and --bars N tails | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
-| P5 | main | Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC 1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line | BTC 1h last 8,000 bars (2026-01-08 -> 2026-11-29); references on NQ 1h, ES 5m, BTC 1h 2025-2026 | DESC | apex/APEX_TESTS/phase5/step_gate.sh:23-26, 105-110 (G4: non-na coverage of core plots); behavioural/S1.sh:2-14, 38-40 (S1 = S0 equality checks); ref/ref_s3_atr.py:88, 716; ref/ref_s4_htf_levels.py:814-816 | build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on outcomes. Phase 5 is still running: its STEP_LOG is the record. |
+| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars); --bars N runs keep the first N bars (run_pinets.mjs header comment and buildSeries) | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
+| P5 | main | Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC 1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line | G4 and S1: BTC 1h --bars 8000 = the first 8,000 bars (2012-01-01 -> 2012-11-29; read, unused for D4b); references and their tests on NQ 1h, ES 5m and BTC 1h: BTC whole, from bar 120,000 (after 2025-01-07) and 2025-2026 | DESC | apex/APEX_TESTS/phase5/step_gate.sh:23-26, 105-110 (G4: non-na coverage of core plots); behavioural/S1.sh:2-14, 44 (S1 = S0 equality checks); apex/validation/pine/run_pinets.mjs buildSeries (--bars = end index); ref/ref_s3_atr.py:84-88, 716; ref/ref_s4_htf_levels.py:814-816; ref/tests/test_ref_s3_atr.py:421; ref/tests/test_ref_s4_htf_levels.py:261, 311-312, 366 | build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on outcomes. Phase 5 is still running: its STEP_LOG is the record. |
 | P6 | prep | Phase 6 preparation: VP-0c harness controls (control probes, no APEX script) on NQ 1h, GC 1h, ES 5m, BTC 1h; VP-0d stress self-test (planted defects) | whole files (self-test mode) | DESC | apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh, VP0_CONTROLS.md | controls of the harness itself; no APEX output, nothing fitted. |
 | LIB | main | apexdata.py build, QC, cross-checks and catalog; apexstats tests | every raw file and every data-lab file, whole | DESC | apex/research/DATA_CATALOG.md (sources, QC, the 'not used' table: s-k-28 ES/NQ 2m/5m); apex/validation/python/apexdata.py:805-806 (SK builds), 1739 (SK vs CME cross-checks), 2181 (summary) | data QC and cross-checks (incl. BTC vs BTCUSD_CB_D): descriptive. |
 
@@ -375,8 +382,8 @@ Each table lists every curated pass that read the window. The columns are:
 | KB | K4-desc | K4 T1b annualised vol, T22 weekend activity, T23 descriptive audit (descriptive by PREREG) | T1b 2026-01-20 -> 04-15 (BTC included, SK excluded); T22 BTC 1m 2014-01-01 -> 2026-11-29; T23 BTC 1m 2012-01-01 -> 2026-11-29 | DESC | apex/validation/python/kb/K4_asset_classes/t1b_annvol.py:7-10 (SK excluded at line 8), t19_t22_addendum3.py:156-158, t23_descriptive_audit.py:61, PREREG3.md:44 |  |
 | KB | K5 | K5 macro news: S1 NQL 1m, S2 CME 1m, S3 BTC 1m, S4 1h incl. BTC | S3 BTC 1m 2023-01-01 -> 2025-12-11; S4 1h 2025-03-21 -> 2026-04-15 (BTC included); S2 2026-01-20 -> 04-15 | FIT | apex/validation/python/kb/K5_macro_news/PREREG.md:14-19; k5lib.py:16-19 | class defaults (post-event exclusion, pre-event windows) chosen on S1/S2; BTC enters the cross-asset tests. Not separable by script output, so the conservative class is FIT. |
 | KB | K6 | K6 exchange discovery (PREREG written 2026-12-04, after the plan freeze): PD-T1 lead-lag pairs incl. MES_SK vs MNQ_SK (whole) and MBT vs BTC; EM-T1 vendor comparison; PD-T2 info shares | MES_SK 2026-03-15 -> 2026-05-04 and MNQ_SK 2026-03-04 -> 2026-05-01 (clean=True; chronological halves by day, coefficients fitted on H1 and scored on H2, which holds the tail); EM-T1 trims both series to the overlap with MES/MNQ (ends 2026-04-15); BTC 2026-02-20 -> 2026-03-29 | FIT | apex/validation/python/kb/K6_exchange_discovery/PREREG.md:15-21 (data), 32-35 (H1/H2 split); RESULTS.md:54-65, 81 ('the MES_SK/MNQ_SK replication of PD-T1 is a different time window'); pd_t1_leadlag.py:11-19; em_tests.py:16-19; pd_t2_infoshares.py:8-13; pd_t4_t5.py:84 (PD-T5 BTC <- MBT, same BTC window; PREREG_ADDENDUM_PD_T4_T5.md); k6common.py:27-29 | no contract document (ARCH, ledger, registry, MATH, DOL, FORECASTING, BUILD_PLAN) cites K6 as of this audit; counted FIT because its fitted coefficients and verdicts may still feed the atlas. |
-| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars) and --bars N tails | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
-| P5 | main | Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC 1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line | BTC 1h last 8,000 bars (2026-01-08 -> 2026-11-29); references on NQ 1h, ES 5m, BTC 1h 2025-2026 | DESC | apex/APEX_TESTS/phase5/step_gate.sh:23-26, 105-110 (G4: non-na coverage of core plots); behavioural/S1.sh:2-14, 38-40 (S1 = S0 equality checks); ref/ref_s3_atr.py:88, 716; ref/ref_s4_htf_levels.py:814-816 | build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on outcomes. Phase 5 is still running: its STEP_LOG is the record. |
+| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars); --bars N runs keep the first N bars (run_pinets.mjs header comment and buildSeries) | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
+| P5 | main | Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC 1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line | G4 and S1: BTC 1h --bars 8000 = the first 8,000 bars (2012-01-01 -> 2012-11-29; read, unused for D4b); references and their tests on NQ 1h, ES 5m and BTC 1h: BTC whole, from bar 120,000 (after 2025-01-07) and 2025-2026 | DESC | apex/APEX_TESTS/phase5/step_gate.sh:23-26, 105-110 (G4: non-na coverage of core plots); behavioural/S1.sh:2-14, 44 (S1 = S0 equality checks); apex/validation/pine/run_pinets.mjs buildSeries (--bars = end index); ref/ref_s3_atr.py:84-88, 716; ref/ref_s4_htf_levels.py:814-816; ref/tests/test_ref_s3_atr.py:421; ref/tests/test_ref_s4_htf_levels.py:261, 311-312, 366 | build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on outcomes. Phase 5 is still running: its STEP_LOG is the record. |
 | P6 | prep | Phase 6 preparation: VP-0c harness controls (control probes, no APEX script) on NQ 1h, GC 1h, ES 5m, BTC 1h; VP-0d stress self-test (planted defects) | whole files (self-test mode) | DESC | apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh, VP0_CONTROLS.md | controls of the harness itself; no APEX output, nothing fitted. |
 | LIB | main | apexdata.py build, QC, cross-checks and catalog; apexstats tests | every raw file and every data-lab file, whole | DESC | apex/research/DATA_CATALOG.md (sources, QC, the 'not used' table: s-k-28 ES/NQ 2m/5m); apex/validation/python/apexdata.py:805-806 (SK builds), 1739 (SK vs CME cross-checks), 2181 (summary) | data QC and cross-checks (incl. BTC vs BTCUSD_CB_D): descriptive. |
 
@@ -463,7 +470,7 @@ Each table lists every curated pass that read the window. The columns are:
 | KB | K4-desc | K4 T1b annualised vol, T22 weekend activity, T23 descriptive audit (descriptive by PREREG) | T1b 2026-01-20 -> 04-15 (BTC included, SK excluded); T22 BTC 1m 2014-01-01 -> 2026-11-29; T23 BTC 1m 2012-01-01 -> 2026-11-29 | DESC | apex/validation/python/kb/K4_asset_classes/t1b_annvol.py:7-10 (SK excluded at line 8), t19_t22_addendum3.py:156-158, t23_descriptive_audit.py:61, PREREG3.md:44 |  |
 | KB | K5 | K5 macro news: S1 NQL 1m, S2 CME 1m, S3 BTC 1m, S4 1h incl. BTC | S3 BTC 1m 2023-01-01 -> 2025-12-11; S4 1h 2025-03-21 -> 2026-04-15 (BTC included); S2 2026-01-20 -> 04-15 | FIT | apex/validation/python/kb/K5_macro_news/PREREG.md:14-19; k5lib.py:16-19 | class defaults (post-event exclusion, pre-event windows) chosen on S1/S2; BTC enters the cross-asset tests. Not separable by script output, so the conservative class is FIT. |
 | KB | K7 | K7 risk maths (PREREG written 2026-12-04, after the plan freeze): NQL, NQ, ES, CL 1h; BTC 1h and 1D; SPX, IXIC 1D | BTC 1h 2015-01-01 -> 2026-11-29 (t1_hwr), BTC 1D 2015-01-01 -> 2026-11-29 (t3_var, t4_sharpe, t5_corr) | FIT | apex/validation/python/kb/K7_risk_math/PREREG.md; t1_hwr.py:29, 65; t3_var.py:23, 91; t4_sharpe.py:126-135; t5_corr.py:31, 77-78 | no contract document cites K7 as of this audit; conservative class FIT. |
-| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars) and --bars N tails | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
+| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars); --bars N runs keep the first N bars (run_pinets.mjs header comment and buildSeries) | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
 | P6 | prep | Phase 6 preparation: VP-0c harness controls (control probes, no APEX script) on NQ 1h, GC 1h, ES 5m, BTC 1h; VP-0d stress self-test (planted defects) | whole files (self-test mode) | DESC | apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh, VP0_CONTROLS.md | controls of the harness itself; no APEX output, nothing fitted. |
 | LIB | main | apexdata.py build, QC, cross-checks and catalog; apexstats tests | every raw file and every data-lab file, whole | DESC | apex/research/DATA_CATALOG.md (sources, QC, the 'not used' table: s-k-28 ES/NQ 2m/5m); apex/validation/python/apexdata.py:805-806 (SK builds), 1739 (SK vs CME cross-checks), 2181 (summary) | data QC and cross-checks (incl. BTC vs BTCUSD_CB_D): descriptive. |
 
@@ -477,7 +484,7 @@ Each table lists every curated pass that read the window. The columns are:
 | E10 | R10 | r10/*.py (independent Q1, bootstrap, data conventions, E5 checks, E5 clean base) | same files; r10_data_conventions reads data-lab BTC 1h whole and the Binance fixture for a timestamp check | DESC | apex/research/experiments/E10_volume_vwap.md R10 section; apex/validation/python/experiments/E10_volume_vwap/r10/r10_data_conventions.py:46-52 |  |
 | E11 | main | BTC 1h (DAY), BTC 5m (SCALP), BTC 1m/5m/1h vs NQL (C1 lead-lag, C4 correlation, C5 staleness), all from the data lab | DAY 2019-01-01..2026-11-29, IS < 2023-09-30 <= OOS; SCALP 2023-01-01..2026-11-29, IS < 2025-05-06 <= OOS; C1/C4/C5 2022-12-26..2025-12-13 (C5 1m: 2024) | FIT | apex/research/experiments/E11_mtf_intermarket.md §3 (Data table), §0 design consequences 1-3 and 5 (MTF zero weight; BALANCED abstention [P-E11]; intermarket zero weight), A2 'BTC-only candidate', §9.1-9.2; apex/validation/python/experiments/E11_mtf_intermarket/e11_mtf.py:22, 25 (BTC start, no end), e11lib.py:28-29, e11_inter.py:17 (WNB), 79, e11_c5.py:24-26 | BTC after 2025-01-07 is in-sample for SCALP (to 2025-05-06; per-dataset IS logistic baseline) and OOS for both hierarchies. The pooled A1-A4 verdicts (DAY pool about two-thirds BTC) set MTF weight 0 and the BALANCED abstention, which gates marker emission. |
 | E11 | R10 | r10/r10_mtf.py, r10_inter.py, r10_ci.py (independent re-implementations, CIs) | same windows as main (E.load(rid, tf, st, en) with the report's spans) | DESC | apex/research/experiments/E11_mtf_intermarket.md R10; apex/validation/python/experiments/E11_mtf_intermarket/r10/r10_mtf.py:175, 242-249, r10_inter.py:39, 48 | re-reads BTC to 2026-11-29; changes no design decision. |
-| E12 | R10 | r10c_pine_symbols.sh: PineTS before/after runs of the M22 sketch on data-lab BTC 1h | last 1,500 bars of BTC_1h (2026-09-28 -> 2026-11-29) | DESC | apex/validation/python/experiments/E12_tradeability/r10/r10c_pine_symbols.sh:12-14 (--bars 1500) | checks that a code fix changes symbol-class handling; no value chosen on outcomes. |
+| E12 | R10 | r10c_pine_symbols.sh: PineTS before/after runs of the M22 sketch on data-lab BTC 1h | file parsed whole; the script runs on the first 1,500 bars only (2012-01-01 -> 2012-03-03 11:00): --bars N keeps chart bars [0, N), so no row after 2025-01-07 enters (read, unused) | DESC | apex/validation/python/experiments/E12_tradeability/r10/r10c_pine_symbols.sh:12-14 (--bars 1500); apex/validation/pine/run_pinets.mjs header comment and buildSeries (chart.slice(skip, end), end = bars) | checks that a code fix changes symbol-class handling; no value chosen on outcomes. |
 | KB | K3 | K3 ML: NQL 1h/5m, ES 1h, CL 1h, BTC 1h from the data lab | BTC 1h 2017-01-01 -> end of file (2026-11-29), no end bound; NQL 2022-12-26 -> 2025-12-12 | FIT | apex/validation/python/kb/K3_machine_learning/PREREG.md:38-41 ('BTC 1h (2017-01-01 → end of file)'), k3lib.py:18-30 (apexdata.load(..., start=s['start']), no end) | GBM/logistic research models trained and scored by time on these rows ('nothing tuned' for APEX); counted FIT because the K3 verdicts (leakage, no ML edge) back architecture choices. |
 | KB | K4-T1/T2 | K4 T1 scale atlas (every futures root with a 1m file + BTC, all TFs) and T2 normalisers (NQL, BTC, ES, NQ, SI, CL 1h; EURUSD_D, SPX, GOOG 1D) | T1: 2026-01-20 -> 2026-04-15 23:59 for every root and BTC; T2: BTC 1h 2016-01-01 -> 2026-11-29 (no end), ES/NQ/SI/CL 1h and SPX/EURUSD_D 1D whole, P2.2 1h 2025-12-01 -> 2026-04-15; MES_SK/MNQ_SK/MGC_SK/SIL_SK and NQL removed by explicit filters | DECIDE | apex/validation/python/kb/K4_asset_classes/t1_scale_atlas.py:10 (W0/W1), 13-15 (ids; SK excluded; + BTC), 25; t2_normalisers.py:41-48 (SETS; BTC start 2016-01-01, no end), 66-67 (SK excluded); EVIDENCE_LEDGER row 6 (grade A) and FEATURE_REGISTRY NRM-02 cite 'KB 23 K4-T1/T2' for the CORE ATR unit | the ATR-unit decision (ledger row 6) rests on these windows: every D7 root and BTC after 2025-01-07 are FITTED. |
 | KB | K4-T7 | K4 T7 volume quality (log volume vs log range per root; BTC by year) | CME roots 2026-01-20 -> 2026-04-15; BTC 1m/5m 2014-01-01 -> 2026-11-29 (no end) | DECIDE | apex/validation/python/kb/K4_asset_classes/t7_volume_quality.py:51, 56; FEATURE_REGISTRY volume rows cite 'KB 23 K4-T7' | supports the volume trust-gate wording (readouts only). |
@@ -487,8 +494,8 @@ Each table lists every curated pass that read the window. The columns are:
 | KB | K5 | K5 macro news: S1 NQL 1m, S2 CME 1m, S3 BTC 1m, S4 1h incl. BTC | S3 BTC 1m 2023-01-01 -> 2025-12-11; S4 1h 2025-03-21 -> 2026-04-15 (BTC included); S2 2026-01-20 -> 04-15 | FIT | apex/validation/python/kb/K5_macro_news/PREREG.md:14-19; k5lib.py:16-19 | class defaults (post-event exclusion, pre-event windows) chosen on S1/S2; BTC enters the cross-asset tests. Not separable by script output, so the conservative class is FIT. |
 | KB | K6 | K6 exchange discovery (PREREG written 2026-12-04, after the plan freeze): PD-T1 lead-lag pairs incl. MES_SK vs MNQ_SK (whole) and MBT vs BTC; EM-T1 vendor comparison; PD-T2 info shares | MES_SK 2026-03-15 -> 2026-05-04 and MNQ_SK 2026-03-04 -> 2026-05-01 (clean=True; chronological halves by day, coefficients fitted on H1 and scored on H2, which holds the tail); EM-T1 trims both series to the overlap with MES/MNQ (ends 2026-04-15); BTC 2026-02-20 -> 2026-03-29 | FIT | apex/validation/python/kb/K6_exchange_discovery/PREREG.md:15-21 (data), 32-35 (H1/H2 split); RESULTS.md:54-65, 81 ('the MES_SK/MNQ_SK replication of PD-T1 is a different time window'); pd_t1_leadlag.py:11-19; em_tests.py:16-19; pd_t2_infoshares.py:8-13; pd_t4_t5.py:84 (PD-T5 BTC <- MBT, same BTC window; PREREG_ADDENDUM_PD_T4_T5.md); k6common.py:27-29 | no contract document (ARCH, ledger, registry, MATH, DOL, FORECASTING, BUILD_PLAN) cites K6 as of this audit; counted FIT because its fitted coefficients and verdicts may still feed the atlas. |
 | KB | K7 | K7 risk maths (PREREG written 2026-12-04, after the plan freeze): NQL, NQ, ES, CL 1h; BTC 1h and 1D; SPX, IXIC 1D | BTC 1h 2015-01-01 -> 2026-11-29 (t1_hwr), BTC 1D 2015-01-01 -> 2026-11-29 (t3_var, t4_sharpe, t5_corr) | FIT | apex/validation/python/kb/K7_risk_math/PREREG.md; t1_hwr.py:29, 65; t3_var.py:23, 91; t4_sharpe.py:126-135; t5_corr.py:31, 77-78 | no contract document cites K7 as of this audit; conservative class FIT. |
-| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars) and --bars N tails | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
-| P5 | main | Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC 1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line | BTC 1h last 8,000 bars (2026-01-08 -> 2026-11-29); references on NQ 1h, ES 5m, BTC 1h 2025-2026 | DESC | apex/APEX_TESTS/phase5/step_gate.sh:23-26, 105-110 (G4: non-na coverage of core plots); behavioural/S1.sh:2-14, 38-40 (S1 = S0 equality checks); ref/ref_s3_atr.py:88, 716; ref/ref_s4_htf_levels.py:814-816 | build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on outcomes. Phase 5 is still running: its STEP_LOG is the record. |
+| OT | main | PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h | per command line; BTC 1h self-test on the whole file (130,206 bars); --bars N runs keep the first N bars (run_pinets.mjs header comment and buildSeries) | DESC | apex/research/OFFLINE_TOOLCHAIN.md §4.3 (BTC 1h row), §7 commands; apex/validation/pine/README.md | harness controls and v2 baselines; nothing fitted. |
+| P5 | main | Phase 5 step gate G4/G5 and behavioural checks (run_pinets on NQ 1h full, ES 5m and BTC 1h --bars 8000); Phase 5 Python references (ref/*.py) run on the file named on the command line | G4 and S1: BTC 1h --bars 8000 = the first 8,000 bars (2012-01-01 -> 2012-11-29; read, unused for D4b); references and their tests on NQ 1h, ES 5m and BTC 1h: BTC whole, from bar 120,000 (after 2025-01-07) and 2025-2026 | DESC | apex/APEX_TESTS/phase5/step_gate.sh:23-26, 105-110 (G4: non-na coverage of core plots); behavioural/S1.sh:2-14, 44 (S1 = S0 equality checks); apex/validation/pine/run_pinets.mjs buildSeries (--bars = end index); ref/ref_s3_atr.py:84-88, 716; ref/ref_s4_htf_levels.py:814-816; ref/tests/test_ref_s3_atr.py:421; ref/tests/test_ref_s4_htf_levels.py:261, 311-312, 366 | build gates compare runs for equality and coverage; BUILD_PLAN and VALIDATION_PLAN 2.3 forbid choosing a value on outcomes. Phase 5 is still running: its STEP_LOG is the record. |
 | P6 | prep | Phase 6 preparation: VP-0c harness controls (control probes, no APEX script) on NQ 1h, GC 1h, ES 5m, BTC 1h; VP-0d stress self-test (planted defects) | whole files (self-test mode) | DESC | apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh, VP0_CONTROLS.md | controls of the harness itself; no APEX output, nothing fitted. |
 | LIB | main | apexdata.py build, QC, cross-checks and catalog; apexstats tests | every raw file and every data-lab file, whole | DESC | apex/research/DATA_CATALOG.md (sources, QC, the 'not used' table: s-k-28 ES/NQ 2m/5m); apex/validation/python/apexdata.py:805-806 (SK builds), 1739 (SK vs CME cross-checks), 2181 (summary) | data QC and cross-checks (incl. BTC vs BTCUSD_CB_D): descriptive. |
 
@@ -615,10 +622,12 @@ held in a variable, and the scan cannot read the value, so it is resolved by han
 <!-- BEGIN AUTO:FRESH_READERS -->
 | file | exp | pass | flag (candidate-fresh files; lab ids) | resolution | post-cut windows | entry | evidence (file:line) |
 |---|---|---|---|---|---|---|---|
-| apex/APEX_TESTS/phase5/behavioural/S1.sh | P5 | main | BTC | POST | D4b | P5 | BT=(... BTC_1h ... --bars 8000) (40) |
+| apex/APEX_TESTS/phase5/behavioural/S1.sh | P5 | main | BTC | READ-UNUSED | D4b | P5 | BT=(... BTC_1h ... --bars 8000) (44) = chart bars [0, 8000) = 2012-01-01..2012-11-29 (run_pinets.mjs buildSeries) |
 | apex/APEX_TESTS/phase5/ref/ref_s3_atr.py | P5 | main | BTC | POST | D4b | P5 | Phase 5 reference: reads the data file named on the command line (refcommon.load(a.data, bars=...), 716); its docstring reports a run on BTC 1h 2025-2026 (88). Equality checks against the Pine build only |
 | apex/APEX_TESTS/phase5/ref/ref_s4_htf_levels.py | P5 | main | BTC | POST | D4b | P5 | Phase 5 reference: reads the data file named on the command line (814-816, 889); BTC preset row (138). Equality checks against the Pine build only |
-| apex/APEX_TESTS/phase5/step_gate.sh | P5 | main | BTC | POST | D4b | P5 | G4: BTC_1h --bars 8000 (110) |
+| apex/APEX_TESTS/phase5/ref/tests/test_ref_s3_atr.py | P5 | main | BTC | READ-UNUSED | D4b | P5 | TestPineTSProbe: run_probe(..., 'BTC_1h', bars=3000) (421) = chart bars [0, 3000) = 2012-01-01..2012-05-04 in run_pinets.mjs (buildSeries) and refcommon.load (bars = end index, refcommon.py:291); equality checks only |
+| apex/APEX_TESTS/phase5/ref/tests/test_ref_s4_htf_levels.py | P5 | main | BTC | POST | D4b | P5 | BTC_1h whole in the period-level property test (CASES 256, compute 261), from bar 120,000 (311-312; the file has at most 114,120 hourly bars before 2025-01-07) and a PineTS run with --skip 128500 (366); equality and property checks only, nothing fitted |
+| apex/APEX_TESTS/phase5/step_gate.sh | P5 | main | BTC | READ-UNUSED | D4b | P5 | G4: BTC_1h --bars 8000 (110) = chart bars [0, 8000) = 2012-01-01..2012-11-29 (run_pinets.mjs buildSeries; ref_s3_atr.py:84-85 'BTC 1h 2012 (the first 8,000 bars'); the rest of the file is parsed, not run |
 | apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh | P6 | main | BTC | POST | D4b | P6 prep | VP-0c BTC_1h harness self-test on the whole file (control probes only) |
 | …/apexdata.py | LIB | main |  (+ dynamic id) | POST | all | LIB | the data-lab builder, QC and catalog read every file whole |
 | …/experiments/E10_volume_vwap/e2_delta_truth.py | E10 | main | BINANCE_FIX; BTC | POST | D4b, X-BTCV | E10 main (DECIDE) | Q4b: Binance 2024-01-01..2025-11-20 (122-123) and data-lab Bitstamp 1m to 2025-11-21 (124-125) |
@@ -642,7 +651,7 @@ held in a variable, and the scan cannot read the value, so it is resolved by han
 | …/experiments/E11_mtf_intermarket/r10/r10_mtf.py | E11 | R10 | BTC (+ dynamic id) | POST | D4b | E11 R10 | E.load with the report's spans (175, 242-249) |
 | …/experiments/E11_mtf_intermarket/r10/r10b_verify.py | E11 | R10 | BTC | POST | D4b | E11 R10 | second R10 pass: E.load('BTC', '1h', start='2019-01-01'), no end (164); stored out/mtf_L3.json and c5.json (115, 241) |
 | …/experiments/E11_mtf_intermarket/test_e11_prefix.py | E11 | main | BTC | NO-POST | - | E11 main | BTC 1h 2024-01-01..2024-12-31 (12, 19) |
-| …/experiments/E12_tradeability/r10/r10c_pine_symbols.sh | E12 | R10 | BTC | POST | D4b | E12 R10 | --bars 1500 of BTC_1h (13-14) |
+| …/experiments/E12_tradeability/r10/r10c_pine_symbols.sh | E12 | R10 | BTC | READ-UNUSED | D4b | E12 R10 | --bars 1500 of BTC_1h (13-14) = chart bars [0, 1500) = 2012-01-01..2012-03-03 (run_pinets.mjs buildSeries); the rest of the file is parsed, not run |
 | …/experiments/E1_forecast_paths/e1_r10c_datalab.py | E1 | R10 | BTC | NO-POST | - | E1 R10 | SERIES = CME 5m only (line 29); other series go to the original study loader (35-37, BTC study file to 2025-01-07) |
 | …/experiments/E1_forecast_paths/e1_r10c_dataqc.py | E1 | R10 | BTC | READ-UNUSED | D4b | E1 R10 | dl_frame reads data-lab BTC 1h whole (31-38, 83); only rows merged on E1 timestamps (<= 2025-01-07) enter (84-87) |
 | …/experiments/E8_session_time/e8_p3_drive.py | E8 | main | DLE8, MNQ_2026_RAW; BTC | POST | D5, X-MGC | E8 main | EXT files read whole (22-23, 382-383); clock and logistic on all EXT rows (385-388); fresh = date >= 2026-04-16 (390). Its 'BTC' id is a token: e8data BTC = study file (e8data.py:37) |
@@ -697,21 +706,21 @@ None: every (experiment, source) pair found by the scan is covered by a curated 
 | scope | files |
 |---|---|
 | primary | 360 |
-| supp:kb | 117 |
+| supp:kb | 118 |
 | supp:lib | 4 |
 | supp:math | 3 |
-| supp:phase5 | 25 |
-| supp:phase6 | 7 |
+| supp:phase5 | 26 |
+| supp:phase6 | 8 |
 | supp:pine | 3 |
 | supp:proto | 6 |
-| supp:stress | 11 |
-| total | 536 |
-| candidate-fresh readers (cross-check b) | 70 |
+| supp:stress | 13 |
+| total | 541 |
+| candidate-fresh readers (cross-check b) | 72 |
 |   of which unresolved | 0 |
 | uncovered (experiment, source) pairs (cross-check a) | 0 |
 | unknown window tags (cross-check c) | 0 |
-| generated (UTC) | 2026-12-04 20:00 |
-| scratchpad sweep (token only, outside the repository) | 4062 files, 134 hits |
+| generated (UTC) | 2026-12-04 20:12 |
+| scratchpad sweep (token only, outside the repository) | 4070 files, 134 hits |
 <!-- END AUTO:SCAN_STATS -->
 
 ### 4.4 Scratchpad sweep (outside the repository; token match only)
@@ -719,8 +728,10 @@ None: every (experiment, source) pair found by the scan is covered by a curated 
 These ad-hoc scripts are not part of any experiment's code. They are listed so that no read of a candidate-fresh
 file goes unrecorded. None of them changes a class:
 
-- **Study-cache CME files** (`*_5min_20260120_20260415.csv`): these end at the cut-off. The `x1_tools` scripts join
-  them with VIX dailies, so VIX rows after the cut-off find no partner (X-IDX, FITTED via K4-T2 in any case).
+- **Study-cache CME files** (`*_5min_20260120_20260415.csv`): these end at the cut-off. The intraday `x1_tools`
+  scripts (`x1_intraday.py`, `x1_ext.py`) join them with VIX dailies, so VIX rows after the cut-off find no partner
+  there. The daily x1 scripts (`x1_daily2.py`, `x1_regime.py`) do use SPX and VIX to 2026-11 (X-IDX, FITTED, §3.4).
+  They are not in the table below, because the sweep's token list holds only CME and BTC sources.
 - **Data-lab R10 and QC checks** (`r10_dl2/`): DESC.
 - **Copies of experiment code used by R10 passes** (`r10_e8/`, `r10_e10/`, `r10_e12*/`, `r10_e13*/`, `r10c_*`): DESC,
   with the same windows as the originals.
@@ -896,3 +907,40 @@ file goes unrecorded. None of them changes a class:
 - **Housekeeping:** VALIDATION_PLAN §7 lists `apex/APEX_TESTS/phase6/out/` as git-ignored, but no ignore rule existed.
   An earlier sync commit had committed `out/data_touch_scan.json`. This step adds `apex/APEX_TESTS/phase6/.gitignore`
   (`out/`) and untracks that file. The plan text is unchanged, so no Deviation is needed.
+
+## 7. Independent verification (2026-12-04)
+
+A second session, which did not write the audit, checked it against the plan, the contract documents and the code.
+The checks were recomputed by independent routes; no Phase 6 statistic was computed.
+
+**Confirmed.** All window classes and the §1 result stand:
+
+- E11: BTC spans and split (`e11_mtf.py:19-25`; report table lines 79-80). ARCH rests on those verdicts:
+  [P-E11] BALANCED abstention and MTF weight 0 (ARCH lines 26, 86, 529).
+- E8 Part 3: the logistic is fitted on all EXT rows (`resid(RX, z)` with no fit mask, `e8_p3_drive.py:195-201, 389`).
+  Ledger row 126 and SES-05 quote its holdout.
+- Ledger row 6 cites "KB 23 K4-T1/T2".
+- E10 Q4b and E3(ii) test on 2025 (`e2_delta_truth.py:121-125`, `e3_range_volume.py:182-192`).
+- K6 PD-T1 reads the MES_SK/MNQ_SK pair with no bounds (`pd_t1_leadlag.py:105`).
+- The `e1_r10c_*` resolutions hold.
+- The study BTC file ends 2025-01-07 00:00 (its last row).
+- The candidate-fresh lab-id set matches every catalog file that ends after the cut-offs. The exceptions are SPX and
+  VIX (X-IDX, §3.4).
+- The E4b claim holds by a second route. For MNQ_SK 1m the catalog QC has `zero_volume_longest_run_bars` = 16,422,
+  equal to the zero-volume total, so all zero-volume bars form one run. `thin_tdays` places it in 2026-01-02..03-04.
+- X-SIL: the only catalog enumerations (K4 T1, T1b and T2) exclude the SK ids. No other code names SIL_SK.
+
+**Corrected in this pass.** None of these changes a class.
+
+1. **Scanner gap.** Reachability started only at a module's `<entry>` and `<main>` nodes. Test classes run by unittest
+   are not referenced by either, so `test_ref_s4_htf_levels.py` was missed: it reads BTC_1h whole and from bar
+   120,000 (POST, D4b, DESC). `test_ref_s3_atr.py` (BTC_1h bars [0, 3000)) was missed too. Test modules are now
+   reached whole (§2.2), and both files are resolved.
+2. **`--bars N` keeps the first N bars, not the last** (`run_pinets.mjs` header comment and `buildSeries`: `chart.slice(skip, end)` with `end = bars`).
+   - The E12 R10 `r10c_pine_symbols.sh` run (`--bars 1500`) uses 2012-01-01..03-03.
+   - The Phase 5 G4 and S1 BTC runs (`--bars 8000`) use 2012-01-01..11-29.
+   - So these three resolutions are now READ-UNUSED, not POST. The "last 1,500 / 8,000 bars (2026-…)" spans are
+     corrected.
+3. **X-IDX evidence.** The VIX tail is fitted only by the dev-notes x1 study tools. Repository scripts read it
+   descriptively (§3.4, §4.4).
+4. **§2.6a wording:** `check` fails only on uncovered candidate-fresh or data-lab pairs.
