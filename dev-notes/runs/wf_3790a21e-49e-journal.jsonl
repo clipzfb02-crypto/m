@@ -1,0 +1,3 @@
+{"type":"launched"}
+{"type":"started","key":"v2:48b98e8d66536115a3f0df474acee14ebf0e68fb7b8698af4809d2c59efb47f5","agentId":"a025134e4e466b341","label":"write:VP0b_data_touch","phase":"Pre-flight"}
+{"type":"started","key":"v2:55cd026d2c99f043c627a0324d93ed327e9c9582de4aec80606f94d5efb7a885","agentId":"ab84c1e6288f17491","label":"run:VP0cd_controls","phase":"Pre-flight"}

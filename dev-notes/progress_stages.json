@@ -28,16 +28,23 @@
  {
   "name": "3b-4 Synthesis + architecture",
   "total": 15,
-  "run": "wf_5427c91a-15f"
+  "run": "wf_5427c91a-15f",
+  "done": 15
  },
  {
   "name": "5 Build APEX_ULTIMATE.pine",
-  "total": 63,
-  "run": "wf_9a63cde8-36d"
+  "total": 85,
+  "runs": [
+   "wf_9a63cde8-36d",
+   "wf_6e2d2b75-6a4"
+  ]
  },
  {
   "name": "6 Validation + red team",
-  "total": 30
+  "total": 42,
+  "runs": [
+   "wf_3790a21e-49e"
+  ]
  },
  {
   "name": "7 Delivery",
