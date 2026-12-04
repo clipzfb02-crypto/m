@@ -98,6 +98,7 @@ Library API (pure functions; numpy float64 in and out; na = NaN; bool arrays for
   compute(df, tf_ms, params=None) -> DataFrame         one row per bar, the CSV columns below
   roll_report(df, out, symbol) -> list of dict         E5 R10.2 roll and control bars in the selection
   summarize(df, out, ...) -> dict                      the run summary written next to the output
+  roll_table(pinets_json, ref_csv) -> dict             the card's GAP report: roll bars, reference vs PineTS
 
 CLI (writes <out>.csv.gz, <out>.meta.json via refcommon.write_outputs, and <out>.summary.json):
   $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase5/ref/ref_s3_atr.py --data NQ_1h [--tf 60] [--symbol NQ]
@@ -107,6 +108,9 @@ CLI (writes <out>.csv.gz, <out>.meta.json via refcommon.write_outputs, and <out>
            sidecar record the resulting --skip, which is what the PineTS run must use).
   --tf     chart timeframe as run_pinets.mjs takes it (60, 5, 1h, 5m, D, W, M); default from the data-lab id.
   --symbol run_pinets.mjs preset (NQ, ES, BTC, ...); default: the data-lab id prefix when it is a preset.
+GAP report (the card's "GAP flags on the CME roll days ... are reported"):
+  ... ref_s3_atr.py rolls --pinets RUN.json --ref REF.csv.gz [--gap-title "GAP flag [L3]"] [--atr-title "ATR14 [L2]"]
+        [--report FILE.md]       exit 0 = every listed bar agrees, 1 = a flag differs, 2 = cannot compare
 Output columns: time, tr, atr14, atr100, atr200, atrE, lvr, uBl, gapBar, tau, warm, dataOK, dtMin, lvr_p10,
 gapBar_p10 (flags are 0/1). The sidecar's "warmup" map gives the first compared bar per column (100 for the
 three gated columns, per the card).
@@ -133,7 +137,7 @@ __all__ = [
     "PARAMS", "PRESETS", "CME_ROLL_EVENTS", "COLUMNS", "WARMUP",
     "m02_series", "lvr_of", "u_of", "gap_bar", "integ_in_h", "tau", "tf_ms_of", "warm_flag", "data_ok", "dt_min",
     "pinets_p10", "asset_class", "tf_group", "tick_value", "symbol_constants", "compute", "roll_report",
-    "summarize", "main",
+    "summarize", "roll_table", "rolls_main", "main",
 ]
 
 # Every numeric constant, with its source. Overridable for triage only (the card fixes them).
@@ -598,7 +602,87 @@ def _tf_label(tf_ms: int) -> str:
     return f"{m}m"
 
 
+def roll_table(pinets: Any, ref: str, gap_title: str = "GAP flag [L3]",
+               atr_title: Optional[str] = "ATR14 [L2]") -> Dict[str, Any]:
+    """The S3 card's GAP report: the E5 R10.2 bars of a reference run next to the PineTS plot values there.
+
+    pinets  run_pinets.mjs --out JSON (path or dict) of the same data and selection as the reference `ref`
+            (a ref_s3_atr .csv.gz; its sidecar holds the roll rows). Rows are joined by bar open time.
+    Returns {"rows": [...], "ok": all flags equal, "markdown": table}. Raises ValueError if the plot is missing or
+    the PineTS run is not of the reference's input (data SHA-256 and --skip must match)."""
+    if isinstance(pinets, str):
+        with open(pinets) as f:
+            pj = json.load(f)
+    else:
+        pj = pinets
+    df, meta = rc.read_outputs(ref)
+    if meta is None:
+        raise ValueError(f"{ref}: no sidecar")
+    pm = pj.get("meta", {})
+    inp = meta["inputs"][0]
+    if pm.get("data_sha256") != inp["sha256"] or int(pm.get("skip", 0)) != int(inp["skip"]):
+        raise ValueError("the PineTS run is not of the reference's input (data SHA-256 or --skip differ)")
+    if gap_title not in pj["plots"]:
+        raise ValueError(f"plot {gap_title!r} not in the PineTS output; plots: {sorted(pj['plots'])}")
+    pos = {int(t): i for i, t in enumerate(pj["times"])}
+    rows: List[Dict[str, Any]] = []
+    ok = True
+    for r in meta.get("rolls_e5_r10_2", []):
+        if not r.get("in_selection"):
+            continue
+        ms = int(pd.Timestamp(r["time"]).value // 1_000_000)
+        i = pos.get(ms)
+        pv = None if i is None else pj["plots"][gap_title][i]
+        pflag = None if pv is None else int(bool(pv))
+        pa = None
+        if atr_title and atr_title in pj["plots"] and i is not None and i > 0:
+            pa = pj["plots"][atr_title][i - 1]
+        agree = pflag is not None and pflag == int(r["gapBar"])
+        ok &= agree
+        rows.append({**{k: r.get(k) for k in ("kind", "time", "bar", "gap", "atr14_prev", "ratio_gap_to_atr14_prev",
+                                               "gapBar")}, "pine_gap_flag": pflag, "pine_atr14_prev": pa,
+                     "agree": agree})
+    lines = ["| kind | bar open (UTC) | bar | O − C[1] | A[1] ref | A[1] Pine | ratio | GAP ref | GAP Pine | agree |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        ratio = r["ratio_gap_to_atr14_prev"]
+        lines.append(f"| {r['kind']} | {r['time']} | {r['bar']} | {r['gap']:+.2f} | {r['atr14_prev']:.6f} | "
+                     f"{'n/a' if r['pine_atr14_prev'] is None else format(r['pine_atr14_prev'], '.6f')} | "
+                     f"{'n/a' if ratio is None else format(ratio, '.3f')} | {int(r['gapBar'])} | "
+                     f"{'n/a' if r['pine_gap_flag'] is None else r['pine_gap_flag']} | {'yes' if r['agree'] else 'NO'} |")
+    if not rows:
+        lines.append("| (no E5 R10.2 bar inside this selection) | | | | | | | | | |")
+    return {"rows": rows, "ok": bool(ok), "markdown": "\n".join(lines)}
+
+
+def rolls_main(argv: Sequence[str]) -> int:
+    ap = argparse.ArgumentParser(prog="ref_s3_atr.py rolls",
+                                 description="S3 GAP report: E5 R10.2 roll bars, reference vs PineTS (exit 0 all agree,"
+                                             " 1 a flag differs, 2 cannot compare)")
+    ap.add_argument("--pinets", required=True)
+    ap.add_argument("--ref", required=True)
+    ap.add_argument("--gap-title", default="GAP flag [L3]")
+    ap.add_argument("--atr-title", default="ATR14 [L2]")
+    ap.add_argument("--report", default=None, help="also write the Markdown table to this file")
+    a = ap.parse_args(argv)
+    try:
+        res = roll_table(a.pinets, a.ref, a.gap_title, a.atr_title)
+    except (ValueError, OSError, KeyError) as e:
+        print(f"CANNOT COMPARE: {e}")
+        return 2
+    print(res["markdown"])
+    print("VERDICT: " + ("GAP flags agree on every listed bar" if res["ok"] else "GAP FLAG MISMATCH"))
+    if a.report:
+        with open(a.report, "w") as f:
+            f.write(f"# S3 GAP report (E5 R10.2 bars)\n\n- PineTS: `{a.pinets}`\n- reference: `{a.ref}`\n\n"
+                    + res["markdown"] + "\n")
+    return 0 if res["ok"] else 1
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "rolls":
+        return rolls_main(args[1:])
     ap = argparse.ArgumentParser(description="S3 reference: ATR14, ATR100, lvr (+ M02/M01 S3 columns), Pine-exact.",
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", required=True, help="data-lab id (NQ_1h), file name or path (refcommon.load)")
@@ -610,7 +694,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--params", default=None, help="JSON object or file overriding PARAMS (triage only)")
     ap.add_argument("--out", default=None, help="output .csv.gz (default out/ref_s3_atr_<SYM>_<TF>[_b..][_s..])")
     ap.add_argument("--quiet", action="store_true")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(args)
 
     parts = _id_parts(a.data)
     tf = a.tf if a.tf is not None else (_tf_from_id(parts["tf"]) if parts else None)
@@ -654,7 +738,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         },
         "rolls_e5_r10_2": summ["rolls_e5_r10_2"],
     }
-    rc.write_outputs(out, a.out, meta, argv=[os.path.abspath(__file__)] + list(sys.argv[1:] if argv is None else argv))
+    rc.write_outputs(out, a.out, meta, argv=[os.path.abspath(__file__)] + args)
     spath = a.out[: -len(".csv.gz")] + ".summary.json" if a.out.endswith(".csv.gz") else a.out + ".summary.json"
     with open(spath, "w") as f:
         json.dump(rc._jsonable(summ), f, indent=2)
