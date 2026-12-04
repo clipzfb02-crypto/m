@@ -1003,7 +1003,7 @@ The weekend default adds ≈ 0.22R of expected extra loss, more than double the 
 - The 5m column comes from 2-11 weekends (CME 1m) plus the NQL 5m series. It is reliable for NQL only.
 
 **Event-window input** (no calendar feed exists in Pine; APEX never invents event times):
-- **Input:** `input.text_area`, one event per line `YYYY-MM-DD HH:MM T` in America/New_York, with tier T ∈ {A, B}. It is parsed once on `barstate.isfirst` with `str.split`, `str.substring`, `str.tonumber` and `timestamp("America/New_York", …)`, which handles DST.
+- **Input:** `input.text_area`, one event per line `YYYY-MM-DD HH:MM T` in America/New_York, with tier T ∈ {A, B} (**[R10 2026-12-04]** the sketch also accepts F = A-FOMC, with its own 120-minute MARGINAL tail). It is parsed once on `barstate.isfirst` with `str.split`, `str.substring`, `str.tonumber` and `timestamp("America/New_York", …)`, which handles DST.
   - A bar is inside a window when its interval overlaps [e − pre, e + post).
   - Sketch in the .pine file above.
 

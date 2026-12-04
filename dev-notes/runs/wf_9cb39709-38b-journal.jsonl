@@ -59,3 +59,9 @@
 {"type":"started","key":"v2:a3f2a98ff0d93a79af772534c05b580edccf9c0e421a7144fe7996e259b30ba7","agentId":"ab8bdceec655ff1be","label":"redteam:K5_macro_news","phase":"Red-team"}
 {"type":"started","key":"v2:1f2ba2020f249530d91fc8d8d217b69a97c0161da6675f9bc9af74cbeda7bb2b","agentId":"abcf17de0576d50a8","label":"kb:K6_exchange_discovery","phase":"Research"}
 {"type":"started","key":"v2:63afd1192989c02ce98336c441bc51371ab546ab76a425cf14fe08b64d5be142","agentId":"a8888c431091bf821","label":"kb:K7_risk_math","phase":"Research"}
+{"type":"started","key":"v2:05feb154c5334b2a6d0153cc24e4f3c9f25e87b7d31329fd2e93ee9c14bbce9c","agentId":"ae5e5bb6821304182","label":"kb:K8_signal_bt_data","phase":"Research"}
+{"type":"started","key":"v2:c95cdbdc7a385519f1178f3c1f1fc3aae5bc7ab5e66dbcc141e1f16f1db65514","agentId":"a1e4fbe45bc522e57","label":"redteam:K1_econometrics_ts","phase":"Red-team"}
+{"type":"started","key":"v2:955f006dae13540f6688e78273637e1188215ac863b0bdf1284b31cc4bf77722","agentId":"a801c82a76fa971f4","label":"redteam:K2_information_theory","phase":"Red-team"}
+{"type":"started","key":"v2:ed9f361e5715e8be38dca0bd8dc0554839566f043b78bb2a73d7877849d0c71a","agentId":"ab416a92c68aece0b","label":"redteam:K3_machine_learning","phase":"Red-team"}
+{"type":"started","key":"v2:c42faf4060608c7496ac80c992898ee4be8ef6b86bd14fc06229e288f2a29ea1","agentId":"a8677eb6e18e536b0","label":"redteam:K4_asset_classes","phase":"Red-team"}
+{"type":"started","key":"v2:a3f2a98ff0d93a79af772534c05b580edccf9c0e421a7144fe7996e259b30ba7","agentId":"a18f7a71694049eda","label":"redteam:K5_macro_news","phase":"Red-team"}

@@ -772,9 +772,20 @@ ent("E1", "R10", "D1/D2/D4", "same series as main (raw repair, independent re-im
     "R10 corrections changed wording of E1 claims; every window they read is already FITTED by the main pass.")
 ent("E1", "R10", "D2", "NQ ES YM RTY CL GC 5m from the data lab (e1_r10c_datalab)", "data-lab files end 2026-04-15 "
     "(data_catalog.json); only CME 5m re-run, BTC not re-run", "DESC",
-    X + "E1_forecast_paths/e1_r10c_datalab.py:2-15,29 (SERIES = CME 5m only; 'BTC 1h ... no excluded window'), "
-    "e1_r10c_dataqc.py", ["LAB", "DERIVED"],
-    "VALIDATION_PLAN 2.2 named e1_r10c_* as a possible BTC-after-2025-01-07 reader: it is not (no BTC id is loaded).")
+    X + "E1_forecast_paths/e1_r10c_datalab.py:2-15,29 (SERIES = CME 5m only; the docstring's 'BTC 1h ... no excluded "
+    "window' is prose)", ["LAB", "DERIVED"],
+    "e1_r10c_datalab re-fits nothing on BTC: no BTC id is loaded.")
+ent("E1", "R10", "D4", "data-lab BTC 1h file and BTC.qc.json (e1_r10c_dataqc, QC comparison)",
+    "whole file read (2012-01-01 -> 2026-11-29, pd.read_csv, no date filter); rows used only through a left merge on the "
+    "E1 timestamps (<= 2025-01-07); excluded windows filtered to the E1 holdout span", "DESC",
+    X + "E1_forecast_paths/e1_r10c_dataqc.py:31-38 (dl_frame reads the file whole), 61-90 (BTC branch: zero-volume and "
+    "flat-hour counts on the E1 file; merge on E1 times; qc windows overlapping the holdout)", ["LAB", "DERIVED"],
+    "VALIDATION_PLAN 2.2 named e1_r10c_* as a possible reader of BTC after 2025-01-07. The file is read whole, so the "
+    "window is touched, but only E1-range rows enter a statistic and nothing is fitted: DESCRIPTIVE.")
+ent("E1", "main", "D10", "E1 cone datasets (CME 1h and 5m, BTC 1h; the plan adds NQL)", "the E1 windows above (+ NQL "
+    "2022-12..2025-12, FITTED by E2-E17)", "FIT", R + "E1_forecast_paths.md §1-§2 (band window, scheme and interpolation "
+    "verdicts on these series); VALIDATION_PLAN 2.1 D10", ["DERIVED"],
+    "D10 is the union of windows already FITTED; the cone design (W, scheme, sqrt-k interpolation) was chosen on it.")
 ent("E1", "R10", "D1/D2/D4", "R10_E1_forecast_paths/ independent verification", "study files (CME to 2026-04-15, BTC 1h "
     "to 2025-01-07)", "DESC", X + "R10_E1_forecast_paths/r10_independent.py:22-30, r10_rollcheck.py:17-36",
     ["STUDY_CME", "STUDY_BTC1H", "DERIVED"])
@@ -851,6 +862,9 @@ ent("E8", "main", "D3", "NQL 1m", "2022-12-26..2025-12-11 (H3a per calendar year
     R + "E8_session_time.md A.4; " + X + "E8_session_time/e8data.py:78", ["NQL_RAW"])
 ent("E8", "main", "D7", "6E 6B 1m (smt_data)", "2026-03-08..2026-04-15", "FIT", X + "E8_session_time/e8data.py:35,133",
     ["STUDY_SMT"])
+ent("E8", "main", "D4", "BTC 1h (classic_tools/btc_1h.csv via e15data.e2data.BTC)", "2016-01-01..2025-01-07 (study file "
+    "end)", "FIT", X + "E8_session_time/e8data.py:31,37,196-201,279", ["STUDY_BTC1H"],
+    "hour-of-day and session profiles include BTC as the 24x7 class.")
 ent("E8", "main", "D5", "MNQ_SK (mnq_2026_1min.csv), MES_SK (dl_e8 MES_1min.csv); MGC_SK cross-check",
     "files read whole (MNQ 2026-01-02..05-01, MES 2026-03-15..05-04, MGC 2026-03-22..05-01); clock and logistic fitted "
     "on all EXT windows including days >= 2026-04-16; the 'fresh holdout' statistic is computed on days >= 2026-04-16",
@@ -866,8 +880,8 @@ ent("E8", "main", "D5", "MNQ_SK (mnq_2026_1min.csv), MES_SK (dl_e8 MES_1min.csv)
 ent("E8", "R10", "D5", "EXT clock rebuilt from full days (r10_ext_clock.py)", "same EXT files", "DESC",
     R + "E8_session_time.md R10.2 ('changes the fresh-holdout cell from +13.38 ... to +13.59 ... No correction is "
     "needed'); " + X + "E8_session_time/r10/r10_ext_clock.py", ["MNQ_2026_RAW", "DLE8", "DERIVED"])
-ent("E8", "R10", "D1/D2/D3/D7", "same datasets", "same files", "DESC", X + "E8_session_time/r10/*.py",
-    ["STUDY_CME", "STUDY_SMT", "NQL_RAW", "DERIVED"])
+ent("E8", "R10", "D1/D2/D3/D4/D7", "same datasets", "same files (BTC 1h study file to 2025-01-07)", "DESC",
+    X + "E8_session_time/r10/*.py", ["STUDY_CME", "STUDY_SMT", "NQL_RAW", "STUDY_BTC1H", "DERIVED"])
 
 # ---- E9 momentum factors
 ent("E9", "main", "D3", "NQL 5m/15m/1h", "2022-12-26..2025-12-11", "FIT", R + "E9_momentum_factors.md (data); "
@@ -933,8 +947,8 @@ ent("E11", "main", "D4", "BTC 1h (DAY) and BTC 5m (SCALP) from the data lab",
     "e11_inter.py:35", ["LAB"],
     "BTC after 2025-01-07 is IS for SCALP (2025-01-07..2025-05-06) and OOS for both hierarchies; the A1-A4 and C1/C4/C5 "
     "verdicts that set the MTF design pool it (DAY pool is about two-thirds BTC).")
-ent("E11", "main", "D3", "NQL 1h and 5m", "2022-12-26..2025-12-12 (DAY split 2024-10-05)", "FIT",
-    R + "E11_mtf_intermarket.md §3", ["LAB"])
+ent("E11", "main", "D3", "NQL 1h and 5m (data lab; raw NQL through apexdata.read_nql)", "2022-12-26..2025-12-12 "
+    "(DAY split 2024-10-05)", "FIT", R + "E11_mtf_intermarket.md §3", ["LAB", "NQL_RAW"])
 ent("E11", "main", "D1", "ES SI 1h; CL 1h; YM RTY 1h_vendor (sensitivity)", "2025-03-21..2026-04-15 (split 2025-11-10); "
     "CL 2025-06-01.. (split 2025-12-09)", "FIT", R + "E11_mtf_intermarket.md §3; " + X + "E11_mtf_intermarket/e11_inter.py:225",
     ["LAB"])
@@ -946,7 +960,8 @@ ent("E11", "main", "D7", "C2/C6 panels (smt_data: indices, metals, 6E 6B M6E M6B
     + X + "E11_mtf_intermarket/e11_smt.py:16, e11_c6.py:17, e11_c2_dq.py:36", ["STUDY_SMT_PANELS", "LAB"])
 ent("E11", "R10", "D1/D2/D3/D4/D7", "r10/r10_mtf.py (independent MTF re-implementation)", "same windows as main "
     "(E.load(rid, tf, st, en) with the report's spans)", "DESC",
-    R + "E11_mtf_intermarket.md R10; " + X + "E11_mtf_intermarket/r10/r10_mtf.py:175,246-249", ["LAB", "DERIVED"],
+    R + "E11_mtf_intermarket.md R10; " + X + "E11_mtf_intermarket/r10/r10_mtf.py:175,246-249, r10_inter.py (data_checks "
+    "reads smt_data)", ["LAB", "NQL_RAW", "STUDY_SMT", "DERIVED"],
     "re-reads BTC to 2026-11-29; changes no design decision beyond the main pass.")
 
 # ---- E12 tradeability
@@ -963,6 +978,16 @@ ent("E12", "R10", "D1/D2/D3/D4", "r10/*.py, r10_pine.sh (M22 sketch on data-lab 
     "ends 2026-04-15", "DESC", R + "E12_tradeability.md R10; " + X + "E12_tradeability/r10/r10_indep_nql.py:6-9, "
     "r10_pine.sh:5-6", ["NQL_RAW", "LAB", "STUDY_CME", "STUDY_BTC1H", "DERIVED"])
 
+ent("E12", "R10", "D4", "r10c_pine_symbols.sh: PineTS before/after runs of the M22 sketch on data-lab BTC 1h",
+    "last 1,500 bars of BTC_1h (about 2026-10 -> 2026-11-29)", "DESC",
+    X + "E12_tradeability/r10/r10c_pine_symbols.sh:1-3,13-14 (--bars 1500; code-fix conformance)", ["LAB", "DERIVED"],
+    "checks that a code fix changes symbol-class handling; no value chosen on outcomes.")
+ent("E12", "main", "D9", "per-position records: hypothetical long and short structural-stop positions crossing a daily "
+    "halt, a weekend/holiday or an RTH-only overnight (T4b)", "built from E12's NQL (2023-25) and CME (2025-26) 1h/5m "
+    "windows", "FIT", R + "E12_tradeability.md B T4b (line 758), break-cost table P_thr/E[excess] (lines 988-1001: "
+    "defaults P_thr = 2% / 15% / 33% chosen from these records)", ["DERIVED"],
+    "the break-cost defaults were set on exactly these records.")
+
 # ---- E13 stress suite (D8)
 ent("E13", "main", "D8", "S01-S50: synthetic + real segments (study CME 1h/1m/5m, BTC 1h)", "real segments inside "
     "2025-03-21..2026-04-15 (CME) and <= 2025-01-07 (BTC)", "DESC",
@@ -973,6 +998,8 @@ ent("E13", "main", "D8", "S01-S50: synthetic + real segments (study CME 1h/1m/5m
 ent("E14", "main", "D1", "NQ 1h (study vendor file)", "2025-03-21..2026-04-15 (6,271 bars)", "DESC",
     R + "E14_pine_prototypes.md (Data: 'CME NQ 1h, study/amt_data/cme/NQ/NQ_1h_20250321_20260415.csv')",
     ["STUDY_CME", "LAB", "DERIVED"], "platform mechanics and Python parity; no market parameter fitted.")
+ent("E14", "main", "D4", "BTC 1h study file (p6_test.mjs, prototype P6 smoke)", "2016-01-01..2025-01-07 (file end)", "DESC",
+    X + "E14_pine_prototypes/p6_test.mjs", ["STUDY_BTC1H"])
 
 # ---- E15 ML models
 ent("E15", "main", "D1/D2/D3/D4", "NQL 1h/5m; ES YM RTY CL 1h; NQ ES YM RTY 5m; BTC 1h",
@@ -1002,11 +1029,63 @@ ent("E17", "R10", "D1/D2/D3/D4", "r10/*.py (claims, independent, look-ahead)", "
     R + "E17_horizons_targets.md R10; " + X + "E17_horizons_targets/r10/", ["STUDY_CME", "NQL_RAW", "STUDY_BTC1H", "DERIVED"])
 
 # ---- supplementary scope (not E1-E17, read because they shaped the design or will run in Phase 6)
-ent("KB", "main", "D1/D2/D3/D4/D6", "KB atlas K1-K7 scripts (study cache; data lab for K4)", "see per-script scan; BTC "
-    "via kbdata/itlib = classic_tools/btc_1h.csv (to 2025-01-07); K4 via apexdata (BTC to 2026-11-29)", "FIT",
-    "apex/MARKET_KNOWLEDGE_BASE atlas docs; apex/validation/python/kb/*/", ["STUDY_CME", "STUDY_BTC1H", "NQL_RAW", "LAB",
-                                                                            "STUDY_SMT", "DERIVED", "BIAS_DATA"],
-    "atlas research (exploratory and pre-registered) cited by ARCH and the ledger.")
+K = "apex/validation/python/kb/"
+ent("KB", "main", "D1/D2/D3/D4/D6", "K1 econometrics, K2 information theory (study cache via kbdata/itlib)",
+    "CME 1h 2025-03-21..2026-04-15, 5m 2026-01-20..04-15, NQL, BTC 1h 2016-01-01..2025-01-07 (classic_tools file end)",
+    "FIT", K + "K1_econometrics_ts/PREREG.md:9-13; K1_econometrics_ts/kbdata.py:11,15,35; K2_information_theory/PREREG.md:22-24",
+    ["STUDY_CME", "STUDY_BTC1H", "NQL_RAW", "STUDY_SMT", "DERIVED", "BIAS_DATA", "LAB"],
+    "pre-registered IS/OOS tests (GARCH, AR, entropy); atlas evidence for volatility and feature choices.")
+ent("KB", "K3", "D3/D1/D4", "K3 ML: NQL 1h/5m, ES 1h, CL 1h, BTC 1h from the data lab",
+    "BTC 1h 2017-01-01 -> end of file (2026-11-29), no end bound; NQL 2022-12-26 -> 2025-12-12", "FIT",
+    K + "K3_machine_learning/PREREG.md:40-42 ('BTC 1h (2017-01-01 -> end of file)'), k3lib.py:22,28-30 "
+    "(apexdata.load(..., start=s['start']) with no end)", ["LAB", "DERIVED"],
+    "GBM / logistic research models are trained and scored by time on these rows ('nothing tuned' for APEX). Counted as "
+    "FIT because the K3 verdicts (leakage, no ML edge) back architecture choices and the rows include BTC after 2025-01-07.")
+ent("KB", "K4-T1/T2", "D1/D2/D4/D7", "K4 T1 scale atlas (every futures root with a 1m file + BTC) and T2 normalisers "
+    "(NQL, BTC, ES, NQ, SI, CL 1h; EURUSD_D, SPX, GOOG 1D)",
+    "T1: 2026-01-20 -> 2026-04-15 23:59 for every root and BTC (all TFs); T2: BTC 1h 2016-01-01 -> 2026-11-29 (no end), "
+    "P2.2 1h 2025-12-01 -> 2026-04-15; MES_SK/MNQ_SK/MGC_SK/SIL_SK and NQL removed by explicit filters", "DECIDE",
+    K + "K4_asset_classes/t1_scale_atlas.py:10,13-15,25 (W0/W1; SK ids excluded), t2_normalisers.py:41-48 (BTC start "
+    "2016-01-01, no end), 66-73 (SK excluded); EVIDENCE_LEDGER row 6 and FEATURE_REGISTRY NRM-02 cite 'KB 23 "
+    "K4-T1/T2' for the CORE ATR unit", ["LAB", "DERIVED"],
+    "the ATR-unit decision (ledger row 6, CORE) rests on these windows: every D7 root and BTC after 2025-01-07 are FITTED.")
+ent("KB", "K4-T7", "D4/D7", "K4 T7 volume quality (log volume vs log range per root; BTC by year)",
+    "CME roots 2026-01-20 -> 2026-04-15; BTC 1m/5m 2014-01-01 -> 2026-11-29 (no end)", "DECIDE",
+    K + "K4_asset_classes/t7_volume_quality.py:51,56; FEATURE_REGISTRY RG-5 and VLM rows cite 'KB 23 K4-T7'",
+    ["LAB", "DERIVED"], "supports the volume trust-gate wording (readouts only).")
+ent("KB", "K4", "D1/D2/D3/D4/D6/D7", "K4 T3/T3b volatility clock, T4 gaps, T5 carry, T6 tails, T8 funding, T9-T12, "
+    "T13 BTC 'CME gap', T14 seasonal ATR, T15/T16 venues, T17-T22 (pre-registered)",
+    "BTC: T3/T3b 2026-01-20 -> 04-15 (and T3 BTC 5m 2016-01-01 -> 2026-11-29); T4 1m 2026-02-15 -> 04-01; T6 1h "
+    "2016-01-01 -> 2026-11-29; T8 1h 2019-08-01 -> 2026-11-29; T13 1m weekends 2018-01-05 -> 2026-05-22; T14 calibration "
+    "2016-2019, OOS 2020-01-01 -> 2026-11-29; T15/T16 BTC 1D/1h and BTCUSD_CB_D whole; T19-T22 BTC 1m 2014-01-01 -> "
+    "2026-11-29; CME roots 2026-01-20 -> 04-15 and 1h vendor 2025-03-21 -> 2026-04-15", "FIT",
+    K + "K4_asset_classes/PREREG.md, PREREG2.md:34-60, PREREG3.md; t3_vol_clock.py:29-32,81, t3b_robust_clock.py:18-19, "
+    "t4_gaps.py:45, t6_tails_limits.py:9-13, t8_funding.py:28, t13_cme_gap_btc.py:14, t14_seasonal_atr.py:54,82, "
+    "t15_t16_crypto_venues.py:11-12,41, t19_t22_addendum3.py:158", ["LAB", "DERIVED", "BIAS_DATA"],
+    "pre-registered verdicts that feed the KB 23/27 atlas chapters (volatility clock, normaliser calibration k). Not every "
+    "verdict was traced to an ARCH row, so the conservative class is FIT.")
+ent("KB", "K4-desc", "D1/D2/D4/D7", "K4 T1b annualised vol, T22 weekend activity, T23 descriptive audit, T24 WASDE "
+    "(descriptive by PREREG)", "T1b 2026-01-20 -> 04-15 (BTC included, SK excluded); T23 BTC 1m 2012-01-01 -> 2026-11-29",
+    "DESC", K + "K4_asset_classes/t1b_annvol.py:1-10 (SK excluded at line 8), t23_descriptive_audit.py:61, PREREG3.md:44",
+    ["LAB", "DERIVED"])
+ent("KB", "K5", "D2/D3/D4/D7", "K5 macro news: S1 NQL 1m, S2 CME 1m (ES NQ YM RTY CL GC SI HG ...), S3 BTC 1m, S4 1h incl. BTC",
+    "S3 BTC 1m 2023-01-01 -> 2025-12-11; S4 1h 2025-03-21 -> 2026-04-15 (BTC included); S2 2026-01-20 -> 04-15", "FIT",
+    K + "K5_macro_news/PREREG.md:16-19,49,68-71,94; k5lib.py:16-19", ["LAB", "DERIVED"],
+    "class defaults (post-event exclusion and pre-event windows) are chosen on S1/S2; BTC enters the cross-asset "
+    "descriptives and the correlation tests (t4_corr). Not separable by script output, so the conservative class is FIT.")
+ent("KB", "K6", "D1/D2/D4/D5", "K6 exchange discovery (PREREG written 2026-12-04 09:27 UTC, after the plan freeze; "
+    "running during this audit): MES_SK, MNQ_SK 1m whole; BTC 1m for the MBT window",
+    "MES_SK 2026-03-15 -> 2026-05-04 and MNQ_SK 2026-03-04 -> 2026-05-01 (clean=True; the PD-T1 replication is 'a "
+    "different time window', i.e. the post-2026-04-15 tail is used); BTC 2026-02-20 -> 2026-03-29", "DECIDE",
+    K + "K6_exchange_discovery/PREREG.md:18-21,135-138; RESULTS.md:54-65,76,81; em_tests.py:186; pd_t1_leadlag.py:11,"
+    "103; k6common.py:27-29", ["LAB", "DERIVED"],
+    "pre-registered verdicts (lead-lag, EM-T1) computed on D5. Their downstream use is not yet decided, so they count as "
+    "touching D5 with a possible decision (conservative).")
+ent("KB", "K7", "D1/D3/D4", "K7 risk maths (PREREG written 2026-12-04 09:33 UTC, after the plan freeze; running during "
+    "this audit): NQL, NQ, ES, CL 1h; BTC 1h and 1D; SPX, IXIC 1D",
+    "BTC 1h 2015-01-01 -> 2026-11-29 (t1_hwr), BTC 1D 2015-01-01 -> 2026-11-29 (t3_var, t4_sharpe, t5_corr)", "FIT",
+    K + "K7_risk_math/PREREG.md:34-35,98; t1_hwr.py:29,65; t3_var.py:23,91; t4_sharpe.py:126-135; t5_corr.py:77-78",
+    ["LAB", "DERIVED"], "R-unit, VaR and Sharpe checks whose use in the risk displays is open; conservative class FIT.")
 ent("OT", "main", "D1/D2/D4", "PineTS harness (OFFLINE_TOOLCHAIN T1-T10) on data-lab NQ 1h, ES 5m, GC 1h, BTC 1h",
     "per command line; BTC 1h --bars N takes the last N bars (to 2026-11-29)", "DESC",
     "apex/research/OFFLINE_TOOLCHAIN.md; apex/validation/pine/README.md", ["LAB", "DERIVED"],
