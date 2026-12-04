@@ -1197,7 +1197,10 @@ One wording fix. The pass 1 note "reversed in 11 of 18" price-series × TF cells
   - The scheduled-break flag missed the last bar before the 17:00 ET halt. A bar whose `time_close` is exactly 17:00 took the *next day's* halt, so its plan (entered at the 18:00 reopen, with the reopen gap acting on the stop and target set at that bar) showed no gap risk.
   - In PineTS on NQ 5m, 60 of 720 expected bars were unflagged, all of them the 16:55 bar (on 1h charts, the 16:00 bar).
   - Fix: `time_close > haltToday` instead of `>=`. After the fix, 720 of 720 bars are flagged with 0 mismatches. Weekend flags rose from 121 to 132 bars, all on Fridays.
-- **Re-verified after the fix:** validator 0 errors / 0 warnings; whole-file pynescript parse OK; PineTS parity, prefix and live tests as recorded in `results/r10/r10d_pine.txt`.
+- **Re-verified after the fix** (`results/r10/r10d_pine.txt`, before and after):
+  - validator 0 errors / 0 warnings; whole-file pynescript parse OK;
+  - PineTS NQ 5m: stop parity 15,518 of 15,518; break flag 720 of 720;
+  - prefix test identical on 6 prefixes; live test 0 of 60 intrabar moves.
 - **Open limitations (not fixed, design notes for the Pine author):**
   - CME holiday early closes are not modelled; the flag assumes a 17:00 ET halt every weekday.
   - An unknown tier letter in the event list is silently read as tier A, and malformed lines are skipped silently. Showing a parse count would make both visible.
