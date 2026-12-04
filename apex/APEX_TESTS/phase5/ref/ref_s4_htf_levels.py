@@ -5,7 +5,7 @@ plus the new-period flags as a chart bar sees them through `request.security(tf,
 lookahead = barmerge.lookahead_on)` (ARCH §16.1 R4-R6; MATH F-26; ARCH §15 rules 2-3).
 
     $SP/apexvenv/bin/python -I ref_s4_htf_levels.py --data NQ_1h [--tf 60] [--symbol NQ] [--bars N] [--skip K]
-           [--agg session|grid|pinets] [--params JSON] [--out out/ref_s4_htf_levels_NQ_60.csv.gz] [--dump-htf]
+           [--agg session|grid|pinets] [--params JSON] [--out out/ref_s4_htf_levels_NQ_1h.csv.gz] [--dump-htf]
 
 INDEPENDENCE. Written from ARCH (§3.1 row 13, §15 rules 2-3, §16.1 incl. RT_pine P-11, §17.2), MATH F-26, DOL
 spec T3 / AI-18, OFFLINE_TOOLCHAIN (R-1, R-12, R-13, H-9), the harness apex/validation/pine/run_pinets.mjs (read
@@ -754,7 +754,10 @@ def htf_levels(chart_df: pd.DataFrame, chart_tf: Any, info: Dict[str, Any], *, a
             s.update({"htf_bars": int(len(htf)), "missing": t in prov.missing, "last_bar_clamped": prov.clamped.get(t),
                       "first_htf_open_iso": _iso(htf.open_time[0]) if len(htf) else None,
                       "last_htf_open_iso": _iso(htf.open_time[-1]) if len(htf) else None})
-        s.update({"non_na": int(nn.sum()), "first_non_na_bar": int(np.argmax(nn)) if nn.any() else None,
+        first = int(np.argmax(nn)) if nn.any() else None
+        s.update({"non_na": int(nn.sum()), "first_non_na_bar": first,
+                  # na bars after the first defined one: 0 means a "last valid tuple" hold changes nothing
+                  "na_after_first": int((~nn[first:]).sum()) if first is not None else 0,
                   "new_periods": int(flag.sum()),
                   "distinct_levels": int(len(np.unique(r["t1"][~np.isnan(r["t1"])]))),
                   "high_min": _num(np.nanmin(r["h1"])) if nn.any() else None,
@@ -820,8 +823,13 @@ def compute(src: Any, chart_tf: Optional[Any] = None, symbol: Optional[str] = No
     return out, summary, chart_df
 
 
-def _default_out(sym: str, tf: str, bars: Optional[int], skip: Optional[int]) -> str:
-    name = f"{REFERENCE}_{sym}_{tf}"
+def _default_out(src: Any, sym: str, tf: str, bars: Optional[int], skip: Optional[int]) -> str:
+    """out/ref_s4_htf_levels_<data id>[_bN][_sK].csv.gz (data id = 'NQ_1h' for NQ_1h / .../NQ_1h.csv.gz, else
+    <SYM>_<TF>), the naming of the other Phase 5 references."""
+    base = os.path.basename(str(src)) if not isinstance(src, (tuple, list)) else f"{src[0]}_{src[1]}"
+    base = re.sub(r"\.csv(\.gz)?$", "", base)
+    stem = base if _DATA_ID.match(base) else f"{sym}_{tf}"
+    name = f"{REFERENCE}_{stem}"
     if bars:
         name += f"_b{bars}"
     if skip:
@@ -841,7 +849,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--params", default="{}",
                     help='JSON: {"level_tfs": ["D","W","M"], "extra_tfs": ["240"], "new_rule": "docs|first|js", '
                          '"agg": ..., "symbol_info": {...}}')
-    ap.add_argument("--out", help="output .csv.gz (default out/ref_s4_htf_levels_<SYM>_<TF>[_bN][_sK].csv.gz)")
+    ap.add_argument("--out", help="output .csv.gz (default out/ref_s4_htf_levels_<data id>[_bN][_sK].csv.gz)")
     ap.add_argument("--dump-htf", action="store_true", help="also write the HTF bars (<out stem>.htf_<TF>.csv.gz)")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(argv)
@@ -854,7 +862,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      level_tfs=params.get("level_tfs", ("D", "W", "M")),
                                      extra_tfs=params.get("extra_tfs"), new_rule=params.get("new_rule", "docs"),
                                      info_overrides=params.get("symbol_info"))
-    path = a.out or _default_out(summary["symbol"], summary["chart_tf"], a.bars, a.skip)
+    path = a.out or _default_out(a.data, summary["symbol"], summary["chart_tf"], a.bars, a.skip)
     exact = [c for c in out.columns if c != "time"]
     meta = {
         "input": chart_df.attrs["input"],
@@ -892,7 +900,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"wrote {path} ({len(out)} rows; input sha256 {summary['input_sha256'][:16]}...; agg {summary['agg']})")
         for t, s in summary["tfs"].items():
             print(f"  {t:>4} {s['relation']:5} htf_bars={s.get('htf_bars', '-')} non_na={s['non_na']} "
-                  f"first_non_na_bar={s['first_non_na_bar']} new_periods={s['new_periods']} "
+                  f"first_non_na_bar={s['first_non_na_bar']} na_after_first={s['na_after_first']} new_periods={s['new_periods']} "
                   f"distinct={s['distinct_levels']} unmapped={s['unmapped_bars']}")
         if summary["missing_timeframes"]:
             print(f"  MISSING timeframes: {summary['missing_timeframes']}")
