@@ -15,7 +15,10 @@
 #
 # The rules (ARCH §7.3; source is lexed per line: comments removed, string literals isolated):
 #   L-PCT   "%" in a string literal, or format.percent, outside the statements named in APEX_PCT_OWNERS
-#           (default "f_fmtProb f_fmtR": f_fmtProb and the R interval formatter it calls).
+#           (default "f_fmtProb f_fmtR": f_fmtProb and the R interval formatter it calls), and outside the one
+#           whitelisted cone-band constant named in APEX_BAND_CONST (default "BAND_TXT", e.g.
+#           const string BAND_TXT = "80% range"; ARCH §7.3 item 1, RT_pine P-12). The band exemption holds only
+#           for a "const string" declaration, and only in §01 once the file has section markers.
 #   L-WORDS L5 words (smart money, institutional, manipulat*, stop hunt, inducement, absorption, accumulation)
 #           in any string literal; "accuracy", "win rate", "edge" outside APEX_VERDICT_OWNERS (default
 #           "f_verdict"); "high probability" and "strong" anywhere. "not an edge", "no edge", "no measured edge"
@@ -26,9 +29,12 @@
 #           shows it is outside the engine.
 #   L-TIME  timenow, barstate.isrealtime, barstate.isnew and varip only in §14 (Live) or in the statements
 #           named in APEX_TIME_OWNERS (default "f_delayedLive delayedLive": the delayed-feed display helper).
-#   L-REQ   every request.* call at global scope in §08; request.security always with lookahead_on and never
-#           lookahead_off; every element of the requested expression [n]-shifted (a user-function expression is
-#           listed for review, as validate.cjs APX3 does); <= 8 unique calls and <= 60 tuple elements.
+#   L-REQ   every request.* call at global scope in §08; no request.* call with lookahead_off; request.security
+#           always with lookahead_on and every element of the requested expression [n]-shifted (a user-function
+#           expression is listed for review, as validate.cjs APX3 does); <= 8 unique calls and <= 60 tuple
+#           elements. R7 exception (ARCH §7.3 item 5): request.security_lower_tf is unshifted by design; instead its
+#           timeframe argument must not be wrapped in f_tfSafe(), and the variables it assigns must be read only
+#           inside §13 (the confirmed-bar engine; with no section markers yet, each read is reported).
 #   L-TAG   every plot/plotshape/plotchar title, label.new, alert() message and table.cell tooltip carries a tag
 #           token "[L<n>", "[K<n>" or "[R]" in a string literal of the call, or calls f_tag().
 # Section markers: a comment line "// ... §NN Title" (only non-alphanumerics between "//" and "§") starts
@@ -77,6 +83,7 @@ apply BLOCK "$BLOCK"; apply REPORT "$REPORT"; apply OFF "$OFF"
 awk -v mPCT="${MODE[L-PCT]}" -v mWORDS="${MODE[L-WORDS]}" -v mLBI="${MODE[L-LBI]}" -v mTIME="${MODE[L-TIME]}" \
     -v mREQ="${MODE[L-REQ]}" -v mTAG="${MODE[L-TAG]}" -v maxshow="$MAXSHOW" -v fname="$FILE" -v step="$STEP" \
     -v pctOwners="${APEX_PCT_OWNERS:-f_fmtProb f_fmtR}" -v verdictOwners="${APEX_VERDICT_OWNERS:-f_verdict}" \
+    -v bandConst="${APEX_BAND_CONST:-BAND_TXT}" \
     -v timeOwners="${APEX_TIME_OWNERS:-f_delayedLive delayedLive}" '
 function lex(s,    i, n, c, q, buf, code, strs, cmt, rnc, k) {
   n = length(s); q = ""; code = ""; strs = ""; buf = ""; cmt = ""; rnc = ""
@@ -201,7 +208,9 @@ END {
   # physical-line lints
   for (i = 1; i <= nl; i++) {
     st = stmtOf[i]; s = strs[i]; c = code[i]
-    if (MODE["L-PCT"] != "OFF" && !(st in PCTO)) {
+    # ARCH §7.3 item 1: the one whitelisted cone-band constant (a const string, in §01 once markers exist)
+    isBand = (st == bandConst && lineL[i] > 0 && lcode[ltopL[lineL[i]]] ~ /^[ \t]*const[ \t]+string[ \t]/ && (!hasMarkers || sec[i] == 1))
+    if (MODE["L-PCT"] != "OFF" && !(st in PCTO) && !isBand) {
       if (index(s, "%") > 0 && !supp(i, "L-PCT")) find("L-PCT", i, "\"%\" in a string literal outside f_fmtProb (statement " st ")")
       if (c ~ /format\.percent/ && !supp(i, "L-PCT")) find("L-PCT", i, "format.percent prints \"%\" outside f_fmtProb")
     }
@@ -249,13 +258,21 @@ END {
           if (tl ~ /^\[/ && assignpos(tl) > 0) { lhs = substr(tl, 1, assignpos(tl) - 1); el = gsub(/,/, ",", lhs) + 1 }
           nelem += el
         }
+        if (name == "request.security_lower_tf") R7L[++nr7] = L   # its reads are checked after this loop
         if (lsupp(L, "L-REQ")) continue
         if (!ltop[L] || ltopL[L] != L || lstmt[L] == "<block>" || isfuncdef(lcode[ltopL[L]])) find("L-REQ", i, name " is not at global scope (statement " lstmt[L] ")")
         if (!hasMarkers) find("L-REQ", i, name " cannot be shown to sit in §08: the file has no // §NN section markers yet")
         else if (sec[i] != 8) find("L-REQ", i, name " is outside §08 (section " sec[i] ")")
+        if (call ~ /lookahead_off/) find("L-REQ", i, name " with lookahead_off")
+        if (name == "request.security_lower_tf") {
+          # R7 exception (ARCH §7.3 item 5): unshifted by design, but its timeframe must not go through f_tfSafe
+          na_ = splitargs(call); tfa = ""
+          for (k = 1; k <= na_; k++) if (ARGS[k] ~ /^[ \t]*timeframe[ \t]*=[^=]/) tfa = ARGS[k]
+          if (tfa == "" && na_ >= 2 && ARGS[2] !~ /^[ \t]*[A-Za-z_]+[ \t]*=[^=]/) tfa = ARGS[2]
+          if (tfa ~ /f_tfSafe[ \t]*\(/) find("L-REQ", i, "request.security_lower_tf timeframe wrapped in f_tfSafe() (it would turn the lower TF into the chart TF)")
+        }
         if (name == "request.security") {
-          if (call ~ /lookahead_off/) find("L-REQ", i, "request.security with lookahead_off")
-          else if (call !~ /lookahead_on/) find("L-REQ", i, "request.security without lookahead = barmerge.lookahead_on (the default is lookahead_off)")
+          if (call !~ /lookahead_on/ && call !~ /lookahead_off/) find("L-REQ", i, "request.security without lookahead = barmerge.lookahead_on (the default is lookahead_off)")
           na_ = splitargs(call); ex = ltrim(ARGS[3]); sub(/[ \t]+$/, "", ex)
           if (na_ < 3 || ex ~ /^[A-Za-z_]+[ \t]*=[^=]/) find("L-REQ", i, "request.security expression argument not found in third position")
           else if (ex ~ /^\[/) {
@@ -281,6 +298,27 @@ END {
         if (rcall ~ /\[(L|K)[0-9]/ || rcall ~ /\[R\]/ || rcall ~ /f_tag[ \t]*\(/) continue
         if (lsupp(L, "L-TAG")) continue
         find("L-TAG", i, name " without a tag token ([L<n>, [K<n> or [R]) or f_tag()")
+      }
+    }
+  }
+  # R7 reads (ARCH §7.3 item 5, §15 rule 7): the variables a request.security_lower_tf statement assigns are read
+  # only inside §13, the confirmed-bar engine
+  if (MODE["L-REQ"] != "OFF") for (k = 1; k <= nr7; k++) {
+    L0 = R7L[k]; tl = ltrim(lcode[L0]); ap = assignpos(tl); nv = 0; delete R7V
+    if (ap > 0) {
+      lhs = substr(tl, 1, ap - 1)
+      if (lhs ~ /^\[/) { gsub(/[\[\]]/, "", lhs); nn_ = split(lhs, tt_, ",")
+        for (j = 1; j <= nn_; j++) if (match(tt_[j], /[A-Za-z_][A-Za-z0-9_]*[ \t]*$/)) { v = substr(tt_[j], RSTART, RLENGTH); sub(/[ \t]+$/, "", v); R7V[++nv] = v } }
+      else { v = lhsname(tl); if (v != "") R7V[++nv] = v }
+    }
+    for (j = 1; j <= nv; j++) { v = R7V[j]
+      for (L2 = 1; L2 <= nL; L2++) {
+        if (L2 == L0 || !tok(lcode[L2], v)) continue
+        for (i2 = lstart[L2]; i2 <= lend[L2]; i2++) if (tok(code[i2], v)) break
+        if (i2 > lend[L2]) i2 = lstart[L2]
+        if (hasMarkers && sec[i2] == 13) continue
+        if (lsupp(L2, "L-REQ")) continue
+        find("L-REQ", i2, "R7 lower-TF result " v " read outside §13 (the confirmed-bar engine)" (hasMarkers ? " (section " sec[i2] ")" : ": the file has no // §NN section markers yet"))
       }
     }
   }

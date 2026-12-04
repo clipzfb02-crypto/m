@@ -1,6 +1,8 @@
 //@version=6
 // Lint control (never compiled): compliant constructs; lint_apex.sh must report 0 findings.
 indicator("lint control: good", overlay = true)
+// §01 Constants
+const string BAND_TXT = "80% range"
 // §04 Helpers
 f_tag(int k, int lvl) => "[K" + str.tostring(k) + "·L" + str.tostring(lvl) + "]"
 f_fmtProb(float p, int k, float hw) =>
@@ -9,10 +11,12 @@ f_delayedLive() => timenow - time_close > 60000
 // §08 Requests
 [pdH, pdL] = request.security(syminfo.tickerid, "D", [high[1], low[1]],
   lookahead = barmerge.lookahead_on)
+[ltH, ltL] = request.security_lower_tf(syminfo.tickerid, "15", [high, low], ignore_invalid_timeframe = true)
 // §13 Engine
 var float lastH = na
 if barstate.isconfirmed
     lastH := pdH
+    int nIntra = array.size(ltH) + array.size(ltL)
 // §14 Live
 varip int ticks = 0
 ticks += 1

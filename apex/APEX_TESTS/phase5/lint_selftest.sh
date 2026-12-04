@@ -4,7 +4,7 @@
 # Expected counts are fixed here; any difference fails (exit 1).
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
-declare -A BAD=( [L-PCT]=3 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=1 [L-REQ]=4 [L-TAG]=2 )
+declare -A BAD=( [L-PCT]=4 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=1 [L-REQ]=6 [L-TAG]=2 )
 rc=0
 check() { # file label expect-array-name
   local out; out="$("$D/lint_apex.sh" --max-show 0 "$D/lint_controls/$1")"; local code=$?
@@ -20,7 +20,7 @@ echo "lint self-test (lint_controls/bad.pine must be flagged, good.pine must pas
 check bad.pine; check good.pine
 
 # Pine-reality checks (reality_apex.mjs, BUILD_PLAN §1): reality_bad.pine must fire every check, reality_good.pine none.
-declare -A RBAD=( [RC-PLOT]=2 [RC-GLOB]=2 [RC-HIST]=3 [RC-COLL]=3 [RC-DRAW]=2 )
+declare -A RBAD=( [RC-PLOT]=2 [RC-GLOB]=3 [RC-HIST]=3 [RC-COLL]=3 [RC-DRAW]=2 )
 rcheck() {
   local out; out="$(node "$D/reality_apex.mjs" --max-show 0 "$D/lint_controls/$1")"; local code=$?
   for l in RC-PLOT RC-GLOB RC-HIST RC-COLL RC-DRAW; do

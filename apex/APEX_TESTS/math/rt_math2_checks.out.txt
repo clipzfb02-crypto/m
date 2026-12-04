@@ -1,0 +1,81 @@
+[R2-1] First-touch race: joint triple vs conditional P-up (ARCH §8.5 display)
+  a=3.226, b=5.034, H=60: up first 0.4992, down first 0.2808, neither 0.2200; conditional P-up = 0.6400; 1 - P-up - neither = 0.1399 (not the down-first share)
+  a=1.8, b=2.9, H=60: up first 0.6139, down first 0.3798, neither 0.0063; conditional P-up = 0.6178; 1 - P-up - neither = 0.3759 (not the down-first share)
+  a=1.8, b=2.1, H=60: up first 0.5381, down first 0.4612, neither 0.0006; conditional P-up = 0.5385; 1 - P-up - neither = 0.4609 (not the down-first share)
+  a=1.0, b=2.0, H=20: up first 0.6591, down first 0.3257, neither 0.0152; conditional P-up = 0.6692; 1 - P-up - neither = 0.3156 (not the down-first share)
+
+[R2-2] Zero-drift expected gross R under O7-type fills with a symmetric gap (break term is one-sided, not a drag)
+  a = b = 2 ATR, gap sd 1.5 ATR at bar 6, H = 60, 200000 paths: E[gross R] = -0.0016 ± 0.0025; one-sided expected excess loss beyond the stop = 0.0408 R
+  => under zero drift the expected net R is -c/S = -CRR; the survival-weighted break term N(k)*g is a loss-tail quantity
+
+[R2-3] Per-cell K4 sample sizes (p(1-p) = 0.21; clause (c)/(e) equivalence; ~7 records per issue bar, S_p = 5, H = 60)
+  deff 1: n per cell 789 (S = 0), 2,360 (true CITL 2 pp)
+  deff 2: n per cell 1,755 (S = 0), 5,349 (true CITL 2 pp)
+  deff 5: n per cell 5,171 (S = 0), 15,638 (true CITL 2 pp)
+  deff 8: n per cell 8,949 (S = 0), 26,901 (true CITL 2 pp)
+  5,000-bar chart (window = 5,000 - 573): 2,066 records per tercile -> max deff 2.30 (S = 0), 0.89 (CITL 2 pp)
+  W_cal 10,000: 4,667 records per tercile -> max deff 4.58 (S = 0), 1.78 (CITL 2 pp)
+  W_cal 20,000: 9,333 records per tercile -> max deff 8.30 (S = 0), 3.21 (CITL 2 pp)
+  bars for CITL 2 pp at deff 1, per tercile: 5,630
+
+[R2-4] Minimum detectable effect including the 0.02 R materiality margin
+  EX-28 paired: h = 0.2675, sqrt(V) = 0.0362: MDE without margin 0.298, with margin 0.318 R
+  P6-M1 fixed sample, n_P = n_M = 300, sigma_R = 1: MDE = 0.02 + 2.80*se = 0.249 R (2.80*se alone 0.229)
+  P6-M1 fixed sample, n_P = n_M = 1000, sigma_R = 1: MDE = 0.02 + 2.80*se = 0.145 R (2.80*se alone 0.125)
+  P6-M1 fixed sample, n_P = n_M = 3000, sigma_R = 1: MDE = 0.02 + 2.80*se = 0.092 R (2.80*se alone 0.072)
+
+[R2-5] Mock-up intervals (Wilson 95%, iid; anytime CS with per-trade variance 0.81 R^2)
+  11/26: [0.255, 0.611]
+  12/31: [0.237, 0.562]
+  6/14: [0.214, 0.674]
+  CS half-width at n 26: 0.572 R
+  CS half-width at n 31: 0.515 R
+  coverage 0.77 at n_eff 25: (0.5762952581460168, 0.8917786351192667)
+
+[R2-6] Cone NONE text: bars until a band appears (U0) vs the per-tercile formula
+  H = 60, pooled k=H ring 500, current tercile 170: U0 appears after 100 bars; 3*(10H - tercile) = 1290 bars is the estimate for the current tercile's PROVISIONAL status
+
+[R2-7] Constants
+  p0 = 0.95 at d = 0.3036 ATR (H = 60)
+  survival N(24; 2, 2) = 0.07066; N(6; 2, 2) = 0.61734; N(15; 1.8, 2.1) = 0.18885
+  ARCH §9.2 NORMAL history at H = 20: 75*20 + 500 + 20 = 2020
+
+[R2-8] Sliding-window vs cumulative normal-mixture CS under H0 (iid residuals, variance 0.21, window 14,000 records, look every 280)
+  14,000 records (1 windows): P(ever cross) cumulative 0.0175, sliding window 0.0175 (2,000 streams)
+  28,000 records (2 windows): P(ever cross) cumulative 0.0110, sliding window 0.0145 (2,000 streams)
+  56,000 records (4 windows): P(ever cross) cumulative 0.0180, sliding window 0.0345 (2,000 streams)
+
+[R2-9] Placebo null bias from cost selection (identity; illustrative numbers)
+  zero drift: E[net R] = -CRR per record, so E[marker - placebo] = E_P[CRR] - E_M[CRR]
+  e.g. placebo mean CRR 0.045, marker mean CRR 0.030 (markers need CRR' < 0.05): bias +0.015 R toward BEATS, against the 0.02 R materiality margin
+
+[R2-10] Placebo vs marker under zero drift when only markers pass the cost check (reduced model)
+  40000 records, 0.44 pass CRR < 0.05; mean CRR placebo 0.0558, markers 0.0391
+  marker - placebo: net +0.0122 R (se ~0.0088), gross -0.0045 R; identity predicts net +0.0167
+  placebo gated by the same cost check: E[CRR] identical by construction, net difference = gross difference
+
+[R2-11] Minimum detectable harm of the KILL rule (fixed-sample, 80% power, margin 0.02 R, sigma_R = 1, n_P = n_M)
+  n_M =    40: half-width 0.438 R; KILL needs Delta-hat < -0.458; MDE = 0.02 + 2.80 se = 0.646 R
+  n_M =   100: half-width 0.277 R; KILL needs Delta-hat < -0.297; MDE = 0.02 + 2.80 se = 0.416 R
+  n_M =   300: half-width 0.160 R; KILL needs Delta-hat < -0.180; MDE = 0.02 + 2.80 se = 0.249 R
+  n_M =  1000: half-width 0.088 R; KILL needs Delta-hat < -0.108; MDE = 0.02 + 2.80 se = 0.145 R
+  n_M =  3000: half-width 0.051 R; KILL needs Delta-hat < -0.071; MDE = 0.02 + 2.80 se = 0.092 R
+  n for MDE 0.10 R: 2,453 per ledger; for 0.05 R: 17,442
+
+[R2-12] Coverage self-check detection limits (Wilson 95%, nominal 0.80)
+  n_eff 25: excludes 0.80 iff c-hat <= 0.643 or >= 0.957
+  n_eff 50: excludes 0.80 iff c-hat <= 0.689 or >= 0.911
+
+[R2-13] Cone history table (76 H + 500 for NORMAL, 31 H + 500 for PROVISIONAL)
+  H =  20: NORMAL 2,020  PROVISIONAL 1,120
+  H =  40: NORMAL 3,540  PROVISIONAL 1,740
+  H =  60: NORMAL 5,060  PROVISIONAL 2,360
+  H =  80: NORMAL 6,580  PROVISIONAL 2,980
+  H = 100: NORMAL 8,100  PROVISIONAL 3,600
+  H = 120: NORMAL 9,620  PROVISIONAL 4,220
+
+[R2-14] K4 per-tercile availability by plan at H = 60 (7 records per issue bar, S_p = 5, warm-up + H = 573)
+  Basic 5,000: 2,066 records per tercile -> max deff 2.30 (S = 0), 0.89 (true CITL 2 pp)
+  10,000 (W_cal 10,000): 4,399 records per tercile -> max deff 4.36 (S = 0), 1.70 (true CITL 2 pp)
+  20,000 with W_cal 10,000: 4,667 records per tercile -> max deff 4.58 (S = 0), 1.78 (true CITL 2 pp)
+  20,000 with W_cal 20,000: 9,333 records per tercile -> max deff 8.30 (S = 0), 3.21 (true CITL 2 pp)

@@ -3,7 +3,8 @@
 //
 //   node gate_eval.mjs g1 VALIDATE.json FILE.pine
 //        G1 static: 0 validator errors; 0 APX1/APX3 errors; 0 APX6/APX7; 0 unsuppressed APX2 warnings;
-//        every "// apex-ignore: APXn" suppression in FILE carries a written reason (>= 10 characters).
+//        every "// apex-ignore: APXn" suppression in FILE carries a written reason (>= 10 characters), and no
+//        bare "// apex-ignore" (which validate.cjs honours for every APX check) appears.
 //   node gate_eval.mjs g4 RUN.json --core "Plot A,Plot B" --warmup last:5000|K [--min-cover 0.95]
 //        G4 smoke (one run_pinets.mjs output): 0 runtime warnings; 0 unknown tickers / missing timeframes;
 //        every core plot non-na on >= min-cover of the bars after warm-up; drawings alive at the end within the
@@ -30,7 +31,11 @@ if (mode === 'g1') {
   crit(by('APX2') === 0, `unsuppressed APX2 warnings = ${by('APX2')} (need 0: fix, or suppress with a written reason)`);
   const src = fs.readFileSync(opt._ || rep.file, 'utf8').split('\n');
   const badSup = [];
-  src.forEach((l, i) => { const m = l.match(/apex-ignore:\s*(APX\d)\b(.*)$/); if (m && m[2].replace(/^[\s:,\-]+/, '').trim().length < 10) badSup.push(i + 1); });
+  src.forEach((l, i) => {
+    const m = l.match(/apex-ignore:\s*(APX\d)\b(.*)$/); if (m && m[2].replace(/^[\s:,\-]+/, '').trim().length < 10) badSup.push(i + 1);
+    // a bare "// apex-ignore" (no ": ids") makes validate.cjs suppress every APX check on the line, with no reason
+    else if (/\/\/\s*apex-ignore(?!:)/.test(l)) badSup.push(i + 1);
+  });
   crit(badSup.length === 0, `APX suppressions without a written reason = ${badSup.length}${badSup.length ? ' (lines ' + badSup.join(', ') + ')' : ''}`);
   for (const x of f.filter(x => x.severity <= 1)) console.log(`        [${x.severity === 0 ? 'ERR' : 'WARN'}] ${x.source} ${x.checkId} L${x.line}: ${String(x.message).slice(0, 140)}`);
   console.log(`G1: ${fail ? 'FAIL' : 'PASS'}`);

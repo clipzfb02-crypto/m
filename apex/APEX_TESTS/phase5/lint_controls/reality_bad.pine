@@ -39,7 +39,8 @@ plot(close, "PARITY 31", color = dynCol)
 plot(close, "PARITY 32", color = dynCol)
 alertcondition(close > open, "Up bar", "up")
 
-// RC-GLOB (2): a function reassigns a global; a function reassigns an undeclared name
+// RC-GLOB (3): a function reassigns a global; a function reassigns an undeclared name; a function reassigns its
+// own parameter (user_defined_functions.md: "cannot ... reassign function parameters")
 var int gCount = 0
 f_bump() =>
     gCount := gCount + 1
@@ -47,6 +48,10 @@ f_bump() =>
 f_typo() =>
     undeclaredX := 1
     0
+f_clampLen(int len) =>
+    if len < 1
+        len := 1
+    len
 
 // RC-HIST (3): ta.* in a global if block; a history-dependent function called in a global if block;
 // a literal history offset beyond max_bars_back

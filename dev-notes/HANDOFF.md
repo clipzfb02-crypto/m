@@ -135,6 +135,10 @@ Read this first if you are a new session picking up the work. Everything needed 
   - The scratchpad, venv, node harness and session journals all survived.
 - 2026-12-04 ~01:00 UTC: both stopped on the 5-hour usage limit (review:S0 and RT_math). Reset 02:20 UTC.
 - 2026-12-04 09:08 UTC: resumed both: build `wfelc3ibr` (run `wf_9a63cde8-36d`, same args S0-S9) and architecture `wf8f0hkyi` (run `wf_5427c91a-15f`, RT_math only).
+- 2026-12-04 09:15 UTC: user said "keep going max effort" (ultracode on). Resumed ALL research runs (no args; resume with scriptPath = the persisted script under /root/.claude/projects/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/workflows/scripts/ + resumeFromRunId):
+  - F `wv45mj1hh` (verify E15, E17), C `wemez53vn` (verify E6), D `wml3c84ep` (verify E10, E11), E `w2wo9gz4q` (verify E12, E13, E14), KB `wkn5sd43q` (K6-K8 + 5 red-teams), part A `wz6gzt2ri` (redteam D1_datalab), part B `wd09x7ohw` (redteam R9b_toolchain).
+  - Empirical-A `wf_484e4943-9ab` is complete. The study `wf_ff97c5ca-f34` stays last (superseded by the APEX atlas).
+  - When the verifications land: reconcile any corrections into the ledger/architecture (Phase 5 continues; later steps absorb them), then launch Phase 3b (atlas move + the 10 agent deliverables).
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

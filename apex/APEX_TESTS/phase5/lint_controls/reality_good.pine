@@ -27,6 +27,12 @@ f_bump(State s) =>
         k += i
     k
 int bumped = f_bump(st)
+f_clampLen(int len) =>
+    int n = len
+    if n < 1
+        n := 1
+    n
+int clamped = f_clampLen(3)
 
 // RC-HIST: history-dependent calls at global scope; offsets within the buffers
 f_lagged(float x) =>

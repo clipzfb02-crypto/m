@@ -57,3 +57,5 @@
 {"type":"started","key":"v2:ed9f361e5715e8be38dca0bd8dc0554839566f043b78bb2a73d7877849d0c71a","agentId":"ad82356217a11c759","label":"redteam:K3_machine_learning","phase":"Red-team"}
 {"type":"started","key":"v2:c42faf4060608c7496ac80c992898ee4be8ef6b86bd14fc06229e288f2a29ea1","agentId":"a05f5af643b868d7d","label":"redteam:K4_asset_classes","phase":"Red-team"}
 {"type":"started","key":"v2:a3f2a98ff0d93a79af772534c05b580edccf9c0e421a7144fe7996e259b30ba7","agentId":"ab8bdceec655ff1be","label":"redteam:K5_macro_news","phase":"Red-team"}
+{"type":"started","key":"v2:1f2ba2020f249530d91fc8d8d217b69a97c0161da6675f9bc9af74cbeda7bb2b","agentId":"abcf17de0576d50a8","label":"kb:K6_exchange_discovery","phase":"Research"}
+{"type":"started","key":"v2:63afd1192989c02ce98336c441bc51371ab546ab76a425cf14fe08b64d5be142","agentId":"a8888c431091bf821","label":"kb:K7_risk_math","phase":"Research"}

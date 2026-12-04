@@ -156,3 +156,62 @@ print("\n[R2-9] Placebo null bias from cost selection (identity; illustrative nu
 print("  zero drift: E[net R] = -CRR per record, so E[marker - placebo] = E_P[CRR] - E_M[CRR]")
 print(f"  e.g. placebo mean CRR 0.045, marker mean CRR 0.030 (markers need CRR' < 0.05): bias +{0.045 - 0.030:.3f} R toward BEATS, "
       "against the 0.02 R materiality margin")
+
+print("\n[R2-10] Placebo vs marker under zero drift when only markers pass the cost check (reduced model)")
+rng = np.random.default_rng(20261205)
+nrec, H10, sub10 = 40000, 60, 4
+A = np.exp(rng.normal(0.0, 0.35, nrec))            # ATR at entry (relative units); varies across time
+c = 0.10                                            # round-trip cost in the same units
+b10 = 1.9 * np.ones(nrec)
+a10 = 1.8 * np.ones(nrec)
+crr = c / (b10 * A)
+
+
+def gross_R(a, b, n, rng):
+    x = np.zeros(n)
+    out = np.full(n, np.nan)
+    alive = np.ones(n, bool)
+    for _ in range(H10 * sub10):
+        x = np.where(alive, x + rng.normal(0, S1 * math.sqrt(1.0 / sub10), n), x)
+        ht, hs = alive & (x >= a), alive & (x <= -b)
+        out[ht] = a[ht]
+        out[hs] = -b[hs]
+        alive &= ~(ht | hs)
+    out[alive] = x[alive]
+    return out / b
+
+
+g = gross_R(a10, b10, nrec, rng)
+net = g - crr
+mk = crr < 0.05                                     # markers: cost OK; placebo: every record (data check only)
+d_net = net[mk].mean() - net.mean()
+d_gross = g[mk].mean() - g.mean()
+se = math.sqrt(net[mk].var() / mk.sum() + net.var() / nrec)
+print(f"  {nrec} records, {mk.mean():.2f} pass CRR < 0.05; mean CRR placebo {crr.mean():.4f}, markers {crr[mk].mean():.4f}")
+print(f"  marker - placebo: net {d_net:+.4f} R (se ~{se:.4f}), gross {d_gross:+.4f} R; identity predicts net {crr.mean() - crr[mk].mean():+.4f}")
+mkP = crr < 0.05
+print(f"  placebo gated by the same cost check: E[CRR] identical by construction, net difference = gross difference")
+
+print("\n[R2-11] Minimum detectable harm of the KILL rule (fixed-sample, 80% power, margin 0.02 R, sigma_R = 1, n_P = n_M)")
+for nm in (40, 100, 300, 1000, 3000):
+    se = math.sqrt(2.0 / nm)
+    print(f"  n_M = {nm:5d}: half-width {1.96 * se:.3f} R; KILL needs Delta-hat < {-0.02 - 1.96 * se:.3f}; MDE = 0.02 + 2.80 se = {0.02 + 2.8016 * se:.3f} R")
+print(f"  n for MDE 0.10 R: {2 * (2.8016 / 0.08) ** 2:,.0f} per ledger; for 0.05 R: {2 * (2.8016 / 0.03) ** 2:,.0f}")
+
+print("\n[R2-12] Coverage self-check detection limits (Wilson 95%, nominal 0.80)")
+for ne in (25, 50):
+    lo_c = brentq(lambda p: wilson(p, ne)[1] - 0.80, 0.3, 0.8)
+    hi_c = brentq(lambda p: wilson(p, ne)[0] - 0.80, 0.8, 0.9999)
+    print(f"  n_eff {ne}: excludes 0.80 iff c-hat <= {lo_c:.3f} or >= {hi_c:.3f}")
+
+print("\n[R2-13] Cone history table (76 H + 500 for NORMAL, 31 H + 500 for PROVISIONAL)")
+for H_ in (20, 40, 60, 80, 100, 120):
+    print(f"  H = {H_:3d}: NORMAL {76 * H_ + 500:,}  PROVISIONAL {31 * H_ + 500:,}")
+
+print("\n[R2-14] K4 per-tercile availability by plan at H = 60 (7 records per issue bar, S_p = 5, warm-up + H = 573)")
+for label, bars in (("Basic 5,000", 5000), ("10,000 (W_cal 10,000)", 10000), ("20,000 with W_cal 10,000", 10573), ("20,000 with W_cal 20,000", 20573)):
+    m = (bars - 573) / 5 * 7 / 3
+    d0 = brentq(lambda d: u(d * pq * m) / m - 0.05, 0.01, 100)
+    f2 = lambda d: 0.02 + u(d * pq * m) / m - 0.05
+    d2 = brentq(f2, 0.01, 100) if f2(0.01) < 0 else float("nan")
+    print(f"  {label}: {m:,.0f} records per tercile -> max deff {d0:.2f} (S = 0), {d2:.2f} (true CITL 2 pp)")

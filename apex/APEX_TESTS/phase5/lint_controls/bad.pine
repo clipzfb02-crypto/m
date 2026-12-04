@@ -5,6 +5,9 @@ indicator("lint control: bad", overlay = true, calc_bars_count = 5000)
 // §08 Requests
 d = request.security(syminfo.tickerid, "D", close)
 // expect L-REQ x2 above (no lookahead_on; expression not [n]-shifted)
+[ltH, ltL] = request.security_lower_tf(syminfo.tickerid, f_tfSafe("15"), [high, low])
+nLt = array.size(ltH)
+// expect L-REQ x2 above (R7 timeframe through f_tfSafe; R7 result read outside §13)
 // §13 Engine
 var int lastSeen = 0
 lastSeen := last_bar_index
@@ -19,3 +22,5 @@ plot(close, "Smart money edge")
 // expect L-WORDS x1 and L-TAG x1 above
 z = "50%" // apex-ignore: L-PCT
 // expect L-PCT x2 above (the string, and a suppression without a reason)
+string BAND_TXT = "80% range"
+// expect L-PCT x1 above (the band whitelist covers only a const string in §01)

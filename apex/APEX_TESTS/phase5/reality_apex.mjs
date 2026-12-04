@@ -15,9 +15,10 @@
 //            side). Transient parity plots (title starting "PARITY") are listed by name and capped at 31
 //            (ARCH §16.2). Always blocking.
 //   RC-GLOB  no reassignment (:=, +=, -=, *=, /=, %=) inside a function or method body of a variable that is not
-//            declared in that function (debugging.md: functions "cannot reassign" global variables; module
-//            scalars live as fields of a var state object, ARCH §5). Field reassignment (obj.f := v) is allowed.
-//            Always blocking.
+//            declared in that function, nor of the function's own parameters (language/user_defined_functions.md
+//            "Cannot modify global variables or parameters": the body "cannot use these operators to reassign
+//            function parameters"; debugging.md; module scalars live as fields of a var state object, ARCH §5).
+//            Field reassignment (obj.f := v) is allowed. Always blocking.
 //   RC-HIST  history-dependent calls (ta.*, [] on a function's own locals or parameters, [] on a call result, or
 //            a call to a function that contains one) appear only at global scope or inside function bodies,
 //            never inside an if/for/while/switch block of the global scope (CW10003) and never inside §13 (the
@@ -153,7 +154,7 @@ for (const l of L) {
     const m = l.code.match(FUNC_RE);
     if (m && !/^(if|for|while|switch|var|varip|const|type|enum)\b/.test(l.code)) {
       const params = splitTop(m[2]).map((p) => lhsName(p.split(/=(?!=)/)[0])).filter(Boolean);
-      top = { kind: 'func', fn: { name: m[1], params, start: l.start, body: m[3].trim() ? [{ ...l, code: m[3].trim(), single: true }] : [], locals: new Set(params) } };
+      top = { kind: 'func', fn: { name: m[1], params, start: l.start, body: m[3].trim() ? [{ ...l, code: m[3].trim(), single: true }] : [], locals: new Set(params), declared: new Set() } };
       fns.push(top.fn); l.ctx = { kind: 'funcdef', fn: top.fn }; continue;
     }
     if (/^(type|enum)\s/.test(l.code)) { top = { kind: 'type' }; l.ctx = { kind: 'type' }; continue; }
@@ -187,12 +188,12 @@ function addGlobal(name, rhs, isVar, isConst) {
 // function locals: parameters, declarations, loop variables, tuple names
 for (const f of fns) for (const l of f.body) {
   const c = l.code; let m;
-  if ((m = c.match(/^for\s+\[\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\]\s+in\b/))) { f.locals.add(m[1]); f.locals.add(m[2]); }
-  else if ((m = c.match(/^for\s+([A-Za-z_]\w*)\s*(=|in\b)/))) f.locals.add(m[1]);
+  if ((m = c.match(/^for\s+\[\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\]\s+in\b/))) { f.locals.add(m[1]); f.locals.add(m[2]); f.declared.add(m[1]); f.declared.add(m[2]); }
+  else if ((m = c.match(/^for\s+([A-Za-z_]\w*)\s*(=|in\b)/))) { f.locals.add(m[1]); f.declared.add(m[1]); }
   const ap = assignPos(c);
   if (ap && ap.op === '=') {
-    if (c.startsWith('[')) for (const n of splitTop(c.slice(1, c.slice(0, ap.pos).lastIndexOf(']')))) { const nm = lhsName(n); if (nm) f.locals.add(nm); }
-    else { const nm = lhsName(c.slice(0, ap.pos)); if (nm && !/[.\]]\s*$/.test(c.slice(0, ap.pos).trim().slice(0, -nm.length))) f.locals.add(nm); }
+    if (c.startsWith('[')) for (const n of splitTop(c.slice(1, c.slice(0, ap.pos).lastIndexOf(']')))) { const nm = lhsName(n); if (nm) { f.locals.add(nm); f.declared.add(nm); } }
+    else { const nm = lhsName(c.slice(0, ap.pos)); if (nm && !/[.\]]\s*$/.test(c.slice(0, ap.pos).trim().slice(0, -nm.length))) { f.locals.add(nm); f.declared.add(nm); } }
   }
 }
 
@@ -208,6 +209,10 @@ function review(check, line, msg) { REV[check].push({ line, msg }); }
 for (const f of fns) for (const l of f.body) {
   if (l.single) continue;
   const m = l.code.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*(:=|\+=|-=|\*=|\/=|%=)/);
+  if (m && f.params.includes(m[1]) && !f.declared.has(m[1])) {
+    find('RC-GLOB', l.start, `${f.name}() reassigns its parameter "${m[1]}" with ${m[2]} (functions cannot reassign their parameters; copy it to a local first)`);
+    continue;
+  }
   if (!m || f.locals.has(m[1])) continue;
   find('RC-GLOB', l.start, globals.has(m[1]) ? `${f.name}() reassigns global "${m[1]}" with ${m[2]} (functions cannot reassign globals; use a field of a var state object)`
     : `${f.name}() reassigns "${m[1]}", which is declared neither in the function nor at global scope`);
