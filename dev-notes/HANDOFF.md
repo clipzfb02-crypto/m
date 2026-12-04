@@ -129,6 +129,10 @@ Read this first if you are a new session picking up the work. Everything needed 
   - Plan: part 1 = S0-S9, then user compile 1; part 2 = S10-S14, then user compile 2; part 3 = S15-S20, then user compile 3.
 - 2026-12-03 23:41 UTC: PHASE 5 BUILD part 1 (S0-S9) launched: task `wnrypja7x`, run `wf_9a63cde8-36d`. Resume with Workflow({scriptPath: '/home/user/m/dev-notes/workflows/apex-p5-build.js', args: {steps: ['S0', …, 'S9']}, resumeFromRunId: 'wf_9a63cde8-36d'}). The SAME args must be passed on resume.
   - The architecture run is still finishing DOL_V2_MIGRATION, VALIDATION_PLAN and the 2 red-teams.
+- 2026-12-04 00:05 UTC: the CONTAINER RESTARTED and stopped the build and the architecture.
+  - S0 had passed its gate (the PineTS probe confirmed every construct; dropdowns use input.enum). The architecture had only RT_math left.
+  - Resumed both: build `wx2xt0hah` (run `wf_9a63cde8-36d`, same args S0-S9) and architecture `wawexlcf4` (run `wf_5427c91a-15f`).
+  - The scratchpad, venv, node harness and session journals all survived.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;
