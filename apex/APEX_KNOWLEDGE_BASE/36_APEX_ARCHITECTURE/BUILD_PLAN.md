@@ -384,10 +384,10 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Inputs:** cost source (Auto preset / Manual), scenario (LOW / BASE / STRESS), spread, slippage, fees, percent fee, thin multiplier, sizing basis (Risk-based / Fixed contracts).
 - **Cost:** presets by `syminfo.root` (ES 2.46, MES 3.46, NQ 3.65, MNQ 6.14, YM 3.15, RTY 3.40, GC 3.13, CL 2.60 ticks round trip BASE; crypto 12.5 bp), labelled ESTIMATED; other symbols INCOMPLETE.
 - **Structural stop:** the nearest opposite pool with b ∈ [0.5, 8]; INCOMPLETE otherwise. The v2 1.5-ATR fallback in `f_invalidation` (L1465-1487) is removed.
-- **Ratios:** CRR; survival N(k) via `f_raceH` with μ = 0 and σ1 = 0.625 for the breaks from S6, giving CRR′; CRR′_fix = (c + S·Σ N·g)/(1.9·A) for fixed-contract sizing with the CRR bands (ARCH §11.2, A-21; RT_math); CMR (readout only); CMR_H; RR gross/net; BE; drag = −CRR′ in the O7 unit (ARCH §11.2; RT_math); L_real.
+- **Ratios:** CRR; survival N(k) via `f_raceH` with μ = 0 and σ1 = 0.625 for the breaks from S6, giving CRR′; CRR′_fix = (c + S·Σ N·g)/(1.9·A) for fixed-contract sizing with the CRR bands (ARCH §11.2, A-21; RT_math); CMR (readout only); CMR_H; RR gross/net; BE; drag = −CRR in the O7 unit and the separate gap-risk readout gap_R = CRR′ − CRR (ARCH §11.2; RT_math pass 2: the break term has zero expectation under O7's symmetric gap fills, so it is a tail, not a drag); L_real.
 - **Events:** tier-A/B checks on the decision and entry bars.
 - **`tradeState`** per side, using the ARCH §11.3 ladder with reasons.
-- **Interfaces:** `stopUp`, `stopDn`; `cPx`; `crr*`, `crrP*`; `cmr*`; `cmrH`; `rrG*`, `rrN*`; `be*`; `drag*`; `tradeState*`; `tradeReason*`.
+- **Interfaces:** `stopUp`, `stopDn`; `cPx`; `crr*`, `crrP*`; `cmr*`; `cmrH`; `rrG*`, `rrN*`; `be*`; `drag*`; `gapR*`; `tradeState*`; `tradeReason*`.
 - **Acceptance:**
   - G1-G6;
   - **behavioural:**

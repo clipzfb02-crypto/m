@@ -200,7 +200,7 @@ polygon  = upper(0 … H) then lower(H … 0)        (one closed polyline, 2(H +
 | NORMAL | n_eff ≥ 25 | fill, no outline | — |
 | PROVISIONAL | 10 ≤ n_eff < 25 | fill + dashed outline **[spec-fill, FI-16: outline in the path colour at 50% transparency, width 1]** | "range provisional (n_eff 14)"; expected coverage ≈ 0.74-0.80 (E1 §8.3, §11.5) |
 | U0 | the current tercile's n_eff < 10 but the pooled count Σ_g size(R_{H,g})/H ≥ 10 (maths AI-6, adopted) | as NORMAL/PROVISIONAL on the pooled n_eff, quantiles from the three rings pooled (sorted on the last bar) | "not regime-adjusted" (at W = 2000 U0 is 2-18 pp low in the low tercile, 3.5-9 pp high in the high tercile, E1 §11.4) |
-| NONE | pooled n_eff < 10 | no polygon | "not enough history for a range (needs ≈ N more bars)", N = 3·(10·H − size(R_{H,g_t})) **[spec-fill, FI-16: a tercile holds ≈ 1/3 of origins; printed with "≈"]** |
+| NONE | pooled n_eff < 10 | no polygon | "not enough history for a range (needs ≈ N more bars)", N = 10·H − Σ_g size(R_{H,g}): one origin per bar, and the U0 band appears at a pooled count of 10·H. **RT_math pass 2:** the spec-fill N = 3·(10·H − size(R_{H,g_t})) (FI-16) counts the bars until the *current tercile* reaches PROVISIONAL; it overstated the wait for a band by up to 20·H bars (100 vs 1,290 bars at H = 60, 500 pooled, 170 in the tercile). That per-tercile count stays the **N7** marker reason, because the V check needs the current tercile at PROVISIONAL |
 | cap | chart TF 15m-30m and H > 20 | status capped at PROVISIONAL | E17 B1 T5: on 15m terminal coverage fails at H ≥ 40 on TEST (low tercile 0.89-0.90, high 0.73-0.77) [P-E17]; 30m is an extrapolation of a 15m-only, single-dataset result |
 
 - **Where the status text goes** **[spec-fill, FI-16]:** line 2 of the path-end label (§8.1), empty in NORMAL. Status also enters the marker check V (ARCH §12.2: NORMAL or PROVISIONAL required by default; "Full" is an input) and FQS (§4.3).
@@ -444,7 +444,7 @@ The A7 "default" rule picks the shortest usable H because BSS vs climatology fal
 | Forecast quality | "forecast quality 50 (score)" | K1 · L4 |
 | Typical move | "typical 60-bar move here: 3.4 ATR (median)" or "… 3.27 ATR (model)" in the fallback | L2 |
 | N7 / N8 | "not enough history for a range (needs ≈ 1,240 more bars)"; "H too short for costs" with tooltip "the round trip exceeds 10% of the typical 60-bar move here" | — |
-| Race (Detailed) | "▲ first ≈0.64 est. (distance race, zero drift); neither within 60 bars ≈0.22" | K3 · L4 |
+| Race (Detailed) | "▲ first ≈0.50 · ▼ first ≈0.28 · neither within 60 bars ≈0.22 est. (distance race, zero drift)": the joint triple, which sums to 1 (RT_math pass 2, ARCH §8.5) | K3 · L4 |
 | Marker "Range" line | "Range 80% of closes in 60 bars: 21,180 – 21,620 (provisional, n_eff 14) [L2]" (frozen at creation) | L2 |
 | Context codes | "context: <event> at <time> · no effect on reach beyond distance in testing (E17) [L3]" | L3 |
 

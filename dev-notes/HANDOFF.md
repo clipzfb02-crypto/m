@@ -139,6 +139,8 @@ Read this first if you are a new session picking up the work. Everything needed 
   - F `wv45mj1hh` (verify E15, E17), C `wemez53vn` (verify E6), D `wml3c84ep` (verify E10, E11), E `w2wo9gz4q` (verify E12, E13, E14), KB `wkn5sd43q` (K6-K8 + 5 red-teams), part A `wz6gzt2ri` (redteam D1_datalab), part B `wd09x7ohw` (redteam R9b_toolchain).
   - Empirical-A `wf_484e4943-9ab` is complete. The study `wf_ff97c5ca-f34` stays last (superseded by the APEX atlas).
   - When the verifications land: reconcile any corrections into the ledger/architecture (Phase 5 continues; later steps absorb them), then launch Phase 3b (atlas move + the 10 agent deliverables).
+- 2026-12-04 09:25 UTC: launched PHASE 5 TEST SUPPORT `wrpkbtml2` (run `wf_6e2d2b75-6a4`, no args; script persisted as apex-p5-testsupport-wf_6e2d2b75-6a4.js): refcommon + compare_pinets, then independent Python references for S3, S4, S5, S6, S9, S10, S11, S12, S13, S15 (writer → verifier each, never reading the .pine), then an index into ref/README.md and BUILD_PLAN §3.
+  - NEXT (after RT_math finishes and the architecture is frozen): Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;

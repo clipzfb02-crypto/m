@@ -45,7 +45,9 @@ def log(*a):
 # --------------------------------------------------------------------------------------------- 2. stream re-impl
 def local_minutes(t_ms, session):
     """(session origin key, minutes since session origin) using pandas tz conversion only."""
-    ts = pd.to_datetime(t_ms, unit="ms", utc=True)
+    # as_unit("ns"): pandas 3 returns microsecond resolution here; the asi8 arithmetic below is in ns. (The first
+    # R10 run of 2026-12-03 omitted this and split every CME session at midnight New York -> spurious DAY mismatches.)
+    ts = pd.to_datetime(t_ms, unit="ms", utc=True).as_unit("ns")
     if session == "CRYPTO_24x7":
         loc = ts.tz_localize(None)
         day = loc.normalize()
@@ -53,6 +55,7 @@ def local_minutes(t_ms, session):
         return day.asi8, m, 1440
     loc = ts.tz_convert("America/New_York").tz_localize(None)
     day = loc.normalize()
+    assert str(day.dtype) == "datetime64[ns]", day.dtype
     mins = ((loc - day).total_seconds() // 60).astype(int).to_numpy()
     # session day starts 18:00 NY of the previous calendar day
     origin = np.where(mins >= 18 * 60, day.asi8 + 18 * 3600 * 10**9, day.asi8 - 6 * 3600 * 10**9)

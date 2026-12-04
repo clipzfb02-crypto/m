@@ -610,7 +610,7 @@ DS_σ   = round(100 · #{x ∈ 𝓡 : x ≤ η*_σ,t} / #𝓡)           "DS —
   - Π(a, b; H) = probability of hitting +a before −b within H;
   - P↑ = Π(a, b)/(Π(a, b) + Π(b, a));
   - N = 1 − Π(a, b) − Π(b, a), "neither within H".
-- **Display:** "▲ first ≈0.64 est. (distance race, zero drift); neither within 60 bars ≈0.22".
+- **Display:** the joint triple, which sums to 1: "▲ first ≈0.50 · ▼ first ≈0.28 · neither within 60 bars ≈0.22 est. (distance race, zero drift)" (a = 3.23, b = 5.03 ATR). P↑ is a Debug value, labelled "▲ first, of races decided within 60 bars ≈0.64". (RT_math pass 2: the earlier line put the conditional P↑ = 0.64 beside the unconditional N = 0.22, so a reader would infer ▼ first = 1 − 0.64 − 0.22 = 0.14, while Π(b, a) = 0.28.)
 - **Never** on markers, never in alerts, never called "directional score" in the UI, never K4 in v1 (no race gate is built). E17 D.2 forbids first-passage numbers as win or direction probabilities: as a win probability, BSS −0.30 to −0.39 at H = 5.
 - **ETA50** = min{H′ ∈ {5, 10, 20, 40, 60, 80, 100, 120} : p₀(d, H′) ≥ 0.5}, else "> 120 bars". Labelled "model, unconditional". It replaces v2's survivor-biased ETA|hit (row 157).
 - **Cost:** computed on the last bar only (≤ 400 series terms × 2).
@@ -657,14 +657,14 @@ DS_σ   = round(100 · #{x ∈ 𝓡 : x ≤ η*_σ,t} / #𝓡)           "DS —
 - **Status** (§6.3):
   - NORMAL: solid fill;
   - PROVISIONAL: dashed outline, labelled "range provisional (n_eff 14)" (expected coverage ≈ 0.74-0.80, E1 §11.5);
-  - NONE: no band, "not enough history for a range (needs N more bars)";
+  - NONE: no band, "not enough history for a range (needs ≈ N more bars)", with N = 10·H − Σ_g size(R_{H,g}): each bar appends one origin, and the U0 band appears when the pooled count reaches 10·H. The per-tercile count 3·(10·H − size(R_{H,g_t})) is the N7 marker reason, because the V check needs the current tercile itself at PROVISIONAL (RT_math pass 2; at H = 60 with 500 pooled and 170 in the tercile, these are 100 vs 1,290 bars);
   - U0: "not regime-adjusted".
 - **Wording:** "80% of closes H bars ahead fell inside this range". Never "the path stays inside": only 17-59% of paths stay inside throughout (E17 D.5).
 - **History needed in the current tercile** (≈ 75·H + 500 + H bars for NORMAL; ≈ 30·H + 500 + H for PROVISIONAL):
 
 | H | 20 | 40 | 60 | 80 | 100 | 120 |
 |---|---|---|---|---|---|---|
-| NORMAL (n_eff ≥ 25) | ≈ 2,100 | ≈ 3,500 | ≈ 5,100 | ≈ 6,600 | ≈ 8,100 | ≈ 9,600 |
+| NORMAL (n_eff ≥ 25) | ≈ 2,000 | ≈ 3,500 | ≈ 5,100 | ≈ 6,600 | ≈ 8,100 | ≈ 9,600 |
 | PROVISIONAL (n_eff ≥ 10) | ≈ 1,100 | ≈ 1,700 | ≈ 2,400 | ≈ 3,000 | ≈ 3,600 | ≈ 4,200 |
 
 ### 9.3 Magnitude, self-check and Forecast Quality
@@ -771,7 +771,7 @@ p_disp   = clamp(p_prior + shift_{b(i)}, 0.01, 0.99)
 
 Statistics over 𝒲, on the **frozen displayed values** p̂ = p_disp at issue:
 - n records, k = Σy, S = Σ(y − p̂);
-- G closed blocks, E_g and N_g per block, ē = S/n;
+- G closed blocks, E_g and N_g per block, ē = S/n, where E_g = Σ(y − p̂) over block g is the **residual** sum (the S_g of §10.4's running sums; MATH §A8). It is not §10.3's E_b = Σ p_prior: read as expected hits, V would measure the spread of block sizes, not of calibration errors (RT_math pass 2);
 - V = G/(G − 1)·Σ_g (E_g − N_g·ē)²;
 - deff = max(1, V / Σ p̂(1 − p̂)) (the floor keeps few or negatively correlated blocks from loosening clauses (a), (g) and the K4 interval below iid; MATH AI-11, RT_math);
 - u(v) = √((v + ρ)·ln((v + ρ)/(ρ·α²))) with ρ = 10, α = 0.05: the two-sided normal-mixture confidence sequence (Howard et al. 2021, via A13 §3.17; re-derived by RT_math from the mixture martingale √(ρ/(V + ρ))·exp(S²/(2(V + ρ))) and Ville's inequality).
@@ -798,7 +798,7 @@ Statistics over 𝒲, on the **frozen displayed values** p̂ = p_disp at issue:
 **Interval next to a K4 number:** max(5 pp, 1.96·√(deff·p(1 − p)/n_b)). It is never narrower than the gate's certified tolerance.
 
 **What availability to expect:** clause (c) alone needs the n above, and with a true CITL of 2 pp, 2,400 / 15,650 / 26,950. K4 is therefore reachable on long, well-calibrated charts, and a 2 pp bias keeps "Draw Score" on screen for a long time: the gate is doing its job. Phase 6 P6-P1 measures availability and the false-label rate of exactly this implementation.
-- *Arithmetic notes (RT_math, computed here).* The n above assume S = 0 exactly; a perfectly calibrated display, with its sampling noise, passes (c) with probability ½ only at n ≈ 1,200 / 7,500 / 12,800 (deff 1 / 5 / 8). Clauses (e)/(e′) apply the same numbers to the current cell. Two simulation facts bear on the deff assumption: (i) with zero drift and constant volatility, 14 probe slots per issue bar at S_p = 5 gave deff 3.8 for S over a 10,000-bar window (2.2 with 8 slots), because up- and down-side residuals of one path cancel; a persistent tercile-level bias raised it to 8.6-8.9; (ii) the block variance V under-states Var(S) by 5-9% at W_blk = 120-400 bars when several probes share each issue bar (adjacent blocks share outcome windows), so the CS is ≈ 3-5% narrow. P6-P1's simulator, with regime-switching volatility, measures both on this implementation.
+- *Arithmetic notes (RT_math, computed here).* The n above assume S = 0 exactly; a perfectly calibrated display, with its sampling noise, passes (c) with probability ½ only at n ≈ 1,200 / 7,500 / 12,800 (deff 1 / 5 / 8). Clauses (e)/(e′) apply the same numbers to the current cell. Two simulation facts bear on the deff assumption: (i) with zero drift and constant volatility, 14 probe slots per issue bar at S_p = 5 gave deff 3.8 for S over a 10,000-bar window (2.2 with 8 slots), because up- and down-side residuals of one path cancel; a persistent tercile-level bias raised it to 8.6-8.9; (ii) the block variance V under-states Var(S) by 5-9% at W_blk = 120-400 bars when several probes share each issue bar (adjacent blocks share outcome windows), so the CS is ≈ 3-5% narrow; (iii) (RT_math pass 2) the mixture CS is anytime-valid for a cumulative sum, but 𝒲 slides, and a sliding-window statistic is a new sum after each W_cal of bars. Under H₀ with iid residuals, looking every 280 records with a 14,000-record window (`rt_math2_checks.py` R2-8, 2,000 streams), the chance of ever crossing rose from 1.8% over one window to 3.5% over four, against 1.8% for the cumulative sum. This is still below α = 0.05 for the chart lengths TradingView loads (≤ 40,000 bars ≈ 4 windows at W_cal 10,000), but it grows with chart length and in realtime. This is the "block-window approximation of the anytime guarantee" of §19.1. P6-P1's simulator, with regime-switching volatility, measures all three on this implementation and reports the "ever" false-label rate against the number of windows elapsed.
 
 ### 10.6 What M21 never does
 
@@ -826,9 +826,17 @@ CRR      = c / S                                     the gate under risk-based s
 N(k)     = 1 − Π(a, b; k) − Π(b, a; k)               zero-drift survival: P(neither T nor I reached k bars after entry), a = D/A, b = S/A, σ1 = 0.625
 g_j      = P_thr,j · E[excess_j]  in R               E12 C5 defaults: daily halt 0.02·1R = 0.02 R; weekend or holiday 0.15·1.5R = 0.225 R; RTH-only overnight 0.33·1R = 0.33 R
 CRR′     = CRR + Σ_{breaks j in (t, t+H]} N(k_j)·g_j  survival-weighted break cost (k_j = bars from entry to break j; terms with N < 0.005 dropped; ≤ 3 terms)
-drag_R   = −CRR′                                      zero-edge expected net R per trade in the O7 unit R = S (the unit of the
+drag_R   = −CRR                                       zero-edge expected net R per trade in the O7 unit R = S (the unit of the
                                                       live record, the placebo and the quoted E16/E17 records; E12's unit
-                                                      R = S + c gives −CRR′/(1 + CRR′), 0.017 R smaller at CRR′ 0.14; MATH AI-17)
+                                                      R = S + c gives −CRR/(1 + CRR), 0.017 R smaller at 0.14; MATH AI-17).
+                                                      RT_math pass 2: not −CRR′. O7 fills a gap through T at the open as it
+                                                      does a gap through I, so under zero drift E[gross R] = 0 for any geometry
+                                                      and any breaks (optional stopping, MATH §A3; simulated −0.002 ± 0.003 R
+                                                      with a 1.5-ATR gap, R2-2). The break term Σ N·g is the expected loss
+                                                      beyond the stop: a loss tail, offset on average by gaps through T. E12
+                                                      T3d validated the drag without it (RSK-03). It stays in the CRR′ gate as a
+                                                      deliberate tail-risk permission (E12 C5), never in an expectation.
+gap_R    = Σ_j N(k_j)·g_j = CRR′ − CRR                gap-risk readout: expected loss beyond the stop from scheduled breaks
 CRR′_fix = (c + S·Σ_j N(k_j)·g_j) / (1.9·A_t)         the gate under fixed-contract sizing, with the CRR bands (OK < 0.05, MARGINAL
                                                       0.05-0.10, POOR ≥ 0.10). E12 C2 derived its CMR bands 0.07 / 0.135 as exactly
                                                       this translation (median structural stop 1.9 ATR, E12's EM = 1.4 ATR ≈ the
@@ -843,7 +851,7 @@ L_real   = 1R + CRR + Σ N(k_j)·g_j                    expected worst-case loss
 ```
 
 - **Why survival weighting.** E12 R10 states the gap and event rates **per position held**. A blanket "scheduled break inside the horizon → MARGINAL" (ledger 3.12, D1, D3) blocks every CME 1h marker at H ≥ 23 bars, because every such horizon crosses the daily halt, and ≈ 65% of 15m bars too. D2's unweighted sum over-counts breaks the position never reaches.
-- **Example** (computed here): with a = b = 2 ATR, a position survives 24 bars with probability ≈ 0.07. A 1h daily halt then adds ≈ 0.01 R on average, while a weekend six bars after a Friday entry adds ≈ 0.14 R (0.139; POOR).
+- **Example** (computed here): with a = b = 2 ATR, a position survives 24 bars with probability ≈ 0.07. A 1h daily halt then adds ≈ 0.01 R to CRR′ on average, while a weekend six bars after a Friday entry adds ≈ 0.14 R (0.139; POOR). These are gap-risk amounts beyond the stop, not expected costs (drag_R above).
 - **Status:** an untested design amendment; Phase 6 P6-B1 checks it against E12's realised gap losses.
 - **Worked break-even example** (D3's was double-counted): CRR = 0.03, RR_net = 0.81 → D/S = 0.81·1.03 + 0.03 = 0.864 → BE = 1.03/1.864 = 0.553.
 - **Cost of the survival term:** it is computed only when every earlier check has passed (§12.3 order), with ≤ 3 breaks × 2 series of ≤ 400 terms.
@@ -921,7 +929,7 @@ The checks run in this order. The first failing one, for the leading side, is th
 | N10 | no leading side | both sides' best targets are equally near | D |
 | N11 | target not yet approaching (4.2 ATR; needs ≤ 3.4, computed live from the active prior and lvr; MATH AI-16) | within H bars it is less likely than not to trade, by distance | D |
 | N12 | no structural stop 0.5-8 ATR | no opposite pool in range; the plan has no defined invalidation | D |
-| N13 | cost POOR (CRR′ 0.14) | a zero-edge trade loses ≈ 0.14 R to costs alone | C |
+| N13 | cost POOR (CRR′ 0.14) | costs take ≈ {CRR} R of a zero-edge trade on average; breaks in the horizon add ≈ {gap_R} R of gap risk beyond the stop (a tail, not an average cost). With no break, both lines read 0.14 and 0.00 (RT_math pass 2: the earlier "loses ≈ 0.14 R to costs alone" counted the gap term as a cost) | C |
 | N14 | cost MARGINAL (CRR′ 0.07) / event in horizon / tier-B window | markers need OK in both modes | C |
 | N15 | level already marked | one marker per level and side | persistence |
 | N16 | cooldown 4 bars | markers on one side are ≥ 6 bars apart | persistence |
@@ -995,14 +1003,16 @@ Context  BALANCED · Day Trading · H 60 · events: unknown (no list) · confirm
   This replaces D3's strict-trade-through stop and close-based entry, which flattered the live record.
 - **Mirror record** per marker (E17 T6 mirror): the opposite direction, target = the I-side pool, stop = the T level, same engine.
 - **Causal placebo ledger:**
-  - Every H bars (τ mod H = 0), when the Q data check holds, one record opens in a deterministic pseudo-random direction (an integer hash of τ, so it is reload-stable).
+  - Every H bars (τ mod H = 0), when the Q data check holds **and the non-directional permissions hold for the placebo's own side and geometry** (V; C horizon; C cost OK: CRR′ < 0.05, or CRR′_fix under fixed contracts, and no tier-A/B window or registered event in its horizon), one record opens in a deterministic pseudo-random direction (an integer hash of τ, so it is reload-stable). If a permission fails the slot is skipped and counted.
+  - *Why the same permissions (RT_math pass 2).* Under zero drift each record's expected net R is −CRR_i, so E[marker − placebo] = E_P[CRR] − E_M[CRR]. Markers must pass CRR′ < 0.05, so a placebo that opens on every data-clean slot pays more on average and the comparison leans toward BEATS (and away from KILL) with no directional information at all. A reduced model (`rt_math2_checks.py` R2-10) gives +0.012 R (identity +0.017 R) against the 0.02 R margin.
   - Its geometry copies the median a/A and b/A of this chart's last 30 markers (until 30 exist: a = 2.0, b = 1.9, E12 medians).
-  - **Default-geometry records are shown but excluded from the verdict** (RT_math). Markers have b > a by construction whenever the stop pool is itself a rankable candidate (MATH F-60), while the default has a > b. Under zero drift both ledgers have gross expectation 0, but their zero-edge drags −c/S differ with S, so mixing geometries biases marker − placebo under the null.
+  - **Default-geometry records are shown but excluded from the verdict** (RT_math). Markers have b > a by construction whenever the stop pool is itself a rankable candidate (MATH F-60), while the default has a > b. Under zero drift both ledgers have gross expectation 0, but their zero-edge drags −c/S differ with S, so mixing geometries biases marker − placebo under the null. (With the gross statistic below the drag no longer enters, but the default's a > b still changes the R distribution and the size of the same-bar stop-first bias, so the exclusion stays; RT_math pass 2.)
   - Same costs and O7 engine; ring of 300.
   - This is what makes "compared with random entries" sayable at all (E16 R10 feasibility note).
 - **Three-way verdict** (A13 §3.17; Debug and the tooltip's verdict line):
-  - an anytime-valid confidence sequence on the difference of block-aggregated mean net R (marker − placebo): Δ̂ ± u(n_M²·V̂_Δ)/n_M, with V̂_Δ the cluster variance of the difference over common time blocks (MATH F-67; the same statistic as P6-M1, RT_math);
-  - BEATS if the CS lies above +0.02 R; WORSE if below −0.02 R; NO MATERIAL EDGE if inside ±0.02 R; otherwise INCONCLUSIVE, with the MDE printed;
+  - an anytime-valid confidence sequence on the difference of block-aggregated mean **R before costs** (gross R = net R + CRR_i, marker − placebo): Δ̂ ± u(n_M²·V̂_Δ)/n_M, with V̂_Δ the cluster variance of the difference over common time blocks (MATH F-67; the same statistic as P6-M1, RT_math). It is gross because each record's cost is known at entry and differs between ledgers only through the cost mix inside the OK band, which carries no directional information. Each ledger's net R stays on its own line ("Here", "Placebo"), and the cost-mix offset CRR̄_P − CRR̄_M is a Debug readout (RT_math pass 2);
+  - BEATS if the CS lies above +0.02 R; WORSE if below −0.02 R; NO MATERIAL EDGE if inside ±0.02 R; otherwise INCONCLUSIVE, with the MDE printed (0.02 + h + 0.84·√V̂_Δ, the margin included);
+  - the ring of 300 slides, so the anytime guarantee holds within one ring's span and is approximate across it (§10.5 note (iii));
   - no verdict words before ≥ 30 effective markers and ≥ 20 blocks;
   - the words "edge" and "no edge" appear only through this builder.
 - **Static-text tension:** the "Tested" block already says "no edge". The live verdict can only report what this chart shows; it never upgrades the tested record.
@@ -1479,7 +1489,7 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 
 | ID | Question | Data and method | Pass / consequence |
 |---|---|---|---|
-| **P6-M1** | Do APEX markers do worse than random entries? (**kill rule**) | the exact §12 definition and O7 fills, BALANCED and FAST, on CME NQ/ES/YM/RTY/GC/CL 5m/15m/1h and BTC 1h, walk-forward OOS; the block-aggregated difference (marker − placebo) in net R with its cluster variance V̂_Δ (MATH F-67). **KILL is decided on the fixed-sample 95% interval Δ̂ ± 1.96·√V̂_Δ**: Phase 6 looks once, so the anytime boundary (the chart's, which looks every bar) would only cost power, being 1.6-1.8× wider. BEATS and NO MATERIAL EDGE need the anytime CS (RT_math) | **if the fixed-sample interval lies entirely below −0.02 R on CME for a TF group, markers default OFF for that TF group**, the status line says "markers off: worse than random entries in testing", and the user is told before release. NO MATERIAL EDGE or INCONCLUSIVE: markers stay with the "no edge" record. BEATS changes no wording until it replicates on a fresh period |
+| **P6-M1** | Do APEX markers do worse than random entries? (**kill rule**) | the exact §12 definition and O7 fills, BALANCED and FAST, on CME NQ/ES/YM/RTY/GC/CL 5m/15m/1h and BTC 1h, walk-forward OOS; the block-aggregated difference (marker − placebo) in R before costs, with the permission-matched placebo of §12.8 and its cluster variance V̂_Δ (MATH F-67; net R per ledger reported beside it; RT_math pass 2). **KILL is decided on the fixed-sample 95% interval Δ̂ ± 1.96·√V̂_Δ**: Phase 6 looks once, so the anytime boundary (the chart's, which looks every bar) would only cost power, being 1.6-1.8× wider. BEATS and NO MATERIAL EDGE need the anytime CS (RT_math) | **if the fixed-sample interval lies entirely below −0.02 R on CME for a TF group, markers default OFF for that TF group**, the status line says "markers off: worse than random entries in testing", and the user is told before release. NO MATERIAL EDGE or INCONCLUSIVE: markers stay with the "no edge" record. BEATS changes no wording until it replicates on a fresh period |
 | **P6-M2** | Are markers rare but alive? | same data, default inputs | ≤ 10 markers per side per 1,000 bars and ≥ 1 per side per 2,000 bars on 5m-1h CME in BALANCED; report 1m separately (costs may legitimately keep it below the floor); report the share of bars with a live scenario (soft target ≤ 1/3). Failure → adjust only persistence or the range requirement, never the cost check, and re-measure on a fresh period |
 | P6-M3 | Range requirement | P6-M1/M2 with "Provisional allowed" vs "Full" | report both; keep the default unless M1 differs between them |
 | **P6-P1** | K4 availability and false-label rate of this exact gate | simulated probe streams through the block-window gate: calibrated, and miscalibrated by 2/5/10 pp uniformly, by tercile and by session; plus the data-lab series | "ever" false-label rate ≤ 2% on miscalibrated streams; availability reported at 5k/10k/20k bars; W_cal and the off-hysteresis re-tuned only inside this pre-registered test |
@@ -1777,7 +1787,7 @@ All three decisions are honoured. Module ids M01-M26 match across this document,
 1. **K4 will be rare, and that is now honest rather than optimistic.** Every cell must be certified on its own, so K4 needs W_cal above 10,000 once deff ≳ 4.6, and it is OFF in thin session buckets. Real deff is unknown. The simulation gives 2.2-3.8 for the probe layout alone (up- and down-side residuals of one path cancel) and 8.6-8.9 with a persistent regime-level bias. A regime-switching P6-P1 simulator, where ATR lags realised volatility, will produce per-tercile miscalibration of the regime-blind p₀ by itself. K4 may stay OFF on most charts [P6-P1; lead architect for the W_cal default].
 2. **Clause (f) on the selected targets is still a fail-open "not proven" guard.** Role-1 probes are the lowest occupied bucket's, so their bias is largely the bucket's, which OE50 corrects, but not entirely. P6-P1 now reports a role-1 pattern; if it false-labels > 2%, (f) becomes an equivalence [P6-P1].
 3. **The CS is only asymptotically anytime-valid.** V is estimated, and Bernoulli residuals are not exactly sub-Gaussian with variance V. The simulation shows V under-states Var(S) by 5-9% at W_blk 120-400 bars (CS ≈ 3-5% narrow). P6-P1 measures the resulting false-label rate [P6-P1].
-4. **The on-chart verdict can almost never fire.** At 300 records per ledger the difference CS is ±0.26 R. The user guide must say it reads INCONCLUSIVE with its MDE, and that harm is judged offline (P6-M1), which itself detects only harm ≳ 0.1 R [user guide; Phase 6].
+4. **The on-chart verdict can almost never fire.** At 300 records per ledger the difference CS is ±0.26 R. The user guide must say it reads INCONCLUSIVE with its MDE, and that harm is judged offline (P6-M1). P6-M1 itself detects (80% power, the 0.02 R margin included) only harm of ≈ 0.25 / 0.15 / 0.09 R at 300 / 1,000 / 3,000 markers per ledger, not "≳ 0.1 R" as first written (corrected in RT_math pass 2) [user guide; Phase 6].
 5. **DOL AI-11 is an evidence tension, not an arithmetic error.** The Approaching threshold under p₀ (0.4216·√H) and E6's d50 (0.33·H^0.57) differ by +0.07 to −0.44 ATR over H = 20-120, and both are extrapolations beyond H = 20. The only direct evidence is at H = 60, from E3 B.7 5m (3.40 vs p₀ 3.27), and it sides with E6. The threshold is a permission, not a displayed probability [lead architect; DOL-P2].
 6. **Survival-weighted break costs (CRR′) use E12's per-position defaults g_j whatever the stop distance.** P_thr falls as b grows, so wide stops are over-charged and tight ones under-charged. P6-B1 now has a precision rule [P6-B1].
 7. **Two things remain unvalidated:** √k interpolation (NOT RUN in E1; P6-F1), and the meaning of FQS (K1, FORECAST FI-15).
