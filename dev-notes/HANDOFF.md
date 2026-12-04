@@ -133,6 +133,8 @@ Read this first if you are a new session picking up the work. Everything needed 
   - S0 had passed its gate (the PineTS probe confirmed every construct; dropdowns use input.enum). The architecture had only RT_math left.
   - Resumed both: build `wx2xt0hah` (run `wf_9a63cde8-36d`, same args S0-S9) and architecture `wawexlcf4` (run `wf_5427c91a-15f`).
   - The scratchpad, venv, node harness and session journals all survived.
+- 2026-12-04 ~01:00 UTC: both stopped on the 5-hour usage limit (review:S0 and RT_math). Reset 02:20 UTC.
+- 2026-12-04 09:08 UTC: resumed both: build `wfelc3ibr` (run `wf_9a63cde8-36d`, same args S0-S9) and architecture `wf8f0hkyi` (run `wf_5427c91a-15f`, RT_math only).
 - **APEX next steps:**
   1. When Parts A and B finish:
      - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;
