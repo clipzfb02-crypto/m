@@ -103,6 +103,27 @@ DOCS-SILENT / ARCH-silent choices (parameters, default first; see PARAMS):
   er_pct_mask      "docs": erPct na while any of the 500 previous ER values is na (bars < 520). PineTS 0.13.1's
                    percentrank gives values from bar 500 (refcommon README); the Pine form in the usage card masks
                    bars < 520 explicitly so both runtimes agree.
+
+Pine twin and PineTS findings (tests/fixtures/s5_probe.pine, an ARCH-written twin; PineTS 0.13.1 via run_pinets.mjs;
+recorded in ref_s5_structure.md §4-§6):
+  parity           the twin matches this module EXACTLY on all 27 plots (12 gated + 10 optional + 5 extras) on NQ 1h
+                   (all bars), ES 5m (all, --bars 8000, --skip 8000) and BTC 1h (--bars 8000, all 130,206 bars).
+  ta.pivothigh     PineTS's ta.pivothigh/pivotlow resolve a right-side tie NEWEST-wins (C-23), F-08 is leftmost-wins:
+                   ES 5m 362/362 (p = 3) and 253/215 (p = 5) high/low events differ; NQ 1h 0/2 and 2/0. S5 must use
+                   the AI-14 ta.highest/ta.lowest form above; columns pvH*_nw/pvL*_nw hold the newest-wins events so a
+                   G4 failure of that kind is recognisable (the probe variant reproduces it exactly).
+  FIX lookback     t - bar(R^H) at INIT/BOS reaches 232 bars (NQ 1h), 401 (ES 5m) and 4,239 (BTC 1h, 7 events > 500):
+                   Pine must not read low[k] back to bar(R^H) (500-offset rule, BUILD_PLAN "Pine reality"). The twin
+                   keeps a running min low / max high per R^H/R^L candidate, seeded at registration with
+                   ta.lowest(low, p + 1) / ta.highest(high, p + 1) (pivot bar .. confirmation bar) and updated on
+                   every engine bar BEFORE the break test; diag fix_lookback_bars records the depth.
+  engine gaps      the running extremes and W_H/W_L see engine bars only; on the S5 datasets every bar from 13 (BTC
+                   15) is an engine bar, so "min over [bar(R^H), t]" and "min over engine bars" coincide.
+Tie cases (summary.json, reported, never hidden): pivots right_ties_* (equal highs right of the pivot; F-08 keeps
+the left one), internal/swing close_equals_reference_ties (C_t == level: no break under the strict close rule),
+swing bos_reference_ties (equal-price R^H candidates: earliest wins), failed_break ties_at_level (re-close exactly at
+the level: no failure), trend pct_exactly_at_thresholds (erPct == 30/40/60/70), eq near_ties (| |dx| - 0.10 * A | below
+1e-9 relative), and the *_differ_if_* counts for each alternative rule.
 """
 from __future__ import annotations
 
@@ -342,7 +363,8 @@ def structure_internal(high: Any, low: Any, close: Any, piv: Mapping[str, np.nda
          state = +1, refH consumed (na), legH = hi_t, legL = lo_t. dn mirrored;
       5. visibility 'prev': register the pivots confirmed at t (a newer pivot replaces the reference).
     Returns brk (int8), lvl, st (int8, after bar t), refH/refL (the references bar t was tested against),
-    legH, legL, protH_e7, protL_e7 (E7's ENG-rule protected levels: informational), amb (bool)."""
+    legH, legL, protH_e7, protL_e7 (E7's ENG-rule protected levels: informational), amb (bool), closeTie (bool: the
+    close equals a tested reference, a tie the strict close rule does not break and a >= rule would)."""
     h, l, c = _f(high), _f(low), _f(close)
     n = len(c)
     run = _run(run, n)
@@ -355,6 +377,7 @@ def structure_internal(high: Any, low: Any, close: Any, piv: Mapping[str, np.nda
     oLH, oLL = np.full(n, np.nan), np.full(n, np.nan)
     oPH, oPL = np.full(n, np.nan), np.full(n, np.nan)
     amb = np.zeros(n, dtype=bool)
+    ctie = np.zeros(n, dtype=bool)
     state = 0
     rH = rL = -1                       # bar index of the reference pivot, -1 = none
     legH, legL = -np.inf, np.inf
@@ -375,6 +398,7 @@ def structure_internal(high: Any, low: Any, close: Any, piv: Mapping[str, np.nda
                 legL = l[t]
             up = rH >= 0 and cc[t] > hc[rH]
             dn = rL >= 0 and cc[t] < lc[rL]
+            ctie[t] = (rH >= 0 and cc[t] == hc[rH]) or (rL >= 0 and cc[t] == lc[rL])
             oRH[t] = h[rH] if rH >= 0 else np.nan
             oRL[t] = l[rL] if rL >= 0 else np.nan
             if up and dn:
@@ -399,7 +423,7 @@ def structure_internal(high: Any, low: Any, close: Any, piv: Mapping[str, np.nda
         oLH[t], oLL[t] = (legH if np.isfinite(legH) else np.nan), (legL if np.isfinite(legL) else np.nan)
         oPH[t], oPL[t] = protH, protL
     return {"brk": brk, "lvl": lvl, "st": st, "refH": oRH, "refL": oRL, "legH": oLH, "legL": oLL,
-            "protH_e7": oPH, "protL_e7": oPL, "amb": amb}
+            "protH_e7": oPH, "protL_e7": oPL, "amb": amb, "closeTie": ctie}
 
 
 def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarray], *,
@@ -412,7 +436,9 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
     st (b after bar t), protH / protL (P_H while b = -1 / P_L while b = +1, else na), protH_raw / protL_raw (the
     stored values in every state), weakH / weakL (W_H while b = +1 / W_L while b = -1), refH / refL (R^H / R^L that
     bar t was tested against), amb (both directions on one bar: skipped), refTie (the BOS reference had an
-    equal-priced later competitor whose span would give a different protected extreme: a tie case)."""
+    equal-priced later competitor whose span would give a different protected extreme: a tie case), lookback (at an
+    INIT/BOS bar: t - bar(R), the history depth the FIX min/max reads; -1 elsewhere), closeTie (the close equals
+    R^H, R^L or the protected extreme it was tested against: a tie the strict close rule does not break)."""
     h, l, c = _f(high), _f(low), _f(close)
     n = len(c)
     run = _run(run, n)
@@ -424,6 +450,8 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
     st = np.zeros(n, dtype=np.int8)
     amb = np.zeros(n, dtype=bool)
     reftie = np.zeros(n, dtype=bool)
+    lookback = np.full(n, -1, dtype=np.int64)
+    ctie = np.zeros(n, dtype=bool)
     b = 0
     PH = PL = WH = WL = np.nan
     tb = ts = -1
@@ -469,6 +497,8 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
             dnB = rL >= 0 and cc[t] < lc[rL]
             chU = b == -1 and PH == PH and cc[t] > _r9(PH, compare)
             chD = b == 1 and PL == PL and cc[t] < _r9(PL, compare)
+            ctie[t] = ((rH >= 0 and cc[t] == hc[rH]) or (rL >= 0 and cc[t] == lc[rL])
+                       or (b == -1 and cc[t] == _r9(PH, compare)) or (b == 1 and cc[t] == _r9(PL, compare)))
             up, dn = (upB or chU), (dnB or chD)
             if up and dn:
                 amb[t] = True
@@ -478,6 +508,7 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
                     out["lvl"][t] = h[rH]
                     PL = float(np.min(l[rH:t + 1]))            # math.min / ta.lowest: raw values, no rounding
                     WH = float(np.max(h[rH:t + 1])) if wh_rule == "max" else float(h[t])
+                    lookback[t] = t - rH
                     if b == 1:
                         reftie[t] = _ref_tie(candH, rH, hc, lc, t, True)
                 else:
@@ -493,6 +524,7 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
                     out["lvl"][t] = l[rL]
                     PH = float(np.max(h[rL:t + 1]))
                     WL = float(np.min(l[rL:t + 1])) if wh_rule == "max" else float(l[t])
+                    lookback[t] = t - rL
                     if b == -1:
                         reftie[t] = _ref_tie(candL, rL, lc, hc, t, False)
                 else:
@@ -510,7 +542,7 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
             out["protL"][t], out["weakH"][t] = PL, WH
         elif b == -1:
             out["protH"][t], out["weakL"][t] = PH, WL
-    out.update({"brk": brk, "st": st, "amb": amb, "refTie": reftie})
+    out.update({"brk": brk, "st": st, "amb": amb, "refTie": reftie, "lookback": lookback, "closeTie": ctie})
     return out
 
 
@@ -661,7 +693,8 @@ def mss_events(high: Any, low: Any, close: Any, piv_raid: Mapping[str, np.ndarra
     the first engine bar t in [s, s + window] with C_t < lvl (strict); once; a new raid re-arms (new s, new lvl).
     Bullish mirrored. Per bar: raids are processed first, then the fire test. Pivots register as in the machines.
     Returns mss (int8 bitmask: 1 = bullish MSS fired, 2 = bearish), raidUp / raidDn (bool: a swing high / low was
-    swept on this bar), and counters."""
+    swept on this bar), and counters (max_unswept_pool = the largest unswept list on one side: the Pine array size
+    the writer must allow, or the cap whose effect must be reported)."""
     h, l, c = _f(high), _f(low), _f(close)
     n = len(c)
     run = _run(run, n)
@@ -675,6 +708,7 @@ def mss_events(high: Any, low: Any, close: Any, piv_raid: Mapping[str, np.ndarra
     armBear: Optional[Tuple[int, float]] = None      # (s, lvl) after a raid of a swing high
     armBull: Optional[Tuple[int, float]] = None
     n_raid_up = n_raid_dn = n_arm = n_fire = n_noarm = 0
+    max_pool = 0
 
     def register(t: int) -> None:
         nonlocal lastLvlH, lastLvlL
@@ -728,8 +762,9 @@ def mss_events(high: Any, low: Any, close: Any, piv_raid: Mapping[str, np.ndarra
                 armBull = None
         if visibility == "prev":
             register(t)
+        max_pool = max(max_pool, len(unH), len(unL))
     return {"mss": mss, "raidUp": rU, "raidDn": rD, "raids_up": n_raid_up, "raids_dn": n_raid_dn, "arms": n_arm,
-            "raids_without_level": n_noarm, "fires": n_fire}
+            "raids_without_level": n_noarm, "fires": n_fire, "max_unswept_pool": max_pool}
 
 
 def eq_marks(piv: Mapping[str, np.ndarray], high: Any, low: Any, atr14: Any, *, run: Optional[np.ndarray] = None,
@@ -1022,6 +1057,7 @@ def compute(df: pd.DataFrame, tf_ms: Optional[int] = None, params: Optional[Mapp
         e = structure_internal(h, l, c, piv[q], run=np.ones(n, bool), visibility=vis, compare=cmpm)
         diag[f"internal{q}"] = _machine_counts(mI[q]["brk"], mI[q]["st"], n) | {
             "ambiguous_skipped": int(mI[q]["amb"].sum()),
+            "close_equals_reference_ties": int(mI[q]["closeTie"].sum()),
             "events_differ_if_visibility_" + vis_alt: int((a["brk"] != mI[q]["brk"]).sum()),
             "tie_sensitive_tv9_vs_raw": int((b["brk"] != mI[q]["brk"]).sum()),
             "events_differ_if_engine_all": int((e["brk"] != mI[q]["brk"]).sum()),
@@ -1036,9 +1072,14 @@ def compute(df: pd.DataFrame, tf_ms: Optional[int] = None, params: Optional[Mapp
         bull = Sq["st"] == 1
         bear = Sq["st"] == -1
         e_bull = E["st"] == 1
+        lb = Sq["lookback"][Sq["lookback"] >= 0]
         diag[f"swing{q}"] = _machine_counts(Sq["brk"], Sq["st"], n) | {
             "ambiguous_skipped": int(Sq["amb"].sum()),
             "bos_reference_ties": int(Sq["refTie"].sum()),
+            "close_equals_reference_ties": int(Sq["closeTie"].sum()),
+            "fix_lookback_bars": {"max": int(lb.max()) if lb.size else None,
+                                  "p99": float(np.percentile(lb, 99)) if lb.size else None,
+                                  "over_500": int((lb > 500).sum())},
             "events_differ_if_visibility_" + vis_alt: int((a["brk"] != Sq["brk"]).sum()),
             "tie_sensitive_tv9_vs_raw": int((b["brk"] != Sq["brk"]).sum()),
             "events_differ_if_wh_rule_alt": int((wr["brk"] != Sq["brk"]).sum()),
@@ -1062,7 +1103,8 @@ def compute(df: pd.DataFrame, tf_ms: Optional[int] = None, params: Optional[Mapp
     }
     ms_alt = mss_events(h, l, c, piv[int(p["mss_raid_p"])], piv[int(p["mss_level_p"])], run=run,
                         window=p["mss_window"], visibility=vis_alt, compare=cmpm)
-    diag["mss"] = {k: ms[k] for k in ("raids_up", "raids_dn", "arms", "raids_without_level", "fires")} | {
+    diag["mss"] = {k: ms[k] for k in ("raids_up", "raids_dn", "arms", "raids_without_level", "fires",
+                                      "max_unswept_pool")} | {
         "bullish": int(((ms["mss"] & 1) > 0).sum()), "bearish": int(((ms["mss"] & 2) > 0).sum()),
         "bars_differ_if_visibility_" + vis_alt: int((ms_alt["mss"] != ms["mss"]).sum())}
     diag["eq"] = {"eqh": int(((eqm["eq"] & 1) > 0).sum()), "eql": int(((eqm["eq"] & 2) > 0).sum()),
