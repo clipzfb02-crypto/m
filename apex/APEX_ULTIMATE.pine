@@ -795,8 +795,8 @@ bool hfNew    = htfFvgOK and hfTChg and nz(hfDir) != 0 and not na(hfTop) and not
 
 // ── Key liquidity trackers (chart timeframe, exact print bars) ────────────────
 // On a daily (weekly) chart the previous day (week) is just the previous candle:
-// every candle would register as a tier-0.80 PDH / PDL pool and evict the real
-// HTF / STF pools from the registry. Key levels need a chart below their period.
+// every candle would register as a PDH / PDL pool and crowd the real HTF / STF
+// pools out of the registry. Key levels need a chart below their period.
 [pdNew, pdH, pdHB, pdL, pdLB] = f_rangeTrack(timeframe.change("D") and timeframe.isintraday)
 [pwNew, pwH, pwHB, pwL, pwLB] = f_rangeTrack(timeframe.change("W") and timeframe.in_seconds() < 604800)
 // Only the first emitted day / week can be partial: it began before the first loaded
@@ -1806,7 +1806,7 @@ if barstate.islast
                 Level sl = pool.get(sI)
                 color sc = sl.side == 1 ? cAbove : cBelow
                 dLn.push(line.new(f_x(sl.anchorBar), sl.price, xR, sl.price, color = color.new(sc, 50), style = line.style_dashed, width = 1))
-                dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.dAtr, "0.0") + " ATR",
+                dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.dAtr, "0.0") + " ATR [L2]",
                   style = label.style_label_left, color = color.new(cPanel, 100), textcolor = color.new(sc, 25), size = size.tiny,
                   text_font_family = font.family_monospace))
 
@@ -1815,7 +1815,7 @@ if barstate.islast
         color  c    = activeLv.side == 1 ? cAbove : cBelow
         int    aX   = f_x(activeLv.anchorBar)
         string tip  = activeLv.tag() + "\nDistance " + str.tostring(activeLv.dAtr, "0.00") + " ATR [L2]" +
-          "\nInterim target, build step S2: the nearest level 0.25-6 ATR away. No score and no probability are computed."
+          "\nInterim target, build step S2: chosen as the nearest level 0.25-6 ATR away, kept while 0-6.6 ATR away until a nearer one leads for 2 bars. No score and no probability are computed."
         if showInv and not na(invL)
             dLn.push(line.new(bar_index, invL, xR, invL, color = color.new(cIBear, 40), style = line.style_dotted, width = 1))
             dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, 100),
