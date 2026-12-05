@@ -11,7 +11,7 @@ behavioural bullets) and what this module supplies:
   * "DS equals a brute-force count over the ring on every bar (0 mismatches, ties included)"
         -> draw_score_bruteforce() on the logits the Pine run exports;
   * "an assert that within-side rank order = distance order on every bar holds (0 violations)"
-        -> the exported violation counter must be 0 (and rank_violations() for the surrogate pool);
+        -> the exported violation counter must be 0 (select_best() flags violations in the surrogate pool);
   * "DS in [0, 100]".
   G5 (prefix) and the T5 start-point run are harness runs, not references.
 Plus ETA50 (F-35), leading destination (F-31), Approaching (F-32), the prior cell (B10.1), the horizon constants
@@ -69,15 +69,17 @@ ARCH-vs-other-source differences (ARCH wins; each one is named here and in the u
   2. E3 transfer.py fits logit p = a + b1 ln d + b2 (ln d)^2 + c lvr + e side on pool rows already inside
      0.25-6 ATR, with full-precision coefficients (out/transfer_results.json: 1.54828, -1.05274, -0.17424,
      -0.57329, side -0.00719). ARCH uses the rounded 1.548 / -1.053 / -0.174 / -0.573, side term 0, and evaluates
-     at d~ = clamp(d, 0.25, 6). The reference implements ARCH; research_full_curve() keeps the E3 form for triage
-     (max |difference| on the band at lvr in [-0.5, 0.5] is in tests/test_ref_s10_prior.py).
+     at d~ = clamp(d, 0.25, 6). The reference implements ARCH; research_full_curve() keeps the E3 form for triage:
+     max |p_ARCH - p_E3| on the band at lvr in [-0.5, 0.5] is 1.0e-4 with side 0 and 1.9e-3 with side +-1
+     (tests/test_ref_s10_prior.py), far above the 1e-9 gate, so the rounded ARCH coefficients are the contract.
   3. MREF.p0 uses the exact Phi (math.erfc); MATH F-28 says Pine's f_phi is the v2 Numerical Recipes erfc
-     (|Phi_NR - Phi| <= 4.2e-8, EX-01), so p0 differs by up to ~8e-8 between the two, more than the 1e-9 gate.
+     (|Phi_NR - Phi| <= 4.2e-8, EX-01), so p0 differs by up to 8.3e-8 between the two, more than the 1e-9 gate.
      The reference default is phi = "nr" (what the Pine computes); phi = "exact" reproduces MREF for triage.
   4. MATH F-33 eta for RESEARCH is "eta directly"; DOL §9 writes eta = logit(clamp(pPrior, 1e-6, 1 - 1e-6)).
      The two differ by ~1e-15 (rounding of exp/log); eta_form = "arch" (default) | "dol".
-  5. The BUILD_PLAN S10 card (before RT_pine) said "DS via binary_search_leftmost" and "p0 via v2 f_pot": both
-     superseded (P-4, P-5); unit assert p0(0.25, 60) = 0.959 > 0.95 proves the prior is uncapped.
+  5. v2's f_pot (MATH AI-4) caps at 0.95 and takes a per-bar sigma; ARCH §8.2 / RT_pine P-4 and the S10 card use
+     the new uncapped f_p0 instead (unit assert U3: p0(0.25, 60) = 0.959 > 0.95). The cap binds for d < 0.3036 at
+     H = 60 (EX-25); passing 0.625*sqrt(H) as f_pot's sigma would scale by sqrt(H) twice. Both faults fail `check`.
 
 DOCS-SILENT choices (parameters; defaults justified in the card):
   ds_count "raw": the count #{x <= v} on raw doubles (ARCH's definition). Whether array.binary_search_* round
@@ -98,10 +100,18 @@ when 0.25 <= d <= 6; the side's best target is the eligible level with the large
 smaller k), with no incumbent memory (T_s = c_s on every bar). It exercises the prior, the rank, the ring, DS, ETA50
 and leadSide on real distances and lvr; it says nothing about which levels APEX will pick.
 
-Export format for the S10 check (the usage card §2 is the contract): see EXPORT_SPEC below. `check` reads a
+Export format for the S10 check (the usage card §2.2 is the contract): see EXPORT_SPEC below. `check` reads a
 run_pinets.mjs JSON (plots by title) or a CSV with a `time` column and one column per plot title (canonical names
 or Pine titles; TradingView "Export chart data" files use the titles), recomputes every reference value from the
 exported distances and the data's lvr, and compares.
+
+Gates (usage card §4): p at 1e-9 * max(1, |p|); the logits at 1e-9 * max(1, |eta|, 1/(p(1-p))), the p tolerance
+carried through the logit (PineTS stores series rounded to 10 decimals and logit(p) amplifies that ~24x near
+p = 0.96); DS, ringN, flags, eta50, rankViol, unit exact, DS and ringN against the brute force over the EXPORTED
+logits (PineTS rounding turns full-precision near ties into exact ties, so the chain from the reference logits is
+information only); DS in [0, 100]; the Python unit asserts; the last-bar race when exported. Milestone T5: on a
+RESEARCH chart lvr's ATR100 seed (0.99^n) still moves the logit by ~1e-5 at bar 1013 of a later start, so DS can
+differ there for early start points (card D9).
 """
 from __future__ import annotations
 
@@ -183,7 +193,7 @@ PARAMS: Dict[str, Any] = {
     "dataok_require_positive": True,
 }
 
-# The S10 export (usage card §2). name -> accepted titles (first present wins), kind, required, meaning.
+# The S10 export (usage card §2.2). name -> accepted titles (first present wins), kind, required, meaning.
 EXPORT_SPEC: List[Dict[str, Any]] = [
     {"name": "dUp", "titles": ["Dist ▲ ATR [L2]", "PARITY S10 dUp"], "kind": "float", "required": True,
      "meaning": "d of T+ (bestUp) in ATR14, unclamped; na when T+ does not exist"},
@@ -270,7 +280,8 @@ def _cmp(a: Any, op: str, b: Any, compare: str) -> np.ndarray:
 # =====================================================================================================
 def erfc_nr(x: Any) -> np.ndarray:
     """Numerical Recipes erfcc (fractional error < 1.2e-7), the v2 f_erfc that MATH F-28 names for Pine's f_phi.
-    Same operation order as MREF.erfc_nr (Horner from the innermost coefficient). na -> na."""
+    Same operation order as MREF.erfc_nr (Horner from the innermost coefficient; numpy's exp may differ from
+    math.exp by one ulp). na -> na."""
     x = _f(x)
     z = np.abs(x)
     t = 1.0 / (1.0 + 0.5 * z)
@@ -1067,7 +1078,7 @@ class CheckResult:
 def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] = None, skip: Optional[int] = None,
           symbol: Optional[str] = None, tf: Optional[str] = None, params: Optional[Mapping[str, Any]] = None,
           ref_out: Optional[str] = None, show: int = 20) -> CheckResult:
-    """The S10 behavioural acceptance on an export (usage card §3). Exit 0 = every gated check passes, 1 = a gated
+    """The S10 behavioural acceptance on an export (usage card §3-§4). Exit 0 = every gated check passes, 1 = a gated
     check fails, 2 = cannot check (a required plot is missing, the data cannot be loaded or aligned)."""
     import compare_pinets as cp   # noqa: E402  (shared layer)
     p = _params(params)
@@ -1121,7 +1132,7 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
              f"{sym} ({info['assetClass']}), tf {tf_ms // 60000} min, H {info['H']}, cell "
              f"{'RESEARCH' if info['cell_static_research'] else 'NONE'} (static), lvr source {p['lvr_source']}; "
              f"warm from {info['warm_from']}")
-    # --- mask non-engine bars on both sides (the export's value there is unspecified; card §2)
+    # --- mask non-engine bars on both sides (the export's value there is unspecified; card §2.2)
     mask = ~engine
     run_m = {"meta": dict(meta), "times": run["times"], "plots": {}}
     for title, vals in run["plots"].items():
@@ -1207,7 +1218,7 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
             rv = ref[nm].to_numpy()[-1]
             ok = (pv != pv and rv != rv) or (pv == pv and rv == rv and abs(pv - rv) <= 1e-9 * max(1.0, abs(rv)))
             gates["race_" + nm] = bool(ok)
-            L.append(f"  [gate] last-bar {nm}: pine {pv!r} ref {rv!r} -> {'OK' if ok else 'FAIL'}")
+            L.append(f"  [gate] last-bar {nm}: pine {float(pv)!r} ref {float(rv)!r} -> {'OK' if ok else 'FAIL'}")
     # informational: the chain (DS from the reference logits), ties and comparison sensitivity
     for s in ("Up", "Dn"):
         a, b = _col(run, found["ds" + s]), ref["ds" + s + "_chain"].to_numpy()
