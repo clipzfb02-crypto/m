@@ -1,0 +1,124 @@
+//@version=6
+// S6 probe (apex/APEX_TESTS/phase5/ref/tests). Independent of apex/APEX_ULTIMATE.pine: written from ARCH §11.3,
+// §15 rules 6-7, §16.1 R7 and MATH F-17, F-23, F-25 only, to check ref_s6_sessions.py's harness assumptions in PineTS:
+// timestamp(tz, ...) per local date, hour/minute(time, tz), request.security_lower_tf intrabar alignment, input
+// overrides through run_pinets --inputs, and the str.* event parse. CME template hard-coded (run on NQ / ES).
+indicator("s6 probe", overlay = true)
+
+string NY = "America/New_York"
+string evText = input.text_area("", "events")
+
+// ---- sessIn: bar-open membership per home-zone session, bounds from the bar's local date in that zone (F-23)
+f_in(string tz, int sh, int sm, int eh, int em) =>
+    int s = timestamp(tz, year(time, tz), month(time, tz), dayofmonth(time, tz), sh, sm)
+    int e = timestamp(tz, year(time, tz), month(time, tz), dayofmonth(time, tz), eh, em)
+    time >= s and time < e
+int sessIn = (f_in("Asia/Tokyo", 9, 0, 13, 0) ? 1 : 0) + (f_in("Europe/London", 7, 0, 10, 0) ? 2 : 0) + (f_in(NY, 9, 30, 12, 0) ? 4 : 0) + (f_in(NY, 13, 30, 16, 0) ? 8 : 0)
+plot(sessIn, "sessIn")
+
+// ---- slot index (30-minute ET slots, 60 on 1h) and THIN_WINDOW (16:00-18:00 ET)
+int tfSec = timeframe.in_seconds()
+int slotM = tfSec == 3600 ? 60 : 30
+int etMin = hour(time, NY) * 60 + minute(time, NY)
+plot(tfSec <= 3600 ? math.floor(etMin / slotM) : na, "slotIdx")
+plot(etMin >= 16 * 60 and etMin < 18 * 60 ? 1 : 0, "thinWin")
+
+// ---- NY AM session H/L with the R7 fallback; final at the first bar whose time_close reaches E (§15 rule 6)
+// PineTS 0.13.1 returns ONE empty array (not a tuple of three) for the tuple form on a bar without intrabars
+// (security_lower_tf.ts, the scalar branch at the end), so `[h, l, t] = request.security_lower_tf(..., [high, low,
+// time])` fails there ("size is not a function"). The probe uses three scalar calls; TradingView returns a tuple.
+array<float> ibH = request.security_lower_tf(syminfo.tickerid, "30", high, ignore_invalid_timeframe = true)
+array<float> ibL = request.security_lower_tf(syminfo.tickerid, "30", low, ignore_invalid_timeframe = true)
+array<int> ibT = request.security_lower_tf(syminfo.tickerid, "30", time, ignore_invalid_timeframe = true)
+int S = timestamp(NY, year(time, NY), month(time, NY), dayofmonth(time, NY), 9, 30)
+int E = timestamp(NY, year(time, NY), month(time, NY), dayofmonth(time, NY), 12, 0)
+var float aH = na
+var float aL = na
+var int aE = na
+var int aM = 2
+float finH = na
+float finL = na
+float finC = na
+// a pending instance whose end passed during a data hole finalises on the first bar after it
+if not na(aE) and aE != E and time_close >= aE
+    if not na(aH)
+        finH := aH
+        finL := aL
+        finC := 30 + aM
+    aE := na
+if time < E and time_close > S
+    if na(aE)
+        aE := E
+        aH := na
+        aL := na
+        aM := 2
+    bool strad = (time < S and S < time_close) or (time < E and E < time_close)
+    if not strad
+        aH := na(aH) ? high : math.max(aH, high)
+        aL := na(aL) ? low : math.min(aL, low)
+    else if array.size(ibT) > 0
+        aM := math.min(aM, 1)
+        for i = 0 to array.size(ibT) - 1
+            int ti = array.get(ibT, i)
+            if ti >= S and ti < E
+                aH := na(aH) ? array.get(ibH, i) : math.max(aH, array.get(ibH, i))
+                aL := na(aL) ? array.get(ibL, i) : math.min(aL, array.get(ibL, i))
+    else
+        aM := 0
+        if time >= S
+            aH := na(aH) ? high : math.max(aH, high)
+            aL := na(aL) ? low : math.min(aL, low)
+if not na(aE) and time_close >= aE
+    if not na(aH)
+        finH := aH
+        finL := aL
+        finC := 30 + aM
+    aE := na
+plot(finH, "nyamFinH")
+plot(finL, "nyamFinL")
+plot(finC, "nyamFinCode")
+
+// ---- events (F-25): "YYYY-MM-DD HH:MM T", America/New_York, T in {A-FOMC, A, B}; parsed once
+var array<int> evT = array.new<int>()
+var array<string> evTier = array.new<string>()
+if barstate.isfirst and str.length(evText) > 0
+    array<string> rows = str.split(evText, "\n")
+    for r in rows
+        string s = str.trim(r)
+        if str.length(s) >= 18
+            float y = str.tonumber(str.substring(s, 0, 4))
+            float mo = str.tonumber(str.substring(s, 5, 7))
+            float d = str.tonumber(str.substring(s, 8, 10))
+            float hh = str.tonumber(str.substring(s, 11, 13))
+            float mi = str.tonumber(str.substring(s, 14, 16))
+            string tier = str.upper(str.trim(str.substring(s, 16)))
+            if not na(y) and not na(mo) and not na(d) and not na(hh) and not na(mi) and (tier == "A-FOMC" or tier == "A" or tier == "B") and array.size(evT) < 200
+                array.push(evT, timestamp(NY, int(y), int(mo), int(d), int(hh), int(mi)))
+                array.push(evTier, tier)
+
+f_code(int a, int b) =>
+    int code = 0
+    for [i, e] in evT
+        string tr = array.get(evTier, i)
+        int pre = tr == "B" ? 2 : 5
+        int post = tr == "A-FOMC" ? 120 : tr == "A" ? 45 : 15
+        int w0 = e - pre * 60000
+        if a < e + post * 60000 and b > w0
+            int c = tr != "B" and a < e + 15 * 60000 ? 2 : 1
+            code := math.max(code, c)
+    code
+
+int dtMs = tfSec * 1000
+int H = 60
+int evDecision = f_code(time, time_close)
+int evEntry1 = f_code(time_close, time_close + dtMs)
+int evEntry2 = f_code(time_close + dtMs, time_close + 2 * dtMs)
+bool inH = false
+for e in evT
+    if e > time_close and e <= time_close + H * dtMs
+        inH := true
+plot(evDecision, "evDecision")
+plot(evEntry1, "evEntry1")
+plot(evEntry2, "evEntry2")
+plot(inH ? 1 : 0, "evInH")
+plot(array.size(evT) == 0 ? 1 : array.max(evT) < time ? 2 : 0, "evList")

@@ -7,6 +7,7 @@ list state.
 
     $SP/apexvenv/bin/python -I ref_s6_sessions.py --data NQ_1h [--tf 60] [--symbol NQ] [--bars N] [--skip K]
            [--ltf NQ_5m] [--truth NQ_1m] [--events FILE] [--params JSON] [--out out/ref_s6_sessions_NQ_1h.csv.gz]
+           [--check-pinets PINETS_OUT.json [--k1-title brkK1]]      (usage card: ref_s6_sessions.md)
 
 INDEPENDENCE. Written from ARCH §3.1 rows 12 and 14, §4.2 E1, §5 (§08/§09), §11.2-§11.3, §15 rules 6, 7 and 9,
 §16.1 R7, §17.2-§17.5 and the red-team sections; MATH F-17 (slots), F-23 (exactness), F-24 (breaks, THIN_WINDOW),
@@ -33,7 +34,8 @@ event list parsed once)
      with time < E <= time_close when it exists; after a data hole, the first bar after E). ARCH §15 rule 6.
    - An instance exists only if some chart bar of the run overlaps it (weekends and closed days have none). An
      instance whose S is before the run's first bar is PARTIAL (a --skip run started inside it); its finalisation
-     bar is excluded by the sidecar warm-up.
+     bar is excluded by the sidecar warm-up. An instance with no value (no bar-open member and no intrabar in
+     [S, E), e.g. an early close) finalises nothing by default (DESIGN-SILENT; `empty_instances`="na" emits na).
 2. Slot index (MATH F-17, E4 tod_bucket): floor(local minutes after midnight in the template's home zone / m),
    m = 30 on charts below 1h, 60 on 1h charts, na above 1h (pct_raw there). Home zone: CME/FX/equity
    America/New_York, crypto Etc/UTC.
@@ -76,12 +78,21 @@ WHERE ARCH AND THE EXPERIMENT CODE DIFFER (ARCH wins; implemented as ARCH, the a
 - E12's sketch tests an event in the horizon as e in [time_close, time_close + H dt); F-25 states (time_close,
   time_close + H dt]: F-25 is implemented.
 
+HARNESS NOTES (PineTS 0.13.1 under run_pinets.mjs; checked with tests/fixtures/s6_probe.pine)
+- The tuple form `[h, l, t] = request.security_lower_tf(..., [high, low, time])` aborts the run on a chart bar with no
+  intrabars (security_lower_tf.ts returns one empty array, not a tuple); three scalar calls work.
+- --inputs keys are the Pine variable name of the input; time_close = time + the chart TF on every bar; the R7 30m
+  intrabars built from --lower NQ_5m@5 sit on the UTC 30-minute grid (CME open 17:00 America/Chicago).
+
 OUTPUT (one row per chart bar; time = bar open, epoch ms UTC; na = NaN = empty cell)
   sessIn       bit (id - 1) set iff the bar opens inside session id's window of its local date (A1 membership;
                id 1 Asia, 2 London, 3 NY AM, 4 NY PM): the DST check
   sessFinH/L   high/low of the instance finalised on this bar, else na (if two finalise on one bar, the one with the
                later E; the summary counts such bars)
   sessFinCode  10 * id + method of that instance (method 2 grid, 1 R7, 0 APPROX), else na
+  sessFinHx/Lx sessFinH/L when the instance is EXACT (method >= 1), else na: the acceptance columns ("exact-flagged
+               session highs and lows")
+  sessFinEA    10 * id + (1 EXACT, 0 APPROX): sessFinCode for a Pine that keeps only the two-state flag
   sessH_<k> sessL_<k> sessX_<k>  held level of session k (asia, london, nyam, nypm): the latest finalised instance,
                from its finalisation bar on (na before; na for an empty instance); sessX = its method code
   sessS_<k> sessE_<k>  (diagnostic) S and E (epoch ms) of the instance of the bar's local date in session k's zone
@@ -94,6 +105,7 @@ API (pure functions; Phase 6 SUT-R imports them)
   SESSIONS, SessionDef, TEMPLATES, Template, template_for, SYMBOL_PRESETS, symbol_info, tf_minutes, default_horizon,
   local_to_utc_ms, local_fields, session_bounds_for_bars, aggregate_ltf, session_levels, slot_index, thin_window,
   break_calendar, trading_time, break_offsets, gap_check, parse_events, event_codes, event_state, e8_truth,
+  gap_check_bars (the S6 gap acceptance on any brkK1 series, also the Pine's: --check-pinets), check_pinets_gaps,
   compute (load + all), main.
 """
 from __future__ import annotations
@@ -122,7 +134,8 @@ __all__ = [
     "SESSIONS", "SessionDef", "TEMPLATES", "Template", "template_for", "SYMBOL_PRESETS", "symbol_info", "tf_minutes",
     "default_horizon", "local_to_utc_ms", "local_fields", "session_bounds_for_bars", "aggregate_ltf",
     "session_levels", "slot_index", "thin_window", "break_calendar", "trading_time", "break_offsets", "gap_check",
-    "parse_events", "event_codes", "event_state", "e8_truth", "compute", "main", "REFERENCE",
+    "parse_events", "event_codes", "event_state", "e8_truth", "compute", "main", "REFERENCE", "gap_check_bars",
+    "check_pinets_gaps", "EXACT_COLUMNS",
     "METHOD_APPROX", "METHOD_LTF", "METHOD_GRID", "BRK_HALT", "BRK_WEEKEND", "BRK_OVERNIGHT",
     "EV_LIST_OK", "EV_LIST_EMPTY", "EV_LIST_STALE", "TIERS",
 ]
@@ -296,7 +309,7 @@ def local_fields(t_ms: np.ndarray, tz: str) -> Dict[str, np.ndarray]:
     mo = idx.month.to_numpy()
     d = idx.day.to_numpy()
     return {"year": y, "month": mo, "day": d, "hour": idx.hour.to_numpy(), "minute": idx.minute.to_numpy(),
-            "dow": idx.dayofweek.to_numpy(), "datekey": (y * 10000 + mo * 100 + d).astype(np.int64)}
+            "dow": idx.day_of_week.to_numpy(), "datekey": (y * 10000 + mo * 100 + d).astype(np.int64)}
 
 
 def _datekey_parts(k: int) -> Tuple[int, int, int]:
@@ -355,19 +368,27 @@ def aggregate_ltf(lower: pd.DataFrame, ltf_min: int, lower_tf_min: int) -> pd.Da
 
 def session_levels(chart: pd.DataFrame, tf_min: int, sessions: Sequence[SessionDef] = SESSIONS, *,
                    intrabars: Optional[pd.DataFrame] = None, exact_rule: str = "straddle",
-                   tz_rule: str = "zoneinfo") -> Tuple[pd.DataFrame, pd.DataFrame]:
+                   tz_rule: str = "zoneinfo", empty_instances: str = "skip") -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Per-bar session outputs and the instance table (see the module docstring, item 1).
 
     chart      run bars (time, high, low); row i = bar_index i of the run.
     intrabars  R7 intrabars (time = intrabar open, high, low) or None (no R7 data: straddled instances are APPROX).
     exact_rule "straddle" (F-23, default) or "grid" (E8 B.2 item 2: boundary offsets from the day's first bar are
                multiples of the TF).
+    empty_instances  an instance that some bar overlaps but that gets no value (APPROX with no bar-open member, or
+               R7 with no intrabar inside [S, E): early closes): "skip" (default; DESIGN-SILENT) = it finalises nothing
+               (no sessFin* row, the held level keeps the previous instance); "na" = it finalises na values.
     """
+    if empty_instances not in ("skip", "na"):
+        raise ValueError("empty_instances must be 'skip' or 'na'")
     t = chart["time"].to_numpy(np.int64)
     hi = chart["high"].to_numpy(float)
     lo = chart["low"].to_numpy(float)
     n = len(t)
     dt = int(tf_min) * MIN
+    if tf_min < 1440 and dt > 7 * HOUR:
+        # a bar longer than 7 h could overlap the previous local date's instance (London starts 07:00 local)
+        raise NotImplementedError("intraday chart TFs above 7 h are not supported (instances are keyed by open date)")
     tc = t + dt
     out: Dict[str, np.ndarray] = {}
     sess_in = np.zeros(n, dtype=np.int64)
@@ -458,8 +479,9 @@ def session_levels(chart: pd.DataFrame, tf_min: int, sessions: Sequence[SessionD
                 "a1_high": max(a1_h) if a1_h else np.nan, "a1_low": min(a1_l) if a1_l else np.nan,
                 "fin_bar": f if f < n else -1, "fin_time": int(t[f]) if f < n else None,
                 "fin_lag_min": (int(tc[f]) - e_k) // MIN if f < n else None, "partial": partial,
+                "no_value": bool(not np.isfinite(H)),
             })
-            if f < n:
+            if f < n and (np.isfinite(H) or empty_instances == "na"):
                 fin_events.append((f, e_k, H, L, method))
         fin_events.sort()
         for (f, e_k, H, L, method) in fin_events:
@@ -474,7 +496,11 @@ def session_levels(chart: pd.DataFrame, tf_min: int, sessions: Sequence[SessionD
                 fin_l[f] = L
                 fin_code[f] = 10 * sess.sid + method
         out[f"sessH_{sess.key}"], out[f"sessL_{sess.key}"], out[f"sessX_{sess.key}"] = held_h, held_l, held_x
-    res = pd.DataFrame({"time": t, "sessIn": sess_in, "sessFinH": fin_h, "sessFinL": fin_l, "sessFinCode": fin_code})
+    exact = np.isfinite(fin_code) & (np.nan_to_num(fin_code) % 10 >= METHOD_LTF)
+    res = pd.DataFrame({"time": t, "sessIn": sess_in, "sessFinH": fin_h, "sessFinL": fin_l, "sessFinCode": fin_code,
+                        "sessFinHx": np.where(exact, fin_h, np.nan), "sessFinLx": np.where(exact, fin_l, np.nan),
+                        "sessFinEA": np.where(np.isfinite(fin_code),
+                                              10 * np.floor(np.nan_to_num(fin_code) / 10) + exact, np.nan)})
     for sess in sessions:
         for c in ("sessH_", "sessL_", "sessX_"):
             res[c + sess.key] = out[c + sess.key]
@@ -715,6 +741,65 @@ def gap_check(t_ms: np.ndarray, tf_min: int, template: Optional[str], *, min_gap
     return summary, {"gapObs": gap_obs, "gapPred": gap_pred}
 
 
+def gap_check_bars(t_ms: np.ndarray, tf_min: int, k1: np.ndarray, template: Optional[str], *,
+                   min_gap_min: int = 30, share_required: float = 0.99,
+                   listed_days: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+    """The S6 acceptance check on a brkK1 series (the reference's OR the Pine's plot): bar i PREDICTS a break right
+    after it iff k1[i] == 0 (the next break starts at or before its time_close); bar i is OBSERVED to be followed by
+    a gap iff time[i+1] - time_close[i] > min_gap_min. The last bar is not judged. A trading day (template
+    day_shift, attributed by time_close[i]) MATCHES iff predicted == observed on all its bars.
+
+    A day with an observed but unpredicted gap is LISTED (holidays and early closes are not predicted, BUILD_PLAN
+    S6); PASS iff (matched days) / (days that are not listed) >= share_required. Predicted-but-unobserved bars (a
+    print inside a halt, a missing halt) are never excused: they count against the share.
+    listed_days: the excused days. None = derive them from `k1` itself (valid for the template reference only);
+    a Pine series is checked with the REFERENCE's listed days, so a series that predicts nothing cannot excuse
+    every gap day (check_pinets_gaps does this)."""
+    t = np.asarray(t_ms, dtype=np.int64)
+    n = len(t)
+    if template is None or n < 2:
+        return {"template": template, "evaluated": False}
+    tpl = TEMPLATES[template]
+    dt = int(tf_min) * MIN
+    tc = t + dt
+    k = np.asarray(k1, dtype=float)[: n - 1]
+    pred = np.isfinite(k) & (k == 0)
+    obs = (t[1:] - tc[:-1]) > min_gap_min * MIN
+    shifted = tc[:-1] - 1 + tpl.day_shift_min * MIN
+    days = pd.to_datetime(shifted, unit="ms", utc=True).tz_convert(tpl.tz).strftime("%Y-%m-%d").to_numpy()
+    bad = pred != obs
+    unpred_i = np.flatnonzero(obs & ~pred)
+    unobs_i = np.flatnonzero(pred & ~obs)
+    all_days = sorted(set(days))
+    bad_days = sorted(set(days[bad]))
+    listed = sorted(set(days[unpred_i]) if listed_days is None else set(listed_days) & set(all_days))
+    matched = len(all_days) - len(bad_days)
+    denom = len(all_days) - len(listed)
+    matched_unlisted = len([d for d in all_days if d not in set(listed) and d not in set(bad_days)])
+    share = matched_unlisted / denom if denom > 0 else float("nan")
+
+    def rec(i: int, kind: str) -> Dict[str, Any]:
+        return {"trading_day": days[i], "bar": int(i), "bar_open_et": _local_iso(int(t[i]), "America/New_York"),
+                "next_open_et": _local_iso(int(t[i + 1]), "America/New_York"),
+                "gap_hours": round((int(t[i + 1]) - int(tc[i])) / HOUR, 2), "k1": None if not np.isfinite(k[i])
+                else float(k[i]), "kind": kind}
+
+    return {
+        "template": template, "evaluated": True, "rule": "pred: brkK1 == 0; obs: next open - time_close > "
+        f"{min_gap_min} min; day = {tpl.tz} date of (time_close - 1 ms + {tpl.day_shift_min} min)",
+        "trading_days": len(all_days), "days_matched": matched, "share_all_days": matched / len(all_days),
+        "days_listed": len(listed), "listed_days": listed, "listed_from": "self" if listed_days is None else "given",
+        "days_matched_unlisted": matched_unlisted, "share_unlisted_days": share,
+        "share_required": share_required, "pass": bool(denom > 0 and share >= share_required),
+        "bars_predicted": int(pred.sum()), "bars_observed": int(obs.sum()), "bars_both": int((pred & obs).sum()),
+        "unpredicted_gaps": [rec(int(i), "observed gap, no break predicted (holiday / early close / data hole)")
+                             for i in unpred_i],
+        "unobserved_breaks": [rec(int(i), "break predicted, no gap observed (bar inside a scheduled break)")
+                              for i in unobs_i],
+        "failing_unlisted_days": [d for d in bad_days if d not in set(listed)],
+    }
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Events (ARCH §11.3; MATH F-25; E12 C5)
 # ---------------------------------------------------------------------------------------------------------------
@@ -886,8 +971,9 @@ def compute(src: Any, chart_tf: Optional[Any] = None, symbol: Optional[str] = No
         ltf_info = {"source": rec.get("path"), "native_tf": low_tf, "ltf_tf": int(ltf_tf), "rows": int(len(low)),
                     "intrabars": int(len(intrabars)), "first": _iso(int(low["time"].iat[0])) if len(low) else None}
     ses, inst = session_levels(chart, tfm, SESSIONS, intrabars=intrabars,
-                               exact_rule=p.get("exact_rule", "straddle"), tz_rule=tz_rule)
-    out = ses[["time", "sessIn", "sessFinH", "sessFinL", "sessFinCode"]
+                               exact_rule=p.get("exact_rule", "straddle"), tz_rule=tz_rule,
+                               empty_instances=p.get("empty_instances", "skip"))
+    out = ses[["time", "sessIn", "sessFinH", "sessFinL", "sessFinCode", "sessFinHx", "sessFinLx", "sessFinEA"]
               + [c for c in ses.columns if c.startswith(("sessH_", "sessL_", "sessX_"))]].copy()
     out["slotIdx"] = slot_index(t, tfm, tpl)
     out["thinWin"] = thin_window(t, tpl)
@@ -901,6 +987,8 @@ def compute(src: Any, chart_tf: Optional[Any] = None, symbol: Optional[str] = No
         out[c] = ev[c]
     gsum, gcols = gap_check(t, tfm, tpl, min_gap_min=int(p.get("gap_min", 30)), tol_min=int(p.get("gap_tol", 30)),
                             tz_rule=tz_rule)
+    gsum["bar_check"] = gap_check_bars(t, tfm, out["brkK1"].to_numpy(float), tpl,
+                                       min_gap_min=int(p.get("gap_min", 30)))
     out["gapObs"] = gcols["gapObs"]
     out["gapPred"] = gcols["gapPred"]
     for c in ses.columns:
@@ -942,9 +1030,13 @@ def _truth_compare(inst: pd.DataFrame, truth: Any, tz_rule: str, clean: bool, da
                      "role": f"E8 truth: 1m bars, open in [S, E); {how}"}
     t0, t1 = int(m1["time"].iat[0]), int(m1["time"].iat[-1])
     for sess in SESSIONS:
-        tr = e8_truth(m1, sess, 0.0, tz_rule)
-        ii = inst[(inst.session == sess.key)] if len(inst) else inst
+        tr = e8_truth(m1, sess, 0.0, tz_rule).rename(columns={"S": "tS", "E": "tE"})
+        # finalised, complete instances only (a run that ends or starts inside a session has a partial value)
+        ii = inst[(inst.session == sess.key) & (inst.fin_bar >= 0) & (~inst.partial)] if len(inst) else inst
+        if not len(ii):
+            continue
         j = ii.merge(tr, on="datekey", how="inner")
+        assert (j.S == j.tS).all() and (j.E == j.tE).all()
         j = j[(j.S >= t0) & (j.E <= t1 + MIN)]
         j = j[j.coverage >= 0.6]  # E8's sample filter for the comparison only
         cell: Dict[str, Any] = {}
@@ -1033,7 +1125,7 @@ def _default_out(src: Any, sym: str, tfm: int, bars: Optional[int], skip: Option
     return os.path.join(HERE, "out", name + ".csv.gz")
 
 
-EXACT_COLUMNS = ["sessIn", "sessFinH", "sessFinL", "sessFinCode"] + \
+EXACT_COLUMNS = ["sessIn", "sessFinH", "sessFinL", "sessFinCode", "sessFinHx", "sessFinLx", "sessFinEA"] + \
     [f"{c}_{s.key}" for s in SESSIONS for c in ("sessH", "sessL", "sessX")] + \
     ["slotIdx", "thinWin", "brkN", "brkK1", "brkK2", "brkK3", "brkT1", "brkT2", "brkT3", "brkT",
      "evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList"]
@@ -1054,15 +1146,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--events", help="event-list text file (the input.text_area value); default: empty list")
     ap.add_argument("--params", default="{}",
                     help='JSON: {"H": 60, "template": "CME|FX|CRYPTO|EQUITY|null", "k_rule": "trading|calendar", '
-                         '"exact_rule": "straddle|grid", "tz_rule": "zoneinfo|pinets", "accept_f_alias": false, '
+                         '"exact_rule": "straddle|grid", "empty_instances": "skip|na", "tz_rule": "zoneinfo|pinets", '
+                         '"accept_f_alias": false, '
                          '"unknown_tier_as_a": false, "cme_requires_prefix": false, "gap_min": 30, "gap_tol": 30, '
                          '"truth_clean": true, "ltf_native_tf": 5, "symbol_info": {...}}')
     ap.add_argument("--out", help="output .csv.gz (default out/ref_s6_sessions_<data id>[_bN][_sK][_tag].csv.gz)")
     ap.add_argument("--tag", default="", help="suffix for the default output name (e.g. ltf, ev3)")
+    ap.add_argument("--check-pinets", metavar="OUT.json",
+                    help="S6 gap acceptance on a run_pinets.mjs output: run gap_check_bars on its brkK1 plot (same "
+                         "--data/--bars/--skip as that run); exit 0 PASS, 1 FAIL, 2 cannot check")
+    ap.add_argument("--k1-title", default="brkK1", help="Pine plot title of k_1 for --check-pinets (default brkK1)")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(argv)
     params = json.loads(open(a.params).read() if os.path.isfile(a.params) else a.params)
-    known = {"H", "template", "k_rule", "exact_rule", "tz_rule", "accept_f_alias", "unknown_tier_as_a",
+    known = {"H", "template", "k_rule", "exact_rule", "tz_rule", "accept_f_alias", "unknown_tier_as_a", "empty_instances",
              "cme_requires_prefix", "gap_min", "gap_tol", "truth_clean", "ltf_native_tf", "symbol_info"}
     unknown = set(params) - known
     if unknown:
@@ -1107,6 +1204,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"  {k:7} inst={v['instances']:4} fin={v['finalised']:4} grid={v['grid']:4} r7={v['r7']:4} "
                   f"approx={v['approx']:4} empty={v['empty_value']} partial={v['partial']} lag={v['fin_lag_min']}")
         g = summary["gap_check"]
+        b = g.get("bar_check", {})
+        if b.get("evaluated"):
+            print(f"  gap acceptance (bars): days {b['trading_days']}, matched {b['days_matched']} "
+                  f"({b['share_all_days']:.4f}); listed {b['days_listed']}; share of unlisted days "
+                  f"{b['share_unlisted_days']:.4f} -> {'PASS' if b['pass'] else 'FAIL'}; failing unlisted "
+                  f"{b['failing_unlisted_days']}")
         if g.get("evaluated"):
             print(f"  gaps: days {g['trading_days']} matched {g['days_matched']} ({g['share_days_matched']:.4f}); "
                   f"excl. {g['days_listed_unpredicted']} listed days {g['share_days_matched_excl_listed']:.4f}; "
@@ -1117,7 +1220,53 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for k, v in summary["truth"]["per_session"].items():
                 print(f"  truth {k:7} exact {v['exact']['equal']}/{v['exact']['n']}  approx {v['approx']['equal']}/"
                       f"{v['approx']['n']}")
+    if a.check_pinets:
+        return check_pinets_gaps(a.check_pinets, out, summary, a.k1_title, int(params.get("gap_min", 30)))
     return 0
+
+
+def check_pinets_gaps(path: str, ref_out: pd.DataFrame, summary: Dict[str, Any], k1_title: str = "brkK1",
+                      min_gap_min: int = 30) -> int:
+    """BUILD_PLAN S6 acceptance 3 on the Pine output: gap_check_bars on the PineTS brkK1 plot, bars aligned by time
+    with the reference run of the same data. Prints the verdict; returns 0 PASS, 1 FAIL, 2 cannot check."""
+    try:
+        with open(path) as fh:
+            js = json.load(fh)
+    except (OSError, ValueError) as e:
+        print(f"check-pinets: cannot read {path}: {e}")
+        return 2
+    plots = js.get("plots", {})
+    if k1_title not in plots:
+        print(f"check-pinets: no plot titled {k1_title!r}; plots: {sorted(plots)[:40]}")
+        return 2
+    sha = (js.get("meta") or {}).get("data_sha256")
+    if sha and sha != summary["input_sha256"]:
+        print(f"check-pinets: data sha256 differs (pinets {sha[:16]}..., reference {summary['input_sha256'][:16]}...)")
+        return 2
+    tp = np.asarray(js["times"], dtype=np.int64)
+    k1 = np.array([np.nan if v is None else float(v) for v in plots[k1_title]], dtype=float)
+    ref_t = ref_out["time"].to_numpy(np.int64)
+    if not np.array_equal(tp, ref_t):
+        print(f"check-pinets: bar times differ from the reference run ({len(tp)} vs {len(ref_t)} bars); use the "
+              "same --data/--bars/--skip")
+        return 2
+    ref = summary["gap_check"].get("bar_check", {})
+    res = gap_check_bars(tp, summary["chart_tf_min"], k1, summary["template"], min_gap_min=min_gap_min,
+                         listed_days=ref.get("listed_days", []))
+    if not res.get("evaluated"):
+        print("check-pinets: not evaluated (no template)")
+        return 2
+    print(f"check-pinets {os.path.basename(path)} [{k1_title}]: days {res['trading_days']}, matched "
+          f"{res['days_matched']}, listed {res['days_listed']}, share of unlisted days {res['share_unlisted_days']:.4f}"
+          f" (required {res['share_required']}) -> {'PASS' if res['pass'] else 'FAIL'}")
+    print(f"  reference: share {ref.get('share_unlisted_days')}, listed {ref.get('listed_days')}")
+    print(f"  excused (reference-listed) days: {res['listed_days']}")
+    print(f"  pine failing unlisted days: {res['failing_unlisted_days']}")
+    diff = np.flatnonzero((np.isfinite(k1) & (k1 == 0)) != (np.isfinite(ref_out['brkK1'].to_numpy(float))
+                                                          & (ref_out['brkK1'].to_numpy(float) == 0)))
+    print(f"  bars where Pine and reference disagree on 'break right after this bar': {len(diff)}"
+          + (f" (first: {[ _local_iso(int(tp[i]), 'America/New_York') for i in diff[:5]]})" if len(diff) else ""))
+    return 0 if res["pass"] else 1
 
 
 if __name__ == "__main__":
