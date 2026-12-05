@@ -126,3 +126,15 @@ addendum. (10) `out/prereg.sha256` exists with the original hash (`f0db2b04…`,
 had already run the same regression on the same 59 days: slope 0.710, CI 0.628-0.766. I had not read that section before
 writing the addendum. P24 therefore reproduces K4-T17 from independent code on the same data and vendor. It is **not**
 independent evidence. The CI differs only through the bootstrap draws.
+
+**Instrument derivation checks** (`math_checks_instruments.py` → `out/math_checks_instruments.json`; verification only, no
+market data):
+- Leveraged-ETF decay: ln LETF ≈ L·ln I − L(L−1)/2·Σr². On three simulated years (Σr² = 0.108) the second-order error is
+  ≤ 0.003 in log terms for L = 2, 3, −1, −2. The naive L × index error is 0.11-0.32.
+- Carry: d ln F = d ln S − (r−q)dt to 2e-15. The basis converges to 0 at expiry.
+- Perp funding at 0.01% per 8 h: 10.95% simple, 11.57% compounded per year.
+- Margin: the initial margin is lost at a 1/L move; a 50% close-out triggers at 0.5/L (30:1 → 1.67%).
+- Par swap rate on a flat 4% curve: 4.0000%.
+- Conversion factor at 6% yield: 1.000 for a 6% coupon; 0.851 (4%, 10y); 1.149 (8%, 10y). CME maturity rounding is not
+  implemented.
+- Micro/E-mini tick-value ratio: 0.1.

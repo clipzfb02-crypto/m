@@ -1,0 +1,9 @@
+{"type":"launched"}
+{"type":"started","key":"v2:6facdcb0ee3fa6713b7b045edc50ed155d8a0401dfbc15e8decc7ed54d79f957","agentId":"a4e5548dc52466111","label":"extract:E6-E7-E8","phase":"Extract"}
+{"type":"started","key":"v2:0c80c8e361fd570854d06357f689a5720e0b2a309874081a8449eff8bc862506","agentId":"ad4954f40cb1ddfa9","label":"extract:E9-E10-E11","phase":"Extract"}
+{"type":"started","key":"v2:9a10763e913c71658ca050daafbb2c2437d09a24f3989e949aa309c2548ee5bf","agentId":"a6d4c10ac05da2d82","label":"extract:E12-E13-E14","phase":"Extract"}
+{"type":"started","key":"v2:d29662920d14ee41c952a083f567f701614f4f2da0f43290977d4f1afee0033c","agentId":"abd5e0f1fe86aa04a","label":"extract:E15-E16-E17","phase":"Extract"}
+{"type":"started","key":"v2:fb2ddee72bb02e1ba6853d1ebd93af00e0f6a0f188a25f5bbdc9c5159cdf192c","agentId":"a70e670e0ec34a290","label":"extract:atlas-and-data","phase":"Extract"}
+{"type":"started","key":"v2:c1443c170fd94366a173b568d5e0553b30aa741d5dea041d103b7e2a32fbef2b","agentId":"a90c9dd120e14d746","label":"integrate:lead-architect","phase":"Integrate"}
+{"type":"started","key":"v2:4e8fcbc4b2c3689981445b92f2d2c778e96aaa375ca7659d07cb536a23b9d8ae","agentId":"ae242c3b88bd645d9","label":"check:consistency","phase":"Check"}
+{"type":"started","key":"v2:5e74a6748eff6953ba0344ce0aa4269834d5392a02e8cb91b69b4b572d37cf0a","agentId":"ad360d79215e3181e","label":"audit:harness-stress","phase":"Check"}

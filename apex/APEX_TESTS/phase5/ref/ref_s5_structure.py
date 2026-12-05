@@ -476,9 +476,8 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
                 if upB:
                     brk[t] = 1 if b == 0 else 2
                     out["lvl"][t] = h[rH]
-                    seg_l, seg_h = lc[rH:t + 1], hc[rH:t + 1]
-                    PL = float(l[rH + int(np.argmin(seg_l))])
-                    WH = float(h[rH + int(np.argmax(seg_h))]) if wh_rule == "max" else float(h[t])
+                    PL = float(np.min(l[rH:t + 1]))            # math.min / ta.lowest: raw values, no rounding
+                    WH = float(np.max(h[rH:t + 1])) if wh_rule == "max" else float(h[t])
                     if b == 1:
                         reftie[t] = _ref_tie(candH, rH, hc, lc, t, True)
                 else:
@@ -492,9 +491,8 @@ def structure_swing(high: Any, low: Any, close: Any, piv: Mapping[str, np.ndarra
                 if dnB:
                     brk[t] = -1 if b == 0 else -2
                     out["lvl"][t] = l[rL]
-                    seg_l, seg_h = lc[rL:t + 1], hc[rL:t + 1]
-                    PH = float(h[rL + int(np.argmax(seg_h))])
-                    WL = float(l[rL + int(np.argmin(seg_l))]) if wh_rule == "max" else float(l[t])
+                    PH = float(np.max(h[rL:t + 1]))
+                    WL = float(np.min(l[rL:t + 1])) if wh_rule == "max" else float(l[t])
                     if b == -1:
                         reftie[t] = _ref_tie(candL, rL, lc, hc, t, False)
                 else:
@@ -777,17 +775,22 @@ def eq_marks(piv: Mapping[str, np.ndarray], high: Any, low: Any, atr14: Any, *, 
 # =====================================================================================================
 def er20(close: Any, n: int = 20) -> np.ndarray:
     """F-21: ER_t = |C_t - C_{t-n}| / sum_{i=0}^{n-1} |C_{t-i} - C_{t-i-1}|, 0 when the sum is 0, na for t < n.
-    The sum is a difference of cumulative sums of |dC| (exact on tick-grid prices, like a running math.sum)."""
+    Pine form: math.sum(math.abs(close - close[1]), 20) (REF math.sum 6722: "na values in the source series are
+    ignored", so on bar 20 it holds the 20 values of bars 1..20). DOCS-SILENT: the summation order; here each
+    window is summed oldest to newest (no running-sum drift; on tick-grid prices every order gives the same
+    double)."""
     c = _f(close)
     N = len(c)
     out = np.full(N, np.nan)
     if N <= n:
         return out
-    d = np.abs(np.diff(c))
-    cs = np.concatenate([[0.0], np.cumsum(d)])
+    d = np.abs(np.diff(c))                          # d[j] = |C_{j+1} - C_j|
+    W = np.lib.stride_tricks.sliding_window_view(d, n)       # row r: d[r .. r+n-1] = the window of bar t = r + n
+    den = W[:, 0].copy()
+    for k in range(1, n):
+        den = den + W[:, k]
     t = np.arange(n, N)
     num = np.abs(c[t] - c[t - n])
-    den = cs[t] - cs[t - n]
     with np.errstate(invalid="ignore", divide="ignore"):
         out[t] = np.where(den > 0, num / den, 0.0)
     out[t[np.isnan(num) | np.isnan(den)]] = np.nan
@@ -882,29 +885,24 @@ def nr7_box(high: Any, low: Any, close: Any, *, run: Optional[np.ndarray] = None
     active = ext = False
     t0 = 0
     top = bot = np.nan
-    topc = botc = np.nan
     for t in range(n):
         if run[t]:
             if active:
-                if cc[t] > topc:
+                if cc[t] > _r9(top, compare):
                     ev[t], active = 2, False
-                elif cc[t] < botc:
+                elif cc[t] < _r9(bot, compare):
                     ev[t], active = -2, False
                 else:
                     if ext and onNR[t]:
-                        if hc[t] > topc:
-                            top, topc = h[t], hc[t]
-                        if lc[t] < botc:
-                            bot, botc = l[t], lc[t]
+                        top = max(top, h[t])                    # math.max / math.min: raw values
+                        bot = min(bot, l[t])
                     else:
                         ext = False
                     if t - t0 >= life:
                         ev[t], active = 3, False
             elif nr[t] and t >= box_lb:
                 a = t - box_lb + 1
-                ih = a + int(np.argmax(hc[a:t + 1]))
-                il = a + int(np.argmin(lc[a:t + 1]))
-                top, topc, bot, botc = h[ih], hc[ih], l[il], lc[il]
+                top, bot = float(np.max(h[a:t + 1])), float(np.min(l[a:t + 1]))   # ta.highest(high, 10) etc.
                 t0, active, ext = t, True, True
                 ev[t] = 1
         if active:

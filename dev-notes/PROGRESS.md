@@ -1,10 +1,10 @@
-# Progress (2026-12-04 20:14 UTC)
+# Progress (2026-12-05 06:32 UTC)
 
 ```
-OVERALL  [█████████████████░░░░░░░░░░░░░]  56.9%
+OVERALL  [█████████████████░░░░░░░░░░░░░]  57.5%
 0 DOL study (research base)    [███████████████░░░░░] 51/66
 0 DOL v2 bug-fix overhaul      [████████████████████] 46/46
-1-3 Research + atlas + tests   [█████████████████░░░] 70/81
+1-3 Research + atlas + tests   [██████████████████░░] 72/81
 3b-4 Synthesis + architecture  [████████████████████] 15/15
 5 Build APEX_ULTIMATE.pine     [██░░░░░░░░░░░░░░░░░░] 7/85
 6 Validation + red team        [██░░░░░░░░░░░░░░░░░░] 4/42

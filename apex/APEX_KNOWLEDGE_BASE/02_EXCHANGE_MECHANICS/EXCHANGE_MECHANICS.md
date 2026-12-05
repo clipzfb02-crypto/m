@@ -65,7 +65,7 @@ Evidence levels follow spec §1.3:
 | 9 | Why does volume differ between providers? | Mechanisms, each documented below: block, EFRP and off-book trades in or out; spread and implied legs; EOD vs intraday feeds; consolidated vs single venue (equities); time stamping and bar alignment; corrections; tick-count vs contract volume; delayed or partial feeds. **Our "second vendor" turned out to be byte-identical to the first** (OHLCV 100% equal on 29,427 and 40,965 matched minutes). The project therefore cannot measure cross-provider disagreement yet. | [K6-EM-T1] P15 FAIL (premise false); [docs] Pine "Data feeds" |
 | 10 | Is a vendor's 1h volume the sum of its 1m volumes? | Yes, for this vendor. ES and NQ: Σ1m/1h within 1% in 100% of full hours, exact in 99.86%. YM, RTY and CL ≥ 99.9%. | [K6-EM-T2] P17 PASS |
 | 11 | What does TradingView say about its own feeds? | Intraday historical, EOD, realtime (possibly delayed) and extended-hours feeds are distinct. **EOD volume can include block and OTC trades that intraday volume lacks.** This is common in stocks and almost nonexistent in crypto. Historical and realtime bars come from different feeds and can be revised. TradingView calls revisions an "unavoidable" form of repainting. | [docs] other_timeframes_and_data.md "Data feeds"; repainting.md |
-| 12 | What should APEX do with this? | INCLUDE-CORE: session and halt calendar; bar-gap awareness (clock-time windows, not bar counts); a volume-provenance flag (`syminfo.volumetype`, intraday vs daily feed); limit-proximity abstention. EXCLUDE: any claim about queue, matching, velocity events, blocks or participants from OHLCV. | §8 register |
+| 12 | What should APEX do with this? | INCLUDE-CORE: session and halt calendar; bar-gap awareness (clock-time windows, not bar counts); a volume-provenance flag (`syminfo.volumetype`, intraday vs daily feed). INCLUDE-OPTIONAL: limit-proximity abstention, auction-open tag, `ADMIN_LIMIT` tag. EXCLUDE: any claim about queue, matching, velocity events, blocks or participants from OHLCV. | §8 register |
 
 ---
 
@@ -369,7 +369,7 @@ Auctions concentrate liquidity and produce reference prices: openings, closings 
 - The closing window 15:30-16:30 ET has the **lowest micro-contract share** of the day:
   - MES/ES 4.7-4.9% of notional vs 14% overnight;
   - MNQ/NQ 18.7-19.0% vs 32%.
-  - Large-size E-mini activity concentrates around the cash close and settlement [K6-PA-T1, **[doc 01]**].
+  - E-mini (large-multiplier) notional dominates most around the cash close and settlement [K6-PA-T1, **[doc 01]** §14]. Whether that is a volume rise in the E-mini or a fall in the micro is not decomposed here.
   - Who that is, is L5.
 
 ### F. Implementation

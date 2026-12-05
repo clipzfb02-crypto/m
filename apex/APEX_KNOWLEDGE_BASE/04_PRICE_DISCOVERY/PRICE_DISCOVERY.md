@@ -548,8 +548,9 @@ Two related questions:
   - At **08:30 ET**, many scheduled US macro releases arrive (L3 by convention; the list of releases is [unverified] here).
   - At **09:30 ET** the cash equities' opening auctions resolve the overnight order imbalance in hundreds of stocks at once.
     Index arbitrage links that resolution to the future.
-  - The close and settlement (15:59:30-16:00 for the cash close; 14:59:30-15:00 CT for ES settlement) concentrate
-    position-adjusting flow.
+  - The close and settlement concentrate position-adjusting flow: the 16:00 ET closing auctions for the cash market, and
+    the 14:59:30-15:00:00 CT VWAP for ES settlement (doc 02 §3).
+    - "Position-adjusting" is an L4 description of a mechanism. The flow itself is not observed (doc 01 §14).
 - **Cash index open.**
   - The index's first values at 09:30 mix opened components (current prices) with unopened ones (previous close).
   - A vendor's daily "open" for the index is therefore a *partially stale* number. How stale depends on how many seconds

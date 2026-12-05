@@ -624,7 +624,8 @@ Kept from v2:
 **Earlier pass.** An earlier R10 pass the same day left results in the session scratchpad: S45/S46 re-runs, the planted Pine controls, and two members of the exact-tick trio. I used them only where stated below, and re-checked each one against the stored results before using it.
 
 **Verdict: CONFIRMED WITH CORRECTIONS.**
-- The suite, the harness, the checks and every DOL v2 measurement reproduce exactly.
+- The suite, the harness, the checks and every stored DOL v2 result reproduce exactly. That covers the data, the check verdicts and the PineTS outputs, bit for bit.
+- A few figures in the prose were off: the FM4 table's score and PoT ranges, and the FM6 bar numbers. One figure depends on its definition: FM8's active-bar count.
 - The S43 construction (and S48, built from it) does not test what it claims, so the S43 part of FM3 and the S43 regression target are withdrawn.
 - Several statements were overstated or mislabelled; they are corrected inline (marked **[R10 correction]**) and listed below.
 - No measured number was found to be fabricated.
@@ -727,7 +728,12 @@ python3 -I check_stress.py --tag r10_planted --contract contracts/r10_planted.js
 | `rtCount`: `barstate.isrealtime` counter | C6 | 1 bar: PineTS marks the last bar of a closed dataset as real time (validator note APX5), so the prefix run differs on its last bar |
 | `devD`: a developing HTF value (lookahead off, no `[1]`), declared as a **signal** (`contracts/r10_planted_devsig.json`) | **not caught by C7** | 0 parity mismatches on S47. The replay ticks show the developing value (about 24,826) while the confirmed value is 25,077.5. On TradingView the committed real-time bar keeps the developing value until a reload. |
 
-This is the basis for the correction in §2.3. C7 compares tick runs with a fresh confirming run, which recomputes the bar as historical. So C7 can catch only leaks that change with the series length (C6 catches those too) and confirmed-only events firing intrabar. Commit-vs-reload divergence must be caught statically: the validator's APX lints flag `request.security` without `[1]`, `barstate.isrealtime`/`ishistory`, `timenow` and `varip`.
+**Harness and VP-0 link.**
+- These runs used the exact E13 harness (`run_pinets.mjs` d7528a16). The earlier pass, which produced the same counts, used the same harness.
+- The control also meets the prerequisite in `apex/APEX_TESTS/phase6/VP0_CONTROLS.md` §3, item 2: a Pine control with a `lookahead_on` signal plot and an unconfirmed "confirmed-only" event, both flagged, on S01 and S47.
+- Phase 6 should re-run it with whatever harness commit it pins.
+
+**Consequence for §2.3.** This is the basis for the correction there. C7 compares tick runs with a fresh confirming run, which recomputes the bar as historical. So C7 can catch only leaks that change with the series length (C6 catches those too) and confirmed-only events firing intrabar. Commit-vs-reload divergence must be caught statically: the validator's APX lints flag `request.security` without `[1]`, `barstate.isrealtime`/`ishistory`, `timenow` and `varip`.
 
 ### R10.4 Claim-by-claim
 
@@ -771,6 +777,9 @@ This is the basis for the correction in §2.3. C7 compares tick runs with a fres
 - `apex/validation/stress/r10_e13_checks.py` (standard library only). It reproduces the S43, S42, S49, S02 and C8-rounding findings from `out/`. It also writes the exact integer-tick trio (`--write-exact-trio`), reproducing the earlier pass's files byte for byte, and judges it with the unchanged C8 code (`--exact-trio`).
 - `apex/validation/stress/controls/r10_planted_controls.pine`: the Pine positive controls of R10.3.
 - `apex/validation/stress/contracts/r10_planted.json` and `r10_planted_devsig.json`: the contracts for those controls.
+- `apex/validation/stress/README.md`: the two new files are listed, and the replay limit is narrowed as in §2.3.
+
+All pinned hashes were re-checked after these changes and are unchanged: `make_stress.py` 6152d067, `check_stress.py` 2f4b3c70, `run_stress.mjs` 65140adc, `out/manifest.json` 80ded0e1, probe 633ec94c and `dol_v2.json` 5a70cca9.
 
 ```bash
 cd apex/validation/stress
