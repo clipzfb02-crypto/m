@@ -8,13 +8,17 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S1. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S2. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
 //  LVN zones, the HTF objective, reach bands, the ETA|hit and WIN<=H readouts and
-//  the Neon / Matrix / Ice / Mono themes. The engine still behaves as v2; the
-//  APEX modules replace it step by step (S2-S20).
+//  the Neon / Matrix / Ice / Mono themes. S2 removed v2's evidence-free scoring
+//  layer (ARCH §2 principle 7, §18): the five pillars and their weights, the
+//  order-flow vector D, killzone affinity, coiling and inducement, the drifting
+//  Probability of Touch, adaptive calibration, the volume-profile path cost and
+//  the "Draw Direction Flip" alert. Target selection is an interim distance rank
+//  until S10 builds the M17 ranking on the frozen prior.
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
@@ -22,35 +26,28 @@
 //  data) are not a TradingView compile and cannot prove TradingView behaviour.
 //  No "non-repainting" claim is made until the Phase 6 repaint audit passes.
 // ───────────────────────────────────────────────────────────────────────────────
-//  Inherited DOL v2 engine (true of the code at S1; superseded as steps land):
+//  Inherited DOL v2 engine (true of the code at S2; superseded as steps land):
 //
 //  Pools liquidity targets (chart / STF / HTF swings, PDH-PDL, PWH-PWL, session
-//  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers), scores every one
-//  out of 100 on confirmed bars and tracks the best one as the active Draw on
-//  Liquidity (DOL) zone.
+//  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers) on confirmed bars
+//  and tracks one of them as the active Draw on Liquidity (DOL) zone.
 //
-//  Score = 100 x mult x weighted blend of five pillars (each 0..1):
-//    Proximity  · ATR distance blended with first-passage reachability, tapered
-//                 near zero (a zone price is sitting on is being delivered, not
-//                 drawn to); 0 beyond Max ATR Distance
-//    Freshness  · liquidity matures as stops accumulate, then decays slowly;
-//                 imbalances decay with a plain half-life
-//    Confluence · overlap with PDH/PDL, PWH/PWL, session opens and equilibria
-//    Density    · liquidity magnitude (equal highs/lows, stacked pools, tests,
-//                 swing prominence, source tier) + coiling + inducement;
-//                 displacement quality for imbalances
-//    Draw       · alignment with the order-flow vector D (MTF structure,
-//                 displacement, recent liquidity raids)
-//  mult folds in origin lockout, inner-pool and counter-draw penalties, partial
-//  mitigation, killzone affinity, volume-profile path cost and the adaptive
-//  per-family calibration learned by the accuracy ledger.
+//  Interim selection (S2, replaced by M17 in S10): d = distance from the close to
+//  the level in chart ATR. A level is a candidate when it is Active (an imbalance
+//  only once outside its origin lockout) and 0.25 <= d <= 6 (ARCH §8.1); the
+//  rank key is score = -d, so the nearest candidate on either side ranks first.
+//  A nearer challenger replaces the committed target after leading for two
+//  confirmed bars. The committed target is kept while 0 < d <= 6.6 (also below
+//  0.25 ATR, so it never swaps just before it is hit; APEX_DOL_SPECIFICATION
+//  §8.3); outside the band it ranks at the clamped distance. No score, weight or
+//  probability is computed.
 //
-//  Repaint design (v2's, not yet audited): structure, ranking, ledger, iFVG and
+//  Repaint design (v2's, not yet audited): structure, selection, ledger, iFVG and
 //  breaker logic run only on barstate.isconfirmed. Every request.security() reads
 //  [1]-offset series with lookahead_on and never requests a timeframe below the
 //  chart's. The bias table also reads a requested bar's own bias, but only on the
-//  confirmed chart bar that closes it. The PoT readout and the intrabar sweep
-//  alert are deliberately live (unclosed data).
+//  confirmed chart bar that closes it. The intrabar sweep alert is deliberately
+//  live (unclosed data).
 // ═══════════════════════════════════════════════════════════════════════════════
 indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
   max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)
@@ -68,16 +65,13 @@ const string G_ENG   = "Engine"
 const string G_LIQ   = "Liquidity Sources"
 const string G_KEY   = "Key Liquidity"
 const string G_ARR   = "Imbalances & Blocks"
-const string G_SCORE = "Scoring"
-const string G_FLOW  = "Order Flow · Draw Direction"
+const string G_SEL   = "Target Selection"
 const string G_DOL   = "DOL Display"
-const string G_POT   = "Probability of Touch"
 const string G_ACC   = "Accuracy Engine"
 const string G_IFVG  = "Inversion FVG"
-const string G_VP    = "Volume Profile"
 const string G_GHOST = "Ghost Trail"
 const string G_TABLE = "Bias Table"
-const string G_CONF  = "Sessions & Killzones"
+const string G_CONF  = "Sessions"
 const string G_COL   = "Theme"
 
 // ── Trading mode ──────────────────────────────────────────────────────────────
@@ -118,7 +112,7 @@ string tfE   = fitK == 1 ? "15" : fitK == 2 ? "60" : fitK == 3 ? "240" : fitK ==
 
 // ── Engine ────────────────────────────────────────────────────────────────────
 int calcBars = input.int(5000, "Calculation Depth (bars)", minval = 500, maxval = 20000, step = 500, group = G_ENG,
-  tooltip = "Scoring, target selection and the accuracy ledger run on the most recent N bars. Levels are tracked on every bar. Lower = faster load.", display = display.none)
+  tooltip = "Target selection and the DOL ledger run on the most recent N bars. Levels are tracked on every bar. Lower = faster load.", display = display.none)
 int atrLen   = input.int(14, "ATR Length", minval = 1, group = G_ENG, display = display.none)
 
 // ── Liquidity sources ─────────────────────────────────────────────────────────
@@ -129,7 +123,7 @@ float zoneATR   = input.float(0.20, "Liquidity Zone Depth (ATR)", minval = 0.0, 
   tooltip = "Depth of the BSL / SSL zone drawn beyond the swing, where resting stops sit.", display = display.none)
 float eqTol     = input.float(0.10, "Equal H/L Tolerance (ATR)", minval = 0.0, step = 0.01, group = G_LIQ, display = display.none)
 float clusATR   = input.float(0.75, "Stacked-Liquidity Window (ATR)", minval = 0.0, step = 0.05, group = G_LIQ,
-  tooltip = "Same-side pools within this distance form a stack: the outermost one is the draw, the inner ones are inducement (unless an inner pool is a more widely watched level, e.g. PDH or a session high, than the pool beyond it: then both count as a stack).", display = display.none)
+  tooltip = "Same-side pools within this distance form a stack. The stack count (STK) is shown in the target tooltip; it does not affect target selection.", display = display.none)
 float testATR   = input.float(0.30, "Test Proximity (ATR)", minval = 0.05, step = 0.05, group = G_LIQ,
   tooltip = "A bar that comes this close to a pool without taking it counts as a test (more resting stops).", display = display.none)
 int   anchorMax = input.int(300, "Max Anchor Scan (bars)", minval = 20, maxval = 450, group = G_LIQ,
@@ -159,43 +153,13 @@ string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["
   tooltip = "When a non-active FVG / OB counts as delivered. Partially filled zones are cropped and stay live. The active DOL always counts a touch as a sweep.", display = display.none)
 float  dispMult  = input.float(1.2, "Displacement Body (x ATR)", minval = 0.3, step = 0.1, group = G_ARR, display = display.none)
 
-// ── Scoring ───────────────────────────────────────────────────────────────────
-int   poolMax    = input.int(40, "Pool Size", minval = 10, maxval = 80, group = G_SCORE, display = display.none)
-float maxATR     = input.float(10.0, "Max ATR Distance", minval = 1.0, step = 0.5, group = G_SCORE,
-  tooltip = "Proximity scores 0 beyond this distance.", display = display.none)
-float ejectMult  = input.float(1.5, "Eject Multiplier (x Max Distance)", minval = 1.0, step = 0.1, group = G_SCORE,
-  tooltip = "Levels further than Max ATR Distance x this multiplier (measured in slow ATR) leave the pool. External liquidity re-enters when price comes back within range.", display = display.none)
-float minDistATR = input.float(0.5, "Min Target Distance (ATR)", minval = 0.0, step = 0.05, group = G_SCORE,
-  tooltip = "Proximity tapers below this distance: a zone price is already sitting on is being delivered, not drawn to.", display = display.none)
-int   originBars = input.int(3, "Origin Lockout (bars)", minval = 0, maxval = 50, group = G_SCORE, display = display.none)
-float awayATR    = input.float(1.0, "Array Must Leave By (ATR)", minval = 0.0, step = 0.1, group = G_SCORE,
+// ── Target selection ──────────────────────────────────────────────────────────
+// S2 removed the five-pillar weights, minScore, the score hysteresis, Max ATR Distance, the near-distance taper,
+// adaptive calibration, the volume-profile path cost and the order-flow inputs (ARCH §2 principle 7, §18).
+int   poolMax    = input.int(40, "Pool Size", minval = 10, maxval = 80, group = G_SEL, display = display.none)
+int   originBars = input.int(3, "Origin Lockout (bars)", minval = 0, maxval = 50, group = G_SEL, display = display.none)
+float awayATR    = input.float(1.0, "Array Must Leave By (ATR)", minval = 0.0, step = 0.1, group = G_SEL,
   tooltip = "A fresh FVG / OB / breaker is the origin of the move, not its destination, until price has moved this far away from it.", display = display.none)
-float halfLife   = input.float(150.0, "Freshness Half-Life (bars)", minval = 5.0, step = 5.0, group = G_SCORE, display = display.none)
-float confATR    = input.float(0.35, "Confluence Tolerance (ATR)", minval = 0.0, step = 0.05, group = G_SCORE, display = display.none)
-int   densLen    = input.int(20, "Density Window (bars)", minval = 5, maxval = 100, group = G_SCORE, display = display.none)
-float wProx      = input.float(25.0, "Weight · Proximity", minval = 0.0, group = G_SCORE, display = display.none)
-float wFresh     = input.float(10.0, "Weight · Freshness", minval = 0.0, group = G_SCORE, display = display.none)
-float wConf      = input.float(15.0, "Weight · Confluence", minval = 0.0, group = G_SCORE, display = display.none)
-float wDens      = input.float(20.0, "Weight · Density / Magnitude", minval = 0.0, group = G_SCORE, display = display.none)
-float wDraw      = input.float(30.0, "Weight · Draw Direction", minval = 0.0, group = G_SCORE, display = display.none)
-float minScore   = input.float(35.0, "Min Score for DOL", minval = 0.0, maxval = 100.0, group = G_SCORE, display = display.none)
-float hyst       = input.float(4.0, "Switch Hysteresis (pts)", minval = 0.0, group = G_SCORE,
-  tooltip = "A challenger must outscore the active DOL by this many points (twice as many to flip sides) on two consecutive bars.", display = display.none)
-bool  useCal     = input.bool(true, "Adaptive Calibration", group = G_SCORE,
-  tooltip = "Nudges each level family (chart liquidity, external liquidity, FVG, OB/BRK) by its own hit rate on this chart, learned by the accuracy ledger. Bounded to x0.8 - x1.2.")
-bool  usePathVP  = input.bool(true, "Volume-Profile Path Cost", group = G_SCORE,
-  tooltip = "Targets behind a thin-volume path score higher, targets behind a high-volume wall lower.")
-
-// ── Order flow ────────────────────────────────────────────────────────────────
-float wS      = input.float(0.50, "D · Structure", minval = 0.0, maxval = 1.0, step = 0.05, group = G_FLOW, display = display.none, tooltip = "Weights of the order-flow vector D (-1 sell-side ... +1 buy-side): MTF structure, recent displacement and recent liquidity raids. The Draw pillar scores each level by its alignment with D.")
-float wM      = input.float(0.20, "D · Displacement", minval = 0.0, maxval = 1.0, step = 0.05, group = G_FLOW, display = display.none)
-float wL      = input.float(0.30, "D · Liquidity Events", minval = 0.0, maxval = 1.0, step = 0.05, group = G_FLOW, display = display.none)
-int   dispHL  = input.int(12, "Displacement Half-Life (bars)", minval = 1, group = G_FLOW, display = display.none)
-int   liqHL   = input.int(24, "Liquidity-Event Half-Life (bars)", minval = 1, group = G_FLOW, display = display.none)
-float dGate   = input.float(0.35, "Direction Gate |D|", minval = 0.0, maxval = 1.0, step = 0.05, group = G_FLOW,
-  tooltip = "Above this |D| the engine prefers targets on the side order flow points to.", display = display.none)
-float ctrMult = input.float(0.50, "Counter-Draw Multiplier", minval = 0.0, maxval = 1.0, step = 0.05, group = G_FLOW, display = display.none)
-float kzHx    = input.float(2.0, "Off-Killzone Hysteresis x", minval = 1.0, step = 0.25, group = G_FLOW, display = display.none)
 
 // ── DOL display ───────────────────────────────────────────────────────────────
 bool   showDOL   = input.bool(true, "Show Active DOL", group = G_DOL)
@@ -203,22 +167,12 @@ int    secN      = input.int(0, "Secondary Targets", minval = 0, maxval = 5, gro
 bool   showInv   = input.bool(false, "Show Invalidation", group = G_DOL)
 bool   showPool  = input.bool(false, "Show Candidate Pool", group = G_DOL)
 int    extBars   = input.int(20, "Right Extension (bars)", minval = 2, maxval = 100, group = G_DOL, display = display.none,
-  tooltip = "How far the target zone, the iFVG zones and the Target / PoT label extend past the last candle. If the label is off-screen, scroll the chart left or increase the chart's right margin.")
-
-// ── Probability of Touch ──────────────────────────────────────────────────────
-float  minPoT   = input.float(0.0, "Minimum PoT to Show DOL (%)", minval = 0.0, maxval = 95.0, step = 1.0, group = G_POT, display = display.none, tooltip = "Hides the active DOL (and holds its New DOL Target Active alert) while its live Probability of Touch is below this value. PoT is capped at 95%.")
-string potModel = input.string("Empirical", "PoT Model", options = ["Analytic", "Empirical"], group = G_POT,
-  tooltip = "Analytic: first-passage model with drift. Empirical: blends in how often price on this symbol actually travelled that far within the horizon (by HTF regime).", display = display.none)
-int    potH     = input.int(30, "PoT Horizon (bars)", minval = 1, maxval = 450, group = G_POT, display = display.none, tooltip = "Number of bars ahead over which the Probability of Touch is measured.")
-int    potLen   = input.int(50, "Volatility Lookback (bars)", minval = 5, maxval = 400, group = G_POT, display = display.none)
-float  driftW   = input.float(0.5, "Drift Weight", minval = 0.0, maxval = 1.0, step = 0.1, group = G_POT, display = display.none)
-float  priorM   = input.float(30.0, "Analytic Prior Strength", minval = 0.0, step = 5.0, group = G_POT,
-  tooltip = "Pseudo-observations of the analytic model in the empirical blend.", display = display.none)
+  tooltip = "How far the target zone, the iFVG zones and the Target label extend past the last candle. If the label is off-screen, scroll the chart left or increase the chart's right margin.")
 
 // ── Accuracy engine ───────────────────────────────────────────────────────────
 bool useLedger = input.bool(true, "DOL Ledger", group = G_ACC,
-  tooltip = "Grades every DOL the engine asserted on confirmed bars against a distance-matched random level; its hit rate is the Ledger Hit data-window value. It also runs whenever Adaptive Calibration is on.")
-int  warmup    = input.int(300, "Ledger Warm-up (bars)", minval = 0, maxval = 5000, group = G_ACC, display = display.none, active = useLedger or useCal)
+  tooltip = "Grades every DOL the engine asserted on confirmed bars: was it reached within the next 30 bars? Its hit rate is the Ledger Hit data-window value.")
+int  warmup    = input.int(300, "Ledger Warm-up (bars)", minval = 0, maxval = 5000, group = G_ACC, display = display.none, active = useLedger)
 
 // ── iFVG ──────────────────────────────────────────────────────────────────────
 bool showIFVG  = input.bool(true, "Show iFVG Zones", group = G_IFVG)
@@ -227,11 +181,6 @@ int  ifvgMaxIn = input.int(2, "Max Body Closes Inside", minval = 0, maxval = 20,
 int  ifvgMax   = input.int(3, "Max Active iFVGs", minval = 1, maxval = 50, group = G_IFVG, display = display.none)
 int  trackAge  = input.int(500, "Zone Tracking Window (bars)", minval = 20, maxval = 4000, group = G_IFVG,
   tooltip = "FVGs and Order Blocks older than this stop being watched for inversion / breaker flips.", display = display.none)
-
-// ── Volume profile ────────────────────────────────────────────────────────────
-// Feeds only the Volume-Profile Path Cost, which S2 removes with these two inputs (the LVN display went in S1).
-int   lvnHours = input.int(120, "Profile Depth (1H bars)", minval = 24, maxval = 1000, group = G_VP, display = display.none, active = usePathVP)
-int   lvnRows  = input.int(48, "Profile Rows", minval = 10, maxval = 200, group = G_VP, display = display.none, active = usePathVP)
 
 // ── Ghost trail ───────────────────────────────────────────────────────────────
 bool showGhost = input.bool(false, "Show Ghost Trail", group = G_GHOST,
@@ -243,15 +192,8 @@ bool   showTable  = input.bool(true, "Show Bias Table", group = G_TABLE,
   tooltip = "Timeframe / Bias table: the confirmed swing structure of each timeframe, or its internal structure while the swing is undecided.")
 string tablePosIn = input.string("Top Right", "Position", options = ["Top Right", "Middle Right", "Bottom Right", "Top Left", "Bottom Left"], group = G_TABLE, display = display.none, active = showTable)
 
-// ── Sessions & killzones ──────────────────────────────────────────────────────
-string tz      = input.string("America/New_York", "Session Timezone", group = G_CONF, display = display.none, tooltip = "IANA time zone (e.g. America/New_York, Europe/London, Asia/Tokyo). Every session, range and killzone time in these settings is read in this zone.")
-string sessMid = input.session("0000-0100", "Midnight Open", group = G_CONF, display = display.none)
-string sessLdn = input.session("0200-0300", "London Open", group = G_CONF, display = display.none)
-string sessNY  = input.session("0930-1030", "New York Open", group = G_CONF, display = display.none)
-string kzAs    = input.session("2000-0000", "Asia Killzone", group = G_CONF, display = display.none)
-string kzLo    = input.session("0200-0500", "London Killzone", group = G_CONF, display = display.none)
-string kzNA    = input.session("0700-1000", "NY AM Killzone", group = G_CONF, display = display.none)
-string kzNP    = input.session("1330-1600", "NY PM Killzone", group = G_CONF, display = display.none)
+// ── Sessions ──────────────────────────────────────────────────────────────────
+string tz      = input.string("America/New_York", "Session Timezone", group = G_CONF, display = display.none, tooltip = "IANA time zone (e.g. America/New_York, Europe/London, Asia/Tokyo). Every session range time in these settings is read in this zone.")
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 string theme  = input.string("Classic", "Theme", options = ["Classic", "Custom"], group = G_COL, display = display.none)
@@ -283,13 +225,21 @@ color cHdrTx  = color.from_gradient(0.835, 0.0, 1.0, cPanel, cText)
 bool  lightBg = color.r(chart.bg_color) + color.g(chart.bg_color) + color.b(chart.bg_color) > 382.5
 
 // ── Derived constants ─────────────────────────────────────────────────────────
-const int NB  = 60
-const int NB1 = 61
-float wSum    = math.max(wProx + wFresh + wConf + wDens + wDraw, 1e-9)
-int   H       = math.min(potH, 450)
+// Ledger horizon in bars: v2's PoT Horizon default, fixed now that its input is gone (S2); S10 adds the Horizon input.
+const int H = 30
 float delivAt = delivIn == "Touch" ? 0.0 : delivIn == "Full Fill" ? 1.0 : 0.5
-float bStep   = math.max(maxATR * ejectMult, 10.0) / NB   // excursion grid reaches the eject distance
 float chartS  = math.max(timeframe.in_seconds(), 1)
+// Interim distance rank (S2), in chart ATR: new targets come only from the ranking band 0.25-6 ATR (ARCH §8.1, the
+// E3 candidate domain); the committed target is retained while 0 < d <= 6.6 (v2's 1.1x band above the range, and
+// below 0.25 ATR so it never swaps just before it is hit; APEX_DOL_SPECIFICATION §8.3, §16 AI-4).
+const float BAND_LO   = 0.25
+const float BAND_HI   = 6.0
+const float RETAIN_HI = 6.6
+// Resource rules in slow ATR (atrE), fixed now that Max ATR Distance (10) and the Eject Multiplier (1.5) are gone:
+// ejection beyond 15 (ARCH §6.2, §8.1; DOL_V2_MIGRATION M029 = v2's 10 x 1.5) and registry / parking re-entry within
+// 10, below the ejection so levels do not oscillate in and out (DOL_V2_MIGRATION AI-5, M028).
+const float EJECT_ATRE   = 15.0
+const float REENTRY_ATRE = 10.0
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -310,25 +260,15 @@ type Level
     int   anchorBar
     int   bornBar
     int   createdBar
-    float hlMult   = 1.0
     int   eqCount  = 0
     int   tests    = 0
     int   lastTest = 0
     int   stack    = 0
-    bool  inner    = false
     float prom     = 0.0
     float qual     = 1.0
     float fill     = 0.0
-    float coil     = 0.0
-    float induce   = 0.0
     float maxAway  = 0.0
-    float prox     = 0.0
-    float fresh    = 0.0
-    float conf     = 0.0
-    float dens     = 0.0
-    float draw     = 0.5
-    float mult     = 1.0
-    float score    = 0.0
+    float dAtr     = na     // interim rank key (S2): distance to the level in chart ATR, set on confirmed bars
 
 // FVG / OB trackers and active iFVGs · dir : +1 bullish · -1 bearish
 type Zone
@@ -351,12 +291,10 @@ type Ext
     int   anchorBar
     int   bornBar
     float prom
-    float hlMult
 
-// Accuracy ledger record · grp : 0 chart liquidity · 1 external liquidity · 2 FVG · 3 OB / breaker
+// Accuracy ledger record
 type Trial
     int   lvId
-    int   grp
     int   side
     float edge
     float inv
@@ -364,8 +302,6 @@ type Trial
     float entry
     float atr0
     int   bar0
-    float pBase
-    float pRace
     float rr0
     float d0     = 0.0
     bool  liq    = false
@@ -484,18 +420,20 @@ f_wilson(float k, float n) =>
         hi := c + m
     [lo, hi]
 
-// Source tier: how widely watched the pool is.
-f_tierW(int src) =>
+// Source order (chart < STF < Asia < London = NY AM < HTF < PD < PW): which source names a level that merges
+// with another print, and the STK count's exception in f_stackSide. An attribute only, never a weight in any
+// selection, rank or probability (ARCH §6.1; DOL_V2_MIGRATION M072). It keeps v2's f_tierW order, not its values.
+f_srcOrder(int src) =>
     switch src
-        0 => 0.25
-        1 => 0.45
-        2 => 0.65
-        3 => 0.55
-        4 => 0.60
-        5 => 0.60
-        6 => 0.80
-        7 => 0.92
-        => 0.40
+        0 => 0
+        1 => 2
+        2 => 5
+        3 => 3
+        4 => 4
+        5 => 4
+        6 => 6
+        7 => 7
+        => 1
 
 f_levelName(int kind, int src) =>
     string base = switch kind
@@ -547,9 +485,6 @@ f_tfClosed(string tf) =>
 f_tfRatio(simple string tf) =>
     math.max(1.0, float(timeframe.in_seconds(tf)) / chartS)
 
-f_row(float p, float lo, float step, int rows) =>
-    math.max(0, math.min(rows - 1, math.floor((p - lo) / step)))
-
 f_pos(string p) =>
     switch p
         "Top Left"     => position.top_left
@@ -560,14 +495,6 @@ f_pos(string p) =>
 
 f_biasCol(int b) =>
     b == 1 ? cIBull : b == -1 ? cIBear : cGhost
-
-// Session-specific target affinity: London raids Asia, NY raids London and PD.
-f_kzAff(int k, int src) =>
-    switch k
-        2 => src == 3 ? 1.20 : src == 6 ? 1.10 : 1.0
-        3 => src == 4 ? 1.20 : src == 6 ? 1.15 : src == 3 ? 1.05 : 1.0
-        4 => src == 5 ? 1.15 : src == 6 ? 1.10 : 1.0
-        => 1.0
 
 // Clean-style table cell: centred, small, bold, default font (matches the reference table weight)
 f_cellC(table t, int c, int r, string txt, color tc, color bg) =>
@@ -594,11 +521,12 @@ method isLiquidity(Level this) =>
 method isArray(Level this) =>
     this.kind >= 2
 
-method tier(Level this) =>
-    f_tierW(this.src)
-
-method grp(Level this) =>
-    this.kind <= 1 ? (this.src == 0 ? 0 : 1) : this.kind <= 3 ? 2 : 3
+// Origin lockout (v2 L726-730; ARCH §6.2 "3 -> 4 Active"; zones only, APEX_DOL_SPECIFICATION §16 AI-3): a chart
+// imbalance for its first bars, and every imbalance (HTF FVGs included) until price has left it by awayATR. One that
+// arrives with price sitting on it is being delivered, not drawn to. A level in lockout is not Active, so it is not a
+// candidate (S2; v2 multiplied its score by 0.25).
+method inLockout(Level this) =>
+    this.isArray() and ((this.src == 0 and bar_index - this.createdBar < originBars) or this.maxAway < awayATR)
 
 method tag(Level this) =>
     string t = f_levelName(this.kind, this.src)
@@ -610,8 +538,7 @@ method tag(Level this) =>
         t += " · T" + str.tostring(this.tests)
     t
 
-// Per-bar bookkeeping before scoring: how far price has left the zone, tests of
-// liquidity pools, and a fresh score multiplier.
+// Per-bar bookkeeping: how far price has left the zone, and tests of liquidity pools.
 method track(Level this, float hi, float lo, float atrV) =>
     this.maxAway := math.max(this.maxAway, this.side == 1 ? (this.bottom - lo) / atrV : (hi - this.top) / atrV)
     if this.isLiquidity() and bar_index - this.lastTest >= 3
@@ -621,54 +548,7 @@ method track(Level this, float hi, float lo, float atrV) =>
         if gap >= 0 and gap <= testATR * atrV
             this.tests    += 1
             this.lastTest := bar_index
-    this.mult := 1.0
     this.maxAway
-
-// Scores the level out of 100 and caches each pillar on the object.
-// isAct marks the committed DOL: the near-distance taper only screens NEW targets.
-// A target price is closing in on is being delivered; it must not lose its
-// proximity (and its place) to a pool further out just before it is taken.
-method evaluate(Level this, float px, float atrV, array<float> anchors, float confTol, float dirD, float sig, float mu, bool isAct) =>
-    float dist  = math.max(0.0, this.distance(px))
-    float dAtr  = dist / atrV
-    float lin   = dAtr >= maxATR ? 0.0 : 1.0 - dAtr / maxATR
-    float reach = dAtr >= maxATR ? 0.0 : sig > 0 ? f_pot(dist, sig, mu * this.side, potH) / 0.95 : lin
-    float taper = minDistATR > 0 and not isAct ? math.min(1.0, dAtr / minDistATR) : 1.0
-    this.prox  := dAtr >= maxATR ? 0.0 : (0.5 * lin + 0.5 * reach) * (0.30 + 0.70 * taper)
-    float rawAge = float(bar_index - this.bornBar)
-    float age    = rawAge / math.max(this.hlMult, 1.0)
-    if this.isLiquidity()
-        // stops accumulate in real time (chart bars), then the pool goes stale on its own
-        // timeframe's clock (hlMult): a PDH / PWH / HTF pool is mature, not "young"
-        this.fresh := (0.35 + 0.65 * (1.0 - math.exp(-rawAge / (0.25 * halfLife)))) * math.pow(0.5, age / (4.0 * halfLife))
-    else
-        this.fresh := math.pow(0.5, age / halfLife)
-    int   hits = 0
-    float aLo  = this.bottom - confTol
-    float aHi  = this.top + confTol
-    for a in anchors
-        if a >= aLo and a <= aHi
-            hits += 1
-    this.conf := math.min(1.0, hits * 0.35)
-    if this.isLiquidity()
-        float x = 0.9 * this.eqCount + 0.45 * this.stack + 0.35 * math.min(this.tests, 6) + 0.8 * math.min(1.0, this.prom / 3.0) + 1.2 * this.tier()
-        this.dens := 0.60 * (1.0 - math.exp(-x)) + 0.25 * this.coil + 0.15 * this.induce
-        if this.inner
-            this.mult *= 0.70
-    else
-        this.dens := math.min(1.0, 0.50 * this.qual + 0.30 * this.coil + 0.20 * this.induce + (this.src == 2 ? 0.20 : 0.0))
-        this.mult *= 1.0 - 0.5 * this.fill
-        // origin lockout: a chart imbalance for its first bars, and every imbalance (HTF
-        // FVGs included) until price has left it: one that arrives with price sitting on
-        // it is being delivered, not drawn to
-        if (this.src == 0 and bar_index - this.createdBar < originBars) or this.maxAway < awayATR
-            this.mult *= 0.25
-    this.draw := 0.5 + 0.5 * dirD * this.side
-    if dirD * this.side <= -dGate
-        this.mult *= ctrMult
-    float raw = (wProx * this.prox + wFresh * this.fresh + wConf * this.conf + wDens * this.dens + wDraw * this.draw) / wSum
-    this.score := f_clamp(100.0 * raw * this.mult, 0.0, 100.0)
-    this.score
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SERIES-STATE FUNCTIONS (always called at global scope)
@@ -782,13 +662,6 @@ f_htfFvg(float minAtr, float dm) =>
     float bot = bu ? high[2] : be ? high : na
     [dir[1], top[1], bot[1], q[1], time[2]]
 
-f_sessOpen(string sess, string zone) =>
-    bool inS = not na(time(timeframe.period, sess, zone))
-    var float o = na
-    if inS and not inS[1]
-        o := open
-    o
-
 // Running high / low of a calendar period; on the first bar of a new period it
 // emits the finished period's extremes and the bars that printed them.
 f_rangeTrack(bool isNew) =>
@@ -849,9 +722,6 @@ f_sessTrack(string sess, string zone) =>
             loB := bar_index
     [not na(oHi), oHi, oHiB, oLo, oLoB]
 
-f_changed(float x) =>
-    not na(x) and (na(x[1]) or x != x[1])
-
 f_changedT(int t) =>
     not na(t) and (na(t[1]) or t != t[1])
 
@@ -870,18 +740,8 @@ float llR     = ta.lowest(low, pivLen)
 float ll20    = ta.lowest(low, 20)
 float hh20    = ta.highest(high, 20)
 
-// Density inputs: candle overlap inside the window (coiling) and inducement
-// sweeps (wick through a 5-bar extreme that closes back inside).
-float rngN      = ta.highest(high, densLen) - ta.lowest(low, densLen)
-float sumRng    = math.sum(high - low, densLen)
-float overlap   = rngN > 0 ? sumRng / rngN : 0.0
-float coilScore = math.max(0.0, math.min(1.0, (overlap - 2.0) / 4.0))
-float hh5       = ta.highest(high, 5)[1]
-float ll5       = ta.lowest(low, 5)[1]
-bool  induceBar = (high > hh5 and close < hh5) or (low < ll5 and close > ll5)
-float indScore  = math.min(1.0, math.sum(induceBar ? 1.0 : 0.0, densLen) / 3.0)
-
-// Displacement: one big-bodied candle or a two-candle leg.
+// Displacement: one big-bodied candle or a two-candle leg. No reader since S2 removed the order-flow vector D;
+// kept as the M03 displacement attribute (DOL_V2_MIGRATION M104, S5).
 float bodyB  = math.abs(close - open)
 float rngB   = high - low
 float bRat   = rngB > 0 ? bodyB / rngB : 0.0
@@ -897,14 +757,6 @@ float fvB1     = math.abs(close[1] - open[1])
 float fvR1     = high[1] - low[1]
 float fvA2     = nz(atr[2], atr)
 float fvgQBase = 0.40 * math.min(1.0, fvB1 / (dispMult * fvA2)) + 0.20 * (fvR1 > 0 ? fvB1 / fvR1 : 0.0)
-
-// Probability-of-Touch inputs (live, include the unclosed bar)
-float chg    = ta.change(close)
-float potSig = ta.stdev(chg, potLen)
-float potMu  = ta.sma(chg, potLen) * driftW
-// Forward excursion windows for the empirical surface (window ends on this bar)
-float fwdHi  = ta.highest(high, H)
-float fwdLo  = ta.lowest(low, H)
 
 // ── Multi-timeframe structure (non-repainting) ────────────────────────────────
 [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBiasN, htfIBN] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_structure(biasLen), lookahead = barmerge.lookahead_on)
@@ -966,6 +818,8 @@ bool intraOK = timeframe.isintraday and timeframe.in_seconds() <= 3600
 [lnEnd, lnH, lnHB, lnL, lnLB] = f_sessTrack(sessLo, tz)
 [nyEnd, nyH, nyHB, nyL, nyLB] = f_sessTrack(sessNA, tz)
 
+// Last completed day / week extremes. No reader since S2 removed the confluence anchors; kept for the Detailed
+// "HTF levels" (DOL_V2_MIGRATION M117, S18).
 var float aPDH = na
 var float aPDL = na
 var float aPWH = na
@@ -976,63 +830,6 @@ if pdNew
 if pwNew
     aPWH := pwHv
     aPWL := pwLv
-
-// ── Confluence anchors ────────────────────────────────────────────────────────
-float midOpen = f_sessOpen(sessMid, tz)
-float ldnOpen = f_sessOpen(sessLdn, tz)
-float nyOpen  = f_sessOpen(sessNY, tz)
-float dayEQ   = (aPDH + aPDL) / 2.0
-float htfEQ   = (htfRH + htfRL) / 2.0
-
-// ── Killzones ─────────────────────────────────────────────────────────────────
-bool  inKzAs  = not na(time(timeframe.period, kzAs, tz))
-bool  inKzLo  = not na(time(timeframe.period, kzLo, tz))
-bool  inKzNA  = not na(time(timeframe.period, kzNA, tz))
-bool  inKzNP  = not na(time(timeframe.period, kzNP, tz))
-// Killzones are hour-scale windows: above 1H a bar's open time cannot place it in one
-// (a 06:00-10:00 bar reads OFF-KZ while it spans the NY AM killzone), so those charts
-// get no killzone affinity or off-killzone hysteresis.
-int   kz      = not timeframe.isintraday or timeframe.in_seconds() > 3600 ? -1 : inKzLo ? 2 : inKzNA ? 3 : inKzNP ? 4 : inKzAs ? 1 : 0
-float hystEff = kz == 0 ? hyst * kzHx : hyst
-
-// ── 1H OHLCV feed for the volume profile ─────────────────────────────────────
-bool needVP  = usePathVP
-bool h1Lower = timeframe.in_seconds() > 3600
-[h1O, h1H, h1L, h1C, h1V, h1T] = request.security(syminfo.tickerid, f_tfSafe("60"), [open[1], high[1], low[1], close[1], volume[1], time[1]], lookahead = barmerge.lookahead_on)
-[iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, "60", [open, high, low, close, volume], ignore_invalid_timeframe = true)
-
-var array<float> lvO = array.new<float>()
-var array<float> lvH = array.new<float>()
-var array<float> lvL = array.new<float>()
-var array<float> lvC = array.new<float>()
-var array<float> lvV = array.new<float>()
-var array<int>   lvB = array.new<int>()
-
-bool newHour = not h1Lower and not na(h1T) and (na(h1T[1]) or h1T != h1T[1])
-if needVP and newHour and not na(h1H)
-    lvO.push(h1O)
-    lvH.push(h1H)
-    lvL.push(h1L)
-    lvC.push(h1C)
-    lvV.push(nz(h1V))
-    lvB.push(bar_index)
-// Charts above 1H: take every hourly intrabar of each closed chart bar
-if needVP and h1Lower and barstate.isconfirmed and not na(iV)
-    if iV.size() > 0
-        for j = 0 to iV.size() - 1
-            lvO.push(iO.get(j))
-            lvH.push(iH.get(j))
-            lvL.push(iL.get(j))
-            lvC.push(iC.get(j))
-            lvV.push(nz(iV.get(j)))
-            lvB.push(bar_index)
-while lvV.size() > lvnHours
-    lvO.shift()
-    lvH.shift()
-    lvL.shift()
-    lvC.shift()
-    lvV.shift()
-    lvB.shift()
 
 bool tfWarn = timeframe.in_seconds() > timeframe.in_seconds(tfE)
 // A bias row whose timeframe is below the chart's cannot be requested (f_tfSafe falls
@@ -1050,7 +847,7 @@ var array<Zone>  fvgTrk = array.new<Zone>()
 var array<Zone>  obTrk  = array.new<Zone>()
 var array<Zone>  ifvgs  = array.new<Zone>()
 // HTF FVGs that drifted beyond the eject distance: parked (still mitigated) and
-// returned to the pool once price is back within Max ATR Distance
+// returned to the pool once price is back within the re-entry distance
 var array<Level> hfReg  = array.new<Level>()
 var array<box>   ghostB = array.new<box>()
 var array<label> ghostL = array.new<label>()
@@ -1069,48 +866,33 @@ var int   obSwingHBar = na
 var int   obSwingLBar = na
 var int   bosUpBar    = na
 var int   bosDnBar    = na
-var int   dispDir     = 0
-var int   dispBar     = na
-var float liqEvt      = 0.0
-var float drawD       = 0.0
-var int   lastDirSide = 0
 
-// Volume-profile cache (rebuilt on confirmed bars when new hourly data arrives)
-var array<float> vpSm   = array.new<float>()
-var float        vpLo   = na
-var float        vpStep = na
-var float        vpMean = na
-var array<float> vpCum  = array.new<float>()   // vpCum[r] = Σ vpSm[0 .. r-1]
-
-// Empirical excursion surface: S[r][j] = #windows whose H-bar excursion reached
-// at least j·bStep ATR, per direction and HTF regime r (0 against · 1 neutral · 2 with)
-var array<int> sUp = array.new<int>(3 * NB1, 0)
-var array<int> sDn = array.new<int>(3 * NB1, 0)
-
-// Accuracy ledger · stats index [chart liq, ext liq, FVG, OB/BRK, ALL]
+// Accuracy ledger: one statistics slot for every asserted DOL (S2 removed the per-family slots with f_calMult)
 var array<Trial> openT  = array.new<Trial>()
-var array<int>   stN    = array.new<int>(5, 0)
-var array<int>   stK    = array.new<int>(5, 0)
-var array<float> stBars = array.new<float>(5, 0.0)
-var array<float> stPE   = array.new<float>(5, 0.0)
-var array<float> stPV   = array.new<float>(5, 0.0)
-var array<float> stMae  = array.new<float>(5, 0.0)
+var array<int>   stN    = array.new<int>(1, 0)       // cap 1
+var array<int>   stK    = array.new<int>(1, 0)       // cap 1
+var array<float> stBars = array.new<float>(1, 0.0)   // cap 1
+var array<float> stMae  = array.new<float>(1, 0.0)   // cap 1
 var array<int>   ttHit  = array.new<int>()
 var array<float> maeHit = array.new<float>()
 var array<int>   roll50 = array.new<int>()
 var array<float> dHit   = array.new<float>()   // distance (ATR) of each hit in ttHit
-// cluster-robust variance for the edge test: [block id, open-block Σresidual, Σ closed-block residual²]
-var array<float> cluSt  = array.from(-1.0, 0.0, 0.0)
-// race: [decided n, target-first wins, Σ model p (decided), Σ R (all), n (all), gross win R, gross loss R]
-var array<float> raceSt = array.new<float>(7, 0.0)
+
+// PARITY S2 (transient debug state, BUILD_PLAN S2 acceptance; S20 removes it): an independent re-computation of
+// the interim selection with its own memory (incumbent, challenger and its count), plotted next to "DOL Price"
+var int   parInc  = -1
+var int   parCh   = -1
+var int   parChN  = 0
+var float parPx   = na
+var float parNear = na
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // STATE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
-f_newLevel(int id, int kind, int src, float top, float bottom, float price, int anchorBar, int bornBar, float coil, float induce) =>
+f_newLevel(int id, int kind, int src, float top, float bottom, float price, int anchorBar, int bornBar) =>
     int side = kind == 0 or kind == 3 or kind == 5 or kind == 7 ? 1 : -1
     Level.new(id = id, kind = kind, side = side, src = src, price = price, top = top, bottom = bottom, oTop = top, oBot = bottom,
-      anchorBar = anchorBar, bornBar = bornBar, createdBar = bar_index, coil = nz(coil), induce = nz(induce))
+      anchorBar = anchorBar, bornBar = bornBar, createdBar = bar_index)
 
 // Index of the same-kind liquidity level closest to px within tol, or -1.
 f_findLiq(array<Level> lvls, int kind, float px, float tol) =>
@@ -1130,11 +912,11 @@ f_findLiq(array<Level> lvls, int kind, float px, float tol) =>
 // Folds a print into an existing pool. Equal highs / lows from the chart raise
 // the density (the pool keeps maturing: its age is not reset); a print beyond the
 // stored one moves the level to the outermost extreme (stops sit beyond it) and
-// carries any open ledger record with it; a higher-tier source upgrades the level.
+// carries any open ledger record with it; a later source in f_srcOrder renames the level.
 // A chart pivot at the same price printed by the pool's own candle is the same
 // print, not an equal high / low: PDH / PWH / session pools are born on that
 // candle, STF / HTF pools on the chart bar their STF / HTF bar opened on.
-f_mergeAt(Level lv, int kind, float px, int src, float prom, float hlm, bool countEq, int pivBar, int pivOpS, int pivOpH) =>
+f_mergeAt(Level lv, int kind, float px, int src, float prom, bool countEq, int pivBar, int pivOpS, int pivOpH) =>
     bool samePx = math.abs(px - lv.price) <= syminfo.mintick * 0.5
     bool inBar  = pivBar == lv.bornBar or (lv.src == 1 and pivOpS == lv.bornBar) or (lv.src == 2 and (pivOpS == lv.bornBar or pivOpH == lv.bornBar))
     if countEq and not (samePx and inBar)
@@ -1150,16 +932,15 @@ f_mergeAt(Level lv, int kind, float px, int src, float prom, float hlm, bool cou
         for t in openT
             if t.lvId == lv.id
                 t.edge := lv.nearEdge()
-    if f_tierW(src) > f_tierW(lv.src)
-        lv.src    := src
-        lv.hlMult := math.max(lv.hlMult, hlm)
+    if f_srcOrder(src) > f_srcOrder(lv.src)
+        lv.src := src
     lv.prom := math.max(lv.prom, nz(prom))
     outer
 
-f_mergeLiq(array<Level> lvls, int kind, float px, int src, float tol, float prom, float hlm, bool countEq, int pivBar, int pivOpS, int pivOpH) =>
+f_mergeLiq(array<Level> lvls, int kind, float px, int src, float tol, float prom, bool countEq, int pivBar, int pivOpS, int pivOpH) =>
     int j = f_findLiq(lvls, kind, px, tol)
     if j >= 0
-        f_mergeAt(lvls.get(j), kind, px, src, prom, hlm, countEq, pivBar, pivOpS, pivOpH)
+        f_mergeAt(lvls.get(j), kind, px, src, prom, countEq, pivBar, pivOpS, pivOpH)
     j >= 0
 
 // Finds the nearest historical candle that printed `lvl`. Returns [anchorBar,
@@ -1234,15 +1015,14 @@ f_barAtTime(int t, int maxBack) =>
                 res := bar_index - lo
     res
 
-f_pushExt(array<Ext> reg, float px, bool isHigh, int src, int aBar, float prom, float hlm) =>
+f_pushExt(array<Ext> reg, float px, bool isHigh, int src, int aBar, float prom) =>
     bool ok = not na(px) and (isHigh ? high <= px : low >= px)
     if ok
         bool dup = false
         for e in reg
             if e.isHigh == isHigh and math.abs(e.px - px) <= syminfo.mintick * 0.5
-                if f_tierW(src) > f_tierW(e.src)
-                    e.src    := src
-                    e.hlMult := math.max(e.hlMult, hlm)
+                if f_srcOrder(src) > f_srcOrder(e.src)
+                    e.src := src
                 e.prom := math.max(e.prom, nz(prom))
                 dup := true
                 break
@@ -1261,12 +1041,13 @@ f_pushExt(array<Ext> reg, float px, bool isHigh, int src, int aBar, float prom, 
                     if math.abs(p - px) <= syminfo.mintick * 0.5
                         aB := bar_index - k
                         break
-            reg.push(Ext.new(px, isHigh, src, f_x(aB), bB, nz(prom), hlm))
+            reg.push(Ext.new(px, isHigh, src, f_x(aB), bB, nz(prom)))
     ok
 
 // Stacked liquidity on one side, O(n log n): with the pools sorted by price only
 // neighbours inside the window can interact, so the scan stops at the first one
-// outside it. Inner pools are inducement; the outermost pool of a stack is the draw.
+// outside it. It only counts stacks (STK in the target tooltip); since S2 the
+// count is not used by target selection.
 f_stackSide(array<Level> lvls, array<float> px, array<int> ix, float tol) =>
     int n = px.size()
     if n > 1
@@ -1277,24 +1058,20 @@ f_stackSide(array<Level> lvls, array<float> px, array<int> ix, float tol) =>
                 Level lb = lvls.get(ix.get(ord.get(b)))
                 if math.abs(la.price - lb.price) <= tol
                     if lb.price > la.price
-                        // the outer pool is the draw and the inner one inducement, unless the
-                        // inner one is the more widely watched level (a minor swing just beyond
-                        // PDH / a session high does not demote it): then both count as a stack
-                        bool  bsl  = la.side == 1
-                        float tIn  = f_tierW(bsl ? la.src : lb.src)
-                        float tOut = f_tierW(bsl ? lb.src : la.src)
-                        bool  dem  = tOut >= tIn
+                        // the outer pool always counts the stack; the inner one counts it only
+                        // when its source comes later in f_srcOrder (a minor swing just beyond
+                        // PDH / a session high): then both count as a stack
+                        bool bsl  = la.side == 1
+                        int  oIn  = f_srcOrder(bsl ? la.src : lb.src)
+                        int  oOut = f_srcOrder(bsl ? lb.src : la.src)
+                        bool dem  = oOut >= oIn
                         if bsl
                             lb.stack += 1
-                            if dem
-                                la.inner := true
-                            else
+                            if not dem
                                 la.stack += 1
                         else
                             la.stack += 1
-                            if dem
-                                lb.inner := true
-                            else
+                            if not dem
                                 lb.stack += 1
                     else
                         la.stack += 1
@@ -1317,67 +1094,29 @@ f_ghost(Level lv, string reason, array<box> gB, array<label> gL, int maxG, color
         label.delete(gL.shift())
     true
 
-f_bump(array<int> S, int r, float x) =>
-    int k = -1
-    if not na(x)
-        k := math.floor(math.min(float(NB), math.max(0.0, x) / bStep))
-        for j = 0 to k
-            S.set(r * NB1 + j, S.get(r * NB1 + j) + 1)
-    k
+// Budget trim (a resource rule, ARCH §6.2 state 14 "Expired"): over capacity, drop the level farthest from price,
+// never the committed target. Replaces v2's trims by score / neutral pillars and by tier (S2; S7 builds M04's).
+f_trimFarthest(array<Level> lvls, int keepId, int cap) =>
+    int n = 0
+    while lvls.size() > cap
+        int   wI = -1
+        float wK = -1.0
+        for i = 0 to lvls.size() - 1
+            Level lv  = lvls.get(i)
+            float key = math.max(0.0, lv.distance(close))
+            if lv.id != keepId and key > wK
+                wK := key
+                wI := i
+        if wI < 0
+            break
+        lvls.remove(wI)
+        n += 1
+    n
 
-f_surv(array<int> S, int r, float u) =>
-    int   k  = math.min(NB, math.floor(u))
-    float w  = k < NB ? u - k : 0.0
-    float s0 = S.get(r * NB1 + k)
-    float s1 = k < NB ? S.get(r * NB1 + k + 1) : s0
-    (1.0 - w) * s0 + w * s1
-
-// Empirical probability that price travels dAtr ATR toward `side` within H bars,
-// given the HTF regime. Returns [p, sample count] (p = na while warming up).
-// Consecutive windows overlap by H-1 bars, so they carry about 0.6·H times less
-// information than independent samples; the gate and the blend weights use that.
-f_empPoT(float dAtr, int side, int bias) =>
-    array<int> S    = side == 1 ? sUp : sDn
-    int        r    = side == 1 ? bias + 1 : 1 - bias
-    float      u    = math.max(0.0, dAtr) / bStep
-    float      n    = S.get(r * NB1)
-    float      nMin = math.max(150.0, 20.0 * H)
-    float      p    = na
-    if u > NB
-        n := 0.0   // beyond the grid: callers fall back to the analytic model
-    else if n >= nMin
-        p := f_surv(S, r, u) / n
-    else
-        float nAll = S.get(0) + S.get(NB1) + S.get(2 * NB1)
-        if nAll >= nMin
-            p := (f_surv(S, 0, u) + f_surv(S, 1, u) + f_surv(S, 2, u)) / nAll
-            n := nAll
-    [p, n]
-
-// PoT under the selected model; mu is the per-bar drift toward the level.
-f_potModel(float d, int side, float mu) =>
-    float pA  = f_pot(d, nz(potSig), mu, H)
-    float out = pA
-    if potModel == "Empirical" and nz(atr) > 0
-        [pE, nE] = f_empPoT(d / atr, side, htfBias)
-        if not na(pE)
-            float nEff = nE / math.max(1.0, 0.6 * H)
-            out := math.min(0.95, (nEff * pE + priorM * pA) / (nEff + priorM))
-    out
-
-// Baseline for the edge test: how often a RANDOM level at this distance gets hit.
-f_potBase(float d, int side) =>
-    float pA  = f_pot(d, nz(potSig), 0.0, H)
-    float out = pA
-    if nz(atr) > 0
-        [pE, nE] = f_empPoT(d / atr, side, htfBias)
-        if not na(pE)
-            float nEff = nE / math.max(1.0, 0.6 * H)
-            out := (nEff * pE + priorM * pA) / (nEff + priorM)
-    f_clamp(out, 0.01, 0.99)
-
-// Invalidation for a target: just beyond the nearest opposing pool (or the
-// execution swing, or 1.5 ATR). Returns [invalidation, R:R, P(target first)].
+// Invalidation for a target: just beyond the nearest opposing pool within the ranking band's
+// far edge, else the execution swing, else 1.5 ATR. Returns [invalidation, R:R]. S2 removed
+// the drift race probability (its sigma and drift went with the PoT model); S13 replaces this
+// with the M22 structural stop.
 f_invalidation(Level tgt) =>
     float buf  = 0.10 * atr
     float inv  = na
@@ -1385,88 +1124,23 @@ f_invalidation(Level tgt) =>
     for lv in pool
         if lv.side == -tgt.side and lv.id != tgt.id
             float dd = lv.distance(close)
-            if dd >= 0 and dd < best and dd / atr <= maxATR
+            if dd >= 0 and dd < best and dd / atr <= BAND_HI
                 best := dd
                 inv  := tgt.side == 1 ? lv.bottom - buf : lv.top + buf
     if na(inv)
         float sw = tgt.side == 1 ? exeRL : exeRH
-        bool  ok = not na(sw) and (tgt.side == 1 ? sw < close : sw > close) and math.abs(close - sw) / atr <= maxATR
+        bool  ok = not na(sw) and (tgt.side == 1 ? sw < close : sw > close) and math.abs(close - sw) / atr <= BAND_HI
         inv := ok ? sw - tgt.side * buf : close - tgt.side * 1.5 * atr
     float risk = math.max(math.abs(close - inv), 0.25 * atr)
     inv := close - tgt.side * risk
-    float d  = math.max(0.0, tgt.distance(close))
-    float sg = nz(potSig)
-    float m  = potMu * tgt.side
-    float pW = f_raceH(d, risk, sg, m, H)
-    float pL = f_raceH(risk, d, sg, -m, H)
-    [inv, d / risk, pW + pL > 1e-9 ? pW / (pW + pL) : f_race(d, risk, sg, m)]
-
-// Race probability corrected by the ledger's observed first-touch outcomes.
-f_raceAdj(float pModel) =>
-    float n  = raceSt.get(0)
-    float pb = n > 0 ? raceSt.get(2) / n : pModel
-    float dl = n > 0 ? f_logit((raceSt.get(1) + 20.0 * pb) / (n + 20.0)) - f_logit(pb) : 0.0
-    f_sigm(f_logit(pModel) + dl)
-
-// Bounded per-family multiplier from the ledger: hits relative to what a random
-// level at the same distances would have scored (so near families are not
-// rewarded twice for proximity). Needs 10 outcomes.
-f_calMult(int g) =>
-    float n = stN.get(g)
-    float k = stK.get(g)
-    float e = stPE.get(g)
-    float K = stK.get(4)
-    float E = stPE.get(4)
-    n >= 10 ? f_clamp(((k + 2.0) / (e + 2.0)) / ((K + 2.0) / (E + 2.0)), 0.8, 1.2) : 1.0
-
-f_profile(int rows) =>
-    float        pHi  = lvH.max()
-    float        pLo  = lvL.min()
-    float        step = (pHi - pLo) / rows
-    array<float> sm   = array.new<float>(rows, 0.0)
-    if step > 0
-        // difference array: each hour adds a flat run over its range (60% of its
-        // volume) and over its body (40%) in O(1)
-        array<float> dif = array.new<float>(rows + 1, 0.0)
-        for j = 0 to lvV.size() - 1
-            float hv = lvV.get(j)
-            float oj = lvO.get(j)
-            float cj = lvC.get(j)
-            int   r0 = f_row(lvL.get(j), pLo, step, rows)
-            int   r1 = f_row(lvH.get(j), pLo, step, rows)
-            int   b0 = f_row(math.min(oj, cj), pLo, step, rows)
-            int   b1 = f_row(math.max(oj, cj), pLo, step, rows)
-            float ra = 0.6 * hv / (r1 - r0 + 1)
-            float rb = 0.4 * hv / (b1 - b0 + 1)
-            dif.set(r0, dif.get(r0) + ra)
-            dif.set(r1 + 1, dif.get(r1 + 1) - ra)
-            dif.set(b0, dif.get(b0) + rb)
-            dif.set(b1 + 1, dif.get(b1 + 1) - rb)
-        array<float> prof = array.new<float>(rows, 0.0)
-        float run = 0.0
-        for r = 0 to rows - 1
-            run += dif.get(r)
-            prof.set(r, math.max(0.0, run))
-        for r = 0 to rows - 1
-            sm.set(r, (prof.get(math.max(0, r - 1)) + 2.0 * prof.get(r) + prof.get(math.min(rows - 1, r + 1))) / 4.0)
-    [sm, pLo, step]
-
-// Average profile volume between two prices relative to the profile mean.
-f_pathVol(float a, float b) =>
-    int   rows = vpSm.size()
-    float res  = 1.0
-    if rows > 0 and vpStep > 0 and vpMean > 0
-        int r0 = f_row(math.min(a, b), vpLo, vpStep, rows)
-        int r1 = f_row(math.max(a, b), vpLo, vpStep, rows)
-        res := (vpCum.get(r1 + 1) - vpCum.get(r0)) / (r1 - r0 + 1) / vpMean
-    res
+    float d = math.max(0.0, tgt.distance(close))
+    [inv, d / risk]
 
 f_openTrial(Level lv) =>
     float d = math.max(0.0, lv.distance(close))
-    [inv, rr, pR] = f_invalidation(lv)
-    Trial.new(lvId = lv.id, grp = lv.grp(), side = lv.side, edge = lv.nearEdge(), inv = inv, risk = math.abs(close - inv),
-      entry = close, atr0 = atr, bar0 = bar_index, pBase = f_potBase(d, lv.side), pRace = pR, rr0 = rr,
-      d0 = atr > 0 ? d / atr : 0.0, liq = lv.isLiquidity())
+    [inv, rr] = f_invalidation(lv)
+    Trial.new(lvId = lv.id, side = lv.side, edge = lv.nearEdge(), inv = inv, risk = math.abs(close - inv),
+      entry = close, atr0 = atr, bar0 = bar_index, rr0 = rr, d0 = atr > 0 ? d / atr : 0.0, liq = lv.isLiquidity())
 
 // One confirmed-bar step of a ledger record; returns its status (0 = still open).
 f_step(Trial t) =>
@@ -1496,23 +1170,15 @@ f_step(Trial t) =>
         t.rOut := t.race == 1 ? t.rr0 : t.race == -1 ? t.stopR : t.side * (close - t.entry) / t.risk
     t.status
 
+// S2 removed the random-level baseline residuals (their baseline was the PoT model), the per-family slots
+// (f_calMult) and the race statistics (f_raceAdj, their only reader).
 f_book(Trial t) =>
-    int   y   = t.status == 1 ? 1 : 0
-    // overlapping records share a price path: accumulate residuals in 2H-bar blocks
-    float blk = math.floor(bar_index / (2.0 * H))
-    if blk != cluSt.get(0)
-        cluSt.set(2, cluSt.get(2) + cluSt.get(1) * cluSt.get(1))
-        cluSt.set(1, 0.0)
-        cluSt.set(0, blk)
-    cluSt.set(1, cluSt.get(1) + y - t.pBase)
-    for g in array.from(t.grp, 4)
-        stN.set(g, stN.get(g) + 1)
-        stK.set(g, stK.get(g) + y)
-        stPE.set(g, stPE.get(g) + t.pBase)
-        stPV.set(g, stPV.get(g) + t.pBase * (1.0 - t.pBase))
-        stMae.set(g, stMae.get(g) + t.mae)
-        if y == 1
-            stBars.set(g, stBars.get(g) + t.bars)
+    int y = t.status == 1 ? 1 : 0
+    stN.set(0, stN.get(0) + 1)
+    stK.set(0, stK.get(0) + y)
+    stMae.set(0, stMae.get(0) + t.mae)
+    if y == 1
+        stBars.set(0, stBars.get(0) + t.bars)
     roll50.push(y)
     if roll50.size() > 50
         roll50.shift()
@@ -1524,16 +1190,6 @@ f_book(Trial t) =>
             ttHit.shift()
             maeHit.shift()
             dHit.shift()
-    if t.race != 0
-        raceSt.set(0, raceSt.get(0) + 1.0)
-        raceSt.set(1, raceSt.get(1) + (t.race == 1 ? 1.0 : 0.0))
-        raceSt.set(2, raceSt.get(2) + t.pRace)
-    raceSt.set(3, raceSt.get(3) + t.rOut)
-    raceSt.set(4, raceSt.get(4) + 1.0)
-    if t.rOut > 0
-        raceSt.set(5, raceSt.get(5) + t.rOut)
-    else
-        raceSt.set(6, raceSt.get(6) - t.rOut)
     y
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1547,14 +1203,13 @@ if liveSweep
     liveId   := activeLv.id
     sweptPx  := activeLv.price
     sweepMsg := "DOL Target Swept ▸ " + f_tgtName(activeLv.kind, activeLv.src) + " @ " + str.tostring(activeLv.price, format.mintick) + " · " + syminfo.ticker + " " + timeframe.period
-// a sweep alert only follows a target that was announced (the PoT filter may have held it back);
-// read before the engine runs, which can announce the replacement on this same bar
+// a sweep alert only follows a target that was announced; read before the engine runs,
+// which can announce the replacement on this same bar
 bool sweepAlert = liveSweep and liveId == lastAnnId
 
 bool newDolEvent  = false
 bool newIfvgEvent = false
 string ifvgMsg    = ""
-bool drawFlip     = false
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // ENGINE · confirmed bars only
@@ -1562,27 +1217,12 @@ bool drawFlip     = false
 if barstate.isconfirmed and not na(atr) and atr > 0
     bool  inCalc = bar_index >= last_bar_index - calcBars
     float wPx    = zoneATR * atr
-    float ejectD = maxATR * ejectMult
     float eqPx   = eqTol * atr
     bool  regNew = false
     // only the final state of a drawing is visible: update them on the last bars only
     bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
 
-    // ── 0 · empirical surface: the H-bar window that started at bar - H is complete
-    float aH = atr[H]
-    if bar_index > H and not na(aH) and aH > 0 and not na(close[H])
-        int bH = htfBias[H]
-        f_bump(sUp, bH + 1, (fwdHi - close[H]) / aH)
-        f_bump(sDn, 1 - bH, (close[H] - fwdLo) / aH)
-
-    // ── 1 · order-flow events ─────────────────────────────────────────────────
-    liqEvt *= math.pow(0.5, 1.0 / liqHL)
-    if dispUp
-        dispDir := 1
-        dispBar := bar_index
-    else if dispDn
-        dispDir := -1
-        dispBar := bar_index
+    // ── 1 · break-of-structure bars (OB detection, FVG quality) ───────────────
     bool bosUp = not na(obSwingH) and close > obSwingH
     bool bosDn = not na(obSwingL) and close < obSwingL
     if bosUp
@@ -1619,11 +1259,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                         if delivAt >= 1.0
                             lv.price := (lv.top + lv.bottom) / 2.0
                         hit := lv.top <= lv.bottom
-                bool ej = not hit and lv.distance(close) / atrE > ejectD
-                // a raid that holds = continuation, a raid that rejects = reversal
-                if hit and lv.isLiquidity()
-                    int evt = lv.side == 1 ? (close > lv.top ? 1 : close < lv.price ? -1 : 0) : (close < lv.bottom ? -1 : close > lv.price ? 1 : 0)
-                    liqEvt := f_clamp(liqEvt + evt * lv.tier(), -1.0, 1.0)
+                bool ej = not hit and lv.distance(close) / atrE > EJECT_ATRE
                 if hit or ej
                     if lv.id == activeId
                         if showGhost
@@ -1700,7 +1336,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                     z.closesIn += 1
                 bool failed = z.dir == 1 ? close < z.bottom : close > z.top
                 // left far behind: no longer a retest zone for continuation
-                bool faded  = (z.dir == 1 ? close - z.top : z.bottom - close) / atrE > ejectD
+                bool faded  = (z.dir == 1 ? close - z.top : z.bottom - close) / atrE > EJECT_ATRE
                 if z.closesIn > ifvgMaxIn or failed or faded
                     box.delete(z.bx)
                     ifvgs.remove(i)
@@ -1715,9 +1351,9 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                 bool broken = z.dir == 1 ? close < z.bottom : close > z.top
                 if broken
                     float edgeD = z.dir == 1 ? z.bottom - close : close - z.top
-                    if useBRK and z.tookLiq and edgeD / atrE <= ejectD
+                    if useBRK and z.tookLiq and edgeD / atrE <= EJECT_ATRE
                         nextId += 1
-                        Level nb = f_newLevel(nextId, z.dir == 1 ? 7 : 6, 0, z.top, z.bottom, (z.top + z.bottom) / 2.0, f_x(z.bornBar), bar_index, coilScore, indScore)
+                        Level nb = f_newLevel(nextId, z.dir == 1 ? 7 : 6, 0, z.top, z.bottom, (z.top + z.bottom) / 2.0, f_x(z.bornBar), bar_index)
                         nb.qual := z.qual
                         pool.push(nb)
                     obTrk.remove(i)
@@ -1764,7 +1400,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                             break
                 if useOB and oq >= obQMin and not mitig
                     nextId += 1
-                    Level nob = f_newLevel(nextId, 4, 0, obT, obB, obMT, bar_index - obI, bar_index - obI, coilScore[obI + 1], indScore[obI + 1])
+                    Level nob = f_newLevel(nextId, 4, 0, obT, obB, obMT, bar_index - obI, bar_index - obI)
                     nob.qual := oq
                     pool.push(nob)
                 if useBRK and tookL
@@ -1805,7 +1441,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                             break
                 if useOB and oq2 >= obQMin and not mitg2
                     nextId += 1
-                    Level nob2 = f_newLevel(nextId, 5, 0, obT2, obB2, obMT2, bar_index - obJ, bar_index - obJ, coilScore[obJ + 1], indScore[obJ + 1])
+                    Level nob2 = f_newLevel(nextId, 5, 0, obT2, obB2, obMT2, bar_index - obJ, bar_index - obJ)
                     nob2.qual := oq2
                     pool.push(nob2)
                 if useBRK and tookH
@@ -1819,11 +1455,11 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         obSwingHBar := bar_index - pivLen
         if useLiq
             float promH = (ph - llR) / atr
-            if not f_mergeLiq(pool, 0, ph, 0, eqPx, promH, 1.0, true, bar_index - pivLen, nz(sOpenB[pivLen], -1), nz(hOpenB[pivLen], -1))
+            if not f_mergeLiq(pool, 0, ph, 0, eqPx, promH, true, bar_index - pivLen, nz(sOpenB[pivLen], -1), nz(hOpenB[pivLen], -1))
                 [aBH, okH] = f_anchorScan(ph, true, pivLen + 2)
                 if okH
                     nextId += 1
-                    Level nh = f_newLevel(nextId, 0, 0, ph + wPx, ph, ph, aBH, bar_index - pivLen, coilScore[pivLen + 1], indScore[pivLen + 1])
+                    Level nh = f_newLevel(nextId, 0, 0, ph + wPx, ph, ph, aBH, bar_index - pivLen)
                     nh.prom := promH
                     pool.push(nh)
     if not na(pl)
@@ -1831,56 +1467,51 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         obSwingLBar := bar_index - pivLen
         if useLiq
             float promL = (hhR - pl) / atr
-            if not f_mergeLiq(pool, 1, pl, 0, eqPx, promL, 1.0, true, bar_index - pivLen, nz(sOpenB[pivLen], -1), nz(hOpenB[pivLen], -1))
+            if not f_mergeLiq(pool, 1, pl, 0, eqPx, promL, true, bar_index - pivLen, nz(sOpenB[pivLen], -1), nz(hOpenB[pivLen], -1))
                 [aBL, okL] = f_anchorScan(pl, false, pivLen + 2)
                 if okL
                     nextId += 1
-                    Level nlo = f_newLevel(nextId, 1, 0, pl, pl - wPx, pl, aBL, bar_index - pivLen, coilScore[pivLen + 1], indScore[pivLen + 1])
+                    Level nlo = f_newLevel(nextId, 1, 0, pl, pl - wPx, pl, aBL, bar_index - pivLen)
                     nlo.prom := promL
                     pool.push(nlo)
 
     // ── 10 · external liquidity → registry ────────────────────────────────────
     if useMTFLiq
-        float hmH = math.sqrt(f_tfRatio(tfH))
-        float hmS = math.sqrt(f_tfRatio(tfS))
         if newHtfPvH and htfHV
-            regNew := f_pushExt(extReg, htfPvH, true, 2, f_barAtTime(htfPvHT, anchorMax), (htfPvH - nz(htfRL, htfPvH)) / atr * 0.5, hmH) or regNew
+            regNew := f_pushExt(extReg, htfPvH, true, 2, f_barAtTime(htfPvHT, anchorMax), (htfPvH - nz(htfRL, htfPvH)) / atr * 0.5) or regNew
         if newHtfPvL and htfLV
-            regNew := f_pushExt(extReg, htfPvL, false, 2, f_barAtTime(htfPvLT, anchorMax), (nz(htfRH, htfPvL) - htfPvL) / atr * 0.5, hmH) or regNew
+            regNew := f_pushExt(extReg, htfPvL, false, 2, f_barAtTime(htfPvLT, anchorMax), (nz(htfRH, htfPvL) - htfPvL) / atr * 0.5) or regNew
         if newStfPvH and stfHV
-            regNew := f_pushExt(extReg, stfPvH, true, 1, f_barAtTime(stfPvHT, anchorMax), (stfPvH - nz(stfRL, stfPvH)) / atr * 0.5, hmS) or regNew
+            regNew := f_pushExt(extReg, stfPvH, true, 1, f_barAtTime(stfPvHT, anchorMax), (stfPvH - nz(stfRL, stfPvH)) / atr * 0.5) or regNew
         if newStfPvL and stfLV
-            regNew := f_pushExt(extReg, stfPvL, false, 1, f_barAtTime(stfPvLT, anchorMax), (nz(stfRH, stfPvL) - stfPvL) / atr * 0.5, hmS) or regNew
+            regNew := f_pushExt(extReg, stfPvL, false, 1, f_barAtTime(stfPvLT, anchorMax), (nz(stfRH, stfPvL) - stfPvL) / atr * 0.5) or regNew
     if useKeyD and pdNew
         float pdProm = (pdHv - pdLv) / atr * 0.5
-        float hmD    = math.sqrt(math.max(1.0, 86400.0 / chartS))
-        regNew := f_pushExt(extReg, pdHv, true, 6, pdHB, pdProm, hmD) or regNew
-        regNew := f_pushExt(extReg, pdLv, false, 6, pdLB, pdProm, hmD) or regNew
+        regNew := f_pushExt(extReg, pdHv, true, 6, pdHB, pdProm) or regNew
+        regNew := f_pushExt(extReg, pdLv, false, 6, pdLB, pdProm) or regNew
     if useKeyW and pwNew
         float pwProm = (pwHv - pwLv) / atr * 0.5
-        float hmW    = math.sqrt(math.max(1.0, 604800.0 / chartS))
-        regNew := f_pushExt(extReg, pwHv, true, 7, pwHB, pwProm, hmW) or regNew
-        regNew := f_pushExt(extReg, pwLv, false, 7, pwLB, pwProm, hmW) or regNew
+        regNew := f_pushExt(extReg, pwHv, true, 7, pwHB, pwProm) or regNew
+        regNew := f_pushExt(extReg, pwLv, false, 7, pwLB, pwProm) or regNew
     if useSess and intraOK
         if asEnd
-            regNew := f_pushExt(extReg, asH, true, 3, asHB, (asH - asL) / atr * 0.5, 1.0) or regNew
-            regNew := f_pushExt(extReg, asL, false, 3, asLB, (asH - asL) / atr * 0.5, 1.0) or regNew
+            regNew := f_pushExt(extReg, asH, true, 3, asHB, (asH - asL) / atr * 0.5) or regNew
+            regNew := f_pushExt(extReg, asL, false, 3, asLB, (asH - asL) / atr * 0.5) or regNew
         if lnEnd
-            regNew := f_pushExt(extReg, lnH, true, 4, lnHB, (lnH - lnL) / atr * 0.5, 1.0) or regNew
-            regNew := f_pushExt(extReg, lnL, false, 4, lnLB, (lnH - lnL) / atr * 0.5, 1.0) or regNew
+            regNew := f_pushExt(extReg, lnH, true, 4, lnHB, (lnH - lnL) / atr * 0.5) or regNew
+            regNew := f_pushExt(extReg, lnL, false, 4, lnLB, (lnH - lnL) / atr * 0.5) or regNew
         if nyEnd
-            regNew := f_pushExt(extReg, nyH, true, 5, nyHB, (nyH - nyL) / atr * 0.5, 1.0) or regNew
-            regNew := f_pushExt(extReg, nyL, false, 5, nyLB, (nyH - nyL) / atr * 0.5, 1.0) or regNew
-    // over capacity: evict the weakest pool, ranked by tier decayed on its own
-    // freshness clock. Distance is ignored: far pools are what the registry keeps
-    // for re-entry, so a PWH outlives many STF pivots.
+            regNew := f_pushExt(extReg, nyH, true, 5, nyHB, (nyH - nyL) / atr * 0.5) or regNew
+            regNew := f_pushExt(extReg, nyL, false, 5, nyLB, (nyH - nyL) / atr * 0.5) or regNew
+    // over capacity: evict the entry farthest from price in slow ATR (ARCH §6.1 Ext; replaces
+    // v2's tier decayed on a freshness clock, DOL_V2_MIGRATION M174). Far entries are what the
+    // registry keeps for re-entry, but beyond the cap the farthest is the least reachable.
     while extReg.size() > 60
         int   xI = 0
-        float xK = 1e100
+        float xK = -1.0
         for i = 0 to extReg.size() - 1
-            Ext   ex  = extReg.get(i)
-            float key = f_tierW(ex.src) * math.pow(0.5, (bar_index - ex.bornBar) / (4.0 * halfLife * math.max(ex.hlMult, 1.0)))
-            if key < xK
+            float key = math.abs(extReg.get(i).px - close) / atrE
+            if key > xK
                 xK := key
                 xI := i
         extReg.remove(xI)
@@ -1895,7 +1526,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
             else if lv.kind == 1
                 ix1.push(i)
         for e in extReg
-            if math.abs(e.px - close) / atrE <= maxATR
+            if math.abs(e.px - close) / atrE <= REENTRY_ATRE
                 int        k    = e.isHigh ? 0 : 1
                 array<int> ixs  = e.isHigh ? ix0 : ix1
                 int        jx   = -1
@@ -1906,12 +1537,11 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                         best := gap
                         jx   := i
                 if jx >= 0
-                    f_mergeAt(pool.get(jx), k, e.px, e.src, e.prom, e.hlMult, false, -1, -1, -1)
+                    f_mergeAt(pool.get(jx), k, e.px, e.src, e.prom, false, -1, -1, -1)
                 else
                     nextId += 1
-                    Level ne = f_newLevel(nextId, k, e.src, e.isHigh ? e.px + wPx : e.px, e.isHigh ? e.px : e.px - wPx, e.px, e.anchorBar, e.bornBar, coilScore, indScore)
-                    ne.prom   := e.prom
-                    ne.hlMult := e.hlMult
+                    Level ne = f_newLevel(nextId, k, e.src, e.isHigh ? e.px + wPx : e.px, e.isHigh ? e.px : e.px - wPx, e.px, e.anchorBar, e.bornBar)
+                    ne.prom := e.prom
                     pool.push(ne)
                     ixs.push(pool.size() - 1)
 
@@ -1937,8 +1567,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
                     hzGone := hz.top <= hz.bottom
             if hzGone
                 hfReg.remove(i)
-            else if hz.distance(close) / atrE <= maxATR
-                hz.mult := 1.0
+            else if hz.distance(close) / atrE <= REENTRY_ATRE
                 pool.push(hz)
                 hfReg.remove(i)
     if hfNew
@@ -1948,12 +1577,11 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         if hOk and hGap >= 0
             int aHF = f_barAtTime(hfT, anchorMax)
             nextId += 1
-            Level nf = f_newLevel(nextId, hd == 1 ? 2 : 3, 2, hfTop, hfBot, (hfTop + hfBot) / 2.0, f_x(aHF), aHF, coilScore, indScore)
-            nf.qual   := nz(hfQ, 0.5)
-            nf.hlMult := math.sqrt(f_tfRatio(tfH))
+            Level nf = f_newLevel(nextId, hd == 1 ? 2 : 3, 2, hfTop, hfBot, (hfTop + hfBot) / 2.0, f_x(aHF), aHF)
+            nf.qual := nz(hfQ, 0.5)
             // how far price already is from the gap on arrival (track() takes over next bar)
             nf.maxAway := hGap / atr
-            if hGap / atrE <= ejectD
+            if hGap / atrE <= EJECT_ATRE
                 pool.push(nf)
             else
                 hfReg.push(nf)
@@ -1967,7 +1595,7 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         qU := close[1] > open[1] ? qU : 0.5 * qU
         if useFVG and qU >= fvgQMin
             nextId += 1
-            Level nfu = f_newLevel(nextId, 2, 0, low, high[2], (low + high[2]) / 2.0, bar_index - 1, bar_index - 1, coilScore[2], indScore[2])
+            Level nfu = f_newLevel(nextId, 2, 0, low, high[2], (low + high[2]) / 2.0, bar_index - 1, bar_index - 1)
             nfu.qual := qU
             pool.push(nfu)
         fvgTrk.push(Zone.new(top = low, bottom = high[2], dir = 1, bornBar = bar_index - 1, createdBar = bar_index))
@@ -1977,42 +1605,21 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         qD := close[1] < open[1] ? qD : 0.5 * qD
         if useFVG and qD >= fvgQMin
             nextId += 1
-            Level nfd = f_newLevel(nextId, 3, 0, low[2], high, (low[2] + high) / 2.0, bar_index - 1, bar_index - 1, coilScore[2], indScore[2])
+            Level nfd = f_newLevel(nextId, 3, 0, low[2], high, (low[2] + high) / 2.0, bar_index - 1, bar_index - 1)
             nfd.qual := qD
             pool.push(nfd)
         fvgTrk.push(Zone.new(top = low[2], bottom = high, dir = -1, bornBar = bar_index - 1, createdBar = bar_index))
     while fvgTrk.size() > 60
         fvgTrk.shift()
 
-    // ── 14 · draw-direction vector D ──────────────────────────────────────────
-    float sV = 0.5 * htfBias + 0.3 * stfBias + 0.2 * exeIB
-    float mV = na(dispBar) ? 0.0 : dispDir * math.pow(0.5, float(bar_index - dispBar) / dispHL)
-    drawD := f_clamp((wS * sV + wM * mV + wL * liqEvt) / math.max(wS + wM + wL, 1e-9), -1.0, 1.0)
-    int dirSide = drawD >= dGate ? 1 : drawD <= -dGate ? -1 : 0
-    if dirSide != 0 and dirSide != lastDirSide
-        drawFlip := lastDirSide != 0 and inCalc
-        lastDirSide := dirSide
-
-    // ── 15 · volume-profile cache ─────────────────────────────────────────────
-    if inCalc and needVP and lvV.size() >= 12 and (newHour or h1Lower or vpSm.size() == 0)
-        [vSm, vLo, vStep] = f_profile(lvnRows)
-        vpSm   := vSm
-        vpLo   := vLo
-        vpStep := vStep
-        vpMean := vSm.avg()
-        vpCum  := array.new<float>(vSm.size() + 1, 0.0)
-        for r = 0 to vSm.size() - 1
-            vpCum.set(r + 1, vpCum.get(r) + vSm.get(r))
-
     if inCalc
-        // ── 16 · stacked liquidity: the outermost pool of a stack is the draw ─
+        // ── 16 · stacked liquidity (the STK count of the target tooltip) ──────
         array<float> bPx = array.new<float>()
         array<int>   bIx = array.new<int>()
         array<float> sPx = array.new<float>()
         array<int>   sIx = array.new<int>()
         for [i, la] in pool
             la.stack := 0
-            la.inner := false
             if la.kind == 0
                 bPx.push(la.price)
                 bIx.push(i)
@@ -2022,103 +1629,46 @@ if barstate.isconfirmed and not na(atr) and atr > 0
         f_stackSide(pool, bPx, bIx, clusATR * atr)
         f_stackSide(pool, sPx, sIx, clusATR * atr)
 
-        // ── 17 · score the pool ───────────────────────────────────────────────
-        array<float> anchors = array.new<float>()
-        for a in array.from(aPDH, aPDL, aPWH, aPWL, dayEQ, midOpen, ldnOpen, nyOpen, htfEQ)
-            if not na(a)
-                anchors.push(a)
-        float confTol = confATR * atr
-        float cm0     = f_calMult(0)
-        float cm1     = f_calMult(1)
-        float cm2     = f_calMult(2)
-        float cm3     = f_calMult(3)
-        if pool.size() > 0
-            for lv in pool
-                lv.mult *= f_kzAff(kz, lv.src)
-                if useCal
-                    int g = lv.grp()
-                    lv.mult *= g == 0 ? cm0 : g == 1 ? cm1 : g == 2 ? cm2 : cm3
-                if usePathVP and vpSm.size() > 0
-                    float vf = f_pathVol(close, lv.nearEdge())
-                    lv.mult *= vf < 0.6 ? 1.10 : vf > 1.4 ? 0.85 : 1.0
-                lv.evaluate(close, atr, anchors, confTol, drawD, nz(potSig), nz(potMu), lv.id == activeId)
-
-        // out of range: beyond Max ATR Distance on the slow-ATR yardstick the registry
-        // re-enters with, proximity is 0 and PoT ~0%. Such a level can neither be chosen
-        // nor kept as the DOL (it stays in the pool for re-entry until ejected). The
-        // committed DOL gets a 10% band so it does not flicker in and out at the edge.
+        // ── 17 · interim distance rank (S2; S10 replaces it with M17) ─────────
+        // d = distance from the close to the level in chart ATR (ARCH §8.1). The rank key is
+        // score = -d: the nearest candidate on either side ranks first. No pillar, weight,
+        // multiplier or probability enters it (ARCH §2 principle 7).
         for lv in pool
-            if lv.distance(close) / atrE > (lv.id == activeId ? 1.1 : 1.0) * maxATR
-                lv.score := 0.0
+            lv.dAtr := math.max(0.0, lv.distance(close)) / atr
 
-        // ── 18 · keep the pool constrained (external pools are dropped last) ──
-        while pool.size() > poolMax
-            int   wI = -1
-            float wK = 1e100
-            for i = 0 to pool.size() - 1
-                Level lv = pool.get(i)
-                // a level survives on its score OR on its direction-neutral pillars: ranking by
-                // score alone (draw pillar, counter-draw x0.5, origin lockout x0.25) discards
-                // every fresh FVG / OB / breaker and the whole counter side once the pool is full
-                float neu = 100.0 * (wProx * lv.prox + wFresh * lv.fresh + wConf * lv.conf + wDens * lv.dens) / math.max(wSum - wDraw, 1e-9)
-                float key = math.max(lv.score, neu) + (lv.src >= 1 ? 10.0 : 0.0)
-                if lv.id != activeId and key < wK
-                    wK := key
-                    wI := i
-            if wI < 0
-                break
-            pool.remove(wI)
+        // ── 18 · keep the pool constrained: farthest first, never the committed target
+        f_trimFarthest(pool, activeId, poolMax)
 
-        // ── 19 · two-stage selection: draw-aligned first, counter-draw fallback
-        int   aI   = -1
-        float aS   = -1.0
-        int   gI   = -1
-        float gS   = -1.0
+        // ── 19 · selection: the nearest Active candidate in the band, 2-bar challenger
+        // Candidates: Active (not in origin lockout) and 0.25 <= d <= 6. The committed target
+        // is retained while it is Active and 0 < d <= 6.6, ranked at d clamped to the band (so
+        // below 0.25 ATR no candidate can beat it). A nearer candidate replaces it after leading
+        // on two consecutive confirmed bars; a dead or unretained target is replaced at once.
+        int   bI   = -1
+        float bD   = 1e100
         int   curI = -1
         if pool.size() > 0
             for i = 0 to pool.size() - 1
                 Level lv = pool.get(i)
-                bool elig = dirSide == 0 or lv.side == dirSide
-                if elig and lv.score > aS
-                    aS := lv.score
-                    aI := i
-                if lv.score > gS
-                    gS := lv.score
-                    gI := i
+                if not lv.inLockout() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD
+                    bD := lv.dAtr
+                    bI := i
                 if lv.id == activeId
                     curI := i
-        float curS    = -1.0
-        int   curSide = 0
+        bool  curOk = false
+        float curK  = na
         if curI >= 0
-            curS    := pool.get(curI).score
-            curSide := pool.get(curI).side
-        // a counter-draw DOL is only evicted once the draw side clears minScore by the
-        // hysteresis; a NEW counter-draw target is only chosen when no draw-side level qualifies
-        bool  useCtr  = aI < 0 or aS <= 0.0 or aS < minScore
-        bool  ctrHold = curI >= 0 and dirSide != 0 and curSide != dirSide and aS < minScore + hyst
-        int   bI      = useCtr ? gI : aI
-        float bS      = useCtr ? gS : aS
-        bool curElig = curI >= 0 and (useCtr or ctrHold or dirSide == 0 or curSide == dirSide)
-        bool curOk   = curElig and curS > 0.0 and curS >= minScore - hyst
-        int  bId     = -1
-        int  bSide   = 0
-        if bI >= 0
-            bId   := pool.get(bI).id
-            bSide := pool.get(bI).side
-        bool  sideFlip = bI >= 0 and curI >= 0 and bSide != curSide
-        float need     = curS + (sideFlip ? 2.0 * hystEff : hystEff)
-        bool  leads    = bI >= 0 and bId != activeId and bS > need
+            Level cur = pool.get(curI)
+            curOk := not cur.inLockout() and cur.dAtr > 0.0 and cur.dAtr <= RETAIN_HI
+            curK  := f_clamp(cur.dAtr, BAND_LO, BAND_HI)
+        int  bId   = bI >= 0 ? pool.get(bI).id : -1
+        bool leads = bI >= 0 and bId != activeId and (not curOk or bD < curK)
         challN  := leads and bId == challId ? challN + 1 : leads ? 1 : 0
         challId := leads ? bId : -1
-        int pick = -1
-        if curOk and not (leads and challN >= 2)
-            pick := curI
-        else if bI >= 0 and bS > 0.0 and bS >= minScore
-            pick := bI
-        // a target dropped by a draw flip is still in the pool and can be re-selected:
-        // it leaves no ghost. One dropped because price ran out of range (score zeroed in
-        // step 17, before the pool would eject it) is the trail's "ejected" case
-        if showGhost and curI >= 0 and pick != curI and pool.get(curI).distance(close) / atrE > 1.1 * maxATR
+        int pick = curOk and not (leads and challN >= 2) ? curI : bI
+        // a target dropped because price ran beyond the retention band is the trail's
+        // "ejected" case (it stays in the pool until the 15 slow-ATR ejection)
+        if showGhost and curI >= 0 and pick != curI and pool.get(curI).dAtr > RETAIN_HI
             Level gone = pool.get(curI)
             f_ghost(gone, "⊘ EJECTED", ghostB, ghostL, ghostMax, gone.side == 1 ? cAbove : cBelow, cGhost)
         int pickId = -1
@@ -2132,13 +1682,40 @@ if barstate.isconfirmed and not na(atr) and atr > 0
             lastAnnId := -1
         if pickId != activeId
             newDolEvent := pickId >= 0 and pickId != lastAnnId
-            // the announcement waits until the target is actually shown (PoT filter)
             annPend     := newDolEvent ? pickId : -1
             activeId    := pickId
             activeSince := bar_index
 
+        // ── PARITY S2 (transient debug; BUILD_PLAN S2 acceptance; S20 removes it) ─
+        // The interim selection recomputed independently: distance from the raw zone edge, the
+        // lockout from the raw fields, the band edges as literals (ARCH §8.1; DOL spec §8.3),
+        // its own incumbent, challenger and count. No Level method, no dAtr cache.
+        int   qN  = -1
+        float qND = 1e100
+        int   qC  = -1
+        float qCD = na
+        for [i, lv] in pool
+            float qe  = lv.side == 1 ? lv.bottom : lv.top
+            float qd  = math.max(0.0, lv.side * (qe - close)) / atr
+            bool  qAc = lv.kind <= 1 or not ((lv.src == 0 and bar_index - lv.createdBar < originBars) or lv.maxAway < awayATR)
+            if qAc and qd >= 0.25 and qd <= 6.0 and qd < qND
+                qND := qd
+                qN  := i
+            if qAc and lv.id == parInc
+                qC  := i
+                qCD := qd
+        bool qKeep = qC >= 0 and qCD > 0.0 and qCD <= 6.6
+        int  qNId  = qN >= 0 ? pool.get(qN).id : -1
+        bool qLead = qN >= 0 and qNId != parInc and (not qKeep or qND < math.min(6.0, math.max(0.25, qCD)))
+        parChN := qLead and qNId == parCh ? parChN + 1 : qLead ? 1 : 0
+        parCh  := qLead ? qNId : -1
+        int qPick = qKeep and not (qLead and parChN >= 2) ? qC : qN
+        parInc  := qPick >= 0 ? pool.get(qPick).id : -1
+        parPx   := qPick >= 0 ? pool.get(qPick).price : na
+        parNear := qN >= 0 ? pool.get(qN).price : na
+
         // ── 20 · ledger: grade every H-bar window in which a DOL was asserted ─
-        if (useLedger or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
+        if useLedger and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
             bool has = false
             for t in openT
                 if t.lvId == activeLv.id
@@ -2147,31 +1724,16 @@ if barstate.isconfirmed and not na(atr) and atr > 0
             if not has and openT.size() < math.max(64, H + 1)
                 openT.push(f_openTrial(activeLv))
     else
-        // before scoring starts: drop the farthest, lowest-tier pool first (never just the oldest)
-        while pool.size() > poolMax
-            int   tI = 0
-            float tK = -1e100
-            for i = 0 to pool.size() - 1
-                Level lv  = pool.get(i)
-                float key = math.max(0.0, lv.distance(close)) / atrE - 3.0 * lv.tier() - (lv.isLiquidity() ? 0.5 * math.min(lv.eqCount, 4) : 0.0)
-                if key > tK
-                    tK := key
-                    tI := i
-            pool.remove(tI)
+        // before selection starts: the same budget trim (farthest first)
+        f_trimFarthest(pool, activeId, poolMax)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // LIVE READOUTS
 // ═══════════════════════════════════════════════════════════════════════════════
-bool  sweptNow  = liveSweep and not na(activeLv) and activeLv.id == liveId
-float activePoT = na
-// needed on every bar: the zone label, the pending-announcement PoT filter and
-// the "DOL PoT %" data-window plot (f_potModel is O(1))
-if not na(activeLv) and nz(atr) > 0
-    activePoT := sweptNow ? 0.95 : f_potModel(math.max(0.0, activeLv.distance(close)), activeLv.side, potMu * activeLv.side)
-bool dolShown = not na(activePoT) and activePoT * 100.0 >= minPoT
+bool sweptNow = liveSweep and not na(activeLv) and activeLv.id == liveId
 
-// announce a new DOL once it is actually shown (it may pass the PoT filter later)
-bool annNow = barstate.isconfirmed and annPend >= 0 and not na(activeLv) and activeLv.id == annPend and dolShown
+// announce a new DOL on the confirmed bar that selected it (S2 removed the PoT display filter that could delay it)
+bool annNow = barstate.isconfirmed and annPend >= 0 and not na(activeLv) and activeLv.id == annPend
 if annNow
     lastAnnId := annPend
     annPend   := -1
@@ -2181,20 +1743,15 @@ if annNow
 // ═══════════════════════════════════════════════════════════════════════════════
 if annNow
     alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(activeLv.price, format.mintick) +
-      " (zone " + str.tostring(activeLv.bottom, format.mintick) + " – " + str.tostring(activeLv.top, format.mintick) + ") · PoT " + str.tostring(activePoT * 100.0, "0.0") +
-      "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
+      " (zone " + str.tostring(activeLv.bottom, format.mintick) + " – " + str.tostring(activeLv.top, format.mintick) + ") · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
 if newIfvgEvent
     alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
 if sweepAlert
     alert(sweepMsg, alert.freq_once_per_bar)
-if drawFlip
-    alert("DOL Engine ▸ draw direction flipped " + (lastDirSide == 1 ? "▲ BUY-SIDE" : "▼ SELL-SIDE") + " · D " + str.tostring(drawD, "0.00") + " · " + syminfo.ticker,
-      alert.freq_once_per_bar_close)
 
-alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target {{plot("DOL Price")}} · PoT {{plot("DOL PoT %")}}% · price {{close}}')
+alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target {{plot("DOL Price")}} · price {{close}}')
 alertcondition(newIfvgEvent, "New iFVG Formed", 'New iFVG Formed on {{ticker}} ({{interval}}): an FVG was closed through and inverted · price {{close}}')
 alertcondition(sweepAlert, "DOL Target Swept", 'DOL Target Swept on {{ticker}} ({{interval}}): level {{plot("Swept DOL Price")}} taken · price {{close}}')
-alertcondition(drawFlip, "Draw Direction Flip", "DOL Engine: order-flow draw direction flipped on {{ticker}} ({{interval}})")
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // RENDERING · last bar only, redrawn every tick
@@ -2206,7 +1763,7 @@ var array<label> dLb = array.new<label>()
 float invL = na
 // the invalidation line only; this block runs on every realtime tick
 if barstate.islast and showInv and not na(activeLv) and nz(atr) > 0
-    [i0, i1, i2] = f_invalidation(activeLv)
+    [i0, i1] = f_invalidation(activeLv)
     invL := i0
 
 if barstate.islast
@@ -2233,36 +1790,32 @@ if barstate.islast
                 color pc = lv.side == 1 ? cAbove : cBelow
                 dLn.push(line.new(f_x(lv.anchorBar), lv.price, xR, lv.price, color = color.new(pc, 80), style = line.style_dotted, width = 1))
 
-    // ── secondary targets ─────────────────────────────────────────────────────
+    // ── secondary targets: the next-nearest candidates (Active, 0.25-6 ATR) ─────
     if secN > 0 and pool.size() > 1
         array<int> taken = array.new<int>()
         for s = 1 to secN
             int   sI = -1
-            float sS = -1.0
+            float sD = 1e100
             for i = 0 to pool.size() - 1
                 Level lv = pool.get(i)
-                if lv.id != activeId and not taken.includes(i) and lv.score > sS
-                    sS := lv.score
+                if lv.id != activeId and not taken.includes(i) and not lv.inLockout() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < sD
+                    sD := lv.dAtr
                     sI := i
             if sI >= 0
                 taken.push(sI)
                 Level sl = pool.get(sI)
-                float sp = f_potModel(math.max(0.0, sl.distance(close)), sl.side, potMu * sl.side)
-                if sp * 100.0 >= minPoT
-                    color sc = sl.side == 1 ? cAbove : cBelow
-                    dLn.push(line.new(f_x(sl.anchorBar), sl.price, xR, sl.price, color = color.new(sc, 50), style = line.style_dashed, width = 1))
-                    dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · " + str.tostring(sp * 100.0, "0") + "%",
-                      style = label.style_label_left, color = color.new(cPanel, 100), textcolor = color.new(sc, 25), size = size.tiny,
-                      text_font_family = font.family_monospace))
+                color sc = sl.side == 1 ? cAbove : cBelow
+                dLn.push(line.new(f_x(sl.anchorBar), sl.price, xR, sl.price, color = color.new(sc, 50), style = line.style_dashed, width = 1))
+                dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.dAtr, "0.0") + " ATR",
+                  style = label.style_label_left, color = color.new(cPanel, 100), textcolor = color.new(sc, 25), size = size.tiny,
+                  text_font_family = font.family_monospace))
 
     // ── active DOL zone ──────────────────────────────────────────────────────
-    if showDOL and not na(activeLv) and dolShown
+    if showDOL and not na(activeLv)
         color  c    = activeLv.side == 1 ? cAbove : cBelow
         int    aX   = f_x(activeLv.anchorBar)
-        string tip  = activeLv.tag() + " · score " + str.tostring(activeLv.score, "0.0") +
-          "\nProximity " + str.tostring(activeLv.prox * 100.0, "0") + " · Freshness " + str.tostring(activeLv.fresh * 100.0, "0") +
-          " · Confluence " + str.tostring(activeLv.conf * 100.0, "0") + " · Density " + str.tostring(activeLv.dens * 100.0, "0") +
-          " · Draw " + str.tostring(activeLv.draw * 100.0, "0") + " · Mult x" + str.tostring(activeLv.mult, "0.00")
+        string tip  = activeLv.tag() + "\nDistance " + str.tostring(activeLv.dAtr, "0.00") + " ATR [L2]" +
+          "\nInterim target, build step S2: the nearest level 0.25-6 ATR away. No score and no probability are computed."
         if showInv and not na(invL)
             dLn.push(line.new(bar_index, invL, xR, invL, color = color.new(cIBear, 40), style = line.style_dotted, width = 1))
             dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, 100),
@@ -2282,7 +1835,8 @@ if barstate.islast
         dLn.push(line.new(bar_index, close, xR, activeLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
         // MTF pools carry their real timeframe (4H BSL, D BEFVG) instead of STF / HTF
         string tNm = f_tgtName(activeLv.kind, activeLv.src)
-        string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, "0.0") + "%")
+        // line 2: the interim "Draw Score —" (S2 removed the PoT; S10 adds the Draw Score)
+        string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "Draw Score —")
         dLb.push(label.new(xR, activeLv.price, tTx,
           style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
 
@@ -2310,22 +1864,24 @@ if showTable and barstate.islast
         f_cellC(dash, 1, fRow, "> EXEC TF", cIBear, na)
         fRow += 1
     // no zone on the chart: say why instead of leaving an empty chart
-    if showDOL and not dolShown
+    if showDOL and na(activeLv)
         f_cellC(dash, 0, fRow, "Target", cGhost, na)
-        f_cellC(dash, 1, fRow, na(activeLv) ? "NONE" : "FILTERED", cGhost, na)
+        f_cellC(dash, 1, fRow, "NONE", cGhost, na)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DATA WINDOW
 // ═══════════════════════════════════════════════════════════════════════════════
 float dolPriceOut = na
-float dolScoreOut = na
+float dolDistOut  = na
 if not na(activeLv)
     dolPriceOut := activeLv.price
-    dolScoreOut := activeLv.score
-float hitOut = stN.get(4) > 0 ? 100.0 * stK.get(4) / stN.get(4) : na
+    dolDistOut  := activeLv.dAtr
+float hitOut = stN.get(0) > 0 ? 100.0 * stK.get(0) / stN.get(0) : na
 plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
-plot(dolScoreOut, "DOL Score", color = cAbove, display = display.data_window)
-plot(activePoT * 100.0, "DOL PoT %", color = cAbove, display = display.data_window, precision = 1)
-plot(drawD, "Draw Direction D", color = cAbove, display = display.data_window)
+// S2: the interim rank key is score = -d; the data window shows the measurement d itself (L2), not a score
+plot(dolDistOut, "DOL Dist ATR [L2]", color = cAbove, display = display.data_window, precision = 2)
 plot(hitOut, "Ledger Hit %", color = cAbove, display = display.data_window)
 plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
+// transient parity plots (BUILD_PLAN §1: listed in STEP_LOG.md, removed by S20)
+plot(parPx, "PARITY S2 DOL Price", color = cGhost, display = display.data_window)
+plot(parNear, "PARITY S2 Nearest In-Band", color = cGhost, display = display.data_window)
