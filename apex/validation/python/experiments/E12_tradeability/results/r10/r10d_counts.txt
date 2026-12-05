@@ -1,0 +1,18 @@
+P0 evaluable cells (primary): 25
+H3a holds 0/25; reversed with CI excluding 0: 14/25
+  P1: evaluable 23, holds 1 [('YM_1h_C1H', 0.97)]
+  P2: evaluable 2, holds 0 []
+BH: evaluable primary cells (all proxies) 50, rejections 0
+  sensitivity LOW|sp|all|g1: evaluable 25, holds 0, reversed 13
+  sensitivity STRESS|sp|all|g1: evaluable 25, holds 0, reversed 16
+  sensitivity BASE|sf|all|g1: evaluable 25, holds 0, reversed 14
+  sensitivity BASE|sp|complete|g1: evaluable 25, holds 0, reversed 14
+  sensitivity BASE|sp|all|g2: evaluable 12, holds 0, reversed 5
+H3b: CI includes 0 in 17/25; exclusions 8, all positive: True, max n_oos among exclusions 2198; cells ['NQ_15m_NQL', 'MNQ_15m_NQL', 'YM_1h_C1H', 'ES_15m_C1M', 'MES_15m_C1M', 'CL_5m_C1M', 'CL_15m_C1M', 'GC_15m_C1M']
+H3c: POOR band CI < 0 in 6/25; OK band worse in 5 of those
+H3d: rho(TQ,Rn) < 0 CI excl 0: 23/25; rho(-CRR,Rn) > 0: 23; rho(-CMR,Rn) > 0: 3
+unique price-series x TF cells 18: holds 0, reversed 10
+NQ 1m: d_net +0.115 [+0.090, +0.141], n_oos 32853, bot 8818, top 13137; POOR -0.063 vs OK -0.216; rho TQ -0.236, -CRR +0.218, -CMR +0.023
+rho(TQ, CRR) over the 18 diag cells: 0.558 .. 0.818
+A10: evaluable cells 10; POOR < OK in 10; CI < 0 in 9; NQ primary holds 1 of 3
+A10 TQ for the record: bottom tercile higher than top in 12 of 12 rows

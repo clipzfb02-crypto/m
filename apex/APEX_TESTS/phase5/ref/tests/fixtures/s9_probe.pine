@@ -1,0 +1,232 @@
+//@version=6
+// S9 probe (apex/APEX_TESTS/phase5/ref/tests). Independent of apex/APEX_ULTIMATE.pine: written from ARCH §3.3 E-6,
+// §4.2 E0/E8, §6.3, §6.4 and MATH F-01, F-02, F-16..F-20, F-22, F-43 only, to check ref_s9_vol.py's semantics in
+// PineTS: the slot tables as `var` rings written after the global reads (the table as of t-1), the eager commit of
+// one mean per (home-zone date, slot) occurrence on dataOK bars, ta.rma/ta.percentrank on the ratio, the latched
+// WARMUP rule, the Hys-B machine on engine bars, the tercile clock, the shock clock, volume trust and RVOL.
+// Home zone: Etc/UTC for crypto, else America/New_York (the S6 templates; run on NQ / ES / BTC). Plot titles = reference
+// column names (no [L] tags: this is a test fixture, not the product; the product's titles are in ref_s9_vol.md).
+indicator("s9 probe", overlay = false)
+
+string NY = syminfo.type == "crypto" ? "Etc/UTC" : "America/New_York"   // the home zone (S6 TEMPLATES)
+int RING = 20
+int NSLOT = 48
+float LO_IN = 15.0
+float LO_OUT = 35.0
+float HI_IN = 85.0
+float HI_OUT = 65.0
+int DWELL = 10
+
+int tfSec = timeframe.in_seconds()
+bool hasSlots = tfSec <= 3600
+int slotLen = tfSec == 3600 ? 60 : 30
+int H = tfSec >= 900 and tfSec <= 1800 ? 20 : 60
+
+// ---- M02 inputs (F-01, F-02) and the engine mask (ARCH §4.2 E0)
+float tr = ta.tr(true)
+float A = ta.atr(14)
+bool dataOK = not na(open) and not na(high) and not na(low) and not na(close) and not na(time) and A > 0
+
+// ---- slot index and occurrence key (F-17; S6 slot index)
+int etMin = hour(time, NY) * 60 + minute(time, NY)
+int slotIdx = hasSlots ? math.floor(etMin / slotLen) : na
+int dateKey = year(time, NY) * 10000 + month(time, NY) * 100 + dayofmonth(time, NY)
+int occKey = hasSlots ? dateKey * 100 + slotIdx : na
+
+// ---- the slot tables: flat rings of RING per slot, written in E8 (below), read here as of t-1 (ARCH E-6)
+var array<float> trRing = array.new<float>(NSLOT * RING, na)
+var array<float> vRing = array.new<float>(NSLOT * RING, na)
+var array<int> trHead = array.new<int>(NSLOT, 0)
+var array<int> trCnt = array.new<int>(NSLOT, 0)
+var array<int> vHead = array.new<int>(NSLOT, 0)
+var array<int> vCnt = array.new<int>(NSLOT, 0)
+
+f_ringStats(array<float> ring, int j, int n) =>
+    // mean and median of the n stored values of slot j (order does not matter for either). PineTS rounds stored
+    // floats and array.avg to 10 decimals (Context.precision): on a slot mean near 0.01 (BTC 2012) dsRatio and dsX
+    // then differ from the reference by up to ~1e-8 relative (named divergence; a hand-summed mean gives the same).
+    array<float> tmp = array.new<float>()
+    for k = 0 to n - 1
+        array.push(tmp, array.get(ring, j * RING + k))
+    [array.avg(tmp), array.median(tmp)]
+
+float slotN = na
+float slotM = na
+float volSlotN = na
+float volSlotMed = na
+if hasSlots
+    int n = array.get(trCnt, slotIdx)
+    slotN := n
+    if n > 0
+        [mTr, mdTr] = f_ringStats(trRing, slotIdx, n)
+        slotM := mTr
+    int nv = array.get(vCnt, slotIdx)
+    volSlotN := nv
+    if nv > 0
+        [mV, mdV] = f_ringStats(vRing, slotIdx, nv)
+        volSlotMed := mdV
+
+// ---- M09 (F-17, F-16)
+float dsRatio = na
+if hasSlots
+    dsRatio := slotN >= 5 and slotM > 0 ? tr / slotM : 1.0
+float dsX = ta.rma(dsRatio, 14)
+float pdRaw = ta.percentrank(dsX, 500)
+float prRaw = ta.percentrank(A, 500)
+// The docs' na rule (MATH F-16 "valid from bar 513"): na while the current value or any of the 500 previous ones is
+// na. TradingView's ta.percentrank does this itself; PineTS 0.13.1 returns numbers from bar 500 and counts an na as
+// "not <=", so the probe gates each percentile on a run of >= 501 non-na values (a no-op on TradingView).
+var int runDs = 0
+var int runA = 0
+runDs := na(dsX) ? 0 : runDs + 1
+runA := na(A) ? 0 : runA + 1
+float pctDs = hasSlots and runDs > 500 ? pdRaw : na
+float pctRaw = runA > 500 ? prRaw : na
+float pi = hasSlots ? pctDs : pctRaw
+
+// ---- WARMUP (ARCH §6.3): every one of the last 500 bars read a slot with >= 5 sessions; latched
+float volSlotMin = hasSlots ? ta.lowest(math.min(slotN, 5), 500) : na
+bool volWarmNow = hasSlots ? not na(pi) and volSlotMin >= 5 : not na(pi)
+var bool volWarm = false
+if volWarmNow
+    volWarm := true
+
+// ---- Hys-B (F-18) on engine bars; the masked input and the raw input (= e4lib.classify)
+f_step(int s, int d, float p) =>
+    int s2 = s
+    int d2 = d
+    if s == -1
+        s2 := p <= LO_IN ? 0 : p >= HI_IN ? 2 : 1
+        d2 := 0
+    else if d < DWELL
+        d2 := d + 1
+    else
+        int nw = s
+        if s == 1
+            nw := p <= LO_IN ? 0 : p >= HI_IN ? 2 : 1
+        else if s == 0
+            nw := p >= HI_IN ? 2 : p > LO_OUT ? 1 : 0
+        else
+            nw := p <= LO_IN ? 0 : p < HI_OUT ? 1 : 2
+        d2 := nw != s ? 0 : d + 1
+        s2 := nw
+    [s2, d2]
+
+float piIn = volWarm ? pi : na
+var int hs = -1
+var int hd = 0
+var int hr = -1
+var int hrd = 0
+if dataOK and not na(piIn)
+    [s1, d1] = f_step(hs, hd, piIn)
+    hs := s1
+    hd := d1
+if dataOK and not na(pi)
+    [s2, d2] = f_step(hr, hrd, pi)
+    hr := s2
+    hrd := d2
+int vState = volWarm ? hs : -1
+bool regimeChg = vState != vState[1] and vState >= 0 and vState[1] >= 0
+
+// ---- tercile (F-19) and its age (F-43)
+float ac = close > 0 and A > 0 ? A / close : na
+float psR = ta.percentrank(ac, 500)
+var int runAc = 0
+runAc := na(ac) ? 0 : runAc + 1
+float psi = runAc > 500 ? psR : na
+float terc = na(psi) ? na : psi < 33.33 ? 0 : psi < 66.67 ? 1 : 2
+var float gAge = na
+if na(terc)
+    gAge := na
+else
+    gAge := terc == terc[1] ? gAge + 1 : 0
+float qReg = gAge >= math.ceil(H / 6.0) ? 1.0 : 0.8
+
+// ---- shock clock (F-20)
+float a1 = A[1]
+bool hit = tr >= 3 * a1
+var int lastShock = na
+if dataOK and hit
+    lastShock := bar_index
+float shockAge = na(lastShock) ? na : bar_index - lastShock
+float shock = na(a1) ? na : hit ? 1 : 0
+float shockWin = na(a1) ? na : na(shockAge) ? 0 : shockAge < math.ceil(H / 4.0) ? 1 : 0
+
+// ---- volume trust (F-22, E10 G1 sketch)
+float wFeed = syminfo.type == "futures" ? 1.0 : syminfo.volumetype == "tick" or syminfo.type == "forex" or syminfo.type == "cfd" ? 0.4 : syminfo.type == "index" ? 0.0 : 0.6
+float vz = nz(volume)
+bool noVol = math.sum(vz, 50) == 0
+var int same = 0
+same := volume == volume[1] ? same + 1 : 0
+bool constV = ta.stdev(vz, 100) == 0 or same >= 19
+float zeroShr = math.sum(vz == 0 ? 1 : 0, 100) / 100
+float wV = noVol or constV ? 0.0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1.0)
+float rvol = volSlotN >= 10 and volSlotMed > 0 ? volume / volSlotMed : na
+float thinFlag = na(rvol) ? na : rvol <= 0.3 ? 1 : 0
+
+// ---- E8: the table writes, after every read above (ARCH E-6); one mean per occurrence, eager commit
+var int runKey = na
+var int runSlot = -1
+var float runTr = 0.0
+var int runTrN = 0
+var float runV = 0.0
+var int runVN = 0
+if dataOK and hasSlots
+    // `occKey != runKey` is false while runKey is na (a comparison with na is false), hence the explicit na test
+    if na(runKey) or occKey != runKey
+        if not na(runKey)
+            if runTrN > 0
+                int p = array.get(trHead, runSlot)
+                array.set(trRing, runSlot * RING + p, runTr / runTrN)
+                array.set(trHead, runSlot, (p + 1) % RING)
+                array.set(trCnt, runSlot, math.min(array.get(trCnt, runSlot) + 1, RING))
+            if runVN > 0
+                int q = array.get(vHead, runSlot)
+                array.set(vRing, runSlot * RING + q, runV / runVN)
+                array.set(vHead, runSlot, (q + 1) % RING)
+                array.set(vCnt, runSlot, math.min(array.get(vCnt, runSlot) + 1, RING))
+        runKey := occKey
+        runSlot := slotIdx
+        runTr := 0.0
+        runTrN := 0
+        runV := 0.0
+        runVN := 0
+    if not na(tr)
+        runTr += tr
+        runTrN += 1
+    if not na(volume)
+        runV += volume
+        runVN += 1
+
+plot(tr, "tr")
+plot(A, "atr14")
+plot(dataOK ? 1 : 0, "dataOK")
+plot(slotIdx, "slotIdx")
+plot(slotN, "slotN")
+plot(slotM, "slotM")
+plot(dsRatio, "dsRatio")
+plot(dsX, "dsX")
+plot(pctDs, "pctDs")
+plot(pctRaw, "pctRaw")
+plot(pi, "pi")
+plot(volSlotMin, "volSlotMin")
+plot(volWarmNow ? 1 : 0, "volWarmNow")
+plot(volWarm ? 1 : 0, "volWarm")
+plot(hs, "hysState")
+plot(hs == -1 ? na : hd, "hysDwell")
+plot(hr, "hysRaw")
+plot(vState, "vState")
+plot(regimeChg ? 1 : 0, "regimeChg")
+plot(psi, "psi")
+plot(terc, "terc")
+plot(gAge, "gAge")
+plot(qReg, "qReg")
+plot(shock, "shock")
+plot(shockAge, "shockAge")
+plot(shockWin, "shockWin")
+plot(wFeed, "wFeed")
+plot(wV, "wV")
+plot(volSlotN, "volSlotN")
+plot(volSlotMed, "volSlotMed")
+plot(rvol, "rvol")
+plot(thinFlag, "thinFlag")

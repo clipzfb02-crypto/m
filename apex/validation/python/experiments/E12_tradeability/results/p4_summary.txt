@@ -1,0 +1,148 @@
+== A8 gaps (session breaks; 1h series, 5m sensitivity) ==
+src series tf           cat   n                 period  abs_tk_med  abs_tk_p90  abs_atr1h_med  abs_atr1h_p90  abs_datr_med  f_ge1tick  f_ge025  f_ge05  f_ge1
+C1H     CL 1h         daily 149 2025-06-09..2026-04-15       3.000      19.000          0.082          0.209         0.014      0.792    0.060   0.027  0.013
+C1H     CL 1h holiday/other   9 2025-06-19..2026-02-16       5.000      59.400          0.180          0.918         0.039      0.667    0.333   0.222  0.111
+C1H     CL 1h   roll(guard)  10 2025-06-13..2026-04-10     371.000     681.300          2.859         13.448         0.768      1.000    1.000   0.900  0.700
+C1H     CL 1h       weekend  31 2025-06-06..2026-03-27      12.000     142.000          0.417          1.271         0.079      1.000    0.677   0.419  0.258
+C1H     ES 1h         daily 207 2025-03-31..2026-04-15       5.000      24.400          0.078          0.300         0.014      0.928    0.135   0.043  0.005
+C1H     ES 1h holiday/other  11 2025-04-17..2026-02-16      11.000      79.000          0.281          1.550         0.039      1.000    0.545   0.364  0.273
+C1H     ES 1h   roll(guard)   3 2025-06-06..2026-03-13     138.000     208.400          1.370          2.756         0.317      1.000    1.000   0.667  0.667
+C1H     ES 1h       weekend  50 2025-03-28..2026-04-10      50.500     250.400          0.642          3.055         0.135      1.000    0.820   0.580  0.340
+C1H     NQ 1h         daily 206 2025-03-31..2026-04-15      21.000     111.500          0.075          0.320         0.014      0.947    0.131   0.044  0.019
+C1H     NQ 1h holiday/other  11 2025-04-17..2026-02-16      14.000     486.000          0.105          1.069         0.010      1.000    0.455   0.364  0.182
+C1H     NQ 1h   roll(guard)   3 2025-06-06..2026-03-13     944.000    1023.200          2.711          3.135         0.565      1.000    1.000   1.000  1.000
+C1H     NQ 1h       weekend  50 2025-03-28..2026-04-10     170.000    1099.000          0.489          2.851         0.090      0.980    0.740   0.480  0.340
+C1H    RTY 1h         daily 207 2025-03-31..2026-04-15       7.000      27.000          0.081          0.246         0.015      0.874    0.101   0.034  0.010
+C1H    RTY 1h holiday/other  11 2025-04-17..2026-02-16      17.000      87.000          0.303          1.345         0.041      0.909    0.636   0.364  0.182
+C1H    RTY 1h   roll(guard)   3 2025-06-06..2026-03-13     168.000     192.800          2.174          2.261         0.387      1.000    1.000   1.000  0.667
+C1H    RTY 1h       weekend  50 2025-03-28..2026-04-10      41.500     311.900          0.423          2.989         0.082      0.960    0.660   0.460  0.320
+C1H     YM 1h         daily 207 2025-03-31..2026-04-15      11.000      37.800          0.086          0.292         0.017      0.961    0.135   0.043  0.019
+C1H     YM 1h holiday/other  11 2025-04-17..2026-02-16      23.000     186.000          0.305          0.902         0.047      0.727    0.727   0.182  0.091
+C1H     YM 1h   roll(guard)   3 2025-06-06..2026-03-13     296.000     324.800          2.726          2.972         0.473      1.000    1.000   1.000  1.000
+C1H     YM 1h       weekend  50 2025-03-28..2026-04-10      57.500     371.600          0.448          2.737         0.078      0.980    0.660   0.460  0.300
+C1M     CL 5m         daily  45 2026-01-21..2026-04-15       6.000      28.600          0.065          0.192         0.018      0.844    0.022   0.000  0.000
+C1M     CL 5m holiday/other   1 2026-02-16..2026-02-16       0.000       0.000          0.000          0.000         0.000      0.000    0.000   0.000  0.000
+C1M     CL 5m   roll(guard)  12 2026-01-30..2026-04-10     153.000     613.900          1.094          4.566         0.213      1.000    1.000   0.917  0.583
+C1M     CL 5m       weekend   2 2026-01-23..2026-02-13      20.500      32.100          0.574          0.880         0.165      1.000    0.500   0.500  0.000
+C1M     ES 5m         daily  48 2026-01-21..2026-04-15       7.000      23.800          0.080          0.281         0.012      0.958    0.125   0.042  0.000
+C1M     ES 5m holiday/other   1 2026-02-16..2026-02-16       7.000       7.000          0.116          0.116         0.018      1.000    0.000   0.000  0.000
+C1M     ES 5m   roll(guard)   1 2026-03-13..2026-03-13     138.000     138.000          1.370          1.370         0.313      1.000    1.000   1.000  1.000
+C1M     ES 5m       weekend  11 2026-01-23..2026-04-10      91.000     314.000          0.897          3.037         0.142      1.000    1.000   0.818  0.455
+C1M     GC 1h         daily  37 2026-01-27..2026-04-14      20.000      72.000          0.054          0.185         0.011      1.000    0.027   0.000  0.000
+C1M     GC 1h holiday/other  21 2026-02-16..2026-04-15      75.000     173.000          0.315          0.664         0.049      1.000    0.619   0.381  0.000
+C1M     GC 1h   roll(guard)   7 2026-01-30..2026-04-13    1187.000    1678.400          3.467          7.343         0.639      1.000    1.000   1.000  1.000
+C1M     GC 1h       weekend   7 2026-02-06..2026-03-27      69.000     142.800          0.203          0.471         0.036      1.000    0.429   0.143  0.000
+NQL     NQ 1h         daily 582 2023-01-03..2025-12-11      15.000      86.000          0.067          0.275         0.013      0.950    0.115   0.040  0.012
+NQL     NQ 1h holiday/other  32 2023-01-16..2025-11-27      11.000     133.400          0.060          0.622         0.009      0.875    0.250   0.125  0.031
+NQL     NQ 1h       weekend 149 2023-01-06..2025-12-05      52.000     361.600          0.220          1.329         0.040      0.987    0.450   0.262  0.128
+NQL     NQ 5m         daily 585 2022-12-27..2025-12-11      15.000      86.000          0.068          0.274         0.013      0.950    0.115   0.039  0.012
+NQL     NQ 5m holiday/other  33 2022-12-30..2025-11-27      12.000     149.400          0.067          0.660         0.009      0.879    0.273   0.152  0.061
+NQL     NQ 5m       weekend 149 2023-01-06..2025-12-05      52.000     361.600          0.220          1.329         0.040      0.987    0.450   0.262  0.128
+
+== gap-through of the primary swing stop (p=3, buf max(2tk,0.1ATR)) at the pre-gap bar vs ordinary bars ==
+src series tf           cat  n_pos  k_through  p_through    p_lo   p_hi  exc_R_med  exc_R_mean
+NQL     NQ 1h  ordinary bar  31160          0     0.0000  0.0000 0.0001        NaN         NaN
+C1H     NQ 1h  ordinary bar  11010          0     0.0000 -0.0000 0.0003        NaN         NaN
+C1H     ES 1h  ordinary bar  11074          0     0.0000  0.0000 0.0003        NaN         NaN
+C1H     YM 1h  ordinary bar  11180         21     0.0019  0.0012 0.0029     0.5283      1.3750
+C1H    RTY 1h  ordinary bar  11181         12     0.0011  0.0006 0.0019     0.3981      0.9236
+C1H     CL 1h  ordinary bar   7972          3     0.0004  0.0001 0.0011     0.2203      1.4752
+C1M     GC 1h  ordinary bar   1955          2     0.0010  0.0003 0.0037     1.6160      1.6160
+NQL     NQ 5m  ordinary bar 391856         59     0.0002  0.0001 0.0002     0.1319      0.2433
+C1M     ES 5m  ordinary bar  31166          0     0.0000  0.0000 0.0001        NaN         NaN
+C1M     CL 5m  ordinary bar  31088          9     0.0003  0.0002 0.0006     0.2500      0.2352
+C1H     CL 1h         daily    281          0     0.0000 -0.0000 0.0135        NaN         NaN
+C1H     CL 1h holiday/other     17          0     0.0000  0.0000 0.1843        NaN         NaN
+C1H     CL 1h   roll(guard)     19          6     0.3158  0.1536 0.5399     7.4895      5.9969
+C1H     CL 1h       weekend     60          1     0.0167  0.0029 0.0886     1.3036      1.3036
+C1H     ES 1h         daily    381          6     0.0157  0.0072 0.0339     0.8516      1.0866
+C1H     ES 1h holiday/other     19          1     0.0526  0.0094 0.2464     0.5876      0.5876
+C1H     ES 1h   roll(guard)      6          0     0.0000  0.0000 0.3903        NaN         NaN
+C1H     ES 1h       weekend     92         13     0.1413  0.0845 0.2269     1.5796      2.1755
+C1H     NQ 1h         daily    380          4     0.0105  0.0041 0.0267     0.6272      0.9502
+C1H     NQ 1h holiday/other     19          1     0.0526  0.0094 0.2464     3.2799      3.2799
+C1H     NQ 1h   roll(guard)      6          1     0.1667  0.0301 0.5635     0.7774      0.7774
+C1H     NQ 1h       weekend     91         15     0.1648  0.1025 0.2543     1.2349      1.4539
+C1H    RTY 1h         daily    377          2     0.0053  0.0015 0.0191     2.1250      2.1250
+C1H    RTY 1h holiday/other     20          0     0.0000 -0.0000 0.1611        NaN         NaN
+C1H    RTY 1h   roll(guard)      6          1     0.1667  0.0301 0.5635     6.5136      6.5136
+C1H    RTY 1h       weekend     99         15     0.1515  0.0940 0.2350     1.2618      1.4446
+C1H     YM 1h         daily    387          5     0.0129  0.0055 0.0299     0.5473      0.7780
+C1H     YM 1h holiday/other     19          1     0.0526  0.0094 0.2464     1.0953      1.0953
+C1H     YM 1h   roll(guard)      6          1     0.1667  0.0301 0.5635     0.8992      0.8992
+C1H     YM 1h       weekend     94         12     0.1277  0.0746 0.2100     0.9190      1.3708
+C1M     CL 5m         daily     89          5     0.0562  0.0242 0.1249     0.4000      0.3808
+C1M     CL 5m holiday/other      2          0     0.0000  0.0000 0.6576        NaN         NaN
+C1M     CL 5m   roll(guard)     24         11     0.4583  0.2789 0.6493     9.8241     14.6580
+C1M     CL 5m       weekend      4          1     0.2500  0.0456 0.6994     4.0000      4.0000
+C1M     ES 5m         daily     94          3     0.0319  0.0109 0.0897     1.1137      0.9141
+C1M     ES 5m holiday/other      2          0     0.0000  0.0000 0.6576        NaN         NaN
+C1M     ES 5m   roll(guard)      1          1     1.0000  0.2065 1.0000     1.8097      1.8097
+C1M     ES 5m       weekend     22          9     0.4091  0.2326 0.6127     4.1136      4.9423
+C1M     GC 1h         daily     68          0     0.0000  0.0000 0.0535        NaN         NaN
+C1M     GC 1h holiday/other     37          0     0.0000  0.0000 0.0941        NaN         NaN
+C1M     GC 1h   roll(guard)     11          3     0.2727  0.0975 0.5657     0.3934      0.3409
+C1M     GC 1h       weekend     12          3     0.2500  0.0889 0.5323     0.5011      0.9262
+NQL     NQ 1h         daily   1047          8     0.0076  0.0039 0.0150     0.5681      0.8097
+NQL     NQ 1h holiday/other     61          0     0.0000  0.0000 0.0592        NaN         NaN
+NQL     NQ 1h       weekend    271         10     0.0369  0.0202 0.0666     1.2863      1.9760
+NQL     NQ 5m         daily   1148         58     0.0505  0.0393 0.0648     0.6850      1.6286
+NQL     NQ 5m holiday/other     64          8     0.1250  0.0647 0.2277     1.4313      1.9671
+NQL     NQ 5m       weekend    291         53     0.1821  0.1420 0.2305     2.3101      4.6608
+
+== RTH gaps: O(09:30) - C(last 1m bar before 16:00 of the previous weekday) ==
+src series   n                 period  abs_tk_med  abs_atr1h_med  abs_atr1h_p90  f_ge025  f_ge05  f_ge1  f_ge2  p_thr_0.5ATR_randomdir  exc_R_0.5ATR_med  p_thr_1.0ATR_randomdir  exc_R_1.0ATR_med  p_thr_2.0ATR_randomdir  exc_R_2.0ATR_med
+C1M     ES  58 2026-01-21..2026-04-15      98.500          1.409          3.359    0.948   0.879  0.690  0.328                   0.440             2.064                   0.345             0.894                   0.164             0.385
+C1M     NQ  58 2026-01-21..2026-04-15     491.500          1.320          3.450    0.931   0.879  0.638  0.362                   0.440             2.074                   0.319             1.097                   0.181             0.387
+C1M    RTY  58 2026-01-21..2026-04-15     180.500          1.655          3.257    0.914   0.845  0.741  0.362                   0.422             2.751                   0.371             0.998                   0.181             0.492
+C1M     YM  58 2026-01-21..2026-04-15     213.000          1.681          3.850    0.897   0.845  0.741  0.414                   0.422             2.989                   0.371             1.347                   0.207             0.404
+NQL     NQ 732 2022-12-28..2025-12-11     269.500          1.495          3.984    0.908   0.805  0.650  0.387                   0.402             2.840                   0.325             1.270                   0.193             0.606
+
+== A8 scheduled events: mean 1m TR in [release, +5 min) ==
+src series                          event  n_ev_days  tr5_ev_tk  n_ct_days  tr5_ct_tk  ratio_vs_otherdays  r_lo  r_hi  ratio_vs_sameday_pre_med  ratio_vs_sameday_pre_mean  stop_n_ev  stop_p_ev  stop_p_ev_lo  stop_p_ev_hi  exc_R_med_ev  exc_tk_med_ev  exc_tk_p90_ev  stop_n_ct  stop_p_ct  stop_p_ct_lo  stop_p_ct_hi  exc_R_med_ct  exc_tk_med_ct
+NQL     NQ                     FOMC 14:00         24    158.733    712.000     43.339               3.663 3.159 4.271                     5.343                      5.834         48      0.688         0.547         0.801         1.258         94.259        171.310   1309.000      0.277         0.254         0.302         0.177         13.048
+NQL     NQ 08:30 first Friday (NFP proxy)         36    145.844    729.000     54.149               2.693 2.118 3.261                     6.444                      5.827         69      0.681         0.564         0.779         1.559        133.138        374.367   1338.000      0.445         0.419         0.472         0.361         15.946
+NQL     NQ        08:30 Thursday (claims)        155     76.329    459.000     44.861               1.701 1.474 1.958                     2.806                      3.247        284      0.574         0.516         0.630         0.516         32.378        151.653    849.000      0.405         0.373         0.439         0.308         10.644
+NQL     NQ             08:30 all weekdays        765     58.464        NaN        NaN                 NaN   NaN   NaN                     1.446                      2.469       1407      0.457         0.431         0.483         0.399         16.919        184.420        NaN        NaN           NaN           NaN           NaN            NaN
+C1M     ES 08:30 first Friday (NFP proxy)          3     42.667     58.000     15.666               2.724 1.019 4.480                     5.308                      4.241          6      0.667         0.300         0.903         0.878         40.813         87.894    110.000      0.345         0.263         0.438         0.195          4.500
+C1M     ES        08:30 Thursday (claims)         12     15.300     37.000     13.973               1.095 0.786 1.484                     1.669                      1.724         22      0.409         0.233         0.613         0.229          3.745         13.200     72.000      0.333         0.235         0.448         0.141          3.158
+C1M     ES             08:30 all weekdays         61     16.993        NaN        NaN                 NaN   NaN   NaN                     1.399                      1.758        116      0.362         0.280         0.453         0.229          7.000         53.402        NaN        NaN           NaN           NaN           NaN            NaN
+C1M     NQ 08:30 first Friday (NFP proxy)          3    186.000     58.000     71.321               2.608 1.266 4.393                     4.578                      4.241          6      0.667         0.300         0.903         0.994        170.027        266.038    110.000      0.436         0.347         0.530         0.202         20.098
+C1M     NQ        08:30 Thursday (claims)         12     70.217     37.000     61.324               1.145 0.833 1.560                     1.597                      1.733         23      0.478         0.292         0.670         0.129         16.345         45.200     71.000      0.437         0.327         0.552         0.232         20.124
+C1M     NQ             08:30 all weekdays         61     76.961        NaN        NaN                 NaN   NaN   NaN                     1.332                      1.753        116      0.448         0.361         0.539         0.236         21.629        150.261        NaN        NaN           NaN           NaN           NaN            NaN
+C1M     YM 08:30 first Friday (NFP proxy)          3     64.800     58.000     22.941               2.825 0.795 4.546                     5.428                      4.787          6      0.667         0.300         0.903         1.253         72.875        166.625    110.000      0.336         0.255         0.429         0.180          7.000
+C1M     YM        08:30 Thursday (claims)         12     21.233     37.000     21.432               0.991 0.728 1.322                     1.511                      1.592         22      0.318         0.164         0.527         0.114          6.884          8.800     72.000      0.333         0.235         0.448         0.170          6.734
+C1M     YM             08:30 all weekdays         61     25.000        NaN        NaN                 NaN   NaN   NaN                     1.299                      1.771        116      0.353         0.272         0.444         0.227          7.885         93.660        NaN        NaN           NaN           NaN           NaN            NaN
+C1M    RTY 08:30 first Friday (NFP proxy)          3     66.667     58.000     22.293               2.990 0.656 4.875                     6.799                      5.788          5      0.600         0.231         0.882         1.471        130.376        170.075    108.000      0.287         0.210         0.379         0.357          6.758
+C1M    RTY        08:30 Thursday (claims)         12     19.183     37.000     19.665               0.976 0.710 1.320                     1.484                      1.639         23      0.348         0.188         0.551         0.359          3.500         16.200     70.000      0.271         0.181         0.385         0.357          7.047
+C1M    RTY             08:30 all weekdays         61     24.475        NaN        NaN                 NaN   NaN   NaN                     1.240                      1.939        113      0.301         0.224         0.391         0.389          6.902        105.994        NaN        NaN           NaN           NaN           NaN            NaN
+C1M     GC 08:30 first Friday (NFP proxy)          2    128.700     50.000     67.456                 NaN   NaN   NaN                     2.419                      2.419          3      0.333         0.061         0.792         1.938        269.775        269.775     91.000      0.374         0.281         0.476         0.336         25.342
+C1M     GC        08:30 Thursday (claims)         11     60.927     31.000     68.310               0.892 0.589 1.326                     1.193                      1.246         19      0.474         0.273         0.683         0.665         32.321         77.975     57.000      0.368         0.255         0.498         0.167         22.628
+C1M     GC             08:30 all weekdays         52     69.812        NaN        NaN                 NaN   NaN   NaN                     1.115                      1.446         94      0.372         0.281         0.473         0.364         28.057        134.815        NaN        NaN           NaN           NaN           NaN            NaN
+C1M     CL 08:30 first Friday (NFP proxy)          2     17.100     58.000     14.159                 NaN   NaN   NaN                     1.101                      1.101          4      0.750         0.301         0.954         0.562          9.000         21.268    106.000      0.321         0.240         0.415         0.145          3.000
+C1M     CL        08:30 Thursday (claims)         12     15.300     37.000     14.611               1.047 0.613 1.637                     1.091                      1.169         21      0.333         0.172         0.546         0.073          1.301          7.236     68.000      0.294         0.199         0.411         0.180          3.503
+C1M     CL             08:30 all weekdays         60     14.257        NaN        NaN                 NaN   NaN   NaN                     0.979                      1.054        110      0.336         0.255         0.429         0.154          3.000         25.757        NaN        NaN           NaN           NaN           NaN            NaN
+
+== decay (descriptive): first offset >= 0 from which median ratio < 1.5 for 10 consecutive minutes ==
+C1M CL 08:30 Thursday (claims): peak median ratio (first 5 min) 1.17; below 1.5 from +0 min
+C1M CL 08:30 all weekdays: peak median ratio (first 5 min) 1.08; below 1.5 from +0 min
+C1M CL 08:30 first Friday (NFP proxy): peak median ratio (first 5 min) 1.66; below 1.5 from +39 min
+C1M ES 08:30 Thursday (claims): peak median ratio (first 5 min) 2.28; below 1.5 from +1 min
+C1M ES 08:30 all weekdays: peak median ratio (first 5 min) 1.68; below 1.5 from +1 min
+C1M ES 08:30 first Friday (NFP proxy): peak median ratio (first 5 min) 13.57; below 1.5 from +33 min
+C1M GC 08:30 Thursday (claims): peak median ratio (first 5 min) 1.58; below 1.5 from +1 min
+C1M GC 08:30 all weekdays: peak median ratio (first 5 min) 1.40; below 1.5 from +0 min
+C1M GC 08:30 first Friday (NFP proxy): peak median ratio (first 5 min) 5.04; below 1.5 from +30 min
+C1M NQ 08:30 Thursday (claims): peak median ratio (first 5 min) 2.22; below 1.5 from +1 min
+C1M NQ 08:30 all weekdays: peak median ratio (first 5 min) 1.70; below 1.5 from +1 min
+C1M NQ 08:30 first Friday (NFP proxy): peak median ratio (first 5 min) 11.25; below 1.5 from +43 min
+C1M RTY 08:30 Thursday (claims): peak median ratio (first 5 min) 2.11; below 1.5 from +2 min
+C1M RTY 08:30 all weekdays: peak median ratio (first 5 min) 1.46; below 1.5 from +0 min
+C1M RTY 08:30 first Friday (NFP proxy): peak median ratio (first 5 min) 15.66; below 1.5 from +48 min
+C1M YM 08:30 Thursday (claims): peak median ratio (first 5 min) 2.30; below 1.5 from +2 min
+C1M YM 08:30 all weekdays: peak median ratio (first 5 min) 1.67; below 1.5 from +1 min
+C1M YM 08:30 first Friday (NFP proxy): peak median ratio (first 5 min) 12.27; below 1.5 from +32 min
+NQL NQ 08:30 Thursday (claims): peak median ratio (first 5 min) 4.94; below 1.5 from +11 min
+NQL NQ 08:30 all weekdays: peak median ratio (first 5 min) 1.91; below 1.5 from +2 min
+NQL NQ 08:30 first Friday (NFP proxy): peak median ratio (first 5 min) 14.83; below 1.5 from +39 min
+NQL NQ FOMC 14:00: peak median ratio (first 5 min) 10.04; below 1.5 from +None min

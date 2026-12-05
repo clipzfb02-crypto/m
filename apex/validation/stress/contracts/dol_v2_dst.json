@@ -1,0 +1,6 @@
+{
+  "name": "DOL Engine v2 baseline, DST probe (harness-validity check D1-D2; not a C1-C9 contract)",
+  "notes": "Used only by dst_check.py on S30-S32 with --no-repaint. Exposes kz (killzone code) and timeframe.change('D'/'W') flags.",
+  "probe": "probes/dol_v2_dst_probe.pine",
+  "inputs": {}
+}

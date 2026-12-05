@@ -1,0 +1,279 @@
+# APEX ULTIMATE / DOL Engine · development handoff (the project "database")
+
+Read this first if you are a new session picking up the work. Everything needed to continue is in `dev-notes/` and `apex/`.
+
+## ⚠️⚠️ GOVERNING SPEC (since 2026-11-28): APEX ∞ (APEX INFINITY)
+- `dev-notes/brief/APEX_INFINITY_SPEC.md` (verbatim) supersedes and extends the APEX ULTIMATE spec below.
+- The reconciliation and control document is `apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md`. It holds the deltas, the deliverable-name mapping, and steps 1-18 with their status.
+- The user insists: actually research, test on data, derive and verify the maths, prove what was tested; never summarise the prompt; do not rush into coding.
+- Knowledge base: `apex/APEX_KNOWLEDGE_BASE/` (40 folders). When the atlas writers finish, move the `apex/MARKET_KNOWLEDGE_BASE/*.md` docs into their folders and update the paths.
+- Deliverable names (APEX ∞): APEX_ULTIMATE.pine, APEX_ARCHITECTURE.md, APEX_MATHEMATICS.md, APEX_FEATURE_REGISTRY.md, APEX_DOL_SPECIFICATION.md, APEX_FORECASTING_SPECIFICATION.md, APEX_STATISTICAL_VALIDATION.md, APEX_REPAINT_AUDIT.md, APEX_PERFORMANCE_REPORT.md, APEX_DATA_LIMITATIONS.md, APEX_USER_GUIDE.md, APEX_CHANGELOG.md, APEX_KNOWLEDGE_BASE/, APEX_TESTS/.
+  - Also the 10 agent deliverables `01_FINANCIAL_MARKET_FOUNDATIONS.md` … `10_INDEPENDENT_AUDIT.md`, and `DOL_V2_MIGRATION.md`.
+- Launched 2026-11-28 ~06:40 UTC:
+  - KB expansion `w36xe86wr` (run `wf_9cb39709-38b`): K1 econometrics/time series, K2 information theory, K3 ML theory, K4 asset classes, K5 macro/news, K6 exchange mechanics/price discovery/participants, K7 risk maths, K8 signal/backtest/data engineering.
+  - Empirical-F `w4mfftp6x` (run `wf_eb0e7df7-4f5`): E15 ML vs heuristics + ablation, E16 setup taxonomy, E17 horizons × targets.
+- After research: Phase 3b runs the 10 agent deliverables + feature registry + data limitations + maths reference. Then Phase 4 (architecture with the 26 modules), Phase 5, Phase 6 (the 60 red-team tests), Phase 7.
+
+## (earlier) GOVERNING SPEC (since 2026-11-27)
+- The user gave the **APEX ULTIMATE master specification**: `dev-notes/brief/APEX_ULTIMATE_SPEC.md`, saved verbatim. It is now the governing requirements and supersedes the "DOL Engine Round 2" plan below.
+- Deliverables, all under `apex/`:
+  - `APEX_ULTIMATE.pine`, `ARCHITECTURE.md`, `MATHEMATICAL_SPECIFICATION.md`, `MARKET_KNOWLEDGE_BASE/` (18 docs plus the methodology matrix), `FEATURE_DATA_MATRIX.md`;
+  - `VALIDATION_REPORT.md`, `REPAINT_AUDIT.md`, `BACKTEST_REPORT.md`, `USER_GUIDE.md`, `CHANGELOG.md`.
+- Phases, in order:
+  1. inspect;
+  2-3. research and knowledge atlas;
+  4. architecture;
+  5. development (single writer at a time on the .pine);
+  6. validation (real data, walk-forward, bootstrap, costs, PBO/DSR; PineTS prefix repaint test; red team);
+  7. delivery: paste the final script in ONE code block and send the file.
+- Honesty rules: no fabricated probabilities, order flow, institutional claims or backtests. Call it a "Draw Score" until calibrated. Mark untestable items NOT RUN.
+- Team: 10 specialist roles. R1 structure, R2 liquidity/DOL, R3 ICT/SMC/Wyckoff/AMT, R4 microstructure/execution, R5 quant/stats (+ data lab), R6 volatility/momentum, R7 MTF/intermarket, R8 forecasting/calibration, R9 Pine (+ offline toolchain), R10 red team.
+  - Workflow concurrency is 2 agents per workflow (4 CPUs), so several workflows run in parallel.
+- **Offline toolchain (new):** `$SP/pine_harness` has `pinets` 0.13.1 (an offline Pine runtime) and `pinescript-v6-validator` 0.4.3.
+  - To rebuild: `cd $SP/pine_harness && npm install pinets pinescript-v6-validator`.
+  - The DOL v2 baseline validates with 0 errors.
+- **Data:** `$SP/brief/study/amt_data/cme` (a clone of github axb0306/cme-futures-ohlc: CL, ES, GC, NQ, RTY, YM), `$SP/brief/study/smt_data/cme` (ticks), and NQ 1m 2022-2025 from github s-k-28/nq-es-trader-5k-payout.
+  - The data lab standardises these into `apex/validation/data/` (git-ignored); the loader is `apex/validation/python/apexdata.py`.
+- **Earlier projects** found on other branches are copied to `apex/legacy/` (see its README): an XAUUSD FAST/BALANCED system, an MNQ ORB project with a backtest and PineTS harness, Liquidity Flow Pro, an early DOL_Engine, and a buy/sell indicator.
+- **APEX status log:**
+  - 2026-11-27 ~09:45 UTC: launched Phases 1-3.
+    - Part A, task `wik2t4qnu`, run `wf_2133809a-df0`: inspection, then docs 01-08, 16, 17 and the data lab, each red-teamed.
+    - Part B, task `wcq1uafgm`, run `wf_aff5b328-560`: docs 09-15, 18, the methodology matrix and the offline toolchain, each red-teamed.
+    - Still running: the study (`wgq8qzz33`) and the DOL v2 bug-fix overhaul (`wk0k75i3a`). The overhauled `indicators/dol_engine.pine` becomes the preserved core that APEX evolves from (`indicators/dol_engine.pine` stays as legacy v2).
+  - 2026-11-27 09:45 UTC: added Phase 2 empirical research on real data, each track re-run by a red-team verifier. Task `wc8esoejw` (run `wf_484e4943-9ab`): forecast-path methods, signals vs baselines after costs, and the stats library apexstats.py. Task `wi5b0on2p` (run `wf_84a2c4d5-7fa`): DOL hypotheses H1-H6 and regime/calibration. Reports go to `apex/research/experiments/`.
+  - 2026-11-27 09:50 UTC: user said "if u want use 30+ agents". Added 3 more research workflows, each track verified by R10:
+    - `wlev58pw3` (run `wf_73dd7a02-79d`): E6 sweep/lifecycle, E7 structure rules, E8 session/time.
+    - `w0aoo1nx8` (run `wf_5ef068e4-d8b`): E9 momentum factors, E10 volume/VWAP, E11 MTF/intermarket.
+    - `wbfdar5y8` (run `wf_0c009486-2f8`): E12 tradeability, E13 stress suite, E14 Pine prototypes.
+  - 2026-11-27 ~10:30 UTC: ALL workflows hit the 5-hour limit. 18 agents at once used up the window in about 40 minutes, and the unfinished agents lost their work (the files they had partly written were kept).
+    - LESSON: the usage cap, not concurrency, limits throughput. Run about 10 agents at once, in priority order, so agents finish before the cap.
+  - 2026-11-28 05:57 UTC: user said "Try again". I added RESUME_NOTE ("read and complete the partial draft") to every failed agent's prompt, then resumed in priority order:
+    - part A `wck8c6o82`, part B `w9xu3idid`, overhaul `wari0wn95`, empirical-A `w4rb3e2sh`, empirical-B `wqtkyiw3m`.
+    - ON HOLD, to resume later with resumeFromRunId: empirical-C `wf_73dd7a02-79d`, -D `wf_5ef068e4-d8b`, -E `wf_0c009486-2f8`.
+    - Study `wf_ff97c5ca-f34`: remaining are 2 x1 A passes, 4 x1 deepen passes, critic2, synthesis, judges and roadmap. Low priority now that the APEX atlas supersedes it; resume last or skip its synthesis.
+- 2026-11-28 ~06:50 UTC: every run hit the 5-hour limit again (reset 10:50). At 20:13 UTC the user said "Try again". Resumed:
+  - part A `we7ay1hlj`, part B `wm3r9x1vn`, overhaul `wxl10l140` (only fix:final was left), empirical-A `w2l8eq04c`, empirical-B `wk5336n0x`.
+  - Still to resume: KB expansion `wf_9cb39709-38b`, empirical-F `wf_eb0e7df7-4f5`, empirical-C/D/E.
+- 2026-11-28 20:30 UTC: the DOL v2 OVERHAUL IS COMPLETE (commit 48fb4d3).
+  - 46 verified fixes, 20 dropped with reasons; final-review fixes applied.
+  - Validator: 0 errors, 2 intentional warnings. The pynescript parse of the final file is running.
+  - `indicators/dol_engine.pine` (2665+ lines) is now the preserved core APEX evolves from.
+  - Empirical-F resumed as `w6qyy9c1y`.
+- **KEY RESULTS SO FAR (these drive the architecture):**
+  - **E1 forecast paths:** clean null. 0 of 99 pre-registered tests beat the zero-drift random walk out of sample.
+    - Regression extrapolation, momentum and the DOL target bridge make the path WORSE. State drift overfits.
+    - Only the uncertainty is estimable honestly: volatility-tercile-conditioned empirical residual quantile bands (U3) calibrate on CME 5m/1h. They need a window W >= 25*H.
+    - Recommendation: a zero-drift scenario cone coloured by bias, the DOL target shown as a separately labelled scenario, and a live coverage self-check.
+    - TENSION with the spec's "one forward path, green/red" requirement: resolve in Phase 4 (path = honest scenario + calibrated cone, labelled a scenario, not a prediction).
+  - **E3 DOL hypotheses H1-H6:** all fail their pass rules.
+    - Distance (ATR, concave in log distance) + volatility regime carry the information. Out-of-sample weights: log distance ≈ -1.0, (log distance)² -0.17..-0.26, ln(ATR14/ATR100) -1.3 (1h) / -0.6 (5m).
+    - A time-of-day clock helps the probability level on 5m but must not re-rank targets.
+    - Neutral (zero weight, reason codes only): level type and hierarchy, age, freshness, touches, sweeps, HTF alignment, FVG as a target, prior-day labels.
+    - Reversal vs continuation comes from geometry only.
+    - Probability label only once ECE <= 0.05 and >= 200 resolved targets; otherwise "Draw Score".
+  - **E3 R10-verified, with corrections:**
+    - The opposing-FVG barrier effect is BTC-only, so it becomes a reason code by default.
+    - Volatility regime is significant OOS except on CME 1h (provisional).
+    - Under dependence-robust FDR only "session on 5m" survives.
+    - The compact coefficients are IS-fitted with OOS-checked skill.
+  - **E4 regime/calibration (R10-verified, with corrections):**
+    - Volatility regime = percentile rank of ATR14 over 500 bars (TOD-deseasonalised intraday), hysteresis Hys-B: COMPRESSED <=15 / exit >35, EXPANDED >=85 / exit <65, dwell 10.
+    - Feed the continuous percentile into the maths, not the 3-state label. Bollinger-bandwidth regime rejected.
+    - Probability engine: one empirical first-passage surface in units of sqrt(ATR14*ATR100), fitted offline per asset class. Regime rows optional.
+    - The R10 T1 test shows on 5m most of the state information is time-of-day seasonality.
+    - On-chart: ship the prior, learn only a shrunk per-bucket observed-minus-expected shift (m=50, 7 buckets, cohort-delayed). NO online isotonic or binned recalibration (it lost 48/48).
+    - Minimum-n for a learned %: >=150 per bucket, >=500 distinct bars, ECE <=6 pp over >=1000 outcomes; otherwise "Draw Score".
+    - No compression-breakout bonus. Trend/range labels are display-only: their stability equals window mechanics, so momentum vs mean-reversion logic must not switch on them.
+  - KB expansion resumed as `w4kgjrgn4`.
+  - **Atlas docs written:** 03, 04, 09, 10, 11, 12, 14, 15 (red-team reviews pending).
+- 2026-11-29 07:28 UTC: resumed after the 01:10 reset: part A `wca3zzn9o`, part B `wbddieiw0`, empirical-A `wg4o9z4er`, empirical-F `w6luav3ht`, empirical-C `wq8n40zdx`, empirical-E `wf60grrfr`.
+  - Still queued: KB expansion `wf_9cb39709-38b` and empirical-D `wf_5ef068e4-d8b`.
+  - Empirical-B, the overhaul and E16 are done; E16 is a clean null: no setup qualifies as BUY/SELL after costs.
+  - USER (2026-11-29): "i dont want anything failed". Every task must end COMPLETED: keep resuming every usage-limit-stopped agent until it finishes, and never deliver with skipped or failed items.
+- 2026-11-29 ~08:30 UTC: the 5-hour limit hit again (reset 12:20).
+  - New verified results:
+    - E7 structure: only fractal swing levels hold about 2 pp more than geometry; BOS/CHoCH, displacement (except BTC), range breaks and premium/discount carry NO directional information. Structure engine = labels and geometry only, zero directional weight.
+    - E12 tradeability: the TQ metric ranks outcomes BACKWARDS, so it is withdrawn. Gate = cost-to-risk CRR = c/S (OK < 0.05, MARGINAL 0.05-0.10, POOR >= 0.10), a permission only. Event and weekend-gap stop risks are quantified.
+- 2026-11-30 09:42 UTC: user said "Try again". Resumed ALL 8 remaining runs: part A `w4p0uxmoo`, part B `wjh6dmxzb`, empirical-A `w98p0rty2`, F `w6gh8ymtk`, C `w77au0771`, D `w7mk91pfg`, E `wb6cyq2z2`, KB `w0zwvhb0b`.
+- 2026-11-30 ~10:20 UTC: the 5-hour limit hit again (reset 14:40). New results, each one a NULL that drives the architecture:
+  - **E15 ML:** no ML model is justified, so no deploy_candidate.
+    - HEUR2 (distance spline + ln(ATR14/ATR100) + side) is the best probability model. The raw driftless PoT is over-confident (slope 0.51-0.73).
+    - Direction: no model beats zero.
+    - Ablation: no feature group contributes on 7 or more of 12 datasets.
+  - **E16 setups:** none of the 20 setup types beats random after costs, so APEX emits no setup-based BUY/SELL by default.
+  - **E9 momentum:** 22 features hold about 2.6 dimensions and 10 votes count as about 2. There is no out-of-sample predictive value, so the directional weight is 0. RSI divergence is null.
+  - **E6 sweeps/lifecycle:** the taxonomy carries no direction, so it is bookkeeping only. Universal params: N=3 closes reclaim, K=3 acceptance, M=11 failed-break window, approach d50 = 0.33*H^0.57 ATR, display boundary p=0.33 ATR. No expiry rule. De-duplicate liqEvt and set wL=0.
+  - **E10 volume:** no reliable directional information.
+- 2026-11-30 14:40 UTC: user said "Try again". Resumed all 8: part A `w83revdpg`, part B `wakhxwq87`, empirical-A `w8hz9yao2`, F `wg1ezg35e`, C `wa6os70kt`, D `wpvyxn7sz`, E `w948uyo3z`, KB `wano4aleo`.
+- 2026-12-01 ~10:30 UTC: the account hit its WEEKLY limit (reset Dec 2 21:00 UTC). The research phase used about a week of budget.
+  - BUDGET RULE: be economical. The critical path is architecture → build → validation; research QA runs in parallel.
+- **USER DECISIONS (2026-12-01, AskUserQuestion):**
+  1. BUY/SELL = "Rare + qualified": markers only when the liquidity draw, volatility and cost checks all line up; NEUTRAL most of the time; each marker states its tested track record.
+  2. Bias table OFF by default, with a 1-click preset that restores the old look (bias table + neon target zone + tether label).
+  3. Marker colours green/red by default; blue/red available as a setting.
+- 2026-12-03 10:05 UTC: resumed the research runs and launched the PHASE 4 ARCHITECTURE workflow in parallel. The main results are in; verifications are pending, so dependent decisions are marked provisional and reconciled after they land.
+- 2026-12-03 10:10 UTC:
+  - Research resumed: A `we4gt4azn`, B `wuqwpgvce`, empirical-A `wu8cel515`, F `wz70vvj2k`, C `w3s861i3o`, D `whkccjrgj`, E `wq2hptsop`, KB `wqn2bo9pn`.
+  - PHASE 4 ARCHITECTURE launched: `wa9yekhlw` (run `wf_5427c91a-15f`). Its stages are evidence ledger → 3 drafts → 3 judges → APEX_ARCHITECTURE.md + BUILD_PLAN.md → specs (MATHEMATICS, DOL, FORECASTING, FEATURE_REGISTRY, DATA_LIMITATIONS, DOL_V2_MIGRATION, VALIDATION_PLAN) → 2 red-teams.
+  - Outputs go to apex/ and apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/.
+- 2026-12-03 ~10:40 UTC: the 5-hour limit hit (reset 15:00). Only the architecture's EVIDENCE_LEDGER finished (236 rows, 31 conflicts, the minimal-sufficient model).
+  - Research verifications still pending: E6, E10-E17, D1 and R9b toolchain red-teams, and KB K6/K7/K8 plus 5 KB red-teams.
+- 2026-12-03 21:20 UTC: user said "Try again". The ARCHITECTURE was resumed ALONE (`wzd53l4ge`) so the critical path gets the budget.
+  - Resume the research runs (A, B, C, D, E, F, KB: run ids above) AFTER the architecture finishes or when budget allows.
+- 2026-12-03 23:00 UTC:
+  - The architecture synthesis is DONE: `apex/APEX_ARCHITECTURE.md` (144 KB) and `36_APEX_ARCHITECTURE/BUILD_PLAN.md` (S0-S20; each step has a gate G1-G6, milestones at S9/S14/S20, and user compile checkpoints 1-3 at S9/S14/S20). The specs and red-teams are running.
+  - Key honest design points:
+    - the forward path is FLAT (zero drift) with an 80% U3 cone, grey unless a qualified state is live, labelled "no-drift scenario · not a forecast"; a sloped bridge is not in v1 (reopened only if the user asks);
+    - markers are rare qualified states with their tested record.
+  - The Phase 5 build workflow script is ready: `dev-notes/workflows/apex-p5-build.js`. Launch with `Workflow({scriptPath: '/home/user/m/dev-notes/workflows/apex-p5-build.js', args: {steps: ['S0', 'S1', …, 'S9']}})`.
+  - Plan: part 1 = S0-S9, then user compile 1; part 2 = S10-S14, then user compile 2; part 3 = S15-S20, then user compile 3.
+- 2026-12-03 23:41 UTC: PHASE 5 BUILD part 1 (S0-S9) launched: task `wnrypja7x`, run `wf_9a63cde8-36d`. Resume with Workflow({scriptPath: '/home/user/m/dev-notes/workflows/apex-p5-build.js', args: {steps: ['S0', …, 'S9']}, resumeFromRunId: 'wf_9a63cde8-36d'}). The SAME args must be passed on resume.
+  - The architecture run is still finishing DOL_V2_MIGRATION, VALIDATION_PLAN and the 2 red-teams.
+- 2026-12-04 00:05 UTC: the CONTAINER RESTARTED and stopped the build and the architecture.
+  - S0 had passed its gate (the PineTS probe confirmed every construct; dropdowns use input.enum). The architecture had only RT_math left.
+  - Resumed both: build `wx2xt0hah` (run `wf_9a63cde8-36d`, same args S0-S9) and architecture `wawexlcf4` (run `wf_5427c91a-15f`).
+  - The scratchpad, venv, node harness and session journals all survived.
+- 2026-12-04 ~01:00 UTC: both stopped on the 5-hour usage limit (review:S0 and RT_math). Reset 02:20 UTC.
+- 2026-12-04 09:08 UTC: resumed both: build `wfelc3ibr` (run `wf_9a63cde8-36d`, same args S0-S9) and architecture `wf8f0hkyi` (run `wf_5427c91a-15f`, RT_math only).
+- 2026-12-04 09:15 UTC: user said "keep going max effort" (ultracode on). Resumed ALL research runs (no args; resume with scriptPath = the persisted script under /root/.claude/projects/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/workflows/scripts/ + resumeFromRunId):
+  - F `wv45mj1hh` (verify E15, E17), C `wemez53vn` (verify E6), D `wml3c84ep` (verify E10, E11), E `w2wo9gz4q` (verify E12, E13, E14), KB `wkn5sd43q` (K6-K8 + 5 red-teams), part A `wz6gzt2ri` (redteam D1_datalab), part B `wd09x7ohw` (redteam R9b_toolchain).
+  - Empirical-A `wf_484e4943-9ab` is complete. The study `wf_ff97c5ca-f34` stays last (superseded by the APEX atlas).
+  - When the verifications land: reconcile any corrections into the ledger/architecture (Phase 5 continues; later steps absorb them), then launch Phase 3b (atlas move + the 10 agent deliverables).
+- 2026-12-04 09:25 UTC: launched PHASE 5 TEST SUPPORT `wrpkbtml2` (run `wf_6e2d2b75-6a4`, no args; script persisted as apex-p5-testsupport-wf_6e2d2b75-6a4.js): refcommon + compare_pinets, then independent Python references for S3, S4, S5, S6, S9, S10, S11, S12, S13, S15 (writer → verifier each, never reading the .pine), then an index into ref/README.md and BUILD_PLAN §3.
+  - DONE 2026-12-04 ~09:18 UTC: PHASE 4 ARCHITECTURE COMPLETE (`wf8f0hkyi`). RT_math pass 2 = pass_with_fixes (M-23…M-31: race display as a joint triple; drag_R = −CRR with gap_R separate; placebo opens only under the same Q/V/C permissions and the verdict compares R before costs; MDE includes the 0.02 R margin; NONE label; DATA_LIMITATIONS §6). Residual: the CRR′ gate blocks on a gap tail whose expected cost is 0 (E12 C5 tail-risk permission; user guide must say so).
+  - VP-0a: VALIDATION_PLAN frozen; hash in `apex/APEX_TESTS/phase6/prereg.sha256`.
+  - Launched PHASE 6 PREP `wsrixyxrl` (run `wf_3790a21e-49e`, no args): VP-0b data-touch audit, VP-0c/d controls, SUT-R architect + modules liquidity/lifecycle/ranking/signal (each verified). The SUT-R INTEGRATION (wire the phase5 refs + modules into sutr_engine.py, then the stress-suite interface) is a later workflow, after test support finishes.
+  - DONE ~09:50 UTC: EMPIRICAL-C COMPLETE (`wemez53vn`). verify:E6 = confirmed_with_corrections. Corrections that touch the design (all keep the ARCH decisions; record them in the reconciliation pass):
+    - 1h expiry: the side-specific S gives age 5-9 days (a knife edge: 20/30 seeds; it vanishes under the hour-matched control) → keep "no expiry rule", disclose the knife edge.
+    - d50/d80 universality overclaim: d50(H=5) fails the C4 rule by 0.013 ATR; 1h c 0.308, β 0.591 [0.561, 0.628] after the DST fix → d_app = 0.33·H^0.57 stays a fallback only.
+    - K=3 failure hazard is 11-13% falling to 3-5% (not 5-7%); q80 = 10 IS / 11 at 1h OOS → M = 11 stays.
+  - DONE ~10:00 UTC: PART A COMPLETE (`wz6gzt2ri`): redteam D1_datalab = pass_with_fixes (18 corrections). Concerns to carry into DATA_LIMITATIONS: one CME vendor (TopstepX) for all 51 roots; roll tables validated only for ES, NQ, MES, MNQ, MYM (±0.1% residual error elsewhere); the M2K 2026-03-08..13 exclusion is post hoc; QC flags use look-ahead, so `clean`/`drop_thin` samples are cleaner than what the live indicator sees.
+  - ~10:00 UTC: the 5-hour limit hit (10 workflows at once burned the window in about 50 min). Done before it hit: S0 review (pass_with_fixes), VP-0c/d controls PASS (48/48 and 13/13; gaps: no positive control for alert comparison, selftest does not exercise run_stress.mjs), refcommon + compare_pinets, E15 verify, E9 verify, part B except R9b, KB K1-K5 writers. Failed on the limit: build:S1, all test-support refs, SUT-R, VP-0b, E17/E11/E12/E13/E14 verifies, K6-K8 + 5 KB red-teams, R9b red-team.
+  - 2026-12-04 19:35 UTC (user: "limit reset, continue"): resumed in PRIORITY order, about 9 agents: build `wb9sex6oi`, test support `wd94zbypq`, F `w22jdi0q8` (E17 verify), D `wzh0uxffp` (E11 verify), E `w1a8788lv` (E12-E14 verifies), p6-prep `wjmiicuvm`.
+  - ~19:50 UTC: EMPIRICAL-D COMPLETE (`wzh0uxffp`). All confirmed_with_corrections:
+    - E9: the registered block bootstrap is anti-conservative on short OOS segments (null rejection 7-18%); with calibrated SDs 0 of the 24 H=60 P-ICs survive BH (13 under the BTC placebo alone); the T5 deff counts are 3/15, 4/15 (6/15, 9/15 exploratory). Directional weight 0 stands.
+    - E10: H1.4 is NOT significant over all 9 primaries (Holm 0.075; still passes the within-Q1 Holm, fragilely); the FX/rates HOLD base rate −4.8 pp was a tick-discreteness artefact (−0.95 pp with a tick-consistent baseline); the HF3 volume lean is +3.4 pp [−1.5, +8.0], FX-only; the post-roll exclusion is not robust; syminfo.type has no "cfd"; "economic"/"fundamental" should map to NONE (wV table, S9).
+    - E11: C2 (SMT state) "supported (small)" is an in-sample split of the discovery sample, NOT an OOS confirmation → any [P-E11] item (BALANCED's A_c ≠ −1 clause, the ρ priors) must stay provisional/weight 0; A3's OOS wrong sign is p 0.086 with week blocks.
+  - ~19:55 UTC: EMPIRICAL-F COMPLETE (`w22jdi0q8`). All confirmed_with_corrections:
+    - E15: under HAC/day-level randomisation LR15 vs HEUR1 is a marginal pass at exactly 7/12; HEUR2 vs HEUR1 robust count 8-9/12; "raw PoT over-confident" shown only for the analytic f_pot (μ = 0), not v2's Empirical blend; HEUR2 has 7 fitted coefficients + 5 knots; its coefficients are label-horizon specific (fitted H = 20 and 60). No ML deploy stands.
+    - E16: EX_STRUCT 15m is a knife-edge DROP (flips to CONTEXT under the stationary bootstrap; no R edge); 59 cells dropped/inverse, not 57; TC_RETEST 1h is significantly WORSE than random; k = 2 random-match coverage gap. No setup BUY/SELL stands.
+    - E17 (affects the product text): "net negative at all 32 cells" is point estimates only, the net CI excludes 0 in 22/32 (5m H ≥ 20 and 15m H = 20-80 are indistinguishable from 0) → the marker's tested-record sentence must say this; the U3 cone FAILS coverage in 49/136 dataset × H TEST cells (every CME 5m set under-covers at H ≥ 40-60; YM_1h at every H) → the cone's "80% range" claim must be per-instrument with the live coverage self-check and a user-guide disclosure; a small barrier tendency on 15m at H ≥ 40 (+1.4 to +2.7 pp) cannot be excluded.
+  - ~20:25 UTC: PART B COMPLETE (`wkuunachh`): R9b toolchain red-team pass_with_fixes (15 corrections). Open items for Phase 6: the stress suite's BTC scenarios ran before fix H-9 and need a re-run; the PENG-10 convergence rule is read strictly in T5 (DOL v2 fails both readings); lint heuristics have known gaps (APX2 false positives after and/or; last overload only; APX3 cannot check n ≥ 1; APX6/7 miss values held in variables). The GC/ES/BTC self-tests after H-17 were re-run by VP-0c (12/12 each).
+  - PHASES 1-3 ATLAS (parts A and B) ARE COMPLETE. Remaining research: E12-E14 verifies (E run), KB K6-K8 + 5 KB red-teams, the old study (low priority).
+  - ~20:00 UTC: resumed the held runs too: KB `wlby8p4gk` (run `wf_9cb39709-38b`; K6-K8 + 5 red-teams) and part B `wkuunachh` (run `wf_aff5b328-560`; R9b red-team).
+  - ~20:30 UTC: EMPIRICAL-E COMPLETE (`w1a8788lv`, run `wf_0c009486-2f8`). All confirmed_with_corrections:
+    - E12: NEW Pine defect class — the scheduled-break flag missed the last bar before the 17:00 ET halt (a bar with time_close == 17:00 took the next day's halt) → the S6/S13 break-calendar cards must define the boundary bar explicitly; CME holiday early closes not modelled; unknown event-tier letters silently became tier A.
+    - E13: S43/S48 do not build real repeated sweeps of one pre-existing level → the S43 regression target is unusable until the generator is fixed; C7 cannot see commit-vs-reload divergence; C8 is caused by tick-grid rounding.
+    - E14: the P3 last-bar label was an unlabelled live preview whose text flips within the bar (APEX must label or remove any live preview); register ids are R-13 (a)(b)(c); the 240 prefix test ran at only 2 of 3 cuts; effective-n choices differ 4-8x.
+  - 2026-12-04 ~20:40 UTC: launched RECONCILIATION workflow (run `wf_e15f756e-269`: 5 extract groups → lead-architect integrator → consistency check + harness/stress-suite S43/S48 audit). It and every other run then stopped at once on the 5-hour limit (reset 00:30 UTC). Stopped: build at S2 writer (S0, S1 done + reviewed), test support (S3/S4 refs written, verifiers + S5-S15 not done), p6-prep (VP-0b audit + VP-0c/d controls + SUT-R architect done; 4 SUT-R modules not done), KB (K1-K7 written; K8 + 7 red-teams not done).
+  - 2026-12-05 06:35 UTC (user: "tokens ran out, start from where stopped"): resumed in priority order — build `w0dj9j68o` (wf_9a63cde8-36d, same args S0-S9), reconciliation `w3k461l62` (wf_e15f756e-269), test support `wwo7p9k1k` (wf_6e2d2b75-6a4). HELD until one finishes (to keep the window from burning in under an hour): p6-prep wf_3790a21e-49e (SUT-R modules), KB wf_9cb39709-38b (K8 + red-teams).
+  - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
+  - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
+- **APEX next steps:**
+  1. When Parts A and B finish:
+     - write `MARKET_KNOWLEDGE_BASE/README.md` (the index) and `FEATURE_DATA_MATRIX.md`;
+     - compile the pre-registered experiment registry from every role's `experiments`;
+     - run a completeness critic against spec sections 2-22.
+  2. Phase 4 architecture workflow (drafts → judge panel → synthesis).
+  3. Phase 5 development.
+  4. Phase 6 validation.
+  5. Phase 7 delivery.
+
+## Goal (from the user)
+- Build the best possible open-source Pine Script v6 TradingView indicator, **"DOL Engine v2 · Draw on Liquidity"**, in `indicators/dol_engine.pine`. It implements the feature set of the invite-only "TradeAxis DOL" (spec: `dev-notes/brief/tradeaxis_description.md`). Never copy that product's name or branding.
+- The chart must LOOK like the user's screenshot (`dev-notes/brief/reference_look.png`):
+  - a "Timeframe | Bias" table (D/4H/1H, BULLISH green, BEARISH red);
+  - ONE dashed neon target zone with a glow core line, anchored left;
+  - a dashed tether to a "Target: BEFVG / PoT: 70.1%" label;
+  - dark-green iFVG boxes.
+- The user wants it "100000X better", maximum effort, unlimited agents, and is willing to wait. Latest instructions, in order:
+  1. Study every trading strategy and concept there is, with 1-2 agents per topic, then combine all the info.
+  2. Go on with verify (resume the killed overhaul workflow).
+  3. Implement the improvements, keep auditing until nothing new is found.
+  4. **Paste the final script in ONE code block** in chat when done, and also send the .pine file.
+- The user writes informally; they are a trader, not a programmer. Keep replies short and plain.
+
+## Hard constraints
+See `dev-notes/brief/CONTEXT.md`. In short:
+- Must compile in Pine v6. No offline compiler exists, so be doc-grounded.
+- Non-repainting: confirmed-bar structural logic; `request.security` with [1] + lookahead_on; never below the chart TF.
+- No forward references.
+- The Clean style must match the screenshot.
+- Privacy: never put the user's email or name into external requests.
+
+## Git rules
+- Work only on branch `claude/determined-lovelace-erktyz`. Push with `git push -u origin claude/determined-lovelace-erktyz`.
+- Draft PR: https://github.com/clipzfb02-crypto/m/pull/5. Keep its description up to date.
+- Commit message trailer:
+  ```
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Claude-Session: https://claude.ai/code/session_01LHSxJrY7ayMCWKn7R95Bj9
+  ```
+- No model identifiers in commits or PRs.
+
+## Tooling
+- Pine syntax checker (syntax only, no types): `dev-notes/tools/pine_parse.sh FILE [BASELINE]`.
+  - It needs the pynescript venv: `python3 -m venv $SP/venv && $SP/venv/bin/pip install pynescript`, where SP is the scratchpad. Then fix the paths inside the scripts.
+- Pine v6 docs mirrors: `git clone https://github.com/jabez4jc/pinescriptv6` and `https://github.com/mmmy/pine-script-doc-v6`. tradingview.com is blocked by the proxy.
+- Workflow concurrency is 2 (4 CPUs).
+
+## Status (2026-11-23)
+1. **Shipped so far:** HEAD `00a405a` (2448 lines). It has the Clean style (default) plus Terminal, the Classic theme, and the fixes listed in the PR. The frozen copy of that version is the baseline for the audits.
+2. **Overhaul round 1** (`dev-notes/workflows/dol-engine-overhaul-wf_97652ad5-f56.js`) was KILLED during Verify.
+   - All 15 audits finished. Their 49 findings are in `dev-notes/runs/overhaul-r1-findings.md`; the raw results and exact patches are in `dev-notes/runs/overhaul-r1-journal.jsonl`.
+   - The P1 findings:
+     - the near-distance taper swaps the active target just before the hit;
+     - out-of-range targets with PoT 0% can still be chosen;
+     - the bias table is stale after a confirmed last bar;
+     - HTF FVGs are dropped beyond 15 ATR;
+     - key levels are demoted by weaker pools stacked beyond them;
+     - relative EQ between key levels is missed;
+     - swing CHoCH lags;
+     - the legend shows 76 inputs (fix: `display = display.none`);
+     - on the daily chart every candle becomes a PDH/PDL pool;
+     - partial first-period PWH/PWL;
+     - 4H/D charts in Day Trading mode show a warning and mislabelled rows.
+   - Resume in the same session: `Workflow({scriptPath: <that script>, resumeFromRunId: 'wf_97652ad5-f56'})`. In a new session the cache is gone. Either re-run it, or hand-apply the verified patches from the journal.
+3. **Study** (`dev-notes/workflows/dol-engine-study-wf_ff97c5ca-f34.js`, run `wf_ff97c5ca-f34`) is RUNNING.
+   - 22 domain lenses, 2 agents each (researcher A, then researcher B verifies, extends and combines into `<key>.final.md`).
+   - Then a completeness critic, synthesis into `STUDY.md`, a 3-judge panel (trader, quant, engineer) and `ROADMAP.md`.
+   - Outputs are synced into `dev-notes/study/`.
+
+4. **2026-11-23 22:10 UTC:** the study hit the account's 5-hour usage limit after researcher A had finished all 22 lenses plus 4 B passes.
+   - It was resumed from cache once the limit reset (run `wf_ff97c5ca-f34`).
+   - The usage limit is the main bottleneck. Expect pauses, and resume after the reset.
+   - Headline findings so far (researchers B ran their own replications on local CME/BTC/SPX data):
+     - **Distance and volatility explain almost all of "which pool is hit next".**
+       - EQ, prominence and test counts add about 0 pp.
+       - FVG and OB reach is about the same as a random level at the same distance.
+     - **The raid → D mapping is wrong** (line ~1581). A rejected sweep shows no reversal edge, only a small continuation lean.
+     - **The engine's displacement "quality" is not a positive target signal.** Make the array density pillar neutral.
+     - **Breaker definition:** the `tookL` gate is too strict and reproduces only 11-24% of template breakers.
+     - **Untouched opposing FVGs between price and a pool** cut reach by 2-3 pp. This is the only ICT path claim with support.
+     - **Time:** the intraday and weekly volatility clock is the dominant timing effect, but the engine's σ and PoT are time-blind.
+       - Session membership uses `time()` on bar open, which is wrong on 1H for NY AM.
+       - The 10:00-11:00 ET hour is classed OFF-KZ.
+     - **Midnight open** is the only time anchor with a measured excess revisit rate.
+   - These point Round 2 toward: a learned volatility clock for PoT, honest neutral pillars, the shadow-ledger feature grading per chart, the breaker fix, and opposing-FVG path cost.
+
+5. **2026-11-23 23:00 UTC:** the study then hit the account's WEEKLY usage limit, which reset on Nov 25 at 21:00 UTC.
+   - At that point 30 of the 48 agent calls had finished: all 22 A passes plus 6 B passes.
+   - On 2026-11-26 the user said "Try again" and "continue from exactly where we left". I resumed `wf_ff97c5ca-f34` from cache (task `wlb9fhedu`), so only the remaining B passes, the critic, the synthesis, the judges and the roadmap re-run.
+
+6. **2026-11-26 17:00 UTC:** all 23 lenses finished both passes (A and B), plus critic round 1. The 5-hour limit then stopped the 6 extra gap lenses (x1_positioning, x1_internals, x1_tv_validation, x1_retail_schools, x1_behavioral, x1_implied_vol), critic round 2 and the synthesis.
+   - On 2026-11-27 08:44 UTC the user said "Try again". I resumed `wf_ff97c5ca-f34` from cache (task `wgq8qzz33`).
+7. **2026-11-27 08:50 UTC:** the user said "take more agents if needed and start working max effort make it perfect".
+   - I resumed the overhaul `wf_97652ad5-f56` (task `wk0k75i3a`) IN PARALLEL with the study. The study reads only the frozen `baseline_v2.pine`, so the two cannot collide. Running both doubles the agents working at once.
+   - Before resuming I edited the overhaul script:
+     - the final-review DIFF and the syntax gate now diff against baseline commit `00a405a` instead of HEAD, so work-in-progress commits of the .pine file are safe;
+     - the Plan prompt now carries the study's Round 2 areas, so fixes there stay minimal.
+
+## Next steps (in order)
+1. When the study finishes, copy `STUDY.md` and `ROADMAP.md` into `dev-notes/study/` and add a pointer to them in `CONTEXT.md`. Commit and push.
+2. Resume or re-run the overhaul (verify → plan → integrate → syntax gate → final review → fix). Then review the diff, run `pine_parse.sh` against the baseline, commit and push.
+3. Round 2: implement the ROADMAP "now" items.
+   - Proposals carry exact patches against the post-overhaul file; 3 independent verifiers each, kept on a 2-of-3 vote.
+   - Integrate sequentially, then a syntax gate and a final review.
+4. Loop-until-dry audit rounds: stop after two consecutive rounds find nothing new.
+5. Update `README.md` and the PR description. Commit and push.
+6. Paste the full final script in ONE code block in chat, and send the file.

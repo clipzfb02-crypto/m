@@ -1,0 +1,22 @@
+R10 third pass: independent re-implementation (no e12lib). Primary config BASE|sp|all|g1, proxy P0.
+
+('CL', '15m', 'C1M'): n_is 248 (E12 248), n_oos 171 (E12 171), n_bot 51 (E12 51), n_top 64 (E12 64)
+  d_net  +0.3918 [+0.1560, +0.5424]   E12 +0.3918 [+0.1645, +0.5240]
+  d_gross +0.3845 [+0.1439, +0.5366]   E12 +0.3845 [+0.1498, +0.5280]
+  rho(TQ,R_net) -0.274 (E12 -0.274); rho(-CRR,R_net) +0.306 (E12 +0.306); rho(TQ,CRR) +0.735
+
+('RTY', '5m', 'C1M'): n_is 751 (E12 751), n_oos 529 (E12 529), n_bot 163 (E12 163), n_top 175 (E12 175)
+  d_net  +0.3552 [+0.1063, +0.5762]   E12 +0.3552 [+0.1056, +0.5729]
+  d_gross +0.2702 [-0.0387, +0.5396]   E12 +0.2702 [-0.0396, +0.5313]
+  rho(TQ,R_net) -0.336 (E12 -0.336); rho(-CRR,R_net) +0.286 (E12 +0.286); rho(TQ,CRR) +0.675
+
+('ES', '1h', 'C1H'): n_is 285 (E12 285), n_oos 196 (E12 196), n_bot 66 (E12 66), n_top 59 (E12 59)
+  d_net  -0.0742 [-0.5944, +0.1556]   E12 -0.0742 [-0.5957, +0.1463]
+  d_gross -0.1010 [-0.6526, +0.1408]   E12 -0.1010 [-0.6592, +0.1225]
+  rho(TQ,R_net) -0.121 (E12 -0.121); rho(-CRR,R_net) +0.123 (E12 +0.123); rho(TQ,CRR) +0.750
+
+Part 1 CMR_MFE, H = 12, BASE (mine vs results/p1_cmr.csv)
+  ('CL', '1m', 'C1M'): CMR_MFE 0.2167 (E12 0.2167), valid windows 81557 (E12 81557)
+  ('RTY', '5m', 'C1M'): CMR_MFE 0.0919 (E12 0.0919), valid windows 16506 (E12 16506)
+  ('ES', '1h', 'C1H'): CMR_MFE 0.0290 (E12 0.0290), valid windows 5396 (E12 5396)
+  ('GC', '15m', 'C1M'): CMR_MFE 0.0147 (E12 0.0147), valid windows 4332 (E12 4332)

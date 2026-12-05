@@ -1,0 +1,28 @@
+//@version=6
+// Lint control (never compiled): compliant constructs; lint_apex.sh must report 0 findings.
+indicator("lint control: good", overlay = true)
+// §01 Constants
+const string BAND_TXT = "80% range"
+// §04 Helpers
+f_tag(int k, int lvl) => "[K" + str.tostring(k) + "·L" + str.tostring(lvl) + "]"
+f_fmtProb(float p, int k, float hw) =>
+    k == 4 and not na(p) ? str.tostring(100 * p, "0") + "% ±" + str.tostring(100 * hw, "0") : ""
+f_delayedLive() => timenow - time_close > 60000
+// §08 Requests
+[pdH, pdL] = request.security(syminfo.tickerid, "D", [high[1], low[1]],
+  lookahead = barmerge.lookahead_on)
+[ltH, ltL] = request.security_lower_tf(syminfo.tickerid, "15", [high, low], ignore_invalid_timeframe = true)
+// §13 Engine
+var float lastH = na
+if barstate.isconfirmed
+    lastH := pdH
+    int nIntra = array.size(ltH) + array.size(ltL)
+// §14 Live
+varip int ticks = 0
+ticks += 1
+// §16 Visuals
+if barstate.islast and bar_index > last_bar_index - 500
+    label.new(bar_index, high, "PoT 60b " + f_fmtProb(0.64, 4, 0.06) + " [K4·L4]")
+plot(lastH, "Prior-day high [L1]")
+s = "keep 5% here" // apex-ignore: L-PCT control string that proves a reasoned suppression is honoured
+t = "not an edge · zero-edge drag · range edges"

@@ -1,0 +1,42 @@
+//@version=6
+indicator("K3 proto: 2-state Gaussian HMM forward filter (fixed parameters)", overlay = false)
+// Research prototype (not production). Parameters fitted offline (hmmlearn) on the first 70% of NQ 1h.
+// Forward (filtered) probabilities only: P(state | bars up to now). No smoothing, so no look-ahead.
+PI0 = 0.9659069085526248
+PI1 = 0.034093091447375115
+A00 = 0.8169612299157157
+A01 = 0.18303877008428424
+A10 = 0.08350651819348708
+A11 = 0.9164934818065129
+M00 = -0.03988448168152008
+M01 = 1.0887503015244095
+M10 = 0.01825814924282539
+M11 = -0.4984035057076265
+V00 = 2.9798159528397914
+V01 = 0.4500652508883796
+V10 = 0.0926332987461954
+V11 = 0.46071042501223164
+MR = 5.33606710707704e-05
+SR = 0.003144020550504655
+MG = -6.0543754107100645
+SG = 0.7912565743105519
+HI = 0
+r = math.log(close / close[1])
+o1 = (r - MR) / SR
+o2 = (math.log(math.max(high - low, syminfo.mintick) / close) - MG) / SG
+f_ll(float x1, float x2, float m1, float m2, float v1, float v2) =>
+    -0.5 * (math.log(2.0 * math.pi * v1) + math.log(2.0 * math.pi * v2) + (x1 - m1) * (x1 - m1) / v1 + (x2 - m2) * (x2 - m2) / v2)
+var float a0 = na
+var float a1 = na
+if not na(o1) and not na(o2)
+    float l0 = f_ll(o1, o2, M00, M01, V00, V01)
+    float l1 = f_ll(o1, o2, M10, M11, V10, V11)
+    float mx = math.max(l0, l1)
+    float e0 = math.exp(l0 - mx)
+    float e1 = math.exp(l1 - mx)
+    float q0 = na(a0) ? PI0 : a0 * A00 + a1 * A10
+    float q1 = na(a0) ? PI1 : a0 * A01 + a1 * A11
+    float s = q0 * e0 + q1 * e1
+    a0 := q0 * e0 / s
+    a1 := q1 * e1 / s
+plot(HI == 0 ? a0 : a1, "p_highvol")

@@ -1,0 +1,3619 @@
+# APEX ∞ Phase 5 · step log
+
+One entry per gate run of `apex/APEX_TESTS/phase5/step_gate.sh <k>` (BUILD_PLAN §1), appended by the script, plus the
+step writer's notes (decisions, discrepancies, deviations). SHA-256 values identify the script, the gate tools and
+the data each result was obtained with. PineTS, the validator and pynescript are offline tools: none of them is a
+TradingView compile, and nothing here is Bar Replay, realtime alert delivery or the Profiler (NOT RUN).
+
+## S0 gate · 2026-12-04T00:03:58Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `7b9b15a35a6a51ad20f2b794ecfbabb6eba4bf9750e3a956b1a610d93ed04751` (2700 lines); G2 baseline `indicators/dol_engine.pine` sha256 `b542af8c8f5507e495cd319166c159fe256b6b643a2a9826da2d531fc9a4c649`
+- git HEAD `ca9df33`; config line (gate_steps.conf): `S0|DOL Price,DOL Score,DOL PoT %,Draw Direction D|last:5000||0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `4cd3780fd6e8cc3431d54af2bc7ebf3dce257e08f2ab2c8465541cadc05df1e0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `e88e3f2e3edc5575e88ac409b0722cfde6df9c603b46e51445d981313d9335db`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `f2a7277c88bab650a78be2b603c464dcf3b80014436c5c16d0de847adce70110`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `a2a4b327a1000497b0ab0817b2ebc1a27036dedf7ca0b2ea3fb5d1671ec1e01a`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `4094a418f0730125daf8d913d726c769f4c24e458c55c41f3eff291e2d0aeaba`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `90eb105cd166d26259d40582810d1bcc8010d4a9b581fb0ca656ad4cd98e2273`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 2 warnings, 0 info | APEX lints APX1-7: 0 errors, 0 warnings, 9 info | file sha256 7b9b15a35a6a51ad20f2b794ecfbabb6eba4bf9750e3a956b1a610d93ed04751
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1728: [S3] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] validator S3 L1835: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `indicators/dol_engine.pine`)
+```
+OK c000_L51
+SUMMARY: 1 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S0)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 3 finding(s) (expected 3)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 4 finding(s) (expected 4)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S0 schedule)
+  section markers: none yet | statements: 2120 | request.* calls: 8 (8 unique; 62 tuple elements; limits 8 / 60)
+  L-PCT    REPORT   17 finding(s)  findings (report-only)
+  L-WORDS  REPORT   11 finding(s)  findings (report-only)
+  L-LBI    REPORT    3 finding(s)  findings (report-only)
+  L-TIME   REPORT    0 finding(s)  pass
+  L-REQ    REPORT    9 finding(s)  findings (report-only)
+  L-TAG    REPORT   16 finding(s)  findings (report-only)
+--- L-PCT (REPORT): 17 finding(s), first 8 shown
+  L154: "%" in a string literal outside f_fmtProb (statement delivIn)
+        > string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fil...
+  L212: "%" in a string literal outside f_fmtProb (statement minPoT)
+        > float  minPoT   = input.float(0.0, "Minimum PoT to Show DOL (%)", minval = 0.0, maxval = 95.0, step = 1.0, ...
+  L2313: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert...
+  L2322: "%" in a string literal outside f_fmtProb (statement alertcondition)
+        > alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target...
+  L2425: "%" in a string literal outside f_fmtProb (statement <block>)
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2467: "%" in a string literal outside f_fmtProb (statement <block>)
+        > string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, ...
+  L2483: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "\nPoT   " + str.tostring(activePoT * 100.0, "0.0") + "%" + (cls == "" ? "" : " · " + cls) + (na(etaHit) ?...
+  L2489: "%" in a string literal outside f_fmtProb (statement <block>)
+        > txt += "\nR:R   " + str.tostring(invRR, "0.0") + " · WIN≤H " + str.tostring(invWin * 100.0, "0") + "% ·...
+--- L-WORDS (REPORT): 11 finding(s), first 8 shown
+  L71: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+  L117: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Scoring, target selection and the accuracy ledger run on the most recent N bars. Levels are trac...
+  L128: banned wording: L5-word
+        > tooltip = "Same-side pools within this distance form a stack: the outermost one is the draw, the inner ones...
+  L181: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Nudges each level family (chart liquidity, external liquidity, FVG, OB/BRK) by its own hit rate ...
+  L198: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Clean: target zone with a Target / PoT label and a compact Timeframe / Bias table.\nTerminal: fu...
+  L222: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > string accView = input.string("Compact", "Accuracy Panel", options = ["Off", "Compact", "Full"], group = G_...
+  L223: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Terminal style. Grades every DOL the engine asserted on confirmed bars: hit rate, edge over a di...
+  L248: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Clean style: Timeframe / Bias table. Terminal style: full panel with draw, target, PoT and accur...
+--- L-LBI (REPORT): 3 finding(s)
+  L1665: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  inCalc = bar_index >= last_bar_index - calcBars
+  L1671: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+  L2269: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > if (accView != "Off" or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars...
+--- L-REQ (REPORT): 9 finding(s), first 8 shown
+  L993: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L994: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L995: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L1022: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L1037: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1038: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1084: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [h1O, h1H, h1L, h1C, h1V, h1T] = request.security(syminfo.tickerid, f_tfSafe("60"), [open[1], high[1], low[...
+  L1085: request.security_lower_tf cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, "60", [open, high, low, close, volume], ...
+--- L-TAG (REPORT): 16 finding(s), first 8 shown
+  L1396: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L2311: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + (clean ? f_tgtName(activeLv.kind, activeLv.src) : f_levelName(activeLv...
+  L2315: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L2317: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L2319: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("DOL Engine ▸ draw direction flipped " + (lastDirSide == 1 ? "▲ BUY-SIDE" : "▼ SELL-SIDE") + " ...
+  L2403: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, ob.price, "◇ OBJECTIVE · " + ob.tag(), style = label.style_label_left, color = co...
+  L2425: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2449: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+--- L-REQ review items (not findings): 4
+  L993: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L994: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L995: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1022: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 30995 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 7b9b15a35a6a51ad20f2b794ecfbabb6eba4bf9750e3a956b1a610d93ed04751 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 30995 ms = 4.94 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3434 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL Score" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL PoT %" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 310/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 27172 ms | 6 plots | 2762 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4988, DOL Score:4988, DOL PoT %:4988, Draw Direction D:8000, Ledger Hit %:4685, Swept DOL Price:118
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 7b9b15a35a6a51ad20f2b794ecfbabb6eba4bf9750e3a956b1a610d93ed04751 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 27172 ms = 3.40 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 2762 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4685/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 118/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 34959 ms | 6 plots | 3936 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4895, DOL Score:4895, DOL PoT %:4895, Draw Direction D:8000, Ledger Hit %:4695, Swept DOL Price:267
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 7b9b15a35a6a51ad20f2b794ecfbabb6eba4bf9750e3a956b1a610d93ed04751 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 34959 ms = 4.37 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3936 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4695/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 267/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+not required for S0 (step card; gate_steps.conf names no G5 signals)
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S0.sh`, sha256 `c6d66bf885db9e053201de86c0f9cc63ac77be78a6f3137191cbdbd17544944e`)
+```
+B1 · S0 vs v2 on NQ 1h (run_pinets.mjs --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session)
+  v2 | OK PineTS 0.13.1 | 6271 bars | 30697 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  v2 |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  v2 |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  ref : indicators/dol_engine.pine (sha256 b542af8c8f5507e4…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+  test: apex/APEX_ULTIMATE.pine (sha256 7b9b15a35a6a51ad…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+    PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+    PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+    PLOT "DOL PoT %": identical on 6271 bars (4770 non-na)
+    PLOT "Draw Direction D": identical on 6271 bars (6271 non-na)
+    PLOT "Ledger Hit %": identical on 6271 bars (4698 non-na)
+    PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+    ALERTS: identical (3434 events, messages included)
+    DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  RESULT: IDENTICAL
+B1: PASS
+B2 · validator result equals v2's
+  v2: 0 errors, 2 warnings, 0 info; lints 0/0/9
+  S0: 0 errors, 2 warnings, 0 info; lints 0/0/9
+  finding lines v2 [1710,1817,975,976,977,1004,1020,1647,1653,2293,2304] vs S0 [1728,1835,993,994,995,1022,1038,1665,1671,2311,2322]
+B2: PASS (same findings; line numbers, also inside messages, are normalised: the header grew)
+B3 · body byte-identical to v2 after the indicator() declaration
+  lines after the 2-line indicator() call: identical (2648 lines; v2 from L35, S0 from L53)
+  indicator() in S0: indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, max_bars_back = 500,  max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10) 
+B3: PASS
+B4 · PineTS construct probe (apex/APEX_TESTS/phase5/probes/p_constructs.pine)
+  probe apex/APEX_TESTS/phase5/probes/p_constructs.pine | PineTS 0.13.1 | apex/validation/data/NQ_1h.csv.gz (6271 bars) | script sha256 64363e7a0654df33…
+    RUNS+MATCH     input.enum (default)
+    RUNS+MATCH     input.string(options = ...) (default)
+    RUNS+MATCH     input.text_area + str.split + str.tonumber + timestamp(tz, ...)
+    RUNS+MATCH     polyline.new(array<chart.point>)
+    RUNS+MATCH     array.binary_search_leftmost + insert/remove on a sorted array
+    RUNS+MATCH     map<int, int>
+    RUNS+MATCH     UDT with an array<float> field (method mutation)
+    INFO           array.binary_search_leftmost, target below the first element :: PineTS returns [0]; docs mirrors disagree (jabez reference/array.md: 0; mmmy Functions.md: "next smallest element to the left", i.e. none). APEX code must guard this case explicitly.
+    RUNS+MATCH     drawings at the end (polylines alive) :: drawings {"labels":0,"lines":0,"boxes":0,"linefills":0,"polylines":2,"tables":0}; expected 2 polylines (path + cone)
+    RUNS+MATCH     runtime warnings :: 0 warnings
+    INFO           override by variable name, enum by title :: enum is fast: [1], enum title code: [1], string is FAST: [1]
+    INFO           override by variable name, enum by field name :: enum is fast: [0], enum title code: [-1], string is FAST: [1]
+    INFO           override by input title, enum by title :: enum is fast: [1], enum title code: [1], string is FAST: [1]
+    INFO           override by variable name, enum as OpMode.fast :: enum is fast: [0], enum title code: [-1], string is FAST: [1]
+  DECISION: dropdowns use input.enum ({"enum_runs":true,"enum_override_works":true,"string_options_runs":true,"string_override_works":true,"dropdowns":"input.enum"})
+B4: PASS (probe ran; verdicts above)
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S0.pine` sha256 `7b9b15a35a6a51ad20f2b794ecfbabb6eba4bf9750e3a956b1a610d93ed04751`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S0 GATE: PASS**
+
+## S0 gate · 2026-12-04T00:15:30Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9` (2701 lines); G2 baseline `indicators/dol_engine.pine` sha256 `b542af8c8f5507e495cd319166c159fe256b6b643a2a9826da2d531fc9a4c649`
+- git HEAD `f5ab464`; config line (gate_steps.conf): `S0|DOL Price,DOL Score,DOL PoT %,Draw Direction D|last:5000||0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `e88e3f2e3edc5575e88ac409b0722cfde6df9c603b46e51445d981313d9335db`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `1ac246627e5a069a8200828961ffc4d159bd37b7a7e5a3388447e0cec15d9642`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `cdeaedad9eb753957587b8335a3b4ebe445a201172931a322b3dc9a4e4c2776f`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `a2a4b327a1000497b0ab0817b2ebc1a27036dedf7ca0b2ea3fb5d1671ec1e01a`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `4094a418f0730125daf8d913d726c769f4c24e458c55c41f3eff291e2d0aeaba`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `90eb105cd166d26259d40582810d1bcc8010d4a9b581fb0ca656ad4cd98e2273`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 2 warnings, 0 info | APEX lints APX1-7: 0 errors, 0 warnings, 9 info | file sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1729: [S3] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] validator S3 L1836: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `indicators/dol_engine.pine`)
+```
+OK c000_L52
+SUMMARY: 1 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S0) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 3 finding(s) (expected 3)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 4 finding(s) (expected 4)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S0 schedule)
+  section markers: none yet | statements: 2120 | request.* calls: 8 (8 unique; 62 tuple elements; limits 8 / 60)
+  L-PCT    REPORT   17 finding(s)  findings (report-only)
+  L-WORDS  REPORT   11 finding(s)  findings (report-only)
+  L-LBI    REPORT    3 finding(s)  findings (report-only)
+  L-TIME   REPORT    0 finding(s)  pass
+  L-REQ    REPORT    9 finding(s)  findings (report-only)
+  L-TAG    REPORT   16 finding(s)  findings (report-only)
+--- L-PCT (REPORT): 17 finding(s), first 8 shown
+  L155: "%" in a string literal outside f_fmtProb (statement delivIn)
+        > string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fil...
+  L213: "%" in a string literal outside f_fmtProb (statement minPoT)
+        > float  minPoT   = input.float(0.0, "Minimum PoT to Show DOL (%)", minval = 0.0, maxval = 95.0, step = 1.0, ...
+  L2314: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert...
+  L2323: "%" in a string literal outside f_fmtProb (statement alertcondition)
+        > alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target...
+  L2426: "%" in a string literal outside f_fmtProb (statement <block>)
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2468: "%" in a string literal outside f_fmtProb (statement <block>)
+        > string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, ...
+  L2484: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "\nPoT   " + str.tostring(activePoT * 100.0, "0.0") + "%" + (cls == "" ? "" : " · " + cls) + (na(etaHit) ?...
+  L2490: "%" in a string literal outside f_fmtProb (statement <block>)
+        > txt += "\nR:R   " + str.tostring(invRR, "0.0") + " · WIN≤H " + str.tostring(invWin * 100.0, "0") + "% ·...
+--- L-WORDS (REPORT): 11 finding(s), first 8 shown
+  L72: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+  L118: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Scoring, target selection and the accuracy ledger run on the most recent N bars. Levels are trac...
+  L129: banned wording: L5-word
+        > tooltip = "Same-side pools within this distance form a stack: the outermost one is the draw, the inner ones...
+  L182: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Nudges each level family (chart liquidity, external liquidity, FVG, OB/BRK) by its own hit rate ...
+  L199: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Clean: target zone with a Target / PoT label and a compact Timeframe / Bias table.\nTerminal: fu...
+  L223: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > string accView = input.string("Compact", "Accuracy Panel", options = ["Off", "Compact", "Full"], group = G_...
+  L224: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Terminal style. Grades every DOL the engine asserted on confirmed bars: hit rate, edge over a di...
+  L249: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Clean style: Timeframe / Bias table. Terminal style: full panel with draw, target, PoT and accur...
+--- L-LBI (REPORT): 3 finding(s)
+  L1666: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  inCalc = bar_index >= last_bar_index - calcBars
+  L1672: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+  L2270: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > if (accView != "Off" or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars...
+--- L-REQ (REPORT): 9 finding(s), first 8 shown
+  L994: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L995: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L996: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L1023: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L1038: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1039: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1085: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [h1O, h1H, h1L, h1C, h1V, h1T] = request.security(syminfo.tickerid, f_tfSafe("60"), [open[1], high[1], low[...
+  L1086: request.security_lower_tf cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, "60", [open, high, low, close, volume], ...
+--- L-TAG (REPORT): 16 finding(s), first 8 shown
+  L1397: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L2312: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + (clean ? f_tgtName(activeLv.kind, activeLv.src) : f_levelName(activeLv...
+  L2316: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L2318: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L2320: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("DOL Engine ▸ draw direction flipped " + (lastDirSide == 1 ? "▲ BUY-SIDE" : "▼ SELL-SIDE") + " ...
+  L2404: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, ob.price, "◇ OBJECTIVE · " + ob.tag(), style = label.style_label_left, color = co...
+  L2426: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2450: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+--- L-REQ review items (not findings): 4
+  L994: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L995: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L996: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1023: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S0)
+  section markers: none yet | logical lines: 2120 | functions/methods: 73 (6 history-dependent: f_structure, f_htfFvg, f_sessOpen, f_sessTrack, f_changed, f_changedT) | globals: 415
+  diff-aware blocking: on, 28 new/changed line(s) vs indicators/dol_engine.pine
+  plot counts: 10 of 64 (10 calls; 0 with a series colour) | transient parity plots: 0 of 31
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    50 finding(s): 0 blocking, 50 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 50 finding(s), first 8 shown (blocking first)
+  L1088 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvO = array.new<float>()
+  L1089 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvH = array.new<float>()
+  L1090 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvL = array.new<float>()
+  L1091 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvC = array.new<float>()
+  L1092 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvV = array.new<float>()
+  L1093 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>   lvB = array.new<int>()
+  L1131 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L1132 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+plot rows: L2323 alertcondition=1, L2324 alertcondition=1, L2325 alertcondition=1, L2326 alertcondition=1, L2696 plot=1, L2697 plot=1, L2698 plot=1, L2699 plot=1, L2700 plot=1, L2701 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 32743 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 32743 ms = 5.22 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3434 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL Score" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL PoT %" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 310/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 29804 ms | 6 plots | 2762 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4988, DOL Score:4988, DOL PoT %:4988, Draw Direction D:8000, Ledger Hit %:4685, Swept DOL Price:118
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 29804 ms = 3.73 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 2762 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4685/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 118/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 34937 ms | 6 plots | 3936 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4895, DOL Score:4895, DOL PoT %:4895, Draw Direction D:8000, Ledger Hit %:4695, Swept DOL Price:267
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 34937 ms = 4.37 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3936 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4695/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 267/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+not required for S0 (step card; gate_steps.conf names no G5 signals)
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S0.sh`, sha256 `c6d66bf885db9e053201de86c0f9cc63ac77be78a6f3137191cbdbd17544944e`)
+```
+B1 · S0 vs v2 on NQ 1h (run_pinets.mjs --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session)
+  v2 | OK PineTS 0.13.1 | 6271 bars | 31987 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  v2 |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  v2 |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  ref : indicators/dol_engine.pine (sha256 b542af8c8f5507e4…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+  test: apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+    PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+    PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+    PLOT "DOL PoT %": identical on 6271 bars (4770 non-na)
+    PLOT "Draw Direction D": identical on 6271 bars (6271 non-na)
+    PLOT "Ledger Hit %": identical on 6271 bars (4698 non-na)
+    PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+    ALERTS: identical (3434 events, messages included)
+    DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  RESULT: IDENTICAL
+B1: PASS
+B2 · validator result equals v2's
+  v2: 0 errors, 2 warnings, 0 info; lints 0/0/9
+  S0: 0 errors, 2 warnings, 0 info; lints 0/0/9
+  finding lines v2 [1710,1817,975,976,977,1004,1020,1647,1653,2293,2304] vs S0 [1729,1836,994,995,996,1023,1039,1666,1672,2312,2323]
+B2: PASS (same findings; line numbers, also inside messages, are normalised: the header grew)
+B3 · body byte-identical to v2 after the indicator() declaration
+  lines after the 2-line indicator() call: identical (2648 lines; v2 from L35, S0 from L54)
+  indicator() in S0: indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,  max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10) 
+B3: PASS
+B4 · PineTS construct probe (apex/APEX_TESTS/phase5/probes/p_constructs.pine)
+  probe apex/APEX_TESTS/phase5/probes/p_constructs.pine | PineTS 0.13.1 | apex/validation/data/NQ_1h.csv.gz (6271 bars) | script sha256 64363e7a0654df33…
+    RUNS+MATCH     input.enum (default)
+    RUNS+MATCH     input.string(options = ...) (default)
+    RUNS+MATCH     input.text_area + str.split + str.tonumber + timestamp(tz, ...)
+    RUNS+MATCH     polyline.new(array<chart.point>)
+    RUNS+MATCH     array.binary_search_leftmost + insert/remove on a sorted array
+    RUNS+MATCH     map<int, int>
+    RUNS+MATCH     UDT with an array<float> field (method mutation)
+    INFO           array.binary_search_leftmost, target below the first element :: PineTS returns [0]; docs mirrors disagree (jabez reference/array.md: 0; mmmy Functions.md: "next smallest element to the left", i.e. none). APEX code must guard this case explicitly.
+    RUNS+MATCH     drawings at the end (polylines alive) :: drawings {"labels":0,"lines":0,"boxes":0,"linefills":0,"polylines":2,"tables":0}; expected 2 polylines (path + cone)
+    RUNS+MATCH     runtime warnings :: 0 warnings
+    INFO           override by variable name, enum by title :: enum is fast: [1], enum title code: [1], string is FAST: [1]
+    INFO           override by variable name, enum by field name :: enum is fast: [0], enum title code: [-1], string is FAST: [1]
+    INFO           override by input title, enum by title :: enum is fast: [1], enum title code: [1], string is FAST: [1]
+    INFO           override by variable name, enum as OpMode.fast :: enum is fast: [0], enum title code: [-1], string is FAST: [1]
+  DECISION: dropdowns use input.enum ({"enum_runs":true,"enum_override_works":true,"string_options_runs":true,"string_override_works":true,"dropdowns":"input.enum"})
+B4: PASS (probe ran; verdicts above)
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S0.pine` sha256 `3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S0 GATE: PASS**
+
+## S0 step writer notes · 2026-12-04
+
+**Record of S0:** the gate entry of 2026-12-04T00:15:30Z above (file and snapshot sha256 `3adcb044…`). The earlier
+entry (00:03:58Z, sha256 `7b9b15a3…`) was written by a first S0 attempt. A workflow sync commit (`e077759`,
+"dev-notes: sync research and workflow state") took that attempt's files into git, but the "APEX Phase 5 S0" commit
+was never made. This attempt checked that work against the S0 card and the architecture, finished the missing scope
+(below), re-ran the gate and made the S0 commit. The first entry stays in the log as history.
+
+### Scope delivered (S0 card)
+- `apex/APEX_ULTIMATE.pine` is a byte copy of `indicators/dol_engine.pine` (sha256 `b542af8c…`, overhaul commit
+  48fb4d3). Only the header comment and the `indicator()` call differ. B3 shows the remaining 2,648 lines are
+  byte-identical. `indicators/dol_engine.pine` was not edited.
+- Scaffolding in `apex/APEX_TESTS/phase5/`:
+  - `step_gate.sh` (G1-G6, milestone, behavioural hook);
+  - `lint_apex.sh`, the six ARCH §7.3 lints, each switchable;
+  - `reality_apex.mjs` (new in this attempt, see decision 3);
+  - `lint_selftest.sh` with `lint_controls/` (bad/good fixtures for both tools);
+  - `gate_eval.mjs`, `compare_runs.mjs`, `gate_steps.conf`, `behavioural/S0.sh`, this log, `snapshots/S0.pine`;
+  - `out/` (git-ignored by `phase5/.gitignore`), `ref/README.md`;
+  - `probes/p_constructs.pine` with `probes/check_p_constructs.mjs` (independent JS references).
+- Interfaces exported: none (the file still behaves as v2).
+
+### Decisions
+1. **Dropdowns use `input.enum`** (ARCH §17.5 allows it once this probe confirms PineTS support). In probe B4, `input.enum` and
+   `input.string(options = …)` both run and both match the reference, with defaults and with harness overrides.
+   - Harness note for later steps: an enum override works when it is passed by input title, or by variable name with the option's *title* (`"FAST"`).
+   - Passing the enum field name (`fast`) or `OpMode.fast` silently keeps the default (B4 INFO rows).
+2. **Constructs that run in PineTS 0.13.1** (all RUNS+MATCH), so none of them is "TradingView-only" for the steps that use them:
+   - `input.text_area` with `str.split`, `str.tonumber` and `timestamp(tz, …)`;
+   - `polyline.new(array<chart.point>)` (2 alive: path and cone);
+   - `array.binary_search_leftmost` with `insert`/`remove` on a sorted array;
+   - `map<int, int>`;
+   - a UDT holding an `array<float>` field, mutated through a method.
+
+   Two open points for later writers:
+   - `binary_search_leftmost` with a target below the first element: PineTS returns 0, and the docs mirrors disagree (jabez `reference/array.md`: 0; mmmy `Functions.md`: "next smallest element to the left", i.e. none). APEX code must guard that case explicitly, as probe P5 does.
+   - `array.binary_search_rightmost` (the S10 Draw Score, ARCH §8.4) is not on the S0 probe list and was not probed. S10 must check it in PineTS before relying on it.
+3. **Pine-reality checks added to G3** (BUILD_PLAN §1 adds them "to G1/G3 at every step"; the first attempt did not implement them).
+   - `reality_apex.mjs` runs five checks:
+     - RC-PLOT: plot counts ≤ 64 per docs `limitations.md` "Plot limits", with a series colour counted twice and transient parity plots ≤ 31;
+     - RC-GLOB: no reassignment of a non-local inside a function or method;
+     - RC-HIST: `ta.*` and history-dependent function calls never inside a global if/for/while/switch block or §13; literal offsets ≤ 500 except on `time`;
+     - RC-COLL: every `array.new*` / `matrix.new*` / `map.new*` states its maximum;
+     - RC-DRAW: past x through `f_x`, future x ≤ `bar_index` + 500.
+   - The controls in `lint_selftest.sh` prove every check can fire (bad: 2/2/3/3/2 findings) and that compliant code passes (good: 0).
+   - **Blocking policy:**
+     - RC-PLOT and RC-GLOB always block. v2 passes both: 10 of 64 plot counts (6 data-window plots + 4 `alertcondition`s, constant or input colours) and 0 reassignments of globals in functions.
+     - RC-HIST, RC-COLL and RC-DRAW block on the lines a step adds or changes (`diff` against the previous snapshot), report inherited lines, and block everywhere from S20.
+     - Reason: the S0 card forbids edits to the v2 body, and 50 inherited v2 allocations state no cap. Every later step must comply on the lines it touches, and the S20 hardening step clears the rest.
+   - **Conventions for later writers:**
+     - a collection's maximum is a `// cap N` comment on the allocation statement (N an integer, ≤ 100,000 elements or ≤ 50,000 map pairs);
+     - transient parity plot titles start with `PARITY` (counted and listed by name in the gate log; S20 removes them all).
+   - **Limits:** these are regex and indentation heuristics on lexed source: review evidence, not proof (ARCH §2 principle 12: the TradingView compile is still required).
+     - Any colour the tool cannot prove to be constant or input counts as series, so the plot count is over-stated, never under-stated.
+     - Unresolved drawing x values are listed as review items (0 at S0).
+4. **G2 baseline at S0** is `indicators/dol_engine.pine`, since no S-1 snapshot exists.
+5. **G5 is not run at S0.** The S0 card's acceptance is G1-G4 and G6. The S1 and S2 cards say the same, and `gate_steps.conf` names no G5 signals before S3.
+
+### Discrepancies (the architecture wins; recorded per BUILD_PLAN process rules)
+- **D1 · `behind_chart`.**
+  - ARCH §5 (§00 row and the "Z-order is script-wide" rule) states `behind_chart = true` explicitly in `indicator()`. The S0 card's call elides it ("…"), and the first attempt omitted it.
+  - Added. Docs `Functions.md`: `behind_chart (const bool)`, "The default is true", so behaviour is unchanged: B1 is identical and the validator result is unchanged.
+- **D2 · licence.** ARCH §5 §00 lists a licence line. The repository has no licence file and the user has not chosen one. S0 adds none rather than invent one; this stays open for S20 (header) and the user's checklist.
+- **D3 · header ledgers.**
+  - ARCH §5 §00 lists comment ledgers of requests, plots and drawings in the header. The S4 card writes the request ledger at §08, and S20 re-counts all of them.
+  - At S0 the file is v2: 8 request calls and 62 tuple elements (L-REQ count), 10 plot counts, and v2's drawing use. So no APEX ledger is written yet; that is not a conflict with the architecture, only its timing.
+- **D4 · L-WORDS switch-on (the plan disagrees with itself; the architecture sets no schedule).**
+  - The S0 card says L-WORDS and L-TAG become blocking at S17. The S15 card switches L-WORDS on.
+  - `lint_apex.sh` applies S15 to L-WORDS (the later, stricter card) and S17 to L-TAG.
+
+### Acceptance evidence (S0 card)
+- **G1-G4 and G6:** PASS; G5 is N/A.
+- **B1:** S0 equals the v2 run of `indicators/dol_engine.pine` on NQ 1h bar for bar:
+  - all 6 plots;
+  - 3,434 alert events, messages included;
+  - drawings alive at the end.
+- **B2:** the validator result equals v2's: 0 errors and 2 warnings. Both warnings are the inherited S3 accumulator warnings on `liqEvt` and `nextId`; `liqEvt` is removed in S2.
+- **B3:** the body is byte-identical to v2.
+- **Cost baseline** (PineTS ms/bar, machine-dependent, for the S3 comparison): NQ 1h 5.22, ES 5m 3.73, BTC 1h 4.37.
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6).
+
+## S0 gate · 2026-12-04T09:13:12Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9` (2701 lines); G2 baseline `indicators/dol_engine.pine` sha256 `b542af8c8f5507e495cd319166c159fe256b6b643a2a9826da2d531fc9a4c649`
+- git HEAD `60328b3`; config line (gate_steps.conf): `S0|DOL Price,DOL Score,DOL PoT %,Draw Direction D|last:5000||0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `8cd8cd674f85dcb9940f1f3119ed27802ca2c4678688702633d26b38dcac315c`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `328e8fc0b1b1139a65e6f54933fd50a93239c5d013a2f550e60eff5ba02fa990`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `bff4c6f8e05b02605081480cce6bd7b993cb2c057ca9b1da53bf5ff4ac39fe9e`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `4094a418f0730125daf8d913d726c769f4c24e458c55c41f3eff291e2d0aeaba`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `90eb105cd166d26259d40582810d1bcc8010d4a9b581fb0ca656ad4cd98e2273`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `15797e0ef5b32b562db183a6797b6c71445653c7f5f58142943f8e32ec378fde`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 2 warnings, 0 info | APEX lints APX1-7: 0 errors, 0 warnings, 9 info | file sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1729: [S3] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] validator S3 L1836: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `indicators/dol_engine.pine`)
+```
+OK c000_L52
+SUMMARY: 1 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S0) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S0 schedule)
+  section markers: none yet | statements: 2120 | request.* calls: 8 (8 unique; 62 tuple elements; limits 8 / 60)
+  L-PCT    REPORT   17 finding(s)  findings (report-only)
+  L-WORDS  REPORT   11 finding(s)  findings (report-only)
+  L-LBI    REPORT    3 finding(s)  findings (report-only)
+  L-TIME   REPORT    0 finding(s)  pass
+  L-REQ    REPORT   17 finding(s)  findings (report-only)
+  L-TAG    REPORT   16 finding(s)  findings (report-only)
+--- L-PCT (REPORT): 17 finding(s), first 8 shown
+  L155: "%" in a string literal outside f_fmtProb (statement delivIn)
+        > string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fil...
+  L213: "%" in a string literal outside f_fmtProb (statement minPoT)
+        > float  minPoT   = input.float(0.0, "Minimum PoT to Show DOL (%)", minval = 0.0, maxval = 95.0, step = 1.0, ...
+  L2314: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert...
+  L2323: "%" in a string literal outside f_fmtProb (statement alertcondition)
+        > alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target...
+  L2426: "%" in a string literal outside f_fmtProb (statement <block>)
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2468: "%" in a string literal outside f_fmtProb (statement <block>)
+        > string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, ...
+  L2484: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "\nPoT   " + str.tostring(activePoT * 100.0, "0.0") + "%" + (cls == "" ? "" : " · " + cls) + (na(etaHit) ?...
+  L2490: "%" in a string literal outside f_fmtProb (statement <block>)
+        > txt += "\nR:R   " + str.tostring(invRR, "0.0") + " · WIN≤H " + str.tostring(invWin * 100.0, "0") + "% ·...
+--- L-WORDS (REPORT): 11 finding(s), first 8 shown
+  L72: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+  L118: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Scoring, target selection and the accuracy ledger run on the most recent N bars. Levels are trac...
+  L129: banned wording: L5-word
+        > tooltip = "Same-side pools within this distance form a stack: the outermost one is the draw, the inner ones...
+  L182: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Nudges each level family (chart liquidity, external liquidity, FVG, OB/BRK) by its own hit rate ...
+  L199: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Clean: target zone with a Target / PoT label and a compact Timeframe / Bias table.\nTerminal: fu...
+  L223: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > string accView = input.string("Compact", "Accuracy Panel", options = ["Off", "Compact", "Full"], group = G_...
+  L224: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Terminal style. Grades every DOL the engine asserted on confirmed bars: hit rate, edge over a di...
+  L249: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Clean style: Timeframe / Bias table. Terminal style: full panel with draw, target, PoT and accur...
+--- L-LBI (REPORT): 3 finding(s)
+  L1666: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  inCalc = bar_index >= last_bar_index - calcBars
+  L1672: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+  L2270: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > if (accView != "Off" or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars...
+--- L-REQ (REPORT): 17 finding(s), first 8 shown
+  L994: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L995: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L996: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L1023: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L1038: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1039: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1085: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [h1O, h1H, h1L, h1C, h1V, h1T] = request.security(syminfo.tickerid, f_tfSafe("60"), [open[1], high[1], low[...
+  L1086: request.security_lower_tf cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, "60", [open, high, low, close, volume], ...
+--- L-TAG (REPORT): 16 finding(s), first 8 shown
+  L1397: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L2312: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + (clean ? f_tgtName(activeLv.kind, activeLv.src) : f_levelName(activeLv...
+  L2316: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L2318: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L2320: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("DOL Engine ▸ draw direction flipped " + (lastDirSide == 1 ? "▲ BUY-SIDE" : "▼ SELL-SIDE") + " ...
+  L2404: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, ob.price, "◇ OBJECTIVE · " + ob.tag(), style = label.style_label_left, color = co...
+  L2426: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2450: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+--- L-REQ review items (not findings): 4
+  L994: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L995: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L996: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1023: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S0)
+  section markers: none yet | logical lines: 2120 | functions/methods: 73 (6 history-dependent: f_structure, f_htfFvg, f_sessOpen, f_sessTrack, f_changed, f_changedT) | globals: 415
+  diff-aware blocking: on, 28 new/changed line(s) vs indicators/dol_engine.pine
+  plot counts: 10 of 64 (10 calls; 0 with a series colour) | transient parity plots: 0 of 31
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    50 finding(s): 0 blocking, 50 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 50 finding(s), first 8 shown (blocking first)
+  L1088 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvO = array.new<float>()
+  L1089 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvH = array.new<float>()
+  L1090 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvL = array.new<float>()
+  L1091 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvC = array.new<float>()
+  L1092 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvV = array.new<float>()
+  L1093 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>   lvB = array.new<int>()
+  L1131 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L1132 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+plot rows: L2323 alertcondition=1, L2324 alertcondition=1, L2325 alertcondition=1, L2326 alertcondition=1, L2696 plot=1, L2697 plot=1, L2698 plot=1, L2699 plot=1, L2700 plot=1, L2701 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 52455 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 52455 ms = 8.36 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3434 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL Score" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL PoT %" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 310/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 42583 ms | 6 plots | 2762 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4988, DOL Score:4988, DOL PoT %:4988, Draw Direction D:8000, Ledger Hit %:4685, Swept DOL Price:118
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 42583 ms = 5.32 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 2762 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4685/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 118/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 56811 ms | 6 plots | 3936 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4895, DOL Score:4895, DOL PoT %:4895, Draw Direction D:8000, Ledger Hit %:4695, Swept DOL Price:267
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 56811 ms = 7.10 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3936 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4695/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 267/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+not required for S0 (step card; gate_steps.conf names no G5 signals)
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S0.sh`, sha256 `c6d66bf885db9e053201de86c0f9cc63ac77be78a6f3137191cbdbd17544944e`)
+```
+B1 · S0 vs v2 on NQ 1h (run_pinets.mjs --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session)
+  v2 | OK PineTS 0.13.1 | 6271 bars | 45734 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  v2 |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  v2 |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  ref : indicators/dol_engine.pine (sha256 b542af8c8f5507e4…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+  test: apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+    PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+    PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+    PLOT "DOL PoT %": identical on 6271 bars (4770 non-na)
+    PLOT "Draw Direction D": identical on 6271 bars (6271 non-na)
+    PLOT "Ledger Hit %": identical on 6271 bars (4698 non-na)
+    PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+    ALERTS: identical (3434 events, messages included)
+    DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  RESULT: IDENTICAL
+B1: PASS
+B2 · validator result equals v2's
+  v2: 0 errors, 2 warnings, 0 info; lints 0/0/9
+  S0: 0 errors, 2 warnings, 0 info; lints 0/0/9
+  finding lines v2 [1710,1817,975,976,977,1004,1020,1647,1653,2293,2304] vs S0 [1729,1836,994,995,996,1023,1039,1666,1672,2312,2323]
+B2: PASS (same findings; line numbers, also inside messages, are normalised: the header grew)
+B3 · body byte-identical to v2 after the indicator() declaration
+  lines after the 2-line indicator() call: identical (2648 lines; v2 from L35, S0 from L54)
+  indicator() in S0: indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,  max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10) 
+B3: PASS
+B4 · PineTS construct probe (apex/APEX_TESTS/phase5/probes/p_constructs.pine)
+  probe apex/APEX_TESTS/phase5/probes/p_constructs.pine | PineTS 0.13.1 | apex/validation/data/NQ_1h.csv.gz (6271 bars) | script sha256 64363e7a0654df33…
+    RUNS+MATCH     input.enum (default)
+    RUNS+MATCH     input.string(options = ...) (default)
+    RUNS+MATCH     input.text_area + str.split + str.tonumber + timestamp(tz, ...)
+    RUNS+MATCH     polyline.new(array<chart.point>)
+    RUNS+MATCH     array.binary_search_leftmost + insert/remove on a sorted array
+    RUNS+MATCH     map<int, int>
+    RUNS+MATCH     UDT with an array<float> field (method mutation)
+    INFO           array.binary_search_leftmost, target below the first element :: PineTS returns [0]; docs mirrors disagree (jabez reference/array.md: 0; mmmy Functions.md: "next smallest element to the left", i.e. none). APEX code must guard this case explicitly.
+    RUNS+MATCH     drawings at the end (polylines alive) :: drawings {"labels":0,"lines":0,"boxes":0,"linefills":0,"polylines":2,"tables":0}; expected 2 polylines (path + cone)
+    RUNS+MATCH     runtime warnings :: 0 warnings
+    INFO           override by variable name, enum by title :: enum is fast: [1], enum title code: [1], string is FAST: [1]
+    INFO           override by variable name, enum by field name :: enum is fast: [0], enum title code: [-1], string is FAST: [1]
+    INFO           override by input title, enum by title :: enum is fast: [1], enum title code: [1], string is FAST: [1]
+    INFO           override by variable name, enum as OpMode.fast :: enum is fast: [0], enum title code: [-1], string is FAST: [1]
+  DECISION: dropdowns use input.enum ({"enum_runs":true,"enum_override_works":true,"string_options_runs":true,"string_override_works":true,"dropdowns":"input.enum"})
+B4: PASS (probe ran; verdicts above)
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S0.pine` sha256 `3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S0 GATE: PASS**
+
+## S0 independent review · 2026-12-04
+
+**Reviewer's scope:** the S0 commit `e7f812b` against the S0 card (BUILD_PLAN §2), BUILD_PLAN §1 and ARCH §5, §7.3,
+§16.2, §16.3 and §17.5. I did not write S0. The gate entry just above (the reviewer's re-run) is the record of the
+reviewed state. `apex/APEX_ULTIMATE.pine` and `snapshots/S0.pine` are unchanged by this review (sha256 `3adcb044…`),
+and `indicators/dol_engine.pine` was not edited.
+
+### What was checked and holds (no change)
+- **The `.pine` diff against v2** is only the header comment and the `indicator()` call; B3 confirms the remaining
+  2,648 lines are byte-identical.
+  - `indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
+    max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)` matches ARCH §5
+    §00.
+  - Every argument exists in the docs signature (`reference/core.md` and mmmy `Functions.md`: `indicator(title,
+    shorttitle, overlay, …, max_polylines_count, dynamic_requests, behind_chart)`), all `const`.
+  - `behind_chart` defaults to `true` per the docs, so D1 changes no behaviour.
+  - `max_bars_back(time, 5000)` (ARCH §5 §00) is inherited from v2 at L58.
+- **The header honesty text** carries the NOT RUN list and makes no non-repainting claim; v2's description is
+  labelled as inherited.
+- **Scaffolding against the card:**
+  - `step_gate.sh` runs G1-G6, the milestone gate and the behavioural hook;
+  - G5 uses `--self-test --with-live`, which is what yields the 12 controls of OFFLINE_TOOLCHAIN T3 (8 without it);
+  - `out/` is git-ignored and `ref/` exists;
+  - the RC-PLOT counting rules match the docs `limitations.md` "Plot limits" examples;
+  - the construct probe compares PineTS with independent JavaScript references (for example, Intl-based time-zone
+    conversion for `timestamp(tz, …)`).
+- **Writer's discrepancies D1-D4:** accepted as recorded.
+
+### Defects found and fixed (scaffolding only; minimal)
+1. **L-PCT lacked the ARCH §7.3 cone-band whitelist** (item 1; RT_pine P-12).
+   - Problem: the S3 card exports `BAND_TXT` and switches L-PCT to blocking. `const string BAND_TXT = "80% range"`
+     would therefore have failed the S3 gate.
+   - Fix: `lint_apex.sh` exempts the constant named by `APEX_BAND_CONST` (default `BAND_TXT`), but only as a
+     `const string` declaration, and only in §01 once the file has section markers.
+   - Controls: `good.pine` declares it under `// §01`; `bad.pine` adds a non-const `string BAND_TXT` that must be
+     flagged (L-PCT 3 → 4).
+2. **L-REQ lacked the ARCH §7.3 R7 exception checks** (item 5).
+   - Problem: for `request.security_lower_tf` the lint checked neither that its timeframe is not wrapped in
+     `f_tfSafe()` nor that its arrays are read only in §13. It also checked `lookahead_off` only on
+     `request.security`, whereas the ARCH rule is that no `request.*` uses it.
+   - Fix: all three checks are added.
+     - With no section markers yet, every read of an R7 result is reported.
+     - At S0 that adds 8 report-only findings on v2's volume-profile reads of `iO…iV`. S2 removes that 1H profile
+       feed, and S4 adds the APEX R7.
+   - Controls: `bad.pine` adds an R7 call with `f_tfSafe("15")` and a read in §08 (L-REQ 4 → 6). `good.pine` adds a
+     compliant R7 call that is read only in §13.
+3. **RC-GLOB missed reassignment of a function's own parameters.**
+   - Problem: docs `language/user_defined_functions.md` ("Cannot modify global variables or parameters", both
+     mirrors) say a function body "cannot use these operators to reassign function parameters". `reality_apex.mjs`
+     counted parameters as locals, so a TradingView compile error would have passed G3.
+   - Fix: parameters are now tracked apart from declared locals, and `p := …` on an undeclared parameter is flagged.
+     v2 has none (0 findings).
+   - Controls: `reality_bad.pine` adds `f_clampLen(int len)` reassigning `len` (RC-GLOB 2 → 3); `reality_good.pine`
+     adds the copy-to-local form.
+4. **G1 did not catch a blanket `// apex-ignore`.**
+   - Problem: `validate.cjs` `suppressed()` treats a bare `// apex-ignore` (no `: ids`) as suppressing every APX
+     check on the line, with no reason. `gate_eval.mjs g1` only checked `apex-ignore: APXn` forms, so an APX1, APX3,
+     APX6 or APX7 error could be silenced against the G1 pass rule.
+   - Fix: a bare `// apex-ignore` now counts as a suppression without a written reason.
+   - Tested on a fixture: bare form and `APX3` without a reason are flagged; a reasoned `APX2` and an `L-PCT` lint
+     suppression are not. On S0 the result is 0.
+
+`lint_selftest.sh` expected counts were updated to match the new controls. It passes, and so do G1-G4, G6 and B in
+the gate entry above.
+
+A workflow sync commit (`7bf7bdf`, "dev-notes: sync research and workflow state") took the fixed scaffolding into git
+before the review commit was made. The files are:
+- `gate_eval.mjs`, `lint_apex.sh`, `lint_selftest.sh`, `reality_apex.mjs`;
+- `lint_controls/bad.pine`, `good.pine`, `reality_bad.pine`, `reality_good.pine`.
+
+The committed content is the reviewed content (no diff against the working tree). The "APEX Phase 5 S0 review fixes"
+commit therefore carries only this log.
+
+### Residual (not fixed here; owner in brackets)
+- **`validate.cjs` suppression parsing** (outside S0's files) [later step writers]: the id list `[A-Z0-9, ]+`
+  swallows a reason that starts with capitals or digits. For example, `// apex-ignore: APX7 R7 lower-TF` reads the
+  ids as `APX7 R7` and does **not** suppress.
+  - It fails safe: the finding stays, so G1 fails visibly.
+  - Convention: separate the reason with a dash or another character outside that set, as in
+    `// apex-ignore: APX7 - reason`.
+- **The S0 cost baseline** varies with machine load. The reviewer's recorded gate run above measured NQ 1h 8.36,
+  ES 5m 5.32 and BTC 1h 7.10 ms/bar, with the three runs in parallel; the writer's run gave 5.22 / 3.73 / 4.37. For
+  S3, compare runs made under the same load, not across sessions.
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6).
+
+## S1 gate · 2026-12-04T19:43:43Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398` (2331 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S0.pine` sha256 `3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9`
+- git HEAD `fcad739`; config line (gate_steps.conf): `S0|DOL Price,DOL Score,DOL PoT %,Draw Direction D|last:5000||0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `8cd8cd674f85dcb9940f1f3119ed27802ca2c4678688702633d26b38dcac315c`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `328e8fc0b1b1139a65e6f54933fd50a93239c5d013a2f550e60eff5ba02fa990`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `bff4c6f8e05b02605081480cce6bd7b993cb2c057ca9b1da53bf5ff4ac39fe9e`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `25119a8c56c1c873e3d39dd32fe29624c6dcb95c3ce15f82655953fa1aeef94f`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `90eb105cd166d26259d40582810d1bcc8010d4a9b581fb0ca656ad4cd98e2273`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `621303e57dbf44032176ff52ee46eb1ada540144682ac4c4019f28e46b6653d8`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 2 warnings, 0 info | APEX lints APX1-7: 0 errors, 3 warnings, 8 info | file sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1626: [S3] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] validator S3 L1719: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] apex-lint APX3 L910: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L911: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L912: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S0.pine`)
+```
+OK c013_L77
+OK c015_L79
+OK c086_L203
+OK c088_L205
+OK c095_L219
+OK c096_L221
+OK c100_L228
+OK c101_L233
+OK c102_L234
+OK c104_L239
+OK c105_L242
+OK c115_L257
+OK c120_L262
+OK c122_L264
+OK c124_L268
+OK c125_L269
+OK c126_L270
+OK c127_L271
+OK c128_L272
+OK c129_L273
+OK c130_L274
+OK c144_L292
+OK c146_L334
+OK c171_L561
+OK c172_L565
+OK c285_L999
+OK c369_L1369
+OK c382_L1546
+OK c388_L1562
+OK c390_L2166
+OK c395_L2182
+OK c406_L2206
+OK c407_L2208
+OK c408_L2212
+OK c409_L2293
+OK c410_L2296
+SUMMARY: 36 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S1) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S1 schedule)
+  section markers: none yet | statements: 1785 | request.* calls: 8 (8 unique; 62 tuple elements; limits 8 / 60)
+  L-PCT    REPORT    8 finding(s)  findings (report-only)
+  L-WORDS  REPORT    4 finding(s)  findings (report-only)
+  L-LBI    REPORT    3 finding(s)  findings (report-only)
+  L-TIME   REPORT    0 finding(s)  pass
+  L-REQ    REPORT   17 finding(s)  findings (report-only)
+  L-TAG    REPORT   14 finding(s)  findings (report-only)
+--- L-PCT (REPORT): 8 finding(s)
+  L158: "%" in a string literal outside f_fmtProb (statement delivIn)
+        > string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fil...
+  L209: "%" in a string literal outside f_fmtProb (statement minPoT)
+        > float  minPoT   = input.float(0.0, "Minimum PoT to Show DOL (%)", minval = 0.0, maxval = 95.0, step = 1.0, ...
+  L2185: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert...
+  L2194: "%" in a string literal outside f_fmtProb (statement alertcondition)
+        > alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target...
+  L2254: "%" in a string literal outside f_fmtProb (statement <block>)
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2285: "%" in a string literal outside f_fmtProb (statement <block>)
+        > string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, ...
+  L2328: "%" in a string literal outside f_fmtProb (statement plot)
+        > plot(activePoT * 100.0, "DOL PoT %", color = cAbove, display = display.data_window, precision = 1)
+  L2330: "%" in a string literal outside f_fmtProb (statement plot)
+        > plot(hitOut, "Ledger Hit %", color = cAbove, display = display.data_window)
+--- L-WORDS (REPORT): 4 finding(s)
+  L75: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+  L121: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Scoring, target selection and the accuracy ledger run on the most recent N bars. Levels are trac...
+  L132: banned wording: L5-word
+        > tooltip = "Same-side pools within this distance form a stack: the outermost one is the draw, the inner ones...
+  L185: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Nudges each level family (chart liquidity, external liquidity, FVG, OB/BRK) by its own hit rate ...
+--- L-LBI (REPORT): 3 finding(s)
+  L1563: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  inCalc = bar_index >= last_bar_index - calcBars
+  L1569: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+  L2141: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > if (useLedger or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
+--- L-REQ (REPORT): 17 finding(s), first 8 shown
+  L910: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L911: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L912: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L939: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L954: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L955: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1001: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [h1O, h1H, h1L, h1C, h1V, h1T] = request.security(syminfo.tickerid, f_tfSafe("60"), [open[1], high[1], low[...
+  L1002: request.security_lower_tf cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, "60", [open, high, low, close, volume], ...
+--- L-TAG (REPORT): 14 finding(s), first 8 shown
+  L1311: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L2183: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ "...
+  L2187: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L2189: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L2191: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("DOL Engine ▸ draw direction flipped " + (lastDirSide == 1 ? "▲ BUY-SIDE" : "▼ SELL-SIDE") + " ...
+  L2254: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2268: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L2286: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, activeLv.price, tTx,
+--- L-REQ review items (not findings): 4
+  L910: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L911: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L912: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L939: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S1)
+  section markers: none yet | logical lines: 1785 | functions/methods: 65 (6 history-dependent: f_structure, f_htfFvg, f_sessOpen, f_sessTrack, f_changed, f_changedT) | globals: 395
+  diff-aware blocking: on, 83 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S0.pine
+  plot counts: 10 of 64 (10 calls; 0 with a series colour) | transient parity plots: 0 of 31
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    47 finding(s): 0 blocking, 47 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 47 finding(s), first 8 shown (blocking first)
+  L1004 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvO = array.new<float>()
+  L1005 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvH = array.new<float>()
+  L1006 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvL = array.new<float>()
+  L1007 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvC = array.new<float>()
+  L1008 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvV = array.new<float>()
+  L1009 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>   lvB = array.new<int>()
+  L1047 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L1048 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+plot rows: L2194 alertcondition=1, L2195 alertcondition=1, L2196 alertcondition=1, L2197 alertcondition=1, L2326 plot=1, L2327 plot=1, L2328 plot=1, L2329 plot=1, L2330 plot=1, L2331 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 95046 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 95046 ms = 15.16 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3434 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL Score" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL PoT %" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 310/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 86639 ms | 6 plots | 2762 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4988, DOL Score:4988, DOL PoT %:4988, Draw Direction D:8000, Ledger Hit %:4685, Swept DOL Price:118
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 86639 ms = 10.83 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 2762 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4685/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 118/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 102409 ms | 6 plots | 3936 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4895, DOL Score:4895, DOL PoT %:4895, Draw Direction D:8000, Ledger Hit %:4695, Swept DOL Price:267
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 102409 ms = 12.80 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3936 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4695/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 267/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+not required for S1 (step card; gate_steps.conf names no G5 signals)
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S1.sh`, sha256 `b88d1fc29a413d50e4b790106d31ea2a07050bd46c059a291b030b0147c410a8`)
+```
+Runs (S1 = apex/APEX_ULTIMATE.pine sha256 a7147c9136a5768c…; S0 = apex/APEX_TESTS/phase5/snapshots/S0.pine sha256 3adcb044a8b57cc5…)
+  reuse apex/APEX_TESTS/phase5/out/S1_NQ60.json (script a7147c9136a5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_BTC60.json (script a7147c9136a5…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_ES5.json (script a7147c9136a5…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S0_NQ60.json (script 3adcb044a8b5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_tog_S1_NQ60.json (script a7147c9136a5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S0_BTC60.json (script 3adcb044a8b5…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S0_ES5.json (script 3adcb044a8b5…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S1_tog_S0_NQ60.json (script 3adcb044a8b5…, data d32fe8a350e7…)
+B1 · engine plots equal S0 (card: DOL Price, DOL Score, Swept DOL Price; NQ 1h and ES 5m)
+  [NQ60]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+      PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+      PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+      PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+    RESULT: IDENTICAL
+  [ES5]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+      PLOT "DOL Price": identical on 8000 bars (4988 non-na)
+      PLOT "DOL Score": identical on 8000 bars (4988 non-na)
+      PLOT "Swept DOL Price": identical on 8000 bars (118 non-na)
+    RESULT: IDENTICAL
+B1: PASS
+B2 · drawings alive at the end <= S0's, per type (NQ 1h, ES 5m, BTC 1h)
+  [NQ60] S0 {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}  S1 {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  [ES5] S0 {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}  S1 {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  [BTC60] S0 {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}  S1 {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+B2: PASS
+B3 · default inputs: S1 equals S0 on every plot, alert event and drawing count (NQ 1h, ES 5m, BTC 1h)
+  [NQ60]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+      PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+      PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+      PLOT "DOL PoT %": identical on 6271 bars (4770 non-na)
+      PLOT "Draw Direction D": identical on 6271 bars (6271 non-na)
+      PLOT "Ledger Hit %": identical on 6271 bars (4698 non-na)
+      PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+      ALERTS: identical (3434 events, messages included)
+      DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+  [ES5]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+      PLOT "DOL Price": identical on 8000 bars (4988 non-na)
+      PLOT "DOL Score": identical on 8000 bars (4988 non-na)
+      PLOT "DOL PoT %": identical on 8000 bars (4988 non-na)
+      PLOT "Draw Direction D": identical on 8000 bars (8000 non-na)
+      PLOT "Ledger Hit %": identical on 8000 bars (4685 non-na)
+      PLOT "Swept DOL Price": identical on 8000 bars (118 non-na)
+      ALERTS: identical (2762 events, messages included)
+      DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+  [BTC60]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/BTC_1h.csv.gz (8000 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/BTC_1h.csv.gz (8000 bars, inputs {})
+      PLOT "DOL Price": identical on 8000 bars (4895 non-na)
+      PLOT "DOL Score": identical on 8000 bars (4895 non-na)
+      PLOT "DOL PoT %": identical on 8000 bars (4895 non-na)
+      PLOT "Draw Direction D": identical on 8000 bars (8000 non-na)
+      PLOT "Ledger Hit %": identical on 8000 bars (4695 non-na)
+      PLOT "Swept DOL Price": identical on 8000 bars (267 non-na)
+      ALERTS: identical (3936 events, messages included)
+      DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+B3: PASS
+B4 · kept displays ON (invalidation, 2 secondary targets, candidate pool, ghost trail) on NQ 1h
+  S0 inputs {"Show Invalidation + R:R":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true}
+  S1 inputs {"Show Invalidation":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true}
+    ref : apex/APEX_TESTS/phase5/snapshots/S0.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {"Show Invalidation + R:R":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {"Show Invalidation":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true})
+      PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+      PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+      PLOT "DOL PoT %": identical on 6271 bars (4770 non-na)
+      PLOT "Draw Direction D": identical on 6271 bars (6271 non-na)
+      PLOT "Ledger Hit %": identical on 6271 bars (4698 non-na)
+      PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+      ALERTS: identical (3434 events, messages included)
+      DRAWINGS at end identical: {"labels":16,"lines":40,"boxes":14,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+  toggles took effect: S1 default {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} vs S1 toggled {"labels":16,"lines":40,"boxes":14,"linefills":0,"polylines":0,"tables":1} (more lines and labels)
+B4: PASS
+B5 · removed identifiers absent from code (comments stripped); kept elements present
+  theme options: "Classic", "Custom"
+  checked 48 removed identifiers/strings, 16 kept identifiers, 6 plots
+B5: PASS
+B6 · validator: 0 errors and no new error or warning against S0
+  S0: 0 errors, 2 warnings; lints 0/3/8
+  S1: 0 errors, 2 warnings; lints 0/3/8
+    S1 finding L1626 validator/S3 sev 1: [S3] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bar
+    S1 finding L1719 validator/S3 sev 1: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bar
+    S1 finding L543 apex-lint/APX5 sev 2: time_close(tf): PineTS 0.13.1 returns the session OPEN for "D" and a UTC-grid bucket time for intraday timefra
+    S1 finding L544 apex-lint/APX5 sev 2: time()/time_close() with a negative bars_back: PineTS 0.13.1 returns na on every bar for both (TradingView ret
+    S1 finding L910 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S1 finding L911 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S1 finding L912 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S1 finding L939 apex-lint/APX3 sev 2: request.security(..., lookahead_on) evaluates user function 'f_htfFvg()'; every returned value carries a visib
+    S1 finding L955 apex-lint/APX5 sev 2: weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the 
+    S1 finding L1563 apex-lint/APX4 sev 2: last_bar_index / last_bar_time (depend on the loaded history: start-point and reload parity); lines 1563, 1569
+    S1 finding L1569 apex-lint/APX5 sev 2: barstate.isrealtime/ishistory: PineTS 0.13.1 marks the last bar of a closed historical dataset realtime (probe
+    S1 finding L2183 apex-lint/APX4 sev 2: alert() (fires on realtime bars only; server-side alert history differs from the chart); lines 2183, 2187, 218
+    S1 finding L2194 apex-lint/APX4 sev 2: alertcondition() (the alert is created and evaluated on TradingView servers); lines 2194, 2195, 2196, 2197
+B6: PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S1.pine` sha256 `a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S1 GATE: PASS**
+
+## S1 step writer notes · 2026-12-04
+
+**Record of S1:** the gate entry of 2026-12-04T19:43:43Z above (file and snapshot sha256 `a7147c91…`).
+- A first S1 attempt edited `apex/APEX_ULTIMATE.pine` (sha256 `0e28b81b…`) and wrote `behavioural/S1.sh`. A workflow sync
+  commit (`4942c5a`, "dev-notes: sync research and workflow state") took both into git.
+- Its gate run (09:25Z) was never recorded in this log; its `out/` files show it stopped during G4 on the usage limit.
+- This attempt checked that work line by line against the S1 card, ARCH §13.1 and §18, D1 §14 and DOL_V2_MIGRATION. It
+  finished the missing scope (item 7 below), fixed a defect in the B6 check (decision 2), re-ran the gate and makes the
+  "APEX Phase 5 S1" commit.
+- The workflow's sync job committed the gated files before the step commit could: sync commit `8eff274` (19:48Z) holds
+  this attempt's `.pine`, `snapshots/S1.pine`, `behavioural/S1.sh` and the gate entry above.
+  - The committed `.pine` and snapshot are byte-identical to the gated file (sha256 `a7147c91…`).
+  - The committed `behavioural/S1.sh` is the gated script (sha256 `b88d1fc2…`).
+  - The "APEX Phase 5 S1" commit therefore carries only these notes.
+
+### Scope delivered (S1 card; v2 anchors, DOL_V2_MIGRATION rows)
+1. **Terminal HUD and panel** (v2 L2455-2474, L2541-2668; M205, M210):
+   - removed the HUD label (score meter, PoT, ETA|hit, DRAW, killzone, AGE, R:R, WIN≤H, EV);
+   - removed the 4 × 22 panel (PREM/DISC, DRAW meter, TARGET, PoT, R:R/WIN/EV, POOL, ACCURACY, the "✓ EDGE" verdict,
+     BARS→HIT, heat, family rates, RACE, PF);
+   - removed the helpers `f_grpName`, `f_meter`, `f_signed`, `f_biasTxt`, `f_kzName`, and `f_cell`, the panel's
+     own cell helper (M074, M082, M083, M084; `f_cellC` and `f_biasCol` are kept for the bias table);
+   - removed the inputs `uiStyle` (with `clean`) and `hudSize`, and the display part of `accView` (decision 1);
+   - the table is now the Clean "Timeframe | Bias" table only (2 × 6, the rows v2's Clean branch fills); group "Bias Table".
+2. **LVN zones** (L2475-2512; M206): removed the drawing and the inputs `showLVN`, `lvnThr`, `lvnN`, the colours `cLVN`
+   and `uLVN`, and the group `G_LVN`.
+   - `needVP` becomes `usePathVP`.
+   - The VP refresh condition loses its LVN-only `tailBar` branch, which was reachable only with `showLVN` on.
+   - `lvnHours` and `lvnRows` stay until S2 (discrepancy D1).
+3. **HTF objective** (L1127-1128, L2378-2388; M041, M128, M199): removed
+   - `showObj`, `objId` and `activeCtr`;
+   - the `oI`/`oS`/`oKey` ranking inside the engine (display-only);
+   - the objective line and label;
+   - the `objId` exclusion in the secondary targets;
+   - the " · counter-draw" note in the zone tooltip (`activeCtr`).
+4. **Reach bands** (L1447-1462, L2411-2419; M043, M145, M201): removed `showReach`, `f_reachD`, `f_reachClass`,
+   `reachU50/U20/D50/D20`, and the band boxes and lines.
+5. **ETA|hit and WIN≤H readouts** (inside L2316-2349; M194, M195): removed
+   - `medHit`, `etaHit` and the last-bar similarity scan over `dHit`/`ttHit`;
+   - `invRR` and `invWin` (the `f_raceAdj` call).
+   The last-bar block now computes only the invalidation price, and only when "Show Invalidation" is on. That input
+   was titled "Show Invalidation + R:R"; the R:R text existed only in the HUD, so the Clean view never showed it.
+6. **Themes** (L243-316; M057): Neon / Matrix / Ice / Mono removed; Classic and Custom kept, with their exact v2 colours.
+   The light-background ink (`lightBg`, `inkC`, `coreC`) and the Classic table colours are unchanged.
+7. **Terminal iFVG styling** (in L1756-1797): every `clean` branch collapses to the Clean path. That removes:
+   - the "iFVG ▲/▼" tag text;
+   - the left edge at `bornBar` instead of `createdBar`;
+   - the Terminal border and fill transparencies;
+   - the dashed CE line.
+   This attempt also removed `Zone.ce` and its guarded uses (merge, eviction, upkeep, last-bar extension). After
+   the CE line went, `Zone.ce` was never assigned, so that code was dead. S8 adds CE as a price field (M062).
+8. **Alert and sweep texts** always use `f_tgtName`, the Clean naming, which is what v2 printed by default. B3 shows
+   3,434 / 2,762 / 3,936 alert events identical, messages included.
+- **Kept** (card "Keep"):
+  - the Clean neon-zone renderer;
+  - the bias table;
+  - iFVG drawing;
+  - the 6 data-window plots;
+  - secondary targets, the candidate pool, the ghost trail and the invalidation line.
+- **Interfaces:** no engine variable changes. B1/B3 show every plot and alert identical to S0 on NQ 1h, ES 5m and BTC 1h.
+
+### Decisions
+1. **`accView` → `useLedger`** (bool "DOL Ledger", default ON).
+   - In v2, `accView` did two jobs: it chose the panel's accuracy display, and (`!= "Off"`) it gated the asserted-DOL
+     ledger. The ledger feeds the "Ledger Hit %" plot and `useCal`.
+   - The card removes only its display part, so the gate survives as a bool whose default reproduces v2's default
+     ("Compact" means ledger on); B3 shows "Ledger Hit %" identical.
+   - M048 replaces it with the Debug ledgers in S15/S19.
+2. **B6 fix in `behavioural/S1.sh`** (a test defect, not a code defect). The first attempt's B6 keyed each validator
+   finding on its flagged line's source text (`x.code`), and filtered info findings with `x.severity !== "info"`.
+   - validate.cjs severities are numeric (0 error, 1 warning, ≥ 2 info), so the filter never matched.
+   - S1 legitimately edits the first `alert()` line (it drops `clean ? … : …`), so the unchanged APX4 info finding on
+     that line counted as "new", and B6 failed.
+   - B6 now:
+     - matches findings on source, check, severity and the message with its digits normalised, and counts them per key
+       (a second copy of a warning is new);
+     - gates errors and warnings;
+     - lists info findings without gating them;
+     - requires 0 validator and 0 APX-lint errors.
+   - Control run outside the gate: injecting a duplicate of the `liqEvt` S3 warning and a fabricated warning into the
+     S1 report made B6 FAIL with "NEW (2 vs 1)" and "NEW (1 vs 0)". The real reports PASS: S0 and S1 both show
+     0 errors, 2 validator warnings and lints 0/3/8.
+3. **`gate_steps.conf` unchanged.** S1 keeps S0's core plots and warm-up (`last:5000`, the v2 `calcBars` window until
+   S3), and its card requires no G5, so the S0 line applies.
+
+### Discrepancies (the architecture wins; recorded per BUILD_PLAN process rules)
+- **D1 · LVN inputs `lvnHours` and `lvnRows`.**
+  - The S1 card removes "LVN zones and their inputs (L216-221)", and M051 lists L217-221 under S1.
+  - But `lvnHours` (profile depth) and `lvnRows` (profile rows) also drive the volume-profile path cost
+    (`usePathVP`, default ON), which the S2 card removes. Deleting them now would change the engine or hard-code its
+    parameters, against S1's "Interfaces: no engine variable changes".
+  - They stay, in group "Volume Profile" with `active = usePathVP`. **S2 must delete them** with `usePathVP`,
+    `f_pathVol`, the VP cache and the 1H profile feed.
+  - ARCH §18 removes both features and is silent on the order, so this is a plan-internal ordering issue.
+- **D2 · `uiStyle` and `clean` are removed at S1.**
+  - The card removes "the Terminal branch of `uiStyle`", which leaves a single-option input. M038 schedules the View +
+    Look replacement at S17-S18, and M060 schedules `clean` for S2-S4.
+  - Nothing needs either in between: `clean` was constantly true once Terminal was gone. Removing them now is the
+    card's scope with the dead remainder cleared; no architecture text is affected.
+- **D3 · `f_cell` is removed at S1, not S18 (M084).** It was the Terminal panel's cell helper and had no other caller
+  once the panel went.
+
+### Left for later steps (inherited engine state that the removed displays used to read; owner in brackets)
+- **Ledger statistics with no reader after S1:** `ttHit`, `maeHit`, `dHit`, `roll50`, `stBars`, `stPV`, and `cluSt`
+  (read only by its own update). `stMae` already had no reader in v2.
+  - They are engine state, not displays, so S1 leaves them.
+  - M133 replaces or removes them [S15].
+- **`raceSt`** is read only by `f_raceAdj`, which has no caller since the WIN≤H readout went [S2 removes `f_raceAdj`;
+  `raceSt` goes in S15].
+- **`f_wilson`** has no caller since the panel went [S12 improves it, M071].
+- The `G_ACC` group title "Accuracy Engine" and other L-WORDS findings are report-only until S15. S1 reduces the
+  report-only counts from S0's L-PCT 17 → 8 and L-WORDS 11 → 4.
+
+### Acceptance evidence (S1 card)
+- **G1-G4 and G6:** PASS; G5 N/A (card).
+  - G2: pynescript parsed all 36 changed chunks against `snapshots/S0.pine`.
+  - G3: the RC-PLOT plot count is 10 of 64, unchanged.
+- **B1 (card):** "DOL Price", "DOL Score" and "Swept DOL Price" are identical to S0 on every bar of NQ 1h (6,271) and ES 5m (8,000).
+- **B2 (card):** the objects alive at the end equal S0's on NQ 1h, ES 5m and BTC 1h (no type over).
+- **B3:** with default inputs, S1 equals S0 on all 6 plots, every alert event (messages included) and the end-state drawing counts on all three datasets.
+- **B4:** with the kept displays ON (invalidation, 2 secondary targets, candidate pool, ghost trail) on NQ 1h, S1 equals S0 everywhere.
+  - End-state drawings: 16 labels, 40 lines, 14 boxes.
+  - Those are more than the default run's 1 / 6 / 2, so the comparison exercised the kept renderer.
+- **B5:** 48 removed identifiers and strings are absent from code (comments stripped). The 16 kept identifiers and the 6 plots are present; the theme options are exactly "Classic", "Custom".
+- **B6:** 0 errors; no new error or warning against S0.
+- **PineTS cost (machine-dependent, not a TradingView figure).**
+  - Same-load pair from the dry run: S0 vs S1 with the toggles ON on NQ 1h, 43,656 vs 43,377 ms (6.96 vs 6.92 ms/bar).
+  - The G4 figures (NQ 15.16, ES 10.83, BTC 12.80 ms/bar) were taken with three runs in parallel on a loaded
+    4-core machine. They are not comparable to S0's baseline.
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6).
+
+## S1 gate · 2026-12-04T20:01:28Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398` (2331 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S0.pine` sha256 `3adcb044a8b57cc5411a14cd4a727f8ada09ddca8e964ccf82d43f99bdb00fd9`
+- git HEAD `0011606`; config line (gate_steps.conf): `S0|DOL Price,DOL Score,DOL PoT %,Draw Direction D|last:5000||0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `8cd8cd674f85dcb9940f1f3119ed27802ca2c4678688702633d26b38dcac315c`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `328e8fc0b1b1139a65e6f54933fd50a93239c5d013a2f550e60eff5ba02fa990`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `bff4c6f8e05b02605081480cce6bd7b993cb2c057ca9b1da53bf5ff4ac39fe9e`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `90eb105cd166d26259d40582810d1bcc8010d4a9b581fb0ca656ad4cd98e2273`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `9a318a3a3b6007532533d32eb176a0eb41ba59c8dd48cfec035052fd4b4b3058`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 2 warnings, 0 info | APEX lints APX1-7: 0 errors, 3 warnings, 8 info | file sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1626: [S3] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] validator S3 L1719: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] apex-lint APX3 L910: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L911: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L912: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S0.pine`)
+```
+OK c013_L77
+OK c015_L79
+OK c086_L203
+OK c088_L205
+OK c095_L219
+OK c096_L221
+OK c100_L228
+OK c101_L233
+OK c102_L234
+OK c104_L239
+OK c105_L242
+OK c115_L257
+OK c120_L262
+OK c122_L264
+OK c124_L268
+OK c125_L269
+OK c126_L270
+OK c127_L271
+OK c128_L272
+OK c129_L273
+OK c130_L274
+OK c144_L292
+OK c146_L334
+OK c171_L561
+OK c172_L565
+OK c285_L999
+OK c369_L1369
+OK c382_L1546
+OK c388_L1562
+OK c390_L2166
+OK c395_L2182
+OK c406_L2206
+OK c407_L2208
+OK c408_L2212
+OK c409_L2293
+OK c410_L2296
+SUMMARY: 36 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S1) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S1 schedule)
+  section markers: none yet | statements: 1785 | request.* calls: 8 (8 unique; 62 tuple elements; limits 8 / 60)
+  L-PCT    REPORT    8 finding(s)  findings (report-only)
+  L-WORDS  REPORT    4 finding(s)  findings (report-only)
+  L-LBI    REPORT    3 finding(s)  findings (report-only)
+  L-TIME   REPORT    0 finding(s)  pass
+  L-REQ    REPORT   17 finding(s)  findings (report-only)
+  L-TAG    REPORT   14 finding(s)  findings (report-only)
+--- L-PCT (REPORT): 8 finding(s)
+  L158: "%" in a string literal outside f_fmtProb (statement delivIn)
+        > string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fil...
+  L209: "%" in a string literal outside f_fmtProb (statement minPoT)
+        > float  minPoT   = input.float(0.0, "Minimum PoT to Show DOL (%)", minval = 0.0, maxval = 95.0, step = 1.0, ...
+  L2185: "%" in a string literal outside f_fmtProb (statement <block>)
+        > "% · score " + str.tostring(activeLv.score, "0") + " · " + syminfo.ticker + " " + timeframe.period, alert...
+  L2194: "%" in a string literal outside f_fmtProb (statement alertcondition)
+        > alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target...
+  L2254: "%" in a string literal outside f_fmtProb (statement <block>)
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2285: "%" in a string literal outside f_fmtProb (statement <block>)
+        > string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "PoT: " + str.tostring(activePoT * 100.0, ...
+  L2328: "%" in a string literal outside f_fmtProb (statement plot)
+        > plot(activePoT * 100.0, "DOL PoT %", color = cAbove, display = display.data_window, precision = 1)
+  L2330: "%" in a string literal outside f_fmtProb (statement plot)
+        > plot(hitOut, "Ledger Hit %", color = cAbove, display = display.data_window)
+--- L-WORDS (REPORT): 4 finding(s)
+  L75: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+  L121: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Scoring, target selection and the accuracy ledger run on the most recent N bars. Levels are trac...
+  L132: banned wording: L5-word
+        > tooltip = "Same-side pools within this distance form a stack: the outermost one is the draw, the inner ones...
+  L185: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "Nudges each level family (chart liquidity, external liquidity, FVG, OB/BRK) by its own hit rate ...
+--- L-LBI (REPORT): 3 finding(s)
+  L1563: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  inCalc = bar_index >= last_bar_index - calcBars
+  L1569: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+  L2141: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > if (useLedger or useCal) and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
+--- L-REQ (REPORT): 17 finding(s), first 8 shown
+  L910: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L911: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L912: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L939: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L954: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L955: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1001: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [h1O, h1H, h1L, h1C, h1V, h1T] = request.security(syminfo.tickerid, f_tfSafe("60"), [open[1], high[1], low[...
+  L1002: request.security_lower_tf cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [iO, iH, iL, iC, iV] = request.security_lower_tf(syminfo.tickerid, "60", [open, high, low, close, volume], ...
+--- L-TAG (REPORT): 14 finding(s), first 8 shown
+  L1311: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L2183: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ "...
+  L2187: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L2189: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L2191: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("DOL Engine ▸ draw direction flipped " + (lastDirSide == 1 ? "▲ BUY-SIDE" : "▼ SELL-SIDE") + " ...
+  L2254: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.score, "0") + " · "...
+  L2268: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L2286: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, activeLv.price, tTx,
+--- L-REQ review items (not findings): 4
+  L910: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L911: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L912: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L939: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S1)
+  section markers: none yet | logical lines: 1785 | functions/methods: 65 (6 history-dependent: f_structure, f_htfFvg, f_sessOpen, f_sessTrack, f_changed, f_changedT) | globals: 395
+  diff-aware blocking: on, 83 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S0.pine
+  plot counts: 10 of 64 (10 calls; 0 with a series colour) | transient parity plots: 0 of 31
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    47 finding(s): 0 blocking, 47 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 47 finding(s), first 8 shown (blocking first)
+  L1004 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvO = array.new<float>()
+  L1005 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvH = array.new<float>()
+  L1006 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvL = array.new<float>()
+  L1007 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvC = array.new<float>()
+  L1008 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> lvV = array.new<float>()
+  L1009 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>   lvB = array.new<int>()
+  L1047 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L1048 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+plot rows: L2194 alertcondition=1, L2195 alertcondition=1, L2196 alertcondition=1, L2197 alertcondition=1, L2326 plot=1, L2327 plot=1, L2328 plot=1, L2329 plot=1, L2330 plot=1, L2331 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 109884 ms | 6 plots | 3434 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4770, DOL Score:4770, DOL PoT %:4770, Draw Direction D:6271, Ledger Hit %:4698, Swept DOL Price:310
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 109884 ms = 17.52 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3434 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL Score" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL PoT %" non-na on 4770/5000 bars after warm-up (95.40 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 310/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 103419 ms | 6 plots | 2762 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4988, DOL Score:4988, DOL PoT %:4988, Draw Direction D:8000, Ledger Hit %:4685, Swept DOL Price:118
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 103419 ms = 12.93 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 2762 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4987/5000 bars after warm-up (99.74 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4685/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 118/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 115405 ms | 6 plots | 3936 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4895, DOL Score:4895, DOL PoT %:4895, Draw Direction D:8000, Ledger Hit %:4695, Swept DOL Price:267
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 115405 ms = 14.43 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 3936 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Score","DOL PoT %","Draw Direction D"]
+  pass  core plot "DOL Price" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Score" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL PoT %" non-na on 4894/5000 bars after warm-up (97.88 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "Draw Direction D" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4695/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 267/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+not required for S1 (step card; gate_steps.conf names no G5 signals)
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S1.sh`, sha256 `b88d1fc29a413d50e4b790106d31ea2a07050bd46c059a291b030b0147c410a8`)
+```
+Runs (S1 = apex/APEX_ULTIMATE.pine sha256 a7147c9136a5768c…; S0 = apex/APEX_TESTS/phase5/snapshots/S0.pine sha256 3adcb044a8b57cc5…)
+  reuse apex/APEX_TESTS/phase5/out/S1_NQ60.json (script a7147c9136a5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S0_NQ60.json (script 3adcb044a8b5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_ES5.json (script a7147c9136a5…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S1_BTC60.json (script a7147c9136a5…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S0_ES5.json (script 3adcb044a8b5…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S1_tog_S1_NQ60.json (script a7147c9136a5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S0_BTC60.json (script 3adcb044a8b5…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_tog_S0_NQ60.json (script 3adcb044a8b5…, data d32fe8a350e7…)
+B1 · engine plots equal S0 (card: DOL Price, DOL Score, Swept DOL Price; NQ 1h and ES 5m)
+  [NQ60]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+      PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+      PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+      PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+    RESULT: IDENTICAL
+  [ES5]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+      PLOT "DOL Price": identical on 8000 bars (4988 non-na)
+      PLOT "DOL Score": identical on 8000 bars (4988 non-na)
+      PLOT "Swept DOL Price": identical on 8000 bars (118 non-na)
+    RESULT: IDENTICAL
+B1: PASS
+B2 · drawings alive at the end <= S0's, per type (NQ 1h, ES 5m, BTC 1h)
+  [NQ60] S0 {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}  S1 {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  [ES5] S0 {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}  S1 {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  [BTC60] S0 {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}  S1 {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+B2: PASS
+B3 · default inputs: S1 equals S0 on every plot, alert event and drawing count (NQ 1h, ES 5m, BTC 1h)
+  [NQ60]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {})
+      PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+      PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+      PLOT "DOL PoT %": identical on 6271 bars (4770 non-na)
+      PLOT "Draw Direction D": identical on 6271 bars (6271 non-na)
+      PLOT "Ledger Hit %": identical on 6271 bars (4698 non-na)
+      PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+      ALERTS: identical (3434 events, messages included)
+      DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+  [ES5]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/ES_5m.csv.gz (8000 bars, inputs {})
+      PLOT "DOL Price": identical on 8000 bars (4988 non-na)
+      PLOT "DOL Score": identical on 8000 bars (4988 non-na)
+      PLOT "DOL PoT %": identical on 8000 bars (4988 non-na)
+      PLOT "Draw Direction D": identical on 8000 bars (8000 non-na)
+      PLOT "Ledger Hit %": identical on 8000 bars (4685 non-na)
+      PLOT "Swept DOL Price": identical on 8000 bars (118 non-na)
+      ALERTS: identical (2762 events, messages included)
+      DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+  [BTC60]
+    ref : apex/APEX_ULTIMATE.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/BTC_1h.csv.gz (8000 bars, inputs {})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/BTC_1h.csv.gz (8000 bars, inputs {})
+      PLOT "DOL Price": identical on 8000 bars (4895 non-na)
+      PLOT "DOL Score": identical on 8000 bars (4895 non-na)
+      PLOT "DOL PoT %": identical on 8000 bars (4895 non-na)
+      PLOT "Draw Direction D": identical on 8000 bars (8000 non-na)
+      PLOT "Ledger Hit %": identical on 8000 bars (4695 non-na)
+      PLOT "Swept DOL Price": identical on 8000 bars (267 non-na)
+      ALERTS: identical (3936 events, messages included)
+      DRAWINGS at end identical: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+B3: PASS
+B4 · kept displays ON (invalidation, 2 secondary targets, candidate pool, ghost trail) on NQ 1h
+  S0 inputs {"Show Invalidation + R:R":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true}
+  S1 inputs {"Show Invalidation":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true}
+    ref : apex/APEX_TESTS/phase5/snapshots/S0.pine (sha256 3adcb044a8b57cc5…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {"Show Invalidation + R:R":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true})
+    test: apex/APEX_ULTIMATE.pine (sha256 a7147c9136a5768c…) on apex/validation/data/NQ_1h.csv.gz (6271 bars, inputs {"Show Invalidation":true,"Secondary Targets":2,"Show Candidate Pool":true,"Show Ghost Trail":true})
+      PLOT "DOL Price": identical on 6271 bars (4770 non-na)
+      PLOT "DOL Score": identical on 6271 bars (4770 non-na)
+      PLOT "DOL PoT %": identical on 6271 bars (4770 non-na)
+      PLOT "Draw Direction D": identical on 6271 bars (6271 non-na)
+      PLOT "Ledger Hit %": identical on 6271 bars (4698 non-na)
+      PLOT "Swept DOL Price": identical on 6271 bars (310 non-na)
+      ALERTS: identical (3434 events, messages included)
+      DRAWINGS at end identical: {"labels":16,"lines":40,"boxes":14,"linefills":0,"polylines":0,"tables":1}
+    RESULT: IDENTICAL
+  toggles took effect: S1 default {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} vs S1 toggled {"labels":16,"lines":40,"boxes":14,"linefills":0,"polylines":0,"tables":1} (more lines and labels)
+B4: PASS
+B5 · removed identifiers absent from code (comments stripped); kept elements present
+  theme options: "Classic", "Custom"
+  checked 48 removed identifiers/strings, 16 kept identifiers, 6 plots
+B5: PASS
+B6 · validator: 0 errors and no new error or warning against S0
+  S0: 0 errors, 2 warnings; lints 0/3/8
+  S1: 0 errors, 2 warnings; lints 0/3/8
+    S1 finding L1626 validator/S3 sev 1: [S3] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bar
+    S1 finding L1719 validator/S3 sev 1: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bar
+    S1 finding L543 apex-lint/APX5 sev 2: time_close(tf): PineTS 0.13.1 returns the session OPEN for "D" and a UTC-grid bucket time for intraday timefra
+    S1 finding L544 apex-lint/APX5 sev 2: time()/time_close() with a negative bars_back: PineTS 0.13.1 returns na on every bar for both (TradingView ret
+    S1 finding L910 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S1 finding L911 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S1 finding L912 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S1 finding L939 apex-lint/APX3 sev 2: request.security(..., lookahead_on) evaluates user function 'f_htfFvg()'; every returned value carries a visib
+    S1 finding L955 apex-lint/APX5 sev 2: weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the 
+    S1 finding L1563 apex-lint/APX4 sev 2: last_bar_index / last_bar_time (depend on the loaded history: start-point and reload parity); lines 1563, 1569
+    S1 finding L1569 apex-lint/APX5 sev 2: barstate.isrealtime/ishistory: PineTS 0.13.1 marks the last bar of a closed historical dataset realtime (probe
+    S1 finding L2183 apex-lint/APX4 sev 2: alert() (fires on realtime bars only; server-side alert history differs from the chart); lines 2183, 2187, 218
+    S1 finding L2194 apex-lint/APX4 sev 2: alertcondition() (the alert is created and evaluated on TradingView servers); lines 2194, 2195, 2196, 2197
+B6: PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S1.pine` sha256 `a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S1 GATE: PASS**
+
+## S1 independent review · 2026-12-04
+
+**Reviewer's scope:** the S1 change (S0 → S1 diff: 79 lines added, 449 deleted; step commit `ec37295`, the `.pine`
+itself reached git in sync commit `8eff274`) against the S1 card (BUILD_PLAN §2), BUILD_PLAN §1, ARCH §13.1-13.5,
+§16.3 and §18, and the DOL_V2_MIGRATION rows M041, M043, M046, M051, M057, M074, M082-M084, M128, M145, M194, M199,
+M201, M205, M206 and M210. I did not write S1. The gate entry just above (2026-12-04T20:01:28Z, the reviewer's re-run)
+is the record of the reviewed state. `apex/APEX_ULTIMATE.pine` and `snapshots/S1.pine` are unchanged by this review
+(sha256 `a7147c91…`), and `indicators/dol_engine.pine` was not edited.
+
+### What was checked and holds (no change)
+- **Scope against the card:** every "Remove" item is gone and every "Keep" item is present.
+  - Every `clean` branch collapses to its Clean side: the sweep and announce alert texts (`f_tgtName`), the iFVG
+    colour, transparencies and left edge (`createdBar`), and the table colours.
+  - `needVP = usePathVP` and the VP refresh condition are equivalent to S0's: the `tailBar` branch was reachable only
+    with `showLVN` on.
+  - Classic and Custom colours equal v2's `switch` defaults and the `u*` inputs. The light-background ink
+    (`lightBg`, `inkC`, `coreC`) is unchanged.
+  - `useLedger` reproduces `accView != "Off"`; its default ON is v2's "Compact".
+- **Pine v6 against the docs mirror:** S1 adds no function.
+  - `table.clear(table_id, start_column, start_row, end_column, end_row)` matches mmmy `Functions.md`.
+  - `input.bool` defaults to `display.none` (`concepts/inputs.md`), so `useLedger` adds nothing to the legend.
+  - The 2 × 6 table holds its highest cell: row 5 (header, three timeframes, the chart-TF warning, the target row)
+    in column 1.
+  - No forward reference: `useCal`, `usePathVP` and `classic` are declared before their new uses.
+  - No `request.*` change, no history-dependent call moved, no new collection. The plot count stays 10 of 64.
+- **No orphaned control:** each of the 97 inputs has a reader outside the input block.
+- **Writer's D1-D3 and decisions 1-3:** accepted.
+  - D1 is right: `lvnHours` caps the 1H feed (`lvV` …) and `lvnRows` sizes `f_profile`, both on the `usePathVP`
+    path that S2 removes.
+- **Independent behaviour checks** (fresh S0 and S1 PineTS runs with `run_pinets.mjs --drawings`, outside the gate).
+  These go beyond B3 and B4, which compare only drawing counts.
+  1. **NQ 1h with B4's toggles:** I compared every end-state object field by field, ids excluded.
+     - The 16 labels and 40 lines are identical; so is the secondary-target choice, now that the objective
+       exclusion is gone.
+     - 13 of 14 boxes are identical. The other is an iFVG box for which S1 no longer passes the empty-text style
+       arguments (`text_size`, `text_color`, `text_halign`, `text_font_family`); its text is "", so nothing is drawn.
+     - The table's 8 non-empty cells, position and colours are identical. Its size goes from 4 × 22 to 2 × 6.
+  2. **ES 5m, 2,500 bars**, with Trading Mode Custom, Execution TF 1m, auto-fit off and Minimum PoT 95. This reaches
+     row 5 ("⚠ CHART TF" and "Target FILTERED").
+     - The table cells are identical.
+     - All 6 plots and the 684 alert events are identical.
+     - 0 runtime warnings.
+  3. **ES 5m, 2,500 bars, with the ledger off:** S0's "Accuracy Panel" Off against S1's "DOL Ledger" false, with
+     Adaptive Calibration off, the Custom theme, Show Invalidation, 2 secondary targets and the ghost trail.
+     - All plots are identical ("Ledger Hit %" na throughout in both), and so are the 1,152 alert events.
+     - All labels, lines and boxes are identical (empty-text style fields excluded), and so are the table cells.
+
+### Defects found
+None in `apex/APEX_ULTIMATE.pine`, `snapshots/S1.pine` or `behavioural/S1.sh`, so this review changes no file
+except this log.
+
+### Residual (not fixed here; owner in brackets)
+- **Two more write-only variables** that the writer's "Left for later steps" list does not name. Both are harmless.
+  - `activeSince`: only the HUD's AGE readout read it [S10; M127 replaces the selection memory].
+  - `lvB`: only the LVN zones' left edge read it [S2 removes the 1H profile feed].
+- **NQ 1h G4 coverage has a thin margin:** "DOL Price" is non-na on 95.40% of bars against the 95% floor. This is
+  inherited and unchanged from S0. S2's interim distance rank changes selection, so S2 should watch it.
+- **The tools changed under the recorded run.** Another workflow (the R10 third pass) was editing the harness during
+  this review, and those edits are uncommitted.
+  - The recorded gate's G1 ran `validate.cjs` `edad34d4…`, whose new info findings appear in B6.
+  - `run_pinets.mjs` changed from `90eb105c…` (hashed at the start) to `1fda93bd…` during the run. The change
+    concerns CSV date/time parsing and dropped-row warnings, and does not affect these data files.
+  - My dry run at 19:51Z started on the committed versions (`validate.cjs` `25119a8c…`, `run_pinets.mjs`
+    `90eb105c…`, `repaint_test.mjs` `621303e5…`) and gave the same verdicts: G1-G4 and B1-B6 PASS, with the same
+    plot, alert and drawing figures.
+- **Cost:** PineTS ms/bar ran 17.5 / 12.9 / 14.4 (NQ / ES / BTC) in the recorded run and 44.3 / 31.7 / 35.8 in the
+  dry run. Both ran with load average ≈ 6-10 on 4 cores from parallel workflows, so they are not comparable with S0's
+  baseline.
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6).
+
+## S2 gate · 2026-12-05T06:56:02Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `02cef29e0d72ff03edace082bb66881871fd3c098f6ca74fec6f44d24d738d1a` (1887 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S1.pine` sha256 `a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398`
+- git HEAD `1289d6a`; config line (gate_steps.conf): `S2|DOL Price,DOL Dist ATR [L2]|last:5000||0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `8cd8cd674f85dcb9940f1f3119ed27802ca2c4678688702633d26b38dcac315c`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `328e8fc0b1b1139a65e6f54933fd50a93239c5d013a2f550e60eff5ba02fa990`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `bff4c6f8e05b02605081480cce6bd7b993cb2c057ca9b1da53bf5ff4ac39fe9e`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `1fda93bd9a77e3b235cb0a474170c8692257e256485dfe66267a306a220243e4`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 1 warnings, 0 info | APEX lints APX1-7: 0 errors, 3 warnings, 8 info | file sha256 02cef29e0d72ff03edace082bb66881871fd3c098f6ca74fec6f44d24d738d1a
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1355: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] apex-lint APX3 L762: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L763: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L764: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S1.pine`)
+```
+OK c007_L68
+OK c013_L74
+OK c029_L114
+OK c036_L125
+OK c054_L154
+OK c055_L159
+OK c056_L160
+OK c057_L161
+OK c062_L169
+OK c063_L173
+OK c064_L175
+OK c068_L182
+OK c072_L193
+OK c073_L196
+OK c096_L225
+OK c097_L229
+OK c099_L231
+OK c100_L235
+OK c101_L236
+OK c102_L237
+OK c103_L241
+OK c104_L242
+OK c105_L250
+OK c107_L287
+OK c108_L296
+OK c120_L410
+OK c121_L426
+OK c130_L496
+OK c136_L521
+OK c137_L528
+OK c138_L531
+OK c139_L542
+OK c141_L652
+OK c153_L741
+OK c166_L759
+OK c208_L819
+OK c214_L830
+OK c222_L848
+OK c239_L868
+OK c241_L872
+OK c242_L873
+OK c243_L874
+OK c244_L875
+OK c248_L879
+OK c249_L883
+OK c250_L884
+OK c251_L885
+OK c252_L886
+OK c253_L887
+OK c254_L892
+OK c255_L898
+OK c256_L919
+OK c257_L940
+OK c267_L1018
+OK c268_L1051
+OK c269_L1083
+OK c270_L1099
+OK c271_L1120
+OK c272_L1139
+OK c273_L1146
+OK c274_L1175
+OK c279_L1202
+OK c283_L1212
+OK c284_L1217
+OK c285_L1733
+OK c286_L1736
+OK c288_L1744
+OK c290_L1749
+OK c291_L1752
+OK c293_L1754
+OK c298_L1765
+OK c299_L1769
+OK c301_L1850
+OK c303_L1875
+OK c304_L1876
+OK c305_L1879
+OK c306_L1880
+OK c307_L1882
+OK c309_L1884
+OK c310_L1886
+OK c311_L1887
+SUMMARY: 81 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S2) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S2 schedule)
+  section markers: none yet | statements: 1407 | request.* calls: 6 (6 unique; 51 tuple elements; limits 8 / 60)
+  L-PCT    REPORT    2 finding(s)  findings (report-only)
+  L-WORDS  REPORT    1 finding(s)  findings (report-only)
+  L-LBI    REPORT    3 finding(s)  findings (report-only)
+  L-TIME   REPORT    0 finding(s)  pass
+  L-REQ    REPORT    6 finding(s)  findings (report-only)
+  L-TAG    REPORT   12 finding(s)  findings (report-only)
+--- L-PCT (REPORT): 2 finding(s)
+  L152: "%" in a string literal outside f_fmtProb (statement delivIn)
+        > string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fil...
+  L1883: "%" in a string literal outside f_fmtProb (statement plot)
+        > plot(hitOut, "Ledger Hit %", color = cAbove, display = display.data_window)
+--- L-WORDS (REPORT): 1 finding(s)
+  L70: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+--- L-LBI (REPORT): 3 finding(s)
+  L1218: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  inCalc = bar_index >= last_bar_index - calcBars
+  L1223: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+  L1718: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > if useLedger and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
+--- L-REQ (REPORT): 6 finding(s)
+  L762: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L763: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L764: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L791: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L806: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L807: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+--- L-TAG (REPORT): 12 finding(s), first 8 shown
+  L1088: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L1745: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ "...
+  L1748: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L1750: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L1809: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, sl.price, f_levelName(sl.kind, sl.src) + "  " + str.tostring(sl.dAtr, "0.0") + " ATR",
+  L1821: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L1840: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, activeLv.price, tTx,
+  L1880: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
+--- L-REQ review items (not findings): 4
+  L762: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L763: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L764: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L791: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S2)
+  section markers: none yet | logical lines: 1407 | functions/methods: 51 (4 history-dependent: f_structure, f_htfFvg, f_sessTrack, f_changedT) | globals: 297
+  diff-aware blocking: on, 283 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S1.pine
+  plot counts: 9 of 64 (9 calls; 0 with a series colour) | transient parity plots: 2 of 31 :: PARITY S2 DOL Price, PARITY S2 Nearest In-Band
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    25 finding(s): 0 blocking, 25 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 25 finding(s), first 8 shown (blocking first)
+  L844 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L845 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+  L846 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  fvgTrk = array.new<Zone>()
+  L847 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  obTrk  = array.new<Zone>()
+  L848 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  ifvgs  = array.new<Zone>()
+  L851 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> hfReg  = array.new<Level>()
+  L852 [report]: array.new without a stated maximum ("// cap N")
+        > var array<box>   ghostB = array.new<box>()
+  L853 [report]: array.new without a stated maximum ("// cap N")
+        > var array<label> ghostL = array.new<label>()
+plot rows: L1752 alertcondition=1, L1753 alertcondition=1, L1754 alertcondition=1, L1880 plot=1, L1882 plot=1, L1883 plot=1, L1884 plot=1, L1886 plot=1, L1887 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 19281 ms | 6 plots | 5724 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:5001, DOL Dist ATR [L2]:5001, Ledger Hit %:4698, Swept DOL Price:724, PARITY S2 DOL Price:5001, PARITY S2 Nearest In-Band:5001
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 02cef29e0d72ff03edace082bb66881871fd3c098f6ca74fec6f44d24d738d1a | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 19281 ms = 3.07 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 5724 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 724/5000 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 5000/5000 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 5000/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 18546 ms | 6 plots | 5444 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4998, DOL Dist ATR [L2]:4998, Ledger Hit %:4698, Swept DOL Price:554, PARITY S2 DOL Price:4998, PARITY S2 Nearest In-Band:4997
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 02cef29e0d72ff03edace082bb66881871fd3c098f6ca74fec6f44d24d738d1a | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 18546 ms = 2.32 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 5444 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 4997/5000 bars after warm-up (99.94 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 4997/5000 bars after warm-up (99.94 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 554/5000 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 4997/5000 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 4996/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 21280 ms | 6 plots | 5090 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4968, DOL Dist ATR [L2]:4968, Ledger Hit %:4680, Swept DOL Price:372, PARITY S2 DOL Price:4968, PARITY S2 Nearest In-Band:4960
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 02cef29e0d72ff03edace082bb66881871fd3c098f6ca74fec6f44d24d738d1a | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 21280 ms = 2.66 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 5090 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 4967/5000 bars after warm-up (99.34 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 4967/5000 bars after warm-up (99.34 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4680/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 372/5000 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 4967/5000 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 4959/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+not required for S2 (step card; gate_steps.conf names no G5 signals)
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S2.sh`, sha256 `2ef86dbb8df1f9df0037d10b9d7cd49c4eed651048b43f24f4cce2b94e097d4d`)
+```
+Runs (S2 = apex/APEX_ULTIMATE.pine sha256 02cef29e0d72ff03…; S1 = apex/APEX_TESTS/phase5/snapshots/S1.pine sha256 a7147c9136a5768c…)
+  reuse apex/APEX_TESTS/phase5/out/S2_ES5.json (script 02cef29e0d72…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S2_NQ60.json (script 02cef29e0d72…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S2_BTC60.json (script 02cef29e0d72…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_NQ60.json (script a7147c9136a5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_ES5.json (script a7147c9136a5…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S1_BTC60.json (script a7147c9136a5…, data 3167d04c12a7…)
+B1 · removed identifiers and display strings absent from code (comments stripped); each existed in S1
+  pillar fields, evaluate, tier weight: 14 identifiers, all gone
+  weights, minScore, hysteresis: 11 identifiers, all gone
+  order flow, D vector, killzones: 24 identifiers, all gone
+  coil and inducement: 10 identifiers, all gone
+  PoT layer: 21 identifiers, all gone
+  calibration and race: 5 identifiers, all gone
+  VP path cost and 1H profile feed: 15 identifiers, all gone
+  liquidity events, distance inputs: 5 identifiers, all gone
+  display strings: 18, all gone
+  checked 105 removed identifiers, 18 display strings, 15 S2 elements
+B1: PASS
+B2 · PARITY S2 DOL Price equals DOL Price on every bar (gated: NQ 1h, BTC 1h; also ES 5m)
+  [NQ60] 6271 bars, DOL Price set on 5001: 0 mismatches; raw nearest in-band = DOL Price on 3479 of 5001 (reported)
+  [BTC60] 8000 bars, DOL Price set on 4968: 0 mismatches; raw nearest in-band = DOL Price on 3403 of 4960 (reported)
+  [ES5] 8000 bars, DOL Price set on 4998: 0 mismatches; raw nearest in-band = DOL Price on 3863 of 4997 (reported)
+B2: PASS
+B3 · plot count drops against S1 (PARITY debug plots excluded); removed plots absent
+  source: S1 6 plots [DOL Price, DOL Score, DOL PoT %, Draw Direction D, Ledger Hit %, Swept DOL Price]
+          S2 4 plots without PARITY [DOL Price, DOL Dist ATR [L2], Ledger Hit %, Swept DOL Price]
+  [NQ60] runs: S1 6 plots, S2 4 without PARITY
+  [ES5] runs: S1 6 plots, S2 4 without PARITY
+  [BTC60] runs: S1 6 plots, S2 4 without PARITY
+B3: PASS
+B4 · New iFVG Formed alert events equal S1's (NQ 1h, ES 5m, BTC 1h)
+  [NQ60] S1 1442 events, S2 1442 events: identical
+  [ES5] S1 1990 events, S2 1990 events: identical
+  [BTC60] S1 2022 events, S2 2022 events: identical
+B4: PASS
+B5 · DOL Dist ATR [L2] in (0, 6.6] whenever DOL Price is set (NQ 1h, ES 5m, BTC 1h)
+  [NQ60] DOL Price set on 5001 bars: distance outside (0, 6.6] on 0; range 0.036-6.453 ATR; distance set without a DOL on 0
+  [ES5] DOL Price set on 4998 bars: distance outside (0, 6.6] on 0; range 0.050-6.531 ATR; distance set without a DOL on 0
+  [BTC60] DOL Price set on 4968 bars: distance outside (0, 6.6] on 0; range 0.035-6.458 ATR; distance set without a DOL on 0
+B5: PASS
+B6 · validator: 0 errors and no new error or warning against S1
+  S1: 0 errors, 2 warnings; lints 0/3/8
+  S2: 0 errors, 1 warnings; lints 0/3/8
+    S2 finding L1355 validator/S3 sev 1: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bar
+    S2 finding L481 apex-lint/APX5 sev 2: time_close(tf): PineTS 0.13.1 returns the session OPEN for "D" and a UTC-grid bucket time for intraday timefra
+    S2 finding L482 apex-lint/APX5 sev 2: time()/time_close() with a negative bars_back: PineTS 0.13.1 returns na on every bar for both (TradingView ret
+    S2 finding L762 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S2 finding L763 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S2 finding L764 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S2 finding L791 apex-lint/APX3 sev 2: request.security(..., lookahead_on) evaluates user function 'f_htfFvg()'; every returned value carries a visib
+    S2 finding L807 apex-lint/APX5 sev 2: weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the 
+    S2 finding L1218 apex-lint/APX4 sev 2: last_bar_index / last_bar_time (depend on the loaded history: start-point and reload parity); lines 1218, 1223
+    S2 finding L1223 apex-lint/APX5 sev 2: barstate.isrealtime/ishistory: PineTS 0.13.1 marks the last bar of a closed historical dataset realtime (probe
+    S2 finding L1745 apex-lint/APX4 sev 2: alert() (fires on realtime bars only; server-side alert history differs from the chart); lines 1745, 1748, 175
+    S2 finding L1752 apex-lint/APX4 sev 2: alertcondition() (the alert is created and evaluated on TradingView servers); lines 1752, 1753, 1754
+    new info (not gated) vs S1 (1 vs 0): apex-lint|APX4|2|alert() (fires on realtime bars only; server-side alert history differs from the chart); lines #, #, #
+    new info (not gated) vs S1 (1 vs 0): apex-lint|APX4|2|alertcondition() (the alert is created and evaluated on TradingView servers); lines #, #, #
+    gone vs S1 (0 vs 1): validator|S3|1|[S#] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bars and this loop
+    gone vs S1 (0 vs 1): apex-lint|APX4|2|alert() (fires on realtime bars only; server-side alert history differs from the chart); lines #, #, #, #
+    gone vs S1 (0 vs 1): apex-lint|APX4|2|alertcondition() (the alert is created and evaluated on TradingView servers); lines #, #, #, #
+B6: PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S2.pine` sha256 `02cef29e0d72ff03edace082bb66881871fd3c098f6ca74fec6f44d24d738d1a`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S2 GATE: PASS**
+
+## S2 step writer notes · 2026-12-05
+
+**Record of S2:** the gate entry of 2026-12-05T06:56:02Z above (file and snapshot sha256 `02cef29e…`, `behavioural/S2.sh`
+sha256 `2ef86dbb…`). No earlier S2 attempt existed: the working `.pine` equalled `snapshots/S1.pine` when this step started.
+`indicators/dol_engine.pine` was not edited.
+
+### Scope delivered (S2 card "Remove"; DOL_V2_MIGRATION rows)
+1. **Pillars and the weighted score** (M032, M033, M072, M088, M091, M181):
+   - removed the `Level` fields `prox`, `fresh`, `conf`, `dens`, `draw`, `mult`, `score`, `inner`, `coil`, `induce` and `hlMult` (also from `Ext`);
+   - removed `evaluate()`, the `tier()` / `grp()` methods and `f_tierW` as a weight;
+   - removed the inputs `wProx`, `wFresh`, `wConf`, `wDens`, `wDraw`, `minScore`, `hyst`, `halfLife`, `confATR`, `densLen`, and the "Scoring" group.
+2. **Order flow and the D vector** (M037, M056, M083, M119, M130, M160, M178):
+   - removed the "Order Flow · Draw Direction" group and its inputs: `wS`, `wM`, `wL`, `dispHL`, `liqHL`, `dGate`, `ctrMult`, `kzHx`;
+   - removed `drawD`, `lastDirSide`, `dispDir`, `dispBar`, engine step 14, and step 1's `liqEvt` decay and displacement direction (the BOS bars stay);
+   - removed the killzone inputs `kzAs`/`kzLo`/`kzNA`/`kzNP`, `f_kzAff` and the session-open and confluence anchors (`sessMid`, `sessLdn`, `sessNY`, `f_sessOpen`, `f_changed`; M055, M094, M097, M118).
+   - The group "Sessions & Killzones" is now "Sessions", holding only `tz`.
+3. **Coil and inducement** (M103):
+   - removed `rngN`, `sumRng`, `overlap`, `coilScore`, `hh5`, `ll5`, `induceBar` and `indScore`;
+   - removed the `coil`/`induce` arguments of `f_newLevel`.
+4. **PoT and the survival surface** (M047, M106, M132, M142, M143, M159, M186):
+   - removed `chg`, `potSig`/`potMu`, `f_potModel`, `f_empPoT`, `f_surv`, `f_bump`, `f_potBase`, the live PoT (`activePoT`), `dolShown`;
+   - removed engine step 0 and the survival surface `sUp`/`sDn` (M132; S19 re-homes it as a Debug baseline);
+   - removed the "Probability of Touch" group (`minPoT`, `potModel`, `potH`, `potLen`, `driftW`, `priorM`) and `fwdHi`/`fwdLo`.
+5. **Calibration and race** (M035, M147, M148): removed `f_calMult`, `useCal`, `f_raceAdj`, the Trial fields `pBase`/`pRace`/`grp`, and the ledger states `raceSt`, `cluSt`, `stPE` and `stPV` (D5).
+6. **VP path cost and the 1H profile feed** (M036, M120, M131, M150, M179):
+   - removed `usePathVP`, `f_pathVol`, `f_profile`, `f_row` (D2), engine step 15 with the VP cache, and the "Volume Profile" group (`lvnHours`, `lvnRows`; S1's D1);
+   - removed the 1H `request.security` feed with its `lvO/lvH/lvL/lvC/lvV/lvB` arrays.
+7. **`liqEvt`** (with the raid mapping), **`minDistATR`**, **`maxATR`** and **`ejectMult`** (M028, M029, M030, M130, M165) are removed. Removing `liqEvt` also clears S1's S3 validator warning on it.
+8. **"Draw Direction Flip"** is removed: both the alert() and the alertcondition (M191).
+9. **Card "Change"** items:
+   - **Registry eviction:** farthest in `atrE` first (M174).
+   - **Interim rank:** score = −d. The nearest Active candidate overall, in 0.25 ≤ d ≤ 6, with the 2-bar challenger kept (step 19).
+   - **Classic label line 2** reads "Draw Score —" ("Swept ✓" after a sweep, as before).
+- **Inputs:** 97 → 59. **Plots:** 6 → 4 (plus 2 transient PARITY plots); alertconditions 4 → 3.
+- **Data window:** "DOL Score", "DOL PoT %" and "Draw Direction D" are gone. "DOL Dist ATR [L2]" is added: the selected target's distance, a typed L2 measurement (ARCH §7.1), precision 2.
+- **Zone tooltip:** the target tag plus "Distance x.xx ATR [L2]" and a one-line statement that S2's target is the interim nearest-level rule, with no score and no probability.
+- **Secondary targets** show "name  x.x ATR" (was score · PoT %).
+- **Transient parity plots** (BUILD_PLAN §1; removed by S20):
+  - "PARITY S2 DOL Price": an independent re-computation of the selection. It uses raw zone edges, the lockout from raw fields, literal band edges, and its own incumbent, challenger and count; no `Level` method and no `dAtr` cache.
+  - "PARITY S2 Nearest In-Band": the raw nearest in-band candidate, reported only.
+
+### Decisions
+1. **Retention band (DOL spec §8.3 item 2, §16 AI-4).** The committed target is retained while Active and 0 < d ≤ 6.6, and is ranked at d̃ = clamp(d, 0.25, 6). So below 0.25 ATR no candidate can beat it, and the overhaul P1 defect (the target swapping just before the hit) cannot return. New selections come only from the band.
+2. **Interim "Active" = outside the origin lockout, which applies to zones only** (DOL spec §16 AI-3; ARCH §6.2 row 3→4). v2's ×0.25 lockout multiplier went with `mult`.
+3. **`EJECT_ATRE` = 15 and `REENTRY_ATRE` = 10 are constants** (M029; M028 / migration AI-5). `ejectMult` was a multiple of `maxATR`, so the 15·`atrE` ejection, which M029 places at S7, is pulled forward to S2. The value is v2's default 10 × 1.5, so there is no change at defaults.
+4. **`hyst` removed:** its unit was score points, and there is no score. M034 replaces it with challenger bars at S10; the 2-bar challenger stays.
+5. **`H` = const 30** (v2's `potH` default) for the ledger window. S10 adds the Horizon input (M047).
+6. **`f_srcOrder`.** It keeps v2's tier order as an attribute only (M072): which source names a merged level, and the STK count exception in `f_stackSide`. It is never a weight.
+7. **Ledger after `grp` (M088).** The per-family statistics collapse to index 0 of size-1 arrays (`stN`, `stK`, `stBars`, `stMae`, each `// cap 1`). "Ledger Hit %" reads index 0.
+8. **`f_trimFarthest`** serves both pool trims, the in-window trim and the out-of-window trim. Their v2 keys (score / neutral pillars) no longer exist. This is M183's farthest-first rule, pulled forward from S7.
+9. **`f_invalidation`** caps at `BAND_HI` (6 ATR) instead of `maxATR`. S13 replaces it.
+10. **gate_steps.conf:** an S2 line is appended, with core plots "DOL Price,DOL Dist ATR [L2]" and warm-up `last:5000`. The S0 line names three plots that no longer exist. Earlier lines are unchanged.
+
+### Discrepancies (the architecture wins; recorded per BUILD_PLAN process rules)
+- **D1 · Retention below 0.25 ATR.**
+  - ARCH §8.3 says only that a challenger replaces the incumbent "after leading for 2 confirmed bars … or immediately when the incumbent dies".
+  - The DOL spec §8.3 / AI-4 (marked "architect to confirm") retains the incumbent for 0 < d < 0.25 and up to 6.6 ATR.
+  - I followed the DOL spec, because ARCH §8.2 already clamps d̃ "with DOL §16 AI-4" for a target retained below 0.25. So the architecture assumes this retention.
+- **D2 · `f_profile` and `f_row` removed at S2.**
+  - M149 and M080 mark them RESEARCH for S9 (the M11 Auction Engine).
+  - Their only data source was the 1H profile feed that this card removes. The S9 profile builds from chart bars ≤ 1h (ARCH §21), so S9 writes it fresh.
+- **D3 · Pulled forward from S7.**
+  - The fixed ejection 15·`atrE` (M029): `ejectMult`'s unit, `maxATR`, is removed here.
+  - The farthest-first trim (M183): the pillars it replaced are removed here.
+  - Both are resource rules. The ejection distance equals v2's default; the trim key changes from score to distance.
+- **D5 · Ledger states removed before S15 (M133).** M133 replaces `cluSt` and removes `raceSt` at S15. Both are removed here, with `stPE`/`stPV`, because their only inputs (`pBase` from `f_potBase`, `pRace` from `potSig`/`potMu`) are removed by this card. S15 rebuilds the block statistics (M21/M23).
+- **B1 grouping note:** `behavioural/S2.sh` lists `sUp`/`sDn` under its "VP path cost" group; they are M132's survival surface. The check (absent in S2, present in S1) is unaffected.
+- **D4 · Target churn (user decision "rare + qualified markers").**
+  - The card's interim rank selects the nearest candidate with no score gate. On the runs, "New DOL Target Active" fires 1,417 / 1,173 / 1,162 times (NQ 1h / ES 5m / BTC 1h), against S1's 656 / 259 / 634; "DOL Target Swept" fires 724 / 554 / 372 (S1 310 / 118 / 267).
+  - This is the card's specified interim behaviour, not a marker rule. S10 (selection, Draw Score and qualification) owns rarity, and the markers are S14's.
+
+### Left for later steps (write-only or unused after S2; owner in brackets)
+- `prom`, `qual` and the Trial fields `race`, `stopR`, `rOut`, `rr0`, `mae` [S10-S15].
+- `dispUp`/`dispDn`: an attribute and reason code; their D-vector use is removed [M104, S5].
+- `aPDH` … `aPWL`: the confluence use is removed [M117, S18].
+- `ttHit`, `maeHit`, `dHit`, `roll50`, `stBars`, `stMae` [M133, S15].
+- `activeSince` [M127, S10].
+- `f_pot`, `f_race`, `f_raceH`, `f_logit`, `f_sigm`, `f_wilson`: kept, with no caller [S10 / S12 / S13].
+- "Ledger Hit %" still carries "%" in its title outside the formatter (L-PCT, report-only at S2) [S12 / S15].
+- The 2 transient PARITY plots [S20 removes them].
+
+### Acceptance evidence (S2 card)
+- **G1-G4 and G6:** PASS; G5 N/A (card).
+  - G1: validator 0 errors and 1 warning (`nextId`, inherited). APX lints 0 errors; the 3 APX3 warnings are inherited from S1.
+  - G2: pynescript parsed all 81 changed chunks against `snapshots/S1.pine`.
+  - G3: RC-PLOT 9 of 64 (S1 10); transient parity plots 2 of 31; 0 blocking reality findings.
+  - G4: "DOL Price" is non-na on 100.00 / 99.94 / 99.34 % of the last 5,000 bars (NQ / ES / BTC). S1's NQ margin was 95.40 %.
+- **B1 (card grep):**
+  - 105 removed identifiers (fields included) and 18 removed display strings are absent from code, with comments stripped and string contents masked.
+  - Each one is present in S1's code, so the list cannot pass vacuously.
+  - The 15 S2 elements are present.
+- **B2 (card parity):** "PARITY S2 DOL Price" equals "DOL Price" on every bar, with 0 mismatches:
+  - NQ 1h: 6,271 bars, 5,001 set;
+  - BTC 1h: 8,000 bars, 4,968 set;
+  - ES 5m: 8,000 bars, 4,998 set.
+  - The raw nearest in-band candidate equals DOL Price on 3,479 / 3,403 / 3,863 of those bars, so the challenger and retention rule are exercised.
+- **B3 (card plot count):** S1 6 → S2 4 plots, excluding PARITY, in the source and in all three runs. "DOL Score", "DOL PoT %" and "Draw Direction D" are absent.
+- **B4:** "New iFVG Formed" events (alert and alertcondition, messages and times) are identical to S1: 1,442 / 1,990 / 2,022.
+- **B5:** "DOL Dist ATR [L2]" is in (0, 6.6] on every bar with a DOL:
+  - range 0.036-6.453 / 0.050-6.531 / 0.035-6.458 ATR;
+  - never set without a DOL.
+- **B6:** 0 errors. There is no new error or warning against S1; the `liqEvt` S3 warning is gone.
+- **PineTS cost (machine-dependent, not a TradingView figure):** a same-load sequential pair on NQ 1h, run twice, gave S1 40,357 / 40,064 ms against S2 18,633 / 18,872 ms (6.4 → 3.0 ms/bar). S2 removes the 1H feed, the VP path cost and the per-candidate pillar evaluation together; how the drop splits among them was not measured.
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6).
+
+## S2 gate · 2026-12-05T07:10:21Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `4a6da50554ce522bb7bc1781e53afba921c540ed120867e3ab4d7c52fe94e6a9` (1887 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S1.pine` sha256 `a7147c9136a5768c629e65414e0641e1d66dc27f8a958c5881a032dfdd79d398`
+- git HEAD `7df94e3`; config line (gate_steps.conf): `S2|DOL Price,DOL Dist ATR [L2]|last:5000||0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `8cd8cd674f85dcb9940f1f3119ed27802ca2c4678688702633d26b38dcac315c`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `328e8fc0b1b1139a65e6f54933fd50a93239c5d013a2f550e60eff5ba02fa990`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `bff4c6f8e05b02605081480cce6bd7b993cb2c057ca9b1da53bf5ff4ac39fe9e`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `1fda93bd9a77e3b235cb0a474170c8692257e256485dfe66267a306a220243e4`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 1 warnings, 0 info | APEX lints APX1-7: 0 errors, 3 warnings, 8 info | file sha256 4a6da50554ce522bb7bc1781e53afba921c540ed120867e3ab4d7c52fe94e6a9
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1355: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] apex-lint APX3 L762: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L763: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L764: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S1.pine`)
+```
+OK c007_L68
+OK c013_L74
+OK c029_L114
+OK c036_L125
+OK c054_L154
+OK c055_L159
+OK c056_L160
+OK c057_L161
+OK c062_L169
+OK c063_L173
+OK c064_L175
+OK c068_L182
+OK c072_L193
+OK c073_L196
+OK c096_L225
+OK c097_L229
+OK c099_L231
+OK c100_L235
+OK c101_L236
+OK c102_L237
+OK c103_L241
+OK c104_L242
+OK c105_L250
+OK c107_L287
+OK c108_L296
+OK c120_L410
+OK c121_L426
+OK c130_L496
+OK c136_L521
+OK c137_L528
+OK c138_L531
+OK c139_L542
+OK c141_L652
+OK c153_L741
+OK c166_L759
+OK c192_L794
+OK c208_L819
+OK c214_L830
+OK c222_L848
+OK c239_L868
+OK c241_L872
+OK c242_L873
+OK c243_L874
+OK c244_L875
+OK c248_L879
+OK c249_L883
+OK c250_L884
+OK c251_L885
+OK c252_L886
+OK c253_L887
+OK c254_L892
+OK c255_L898
+OK c256_L919
+OK c257_L940
+OK c267_L1018
+OK c268_L1051
+OK c269_L1083
+OK c270_L1099
+OK c271_L1120
+OK c272_L1139
+OK c273_L1146
+OK c274_L1175
+OK c279_L1202
+OK c283_L1212
+OK c284_L1217
+OK c285_L1733
+OK c286_L1736
+OK c288_L1744
+OK c290_L1749
+OK c291_L1752
+OK c293_L1754
+OK c298_L1765
+OK c299_L1769
+OK c301_L1850
+OK c303_L1875
+OK c304_L1876
+OK c305_L1879
+OK c306_L1880
+OK c307_L1882
+OK c309_L1884
+OK c310_L1886
+OK c311_L1887
+SUMMARY: 82 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S2) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S2 schedule)
+  section markers: none yet | statements: 1407 | request.* calls: 6 (6 unique; 51 tuple elements; limits 8 / 60)
+  L-PCT    REPORT    2 finding(s)  findings (report-only)
+  L-WORDS  REPORT    1 finding(s)  findings (report-only)
+  L-LBI    REPORT    3 finding(s)  findings (report-only)
+  L-TIME   REPORT    0 finding(s)  pass
+  L-REQ    REPORT    6 finding(s)  findings (report-only)
+  L-TAG    REPORT   11 finding(s)  findings (report-only)
+--- L-PCT (REPORT): 2 finding(s)
+  L152: "%" in a string literal outside f_fmtProb (statement delivIn)
+        > string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fil...
+  L1883: "%" in a string literal outside f_fmtProb (statement plot)
+        > plot(hitOut, "Ledger Hit %", color = cAbove, display = display.data_window)
+--- L-WORDS (REPORT): 1 finding(s)
+  L70: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+--- L-LBI (REPORT): 3 finding(s)
+  L1218: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  inCalc = bar_index >= last_bar_index - calcBars
+  L1223: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > bool  tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+  L1718: last_bar_index/last_bar_time: no // §NN section markers yet, so it cannot be shown to be outside the engine (§13)
+        > if useLedger and not na(activeLv) and bar_index >= math.max(0, last_bar_index - calcBars) + warmup
+--- L-REQ (REPORT): 6 finding(s)
+  L762: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L763: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L764: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L791: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L806: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L807: request.security cannot be shown to sit in §08: the file has no // §NN section markers yet
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+--- L-TAG (REPORT): 11 finding(s), first 8 shown
+  L1088: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L1745: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ "...
+  L1748: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L1750: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L1821: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L1840: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, activeLv.price, tTx,
+  L1880: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
+  L1883: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(hitOut, "Ledger Hit %", color = cAbove, display = display.data_window)
+--- L-REQ review items (not findings): 4
+  L762: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L763: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L764: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L791: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S2)
+  section markers: none yet | logical lines: 1407 | functions/methods: 51 (4 history-dependent: f_structure, f_htfFvg, f_sessTrack, f_changedT) | globals: 297
+  diff-aware blocking: on, 285 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S1.pine
+  plot counts: 9 of 64 (9 calls; 0 with a series colour) | transient parity plots: 2 of 31 :: PARITY S2 DOL Price, PARITY S2 Nearest In-Band
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    25 finding(s): 0 blocking, 25 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 25 finding(s), first 8 shown (blocking first)
+  L844 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L845 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+  L846 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  fvgTrk = array.new<Zone>()
+  L847 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  obTrk  = array.new<Zone>()
+  L848 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  ifvgs  = array.new<Zone>()
+  L851 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> hfReg  = array.new<Level>()
+  L852 [report]: array.new without a stated maximum ("// cap N")
+        > var array<box>   ghostB = array.new<box>()
+  L853 [report]: array.new without a stated maximum ("// cap N")
+        > var array<label> ghostL = array.new<label>()
+plot rows: L1752 alertcondition=1, L1753 alertcondition=1, L1754 alertcondition=1, L1880 plot=1, L1882 plot=1, L1883 plot=1, L1884 plot=1, L1886 plot=1, L1887 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 19803 ms | 6 plots | 5724 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:5001, DOL Dist ATR [L2]:5001, Ledger Hit %:4698, Swept DOL Price:724, PARITY S2 DOL Price:5001, PARITY S2 Nearest In-Band:5001
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 4a6da50554ce522bb7bc1781e53afba921c540ed120867e3ab4d7c52fe94e6a9 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 19803 ms = 3.16 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 5724 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 5000/5000 bars after warm-up (100.00 pct; need >= 95 pct; warm-up last:5000 = first 1271 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 724/5000 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 5000/5000 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 5000/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 18903 ms | 6 plots | 5444 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4998, DOL Dist ATR [L2]:4998, Ledger Hit %:4698, Swept DOL Price:554, PARITY S2 DOL Price:4998, PARITY S2 Nearest In-Band:4997
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 4a6da50554ce522bb7bc1781e53afba921c540ed120867e3ab4d7c52fe94e6a9 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 18903 ms = 2.36 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 5444 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 4997/5000 bars after warm-up (99.94 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 4997/5000 bars after warm-up (99.94 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4698/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 554/5000 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 4997/5000 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 4996/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 21230 ms | 6 plots | 5090 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:4968, DOL Dist ATR [L2]:4968, Ledger Hit %:4680, Swept DOL Price:372, PARITY S2 DOL Price:4968, PARITY S2 Nearest In-Band:4960
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 4a6da50554ce522bb7bc1781e53afba921c540ed120867e3ab4d7c52fe94e6a9 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 21230 ms = 2.65 ms/bar (machine-dependent, not a TradingView figure) | 6 plots | 5090 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 4967/5000 bars after warm-up (99.34 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 4967/5000 bars after warm-up (99.34 pct; need >= 95 pct; warm-up last:5000 = first 3000 bars)
+  info  plot "Ledger Hit %" (not core): non-na 4680/5000 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 372/5000 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 4967/5000 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 4959/5000 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+not required for S2 (step card; gate_steps.conf names no G5 signals)
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S2.sh`, sha256 `2ef86dbb8df1f9df0037d10b9d7cd49c4eed651048b43f24f4cce2b94e097d4d`)
+```
+Runs (S2 = apex/APEX_ULTIMATE.pine sha256 4a6da50554ce522b…; S1 = apex/APEX_TESTS/phase5/snapshots/S1.pine sha256 a7147c9136a5768c…)
+  reuse apex/APEX_TESTS/phase5/out/S2_ES5.json (script 4a6da50554ce…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S2_BTC60.json (script 4a6da50554ce…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S2_NQ60.json (script 4a6da50554ce…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_NQ60.json (script a7147c9136a5…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S1_ES5.json (script a7147c9136a5…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S1_BTC60.json (script a7147c9136a5…, data 3167d04c12a7…)
+B1 · removed identifiers and display strings absent from code (comments stripped); each existed in S1
+  pillar fields, evaluate, tier weight: 14 identifiers, all gone
+  weights, minScore, hysteresis: 11 identifiers, all gone
+  order flow, D vector, killzones: 24 identifiers, all gone
+  coil and inducement: 10 identifiers, all gone
+  PoT layer: 21 identifiers, all gone
+  calibration and race: 5 identifiers, all gone
+  VP path cost and 1H profile feed: 15 identifiers, all gone
+  liquidity events, distance inputs: 5 identifiers, all gone
+  display strings: 18, all gone
+  checked 105 removed identifiers, 18 display strings, 15 S2 elements
+B1: PASS
+B2 · PARITY S2 DOL Price equals DOL Price on every bar (gated: NQ 1h, BTC 1h; also ES 5m)
+  [NQ60] 6271 bars, DOL Price set on 5001: 0 mismatches; raw nearest in-band = DOL Price on 3479 of 5001 (reported)
+  [BTC60] 8000 bars, DOL Price set on 4968: 0 mismatches; raw nearest in-band = DOL Price on 3403 of 4960 (reported)
+  [ES5] 8000 bars, DOL Price set on 4998: 0 mismatches; raw nearest in-band = DOL Price on 3863 of 4997 (reported)
+B2: PASS
+B3 · plot count drops against S1 (PARITY debug plots excluded); removed plots absent
+  source: S1 6 plots [DOL Price, DOL Score, DOL PoT %, Draw Direction D, Ledger Hit %, Swept DOL Price]
+          S2 4 plots without PARITY [DOL Price, DOL Dist ATR [L2], Ledger Hit %, Swept DOL Price]
+  [NQ60] runs: S1 6 plots, S2 4 without PARITY
+  [ES5] runs: S1 6 plots, S2 4 without PARITY
+  [BTC60] runs: S1 6 plots, S2 4 without PARITY
+B3: PASS
+B4 · New iFVG Formed alert events equal S1's (NQ 1h, ES 5m, BTC 1h)
+  [NQ60] S1 1442 events, S2 1442 events: identical
+  [ES5] S1 1990 events, S2 1990 events: identical
+  [BTC60] S1 2022 events, S2 2022 events: identical
+B4: PASS
+B5 · DOL Dist ATR [L2] in (0, 6.6] whenever DOL Price is set (NQ 1h, ES 5m, BTC 1h)
+  [NQ60] DOL Price set on 5001 bars: distance outside (0, 6.6] on 0; range 0.036-6.453 ATR; distance set without a DOL on 0
+  [ES5] DOL Price set on 4998 bars: distance outside (0, 6.6] on 0; range 0.050-6.531 ATR; distance set without a DOL on 0
+  [BTC60] DOL Price set on 4968 bars: distance outside (0, 6.6] on 0; range 0.035-6.458 ATR; distance set without a DOL on 0
+B5: PASS
+B6 · validator: 0 errors and no new error or warning against S1
+  S1: 0 errors, 2 warnings; lints 0/3/8
+  S2: 0 errors, 1 warnings; lints 0/3/8
+    S2 finding L1355 validator/S3 sev 1: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bar
+    S2 finding L481 apex-lint/APX5 sev 2: time_close(tf): PineTS 0.13.1 returns the session OPEN for "D" and a UTC-grid bucket time for intraday timefra
+    S2 finding L482 apex-lint/APX5 sev 2: time()/time_close() with a negative bars_back: PineTS 0.13.1 returns na on every bar for both (TradingView ret
+    S2 finding L762 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S2 finding L763 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S2 finding L764 apex-lint/APX3 sev 1: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', '
+    S2 finding L791 apex-lint/APX3 sev 2: request.security(..., lookahead_on) evaluates user function 'f_htfFvg()'; every returned value carries a visib
+    S2 finding L807 apex-lint/APX5 sev 2: weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the 
+    S2 finding L1218 apex-lint/APX4 sev 2: last_bar_index / last_bar_time (depend on the loaded history: start-point and reload parity); lines 1218, 1223
+    S2 finding L1223 apex-lint/APX5 sev 2: barstate.isrealtime/ishistory: PineTS 0.13.1 marks the last bar of a closed historical dataset realtime (probe
+    S2 finding L1745 apex-lint/APX4 sev 2: alert() (fires on realtime bars only; server-side alert history differs from the chart); lines 1745, 1748, 175
+    S2 finding L1752 apex-lint/APX4 sev 2: alertcondition() (the alert is created and evaluated on TradingView servers); lines 1752, 1753, 1754
+    new info (not gated) vs S1 (1 vs 0): apex-lint|APX4|2|alert() (fires on realtime bars only; server-side alert history differs from the chart); lines #, #, #
+    new info (not gated) vs S1 (1 vs 0): apex-lint|APX4|2|alertcondition() (the alert is created and evaluated on TradingView servers); lines #, #, #
+    gone vs S1 (0 vs 1): validator|S3|1|[S#] Accumulator lifetime does not match its meaning. 'liqEvt' is declared with var, so it persists across bars and this loop
+    gone vs S1 (0 vs 1): apex-lint|APX4|2|alert() (fires on realtime bars only; server-side alert history differs from the chart); lines #, #, #, #
+    gone vs S1 (0 vs 1): apex-lint|APX4|2|alertcondition() (the alert is created and evaluated on TradingView servers); lines #, #, #, #
+B6: PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=N/A B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S2.pine` sha256 `4a6da50554ce522bb7bc1781e53afba921c540ed120867e3ab4d7c52fe94e6a9`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S2 GATE: PASS**
+
+## S2 independent review · 2026-12-05
+
+**Reviewer's scope:** the S2 change (S1 → S2 diff: 288 lines added, 732 deleted; step commit `7df94e3`) against the
+S2 card (BUILD_PLAN §2), BUILD_PLAN §1, ARCH §2 principle 7, §6.1-6.2, §7.1-7.3, §8.1-8.3 and §18, APEX_DOL_SPECIFICATION
+§8.1-8.3 and §16 AI-3/AI-4, and the DOL_V2_MIGRATION S2 rows (M028-M037, M047, M055-M056, M072, M083, M088, M091,
+M094, M097, M103, M106, M118-M120, M128, M130-M131, M142-M143, M147-M148, M150, M159-M160, M165, M174, M178-M179,
+M181, M183, M186, M191). I did not write S2. The gate entry just above (2026-12-05T07:10:21Z, the reviewer's re-run
+after the fixes below) is the record of the reviewed state: file and snapshot sha256 `4a6da505…`.
+`indicators/dol_engine.pine` was not edited.
+
+### What was checked and holds (no change)
+- **Scope against the card:** every "Remove" item is gone and every "Change" item is present.
+  - B1's 105 identifiers, plus a separate declaration scan: 233 names declared in S1 are no longer declared in S2,
+    and none of them is still referenced in S2 code (comments and strings stripped). The only hit, `step`, is the
+    named argument of `input.int`/`input.float`. This matters because the static layer misses undeclared
+    identifiers (E14 B.2).
+  - `Ext.new(px, isHigh, src, f_x(aB), bB, nz(prom))` matches the reduced `Ext` field order.
+  - `f_srcOrder` preserves v2's `f_tierW` order exactly, ties included (src 4 = src 5). Every use is a comparison
+    (`>` in `f_mergeAt`/`f_pushExt`, `>=` in `f_stackSide`), so naming on merge and the STK counts are unchanged.
+    The `inner` removal leaves `f_stackSide`'s counts identical.
+  - The fixed distances equal v2's defaults: ejection, HTF-FVG arrival, iFVG fade and breaker birth at 15·`atrE`
+    (10 × 1.5); registry and parking re-entry at 10·`atrE` (M028, M029; ARCH §6.2 E6).
+  - Registry eviction is the farthest in `atrE` (ARCH §6.1 `Ext`; M174). `xI = 0` is a safe default: every key is ≥ 0.
+  - Both pool trims are farthest-first and never trim the committed target (ARCH §6.2 state 14; M183).
+- **Selection against DOL spec §8.1-8.3:**
+  - Eligibility is Active (zones out of origin lockout, AI-3) and 0.25 ≤ d ≤ 6, with d in chart ATR (ARCH §8.1).
+  - Retention is 0 < d ≤ 6.6, and a retained incumbent ranks at the clamped d̃. Because candidates have d ≥ 0.25,
+    no challenger can beat an incumbent below 0.25 ATR.
+  - The challenger needs a strictly smaller d̃ for 2 consecutive confirmed bars. Incumbent death replaces at once.
+    Only eligible candidates become new targets.
+  - Lockout is monotone (`maxAway` only grows and `createdBar` is fixed), so an incumbent cannot fall back into it.
+  - The writer's D1 (retention per DOL spec AI-4) is accepted. ARCH §8.2's clamp note assumes it.
+- **Pine v6 (docs mirror):**
+  - S2 adds no built-in function.
+  - The UDT default `float dAtr = na` is a const default, as in `language/objects.md`.
+  - `inLockout` and `f_trimFarthest` read `bar_index`/`close` with no history reference and reassign no global.
+  - No forward reference: `originBars`/`awayATR` (inputs) come before `inLockout`; `BAND_*`, `EJECT_ATRE`,
+    `REENTRY_ATRE` and `const int H` come before every use.
+  - Requests drop from 8 to 6 (the 1H feed and its `request.security_lower_tf` are gone). Plots: 9 of 64, with 2
+    parity plots.
+- **Repaint:** every selection, trim, eviction, ledger and parity write is inside `if barstate.isconfirmed`. Inherited
+  and unchanged: the `inCalc`/`last_bar_index` window (S3 owns it) and the intrabar sweep alert.
+- **Writer's D2-D5 and decisions 1-10:** accepted. D3 and D5 pull rules forward only where this card removes their
+  inputs.
+- **Display paths G4 does not reach:** I ran NQ 1h with Show Invalidation, 3 Secondary Targets, Show Candidate Pool
+  and Show Ghost Trail, using `--drawings`, outside the gate. The run had 0 runtime warnings, and 16 labels, 47 lines,
+  14 boxes and 1 table were alive at the end. The end-state labels:
+  - the target label "Target: PWH / Draw Score —", with its tooltip "Distance 0.13 ATR [L2]" (a retained incumbent
+    below 0.25 ATR);
+  - two secondary labels "… 4.7 ATR [L2]";
+  - "⊗ INVALIDATION";
+  - 12 sweep ghosts.
+
+### Defects found and fixed (this review; `apex/APEX_ULTIMATE.pine` and `snapshots/S2.pine`, 4 lines)
+1. **Untyped number on a label** (hard rule "every displayed number typed"; ARCH §7.1-7.2). S2's new secondary-target
+   label printed "x.x ATR" with no tag, while the zone tooltip and the data-window title say `[L2]`. It now reads
+   "x.x ATR [L2]".
+2. **The zone tooltip misstated the selection rule.** It said "the nearest level 0.25-6 ATR away", but on 30-36% of
+   bars the target is a retained incumbent (0-6.6 ATR) or one held during a challenger period. B2 reports that the
+   raw nearest in-band candidate equals DOL Price on 3,479 of 5,001 bars (NQ). It now reads "chosen as the nearest
+   level 0.25-6 ATR away, kept while 0-6.6 ATR away until a nearer one leads for 2 bars".
+3. **A stale comment** at the key-level trackers cited "a tier-0.80 PDH / PDL pool" and "evict". Both were removed by
+   S2: `f_tierW` is gone and eviction is now by distance. Comment only.
+
+The engine is unchanged by these fixes. The re-run gives the same plots, alert counts, parity (0 mismatches on all
+three datasets) and B5 ranges as the writer's record. `behavioural/S2.sh` and `gate_steps.conf` are unchanged.
+
+### Residual (not fixed here; owner in brackets)
+- **DOL spec §8.3 "0 < d" drops a live liquidity incumbent when the close equals its price exactly.** That is an
+  equal high or low, which `touched()` treats as more resting liquidity, not a raid. The target is then replaced
+  just before price may take the level, which is the P1 pattern that DOL-P3 targets.
+  - Probe (DOL Price changes away from a target not swept on that bar, and price reaches the old level within 3 bars):
+    0 such cases with the old target below 0.25 ATR on NQ 1h and ES 5m, and 6 on BTC 1h 2012. Those 6 all had
+    close = level price, with coarse $0.01 ticks on a ≈ $10 price.
+  - Kept as specified, because the spec states 0 < d.
+  - [S10 / architect: decide whether d = 0 on a live level retains; DOL-P3 should count it.]
+- **The interim rule swaps away from targets that price then reaches more often than v2 did**, by the same probe:
+  - S2: 82 / 35 / 160 (NQ / ES / BTC); S1: 19 / 5 / 17.
+  - In 41 / 25 / 103 of these, the new target is on the opposite side.
+  - This comes from the card's "nearest overall" cross-side rank with the 2-bar challenger. It is specified interim
+    behaviour, like the writer's D4 churn. [S10: the per-side T_σ (DOL spec §8.3) and the leading destination remove
+    the cross-side swap; DOL-P3 is the acceptance.]
+- **Inherited timing difference on the live bar.** The secondary-target filter in the `barstate.islast` block calls
+  `inLockout()` with the live `bar_index`, while `dAtr` holds the last confirmed bar's value. A zone whose lockout
+  expires on the live bar can therefore appear as secondary one bar early. This is display only. [S17 visual layer.]
+- **Unchanged from the writer's list:** "Ledger Hit %" still carries "%" outside the formatter, and the "Accuracy
+  Engine" group name still trips L-WORDS (both report-only until S17). The 2 PARITY plots remain [S20].
+- **Cost:** PineTS ms/bar was 3.16 / 2.36 / 2.65 in the recorded re-run. This is machine-dependent, not a TradingView
+  figure.
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6).
+
+## S3 gate · 2026-12-05T07:41:30Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `51c25f8fd39378557c53e60ad584736f80d05b10d05dc940347a6889b8aceece` (2194 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S2.pine` sha256 `4a6da50554ce522bb7bc1781e53afba921c540ed120867e3ab4d7c52fe94e6a9`
+- git HEAD `f363eac`; config line (gate_steps.conf): `S3|DOL Price,DOL Dist ATR [L2]|513|DOL Price|0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `8cd8cd674f85dcb9940f1f3119ed27802ca2c4678688702633d26b38dcac315c`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `328e8fc0b1b1139a65e6f54933fd50a93239c5d013a2f550e60eff5ba02fa990`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `bff4c6f8e05b02605081480cce6bd7b993cb2c057ca9b1da53bf5ff4ac39fe9e`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `1fda93bd9a77e3b235cb0a474170c8692257e256485dfe66267a306a220243e4`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 1 warnings, 0 info | APEX lints APX1-7: 0 errors, 3 warnings, 10 info | file sha256 51c25f8fd39378557c53e60ad584736f80d05b10d05dc940347a6889b8aceece
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1647: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+        [WARN] apex-lint APX3 L1019: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L1020: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+        [WARN] apex-lint APX3 L1021: request.security(..., lookahead_on) evaluates user function 'f_structure()', whose returned value(s) 'bias', 'ibias' carry no visible [n>=1]
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S2.pine`)
+```
+OK c001_L66
+OK c002_L73
+OK c003_L74
+OK c004_L75
+OK c005_L76
+OK c006_L77
+OK c007_L79
+OK c008_L80
+OK c009_L81
+OK c010_L82
+OK c011_L83
+OK c012_L87
+OK c013_L88
+OK c014_L89
+OK c015_L90
+OK c016_L91
+OK c017_L92
+OK c018_L93
+OK c019_L94
+OK c020_L95
+OK c021_L96
+OK c022_L97
+OK c023_L98
+OK c024_L99
+OK c025_L100
+OK c026_L105
+OK c027_L106
+OK c028_L107
+OK c029_L108
+OK c030_L109
+OK c031_L110
+OK c032_L111
+OK c033_L112
+OK c034_L113
+OK c035_L117
+OK c036_L118
+OK c037_L119
+OK c038_L120
+OK c039_L121
+OK c040_L122
+OK c041_L123
+OK c042_L124
+OK c043_L125
+OK c044_L126
+OK c045_L127
+OK c046_L128
+OK c047_L129
+OK c048_L130
+OK c049_L131
+OK c050_L136
+OK c051_L137
+OK c052_L138
+OK c053_L139
+OK c054_L140
+OK c055_L141
+OK c056_L142
+OK c057_L143
+OK c058_L144
+OK c059_L145
+OK c060_L146
+OK c061_L147
+OK c062_L148
+OK c063_L149
+OK c064_L150
+OK c065_L151
+OK c066_L152
+OK c067_L153
+OK c068_L154
+OK c069_L155
+OK c070_L156
+OK c071_L157
+OK c072_L158
+OK c073_L159
+OK c074_L160
+OK c075_L163
+OK c076_L164
+OK c077_L165
+OK c078_L166
+OK c079_L167
+OK c080_L168
+OK c081_L169
+OK c082_L170
+OK c083_L171
+OK c084_L172
+OK c085_L173
+OK c086_L174
+OK c087_L175
+OK c088_L176
+OK c089_L177
+OK c090_L178
+OK c091_L179
+OK c092_L180
+OK c093_L181
+OK c094_L182
+OK c095_L186
+OK c096_L187
+OK c097_L188
+OK c098_L189
+OK c099_L190
+OK c100_L191
+OK c101_L192
+OK c102_L193
+OK c103_L194
+OK c104_L195
+OK c105_L198
+OK c106_L199
+OK c107_L200
+OK c108_L201
+OK c109_L203
+OK c110_L204
+OK c111_L205
+OK c112_L206
+OK c113_L207
+OK c114_L208
+OK c115_L209
+OK c116_L213
+OK c142_L265
+OK c165_L305
+OK c175_L326
+OK c216_L395
+OK c217_L403
+OK c221_L460
+OK c222_L482
+OK c223_L487
+OK c224_L493
+OK c225_L498
+OK c226_L504
+OK c227_L509
+OK c228_L518
+OK c229_L523
+OK c230_L529
+OK c252_L711
+OK c260_L753
+OK c265_L936
+OK c266_L945
+OK c267_L946
+OK c268_L947
+OK c269_L948
+OK c270_L951
+OK c271_L953
+OK c272_L954
+OK c273_L956
+OK c274_L957
+OK c275_L958
+OK c276_L963
+OK c277_L968
+OK c278_L969
+OK c279_L971
+OK c280_L973
+OK c281_L976
+OK c282_L979
+OK c283_L981
+OK c284_L982
+OK c285_L983
+OK c286_L984
+OK c287_L987
+OK c288_L988
+OK c298_L1005
+OK c302_L1011
+OK c303_L1012
+OK c306_L1015
+OK c358_L1096
+OK c359_L1103
+OK c395_L1148
+OK c396_L1157
+OK c414_L1403
+OK c415_L1422
+OK c417_L1458
+OK c418_L1485
+OK c427_L1501
+OK c428_L1509
+OK c429_L2021
+OK c430_L2024
+OK c432_L2029
+OK c438_L2046
+OK c443_L2057
+OK c444_L2061
+OK c445_L2139
+OK c446_L2142
+OK c449_L2172
+OK c450_L2177
+OK c453_L2181
+OK c456_L2185
+OK c457_L2187
+OK c458_L2188
+OK c459_L2189
+OK c460_L2190
+OK c461_L2191
+OK c462_L2192
+OK c463_L2193
+OK c464_L2194
+SUMMARY: 191 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S3) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 1 finding(s) (expected 1)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S3 schedule)
+  section markers: present | statements: 1595 | request.* calls: 6 (6 unique; 51 tuple elements; limits 8 / 60)
+  L-PCT    BLOCK     0 finding(s)  pass
+  L-WORDS  REPORT    1 finding(s)  findings (report-only)
+  L-LBI    BLOCK     0 finding(s)  pass
+  L-TIME   BLOCK     0 finding(s)  pass
+  L-REQ    REPORT    6 finding(s)  findings (report-only)
+  L-TAG    REPORT   10 finding(s)  findings (report-only)
+--- L-WORDS (REPORT): 1 finding(s)
+  L224: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+--- L-REQ (REPORT): 6 finding(s)
+  L1019: request.security is outside §08 (section 10)
+        > [htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBia...
+  L1020: request.security is outside §08 (section 10)
+        > [stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBia...
+  L1021: request.security is outside §08 (section 10)
+        > [exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBia...
+  L1048: request.security is outside §08 (section 10)
+        > [hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMu...
+  L1063: request.security is outside §08 (section 10)
+        > [pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lo...
+  L1064: request.security is outside §08 (section 10)
+        > [pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lo...
+--- L-TAG (REPORT): 10 finding(s), first 8 shown
+  L1371: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L2037: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ "...
+  L2040: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L2042: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L2113: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L2132: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, activeLv.price, tTx,
+  L2178: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
+  L2182: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
+--- L-REQ review items (not findings): 4
+  L1019: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1020: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1021: expression f_structure(biasLen) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1048: expression f_htfFvg(fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S3)
+  section markers: present | logical lines: 1595 | functions/methods: 60 (4 history-dependent: f_structure, f_htfFvg, f_sessTrack, f_changedT) | globals: 432
+  diff-aware blocking: on, 496 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S2.pine
+  plot counts: 17 of 64 (17 calls; 0 with a series colour) | transient parity plots: 10 of 31 :: PARITY S2 DOL Price, PARITY S2 Nearest In-Band, PARITY S3 ATR14 [L2], PARITY S3 ATR100 [L2], PARITY S3 lvr [L2], PARITY S3 GAP flag [L3], PARITY S3 HOLE flag [L3], PARITY S3 integInH [L3], PARITY S3 dataOK [L2], PARITY S3 tau [L2]
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    21 finding(s): 0 blocking, 21 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 21 finding(s), first 8 shown (blocking first)
+  L1105 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L1106 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+  L1107 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  fvgTrk = array.new<Zone>()
+  L1108 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  obTrk  = array.new<Zone>()
+  L1109 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  ifvgs  = array.new<Zone>()
+  L1112 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> hfReg  = array.new<Level>()
+  L1113 [report]: array.new without a stated maximum ("// cap N")
+        > var array<box>   ghostB = array.new<box>()
+  L1114 [report]: array.new without a stated maximum ("// cap N")
+        > var array<label> ghostL = array.new<label>()
+plot rows: L2044 alertcondition=1, L2045 alertcondition=1, L2046 alertcondition=1, L2178 plot=1, L2180 plot=1, L2181 plot=1, L2182 plot=1, L2184 plot=1, L2185 plot=1, L2187 plot=1, L2188 plot=1, L2189 plot=1, L2190 plot=1, L2191 plot=1, L2192 plot=1, L2193 plot=1, L2194 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 23180 ms | 14 plots | 6742 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:6256, DOL Dist ATR [L2]:6256, Ledger hit rate [R]:5970, Swept DOL Price:885, PARITY S2 DOL Price:6256, PARITY S2 Nearest In-Band:6255, PARITY S3 ATR14 [L2]:6258, PARITY S3 ATR100 [L2]:6172, PARITY S3 lvr [L2]:6172, PARITY S3 GAP flag [L3]:6271, PARITY S3 HOLE flag [L3]:6271, PARITY S3 integInH [L3]:6271, PARITY S3 dataOK [L2]:6271, PARITY S3 tau [L2]:6271
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 51c25f8fd39378557c53e60ad584736f80d05b10d05dc940347a6889b8aceece | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 23180 ms = 3.70 ms/bar (machine-dependent, not a TradingView figure) | 14 plots | 6742 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 5758/5758 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 5758/5758 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 5758/5758 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 829/5758 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 ATR14 [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 ATR100 [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 lvr [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 GAP flag [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 HOLE flag [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 integInH [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 dataOK [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 tau [L2]" (not core): non-na 5758/5758 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 24141 ms | 14 plots | 7406 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7975, DOL Dist ATR [L2]:7975, Ledger hit rate [R]:7690, Swept DOL Price:856, PARITY S2 DOL Price:7975, PARITY S2 Nearest In-Band:7973, PARITY S3 ATR14 [L2]:7987, PARITY S3 ATR100 [L2]:7901, PARITY S3 lvr [L2]:7901, PARITY S3 GAP flag [L3]:8000, PARITY S3 HOLE flag [L3]:8000, PARITY S3 integInH [L3]:8000, PARITY S3 dataOK [L2]:8000, PARITY S3 tau [L2]:8000
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 51c25f8fd39378557c53e60ad584736f80d05b10d05dc940347a6889b8aceece | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 24141 ms = 3.02 ms/bar (machine-dependent, not a TradingView figure) | 14 plots | 7406 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7481/7487 bars after warm-up (99.92 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7481/7487 bars after warm-up (99.92 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 812/7487 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 7481/7487 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 7479/7487 after warm-up
+  info  plot "PARITY S3 ATR14 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 ATR100 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 lvr [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 GAP flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 HOLE flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 integInH [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 dataOK [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 tau [L2]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 26549 ms | 14 plots | 6502 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7670, DOL Dist ATR [L2]:7670, Ledger hit rate [R]:7699, Swept DOL Price:530, PARITY S2 DOL Price:7670, PARITY S2 Nearest In-Band:7626, PARITY S3 ATR14 [L2]:7987, PARITY S3 ATR100 [L2]:7901, PARITY S3 lvr [L2]:7901, PARITY S3 GAP flag [L3]:8000, PARITY S3 HOLE flag [L3]:8000, PARITY S3 integInH [L3]:8000, PARITY S3 dataOK [L2]:8000, PARITY S3 tau [L2]:8000
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 51c25f8fd39378557c53e60ad584736f80d05b10d05dc940347a6889b8aceece | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 26549 ms = 3.32 ms/bar (machine-dependent, not a TradingView figure) | 14 plots | 6502 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7299/7487 bars after warm-up (97.49 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7299/7487 bars after warm-up (97.49 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 517/7487 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 7299/7487 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 7264/7487 after warm-up
+  info  plot "PARITY S3 ATR14 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 ATR100 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 lvr [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 GAP flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 HOLE flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 integInH [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 dataOK [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 tau [L2]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+```
+[NQ60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[NQ60] prefix (6 cuts over the last 500 bars, --alerts, signals: DOL Price): exit 0
+  | prefix test: full N=6271, prefixes 5771, 5861, 5938, 6028, 6104, 6195, excluding the last 0 bar(s) of each prefix
+  |   full run: 19743 ms, 14 plots
+  |   prefix 5771 (2026-03-16T22:00:00Z): IDENTICAL | DOL Price: 0/5771 | alerts differ: 0 keys, 0 with message
+  |   prefix 5861 (2026-03-20T18:00:00Z): IDENTICAL | DOL Price: 0/5861 | alerts differ: 0 keys, 0 with message
+  |   prefix 5938 (2026-03-26T03:00:00Z): IDENTICAL | DOL Price: 0/5938 | alerts differ: 0 keys, 0 with message
+  |   prefix 6028 (2026-04-01T01:00:00Z): IDENTICAL | DOL Price: 0/6028 | alerts differ: 0 keys, 0 with message
+  |   prefix 6104 (2026-04-06T15:00:00Z): IDENTICAL | DOL Price: 0/6104 | alerts differ: 0 keys, 0 with message
+  |   prefix 6195 (2026-04-10T14:00:00Z): IDENTICAL | DOL Price: 0/6195 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S3_prefix_NQ60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+[GC60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[GC60] prefix (6 cuts over the last 500 bars, --alerts, signals: DOL Price): exit 0
+  | prefix test: full N=1087, prefixes 587, 677, 754, 844, 920, 1011, excluding the last 0 bar(s) of each prefix
+  |   full run: 3779 ms, 14 plots
+  |   prefix 587 (2026-02-25T04:00:00Z): IDENTICAL | DOL Price: 0/587 | alerts differ: 0 keys, 0 with message
+  |   prefix 677 (2026-03-03T02:00:00Z): IDENTICAL | DOL Price: 0/677 | alerts differ: 0 keys, 0 with message
+  |   prefix 754 (2026-03-06T10:00:00Z): IDENTICAL | DOL Price: 0/754 | alerts differ: 0 keys, 0 with message
+  |   prefix 844 (2026-03-12T07:00:00Z): IDENTICAL | DOL Price: 0/844 | alerts differ: 0 keys, 0 with message
+  |   prefix 920 (2026-03-17T14:00:00Z): IDENTICAL | DOL Price: 0/920 | alerts differ: 0 keys, 0 with message
+  |   prefix 1011 (2026-03-23T13:00:00Z): IDENTICAL | DOL Price: 0/1011 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S3_prefix_GC60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+G5: PASS
+```
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S3.sh`, sha256 `15cafa82221422ca0c8d115a51fd932a59590f7e857ce3f8a8a2808670135a96`)
+```
+B1 · removed identifiers gone, S3 foundations present (static; comments stripped, strings masked)
+  §01: 14 ST_, 9 KD_, 15 SRC_, 25 RC_ bits, 20 N_ codes, 10 DQ_ states
+  sections present: 00 01 02 03 04 05 06 07 10 11 12 13 14 15 16 17; interfaces checked: 29
+B1: PASS
+Runs (S3 = apex/APEX_ULTIMATE.pine sha256 51c25f8fd3937855…)
+  reuse apex/APEX_TESTS/phase5/out/S3_NQ60.json (script 51c25f8fd393…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S3_BTC60.json (script 51c25f8fd393…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S3_ES5.json (script 51c25f8fd393…, data f3d575147e4e…)
+  run   apex/APEX_TESTS/phase5/out/S3_BTC60_last8000.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/BTC_1h.csv.gz --tf 60 --symbol BTC --skip 122206
+  run   apex/APEX_TESTS/phase5/out/S3_ES5_last8000.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --skip 8786
+References (ref_s3_atr.py sha256 e726e343cb6372b5…)
+B2 · parity with ref_s3_atr.py (atr14, atr100, lvr: 1e-9·max(1,|x|) from bar 100; GAP flag, dataOK, tau exact)
+  [S3_NQ60 vs ref_s3_atr_NQ_1h, lvr column lvr] exit 0: VERDICT: MATCH (37326 values in 6 columns)
+      [OK ] 'PARITY S3 ATR14 [L2]' = atr14 (tol, warm-up 100): 6171 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5.01e-11, max rel 1.83e-12 at bar 3665
+      [OK ] 'PARITY S3 ATR100 [L2]' = atr100 (tol, warm-up 100): 6171 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 1.26e-12 at bar 1384
+      [OK ] 'PARITY S3 lvr [L2]' = lvr (tol, warm-up 100): 6171 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 2.81e-12, max rel 2.81e-12 at bar 2890
+      [OK ] 'PARITY S3 GAP flag [L3]' = gapBar (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 dataOK [L2]' = dataOK (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 tau [L2]' = tau (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+  [S3_ES5 vs ref_s3_atr_ES_5m_b8000, lvr column lvr] exit 0: VERDICT: MATCH (47700 values in 6 columns)
+      [OK ] 'PARITY S3 ATR14 [L2]' = atr14 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 4.26e-11 at bar 401
+      [OK ] 'PARITY S3 ATR100 [L2]' = atr100 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 2.34e-11 at bar 974
+      [OK ] 'PARITY S3 lvr [L2]' = lvr (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 6.24e-11, max rel 6.24e-11 at bar 1535
+      [OK ] 'PARITY S3 GAP flag [L3]' = gapBar (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 dataOK [L2]' = dataOK (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 tau [L2]' = tau (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+  [S3_ES5_last8000 vs ref_s3_atr_ES_5m_s8786, lvr column lvr] exit 0: VERDICT: MATCH (47700 values in 6 columns)
+      [OK ] 'PARITY S3 ATR14 [L2]' = atr14 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 4.11e-11 at bar 4683
+      [OK ] 'PARITY S3 ATR100 [L2]' = atr100 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 1.95e-11 at bar 103
+      [OK ] 'PARITY S3 lvr [L2]' = lvr (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5.77e-11, max rel 5.77e-11 at bar 7518
+      [OK ] 'PARITY S3 GAP flag [L3]' = gapBar (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 dataOK [L2]' = dataOK (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 tau [L2]' = tau (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+  [S3_BTC60 vs ref_s3_atr_BTC_1h_b8000, lvr column lvr_p10] exit 0: VERDICT: MATCH (47700 values in 6 columns)
+      [OK ] 'PARITY S3 ATR14 [L2]' = atr14 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 5e-11 at bar 6074
+      [OK ] 'PARITY S3 ATR100 [L2]' = atr100 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 5e-11 at bar 5127
+      [OK ] 'PARITY S3 lvr [L2]' = lvr_p10 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5e-11, max rel 5e-11 at bar 4030
+      [OK ] 'PARITY S3 GAP flag [L3]' = gapBar (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 dataOK [L2]' = dataOK (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 tau [L2]' = tau (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+  [S3_BTC60_last8000 vs ref_s3_atr_BTC_1h_s122206, lvr column lvr] exit 0: VERDICT: MATCH (47700 values in 6 columns)
+      [OK ] 'PARITY S3 ATR14 [L2]' = atr14 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5.02e-11, max rel 7.69e-13 at bar 941
+      [OK ] 'PARITY S3 ATR100 [L2]' = atr100 (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 5.06e-11, max rel 3.07e-13 at bar 5968
+      [OK ] 'PARITY S3 lvr [L2]' = lvr (tol, warm-up 100): 7900 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 8.67e-13, max rel 8.26e-13 at bar 5808
+      [OK ] 'PARITY S3 GAP flag [L3]' = gapBar (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 dataOK [L2]' = dataOK (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S3 tau [L2]' = tau (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+B2: PASS
+B3 · GAP flags on the E5 R10.2 CME roll bars (reported; exit 0 = every listed bar agrees with the reference)
+  [S3_NQ60] exit 0
+      | kind | bar open (UTC) | bar | O − C[1] | A[1] ref | A[1] Pine | ratio | GAP ref | GAP Pine | agree |
+      |---|---|---|---|---|---|---|---|---|---|
+      | roll | 2025-06-08T22:00:00Z | 1242 | +236.00 | 72.819339 | 72.819339 | 3.241 | 0 | 0 | yes |
+      | roll | 2025-09-01T00:00:00Z | 2613 | +247.25 | 55.829474 | 55.829474 | 4.429 | 1 | 1 | yes |
+      | roll | 2025-12-14T23:00:00Z | 4309 | +260.75 | 96.192790 | 96.192790 | 2.711 | 0 | 0 | yes |
+      | roll | 2026-03-15T22:00:00Z | 5747 | +164.75 | 109.875195 | 109.875195 | 1.499 | 0 | 0 | yes |
+      VERDICT: GAP flags agree on every listed bar
+  [S3_ES5_last8000] exit 0
+      | kind | bar open (UTC) | bar | O − C[1] | A[1] ref | A[1] Pine | ratio | GAP ref | GAP Pine | agree |
+      |---|---|---|---|---|---|---|---|---|---|
+      | roll | 2026-03-15T22:00:00Z | 1727 | +34.50 | 5.286762 | 5.286762 | 6.526 | 1 | 1 | yes |
+      VERDICT: GAP flags agree on every listed bar
+B3: PASS
+B4 · HOLE == (dtMin - tf > 240) on every bar; integInH == integ_in_h(GAP | HOLE, 30) on every dataOK bar
+  [S3_NQ60] 6271 bars: HOLE 64 expected, 64 flagged, 0 mismatches; integInH on 1820 of 6258 dataOK bars, 0 mismatches; GAP bars 3
+  [S3_ES5] 8000 bars: HOLE 7 expected, 7 flagged, 0 mismatches; integInH on 210 of 7987 dataOK bars, 0 mismatches; GAP bars 2
+  [S3_ES5_last8000] 8000 bars: HOLE 6 expected, 6 flagged, 0 mismatches; integInH on 180 of 7987 dataOK bars, 0 mismatches; GAP bars 4
+  [S3_BTC60] 8000 bars: HOLE 0 expected, 0 flagged, 0 mismatches; integInH on 180 of 7985 dataOK bars, 0 mismatches; GAP bars 6
+  [S3_BTC60_last8000] 8000 bars: HOLE 4 expected, 4 flagged, 0 mismatches; integInH on 120 of 7987 dataOK bars, 0 mismatches; GAP bars 0
+B4: PASS
+B5 · PARITY S2 DOL Price equals DOL Price on every bar (NQ 1h, ES 5m, BTC 1h)
+  [NQ60] 6271 bars, DOL Price set on 6256: 0 mismatches
+  [ES5] 8000 bars, DOL Price set on 7975: 0 mismatches
+  [BTC60] 8000 bars, DOL Price set on 7670: 0 mismatches
+B5: PASS
+B6 · PineTS ms/bar, S3 against S2 (reported, not gated; the S3 engine runs on every bar, S2's on the last 5000)
+  [NQ60] S3 3.70 ms/bar (6271 bars, 23180 ms); S2 3.16 ms/bar (6271 bars, 19803 ms)
+  [ES5] S3 3.02 ms/bar (8000 bars, 24141 ms); S2 2.36 ms/bar (8000 bars, 18903 ms)
+  [BTC60] S3 3.32 ms/bar (8000 bars, 26549 ms); S2 2.65 ms/bar (8000 bars, 21230 ms)
+  [ES5_last8000] S3 2.67 ms/bar (8000 bars, 21343 ms); S2 no log
+  [BTC60_last8000] S3 5.52 ms/bar (8000 bars, 44146 ms); S2 no log
+B6: REPORTED
+B7 · validator: 0 errors and no new error or warning against S2
+  S2: 0 errors, 1 warnings; lints 0/3/8
+  S3: 0 errors, 1 warnings; lints 0/3/10
+    new info (not gated) vs S2 (1 vs 0): apex-lint|APX4|2|barstate.isrealtime; lines #
+    new info (not gated) vs S2 (1 vs 0): apex-lint|APX4|2|timenow (wall clock); lines #
+    new info (not gated) vs S2 (1 vs 0): apex-lint|APX5|2|barstate.isrealtime/ishistory: PineTS #.#.# marks the last bar of a closed historical dataset realtime (probe P#); lines #,
+    new info (not gated) vs S2 (1 vs 0): apex-lint|APX4|2|last_bar_index / last_bar_time (depend on the loaded history: start-point and reload parity); lines #
+    gone vs S2 (0 vs 1): apex-lint|APX4|2|last_bar_index / last_bar_time (depend on the loaded history: start-point and reload parity); lines #, #, #
+    gone vs S2 (0 vs 1): apex-lint|APX5|2|barstate.isrealtime/ishistory: PineTS #.#.# marks the last bar of a closed historical dataset realtime (probe P#); lines #
+B7: PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S3.pine` sha256 `51c25f8fd39378557c53e60ad584736f80d05b10d05dc940347a6889b8aceece`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S3 GATE: PASS**
+
+## S3 step writer notes · 2026-12-05
+
+**Record of S3:** the gate entry of 2026-12-05T07:41:30Z above (file and snapshot sha256 `51c25f8f…`, `behavioural/S3.sh`
+sha256 `15cafa82…`). The working `.pine` equalled `snapshots/S2.pine` when this step started. Part of the S3 work in
+progress (the header, §01, the inputs, §03-§07) was swept into the session-sync commits `bdbee0f` and `dd88e14`
+("dev-notes: sync research and workflow state", 07:24 UTC) when the session ran out of tokens; those were not step
+commits and no gate ran on them. The S3 commit completes the step; the diff below and the gate are against
+`snapshots/S2.pine`. `indicators/dol_engine.pine` was not edited.
+
+### Scope delivered (S3 card)
+1. **§01 constants** (ARCH §5, §6.1-§6.3, §7.1-§7.2, §12.3):
+   - number types `NK1`-`NK4`, `NKR`; evidence levels `LV1`-`LV5`;
+   - the 14 lifecycle states `ST_DISCOVERED` (1) … `ST_EXPIRED` (14) (`ST_SWEPT` = 7 is state 7b; 7a is the `…Live` flag);
+   - candidate kinds `KD_*` and sources `SRC_*` (numbering below, Decision 9);
+   - 25 reason-code bits `RC_*` (2^0 … 2^24; Pine has no bitwise operators, so a bit is tested as `(rc / b) % 2 == 1`);
+   - abstention codes `N_WARMUP` (N0) … `N_SCEN_LIVE` (N19), in the ARCH §12.3 order;
+   - data-quality states: feature `DQ_VALID` … `DQ_UNAVAILABLE` (0-5), subsystem `DQ_OK` … `DQ_BLOCKED` (10-13);
+   - M01/M02 parameters `GAP_ATR` = 4, `HOLE_MS` = 4 h, `WARM_BARS` = 513, `INTEG_RING` = 120;
+   - asset classes `AC_*` and TF groups `TFG_*` (MATH F-05); the one whitelisted band text `BAND_TXT` = "80% range".
+2. **§04 helpers:** `f_tag(k, lvl)` ("K2·L4", "R·L2", "L2"), `f_fmtProb(p, k, hw)` (the only "%" printer: K4 or R
+   only), `f_fmtNum(x, fmt, unit)` ("—" for na), `f_tau()` = floor(`time` / tf_ms), `f_assetClass`, `f_tfGroup`,
+   `f_dqSub` (feature state → subsystem state, ARCH §6.3), `f_delayedLive`.
+3. **§07 M02:** TR = `ta.tr(true)`; A = `ta.atr(14)` (the "ATR Length" input `atrLen` is removed); Ā = `ta.rma(TR, 100)`;
+   ATR200 and `atrE`; `lvr` = ln(A/Ā) and `uBl` = sqrt(A·Ā), both guarded by A > 0 and Ā > 0; `tickVal` = mintick ×
+   pointvalue; `assetClass`, `tfGroup`. v2's `atr` is renamed `atr14` everywhere (43 uses), `atrSlow` is gone.
+4. **§07 M01:** `stdChart`; `gapBar` (|O − C[1]| > 4·A[1], false while A[1] is na); `holeBar` (Decision 1);
+   `integFlag` (1 GAP, 2 HOLE, 3 both); `warm` (`bar_index >= 513`); `dataOK` (OHLC and `time` present, A not na and
+   A > 0; no warm-up inside); feature states `dqOHLC`, `dqA`, `dqAbar`, `dqTV`; subsystem states `dqData` (WARMING
+   until bar 513) and `dqChart`; `delayedLive` (§14, display only, the only `timenow` use).
+5. **State object (ARCH §5 scoping rules):** `type M01State` (§03) with the integrity ring `ringBar`/`ringFlag`
+   (`// cap 120 each`), `lastBar`, `nGap`, `nHole`, `integInH`; one `var M01State s01` (§11); `method stepE0` (§12),
+   called as the first statement of the engine (E0). It pushes the flags of every bar since its last run (a history
+   read of the global `integFlag`, at most 119 bars back), evicts entries older than 120 bars and sets `integInH` =
+   any GAP / HOLE in (t − H, t] (MATH F-06; H = 30 until S10).
+6. **Every-bar engine:** the engine block is `if barstate.isconfirmed and dataOK`. `calcBars`, the "Engine" group,
+   `inCalc` with its wrapper around steps 16-20, and the pre-calc trim branch are removed; steps 16-20 run on every
+   engine bar. The ledger starts at `bar_index >= warmup` (was: `warmup` bars after the calculation window's start).
+   `tailBar` is kept for drawing refresh only and moved out of §13 (Decision 6).
+7. **"%" strings:** "Ledger Hit %" → "Ledger hit rate [R]" (a ratio k/n in [0, 1], precision 3); the "Delivery Level"
+   option "CE 50%" → "CE (midpoint)" (same default and the same `delivAt` = 0.5). L-PCT, L-LBI and L-TIME pass as
+   blocking lints.
+8. **Section markers** `// §NN` for §00-§07 and §10-§17 (ARCH §5 layout). §08 and §09 do not exist yet: the requests
+   and session trackers stay in §10 until S4 and S6 move them.
+9. **Display:** the bias table gains a "⚠ FEED · DELAYED" row (2 × 7 table) while `delayedLive`; the secondary-target
+   label and the zone tooltip print their distance through `f_fmtNum` + `f_tag(0, LV2)` (same text, "—" for na).
+- **Inputs:** 59 → 57. **Plots:** 4 (renamed "Ledger hit rate [R]") + 10 transient PARITY plots = 14, plus 3
+  alertconditions (RC-PLOT 17 of 64).
+- **Transient parity plots added** (BUILD_PLAN §1, constant colour, S20 removes them): "PARITY S3 ATR14 [L2]",
+  "PARITY S3 ATR100 [L2]", "PARITY S3 lvr [L2]", "PARITY S3 GAP flag [L3]", "PARITY S3 HOLE flag [L3]",
+  "PARITY S3 integInH [L3]", "PARITY S3 dataOK [L2]", "PARITY S3 tau [L2]". The two S2 PARITY plots remain.
+
+### Decisions
+1. **HOLE without a session template.** ARCH says "> 4 h break inside a session"; the session template (F-24) arrives
+   with S6. FEATURE_REGISTRY DQ-02 sets "unknown template → every > 4 h gap is a HOLE", so S3 flags a HOLE when more
+   than 4 h pass between the previous bar's close (`time_close[1]`, else `time[1]` + tf) and this bar's open. On the
+   runs this equals the reference input dtMin − tf > 240 min exactly (B4), so weekends and holidays are HOLEs and
+   `integInH` is true on 29 % of NQ 1h dataOK bars (1,820 of 6,258). Nothing reads `integInH` before S10; S6 narrows
+   HOLE to unscheduled breaks.
+2. **`atrE` keeps v2's fallback** `math.max(nz(A), nz(ATR200, nz(A)))`: A on bars 13-198, before ATR200 exists. The
+   ejection and registry rules need a unit from the first engine bar. The reference reads the strict `math.max`
+   (na until bar 199) and marks the difference informational (ref_s3_atr.md §5); `atrE` is not a parity column.
+3. **`dataOK` requires A > 0**, not only A present (MATH §0.3: A ≤ 0 is INVALID → BLOCKED). It differs only on BTC
+   2012 bars 13-14 (A = 0), where the reference reads the same way.
+4. **`warm` = 0-based `bar_index >= 513`**, the bar from which the 500-bar percentile of A exists (MATH F-07).
+5. **`f_fmtProb` also requires `hw` present.** ARCH §7.3's sketch guards `p` only; without the guard a missing
+   interval would print "64% ±NaN". It returns "" instead, as for any non-K4/R number.
+6. **`tailBar` lives in a "§14 LIVE · pre-engine part" before §13.** It is the drawing-refresh scope (ARCH §2
+   principle 4) and the file's only `last_bar_index` use; it never decides state. The pre-engine live part also holds
+   the live sweep, which must be read before the engine can replace the committed target on the same bar.
+7. **Ledger hit rate is a ratio, not a percent.** The data window has no formatter, so the plot carries k/n with
+   precision 3 and the type tag [R] in the title; `f_fmtProb` prints it as a percent only once S15 supplies its
+   interval.
+8. **Data-quality states are computed but have no consumer yet.** `dqData` feeds the marker gate and the chip
+   (S10-S16); the ledger is not yet gated by `stdChart` (S15).
+9. **`KD_*` / `SRC_*` numbering keeps v2's codes** (`Level.kind` 0-5, `Level.src` 0-7), so S7's retyping of `Level` to
+   `Liq` keeps every stored value. v2's breaker kinds 6 and 7 stay reserved until S8 turns a breaker into an OB kind
+   with `RC_BREAKER`; the range edges and the opening gap therefore start at 8.
+10. **Registry stride** `bar_index % 5` is unchanged: τ mod 5 (ARCH P-14) is assigned to S7 (M175).
+11. **`delayedLive` is shown as a bias-table row** (the only display element that exists before S15's chip and alert
+    suffix); it is not read by §13 and not written to state.
+12. **gate_steps.conf:** an S3 line is appended: core plots "DOL Price,DOL Dist ATR [L2]", warm-up 513 (a bar count
+    now that the window is gone), G5 signal "DOL Price". Earlier lines are unchanged.
+
+### Discrepancies (the architecture wins; recorded per BUILD_PLAN process rules)
+- **D1 · HOLE "inside a session"** (ARCH §3.1 row 01, BUILD_PLAN S3) cannot be evaluated before S6's template;
+  FEATURE_REGISTRY DQ-02's conservative rule is used (Decision 1). The reference card requires S3's HOLE to be a
+  subset of dtMin − tf > 240; it is equal.
+- **D2 · Line references.** The card's `calcBars`/`inCalc` line numbers (L99, L1647, L2091-L2268) are DOL v2's; they
+  were mapped to the S2 file by identifier.
+- **D3 · §14 before §13.** ARCH §5 lists §14 Live after §13; the pre-engine live part (Decision 6) precedes it. The
+  lints key on the marker, not the order.
+- **D4 · Announcement bookkeeping writes `var` in §14.** `annNow` sets `lastAnnId`/`annPend` after the engine on the
+  confirmed bar (inherited from v2). ARCH §5 says §14 never writes `var`; S15 moves the alerts into engine step E17.
+- **D5 · Parity plot titles.** ref_s3_atr.md names the plots "ATR14 [L2]" etc.; they carry the "PARITY S3 " prefix of
+  the transient-plot rule (S2 precedent), and `behavioural/S3.sh` maps those titles.
+
+### Left for later steps (exported or computed, no consumer yet; owner in brackets)
+- `integInH`, `nGap`, `nHole`, `warm`, the `dq*` states, `stdChart` [S10 Stale eligibility, marker gate N0-N2; S15-S16].
+- `atr100`, `lvr`, `uBl` [S9 volatility regime], `tickVal` [S13 costs], `assetClass`, `tfGroup` [S10 prior cell, S13].
+- `f_fmtProb` (no K4/R value yet), `BAND_TXT` (cone band) [S11-S15].
+- The 10 transient PARITY plots [S20].
+- L-REQ findings (requests in §10) [S4]; the "Accuracy Engine" group name trips L-WORDS (report-only) [S15/S17].
+- PineTS cost is up 17-28 % per bar against S2 (B6), far from the card's "more than triples" rollback rule; the
+  TradingView time limit on 20k-40k-bar charts is P6-R1's (user Profiler) [Phase 6].
+
+### Acceptance evidence (S3 card)
+- **G1-G5, B and G6:** PASS (gate entry above).
+  - G1: validator 0 errors, 1 warning (`nextId`, inherited); APX lints 0 errors, the 3 APX3 warnings inherited.
+  - G2: pynescript parsed every changed chunk against `snapshots/S2.pine`.
+  - G3: L-PCT, L-LBI, L-TIME blocking and clean; RC-PLOT 17 of 64; 0 blocking reality findings.
+  - G4: "DOL Price" non-na on 100.00 / 99.92 / 97.49 % of the bars after bar 513 (NQ / ES / BTC).
+  - G5 (card "reload dependence", default inputs): 0 mismatches on "DOL Price" at all 6 cuts on NQ 1h (5771-6195) and
+    GC 1h (587-1011), and 0 alert differences; self-test 12/12 on both. (v2: 186-779 changed bars.)
+- **B1:** `calcBars`, `inCalc`, `atrLen`, `atrSlow`, `G_ENG` and the strings "Ledger Hit %", "Calculation Depth",
+  "ATR Length" are gone (each existed in S2); `ta.atr(14)`, `ta.tr(true)`, `ta.rma(trB, 100)` are literal; the gate is
+  exactly `if barstate.isconfirmed and dataOK` with E0 first; `last_bar_index` is on the `tailBar` line only and
+  `timenow` in `f_delayedLive` only; §01 holds 14 ST_, 9 KD_, 15 SRC_, 25 RC_ bits, N0-N19 once each, 10 DQ_ states.
+- **B2 (card parity, ref_s3_atr.py):** MATCH on all five runs (NQ 1h; ES 5m first and last 8,000; BTC 1h first and last
+  8,000): atr14 / atr100 / lvr max abs ≤ 6.24e-11 (max rel ≤ 6.24e-11) from bar 100, BTC 2012 lvr against `lvr_p10`
+  (5e-11); GAP flag, dataOK and tau exact on every bar.
+- **B3 (card "reported"):** on NQ 1h the 4·A[1] rule flags 1 of the 4 E5 R10.2 roll switches (2025-09-01, ratio
+  4.43; 3.24 / 2.71 / 1.50 on the others); ES 5m flags its 2026-03-15 roll (6.53). Pine and the reference agree on
+  every listed bar. So `integInH` misses 3 of 4 NQ 1h rolls, as the reference card predicted (MATH F-06 counts a roll
+  only as a GAP).
+- **B4:** HOLE = reference input on every bar (64 / 7 / 6 / 0 / 4 bars); `integInH` = `integ_in_h(GAP | HOLE, 30)` on
+  every dataOK bar of all five runs (0 mismatches).
+- **B5:** "PARITY S2 DOL Price" still equals "DOL Price" on every bar (NQ / ES / BTC), now on all bars.
+- **B6 (card cost baseline; PineTS, machine-dependent, not a TradingView figure):** NQ 1h 3.70 ms/bar (S2 3.16), ES 5m first
+  8,000 3.02 (S2 2.36), BTC 1h 2012 3.32 (S2 2.65): +17 % / +28 % / +25 %, the every-bar engine against S2's last-5,000
+  window. The last 8,000 bars give ES 2.67 and BTC 2025-26 5.52 ms/bar (no S2 run). The S2 figures are its recorded
+  re-run, not a same-load pair. The card's rollback rule (more than triple) is not reached.
+- **B7:** validator 0 errors; no new error or warning against S2 (new info items: the `timenow` / `isrealtime`
+  helper and the `tailBar` line).
+- Alert volume: "New iFVG Formed" events are unchanged against S2 (1,442 / 1,990 / 2,022 incl. alertconditions);
+  "New DOL Target Active" and "DOL Target Swept" grow with the engine now running on all bars (NQ 1,765 vs 1,417
+  alert() events), at the same per-bar rate (S2's D4 churn note stands; S10 owns rarity).
+- **NOT RUN:** TradingView compile, Bar Replay, realtime alerts (the delayed-feed row), Profiler (OFFLINE_TOOLCHAIN §6).

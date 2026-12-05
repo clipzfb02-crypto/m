@@ -1,0 +1,248 @@
+APEX ∞ mathematics reference output (apex/APEX_TESTS/math/apex_math_reference.py)
+
+[EX-01] v2 Numerical-Recipes erfc vs math.erfc (Φ on a grid of 4,001 points in [-8, 8])
+max |Φ_NR − Φ| = 4.15e-08
+Φ⁻¹(0.75) = 0.674490;  zero-drift median |move| constant σ1·Φ⁻¹(0.75) = 0.42156 ATR per √bar
+Φ⁻¹(0.90) = 1.2816;  1/Φ⁻¹(0.75) = 1.4826 (MAD consistency constant)
+
+[EX-02] Fallback prior p₀(d, H) = 2Φ(−d/(0.625√H)) at d = 0.5 / 1 / 2 / 4 ATR
+H=  5: 0.721 / 0.474 / 0.152 / 0.004   p₀ = 0.5 at d = 0.943
+H= 10: 0.800 / 0.613 / 0.312 / 0.043   p₀ = 0.5 at d = 1.333
+H= 20: 0.858 / 0.721 / 0.474 / 0.152   p₀ = 0.5 at d = 1.885
+H= 40: 0.899 / 0.800 / 0.613 / 0.312   p₀ = 0.5 at d = 2.666
+H= 60: 0.918 / 0.836 / 0.680 / 0.409   p₀ = 0.5 at d = 3.265
+H= 80: 0.929 / 0.858 / 0.721 / 0.474   p₀ = 0.5 at d = 3.771
+H=100: 0.936 / 0.873 / 0.749 / 0.522   p₀ = 0.5 at d = 4.216
+H=120: 0.942 / 0.884 / 0.770 / 0.559   p₀ = 0.5 at d = 4.618
+p₀(1, 60) = 0.836  (a 1-ATR stop is touched within 60 bars with p ≈ this; A12 §3.14)
+
+[EX-03] RESEARCH prior (E3 B.7 5m-like, side 0) vs the 1h-like curve (not used) at d = 0.5 / 1 / 2 / 4
+lvr=-0.3: 5m-like 0.914 / 0.848 / 0.712 / 0.481   1h-like 0.923 / 0.869 / 0.744 / 0.496
+lvr=+0.0: 5m-like 0.900 / 0.825 / 0.676 / 0.439   1h-like 0.889 / 0.817 / 0.660 / 0.397
+lvr=+0.3: 5m-like 0.883 / 0.798 / 0.637 / 0.397   1h-like 0.842 / 0.749 / 0.565 / 0.306
+5m-like: turning point d* = exp(−β1/(2β2)) = 0.0485 ATR (< 0.25 ⇒ monotone on the band)
+1h-like: turning point d* = exp(−β1/(2β2)) = 0.1399 ATR (< 0.25 ⇒ monotone on the band)
+RESEARCH p at the band edges, lvr 0: d=0.25 0.9354, d=6 0.2896
+logit RESEARCH at d=1.8, lvr=+0.12: η = 0.8002, p = 0.6900
+
+[EX-04] Approaching threshold: where the frozen prior crosses 0.5, and the E6 fallback d_app = 0.33·H^0.57
+RESEARCH (H=60) lvr=-0.3: crosses 0.5 at d = 3.810 ATR
+RESEARCH (H=60) lvr=+0.0: crosses 0.5 at d = 3.397 ATR
+RESEARCH (H=60) lvr=+0.3: crosses 0.5 at d = 3.019 ATR
+H=  5: d_app = 0.826   p₀ crossing = 0.943   ratio d_app/p₀ = 0.876   (E6 fit range H ≤ 20)
+H= 10: d_app = 1.226   p₀ crossing = 1.333   ratio d_app/p₀ = 0.920   (E6 fit range H ≤ 20)
+H= 20: d_app = 1.820   p₀ crossing = 1.885   ratio d_app/p₀ = 0.965   (E6 fit range H ≤ 20)
+H= 40: d_app = 2.702   p₀ crossing = 2.666   ratio d_app/p₀ = 1.013   (extrapolated beyond E6's H ≤ 20)
+H= 60: d_app = 3.405   p₀ crossing = 3.265   ratio d_app/p₀ = 1.043   (extrapolated beyond E6's H ≤ 20)
+H= 80: d_app = 4.011   p₀ crossing = 3.771   ratio d_app/p₀ = 1.064   (extrapolated beyond E6's H ≤ 20)
+H=100: d_app = 4.555   p₀ crossing = 4.216   ratio d_app/p₀ = 1.081   (extrapolated beyond E6's H ≤ 20)
+H=120: d_app = 5.054   p₀ crossing = 4.618   ratio d_app/p₀ = 1.094   (extrapolated beyond E6's H ≤ 20)
+
+[EX-05] Blended unit identity d_u = d·exp(lvr/2)
+A=26.6667, Ā=22.0: lvr = 0.1924, u = 24.2212; D/A = 1.8000, D/u = 1.9817, d·e^(lvr/2) = 1.9817
+
+[EX-06] Zero-drift race Π(a,b;H) (series, v2 term rule) vs seeded Monte Carlo
+a=1.0, b=2.0, H=20: series Π↑ 0.6591, Π↓ 0.3257, neither 0.0152 | MC per-bar 0.6002/0.3305 | MC 20 sub-steps 0.6479/0.3281
+a=1.8, b=2.1, H=60: series Π↑ 0.5381, Π↓ 0.4612, neither 0.0006 | MC per-bar 0.5287/0.4658 | MC 20 sub-steps 0.5369/0.4620
+a=2.0, b=2.0, H=24: series Π↑ 0.4647, Π↓ 0.4647, neither 0.0707 | MC per-bar 0.4229/0.4214 | MC 20 sub-steps 0.4554/0.4579
+first-touch display example (a=1.8 up, b=2.1 down, H=60): P↑ = 0.538, neither = 0.001, H→∞ limit b/(a+b) = 0.538
+
+[EX-07] Survival N(k) (zero drift) and the two-sided series identity
+a=2.0, b=2.0, k=6: N = 0.6173 (direct odd-term series 0.6173)
+a=2.0, b=2.0, k=24: N = 0.0707 (direct odd-term series 0.0707)
+a=1.8, b=2.1, k=15: N = 0.1889 (direct odd-term series 0.1889)
+a=1.8, b=2.1, k=30: N = 0.0282 (direct odd-term series 0.0282)
+a=b=2: mean N(k) over a halt uniformly placed k = 1..23 bars after entry = 0.3964 → expected halt cost 0.0079 R
+a=b=2: weekend 6 bars after entry → N(6)·0.225 R = 0.1389 R
+
+[EX-08] Cost presets c_ticks = s_RT·m + 2ε·m + 2F/TV (E12 C3): LOW / BASE / STRESS, and BASE in the thin window (m = 1.5)
+  ES: 0.46 / 2.46 / 5.46 ticks; BASE price 0.6152; thin BASE 3.46 ticks
+ MES: 1.46 / 3.46 / 6.46 ticks; BASE price 0.8640; thin BASE 4.46 ticks
+  NQ: 1.15 / 3.65 / 7.15 ticks; BASE price 0.9130; thin BASE 4.90 ticks
+ MNQ: 3.64 / 6.14 / 9.64 ticks; BASE price 1.5350; thin BASE 7.39 ticks
+  YM: 1.15 / 3.15 / 6.15 ticks; BASE price 3.1520; thin BASE 4.15 ticks
+ RTY: 1.15 / 3.40 / 6.65 ticks; BASE price 0.3402; thin BASE 4.53 ticks
+  GC: 0.63 / 3.13 / 6.63 ticks; BASE price 0.3130; thin BASE 4.38 ticks
+  CL: 0.60 / 2.60 / 5.60 ticks; BASE price 0.0260; thin BASE 3.60 ticks
+crypto: LOW 2·5 = 10.0 bp; BASE 0.5 + 2·1 + 2·5 = 12.5 bp; STRESS 1 + 2·3 + 2·5 = 17.0 bp; c = C·bp/1e4
+
+[EX-09] Worked marker (ARCH §12.7): MNQ 5m BUY, C=21,402.25, T=21,450.25, I=21,346.25, BASE costs, H=60
+A = 26.6667 pts; a = D/A = 1.800; b = S/A = 2.100; c = 1.5350 pts
+CRR = 0.0274; halt 15 bars after entry: N = 0.1889, term = 0.0038 R; CRR′ = 0.0312; drag = -0.0302 R
+RR gross = 0.8571; RR net = 0.8076; BE = (1+CRR)/(1+D/S) = 0.5532; 1/(1+RR_net) = 0.5532
+L_real = 1 + CRR + ΣNg = 1.0312 R; ETA50(d=1.80) = 20 bars
+O7 net R with entry 21,403.00: target +0.8163 R, stop -1.0408 R
+O7 net R with entry 21,402.25: target +0.8297 R, stop -1.0274 R
+
+[EX-10] Break-even worked example (ARCH §11.2): CRR = 0.03, RR_net = 0.81
+D/S = RR_net·(1+CRR) + CRR = 0.8643; BE = (1+CRR)/(1+D/S) = 0.5525; 1/(1+RR_net) = 0.5525
+POOR example CRR′ = 0.14 → drag = -0.1228 R; CRR bands: drag at 0.05 = -0.0476, at 0.10 = -0.0909
+zero-edge expected net R in two R units (E12: R = S + c, drag −CRR/(1+CRR); O7/E16/E17: R = S, drag −CRR):
+  CRR′ = 0.0312: E12 unit -0.0303 R; O7 unit -0.0312 R
+  CRR′ = 0.0500: E12 unit -0.0476 R; O7 unit -0.0500 R
+  CRR′ = 0.1000: E12 unit -0.0909 R; O7 unit -0.1000 R
+  CRR′ = 0.1400: E12 unit -0.1228 R; O7 unit -0.1400 R
+
+[EX-11] CMR bands: E12 derived them at H = 12 (EM = 1.4·A); APEX uses EM_H = A·M_{H,g}
+H= 12: M ≈ 1.40 ATR → CRR = (M/S)·CMR = 0.737·CMR; CRR 0.05/0.10 ↔ CMR 0.068/0.136
+H= 20: M ≈ 1.89 ATR → CRR = (M/S)·CMR = 0.992·CMR; CRR 0.05/0.10 ↔ CMR 0.050/0.101
+H= 60: M ≈ 3.30 ATR → CRR = (M/S)·CMR = 1.737·CMR; CRR 0.05/0.10 ↔ CMR 0.029/0.058
+H=120: M ≈ 5.10 ATR → CRR = (M/S)·CMR = 2.684·CMR; CRR 0.05/0.10 ↔ CMR 0.019/0.037
+E12's printed bands 0.07 / 0.135 equal CRR 0.05 / 0.10 only at M/S ≈ 0.74 (H = 12).
+
+[EX-12] ETA50 = smallest grid H′ with p₀(d, H′) ≥ 0.5 (⇔ H′ ≥ (d/0.42156)²)
+d=0.4: (d/0.42156)² = 0.9 → ETA50 = 5
+d=1.0: (d/0.42156)² = 5.6 → ETA50 = 10
+d=1.8: (d/0.42156)² = 18.2 → ETA50 = 20
+d=3.0: (d/0.42156)² = 50.6 → ETA50 = 60
+d=4.6: (d/0.42156)² = 119.1 → ETA50 = 120
+d=4.7: (d/0.42156)² = 124.3 → ETA50 = > 120 bars
+
+[EX-13] Hazen quantiles (type 5) and the median of |z| on a small sorted ring
+z = [-3.1, -2.2, -1.4, -0.9, -0.3, 0.2, 0.6, 1.1, 1.9, 2.8, 4.0]
+q10 = -2.5600  q50 = 0.2000  q90 = 3.2800   | numpy hazen: [-2.56, 0.2, 3.28]
+median|z| (Hazen) = 1.4000; check sorted |z| = [0.2, 0.3, 0.6, 0.9, 1.1, 1.4, 1.9, 2.2, 2.8, 3.1, 4.0] → 1.4000
+
+[EX-14] Cone anchors per H (⌊x⌉ = Pine math.round) and √k interpolation
+H=  5: anchors [1, 2, 3, 4, 5]
+H= 10: anchors [1, 2, 3, 5, 7, 8, 10]
+H= 20: anchors [1, 3, 7, 10, 13, 17, 20]
+H= 40: anchors [1, 3, 7, 13, 20, 27, 33, 40]
+H= 60: anchors [1, 3, 10, 20, 30, 40, 50, 60]
+H= 80: anchors [1, 3, 13, 27, 40, 53, 67, 80]
+H=100: anchors [1, 3, 17, 33, 50, 67, 83, 100]
+H=120: anchors [1, 3, 20, 40, 60, 80, 100, 120]
+√k law: q90(20) = 3.5822, q90(30) = 4.3873; interp at 25 = 4.0050, exact = 4.0050
+k^0.7 law (E17 B4 α up to 0.77): interp at 25 = 7.6457, exact = 7.6241, rel. error +0.283%
+
+[EX-15] Cone history needed in the current tercile (n_eff = count/H; terciles ≈ 1/3 of origins)
+H= 20: NORMAL (n_eff ≥ 25) ≈ 2,020 bars; PROVISIONAL (≥ 10) ≈ 1,120 bars; ring cap W_g = 33·H = 660
+H= 40: NORMAL (n_eff ≥ 25) ≈ 3,540 bars; PROVISIONAL (≥ 10) ≈ 1,740 bars; ring cap W_g = 33·H = 1,320
+H= 60: NORMAL (n_eff ≥ 25) ≈ 5,060 bars; PROVISIONAL (≥ 10) ≈ 2,360 bars; ring cap W_g = 33·H = 1,980
+H= 80: NORMAL (n_eff ≥ 25) ≈ 6,580 bars; PROVISIONAL (≥ 10) ≈ 2,980 bars; ring cap W_g = 33·H = 2,640
+H=100: NORMAL (n_eff ≥ 25) ≈ 8,100 bars; PROVISIONAL (≥ 10) ≈ 3,600 bars; ring cap W_g = 33·H = 3,300
+H=120: NORMAL (n_eff ≥ 25) ≈ 9,620 bars; PROVISIONAL (≥ 10) ≈ 4,220 bars; ring cap W_g = 33·H = 3,960
+
+[EX-16] Hys-B state machine (lo_in 15, lo_out 35, hi_in 85, hi_out 65, dwell 10) on a synthetic π path
+π   : 50 50 50 90 90 90 90 70 70 70 70 70 70 70 70 60 60 60 10 10 10 10 10 10 10 10 10 10 10 10 10 10 40 40
+state:  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  N  C  C  C  C  C  C  C  C  C  C  C  C  C  C  N  N
+runs: [('N', 18), ('C', 14), ('N', 2)] (the first state is set at the first valid π; minimum completed run after a switch = 11 bars)
+
+[EX-17] Draw Score DS = round(100·#{x ∈ 𝓡 : x ≤ η*}/#𝓡) on a deterministic ring (H = 60, p₀ source)
+best target d=1.0: p₀=0.836, η*=+1.631, DS = 87 (#𝓡 = 400)
+best target d=1.8: p₀=0.710, η*=+0.896, DS = 73 (#𝓡 = 400)
+best target d=3.0: p₀=0.535, η*=+0.142, DS = 52 (#𝓡 = 400)
+best target d=5.0: p₀=0.302, η*=-0.839, DS = 18 (#𝓡 = 400)
+
+[EX-18] OE50 shift, Beta-Binomial identity, and the PAV projection
+n=200, K=130, E=120.0: shift = (K−E)/(50+n) = 0.0400; Beta(50·p̄,50·(1−p̄)) posterior mean − p̄ = 0.0400
+bucket mids: [0.5, 1.0, 1.5, 2.125, 3.0, 4.25, 5.5]
+p_prior(mid): [0.8997, 0.8246, 0.7488, 0.6582, 0.5452, 0.4158, 0.3202]
+raw shifts: [0.0, 0.0, 0.0, 0.07, 0.0, 0.0, 0.0] → q at mids: [0.8997, 0.8246, 0.7488, 0.7282, 0.5452, 0.4158, 0.3202]
+PAV(q) at mids: [0.8997, 0.8246, 0.7488, 0.7282, 0.5452, 0.4158, 0.3202] → projected shifts: [0.0, 0.0, 0.0, 0.07, 0.0, 0.0, 0.0]
+edge check at 1.75 ATR: p_disp(1.7499) = 0.7118 (bucket 3), p_disp(1.7501) = 0.7818 (bucket 4) → VIOLATION: farther target shows a higher value
+PAV on the shifts themselves: [0.0175, 0.0175, 0.0175, 0.0175, 0.0, 0.0, 0.0] → p_disp(1.7499) = 0.7293, p_disp(1.7501) = 0.7293 → monotone
+
+[EX-19] Anytime CS radius u(v) = √((v+ρ)·ln((v+ρ)/(ρα²))), ρ = 10, α = 0.05; clause (c) sample sizes
+u(10) = 11.56
+u(100) = 30.38
+u(1000) = 103.50
+u(5439) = 258.80
+u(10000) = 359.35
+n = 5,180, deff 5, p(1−p)=0.21: u/n = 0.04996
+true CITL 0.00: n needed at deff 1 / 5 / 8 = 789 / 5,172 / 8,949
+true CITL 0.02: n needed at deff 1 / 5 / 8 = 2,361 / 15,638 / 26,901
+[RT_math] calibrated display passes (c) with probability 1/2 at n = 1,199 / 7,536 / 12,848 (deff 1 / 5 / 8)
+
+[EX-20] Design effect, deff-adjusted Wilson, K4 interval and the ECE noise floor
+toy: G=8, n=321, S=+1.5, V=190.09, Σp(1−p)=67.4 → deff = 2.820
+rate 412/950: Wilson iid [0.402, 0.465]; deff-adjusted (k/deff, n/deff) [0.382, 0.487]
+K4 interval p=0.64, n_b=900, deff=5.0: ±7.0 pp
+K4 interval p=0.64, n_b=2000, deff=5.0: ±5.0 pp
+K4 interval p=0.64, n_b=3000, deff=2.0: ±5.0 pp
+ECE noise floor, 10 bins × 100, deff 5, p̄_k [0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.92, 0.97]: 7.08 pp
+Wilson 95% for 6/14: [0.214, 0.674]  (ARCH §12.7 mock-up prints [24–66%])
+
+[EX-21] Probe, block and window geometry per H (S_p, W_cal, W_blk, B_max, pending bound) by chart TF
+H=  5: S_p= 1 W_cal=10,000 pending ≤  84 | 1m: W_blk=  400 B_max= 27  5m: W_blk=  288 B_max= 37  15m: W_blk=   96 B_max=107  1h: W_blk=   24 B_max=419  4h: W_blk=   20 B_max=502
+H= 10: S_p= 1 W_cal=10,000 pending ≤ 154 | 1m: W_blk=  400 B_max= 27  5m: W_blk=  288 B_max= 37  15m: W_blk=   96 B_max=107  1h: W_blk=   40 B_max=252  4h: W_blk=   40 B_max=252
+H= 20: S_p= 2 W_cal=10,000 pending ≤ 154 | 1m: W_blk=  400 B_max= 27  5m: W_blk=  288 B_max= 37  15m: W_blk=   96 B_max=107  1h: W_blk=   80 B_max=127  4h: W_blk=   80 B_max=127
+H= 40: S_p= 3 W_cal=10,000 pending ≤ 210 | 1m: W_blk=  400 B_max= 27  5m: W_blk=  288 B_max= 37  15m: W_blk=  160 B_max= 65  1h: W_blk=  160 B_max= 65  4h: W_blk=  160 B_max= 65
+H= 60: S_p= 5 W_cal=10,000 pending ≤ 182 | 1m: W_blk=  400 B_max= 27  5m: W_blk=  288 B_max= 37  15m: W_blk=  240 B_max= 44  1h: W_blk=  240 B_max= 44  4h: W_blk=  240 B_max= 44
+H= 80: S_p= 7 W_cal=10,000 pending ≤ 182 | 1m: W_blk=  400 B_max= 27  5m: W_blk=  320 B_max= 34  15m: W_blk=  320 B_max= 34  1h: W_blk=  320 B_max= 34  4h: W_blk=  320 B_max= 34
+H=100: S_p= 8 W_cal=10,400 pending ≤ 196 | 1m: W_blk=  416 B_max= 27  5m: W_blk=  400 B_max= 28  15m: W_blk=  400 B_max= 28  1h: W_blk=  400 B_max= 28  4h: W_blk=  400 B_max= 28
+H=120: S_p=10 W_cal=13,000 pending ≤ 182 | 1m: W_blk=  520 B_max= 27  5m: W_blk=  480 B_max= 30  15m: W_blk=  480 B_max= 30  1h: W_blk=  480 B_max= 30  4h: W_blk=  480 B_max= 30
+floats per block = 4+21+9+12+3+60+30+1+2 = 142
+worst B_max overall (502, 5, '4h') → 71,284 floats; worst on the H grid (127, 20, '4h') → 18,034 floats
+1,300·S_p ≤ 10,000 ⇔ S_p ≤ 7 ⇔ H < 90 (S_p(89)=7, S_p(90)=8)
+
+[EX-22] Forecast Quality Score FQS = 100·Q_n·Q_cov·Q_data·Q_reg
+n_eff=14, ĉ=0.77: ĉ_s=0.7892, Q_n=0.56, Q_cov=0.8923, Q_data=1, Q_reg=1 → FQS = 50.0
+
+[EX-23] MTF consensus A_c and effective rows n_eff (E11 §9.2)
+Day: n_eff = 9/4.18 = 2.153
+Scalp: n_eff = 9/4.38 = 2.055
+BUY (c=+1), rows (-1, -1, -1): A_c = -1.000 → BALANCED abstains (N17)
+BUY (c=+1), rows (-1, -1, 0): A_c = -0.667 → no abstention
+BUY (c=+1), rows (-1, 1, -1): A_c = -0.333 → no abstention
+
+[EX-24] TR slot-table warm-up (pct_ds) in bars by chart TF (CME 23 h/day; crypto 24 h/day)
+ 1m: bars/session CME  1380, crypto  1440 | slots warm at 5 sessions:  7,414 bars; at 20 sessions: 28,114 bars (CME, + 514 for RMA14 + 500-bar percentile)
+ 5m: bars/session CME   276, crypto   288 | slots warm at 5 sessions:  1,894 bars; at 20 sessions:  6,034 bars (CME, + 514 for RMA14 + 500-bar percentile)
+15m: bars/session CME    92, crypto    96 | slots warm at 5 sessions:    974 bars; at 20 sessions:  2,354 bars (CME, + 514 for RMA14 + 500-bar percentile)
+30m: bars/session CME    46, crypto    48 | slots warm at 5 sessions:    744 bars; at 20 sessions:  1,434 bars (CME, + 514 for RMA14 + 500-bar percentile)
+ 1h: bars/session CME    23, crypto    24 | slots warm at 5 sessions:    629 bars; at 20 sessions:    974 bars (CME, + 514 for RMA14 + 500-bar percentile)
+
+[EX-25] v2 f_pot caps at 0.95: where the cap would bind on the candidate band (the p₀ prior must be uncapped)
+H=  5: p₀ ≥ 0.95 for d ≤ 0.088 ATR
+H= 10: p₀ ≥ 0.95 for d ≤ 0.124 ATR
+H= 20: p₀ ≥ 0.95 for d ≤ 0.175 ATR
+H= 40: p₀ ≥ 0.95 for d ≤ 0.248 ATR
+H= 60: p₀ ≥ 0.95 for d ≤ 0.304 ATR  → binds inside [0.25, 6]
+H= 80: p₀ ≥ 0.95 for d ≤ 0.351 ATR  → binds inside [0.25, 6]
+H=100: p₀ ≥ 0.95 for d ≤ 0.392 ATR  → binds inside [0.25, 6]
+H=120: p₀ ≥ 0.95 for d ≤ 0.429 ATR  → binds inside [0.25, 6]
+
+[EX-26] Event-window overlap on 5m bars (A-FOMC at 14:00 ET: pre 5, post 120, POOR part to e+15)
+bar [13:50, 13:55) → clear
+bar [13:55, 14:00) → POOR
+bar [14:00, 14:05) → POOR
+bar [14:15, 14:20) → MARGINAL (rest of tier-A window)
+bar [16:00, 16:05) → clear
+bar [15:55, 16:00) → MARGINAL (rest of tier-A window)
+
+[EX-27] Deterministic placebo side from τ: a linear hash fails, a two-round quadratic hash mod P = 2^26 − 5 works
+     linear (τ·48271 mod 2^31−1) H= 20: share(+1) 0.499, lag-1 autocorrelation +0.998, longest run 1113
+     linear (τ·48271 mod 2^31−1) H= 60: share(+1) 0.499, lag-1 autocorrelation +0.995, longest run 371
+     linear (τ·48271 mod 2^31−1) H=120: share(+1) 0.500, lag-1 autocorrelation +0.989, longest run 186
+  quadratic two-round mod 2^26−5 H= 20: share(+1) 0.507, lag-1 autocorrelation -0.008, longest run 14
+  quadratic two-round mod 2^26−5 H= 60: share(+1) 0.503, lag-1 autocorrelation -0.000, longest run 14
+  quadratic two-round mod 2^26−5 H=120: share(+1) 0.500, lag-1 autocorrelation +0.012, longest run 13
+first 12 quadratic sides at τ = 5,600,000 + 60·j: [1, -1, -1, 1, -1, 1, 1, 1, 1, 1, -1, 1]
+(fair-coin longest run in 20,000 draws ≈ log2(20,000) = 14.3)
+
+[EX-28] Three-way verdict on marker − placebo mean net R (two one-ledger CS at α/2 each, union bound)
+marker n=31, mean -0.0484 R, V=13.26; placebo n=33, mean -0.0697 R, V=9.20; G=21
+Δ = +0.0213 R, CS [-0.801, +0.844] → INCONCLUSIVE (MDE ≈ 0.948 R); verdict words allowed only with n_eff ≥ 30 and G ≥ 20
+[RT_math] paired-block CS (F-67 as amended): V_Δ = 0.00131, CS [-0.246, +0.289] → INCONCLUSIVE (MDE ≈ 0.298 R)
+
+[EX-30] Resolution of the on-chart verdict: CS half-width of (marker − placebo) with per-trade variance σ_R² = 1 R²
+n =     30 per ledger: half-width per ledger 0.624 R → difference ±1.248 R (NO MATERIAL EDGE needs ±0.020)
+n =    100 per ledger: half-width per ledger 0.328 R → difference ±0.656 R (NO MATERIAL EDGE needs ±0.020)
+n =    300 per ledger: half-width per ledger 0.193 R → difference ±0.386 R (NO MATERIAL EDGE needs ±0.020)
+n =   3000 per ledger: half-width per ledger 0.066 R → difference ±0.132 R (NO MATERIAL EDGE needs ±0.020)
+n =  30000 per ledger: half-width per ledger 0.023 R → difference ±0.045 R (NO MATERIAL EDGE needs ±0.020)
+records per ledger needed for a ±0.02 R difference CS (σ_R = 1, deff 1): 171,273
+[RT_math] paired-block, n =     30 per ledger: difference ±0.786 R
+[RT_math] paired-block, n =    100 per ledger: difference ±0.436 R
+[RT_math] paired-block, n =    300 per ledger: difference ±0.262 R
+[RT_math] paired-block, n =   3000 per ledger: difference ±0.091 R
+[RT_math] paired-block, n =  30000 per ledger: difference ±0.031 R
+[RT_math] paired-block: records per ledger for a ±0.02 R difference CS (σ_R = 1, deff 1): 78,255
+
+[EX-29] Coverage self-check origins and Wilson on n_eff = count·S/H
+H=20: S=2, ring = 25·H/S = 250 origins → n_eff = 25.0; ĉ = 193/250 = 0.772, Wilson on n_eff [0.576, 0.892]
+H=60: S=5, ring = 25·H/S = 300 origins → n_eff = 25.0; ĉ = 231/300 = 0.770, Wilson on n_eff [0.576, 0.892]
+H=120: S=10, ring = 25·H/S = 300 origins → n_eff = 25.0; ĉ = 231/300 = 0.770, Wilson on n_eff [0.576, 0.892]
+
+END

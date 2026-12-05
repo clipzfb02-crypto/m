@@ -1,0 +1,106 @@
+//@version=6
+// APEX research prototype P1: forward path drawing with one polyline.
+// RESEARCH ONLY, not production code. The definitions are pre-registered in
+// apex/validation/python/experiments/E14_pine_prototypes/PREREG.md (P1); results are in
+// apex/research/experiments/E14_pine_prototypes.md.
+//
+// What this prototype tests:
+//  - ONE path of H+1 chart.points drawn H bars into the future with polyline.new.
+//  - It is drawn only on the last bar, anchored at the last CONFIRMED bar, and rebuilt only when its signature changes.
+//  - The optional uncertainty band is one closed, filled polyline.
+//  - Object discipline: at most 2 polylines and 1 label, each deleted before it is recreated.
+//
+// Docs limits:
+//  - xloc.bar_index drawings reach at most 500 bars into the future (writing_scripts/limitations.md, "Maximum bars forward").
+//  - time(tf, bars_back = -k) gives the expected time of a future bar for k = 1..500 (reference/time.md).
+//  - At most 100 polylines per script; a polyline connects up to 10,000 points (visuals/lines_and_boxes.md).
+//  - Polylines have no setters, so an update means delete + new.
+//
+// The bias and the scenario level below are DEMO placeholders, not validated signals. E1 found no drift method that
+// beats a zero-drift random walk, so Phase 5 must label any drifted path a scenario, not a forecast.
+indicator("APEX proto P1 · forward path", "P1 path", overlay = true, max_polylines_count = 4, max_labels_count = 2)
+
+// ----------------------------------------------------------------------------------------------------- inputs
+int    hIn      = input.int(60, "Horizon (bars)", minval = 20, maxval = 120, tooltip = "Pine draws at most 500 bars into the future with xloc.bar_index.")
+string styleIn  = input.string("Dotted", "Line style", options = ["Dotted", "Dashed", "Solid"])
+int    widthIn  = input.int(2, "Line width", minval = 1, maxval = 6)
+string modeIn   = input.string("Target scenario", "Path mode", options = ["Target scenario", "Zero drift"])
+bool   bandIn   = input.bool(false, "Uncertainty band (placeholder: m x ATR x sqrt k)")
+float  bandMult = input.float(1.0, "Band multiplier m", minval = 0.1, step = 0.1)
+string xlocIn   = input.string("bar_index", "x-coordinates", options = ["bar_index", "bar_time"])
+bool   labelIn  = input.bool(true, "Scenario label")
+
+// ----------------------------------------------------------------------------------------------------- demo state
+float atr14 = ta.atr(14)
+float sma50 = ta.sma(close, 50)
+float hh100 = ta.highest(high, 100)[1]
+float ll100 = ta.lowest(low, 100)[1]
+
+// Demo bias: +1 bull, -1 bear, 0 neutral (placeholder).
+int bias = na(sma50) ? 0 : close > sma50 ? 1 : close < sma50 ? -1 : 0
+
+// Demo scenario level: the prior 100-bar extreme in the bias direction, or 2 ATR when price is already beyond it.
+float tgt = bias == 1 ? (hh100 > close ? hh100 : close + 2.0 * atr14) : bias == -1 ? (ll100 < close ? ll100 : close - 2.0 * atr14) : close
+
+bool driftOn = modeIn == "Target scenario"
+
+// Path value at step k (k = 0..h): an exponential approach to the level, reaching 1 - e^-3 (about 95%) of the distance at k = h.
+f_path(float c, float t, int k, int h, bool drift) =>
+    drift ? c + (t - c) * (1.0 - math.exp(-3.0 * k / h)) : c
+
+int   kMid    = math.floor(hIn / 2)
+float pathEnd = f_path(close, tgt, hIn, hIn, driftOn)
+float pathMid = f_path(close, tgt, kMid, hIn, driftOn)
+
+// Probe: does the runtime give the expected time of the bar H bars ahead? (TradingView docs: yes, for 1..500.)
+int futT = time(timeframe.period, bars_back = -hIn)
+
+// ----------------------------------------------------------------------------------------------------- drawing
+var polyline pathPl  = na
+var polyline bandPl  = na
+var label    tagLb   = na
+var string   lastSig = ""
+var int      builds  = 0
+
+// Draw only on the last confirmed bar: the final historical bar on load, then each realtime bar at its close.
+// Nothing is created on unconfirmed ticks, so realtime rollback has nothing to undo.
+bool drawNow = barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
+if drawNow
+    string sig = str.tostring(bar_index) + "|" + str.tostring(bias) + "|" + str.tostring(hIn) + "|" + modeIn + "|" + str.tostring(math.round(tgt / syminfo.mintick)) + "|" + str.tostring(bandIn) + "|" + xlocIn
+    if sig != lastSig
+        lastSig := sig
+        builds  += 1
+        polyline.delete(pathPl)
+        polyline.delete(bandPl)
+        label.delete(tagLb)
+        color  col     = bias == 1 ? #00E676 : bias == -1 ? #FF5252 : color.gray
+        string sty     = styleIn == "Dotted" ? line.style_dotted : styleIn == "Dashed" ? line.style_dashed : line.style_solid
+        string xl      = xlocIn == "bar_time" ? xloc.bar_time : xloc.bar_index
+        array<chart.point> pts = array.new<chart.point>()
+        array<chart.point> up  = array.new<chart.point>()
+        array<chart.point> dn  = array.new<chart.point>()
+        for k = 0 to hIn
+            float y  = f_path(close, tgt, k, hIn, driftOn)
+            int   xi = bar_index + k
+            int   xt = k == 0 ? time : time(timeframe.period, bars_back = -k)
+            pts.push(chart.point.new(xt, xi, y))
+            if bandIn
+                float w = bandMult * atr14 * math.sqrt(k)
+                up.push(chart.point.new(xt, xi, y + w))
+                dn.unshift(chart.point.new(xt, xi, y - w))
+        pathPl := polyline.new(pts, curved = false, closed = false, xloc = xl, line_color = col, line_style = sty, line_width = widthIn)
+        if bandIn
+            for p in dn
+                up.push(p)
+            bandPl := polyline.new(up, curved = false, closed = true, xloc = xl, line_color = color.new(col, 80), fill_color = color.new(col, 92), line_width = 1)
+        if labelIn
+            string side = bias == 1 ? "Bullish" : bias == -1 ? "Bearish" : "Neutral"
+            tagLb := label.new(pts.last(), side + " scenario · " + str.tostring(hIn) + " bars (not a forecast)", xloc = xl, color = color(na), style = label.style_label_left, textcolor = col, size = size.small)
+
+// ----------------------------------------------------------------------------------------------------- debug series (Data Window only)
+plot(bias,     "P1 bias",        display = display.data_window)
+plot(tgt,      "P1 target",      display = display.data_window)
+plot(pathMid,  "P1 path mid",    display = display.data_window)
+plot(pathEnd,  "P1 path end",    display = display.data_window)
+plot(builds,   "P1 builds",      display = display.data_window)
+plot(futT,     "P1 future time", display = display.data_window)

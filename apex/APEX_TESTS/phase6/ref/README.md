@@ -1,0 +1,523 @@
+# SUT-R: the independent Python implementation of APEX (Phase 6)
+
+SUT-R is the second system under test of VALIDATION_PLAN §1.1: a Python implementation of ARCH §3-§14
+(`apex/APEX_ARCHITECTURE.md`). Phase 6 uses it for two things:
+
+1. **Multi-year statistics.** P6-M1, M2, P1, F1, B1 and VP-D need histories that PineTS cannot run in reasonable time
+   (NQL 2022-2025, BTC 2017-2026, all CME files). SUT-R runs them.
+2. **Parity (AC-3).** SUT-R's use for those statistics is valid only while it matches SUT-P (`APEX_ULTIMATE.pine` under
+   PineTS 0.13.1) on every dataset both systems can run, under the contract of VALIDATION_PLAN §1.2 (below).
+
+**Status: scaffold.** This directory holds the types, the bar loop and the contracts. Every module call site raises
+`NotImplementedError` naming the module, the file that will provide it and the exact function signature until that
+file exists. This is test scaffolding, filled by the module writers and the integrator; it never returns fake values.
+No pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been computed from it.
+
+## Independence rule (VALIDATION_PLAN §1.1, hard rule)
+
+- Write from ARCH, `apex/APEX_MATHEMATICS.md`, the DOL / FORECASTING / FEATURE_REGISTRY specifications and the maths.
+- **Never open or read** `apex/APEX_ULTIMATE.pine`, `apex/APEX_TESTS/phase5/snapshots/` or `indicators/dol_engine.pine`.
+- The Phase 5 Python references in `apex/APEX_TESTS/phase5/ref/` (also written from ARCH) may be imported or adapted;
+  so may `apex/APEX_TESTS/math/apex_math_reference.py`. The harness files (`apex/validation/pine/run_pinets.mjs`,
+  `apex/validation/stress/`) may be read for interfaces and presets.
+- A disagreement with SUT-P is triaged against ARCH; neither side is copied into the other. Where ARCH is silent or
+  self-contradictory, the module writer records it under "Open items" below (class (d) of §1.2) and picks the reading
+  stated there, never the one that happens to match the Pine output.
+
+## Files
+
+| File | Content | Written by |
+|---|---|---|
+| `sutr_types.py` | na and rounding helpers; module catalogue; every state model of ARCH §6.2-§6.3 as `IntEnum`; reason codes N0-N19; alert classes; RC_* bits; ARCH constants with sources; `Inputs` (§17.5); horizon constants (§17.3, §10.4 with RT_pine); harness symbol presets; the UDTs of §6.1 (`Liq`, `Watch`, `Region`, `Zone`, `Ext`, `Probe`, `Trade`, `Scen`, `Marker`, `Feat`, `QBuf`); per-module state containers and per-bar outputs; `RunContext`, `BarView` | architect (this run) |
+| `sutr_engine.py` | provider registry (`PROVIDERS`), the schedule (`SCHEDULE`), the bar loop (`Engine`), the per-bar record (`RECORD_FIELDS`), `run()` | architect (this run) |
+| `apex_ref.py` | the entry point VALIDATION_PLAN §1.1/§4.1 name (`--module apex_ref`); re-exports `run` | architect (this run) |
+| `run_stress_sutr.py` | runs `apex/validation/stress/run_python_ref.py` with this directory on `sys.path` | architect (this run) |
+| `sutr_liquidity.py`, `sutr_lifecycle.py`, `sutr_ranking.py`, `sutr_signal.py` | M04/M05/M07, M06, M17 (+ M21 `f_pPrior`), M23 | module writers (next) |
+| `sutr_foundation.py`, `sutr_htf.py`, `sutr_sessions.py`, `sutr_structure.py`, `sutr_volatility.py`, `sutr_forecast.py`, `sutr_calibration.py`, `sutr_risk.py`, `sutr_alerts.py`, `sutr_visual.py`, `sutr_debug.py` | the remaining modules, assembled from the Phase 5 references | integrator (later workflow) |
+| `tests/test_types.py`, `tests/test_engine_scaffold.py` | unit tests of the types and of the schedule (stdlib `unittest`) | architect (this run) |
+
+## How to run
+
+```bash
+PY=/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python   # Python 3.13, numpy, pandas
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_types.py -v
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py -v
+
+# one run (raises NotImplementedError until the providers exist)
+$PY -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import sutr_engine as E; \
+           import json; c = json.load(open('apex/validation/stress/out/S01_lowvol_synth.json')); \
+           out = E.run(c, {'symbol': 'NQ', 'tf': '60'})"
+
+# a real window through apexdata / refcommon (DataFrame with time, open, high, low, close, volume)
+#   out = E.run_df(df, 'ES', '5')
+
+# the stress suite (VALIDATION_PLAN §4.1); a NotImplementedError is recorded as a C1 failure of the scenario
+$PY -I apex/APEX_TESTS/phase6/ref/run_stress_sutr.py --tag apex_py --only S01
+```
+
+`python -I` ignores `PYTHONPATH`: every script inserts its own `sys.path` entries.
+
+## Execution model (ARCH §3-§4)
+
+`run(candles, scenario=None, confirmed=True, *, inputs=None, providers=None, ref_dir=None, upto=None, trace=None)`:
+
+1. **Context.** `build_context` reads the candles (harness list of dicts with `openTime`/`closeTime`, or a DataFrame
+   with `time`), the chart TF (`scenario['tf']`, else inferred), `syminfo` (run_pinets.mjs preset of
+   `scenario['symbol']`, default NQ, overlaid with `scenario['symbol_info']`), the inputs (ARCH §17.5 defaults,
+   overridden by `scenario['inputs']` and `inputs`, by field name or ARCH title), H (`resolve_horizon`) and the
+   horizon constants (`derive_constants`).
+2. **`var` initialisation.** `init_mNN(ctx)` for every module in schedule order; the result is `es.mNN`
+   (`EngineState`).
+3. **Phase A (ARCH §4.1).** `series_mNN(ctx)` returns whole-run causal arrays (value i depends on bars 0..i only), in
+   the order M02, M01, M13, M12, M03, M08, M09, M10, M21. Every series name has one owner (ARCH principle 9; the engine
+   refuses a second owner). The engine requires `tr, atr14, atr100, atr200, atrE, lvr, uBl` (M02),
+   `dataOK, warm, gapBar, holeBar` (M01) and `hiH, loH` (M21). Series that read `var` tables of bar t−1 (edge E-6:
+   the deseasonalised TR ratio, its RMA14 and percentrank, RVOL) come from `pre_bar_m09` / `pre_bar_m10`, called at
+   the start of each bar before the engine.
+4. **Phase B (ARCH §4.2)** when `barstate.isconfirmed and dataOK` (`dataOK` excludes the warm-up, RT_pine): the call
+   sites of `Engine._engine_bar`, one per module, in the order of the schedule below. A module reads same-bar outputs
+   of earlier modules from `bo` (`BarOutputs`, In(t)) and anything older from `es` (`EngineState`, In(t−1)); it
+   mutates its own state only, except the ownership splits ARCH declares (M06 writes the price-event states of `Liq`
+   objects in M04's `lqPool`; M17 writes the derived state 4 ↔ 5 and its caches; edges E-2 and E-5). Each output is
+   type-checked against `sutr_types` (`ContractError` otherwise).
+5. **Live section (ARCH §4.3 V5).** On an unconfirmed bar with "Provisional sweep tag and alert" ON: `live_m06`
+   (state 7a, never written to state) and `live_m24` (the `PROVISIONAL` alert, `once_per_bar`). Nothing else runs on
+   an unconfirmed bar.
+6. **Phase C (ARCH §4.3).** V1 (`v1_m25`) at `islastconfirmedhistory or (islast and isconfirmed)`; V2-V3 (`v23_m25`)
+   at `islast`; `drawings_m25` once at the end for the end-of-run object sets.
+7. **Record.** After each bar, one value per field of `RECORD_FIELDS` (below).
+
+`upto='E6'` (for example) runs Phase B only through that step and returns only the record fields produced by then:
+a partial assembly for module writers, flagged in `meta['upto']`, never a full run. `trace=[]` receives
+`(bar, step, module, function)` for every call.
+
+### Phase B schedule (ARCH §3.2 topological order; §4.2 steps)
+
+| Step | Module | Call | `bo` slot | Output type |
+|---|---|---|---|---|
+| E0 | M02 | `step_m02` | m02 | M02Out |
+| E0 | M01 | `step_m01` | m01 | M01Out |
+| E1 | M13 | `step_m13` | m13 | M13Out |
+| E1 | M12 | `step_m12` | m12 | M12Out |
+| E1 | M14 | `step_m14` | m14 | M14Out |
+| E2 | M21 | `resolve_m21` | m21r | M21ResolveOut |
+| E3 | M06 | `step_m06` | m06 | M06Out |
+| E4 | M03 | `step_m03` | m03 | M03Out |
+| E5 | M07 | `step_m07` | m07 | M07Out |
+| E6 | M04 | `step_m04` | m04 | M04Out |
+| E7 | M05 | `step_m05` | m05 | M05Out |
+| E8 | M08 | `step_m08` | m08 | M08Out |
+| E8 | M09 | `step_m09` | m09 | M09Out |
+| E8 | M10 | `step_m10` | m10 | M10Out |
+| E8 | M11 | `(excluded)` | m11 | Excluded |
+| E9 | M16 | `step_m16` | m16 | M16Out |
+| E9 | M15 | `(excluded)` | m15 | Excluded |
+| E10 | M17 | `step_m17` | m17 | M17Out |
+| E11 | M18 | `step_m18` | m18 | M18Out |
+| E11 | M19 | `(excluded)` | m19 | Excluded |
+| E12 | M20 | `step_m20` | m20 | M20Out |
+| E13 | M22 | `step_m22` | m22 | M22Out |
+| E14 | M23 | `step_m23` | m23 | M23Out |
+| E15 | M21 | `issue_m21` | m21i | M21IssueOut |
+| E16 | M24 | `step_m24` | m24 | M24Out |
+| E16 | M25 | `events_m25` | — | None |
+| E17 | M26 | `step_m26` | m26 | M26Out |
+
+M11, M15 and M19 are excluded (see "Scope"); their call sites set an `Excluded` sentinel whose attribute access
+raises, so a consumer that tries to read them fails loudly. V4 (marker and outcome-tag label pools at the event bar)
+runs inside the engine right after M24, as ARCH §3.2 states for M25's label pools.
+
+## Module map
+
+| Module | Name | Step | File | Written by | Phase 5 reference it may import or adapt |
+|---|---|---|---|---|---|
+| M01 | Data Integrity | E0 | `sutr_foundation.py` | integrator | ref_s3_atr.py (gap_bar, integ_in_h, warm_flag, data_ok, tau) |
+| M02 | Instrument Normalisation | E0 | `sutr_foundation.py` | integrator | ref_s3_atr.py (m02_series, lvr_of, u_of, asset_class, tick_value, tf_group) |
+| M03 | Market Structure | E4 | `sutr_structure.py` | integrator | S5 structure reference (E7 pivots; not yet written) |
+| M04 | Liquidity Database | E6 | `sutr_liquidity.py` | module writer (liquidity) | none (S7 has no Phase 5 reference; from ARCH §3.1 row 04, DOL §3) |
+| M05 | Liquidity Clustering | E7 | `sutr_liquidity.py` | module writer (liquidity) | none (from ARCH §3.1 row 05, DOL §4.3) |
+| M06 | Liquidity Lifecycle | E3 | `sutr_lifecycle.py` | module writer (lifecycle) | none (S8 has no Phase 5 reference; from ARCH §6.2 and DOL §5) |
+| M07 | Imbalance Engine | E5 | `sutr_liquidity.py` | module writer (liquidity) | none (S7 has no Phase 5 reference; from ARCH §3.1 row 07, DOL §3.1) |
+| M08 | Trend Engine | E8 | `sutr_structure.py` | integrator | S5 structure reference (E7 pivots; not yet written) |
+| M09 | Volatility Engine | E8 | `sutr_volatility.py` | integrator | S9 volatility reference (E4/E1; not yet written) |
+| M10 | Volume Engine | E8 | `sutr_volatility.py` | integrator | S9 volatility reference (E4/E1; not yet written) |
+| M11 | Auction Engine (OPTIONAL-OFF) | E8 | excluded | — | — (OPTIONAL-OFF auction context; no consumer in the parity contract) |
+| M12 | Session Engine | E1 | `sutr_sessions.py` | integrator | S6 sessions reference (E8; not yet written) |
+| M13 | Higher-Timeframe Engine | E1 | `sutr_htf.py` | integrator | ref_s4_htf_levels.py |
+| M14 | Intermarket & Events | E1 | `sutr_sessions.py` | integrator | S6 sessions reference (E8; not yet written) |
+| M15 | Feature Registry | E9 | excluded | — | — (feature-registry snapshot feeds only M25 tables and M26) |
+| M16 | Regime Engine | E9 | `sutr_volatility.py` | integrator | S9 volatility reference (E4/E1; not yet written) |
+| M17 | DOL Ranking | E10 | `sutr_ranking.py` | module writer (ranking) | S10 prior reference (not yet written) |
+| M18 | Directional Engine | E11 | `sutr_structure.py` | integrator | S5 structure reference (E7 pivots; not yet written) |
+| M19 | Setup Engine | E11 | excluded | — | — (setup tags are display only; their M25 labels are outside the parity set) |
+| M20 | Forecast Engine | E12 | `sutr_forecast.py` | integrator | S9/S11 cone references (E4/E1; not yet written) |
+| M21 | Calibration Engine | E2, E15 | `sutr_calibration.py` | integrator | S12 calibration reference (probe brute force; not yet written) |
+| M22 | Risk Assessment | E13 | `sutr_risk.py` | integrator | S13 risk reference (E12 costs; not yet written) |
+| M23 | Signal Engine | E14 | `sutr_signal.py` | module writer (signal) | S15 O7 reference (re-simulation; not yet written) |
+| M24 | Alert Engine | E16 | `sutr_alerts.py` | integrator | none (from ARCH §14) |
+| M25 | Visual Engine | E16 | `sutr_visual.py` | integrator | none (from ARCH §13, §4.3) |
+| M26 | Debug & Diagnostics | E17 | `sutr_debug.py` | integrator | none (from ARCH §6.2, DOL §5.5, VALIDATION_PLAN X-*) |
+
+## Function signatures the provider files must implement
+
+Common contract for every function below:
+- `ctx: RunContext` (run constants, inputs, symbol, H and `ctx.hc`, OHLCV arrays, `ctx.series`, `ctx.api(module,
+  name)` for read APIs, `ctx.lower(tf)` for lower-TF candles shipped with a stress scenario); `es: EngineState`;
+  `bar: BarView` (`bar.i`, `bar.open/high/low/close/volume`, `bar.time`, `bar.timeClose`, `bar.tau`,
+  `bar.s(name, k)` = Phase A series `name[k]`); `bo: BarOutputs` (this bar's outputs of the modules already run).
+- Return exactly the declared type (a subclass with extra fields is allowed; declared fields are never removed or
+  renamed). Never return a placeholder: a feature that is not implemented raises `NotImplementedError` naming it.
+- Pine semantics: na is `NaN` (floats) or `None` (ints, objects); `pine_round` = floor(x + 0.5); `tau` for every
+  modulo rule (never `bar_index % n`, ARCH principle 6); comparisons and tick rounding as MATH §0.3. Keys are
+  `(kind, keyTk, formT)` (`Liq.key()`), never the run-local `id`.
+- Determinism: no wall clock, no randomness except the F-65 placebo hash; iteration order of every collection is the
+  ARCH order (insertion order, or the stated sort with its tie rule).
+
+### `sutr_liquidity.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M07 | `init_m07(ctx: RunContext) -> M07State` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m07 |
+| M07 | `step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M07Out` | engine | E5: FVG detect, void merge, mitigation crop, FVG -> iFVG; candidates for M04 |
+| M04 | `init_m04(ctx: RunContext) -> M04State` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m04 |
+| M04 | `step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M04Out` | engine | E6: inserts, merge at creation, arrival guards (E-5), re-entry, parking, ejection, budget trim |
+| M05 | `init_m05(ctx: RunContext) -> M05State` | engine, optional | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m05 |
+| M05 | `step_m05(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M05Out` | engine | E7: per-side sort; bounded-span regions; attributes |
+
+### `sutr_lifecycle.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M06 | `init_m06(ctx: RunContext) -> M06State` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m06 |
+| M06 | `step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M06Out` | engine | E3: HOLE segment break first, then the lifecycle on lqPool and lqWatch as of t-1 |
+| M06 | `live_m06(ctx: RunContext, es: EngineState, bar: BarView) -> M06Live` | engine, optional | unconfirmed bars only, when the provisional-sweep input is on; never writes state |
+
+### `sutr_ranking.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M21 | `f_pPrior(ctx: RunContext, d: float, lvr: float, H: int) -> Tuple[float, int]` | read API (`ctx.api`) | read API (ARCH §3.1 row 21): the K3 prior and its PriorCell (ARCH §8.2: RESEARCH curve or p0); provided by sutr_ranking.py, its first caller (M17 at E10), adapting the S10 prior reference |
+| M17 | `init_m17(ctx: RunContext) -> M17State` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m17 |
+| M17 | `step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M17Out` | engine | E10: d, pPrior, ranks, challenger, leading side, Approaching, DS ring, ETA50 |
+
+### `sutr_signal.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M23 | `init_m23(ctx: RunContext) -> M23State` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m23 |
+| M23 | `step_m23(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M23Out` | engine | E14: scenario and ledger resolution, BALANCED confirmation, Q predicates, markers, reason code, placebo and mirror opens |
+
+### `sutr_foundation.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M02 | `series_m02(ctx: RunContext) -> Dict[str, np.ndarray]` | engine | Phase A: tr, atr14, atr100, atr200, atrE, lvr, uBl (MATH F-01..F-03) |
+| M02 | `step_m02(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M02Out` | engine | E0: binds the bar's units |
+| M01 | `series_m01(ctx: RunContext) -> Dict[str, np.ndarray]` | engine | Phase A: dataOK, warm, gapBar, holeBar (ARCH §4.2 E0; RT_pine P-15/P-20) |
+| M01 | `init_m01(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m01 |
+| M01 | `step_m01(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M01Out` | engine | E0: dq states, warm-up counter text, integrity ring |
+
+### `sutr_htf.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M13 | `series_m13(ctx: RunContext) -> Dict[str, np.ndarray]` | engine | Phase A: the eight requests of ARCH §16.1, aggregated as run_pinets.mjs --agg session |
+| M13 | `init_m13(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m13 |
+| M13 | `step_m13(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M13Out` | engine | E1: new-period flags from time[1]; q_k; D/W/M levels; HTF pivots and FVGs |
+
+### `sutr_sessions.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M12 | `series_m12(ctx: RunContext) -> Dict[str, np.ndarray]` | engine, optional |  |
+| M12 | `init_m12(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m12 |
+| M12 | `step_m12(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M12Out` | engine | E1: session trackers finalise at the containing bar; slots; scheduled breaks |
+| M14 | `init_m14(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m14 |
+| M14 | `step_m14(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M14Out` | engine | E1: event state for t, the entry bar(s) and (t, t + H] |
+
+### `sutr_structure.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M03 | `series_m03(ctx: RunContext) -> Dict[str, np.ndarray]` | engine | Phase A: the p = 3 and p = 5 fractal pivots in MATH F-08's form |
+| M03 | `init_m03(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m03 |
+| M03 | `step_m03(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M03Out` | engine | E4: confirm pivots; close-rule events; protH/protL; range box; EQ marks |
+| M08 | `series_m08(ctx: RunContext) -> Dict[str, np.ndarray]` | engine, optional | Phase A: ER20 inputs |
+| M08 | `init_m08(ctx: RunContext) -> Any` | engine, optional | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m08 |
+| M08 | `step_m08(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M08Out` | engine | E8: ER hysteresis (descriptive, weight 0) |
+| M18 | `step_m18(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M18Out` | engine | E11: structure state; A_c |
+
+### `sutr_volatility.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M09 | `series_m09(ctx: RunContext) -> Dict[str, np.ndarray]` | engine, optional | Phase A series that do not read the slot tables |
+| M09 | `pre_bar_m09(ctx: RunContext, es: EngineState, bar: BarView) -> Dict[str, float]` | engine, optional | Phase A of bar t reading the slot tables as of t-1 (edge E-6): pct_ds, its RMA14, percentrank |
+| M09 | `init_m09(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m09 |
+| M09 | `step_m09(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M09Out` | engine | E8: TR slot update; Hys-B; shock clock; tercile |
+| M10 | `series_m10(ctx: RunContext) -> Dict[str, np.ndarray]` | engine, optional |  |
+| M10 | `pre_bar_m10(ctx: RunContext, es: EngineState, bar: BarView) -> Dict[str, float]` | engine, optional | Phase A RVOL from the t-1 table (E-6) |
+| M10 | `init_m10(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m10 |
+| M10 | `step_m10(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M10Out` | engine | E8: volume trust and slot table |
+| M16 | `init_m16(ctx: RunContext) -> Any` | engine, optional | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m16 |
+| M16 | `step_m16(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M16Out` | engine | E9: regime label |
+
+### `sutr_forecast.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M20 | `init_m20(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m20 |
+| M20 | `step_m20(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M20Out` | engine | E12: cone ring appends, k = H mirror, coverage, FQS, EM_H |
+
+### `sutr_calibration.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M21 | `series_m21(ctx: RunContext) -> Dict[str, np.ndarray]` | engine | Phase A: hiH = ta.highest(high, H), loH = ta.lowest(low, H) |
+| M21 | `init_m21(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m21 |
+| M21 | `resolve_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M21ResolveOut` | engine | E2 |
+| M21 | `issue_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M21IssueOut` | engine | E15 |
+| M21 | `f_shift(es: EngineState, outcome: int, b: int) -> float` | read API (`ctx.api`) | read API (edge E-1): OE50 shift of bucket b after PAV, as of the resolutions applied at E2 |
+| M21 | `f_isK4(es: EngineState, outcome: int) -> bool` | read API (`ctx.api`) | read API: gate ON |
+| M21 | `k4_half(es: EngineState, outcome: int, b: int) -> float` | read API (`ctx.api`) | read API: K4 interval half-width max(5 pp, 1.96 sqrt(deff p (1-p) / n_b)) |
+
+### `sutr_risk.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M22 | `init_m22(ctx: RunContext) -> Any` | engine, optional | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m22 |
+| M22 | `step_m22(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M22Out` | engine | E13: stop per side, costs, CRR, CRR', CMR, RR, BE, drag, tradeState |
+
+### `sutr_alerts.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M24 | `init_m24(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m24 |
+| M24 | `step_m24(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M24Out` | engine | E16: event flags, dedupe keys, the bundled message |
+| M24 | `live_m24(ctx: RunContext, es: EngineState, bar: BarView, live: M06Live) -> List[AlertEvent]` | engine, optional | the opt-in provisional sweep alert (alert() only, once_per_bar, 'PROVISIONAL') |
+
+### `sutr_visual.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M25 | `init_m25(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m25 |
+| M25 | `events_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> None` | engine | V4: marker and outcome-tag pools at the event bar |
+| M25 | `v1_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> None` | engine | V1: cone sort, path and cone polylines on signature change |
+| M25 | `v23_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> None` | engine | V2-V3: persistent objects and tables on the last bar |
+| M25 | `drawings_m25(ctx: RunContext, es: EngineState) -> Drawings` | engine | end-of-run object sets for the parity contract (VALIDATION_PLAN §1.2) |
+
+### `sutr_debug.py`
+
+| Module | Signature | Called | Role |
+|---|---|---|---|
+| M26 | `init_m26(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m26 |
+| M26 | `step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M26Out` | engine | E17: log ring; invariant counters |
+
+### What the four module writers deliver
+
+**`sutr_liquidity.py`: M07 (E5), M04 (E6), M05 (E7).** Sources: ARCH §3.1 rows 04, 05, 07; §6.1 (`Liq`, `Ext`,
+`Zone`, `Region`), §6.4 caps, §8.1; DOL §3 (candidate types, `Liq` fields, merging, the external registry), §4.3
+(regions). M07 reads `bo.m02`, `bo.m13` (HTF FVGs), `bo.m03` and its own `es.m07`; it returns the zones that became
+candidates in `M07Out.toInsert` / `toInsertHtf` (they enter the pool through M04 at E6) and `newIfvg` (alert 15).
+M04 reads `bo.m03.pivots`, `bo.m03.rangeFreeze`, `bo.m13` (HTF/STF pivots, PD/PW/PM), `bo.m12.levels` (sessions, OR),
+`bo.m07`, and `es.m06.deadKeys`; it creates `Liq` objects with `new_liq` (state 3, frozen `keyTk`), merges at
+creation within 0.10·A inside a merge class (`MERGE_CLASS`; zones never merge with points), applies the arrival
+guards of edge E-5 (a level whose arrival bar already traded through it is not inserted; its key goes to the dead-keys
+ring), keeps `lqReg` (≤ 60, re-entry within 10·`atrE` on `tau % 5 == 0` or a new entry), parks HTF zones in `imPark`,
+ejects beyond 15·`atrE` (state 13) and trims the budget farthest first (state 14). `M04Out` lists the keys inserted,
+merged and refused, and the lifecycle events it caused. M05 rebuilds `lqRegions` from the pool and writes
+`Liq.regionId` and the region reason bits.
+
+**`sutr_lifecycle.py`: M06 (E3).** Sources: ARCH §6.2 (the 14 states, parameters N = 3, K = 3, M = 11, the WP/SR
+0.33·A label, origin lockout 3 bars and 1·A for zones), §3.3 E-2/E-5; DOL §5 (L1-L11, Z1-Z4, AI-19 segment break).
+On each engine bar: first the HOLE segment break (a HOLE on this bar invalidates levels whose window it cuts), then
+every price event on `es.m04.lqPool` and `es.m06.lqWatch` **as they stood at the end of t−1** (candidates M04 inserts
+at t enter the lifecycle at t + 1), the dead-keys ring (64) and the removal of raided registry entries. It owns the
+price-event states (touch 6, sweep 7b, reject 8, reclaim 9, accept 10, partial 11, consume 12, invalidate 13, expire
+14); state 4 ↔ 5 belongs to M17. Touch is `high ≥ P − tick and high ≤ P` (BSL; mirrored), trade-through `high > P`
+(equality is no hit): use `Liq.touched` / `Liq.tradedThrough`. `M06Out.events` holds one `LifeEvent` per transition;
+`evCode[σ]` is the per-side probe code (AI-R3); `tradedBest[σ]` compares against `es.m17.bestUp/bestDn` of t−1.
+`live_m06` (only with the provisional sweep input ON) computes 7a for the unconfirmed bar and writes nothing.
+
+**`sutr_ranking.py`: M17 (E10) and M21's read API `f_pPrior`.** Sources: ARCH §8.1-§8.5, §10.3 (p^disp), §3.3 E-1,
+E-2, E-4; MATH (p0, the RESEARCH curve, ETA50, first-touch; twins in `apex_math_reference.py`: `p0`, `p_curve`,
+`eta50`, `race_H`). `f_pPrior(ctx, d, lvr, H)` returns (p_prior, `PriorCell`): RESEARCH when the asset class is EQIDX
+or ENERGY, the chart TF ≤ 15 min, H = 60 and lvr is valid (η = 1.548 − 1.053 ln d̃ − 0.174 (ln d̃)² − 0.573 lvr,
+p = 1/(1 + e^−η)); else p₀ = 2Φ(−d̃ / (0.625 √H)); d̃ = clamp(d, 0.25, 6); uncapped. `step_m17` computes d, `pPrior`
+and the within-side rank of the live-target candidates in the 0.25-6 band, the best target per side with the
+challenger rule on `es.m17` (BALANCED 2 bars, FAST 1; immediate when the incumbent dies), the leading side (strictly
+larger prior by 1e-6, else none), Approaching (`pPrior ≥ 0.5`, derived state 5), the Draw Score ring (pushed only when
+warm; "DS —" = `None` below 100 values; `binary_search_rightmost` semantics with the §8.4 equality fix), p^disp =
+p_prior + OE50 shift from `ctx.api('M21', 'f_shift')` (clamped 0.01-0.99), the probe candidates per (side, bucket)
+for M21's issue step, `tgtChgWhy`, the new-leading-target flags (alert 8), and `geom` (ETA50, first touch) only when
+Display is Detailed or Debug.
+
+**`sutr_signal.py`: M23 (E14).** Sources: ARCH §12.1-§12.8, §9.5, §6.3 (signal machine), §3.3 E-3/E-4; the O7
+rules of the outcome registry (§10.1). In order on each engine bar: resolve the live scenario and the open O7
+records (entry at the next open, stop by touch with gaps, target by one-tick trade-through, stop first on a bar with
+both, time exit at emission + H, R = S = abs(C − I), invalid fills counted); the BALANCED pending confirmation of the
+previous bar; the Q± predicates (D, V, C, Q, M) for the leading side; the first failing check as the reason code
+(N0-N19 in §12.3 order); the persistence rules (one marker per (side, key) via the 200-key marked set, 6-bar
+cooldown per side, none while that side's scenario is LIVE); emission (FAST at t; BALANCED pending to t + 1 with
+A_c ≠ −1); marker, mirror and placebo ledgers (placebo on `tau % H == 0`, permission-matched, F-65 hash mod
+67,108,859, default geometry 2.0 / 1.9 until 30 markers and then excluded from the verdict; rings of 300; ≤ 64 open);
+the verdict on gross R. `M23Out.stopShown` / `crrPShown` are the values of data-window plots 11-12 (AI-R1).
+
+## The per-bar record (`records`, `plots`)
+
+`run()` returns `{"plots", "alerts", "drawings", "records", "meta"}`. `plots` maps each plot title to one value per
+bar (the schema of `run_python_ref.py`); `records` maps each field name to the same list and adds record-only fields.
+Kinds: **persist** = a `var` value carried unchanged on bars where the engine did not run (warm-up gaps, `dataOK`
+false, the unconfirmed real-time bar: "everything is anchored at the last confirmed bar", ARCH §4.3 V5); **event** =
+defined on engine bars, its default elsewhere; **series** = a Phase A global, defined on every bar; **engine** = 1 on
+bars where Phase B ran. The first 18 titles are the data-window plots of ARCH §13.6, exactly; the `_p …` titles are
+the probe fields of VALIDATION_PLAN §1.3 with provisional titles (AI-R6).
+
+| # | Field (`records`) | Plot title (`plots`) | Kind | Step | Source |
+|---|---|---|---|---|---|
+| 1 | `sgState` | `APEX state −1/0/+1 [L4]` | persist | E14 | ARCH §13.6 1 |
+| 2 | `markEvt` | `APEX marker event −1/0/+1 [L4]` | event | E14 | ARCH §13.6 2 |
+| 3 | `tgtUp` | `Target ▲ price [L1]` | persist | E10 | ARCH §13.6 3 |
+| 4 | `tgtDn` | `Target ▼ price [L1]` | persist | E10 | ARCH §13.6 4 |
+| 5 | `dUp` | `Dist ▲ ATR [L2]` | persist | E10 | ARCH §13.6 5 |
+| 6 | `dDn` | `Dist ▼ ATR [L2]` | persist | E10 | ARCH §13.6 6 |
+| 7 | `dsUp` | `Draw Score ▲ [K2·L4]` | persist | E10 | ARCH §13.6 7 |
+| 8 | `dsDn` | `Draw Score ▼ [K2·L4]` | persist | E10 | ARCH §13.6 8 |
+| 9 | `reachUp` | `Reach ▲ H [K4·L4, na until calibrated]` | persist | E10 | ARCH §13.6 9 |
+| 10 | `reachDn` | `Reach ▼ H [K4·L4, na until calibrated]` | persist | E10 | ARCH §13.6 10 |
+| 11 | `stop` | `Stop price [L3]` | persist | E14 | ARCH §13.6 11 (AI-R1) |
+| 12 | `crrP` | `CRR′ [L2]` | persist | E14 | ARCH §13.6 12 (AI-R1) |
+| 13 | `rangeQ10` | `Range q10 at H [L2]` | persist | E12 | ARCH §13.6 13 |
+| 14 | `rangeQ90` | `Range q90 at H [L2]` | persist | E12 | ARCH §13.6 14 |
+| 15 | `covHat` | `Range coverage [R]` | persist | E12 | ARCH §13.6 15 |
+| 16 | `volPct` | `Vol percentile [L2]` | persist | E8 | ARCH §13.6 16 (AI-R7) |
+| 17 | `reasonCode` | `Reason code N [—]` | persist | E14 | ARCH §13.6 17 (AI-R4) |
+| 18 | `k4On` | `K4 gate on [—]` | persist | E2 | ARCH §13.6 18 (AI-R8) |
+| 19 | `tgtTopUp` | `_p up top` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 20 | `tgtBotUp` | `_p up bottom` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 21 | `tgtKey0Up` | `_p up key0` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R2) |
+| 22 | `tgtKindUp` | `_p up kind` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R2) |
+| 23 | `tgtFormTUp` | `_p up formT` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R2) |
+| 24 | `tgtTopDn` | `_p dn top` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 25 | `tgtBotDn` | `_p dn bottom` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 26 | `tgtKey0Dn` | `_p dn key0` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R2) |
+| 27 | `tgtKindDn` | `_p dn kind` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R2) |
+| 28 | `tgtFormTDn` | `_p dn formT` | persist | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R2) |
+| 29 | `atr14` | `_p ATR14` | series | A | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 30 | `confirmed` | `_p confirmed` | series | A | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 31 | `lifeEvUp` | `_p up life event` | event | E3 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R3) |
+| 32 | `lifeEvDn` | `_p dn life event` | event | E3 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) (AI-R3) |
+| 33 | `insertBar` | `_p insert bar` | event | E6 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 34 | `tgtChgWhyUp` | `_p up tgtChgWhy` | event | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 35 | `tgtChgWhyDn` | `_p dn tgtChgWhy` | event | E10 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 36 | `alertMask` | `_p alert mask` | event | E16 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 37 | `alertKey` | `_p alert key` | event | E16 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 38 | `vState` | `_p Hys-B` | persist | E8 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 39 | `coneStatus` | `_p cone status` | persist | E12 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 40 | `nEffH` | `_p n_eff` | persist | E12 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 41 | `gapBar` | `_p GAP` | series | A | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 42 | `holeBar` | `_p HOLE` | series | A | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 43 | `sessIn` | `_p session-in` | persist | E1 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 44 | `nPool` | `_p n lqPool` | persist | E6 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 45 | `nReg` | `_p n lqReg` | persist | E6 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 46 | `nPark` | `_p n imPark` | persist | E6 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 47 | `nWatch` | `_p n lqWatch` | persist | E3 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 48 | `nRegions` | `_p n lqRegions` | persist | E7 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 49 | `nFvg` | `_p n imFvg` | persist | E5 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 50 | `nIfvg` | `_p n imIfvg` | persist | E5 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 51 | `nPending` | `_p n probes` | persist | E15 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 52 | `nOpen` | `_p n O7 open` | persist | E14 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 53 | `invHits` | `_p invariant hits` | persist | E17 | VALIDATION_PLAN §1.3 probe (title provisional, AI-R6) |
+| 54 | `engine` | (record only) | engine | A | confirmed and dataOK |
+| 55 | `dataOK` | (record only) | series | A | ARCH §4.2 E0 |
+| 56 | `warm` | (record only) | series | A | ARCH §4.2 E0 |
+| 57 | `leadSide` | (record only) | persist | E10 | ARCH §8.4 |
+| 58 | `pDispUp` | (record only) | persist | E10 | ARCH §10.3 |
+| 59 | `pDispDn` | (record only) | persist | E10 | ARCH §10.3 |
+| 60 | `tradeStateUp` | (record only) | persist | E13 | ARCH §11.3 |
+| 61 | `tradeStateDn` | (record only) | persist | E13 | ARCH §11.3 |
+
+**Alerts** are `{"type", "id", "title", "message", "freq", "bar", "classes", "keys"}`: the bundled `alert()` per
+confirmed bar (`id` "alert", `freq` "once_per_bar_close") and one `alertcondition` per firing class
+(`id` "alertcondition_<class>", `title` the class title); `classes` and `keys` carry (class, side, level key) for the
+parity comparison. **Drawings** are the end-of-run sets of M25 (`Drawings`): `lines` `{x1, y1, x2, y2, role}`,
+`boxes`, `labels` `{x, y, yloc, text, role}`, `polylines` `{points: [{index, price}], role}`.
+
+## Parity contract (VALIDATION_PLAN §1.2, OT T8 extended)
+
+For every exported series x on bar i after the declared warm-up:
+- integers, booleans, states, reason codes, event flags, keys: `x_P(i) == x_R(i)`;
+- floats: `abs(x_P − x_R) ≤ 1e-9 · max(1, abs(x_R))`, `na == na`;
+- alerts: identical sets of (bar, class, side, key, message);
+- drawings: identical end-of-run object sets (type, x, y, text) for markers, outcome tags, target lines, path and
+  cone points.
+
+Every residual difference is classified as (a) a SUT-P defect, (b) a SUT-R defect, (c) a PineTS divergence from the
+OT §5 register (R-1 … R-12) or (d) an architecture ambiguity. Only (c) may remain, and it must be named. Consequences
+for SUT-R: exported floats must be computed in the order Pine computes them where rounding matters (Wilder RMA
+seeding, nine-digit operator rounding where the Phase 5 references document it); integer codes must use the numbers
+ARCH fixes (lifecycle states, N codes, alert classes) and, where ARCH fixes only names, the mapping the probe
+declares (AI-R2). HTF aggregation follows `run_pinets.mjs --agg session` with `[1]` + `lookahead_on` (§1.1).
+
+## Scope
+
+SUT-R reproduces every module whose output reaches the parity contract or the Phase 6 statistics. Three modules feed
+only M25 objects outside the compared drawing sets and the M26 dashboard (ARCH §3.1 rows 11, 15, 19) and are
+excluded: **M11** Auction Engine (OPTIONAL-OFF; a run with "Auction context" ON is refused), **M15** Feature Registry
+(per-bar snapshot for the tables), **M19** Setup Engine (setup tags). Display-only inputs (colours, text size, label
+position) are not modelled. Tables (V3) are not compared.
+
+## Open items (architecture ambiguities, class (d) candidates)
+
+Recorded while writing the scaffold; each states the reading SUT-R uses until ARCH or the probe settles it.
+
+- **AI-R1. Plots 11-12 name no side.** `Stop price [L3]` and `CRR′ [L2]` are single plots, but M22 computes a stop
+  and CRR′ per side. SUT-R exports whatever M23 puts in `stopShown` / `crrPShown`; proposed reading: the live
+  scenario's side while a scenario is LIVE, else the leading side, else na. The per-side values stay in
+  `M22Out.plan[±1]`.
+- **AI-R2. Numeric codes and the `key0` hash.** ARCH fixes numbers for the lifecycle states, N codes and alert
+  classes, but only names for kinds (`KD_*`), sources (`SRC_*`) and the other state models, and VALIDATION_PLAN §1.3
+  names a "`key0` hash" that ARCH never defines. SUT-R exports the key triple as three fields (`_p up key0` = keyTk,
+  `_p up kind`, `_p up formT`); the probe must either export the same triple or define the hash so both sides
+  compute it. Kind numbers follow ARCH's listing order from 0, consistent with DOL §3.1 (BUFVG = 2, BEFVG = 3).
+- **AI-R3. "Lifecycle event code per side".** Undefined when several objects of one side change state on one bar.
+  SUT-R's field is `M06Out.evCode[σ]` = a destination state number; proposed rule: the transition of the side's
+  best target of t−1 if it changed state, else the highest-priority destination in the order 13, 12, 9, 10, 8, 7, 11,
+  6, 14 (price events before resource rules). The lifecycle writer fixes it and the probe must match.
+- **AI-R4. Reason code on non-NEUTRAL bars.** §12.3 defines the first failing check for the leading side; the value
+  of plot 17 on an emission bar (all checks pass) is not stated. SUT-R: na on emission bars; N18 while BALANCED is
+  pending; N19 while the leading side's scenario is LIVE.
+- **AI-R5. Alert class 9 has no place in the bundled order.** ARCH §14 lists 14 classes in priority order; "Leading
+  target traded through" (9) is missing. SUT-R puts it right after "new leading target" (8).
+- **AI-R6. Titles not fixed yet.** The Pine input titles (ARCH §17.5 gives labels, `contracts/apex.json` does not exist
+  yet) and the probe plot titles (`probes/apex_probe.pine` does not exist yet). `INPUT_TITLES` and the `_p …` titles
+  are provisional; the integrator aligns them once S20 and the probe fix them. The probe may pack flags into bitmask
+  plots (§1.3); the record keeps them unpacked.
+- **AI-R7. Plot 16 on the real-time bar.** The volatility percentile is a Phase A global (computed every bar), while
+  ARCH §4.3 V5 anchors every display at the last confirmed bar. SUT-R exports the engine value `M09Out.pct`
+  (persisting on the unconfirmed bar); if SUT-P plots the global series, plot 16 differs on the real-time bar only.
+- **AI-R8. One "K4 gate on" plot, two gates.** The gate exists per (outcome, H) for O1 and O5 (§10.5); plot 18 is
+  one value. SUT-R exports the gate of the outcome behind the displayed Reach (O1, the best target) at the selected
+  H (`M21ResolveOut.k4On`).
+- **AI-R9. The math reference predates RT_pine P-1.** `apex_math_reference.py` computes W_blk without the
+  ⌈W_cal/250⌉ floor and B_max with + 2; ARCH (RT_pine) floors W_blk and adds 3. SUT-R follows ARCH
+  (`derive_constants`; `tests/test_types.py` documents the difference).
+- **AI-R10. Engine-step names clash with research ids.** ARCH §4.2 steps E0-E17 share names with research experiments
+  (e.g. "E16 A.6" confirmation, "E17 T6" fills). In this directory "step E14" is the engine step; research ids are
+  written "research E16".
+
+Known items already registered elsewhere (not repeated): VALIDATION_PLAN AI-V1 … AI-V10.
+
+## Rules for module writers (checklist)
+
+1. Implement exactly the signatures above in the named file; add private helpers freely. Put tests in
+   `tests/test_<file stem>.py` (stdlib `unittest`, run with `python -I`), with hand-computed fixtures and the ARCH
+   section each assertion checks.
+2. Use the `sutr_types` names and units; extend a dataclass by subclassing, never by renaming.
+3. Read In(t) from `bo`, In(t−1) from `es`; respect the six previous-bar edges (ARCH §3.3). Never call a module that
+   runs later in the schedule.
+4. Raise `NotImplementedError` for anything not yet implemented; never return a placeholder.
+5. Never open the files the independence rule forbids. Record every ARCH ambiguity under "Open items" with the
+   reading you chose.
+6. Smoke runs on fixtures or short real windows are fine; the pre-registered statistics are not computed during
+   preparation.

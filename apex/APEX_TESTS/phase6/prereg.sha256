@@ -1,0 +1,4 @@
+95f9b2dae7d58277199ae9505d7bfd342f89f5418bb3aeb363fe23cd2b3a47f3  apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md
+frozen_utc: 2026-12-04T09:18:53Z
+commit_before_freeze: a711092bcb462f19db55e2e2bc2dcf024dd535a4
+note: VP-0a pre-registration freeze. Written after the Phase 4 architecture completed (RT_pine and RT_math passes done) and before any Phase 6 run computed an APEX output on any dataset. Later changes go to the plan's Deviations appendix.
