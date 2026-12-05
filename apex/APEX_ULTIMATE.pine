@@ -1,6 +1,6 @@
 //@version=6
 // ═══════════════════════════════════════════════════════════════════════════════
-//  APEX ULTIMATE · APEX ∞
+//  §00 HEADER · APEX ULTIMATE · APEX ∞
 // ───────────────────────────────────────────────────────────────────────────────
 //  Provenance: evolved from DOL Engine v2 (overhaul commit 48fb4d3). The source,
 //  indicators/dol_engine.pine, is never edited; this file is its evolving copy.
@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S2. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S3. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -18,7 +18,13 @@
 //  order-flow vector D, killzone affinity, coiling and inducement, the drifting
 //  Probability of Touch, adaptive calibration, the volume-profile path cost and
 //  the "Draw Direction Flip" alert. Target selection is an interim distance rank
-//  until S10 builds the M17 ranking on the frozen prior.
+//  until S10 builds the M17 ranking on the frozen prior. S3 added the foundations:
+//  the §01 constants, the typed-number helpers (f_tag, f_fmtProb, f_fmtNum), the
+//  M02 units (ATR14 fixed, ATR100, lvr) and M01 data integrity (GAP, HOLE, the
+//  integrity ring, dataOK, warm-up, data-quality states), and it removed v2's
+//  reload-dependent calculation window: the engine runs on every confirmed bar.
+//  The "// §NN" markers follow the ARCH §5 layout; §08/§09 do not exist yet
+//  (S4 moves the requests out of §10, S6 the session trackers).
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
@@ -26,7 +32,7 @@
 //  data) are not a TradingView compile and cannot prove TradingView behaviour.
 //  No "non-repainting" claim is made until the Phase 6 repaint audit passes.
 // ───────────────────────────────────────────────────────────────────────────────
-//  Inherited DOL v2 engine (true of the code at S2; superseded as steps land):
+//  Inherited DOL v2 engine (true of the code at S3; superseded as steps land):
 //
 //  Pools liquidity targets (chart / STF / HTF swings, PDH-PDL, PWH-PWL, session
 //  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers) on confirmed bars
@@ -42,8 +48,10 @@
 //  §8.3); outside the band it ranks at the clamped distance. No score, weight or
 //  probability is computed.
 //
-//  Repaint design (v2's, not yet audited): structure, selection, ledger, iFVG and
-//  breaker logic run only on barstate.isconfirmed. Every request.security() reads
+//  Repaint design (not yet audited): structure, selection, ledger, iFVG and
+//  breaker logic run only on confirmed bars with valid data (barstate.isconfirmed
+//  and dataOK), on every such bar: no last_bar_index window decides any state
+//  (ARCH §2 principle 4; last_bar_index scopes drawing refresh only). Every request.security() reads
 //  [1]-offset series with lookahead_on and never requests a timeframe below the
 //  chart's. The bias table also reads a requested bar's own bias, but only on the
 //  confirmed chart bar that closes it. The intrabar sweep alert is deliberately
@@ -58,10 +66,156 @@ indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = t
 max_bars_back(time, 5000)
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// INPUTS
+// §01 CONSTANTS (ARCH §5; S3)
+// ═══════════════════════════════════════════════════════════════════════════════
+// Number types (ARCH §7.1). Type 0 is an L1/L2 measurement, which has no K type. f_tag prints the type and level;
+// f_fmtProb is the only function that may print a percent sign, and only for NK4 and NKR (ARCH §7.3, lint L-PCT).
+const int NK1 = 1    // K1 feature or heuristic score: "score", never "%"
+const int NK2 = 2    // K2 rank: "DS n" or "rank r of N"
+const int NK3 = 3    // K3 uncalibrated model estimate: "≈0.62 est.", never "%"
+const int NK4 = 4    // K4 calibrated probability for a registered outcome and horizon: "64% ±6"
+const int NKR = 5    // R realised rate: "k/n", or a percentage with n and an interval
+// Evidence levels (ARCH §7.2)
+const int LV1 = 1    // directly observed
+const int LV2 = 2    // mathematically derived
+const int LV3 = 3    // objectively defined event
+const int LV4 = 4    // model-derived interpretation
+const int LV5 = 5    // discretionary hypothesis: never displayed as fact
+
+// The 14-state liquidity lifecycle (ARCH §6.2). State 7a, the unconfirmed intrabar sweep, is a …Live display flag
+// and is never written to a state field, so ST_SWEPT is 7b.
+const int ST_DISCOVERED  = 1
+const int ST_PROVISIONAL = 2
+const int ST_CONFIRMED   = 3
+const int ST_ACTIVE      = 4
+const int ST_APPROACHING = 5
+const int ST_TOUCHED     = 6
+const int ST_SWEPT       = 7
+const int ST_REJECTED    = 8
+const int ST_RECLAIMED   = 9
+const int ST_ACCEPTED    = 10
+const int ST_PARTIAL     = 11
+const int ST_CONSUMED    = 12
+const int ST_INVALIDATED = 13
+const int ST_EXPIRED     = 14
+
+// Candidate kinds (ARCH §6.1 Liq.kind). Level.kind keeps v2's codes until S7 retypes Level to Liq: 0-5 equal
+// KD_BSL … KD_OB_DN, and v2's breaker kinds 6 and 7 stay reserved until S8 makes a breaker an OB kind with
+// RC_BREAKER. Hence the range edges and the opening gap start at 8.
+const int KD_BSL    = 0
+const int KD_SSL    = 1
+const int KD_FVG_UP = 2
+const int KD_FVG_DN = 3
+const int KD_OB_UP  = 4
+const int KD_OB_DN  = 5
+const int KD_RNG_H  = 8
+const int KD_RNG_L  = 9
+const int KD_GAP    = 10
+
+// Candidate sources (ARCH §6.1 Liq.src). Codes 0-7 equal Level.src's v2 codes (chart, STF, HTF, Asia, London,
+// NY AM, previous day, previous week), so S7's retyping keeps every stored source.
+const int SRC_SWING     = 0
+const int SRC_STF       = 1
+const int SRC_HTF       = 2
+const int SRC_ASIA      = 3
+const int SRC_LDN       = 4
+const int SRC_NYAM      = 5
+const int SRC_PD        = 6
+const int SRC_PW        = 7
+const int SRC_PM        = 8
+const int SRC_NYPM      = 9
+const int SRC_CUSTOM    = 10
+const int SRC_OR        = 11
+const int SRC_RANGE     = 12
+const int SRC_IMB       = 13
+const int SRC_SWING_INT = 14
+
+// Reason-code bits (Liq.rc; attributes with weight 0; APEX_DOL_SPECIFICATION §12.3). Pine has no bitwise
+// operators: a bit b is set in rc when (rc / b) % 2 == 1. Static bits 2^0-2^14 are written at creation or merge by
+// M04, M06 and M07; dynamic bits 2^15-2^24 are rewritten every confirmed bar by M05 and M17.
+const int RC_SRC_SWING    = 1
+const int RC_SRC_STF      = 2
+const int RC_SRC_HTF      = 4
+const int RC_SRC_PD       = 8
+const int RC_SRC_PW       = 16
+const int RC_SRC_PM       = 32
+const int RC_SRC_SESS     = 64
+const int RC_SRC_RANGE    = 128
+const int RC_SRC_OR       = 256
+const int RC_EQ           = 512
+const int RC_APPROX       = 1024
+const int RC_REENTRY      = 2048
+const int RC_VOID         = 4096
+const int RC_BREAKER      = 8192
+const int RC_TOUCHED      = 16384
+const int RC_FRESH        = 32768
+const int RC_REGION_MULTI = 65536
+const int RC_CONFLUENCE   = 131072
+const int RC_APPROACH     = 262144
+const int RC_IMMINENT     = 524288
+const int RC_PRIOR_SWEEP  = 1048576
+const int RC_ROUTE_FVG    = 2097152
+const int RC_ROUTE_POOL   = 4194304
+const int RC_ROUTE_RANGE  = 8388608
+const int RC_ROUTE_PROT   = 16777216
+
+// Abstention reason codes N0-N19 (ARCH §12.3): the first failing check of the qualified state, in this order.
+const int N_WARMUP        = 0    // Q: warming up (bars or volatility slots)
+const int N_NONSTD        = 1    // Q: non-standard chart
+const int N_COSTS         = 2    // Q: costs unknown
+const int N_DATAGAP       = 3    // Q: a GAP or HOLE flag lies inside the horizon
+const int N_EVENT         = 4    // C: tier-A event window on the decision or entry bar
+const int N_VOL_EXPANDED  = 5    // V: volatility expanded
+const int N_SHOCK         = 6    // V: shock bar within ceil(H/4) bars
+const int N_NO_RANGE      = 7    // V: not enough history for a range
+const int N_H_SHORT       = 8    // C: horizon too short for costs
+const int N_NO_TARGET     = 9    // D: no target within 0.25-6 ATR
+const int N_NO_LEAD       = 10   // D: no leading side
+const int N_NOT_APPROACH  = 11   // D: target not yet approaching
+const int N_NO_STOP       = 12   // D: no structural stop 0.5-8 ATR
+const int N_COST_POOR     = 13   // C: cost POOR
+const int N_COST_MARGINAL = 14   // C: cost MARGINAL, event in horizon or tier-B window
+const int N_MARKED        = 15   // persistence: level already marked
+const int N_COOLDOWN      = 16   // persistence: cooldown
+const int N_HTF_OPPOSED   = 17   // mode: HTF fully opposed (BALANCED)
+const int N_CONFIRMING    = 18   // mode: confirming, or confirmation failed (BALANCED)
+const int N_SCEN_LIVE     = 19   // persistence: scenario live on this side
+
+// Data-quality states (ARCH §6.3; FEATURE_REGISTRY DQ-06). Feature level 0-5; subsystem level 10-13, ordered so
+// that math.max picks the worst one for the chip. No consumer maps a non-VALID value to 0 or to a score.
+const int DQ_VALID        = 0
+const int DQ_NEUTRAL      = 1
+const int DQ_MISSING      = 2
+const int DQ_INSUFFICIENT = 3
+const int DQ_INVALID      = 4
+const int DQ_UNAVAILABLE  = 5
+const int DQ_OK           = 10
+const int DQ_DEGRADED     = 11
+const int DQ_WARMING      = 12
+const int DQ_BLOCKED      = 13
+
+// M01 / M02 parameters (MATH F-02, F-06, F-07; ARCH §3.1 rows 01-02)
+const float GAP_ATR    = 4.0          // GAP: an open more than 4·A[1] away from the previous close
+const int   HOLE_MS    = 14400000     // HOLE: a break of more than 4 h (in ms) between two bars
+const int   WARM_BARS  = 513          // warm from bar 513: the 500-bar percentile of A exists (500 + 14 − 1)
+const int   INTEG_RING = 120          // integrity ring length in bars (the horizon H is at most 120)
+// Asset class 𝒞 and timeframe group (MATH F-05): they select the prior cell (S10) and the cost preset (S13)
+const int AC_OTHER  = 0
+const int AC_EQIDX  = 1
+const int AC_ENERGY = 2
+const int AC_METALS = 3
+const int AC_CRYPTO = 4
+const int TFG_LE15  = 1               // chart timeframe <= 15 minutes
+const int TFG_GT15  = 2
+
+// The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
+// definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
+const string BAND_TXT = "80% range"
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// §02 INPUTS
 // ═══════════════════════════════════════════════════════════════════════════════
 const string G_MODE  = "Trading Mode"
-const string G_ENG   = "Engine"
 const string G_LIQ   = "Liquidity Sources"
 const string G_KEY   = "Key Liquidity"
 const string G_ARR   = "Imbalances & Blocks"
@@ -110,10 +264,9 @@ string tfH   = fitK == 1 ? "240" : fitK == 2 ? "D" : fitK == 3 ? "W" : fitK == 4
 string tfS   = fitK == 1 ? "60" : fitK == 2 ? "240" : fitK == 3 ? "D" : fitK == 4 ? "W" : fitK == 5 ? "M" : tfS0
 string tfE   = fitK == 1 ? "15" : fitK == 2 ? "60" : fitK == 3 ? "240" : fitK == 4 ? "D" : fitK == 5 ? "W" : tfE0
 
-// ── Engine ────────────────────────────────────────────────────────────────────
-int calcBars = input.int(5000, "Calculation Depth (bars)", minval = 500, maxval = 20000, step = 500, group = G_ENG,
-  tooltip = "Target selection and the DOL ledger run on the most recent N bars. Levels are tracked on every bar. Lower = faster load.", display = display.none)
-int atrLen   = input.int(14, "ATR Length", minval = 1, group = G_ENG, display = display.none)
+// S3 removed the "Engine" group: "Calculation Depth" (calcBars; the engine now runs on every confirmed bar, so no
+// past state depends on how many bars are loaded, ARCH §2 principle 4) and "ATR Length" (A is ATR14, fixed: every
+// tested coefficient is in ATR14 units, ARCH §17.5; MATH F-02).
 
 // ── Liquidity sources ─────────────────────────────────────────────────────────
 int   pivLen    = input.int(5, "Swing Pivot Length", minval = 2, maxval = 30, group = G_LIQ, display = display.none)
@@ -149,7 +302,7 @@ float  obQMin    = input.float(0.40, "Min OB Quality (0-1)", minval = 0.0, maxva
   tooltip = "Imbalance left in the leg, liquidity taken at the origin, and leg size.", display = display.none, active = useOB)
 bool   useBRK    = input.bool(true, "Breaker Blocks", group = G_ARR,
   tooltip = "Only order blocks whose leg swept prior liquidity can become breakers.")
-string delivIn   = input.string("CE 50%", "Imbalance Delivered At", options = ["Touch", "CE 50%", "Full Fill"], group = G_ARR,
+string delivIn   = input.string("CE (midpoint)", "Imbalance Delivered At", options = ["Touch", "CE (midpoint)", "Full Fill"], group = G_ARR,
   tooltip = "When a non-active FVG / OB counts as delivered. Partially filled zones are cropped and stay live. The active DOL always counts a touch as a sweep.", display = display.none)
 float  dispMult  = input.float(1.2, "Displacement Body (x ATR)", minval = 0.3, step = 0.1, group = G_ARR, display = display.none)
 
@@ -171,7 +324,7 @@ int    extBars   = input.int(20, "Right Extension (bars)", minval = 2, maxval = 
 
 // ── Accuracy engine ───────────────────────────────────────────────────────────
 bool useLedger = input.bool(true, "DOL Ledger", group = G_ACC,
-  tooltip = "Grades every DOL the engine asserted on confirmed bars: was it reached within the next 30 bars? Its hit rate is the Ledger Hit data-window value.")
+  tooltip = "Grades every DOL the engine asserted on confirmed bars: was it reached within the next 30 bars? Its hit rate (hits / graded, a past record) is the \"Ledger hit rate [R]\" data-window value.")
 int  warmup    = input.int(300, "Ledger Warm-up (bars)", minval = 0, maxval = 5000, group = G_ACC, display = display.none, active = useLedger)
 
 // ── iFVG ──────────────────────────────────────────────────────────────────────
