@@ -268,6 +268,29 @@ class TestCompute(unittest.TestCase):
         self.assertEqual(s9.symbol_meta("BTC", s9.PARAMS)["tz"], "Etc/UTC")
         self.assertEqual(s9.symbol_meta("EURUSD", s9.PARAMS)["volumetype"], "tick")
 
+    @unittest.skipUnless(E4_OK, "E4 research code not available")
+    def test_classify_check_on_a_synthetic_run(self):
+        rng = np.random.default_rng(5)
+        pi = np.clip(50 + np.cumsum(rng.normal(0, 8, 800)), 0, 100)
+        vs = np.where(np.arange(800) >= 100, s9.hys_classify(np.where(np.arange(800) >= 100, pi, NAN), **HB)[0], -1)
+        run = {"times": list(range(800)), "plots": {"pctDs [L2]": [None] * 50 + pi[50:].tolist(),
+                                                    "vState [L2]": vs.astype(float).tolist()}}
+        r = s9.classify_check(run)
+        self.assertEqual((r["warm_bar"], r["compared"], r["mismatches"]), (100, 700, 0))
+        vs2 = vs.copy()
+        vs2[400] = (vs2[400] + 1) % 3
+        run["plots"]["vState [L2]"] = vs2.astype(float).tolist()
+        self.assertEqual(s9.classify_check(run)["mismatches"], 1)
+        tmp = tempfile.mkdtemp(prefix="ref_s9_cc_")
+        try:
+            js = os.path.join(tmp, "run.json")
+            with open(js, "w") as f:
+                json.dump(run, f)
+            self.assertEqual(s9.main(["classify-check", "--pinets", js]), 1)
+            self.assertEqual(s9.main(["classify-check", "--pinets", js, "--pi-title", "nope"]), 2)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     @unittest.skipUnless(NODE and os.path.isfile(rc.RUN_PINETS), "node or run_pinets.mjs not available")
     def test_harness_presets(self):
         js = ("import(process.argv[1]).then(m => { const o = {}; for (const [k, v] of Object.entries(m.SYMBOL_PRESETS))"
@@ -410,6 +433,14 @@ class TestPineTSProbe(unittest.TestCase):
         res = cp.compare(self.nq[0], self.nq[1], [("volSlotMin", "volSlotMin")], warmup=0)
         col = res.columns[0]
         self.assertEqual((col.value_mismatch, col.na_mismatch), (0, 499))
+
+    @unittest.skipUnless(E4_OK, "E4 research code not available")
+    def test_classify_check_on_the_probe(self):
+        for js, _ in (self.nq, self.es, self.btc):
+            r = s9.classify_check(js, "pi", "vState")
+            self.assertEqual(r["mismatches"], 0, js)
+            self.assertGreater(r["compared"], 5000)
+            self.assertEqual(r["states_seen"], [-1, 0, 1, 2])
 
     def test_btc_2012_storage_rounding_divergence(self):
         res = cp.compare(self.btc[0], self.btc[1], MAP, exact=s9.EXACT_COLUMNS)

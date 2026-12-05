@@ -395,8 +395,19 @@ const float EJECT_ATRE   = 15.0
 const float REENTRY_ATRE = 10.0
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// TYPES
+// §03 TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
+// M01 Data Integrity state (ARCH §3.1 row 01, §5 scoping rules): one var object, written only by engine step E0.
+// The integrity ring holds the bar_index and the flags of every GAP / HOLE bar of the last INTEG_RING bars, oldest
+// first, so a window (s, t] with t - s <= INTEG_RING can be tested without a per-bar buffer.
+type M01State
+    array<int> ringBar              // bar_index of each flagged bar
+    array<int> ringFlag             // its flags: 1 GAP, 2 HOLE, 3 both
+    int        lastBar  = na        // the last bar E0 ran on (catch-up over bars on which the engine did not run)
+    int        nGap     = 0         // GAP bars recorded since the first loaded bar (a count, for the reports)
+    int        nHole    = 0         // HOLE bars recorded since the first loaded bar
+    bool       integInH = false     // any GAP / HOLE flag in (t - H, t] (MATH F-06)
+
 // kind : 0 BSL · 1 SSL · 2 Bull FVG · 3 Bear FVG · 4 Bull OB · 5 Bear OB · 6 Bull Breaker · 7 Bear Breaker
 // side : +1 level sits above price (buy-side draw) · -1 below price (sell-side draw)
 // src  : 0 chart · 1 STF · 2 HTF · 3 Asia · 4 London · 5 NY AM · 6 previous day · 7 previous week
@@ -466,10 +477,57 @@ type Trial
     float rOut   = 0.0
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// PURE HELPERS
+// §04 PURE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
 f_clamp(float x, float lo, float hi) =>
     math.max(lo, math.min(hi, x))
+
+// ── Typed numbers (ARCH §2 principle 8, §7.1-§7.3) ────────────────────────────
+// Evidence tag: "K2·L4", "R·L2", or "L2" for a measurement (k = 0). Callers bracket it: "[" + f_tag(k, lvl) + "]".
+f_tag(int k, int lvl) =>
+    (k == NKR ? "R" : k == 0 ? "" : "K" + str.tostring(k)) + (k == 0 ? "" : "·") + "L" + str.tostring(lvl)
+
+// The ONLY function that may print a percent sign (lint L-PCT): a K4 probability or an R rate, in percent with its
+// half-width. It returns "" for K1-K3 and for L1/L2 measurements, so a fabricated percentage cannot render, and also
+// when p or the half-width is na, so a percentage never appears without its "±".
+f_fmtProb(float p, int k, float hw) =>
+    (k == NK4 or k == NKR) and not na(p) and not na(hw) ? str.tostring(100 * p, "0") + "% ±" + str.tostring(100 * hw, "0") : ""
+
+// An L1/L2 measurement: number and unit ("1.80 ATR", "48.00 pts"), or "—" when it is na. It never prints a percent
+// sign: a "%" in a format or unit literal at the call site is itself an L-PCT finding.
+f_fmtNum(float x, string fmt, string unit) =>
+    na(x) ? "—" : str.tostring(x, fmt) + (unit == "" ? "" : " " + unit)
+
+// ── Timestamp index, asset class, timeframe group, data quality ──────────────
+// τ = floor(time / tf_ms) (MATH §0.1; ARCH §2 principle 6, §15 rule 13): the index every periodic action is keyed
+// on, never bar_index, whose origin moves with the loaded history.
+f_tau() =>
+    math.floor(time / (timeframe.in_seconds() * 1000.0))
+
+// Asset class 𝒞 (MATH F-05): by root for the CME index, energy and metals contracts, by type for crypto, else OTHER
+// (unknown types fail safe: the p0 prior and costs INCOMPLETE).
+f_assetClass(string root, string typ) =>
+    switch
+        root == "ES" or root == "MES" or root == "NQ" or root == "MNQ" or root == "YM" or root == "MYM" or root == "RTY" or root == "M2K" => AC_EQIDX
+        root == "CL" or root == "MCL" => AC_ENERGY
+        root == "GC" or root == "MGC" or root == "SI" => AC_METALS
+        typ == "crypto" => AC_CRYPTO
+        => AC_OTHER
+
+// Timeframe group of the prior (MATH F-05): <= 15 minutes or not.
+f_tfGroup(int sec) =>
+    sec <= 900 ? TFG_LE15 : TFG_GT15
+
+// Feature state → subsystem state (ARCH §6.3): MISSING / INVALID / UNAVAILABLE on a required input → BLOCKED (on an
+// optional one → DEGRADED); INSUFFICIENT → WARMING; VALID and NEUTRAL → OK.
+f_dqSub(int st, bool required) =>
+    st == DQ_INSUFFICIENT ? DQ_WARMING : st == DQ_MISSING or st == DQ_INVALID or st == DQ_UNAVAILABLE ? (required ? DQ_BLOCKED : DQ_DEGRADED) : DQ_OK
+
+// Delayed-feed readout (M01; ARCH §6.3, §15 rules 8-9; FEATURE_REGISTRY DQ-07): on a realtime bar whose open is
+// older than one bar plus 60 s, no new bar has arrived (a delayed feed, or no trades on an illiquid symbol, RI-3).
+// Display only: never a gate, never written to state, never in a confirmed alert. The only timenow use (L-TIME).
+f_delayedLive() =>
+    barstate.isrealtime and timenow - time >= timeframe.in_seconds() * 1000 + 60000
 
 // Clamp a past x-coordinate inside the 5000-bar time buffer.
 f_x(int x) =>
@@ -654,7 +712,7 @@ f_cellC(table t, int c, int r, string txt, color tc, color bg) =>
     table.cell(t, c, r, txt, text_color = tc, bgcolor = bg, text_halign = text.align_center, text_size = size.small, text_formatting = text.format_bold)
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// LEVEL METHODS
+// §05 LEVEL METHODS
 // ═══════════════════════════════════════════════════════════════════════════════
 // Edge of the zone that faces price.
 method nearEdge(Level this) =>
@@ -704,7 +762,7 @@ method track(Level this, float hi, float lo, float atrV) =>
     this.maxAway
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SERIES-STATE FUNCTIONS (always called at global scope)
+// §06 SERIES-STATE FUNCTIONS (always called at global scope)
 // ═══════════════════════════════════════════════════════════════════════════════
 // Market structure on the requested timeframe.
 //   ibias : internal structure, flips on a body close through the last swing
