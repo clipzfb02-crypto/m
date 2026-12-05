@@ -5,14 +5,14 @@
 - **Governing specs:** APEX ∞ Part IV §7-7.7 (`dev-notes/brief/APEX_INFINITY_SPEC.md`); APEX ULTIMATE §4.1-4.8 where not overridden. Control document: `APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md` (row "7.4 A 14-state liquidity machine").
 - **Scope (modules):** M04 Liquidity Database, M05 Clustering, M06 Lifecycle, M07 (only as a target source), M17 DOL Ranking, and the DOL-facing parts of M21 (prior, level learner, K4 gate), M24 (DOL alert classes) and M25 (target displays). M22's structural stop and M23's marker are referenced, not specified.
 - **Evidence:** experiments E1-E17 (`apex/research/experiments/`, cited "E6 D.2" etc.), the ledger, the atlas, `WORKSPACE_INSPECTION.md` (WI) and the production base `indicators/dol_engine.pine` (DOL v2 after the 46-fix overhaul; "v2 Lnnn").
-- **Verification flags** (ARCH §1.3): E1, E3, E4, E5, E6, E7, **E8**, E9, E12, E15, E16 are R10-verified with corrections (VC). Pending: **[P-E17]** (per-H surfaces, structural-stop geometry, invalidation = boundary only), **[P-E14]** (every Pine mechanic), **[P-E11]** (sister-swept term, SMT), **[P-E10]** (volume context). **[NR-E13]**: no "no repaint" wording.
+- **Verification flags** (ARCH §1.3, reconciled 2026-12-05): E1, E3, E4, E5, E6, E7, **E8**, E9, E10, E11, E12, E15, E16, **E17** are R10-verified with corrections (VC; E10 and E11 on 2026-12-04; E17 by R10 + R10b on 2026-12-04, [P-E17] resolved 2026-12-05: the per-H surfaces stand and must be fitted per instrument (R10.5), the structural-stop geometry reproduces, invalidation = boundary only stands as absence of evidence). E14 is VC (R10 2026-12-04, PineTS only: every Pine mechanic stays unverified on TradingView until the user's compile and Bar Replay); E13 is VC on DOL v2 and not yet run on APEX: no "no repaint" wording before VALIDATION_PLAN AC-4/AC-7. Pending: **[P-E2]** (the E2 C3 citations only).
 - **Nothing here is a new result.** Every number is quoted from a named report section or "computed here" from published coefficients.
 
 ---
 
 ## 0. Summary
 
-1. **The DOL is geometry plus bookkeeping.** Across E3, E6, E8, E15 and E17 the only information about *which* level price reaches within H bars is its **distance in ATR14**. The volatility regime (lvr) and the time of day move the *level* of every candidate's reach probability together; they never reorder candidates (E3 B.6, R10.4; E8 D.1; E15 HEUR2). Level type, hierarchy, age, freshness, touches, EQ, stack, confluence, HTF alignment, momentum, prior sweeps and FVG type all have weight 0 (E3 D.2; E8 D.1; rows 36-60, 147-152).
+1. **The DOL is geometry plus bookkeeping.** Across E3, E6, E8, E15 and E17 the only *detected* information about *which* level price reaches within H bars is its **distance in ATR14** (per-type effects up to about 5 pp are not excluded; E8 R10.5 #4). The volatility regime (lvr) and the time of day move the *level* of every candidate's reach probability together; they never reorder candidates (E3 B.6, R10.4; E8 D.1; E15 HEUR2). Level type, hierarchy, age, freshness, touches, EQ, stack, confluence, HTF alignment, momentum, prior sweeps and FVG type all have weight 0 (E3 D.2; E8 D.1; rows 36-60, 147-152). E17's GENERIC benchmark agrees (R10.4, descriptive, run after TEST): the selected pool is touched no more often than an arbitrary level at the same ATR distance, so a reach probability means "price reaches this distance within H", not evidence that liquidity attracts price. Its ±0.03 CITL tolerance cannot exclude a pool effect of about 2-3 pp, and the only consistent sign is a small barrier tendency on 15m at H ≥ 40 (pools touched 1.4-2.7 pp less on TEST, 0.6-2.1 pp less on WF-dev, one dataset).
 2. **Candidate database (M04):** 12 source families, one immutable identity key per candidate, merge-at-creation within 0.10·A for same-side point levels, an external registry for far levels, HTF-FVG parking, ejection beyond 15·`atrE`, a 40-candidate budget trimmed farthest-first (§3).
 3. **Clustering (M05):** bounded-span regions (span ≤ 0.75·A) with identifiable members. Regions are attributes and a display de-duplicator, never evidence (§4).
 4. **Lifecycle (M06):** the 14 APEX ∞ states with E6's universal parameters N = 3, K = 3, M = 11, WP/SR boundary 0.33·A, no evidence-based expiry. Every transition is bookkeeping; none writes a score, rank, direction or probability (§5, E6 Part D-E).
@@ -163,7 +163,7 @@ Fixed insert order and descending removal loops make the pool's content determin
 | Fixed tick tolerance | as a floor only: equal prices always merge | not scale-free across instruments |
 | Percentage tolerance | rejected | depends on price level, not volatility |
 | Dynamic volatility tolerance | implicit: A is a 14-bar volatility; regions are recomputed every bar with A_t | merges are permanent, so they use A at creation |
-| Hierarchical grouping | rejected | hierarchy carries no reach information (E3 H6; E8 0/33) |
+| Hierarchical grouping | rejected | hierarchy carries no detected reach information (E3 H6; E8 0/33; per-type effects up to about 5 pp not excluded, E8 R10.5 #4) |
 | Distance-based (single linkage) | rejected | chains drift without bound; the bounded span (LFP P14, WI) does not |
 | Stability as volatility changes | **NOT RUN**; pre-registered as DOL-P1 (§14) | spec ∞7.3 asks for it; no experiment measured it |
 
@@ -203,12 +203,12 @@ Neither tolerance is calibrated (rows 53, 57). Both are bookkeeping: no number r
 |---|---|---|---|
 | Reclaim window N (closes incl. the sweep bar) | **3** | 3 [3,3] {3} / 3 [3,4] {3} / 3 [3,4] {3} | stable; per instrument 3-4 (4 on NQL 5m, 6B 5m; 3 vs 4 moves coverage ≈ 3 pp) |
 | Acceptance K (consecutive closes beyond) | **3 (= N)** | plateau from 2-5; pre-registered estimand not identified | convention; acceptance is not level-specific (real J = placebo J) |
-| Failed-breakout window M (bars after acceptance) | **11** | 11 [11,12] {12} / 11 [10,13] {11} / 11 [11,12] {11} | bookkeeping; failure hazard 5-7% → 2-3% per bar = placebo |
+| Failed-breakout window M (bars after acceptance) | **11** | 11 [11,12] {12} / 11 [10,13] {11} / 11 [11,12] {11} | bookkeeping; K = 3 failure hazard 11.0-13.4% at the first bar after acceptance, falling to 2.9-4.5% by bar 10, = matched placebo (bar-1 excess +0.0 to +1.1 pp, every CI includes 0); q80 of the failure time 10 IS on every TF, 11 at 1h OOS (E6 R10, 12-04) |
 | WP/SR boundary p | **0.33·A_w** | 0.319 / 0.333 / 0.343 | label only (WP = SR behaviourally) |
-| Approaching | prior ≥ 0.5 (§8.5); guard d ≤ 0.33·H^0.57 | d50 = 0.33·H^0.57 universal; √H rejected (β CI 0.52-0.62) | ARCH §6.2, §8.3 |
+| Approaching | prior ≥ 0.5 (§8.5); guard d ≤ 0.33·H^0.57 | d50 ≈ 0.33·H^0.57 (pooled fit; β universal, per-TF d50/d80 universal in 6 of 8 (H, quantile) cells: not d50 at H = 5, which misses by 0.013 ATR and is universal in 0/30 bootstrap seeds, and not d80 at H = 20, which misses by 0.005 ATR, 7/30 seeds); √H rejected (β CIs 0.52-0.63) | ARCH §6.2, §8.3 |
 | "Imminent" sub-flag | d ≤ 0.18 | d80(H = 3) ≈ 0.18 | reason code |
 | Merge tolerance | 0.10·A | not calibrated | bookkeeping |
-| Expiry | none (resource rules only) | no age effect | E6 B.6 |
+| Expiry | none (resource rules only) | no robust age effect. The pre-registered rule's 15m age-1-day hit is clock composition. 1h 5-9 days (side-specific S: IS −2.7 [−5.2, −0.00], OOS −5.6 [−9.2, −2.0]; 20/30 bootstrap seeds, 2/5 sampling phases; none with the pooled S) and 5m 1 day (14/30 seeds) are knife edges. None passes against the hour-matched baseline | E6 B.6 + R10.3 |
 
 ### 5.2 Representation
 
@@ -285,7 +285,7 @@ A zone that **inverts** (a full close through its far edge) is consumed by Z3 on
 | FB failed breakout | L10 (absorbs E6's "late reclaim", since K = N removes the unresolved state) | failure bar | 12.9 / 14.8 / 15.1% | none: failure hazard = placebo hazard |
 | AH accepted and held | L11 | ts + 13 | 15.4 / 14.6 / 14.3% | none |
 
-Every subtype's P(continuation first) tracks the driftless race geometry of its classification close within about ±5 pp; 0 of 42 subtype × TF × split real-minus-placebo tests pass (nearest miss 15m WP OOS +4.6 pp, Holm 0.084) (E6 B.2 + R10; replicates E3 H2). The labels are therefore **reason codes and display only** (row 67).
+Every subtype's P(continuation first) tracks the driftless race geometry of its classification close within about ±5 pp; 0 of 42 subtype × TF × split real-minus-placebo tests pass (nearest miss 15m WP OOS +4.6 pp, Holm 0.084, on the most favourable of 11 placebo draws; the 10 alternative draws give +2.3 to +4.0 pp, mean +3.4, best Holm 0.193; 0 passes in every draw) (E6 B.2 + R10.3; replicates E3 H2). The labels are therefore **reason codes and display only** (row 67).
 
 ### 6.2 What APEX ULTIMATE §4.6 asks the engine to "use", and what it does with each
 
@@ -294,12 +294,12 @@ Every subtype's P(continuation first) tracks the driftless race geometry of its 
 | Level penetration | pen in A_w; WP/SR label; the 7a tooltip | E6 T3 (p50x ≈ 0.38 A is a coin flip) |
 | Close location | defines 8 vs 7b, reclaim, acceptance | E6 D.2 |
 | Wick-to-body relationship | not used | subtypes = geometry (E6 B.2) |
-| Volatility expansion | reason code `RC_SHOCK` on the event if TR ≥ 3·A′ | E17 B3 (I3 no information beyond geometry) [P-E17] |
+| Volatility expansion | reason code `RC_SHOCK` on the event if TR ≥ 3·A′ | E17 B3 (I3: no evidence beyond geometry on TEST; it leans negative: at H = 120 unadjusted CIs exclude 0 on 1m/5m/15m, Holm n.s., E17 R10) |
 | Displacement | reason code on the event (v2 rule, body ≥ 1.2·A, body/range ≥ 0.6) | E7 S12 (BTC only; the effect is the 1-bar return) |
 | Subsequent BOS/CHoCH / MSS | reason code (E7 S10 MSS within 8 bars) | E3 H2 R3M = geometry (66.9% vs 68.7% baseline) |
 | Follow-through | acceptance K = 3, M = 11 | E6 C9 |
-| Volume context | not used | E10 null [P-E10] |
-| SMT with a sister market | not used | E11 addendum C6 not supported [P-E11] |
+| Volume context | not used | E10 null (VC) |
+| SMT with a sister market | not used | E11 addendum C6 not supported (VC; still null with a true `[1]` sister read and without the corrupt GC 1h events, E11 R10) |
 
 ### 6.3 Post-event outcome labels (continuation vs reversal, ULTIMATE §4.6) — Detailed only
 
@@ -323,19 +323,19 @@ Continuation and reversal are **outcomes**, known only after the fact. They are 
 
 | Variable | Result | Decision |
 |---|---|---|
-| Distance | the ranking information: BASE vs climatology Brier skill +17.3% (1h), +14.5% (5m) (E3 B.6); E17 T2 per-H BSS 0.08-0.26, ECE ≤ 0.027 [P-E17] | **backbone of the prior** |
+| Distance | the ranking information: BASE vs climatology Brier skill +17.3% (1h), +14.5% (5m) (E3 B.6); E17 T2 per-H BSS 0.08-0.26, ECE ≤ 0.027 pooled per family (VC; per dataset L2 fails ECE ≤ 0.05 or abs(CITL) ≤ 0.03 in 29 of 136 TEST cells, mostly CME/CL 1h, R10.5; the skill is distance geometry, R10.4) | **backbone of the prior** |
 | Relative distance to competing pools | the nearer level is traded first 66-70% of the time, within 2 pp of driftless geometry at H = 60 (E8 P1c; E3 H1a); "neither within H" 18-41% at H = 12 | first-touch geometry, K3, Detailed only (ARCH §8.5) |
-| Structural significance (type, hierarchy) | no type effect: E3 H6, E8 0/33; on 5m PD/PW are reached *less* than distance implies (PD 40.9% vs 46.3% NQL, 39.6% vs 48.5% CME, OOS) | weight 0; name and reason code |
+| Structural significance (type, hierarchy) | no detected type effect: E3 H6, E8 0/33 (80% power at the Holm level needs 6.5-8.7 pp per type on 5m/15m and 8.1-13.2 pp on 60m, so effects up to about 5 pp are not excluded; E8 R10.5 #4); on 5m PD/PW are reached *less* than distance implies (PD 40.9% vs 46.3% NQL, 39.6% vs 48.5% CME, OOS) | weight 0; name and reason code |
 | Independent formations (EQ) | conflicting study results (+0.29 logit vs null), not in E3 | weight 0 pending LIQ-E3 (C-19); `eqCount` attribute |
 | Age | log age −1.19 [−2.14, −0.22] on 1h (slightly hurts); no effect hour-matched (E6 B.6) | weight 0; no expiry, no stale penalty (C-20) |
-| Freshness | same-bar rejection +2-3 pp IS for age ≤ 1 day, n.s. OOS (p 0.054) (E6 B.6) | weight 0; `RC_FRESH` |
+| Freshness | same-bar rejection +2-3 pp IS for age ≤ 1 day; OOS +1.7 pp, p 0.054 on the pipeline placebo draw but p < 0.05 in 6 of 10 alternative draws (mean +1.8 pp), so it may replicate; small and non-directional (E6 B.6 + R10.3) | weight 0; `RC_FRESH` |
 | Session context / time of day | the only secondary effect that survives every R10 correction: 5m ΔBrier +55.7e-4; level only, never reorders (E3 B.6, R10.4; E15 D3.3 "not deployable") | not in the prior (clock term OFF, ARCH A-8); K4 gate clause (e′) guards it |
 | Volatility | lvr coefficient −0.573 (5m), −1.341 (1h, ≈ 78% BTC); OOS gain on CME 1h n.s. (E3 B.6, R10.2 #2) | in the RESEARCH cell only; level only |
 | Momentum | 12-bar momentum toward the target −0.15 / −0.17 (E3 H6); E9 0/38 | weight 0 |
 | Range location (premium/discount) | 0/5 OOS (E7 S13) | weight 0; display |
 | HTF context | H3 +0.26 / −1.87, CIs include 0 (E3 B.3); E11 | weight 0 |
 | Existing barriers | opposing FVGs: BTC 1h only (CME 1h +0.053, p 0.36; 5m −0.028, p 0.32); stack n.s. (E3 H4b, H6, R10.2 #1) | path-resistance readout, weight 0 (§7.3) |
-| Directional persistence | E9 no OOS value; E17 I5 not significant [P-E17] | weight 0 |
+| Directional persistence | E9 no OOS value; E17 I5 not significant (VC) | weight 0 |
 | Prior sweeps (24 bars) | opposite signs by TF (+1.53 / +0.10; IS −0.086 / +0.063) | weight 0; `RC_PRIOR_SWEEP` |
 
 Wording rule (∞7.5): APEX never says liquidity "pulls", "attracts" or "is hunted". The Detailed tooltip says "reach estimate by distance and volatility regime".
@@ -355,7 +355,7 @@ For a candidate i on side σ, the **route** is the open price interval between C
 | `nRange` | range-box edges (E7 S15) inside the route | E7 S15 (breaks = geometry) | `RC_ROUTE_RANGE` |
 | `crossProt` | the protected swing reference of M03 (protH for side +1) lies inside the route | E7 S5, S11 (weight 0) | `RC_ROUTE_PROT` |
 | `breakBefore` | a scheduled session break or weekend (M12 break calendar) falls within ETA50 bars | E12 C5 (a cost and gap risk, handled by M22) | `RC_ROUTE_BREAK` |
-| VWAP zones, volume nodes | **UNAVAILABLE** in v1: M11 is OPTIONAL-OFF and volume carries no tested information | E10 [P-E10] | — |
+| VWAP zones, volume nodes | **UNAVAILABLE** in v1: M11 is OPTIONAL-OFF and volume carries no tested information | E10 (VC) | — |
 | Volatility exhaustion | not per target: the chart-level regime (EXPANDED, shock) appears in the reliability field (§12.1) | E4 §6.2 | — |
 
 **The ∞7.7 sentence, as APEX can honestly say it** (Detailed status tooltip, L4):
@@ -422,7 +422,7 @@ DS(i)    = round(100 · #{x ∈ 𝓡 : x ≤ η_i} / #𝓡)                     
   r = array.binary_search_rightmost(mirror, η)
   c = (r < n and array.get(mirror, r) <= η) ? r + 1 : r        // #{x ≤ η}; covers absent, present and η > max
   ```
-  This corrects BUILD_PLAN S10's `binary_search_leftmost` (§16 AI-6). Verify with a PineTS unit test in S10 [P-E14].
+  This corrects BUILD_PLAN S10's `binary_search_leftmost` (§16 AI-6). Verify with a PineTS unit test in S10 (PineTS only; TradingView NOT RUN).
 - **Display:** "DS 74 (rank)", the word "rank" always visible; Classic label line 2 "Draw Score 74 (rank)"; never "%" (ARCH §7.1; risk R-7).
 - **Rejected:** v2's five-pillar score (rows 150-151); "Draw #r of N" (always reads #1 for the leading target; ARCH §8.4); the γ expected-reach objective d·PoT(d) (row 158, LIQ-E13, not built in v1).
 
@@ -440,7 +440,7 @@ RESEARCH:  η = 1.548 − 1.053·ln d̃ − 0.174·(ln d̃)² − 0.573·lvr,   
 NONE:      pPrior = p₀(d̃, H) = 2·Φ(−d̃ / (0.625·√H))                                             (E4 §6.3, R4; regime-blind)
 ```
 
-- 𝒞 from `syminfo`: EQIDX = futures roots {ES, MES, NQ, MNQ, YM, MYM, RTY, M2K}; ENERGY = {CL, MCL}; METALS = {GC, MGC, SI}; CRYPTO = `syminfo.type == "crypto"`; OTHER = everything else (ARCH §8.2).
+- 𝒞 from `syminfo` (root sets only when `syminfo.type == "futures"`; MATH F-05): EQIDX = futures roots {ES, MES, NQ, MNQ, YM, MYM, RTY, M2K}; ENERGY = {CL, MCL}; METALS = {GC, MGC, SI}; CRYPTO = `syminfo.type == "crypto"`; OTHER = everything else (ARCH §8.2).
 - **Reference values (computed here from the published coefficients):**
 
 | d (ATR) | 0.25 | 0.5 | 1 | 2 | 3 | 3.4 | 4 | 5 | 6 |
@@ -455,10 +455,10 @@ NONE:      pPrior = p₀(d̃, H) = 2·Φ(−d̃ / (0.625·√H))                
   The RESEARCH row at lvr 0 reproduces E3 B.7's illustrative 0.90 / 0.83 / 0.68 / 0.44 at d = 0.5 / 1 / 2 / 4.
 - **Honest source labels (Detailed/Debug K3 tooltips):**
   - RESEARCH: "model estimate, research-calibrated on CME index/energy futures 5m (2025-26), level within ±4.3 pp on 6 of 6 held-out instruments (E3 B.7); fitted on 5m bars, applied to 1m-15m; not yet calibrated on this chart".
-  - NONE: "zero-drift model estimate, regime-blind, within 1-6 pp of the truth before learning (E4 R4); the √H-scaled Brownian form over-predicts by 4-6 pp at H ≤ 20 and was never calibrated on 1h in testing (E17 T2 L1) [P-E17]; not yet calibrated on this chart".
+  - NONE: "zero-drift model estimate, regime-blind, within 1-6 pp of the truth before learning (E4 R4); the √H-scaled Brownian form over-predicts by 4-6 pp at H ≤ 20 and was never calibrated on 1h in testing (E17 T2 L1); not yet calibrated on this chart".
   - OTHER asset class: "+ unvalidated market (no data for this asset class; ARCH R-15)".
-- **Not used at launch:** the 1h-like curve (≈ 78% BTC rows; under-predicts CME 1h by 6.6-10.5 pp; CME 1h lvr weight not established, E3 R10.2 #2); any curve at H ≠ 60 (E17 B2: a 5-bar surface used at 60 bars under-predicts by 42-45 pp; never rescale by √H); the clock term (A-8); the side term (row 149); the sister-swept term (OFF [P-E11]); the crypto opposing-FVG term (§7.3); v2's analytic PoT with σ50 and drift (slope 0.51-0.73, in range on 0 of 12 datasets, E15 D3.1).
-- **Adding a cell** goes only through ARCH §8.2's export protocol (leave-one-instrument-out and a fresh period: abs(CITL) ≤ 0.03, slope ∈ [0.8, 1.2], ECE ≤ 0.05; per instrument abs(CITL) ≤ 0.05; block-CI BSS > 0; d* < 0.25; SHA-256 in `APEX_CHANGELOG.md`). E15 confirms the family (HEUR2: distance spline + lvr + side) and that a frozen pooled surface matches per-dataset fits (−0.02% median log loss) (C-03).
+- **Not used at launch:** the 1h-like curve (≈ 78% BTC rows; under-predicts CME 1h by 6.6-10.5 pp; CME 1h lvr weight not established, E3 R10.2 #2); any curve at H ≠ 60, rescaled or not (E17 B2: a 5-bar surface used unrescaled at 60 bars under-predicts by 42-45 pp; √H-rescaled 5-bar bands still cover only 0.71-0.78 and fail the tercile rule, and the √H touch form is 4-6 pp high at H ≤ 20, E17 R10; never rescale by √H); the clock term (A-8); the side term (row 149); the sister-swept term (RESEARCH, not built in v1: C2 is not an independent confirmation, E11 R10); the crypto opposing-FVG term (§7.3); v2's PoT in any form (E15 D3.1 tested only its analytic driftless core, μ = 0: slope 0.51-0.73, in range on 0 of 12 datasets; v2's default "Empirical" blend, drift weight 0.5, PoT horizon 30, was not tested, E15 R10.7).
+- **Adding a cell** goes only through ARCH §8.2's export protocol (leave-one-instrument-out and a fresh period: abs(CITL) ≤ 0.03, slope ∈ [0.8, 1.2], ECE ≤ 0.05; per instrument abs(CITL) ≤ 0.05; block-CI BSS > 0; d* < 0.25; SHA-256 in `APEX_CHANGELOG.md`). E15 confirms the family (HEUR2: distance spline + lvr + side; 7 fitted coefficients, i.e. 6 slopes and an intercept, plus 5 knots at Dev quantiles of ln(d/ATR), E15 R10.7) and that a frozen pooled surface matches per-dataset fits (−0.02% median log loss time-clean, +0.25% in a full-period refit) (C-03). HEUR2's coefficients are horizon-specific and were fitted at H = 20 and 60 only, so every H needs its own exported cell.
 
 ### 10.2 The displayed value and the level learner (OE50; ARCH §10.3)
 
@@ -519,7 +519,7 @@ It never re-ranks targets, never learns a direction or a feature lift (C-14), ne
 | Inputs | d, lvr (RESEARCH cell), H; frozen prior | OHLC around the level, A_w |
 | Outputs | `pPrior` (K3), rank and DS (K2), T_σ, `leadSide`, Approaching, first-touch geometry (K3, Detailed), K4 after the gate | lifecycle state and label (GAP, WP, SR, Accepted, FB, AH) as L3 reason codes and alerts; ghosts |
 | Owner | M17 (+ M21 level) | M06 (+ M25 ghosts) |
-| Evidence | E3 B.6-B.7; E17 T2 [P-E17] | E6 B.2 (0/42); E3 H2 (R3 − W +0.55 / −0.10 pp; the raw reversal gradient 19 → 26 → 30 → 67% is geometry); E16 B.9 (fading a held raid negative in 5 of 6 cells) |
+| Evidence | E3 B.6-B.7; E17 T2 (VC; distance geometry, R10.4; pooled calibration, per-instrument caveat R10.5) | E6 B.2 (0/42); E3 H2 (R3 − W +0.55 / −0.10 pp; the raw reversal gradient 19 → 26 → 30 → 67% is geometry); E16 B.9 (fading a held raid negative in 5 of 6 cells) |
 | Directional content | none: the leading destination is "nearer", not "next" (H1b 49.4-53.0%) | none: no subtype earns reversal or continuation credit |
 
 **Rules that keep them separate:**
@@ -549,8 +549,8 @@ It never re-ranks targets, never learns a direction or a feature lift (C-14), ne
 | 10 | Path resistance | §7.3 counts, with the tested-null sentence | L3 counts, weight 0 | Detailed tooltip |
 | 11 | Competing destination | the opposite side's best target (name, price, d, DS); the same side's runner-up from a different region; first-touch geometry as the joint triple "▲ first ≈0.50 · ▼ first ≈0.28 · neither within 60 bars ≈0.22 est. (distance race, zero drift)" (RT_math pass 2, ARCH §8.5: the conditional 0.64 beside the unconditional 0.22 implied ▼ first 0.14) | L1/L2; K2; K3 · L4 | Detailed (geometry never on markers or alerts) |
 | 12 | Leading destination | "the nearer liquidity is above" / "no leading side" | L4 categorical | status line, Detailed |
-| 13 | Invalidation | (a) **target-life:** ends when traded through by 1 tick, delivered (zones), ejected beyond 15·`atrE` (registry levels can return), invalidated by a data hole or trimmed by the budget; (b) **destination boundary:** M22's structural stop for that side, I_σ = the nearest opposite-side live point pool with 0.5 ≤ b ≤ 8 ATR, "if price trades to 21,346.25 first, this destination is invalidated" (E17 A3 geometry [P-E17]); INCOMPLETE "no structural boundary" when none. Structure breaks, opposing sweeps, shocks and regime changes do not withdraw a destination (E17 B3; C-09) [P-E17] | L3 | Detailed tooltip; plan lines only while a scenario is live (ARCH §9.5) |
-| 14 | Reliability (∞7.7 "feature reliability") | "calibrated on this chart (K4)" / "research-calibrated model (K3)" / "zero-drift model (K3)", plus each applicable downgrade: volatility EXPANDED (E4 §6.2: worst-calibrated there), shock within ⌈H/4⌉ bars (E17 B3), lvr or percentile warming, unvalidated market (OTHER), approximate session level (E8 B.2), H outside E17's usable range [P-E17] | L4 categorical | Detailed tooltip |
+| 13 | Invalidation | (a) **target-life:** ends when traded through by 1 tick, delivered (zones), ejected beyond 15·`atrE` (registry levels can return), invalidated by a data hole or trimmed by the budget; (b) **destination boundary:** M22's structural stop for that side, I_σ = the nearest opposite-side live point pool with 0.5 ≤ b ≤ 8 ATR, "if price trades to 21,346.25 first, this destination is invalidated" (E17 A3 geometry, VC); INCOMPLETE "no structural boundary" when none. Structure breaks, opposing sweeps, shocks and regime changes do not withdraw a destination (E17 B3: none passes the pre-registered withdraw test on TEST, absence of evidence rather than proof, I3 leans negative, E17 R10; C-09) | L3 | Detailed tooltip; plan lines only while a scenario is live (ARCH §9.5) |
+| 14 | Reliability (∞7.7 "feature reliability") | "calibrated on this chart (K4)" / "research-calibrated model (K3)" / "zero-drift model (K3)", plus each applicable downgrade: volatility EXPANDED (E4 §6.2: worst-calibrated there), shock within ⌈H/4⌉ bars (E17 B3), lvr or percentile warming, unvalidated market (OTHER), approximate session level (E8 B.2), H outside E17's usable range (VC; 1h usable 20-120 on TEST, E17 R10) | L4 categorical | Detailed tooltip |
 | 15 | Raw and normalised inputs (∞7.7) | raw: P, C_t, A_t, Ā_t, H; normalised: d, d̃, ticks, lvr, bucket b | L1/L2 | Debug |
 | 16 | Evidence tag | every label, tooltip and data-window title carries `[L… · K…]` (ARCH §7.1-7.3) | — | everywhere |
 
@@ -615,9 +615,9 @@ Ownership is by bit range, so each module writes only its own bits.
 | Draw vector D (structure 0.5, displacement 0.2, `liqEvt` 0.3), `ctrMult`, `dGate`, draw-aligned selection, "Draw Direction Flip" alert (L168-176, 2085-2093, 2170-2249, 2300-2302) | row 152: the D side was right 47.4-52.7% and cost 3.8-8.3 pp of first-touch accuracy; E2 C3/C4 0 PASS [P-E2] | both sides always; leading destination by geometry (§8.4) |
 | `liqEvt` raid reversal/continuation lean (L1139-1141, 1662-1676) | E6 B.2 (0/42), B.7 (flips sign on ≈ 25% of raid bars, over-counts 1.10-1.15×); E3 H2; E16 B.9 | lifecycle labels (§5-6) |
 | Killzone affinity and its hysteresis multiplier (L627-633, 1053-1062, 2204-2211) | row 124 (macro windows +0.6 ± 0.5 pp, 61k windows) | none; the session clock only guards K4 via (e′) |
-| Live drifting PoT, `potMu`, σ50 `potSig`, `f_potModel`, `dolShown`, "PoT: 70.1%" (L194-200, 968-969, 1425-1434, 2276-2281, 2449) | E1 0/99 drift tests; E15 D3.1 slope 0.51-0.73, in range on 0/12; C-22 | p₀ / RESEARCH prior + OE50 + K4 gate (§10) |
+| Live drifting PoT, `potMu`, σ50 `potSig`, `f_potModel`, `dolShown`, "PoT: 70.1%" (L194-200, 968-969, 1425-1434, 2276-2281, 2449) | E1 0/99 drift tests; E15 D3.1 slope 0.51-0.73, in range on 0/12 (the analytic driftless core only; the default Empirical blend was not tested, E15 R10.7); C-22 | p₀ / RESEARCH prior + OE50 + K4 gate (§10) |
 | `f_calMult`, `f_raceAdj` (L1489-1504) | rows 167-168; E4 R4 (isotonic/binned lost 48/48) | OE50 |
-| Volume-profile path multipliers `f_pathVol` (L1539-1547, 2094-2104) | row 115; C-18; E10 Q3 [P-E10] | none |
+| Volume-profile path multipliers `f_pathVol` (L1539-1547, 2094-2104) | row 115; C-18; E10 Q3 (VC) | none |
 | Coiling and inducement density terms (L938-946) | rows 86-87; "inducement" as intent is L5 | none |
 | Stack "outermost is the draw", inner × 0.70 (L1337-1371, 2106-2122) | row 58 | region attribute (§4) |
 | Confluence pillar with anchors (L157, 1045-1050) | row 60 | `RC_CONFLUENCE` count |
@@ -648,14 +648,13 @@ Ownership is by bit range, so each module writes only its own bits.
 
 | Item | Rests on | If it fails |
 |---|---|---|
-| Structural boundary I = nearest opposite pool 0.5-8 ATR; "invalidation = boundary only" | [P-E17] | reinstate I1-I4 withdrawal if E17's R10 finds information |
-| Per-H reach behaviour (T2 skill by H); RESEARCH cell only at H = 60 | [P-E17] | per-H tables arrive only through the export protocol |
-| Ring, sorted-mirror, request and alert mechanics | [P-E14]; TradingView NOT RUN | fixed after the user's compile and Bar Replay |
-| Sister-swept shift (OFF) | [P-E11] | stays OFF or is dropped |
-| Volume context on sweeps (not used) | [P-E10] | wording only |
+| Structural boundary I = nearest opposite pool 0.5-8 ATR; "invalidation = boundary only" | E17 VC (resolved 2026-12-05) | stands: R10/R10b found no withdrawal rule passing the pre-registered test (I3 leans negative); reinstate I1-I4 withdrawal only after a pre-registered test on fresh data |
+| Per-H reach behaviour (T2 skill by H); RESEARCH cell only at H = 60 | E17 VC (resolved 2026-12-05) | stands; per-H tables arrive only through the export protocol, fitted and checked per instrument (E17 R10.5: L2 fails in 29 of 136 per-dataset TEST cells) |
+| Ring, sorted-mirror, request and alert mechanics | E14 VC in PineTS (R10 2026-12-04); TradingView compile and Bar Replay NOT RUN | fixed after the user's compile and Bar Replay |
+| Sister-swept shift (RESEARCH, not built in v1; ARCH §21) | E11 C2 re-run unchanged on bars after 2026-04-15 (E11 R10) | built only if it passes; if it fails, the term and ledger row 142 are dropped |
 | Merge tolerance 0.10·A, region span 0.75·A | uncalibrated (rows 53, 57) | DOL-P1 |
 | PAV projection of the OE50 shifts | untested (ARCH §19.1) | P6-P1 reports its effect |
-| Any "non-repainting" wording about levels | [NR-E13] | not stated until the Phase 6 audit |
+| Any "non-repainting" wording about levels | VALIDATION_PLAN AC-4 and AC-7 on APEX (E13 is VC on DOL v2 only; its repeated-sweep scenarios S43/S48 plant no level, see VALIDATION_PLAN Deviations) | not stated until the Phase 6 audit |
 
 **Proposed Phase 6 pre-registrations for the DOL** (to be frozen by the validation-plan owner; they add to ARCH §19.2 and the ledger tests LIQ-E3, LIQ-E12, LIQ-E13):
 - **DOL-P1 · Cluster stability (spec ∞7.3).** On the data lab series: region-membership churn per 1,000 bars and merge share, split by lvr tercile. Report only; any tolerance change needs its own pre-registered rule.
@@ -694,7 +693,7 @@ Each item names where ARCH (or a companion document) is silent or inconsistent, 
 | AI-8 | ARCH §6.1 `Liq` | spec ∞7.2 needs the original range, zone fill needs the original bounds, and touch episodes need the last touch bar | add `keyTk`, `oTop`, `oBot`, `lastTouch` (additive) | additive |
 | AI-9 | ARCH §6.1 merge rule | KD_RNG_H/L are separate kinds and v2 `f_findLiq` matches on kind, so a range edge at a swing-high price would be a duplicate candidate for one print (∞7.2 "no duplicate candidates for the same event") | merge class = same-side point levels; zones never merge with points | clarification |
 | AI-10 | ARCH §4.2 E6, principle 6, §18 | re-entry "every 5th bar" (v2 `bar_index % 5`) conflicts with τ-keyed strides; the re-entry distance is unspecified once `maxATR` 10 is removed | τ mod 5 = 0; re-entry at ≤ 10·`atrE` (resource hysteresis against 15·`atrE`, not a ranking rule); no trim/re-entry churn | clarification |
-| AI-11 | ARCH §6.2, §8.3, §8.5 | ARCH says the Approaching forms "agree" (true at H = 60: 3.27 vs 3.40 ATR). Under p₀, which serves almost every chart, the threshold is 0.4216·√H, while E6 measured 0.33·H^0.57 and rejected the √H law (β CI 0.52-0.62): p₀ minus E6 = +0.07 / −0.04 / −0.14 / −0.24 / −0.34 / −0.44 ATR at H = 20 / 40 / 60 / 80 / 100 / 120 (computed here). ETA50 differs by one grid step inside narrow distance bands (§10.6). (ARCH prints 5.06 for H = 120; 0.33·120^0.57 = 5.054.) | ARCH's rule kept (prior ≥ 0.5); DOL-P2 decides | evidence tension; **architect to decide** |
+| AI-11 | ARCH §6.2, §8.3, §8.5 | ARCH says the Approaching forms "agree" (true at H = 60: 3.27 vs 3.40 ATR). Under p₀, which serves almost every chart, the threshold is 0.4216·√H, while E6 measured 0.33·H^0.57 and rejected the √H law (β CIs 0.52-0.63, E6 R10, 12-04): p₀ minus E6 = +0.07 / −0.04 / −0.14 / −0.24 / −0.34 / −0.44 ATR at H = 20 / 40 / 60 / 80 / 100 / 120 (computed here). ETA50 differs by one grid step inside narrow distance bands (§10.6). (ARCH prints 5.06 for H = 120; 0.33·120^0.57 = 5.054.) | ARCH's rule kept (prior ≥ 0.5); DOL-P2 decides | evidence tension; **architect to decide** |
 | AI-12 | ARCH §6.2, §8.3 | the "d ≤ 0.33·H^0.57 during lvr warm-up" fallback never fires: §8.2 makes a chart without valid lvr a NONE cell, and p₀ needs no lvr | kept as a guard for na `pPrior` (A invalid) only | dead clause |
 | AI-13 | ARCH (no section) vs spec ∞7.6, ledger rows 85, 156, C-17 | path resistance is not specified. The ledger's crypto ≥ 1h opposing-FVG term (OPTIONAL-OFF) is absent from ARCH §8.2 and §17.5, and ARCH §20 does not list it as a deviation | §7.3 counts with weight 0; the crypto term not built in v1 (ARCH §21 RESEARCH LIQ-E12) | gap; errata entry suggested |
 | AI-14 | ARCH §17.5 ⑥, §10.6 vs ledger rows 48, 49, 51, 158, 160 | IRL/ERL, round numbers/IPDA, midnight-open anchors, the γ objective and per-chart REACT lifts are OPTIONAL-OFF in the ledger but have no input or code path in ARCH, and §20 does not list them | not built in v1 (§13) | errata entry suggested |

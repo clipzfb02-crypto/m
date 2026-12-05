@@ -5,7 +5,7 @@
 - **Governing specs:** APEX ∞ Part XXIV (§32: audit every feature; classify Keep / Improve / Replace / Remove / Research further; list useful maths, duplicates, unreliable assumptions, repaint risks, visual and performance problems; keep a copy of the original). APEX ULTIMATE where not overridden.
 - **Base file inspected:** `indicators/dol_engine.pine`, DOL Engine v2 after the 46-fix overhaul (commit `48fb4d3`), **2,682 lines, 105 `input.*` calls, SHA-256 `b542af8c8f5507e495cd319166c159fe256b6b643a2a9826da2d531fc9a4c649`**. It was read in full for this document (all 2,682 lines). Every "Lnnn" below is a line of that file.
 - **Evidence:** experiments `apex/research/experiments/E1…E17` ("E3 B.7"); `apex/research/WORKSPACE_INSPECTION.md` ("WI P07", "WI §4.1 #5"; WI cites the *pre-overhaul* baseline's line numbers, which differ from the ones below); `apex/research/OFFLINE_TOOLCHAIN.md` ("OT §4.4b"); the E13 stress outputs `apex/validation/stress/out/results/baseline_v2/summary.md` (exploratory, see §10); `apex/APEX_TESTS/math/apex_math_reference.py` ("EX-nn").
-- **Verification flags used (ARCH §1.3):** [P-E2], [P-E10], [P-E11], [P-E14], [P-E17] = R10 verification pending, so the decision is provisional; [NR-E13] = the stress suite has not been run on APEX. Everything else cited is R10-verified (VC) or atlas/KB evidence (A).
+- **Verification flags used (ARCH §1.3):** [P-E2] = R10 verification pending, so the decision is provisional (E10 and E11 were verified with corrections on 2026-12-04; [P-E17] was resolved on 2026-12-05: E17 is VC after R10 + R10b, ARCH §1.3); E13 (R10 VC on DOL v2, 2026-12-04) has not been run on APEX. E14 is VC in PineTS only (R10 2026-12-04), so [P-E14] is cleared and Pine mechanics below read "PineTS only, TradingView NOT RUN". Everything else cited is R10-verified (VC) or atlas/KB evidence (A).
 
 ---
 
@@ -62,8 +62,8 @@ The original is preserved (§12). Ten architecture issues were found (§13); two
 | Density | L718-724 (EQ, stack, tests, prominence, tier, coil, inducement) | **REMOVE** | rows 58, 71, 86, 87, 128 | EQ count, touches, stack membership as attributes |
 | Draw ranking | step 19 L2170-2248, D vector L2085-2092 | **REPLACE** | rows 150-153; C-07; E2 C3 [P-E2] | per-side rank by `pPrior` (K2), both sides shown, leading destination, Draw Score (temporal percentile) |
 | No-repaint objectives | L26-31, gate L1646, `[1]` + `lookahead_on` | **IMPROVE** | rows 2-5; OT §4.4b (v2 reload dependence) | every-bar engine, `dataOK`, no `last_bar_index` in state; claim only after Phase 6 (ARCH §15) |
-| Scalping mode | L75, L80, L85 (1H/15m/5m) | **IMPROVE** | row 131; E17 B4 [P-E17] | style template (sources, Auto H 60, thin-window costs) |
-| Day Trading mode | default D/4H/1H | **IMPROVE** | row 131; C-11 [P-E17] | template; Auto H 60, 20 on 15m-30m |
+| Scalping mode | L75, L80, L85 (1H/15m/5m) | **IMPROVE** | row 131; E17 B4 (VC) | style template (sources, Auto H 60, thin-window costs) |
+| Day Trading mode | default D/4H/1H | **IMPROVE** | row 131; C-11; E17 B4 (VC) | template; Auto H 60, 20 on 15m-30m |
 | Swing mode | L74, L79, L84 (W/D/4H) | **IMPROVE** | row 131 | template; weekend break cost through CRR′ |
 | Custom timeframe mode | L64-66 | **KEEP** | row 131 | ⑦ custom TFs, `active` only in Custom |
 | Clean and detailed display | `uiStyle` Clean/Terminal L179-180 | **REPLACE** | rows 215-220; user decision 2 | View Clean/Detailed/Debug + Look APEX/"Classic DOL look" |
@@ -81,7 +81,7 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | M001 | L2-31 | header: five-pillar description; "Non-repainting" statement; live PoT and intrabar sweep declared live | **REPLACE** | ARCH §15 claims policy; ledger 4.2 #17; row 223 | honesty statement: typed-number rule, evidence levels, NOT RUN list, no "non-repainting" wording before the Phase 6 audit · §00 · S0, S20 |
 | M002 | L33-34 | `indicator(...)` with 500/500/500 caps | **IMPROVE** | ARCH §5 §00, §13.5 (script caps ≤ 80%) | `indicator("APEX ULTIMATE", shorttitle = "APEX", …, max_polylines_count = 10)`; pools capped at 400 per type · S0 |
 | M003 | L39 | `max_bars_back(time, 5000)` | **KEEP** | ARCH §21 KEEP; §13.5 | unchanged · §00 |
-| M004 | L44-59 | 16 input groups | **REPLACE** | ARCH §17.5 | 11 groups ①-⑪ (≈ 86 inputs; v2 has 105) · S20 |
+| M004 | L44-59 | 16 input groups | **REPLACE** | ARCH §17.5 | 11 groups ①-⑪ (≈ 85 inputs; v2 has 105) · S20 |
 
 ### 3.2 Inputs (L61-326)
 
@@ -118,7 +118,7 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | M033 | L154-159 | pillar weights `wProx`…`wDraw`, `minScore` | **REMOVE** | rows 150-151; E3 H5/H6; E15 ablation (no group helps on ≥ 7 of 12 datasets) | — · S2 |
 | M034 | L160-161 | `hyst` 4 points (×2 to flip sides) | **REPLACE** | row 154 | challenger bars: 2 BALANCED / 1 FAST, 2 for the Classic zone (ARCH §8.3, §13.2) · M17 · S10 |
 | M035 | L162-163 | `useCal` adaptive calibration | **REMOVE** | row 167 (≥ 10% off 1 for 66/47/33% of families at n = 10/40/80 under a true null) | — · S2 |
-| M036 | L164-165 | `usePathVP` path cost | **REMOVE** | row 115; C-18 [P-E10] | — · S2 |
+| M036 | L164-165 | `usePathVP` path cost | **REMOVE** | row 115; C-18; E10 (VC) | — · S2 |
 | M037 | L168-176 | order-flow inputs `wS wM wL dispHL liqHL dGate ctrMult kzHx` | **REMOVE** | rows 34, 68, 124, 152 (D right 47.4-52.7%; D-first loses 3.8-8.3 pp) | — · S2 |
 | M038 | L179-180 | `uiStyle` Clean / Terminal | **REPLACE** | ARCH §13.1-13.2, §21 | Display Clean/Detailed/Debug + Look APEX/Classic (①) · M25 · S17-S18 |
 | M039 | L181 | `showDOL` | **REPLACE** | row 153; A-17 | ② "buy- and sell-side targets" (both sides, equal weight) · S17 |
@@ -129,11 +129,11 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | M044 | L188 | `showPool` candidate pool | **KEEP** | ARCH §13.1 Debug | Debug candidate-pool lines · S19 |
 | M045 | L189-190 | `extBars` 20 | **KEEP** | ARCH §13.2 | Classic zone to x0 + 20; label position input (+15 / path end) · S18 |
 | M046 | L191 | `hudSize` | **REMOVE** | Terminal removed | — · S1 |
-| M047 | L194-201 | `minPoT`, `potModel`, `potH`, `potLen`, `driftW`, `priorM` | **REMOVE** | rows 96, 161, 224; C-22; E15 HEUR0 slope 0.51-0.73 | `potH` → Horizon grid Auto/20/40/60/80/100/120 (+5, 10 in Custom) [P-E17]; `minPoT`'s live gate on visibility removed · S2, S10 |
+| M047 | L194-201 | `minPoT`, `potModel`, `potH`, `potLen`, `driftW`, `priorM` | **REMOVE** | rows 96, 161, 224; C-22; E15 HEUR0 slope 0.51-0.73 (the analytic driftless core only; this default "Empirical" blend, `driftW` 0.5, `potH` 30, was not tested, E15 R10.7) | `potH` → Horizon grid Auto/20/40/60/80/100/120 (+5, 10 in Custom) (E17 VC); `minPoT`'s live gate on visibility removed · S2, S10 |
 | M048 | L204-206 | `accView`, `warmup` 300 | **REPLACE** | rows 171-173 | Debug ledgers and three-way verdict; warm-up = bar ≥ 513 (ARCH §6.3) · S15, S19 |
 | M049 | L209 | `showIFVG` (default ON) | **KEEP** | row 81 | default OFF in the APEX look, ON in "Classic DOL look" (user decision 2) · S18 |
 | M050 | L210-214 | `ifvgMaxIn` 2, `ifvgMax` 3, `trackAge` 500 | **KEEP** | WI P19 | fixed constants · M07 |
-| M051 | L217-221 | LVN and profile inputs | **REMOVE** | rows 114-115; C-18 [P-E10] | LVN not in v1; the profile is M11 OPTIONAL-OFF (M149) · S1 |
+| M051 | L217-221 | LVN and profile inputs | **REMOVE** | rows 114-115; C-18; E10 (VC) | LVN not in v1; the profile is M11 OPTIONAL-OFF (M149) · S1 |
 | M052 | L224-226 | `showGhost`, `ghostMax` 12 | **IMPROVE** | row 221 (v2 ghosts hits only: survivorship) | Detailed ghosts of every outcome, pool 12 · S18 |
 | M053 | L229-231 | `showTable`, `tablePosIn` | **REPLACE** | ARCH §13.4 (one table per position) | Classic preset or Detailed toggle; fixed positions · S18 |
 | M054 | L234 | `tz` single session zone | **REPLACE** | row 122 | per-session home IANA zones · S6 |
@@ -170,9 +170,9 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | M075 | L575-577 | `f_tfLabel` | **KEEP** | — | §04 |
 | M076 | L581-582 | `f_tfSafe` (never request below the chart) | **KEEP** | row 3; WI P01 | every request; a row with HTF ≤ chart TF gets q_k = 0 · M13 · S4 |
 | M077 | L585-586 | `f_tgtName` ("4H BSL", "D BEFVG") | **KEEP** | WI R30 | Classic label line 1 "Target: <type>" and alerts · S18 |
-| M078 | L592-595 | `f_tfClosed` (`time(tf, bars_back = -1)`) | **REMOVE** | row 5; OT §5 R-11/R-12 (untestable offline) | fresh read not built in v1 (AI-2) · S4 |
+| M078 | L592-595 | `f_tfClosed` (`time(tf, bars_back = -1)`) | **REMOVE** | row 5; OT §5 R-13 (a)/(b) (untestable offline; E14's proposed R-11/R-12 are other register entries) | fresh read not built in v1 (AI-2) · S4 |
 | M079 | L597-598 | `f_tfRatio` | **KEEP** | — | anchor walk inside `f_pushExt` · S7 |
-| M080 | L600-601 | `f_row` | **RESEARCH** | rows 114-116 [P-E10] | M11 profile only (OPTIONAL-OFF) · S9 |
+| M080 | L600-601 | `f_row` | **RESEARCH** | rows 114-116; E10 (VC) | M11 profile only (OPTIONAL-OFF) · S9 |
 | M081 | L603-609 | `f_pos` | **REMOVE** | ARCH §13.4 | fixed positions · S18 |
 | M082 | L611-615 | `f_biasTxt` / `f_biasCol` | **REMOVE** / **KEEP** | Terminal removed / Classic table | `f_biasCol` kept for the Classic table (BULLISH #00C864, BEARISH #E63C3C, NEUTRAL grey) · S1, S18 |
 | M083 | L617-632 | `f_kzName`, `f_kzAff` (London raids Asia ×1.20 …) | **REMOVE** | row 124; WI X05 | — · S1, S2 |
@@ -225,7 +225,7 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | M110 | L984-996 | "fresh" bias read on the HTF-closing chart bar (`htfBiasT` …) | **REMOVE** | row 5 (NOT RUN offline); ARCH §16.1 "dropped" | table reads `[1]` only; regression of overhaul fix rp-bias-done (AI-2) · S4 |
 | M111 | L998-1001 | new-pivot flags (`f_changedT` on pivot times) | **KEEP** | — | M13 · S4 |
 | M112 | L1004-1007 | HTF FVG request and `htfFvgOK`, `hfNew` | **IMPROVE** | ARCH §16.1 | merged into R1 (one call fewer) · S4 |
-| M113 | L1013-1014 | calendar trackers keyed on `timeframe.change("D"/"W")` | **IMPROVE** | row 4; E14 P6 (at 240: 1,693 of 1,699 disagreements vs 0 of 1,634 with `time[1]`) [P-E14] | period boundaries from the R4-R6 `time[1]` change · M12/M13 · S4, S6 |
+| M113 | L1013-1014 | calendar trackers keyed on `timeframe.change("D"/"W")` | **IMPROVE** | row 4; E14 P6 (at 240: 1,693 of 1,699 disagreements vs 0 of 1,634 with `time[1]`; E14 VC in PineTS) | period boundaries from the R4-R6 `time[1]` change · M12/M13 · S4, S6 |
 | M114 | L1019-1028 | D/W `[high[1], low[1]]` requests + first-partial fold (`pdFirst`, `pwFirst`) | **REPLACE** | ARCH §16.1, §21 corrections | R4, R5, R6 `[high[1], low[1], time[1]]`; fold logic dropped; PMH/PML added; on charts ≥ D the prior day comes from `high[1]/low[1]` · S4 |
 | M115 | L1029 | `intraOK` (sessions only ≤ 1h) | **KEEP** | ARCH §17.2 | sessions hidden above 1h in Swing · S6 |
 | M116 | L1030-1032 | session trackers | **IMPROVE** | M096 | — · S6 |
@@ -265,16 +265,16 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | M140 | L1337-1371 | `f_stackSide`: outermost = draw, inner = inducement, tier exception | **REPLACE** | rows 57-59 (stack 1h −1.90 [−4.59, +0.86]) | bounded-span `Region`s with members, `nIndep`, source mask (reason codes) · M05 · S7 |
 | M141 | L1373-1385 | `f_ghost` | **IMPROVE** | row 221 | every outcome (swept, rejected, replaced, ejected, invalidated) · S18 |
 | M142 | L1387-1422 | `f_bump`, `f_surv`, `f_empPoT` | **REMOVE** | M132; WI §4.1 #29 (`int` overflow) | Debug baseline only, overflow guard · S2, S19 |
-| M143 | L1425-1433 | `f_potModel` (analytic with drift + empirical blend, cap 0.95) | **REMOVE** | rows 96, 161; E15 D3.1 (in range on 0 of 12 datasets) | — · S2 |
+| M143 | L1425-1433 | `f_potModel` (analytic with drift + empirical blend, cap 0.95) | **REMOVE** | rows 96, 161; E15 D3.1 (in range on 0 of 12 datasets; the analytic driftless core only: this blend itself was not tested, E15 R10.7) | — · S2 |
 | M144 | L1436-1444 | `f_potBase` distance-matched random-level baseline | **REPLACE** | WI P08; ARCH §12.8 | the baseline idea becomes the causal placebo ledger and the Debug random-level baseline · S15, S19 |
 | M145 | L1447-1461 | `f_reachD`, `f_reachClass` (CORE / EXTENDED / STRETCH) | **REMOVE** | row 192 | U3 cone · S1 |
-| M146 | L1465-1486 | `f_invalidation`: nearest opposing pool + 0.10·ATR buffer, else EXE swing, else 1.5 ATR; min risk 0.25 ATR; drift race | **REPLACE** | row 208; ARCH §11.1; prohibition 17 | structural stop I = nearest opposite Active **pool** with 0.5 ≤ b ≤ 8 ATR (next pool if nearer than 0.5); no EXE-swing or 1.5-ATR fallback (INCOMPLETE "no structural stop"); I at the pool price (the v2 0.10·ATR buffer is not in ARCH §11.1) [P-E17] · M22 · S13 |
+| M146 | L1465-1486 | `f_invalidation`: nearest opposing pool + 0.10·ATR buffer, else EXE swing, else 1.5 ATR; min risk 0.25 ATR; drift race | **REPLACE** | row 208; ARCH §11.1; prohibition 17 | structural stop I = nearest opposite Active **pool** with 0.5 ≤ b ≤ 8 ATR (next pool if nearer than 0.5); no EXE-swing or 1.5-ATR fallback (INCOMPLETE "no structural stop"); I at the pool price (the v2 0.10·ATR buffer is not in ARCH §11.1) (E17 A3 geometry, VC) · M22 · S13 |
 | M147 | L1489-1493 | `f_raceAdj` | **REMOVE** | row 168 | — · S2 |
 | M148 | L1498-1504 | `f_calMult` | **REMOVE** | row 167 | — · S2 |
-| M149 | L1506-1536 | `f_profile` (difference-array volume profile) | **RESEARCH** | rows 114, 116 [P-E10]; ARCH §21 | M11 Auction Engine OPTIONAL-OFF, chart bars ≤ 1h, labelled "estimate" · S9 |
+| M149 | L1506-1536 | `f_profile` (difference-array volume profile) | **RESEARCH** | rows 114, 116; E10 (VC); ARCH §21 | M11 Auction Engine OPTIONAL-OFF, chart bars ≤ 1h, labelled "estimate" · S9 |
 | M150 | L1539-1546 | `f_pathVol` | **REMOVE** | row 115 | — · S2 |
 | M151 | L1548-1553 | `f_openTrial` (entry = close, `f_invalidation`, `f_potBase`) | **REPLACE** | ARCH §12.8 | O7 `Trade` open: entry at the next open (FAST O_{t+1}, BALANCED O_{t+2}), R unit S = abs(C_decision − I), cost charged once · S15 |
-| M152 | L1556-1581 | `f_step` (candle-colour intrabar order; gap settles at the open) | **REPLACE** | WI P08 (88.1% vs 80.6%); E17 T6 conventions [P-E17]; ARCH §18 | O7: stop by touch first, target by one-tick trade-through, stop first when both on one bar, gaps at the open, time exit at emission + H · S15 |
+| M152 | L1556-1581 | `f_step` (candle-colour intrabar order; gap settles at the open) | **REPLACE** | WI P08 (88.1% vs 80.6%); E17 T6 conventions (VC); ARCH §18 | O7: stop by touch first, target by one-tick trade-through, stop first when both on one bar, gaps at the open, time exit at emission + H · S15 |
 | M153 | L1583-1621 | `f_book` (family stats, 2H-bar residual blocks, race stats) | **REPLACE** | rows 171-173 | closed rings per role; block sums for the three-way verdict · S15 |
 
 ### 3.11 Live sweep (L1626-1641)
@@ -403,7 +403,7 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | v2 assumption | Lines | Evidence against | APEX replacement |
 |---|---|---|---|
 | Drift toward the level (`potMu`, `driftW` 0.5) | L967-969, L700, L1426 | E1 0/99; regression 7-118% and momentum 6-23% worse than the random walk; zero drift +3.66% log loss (row 96) | μ ≡ 0 everywhere |
-| σ50 of close changes scaled by √H; PoT capped at 95% | L968, L451-461 | E15 HEUR0 slope 0.51-0.73 (over-confident); E17 B2 (a 5-bar surface at 60 bars under-predicts by 42-45 pp) | per-H prior cells; never rescale by √H |
+| σ50 of close changes scaled by √H; PoT capped at 95% | L968, L451-461 | E15 HEUR0 slope 0.51-0.73 (over-confident; the analytic driftless form, μ = 0; the default Empirical blend was not tested, E15 R10.7); E17 B2 (a 5-bar surface used unrescaled at 60 bars under-predicts by 42-45 pp; √H-rescaled 5-bar bands still fail the tercile rule, coverage 0.71-0.78, E17 R10) | per-H prior cells; never rescale by √H |
 | Five pillars with hand weights | L154-159, L696-736 | rows 150-151; E15 ablation | distance through the frozen prior |
 | Source tier / level hierarchy (PW > PD > session) | L523-533 | row 128; E8 P1b (CME 1h weekly reached 14 pp *less* than daily at equal distance) | type = reason code |
 | Freshness decay and maturation | L703-710 | row 72; E6 B.6 | none (resource-rule expiry) |
@@ -417,7 +417,7 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | ETA given hit, heat, EV, L50 | L2335-2344, L2465-2471, L2592-2596, L2628-2641 | row 157; WI X02 (EV −0.62R to −0.97R where the truth is 0) | ETA50 unconditional; no EV |
 | 1.5-ATR fallback stop | L1478 | prohibition 17 | INCOMPLETE |
 | Sessions in one New York zone, membership by bar open | L120-122, L851, L888 | E8 (VC): 1H NY AM range wrong on 80.2% of days | home zones + exactness test |
-| `timeframe.change` marks the requested period | L1013-1014 | E14 P6 (1,693 of 1,699 disagreements at 240) [P-E14] | `time[1]` of the request |
+| `timeframe.change` marks the requested period | L1013-1014 | E14 P6 (1,693 of 1,699 disagreements at 240; VC in PineTS) | `time[1]` of the request |
 | Coil and inducement as density | L938-947 | rows 86-87 | none |
 
 ## 7. Repainting and reload risks in v2, and their fix
@@ -428,7 +428,7 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 | RP2 | Cumulative learned state (`f_calMult`, `f_raceAdj`, surface, ledger) depends on the history start | L1152-1172, L1489-1504 | OT §4.4c: start-point test FAIL; WI §4.3 PENG-10 | bounded rings and blocks keyed on τ | P6-S1 (T5) |
 | RP3 | Live PoT includes the unclosed bar and decides visibility and the alert timing (`dolShown`, `annPend`) | L2276-2287, L2421 | row 224 | no live value in state or visibility; `…Live` only | VP-R4 (T7), C7 |
 | RP4 | Sweep alert fires intrabar (`freq_once_per_bar`) | L2299 | E6 B.4 (closes back inside 49-51%) | confirmed class 10; provisional opt-in labelled | C7(b) |
-| RP5 | Bias table reads the requested bar's own bias on the HTF-closing chart bar (`time(tf, bars_back = -1)`) | L988-996, L592-595 | not testable offline (OT R-11, R-12) | removed (AI-2) | — |
+| RP5 | Bias table reads the requested bar's own bias on the HTF-closing chart bar (`time(tf, bars_back = -1)`) | L988-996, L592-595 | not testable offline (OT §5 R-13 (a), (b)) | removed (AI-2) | — |
 | RP6 | Registry re-entry stride on `bar_index % 5` | L1987 | ARCH §2 principle 6 | τ-keyed stride (AI-9) | P6-S1 |
 | RP7 | Calendar periods from `timeframe.change` | L1013-1014 | E14 P6 | `time[1]` of R4-R6 | VP-R7 |
 | RP8 | Session levels emitted one bar after the session; membership by bar open | L887-915 | E8 D.2.3 (up to 180 min late on 4h) | final at the containing bar; exactness test | X-DST, VP-D7 |
@@ -464,8 +464,8 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 
 ## 10. The v2 "before" picture on the E13 stress suite (exploratory)
 
-- **Source:** `apex/validation/stress/out/results/baseline_v2/summary.md` (written 2026-12-03 10:19 UTC by the E13 builder). The E13 report itself still reads `RESULTS_PLACEHOLDER` and has no R10 verdict, so these numbers are **exploratory** [NR-E13]. They describe v2, not APEX.
-- **Totals over 50 scenarios:** C1 run PASS 50; C2 defined FAIL 1 (S02 flat line: target plots partly defined on 28 bars); **C3 alerts FAIL 47** (level re-announcements within 10 bars, e.g. S01: 12 "new target" and 4 "target swept"; iFVG alert storms in 17 windows); C4 target side FAIL 3 (S02, S03, S32: targets beyond 50 ATR on 8, 27 and 20 bars); C5 bounds FAIL 2 (S07 lines at y = 24,763; S49 one box); **C6 repaint FAIL 2** (S32, S41: the `calcBars` window, RP1); C7 PASS 2 of 2; C8 scale PASS (alert Jaccard 0.935-0.965, side agreement 97.8-99.4%).
+- **Source:** `apex/validation/stress/out/results/baseline_v2/summary.md` (written 2026-12-03 10:19 UTC by the E13 builder). The E13 report now has its results and an R10 verdict, confirmed with corrections (2026-12-04): all 50 scenarios re-ran bit for bit and the checker totals below reproduce exactly. The numbers describe v2, not APEX. Two R10 limits apply: S43 and S48 plant no level, so they do not exercise repeated sweeps of one level, and C7 cannot see commit-vs-reload divergence.
+- **Totals over 50 scenarios:** C1 run PASS 50; C2 defined FAIL 1 (S02 flat line: target plots partly defined on 28 bars); **C3 alerts FAIL 47** (level re-announcements within 10 bars, e.g. S01: 12 "new target" and 4 "target swept"; iFVG alert storms in 17 windows); C4 target side FAIL 3 (S02, S03, S32: targets beyond 50 ATR on 8, 27 and 20 bars); C5 bounds FAIL 2 (S07 lines at y = 24,763; S49 one box); **C6 repaint FAIL 2** (S32, S41: the `calcBars` window, RP1); C7 PASS 2 of 2 (weak evidence: the replay cannot see commit-vs-reload divergence, and v2's intrabar sweep alert never fired in either replay; E13 R10.3, R10.6); C8 scale PASS (alert Jaccard 0.935-0.965, side agreement 97.8-99.4%; the shortfall from 1.0 is tick-grid rounding of the trio members, and an exact integer-tick trio gives 1.0 on both, E13 R10.4).
 - **What APEX must change to pass:** C3 through per-class dedupe keys, classes OFF by default and the challenger rule; C4 through the 0.25-6 ATR band; C5 through `xloc.bar_index` geometry inside the 500-bar range; C6 through the every-bar engine. VALIDATION_PLAN §4 pre-registers these as acceptance checks.
 
 ## 11. User-preference conflicts that touch v2 features (WI §6 / C-30)
@@ -509,11 +509,9 @@ Columns: **ID** · **v2 lines** · **feature** · **class** · **evidence** · *
 
 | Item | Depends on | If the pending verdict reverses |
 |---|---|---|
-| O7 fill rules replacing `f_step` (M152); structural stop geometry (M146); I1-I4 as reason codes; Auto H | [P-E17] | the ledger rules, stop geometry and Auto H change in one text block / constant each (ARCH §19.1) |
+| O7 fill rules replacing `f_step` (M152); structural stop geometry (M146); I1-I4 as reason codes; Auto H | E17 VC (resolved 2026-12-05) | all stand; I1-I4 withdrawal only after a pre-registered test on fresh data; each still lives in one text block / constant (ARCH §19.1) |
 | Marker "Tested" text that cites E2 C3 | [P-E2] | text changes |
-| BALANCED abstention at A_c = −1 (uses the R1-R3 rows of M108) | [P-E11] | BALANCED = confirmation only |
-| Volume-trust wording; profile research (M149) | [P-E10] | wording only (volume has weight 0) |
-| Every Pine mechanic carried from v2 (requests, alerts, drawings) | [P-E14]; TradingView compile, Bar Replay NOT RUN | fixed after the user's compile and Bar Replay |
-| Any "non-repainting" wording (M001) | [NR-E13] | not stated until the Phase 6 audit passes |
+| Every Pine mechanic carried from v2 (requests, alerts, drawings) | E14 VC in PineTS (R10 2026-12-04); TradingView compile, Bar Replay NOT RUN | fixed after the user's compile and Bar Replay |
+| Any "non-repainting" wording (M001) | VALIDATION_PLAN AC-4 and AC-7 on APEX (E13 is VC on DOL v2 only) | not stated until the Phase 6 audit passes |
 
 *End of DOL_V2_MIGRATION.md. Line numbers were read from the 2,682-line file with the SHA-256 above. The roll-step ratios in AI-10 are a descriptive computation on the data lab files done for this document; no experiment was re-run.*
