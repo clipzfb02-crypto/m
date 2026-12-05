@@ -27,3 +27,5 @@
 {"type":"started","key":"v2:aec10d9c663a11052d4c3eb247d0a009de7361ecb744cd177e27cc78cfeda4bb","agentId":"ad9b9b9d7eebb3efd","label":"verify:S3","phase":"Verify"}
 {"type":"started","key":"v2:c4bf97023e5fef941529ce8db540b7d87a1913c975fb63056a4556cc47ab363a","agentId":"a0611fe7b3d767cca","label":"verify:S4","phase":"Verify"}
 {"type":"started","key":"v2:a1efc5e4f937b3c59a083a767f77b9ee8b163c6d1a2c0cf142056e8957362ead","agentId":"a3dd52466aec82540","label":"index:refs","phase":"Index"}
+{"type":"started","key":"v2:aec7f6aa562f5c211da88aa6dd0316f0eebd4e58f822e95386d28dfd91fdaf3d","agentId":"a61013306481e22e5","label":"write:S5","phase":"Write"}
+{"type":"started","key":"v2:7edb1296a36575c236901898d8bad7494602c72c6adf35ea9c6afcea70cfb373","agentId":"a92c13b54212a80c8","label":"write:S6","phase":"Write"}

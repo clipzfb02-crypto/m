@@ -7,3 +7,5 @@
 {"type":"started","key":"v2:c1443c170fd94366a173b568d5e0553b30aa741d5dea041d103b7e2a32fbef2b","agentId":"a90c9dd120e14d746","label":"integrate:lead-architect","phase":"Integrate"}
 {"type":"started","key":"v2:4e8fcbc4b2c3689981445b92f2d2c778e96aaa375ca7659d07cb536a23b9d8ae","agentId":"ae242c3b88bd645d9","label":"check:consistency","phase":"Check"}
 {"type":"started","key":"v2:5e74a6748eff6953ba0344ce0aa4269834d5392a02e8cb91b69b4b572d37cf0a","agentId":"ad360d79215e3181e","label":"audit:harness-stress","phase":"Check"}
+{"type":"started","key":"v2:6facdcb0ee3fa6713b7b045edc50ed155d8a0401dfbc15e8decc7ed54d79f957","agentId":"a0c9a6f7b45efaa35","label":"extract:E6-E7-E8","phase":"Extract"}
+{"type":"started","key":"v2:0c80c8e361fd570854d06357f689a5720e0b2a309874081a8449eff8bc862506","agentId":"ac150a4a533579f09","label":"extract:E9-E10-E11","phase":"Extract"}
