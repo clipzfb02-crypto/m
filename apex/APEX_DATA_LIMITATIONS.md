@@ -220,7 +220,7 @@ Reading: on a Basic-plan 1m chart the volatility state never leaves WARMUP under
 | ENERGY (CL; MCL) | as EQIDX | CL preset; MCL Manual | CME | 1.0 | CL 5m one crisis quarter; CL 1h LOW QUALITY | available on CL |
 | METALS (GC, MGC, SI) | p₀ + OE50 | GC preset; others Manual | CME | 1.0 | GC mostly excluded (contract interleaving) | GC only, unvalidated |
 | CRYPTO (`type == "crypto"`) | p₀ + OE50 (1h-like curve not used) | 12.5 bp preset | 24/7 UTC | single venue (0.6) | BTC 1h 2016-25, one venue | available; BTC 1h evidence includes nearest-pool geometry worse than random (E16 R10 X3) |
-| OTHER: other futures roots, spot FX, stocks, ETFs, indices, unknown types | p₀ + OE50, "unvalidated market" | INCOMPLETE until Manual | template by type and prefix (FX / equity; CME only for futures on CME, CBOT, COMEX or NYMEX prefixes); other futures: no template, gap risk INCOMPLETE and m = 1.0 (E12 C4 rule 7, R10 pass 2), else user choice | 0.4 (tick/FX), 0.6 (stock, fund), 0 (index) | none pre-registered (KB only) | only after Manual costs; untested |
+| OTHER: other futures roots, spot FX, stocks, ETFs, indices, unknown types | p₀ + OE50, "unvalidated market" | INCOMPLETE until Manual | template by type and prefix (FX / equity; CME only for futures on CME, CBOT, COMEX or NYMEX prefixes); other futures: no template, gap risk INCOMPLETE and m = 1.0 (E12 C4 rule 7, R10 pass 2), else user choice | 1.0 (other futures), 0.4 (tick volume or FX), 0.6 (stock, fund, unknown and other types), 0 (index, economic, fundamental) (MATH F-22) | none pre-registered (KB only) | only after Manual costs; untested |
 
 ---
 
