@@ -39,6 +39,8 @@ These are 4 plot counts. Use constant colours, list them in `STEP_LOG.md`, and S
 | `lvr [L2]` | `lvr` | dimensionless · L2 | na on bars 0-98, and wherever A ≤ 0 or Ā ≤ 0 | tol, warm-up 100 |
 | `GAP flag [L3]` (plot `gapBar ? 1 : 0`) | `gapBar` | 0/1 · L3 | 0 on bar 0 and while `atr14[1]` is na (bars 0-13) | exact, every bar |
 
+**As built (verification note, 2026-12-06).** The S3 step (`cad4db8`, `ae3649f`) followed the project's transient-plot convention from S2 and put the prefix `PARITY S3 ` in front of each title: `PARITY S3 ATR14 [L2]`, `PARITY S3 ATR100 [L2]`, `PARITY S3 lvr [L2]` and `PARITY S3 GAP flag [L3]`, plus `PARITY S3 dataOK [L2]`, `PARITY S3 tau [L2]`, `PARITY S3 HOLE flag [L3]` and `PARITY S3 integInH [L3]`. The formulas and columns are the ones in these tables. Only the titles differ, so the commands in section 3 take the prefix as a variable. `behavioural/S3.sh` uses the prefixed titles. The probe `tests/fixtures/s3_probe.pine` keeps the bare titles.
+
 ### Optional plots
 
 These are the same formulas as `tests/fixtures/s3_probe.pine`. Add only the ones you want to check. Each costs one plot count.
@@ -85,23 +87,27 @@ node apex/validation/pine/run_pinets.mjs --script apex/APEX_ULTIMATE.pine --data
 
 # 3. parity (the card's rule). Without --warmup, compare_pinets reads the sidecar's per-column map:
 #    100 for atr14/atr100/lvr and 0 for gapBar. Exit 0 = MATCH, 1 = mismatch, 2 = cannot compare.
-MAP=(--map "ATR14 [L2]=atr14" --map "ATR100 [L2]=atr100" --map "lvr [L2]=lvr" --map "GAP flag [L3]=gapBar" --exact gapBar)
+#    T is the title prefix: "PARITY S3 " for apex/APEX_ULTIMATE.pine as built (section 2 note), "" for s3_probe.pine.
+T="PARITY S3 "
+MAP=(--map "${T}ATR14 [L2]=atr14" --map "${T}ATR100 [L2]=atr100" --map "${T}lvr [L2]=lvr" --map "${T}GAP flag [L3]=gapBar" --exact gapBar)
 $PY $R/compare_pinets.py --pinets $P5/out/S3_NQ60.json          --ref $R/out/ref_s3_atr_NQ_1h.csv.gz          "${MAP[@]}" --report $P5/out/S3_parity_NQ60.md
 $PY $R/compare_pinets.py --pinets $P5/out/S3_ES5.json           --ref $R/out/ref_s3_atr_ES_5m_b8000.csv.gz    "${MAP[@]}" --report $P5/out/S3_parity_ES5.md
 $PY $R/compare_pinets.py --pinets $P5/out/S3_ES5_last8000.json  --ref $R/out/ref_s3_atr_ES_5m_s8786.csv.gz    "${MAP[@]}" --report $P5/out/S3_parity_ES5_last8000.md
 $PY $R/compare_pinets.py --pinets $P5/out/S3_BTC60_last8000.json --ref $R/out/ref_s3_atr_BTC_1h_s122206.csv.gz "${MAP[@]}" --report $P5/out/S3_parity_BTC60_last8000.md
 # BTC 2012 (the G4 run): atr14/atr100/gapBar as above; lvr against the PineTS-rounding emulation (section 5)
 $PY $R/compare_pinets.py --pinets $P5/out/S3_BTC60.json --ref $R/out/ref_s3_atr_BTC_1h_b8000.csv.gz \
-     --map "ATR14 [L2]=atr14" --map "ATR100 [L2]=atr100" --map "lvr [L2]=lvr_p10" --map "GAP flag [L3]=gapBar" --exact gapBar \
+     --map "${T}ATR14 [L2]=atr14" --map "${T}ATR100 [L2]=atr100" --map "${T}lvr [L2]=lvr_p10" --map "${T}GAP flag [L3]=gapBar" --exact gapBar \
      --report $P5/out/S3_parity_BTC60.md
 
-# 4. the GAP report on the E5 R10.2 roll bars (exit 0 = every listed bar agrees)
-$PY $R/ref_s3_atr.py rolls --pinets $P5/out/S3_NQ60.json         --ref $R/out/ref_s3_atr_NQ_1h.csv.gz       --report $P5/out/S3_gap_rolls_NQ60.md
-$PY $R/ref_s3_atr.py rolls --pinets $P5/out/S3_ES5_last8000.json --ref $R/out/ref_s3_atr_ES_5m_s8786.csv.gz --report $P5/out/S3_gap_rolls_ES5.md
+# 4. the GAP report on the E5 R10.2 roll bars (exit 0 = every listed bar agrees). The --gap-title/--atr-title defaults
+#    are the bare titles, so pass the prefixed ones for the APEX file.
+RT=(--gap-title "${T}GAP flag [L3]" --atr-title "${T}ATR14 [L2]")
+$PY $R/ref_s3_atr.py rolls --pinets $P5/out/S3_NQ60.json         --ref $R/out/ref_s3_atr_NQ_1h.csv.gz       "${RT[@]}" --report $P5/out/S3_gap_rolls_NQ60.md
+$PY $R/ref_s3_atr.py rolls --pinets $P5/out/S3_ES5_last8000.json --ref $R/out/ref_s3_atr_ES_5m_s8786.csv.gz "${RT[@]}" --report $P5/out/S3_gap_rolls_ES5.md
 
 # 5. optional: the na pattern from bar 0 (atr14 na on 0-12, atr100/lvr on 0-98), expected MATCH
 $PY $R/compare_pinets.py --pinets $P5/out/S3_NQ60.json --ref $R/out/ref_s3_atr_NQ_1h.csv.gz \
-     --map "ATR14 [L2]=atr14" --map "ATR100 [L2]=atr100" --map "lvr [L2]=lvr" --warmup 0
+     --map "${T}ATR14 [L2]=atr14" --map "${T}ATR100 [L2]=atr100" --map "${T}lvr [L2]=lvr" --warmup 0
 ```
 
 - **`--bars` vs `--skip`.**
@@ -143,7 +149,7 @@ $PY $R/compare_pinets.py --pinets $P5/out/S3_NQ60.json --ref $R/out/ref_s3_atr_N
 | ARCH reading | `dataOK` "A computable" is read as A not na **and** A > 0 (MATH §0.3 INVALID → ARCH §6.3 BLOCKED). | It differs from "A not na" only where A == 0: BTC 2012 bars 13-14 (`bars_where_alternative_reading_differs`). | `--params '{"dataok_require_positive": false}'`. |
 | ARCH reading | `atrE` = strict `math.max(atr14, atr200)`, which is na until bar 199. | A writer who uses `nz(atr200, atr14)` gets values on bars 13-198. | Those bars are na mismatches caused by that choice, not ATR errors. |
 | Experiment code (ARCH wins) | E3 `e3lib.true_range` uses close[0] as bar 0's previous close (it equals high − low on every data-lab bar). `e3lib.rma` seeds with `nanmean` and updates s + (x − s)/n. E4 `e4lib.rma` holds the value on an na bar (chart TR has none). E14 `e14ref.atr` uses (prev·(n−1) + tr)/n, PineTS's form. E3 also cuts its windows at segments; Pine never resets. | None numerically: all three agree with this reference within 1e-12 relative from bar 100, with the same first-valid bars (`TestDataLab.test_research_code_agreement`). | — |
-| Out of scope at S3 | HOLE / `integInH` need the scheduled-break calendar (F-24, S6). | — | This reference exports `dtMin` and the window rule `integ_in_h()`. Any S3 HOLE flag must be a subset of the bars with dtMin − tf > 240 min (counts in section 6). |
+| Out of scope at S3 | HOLE / `integInH` need the scheduled-break calendar (F-24, S6). | — | This reference exports `dtMin` and the window rule `integ_in_h()`. Any S3 HOLE flag must be a subset of the bars with dtMin − tf > 240 min (counts in section 6). Until S6 adds the template, the FEATURE_REGISTRY DQ-02 fallback applies: with an unknown template, every gap > 4 h is a HOLE. The S3 build implements that fallback as dtMin − tf > 240 min. `behavioural/S3.sh` B4 checks it with this module's `dt_min` and `integ_in_h(GAP or HOLE, 30)`. This reference has no HOLE or `integInH` column. |
 
 ## 6. Recorded runs (2026-12-04)
 
@@ -261,3 +267,28 @@ All functions are pure, take numpy float64 arrays and use NaN for na. See the mo
 | `compute(df, tf_ms, params)` | the per-bar table |
 | `roll_report`, `roll_table` | the GAP report rows and table |
 | `summarize(...)` | the run summary |
+
+## 9. Independent verification (2026-12-06)
+
+The verifier did not write this module. It did not open `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`. The script and `refcommon.py` were not changed (SHA-256 still `e726e343…` and `6ffb6412…`). Only this card was edited.
+
+- **Second implementation.** A literal bar-by-bar transcription of the docs' `pine_atr` / `pine_rma` (REF `ta.atr()`, `ta.rma()`, `ta.tr()`), loaded through `apexdata.load` rather than `refcommon.load`. It was compared on every bar of three runs: NQ 1h (all), BTC 1h `--bars 8000` and ES 5m `--skip 8786`.
+  - `tr`, `atr14`, `atr100`, `atr200` and `atrE` are bit-identical.
+  - `lvr` agrees within 1.1e-16.
+  - `gapBar`, `warm`, `dataOK` and `tau` have 0 mismatches.
+  - The first valid bars are 13, 99, 199, 99 and 199. `dataOK` is first true on bar 13, or bar 15 on BTC 2012.
+- **Exact rationals.** `atr14` was checked on bars 13, 14, 98, 99, 100, 512 and 513, and `atr100` on bars 99 and 100, on NQ, BTC 2012 and ES. The relative error is ≤ 5.4e-16. On BTC 2012 bars 13-14, A = 0 exactly.
+- **Edge cases, hand-computed.**
+  - GAP: a tie |O − C[1]| = 4·A[1] gives false. A gap 2e-9 above the threshold gives true. A gap 4e-10 above it gives false under `tv9` and true under `raw`. A[1] na gives false. A[1] = 0 gives true for a non-zero gap and false for a zero gap. A negative gap counts by its absolute value.
+  - lvr: na for A = 0, for A = 3e-10 (it rounds to 0 in the operator), for Ā na and for Ā < 0. EX-05 gives lvr 0.1924 and u 24.221.
+  - Window and flag edges: the RMA seed and the updates, `warm` on bars 512/513, `dataOK` for na/0/tiny A, `tau` across the 2026-03-08 DST weekend, the `integInH` window (t − H, t], and `atrE` na until bar 199.
+- **Data checks.** The E5 R10.2 roll and control gaps match the ES and NQ 1h data exactly, all 11 listed bars. The GAP bar times equal section 6. The outputs reproduce the SHA-256 values in section 6 for NQ, BTC `--bars 8000` and ES `--skip 8786`.
+- **Pine semantics, checked in the docs mirror.**
+  - The RMA seed and alpha are from REF `ta.rma()`. TR's `handle_na` is from REF `ta.tr()`.
+  - Comparisons round to nine digits (TYPE line 414).
+  - A comparison with an na operand is false (TYPE line 907). A bool is never na (TYPE line 431).
+  - `math.max` propagates na.
+  - `ta.percentrank` gives na if its window holds an na (REF `ta.percentrank()`), so `warm` = `bar_index >= 513`.
+- **PineTS.** `s3_probe.pine` on the full NQ 1h run gives MATCH. The S3 build outputs (`out/S3_*.json`, prefixed titles) give MATCH on all five runs for atr14, atr100, lvr (`lvr_p10` on BTC 2012), GAP, dataOK and tau. The `rolls` report agrees on every listed bar.
+- **Self-tests:** 21/21 OK.
+- **Defect found and fixed:** the card's commands used bare plot titles, so they returned "CANNOT COMPARE" against the S3 file as built. Section 3 now takes the title prefix `T`.
