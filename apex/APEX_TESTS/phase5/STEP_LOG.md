@@ -7135,3 +7135,6 @@ an exact per-plot comparison of the dry-run outputs against the recorded runs.
   snapshot.
 
 `indicators/dol_engine.pine` was not edited. NOT RUN: TradingView compile, Bar Replay, realtime alerts, Profiler.
+
+### NOTE (orchestrator, 2026-12-06 15:49 UTC)
+The S6 writer STARTED at about 15:45 UTC (S5 reviewed, commit 101a81c). Any design ruling that touches S6 must go to the S6 REVIEWER as a FOLLOW-UP note here, not into the S6 card.
