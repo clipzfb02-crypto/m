@@ -40,9 +40,10 @@
 //  range fixed to the protected and weak levels. M08 classifies the trend from
 //  the percentile of the 20-bar efficiency ratio, with hysteresis and dwell. M18
 //  averages the valid row states into A_c and computes n_eff from correlation
-//  priors (Scalping on the 1H / 15m / 5m rung, Day otherwise). Nothing reads sStr, trState or A_c yet except the PARITY
-//  plots. S5 removed v2's "Swing Pivot Length" input and ta.pivothigh /
-//  ta.pivotlow: chart swings are the p = 5 pivots.
+//  priors (Scalping on the 1H / 15m / 5m rung, Day otherwise). Nothing reads
+//  sStr, trState or A_c yet except the PARITY plots. S5 removed v2's "Swing
+//  Pivot Length" input and ta.pivothigh / ta.pivotlow: chart swings are the
+//  p = 5 pivots.
 //  The "// §NN" markers follow the ARCH §5 layout; §09 does not exist yet (S6
 //  moves the session trackers out of §10).
 //

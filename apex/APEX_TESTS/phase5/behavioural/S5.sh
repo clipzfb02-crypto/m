@@ -19,7 +19,9 @@
 #      NQ 1h, ES 5m (first 8,000) and BTC 1h (first 8,000).
 #   B5 (card M18) A_c and n_eff against the S4 row plots: on every engine bar (the reference's dataOK) A_c = the mean
 #      of the valid rows, n_eff = (Σq)² / Σ q_j q_k ρ_jk with the rung's priors, both na when no row is valid; held on
-#      the other bars. Runs: the three G4 runs (Day Trading), Scalping and Custom on ES 5m (first 4,000 bars).
+#      the other bars, to 1e-9 · max(1, |x|) (ref/README.md: PineTS 0.13.1 rounds stored values and function returns to
+#      10 decimals, so f_Ac(1) = 2/3 reads 0.6666666667). Runs: the three G4 runs (Day Trading), Scalping and Custom on
+#      ES 5m (first 4,000 bars).
 #   B6 regression: "PARITY S2 DOL Price" equals "DOL Price" on every bar (gated); DOL Price against S4 (reported).
 #   B7 provider bookkeeping: 0 missing timeframes and 0 unknown tickers on every run.
 #   B8 (reported) PineTS ms/bar of S5 against S4's G4 runs.
@@ -130,7 +132,7 @@ if (!fsb) fail("f_structure missing"); else {
 // engine wiring
 const ln = (re) => s5s.findIndex((l) => re.test(l));
 const e0 = ln(/^    s01\.stepE0\(H\)$/), c4 = ln(/^    s03\.stepE4\(s03i, s03s, pvH3, pvL3, pvH5, pvL5, tPv3, tPv5, lo6, hi6, atr14, nr7, onNR, hh10, ll10\)$/),
-  st1 = ln(/── 1 · break-of-structure bars/), c8 = ln(/^    s08\.stepE8\(erPct\)$/), c11 = ln(/^    s18\.stepE11\(qH, sH, qS, sS, qE, sE, /);
+  st1 = raw.findIndex((l) => /^    \/\/ ── 1 · break-of-structure bars/.test(l)), c8 = ln(/^    s08\.stepE8\(erPct\)$/), c11 = ln(/^    s18\.stepE11\(qH, sH, qS, sS, qE, sE, /);
 if ([e0, c4, st1, c8, c11].some((x) => x < 0)) fail(`engine calls missing (E0 ${e0}, E4 ${c4}, step 1 ${st1}, E8 ${c8}, E11 ${c11})`);
 else { if (!(e0 < c4 && c4 < st1)) fail("E4 must run after E0 and before step 1");
   for (const [nm, x] of [["E4", c4], ["E8", c8], ["E11", c11]]) if (secOf[x] !== 13) fail(`${nm} call outside §13`); }
@@ -279,7 +281,7 @@ for t in "NQ60:NQ_1h_sw3all:NQ_1h:" "ES5:ES_5m_b8000_sw3all:ES_5m:--bars 8000" "
 done
 [ $b4 -eq 0 ] && echo "B4: PASS" || { echo "B4: FAIL"; rc=1; }
 
-echo "B5 · M18 A_c and n_eff against the S4 row plots (engine bars = the reference dataOK; held otherwise)"
+echo "B5 · M18 A_c and n_eff against the S4 row plots (engine bars = the reference dataOK; held otherwise; 1e-9 · max(1, |x|))"
 node -e '
 const [dir, rdir] = process.argv.slice(1); const zlib = require("zlib"), fs = require("fs");
 const csv = (f) => { const t = zlib.gunzipSync(fs.readFileSync(f)).toString().trim().split("\n"); const h = t[0].split(",");
@@ -298,7 +300,7 @@ for (const [run, ref, pri, wantN] of [["S5_NQ60", "NQ_1h", "day", 2], ["S5_ES5",
       eN = sq > 0 ? (1.0 * sq * sq) / (sq + 2.0 * (q[0] * q[1] * rHS + q[1] * q[2] * rSE + q[0] * q[2] * rHE)) : null; }
     const dA = eA === null || ac[i] === null ? (eA === ac[i] ? 0 : Infinity) : Math.abs(eA - ac[i]);
     const dN = eN === null || ne[i] === null ? (eN === ne[i] ? 0 : Infinity) : Math.abs(eN - ne[i]);
-    if (dA > 1e-12) { mA++; if (fA < 0) fA = i; } if (dN > 1e-12) { mN++; if (fN < 0) fN = i; }
+    if (dA > 1e-9 * Math.max(1, Math.abs(eA))) { mA++; if (fA < 0) fA = i; } if (dN > 1e-9 * Math.max(1, Math.abs(eN))) { mN++; if (fN < 0) fN = i; }
     if (isFinite(dA)) maxd = Math.max(maxd, dA); if (isFinite(dN)) maxd = Math.max(maxd, dN);
     if (ne[i] !== null) seen.set(ne[i].toFixed(4), (seen.get(ne[i].toFixed(4)) || 0) + 1); }
   const full = wantN === 3 ? 9 / (3 + 2 * (rHS + rSE + rHE)) : 4 / (2 + 2 * rHS);
