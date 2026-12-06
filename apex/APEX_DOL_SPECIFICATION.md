@@ -67,7 +67,7 @@ Kinds and sources are ARCH §6.1's enums. Kind mapping to v2: **KD_FVG_UP = v2 k
 | T6 | Range edge · `KD_RNG_H/L`, `SRC_RANGE` | ∞7.1 range boundaries | E7 S15 box: starts on an NR7 bar, box = [min L, max H] of the last 10 bars, extends while within 7 bars of the latest NR7, then freezes | the freeze bar, if the box has not broken | pool | ON | E7 S15 (box edges are DOL levels, weight 0) |
 | T7 | Equal highs/lows | ∞7.1; U4.1 | **not a kind:** a point pool whose merge count `eqCount` ≥ 1 (tolerance 0.10·A, = E7 S4's EQH/EQL tolerance) | at the merge | — | ON | row 44; C-19 (weight 0 pending LIQ-E3) |
 | T8 | Clustered liquidity | ∞7.1; U4.4 | **not a kind:** an M05 region (§4) | rebuilt each bar | — | — | rows 57-59 |
-| T9 | Chart FVG · `KD_FVG_UP/DN`, `SRC_IMB` | ∞6.1, ∞7.1 imbalance | bullish: `low_t > high_{t−2}`, gap ≥ 0.15·A_t (v2 `fvgMin`), v2 quality ≥ 0.45 as a **clutter filter** (row 78); zone [high_{t−2}, low_t]; void merge of same-direction runs (M07, row 79) | t (third candle's close) | pool | ON | rows 45, 77-80; E3 H4a (= a random level at the same distance) |
+| T9 | Chart FVG · `KD_FVG_UP/DN`, `SRC_IMB` | ∞6.1, ∞7.1 imbalance | bullish: `low_t > high_{t−2}`, gap ≥ 0.15·A_t (v2 `fvgMin`), v2 quality ≥ 0.45 as a **clutter filter** (row 78; formula MATH F-11b, kept by ARCH §20.2 R-10; HTF FVGs ungated); zone [high_{t−2}, low_t]; void merge of same-direction runs (M07, row 79) | t (third candle's close) | pool | ON | rows 45, 77-80; E3 H4a (= a random level at the same distance) |
 | T10 | HTF FVG · `KD_FVG_*`, `SRC_HTF` | ∞6.1 | from the R1 tuple (5 FVG elements, v2 `f_htfFvg`) | first chart bar after the HTF FVG's third candle closes, if price is outside the gap | pool if `atrE` distance ≤ 15, else `imPark` | ON | row 46 |
 | T11 | Order block / breaker · `KD_OB_*`, `SRC_IMB` (+ `RC_BREAKER`) | ∞6.2, ∞7.1 selected OB | v2 step 8 (OB) and step 7 (breaker; definition RESEARCH: the v2 rule reproduces 11-24% of template breakers) | as v2 | pool | OFF | rows 47, 82-83 |
 | T12 | Opening gap NDOG/NWOG · `KD_GAP`, `SRC_IMB` | ∞6 | gap across the CME daily halt (NDOG) or the weekend (NWOG), size ≥ 0.10·PDR; candidate price = the pre-gap close (full fill); futures and equities only | first bar after the break | pool | OFF | row 50 (study +7.4 pp, z 2.2, n 188: not a weight) |
@@ -115,14 +115,16 @@ Removed from v2 `Level` (ARCH §6.1): `prox`, `fresh`, `conf`, `dens`, `draw`, `
   2. If none: create a new `Liq` (state 3).
   3. If found, merge into j and create nothing:
      - **Same print:** abs(x − P_j) ≤ 0.5 tick **and** the print's chart bar is j's own candle (or lies inside j's STF/HTF candle) → no EQ count (v2 L1202-1204).
-     - **Equal print:** otherwise, for chart prints only (`countEq`), `eqCount += 1`. Registry re-entries never count (v2 passes `countEq = false`).
+     - **Equal print:** otherwise, for chart prints only (`countEq`: chart swings and range edges), `eqCount += 1`. Registry re-entries never count (v2 passes `countEq = false`; ARCH §20.2 R-11).
      - **Outer print:** if x is beyond P_j by more than 0.5 tick (above for BSL), shift `price`, `top`, `bottom`, `oTop`, `oBot` and `anchorBar` outward to the new print. The key does not change.
      - Set x's source bit in `rc`. The v2 tier upgrade becomes this attribute only (ARCH §6.1).
+     - Ties: the earliest-created member wins; a re-merge that changes no field is not counted as a merge (ARCH §20.2 R-4).
      - Observed: 40.2 / 39.0 / 22.9% of candidates merge here (1h / 15m / 5m, E6 D.1). The 0.10 tolerance itself is not calibrated (row 53).
 - **Validity at insertion** (a candidate must be untraded when it enters):
   - pivots and window levels: untraded by construction on their own window (ARCH edge E-5), checked by `high_t ≤ P` (BSL) on the insertion bar;
-  - registry and HTF objects anchored in the past: v2 `f_anchorScan` must return `valid` (no chart bar since the anchor traded through, ≤ 300 bars) and `high_t ≤ P`;
-  - the key must not be in the dead-keys ring (64 entries; keys enter it at the first trade-through, state 7b or 8, and at zone delivery, state 12).
+  - registry and HTF objects anchored in the past: v2 `f_anchorScan` must return `valid` (no chart bar since the end of the formation window, for HTF FVGs since `confT`, traded through; ≤ 300 bars, older bars are assumed untraded) and `high_t ≤ P` (ARCH §20.2 R-11);
+  - a level whose formation window contains a HOLE bar is not inserted and pushes no dead key (ARCH §20.2 R-3);
+  - the key must not be in the dead-keys ring (64 entries, FIFO, no duplicates; keys enter it at the first trade-through, state 7b or 8, at zone delivery, state 12, and on an arrival-guard rejection, never on 9, 10, 12 AH, 13, 14, a raid-drop or an eviction; one write path `f_pushDead`, ARCH §20.2 R-2).
 - **Zone de-duplication:** consecutive same-direction chart FVGs from one impulse void-merge into one zone (`nMerged`; 15-22% of FVGs occur in runs, atlas 05 #6). A chart FVG and an HTF FVG remain two candidates (two candles, two events); M05 groups them and the display shows the region once.
 - **Display source** of a merged pool: a fixed naming order, PM > PW > PD > session > OR > HTF > STF > range > swing. It is a name, not a tier: no number reads it.
 
@@ -132,13 +134,13 @@ Removed from v2 `Level` (ARCH §6.1): `prox`, `fresh`, `conf`, `dens`, `draw`, `
 |---|---|---|---|
 | Pool cap | 40 live candidates (`lqPool`) | M04, E6 | v2 `poolMax`; ARCH §6.4 |
 | Registry | `lqReg` ≤ 60 `Ext` (+ `formT`): STF/HTF pivots, PD/PW/PM, sessions, OR. Pushed when untraded; each entry dropped on its own trade-through (checked every bar at E3, v2 step 4) | M04 push (E6), M06 raid-drop (E3) | v2 `f_pushExt` L1304-1336; row 43 |
-| Registry eviction | over 60: evict the **farthest** in `atrE` | M04 | ARCH §6.1 (replaces v2's tier-decay key, L1975-1984; row 128) |
-| Re-entry | when τ mod 5 = 0 (τ = floor(`time`/tf_ms)) or a registry entry was pushed this bar: each entry with abs(px − C_t)/`atrE` ≤ 10 is inserted through the merge path (`countEq = false`), keeping its key. If the pool is full, it enters only if it is nearer than the farthest pool member (which is then trimmed), so trim and re-entry cannot churn | M04, E6 | ARCH §4.2 E6; principle 6 (v2 used `bar_index % 5`); §16 AI-10 |
+| Registry eviction | over 60: evict the **farthest** in `atrE`; no lifecycle event, no dead key (ARCH §20.2 R-6) | M04 | ARCH §6.1 (replaces v2's tier-decay key, L1975-1984; row 128) |
+| Re-entry | when τ mod 5 = 0 (τ = floor(`time`/tf_ms)) or a registry entry was pushed this bar: each entry with abs(px − C_t)/`atrE` ≤ 10 is inserted through the merge path (`countEq = false`), keeping its key, in registry order (oldest first), with `RC_REENTRY`. Registry sources reach `lqPool` **only** this way. If the pool is full, it enters only if it is **strictly** nearer than the farthest pool member other than T₊/T₋ (which is then trimmed, state 14), so trim and re-entry cannot churn (ARCH §20.2 R-4) | M04, E6 | ARCH §4.2 E6; principle 6 (v2 used `bar_index % 5`); §16 AI-10 |
 | Ejection | a live candidate with abs(P − C_t)/`atrE` > 15 → state 13. HTF zones → `imPark`; registry-backed pools → removed (the registry entry survives and can re-enter); everything else → terminal | M04, E6 | v2 `ejectD` = 10 × 1.5; E6 D.2 state 13 (ejected 0.2-0.5% on 1h, 1.8-3.0% on 15m, 6.8-7.8% on 5m) |
-| Parking | `imPark` ≤ 30 HTF zones; price events continue (crop or delivery, §5.3); re-enter at `atrE` distance ≤ 10; over 30: evict the farthest | M06 (events, E3), M04 (re-entry, E6) | v2 step 12 L2016-2060; §16 AI-16 |
-| Budget trim | while `lqPool` > 40: remove the live candidate with the largest d, never the incumbents T₊/T₋ → state 14 Expired | M04, E6 | ARCH §6.2; E6 D.2 state 14 ("resource rule, not evidence") |
+| Parking | `imPark` ≤ 30 HTF zones (`st` 3, keeping `maxAway`, `fill` and key); price events continue (Z2-Z4 only: crop or delivery, §5.3); re-entry at `atrE` distance ≤ 10 is tested on every engine bar, with `RC_REENTRY`; over 30: evict the farthest, event 14 (ARCH §20.2 R-4, R-6) | M06 (events, E3), M04 (re-entry, E6) | v2 step 12 L2016-2060; §16 AI-16 |
+| Budget trim | while `lqPool` > 40: remove the live candidate with the largest d, never the incumbents T₊/T₋ → state 14 Expired; ties: the larger key goes (ARCH §20.2 R-4) | M04, E6 | ARCH §6.2; E6 D.2 state 14 ("resource rule, not evidence") |
 | Age cap | none by default (optional input in Advanced, off) | M04 | E6 B.6: no age 0-2,000 bars is reached differently from a random level at the same distance and hour |
-| Segment break | on a bar flagged HOLE by M01 (> 4 h break inside a session): every pool, park, registry and watch object confirmed before the hole → state 13. Missing bars may hold a trade-through, so the level's status is unknown | **M06, at the start of E3**, before any price event (§16 AI-19) | E6 D.2 state 13; E3 A.0 (no window may cross a segment) |
+| Segment break | on a bar flagged HOLE by M01 (> 4 h gap net of the template's scheduled breaks, MATH F-06; ARCH §20.2 R-25): every pool, park and watch object confirmed before the hole → state 13, with an event and **no dead key**; every registry entry is dropped silently. Missing bars may hold a trade-through, so the level's status is unknown. An arriving level whose formation window contains the HOLE is not inserted (ARCH §20.2 R-3) | **M06, at the start of E3**, before any price event (§16 AI-19) | E6 D.2 state 13; E3 A.0 (no window may cross a segment) |
 
 ### 3.5 Per-bar order (inside `if barstate.isconfirmed and dataOK`; ARCH §4.2)
 
@@ -149,7 +151,7 @@ Removed from v2 `Level` (ARCH §6.1): `prox`, `fresh`, `conf`, `dens`, `draw`, `
 5. **E7 (M05):** regions.
 6. **E10 (M17):** distances, prior, ranks, best targets, leading destination, Approaching, Draw Score ring, path resistance, ETA50.
 
-Fixed insert order and descending removal loops make the pool's content deterministic for a given bar sequence.
+Fixed insert order and descending removal loops make the pool's content deterministic for a given bar sequence. This order governs ARCH §4.2 E6 (ARCH §20.2 R-4). Inside E3 the order is: segment break → `lqPool` → `imPark` → `lqWatch` as of t−1 → append this bar's new watches → `lqReg` raid-drop (ARCH §20.2 R-7).
 
 ---
 
@@ -174,7 +176,7 @@ Neither tolerance is calibrated (rows 53, 57). Both are bookkeeping: no number r
 1. Take the side's live candidates (states 3-6 and 11, pool only), sort by distance from C_t ascending.
 2. Open region r at the nearest candidate: lo = hi = its price.
 3. Walk outward. A candidate joins r while its price lies within 0.75·A_t of r's **first** member (bounded span, so no chaining); otherwise it opens a new region.
-4. Stop at 40 regions per side (cap; ARCH §6.4).
+4. At most 40 regions in total, which the 40-entry pool already implies (no separate cap logic; ARCH §20.2 R-13).
 
 ### 4.3 Region attributes (`Region`, ARCH §6.1) and their use
 
@@ -183,7 +185,7 @@ Neither tolerance is calibrated (rows 53, 57). Both are bookkeeping: no number r
 | Centre, width | (lo + hi)/2; hi − lo (≤ 0.75·A) | display |
 | Members | `nMembers`; primary member = the member with the highest `pPrior` (the nearest) | display de-duplication |
 | Independent formations | `nIndep` = distinct `formT` among members; EQ prints reported separately as Σ`eqCount` | reason code `RC_REGION_MULTI` when nIndep ≥ 2 |
-| Source diversity | `srcMask` = union of members' source bits; diversity = number of source families | reason code `RC_CONFLUENCE` when ≥ 2 families (a count, never a "strength") |
+| Source diversity | `srcMask` = union of members' source bits; diversity = number of source families: structure {SWING, STF, HTF}, calendar {PD, PW, PM}, session {sessions, OR}, range, imbalance (any zone member) (ARCH §20.2 R-13) | reason code `RC_CONFLUENCE` when ≥ 2 families (a count, never a "strength") |
 | Age distribution | min and max member age (bars) | tooltip |
 | Touch distribution | Σ touches, max touches | tooltip |
 | Distance to price | d of the primary member | display |
@@ -216,8 +218,8 @@ Neither tolerance is calibrated (rows 53, 57). Both are bookkeeping: no number r
 - **States 3-6 and 11** live in `lqPool` (or `imPark` for parked HTF zones). **Live-target states** (eligible for ranking when in band, §8.1): **4, 5, 6, 11**. State 3 is live but not yet eligible.
 - **States 7b and 10** live in `lqWatch` (`Watch`, ≤ 32 FIFO): the candidate has left the target set and only its post-sweep bookkeeping remains.
 - **State 7a** is a `…Live` display flag, never written to `st` (§6.4).
-- **Terminal states 8, 9, 12, 13, 14** remove the object. Each appends one lifecycle event; first trade-throughs (7b, 8) and zone delivery (12) push the key to the dead-keys ring.
-- **Touch episodes:** a touch increments `touches` only if `bar_index − lastTouch > 3` (E3 H5's episode separation); `lastTouch` is updated on every touch bar.
+- **Terminal states 8, 9, 12, 13, 14** remove the object. Each appends one lifecycle event; first trade-throughs (7b, 8) and zone delivery (12) push the key to the dead-keys ring; 9, 10, 12 AH, 13 and 14 never do (ARCH §20.2 R-2).
+- **Touch episodes:** a touch increments `touches` only if `bar_index − lastTouch > 3` (E3 H5's episode separation); `lastTouch` is updated on every touch bar. Touch attributes update in states 4, 5 and 6 only; a touch never moves state 3 or 11 (ARCH §20.2 R-6).
 
 ### 5.3 Transitions (evaluated at a confirmed close; side +1 shown, side −1 mirrored with `low`/`<`)
 
@@ -236,33 +238,46 @@ Neither tolerance is calibrated (rows 53, 57). Both are bookkeeping: no number r
 | L9 | 7b → **10 Accepted beyond** | M06, E3 | k = 2 and `close > P` at k = 0, 1, 2 (K = 3) | `accBar = t` |
 | L10 | 10 → **9 Reclaimed, label FB** | M06, E3 | j = t − accBar ∈ {1…11} and `close_t ≤ P` | terminal; event (failed breakout) |
 | L11 | 10 → **12 Consumed, label AH** | M06, E3 | j = 11 and no close ≤ P for j = 1…11 | terminal; event (accepted and held) |
-| L12 | any live → **13 Invalidated** | M04 E6 (ejection); M06 E3 (segment break) | `atrE` distance > 15; or a HOLE after `confT` (§3.4) | terminal for the object; registry/park entries as in §3.4 |
+| L12 | any live → **13 Invalidated** | M04 E6 (ejection); M06 E3 (segment break) | `atrE` distance > 15; or a HOLE after `confT` (§3.4) | terminal for the object, no dead key; registry/park entries as in §3.4 |
 | L13 | 3-6 → **14 Expired** | M04, E6 | budget trim (farthest first), or the optional age cap | terminal; registry-backed levels can re-enter |
+
+**Counting and bookkeeping** (ARCH §20.2 R-7):
+- k and j count **engine closes** after ts and accBar (k = 0 at ts). A bar on which the engine did not run does not advance them.
+- A trade-through on a non-engine bar is tested on the next engine bar against the max high / min low over the bars since the last engine bar (history reads ≤ 500). The event is stamped on that engine bar, with its own close.
+- The GAP flag on L6/L7 is `open_t` beyond P. M01's 4·A `gapBar` is a separate integrity flag.
+- While A′ is na or ≤ 0: pen is na, the label is NONE and `maxAway` is unchanged; transitions are unaffected.
+- Shock = TR ≥ 3·A′, and displacement uses A′. MSS is M03's post-hoc label.
+- A `Watch` evicted by the 32 FIFO has no event; it is counted, and its episode is "unresolved".
+- `KD_GAP` (opening gap, OFF) follows the point rules L1-L13 and merges as a zone.
 
 **Zones** (FVG, OB; original range [oBot, oTop]; near edge P = `bottom` for side +1). The delivery setting is fixed at **CE**, δ = 0.5 (v2 default `delivIn` "CE 50%"; no input in ARCH §17.5, §16 AI-16):
 
 | # | From → to | Exact condition at bar t | Side effects |
 |---|---|---|---|
-| Z1 | 3 → 4 Active (origin lockout) | survived E3, and **lockout clear**: (chart zone: `bar_index − confBar ≥ 3`) and `maxAway ≥ 1.0` (HTF zones: only the `maxAway` clause, which starts at the arrival gap/A) | v2 L726-730; row 55. Lockout applies to zones only (§16 AI-3) |
-| Z2 | each bar, any live zone | `maxAway = max(maxAway, (P − low_t)/A′)` | before the events below |
+| Z1 | 3 → 4 Active (origin lockout) | survived E3, and **lockout clear**: (chart zone: `bar_index − confBar ≥ 3`) and `maxAway ≥ 1.0` (HTF zones: only the `maxAway` clause; on its arrival bar Z2 runs once at E6 with A′, floored at 0, and gives 0 when A′ is na; ARCH §20.2 R-1) | v2 L726-730; row 55. Lockout applies to zones only (§16 AI-3) |
+| Z2 | each engine bar, any live zone (pool or park) | `maxAway = max(maxAway, (P − low_t)/A′)`; unchanged while A′ is na or ≤ 0 | before the events below |
 | Z3 | 3/4/5/6/11 → **12 Consumed (delivered)** | `high_t > P` and fill ≥ δ, with fill = max(fill, min(1, (high_t − oBot)/(oTop − oBot))) (fill = 1 if oTop ≤ oBot) | terminal; dead key; event |
-| Z4 | 3/4/5/6/11 → **11 Partially consumed** | `high_t > P` and fill < δ | crop: `bottom = max(bottom, high_t)`, `P = bottom`; if `top ≤ bottom` → 12. The zone stays live with a new near edge; its key is unchanged, so a marker can still be issued on it only once (ARCH §12.2) |
+| Z4 | 3/4/5/6/11 → **11 Partially consumed** (a repeated crop is an 11 → 11 event, ARCH §20.2 R-6) | `high_t > P` and fill < δ | crop: `bottom = max(bottom, high_t)`, `P = bottom`; if `top ≤ bottom` → 12. The zone stays live with a new near edge; its key is unchanged, so a marker can still be issued on it only once (ARCH §12.2) |
 | Z5 | 4/5 ↔ 6, 4 ↔ 5 | as L3-L5 | — |
-| Z6 | → 13 / 14 | as L12-L13; ejected HTF zones go to `imPark` and keep Z2-Z4 there | — |
+| Z6 | → 13 / 14 | as L12-L13; an ejected HTF zone records event 13, then enters `imPark` with `st` 3, keeping `maxAway`, `fill` and its key, and takes Z2-Z4 there; a park eviction is event 14 (ARCH §20.2 R-6) | — |
 
 A zone that **inverts** (a full close through its far edge) is consumed by Z3 on the way; the iFVG is an M07 display object for the Classic look, never a candidate (row 81: first retest holds 49.1-50.2%, n 25,244).
 
 ### 5.4 Events and aggregation
 
 - **Per object:** every transition above is recorded for that object (bookkeeping, ghosts, ledgers).
-- **Aggregates take one event per side per bar** (E6 D.3 (iii)): when several objects on one side change on a bar, the alert, status line and reason code use the object with the lowest `rank` at t−1 (ties: smaller key). On 23.9 / 19.5 / 16.6% of raid bars ≥ 2 pools are swept together (E6 B.7).
-- **Interfaces** (BUILD_PLAN S8): `evSweep` (L6 or L7, any first trade-through), `evReject` (L6), `evReclaim` (L8, L10), `evAccept` (L9), `evConsume` (L11, Z3), plus `evZonePartial` (Z4) and the flag `tradedBest[σ]` when the object was T_σ.
+- **Aggregates take one event per side per bar** (E6 D.3 (iii)): when several objects on one side change on a bar, the alert, status line and reason code use **one** event, chosen as follows (ARCH §20.2 R-5):
+  - The candidates are the events whose destination is 7b, 8, 9, 10, 11, 12 or 13. Touch (6) and revert (4) are per-object records only.
+  - The event of the object with the lowest `rank` at t−1 is taken. Unranked objects (state 3, out of band, watches, parked zones) come last.
+  - Ties go to the smaller key, compared as (kind, keyTk, formT).
+  - The code is 0 when there is no candidate. On 23.9 / 19.5 / 16.6% of raid bars ≥ 2 pools are swept together (E6 B.7).
+- **Interfaces** (BUILD_PLAN S8): `evSweep` (L6 or L7, any first trade-through), `evReject` (L6), `evReclaim` (L8, L10), `evAccept` (L9), `evConsume` (L11, Z3), plus `evZonePartial` (Z4); these flags are the **selected** event's, while `evAny[σ]` keeps the any-object view; `tradedBest[σ]` is set on L6, L7, Z3 or Z4 of T_σ(t−1) (ARCH §20.2 R-5, R-7).
 - **Alert classes** (ARCH §14): #9 leading target traded through (`tradedBest`), #10 confirmed sweep (L6 on a candidate that was ranked at t−1), #11 reclaim (L8, L10), #12 accepted (L9), #8 new leading target (§8.3). All OFF by default; all from confirmed flags.
 
 ### 5.5 Invariants (Debug asserts; E6 D.3; ARCH §6.2)
 
 1. A pool produces at most one sweep event: its first trade-through ends its life as a target (L6/L7). It is never re-counted.
-2. No two live point candidates of one merge class lie within 0.10·A_conf of each other at creation, and no two live candidates share a key.
+2. No two live point candidates of one merge class lie within 0.10·A_conf of each other at creation, and no two live candidates share a key. Checked on creation bars only; later pairs (A grew, an outward merge) are reported, not violations (ARCH §20.2 R-8).
 3. Aggregates take one event per side per bar.
 4. No transition writes a score, rank, direction or probability (`pPrior` and `rank` are written only by M17).
 5. A dead key never re-enters (registry, park or insert).
@@ -381,8 +396,8 @@ Candidate i is **eligible** at bar t when `st` ∈ {4, 5, 6, 11} (live target st
 
 Let c_σ be the side's rank-1 eligible candidate.
 1. **Incumbent death.** If the incumbent T_σ was removed this bar (trade-through, delivery, ejection, segment break, trim) or is no longer retained, then T_σ := c_σ (or none) at once; the challenger counter resets.
-2. **Retention band** (display stability, §16 AI-4): the incumbent stays T_σ while it is in a live state and 0 < d ≤ 6.6 (v2 L2149's 1.1× band above; and **below 0.25 ATR**, so the target never swaps just before it is hit, the overhaul P1 defect). For a retained incumbent outside the band `pPrior` uses d̃ (the clamp), so it ties or beats any in-band candidate.
-3. **Challenger.** If c_σ ≠ T_σ and `pPrior(c_σ) > pPrior(T_σ) + 1e-6`: if c_σ's key equals the stored challenger key, `ch_σ += 1`, else store the key and set `ch_σ = 1`. When `ch_σ ≥ n_ch` (BALANCED 2, FAST 1; ARCH §12.4), T_σ := c_σ. Otherwise `ch_σ = 0`.
+2. **Retention band** (display stability, §16 AI-4): the incumbent stays T_σ while `st` ∈ {4, 5, 6, 11} and 0 ≤ d ≤ 6.6, d = 0 included (a level at d = 0 is touched, not traded; d na is not retained; ARCH §20.2 R-16) (v2 L2149's 1.1× band above; and **below 0.25 ATR**, so the target never swaps just before it is hit, the overhaul P1 defect). For a retained incumbent outside the band `pPrior` uses d̃ (the clamp), so it ties or beats any in-band candidate.
+3. **Challenger** (the pure function MATH F-30b; ARCH §20.2 R-23). If c_σ ≠ T_σ and `pPrior(c_σ) > pPrior(T_σ) + 1e-6`: if c_σ's key equals the stored challenger key, `ch_σ += 1`, else store the key and set `ch_σ = 1`. When `ch_σ ≥ n_ch` (BALANCED 2, FAST 1; ARCH §12.4), T_σ := c_σ. Otherwise `ch_σ = 0`.
 4. Only eligible candidates can become a new T_σ.
 
 T_σ is the single "best target" every consumer reads: the leading destination, Approaching, the Draw Score, the role-1 probe (§10.3), M22's plan, M23's D check (which still requires 0.25 ≤ a ≤ 6), the Clean target lines and the Classic zone. Interfaces: `bestUp`, `bestDn` (BUILD_PLAN S10).
@@ -391,14 +406,14 @@ T_σ is the single "best target" every consumer reads: the leading destination, 
 
 `leadSide` = +1 if T₊ exists and (T₋ is none or `pPrior(T₊) > pPrior(T₋) + 1e-6`); −1 symmetrically; 0 otherwise ("no leading side", N10). With one curve for both sides (side term e = 0, row 149) this is the side whose best target is nearer in ATR.
 - Wording: "the nearer liquidity is above/below". Never "bullish", never a forecast: toward-nearest *travel* is 49.4-53.0% (E3 H1b), and the nearer level wins the first-touch race only as often as geometry says (66-70%, within 2 pp; E8 P1c, E3 H1a).
-- The Classic zone uses its own **2-bar side challenger** whatever the mode (ARCH §13.2); with no leading side it keeps the previous side while that target lives, else it is hidden.
+- The Classic zone uses its own **2-bar side challenger** whatever the mode (ARCH §13.2): another leading side takes over after 2 consecutive engine bars, at once when nothing is shown or the shown side has no T; with no leading side it keeps the shown side while its T exists, else it is hidden (ARCH §20.2 R-19).
 
 ### 8.5 Approaching (derived state 5) and the threshold distance
 
-- T or any eligible candidate is **Approaching** when `pPrior(d̃, H) ≥ 0.5` (ARCH §8.3; E6 Part E.3 "the approach band is a probability, not a distance"). Guard: when `pPrior` is na (A invalid), d ≤ 0.33·H^0.57 (§16 AI-12).
+- T or any pool object in 4/5 is **Approaching** when `pPrior(d̃, H) ≥ 0.5` (ARCH §20.2 R-17) (ARCH §8.3; E6 Part E.3 "the approach band is a probability, not a distance"). Guard: when `pPrior` is na (A invalid), d ≤ 0.33·H^0.57 (§16 AI-12).
 - The threshold distance d½ printed in reason code N11 ("needs ≤ 3.4") is the inverse of the active prior:
   - RESEARCH: with a = 1.548, b1 = −1.053, b2 = −0.174, c = −0.573, L½ = [−b1 − √(b1² − 4·b2·(a + c·lvr))]/(2·b2), d½ = clamp(e^{L½}, 0.25, 6). At H = 60: **3.81 / 3.40 / 3.02 ATR** at lvr = −0.3 / 0 / +0.3 (computed here).
-  - NONE (p₀): d½ = Φ⁻¹(0.75)·0.625·√H = **0.4216·√H** → 1.89 / 2.67 / 3.27 / 3.77 / 4.22 / 4.62 ATR at H = 20 / 40 / 60 / 80 / 100 / 120.
+  - NONE (p₀): d½ = Φ⁻¹(0.75)·0.625·√H = **0.42156·√H** (ARCH §20.2 R-37) → 1.89 / 2.67 / 3.27 / 3.77 / 4.22 / 4.62 ATR at H = 20 / 40 / 60 / 80 / 100 / 120.
   - For comparison, E6's measured d50 = 0.33·H^0.57: 1.82 / 2.70 / 3.40 / 4.01 / 4.56 / 5.05 (§16 AI-11; fitted on H ≤ 20, so H ≥ 40 is extrapolated; RT_math corrected 4.55).
 - "Imminent" reason code: d ≤ 0.18.
 - No hysteresis on 4 ↔ 5 (none was calibrated, E6 D.2). Approaching changes no number; it is a reason code and one clause of M23's D check.
@@ -409,14 +424,14 @@ T_σ is the single "best target" every consumer reads: the leading destination, 
 
 ```
 η_i      = logit(clamp(pPrior_i, 1e-6, 1 − 1e-6))                       frozen prior only (ARCH principle 10)
-ring 𝓡   = per-bar slots (η_{T₊,u}, η_{T₋,u}) for the last 500 confirmed bars u after warm-up (bar ≥ 513);
-           a side without a best target leaves its slot empty (≤ 1,000 values)
+ring 𝓡   = per-bar slots (η_{T₊,u}, η_{T₋,u}) for bar_index u ∈ [t − 499, t] after warm-up (bar ≥ 513), bar t included;
+           a side without a best target, or a bar without an engine run, leaves its slot empty (≤ 1,000 values; ARCH §20.2 R-18)
 DS(i)    = round(100 · #{x ∈ 𝓡 : x ≤ η_i} / #𝓡)                        "DS —, ranking warms up" while #𝓡 < 100
 ```
 
 - **Meaning:** "this target is easier to reach within H bars, by distance and volatility regime, than DS of every 100 leading targets this chart showed over the last 500 bars" (ARCH §8.4). It is an order statistic, not an outcome frequency: a near target in a quiet regime can read DS 95 while its K3 estimate is ≈ 0.85.
 - **Which candidates get a DS:** T₊ and T₋ (the ring's own population), and any Detailed top-N candidate, evaluated against the same ring.
-- **Keyed per prior source and H:** values enter the ring only after warm-up, when the prior source is fixed for the run. A change of H, asset class or TF recomputes the chart and empties the ring.
+- **Keyed per prior source and H:** values enter the ring only after warm-up. A change of H, asset class or TF recomputes the chart and empties the ring. A RESEARCH chart whose lvr is na on a bar uses p₀ on that bar; the flip is counted and the ring is not emptied (ARCH §20.2 R-22).
 - **Computation (per bar):** a sorted mirror of the ring; insert the new values and remove the evicted bar's values by binary search. The count #{x ≤ η} uses `array.binary_search_rightmost`, because `binary_search_leftmost` returns (count of smaller values − 1) when η is absent (docs mirror, `Functions.md`):
   ```
   r = array.binary_search_rightmost(mirror, η)
@@ -575,19 +590,19 @@ Static bits (written at creation or merge by M04, M06 and M07):
 | 2¹³ | `RC_BREAKER` | OB kind created by the breaker rule |
 | 2¹⁴ | `RC_TOUCHED` | touches ≥ 1 |
 
-Dynamic bits (cleared and rewritten every confirmed bar by M05 and M17):
+Dynamic bits (cleared and rewritten every engine bar; owners per ARCH §20.2 R-14: M05 writes `RC_REGION_MULTI` and `RC_CONFLUENCE`, M17 writes the others):
 
 | Bit | Name | Meaning |
 |---|---|---|
-| 2¹⁵ | `RC_FRESH` | age ≤ 1 trading day (E6 B.6) |
+| 2¹⁵ | `RC_FRESH` | `confT` in the current or previous trading day of M12's trading-day index `tdIdx` (UTC date with no template; E6 B.6) |
 | 2¹⁶ | `RC_REGION_MULTI` | region nIndep ≥ 2 |
 | 2¹⁷ | `RC_CONFLUENCE` | region has ≥ 2 source families (a count only) |
 | 2¹⁸ | `RC_APPROACH` | prior ≥ 0.5 |
 | 2¹⁹ | `RC_IMMINENT` | d ≤ 0.18 |
-| 2²⁰ | `RC_PRIOR_SWEEP` | a same-side first trade-through in the last 24 bars |
-| 2²¹-2²⁴ | `RC_ROUTE_FVG`, `_POOL`, `_RANGE`, `_PROT` | path resistance (§7.3); `RC_ROUTE_BREAK` is carried in the M12 break-calendar readout |
+| 2²⁰ | `RC_PRIOR_SWEEP` | a same-side 7b or 8 event (any object) in the last 24 engine bars |
+| 2²¹-2²⁴ | `RC_ROUTE_FVG`, `_POOL`, `_RANGE`, `_PROT` | path resistance (§7.3), on T_σ only; `RC_ROUTE_BREAK` is carried in the M12 break-calendar readout |
 
-Event-level codes (on lifecycle events, not on `Liq`): GAP, WP, SR, FB, AH, `RC_SHOCK`, displacement, MSS.
+Event-level codes (on lifecycle events, not on `Liq`): GAP, WP, SR, FB, AH, `RC_SHOCK`, displacement, MSS. Numeric kind and source codes are the S3 constants listed in ARCH §20.2 R-50.
 
 Ownership is by bit range, so each module writes only its own bits.
 
@@ -668,12 +683,12 @@ Ownership is by bit range, so each module writes only its own bits.
 ## 15. Phase 5 acceptance hooks (DOL modules; add to BUILD_PLAN S7, S8, S10)
 
 1. Debug counters stay 0 for invariants 1-6 (§5.5) on NQ 1h, ES 5m, GC 1h and BTC 1h.
-2. Pool ≤ 40, registry ≤ 60, park ≤ 30, watch ≤ 32, dead keys ≤ 64, regions ≤ 40 per side, on every bar.
+2. Pool ≤ 40, registry ≤ 60, park ≤ 30, watch ≤ 32, dead keys ≤ 64, regions ≤ 40 in total, on every bar (ARCH §20.2 R-13).
 3. Within-side rank order = distance order on every bar (0 violations); DS ∈ [0, 100].
-4. `pPrior` equals the §10.1 formulas to ≤ 1e-9 on exported candidates; the RESEARCH curve crosses 0.5 at 3.397 ATR at lvr = 0; p₀ crosses at 0.4216·√H.
+4. `pPrior` equals the §10.1 formulas to ≤ 1e-9 on exported candidates; the RESEARCH curve crosses 0.5 at 3.397 ATR at lvr = 0; p₀ crosses at 0.42156·√H (ARCH §20.2 R-37).
 5. The DS count formula of §9 matches a brute-force count on 1,000 random rings (PineTS).
-6. G5 IDENTICAL on the target, distance and DS plots across the prefix cuts; T5 start-point parity of DS after 513 + 500 bars.
-7. No string literal outside `f_fmtProb` contains "%"; no L5 word in any DOL string (lints L-PCT, L-WORDS).
+6. G5 IDENTICAL on the target, distance and DS plots across the prefix cuts; T5 start-point parity of DS after 513 + 500 bars (NONE charts; on RESEARCH charts from bar 1,349 of the later run, ARCH §20.2 R-24).
+7. No string literal outside `f_fmtProb` and `f_fmtR` contains "%" (ARCH §20.2 R-41); no L5 word in any DOL string (lints L-PCT, L-WORDS).
 
 ---
 
@@ -685,9 +700,9 @@ Each item names where ARCH (or a companion document) is silent or inconsistent, 
 |---|---|---|---|---|
 | AI-1 | ARCH §8.1, §8.3, §12.2 | "Active candidates" are ranked, but Touched (6) and Partially consumed (11) are also untraded live targets, and Approaching (5) is Active by definition | eligibility = `st` ∈ {4, 5, 6, 11} and 0.25 ≤ d ≤ 6 | clarification |
 | AI-2 | ARCH §6.2 | no exit from state 6 is defined | E6 D.2: 6 → 7/8 on a trade-through, otherwise back to 4 on the next bar (M06), and M17 re-derives 5 | clarification |
-| AI-3 | ARCH §6.2 row "3 → 4" | the origin lockout (3 bars, 1·A) is written as if it applied to every candidate; v2 L729 and ledger row 55 apply it to imbalances only | zones only; point pools are "left" by construction (p right bars or a closed window) and by the 0.25-ATR band floor | clarification |
-| AI-4 | ARCH §8.3 | if leaving the band counts as incumbent death, the displayed target is replaced the moment price comes within 0.25 ATR of it: the overhaul P1 defect ("the taper swaps the target just before the hit") returns | retain the incumbent for 0 < d < 0.25 and up to 6.6 ATR (v2 1.1×, row 154), with `pPrior` at d̃ (also applied to p₀, which ARCH writes with unclamped d); new selections only from the band; M23's D check still needs 0.25 ≤ a ≤ 6 | **behavioural; architect to confirm** |
-| AI-5 | ARCH §10.2 | "Role 1 = that side's best target, which is always the nearest candidate in the lowest occupied bucket" fails during challenger periods (T_σ ≠ rank 1) and for a retained incumbent below 0.25 ATR | in T_σ's bucket the probe is T_σ itself; no role-1 probe while T_σ < 0.25 ATR; still ≤ 1 probe per side per bucket | clarification of M21 |
+| AI-3 | ARCH §6.2 row "3 → 4" | the origin lockout (3 bars, 1·A) is written as if it applied to every candidate; v2 L729 and ledger row 55 apply it to imbalances only | zones only; point pools are "left" by construction (p right bars or a closed window) and by the 0.25-ATR band floor | clarification; **confirmed by ARCH §20.2 R-1** |
+| AI-4 | ARCH §8.3 | if leaving the band counts as incumbent death, the displayed target is replaced the moment price comes within 0.25 ATR of it: the overhaul P1 defect ("the taper swaps the target just before the hit") returns | retain the incumbent for 0 ≤ d < 0.25 and up to 6.6 ATR (v2 1.1×, row 154), with `pPrior` at d̃ (also applied to p₀, which ARCH writes with unclamped d); new selections only from the band; M23's D check still needs 0.25 ≤ a ≤ 6 | behavioural; **confirmed by ARCH §20.2 R-16** (d = 0 included) |
+| AI-5 | ARCH §10.2 | "Role 1 = that side's best target, which is always the nearest candidate in the lowest occupied bucket" fails during challenger periods (T_σ ≠ rank 1) and for a retained incumbent below 0.25 ATR | in T_σ's bucket the probe is T_σ itself; no role-1 probe while T_σ lies outside [0.25, 6] ATR; still ≤ 1 probe per side per bucket | clarification of M21; **confirmed by ARCH §20.2 R-20** |
 | AI-6 | ARCH §8.4 vs §13.6, §16.4; BUILD_PLAN S10 | §8.4 computes the DS ECDF only on the last bar and at marker creation; §13.6 and §16.4 need it every bar (data-window plots 7-8). BUILD_PLAN S10 names `array.binary_search_leftmost`, which per the docs mirror returns (count of smaller values − 1) when the value is absent, so DS would be off by one or more | every-bar sorted mirror; count with `binary_search_rightmost` and an equality fix (§9) | **implementation defect in BUILD_PLAN** |
 | AI-7 | ARCH §6.1 | the key triple includes the price, but merges move the price outward and zones are cropped; the key's mutability is not stated | key frozen at creation (`keyTk`); merges and crops never change identity | clarification; adds a field |
 | AI-8 | ARCH §6.1 `Liq` | spec ∞7.2 needs the original range, zone fill needs the original bounds, and touch episodes need the last touch bar | add `keyTk`, `oTop`, `oBot`, `lastTouch` (additive) | additive |

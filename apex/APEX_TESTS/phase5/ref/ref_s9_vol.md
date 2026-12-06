@@ -201,6 +201,19 @@ Triage: `--params '{"table_from": "all"}'` (E4's fill from bar 0), `'{"deseason"
 | D10 | DESIGN-SILENT choices made here: `slotM ≤ 0` → ratio 1.0 (BTC 2012: 86 bars, zero-range slots); the occurrence key is (home-zone date, slot), and the alternative "new run when `slotIdx` changes" (`occurrence: index`) is identical on every recorded dataset (0 back-to-back occurrences of one slot); `gAge` restarts at 0 after an na; `shockWin` = 0 before the first shock; `thinFlag` na while `rvol` is na; H = ARCH §17.3 Auto | — | — | stated in the module docstring |
 | D11 | (verifier, 2026-12-06) **Open edges, not on any data-lab preset:** (a) a ≤ 1h chart with no session template (e.g. a non-CME future once S6 applies ARCH §17.5's prefix rule, or a `spot`/`commodity` type): `ref_s6_sessions.slot_index` is na, so this reference falls back to π = `pctRaw` with no slot tables, while REGISTRY SES-01 says "unknown template → slot from UTC" and ARCH §6.3 says π = pct_ds on every ≤ 1h chart; the probe uses America/New_York for every non-crypto type. Follow whatever S6 shipped for the slot index and record it. Since the S6 verifier set `template_for(cme_requires_prefix=True)` (working tree 2026-12-06), a run **without `--symbol`** (the harness's generic futures info has an empty prefix) also lands here, in PineTS and in this reference alike: always pass `--symbol`. (b) wV before its windows fill: `math.sum(·, 50)` / `ta.stdev(·, 100)` are na before bars 49 / 99, so wV = wFeed there (REGISTRY VLM-01 lists warm-up "bar 100" but no value). (c) a bar with `volume` na keeps wV (REGISTRY VLM-01 "volume na → wV 0" is read as an all-na feed, which gives wV 0 from bar 49 through `nz`) | M09/M10 | 0 bars on NQ, ES, GC, BTC (no na volume; every preset has a template) | triage only if the Pine differs there |
 
+
+### Design rulings that fix the governing setting (ARCH §20.2, 2026-12-06)
+
+| Ruling | Governing setting |
+|---|---|
+| **R-31** milestone T5 | `vState` and `Vol percentile` are declared history-dependent. They are gated on tail agreement ≥ 98% over the last 1,000 bars, with `bars_to_converge` and episodes reported (section 1.1's strict FAIL is by design and is no longer a gate). The target plots stay strict |
+| **R-32** pct_ds bullet | parity with this reference (1e-9·max(1, abs(x))) governs. The E4 `tod_deseason_atr` agreement is reported (D1, D2). The defaults stand: `warm_rule` "arch" with the latch (D6, D7), `table_from` 13, machine input masked (D8), and the D10 choices. The B2 "+ 514" reading is withdrawn from MATH |
+| **R-33** RVOL storage | the per-session mean volume per bar (D4) is adopted into MATH F-22 and REGISTRY VLM-02/04 |
+| **R-34** wV | wV = 0 until bar 99 and on an na-volume bar; the windows use nz(volume) |
+| **R-28** no template (D11) | `slotIdx` na → π = `pctRaw`, no slot tables, RVOL and THIN na (this reference's fallback governs) |
+
+Code follow-up: `ref_s9_vol.py` wV warm-up (0 before bar 99) and the per-bar na-volume rule, if not already so.
+
 ## 6. Recorded runs (2026-12-05; PineTS 0.13.1; refcommon.py 6ffb6412…, ref_s6_sessions.py b61adf31…, compare_pinets.py 827722ea…, probe b5555dbb… (a8241404… after the verifier's 2026-12-06 F-22 and shock fix; re-run: tests 36/36, BTC probe still differs only in dsRatio/dsX), e4lib.py 32c6f153…, e1_run.py 749c3cbd…)
 
 ### Inputs

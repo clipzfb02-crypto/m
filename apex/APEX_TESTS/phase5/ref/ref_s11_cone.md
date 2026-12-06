@@ -322,6 +322,16 @@ Triage parameters (`--params`, recorded in the sidecar):
 - Outputs on non-engine bars come from the held state.
 - The coverage origin needs q10H and q90H non-na (always true in NORMAL/PROVISIONAL).
 
+
+### Design rulings that fix the governing setting (ARCH §20.2, 2026-12-06)
+
+| Ruling | Governing setting |
+|---|---|
+| **R-35** coverage bullet (E9) | Pine = this reference exactly; NQ 1h at **H = 20** within 3 pp of 0.80 (0.780), with Wilson on n_eff; NQ 1h H = 60 (0.736, A-44-capped) and NQL_1h H = 60 (0.789) reported, not gated (BUILD_PLAN S11 and FORECAST §9.2 corrected) |
+| **R-36** plots 13-14 in U0 | **`u0_band` "pooled"** (the default) governs; FORECAST §3.4, §8.3 corrected |
+| **R-37** constant | 0.42156·√H for the EM_H fallback |
+| **R-38** design-silent | `hole_rule` "template" (with R-25's net-of-breaks HOLE), `cov_status` "band", the 15m cap text wins when both caps apply, `noneWait` clipped at 0, status NONE and the EM fallback while g is na, Q_data's denominator H, ĉ_s = 0.80 with no scored origin, outputs held on non-engine bars |
+
 ## 6. Recorded runs (2026-12-06; PineTS 0.13.1)
 
 ### Inputs

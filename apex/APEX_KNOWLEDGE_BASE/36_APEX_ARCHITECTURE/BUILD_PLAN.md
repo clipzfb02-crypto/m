@@ -225,16 +225,17 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Read:** ARCH §3.1 rows 04-05, §6.1 (`Liq`, `Ext`, `Region`), §6.2 (invalidation and expiry rows), §8.1.
 - **Replace `Level` with `Liq`** (every v2 reference), with `src`, `kind`, `formT`, `confT`, `confBar`, the key triple and the methods `key`/`sameAs`.
 - **Add** `f_newLiq`. Keep v2 merge-at-creation (`f_findLiq`/`f_mergeAt`/`f_mergeLiq`, L1183-1230) within 0.10·A, with `eqCount` as an attribute and the tier upgrade demoted to an attribute.
-- **Insert API:** one function per source (chart swings p = 5, internal p = 3 as attribute-only labels, HTF/STF pivots, PD/PW/PM, sessions, OR, range edges, EQ regions) behind the style source switches.
-- **Keep:** the origin lockout; `f_anchorScan`, `tfOpenBar`, `f_barAtTime`; `f_pushExt` (+ `formT`); registry re-entry within 10·`atrE` on τ mod 5 = 0 or on a new entry (not v2's `bar_index % 5`, ARCH principle 6); ejection beyond 15·`atrE`.
-- **Keep the arrival guards** (ARCH §3.3 E-5): `f_pushExt` `high <= px` (v2 L1305), `f_anchorScan` validity (L1243-1246) and HTF FVG `hOk` (L2044). A level that arrives with a new period and is already traded through on its arrival bar is not inserted; its key goes to the dead-keys ring.
-- **Add:** budget trim farthest first; the dead-keys ring (64); the frozen creation key `keyTk` (and `oTop`, `oBot`, `lastTouch`), which merges and crops never change (ARCH §6.1); the v2 constants `zoneATR` 0.20 and `fvgQMin` 0.45 as fixed constants (ARCH §17.4).
-- **M05:** bounded-span `Region`s per side (span ≤ 0.75·A, v2 `clusATR`), primary member, nIndep, srcMask. Remove `f_stackSide`'s inner ×0.70 multiplier.
+- **Insert API:** one function per source (chart swings p = 5, internal p = 3 as attribute-only labels, HTF/STF pivots, PD/PW/PM, sessions, OR, range edges, EQ regions) behind the style source switches, called in the DOL §3.5 order (chart swings, range edges, chart FVG, HTF FVG, registry pushes, registry then park re-entry, promotion, ejection, trim, caps); registry sources reach `lqPool` **only** through re-entry (`countEq` false, oldest first, `RC_REENTRY`); a full pool admits a re-entry only if strictly nearer than the farthest non-incumbent; ties: trim the larger key, merge into the earliest member (ARCH §20.2 R-4).
+- **Keep:** the origin lockout, **for zones only** (chart zones 3 bars and `maxAway` ≥ 1, HTF zones `maxAway` ≥ 1 from the arrival-bar term with A′; point levels go 3 → 4 on the first engine bar after insertion; ARCH §20.2 R-1); `f_anchorScan` (from the end of the formation window, HTF FVGs from `confT`, ≤ 300 bars), `tfOpenBar` (display anchoring only), `f_barAtTime`; `f_pushExt` (+ `formT`); registry re-entry within 10·`atrE` on τ mod 5 = 0 or on a new entry (not v2's `bar_index % 5`, ARCH principle 6); ejection beyond 15·`atrE`.
+- **Keep the arrival guards** (ARCH §3.3 E-5): `f_pushExt` `high <= px` (v2 L1305), `f_anchorScan` validity (L1243-1246) and HTF FVG `hOk` (L2044). A level that arrives with a new period and is already traded through on its arrival bar is not inserted; its key goes to the dead-keys ring. A level whose formation window contains a HOLE bar is not inserted and pushes no key (ARCH §20.2 R-3).
+- **Add:** budget trim farthest first; the dead-keys ring (64); the frozen creation key `keyTk` (and `oTop`, `oBot`, `lastTouch`), which merges and crops never change (ARCH §6.1); the v2 constants `zoneATR` 0.20 and `fvgQMin` 0.45 as fixed constants (ARCH §17.4), with the chart-FVG quality q of MATH F-11b (the M129 BOS tracker kept; HTF FVGs ungated; ARCH §20.2 R-10). The dead-keys ring has one write path `f_pushDead` (unique, FIFO 64), used by M04's arrival guards and M06 (ARCH §20.2 R-2).
+- **M05:** bounded-span `Region`s per side (span ≤ 0.75·A, v2 `clusATR`), centre (lo + hi)/2, primary member = the nearest, nIndep, srcMask, source families for `RC_CONFLUENCE` (structure, calendar, session, range, imbalance), ≤ 40 regions in total; M05 writes `RC_REGION_MULTI` and `RC_CONFLUENCE` (ARCH §20.2 R-13, R-14). Remove `f_stackSide`'s inner ×0.70 multiplier.
+- **Sources** (ARCH §20.2 R-11): PD/PW/PM `formT` = R4-R6 `time[1]`; M13 pivots carry their row and `src` comes from it; "HTF swings" style = HTF row only; sessions OFF above 1h; Custom = the Day Trading column; EQ regions OFF keeps merge de-duplication; `countEq` true for chart swings and range edges only; same print within 0.5 tick on j's own candle or inside its window. OB, breakers and opening gaps stay OFF and outside Phase 6 parity scope.
 - **Interfaces:** `lqPool`, `lqReg`, `imPark` (types changed); `f_insertLiq(...)`; `lqRegions`; `deadKeys`.
 - **Acceptance:**
   - G1-G6;
   - **behavioural:**
-    - Debug assert plots show 0 duplicate keys in the pool and 0 same-side pairs within 0.10·A, on every bar of NQ 1h, ES 5m and BTC 1h;
+    - Debug assert plots show 0 duplicate keys in the pool on every bar, and on every **creation bar** 0 new point candidates within 0.10·A_t of a live candidate of their merge class, on NQ 1h, ES 5m and BTC 1h (later pairs from A growth or outward merges are reported, not counted; ARCH §20.2 R-8);
     - on the arrival bars of PD/PW/PM and HTF pivots, 0 levels are inserted that the arrival bar already traded through (X-ARRIVE preview);
     - pool and registry sizes never exceed 40 and 60;
     - the PD/PW/PM levels present in the pool on the last bar equal the S4 Python levels;
@@ -248,19 +249,20 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **M06:**
   - `stepLife` as a `Liq` method for all transitions in ARCH §6.2, with N = 3, K = 3, M = 11, WP/SR at 0.33·A and GAP = no sweep evidence;
   - the `Watch` type (≤ 32) for states 7b → 9/10/12;
-  - one event per side per bar;
-  - terminal removal plus a dead-key push;
-  - Partially consumed via the zone fill (v2 crop L1693-1704);
-  - the lifecycle runs at engine step E3 **before** this bar's inserts (edge E-5), and E3 starts with the segment-break (HOLE) invalidation so a trade-through inside a data hole is never recorded as a sweep (ARCH §4.2; DOL AI-19);
+  - one event per side per bar, selected per DOL §5.4 (destinations 7b-13, lowest rank at t−1, unranked last, ties by key; the `ev*` flags are the selected event's, `evAny` the any-object view; ARCH §20.2 R-5);
+  - terminal removal; the dead-key push only at 7b, 8 and zone delivery 12 (never 9, 10, 12 AH, 13, 14, raid-drop or eviction; ARCH §20.2 R-2);
+  - zones per DOL Z1-Z6 (CE δ = 0.5: → 12 when fill ≥ δ, else → 11 with the crop, v2 L1693-1704; repeated crops are 11 → 11 events; touch moves and updates only states 4-6; parked zones take Z2-Z4; an ejected HTF zone records 13 and parks with `st` 3; park eviction = 14; ARCH §20.2 R-6);
+  - bookkeeping per ARCH §20.2 R-7: k and j count engine closes; a trade-through on non-engine bars is tested on the next engine bar against the max high / min low since the last engine bar; GAP = open beyond P; A′ na → pen na, label NONE; watch FIFO eviction counted, no event; `tradedBest` on L6, L7, Z3, Z4;
+  - the lifecycle runs at engine step E3 **before** this bar's inserts (edge E-5), and E3 starts with the segment-break (HOLE) invalidation so a trade-through inside a data hole is never recorded as a sweep (ARCH §4.2; DOL AI-19): pool, park and watch objects → 13 with no dead key, `lqReg` dropped silently; E3 order segment break → `lqPool` → `imPark` → `lqWatch` (t−1) → new watches → `lqReg` raid-drop (ARCH §20.2 R-3, R-7);
   - state 7a as a `…Live` flag in §14;
   - the four invariants as Debug assert counters.
-- **M07:** FVG void merge (`nMerged`), CE, `formAtr`, mitigation 0-3; OB and breaker default OFF (v2 L130, L134); iFVG kept for the Classic look; targets inserted through M04.
+- **M07:** FVG void merge (`nMerged`; same kind, the earlier FVG extended at t−1, untouched and live, union of bounds, first key kept), CE, `formAtr`, mitigation 0-3, inversion = a strict close beyond the far edge (it wins), tracker age 500; OB and breaker default OFF (v2 L130, L134); iFVG kept for the Classic look (dropped on a close back through, > 2 closes inside or age 500); HTF FVGs are `Liq` only, never in `imFvg`; targets inserted through M04 (ARCH §20.2 R-12).
 - **Interfaces:** `Liq.st`/`stBar`; lifecycle event flags per side (`evSweep`, `evReject`, `evReclaim`, `evAccept`, `evConsume`); `imFvg`, `imIfvg`.
 - **Acceptance:**
   - G1-G6;
   - **behavioural:**
     - invariant counters 0 on NQ 1h, ES 5m, GC 1h and BTC 1h;
-    - per TF, the shares of rejected / reclaimed / accepted / consumed among swept pools fall inside E6's reported ranges (the report lists the numbers; differences in the candidate set are explained, not hidden);
+    - per TF, the shares of rejected / reclaimed / accepted / consumed among swept pools are compared with E6's per-TF values and with the cross-TF min-max of E6's values (GAP inside the denominator); every difference is explained, not hidden (ARCH §20.2 R-9);
     - unconfirmed live tags never appear in state plots;
   - G5 IDENTICAL on the lifecycle-event plots.
 - **Split point:** lifecycle (S8a) | imbalance (S8b).
@@ -276,16 +278,16 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - the **Hys-B state machine**, ported from E14 P4 (Hys-A as an input);
   - tercile g from percentrank(A/C, 500) at 33.33 / 66.67;
   - the shock clock (TR ≥ 3·A[1]).
-- **M10:** wV per E10 G1 with the R10 type-string fix (MATH F-22: no "cfd" test; "economic" and "fundamental" → 0); RVOL (same-slot median); THIN (readouts only).
+- **M10:** wV per E10 G1 with the R10 type-string fix (MATH F-22: no "cfd" test; "economic" and "fundamental" → 0), wV = 0 until bar 99 and on na-volume bars, windows on nz(volume) (ARCH §20.2 R-34); RVOL = volume / median of the slot's last 20 per-session mean volumes per bar (ARCH §20.2 R-33); THIN (readouts only). With no session template `slotIdx` is na: π = pct_raw, no slot tables, RVOL and THIN na (ARCH §20.2 R-28).
 - **M16:** the descriptive regime label; Q_reg.
 - **M11 (OPTIONAL-OFF):** v2 `f_profile` re-homed to compute from chart bars ≤ 1h over the session, VA/POC "estimate"; no targets, no path cost.
 - **M15:** the `Feat` type and ≈ 30 registry rows built on bar 0, with the values updated per confirmed bar (directional weight 0).
 - **Interfaces:** `pctDs`/`pctRaw`; `vState`; `terc`; `shockAge`; `wV`; `rvol`; `thinFlag`; `regimeLbl`; `fxReg`.
 - **Acceptance:**
-  - G1-G6 and the **milestone gate** (T5 start-point on `vState` and the target plots);
+  - G1-G6 and the **milestone gate** (T5 start-point on the target plots, strict; `vState` and `Vol percentile` are declared history-dependent: tail agreement ≥ 98% over the last 1,000 bars is gated, `bars_to_converge` and episodes are reported; ARCH §20.2 R-31);
   - **behavioural parity:**
     - Hys-B states equal `e4lib.classify` (E4 Python) with **0 mismatches after warm-up** on NQ 1h and ES 5m (the E14 P4 standard);
-    - pct_ds matches E4's `tod_deseason_atr` (relative error ≤ 1e-9);
+    - pct_ds matches `apex/APEX_TESTS/phase5/ref/ref_s9_vol.py` (error ≤ 1e-9·max(1, abs(x))); agreement with E4's `tod_deseason_atr` is reported where ARCH = E4 (1h) (ARCH §20.2 R-32: per-session slot means, table from bar 13, latched WARMUP, Hys-B fed π masked until warm);
     - the tercile series equals E1's tercile code;
     - wV per `syminfo.type` and `syminfo.volumetype` equals MATH F-22 (the E10 G1 table as corrected by E10 R10), including "economic"/"fundamental" → 0 and an unlisted type → 0.6.
   - **User compile checkpoint 1** (recommended): paste S9 into TradingView, compile, and report any error. Fix before S10.
@@ -305,10 +307,11 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - p₀ via a new uncapped `f_p0(d, H) = 2·f_phi(−d / (0.625·math.sqrt(H)))` (ARCH §8.2). **Not** v2 `f_pot`: it caps at 0.95 (ties near targets in the rank, clips the DS logits, breaks gate clause (b)), and its `sig` argument is per bar, so σ = 0.625·√H would be scaled by √H twice (MATH AI-4);
   - `f_pPrior(d, lvr)`;
   - a `VALIDATED` table structure with zero rows (a future export slot).
-- **Ranking on the frozen prior only:** per-candidate `dAtr`, `dTk`, `pPrior`; the within-side rank; the best target per side; the challenger (FAST 1 bar / BALANCED 2); the leading destination; the Approaching derived state (`pPrior ≥ 0.5`, or the d_app fallback during lvr warm-up).
-- **Draw Score:** the ring of the last 500 confirmed bars × 2 sides after warm-up, a sorted mirror updated every bar, DS per side as #{x ≤ v} = i + 1 if the element at i = `array.binary_search_rightmost(sorted, v)` equals v, else i (ARCH §8.4), and "DS —" below 100 values. `array.binary_search_leftmost` alone returns "last element below v, or 0" and is off by one (DOL AI-6).
+- **Ranking on the frozen prior only:** per-candidate `dAtr`, `dTk`, `pPrior`; the within-side rank; the best target per side; the challenger (FAST 1 bar / BALANCED 2); the leading destination; the Approaching derived state (`pPrior ≥ 0.5` on every pool object in 4/5; the d_app clause only as a guard for na `pPrior`, counted; ARCH §20.2 R-17). Eligible states {4, 5, 6, 11}, retention while 0 ≤ d ≤ 6.6 (d = 0 included), ties by d then key, `leadSide` per MATH F-31 (ARCH §20.2 R-15, R-16, R-17). `tgtChgWhy` codes 1-7 (ARCH §20.2 R-21). The prior cell is evaluated per bar (lvr na → p₀ on that bar, flip counted, ring kept; ARCH §20.2 R-22). M17 writes `RC_APPROACH`, `RC_IMMINENT`, `RC_FRESH` (from M12 `tdIdx`), `RC_PRIOR_SWEEP` and `RC_ROUTE_*` (ARCH §20.2 R-14).
+- **Draw Score:** the ring of one slot per `bar_index` in [t − 499, t] × 2 sides after warm-up (skipped bars and sides without T leave empty slots; bar t included; η* = logit(clamp(pPrior)) in both cells; DS rounded half up; ARCH §20.2 R-18), a sorted mirror updated every bar, DS per side as #{x ≤ v} = i + 1 if the element at i = `array.binary_search_rightmost(sorted, v)` equals v, else i (ARCH §8.4), and "DS —" below 100 values. `array.binary_search_leftmost` alone returns "last element below v, or 0" and is off by one (DOL AI-6).
 - **Classic zone challenger** (2 bars, any mode): its counter lives in the M17 state object and is updated here, in the engine (ARCH §13.2).
-- **ETA50** from p₀ over the grid. First-touch geometry (`f_raceH` with μ = 0) on the last bar only.
+- **ETA50** from p₀ over the grid, on every engine bar, shown in Detailed/Debug only. First-touch geometry (`f_raceH` with μ = 0) on the last confirmed engine bar only, on the raw d of both T. `dTk` = round(abs(P − C)/mintick); `imPark` is never ranked (ARCH §20.2 R-19).
+- **Challenger** as the pure function MATH F-30b; export the rank-1 candidate's key and `pPrior` per side (ARCH §20.2 R-23).
 - **M21 read API stub:** `f_shift(bucket)` returns 0 until S12, and `f_isK4()` returns false.
 - **Replace** S2's interim selection: v2 `activeId`/`activeLv` become `bestUp`, `bestDn` and `leadSide`.
 - **Interfaces:** `bestUp`, `bestDn` (`Liq`); `leadSide`; `dsUp`, `dsDn`; `pDispUp`, `pDispDn` (= prior until S12); `etaUp`, `etaDn`; `ftUp`, `ftNeither` (last bar); H constants.
@@ -316,12 +319,15 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - G1-G6;
   - **behavioural:**
     - `pPrior` debug plots equal the Python formulas (E3 B.7 and p₀) to ≤ 1e-9 on exported candidates;
-    - unit asserts: the RESEARCH curve crosses 0.5 at 3.40 ATR at lvr = 0; p₀ crosses at 0.4216·√H; p₀(0.25, 60) = 0.959 (> 0.95, proving the prior is uncapped); Π(1, 2; 20) = 0.659 ± 0.002 (D2's series check);
+    - unit asserts: the RESEARCH curve crosses 0.5 at 3.40 ATR at lvr = 0; p₀ crosses at 0.42156·√H (ARCH §20.2 R-37); p₀(0.25, 60) = 0.959 (> 0.95, proving the prior is uncapped); Π(1, 2; 20) = 0.659 ± 0.002 (D2's series check);
     - DS equals a brute-force count over the ring on every bar (0 mismatches, ties included);
+    - a PineTS unit test of `array.binary_search_rightmost` with the equality fix: value absent, duplicates, below the first element, above the last (ARCH §20.2 R-18);
+    - **challenger replay:** the exported T sequence equals the MATH F-30b replay from the exported rank-1 keys and `pPrior` (0 mismatches, both modes) (ARCH §20.2 R-23);
+    - parity with `apex/APEX_TESTS/phase5/ref/ref_s10_prior.py` on the exported plots, its retention rule set to include d = 0 (ARCH §20.2 R-16);
     - an assert that within-side rank order = distance order on every bar holds (0 violations);
     - DS ∈ [0, 100];
   - G5 IDENTICAL on target and DS plots;
-  - a T5 start-point run shows DS identical after 513 + 500 bars.
+  - a T5 start-point run shows DS identical after 513 + 500 bars on NONE charts; on RESEARCH charts from bar 1,349 of the later run, so the ES 5m run uses skip ≥ 1,000 or compares from bar 1,349 (lvr's ATR100 seed decays as 0.99ⁿ; ARCH §20.2 R-24).
 - **Split point:** prior + horizon + ranking (S10a) | DS + ETA + first-touch (S10b).
 - **Rollback:** revert.
 
@@ -335,7 +341,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - √k interpolation.
 - **Cone status machine:** NORMAL / PROVISIONAL / NONE / U0, with the 15m-30m cap beyond H = 20 and the CME cap (asset class EQIDX or ENERGY, chart TF 5m to 1h, H ≥ 40 → PROVISIONAL with "range provisional beyond 40 bars on CME 5m-1h (E17)" and no coverage claim; ARCH §6.3). Both caps are one constant block each so a VP-D4 lift per root and TF is a one-line change. U0 = the current tercile's ring has n_eff < 10 while the pooled count reaches 10 (ARCH §6.3; a tercile warm-up trigger never fires, because rings receive no appends while g is na).
 - **Coverage ring:** τ-keyed origins every S, frozen (q10, q90), scored at t + H.
-- **Also:** FQS; M_{H,g} and EM_H (with the 0.4216·√H fallback); the Expected Path ≡ C_t.
+- **Also:** FQS; M_{H,g} and EM_H (with the 0.42156·√H fallback, ARCH §20.2 R-37); the Expected Path ≡ C_t; plots 13-14 in U0 = the pooled band (= the drawn polygon) from the three k = H mirrors (ARCH §20.2 R-36). The design-silent choices of `ref_s11_cone` §5 are adopted (ARCH §20.2 R-38).
 - **Rendering:** path and cone polylines rebuilt only on a signature change at `islastconfirmedhistory or (islast and isconfirmed)`, plus the path-end label. Grey for now; the colour is wired in S17.
 - **Remove:** v2 `f_reachD`/`f_reachClass` (L1447-1462).
 - **Interfaces:** `coneQ(k, tau)`; `coneStatus`; `nEffH`; `EM_H`; `M_Hg`; `covHat`; `fqs`.
@@ -344,7 +350,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - **behavioural:**
     - q10/q50/q90 at k = H equal E1's U3 Python band code (`apex/validation/python/experiments/E1_forecast_paths/e1_eval.py`, same ring contents) to ≤ 1e-9 ATR on NQ 1h and ES 5m;
     - **A-19 parity:** k = H quantiles from the incremental mirror equal a full re-sort on every bar of a 3,000-bar window;
-    - full-history coverage on NQ 1h is within 3 pp of 0.80 (E1 U3);
+    - the Pine's full-history coverage equals `ref_s11_cone` exactly; NQ 1h at **H = 20** (uncapped) is within 3 pp of 0.80 (reference 0.780), reported with Wilson on n_eff; NQ 1h at H = 60 (0.736, A-44-capped, no coverage claim) and NQL_1h at H = 60 (0.789) are reported, not gated (ARCH §20.2 R-35);
     - status changes occur at the bar counts predicted by ARCH §9.2 (± tercile variation; reported) where no cap applies (NQ 1h at H = 20; BTC 1h at H = 60);
     - **caps:** on ES 5m and NQ 1h at H = 60 the status stays PROVISIONAL with "range provisional beyond 40 bars on CME 5m-1h (E17)" at every n_eff ≥ 10, and with "Range needed for markers = Full" no marker appears there; on ES 5m at H = 20 and on BTC 1h at H = 60 NORMAL is reached at n_eff ≥ 25; on a 15m chart at H = 40 the 15m cap text shows;
     - the polyline rebuild count ≤ the number of signature changes;
@@ -357,10 +363,11 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Read:** ARCH §10 (whole), §3.3 edge E-1, §15 rule 12.
 - **Probes:**
   - the `Probe` type;
-  - issue on τ mod S_p = 0 after warm-up: the nearest Active candidate per side per bucket, with role, frozen `pDisp` and `pPrior`;
+  - issue on τ mod S_p = 0 after warm-up: the nearest **eligible** candidate (states 4, 5, 6, 11) per side per bucket; role 1 = T_σ while eligible, no role-1 probe while T_σ is outside [0.25, 6]; frozen `pDisp` (O5 shift at b(d̃)) and `pPrior` (ARCH §20.2 R-20);
   - a FIFO pending queue ≤ 14·(⌈H/S_p⌉ + 1) (worst 210 at H = 40), each probe storing its issue `bar_index` bar₀;
   - **O(1) resolution** with global hiH = `ta.highest(high, H)` / loH = `ta.lowest(low, H)` when `bar_index` − bar₀ = H (bars, not τ); after a bar on which the engine did not run, the first engine bar reads hiH[j′ − H] (≤ 400, else discard); windows holding a HOLE are discarded and counted; GAP windows are kept (engine step E2; ARCH §10.2; FORECAST FI-1, RT_math).
 - **Block ring:** a flat array with a stride of **144** (142 statistics + first/last issue `bar_index`; ARCH §6.1, §10.4); block index = floor(τ₀ / W_blkτ) with W_blkτ = ⌈W_blk / ρ_tpl⌉; W_blk floored at ⌈W_cal / 250⌉; B_max = ceil(W_cal / W_blk) + 3 ≤ 253; a full ring evicts its oldest block (counted), so the array never exceeds 36,432 floats; window membership by bar stamps.
+- **ref_s12 D1-D13** (block creation and closure, window exit, ē and V, update on bars with ≥ 1 record, slope refresh on τ mod 50, span, late-before-HOLE, bin formulas, the (e)/(e′)/(f) edges, raw comparisons, ρ_tpl = 1.0 without a template, B_d rounding) and the literal OFF slope bound 1.33 are adopted; ring saturation and `k4On` flicker are reported (ARCH §20.2 R-40).
 - **Running sums:** one 142-value window accumulator plus running Σ S_g², Σ S_g·N_g, Σ N_g² per variance group; add on resolution, subtract on eviction; optional full recompute at block close (ARCH §10.4). No per-resolution pass over the ring.
 - **OE50:** shifts with m = 50 and the weighted PAV (weights 50 + n_b) applied to the seven shifts (ARCH §10.3); `pDisp`.
 - **Drift audit:** S₀ and V₀.
@@ -377,7 +384,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - a run with bars removed so that the engine skips a resolution bar resolves those probes late with the shifted read and matches the Python brute force;
     - an assert shows no probe contributes before t₀ + H;
     - a runtime scan of every label text in the harness JSON shows "%" only where `k4On` is true or the number is R;
-    - **T5 start-point:** `pDisp` and `k4On` are identical for skips 250 and 1,000 once both runs hold ≥ W_cal + H + 513 bars. Use `NQL_1h.csv.gz` (17,488 bars), H = 20: `NQ_1h.csv.gz` has only 6,271 bars, fewer than W_cal + H + 513 + the 1,000-bar skip = 11,533 even at H = 20 (W_cal = 10,000 for every H < 90), so on it the test could never run (RT_pine; VALIDATION_PLAN AI-V6). If the pools differ between the two runs, report the pool difference first (ARCH §10.4 caveat);
+    - **T5 start-point:** `pDisp` is identical for skips 250 and 1,000 once both runs hold ≥ W_cal + H + 513 bars (+ ≤ one block of alignment). `k4On`, S, V and the logit bins are declared history-dependent (they sum `pDisp` frozen at issue): reported, with identity required only where both runs hold ≥ 2·W_cal + H + 513 bars before the compared window (ARCH §20.2 R-39). Use `NQL_1h.csv.gz` (17,488 bars), H = 20: `NQ_1h.csv.gz` has only 6,271 bars, fewer than W_cal + H + 513 + the 1,000-bar skip = 11,533 even at H = 20 (W_cal = 10,000 for every H < 90), so on it the test could never run (RT_pine; VALIDATION_PLAN AI-V6). If the pools differ between the two runs, report the pool difference first (ARCH §10.4 caveat);
     - gate clause states on NQ 1h and BTC 1h over time are reported (availability preview for P6-P1; no pass threshold here);
   - G5 IDENTICAL on `pDisp`/`k4On`.
 - **Split point:** probes + blocks + OE50 (S12a) | gate + intervals + readouts (S12b).
@@ -385,13 +392,15 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 
 ### S13 · M22 Risk Assessment (≈ 400)
 
-- **Read:** ARCH §11 (whole), §12.3 (order: survival only after earlier checks).
+- **Read:** ARCH §11 (whole), §12.3 (order). The survival term is computed on every engine bar where its inputs exist (ARCH §20.2 R-43 D7).
 - **Inputs:** cost source (Auto preset / Manual), scenario (LOW / BASE / STRESS), spread, slippage, fees, percent fee, thin multiplier, sizing basis (Risk-based / Fixed contracts).
 - **Cost:** presets by `syminfo.root` only when `syminfo.type == "futures"` (ES 2.46, MES 3.46, NQ 3.65, MNQ 6.14, YM 3.15, RTY 3.40, GC 3.13, CL 2.60 ticks round trip BASE) and the crypto preset only when `syminfo.type == "crypto"` (12.5 bp), labelled ESTIMATED; other symbols INCOMPLETE. In Manual mode the cash fee is divided by the tick value only for futures; every other type uses the percent fee. The thin multiplier applies only on the CME template (S6 `isCmeFut`). (E12 R10 pass 2: NYSE:CL got CL futures costs; EURUSD Manual cost 5.76 price units; BTC 13.75 bp.)
 - **Structural stop:** the nearest opposite pool with b ∈ [0.5, 8]; INCOMPLETE otherwise. The v2 1.5-ATR fallback in `f_invalidation` (L1465-1487) is removed.
-- **Ratios:** CRR; survival N(k) via `f_raceH` with μ = 0 and σ1 = 0.625 for the breaks from S6 (a break before the entry bar has k = 0, N = 1), giving CRR′; CRR′_fix = (c + S·Σ N·g)/(1.9·A) for fixed-contract sizing with the CRR bands (ARCH §11.2, A-21; RT_math); CMR (readout only); CMR_H; RR gross/net; BE; drag = −CRR in the O7 unit and the separate gap-risk readout gap_R = CRR′ − CRR (ARCH §11.2; RT_math pass 2: the break term has zero expectation under O7's symmetric gap fills, so it is a tail, not a drag); L_real.
+- **Ratios:** CRR; survival N(k) via `f_raceH` with μ = 0 and σ1 = 0.625 for the breaks from S6 (a break belongs when B_e ≥ `time_close`_t and B_s < the horizon end; a break before the entry bar, or in progress at the decision close, has k = 0, N = 1; k_b in trading time; ARCH §20.2 R-26, R-27), giving CRR′; CRR′_fix = (c + S·Σ N·g)/(1.9·A) for fixed-contract sizing with the CRR bands (ARCH §11.2, A-21; RT_math); CMR (readout only); CMR_H; RR gross/net; BE; drag = −CRR in the O7 unit and the separate gap-risk readout gap_R = CRR′ − CRR (ARCH §11.2; RT_math pass 2: the break term has zero expectation under O7's symmetric gap fills, so it is a tail, not a drag); L_real.
 - **Events:** tier-A/B checks on the decision and entry bars.
-- **`tradeState`** per side, using the ARCH §11.3 ladder with reasons.
+- **`tradeState`** per side, using the ARCH §11.3 ladder with reasons; no session template → INCOMPLETE "gap risk unknown: no session template" (N2) with CRR′, CRR′_fix and gap_R na (ARCH §20.2 R-42).
+- **Parameter readings** (ARCH §20.2 R-43): preset components per MATH F-56 (EX-08 = their 2-dp rounding); Manual costs as entered with the scenario input inactive; the Manual percent fee per side; BALANCED k = max(0, k_FAST − 1); no target → INCOMPLETE (N9); RR_g and gap_R computed with cost INCOMPLETE.
+- **Read API** `f_crrP(side, S)` for the placebo permission (ARCH §20.2 R-48).
 - **Interfaces:** `stopUp`, `stopDn`; `cPx`; `crr*`, `crrP*`; `cmr*`; `cmrH`; `rrG*`, `rrN*`; `be*`; `drag*`; `gapR*`; `tradeState*`; `tradeReason*`.
 - **Acceptance:**
   - G1-G6;
@@ -404,7 +413,9 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - `--symbol EURUSD` (no preset) yields INCOMPLETE, and with Manual costs uses the percent fee (a small fraction of price, not E12's 5.76 price units);
     - a stock whose root is CL (`--symbol-info apex/validation/python/experiments/E12_tradeability/r10/r10c_sym_stock_cl.json`) yields INCOMPLETE and 𝒞 = OTHER, not CL futures costs;
     - BTC 1h with the Auto preset costs 12.5 bp BASE on every bar, including 16:00-18:00 ET;
-    - on NQ 5m the 16:55 ET bar's CRR′ includes that day's halt with N = 1.
+    - on NQ 5m the 16:55 ET bar's CRR′ includes that day's halt with N = 1; a CME 4h bar whose close falls inside the halt counts that halt with N = 1 (ARCH §20.2 R-26);
+    - a futures symbol with no session template (the EUREX fixture) yields INCOMPLETE "gap risk unknown" with CRR′ na (ARCH §20.2 R-42);
+    - parity with `apex/APEX_TESTS/phase5/ref/ref_s13_risk.py` after its D5 and break-boundary follow-ups (hashes re-run).
 - **Split point:** costs + stop + CRR (S13a) | breaks + events + ladder (S13b).
 - **Rollback:** revert.
 
@@ -413,11 +424,11 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Read:** ARCH §12.1-§12.6, §6.3 (signal machine), §9.5.
 - **Q± checks** in the ARCH §12.3 order, with N0-N19 codes for the leading side.
 - **Persistence:** the marked-level set (200 keys), the 6-bar cooldown per side, no new marker while that side's scenario is live.
-- **Emission:** FAST emits at t. BALANCED: PENDING → the **E16 A.6 confirmation** at t + 1 (close beyond C_t in direction s; T and I untouched; Q and V still hold; tier-A check on t + 2) → emit at t + 1; plus A_c ≠ −1.
+- **Emission:** FAST emits at t. BALANCED: PENDING → the **E16 A.6 confirmation** at t + 1 (close beyond C_t in direction s; T and I untouched: BUY high < T and low > I; Q-Data and V still hold; tier-A check on t + 2; t + 1 must be an engine bar) → emit at t + 1; plus A_c ≠ −1 with A_c the raw consensus (na never abstains). Cooldown: `bar_index` t − last emission ≥ 6 at the qualifying bar. U0 fails N7 in both "Range needed" settings. `sm` is PENDING > LIVE > NEUTRAL; `checkBits` are evaluated completely; arming and confirmation may share a bar (ARCH §20.2 R-47).
 - **Scenario:** the `Scen` record; display lifecycle TARGET (one-tick trade-through) / INVALIDATED (touch) / EXPIRED / REPLACED.
 - **Pools:** the marker label pool (50) created in the engine block at the emission bar (basic "▲ BUY" / "▼ SELL" text; styling in S17); the outcome-tag pool (50) at resolution bars.
 - **Input:** "Range needed for markers" (Provisional allowed / Full).
-- **Data-window plots:** 1 (state), 2 (marker event), 17 (reason code).
+- **Data-window plots:** 1 (state), 2 (marker event), 17 (reason code: na on emission bars, N18 while pending, N19 while live; ARCH §20.2 R-47). M01Out exports `stdChart`; M14 exposes POOR vs MARGINAL per ARCH §11.3.
 - **M19:** the setup-tag ring (reason codes only). Tag texts and tooltips carry no direction, edge or "higher probability" wording: E16 dropped 58 of 59 setup × TF cells, its one non-DROP cell (TC_RETEST 1h, INVERSE_CONTEXT) is significantly worse than matched random entries, and EX_STRUCT 15m's 2-4 pp hit-rate difference is a knife-edge DROP with no R edge (E16 R10.4-R10.6). Acceptance: a string scan of every M19 text finds no "BUY", "SELL", "edge" or "probability".
 - **Interfaces:** `sgState`, `markEvt`, `scen`, `reasonCode`, `checkBits` (D/V/C/Q/M); the marker and outcome pools.
 - **Acceptance:**
@@ -437,22 +448,24 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Read:** ARCH §12.7-§12.8, §7.1 (R formatting), §19.1 (provisional text).
 - **The `Trade` type and the O7 engine:**
   - entry at the next open (FAST O_{t+1}, BALANCED O_{t+2});
-  - an invalid fill is skipped and counted;
+  - an invalid fill (an entry open **at** or beyond I or T) is skipped and counted (ARCH §20.2 R-44);
   - stop by touch (gap at the open);
-  - target by a one-tick trade-through (gap at the open);
+  - target by a one-tick trade-through (gap at the open: an open at or beyond T);
+  - gap exits only on bars after the entry bar;
   - stop first when both trade on one bar;
-  - time exit at emission + H;
-  - cost charged once; R unit S = abs(C_decision − I).
+  - time exit at the close of the emission bar + H;
+  - cost charged once; R unit S = abs(C_decision − I);
+  - no cut at holes; a trade open at the data end is PENDING; placebo levels not tick-rounded; an even median is the mean of the middle two; the mirror per MATH F-64 (ARCH §20.2 R-44).
 - **Ledgers:** the marker ledger (ring of 300 closed), the mirror per marker, and the **placebo** every H bars (τ mod H = 0) in a hashed direction, with median geometry (2.0 / 1.9 ATR until 30 markers exist). The hash is MATH F-65's two-round quadratic hash modulo P_h = 67,108,859 (every intermediate < 2⁵³, exact in Pine's int and float); a linear congruential hash of τ is serially correlated on the arithmetic sequence τ₀ + j·H (MATH AI-9).
-- **Statistics:** overlap-aware intervals; the **three-way verdict** (an anytime CS on block-aggregated marker − placebo net R; ±0.02 R materiality; MDE; no words before 30 markers and 20 blocks).
-- **Text:** the tooltip builder exactly per ARCH §12.7, with the tested-record sentences as constants: the E2 C3 sentence flagged `[provisional]` while [P-E2] is pending; the E17 T6 sentence unflagged (E17 VC) and in its corrected form (no positive net R in any of 32 cells, CI below 0 in 22; on 1h worse than matched random entries at H = 5, 20, 40, 120); the status-line text; the alert short form (used in S16; "no positive net R in 32 cells, CI below 0 in 22").
+- **Statistics:** overlap-aware intervals; the **three-way verdict** (an anytime CS on block-aggregated marker − placebo **gross R** = net R + CRR_i (ARCH §12.8, MATH F-67; ARCH §20.2 R-45); the word gate n_eff,M ≥ 30 − 1e-9; ±0.02 R materiality; MDE; no words before 30 markers and 20 blocks).
+- **Text:** the tooltip builder exactly per ARCH §12.7, with the tested-record sentences as constants: the E2 C3 sentence flagged `[provisional]` while [P-E2] is pending; the E17 T6 sentence unflagged (E17 VC) and in its corrected form (no positive net R in any of 32 cells, CI below 0 in 22; on 1h worse than matched random entries at H = 5, 20, 40, 120); the status-line text; the alert short form (used in S16; "no positive net R in 32 cells, CI below 0 in 22"). The E2 sentence reads "over 8 datasets (mostly NQ 5m and BTC 1h)" (ARCH §20.2 R-46). R values print through `f_fmtR` ("51% [40–62] · n 80"); `f_fmtProb` formats K4 only (ARCH §20.2 R-41).
 - **Remove:** v2 `Trial`, `f_openTrial`, `f_step`, `f_book` (L392-412, 1548-1622).
 - **Lint switched on:** L-WORDS (blocking for "edge", "win rate" and "accuracy" outside the verdict builder).
 - **Interfaces:** `ledMark`, `ledMirror`, `ledPlacebo` (rings); `recordTxt`; `verdictTxt`; `markerTip(...)`.
 - **Acceptance:**
   - G1-G6;
   - **behavioural:**
-    - **O7 parity:** status, exit bar and net R of every marker and placebo trade equal an independent Python re-simulation of E17 T6's rules (port from `apex/validation/python/experiments/E17_horizons_targets/` or `R10_E16_setups/r10_resim.py` conventions) on NQ 1h and ES 5m (max difference 0);
+    - **O7 parity:** status, exit bar and net R of every marker and placebo trade equal an independent Python re-simulation of E17 T6's rules (port from `apex/validation/python/experiments/E17_horizons_targets/` or `R10_E16_setups/r10_resim.py` conventions) on NQ 1h and ES 5m: statuses, bars, counts and fills exact; net R and exit prices within 1e-9·max(1, abs(x)); per-bar Δ̂, h and n_eff,M within 1e-7 (PineTS stores 10 decimals; ARCH §20.2 R-45);
     - the placebo direction sequence is identical across start points;
     - every tooltip contains "not a trade signal" and "not an edge", the E17 T6 / E2 C3 / E16 sentences and no "%" outside R intervals;
     - the E17 T6 sentence contains "22" and "H = 5, 20, 40, 120", and no tooltip, alert or table text contains "32 of 32", "32/32" or "all 32";
@@ -463,7 +476,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 ### S16 · M24 Alerts (≈ 300)
 
 - **Read:** ARCH §14, §15 rule 10.
-- **Bundled `alert()`:** one per confirmed bar in priority order, with `alert.freq_once_per_bar_close` and the message templates of ARCH §14 (decisive words first; prices via `format.mintick`; the dq suffix).
+- **Bundled `alert()`:** one per confirmed bar in priority order (class 9 directly after class 8), with `alert.freq_once_per_bar_close` and the message templates of ARCH §14 (decisive words first; prices via `format.mintick` with no thousands separator; U+2212 minus; the dq suffix); every message of classes 1-12 carries "(not an edge)" and its type tag; under fixed sizing the label reads "CRR′fix"; dedupe keys, class triggers (class 10 needs a rank at t−1), toggles (bundled `alert()` only) and the provisional sweep per SUT-R; titles provisional until S20 (ARCH §20.2 R-51).
 - **Fifteen `alertcondition`s** at global scope from confirmed flags, with constant messages and `{{plot("…")}}` placeholders.
 - **Dedupe:** a `var` key per class.
 - **Opt-in provisional sweep** in §14: `alert()` only, `freq_once_per_bar`, monotone, displayed target only, message prefix "PROVISIONAL".
@@ -474,6 +487,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - **behavioural:**
     - every alert event lies on a bar whose confirmed flag is set;
     - 0 duplicate (class, key) events per run;
+    - a string scan finds "not an edge" and a type tag in every class 1-12 message, and no "," inside any printed price (ARCH §20.2 R-51);
     - the live approximation `repaint_test.mjs … --mode live --live-bars 24 --ticks 3 --alerts` shows 0 confirmed-class alerts on unconfirmed ticks, and the provisional class appears only with "PROVISIONAL" (OFFLINE_TOOLCHAIN T7, reported as an approximation);
     - the plot + `alertcondition` count is ≤ 64 (lint), counting transient parity plots and series-colour plots twice (ARCH §16.2).
 - **Rollback:** revert.
@@ -487,7 +501,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **DQ chip** at bottom right, only when a subsystem is not OK.
 - **Layout:** the collision rule; light-background ink.
 - **Remove:** the v2 Clean delete/recreate renderer (L2351-2363, L2389-2410, L2420-2454), except the neon-zone drawing code, which S18 moves into the Classic preset.
-- **Data window:** finalise the **18 typed data-window plots** (ARCH §13.6).
+- **Data window:** finalise the **18 typed data-window plots** (ARCH §13.6): plots 11-12 per ARCH §20.2 R-49 (the LIVE scenario's frozen I and decision-bar CRR′, else the leading side's plan, else na); 13-14 pooled in U0 (R-36); 16 the engine value held on the unconfirmed bar; 18 the O1 gate at the selected H (R-49). The `inLockout` live-bar display reads the last confirmed engine state (R-54). `f_fmtR` added beside `f_fmtProb` (K4 only; R-41).
 - **Lint switched on:** L-TAG (blocking).
 - **Interfaces:** `viewIn`, `lookIn`; `colBuy`, `colSell`; `f_render*` helpers.
 - **Acceptance:**
@@ -509,7 +523,8 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - the "Timeframe | Bias" table at top right (style rows, BULLISH / BEARISH / NEUTRAL / N/A, "structure state, not a forecast" tooltips);
   - ONE neon zone with the five-line glow (core transparency 10), dashed tether and label ("Target: <type>" / "Draw Score n (rank)" → "PoT(H): xx% ±yy" only when `k4On` / "Swept ✓");
   - iFVG #00B478 (max 3);
-  - the zone target is the live scenario's target, else the leading destination (2-bar challenger);
+  - the zone target is the live scenario's target, else the leading destination (2-bar challenger: another leading side takes over after 2 consecutive engine bars, at once when nothing is shown or the shown side has no T; with no leading side the shown side is kept while its T exists; ARCH §20.2 R-19);
+  - calendar levels read R4/R5's `pdH`/`pdL`/`pwH`/`pwL` (S4 D6; ARCH §20.2 R-54);
   - the Clean target lines are hidden.
 - **Detailed:**
   - the info table at top centre (checks, volatility, tradeability, events, range check with its Wilson interval inline, ARCH §9.3);
@@ -540,7 +555,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - G1-G6;
   - **behavioural:**
     - Debug on NQ 1h, ES 5m, GC 1h and BTC 1h: 0 runtime errors, ≤ 4 tables;
-    - every invariant counter is 0;
+    - every invariant counter is 0 (invariant 2 counted on creation bars only; later same-side pairs within 0.10·A reported separately; ARCH §20.2 R-8);
     - baseline memory ≤ 10,122 floats;
     - Debug never shows EV, Kelly, "EDGE ✓", ETA|hit or a live PoT (grep).
 - **Rollback:** revert.
@@ -551,7 +566,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Input hygiene:** ≈ 85 inputs in groups ①-⑪; `display = display.none`, `minval`/`maxval`; an exact `active` map; tooltips.
 - **Header:**
   - an honesty statement listing the typed-number rule, evidence levels and the NOT RUN items;
-  - comment ledgers of requests (8 / 60), plots (33) and drawings (caps), re-counted.
+  - comment ledgers of requests (8 / 60 with R7 in the object form, 10 / 60 only with the recorded scalar fallback; ARCH §20.2 R-29), plots (33) and drawings (caps), re-counted.
 - **Clean-up:** remove dead code; run the full lint pass with every lint blocking.
 - **Full harness dry run, OFFLINE_TOOLCHAIN T1-T10:**
   - T3 self-test on each dataset; T4 prefix; T5 start; T6 reload (default inputs); T7 live approximation; T9 perturbation (volume → NaN, deleted bars, a spliced roll gap, DST weeks, 1m and 1D charts, `--bars 300`); T10 objects and ms/bar;

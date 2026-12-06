@@ -314,6 +314,23 @@ from the run, a non-preset symbol without `--symbol-info`).
 [0.25, 6]; or `"extremes"`: `ta.highest/lowest(L)[1]` for L = 10, 30, 90, 270, the twin's world). The statistics in §6
 are therefore those of a plausible pool set, not of the S7/S8 pools. `check` never uses the surrogate.
 
+
+### Design rulings that fix the governing setting (ARCH §20.2, 2026-12-06)
+
+| Ruling | Governing setting |
+|---|---|
+| **R-43 D1** | **`preset_form` "components"** (EX-08 = their 2-dp rounding) |
+| **R-43 D2** | `manual_scenario` "ignore" |
+| **R-43 D3** | BALANCED k = max(0, k_FAST − 1) |
+| **R-43 D4** | `no_target` "na" (INCOMPLETE N9) |
+| **R-42 D5 (changed)** | unknown template → **tradeState INCOMPLETE** "gap risk unknown: no session template" (N2), **CRR′, CRR′_fix and gapR na**, CRR still a readout (ARCH §11.3 rung 1 now has it). The reference's crrP = crr is withdrawn |
+| **R-43 D6** | `manual_pct_rule` "per_side" |
+| **R-43 D7** | the survival term on every engine bar where its inputs exist (MATH F-58 and ARCH §11.2, §12.3 corrected) |
+| **R-43 D8** | RR_g and gapR computed with cost INCOMPLETE |
+| **R-26** break boundary | `break_offsets` with `ahead_rule` "end" (a break in progress at the decision close counts with k = 0) |
+
+Code follow-ups: `ref_s13_risk.py` D5 → INCOMPLETE with crrP, crrPfix and gapR na; re-run the section 6 hashes after the `ref_s6_sessions` default changes.
+
 ## 6. Recorded runs (2026-12-06; PineTS 0.13.1, node v22.23.5; script SHA-256 in §9)
 
 ### 6.1 Inputs

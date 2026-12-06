@@ -350,6 +350,15 @@ The OFF upper slope bound is the literal 1.33 (ARCH table), not 1/0.75 = 1.333.
 - every real run had 0 full-ring evictions;
 - the forced test (ρ_tpl = 4) evicts closed blocks only.
 
+
+### Design rulings that fix the governing setting (ARCH §20.2, 2026-12-06)
+
+| Ruling | Governing setting |
+|---|---|
+| **R-39** milestone T5 | `pDisp` identical once both runs hold ≥ W_cal + H + 513 bars (+ ≤ one block; NQL_1h H = 20: from bar 10,565). `k4On`, S, V and the logit bins are declared history-dependent: reported, identity required only with ≥ 2·W_cal + H + 513 bars before the compared window (VALIDATION_PLAN DEV-48) |
+| **R-40** constants and D-items | B_max = ⌈W_cal/W_blk⌉ + 3 with the ⌈W_cal/250⌉ floor (MATH F-48 corrected); the OFF slope bound is the literal 1.33; D1-D13 of section 5 are adopted as written; ring saturation (NQL H = 20: 128/128) and `k4On` flicker are reported |
+| **R-20** probes | the nearest **eligible** candidate (states 4, 5, 6, 11) per side and bucket; role 1 = T_σ while eligible; `pDisp` with the O5 shift at b(d̃) |
+
 ## 6. Recorded runs (2026-12-06; PineTS 0.13.1, node v22.23.5)
 
 ### Inputs

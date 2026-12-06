@@ -253,6 +253,20 @@ How to read a failure:
 | D9 | **Milestone T5** ("DS identical after 513 + 500 bars"): exact on NONE charts, because the logits depend on ATR14, whose RMA seed has fully decayed. On RESEARCH charts, lvr's ATR100 RMA seed decays as 0.99ⁿ; at bar 1013 of a later start, the logit still differs by about 1e-5 | NQ 1h and BTC: 0 differing DS bars after bar 1013 for skip 250 and 1000; logits bit-identical. ES 5m: skip 250 → 10 bars (last 1348), skip 500 → 1 bar (1098), skip ≥ 1000 → 0 (logits still differ by 2e-6 to 8e-6 at bar 1013) | the T5 run on ES should use skip ≥ 1000, or compare from bar 1349. Same mechanism for any lvr consumer |
 | D10 | **PineTS precision** (section 2.3 items 1-3) | p 1.5e-10; logits 3.7e-9 (0.16 of tolerance); BTC 2012 d 2.8e-8 vs full-precision compute | gates as in section 4 |
 
+
+### Design rulings that fix the governing setting (ARCH §20.2, 2026-12-06)
+
+| Ruling | Governing setting |
+|---|---|
+| **R-18** η\*, count, window, rounding | **`eta_form` "dol"** (logit of the clamped pPrior in both cells; within 1e-12 of "arch", D4); `ds_count` raw with `binary_search_rightmost` + the equality fix (D1: MATH F-33 corrected); `ring_window` "bars", a skipped engine bar's slot emptied (D8); `ds_round` half_up; the ring includes bar t |
+| **R-24** milestone T5 (D9) | NONE charts: DS identical after 513 + 500 bars; RESEARCH charts: from bar 1,349 of the later run (ES 5m: skip ≥ 1,000) |
+| **R-16** retention | the incumbent is retained while `st` ∈ {4, 5, 6, 11} and 0 ≤ d ≤ 6.6, **d = 0 included** |
+| **R-23** challenger | MATH F-30b states it as a pure function, and S10 exports the rank-1 key and `pPrior` per side. This reference gains `challenger_step` and a replay check (the residual of section 9) |
+| **R-37** constant | p₀ crosses 0.5 at 0.42156·√H |
+| **R-22** prior cell | evaluated per bar (lvr na → p₀ on that bar, flip counted, ring kept) |
+
+Code follow-ups: `ref_s10_prior.py` default `eta_form` → "dol"; add `challenger_step(incumbent, cand, chKey, ch, nCh)` and a replay check over the exported T sequence.
+
 ## 6. Recorded runs (2026-12-05; PineTS 0.13.1)
 
 File hashes (first 12 hex characters of SHA-256): `refcommon.py` 6ffb6412b558, `ref_s3_atr.py` e726e343cb63, `compare_pinets.py` 827722ea2e67, `run_pinets.mjs` 1fda93bd9a77, twin `s10_probe.pine` 15ad1f33140c.

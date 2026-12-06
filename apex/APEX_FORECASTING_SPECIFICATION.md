@@ -170,7 +170,7 @@ Every anchor is its own horizon-specific empirical distribution: the cone at k =
 ### 3.4 Per-horizon quantiles
 
 - **Estimator:** Hazen (Hyndman-Fan type 5), Q(p) for p ∈ {10, 50, 90} (F-38; E14 P2 parity with `array.percentile_linear_interpolation` within 1e-10 in PineTS; E14 VC, TradingView NOT RUN).
-- **k = H:** an incrementally maintained sorted mirror per tercile gives O(1) quantiles on every confirmed bar. They feed the coverage check (§4), M_{H,g} and EM_H (§3.7), the marker's "Range" line and data-window plots 13-14.
+- **k = H:** an incrementally maintained sorted mirror per tercile gives O(1) quantiles on every confirmed bar. They feed the coverage check (§4), M_{H,g} and EM_H (§3.7), the marker's "Range" line and data-window plots 13-14. On U0 bars plots 13-14 show the pooled band, which equals the drawn U0 polygon. It is computed every U0 bar by merging the three terciles' k = H mirrors (ARCH §20.2 R-36).
 - **Other anchors:** sorted once on the last bar, O(W log W) each (A-19). BUILD_PLAN S11 checks mirror = re-sort parity on every bar of a 3,000-bar window.
 
 ### 3.5 Between anchors: √k interpolation (NOT RUN in E1; P6-F1)
@@ -463,8 +463,8 @@ The A7 "default" rule picks the shortest usable H because BSS vs climatology fal
 | # | Title | Value |
 |---|---|---|
 | 1 | `APEX state −1/0/+1 [L4]` | live scenario side |
-| 13 | `Range q10 at H [L2]` | C_t + A_t·Q_{H,g_t}(10); na when status NONE |
-| 14 | `Range q90 at H [L2]` | C_t + A_t·Q_{H,g_t}(90); na when NONE |
+| 13 | `Range q10 at H [L2]` | C_t + A_t·Q_{H,g_t}(10) in NORMAL/PROVISIONAL; C_t + A_t·Q_{H,pooled}(10) in U0 (the drawn band; ARCH §20.2 R-36); na when status NONE |
+| 14 | `Range q90 at H [L2]` | C_t + A_t·Q_{H,g_t}(90) in NORMAL/PROVISIONAL; pooled in U0 (ARCH §20.2 R-36); na when NONE |
 | 15 | `Range coverage [R]` | ĉ; na while n_eff,cov < 25 **[spec-fill, FI-16]** |
 | 16 | `Vol percentile [L2]` | Hys-B input (not the cone tercile) |
 
@@ -487,7 +487,7 @@ M20 takes no input from M17 (ARCH §3.2). M23 reads `coneStatus`, `EM_H`; M22 re
 
 ### 9.2 Phase 5 acceptance (add to BUILD_PLAN S11 and S17)
 
-1. S11's own list (U3 parity with `e1_eval.py` to ≤ 1e-9 ATR; mirror = re-sort; full-history NQ 1h coverage within 3 pp of 0.80; status change bar counts; rebuild count ≤ signature changes; G5 IDENTICAL on plots 13-14).
+1. S11's own list (U3 parity with `e1_eval.py` to ≤ 1e-9 ATR; mirror = re-sort; Pine full-history coverage = the S11 reference exactly; NQ 1h at H = 20 (uncapped) within 3 pp of 0.80 with Wilson on n_eff reported; NQ 1h at H = 60 (A-44 cap, no coverage claim) and NQL_1h at H = 60 reported, not gated (ARCH §20.2 R-35); status change bar counts; rebuild count ≤ signature changes; G5 IDENTICAL on plots 13-14).
 2. N_cov = ⌈25·H/S⌉ and n_eff,cov reaches 25 at every grid H, including 40 (FI-2).
 3. On a Heikin Ashi chart no path or cone object exists (FI-9).
 4. S17: path colour per §2.3 for each display state; dashed grey exactly ⌈H/6⌉ bars after a stop touch; "✕/✓/EXP/↺" tags at the resolution bar; the same-bar case resolves as Invalidated.

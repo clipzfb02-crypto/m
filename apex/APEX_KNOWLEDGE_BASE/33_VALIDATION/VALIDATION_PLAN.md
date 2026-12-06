@@ -883,3 +883,54 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Reason:** E12 R10 pass 2 found both defects in PineTS on E12's sketch with these fixtures. Test 12 is where APEX's asset-class and template rules are checked.
 - **Time:** 2026-12-05T07:57Z.
 - **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX), and the Phase 5 build gates S0-S3 (static lints, PineTS parity against Python reference twins, behavioural fixtures), which compute none of this plan's statistics.
+
+### DEV-43 · Test 6: a level jumped over leaves the target set on the gap bar (§4.3)
+
+- **Old:** | 6 | Large gap | S05; D1 weekend gaps | GAP flagged when abs(O − C[1]) > 4·A[1]; a gap-through is "no sweep evidence"; levels jumped over are terminal next bar; horizons containing the gap show N3 | C3b, C4b, C4c, X-GAP, X-EVT | RUN |
+- **New:** | 6 | Large gap | S05; D1 weekend gaps | GAP flagged when abs(O − C[1]) > 4·A[1]; a gap-through is "no sweep evidence"; a level the open jumps over leaves the target set **on the gap bar**: state 8 if that bar closes back at or through P, else 7b with the GAP flag; it becomes terminal later, by L8-L11 (ARCH §20.2 R-9); horizons containing the gap show N3 | C3b, C4b, C4c, X-GAP, X-EVT | RUN |
+- **Reason:** ARCH §20.2 R-9. The trade-through happens on the gap bar and the engine records it at that bar's close (ARCH §6.2, DOL §5.3). State 7b is not terminal, so "terminal next bar" contradicted the lifecycle the test checks.
+- **Time:** 2026-12-06T16:08Z.
+- **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX); the Phase 5 build gates S0-S5 (static lints, PineTS parity against Python reference twins, behavioural fixtures); the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files; and the SUT-R scaffold smoke run of `apex/APEX_TESTS/phase6/ref/`. None of these computes this plan's statistics.
+
+### DEV-44 · X-MERGE checks the merge rule at creation (§4.2)
+
+- **Old:** | X-MERGE | no duplicate keys; no same-side pair within 0.10·A; on S42 exactly one live BSL pool at 101.00 and one SSL pool at 100.00 while untraded |
+- **New:** | X-MERGE | no duplicate live keys (always a violation); on each creation bar, no new point candidate within 0.10·A_t of a live candidate of its merge class; pairs that fall within 0.10·A later (A grew, or an outward merge moved a price) are counted and reported, not violations (ARCH §20.2 R-8; ARCH §6.2 invariant 2); on S42 exactly one live BSL pool at 101.00 and one SSL pool at 100.00 while untraded |
+- **Reason:** ARCH §20.2 R-8. DOL §5.5 and E6 D.1 define merging at creation only. An every-bar reading flags pairs that the design never merges, so it would fail a correct engine.
+- **Time:** 2026-12-06T16:08Z.
+- **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX); the Phase 5 build gates S0-S5 (static lints, PineTS parity against Python reference twins, behavioural fixtures); the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files; and the SUT-R scaffold smoke run of `apex/APEX_TESTS/phase6/ref/`. None of these computes this plan's statistics. Disclosed: the SUT-R scaffold smoke on NQ 1h found same-side pairs within 0.10·A on 361 of 1,987 bars, which its README attributes to A growing after creation. That count motivated the question; it is a smoke run of the reference, not this plan's X-MERGE run.
+
+### DEV-45 · Test 11: the previous-day level after a CME holiday (§4.3)
+
+- **Old:** | 11 | Exchange holiday | S13 | short and missing sessions: HOLE flag inside a session; no partial day shown as a complete PD; sessions flagged APPROX | C1, C2a, X-GAP (HOLE) | RUN |
+- **New:** | 11 | Exchange holiday | S13 | short and missing sessions: HOLE flag inside a session; no partial day shown as a complete PD; sessions flagged APPROX; PD/PDH/PDL follow the exchange's D bar (R4). Offline parity of PDH/PDL on the trade date after a CME holiday is **NOT RUN**: the harness gives the holiday session its own D bar, while the exchange folds it into the next business day (H-S4-2; ARCH §20.2 R-55). It is listed as NOT RUN and never counted as passed | C1, C2a, X-GAP (HOLE) | RUN (post-holiday PDH/PDL parity NOT RUN) |
+- **Reason:** ARCH §20.2 R-55. The harness cannot reproduce the exchange's trade-date fold, so a PASS on those dates would compare the harness with itself. A stated gap is more honest than a false PASS.
+- **Time:** 2026-12-06T16:08Z.
+- **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX); the Phase 5 build gates S0-S5 (static lints, PineTS parity against Python reference twins, behavioural fixtures); the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files; and the SUT-R scaffold smoke run of `apex/APEX_TESTS/phase6/ref/`. None of these computes this plan's statistics. Disclosed: H-S4-2 was recorded during the S4 build (STEP_LOG) as a property of the harness's session aggregation; no APEX statistic was computed.
+
+### DEV-46 · The probe exports the `key0` triple, not a hash (§1.3)
+
+- **Old:** per side the target top, bottom and `key0` hash;
+- **New:** per side the target top, bottom and `key0` as its three fields (keyTk, kind, formT; there is no hash, ARCH §20.2 R-50; this adds up to four single plots to the count above, and kind can share a bitmask plot);
+- **Reason:** ARCH §20.2 R-50. A hash could collide, and the triple is exact. The built S3 constants and the creation key (kind, keyTk, formT) govern, and SUT-R exports the same triple.
+- **Time:** 2026-12-06T16:08Z.
+- **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX); the Phase 5 build gates S0-S5 (static lints, PineTS parity against Python reference twins, behavioural fixtures); the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files; and the SUT-R scaffold smoke run of `apex/APEX_TESTS/phase6/ref/`. None of these computes this plan's statistics.
+
+### DEV-47 · T5 history-dependent displays include the volatility state (§1.3)
+
+- **Old:** **History-dependent displays** for T5 (declared in advance): Draw Score (500-bar ring), K4 gate and Reach (W_cal window), Range q10/q90 (cone rings, W_g = 33·H per tercile), Range coverage (25·H/S origins), the marker/placebo records (300-record rings), and anything gated by them (marker events, through the cone-status check).
+- **New:** **History-dependent displays** for T5 (declared in advance): Draw Score (500-bar ring), K4 gate and Reach (W_cal window), Range q10/q90 (cone rings, W_g = 33·H per tercile), Range coverage (25·H/S origins), the marker/placebo records (300-record rings), Vol percentile and the probe's Hys-B state (the warm-up latch, the 20-session slot rings and the Hys-B memory; ARCH §20.2 R-31), and anything gated by them (marker events, through the cone-status check and the EXPANDED/WARMUP block). These are gated on tail agreement (≥ 98% of the last 1,000 bars), with `bars_to_converge` and the episodes reported.
+- **Reason:** ARCH §20.2 R-31. The volatility state carries a latch, slot rings and hysteresis memory by design (ARCH §6.3, MATH F-17), so a later start converges later than 2·H. The other T5 outputs are unchanged, and the P6-S1 pass list (§3.4, DEV-3) is not changed by this entry.
+- **Time:** 2026-12-06T16:08Z.
+- **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX); the Phase 5 build gates S0-S5 (static lints, PineTS parity against Python reference twins, behavioural fixtures); the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files; and the SUT-R scaffold smoke run of `apex/APEX_TESTS/phase6/ref/`. None of these computes this plan's statistics. Disclosed: the S9 reference twin (`ref_s9_vol`) measured `bars_to_converge` for `vState` of 840 and 696 bars on NQ 1h and 5,501 and 5,989 bars on ES 5m (skips 250 and 1,000), against 2·H = 120. That measurement prompted the ruling.
+
+### DEV-48 · P6-S1: "K4 gate on" identity needs two calibration windows (§3.4, as amended by DEV-3)
+
+- **Old:**   - Draw Score and "K4 gate on" are identical on the last 1,000 bars (W9).
+- **New:**
+  - Draw Score is identical on the last 1,000 bars (W9).
+  - "K4 gate on" is identical on the last 1,000 bars where both runs hold ≥ 2·W_cal + H + 513 bars before that window (ARCH §20.2 R-39). On a dataset that does not meet this, the "K4 gate on" identity is **NOT RUN**: the share of agreeing bars and the last differing bar are reported, and it is never counted as passed.
+  - The same rule binds VP-R3 (= P6-S1) and AC-5.
+- **Reason:** ARCH §20.2 R-39. S, V and the logit bins sum the p_disp frozen at issue, so they converge about W_cal bars after p_disp, which itself is identical once both runs hold ≥ W_cal + H + 513 bars (plus at most one block). §1.3 already declared the K4 gate history-dependent, so the old clause contradicted the plan's own declaration. The new clause keeps the strict identity where it is reachable and reports it honestly where it is not.
+- **Time:** 2026-12-06T16:08Z.
+- **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX); the Phase 5 build gates S0-S5 (static lints, PineTS parity against Python reference twins, behavioural fixtures); the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files; and the SUT-R scaffold smoke run of `apex/APEX_TESTS/phase6/ref/`. None of these computes this plan's statistics. Disclosed: the S12 reference twin (`ref_s12_calib`, a surrogate run on NQL 1h at H = 20, skips 250 and 1,000) showed `k4On` differing on 276 bars, the last at bar 15,728 of 16,488, between start offsets. That measurement prompted the ruling.

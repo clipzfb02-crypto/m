@@ -259,6 +259,16 @@ Notes:
 - The S15 card names "an anytime CS on block-aggregated marker − placebo **net** R". ARCH as amended (RT_math M-25) uses R before costs, because the marker and placebo costs differ by construction; the reference follows the amendment (D10).
 - The surrogate marker stream is not ARCH's marker logic. Its role is to give the engine and the rings realistic inputs at a realistic rate (P6-M2). It uses persistent pivot pools of length 21 (16 markers per 1,000 bars on NQ 1h BALANCED); with lengths [3, 8] the rate was 6-9 times higher (89-139 per 1,000 bars), and with rolling extremes re-keyed every bar about 10 times higher.
 
+
+### Design rulings that fix the governing setting (ARCH §20.2, 2026-12-06)
+
+| Ruling | Governing setting |
+|---|---|
+| **R-44** O7 | D1 (open **at** or beyond I or T is invalid), D2, D3, D5, D6 and D7 govern; ARCH §12.8 corrected |
+| **R-45** verdict and tolerances | **D10** gross R governs (BUILD_PLAN S15 corrected); **D18** n_eff,M ≥ 30 − 1e-9 adopted into MATH F-67 and ARCH §12.8; **B1** tolerances replace "max difference 0" in BUILD_PLAN S15 |
+| **R-46** D17 | the §12.7 mock-up now prints "over 8 datasets (mostly NQ 5m and BTC 1h)"; the "%" there is gone |
+| **R-48** permission | the placebo permission reads M22's `f_crrP(side, S)` |
+
 ## 6. Recorded runs (2026-12-06)
 
 ### Inputs

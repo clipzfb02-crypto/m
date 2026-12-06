@@ -252,6 +252,23 @@ $PY $R/tests/test_ref_s6_sessions.py
 | Data lab | NQ 1h 2026-03-18 17:00 ET: a 1-volume bar inside the halt | the one failing unlisted day (gap share 0.9962, PASS) |
 | Data lab | 11 NQ 1h trading days with unpredicted gaps (holidays and early closes) | listed (section 6). The template does not predict holidays (BUILD_PLAN S6) |
 
+
+### Design rulings that fix the governing setting (ARCH §20.2, 2026-12-06)
+
+The S6 Pine and its review follow these settings. The FOLLOW-UP for S6 in `apex/APEX_TESTS/phase5/STEP_LOG.md` lists them for the reviewer.
+
+| Ruling | Governing setting | Was |
+|---|---|---|
+| **R-26** break membership | **`ahead_rule` "end"**: a break belongs iff B_e ≥ `time_close` and B_s < the horizon end; a break in progress at the close has k = 0, N = 1 (MATH F-24, F-58 and ARCH §11.2 corrected) | default "start" |
+| **R-27** k_b | `k_rule` "trading" (unchanged default) | — |
+| **R-25** HOLE | a gap net of the template's scheduled breaks > 4 h; no template → every > 4 h gap (MATH F-06) | — |
+| **R-28** no template | `slotIdx` na (this reference's reading), π = pct_raw, no slot tables, RVOL and THIN na; REGISTRY SES-01 corrected | SES-01 said "slot from UTC" |
+| **R-29** R7 | never the tuple form. Preferred: one call in the object form (`R7Bar.new(high, low, time)`, budget 8 / 60 unchanged); fallback: three scalar calls, as this card's probe uses (10 calls, recorded as a deviation). `ltfTf` = the largest TF dividing every session boundary in use and the chart TF (grid 30 / 15 / 60 reduced to its gcd with the chart TF); `timeframe.period` where no session is read | the tuple form |
+| **R-30** design-silent | an empty instance finalises nothing; two instances finalising on one bar both finalise; the parser trims and collapses spaces, and tiers are case-insensitive; the type → template map of section 2; STALE iff every listed e < the bar's open time; F-23 per-bar exactness | — |
+| **R-30** over-cap lines | **valid lines beyond 200 count as rejected** ("over the 200 cap") | counted in neither |
+
+Code follow-ups: `ref_s6_sessions.py` default `ahead_rule` → "end"; `parse_events` counts the lines beyond 200 in `evRejected`. Then re-run the section 6 hashes, and the `ref_s13_risk` hashes that read `break_offsets`.
+
 ## 6. Recorded runs (re-run 2026-12-06 after the verifier fixes; ref_s6_sessions.py sha256 c13c26ec…, refcommon.py 6ffb6412…, probe 4700242b…)
 
 ### Inputs

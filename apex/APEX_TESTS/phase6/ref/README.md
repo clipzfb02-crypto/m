@@ -624,6 +624,160 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
 
 Known items already registered elsewhere (not repeated): VALIDATION_PLAN AI-V1 … AI-V10.
 
+## Design rulings (2026-12-06)
+
+The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md` §20.2, "Design rulings 2026-12-06" (ids R-1…R-55). The governing text was then corrected in ARCH, MATH, DOL, FORECASTING, the REGISTRY and BUILD_PLAN S7-S20.
+
+**What SUT-R must do:**
+- Where a ruling adopts SUT-R's reading, keep it.
+- Where a ruling differs, change the module. Each such change is listed under "Code follow-ups" at the end of this section.
+- Where a ruling leaves a choice as a scenario option (the `tv9` switches), the default stays raw.
+
+**Ruling for each item:**
+
+| Item | Ruling | Effect on SUT-R |
+|---|---|---|
+| AI-R1 plots 11-12 | R-49 | adopted (LIVE scenario's frozen I and decision-bar CRR′, else the leading side's plan, else na) |
+| AI-R2 codes, `key0` | R-50 | **change**: KD/SRC numbers follow the built S3 constants (`KD_OB_UP` 4, `KD_OB_DN` 5, 6-7 reserved, `KD_RNG_H` 8, `KD_RNG_L` 9, `KD_GAP` 10; `SRC_*` 0-14 as in R-50); `key0` = the triple, no hash |
+| AI-R3 lifecycle event code | R-5 | adopted (DOL §5.4 selection; the earlier priority list stays withdrawn) |
+| AI-R4 plot 17 | R-47 | adopted (na on emission bars, N18 pending, N19 live) |
+| AI-R5 class 9 order | R-51 | adopted (directly after class 8) |
+| AI-R6 titles | R-51 | provisional until S16/S20 and the probe fix them |
+| AI-R7 plot 16 | R-49 | adopted (engine value, held on the unconfirmed bar) |
+| AI-R8 plot 18 | R-49 | adopted (O1 gate at the selected H) |
+| AI-R9 B_max | R-40 | adopted (ARCH: floor ⌈W_cal/250⌉, + 3); `apex_math_reference.py` is the one to change |
+| AI-R10 step names | — | no ruling needed; this directory's convention stands |
+| AI-L1 dead-key push | R-2 | adopted (7b, 8, zone 12, arrival guards only) |
+| AI-L2 raid-drop / HOLE | R-2, R-3 | adopted (no dead key) |
+| AI-L3 aggregate | R-5 | adopted (flags = selected event; `evAny` any-object) |
+| AI-L4 zone partial | R-6 | adopted (DOL Z1-Z6, CE δ = 0.5) |
+| AI-L5 touch on 3 and 11 | R-6 | adopted (touch moves and updates only 4-6) |
+| AI-L6 `KD_GAP` | R-6 | adopted (point lifecycle, zone merge class) |
+| AI-L7 GAP flag | R-7 | adopted (open beyond P) |
+| AI-L8 k, j | R-7 | adopted (engine closes) |
+| AI-L9 maxAway | R-1 | adopted (A′, unchanged while A′ na) |
+| AI-L10 E3 collections | R-7, R-3 | adopted (pool, park, watch, registry) |
+| AI-L11 parked zone state | R-6 | adopted (`st` 3, keeps `maxAway`, `fill`, key) |
+| AI-L12 watch FIFO eviction | R-7 | adopted (counted, no event, unresolved) |
+| AI-L13 E3 order | R-7 | adopted (segment break → pool → park → watches of t−1 → new watches → raid-drop) |
+| AI-L14 ring duplicates | R-2 | adopted (unique FIFO 64) |
+| AI-L15 A′ na | R-7 | adopted |
+| AI-L16 event codes | R-7 | adopted (shock TR ≥ 3·A′; displacement A′; MSS is M03's) |
+| AI-L17 segment-break owner | R-3 | adopted (M06 at the start of E3) |
+| AI-L18 nine-digit comparisons | — | not ruled (a TradingView-only behaviour; raw default stays, `tv9` is a scenario switch) |
+| AI-L19 invariant 2 | R-8 | adopted (creation bars only) |
+| AI-L20 S8 ranges | R-9 | adopted (per-TF and cross-TF min-max, differences explained) |
+| AI-L21 test 6 | R-9 | adopted (8 or 7b on the gap bar; VALIDATION_PLAN DEV-43) |
+| AI-L22 non-engine trade-through | R-7 | **change**: the next engine bar tests the max high / min low over the bars since the last engine bar and stamps the event on itself |
+| AI-L23 repeated crops | R-6 | adopted (11 → 11 events) |
+| AI-L24 `tradedBest` | R-7 | adopted (L6, L7, Z3, Z4) |
+| AI-L25 ring ownership | R-2 | adopted (one write path `f_pushDead`, M06 state, M04 guards call it) |
+| R-L1 FVG quality gate | R-10 | **change**: the gate is **kept**; implement MATH F-11b (q ≥ 0.45 on chart FVGs, with the BOS-within-3-bars term from the swing-5 BOS tracker); HTF FVGs ungated; remove "ON raises" |
+| R-L2 origin lockout | R-1 | adopted (zones only) |
+| R-L3 HTF zone at arrival | R-1 | **change if needed**: the arrival-bar term uses A′ (not A_t), floored at 0, 0 when A′ is na |
+| R-L4 dead keys | R-2 | adopted |
+| R-L5 insert order | R-4 | adopted (DOL §3.5 governs ARCH §4.2 E6) |
+| R-L6 registry path | R-4 | adopted (re-entry only, `countEq` false, `RC_REENTRY` on registry and park entrants) |
+| R-L7 PD/PW/PM | R-11 | adopted (`formT` = R4-R6 `time[1]`); `M13Out` gains `pdT`/`pwT`/`pmT` |
+| R-L8 pivots carry tfSec | R-11 | **change**: M13 pivots carry their row; `src` from the row |
+| R-L9 styles | R-11 | adopted |
+| R-L10 same print | R-11 | adopted |
+| R-L11 anchor scan | R-11 | adopted (≤ 300 bars; `tfOpenBar` display only; HTF FVGs from `confT`) |
+| R-L12 HOLE in an arrival window | R-3 | adopted (not inserted, no dead key) |
+| R-L13 re-entry into a full pool | R-4 | adopted (strictly nearer than the farthest non-incumbent) |
+| R-L14 ejected HTF zones | R-6 | adopted (event 13, then park) |
+| R-L15 "farthest" ties | R-4 | adopted (larger key goes) |
+| R-L16 tracker thresholds | R-12 | adopted |
+| R-L17 void merge | R-12 | adopted |
+| R-L18 iFVG upkeep | R-12 | adopted |
+| R-L19 regions | R-13 | **change**: centre = (lo + hi)/2; source families as R-13 (imbalance family for zone members) |
+| R-L20 merge tolerance | R-8 | adopted (VALIDATION_PLAN DEV-44) |
+| R-L21 re-merge every τ mod 5 | R-4 | adopted (a no-op re-merge is not counted) |
+| R-L22 eligibility | R-15 | adopted ({4, 5, 6, 11}) |
+| AI-K1 retention | R-16 | **change**: retain while 0 ≤ d ≤ 6.6 (d = 0 included) |
+| AI-K2 out-of-band incumbent listed | R-15 | adopted |
+| AI-K3 ties | R-17 | adopted (pPrior, d, key) |
+| AI-K4 eligible states | R-15 | adopted |
+| AI-K5 leading side | R-17 | adopted (MATH F-31) |
+| AI-K6 Approaching | R-17 | adopted (every pool object in 4/5) |
+| AI-K7 d_app guard | R-17 | adopted (guard only, counted) |
+| AI-K8 / K9 / K10 ring window | R-18 | adopted (`bar_index` [t−499, t], bar t included, DS on warm bars) |
+| AI-K11 η* | R-18 | adopted (logit of the clamped pPrior in both cells) |
+| AI-K12 leftmost vs rightmost | R-18 | adopted (rightmost + equality fix; MATH F-33 corrected) |
+| AI-K13 ETA50 | R-19 | adopted (every engine bar; Detailed/Debug only) |
+| AI-K14 first touch | R-19 | adopted |
+| AI-K15 role-1 probe | R-20 | adopted (none while T is outside [0.25, 6]) |
+| AI-K16 probe population | R-20 | adopted (nearest eligible) |
+| AI-K17 pDisp shift | R-20 | adopted |
+| AI-K18 `tgtChgWhy` | R-21 | adopted (1 first, 2 lifecycle, 3 eject, 4 trim, 5 band, 6 challenger, 7 unexplained) |
+| AI-K19 RC owners | R-14 | **change**: M17 writes `RC_FRESH` (from M12 `tdIdx`), `RC_PRIOR_SWEEP` (7b/8 on that side in the last 24 engine bars), `RC_ROUTE_*` (T_σ only); M05 writes `RC_REGION_MULTI`, `RC_CONFLUENCE` |
+| AI-K20 prior cell flip | R-22 | adopted (per bar, counted, ring kept; ARCH §8.4 corrected) |
+| AI-K21 asset class | R-22 | **change**: `sutr_types.asset_class` applies ARCH §8.2's `syminfo.type == "futures"` clause |
+| AI-K22 Classic zone | R-19 | adopted |
+| AI-K23 comparisons, Φ | — | adopted as read (raw; Φ = the Pine's erfc); the nine-digit TradingView case is not ruled (NOT RUN offline) |
+| AI-K24 dTk, imPark | R-19 | adopted |
+| AI-S1 transition rule | R-47 | adopted |
+| AI-S2 BALANCED confirmation | R-47 | adopted |
+| AI-S3 A_c | R-47 | adopted (raw consensus; na never abstains) |
+| AI-S4 cooldown clock | R-47 | adopted |
+| AI-S5 check readings | R-47 | adopted; `M01Out.stdChart` and the M14 POOR/MARGINAL split become interfaces |
+| AI-S6 "Range needed" | R-47 | adopted (U0 fails N7 in both settings) |
+| AI-S7 O7 conventions | R-44 | adopted |
+| AI-S8 scenario display | R-44 | adopted |
+| AI-S9 placebo | R-48 | adopted; M22 exposes `f_crrP(side, S)` |
+| AI-S10 mirror | R-44 | adopted |
+| AI-S11 plots 11-12 | R-49 | adopted |
+| AI-S12 message = decision bar | R-51 | adopted |
+| AI-S13 formatting | R-51 | adopted (`format.mintick`, no thousands separator, U+2212) |
+| AI-S14 templates for other classes | R-51 | adopted; every class 1-12 message adds "(not an edge)" and its type tag (**change** if missing) |
+| AI-S15 dedupe | R-51 | adopted |
+| AI-S16 class triggers | R-51 | adopted |
+| AI-S17 toggles | R-51 | adopted |
+| AI-S18 provisional sweep | R-51 | adopted |
+| AI-S19 CRR′fix | R-51 | adopted; the label reads "CRR′fix" (**change** if it prints "CRR′") |
+| AI-S20 M24 placement | — | no ruling needed (code organisation) |
+| AI-S21 out of scope | — | no ruling needed (BUILD_PLAN S15b / M25) |
+| AI-S22 `sm` | R-47 | adopted |
+| AI-S23 `checkBits` | R-47 | adopted |
+| AI-S24 arming and confirmation | R-47 | adopted |
+
+**Other rulings that bind SUT-R:**
+- **R-25** HOLE: a gap net of the template's scheduled breaks > 4 h.
+- **R-26** break membership: B_e ≥ `time_close`.
+- **R-27** k_b in trading time.
+- **R-28** no template → `slotIdx` na.
+- **R-33** RVOL stores per-session mean volume per bar.
+- **R-34** wV warm-up and na volume.
+- **R-36** U0 plots 13-14 pooled.
+- **R-37** 0.42156.
+- **R-42** no template → INCOMPLETE "gap risk unknown".
+- **R-45** verdict in gross R, the 30 − 1e-9 guard and the S15 tolerances.
+- **R-53** `atrE` = A while ATR200 is na.
+
+**Code follow-ups for this directory:**
+- `sutr_liquidity`:
+  - F-11b quality gate;
+  - arrival `maxAway` with A′;
+  - region centre and families;
+  - `RC_REENTRY` on park entrants.
+- `sutr_lifecycle`: non-engine trade-through window.
+- `sutr_ranking`:
+  - retention at d = 0;
+  - the RC owners of R-14;
+  - export the rank-1 key and `pPrior` for the F-30b replay.
+- `sutr_types`:
+  - KD/SRC renumbering;
+  - `asset_class` futures clause;
+  - `M13Out.pdT/pwT/pmT` and the pivot row;
+  - `M01Out.stdChart`;
+  - M14 POOR/MARGINAL;
+  - `atrE` fallback.
+- `sutr_signal`:
+  - "(not an edge)" and type tags on classes 1-12;
+  - the "CRR′fix" label;
+  - read `f_crrP`.
+- `apex_math_reference.py`: B_max + 3 and the W_blk floor.
+
 ## Rules for module writers (checklist)
 
 1. Implement exactly the signatures above in the named file; add private helpers freely. Put tests in

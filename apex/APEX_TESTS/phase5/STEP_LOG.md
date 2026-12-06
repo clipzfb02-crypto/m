@@ -7138,3 +7138,123 @@ an exact per-plot comparison of the dry-run outputs against the recorded runs.
 
 ### NOTE (orchestrator, 2026-12-06 15:49 UTC)
 The S6 writer STARTED at about 15:45 UTC (S5 reviewed, commit 101a81c). Any design ruling that touches S6 must go to the S6 REVIEWER as a FOLLOW-UP note here, not into the S6 card.
+
+### FOLLOW-UP for step S0 (lead architect, 2026-12-06; ARCH §20.2 "Design rulings 2026-12-06")
+- **R-52 · L-WORDS start date.** "edge", "win rate" and "accuracy" outside the verdict builder are blocking from
+  **S15** (the S15 card), not S17 as the S0 card says. The rest of L-WORDS, and L-TAG, become blocking at S17.
+  `lint_apex.sh` already does this. No code change.
+
+### FOLLOW-UP for step S2 (lead architect, 2026-12-06)
+- **R-16 · d = 0 retains (answers the S2 residual "S10 / architect: decide whether d = 0 on a live level retains").**
+  The incumbent is retained while `st` ∈ {4, 5, 6, 11} and 0 ≤ d ≤ 6.6. d = 0 is included, and d na is not retained.
+  Leaving that set is a "band" death (`tgtChgWhy` 5).
+  - The 6 BTC 1h bars (close = level price) are the case this fixes.
+  - The interim S2 rule (`qKeep`: `qCD > 0.0`) is replaced by M17 at S10, whose card now states 0 ≤ d.
+  - No change to the built S2 code before S10.
+- **R-54 · confirmed:**
+  - S2 D3 (ejection and re-entry pulled forward to S2) is accepted.
+  - `inLockout` on the live bar: S17 reads the last confirmed engine state (ARCH §4.3 V5).
+
+### FOLLOW-UP for step S3 (lead architect, 2026-12-06)
+- **R-25 · HOLE.** HOLE_t iff the gap [`time_close`_{t−1}, `time`_t), minus its overlap with the template's scheduled
+  breaks, exceeds 4 h. With no template, every > 4 h gap is a HOLE. Holidays and early closes are HOLEs.
+  - S3's "every > 4 h gap" is the no-template branch. S6 narrows M01's flag (MATH F-06).
+- **R-53 · `atrE`** = max(A, ATR200), or A while ATR200 is na. This is as built. No change. SUT-R `sutr_types` and
+  `ref_s3_atr` follow.
+- **R-41 · percent formatting.**
+  - `f_fmtProb(p, k, hw)` formats **K4 only** ("64% ±6").
+  - R values use a new `f_fmtR(p, lo, hi, n)` ("51% [40–62] · n 80"; ARCH §7.1, §7.3).
+  - The built `f_fmtProb` also accepts NKR.
+  - Code follow-up for the first step that renders an R value (S15/S17): drop the NKR branch and add `f_fmtR`.
+    `lint_apex.sh` already whitelists `f_fmtR`.
+- **R-50 · codes and `key0`.**
+  - The built KD / SRC / ST / N / alert-class codes govern, and SUT-R renumbers to them.
+  - `key0` is the creation-key triple (keyTk, kind, formT). There is no hash. The S17-S19 probe exports three plots
+    (VALIDATION_PLAN DEV-46).
+- **R-10 · `fvgQMin`.**
+  - The S3 input "Min FVG Quality" retires at S7. It becomes the fixed constant 0.45 (ARCH §17.4), applied with the
+    quality formula MATH F-11b (`dispMult` 1.2, the M129 BOS tracker kept).
+  - HTF FVGs carry quality as an attribute only. The BUILD_PLAN S7 card has this.
+
+### FOLLOW-UP for step S4 (lead architect, 2026-12-06)
+- **R-29 · R7.**
+  - Never the tuple form. Preferred: one call in the object form (`R7Bar.new(high, low, time)`), which keeps the
+    §16.1 budget at 8 calls and 60 elements.
+  - Fallback: three scalar calls, only if the object form fails the S6 gate or the TradingView compile. It is then
+    recorded as a deviation, and L-REQ is raised to ≤ 10.
+  - `ltfTf` is the largest TF dividing every session boundary in use **and** the chart TF. S4 built only the "else
+    60" branch, and S6 completes it.
+  - `lint_apex.sh` keeps ≤ 8 calls unless the fallback is recorded.
+- **R-54 · confirmed:**
+  - S4 D5: §16.1 R3 governs. An EXE row at or below the chart TF is discarded (N/A), equality included.
+  - S4 D6: R4/R5's `pdH`/`pdL`/`pwH`/`pwL` replace v2's `aPDH`… S18 reads those.
+  - `HTF_AGE` = 2.0.
+- **R-11 · interfaces.**
+  - formT of PD/PW/PM is the R4-R6 `time[1]`. `pdT`/`pwT`/`pmT` are already built.
+  - M13 pivots carry their row, and `src` comes from the row.
+  - No code change in S4.
+- **R-10 · HTF FVGs.** They have no quality gate. Their quality (`htfFQ`) is an attribute only.
+- **H-S4-2 → R-55.**
+  - APEX follows the exchange's D bar (R4).
+  - Offline PDH/PDL parity on the trade date after a CME holiday is **NOT RUN**, because the harness gives the
+    holiday session its own D bar. It is never counted as passed.
+  - VALIDATION_PLAN test 11 now states this (DEV-45).
+
+### FOLLOW-UP for step S5 (lead architect, 2026-12-06)
+- **R-54 · the S5 writer deviations are confirmed:**
+  - ρ priors are keyed by **rung**, not by style. ARCH §17.2's ρ row now says so: it is an erratum under auto-fit,
+    and this answers the S5 D1 request.
+  - `EQ_ATR` = 0.10 is a constant. The `eqTol` input retires at S7, because 0.10·A is universal (§17.4).
+  - `UNSW_CAP` = 1,000.
+  - Pivot visibility is "prev".
+  - Also confirmed: the earliest R^H, W_H, and MSS raid pools against registered swings.
+  - KB04's acceptance precedence is not adopted.
+  - No code change.
+
+### FOLLOW-UP for step S6, for the S6 REVIEWER (lead architect, 2026-12-06)
+The S6 card was not edited, because the writer had started. Where the card's text and ARCH §20.2 differ, **the
+ruling governs**. Check each of the following.
+- **R-26 · break membership.**
+  - The card says "a break belongs to the plan iff it starts at or after the decision bar's `time_close`". The
+    ruling is: **B_e ≥ `time_close`_t** and B_s < the horizon end.
+  - A break already in progress at the close counts with k = 0, N = 1.
+  - Required fixture: a CME 4h bar (14:00-18:00 CT) that contains the halt start must list that day's halt with
+    k = 0.
+  - The NQ 5m 16:55 and NQ 1h 16:00 cases are unchanged.
+  - `ref_s6_sessions` `ahead_rule` "end" governs. Its default is still "start" until the reference follow-up lands,
+    so pass "end" explicitly in the parity runs.
+- **R-27 · k_b in trading time.** The card's k_j = max(0, ⌈(T_b − T_e)/Δ⌉) is replaced by
+  k_b = max(0, ⌈(T_b − T_e − D_b)/Δ⌉), where D_b is the summed length of the template's scheduled breaks inside
+  [T_e, T_b). This is `ref_s6` `k_rule` "trading", which is already the default.
+- **R-25 · HOLE.**
+  - The flag is a gap net of the template's scheduled breaks > 4 h.
+  - With no template, every > 4 h gap is a HOLE.
+  - Holidays and early closes are HOLEs.
+  - The overlap arithmetic must be exact (MATH F-06).
+- **R-28 · no template.**
+  - `slotIdx` = na. The card names only 30-minute home-zone slots.
+  - π = pctRaw. There are no TR or volume slot tables, and RVOL and THIN are na.
+  - Crypto keeps its UTC template.
+- **R-30 · event parser and design-silent items.**
+  - Valid lines beyond 200 **count as rejected** ("over the 200 cap"). The card says only "≤ 200 (time, tier)
+    pairs", and the reference currently counts them in neither; that is a `ref_s6` code follow-up.
+  - Lines are trimmed and inner spaces collapsed, and the tier letter is case-insensitive. An unknown tier is
+    rejected and counted (VALIDATION_PLAN DEV-40).
+  - STALE iff every listed e < the bar's **open** time, which is more precise than the card's "in the past".
+  - An instance with no value finalises nothing. Two instances finalising on one bar both finalise.
+  - Exactness is per bar (F-23).
+  - The type → template map is the one in R-30.
+- **R-29 · R7.**
+  - The writer's one-call object form (`R7Bar.new(high, low, time)`) is the preferred form and keeps 8 / 60.
+  - The card's tuple form is withdrawn.
+  - Check that the object form runs clean in PineTS on bars without intrabars, with and without `--lower`, and that
+    its h / l / t equal the scalar probe of `ref_s6` §2.7 on the fixture.
+  - `ltfTf` = the largest TF dividing every session boundary in use and the chart TF. The writer computes it as a
+    gcd. Check that the opening-range boundary (S + 15 or + 30 min, when OR is on) enters that gcd, and that
+    `timeframe.period` is used where no session is read (sessions are OFF above 1h, R-11).
+- **R-14 · `tdIdx`.** M12 exports a trading-day index `tdIdx` (the UTC date with no template). M17 sets `RC_FRESH`
+  from it at S10.
+- **R-42 · no-template output.** M12 must expose "no template" so that M22 (S13) sets tradeState INCOMPLETE with
+  "gap risk unknown: no session template", and CRR′, CRR′_fix and gap_R na.
+- After the `ref_s6_sessions` follow-ups (the `ahead_rule` default, the over-200 count), re-run its section 6 hashes
+  and the `ref_s13_risk` hashes that read `break_offsets`.
