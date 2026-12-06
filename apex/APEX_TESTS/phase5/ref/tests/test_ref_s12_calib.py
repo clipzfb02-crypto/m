@@ -579,6 +579,22 @@ class TestExportAndCheck(unittest.TestCase):
         self.assertEqual(len(r["violations"]), 2)
         self.assertFalse(r["ok"])
 
+    def test_scan_percent_spec_texts(self):
+        """Verifier: every "%" text the specs mandate outside K4 passes the scan (ARCH §7.1 R, §9.3 / §13.1 range
+        check with the "%" inside its Wilson bracket and "80% band", FORECAST §441-§450 band phrases)."""
+        texts = ["range check: 77% [58-89%] inside the 80% band (last 25 horizons) [R]",
+                 "range check: 77% [58–89%] inside the 80% band", "51% [40-62] · n 80 [R]",
+                 "Range 80% of closes in 60 bars: 21,180 – 21,620 (provisional, n_eff 14) [L2]",
+                 "stop 21,346 · CRR′ 0.03 · 80% range 21,180-21,620"]
+        js = {"times": [0], "plots": {"K4 gate on [—]": [0]},
+              "drawings": {"labels": [{"x": 0, "text": t} for t in texts]}, "alerts": []}
+        path = os.path.join(self.tmp, "pct_spec.json")
+        with open(path, "w") as f:
+            json.dump(js, f)
+        r = R.scan_percent(path)
+        self.assertTrue(r["ok"], r["violations"])
+        self.assertEqual((r["k4"], r["r"], r["band"]), (0, 3, 4))
+
     def test_skip_data(self):
         out = os.path.join(self.tmp, "NQ_1h_skips.csv.gz")
         info = R.make_skip_data("NQ_1h", out, H=60, tf_ms=3_600_000, n_skips=6, run_len=(1, 3), long_run=420,

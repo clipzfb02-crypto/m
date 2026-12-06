@@ -6,7 +6,7 @@
   - `extract` turns the alert stream into a CSV;
   - `skipdata` writes a data copy with skipped bars;
   - `stress`, `startpoint`, `consts` and `scan-pct` cover the remaining bullets.
-- **Tests and twin:** `tests/test_ref_s12_calib.py` (37 tests) and the Pine twin `tests/fixtures/s12_probe.pine`.
+- **Tests and twin:** `tests/test_ref_s12_calib.py` (38 tests) and the Pine twin `tests/fixtures/s12_probe.pine`.
 - **For:**
   - the S12 step writer (BUILD_PLAN S12, M21 Calibration: S12a probes + blocks + OE50, S12b gate + intervals + readouts);
   - Phase 6 SUT-R (VALIDATION_PLAN §1.1).
@@ -151,8 +151,10 @@ All of these are transient parity plots. The required four count against the ARC
   3. else y = `hiH[lag] > P` (BSL) or `loH[lag] < P` (SSL). Strict: a touch is not a hit. hiH = `ta.highest(high, H)` and loH = `ta.lowest(low, H)` are computed at global scope. Set `max_bars_back` ≥ 401 for hiH, loH and the HOLE counter.
 
   The record goes to block floor(τ0 / W_blk_τ). The block is created on its first record; if the ring is full (B_max), the oldest block is evicted first.
+- **Block stamps (D1, D7).** Only kept records touch a block: a late or HOLE discard never creates a block, moves its stamps or counts as an issue bar. firstIssueBar / lastIssueBar = the smallest / largest bar0 among the block's kept records; `distinct` (clause (a)) counts the different bar0 among them (every probe of one issue bar resolves on the same bar, so "bar0 differs from the previous record added to this block" is enough); span = max lastIssueBar − min firstIssueBar over the window's blocks.
 - **Close.** A block is closed on the first engine bar with τ ≥ (idx+1)·W_blk_τ and no pending probe issued in it (the FIFO head's τ0 ≥ the block end). Then add [S_g², S_gN_g, N_g²] to the running sums.
 - **Evict.** While the oldest block is closed and bar_index − lastIssueBar > W_cal, drop it: subtract its vector and terms.
+- **Order on every engine bar** (ARCH §4.2 E2, then E15): resolve and add records → close → evict → slope refresh (τ mod 50 = 0) → OE50 + gate (if ≥ 1 record was added on this bar) → issue. So the gate on a τ mod 50 = 0 bar uses the slope refreshed on that bar, and the probes issued on a bar carry the shifts updated on it. The gate plots and Q records match only with this order.
 - **OE50 (only on bars that added ≥ 1 record).**
   - shift_b = (K_b − E_b)/(50 + n_b);
   - then weighted PAV, non-increasing in b, with weights 50 + n_b; merge while the left pool is smaller;
@@ -168,7 +170,7 @@ All of these are transient parity plots. The required four count against the ARC
   - deff = max(1, V/SV);
   - u(v) = sqrt((v+10) ln((v+10)/(10·0.05²))), with v clipped at 0;
   - (a) k/deff ≥ 100 and (n−k)/deff ≥ 100, G ≥ 20, span ≥ 1,000 bars, ≥ 500 distinct issue bars;
-  - (c), (e), (e′): |S_x|/n_x + u(V_x)/n_x ≤ 0.05, with V_x over the group's own block sums. (e′) applies only on charts ≤ 1h;
+  - (c), (e), (e′): |S_x|/n_x + u(V_x)/n_x ≤ 0.05, with V_x over the group's own block sums and ē_x = S_x/n_x over the window. (e) uses the tercile and (e′) the session bucket of the evaluation bar. (e′) applies only on charts ≤ 1h;
   - (d) b̂ ∈ [0.8, 1.25], refreshed on τ mod 50 = 0. b̂ comes from IRLS on 20 logit bins over [−4.595, 4.595], starting at (0, 1), stopping when |Δb| < 1e-6, and not passed after 25 iterations or with < 2 bins;
   - (f) holds unless N_sel/deff ≥ 30 and |S_sel|/N_sel − u(V_sel)/N_sel > 0.05;
   - OFF: (c), (e) or (e′) above 0.06, b̂ outside [0.75, 1.33], or (a) or (f) failing;
@@ -216,6 +218,7 @@ All of these are transient parity plots. The required four count against the ARC
 - `for i = 0 to array.size(a) - 1` loops are guarded for size 0 (Pine counts down from 0 to −1).
 - The block ring is one flat `float[]` with stride 144: 142 statistics plus the first and last issue bar (ARCH §6.1). B_max ≤ 253.
 - No `%` in titles (L-PCT). K4 text `PoT 60b 64% ±6` appears only while `k4On`.
+- `scan-pct` grammar (the runtime bullet): K4 `x% ±y` is allowed only on a bar where `k4On` = 1; R `x% [a-b]` is allowed, and its bracket may carry its own `%` (the range check `77% [58-89%]`, ARCH §9.3, §13.1); the band phrases `80% range`, `80% of closes` and `80% band` are allowed (BAND_TXT); any other `%` is a violation. An R number printed with `±` (the NKR branch of ARCH §7.3 `f_fmtProb`) reads as K4, so print R numbers in the §7.1 bracket grammar `51% [40-62] · n 80`.
 
 ## 3. Commands
 
@@ -260,7 +263,7 @@ node apex/validation/pine/run_pinets.mjs --script $R/tests/fixtures/s12_probe.pi
 $PY $R/ref_s12_calib.py check --pinets $R/out/s12/twin_nq1h.json --params '{"H": 60, "hole_rule": "dt"}' \
      --hole-from "PARITY S12 hole"
 
-# 8. self-tests (37 tests, about 50 s including two PineTS twin runs)
+# 8. self-tests (38 tests, about 50 s including two PineTS twin runs)
 $PY -m unittest discover -s $R/tests -p 'test_ref_s12*'
 ```
 
@@ -435,6 +438,7 @@ Per eighth of the run:
 **NQL 1h, H = 20:**
 - shares: (a) 0.91, (c) 0.78, (d) 0.96, (e) 0.21, (e′) 0.52, k4On 0.137;
 - first k4On at bar 4,213.
+- k4On switches 1,280 times (640 on, 640 off over 8,500 updates), and every switch coincides with a change of the evaluation bar's tercile or session bucket (verifier, 2026-12-06). (e)/(e′) are tested on the current cell, so K4 can come and go with the time of day. That is ARCH §10.5 as written, not a reference or Pine defect; it is reported for P6-P1 (availability and flicker).
 
 (e) is the binding clause on the 1h runs. This is what RT_math M-1 anticipated for an equivalence clause on a cell with about 1/3 of the records. On the 4h and daily stress runs, (d) binds instead (b̂ 0.60-0.77), and (e′) does not apply.
 
@@ -455,9 +459,25 @@ Per eighth of the run:
 - duplicate, orphan and unknown records in the stream;
 - a K4 "%" on a bar where k4On is 0, and a bare "55%".
 
+### Independent verification (2026-12-06, verifier; not the writer)
+
+A second implementation written from ARCH §10, MATH B12 and this card's D-choices, with its own code throughout: brute-force window loops for y, dict blocks, window sums taken directly over the blocks' records (no running sums), its own PAV (repeated pooling) and a Newton fit for b̂. It read the issue table of each probe CSV and the reference's bar inputs (engine, warm, τ, tercile, session, HOLE).
+
+| Run | What it exercises | Mismatches against `compute` (every bar) |
+|---|---|---|
+| NQ 1h H60 | warm-up edge (first probe on bar 514, the first τ mod 5 = 0 bar ≥ 513), 3 exact touches (all y = 0), HOLE windows | 0 in status, resBar, y, pDisp, bucket, n, k, G, nBlk, pend, gate bits, k4On; S, SV, V, deff ≤ 1.5e-14 relative |
+| NQL 1h H20 | 88 window evictions, ring 128 of 128, 1,280 k4On switches (hysteresis) | 0; S ≤ 7.0e-13 relative |
+| NQ 1h H60, ρ_tpl 4, W_cal 5,000 | 134 full-ring evictions | 0 |
+| NQ 1h skip copy | 88 late resolutions kept (lag up to 396), 23 late discards | 0 |
+| BTC 4h H5, W_cal 20,000 | the stress case: ring 253 of 253, 151 window evictions | 0; S ≤ 5.9e-11 relative (path A's running-sum drift) |
+
+Hand checks: EX-18 (+0.040), EX-19 u(v) at 10 / 100 / 1,000 / 10,000, EX-20 (±7.0 pp; ECE floor 7.08 pp), EX-21 constants, bucket edges, session buckets across the 2025 US and UK DST changes, V at the first G = 2 bar of NQ 1h (bar 935, 457.81) recomputed by hand from the records, the lag 400 / 401 boundary and the HOLE-on-the-last-window-bar and HOLE-on-the-issue-bar cases on a synthetic series, and every clause of the first k4On bar of NQL 1h (bar 4,213).
+
+One defect was found and fixed: `scan-pct` reported the range-check readout that ARCH §9.3 / §13.1 require ("77% [58-89%] inside the 80% band") as an unclassified "%" (test `test_scan_percent_spec_texts`).
+
 ## 7. Tests
 
-`tests/test_ref_s12_calib.py` has 37 tests and takes about 50 s. The groups:
+`tests/test_ref_s12_calib.py` has 38 tests and takes about 50 s. The groups:
 
 1. **Constants and closed forms.** EX-19 u(v) equals `M.u_cs`. EX-18 OE50 (+0.040) and its PAV (0.0175 on buckets 1-4). PAV equals `M.pav_nonincreasing` on 300 random cases. `horizon_constants` equals `M.S_p`, `M.W_cal`, `M.W_blk`, `M.pending_bound` and `M.B_max + 1`. The maximum B_max over H 5…120, W_cal 5,000…20,000 and seven TFs is 253. The ρ_tpl table. The running V equals the direct centred V.
 2. **Readouts.** IRLS recovers b = 1.1 and solves the score equations; it fails on < 2 bins and on separation. EX-20 K4 ±7.0 pp. ECE and its floor. Bucket edges match `M.bucket`, including the tv9 edge case. Logit and probability bins. Session buckets across DST. HOLE flags under "dt" and under the CME template (a weekend is not a HOLE). The gate clauses with hysteresis. The drift latch.

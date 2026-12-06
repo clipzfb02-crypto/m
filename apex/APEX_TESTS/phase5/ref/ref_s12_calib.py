@@ -1901,16 +1901,21 @@ def check_text(rep: Mapping[str, Any]) -> str:
 # The "%" scan (S12 card: "%" only where k4On is true or the number is R)
 # =====================================================================================================================
 _K4_RE = re.compile(r"\d+% ±\d+")
-_R_RE = re.compile(r"\d+% \[\d+[-–]\d+\]")
-_BAND_RE = re.compile(r"80% (range|of closes)")
+# R grammar: ARCH §7.1 "51% [40-62] · n 80" and the §9.3 / §13.1 range check "77% [58-89%]" (FORECAST §445: the
+# Wilson interval may carry its own "%").
+_R_RE = re.compile(r"\d+% \[\d+%?[-–]\d+%?\]")
+# BAND_TXT phrases (ARCH §7.3 L-PCT whitelist): "80% range", the cone tooltip "80% of closes", and the range-check
+# readout's "inside the 80% band" (ARCH §9.3, §13.1; FORECAST §445).
+_BAND_RE = re.compile(r"80% (range|of closes|band)")
 
 
 def scan_percent(pinets: str, k4_titles: Sequence[str] = ("K4 gate on [—]", "K4 gate on [-]", "PARITY S12 k4On")
                  ) -> Dict[str, Any]:
     """Classify every "%" in label texts (run with --drawings: end-of-run labels) and alert messages (S12P excluded):
     K4 grammar "x% ±y" (allowed only where k4On is 1 on the label's bar or on the alert bar), R grammar
-    "x% [a-b]" with n (allowed), the BAND_TXT phrase "80% range" / "80% of closes" (allowed), anything else a
-    violation."""
+    "x% [a-b]" with n, the bracket optionally carrying "%" as in the range check "77% [58-89%]" (allowed), the
+    BAND_TXT phrases "80% range" / "80% of closes" / "80% band" (allowed), anything else a violation. (Verifier fix
+    2026-12-06: the ARCH §9.3 / §13.1 range-check readout was reported as an unclassified "%".)"""
     run = _read_json(pinets)
     times = run.get("times", [])
     tix = {int(t): i for i, t in enumerate(times)}
