@@ -361,6 +361,20 @@ A_c ≠ −1); marker, mirror and placebo ledgers (placebo on `tau % H == 0`, pe
 67,108,859, default geometry 2.0 / 1.9 until 30 markers and then excluded from the verdict; rings of 300; ≤ 64 open);
 the verdict on gross R. `M23Out.stopShown` / `crrPShown` are the values of data-window plots 11-12 (AI-R1).
 
+**`sutr_signal.py`: M24 (E16).** Sources: ARCH §14 (classes, priority, templates, dedupe), §15 rule 10, R-5, R-51.
+One bundled `alert()` per confirmed bar (`once_per_bar_close`) joining the toggled classes in `ALERT_PRIORITY_SUTR`
+order (class 9 right after 8), the 15 `alertcondition()` flags on the deduped events whatever the toggles, the probe's
+`classMask` / `levelKey`, and `live_m24` for the opt-in provisional sweep (`once_per_bar`, needs its input and
+toggle 16, writes no state).
+
+Delivered (signal writer): M23 and M24 as above, with the logic in the pure functions `m23_core(M23StateX, SigIn,
+SigCfg)` and `m24_core(M24StateX, AlertIn)`; every value they read from another module is a plain field of `SigIn` /
+`AlertIn`, filled by `gather_m23` / `gather_m24` from `bo` and `es`. Not in this file (BUILD_PLAN S15b / M25,
+AI-S21): the three-way verdict (F-67), the "Here" interval and CS, the tooltip, outcome tags and labels; the rings
+and counters they read are kept on `M23StateX`. Tests: `tests/test_signal.py` (56 hand-checked cases); smoke:
+`tests/smoke_signal.py` (NQ 1h, 2,000 bars, FAST and BALANCED, through E16 with labelled stand-ins for M09, M18,
+M20, M22, M21 issue and M25).
+
 ## The per-bar record (`records`, `plots`)
 
 `run()` returns `{"plots", "alerts", "drawings", "records", "meta"}`. `plots` maps each plot title to one value per
@@ -605,6 +619,27 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - AI-K23 comparisons raw by default (`m17_compare` = `tv9` for TradingView's nine digits); Φ is the NR erfc
     (`m17_phi`).
   - AI-K24 dTk = round(|P − C| / mintick) (ARCH gives no formula); imPark is not ranked.
+- **AI-S1 … AI-S34. Signal (M23/M24, `sutr_signal.py`).** Each reading is stated in full in the module docstring.
+  AI-S1 … AI-S24 were ruled in §20.2 (table below). Added with the rulings:
+  - AI-S25 N4 covers the whole tier-A window (POOR part and remainder) on the decision or entry bar (§12.2 C-Cost,
+    N4's "FOMC +38 min (A)" example, ref_s13 rung 8); §12.3's N14 text does not name the remainder. The t + 2 test of
+    the BALANCED confirmation uses the same flag of the entry bar (`M14Out.tierEntry1` at t + 1).
+  - AI-S26 R-42 "gap risk unknown: no session template" fails N2. Read from `M22Out.gapUnknown` when present, else from
+    an INCOMPLETE side plan whose `tradeReason` says so; `sutr_types.M22Out` has no such flag yet.
+  - AI-S27 classes 10-12 come from the one selected lifecycle event per side (DOL §5.4 / R-5: destinations 7b-13,
+    lowest rank at t−1, unranked last, ties by the smaller key): 8 → class 10 only when ranked at t−1, 9 → 11,
+    10 → 12; any other selected destination fires none of them.
+  - AI-S28 type tags: ARCH names none per class and no position. SUT-R puts the tag after "(not an edge)": 1/2 [L4]
+    (plus one tag per line), 3/4/6 [L3], 5/7 [L4], 8 [K2·L4], 9-12 [L3], 13 [L1], 14 [L2], 15 [L3], provisional [L3].
+  - AI-S29 classes 9-12 name the object as shown at the previous engine bar (it left the pool at E3): M24 keeps a
+    one-bar snapshot of T± (name, price, DS) and a name cache of pool keys; the distance is (P − C_t)/A_t.
+  - AI-S30 plot 17 while a scenario is live: §13.6 / R-47 say N19, §12.3 says the first failing check in N0-N19
+    order. SUT-R keeps §12.3's order (N15/N16 show first; N19 when N0-N18 pass).
+  - AI-S31 §3.1 row 23 lists M23's inputs without M14, but N4 and the placebo permission need the event windows;
+    M23 reads `M14Out` (legal: M14 runs at E1).
+  - AI-S32 ring order (R-59 D9): records closing on one engine bar enter the rings by (exit bar, open order).
+  - AI-S33 plot 12 under fixed sizing: CRR′ (the plot's title), not CRR′_fix.
+  - AI-S34 clock times in messages ("from 14:35", "the 15:20 bar") are the bar's open time, New York.
 - **AI-R4. Reason code on non-NEUTRAL bars.** §12.3 defines the first failing check for the leading side; the value
   of plot 17 on an emission bar (all checks pass) is not stated. SUT-R: na on emission bars; N18 while BALANCED is
   pending; N19 while the leading side's scenario is LIVE.
@@ -780,10 +815,12 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
   - `M01Out.stdChart`;
   - M14 POOR/MARGINAL;
   - `atrE` fallback.
-- `sutr_signal`:
+- `sutr_signal` (done in the signal delivery):
   - "(not an edge)" and type tags on classes 1-12;
   - the "CRR′fix" label;
-  - read `f_crrP`.
+  - read `f_crrP`;
+  - also R-5 selection for classes 10-12, R-42 N2, R-59 D9 ring order, complete `checkBits` (R-47).
+- `sutr_types` (for the signal module): `M22Out.gapUnknown` (R-42, AI-S26); `M01Out.stdChart` (above).
 - `apex_math_reference.py`: B_max + 3 and the W_blk floor.
 
 ## Rules for module writers (checklist)

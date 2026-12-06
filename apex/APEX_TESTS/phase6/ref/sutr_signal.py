@@ -1,134 +1,137 @@
 """sutr_signal: M23 Signal Engine (step E14) and M24 Alert Engine (step E16) of SUT-R.
 
 Written from apex/APEX_ARCHITECTURE.md ("ARCH") §12.1-§12.8, §9.5, §6.3 (signal machine), §11.3, §13.6 plots 1, 2,
-11, 12, 17, §14, §15 rules 10, 14-16 and APEX_MATHEMATICS.md F-27, F-60-F-66; research E16 A.4/A.6 and E17 T6 for the
-fill conventions ARCH adopts. Never from apex/APEX_ULTIMATE.pine, its snapshots or indicators/dol_engine.pine
+11, 12, 17, §14, §15 rules 10, 14-16 and the design rulings §20.2 R-5, R-42, R-44, R-47-R-51, R-59; APEX_MATHEMATICS.md
+F-27, F-60-F-66; APEX_DOL_SPECIFICATION.md §5.4, §12.1, §12.4; research E16 A.4/A.6 and E17 T6 for the fill
+conventions ARCH adopts. Never from apex/APEX_ULTIMATE.pine, its snapshots or indicators/dol_engine.pine
 (VALIDATION_PLAN §1.1). The Phase 5 O7 reference (phase5/ref/ref_s15_o7.py, written from the same sources) was read
-for its fill-rule choices D1-D3; its arithmetic is re-implemented here bar by bar, not imported.
+for its fill-rule choices D1-D9; its arithmetic is re-implemented here bar by bar, not imported.
 
 What this file provides (README "Function signatures")
     M23  init_m23(ctx) -> M23StateX; step_m23(ctx, es, bar, bo) -> M23OutX
-    M24  init_m24(ctx) -> M24State; step_m24(ctx, es, bar, bo) -> M24Out; live_m24(ctx, es, bar, live) -> [AlertEvent]
+    M24  init_m24(ctx) -> M24StateX; step_m24(ctx, es, bar, bo) -> M24Out; live_m24(ctx, es, bar, live) -> [AlertEvent]
 The logic itself lives in m23_core(st, SigIn, SigCfg) and m24_core(st, AlertIn): pure functions of plain per-bar
 records, so they are testable without the other modules. gather_m23 / gather_m24 build those records from
 BarOutputs; every field they read from another module is a plain field of SigIn / AlertIn, so the integrator can
 see (and rewire) exactly what M23/M24 consume.
 
-Order inside step E14 (ARCH §4.2 E14; README):
-    1. the open O7 ledger records (marker, mirror, placebo) take every bar since their last update;
-    2. the live scenario (ARCH §9.5): INVALIDATED / TARGET / EXPIRED;
+Order inside step E14 (ARCH §4.2 E14):
+    1. the open O7 ledger records (marker, mirror, placebo) take every bar since their last update; the records
+       that close go to the rings in (exit bar, open order) (R-59 D9);
+    2. the live scenario (ARCH §9.5; R-44): INVALIDATED / TARGET / EXPIRED;
     3. the BALANCED pending of the previous bar: E16 A.6 confirmation at t + 1 -> emission (EMIT) or failure (N18);
     4. the checks N0-N14 for the leading side, then persistence (N15, N16, N19) and the mode checks (N17, N18);
     5. FAST: emission at t; BALANCED: PENDING armed at t (frozen T, I, C_t, plan snapshot);
-    6. the reason code (first failing check for the leading side, ARCH §12.3);
-    7. the placebo slot (tau mod H == 0); plots 1, 2, 11, 12, 17.
+    6. the reason code (first failing check for the leading side, ARCH §12.3; R-47 plot 17);
+    7. the placebo slot (tau mod H == 0; R-48); plots 1, 2, 11, 12, 17.
 An emission (step 3 or 5) replaces an opposite live scenario (REPLACED), opens the marker and mirror records,
 creates the Scen, joins the marked set (200, FIFO) and stamps the per-side cooldown clock.
 
-Readings where ARCH is silent or self-contradictory (README "Open items" AI-S1 ... AI-S24; each also in archIssues)
-    AI-S1  Transition rule. §6.3 draws "Q_s,t and not Q_s,t-1"; §12.1 stage 4, §12.2 and F-61 say "the first confirmed
-           bar at which (s, key(T_s)) satisfies Q and every persistence rule". SUT-R: QP(s, key) = Q_s,t and N15/N16/
-           N19 pass (and, in BALANCED, N17 passes). FAST emits on every bar where QP holds; the marked set makes that
-           the first such bar of the key. BALANCED arms PENDING only when QP(s, key) holds now and did not hold for the
-           same (s, key) at the previous engine bar; after a failed confirmation the same (s, key) re-arms only once QP
-           has dropped and returned (E16 A.6: "unconfirmed events are not traded").
-    AI-S2  BALANCED confirmation at t + 1 (§12.4, F-62): s (C_t+1 - C_t) > 0; neither level touched (BUY: high < T and
-           low > I; SELL: low > T and high < I, ARCH's wording, not the O7 one-tick rule); "the Q and V checks" read as
-           Q-Data (N0-N3) and V (N5-N7), not the full qualified state (C-Horizon, D and C-Cost are not re-checked);
-           "the tier-A test for the entry bar t + 2" = M14Out.tierEntry1 at t + 1 (§11.3: the entry bar's interval
-           starts at the preceding bar's time_close), not tierEntry2 of t; tier B at t + 2 is not tested (A.6 names
-           tier A only); A_c != -1 at t + 1. The confirming bar must be bar_index t + 1 and an engine bar; if the
-           engine skipped it (dataOK false) the pending fails. T, I, C_t, S and the whole plan snapshot stay frozen.
-    AI-S3  A_c. M18Out.Ac is read as the raw consensus sum(q s)/sum(q) (+1 = every row up); MATH F-27's side-relative
-           value is s * Ac; na (sum q = 0) never abstains. In BALANCED, A_c = -1 is checked at the qualifying bar (N17
-           comes before N18 in §12.3, so it blocks arming) and again at t + 1 (F-62).
-    AI-S4  Cooldown clock. "At least 6 confirmed bars since the last marker on that side" is evaluated where the
-           persistence rules are evaluated (the qualifying bar t) as bar_index t - (last emission bar) >= 6. BALANCED
-           markers on one side are therefore >= 7 bars apart, FAST >= 6 (ARCH calls the modes "identical").
-    AI-S5  Check readings. N0 = not M01Out.warm or Hys-B WARMUP (§12.2 lists WARMUP under V, but N0's text names the
-           slot counter and comes first). N1 reads M01Out.stdChart, which ARCH §3.1 row 01 lists but sutr_types.M01Out
-           lacks (interface gap): getattr, else scenario["chart_is_standard"], else True (harness candles are
-           standard OHLC). N2 = the cost model of either side INCOMPLETE. N4 = M14Out.tierDecision or tierEntry1 in
-           {A, A-FOMC}, read as the POOR window of §11.3 item 2 ([e - pre, e + 15 min]); M14Out's comment says
-           [e - pre, e + post] (the integrator must align M14 with §11.3; the remainder is tierARemainder -> N14).
-           N5 = M09Out.vState EXPANDED (M16Out.expanded is the same label). N6 = shockAge < ceil(H/4) (shockAge None =
-           no shock on record passes). N8: CMR_H na fails (Pine comparison with na is false). N9 for the leading side
-           s: T_s None, T_s.st not in LIVE_TARGET_STATES (outside the origin lockout; M17 decides eligibility inside
-           that set, README R-L22), dAtr na or outside [0.25, 6]. No leading side: N9 when neither side has a best
-           target, else N10. N12: stop na or b outside [0.5, 8]. N13 = tradeState POOR, N14 = MARGINAL; INCOMPLETE
-           left after N2 and N12 passed maps to N12. Emission bars carry reason na (README AI-R4).
-    AI-S6  "Range needed for markers": Provisional allowed = cone status NORMAL or PROVISIONAL; Full = NORMAL only.
-           U0 (pooled, not regime-adjusted) fails N7 in both settings: ARCH names only NORMAL and PROVISIONAL.
-    AI-S7  O7 conventions (§12.8 "E17 T6's exactly"; MATH F-63; ref_s15_o7 D1-D3): an entry open AT or beyond I or T
-           is an invalid fill (E17 code; ARCH/E17 text say "already beyond"); gap exits are tested only on bars after
-           the entry bar; the target gap is an open at or beyond T (E17 code; ARCH: "a one-tick trade-through ... or
-           at the open on a gap"); time exit at the close of emission bar + H. Records take every bar from their arrays
-           (history reads), so a record whose bars include non-engine bars resolves at the next engine bar with the
-           same result. Invalid fills are counted (invalidFills) and not put in the closed rings (§12.8 "skipped and
-           counted"). Trade.bars = exitBar - emitBar. "Open <= 64" names no overflow rule: no record is ever dropped;
-           an open beyond 64 is counted in capHits.
-    AI-S8  Scenario display (§9.5) is resolved separately from the ledger: stop touch (BUY low <= I; a gap counts),
-           one-tick target trade-through, stop first when both, EXPIRED at emission bar + H; an invalid ledger fill
-           does not end the scenario. REPLACED when the opposite side emits while the scenario is LIVE.
-    AI-S9  Placebo (§12.8, F-65): slots exist on warm bars with tau mod H == 0 (ARCH §4.2 E0: warm gates the placebo);
-           Q-Data = warm, standard chart, no GAP/HOLE in the horizon, cost model known, Hys-B not WARMUP; the permissions
-           are V, C-Horizon, no tier-A/B window on the decision or entry bar, no tier-A remainder, no event in the
-           horizon, and CRR' (CRR'_fix under fixed contracts) < 0.05 for the placebo's own side and stop S = b A.
-           ARCH declares no API for that CRR'; SUT-R declares the M22 read API
-           f_crrP(ctx, es, bar, bo, side, S) -> float (sutr_engine.PROVIDERS), which raises NotImplementedError until
-           sutr_risk.py provides it. Levels are not tick-rounded; c = the slot bar's plan cost of that side;
-           geometry = the medians (mean of the two middle values) of the last 30 markers' a/A and b/A at their
-           decision bars, else 2.0 / 1.9 with defaultGeom = True.
-    AI-S10 Mirror (F-64): side -s, target = I, stop = T, same c and C; its R unit is abs(C - T); Trade.key = the
-           marker's level key.
-    AI-S11 Plots 11-12 (README AI-R1): while a scenario is LIVE, its frozen I and the decision-bar CRR'; else the
-           leading side's current plan stop and CRR'; else na.
-    AI-S12 The marker message (§14) and Scen describe the decision bar t: C, T, I, a, b, CRR', R:R, break-even, range,
-           events and mode are the frozen snapshot of t (T, I and S are frozen by §12.4; the rest is taken with them so
-           that "+1.8 ATR" and "(-2.1 ATR)" stay relative to the printed price C_t); "Here" is the ledger at emission.
-    AI-S13 Message formatting: prices via a format.mintick emulation (nearest tick multiple, ties up, the tick's
-           decimals, trailing zeros, NO thousands separators: the §14 mock-ups print "21,402.25"); minus sign U+2212;
-           ATR distances 1 decimal, R, CRR', R:R and break-even 2 decimals, rounded half away from zero; clock times
-           HH:MM in America/New_York of the bar's open time ("BUY state from 14:35"); "Here: record: collecting
-           (n = k)." below 20 closed markers (§12.7, F-66; the §14 mock-up's "6/14" shows a record below the minimum);
-           Events: "unknown (no list)" / "unknown (stale list)" / "none in horizon"; cost word "(est.)" / "(manual)";
-           the static E2 sentence carries no "provisional" flag (§14 template) although §12.7 asks for one; only the
-           qualified-state message carries "(not an edge)" (§14 templates) although §12.5 says those words lead every
-           alert; no evidence tags in alert text (§14 templates) although VALIDATION_PLAN VP-H5 asks for them; a DQ
-           suffix " · DQ: <subsystem> <STATE>, ..." (non-OK subsystems) is appended once to the bundled message.
-    AI-S14 ARCH gives message templates for classes 1-4 only (1/2 as one) and none for alertcondition() titles and
-           messages; SUT-R's own texts are in MSG_* below and ALERTCOND (titles = the §14 table's class names).
-    AI-S15 Dedupe (§14): one var key per class; when one class fires on both sides in one bar (8-12) the events are
-           taken in side order +1, -1, each compared with and then stored as the class's last key. Keys: (1|2, s,
-           level key), (3|4|6|7, s, emitT), (5, old side, old emitT), (8|9|10|11|12, side, level key), and for 13-15
-           (class, 0, bar time) because M14Out/M07Out carry no event identity. VALIDATION_PLAN X-ALERT's "10-bar
-           scope" for classes 8-12 is a test criterion, not ARCH's mechanism; it is not applied here.
-    AI-S16 Class triggers: 7 = a scenario end by TARGET / INVALIDATED / EXPIRED (not REPLACED; "3, 4 and 6 cover it"),
-           also when a new marker emits on the same bar; 8 = M17Out.newLead[side] with a new best target (no event
-           when the side loses its target); 9 = M06Out.tradedBest[side], keyed by that side's M06 event with wasBest;
-           10 / 11 / 12 = M06 events with destination 8 / 9 / 10 (10 needs rankPrev not None: "on a ranked
-           candidate"), one per side, lowest rankPrev first, unranked last, ties by key. Classes 9-12 name the level
-           from its key (KIND_NAMES, keyTk * mintick): a terminal object has left every collection by E16.
-    AI-S17 The toggles (Inputs.alerts) gate only the bundled alert(); the 15 alertconditions fire on the same deduped
-           flags whatever the toggles (they are configured in the platform UI); classMask (probe) = every deduped
-           class event of the bar; levelKey = the level key of the first such class in ALERT_PRIORITY_SUTR order
-           among 1, 2, 8-12. The bundled message joins the events with "\n".
-    AI-S18 The provisional sweep alert needs both the "Provisional sweep tag and alert" input and toggle 16; one
-           alert() call (freq once_per_bar) carries both sides; it reads M17's displayed targets of the last confirmed
-           bar (es.m17) and writes no state.
-    AI-S19 Under fixed-contract sizing the qualified-state message prints CRR'_fix (the value §11.3 tests) under the
-           label "CRR′".
-    AI-S20 M24 is placed in this file (task instruction); ARCH §3.1 and the scaffold had it in the integrator's
-           sutr_alerts.py. sutr_engine.PROVIDERS["M24"] now points here.
-    AI-S21 Out of scope here (BUILD_PLAN S15b / M25): the three-way verdict (F-67), the "Here" Wilson interval and CS,
-           the tooltip (§12.7), outcome tags and labels. The rings and counters they read are kept.
-    AI-S22 M23State.sm: PENDING when a pending exists, else LIVE when a scenario is live, else NEUTRAL (one value;
-           both can hold at once when the pending side is opposite to the live scenario).
-    AI-S23 checkBits for the leading side: "Q" (N0-N3), "V" (N5-N7), "C" (N4, N8, N13, N14; False without a leading
-           side), "D" (N9-N12), "P" (N15, N16, N19), "M" (N17, N18), evaluated completely (not only to the first
-           failure) as §12.3 asks for the Detailed chip and the Debug dashboard.
-    AI-S24 A same-side scenario cannot be live at an emission (N19). A pending confirmation and a new arming can happen
-           on one bar (the pending side emits at t + 1, the other side arms if it now leads).
+Readings (AI-S1 ... AI-S24 were SUT-R's open items; ARCH §20.2 ruled on each, see the README "Design rulings")
+    AI-S1  [R-47] QP(s, key) = Q_s,t and N15/N16/N19 pass (and, in BALANCED, N17 passes). FAST emits on every bar
+           where QP holds; the marked set makes that the first such bar of the key. BALANCED arms PENDING only on a
+           QP rise: QP(s, key) holds now and did not hold for the same (s, key) at the previous engine bar; after a
+           failed confirmation the same (s, key) re-arms only once QP has dropped and returned.
+    AI-S2  [R-47] BALANCED confirmation at t + 1 (§12.4, F-62): s (C_t+1 - C_t) > 0; BUY high < T and low > I (SELL
+           low > T and high < I); Q-Data (N0-N3) and V (N5-N7) re-checked; the tier-A test for the entry bar t + 2 =
+           M14Out.tierEntry1 at t + 1 (the entry bar's interval starts at the preceding bar's time_close, §11.3);
+           A_c != -1 at t + 1; t + 1 must be bar_index t + 1 and an engine bar. T, I, C_t, S and the plan snapshot
+           stay frozen.
+    AI-S3  [R-47] M18Out.Ac is the raw consensus sum(q s)/sum(q); MATH F-27's side-relative value is s * Ac; na never
+           abstains. In BALANCED, A_c = -1 is checked at the qualifying bar (N17 precedes N18) and again at t + 1.
+    AI-S4  [R-47] Cooldown: bar_index t - (last emission bar on that side) >= 6, evaluated at the qualifying bar t.
+    AI-S5  [R-47] N0 = not M01Out.warm or Hys-B WARMUP. N1 reads M01Out.stdChart (R-47 makes it an interface; the
+           current sutr_types.M01Out lacks it: getattr, else scenario["chart_is_standard"], else True). N5 =
+           M09Out.vState EXPANDED. N6 = shockAge < ceil(H/4) (None = no shock on record passes). N8: CMR_H na fails.
+           N9 for the leading side s: T_s None, T_s.st not in {4, 5, 6, 11} (R-15; M17 decides eligibility), dAtr na
+           or outside [0.25, 6]. No leading side: N9 when neither side has a best target, else N10. N12: stop na or b
+           outside [0.5, 8]. N13 = tradeState POOR, N14 = MARGINAL. An INCOMPLETE left after N2, N9 and N12 passed
+           maps to N2 / N12 / N9 (it cannot occur when M22 follows §11.3). Emission bars carry reason na.
+    AI-S6  [R-47] "Range needed for markers": Provisional allowed = cone NORMAL or PROVISIONAL; Full = NORMAL only.
+           U0 (pooled, not regime-adjusted) fails N7 in both settings.
+    AI-S7  [R-44, R-59] O7: an entry open AT or beyond I or T is an invalid fill (counted, not in the rings); gap
+           exits only on bars after the entry bar (touch exits from the entry bar); the target gap is an open at or
+           beyond T; time exit at the close of emission bar + H; c = M22's plan cost at the decision bar (D4). Records
+           read their bars from history, so a record whose bars include non-engine bars resolves at the next engine
+           bar with the same result. Open records are never dropped; an open beyond 64 is counted in capHits.
+           Trade.bars = exitBar - emitBar.
+    AI-S8  [R-44] Scenario display (§9.5), resolved separately from the ledger: stop touch (a gap counts), one-tick
+           target trade-through, stop first when both, EXPIRED at emission + H, REPLACED when the opposite side emits.
+           An invalid ledger fill does not end the scenario.
+    AI-S9  [R-48] Placebo slots: warm engine bars with tau mod H == 0. Q-Data = warm, standard chart, no GAP/HOLE in
+           the horizon, cost model known, Hys-B not WARMUP; permissions V, C-Horizon, no tier-A/B window on the
+           decision or entry bar, no tier-A remainder, no registered event in the horizon, and M22's read API
+           f_crrP(ctx, es, bar, bo, side, S) < 0.05 for the placebo's own side and S = b A (NotImplementedError until
+           sutr_risk.py provides it). Levels not tick-rounded; c = the slot bar's plan cost of that side; geometry =
+           the medians (an even count's median is the mean of the two middle values) of the last 30 markers' a/A
+           and b/A, emitted at bars <= the slot bar (D7), else 2.0 / 1.9 with defaultGeom = True.
+    AI-S10 [R-44] Mirror (F-64): side -s, target = I, stop = T, same c and C; R unit abs(C - T); key = the marker's.
+    AI-S11 [R-49] Plots 11-12: while a scenario is LIVE its frozen I and decision-bar CRR'; else the leading side's
+           current plan stop and CRR'; else na. Plot 12 is CRR' (its title) also under fixed sizing (AI-S33).
+    AI-S12 [R-51] Message and Scen values are the decision bar's frozen snapshot; "Here" is the ledger at emission.
+    AI-S13 [R-51] Formatting: format.mintick emulation (nearest tick multiple, ties up, the tick's decimals, NO
+           thousands separator); U+2212 minus; ATR 1 decimal; R, CRR', R:R, break-even 2 decimals (half away from
+           zero); New York clock, HH:MM of the bar's open time ("BUY state from 14:35", "the 15:20 bar", AI-S34).
+    AI-S14 [R-51] Templates for classes 5-16 and the alertcondition() texts are SUT-R's (MSG builders and ALERTCOND);
+           every class 1-12 message carries "(not an edge)" and every message its type tag (AI-S28).
+    AI-S15 [R-51] Dedupe: one var key per class; events of one class on both sides (8-12) are taken in side order
+           +1, -1, each compared with and then stored as the class's last key. Keys: (1|2, s, level key),
+           (3|4|6|7, s, emitT), (5, old side, old emitT), (8-12, side, level key), (13|15, 0, bar time),
+           (14, subsystems, bar time). VALIDATION_PLAN X-ALERT's "10-bar scope" is a test criterion, not applied here.
+    AI-S16 [R-51] Class triggers: 7 = a scenario end by TARGET / INVALIDATED / EXPIRED (not REPLACED: "3, 4 and 6
+           cover it"), also when a new marker emits on the same bar; 8 = M17Out.newLead[side] with a best target;
+           9 = M06Out.tradedBest[side], keyed by T_side of the previous engine bar; 10-12 see AI-S27.
+    AI-S17 [R-51] Toggles gate only the bundled alert(); the 15 alertconditions fire on the deduped flags whatever
+           the toggles; classMask (probe) = every deduped class event of the bar; levelKey = the level key of the first
+           such class in ALERT_PRIORITY_SUTR order among 1, 2, 8-12. The bundled message joins events with "\\n".
+    AI-S18 [R-51] Provisional sweep: needs the "Provisional sweep tag and alert" input and toggle 16; one alert()
+           (freq once_per_bar) for both sides; reads M17's displayed targets of the last confirmed bar; writes no
+           state. It names a level, so it also carries "(not an edge)".
+    AI-S19 [R-51] Under fixed-contract sizing the qualified-state message prints CRR'_fix with the label "CRR′fix".
+    AI-S20 M24 lives in this file (task instruction; sutr_engine.PROVIDERS["M24"] points here).
+    AI-S21 Out of scope (BUILD_PLAN S15b / M25): the three-way verdict (F-67), the "Here" Wilson interval and CS, the
+           tooltip (§12.7), outcome tags and labels. The rings and counters they read are kept.
+    AI-S22 [R-47] M23State.sm: PENDING > LIVE > NEUTRAL.
+    AI-S23 [R-47] checkBits for the leading side, evaluated completely (not only to the first failure, and the
+           persistence and mode groups also when an earlier group fails): "Q" (N0-N3), "V" (N5-N7), "C" (N4, N8,
+           N13, N14; False without a leading side), "D" (N9-N12), "P" (N15, N16, N19), "M" (N17, N18).
+    AI-S24 [R-47] Arming and confirmation may share a bar (the pending side emits at t + 1, the other side arms).
+
+Readings added with the rulings (each also in the README "Open items" and in this run's archIssues)
+    AI-S25 N4 covers the whole tier-A window (POOR part [e - pre, e + 15 min] and the MARGINAL remainder) on the
+           decision bar or the entry bar: M14Out.tierDecision / tierEntry1 in {A, A-FOMC} (M14's [e - pre, e + post]
+           windows) or tierARemainder. §12.2 C-Cost says "no tier-A window on the decision or entry bar", N4's own
+           status example is "FOMC +38 min (A)" (inside the remainder, past +15 min), and ref_s13 maps rung 8 to N4.
+           The draft mapped the remainder to N14; §12.3's N14 text names only MARGINAL CRR', events in the horizon and
+           tier-B windows. The t + 2 test of AI-S2 uses the same whole-window flag of the entry bar.
+    AI-S26 [R-42] "gap risk unknown: no session template" (INCOMPLETE, N2 second text) fails Q-Data as N2. SUT-R reads
+           it from M22Out.gapUnknown when present, else from a side plan with tradeState INCOMPLETE whose tradeReason
+           contains "gap risk unknown" or is the number 2 with a known cost model (ref_s13 rung 11). Interface gap:
+           sutr_types.M22Out has no such flag yet.
+    AI-S27 [R-5, R-51] Classes 10-12 come from the ONE selected lifecycle event per side (DOL §5.4: destinations 7b-13,
+           lowest rank at t-1, unranked last, ties by the smaller key): destination 8 -> class 10 only when ranked at
+           t-1 (rankPrev not None), 9 -> 11, 10 -> 12. The draft chose one event per class, which could fire two
+           classes for one side on one bar (R-5: "the alert ... use one event").
+    AI-S28 Type tags (§7.2, VP-H5, R-51) name no tag per class and no position. SUT-R: the tag token follows
+           "(not an edge)" (or the class words for 13-15): 1/2 [L4] (and one tag per message line, as the §12.7
+           tooltip lines: [L4], [L2], [R], [L2]), 3/4/6 [L3], 5/7 [L4], 8 [K2·L4], 9-12 [L3], 13 [L1], 14 [L2],
+           15 [L3], provisional [L3]. Token format = §7.3 f_tag ("K2·L4", no spaces).
+    AI-S29 DOL §12.4: messages of classes 8-12 carry the name, price, distance and DS. Class 8: the new T's name,
+           price, s d (ATR) and "DS n (rank)" / "DS —". Classes 9-12: the object left the pool at E3 of this bar, so
+           name, price and DS (or "rank r of N" / "unranked") are those shown at the previous engine bar (M24 keeps a
+           one-bar snapshot of T± and a name cache of pool keys); the distance is (P - C_t)/A_t. The E2 sentence keeps
+           "[provisional]" (R-51).
+    AI-S30 Plot 17: §13.6 / R-47 say "N19 while the leading side's scenario is live", §12.3 says the first failing
+           check in N0 ... N19 order. SUT-R keeps §12.3's order: while that side's scenario is live the plot shows an
+           earlier failure first (typically N15 for the scenario's own key or N16 in its first 6 bars); N19 appears
+           when N0-N18 pass (a new key on the live side after the cooldown).
+    AI-S31 ARCH §3.1 row 23 lists M23's inputs as M01, M09, M13, M16, M17, M18, M20, M22: no M14, although N4 and the
+           placebo permission need the event windows. SUT-R reads M14Out (M14 runs at E1, so the read is legal).
+    AI-S32 [R-59 D9] Records that close on one engine bar enter the rings in (exit bar, open order); the open order
+           is the order of creation (marker before mirror; placebo last on its bar).
+    AI-S33 Plot 12 under fixed sizing: R-49 names CRR' and the title is "CRR′ [L2]"; SUT-R plots CRR' (not CRR'_fix).
+    AI-S34 "BUY state from 14:35" / "touched at the 15:20 bar" / "confirmed at the 14:35 ET bar close" (§12.7, §14)
+           do not say open or close time; SUT-R prints the bar's open time (the platform's bar label) everywhere.
 
 Run the tests:  $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_signal.py -v
 """
@@ -136,6 +139,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -144,8 +148,8 @@ import numpy as np
 
 import sutr_types as T
 from sutr_types import (NaN, AlertClass, AlertEvent, ConeStatus, CostState, EventListState, EventTier, Key, Liq,
-                        M23Out, M23State, M24Out, M24State, Mode, Reason, Scen, ScenState, SidePlan, SignalState,
-                        Trade, TradeRole, TradeState, TradeStatus, VState, isna)
+                        LiqState, M23Out, M23State, M24Out, M24State, Mode, Reason, Scen, ScenState, SidePlan,
+                        SignalState, Trade, TradeRole, TradeState, TradeStatus, VState, isna)
 
 try:                                    # stdlib; the system tz database is present in the session venv
     from zoneinfo import ZoneInfo
@@ -163,38 +167,53 @@ CRR_OK = 0.05                           # tradeability OK: CRR' < 0.05 (placebo 
 TIER_A = frozenset({int(EventTier.A), int(EventTier.A_FOMC)})
 RANGE_FULL = "Full"                     # "Range needed for markers" = Full -> cone NORMAL only
 SIZING_FIXED = "Fixed contracts"
+NAME_CACHE = 256                        # M24 name cache of pool keys (AI-S29)
 N = Reason                              # short alias inside this file
 
-#: the static "Tested" sentence of the qualified-state message (ARCH §14 template, verbatim)
+NOT_EDGE = "(not an edge)"
+#: type tag of each alert class (AI-S28; ARCH §7.2-§7.3, f_tag format)
+TAG: Dict[int, str] = {1: "[L4]", 2: "[L4]", 3: "[L3]", 4: "[L3]", 5: "[L4]", 6: "[L3]", 7: "[L4]", 8: "[K2·L4]",
+                       9: "[L3]", 10: "[L3]", 11: "[L3]", 12: "[L3]", 13: "[L1]", 14: "[L2]", 15: "[L3]", 16: "[L3]"}
+#: the static "Tested" sentence of the qualified-state message (ARCH §14 template; E2 flag per §12.7 and R-51)
 TESTED_TEXT = ("Tested: this geometry no positive net R in 32 cells, CI below 0 in 22 (E17); "
-               "toward-nearer liquidity −0.09 R/trade (E2).")
-#: alertcondition titles = the class names of the ARCH §14 table; constant messages are SUT-R's (AI-S14)
+               "toward-nearer liquidity −0.09 R/trade (E2) [provisional].")
+#: alertcondition titles = the class names of the ARCH §14 table; constant messages are SUT-R's (AI-S14, AI-S28)
 ALERTCOND: Dict[int, Tuple[str, str]] = {
-    1: ("Qualified BUY state", 'APEX ▲ QUALIFIED BUY STATE (not an edge) · {{ticker}} {{interval}} · {{close}} · '
-                               'stop {{plot("Stop price [L3]")}} · CRR′ {{plot("CRR′ [L2]")}}'),
-    2: ("Qualified SELL state", 'APEX ▼ QUALIFIED SELL STATE (not an edge) · {{ticker}} {{interval}} · {{close}} · '
-                                'stop {{plot("Stop price [L3]")}} · CRR′ {{plot("CRR′ [L2]")}}'),
-    3: ("Scenario invalidated", "APEX ✕ SCENARIO INVALIDATED · {{ticker}} {{interval}} · {{close}}"),
-    4: ("Scenario target reached", "APEX ✓ TARGET REACHED · {{ticker}} {{interval}} · {{close}}"),
-    5: ("Scenario side changed", 'APEX ↺ SCENARIO SIDE CHANGED · {{ticker}} {{interval}} · '
+    1: ("Qualified BUY state", 'APEX ▲ QUALIFIED BUY STATE (not an edge) [L4] · {{ticker}} {{interval}} · '
+                               '{{close}} · stop {{plot("Stop price [L3]")}} · CRR′ {{plot("CRR′ [L2]")}}'),
+    2: ("Qualified SELL state", 'APEX ▼ QUALIFIED SELL STATE (not an edge) [L4] · {{ticker}} {{interval}} · '
+                                '{{close}} · stop {{plot("Stop price [L3]")}} · CRR′ {{plot("CRR′ [L2]")}}'),
+    3: ("Scenario invalidated", "APEX ✕ SCENARIO INVALIDATED (not an edge) [L3] · {{ticker}} {{interval}} · "
+                                "{{close}}"),
+    4: ("Scenario target reached", "APEX ✓ TARGET REACHED (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
+    5: ("Scenario side changed", 'APEX ↺ SCENARIO SIDE CHANGED (not an edge) [L4] · {{ticker}} {{interval}} · '
                                  'now {{plot("APEX state −1/0/+1 [L4]")}}'),
-    6: ("Scenario expired", "APEX EXP SCENARIO EXPIRED · {{ticker}} {{interval}} · {{close}}"),
-    7: ("Back to NEUTRAL", "APEX · BACK TO NEUTRAL · {{ticker}} {{interval}} · {{close}}"),
-    8: ("New leading target ▲ / ▼", 'APEX · NEW LEADING TARGET · {{ticker}} {{interval}} · '
+    6: ("Scenario expired", "APEX EXP SCENARIO EXPIRED (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
+    7: ("Back to NEUTRAL", "APEX · BACK TO NEUTRAL (not an edge) [L4] · {{ticker}} {{interval}} · {{close}}"),
+    8: ("New leading target ▲ / ▼", 'APEX · NEW LEADING TARGET (not an edge) [K2·L4] · {{ticker}} {{interval}} · '
                                     '▲ {{plot("Target ▲ price [L1]")}} · ▼ {{plot("Target ▼ price [L1]")}}'),
-    9: ("Leading target traded through", "APEX · LEADING TARGET TRADED THROUGH · {{ticker}} {{interval}} · {{close}}"),
-    10: ("Liquidity sweep (confirmed)", "APEX · LIQUIDITY SWEEP (confirmed) · {{ticker}} {{interval}} · {{close}}"),
-    11: ("Reclaim", "APEX · RECLAIM · {{ticker}} {{interval}} · {{close}}"),
-    12: ("Accepted beyond", "APEX · ACCEPTED BEYOND · {{ticker}} {{interval}} · {{close}}"),
-    13: ("Tier-A event ahead", "APEX · TIER-A EVENT AHEAD · {{ticker}} {{interval}} · within 30 min"),
-    14: ("Data quality BLOCKED", "APEX · DATA QUALITY BLOCKED · {{ticker}} {{interval}}"),
-    15: ("New iFVG", "APEX · NEW iFVG · {{ticker}} {{interval}} · {{close}}"),
+    9: ("Leading target traded through", "APEX · LEADING TARGET TRADED THROUGH (not an edge) [L3] · {{ticker}} "
+                                         "{{interval}} · {{close}}"),
+    10: ("Liquidity sweep (confirmed)", "APEX · LIQUIDITY SWEEP (confirmed) (not an edge) [L3] · {{ticker}} "
+                                        "{{interval}} · {{close}}"),
+    11: ("Reclaim", "APEX · RECLAIM (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
+    12: ("Accepted beyond", "APEX · ACCEPTED BEYOND (not an edge) [L3] · {{ticker}} {{interval}} · {{close}}"),
+    13: ("Tier-A event ahead", "APEX · TIER-A EVENT AHEAD [L1] · {{ticker}} {{interval}} · within 30 min"),
+    14: ("Data quality BLOCKED", "APEX · DATA QUALITY BLOCKED [L2] · {{ticker}} {{interval}}"),
+    15: ("New iFVG", "APEX · NEW iFVG [L3] · {{ticker}} {{interval}} · {{close}}"),
 }
 LEVEL_KEY_CLASSES = frozenset({1, 2, 8, 9, 10, 11, 12})
 SCEN_END_CLASS = {int(ScenState.INVALIDATED): 3, int(ScenState.TARGET): 4, int(ScenState.EXPIRED): 6}
 END_WORDS = {int(ScenState.INVALIDATED): "invalidated", int(ScenState.TARGET): "target reached",
              int(ScenState.EXPIRED): "expired", int(ScenState.REPLACED): "replaced"}
 CLOSED_STATUSES = frozenset({int(TradeStatus.TARGET), int(TradeStatus.STOP), int(TradeStatus.TIME)})
+#: DOL §5.4 aggregate destinations (7b, 8, 9, 10, 11, 12, 13) and the alert class of each selected destination
+AGG_DEST = frozenset({7, 8, 9, 10, 11, 12, 13})
+LIFE_CLASS = {int(LiqState.REJECTED): (10, "LIQUIDITY SWEEP (confirmed)", " · rejected"),
+              int(LiqState.RECLAIMED): (11, "RECLAIM", ""),
+              int(LiqState.ACCEPTED): (12, "ACCEPTED BEYOND", "")}
+#: lifecycle destinations of a trade-through of T (L6 -> 8, L7 -> 7b, Z3 -> 12, Z4 -> 11; DOL §5.4 tradedBest)
+TRADE_THROUGH_DEST = frozenset({7, 8, 11, 12})
 
 
 # =====================================================================================================================
@@ -216,7 +235,7 @@ class Snap:
     name: str
     a: float                 # abs(T - C) / A
     b: float                 # abs(C - I) / A
-    c: float                 # round-trip cost [price]
+    c: float                 # round-trip cost [price] (M22 at the decision bar, R-59 D4)
     S: float                 # abs(C - I) [price]
     crrP: float
     crrPfix: float
@@ -250,6 +269,7 @@ class TradeX(Trade):
     tie: bool = False        # stop and target on the exit bar (stop taken)
     gap: bool = False        # exit at the open on a gap
     tau: Optional[int] = None    # placebo slot tau
+    seq: int = -1            # open order over the run (R-59 D9 ring order)
 
 
 @dataclass(eq=False)
@@ -274,6 +294,7 @@ class Pending:
 class M23StateX(M23State):
     prevQP: Optional[Tuple[int, Key]] = None          # (s, key) for which QP held at the previous engine bar
     lastEngineBar: Optional[int] = None
+    nextSeq: int = 0                                  # open-order counter of the O7 records
     placeboSlots: int = 0
     placeboOpened: int = 0
     pendArmed: int = 0
@@ -293,6 +314,7 @@ class M23OutX(M23Out):
     leadSide: int = 0
     placeboSlot: bool = False
     placeboOpened: bool = False
+    firstFail: Optional[int] = None                   # first failing check of N0-N14 (None: Q_s,t holds)
 
 
 # =====================================================================================================================
@@ -312,9 +334,10 @@ class SigIn:
     atr: float                               # A_t = ATR14 [M02]
     # Q - Data [M01, M22]
     warm: bool = True                        # M01Out.warm
-    stdChart: bool = True                    # M01 stdChart (AI-S5)
-    integInH: bool = False                   # GAP/HOLE in (t - H, t]
-    costIncomplete: bool = False             # cost model INCOMPLETE (either side's SidePlan.costState)
+    stdChart: bool = True                    # M01Out.stdChart (AI-S5)
+    integInH: bool = False                   # GAP/HOLE in (t - H, t] [M01]
+    costIncomplete: bool = False             # cost model INCOMPLETE (either side's SidePlan.costState) [M22]
+    gapUnknown: bool = False                 # no session template: gap risk unknown (R-42, AI-S26) [M22]
     # C - events [M14]
     tierDecision: int = int(EventTier.NONE)
     tierEntry1: int = int(EventTier.NONE)
@@ -446,10 +469,9 @@ def level_name(liq: Any, chart_tf_sec: int) -> str:
     return base
 
 
-def key_name(key: Key, side: int, tick: float) -> Tuple[str, float]:
-    """Name and price of a level known only by its key (AI-S16)."""
-    kind, ktk, _ = key
-    return T.KIND_NAMES.get(kind, "level"), ktk * tick
+def key_name(key: Key) -> str:
+    """Name of a level known only by its key (no cached name): the kind (AI-S29 fallback)."""
+    return T.KIND_NAMES.get(int(key[0]), "level")
 
 
 def _tick_decimals(tick: float) -> int:
@@ -458,7 +480,8 @@ def _tick_decimals(tick: float) -> int:
 
 
 def fmt_px(x: float, tick: float) -> str:
-    """str.tostring(x, format.mintick): nearest tick multiple, ties up, with the tick's decimals (trailing zeros)."""
+    """str.tostring(x, format.mintick): nearest tick multiple, ties up, with the tick's decimals (trailing zeros),
+    no thousands separator, U+2212 minus (R-51)."""
     if isna(x):
         return "n/a"
     k = math.floor(x / tick + 0.5)
@@ -488,7 +511,7 @@ def fmt_signed(x: float, d: int = 1) -> str:
 
 
 def hhmm(t_ms: Optional[int]) -> str:
-    """Clock time of a bar open in America/New_York (AI-S13)."""
+    """Clock time of a bar open in America/New_York (AI-S13, AI-S34)."""
     if t_ms is None:
         return "n/a"
     dt = datetime.fromtimestamp(int(t_ms) / 1000.0, ET)
@@ -501,6 +524,11 @@ def side_word(s: int) -> str:
 
 def arrow(s: int) -> str:
     return "▲" if s > 0 else "▼"
+
+
+def ds_text(ds: Optional[int]) -> str:
+    """DOL §12.1 field 5: "DS 74 (rank)"; "DS —" while the ring holds < 100 values."""
+    return "DS —" if ds is None else f"DS {int(ds)} (rank)"
 
 
 # =====================================================================================================================
@@ -520,7 +548,7 @@ def q_data_fails(x: SigIn) -> List[int]:
         out.append(int(N.N0_WARMUP))
     if not x.stdChart:
         out.append(int(N.N1_NONSTANDARD))
-    if x.costIncomplete:
+    if x.costIncomplete or x.gapUnknown:
         out.append(int(N.N2_COSTS_UNKNOWN))
     if x.integInH:
         out.append(int(N.N3_DATA_GAP))
@@ -542,8 +570,13 @@ def horizon_fails(x: SigIn) -> List[int]:
     return [] if (not isna(x.cmrH) and x.cmrH <= T.CMR_H_MAX) else [int(N.N8_H_TOO_SHORT)]
 
 
+def tier_a(x: SigIn) -> bool:
+    """A tier-A window (POOR part or remainder) on the decision bar or the entry bar (AI-S25)."""
+    return int(x.tierDecision) in TIER_A or int(x.tierEntry1) in TIER_A or bool(x.tierARemainder)
+
+
 def event_fails(x: SigIn) -> List[int]:
-    return [int(N.N4_EVENT_A)] if (int(x.tierDecision) in TIER_A or int(x.tierEntry1) in TIER_A) else []
+    return [int(N.N4_EVENT_A)] if tier_a(x) else []
 
 
 def draw_fails(x: SigIn, s: int) -> List[int]:
@@ -566,13 +599,16 @@ def draw_fails(x: SigIn, s: int) -> List[int]:
 def cost_fails(x: SigIn, s: int) -> List[int]:
     if s == 0:
         return []
-    ts = int(x.plan[s].tradeState)
+    pl = x.plan[s]
+    ts = int(pl.tradeState)
     if ts == int(TradeState.POOR):
         return [int(N.N13_COST_POOR)]
     if ts == int(TradeState.MARGINAL):
         return [int(N.N14_COST_MARGINAL)]
-    if ts == int(TradeState.INCOMPLETE):
-        return [int(N.N2_COSTS_UNKNOWN) if x.costIncomplete else int(N.N12_NO_STOP)]
+    if ts == int(TradeState.INCOMPLETE):       # AI-S5: only reachable when M22 departs from §11.3's ladder
+        if x.costIncomplete or x.gapUnknown:
+            return [int(N.N2_COSTS_UNKNOWN)]
+        return [int(N.N12_NO_STOP) if isna(pl.stop) else int(N.N9_NO_TARGET)]
     return []
 
 
@@ -586,7 +622,7 @@ def eval_checks(x: SigIn, s: int, H: int, full_range: bool) -> Tuple[Optional[in
 
 
 # =====================================================================================================================
-# 6. O7 records and the scenario display, bar by bar (ARCH §12.8, §9.5; MATH F-63)
+# 6. O7 records and the scenario display, bar by bar (ARCH §12.8, §9.5; MATH F-63; R-44)
 # =====================================================================================================================
 
 def _close_trade(tr: TradeX, status: TradeStatus, px: float, b: int, *, tie: bool = False, gap: bool = False) -> None:
@@ -636,8 +672,8 @@ def advance_trade(tr: TradeX, cfg: SigCfg, i: int) -> bool:
 
 
 def advance_scen(sc: ScenX, cfg: SigCfg, i: int) -> None:
-    """Scenario display (ARCH §9.5): stop touch (a gap counts) -> INVALIDATED; one-tick trade-through -> TARGET;
-    both on one bar -> INVALIDATED; emission + H with neither -> EXPIRED."""
+    """Scenario display (ARCH §9.5; R-44): stop touch (a gap counts) -> INVALIDATED; one-tick trade-through ->
+    TARGET; both on one bar -> INVALIDATED; emission + H with neither -> EXPIRED."""
     d, tick = sc.side, cfg.tick
     last = sc.emitBar + sc.H
     while sc.upto < i and sc.state == int(ScenState.LIVE):
@@ -659,7 +695,7 @@ def advance_scen(sc: ScenX, cfg: SigCfg, i: int) -> None:
 
 
 def confirm(p: Pending, x: SigIn, cfg: SigCfg) -> Tuple[bool, str]:
-    """E16 A.6 at t + 1 (ARCH §12.4; MATH F-62; AI-S2). Returns (confirmed, why not)."""
+    """E16 A.6 at t + 1 (ARCH §12.4; MATH F-62; AI-S2, AI-S25). Returns (confirmed, why not)."""
     sn = p.snap
     s = sn.side
     if x.i != sn.decBar + 1:
@@ -701,6 +737,8 @@ def snapshot(x: SigIn, s: int, cfg: SigCfg) -> Snap:
 def _open(st: M23StateX, out: M23OutX, tr: TradeX) -> None:
     if len(st.openTrades) >= T.LEDGER_OPEN_MAX:
         st.capHits += 1                                   # AI-S7: never dropped, counted
+    tr.seq = st.nextSeq
+    st.nextSeq += 1
     st.openTrades.append(tr)
     out.opened.append(tr)
 
@@ -732,7 +770,7 @@ def _emit(st: M23StateX, out: M23OutX, sn: Snap, x: SigIn, cfg: SigCfg) -> None:
 
 
 def _placebo(st: M23StateX, out: M23OutX, x: SigIn, cfg: SigCfg) -> None:
-    """Causal placebo slot (ARCH §12.8; MATH F-65; AI-S9)."""
+    """Causal placebo slot (ARCH §12.8; MATH F-65; R-48; AI-S9)."""
     if not x.warm or x.tau % cfg.H != 0:
         return
     out.placeboSlot = True
@@ -748,7 +786,8 @@ def _placebo(st: M23StateX, out: M23OutX, x: SigIn, cfg: SigCfg) -> None:
     if ok:
         if cfg.placeboCrrP is None:
             raise NotImplementedError("M23 placebo permission needs CRR' for the placebo geometry: the M22 read API "
-                                      "f_crrP(ctx, es, bar, bo, side, S) (sutr_engine.PROVIDERS M22; README AI-S9)")
+                                      "f_crrP(ctx, es, bar, bo, side, S) (sutr_engine.PROVIDERS M22; ARCH §20.2 "
+                                      "R-48)")
         crr = cfg.placeboCrrP(s, S)
         ok = not isna(crr) and crr < CRR_OK
     if not ok:
@@ -766,19 +805,19 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
     out = M23OutX()
     i = x.i
     bal = cfg.mode == int(Mode.BALANCED)
-    # 1. ledger records
+    # 1. ledger records; the closed ones enter the rings in (exit bar, open order) (R-59 D9)
     keep: List[Trade] = []
+    done: List[TradeX] = []
     for tr in st.openTrades:
-        if advance_trade(tr, cfg, i):
-            out.closed.append(tr)
-            if tr.status == int(TradeStatus.INVALID_FILL):
-                st.invalidFills += 1
-                st.invalidByRole[tr.role] = st.invalidByRole.get(tr.role, 0) + 1
-            else:
-                st.closed[int(tr.role)].append(tr)
-        else:
-            keep.append(tr)
+        (done if advance_trade(tr, cfg, i) else keep).append(tr)
     st.openTrades[:] = keep
+    for tr in sorted(done, key=lambda r: (int(r.exitBar), int(r.seq))):
+        out.closed.append(tr)
+        if tr.status == int(TradeStatus.INVALID_FILL):
+            st.invalidFills += 1
+            st.invalidByRole[tr.role] = st.invalidByRole.get(tr.role, 0) + 1
+        else:
+            st.closed[int(tr.role)].append(tr)
     # 2. the live scenario
     sc = st.scen
     if sc is not None and sc.state == int(ScenState.LIVE):
@@ -797,19 +836,21 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
             failed_side = p.side
             out.pendingFail = why
             st.pendFailed[why] = st.pendFailed.get(why, 0) + 1
-    # 4. checks for the leading side
+    # 4. checks for the leading side; persistence and mode predicates evaluated completely (AI-S23)
     s = int(x.leadSide)
     out.leadSide = s
     first, bits = eval_checks(x, s, cfg.H, cfg.fullRange)
+    out.firstFail = first
     qual = first is None
     out.qualifying = {1: qual and s == 1, -1: qual and s == -1}
-    key = x.best[s].key() if (qual and s != 0) else None
+    tgt = x.best.get(s) if s != 0 else None
+    key = tgt.key() if tgt is not None else None
     live = st.scen is not None and st.scen.state == int(ScenState.LIVE)
-    p_marked = qual and (s, key) in st.marked
+    p_marked = key is not None and (s, key) in st.marked
     last = st.lastMarkerBar.get(s) if s != 0 else None
-    p_cool = qual and last is not None and i - last < T.COOLDOWN_BARS
-    p_live = qual and live and st.scen.side == s
-    m_htf = qual and bal and not isna(x.Ac) and s * x.Ac <= -1.0
+    p_cool = last is not None and i - last < T.COOLDOWN_BARS
+    p_live = s != 0 and live and st.scen.side == s
+    m_htf = bal and s != 0 and not isna(x.Ac) and s * x.Ac <= -1.0
     qp = qual and not (p_marked or p_cool or p_live or m_htf)
     qp_key = (s, key) if qp else None
     transition = qp and st.prevQP != qp_key
@@ -822,7 +863,7 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
             st.pendArmed += 1
             out.armed = True
     st.prevQP = qp_key
-    # 6. reason code (§12.3 order; AI-R4: na on emission bars)
+    # 6. reason code (§12.3 order; R-47: na on emission bars; AI-S30)
     if out.markEvt != 0:
         reason = None
     elif first is not None:
@@ -870,6 +911,20 @@ def _std_chart(ctx: T.RunContext, m01: Any) -> bool:
     return bool(v)
 
 
+def gap_unknown(m22: Any) -> bool:
+    """R-42 "gap risk unknown: no session template" (AI-S26)."""
+    v = getattr(m22, "gapUnknown", None)
+    if v is not None:
+        return bool(v)
+    for pl in m22.plan.values():
+        if int(pl.tradeState) != int(TradeState.INCOMPLETE) or int(pl.costState) == int(CostState.INCOMPLETE):
+            continue
+        r = pl.tradeReason
+        if (isinstance(r, str) and "gap risk unknown" in r) or (isinstance(r, (int, np.integer)) and int(r) == 2):
+            return True
+    return False
+
+
 def _need(bo: T.BarOutputs, slots: Sequence[str], who: str) -> None:
     missing = [k for k in slots if getattr(bo, k) is None]
     if missing:
@@ -877,7 +932,8 @@ def _need(bo: T.BarOutputs, slots: Sequence[str], who: str) -> None:
 
 
 def gather_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutputs) -> SigIn:
-    """Build the M23 input record from In(t) (ARCH §3.1 row 23 inputs: M01, M09, M14, M16, M17, M18, M20, M22)."""
+    """Build the M23 input record from In(t) (ARCH §3.1 row 23 inputs M01, M09, M17, M18, M20, M22, plus M14 for N4
+    and the placebo, AI-S31)."""
     _need(bo, ("m01", "m02", "m09", "m14", "m17", "m18", "m20", "m22"), "M23 step_m23")
     m01, m09, m14, m17, m20, m22 = bo.m01, bo.m09, bo.m14, bo.m17, bo.m20, bo.m22
     plan = m22.plan
@@ -885,6 +941,7 @@ def gather_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
         i=bar.i, time=bar.time, tau=bar.tau, open=bar.open, high=bar.high, low=bar.low, close=bar.close,
         atr=float(bo.m02.atr14), warm=bool(m01.warm), stdChart=_std_chart(ctx, m01), integInH=bool(m01.integInH),
         costIncomplete=any(int(plan[k].costState) == int(CostState.INCOMPLETE) for k in (1, -1)),
+        gapUnknown=gap_unknown(m22),
         tierDecision=int(m14.tierDecision), tierEntry1=int(m14.tierEntry1), tierARemainder=bool(m14.tierARemainder),
         evInH=bool(m14.evInH), listState=int(m14.listState), vState=int(m09.vState), shockAge=m09.shockAge,
         coneStatus=int(m20.coneStatus), rangeQ10=float(m20.rangeQ10), rangeQ90=float(m20.rangeQ90),
@@ -913,8 +970,17 @@ def step_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutp
 
 
 # =====================================================================================================================
-# 9. M24 Alert Engine (ARCH §14; §15 rule 10)
+# 9. M24 Alert Engine (ARCH §14; §15 rule 10; R-51)
 # =====================================================================================================================
+
+@dataclass
+class M24StateX(M24State):
+    """M24 state: the last key per class (ARCH §14) plus the one-bar snapshot classes 9-12 print (AI-S29)."""
+    prevBest: Dict[int, Optional[Tuple[Key, str, float, Optional[int]]]] = field(
+        default_factory=lambda: {1: None, -1: None})       # side -> (key, name, price, DS) at the last engine bar
+    prevNRank: Dict[int, int] = field(default_factory=lambda: {1: 0, -1: 0})
+    names: "OrderedDict[Key, str]" = field(default_factory=OrderedDict)   # pool key -> display name (<= 256)
+
 
 @dataclass
 class AlertIn:
@@ -929,13 +995,18 @@ class AlertIn:
     mode: int
     toggles: Dict[int, bool]
     m23: M23OutX
+    close: float = NaN                                                # C_t
+    atr: float = NaN                                                  # A_t
     markerRing: Sequence[Trade] = ()                                  # es.m23.closed[MARKER]
     timeOf: Callable[[int], int] = lambda b: 0
     newLead: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})     # M17
     best: Dict[int, Optional[Liq]] = field(default_factory=lambda: {1: None, -1: None})
     dAtr: Dict[int, float] = field(default_factory=lambda: {1: NaN, -1: NaN})
+    ds: Dict[int, Optional[int]] = field(default_factory=lambda: {1: None, -1: None})
+    nRanked: Dict[int, int] = field(default_factory=lambda: {1: 0, -1: 0})
     tradedBest: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})  # M06
     events: Sequence[Any] = ()                                        # M06 LifeEvent list
+    poolNames: Dict[Key, str] = field(default_factory=dict)           # names of the pool objects now (AI-S29)
     aheadA30: bool = False                                            # M14
     dq: Dict[str, int] = field(default_factory=dict)                  # M01
     dqBlockedNow: Sequence[str] = ()
@@ -943,7 +1014,7 @@ class AlertIn:
 
 
 def _cost_word(cs: int) -> str:
-    return "manual" if cs == int(CostState.MANUAL) else "est."
+    return "manual" if int(cs) == int(CostState.MANUAL) else "est."
 
 
 def _events_text(sn: Snap) -> str:
@@ -960,7 +1031,7 @@ def _range_status(cs: int) -> str:
 
 
 def here_text(ring: Sequence[Trade]) -> str:
-    """ARCH §12.7 "Here" short form; "record: collecting (n = k)" below 20 closed markers (F-66)."""
+    """ARCH §12.7 "Here" short form; "record: collecting (n = k)" below 20 closed markers (F-66; R-59 D14)."""
     n = len(ring)
     if n < T.RECORD_MIN:
         return f"record: collecting (n = {n})"
@@ -969,17 +1040,24 @@ def here_text(ring: Sequence[Trade]) -> str:
     return f"{k}/{n} target first, {fmt_signed(mean, 2)} R"
 
 
+def _head(c: int, words: str, a: AlertIn, *, side: Optional[int] = None) -> str:
+    """'APEX <words> (not an edge) <tag> · <ticker> <tf>' (AI-S28); classes 13-15 carry no "(not an edge)"."""
+    ne = f" {NOT_EDGE}" if c <= 12 or c == 16 else ""
+    return f"APEX {words}{ne} {TAG[c]} · {a.ticker} {a.tfText}"
+
+
 def msg_qualified(sn: Snap, a: AlertIn) -> str:
-    """ARCH §14 qualified-state template (classes 1, 2)."""
+    """ARCH §14 qualified-state template (classes 1, 2) with R-51's honesty text and per-line tags (AI-S28)."""
     s, tk = sn.side, a.tick
-    crr = sn.crrGov
+    c = 1 if s > 0 else 2
+    lbl = "CRR′fix" if sn.fixed else "CRR′"
     return "\n".join((
-        f"APEX {arrow(s)} QUALIFIED {side_word(s)} STATE (not an edge) · {a.ticker} {a.tfText} · {fmt_px(sn.C, tk)}",
+        f"{_head(c, f'{arrow(s)} QUALIFIED {side_word(s)} STATE', a)} · {fmt_px(sn.C, tk)}",
         f"→ {sn.name} {fmt_px(sn.T, tk)} ({fmt_signed(s * sn.a, 1)} ATR) · stop {fmt_px(sn.I, tk)} "
-        f"({fmt_signed(-s * sn.b, 1)} ATR) · CRR′ {fmt_num(crr, 2)} OK ({_cost_word(sn.costState)}) · "
-        f"R:R {fmt_num(sn.rrG, 2)} gross / {fmt_num(sn.rrN, 2)} net · break-even {fmt_num(sn.be, 2)}",
-        f"{TESTED_TEXT} Here: {here_text(a.markerRing)}.",
-        f"Range {sn.H}b: {fmt_px(sn.rangeQ10, tk)}–{fmt_px(sn.rangeQ90, tk)}{_range_status(sn.coneStatus)}. "
+        f"({fmt_signed(-s * sn.b, 1)} ATR) · {lbl} {fmt_num(sn.crrGov, 2)} OK ({_cost_word(sn.costState)}) · "
+        f"R:R {fmt_num(sn.rrG, 2)} gross / {fmt_num(sn.rrN, 2)} net · break-even {fmt_num(sn.be, 2)} [L2]",
+        f"{TESTED_TEXT} Here: {here_text(a.markerRing)} [R].",
+        f"Range {sn.H}b: {fmt_px(sn.rangeQ10, tk)}–{fmt_px(sn.rangeQ90, tk)}{_range_status(sn.coneStatus)} [L2]. "
         f"Events: {_events_text(sn)}. {Mode(sn.mode).name} H{sn.H}."))
 
 
@@ -995,49 +1073,58 @@ def _net_text(sc: ScenX) -> str:
 
 
 def msg_scen_end(sc: ScenX, a: AlertIn) -> str:
-    """Classes 3, 4 (ARCH §14 templates) and 6 (SUT-R's)."""
+    """Classes 3, 4 (ARCH §14 templates) and 6 (SUT-R's), with R-51's honesty text."""
     tk, s = a.tick, sc.side
-    head = f"{a.ticker} {a.tfText}"
     frm = f"{side_word(s)} state from {hhmm(sc.emitT)}"
     if sc.state == int(ScenState.INVALIDATED):
-        return (f"APEX ✕ SCENARIO INVALIDATED · {head} · {frm} · stop {fmt_px(sc.I, tk)} touched at the "
+        return (f"{_head(3, '✕ SCENARIO INVALIDATED', a)} · {frm} · stop {fmt_px(sc.I, tk)} touched at the "
                 f"{hhmm(a.timeOf(sc.endBar))} bar · {_net_text(sc)}")
     if sc.state == int(ScenState.TARGET):
         name = sc.snap.name if sc.snap else "target"
-        return (f"APEX ✓ TARGET REACHED · {head} · {name} {fmt_px(sc.T, tk)} · {frm} · {sc.endBar - sc.emitBar} bars "
-                f"· {_net_text(sc)}")
-    return (f"APEX EXP SCENARIO EXPIRED · {head} · {frm} · {sc.H} bars, neither target nor stop · "
-            f"{_net_text(sc)}")
+        return (f"{_head(4, '✓ TARGET REACHED', a)} · {name} {fmt_px(sc.T, tk)} · {frm} · "
+                f"{sc.endBar - sc.emitBar} bars · {_net_text(sc)}")
+    return f"{_head(6, 'EXP SCENARIO EXPIRED', a)} · {frm} · {sc.H} bars, neither target nor stop · {_net_text(sc)}"
 
 
 def msg_replaced(sc: ScenX, a: AlertIn) -> str:
-    return (f"APEX ↺ SCENARIO SIDE CHANGED · {a.ticker} {a.tfText} · {side_word(sc.side)} state from "
-            f"{hhmm(sc.emitT)} replaced by a {side_word(-sc.side)} state at the {hhmm(a.time)} bar")
+    return (f"{_head(5, '↺ SCENARIO SIDE CHANGED', a)} · {side_word(sc.side)} state from {hhmm(sc.emitT)} "
+            f"replaced by a {side_word(-sc.side)} state at the {hhmm(a.time)} bar")
 
 
 def msg_neutral(sc: ScenX, a: AlertIn) -> str:
-    return (f"APEX · BACK TO NEUTRAL · {a.ticker} {a.tfText} · {side_word(sc.side)} state from {hhmm(sc.emitT)} "
-            f"ended: {END_WORDS[int(sc.state)]}")
+    return (f"{_head(7, '· BACK TO NEUTRAL', a)} · {side_word(sc.side)} state from {hhmm(sc.emitT)} ended: "
+            f"{END_WORDS[int(sc.state)]}")
 
 
-def _select(events: Sequence[Any], side: int, to_st: int, ranked: bool) -> Optional[Any]:
-    """One event per side: destination to_st, lowest rankPrev first (unranked last), ties by key (AI-S16)."""
-    c = [e for e in events if int(e.side) == side and int(e.toSt) == to_st and (not ranked or e.rankPrev is not None)]
+def select_life_event(events: Sequence[Any], side: int) -> Optional[Any]:
+    """DOL §5.4 / R-5: of the side's events with destination 7b-13, the lowest rank at t-1; unranked last; ties by
+    the smaller key (kind, keyTk, formT). None when there is no candidate."""
+    c = [e for e in events if int(e.side) == side and int(e.toSt) in AGG_DEST]
     if not c:
         return None
     return min(c, key=lambda e: (e.rankPrev is None, e.rankPrev if e.rankPrev is not None else 0, tuple(e.key)))
 
 
-_LIFE_CLASSES = ((10, int(T.LiqState.REJECTED), True, "LIQUIDITY SWEEP (confirmed)", " · rejected"),
-                 (11, int(T.LiqState.RECLAIMED), False, "RECLAIM", ""),
-                 (12, int(T.LiqState.ACCEPTED), False, "ACCEPTED BEYOND", ""))
+def _dist(px: float, a: AlertIn) -> str:
+    if isna(px) or isna(a.close) or isna(a.atr) or a.atr <= 0:
+        return "(n/a ATR)"
+    return f"({fmt_signed((px - a.close) / a.atr, 1)} ATR)"
 
 
-def candidate_events(a: AlertIn) -> List[Tuple[int, int, Tuple[Any, ...], str]]:
+def _rank_text(st: M24StateX, e: Any, side: int) -> str:
+    pb = st.prevBest.get(side)
+    if pb is not None and tuple(pb[0]) == tuple(e.key):
+        return ds_text(pb[3])
+    if e.rankPrev is not None:
+        return f"rank {int(e.rankPrev)} of {max(int(st.prevNRank.get(side, 0)), int(e.rankPrev))}"
+    return "unranked"
+
+
+def candidate_events(st: M24StateX, a: AlertIn) -> List[Tuple[int, int, Tuple[Any, ...], str]]:
     """Every class event of this bar before dedupe: (class, side, dedupe key, message)."""
     ev: List[Tuple[int, int, Tuple[Any, ...], str]] = []
     o = a.m23
-    hd = f"{a.ticker} {a.tfText}"
+    tk = a.tick
     if o.markEvt != 0 and o.marker is not None:
         c = 1 if o.markEvt > 0 else 2
         ev.append((c, o.markEvt, (c, o.markEvt, o.marker.key), msg_qualified(o.marker, a)))
@@ -1049,34 +1136,50 @@ def candidate_events(a: AlertIn) -> List[Tuple[int, int, Tuple[Any, ...], str]]:
             c = SCEN_END_CLASS[int(sc.state)]
             ev.append((c, sc.side, (c, sc.side, sc.emitT), msg_scen_end(sc, a)))
             ev.append((7, sc.side, (7, sc.side, sc.emitT), msg_neutral(sc, a)))
-    for s in (1, -1):
+    for s in (1, -1):                                               # class 8 (M17 newLead)
         b = a.best.get(s)
         if a.newLead.get(s) and b is not None:
             d = a.dAtr.get(s, NaN)
-            ev.append((8, s, (8, s, b.key()), f"APEX · NEW LEADING TARGET {arrow(s)} · {hd} · "
-                                              f"{level_name(b, a.tfSec)} {fmt_px(b.price, a.tick)} "
-                                              f"({fmt_signed(s * d, 1)} ATR)"))
-    for s in (1, -1):
-        if a.tradedBest.get(s):
-            e = next((x for x in a.events if int(x.side) == s and getattr(x, "wasBest", False)), None)
-            k = tuple(e.key) if e is not None else None
-            nm, px = key_name(k, s, a.tick) if k is not None else ("target", NaN)
-            ev.append((9, s, (9, s, k), f"APEX · LEADING TARGET TRADED THROUGH {arrow(s)} · {hd} · {nm} "
-                                        f"{fmt_px(px, a.tick)}"))
-    for c, to_st, ranked, words, tail in _LIFE_CLASSES:
-        for s in (1, -1):
-            e = _select(a.events, s, to_st, ranked)
-            if e is not None:
-                k = tuple(e.key)
-                nm, px = key_name(k, s, a.tick)
-                ev.append((c, s, (c, s, k), f"APEX · {words} {arrow(s)} · {hd} · {nm} {fmt_px(px, a.tick)}{tail}"))
+            ev.append((8, s, (8, s, b.key()), f"{_head(8, f'· NEW LEADING TARGET {arrow(s)}', a)} · "
+                                              f"{level_name(b, a.tfSec)} {fmt_px(b.price, tk)} "
+                                              f"({fmt_signed(s * d, 1)} ATR) · {ds_text(a.ds.get(s))}"))
+    for s in (1, -1):                                               # class 9 (M06 tradedBest; T of t-1)
+        if not a.tradedBest.get(s):
+            continue
+        pb = st.prevBest.get(s)
+        e = next((x for x in a.events if int(x.side) == s and getattr(x, "wasBest", False)
+                  and int(x.toSt) in TRADE_THROUGH_DEST), None)
+        if pb is not None:
+            k, nm, px, ds = tuple(pb[0]), pb[1], pb[2], pb[3]
+        elif e is not None:                                         # no snapshot (first engine bar): key only
+            k, nm, px, ds = tuple(e.key), key_name(tuple(e.key)), int(e.key[1]) * tk, None
+        else:
+            k, nm, px, ds = None, "target", NaN, None
+        ev.append((9, s, (9, s, k), f"{_head(9, f'· LEADING TARGET TRADED THROUGH {arrow(s)}', a)} · {nm} "
+                                    f"{fmt_px(px, tk)} {_dist(px, a)} · {ds_text(ds)}"))
+    for s in (1, -1):                                               # classes 10-12: the selected event (R-5)
+        e = select_life_event(a.events, s)
+        if e is None or int(e.toSt) not in LIFE_CLASS:
+            continue
+        c, words, tail = LIFE_CLASS[int(e.toSt)]
+        if c == 10 and e.rankPrev is None:                          # "on a candidate ranked at t-1"
+            continue
+        k = tuple(e.key)
+        px = float(getattr(e, "price", NaN))
+        if isna(px):
+            px = int(k[1]) * tk
+        pb = st.prevBest.get(s)
+        nm = (pb[1] if pb is not None and tuple(pb[0]) == k else None) or st.names.get(k) or key_name(k)
+        ev.append((c, s, (c, s, k), f"{_head(c, f'· {words} {arrow(s)}', a)} · {nm} {fmt_px(px, tk)} "
+                                    f"{_dist(px, a)} · {_rank_text(st, e, s)}{tail}"))
+    hd = f"{a.ticker} {a.tfText}"
     if a.aheadA30:
-        ev.append((13, 0, (13, 0, a.time), f"APEX · TIER-A EVENT AHEAD · {hd} · within 30 min"))
+        ev.append((13, 0, (13, 0, a.time), f"APEX · TIER-A EVENT AHEAD {TAG[13]} · {hd} · within 30 min"))
     if a.dqBlockedNow:
         subs = ", ".join(a.dqBlockedNow)
-        ev.append((14, 0, (14, 0, a.time), f"APEX · DATA QUALITY BLOCKED · {hd} · {subs}"))
+        ev.append((14, 0, (14, tuple(a.dqBlockedNow), a.time), f"APEX · DATA QUALITY BLOCKED {TAG[14]} · {hd} · {subs}"))
     if a.newIfvg:
-        ev.append((15, 0, (15, 0, a.time), f"APEX · NEW iFVG · {hd}"))
+        ev.append((15, 0, (15, 0, a.time), f"APEX · NEW iFVG {TAG[15]} · {hd} · {fmt_px(a.close, tk)}"))
     return ev
 
 
@@ -1086,10 +1189,23 @@ def dq_suffix(dq: Dict[str, int]) -> str:
     return (" · DQ: " + ", ".join(bad)) if bad else ""
 
 
-def m24_core(st: M24State, a: AlertIn) -> M24Out:
+def _remember(st: M24StateX, a: AlertIn) -> None:
+    """Keep this bar's T±, their names and DS, and the pool names for the next bar's classes 9-12 (AI-S29)."""
+    for s in (1, -1):
+        b = a.best.get(s)
+        st.prevBest[s] = None if b is None else (b.key(), level_name(b, a.tfSec), float(b.price), a.ds.get(s))
+        st.prevNRank[s] = int(a.nRanked.get(s, 0))
+    for k, nm in a.poolNames.items():
+        st.names[tuple(k)] = nm
+        st.names.move_to_end(tuple(k))
+    while len(st.names) > NAME_CACHE:
+        st.names.popitem(last=False)
+
+
+def m24_core(st: M24StateX, a: AlertIn) -> M24Out:
     """Dedupe, bundled alert() in priority order, the alertcondition flags, probe mask and level key (ARCH §14)."""
     order = {int(c): k for k, c in enumerate(T.ALERT_PRIORITY_SUTR)}
-    cand = sorted(candidate_events(a), key=lambda e: (order[e[0]], -e[1]))
+    cand = sorted(candidate_events(st, a), key=lambda e: (order[e[0]], -e[1]))
     fired = []
     for c, s, key, msg in cand:
         if st.lastKey.get(c) == key:
@@ -1111,34 +1227,49 @@ def m24_core(st: M24State, a: AlertIn) -> M24Out:
         title, text = ALERTCOND[c]
         out.alerts.append(AlertEvent(type="alertcondition", id=f"alertcondition_{c}", message=text, freq=None,
                                      title=title, classes=(c,), keys=tuple(k for cc, _, k, _ in fired if cc == c)))
+    _remember(st, a)
+    return out
+
+
+def _pool_names(ctx: T.RunContext, es: T.EngineState) -> Dict[Key, str]:
+    m04 = getattr(es, "m04", None)
+    if m04 is None:
+        return {}
+    out: Dict[Key, str] = {}
+    for coll in (getattr(m04, "lqPool", ()), getattr(m04, "imPark", ())):
+        for x in coll:
+            out[x.key()] = level_name(x, ctx.tfSec)
     return out
 
 
 def gather_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutputs) -> AlertIn:
-    _need(bo, ("m01", "m06", "m07", "m14", "m17", "m23"), "M24 step_m24")
+    _need(bo, ("m01", "m02", "m06", "m07", "m14", "m17", "m23"), "M24 step_m24")
     m17, m06 = bo.m17, bo.m06
     return AlertIn(
         i=bar.i, time=bar.time, tick=float(ctx.sym.mintick), ticker=ctx.sym.ticker, tfText=tf_text(ctx.tfSec),
-        tfSec=ctx.tfSec, H=ctx.H, mode=int(ctx.mode), toggles=dict(ctx.inputs.alerts), m23=bo.m23,
-        markerRing=list(es.m23.closed[int(TradeRole.MARKER)]), timeOf=lambda b: int(ctx.time[b]),
-        newLead=dict(m17.newLead), best={1: m17.bestUp, -1: m17.bestDn},
-        dAtr={1: float(m17.dAtrUp), -1: float(m17.dAtrDn)}, tradedBest=dict(m06.tradedBest), events=list(m06.events),
-        aheadA30=bool(bo.m14.aheadA30), dq=dict(bo.m01.dq), dqBlockedNow=list(bo.m01.dqBlockedNow),
-        newIfvg=bool(bo.m07.newIfvg))
+        tfSec=ctx.tfSec, H=ctx.H, mode=int(ctx.mode), toggles=dict(ctx.inputs.alerts), m23=bo.m23, close=bar.close,
+        atr=float(bo.m02.atr14), markerRing=list(es.m23.closed[int(TradeRole.MARKER)]),
+        timeOf=lambda b: int(ctx.time[b]), newLead=dict(m17.newLead), best={1: m17.bestUp, -1: m17.bestDn},
+        dAtr={1: float(m17.dAtrUp), -1: float(m17.dAtrDn)}, ds={1: m17.dsUp, -1: m17.dsDn},
+        nRanked={s: len(m17.ranks.get(s, ())) for s in (1, -1)}, tradedBest=dict(m06.tradedBest),
+        events=list(m06.events), poolNames=_pool_names(ctx, es), aheadA30=bool(bo.m14.aheadA30),
+        dq=dict(bo.m01.dq), dqBlockedNow=list(bo.m01.dqBlockedNow), newIfvg=bool(bo.m07.newIfvg))
 
 
-def init_m24(ctx: T.RunContext) -> M24State:
-    return M24State()
+def init_m24(ctx: T.RunContext) -> M24StateX:
+    return M24StateX()
 
 
 def step_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutputs) -> M24Out:
     if not isinstance(bo.m23, M23OutX):
         raise TypeError("M24 reads M23OutX (sutr_signal.step_m23); got " + type(bo.m23).__name__)
+    if not isinstance(es.m24, M24StateX):
+        raise TypeError("M24 state must be M24StateX (sutr_signal.init_m24); got " + type(es.m24).__name__)
     return m24_core(es.m24, gather_m24(ctx, es, bar, bo))
 
 
 def live_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, live: T.M06Live) -> List[AlertEvent]:
-    """The opt-in provisional sweep alert on the unconfirmed bar (ARCH §14 last row; §15 rule 8): alert() only,
+    """The opt-in provisional sweep alert on the unconfirmed bar (ARCH §14 last row; §15 rules 8, 10): alert() only,
     once per bar, message starting with "PROVISIONAL", for the displayed targets of the last confirmed bar. Writes
     no state (AI-S18)."""
     inp = ctx.inputs
@@ -1152,9 +1283,9 @@ def live_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, live: T.M06Li
         tgt = None if es.m17 is None else (es.m17.bestUp if s > 0 else es.m17.bestDn)
         if tgt is None:
             continue
-        lines.append(f"PROVISIONAL · APEX liquidity sweep {arrow(s)} (intrabar, not confirmed) · {ctx.sym.ticker} "
-                     f"{tf_text(ctx.tfSec)} · {level_name(tgt, ctx.tfSec)} {fmt_px(tgt.price, tick)} traded through "
-                     f"· live · provisional")
+        lines.append(f"PROVISIONAL · APEX liquidity sweep {arrow(s)} (intrabar, not confirmed) {NOT_EDGE} "
+                     f"{TAG[16]} · {ctx.sym.ticker} {tf_text(ctx.tfSec)} · {level_name(tgt, ctx.tfSec)} "
+                     f"{fmt_px(tgt.price, tick)} traded through · live · provisional")
         keys.append((int(AlertClass.PROVISIONAL_SWEEP), s, tgt.key()))
     if not lines:
         return []
