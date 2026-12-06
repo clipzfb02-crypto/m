@@ -9,12 +9,18 @@ The reload-dependence prefix test (T6) and the PineTS ms/bar baseline are harnes
 Everything else here is the rest of M02 and the reload-free part of M01 that S3 exports (ARCH names), so that
 Phase 6 can assemble SUT-R from it (VALIDATION_PLAN §1.1); those columns are informational for S3.
 
+Rulings 2026-12-06 (ARCH §20.2; applied the same day): R-53 atrE = A while ATR200 is na (default `atrE_rule`
+"fallback"; the pre-ruling na-until-bar-199 reading is kept as "strict"); R-25 HOLE is the gap net of the template's
+scheduled breaks > 4 h, and the no-template branch (every > 4 h gap) is what S3 built (documentation only; no HOLE
+column here, see "Not computed here").
+
 Sources (formulas are written from these only; INDEPENDENCE: never from apex/APEX_ULTIMATE.pine, its
 snapshots or indicators/dol_engine.pine):
   ARCH = apex/APEX_ARCHITECTURE.md: §3.1 rows 01-02, §4.1 (global-scope ta.* calls), §4.2 E0 (dataOK, warm),
          §6.3 (data-quality states), §7.2 (L2 type of ATR/lvr), red-team RT_pine P-15/P-20 (integInH = GAP or HOLE;
-         dataOK without the warm-up).
-  MATH = apex/APEX_MATHEMATICS.md: §0.1 (tau), §0.3 (na, zero and sign rules), F-01 TR, F-02 ATR family,
+         dataOK without the warm-up); §20.2 design rulings R-25 (HOLE) and R-53 (atrE).
+  REG  = apex/APEX_FEATURE_REGISTRY.md NRM-04 (atrE) and DQ-02 (HOLE).
+  MATH =apex/APEX_MATHEMATICS.md: §0.1 (tau), §0.3 (na, zero and sign rules), F-01 TR, F-02 ATR family,
          F-03 lvr and u, F-05 asset class and TF group, F-06 integrity flags, F-07 warm-up thresholds, §0.2 TV.
   E5   = apex/research/experiments/E5_statslib.md R10.2 (roll bars) and DATA_CATALOG §5.5 (the same switches).
   Pine semantics: refcommon.py (tr, rma, atr, cmp9, pine_max; each cites the docs mirror) and the docs mirror
@@ -33,8 +39,10 @@ Formulas (bar t, Pine bar_index t of the run; every series causal):
   atr14   = A  = ta.atr(14) = ta.rma(ta.tr(true), 14)    F-02: Wilder RMA, alpha 1/n, seeded by the SMA of the
   atr100  = Ā  = ta.rma(ta.tr(true), 100)                       first n values; first value at bar n - 1
   atr200       = ta.atr(200)                             F-02: for atrE only
-  atrE         = math.max(atr14, atr200)                 F-02 (v2's geometry floor); math.max propagates na, so
-                                                         atrE is na until bar 199 (MATH §0.3 na rule)
+  atrE         = na(atr200) ? atr14 : math.max(atr14, atr200)
+                                                         F-02 (v2's geometry floor) as ruled by ARCH §20.2 R-53:
+                                                         A while ATR200 is na (bars < 199), so atrE is first valid
+                                                         on bar 13 with A (na on bars 0-12, where A is na)
   lvr     = ln(A / Ā)        if A > 0 and Ā > 0 else na  F-03; MATH §0.3: A <= 0 or na makes every ATR-unit
   uBl     = sqrt(A · Ā)      if A > 0 and Ā > 0 else na         quantity INVALID (na); "> 0" with the nine-digit
                                                                  operator rounding (TYPE 414)
@@ -48,10 +56,14 @@ Formulas (bar t, Pine bar_index t of the run; every series causal):
   dtMin   = (time - time[1]) / 60000                     open-to-open minutes, a HOLE diagnostic (see below)
 
 Not computed here, by design:
-  HOLE / integInH: F-06 defines HOLE as a time gap > 4 h that is NOT a scheduled break (daily halt, weekend,
-    holiday; F-24, the break calendar of M12/S6). Without the session engine it cannot be decided, so this module
-    exports dtMin (the gap is a superset test) and integ_in_h() (the window rule), and the S6 reference supplies
-    the exclusion. holeCand counts are in the run summary.
+  HOLE / integInH: F-06 as ruled by ARCH §20.2 R-25: HOLE_t iff the gap [time_close_{t-1}, time_t), minus its
+    overlap with the session template's scheduled breaks (daily halt, weekend; F-24, the calendar of M12/S6),
+    exceeds 4 h (strict). Holidays and early closes are not predicted, so they are HOLEs. With no template every
+    gap > 4 h is a HOLE (REG DQ-02): that no-template branch is M01's flag as built in S3, and S6 narrows it. On
+    the data-lab files time_close_{t-1} = time_{t-1} + tf, so the no-template gap is dtMin - tf and the branch is
+    dtMin - tf > 240 min (summary "time_gaps.bars_missing_interval_over_240min" counts those bars). This module
+    exports dtMin and integ_in_h() (the window rule) but no HOLE column; the template branch is
+    ref_s6_sessions.hole_flags (rule "template"; rule "dt" is the no-template branch).
   tickVal, assetClass, tfGroup are per-run constants (syminfo / timeframe), reported in the sidecar "constants"
     from the run_pinets.mjs symbol presets (PRESETS below mirrors them; the tests cross-check the harness).
   stdChart (chart.is_standard) is true for every harness run.
@@ -75,8 +87,10 @@ DOCS-SILENT / ARCH-ambiguous choices (each a parameter, default first; see PARAM
   warm_bars    513 read as a 0-based bar_index threshold (MATH F-07 "valid from bar >= 513"; ARCH §4.2 E0 says
                "bar count >= 513"); a 1-based count would set the flag on bar 512, where percentrank(A, 500) is
                still na, so the 0-based reading is the only one consistent with F-07.
-  atrE na-propagation: strict Pine math.max (MATH §0.3). A writer using nz(atr200, atr14) gets values on bars
-               13-198 where this reference has na (an na mismatch on those bars is that choice, not an ATR error).
+  atrE_rule    "fallback" (ARCH §20.2 R-53, MATH F-02, Rulings 2026-12-06): A while ATR200 is na, else
+               math.max(A, ATR200) | "strict": the pre-ruling default, plain math.max (na until bar 199, MATH §0.3
+               na rule) | "v2_nz": REG NRM-04's literal v2 form math.max(nz(A), nz(ATR200, nz(A))), equal to
+               "fallback" except on bars 0-12, where it gives 0 instead of na (dataOK is false there).
 
 PineTS 0.13.1 (the offline runtime of the gates) stores every float assigned to a series rounded to 10 decimals
 (src/Context.class.ts `precision()`, applied by `set()` and by every ta.* return; read from the package source
@@ -89,6 +103,7 @@ writer defect. On NQ 1h, ES 5m and BTC 1h 2025-2026 lvr and lvr_p10 agree within
 
 Library API (pure functions; numpy float64 in and out; na = NaN; bool arrays for flags):
   m02_series(high, low, close, params=None) -> dict   tr, atr14, atr100, atr200, atrE, lvr, uBl
+  atr_e(a14, a200, rule="fallback")                    atrE (F-02, ARCH §20.2 R-53)
   lvr_of(a14, a100, compare="tv9"), u_of(a14, a100, compare="tv9")
   gap_bar(open_, close, atr14, mult=4.0, compare="tv9")
   integ_in_h(flags, H)          any flag in (t - H, t] (F-06), for SUT-R; not exported as a column
@@ -96,6 +111,7 @@ Library API (pure functions; numpy float64 in and out; na = NaN; bool arrays for
   pinets_p10(x)                 PineTS Context.precision(x, 10)
   asset_class(root, type_), tf_group(tf_seconds), tick_value(mintick, pointvalue), symbol_constants(symbol, tf)
   compute(df, tf_ms, params=None) -> DataFrame         one row per bar, the CSV columns below
+  warmup_map(params=None) -> dict                      the sidecar's first compared bar per column
   roll_report(df, out, symbol) -> list of dict         E5 R10.2 roll and control bars in the selection
   summarize(df, out, ...) -> dict                      the run summary written next to the output
   roll_table(pinets_json, ref_csv) -> dict             the card's GAP report: roll bars, reference vs PineTS
@@ -135,7 +151,8 @@ import refcommon as rc  # noqa: E402
 
 __all__ = [
     "PARAMS", "PRESETS", "CME_ROLL_EVENTS", "COLUMNS", "WARMUP",
-    "m02_series", "lvr_of", "u_of", "gap_bar", "integ_in_h", "tau", "tf_ms_of", "warm_flag", "data_ok", "dt_min",
+    "ATRE_RULES", "m02_series", "atr_e", "warmup_map", "lvr_of", "u_of", "gap_bar", "integ_in_h", "tau", "tf_ms_of",
+    "warm_flag", "data_ok", "dt_min",
     "pinets_p10", "asset_class", "tf_group", "tick_value", "symbol_constants", "compute", "roll_report",
     "summarize", "roll_table", "rolls_main", "main",
 ]
@@ -150,6 +167,13 @@ PARAMS: Dict[str, Any] = {
     "hole_minutes": 240,       # F-06 "> 4 h"; used only for the holeCand diagnostic counts
     "gap_compare": "tv9",      # DOCS-SILENT reading, see module docstring
     "dataok_require_positive": True,
+    "atrE_rule": "fallback",   # ARCH §20.2 R-53 (A while ATR200 is na); "strict" = the pre-ruling default
+}
+ATRE_RULES = ("fallback", "strict", "v2_nz")
+_ATRE_FORMULA = {
+    "fallback": "na(atr200) ? atr14 : math.max(atr14, atr200) (F-02; ARCH §20.2 R-53)",
+    "strict": "math.max(atr14, atr200) (F-02; pre-ruling reading, na until bar 199)",
+    "v2_nz": "math.max(nz(atr14), nz(atr200, nz(atr14))) (REG NRM-04 literal v2 form; 0 on bars 0-12)",
 }
 
 COLUMNS = ["tr", "atr14", "atr100", "atr200", "atrE", "lvr", "uBl", "gapBar", "tau", "warm", "dataOK", "dtMin",
@@ -224,6 +248,8 @@ def _params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
         p.update(params)
     if p["gap_compare"] not in ("tv9", "raw"):
         raise ValueError("gap_compare must be 'tv9' or 'raw'")
+    if p["atrE_rule"] not in ATRE_RULES:
+        raise ValueError(f"atrE_rule must be one of {ATRE_RULES}")
     return p
 
 
@@ -260,6 +286,22 @@ def u_of(a14: Any, a100: Any, compare: str = "tv9") -> np.ndarray:
     return out
 
 
+def atr_e(a14: Any, a200: Any, rule: str = "fallback") -> np.ndarray:
+    """MATH F-02 / ARCH §20.2 R-53: atrE = max(A, ATR200), or A while ATR200 is na (bars < 199), the unit of the
+    ejection and re-entry distances only. Pine: `na(atr200) ? atr14 : math.max(atr14, atr200)`; na where A is na
+    (bars 0-12). rule "strict" is the pre-ruling reading (math.max propagates na: na until bar 199); rule "v2_nz" is
+    REG NRM-04's literal v2 form math.max(nz(A), nz(ATR200, nz(A))) (0 instead of na on bars 0-12)."""
+    A, F = _f(a14), _f(a200)
+    if rule == "strict":
+        return rc.pine_max(A, F)
+    if rule == "v2_nz":
+        nA = np.where(np.isnan(A), 0.0, A)
+        return rc.pine_max(nA, np.where(np.isnan(F), nA, F))
+    if rule != "fallback":
+        raise ValueError(f"atrE rule must be one of {ATRE_RULES}")
+    return np.where(np.isnan(F), A, rc.pine_max(A, F))
+
+
 def m02_series(high: Any, low: Any, close: Any, params: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
     """M02 instrument normalisation as series (ARCH §3.1 row 02, §4.1; MATH F-01, F-02, F-03).
 
@@ -281,7 +323,7 @@ def m02_series(high: Any, low: Any, close: Any, params: Optional[Mapping[str, An
         "atr14": a14,
         "atr100": a100,
         "atr200": a200,
-        "atrE": rc.pine_max(a14, a200),           # na until bar floor_len - 1 (math.max propagates na)
+        "atrE": atr_e(a14, a200, p["atrE_rule"]),  # R-53: A until bar floor_len - 1, then max(A, ATR200)
         "lvr": lvr_of(a14, a100, p["gap_compare"]),
         "uBl": u_of(a14, a100, p["gap_compare"]),
     }
@@ -301,7 +343,7 @@ def gap_bar(open_: Any, close: Any, atr14: Any, mult: float = 4.0, compare: str 
 def integ_in_h(flags: Any, H: int) -> np.ndarray:
     """MATH F-06: integInH_t = any flag in (t - H, t], i.e. on bars t - H + 1 .. t (the current bar included).
     `flags` is GAP | HOLE (RT_pine P-15). Bars before the first H - 1 use the bars that exist. Not exported as an S3
-    column (HOLE needs the S6 break calendar)."""
+    column (no HOLE column here: R-25's template branch needs the S6 break calendar, see the module docstring)."""
     f = np.asarray(flags, dtype=bool)
     n = int(H)
     if n != H or n < 1:
@@ -360,8 +402,9 @@ def data_ok(open_: Any, high: Any, low: Any, close: Any, time_ms: Any, atr14: An
 
 
 def dt_min(time_ms: Any) -> np.ndarray:
-    """(time - time[1]) / 60000: open-to-open minutes, na on bar 0. A HOLE (F-06) needs a gap > 240 min beyond the
-    scheduled breaks; this is the raw input of that test."""
+    """(time - time[1]) / 60000: open-to-open minutes, na on bar 0. The raw input of the HOLE test (F-06, ARCH §20.2
+    R-25): the gap [time_close[1], time) is dtMin - tf on the data-lab bars; with no template HOLE is that gap
+    > 240 min, and with a template the gap is first netted of the scheduled breaks (S6)."""
     t = np.asarray(time_ms, dtype=np.float64)
     out = np.full(len(t), np.nan)
     out[1:] = (t[1:] - t[:-1]) / 60_000.0
@@ -424,7 +467,15 @@ def symbol_constants(symbol: Optional[str], tf_ms: int) -> Dict[str, Any]:
 # Per-bar table, reports
 # =====================================================================================================
 WARMUP: Dict[str, int] = {"atr14": 100, "atr100": 100, "lvr": 100, "uBl": 100, "lvr_p10": 100,
-                          "atr200": 200, "atrE": 200}
+                          "atr200": 200, "atrE": 100}      # atrE 100: it is A before bar 199 (R-53)
+
+
+def warmup_map(params: Optional[Mapping[str, Any]] = None) -> Dict[str, int]:
+    """The sidecar's first compared bar per column; atrE starts at 200 under the pre-ruling "strict" rule."""
+    w = dict(WARMUP)
+    if _params(params)["atrE_rule"] == "strict":
+        w["atrE"] = 200
+    return w
 
 
 def compute(df: pd.DataFrame, tf_ms: int, params: Optional[Mapping[str, Any]] = None) -> pd.DataFrame:
@@ -544,7 +595,7 @@ def summarize(df: pd.DataFrame, out: pd.DataFrame, *, symbol: Optional[str], tf_
         "tf_ms": int(tf_ms), "symbol": symbol, "constants": symbol_constants(symbol, tf_ms),
         "params": p,
         "rows": int(len(out)),
-        "stats": {k: _stats(out[k].to_numpy(dtype=np.float64), WARMUP.get(k, 0))
+        "stats": {k: _stats(out[k].to_numpy(dtype=np.float64), warmup_map(p).get(k, 0))
                   for k in ("tr", "atr14", "atr100", "atr200", "atrE", "lvr", "uBl")},
         "gap": {
             "count": int(g.sum()),
@@ -723,11 +774,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     meta = {
         "input": df.attrs["input"], "reference": "ref_s3_atr", "step": "S3",
         "params": p, "tf_ms": int(tf_ms), "symbol": symbol, "constants": summ["constants"],
-        "warmup": dict(WARMUP),
+        "warmup": warmup_map(p),
         "gated_columns": GATED, "exact_columns": EXACT,
         "formulas": {
             "tr": "ta.tr(true) (F-01)", "atr14": "ta.atr(14) (F-02)", "atr100": "ta.rma(ta.tr(true), 100) (F-02)",
-            "atr200": "ta.atr(200) (F-02)", "atrE": "math.max(atr14, atr200) (F-02)",
+            "atr200": "ta.atr(200) (F-02)", "atrE": _ATRE_FORMULA[p["atrE_rule"]],
             "lvr": "atr14 > 0 and atr100 > 0 ? math.log(atr14 / atr100) : na (F-03, MATH §0.3)",
             "uBl": "atr14 > 0 and atr100 > 0 ? math.sqrt(atr14 * atr100) : na (F-03)",
             "gapBar": "math.abs(open - close[1]) > 4 * atr14[1] (F-06)",

@@ -4,9 +4,10 @@
     $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase5/ref/tests/test_ref_s3_atr.py [-v]
 
 1. Hand-computed fixtures: the ATR family seeds and updates (exact rationals on short lengths), the default
-   warm-up bars (A 13, Ā 99, ATR200/atrE 199), lvr/u guards, GAP strictness and its na and nine-digit rules,
-   integInH windows, tau and timeframe parsing, warm, dataOK, dtMin, the PineTS rounding emulation (against
-   node's Math.round when node exists), F-05 asset class / TF group, and the harness symbol presets (node).
+   warm-up bars (A 13, Ā 99, ATR200 199, atrE 13 by ARCH §20.2 R-53), the atrE rules, lvr/u guards, GAP
+   strictness and its na and nine-digit rules, integInH windows, tau and timeframe parsing, warm, dataOK, dtMin,
+   the PineTS rounding emulation (against node's Math.round when node exists), F-05 asset class / TF group, the
+   harness symbol presets (node), and the shared refcommon.git_info porcelain parsing (dirty_ref_paths).
 2. Data lab (needs NQ_1h / ES_5m): causality (a prefix run equals the full run's prefix), agreement with the
    research code (E3 e3lib, E4 e4lib, E14 e14ref) within 1e-12 relative from bar 100, the E5 R10.2 roll bars
    (gaps equal E5's quoted values; which ones the 4·ATR rule flags), and the CLI outputs and sidecar.
@@ -97,8 +98,9 @@ class TestM02Fixtures(unittest.TestCase):
                     self.assertTrue(math.isnan(s[key][i]), (key, i))
                 else:
                     self.assertAlmostEqual(s[key][i], float(w), delta=1e-14, msg=(key, i))
-        # atrE = math.max(A, ATR200): na until the floor exists (na propagates), then the larger one
-        self.assertTrue(np.all(np.isnan(s["atrE"][:3])))
+        # atrE (ARCH §20.2 R-53): A while ATR200 is na (bars 0-2 here; A itself is na on bars 0-1), then the larger
+        self.assertTrue(same(s["atrE"][:3], s["atr14"][:3]))
+        self.assertTrue(np.all(np.isnan(s["atrE"][:2])) and s["atrE"][2] == s["atr14"][2])
         self.assertTrue(same(s["atrE"][3:], np.maximum(s["atr14"][3:], s["atr200"][3:])))
         # lvr, u: na until Ā (bar 4), then ln(A/Ā) and sqrt(A·Ā)
         self.assertTrue(np.all(np.isnan(s["lvr"][:4])) and np.all(np.isnan(s["uBl"][:4])))
@@ -113,10 +115,40 @@ class TestM02Fixtures(unittest.TestCase):
         l = c - rng.uniform(0.1, 2, n)
         s = s3.m02_series(h, l, c)
         first = {k: int(np.flatnonzero(~np.isnan(v))[0]) for k, v in s.items()}
-        self.assertEqual(first, {"tr": 0, "atr14": 13, "atr100": 99, "atr200": 199, "atrE": 199, "lvr": 99,
-                                 "uBl": 99})                     # MATH F-02 / F-03 / F-07
+        self.assertEqual(first, {"tr": 0, "atr14": 13, "atr100": 99, "atr200": 199, "atrE": 13, "lvr": 99,
+                                 "uBl": 99})                     # MATH F-02 / F-03 / F-07; atrE: R-53
         self.assertTrue(same(s["atr14"], rc.atr(h, l, c, 14)))   # the shared layer's ta.atr
         self.assertTrue(same(s["atr100"], rc.rma(rc.tr(h, l, c, True), 100)))
+
+    def test_atre_rules(self):
+        """ARCH §20.2 R-53 (MATH F-02): atrE = A while ATR200 is na, else math.max(A, ATR200). The pre-ruling
+        reading stays available as atrE_rule "strict" (na until ATR200 exists), and REG NRM-04's literal v2 form
+        as "v2_nz" (0 instead of na where A is na)."""
+        A = np.array([NAN, NAN, 2.0, 3.0, 1.0, 4.0, NAN])
+        F = np.array([NAN, NAN, NAN, NAN, 2.0, 2.0, 2.0])
+        self.assertTrue(same(s3.atr_e(A, F), [NAN, NAN, 2.0, 3.0, 2.0, 4.0, NAN]))
+        self.assertTrue(same(s3.atr_e(A, F, "strict"), [NAN, NAN, NAN, NAN, 2.0, 4.0, NAN]))
+        self.assertTrue(same(s3.atr_e(A, F, "v2_nz"), [0.0, 0.0, 2.0, 3.0, 2.0, 4.0, 2.0]))
+        with self.assertRaises(ValueError):
+            s3.atr_e(A, F, "max")
+        with self.assertRaises(ValueError):
+            s3._params({"atrE_rule": "max"})
+        self.assertEqual(s3.PARAMS["atrE_rule"], "fallback")
+        # on a 400-bar series: fallback = A on bars 0-198, = strict from bar 199; v2_nz = fallback from bar 13
+        rng = np.random.default_rng(3)
+        c = 100 + np.cumsum(rng.normal(0, 1, 400))
+        h, l = c + rng.uniform(0.1, 2, 400), c - rng.uniform(0.1, 2, 400)
+        e = {r: s3.m02_series(h, l, c, {"atrE_rule": r}) for r in s3.ATRE_RULES}
+        a14 = e["fallback"]["atr14"]
+        self.assertTrue(same(e["fallback"]["atrE"][:199], a14[:199]))
+        self.assertTrue(same(e["fallback"]["atrE"][199:], e["strict"]["atrE"][199:]))
+        self.assertTrue(np.all(np.isnan(e["strict"]["atrE"][:199])))
+        self.assertTrue(same(e["v2_nz"]["atrE"][13:], e["fallback"]["atrE"][13:]))
+        self.assertTrue(np.all(e["v2_nz"]["atrE"][:13] == 0.0))
+        # the sidecar warm-up: atrE is compared from bar 100 like A (200 under the pre-ruling rule)
+        self.assertEqual(s3.warmup_map()["atrE"], 100)
+        self.assertEqual(s3.warmup_map({"atrE_rule": "strict"})["atrE"], 200)
+        self.assertEqual(s3.WARMUP["atrE"], 100)
 
     def test_lvr_guard(self):
         A = np.array([NAN, 0.0, -1.0, 2.0, 2.0, 3e-10, 3e-10])
@@ -235,6 +267,20 @@ class TestM02Fixtures(unittest.TestCase):
         for k, v in s3.PRESETS.items():
             self.assertIn(k, harness)
             self.assertEqual(harness[k], v, k)
+
+    def test_refcommon_git_info_porcelain(self):
+        """Shared provenance fix (2026-12-06): `git status --porcelain` lines are "XY PATH" with X a space for an
+        unstaged change, so the output must not be stripped before slicing (the S4 verifier saw "pex/...")."""
+        self.assertEqual(rc.porcelain_paths(" M apex/a.py\n?? apex/b c.py\nA  apex/d.py\n"),
+                         ["apex/a.py", "apex/b c.py", "apex/d.py"])
+        self.assertEqual(rc.porcelain_paths(""), [])
+        self.assertEqual(rc.porcelain_paths(None), [])
+        g = rc.git_info()
+        if g["head"] is None:
+            self.skipTest("not a git checkout")
+        rel = os.path.relpath(REF, rc.REPO).replace(os.sep, "/") + "/"
+        for path in g["dirty_ref_paths"]:
+            self.assertTrue(path.strip('"').startswith(rel), path)
 
     def test_params_validation(self):
         with self.assertRaises(ValueError):

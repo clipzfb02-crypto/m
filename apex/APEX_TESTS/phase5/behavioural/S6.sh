@@ -9,7 +9,9 @@
 #      and holds the session series; the event arrays are var arrays declared in §08 and parsed once under
 #      barstate.isfirst with at most EV_MAX = 200 entries; the R7 array is read only in §13 (the session step); the
 #      card's values (home-zone sessions and zones, THIN 16:00-18:00 ET, event windows, the POOR part, the cap); the
-#      custom session is OFF; the template map (CME only on a CME/CBOT/COMEX/NYMEX prefix); the card's interfaces.
+#      custom session is OFF; the template map (CME only on a CME/CBOT/COMEX/NYMEX prefix); the card's interfaces;
+#      the ARCH §20.2 rulings in the code: R-26 (a break that ends at or after the close stays in the plan, one in
+#      progress gets k = 0) and R-30 (the parser collapses runs of spaces; valid lines beyond the cap are rejected).
 #   B2 (card) parity with ref_s6_sessions.py, exact on every listed column (warm-up from the reference sidecar):
 #      sessIn, the exact-flagged finalised session H/L, the method code, slotIdx, thinWin, the break plan (brkN,
 #      brkK1-3, brkT) and the event columns (ev, evList, evParsed, evRejected) on NQ 1h (R7 from NQ_5m), ES 5m (first
@@ -26,7 +28,9 @@
 #   B6 (card) non-CME futures: on the EUREX run brkN / brkK1-3 / brkT are na on every bar (gap risk INCOMPLETE) and
 #      thinWin is 0 on every bar (thin multiplier off); on the NQ runs thinWin is 1 on some bars.
 #   B7 (card) event fixtures: the bad fixture reports evParsed 1, evRejected 2 on every bar; the three-event fixture
-#      evParsed 3, evRejected 0, and its decision / entry bars equal the hand-derived expected file.
+#      evParsed 3, evRejected 0, and its decision / entry bars equal the hand-derived expected file; the R-30 parser
+#      fixture (generated here: 205 valid lines, one with runs of spaces and a lower-case tier, one with a tab before
+#      the tier) reports evParsed 200, evRejected 6 on every bar, as the reference's parse_events does (ES 5m, 300 bars).
 #   B8 (card) DST: sessIn parity on the DST switch weeks (NQ 1h: 2025-03-30, 2025-10-26, 2025-11-02, 2026-03-08,
 #      2026-03-29; ES 5m: 2026-03-08, 2026-03-29), counted per week from B2's runs.
 #   B9 regression: "PARITY S2 DOL Price" equals "DOL Price" on every bar (gated); DOL Price against S5 (reported: S6
@@ -129,7 +133,12 @@ for (const id of ["evT", "evTr", "evParsed", "evRejected"]) { const d = s6s.find
   if (d < 0 || secOf[d] !== 8) fail(`${id} is not a var declared in §08`); }
 const pIf = at(/^if barstate\.isfirst and str\.length\(evText\) > 0$/);
 if (pIf < 0 || secOf[pIf] !== 8) fail("the event parse is not under barstate.isfirst in §08");
-if (!has(/^else if evParsed < EV_MAX$/, "the 200-entry cap on kept events")) {}
+has(/^if not ok or evParsed >= EV_MAX$/, "the 200-entry cap on kept events; valid lines beyond it rejected (R-30)");
+has(/^while str\.contains\(ln, "  "\)$/, "the parser collapses runs of spaces (R-30)");
+has(/^ln := str\.replace_all\(ln, "  ", " "\)$/, "the parser collapses runs of spaces (R-30)");
+has(/^while cE\.size\(\) > 0 and cE\.first\(\) < t0$/, "the break cache keeps a break that ends at t0 (R-26)");
+has(/^if ty > 0 and be >= t0$/, "the calendar scan keeps a break that ends at t0 (R-26)");
+has(/^ks\.push\(0\)$/, "a break in progress at the close gets k = 0 (R-26)");
 const nPush = find(s6, "evT.push").length + find(s6, "rawT.push").length; if (nPush !== 2) fail(`evT/rawT pushed ${nPush} times (need 1 + 1: the parse only)`);
 const r7 = at(/^array<R7Bar> ltfBars = request\.security_lower_tf\(syminfo\.tickerid, ltfTf, R7Bar\.new\(high, low, time\), ignore_invalid_timeframe = true\)$/);
 if (r7 < 0 || secOf[r7] !== 8) fail("R7 request (object form) missing from §08");
@@ -157,6 +166,14 @@ echo "Runs (S6 = $PINE sha256 $(sha $PINE | cut -c1-16)…)"
 PY="$PYB -I"
 $PY -c "import json,sys; print(json.dumps({'evText': open(sys.argv[1]).read()}))" $EV > $OUT/s6_events3.inputs.json
 $PY -c "import json,sys; print(json.dumps({'evText': open(sys.argv[1]).read()}))" $EB > $OUT/s6_events_bad.inputs.json
+# the R-30 parser fixture: 203 canonical B lines, plus runs of spaces with a lower-case A-FOMC (valid), a tab before
+# the tier (rejected) and a lower-case A (valid): 205 valid lines, 200 kept, 5 over the cap + 1 tab = 6 rejected
+$PY -c "
+import json, datetime as dt
+d0 = dt.date(2026, 1, 5)
+ls = ['  2026-02-11   08:30  a-fomc  ', '2026-02-11 08:30\tA', '2026-02-11 08:30 a']
+ls += [(d0 + dt.timedelta(days=i)).isoformat() + ' 08:30 B' for i in range(203)]
+print(json.dumps({'evText': '\n'.join(ls)}))" > $OUT/s6_events_r30.inputs.json
 NQ=(--data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower $DATA/NQ_5m.csv.gz@5)
 ES=(--data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000)
 BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 --lower $DATA/BTC_15m.csv.gz@15)
@@ -171,6 +188,7 @@ run_if_stale $OUT/S6_NQ60_ltf_ev3.json $PINE "${NQ[@]}" --inputs $OUT/s6_events3
 run_if_stale $OUT/S6_ES5_ev3.json $PINE --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --agg session --inputs $OUT/s6_events3.inputs.json & pids+=($!)
 run_if_stale $OUT/S6_NQ5.json $PINE --data $DATA/NQ_5m.csv.gz --tf 5 --symbol NQ --agg session & pids+=($!)
 run_if_stale $OUT/S6_ES5_evbad.json $PINE --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --agg session --inputs $OUT/s6_events_bad.inputs.json & pids+=($!)
+run_if_stale $OUT/S6_ES5_evr30.json $PINE --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 300 --inputs $OUT/s6_events_r30.inputs.json & pids+=($!)
 wave
 [ $rr -eq 0 ] || { echo "a run failed; B2-B12 cannot be evaluated"; exit 1; }
 
@@ -266,15 +284,21 @@ for (const r of ["S6_NQ5", "S6_NQ60"]) { const q = require(`${dir}/${r}.json`).p
   console.log(`  [${r}] CME template: thinWin bars ${th}, bars with a break in the plan ${bn} (both need > 0)`); if (!th || !bn) ok = false; }
 console.log(ok ? "B6: PASS" : "B6: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" || rc=1
 
-echo "B7 · event fixtures (bad: n 1 read, m 2 rejected; three events: the hand-derived decision / entry / horizon bars and STALE)"
-$PY - "$OUT" "$EVX" <<'PYEOF' && echo "B7: PASS" || { echo "B7: FAIL"; rc=1; }
+echo "B7 · event fixtures (bad: n 1 read, m 2 rejected; three events: the hand-derived decision / entry / horizon bars and STALE; R-30 parser: n 200, m 6)"
+$PY - "$OUT" "$EVX" "$R" <<'PYEOF' && echo "B7: PASS" || { echo "B7: FAIL"; rc=1; }
 import json, sys, datetime as dt
 from zoneinfo import ZoneInfo
 out, xf = sys.argv[1], sys.argv[2]
+sys.path.insert(0, sys.argv[3])
+from ref_s6_sessions import parse_events
 bad = 0
 def plots(run):
     j = json.load(open(f"{out}/{run}.json")); return j["times"], j["plots"]
-for run, n, m in (("S6_ES5_evbad", 1, 2), ("S6_ES5_ev3", 3, 0), ("S6_NQ60_ltf_ev3", 3, 0), ("S6_ES5", 0, 0)):
+evs, rep = parse_events(json.load(open(f"{out}/s6_events_r30.inputs.json"))["evText"])
+rn, rm = rep["kept"], len(rep["rejected"])
+print(f"  [s6_events_r30] reference parse_events: kept {rn}, rejected {rm} (over the cap {rep['dropped_over_cap']}); hand count 200, 6")
+if (rn, rm) != (200, 6): bad += 1
+for run, n, m in (("S6_ES5_evbad", 1, 2), ("S6_ES5_ev3", 3, 0), ("S6_NQ60_ltf_ev3", 3, 0), ("S6_ES5", 0, 0), ("S6_ES5_evr30", rn, rm)):
     tm, p = plots(run); a, b = p["PARITY S6 evParsed [L1]"], p["PARITY S6 evRejected [L1]"]
     ba, bb = sum(v != n for v in a), sum(v != m for v in b); bad += ba + bb
     print(f"  [{run}] evParsed {n} on {len(a) - ba} of {len(a)} bars, evRejected {m} on {len(b) - bb} of {len(b)}")
@@ -349,7 +373,7 @@ const dir = process.argv[1]; let ok = true;
 for (const t of process.argv.slice(2)) { const m = require(`${dir}/${t}.json`).meta;
   const mt = m.missing_timeframes || [], ut = m.unknown_tickers || []; if (mt.length || ut.length) ok = false;
   console.log(`  [${t}] missing_timeframes ${JSON.stringify(mt)}, unknown_tickers ${JSON.stringify(ut)}`); }
-console.log(ok ? "B10: PASS" : "B10: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" S6_NQ60 S6_ES5 S6_BTC60 S6_NQ60_ltf_ev3 S6_ES5_ev3 S6_NQ5 S6_ES5_evbad S6_NQ5_eurex || rc=1
+console.log(ok ? "B10: PASS" : "B10: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" S6_NQ60 S6_ES5 S6_BTC60 S6_NQ60_ltf_ev3 S6_ES5_ev3 S6_NQ5 S6_ES5_evbad S6_NQ5_eurex S6_ES5_evr30 || rc=1
 
 echo "B11 · PineTS ms/bar, S6 against S5 (reported, not gated; S6's 1h runs also build the R7 intrabars)"
 for t in NQ60 ES5 BTC60; do

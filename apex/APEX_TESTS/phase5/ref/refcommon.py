@@ -61,7 +61,7 @@ __all__ = [
     "REPO", "DATA_DIR", "RUN_PINETS", "load", "data_path", "sha256_file",
     "na", "nz", "fixnan", "shift", "pine_max", "pine_min", "round9", "cmp9",
     "tr", "atr", "rma", "sma", "highest", "lowest", "percentrank",
-    "write_outputs", "read_outputs", "sidecar_path", "git_info", "env_info",
+    "write_outputs", "read_outputs", "sidecar_path", "git_info", "porcelain_paths", "env_info",
 ]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -711,17 +711,25 @@ def sidecar_path(path: str) -> str:
     raise ValueError("reference outputs are .csv.gz (or .csv) files")
 
 
+def porcelain_paths(out: Optional[str]) -> List[str]:
+    """The paths of `git status --porcelain` (v1) output, one "XY PATH" line each. X is a space for an unstaged
+    change (" M apex/..."), so the output must not be stripped before slicing: a strip would turn the first line into
+    "M apex/..." and cut the path's first character ("pex/...")."""
+    return [l[3:] for l in out.splitlines() if len(l) > 3] if out else []
+
+
 def git_info(repo: str = REPO) -> Dict[str, Any]:
     """HEAD, branch, and the uncommitted paths under apex/APEX_TESTS/phase5/ref (what ran may differ from HEAD)."""
-    def run(*a: str) -> Optional[str]:
+    def run(*a: str, strip: bool = True) -> Optional[str]:
         try:
-            return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, timeout=30,
-                                  check=True).stdout.strip()
+            out = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, timeout=30,
+                                 check=True).stdout
+            return out.strip() if strip else out
         except Exception:
             return None
-    dirty = run("status", "--porcelain", "--", os.path.relpath(HERE, repo))
+    dirty = run("status", "--porcelain", "--", os.path.relpath(HERE, repo), strip=False)
     return {"head": run("rev-parse", "HEAD"), "branch": run("rev-parse", "--abbrev-ref", "HEAD"),
-            "dirty_ref_paths": [l[3:] for l in dirty.splitlines()] if dirty else []}
+            "dirty_ref_paths": porcelain_paths(dirty)}
 
 
 def env_info() -> Dict[str, Any]:

@@ -55,7 +55,7 @@
 //  otherwise; they are final at the close of the chart bar that contains the
 //  session end. §09 also gives the 30-minute slot index, THIN_WINDOW (CME
 //  only), the scheduled-break plan (bar offsets k of the halts, weekends and
-//  RTH overnights ahead of the bar's close) and the event state of the manual
+//  RTH overnights not ended by the bar's close) and the event state of the manual
 //  event list (parsed once in §08; lines that do not parse are counted, never
 //  given a tier). HOLE no longer flags the template's scheduled breaks. S6
 //  removed v2's session inputs and its single session time zone input.
@@ -322,9 +322,9 @@ const int    N_SESS     = 5
 const int    SM_APPROX  = 0
 const int    SM_LTF     = 1
 const int    SM_GRID    = 2
-// Sessions run on intraday charts up to 7 h: an instance is keyed by the local date of the bar's open, and a longer bar
-// could reach the next date's London open (07:00 local).
-const int    SESS_MAXSEC = 25200
+// Sessions run on intraday charts up to 1 h (ARCH §20.2 R-11: sessions OFF above 1h; v2's useSess rule). Above it no
+// session is built and R7 asks for the chart timeframe (§16.1, R-29).
+const int    SESS_MAXSEC = 3600
 // THIN_WINDOW (MATH F-24; E12 C3): the bar opens in 16:00-18:00 ET, on the CME template only (E12 R10 pass 2: applied
 // to every symbol it raised BTC's cost to 13.75 bp).
 const int    THIN_FROM  = 960         // minutes after midnight, New York
@@ -351,8 +351,8 @@ const int    EV_POST_MAX = 120        // the longest post-window
 const int    EVL_OK      = 0          // event list state: OK
 const int    EVL_EMPTY   = 1          // no valid line: event risk unknown (disclosed, never blocking; ARCH §22.1 Q3)
 const int    EVL_STALE   = 2          // every listed event lies before this bar
-// One event line: "YYYY-MM-DD HH:MM T" (one space between date and time, whitespace before the tier)
-const string EV_RX       = "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\s+\\S+$"
+// One event line once its runs of spaces are collapsed: "YYYY-MM-DD HH:MM T" (single spaces; R-30)
+const string EV_RX       = "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} \\S+$"
 
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
@@ -570,7 +570,7 @@ int    sessTpl = switch sessTplIn
 bool   isCmeFut = sessTpl == TPL_CME
 // Home zone of the slot index: New York, or UTC on the crypto template (E4 tod_bucket)
 string tplTz    = sessTpl == TPL_CRYPTO ? TZ_UTC : TZ_NY
-// Sessions run on intraday charts up to 7 h (§01 SESS_MAXSEC)
+// Sessions run on intraday charts up to 1 h (§01 SESS_MAXSEC; ARCH §20.2 R-11)
 bool   sessOK   = timeframe.isintraday and chSec <= SESS_MAXSEC
 float delivAt = delivIn == "Touch" ? 0.0 : delivIn == "Full Fill" ? 1.0 : 0.5
 float chartS  = math.max(timeframe.in_seconds(), 1)
@@ -1109,29 +1109,30 @@ f_brkOn(int tpl, int tN) =>
         ty := fri ? BRK_WEEKEND : BRK_OVERNIGHT
     [bs, be, ty]
 
-// The break plan of a decision bar (MATH F-24, F-58; ARCH §11.2 "Break boundary"): with t0 = its time_close, a
-// template break belongs to the plan when it starts at or after t0 (inclusive: the halt that starts when the bar closes
-// is this plan's, k = 0) and k = ceil(max(0, TT(start) - TT(t0)) / dt) <= hb - 1, where TT is trading time (the break
-// time before it is not counted, including the rest of a break in progress at t0): bar t + k is the last bar before
-// the break, and its reopen bar t + k + 1 lies inside (t, t + hb]. Writes the first BRK_LIST offsets and types into ks
-// and ts (nearest first) and returns [count, complete].
+// The break plan of a decision bar (MATH F-24, F-58; ARCH §11.2 "Break boundary", §20.2 R-26, R-27): with t0 = its
+// time_close, a template break belongs to the plan when it ends at or after t0 (end >= t0) and
+// k = ceil(max(0, TT(start) - TT(t0)) / dt) <= hb - 1, where TT is trading time (the break time before it is not
+// counted, including the rest of a break in progress at t0): bar t + k is the last bar before the break, and its
+// reopen bar t + k + 1 lies inside (t, t + hb]. The halt that starts when the bar closes, and a break in progress at
+// t0 (start < t0 <= end: a CME 4h bar closing inside the halt, a print inside it), both get k = 0. Writes the first
+// BRK_LIST offsets and types into ks and ts (nearest first) and returns [count, complete].
 // The template's breaks come from a cache (cS / cE / cT: start, end and type of every scanned break that has not ended
-// by t0, in time order; cNx[0]: the next New York noon to scan), extended one calendar day at a time when the walk
-// needs a later break, so f_brkOn runs about once per day, not on every bar. t0 only grows, so a break that ended by
-// t0 never returns. complete is false when the cache would exceed BRK_SCAN_DAYS breaks or one bar scans that many
-// days (charts above 1D).
+// before t0, in time order; cNx[0]: the next New York noon to scan), extended one calendar day at a time when the walk
+// needs a later break, so f_brkOn runs about once per day, not on every bar. t0 only grows, so a break that ended
+// before t0 never returns. complete is false when the cache would exceed BRK_SCAN_DAYS breaks or one bar scans that
+// many days (charts above 1D).
 f_brkPlan(int tpl, int t0, int dt, int hb, array<int> ks, array<int> ts, array<int> cS, array<int> cE, array<int> cT, array<int> cNx) =>
     ks.clear()
     ts.clear()
     int  n    = 0
     bool done = tpl == TPL_CRYPTO
     if tpl == TPL_CME or tpl == TPL_FX or tpl == TPL_EQ
-        while cE.size() > 0 and cE.first() <= t0
+        while cE.size() > 0 and cE.first() < t0
             cS.shift()
             cE.shift()
             cT.shift()
         // first use, or the scan fell behind t0 (a data hole): restart 4 days back. The longest break (Fri 16:00 ->
-        // Mon 09:30) starts at most 3 days before a t0 inside it; the days skipped hold only breaks that ended by t0.
+        // Mon 09:30) starts at most 3 days before a t0 inside it; the days skipped hold only breaks that ended before t0.
         if na(cNx.first()) or cNx.first() < t0 - 5 * DAY_MS
             cNx.set(0, f_nyNoon(t0) - 4 * DAY_MS)
         int acc  = 0                        // break time between t0 and the next break's start
@@ -1142,7 +1143,12 @@ f_brkPlan(int tpl, int t0, int dt, int hb, array<int> ks, array<int> ts, array<i
                 int bs = cS.get(j)
                 int be = cE.get(j)
                 if bs < t0
-                    acc += be - t0          // in progress at t0: its remaining part is not trading time
+                    // in progress at t0 (R-26): this plan's, k = 0; its remaining part is not trading time
+                    n += 1
+                    if ks.size() < BRK_LIST
+                        ks.push(0)
+                        ts.push(cT.get(j))
+                    acc += be - t0
                 else
                     int k = math.ceil(math.max(0, bs - t0 - acc) / dt)
                     if k > hb - 1
@@ -1159,7 +1165,7 @@ f_brkPlan(int tpl, int t0, int dt, int hb, array<int> ks, array<int> ts, array<i
             else
                 int tN = cNx.first()
                 [bs, be, ty] = f_brkOn(tpl, tN)
-                if ty > 0 and be > t0
+                if ty > 0 and be >= t0
                     cS.push(bs)
                     cE.push(be)
                     cT.push(ty)
@@ -1651,7 +1657,7 @@ int    eMin5   = useCustS ? eMinC : na
 int    custOff = useCustS ? int((timestamp(tzCust, 2020, 1, 1, 0, 0) % 3600000) / 60000) : 0
 // ltfTf (ARCH §16.1): the largest timeframe that divides every session boundary in use (30 for the :30 boundaries of the
 // New York sessions, else 60; the four home zones sit on whole-hour offsets) and the chart timeframe, so that every
-// boundary a chart bar straddles falls on an intrabar boundary. Off the session charts (above 7 h, or a seconds
+// boundary a chart bar straddles falls on an intrabar boundary. Off the session charts (above 1 h, or a seconds
 // chart, where no boundary needs it) it is the chart timeframe: one intrabar per bar, nothing read. The timeframe is
 // not wrapped in f_tfSafe, which would turn it into the chart timeframe (lint L-REQ).
 int    sessGrid = f_gcd(f_gcd(f_gcd(f_gcd(f_gcd(60, nz(sMin1)), nz(eMin1)), f_gcd(nz(sMin2), nz(eMin2))), f_gcd(f_gcd(nz(sMin3), nz(eMin3)), f_gcd(nz(sMin4), nz(eMin4)))), f_gcd(f_gcd(nz(sMin5), nz(eMin5)), custOff))
@@ -1716,10 +1722,11 @@ bool hfNew     = useHTFFVG and okH and hfTChg and nz(htfFDir) != 0 and not na(ht
 // ── M14 event list (ARCH §5 §08, §11.3; MATH F-25; E12 C5 and R10.4) ────────────────────────────────────────────
 // Parsed once, on the first bar, into var arrays declared here: §09 and the engine read them, and Pine has no
 // forward references (ARCH §5, RT_pine). A line (trimmed; empty lines skipped) is valid when it is
-// "YYYY-MM-DD HH:MM TIER" (§01 EV_RX), the date exists, HH <= 23, MM <= 59 and TIER (any case) is A-FOMC, A or B;
-// it is read in New York time. Every other line is rejected and counted, never given a tier. The first EV_MAX valid
-// lines are kept (evParsed = n read, evRejected = m rejected; a valid line beyond the cap counts in neither). The
-// arrays are sorted by time once, for the bounded scans of §04 f_evCode / f_evInH.
+// "YYYY-MM-DD HH:MM TIER" (§01 EV_RX) once its inner runs of spaces are collapsed to one (a tab is no separator), the
+// date exists, HH <= 23, MM <= 59 and TIER (any case) is A-FOMC, A or B; it is read in New York time. Every other
+// line is rejected and counted, never given a tier. The first EV_MAX valid lines are kept, and every valid line
+// beyond the cap is rejected and counted (evParsed = n read, evRejected = m rejected; ARCH §20.2 R-30). The arrays
+// are sorted by time once, for the bounded scans of §04 f_evCode / f_evInH.
 var array<int> evT        = array.new<int>()    // event times (epoch ms), ascending; cap 200 (EV_MAX)
 var array<int> evTr       = array.new<int>()    // their tiers: 1 A-FOMC, 2 A, 3 B; cap 200 (EV_MAX)
 var int        evParsed   = 0
@@ -1729,6 +1736,8 @@ if barstate.isfirst and str.length(evText) > 0
     array<int> rawR = array.new<int>()   // cap 200 (EV_MAX)
     for row in str.split(evText, "\n")
         string ln = str.trim(row)
+        while str.contains(ln, "  ")    // each pass halves every run of spaces
+            ln := str.replace_all(ln, "  ", " ")
         if str.length(ln) > 0
             bool ok = str.match(ln, EV_RX) != ""
             int  tr = 0
@@ -1746,9 +1755,9 @@ if barstate.isfirst and str.length(evText) > 0
                 hh := int(str.tonumber(str.substring(ln, 11, 13)))
                 mi := int(str.tonumber(str.substring(ln, 14, 16)))
                 ok := tr > 0 and y >= 1 and mo >= 1 and mo <= 12 and d >= 1 and d <= f_daysIn(y, mo) and hh <= 23 and mi <= 59
-            if not ok
+            if not ok or evParsed >= EV_MAX
                 evRejected += 1
-            else if evParsed < EV_MAX
+            else
                 evParsed += 1
                 rawT.push(timestamp(TZ_NY, y, mo, d, hh, mi))
                 rawR.push(tr)
@@ -1788,10 +1797,11 @@ int  slotIdx = sessTpl != TPL_NONE and timeframe.isintraday and chSec <= 3600 ? 
 int  etMin   = hour(time, TZ_NY) * 60 + minute(time, TZ_NY)
 bool thinWin = sessTpl == TPL_CME and etMin >= THIN_FROM and etMin < THIN_TO
 
-// ── Scheduled-break plan (MATH F-24, F-58; ARCH §11.2; §04 f_brkPlan) ─────────────────────────────────────────────
-// The breaks that start at or after this bar's close and reopen inside (t, t + hPlan]: their bar offsets k (brkK[],
-// nearest first, at most 3) and types (brkType[]: 1 HALT, 2 WEEKEND, 3 OVERNIGHT), and their count brkN. Crypto: none
-// (brkN 0). No template: na throughout (gap risk INCOMPLETE). brkT packs the three types for the data window.
+// ── Scheduled-break plan (MATH F-24, F-58; ARCH §11.2, §20.2 R-26; §04 f_brkPlan) ─────────────────────────────────
+// The breaks that end at or after this bar's close (one in progress at the close gets k = 0) and reopen inside
+// (t, t + hPlan]: their bar offsets k (brkK[], nearest first, at most 3) and types (brkType[]: 1 HALT, 2 WEEKEND,
+// 3 OVERNIGHT), and their count brkN. Crypto: none (brkN 0). No template: na throughout (gap risk INCOMPLETE). brkT
+// packs the three types for the data window.
 var array<int> brkK    = array.new<int>()   // cap 3 (BRK_LIST)
 var array<int> brkType = array.new<int>()   // cap 3 (BRK_LIST)
 // the break cache of f_brkPlan: the template breaks not yet ended, in time order, and the next day to scan

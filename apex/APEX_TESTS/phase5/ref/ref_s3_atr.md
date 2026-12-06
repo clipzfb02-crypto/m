@@ -3,7 +3,8 @@
 - **Reference:** `apex/APEX_TESTS/phase5/ref/ref_s3_atr.py` (library + CLI), tests `tests/test_ref_s3_atr.py`, Pine twin `tests/fixtures/s3_probe.pine`.
 - **For:** the S3 step writer (BUILD_PLAN S3 "Foundations"), and Phase 6 SUT-R (VALIDATION_PLAN §1.1).
 - **Written:** 2026-12-04 by the S3 test-support agent (BUILD_PLAN process rule 6).
-- **Independence:** written from ARCH §3.1 rows 01-02, §4.1, §4.2 E0, §6.3, RT_pine P-15/P-20; MATH §0.1-§0.3, F-01…F-07; E5 R10.2; the docs mirror; `refcommon.py`. Never from `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`.
+- **Independence:** written from ARCH §3.1 rows 01-02, §4.1, §4.2 E0, §6.3, RT_pine P-15/P-20, §20.2 R-25/R-53; MATH §0.1-§0.3, F-01…F-07; REG NRM-04, DQ-02; E5 R10.2; the docs mirror; `refcommon.py`. Never from `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`.
+- **Rulings 2026-12-06** (ARCH §20.2 R-53, R-25; applied the same day, section 10): `atrE` = A while ATR200 is na (`atrE_rule` "fallback", the new default; the old na-until-bar-199 reading is kept as "strict"); the HOLE text now states R-25, and S3's flag is its no-template branch (documentation only); the shared `refcommon.git_info` no longer cuts the first character of the first `dirty_ref_paths` entry. Sections 2, 5, 6, 7 and 8 are updated and the runs re-run.
 
 ## 1. What the S3 card compares, and what this reference supplies
 
@@ -49,7 +50,7 @@ These are the same formulas as `tests/fixtures/s3_probe.pine`. Add only the ones
 |---|---|---|
 | `TR [L2]` | `tr` | `ta.tr(true)`; bar 0 = high − low |
 | `ATR200 [L2]` | `atr200` | `ta.atr(200)`, first value on bar 199 |
-| `atrE [L2]` | `atrE` | `math.max(atr14, atr200)`; na until bar 199 (math.max propagates na) |
+| `atrE [L2]` | `atrE` | `na(atr200) ? atr14 : math.max(atr14, atr200)` (ARCH §20.2 R-53, MATH F-02): A while ATR200 is na, so first valid on bar 13 with A; compared from bar 100 like A |
 | `u [L2]` | `uBl` | `atr14 > 0 and atr100 > 0 ? math.sqrt(atr14 * atr100) : na` |
 | `tau [L2]` | `tau` | `math.floor(time / (timeframe.in_seconds() * 1000.0))` (exact) |
 | `warm [L2]` | `warm` | `bar_index >= 513` (exact) |
@@ -147,13 +148,13 @@ $PY $R/compare_pinets.py --pinets $P5/out/S3_NQ60.json --ref $R/out/ref_s3_atr_N
 | DOCS-SILENT | `math.log` for an argument ≤ 0. | — | The guard `atr14 > 0 and atr100 > 0` makes it irrelevant (MATH §0.3: A ≤ 0 is INVALID). |
 | ARCH reading | `warm` = "bar count ≥ 513" is read as 0-based `bar_index >= 513`, the bar from which `ta.percentrank(atr14, 500)` exists (MATH F-07). | A 1-based count would set the flag on bar 512. | `--params '{"warm_bars": 512}'` reproduces that reading for triage. |
 | ARCH reading | `dataOK` "A computable" is read as A not na **and** A > 0 (MATH §0.3 INVALID → ARCH §6.3 BLOCKED). | It differs from "A not na" only where A == 0: BTC 2012 bars 13-14 (`bars_where_alternative_reading_differs`). | `--params '{"dataok_require_positive": false}'`. |
-| ARCH reading | `atrE` = strict `math.max(atr14, atr200)`, which is na until bar 199. | A writer who uses `nz(atr200, atr14)` gets values on bars 13-198. | Those bars are na mismatches caused by that choice, not ATR errors. |
+| Ruled (ARCH §20.2 R-53, 2026-12-06) | `atrE` = A while ATR200 is na (bars < 199), then `math.max(atr14, atr200)` (MATH F-02). Before the ruling this reference used the strict `math.max`, na until bar 199. REG NRM-04 still prints v2's literal `math.max(nz(A), nz(ATR200, nz(A)))`, which gives 0 instead of na on bars 0-12 (A na; `dataOK` false, so no engine bar reads it). | A strict `math.max` in the Pine leaves na on bars 13-198; v2's literal `nz` form differs only on bars 0-12, which the sidecar warm-up (100) does not compare. | `--params '{"atrE_rule": "strict"}'` reproduces the pre-ruling reading (sidecar warm-up 200), `"v2_nz"` the REG literal form. `atrE` is not an S3 parity column. |
 | Experiment code (ARCH wins) | E3 `e3lib.true_range` uses close[0] as bar 0's previous close (it equals high − low on every data-lab bar). `e3lib.rma` seeds with `nanmean` and updates s + (x − s)/n. E4 `e4lib.rma` holds the value on an na bar (chart TR has none). E14 `e14ref.atr` uses (prev·(n−1) + tr)/n, PineTS's form. E3 also cuts its windows at segments; Pine never resets. | None numerically: all three agree with this reference within 1e-12 relative from bar 100, with the same first-valid bars (`TestDataLab.test_research_code_agreement`). | — |
-| Out of scope at S3 | HOLE / `integInH` need the scheduled-break calendar (F-24, S6). | — | This reference exports `dtMin` and the window rule `integ_in_h()`. Any S3 HOLE flag must be a subset of the bars with dtMin − tf > 240 min (counts in section 6). Until S6 adds the template, the FEATURE_REGISTRY DQ-02 fallback applies: with an unknown template, every gap > 4 h is a HOLE. The S3 build implements that fallback as dtMin − tf > 240 min. `behavioural/S3.sh` B4 checks it with this module's `dt_min` and `integ_in_h(GAP or HOLE, 30)`. This reference has no HOLE or `integInH` column. |
+| Out of scope at S3 (ruled: ARCH §20.2 R-25) | HOLE_t iff the gap [`time_close`_{t−1}, `time`_t), minus its overlap with the template's scheduled breaks (F-24, S6), exceeds 4 h (strict). Holidays and early closes are not predicted, so they are HOLEs. With no template every > 4 h gap is a HOLE (REG DQ-02). The template branch needs the S6 calendar; `integInH` needs HOLE. | — | S3 built the **no-template branch**, and S6 narrows M01's flag (STEP_LOG FOLLOW-UP S3). On the data-lab bars `time_close`_{t−1} = `time`_{t−1} + tf, so the no-template gap is dtMin − tf and the branch is dtMin − tf > 240 min: exactly the bars counted in section 6 (`time_gaps.bars_missing_interval_over_240min`). After S6 the HOLE bars are a subset of them. `behavioural/S3.sh` B4 checks the S3 flag with this module's `dt_min` and `integ_in_h(GAP or HOLE, 30)`. This reference has no HOLE or `integInH` column; the template branch is `ref_s6_sessions.hole_flags` (rule "template"; rule "dt" is the no-template branch). |
 
-## 6. Recorded runs (2026-12-04)
+## 6. Recorded runs (2026-12-04; re-run 2026-12-06 after the rulings R-53/R-25)
 
-Commands as in section 3. Run with `ref_s3_atr.py` SHA-256 `e726e343cb6372b5…` and `refcommon.py` `6ffb6412b558337d…`, at git HEAD `ec37295` (the script was uncommitted when it ran, and the sidecar records this).
+Commands as in section 3. **Re-run 2026-12-06** with `ref_s3_atr.py` SHA-256 `d5412d2b553300df…` and `refcommon.py` `ef1ff6be55efa623…`, at git HEAD `7f20467` (the four changed files were uncommitted when it ran; the sidecars now list them in full, section 10). The first runs (2026-12-04) used `e726e343cb6372b5…` and `6ffb6412b558337d…` at `ec37295`.
 
 ### Inputs
 
@@ -169,15 +170,17 @@ The outputs are deterministic: the same script, data and numpy/pandas give the s
 
 | Output (`out/…csv.gz`) | Selection | Bars | Output SHA-256 |
 |---|---|---|---|
-| `ref_s3_atr_NQ_1h` | all | 6,271 | `ed4c4168a464e17357def5511427f9072944c6548db9e4f3c5f88d6f899631f9` |
-| `ref_s3_atr_ES_5m_b8000` | `--bars 8000` (2026-01-20 15:55 → 03-02 19:30) | 8,000 | `6879725d31fc27975bd5e467bf094a385dddda8774d36bd34e6abd2d5acb93b9` |
-| `ref_s3_atr_ES_5m_s8786` | `--skip 8786` (2026-03-05 16:05 → 04-15 23:25) | 8,000 | `50f797720bb666b8d50816e1dbd13ac37c0b9586f6a1c709a221abb03230e03e` |
-| `ref_s3_atr_BTC_1h_b8000` | `--bars 8000` (2012-01-01 00:00 → 11-29 07:00) | 8,000 | `c707ce6fee9043932b8279bf40672dfe9c83d80fe5360335308641a9a503391b` |
-| `ref_s3_atr_BTC_1h_s122206` | `--skip 122206` (2025-12-15 08:00 → 2026-11-29 03:00) | 8,000 | `6eb0b3c5759e9568faf0828f16b9c5dd4dda06fe1f311ecb61d956259b4e6d0a` |
+| `ref_s3_atr_NQ_1h` | all | 6,271 | `1e4c745f178cdca1b7299f97f5298e7afa3708119e6ce2f6146b5a5be19ddbd8` |
+| `ref_s3_atr_ES_5m_b8000` | `--bars 8000` (2026-01-20 15:55 → 03-02 19:30) | 8,000 | `f1cd3f10e6b776c85581b65a210eb25d6ba6cd8dabc4c2b288a7b0e7a18b9d26` |
+| `ref_s3_atr_ES_5m_s8786` | `--skip 8786` (2026-03-05 16:05 → 04-15 23:25) | 8,000 | `2583cb4f8f10657cae8fc409cb967a262b482e0f62a6f75755f99c11cc0d0cb3` |
+| `ref_s3_atr_BTC_1h_b8000` | `--bars 8000` (2012-01-01 00:00 → 11-29 07:00) | 8,000 | `2f69af3a99727f0951cf6cdf1d0ae1a9eb0734148b148dae5440c44cb633114f` |
+| `ref_s3_atr_BTC_1h_s122206` | `--skip 122206` (2025-12-15 08:00 → 2026-11-29 03:00) | 8,000 | `6596df6c3cfb2e181fb952d58d4bd5bf256ae0284cf23b4bab6b70000669d926` |
+
+**Rulings 2026-12-06 (R-53).** Every output hash changed, and only because of `atrE`: compared column by column with the 2026-12-04 outputs, `atrE` differs on bars 13-198 of every run (186 bars, now equal to `atr14`; na before) and nowhere else, and every other column is bit-identical. Previous hashes (2026-12-04): NQ 1h `ed4c4168…`, ES 5m b8000 `6879725d…`, ES 5m s8786 `50f79772…`, BTC 1h b8000 `c707ce6f…`, BTC 1h s122206 `6eb0b3c5…`. `--params '{"atrE_rule": "strict"}'` reproduces the previous values.
 
 ### Key statistics
 
-All are from bar 100 on. A and Ā are in price units. In every run the first valid bar is 13 for A, 99 for Ā and lvr, and 199 for atrE. dataOK is first true on bar 13, except BTC 2012, where it is bar 15 because A == 0 on bars 13-14.
+All are from bar 100 on. A and Ā are in price units. In every run the first valid bar is 13 for A, 99 for Ā and lvr, 199 for ATR200, and 13 for atrE (R-53; it was 199 before the ruling). dataOK is first true on bar 13, except BTC 2012, where it is bar 15 because A == 0 on bars 13-14. These statistics, the GAP report and the HOLE input counts below are unchanged by the 2026-12-06 re-run.
 
 | Run | A min / median / max | Ā min / median / max | lvr p05 / median / p95 (min, max) | GAP bars |
 |---|---|---|---|---|
@@ -209,7 +212,7 @@ This is the card's "reported" item; `ref_s3_atr.py rolls` prints the same table 
   - BTC 2012: 6 bars;
   - BTC last 8,000: none.
 
-### HOLE input counts (dtMin − tf > 240 min; the S3/S6 HOLE must be a subset)
+### HOLE input counts (dtMin − tf > 240 min: the R-25 no-template HOLE as built in S3; the S6 HOLE is a subset)
 
 | Run | Bars |
 |---|---|
@@ -224,12 +227,12 @@ The CME bars are weekends and holidays. The largest BTC 2026 gap is 18,780 min o
 ## 7. Self-tests
 
 ```bash
-$SP/apexvenv/bin/python -I apex/APEX_TESTS/phase5/ref/tests/test_ref_s3_atr.py -v      # 21 tests, about 3 s
+$SP/apexvenv/bin/python -I apex/APEX_TESTS/phase5/ref/tests/test_ref_s3_atr.py -v      # 23 tests, about 3 s
 ```
 
 The suite covers:
 - hand-computed seeds and updates in exact rationals;
-- the default first-valid bars;
+- the default first-valid bars (atrE on bar 13, R-53), and the three `atrE_rule` values with their sidecar warm-up;
 - the lvr and u guards;
 - GAP strictness, its na rule and the nine-digit rule;
 - `integInH` windows, tau and timeframe parsing, `warm`, `dataOK` and `dtMin`;
@@ -240,9 +243,10 @@ The suite covers:
 - agreement with the E3, E4 and E14 research code;
 - the NQ and ES roll bars;
 - the `rolls` report, the CLI and the sidecar;
-- PineTS: `s3_probe.pine` equals the reference on every column (NQ 1h, `--bars 900 --skip 150`), and the BTC-2012 lvr divergence appears against `lvr` and vanishes against `lvr_p10`.
+- PineTS: `s3_probe.pine` equals the reference on every column (NQ 1h, `--bars 900 --skip 150`), and the BTC-2012 lvr divergence appears against `lvr` and vanishes against `lvr_p10`;
+- the shared `refcommon.porcelain_paths` / `git_info` (an unstaged " M" line keeps its full path; every live `dirty_ref_paths` entry starts with `apex/APEX_TESTS/phase5/ref/`).
 
-Data-lab and PineTS groups skip with a reason when a file, node or the harness is missing. Last run, 2026-12-04: **21/21 OK**.
+Data-lab and PineTS groups skip with a reason when a file, node or the harness is missing. Last run, 2026-12-06 after the rulings: **23/23 OK** (21/21 on 2026-12-04; the rulings added `test_atre_rules` and `test_refcommon_git_info_porcelain`). `tests/test_refcommon.py`: 32/32 OK after the shared fix.
 
 ## 8. Library API (for SUT-R)
 
@@ -251,6 +255,7 @@ All functions are pure, take numpy float64 arrays and use NaN for na. See the mo
 | Function | Returns |
 |---|---|
 | `m02_series(high, low, close, params=None)` | tr, atr14, atr100, atr200, atrE, lvr, uBl |
+| `atr_e(a14, a200, rule="fallback")` | atrE (R-53: A while ATR200 is na; "strict", "v2_nz" for triage) |
 | `lvr_of`, `u_of` | lvr and u from A and Ā, with the > 0 guard |
 | `gap_bar(open, close, atr14, mult=4.0, compare="tv9")` | the GAP flag |
 | `integ_in_h(flags, H)` | any flag in (t − H, t] |
@@ -265,6 +270,7 @@ All functions are pure, take numpy float64 arrays and use NaN for na. See the mo
 | `tick_value(mintick, pointvalue)` | tick value TV |
 | `symbol_constants(symbol, tf_ms)` | tickVal, assetClass and tfGroup per run: NQ 5.0 · EQIDX; ES 12.5 · EQIDX; BTC 0.01 · CRYPTO; 1h is ">15m" and 5m is "<=15m" |
 | `compute(df, tf_ms, params)` | the per-bar table |
+| `warmup_map(params=None)` | the sidecar's first compared bar per column (atrE 100; 200 under "strict") |
 | `roll_report`, `roll_table` | the GAP report rows and table |
 | `summarize(...)` | the run summary |
 
@@ -292,3 +298,20 @@ The verifier did not write this module. It did not open `apex/APEX_ULTIMATE.pine
 - **PineTS.** `s3_probe.pine` on the full NQ 1h run gives MATCH. The S3 build outputs (`out/S3_*.json`, prefixed titles) give MATCH on all five runs for atr14, atr100, lvr (`lvr_p10` on BTC 2012), GAP, dataOK and tau. The `rolls` report agrees on every listed bar.
 - **Self-tests:** 21/21 OK.
 - **Defect found and fixed:** the card's commands used bare plot titles, so they returned "CANNOT COMPARE" against the S3 file as built. Section 3 now takes the title prefix `T`.
+
+## 10. Rulings 2026-12-06 (ARCH §20.2 R-53, R-25; shared `refcommon.git_info` fix)
+
+Applied by the S3 reference maintainer on 2026-12-06, from the governing text: ARCH §20.2 (R-53, R-25), MATH F-02 and F-06, REG NRM-04 and DQ-02, and the STEP_LOG FOLLOW-UP for step S3. `apex/APEX_ULTIMATE.pine` was not read.
+
+| Ruling | Change here | Effect on the recorded runs |
+|---|---|---|
+| **R-53** `atrE` = max(A, ATR200), or A while ATR200 is na (MATH F-02: bar < 199, "as built in S3") | `atr_e()`; new param `atrE_rule` "fallback" (default) \| "strict" (the old default, kept) \| "v2_nz" (REG NRM-04's literal nz form, triage); sidecar warm-up for `atrE` 200 → 100 (`warmup_map`); sidecar formula text; probe `tests/fixtures/s3_probe.pine` now `na(atr200) ? atr14 : math.max(atr14, atr200)` | `atrE` = `atr14` on bars 13-198 (was na); every output hash changes (section 6); no gated column changes |
+| **R-25** HOLE = the gap [`time_close`_{t−1}, `time`_t) net of the template's scheduled breaks > 4 h; no template → every > 4 h gap (REG DQ-02) | documentation only (module docstring, `dt_min`/`integ_in_h` docstrings, section 5): S3's flag is the no-template branch, dtMin − tf > 240 min on the data-lab bars; S6 narrows it (`ref_s6_sessions.hole_flags`) | none (no HOLE column; the section 6 counts are those bars) |
+| Shared provenance defect (S4 verifier, `ref_s4_htf_levels.md` "Residual") | `refcommon.git_info` stripped the `git status --porcelain` output before slicing "XY PATH", so the first entry lost its first character ("pex/…"). The status output is no longer stripped; the parsing is `refcommon.porcelain_paths` (exported). **This is a change to a shared file** (`refcommon.py` `6ffb6412…` → `ef1ff6be…`); only the sidecars' `git.dirty_ref_paths` and `refcommon_sha256` change, no reference output does | sidecars now list `apex/APEX_TESTS/phase5/ref/…` in full |
+
+**Re-checked on 2026-12-06.**
+- Self-tests 23/23 OK; `tests/test_refcommon.py` 32/32 OK.
+- The five section 3 reference runs re-run (section 6). Column by column against the 2026-12-04 outputs only `atrE` on bars 13-198 differs.
+- Section 3 steps 3-5 against the S3 build outputs (`$P5/out/S3_*.json`, unchanged, prefixed titles): MATCH on all five runs (atr14, atr100, lvr or `lvr_p10` on BTC 2012, GAP exact), the `rolls` report agrees on every listed bar (NQ 1h, ES 5m last 8,000), and the na pattern from bar 0 is MATCH. The S3 build does not plot `atrE`, so R-53 is not checked against it here: the R-53 follow-up for the Pine is "as built, no change" (STEP_LOG FOLLOW-UP S3).
+- The R-53 probe under PineTS 0.13.1 on the five selections of section 3: all 12 columns MATCH (sidecar warm-up; `lvr` → `lvr_p10` on BTC 2012), and `atrE` alone from bar 0 (`--warmup 0`) MATCH on every run (NQ 1h `atrE` max abs 5.01e-11 from bar 100).
+- Section 9's "`atrE` na until bar 199" edge case is the pre-ruling reading, now `atrE_rule` "strict".

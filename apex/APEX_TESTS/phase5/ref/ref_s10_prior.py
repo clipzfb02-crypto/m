@@ -12,8 +12,19 @@ behavioural bullets) and what this module supplies:
         -> draw_score_bruteforce() on the logits the Pine run exports;
   * "an assert that within-side rank order = distance order on every bar holds (0 violations)"
         -> the exported violation counter must be 0 (select_best() flags violations in the surrogate pool);
-  * "DS in [0, 100]".
+  * "DS in [0, 100]";
+  * "challenger replay: the exported T sequence equals the MATH F-30b replay from the exported rank-1 keys and
+    pPrior (0 mismatches, both modes)" (ARCH §20.2 R-23)  -> challenger_step() (the pure function), retained()
+        (the R-16 band, d = 0 included) and challenger_replay(), run by `check` on the replay plots.
   G5 (prefix) and the T5 start-point run are harness runs, not references.
+
+Design rulings 2026-12-06 (ARCH §20.2; applied 2026-12-06): R-16 retention 0 <= d <= 6.6 with d = 0 included and
+d na not retained (retained()); R-18 eta* = logit(clamp(pPrior)) in both cells (default eta_form "dol"), a skipped
+engine bar leaves an empty slot (draw_score_mirror(skipped_slot="empty")), the PineTS rightmost unit cases (U5);
+R-17 Approaching's d_app clause is a guard for na pPrior only, counted; R-21 tgtChgWhy codes (challenger_step's
+`why`); R-22 the prior cell per bar (flips counted) and the asset class of ARCH §8.2 (root sets only for futures,
+prior_asset_class()); R-23 challenger_step / challenger_replay; R-37 the 0.42156 constant (U2); R-24 the T5 start
+point (card D9).
 Plus ETA50 (F-35), leading destination (F-31), Approaching (F-32), the prior cell (B10.1), the horizon constants
 (ARCH §17.3) and the zero-drift two-barrier race (F-34), all as pure functions with ARCH names, so that Phase 6
 can assemble SUT-R from them (VALIDATION_PLAN §1.1).
@@ -52,9 +63,16 @@ Formulas (bar t; d in chart-TF ATR14 units; sigma1 = 0.625; H the selected horiz
   H         = Auto (60; 20 on 15m-30m, Day Trading); 5 and 10 only in the Custom style, else 20   ARCH §17.3
   cell      = RESEARCH if class in {EQIDX, ENERGY} and timeframe.in_seconds() <= 900 and H == 60 and lvr not na,
               else NONE (pPrior = f_p0(d~, H))                      ARCH §8.2, MATH B10.1
-  eta*      = RESEARCH: eta directly; NONE: logit(clamp(f_p0(d~, H), 1e-6, 1 - 1e-6))   MATH F-33 / DOL §9
+  cell      is evaluated per bar: a RESEARCH chart whose lvr is na on a bar uses p0 there (ARCH §20.2 R-22);
+              the class is ARCH §8.2's: the root sets apply only when syminfo.type == "futures"
+  eta*      = logit(clamp(pPrior, 1e-6, 1 - 1e-6)) in both cells   MATH F-33 / DOL §9 (ARCH §20.2 R-18)
   ring R_t  = { eta*_{s,u} : u in [t-499, t], u >= 513, engine bar, side s had a best target }  (<= 1,000 values;
-              bar t included, MATH F-33 "[spec-fill on the order]")
+              bar t included; a bar without an engine run leaves its slot empty: ARCH §20.2 R-18)
+  T_s       = the challenger update, MATH F-30b (ARCH §20.2 R-23): incumbent gone (none, removed, or not retained:
+              st in {4,5,6,11} and 0 <= d <= 6.6, d = 0 included, R-16) -> T = c; else c != T and
+              pPrior(c) > pPrior(T) + 1e-6 -> ch = (key(c) == kappa ? ch + 1 : 1), kappa = key(c), T = c once
+              ch >= n_ch (BALANCED 2, FAST 1); else ch = 0, kappa = none. tgtChgWhy (R-21): 1 first, 2 lifecycle,
+              3 ejected, 4 trimmed, 5 band, 6 challenger, 7 unexplained (never)
   DS_s,t    = math.round(100 * #{x in R_t : x <= eta*_{s,t}} / #R_t), na while #R_t < 100 or no target (F-33)
   leadSide  = +1 if T+ and (no T- or pUp > pDn + 1e-6); -1 mirrored; else 0          F-31 / DOL §8.4
   Approach  = pPrior(T) >= 0.5                                                       F-32 / DOL §8.5
@@ -76,8 +94,9 @@ ARCH-vs-other-source differences (ARCH wins; each one is named here and in the u
   3. MREF.p0 uses the exact Phi (math.erfc); MATH F-28 says Pine's f_phi is the v2 Numerical Recipes erfc
      (|Phi_NR - Phi| <= 4.2e-8, EX-01), so p0 differs by up to 8.3e-8 between the two, more than the 1e-9 gate.
      The reference default is phi = "nr" (what the Pine computes); phi = "exact" reproduces MREF for triage.
-  4. MATH F-33 eta for RESEARCH is "eta directly"; DOL §9 writes eta = logit(clamp(pPrior, 1e-6, 1 - 1e-6)).
-     The two differ by ~1e-15 (rounding of exp/log); eta_form = "arch" (default) | "dol".
+  4. MATH F-33 eta for RESEARCH was "eta directly"; DOL §9 writes eta = logit(clamp(pPrior, 1e-6, 1 - 1e-6)).
+     The two differ by ~1e-15 (rounding of exp/log). ARCH §20.2 R-18 rules the clamped logit in both cells (MATH
+     F-33 is fixed): eta_form = "dol" (default) | "arch" (the pre-ruling form, kept for triage).
   5. v2's f_pot (MATH AI-4) caps at 0.95 and takes a per-bar sigma; ARCH §8.2 / RT_pine P-4 and the S10 card use
      the new uncapped f_p0 instead (unit assert U3: p0(0.25, 60) = 0.959 > 0.95). The cap binds for d < 0.3036 at
      H = 60 (EX-25); passing 0.625*sqrt(H) as f_pot's sigma would scale by sqrt(H) twice. Both faults fail `check`.
@@ -89,8 +108,9 @@ DOCS-SILENT choices (parameters; defaults justified in the card):
            equal are counted as "near ties" (tie-sensitive) in the diagnostics; expected 0 on the data lab.
   compare "tv9": the band test, leadSide (> pDn + 1e-6), Approaching (>= 0.5) and ETA50 (>= 0.5) use Pine's
            nine-digit operator rounding (refcommon.cmp9); PineTS compares raw doubles; differing bars are counted.
-  ring_window "bars": "the last 500 confirmed bars" is read as bar_index in [t-499, t]; "engine" (the last 500
-           engine bars) differs only after bars on which the engine did not run (none after bar 15 on the lab).
+  ring_window "bars": "the last 500 confirmed bars" is read as bar_index in [t-499, t] (ruled by ARCH §20.2 R-18);
+           "engine" (the last 500 engine bars) differs only after bars on which the engine did not run (none after
+           bar 15 on the lab).
   ds_round "half_up": math.round ties round up (MATHD 312) and the Pine form is math.round(100.0 * c / n), whose
            (100*c)/n is exact at the .5 ties ("half ties" are counted); "half_even" (Python round) for triage.
 
@@ -98,8 +118,12 @@ The surrogate target stream (for real-data runs and the Pine twin only; NOT the 
 S7/S8): per side four levels from rolling extremes of the previous bars, up_k = ta.highest(high, L_k)[1],
 dn_k = ta.lowest(low, L_k)[1], L = 10, 30, 90, 270; d = (up_k - close)/A or (close - dn_k)/A; a level is eligible
 when 0.25 <= d <= 6; the side's best target is the eligible level with the largest pPrior (ties: smaller d, then
-smaller k), with no incumbent memory (T_s = c_s on every bar). It exercises the prior, the rank, the ring, DS, ETA50
-and leadSide on real distances and lvr; it says nothing about which levels APEX will pick.
+smaller k), with no incumbent memory (T_s = c_s on every bar) by default. It exercises the prior, the rank, the ring,
+DS, ETA50 and leadSide on real distances and lvr; it says nothing about which levels APEX will pick.
+With `surrogate_challenger` "BALANCED" or "FAST" (opt-in), T_s follows MATH F-30b instead: a surrogate object is a
+price level P (its key), alive until the window high (up) / low (down) since the last engine bar trades strictly
+through it (removed, tgtChgWhy 2), at d = (P - close)/A or (close - P)/A; the run then also writes the replay
+columns kT, kC, pC, dInc, why per side, so that `check`'s challenger replay has a real-data export to run on.
 
 Export format for the S10 check (the usage card §2.2 is the contract): see EXPORT_SPEC below. `check` reads a
 run_pinets.mjs JSON (plots by title) or a CSV with a `time` column and one column per plot title (canonical names
@@ -127,7 +151,7 @@ import math
 import os
 import re
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -175,13 +199,24 @@ TOL_REL = 1e-9                                   # card: pPrior <= 1e-9 (floats 
 ERFC_NR_COEF = (-1.26551223, 1.00002368, 0.37409196, 0.09678418, -0.18628806, 0.27886807, -1.13520398,
                 1.48851587, -0.82215223, 0.17087277)   # Numerical Recipes erfcc (MATH F-28; MREF.erfc_nr)
 EQIDX_ENERGY = ("EQIDX", "ENERGY")               # RESEARCH asset classes (ARCH §8.2)
+ROOTS_EQIDX = ("ES", "MES", "NQ", "MNQ", "YM", "MYM", "RTY", "M2K")   # ARCH §8.2 / MATH F-05 (futures only)
+ROOTS_ENERGY = ("CL", "MCL")
+ROOTS_METALS = ("GC", "MGC", "SI")
+# selection memory (ARCH §8.3; DOL §8.3; MATH F-30, F-30b; ARCH §20.2 R-15, R-16, R-21, R-23)
+LIVE_STATES = (4, 5, 6, 11)                      # eligible and retained states (R-15, R-16; DOL AI-1)
+RETAIN_LO, RETAIN_HI = 0.0, 6.6                  # retention band, d = 0 included (R-16); 6.6 = 1.1 x 6 (row 154)
+N_CH = {"BALANCED": 2, "FAST": 1}                # challenger bars (ARCH §8.3, §12.4; MATH F-30)
+WHY_FIRST, WHY_LIFECYCLE, WHY_EJECTED, WHY_TRIMMED = 1, 2, 3, 4          # tgtChgWhy (ARCH §20.2 R-21)
+WHY_BAND, WHY_CHALLENGER, WHY_UNEXPLAINED = 5, 6, 7
+WHY_REMOVED = -1                                 # challenger_step: removed, cause not given (one of 2, 3, 4)
 
 PARAMS: Dict[str, Any] = {
     "H": None,                   # None = Auto (ARCH §17.3: 60, or 20 on 15m-30m in the Day Trading style)
     "style": "Day Trading",      # "Day Trading" | "Scalping" | "Swing" | "Custom": Auto H, and H = 5 / 10 take
                                  # effect only in "Custom" (else 20; resolve_horizon, ARCH §17.3)
     "phi": "nr",                 # "nr" (MATH F-28: v2 f_erfc) | "exact" (math.erfc; MREF.p0)
-    "eta_form": "arch",          # "arch" (MATH F-33) | "dol" (DOL §9 logit(clamp(pPrior)))
+    "eta_form": "dol",           # "dol" (logit(clamp(pPrior)) in both cells: ARCH §20.2 R-18, MATH F-33, DOL §9)
+                                 # | "arch" (pre-ruling: RESEARCH eta directly; within 1e-12, card D4)
     "compare": "tv9",            # operator comparisons: "tv9" (TYPE 414) | "raw" (PineTS)
     "ds_count": "raw",           # "raw" #{x <= v} | "tv9_fix" (Pine's equality fix with a nine-digit <=)
     "ds_round": "half_up",       # "half_up" (MATHD 312) | "half_even" (triage)
@@ -194,6 +229,12 @@ PARAMS: Dict[str, Any] = {
                                  # ATR14 denominator) | "export" (check only: the exported lvr)
     "surrogate_lookbacks": [10, 30, 90, 270],
     "dataok_require_positive": True,
+    # the challenger (MATH F-30b; ARCH §20.2 R-16, R-23)
+    "mode": "BALANCED",          # the S10 Operating mode of the run: n_ch = 2 (BALANCED) | 1 (FAST)
+    "retention": "closed",       # "closed" 0 <= d <= 6.6 (R-16) | "open" 0 < d <= 6.6 (pre-ruling DOL §8.3; triage)
+    "replay": "require",         # check: "require" (the replay plots must exist, else exit 2; the S10 gate) |
+                                 # "auto" (replay when exported, else NOT RUN; the memoryless twin) | "off"
+    "surrogate_challenger": "off",   # compute: "off" (T = c every bar, the twin's stream) | "BALANCED" | "FAST"
 }
 
 # The S10 export (usage card §2.2). name -> accepted titles (first present wins), kind, required, meaning.
@@ -229,11 +270,38 @@ EXPORT_SPEC: List[Dict[str, Any]] = [
     {"name": "ftNeither", "titles": ["PARITY S10 ftNeither"], "kind": "float", "required": False,
      "meaning": "N = 1 - Pi(a,b) - Pi(b,a), last bar only (optional)"},
 ]
-_SPEC = {e["name"]: e for e in EXPORT_SPEC}
+# The challenger replay plots (MATH F-30b; ARCH §20.2 R-23; usage card §2.2). Required by `check` under
+# replay = "require" (the default). A key is the creation key: either ONE exact scalar id per object (title as
+# listed) or the triple of R-50 as three plots "<title> keyTk", "<title> kind", "<title> formT" (no hash: R-50).
+REPLAY_SPEC: List[Dict[str, Any]] = [
+    {"name": "kTUp", "titles": ["PARITY S10 kTUp"], "kind": "key", "required": True,
+     "meaning": "key of T+ after this bar's update (the exported T sequence); na when T+ does not exist"},
+    {"name": "kTDn", "titles": ["PARITY S10 kTDn"], "kind": "key", "required": True, "meaning": "key of T-"},
+    {"name": "kCUp", "titles": ["PARITY S10 kCUp"], "kind": "key", "required": True,
+     "meaning": "key of the side's rank-1 ELIGIBLE candidate c (st in {4,5,6,11}, 0.25 <= d <= 6); na: none"},
+    {"name": "kCDn", "titles": ["PARITY S10 kCDn"], "kind": "key", "required": True, "meaning": "rank-1 key, down"},
+    {"name": "pCUp", "titles": ["PARITY S10 pCUp"], "kind": "float", "required": True,
+     "meaning": "pPrior(c) on this bar; na exactly where kCUp is na"},
+    {"name": "pCDn", "titles": ["PARITY S10 pCDn"], "kind": "float", "required": True, "meaning": "pPrior(c), down"},
+    {"name": "dIncUp", "titles": ["PARITY S10 dIncUp"], "kind": "float", "required": True,
+     "meaning": "raw d (ATR14) on this bar of the incumbent (T+ of the previous engine bar) while it is live "
+                "(st in {4,5,6,11}); na when there was no incumbent or it was removed this bar"},
+    {"name": "dIncDn", "titles": ["PARITY S10 dIncDn"], "kind": "float", "required": True,
+     "meaning": "the incumbent's d, down"},
+    {"name": "whyUp", "titles": ["PARITY S10 whyUp"], "kind": "int", "required": False,
+     "meaning": "tgtChgWhy (R-21) on a bar where T+ changes, 0 otherwise (optional)"},
+    {"name": "whyDn", "titles": ["PARITY S10 whyDn"], "kind": "int", "required": False,
+     "meaning": "tgtChgWhy, down (optional)"},
+]
+KEY_PARTS = ("keyTk", "kind", "formT")           # ARCH §20.2 R-50: key0 = (keyTk, kind, formT), three plots
+REPLAY_REQUIRED = [e["name"] for e in REPLAY_SPEC if e["required"]]
+REPLAY_COLUMNS = [e["name"] for e in REPLAY_SPEC]
+_SPEC = {e["name"]: e for e in EXPORT_SPEC + REPLAY_SPEC}
 
 # compare_pinets mapping of the twin / S10 titles to compute() columns (first accepted title of each entry).
 PLOT_MAP: List[Tuple[str, str]] = [(e["titles"][0], e["name"]) for e in EXPORT_SPEC if e["required"]]
 OPTIONAL_PLOT_MAP: List[Tuple[str, str]] = [(e["titles"][0], e["name"]) for e in EXPORT_SPEC if not e["required"]]
+REPLAY_PLOT_MAP: List[Tuple[str, str]] = [(e["titles"][0], e["name"]) for e in REPLAY_SPEC]
 GATED = ["pUp", "pDn", "logitUp", "logitDn", "dsUp", "dsDn", "ringN", "rankViol", "unit"]
 EXACT = ["dsUp", "dsDn", "ringN", "flags", "eta50", "rankViol", "unit", "kUp", "kDn", "cell", "warm", "engine",
          "lead", "apprUp", "apprDn", "eta50Up", "eta50Dn"]
@@ -254,10 +322,12 @@ def _params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
         if unknown:
             raise ValueError(f"unknown params {sorted(unknown)}; known: {sorted(PARAMS)}")
         p.update(params)
-    checks = {"phi": ("nr", "exact"), "eta_form": ("arch", "dol"), "compare": ("tv9", "raw"),
+    checks = {"phi": ("nr", "exact"), "eta_form": ("dol", "arch"), "compare": ("tv9", "raw"),
               "ds_count": ("raw", "tv9_fix"), "ds_round": ("half_up", "half_even"),
               "ring_window": ("bars", "engine"), "lvr_source": ("docs", "p10", "export"),
-              "style": ("Day Trading", "Scalping", "Swing", "Custom")}
+              "style": ("Day Trading", "Scalping", "Swing", "Custom"), "mode": tuple(N_CH),
+              "retention": ("closed", "open"), "replay": ("require", "auto", "off"),
+              "surrogate_challenger": ("off",) + tuple(N_CH)}
     for k, ok in checks.items():
         if p[k] not in ok:
             raise ValueError(f"{k} must be one of {ok}, got {p[k]!r}")
@@ -347,6 +417,43 @@ def research_full_curve(d: Any, lvr: Any, side: Any = 0.0, clamp: bool = True) -
     return sigmoid(c["a"] + c["b_logd"] * x + c["b_logd2"] * x * x + c["c_lvr"] * _f(lvr) + c["e_side"] * _f(side))
 
 
+def prior_asset_class(root: Optional[str], sym_type: Optional[str]) -> str:
+    """ARCH §8.2 / MATH F-05 (governing per ARCH §20.2 R-22): the root sets apply only when syminfo.type ==
+    "futures" (a stock whose root is CL or ES is OTHER); CRYPTO by syminfo.type == "crypto"; else OTHER."""
+    r, ty = str(root or "").upper(), str(sym_type or "")
+    if ty == "futures":
+        if r in ROOTS_EQIDX:
+            return "EQIDX"
+        if r in ROOTS_ENERGY:
+            return "ENERGY"
+        if r in ROOTS_METALS:
+            return "METALS"
+    if ty == "crypto":
+        return "CRYPTO"
+    return "OTHER"
+
+
+def _class_of(const: Mapping[str, Any]) -> str:
+    """The prior's asset class of a run (ref_s3_atr.symbol_constants output) by prior_asset_class; OTHER without a
+    preset."""
+    if not const.get("preset"):
+        return "OTHER"
+    return prior_asset_class(const.get("syminfo_root"), const.get("syminfo_type"))
+
+
+def cell_flips(cell: Any, static_research: bool, engine: Any) -> int:
+    """ARCH §20.2 R-22: on a RESEARCH chart the cell is evaluated per bar, and a bar whose lvr is na uses p0. The
+    number of engine bars, after the first RESEARCH engine bar, whose cell differs from the previous engine bar's
+    (the 'flip' counted in Debug; the ring is not emptied). 0 on a NONE chart."""
+    if not static_research:
+        return 0
+    c = np.asarray(cell, dtype=np.int64)[np.asarray(engine, dtype=bool)]
+    if not len(c) or not np.any(c == 1):
+        return 0
+    c = c[int(np.argmax(c == 1)):]
+    return int(np.count_nonzero(np.diff(c) != 0))
+
+
 def prior_cell_static(asset_class: str, tf_seconds: int, H: int) -> bool:
     """ARCH §8.2 / MATH B10.1 without the lvr clause: class in {EQIDX, ENERGY}, chart TF <= 15 min
     (timeframe.in_seconds() <= 900, MATH F-05) and H == 60."""
@@ -370,9 +477,10 @@ def f_pPrior(d: Any, lvr: Any, research: Any, H: float, phi: str = "nr") -> np.n
     return np.where(res, p_res, p_none)
 
 
-def f_eta(d: Any, lvr: Any, research: Any, H: float, phi: str = "nr", form: str = "arch") -> np.ndarray:
-    """eta* of a candidate (MATH F-33): RESEARCH eta directly, NONE logit(clamp(p0)) ("arch"); or
-    logit(clamp(pPrior)) for both cells ("dol", DOL §9). na where d is na."""
+def f_eta(d: Any, lvr: Any, research: Any, H: float, phi: str = "nr", form: str = "dol") -> np.ndarray:
+    """eta* of a candidate (MATH F-33 as fixed by ARCH §20.2 R-18): logit(clamp(pPrior, 1e-6, 1 - 1e-6)) in both
+    cells ("dol", the default; DOL §9); "arch" = the pre-ruling form (RESEARCH eta directly, NONE logit(clamp(p0))),
+    within 1e-12 of "dol" (card D4). na where d is na."""
     d = _f(d)
     res = np.broadcast_to(np.asarray(research, dtype=bool), d.shape)
     if form == "dol":
@@ -501,9 +609,145 @@ def lead_side(p_up: Any, p_dn: Any, compare: str = "tv9") -> np.ndarray:
     return np.where(up, 1, np.where(dn, -1, 0)).astype(np.int64)
 
 
-def approaching(p: Any, compare: str = "tv9") -> np.ndarray:
-    """F-32: pPrior(T) >= 0.5 (False where there is no target). The d_app fallback never binds (MATH AI-7)."""
-    return _cmp(_f(p), ">=", 0.5, compare)
+def approaching(p: Any, compare: str = "tv9", d: Any = None, d_app: Optional[float] = None) -> np.ndarray:
+    """F-32 / ARCH §8.3: pPrior(T) >= 0.5 (False where there is no target). With d and d_app given, the
+    d <= 0.33*H^0.57 clause applies as a guard where pPrior is na only (ARCH §20.2 R-17); it never binds, because
+    d is na wherever pPrior is (MATH AI-7), and approach_guard_bound() counts the bars where it would."""
+    a = _cmp(_f(p), ">=", 0.5, compare)
+    if d is None or d_app is None:
+        return a
+    return a | approach_guard_bound(p, d, d_app, compare)
+
+
+def approach_guard_bound(p: Any, d: Any, d_app: float, compare: str = "tv9") -> np.ndarray:
+    """The bars on which R-17's guard decides Approaching: pPrior na and d <= d_app (counted; expected none)."""
+    pp, dd = _f(p), _f(d)
+    return np.isnan(pp) & _cmp(dd, "<=", float(d_app), compare)
+
+
+# =====================================================================================================
+# Best target per side: retention and the challenger (MATH F-30b; ARCH §8.3; DOL §8.3; ARCH §20.2 R-16, R-21, R-23)
+# =====================================================================================================
+class Target(NamedTuple):
+    """One object as challenger_step sees it. key: the creation key (the R-50 triple (keyTk, kind, formT)) or any
+    exact scalar id, never a hash; p: pPrior on this bar at d~. For the incumbent also: d, its raw distance on this
+    bar (na when it was removed); st, its state after this bar's lifecycle (None = not given: live iff d is not na);
+    why_gone, the lifecycle cause when removed (2 lifecycle, 3 ejected, 4 trimmed; None = not given)."""
+    key: Any
+    p: float
+    d: float = float("nan")
+    st: Optional[int] = None
+    why_gone: Optional[int] = None
+
+
+class StepOut(NamedTuple):
+    """challenger_step's result: T (a Target or None), the stored challenger key, the counter, and the tgtChgWhy
+    code of this bar (0 = T unchanged; 1 first target; 5 band; 6 challenger; the incumbent's why_gone when removed,
+    WHY_REMOVED (-1, 'one of 2, 3, 4') when the caller gave no cause)."""
+    T: Optional[Target]
+    chKey: Any
+    ch: int
+    why: int
+
+
+def retained(d: Any, st: Optional[int] = None, retention: str = "closed", compare: str = "tv9") -> bool:
+    """ARCH §20.2 R-16 (DOL §8.3; ARCH §8.3): the incumbent stays T while st in {4, 5, 6, 11} and 0 <= d <= 6.6,
+    d = 0 included (a level at d = 0 is touched, not traded); d na is not retained. st None = the caller's object is
+    live. retention = "open" is the pre-ruling DOL §8.3 band 0 < d <= 6.6 (triage and negative controls only).
+    Pine operators (nine-digit rounding under "tv9")."""
+    if st is not None and int(st) not in LIVE_STATES:
+        return False
+    x = float("nan") if d is None else float(d)
+    if x != x:
+        return False
+    lo = ">=" if retention == "closed" else ">"
+    return bool(_cmp([x], lo, [RETAIN_LO], compare)[0]) and bool(_cmp([x], "<=", [RETAIN_HI], compare)[0])
+
+
+def challenger_step(incumbent: Optional[Target], cand: Optional[Target], chKey: Any, ch: int, nCh: int, *,
+                    compare: str = "tv9", retention: str = "closed") -> StepOut:
+    """MATH F-30b, the challenger update as a pure function (ARCH §20.2 R-23; DOL §8.3), at one engine bar, one side:
+      1. incumbent gone (none, removed this bar, or not retained, R-16): T <- c, kappa <- none, ch <- 0;
+      2. else if c != T and pPrior(c) > pPrior(T) + 1e-6: ch <- (key(c) == kappa ? ch + 1 : 1), kappa <- key(c);
+         if ch >= n_ch then T <- c, kappa <- none, ch <- 0;
+      3. otherwise ch <- 0, kappa <- none.
+    incumbent: T of the previous engine bar evaluated on this bar (Target with p, d and optionally st/why_gone) or
+    None; cand: the side's rank-1 eligible candidate c (Target(key, p)) or None; chKey/ch: the stored kappa and
+    counter; nCh: N_CH[mode]. No other state. The `why` code is R-21's for the change made on this bar."""
+    inc, c = incumbent, cand
+    keep, live = False, False
+    if inc is not None:
+        live = (int(inc.st) in LIVE_STATES) if inc.st is not None else (inc.d == inc.d)
+        keep = live and retained(inc.d, None, retention, compare)
+    if inc is None or not keep:
+        if inc is None:
+            why = WHY_FIRST if c is not None else 0
+        elif live:
+            why = WHY_BAND
+        else:
+            why = int(inc.why_gone) if inc.why_gone is not None else WHY_REMOVED
+        return StepOut(c, None, 0, why)
+    if c is not None and c.key != inc.key and bool(_cmp([c.p], ">", [inc.p + LEAD_EPS], compare)[0]):
+        n = ch + 1 if (chKey is not None and c.key == chKey) else 1
+        if n >= int(nCh):
+            return StepOut(c, None, 0, WHY_CHALLENGER)
+        return StepOut(inc, c.key, n, 0)
+    return StepOut(inc, None, 0, 0)
+
+
+def challenger_replay(kT: Sequence[Any], kC: Sequence[Any], pC: Any, dInc: Any, pInc: Any, engine: Any, nCh: int,
+                      *, compare: str = "tv9", retention: str = "closed", seed: bool = False) -> Dict[str, Any]:
+    """The R-23 replay of an exported T sequence (one side). On every engine bar t the incumbent is the EXPORTED T
+    of the previous engine bar (key kT), evaluated with the exported dInc[t] (na = removed or none) and its prior
+    pInc[t] (the caller computes it from dInc at d~); the candidate is (kC[t], pC[t]); kappa and ch are the
+    replay's own. challenger_step gives T(t), which must equal kT[t]. The replay continues from the exported T, so
+    a mismatch does not cascade. seed=False: the run starts at bar_index 0 (no incumbent before the first engine
+    bar); seed=True: the first engine bar's exported T is taken as given and the next nCh engine bars are not
+    gated (kappa and ch before the export are unknown). Contract violations: dInc present without an incumbent, or
+    a candidate key without pPrior (and the reverse). Returns per-bar replayed keys and why codes (-9 off-engine)
+    and the mismatch / contract / ungated bar lists."""
+    eng = np.asarray(engine, dtype=bool)
+    n = len(eng)
+    pc, di, pi = _f(pC), _f(dInc), _f(pInc)
+    out_T: List[Any] = [None] * n
+    why = np.full(n, -9, dtype=np.int64)
+    inc_key: Any = None
+    chKey: Any = None
+    ch = 0
+    mism: List[int] = []
+    contract: List[int] = []
+    ungated: List[int] = []
+    started = not seed
+    grace = 0
+    for t in range(n):
+        if not eng[t]:
+            continue
+        if not started:
+            inc_key, started, grace = kT[t], True, int(nCh)
+            out_T[t], why[t] = kT[t], 0
+            ungated.append(t)
+            continue
+        if inc_key is None:
+            inc = None
+            if di[t] == di[t]:
+                contract.append(t)
+        else:
+            inc = Target(inc_key, float(pi[t]), float(di[t]))
+        if (kC[t] is None) != (pc[t] != pc[t]):
+            contract.append(t)
+        c = None if kC[t] is None else Target(kC[t], float(pc[t]))
+        s = challenger_step(inc, c, chKey, ch, nCh, compare=compare, retention=retention)
+        chKey, ch = s.chKey, s.ch
+        out_T[t] = None if s.T is None else s.T.key
+        why[t] = s.why
+        if out_T[t] != kT[t]:
+            if grace > 0:
+                ungated.append(t)
+            else:
+                mism.append(t)
+        grace = max(0, grace - 1)
+        inc_key = kT[t]
+    return {"T": out_T, "why": why, "mismatch": mism, "contract": sorted(set(contract)), "ungated": ungated}
 
 
 def pack_flags(lead: Any, appr_up: Any, appr_dn: Any, cell: Any, warm: Any) -> np.ndarray:
@@ -649,13 +893,16 @@ def draw_score_bruteforce(eta_up: Any, eta_dn: Any, warm: Any, engine: Any, *, r
 
 
 def draw_score_mirror(eta_up: Any, eta_dn: Any, warm: Any, engine: Any, *, ring_bars: int = 500,
-                      ds_min: int = 100, search: str = "rightmost", rounding: str = "half_up") -> Dict[str, Any]:
+                      ds_min: int = 100, search: str = "rightmost", rounding: str = "half_up",
+                      skipped_slot: str = "empty") -> Dict[str, Any]:
     """A second, independent implementation: ARCH §8.4's Pine algorithm, step by step. Two slot arrays of
     ring_bars by bar_index % ring_bars; on each warm engine bar remove the slot values leaving the ring (search the
     first equal element with bs_leftmost, then remove), store the new values and insert them at
     bs_rightmost; count with search = 'rightmost' (DOL §9: r = rightmost(m, v); c = (r < n and m[r] <= v) ?
-    r + 1 : r) or 'leftmost' (the defect DOL AI-6 names: c = leftmost(m, v) + 1). Bars on which the engine does
-    not run leave their slots in place (the 'bars' reading is exact only while the engine runs every bar)."""
+    r + 1 : r) or 'leftmost' (the defect DOL AI-6 names: c = leftmost(m, v) + 1).
+    skipped_slot = "empty" (ARCH §20.2 R-18, the default): on a warm bar on which the engine does not run, the
+    slot's old values leave the mirror and the slot is set to na, so the mirror equals the brute force's 'bars'
+    window on every bar; "stale" (the pre-ruling algorithm, card D8): such a bar leaves its slot in place."""
     eu, ed = _f(eta_up), _f(eta_dn)
     w = np.asarray(warm, dtype=bool)
     e = np.asarray(engine, dtype=bool)
@@ -667,9 +914,10 @@ def draw_score_mirror(eta_up: Any, eta_dn: Any, warm: Any, engine: Any, *, ring_
     ds_dn = np.full(n_bars, np.nan)
     ring_n = np.zeros(n_bars, dtype=np.int64)
     for t in range(n_bars):
-        if w[t] and e[t]:
+        if w[t] and (e[t] or skipped_slot == "empty"):
             k = t % ring_bars
-            for slot, new in ((slot_u, eu[t]), (slot_d, ed[t])):
+            news = (eu[t], ed[t]) if e[t] else (float("nan"), float("nan"))
+            for slot, new in ((slot_u, news[0]), (slot_d, news[1])):
                 old = slot[k]
                 if old == old:
                     i = bs_leftmost(m, old)
@@ -754,8 +1002,15 @@ def _bisect_cross(f, lo: float, hi: float, target: float = 0.5) -> float:
     return 0.5 * (lo + hi)
 
 
+BS_UNIT_ARRAY = (1.0, 2.0, 2.0, 3.0)
+BS_UNIT_CASES = (("absent", 2.5, 3, 3), ("duplicates", 2.0, 2, 3), ("below the first", 0.5, 0, 0),
+                 ("above the last", 4.0, 4, 4))          # (case, v, rightmost per ARR line 141, #{x <= v})
+
+
 def unit_asserts(phi: str = "nr") -> List[Dict[str, Any]]:
-    """The four S10 card asserts, computed here, with the Pine assert forms the usage card gives the writer."""
+    """The S10 card asserts U1-U4, plus U5 = ARCH §20.2 R-18's PineTS unit test of array.binary_search_rightmost
+    (value absent, duplicates, below the first element, above the last) with the equality fix, computed here, with
+    the Pine assert forms the usage card gives the writer. U2 uses ARCH §20.2 R-37's 0.42156*sqrt(H)."""
     out: List[Dict[str, Any]] = []
     fr = lambda dd: float(f_pPrior([dd], [0.0], True, 60, phi)[0])           # noqa: E731
     x = _bisect_cross(fr, 0.25, 6.0)
@@ -767,10 +1022,10 @@ def unit_asserts(phi: str = "nr") -> List[Dict[str, Any]]:
         fp = lambda dd, H=H: float(f_p0([dd], H, phi)[0])                     # noqa: E731
         r = _bisect_cross(fp, 0.01, 50.0) / math.sqrt(H)
         ratios[H] = r
-        ok &= round(r, 4) == 0.4216 and fp(0.4211 * math.sqrt(H)) > 0.5 > fp(0.4221 * math.sqrt(H))
-    out.append({"id": "U2", "what": "p0 crosses 0.5 at 0.4216*sqrt(H) (every grid H, 5 and 10 included)",
+        ok &= round(r, 5) == 0.42156 and fp(0.42151 * math.sqrt(H)) > 0.5 > fp(0.42161 * math.sqrt(H))
+    out.append({"id": "U2", "what": "p0 crosses 0.5 at 0.42156*sqrt(H) (every grid H, 5 and 10 included; R-37)",
                 "value": ratios, "pass": bool(ok),
-                "pine": "for each H: f_p0(0.4211*math.sqrt(H), H) > 0.5 and f_p0(0.4221*math.sqrt(H), H) < 0.5"})
+                "pine": "for each H: f_p0(0.42151*math.sqrt(H), H) > 0.5 and f_p0(0.42161*math.sqrt(H), H) < 0.5"})
     v = float(f_p0([0.25], 60, phi)[0])
     out.append({"id": "U3", "what": "p0(0.25, 60) = 0.959 (> 0.95: uncapped)", "value": v,
                 "pass": round(v, 3) == 0.959 and v > 0.95,
@@ -779,6 +1034,16 @@ def unit_asserts(phi: str = "nr") -> List[Dict[str, Any]]:
     out.append({"id": "U4", "what": "Pi(1, 2; 20) = 0.659 +- 0.002 (zero-drift series)", "value": r,
                 "pass": abs(r - 0.659) <= 0.002,
                 "pine": "math.abs(f_raceH(...a = 1, b = 2, H = 20, mu = 0...) - 0.659) <= 0.002"})
+    a = list(BS_UNIT_ARRAY)
+    got = {case: (bs_rightmost(a, v), count_le(a, v, "raw"), count_le(a, v, "tv9_fix"))
+           for case, v, _, _ in BS_UNIT_CASES}
+    out.append({"id": "U5", "what": "array.binary_search_rightmost on [1, 2, 2, 3] (absent 2.5 -> 3, duplicates 2 "
+                                    "-> 2, below 0.5 -> 0, above 4 -> 4) and the equality-fix count 3 / 3 / 0 / 4 "
+                                    "(R-18)",
+                "value": {case: list(g) for case, g in got.items()},
+                "pass": all(got[case] == (r_, c_, c_) for case, _, r_, c_ in BS_UNIT_CASES),
+                "pine": "float[] a = array.from(1.0, 2.0, 2.0, 3.0); for (v, r, c) in (2.5, 3, 3), (2.0, 2, 3), "
+                        "(0.5, 0, 0), (4.0, 4, 4): array.binary_search_rightmost(a, v) == r and f_count(a, v) == c"})
     return out
 
 

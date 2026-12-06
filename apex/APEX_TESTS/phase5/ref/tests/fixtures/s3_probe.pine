@@ -11,7 +11,7 @@ float trv    = ta.tr(true)                                   // F-01: never the 
 float atr14  = ta.atr(14)                                    // F-02: A
 float atr100 = ta.rma(ta.tr(true), 100)                      // F-02: Ā
 float atr200 = ta.atr(200)                                   // F-02
-float atrE   = math.max(atr14, atr200)                       // F-02: na until bar 199 (math.max propagates na)
+float atrE   = na(atr200) ? atr14 : math.max(atr14, atr200)  // F-02, ARCH §20.2 R-53: A while ATR200 is na (bar < 199)
 float lvr    = atr14 > 0 and atr100 > 0 ? math.log(atr14 / atr100) : na    // F-03, MATH §0.3
 float uBl    = atr14 > 0 and atr100 > 0 ? math.sqrt(atr14 * atr100) : na   // F-03
 

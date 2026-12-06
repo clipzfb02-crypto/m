@@ -7272,3 +7272,6 @@ ruling governs**. Check each of the following.
 - **R-58 · MSS raid-pool scan budget.** ARCH §16.4 now has the row the S5 review asked for (≤ 2 × `UNSW_CAP` = 2,000
   visits per engine bar; ≈ 120 on NQ/ES, ≈ 1,100 on BTC 1h full history). The full scan stays. An early exit is an
   S20 / P6-R1 option only if the Profiler limit binds, and only with a parity check against the full scan. No code change.
+
+### NOTE (orchestrator, 2026-12-06 19:16 UTC)
+The S6 WRITER was stopped by the usage limit mid-step (about 17:00 UTC). Its partial edits (APEX_ULTIMATE.pine +/-74 lines, behavioural/S6.sh) are committed as WIP in the next sync commit after 7f20467; diff against snapshots/S5.pine. The resumed S6 writer must verify them and continue (RESUME NOTE), applying the S6 FOLLOW-UP rulings above (R-25..R-30) directly since the card predates them. Partial ref edits (ref_s3_atr*, refcommon.py, ref_s10_prior.py) belong to the rulings follow-ups workflow wf_ccd3048d-a2f.
