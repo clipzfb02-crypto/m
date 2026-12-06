@@ -705,8 +705,8 @@ type M18State
 
 // ── M12 Session & Time Engine (ARCH §3.1 row 12, §16.1 R7) ───────────────────────────────────────────────────────
 // One R7 intrabar: the lower-timeframe bar's high, low and open time. R7 requests one object per intrabar (one call;
-// the documented object form of request.security_lower_tf) where ARCH §16.1 names the tuple [high, low, time]: the
-// offline harness (PineTS 0.13.1) aborts on the tuple form at a chart bar without intrabars (STEP_LOG S6).
+// the documented object form of request.security_lower_tf; ARCH §16.1, §20.2 R-29). The tuple form [high, low, time]
+// is not used: the offline harness (PineTS 0.13.1) aborts on it at a chart bar without intrabars (STEP_LOG S6).
 type R7Bar
     float h
     float l
@@ -1654,8 +1654,8 @@ int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 //   R5  request.security, "W", the same ........................  3  PWH / PWL, new week
 //   R6  request.security, "M", the same ........................  3  PMH / PML, new month
 //   R7  request.security_lower_tf, ltfTf, R7Bar(high, low, time)  3  array of intrabar objects: exact session H/L,
-//       read only in the §13 session step (S6). ARCH §16.1 names the tuple [high, low, time]; the object carries the
-//       same three values in one call (STEP_LOG S6: the offline harness aborts on the tuple form)
+//       read only in the §13 session step (S6). The object form of ARCH §16.1 and §20.2 R-29, never the tuple form
+//       (STEP_LOG S6: the offline harness aborts on the tuple form); its three fields count as 3 elements
 //   R8  request.security, refSym, chart TF, [close[1], high[1], low[1], time[1]] .. 4  reference symbol (OFF: inert)
 //   total: 8 calls, 60 elements (R7's object counted as its three fields)
 //
@@ -1970,7 +1970,7 @@ var StrS     s03s = StrS.new()
 var M03State s03  = M03State.new(array.new<int>(), array.new<int>(), array.new<float>(), array.new<float>(), array.new<float>())   // cap 6 (fbT, fbD, fbR), cap 1000 (unH, unL: UNSW_CAP)
 var M08State s08  = M08State.new()
 var M18State s18  = M18State.new()
-// M12: per-session arrays of N_SESS = 5 (fixed size)
+// M12: per-session arrays of N_SESS = 6 (fixed size)
 var M12State s12  = M12State.new(array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<float>(N_SESS, na), array.new<float>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, SM_GRID), array.new<float>(N_SESS, na), array.new<float>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<bool>(N_SESS, false))   // cap 6 each (N_SESS)
 
 var array<Level> pool   = array.new<Level>()
