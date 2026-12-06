@@ -1,0 +1,329 @@
+//@version=6
+// ref_s13_risk probe (apex/APEX_TESTS/phase5/ref/tests/fixtures). An independent Pine twin of ref_s13_risk.py,
+// written from APEX_ARCHITECTURE.md §11, §17.3, §17.5 (A-42), APEX_MATHEMATICS.md F-05, F-24, F-25, F-34, F-57,
+// F-58, F-59 and the BUILD_PLAN S13 card only; it is NOT derived from apex/APEX_ULTIMATE.pine or
+// indicators/dol_engine.pine. It runs M22 (costs, thin window, structural stop, CRR, survival-weighted break cost,
+// CRR'_fix, CMR_H, RR, BE, drag, L_real, the tradeState ladder) on a SURROGATE pool stream (rolling extremes of the
+// previous bars, ref_s13_risk.py params pools = "extremes"), with its own break calendar (CME / FX / EQUITY
+// templates, trading-time bar offsets, BALANCED or FAST origin) and EM_H = A * 0.42156 * sqrt(H) (the F-41 fallback),
+// and exports everything with the titles of the S13 export contract (ref_s13_risk.md §2), so that
+//   * the Python reference is checked against PineTS on the real datasets, and
+//   * the `check` subcommand (the S13 behavioural acceptance) is proven end to end before the S13 writer uses it.
+// Not covered here (covered by the Python tests): the event list (ref_s6_sessions fixture), the 16:55 boundary on
+// minute data beyond what the calendar below produces, unknown templates.
+indicator("ref_s13_risk probe", overlay = false, max_bars_back = 500)
+
+string iMode   = input.string("BALANCED", "Mode", options = ["BALANCED", "FAST"])
+int    hIn     = input.int(0, "H (0 = Auto)")
+string iSizing = input.string("Risk-based", "Sizing basis", options = ["Risk-based", "Fixed contracts"])
+string iSrc    = input.string("Auto preset", "Cost source", options = ["Auto preset", "Manual"])
+string iScen   = input.string("BASE", "Scenario", options = ["LOW", "BASE", "STRESS"])
+float  iSpread = input.float(1.0, "Spread (ticks, round trip)")
+float  iSlip   = input.float(0.5, "Slippage (ticks per side)")
+float  iFee    = input.float(2.88, "Fee (cash per side, futures)")
+float  iPct    = input.float(0.0, "Percent fee (% of price per side, non-futures)")
+float  iThin   = input.float(1.5, "Thin multiplier")
+
+int tfSec = timeframe.in_seconds()
+int H = hIn > 0 ? hIn : (tfSec >= 900 and tfSec <= 1800 ? 20 : 60)          // ARCH §17.3 Auto
+int dtMs = tfSec * 1000
+string NY = "America/New_York"
+
+// ---- symbol, template, cost model (ARCH §11.1, A-42; MATH F-24)
+string typ = syminfo.type
+string root = syminfo.root
+string pfx = syminfo.prefix
+bool cmeFut = typ == "futures" and (str.startswith(pfx, "CME") or str.startswith(pfx, "CBOT") or str.startswith(pfx, "COMEX") or str.startswith(pfx, "NYMEX"))
+string tpl = cmeFut ? "CME" : typ == "forex" ? "FX" : typ == "crypto" ? "CRYPTO" : (typ == "stock" or typ == "fund" or typ == "dr" or typ == "index") ? "EQUITY" : ""
+bool gapKnown = tpl != ""
+float tick = syminfo.mintick
+float tv = syminfo.mintick * syminfo.pointvalue
+float pSp  = root == "ES" ? 1.0 : root == "MES" ? 1.0 : root == "NQ" ? 1.5 : root == "MNQ" ? 1.5 : root == "YM" ? 1.0 : root == "RTY" ? 1.25 : root == "GC" ? 1.5 : root == "CL" ? 1.0 : na
+float pFee = root == "ES" ? 2.88 : root == "MES" ? 0.91 : root == "NQ" ? 2.88 : root == "MNQ" ? 0.91 : root == "YM" ? 2.88 : root == "RTY" ? 2.88 : root == "GC" ? 3.15 : root == "CL" ? 3.00 : na
+float pSl  = 0.5
+
+int costState = 0
+int kind = 0            // 1 ticks, 2 bp of price, 3 manual percent
+float fixT = 0.0
+float varT = 0.0
+float bpRT = 0.0
+float pctF = 0.0
+bool thinOn = false
+if iSrc == "Manual"
+    if tick > 0
+        if typ == "futures"
+            if tv > 0
+                costState := 2
+                kind := 1
+                fixT := 2 * iFee / tv
+                varT := iSpread + 2 * iSlip
+                thinOn := cmeFut
+        else
+            costState := 2
+            kind := 3
+            varT := iSpread + 2 * iSlip
+            pctF := 2 * iPct / 100.0
+else
+    if typ == "futures" and not na(pSp)
+        if tick > 0 and tv > 0
+            costState := 1
+            kind := 1
+            fixT := 2 * pFee / tv
+            varT := iScen == "LOW" ? 0.0 : iScen == "STRESS" ? 2.0 * pSp + 2 * 1.5 : pSp + 2 * pSl
+            thinOn := cmeFut
+    else if typ == "crypto"
+        costState := 1
+        kind := 2
+        bpRT := iScen == "LOW" ? 10.0 : iScen == "STRESS" ? 17.0 : 12.5
+
+int etMin = hour(time, NY) * 60 + minute(time, NY)
+bool thin = thinOn and tpl == "CME" and etMin >= 960 and etMin < 1080
+float m = thin ? iThin : 1.0
+float cPx = na
+if costState > 0
+    if kind == 1
+        cPx := (varT * m + fixT) * tick
+    else if kind == 2
+        cPx := close * bpRT / 1e4
+    else
+        cPx := (varT * m) * tick + pctF * close
+
+// ---- M02 and the engine gate (ARCH §4.2 E0)
+float atr14 = ta.atr(14)
+bool eng = not na(open) and not na(high) and not na(low) and not na(close) and not na(time) and atr14 > 0
+float emH = atr14 * 0.42156 * math.sqrt(H)
+float cmrH = cPx / emH
+
+// ---- surrogate pools: rolling extremes of the PREVIOUS bars (global scope, unconditional)
+float u1 = ta.highest(high, 10)[1]
+float u2 = ta.highest(high, 30)[1]
+float u3 = ta.highest(high, 90)[1]
+float u4 = ta.highest(high, 270)[1]
+float l1 = ta.lowest(low, 10)[1]
+float l2 = ta.lowest(low, 30)[1]
+float l3 = ta.lowest(low, 90)[1]
+float l4 = ta.lowest(low, 270)[1]
+
+// nearest level on `side` (+1 above C, -1 below); stop rule: nearer than lo skipped, first >= lo accepted iff <= hi
+f_pick(float[] lv, float C, float A, int side, float lo, float hi, bool isStop) =>
+    float best = na
+    float bestD = na
+    bool skipped = false
+    for i = 0 to array.size(lv) - 1
+        float v = array.get(lv, i)
+        if not na(v)
+            float d = (v - C) * side / A
+            if d > 0
+                if isStop and d < lo
+                    skipped := true
+                else if d >= lo and (isStop or d <= hi)
+                    if na(bestD) or d < bestD
+                        bestD := d
+                        best := v
+    if isStop and not na(bestD) and not (bestD <= hi)
+        best := na
+    [best, skipped]
+
+float tgtUp = na
+float tgtDn = na
+float stopUp = na
+float stopDn = na
+if eng
+    float[] lv = array.from(u1, u2, u3, u4, l1, l2, l3, l4)
+    [t1, s1] = f_pick(lv, close, atr14, 1, 0.25, 6.0, false)
+    [t2, s2] = f_pick(lv, close, atr14, -1, 0.25, 6.0, false)
+    [t3, s3] = f_pick(lv, close, atr14, -1, 0.5, 8.0, true)
+    [t4, s4] = f_pick(lv, close, atr14, 1, 0.5, 8.0, true)
+    tgtUp := t1
+    tgtDn := t2
+    stopUp := t3
+    stopDn := t4
+
+// ---- break calendar (MATH F-24; ARCH §11.2): breaks [bs, be) of the template, in time order, from local dates
+f_ts(int t, int addDays, int hh, int mm) =>
+    int pr = t + addDays * 86400000
+    timestamp(NY, year(pr, NY), month(pr, NY), dayofmonth(pr, NY), hh, mm)
+
+f_breaks(int tc, int Hlim, int shift) =>
+    float k1 = na
+    float ty1 = na
+    float k2 = na
+    float ty2 = na
+    float k3 = na
+    float ty3 = na
+    int nIn = 0
+    if tpl == "CME" or tpl == "FX" or tpl == "EQUITY"
+        int base = timestamp(NY, year(tc, NY), month(tc, NY), dayofmonth(tc, NY), 12, 0)   // local noon of tc's date
+        float cum = 0.0
+        int cursor = tc
+        bool done = false
+        for i = -3 to 14
+            if done
+                break
+            int pr = base + i * 86400000
+            int dow = (int(math.floor(pr / 86400000)) + 4) % 7          // 0 = Sunday (1970-01-01 was a Thursday)
+            int bs = na
+            int be = na
+            int ty = na
+            if tpl == "CME"
+                if dow >= 1 and dow <= 4
+                    bs := f_ts(pr, 0, 17, 0)
+                    be := f_ts(pr, 0, 18, 0)
+                    ty := 1
+                else if dow == 5
+                    bs := f_ts(pr, 0, 17, 0)
+                    be := f_ts(pr, 2, 18, 0)
+                    ty := 2
+            else if tpl == "FX"
+                if dow == 5
+                    bs := f_ts(pr, 0, 17, 0)
+                    be := f_ts(pr, 2, 17, 0)
+                    ty := 2
+            else
+                if dow >= 1 and dow <= 4
+                    bs := f_ts(pr, 0, 16, 0)
+                    be := f_ts(pr, 1, 9, 30)
+                    ty := 3
+                else if dow == 5
+                    bs := f_ts(pr, 0, 16, 0)
+                    be := f_ts(pr, 3, 9, 30)
+                    ty := 2
+            if not na(bs) and be >= tc
+                if bs > cursor
+                    cum += bs - cursor
+                int k = int(math.ceil(cum / dtMs))
+                if k <= Hlim - 1
+                    nIn += 1
+                    float kk = math.max(0, k - shift)
+                    if nIn == 1
+                        k1 := kk
+                        ty1 := ty
+                    else if nIn == 2
+                        k2 := kk
+                        ty2 := ty
+                    else if nIn == 3
+                        k3 := kk
+                        ty3 := ty
+                    cursor := math.max(cursor, be)
+                else
+                    done := true
+    [k1, ty1, k2, ty2, k3, ty3, nIn]
+
+bool bal = iMode == "BALANCED"
+[bk1, bt1, bk2, bt2, bk3, bt3, bN] = f_breaks(time_close, bal ? H + 1 : H, bal ? 1 : 0)
+
+// ---- survival (MATH F-34 v2 f_raceH, mu = 0, sigma1 = 0.625; F-58)
+f_race(float a, float b, float k) =>
+    float r = na
+    if not na(a) and not na(b) and not na(k)
+        if a <= 0
+            r := 1.0
+        else if b <= 0
+            r := 0.0
+        else if k <= 0
+            r := 0.0
+        else
+            float L = a + b
+            float pinf = b / L
+            float nX = L / (math.pi * 0.625) * math.sqrt(80.0 / k)
+            int nT = nX >= 400.0 ? 400 : math.max(12, int(math.ceil(nX)))
+            float tail = 0.0
+            for n = 1 to nT
+                float q = n * math.pi * 0.625 / L
+                float lam = 0.5 * (q * q)
+                float cc = 2.0 / (n * math.pi) * (n % 2 == 1 ? 1.0 : -1.0) * math.sin(n * math.pi * b / L)
+                tail += cc * math.exp(-lam * k)
+            r := math.min(math.max(pinf - tail, 0.0), pinf)
+    r
+f_surv(float a, float b, float k) =>
+    na(a) or na(b) or na(k) ? na : k <= 0 ? 1.0 : math.max(0.0, 1.0 - f_race(a, b, k) - f_race(b, a, k))
+f_g(float ty) => ty == 1 ? 0.02 : ty == 2 ? 0.225 : ty == 3 ? 0.33 : na
+
+// ---- one side (ARCH §11.2-§11.3; MATH F-57, F-59). no_target = "na" (ref default D4); no events in the twin.
+f_side(float T, float I) =>
+    float S = math.abs(close - I)
+    float D = math.abs(T - close)
+    float a = D / atr14
+    float b = S / atr14
+    float crr = cPx / S
+    float rrG = D / S
+    float rrN = (D - cPx) / (S + cPx)
+    float be = (1.0 + crr) / (1.0 + D / S)
+    float gap = 0.0
+    float n1 = f_surv(a, b, bk1)
+    float n2 = f_surv(a, b, bk2)
+    float n3 = f_surv(a, b, bk3)
+    if not na(n1) and not (n1 < 0.005)
+        gap += n1 * f_g(bt1)
+    if not na(n2) and not (n2 < 0.005)
+        gap += n2 * f_g(bt2)
+    if not na(n3) and not (n3 < 0.005)
+        gap += n3 * f_g(bt3)
+    if na(T) or na(I)
+        gap := na
+    if na(T)
+        rrG := na
+        rrN := na
+        be := na
+    float crrP = gapKnown ? crr + gap : crr
+    float crrPfix = (cPx + S * (gapKnown ? gap : 0.0)) / (1.9 * atr14)
+    float lReal = 1.0 + crr + (gapKnown ? gap : 0.0)
+    if not gapKnown
+        gap := na
+    float gate = iSizing == "Risk-based" ? crrP : crrPfix
+    bool c1 = costState == 0
+    bool c3 = gate >= 0.10
+    bool c4 = na(I)
+    bool c5 = na(T)
+    bool c6 = gate >= 0.05 and gate < 0.10
+    bool c10 = cmrH > 0.10
+    int rung = c1 ? 1 : c3 ? 3 : c4 ? 4 : c5 ? 5 : c6 ? 6 : c10 ? 10 : 0
+    int st = rung == 1 or rung == 4 or rung == 5 ? 0 : rung == 3 ? 1 : rung == 0 ? 3 : 2
+    int rs = rung == 1 ? 2 : rung == 3 ? 13 : rung == 4 ? 12 : rung == 5 ? 9 : rung == 6 ? 14 : rung == 10 ? 8 : 0
+    int bits = (c1 ? 1 : 0) + (c3 ? 4 : 0) + (c4 ? 8 : 0) + (c5 ? 16 : 0) + (c6 ? 32 : 0) + (c10 ? 512 : 0)
+    [crr, rrG, rrN, be, gap, crrP, crrPfix, lReal, st, rs, rung, bits]
+
+[crrU, rrGU, rrNU, beU, gapU, crrPU, fixU, lRU, stU, rsU, rgU, bitU] = f_side(tgtUp, stopUp)
+[crrD, rrGD, rrND, beD, gapD, crrPD, fixD, lRD, stD, rsD, rgD, bitD] = f_side(tgtDn, stopDn)
+
+f_e(float x) => eng ? x : na
+plot(f_e(tgtUp), "PARITY S13 tgtUp", display = display.data_window)
+plot(f_e(tgtDn), "PARITY S13 tgtDn", display = display.data_window)
+plot(f_e(stopUp), "PARITY S13 stopUp", display = display.data_window)
+plot(f_e(stopDn), "PARITY S13 stopDn", display = display.data_window)
+plot(atr14, "PARITY S13 atr14", display = display.data_window)
+plot(emH, "PARITY S13 EM_H", display = display.data_window)
+plot(f_e(cPx), "PARITY S13 cPx", display = display.data_window)
+plot(f_e(costState), "PARITY S13 costState", display = display.data_window)
+plot(f_e(cmrH), "PARITY S13 cmrH", display = display.data_window)
+plot(f_e(crrU), "PARITY S13 crrUp", display = display.data_window)
+plot(f_e(crrD), "PARITY S13 crrDn", display = display.data_window)
+plot(f_e(crrPU), "PARITY S13 crrPUp", display = display.data_window)
+plot(f_e(crrPD), "PARITY S13 crrPDn", display = display.data_window)
+plot(f_e(gapU), "PARITY S13 gapRUp", display = display.data_window)
+plot(f_e(gapD), "PARITY S13 gapRDn", display = display.data_window)
+plot(f_e(rrGU), "PARITY S13 rrGUp", display = display.data_window)
+plot(f_e(rrGD), "PARITY S13 rrGDn", display = display.data_window)
+plot(f_e(rrNU), "PARITY S13 rrNUp", display = display.data_window)
+plot(f_e(rrND), "PARITY S13 rrNDn", display = display.data_window)
+plot(f_e(beU), "PARITY S13 beUp", display = display.data_window)
+plot(f_e(beD), "PARITY S13 beDn", display = display.data_window)
+plot(f_e(fixU), "PARITY S13 crrPfixUp", display = display.data_window)
+plot(f_e(fixD), "PARITY S13 crrPfixDn", display = display.data_window)
+plot(f_e(-crrU), "PARITY S13 dragUp", display = display.data_window)
+plot(f_e(-crrD), "PARITY S13 dragDn", display = display.data_window)
+plot(f_e(lRU), "PARITY S13 lRealUp", display = display.data_window)
+plot(f_e(lRD), "PARITY S13 lRealDn", display = display.data_window)
+plot(f_e(100 * stU + rsU), "PARITY S13 tradeCodeUp", display = display.data_window)
+plot(f_e(100 * stD + rsD), "PARITY S13 tradeCodeDn", display = display.data_window)
+plot(f_e(stU), "PARITY S13 tradeStateUp", display = display.data_window)
+plot(f_e(stD), "PARITY S13 tradeStateDn", display = display.data_window)
+plot(f_e(rsU), "PARITY S13 tradeReasonUp", display = display.data_window)
+plot(f_e(rsD), "PARITY S13 tradeReasonDn", display = display.data_window)
+plot(f_e(rgU), "PARITY S13 tradeRungUp", display = display.data_window)
+plot(f_e(rgD), "PARITY S13 tradeRungDn", display = display.data_window)
+plot(f_e(bitU), "PARITY S13 tradeBitsUp", display = display.data_window)
+plot(f_e(bitD), "PARITY S13 tradeBitsDn", display = display.data_window)
+plot(bk1, "PARITY S13 brkK1", display = display.data_window)
+plot(bt1, "PARITY S13 brkT1", display = display.data_window)
+plot(bN, "PARITY S13 brkN", display = display.data_window)

@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S3. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S4. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -23,8 +23,15 @@
 //  M02 units (ATR14 fixed, ATR100, lvr) and M01 data integrity (GAP, HOLE, the
 //  integrity ring, dataOK, warm-up, data-quality states), and it removed v2's
 //  reload-dependent calculation window: the engine runs on every confirmed bar.
-//  The "// §NN" markers follow the ARCH §5 layout; §08/§09 do not exist yet
-//  (S4 moves the requests out of §10, S6 the session trackers).
+//  S4 built M13 (ARCH §16.1): the eight requests R1-R8 in §08 with their budget
+//  ledger, the validity rule (a context row or calendar level is used only when
+//  its timeframe is above the chart's), the row states s_k and qualities q_k,
+//  new-period flags from each request's own time[1], PDH/PDL, PWH/PWL and
+//  PMH/PML, and the Trading Style input that drives v2's timeframe ladder as
+//  style data. It removed the fresh HTF bias read, the D/W fold and its first-
+//  period logic, the separate HTF FVG request and biasLen (HTF pivots use p = 3).
+//  The "// §NN" markers follow the ARCH §5 layout; §09 does not exist yet (S6
+//  moves the session trackers out of §10).
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
@@ -32,7 +39,7 @@
 //  data) are not a TradingView compile and cannot prove TradingView behaviour.
 //  No "non-repainting" claim is made until the Phase 6 repaint audit passes.
 // ───────────────────────────────────────────────────────────────────────────────
-//  Inherited DOL v2 engine (true of the code at S3; superseded as steps land):
+//  Inherited DOL v2 engine (true of the code at S4; superseded as steps land):
 //
 //  Pools liquidity targets (chart / STF / HTF swings, PDH-PDL, PWH-PWL, session
 //  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers) on confirmed bars
@@ -53,9 +60,10 @@
 //  and dataOK), on every such bar: no last_bar_index window decides any state
 //  (ARCH §2 principle 4; last_bar_index scopes drawing refresh only). Every request.security() reads
 //  [1]-offset series with lookahead_on and never requests a timeframe below the
-//  chart's. The bias table also reads a requested bar's own bias, but only on the
-//  confirmed chart bar that closes it. The intrabar sweep alert is deliberately
-//  live (unclosed data).
+//  chart's; the bias table shows each row as of the last completed bar of its
+//  timeframe before the current one (no fresh read, ARCH §16.1). The one lower-
+//  timeframe request (R7) is declared for S6 and read nowhere yet. The intrabar
+//  sweep alert is deliberately live (unclosed data).
 // ═══════════════════════════════════════════════════════════════════════════════
 indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
   max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)
@@ -208,6 +216,14 @@ const int AC_CRYPTO = 4
 const int TFG_LE15  = 1               // chart timeframe <= 15 minutes
 const int TFG_GT15  = 2
 
+// M13 parameters (ARCH §16.1, §17.4; MATH F-26; FEATURE_REGISTRY HTF-01)
+const int   HTF_P   = 3               // pivot strength of the context rows: HTF bias p = 3 for every style (E7 §E; C-16)
+// q_k age limit ("older than one HTF bar"): a row is stale when its time[1] has not changed for more than
+// ceil(HTF_AGE · sec_k / sec_chart) chart bars, the most one HTF bar can hold. The longest HTF bar relative to its
+// nominal length is a 31-day month: 31 × 86,400 / timeframe.in_seconds("M") (2,628,003 s) = 1.019, rounded up to
+// 1.02. The bar count starts at 0 on the change bar, so a 25-hour daylight-saving day (25 bars of 1h) also passes.
+const float HTF_AGE = 1.02
+
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
 const string BAND_TXT = "80% range"
@@ -215,7 +231,8 @@ const string BAND_TXT = "80% range"
 // ═══════════════════════════════════════════════════════════════════════════════
 // §02 INPUTS
 // ═══════════════════════════════════════════════════════════════════════════════
-const string G_MODE  = "Trading Mode"
+const string G_QUICK = "Quick Setup"
+const string G_TF    = "Custom Timeframes"
 const string G_LIQ   = "Liquidity Sources"
 const string G_KEY   = "Key Liquidity"
 const string G_ARR   = "Imbalances & Blocks"
@@ -227,42 +244,39 @@ const string G_GHOST = "Ghost Trail"
 const string G_TABLE = "Bias Table"
 const string G_CONF  = "Sessions"
 const string G_COL   = "Theme"
+const string G_ADV   = "Advanced / Research"
 
-// ── Trading mode ──────────────────────────────────────────────────────────────
-string modeIn  = input.string("Day Trading", "Trading Mode", options = ["Swing", "Day Trading", "Scalping", "Custom"], group = G_MODE,
-  tooltip = "HTF / STF / Execution timeframes.\nSwing: W / D / 4H\nDay Trading: D / 4H / 1H\nScalping: 1H / 15m / 5m\nCustom defaults to 4H / 1H / 15m.\nKeep the chart timeframe at or below the Execution TF.", display = display.none)
-string cHTF    = input.timeframe("240", "Custom HTF (Structure)", group = G_MODE, display = display.none, active = modeIn == "Custom")
-string cSTF    = input.timeframe("60", "Custom STF (Sub-structure)", group = G_MODE, display = display.none, active = modeIn == "Custom")
-string cEXE    = input.timeframe("15", "Custom Execution TF", group = G_MODE, display = display.none, active = modeIn == "Custom")
-int    biasLen = input.int(3, "MTF Pivot Strength", minval = 1, maxval = 10, group = G_MODE,
-  tooltip = "Bars required on each side of a swing on the HTF / STF / Execution timeframes.", display = display.none)
+// ── ① Quick setup ─────────────────────────────────────────────────────────────
+// Trading style (ARCH §17.2; DOL_V2_MIGRATION M005): a data template, not a code path. S4 wires its context rows; the
+// later steps add its other data (liquidity-source defaults S7, Auto horizon S10, cost context S13).
+string styleIn = input.string("Day Trading", "Trading Style", options = ["Day Trading", "Scalping", "Swing", "Custom"], group = G_QUICK,
+  tooltip = "Context rows of the Timeframe table (HTF structure / STF context / EXE confirmation), also the HTF and STF liquidity sources.\nDay Trading: D / 4H / 1H\nScalping: 1H / 15m / 5m\nSwing: W / D / 4H\nCustom: the Custom Timeframes rows (default 4H / 1H / 15m).\nA row at or below the chart timeframe is not used and reads N/A.", display = display.none)
 
-bool   autoFit = input.bool(true, "Auto-Fit to Chart Timeframe", group = G_MODE,
-  tooltip = "On a chart above the mode's Execution TF the lower rows cannot be read without repainting. Auto-fit then uses the smallest set whose Execution TF is at or above the chart timeframe:\n<= 15m: 4H / 1H / 15m\n<= 1H: D / 4H / 1H\n<= 4H: W / D / 4H\n<= D: M / W / D\n<= W: 3M / M / W")
+// ── ⑦ Custom timeframes ───────────────────────────────────────────────────────
+// Rows renamed HTF structure / STF context / EXE confirmation (DOL_V2_MIGRATION M006, M008). biasLen ("MTF Pivot
+// Strength") is removed: every row uses p = HTF_P = 3 (ARCH §17.4; M007).
+string cHTF    = input.timeframe("240", "HTF (structure)", group = G_TF, display = display.none, active = styleIn == "Custom")
+string cSTF    = input.timeframe("60", "STF (context)", group = G_TF, display = display.none, active = styleIn == "Custom")
+string cEXE    = input.timeframe("15", "EXE (confirmation)", group = G_TF, display = display.none, active = styleIn == "Custom")
+bool   autoFit = input.bool(true, "Auto-Fit to Chart Timeframe", group = G_TF,
+  tooltip = "On a chart above the style's EXE row the rows at or below the chart timeframe cannot be used (they read N/A). Auto-fit then uses the smallest set whose EXE row is at or above the chart timeframe:\n<= 15m: 4H / 1H / 15m\n<= 1H: D / 4H / 1H\n<= 4H: W / D / 4H\n<= D: M / W / D\n<= W: 3M / M / W")
 
-string tfH0 = switch modeIn
-    "Swing"    => "W"
-    "Scalping" => "60"
-    "Custom"   => cHTF
-    => "D"
-string tfS0 = switch modeIn
-    "Swing"    => "D"
-    "Scalping" => "15"
-    "Custom"   => cSTF
-    => "240"
-string tfE0 = switch modeIn
-    "Swing"    => "240"
-    "Scalping" => "5"
-    "Custom"   => cEXE
-    => "60"
-// Auto-fit: above the Execution TF every lower row would be requested on the chart
-// timeframe (f_tfSafe) and printed under a lower-TF label next to a red warning.
-// Step up to the smallest standard set whose Execution TF covers the chart instead.
+// Style data: v2's timeframe ladder (v2 L61-96) as rungs of HTF / STF / EXE rows (ARCH §17.2):
+//   rung 0: 1H / 15m / 5m (Scalping) · 1: 4H / 1H / 15m · 2: D / 4H / 1H (Day Trading) · 3: W / D / 4H (Swing)
+//   rung 4: M / W / D · 5: 3M / M / W · -1: the Custom rows
+int    styleRung = switch styleIn
+    "Scalping" => 0
+    "Swing"    => 3
+    "Custom"   => -1
+    => 2
 int    chSec = timeframe.in_seconds()
-int    fitK  = not autoFit or chSec <= timeframe.in_seconds(tfE0) ? 0 : chSec <= 900 ? 1 : chSec <= 3600 ? 2 : chSec <= 14400 ? 3 : chSec <= 86400 ? 4 : chSec <= 604800 ? 5 : 0
-string tfH   = fitK == 1 ? "240" : fitK == 2 ? "D" : fitK == 3 ? "W" : fitK == 4 ? "M" : fitK == 5 ? "3M" : tfH0
-string tfS   = fitK == 1 ? "60" : fitK == 2 ? "240" : fitK == 3 ? "D" : fitK == 4 ? "W" : fitK == 5 ? "M" : tfS0
-string tfE   = fitK == 1 ? "15" : fitK == 2 ? "60" : fitK == 3 ? "240" : fitK == 4 ? "D" : fitK == 5 ? "W" : tfE0
+string tfE0  = styleRung < 0 ? cEXE : styleRung == 0 ? "5" : styleRung == 3 ? "240" : "60"
+// Auto-fit (ARCH §17.2 "a row ≤ chart TF steps up the ladder instead of printing a warning row"): on a chart above
+// the style's EXE row, step up to the smallest rung whose EXE row is at or above the chart timeframe.
+int    rung  = not autoFit or chSec <= timeframe.in_seconds(tfE0) ? styleRung : chSec <= 900 ? 1 : chSec <= 3600 ? 2 : chSec <= 14400 ? 3 : chSec <= 86400 ? 4 : chSec <= 604800 ? 5 : styleRung
+string tfH   = rung < 0 ? cHTF : rung == 0 ? "60" : rung == 1 ? "240" : rung == 2 ? "D" : rung == 3 ? "W" : rung == 4 ? "M" : "3M"
+string tfS   = rung < 0 ? cSTF : rung == 0 ? "15" : rung == 1 ? "60" : rung == 2 ? "240" : rung == 3 ? "D" : rung == 4 ? "W" : "M"
+string tfE   = rung < 0 ? cEXE : rung == 0 ? "5" : rung == 1 ? "15" : rung == 2 ? "60" : rung == 3 ? "240" : rung == 4 ? "D" : "W"
 
 // S3 removed the "Engine" group: "Calculation Depth" (calcBars; the engine now runs on every confirmed bar, so no
 // past state depends on how many bars are loaded, ARCH §2 principle 4) and "ATR Length" (A is ATR14, fixed: every
@@ -357,6 +371,13 @@ color  uBear  = input.color(#FF4D6D, "Bearish", group = G_COL, inline = "c2", ac
 color  uGhost = input.color(#7D8799, "Custom · Ghost", group = G_COL, inline = "c3", active = theme == "Custom")
 color  uPanel = input.color(#0B0F14, "Custom · Panel", group = G_COL, inline = "c4", active = theme == "Custom")
 color  uText  = input.color(#C9D1D9, "Text", group = G_COL, inline = "c4", active = theme == "Custom")
+
+// ── ⑪ Advanced / research ─────────────────────────────────────────────────────
+// Reference symbol (ARCH §16.1 R8, §17.5 ⑪; FEATURE_REGISTRY INT-03): OFF requests the chart's own symbol (inert).
+// S4 declares the request only; the intermarket readout that reads it is not built yet.
+bool   useRef = input.bool(false, "Reference Symbol", group = G_ADV, inline = "ref",
+  tooltip = "Optional intermarket reference (OFF by default). An invalid symbol returns no data instead of halting the script.")
+string refIn  = input.symbol("CME_MINI:ES1!", "", group = G_ADV, inline = "ref", display = display.none, active = useRef)
 
 // Classic (default): lime buy-side / red sell-side on a black panel; Custom: the colours above
 bool  classic = theme == "Classic"
@@ -678,22 +699,15 @@ f_tfLabel(string tf) =>
     na(m) ? (tf == "1D" ? "D" : tf == "1W" ? "W" : tf == "1M" ? "M" : tf) : m >= 60 and m % 60 == 0 ? str.tostring(m / 60) + "H" : str.tostring(m) + "m"
 
 // Never request a timeframe below the chart's: lower-timeframe requests return
-// different intrabars historically and in realtime (repaint).
+// different intrabars historically and in realtime (repaint). It substitutes the
+// chart timeframe rather than discarding the request, so every R1-R6 read is also
+// gated by its validity flag (§08; ARCH §16.1).
 f_tfSafe(simple string tf) =>
     timeframe.in_seconds() > timeframe.in_seconds(tf) ? timeframe.period : tf
 
 // Clean-style target name, shared by the chart label and the alerts: MTF pools carry their real timeframe (4H BSL, D BEFVG)
 f_tgtName(int kind, int src) =>
     src == 1 or src == 2 ? f_tfLabel(src == 2 ? f_tfSafe(tfH) : f_tfSafe(tfS)) + " " + f_shortName(kind, 0) : f_shortName(kind, src)
-
-// True on a confirmed chart bar that closes together with the current bar of `tf`:
-// both close at the same time, or the next chart bar opens a new `tf` bar. A failed
-// check (na timestamps, holiday schedule) returns false. The time calls run on every
-// bar (and / or are lazy in v6), so they are evaluated outside the condition.
-f_tfClosed(string tf) =>
-    bool sameEnd = time_close == time_close(tf)
-    bool nextNew = time(tf, bars_back = -1) != time(tf)
-    barstate.isconfirmed and (sameEnd or nextNew)
 
 f_tfRatio(simple string tf) =>
     math.max(1.0, float(timeframe.in_seconds(tf)) / chartS)
@@ -772,9 +786,9 @@ method track(Level this, float hi, float lo, float atrV) =>
 //           swing and the break (the HL / LH that produced it); a change of
 //           character needs a body close through that protected level
 // Also returns the rolling dealing range, the last confirmed pivots with their
-// print times, and whether each pivot is still unswept on its own timeframe.
-// Everything is [1]-shifted so request.security(..., lookahead_on) never peeks,
-// except the trailing bias pair, which is read only once the requested bar is final.
+// print times, whether each pivot is still unswept on its own timeframe, and the
+// protected levels. All 12 outputs are [1]-shifted, so request.security(...,
+// lookahead_on) never peeks (ARCH §16.1; S4 dropped v2's unshifted trailing pair).
 f_structure(int len) =>
     float pvHi = ta.pivothigh(high, len, len)
     float pvLo = ta.pivotlow(low, len, len)
@@ -857,9 +871,7 @@ f_structure(int len) =>
         rngL := na(rngL) ? low : math.min(rngL, low)
     bool hValid = not na(pivH) and hiS <= pivH
     bool lValid = not na(pivL) and loS >= pivL
-    // the two trailing items are unshifted: the script reads them only on a confirmed
-    // chart bar that closes together with the requested bar (final data, no peeking)
-    [bias[1], ibias[1], rngH[1], rngL[1], pivH[1], pivL[1], pivHT[1], pivLT[1], hValid[1], lValid[1], protH[1], protL[1], bias, ibias]
+    [bias[1], ibias[1], rngH[1], rngL[1], pivH[1], pivL[1], pivHT[1], pivLT[1], hValid[1], lValid[1], protH[1], protL[1]]
 
 // The FVG that completed on the last CLOSED bar of the requested timeframe.
 f_htfFvg(float minAtr, float dm) =>
@@ -874,6 +886,20 @@ f_htfFvg(float minAtr, float dm) =>
     float top = bu ? low : be ? low[2] : na
     float bot = bu ? high[2] : be ? high : na
     [dir[1], top[1], bot[1], q[1], time[2]]
+
+// Context tuples of the requests R1-R3 (ARCH §16.1; DOL_V2_MIGRATION M108, M112): f_structure's 12 [1]-shifted
+// outputs, for R1 also f_htfFvg's 5, and the requested bar's own time[1] (the open of the last completed bar of
+// that timeframe), from which §08 derives the new-period flag and the row's age (MATH F-26). Every element is
+// shifted at its source. The row's validity flag is applied in §08, in the chart context: a flag computed from
+// timeframe.in_seconds() inside the requested context would read that context's timeframe instead.
+f_ctxS(int len) =>
+    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL] = f_structure(len)
+    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL, time[1]]
+
+f_ctxH(int len, float minAtr, float dm) =>
+    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL] = f_structure(len)
+    [fDir, fTop, fBot, fQ, fT] = f_htfFvg(minAtr, dm)
+    [b, ib, rH, rL, pH, pL, pHT, pLT, hV, lV, prH, prL, fDir, fTop, fBot, fQ, fT, time[1]]
 
 // Running high / low of a calendar period; on the first bar of a new period it
 // emits the finished period's extremes and the bars that printed them.
@@ -935,8 +961,13 @@ f_sessTrack(string sess, string zone) =>
             loB := bar_index
     [not na(oHi), oHi, oHiB, oLo, oLoB]
 
+// True when t changed on this bar, including the na -> value step (new pivots, the HTF FVG arrival, the q_k age
+// and the calendar-level trackers). S4 copies the argument into a local first: the same value and history on
+// TradingView, and PineTS 0.13.1 evaluates the direct form `not na(t) and (na(t[1]) or t != t[1])` on a function
+// argument as true on every bar (probes/s4_fchanged.pine), which made every S0-S3 offline run re-fire these flags.
 f_changedT(int t) =>
-    not na(t) and (na(t[1]) or t != t[1])
+    int u = t
+    not na(u) and (na(u[1]) or u != u[1])
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §07 M02 INSTRUMENT NORMALISATION · M01 DATA INTEGRITY (series, every bar)
@@ -990,7 +1021,107 @@ int dqData  = math.max(f_dqSub(dqOHLC, true), f_dqSub(dqA, true), warm ? DQ_OK :
 int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// §10 CONTEXT SERIES · with the v2 requests and session trackers until S4 (§08) and S6 (§09) move them
+// §08 REQUESTS · M13 Higher-Timeframe Engine (ARCH §3.1 row 13, §16.1; MATH F-26)
+// ═══════════════════════════════════════════════════════════════════════════════
+// Request budget (ARCH §16.1; lint L-REQ): 8 unique calls of 40, 60 tuple elements of 127. Every call sits here, at
+// global scope, unconditional; calc_bars_count is never set. Every request.security reads [1]-shifted values with
+// lookahead_on, so a chart bar inside HTF bar j sees HTF bar j - 1's final values (KA: from the first chart bar of j).
+//   R1  request.security, tfH, f_ctxH ......................... 18  HTF row, HTF pivots, HTF FVG, new HTF period
+//   R2  request.security, tfS, f_ctxS ......................... 13  STF row and pivots, new STF period
+//   R3  request.security, tfE, f_ctxS ......................... 13  EXE row (discarded when EXE <= chart TF)
+//   R4  request.security, "D", [high[1], low[1], time[1]] ......  3  PDH / PDL, new day
+//   R5  request.security, "W", the same ........................  3  PWH / PWL, new week
+//   R6  request.security, "M", the same ........................  3  PMH / PML, new month
+//   R7  request.security_lower_tf, ltfTf, [high, low, time] ....  3  arrays: exact session H/L, read only in §13 (S6)
+//   R8  request.security, refSym, chart TF, [close[1], high[1], low[1], time[1]] .. 4  reference symbol (OFF: inert)
+//   total: 8 calls, 60 elements
+//
+// Validity rule (ARCH §16.1; MATH F-26): f_tfSafe substitutes the chart timeframe rather than discarding a request,
+// so each row and calendar level is used only when its timeframe is strictly above the chart's. A context row at or
+// below it is discarded: q_k = 0, no new-period flag, and its pivots and FVGs are not inserted (FEATURE_REGISTRY
+// HTF-01, HTF-04). A calendar level whose timeframe equals the chart's comes from the chart's own high[1] / low[1] /
+// time[1] (the values the same-timeframe request returns); one below the chart timeframe is off (na, no candidate).
+// The flags are computed here, in the chart context: inside a requested context timeframe.in_seconds() would read
+// that context's timeframe.
+bool okH  = timeframe.in_seconds(tfH) > chSec
+bool okS  = timeframe.in_seconds(tfS) > chSec
+bool okE  = timeframe.in_seconds(tfE) > chSec
+int  secD = timeframe.in_seconds("D")
+int  secW = timeframe.in_seconds("W")
+int  secM = timeframe.in_seconds("M")
+
+// ── R1-R3 · context rows (tuples: f_structure's 12 shifted outputs [+ f_htfFvg's 5] + time[1]) ──────────────────
+[htfBias, htfIB, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfFDir, htfFTop, htfFBot, htfFQ, htfFT, htfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_ctxH(HTF_P, fvgMin, dispMult), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4; f_ctxH returns f_structure's 12 [1]-shifted outputs, f_htfFvg's 5 shifted outputs and time[1], every element shifted at its source
+[stfBias, stfIB, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfT] = request.security(syminfo.tickerid, f_tfSafe(tfS), f_ctxS(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4; f_ctxS returns f_structure's 12 [1]-shifted outputs and time[1], every element shifted at its source
+[exeBias, exeIB, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeT] = request.security(syminfo.tickerid, f_tfSafe(tfE), f_ctxS(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4; f_ctxS returns f_structure's 12 [1]-shifted outputs and time[1], every element shifted at its source
+
+// ── R4-R6 · calendar levels ──────────────────────────────────────────────────────────────────────────────────────
+[dReqH, dReqL, dReqT] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[wReqH, wReqL, wReqT] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+[mReqH, mReqL, mReqT] = request.security(syminfo.tickerid, f_tfSafe("M"), [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
+
+// ── R7 · lower-timeframe highs, lows and times (session exactness, S6) ───────────────────────────────────────────
+// Read only inside §13 (lint L-REQ); nothing reads it before S6. The timeframe is not wrapped in f_tfSafe, which
+// would turn it into the chart timeframe. ARCH §16.1 sets ltfTf to the largest timeframe dividing every session
+// boundary in use (30 for :30 boundaries, 15 for OR15, else 60), capped at the chart timeframe. Until S6 builds the
+// session template and its exactness test no boundary is resolved through R7, so S4 declares it with the "else"
+// value: 60, capped at the chart timeframe (STEP_LOG S4: hand-off to S6).
+string ltfTf = chSec <= 3600 ? timeframe.period : "60"
+[ltfH, ltfL, ltfT] = request.security_lower_tf(syminfo.tickerid, ltfTf, [high, low, time], ignore_invalid_timeframe = true)
+
+// ── R8 · reference symbol (OFF: the chart's own symbol, inert; FEATURE_REGISTRY INT-03) ──────────────────────────
+string refSym = useRef ? refIn : syminfo.tickerid
+[refC, refH, refL, refT] = request.security(refSym, timeframe.period, [close[1], high[1], low[1], time[1]], lookahead = barmerge.lookahead_on, ignore_invalid_symbol = true)
+
+// ── Calendar levels after the validity rule (DOL AI-18: they appear on the first chart bar of the new period) ───
+float pdH = chSec < secD ? dReqH : chSec == secD ? high[1] : na
+float pdL = chSec < secD ? dReqL : chSec == secD ? low[1] : na
+int   pdT = chSec < secD ? dReqT : chSec == secD ? time[1] : na
+float pwH = chSec < secW ? wReqH : chSec == secW ? high[1] : na
+float pwL = chSec < secW ? wReqL : chSec == secW ? low[1] : na
+int   pwT = chSec < secW ? wReqT : chSec == secW ? time[1] : na
+float pmH = chSec < secM ? mReqH : chSec == secM ? high[1] : na
+float pmL = chSec < secM ? mReqL : chSec == secM ? low[1] : na
+int   pmT = chSec < secM ? mReqT : chSec == secM ? time[1] : na
+
+// ── New-period flags (ARCH §15 rule 3; FEATURE_REGISTRY HTF-02) ──────────────────────────────────────────────────
+// A new period starts when the request's own time[1] changes; never timeframe.change(tf), which disagreed with the
+// request at 240 on 1,693 of 1,699 checks (E14 P6). The na -> value step (the start of the data's second period) is
+// not a new period. A row that is not valid has no flag.
+bool newD   = not na(pdT) and not na(pdT[1]) and pdT != pdT[1]
+bool newW   = not na(pwT) and not na(pwT[1]) and pwT != pwT[1]
+bool newM   = not na(pmT) and not na(pmT[1]) and pmT != pmT[1]
+bool newHTF = okH and not na(htfT) and not na(htfT[1]) and htfT != htfT[1]
+bool newSTF = okS and not na(stfT) and not na(stfT[1]) and stfT != stfT[1]
+bool newEXE = okE and not na(exeT) and not na(exeT[1]) and exeT != exeT[1]
+
+// ── Row states s_k and qualities q_k (FEATURE_REGISTRY HTF-01; MATH F-26, F-27) ──────────────────────────────────
+// s_k is the row's swing structure state, or its internal state while the swing is undecided (0). q_k = 1 only
+// when the row is valid, its read is not na, it has printed its first pivot pair (warm-up), and its time[1] changed
+// within the last ceil(HTF_AGE · sec_k / sec_chart) chart bars (not older than one HTF bar). q_k = 0 reads "N/A",
+// never 0 as bearish or neutral; s_k is 0 then.
+int ageH = ta.barssince(f_changedT(htfT))
+int ageS = ta.barssince(f_changedT(stfT))
+int ageE = ta.barssince(f_changedT(exeT))
+int qH   = okH and not na(htfBias) and not na(htfPvH) and not na(htfPvL) and ageH <= math.ceil(HTF_AGE * timeframe.in_seconds(tfH) / chSec) ? 1 : 0
+int qS   = okS and not na(stfBias) and not na(stfPvH) and not na(stfPvL) and ageS <= math.ceil(HTF_AGE * timeframe.in_seconds(tfS) / chSec) ? 1 : 0
+int qE   = okE and not na(exeBias) and not na(exePvH) and not na(exePvL) and ageE <= math.ceil(HTF_AGE * timeframe.in_seconds(tfE) / chSec) ? 1 : 0
+int sH   = qH == 1 ? (htfBias != 0 ? htfBias : nz(htfIB)) : 0
+int sS   = qS == 1 ? (stfBias != 0 ? stfBias : nz(stfIB)) : 0
+int sE   = qE == 1 ? (exeBias != 0 ? exeBias : nz(exeIB)) : 0
+
+// New HTF / STF pivots (DOL_V2_MIGRATION M111: f_changedT on the pivot print times) and the HTF FVG that completed
+// on the last closed HTF bar (M112: from R1), for the external-liquidity registry (§13 steps 10 and 12). Invalid rows
+// insert nothing (FEATURE_REGISTRY HTF-04).
+bool newHtfPvH = f_changedT(htfPvHT) and okH
+bool newHtfPvL = f_changedT(htfPvLT) and okH
+bool newStfPvH = f_changedT(stfPvHT) and okS
+bool newStfPvL = f_changedT(stfPvLT) and okS
+bool hfTChg    = f_changedT(htfFT)
+bool hfNew     = useHTFFVG and okH and hfTChg and nz(htfFDir) != 0 and not na(htfFTop) and not na(htfFBot)
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// §10 CONTEXT SERIES · with the v2 session trackers until S6 (§09) moves them
 // ═══════════════════════════════════════════════════════════════════════════════
 float ph      = ta.pivothigh(high, pivLen, pivLen)
 float pl      = ta.pivotlow(low, pivLen, pivLen)
@@ -1017,85 +1148,21 @@ float fvR1     = high[1] - low[1]
 float fvA2     = nz(atr14[2], atr14)
 float fvgQBase = 0.40 * math.min(1.0, fvB1 / (dispMult * fvA2)) + 0.20 * (fvR1 > 0 ? fvB1 / fvR1 : 0.0)
 
-// ── Multi-timeframe structure (non-repainting) ────────────────────────────────
-[htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBiasN, htfIBN] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_structure(biasLen), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S3; only the trailing pair (bias, ibias) is unshifted, and it feeds only the bias table, on a confirmed chart bar that closes with the requested bar (f_tfClosed); S4 rebuilds R1-R3
-[stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBiasN, stfIBN] = request.security(syminfo.tickerid, f_tfSafe(tfS), f_structure(biasLen), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S3; only the trailing pair (bias, ibias) is unshifted, and it feeds only the bias table, on a confirmed chart bar that closes with the requested bar (f_tfClosed); S4 rebuilds R1-R3
-[exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBiasN, exeIBN] = request.security(syminfo.tickerid, f_tfSafe(tfE), f_structure(biasLen), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S3; only the trailing pair (bias, ibias) is unshifted, and it feeds only the bias table, on a confirmed chart bar that closes with the requested bar (f_tfClosed); S4 rebuilds R1-R3
-int htfBias = nz(htfBiasR)
-int stfBias = nz(stfBiasR)
-int exeBias = nz(exeBiasR)
-int htfIB   = nz(htfIBR)
-int stfIB   = nz(stfIBR)
-int exeIB   = nz(exeIBR)
-// Bias table copies. On a confirmed chart bar that closes together with the requested
-// bar (market closed, weekend, end of that period) the requested bar is final, so the
-// table shows its own state instead of the previous bar's. That is the value the [1]
-// read returns one chart bar later: no lookahead, no repaint. The engine keeps [1].
-bool htfDone  = f_tfClosed(f_tfSafe(tfH))
-bool stfDone  = f_tfClosed(f_tfSafe(tfS))
-bool exeDone  = f_tfClosed(f_tfSafe(tfE))
-int  htfBiasT = htfDone ? nz(htfBiasN) : htfBias
-int  stfBiasT = stfDone ? nz(stfBiasN) : stfBias
-int  exeBiasT = exeDone ? nz(exeBiasN) : exeBias
-int  htfIBT   = htfDone ? nz(htfIBN) : htfIB
-int  stfIBT   = stfDone ? nz(stfIBN) : stfIB
-int  exeIBT   = exeDone ? nz(exeIBN) : exeIB
-
-bool newHtfPvH = f_changedT(htfPvHT)
-bool newHtfPvL = f_changedT(htfPvLT)
-bool newStfPvH = f_changedT(stfPvHT)
-bool newStfPvL = f_changedT(stfPvLT)
-
-// ── HTF fair value gaps ───────────────────────────────────────────────────────
-[hfDir, hfTop, hfBot, hfQ, hfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_htfFvg(fvgMin, dispMult), lookahead = barmerge.lookahead_on)
-bool hfTChg   = f_changedT(hfT)
-bool htfFvgOK = useHTFFVG and timeframe.in_seconds() < timeframe.in_seconds(tfH)
-bool hfNew    = htfFvgOK and hfTChg and nz(hfDir) != 0 and not na(hfTop) and not na(hfBot)
-
-// ── Key liquidity trackers (chart timeframe, exact print bars) ────────────────
-// On a daily (weekly) chart the previous day (week) is just the previous candle:
-// every candle would register as a PDH / PDL pool and crowd the real HTF / STF
-// pools out of the registry. Key levels need a chart below their period.
-[pdNew, pdH, pdHB, pdL, pdLB] = f_rangeTrack(timeframe.change("D") and timeframe.isintraday)
-[pwNew, pwH, pwHB, pwL, pwLB] = f_rangeTrack(timeframe.change("W") and timeframe.in_seconds() < 604800)
-// Only the first emitted day / week can be partial: it began before the first loaded
-// bar (a 1m chart rarely holds a whole previous week). Fold the confirmed D / W bar
-// extremes into that one, so PDH / PDL / PWH / PWL are never a partial-period print.
-// The tracked candle stays the anchor.
-[pdHx, pdLx] = request.security(syminfo.tickerid, f_tfSafe("D"), [high[1], low[1]], lookahead = barmerge.lookahead_on)
-[pwHx, pwLx] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1]], lookahead = barmerge.lookahead_on)
-float pdCnt   = ta.cum(pdNew ? 1 : 0)
-float pwCnt   = ta.cum(pwNew ? 1 : 0)
-bool  pdFirst = pdNew and pdCnt == 1
-bool  pwFirst = pwNew and pwCnt == 1
-float pdHv    = pdFirst ? math.max(pdH, nz(pdHx, pdH)) : pdH
-float pdLv    = pdFirst ? math.min(pdL, nz(pdLx, pdL)) : pdL
-float pwHv    = pwFirst ? math.max(pwH, nz(pwHx, pwH)) : pwH
-float pwLv    = pwFirst ? math.min(pwL, nz(pwLx, pwL)) : pwL
+// ── Calendar-level print bars (display anchors only) ─────────────────────────
+// Running extremes of each D / W period, reset when the request's own time[1] changes (so the periods are R4 / R5's,
+// including the na -> value step), so on newD / newW they hold the finished period's high and low and the chart
+// bars that printed them. The level values themselves are R4 / R5's (§08); S4 removed v2's tracker values and the
+// first-partial-period fold with its two extra requests (ARCH §16.1; DOL_V2_MIGRATION M113, M114).
+[dTrkNew, dTrkH, dTrkHB, dTrkL, dTrkLB] = f_rangeTrack(f_changedT(pdT))
+[wTrkNew, wTrkH, wTrkHB, wTrkL, wTrkLB] = f_rangeTrack(f_changedT(pwT))
 bool intraOK = timeframe.isintraday and timeframe.in_seconds() <= 3600
 [asEnd, asH, asHB, asL, asLB] = f_sessTrack(sessAs, tz)
 [lnEnd, lnH, lnHB, lnL, lnLB] = f_sessTrack(sessLo, tz)
 [nyEnd, nyH, nyHB, nyL, nyLB] = f_sessTrack(sessNA, tz)
 
-// Last completed day / week extremes. No reader since S2 removed the confluence anchors; kept for the Detailed
-// "HTF levels" (DOL_V2_MIGRATION M117, S18).
-var float aPDH = na
-var float aPDL = na
-var float aPWH = na
-var float aPWL = na
-if pdNew
-    aPDH := pdHv
-    aPDL := pdLv
-if pwNew
-    aPWH := pwHv
-    aPWL := pwLv
-
-bool tfWarn = timeframe.in_seconds() > timeframe.in_seconds(tfE)
-// A bias row whose timeframe is below the chart's cannot be requested (f_tfSafe falls
-// back to the chart timeframe): mark it N/A instead of labelling chart-timeframe
-// structure as that timeframe.
-bool tfNaH  = timeframe.in_seconds() > timeframe.in_seconds(tfH)
-bool tfNaS  = timeframe.in_seconds() > timeframe.in_seconds(tfS)
+// Chart above the EXE row with auto-fit off: the bias table's warning row (DOL_V2_MIGRATION M121). With auto-fit on
+// the ladder steps up instead, and a row at or below the chart timeframe reads N/A through q_k.
+bool tfWarn = not autoFit and chSec > timeframe.in_seconds(tfE)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §11 STATE
@@ -1399,9 +1466,10 @@ f_trimFarthest(array<Level> lvls, int keepId, int cap) =>
     n
 
 // Invalidation for a target: just beyond the nearest opposing pool within the ranking band's
-// far edge, else the execution swing, else 1.5 ATR. Returns [invalidation, R:R]. S2 removed
-// the drift race probability (its sigma and drift went with the PoT model); S13 replaces this
-// with the M22 structural stop.
+// far edge, else the execution swing (the EXE row's dealing range, only while that row is
+// valid: S4 discards a row at or below the chart timeframe), else 1.5 ATR. Returns
+// [invalidation, R:R]. S2 removed the drift race probability (its sigma and drift went with
+// the PoT model); S13 replaces this with the M22 structural stop.
 f_invalidation(Level tgt) =>
     float buf  = 0.10 * atr14
     float inv  = na
@@ -1413,7 +1481,7 @@ f_invalidation(Level tgt) =>
                 best := dd
                 inv  := tgt.side == 1 ? lv.bottom - buf : lv.top + buf
     if na(inv)
-        float sw = tgt.side == 1 ? exeRL : exeRH
+        float sw = not okE ? na : tgt.side == 1 ? exeRL : exeRH
         bool  ok = not na(sw) and (tgt.side == 1 ? sw < close : sw > close) and math.abs(close - sw) / atr14 <= BAND_HI
         inv := ok ? sw - tgt.side * buf : close - tgt.side * 1.5 * atr14
     float risk = math.max(math.abs(close - inv), 0.25 * atr14)
@@ -1779,14 +1847,21 @@ if barstate.isconfirmed and dataOK
             regNew := f_pushExt(extReg, stfPvH, true, 1, f_barAtTime(stfPvHT, anchorMax), (stfPvH - nz(stfRL, stfPvH)) / atr14 * 0.5) or regNew
         if newStfPvL and stfLV
             regNew := f_pushExt(extReg, stfPvL, false, 1, f_barAtTime(stfPvLT, anchorMax), (nz(stfRH, stfPvL) - stfPvL) / atr14 * 0.5) or regNew
-    if useKeyD and pdNew
-        float pdProm = (pdHv - pdLv) / atr14 * 0.5
-        regNew := f_pushExt(extReg, pdHv, true, 6, pdHB, pdProm) or regNew
-        regNew := f_pushExt(extReg, pdLv, false, 6, pdLB, pdProm) or regNew
-    if useKeyW and pwNew
-        float pwProm = (pwHv - pwLv) / atr14 * 0.5
-        regNew := f_pushExt(extReg, pwHv, true, 7, pwHB, pwProm) or regNew
-        regNew := f_pushExt(extReg, pwLv, false, 7, pwLB, pwProm) or regNew
+    // PDH / PDL and PWH / PWL from R4 / R5 on the first bar of the new period, only on a chart below the period (on
+    // a D chart every candle would register as a PDH / PDL pool). The anchor is the chart bar that printed the level
+    // (the tracker's, when its extreme equals the level within half a tick), else the bar the period opened on.
+    if useKeyD and newD and chSec < secD
+        float pdProm = (pdH - pdL) / atr14 * 0.5
+        int   aPdH   = math.abs(dTrkH - pdH) <= syminfo.mintick * 0.5 ? dTrkHB : f_barAtTime(pdT, anchorMax)
+        int   aPdL   = math.abs(dTrkL - pdL) <= syminfo.mintick * 0.5 ? dTrkLB : f_barAtTime(pdT, anchorMax)
+        regNew := f_pushExt(extReg, pdH, true, SRC_PD, aPdH, pdProm) or regNew
+        regNew := f_pushExt(extReg, pdL, false, SRC_PD, aPdL, pdProm) or regNew
+    if useKeyW and newW and chSec < secW
+        float pwProm = (pwH - pwL) / atr14 * 0.5
+        int   aPwH   = math.abs(wTrkH - pwH) <= syminfo.mintick * 0.5 ? wTrkHB : f_barAtTime(pwT, anchorMax)
+        int   aPwL   = math.abs(wTrkL - pwL) <= syminfo.mintick * 0.5 ? wTrkLB : f_barAtTime(pwT, anchorMax)
+        regNew := f_pushExt(extReg, pwH, true, SRC_PW, aPwH, pwProm) or regNew
+        regNew := f_pushExt(extReg, pwL, false, SRC_PW, aPwL, pwProm) or regNew
     if useSess and intraOK
         if asEnd
             regNew := f_pushExt(extReg, asH, true, 3, asHB, (asH - asL) / atr14 * 0.5) or regNew
@@ -1865,14 +1940,14 @@ if barstate.isconfirmed and dataOK
                 pool.push(hz)
                 hfReg.remove(i)
     if hfNew
-        int   hd   = nz(hfDir)
-        bool  hOk  = hd == 1 ? low > hfTop : high < hfBot
-        float hGap = hd == 1 ? close - hfTop : hfBot - close
+        int   hd   = nz(htfFDir)
+        bool  hOk  = hd == 1 ? low > htfFTop : high < htfFBot
+        float hGap = hd == 1 ? close - htfFTop : htfFBot - close
         if hOk and hGap >= 0
-            int aHF = f_barAtTime(hfT, anchorMax)
+            int aHF = f_barAtTime(htfFT, anchorMax)
             nextId += 1
-            Level nf = f_newLevel(nextId, hd == 1 ? 2 : 3, 2, hfTop, hfBot, (hfTop + hfBot) / 2.0, f_x(aHF), aHF)
-            nf.qual := nz(hfQ, 0.5)
+            Level nf = f_newLevel(nextId, hd == 1 ? 2 : 3, 2, htfFTop, htfFBot, (htfFTop + htfFBot) / 2.0, f_x(aHF), aHF)
+            nf.qual := nz(htfFQ, 0.5)
             // how far price already is from the gap on arrival (track() takes over next bar)
             nf.maxAway := hGap / atr14
             if hGap / atrE <= EJECT_ATRE
@@ -2140,18 +2215,26 @@ if barstate.islast
 // 2 columns x 7 rows: header, three timeframes, the chart-TF warning, the delayed-feed warning and the target row
 var table dash = table.new(f_pos(tablePosIn), 2, 7, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
 
-// Timeframe | Bias (swing bias, internal bias while the swing is undecided)
+// Timeframe | Bias: the row states s_k (swing state, internal state while the swing is undecided) of the last
+// completed bar of each row's timeframe before the current one (§08; no fresh read, DOL_V2_MIGRATION M110, AI-2).
+// A row with q_k = 0 reads N/A (FEATURE_REGISTRY HTF-01).
 if showTable and barstate.islast
     table.clear(dash, 0, 0, 1, 6)
     f_cellC(dash, 0, 0, "Timeframe", cHdrTx, cHdrBg)
     f_cellC(dash, 1, 0, "Bias", cHdrTx, cHdrBg)
     for k = 0 to 2
-        int sb = k == 0 ? htfBiasT : k == 1 ? stfBiasT : exeBiasT
-        int ib = k == 0 ? htfIBT : k == 1 ? stfIBT : exeIBT
-        int b  = sb != 0 ? sb : ib
-        bool rowNa = k == 0 ? tfNaH : k == 1 ? tfNaS : tfWarn
-        f_cellC(dash, 0, k + 1, f_tfLabel(k == 0 ? tfH : k == 1 ? tfS : tfE), rowNa ? cGhost : cText, na)
-        f_cellC(dash, 1, k + 1, rowNa ? "N/A" : b == 1 ? "BULLISH" : b == -1 ? "BEARISH" : "NEUTRAL", rowNa ? cGhost : f_biasCol(b), na)
+        int    q   = k == 0 ? qH : k == 1 ? qS : qE
+        int    b   = k == 0 ? sH : k == 1 ? sS : sE
+        bool   ok  = k == 0 ? okH : k == 1 ? okS : okE
+        string lbl = f_tfLabel(k == 0 ? tfH : k == 1 ? tfS : tfE)
+        f_cellC(dash, 0, k + 1, lbl, q == 0 ? cGhost : cText, na)
+        f_cellC(dash, 1, k + 1, q == 0 ? "N/A" : b == 1 ? "BULLISH" : b == -1 ? "BEARISH" : "NEUTRAL", q == 0 ? cGhost : f_biasCol(b), na)
+        string tip = "Structure state as of the last completed " + lbl + " bar before the current one (swing; internal while the swing is undecided). A state, not a forecast [L4]"
+        if not ok
+            tip := "N/A: " + lbl + " is at or below the chart timeframe, so this row is not used [L4]"
+        else if q == 0
+            tip := "N/A: no " + lbl + " pivot pair yet (warming up), or the " + lbl + " data is missing or older than one " + lbl + " bar [L4]"
+        table.cell_set_tooltip(dash, 1, k + 1, tip)
     int fRow = 4
     if tfWarn
         f_cellC(dash, 0, fRow, "⚠ CHART TF", cIBear, na)
@@ -2195,3 +2278,20 @@ plot(holeBar ? 1 : 0, "PARITY S3 HOLE flag [L3]", color = cGhost, display = disp
 plot(s01.integInH ? 1 : 0, "PARITY S3 integInH [L3]", color = cGhost, display = display.data_window)
 plot(dataOK ? 1 : 0, "PARITY S3 dataOK [L2]", color = cGhost, display = display.data_window)
 plot(f_tau(), "PARITY S3 tau [L2]", color = cGhost, display = display.data_window)
+// PARITY S4 (BUILD_PLAN S4 acceptance; behavioural/S4.sh compares the levels and flags with ref_s4_htf_levels.py and
+// runs the prefix test and its leak controls on all of them; S20 removes them). The request outputs after the
+// validity rule, every bar. The row plots are s_k where q_k = 1, else na (N/A).
+plot(pdH, "PARITY S4 PDH [L1]", color = cGhost, display = display.data_window)
+plot(pdL, "PARITY S4 PDL [L1]", color = cGhost, display = display.data_window)
+plot(pwH, "PARITY S4 PWH [L1]", color = cGhost, display = display.data_window)
+plot(pwL, "PARITY S4 PWL [L1]", color = cGhost, display = display.data_window)
+plot(pmH, "PARITY S4 PMH [L1]", color = cGhost, display = display.data_window)
+plot(pmL, "PARITY S4 PML [L1]", color = cGhost, display = display.data_window)
+plot(newD ? 1 : 0, "PARITY S4 new D [L1]", color = cGhost, display = display.data_window)
+plot(newW ? 1 : 0, "PARITY S4 new W [L1]", color = cGhost, display = display.data_window)
+plot(newM ? 1 : 0, "PARITY S4 new M [L1]", color = cGhost, display = display.data_window)
+plot(newHTF ? 1 : 0, "PARITY S4 new HTF [L1]", color = cGhost, display = display.data_window)
+plot(newSTF ? 1 : 0, "PARITY S4 new STF [L1]", color = cGhost, display = display.data_window)
+plot(qH == 1 ? sH : na, "PARITY S4 HTF row [L4]", color = cGhost, display = display.data_window)
+plot(qS == 1 ? sS : na, "PARITY S4 STF row [L4]", color = cGhost, display = display.data_window)
+plot(qE == 1 ? sE : na, "PARITY S4 EXE row [L4]", color = cGhost, display = display.data_window)
