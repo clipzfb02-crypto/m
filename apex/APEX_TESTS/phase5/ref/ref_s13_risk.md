@@ -4,13 +4,14 @@
   - `compute` (default) runs M22 on the data lab with a surrogate pool stream (statistics and the report bullets);
   - `check EXPORT` is the S13 behavioural acceptance on a PineTS run (or a TradingView CSV) of the S13 script;
   - `unit` prints the 48 unit asserts (the card's N(24) assert, MATH EX-06…EX-10, the ARCH cost table).
-- **Tests and twin:** `tests/test_ref_s13_risk.py` (47 tests, about 20 s including two PineTS twin runs) and the Pine
+- **Tests and twin:** `tests/test_ref_s13_risk.py` (49 tests, about 20 s including two PineTS twin runs) and the Pine
   twin `tests/fixtures/s13_probe.pine` (41 plots, all with the export titles of §2.1).
 - **For:**
   - the S13 step writer (BUILD_PLAN S13, M22 Risk Assessment; split S13a costs + stop + CRR | S13b breaks + events + ladder);
   - Phase 6 SUT-R (VALIDATION_PLAN §1.1): `risk_core`, `cost_model`, `cost_price`, `survival_vec`, `breaks_for_plan`
     and `event_flags` are pure functions with ARCH names (§8).
-- **Written:** 2026-12-06 by the S13 test-support agent (BUILD_PLAN process rule 6).
+- **Written:** 2026-12-06 by the S13 test-support agent (BUILD_PLAN process rule 6); independently verified and
+  amended the same day (§10).
 - **Independence:** written only from these sources:
   - ARCH §11 (whole), §12.3 (order), §17.3 (Auto H), §17.5 / A-42 (thin window on CME only), A-21, §4.2 E0;
   - MATH F-05, F-24, F-25, F-34, F-57, F-58, F-59, EX-06…EX-11, AI-1, AI-13;
@@ -37,7 +38,7 @@ cost, thin window, ratios, break calendar, survival, events and the ladder. It a
 | CRR, RR and BE equal Python (E12 C1 formulas) on exported values, exact | §2.1 required plots | per-bar parity, floats 1e-9·max(1, \|ref\|), codes exact (§4) |
 | unit assert: a = b = 2, σ1 = 0.625, k = 24 gives N ≈ 0.07 ± 0.02 | `PARITY S13 unitN24` (optional plot) | `unit` prints N(24) = 0.0706568; `check` compares the plot to it at 1e-9 |
 | CME 1h at H = 60: share of bars with break term > 0.05 R, reported | `gapRUp/Dn` | `check` reports `P_gapR_gt_0.05_Up/Dn`; §6.4 records the lab values |
-| POOR share at the structural stop on ES 1m/5m/15m/1h beside E12 C2's ranges, differences explained | `tradeCode*` | `compute` summary `P_crr_ge_0.10_at_stop`, `state_share`, `e12_replication`; §6.3 |
+| POOR share at the structural stop on ES 1m/5m/15m/1h beside E12 C2's ranges, differences explained | `tradeCode*`, `crr*`, `stop*` | `check` reports, from the script's own exports, `stop_share_*`, `P_crr_ge_0.10_at_stop_*` (E12 C2's quantity) and `POOR_share_at_stop_*`; `compute` gives the surrogate-pool values, `e12_replication` and the explanation (§6.3) |
 | an event fixture blocks the decision and entry bars exactly | ladder codes, run with the fixture in the script's event input | `check --events FILE` (rungs 2, 7, 8, 9); §6.5 |
 | `--symbol EURUSD` yields INCOMPLETE; Manual costs use the percent fee | `cPx`, `costState`, codes | parity on the EURUSD runs (Auto and Manual); §6.6 |
 | stock with root CL yields INCOMPLETE and 𝒞 = OTHER | same | parity with `--symbol-info r10c_sym_stock_cl.json`; §6.6 |
@@ -160,6 +161,7 @@ equal the script's for the same run.
 | Sizing basis (Risk-based / Fixed contracts) | `sizing` (`"risk"` / `"fixed"`) | `"risk"` |
 | Cost source (Auto preset / Manual) | `cost_source` (`"preset"` / `"manual"`) | `"preset"` |
 | Scenario (LOW / BASE / STRESS) | `scenario` | `"BASE"` |
+| Scenario also applied to Manual costs (as the E12 R10 sketch does) | `manual_scenario` (`"apply"`) | `"ignore"` (D2) |
 | Spread (ticks RT), slippage (ticks/side), fee (cash/side), percent fee (% of price/side) | `manual` `{"spread", "slip", "fee", "pct"}` | 1.0, 0.5, 2.88, 0.0 |
 | Thin multiplier | `thin_mult` | 1.5 |
 | Event list (text area) | `--events FILE` | none |
@@ -182,9 +184,15 @@ equal the script's for the same run.
 - **That the stop is the nearest pool.** `check` gates only the geometry (I beyond C, 0.5 ≤ b ≤ 8, T beyond C on its
   side). Nearest-pool selection belongs to the liquidity-core references (S7/S8).
 - **The 1.5-ATR fallback is gone:** grep the M22 code for `1.5 * atr` / `f_invalidation` (BUILD_PLAN S13).
-- **ARCH §12.3 order:** the survival term computed only after the earlier rungs pass. `check` accepts a na
-  CRR′ / gapR / CRR′_fix / L_real on bars where the reference's `survNeed` is 0, and compares them wherever the script
-  plots a value.
+- **ARCH §12.3 order (the survival term only after earlier checks):** this is a contract, so read it exactly.
+  `survNeed` = 1 on an engine bar and side iff the cost model exists, no tier-A POOR part touches the decision or
+  entry bar (rungs 1-2, the only §11.3 rungs ahead of the CRR′ rung), and a stop and a target exist (`no_target`
+  "na"). On those bars the script **must** export CRR′, gapR, CRR′_fix and L_real: a na there is a mismatch, and the
+  ladder needs CRR′ to choose between POOR (rung 3) and MARGINAL. `check` accepts a script na only where `survNeed`
+  is 0; wherever the script plots a value it is compared. So the per-side tradeability (§11.3, "recomputed every
+  confirmed bar") must not skip the survival term on CMR_H > 0.10 (N8), on the rest of a tier-A window, or on S14's
+  signal checks (N0, N1, N3, N5-N7, N9-N11, the leading side only): that lazy evaluation belongs to S14's
+  qualified-state test, not to M22's `tradeState`. (Verifier 2026-12-06; `TestCheck.test_survival_na_contract`.)
 - **The inputs exist** with the BUILD_PLAN titles (cost source, scenario, spread, slippage, fees, percent fee, thin
   multiplier, sizing basis).
 
@@ -201,7 +209,9 @@ SI=apex/validation/python/experiments/E12_tradeability/r10/r10c_sym_stock_cl.jso
 # 1. PineTS runs of the S13 script (default inputs: Auto preset, BASE, Risk-based, BALANCED, Auto H)
 node $RP --script $S --data $D/NQ_1h.csv.gz  --tf 60 --symbol NQ  --out $P5/out/S13_NQ60.json
 node $RP --script $S --data $D/NQ_5m.csv.gz  --tf 5  --symbol NQ  --bars 8000 --out $P5/out/S13_NQ5.json     # 16:55 halt
+node $RP --script $S --data $D/ES_1m.csv.gz  --tf 1  --symbol ES  --out $P5/out/S13_ES1.json       # POOR share (long run)
 node $RP --script $S --data $D/ES_5m.csv.gz  --tf 5  --symbol ES  --bars 8000 --out $P5/out/S13_ES5.json
+node $RP --script $S --data $D/ES_15m.csv.gz --tf 15 --symbol ES  --out $P5/out/S13_ES15.json      # POOR share
 node $RP --script $S --data $D/ES_1h.csv.gz  --tf 60 --symbol ES  --out $P5/out/S13_ES60.json
 node $RP --script $S --data $D/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 --out $P5/out/S13_BTC60.json   # 12.5 bp
 node $RP --script $S --data $D/EURUSD_1H_1h.csv.gz --tf 60 --symbol EURUSD --out $P5/out/S13_EUR60.json      # INCOMPLETE
@@ -218,8 +228,10 @@ node $RP --script $S --data $D/NQ_5m.csv.gz --tf 5 --symbol NQ --inputs $P5/out/
 #    symbol come from the run's meta. --summary writes the report numbers (state shares, P(gapR > 0.05), edge ties).
 $PY $R/ref_s13_risk.py check $P5/out/S13_NQ60.json  --summary $P5/out/S13_chk_NQ60.json
 $PY $R/ref_s13_risk.py check $P5/out/S13_NQ5.json   --summary $P5/out/S13_chk_NQ5.json
-$PY $R/ref_s13_risk.py check $P5/out/S13_ES5.json
-$PY $R/ref_s13_risk.py check $P5/out/S13_ES60.json  --summary $P5/out/S13_chk_ES60.json
+for t in 1 5 15 60; do $PY $R/ref_s13_risk.py check $P5/out/S13_ES$t.json --summary $P5/out/S13_chk_ES$t.json; done
+#    ES 1m/5m/15m/1h: the "[report] at the exported stop" line (P(CRR >= 0.10 | stop), POOR share at stop) is the
+#    S13 POOR-share bullet; put it beside E12 C2's 51-80% / 22-49% / 10-27% / 2-14% and section 6.3. A --bars run
+#    covers only that span, so state the span when quoting it.
 $PY $R/ref_s13_risk.py check $P5/out/S13_BTC60.json
 $PY $R/ref_s13_risk.py check $P5/out/S13_EUR60.json
 $PY $R/ref_s13_risk.py check $P5/out/S13_CLstock60.json --symbol-info $SI
@@ -241,7 +253,7 @@ $PY $R/ref_s13_risk.py --data CL_1h --symbol-info $SI
 $PY $R/ref_s13_risk.py --data ES_5m --params '{"mode":"FAST"}' --out $R/out/ref_s13_ES_5m_fast.csv.gz
 #    add --summary FILE to keep the printed summary; --params '{"pools": "extremes", "em_source": "fallback"}' is the twin's world
 
-# 4. unit asserts (48) and self-tests (47)
+# 4. unit asserts (48) and self-tests (49)
 $PY $R/ref_s13_risk.py unit
 $PY $R/tests/test_ref_s13_risk.py
 
@@ -260,10 +272,12 @@ $PY $R/ref_s13_risk.py check $R/out/s13probe_NQ5.json
 Bars and values not compared (each one is counted in the output):
 - non-engine bars (both sides masked);
 - CRR′, gapR, CRR′_fix, L_real where the script plots na and the reference's `survNeed` is 0 (`survival_na_accepted`);
+  a script na on a `survNeed` = 1 bar **is** a mismatch (§2.5);
 - edge ties (§2.4 item 1): codes on bars with the gate within 1e-9 of 0.05 / 0.10, CMR_H within 1e-9 of 0.10 or an
   N_j within 1e-9 of 0.005; the survival columns too on an N_j tie (`edge_ties`).
 
-Report-only bullets (no threshold): P(gapR > 0.05) on CME 1h, the POOR share beside E12 C2, the state shares.
+Report-only bullets (no threshold): P(gapR > 0.05) on CME 1h, the POOR share and P(CRR ≥ 0.10) at the exported stop
+beside E12 C2, the state shares.
 Exit codes: 0 all gates pass, 1 a gate fails, 2 cannot check (a required plot is missing, the data selection differs
 from the run, a non-preset symbol without `--symbol-info`).
 
@@ -287,9 +301,9 @@ from the run, a non-preset symbol without `--symbol-info`).
 | ID | Parameter | Values |
 |---|---|---|
 | D1 | `preset_form` | **`"components"`** (E12 A3 inputs; ES BASE 2.4608 ticks) or `"rounded"` (ARCH 2-dp table; LOW / STRESS rounded to 2 dp) |
-| D2 | scenario on Manual | **ignored** (Manual costs as entered) |
+| D2 | `manual_scenario` | **`"ignore"`** (Manual costs as entered) or `"apply"` (E12 C3 scenario on the Manual spread and slippage, as E12's R10 Pine sketch: LOW 0, STRESS 2s + 2·1.5 ticks; the fee term unchanged). Before the 2026-12-06 verification this row said "ignored" with no switch |
 | D3 | `mode` | **BALANCED** (entry t + 2: k_FAST ≤ H kept, k = max(0, k_FAST − 1)) or FAST (entry t + 1). Events use the decision bar, the entry bar t + 1 and (tc, tc + H·Δ] in both modes |
-| D4 | `no_target` | **`"na"`** (INCOMPLETE N9; a, rrG, rrN, be, gapR, crrP, crrPfix, lReal na), `"limit"` (one-barrier N = 2Φ(b/(σ1√k)) − 1), `"crr"` (gap terms 0) |
+| D4 | `no_target` | **`"na"`** (INCOMPLETE N9; a, rrG, rrN, be, gapR, crrP, crrPfix, lReal na), `"limit"` (one-barrier N = 2Φ(b/(σ1√k)) − 1), `"crr"` (gap terms 0). Consequence: under `"na"` a side with a stop but no target is INCOMPLETE N9 even when its cost part alone (CRR, or c/(1.9·A) under Fixed contracts) is ≥ 0.10, a lower bound of the gate; a script that decides rung 3 from that bound (POOR N13) matches `"crr"`. The independent verification found exactly this split on 17 / 15 NQ 5m bars under Fixed contracts + STRESS |
 | D5 | unknown template | crrP = crr, **gapR = na**, gapKnown = 0 (ARCH's ladder has no rung for "gap risk INCOMPLETE") |
 | D6 | `manual_pct_rule` | **`"per_side"`** (c adds 2·pct/100·C) or `"round_trip"` (pct/100·C) |
 | D7 | §12.3 order | the reference computes the survival term whenever its inputs exist and writes `survNeed`; `check` accepts the script's na on survNeed = 0 bars |
@@ -440,18 +454,18 @@ The twin's `tgt`, `stop`, `brkK1`, `brkT1` and `brkN` also equal `compute(pools 
 
 ## 7. Tests
 
-`tests/test_ref_s13_risk.py`, 47 tests, 20 s. `TestPineTSTwin` needs node and the harness; the data-lab classes need
+`tests/test_ref_s13_risk.py`, 49 tests, 20 s. `TestPineTSTwin` needs node and the harness; the data-lab classes need
 the lab files. Both are skipped (not failed) when those are missing.
 
 | Class | Covers |
 |---|---|
 | `TestSurvival` (7) | the 48 unit asserts; N(24) = 0.0707; race = `ref_s10_prior.race_pi` on a grid; the odd-n form; edges (k = 0, a or b ≤ 0); the one-barrier limit; the ratio identities (BE = 1/(1 + RR_n) = (S + c)/(D + S)) |
-| `TestCosts` (7) | presets equal the harness's SYMBOL_PRESETS (node); `load_symbol_info`; the ARCH table and EX-08; thin on CME only, [16:00, 18:00) ET; the type rule and Manual; the INCOMPLETE cases; the scenarios |
+| `TestCosts` (8) | presets equal the harness's SYMBOL_PRESETS (node); `load_symbol_info`; the ARCH table and EX-08; thin on CME only, [16:00, 18:00) ET; the type rule and Manual; the INCOMPLETE cases; the scenarios; `manual_scenario` (D2) and the rejection of misspelt option values |
 | `TestBreaksEvents` (6) | BALANCED = FAST shifted; the halt boundary; crypto and unknown templates; the FOMC window codes against S6; the event fixture blocks the decision and entry bars; event flags equal S6's |
 | `TestLadder` (6) | every rung on synthetic inputs, worst first, tradeBits; fixed sizing; the three `no_target` rules; the weekend POOR example; non-engine na; the 0.005 cut |
 | `TestPools` (3) | nearest pool with the 0.5 skip and the 8 cap; the pivot take rule; causality (no future bar changes a past value) |
 | `TestDataLab` (5) | NQ 5m statistics; BTC 12.5 bp on every bar; EURUSD INCOMPLETE and Manual; stock CL; the CLI |
-| `TestCheck` (11) | a perfect export passes (NQ, BTC); layer-tagged titles; missing plots give exit 2; the negative controls of §6.9; edge ties are excluded and reported |
+| `TestCheck` (12) | a perfect export passes (NQ, BTC) and its at-stop report equals a direct count; layer-tagged titles; missing plots give exit 2; the survival-na contract (na accepted on `survNeed` = 0 bars only, §2.5); the negative controls of §6.9; edge ties are excluded and reported |
 | `TestPineTSTwin` (2) | the twin through `check` on NQ 5m and BTC 1h, plus the mutated thin twin |
 
 ## 8. Library API (for SUT-R)
@@ -474,6 +488,56 @@ res = r.check("run.json", params={...})              # CheckResult(code, lines, 
 
 | File | SHA-256 |
 |---|---|
-| `ref_s13_risk.py` | a75220a762b889245b201a16bcad7e3ef30319b1905ddd5a21d290f35d543efd |
-| `tests/test_ref_s13_risk.py` | 57500a280d9ffad5a22ea10e948a8012144609d7d505ec5698bdb0ce69c0bec1 |
+| `ref_s13_risk.py` | 49d2a584e2ab440c9f8b955f6d294a7737ce7a7ace8ae3224951f28ea6a6c7a0 |
+| `tests/test_ref_s13_risk.py` | a81d35d9a28ffe093bd807454ee057ffe096c29df934291b69a30712d895ff76 |
 | `tests/fixtures/s13_probe.pine` | b5490b608a3f175b8fb0ef4f4964609362a045c05e73725cb576b111d9d61730 |
+
+## 10. Independent verification (2026-12-06, a second agent; BUILD_PLAN process rule 6)
+
+The verifier did not write this reference. It re-derived S13 from the S13 card, ARCH §11 / §12.3 and MATH F-24,
+F-25, F-34, F-56…F-59, without the reference's code paths, and never opened the Pine under test.
+
+- **Second implementation** (verifier scratch code, not committed): own Wilder ATR (Pine docs: `ta.atr` =
+  `ta.rma(tr(true), 14)`, seeded by the SMA of the first 14 TRs, so the first engine bar is 13), own CME break
+  calendar from `zoneinfo` (Mon-Thu 17:00-18:00 ET halts, Fri 17:00 → Sun 18:00 ET weekend) with k counted in
+  trading time, survival from MATH F-58's odd-n series (up to 3,001 terms, not `f_raceH`), own cost, event-window
+  and ladder code. Fed the same synthetic targets and stops (seeded, 8% na per column) and EM_H to `risk_core`:
+
+  | Run | Result |
+  |---|---|
+  | NQ 5m, 6,000 bars, BALANCED, BASE, 4 events (FOMC, A, two B, one on the DST Monday) | every float column ≤ 4.4e-16 relative; codes identical |
+  | NQ 5m, 6,000 bars, FAST, Fixed contracts, STRESS, same events | floats ≤ 4.4e-16; codes identical except 17 Up / 15 Dn no-target bars: D4 (§5), reproduced exactly with `no_target` "crr" |
+  | NQ 1h 2,500 BALANCED; ES 15m 3,000 H = 20 LOW; GC 1h FAST; BTC 1h 3,000 | floats ≤ 8.9e-16; codes identical |
+
+- **Hand calculations on real bars** (`compute`, pools "pivots", EM_H fallback), all equal to the reference:
+  1. warm-up: bar 12 is na in every M22 column; bar 13 is the first engine bar (NQ 5m A = 46.767857, cPx 0.913).
+  2. NQ 5m Wed 2026-01-21 16:55 EST: thin (open in [16:00, 18:00)), c = (1.5 + 1)·1.5 + 2·2.88/5 = 4.902 ticks =
+     1.2255; that day's halt k = 0, N = 1; Up C 25,509.5, T 25,530.75, I 25,446: CRR 0.0192992, CRR′ 0.0392992,
+     RR 0.334646 / 0.309376, BE 0.763723, CRR′_fix 0.048828, L_real 1.039299.
+  3. NQ 5m Fri 2026-03-06 16:55 EST, before the DST weekend: the weekend with k = 0, N = 1, gapR = 0.225 exactly;
+     CRR′ Up 0.2533353 → POOR N13. Next bar Sun 2026-03-08 18:00 EDT (48.08 h later): not thin (3.652 ticks), no
+     break in the plan (next halt 275 bars away).
+  4. NQ 5m Wed 16:45 EST: k_FAST = 2 → BALANCED k = 1; N(1; 0.765058, 2.084992) = 0.7782326 → gapR 0.0155647.
+  5. NQ 1h Fri 2025-04-25 10:00 EDT (BALANCED, H = 60): weekend k = 5, halts k = 28 and 51 (trading time);
+     N = 0.7399627, 0.3408527, 0.1944453 → gapR = 0.225·N₁ + 0.02·(N₂ + N₃) = 0.1771976 → POOR.
+  6. BTC 1h 2012-01-05 16:00 EST: c/C = 12.5 bp exactly, thin 0, no breaks; a Dn stop with CRR 0.2006 and no
+     target is INCOMPLETE N9 (D4).
+- **Pine semantics** checked against the docs mirror: `ta.atr`, `ta.rma` (na ignored, alpha 1/length), `hour(time,
+  timezone)`. The cost presets equal E12 A3's `e12lib.INSTR` components and E12's R10 Pine sketch (manual percent
+  fee for non-futures added to spread and slippage ticks; tier-A POOR part [e − pre, e + 15 min), as MATH EX-26).
+- **Runs:** `unit` 48/48; tests 49/49; `compute` CLI on NQ 5m reproduces §6.2 and §6.7 (49 halt-boundary bars, all
+  k1 = 0 HALT, N1 = 1 on 45 Up / 42 Dn); the twin through PineTS and `check`: NQ 5m 3,000 bars and ES 1h full file
+  (6,270 bars) PASS, 32 columns, max relative difference 1.6e-10 and 6.5e-10. ES 1h twin report: P(CRR ≥ 0.10 |
+  stop) 0.024 / 0.040, POOR share at stop 0.109 / 0.130 (the twin's extremes pools, not APEX's).
+- **Fixed in place:**
+  1. D2 was listed as a parameter but had none; `manual_scenario` ("ignore" default | "apply", E12 R10 sketch) added.
+  2. Option values were not validated (a misspelt `manual_pct_rule` silently became the round-trip rule);
+     `manual_pct_rule`, `manual_scenario`, `preset_form`, `pools`, `em_source`, `cost_source` now raise on an
+     unknown value.
+  3. `check` did not report the S13 POOR-share bullet from the script's own stops; it now reports `stop_share_*`,
+     `P_crr_ge_0.10_at_stop_*` and `POOR_share_at_stop_*` (one `[report]` line), and §3 runs ES 1m, 5m, 15m and 1h.
+  4. The card said survival columns are "compared wherever the script plots a value", which hid that a script na on a
+     `survNeed` = 1 bar fails; §2.5 and §4 now state the contract (a test pins it).
+- **Residual (not defects; ARCH is silent):** D4 (no target) and the BALANCED horizon (D3) are the choices most
+  likely to differ from a correct script; both are switches. Breaks use S6's trading-time k (S6's accepted
+  interface; its `k_rule` "calendar" alternative is not exposed here because S6's gate compares `brkK1..3` exactly).
