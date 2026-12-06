@@ -183,7 +183,8 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
         _init("m16", required=False),
         _step("m16", "M16Out", "E9: regime label"))),
     Provider("M15", "-", "-", "-", (), excluded="feature-registry snapshot feeds only M25 tables and M26"),
-    Provider("M17", "sutr_ranking.py", W_RANK, P5 + " S10 prior reference (not yet written)", (
+    Provider("M17", "sutr_ranking.py", W_RANK, P5 + "ref_s10_prior.py (f_p0, eta_research, f_pPrior, f_eta, eta50, "
+             "race_triple, count_le, ds_round)", (
         _init("m17", "M17State"),
         _step("m17", "M17Out", "E10: d, pPrior, ranks, challenger, leading side, Approaching, DS ring, ETA50"))),
     Provider("M18", "sutr_structure.py", INTEG, P5 + " S5 structure reference (E7 pivots; not yet written)", (

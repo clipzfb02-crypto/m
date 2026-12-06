@@ -42,6 +42,8 @@ No pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been c
 PY=/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python   # Python 3.13, numpy, pandas
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_types.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py -v
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_ranking.py -v          # M17 + M21 f_pPrior
+$PY -I apex/APEX_TESTS/phase6/ref/tests/smoke_ranking.py            # E0-E10 on 2,000 NQ 1h bars (stand-ins upstream)
 
 # one run (raises NotImplementedError until the providers exist)
 $PY -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import sutr_engine as E; \
@@ -147,7 +149,7 @@ runs inside the engine right after M24, as ARCH §3.2 states for M25's label poo
 | M14 | Intermarket & Events | E1 | `sutr_sessions.py` | integrator | S6 sessions reference (E8; not yet written) |
 | M15 | Feature Registry | E9 | excluded | — | — (feature-registry snapshot feeds only M25 tables and M26) |
 | M16 | Regime Engine | E9 | `sutr_volatility.py` | integrator | S9 volatility reference (E4/E1; not yet written) |
-| M17 | DOL Ranking | E10 | `sutr_ranking.py` | module writer (ranking) | S10 prior reference (not yet written) |
+| M17 | DOL Ranking | E10 | `sutr_ranking.py` | module writer (ranking) | ref_s10_prior.py (f_p0, eta_research, f_pPrior, f_eta, eta50, race_triple, count_le, ds_round) |
 | M18 | Directional Engine | E11 | `sutr_structure.py` | integrator | S5 structure reference (E7 pivots; not yet written) |
 | M19 | Setup Engine | E11 | excluded | — | — (setup tags are display only; their M25 labels are outside the parity set) |
 | M20 | Forecast Engine | E12 | `sutr_forecast.py` | integrator | S9/S11 cone references (E4/E1; not yet written) |
@@ -563,6 +565,45 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - R-L21 registry entries merged into another member re-merge every tau mod 5 = 0 bar: idempotent, but listed in
     `M04Out.merged` each time.
   - R-L22 eligibility {4, 5} (MATH F-12) vs {4, 5, 6, 11} (DOL AI-1): not M04's; left to the ranking writer.
+- **AI-K1 … AI-K24. Ranking (M17, `sutr_ranking.py`).** Each reading is stated in full in the module docstring; in
+  short:
+  - AI-K1 retention: ARCH §8.3 "immediately when the incumbent dies" only vs DOL §8.3 / AI-4 (retain while live and
+    0 < d ≤ 6.6, below 0.25 too; ARCH §8.2's RT_math note presupposes it): DOL; leaving (0, 6.6] is a BAND death,
+    d = 0 is not retained.
+  - AI-K2 a retained incumbent outside the band is ranked and listed in `M17Out.ranks` (DOL §8.1) although ARCH §8.3
+    ranks in-band candidates only (the scaffold said "in-band keys").
+  - AI-K3 ties: ARCH orders by pPrior only; DOL adds smaller d, then smaller key (lexicographic (kind, keyTk, formT)).
+  - AI-K4 eligible states: ARCH "Active" vs MATH F-12 {4, 5} vs DOL AI-1 {4, 5, 6, 11}: DOL (closes R-L22).
+  - AI-K5 leading side: ARCH "the other side has no in-band target" vs MATH F-31 "T− is none": F-31 (ARCH's wording
+    lets both sides lead when both T are retained outside the band).
+  - AI-K6 Approaching: derived 4 ↔ 5 on every pool object in 4/5 (ARCH §6.2) vs "T or any eligible candidate" (DOL);
+    RC_APPROACH on live objects; `approachingUp/Dn` is T's predicate in any state; stBar untouched.
+  - AI-K7 the d_app fallback never binds (pPrior is na only when d is na); implemented, bound cases counted.
+  - AI-K8 ring window: bar_index [t−499, t] (ARCH "500 confirmed bars") vs RT_pine slot form vs 500 engine bars;
+    option `m17_ring_window`. AI-K9 the ring includes bar t. AI-K10 DS only on warm bars.
+  - AI-K11 η*: MATH F-33 η vs ARCH/DOL logit(pPrior); equal up to float rounding (can reorder exact ties); option
+    `m17_eta_form`.
+  - AI-K12 MATH F-33 text "binary_search_leftmost" vs ARCH §8.4 / DOL AI-6 rightmost + equality fix: bisect_right;
+    option `m17_ds_count` = `tv9_fix` for the Pine nine-digit form.
+  - AI-K13 ETA50: §8.5 "Detailed/Debug only" vs §4.2 E10 and BUILD_PLAN S10 interfaces: computed every engine bar,
+    copied to `geom` in Detailed/Debug; p0(d) vs p0(d̃) identical; "> 120" = 999 (S10 export code).
+  - AI-K14 first-touch on raw d of both T (NaN without both), on the last confirmed engine bar.
+  - AI-K15 no role-1 probe while T is outside [0.25, 6] (DOL AI-5 covers only below 0.25; ARCH "always probed").
+  - AI-K16 probe population: ARCH/scaffold "nearest Active" vs DOL "nearest eligible": DOL.
+  - AI-K17 p^disp uses the O5 shift (ARCH keeps one set of per-bucket sums), bucket b(d̃).
+  - AI-K18 `tgtChgWhy` numbers are SUT-R's (X-WHY names causes, ARCH numbers none): 1 first, 2 lifecycle, 3 eject,
+    4 trim, 5 band, 6 challenger, 7 unexplained (AI-R2).
+  - AI-K19 M17 writes RC_APPROACH and RC_IMMINENT; RC_FRESH, RC_PRIOR_SWEEP and RC_ROUTE_* have no owner and an
+    undefined unit; not written.
+  - AI-K20 the prior cell can flip after warm-up when lvr becomes na, which ARCH §8.4 says cannot happen; counted.
+  - AI-K21 `sutr_types.asset_class` omits ARCH §8.2's `syminfo.type == "futures"` clause; f_pPrior uses
+    `asset_class_arch`; mismatches counted.
+  - AI-K22 Classic zone: T of the shown side; another leading side takes over after 2 consecutive engine bars
+    (immediately when nothing is shown or the shown side has no T); with no leading side the side is kept while its
+    T exists; updated every engine bar.
+  - AI-K23 comparisons raw by default (`m17_compare` = `tv9` for TradingView's nine digits); Φ is the NR erfc
+    (`m17_phi`).
+  - AI-K24 dTk = round(|P − C| / mintick) (ARCH gives no formula); imPark is not ranked.
 - **AI-R4. Reason code on non-NEUTRAL bars.** §12.3 defines the first failing check for the leading side; the value
   of plot 17 on an emission bar (all checks pass) is not stated. SUT-R: na on emission bars; N18 while BALANCED is
   pending; N19 while the leading side's scenario is LIVE.
