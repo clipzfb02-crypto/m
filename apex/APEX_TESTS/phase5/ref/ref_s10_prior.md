@@ -326,7 +326,7 @@ How to read a failure:
 | **R-37** constant | 0.42156·√H | U2 brackets the crossing at 0.42151 / 0.42161 (it is 0.421556·√H) in Python and the twin |
 | **R-50** key | `key0` = the triple (keyTk, kind, formT), three plots, no hash | `check` accepts a scalar key plot or the triple `"<title> keyTk/kind/formT"`; keys compare exactly; a partly-na triple is a contract violation (test `test_key_triples_r50`) |
 
-Not changed: the README of `phase5/ref`, `ref_s3_atr.asset_class` (S3's file: root first, no futures clause, so root ES with type "index" is EQIDX there and OTHER here; this module uses its own `prior_asset_class`, and the two agree on all ten lab presets), BUILD_PLAN, ARCH and the S10 Pine.
+Not changed: the README of `phase5/ref`, `ref_s3_atr.asset_class` (S3's file: when this was recorded it had no futures clause, so root ES with type "index" was EQIDX there and OTHER here; the rulings verifier added the clause on 2026-12-06 under R-22, so the two now agree on every input; this module uses its own `prior_asset_class`), BUILD_PLAN, ARCH and the S10 Pine.
 
 ## 6. Recorded runs (re-run 2026-12-06 after the rulings; first recorded 2026-12-05; PineTS 0.13.1)
 
