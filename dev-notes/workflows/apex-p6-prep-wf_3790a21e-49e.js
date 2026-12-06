@@ -93,7 +93,34 @@ Write unit tests ${SUTR}/tests/test_${m.k}.py with hand-checkable fixtures built
   },
 ])
 
+// ---- appended 2026-12-06 20:40 UTC: design rulings (ARCH §20 R-1..R-59) follow-ups ----
+const GIT = `Git: commit only your files (explicit pathspec); the message ends with exactly:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LHSxJrY7ayMCWKn7R95Bj9
+then git push -u origin claude/determined-lovelace-erktyz (retry up to 4 times; if .git/index.lock exists wait and retry; if rejected, git pull --no-rebase --no-edit first; never force).`
+const RJ = '/root/.claude/projects/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/subagents/workflows'
+const residualRuling = await agent(`${CONTEXT}
+
+ROLE: LEAD ARCHITECT — RESIDUAL RULINGS. On 2026-12-06 the lead architect ruled R-1..R-59 (ARCH §20 "Design rulings 2026-12-06" and §20.2; journal ${RJ}/wf_34704d60-458/journal.jsonl). The parity-reference maintainers and their verifier then applied them (journal ${RJ}/wf_ccd3048d-a2f/journal.jsonl) and left these points for you. Rule on each, the same way (evidence first, consistent across ARCH/MATH/DOL/FORECAST/REGISTRY, implementable in Pine v6 and testable offline, the more conservative and honest reading when the evidence is silent):
+(a) R-25: CME holiday early closes net exactly 4.0 h of non-scheduled gap, so the strict "> 4 h" does not flag them as HOLE (7 bars on NQ 1h), while R-25's text says early closes are HOLEs. Decide (> or ≥, or an explicit early-close rule) and make the text match.
+(b) R-24: the S10 T5 bound depends on the stream; only "skip ≥ 1,000 AND compare from bar 1,349" holds on all three streams (ref_s10_prior.md). Fix the S10 card's T5 wording.
+(c) R-16 vs R-21: a state exit of the incumbent — code 5 ("band") or codes 2/3/4 (lifecycle/ejected/trimmed)? ref_s10 card D11 reads 2/3/4 for a state exit and 5 for the d band only.
+(d) The rulings check's residuals: AI-K13 the coding of a censored ETA50 '>120'; ARCH §10.2 "none during a challenger period unless T_σ is the bucket's probe" against R-20; VALIDATION_PLAN P6-S1 (state and markers vanish within 2·H) against DEV-47 (markers history-dependent via vState) — resolve with a new DEV-n entry appended after the last one (results seen: no) if a pre-registered definition must change.
+(e) BUILD_PLAN S6 still carries the pre-R-26 "starts at or after" wording: S6 is built, so do not edit the card; add a dated FOLLOW-UP note in ${APEX}/APEX_TESTS/phase5/STEP_LOG.md for the S6 reviewer/S20, and make sure the S13 card (not built) uses the R-26 wording.
+Write the rulings as R-60, R-61, … in ARCH §20.2 with the governing text fixed elsewhere; update the BUILD_PLAN cards S7 and later only (check git log/STEP_LOG first: a card whose step has started gets a STEP_LOG FOLLOW-UP instead), the affected ref usage cards (.md only) and ${SUTR}/README.md's rulings map. Do not change code. ${GIT}
+Message: "APEX Phase 4: residual design rulings (R-60+)". Return the structured result (findings = the rulings; testsPassed true if the documents are consistent).`, { label: 'rule:residuals', phase: 'Rulings follow-ups', schema: ITEM_OUT })
+
+const sutrFollow = await agent(`${CONTEXT}
+
+ROLE: SUT-R MAINTAINER — RULINGS FOLLOW-UPS. The lead architect ruled R-1..R-59 (ARCH §20) and possibly R-60+ just now (${JSON.stringify(residualRuling || {}).slice(0, 3000)}). ${SUTR}/README.md lists every SUT-R code follow-up (section "Design rulings" and the codeFollowUps; also journal ${RJ}/wf_34704d60-458/journal.jsonl, rule:lead-architect rulings[].codeFollowUps and check:rulings missedPoints, e.g. R-56 window extremes in every E3 price test, R-57 per-member families, R-10 the F-11b FVG quality gate, R-13 region centre and families, R-14 RC bit owners, R-16 retention 0 ≤ d ≤ 6.6, R-23 the pure challenger function and rank-1 key export, the M13Out pdT/pwT/pmT, asset_class futures clause, KD/SRC renumbering to the built S3 constants, M01Out.stdChart, the M14 POOR/MARGINAL split, the placebo permission f_crrP(side, S), the marker text tags, atrE = A while ATR200 is na).
+1. For every follow-up that targets ${SUTR}/sutr_*.py, check whether the module writers/verifiers already applied it; apply the rest exactly as ruled (read the ruling text in ARCH first). SUT-R stays independent: never read ${APEX}/APEX_ULTIMATE.pine, the phase5 snapshots or ${REPO}/indicators/dol_engine.pine.
+2. Run every SUT-R test (${SUTR}/tests) and a smoke run of the engine over 2,000 bars of NQ 1h; report what runs end to end and what still raises NotImplementedError (and which module provides it).
+3. Update ${SUTR}/README.md (each follow-up: applied/where, or why not). ${GIT}
+Message: "APEX Phase 6 prep: SUT-R rulings follow-ups". Return the structured result.`, { label: 'apply:SUTR_rulings', phase: 'Rulings follow-ups', schema: ITEM_OUT })
+const sutrFollowV = await verify('SUTR_rulings_followups', `the SUT-R rulings follow-ups (every code follow-up for ${SUTR}/sutr_*.py in ${SUTR}/README.md and the rulings journal is applied exactly as ruled in ARCH §20, the SUT-R tests pass, and no module reads the .pine)`, sutrFollow)
+
 return {
+  rulingsFollowUps: { residual: residualRuling ? { findings: residualRuling.findings.slice(0, 10) } : 'failed', sutr: sutrFollow ? { passed: sutrFollow.testsPassed, findings: sutrFollow.findings.slice(0, 8) } : 'failed', verify: sutrFollowV ? { verdict: sutrFollowV.verdict, residual: sutrFollowV.residual.slice(0, 6) } : 'failed' },
   audit: audit ? { tests: audit.w && audit.w.testsPassed, verdict: audit.v && audit.v.verdict, findings: audit.w ? audit.w.findings.slice(0, 8) : [] } : 'failed',
   controls: controls ? { passed: controls.testsPassed, findings: controls.findings.slice(0, 8) } : 'failed',
   sutr: sutr ? { architect: sutr.arch ? sutr.arch.testsPassed : 'failed', modules: (sutr.mods || []).filter(Boolean).map(r => ({ k: r.k, verdict: r.v ? r.v.verdict : 'verifier failed', archIssues: r.w ? r.w.archIssues.slice(0, 6) : [], residual: r.v ? r.v.residual.slice(0, 4) : [] })) } : 'failed',

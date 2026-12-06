@@ -28,3 +28,5 @@
 {"type":"started","key":"v2:d6bf1efe01788eac109bf88dcb108b571bd5f0706953457dd61c290ce68001d7","agentId":"abc7caad64a8be383","label":"verify:SUTR_lifecycle","phase":"Verify"}
 {"type":"started","key":"v2:26f9603a2333f43f32f91e40aafe624828b03b0f6c9a539f6167e99f2b934c44","agentId":"af6778ae0062f6c38","label":"verify:SUTR_liquidity","phase":"Verify"}
 {"type":"started","key":"v2:8e26e65dfc239c8a2d668cc9a55d39998db85d49934dbe382b6fdda377d9db0b","agentId":"ae261e799bf194cde","label":"verify:SUTR_ranking","phase":"Verify"}
+{"type":"started","key":"v2:bfaa0145d757f5d4e71f5c3d87a1efbb46fecd4b77e7b0bf11dc495f5d3563b0","agentId":"a8ce39877d25a1b97","label":"write:SUTR_signal","phase":"SUT-R modules"}
+{"type":"started","key":"v2:26f9603a2333f43f32f91e40aafe624828b03b0f6c9a539f6167e99f2b934c44","agentId":"a16b242a18b82fb2f","label":"verify:SUTR_liquidity","phase":"Verify"}
