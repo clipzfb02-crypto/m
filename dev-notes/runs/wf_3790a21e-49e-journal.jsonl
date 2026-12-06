@@ -18,3 +18,5 @@
 {"type":"started","key":"v2:4a127d725c95e3a289a7b854e5896bb6a6201f35895caea3bd0ff20242ae27fd","agentId":"a2912ccff6e43168a","label":"write:SUTR_lifecycle","phase":"SUT-R modules"}
 {"type":"started","key":"v2:fdad1c56a68a2a60678cda0ed8f694835b187358d43dce1f0427ed88ae7262b0","agentId":"ad665d9dc929191c3","label":"write:SUTR_ranking","phase":"SUT-R modules"}
 {"type":"started","key":"v2:bfaa0145d757f5d4e71f5c3d87a1efbb46fecd4b77e7b0bf11dc495f5d3563b0","agentId":"acf018a2e6568b8b9","label":"write:SUTR_signal","phase":"SUT-R modules"}
+{"type":"started","key":"v2:737d3bca1a780bd779b3a04c4d6e4d5b0090e2b4bf9bbaa8f80fdf6687aeed30","agentId":"a8d7ffcbb7984fd79","label":"write:SUTR_liquidity","phase":"SUT-R modules"}
+{"type":"started","key":"v2:4a127d725c95e3a289a7b854e5896bb6a6201f35895caea3bd0ff20242ae27fd","agentId":"af9d636fe3b3186ef","label":"write:SUTR_lifecycle","phase":"SUT-R modules"}
