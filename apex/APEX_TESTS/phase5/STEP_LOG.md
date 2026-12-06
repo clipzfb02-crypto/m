@@ -3624,6 +3624,6 @@ S3 card. Review S3 against the CURRENT card, and check in particular the two cha
 - E12-26: the cost root set 𝒞 applies only when syminfo.type == "futures" (cost presets by syminfo.type and exchange
   prefix, not by root);
 - E13-23: L-TIME also flags barstate.ishistory.
-Uncommitted edits in the working tree to APEX_ULTIMATE.pine, lint_apex.sh, lint_controls/{good,bad}.pine and
-lint_selftest.sh come from an earlier S3 review attempt that the usage limit stopped (ARCH RESUME NOTE applies:
+Edits to APEX_ULTIMATE.pine, lint_apex.sh, lint_controls/{good,bad}.pine and lint_selftest.sh in sync commit
+9b30110 (diff it against cad4db8 / snapshots/S3.pine) come from an earlier S3 review attempt that the usage limit stopped (ARCH RESUME NOTE applies:
 verify them and continue from them).
