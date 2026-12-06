@@ -21,7 +21,9 @@
 #               plot budget, no global reassignment in functions, history calls, collection caps, drawing x;
 #               RC-PLOT/RC-GLOB always block, the other three block on the step's new or changed lines)
 #   G4 smoke    run_pinets.mjs on NQ 1h (full), ES 5m (--bars 8000) and BTC 1h (--bars 8000); gate_eval.mjs g4
-#               with the step's core plots and warm-up from gate_steps.conf
+#               with the step's core plots and warm-up from gate_steps.conf. From S6 the 1h runs get the R7
+#               intrabars (ARCH §16.1) as --lower NQ_5m@5 / BTC_15m@15 (G5: NQ_5m@5 / GC_5m@5); without them the
+#               30m request is a missing timeframe, which gate_eval g4 fails
 #   G5 prefix   repaint_test.mjs --self-test --with-live (12/12 controls, OFFLINE_TOOLCHAIN T3) on NQ 1h and GC 1h,
 #               then --mode prefix --alerts (6 cuts over the last 500 bars) on both; IDENTICAL required
 #   milestone   repaint_test.mjs --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within 2H
@@ -103,11 +105,14 @@ block $OUT/S${K}_g3.txt
 
 # ---- G4 smoke ----
 say "### G4 smoke (PineTS)"
+# R7 intrabars (S6 on): the lower series each 1h run is served for request.security_lower_tf
+LW_NQ=(); LW_BTC=(); LW_GC=()
+if [ "$K" -ge 6 ]; then LW_NQ=(--lower $DATA/NQ_5m.csv.gz@5); LW_BTC=(--lower $DATA/BTC_15m.csv.gz@15); LW_GC=(--lower $DATA/GC_5m.csv.gz@5); fi
 if [ "$SKIPG4" = 1 ]; then say "SKIPPED (--skip-g4, dry run)"; RES[G4]=SKIPPED
 else
-  node $VP/run_pinets.mjs --script $PINE --data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --out $OUT/S${K}_NQ60.json > $OUT/S${K}_NQ60.log 2>&1 & p1=$!
+  node $VP/run_pinets.mjs --script $PINE --data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session "${LW_NQ[@]}" --out $OUT/S${K}_NQ60.json > $OUT/S${K}_NQ60.log 2>&1 & p1=$!
   node $VP/run_pinets.mjs --script $PINE --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000 --out $OUT/S${K}_ES5.json > $OUT/S${K}_ES5.log 2>&1 & p2=$!
-  node $VP/run_pinets.mjs --script $PINE --data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 --out $OUT/S${K}_BTC60.json > $OUT/S${K}_BTC60.log 2>&1 & p3=$!
+  node $VP/run_pinets.mjs --script $PINE --data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 "${LW_BTC[@]}" --out $OUT/S${K}_BTC60.json > $OUT/S${K}_BTC60.log 2>&1 & p3=$!
   wait $p1; e1=$?; wait $p2; e2=$?; wait $p3; e3=$?
   : > $OUT/S${K}_g4.txt; g4=PASS
   for pair in "NQ60:$e1" "ES5:$e2" "BTC60:$e3"; do
@@ -131,8 +136,9 @@ if [ "$G5ON" = 1 ]; then
     ok=$(grep -c '^  control: OK' $OUT/S${K}_selftest_$tag.txt); bad=$(grep -c '^  control: FAIL' $OUT/S${K}_selftest_$tag.txt)
     echo "[$tag] self-test --with-live: exit $e, controls OK $ok, FAIL $bad (need 12/12)" >> $OUT/S${K}_g5.txt
     { [ $e -eq 0 ] && [ "$ok" -eq 12 ] && [ "$bad" -eq 0 ]; } || g5=FAIL
-    node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --symbol $sym --mode prefix --alerts "${SIG[@]}" --out $OUT/S${K}_prefix_$tag.json > $OUT/S${K}_prefix_$tag.txt 2>&1; e=$?
-    echo "[$tag] prefix (6 cuts over the last 500 bars, --alerts${SIG:+, signals: $C_G5}): exit $e" >> $OUT/S${K}_g5.txt
+    LW=(); [ "$tag" = NQ60 ] && LW=("${LW_NQ[@]}"); [ "$tag" = GC60 ] && LW=("${LW_GC[@]}")
+    node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --symbol $sym "${LW[@]}" --mode prefix --alerts "${SIG[@]}" --out $OUT/S${K}_prefix_$tag.json > $OUT/S${K}_prefix_$tag.txt 2>&1; e=$?
+    echo "[$tag] prefix (6 cuts over the last 500 bars, --alerts${LW:+, ${LW[*]}}${SIG:+, signals: $C_G5}): exit $e" >> $OUT/S${K}_g5.txt
     sed 's/^/  | /' $OUT/S${K}_prefix_$tag.txt | tail -12 >> $OUT/S${K}_g5.txt
     [ $e -eq 0 ] || g5=FAIL
   done
@@ -148,7 +154,8 @@ if [ "$MSON" = 1 ]; then
     : > $OUT/S${K}_ms.txt; ms=PASS
     for ds in "NQ_1h.csv.gz:60:NQ:NQ60" "ES_5m.csv.gz:5:ES:ES5"; do
       IFS=: read -r f tf sym tag <<< "$ds"
-      node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --symbol $sym --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within $C_2H "${SIG[@]}" --out $OUT/S${K}_start_$tag.json > $OUT/S${K}_start_$tag.txt 2>&1; e=$?
+      LW=(); [ "$tag" = NQ60 ] && LW=("${LW_NQ[@]}")
+      node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --symbol $sym "${LW[@]}" --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within $C_2H "${SIG[@]}" --out $OUT/S${K}_start_$tag.json > $OUT/S${K}_start_$tag.txt 2>&1; e=$?
       echo "[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within $C_2H: exit $e" >> $OUT/S${K}_ms.txt
       sed 's/^/  | /' $OUT/S${K}_start_$tag.txt | tail -8 >> $OUT/S${K}_ms.txt
       [ $e -eq 0 ] || ms=FAIL
@@ -166,7 +173,8 @@ fi
 
 # ---- data provenance ----
 say "### Data"
-for f in NQ_1h ES_5m BTC_1h GC_1h; do say "- \`$DATA/$f.csv.gz\` sha256 \`$(sha $DATA/$f.csv.gz)\`"; done
+DFILES="NQ_1h ES_5m BTC_1h GC_1h"; [ "$K" -ge 6 ] && DFILES="$DFILES NQ_5m BTC_15m GC_5m"
+for f in $DFILES; do say "- \`$DATA/$f.csv.gz\` sha256 \`$(sha $DATA/$f.csv.gz)\`"; done
 
 # ---- summary + G6 ----
 ALL=PASS; SUMMARY=""

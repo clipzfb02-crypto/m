@@ -329,8 +329,9 @@ const int    SESS_MAXSEC = 25200
 // to every symbol it raised BTC's cost to 13.75 bp).
 const int    THIN_FROM  = 960         // minutes after midnight, New York
 const int    THIN_TO    = 1080
-// Scheduled-break plan (MATH F-24, F-58; ARCH §11.2): break types, the breaks listed per bar, and the loop guard of
-// the calendar walk (calendar days; a walk that ends on the guard leaves the plan na, never a short count).
+// Scheduled-break plan (MATH F-24, F-58; ARCH §11.2): break types, the breaks listed per bar, and the guard of the
+// calendar walk (days scanned on one bar, and breaks held in the §09 cache; a walk that ends on the guard leaves the
+// plan na, never a short count).
 const int    BRK_HALT      = 1
 const int    BRK_WEEKEND   = 2
 const int    BRK_OVERNIGHT = 3
@@ -694,9 +695,41 @@ type M18State
     float ac   = na                 // A_c toward the buy side (+1); na when no context row is valid (Σ q_k = 0)
     float nEff = na                 // effective number of context rows
 
+// ── M12 Session & Time Engine (ARCH §3.1 row 12, §16.1 R7) ───────────────────────────────────────────────────────
+// One R7 intrabar: the lower-timeframe bar's high, low and open time. R7 requests one object per intrabar (one call;
+// the documented object form of request.security_lower_tf) where ARCH §16.1 names the tuple [high, low, time]: the
+// offline harness (PineTS 0.13.1) aborts on the tuple form at a chart bar without intrabars (STEP_LOG S6).
+type R7Bar
+    float h
+    float l
+    int   t
+
+// M12 state (ARCH §5 scoping rules): one var object, written only by the §13 session step. Arrays are indexed by
+// session id - 1. A pending instance is the session [S, E) of one local date that a chart bar has overlapped and that
+// has not finalised yet; the held level (sessH / sessL with its method) is the latest finalised instance.
+type M12State
+    array<int>   pS                 // pending instance: start S (na: none)
+    array<int>   pE                 // its end E
+    array<float> pH                 // its running high / low and the bars that printed them
+    array<float> pL
+    array<int>   pHB
+    array<int>   pLB
+    array<int>   pM                 // its method so far: SM_GRID, SM_LTF or SM_APPROX (the worst bar decides)
+    array<float> hH                 // held level (interface sessH / sessL): the latest finalised instance
+    array<float> hL
+    array<int>   hHB
+    array<int>   hLB
+    array<int>   hM                 // its method: EXACT when >= SM_LTF, APPROX when SM_APPROX
+    array<bool>  fin                // the session finalised an instance on this bar
+    float        finH    = na       // this bar's finalised instance (two on one bar: the later end E wins)
+    float        finL    = na
+    int          finCode = na       // 10 * id + method
+    int          finE    = na
+
 // kind : 0 BSL · 1 SSL · 2 Bull FVG · 3 Bear FVG · 4 Bull OB · 5 Bear OB · 6 Bull Breaker · 7 Bear Breaker
 // side : +1 level sits above price (buy-side draw) · -1 below price (sell-side draw)
-// src  : 0 chart · 1 STF · 2 HTF · 3 Asia · 4 London · 5 NY AM · 6 previous day · 7 previous week
+// src  : 0 chart · 1 STF · 2 HTF · 3 Asia · 4 London · 5 NY AM · 6 previous day · 7 previous week · 9 NY PM
+//        · 10 custom session
 type Level
     int   id
     int   kind
@@ -919,25 +952,28 @@ f_wilson(float k, float n) =>
         hi := c + m
     [lo, hi]
 
-// Source order (chart < STF < Asia < London = NY AM < HTF < PD < PW): which source names a level that merges
-// with another print, and the STK count's exception in f_stackSide. An attribute only, never a weight in any
-// selection, rank or probability (ARCH §6.1; DOL_V2_MIGRATION M072). It keeps v2's f_tierW order, not its values.
+// Source order (chart < STF < Asia < London = NY AM = NY PM = custom session < HTF < PD < PW): which source names a
+// level that merges with another print, and the STK count's exception in f_stackSide. An attribute only, never a
+// weight in any selection, rank or probability (ARCH §6.1; DOL_V2_MIGRATION M072). It keeps v2's f_tierW order, not
+// its values; S6 gives its two new session sources (NY PM, custom) NY AM's place.
 f_srcOrder(int src) =>
     switch src
-        0 => 0
-        1 => 2
-        2 => 5
-        3 => 3
-        4 => 4
-        5 => 4
-        6 => 6
-        7 => 7
+        0  => 0
+        1  => 2
+        2  => 5
+        3  => 3
+        4  => 4
+        5  => 4
+        6  => 6
+        7  => 7
+        9  => 4
+        10 => 4
         => 1
 
 f_levelName(int kind, int src) =>
     string base = switch kind
-        0 => src == 3 ? "ASIA H" : src == 4 ? "LDN H" : src == 5 ? "NY H" : src == 6 ? "PDH" : src == 7 ? "PWH" : src == 2 ? "HTF BSL" : src == 1 ? "STF BSL" : "BSL"
-        1 => src == 3 ? "ASIA L" : src == 4 ? "LDN L" : src == 5 ? "NY L" : src == 6 ? "PDL" : src == 7 ? "PWL" : src == 2 ? "HTF SSL" : src == 1 ? "STF SSL" : "SSL"
+        0 => src == 3 ? "ASIA H" : src == 4 ? "LDN H" : src == 5 ? "NY AM H" : src == 9 ? "NY PM H" : src == 10 ? "SESS H" : src == 6 ? "PDH" : src == 7 ? "PWH" : src == 2 ? "HTF BSL" : src == 1 ? "STF BSL" : "BSL"
+        1 => src == 3 ? "ASIA L" : src == 4 ? "LDN L" : src == 5 ? "NY AM L" : src == 9 ? "NY PM L" : src == 10 ? "SESS L" : src == 6 ? "PDL" : src == 7 ? "PWL" : src == 2 ? "HTF SSL" : src == 1 ? "STF SSL" : "SSL"
         2 => "BULL FVG"
         3 => "BEAR FVG"
         4 => "BULL OB"
@@ -991,6 +1027,211 @@ f_biasCol(int b) =>
 // Clean-style table cell: centred, small, bold, default font (matches the reference table weight)
 f_cellC(table t, int c, int r, string txt, color tc, color bg) =>
     table.cell(t, c, r, txt, text_color = tc, bgcolor = bg, text_halign = text.align_center, text_size = size.small, text_formatting = text.format_bold)
+
+// ── M12 / M14 time helpers (ARCH §3.1 rows 12, 14; MATH F-23-F-25). They read no global declared later: the
+// template, the session minutes and the §08 event arrays come in as arguments (ARCH §5, no forward references). ──
+// A session input "HHMM-HHMM" as minutes after local midnight [start, end]; an end of 0000 is midnight (1440). Any
+// day-of-week suffix is ignored (a session runs on every local date that has bars). [na, na] (the session is off)
+// when the text does not parse or the end is not after the start: a session must not cross local midnight.
+f_sessMin(string s) =>
+    int a = na
+    int b = na
+    if str.length(s) >= 9 and str.substring(s, 4, 5) == "-"
+        float h1 = str.tonumber(str.substring(s, 0, 2))
+        float m1 = str.tonumber(str.substring(s, 2, 4))
+        float h2 = str.tonumber(str.substring(s, 5, 7))
+        float m2 = str.tonumber(str.substring(s, 7, 9))
+        if not (na(h1) or na(m1) or na(h2) or na(m2))
+            if h1 >= 0 and h1 <= 23 and m1 >= 0 and m1 <= 59 and h2 >= 0 and h2 <= 23 and m2 >= 0 and m2 <= 59
+                int s0 = int(h1) * 60 + int(m1)
+                int e0 = int(h2) * 60 + int(m2)
+                e0 := e0 == 0 ? 1440 : e0
+                if e0 > s0
+                    a := s0
+                    b := e0
+    [a, b]
+
+// Greatest common divisor (the R7 timeframe: ARCH §16.1)
+f_gcd(int a, int b) =>
+    int x = math.abs(a)
+    int y = math.abs(b)
+    while y > 0
+        int r = x % y
+        x := y
+        y := r
+    x
+
+// Session instance of the local date of t in zone: [S, E] in epoch ms (timestamp() of that date, so DST is the zone's
+// own at that date; E8 R10.5 #1). [na, na] for a session that is off.
+f_sessBounds(int t, string zone, int sMin, int eMin) =>
+    int sT = na
+    int eT = na
+    if not na(sMin) and not na(eMin)
+        int y = year(t, zone)
+        int m = month(t, zone)
+        int d = dayofmonth(t, zone)
+        sT := timestamp(zone, y, m, d, math.floor(sMin / 60), sMin % 60)
+        eT := eMin >= 1440 ? timestamp(zone, y, m, d, 23, 59) + MIN_MS : timestamp(zone, y, m, d, math.floor(eMin / 60), eMin % 60)
+    [sT, eT]
+
+// About 12:00 New York time on the New York date of t: a day cursor that stays on its date when whole days are added
+// across a DST switch (it moves to 11:00 or 13:00).
+f_nyNoon(int t) =>
+    timestamp(TZ_NY, year(t, TZ_NY), month(t, TZ_NY), dayofmonth(t, TZ_NY), 12, 0)
+
+// The template break that starts on the New York date of the cursor tN (MATH F-24; ARCH §11.2): [start, end, type],
+// or [na, na, 0] when that date starts none. The calendar assumes a regular week: holidays and CME early closes are
+// not predicted (BUILD_PLAN S6); HOLE flags them afterwards.
+f_brkOn(int tpl, int tN) =>
+    int y   = year(tN, TZ_NY)
+    int mo  = month(tN, TZ_NY)
+    int d   = dayofmonth(tN, TZ_NY)
+    int dow = dayofweek(tN, TZ_NY)
+    bool monThu = dow >= dayofweek.monday and dow <= dayofweek.thursday
+    bool fri    = dow == dayofweek.friday
+    int bs = na
+    int be = na
+    int ty = 0
+    if tpl == TPL_CME and (monThu or fri)
+        int tE = tN + (fri ? 2 : 0) * DAY_MS
+        bs := timestamp(TZ_NY, y, mo, d, 17, 0)
+        be := timestamp(TZ_NY, year(tE, TZ_NY), month(tE, TZ_NY), dayofmonth(tE, TZ_NY), 18, 0)
+        ty := fri ? BRK_WEEKEND : BRK_HALT
+    else if tpl == TPL_FX and fri
+        int tE = tN + 2 * DAY_MS
+        bs := timestamp(TZ_NY, y, mo, d, 17, 0)
+        be := timestamp(TZ_NY, year(tE, TZ_NY), month(tE, TZ_NY), dayofmonth(tE, TZ_NY), 17, 0)
+        ty := BRK_WEEKEND
+    else if tpl == TPL_EQ and (monThu or fri)
+        int tE = tN + (fri ? 3 : 1) * DAY_MS
+        bs := timestamp(TZ_NY, y, mo, d, 16, 0)
+        be := timestamp(TZ_NY, year(tE, TZ_NY), month(tE, TZ_NY), dayofmonth(tE, TZ_NY), 9, 30)
+        ty := fri ? BRK_WEEKEND : BRK_OVERNIGHT
+    [bs, be, ty]
+
+// The break plan of a decision bar (MATH F-24, F-58; ARCH §11.2 "Break boundary"): with t0 = its time_close, a
+// template break belongs to the plan when it starts at or after t0 (inclusive: the halt that starts when the bar closes
+// is this plan's, k = 0) and k = ceil(max(0, TT(start) - TT(t0)) / dt) <= hb - 1, where TT is trading time (the break
+// time before it is not counted, including the rest of a break in progress at t0): bar t + k is the last bar before
+// the break, and its reopen bar t + k + 1 lies inside (t, t + hb]. Writes the first BRK_LIST offsets and types into ks
+// and ts (nearest first) and returns [count, complete].
+// The template's breaks come from a cache (cS / cE / cT: start, end and type of every scanned break that has not ended
+// by t0, in time order; cNx[0]: the next New York noon to scan), extended one calendar day at a time when the walk
+// needs a later break, so f_brkOn runs about once per day, not on every bar. t0 only grows, so a break that ended by
+// t0 never returns. complete is false when the cache would exceed BRK_SCAN_DAYS breaks or one bar scans that many
+// days (charts above 1D).
+f_brkPlan(int tpl, int t0, int dt, int hb, array<int> ks, array<int> ts, array<int> cS, array<int> cE, array<int> cT, array<int> cNx) =>
+    ks.clear()
+    ts.clear()
+    int  n    = 0
+    bool done = tpl == TPL_CRYPTO
+    if tpl == TPL_CME or tpl == TPL_FX or tpl == TPL_EQ
+        while cE.size() > 0 and cE.first() <= t0
+            cS.shift()
+            cE.shift()
+            cT.shift()
+        // first use, or the scan fell behind t0 (a data hole): restart 4 days back. The longest break (Fri 16:00 ->
+        // Mon 09:30) starts at most 3 days before a t0 inside it; the days skipped hold only breaks that ended by t0.
+        if na(cNx.first()) or cNx.first() < t0 - 5 * DAY_MS
+            cNx.set(0, f_nyNoon(t0) - 4 * DAY_MS)
+        int acc  = 0                        // break time between t0 and the next break's start
+        int j    = 0
+        int scan = 0
+        while not done and scan < BRK_SCAN_DAYS
+            if j < cS.size()
+                int bs = cS.get(j)
+                int be = cE.get(j)
+                if bs < t0
+                    acc += be - t0          // in progress at t0: its remaining part is not trading time
+                else
+                    int k = math.ceil(math.max(0, bs - t0 - acc) / dt)
+                    if k > hb - 1
+                        done := true
+                    else
+                        n += 1
+                        if ks.size() < BRK_LIST
+                            ks.push(k)
+                            ts.push(cT.get(j))
+                        acc += be - bs
+                j += 1
+            else if cS.size() >= BRK_SCAN_DAYS
+                scan := BRK_SCAN_DAYS
+            else
+                int tN = cNx.first()
+                [bs, be, ty] = f_brkOn(tpl, tN)
+                if ty > 0 and be > t0
+                    cS.push(bs)
+                    cE.push(be)
+                    cT.push(ty)
+                cNx.set(0, tN + DAY_MS)
+                scan += 1
+    [n, done]
+
+// Scheduled break time of the template inside [a, b) (ms): the part of a bar-to-bar gap that the calendar explains
+// (MATH F-06 HOLE; FEATURE_REGISTRY DQ-02). Called only for gaps of at most 8 days.
+f_brkOverlap(int tpl, int a, int b) =>
+    int ov = 0
+    if tpl == TPL_CME or tpl == TPL_FX or tpl == TPL_EQ
+        int tN = f_nyNoon(a) - 4 * DAY_MS
+        while tN <= b
+            [bs, be, ty] = f_brkOn(tpl, tN)
+            if ty > 0
+                ov += math.max(0, math.min(be, b) - math.max(bs, a))
+            tN += DAY_MS
+    ov
+
+// Days in month m of year y (Gregorian): the event-date check
+f_daysIn(int y, int m) =>
+    bool leap = (y % 4 == 0 and y % 100 != 0) or y % 400 == 0
+    m == 2 ? (leap ? 29 : 28) : m == 4 or m == 6 or m == 9 or m == 11 ? 30 : 31
+
+// Event window of tier tr (1 A-FOMC, 2 A, 3 B) in minutes before and after the event (ARCH §11.3; MATH F-25)
+f_evPre(int tr) =>
+    tr == 3 ? 2 : 5
+f_evPost(int tr) =>
+    tr == 1 ? 120 : tr == 2 ? 45 : 15
+
+// Worst event code of the interval [a, b) (MATH F-25): 2 POOR when it overlaps [e - pre, e + 15 min) of an A or
+// A-FOMC event, 1 MARGINAL when it overlaps the rest of an A window or any B window [e - pre, e + post), else 0.
+// evT (ascending) and evTr are the §08 event arrays; the scan starts at index i0, before which every window has ended,
+// and stops at the first event whose window starts at or after b.
+f_evCode(array<int> evT, array<int> evTr, int i0, int a, int b) =>
+    int code = EV_NONE
+    int i    = i0
+    while i < evT.size()
+        int e = evT.get(i)
+        if e - EV_PRE_MAX * MIN_MS >= b
+            break
+        int tr = evTr.get(i)
+        if a < e + f_evPost(tr) * MIN_MS and b > e - f_evPre(tr) * MIN_MS
+            code := math.max(code, tr != 3 and a < e + EV_POOR_MIN * MIN_MS ? EV_POOR : EV_MARGINAL)
+        i += 1
+    code
+
+// A registered event in (t0, t1] (MATH F-25 "inside (t, t + H]"), scanning the ascending evT from i0
+f_evInH(array<int> evT, int i0, int t0, int t1) =>
+    bool hit = false
+    int  i   = i0
+    while i < evT.size() and not hit
+        int e = evT.get(i)
+        if e > t1
+            break
+        hit := e > t0
+        i += 1
+    hit
+
+// First index i of the ascending evT with evT[i] > x (evT.size() when none): a binary search, at most 8 steps for
+// EV_MAX = 200. §09 passes x = time - EV_POST_MAX min, so every event before the index has its longest window ended.
+f_evFirst(array<int> evT, int x) =>
+    int lo = 0
+    int hi = evT.size()
+    while lo < hi
+        int mid = math.floor((lo + hi) / 2)
+        if evT.get(mid) > x
+            hi := mid
+        else
+            lo := mid + 1
+    lo
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §05 LEVEL METHODS
@@ -1290,36 +1531,8 @@ f_rangeTrack(bool isNew) =>
             loB := bar_index
     [isNew and not na(oHi), oHi, oHiB, oLo, oLoB]
 
-// Session range tracker; emits on the first bar after the session ends.
-f_sessTrack(string sess, string zone) =>
-    bool inS   = not na(time(timeframe.period, sess, zone))
-    bool wasIn = inS[1]
-    var float hi  = na
-    var float lo  = na
-    var int   hiB = na
-    var int   loB = na
-    float oHi  = na
-    float oLo  = na
-    int   oHiB = na
-    int   oLoB = na
-    if wasIn and not inS
-        oHi  := hi
-        oLo  := lo
-        oHiB := hiB
-        oLoB := loB
-    if inS and not wasIn
-        hi  := high
-        lo  := low
-        hiB := bar_index
-        loB := bar_index
-    else if inS
-        if na(hi) or high > hi
-            hi  := high
-            hiB := bar_index
-        if na(lo) or low < lo
-            lo  := low
-            loB := bar_index
-    [not na(oHi), oHi, oHiB, oLo, oLoB]
+// S6 removed v2's f_sessTrack (time() membership in one input time zone, emitted on the first bar after the session,
+// one bar late): M12 tracks the home-zone sessions in §13 and finalises them on the containing bar (ARCH §15 rule 6).
 
 // True when t changed on this bar, including the na -> value step (new pivots, the HTF FVG arrival, the q_k age
 // and the calendar-level trackers). S4 copies the argument into a local first: the same value and history on
@@ -1354,12 +1567,14 @@ int   tfGroup    = f_tfGroup(timeframe.in_seconds())
 // GAP: the bar opened more than 4·A[1] away from the previous close. It also catches large contract rolls; Pine
 // exposes no historical roll marker, so a smaller roll step is not detected (REGISTRY RI-2).
 bool gapBar  = not na(close[1]) and not na(atr14[1]) and math.abs(open - close[1]) > GAP_ATR * atr14[1]
-// HOLE: more than 4 h between the previous bar's close and this bar's open that is not a scheduled break. No session
-// template exists before S6 (the M12 break calendar), so every such break counts (FEATURE_REGISTRY DQ-02: "unknown
-// template → every > 4 h gap is a HOLE", the conservative side); S6 exempts the template's halts, weekends and
-// RTH-only overnights.
+// HOLE (MATH F-06; FEATURE_REGISTRY DQ-02): more than 4 h between the previous bar's close and this bar's open that
+// the session template's scheduled breaks (daily halts, weekends, RTH-only overnights) do not explain: the gap minus
+// its break time exceeds 4 h. Holidays and early closes are not in the calendar, so they are flagged here, after the
+// fact (F-24). Crypto has no breaks and an unknown template knows none, so every > 4 h gap is a HOLE there (DQ-02,
+// the conservative side). A gap of more than 8 days is a HOLE on every template (each week holds trading time).
 int  tfMs    = timeframe.in_seconds() * 1000
-bool holeBar = not na(time[1]) and time - nz(time_close[1], time[1] + tfMs) > HOLE_MS
+int  gapMs   = na(time[1]) ? 0 : time - nz(time_close[1], time[1] + tfMs)
+bool holeBar = gapMs > HOLE_MS and (gapMs > 8 * DAY_MS or gapMs - f_brkOverlap(sessTpl, time - gapMs, time) > HOLE_MS)
 // both flags as one series for the integrity ring (1 GAP, 2 HOLE, 3 both), read with history by engine step E0
 int  integFlag = (gapBar ? 1 : 0) + (holeBar ? 2 : 0)
 // Heikin Ashi, Renko and similar charts change OHLC: markers and ledgers are off there (N1; ARCH §15 rule 14)
@@ -1392,9 +1607,11 @@ int dqChart = stdChart ? DQ_OK : DQ_BLOCKED
 //   R4  request.security, "D", [high[1], low[1], time[1]] ......  3  PDH / PDL, new day
 //   R5  request.security, "W", the same ........................  3  PWH / PWL, new week
 //   R6  request.security, "M", the same ........................  3  PMH / PML, new month
-//   R7  request.security_lower_tf, ltfTf, [high, low, time] ....  3  arrays: exact session H/L, read only in §13 (S6)
+//   R7  request.security_lower_tf, ltfTf, R7Bar(high, low, time)  3  array of intrabar objects: exact session H/L,
+//       read only in the §13 session step (S6). ARCH §16.1 names the tuple [high, low, time]; the object carries the
+//       same three values in one call (STEP_LOG S6: the offline harness aborts on the tuple form)
 //   R8  request.security, refSym, chart TF, [close[1], high[1], low[1], time[1]] .. 4  reference symbol (OFF: inert)
-//   total: 8 calls, 60 elements
+//   total: 8 calls, 60 elements (R7's object counted as its three fields)
 //
 // Validity rule (ARCH §16.1; MATH F-26): f_tfSafe substitutes the chart timeframe rather than discarding a request,
 // so each row and calendar level is used only when its timeframe is strictly above the chart's. A context row at or
@@ -1420,14 +1637,29 @@ int  secM = timeframe.in_seconds("M")
 [wReqH, wReqL, wReqT] = request.security(syminfo.tickerid, f_tfSafe("W"), [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
 [mReqH, mReqL, mReqT] = request.security(syminfo.tickerid, f_tfSafe("M"), [high[1], low[1], time[1]], lookahead = barmerge.lookahead_on)
 
-// ── R7 · lower-timeframe highs, lows and times (session exactness, S6) ───────────────────────────────────────────
-// Read only inside §13 (lint L-REQ); nothing reads it before S6. The timeframe is not wrapped in f_tfSafe, which
-// would turn it into the chart timeframe. ARCH §16.1 sets ltfTf to the largest timeframe dividing every session
-// boundary in use (30 for :30 boundaries, 15 for OR15, else 60), capped at the chart timeframe. Until S6 builds the
-// session template and its exactness test no boundary is resolved through R7, so S4 declares it with the "else"
-// value: 60, capped at the chart timeframe (STEP_LOG S4: hand-off to S6).
-string ltfTf = chSec <= 3600 ? timeframe.period : "60"
-[ltfH, ltfL, ltfT] = request.security_lower_tf(syminfo.tickerid, ltfTf, [high, low, time], ignore_invalid_timeframe = true)
+// ── R7 · lower-timeframe highs, lows and times (session exactness; ARCH §15 rule 7, §16.1) ───────────────────────
+// The session boundaries in use, as minutes after local midnight (§04 f_sessMin; na = the session is off). They are
+// parsed here because R7's timeframe depends on them; the §09 bounds and the §13 session step read them too.
+[sMin1, eMin1] = f_sessMin(sessAsia)
+[sMin2, eMin2] = f_sessMin(sessLdn)
+[sMin3, eMin3] = f_sessMin(sessNyAm)
+[sMin4, eMin4] = f_sessMin(sessNyPm)
+[sMinC, eMinC] = f_sessMin(sessCust)
+int    sMin5   = useCustS ? sMinC : na
+int    eMin5   = useCustS ? eMinC : na
+// The custom zone's UTC offset within the hour (minutes; 30 for a +05:30 zone): its boundaries sit on that grid
+int    custOff = useCustS ? int((timestamp(tzCust, 2020, 1, 1, 0, 0) % 3600000) / 60000) : 0
+// ltfTf (ARCH §16.1): the largest timeframe that divides every session boundary in use (30 for the :30 boundaries of the
+// New York sessions, else 60; the four home zones sit on whole-hour offsets) and the chart timeframe, so that every
+// boundary a chart bar straddles falls on an intrabar boundary. Off the session charts (above 7 h, or a seconds
+// chart, where no boundary needs it) it is the chart timeframe: one intrabar per bar, nothing read. The timeframe is
+// not wrapped in f_tfSafe, which would turn it into the chart timeframe (lint L-REQ).
+int    sessGrid = f_gcd(f_gcd(f_gcd(f_gcd(f_gcd(60, nz(sMin1)), nz(eMin1)), f_gcd(nz(sMin2), nz(eMin2))), f_gcd(f_gcd(nz(sMin3), nz(eMin3)), f_gcd(nz(sMin4), nz(eMin4)))), f_gcd(f_gcd(nz(sMin5), nz(eMin5)), custOff))
+int    ltfMin   = sessOK and chSec >= 60 and chSec % 60 == 0 ? f_gcd(int(chSec / 60), sessGrid) : na
+string ltfTf    = na(ltfMin) ? timeframe.period : str.tostring(ltfMin)
+int    ltfMs    = na(ltfMin) ? tfMs : ltfMin * MIN_MS
+// Read only inside the §13 session step (lint L-REQ): only the intrabars that open inside a session enter its value.
+array<R7Bar> ltfBars = request.security_lower_tf(syminfo.tickerid, ltfTf, R7Bar.new(high, low, time), ignore_invalid_timeframe = true)
 
 // ── R8 · reference symbol (OFF: the chart's own symbol, inert; FEATURE_REGISTRY INT-03) ──────────────────────────
 string refSym = useRef ? refIn : syminfo.tickerid
@@ -1481,8 +1713,116 @@ bool newStfPvL = f_changedT(stfPvLT) and okS
 bool hfTChg    = f_changedT(htfFT)
 bool hfNew     = useHTFFVG and okH and hfTChg and nz(htfFDir) != 0 and not na(htfFTop) and not na(htfFBot)
 
+// ── M14 event list (ARCH §5 §08, §11.3; MATH F-25; E12 C5 and R10.4) ────────────────────────────────────────────
+// Parsed once, on the first bar, into var arrays declared here: §09 and the engine read them, and Pine has no
+// forward references (ARCH §5, RT_pine). A line (trimmed; empty lines skipped) is valid when it is
+// "YYYY-MM-DD HH:MM TIER" (§01 EV_RX), the date exists, HH <= 23, MM <= 59 and TIER (any case) is A-FOMC, A or B;
+// it is read in New York time. Every other line is rejected and counted, never given a tier. The first EV_MAX valid
+// lines are kept (evParsed = n read, evRejected = m rejected; a valid line beyond the cap counts in neither). The
+// arrays are sorted by time once, for the bounded scans of §04 f_evCode / f_evInH.
+var array<int> evT        = array.new<int>()    // event times (epoch ms), ascending; cap 200 (EV_MAX)
+var array<int> evTr       = array.new<int>()    // their tiers: 1 A-FOMC, 2 A, 3 B; cap 200 (EV_MAX)
+var int        evParsed   = 0
+var int        evRejected = 0
+if barstate.isfirst and str.length(evText) > 0
+    array<int> rawT = array.new<int>()   // cap 200 (EV_MAX)
+    array<int> rawR = array.new<int>()   // cap 200 (EV_MAX)
+    for row in str.split(evText, "\n")
+        string ln = str.trim(row)
+        if str.length(ln) > 0
+            bool ok = str.match(ln, EV_RX) != ""
+            int  tr = 0
+            int  y  = 0
+            int  mo = 0
+            int  d  = 0
+            int  hh = 0
+            int  mi = 0
+            if ok
+                string tierS = str.upper(str.trim(str.substring(ln, 16)))
+                tr := tierS == "A-FOMC" ? 1 : tierS == "A" ? 2 : tierS == "B" ? 3 : 0
+                y  := int(str.tonumber(str.substring(ln, 0, 4)))
+                mo := int(str.tonumber(str.substring(ln, 5, 7)))
+                d  := int(str.tonumber(str.substring(ln, 8, 10)))
+                hh := int(str.tonumber(str.substring(ln, 11, 13)))
+                mi := int(str.tonumber(str.substring(ln, 14, 16)))
+                ok := tr > 0 and y >= 1 and mo >= 1 and mo <= 12 and d >= 1 and d <= f_daysIn(y, mo) and hh <= 23 and mi <= 59
+            if not ok
+                evRejected += 1
+            else if evParsed < EV_MAX
+                evParsed += 1
+                rawT.push(timestamp(TZ_NY, y, mo, d, hh, mi))
+                rawR.push(tr)
+    if rawT.size() > 0
+        array<int> ord = rawT.sort_indices(order.ascending)
+        for j in ord
+            evT.push(rawT.get(j))
+            evTr.push(rawR.get(j))
+
 // ═══════════════════════════════════════════════════════════════════════════════
-// §10 CONTEXT SERIES · with the v2 session trackers until S6 (§09) moves them
+// §09 SESSION SERIES · M12 Session & Time Engine, M14 Event Calendar (ARCH §3.1 rows 12, 14; §11.2-§11.3)
+// ═══════════════════════════════════════════════════════════════════════════════
+// Everything here is a function of the bar's own time and time_close, the fixed template calendar and the event list
+// parsed once on the first bar: known when the bar opens and never revised. The session highs and lows also need the
+// bar's high, low and R7 intrabars, so the §13 session step builds them on confirmed bars (ARCH §15 rules 6-7).
+// The bar's close (ARCH §11.2-§11.3 T0): time_close; time + tf where it is na (the realtime bar of a tick chart).
+int  tcB     = nz(time_close, time + tfMs)
+// Session highs and lows enter the liquidity registry on intraday charts up to 1H (v2's rule, the useSess input)
+bool intraOK = timeframe.isintraday and chSec <= 3600
+// The §13 session step needs a valid bar (OHLC and time), not A: dataOK would drop bars 0-12 from a session's value
+bool m12OK   = dqOHLC == DQ_VALID
+
+// ── Session instances of the bar's local date and bar-open membership (MATH F-23; E8 A1, D.2) ─────────────────────
+// [S, E) per session from timestamp() of the bar's own local date in the session's home zone; na for a session that
+// is off. sessIn sets bit id - 1 when the bar opens inside [S, E) of session id (A1 membership: the DST check).
+[sS1, sE1] = f_sessBounds(time, "Asia/Tokyo", sMin1, eMin1)
+[sS2, sE2] = f_sessBounds(time, "Europe/London", sMin2, eMin2)
+[sS3, sE3] = f_sessBounds(time, TZ_NY, sMin3, eMin3)
+[sS4, sE4] = f_sessBounds(time, TZ_NY, sMin4, eMin4)
+[sS5, sE5] = f_sessBounds(time, tzCust, sMin5, eMin5)
+int sessIn = (not na(sS1) and time >= sS1 and time < sE1 ? 1 : 0) + (not na(sS2) and time >= sS2 and time < sE2 ? 2 : 0) + (not na(sS3) and time >= sS3 and time < sE3 ? 4 : 0) + (not na(sS4) and time >= sS4 and time < sE4 ? 8 : 0) + (not na(sS5) and time >= sS5 and time < sE5 ? 16 : 0)
+
+// ── Slot index and THIN_WINDOW (MATH F-17, F-24; E4 tod_bucket; E12 C3) ───────────────────────────────────────────
+// slotIdx: the bar's open in 30-minute slots of the template's home zone (60-minute slots on a 1H chart; na above 1H,
+// where M09 uses pct_raw, and with no template). thinWin: the bar opens in 16:00-18:00 ET, CME template only.
+int  slotIdx = sessTpl != TPL_NONE and timeframe.isintraday and chSec <= 3600 ? math.floor((hour(time, tplTz) * 60 + minute(time, tplTz)) / (chSec == 3600 ? 60 : 30)) : na
+int  etMin   = hour(time, TZ_NY) * 60 + minute(time, TZ_NY)
+bool thinWin = sessTpl == TPL_CME and etMin >= THIN_FROM and etMin < THIN_TO
+
+// ── Scheduled-break plan (MATH F-24, F-58; ARCH §11.2; §04 f_brkPlan) ─────────────────────────────────────────────
+// The breaks that start at or after this bar's close and reopen inside (t, t + hPlan]: their bar offsets k (brkK[],
+// nearest first, at most 3) and types (brkType[]: 1 HALT, 2 WEEKEND, 3 OVERNIGHT), and their count brkN. Crypto: none
+// (brkN 0). No template: na throughout (gap risk INCOMPLETE). brkT packs the three types for the data window.
+var array<int> brkK    = array.new<int>()   // cap 3 (BRK_LIST)
+var array<int> brkType = array.new<int>()   // cap 3 (BRK_LIST)
+// the break cache of f_brkPlan: the template breaks not yet ended, in time order, and the next day to scan
+var array<int> brkCS   = array.new<int>()   // cap 400 (BRK_SCAN_DAYS)
+var array<int> brkCE   = array.new<int>()   // cap 400 (BRK_SCAN_DAYS)
+var array<int> brkCT   = array.new<int>()   // cap 400 (BRK_SCAN_DAYS)
+var array<int> brkCNx  = array.new<int>(1, na)   // cap 1
+[brkN0, brkDone] = f_brkPlan(sessTpl, tcB, tfMs, hPlan, brkK, brkType, brkCS, brkCE, brkCT, brkCNx)
+bool brkOK = sessTpl != TPL_NONE and brkDone
+int  brkN  = brkOK ? brkN0 : na
+int  brkK1 = brkOK and brkK.size() > 0 ? brkK.get(0) : na
+int  brkK2 = brkOK and brkK.size() > 1 ? brkK.get(1) : na
+int  brkK3 = brkOK and brkK.size() > 2 ? brkK.get(2) : na
+int  brkT  = brkOK ? 100 * (brkType.size() > 0 ? brkType.get(0) : 0) + 10 * (brkType.size() > 1 ? brkType.get(1) : 0) + (brkType.size() > 2 ? brkType.get(2) : 0) : na
+
+// ── Event state (ARCH §11.3; MATH F-25) ──────────────────────────────────────────────────────────────────────────
+// For the decision bar [time, time_close), the two entry bars [tc, tc + tf) and [tc + tf, tc + 2 tf) (nominal: across a
+// session gap the entry interval is approximate, ARCH §11.3), the worst event code (2 POOR, 1 MARGINAL, 0 none), and
+// evInH: a registered event in (tc, tc + hPlan·tf]. evList: OK, EMPTY (no valid line) or STALE (every event before
+// this bar). evPtr skips the events whose longest window ended before this bar (stateless: a binary search per bar).
+int  evPtr      = f_evFirst(evT, time - EV_POST_MAX * MIN_MS)
+int  evDecision = f_evCode(evT, evTr, evPtr, time, tcB)
+int  evEntry1   = f_evCode(evT, evTr, evPtr, tcB, tcB + tfMs)
+int  evEntry2   = f_evCode(evT, evTr, evPtr, tcB + tfMs, tcB + 2 * tfMs)
+bool evInH      = f_evInH(evT, evPtr, tcB, tcB + hPlan * tfMs)
+int  evList     = evT.size() == 0 ? EVL_EMPTY : evT.last() < time ? EVL_STALE : EVL_OK
+// Data-window pack of the four event states (decision, entry 1, entry 2, in-horizon)
+int  evPack     = 1000 * evDecision + 100 * evEntry1 + 10 * evEntry2 + (evInH ? 1 : 0)
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// §10 CONTEXT SERIES
 // ═══════════════════════════════════════════════════════════════════════════════
 // ── M03 chart pivots (ARCH §4.1; MATH F-08, AI-14; FEATURE_REGISTRY STR-01) ─────────────────────────────────────
 // Bar i is a swing high of order p when hi_i > max(hi_{i-p..i-1}) and hi_i >= max(hi_{i+1..i+p}): leftmost wins on
@@ -1551,10 +1891,6 @@ float fvgQBase = 0.40 * math.min(1.0, fvB1 / (dispMult * fvA2)) + 0.20 * (fvR1 >
 // first-partial-period fold with its two extra requests (ARCH §16.1; DOL_V2_MIGRATION M113, M114).
 [dTrkNew, dTrkH, dTrkHB, dTrkL, dTrkLB] = f_rangeTrack(f_changedT(pdT))
 [wTrkNew, wTrkH, wTrkHB, wTrkL, wTrkLB] = f_rangeTrack(f_changedT(pwT))
-bool intraOK = timeframe.isintraday and timeframe.in_seconds() <= 3600
-[asEnd, asH, asHB, asL, asLB] = f_sessTrack(sessAs, tz)
-[lnEnd, lnH, lnHB, lnL, lnLB] = f_sessTrack(sessLo, tz)
-[nyEnd, nyH, nyHB, nyL, nyLB] = f_sessTrack(sessNA, tz)
 
 // Chart above the EXE row with auto-fit off: the bias table's warning row (DOL_V2_MIGRATION M121). With auto-fit on
 // the ladder steps up instead, and a row at or below the chart timeframe reads N/A through q_k.
@@ -1574,6 +1910,8 @@ var StrS     s03s = StrS.new()
 var M03State s03  = M03State.new(array.new<int>(), array.new<int>(), array.new<float>(), array.new<float>(), array.new<float>())   // cap 6 (fbT, fbD, fbR), cap 1000 (unH, unL: UNSW_CAP)
 var M08State s08  = M08State.new()
 var M18State s18  = M18State.new()
+// M12: per-session arrays of N_SESS = 5 (fixed size)
+var M12State s12  = M12State.new(array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<float>(N_SESS, na), array.new<float>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, SM_GRID), array.new<float>(N_SESS, na), array.new<float>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<int>(N_SESS, na), array.new<bool>(N_SESS, false))   // cap 5 each (N_SESS)
 
 var array<Level> pool   = array.new<Level>()
 var array<Ext>   extReg = array.new<Ext>()
@@ -1623,6 +1961,81 @@ var float parNear = na
 // ═══════════════════════════════════════════════════════════════════════════════
 // §12 STATE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
+// E1 · M12 session step (ARCH §4.2 E1, §15 rules 6-7; MATH F-23; E8 D.2). The methods mutate the M12State object
+// only (ARCH §5: a function cannot reassign a global).
+// Finalise session i's pending instance: its high and low become the held level (sessH / sessL with its method) and,
+// when its end E is the latest of this bar's finalisations, the bar's finalised instance. An instance without a value
+// (no bar-open member and no intrabar inside it, e.g. an early close) finalises nothing and the held level stays.
+method finSess(M12State this, int i) =>
+    float h = this.pH.get(i)
+    if not na(h)
+        int e = this.pE.get(i)
+        this.hH.set(i, h)
+        this.hL.set(i, this.pL.get(i))
+        this.hHB.set(i, this.pHB.get(i))
+        this.hLB.set(i, this.pLB.get(i))
+        this.hM.set(i, this.pM.get(i))
+        this.fin.set(i, true)
+        if na(this.finE) or e >= this.finE
+            this.finE    := e
+            this.finH    := h
+            this.finL    := this.pL.get(i)
+            this.finCode := 10 * (i + 1) + this.pM.get(i)
+    this.pS.set(i, na)
+    this.pE.set(i, na)
+
+// One price pair into session i's pending instance, with the bar that printed it (the first print wins a tie)
+method addSess(M12State this, int i, float h, float l, int b) =>
+    if not na(h) and (na(this.pH.get(i)) or h > this.pH.get(i))
+        this.pH.set(i, h)
+        this.pHB.set(i, b)
+    if not na(l) and (na(this.pL.get(i)) or l < this.pL.get(i))
+        this.pL.set(i, l)
+        this.pLB.set(i, b)
+
+// Clear this bar's finalisation outputs (first thing on every bar the session step runs)
+method resetFin(M12State this) =>
+    this.fin.fill(false)
+    this.finH    := na
+    this.finL    := na
+    this.finCode := na
+    this.finE    := na
+
+// The step of session i on one confirmed bar [t, tc) whose local date gives the instance [sT, eT) (na: session off):
+//  1. a pending instance of an earlier date finalises here: its end passed (tc >= its E), during its last bars or
+//     during a data hole (an instance never spans two local dates);
+//  2. a bar that overlaps [sT, eT) adds its high and low unless it straddles S or E (MATH F-23). A straddling bar adds
+//     the high and low of its R7 intrabars that open inside [sT, eT) (ARCH §15 rule 7; method EXACT via R7) when it has
+//     intrabars and every boundary it straddles falls on their grid; otherwise it adds its own high and low only when
+//     it opens inside the session (E8 A1), and the instance is APPROX;
+//  3. the instance is final at the close of the chart bar that contains its end, time_close >= E (ARCH §15 rule 6;
+//     v2 finalised one bar later).
+method stepSess(M12State this, int i, int sT, int eT, int t, int tc, float hi, float lo, array<R7Bar> ib, int ibMs) =>
+    if not na(this.pS.get(i)) and this.pS.get(i) != sT
+        this.finSess(i)
+    if not na(sT) and t < eT and tc > sT
+        if na(this.pS.get(i))
+            this.pS.set(i, sT)
+            this.pE.set(i, eT)
+            this.pH.set(i, na)
+            this.pL.set(i, na)
+            this.pM.set(i, SM_GRID)
+        bool stS = t < sT and sT < tc
+        bool stE = t < eT and eT < tc
+        if not (stS or stE)
+            this.addSess(i, hi, lo, bar_index)
+        else if ib.size() > 0 and (not stS or (sT - t) % ibMs == 0) and (not stE or (eT - t) % ibMs == 0)
+            this.pM.set(i, math.min(this.pM.get(i), SM_LTF))
+            for o in ib
+                if o.t >= sT and o.t < eT
+                    this.addSess(i, o.h, o.l, bar_index)
+        else
+            this.pM.set(i, SM_APPROX)
+            if t >= sT
+                this.addSess(i, hi, lo, bar_index)
+    if not na(this.pS.get(i)) and this.pS.get(i) == sT and tc >= this.pE.get(i)
+        this.finSess(i)
+
 // E0 · M01 (ARCH §4.2 E0, §3.1 row 01): bring the integrity ring up to this bar and set integInH. The engine skips
 // bars without valid data, so the bars since its last run are caught up from the global integFlag series (a
 // history read of a global series, at most INTEG_RING - 1 bars back). Ring entries older than INTEG_RING bars leave.
@@ -2145,6 +2558,22 @@ string ifvgMsg    = ""
 // The every-bar engine (ARCH §2 principle 4, §4.2): it runs on every confirmed bar with valid data, from the
 // first bar of the chart; no last_bar_index window decides state. A bar without valid data skips the engine
 // and E0 catches its integrity flags up on the next valid bar.
+//
+// ── E1 · M12 session step (ARCH §4.2 E1; §15 rules 6-7) ─────────────────────────────────────────────────────────
+// Its own block, ahead of the engine, on every confirmed bar with a valid bar (m12OK: OHLC and time). A session's
+// high and low need no A, and the engine's dataOK (A computable, from bar 13) would leave the first bars out of a
+// session's value (STEP_LOG S6). R7's intrabars are read here only (lint L-REQ). The engine's step 10 reads s12.
+bool m12Ran = false
+if barstate.isconfirmed and m12OK
+    m12Ran := true
+    s12.resetFin()
+    if sessOK
+        s12.stepSess(0, sS1, sE1, time, tcB, high, low, ltfBars, ltfMs)
+        s12.stepSess(1, sS2, sE2, time, tcB, high, low, ltfBars, ltfMs)
+        s12.stepSess(2, sS3, sE3, time, tcB, high, low, ltfBars, ltfMs)
+        s12.stepSess(3, sS4, sE4, time, tcB, high, low, ltfBars, ltfMs)
+        s12.stepSess(4, sS5, sE5, time, tcB, high, low, ltfBars, ltfMs)
+
 if barstate.isconfirmed and dataOK
     // ── E0 · M01 data integrity: the integrity ring and integInH ────────────
     s01.stepE0(H)
@@ -2434,16 +2863,19 @@ if barstate.isconfirmed and dataOK
         int   aPwL   = math.abs(wTrkL - pwL) <= syminfo.mintick * 0.5 ? wTrkLB : f_barAtTime(pwT, anchorMax)
         regNew := f_pushExt(extReg, pwH, true, SRC_PW, aPwH, pwProm) or regNew
         regNew := f_pushExt(extReg, pwL, false, SRC_PW, aPwL, pwProm) or regNew
-    if useSess and intraOK
-        if asEnd
-            regNew := f_pushExt(extReg, asH, true, 3, asHB, (asH - asL) / atr14 * 0.5) or regNew
-            regNew := f_pushExt(extReg, asL, false, 3, asLB, (asH - asL) / atr14 * 0.5) or regNew
-        if lnEnd
-            regNew := f_pushExt(extReg, lnH, true, 4, lnHB, (lnH - lnL) / atr14 * 0.5) or regNew
-            regNew := f_pushExt(extReg, lnL, false, 4, lnLB, (lnH - lnL) / atr14 * 0.5) or regNew
-        if nyEnd
-            regNew := f_pushExt(extReg, nyH, true, 5, nyHB, (nyH - nyL) / atr14 * 0.5) or regNew
-            regNew := f_pushExt(extReg, nyL, false, 5, nyLB, (nyH - nyL) / atr14 * 0.5) or regNew
+    // Session highs and lows (M12) on the bar that finalised them, the close of the bar containing the session end
+    // (ARCH §15 rule 6; v2 inserted them one bar later), anchored on the bars that printed them. All five sessions:
+    // Asia, London, NY AM, NY PM and the custom one (SRC 3, 4, 5, 9, 10). The EXACT / APPROX flag stays with M12
+    // (s12.hM): S7's Liq carries it as RC_APPROX. The arrival guard of f_pushExt applies (ARCH §3.3 E-5).
+    if useSess and intraOK and m12Ran
+        for i = 0 to N_SESS - 1
+            if s12.fin.get(i)
+                float sxH  = s12.hH.get(i)
+                float sxL  = s12.hL.get(i)
+                float sxPr = (sxH - sxL) / atr14 * 0.5
+                int   sxSr = i == 0 ? SRC_ASIA : i == 1 ? SRC_LDN : i == 2 ? SRC_NYAM : i == 3 ? SRC_NYPM : SRC_CUSTOM
+                regNew := f_pushExt(extReg, sxH, true, sxSr, s12.hHB.get(i), sxPr) or regNew
+                regNew := f_pushExt(extReg, sxL, false, sxSr, s12.hLB.get(i), sxPr) or regNew
     // over capacity: evict the entry farthest from price in slow ATR (ARCH §6.1 Ext; replaces
     // v2's tier decayed on a freshness clock, DOL_V2_MIGRATION M174). Far entries are what the
     // registry keeps for re-entry, but beyond the cap the farthest is the least reachable.
@@ -2861,26 +3293,15 @@ plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
 // transient parity plots (BUILD_PLAN §1: listed in STEP_LOG.md, removed by S20). S5 retired 12 of the S2-S4 ones to
 // fit its own under the 31-plot transient cap (ARCH §16.2): "PARITY S2 Nearest In-Band", the eight "PARITY S3 …"
 // plots (ATR14, ATR100, lvr, GAP, HOLE, integInH, dataOK, tau) and "PARITY S4 PMH / PML / new M"; their gates passed
-// at S2-S4 (STEP_LOG) and the S3 / S4 values are still exported by ref_s3_atr.py / ref_s4_htf_levels.py.
+// at S2-S4 (STEP_LOG) and the S3 / S4 values are still exported by ref_s3_atr.py / ref_s4_htf_levels.py. S6 retired
+// the other eleven "PARITY S4 …" plots (PDH, PDL, PWH, PWL, new D / W / HTF / STF, the HTF / STF / EXE rows) and
+// "PARITY S5 Ac / neff" (the M18 readouts of those rows) for its fifteen: their gates passed at S4 and S5, and
+// ref_s4_htf_levels.py and ref_s5_structure.py still export them.
 plot(parPx, "PARITY S2 DOL Price", color = cGhost, display = display.data_window)
-// PARITY S4 (BUILD_PLAN S4 acceptance; behavioural/S4.sh compares the levels and flags with ref_s4_htf_levels.py and
-// runs the prefix test and its leak controls on all of them; S20 removes them). The request outputs after the
-// validity rule, every bar. The row plots are s_k where q_k = 1, else na (N/A).
-plot(pdH, "PARITY S4 PDH [L1]", color = cGhost, display = display.data_window)
-plot(pdL, "PARITY S4 PDL [L1]", color = cGhost, display = display.data_window)
-plot(pwH, "PARITY S4 PWH [L1]", color = cGhost, display = display.data_window)
-plot(pwL, "PARITY S4 PWL [L1]", color = cGhost, display = display.data_window)
-plot(newD ? 1 : 0, "PARITY S4 new D [L1]", color = cGhost, display = display.data_window)
-plot(newW ? 1 : 0, "PARITY S4 new W [L1]", color = cGhost, display = display.data_window)
-plot(newHTF ? 1 : 0, "PARITY S4 new HTF [L1]", color = cGhost, display = display.data_window)
-plot(newSTF ? 1 : 0, "PARITY S4 new STF [L1]", color = cGhost, display = display.data_window)
-plot(qH == 1 ? sH : na, "PARITY S4 HTF row [L4]", color = cGhost, display = display.data_window)
-plot(qS == 1 ? sS : na, "PARITY S4 STF row [L4]", color = cGhost, display = display.data_window)
-plot(qE == 1 ? sE : na, "PARITY S4 EXE row [L4]", color = cGhost, display = display.data_window)
 // PARITY S5 (BUILD_PLAN S5 acceptance; behavioural/S5.sh compares them with ref_s5_structure.py, exact on every bar;
 // S20 removes them). Pivots: the price on the (closed) confirmation bar, else na. brk*: direction × label (I(3): 1 first,
 // 2 BOS, 3 CHoCH; S(5): 1 INIT, 2 BOS, 3 CHoCH), 0 none; lvl*: the broken level on a break bar, else na. rc: the M03
-// reason-code bits of the bar (RS_*). Box edges: na while no box is active. Ac: A_c toward the buy side (f_Ac(1)).
+// reason-code bits of the bar (RS_*). Box edges: na while no box is active.
 plot(barstate.isconfirmed ? pvH3 : na, "PARITY S5 pvH3 [L3]", color = cGhost, display = display.data_window)
 plot(barstate.isconfirmed ? pvL3 : na, "PARITY S5 pvL3 [L3]", color = cGhost, display = display.data_window)
 plot(barstate.isconfirmed ? pvH5 : na, "PARITY S5 pvH5 [L3]", color = cGhost, display = display.data_window)
@@ -2896,5 +3317,26 @@ plot(trState, "PARITY S5 trState [L4]", color = cGhost, display = display.data_w
 plot(e4Ran ? s03.rc : 0, "PARITY S5 rc [L3]", color = cGhost, display = display.data_window)
 plot(s03.bxA ? s03.bxTop : na, "PARITY S5 boxTop [L3]", color = cGhost, display = display.data_window)
 plot(s03.bxA ? s03.bxBot : na, "PARITY S5 boxBot [L3]", color = cGhost, display = display.data_window)
-plot(f_Ac(1), "PARITY S5 Ac [L4]", color = cGhost, display = display.data_window)
-plot(s18.nEff, "PARITY S5 neff [L4]", color = cGhost, display = display.data_window)
+// PARITY S6 (BUILD_PLAN S6 acceptance; behavioural/S6.sh compares them with ref_s6_sessions.py, exact on every bar;
+// S20 removes them). sessIn: bit id - 1 = the bar opens inside session id (1 Asia, 2 London, 3 NY AM, 4 NY PM,
+// 5 custom). The instance finalised on this bar (two on one bar: the later end): code 10·id + method (2 EXACT grid,
+// 1 EXACT via R7, 0 APPROX), its high and low only when EXACT. Breaks: count, the first three offsets k and the packed
+// types 100·T1 + 10·T2 + T3 (1 HALT, 2 WEEKEND, 3 OVERNIGHT). ev: 1000·decision + 100·entry 1 + 10·entry 2 + in-horizon
+// (2 POOR, 1 MARGINAL). evList: 0 OK, 1 EMPTY, 2 STALE. evParsed / evRejected: "events: n read, m rejected".
+bool  s6Fin  = m12Ran and not na(s12.finCode)
+bool  s6Ex   = s6Fin and s12.finCode % 10 >= SM_LTF
+plot(sessIn, "PARITY S6 sessIn [L3]", color = cGhost, display = display.data_window)
+plot(s6Ex ? s12.finH : na, "PARITY S6 sessFinHx [L1]", color = cGhost, display = display.data_window)
+plot(s6Ex ? s12.finL : na, "PARITY S6 sessFinLx [L1]", color = cGhost, display = display.data_window)
+plot(s6Fin ? s12.finCode : na, "PARITY S6 sessFinCode [L3]", color = cGhost, display = display.data_window)
+plot(slotIdx, "PARITY S6 slotIdx [L3]", color = cGhost, display = display.data_window)
+plot(thinWin ? 1 : 0, "PARITY S6 thinWin [L3]", color = cGhost, display = display.data_window)
+plot(brkN, "PARITY S6 brkN [L3]", color = cGhost, display = display.data_window)
+plot(brkK1, "PARITY S6 brkK1 [L3]", color = cGhost, display = display.data_window)
+plot(brkK2, "PARITY S6 brkK2 [L3]", color = cGhost, display = display.data_window)
+plot(brkK3, "PARITY S6 brkK3 [L3]", color = cGhost, display = display.data_window)
+plot(brkT, "PARITY S6 brkT [L3]", color = cGhost, display = display.data_window)
+plot(evPack, "PARITY S6 ev [L3]", color = cGhost, display = display.data_window)
+plot(evList, "PARITY S6 evList [L3]", color = cGhost, display = display.data_window)
+plot(evParsed, "PARITY S6 evParsed [L1]", color = cGhost, display = display.data_window)
+plot(evRejected, "PARITY S6 evRejected [L1]", color = cGhost, display = display.data_window)
