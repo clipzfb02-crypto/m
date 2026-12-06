@@ -1108,14 +1108,25 @@ def run_engine(bars: Mapping[str, Any], consts: Mapping[str, Any], params: Optio
 # =====================================================================================================================
 # Path B: the brute-force recompute from the records (independent of the running sums)
 # =====================================================================================================================
+def _pathb_columns() -> List[str]:
+    return ["n", "k", "S", "SV", "distinct"] + [f"{x}_{g[0]}" for g in GROUPS for x in ("N", "R")]
+
+
 def window_bruteforce(probes: pd.DataFrame, tau: Any, engine: Any, consts: Mapping[str, Any]) -> pd.DataFrame:
-    """Per-bar window statistics recomputed from the record list, without running sums and without the ring code:
-    blocks are rebuilt from the kept records (block = tau0 // W_blk_tau), each block's creation bar (its first
-    record), closure bar (D2: first engine bar >= its last probe's leave bar with tau >= the block end), window
-    eviction bar (D3) and ring-full eviction (B_max, in creation order) are derived per block; then on every bar
-    the member blocks' records give n, k, S, SV directly and V = G/(G-1) sum over the closed members of
-    (S_g - N_g e)^2 (D4), per variance group. probes: the stream with resBar / status / y (any source)."""
-    H, W_cal = int(consts["H"]), int(consts["W_cal"])
+    """Per-bar window statistics recomputed from the record list, without running sums and without the ring code.
+    Blocks are rebuilt from the kept records (block = tau0 // W_blk_tau); per block, in closed form:
+      created  = the resolution bar of its first record (D1);
+      closed   = the first engine bar >= max(created, the last leave bar of ANY probe issued in the block, kept or
+                 discarded) with tau >= (idx + 1) W_blk_tau (D2, literally "none of its probes is pending");
+      evictWin = the first engine bar >= closed with bar - lastIssueBar > W_cal (D3);
+      evictFull= the creation bar of the block that finds B_max blocks present (oldest present one leaves; a block
+                 window-evicted on that same bar is still present, ARCH E2 order: add, close, evict).
+    On every bar the member blocks (created <= t < eviction) give n, k, S, SV, the distinct issue bars, the span
+    (D7) and per variance group (N, R) as per-block prefix sums over the records resolved by t; V and the group V's
+    are G/(G-1) sum over the closed members of (R_g - N_g e)^2 with e = R/N over the window (D4).
+    Assumes a block index is never re-created after a full-ring eviction of an open block (the agreement with
+    path A flags it if it happens). probes: the stream with resBar / status / y (any source)."""
+    W_cal = int(consts["W_cal"])
     Wt, B_max = int(consts["W_blk_tau"]), int(consts["B_max"])
     tau = np.asarray(tau, dtype=np.int64)
     eng = np.asarray(engine, dtype=bool)
@@ -1127,10 +1138,8 @@ def window_bruteforce(probes: pd.DataFrame, tau: Any, engine: Any, consts: Mappi
     blk_all = tau0 // Wt
     leave = np.where(st == PENDING, np.inf, res)
     kept = np.flatnonzero(st == KEPT)
-    # kept records in resolution order (stable on issue order)
-    order = kept[np.argsort(res[kept], kind="stable")]
+    order = kept[np.argsort(res[kept], kind="stable")]          # resolution order, ties in issue order
     rb = blk_all[order]
-    # per record values
     y = pr["y"].to_numpy(dtype=np.float64)[order]
     ph = pr["pDisp"].to_numpy(dtype=np.float64)[order]
     pp = pr["pPrior"].to_numpy(dtype=np.float64)[order]
@@ -1140,127 +1149,123 @@ def window_bruteforce(probes: pd.DataFrame, tau: Any, engine: Any, consts: Mappi
     b0 = pr["bar0"].to_numpy(dtype=np.int64)[order]
     rr = res[order].astype(np.int64)
     r = y - ph
-    gvals = {"all": (np.ones_like(r), r), "prior0": (np.ones_like(r), y - pp), "sel": ((ro == 1) * 1.0, r * (ro == 1))}
+    one = np.ones_like(r)
+    gvals: Dict[str, Tuple[np.ndarray, np.ndarray]] = {"all": (one, r), "prior0": (one, y - pp),
+                                                       "sel": ((ro == 1) * 1.0, r * (ro == 1))}
     for g in range(3):
         m = (gg == g) * 1.0
         gvals[f"g{g}"] = (m, r * m)
     for s in range(4):
         m = (ss == s) * 1.0
         gvals[f"s{s}"] = (m, r * m)
-    # blocks in creation order (first record's resolution bar, then block index)
-    ub = []
-    seen = {}
-    for j, bid in enumerate(rb.tolist()):
+    names = [g[0] for g in GROUPS]
+    # ---- blocks in creation order
+    ub: List[int] = []
+    seen: Dict[int, int] = {}
+    for bid in rb.tolist():
         if bid not in seen:
             seen[bid] = len(ub)
             ub.append(bid)
     nbk = len(ub)
     bpos = np.array([seen[x] for x in rb.tolist()], dtype=np.int64)
-    created = np.full(nbk, -1, dtype=np.int64)
-    first = np.full(nbk, np.iinfo(np.int64).max, dtype=np.int64)
-    last = np.full(nbk, -1, dtype=np.int64)
-    for j in range(len(rb)):
-        k_ = bpos[j]
-        if created[k_] < 0:
-            created[k_] = rr[j]
-        first[k_] = min(first[k_], b0[j])
-        last[k_] = max(last[k_], b0[j])
-    # closure (D2)
+    # records grouped by block (stable: keeps resolution order inside a block)
+    grp = np.argsort(bpos, kind="stable")
+    cnt_b = np.bincount(bpos, minlength=nbk) if nbk else np.zeros(0, np.int64)
+    off = np.concatenate([[0], np.cumsum(cnt_b)]).astype(np.int64)
+    rr_g, b0_g = rr[grp], b0[grp]
+    # distinct issue bars per block: a record whose bar0 differs from the previous record of its block
+    dist = np.ones(len(grp))
+    if len(grp):
+        same_blk = np.concatenate([[False], bpos[grp][1:] == bpos[grp][:-1]])
+        same_bar = np.concatenate([[False], b0_g[1:] == b0_g[:-1]])
+        dist[same_blk & same_bar] = 0.0
+    cols = [one, y, r, ph * (1.0 - ph)]
+    for nm in names:
+        cols += [gvals[nm][0], gvals[nm][1]]
+    X = np.column_stack(cols)[grp] if len(grp) else np.zeros((0, 4 + 2 * len(names)))
+    X = np.column_stack([X[:, :4], dist, X[:, 4:]]) if len(grp) else np.zeros((0, 5 + 2 * len(names)))
+    C = X.shape[1]
+    # per-block prefix sums with a leading zero row per block (no cross-block cancellation)
+    pref = np.zeros((len(grp) + nbk, C))
+    off2 = off + np.arange(nbk + 1)
+    for k_ in range(nbk):
+        a, b = off[k_], off[k_ + 1]
+        pref[off2[k_] + 1: off2[k_] + 1 + (b - a)] = np.cumsum(X[a:b], axis=0)
+    created = np.array([rr_g[off[k_]] for k_ in range(nbk)], dtype=np.int64)
+    first = np.array([b0_g[off[k_]] for k_ in range(nbk)], dtype=np.int64)
+    last_full = np.array([b0_g[off[k_ + 1] - 1] for k_ in range(nbk)], dtype=np.int64)
+    # ---- closure (D2)
     next_eng = np.full(N + 1, N, dtype=np.int64)
     for i in range(N - 1, -1, -1):
         next_eng[i] = i if eng[i] else next_eng[i + 1]
-    lastleave = np.zeros(nbk)
-    for k_, bid in enumerate(ub):
-        m = blk_all == bid
-        lastleave[k_] = float(np.max(leave[m])) if m.any() else -np.inf
     closed = np.full(nbk, N, dtype=np.int64)
     for k_, bid in enumerate(ub):
-        if not np.isfinite(lastleave[k_]):
+        lv = leave[blk_all == bid]
+        ll = float(lv.max()) if len(lv) else -np.inf
+        if not np.isfinite(ll):
             continue
-        start = max(int(created[k_]), int(lastleave[k_]))
-        endtau = (bid + 1) * Wt
-        cand = np.flatnonzero(eng[start:] & (tau[start:] >= endtau))
+        start = max(int(created[k_]), int(ll))
+        cand = np.flatnonzero(eng[start:] & (tau[start:] >= (bid + 1) * Wt))
         if len(cand):
             closed[k_] = start + int(cand[0])
-    # window eviction (D3) and ring-full eviction (creation order)
+    # ---- window eviction (D3)
     ev_win = np.full(nbk, N, dtype=np.int64)
     for k_ in range(nbk):
         if closed[k_] >= N:
             continue
-        thr = int(last[k_]) + W_cal + 1                       # t - last > W_cal  <=>  t >= last + W_cal + 1
-        t0 = max(int(closed[k_]), thr)
+        t0 = max(int(closed[k_]), int(last_full[k_]) + W_cal + 1)
         if t0 < N:
-            ev_win[k_] = int(next_eng[t0]) if next_eng[t0] < N else N
+            ev_win[k_] = int(next_eng[t0])
+    # ---- ring-full eviction, in creation order
     ev_full = np.full(nbk, N, dtype=np.int64)
+    present: List[int] = []
     for m_ in range(nbk):
         c_m = int(created[m_])
-        present = [j for j in range(m_) if ev_full[j] >= N and not ev_win[j] < c_m and int(created[j]) <= c_m
-                   and not (ev_full[j] < N)]
-        # a block evicted by window on bar c_m is still in the ring when blocks are created on c_m (E2 order)
-        present = [j for j in present if ev_win[j] >= c_m]
+        present = [j for j in present if ev_win[j] >= c_m and ev_full[j] >= N]
         if len(present) >= B_max:
             ev_full[present[0]] = c_m
+            present = present[1:]
+        present.append(m_)
     evict = np.minimum(ev_win, ev_full)
-    # per-block group sums
-    ngrp = len(GROUPS)
-    blkN = np.zeros((nbk, ngrp))
-    blkS = np.zeros((nbk, ngrp))
-    names = [g[0] for g in GROUPS]
-    for gi, nm in enumerate(names):
-        mn, ms = gvals[nm]
-        np.add.at(blkN[:, gi], bpos, mn)
-        np.add.at(blkS[:, gi], bpos, ms)
-    # per-record cumulative sums for the partially resolved (open) blocks
-    recs_of = [np.flatnonzero(bpos == k_) for k_ in range(nbk)]
-    out = {c: np.full(N, np.nan) for c in ("n", "k", "S", "SV", "G", "V", "nBlk", "distinct", "span")}
+    # ---- per bar
+    outc = ["n", "k", "S", "SV", "G", "V", "nBlk", "distinct", "span"]
+    out = {c: np.zeros(N) for c in outc}
     for nm in names[1:]:
-        out[f"n_{nm}"] = np.full(N, np.nan)
-        out[f"S_{nm}"] = np.full(N, np.nan)
-        out[f"V_{nm}"] = np.full(N, np.nan)
-    pq = ph * (1.0 - ph)
-    distinct_rec = np.zeros(len(rb))
-    for k_ in range(nbk):
-        idx = recs_of[k_]
-        prev = None
-        for j in idx:
-            distinct_rec[j] = 1.0 if b0[j] != prev else 0.0
-            prev = b0[j]
+        for x in ("n", "S", "V"):
+            out[f"{x}_{nm}"] = np.zeros(N) if x != "V" else np.full(N, np.nan)
+    out["V"][:] = np.nan
+    gN = np.arange(len(names)) * 2 + 5
+    keys = bpos[grp] * (N + 1) + rr_g if len(grp) else np.zeros(0, np.int64)
+    blkTot = np.array([pref[off2[k_] + cnt_b[k_]] for k_ in range(nbk)]) if nbk else np.zeros((0, C))
     for t in range(N):
         mem = np.flatnonzero((created <= t) & (evict > t))
         if len(mem) == 0:
-            out["n"][t] = out["k"][t] = out["S"][t] = out["SV"][t] = 0.0
-            out["G"][t] = out["nBlk"][t] = out["distinct"][t] = out["span"][t] = 0.0
-            for nm in names[1:]:
-                out[f"n_{nm}"][t] = out[f"S_{nm}"][t] = 0.0
             continue
-        sel = np.concatenate([recs_of[k_][rr[recs_of[k_]] <= t] for k_ in mem])
-        n = float(len(sel))
-        out["n"][t] = n
-        out["k"][t] = float(y[sel].sum())
-        out["S"][t] = float(r[sel].sum())
-        out["SV"][t] = float(pq[sel].sum())
-        out["distinct"][t] = float(distinct_rec[sel].sum())
-        out["nBlk"][t] = float(len(mem))
-        out["span"][t] = float(last[mem].max() - first[mem].min())
+        c_ = np.searchsorted(keys, mem * (N + 1) + t, side="right") - off[mem]
+        rows = pref[off2[mem] + c_]
+        tot = rows.sum(axis=0)
+        out["n"][t], out["k"][t], out["S"][t], out["SV"][t], out["distinct"][t] = tot[0], tot[1], tot[2], tot[3], \
+            tot[4]
+        out["nBlk"][t] = len(mem)
+        has = c_ > 0
+        if has.any():
+            lastnow = b0_g[off[mem][has] + c_[has] - 1]
+            out["span"][t] = float(lastnow.max() - first[mem][has].min())
         cl = mem[closed[mem] <= t]
         G = len(cl)
         out["G"][t] = G
         for gi, nm in enumerate(names):
-            mn, ms = gvals[nm]
-            nn, sg = float(mn[sel].sum()), float(ms[sel].sum())
-            if G >= 2 and n > 0 and nn >= 0:
-                e = sg / nn if nn > 0 else 0.0
-                V = G / (G - 1.0) * float(np.sum((blkS[cl, gi] - blkN[cl, gi] * e) ** 2)) if nn > 0 else math.nan
-            else:
-                V = math.nan
+            nn, sg = float(tot[gN[gi]]), float(tot[gN[gi] + 1])
+            V = math.nan
+            if G >= 2 and nn > 0:
+                e = sg / nn
+                V = G / (G - 1.0) * float(np.sum((blkTot[cl, gN[gi] + 1] - blkTot[cl, gN[gi]] * e) ** 2))
             if nm == "all":
                 out["V"][t] = V
             else:
-                out[f"n_{nm}"][t] = nn
-                out[f"S_{nm}"][t] = sg
-                out[f"V_{nm}"][t] = V
+                out[f"n_{nm}"][t], out[f"S_{nm}"][t], out[f"V_{nm}"][t] = nn, sg, V
     df = pd.DataFrame(out)
-    df.attrs["blocks"] = pd.DataFrame({"idx": ub, "created": created, "first": first, "last": last,
+    df.attrs["blocks"] = pd.DataFrame({"idx": ub, "created": created, "first": first, "last": last_full,
                                        "closed": closed, "evictWin": ev_win, "evictFull": ev_full})
     return df
 
