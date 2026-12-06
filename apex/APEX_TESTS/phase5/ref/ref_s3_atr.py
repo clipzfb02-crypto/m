@@ -426,14 +426,17 @@ def pinets_p10(x: Any) -> np.ndarray:
 
 
 def asset_class(root: str, type_: str) -> str:
-    """MATH F-05: EQIDX / ENERGY / METALS by syminfo.root, CRYPTO by syminfo.type == "crypto", else OTHER."""
+    """MATH F-05 / ARCH §8.2 (governing per ARCH §20.2 R-22): EQIDX / ENERGY / METALS by syminfo.root only when
+    syminfo.type == "futures" (a stock whose root is CL or ES is OTHER), CRYPTO by syminfo.type == "crypto", else
+    OTHER."""
     r = str(root).upper()
-    if r in _F_EQIDX:
-        return "EQIDX"
-    if r in _F_ENERGY:
-        return "ENERGY"
-    if r in _F_METALS:
-        return "METALS"
+    if str(type_) == "futures":
+        if r in _F_EQIDX:
+            return "EQIDX"
+        if r in _F_ENERGY:
+            return "ENERGY"
+        if r in _F_METALS:
+            return "METALS"
     if str(type_) == "crypto":
         return "CRYPTO"
     return "OTHER"

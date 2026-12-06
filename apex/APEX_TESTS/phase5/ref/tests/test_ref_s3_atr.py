@@ -244,6 +244,9 @@ class TestM02Fixtures(unittest.TestCase):
         self.assertEqual(s3.asset_class("MGC", "futures"), "METALS")
         self.assertEqual(s3.asset_class("BTCUSDT", "crypto"), "CRYPTO")
         self.assertEqual(s3.asset_class("EURUSD", "forex"), "OTHER")
+        # MATH F-05 / ARCH §8.2 (ARCH §20.2 R-22): the root sets apply only to futures
+        self.assertEqual(s3.asset_class("CL", "stock"), "OTHER")
+        self.assertEqual(s3.asset_class("ES", "index"), "OTHER")
         self.assertEqual(s3.tf_group(900), "<=15m")
         self.assertEqual(s3.tf_group(901), ">15m")
         c = s3.symbol_constants("NQ", 3_600_000)
