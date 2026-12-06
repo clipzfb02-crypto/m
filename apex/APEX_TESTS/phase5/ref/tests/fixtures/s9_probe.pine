@@ -4,8 +4,11 @@
 // PineTS: the slot tables as `var` rings written after the global reads (the table as of t-1), the eager commit of
 // one mean per (home-zone date, slot) occurrence on dataOK bars, ta.rma/ta.percentrank on the ratio, the latched
 // WARMUP rule, the Hys-B machine on engine bars, the tercile clock, the shock clock, volume trust and RVOL.
-// Home zone: Etc/UTC for crypto, else America/New_York (the S6 templates; run on NQ / ES / BTC). Plot titles = reference
-// column names (no [L] tags: this is a test fixture, not the product; the product's titles are in ref_s9_vol.md).
+// Home zone: Etc/UTC for crypto, else America/New_York (the S6 templates; run on NQ / ES / BTC, which all have one; a
+// chart with no template has slotIdx na, pi = pctRaw and no tables, ARCH §20.2 R-28, which this probe does not model).
+// Plot titles = reference column names (no [L] tags: this is a test fixture, not the product; the product's titles
+// are in ref_s9_vol.md). Rulings 2026-12-06: the WARMUP window counts engine bars (R-32); wV = 0 until bar 99 and on
+// an na-volume bar (R-34).
 indicator("s9 probe", overlay = false)
 
 string NY = syminfo.type == "crypto" ? "Etc/UTC" : "America/New_York"   // the home zone (S6 TEMPLATES)
@@ -84,8 +87,21 @@ float pctDs = hasSlots and runDs > 500 ? pdRaw : na
 float pctRaw = runA > 500 ? prRaw : na
 float pi = hasSlots ? pctDs : pctRaw
 
-// ---- WARMUP (ARCH §6.3): every one of the last 500 bars read a slot with >= 5 sessions; latched
-float volSlotMin = hasSlots ? ta.lowest(math.min(slotN, 5), 500) : na
+// ---- WARMUP (ARCH §6.3, §20.2 R-32): every one of the last 500 ENGINE bars read a slot with >= 5 sessions; latched.
+// lastSeen[v] = the engine-bar count at which min(slotN, 5) == v was last read, so volSlotMin = the smallest v read
+// within the last 500 engine bars (6 reads per bar; held on a non-engine bar; na before the first engine bar).
+var array<int> lastSeen = array.new<int>(6, 0)
+var int engN = 0
+if dataOK and hasSlots
+    engN += 1
+    array.set(lastSeen, int(math.min(slotN, 5)), engN)
+float volSlotMin = na
+if hasSlots and engN > 0
+    for k = 0 to 5
+        int v = 5 - k
+        int ls = array.get(lastSeen, v)
+        if ls > 0 and engN - ls < 500
+            volSlotMin := v
 bool volWarmNow = hasSlots ? not na(pi) and volSlotMin >= 5 : not na(pi)
 var bool volWarm = false
 if volWarmNow
@@ -161,7 +177,8 @@ var int same = 0
 same := volume == volume[1] ? same + 1 : 0
 bool constV = ta.stdev(vz, 100) == 0 or same >= 19
 float zeroShr = math.sum(vz == 0 ? 1 : 0, 100) / 100
-float wV = noVol or constV ? 0.0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1.0)
+// R-34: 0 (INSUFFICIENT) until bar 99, when both windows are full, and on an na-volume bar; windows on nz(volume)
+float wV = bar_index < 99 or na(volume) ? 0.0 : noVol or constV ? 0.0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1.0)
 float rvol = volSlotN >= 10 and volSlotMed > 0 ? volume / volSlotMed : na
 float thinFlag = na(rvol) ? na : rvol <= 0.3 ? 1 : 0
 

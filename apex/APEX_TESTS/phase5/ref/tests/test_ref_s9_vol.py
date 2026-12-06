@@ -115,9 +115,21 @@ class TestRatioAndCounter(unittest.TestCase):
         self.assertTrue(same(r, [NAN, 1.0, 4.0, 1.0, 0.5]))
 
     def test_used_slot_min(self):
+        # engine=None: the pre-R-32 chart-bar window (params {"warm_bars": "chart"})
         m = s9.used_slot_min([0, 3, 7, 9, 9, 9], window=3, cap=5)
         self.assertTrue(same(m, [0, 0, 0, 3, 5, 5]))
         self.assertTrue(same(s9.used_slot_min([NAN, 6, NAN], window=2), [NAN, 5, 5]))
+
+    def test_used_slot_min_engine_bars(self):
+        # ARCH §20.2 R-32: the last `window` ENGINE bars; a non-engine bar holds, na before the first engine bar
+        en = [False, True, False, True, True, True, False, True]
+        m = s9.used_slot_min([0, 2, 0, 7, 9, 9, 1, 9], window=3, cap=5, engine=en)
+        #                      bar 0 1  2  3  4  5  6  7   engine window at 5: bars 1,3,4,5 -> last 3 = 3,4,5
+        self.assertTrue(same(m, [NAN, 2, 2, 2, 2, 5, 5, 5]))
+        # the chart-bar window sees the non-engine bar 6's read (1) and the bar-2 read (0)
+        self.assertTrue(same(s9.used_slot_min([0, 2, 0, 7, 9, 9, 1, 9], window=3, cap=5),
+                             [0, 0, 0, 0, 0, 5, 1, 1]))
+        self.assertTrue(same(s9.used_slot_min([NAN, NAN], engine=[True, True]), [NAN, NAN]))
 
     def test_slot_minutes(self):
         self.assertEqual([s9.slot_minutes(m) for m in (1, 5, 15, 30, 60, 120, 240, 1440)],
@@ -216,22 +228,42 @@ class TestVolume(unittest.TestCase):
             self.assertEqual(s9.w_feed(t, v), want, (t, v))
 
     def test_zero_and_constant_volume(self):
-        z = s9.volume_trust(np.zeros(120), "futures")
+        # pre-R-34 rule ("windows"): the windowed tests alone
+        z = s9.volume_trust(np.zeros(120), "futures", rule="windows")
         self.assertTrue((z["wV"][:19] == 1.0).all() and (z["wV"][19:] == 0).all())    # 20 identical from bar 19
         self.assertFalse(z["noVol"][48])
         self.assertTrue(z["noVol"][49:].all())
-        c = s9.volume_trust(np.full(150, 5.0), "futures")
+        c = s9.volume_trust(np.full(150, 5.0), "futures", rule="windows")
         self.assertEqual(int(np.argmax(c["wV"] == 0)), 19)
         self.assertTrue(c["constV"][99:].all())
-        n = s9.volume_trust(np.full(60, NAN), "crypto")                                # nz(na) = 0
+        n = s9.volume_trust(np.full(60, NAN), "crypto", rule="windows")                # nz(na) = 0
         self.assertTrue((n["wV"][49:] == 0).all())
+        # ARCH §20.2 R-34 (default): the same feeds give 0 on every bar
+        for v in (np.zeros(120), np.full(150, 5.0), np.full(60, NAN)):
+            self.assertTrue((s9.volume_trust(v, "futures")["wV"] == 0).all())
+        with self.assertRaises(ValueError):
+            s9.volume_trust(np.ones(5), "futures", rule="x")
+
+    def test_r34_bar_99_and_na_volume(self):
+        # ARCH §20.2 R-34 / REGISTRY VLM-01: wV = 0 (INSUFFICIENT) until bar 99, when both windows are full, and on
+        # any bar whose volume is na; the windows use nz(volume), so the na bar counts as a zero there
+        v = 1000.0 + np.arange(200.0)
+        v[150] = NAN
+        r = s9.volume_trust(v, "futures")
+        self.assertTrue((r["wV"][:99] == 0).all() and r["wV"][99] == 1.0)
+        self.assertEqual((r["wV"][150], r["wV"][149], r["wV"][151]), (0.0, 1.0, 1.0))
+        self.assertEqual(r["zeroShr"][151], 0.01)
+        w = s9.volume_trust(v, "futures", rule="windows")
+        self.assertTrue((w["wV"] == 1.0).all())                                       # pre-R-34: never 0 here
 
     def test_zero_heavy(self):
         v = np.arange(1.0, 201.0)
         v[::6] = 0.0
         r = s9.volume_trust(v, "crypto")
-        self.assertTrue((r["wV"][:99] == 0.6).all() and (r["wV"][99:] == 0.3).all())
+        self.assertTrue((r["wV"][:99] == 0).all() and (r["wV"][99:] == 0.3).all())     # R-34: 0 before bar 99
         self.assertTrue(np.isnan(r["zeroShr"][98]) and r["zeroShr"][99] == 0.17)
+        w = s9.volume_trust(v, "crypto", rule="windows")
+        self.assertTrue((w["wV"][:99] == 0.6).all() and (w["wV"][99:] == 0.3).all())
 
     def test_rvol(self):
         rv, th = s9.rvol_from_table([10.0, 3.0, 2.9, 5.0, 5.0], [10, 10, 10, 9, 10], [10.0, 10.0, 10.0, 10.0, 0.0])
@@ -261,6 +293,21 @@ class TestCompute(unittest.TestCase):
         self.assertTrue(same(out["pi"], out["pctDs"]))
         self.assertEqual(out.attrs["s9"]["H"], 60)
 
+    def test_no_template_at_or_below_one_hour(self):
+        # ARCH §20.2 R-28: a <= 1h chart with no session template (here: no symbol, so generic futures without a
+        # CME prefix; or a type without a template) has slotIdx na, pi = pctRaw, no slot tables, RVOL and THIN na
+        for symbol, params in ((None, None), (None, {"type": "spot"})):
+            out = s9.compute(synthetic(), 60, symbol, params)
+            self.assertIsNone(out.attrs["s9"]["symbol_meta"]["template"])
+            self.assertFalse(out.attrs["s9"]["deseasonalised"])
+            for k in ("slotIdx", "slotN", "slotM", "dsRatio", "dsX", "pctDs", "volSlotMin", "volSlotN", "volSlotMed",
+                      "rvol", "thinFlag"):
+                self.assertTrue(np.isnan(out[k]).all(), k)
+            self.assertTrue(same(out["pi"], out["pctRaw"]))
+            self.assertEqual(int(np.argmax(out["volWarm"].to_numpy() > 0)), 513)
+        # crypto keeps its UTC template
+        self.assertTrue(s9.compute(synthetic(), 60, "BTC").attrs["s9"]["deseasonalised"])
+
     def test_above_one_hour_uses_pct_raw(self):
         out = s9.compute(synthetic(tf_min=240), 240, "NQ")
         self.assertTrue(np.isnan(out["slotIdx"]).all() and np.isnan(out["rvol"]).all())
@@ -268,7 +315,8 @@ class TestCompute(unittest.TestCase):
         self.assertEqual(int(np.argmax(out["volWarm"].to_numpy() > 0)), 513)
 
     def test_params_validation(self):
-        for bad in ({"no_such": 1}, {"hys": "C"}, {"table_from": "x"}, {"warm_rule": "x"}, {"compare": "x"}):
+        for bad in ({"no_such": 1}, {"hys": "C"}, {"table_from": "x"}, {"warm_rule": "x"}, {"compare": "x"},
+                    {"warm_bars": "x"}, {"wv_rule": "x"}):
             with self.assertRaises((KeyError, ValueError)):
                 s9._params(bad)
         with self.assertRaises(ValueError):
@@ -359,6 +407,14 @@ class TestDataLab(unittest.TestCase):
     def test_warm_bars_and_latch(self):
         self.assertEqual(int(np.argmax(self.nq["volWarm"].to_numpy() > 0)), 627)
         self.assertEqual(int(np.argmax(self.es["volWarm"].to_numpy() > 0)), 1892)
+        # R-32's engine-bar window equals the pre-R-32 chart-bar window from bar 499 on (every bar >= 13 is an
+        # engine bar here); before the first engine bar the engine counter is na
+        ch = s9.compute(self.nq_d, 60, "NQ", {"warm_bars": "chart"})
+        for col in s9.COLUMNS:
+            if col != "volSlotMin":
+                self.assertTrue(same(ch[col], self.nq[col]), col)
+        self.assertTrue(same(ch["volSlotMin"].iloc[13:], self.nq["volSlotMin"].iloc[13:]))
+        self.assertTrue(np.isnan(self.nq["volSlotMin"].iloc[:13]).all() and (ch["volSlotMin"].iloc[:13] == 0).all())
         lapse = np.flatnonzero((self.nq["volWarmNow"].to_numpy() == 0) & (self.nq["volWarm"].to_numpy() > 0))
         self.assertEqual((len(lapse), int(lapse[0])), (455, 5816))     # one imputed bar in the CME halt slot
         self.assertLess(self.nq["slotN"].iat[5816], 5)
@@ -370,7 +426,8 @@ class TestDataLab(unittest.TestCase):
         rs = s9.run_stats(self.nq["vState"].to_numpy(), 627)
         self.assertGreaterEqual(rs["min_run"], 11)
         self.assertTrue(10 < rs["switches_per_1000"] < 40)
-        self.assertTrue((self.nq["wV"] == 1.0).all() and (self.es["wV"] == 1.0).all())
+        for o in (self.nq, self.es):                                    # R-34: 0 (INSUFFICIENT) until bar 99
+            self.assertTrue((o["wV"].iloc[:99] == 0).all() and (o["wV"].iloc[99:] == 1.0).all())
         self.assertEqual(int(np.nansum(self.nq["shock"])), 177)
 
     def test_start_point_prediction(self):
@@ -382,6 +439,10 @@ class TestDataLab(unittest.TestCase):
         self.assertEqual(sp["converge_within"], 120)
         self.assertEqual((r["bars_to_converge"], r["disagreements_in_run_warmup"], r["longest_episode"]), (696, 646, 646))
         self.assertFalse(r["pass_strict"] or r["pass_episode_reading"])
+        # ARCH §20.2 R-31: vState and Vol percentile (pi) are history-dependent and gated on the tail agreement only
+        self.assertTrue(r["pass_gate"] and r["pi"]["pass_gate"])
+        self.assertEqual(r["pi"]["agreement_last_tail"], 1.0)
+        self.assertGreater(r["pi"]["bars_to_converge"], sp["converge_within"])
 
     def test_cli_outputs_and_sidecar(self):
         tmp = tempfile.mkdtemp(prefix="ref_s9_test_")
@@ -446,10 +507,12 @@ class TestPineTSProbe(unittest.TestCase):
         for js, ref in (self.nq, self.es):
             res = cp.compare(js, ref, MAP, exact=s9.EXACT_COLUMNS)
             self.assertTrue(res.ok, res.text())
-        # the na pattern of the counter before bar 499 is the only thing the warm-up map hides
+        # the R-32 engine-bar counter (the probe's O(6) lastSeen form) is na on bars 0-12 and numeric from the first
+        # engine bar in both, so it matches from bar 0; the sidecar still compares it from bar 499 so that the
+        # pre-R-32 ta.lowest(min(slotN, 5), 500) form (na before 499, equal after it on this data) also passes
         res = cp.compare(self.nq[0], self.nq[1], [("volSlotMin", "volSlotMin")], warmup=0)
         col = res.columns[0]
-        self.assertEqual((col.value_mismatch, col.na_mismatch), (0, 499))
+        self.assertEqual((col.value_mismatch, col.na_mismatch), (0, 0))
 
     @unittest.skipUnless(E4_OK, "E4 research code not available")
     def test_classify_check_on_the_probe(self):

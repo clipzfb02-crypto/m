@@ -5,11 +5,14 @@ What the S9 card compares (apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_P
 parity) and the columns that carry it:
   * "Hys-B states equal e4lib.classify (E4 Python) with 0 mismatches after warm-up on NQ 1h and ES 5m"
         -> vState (the state the user sees), hysState (the machine), hysRaw (the machine fed from bar 513);
-  * "pct_ds matches E4's tod_deseason_atr (relative error <= 1e-9)"    -> dsX (RMA14 of the ratio), pctDs;
+  * "pct_ds matches ref_s9_vol.py (error <= 1e-9 * max(1, abs(x))); agreement with E4's tod_deseason_atr is
+    reported where ARCH = E4 (1h)" (ARCH §20.2 R-32 replaced "pct_ds matches E4's tod_deseason_atr")
+        -> dsX (RMA14 of the ratio), pctDs; research_agreement() reports the E4 agreement;
   * "the tercile series equals E1's tercile code"                     -> psi, terc;
   * "wV per syminfo.type and syminfo.volumetype equals MATH F-22 (the E10 G1 table as corrected by E10 R10),
     including "economic"/"fundamental" -> 0 and an unlisted type -> 0.6"   -> wFeed, wV (w_feed unit table).
-  The milestone gate T5 (start-point parity on vState) is a harness run; start_point_report() predicts it.
+  The milestone gate T5 (start-point parity) is a harness run; start_point_report() predicts it for vState and pi
+  (`Vol percentile`), which ARCH §20.2 R-31 declares history-dependent: gated on tail agreement only.
 Everything else (shock clock, Q_reg, RVOL, THIN, the warm-up counter) is the rest of the S9 interface list (`pctDs`/
 `pctRaw`, `vState`, `terc`, `shockAge`, `wV`, `rvol`, `thinFlag`), exported under ARCH names so that Phase 6 can
 assemble SUT-R from it (VALIDATION_PLAN §1.1). M11 (OPTIONAL-OFF), M15 (registry plumbing) and the text of the M16
@@ -42,7 +45,9 @@ Formulas (bar t = Pine bar_index of the run; every series causal; "engine" = ARC
   atr14    = A = ta.atr(14)                                      F-02 (first value bar 13)
   dataOK   = OHLC and time not na, A > 0                         ARCH §4.2 E0 (the engine mask; false on bars 0..12)
   slotIdx  = floor(local minutes / m), m = 30 below 1h, 60 on 1h, na above 1h (ref_s6_sessions.slot_index; S6 card;
-             home zone America/New_York for CME/FX/equity, Etc/UTC for crypto)
+             home zone America/New_York for CME/FX/equity, Etc/UTC for crypto). With no session template (a <= 1h
+             chart whose ref_s6_sessions.template_for is None) slotIdx is na: pi = pctRaw, no TR or volume slot
+             tables, RVOL and THIN na (ARCH §20.2 R-28; crypto keeps its UTC template)
   slot occurrence ("one session of slot j"): the run of chart bars with the same (home-zone date, slotIdx)
   TR slot table (M09, written in E8 on engine bars only):
              one running sum per occurrence; when an engine bar opens a new occurrence, the previous occurrence's
@@ -57,12 +62,15 @@ Formulas (bar t = Pine bar_index of the run; every series causal; "engine" = ARC
   pctDs    = ta.percentrank(dsX, 500)                            F-17 (<= 1h; na above), docs na rule: from bar 513
   pctRaw   = ta.percentrank(A, 500)                              F-16 (computed on every TF; from bar 513)
   pi       = pctDs on charts <= 1h, pctRaw above                 ARCH §6.3
-  volSlotMin = min over the last 500 bars of min(slotN, 5)       the binding N0 counter "volatility slots k/5
-                                                                 sessions" (ARCH §6.3, RT_pine P-8)
-  volWarm  = pi valid and volSlotMin == 5 (<= 1h); pi valid (> 1h)   ARCH §6.3 "pct_ds stays WARMUP until every
-             slot used in the last 500 bars has >= 5 sessions": every one of the last 500 bars read a slot with
-             >= 5 sessions, i.e. no imputed ratio in the percentile window. Latched (ARCH: "stays WARMUP until";
-             states WARMUP -> {C, N, E}); the unlatched per-bar condition is column volWarmNow.
+  volSlotMin = min over the last 500 ENGINE bars of min(slotN, 5)   the binding N0 counter "volatility slots k/5
+                                                                 sessions" (ARCH §6.3, RT_pine P-8; §20.2 R-32);
+             held on a non-engine bar, na before the first engine bar (params {"warm_bars": "chart"}: the
+             pre-R-32 reading, min over the last 500 chart bars = ta.lowest(min(slotN, 5), 500); identical on every
+             data-lab file, whose only non-engine bars after bar 12 are at the start of the BTC files)
+  volWarm  = pi valid and volSlotMin == 5 (<= 1h); pi valid (> 1h)   ARCH §6.3 / §20.2 R-32: WARMUP until every
+             one of the last 500 engine bars read a slot with >= 5 sessions, i.e. no imputed ratio in the
+             percentile window, and pi is read only once its 500-bar window holds no na. Latched (ARCH: "stays
+             WARMUP until"; states WARMUP -> {C, N, E}); the unlatched per-bar condition is column volWarmNow.
   hysState = F-18 machine (Hys-B 15/35, 85/65, dwell 10; Hys-A 20/30, 80/70, 5 as a parameter), stepped on engine
              bars, fed with pi masked to na until volWarm (F-18 "first valid pi"; REGISTRY VOL-01 "INSUFFICIENT
              until warm", VOL-03 "WARMUP until pi valid"); pi na -> state and counter hold. -1 = undefined.
@@ -83,12 +91,16 @@ Formulas (bar t = Pine bar_index of the run; every series causal; "engine" = ARC
   wFeed    = type "futures" 1.0; else volumetype "tick" or type "forex" 0.4; else type "index", "economic" or
              "fundamental" 0; else 0.6 (crypto, stock, fund, dr, spot, commodity, swap, spread, option, unknown)
              (MATH F-22 as corrected by E10 R10, 2026-12-05; no "cfd" test: the v6 syminfo.type list has none)
-  wV       = (math.sum(nz(volume), 50) == 0 or ta.stdev(nz(volume), 100) == 0 or 20 identical consecutive volumes)
+  wV       = bar_index < 99 or na(volume) ? 0 :                   F-22 / REGISTRY VLM-01 / ARCH §20.2 R-34 (0 =
+             INSUFFICIENT until bar 99, when both windows are full, and on any bar whose volume is na)
+             (math.sum(nz(volume), 50) == 0 or ta.stdev(nz(volume), 100) == 0 or 20 identical consecutive volumes)
              ? 0 : wFeed * (math.sum(nz(volume) == 0 ? 1 : 0, 100) / 100 > 0.10 ? 0.5 : 1)   F-22 / E10 G1 sketch
-             (the windowed tests are false while their window is incomplete: bars < 49 / < 99)
+             (params {"wv_rule": "windows"}: the pre-R-34 reading, no bar-99 or na-volume rule; the windowed tests
+             are false while their window is incomplete, bars < 49 / < 99, so wV = wFeed there)
   volume slot table (M10, E8, engine bars): as the TR table, storing each occurrence's mean volume per bar
-  volSlotN = ring size of slot j(t) as of t-1; volSlotMed = array.median of that ring
-  rvol     = volSlotN >= 10 and volSlotMed > 0 ? volume / volSlotMed : na        F-22 (row 108)
+             (ARCH §20.2 R-33; MATH F-22; REGISTRY VLM-02/04)
+  volSlotN = ring size of slot j(t) as of t-1; volSlotMed = array.median of that ring (of the last 20 stored means)
+  rvol     = volSlotN >= 10 and volSlotMed > 0 ? volume / volSlotMed : na        F-22 (row 108), R-33
   thinFlag = rvol <= 0.3 ? 1 : 0, na while rvol is na             F-22 (row 109), VLM-03
 
 ARCH-vs-experiment differences (ARCH wins; numbers in the usage card ref_s9_vol.md):
@@ -103,14 +115,16 @@ ARCH-vs-experiment differences (ARCH wins; numbers in the usage card ref_s9_vol.
      bar 0 (ewm, adjust=False), cut at 1/3 and 2/3. F-19 is `ta.percentrank(A/C, 500)` (the previous 500 values,
      "<="), Pine ATR, cut at 33.33/66.67. The two codes agree except on bars at a cut.
   4. E10's RVOL baseline is the bar's exact HH:MM slot; ARCH's volume table uses the 30-minute (1h: 60-minute) slot
-     of the TR table (ARCH §6.4), storing the mean volume per bar of each session's slot (DESIGN-SILENT: a SUM per
-     slot would make RVOL about 1/6 on 5m and flag almost every bar THIN).
+     of the TR table (ARCH §6.4), storing the mean volume per bar of each session's slot (adopted by ARCH §20.2
+     R-33 into MATH F-22 and REGISTRY VLM-02/04: a SUM per slot would make RVOL about 1/6 on 5m and flag almost
+     every bar THIN).
   5. E10 G1's original table had a "cfd" -> 0.4 test and sent "economic"/"fundamental" to 0.6; MATH F-22 (E10 R10
      correction, 2026-12-05) drops "cfd" (not a v6 syminfo.type value; a CFD with tick volume is caught by
      volumetype "tick") and sends "economic"/"fundamental" to 0. This reference implements F-22.
-  6. The WARMUP rule has three readings in the documents: ARCH §6.3 (default here: no imputed ratio in the last 500
-     bars), MATH B2/EX-24 ("slots warm + 514": params {"warm_window": 514}) and current slot counts
-     ({"warm_rule": "current"}). The summary reports the warm bar under each.
+  6. The WARMUP rule had three readings in the documents: ARCH §6.3 (default here, fixed by ARCH §20.2 R-32: no
+     imputed ratio in the last 500 engine bars, latched), MATH B2/EX-24 ("slots warm + 514", withdrawn by R-32;
+     triage params {"warm_window": 514}) and current slot counts ({"warm_rule": "current"}, triage). The summary
+     reports the warm bar under each.
 
 API (pure functions; Phase 6 SUT-R imports them)
   slot_minutes, slot_keys, data_ok, slot_table, slot_table_bars (triage), ds_ratio, used_slot_min, hys_classify,
@@ -180,6 +194,7 @@ PARAMS: Dict[str, Any] = {
     "warm_rule": "used",         # ARCH §6.3 reading | "current": every slot used in the window has >= 5 now
     "warm_window": 500,          # ARCH §6.3 | 514 = MATH B2 / EX-24 "+ 514"
     "warm_latch": True,          # ARCH §6.3 "stays WARMUP until"
+    "warm_bars": "engine",       # ARCH §20.2 R-32: the window counts engine (dataOK) bars | "chart" (pre-R-32)
     "hys": "B",                  # F-18 default | "A" (input for 1h-like charts)
     "hys_input": "masked",       # pi masked to na until volWarm | "raw" (from bar 513, as E4/E14 P4)
     "terc_cuts": [33.33, 66.67],  # F-19
@@ -188,6 +203,7 @@ PARAMS: Dict[str, Any] = {
     "rvol_sessions": 20,         # F-22
     "rvol_min_sessions": 10,     # F-22
     "thin_cut": 0.3,             # F-22
+    "wv_rule": "r34",            # ARCH §20.2 R-34: wV 0 until bar 99 and on na volume | "windows" (pre-R-34)
     "compare": "raw",            # "raw" (PineTS, research code) | "tv9" (TradingView nine-digit operator rounding)
     "pct_na_rule": "docs",       # refcommon.percentrank na rule (docs = MATH F-16 "valid from bar 513")
     "volumetype": None,          # None = harness preset (run_pinets.mjs: "base", EURUSD "tick")
@@ -232,6 +248,7 @@ def _params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     for k, allowed in (("table_from", ("dataOK", "all")), ("occurrence", ("period", "index")),
                        ("deseason", ("sessions", "bars")),
                        ("warm_rule", ("used", "current")), ("hys_input", ("masked", "raw")),
+                       ("warm_bars", ("engine", "chart")), ("wv_rule", ("r34", "windows")),
                        ("compare", ("raw", "tv9")), ("pct_na_rule", ("docs", "pinets"))):
         if p[k] not in allowed:
             raise ValueError(f"{k} must be one of {allowed}")
@@ -439,11 +456,21 @@ def ds_ratio(tr: Any, n_read: Any, m_read: Any, min_sessions: int = 5, compare: 
     return np.where(np.isnan(n), np.nan, r)
 
 
-def used_slot_min(n_read: Any, window: int = 500, cap: int = 5) -> np.ndarray:
-    """The N0 counter: min over the last `window` bars (current included; fewer at the start) of min(slotN, cap);
-    bars without a slot are ignored; na if none in the window."""
+def used_slot_min(n_read: Any, window: int = 500, cap: int = 5, engine: Optional[Any] = None) -> np.ndarray:
+    """The N0 counter: min of min(slotN, cap) over the last `window` ENGINE bars (current included; fewer at the
+    start), ARCH §6.3 / §20.2 R-32 "every one of the last 500 engine bars read a slot with >= 5 sessions". Bars
+    without a slot are ignored. A non-engine bar holds the value of the last engine bar; na before the first engine
+    bar. engine=None counts every chart bar instead (the pre-R-32 reading = ta.lowest(min(slotN, cap), window) with
+    the minimum over the bars so far at the start; na if no slot in the window)."""
     n = np.minimum(_f(n_read), cap)
-    return pd.Series(n).rolling(window, min_periods=1).min().to_numpy(dtype=np.float64)
+    if engine is None:
+        return pd.Series(n).rolling(window, min_periods=1).min().to_numpy(dtype=np.float64)
+    idx = np.flatnonzero(np.asarray(engine, dtype=bool) & ~np.isnan(n))
+    out = np.full(len(n), np.nan)
+    if len(idx):
+        out[idx] = pd.Series(n[idx]).rolling(window, min_periods=1).min().to_numpy(dtype=np.float64)
+        out = pd.Series(out).ffill().to_numpy(dtype=np.float64)
+    return out
 
 
 # =====================================================================================================================
@@ -580,12 +607,18 @@ def w_feed(type_: str, volumetype: str = "base") -> float:
     return 0.6
 
 
-def volume_trust(volume: Any, type_: str, volumetype: str = "base", compare: str = "raw") -> Dict[str, np.ndarray]:
+def volume_trust(volume: Any, type_: str, volumetype: str = "base", compare: str = "raw", rule: str = "r34"
+                 ) -> Dict[str, np.ndarray]:
     """F-22 wV per bar (E10 G1 sketch). noVol = math.sum(nz(volume), 50) == 0; constV = ta.stdev(nz(volume), 100)
     == 0 (docs pine_stdev: every |x - mean| <= 1e-10) or 20 identical consecutive values (same := volume ==
     volume[1] ? same + 1 : 0; same >= 19); zeroShr = math.sum(nz(volume) == 0 ? 1 : 0, 100) / 100;
-    wV = noVol or constV ? 0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1). The windowed tests are na (false) before their
-    window is complete."""
+    wV = noVol or constV ? 0 : wFeed * (zeroShr > 0.10 ? 0.5 : 1).
+    rule "r34" (ARCH §20.2 R-34, REGISTRY VLM-01, MATH F-22): wV = 0 (INSUFFICIENT) on bars < 99, before both the
+    50- and 100-bar windows are full, and on any bar whose volume is na; the windows use nz(volume).
+    rule "windows" (pre-R-34): no such rule; the windowed tests are na (false) before their window is complete, so
+    wV = wFeed there, and an na-volume bar keeps the windowed value."""
+    if rule not in ("r34", "windows"):
+        raise ValueError("rule must be 'r34' or 'windows'")
     v = _f(volume)
     N = len(v)
     nzv = np.where(np.isnan(v), 0.0, v)
@@ -605,6 +638,8 @@ def volume_trust(volume: Any, type_: str, volumetype: str = "base", compare: str
     zs = _windowed_sum((nzv == 0).astype(np.float64), 100) / 100.0
     heavy = _cmp(zs, ">", 0.10, compare)
     wv = np.where(no_vol | const_v, 0.0, wf * np.where(heavy, 0.5, 1.0))
+    if rule == "r34":
+        wv = np.where((np.arange(N) < 99) | np.isnan(v), 0.0, wv)
     return {"wFeed": np.full(N, wf), "wV": wv, "noVol": no_vol, "constV": const_v, "zeroShr": zs}
 
 
@@ -677,7 +712,8 @@ def compute(df: pd.DataFrame, tf_min: int, symbol: Optional[str] = None, params:
         ds_x = rc.rma(ratio, int(p["rma_len"]))
         pct_ds = rc.percentrank(ds_x, int(p["pct_len"]), na_rule=p["pct_na_rule"], round9_compare=(cmpm == "tv9"))
         pi = pct_ds
-        smn = used_slot_min(n_read, W, int(p["slot_min_sessions"]))
+        smn = used_slot_min(n_read, W, int(p["slot_min_sessions"]),
+                            engine=ok if p["warm_bars"] == "engine" else None)
         if p["warm_rule"] == "used":
             cond = smn >= int(p["slot_min_sessions"])
         else:
@@ -713,7 +749,7 @@ def compute(df: pd.DataFrame, tf_min: int, symbol: Optional[str] = None, params:
     g_age = tercile_age(g)
     qr = q_reg(g_age, H)
     sh = shock_clock(tr, a14, ok, float(p["shock_mult"]), H, cmpm)
-    vtst = volume_trust(vol, sm["type"], sm["volumetype"], cmpm)
+    vtst = volume_trust(vol, sm["type"], sm["volumetype"], cmpm, p["wv_rule"])
 
     out = pd.DataFrame({
         "time": t, "tr": tr, "atr14": a14, "dataOK": ok.astype(np.float64), "slotIdx": slot, "slotN": n_read,
@@ -948,20 +984,64 @@ def research_agreement(df: pd.DataFrame, out: pd.DataFrame, tf_min: int, symbol:
     return res
 
 
+def _start_point_stats(a: np.ndarray, b: np.ndarray, tail: int, H: int, tol: Optional[float] = None
+                       ) -> Dict[str, Any]:
+    """One signal of the T5 start-point test (repaint_test.mjs --mode start): a = the full run on the later run's
+    bars, b = the later run. Equality as the harness's same(): na equals na; numbers within
+    tol * max(1, |a|, |b|) (exact when tol is None)."""
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    both_na = np.isnan(a) & np.isnan(b)
+    with np.errstate(invalid="ignore"):
+        if tol is None:
+            eq = a == b
+        else:
+            eq = np.abs(a - b) <= tol * np.maximum(1.0, np.maximum(np.abs(a), np.abs(b)))
+    dis = np.flatnonzero(~(both_na | eq))
+    lo = max(0, len(b) - tail)
+    dis_tail = dis[dis >= lo]
+    agree = round(1.0 - len(dis_tail) / max(1, len(b) - lo), 4)
+    btc = int(dis[-1]) + 1 if len(dis) else 0
+    if len(dis):
+        brk = np.flatnonzero(np.diff(dis) > 1)
+        starts = np.r_[dis[0], dis[brk + 1]]
+        ends = np.r_[dis[brk], dis[-1]]
+        ep = (ends - starts + 1).astype(np.int64)
+    else:
+        ep = np.array([], dtype=np.int64)
+    return {"agreement_last_tail": agree,
+            "disagreements_last_tail": int(len(dis_tail)),
+            "disagreements_total": int(len(dis)),
+            "agreement_all_pct": round(100.0 * (1.0 - len(dis) / max(1, len(b))), 4),
+            "last_disagreement_run_bar": int(dis[-1]) if len(dis) else None,
+            "last_disagreement_bars_before_end": int(len(b) - 1 - dis[-1]) if len(dis) else None,
+            "bars_to_converge": btc,
+            "episodes": int(len(ep)), "longest_episode": int(ep.max()) if len(ep) else 0,
+            "pass_gate": bool(agree >= 0.98),
+            "pass_strict": bool(agree >= 0.98 and btc <= 2 * H),
+            "pass_episode_reading": bool(agree >= 0.98 and (ep <= 2 * H).all())}
+
+
 def start_point_report(src: Any, tf_min: int, symbol: Optional[str], skips: Sequence[int] = (250, 1000),
                        tail: int = 1000, params: Optional[Mapping[str, Any]] = None,
                        full: Optional[pd.DataFrame] = None, bars: Optional[int] = None) -> Dict[str, Any]:
-    """Predict the milestone T5 start-point test on vState (OFFLINE_TOOLCHAIN T5: the same file loaded from a later
-    first bar; repaint_test.mjs --mode start --skips .. --tail 1000 --min-agree 0.98 --converge-within 2H).
-    Per skip: agreement with the full run over the last `tail` bars; the harness's strict convergence count
-    bars_to_converge = last disagreeing bar + 1 - skip (full-run numbering, = run bar + 1), its pass/fail against
-    2*H (BUILD_PLAN milestone gate: the strict reading decides); the episode reading (runs of consecutive disagreeing
-    bars, logged beside it, not deciding); and how many disagreeing bars are the later run's own WARMUP."""
+    """Predict the milestone T5 start-point test on vState and on pi (the `Vol percentile` plot) (OFFLINE_TOOLCHAIN
+    T5: the same file loaded from a later first bar; repaint_test.mjs --mode start --skips .. --tail 1000
+    --min-agree 0.98 --converge-within 2H). ARCH §20.2 R-31: both are declared history-dependent (the warm-up
+    latch, the 20-session slot rings and the Hys-B memory) and are GATED on the tail agreement only (>= 98% over the
+    last `tail` bars: pass_gate); bars_to_converge (last disagreeing bar + 1 - skip, full-run numbering) and the
+    episodes are reported, with the strict reading's verdict against 2*H (pass_strict) and the episode reading
+    (pass_episode_reading) beside it, not deciding.
+    Per skip, the vState fields sit at the top level of the run (as before R-31) and the pi fields under "pi"
+    (numbers equal within 1e-9 * max(1, |a|, |b|), the harness's default --tol); disagreements_in_run_warmup
+    counts the vState disagreements that are the later run's own WARMUP."""
     if full is None:
         full = compute(rc.load(src, bars=bars), tf_min, symbol, params)
     N = len(full)
     H = int(full.attrs.get("s9", {}).get("H") or s6.default_horizon(tf_min))
-    res: Dict[str, Any] = {"tail": tail, "H": H, "converge_within": 2 * H, "min_agree": 0.98, "runs": []}
+    res: Dict[str, Any] = {"tail": tail, "H": H, "converge_within": 2 * H, "min_agree": 0.98,
+                           "gate": "tail agreement >= 0.98 only (ARCH §20.2 R-31: history-dependent)",
+                           "signals": {"vState": "vState [L2]", "pi": "Vol percentile [L2]"}, "runs": []}
     t_full = full["time"].to_numpy()
     for k in skips:
         if k >= N:
@@ -971,30 +1051,12 @@ def start_point_report(src: Any, tf_min: int, symbol: Optional[str], skips: Sequ
         pos = np.searchsorted(t_full, o["time"].to_numpy())
         a = full["vState"].to_numpy()[pos]
         b = o["vState"].to_numpy()
-        lo = max(0, len(b) - tail)
-        dis = np.flatnonzero(a != b)
-        dis_tail = dis[dis >= lo]
-        agree = round(1.0 - len(dis_tail) / max(1, len(b) - lo), 4)
-        btc = int(dis[-1]) + 1 if len(dis) else 0
-        if len(dis):
-            brk = np.flatnonzero(np.diff(dis) > 1)
-            starts = np.r_[dis[0], dis[brk + 1]]
-            ends = np.r_[dis[brk], dis[-1]]
-            ep = (ends - starts + 1).astype(np.int64)
-        else:
-            ep = np.array([], dtype=np.int64)
-        res["runs"].append({"skip": int(k), "bars": int(len(b)), "warm_bar_in_run": _first(o["volWarm"].to_numpy() > 0),
-                            "agreement_last_tail": agree,
-                            "disagreements_last_tail": int(len(dis_tail)),
-                            "disagreements_total": int(len(dis)),
-                            "agreement_all_pct": round(100.0 * (1.0 - len(dis) / max(1, len(b))), 4),
-                            "disagreements_in_run_warmup": int(((b == WARMUP) & (a != WARMUP)).sum()),
-                            "last_disagreement_run_bar": int(dis[-1]) if len(dis) else None,
-                            "last_disagreement_bars_before_end": int(len(b) - 1 - dis[-1]) if len(dis) else None,
-                            "bars_to_converge": btc,
-                            "episodes": int(len(ep)), "longest_episode": int(ep.max()) if len(ep) else 0,
-                            "pass_strict": bool(agree >= 0.98 and btc <= 2 * H),
-                            "pass_episode_reading": bool(agree >= 0.98 and (ep <= 2 * H).all())})
+        run: Dict[str, Any] = {"skip": int(k), "bars": int(len(b)),
+                               "warm_bar_in_run": _first(o["volWarm"].to_numpy() > 0)}
+        run.update(_start_point_stats(a, b, tail, H))
+        run["disagreements_in_run_warmup"] = int(((b == WARMUP) & (a != WARMUP)).sum())
+        run["pi"] = _start_point_stats(full["pi"].to_numpy()[pos], o["pi"].to_numpy(), tail, H, tol=1e-9)
+        res["runs"].append(run)
     return res
 
 
@@ -1162,11 +1224,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if "warm_variants" in summ:
             print(f"  warm variants: {json.dumps(summ['warm_variants'])}")
         for r in summ.get("start_points", {}).get("runs", []):
-            print(f"  start-point skip {r['skip']}: agreement last 1000 {r['agreement_last_tail']}, "
-                  f"last disagreement {r['last_disagreement_bars_before_end']} bars before the end; "
-                  f"bars_to_converge {r['bars_to_converge']} vs 2H {summ['start_points']['converge_within']} "
-                  f"(strict {'PASS' if r['pass_strict'] else 'FAIL'}; longest episode {r['longest_episode']}, "
-                  f"{r['disagreements_in_run_warmup']} bars of the later run's WARMUP)")
+            for name, x in (("vState", r), ("pi", r["pi"])):
+                print(f"  start-point skip {r['skip']} {name}: agreement last 1000 {x['agreement_last_tail']} "
+                      f"(R-31 gate {'PASS' if x['pass_gate'] else 'FAIL'}), last disagreement "
+                      f"{x['last_disagreement_bars_before_end']} bars before the end; bars_to_converge "
+                      f"{x['bars_to_converge']} vs 2H {summ['start_points']['converge_within']} (strict, reported: "
+                      f"{'PASS' if x['pass_strict'] else 'FAIL'}; longest episode {x['longest_episode']}"
+                      + (f", {r['disagreements_in_run_warmup']} bars of the later run's WARMUP)" if name == "vState"
+                         else ")"))
         print(f"  wrote {a.out} (+ .meta.json, .summary.json)")
     return 0
 
