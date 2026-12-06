@@ -44,7 +44,8 @@ WHAT A CHART BAR SEES (the semantics this module reproduces)
    chart bar of HTF bar j+1). Same TF as the chart: PineTS's same-timeframe shortcut returns the chart's own
    high[1], low[1], time[1] (na on chart bar 0, also after --skip).
 3. ARCH §16.1 validity rule (RT_pine P-11): R4-R6 are used only when the TF is strictly ABOVE the chart TF
-   (timeframe.in_seconds, docs: M = 2628003 s); EQUAL -> the chart's own high[1]/low[1] (= the same-TF request);
+   (timeframe.in_seconds, docs: M = 2628003 s; decided in seconds, so a chart TF spelled '1440' is EQUAL to 'D');
+   EQUAL -> the chart's own high[1]/low[1] and time[1] (= the same-TF request);
    BELOW -> off: level na, flag 0, xOK = 0 (no candidate). Intraday charts (the S4 datasets) are always "above" for
    D/W/M.
 4. New-period flag (ARCH §15 rule 3, MATH F-26): newX on chart bar j <=> t1X[j] != t1X[j-1] with Pine's comparison

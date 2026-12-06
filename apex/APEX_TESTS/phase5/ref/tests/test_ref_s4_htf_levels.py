@@ -414,5 +414,109 @@ class TestPineTSIntegration(unittest.TestCase):
         self.run_one(*self.RUNS[3])
 
 
+# =====================================================================================================
+# 6. Verifier additions (independent verification, 2026-12-06)
+# =====================================================================================================
+def session_bucket_levels(df: pd.DataFrame, tz: str, start_h: int, minutes: int):
+    """Intraday HTF buckets written by the verifier from the harness rule (OFFLINE_TOOLCHAIN --agg session): the
+    trading date is the local date of (local wall clock + (24 - start_h) h); buckets of `minutes` are anchored at the
+    session open = the local start_h:00 of the day before the trading date. Returns (H, L, T) of the previous bucket
+    and the docs-rule flag, per bar."""
+    t = df["time"].to_numpy(np.int64)
+    local = pd.to_datetime(t, unit="ms", utc=True).tz_convert(tz).tz_localize(None)
+    td = (local + pd.to_timedelta(24 - start_h, unit="h")).normalize()
+    so = (td - pd.Timedelta(days=1) + pd.Timedelta(hours=start_h)).tz_localize(tz).tz_convert("UTC")
+    so_ms = so.tz_convert(None).to_numpy().astype("datetime64[ms]").astype(np.int64)
+    step = minutes * 60_000
+    key = so_ms + (t - so_ms) // step * step
+    grp = np.r_[0, np.cumsum(key[1:] != key[:-1])]
+    hi = df["high"].groupby(grp).max().to_numpy()
+    lo = df["low"].groupby(grp).min().to_numpy()
+    ft = df["time"].groupby(grp).first().to_numpy().astype(float)
+    p = grp - 1
+    ok = p >= 0
+    q = np.maximum(p, 0)
+    T = np.where(ok, ft[q], np.nan)
+    prev = np.r_[np.nan, T[:-1]]
+    new = ~np.isnan(T) & ~np.isnan(prev) & (T != prev)
+    return np.where(ok, hi[q], np.nan), np.where(ok, lo[q], np.nan), T, new
+
+
+class TestVerifierAdditions(unittest.TestCase):
+    """The card's flag check is at 240 and D; groups 3 and 5 cover D/W/M independently, this adds 240 (and 60 on ES)."""
+
+    def test_intraday_buckets_independent(self):
+        cases = [("NQ_1h", "America/Chicago", 17, ["240"]), ("ES_5m", "America/Chicago", 17, ["240", "60"]),
+                 ("GC_1h", "America/New_York", 18, ["240"])]
+        for sym_tf, tz, start_h, tfs in cases:
+            if not os.path.isfile(path(sym_tf)):
+                continue
+            out, _, df = s4.compute(sym_tf)
+            for tf in tfs:
+                H, L, T, new = session_bucket_levels(df, tz, start_h, int(tf))
+                for col, want in ((f"h1_{tf}", H), (f"l1_{tf}", L), (f"t1_{tf}", T), (f"new_{tf}", new)):
+                    self.assertTrue(same(out[col], want), f"{sym_tf} {col}")
+        # hand values, NQ 1h: bar 4 (Sunday 2025-03-23 17:00 CDT) shows the Friday 18:00-21:00 UTC bucket (bars 1-3),
+        # and the first PDH is the partial Friday's high/low, not flagged (na -> value)
+        if os.path.isfile(path("NQ_1h")):
+            out, _, _ = s4.compute("NQ_1h")
+            self.assertEqual((out.h1_240[4], out.l1_240[4], out.new_240[4]), (19977.5, 19812.75, 1))
+            self.assertEqual((out.pdH[4], out.pdL[4], out.newD[4], out.newD[27], out.pdH[27]),
+                             (19977.5, 19801.25, 0, 1, 20409.5))
+
+    def test_equal_decided_in_seconds(self):
+        # a chart TF spelled '1440' is EQUAL to 'D' (timeframe.in_seconds), so the level is the chart's own [1]
+        days = [ms("2025-06-01T22:00Z") + k * DAY for k in range(10)]
+        hi = np.arange(100.0, 110.0)
+        out, summ = s4.htf_levels(chart_frame(days, hi, hi - 5), "1440", s4.symbol_info("ES"), extra_tfs=[])
+        self.assertEqual(summ["tfs"]["D"]["relation"], "equal")
+        self.assertTrue(same(out.pdH, rc.shift(hi)) and same(out.pdL, rc.shift(hi - 5)))
+        self.assertEqual(int(out.newD.sum()), len(days) - 2)
+
+    @unittest.skipUnless(os.path.isfile(path("NQ_1h")), "data lab files not built")
+    def test_dump_htf_recorded_in_sidecar(self):
+        tmp = tempfile.mkdtemp(prefix="s4ref_dump_")
+        try:
+            outp = os.path.join(tmp, "r.csv.gz")
+            self.assertEqual(s4.main(["--data", "NQ_1h", "--bars", "300", "--out", outp, "--quiet", "--dump-htf"]), 0)
+            _, meta = rc.read_outputs(outp)
+            self.assertEqual(sorted(meta["htf_dumps"]), sorted(["D", "W", "M", "240"]))
+            for p in meta["htf_dumps"].values():
+                self.assertTrue(os.path.isfile(p), p)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @unittest.skipUnless(HARNESS_OK and os.path.isfile(path("NQ_1h")), "node, PineTS or NQ_1h not available")
+    def test_verifier_probe_and_planted_defects(self):
+        probe = os.path.join(HERE, "fixtures", "s4_verifier_probe.pine")
+        tmp = tempfile.mkdtemp(prefix="s4ref_vprobe_")
+        try:
+            js = os.path.join(tmp, "v.json")
+            cmd = [NODE, rc.RUN_PINETS, "--script", probe, "--data", path("NQ_1h"), "--tf", "60", "--symbol", "NQ",
+                   "--bars", "1500", "--out", js, "--quiet"]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            out, _, df = s4.compute("NQ_1h", bars=1500)
+            refp = os.path.join(tmp, "v.csv.gz")
+            rc.write_outputs(out, refp, {"input": df.attrs["input"], "reference": "s4 verifier probe test"})
+            card = [("PDH [L1]", "pdH"), ("PDL [L1]", "pdL"), ("PWH [L1]", "pwH"), ("PWL [L1]", "pwL"),
+                    ("PMH [L1]", "pmH"), ("PML [L1]", "pmL"), ("new D [L1]", "newD"), ("new W [L1]", "newW"),
+                    ("new M [L1]", "newM"), ("new STF [L1]", "new_240"), ("pdT [L1]", "pdT"),
+                    ("t STF [L1]", "t1_240"), ("h4", "h1_240"), ("l4", "l1_240")]
+            res = cp.compare(js, refp, card, exact=[c for _, c in card], warmup=0)
+            self.assertTrue(res.ok, res.text())
+            # planted defects from the card (section 4 "usual causes"): an nz'd time[1] flag fires once more (the
+            # first bar of the data's second D period), and a var copy refreshed on newD is na through that period
+            neg = cp.compare(js, refp, [("NEG newD nz", "newD"), ("NEG pdH var", "pdH")], exact=["newD", "pdH"],
+                             warmup=0)
+            cols = {c.plot: c for c in neg.columns}
+            first = int(np.argmax(~np.isnan(out.pdH.to_numpy())))
+            first_new = int(np.argmax(out.newD.to_numpy() == 1))
+            self.assertEqual((cols["NEG newD nz"].value_mismatch, cols["NEG newD nz"].first_bad_bar), (1, first))
+            self.assertEqual(cols["NEG pdH var"].na_pine_only, first_new - first)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

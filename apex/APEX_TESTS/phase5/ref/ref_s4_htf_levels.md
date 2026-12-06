@@ -3,6 +3,7 @@
 - **Reference:** `apex/APEX_TESTS/phase5/ref/ref_s4_htf_levels.py` (library + CLI), tests `tests/test_ref_s4_htf_levels.py`, Pine twin `tests/fixtures/s4_htf_probe.pine`.
 - **For:** the S4 step writer (BUILD_PLAN S4 "M13 HTF requests and trading styles", split S4b "levels R4-R8"), S7 (pool PD/PW/PM levels must equal these), and Phase 6 SUT-R (VALIDATION_PLAN §1.1).
 - **Written:** 2026-12-04 by the S4 test-support agent (BUILD_PLAN process rule 6).
+- **Verified:** 2026-12-06 by an independent verifier (section 8): a second Python implementation, the verifier's own Pine twin under PineTS, and hand values. Verdict: correct; two small fixes and four tests added.
 - **Independence:** written from ARCH §3.1 row 13, §15 rules 2-3, §16.1 (incl. RT_pine P-11), §17.2; MATH F-26; DOL spec T3 / AI-18; OFFLINE_TOOLCHAIN R-1, R-12, H-9; `run_pinets.mjs` (read in full) and the PineTS 0.13.1 sources it calls (`aggregation.ts`, `timeframe.ts`, `types.ts` localTimeToUTC, `security.ts`, `findSecContextIdx.ts`); the docs mirror; `refcommon.py`. Never from `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`.
 
 ## 1. What the S4 card compares, and what this reference supplies
@@ -26,7 +27,7 @@ ARCH §16.1 R4-R6, at global scope, unconditional:
 ```
 
 - **What a chart bar sees** (PineTS `findSecContextIdx`, lookahead on; docs `other_timeframes_and_data.md` :245 and :426; MATH F-26): chart bar j maps to the HTF bar i whose period contains its open; the tuple is HTF bar i−1's high, low and open time. So the level of the previous period appears on the **first chart bar of the new period** (DOL AI-18), and is na while the chart is still in the data's first HTF period.
-- **Validity rule** (ARCH §16.1, RT_pine P-11; `timeframe.in_seconds`, docs `M` = 2,628,003 s): a level is used only when its TF is strictly above the chart TF. If the TF equals the chart TF, use the chart's own `high[1]`/`low[1]`, which is what the same-TF request returns. If the TF is below the chart TF, the level is off: na, flag 0, no candidate. On the S4 datasets (5m and 1h charts) D/W/M are always above. The D-chart run in section 3 covers the "equal" branch. The "below" branch is checked by the unit test `TestValidityRule` only, because the data lab has no native W file.
+- **Validity rule** (ARCH §16.1, RT_pine P-11; `timeframe.in_seconds`, docs `M` = 2,628,003 s): a level is used only when its TF is strictly above the chart TF. The relation is decided in seconds, as the Pine flag is, so a chart TF spelled `1440` is EQUAL to `D`. If the TF equals the chart TF, use the chart's own `high[1]`/`low[1]`, which is what the same-TF request returns. If the TF is below the chart TF, the level is off: na, flag 0, no candidate. On the S4 datasets (5m and 1h charts) D/W/M are always above. The D-chart run in section 3 covers the "equal" branch. The "below" branch is checked by the unit test `TestValidityRule` only, because the data lab has no native W file.
 - **New-period flag** (ARCH §15 rule 3): use a change of the request's own `time[1]`, never `timeframe.change`. Write `newD = not na(dT) and not na(dT[1]) and dT != dT[1]`. The docs rule (`type_system.md` :907: every comparison with na is false) makes `dT != dT[1]` and `ta.change(dT) != 0` give the same flags. PineTS 0.13.1 agrees: all three spellings matched on every probe run. Consequences:
   - chart bar 0 is never new;
   - the first bar of the data's **second** HTF period (where `dT` goes from na to a value) is **not** flagged, so the first flag is on the first bar of the third period. That is why `new_periods` = HTF bars − 2 in section 6.
@@ -34,7 +35,9 @@ ARCH §16.1 R4-R6, at global scope, unconditional:
 
 ### Required transient parity plots (11 plot counts)
 
-Use constant colours, list them in `STEP_LOG.md`, and S20 removes them (ARCH §16.2: at most 31 transient plots at any step). Plot the **request outputs after the validity rule**, every bar. Do not plot a `var` copy that is refreshed only when `newD` fires: by the flag rule above, such a copy stays na through the whole second period and fails on those bars (NQ 1h: bars 4-26).
+Use constant colours, list them in `STEP_LOG.md`, and S20 removes them (ARCH §16.2: at most 31 transient plots at any step).
+
+A title may carry a prefix as long as the `--map` pairs use the real titles. The S4 file uses `PARITY S4 PDH [L1]` … `PARITY S4 new STF [L1]` (STEP_LOG S4 Decision 8 and D4), and `apex/APEX_TESTS/phase5/behavioural/S4.sh` holds the matching `--map` lines. S7 and Phase 6 should reuse that script's map. Plot the **request outputs after the validity rule**, every bar. Do not plot a `var` copy that is refreshed only when `newD` fires: by the flag rule above, such a copy stays na through the whole second period and fails on those bars (NQ 1h: bars 4-26).
 
 | Pine title (exact) | Reference column | Unit | na rule and warm-up (0-based `bar_index` of the run) | Compare |
 |---|---|---|---|---|
@@ -162,11 +165,14 @@ $PY $R/compare_pinets.py --pinets $P5/out/S4_NQD.json --ref $R/out/ref_s4_htf_le
 | Grid (24×7) | In grid mode PineTS stamps each HTF bar with its calendar start (D 00:00 UTC; W Monday 00:00 UTC; M the 1st). So `pdT` is a grid time even when the first bar of the day is later. A day with no data has no D bar (the next day's PDH is the last day that has data). | BTC `pdT`/`pwT`/`pmT`. | Matches PineTS exactly. Only the flags and levels are gated. |
 | Run end (H-9 / R-12) | The last HTF bar is partial when the data stops inside its period. Its `closeTime` is clamped to the last sub-bar's close in every mode (BTC: `last_bar_clamped` true for D/W/M). With `[1]` + lookahead_on its own values never reach a chart bar, but its `time[1]` does: the flag fires on the first chart bar of the partial period. | No bar: every value on bars < N equals the full run's (prefix invariance on NQ at 1000/2345/4000 bars and on BTC `--bars 125017 --skip 120000`, `TestProperties`). | G5 (prefix/live) on these plots must be IDENTICAL. A difference is a Pine-side `lookahead`/`[1]` error, or R-12 if a confirmed-realtime branch is involved. |
 | Hold rule | `na_after_first` = 0 for every TF on every run: once a level exists, the request never returns na again on these datasets (no HTF period without data inside the runs). | — | A "hold last valid tuple" in Pine changes nothing here. Holes in other data would show as na in the reference. |
+| Harness vs TradingView (history) | On TradingView an HTF context has its own history from before the chart's first bar, so PDH/PWH/PMH exist from (almost) chart bar 0 and the first flag fires one period earlier. The harness builds the HTF bars from the chart file (from row 0, or from the `--skip` history), so the levels are na during the data's first period. | The na prefix of a TradingView export, which is shorter. | Compare a TradingView export from the first bar where the reference is non-na, or run the reference and PineTS with `--skip` so that both have the history. |
 | ARCH reading | For EQUAL TF the reference returns the chart's own `high[1]`, `low[1]` **and `time[1]`**. So on a D chart `newD` fires on every bar from bar 2 (275 of 277). This is what PineTS's same-TF request returns. | D chart only. | If S4 sets `newD` to something else on a D chart (e.g. constant 0), say so in STEP_LOG, and the D-chart flag check becomes informational. |
 
 ## 6. Recorded runs (2026-12-04)
 
 Commands as in section 3. Run with `ref_s4_htf_levels.py` SHA-256 `44fdcbc57495bbcf…` and `refcommon.py` `6ffb6412b558337d…`, at git HEAD `ec37295`. The script was uncommitted when it ran, and the sidecar records this.
+
+Re-run on 2026-12-06 by the verifier with `ref_s4_htf_levels.py` `761340af86e5c614…` (the two verifier fixes of section 8; `refcommon.py` unchanged), at HEAD `f815b8a`. All seven output SHA-256 values below are unchanged.
 
 ### Inputs
 
@@ -227,7 +233,7 @@ Notes on the table:
 ## 7. Tests
 
 ```bash
-$PY apex/APEX_TESTS/phase5/ref/tests/test_ref_s4_htf_levels.py -v     # 23 tests, about 20 s (needs node + PineTS for 4 of them)
+$PY apex/APEX_TESTS/phase5/ref/tests/test_ref_s4_htf_levels.py -v     # 27 tests, about 13-25 s (needs node + PineTS for 5 of them)
 ```
 
 What the tests cover:
@@ -240,3 +246,30 @@ What the tests cover:
 - **An independent pandas groupby on four data-lab files** (NQ 1h, ES 5m, GC 1h, BTC 1h): levels, `time[1]`, flags at the first bar of each period, and AI-18's one-bar-later rule.
 - **Properties:** prefix invariance (NQ, and BTC with history); `--skip` reading the history; the CLI sidecar and `--dump-htf`; rejection of bad `--params`.
 - **PineTS integration:** the probe under `run_pinets.mjs` on NQ (session, with skip), ES 5m (with skip), BTC (grid, with skip) and NQ forced to grid, compared exactly on all 26 plots, with `missing_timeframes`/`unknown_tickers` empty.
+- **Verifier additions (`TestVerifierAdditions`):**
+  - an independent 240 (and ES 60) bucket route on NQ 1h, ES 5m and GC 1h, plus hand values on NQ bars 4 and 27;
+  - EQUAL decided in seconds (`1440` chart);
+  - `--dump-htf` recorded in the sidecar;
+  - the verifier's own Pine twin `tests/fixtures/s4_verifier_probe.pine` on NQ 1h `--bars 1500`: exact match on the card titles, and its two planted defects (an `nz`'d flag, a `var` copy refreshed on `newD`) fail where section 4 says they do.
+
+## 8. Independent verification (2026-12-06)
+
+The verifier did not write this reference, and did not open `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`. It used the S4 card, ARCH §15, §16.1 and §17.2 (with RT_pine P-11), MATH F-26, DOL AI-18, `run_pinets.mjs`, the docs mirror and E3's `build_levels`.
+
+| Check | Route | Result |
+|---|---|---|
+| Second Python implementation | Explicit period keys and a pandas group-by. The trading date is the local wall clock + (24 − session start) h. W is the Monday of the trading date and M its month. 240/60 buckets are anchored at the local session open. Grid mode uses UTC day, Monday week, month and 4 h. It covers D/W/M/240(/60): high, low, `time[1]` and flag. | Exact on every bar and every column of NQ 1h, ES 5m (all, `--bars 8000`, `--skip 8000`), BTC 1h (all, `--bars 8000`), GC 1h and NQ `--bars 3000 --skip 500` |
+| The verifier's own Pine twin (`tests/fixtures/s4_verifier_probe.pine`, written from ARCH, validity rule in seconds) under PineTS 0.13.1 | `compare_pinets.py`, exact, warm-up 0, card titles + `pdT`, `t STF`, 240 high/low | MATCH on NQ 1h (87,794 values), ES 5m `--bars 8000` (112,000), ES 5m `--skip 8000` (123,004), BTC 1h `--bars 8000` (112,000), GC 1h (15,218), and the NQ D chart (EQUAL branch, 2,770). 0 `missing_timeframes` intraday |
+| Planted defects (card section 4) | the same twin | An `nz`'d flag: 1 extra flag, at NQ bar 4. A `var` copy refreshed on `newD`: na on NQ bars 4-26 (23 bars). Both fail, as the card says |
+| Hand values | raw data rows | NQ bar 4 (Sun 2025-03-23 17:00 CDT): PDH 19,977.5 and PDL 19,801.25, the partial Friday; `newD` 0. Bar 27: PDH 20,409.5 and PDL 20,050.5; first `newD`. Bar 142: first PMH 20,536.75 and PML 18,976.75, the March bars 0-141. ES DST week (2026-03-08): 240 buckets stay at 17/21/01/05/09/13 local across CST→CDT. PDH on Mon 03-09 = 6,854.0 = the Fri 03-06 trading date's high (276 bars). NQ Thanksgiving 2025: the PDH after the short Nov 28 trading date is 25,368.0. PWH is 25,376.0 (week of 11-24). PMH is 26,266.0 (Nov) |
+| Pine semantics (docs mirror) | `type_system.md` :907 (every comparison with na is false), `other_timeframes_and_data.md` :245 and :426 (lookahead_on + `[1]`), `reference/timeframe.md` :183 (`timeframe.in_seconds`, M = 2,628,003 s) | as the reference uses them |
+| Experiment-code claim | `e3lib.build_levels`: `avail` = b, the period's last bar. It skips the first period (`a == 0`), the last incomplete period and holes | as section 5 states |
+| Recorded outputs | re-run with the current script | all seven SHA-256 values in section 6 unchanged |
+
+**Fixes.** The first two were made by an earlier, interrupted verifier pass. An automated sync commit, `6d5fa6a`, captured them, and they are recorded here.
+
+1. `htf_levels` decides EQUAL in seconds and returns the chart's own `high[1]`/`low[1]`/`time[1]`. Before, a chart TF spelled `1440` with a `D` request reached the provider, found no sub-series and gave na. The S4 datasets are unchanged.
+2. `--dump-htf` is now recorded in the sidecar (`htf_dumps`). Before, it was written to a dict after the sidecar had been saved, so it was lost.
+3. Tests: `TestVerifierAdditions` (4 tests), and the fixture `s4_verifier_probe.pine`.
+
+**Residual (not fixed here).** `refcommon.git_info` strips the porcelain output before it slices each line. This cuts the first character off the first `dirty_ref_paths` entry (`pex/...`). It is a sidecar-only provenance defect in the shared layer, which is not this reference's file.
