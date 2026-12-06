@@ -20,7 +20,7 @@ snapshots or indicators/dol_engine.pine):
          §6.3 (data-quality states), §7.2 (L2 type of ATR/lvr), red-team RT_pine P-15/P-20 (integInH = GAP or HOLE;
          dataOK without the warm-up); §20.2 design rulings R-25 (HOLE) and R-53 (atrE).
   REG  = apex/APEX_FEATURE_REGISTRY.md NRM-04 (atrE) and DQ-02 (HOLE).
-  MATH =apex/APEX_MATHEMATICS.md: §0.1 (tau), §0.3 (na, zero and sign rules), F-01 TR, F-02 ATR family,
+  MATH = apex/APEX_MATHEMATICS.md: §0.1 (tau), §0.3 (na, zero and sign rules), F-01 TR, F-02 ATR family,
          F-03 lvr and u, F-05 asset class and TF group, F-06 integrity flags, F-07 warm-up thresholds, §0.2 TV.
   E5   = apex/research/experiments/E5_statslib.md R10.2 (roll bars) and DATA_CATALOG §5.5 (the same switches).
   Pine semantics: refcommon.py (tr, rma, atr, cmp9, pine_max; each cites the docs mirror) and the docs mirror

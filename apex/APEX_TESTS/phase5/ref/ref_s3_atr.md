@@ -154,7 +154,7 @@ $PY $R/compare_pinets.py --pinets $P5/out/S3_NQ60.json --ref $R/out/ref_s3_atr_N
 
 ## 6. Recorded runs (2026-12-04; re-run 2026-12-06 after the rulings R-53/R-25)
 
-Commands as in section 3. **Re-run 2026-12-06** with `ref_s3_atr.py` SHA-256 `d5412d2b553300df…` and `refcommon.py` `ef1ff6be55efa623…`, at git HEAD `7f20467` (the four changed files were uncommitted when it ran; the sidecars now list them in full, section 10). The first runs (2026-12-04) used `e726e343cb6372b5…` and `6ffb6412b558337d…` at `ec37295`.
+Commands as in section 3. **Re-run 2026-12-06** (final, 19:20 UTC) with `ref_s3_atr.py` SHA-256 `d1f9d49490599875…` and `refcommon.py` `ef1ff6be55efa623…`, at git HEAD `ad694d5`; only `ref_s3_atr.py` (a one-character docstring fix) was uncommitted, and the sidecars list it in full as `apex/APEX_TESTS/phase5/ref/ref_s3_atr.py` (section 10). The first re-run (16:48 UTC, `d5412d2b553300df…` at `7f20467`) gave the same five output hashes. The first runs (2026-12-04) used `e726e343cb6372b5…` and `6ffb6412b558337d…` at `ec37295`.
 
 ### Inputs
 
@@ -176,7 +176,7 @@ The outputs are deterministic: the same script, data and numpy/pandas give the s
 | `ref_s3_atr_BTC_1h_b8000` | `--bars 8000` (2012-01-01 00:00 → 11-29 07:00) | 8,000 | `2f69af3a99727f0951cf6cdf1d0ae1a9eb0734148b148dae5440c44cb633114f` |
 | `ref_s3_atr_BTC_1h_s122206` | `--skip 122206` (2025-12-15 08:00 → 2026-11-29 03:00) | 8,000 | `6596df6c3cfb2e181fb952d58d4bd5bf256ae0284cf23b4bab6b70000669d926` |
 
-**Rulings 2026-12-06 (R-53).** Every output hash changed, and only because of `atrE`: compared column by column with the 2026-12-04 outputs, `atrE` differs on bars 13-198 of every run (186 bars, now equal to `atr14`; na before) and nowhere else, and every other column is bit-identical. Previous hashes (2026-12-04): NQ 1h `ed4c4168…`, ES 5m b8000 `6879725d…`, ES 5m s8786 `50f79772…`, BTC 1h b8000 `c707ce6f…`, BTC 1h s122206 `6eb0b3c5…`. `--params '{"atrE_rule": "strict"}'` reproduces the previous values.
+**Rulings 2026-12-06 (R-53).** Every output hash changed, and only because of `atrE`: compared column by column with the 2026-12-04 outputs, `atrE` differs on bars 13-198 of every run (186 bars, now equal to `atr14`; na before) and nowhere else, and every other column is bit-identical. Previous hashes (2026-12-04): NQ 1h `ed4c4168…`, ES 5m b8000 `6879725d…`, ES 5m s8786 `50f79772…`, BTC 1h b8000 `c707ce6f…`, BTC 1h s122206 `6eb0b3c5…`. `--params '{"atrE_rule": "strict"}'` reproduces the previous values, and the previous five hashes byte for byte when written under the same file names (`--out <dir>/ref_s3_atr_<name>.csv.gz`; the gzip header carries the file name), checked 2026-12-06.
 
 ### Key statistics
 
@@ -315,3 +315,12 @@ Applied by the S3 reference maintainer on 2026-12-06, from the governing text: A
 - Section 3 steps 3-5 against the S3 build outputs (`$P5/out/S3_*.json`, unchanged, prefixed titles): MATCH on all five runs (atr14, atr100, lvr or `lvr_p10` on BTC 2012, GAP exact), the `rolls` report agrees on every listed bar (NQ 1h, ES 5m last 8,000), and the na pattern from bar 0 is MATCH. The S3 build does not plot `atrE`, so R-53 is not checked against it here: the R-53 follow-up for the Pine is "as built, no change" (STEP_LOG FOLLOW-UP S3).
 - The R-53 probe under PineTS 0.13.1 on the five selections of section 3: all 12 columns MATCH (sidecar warm-up; `lvr` → `lvr_p10` on BTC 2012), and `atrE` alone from bar 0 (`--warmup 0`) MATCH on every run (NQ 1h `atrE` max abs 5.01e-11 from bar 100).
 - Section 9's "`atrE` na until bar 199" edge case is the pre-ruling reading, now `atrE_rule` "strict".
+
+**Resumed and re-verified, 2026-12-06 19:20 UTC.** The first maintainer run ended (the workflow was interrupted) before it committed; its edits (`ref_s3_atr.py`, this card, `tests/test_ref_s3_atr.py`, `tests/fixtures/s3_probe.pine`, `refcommon.py`) were swept unreviewed into the sync commit `5642cc3` (STEP_LOG orchestrator NOTE 19:16 UTC). The resumed maintainer re-read the governing text (ARCH §20.2 R-53, R-25; MATH F-02, F-06; REG NRM-04, DQ-02; STEP_LOG FOLLOW-UP S3), reviewed those edits and re-ran every check above:
+- one fix: the module docstring's source line `MATH =apex/…` lost a space (now `MATH = apex/…`; script SHA-256 `d5412d2b…` → `d1f9d494…`, no output change);
+- self-tests 23/23 OK; `tests/test_refcommon.py` 32/32 OK;
+- the five section 3 reference runs: the section 6 hashes reproduced exactly; `atrE_rule` "strict" reproduces the 2026-12-04 hashes; column by column only `atrE` differs, on bars 13-198 (186 bars, equal to `atr14`) of every run;
+- the R-53 probe re-run under PineTS 0.13.1 on the five selections: all 12 columns MATCH (sidecar warm-up; `lvr_p10` on BTC 2012), and `atrE` from bar 0 MATCH on all five (NQ 1h max abs 5.01e-11);
+- section 3 steps 3-5 against the S3 build outputs (`$P5/out/S3_*.json`, written 09:29-09:33 UTC, before the S6 work; the APEX file was not re-run or read): MATCH on all five runs, the `rolls` report agrees on every listed bar (NQ 1h, ES 5m last 8,000), and the na pattern from bar 0 is MATCH;
+- the live provenance: every new sidecar's `git.dirty_ref_paths` is `["apex/APEX_TESTS/phase5/ref/ref_s3_atr.py"]`, the first-line case that the bug cut to "pex/…";
+- no other reference's output depends on `atrE`: `ref_s5`, `ref_s10`, `ref_s11` and `ref_s12` import this module for A, Ā, lvr, `data_ok`, `gap_bar`, `tau` and the presets, never `atrE`, so no other card's hashes change.
