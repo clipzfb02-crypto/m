@@ -44,12 +44,19 @@ UTC = dt.timezone.utc
 CT = ZoneInfo("America/Chicago")
 NY = ZoneInfo("America/New_York")
 LON = ZoneInfo("Europe/London")
-GENERATOR_VERSION = "1.1.0"  # 1.0.1: description text corrected against the data (no data change)
+GENERATOR_VERSION = "1.2.0"  # 1.0.1: description text corrected against the data (no data change)
 # 1.0.2: per-scenario expected behaviour (EXPECT, manifest field "expect"); S13/S25 text corrected (no data change)
 # 1.0.3: S30 text corrected (London opens one hour LATER in New York time in the mismatch week; no data change)
 # 1.1.0: S49 (FVG mitigation/expiry) and S50 (trend exhaustion) added for APEX ∞ Part XXI tests 28-30, 37; ∞ tags added
 #        to scenarios that already exercise tests 18, 20, 23, 40, 42, 43, 47, 48, 52; manifest written atomically.
 #        S01-S48 data unchanged.
+# 1.2.0 (2026-12-06): E13 R10.2 fix. S43 has no level at 20,000.00 and S48 is its truncation, so neither tests repeated
+#        sweeps of one pre-existing level. New S43b (a pool planted at exactly L before the first wick, then 12 wicks
+#        1-4 ticks above it that close back below, then acceptance; every claim asserted in planted_sweep_bars()) and
+#        S48b (S43b truncated at its FIRST wick, the first trade-through of L, replayed with ticks that touch L exactly and
+#        cross it by 1-3 ticks), as VALIDATION_PLAN DEV-23/24/26 define them. New S15c-S18c (VALIDATION_PLAN §4.1:
+#        the bars of S15-S18 with the original volume, X-VOLINV controls). S43/S48 titles, purpose and expect text
+#        corrected (parity only). EXPECT is keyed by the id before the first '_' (S43b, S15c). S01-S50 data unchanged.
 
 # ------------------------------------------------------------------------------------------------
 # Pre-registered checks. Written before any run (2026-11-29); check_stress.py implements exactly these.
@@ -790,6 +797,37 @@ def s18(R):
              provenance={"file": p, "rows": "last 1500", "transform": "volume edits listed in events"})
 
 
+def vol_control(R, base_id, base_title):
+    """Generator 1.2.0: X-VOLINV control (VALIDATION_PLAN §4.1) = the bars of S15-S18 with the original volume."""
+    p, b = nq_tail(R)
+    sid = base_id.split("_")[0] + "c"
+    return S(f"{sid}_vol_control_real", f"Control for {base_id.split('_')[0]}: the same 1,500 NQ 1h bars with the original volume",
+             ["X-VOLINV control (VALIDATION_PLAN §4.1); not coverage of any §21 or Part XXI item"],
+             f"X-VOLINV control for {base_id} ({base_title}): identical prices, original volume. Every price-only plot of "
+             f"{base_id.split('_')[0]} must equal this run's; only volume readouts may differ.", b, "60", "NQ", "real",
+             provenance={"file": p, "rows": "last 1500", "transform": "none (original volume)", "control_for": base_id})
+
+
+@scenario
+def s15c(R):
+    return vol_control(R, "S15_vol_zero_real", "volume = 0")
+
+
+@scenario
+def s16c(R):
+    return vol_control(R, "S16_vol_nan_real", "volume = na")
+
+
+@scenario
+def s17c(R):
+    return vol_control(R, "S17_vol_partial_real", "partly missing volume")
+
+
+@scenario
+def s18c(R):
+    return vol_control(R, "S18_vol_spike_real", "volume spikes")
+
+
 def short(R, n):
     p, b = R.window("NQ", "60", "2026-01-05T00:00:00", "2026-02-05T00:00:00")
     return p, b[:n]
@@ -1147,13 +1185,146 @@ def sweep_repeat_bars(seed=1343):
 @scenario
 def s43(R):
     times, path, vols, sweeps, accept, L, tick = sweep_repeat_bars()
-    return S("S43_sweep_repeat_synth", "Repeated sweeps of the same level, then acceptance", ["§21 repeated liquidity sweeps", "∞#24 repeated pool interaction", "∞#25 sweep", "∞#27 acceptance beyond pool", "∞#41 duplicate signal",
-              "∞#23 pool formation", "∞#18 genuine breakout", "∞#20 close beyond structure"],
-             "Twelve wicks 1-4 ticks through 20,000.00 that close back below, then a close above and a trend away "
-             "(acceptance). Tests one sweep alert per sweep, no re-announcement of the same swept pool, and correct "
-             "swept -> accepted lifecycle.", synth(times, [tuple(x) for x in path], vols, tick), "60", "NQ", "synthetic", seed=1343,
+    # 1.2.0: title, spec tags, purpose and notes corrected (E13 R10.2); data unchanged. The repeated-sweep tests moved to S43b.
+    return S("S43_sweep_repeat_synth", "Twelve wicks to 20,000.00 with no level there, then acceptance (parity only; see S43b)",
+             ["∞#23 pool formation", "∞#18 genuine breakout", "∞#20 close beyond structure",
+              "parity only for ∞#24/25/27/41 and §21 repeated liquidity sweeps (E13 R10.2; see S43b)"],
+             "Twelve wicks 1-4 ticks above 20,000.00 that close back below, then a close above and a trend away. "
+             "NOT repeated sweeps of one pre-existing level (E13 R10.2): no bar trades at 20,000.00 before the first wick "
+             "(highest high 19,985.75), the first wick sets the high at 20,001.00 and the other 11 are lower or equal "
+             "highs. Kept byte-identical for SUT-P/SUT-R parity and the E13 v2 record; S43b is the planted-level version.",
+             synth(times, [tuple(x) for x in path], vols, tick), "60", "NQ", "synthetic", seed=1343,
              events={"sweep_bars": sweeps, "acceptance_bar": [accept], "level": [L]},
-             provenance={"model": "waypoint path; the listed bars' highs set to L + 1..4 ticks with closes below; all other highs capped below L until acceptance"})
+             provenance={"model": "waypoint path; the listed bars' highs set to L + 1..4 ticks with closes below; all other highs capped below L until acceptance"},
+             notes="E13 R10.2: 'sweep_bars' are wick bars, not sweeps of a level at 'level'; use S43b for ∞#24/25/27/41.")
+
+
+def planted_sweep_bars(seed=1443):
+    """S43b construction (generator 1.2.0; E13 R10.2 fix, VALIDATION_PLAN DEV-23): a buy-side pool planted at exactly
+    L = 20,000.00 before the first wick (3 equal highs, each a strict pivot), then 12 wicks 1-4 ticks above L that close
+    back below, then acceptance (closes above L that hold). Every property the scenario claims is asserted here.
+
+    A preamble of at least 1,000 bars ranging 200-500 points below L comes first, so the pool, the sweeps and the
+    acceptance all fall after APEX's warm-up (bar 513, and the volatility-regime warm-up of about 615-960 CME 1h bars;
+    ARCH E0, VALIDATION_PLAN AI-V2), where markers and alerts are live. Pullbacks between touches and wicks are 80-110
+    points; with atrE = max(ATR, ATR200) and ATR200 about 15-17 points here (MATH §1), price stays within 10·atrE of L,
+    inside APEX's registry re-entry and 15·atrE ejection radius (ARCH §4.2 E6), so the pool keeps one key. Wick overshoots are non-increasing (the first is 4 ticks),
+    so after the first wick no bar makes a new high before acceptance: the 11 later wicks re-trade the already swept
+    level L and touch or stay below earlier wick highs (equality is not a trade-through).
+    Returns (times, bars, vols, ev); bars are tick-quantised."""
+    rng = random.Random(seed)
+    n = 2600
+    times, vols = nq_base(rng, n)
+    L, tick = 20000.0, 0.25
+    a = L * SIG * ATRK                                   # about one ATR (50 points)
+    n_touch, n_wick, hold, pre_min = 3, 12, 14, 1000     # hold: closes above L required from the acceptance bar on
+    wps, legs, ends = [L - 7 * a], [], []
+    while sum(legs) < pre_min:                           # preamble: a range 200-500 points below L, no structure near L
+        wps.append(L - (4 + 2 * rng.random()) * a if len(wps) % 2 else L - (8 + 2 * rng.random()) * a)
+        legs.append(rng.randint(25, 40))
+        ends.append(None)
+    wps.append(L - 6 * a)
+    legs.append(rng.randint(25, 40))
+    ends.append(None)
+    pre_end = sum(legs)
+    for kind in ["touch"] * n_touch + ["wick"] * n_wick:
+        wps.append(L - 0.4 * a)                          # approach: ends just below L (the event bar is the leg's last bar)
+        legs.append(rng.randint(25, 40))
+        ends.append(kind)
+        wps.append(L - (1.6 + 0.6 * rng.random()) * a)   # pull back 80-110 points (a = 50 points)
+        legs.append(rng.randint(25, 40))
+        ends.append(None)
+    wps += [L + 1.5 * a, L + 12 * a]                      # acceptance leg, then a trend away to the last bar
+    legs += [30, n - sum(legs) - 30]
+    assert legs[-1] >= 200, legs
+    path = waypoint_path(rng, wps, legs, 0.15 * a, tick)
+    assert len(path) == n
+    idx, k = {"touch": [], "wick": []}, 0
+    for kind, m in zip(ends, legs):
+        k += m
+        if kind:
+            idx[kind].append(k - 1)
+    touches, wicks = idx["touch"], idx["wick"]
+    over = [4] + sorted((rng.randint(1, 4) for _ in range(n_wick - 1)), reverse=True)
+    acc = next(i for i in range(wicks[-1] + 1, n) if path[i][3] > L)   # first close above L after the last wick
+    planted = set(touches) | set(wicks)
+    n_capped = sum(1 for i in range(acc) if i not in planted and path[i][1] > L - tick)
+    for i in range(acc):                                 # before acceptance only the planted bars reach L
+        x = path[i]
+        x[0] = min(x[0], L - tick)
+        x[3] = min(x[3], L - 2 * tick) if i in planted else min(x[3], L - tick)
+        if i not in planted:
+            x[1] = min(x[1], L - tick)
+    for i in touches:
+        path[i][1] = L                                   # equal highs at exactly L: the planted pool
+    for i, o in zip(wicks, over):
+        path[i][1] = L + o * tick                        # wick 1-4 ticks above L, close back below
+    for i in range(acc, acc + hold):                     # acceptance holds: no close back at or below L for `hold` bars
+        path[i][3] = max(path[i][3], L + 2 * tick)
+        if i + 1 < n:
+            path[i + 1][0] = path[i][3]
+    for x in path:
+        x[1] = max(x[1], x[0], x[3])
+        x[2] = min(x[2], x[0], x[3])
+    bars = synth(times, [tuple(x) for x in path], vols, tick)
+
+    # ---- assertions: the construction is what S43b claims (DEV-23 "asserted in the generator") ----------------------
+    H = [b["h"] for b in bars]
+    C = [b["c"] for b in bars]
+    assert touches[0] >= pre_end >= pre_min and max(H[:pre_end]) <= L - 2 * a, "preamble well below L, pool after warm-up"
+    assert max(H[:wicks[0]]) == L, "the planted pool is the highest high before the first wick"
+    assert [i for i in range(wicks[0]) if H[i] == L] == touches, "only the planted touches print at exactly L"
+    strength = []
+    for t in touches:
+        s = 0
+        while t - s - 1 >= 0 and t + s + 1 < n and H[t - s - 1] < L and H[t + s + 1] < L:
+            s += 1
+        strength.append(s)
+    assert min(strength) >= 10, ("each touch is a strict pivot high of strength >= 10", strength)
+    assert L - min(b["l"] for b in bars[touches[0]:acc]) <= 2.6 * a, "from the first touch to acceptance price stays within 130 points of L"
+    for w, o in zip(wicks, over):
+        assert H[w] == L + o * tick and C[w] < L and bars[w]["o"] < L, ("wick above L, open and close below", w)
+    assert all(H[w] <= max(H[:w]) for w in wicks[1:]), "no later wick makes a new high (non-increasing overshoots)"
+    assert all(H[i] < L and C[i] < L for i in range(wicks[0], acc) if i not in planted), "only wick bars reach L before acceptance"
+    assert all(C[i] > L for i in range(acc, acc + hold)), "acceptance: closes above L hold for `hold` bars"
+    wick_top = max(H[w] for w in wicks)
+    takeout = next(i for i in range(wicks[-1] + 1, n) if H[i] > wick_top)
+    assert takeout >= acc, "the wick-high pool is first traded through on or after the acceptance bar"
+    # information for the expected-event notes: untaken 3/3 pivot highs BELOW L that each wick also trades through
+    # (other, lower pools; a sweep event on a wick bar may legitimately belong to one of them)
+    def piv3(j):
+        return 3 <= j < n - 3 and all(H[j] >= H[j + d] for d in (-3, -2, -1, 1, 2, 3))
+    taken, minor = set(), []
+    for w in wicks:
+        ph = [j for j in range(w - 3) if piv3(j) and j not in taken and H[j] < L and all(H[m] <= H[j] for m in range(j + 1, w))]
+        taken.update(ph)
+        minor.append(len(ph))
+    ev = {"level": [L], "preamble_end_bar": [pre_end], "pool_touch_bars": touches, "touch_pivot_strength": strength,
+          "first_trade_through_bar": [wicks[0]], "sweep_bars": wicks, "retrade_bars": wicks[1:],
+          "wick_overshoot_ticks": over, "acceptance_bar": [acc], "acceptance_third_close_bar": [acc + 2],
+          "acceptance_hold_bars": [hold], "wick_high_pool_takeout_bar": [takeout],
+          "minor_pivot_takeouts_3x3": minor, "min_close_after_acceptance": [min(C[acc:])],
+          "n_bars_capped_below_L": [n_capped], "max_distance_below_L_after_first_touch": [L - min(b["l"] for b in bars[touches[0]:acc])]}
+    return times, bars, vols, ev
+
+
+@scenario
+def s43b(R):
+    times, bars, vols, ev = planted_sweep_bars()
+    return S("S43b_planted_sweep_synth", "A pre-existing level swept repeatedly, then acceptance (planted pool at 20,000.00)",
+             ["§21 repeated liquidity sweeps", "∞#23 pool formation", "∞#24 repeated pool interaction", "∞#25 sweep",
+              "∞#27 acceptance beyond pool", "∞#41 duplicate signal", "∞#18 genuine breakout", "∞#20 close beyond structure"],
+             f"After a {ev['preamble_end_bar'][0]}-bar range 200-500 points lower (so everything below falls after APEX's warm-up), "
+             f"three equal highs at exactly 20,000.00 (strict pivots of strength >= {min(ev['touch_pivot_strength'])}) form a "
+             "buy-side pool; it is the highest high before the first wick. Pullbacks stay within 130 points of it (under 10 "
+             "atrE, so the pool keeps one key). Twelve wicks then trade 1-4 ticks above it and "
+             "close back below (overshoots non-increasing, so no wick makes a new high), and finally closes above 20,000.00 "
+             "hold (acceptance). Tests one sweep event for the pool (the first wick), no re-entry of the dead level on the 11 "
+             "re-trades, and the swept -> accepted -> consumed lifecycle.",
+             bars, "60", "NQ", "synthetic", seed=1443, events=ev,
+             provenance={"model": "planted_sweep_bars(): waypoint path (a >= 1,000-bar preamble 200-500 points below L first); touch bars' highs set to L, wick bars' highs to "
+                                  "L + 4,..,1 ticks (non-increasing) with closes below; every other high capped below L until "
+                                  "the first close above L, whose next 13 closes are held above L; all claims asserted"})
 
 
 @scenario
@@ -1287,13 +1458,53 @@ def s48(R):
             st_.update(h=max(last["h"], hi), l=min(last["l"], lo))
         ticks.append({"bar": n - 1, "seq": k, "final": k == len(seq) - 1, **{kk: (q(vv, tick) if kk in "ohlc" else vv) for kk, vv in st_.items()}, "t": last["t"]})
     bars[-1]["h"], bars[-1]["l"] = ticks[-1]["h"], ticks[-1]["l"]
-    return S("S48_realtime_cross_synth", "Real-time updates: the close crosses a swept level back and forth", ["§21 real-time candle updates", "∞#56 realtime updates", "∞#25 sweep", "§19.1 repainting prevention",
-              "∞#40 threshold boundary", "∞#43 delayed confirmation"],
-             "The S43 construction cut at its 10th sweep bar; that last bar is replayed with closes alternating "
-             "1-3 ticks either side of 20,000.00. Close-dependent live values flicker; confirmed signals must not.",
+    # 1.2.0: title, spec tags and purpose corrected (E13 R10.2); data unchanged. The sweep-level tests moved to S48b.
+    return S("S48_realtime_cross_synth", "Real-time updates: the close crosses 20,000.00 back and forth (no level there; see S48b)",
+             ["§21 real-time candle updates", "∞#56 realtime updates", "§19.1 repainting prevention", "∞#43 delayed confirmation",
+              "parity only for ∞#25 and ∞#40 (E13 R10.2; see S48b)"],
+             "The S43 construction cut at its 10th wick bar (bar 770); that last bar is replayed with closes alternating "
+             "1-3 ticks either side of 20,000.00. Close-dependent live values flicker; confirmed signals must not. "
+             "20,000.00 is NOT a level here (the high is 20,001.00; E13 R10.2), so no sweep-level crossing is exercised; "
+             "S48b is the planted-level version.",
              bars, "60", "NQ", "synthetic", seed=1343, repaint_cut=None, ticks=ticks, checks=ALL_CHECKS + ["C7_realtime"],
              events={"replayed_bars": [n - 1], "level": [L], "sweep_bars": sweeps[:10]},
-             provenance={"model": "S43 bars [0, 10th sweep]; final bar tick closes listed in tick_path order"})
+             provenance={"model": "S43 bars [0, 10th sweep]; final bar tick closes listed in tick_path order"},
+             notes="E13 R10.2: 'level' is not a level in these bars; use S48b for ∞#25/∞#40.")
+
+
+@scenario
+def s48b(R):
+    times, full, vols, ev = planted_sweep_bars()
+    L, tick = ev["level"][0], 0.25
+    w = ev["first_trade_through_bar"][0]
+    n = w + 1                # cut at the FIRST wick: the pool at L is still live when the replayed bar starts
+    bars = [dict(b) for b in full[:n]]
+    last = bars[-1]
+    o = last["o"]
+    # running closes: below, EXACTLY L (equality is not a trade-through), back below, then 1-3 ticks either side
+    seq = [L - 2 * tick, L, L - 1 * tick, L + 1 * tick, L - 1 * tick, L + 2 * tick, L - 3 * tick, last["c"]]
+    ticks, hi, lo = [], o, o
+    for k, cpx in enumerate(seq):
+        hi, lo = max(hi, cpx), min(lo, cpx)
+        st_ = {"o": o, "h": hi, "l": lo, "c": cpx, "v": round(last["v"] * (k + 1) / len(seq))}
+        if k == len(seq) - 1:
+            st_.update(h=last["h"], l=min(last["l"], lo), v=last["v"])
+        ticks.append({"bar": n - 1, "seq": k, "final": k == len(seq) - 1, **{kk: (q(vv, tick) if kk in "ohlc" else vv) for kk, vv in st_.items()}, "t": last["t"]})
+    # assertions: S48b is S43b truncated (bar for bar), and the tick path is what the purpose claims
+    assert bars == full[:n] and (ticks[-1]["h"], ticks[-1]["l"]) == (last["h"], last["l"]), "S48b = S43b[:first wick + 1]"
+    assert all(t["h"] <= L for t in ticks[:3]) and ticks[1]["h"] == L and ticks[3]["h"] == L + tick, "equality tick, then first cross"
+    assert max(t["h"] for t in ticks[:-1]) < last["h"] == L + ev["wick_overshoot_ticks"][0] * tick and last["c"] < L
+    return S("S48b_realtime_planted_cross_synth", "Real-time updates: the first sweep of a planted level, replayed tick by tick",
+             ["§21 real-time candle updates", "∞#56 realtime updates", "∞#25 sweep", "§19.1 repainting prevention",
+              "∞#40 threshold boundary", "∞#43 delayed confirmation"],
+             "S43b cut at its first wick, the first trade-through of the planted pool at 20,000.00 (3 equal highs, live until "
+             "this bar). The last bar is replayed with running closes 1 tick below, exactly at 20,000.00 (equality: not a "
+             "trade-through), back below, then 1-3 ticks either side; it confirms as a 4-tick wick that closes below. The "
+             "provisional sweep tag may appear only live; the confirmed sweep event and alert fire once, at the close.",
+             bars, "60", "NQ", "synthetic", seed=1443, repaint_cut=None, ticks=ticks, checks=ALL_CHECKS + ["C7_realtime"],
+             events={"replayed_bars": [n - 1], "level": [L], "pool_touch_bars": ev["pool_touch_bars"], "sweep_bars": [w],
+                     "equality_tick_seq": [1], "first_cross_tick_seq": [3]},
+             provenance={"model": "S43b bars [0, first wick]; final bar ticks are the running closes listed in the code"})
 
 
 # ---- Group F: lifecycle and forecast constructions (APEX ∞ Part XXI tests with no data case above) -------
@@ -1459,6 +1670,10 @@ EXPECT = {
     "S16": ["as S15 [C2; inspect: equal to S15]"],
     "S17": ["rolling volume sums and VWAP recover after the na block 700-799 [inspect]; no na in always-defined plots [C2a]"],
     "S18": ["relative-volume filters do not latch after the x50 bar 600 or the x10 block 900-919 [inspect]; values finite [C2b]"],
+    "S15c": ["X-VOLINV control: S15's price-only plots equal this run's bar for bar [inspect: X-VOLINV]; no error [C1]"],
+    "S16c": ["X-VOLINV control for S16 (as S15c) [inspect: X-VOLINV]"],
+    "S17c": ["X-VOLINV control for S17 (as S15c) [inspect: X-VOLINV]"],
+    "S18c": ["X-VOLINV control for S18 (as S15c) [inspect: X-VOLINV]"],
     "S19": ["fewer bars than any window: no error [C1]; values needing more history are na or flagged, not 0 [inspect]"],
     "S20": ["as S19 [C1, C2a after warm-up]"],
     "S21": ["as S19 [C1, C2a]"],
@@ -1485,14 +1700,29 @@ EXPECT = {
     "S41": ["HTF contexts built from 1-minute bars; run time reported [C9]; repaint compared inside the calculation window [C6]"],
     "S42": ["27 equal highs at 101.00 and 27 equal lows at 100.00 merge into one pool each, not 27 [inspect: _p pool]",
             "no re-announcement of the same price [C3b]"],
-    "S43": ["one sweep alert per sweep bar (12) and none on other bars before acceptance [inspect: sweep alerts vs sweep_bars; C3b]",
+    "S43": ["parity only (E13 R10.2): 20,000.00 is not a pre-existing level, so the 12 wick bars are not repeated sweeps of one "
+            "level and no per-wick sweep count is expected; SUT-P and SUT-R must agree bar for bar [X-PAR, X-LIFE]",
             "after acceptance (bar 1021) 20,000.00 is no longer an active buy-side target [C4c]"],
+    "S43b": ["the planted pool (3 equal highs at exactly 20,000.00, events.pool_touch_bars) exists before the first wick and is "
+             "the highest high there [generator assertion]; it is a buy-side target or pool while untraded [inspect: X-LIFE]",
+             "exactly one sweep event for the pool at 20,000.00, on events.first_trade_through_bar; none for that key on the 11 "
+             "events.retrade_bars, which trade 1-4 ticks above the dead level and close back below (dead-keys ring) [inspect: X-EVT, X-LIFE]",
+             "no retrade bar makes a new high, so no pool at or above 20,000.00 is traded through before acceptance; a sweep event "
+             "on a wick bar can only belong to a lower pool (count per wick in events.minor_pivot_takeouts_3x3) [inspect]",
+             "acceptance: closes above 20,000.00 from events.acceptance_bar for 14 bars (3 closes, then no close back within "
+             "M = 11): swept -> accepted -> consumed, never a failed breakout; 20,000.00 is not an active target afterwards [inspect: X-LIFE; C4c]",
+             "one marker per (side, key0); 20,000.00 is not re-announced [C3b; X-RARE]"],
     "S44": ["overlapping FVGs are merged or capped: drawing counts <= caps [C5]; tied targets do not flip each bar [C3c]"],
     "S45": ["drawing counts <= 500 per type [C5]; no error [C1]; run time reported [C9]"],
     "S46": ["as S45 with every collection pushed to its cap [C5, C1, C9]"],
     "S47": ["after replay, confirmed values equal the historical run [C7a]; no confirmed-only event or once-per-bar-close alert "
             "on an unconfirmed tick [C7b]; live flicker counted [C7c]"],
-    "S48": ["as S47; a live sweep flag may flicker (labelled live) but the confirmed sweep alert fires at most once, at bar close [C7]"],
+    "S48": ["as S47 [C7a, C7b]; parity only for the level clauses (E13 R10.2): the replayed closes cross 20,000.00, which is not "
+            "a level here, so no sweep-level crossing is exercised"],
+    "S48b": ["as S47 [C7a, C7b]; the replayed bar is the first trade-through of the planted pool at 20,000.00",
+             "tick seq 1 (high exactly 20,000.00) is not a trade-through: no sweep tag on it [inspect; ∞#40]",
+             "the provisional sweep tag may appear only on unconfirmed ticks from seq 3 on (labelled live); the confirmed sweep "
+             "event and alert for the pool fire once, at the bar close, and equal the S43b history [C7b; ∞#25]"],
     "S49": ["a gap target that price trades into (first_touch_bar) is not still the same active target on the next bar [C4c]",
             "a fully mitigated gap (close below its bottom, full_fill_bar) is never an active target afterwards [inspect]",
             "the 4 never-revisited gaps are kept or expired by a documented aging rule, never silently re-ranked as fresh [inspect]",
@@ -1533,7 +1763,7 @@ def write_scenario(sc, out):
         sc["checks"] = sc["checks"] + ["C6_repaint"]
     if sc["warmup"] is None:
         sc["warmup"] = default_warmup(tf)
-    sc["expect"] = EXPECT.get(sc["id"][:3], [])
+    sc["expect"] = EXPECT.get(sc["id"].split("_")[0], [])   # 1.2.0: was id[:3], which maps S43b to S43
     nv = sum(1 for b in bars if b["v"] is None or (isinstance(b["v"], float) and math.isnan(b["v"])))
     sc["stats"] = {
         "n_volume_na": nv,

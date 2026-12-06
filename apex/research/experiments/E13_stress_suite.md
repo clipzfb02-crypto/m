@@ -708,7 +708,7 @@ I measured each synthetic construction from its data (scratch `r10_e13_v2/py/aud
 | **S43** | 12 wicks 1-4 ticks through a level at 20,000.00, then acceptance | No level at 20,000.00: highest high before bar 45 is 19,985.75, and 0 bars have a high of exactly 20,000.00. Bar 45 sets the high at 20,001.00. The other 11 wicks reach 20,000.25-20,001.00, so they are lower or equal highs. Only 1/12 makes a new high, and 4/12 (bars 306, 535, 770, 862) take out a minor 3/3 pivot by 1-2 ticks. | **Does not exercise repeated sweeps of one level** |
 | **S48** | the last bar's close crosses a swept level back and forth | S43 truncated at bar 770. The tick closes cross 20,000.00, which is not a level (high 20,001.00); the active target sat 81 points away | **Does not exercise a sweep-level crossing** (the report already noted that the alert was not exercised live) |
 
-S43 and S48 cannot be fixed in place. Their data is pinned by `VP0_CONTROLS.md` (the `make_stress.py`, `check_stress.py` and `out/manifest.json` hashes) and referenced by the frozen validation plan (S43 for ∞#23-27 and #41). The fix belongs in generator 1.2.0: plant a pre-existing pivot or pool at L before the first wick, keep later wicks above it, and assert this in the generator. Until then, ∞#24/25/27/41 coverage is weak (§4, §7).
+S43 and S48 cannot be fixed in place. Their data is pinned by `VP0_CONTROLS.md` (the `make_stress.py`, `check_stress.py` and `out/manifest.json` hashes) and referenced by the frozen validation plan (S43 for ∞#23-27 and #41). The fix belongs in generator 1.2.0: plant a pre-existing pivot or pool at L before the first wick, keep later wicks above it, and assert this in the generator. Until then, ∞#24/25/27/41 coverage is weak (§4, §7). **[2026-12-06]** Generator 1.2.0 now exists (`make_stress.py` sha256 `3a6671e5…`, manifest `997e3bda…`, 56 scenarios): S43b plants three equal highs at exactly 20,000.00 after a 1,040-bar preamble, sweeps them twelve times and then accepts; S48b is S43b cut at its first wick and replayed tick by tick; S01-S50 are byte-identical. S43b and S48b have not been run through DOL v2 or APEX yet, so the §8 step 6 target is still to be re-targeted on S43b. Details: `apex/validation/stress/README.md`, changelog 2026-12-06.
 
 ### R10.3 Pine positive controls for C6 and C7 (new)
 
@@ -802,7 +802,7 @@ python3 -I r10_e13_checks.py --exact-trio <results root>/r10_xtrio <dir>/manifes
 The validator and parser results are not a TradingView compile.
 
 **Open items:**
-- **S43/S48:** a generator 1.2.0 construction with a real pre-existing level. Until then, the repeated-sweep and acceptance tests (∞#24/25/27/41) rest on S06, S11 and code reading.
+- **S43/S48:** a generator 1.2.0 construction with a real pre-existing level. Until then, the repeated-sweep and acceptance tests (∞#24/25/27/41) rest on S06, S11 and code reading. **[2026-12-06]** Built as S43b and S48b (generator 1.2.0, see R10.2); not yet run.
 - **C7:** cannot detect commit-vs-reload divergence. APEX must rely on the validator's static lints for this, or on a TradingView Bar Replay check in Phase 6.
 - **C7 PASS:** weak evidence for v2. The intrabar sweep alert never fired in either replay.
 - **∞#53:** checked only through final drawing counts.

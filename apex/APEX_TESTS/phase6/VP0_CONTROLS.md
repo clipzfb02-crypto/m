@@ -232,3 +232,31 @@ C8 on the trio: clean **PASS** (alert Jaccard 1.0 / 0.9941 / 0.9941, side agreem
 - `apex/APEX_TESTS/phase6/vp0/summarize_vp0.py`: condenses the raw reports into `vp0_summary.json`, using the standard library only.
 - `apex/APEX_TESTS/phase6/vp0/vp0_summary.json`: the per-dataset numbers, input and report SHA-256 values, timings, and the full `selftest.py` output.
 - Raw outputs (git-ignored): `apex/validation/pine/out/vp0c/`, `apex/validation/stress/out/results/selftest_{clean,planted}/`, and `apex/validation/stress/out/vp0d_selftest.log`.
+
+## Addendum 2026-12-06: VP-0d on generator 1.2.0 and VP-0c on the current harness
+
+Added by the harness and stress-suite audit of 2026-12-06. The sections above are the 2026-12-04 record and are unchanged; the plan
+was not edited. VALIDATION_PLAN DEV-23 asks for VP-0d to be re-run for the generator 1.2.0 hash (S43b, S48b and, from §4.1,
+S15c-S18c; changelog in `apex/validation/stress/README.md`).
+
+**VP-0d on generator 1.2.0: PASS.**
+
+- Changed inputs: `make_stress.py` (generator 1.2.0) `3a6671e50a2e2e55677fd98502bfbde0685e7e7ee401adfb6bc4b90e03f68911`;
+  `out/manifest.json` (generated 2026-12-06T09:29:25Z, 56 scenarios) `997e3bdaf23e4b8337852b97fe7a2be1ce328304b448fa4e5a585d434c23e0df`.
+  The 1.1.0 manifest is kept as `out/manifest_1.1.0_20261203T100704Z.json` (`80ded0e1…`). Every other input in §2.3 has its §2.3 hash.
+- Provenance: a full 1.2.0 generation into a scratch directory writes 121 files; all equal `out/` byte for byte except
+  `manifest.json`, which differs only in `generated_utc`. The 106 S01-S50 data, tick and lower-timeframe files are the 1.1.0 files.
+- `selftest.py`: SELFTEST PASS, 13/13 detected, and the clean model passes C1, C2, C4-C8. The output equals §2.4 line for line
+  (`out/vp0d_selftest.log` has one extra trailing `rc=0` line).
+- Supplementary, not pre-registered: the Pine positive controls of E13 R10.3 (`controls/r10_planted_controls.pine`, tag
+  `vp0d_r10_gen120`, S01, S41, S47) give the R10.3 numbers: `leakD` caught by C6 on 17 bars (S01) and 882 bars (S41), and by C7 with
+  5 parity mismatches (S47). This partly answers §2.6: the PineTS runner exposes a Pine-side lookahead and an unconfirmed-tick event.
+
+**VP-0c on the current harness: 12/12 on NQ 1h, GC 1h, ES 5m and BTC 1h.** The harness changed after §1 ran (R10 third pass,
+commit 1ffeb99, 2026-12-04 20:14 UTC: H-17 to H-20). Current hashes: `repaint_test.mjs`
+`829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`, `run_pinets.mjs`
+`1fda93bd9a77e3b235cb0a474170c8692257e256485dfe66267a306a220243e4`; PineTS and Node as in Environment. NQ 1h, ES 5m and BTC 1h
+reproduce §1.4 exactly (leak per cut, live confirmed mismatches, `lastPH` churn). GC 1h was run on the OT §4.3 file
+(`r9b/data/GC_60.json`, 6,067 bars), not the §1.3 file, and reproduces OT §4.3 (leak 0, 0, 0, 5, 12, 0; live 0 / 0 / 20 / 7; churn
+0/72). On every dataset `backHi` has 0 computing-bar mismatches, as H-17 requires. Raw outputs are in the session scratchpad
+(`audit_h/rt_selftest_*.json`), like the R10 records.

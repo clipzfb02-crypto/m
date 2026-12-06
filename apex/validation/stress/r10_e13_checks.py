@@ -91,7 +91,7 @@ def main(argv=None):
                     help="write the exact integer-tick trio (S34's path at ticks 1e-5, 0.25, 1.0) and its manifest to DIR, then exit")
     a = ap.parse_args(argv)
     man = load_json(os.path.join(OUT, "manifest.json"))
-    M = {s["id"][:3]: s for s in man["scenarios"]}
+    M = {s["id"].split("_")[0]: s for s in man["scenarios"]}   # not id[:3]: generator 1.2.0 adds S43b, S48b, S15c-S18c
     if a.write_exact_trio:
         return write_exact_trio(man, M, a.write_exact_trio)
     rdir = os.path.join(OUT, "results", a.tag)
