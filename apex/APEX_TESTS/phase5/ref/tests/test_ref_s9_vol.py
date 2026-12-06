@@ -194,13 +194,24 @@ class TestTercileShock(unittest.TestCase):
         r2 = s9.shock_clock(tr, atr, en, mult=3.0, H=8)
         self.assertEqual(r2["shock"][20], 1)                       # the flag is a global series
         self.assertTrue(np.isnan(r2["shockAge"]).all())            # the clock counts engine shocks only
+        # MATH §0.3: A[1] <= 0 makes the ATR-unit test INVALID (a flat feed: TR >= 3 * 0 would hold on every bar)
+        atr0 = atr.copy()
+        atr0[13:16] = 0.0
+        r3 = s9.shock_clock(tr, atr0, np.ones(26, bool), mult=3.0, H=8)
+        self.assertTrue(np.isnan(r3["shock"][14:17]).all() and r3["shock"][17] == 0)
+        self.assertTrue(np.isnan(r3["shockWin"][14:17]).all())
+        self.assertTrue(np.isnan(r3["shockAge"][:20]).all() and r3["shockAge"][20] == 0)
 
 
 class TestVolume(unittest.TestCase):
     def test_feed_table(self):
+        # MATH F-22 (E10 G1 as corrected by E10 R10): no "cfd" test, "economic"/"fundamental" -> 0, unlisted -> 0.6
         cases = {("futures", "base"): 1.0, ("futures", "tick"): 1.0, ("crypto", "tick"): 0.4, ("forex", "base"): 0.4,
-                 ("cfd", "base"): 0.4, ("index", "base"): 0.0, ("crypto", "base"): 0.6, ("stock", "base"): 0.6,
-                 ("fund", "base"): 0.6, ("economic", "base"): 0.6, ("", "n/a"): 0.6}
+                 ("cfd", "base"): 0.6, ("cfd", "tick"): 0.4, ("index", "base"): 0.0, ("index", "tick"): 0.4,
+                 ("economic", "base"): 0.0, ("fundamental", "n/a"): 0.0, ("crypto", "base"): 0.6,
+                 ("stock", "base"): 0.6, ("fund", "base"): 0.6, ("dr", "base"): 0.6, ("spot", "base"): 0.6,
+                 ("commodity", "base"): 0.6, ("swap", "base"): 0.6, ("spread", "base"): 0.6, ("option", "base"): 0.6,
+                 ("bond", "n/a"): 0.6, ("", "n/a"): 0.6}
         for (t, v), want in cases.items():
             self.assertEqual(s9.w_feed(t, v), want, (t, v))
 
@@ -364,7 +375,13 @@ class TestDataLab(unittest.TestCase):
 
     def test_start_point_prediction(self):
         sp = s9.start_point_report("NQ_1h", 60, "NQ", skips=(1000,), full=self.nq)
-        self.assertEqual(sp["runs"][0]["agreement_last_tail"], 1.0)
+        r = sp["runs"][0]
+        self.assertEqual(r["agreement_last_tail"], 1.0)
+        # the harness's strict T5 count (last disagreeing bar + 1 - skip) exceeds 2H = 120 by design: the later run
+        # is in WARMUP for its own 646 bars while the full run is warm (verifier 2026-12-06; card section 1.1)
+        self.assertEqual(sp["converge_within"], 120)
+        self.assertEqual((r["bars_to_converge"], r["disagreements_in_run_warmup"], r["longest_episode"]), (696, 646, 646))
+        self.assertFalse(r["pass_strict"] or r["pass_episode_reading"])
 
     def test_cli_outputs_and_sidecar(self):
         tmp = tempfile.mkdtemp(prefix="ref_s9_test_")

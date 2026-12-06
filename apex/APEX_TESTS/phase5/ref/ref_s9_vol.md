@@ -3,6 +3,7 @@
 - **Reference:** `apex/APEX_TESTS/phase5/ref/ref_s9_vol.py` (library + CLI), tests `tests/test_ref_s9_vol.py`, Pine twin `tests/fixtures/s9_probe.pine`.
 - **For:** the S9 step writer (BUILD_PLAN S9, M09 Volatility + M16 Regime = S9a, M10 Volume = S9b), and Phase 6 SUT-R (VALIDATION_PLAN §1.1).
 - **Written:** 2026-12-05 by the S9 test-support agent (BUILD_PLAN process rule 6).
+- **Verified:** 2026-12-06 by an independent verifier (a second implementation written from ARCH/MATH agrees on every column and bar of NQ 1h, ES 5m, BTC 1h 2012 and GC 1h; hand checks of the slot table, warm bar, Hys-B ties, tercile cuts, DST and percentiles; the T5 prediction re-run through `repaint_test.mjs` on the probe). Fixes: (1) `wFeed` follows the current MATH F-22 (E10 R10 correction landed 2026-12-05 07:58, after this reference was written): no `"cfd"` test, `"economic"`/`"fundamental"` → 0; (2) `shock` is na where A[1] ≤ 0 (MATH §0.3), which moves BTC 2012's first shock from bar 14 to 22; (3) `start_point_report` now predicts the gate's convergence clause, which fails for `vState` by design (section 1.1).
 - **Independence:** written from ARCH §3.1 rows 09/10/16, §3.3 E-6, §4.1, §4.2 E0/E8, §6.3, §6.4, §7.5, RT_pine P-8/P-20; MATH F-01, F-02, F-16…F-20, F-22, F-43, §0.3, B2, EX-24; FEATURE_REGISTRY VOL-01…07, VLM-01…04; FORECASTING §3.1; the docs mirror; `refcommon.py`, `ref_s6_sessions.py`. Never from `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`. Research code (E4 `e4lib.py`, E1 `e1_run.py`, the E10 G1 table) is used only for the agreement report.
 - **Rule when documents differ:** ARCH wins. Every place where ARCH and the experiment code differ is named in section 5, with the measured size of the difference.
 
@@ -13,9 +14,23 @@
 | "Hys-B states equal `e4lib.classify` (E4 Python) with **0 mismatches after warm-up** on NQ 1h and ES 5m" | `vState` (also `hysState`, `hysRaw`) | (a) `compare_pinets.py` exact on `vState` from bar 0; (b) `ref_s9_vol.py classify-check` on the Pine's own π and `vState` | reference vs `e4lib.classify` on the same π: **0 / 5,644** (NQ 1h), **0 / 14,894** (ES 5m); probe: 0 on both |
 | "pct_ds matches E4's `tod_deseason_atr` (relative error ≤ 1e-9)" | `dsX` (RMA14 of the ratio), `pctDs` | `compare_pinets.py`, tolerance 1e-9·max(1,\|x\|), `pctDs` from bar 513 | Pine vs this reference must match exactly. Equality with E4 itself holds only where ARCH = E4: on NQ 1h from bar 966 (and on every bar if the table is filled from bar 0); on 5m never, by definition (section 5, D1/D2) |
 | "the tercile series equals E1's tercile code" | `psi`, `terc` | exact on `terc` from bar 513 | E1 agreement 99.913% (NQ), 99.748% (ES); every mismatch is the rank rule at a cut (D3) |
-| "wV per `syminfo.type` equals the E10 G1 table" | `wFeed`, `wV` | exact from bar 0 | futures 1.0; BTC 2012 shows 0.6 / 0.3 / 0 (zero-heavy feed) |
-| milestone T5 (start-point parity on `vState`) | `start_point_report` | harness run (Pine vs Pine); the reference predicts it | predicted agreement **1.0** over the last 1,000 bars for skip 250 and 1000 on NQ 1h and ES 5m |
+| "wV per `syminfo.type` and `syminfo.volumetype` equals MATH F-22 (the E10 G1 table as corrected by E10 R10), including "economic"/"fundamental" → 0 and an unlisted type → 0.6" | `wFeed`, `wV` | exact from bar 0 on the runs; the type strings the harness cannot vary (only `futures`, `crypto`, `forex`/`tick` presets exist) by desk check of the one-line `wFeed` expression in 2.1 against `w_feed` (unit table `test_feed_table`, 21 type/volumetype pairs) | futures 1.0; BTC 2012 shows 0.6 / 0.3 / 0 (zero-heavy feed) |
+| milestone T5 (start-point parity on `vState`) | `start_point_report` | harness run (Pine vs Pine); the reference predicts it | tail agreement **1.0** over the last 1,000 bars, but `bars_to_converge` **840 / 696** (NQ 1h, skip 250 / 1000) and **5,501 / 5,989** (ES 5m) against 2·H = 120: **the strict convergence clause FAILS by design** (section 1.1) |
 | interfaces `pctDs`/`pctRaw`, `vState`, `terc`, `shockAge`, `wV`, `rvol`, `thinFlag` | same-named columns | section 2.2 | — |
+
+### 1.1 Milestone T5 on `vState`: the convergence clause cannot pass (declare before the run)
+
+The BUILD_PLAN milestone gate passes a plot only if the tail agreement is ≥ 98% **and** the harness's `bars_to_converge` (last disagreeing bar + 1 − the later start) is ≤ 2·H = 120. For `vState` the second clause fails on every start point, for reasons fixed by ARCH, not by any coding choice:
+
+- a later start is in WARMUP for its own 627-646 bars (1h) or 1,888 bars (5m) while the full run is already warm (ARCH §6.3 latch, 5 sessions + 500 bars);
+- after both are warm, the later run's slot rings hold fewer sessions until 20 sessions of every slot have passed (≈ 5,500 bars on 5m), and the Hys-B path dependence keeps a few short episodes alive.
+
+| Run (`repaint_test.mjs --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within 120 --signals "vState [L2]"`) | skip 250 | skip 1000 |
+|---|---|---|
+| NQ 1h: tail agreement; all-bar agreement; `bars_to_converge`; longest episode (later run's WARMUP bars) | 100%; 95.4991%; **840**; 250 (250) | 100%; 87.2889%; **696**; 646 (646) |
+| ES 5m (all 16,786 bars) | 100%; 97.8774%; **5,501**; 262 (246) | 100%; 92.1893%; **5,989**; 996 (996) |
+
+The probe (`tests/fixtures/s9_probe.pine`) run through the harness gives exactly these numbers (verifier, 2026-12-06). So a Pine `vState` that reproduces them is **correct**, and the episode reading fails too (longest episode > 120). Per BUILD_PLAN ("a change of reading is declared before the run"; "declared history-dependent displays are reported, not gated"), the S9 writer must record in `STEP_LOG.md` **before** running T5 that `vState` is history-dependent by design (warm-up latch, 20-session rings), report these numbers, and gate it on the tail agreement only; escalate to the lead if that declaration is not accepted. `start_point_report` prints the same fields (`bars_to_converge`, `pass_strict`, `longest_episode`, `pass_episode_reading`, `agreement_all_pct`, `disagreements_in_run_warmup`).
 
 What the gate means in practice: the Pine is compared with **this reference** (ARCH semantics). The research-code agreement numbers are recorded below for `STEP_LOG.md`; do not try to make the Pine reproduce E4's per-bar table (that would break ARCH F-17).
 
@@ -49,8 +64,11 @@ psi        = ta.percentrank(close > 0 and A > 0 ? A / close : na, 500)   // F-19
 terc       = psi < 33.33 ? 0 : psi < 66.67 ? 1 : 2             // na while psi is na
 gAge       = bars since terc last changed (0 on its first valid bar and on a change bar; na while terc is na)
 qReg       = gAge >= ceil(H / 6) ? 1.0 : 0.8                   // F-43; H = 60 on 5m/1h, 20 on 15-30m (Auto)
-shock      = tr >= 3 * A[1]                                    // F-20; na while A[1] is na (bars 0..13)
-wFeed      = futures 1.0 | volumetype "tick", forex, cfd 0.4 | index 0 | everything else 0.6   (futures tested first)
+shock      = A[1] > 0 ? tr >= 3 * A[1] : na                     // F-20; na while A[1] is na (bars 0..13) or <= 0 (MATH §0.3;
+                                                               // a flat feed, BTC 2012 bars 14-15, would flag TR >= 0)
+wFeed      = syminfo.type == "futures" ? 1.0 : syminfo.volumetype == "tick" or syminfo.type == "forex" ? 0.4 :
+             syminfo.type == "index" or syminfo.type == "economic" or syminfo.type == "fundamental" ? 0.0 : 0.6
+             // MATH F-22 (E10 R10): no "cfd" test (not a v6 syminfo.type value); every other type 0.6
 wV         = noVol or constV ? 0 : wFeed * (zeroShare100 > 0.10 ? 0.5 : 1)   // F-22 / E10 G1 sketch
              noVol = math.sum(nz(volume), 50) == 0; constV = ta.stdev(nz(volume), 100) == 0 or 20 identical
              consecutive volumes (same := volume == volume[1] ? same + 1 : 0; same >= 19);
@@ -83,7 +101,7 @@ Use constant colours and list them in `STEP_LOG.md`. Titles carry `[L2]` for the
 | `vState [L2]` | `vState` | −1 / 0 / 1 / 2 | never na; −1 until the warm bar | exact |
 | `terc [L2]` | `terc` | 0 / 1 / 2 | na on bars 0-512 (BTC 2012: 0-514, A = 0 on bars 13-14) | exact, from bar 513 |
 | `qReg [L2]` | `qReg` | 0.8 / 1.0 | never na (0.8 while terc is na) | exact |
-| `shockAge [L2]` | `shockAge` | bars | na before the first engine shock bar; 0 on a shock bar | exact |
+| `shockAge [L2]` | `shockAge` | bars | na before the first engine shock bar (no shock while A[1] ≤ 0); 0 on a shock bar | exact |
 | `wV [L2]` | `wV` | weight 0 / 0.3 / 0.4 / 0.5 / 0.6 / 1.0 | never na | exact |
 | `rvol [L2]` | `rvol` | ratio | na while the slot's volume ring has < 10 sessions or median ≤ 0; na above 1h | tol |
 | `thinFlag [L2]` | `thinFlag` | 1 / 0 | na exactly where `rvol` is na | exact |
@@ -164,7 +182,7 @@ Triage: `--params '{"table_from": "all"}'` (E4's fill from bar 0), `'{"deseason"
 - **Float columns** (`tr`, `atr14`, `slotM`, `dsRatio`, `dsX`, `pctDs`, `pctRaw`, `pi`, `psi`, `volSlotMed`, `rvol`): |x_P − x_R| ≤ 1e-9·max(1, |x_R|) (the card's "relative error ≤ 1e-9"; VALIDATION_PLAN §1.2). The floor of 1 absorbs PineTS's 10-decimal rounding.
 - **Exact columns** (states, counters, flags, weights): `dataOK`, `slotIdx`, `slotN`, `volSlotMin`, `volWarmNow`, `volWarm`, `hysState`, `hysDwell`, `hysRaw`, `vState`, `regimeChg`, `terc`, `gAge`, `qReg`, `shock`, `shockAge`, `shockWin`, `wFeed`, `wV`, `volSlotN`, `thinFlag`.
 - **Warm-up** (sidecar `warmup` map): `pctDs`, `pctRaw`, `pi`, `psi`, `terc` from bar 513; `volSlotMin` from bar 499; every other column from bar 0, so the na pattern is compared too.
-- **Expected:** MATCH on NQ 1h, ES 5m (8,000 bars and all bars) and on later start points. BTC 2012 should MATCH with every column except `dsRatio`/`dsX`, which match at 2e-8. `classify-check` should report 0 mismatches. The probe meets every one of these (section 6).
+- **Expected:** MATCH on NQ 1h, ES 5m (8,000 bars and all bars) and on later start points. BTC 2012 should MATCH with every column except `dsRatio`/`dsX`, which match at 2e-8. `classify-check` should report 0 mismatches. The probe meets every one of these (section 6). Milestone T5 on `vState`: tail agreement 100% and the `bars_to_converge` values of section 1.1 (strict FAIL by design; declare before the run).
 - A value mismatch in `slotN` points to the table: the read/write order (E-6), the occurrence key, the `na(runKey)` trap, or the dataOK gate. A mismatch in `vState` with matching `pctDs` points to the machine or the latch. A mismatch in `pctDs` with matching `slotN` points to the percentile na gate.
 
 ## 5. Known differences (each one is named, so it can be triaged)
@@ -175,14 +193,15 @@ Triage: `--params '{"table_from": "all"}'` (E4's fill from bar 0), `'{"deseason"
 | D2 | **E4 fills its table from bar 0**; ARCH writes it in E8, which runs only on dataOK bars (bar ≥ 13). The first session's slots of bars 0-12 are missing or shorter | all TFs, start of the run only | NQ 1h: `dsX` differs on 583 bars (last 697), `pctDs` on 290 / 5,758 (last 965); `vState` vs `classify`(E4 pct) 4 / 5,644 (last bar 795). GC 1h 25 / 460 (last 846). BTC 2012 1 / 7,366. With `table_from: all`: 0 mismatches on NQ, GC and BTC | ARCH wins (RT_pine P-20: dataOK holds no warm-up, so the table starts at bar 13) |
 | D3 | **E1's tercile** = pandas `rolling(500).rank(pct=True)` (current bar included, average ties) on an ewm ATR seeded at bar 0, cut at 1/3 and 2/3. F-19 = `ta.percentrank(A/C, 500)` (previous 500, `<=`), Pine ATR, cut at 33.33/66.67 | at the cuts only | NQ 5 / 5,758 (99.913%), ES 41 / 16,273 (99.748%), ES 8,000 18 / 7,487, BTC 2012 18 / 7,485, GC 1 / 574. Every mismatch remains when E1's rank is applied to Pine's ATR (`mismatches_rank_rule_only` = all). E1's ATR equals Pine's from bar 513 (max rel 0) | ARCH/FORECAST §3.1 win |
 | D4 | **E10's RVOL baseline** is the exact HH:MM slot; ARCH uses the 30/60-minute slot of the TR table (§6.4) and stores each session's **mean volume per bar** in that slot (DESIGN-SILENT; a sum per slot would make RVOL ≈ 1/6 on 5m and flag almost every bar THIN) | M10 | NQ median RVOL 0.998, THIN 6.55%; ES 0.958, THIN 3.12% | reference choice, stated |
-| D5 | E10 R10 suggests `economic`/`fundamental` → 0; F-22 sends every unlisted type to 0.6 | M10 | not on the data-lab symbols | F-22 wins |
+| D5 | E10 G1's original table tested `"cfd"` → 0.4 and sent `economic`/`fundamental` to 0.6; MATH F-22 (E10 R10 correction, 2026-12-05) has no `"cfd"` test (a CFD with tick volume is caught by `volumetype`) and sends `economic`/`fundamental` to 0 | M10 | not on the data-lab symbols (futures, crypto, forex presets) | F-22 implemented (fixed by the verifier, 2026-12-06) |
 | D6 | **Three readings of the WARMUP rule.** ARCH §6.3 (default here): every one of the last 500 bars read a slot with ≥ 5 sessions. MATH B2/EX-24 "slots warm + 514": `warm_window 514`. "Current counts": every slot used in the window has ≥ 5 now (`warm_rule current`) | WARMUP only | warm bar NQ **627** / 641 / 513; ES 5m **1892** / 1906 / 1393; BTC 2012 634 / 648 / 513; GC 627 / 641 / 513 | ARCH reading is the default; the others are `--params` triage |
 | D7 | **The latch.** ARCH "stays WARMUP until …" and "WARMUP → {C, N, E}" give a latched flag (`volWarm`); `volWarmNow` is the per-bar condition | rarely traded slots | NQ: one bar at 2026-03-18 17:00 ET (bar 5816, slot 17, inside the CME daily halt, the slot's first-ever bar) imputes a ratio, so an **unlatched** rule would show WARMUP on 455 bars (5816-6270) under every reading. ES 5m: 0 | latch is required (2.4) |
 | D8 | **Machine input.** ARCH/REGISTRY VOL-01/03: π is INSUFFICIENT until warm, so the machine starts at the warm bar (`hysState`). E4/E14 P4 feed it from bar 513 (`hysRaw` = `e4lib.classify(pi)`) | the first ~25 bars after warm | `hysState` vs `hysRaw` after warm: NQ 3 bars (last 637), GC 6 (last 637), ES 0, BTC 0 | ARCH wins; both columns are exported |
 | D9 | PineTS divergences: percentile na rule (2.3 item 2), `ta.lowest` na before bar 499 (item 3), Context.precision (item 4) | harness | see section 6 | gates as in sections 2.3 and 3 |
 | D10 | DESIGN-SILENT choices made here: `slotM ≤ 0` → ratio 1.0 (BTC 2012: 86 bars, zero-range slots); the occurrence key is (home-zone date, slot), and the alternative "new run when `slotIdx` changes" (`occurrence: index`) is identical on every recorded dataset (0 back-to-back occurrences of one slot); `gAge` restarts at 0 after an na; `shockWin` = 0 before the first shock; `thinFlag` na while `rvol` is na; H = ARCH §17.3 Auto | — | — | stated in the module docstring |
+| D11 | (verifier, 2026-12-06) **Open edges, not on any data-lab preset:** (a) a ≤ 1h chart with no session template (e.g. a non-CME future once S6 applies ARCH §17.5's prefix rule, or a `spot`/`commodity` type): `ref_s6_sessions.slot_index` is na, so this reference falls back to π = `pctRaw` with no slot tables, while REGISTRY SES-01 says "unknown template → slot from UTC" and ARCH §6.3 says π = pct_ds on every ≤ 1h chart; the probe uses America/New_York for every non-crypto type. Follow whatever S6 shipped for the slot index and record it. Since the S6 verifier set `template_for(cme_requires_prefix=True)` (working tree 2026-12-06), a run **without `--symbol`** (the harness's generic futures info has an empty prefix) also lands here, in PineTS and in this reference alike: always pass `--symbol`. (b) wV before its windows fill: `math.sum(·, 50)` / `ta.stdev(·, 100)` are na before bars 49 / 99, so wV = wFeed there (REGISTRY VLM-01 lists warm-up "bar 100" but no value). (c) a bar with `volume` na keeps wV (REGISTRY VLM-01 "volume na → wV 0" is read as an all-na feed, which gives wV 0 from bar 49 through `nz`) | M09/M10 | 0 bars on NQ, ES, GC, BTC (no na volume; every preset has a template) | triage only if the Pine differs there |
 
-## 6. Recorded runs (2026-12-05; PineTS 0.13.1; refcommon.py 6ffb6412…, ref_s6_sessions.py b61adf31…, compare_pinets.py 827722ea…, probe b5555dbb…, e4lib.py 32c6f153…, e1_run.py 749c3cbd…)
+## 6. Recorded runs (2026-12-05; PineTS 0.13.1; refcommon.py 6ffb6412…, ref_s6_sessions.py b61adf31…, compare_pinets.py 827722ea…, probe b5555dbb… (a8241404… after the verifier's 2026-12-06 F-22 and shock fix; re-run: tests 36/36, BTC probe still differs only in dsRatio/dsX), e4lib.py 32c6f153…, e1_run.py 749c3cbd…)
 
 ### Inputs
 
@@ -212,7 +231,7 @@ Triage: `--params '{"table_from": "all"}'` (E4's fill from bar 0), `'{"deseason"
 | dsX median (p05-p95) | 0.968 (0.58-1.83) | 1.000 (0.52-1.95) | 1.000 (0.59-1.98) | 1.000 (0.36-3.70) | 0.971 (0.47-2.44) |
 | terc share 0 / 1 / 2 | .380 / .320 / .300 | .358 / .306 / .336 | .353 / .312 / .335 | .367 / .330 / .304 | .401 / .233 / .366 |
 | qReg = 1 share (from 513) | .487 | .726 | .740 | .468 | .634 |
-| shocks (per 1000 bars); first | 177 (28.2); 65 | 184 (11.0); 253 | 83 (10.4); 253 | 734 (91.8); 14 | 19 (17.5); 121 |
+| shocks (per 1000 bars); first | 177 (28.2); 65 | 184 (11.0); 253 | 83 (10.4); 253 | 732 (91.5); 22 (A[1] = 0 on bars 14-15: no shock, MATH §0.3) | 19 (17.5); 121 |
 | wV values (bars) | 1.0 (all) | 1.0 (all) | 1.0 (all) | 0.6: 1,102; 0.3: 6,859; 0: 39 (3,149 zero-volume bars) | 1.0 (all) |
 | RVOL median; THIN share | 0.998; 6.55% | 0.958; 3.12% | 0.912; 2.79% | 0.990; 35.0% | 0.996; 2.13% |
 | table commits (TR = volume); same-slot back-to-back | 6,257; 0 | 2,795; 0 | 1,331; 0 | 7,984; 0 | 1,073; 0 |
@@ -230,14 +249,16 @@ Triage: `--params '{"table_from": "all"}'` (E4's fill from bar 0), `'{"deseason"
 | same, `table_from: all` | 0 / 0 | 16,773 / 15,797 (D1) | 7,987 / 7,228 | 0 / 0 | 0 / 0 |
 | same, E4 form (`deseason: bars`, from bar 0) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | `terc` vs E1 | 99.913% (5 / 5,758) | 99.748% (41 / 16,273) | 99.760% (18 / 7,487) | 99.760% (18 / 7,485) | 99.826% (1 / 574) |
-| `wFeed` vs E10 G1 table | futures 1.0 | 1.0 | 1.0 | crypto 0.6 | 1.0 |
+| `wFeed` vs MATH F-22 (E10 G1 as corrected by R10) | futures 1.0 | 1.0 | 1.0 | crypto 0.6 | 1.0 |
 
 ### Start-point prediction (milestone T5 on `vState`; the same file loaded from a later bar)
 
 | Run | skip 250 | skip 1000 |
 |---|---|---|
-| NQ 1h | agreement over the last 1,000 bars 1.0; last disagreement 5,181 bars before the end; warm bar in run 627 | 1.0; 4,575 bars before the end; warm 646 |
-| ES 5m | 1.0; 11,035 bars before the end; warm 1888 | 1.0; 9,797 bars before the end; warm 1888 |
+| NQ 1h | agreement over the last 1,000 bars 1.0; last disagreement 5,181 bars before the end; warm bar in run 627; `bars_to_converge` 840 (> 120: strict FAIL) | 1.0; 4,575 bars before the end; warm 646; `bars_to_converge` 696 (FAIL) |
+| ES 5m | 1.0; 11,035 bars before the end; warm 1888; `bars_to_converge` 5,501 (FAIL) | 1.0; 9,797 bars before the end; warm 1888; `bars_to_converge` 5,989 (FAIL) |
+
+Section 1.1 explains why and what to declare. The probe through `repaint_test.mjs` gives identical numbers.
 
 ### Probe parity (`tests/fixtures/s9_probe.pine` in PineTS vs the reference; all 32 columns; tolerances of section 4)
 

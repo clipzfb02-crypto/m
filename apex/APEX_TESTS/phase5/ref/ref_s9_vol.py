@@ -7,7 +7,8 @@ parity) and the columns that carry it:
         -> vState (the state the user sees), hysState (the machine), hysRaw (the machine fed from bar 513);
   * "pct_ds matches E4's tod_deseason_atr (relative error <= 1e-9)"    -> dsX (RMA14 of the ratio), pctDs;
   * "the tercile series equals E1's tercile code"                     -> psi, terc;
-  * "wV per syminfo.type equals the E10 G1 table"                     -> wFeed, wV.
+  * "wV per syminfo.type and syminfo.volumetype equals MATH F-22 (the E10 G1 table as corrected by E10 R10),
+    including "economic"/"fundamental" -> 0 and an unlisted type -> 0.6"   -> wFeed, wV (w_feed unit table).
   The milestone gate T5 (start-point parity on vState) is a harness run; start_point_report() predicts it.
 Everything else (shock clock, Q_reg, RVOL, THIN, the warm-up counter) is the rest of the S9 interface list (`pctDs`/
 `pctRaw`, `vState`, `terc`, `shockAge`, `wV`, `rvol`, `thinFlag`), exported under ARCH names so that Phase 6 can
@@ -71,14 +72,17 @@ Formulas (bar t = Pine bar_index of the run; every series causal; "engine" = ARC
   regimeChg = vState != vState[1] and both >= 0                  REGISTRY VOL-06 "event on a change of the Hys-B state"
   psi      = ta.percentrank(A / C, 500) (A/C na when C <= 0 or A na)    F-19 / FORECAST §3.1
   terc     = psi < 33.33 ? 0 : psi < 66.67 ? 1 : 2 (na while psi na)    F-19
-  shock    = tr >= 3 * A[1] (na while A[1] is na, bars 0..13)    F-20 (REGISTRY VOL-05: valid from bar 14)
+  shock    = A[1] > 0 ? tr >= 3 * A[1] : na                       F-20 (REGISTRY VOL-05: valid from bar 14); MATH
+             §0.3 "A <= 0 or na makes every ATR-unit quantity INVALID": na while A[1] is na (bars 0..13) or <= 0
+             (a flat feed, e.g. BTC 2012 bars 14-15, where TR >= 0 would otherwise flag every bar)
   shockAge = bar_index - the last engine bar with shock (na before the first shock; 0 on a shock bar)   F-20
   shockWin = shockAge < ceil(H / 4) (0 before the first shock; na where shock is na)   F-20 V check / VOL-06
              "abnormal" (RI-8); H = the horizon (60 on 5m and 1h, 20 on 15-30m; ARCH §17.3 Auto)
   gAge     = bars since terc last changed (0 on the first valid bar and on a change bar; na while terc is na)
   qReg     = gAge >= ceil(H / 6) ? 1.0 : 0.8 (0.8 while terc is na)     F-43 / VOL-07
-  wFeed    = futures 1.0; volumetype "tick", forex or cfd 0.4; index 0; crypto/stock/fund/dr/other 0.6
-             (F-22; the E10 G1 sketch tests "futures" first)
+  wFeed    = type "futures" 1.0; else volumetype "tick" or type "forex" 0.4; else type "index", "economic" or
+             "fundamental" 0; else 0.6 (crypto, stock, fund, dr, spot, commodity, swap, spread, option, unknown)
+             (MATH F-22 as corrected by E10 R10, 2026-12-05; no "cfd" test: the v6 syminfo.type list has none)
   wV       = (math.sum(nz(volume), 50) == 0 or ta.stdev(nz(volume), 100) == 0 or 20 identical consecutive volumes)
              ? 0 : wFeed * (math.sum(nz(volume) == 0 ? 1 : 0, 100) / 100 > 0.10 ? 0.5 : 1)   F-22 / E10 G1 sketch
              (the windowed tests are false while their window is incomplete: bars < 49 / < 99)
@@ -101,7 +105,9 @@ ARCH-vs-experiment differences (ARCH wins; numbers in the usage card ref_s9_vol.
   4. E10's RVOL baseline is the bar's exact HH:MM slot; ARCH's volume table uses the 30-minute (1h: 60-minute) slot
      of the TR table (ARCH §6.4), storing the mean volume per bar of each session's slot (DESIGN-SILENT: a SUM per
      slot would make RVOL about 1/6 on 5m and flag almost every bar THIN).
-  5. E10 R10 suggests mapping syminfo.type "economic"/"fundamental" to 0; F-22 maps every unlisted type to 0.6.
+  5. E10 G1's original table had a "cfd" -> 0.4 test and sent "economic"/"fundamental" to 0.6; MATH F-22 (E10 R10
+     correction, 2026-12-05) drops "cfd" (not a v6 syminfo.type value; a CFD with tick volume is caught by
+     volumetype "tick") and sends "economic"/"fundamental" to 0. This reference implements F-22.
   6. The WARMUP rule has three readings in the documents: ARCH §6.3 (default here: no imputed ratio in the last 500
      bars), MATH B2/EX-24 ("slots warm + 514": params {"warm_window": 514}) and current slot counts
      ({"warm_rule": "current"}). The summary reports the warm bar under each.
@@ -509,12 +515,13 @@ def tercile(psi: Any, cuts: Sequence[float] = (33.33, 66.67), compare: str = "ra
 
 def shock_clock(tr: Any, atr14: Any, engine: Any, mult: float = 3.0, H: int = 60, compare: str = "raw"
                 ) -> Dict[str, np.ndarray]:
-    """F-20: shock = TR >= mult * A[1] (na while A[1] is na); shockAge = bar_index - last engine shock bar (na before
-    the first); shockWin = shockAge < ceil(H/4) (0 before the first shock, na where shock is na)."""
+    """F-20: shock = TR >= mult * A[1], na while A[1] is na or <= 0 (MATH §0.3: A <= 0 makes every ATR-unit quantity
+    INVALID; without it a flat feed's A[1] = 0 flags TR >= 0 on every bar); shockAge = bar_index - last engine shock
+    bar (na before the first); shockWin = shockAge < ceil(H/4) (0 before the first shock, na where shock is na)."""
     t = _f(tr)
     a1 = rc.shift(_f(atr14), 1)
-    valid = ~np.isnan(a1)
-    hit = _cmp(t, ">=", mult * a1, compare)
+    valid = _cmp(a1, ">", 0.0, compare)
+    hit = _cmp(t, ">=", mult * a1, compare) & valid
     shock = np.where(valid, hit.astype(np.float64), np.nan)
     en = np.asarray(engine, dtype=bool)
     age = np.full(len(t), np.nan)
@@ -560,14 +567,15 @@ def q_reg(g_age: Any, H: int = 60) -> np.ndarray:
 # M10 volume trust (F-22, E10 G1) and RVOL
 # =====================================================================================================================
 def w_feed(type_: str, volumetype: str = "base") -> float:
-    """F-22 / E10 G1 sketch: futures 1.0 (tested first); volumetype 'tick', forex or cfd 0.4; index 0; crypto,
-    stock, fund, dr and every other type 0.6 (F-22 'unknown'; E10 R10 would send economic/fundamental to 0)."""
+    """MATH F-22 (E10 G1 as corrected by E10 R10): type "futures" 1.0 (tested first); else volumetype "tick" or type
+    "forex" 0.4; else type "index", "economic" or "fundamental" 0; else 0.6 (crypto, stock, fund, dr, spot,
+    commodity, swap, spread, option and every unknown type). No "cfd" test: the v6 syminfo.type list has none."""
     t = str(type_ or "").lower()
     if t == "futures":
         return 1.0
-    if str(volumetype or "").lower() == "tick" or t in ("forex", "cfd"):
+    if str(volumetype or "").lower() == "tick" or t == "forex":
         return 0.4
-    if t == "index":
+    if t in ("index", "economic", "fundamental"):
         return 0.0
     return 0.6
 
@@ -934,8 +942,9 @@ def research_agreement(df: pd.DataFrame, out: pd.DataFrame, tf_min: int, symbol:
         res["terc_vs_e1"] = {"error": repr(e)}
     # --- wV vs the E10 G1 table (feed class by syminfo.type)
     res["wFeed_vs_E10_G1"] = {"type": sm["type"], "volumetype": sm["volumetype"], "wFeed": w_feed(sm["type"],
-                              sm["volumetype"]), "table": {"futures": 1.0, "forex/cfd/tick": 0.4, "index": 0.0,
-                                                           "crypto/stock/fund/dr/other": 0.6}}
+                              sm["volumetype"]), "table": {"futures": 1.0, "forex or volumetype tick": 0.4,
+                                                           "index/economic/fundamental": 0.0,
+                                                           "every other type (crypto, stock, ...)": 0.6}}
     return res
 
 
@@ -943,11 +952,16 @@ def start_point_report(src: Any, tf_min: int, symbol: Optional[str], skips: Sequ
                        tail: int = 1000, params: Optional[Mapping[str, Any]] = None,
                        full: Optional[pd.DataFrame] = None, bars: Optional[int] = None) -> Dict[str, Any]:
     """Predict the milestone T5 start-point test on vState (OFFLINE_TOOLCHAIN T5: the same file loaded from a later
-    first bar): agreement with the full run over the last `tail` bars and the last disagreeing bar."""
+    first bar; repaint_test.mjs --mode start --skips .. --tail 1000 --min-agree 0.98 --converge-within 2H).
+    Per skip: agreement with the full run over the last `tail` bars; the harness's strict convergence count
+    bars_to_converge = last disagreeing bar + 1 - skip (full-run numbering, = run bar + 1), its pass/fail against
+    2*H (BUILD_PLAN milestone gate: the strict reading decides); the episode reading (runs of consecutive disagreeing
+    bars, logged beside it, not deciding); and how many disagreeing bars are the later run's own WARMUP."""
     if full is None:
         full = compute(rc.load(src, bars=bars), tf_min, symbol, params)
     N = len(full)
-    res: Dict[str, Any] = {"tail": tail, "runs": []}
+    H = int(full.attrs.get("s9", {}).get("H") or s6.default_horizon(tf_min))
+    res: Dict[str, Any] = {"tail": tail, "H": H, "converge_within": 2 * H, "min_agree": 0.98, "runs": []}
     t_full = full["time"].to_numpy()
     for k in skips:
         if k >= N:
@@ -960,11 +974,27 @@ def start_point_report(src: Any, tf_min: int, symbol: Optional[str], skips: Sequ
         lo = max(0, len(b) - tail)
         dis = np.flatnonzero(a != b)
         dis_tail = dis[dis >= lo]
+        agree = round(1.0 - len(dis_tail) / max(1, len(b) - lo), 4)
+        btc = int(dis[-1]) + 1 if len(dis) else 0
+        if len(dis):
+            brk = np.flatnonzero(np.diff(dis) > 1)
+            starts = np.r_[dis[0], dis[brk + 1]]
+            ends = np.r_[dis[brk], dis[-1]]
+            ep = (ends - starts + 1).astype(np.int64)
+        else:
+            ep = np.array([], dtype=np.int64)
         res["runs"].append({"skip": int(k), "bars": int(len(b)), "warm_bar_in_run": _first(o["volWarm"].to_numpy() > 0),
-                            "agreement_last_tail": round(1.0 - len(dis_tail) / max(1, len(b) - lo), 4),
+                            "agreement_last_tail": agree,
                             "disagreements_last_tail": int(len(dis_tail)),
+                            "disagreements_total": int(len(dis)),
+                            "agreement_all_pct": round(100.0 * (1.0 - len(dis) / max(1, len(b))), 4),
+                            "disagreements_in_run_warmup": int(((b == WARMUP) & (a != WARMUP)).sum()),
                             "last_disagreement_run_bar": int(dis[-1]) if len(dis) else None,
-                            "last_disagreement_bars_before_end": int(len(b) - 1 - dis[-1]) if len(dis) else None})
+                            "last_disagreement_bars_before_end": int(len(b) - 1 - dis[-1]) if len(dis) else None,
+                            "bars_to_converge": btc,
+                            "episodes": int(len(ep)), "longest_episode": int(ep.max()) if len(ep) else 0,
+                            "pass_strict": bool(agree >= 0.98 and btc <= 2 * H),
+                            "pass_episode_reading": bool(agree >= 0.98 and (ep <= 2 * H).all())})
     return res
 
 
@@ -1133,7 +1163,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"  warm variants: {json.dumps(summ['warm_variants'])}")
         for r in summ.get("start_points", {}).get("runs", []):
             print(f"  start-point skip {r['skip']}: agreement last 1000 {r['agreement_last_tail']}, "
-                  f"last disagreement {r['last_disagreement_bars_before_end']} bars before the end")
+                  f"last disagreement {r['last_disagreement_bars_before_end']} bars before the end; "
+                  f"bars_to_converge {r['bars_to_converge']} vs 2H {summ['start_points']['converge_within']} "
+                  f"(strict {'PASS' if r['pass_strict'] else 'FAIL'}; longest episode {r['longest_episode']}, "
+                  f"{r['disagreements_in_run_warmup']} bars of the later run's WARMUP)")
         print(f"  wrote {a.out} (+ .meta.json, .summary.json)")
     return 0
 

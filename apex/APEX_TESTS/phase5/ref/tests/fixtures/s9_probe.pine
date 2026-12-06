@@ -142,18 +142,19 @@ else
     gAge := terc == terc[1] ? gAge + 1 : 0
 float qReg = gAge >= math.ceil(H / 6.0) ? 1.0 : 0.8
 
-// ---- shock clock (F-20)
+// ---- shock clock (F-20); A[1] <= 0 or na makes the ATR-unit test INVALID (MATH §0.3), so no shock then
 float a1 = A[1]
-bool hit = tr >= 3 * a1
+bool a1ok = a1 > 0
+bool hit = a1ok and tr >= 3 * a1
 var int lastShock = na
 if dataOK and hit
     lastShock := bar_index
 float shockAge = na(lastShock) ? na : bar_index - lastShock
-float shock = na(a1) ? na : hit ? 1 : 0
-float shockWin = na(a1) ? na : na(shockAge) ? 0 : shockAge < math.ceil(H / 4.0) ? 1 : 0
+float shock = not a1ok ? na : hit ? 1 : 0
+float shockWin = not a1ok ? na : na(shockAge) ? 0 : shockAge < math.ceil(H / 4.0) ? 1 : 0
 
-// ---- volume trust (F-22, E10 G1 sketch)
-float wFeed = syminfo.type == "futures" ? 1.0 : syminfo.volumetype == "tick" or syminfo.type == "forex" or syminfo.type == "cfd" ? 0.4 : syminfo.type == "index" ? 0.0 : 0.6
+// ---- volume trust (MATH F-22 = E10 G1 as corrected by E10 R10: no "cfd" test; "economic"/"fundamental" -> 0)
+float wFeed = syminfo.type == "futures" ? 1.0 : syminfo.volumetype == "tick" or syminfo.type == "forex" ? 0.4 : syminfo.type == "index" or syminfo.type == "economic" or syminfo.type == "fundamental" ? 0.0 : 0.6
 float vz = nz(volume)
 bool noVol = math.sum(vz, 50) == 0
 var int same = 0
