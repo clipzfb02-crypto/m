@@ -626,7 +626,7 @@ Known items already registered elsewhere (not repeated): VALIDATION_PLAN AI-V1 �
 
 ## Design rulings (2026-12-06)
 
-The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md` §20.2, "Design rulings 2026-12-06" (ids R-1…R-55). The governing text was then corrected in ARCH, MATH, DOL, FORECASTING, the REGISTRY and BUILD_PLAN S7-S20.
+The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md` §20.2, "Design rulings 2026-12-06" (ids R-1…R-55; R-56…R-59 were added by the independent rulings check the same day). The governing text was then corrected in ARCH, MATH, DOL, FORECASTING, the REGISTRY and BUILD_PLAN S7-S20.
 
 **What SUT-R must do:**
 - Where a ruling adopts SUT-R's reading, keep it.
@@ -753,14 +753,17 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 - **R-42** no template → INCOMPLETE "gap risk unknown".
 - **R-45** verdict in gross R, the 30 − 1e-9 guard and the S15 tolerances.
 - **R-53** `atrE` = A while ATR200 is na.
+- **R-56** (rulings check) point trade-throughs from state 3 too (DOL L6-L7); lifecycle zones are KD 2-5, range edges and `KD_GAP` follow the point rules; after skipped bars the window's max high / min low replace high_t / low_t in every E3 price test (L4, L6-L7, Z2-Z4).
+- **R-57** (rulings check) region families are counted per member; a zone member counts in the imbalance family only, so a lone HTF FVG is one family.
+- **R-59** (rulings check) `ref_s15_o7` D4, D8, D9, D11-D15 adopted as written (D9: rings of 300 closed records per role, closed in (exit bar, open order)).
 
 **Code follow-ups for this directory:**
 - `sutr_liquidity`:
   - F-11b quality gate;
   - arrival `maxAway` with A′;
-  - region centre and families;
+  - region centre and families (R-13; per member, zone members in the imbalance family only, R-57: the current `bin(mask).count("1")` counts source bits, not families);
   - `RC_REENTRY` on park entrants.
-- `sutr_lifecycle`: non-engine trade-through window.
+- `sutr_lifecycle`: non-engine trade-through window, used by every E3 price test (L4, L6-L7, Z2-Z4; R-56).
 - `sutr_ranking`:
   - retention at d = 0;
   - the RC owners of R-14;

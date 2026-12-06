@@ -7258,3 +7258,17 @@ ruling governs**. Check each of the following.
   "gap risk unknown: no session template", and CRR′, CRR′_fix and gap_R na.
 - After the `ref_s6_sessions` follow-ups (the `ahead_rule` default, the over-200 count), re-run its section 6 hashes
   and the `ref_s13_risk` hashes that read `break_offsets`.
+
+### FOLLOW-UP for step S2 (independent rulings check, 2026-12-06; ARCH §20.2 R-1, R-56)
+- **R-1 · built lockout differs from the ruling.** The built S2 `track()` updates `maxAway` with A_t (`atr14`), and the
+  HTF FVG arrival sets `maxAway = hGap / atr14` (v2's close-based term). The ruling uses A′ = A_{t−1} (unchanged while
+  A′ is na or ≤ 0), and the arrival term is the Z2 term itself (high/low based, with A′), floored at 0.
+  - S7/S8 replace this code (`Liq`, M06 Z1-Z2). No change to the built S2 code before then.
+  - S7/S8 reviewers must not use the S2 lockout as a parity target on HTF arrival bars or near maxAway = 1.
+- **R-56 · zone test.** The built `isArray()` (kind ≥ 2) must not be reused as the zone test once `KD_RNG_H`/`KD_RNG_L`
+  (8, 9) and `KD_GAP` (10) exist. Lifecycle zones and the origin lockout are KD 2-5 only.
+
+### FOLLOW-UP for step S5 (independent rulings check, 2026-12-06; ARCH §20.2 R-58)
+- **R-58 · MSS raid-pool scan budget.** ARCH §16.4 now has the row the S5 review asked for (≤ 2 × `UNSW_CAP` = 2,000
+  visits per engine bar; ≈ 120 on NQ/ES, ≈ 1,100 on BTC 1h full history). The full scan stays. An early exit is an
+  S20 / P6-R1 option only if the Profiler limit binds, and only with a parity check against the full scan. No code change.

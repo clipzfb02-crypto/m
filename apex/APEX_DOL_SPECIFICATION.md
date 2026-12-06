@@ -185,7 +185,7 @@ Neither tolerance is calibrated (rows 53, 57). Both are bookkeeping: no number r
 | Centre, width | (lo + hi)/2; hi − lo (≤ 0.75·A) | display |
 | Members | `nMembers`; primary member = the member with the highest `pPrior` (the nearest) | display de-duplication |
 | Independent formations | `nIndep` = distinct `formT` among members; EQ prints reported separately as Σ`eqCount` | reason code `RC_REGION_MULTI` when nIndep ≥ 2 |
-| Source diversity | `srcMask` = union of members' source bits; diversity = number of source families: structure {SWING, STF, HTF}, calendar {PD, PW, PM}, session {sessions, OR}, range, imbalance (any zone member) (ARCH §20.2 R-13) | reason code `RC_CONFLUENCE` when ≥ 2 families (a count, never a "strength") |
+| Source diversity | `srcMask` = union of members' source bits; diversity = number of source families: structure {SWING, STF, HTF}, calendar {PD, PW, PM}, session {sessions, OR}, range, imbalance (any zone member) (ARCH §20.2 R-13); families are counted per member, and a zone member counts in the imbalance family only, so a lone HTF FVG is one family (ARCH §20.2 R-57) | reason code `RC_CONFLUENCE` when ≥ 2 families (a count, never a "strength") |
 | Age distribution | min and max member age (bars) | tooltip |
 | Touch distribution | Σ touches, max touches | tooltip |
 | Distance to price | d of the primary member | display |
@@ -243,12 +243,12 @@ Neither tolerance is calibrated (rows 53, 57). Both are bookkeeping: no number r
 
 **Counting and bookkeeping** (ARCH §20.2 R-7):
 - k and j count **engine closes** after ts and accBar (k = 0 at ts). A bar on which the engine did not run does not advance them.
-- A trade-through on a non-engine bar is tested on the next engine bar against the max high / min low over the bars since the last engine bar (history reads ≤ 500). The event is stamped on that engine bar, with its own close.
+- A trade-through on a non-engine bar is tested on the next engine bar against the max high / min low over the bars since the last engine bar (history reads ≤ 500). The event is stamped on that engine bar, with its own close. These extremes replace high_t and low_t in every E3 price test (L4, L6-L7, Z2-Z4); open and close are the engine bar's own (ARCH §20.2 R-56).
 - The GAP flag on L6/L7 is `open_t` beyond P. M01's 4·A `gapBar` is a separate integrity flag.
 - While A′ is na or ≤ 0: pen is na, the label is NONE and `maxAway` is unchanged; transitions are unaffected.
 - Shock = TR ≥ 3·A′, and displacement uses A′. MSS is M03's post-hoc label.
 - A `Watch` evicted by the 32 FIFO has no event; it is counted, and its episode is "unresolved".
-- `KD_GAP` (opening gap, OFF) follows the point rules L1-L13 and merges as a zone.
+- `KD_GAP` (opening gap, OFF) follows the point rules L1-L13 and merges as a zone. Lifecycle zones (Z1-Z6, origin lockout) are KD 2-5 (FVG, OB); range edges (KD 8, 9) follow the point rules (ARCH §20.2 R-56).
 
 **Zones** (FVG, OB; original range [oBot, oTop]; near edge P = `bottom` for side +1). The delivery setting is fixed at **CE**, δ = 0.5 (v2 default `delivIn` "CE 50%"; no input in ARCH §17.5, §16 AI-16):
 
@@ -488,7 +488,7 @@ p_disp,i  = clamp(pPrior_i + shift_{b(d̃_i)}, 0.01, 0.99), then PAV over the 7 
 ### 10.3 Probes (ARCH §10.2) and the role-1 probe
 
 - On bars with τ mod S_p = 0 (S_p = max(1, round(H/12))), after warm-up, M21 issues at most one probe per side per bucket: the nearest eligible candidate in that bucket, freezing (side, b, key, P, d, `pDisp`, `pPrior`, τ₀, tercile, session bucket, role).
-- **Role 1** = the side's displayed T_σ. In T_σ's bucket the probe is T_σ itself, even when another candidate in that bucket is nearer (challenger periods). If T_σ is a retained incumbent below 0.25 ATR, that side has no role-1 probe on that bar (§16 AI-5).
+- **Role 1** = the side's displayed T_σ. In T_σ's bucket the probe is T_σ itself, even when another candidate in that bucket is nearer (challenger periods). If T_σ is a retained incumbent outside [0.25, 6] ATR (below 0.25 or in (6, 6.6]), that side has no role-1 probe on that bar (§16 AI-5; ARCH §20.2 R-20).
 - Resolution at exactly τ₀ + H bars, even after an early hit: y = 1{`ta.highest(high, H)` > P} (side +1) or 1{`ta.lowest(low, H)` < P} (side −1). Outcomes O5 (all probes) and O1 (role 1) (ARCH §10.1).
 
 ### 10.4 The K3 → K4 gate (ARCH §10.5, unchanged here)

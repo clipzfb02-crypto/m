@@ -268,6 +268,7 @@ Notes:
 | **R-45** verdict and tolerances | **D10** gross R governs (BUILD_PLAN S15 corrected); **D18** n_eff,M ≥ 30 − 1e-9 adopted into MATH F-67 and ARCH §12.8; **B1** tolerances replace "max difference 0" in BUILD_PLAN S15 |
 | **R-46** D17 | the §12.7 mock-up now prints "over 8 datasets (mostly NQ 5m and BTC 1h)"; the "%" there is gone |
 | **R-48** permission | the placebo permission reads M22's `f_crrP(side, S)` |
+| **R-59** the other D-items (rulings check) | D4, D8, D9, D11-D15 are adopted as written; D9's ring closing order (exit bar, open order) is the S15 rule. D16 is the surrogate's only |
 
 ## 6. Recorded runs (2026-12-06)
 
