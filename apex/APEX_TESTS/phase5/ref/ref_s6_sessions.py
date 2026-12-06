@@ -46,12 +46,16 @@ event list parsed once)
    OVERNIGHT), Fri 16:00 -> Mon 09:30 (type 2); crypto: none; unknown template: na (gap risk INCOMPLETE, F-24).
    Holidays and early closes are NOT predicted (BUILD_PLAN S6); the observed-gap check lists them.
    For bar t (origin T0 = time_close_t, the FAST entry bar's nominal open, ARCH §11.3) a break j is AHEAD iff
-   B_e >= T0, and k_j = ceil(max(0, TT(B_s) - TT(T0)) / dt) with TT = trading time (calendar time minus the template
+   B_s >= T0 (ARCH §11.2 "Break boundary", MATH F-24 "time_close_t <= T_b", BUILD_PLAN S6: it starts at or after the
+   decision bar's close; inclusive, so the bar that closes at 17:00 ET counts that day's halt with k = 0; a break
+   already in progress at T0, e.g. a print inside the halt, is not this plan's), and k_j = ceil(max(0, TT(B_s) - TT(T0)) / dt) with TT = trading time (calendar time minus the template
    breaks before it) and dt = the chart TF: bar t + k_j is the last bar before break j, i.e. "bars held before the
    break" (F-24's words; ARCH §11.2 "bars from entry to break j"). Break j is IN (t, t + H] iff its reopen bar
    t + k_j + 1 <= t + H, i.e. 0 <= k_j <= H - 1. Outputs brkN (count), brkK1..3, brkT1..3 (first three, nearest first).
 5. Events (ARCH §11.3, MATH F-25, E12 C5). `input.text_area` text, one line "YYYY-MM-DD HH:MM T" in America/New_York,
-   T in {A-FOMC, A, B}; parsed once into <= 200 (time, tier) pairs (first 200 valid lines). Windows [e - pre,
+   T in {A-FOMC, A, B}; parsed once into <= 200 (time, tier) pairs (first 200 valid lines). evParsed = the number
+   kept (n read), evRejected = the number rejected (m; format, date, time or tier); both constant per run (ARCH
+   §11.3 "events: n read, m rejected"; valid lines beyond 200 are neither, DESIGN-SILENT, summary dropped_over_cap). Windows [e - pre,
    e + post): A-FOMC 5/120, A 5/45, B 2/15 min; POOR part of tier A and A-FOMC: [e - pre, e + 15 min). An interval
    [a, b) is in a window iff a < e + post and b > e - pre (F-25); code 2 = POOR, 1 = MARGINAL (rest of a tier-A
    window, any tier-B window), 0 = none; the max over events. evDecision = bar [time, time_close); evEntry1 =
@@ -70,9 +74,18 @@ WHERE ARCH AND THE EXPERIMENT CODE DIFFER (ARCH wins; implemented as ARCH, the a
 - E12's sketch counts a halt when T_b in [time_close, time_close + H dt) in CALENDAR time and only the next halt;
   ARCH needs k_j for up to 3 breaks: k_j counts bars (trading time). F-24's literal k_b = ceil((T_b - T_e)/dt)
   equals this for the first break only; later breaks would be over-counted by the earlier breaks' durations
-  (`k_rule`="calendar" reproduces F-24 literally). On a CME 4h chart the 14:00 ET bar contains the 17:00 halt; here
-  that halt is ahead of the bar (k = 0: the 18:00 reopen gap acts on the next bar), as E12 R10 pass 3 requires for
-  the bar that closes at the halt.
+  (`k_rule`="calendar" reproduces F-24 literally).
+- Break boundary (verifier fix 2026-12-06): ARCH §11.2, MATH F-24, BUILD_PLAN S6 and E12's R10-fixed sketch
+  (`time_close > haltToday ? tomorrow : today`) all put a break in the plan iff B_s >= time_close. The first version
+  of this module used B_e >= time_close, which also kept a break already in progress at the bar's close (NQ 1h
+  2026-03-18 17:00 ET, a print inside the halt: k1 0 instead of 23). `ahead_rule`="end" keeps that reading for
+  triage. On charts whose bar straddles a break start (a CME 4h bar 14:00-18:00 ET, the 15:30 bar of a 1h RTH equity
+  chart, both with time_close = time + tf) the ARCH rule skips the break in progress although its reopen gap acts
+  on the plan; ARCH residual, reported in the usage card (no S6 acceptance dataset has such bars).
+- Template: ARCH §17.5 and A-42 (MATH F-24, E12 C4 rule 7): futures get the CME template only on a CME, CBOT, COMEX
+  or NYMEX prefix; other futures get none (no halts, thin multiplier off, gap risk INCOMPLETE). Default
+  `cme_requires_prefix`=true since the verifier fix (the first version defaulted to false, giving a EUREX symbol the
+  CME halts and thin window).
 - E12's sketch accepts tier "F" for FOMC and reads an unknown tier as A; ARCH names the tier "A-FOMC" and the
   reference rejects (and counts) any other token (`accept_f_alias`/`unknown_tier_as_a` switch the sketch rules on).
 - E12's sketch tests an event in the horizon as e in [time_close, time_close + H dt); F-25 states (time_close,
@@ -98,6 +111,7 @@ OUTPUT (one row per chart bar; time = bar open, epoch ms UTC; na = NaN = empty c
   sessS_<k> sessE_<k>  (diagnostic) S and E (epoch ms) of the instance of the bar's local date in session k's zone
   slotIdx thinWin brkN brkK1 brkK2 brkK3 brkT1 brkT2 brkT3 brkT (= 100 T1 + 10 T2 + T3)
   evDecision evEntry1 evEntry2 evInH ev (= 1000 evDecision + 100 evEntry1 + 10 evEntry2 + evInH) evList
+  evParsed evRejected  the parse count "n read, m rejected" (constant per run)
   gapObs gapPred (diagnostic: observed gap > 30 min before this bar; predicted break type between the previous bar and
                this one, 0 none)
 
@@ -227,10 +241,10 @@ def symbol_info(sym: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[st
     return info
 
 
-def template_for(info: Dict[str, Any], cme_requires_prefix: bool = False) -> Optional[str]:
-    """Template name from syminfo.type (ARCH §17.5). With cme_requires_prefix (E12 R10 C4 rule 7, not ARCH) a
-    futures symbol gets CME only for a CME/CBOT/COMEX/NYMEX prefix. None = unknown template (F-24: gap risk
-    INCOMPLETE, thin multiplier off)."""
+def template_for(info: Dict[str, Any], cme_requires_prefix: bool = True) -> Optional[str]:
+    """Template name from syminfo.type and syminfo.prefix (ARCH §17.5, A-42; MATH F-24; E12 C4 rule 7): a futures
+    symbol gets CME only for a CME/CBOT/COMEX/NYMEX prefix (cme_requires_prefix=True, the ARCH default; False is
+    E12's pre-R10 rule, kept for triage). None = unknown template (F-24: gap risk INCOMPLETE, thin multiplier off)."""
     name = TYPE_TO_TEMPLATE.get(str(info.get("type", "")).lower())
     if name == "CME" and cme_requires_prefix and not str(info.get("prefix", "")).upper().startswith(CME_PREFIXES):
         return None
@@ -590,9 +604,11 @@ def trading_time(x: np.ndarray, bs: np.ndarray, be: np.ndarray) -> np.ndarray:
 
 
 def break_offsets(t_ms: np.ndarray, tf_min: int, H: int, template: Optional[str], *, k_rule: str = "trading",
-                  max_list: int = 3, tz_rule: str = "zoneinfo") -> Dict[str, np.ndarray]:
+                  max_list: int = 3, tz_rule: str = "zoneinfo", ahead_rule: str = "start") -> Dict[str, np.ndarray]:
     """Per bar: brkN and the first `max_list` (k_j, type_j) of the breaks in (t, t + H] (module docstring item 4).
-    k_rule "trading" (bars held before the break; default) or "calendar" (MATH F-24's literal ceil((B_s - T0)/dt))."""
+    k_rule "trading" (bars held before the break; default) or "calendar" (MATH F-24's literal ceil((B_s - T0)/dt)).
+    ahead_rule "start" (ARCH §11.2 / F-24: B_s >= time_close; default) or "end" (B_e >= time_close: also a break in
+    progress at the bar's close, the first version of this module)."""
     t = np.asarray(t_ms, dtype=np.int64)
     n = len(t)
     dt = int(tf_min) * MIN
@@ -616,7 +632,12 @@ def break_offsets(t_ms: np.ndarray, tf_min: int, H: int, template: Optional[str]
     nb = len(bs)
     TT0 = trading_time(tc, bs, be)
     TTb = trading_time(bs, bs, be)
-    j0 = np.searchsorted(be, tc, side="left")             # first break with be >= time_close (ahead of the bar)
+    if ahead_rule == "start":
+        j0 = np.searchsorted(bs, tc, side="left")         # first break with bs >= time_close (ARCH §11.2, F-24)
+    elif ahead_rule == "end":
+        j0 = np.searchsorted(be, tc, side="left")         # first break with be >= time_close (triage reading)
+    else:
+        raise ValueError("ahead_rule must be 'start' or 'end'")
     count = np.zeros(n, dtype=np.int64)
     m = 0
     active = j0 < nb
@@ -947,7 +968,7 @@ def compute(src: Any, chart_tf: Optional[Any] = None, symbol: Optional[str] = No
         raise ValueError("--tf is required when it cannot be inferred from the data id")
     sym = (symbol or s_sym or "NQ").upper()
     info = symbol_info(sym if sym in SYMBOL_PRESETS else "NQ", p.get("symbol_info"))
-    tpl = p["template"] if "template" in p else template_for(info, bool(p.get("cme_requires_prefix", False)))
+    tpl = p["template"] if "template" in p else template_for(info, bool(p.get("cme_requires_prefix", True)))
     if tpl is not None and tpl not in TEMPLATES:
         raise ValueError(f"template must be one of {sorted(TEMPLATES)} or null")
     H = int(p.get("H", default_horizon(tfm)))
@@ -977,7 +998,8 @@ def compute(src: Any, chart_tf: Optional[Any] = None, symbol: Optional[str] = No
               + [c for c in ses.columns if c.startswith(("sessH_", "sessL_", "sessX_"))]].copy()
     out["slotIdx"] = slot_index(t, tfm, tpl)
     out["thinWin"] = thin_window(t, tpl)
-    brk = break_offsets(t, tfm, H, tpl, k_rule=p.get("k_rule", "trading"), tz_rule=tz_rule)
+    brk = break_offsets(t, tfm, H, tpl, k_rule=p.get("k_rule", "trading"), tz_rule=tz_rule,
+                        ahead_rule=p.get("ahead_rule", "start"))
     for c in ("brkN", "brkK1", "brkK2", "brkK3", "brkT1", "brkT2", "brkT3", "brkT"):
         out[c] = brk[c]
     events, ev_rep = parse_events(events_text, accept_f_alias=bool(p.get("accept_f_alias", False)),
@@ -985,6 +1007,8 @@ def compute(src: Any, chart_tf: Optional[Any] = None, symbol: Optional[str] = No
     ev = event_state(t, tfm, H, events)
     for c in ("evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList"):
         out[c] = ev[c]
+    out["evParsed"] = np.full(len(t), int(ev_rep["kept"]), dtype=np.int64)          # "n read" (ARCH §11.3)
+    out["evRejected"] = np.full(len(t), len(ev_rep["rejected"]), dtype=np.int64)    # "m rejected"
     gsum, gcols = gap_check(t, tfm, tpl, min_gap_min=int(p.get("gap_min", 30)), tol_min=int(p.get("gap_tol", 30)),
                             tz_rule=tz_rule)
     gsum["bar_check"] = gap_check_bars(t, tfm, out["brkK1"].to_numpy(float), tpl,
@@ -1056,7 +1080,8 @@ def _truth_compare(inst: pd.DataFrame, truth: Any, tz_rule: str, clean: bool, da
 
 def _summary(out, inst, ses, tfm, H, tpl, info, sym, ev_rep, events, gsum, ltf_info, truth_rep, warm, t):
     s: Dict[str, Any] = {"reference": REFERENCE, "symbol": sym, "chart_tf_min": tfm, "H": H, "template": tpl,
-                         "syminfo_type": info.get("type"), "rows": int(len(out)),
+                         "syminfo_type": info.get("type"), "syminfo_prefix": info.get("prefix"),
+                         "rows": int(len(out)),
                          "first_bar": _iso(int(t[0])), "last_bar": _iso(int(t[-1])), "ltf": ltf_info,
                          "sessions_warmup_bars": warm, "multi_finalisation_bars": int(ses.attrs.get("multi_fin_bars", 0))}
     per = {}
@@ -1128,7 +1153,7 @@ def _default_out(src: Any, sym: str, tfm: int, bars: Optional[int], skip: Option
 EXACT_COLUMNS = ["sessIn", "sessFinH", "sessFinL", "sessFinCode", "sessFinHx", "sessFinLx", "sessFinEA"] + \
     [f"{c}_{s.key}" for s in SESSIONS for c in ("sessH", "sessL", "sessX")] + \
     ["slotIdx", "thinWin", "brkN", "brkK1", "brkK2", "brkK3", "brkT1", "brkT2", "brkT3", "brkT",
-     "evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList"]
+     "evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList", "evParsed", "evRejected"]
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -1137,6 +1162,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--data", required=True, help="data-lab id (NQ_1h), file name or path, as run_pinets.mjs --data")
     ap.add_argument("--tf", help="chart timeframe as run_pinets.mjs --tf (default: from the data id)")
     ap.add_argument("--symbol", help="run_pinets.mjs preset (default: from the data id)")
+    ap.add_argument("--symbol-info", metavar="FILE.json",
+                    help="as run_pinets.mjs --symbol-info: override syminfo fields (type, prefix, ...); without "
+                         "--symbol the base is the harness's generic futures info with an empty prefix")
     ap.add_argument("--bars", type=int, help="END row index, as run_pinets.mjs --bars (0 = all)")
     ap.add_argument("--skip", type=int, help="drop the first K rows, as run_pinets.mjs --skip")
     ap.add_argument("--ltf", help="the series the PineTS run gets as --lower FILE@TF (data id or path), e.g. NQ_5m; "
@@ -1148,7 +1176,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help='JSON: {"H": 60, "template": "CME|FX|CRYPTO|EQUITY|null", "k_rule": "trading|calendar", '
                          '"exact_rule": "straddle|grid", "empty_instances": "skip|na", "tz_rule": "zoneinfo|pinets", '
                          '"accept_f_alias": false, '
-                         '"unknown_tier_as_a": false, "cme_requires_prefix": false, "gap_min": 30, "gap_tol": 30, '
+                         '"unknown_tier_as_a": false, "cme_requires_prefix": true, "ahead_rule": "start|end", '
+                         '"gap_min": 30, "gap_tol": 30, '
                          '"truth_clean": true, "ltf_native_tf": 5, "symbol_info": {...}}')
     ap.add_argument("--out", help="output .csv.gz (default out/ref_s6_sessions_<data id>[_bN][_sK][_tag].csv.gz)")
     ap.add_argument("--tag", default="", help="suffix for the default output name (e.g. ltf, ev3)")
@@ -1160,10 +1189,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     a = ap.parse_args(argv)
     params = json.loads(open(a.params).read() if os.path.isfile(a.params) else a.params)
     known = {"H", "template", "k_rule", "exact_rule", "tz_rule", "accept_f_alias", "unknown_tier_as_a", "empty_instances",
-             "cme_requires_prefix", "gap_min", "gap_tol", "truth_clean", "ltf_native_tf", "symbol_info"}
+             "cme_requires_prefix", "ahead_rule", "gap_min", "gap_tol", "truth_clean", "ltf_native_tf",
+             "symbol_info"}
     unknown = set(params) - known
     if unknown:
         ap.error(f"unknown --params keys: {sorted(unknown)}")
+    if a.symbol_info:
+        with open(a.symbol_info, "r", encoding="utf-8") as fh:
+            file_info = json.load(fh)
+        # run_pinets.mjs loadSymbolInfo: --symbol preset (or, without --symbol, the generic base: futures, no prefix)
+        base = {} if a.symbol else {"type": "futures", "prefix": "", "timezone": "America/Chicago",
+                                    "session": "1700-1600"}
+        params["symbol_info"] = {**base, **dict(params.get("symbol_info") or {}), **file_info}
     ev_text = None
     if a.events:
         with open(a.events, "r", encoding="utf-8") as fh:

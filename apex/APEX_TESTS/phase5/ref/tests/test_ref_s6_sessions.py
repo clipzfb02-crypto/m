@@ -7,14 +7,16 @@
    October/November), the London/Asia windows in ET in mismatch weeks, synthetic 1h charts for the four session
    cases (grid exact, straddled start with and without R7 intrabars, straddled end, data hole after the end,
    empty instance), the 30/60-minute slot index, THIN_WINDOW, the CME break calendar, trading time, k_j with the
-   (t, t + H] edge, the bar-level gap check (including the "predicts nothing" loophole), the event parser, the
-   MATH EX-26 window example and the evInH / evList edges.
+   (t, t + H] edge, a break in progress at the bar's close (not ahead: ARCH §11.2), the CME-prefix template rule,
+   the bar-level gap check (including the "predicts nothing" loophole), the event parser, the rejected-lines
+   fixture (m = 2, no window), the MATH EX-26 window example and the evInH / evList edges.
 2. The three-event fixture (tests/fixtures/s6_events3.txt): its expected bars were derived BY HAND
    (s6_events3.expected.json) and must equal the reference on every bar of ES 5m and NQ 1h.
 3. Data-lab checks: every EXACT session H/L equals the E8 1-minute truth (NQ 1h with R7 = NQ 5m, ES 5m), the CME
    calendar matches the observed > 30-minute gaps on >= 99% of unlisted NQ 1h days, the London and Asia windows
    move in ET in the March and November DST weeks, the CME session open sits on the 30-minute UTC grid (so the
-   harness's session-anchored 30m intrabars equal aggregate_ltf), prefix invariance and the --skip warm-up.
+   harness's session-anchored 30m intrabars equal aggregate_ltf), prefix invariance and the --skip warm-up, the
+   NQ 5m / NQ 1h boundary fixture (the bar closing at 17:00 ET has k = 0) and the EUREX symbol (no template).
 4. CLI: the sidecar, and --check-pinets on a synthetic run_pinets.mjs JSON (PASS, FAIL, cannot check).
 5. Integration (needs node + the PineTS harness; ~50 s): tests/fixtures/s6_probe.pine (an independent probe written
    from ARCH/MATH, not APEX_ULTIMATE.pine) run by run_pinets.mjs on NQ 1h (--lower NQ_5m@5, the event fixture via
@@ -301,6 +303,33 @@ class TestBreaks(unittest.TestCase):
         self.assertEqual(s6.break_offsets(t, 60, 60, "CRYPTO")["brkN"].tolist(), [0.0] * len(t))
         self.assertTrue(np.isnan(s6.break_offsets(t, 60, 60, None)["brkN"]).all())
 
+    def test_break_in_progress_is_not_ahead(self):
+        """ARCH §11.2 / MATH F-24 / BUILD_PLAN S6: a break belongs to the plan iff it starts at or after the decision
+        bar's time_close. A print inside Tuesday's halt (17:00 ET bar, closes 18:00) has Wednesday's halt first
+        (23 bars: Tue 18:00 .. Wed 17:00; then Thursday's at 46), not the halt in progress (verifier fix; NQ 1h
+        2026-03-18)."""
+        t = np.sort(np.concatenate([cme_week_1h(), [utc(2026, 2, 10, 22)]]))
+        i = int(np.flatnonzero(t == utc(2026, 2, 10, 22))[0])
+        r = s6.break_offsets(t, 60, 60, "CME")
+        self.assertEqual((r["brkK1"][i], r["brkT1"][i], r["brkK2"][i], r["brkT2"][i]), (23.0, 1.0, 46.0, 1.0))
+        self.assertEqual((r["brkK1"][i - 1], r["brkT1"][i - 1]), (0.0, 1.0))   # the 16:00 bar: k = 0 (inclusive)
+        e = s6.break_offsets(t, 60, 60, "CME", ahead_rule="end")
+        self.assertEqual((e["brkK1"][i], e["brkK2"][i]), (0.0, 23.0))
+        with self.assertRaises(ValueError):
+            s6.break_offsets(t, 60, 60, "CME", ahead_rule="x")
+
+    def test_template_needs_cme_prefix(self):
+        """ARCH §17.5 / A-42, MATH F-24, BUILD_PLAN S6: futures get the CME template only on a CME, CBOT, COMEX or
+        NYMEX prefix (verifier fix: the default was the pre-R10 type-only rule)."""
+        eurex = json.loads(read_text(os.path.join(rc.REPO, "apex", "validation", "python", "experiments",
+                                                  "E12_tradeability", "r10", "r10c_sym_eurex.json")))
+        self.assertIsNone(s6.template_for(eurex))
+        self.assertEqual(s6.template_for(eurex, cme_requires_prefix=False), "CME")
+        for sym in ("NQ", "ES", "YM", "GC", "CL"):
+            self.assertEqual(s6.template_for(s6.symbol_info(sym)), "CME", sym)
+        self.assertEqual(s6.template_for(s6.symbol_info("BTC")), "CRYPTO")
+        self.assertEqual(s6.template_for(s6.symbol_info("EURUSD")), "FX")
+
     def test_gap_check_bars(self):
         t = cme_week_1h()
         k1 = s6.break_offsets(t, 60, 60, "CME")["brkK1"]
@@ -316,8 +345,12 @@ class TestBreaks(unittest.TestCase):
         g = s6.gap_check_bars(t2, 60, k2, "CME")
         self.assertEqual(g["listed_days"], ["2026-02-11"])
         self.assertEqual(g["failing_unlisted_days"], ["2026-02-10"])
-        self.assertEqual(len(g["unobserved_breaks"]), 2)  # the 16:00 bar and the 17:00 print both predict the halt
+        # the 16:00 bar predicts the halt; the 17:00 print inside it does not (ARCH §11.2: the halt started before
+        # its close), so it is not an unobserved break; the day still fails on the 16:00 bar
+        self.assertEqual(len(g["unobserved_breaks"]), 1)
         self.assertFalse(g["pass"])
+        k2e = s6.break_offsets(t2, 60, 60, "CME", ahead_rule="end")["brkK1"]
+        self.assertEqual(len(s6.gap_check_bars(t2, 60, k2e, "CME")["unobserved_breaks"]), 2)
         # a series that predicts nothing cannot excuse every gap day when the reference's listed days are given
         none = np.full(len(t), np.nan)
         self.assertTrue(s6.gap_check_bars(t, 60, none, "CME")["pass"])            # self-listed: the loophole
@@ -346,6 +379,20 @@ class TestEvents(unittest.TestCase):
         self.assertEqual(s6.event_codes(a, a + 5 * MIN, e).tolist(), [2, 2, 1, 1, 0, 0, 2])
         b = [(s6.local_to_utc_ms(ET, 2026, 1, 28, 14, 0), "B")]     # B: [13:58, 14:15), MARGINAL only
         self.assertEqual(s6.event_codes(a, a + 5 * MIN, b).tolist(), [1, 1, 0, 0, 0, 0, 1])
+
+    def test_rejected_lines_apply_no_window(self):
+        """BUILD_PLAN S6: a fixture with one malformed line and one unknown tier letter (E12's "F") reports m = 2
+        rejected and applies no window for either (tests/fixtures/s6_events_bad.txt)."""
+        txt = read_text(os.path.join(FIX, "s6_events_bad.txt"))
+        ev, rep = s6.parse_events(txt)
+        self.assertEqual((len(ev), [r["why"] for r in rep["rejected"]]), (1, ["format", "tier"]))
+        t = np.arange(utc(2026, 2, 11, 6), utc(2026, 2, 14), 5 * MIN, dtype=np.int64)
+        one = s6.event_state(t, 5, 60, s6.parse_events("2026-02-11 08:30 A")[0])
+        got = s6.event_state(t, 5, 60, ev)
+        for c in ("evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList"):
+            np.testing.assert_array_equal(got[c], one[c], err_msg=c)
+        late = t >= utc(2026, 2, 12)                     # every bar near the two rejected lines' times
+        self.assertEqual(int(got["ev"][late].sum()), 0)
 
     def test_inh_and_list_edges(self):
         e = s6.local_to_utc_ms(ET, 2026, 1, 28, 14, 0)
@@ -422,6 +469,42 @@ class TestDataLab(unittest.TestCase):
             self.assertIn(d, b["listed_days"])
         self.assertEqual(b["failing_unlisted_days"], ["2026-03-18"])           # a 1-volume print inside the halt
 
+    @unittest.skipUnless(have("NQ_5m", "NQ_1h"), "NQ data missing")
+    def test_boundary_fixture_nq(self):
+        """BUILD_PLAN S6 boundary fixture: every bar that closes at 17:00 ET (NQ 5m 16:55, NQ 1h 16:00) has that
+        day's halt with k = 0, and the Friday bar has the weekend."""
+        for data, hh, mm, n_min in (("NQ_5m", 16, 55, 55), ("NQ_1h", 16, 0, 250)):
+            out, _, _, _ = s6.compute(data)
+            loc = pd.to_datetime(out.time.to_numpy(np.int64), unit="ms", utc=True).tz_convert(ET)
+            m = (loc.hour == hh) & (loc.minute == mm)
+            fri = loc.day_of_week == 4
+            self.assertGreaterEqual(int(m.sum()), n_min, data)
+            np.testing.assert_array_equal(out.brkK1.to_numpy(float)[m], 0.0, err_msg=data)
+            np.testing.assert_array_equal(out.brkT1.to_numpy(float)[m], np.where(fri[m], 2.0, 1.0), err_msg=data)
+
+    @unittest.skipUnless(have("NQ_1h"), "NQ_1h data missing")
+    def test_non_cme_futures_symbol(self):
+        """BUILD_PLAN S6: --symbol-info r10c_sym_eurex.json gets no CME template: no halt, thin multiplier off, gap
+        risk INCOMPLETE (brk* na); the sessions do not depend on the template."""
+        eurex = os.path.join(rc.REPO, "apex", "validation", "python", "experiments", "E12_tradeability", "r10",
+                             "r10c_sym_eurex.json")
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "e.csv.gz")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(s6.main(["--data", "NQ_1h", "--bars", "1500", "--symbol-info", eurex, "--out", path,
+                                          "--quiet"]), 0)
+            e = pd.read_csv(path)
+            summ = json.loads(read_text(os.path.join(td, "e.summary.json")))
+        self.assertIsNone(summ["template"])
+        self.assertEqual(summ["syminfo_prefix"], "EUREX")
+        for c in ("brkN", "brkK1", "brkK2", "brkK3", "brkT"):
+            self.assertTrue(e[c].isna().all(), c)
+        self.assertEqual(int(e.thinWin.sum()), 0)
+        cme, _, _, _ = s6.compute("NQ_1h", bars=1500)
+        self.assertGreater(int(cme.thinWin.sum()), 0)
+        self.assertGreater(int((cme.brkK1 == 0).sum()), 0)
+        np.testing.assert_array_equal(e.sessIn.to_numpy(), cme.sessIn.to_numpy())
+
     @unittest.skipUnless(have("NQ_1h"), "NQ_1h data missing")
     def test_dst_weeks_nq_1h(self):
         out, _, _, _ = s6.compute("NQ_1h")
@@ -494,8 +577,10 @@ class TestCli(unittest.TestCase):
             meta = json.loads(read_text(os.path.join(td, "r.meta.json")))
             self.assertEqual(meta["output"]["rows"], 2000)
             self.assertIn("evInH", meta["exact_columns"])
+            self.assertIn("evRejected", meta["exact_columns"])
             self.assertEqual(len(meta["inputs"]), 2)                    # chart + event list
             ref = pd.read_csv(path)
+            self.assertEqual((ref.evParsed.unique().tolist(), ref.evRejected.unique().tolist()), ([3], [0]))
             summ = json.loads(read_text(os.path.join(td, "r.summary.json")))
             self.assertTrue(summ["gap_check"]["bar_check"]["pass"])
 
