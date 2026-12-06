@@ -372,6 +372,7 @@ const string G_IFVG  = "Inversion FVG"
 const string G_GHOST = "Ghost Trail"
 const string G_TABLE = "Bias Table"
 const string G_CONF  = "Sessions"
+const string G_EVT   = "Events"
 const string G_COL   = "Theme"
 const string G_ADV   = "Advanced / Research"
 
@@ -428,10 +429,10 @@ int   anchorMax = input.int(300, "Max Anchor Scan (bars)", minval = 20, maxval =
 // ── Key liquidity ─────────────────────────────────────────────────────────────
 bool   useKeyD = input.bool(true, "PDH / PDL", group = G_KEY)
 bool   useKeyW = input.bool(true, "PWH / PWL", group = G_KEY)
-bool   useSess = input.bool(true, "Session Highs / Lows (intraday ≤ 1H)", group = G_KEY)
-string sessAs  = input.session("2000-0000", "Asia Range", group = G_KEY, display = display.none, active = useSess)
-string sessLo  = input.session("0200-0500", "London Range", group = G_KEY, display = display.none, active = useSess)
-string sessNA  = input.session("0930-1200", "NY AM Range", group = G_KEY, display = display.none, active = useSess)
+// S6 removed v2's three session-range inputs (Asia 2000-0000, London 0200-0500, NY AM 0930-1200, all read in one
+// time zone): the sessions are now the M12 home-zone sessions of the "Sessions" group.
+bool   useSess = input.bool(true, "Session Highs / Lows (intraday ≤ 1H)", group = G_KEY,
+  tooltip = "The high and low of each session in the Sessions group become liquidity levels when the session ends.")
 
 // ── Imbalances & blocks ───────────────────────────────────────────────────────
 bool   useFVG    = input.bool(true, "Fair Value Gaps", group = G_ARR)
@@ -488,8 +489,25 @@ bool   showTable  = input.bool(true, "Show Bias Table", group = G_TABLE,
   tooltip = "Timeframe / Bias table: the confirmed swing structure of each timeframe, or its internal structure while the swing is undecided.")
 string tablePosIn = input.string("Top Right", "Position", options = ["Top Right", "Middle Right", "Bottom Right", "Top Left", "Bottom Left"], group = G_TABLE, display = display.none, active = showTable)
 
-// ── Sessions ──────────────────────────────────────────────────────────────────
-string tz      = input.string("America/New_York", "Session Timezone", group = G_CONF, display = display.none, tooltip = "IANA time zone (e.g. America/New_York, Europe/London, Asia/Tokyo). Every session range time in these settings is read in this zone.")
+// ── ④ Events (ARCH §11.3, §17.5 ④; C-25: empty by default, never pre-filled) ──────────────────────────────────
+// The variable name evText is also the offline harness's input key (run_pinets.mjs --inputs).
+string evText = input.text_area("", "Event List", group = G_EVT, display = display.none,
+  tooltip = "One event per line, New York time: YYYY-MM-DD HH:MM TIER, with TIER = A-FOMC, A or B (e.g. 2026-01-28 14:00 A-FOMC).\nWindows: A-FOMC 5 min before to 120 min after, A 5 / 45, B 2 / 15.\nA line whose date, time or tier does not parse is rejected and counted, never given a tier.\nAn empty or stale list means event risk unknown: it is disclosed, and it does not block.")
+
+// ── ⑤ Sessions (ARCH §17.5 ⑤; E8 D.2) ───────────────────────────────────────────────────────────────────────────
+// S6 removed v2's single "Session Timezone" input: each session has its own home zone (Asia/Tokyo, Europe/London,
+// America/New_York); only the custom session takes a zone.
+string sessTplIn = input.string("Auto", "Session Template", options = ["Auto", "CME", "FX", "Crypto", "Equity", "None"], group = G_CONF, display = display.none,
+  tooltip = "Market calendar for the time-of-day slots, the 16:00-18:00 ET thin window (CME only) and the scheduled breaks (CME daily halt and weekend, FX weekend, RTH-only equity overnight).\nAuto: futures on a CME, CBOT, COMEX or NYMEX prefix get CME, other futures none; forex FX; crypto Crypto; stocks, funds, DRs and indices Equity.\nNone: no slots, no breaks (gap risk incomplete), thin window off.")
+string sessAsia  = input.session("0900-1300", "Asia · Asia/Tokyo", group = G_CONF, display = display.none)
+string sessLdn   = input.session("0700-1000", "London · Europe/London", group = G_CONF, display = display.none)
+string sessNyAm  = input.session("0930-1200", "NY AM · America/New_York", group = G_CONF, display = display.none)
+string sessNyPm  = input.session("1330-1600", "NY PM · America/New_York", group = G_CONF, display = display.none)
+bool   useCustS  = input.bool(false, "Custom Session", group = G_CONF, inline = "cs",
+  tooltip = "Start and end on the same local date (an end of 0000 is midnight). A session whose end is not after its start is off.")
+string sessCust  = input.session("0930-1600", "", group = G_CONF, inline = "cs", display = display.none, active = useCustS)
+string tzCust    = input.string("America/New_York", "Custom Session Zone", group = G_CONF, display = display.none, active = useCustS,
+  tooltip = "IANA time zone of the custom session, e.g. America/Chicago, Europe/Berlin, Asia/Hong_Kong.")
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 string theme  = input.string("Classic", "Theme", options = ["Classic", "Custom"], group = G_COL, display = display.none)
@@ -530,6 +548,29 @@ bool  lightBg = color.r(chart.bg_color) + color.g(chart.bg_color) + color.b(char
 // ── Derived constants ─────────────────────────────────────────────────────────
 // Ledger horizon in bars: v2's PoT Horizon default, fixed now that its input is gone (S2); S10 adds the Horizon input.
 const int H = 30
+// Plan horizon of the M12 break plan and the M14 event horizon (ARCH §17.3 Horizon Auto: 60 bars, 20 on 15m-30m).
+// S10 adds the Horizon input and its effective H replaces both this and the ledger horizon above.
+int hPlan = chSec >= 900 and chSec <= 1800 ? 20 : 60
+
+// Session template (ARCH §17.5 ⑤, A-42; MATH F-24; E12 C4 rule 7). "CME symbols" are futures on a CME, CBOT, COMEX or
+// NYMEX prefix (CME_MINI and CBOT_MINI included); any other futures symbol gets no template.
+string symPfx  = str.upper(syminfo.prefix)
+bool   cmePfx  = str.startswith(symPfx, "CME") or str.startswith(symPfx, "CBOT") or str.startswith(symPfx, "COMEX") or str.startswith(symPfx, "NYMEX")
+string symTyp  = syminfo.type
+int    tplAuto = symTyp == "futures" ? (cmePfx ? TPL_CME : TPL_NONE) : symTyp == "forex" ? TPL_FX : symTyp == "crypto" ? TPL_CRYPTO : symTyp == "stock" or symTyp == "fund" or symTyp == "dr" or symTyp == "index" ? TPL_EQ : TPL_NONE
+int    sessTpl = switch sessTplIn
+    "CME"    => TPL_CME
+    "FX"     => TPL_FX
+    "Crypto" => TPL_CRYPTO
+    "Equity" => TPL_EQ
+    "None"   => TPL_NONE
+    => tplAuto
+// The chart runs on the CME calendar (halts, weekend, THIN_WINDOW): Auto on a CME futures symbol, or the CME override
+bool   isCmeFut = sessTpl == TPL_CME
+// Home zone of the slot index: New York, or UTC on the crypto template (E4 tod_bucket)
+string tplTz    = sessTpl == TPL_CRYPTO ? TZ_UTC : TZ_NY
+// Sessions run on intraday charts up to 7 h (§01 SESS_MAXSEC)
+bool   sessOK   = timeframe.isintraday and chSec <= SESS_MAXSEC
 float delivAt = delivIn == "Touch" ? 0.0 : delivIn == "Full Fill" ? 1.0 : 0.5
 float chartS  = math.max(timeframe.in_seconds(), 1)
 // Interim distance rank (S2), in chart ATR: new targets come only from the ranking band 0.25-6 ATR (ARCH §8.1, the
