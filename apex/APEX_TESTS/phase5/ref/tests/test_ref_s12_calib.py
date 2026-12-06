@@ -99,15 +99,17 @@ class TestConstants(unittest.TestCase):
         for H in M.H_GRID + M.H_CUSTOM:
             for tfs in (60, 300, 900, 3600, 14400, 86400):
                 bd = M.rnd(86400 / tfs)
-                c = R.horizon_constants(H, tfs, "CRYPTO")
-                self.assertEqual(c["S_p"], M.S_p(H))
-                self.assertEqual(c["W_cal"], M.W_cal(H))
-                self.assertEqual(c["pending_bound"], M.pending_bound(H))
-                self.assertEqual(c["W_blk_formula"], float(M.W_blk(H, bd)))
-                if not c["floor_binds"]:
-                    # ARCH ceil(W_cal / W_blk) + 3 vs MATH F-48 + 2 (deviation X8)
-                    self.assertEqual(c["B_max"], M.B_max(H, bd) + 1)
-                self.assertLessEqual(c["B_max"], R.B_MAX_LIMIT)
+                for wc in (None, 5_000, 20_000):
+                    c = R.horizon_constants(H, tfs, "CRYPTO", W_cal=wc)
+                    self.assertEqual(c["S_p"], M.S_p(H))
+                    self.assertEqual(c["W_cal"], M.W_cal(H) if wc is None else wc)
+                    self.assertEqual(c["pending_bound"], M.pending_bound(H))
+                    self.assertEqual(c["W_blk_formula"], float(M.W_blk(H, bd, wc, floor=False)))
+                    self.assertEqual(c["W_blk"], float(M.W_blk(H, bd, wc)))
+                    # ARCH §20.2 R-40: MATH F-48 and apex_math_reference carry + 3 and the ceil(W_cal / 250) floor
+                    # (until 2026-12-06 deviation X8, tested as M.B_max + 1 where the floor did not bind)
+                    self.assertEqual(c["B_max"], M.B_max(H, bd, wc))
+                    self.assertLessEqual(c["B_max"], R.B_MAX_LIMIT)
 
     def test_ex21_style_values_and_stress(self):
         c = R.horizon_constants(60, 3600, "CME")

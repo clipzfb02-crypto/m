@@ -337,11 +337,11 @@ class TestInputsAndHorizon(unittest.TestCase):
                 self.assertEqual(list(c.anchors), MR.anchors(H))
                 self.assertAlmostEqual(c.d_app, MR.d_app(H))
                 self.assertEqual(c.pendingMax, MR.pending_bound(H))
-                # ARCH (RT_pine P-1) floors W_blk at ceil(W_cal / 250) and adds 3 to B_max; the math reference
-                # predates that amendment (README AI-R9): equal W_blk wherever the floor does not bind, B_max + 1
+                # ARCH (RT_pine P-1) floors W_blk at ceil(W_cal / 250) and adds 3 to B_max; since ARCH §20.2 R-40
+                # (2026-12-06; README AI-R9) the math reference does the same, so W_blk and B_max are equal
                 self.assertEqual(c.W_blk, max(MR.W_blk(H, bd), math.ceil(MR.W_cal(H) / 250)))
                 if c.W_blk == MR.W_blk(H, bd):
-                    self.assertEqual(c.B_max, MR.B_max(H, bd) + 1)
+                    self.assertEqual(c.B_max, MR.B_max(H, bd))
                 self.assertLessEqual(c.B_max, 253)
 
     def test_rt_pine_floor_binds(self):

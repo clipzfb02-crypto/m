@@ -8,6 +8,10 @@ Every formula below is the Python twin of a formula in APEX_MATHEMATICS.md (sect
 The formulas use the `math` module only, so Phase 5 can compare Pine debug plots against them (BUILD_PLAN S10, S11, S16).
 Nothing here is fitted to data: coefficients are quoted from the evidence (E3 B.7, E4 §6.3, E6 D.1, E12 C3, E11 §9.2).
 Outputs are tagged [EX-nn]; the document cites those tags.
+
+Rulings 2026-12-06 (ARCH §20.2): R-40 B_max = ceil(W_cal/W_blk) + 3 with W_blk >= ceil(W_cal/250) (MATH F-48);
+W_blk and B_max take the W_cal input (w_cal), and floor=False, slack=2 keeps the pre-R-40 print for MATH AI-3.
+R-37 the fallback constant is 0.42156 = Phi^-1(0.75) * 0.625 everywhere (EX-11 used the rounded 0.4216).
 """
 import math
 
@@ -259,12 +263,19 @@ def W_cal(H):
     return max(10_000, 1_300 * S_p(H))
 
 
-def W_blk(H, bars_per_day):
-    return max(2 * H, min(max(4 * H, bars_per_day), W_cal(H) / 25))
+def W_blk(H, bars_per_day, w_cal=None, floor=True):
+    """F-48: max(2H, min(max(4H, B_d), W_cal/25)) bars, floored at ceil(W_cal/250) (ARCH §10.4 RT_pine P-1;
+    ARCH §20.2 R-40). w_cal: the W_cal input (default F-47's W_cal(H)). floor=False is the bare formula (pre-R-40)."""
+    wc = W_cal(H) if w_cal is None else w_cal
+    w = max(2 * H, min(max(4 * H, bars_per_day), wc / 25))
+    return max(w, math.ceil(wc / 250)) if floor else w
 
 
-def B_max(H, bars_per_day):
-    return math.ceil(W_cal(H) / W_blk(H, bars_per_day)) + 2
+def B_max(H, bars_per_day, w_cal=None, floor=True, slack=3):
+    """F-48: ceil(W_cal / W_blk) + 3 with W_blk floored at ceil(W_cal/250), so B_max <= 253 (ARCH §20.2 R-40).
+    floor=False, slack=2 reproduces the pre-R-40 print (+ 2, no floor) that MATH AI-3 and VALIDATION_PLAN AI-V1 cite."""
+    wc = W_cal(H) if w_cal is None else w_cal
+    return math.ceil(wc / W_blk(H, bars_per_day, wc, floor)) + slack
 
 
 def pending_bound(H):
@@ -403,7 +414,7 @@ def main():
 
     hdr('EX-11', 'CMR bands: E12 derived them at H = 12 (EM = 1.4·A); APEX uses EM_H = A·M_{H,g}')
     S_med = 1.9
-    for H, M in ((12, 1.4), (20, 0.4216 * math.sqrt(20)), (60, 3.3), (120, 5.1)):
+    for H, M in ((12, 1.4), (20, 0.42156 * math.sqrt(20)), (60, 3.3), (120, 5.1)):  # 0.42156: ARCH §20.2 R-37
         k = M / S_med
         print(f"H={H:>3}: M ≈ {M:.2f} ATR → CRR = (M/S)·CMR = {k:.3f}·CMR; CRR 0.05/0.10 ↔ CMR {0.05 / k:.3f}/{0.10 / k:.3f}")
     print("E12's printed bands 0.07 / 0.135 equal CRR 0.05 / 0.10 only at M/S ≈ 0.74 (H = 12).")
@@ -568,6 +579,20 @@ def main():
     worst = max((B_max(H, bpd), H, tf) for H in H_CUSTOM + H_GRID for tf, bpd in tfs.items())
     worst_grid = max((B_max(H, bpd), H, tf) for H in H_GRID for tf, bpd in tfs.items())
     print(f"worst B_max overall {worst} → {worst[0] * 142:,} floats; worst on the H grid {worst_grid} → {worst_grid[0] * 142:,} floats")
+    print(f"  at stride 144 (142 + the two F-49 bar stamps): {worst[0] * 144:,} / {worst_grid[0] * 144:,} floats (ARCH §20.2 R-40: + 3, W_blk ≥ ⌈W_cal/250⌉)")
+    old = max((B_max(H, bpd, floor=False, slack=2), H, tf) for H in H_CUSTOM + H_GRID for tf, bpd in tfs.items())
+    old_grid = max((B_max(H, bpd, floor=False, slack=2), H, tf) for H in H_GRID for tf, bpd in tfs.items())
+    print(f"  pre-R-40 print (+ 2, no floor; MATH AI-3): worst {old} → {old[0] * 142:,} floats; grid {old_grid} → {old_grid[0] * 142:,}")
+    tfs_in = dict(tfs, **{'1D': 1})
+    wc = 20_000
+    for tf in ('4h', '1D'):
+        bpd = tfs_in[tf]
+        b_new, b_old = B_max(5, bpd, wc), B_max(5, bpd, wc, floor=False, slack=2)
+        print(f"W_cal input {wc:,}, H=5, {tf}: W_blk formula {W_blk(5, bpd, wc, floor=False):.0f} → floored {W_blk(5, bpd, wc):.0f};"
+              f" B_max {b_new} ({b_new * 144:,} floats at stride 144); without the floor (+ 2) {b_old:,} ({b_old * 144:,})")
+    rng = max((B_max(H, bpd, wc), H, tf, wc) for wc in (5_000, 10_000, 20_000) for H in H_CUSTOM + H_GRID
+              for tf, bpd in tfs_in.items())
+    print(f"max B_max over W_cal input 5,000 / 10,000 / 20,000 × H × TF (1D included): {rng} ≤ 253")
     print(f"1,300·S_p ≤ 10,000 ⇔ S_p ≤ 7 ⇔ H < 90 (S_p(89)={S_p(89)}, S_p(90)={S_p(90)})")
 
     hdr('EX-22', 'Forecast Quality Score FQS = 100·Q_n·Q_cov·Q_data·Q_reg')

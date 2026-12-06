@@ -48,7 +48,7 @@ The two must agree with each other and with the Pine plots.
 | bars removed so the engine skips a resolution bar: late resolution with the shifted read matches the brute force | `skipdata` writes the data copy (open = NaN on chosen bars); `check` compares | as row 1 | twin: 21 late resolutions and 18 late (> 400) discards, 0 mismatches |
 | no probe contributes before t0 + H | `contributes_before_t0_plus_H` over the exported records | exact 0 | 0 |
 | "%" only where k4On is true or the number is R | `scan-pct` over `--drawings` labels and the alert messages | 0 violations | unit-tested (the twin draws no labels) |
-| T5 start-point on NQL_1h, H = 20, skips 250/1,000 | `startpoint` gives the reference's own prediction; the harness run is the gate | — | pDisp agrees from bar 10,565; **k4On only from bar 15,729** (section 5, T5) |
+| T5 start-point on NQL_1h, H = 20, skips 250/1,000 | `startpoint` gives the reference's own prediction; the harness run is the gate | pDisp identical from W_cal + H + 513 bars (+ ≤ one block); k4On, S, V, logit bins reported (R-39) | pDisp agrees from bar 10,565; k4On from bar 15,729, reported only: its identity needs 2·W_cal + H + 513 = 20,533 bars, more than the 16,488 of the later run (section 5, T5) |
 | gate clause states over time on NQ 1h and BTC 1h (no threshold) | `compute` (surrogate) timeline; on the S12 script: optional `PARITY S12 gate` plot and Q records | report | section 6 |
 | G5 IDENTICAL on pDisp/k4On | harness run, not this reference | — | — |
 
@@ -312,7 +312,7 @@ $PY -m unittest discover -s $R/tests -p 'test_ref_s12*'
 | X5 | first bucket edge 0.25 | E4 0.30 (A-20) |
 | X6 | weighted PAV on the seven shifts (AI-2) | E4: none; first ARCH text: PAV on p_disp at the midpoints |
 | X7 | GAP windows kept, HOLE windows discarded (FI-1, M-3) | MATH AI-8 first discarded both |
-| X8 | B_max = ceil(W_cal/W_blk) **+ 3** with the floor W_blk ≥ ceil(W_cal/250) | MATH F-48 and `apex_math_reference.B_max`: + 2, no floor. Tested as `M.B_max + 1` where the floor does not bind |
+| X8 | B_max = ceil(W_cal/W_blk) **+ 3** with the floor W_blk ≥ ceil(W_cal/250) | **Closed 2026-12-06 (ARCH §20.2 R-40).** MATH F-48 and `apex_math_reference.B_max` used + 2 and no floor; both now carry + 3 and the floor, and the test compares B_max and W_blk exactly (the pre-R-40 print stays available as `M.B_max(..., floor=False, slack=2)`) |
 | X9 | blocks keyed on τ0 // W_blk_τ | `rt_math_gate_sim.py` keys them on issue bar // W_blk. The test uses τ = bar, so the two agree |
 
 The OFF upper slope bound is the literal 1.33 (ARCH table), not 1/0.75 = 1.333.
@@ -343,6 +343,9 @@ The OFF upper slope bound is the literal 1.33 (ARCH table), not 1/0.75 = 1.333.
   - k4On differs on 276 bars, the last at bar 15,728;
   - gate bits agree from 15,723.
 - Report this to the S12 writer and the milestone gate: either read T5 for k4On as "after ≈ 2·W_cal + H + 513 bars", or declare k4On history-dependent.
+- **Ruled 2026-12-06 (ARCH §20.2 R-39; BUILD_PLAN S12; VALIDATION_PLAN DEV-48).** How to read T5 now:
+  - **gated:** `pDisp` (and the shifts) identical for skips 250 and 1,000 once both runs hold ≥ W_cal + H + 513 bars, plus at most one block of alignment. On NQL_1h at H = 20 that is bar 10,565 of the later run (`startpoint` → `probes.pDisp_agree_from_bar`; `arch_bars_needed` = 10,533 is the figure before alignment).
+  - **reported, not gated:** `k4On`, S, SV, V, b̂ and the logit bins are history-dependent. Their identity is required only where both runs hold ≥ 2·W_cal + H + 513 bars before the compared window: 20,533 bars at H = 20 and 20,573 at H = 60 (W_cal = 10,000). Neither NQL_1h (16,488 bars in the later run) nor NQ_1h reaches that, so on the S12 data T5 reports these columns (`startpoint` → `columns`: k4On differs on 276 bars, the last at 15,728) and gates nothing on them.
 
 **PineTS rounding.** See section 2.4 item 1.
 
@@ -360,6 +363,14 @@ The OFF upper slope bound is the literal 1.33 (ARCH table), not 1/0.75 = 1.333.
 | **R-20** probes | the nearest **eligible** candidate (states 4, 5, 6, 11) per side and bucket; role 1 = T_σ while eligible; `pDisp` with the O5 shift at b(d̃) |
 
 ## 6. Recorded runs (2026-12-06; PineTS 0.13.1, node v22.23.5)
+
+**Rulings 2026-12-06 (R-39, R-40; re-run by the math-reference maintainer).**
+- **What changed:** X8 is closed (R-40: `apex_math_reference` now has + 3 and the ⌈W_cal/250⌉ floor), the constants test compares exactly, and T5 is read as section 5 now states (R-39). In `ref_s12_calib.py` only two docstrings changed (X8, `startpoint`); its code is AST-identical to before, so every number below stands. R-37 does not touch this reference: it has no 0.42156 constant (the EM_H fallback is S11's).
+- **Re-run** from the committed tree (base 9cd1e5f plus these edits): the four `compute` runs, both `stress` runs, `startpoint` and `consts` (default and `--W-cal 20000`) reproduce the earlier outputs bit for bit. NQ 1h H60 and NQL 1h H20 were run again on a6d2fec (after the ref_s10_prior rulings commit), with the same bytes.
+  - Per-bar CSV SHA-256 at the default output names (gzip stores the file name): NQ 1h H60 `5ea5ce138542fd93…`, NQ 1h H20 `17ab77d5e1557016…`, NQL 1h H20 `0ec792906f4b7a07…`, BTC 1h H60 `221433dceb6da4f4…`.
+  - The summary JSONs differ only in `input` and `timing` (the script hash); `t5.json` is equal.
+  - The 38 tests pass, the two PineTS twin runs included (about 50 s).
+- `consts` and `apex_math_reference.py` EX-21 now print the same B_max: 128 for H = 20 on 1h/4h, 253 for H ≤ 10 on 1h/4h (the floor binds at H = 5), and 253 at most over the whole input range.
 
 ### Inputs
 
@@ -488,7 +499,7 @@ One defect was found and fixed: `scan-pct` reported the range-check readout that
 
 `tests/test_ref_s12_calib.py` has 38 tests and takes about 50 s. The groups:
 
-1. **Constants and closed forms.** EX-19 u(v) equals `M.u_cs`. EX-18 OE50 (+0.040) and its PAV (0.0175 on buckets 1-4). PAV equals `M.pav_nonincreasing` on 300 random cases. `horizon_constants` equals `M.S_p`, `M.W_cal`, `M.W_blk`, `M.pending_bound` and `M.B_max + 1`. The maximum B_max over H 5…120, W_cal 5,000…20,000 and seven TFs is 253. The ρ_tpl table. The running V equals the direct centred V.
+1. **Constants and closed forms.** EX-19 u(v) equals `M.u_cs`. EX-18 OE50 (+0.040) and its PAV (0.0175 on buckets 1-4). PAV equals `M.pav_nonincreasing` on 300 random cases. `horizon_constants` equals `M.S_p`, `M.W_cal`, `M.W_blk` (floored; `floor=False` for the bare formula), `M.pending_bound` and `M.B_max` exactly, at the default W_cal and at the inputs 5,000 and 20,000 (R-40; until 2026-12-06 `M.B_max + 1` where the floor did not bind). The maximum B_max over H 5…120, W_cal 5,000…20,000 and seven TFs is 253. The ρ_tpl table. The running V equals the direct centred V.
 2. **Readouts.** IRLS recovers b = 1.1 and solves the score equations; it fails on < 2 bins and on separation. EX-20 K4 ±7.0 pp. ECE and its floor. Bucket edges match `M.bucket`, including the tv9 edge case. Logit and probability bins. Session buckets across DST. HOLE flags under "dt" and under the CME template (a weekend is not a HOLE). The gate clauses with hysteresis. The drift latch.
 3. **Resolution.** The window excludes the issue bar; a touch is not a hit; the shifted read after skipped bars; late > 400; HOLE in (t0, t0 + H]; pending. A cross-check against the formulas of `rt_math_gate_sim.py` covers y, V, deff and clause (c) on a zero-drift walk with probes at the bucket midpoints.
 4. **Window.** Path A = path B on NQ 1h:

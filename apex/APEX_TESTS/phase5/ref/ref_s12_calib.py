@@ -66,7 +66,8 @@ Where ARCH differs from the experiment code (ARCH wins; also in the usage card):
       p_disp at the bucket midpoints.
   X7  GAP windows kept, HOLE windows discarded (FORECAST FI-1, RT_math M-3); MATH AI-8 first discarded both.
   X8  B_max = ceil(W_cal / W_blk) + 3 with the floor W_blk >= ceil(W_cal / 250) (ARCH §10.4, RT_pine P-1);
-      MATH F-48 and apex_math_reference.B_max use + 2 and no floor.
+      MATH F-48 and apex_math_reference.B_max used + 2 and no floor. Resolved 2026-12-06 by ARCH §20.2 R-40: both
+      now carry + 3 and the floor, and the test compares B_max with apex_math_reference.B_max exactly.
   X9  rt_math_gate_sim.py keys blocks on issue bar (issue // W_blk); ARCH keys them on tau0 // W_blk_tau.
 
 DESIGN-SILENT choices (ARCH leaves them open; each is a PARAMS entry with the default named here):
@@ -2251,8 +2252,10 @@ def _main_stress(args: List[str]) -> int:
 
 def startpoint(src: str, tf_ms: int, symbol: Optional[str], skips: Sequence[int] = (250, 1000),
                params: Optional[Mapping[str, Any]] = None, tol: float = 1e-9) -> Dict[str, Any]:
-    """The reference's own T5 prediction (BUILD_PLAN S12: "pDisp and k4On are identical for skips 250 and 1,000 once
-    both runs hold >= W_cal + H + 513 bars"): run the surrogate chain from two start points; per column of the later
+    """The reference's own T5 prediction (BUILD_PLAN S12 after ARCH §20.2 R-39: pDisp identical for skips 250 and
+    1,000 once both runs hold >= W_cal + H + 513 bars, + <= one block; k4On, S, V and the logit bins history-dependent:
+    reported, identity required only with >= 2 W_cal + H + 513 bars before the compared window; arch_bars_needed is
+    the first figure): run the surrogate chain from two start points; per column of the later
     run, the bars that differ (floats: relative tol with floor 1; flags exact) and the first bar from which the
     two agree for good; per probe issued by both runs at the same time, side and bucket, whether P, pPrior and pDisp
     agree, and from which bar of the later run all of them do. Bars are 0-based bar_index of the later run."""
