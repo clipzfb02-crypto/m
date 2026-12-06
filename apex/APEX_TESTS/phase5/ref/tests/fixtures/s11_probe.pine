@@ -4,7 +4,8 @@
 // in PineTS: 24 cone rings (8 anchors x 3 terciles, capacity 33 H, flat storage), the HOLE skip, sorted mirrors at
 // k = H with a hand-written lower bound (array.binary_search_leftmost returns "the next smallest element to the left"
 // when not found), Hazen by hand, the two-sorted-run median of abs(z), the status machine, the pooled U0 band, the
-// tau-keyed coverage ring, FQS and the last-bar polygon (other anchors sorted once).
+// tau-keyed coverage ring, FQS and the last-bar polygon (other anchors sorted once), the two §6.3 caps (15m-30m and
+// CME 5m-1h, from syminfo.type / syminfo.root, MATH F-05) with the status text code and the NONE / N7 wait counts.
 // HOLE here is the plain "dt" rule (the open more than 240 min after the previous bar's close): run the reference with
 // --params '{"hole_rule": "dt"}'. On NQ 1h that makes every weekend a HOLE, which exercises the skip heavily.
 // Engine = dataOK (historical bars are confirmed). Plot titles = reference column names (a test fixture, not the
@@ -14,7 +15,11 @@ indicator("s11 probe", overlay = true, max_polylines_count = 10)
 int tfSec = timeframe.in_seconds()
 int tfMs = tfSec * 1000
 int H = tfSec >= 900 and tfSec <= 1800 ? 20 : 60
-bool cap = tfSec >= 900 and tfSec <= 1800 and H > 20
+// ARCH §6.3 / MATH F-05, F-40 caps: 15m-30m beyond H = 20 (code 1) wins over CME 5m-1h at H >= 40 (code 2)
+bool futs = syminfo.type == "futures"
+string aCls = futs and array.includes(array.from("ES", "MES", "NQ", "MNQ", "YM", "MYM", "RTY", "M2K"), syminfo.root) ? "EQIDX" : futs and (syminfo.root == "CL" or syminfo.root == "MCL") ? "ENERGY" : "OTHER"
+int capC = tfSec >= 900 and tfSec <= 1800 and H > 20 ? 1 : (aCls == "EQIDX" or aCls == "ENERGY") and tfSec >= 300 and tfSec <= 3600 and H >= 40 ? 2 : 0
+bool cap = capC != 0
 int W = 33 * H
 int S = math.max(1, math.round(H / 12.0))
 int NCOV = math.ceil(25.0 * H / S)
@@ -232,12 +237,12 @@ float q50T = na(terc) ? na : terc == 0 ? hazen(m0, 50.0) : terc == 1 ? hazen(m1,
 float q90T = na(terc) ? na : terc == 0 ? hazen(m0, 90.0) : terc == 1 ? hazen(m1, 90.0) : hazen(m2, 90.0)
 float mT = na(terc) ? na : terc == 0 ? medAbs(m0) : terc == 1 ? medAbs(m1) : medAbs(m2)
 int st = 0
+int stRaw = 0
 int style = 0
 bool emModel = true
 if not na(terc)
-    st := nT >= 25 * H ? 3 : nT >= 10 * H ? 2 : pooled >= 10 * H ? 1 : 0
-    if cap and st == 3
-        st := 2
+    stRaw := nT >= 25 * H ? 3 : nT >= 10 * H ? 2 : pooled >= 10 * H ? 1 : 0
+    st := cap and stRaw == 3 ? 2 : stRaw
     style := st == 0 ? 0 : st == 3 ? 1 : st == 2 ? 2 : (pooled >= 25 * H and not cap ? 1 : 2)
     emModel := not (nT >= 10 * H)
 float b10 = na
@@ -339,6 +344,13 @@ plot(n2, "nH2", display = display.data_window)
 plot(n0 + 1e4 * n1 + 1e8 * n2, "nHPack", display = display.data_window)
 plot(st, "coneStatus", display = display.data_window)
 plot(style, "coneStyle", display = display.data_window)
+plot(stRaw, "coneStatusRaw", display = display.data_window)
+plot(capC, "coneCap", display = display.data_window)
+int txt = st == 3 ? 0 : st == 2 ? (capC == 1 ? 2 : capC == 2 ? 3 : 1) : st == 1 ? 4 : 5
+plot(txt, "coneText", display = display.data_window)
+plot(st + 10 * style + 100 * txt + 1000 * capC + 10000 * stRaw, "coneCode", display = display.data_window)
+plot(st == 0 ? math.max(0, 10 * H - pooled) : na, "noneWait", display = display.data_window)
+plot(not na(terc) and nT < 10 * H ? 3 * (10 * H - nT) : na, "n7Wait", display = display.data_window)
 plot(q10T, "q10H", display = display.data_window)
 plot(q50T, "q50H", display = display.data_window)
 plot(q90T, "q90H", display = display.data_window)
@@ -358,6 +370,7 @@ plot(ncov, "covN", display = display.data_window)
 plot(nIn, "covIn", display = display.data_window)
 plot(nBel, "covBelowN", display = display.data_window)
 plot(nAbv, "covAboveN", display = display.data_window)
+plot(ncov + 1e3 * nIn + 1e6 * nBel + 1e9 * nAbv, "covPack", display = display.data_window)
 plot(chat, "covHatRaw", display = display.data_window)
 plot(neff, "covNeff", display = display.data_window)
 plot(neff >= 25 ? chat : na, "covHat", display = display.data_window)

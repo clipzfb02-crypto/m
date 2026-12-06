@@ -56,10 +56,25 @@ Formulas (bar t = Pine bar_index of the run; "engine" = dataOK, ARCH §4.2 E0; a
   q10H/q50H/q90H = Hazen of the k = H ring of the CURRENT tercile g_t (sorted mirror, every bar); na if g_t na or
            the ring is empty.
   nH0..2   = size(R_{H,g}); nEffH = size(R_{H,g_t})/H; nEffPool = sum_g size(R_{H,g})/H
-  coneStatus (codes 0 NONE, 1 U0, 2 PROVISIONAL, 3 NORMAL):
-           g_t na -> NONE; nT >= 25H -> NORMAL; nT >= 10H -> PROVISIONAL; else pooled >= 10H -> U0; else NONE;
-           15 <= TF <= 30 min and H > 20: NORMAL -> PROVISIONAL (cap).                      ARCH §6.3, F-40
+  coneStatusRaw (codes 0 NONE, 1 U0, 2 PROVISIONAL, 3 NORMAL; the n_eff class before any cap):
+           g_t na -> NONE; nT >= 25H -> NORMAL; nT >= 10H -> PROVISIONAL; else pooled >= 10H -> U0; else NONE.
+  coneCap  (a per-chart constant; codes 0 none, 1 CAP_15_30, 2 CAP_CME)                       ARCH §6.3, F-40, A-44
+           CAP_15_30: 15 <= TF <= 30 min and H > 20;
+           CAP_CME:   asset class EQIDX or ENERGY (F-05: syminfo.type == "futures" and root in {ES, MES, NQ, MNQ, YM,
+                      MYM, RTY, M2K} / {CL, MCL}), 5 <= TF <= 60 min and H >= 40 (decision 2026-12-05; E17 R10.5).
+           Both apply on a CME 15m-30m chart with H >= 40: the 15m text wins (DESIGN-SILENT; the S11 card: "on a 15m
+           chart at H = 40 the 15m cap text shows"). Each cap is one constant block (CAP_RULES) for a VP-D4 lift.
+  coneStatus = coneStatusRaw, with NORMAL -> PROVISIONAL when coneCap != 0.                  ARCH §6.3, F-40
   coneStyle 0 none, 1 solid, 2 dashed: NORMAL solid, PROVISIONAL dashed, U0 solid iff pooled >= 25H and not capped.
+  coneText (the path-end label line 2 / status text, FORECAST §3.6 FI-16; codes, the strings are TEXT_NAME):
+           0 "" (NORMAL); 1 "range provisional (n_eff X)" (PROVISIONAL, no cap); 2 "range provisional beyond 20 bars on
+           15m (E17)" (PROVISIONAL under CAP_15_30); 3 "range provisional beyond 40 bars on CME 5m-1h (E17)"
+           (PROVISIONAL under CAP_CME; no expected coverage is claimed); 4 "not regime-adjusted" (U0); 5 "not enough
+           history for a range (needs ≈ N more bars)" (NONE).
+  noneWait = max(0, 10 H - sum_g size(R_{H,g})) on NONE bars, else na (the NONE label's N; RT_math M-28).
+  n7Wait   = 3 (10 H - size(R_{H,g_t})) while g_t is valid and nT < 10 H, else na (the N7 marker reason count).
+  coneCode = coneStatus + 10 coneStyle + 100 coneText + 1000 coneCap + 10000 coneStatusRaw (one exact parity plot
+             for the five state columns; e.g. 32322 = n_eff class NORMAL shown PROVISIONAL, dashed, CME cap text).
   band     NORMAL/PROVISIONAL: the tercile quantiles; U0: Hazen of the union of the three k = H rings
            ("quantiles from the three rings pooled", FORECAST §3.6); NONE: na.  bandQ10H/bandQ50H/bandQ90H.
   rangeQ10/rangeQ90 = C_t + A_t * bandQ10H / bandQ90H   ARCH §13.6 plots 13-14 ("Range q10/q90 at H [L2]")
@@ -70,8 +85,9 @@ Formulas (bar t = Pine bar_index of the run; "engine" = dataOK, ARCH §4.2 E0; a
            (FI-13) : freeze q10H, q90H, g_t, status, C_t, A_t, bar t. Scored on the first engine bar with
            bar - bar0 >= H: z = (C_{bar0+H} - C_bar0)/A_bar0, cover = q10 <= z <= q90, below z < q10, above z > q90;
            an origin with a HOLE on bars bar0+1..bar0+H is discarded and counted (covDiscard). Ring = the last N_cov
-           scored origins. covHatRaw = inside/count; covNeff = count S/H; covHat = covHatRaw if covNeff >= 25 else
-           na (plot 15, FI-16); covLo/covHi = Wilson 95% on (covHatRaw, covNeff); covHat0..2 per frozen tercile.
+           scored origins. covPack = covN + 1e3 covIn + 1e6 covBelowN + 1e9 covAboveN (one exact parity plot).
+           covHatRaw = inside/count; covNeff = count S/H; covHat = covHatRaw if covNeff >= 25 else na (plot 15,
+           FI-16); covLo/covHi = Wilson 95% on (covHatRaw, covNeff); covHat0..2 per frozen tercile.
   FQS      = 100 qN qCov qData qReg; qN = min(1, nEffH/25); cs = (covNeff covHatRaw + 25*0.80)/(covNeff + 25)
            (0.80 with no scored origin); qCov = max(0, 1 - |cs - 0.80|/0.10); qData = 1 - #(GAP or HOLE on bars
            t-H+1..t)/H; qReg = gAge >= ceil(H/6) ? 1 : 0.8 (ref_s9_vol.q_reg); na while g_t is na.     F-43
@@ -96,24 +112,37 @@ ARCH-vs-experiment differences (ARCH wins; the usage card ref_s11_cone.md has th
   E6. Live self-check: E1 §11.7 suggests "last 200 cones"; ARCH = tau-keyed stride S, ring ceil(25 H/S), origins
       only in NORMAL/PROVISIONAL (FORECAST FI-13 spec-fill).
   E7. E14 P2 scored every origin cumulatively with a 3-state gate; ARCH uses the ring above.
+  E8. Caps: E1 has none; the CME cap (ARCH §6.3, A-44, decision 2026-12-05) comes from E17 R10.5's per-dataset TEST
+      coverage, and the 15m-30m cap from E17 B1 T5. Neither changes a quantile, a ring or the coverage ring (a capped
+      PROVISIONAL cone still issues self-check origins: FI-13 gates on the status, and a capped cone is PROVISIONAL).
+  E9. Full-history coverage on the data-lab NQ_1h (6,271 bars, 2025-03-21 .. 2026-04-15) is 0.7363 at H = 60, outside
+      the S11 card's "within 3 pp of 0.80". That is the ARCH algorithm (E1-port parity passes), not a defect: the band
+      exists on 3,750 bars = 62.5 independent horizons (Wilson [0.616, 0.830] contains 0.80); E1's band code on the
+      same rings gives 0.747-0.779 for W = 666-1,000 (Hazen or type 7, min_periods 10 H or W) and 0.736 at W = 1,980;
+      ES_1h gives 0.724; this is the CME 1h out-of-sample shortfall that made ARCH §6.3 cap the cone at H >= 40 with no
+      coverage claim (E17 R10.5). Uncapped, NQ_1h at H = 20 gives 0.780 and NQL_1h at H = 60 0.789 (within 3 pp).
 DESIGN-SILENT choices (parameters; the defaults follow the nearest ARCH/FORECAST text, see the card):
-  hole_rule ("template" | "dt" | "none"), u0_band ("pooled" | "na"), cov_status ("band" | "any"),
+  hole_rule ("template" | "dt" | "none"), u0_band ("pooled" | "na"), cov_status ("band" | "any"), the cap-text
+  precedence on CME 15m-30m charts, noneWait clipped at 0 when g_t is na after the pooled count reached 10 H,
   em_fallback_c (0.42156: MATH F-41 / FORECAST §3.7 / RT_math; ARCH prose rounds it to 0.4216), status NONE and the
   EM_H fallback while g_t is na, qData's denominator H at the start of the data, cs = 0.80 with no scored origin,
   outputs on non-engine bars (computed from the held state), quantile ("hazen" | "linear" for triage).
 
 API (pure functions; Phase 6 SUT-R imports them)
-  PARAMS, STATUS_NAME, COLUMNS, EXACT_COLUMNS, TOL_COLUMNS, pine_round, horizon_constants, anchors_for, hazen,
-  quantile_sorted, kth_smallest_abs, median_abs_hazen, wilson, cone_status, fqs_parts, QBuf, hole_flags,
-  build_inputs, run_cone, sqrtk_interp, cone_at, ring_origins, e1_u3_band, e1_parity, coverage_full, status_timeline, compute, summarize, e1_check,
-  poly_check, main.
+  PARAMS, STATUS_NAME, CAP_NAME, CAP_RULES, TEXT_NAME, COLUMNS, EXACT_COLUMNS, TOL_COLUMNS, Q_TITLES, pine_round,
+  horizon_constants, anchors_for, asset_class_of, cone_cap, cone_text, hazen, quantile_sorted, kth_smallest_abs,
+  median_abs_hazen, wilson, cone_status, fqs_parts, QBuf, hole_flags,
+  build_inputs, run_cone, sqrtk_interp, cone_at, ring_origins, e1_u3_band, e1_parity, coverage_full,
+  status_timeline, compute, summarize, e1_check, poly_check, main.
 
 CLI
   ref_s11_cone.py --data NQ_1h [--tf 60] [--symbol NQ] [--bars N] [--skip K] [--params JSON] [--out F.csv.gz]
+                  (default --out: out/ref_s11_cone_<SYM>_<TF>[_H<H> when params set H][_b<N>][_s<K>].csv.gz)
                   [--inputs-from-pinets RUN.json [--terc-title T] [--hole-title T]] [--e1-parity] [--a19 3000]
-                  [--quiet]
+                  [--a19-start BAR] [--quiet]   (A-19 window = the last N bars, or [BAR, BAR + N) with --a19-start)
   ref_s11_cone.py e1-check --pinets RUN.json --data NQ_1h [--tf 60] [--symbol NQ] [--bars N] [--skip K]
-                  [--q-titles "q10H [L2],q50H [L2],q90H [L2]"] [--terc-title "terc [L2]"] [--hole-title T] [--H 60]
+                  [--q-titles "PARITY S11 q10H [L2],PARITY S11 q50H [L2],PARITY S11 q90H [L2]"]
+                  [--terc-title "terc [L2]"] [--hole-title T] [--H 60]
   ref_s11_cone.py poly-check --pinets RUN.json --summary REF.summary.json [--tol 1e-9]
   Exit codes of the checks: 0 match, 1 mismatch, 2 cannot check.
 """
@@ -141,11 +170,13 @@ import ref_s6_sessions as s6  # noqa: E402
 import ref_s9_vol as s9  # noqa: E402
 
 __all__ = [
-    "REFERENCE", "PARAMS", "NONE", "U0", "PROVISIONAL", "NORMAL", "STATUS_NAME", "STYLE_NAME", "COLUMNS",
-    "EXACT_COLUMNS", "TOL_COLUMNS", "WARMUP_BARS", "pine_round", "horizon_constants", "anchors_for", "hazen",
-    "quantile_sorted", "kth_smallest_abs", "median_abs_hazen", "wilson", "cone_status", "fqs_parts", "QBuf", "hole_flags", "build_inputs",
-    "run_cone", "sqrtk_interp", "cone_at", "ring_origins", "e1_u3_band", "e1_parity", "coverage_full",
-    "status_timeline", "compute", "summarize", "e1_check", "poly_check", "main",
+    "REFERENCE", "PARAMS", "NONE", "U0", "PROVISIONAL", "NORMAL", "STATUS_NAME", "STYLE_NAME", "CAP_NONE",
+    "CAP_15_30", "CAP_CME", "CAP_NAME", "CAP_RULES", "TEXT_NAME", "COLUMNS", "EXACT_COLUMNS", "TOL_COLUMNS",
+    "WARMUP_BARS", "Q_TITLES", "pine_round", "horizon_constants", "anchors_for", "asset_class_of", "cone_cap",
+    "cone_text", "hazen", "quantile_sorted", "kth_smallest_abs", "median_abs_hazen", "wilson", "cone_status",
+    "fqs_parts", "QBuf", "hole_flags", "build_inputs", "run_cone", "sqrtk_interp", "cone_at", "ring_origins",
+    "e1_u3_band", "e1_parity", "coverage_full", "status_timeline", "compute", "summarize", "e1_check", "poly_check",
+    "main",
 ]
 
 REFERENCE = "ref_s11_cone"
@@ -156,6 +187,19 @@ E1_PREREG_W = 2000 // 3   # E1 pre-registered U3 window per tercile (e1_eval.py:
 NONE, U0, PROVISIONAL, NORMAL = 0, 1, 2, 3
 STATUS_NAME = {NONE: "NONE", U0: "U0", PROVISIONAL: "PROVISIONAL", NORMAL: "NORMAL"}
 STYLE_NAME = {0: "none", 1: "solid", 2: "dashed"}
+CAP_NONE, CAP_15_30, CAP_CME = 0, 1, 2
+CAP_NAME = {CAP_NONE: "none", CAP_15_30: "15m-30m beyond H = 20", CAP_CME: "CME 5m-1h at H >= 40"}
+# ARCH §6.3 / BUILD_PLAN S11: each cap is one constant block, so a VP-D4 lift per root and TF is a one-line change.
+CAP_RULES: Dict[int, Dict[str, Any]] = {
+    CAP_15_30: {"tf_min": (15, 30), "H_gt": 20, "classes": None},              # E17 B1 T5 (any asset class)
+    CAP_CME: {"tf_min": (5, 60), "H_ge": 40, "classes": ("EQIDX", "ENERGY")},  # E17 R10.5 / R10b; A-44
+}
+TEXT_NAME = {0: "", 1: "range provisional (n_eff {n})", 2: "range provisional beyond 20 bars on 15m (E17)",
+             3: "range provisional beyond 40 bars on CME 5m-1h (E17)", 4: "not regime-adjusted",
+             5: "not enough history for a range (needs \u2248 {N} more bars)"}
+EQIDX_ROOTS = ("ES", "MES", "NQ", "MNQ", "YM", "MYM", "RTY", "M2K")   # MATH F-05 / ARCH §8.2
+ENERGY_ROOTS = ("CL", "MCL")
+METALS_ROOTS = ("GC", "MGC", "SI")
 QPS = (10.0, 50.0, 90.0)
 WILSON_Z = 1.959964
 
@@ -175,7 +219,9 @@ PARAMS: Dict[str, Any] = {
     "hole_minutes": 240,      # F-06 "> 4 h"
     "gap_mult": 4.0,          # F-06 GAP (Q_data only)
     "gap_compare": "tv9",     # ref_s3_atr.gap_bar default (S3 card)
-    "cap_15_30": True,        # F-40 / FORECAST §3.6 [P-E17]
+    "cap_15_30": True,        # F-40 / FORECAST §3.6 (E17 B1 T5; VC)
+    "cap_cme": True,          # ARCH §6.3 / F-40 / A-44: EQIDX or ENERGY, TF 5m-1h, H >= 40 (decision 2026-12-05)
+    "asset_class": None,      # None = F-05 from the run_pinets.mjs preset of --symbol (root + type); else a class name
     "u0_band": "pooled",      # FORECAST §3.6 (U0 band = pooled quantiles) | "na"
     "cov_status": "band",     # FORECAST §4.1 FI-13: origins only in NORMAL/PROVISIONAL | "any" (any tercile band)
     "cov_target": 0.80,       # F-42/F-43
@@ -188,13 +234,15 @@ PARAMS: Dict[str, Any] = {
 }
 
 COLUMNS = ["time", "terc", "holeBar", "gapBar", "integFlag", "engine", "nH0", "nH1", "nH2", "nHPack", "nEffH",
-           "nEffPool", "coneStatus", "coneStyle", "q10H", "q50H", "q90H", "bandQ10H", "bandQ50H", "bandQ90H",
-           "rangeQ10", "rangeQ90", "M_Hg", "EM_H", "emModel", "covOrigin", "covScored", "covDiscard", "covPending",
-           "covN", "covIn", "covBelowN", "covAboveN", "covHatRaw", "covNeff", "covHat", "covLo", "covHi", "covHat0",
-           "covHat1", "covHat2", "gAge", "qN", "qCov", "qData", "qReg", "fqs", "a19Diff"]
-EXACT_COLUMNS = ["terc", "holeBar", "gapBar", "integFlag", "engine", "nH0", "nH1", "nH2", "nHPack", "coneStatus",
-                 "coneStyle", "emModel", "covOrigin", "covScored", "covDiscard", "covPending", "covN", "covIn",
-                 "covBelowN", "covAboveN", "gAge", "qReg"]
+           "nEffPool", "coneStatusRaw", "coneStatus", "coneCap", "coneStyle", "coneText", "coneCode", "noneWait",
+           "n7Wait", "q10H", "q50H", "q90H", "bandQ10H", "bandQ50H", "bandQ90H", "rangeQ10", "rangeQ90", "M_Hg", "EM_H",
+           "emModel", "covOrigin", "covScored", "covDiscard", "covPending", "covN", "covIn", "covBelowN", "covAboveN",
+           "covPack", "covHatRaw", "covNeff", "covHat", "covLo", "covHi", "covHat0", "covHat1", "covHat2", "gAge",
+           "qN", "qCov", "qData", "qReg", "fqs", "a19Diff"]
+EXACT_COLUMNS = ["terc", "holeBar", "gapBar", "integFlag", "engine", "nH0", "nH1", "nH2", "nHPack", "coneStatusRaw",
+                 "coneStatus", "coneCap", "coneStyle", "coneText", "coneCode", "noneWait", "n7Wait", "emModel",
+                 "covOrigin", "covScored", "covDiscard", "covPending", "covN", "covIn", "covBelowN", "covAboveN",
+                 "covPack", "gAge", "qReg"]
 TOL_COLUMNS = [c for c in COLUMNS if c not in EXACT_COLUMNS and c != "time"]
 # terc is na until bar 513 under the docs rule; PineTS's unguarded ta.percentrank has numbers on bars 500-512 (the
 # S9 card gates it). Every cone column is compared from bar 0 (the na pattern is part of the contract).
@@ -220,6 +268,8 @@ def _params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
                        ("pct_na_rule", ("docs", "pinets")), ("engine", ("dataOK", "all"))):
         if p[k] not in allowed:
             raise ValueError(f"{k} must be one of {allowed}")
+    if p["asset_class"] is not None and p["asset_class"] not in ("EQIDX", "ENERGY", "METALS", "CRYPTO", "OTHER"):
+        raise ValueError("asset_class must be None or one of EQIDX, ENERGY, METALS, CRYPTO, OTHER")
     return p
 
 
@@ -252,9 +302,61 @@ def anchors_for(H: int) -> List[int]:
     return sorted({k for k in ks if 1 <= k <= H})
 
 
+def asset_class_of(root: Optional[str], type_: Optional[str]) -> str:
+    """MATH F-05 / ARCH §8.2: EQIDX / ENERGY / METALS by syminfo.root only when syminfo.type == "futures" (a stock whose
+    root is CL is OTHER, E12 R10 pass 2); CRYPTO when syminfo.type == "crypto"; else OTHER."""
+    r, t = str(root or "").upper(), str(type_ or "")
+    if t == "futures":
+        if r in EQIDX_ROOTS:
+            return "EQIDX"
+        if r in ENERGY_ROOTS:
+            return "ENERGY"
+        if r in METALS_ROOTS:
+            return "METALS"
+    if t == "crypto":
+        return "CRYPTO"
+    return "OTHER"
+
+
+def _symbol_class(symbol: Optional[str]) -> Optional[str]:
+    """F-05 class of a run_pinets.mjs preset (root from ref_s3_atr.PRESETS, which mirrors the harness); None if the
+    preset is unknown."""
+    if not symbol or symbol.upper() not in s3.PRESETS:
+        return None
+    pr = s3.PRESETS[symbol.upper()]
+    return asset_class_of(pr["root"], pr["type"])
+
+
+def cone_cap(tf_min: Optional[int], H: int, asset_class: Optional[str], cap_15_30: bool = True,
+             cap_cme: bool = True) -> int:
+    """ARCH §6.3 / F-40 cap in force for a chart (a constant per run): CAP_15_30 (15 <= TF <= 30 min, H > 20) wins over
+    CAP_CME (class EQIDX/ENERGY, 5 <= TF <= 60 min, H >= 40) when both apply (DESIGN-SILENT; S11 card); else 0."""
+    if tf_min is None:
+        return CAP_NONE
+    tf, H = int(tf_min), int(H)
+    r15 = CAP_RULES[CAP_15_30]
+    if cap_15_30 and r15["tf_min"][0] <= tf <= r15["tf_min"][1] and H > r15["H_gt"]:
+        return CAP_15_30
+    rc_ = CAP_RULES[CAP_CME]
+    if cap_cme and asset_class in rc_["classes"] and rc_["tf_min"][0] <= tf <= rc_["tf_min"][1] and H >= rc_["H_ge"]:
+        return CAP_CME
+    return CAP_NONE
+
+
+def cone_text(status: int, cap: int) -> int:
+    """FORECAST §3.6 status text code (TEXT_NAME): NORMAL 0; PROVISIONAL 1, or 2/3 under CAP_15_30/CAP_CME; U0 4;
+    NONE 5."""
+    if status == NORMAL:
+        return 0
+    if status == PROVISIONAL:
+        return 2 if cap == CAP_15_30 else 3 if cap == CAP_CME else 1
+    return 4 if status == U0 else 5
+
+
 def horizon_constants(H: int, tf_min: Optional[int] = None, window_mult: int = 33,
-                      em_fallback_c: float = 0.42156) -> Dict[str, Any]:
-    """The per-H constants of FORECAST §7.3 / ARCH §17.3 (S, W_g, N_cov, anchors, history needed, windows)."""
+                      em_fallback_c: float = 0.42156, asset_class: Optional[str] = None) -> Dict[str, Any]:
+    """The per-H constants of FORECAST §7.3 / ARCH §17.3 (S, W_g, N_cov, anchors, history needed, windows) and the
+    §6.3 caps for (tf_min, H, asset_class)."""
     H = int(H)
     S = max(1, pine_round(H / 12))
     return {
@@ -263,6 +365,10 @@ def horizon_constants(H: int, tf_min: Optional[int] = None, window_mult: int = 3
         "shock_window": int(math.ceil(H / 4)), "invalidated_bars": int(math.ceil(H / 6)),
         "em_fallback_atr": em_fallback_c * math.sqrt(H),
         "cap_15_30": bool(tf_min is not None and 15 <= int(tf_min) <= 30 and H > 20),
+        "asset_class": asset_class,
+        "cap_cme": bool(tf_min is not None and asset_class in ("EQIDX", "ENERGY") and 5 <= int(tf_min) <= 60
+                        and H >= 40),
+        "cap": cone_cap(tf_min, H, asset_class),
     }
 
 
@@ -364,8 +470,9 @@ def wilson(p: float, n: float, z: float = WILSON_Z) -> Tuple[float, float]:
 def cone_status(n_terc: int, n_pooled: int, H: int, g_valid: bool = True, cap: bool = False, neff_normal: int = 25,
                 neff_prov: int = 10) -> Tuple[int, int, bool]:
     """ARCH §6.3 / F-40 status machine on the k = H ring sizes: (status, style, emModel).
-    status: g na -> NONE; n_terc >= 25H NORMAL; >= 10H PROVISIONAL; else pooled >= 10H U0; else NONE; the 15-30m cap
-    turns NORMAL into PROVISIONAL. style: 0 none, 1 solid (NORMAL; U0 with pooled >= 25H and no cap), 2 dashed.
+    status: g na -> NONE; n_terc >= 25H NORMAL; >= 10H PROVISIONAL; else pooled >= 10H U0; else NONE; a cap (any
+    truthy `cap`: CAP_15_30 or CAP_CME, see cone_cap) turns NORMAL into PROVISIONAL. style: 0 none, 1 solid (NORMAL;
+    U0 with pooled >= 25H and no cap), 2 dashed.
     emModel (F-41 fallback): the tercile ring has n_eff < 10 (n_terc < 10H), or g is na."""
     if not g_valid:
         return NONE, 0, True
@@ -515,9 +622,11 @@ def build_inputs(df: pd.DataFrame, tf_min: int, symbol: Optional[str] = None,
 # =====================================================================================================================
 def run_cone(close: Any, atr14: Any, terc: Any, hole: Any, engine: Any, tau: Any, H: int, tf_min: int,
              params: Optional[Mapping[str, Any]] = None, *, gap: Optional[Any] = None,
-             a19_window: Optional[Tuple[int, int]] = None) -> Tuple[Dict[str, np.ndarray], Dict[str, Any]]:
+             a19_window: Optional[Tuple[int, int]] = None,
+             asset_class: Optional[str] = None) -> Tuple[Dict[str, np.ndarray], Dict[str, Any]]:
     """Run M20 over every bar. Returns (per-bar columns, final state). a19_window = (first, last_exclusive): on those
-    bars every tercile's k = H mirror quantiles are compared with a full re-sort of the ring (column a19Diff)."""
+    bars every tercile's k = H mirror quantiles are compared with a full re-sort of the ring (column a19Diff).
+    asset_class (F-05; params["asset_class"] overrides it) decides the CME cap."""
     p = _params(params)
     C, A, G = _f(close), _f(atr14), _f(terc)
     HL = np.asarray(hole, dtype=bool)
@@ -526,12 +635,13 @@ def run_cone(close: Any, atr14: Any, terc: Any, hole: Any, engine: Any, tau: Any
     GP = np.zeros(len(C), dtype=bool) if gap is None else np.asarray(gap, dtype=bool)
     N = len(C)
     H = int(H)
-    hc = horizon_constants(H, tf_min, int(p["window_mult"]), float(p["em_fallback_c"]))
+    acls = p["asset_class"] if p["asset_class"] is not None else asset_class
+    hc = horizon_constants(H, tf_min, int(p["window_mult"]), float(p["em_fallback_c"]), acls)
     K = sorted(set(int(k) for k in p["anchors"])) if p["anchors"] else hc["anchors"]
     if H not in K:
         raise ValueError("the anchor set must contain H")
     W, S, NCOV = hc["W_g"], hc["S"], hc["N_cov"]
-    cap = bool(p["cap_15_30"]) and hc["cap_15_30"]
+    cap = cone_cap(tf_min, H, acls, bool(p["cap_15_30"]), bool(p["cap_cme"]))
     qm, cmpm = p["quantile"], p["compare"]
     emc = float(p["em_fallback_c"]) * math.sqrt(H)
     warm_bars = int(p["warm_bars"])
@@ -619,6 +729,9 @@ def run_cone(close: Any, atr14: Any, terc: Any, hole: Any, engine: Any, tau: Any
                 col["q10H"][t], col["q50H"][t], col["q90H"][t] = q
                 col["M_Hg"][t] = median_abs_hazen(mir)
             st, style, em_model = cone_status(nT, pooled, H, True, cap, int(p["neff_normal"]), int(p["neff_prov"]))
+            st_raw = cone_status(nT, pooled, H, True, CAP_NONE, int(p["neff_normal"]), int(p["neff_prov"]))[0]
+            if nT < int(p["neff_prov"]) * H:
+                col["n7Wait"][t] = 3 * (int(p["neff_prov"]) * H - nT)
             if st in (NORMAL, PROVISIONAL):
                 band = [col["q10H"][t], col["q50H"][t], col["q90H"][t]]
             elif st == U0 and p["u0_band"] == "pooled":
@@ -628,8 +741,15 @@ def run_cone(close: Any, atr14: Any, terc: Any, hole: Any, engine: Any, tau: Any
                 band = [math.nan] * 3
         else:
             st, style, band, em_model, nT = NONE, 0, [math.nan] * 3, True, 0
+            st_raw = NONE
+        col["coneStatusRaw"][t] = st_raw
         col["coneStatus"][t] = st
+        col["coneCap"][t] = cap
         col["coneStyle"][t] = style
+        col["coneText"][t] = cone_text(st, cap)
+        col["coneCode"][t] = st + 10 * style + 100 * col["coneText"][t] + 1000 * cap + 10000 * st_raw
+        if st == NONE:
+            col["noneWait"][t] = max(0, int(p["neff_prov"]) * H - pooled)
         col["bandQ10H"][t], col["bandQ50H"][t], col["bandQ90H"][t] = band
         if a_ok:
             col["rangeQ10"][t] = ct + at * band[0]
@@ -657,6 +777,7 @@ def run_cone(close: Any, atr14: Any, terc: Any, hole: Any, engine: Any, tau: Any
         col["covIn"][t] = inside
         col["covBelowN"][t] = cnt["below"]
         col["covAboveN"][t] = cnt["above"]
+        col["covPack"][t] = ncov + 1e3 * inside + 1e6 * cnt["below"] + 1e9 * cnt["above"]
         neff = ncov * S / H
         col["covNeff"][t] = neff
         if ncov:
@@ -869,6 +990,24 @@ def e1_parity(inp: Mapping[str, Any], cols: Mapping[str, np.ndarray], H: int, W:
             res["e1_verbatim_vs_port_linear"][str(Wv)] = d
         vv = res["e1_verbatim_vs_port_linear"].values()
         res["port_validated_against_e1"] = bool(all(d["pass"] for d in vv) and any(d["bars_with_value"] for d in vv))
+    # Coverage of E1's band code on the same rings against the window (evaluation only; future bars): every bar with a
+    # band, z at t + H inside the data (the usage card's NQ 1h coverage discussion, difference E9).
+    C, A = _f(inp["close"]), _f(inp["atr14"])
+    tt = np.arange(max(0, len(C) - H))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        zr = (C[tt + H] - C[tt]) / A[tt]
+    cw: Dict[str, Any] = {}
+    for Wv in sorted({E1_PREREG_W, 1000, int(W)}):
+        for meth in ("hazen", "linear"):
+            for mp in sorted({min(10 * H, Wv), Wv}):
+                Q = e1_u3_band(z, go, H, Wv, method=meth, min_periods=mp, g_target=inp["terc"])
+                ok = ~np.isnan(Q[tt, 0]) & ~np.isnan(zr)
+                with np.errstate(invalid="ignore"):
+                    cov = (Q[tt, 0] <= zr) & (zr <= Q[tt, 2])
+                cw[f"W={Wv} {meth} min_periods={mp}"] = {"n": int(ok.sum()),
+                                                          "coverage": round(float(cov[ok].mean()), 6) if ok.any()
+                                                          else None}
+    res["coverage_by_window"] = cw
     worst = [v["max_abs_diff"] for v in res["engine_vs_e1port_hazen"].values() if v["max_abs_diff"] is not None]
     res["pass"] = bool(all(v["over_1e-9"] == 0 and v["na_mismatches"] == 0
                            for v in res["engine_vs_e1port_hazen"].values()) and worst)
@@ -908,9 +1047,11 @@ def coverage_full(inp: Mapping[str, Any], cols: Mapping[str, np.ndarray], H: int
                 "n_eff": round(n / H, 2), "wilson_n_eff": [round(x, 4) for x in wilson(c, n / H)]}
 
     band = has & np.isin(st[t], (NORMAL, PROVISIONAL))
+    raw = cols["coneStatusRaw"] if "coneStatusRaw" in cols else st
     out = {"definition": "bars with a tercile band (NORMAL/PROVISIONAL), z at t+H inside the data",
            "all": agg(band), "excluding_hole_windows": agg(band & ~holew),
            "NORMAL": agg(has & (st[t] == NORMAL)), "PROVISIONAL": agg(has & (st[t] == PROVISIONAL)),
+           "neff_ge_25": agg(has & (raw[t] == NORMAL)), "neff_10_to_25": agg(has & (raw[t] == PROVISIONAL)),
            "U0_pooled": agg(has & (st[t] == U0)),
            "by_tercile": {str(g): agg(band & (cols["terc"][t] == g)) for g in range(3)}}
     a = out["all"]
@@ -958,11 +1099,41 @@ def status_timeline(cols: Mapping[str, np.ndarray], H: int, first_g_bar: Optiona
     pred = {"U0": g0 + H + 10 * H - 1, "PROVISIONAL": 30 * H + 500 + H, "NORMAL": 75 * H + 500 + H}
     act = {"U0": first(st == U0), "PROVISIONAL": first(st == PROVISIONAL), "NORMAL": first(st == NORMAL),
            "pooled_10H": first(pooled >= 10 * H)}
+    raw = cols["coneStatusRaw"].astype(int) if "coneStatusRaw" in cols else st
+    act_raw = {"U0": first(raw == U0), "PROVISIONAL": first(raw == PROVISIONAL), "NORMAL": first(raw == NORMAL)}
     fills = {str(g): {"10H": first(n[g] >= 10 * H), "25H": first(n[g] >= 25 * H), "full_33H": first(n[g] >= 33 * H)}
              for g in range(3)}
-    return {"transitions": tr[:200], "n_transitions": len(tr), "first_bar": act, "predicted_bar": pred,
+    return {"transitions": tr[:200], "n_transitions": len(tr), "first_bar": act, "first_bar_raw": act_raw,
+            "predicted_bar": pred,
             "deviation_bars": {k: (None if act[k] is None else act[k] - pred[k]) for k in pred},
+            "deviation_bars_raw": {k: (None if act_raw[k] is None else act_raw[k] - pred[k]) for k in pred},
             "first_valid_tercile_bar": first_g_bar, "tercile_ring_fill_bar": fills}
+
+
+def cap_check(cols: Mapping[str, np.ndarray], H: int, cap: int) -> Dict[str, Any]:
+    """The S11 card's "caps" bullet on the reference side. Capped chart: no NORMAL bar, and every bar with the current
+    tercile at n_eff >= 10 is PROVISIONAL with the cap text. Uncapped chart: the first NORMAL bar is the first bar with
+    n_eff >= 25 in the current tercile, and NORMAL never shows below n_eff 25."""
+    st, raw, txt = cols["coneStatus"], cols["coneStatusRaw"], cols["coneText"]
+    neff = cols["nEffH"]
+    with np.errstate(invalid="ignore"):
+        ge10 = neff >= 10
+        ge25 = neff >= 25
+    want_txt = cone_text(PROVISIONAL, cap)
+    out: Dict[str, Any] = {"cap": CAP_NAME[cap], "bars_neff_ge_10": int(ge10.sum()), "bars_neff_ge_25": int(ge25.sum()),
+                           "normal_bars": int(np.sum(st == NORMAL))}
+    if cap:
+        bad = ge10 & ~((st == PROVISIONAL) & (txt == want_txt))
+        out.update({"cap_text": TEXT_NAME[want_txt], "violations": int(bad.sum()),
+                    "first_violation": _first(bad), "pass": bool(not bad.any() and not np.any(st == NORMAL)
+                                                                and ge10.any())})
+    else:
+        fn, f25 = _first(st == NORMAL), _first(ge25)
+        below = (st == NORMAL) & ~ge25
+        out.update({"first_normal_bar": fn, "first_neff_ge_25_bar": f25, "normal_below_25": int(below.sum()),
+                    "pass": bool(fn is not None and fn == f25 and not below.any()
+                                 and np.all((st == NORMAL) == (raw == NORMAL)))})
+    return out
 
 
 # =====================================================================================================================
@@ -977,7 +1148,8 @@ def compute(df: pd.DataFrame, tf_min: int, symbol: Optional[str] = None, params:
     H = int(p["H"]) if p["H"] else s6.default_horizon(int(tf_min))
     inp = build_inputs(df, tf_min, symbol, p, terc=terc, hole=hole)
     cols, state = run_cone(inp["close"], inp["atr14"], inp["terc"], inp["hole"], inp["engine"], inp["tau"], H,
-                           int(tf_min), p, gap=inp["gap"], a19_window=a19_window)
+                           int(tf_min), p, gap=inp["gap"], a19_window=a19_window,
+                           asset_class=_symbol_class(symbol))
     out = pd.DataFrame({"time": inp["time"], **{c: cols[c] for c in COLUMNS if c != "time"}}, columns=COLUMNS)
     T = len(out) - 1
     last = cone_at(state, T, inp["close"][T], inp["atr14"][T], inp["terc"][T], int(cols["coneStatus"][T]),
@@ -1012,11 +1184,16 @@ def summarize(df: pd.DataFrame, out: pd.DataFrame, *, e1: bool = False) -> Dict[
     s = {
         "reference": REFERENCE, "input": df.attrs["input"], "rows": N, "H": H, "tf_min": a["tf_min"],
         "symbol": a["symbol"], "template": inp["template"], "constants": state["constants"],
-        "anchors": state["anchors"], "cap_15_30": state["cap"],
+        "anchors": state["anchors"], "asset_class": state["constants"]["asset_class"],
+        "cap": {"code": int(state["cap"]), "name": CAP_NAME[int(state["cap"])],
+                "text": TEXT_NAME[cone_text(PROVISIONAL, int(state["cap"]))]},
+        "cap_check": cap_check(cols, H, int(state["cap"])),
         "first_valid_bar": {"terc": _first(~np.isnan(inp["terc"])), "q10H": _first(~np.isnan(cols["q10H"])),
                             "rangeQ10": _first(~np.isnan(cols["rangeQ10"])), "covHat": _first(~np.isnan(cols["covHat"])),
                             "fqs": _first(~np.isnan(cols["fqs"]))},
         "status_share": {STATUS_NAME[k]: round(float(np.mean(st == k)), 6) for k in STATUS_NAME},
+        "status_raw_share": {STATUS_NAME[k]: round(float(np.mean(cols["coneStatusRaw"] == k)), 6) for k in STATUS_NAME},
+        "text_share": {str(k): round(float(np.mean(cols["coneText"] == k)), 6) for k in TEXT_NAME},
         "status_timeline": status_timeline(cols, H, _first(~np.isnan(inp["terc"]))),
         "hole": {"rule": a["params"]["hole_rule"], "bars": len(hole_bars), "first_bars": hole_bars[:40],
                  "times_iso": [rc._iso(int(inp["time"][i])) for i in hole_bars[:40]],
@@ -1044,6 +1221,10 @@ def summarize(df: pd.DataFrame, out: pd.DataFrame, *, e1: bool = False) -> Dict[
 # =====================================================================================================================
 # Checks on a PineTS run
 # =====================================================================================================================
+# The transient parity titles the usage card asks S11 to add (ARCH §16.2; S20 removes them).
+Q_TITLES = ("PARITY S11 q10H [L2]", "PARITY S11 q50H [L2]", "PARITY S11 q90H [L2]")
+
+
 def _load_json(path: str) -> Dict[str, Any]:
     with open(path) as f:
         return json.load(f)
@@ -1064,7 +1245,7 @@ def _align(df: pd.DataFrame, run: Mapping[str, Any]) -> np.ndarray:
 
 
 def e1_check(run: Mapping[str, Any], df: pd.DataFrame, tf_min: int, symbol: Optional[str], H: Optional[int] = None,
-             q_titles: Sequence[str] = ("q10H [L2]", "q50H [L2]", "q90H [L2]"), terc_title: Optional[str] = "terc [L2]",
+             q_titles: Sequence[str] = Q_TITLES, terc_title: Optional[str] = "terc [L2]",
              hole_title: Optional[str] = None, params: Optional[Mapping[str, Any]] = None,
              tol: float = 1e-9) -> Dict[str, Any]:
     """The S11 U3 bullet in its literal form: E1's band code (e1_u3_band, Hazen, E1's window/lag/grouping) run on the
@@ -1164,7 +1345,10 @@ def _resolve(a: argparse.Namespace, ap: argparse.ArgumentParser) -> Tuple[int, O
 def _load_params(spec: Optional[str]) -> Optional[Dict[str, Any]]:
     if not spec:
         return None
-    return json.loads(open(spec).read() if os.path.isfile(spec) else spec)
+    if os.path.isfile(spec):
+        with open(spec, encoding="utf-8") as fh:
+            return json.load(fh)
+    return json.loads(spec)
 
 
 def _common_args(ap: argparse.ArgumentParser) -> None:
@@ -1181,7 +1365,7 @@ def e1_check_main(argv: Sequence[str]) -> int:
     _common_args(ap)
     ap.add_argument("--pinets", required=True)
     ap.add_argument("--H", type=int, default=None)
-    ap.add_argument("--q-titles", default="q10H [L2],q50H [L2],q90H [L2]")
+    ap.add_argument("--q-titles", default=",".join(Q_TITLES), help="the three k = H quantile plots (z units)")
     ap.add_argument("--terc-title", default="terc [L2]", help="'' = the reference's own tercile")
     ap.add_argument("--hole-title", default="", help="'' = the reference's own HOLE rule")
     ap.add_argument("--report", default=None)
@@ -1237,6 +1421,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--hole-title", default="", help="'' = the reference's own HOLE rule")
     ap.add_argument("--e1-parity", action="store_true", help="add the E1 band-code agreement to the summary")
     ap.add_argument("--a19", type=int, default=0, help="A-19 window length: mirror vs re-sort on the last N bars")
+    ap.add_argument("--a19-start", type=int, default=None,
+                    help="A-19 window start bar (window = [start, start + --a19)); default: the last --a19 bars")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(args)
     tf_min, symbol = _resolve(a, ap)
@@ -1249,13 +1435,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _align(df, run)
         terc = _plot(run, a.terc_title) if a.terc_title else None
         hole = _plot(run, a.hole_title) if a.hole_title else None
-    win = (max(0, len(df) - a.a19), len(df)) if a.a19 else None
+    if a.a19 and a.a19_start is not None:
+        win = (int(a.a19_start), min(len(df), int(a.a19_start) + a.a19))
+    else:
+        win = (max(0, len(df) - a.a19), len(df)) if a.a19 else None
     out = compute(df, tf_min, symbol, params, terc=terc, hole=hole, a19_window=win)
     if a.out is None:
         parts = _id_parts(a.data)   # the data-lab id names the file (NQL_1h runs with --symbol NQ)
         sym = (parts[0] if parts else (symbol or os.path.basename(a.data).split(".")[0])).replace("/", "_")
-        tag = f"{REFERENCE}_{sym}_{_tf_label(tf_min)}" + (f"_b{a.bars}" if a.bars else "") + \
-              (f"_s{a.skip}" if a.skip else "")
+        tag = f"{REFERENCE}_{sym}_{_tf_label(tf_min)}" + (f"_H{int(p['H'])}" if p["H"] else "") + \
+              (f"_b{a.bars}" if a.bars else "") + (f"_s{a.skip}" if a.skip else "")
         a.out = os.path.join(HERE, "out", tag + ".csv.gz")
     summ = summarize(df, out, e1=a.e1_parity)
     s11 = out.attrs["s11"]
@@ -1264,7 +1453,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "symbol": symbol, "H": s11["H"], "constants": s11["state"]["constants"], "warmup": dict(WARMUP_BARS),
         "exact_columns": EXACT_COLUMNS, "tol_columns": TOL_COLUMNS,
         "codes": {"coneStatus": {str(k): v for k, v in STATUS_NAME.items()},
-                  "coneStyle": {str(k): v for k, v in STYLE_NAME.items()}},
+                  "coneStatusRaw": {str(k): v for k, v in STATUS_NAME.items()},
+                  "coneStyle": {str(k): v for k, v in STYLE_NAME.items()},
+                  "coneCap": {str(k): v for k, v in CAP_NAME.items()},
+                  "coneText": {str(k): v for k, v in TEXT_NAME.items()}},
         "inputs_from_pinets": {"run": a.inputs_from_pinets, "terc": a.terc_title or None,
                                "hole": a.hole_title or None} if a.inputs_from_pinets else None,
     }
@@ -1282,8 +1474,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"  H={c['H']} S={c['S']} W_g={c['W_g']} N_cov={c['N_cov']} anchors={c['anchors']} "
               f"template={summ['template']} HOLE bars={summ['hole']['bars']} GAP bars={summ['hole']['gap_bars']}")
         print(f"  first bar U0/PROV/NORMAL {st['first_bar']['U0']}/{st['first_bar']['PROVISIONAL']}/"
-              f"{st['first_bar']['NORMAL']} (predicted {st['predicted_bar']['U0']}/"
-              f"{st['predicted_bar']['PROVISIONAL']}/{st['predicted_bar']['NORMAL']}); share {summ['status_share']}")
+              f"{st['first_bar']['NORMAL']} (n_eff class {st['first_bar_raw']['U0']}/"
+              f"{st['first_bar_raw']['PROVISIONAL']}/{st['first_bar_raw']['NORMAL']}; predicted "
+              f"{st['predicted_bar']['U0']}/{st['predicted_bar']['PROVISIONAL']}/{st['predicted_bar']['NORMAL']}); "
+              f"share {summ['status_share']}")
+        cc = summ["cap_check"]
+        print(f"  asset class {summ['asset_class']}, cap {summ['cap']['name']!r} text {summ['cap']['text']!r}: "
+              f"cap check pass={cc['pass']} (NORMAL bars {cc['normal_bars']}, n_eff >= 10 bars "
+              f"{cc['bars_neff_ge_10']})")
         cf = summ["coverage_full"]["all"]
         print(f"  full-history coverage (tercile band, every bar): {cf.get('coverage')} n={cf.get('n')} "
               f"(within 3 pp: {summ['coverage_full']['within_3pp_of_0.80']}); stride sample "

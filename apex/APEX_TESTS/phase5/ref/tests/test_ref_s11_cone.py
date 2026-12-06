@@ -50,6 +50,16 @@ except ImportError:  # pragma: no cover
     E1_OK = False
 
 
+def _load_json(path: str):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _dump_json(obj, path: str) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh)
+
+
 def has_data(*ids: str) -> bool:
     return all(os.path.isfile(os.path.join(rc.DATA_DIR, f"{i}.csv.gz")) for i in ids)
 
@@ -101,6 +111,56 @@ class TestConstants(unittest.TestCase):
         self.assertTrue(s11.horizon_constants(40, 15)["cap_15_30"])
         self.assertFalse(s11.horizon_constants(20, 15)["cap_15_30"])
         self.assertFalse(s11.horizon_constants(60, 60)["cap_15_30"])
+        self.assertTrue(s11.horizon_constants(60, 60, asset_class="EQIDX")["cap_cme"])
+        self.assertEqual(s11.horizon_constants(60, 60, asset_class="EQIDX")["cap"], s11.CAP_CME)
+        self.assertFalse(s11.horizon_constants(20, 5, asset_class="EQIDX")["cap_cme"])
+
+    def test_asset_class_f05(self):
+        self.assertEqual(s11.asset_class_of("NQ", "futures"), "EQIDX")
+        self.assertEqual(s11.asset_class_of("M2K", "futures"), "EQIDX")
+        self.assertEqual(s11.asset_class_of("MCL", "futures"), "ENERGY")
+        self.assertEqual(s11.asset_class_of("SI", "futures"), "METALS")
+        self.assertEqual(s11.asset_class_of("CL", "stock"), "OTHER")          # E12 R10 pass 2: NYSE:CL is OTHER
+        self.assertEqual(s11.asset_class_of("ES", "index"), "OTHER")
+        self.assertEqual(s11.asset_class_of("BTCUSDT", "crypto"), "CRYPTO")
+        self.assertEqual(s11.asset_class_of("EURUSD", "forex"), "OTHER")
+        self.assertEqual({k: s11._symbol_class(k) for k in ("NQ", "ES", "YM", "RTY", "CL", "GC", "BTC", "EURUSD")},
+                         {"NQ": "EQIDX", "ES": "EQIDX", "YM": "EQIDX", "RTY": "EQIDX", "CL": "ENERGY", "GC": "METALS",
+                          "BTC": "CRYPTO", "EURUSD": "OTHER"})
+        self.assertIsNone(s11._symbol_class("XYZ"))
+
+    def test_caps_arch_6_3(self):
+        cap, C15, CME, NO = s11.cone_cap, s11.CAP_15_30, s11.CAP_CME, s11.CAP_NONE
+        # CME cap: EQIDX/ENERGY, 5m..1h, H >= 40
+        for tf in (5, 10, 60):
+            for H in (40, 60, 120):
+                self.assertEqual(cap(tf, H, "EQIDX"), CME, (tf, H))
+                self.assertEqual(cap(tf, H, "ENERGY"), CME, (tf, H))
+                self.assertEqual(cap(tf, H, "METALS"), NO, (tf, H))
+                self.assertEqual(cap(tf, H, "CRYPTO"), NO, (tf, H))
+            self.assertEqual(cap(tf, 20, "EQIDX"), NO)
+            self.assertEqual(cap(tf, 39, "EQIDX"), NO)
+        for tf in (1, 3, 120, 240, 1440):
+            self.assertEqual(cap(tf, 60, "EQIDX"), NO, tf)
+        # 15m-30m cap: any class, H > 20; it wins on a CME 15m chart at H >= 40 (the S11 card's "15m cap text")
+        for cls in ("EQIDX", "CRYPTO", "OTHER", None):
+            self.assertEqual(cap(15, 40, cls), C15)
+            self.assertEqual(cap(30, 21, cls), C15)
+            self.assertEqual(cap(15, 20, cls), NO)
+        self.assertEqual(cap(15, 40, "EQIDX", cap_15_30=False), CME)
+        self.assertEqual(cap(60, 60, "EQIDX", cap_cme=False), NO)
+        self.assertEqual(cap(None, 60, "EQIDX"), NO)
+        self.assertEqual(s11.CAP_RULES[CME], {"tf_min": (5, 60), "H_ge": 40, "classes": ("EQIDX", "ENERGY")})
+
+    def test_status_text(self):
+        T = s11.cone_text
+        self.assertEqual(T(s11.NORMAL, 0), 0)
+        self.assertEqual([T(s11.PROVISIONAL, c) for c in (0, 1, 2)], [1, 2, 3])
+        self.assertEqual(T(s11.U0, 2), 4)
+        self.assertEqual(T(s11.NONE, 1), 5)
+        self.assertEqual(s11.TEXT_NAME[3], "range provisional beyond 40 bars on CME 5m-1h (E17)")
+        self.assertEqual(s11.TEXT_NAME[2], "range provisional beyond 20 bars on 15m (E17)")
+        self.assertEqual(s11.TEXT_NAME[5].format(N=100), "not enough history for a range (needs \u2248 100 more bars)")
 
     def test_params_validation(self):
         with self.assertRaises(KeyError):
@@ -211,6 +271,10 @@ class TestStatusAndFQS(unittest.TestCase):
         self.assertEqual(s11.cone_status(30 * H, 90 * H, H, g_valid=False), (Z, 0, True))
         self.assertEqual(s11.cone_status(30 * H, 90 * H, H, cap=True), (P, 2, False))   # 15-30m, H > 20
         self.assertEqual(s11.cone_status(0, 30 * H, H, cap=True), (U, 2, True))
+        for c in (s11.CAP_15_30, s11.CAP_CME):
+            self.assertEqual(s11.cone_status(30 * H, 90 * H, H, cap=c), (P, 2, False))
+            self.assertEqual(s11.cone_status(12 * H, 90 * H, H, cap=c), (P, 2, False))
+            self.assertEqual(s11.cone_status(0, 30 * H, H, cap=c), (U, 2, True))
 
     def test_ex22(self):
         f = s11.fqs_parts(14.0, 14.0, 0.77, 1.0, 1.0)
@@ -379,12 +443,74 @@ class TestEngine(unittest.TestCase):
         self.assertTrue(np.all(cols["coneStatus"][:30] == s11.NONE))
         for t in range(400):
             g_ok = G[t] == G[t]
-            st, sty, em = s11.cone_status(int(nT[t]), int(cols["nH0"][t] + cols["nH1"][t] + cols["nH2"][t]), H, g_ok)
+            pooled = int(cols["nH0"][t] + cols["nH1"][t] + cols["nH2"][t])
+            st, sty, em = s11.cone_status(int(nT[t]), pooled, H, g_ok)
             self.assertEqual((cols["coneStatus"][t], cols["coneStyle"][t], bool(cols["emModel"][t])), (st, sty, em), t)
+            self.assertEqual(cols["coneStatusRaw"][t], st)
+            self.assertEqual(cols["coneCap"][t], 0)
+            self.assertEqual(cols["coneText"][t], s11.cone_text(st, 0))
+            if st == s11.NONE:
+                self.assertEqual(cols["noneWait"][t], max(0, 10 * H - pooled))
+            else:
+                self.assertTrue(math.isnan(cols["noneWait"][t]))
+            if g_ok and nT[t] < 10 * H:
+                self.assertEqual(cols["n7Wait"][t], 3 * (10 * H - nT[t]))
+            else:
+                self.assertTrue(math.isnan(cols["n7Wait"][t]))
+        self.assertTrue(np.all(cols["noneWait"][:30] == 10 * H - (cols["nH0"] + cols["nH1"] + cols["nH2"])[:30]))
         u0 = np.flatnonzero(cols["coneStatus"] == s11.U0)
         self.assertGreater(len(u0), 0)
         self.assertTrue(np.all(~np.isnan(cols["bandQ10H"][u0])))
         self.assertTrue(np.all(np.isnan(cols["bandQ10H"][cols["coneStatus"] == s11.NONE])))
+        st_ = cols["coneStatus"].astype(int)
+        sty = cols["coneStyle"].astype(int)
+        raw = cols["coneStatusRaw"].astype(int)
+        txt = cols["coneText"].astype(int)
+        self.assertTrue(np.all(cols["coneCode"] == st_ + 10 * sty + 100 * txt + 1000 * cols["coneCap"] + 10000 * raw))
+        self.assertTrue(np.all(cols["covPack"] == cols["covN"] + 1e3 * cols["covIn"] + 1e6 * cols["covBelowN"]
+                               + 1e9 * cols["covAboveN"]))
+
+    def test_cme_cap_columns(self):
+        H = 5
+        C, A, G, HL = synth(900, 7, (), 30)
+        tau = np.arange(900, dtype=np.int64)
+        ones = np.ones(900, dtype=bool)
+        base, _ = s11.run_cone(C, A, G, HL, ones, tau, H, 60, {"warm_bars": 0})
+        # H = 5 is below 40: no cap even for EQIDX
+        capd, _ = s11.run_cone(C, A, G, HL, ones, tau, H, 60, {"warm_bars": 0, "asset_class": "EQIDX"})
+        self.assertTrue(same(base["coneStatus"], capd["coneStatus"]))
+        H = 40
+        C, A, G, HL = synth(12000, 11, (), 30)
+        tau = np.arange(12000, dtype=np.int64)
+        ones = np.ones(12000, dtype=bool)
+        free, _ = s11.run_cone(C, A, G, HL, ones, tau, H, 60, {"warm_bars": 0})
+        capd, st = s11.run_cone(C, A, G, HL, ones, tau, H, 60, {"warm_bars": 0}, asset_class="EQIDX")
+        self.assertEqual(st["cap"], s11.CAP_CME)
+        self.assertTrue(np.any(free["coneStatus"] == s11.NORMAL))
+        self.assertFalse(np.any(capd["coneStatus"] == s11.NORMAL))
+        self.assertTrue(same(free["coneStatus"], capd["coneStatusRaw"]))
+        nrm = free["coneStatus"] == s11.NORMAL
+        self.assertTrue(np.all(capd["coneStatus"][nrm] == s11.PROVISIONAL))
+        self.assertTrue(np.all(capd["coneStyle"][nrm] == 2))
+        prov = capd["coneStatus"] == s11.PROVISIONAL
+        self.assertTrue(np.all(capd["coneText"][prov] == 3))
+        self.assertTrue(np.all(free["coneText"][free["coneStatus"] == s11.PROVISIONAL] == 1))
+        self.assertTrue(np.all(capd["coneCap"] == s11.CAP_CME))
+        # nothing else changes: quantiles, bands, coverage ring, EM_H
+        for c in ("q10H", "q90H", "bandQ10H", "bandQ90H", "EM_H", "covN", "covIn", "covOrigin", "fqs"):
+            self.assertTrue(same(free[c], capd[c]), c)
+        chk = s11.cap_check({k: capd[k] for k in capd}, H, s11.CAP_CME)
+        self.assertTrue(chk["pass"], chk)
+        chk0 = s11.cap_check({k: free[k] for k in free}, H, s11.CAP_NONE)
+        self.assertTrue(chk0["pass"], chk0)
+        # params["asset_class"] overrides the symbol's class; cap_cme False lifts the cap (the VP-D4 one-line lift)
+        lifted, st2 = s11.run_cone(C, A, G, HL, ones, tau, H, 60, {"warm_bars": 0, "cap_cme": False},
+                                   asset_class="EQIDX")
+        self.assertEqual(st2["cap"], s11.CAP_NONE)
+        self.assertTrue(same(lifted["coneStatus"], free["coneStatus"]))
+        over, st3 = s11.run_cone(C, A, G, HL, ones, tau, H, 60, {"warm_bars": 0, "asset_class": "CRYPTO"},
+                                 asset_class="EQIDX")
+        self.assertEqual(st3["cap"], s11.CAP_NONE)
 
     def test_u0_pooled_band(self):
         H = 5
@@ -504,10 +630,59 @@ class TestDataLab(unittest.TestCase):
         self.assertEqual(cf["n"], 3750)
         self.assertAlmostEqual(cf["coverage"], 0.736267, places=6)        # outside 0.80 +- 3 pp: reported
         self.assertFalse(s["coverage_full"]["within_3pp_of_0.80"])
-        self.assertEqual(s["status_timeline"]["first_bar"], {"U0": 1172, "PROVISIONAL": 1594, "NORMAL": 4212,
+        # NQ 1h at H = 60 carries the CME cap (ARCH §6.3): NORMAL never shows; the n_eff class reaches it at 4212
+        self.assertEqual(s["status_timeline"]["first_bar"], {"U0": 1172, "PROVISIONAL": 1594, "NORMAL": None,
                                                              "pooled_10H": 1172})
+        self.assertEqual(s["status_timeline"]["first_bar_raw"], {"U0": 1172, "PROVISIONAL": 1594, "NORMAL": 4212})
         self.assertEqual(s["first_valid_bar"]["terc"], 513)
-        self.assertEqual(s["last_bar_cone"]["status"], "NORMAL")
+        self.assertEqual(s["last_bar_cone"]["status"], "PROVISIONAL")
+        self.assertEqual(s["asset_class"], "EQIDX")
+        self.assertEqual(s["cap"]["code"], s11.CAP_CME)
+        self.assertEqual(s["cap"]["text"], "range provisional beyond 40 bars on CME 5m-1h (E17)")
+        self.assertTrue(s["cap_check"]["pass"], s["cap_check"])
+        self.assertEqual(s["coverage_full"]["neff_ge_25"]["n"], 993)
+        cw = s["e1_parity"]["coverage_by_window"]
+        self.assertAlmostEqual(cw["W=1980 hazen min_periods=600"]["coverage"], 0.736267, places=6)
+        self.assertAlmostEqual(cw["W=666 linear min_periods=666"]["coverage"], 0.7473, delta=5e-5)
+
+    def test_card_caps_and_timelines(self):
+        """The S11 card's status and caps bullets on the reference side (the numbers the usage card records)."""
+        # NQ 1h at H = 20: no cap; status bars vs ARCH §9.2 (U0 at g0 + H + 10H - 1; ~1,120 / ~2,020)
+        d = rc.load("NQ_1h")
+        o = s11.compute(d, 60, "NQ", {"H": 20})
+        sm = s11.summarize(d, o)
+        self.assertEqual(sm["cap"]["code"], s11.CAP_NONE)
+        self.assertTrue(sm["cap_check"]["pass"])
+        tl = sm["status_timeline"]
+        self.assertEqual(tl["first_bar"]["U0"], 513 + 20 + 200 - 1)                    # exact: one origin per bar
+        self.assertEqual(tl["predicted_bar"], {"U0": 732, "PROVISIONAL": 1120, "NORMAL": 2020})
+        # recorded: the low-volatility tercile took ~78 % of the first origins, so PROVISIONAL / NORMAL came early
+        self.assertEqual(tl["first_bar"], {"U0": 732, "PROVISIONAL": 790, "NORMAL": 1231, "pooled_10H": 732})
+        self.assertEqual(tl["tercile_ring_fill_bar"]["0"], {"10H": 790, "25H": 1227, "full_33H": 1617})
+        self.assertAlmostEqual(sm["coverage_full"]["all"]["coverage"], 0.780067, places=6)   # within 3 pp of 0.80
+        # ES 5m: H = 60 capped (PROVISIONAL with the CME text at every n_eff >= 10); H = 20 reaches NORMAL at 25
+        e = rc.load("ES_5m", bars=8000)
+        for H, cap in ((60, s11.CAP_CME), (20, s11.CAP_NONE)):
+            o = s11.compute(e, 5, "ES", {"H": H})
+            c = s11.cap_check({k: o[k].to_numpy() for k in s11.COLUMNS if k != "time"}, H, cap)
+            self.assertEqual(int(o["coneCap"].iloc[-1]), cap)
+            self.assertTrue(c["pass"], (H, c))
+            self.assertGreater(c["bars_neff_ge_25"], 0, H)
+        # BTC 1h at H = 60: no cap, NORMAL reached
+        if has_data("BTC_1h"):
+            b = rc.load("BTC_1h", bars=8000)
+            o = s11.compute(b, 60, "BTC", {"H": 60})
+            c = s11.cap_check({k: o[k].to_numpy() for k in s11.COLUMNS if k != "time"}, 60, s11.CAP_NONE)
+            self.assertTrue(c["pass"] and c["first_normal_bar"] is not None, c)
+        # a 15m chart at H = 40: the 15m text (code 2), also on a CME root where both caps apply
+        if has_data("NQ_15m"):
+            q = rc.load("NQ_15m", bars=8000)
+            o = s11.compute(q, 15, "NQ", {"H": 40})
+            self.assertTrue(np.all(o["coneCap"] == s11.CAP_15_30))
+            prov = o["coneStatus"] == s11.PROVISIONAL
+            self.assertTrue(prov.any())
+            self.assertTrue(np.all(o["coneText"][prov] == 2))
+            self.assertFalse(np.any(o["coneStatus"] == s11.NORMAL))
 
     def test_cli_outputs_poly_and_e1_checks(self):
         tmp = tempfile.mkdtemp(prefix="ref_s11_cli_")
@@ -519,25 +694,25 @@ class TestDataLab(unittest.TestCase):
             self.assertEqual(meta["step"], "S11")
             self.assertEqual(meta["H"], 60)
             self.assertEqual(meta["warmup"], s11.WARMUP_BARS)
-            summ = json.load(open(os.path.join(tmp, "nq.summary.json")))
+            summ = _load_json(os.path.join(tmp, "nq.summary.json"))
             # a synthetic PineTS run built from the reference itself
             d = rc.load("NQ_1h", bars=2500)
             run = {"meta": {"data_sha256": summ["input"]["sha256"]}, "times": d["time"].astype(int).tolist(),
-                   "plots": {"q10H [L2]": df["q10H"].tolist(), "q50H [L2]": df["q50H"].tolist(),
-                             "q90H [L2]": df["q90H"].tolist(), "terc [L2]": df["terc"].tolist()},
+                   "plots": {s11.Q_TITLES[0]: df["q10H"].tolist(), s11.Q_TITLES[1]: df["q50H"].tolist(),
+                             s11.Q_TITLES[2]: df["q90H"].tolist(), "terc [L2]": df["terc"].tolist()},
                    "drawings": {"polylines": []}}
             lbc = summ["last_bar_cone"]
             if lbc.get("drawn"):
                 run["drawings"]["polylines"] = [{"closed": True, "points": lbc["polygon"], "_deleted": False}]
             js = os.path.join(tmp, "run.json")
-            json.dump(rc._jsonable(run), open(js, "w"))
+            _dump_json(rc._jsonable(run), js)
             self.assertEqual(s11.main(["e1-check", "--pinets", js, "--data", "NQ_1h", "--bars", "2500"]), 0)
             self.assertEqual(s11.main(["poly-check", "--pinets", js, "--summary",
                                        os.path.join(tmp, "nq.summary.json")]), 0)
-            run["plots"]["q90H [L2]"][2400] = (run["plots"]["q90H [L2]"][2400] or 0) + 1e-6
+            run["plots"][s11.Q_TITLES[2]][2400] = (run["plots"][s11.Q_TITLES[2]][2400] or 0) + 1e-6
             if run["drawings"]["polylines"]:
                 run["drawings"]["polylines"][0]["points"][3]["price"] += 1e-3
-            json.dump(rc._jsonable(run), open(js, "w"))
+            _dump_json(rc._jsonable(run), js)
             self.assertEqual(s11.main(["e1-check", "--pinets", js, "--data", "NQ_1h", "--bars", "2500"]), 1)
             if lbc.get("drawn"):
                 self.assertEqual(s11.main(["poly-check", "--pinets", js, "--summary",
@@ -545,7 +720,7 @@ class TestDataLab(unittest.TestCase):
             self.assertEqual(s11.main(["e1-check", "--pinets", js, "--data", "NQ_1h", "--bars", "2500",
                                        "--terc-title", "nope"]), 2)
             run["meta"]["data_sha256"] = "x"
-            json.dump(rc._jsonable(run), open(js, "w"))
+            _dump_json(rc._jsonable(run), js)
             self.assertEqual(s11.main(["poly-check", "--pinets", js, "--summary",
                                        os.path.join(tmp, "nq.summary.json")]), 2)
         finally:
@@ -575,7 +750,7 @@ def run_probe(tmp: str, data_id: str, tf: str, symbol: str, bars=None):
     ref = os.path.join(tmp, f"ref_{data_id}.csv.gz")
     rc.write_outputs(out, ref, {"input": d.attrs["input"], "warmup": dict(s11.WARMUP_BARS)})
     summ = os.path.join(tmp, f"ref_{data_id}.summary.json")
-    json.dump(rc._jsonable(s11.summarize(d, out)), open(summ, "w"))
+    _dump_json(rc._jsonable(s11.summarize(d, out)), summ)
     return js, ref, summ, d
 
 
@@ -595,14 +770,14 @@ class TestPineTSProbe(unittest.TestCase):
     def test_probe_equals_reference_every_column(self):
         for name in ("NQ_1h", "ES_5m"):
             js, ref, _, _ = self.runs[name]
-            plots = json.load(open(js))["plots"]
+            plots = _load_json(js)["plots"]
             res = cp.compare(js, ref, [(t, t) for t in plots], exact=[c for c in s11.EXACT_COLUMNS if c in plots])
             self.assertTrue(res.ok, name + "\n" + res.text())
             self.assertGreaterEqual(len(res.columns), 41)
 
     def test_btc_2012_pinets_atr_rounding(self):
         js, ref, _, d = self.runs["BTC_1h"]
-        plots = json.load(open(js))["plots"]
+        plots = _load_json(js)["plots"]
         exact = [c for c in s11.EXACT_COLUMNS if c in plots]
         res = cp.compare(js, ref, [(t, t) for t in plots], exact=exact)
         bad = {c.column for c in res.columns if not c.ok}
@@ -619,14 +794,14 @@ class TestPineTSProbe(unittest.TestCase):
 
     def test_probe_polygon(self):
         for name, (js, _, summ, _) in self.runs.items():
-            r = s11.poly_check(json.load(open(js)), json.load(open(summ)))
+            r = s11.poly_check(_load_json(js), _load_json(summ))
             self.assertTrue(r["pass"], (name, r))
 
     @unittest.skipUnless(E1_OK, "E1 research code not available")
     def test_e1_check_on_probe(self):
         for name, (js, _, _, d) in self.runs.items():
             tf = 60 if name.endswith("1h") else 5
-            r = s11.e1_check(json.load(open(js)), d, tf, name.split("_")[0], q_titles=("q10H", "q50H", "q90H"),
+            r = s11.e1_check(_load_json(js), d, tf, name.split("_")[0], q_titles=("q10H", "q50H", "q90H"),
                              terc_title="terc", hole_title="holeBar",
                              params={"atr_round": 10} if name == "BTC_1h" else None)
             self.assertTrue(r["pass"], (name, r))
