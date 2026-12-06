@@ -18,6 +18,8 @@ if barstate.isconfirmed
 // expect L-REQ x2 (not global scope; outside §08), L-PCT x1 and L-TAG x1 above
 x = timenow
 // expect L-TIME x1 above
+y = barstate.ishistory ? 1 : 0
+// expect L-TIME x1 above (barstate.ishistory outside §14 and the delayed-feed helper)
 plot(close, "Smart money edge")
 // expect L-WORDS x1 and L-TAG x1 above
 z = "50%" // apex-ignore: L-PCT

@@ -20,6 +20,7 @@ if barstate.isconfirmed
 // §14 Live
 varip int ticks = 0
 ticks += 1
+bool tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
 // §16 Visuals
 if barstate.islast and bar_index > last_bar_index - 500
     label.new(bar_index, high, "PoT 60b " + f_fmtProb(0.64, 4, 0.06) + " [K4·L4]")

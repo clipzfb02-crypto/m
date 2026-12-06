@@ -27,8 +27,9 @@
 #           §13 (the engine), in any var/varip declaration, or assigned (:=, +=, ...) to a var variable.
 #           While the file has no "// §NN" section markers, every occurrence is reported, because nothing
 #           shows it is outside the engine.
-#   L-TIME  timenow, barstate.isrealtime, barstate.isnew and varip only in §14 (Live) or in the statements
-#           named in APEX_TIME_OWNERS (default "f_delayedLive delayedLive": the delayed-feed display helper).
+#   L-TIME  timenow, barstate.isrealtime, barstate.isnew, barstate.ishistory and varip only in §14 (Live) or in
+#           the statements named in APEX_TIME_OWNERS (default "f_delayedLive delayedLive": the delayed-feed display
+#           helper). barstate.ishistory was added at the S3 review (ARCH §7.3 item 4, §15 rule 9; E13 R10.3).
 #   L-REQ   every request.* call at global scope in §08; no request.* call with lookahead_off; request.security
 #           always with lookahead_on and every element of the requested expression [n]-shifted (a user-function
 #           expression is listed for review, as validate.cjs APX3 does); <= 8 unique calls and <= 60 tuple
@@ -236,6 +237,7 @@ END {
       if (tok(c, "timenow")) t = t " timenow"
       if (c ~ /barstate\.isrealtime/) t = t " barstate.isrealtime"
       if (c ~ /barstate\.isnew/) t = t " barstate.isnew"
+      if (c ~ /barstate\.ishistory/) t = t " barstate.ishistory"
       if (tok(c, "varip")) t = t " varip"
       if (t != "" && !supp(i, "L-TIME")) find("L-TIME", i, "realtime-only construct outside §14 and the delayed-feed helper:" t)
     }

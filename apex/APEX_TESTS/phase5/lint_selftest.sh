@@ -4,7 +4,7 @@
 # Expected counts are fixed here; any difference fails (exit 1).
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
-declare -A BAD=( [L-PCT]=4 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=1 [L-REQ]=6 [L-TAG]=2 )
+declare -A BAD=( [L-PCT]=4 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=2 [L-REQ]=6 [L-TAG]=2 )
 rc=0
 check() { # file label expect-array-name
   local out; out="$("$D/lint_apex.sh" --max-show 0 "$D/lint_controls/$1")"; local code=$?

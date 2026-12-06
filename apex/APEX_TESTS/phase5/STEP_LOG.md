@@ -3617,3 +3617,13 @@ commits and no gate ran on them. The S3 commit completes the step; the diff belo
   "New DOL Target Active" and "DOL Target Swept" grow with the engine now running on all bars (NQ 1,765 vs 1,417
   alert() events), at the same per-bar rate (S2's D4 churn note stands; S10 owns rarity).
 - **NOT RUN:** TradingView compile, Bar Replay, realtime alerts (the delayed-feed row), Profiler (OFFLINE_TOOLCHAIN §6).
+
+### NOTE FOR THE S3 REVIEWER (added 2026-12-06 09:15 UTC by the orchestrator)
+The S3 build (commit cad4db8) was committed just BEFORE the verification reconciliation (commit 62155b5) changed the
+S3 card. Review S3 against the CURRENT card, and check in particular the two changes that landed after the build:
+- E12-26: the cost root set 𝒞 applies only when syminfo.type == "futures" (cost presets by syminfo.type and exchange
+  prefix, not by root);
+- E13-23: L-TIME also flags barstate.ishistory.
+Uncommitted edits in the working tree to APEX_ULTIMATE.pine, lint_apex.sh, lint_controls/{good,bad}.pine and
+lint_selftest.sh come from an earlier S3 review attempt that the usage limit stopped (ARCH RESUME NOTE applies:
+verify them and continue from them).
