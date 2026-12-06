@@ -147,7 +147,7 @@ __all__ = [
     "u_cs", "pav_nonincreasing", "oe50_shifts", "p_disp", "irls_slope", "k4_interval", "ece_readout",
     "group_variance", "deff_of", "evaluate_gate", "record_vector", "resolve_probes", "run_engine",
     "window_bruteforce", "build_bars", "surrogate_issuer", "compute", "summarize", "parse_alert_stream",
-    "read_probe_csv", "write_probe_csv", "check", "scan_percent", "make_skip_data", "main",
+    "read_probe_csv", "write_probe_csv", "format_alert_stream", "check", "scan_percent", "make_skip_data", "main",
 ]
 
 # =====================================================================================================================
@@ -230,6 +230,7 @@ PARAMS: Dict[str, Any] = {
     "pav": True,                  # X6
     "recompute_at_close": False,  # ARCH §10.4 optional full recompute at block close
     "queue_cap": None,            # None = unbounded (ARCH gives a bound, not a cap behaviour)
+    "pinets_store_round": False,  # triage: emulate PineTS 0.13.1 rounding every stored float (var / array) to 10 dp
     "warm_bars": WARM_BARS,
     "dataok_compare": "tv9",
     "surrogate_lookbacks": (5, 10, 20, 40, 80, 160, 320, 640),
@@ -283,10 +284,10 @@ def _f(x: Any) -> np.ndarray:
 
 def _gt(a: Any, b: Any, compare: str) -> np.ndarray:
     if compare == "tv9":
-        return rc.cmp9(a, ">", b)
+        return np.atleast_1d(np.asarray(rc.cmp9(a, ">", b), dtype=bool))
     fa, fb = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
     with np.errstate(invalid="ignore"):
-        return np.asarray((fa > fb) & ~(np.isnan(fa) | np.isnan(fb)), dtype=bool)
+        return np.atleast_1d(np.asarray((fa > fb) & ~(np.isnan(fa) | np.isnan(fb)), dtype=bool))
 
 
 def _lt(a: Any, b: Any, compare: str) -> np.ndarray:
@@ -636,6 +637,16 @@ def record_vector(y: int, p_hat: float, p_prior: float, b: int, g: Any, s: int, 
     return v
 
 
+def pinets_p10(x: Any) -> Any:
+    """PineTS 0.13.1 Context.precision(): every float it stores (var series, array element) becomes
+    Math.round(x * 1e10) / 1e10 while |x| * 1e10 < 2^53 (measured on a probe: `var` accumulation and array.set both
+    round, a plain series does not). Math.round = floor(x + 0.5). Triage only (param pinets_store_round)."""
+    a = np.asarray(x, dtype=np.float64)
+    with np.errstate(invalid="ignore", over="ignore"):
+        r = np.where(np.abs(a) * 1e10 < 2.0 ** 53, np.floor(a * 1e10 + 0.5) / 1e10, a)
+    return float(r) if np.ndim(x) == 0 and not isinstance(x, np.ndarray) else r
+
+
 def _block_terms(vec: np.ndarray) -> np.ndarray:
     """Per variance group [S_g^2, S_g N_g, N_g^2] of one block."""
     out = np.empty((len(GROUPS), 3))
@@ -791,6 +802,7 @@ def run_engine(bars: Mapping[str, Any], consts: Mapping[str, Any], params: Optio
             out_by_bar[int(o.at[i, "resBar"])].append((i, int(o.at[i, "status"]), int(o.at[i, "y"])))
     probe_of_issue_row: Dict[int, int] = {}
 
+    r10: Callable[[Any], Any] = pinets_p10 if p["pinets_store_round"] else (lambda x: x)
     queue: collections.deque = collections.deque()
     resolved_flag: List[bool] = []
     ring: List[_Block] = []
@@ -817,9 +829,9 @@ def run_engine(bars: Mapping[str, Any], consts: Mapping[str, Any], params: Optio
 
     def remove_block(blk: _Block) -> None:
         nonlocal acc, Q, Gc
-        acc -= blk.vec
+        acc = r10(acc - blk.vec)
         if blk.closed:
-            Q -= blk.terms
+            Q = r10(Q - blk.terms)
             Gc -= 1
 
     def add_record(i: int, t: int) -> None:
@@ -848,11 +860,11 @@ def run_engine(bars: Mapping[str, Any], consts: Mapping[str, Any], params: Optio
             ring.append(blk)
             ring.sort(key=lambda z: z.idx)
         b0 = int(P["bar0"][i])
-        v = record_vector(int(P["y"][i]), float(P["pDisp"][i]), float(P["pPrior"][i]), int(P["b"][i]),
+        v = record_vector(int(P["y"][i]), float(r10(P["pDisp"][i])), float(r10(P["pPrior"][i])), int(P["b"][i]),
                           P["g"][i], int(P["s"][i]), int(P["role"][i]), blk.last_bar0 != b0)
         blk.last_bar0 = b0
-        blk.vec += v
-        acc += v
+        blk.vec = r10(blk.vec + v)
+        acc = r10(acc + v)
         blk.first = b0 if blk.first is None else min(blk.first, b0)
         blk.last = b0 if blk.last is None else max(blk.last, b0)
 
@@ -936,8 +948,9 @@ def run_engine(bars: Mapping[str, Any], consts: Mapping[str, Any], params: Optio
                 if tau[t] >= end and (ht is None or ht >= end):
                     bb.closed = True
                     bb.closed_bar = t
-                    bb.terms = _block_terms(bb.vec)
-                    Q += bb.terms
+                    terms = _block_terms(bb.vec)
+                    bb.terms = r10(terms)
+                    Q = r10(Q + terms)
                     Gc += 1
                     blocks_log[bb.ordinal]["closed"] = t
                     if p["recompute_at_close"]:
@@ -1574,6 +1587,42 @@ def parse_alert_stream(alerts: Sequence[Mapping[str, Any]], times: Sequence[int]
     return pr, {"messages": n_msg, "shifts": pd.DataFrame(shifts), "gates": pd.DataFrame(gates), "errors": errors}
 
 
+def _num16(x: float) -> str:
+    """str.tostring(x, "#.################") as PineTS prints it: at most 16 fractional digits, no trailing zeros."""
+    s_ = f"{float(x):.16f}".rstrip("0").rstrip(".")
+    return "0" if s_ in ("-0", "") else s_
+
+
+def format_alert_stream(probes: pd.DataFrame, shifts: Optional[pd.DataFrame] = None) -> List[Dict[str, Any]]:
+    """The S12P alert events (run_pinets.mjs JSON "alerts" entries) for a probe table with resBar / status / y: per
+    bar the O record (if `shifts` has a row for the bar: columns bar, shift1..7), the R / X records of the probes
+    resolved on it (in issue order) and the I records issued on it, in the E2-then-E15 order of the Pine. This is the
+    format the S12 writer must emit (usage card §2.1); tests use it to build synthetic harness JSON."""
+    ev: Dict[int, List[str]] = collections.defaultdict(list)
+    pr = probes.reset_index(drop=True)
+    for i in range(len(pr)):
+        st, rb = int(pr.at[i, "status"]), int(pr.at[i, "resBar"])
+        if st == PENDING or rb < 0:
+            continue
+        key = f"{int(pr.at[i, 'bar0'])},{int(pr.at[i, 'side'])},{int(pr.at[i, 'b'])}"
+        ev[rb].append(f"R,{key},{int(pr.at[i, 'y'])}" if st == KEPT else f"X,{key},{st}")
+    if shifts is not None:
+        for _, row in shifts.iterrows():
+            ev[int(row["bar"])].append("O," + ",".join(_num16(row[f"shift{b}"]) for b in range(1, 8)))
+    for i in range(len(pr)):
+        g = pr.at[i, "g"]
+        g = -1 if g is None or g != g or int(g) not in (0, 1, 2) else int(g)
+        ev[int(pr.at[i, "bar0"])].append(
+            f"I,{int(pr.at[i, 'side'])},{int(pr.at[i, 'b'])},{_num16(pr.at[i, 'P'])},{_num16(pr.at[i, 'd'])},"
+            f"{_num16(pr.at[i, 'pDisp'])},{_num16(pr.at[i, 'pPrior'])},{g},{int(pr.at[i, 's'])},"
+            f"{int(pr.at[i, 'role'])}")
+    out = []
+    for bar in sorted(ev):
+        out.append({"type": "alert", "id": "alert_0", "message": f"{ALERT_TAG}|v1|{bar}|" + ";".join(ev[bar]) + ";",
+                    "freq": "all", "bar_index": bar})
+    return out
+
+
 def write_probe_csv(probes: pd.DataFrame, path: str, meta: Mapping[str, Any]) -> Dict[str, Any]:
     """Write the canonical probe CSV (PROBE_COLUMNS, issue order; deterministic gzip) and <stem>.meta.json with
     the input record(s) and the output SHA-256 (refcommon.write_outputs needs one row per bar, a probe table has
@@ -1643,7 +1692,7 @@ def _plot(run: Mapping[str, Any], titles: Sequence[str]) -> Tuple[Optional[str],
 def check(pinets: str, *, data: Optional[str] = None, probes_csv: Optional[str] = None, bars: Optional[int] = None,
           skip: Optional[int] = None, symbol: Optional[str] = None, tf: Optional[str] = None,
           params: Optional[Mapping[str, Any]] = None, hole_from: Optional[str] = None,
-          terc_from: Optional[str] = None, show: int = 20) -> Dict[str, Any]:
+          terc_from: Optional[str] = None, show: int = 20, tol: float = 1e-9) -> Dict[str, Any]:
     """The S12 acceptance on a run_pinets.mjs --out JSON (plots + S12P alerts) or on a canonical probe CSV.
     1 issue schedule: every I record on an engine bar >= 513 with tau mod S_p = 0; <= 1 per (side, b); b matches d;
       pDisp = clamp(pPrior + shift_b(t)) with the reference's shifts (1e-9).
@@ -1652,7 +1701,10 @@ def check(pinets: str, *, data: Optional[str] = None, probes_csv: Optional[str] 
     3 per-bar plots n, k, S, V (+ optional) equal the recomputation from the EXPORTED stream: path A with the
       exported outcomes and path B (window_bruteforce); floats 1e-9 max(1, |ref|), counts exact; engine bars.
     hole_from / terc_from: a plot title whose values replace the reference's HOLE flags / tercile (e.g. the Pine
-    twin's own HOLE rule); the reference's own values are compared and reported."""
+    twin's own HOLE rule); the reference's own values are compared and reported.
+    tol: the float tolerance (VALIDATION_PLAN §1: 1e-9 max(1, |ref|)). With params pinets_store_round, path A
+    emulates PineTS's 10-decimal store rounding and the plot verdict uses path A alone (path B stays exact and is
+    reported)."""
     p = _params(params)
     run = _read_json(pinets)
     meta = run.get("meta", {})
@@ -1765,7 +1817,7 @@ def check(pinets: str, *, data: Optional[str] = None, probes_csv: Optional[str] 
             if kind == "exact":
                 bad = both & (v != r_)
             else:
-                bad = both & (np.abs(v - r_) > 1e-9 * np.maximum(1.0, np.abs(r_)))
+                bad = both & (np.abs(v - r_) > tol * np.maximum(1.0, np.abs(r_)))
             rel = np.abs(v[both] - r_[both]) / np.maximum(1.0, np.abs(r_[both])) if both.any() else np.zeros(0)
             res_cols[lab] = {"compared": int(both.sum()), "value_mismatch": int(bad.sum()),
                              "na_mismatch": int(nam.sum()), "max_rel": float(rel.max()) if len(rel) else 0.0,
@@ -1773,7 +1825,7 @@ def check(pinets: str, *, data: Optional[str] = None, probes_csv: Optional[str] 
                                         "ref": None if r_[i] != r_[i] else float(r_[i])}
                                        for i in np.flatnonzero(bad | nam)[:show]]}
             if res_cols[lab]["value_mismatch"] or res_cols[lab]["na_mismatch"]:
-                if required or lab == "pathA":
+                if lab == "pathA" or not p["pinets_store_round"]:
                     all_ok = False
         noneng = ~eng
         plots[name] = {"title": ttl, "required": required, **res_cols,
@@ -1790,7 +1842,7 @@ def check(pinets: str, *, data: Optional[str] = None, probes_csv: Optional[str] 
         sh = sinfo["shifts"]
         ref_sh = A["perbar"][[f"shift{b}" for b in range(1, 8)]].to_numpy()[sh["bar"].to_numpy()]
         d_ = np.abs(sh[[f"shift{b}" for b in range(1, 8)]].to_numpy() - ref_sh)
-        rep["shifts"] = {"records": int(len(sh)), "mismatch": int(np.sum(np.any(d_ > 1e-9, axis=1))),
+        rep["shifts"] = {"records": int(len(sh)), "mismatch": int(np.sum(np.any(d_ > tol, axis=1))),
                          "max_abs": float(np.nanmax(d_)) if d_.size else 0.0}
     if len(sinfo["gates"]):
         gq = sinfo["gates"]
@@ -1809,7 +1861,8 @@ def check(pinets: str, *, data: Optional[str] = None, probes_csv: Optional[str] 
           and rep["issue"]["bucket_mismatch"] == 0 and rep["issue"]["pDisp_mismatch"] == 0
           and rep["outcomes"]["status_mismatch"] == 0 and rep["outcomes"]["resbar_mismatch"] == 0
           and rep["outcomes"]["y_mismatch"] == 0 and rep["outcomes"]["contributes_before_t0_plus_H"] == 0
-          and rep["stream"]["n_errors"] == 0 and all(v["mismatches"] == 0 for v in agr.values()))
+          and rep["stream"]["n_errors"] == 0 and rep.get("shifts", {}).get("mismatch", 0) == 0
+          and (p["pinets_store_round"] or all(v["mismatches"] == 0 for v in agr.values())))
     rep["ok"] = bool(ok)
     rep["_frames"] = {"pathA": A, "pathB": B, "probes": pr, "ref_resolution": ref, "bars": bars_}
     return rep
@@ -1869,8 +1922,8 @@ def scan_percent(pinets: str, k4_titles: Sequence[str] = ("K4 gate on [—]", "K
         x = lab.get("x")
         bar = None
         if x is not None:
-            bar = tix.get(int(x)) if str(lab.get("xloc", "")).startswith("bar_time") or (isinstance(x, (int, float))
-                                                                                       and x > 1e11) else int(x)
+            by_time = str(lab.get("xloc", "")) in ("bt", "bar_time", "xloc.bar_time") or float(x) > 1e11
+            bar = tix.get(int(x)) if by_time else int(x)
         items.append(("label", bar, txt))
     for e in run.get("alerts", []):
         msg = str(e.get("message", ""))
@@ -1945,9 +1998,12 @@ def make_skip_data(src: str, out_path: str, *, H: int, tf_ms: int, n_skips: int 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     txt = out[["time", "open", "high", "low", "close", "volume"]].to_csv(index=False, na_rep="NaN",
                                                                          lineterminator="\n")
-    op = gzip.open if out_path.endswith(".gz") else open
-    with op(out_path, "wt") as f:
-        f.write(txt)
+    if out_path.endswith(".gz"):                       # deterministic gzip (mtime 0): a stable SHA-256
+        with open(out_path, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as f:
+            f.write(txt.encode())
+    else:
+        with open(out_path, "w") as f:
+            f.write(txt)
     info = {"source": path, "source_sha256": df.attrs["input"]["sha256"], "out": os.path.abspath(out_path),
             "out_sha256": rc.sha256_file(out_path), "H": H, "mode": mode, "runs": runs, "blanked": len(blank)}
     with open(out_path.replace(".csv.gz", "").replace(".csv", "") + ".skips.json", "w") as f:
@@ -2089,9 +2145,10 @@ def _main_check(args: List[str]) -> int:
     ap.add_argument("--report", default=None, help="write the text report here")
     ap.add_argument("--json", default=None, help="write the report JSON here")
     ap.add_argument("--show", type=int, default=20)
+    ap.add_argument("--tol", type=float, default=1e-9, help="float tolerance, relative with floor 1 (default 1e-9)")
     a = ap.parse_args(args)
     rep = check(a.pinets, data=a.data, probes_csv=a.probes, bars=a.bars, skip=a.skip, symbol=a.symbol, tf=a.tf,
-                params=_load_params(a.params), hole_from=a.hole_from, terc_from=a.terc_from, show=a.show)
+                params=_load_params(a.params), hole_from=a.hole_from, terc_from=a.terc_from, show=a.show, tol=a.tol)
     txt = check_text(rep)
     print(txt)
     if a.report:
@@ -2188,10 +2245,12 @@ def _main_stress(args: List[str]) -> int:
 
 
 def startpoint(src: str, tf_ms: int, symbol: Optional[str], skips: Sequence[int] = (250, 1000),
-               params: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """The reference's own T5 prediction: run the surrogate chain from two start points and report, per bar of the
-    later run, whether shifts (hence pDisp for equal pPrior), k4On, n, S and V agree; the first bar from which they
-    agree for good, against the ARCH figure W_cal + H + 513 bars loaded."""
+               params: Optional[Mapping[str, Any]] = None, tol: float = 1e-9) -> Dict[str, Any]:
+    """The reference's own T5 prediction (BUILD_PLAN S12: "pDisp and k4On are identical for skips 250 and 1,000 once
+    both runs hold >= W_cal + H + 513 bars"): run the surrogate chain from two start points; per column of the later
+    run, the bars that differ (floats: relative tol with floor 1; flags exact) and the first bar from which the
+    two agree for good; per probe issued by both runs at the same time, side and bucket, whether P, pPrior and pDisp
+    agree, and from which bar of the later run all of them do. Bars are 0-based bar_index of the later run."""
     runs = {}
     for sk in skips:
         df = rc.load(src, skip=sk if sk else None)
@@ -2200,16 +2259,36 @@ def startpoint(src: str, tf_ms: int, symbol: Optional[str], skips: Sequence[int]
     ra, rb = runs[a_sk][1]["perbar"], runs[b_sk][1]["perbar"]
     off = b_sk - a_sk
     ra2 = ra.iloc[off:].reset_index(drop=True)
-    out: Dict[str, Any] = {"skips": list(skips), "consts": runs[a_sk][1]["consts"]}
+    out: Dict[str, Any] = {"skips": list(skips), "consts": runs[a_sk][1]["consts"], "tol": tol}
     need = out["consts"]["W_cal"] + out["consts"]["H"] + 513
-    for col in ["n", "k", "S", "V", "k4On", "driftFired"] + [f"shift{b}" for b in range(1, 8)]:
-        x, y = ra2[col].to_numpy(dtype=np.float64), rb[col].to_numpy(dtype=np.float64)
-        same = (x == y) | (np.isnan(x) & np.isnan(y))
-        bad = np.flatnonzero(~same)
-        out[col] = {"differ_bars": int(len(bad)), "last_differ_bar_in_later_run": int(bad[-1]) if len(bad) else None,
-                    "agree_from_bar": int(bad[-1] + 1) if len(bad) else 0}
     out["arch_bars_needed"] = need
     out["later_run_bars"] = int(len(rb))
+    flags = {"k4On", "driftFired", "a", "c", "d", "e", "e2", "f", "gateBits", "n", "k", "G", "nBlk"}
+    cols: Dict[str, Any] = {}
+    for col in (["n", "k", "S", "SV", "V", "G", "nBlk", "k4On", "gateBits", "a", "c", "d", "e", "e2", "f",
+                 "driftFired", "terc", "slopeB"] + [f"shift{b}" for b in range(1, 8)]):
+        x, y = ra2[col].to_numpy(dtype=np.float64), rb[col].to_numpy(dtype=np.float64)
+        both_na = np.isnan(x) & np.isnan(y)
+        if col in flags:
+            same = (x == y) | both_na
+        else:
+            with np.errstate(invalid="ignore"):
+                same = (np.abs(x - y) <= tol * np.maximum(1.0, np.abs(y))) | both_na
+        bad = np.flatnonzero(~same)
+        cols[col] = {"differ_bars": int(len(bad)), "agree_from_bar": int(bad[-1] + 1) if len(bad) else 0}
+    out["columns"] = cols
+    pa, pb = runs[a_sk][1]["probes"], runs[b_sk][1]["probes"]
+    m = pb.merge(pa, on=["time0", "side", "b"], how="left", suffixes=("", "_a"))
+    with np.errstate(invalid="ignore"):
+        diff = {c: ~(np.abs(m[c] - m[c + "_a"]) <= tol * np.maximum(1.0, np.abs(m[c]))) for c in ("P", "pPrior", "pDisp")}
+    missing = m["P_a"].isna().to_numpy()
+    anybad = missing | diff["P"].to_numpy() | diff["pPrior"].to_numpy() | diff["pDisp"].to_numpy()
+    bars_b = m["bar0"].to_numpy()
+    out["probes"] = {"later_run": int(len(pb)), "unmatched": int(missing.sum()),
+                     **{f"{c}_differ": int(diff[c].sum()) for c in diff},
+                     "all_agree_from_bar": int(bars_b[np.flatnonzero(anybad)[-1]] + 1) if anybad.any() else 0,
+                     "pDisp_agree_from_bar": int(bars_b[np.flatnonzero(diff["pDisp"].to_numpy() | missing)[-1]] + 1)
+                     if (diff["pDisp"].to_numpy() | missing).any() else 0}
     return out
 
 
