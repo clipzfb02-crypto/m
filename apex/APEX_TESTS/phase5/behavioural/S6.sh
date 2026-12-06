@@ -25,6 +25,10 @@
 #      observed > 30-minute gaps in NQ 1h on >= 99% of days; unpredicted holidays and early closes listed.
 #   B5 (card) boundary fixture on the Pine's plots: on NQ 5m every bar that closes at 17:00 ET (the 16:55 bar) and on
 #      NQ 1h every bar that closes at 17:00 ET (the 16:00 bar) has k1 = 0 with type 1 halt (Mon-Thu) or 2 weekend (Fri).
+#      ARCH §20.2 R-26's fixture: on NQ 4h every bar that contains the 16:00 CT halt start (the 13:00-17:00 CT bar,
+#      14:00-18:00 ET) lists that day's halt (Mon-Thu) or the weekend (Fri) first with k = 0 (in progress at the
+#      close), and no other bar has k1 = 0; the NQ 4h run equals ref_s6_sessions.py on slotIdx (na above 1h), thinWin
+#      and the break plan (sessions are OFF above 1h, ARCH §20.2 R-11, so the session columns are not compared there).
 #   B6 (card) non-CME futures: on the EUREX run brkN / brkK1-3 / brkT are na on every bar (gap risk INCOMPLETE) and
 #      thinWin is 0 on every bar (thin multiplier off); on the NQ runs thinWin is 1 on some bars.
 #   B7 (card) event fixtures: the bad fixture reports evParsed 1, evRejected 2 on every bar; the three-event fixture
@@ -35,9 +39,26 @@
 #      2026-03-29; ES 5m: 2026-03-08, 2026-03-29), counted per week from B2's runs.
 #   B9 regression: "PARITY S2 DOL Price" equals "DOL Price" on every bar (gated); DOL Price against S5 (reported: S6
 #      moves the session levels to their containing bar and adds NY PM).
-#   B10 provider bookkeeping: 0 missing timeframes and 0 unknown tickers on every run.
+#   B10 provider bookkeeping: 0 missing timeframes and 0 unknown tickers on every run that is given the data it
+#      requests (B13's two runs without --lower are left out: their missing 30-minute timeframe is the point).
 #   B11 (reported) PineTS ms/bar of S6 against S5's G4 runs.
 #   B12 validator: 0 errors and no error or warning that S5 did not have.
+#   B13 (ARCH §20.2 R-29) R7's object form: probes/s6_r7_probe.pine (one object-form call against the three scalar
+#      calls of the reference's probe, ref card §2.7) on NQ 1h with and without --lower: equal intrabar counts and
+#      0 differing h / l / t on every bar, runs clean on bars without intrabars; and the S6 file itself on NQ 1h
+#      without --lower (every NY AM / NY PM instance APPROX) equal to ref_s6_sessions.py without R7 (15 columns).
+#   B14 (OFF-by-default sessions) the custom session and the opening range: ES 5m (first 8,000) with OR30 and a
+#      custom 0000-0400 Asia/Kolkata session equal ref_s6_sessions.session_levels with the two extra SessionDefs
+#      (sessIn and every finalised instance); NQ 1h with R7, OR15 and the same custom session: every EXACT OR15 and
+#      custom instance from 2026-01-21 on equals the high / low of the NQ_5m bars that open inside it (the custom
+#      session starts at local midnight, so its first 1h bar opens on the previous local date: f_sessBounds).
+#   B15 (ARCH §20.2 R-25, R-14, R-28) HOLE, the trading-day index and the FX / equity templates. The shipped file's
+#      transient plot budget is full (31 of 31), so a test copy out/S6_tc.pine replaces the evParsed / evRejected
+#      plot lines by tdIdx and holeBar (nothing else changes; checked). HOLE equals the reference's hole column on
+#      NQ 1h (CME), BTC 1h (crypto), the EUREX run (no template) and NQ 1h under the FX and Equity templates (the
+#      Session Template input against --params template); tdIdx equals the R-14 reading on every bar (weekdays of
+#      the New York date after the day roll on CME / FX / equity, the UTC date otherwise); under FX and Equity the
+#      slot index, THIN_WINDOW and the break plan equal the reference too.
 set -u
 P5=apex/APEX_TESTS/phase5; OUT=$P5/out; VP=apex/validation/pine; DATA=apex/validation/data; R=$P5/ref
 PINE=apex/APEX_ULTIMATE.pine; S5=$P5/snapshots/S5.pine
@@ -105,13 +126,13 @@ const okZone = /^(TZ_NY|TZ_UTC|zone|tzCust)$/; let nTs = 0;
 s6s.forEach((l, i) => { for (const m of l.matchAll(/(^|[^A-Za-z0-9_.])timestamp\(\s*([^,)]*)/g)) { nTs++;
   if (!okZone.test(m[2].trim())) fail(`timestamp() without an IANA zone first, line ${i + 1}: ${l.trim().slice(0, 100)}`); } });
 if (/"(GMT|UTC)[+-]|"Etc\/GMT/.test(s6s.join("\n"))) fail("a fixed-offset zone string in code");
-const zones = s6s.join("\n").match(/f_sessBounds\(time, ("[^"]*"|[A-Za-z_]+), sMin\d, eMin\d\)/g) || [];
-const wantZ = ["\"Asia/Tokyo\"", "\"Europe/London\"", "TZ_NY", "TZ_NY", "tzCust"];
-if (JSON.stringify(zones.map((z) => z.split(", ")[1])) !== JSON.stringify(wantZ)) fail(`session bounds zones ${JSON.stringify(zones)} (need Asia/Tokyo, Europe/London, TZ_NY x2, tzCust)`);
+const zones = s6s.join("\n").match(/f_sessBounds\(time, tcB, ("[^"]*"|[A-Za-z_]+), sMin\d, eMin\d\)/g) || [];
+const wantZ = ["\"Asia/Tokyo\"", "\"Europe/London\"", "TZ_NY", "TZ_NY", "tzCust", "TZ_NY"];
+if (JSON.stringify(zones.map((z) => z.split(", ")[2])) !== JSON.stringify(wantZ)) fail(`session bounds zones ${JSON.stringify(zones)} (need Asia/Tokyo, Europe/London, TZ_NY x2, tzCust, TZ_NY)`);
 const has = (re, what) => { const n = s6s.filter((l) => re.test(l.trim())).length; if (n !== 1) fail(`${what}: ${n} lines (need 1)`); return n === 1; };
 const at = (re) => s6s.findIndex((l) => re.test(l.trim()));
 // constants and inputs (card values)
-const K = { N_SESS: "5", THIN_FROM: "960", THIN_TO: "1080", EV_MAX: "200", EV_POOR_MIN: "15", EV_PRE_MAX: "5", EV_POST_MAX: "120",
+const K = { N_SESS: "6", OR_START: "570", THIN_FROM: "960", THIN_TO: "1080", EV_MAX: "200", EV_POOR_MIN: "15", EV_PRE_MAX: "5", EV_POST_MAX: "120",
   BRK_LIST: "3", BRK_HALT: "1", BRK_WEEKEND: "2", BRK_OVERNIGHT: "3", SM_APPROX: "0", SM_LTF: "1", SM_GRID: "2" };
 for (const [k, v] of Object.entries(K)) { const d = s6s.findIndex((l) => new RegExp("^const int\\s+" + k + "\\s*=\\s*" + v + "\\s*$").test(l.trimEnd()));
   if (d < 0) fail(`const ${k} = ${v} missing`); else if (secOf[d] !== 1) fail(`const ${k} not in §01`); }
@@ -119,6 +140,11 @@ const rawTxt = raw.join("\n");
 for (const [id, v] of [["sessAsia", "0900-1300"], ["sessLdn", "0700-1000"], ["sessNyAm", "0930-1200"], ["sessNyPm", "1330-1600"]])
   if (!new RegExp("^string " + id + "\\s*= input\\.session\\(\"" + v + "\"").test(raw.find((l) => l.startsWith("string " + id)) || "")) fail(`input ${id} default ${v} missing`);
 if (!/^bool\s+useCustS\s*= input\.bool\(false,/.test(raw.find((l) => /^bool\s+useCustS/.test(l)) || "")) fail("the custom session must default OFF");
+if (!/^string\s+orIn\s*= input\.string\("Off", "Opening Range", options = \["Off", "OR15", "OR30"\]/.test(raw.find((l) => /^string\s+orIn/.test(l)) || "")) fail("the opening range OR15 / OR30 must default OFF");
+has(/^int\s+sMin6\s*= orIn == "Off" \? na : OR_START$/, "the opening range starts 09:30 New York (DOL T5)");
+has(/^int\s+eMin6\s*= orIn == "OR15" \? OR_START \+ 15 : orIn == "OR30" \? OR_START \+ 30 : na$/, "the opening range ends at 09:45 or 10:00");
+has(/^int\s+sessGrid = f_gcdSess\(f_gcdSess\(f_gcdSess\(f_gcdSess\(f_gcdSess\(f_gcdSess\(f_gcd\(60, custOff\), sMin1, eMin1\), sMin2, eMin2\), sMin3, eMin3\), sMin4, eMin4\), sMin5, eMin5\), sMin6, eMin6\)$/, "ltfTf: every session boundary in use enters the gcd, the opening range included (R-29)");
+has(/^bool sxOn = i == 5 \? s12\.hM\.get\(i\) >= SM_LTF : useSess$/, "the opening range reaches the registry only when EXACT (DOL T5; SES-06 none -> no insert)");
 if (!/^const string TZ_NY\s*= "America\/New_York"/m.test(rawTxt) || !/^const string TZ_UTC\s*= "Etc\/UTC"/m.test(rawTxt)) fail("TZ_NY / TZ_UTC constants");
 has(/^tr == 3 \? 2 : 5$/, "f_evPre (B 2 min, A and A-FOMC 5 min)");
 has(/^tr == 1 \? 120 : tr == 2 \? 45 : 15$/, "f_evPost (A-FOMC 120, A 45, B 15 min)");
@@ -127,7 +153,7 @@ has(/^int\s+tplAuto = symTyp == "futures" \? \(cmePfx \? TPL_CME : TPL_NONE\) : 
 has(/^bool\s+cmePfx\s*= str\.startswith\(symPfx, "CME"\) or str\.startswith\(symPfx, "CBOT"\) or str\.startswith\(symPfx, "COMEX"\) or str\.startswith\(symPfx, "NYMEX"\)$/, "cmePfx (CME, CBOT, COMEX, NYMEX)");
 has(/^bool\s+isCmeFut = sessTpl == TPL_CME$/, "isCmeFut");
 // §09 exists and holds the session series; §08 holds the R7 request and the event arrays
-for (const id of ["sessIn", "slotIdx", "thinWin", "brkN", "brkK1", "evDecision", "evEntry1", "evEntry2", "evInH", "evList"]) {
+for (const id of ["sessIn", "slotIdx", "thinWin", "brkN", "brkK1", "evDecision", "evEntry1", "evEntry2", "evInH", "evList", "noTpl", "tdIdx"]) {
   const d = s6s.findIndex((l) => new RegExp("^(?:int|bool|float)\\s+" + id + "\\s*=").test(l)); if (d < 0 || secOf[d] !== 9) fail(`${id} is not declared at global scope in §09`); }
 for (const id of ["evT", "evTr", "evParsed", "evRejected"]) { const d = s6s.findIndex((l) => new RegExp("^var\\s+(?:array<int>|int)\\s+" + id + "\\s*=").test(l));
   if (d < 0 || secOf[d] !== 8) fail(`${id} is not a var declared in §08`); }
@@ -145,7 +171,7 @@ if (r7 < 0 || secOf[r7] !== 8) fail("R7 request (object form) missing from §08"
 for (const h of find(s6, "ltfBars")) if (h - 1 !== r7 && secOf[h - 1] !== 13) fail(`ltfBars read outside §13, line ${h}`);
 // the session step: §13, on confirmed bars with a valid bar, all five sessions; finalised levels reach the registry
 const st = s6s.map((l, i) => (/^s12\.stepSess\((\d), sS(\d), sE\2, time, tcB, high, low, ltfBars, ltfMs\)$/.test(l.trim()) ? i : -1)).filter((i) => i >= 0);
-if (st.length !== 5 || st.some((i) => secOf[i] !== 13)) fail(`session step calls: ${st.length} in §13 (need 5)`);
+if (st.length !== 6 || st.some((i) => secOf[i] !== 13)) fail(`session step calls: ${st.length} in §13 (need 6)`);
 const gate = at(/^if barstate\.isconfirmed and m12OK$/); if (gate < 0 || secOf[gate] !== 13 || !(gate < st[0])) fail("the session step is not inside the confirmed-bar block");
 has(/^regNew := f_pushExt\(extReg, sxH, true, sxSr, s12\.hHB\.get\(i\), sxPr\) or regNew$/, "finalised session highs pushed to the registry");
 has(/^regNew := f_pushExt\(extReg, sxL, false, sxSr, s12\.hLB\.get\(i\), sxPr\) or regNew$/, "finalised session lows pushed to the registry");
@@ -154,7 +180,8 @@ const def = (id) => s6s.some((l) => { const t = l.trim();
   return new RegExp("^(?:const\\s+)?(?:var\\s+)?(?:[A-Za-z0-9_<>.]+\\s+)?" + id + "\\s*(?:=|\\()").test(t) || new RegExp("^(?:type|method)\\s+" + id + "\\b").test(t)
     || new RegExp("^\\[[^\\]]*\\b" + id + "\\b[^\\]]*\\]\\s*=").test(t); });
 const ifaces = ["M12State", "R7Bar", "s12", "stepSess", "finSess", "sessTpl", "isCmeFut", "slotIdx", "thinWin", "brkK", "brkType", "brkN",
-  "brkK1", "brkK2", "brkK3", "brkT", "evDecision", "evEntry1", "evEntry2", "evInH", "evList", "evParsed", "evRejected", "holeBar", "hPlan", "f_brkPlan", "f_brkOverlap"];
+  "brkK1", "brkK2", "brkK3", "brkT", "evDecision", "evEntry1", "evEntry2", "evInH", "evList", "evParsed", "evRejected", "holeBar", "hPlan", "f_brkPlan", "f_brkOverlap",
+  "noTpl", "tdIdx", "f_tdIdx", "f_sessOn", "f_sessBounds"];
 for (const id of ifaces) if (!def(id)) fail(`interface ${id} not defined`);
 const m12 = []; { const i = s6s.findIndex((l) => l.startsWith("type M12State")); for (let j = i + 1; j < s6s.length && /^\s/.test(s6s[j]); j++) if (s6s[j].trim()) m12.push(s6s[j].trim().split(/\s+/)[1]); }
 for (const f of ["hH", "hL", "hM", "fin", "finH", "finL", "finCode"]) if (!m12.includes(f)) fail(`M12State.${f} missing (sessH/L with EXACT/APPROX)`);
@@ -190,7 +217,30 @@ run_if_stale $OUT/S6_NQ5.json $PINE --data $DATA/NQ_5m.csv.gz --tf 5 --symbol NQ
 run_if_stale $OUT/S6_ES5_evbad.json $PINE --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --agg session --inputs $OUT/s6_events_bad.inputs.json & pids+=($!)
 run_if_stale $OUT/S6_ES5_evr30.json $PINE --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 300 --inputs $OUT/s6_events_r30.inputs.json & pids+=($!)
 wave
-[ $rr -eq 0 ] || { echo "a run failed; B2-B12 cannot be evaluated"; exit 1; }
+# B13-B15 runs: the R7 probe, the S6 file without --lower, the OFF-by-default sessions, and the test copy
+$PY -c "import json; print(json.dumps({'orIn': 'OR30', 'useCustS': True, 'sessCust': '0000-0400', 'tzCust': 'Asia/Kolkata'}))" > $OUT/s6_opt30.inputs.json
+$PY -c "import json; print(json.dumps({'orIn': 'OR15', 'useCustS': True, 'sessCust': '0000-0400', 'tzCust': 'Asia/Kolkata'}))" > $OUT/s6_opt15.inputs.json
+$PY -c "import json; print(json.dumps({'sessTplIn': 'FX'}))" > $OUT/s6_tplfx.inputs.json
+$PY -c "import json; print(json.dumps({'sessTplIn': 'Equity'}))" > $OUT/s6_tpleq.inputs.json
+TC=$OUT/S6_tc.pine
+sed -e 's|^plot(evParsed, "PARITY S6 evParsed \[L1\]", |plot(tdIdx, "PARITY S6 tdIdx [L3]", |' \
+    -e 's|^plot(evRejected, "PARITY S6 evRejected \[L1\]", |plot(holeBar ? 1 : 0, "PARITY S6 hole [L3]", |' $PINE > $TC
+ntc=$(diff $PINE $TC | grep -c '^>'); [ "$ntc" = 2 ] || { echo "test copy: $ntc changed lines (need 2: the evParsed and evRejected plots)"; exit 1; }
+P7=$P5/probes/s6_r7_probe.pine
+run_if_stale $OUT/S6_R7P_low.json $P7 --data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower $DATA/NQ_5m.csv.gz@5 & pids+=($!)
+run_if_stale $OUT/S6_R7P_nolow.json $P7 --data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session & pids+=($!)
+run_if_stale $OUT/S6_NQ60_nolow.json $PINE --data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session & pids+=($!)
+run_if_stale $OUT/S6_ES5_opt.json $PINE "${ES[@]}" --inputs $OUT/s6_opt30.inputs.json & pids+=($!)
+run_if_stale $OUT/S6_NQ60_opt.json $PINE "${NQ[@]}" --inputs $OUT/s6_opt15.inputs.json & pids+=($!)
+run_if_stale $OUT/S6_NQ240.json $PINE --data $DATA/NQ_4h.csv.gz --tf 240 --symbol NQ --agg session & pids+=($!)
+wave
+run_if_stale $OUT/S6_TC_NQ60.json $TC "${NQ[@]}" & pids+=($!)
+run_if_stale $OUT/S6_TC_BTC60.json $TC "${BT[@]}" & pids+=($!)
+run_if_stale $OUT/S6_TC_EUREX.json $TC --data $DATA/NQ_5m.csv.gz --tf 5 --symbol-info $EU --agg session --bars 1500 & pids+=($!)
+run_if_stale $OUT/S6_TC_NQ60_fx.json $TC "${NQ[@]}" --inputs $OUT/s6_tplfx.inputs.json & pids+=($!)
+run_if_stale $OUT/S6_TC_NQ60_eq.json $TC "${NQ[@]}" --inputs $OUT/s6_tpleq.inputs.json & pids+=($!)
+wave
+[ $rr -eq 0 ] || { echo "a run failed; B2-B15 cannot be evaluated"; exit 1; }
 
 echo "References (ref_s6_sessions.py sha256 $(sha $R/ref_s6_sessions.py | cut -c1-16)…)"
 while read -r stem args; do
@@ -206,6 +256,10 @@ ref_s6_sessions_ES_5m_ev3 --data ES_5m --truth ES_1m --events $EV --tag ev3
 ref_s6_sessions_NQ_5m --data NQ_5m
 ref_s6_sessions_NQ_5m_b1500_eurex --data NQ_5m --bars 1500 --symbol-info $EU --tag eurex
 ref_s6_sessions_ES_5m_evbad --data ES_5m --events $EB --tag evbad
+ref_s6_sessions_NQ_1h --data NQ_1h --truth NQ_1m
+ref_s6_sessions_NQ_4h --data NQ_4h
+ref_s6_sessions_NQ_1h_ltf_fx --data NQ_1h --ltf NQ_5m --params '{"template": "FX"}' --tag ltf_fx
+ref_s6_sessions_NQ_1h_ltf_eq --data NQ_1h --ltf NQ_5m --params '{"template": "EQUITY"}' --tag ltf_eq
 EOF
 [ $rr -eq 0 ] || { echo "a reference failed; B2-B8 cannot be evaluated"; exit 1; }
 
@@ -254,7 +308,8 @@ $PY $R/ref_s6_sessions.py --data NQ_1h --out $OUT/s6_gapchk.csv.gz --quiet --che
 sed 's/^/  /' $OUT/S6_gapchk.txt | grep -v '^\s*$' | cut -c1-200 | head -30
 [ $e -eq 0 ] && echo "B4: PASS" || { echo "B4: FAIL (exit $e)"; rc=1; }
 
-echo "B5 · boundary fixture on the Pine's plots (bars closing at 17:00 ET: k1 = 0, halt Mon-Thu, weekend Fri)"
+echo "B5 · boundary fixtures on the Pine's plots (bars closing at 17:00 ET: k1 = 0, halt Mon-Thu, weekend Fri; R-26 on NQ 4h)"
+b5=0
 node -e '
 const dir = process.argv[1]; let ok = true;
 const fmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" });
@@ -269,7 +324,23 @@ for (const [run, tfMin, want] of [["S6_NQ5", 5, 60], ["S6_NQ60", 60, 265]]) {
     if (!(k1[i] === 0 && t1 === (fri ? 2 : 1))) { badN++; if (first < 0) first = i; } });
   const good = badN === 0 && n === want; if (!good) ok = false;
   console.log(`  [${run}] ${n} bars close at 17:00 ET (${nFri} Fridays; expected ${want} bars): ${badN} without k1 = 0 and the right type${first >= 0 ? " (first bar " + first + ")" : ""}`); }
-console.log(ok ? "B5: PASS" : "B5: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" || rc=1
+{ // R-26: NQ 4h bars that contain the 16:00 CT halt / weekend start (open < 16:00 CT < close) list it first with k = 0
+  const j = require(`${dir}/S6_NQ240.json`), k1 = j.plots["PARITY S6 brkK1 [L3]"], bt = j.plots["PARITY S6 brkT [L3]"];
+  const ct = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const parts = (t) => Object.fromEntries(ct.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const mins = (p) => 60 * (+p.hour % 24) + +p.minute;
+  let n = 0, nFri = 0, badN = 0, other = 0, first = -1;
+  j.times.forEach((t, i) => { const o = parts(t), c = parts(t + 4 * 3600000);
+    const holds = o.weekday === c.weekday && mins(o) < 960 && mins(c) > 960 && !["Sat", "Sun"].includes(o.weekday);
+    if (!holds) { if (k1[i] === 0) other++; return; }
+    n++; const fri = o.weekday === "Fri"; if (fri) nFri++;
+    const t1 = bt[i] === null ? null : Math.floor(bt[i] / 100);
+    if (!(k1[i] === 0 && t1 === (fri ? 2 : 1))) { badN++; if (first < 0) first = i; } });
+  const good = n > 0 && badN === 0 && other === 0; if (!good) ok = false;
+  console.log(`  [S6_NQ240] ${n} bars contain the 16:00 CT halt start (${nFri} Fridays): ${badN} without k1 = 0 and the right type${first >= 0 ? " (first bar " + first + ")" : ""}; other bars with k1 = 0: ${other} (need 0)`); }
+console.log(ok ? "  fixtures: PASS" : "  fixtures: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" || b5=1
+parity S6_NQ240 ref_s6_sessions_NQ_4h slotIdx thinWin brkN brkK1 brkK2 brkK3 brkT || b5=1
+[ $b5 -eq 0 ] && echo "B5: PASS" || { echo "B5: FAIL"; rc=1; }
 
 echo "B6 · non-CME futures (EUREX symbol info): no template, so no break plan and no thin window; CME runs have one"
 node -e '
@@ -373,7 +444,7 @@ const dir = process.argv[1]; let ok = true;
 for (const t of process.argv.slice(2)) { const m = require(`${dir}/${t}.json`).meta;
   const mt = m.missing_timeframes || [], ut = m.unknown_tickers || []; if (mt.length || ut.length) ok = false;
   console.log(`  [${t}] missing_timeframes ${JSON.stringify(mt)}, unknown_tickers ${JSON.stringify(ut)}`); }
-console.log(ok ? "B10: PASS" : "B10: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" S6_NQ60 S6_ES5 S6_BTC60 S6_NQ60_ltf_ev3 S6_ES5_ev3 S6_NQ5 S6_ES5_evbad S6_NQ5_eurex S6_ES5_evr30 || rc=1
+console.log(ok ? "B10: PASS" : "B10: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" S6_NQ60 S6_ES5 S6_BTC60 S6_NQ60_ltf_ev3 S6_ES5_ev3 S6_NQ5 S6_ES5_evbad S6_NQ5_eurex S6_ES5_evr30 S6_NQ240 S6_ES5_opt S6_NQ60_opt || rc=1
 
 echo "B11 · PineTS ms/bar, S6 against S5 (reported, not gated; S6's 1h runs also build the R7 intrabars)"
 for t in NQ60 ES5 BTC60; do
@@ -402,4 +473,113 @@ for (const [k, n] of tb) { const was = ta.get(k) || 0; if (n <= was) continue;
 for (const [k, n] of ta) if (n > (tb.get(k) || 0)) console.log(`    gone vs S5 (${tb.get(k) || 0} vs ${n}): ${k.slice(0, 140)}`);
 const ok = b.validator.errors === 0 && b.lints.errors === 0 && newBad === 0;
 console.log(ok ? "B12: PASS" : "B12: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT/S6_val_s5.json" "$(pwd)/$OUT/S6_val_s6.json" || rc=1
+echo "B13 · R7 object form (R-29): object vs scalar intrabars on NQ 1h with and without --lower; S6 without --lower vs the reference"
+node -e '
+const dir = process.argv[1]; let ok = true;
+for (const [run, needIb] of [["S6_R7P_low", true], ["S6_R7P_nolow", false]]) {
+  const j = require(`${dir}/${run}.json`), p = j.plots, n = j.times.length; let eq = 0, diff = 0, withIb = 0;
+  for (let i = 0; i < n; i++) { if (p.nObj[i] === p.nScalar[i]) eq++; diff += p.bad[i] || 0; if (p.nObj[i] > 0) withIb++; }
+  const rw = (j.meta.runtime_warnings || []).length, good = eq === n && diff === 0 && rw === 0 && (needIb ? withIb > 0 : withIb === 0);
+  if (!good) ok = false;
+  console.log(`  [${run}] ${n} bars: equal intrabar counts on ${eq}, differing h / l / t ${diff}, bars with intrabars ${withIb}, runtime warnings ${rw}, missing timeframes ${JSON.stringify(j.meta.missing_timeframes || [])}`); }
+console.log(ok ? "  probe: PASS" : "  probe: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" || rc=1
+b13=0; parity S6_NQ60_nolow ref_s6_sessions_NQ_1h "${COLS[@]}" || b13=1
+[ $b13 -eq 0 ] && echo "B13: PASS" || { echo "B13: FAIL"; rc=1; }
+
+echo "B14 · custom session and opening range (OFF by default): ES 5m vs the reference's session_levels; NQ 1h + R7 EXACT vs NQ_5m"
+$PY - "$R" "$OUT" "$DATA" <<'B14EOF' && echo "B14: PASS" || { echo "B14: FAIL"; rc=1; }
+import json, sys, datetime as dt
+import numpy as np
+from zoneinfo import ZoneInfo
+sys.path.insert(0, sys.argv[1])
+import refcommon as rc
+import ref_s6_sessions as R
+out, data = sys.argv[2], sys.argv[3]
+bad = 0
+# (a) ES 5m, OR30 and custom 0000-0400 Asia/Kolkata: every bar and every finalised instance against session_levels
+j = json.load(open(f"{out}/S6_ES5_opt.json")); p = j["plots"]
+chart = rc.load(f"{data}/ES_5m.csv.gz", bars=8000)
+extra = [R.SessionDef("cust", 5, "Asia/Kolkata", 0, 240, "custom 0000-0400 Asia/Kolkata"),
+         R.SessionDef("or30", 6, "America/New_York", 570, 600, "OR30")]
+ses, inst = R.session_levels(chart, 5, list(R.SESSIONS) + extra)
+if len(ses) != len(j["times"]) or int(ses["time"].iat[0]) != j["times"][0]:
+    print("  [S6_ES5_opt] the run and the reference do not cover the same bars"); sys.exit(1)
+for pc, col in (("PARITY S6 sessIn [L3]", "sessIn"), ("PARITY S6 sessFinCode [L3]", "sessFinCode"),
+                ("PARITY S6 sessFinHx [L1]", "sessFinHx"), ("PARITY S6 sessFinLx [L1]", "sessFinLx")):
+    a = np.array([np.nan if v is None else v for v in p[pc]], float); b = ses[col].to_numpy(float)
+    mm = int((~((a == b) | (np.isnan(a) & np.isnan(b)))).sum()); bad += mm
+    print(f"  [S6_ES5_opt] {col}: {mm} mismatches on {len(a)} bars ({int((~np.isnan(b)).sum())} reference values)")
+codes = [int(c) for c in p["PARITY S6 sessFinCode [L3]"] if c is not None]
+n5, n6 = sum(c // 10 == 5 for c in codes), sum(c // 10 == 6 for c in codes)
+print(f"  [S6_ES5_opt] finalised: custom {n5}, OR30 {n6} (reference instances {inst.groupby('session').size().to_dict()})")
+if not (n5 and n6): bad += 1
+# (b) NQ 1h with R7, OR15 and the custom session: EXACT values against the NQ_5m bars inside [S, E)
+j = json.load(open(f"{out}/S6_NQ60_opt.json")); p = j["plots"]; tm = j["times"]
+low = rc.load(f"{data}/NQ_5m.csv.gz"); lt = low["time"].to_numpy(np.int64)
+lh, ll = low["high"].to_numpy(float), low["low"].to_numpy(float)
+defs = {5: ("Asia/Kolkata", 0, 240), 6: ("America/New_York", 570, 585)}
+t0 = int(dt.datetime(2026, 1, 21, tzinfo=dt.timezone.utc).timestamp() * 1000)
+for sid, (z, a, b) in defs.items():
+    nfin = ncmp = neq = 0; meth = {}
+    for i, c in enumerate(p["PARITY S6 sessFinCode [L3]"]):
+        if c is None or int(c) // 10 != sid: continue
+        nfin += 1; m = int(c) % 10; meth[m] = meth.get(m, 0) + 1
+        tc = tm[i] + 3600000
+        d = dt.datetime.fromtimestamp((tc - 1) / 1000, ZoneInfo(z)).date()
+        for back in range(4):
+            dd = d - dt.timedelta(days=back)
+            mid = int(dt.datetime(dd.year, dd.month, dd.day, tzinfo=ZoneInfo(z)).timestamp() * 1000)
+            S, E = mid + a * 60000, mid + b * 60000
+            if E <= tc: break
+        if m == 0 or S < t0: continue
+        sel = (lt >= S) & (lt < E)
+        if not sel.any(): continue
+        ncmp += 1
+        h, l = p["PARITY S6 sessFinHx [L1]"][i], p["PARITY S6 sessFinLx [L1]"][i]
+        if h == lh[sel].max() and l == ll[sel].min(): neq += 1
+    good = ncmp > 0 and neq == ncmp and meth.get(1, 0) > 0
+    bad += 0 if good else 1
+    print(f"  [S6_NQ60_opt] {'custom 0000-0400 Asia/Kolkata' if sid == 5 else 'OR15'}: {nfin} finalised (methods {meth}); EXACT from 2026-01-21 equal to the NQ_5m bars inside the instance: {neq}/{ncmp}")
+sys.exit(1 if bad else 0)
+B14EOF
+
+echo "B15 · HOLE (R-25), tdIdx (R-14) and the FX / Equity templates, on the test copy out/S6_tc.pine (evParsed / evRejected plots replaced)"
+b15=0
+for spec in "S6_TC_NQ60:ref_s6_sessions_NQ_1h_ltf:slotIdx thinWin brkN brkK1 brkK2 brkK3 brkT hole" \
+            "S6_TC_BTC60:ref_s6_sessions_BTC_1h_b8000_ltf:slotIdx thinWin brkN brkK1 brkK2 brkK3 brkT hole" \
+            "S6_TC_EUREX:ref_s6_sessions_NQ_5m_b1500_eurex:thinWin brkN brkK1 brkK2 brkK3 brkT hole" \
+            "S6_TC_NQ60_fx:ref_s6_sessions_NQ_1h_ltf_fx:slotIdx thinWin brkN brkK1 brkK2 brkK3 brkT hole" \
+            "S6_TC_NQ60_eq:ref_s6_sessions_NQ_1h_ltf_eq:slotIdx thinWin brkN brkK1 brkK2 brkK3 brkT hole"; do
+  IFS=: read -r run ref cols <<< "$spec"
+  parity $run $ref $cols || b15=1
+done
+$PY - "$OUT" "$R/out" <<'B15EOF' || b15=1
+import json, sys, gzip, csv, datetime as dt
+from zoneinfo import ZoneInfo
+out, rout = sys.argv[1], sys.argv[2]
+NY, UTC = ZoneInfo("America/New_York"), dt.timezone.utc
+E0 = dt.date(1970, 1, 1)
+def td(t, tpl):
+    # ARCH §20.2 R-14 as read at S6: weekday count of the New York date after the day roll (CME + 6 h, FX + 7 h,
+    # equity 0), Saturday and Sunday counted as the next Monday; crypto and no template: the UTC date (days since 1970)
+    if tpl in ("CME", "FX", "EQUITY"):
+        sh = {"CME": 6, "FX": 7, "EQUITY": 0}[tpl]
+        dn = (dt.datetime.fromtimestamp(t / 1000 + sh * 3600, NY).date() - E0).days
+        return 5 * ((dn + 3) // 7) + min((dn + 3) % 7, 5)
+    return (dt.datetime.fromtimestamp(t / 1000, UTC).date() - E0).days
+bad = 0
+for run, tpl, ref in (("S6_TC_NQ60", "CME", "NQ_1h_ltf"), ("S6_TC_BTC60", "CRYPTO", "BTC_1h_b8000_ltf"), ("S6_TC_EUREX", None, "NQ_5m_b1500_eurex"),
+                      ("S6_TC_NQ60_fx", "FX", "NQ_1h_ltf_fx"), ("S6_TC_NQ60_eq", "EQUITY", "NQ_1h_ltf_eq")):
+    j = json.load(open(f"{out}/{run}.json")); tm = j["times"]; p = j["plots"]
+    x, h = p["PARITY S6 tdIdx [L3]"], p["PARITY S6 hole [L3]"]
+    mm = sum(1 for t, v in zip(tm, x) if v != td(t, tpl))
+    steps = {}
+    for a, b in zip(x, x[1:]): steps[b - a] = steps.get(b - a, 0) + 1
+    with gzip.open(f"{rout}/ref_s6_sessions_{ref}.csv.gz", "rt") as fh:
+        rh = sum(int(float(r["hole"])) for r in csv.DictReader(fh))
+    bad += mm
+    print(f"  [{run}] template {tpl}: tdIdx {mm} mismatches on {len(tm)} bars (steps between bars {dict(sorted(steps.items()))}); HOLE bars {sum(h)} (reference {rh})")
+sys.exit(1 if bad else 0)
+B15EOF
+[ $b15 -eq 0 ] && echo "B15: PASS" || { echo "B15: FAIL"; rc=1; }
 exit $rc

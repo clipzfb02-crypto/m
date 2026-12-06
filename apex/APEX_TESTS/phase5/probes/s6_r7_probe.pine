@@ -1,0 +1,34 @@
+//@version=6
+// S6 R7 probe (ARCH §16.1 R7, §20.2 R-29; ref_s6_sessions.md §2.7). The object form that APEX_ULTIMATE.pine uses
+// (one request.security_lower_tf call returning an array of R7Bar objects) against the scalar form of the reference's
+// probe (three calls for high, low and time), on the same 30-minute timeframe as the shipped R7 on NQ 1h. Per bar:
+// the number of intrabars of each form, the number of intrabars whose h / l / t differ between the forms, and the first
+// intrabar's open time. behavioural/S6.sh runs it on NQ 1h with and without --lower and requires equal sizes and
+// 0 differences on every bar. Test support only: never part of the indicator.
+indicator("APEX S6 R7 probe", overlay = true)
+
+type R7Bar
+    float h
+    float l
+    int   t
+
+array<R7Bar> ob = request.security_lower_tf(syminfo.tickerid, "30", R7Bar.new(high, low, time), ignore_invalid_timeframe = true)
+array<float> sh = request.security_lower_tf(syminfo.tickerid, "30", high, ignore_invalid_timeframe = true)
+array<float> sl = request.security_lower_tf(syminfo.tickerid, "30", low, ignore_invalid_timeframe = true)
+array<int>   st = request.security_lower_tf(syminfo.tickerid, "30", time, ignore_invalid_timeframe = true)
+
+int nO  = na(ob) ? -1 : ob.size()
+int nS  = na(sh) ? -1 : sh.size()
+int nSl = na(sl) ? -1 : sl.size()
+int nSt = na(st) ? -1 : st.size()
+int bad = 0
+if nO == nS and nO == nSl and nO == nSt and nO > 0
+    for i = 0 to nO - 1
+        R7Bar o = ob.get(i)
+        if o.h != sh.get(i) or o.l != sl.get(i) or o.t != st.get(i)
+            bad += 1
+plot(nO, "nObj")
+plot(nS == nSl and nS == nSt ? nS : -2, "nScalar")
+plot(bad, "bad")
+plot(nO > 0 ? ob.first().t : na, "t0")
+plot(nO > 0 ? ob.first().h : na, "h0")
