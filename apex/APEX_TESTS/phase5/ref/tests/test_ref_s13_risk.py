@@ -684,20 +684,26 @@ class TestCheck(unittest.TestCase):
         """Usage card section 2.5 / 4 (verifier 2026-12-06): a na CRR' / gapR / CRR'_fix / L_real is accepted only on
         survNeed = 0 bars; skipping the survival term elsewhere (e.g. on CMR_H > 0.10 or the non-leading side, the
         S14 reading of ARCH section 12.3) is a mismatch."""
-        o = self.out
+        prm = {"em_source": "fallback", "e12": False, "events": EVENTS3}      # the FOMC 2026-01-28 is in the span
+        o = r.compute(self.df, 5, self.info, prm, symbol="NQ")
         need = o["survNeedUp"].to_numpy() == 1
         eng = o["engine"].to_numpy() == 1
         has_v = ~np.isnan(o["crrPUp"].to_numpy(dtype=float))
-        ov0 = {nm: np.where(~need, np.nan, o[nm].to_numpy(dtype=float)) for nm in
-               ("crrPUp", "gapRUp", "crrPfixUp", "lRealUp")}
-        self.assertGreater(int(np.sum(~need & eng & has_v)), 0)                # some survNeed = 0 bars carry values
-        res = self.run_check("surv_na_ok", overrides=ov0)
+        self.assertGreater(int(np.sum(~need & eng & has_v)), 0)                # tier-A POOR bars carry values
+        cols = ("crrPUp", "gapRUp", "crrPfixUp", "lRealUp")
+
+        def chk(name, ov):
+            path = write_export(os.path.join(self.tmp, name + ".json"), self.df, o, "5", "CME_MINI:NQ1!", ov)
+            return r.check(path, params={"events": EVENTS3}, ref_out=os.path.join(self.tmp, "ref_" + name + ".csv.gz"))
+
+        res = chk("surv_na_ok", {nm: np.where(~need, np.nan, o[nm].to_numpy(dtype=float)) for nm in cols})
         self.assertEqual(res.code, 0, "\n".join(res.lines))
+        self.assertEqual(res.summary["columns"]["crrPUp"]["na_mismatch"], 0)
         idx = np.flatnonzero(need & eng)[::7]
-        ov1 = {nm: o[nm].to_numpy(dtype=float).copy() for nm in ("crrPUp", "gapRUp", "crrPfixUp", "lRealUp")}
+        ov1 = {nm: o[nm].to_numpy(dtype=float).copy() for nm in cols}
         for v in ov1.values():
             v[idx] = np.nan
-        res = self.run_check("surv_na_bad", overrides=ov1)
+        res = chk("surv_na_bad", ov1)
         self.assertEqual(res.code, 1)
         self.assertEqual(res.summary["columns"]["crrPUp"]["na_mismatch"], len(idx))
 
