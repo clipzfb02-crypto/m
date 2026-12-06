@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S5. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S6. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -44,8 +44,22 @@
 //  sStr, trState or A_c yet except the PARITY plots. S5 removed v2's "Swing
 //  Pivot Length" input and ta.pivothigh / ta.pivotlow: chart swings are the
 //  p = 5 pivots.
-//  The "// §NN" markers follow the ARCH §5 layout; §09 does not exist yet (S6
-//  moves the session trackers out of §10).
+//  S6 built M12 and M14 (ARCH §3.1 rows 12, 14; §11.2-§11.3; MATH F-17, F-23-
+//  F-25). The session template (CME / FX / crypto / equity / none) comes from
+//  syminfo.type and syminfo.prefix: futures get CME only on a CME, CBOT, COMEX
+//  or NYMEX prefix. Five home-zone sessions (Asia 0900-1300 Asia/Tokyo, London
+//  0700-1000 Europe/London, NY AM 0930-1200 and NY PM 1330-1600 New York, a
+//  custom one OFF) take their bounds from timestamp() of the bar's own local
+//  date. A session's high and low are EXACT when no chart bar straddles its
+//  bounds, or when R7's intrabars resolve the straddling bars, and APPROX
+//  otherwise; they are final at the close of the chart bar that contains the
+//  session end. §09 also gives the 30-minute slot index, THIN_WINDOW (CME
+//  only), the scheduled-break plan (bar offsets k of the halts, weekends and
+//  RTH overnights ahead of the bar's close) and the event state of the manual
+//  event list (parsed once in §08; lines that do not parse are counted, never
+//  given a tier). HOLE no longer flags the template's scheduled breaks. S6
+//  removed v2's session inputs and its single session time zone input.
+//  The "// §NN" markers follow the ARCH §5 layout.
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
 //  realtime alert delivery and the Pine Profiler have not been run. The offline
@@ -53,7 +67,7 @@
 //  data) are not a TradingView compile and cannot prove TradingView behaviour.
 //  No "non-repainting" claim is made until the Phase 6 repaint audit passes.
 // ───────────────────────────────────────────────────────────────────────────────
-//  Inherited DOL v2 engine (true of the code at S5; superseded as steps land):
+//  Inherited DOL v2 engine (true of the code at S6; superseded as steps land):
 //
 //  Pools liquidity targets (chart / STF / HTF swings, PDH-PDL, PWH-PWL, session
 //  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers) on confirmed bars
@@ -76,8 +90,10 @@
 //  [1]-offset series with lookahead_on and never requests a timeframe below the
 //  chart's; the bias table shows each row as of the last completed bar of its
 //  timeframe before the current one (no fresh read, ARCH §16.1). The one lower-
-//  timeframe request (R7) is declared for S6 and read nowhere yet. The intrabar
-//  sweep alert is deliberately live (unclosed data).
+//  timeframe request (R7) is read only in the confirmed-bar block, and only its
+//  intrabars that open inside a session enter that session's high and low
+//  (ARCH §15 rule 7). The intrabar sweep alert is deliberately live (unclosed
+//  data).
 // ═══════════════════════════════════════════════════════════════════════════════
 indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
   max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)
@@ -286,6 +302,56 @@ const float RHO_HE_D = 0.06
 const float RHO_HS_S = 0.25
 const float RHO_SE_S = 0.36
 const float RHO_HE_S = 0.08
+
+// M12 Session & Time Engine (ARCH §3.1 row 12, §15 rules 6-7, §16.1 R7, §17.5 ⑤; MATH F-17, F-23, F-24; E8 D.2;
+// E12 C3-C5 and R10). The session template is the market calendar behind the slot zone, THIN_WINDOW and the
+// scheduled breaks; an unknown template has none of them (gap risk INCOMPLETE, thin multiplier off; E12 C4 rule 7).
+const int    TPL_NONE   = 0
+const int    TPL_CME    = 1           // CME futures: halt Mon-Thu 17:00-18:00 ET; weekend Fri 17:00 -> Sun 18:00 ET
+const int    TPL_FX     = 2           // FX: weekend Fri 17:00 -> Sun 17:00 ET
+const int    TPL_CRYPTO = 3           // crypto: 24x7, no scheduled break; slots in UTC
+const int    TPL_EQ     = 4           // RTH-only equity: overnight Mon-Thu 16:00 -> 09:30 ET; weekend Fri 16:00 -> Mon 09:30
+const string TZ_NY      = "America/New_York"
+const string TZ_UTC     = "Etc/UTC"
+// Sessions: ids 1-5 = Asia, London, NY AM, NY PM, custom (array index id - 1; sessIn bit id - 1; the tens digit of
+// the finalisation code). Each runs on its home zone's local dates, [S, E) with E after S on the same date.
+const int    N_SESS     = 5
+// Session high / low method (MATH F-23; E8 B.2): EXACT on the chart grid (no chart bar straddles S or E), EXACT through
+// R7 (every straddling bar resolved by its intrabars that open in [S, E)), or APPROX (a straddling bar without usable
+// intrabars counts with its own high and low when it opens inside [S, E): E8 A1).
+const int    SM_APPROX  = 0
+const int    SM_LTF     = 1
+const int    SM_GRID    = 2
+// Sessions run on intraday charts up to 7 h: an instance is keyed by the local date of the bar's open, and a longer bar
+// could reach the next date's London open (07:00 local).
+const int    SESS_MAXSEC = 25200
+// THIN_WINDOW (MATH F-24; E12 C3): the bar opens in 16:00-18:00 ET, on the CME template only (E12 R10 pass 2: applied
+// to every symbol it raised BTC's cost to 13.75 bp).
+const int    THIN_FROM  = 960         // minutes after midnight, New York
+const int    THIN_TO    = 1080
+// Scheduled-break plan (MATH F-24, F-58; ARCH §11.2): break types, the breaks listed per bar, and the loop guard of
+// the calendar walk (calendar days; a walk that ends on the guard leaves the plan na, never a short count).
+const int    BRK_HALT      = 1
+const int    BRK_WEEKEND   = 2
+const int    BRK_OVERNIGHT = 3
+const int    BRK_LIST      = 3        // ARCH §11.2: at most 3 break terms
+const int    BRK_SCAN_DAYS = 400
+const int    DAY_MS     = 86400000
+const int    MIN_MS     = 60000
+// M14 Event Calendar (ARCH §11.3; MATH F-25; E12 C5 and R10.4): at most 200 events; tiers 1 A-FOMC (window 5 min
+// before / 120 after), 2 A (5 / 45), 3 B (2 / 15). The first 15 min after an A or A-FOMC event are POOR.
+const int    EV_MAX      = 200
+const int    EV_NONE     = 0
+const int    EV_MARGINAL = 1
+const int    EV_POOR     = 2
+const int    EV_POOR_MIN = 15
+const int    EV_PRE_MAX  = 5          // the longest pre-window (minutes): bounds the event scan
+const int    EV_POST_MAX = 120        // the longest post-window
+const int    EVL_OK      = 0          // event list state: OK
+const int    EVL_EMPTY   = 1          // no valid line: event risk unknown (disclosed, never blocking; ARCH §22.1 Q3)
+const int    EVL_STALE   = 2          // every listed event lies before this bar
+// One event line: "YYYY-MM-DD HH:MM T" (one space between date and time, whitespace before the tier)
+const string EV_RX       = "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\s+\\S+$"
 
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
