@@ -77,6 +77,11 @@ Formulas (bar t = Pine bar_index of the run; "engine" = dataOK, ARCH §4.2 E0; a
              for the five state columns; e.g. 32322 = n_eff class NORMAL shown PROVISIONAL, dashed, CME cap text).
   band     NORMAL/PROVISIONAL: the tercile quantiles; U0: Hazen of the union of the three k = H rings
            ("quantiles from the three rings pooled", FORECAST §3.6); NONE: na.  bandQ10H/bandQ50H/bandQ90H.
+           DESIGN-SILENT in U0 (verifier note 2026-12-06): FORECAST §8.3 rows 13-14 literally read
+           C_t + A_t Q_{H,g_t}(p) ("na when status NONE") and §3.4 feeds plots 13-14 from the per-tercile mirror,
+           while §3.6 draws the U0 polygon from the pooled rings ("sorted on the last bar"). u0_band "pooled"
+           (default: the plotted range = the drawn band) | "tercile" (the §8.3 formula: q10H/q90H of g_t in U0 too)
+           | "na". The drawn U0 polygon (cone_at) is pooled under every setting.
   rangeQ10/rangeQ90 = C_t + A_t * bandQ10H / bandQ90H   ARCH §13.6 plots 13-14 ("Range q10/q90 at H [L2]")
   M_Hg     = Hazen median of abs(z) over R_{H,g_t} (order statistics by a two-sorted-run selection)   F-41
   EM_H     = A_t * M_Hg if nT >= 10H, else A_t * 0.42156 sqrt(H) (emModel = 1, "model")         F-41
@@ -122,7 +127,7 @@ ARCH-vs-experiment differences (ARCH wins; the usage card ref_s11_cone.md has th
       ES_1h gives 0.724; this is the CME 1h out-of-sample shortfall that made ARCH §6.3 cap the cone at H >= 40 with no
       coverage claim (E17 R10.5). Uncapped, NQ_1h at H = 20 gives 0.780 and NQL_1h at H = 60 0.789 (within 3 pp).
 DESIGN-SILENT choices (parameters; the defaults follow the nearest ARCH/FORECAST text, see the card):
-  hole_rule ("template" | "dt" | "none"), u0_band ("pooled" | "na"), cov_status ("band" | "any"), the cap-text
+  hole_rule ("template" | "dt" | "none"), u0_band ("pooled" | "tercile" | "na"), cov_status ("band" | "any"), the cap-text
   precedence on CME 15m-30m charts, noneWait clipped at 0 when g_t is na after the pooled count reached 10 H,
   em_fallback_c (0.42156: MATH F-41 / FORECAST §3.7 / RT_math; ARCH prose rounds it to 0.4216), status NONE and the
   EM_H fallback while g_t is na, qData's denominator H at the start of the data, cs = 0.80 with no scored origin,
@@ -222,7 +227,7 @@ PARAMS: Dict[str, Any] = {
     "cap_15_30": True,        # F-40 / FORECAST §3.6 (E17 B1 T5; VC)
     "cap_cme": True,          # ARCH §6.3 / F-40 / A-44: EQIDX or ENERGY, TF 5m-1h, H >= 40 (decision 2026-12-05)
     "asset_class": None,      # None = F-05 from the run_pinets.mjs preset of --symbol (root + type); else a class name
-    "u0_band": "pooled",      # FORECAST §3.6 (U0 band = pooled quantiles) | "na"
+    "u0_band": "pooled",      # FORECAST §3.6 (U0 band = pooled quantiles) | "tercile" (FORECAST §8.3 literal) | "na"
     "cov_status": "band",     # FORECAST §4.1 FI-13: origins only in NORMAL/PROVISIONAL | "any" (any tercile band)
     "cov_target": 0.80,       # F-42/F-43
     "fqs_n": 25.0,            # F-43 Q_n and the c_s prior weight
@@ -263,7 +268,7 @@ def _params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
             raise KeyError(f"unknown parameter {k!r}; known: {sorted(PARAMS)}")
         p[k] = v
     for k, allowed in (("quantile", ("hazen", "linear")), ("hole_rule", ("template", "dt", "none")),
-                       ("u0_band", ("pooled", "na")), ("cov_status", ("band", "any")),
+                       ("u0_band", ("pooled", "tercile", "na")), ("cov_status", ("band", "any")),
                        ("compare", ("raw", "tv9")), ("gap_compare", ("raw", "tv9")),
                        ("pct_na_rule", ("docs", "pinets")), ("engine", ("dataOK", "all"))):
         if p[k] not in allowed:
@@ -737,6 +742,8 @@ def run_cone(close: Any, atr14: Any, terc: Any, hole: Any, engine: Any, tau: Any
             elif st == U0 and p["u0_band"] == "pooled":
                 merged = list(heapq.merge(*(rings[H][gg].mirror for gg in range(3))))
                 band = [quantile_sorted(merged, pp, qm) for pp in QPS]
+            elif st == U0 and p["u0_band"] == "tercile":
+                band = [col["q10H"][t], col["q50H"][t], col["q90H"][t]]
             else:
                 band = [math.nan] * 3
         else:

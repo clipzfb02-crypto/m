@@ -8,6 +8,7 @@
   - the S11 step writer (BUILD_PLAN S11, M20 Forecast: U3 cone, coverage ring, EM_H, FQS; split S11a rings + quantiles, S11b coverage + FQS + rendering);
   - Phase 6 SUT-R (VALIDATION_PLAN §1.1).
 - **Written:** 2026-12-06 by the S11 test-support agent (BUILD_PLAN process rule 6).
+- **Verified:** 2026-12-06 by an independent verifier, who did not write it (section 9). A second implementation written from ARCH §9.2/§9.3/§6.3 and MATH F-19/F-37…F-43 (its own Pine ATR, `ta.percentrank` tercile and dt HOLE; brute-force re-sort of every ring on every bar) equals the reference on every compared column and bar of nine runs, apart from three documented conventions. No formula defect was found. Changes: a `u0_band: "tercile"` option (FORECAST §8.3's literal formula for plots 13-14 in U0), the template-HOLE wording in section 2.1, and a note that the E1 verbatim check at W = W_g is vacuous on these files.
 - **Independence:** written only from these sources:
   - ARCH §9.2, §9.3, §6.1, §6.3, §6.4, §4.2 E0/E12, §4.3 V1, §13.5, §13.6, §16.2, §17.3, and the red teams RT_pine P-16 and RT_math M-3, M-13, M-15, M-28;
   - MATH F-02, F-05, F-06, F-19, F-37…F-43, EX-13, EX-14, EX-15, EX-22, EX-29;
@@ -49,7 +50,10 @@ K    = {1, 3, round(H/6), round(H/3), round(H/2), round(2H/3), round(5H/6), H}, 
        // H = 60: 1 3 10 20 30 40 50 60; H = 20: 1 3 7 10 13 17 20 (round(10/3) = 3 duplicates 3)
 
 // tercile (F-19, the S9 export): psi = ta.percentrank(A/C, 500); g = psi < 33.33 ? 0 : psi < 66.67 ? 1 : 2; na until bar 513
-// HOLE (F-06): the bar opens > 240 min after the previous bar's close and the gap is NOT scheduled break time
+// HOLE (F-06): the time from the previous bar's close to this bar's open, MINUS the scheduled break time inside it
+//   (daily halt, weekend; S6 template), exceeds 240 min. Holidays and early closes are not predicted (F-24), so they
+//   count: NQ 1h has 5 (Good Friday x2, Thanksgiving, Dec 24-25, Jan 1); a 13:00 -> 18:00 holiday halt is 4 h after
+//   the 17:00 break is removed, so it is not a HOLE. The S11 Pine reads the S3/S6 flag; it does not recompute it.
 
 // 1. ring appends, engine bars only (ARCH §4.2 E12): for each k in K, s = bar_index - k
 //    skip if s < 0, A[k] na or <= 0, terc[k] na, or ANY HOLE on bars s+1..t   (GAP windows are kept, RT_math M-3)
@@ -70,6 +74,7 @@ style = NORMAL solid; PROVISIONAL dashed; U0 solid iff pooled >= 25H and capC ==
 // asset class (MATH F-05): only when syminfo.type == "futures": root in ES MES NQ MNQ YM MYM RTY M2K -> EQIDX,
 // CL MCL -> ENERGY. A stock called "ES" is not EQIDX.
 // 5. band: NORMAL/PROVISIONAL = q10H/q90H; U0 = Hazen of the union of the three k = H rings; NONE = na
+//    (U0 is DESIGN-SILENT for the plots: FORECAST §8.3 literally gives the current tercile's q there; section 5)
 //    rangeQ10/rangeQ90 = close + A * band (price)
 // 6. M_Hg = Hazen median of |z| over the current tercile's k = H ring (the twin's two-sorted-run selection, no sort);
 //    EM_H = A * (nT >= 10H ? M_Hg : EMC); emModel = nT < 10H or terc na
@@ -89,7 +94,7 @@ Permanent data-window plots (ARCH §13.6, `display.data_window`). These stay aft
 
 | # | Title | Reference column | Unit | na rule and warm-up | Compare |
 |---|---|---|---|---|---|
-| 13 | `Range q10 at H [L2]` | `rangeQ10` | price | na while the status is NONE or A is na. In U0 it is the **pooled** band. First non-na bar: 1,172 on NQ 1h at H = 60 | 1e-9·max(1, \|x\|) |
+| 13 | `Range q10 at H [L2]` | `rangeQ10` | price | na while the status is NONE or A is na. In U0 it is the **pooled** band (the drawn band; DESIGN-SILENT, section 5: if the Pine follows FORECAST §8.3 literally, C + A·q10H of the current tercile, run the reference with `--params '{"u0_band": "tercile"}'` and record it). First non-na bar: 1,172 on NQ 1h at H = 60 | 1e-9·max(1, \|x\|) |
 | 14 | `Range q90 at H [L2]` | `rangeQ90` | price | as row 13 | 1e-9·max(1, \|x\|) |
 | 15 | `Range coverage [R]` | `covHat` | **fraction 0-1** (plot the fraction, not percent: `compare_pinets` has no scale) | na until covNeff = count·S/H ≥ 25. First bar 4,019 on NQ 1h with the template HOLE; **never** with the dt HOLE (section 2.3) | 1e-9 |
 
@@ -249,7 +254,7 @@ Triage parameters (`--params`, recorded in the sidecar):
 - `hole_rule`: `"template"` (default, F-06), `"dt"` (S3 today) or `"none"`.
 - `quantile`: `"linear"` (E1's pandas type 7) to show an estimator slip. Hazen and type 7 differ by up to 0.80 ATR on the same rings.
 - `atr_round: 10` for the PineTS rounding of A.
-- `u0_band: "na"`, `cov_status: "any"` (FI-13 off), `cap_15_30` / `cap_cme: false` (what a VP-D4 lift would show).
+- `u0_band: "tercile"` (FORECAST §8.3 literal for plots 13-14 in U0) or `"na"`, `cov_status: "any"` (FI-13 off), `cap_15_30` / `cap_cme: false` (what a VP-D4 lift would show).
 - `asset_class`: overrides the F-05 class of `--symbol`.
 - `engine: "all"`.
 
@@ -306,7 +311,7 @@ Triage parameters (`--params`, recorded in the sidecar):
 
 **DESIGN-SILENT choices.** Each is a parameter; the default follows the nearest ARCH/FORECAST text.
 - `hole_rule` "template": the holiday calendar is not predicted, so an unscheduled holiday gap is a HOLE.
-- `u0_band` "pooled": FORECAST §3.6.
+- `u0_band` "pooled": the U0 values of plots 13-14 equal the drawn U0 band (FORECAST §3.6 "quantiles from the three rings pooled") and are non-na whenever the status is not NONE (FORECAST §8.3 "na when status NONE"). **Verifier note (2026-12-06):** FORECAST §8.3 writes the plot as C_t + A_t·Q_{H,g_t}, and §3.4 feeds plots 13-14 from the per-tercile k = H mirror, while §3.6 sorts the pooled rings on the last bar only. A Pine that follows §8.3 literally (cheaper: no per-bar pooled selection, which ARCH §16.4 does not budget) plots the current tercile's q10H/q90H in U0. The two differ on every U0 bar (NQ 1h H = 60: 1,289 bars, median 0.95 ATR at q10, up to 4.9; BTC 1h b8000: up to 19.6 ATR), so the step writer picks one, records it in STEP_LOG, and runs the reference with `--params '{"u0_band": "tercile"}'` for the literal reading. Every other column and the drawn polygon are the same under both.
 - `cov_status` "band": FI-13.
 - On a CME 15m-30m chart with H ≥ 40 the 15m cap text wins (the S11 card: "on a 15m chart at H = 40 the 15m cap text shows").
 - `noneWait` is clipped at 0 when g is na after the pooled count has reached 10H.
@@ -348,7 +353,7 @@ On all nine runs:
 - **cap_check:** pass.
 - **E1 parity** (the seven `--e1-parity` runs):
   - engine vs E1 port (Hazen, same rings): max |Δ| ≤ 1.5e-13;
-  - port vs E1 verbatim `rolling_q_group` (type 7, min_periods = W): max |Δ| ≤ 1.4e-17;
+  - port vs E1 verbatim `rolling_q_group` (type 7, min_periods = W): max |Δ| ≤ 1.4e-17. At W = W_g a tercile ring rarely holds W_g values on these files (NQ 1h: E1 gives no value at W = 1,980, which passes vacuously), so the comparison that carries the validation is the one at E1's pre-registered W = 666 (NQ 1h: 3,353 bars with a value); `port_validated_against_e1` requires at least one non-vacuous window;
   - `port_validated_against_e1` true.
 
 **The cap bullet, by run:**
@@ -414,3 +419,40 @@ On all nine runs:
 - **Summaries:** `coverage_full`, `status_timeline`, `summarize`.
 - **Checks on a PineTS run:** `e1_check(run, df, tf_min, symbol, ...)` and `poly_check(run, summary)`.
 - **CLI:** `main`.
+
+## 9. Independent verification (2026-12-06)
+
+**Method.** A second engine (about 240 lines, scratchpad only) was written from ARCH §9.2, §9.3, §6.3 and MATH F-19, F-37…F-43 before reading `run_cone`. It computes its own `ta.atr(14)` (RMA seeded by the SMA of the first 14 TR, docs `ta.atr`/`ta.rma`), its own tercile (`ta.percentrank`: the share of the previous 500 values ≤ the current one, na if any value in the window is na), its own dt HOLE and GAP, keeps the rings in plain deques, and re-sorts every ring on every bar (so it is also a whole-file A-19 check). The caps were set by hand from ARCH §6.3.
+
+**Per-bar agreement** (50 columns; relative 1e-9, na == na):
+
+| Run | HOLE fed to the second engine | Result |
+|---|---|---|
+| NQ 1h, H = 60 | its own dt rule (reference `hole_rule: "dt"`, 64 HOLE bars) | every column equal (quantiles ≤ 1.5e-15 relative) except the conventions below |
+| NQ 1h, H = 60 | the reference's template flags (5 bars) | same |
+| ES 5m b8000, H = 60 and H = 20 | template (0 bars) | same |
+| BTC 1h b8000, H = 60 | template (0 bars) | same, plus `engine` on bars 13-14 (A = 0 there; the reference follows S3's `dataOK` = A > 0) |
+| NQ 15m, H = 40 (15m cap) | template (1 bar) | same |
+| NQ 1h `--bars 1300` (last bar U0), `--bars 1000` (last bar NONE), ES 5m H = 20 `--bars 1100` (last bar U0), NQ 1h H = 20 `--skip 1000 --bars 5000` | template | same |
+
+The three conventions that differ are documented choices, not defects:
+- `gAge`/`qReg`: the second engine counted the bars that hold the current tercile (1 on a change bar); the reference counts bars since the change (0 on a change bar), exactly as `ref_s9_vol` (S9 card: `qReg [L2]` is an S9 export). `fqs` differs only on the bars where `qReg` does.
+- `emModel` is na, not 1, on the bars before the first engine bar (held state).
+
+**Last-bar polygon** (√k interpolation, Q̃_0 = 0): equal to ≤ 3.6e-12 in price, same bar indices, on NQ 1h, ES 5m (H = 60 and 20), BTC 1h, NQ 15m and both U0 runs (pooled anchors); no polygon on the NONE run.
+
+**Hand checks (a third, vectorised route: every origin s ≤ t − H with g_s = g_t, A_s > 0 and no HOLE on s+1..s+H, the last W_g of them, numpy Hazen):**
+- q10H/q50H/q90H and M_Hg at NQ 1h bars 595 (one value in the ring), 1,172, 2,500 (both U0), 4,079 (the Thanksgiving HOLE bar), 4,100 and 6,270 equal the reference to 10 decimals; the pooled U0 band and the EM_H fallback A·0.42156·√60 at bars 1,172 and 2,500 too.
+- The HOLE skip: `nHPack` is constant on bars 4,079-4,138 and moves again at 4,139.
+- The first U0 bar is 1,172 = 513 + 60 + 600 − 1 (pooled count 600); the first `Range coverage [R]` bar is 4,019 (300 scored origins, n_eff 25.0); no coverage origin has τ mod 5 ≠ 0 (760 origins, across the 2025-11-02 DST change).
+- EX-13 (q10 −2.56, q50 0.20, q90 3.28, median |z| 1.40), EX-22 (FQS 49.97 ≈ 50.0) and EX-29 (Wilson [0.576, 0.892]) by hand.
+- Full-history coverage recomputed from the second engine's bands: 0.736267 on 3,750 bars (NQ 1h, H = 60), 0.781199 (ES 5m), 0.785148 (ES 5m H = 20), 0.857040 (BTC 1h), the reference's numbers exactly. The E9 conflict is therefore real on this file, not a reference error.
+
+**Pine semantics checked against the docs mirror:** `math.round` (ties up), `ta.percentrank` (previous values ≤ current; na rule), `ta.atr`/`ta.rma`/`ta.tr(true)` (bar 0 = high − low, first A at bar 13), `array.binary_search_leftmost`/`_rightmost` (the not-found returns that make leftmost unusable as an insert position), `array.percentile_linear_interpolation` (rule undocumented), `polyline.new` (one polyline carries both `fill_color` and a dashed `line_style`, so "exactly one closed cone polyline" is achievable in PROVISIONAL).
+
+**Runs of the card's own commands:** the 41 self-tests pass (61 s); `compute` on NQ 1h with `--a19 3000 --e1-parity` (A-19 0 mismatches; E1 parity max 3.2e-14; port vs E1 verbatim 0.0 at W = 666); `--a19 3000 --a19-start 3271` gives `a19Diff` = 0 on exactly bars 3,271-6,270; section 3 step 9 end to end on the twin (compare_pinets MATCH 299,982 values in 48 columns, e1-check max 5.6e-11, poly-check 122 points max 6.9e-9).
+
+**Changes made:**
+1. `u0_band: "tercile"` (module, tests, sections 2.2, 3 and 5). FORECAST §8.3 writes plots 13-14 as C_t + A_t·Q_{H,g_t} and §3.4 feeds them from the per-tercile mirror, while the reference's default plots the pooled band in U0. The default is unchanged; the step writer chooses and records it.
+2. Section 2.1: the template HOLE rule is "gap minus the scheduled break time inside it > 240 min", not "the gap is not scheduled break time" (a 13:00 → 18:00 holiday halt is not a HOLE).
+3. Section 6: the E1 verbatim check at W = W_g passes vacuously on NQ 1h (no value at W = 1,980); the validation rests on W = 666.

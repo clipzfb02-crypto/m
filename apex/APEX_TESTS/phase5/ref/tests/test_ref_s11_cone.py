@@ -528,6 +528,20 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(cols["rangeQ90"][t], C[t] + A[t] * s11.hazen(pooled, 90))
         cols2, _ = s11.run_cone(C, A, G, HL, np.ones(n, bool), np.arange(n), H, 60, {"warm_bars": 0, "u0_band": "na"})
         self.assertTrue(math.isnan(cols2["bandQ10H"][t]))
+        # "tercile" = FORECAST §8.3 literal (C + A Q_{H,g_t} in U0 too); every other column is unchanged
+        cols3, state3 = s11.run_cone(C, A, G, HL, np.ones(n, bool), np.arange(n), H, 60,
+                                     {"warm_bars": 0, "u0_band": "tercile"})
+        tq = sorted(b[1])
+        self.assertTrue(len(tq) > 0)
+        self.assertEqual(cols3["bandQ10H"][t], s11.hazen(tq, 10))
+        self.assertEqual(cols3["bandQ10H"][t], cols3["q10H"][t])
+        self.assertEqual(cols3["rangeQ90"][t], C[t] + A[t] * s11.hazen(tq, 90))
+        for c in ("coneCode", "q10H", "q90H", "EM_H", "covPack", "fqs"):
+            self.assertTrue(np.array_equal(cols3[c], cols[c], equal_nan=True), c)
+        cone3 = s11.cone_at(state3, t, C[t], A[t], G[t], s11.U0)           # the drawn U0 polygon stays pooled
+        self.assertTrue(cone3["pooled"])
+        self.assertEqual(json.dumps(cone3, sort_keys=True),
+                         json.dumps(s11.cone_at(state, t, C[t], A[t], G[t], s11.U0), sort_keys=True))
 
     def test_polygon(self):
         H = 5
