@@ -243,6 +243,29 @@ class TestCosts(unittest.TestCase):
         bps = [float(r.cost_price(r.cost_model(btc, {"scenario": s}), [1e4], [0])[0][0]) for s in r.SCENARIOS]
         self.assertEqual([round(b, 9) for b in bps], [10.0, 12.5, 17.0])
 
+    def test_manual_scenario_d2(self):
+        """D2 (verifier 2026-12-06): Manual costs ignore the scenario by default; "apply" follows E12 C3 / the E12
+        R10 sketch on the entered spread and slippage and never changes the fee term."""
+        nq, eur = r.load_symbol_info("NQ"), r.load_symbol_info("EURUSD")
+        man = {"spread": 2.0, "slip": 1.0, "fee": 5.0, "pct": 0.01}
+        fee_t = 2 * 5.0 / 5.0                                                 # 2F/TV on NQ (TV = 0.25 * 20)
+        want = {"LOW": fee_t, "BASE": 2 + 2 + fee_t, "STRESS": 2 * 2 + 3.0 + fee_t}
+        for s in r.SCENARIOS:
+            ign = r.cost_model(nq, {"cost_source": "manual", "manual": man, "scenario": s})
+            app = r.cost_model(nq, {"cost_source": "manual", "manual": man, "scenario": s, "manual_scenario": "apply"})
+            self.assertAlmostEqual(float(r.cost_price(ign, [2e4], [0])[1][0]), want["BASE"], places=12)
+            self.assertAlmostEqual(float(r.cost_price(app, [2e4], [0])[1][0]), want[s], places=12)
+            # thin multiplier on the scenario's spread/slippage only (CME future)
+            self.assertAlmostEqual(float(r.cost_price(app, [2e4], [1])[1][0]), (want[s] - fee_t) * 1.5 + fee_t,
+                                   places=12)
+            fx = r.cost_model(eur, {"cost_source": "manual", "manual": man, "scenario": s, "manual_scenario": "apply"})
+            c, _ = r.cost_price(fx, [1.1], [1])                               # FX: no thin, percent fee unchanged
+            self.assertAlmostEqual(float(c[0]), (want[s] - fee_t) * 1e-5 + 2 * 0.01 / 100 * 1.1, places=15)
+        for bad in ({"manual_scenario": "yes"}, {"manual_pct_rule": "per side"}, {"preset_form": "round"},
+                    {"pools": "pivot"}, {"cost_source": "auto"}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                r.cost_model(nq, bad)
+
 
 # =====================================================================================================
 # 3. Breaks and events
@@ -619,6 +642,19 @@ class TestCheck(unittest.TestCase):
     def test_perfect_passes(self):
         res = self.run_check("perfect")
         self.assertEqual(res.code, 0, "\n".join(res.lines))
+        # the at-stop report (BUILD_PLAN S13 POOR-share bullet; verifier 2026-12-06) equals a direct count
+        o = self.out
+        eng = o["engine"].to_numpy() == 1
+        for side in ("Up", "Dn"):
+            at = eng & ~np.isnan(o["stop" + side].to_numpy(dtype=float))
+            crr = o["crr" + side].to_numpy(dtype=float)
+            st = o["tradeState" + side].to_numpy(dtype=float)
+            self.assertAlmostEqual(res.summary[f"stop_share_{side}"], round(at.sum() / eng.sum(), 6), places=12)
+            self.assertAlmostEqual(res.summary[f"P_crr_ge_0.10_at_stop_{side}"],
+                                   round(np.sum(at & (crr >= 0.10)) / at.sum(), 6), places=12)
+            self.assertAlmostEqual(res.summary[f"POOR_share_at_stop_{side}"],
+                                   round(np.sum(at & (st == r.ST_POOR)) / at.sum(), 6), places=12)
+        self.assertTrue(any("P(CRR >= 0.10 | stop)" in s for s in res.lines))
         res = self.run_check("perfect_btc", btc=True)
         self.assertEqual(res.code, 0, "\n".join(res.lines))
 
@@ -643,6 +679,27 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(res.code, 1)
         self.assertEqual(res.summary["columns"]["cmrUp"]["value_mismatch"], 0)
         self.assertGreater(res.summary["columns"]["cmrDn"]["value_mismatch"], 0)
+
+    def test_survival_na_contract(self):
+        """Usage card section 2.5 / 4 (verifier 2026-12-06): a na CRR' / gapR / CRR'_fix / L_real is accepted only on
+        survNeed = 0 bars; skipping the survival term elsewhere (e.g. on CMR_H > 0.10 or the non-leading side, the
+        S14 reading of ARCH section 12.3) is a mismatch."""
+        o = self.out
+        need = o["survNeedUp"].to_numpy() == 1
+        eng = o["engine"].to_numpy() == 1
+        has_v = ~np.isnan(o["crrPUp"].to_numpy(dtype=float))
+        ov0 = {nm: np.where(~need, np.nan, o[nm].to_numpy(dtype=float)) for nm in
+               ("crrPUp", "gapRUp", "crrPfixUp", "lRealUp")}
+        self.assertGreater(int(np.sum(~need & eng & has_v)), 0)                # some survNeed = 0 bars carry values
+        res = self.run_check("surv_na_ok", overrides=ov0)
+        self.assertEqual(res.code, 0, "\n".join(res.lines))
+        idx = np.flatnonzero(need & eng)[::7]
+        ov1 = {nm: o[nm].to_numpy(dtype=float).copy() for nm in ("crrPUp", "gapRUp", "crrPfixUp", "lRealUp")}
+        for v in ov1.values():
+            v[idx] = np.nan
+        res = self.run_check("surv_na_bad", overrides=ov1)
+        self.assertEqual(res.code, 1)
+        self.assertEqual(res.summary["columns"]["crrPUp"]["na_mismatch"], len(idx))
 
     def test_missing_plot(self):
         res = self.run_check("missing", drop=("stopUp",))

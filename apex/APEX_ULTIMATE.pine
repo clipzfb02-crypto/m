@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S4. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S5. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -30,6 +30,19 @@
 //  PMH/PML, and the Trading Style input that drives v2's timeframe ladder as
 //  style data. It removed the fresh HTF bias read, the D/W fold and its first-
 //  period logic, the separate HTF FVG request and biasLen (HTF pivots use p = 3).
+//  S5 built M03, M08 and M18 (ARCH §3.1, §4.2 E4 / E8 / E11). Pivots use MATH
+//  F-08 at p = 3 (internal) and p = 5 (swing), leftmost of equal highs or lows,
+//  each recorded as a PivEv with its print and confirmation time. Two structure
+//  machines run per bar: I(3), latest unbroken pivot, and S(5), the corrected
+//  machine (C-16) with protected and weak levels. M03 also reports failed breaks,
+//  MSS, equal highs or lows and the NR7 box as reason codes. f_structure (the
+//  M13 context rows) now runs the same two machines at p = 3, with the dealing
+//  range fixed to the protected and weak levels. M08 classifies the trend from
+//  the percentile of the 20-bar efficiency ratio, with hysteresis and dwell. M18
+//  averages the valid row states into A_c and computes n_eff from correlation
+//  priors (Scalping on the 1H / 15m / 5m rung, Day otherwise). Nothing reads sStr, trState or A_c yet except the PARITY
+//  plots. S5 removed v2's "Swing Pivot Length" input and ta.pivothigh /
+//  ta.pivotlow: chart swings are the p = 5 pivots.
 //  The "// §NN" markers follow the ARCH §5 layout; §09 does not exist yet (S6
 //  moves the session trackers out of §10).
 //
@@ -39,7 +52,7 @@
 //  data) are not a TradingView compile and cannot prove TradingView behaviour.
 //  No "non-repainting" claim is made until the Phase 6 repaint audit passes.
 // ───────────────────────────────────────────────────────────────────────────────
-//  Inherited DOL v2 engine (true of the code at S4; superseded as steps land):
+//  Inherited DOL v2 engine (true of the code at S5; superseded as steps land):
 //
 //  Pools liquidity targets (chart / STF / HTF swings, PDH-PDL, PWH-PWL, session
 //  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers) on confirmed bars
@@ -230,6 +243,49 @@ const int   HTF_P   = 3               // pivot strength of the context rows: HTF
 // a feed fault, which is then flagged one HTF bar later.
 const float HTF_AGE = 2.0
 
+// M03 parameters (ARCH §3.1 row 03, §17.4; MATH F-08, F-09; FEATURE_REGISTRY STR-01-STR-07). Universal: not changed by
+// the style. S5 replaces v2's "Swing Pivot Length" input (pivLen; DOL_V2_MIGRATION M011) with the two fixed orders.
+const int   IN_P     = 3              // internal pivot order (E7 §E; C-16, C-23)
+const int   SW_P     = 5              // swing pivot order
+const int   FB_BARS  = 5              // failed break: a strict re-close back through within 5 bars (F-09; STR-04)
+const int   MSS_BARS = 8              // MSS: a close through the pre-run swing within 8 bars of the raid (F-09; STR-05)
+const float EQ_ATR   = 0.10           // EQH / EQL: two swing (5) extremes within 0.10·A (F-09; STR-06; = the merge tolerance)
+const int   BOX_LB   = 10             // range box: [min low, max high] of the last 10 bars at the NR7 seed (E7 S15; STR-07)
+const int   BOX_NR   = 7              // the box grows while within 7 bars of the latest NR7, then freezes
+const int   BOX_LIFE = 100            // and expires 100 bars after its seed
+// MSS raid pool per side: the unswept swing (5) extremes. A cap, not a parameter: BTC 1h's full history (130,206
+// bars) peaks at 557 on one side (ref_s5_structure summary), so it never binds on the data lab; beyond it the oldest
+// (farthest) entry leaves first.
+const int   UNSW_CAP = 1000
+// M03 reason-code bits (this bar's events; weight 0, display and reason codes only). Pine has no bitwise operators:
+// bit b is set in rc when (rc / b) % 2 == 1.
+const int   RS_FB_UP  = 1             // failed up-break of I(3): a close back below the broken level within 5 bars
+const int   RS_FB_DN  = 2             // failed down-break of I(3)
+const int   RS_MSS_UP = 4             // bullish MSS: a raid of an unswept swing low, then a close above the pre-run swing
+const int   RS_MSS_DN = 8             // bearish MSS
+const int   RS_EQH    = 16            // EQH mark at a swing (5) high confirmation
+const int   RS_EQL    = 32            // EQL mark at a swing (5) low confirmation
+// M08 parameters (MATH F-21 [spec-fill AI-15]; FEATURE_REGISTRY TRD-01): ER20 on its 500-bar percentile, hysteresis
+// TREND enter > 70 / exit < 60, RANGE enter < 30 / exit > 40, dwell 5. The ties are strict (> and <). Descriptive.
+const int   ER_LEN   = 20
+const int   ER_PCTN  = 500
+const float TR_IN    = 70.0
+const float TR_OUT   = 60.0
+const float RG_IN    = 30.0
+const float RG_OUT   = 40.0
+const int   TR_DWELL = 5
+const int   TR_TREND = 1
+const int   TR_TRANS = 0
+const int   TR_RANGE = -1
+// M18 ρ priors for the n_eff readout of the context rows (MATH F-27; E11 §5.4, VC; ARCH §17.2): (HTF-STF, STF-EXE,
+// HTF-EXE). Scalping rows 1H / 15m / 5m; Day Trading rows D / 4H / 1H, also used for Swing (untested there) and Custom.
+const float RHO_HS_D = 0.22
+const float RHO_SE_D = 0.31
+const float RHO_HE_D = 0.06
+const float RHO_HS_S = 0.25
+const float RHO_SE_S = 0.36
+const float RHO_HE_S = 0.08
+
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
 const string BAND_TXT = "80% range"
@@ -289,8 +345,8 @@ string tfE   = rung < 0 ? cEXE : rung == 0 ? "5" : rung == 1 ? "15" : rung == 2 
 // tested coefficient is in ATR14 units, ARCH §17.5; MATH F-02).
 
 // ── Liquidity sources ─────────────────────────────────────────────────────────
-int   pivLen    = input.int(5, "Swing Pivot Length", minval = 2, maxval = 30, group = G_LIQ, display = display.none)
-bool  useLiq    = input.bool(true, "BSL / SSL · Chart Swings", group = G_LIQ)
+// S5 removed "Swing Pivot Length" (pivLen): chart swings are the p = 5 pivots of M03 (§01 SW_P; M011).
+bool  useLiq   = input.bool(true, "BSL / SSL · Chart Swings", group = G_LIQ)
 bool  useMTFLiq = input.bool(true, "BSL / SSL · HTF + STF Swings", group = G_LIQ)
 float zoneATR   = input.float(0.20, "Liquidity Zone Depth (ATR)", minval = 0.0, step = 0.05, group = G_LIQ,
   tooltip = "Depth of the BSL / SSL zone drawn beyond the swing, where resting stops sit.", display = display.none)
@@ -434,6 +490,101 @@ type M01State
     int        nGap     = 0         // GAP bars recorded since the first loaded bar (a count, for the reports)
     int        nHole    = 0         // HOLE bars recorded since the first loaded bar
     bool       integInH = false     // any GAP / HOLE flag in (t - H, t] (MATH F-06)
+
+// ── M03 Market Structure (ARCH §3.1 row 03; MATH F-08, F-09; FEATURE_REGISTRY STR-01-STR-07) ───────────────────
+// A pivot event: the pivot bar's price and open time (formT) and the confirmation bar's open time (confT = the bar
+// i + p on which it becomes knowable; nothing is backdated).
+type PivEv
+    float price
+    int   formT
+    int   confT
+    int   p
+
+// Machine I(p), the internal structure (E7 §E S5/S6): the latest unbroken pivot of each side is the reference. A
+// strict close beyond it is a break, labelled 1 first, 2 BOS (same direction), 3 CHoCH (reversal), and the break
+// consumes that reference. A bar that closes beyond both references is skipped.
+type StrI
+    int   s   = 0           // state −1 / 0 / +1 (0 until the first break)
+    float rH  = na          // reference high: the latest swing high not yet broken
+    float rL  = na
+    int   brk = 0           // this bar's break: direction × label (0 none)
+    float lvl = na          // this bar's broken level
+
+// Machine S(p), the swing structure with atlas 04's corrected rules (EVIDENCE_LEDGER C-16; WORKSPACE_INSPECTION R01):
+//   R^H, the BOS reference: in state 0 the latest swing high; in state +1 the highest swing high whose pivot bar is
+//   at or after the latest up break (the leg extreme, not the latest pivot: defect B), the earliest on equal prices.
+//   No R^L in state +1 (mirrored for state −1).
+//   An up break: close > R^H, or close > P_H in state −1 (CHoCH). Via R^H: P_L = the lowest low over [bar(R^H), t]
+//   (the FIX rule: the higher low that launched the break, not the previous break bar's low: defect A, the CHoCH lag)
+//   and W_H = the highest high over the same span. Via P_H: P_L = W_L and W_H = high. Every up break sets state +1
+//   and its bar tb, and clears the candidates. Down breaks mirror. A bar that breaks both ways is skipped.
+// The candidates are added only between up breaks and are never removed in between, so R^H in state +1 is a running
+// best (replaced only by a strictly higher swing high): one candidate per side, with its running extremes since its
+// pivot bar (seeded at registration with the extremes of the pivot bar .. confirmation bar), needs no history read
+// back to the pivot bar (on BTC 1h such a span reaches 4,239 bars, above the 500-bar history limit).
+type StrS
+    int   b    = 0          // state −1 / 0 / +1 (0 until the first swing break: NEUTRAL, not negative)
+    float pH   = na         // P_H, the protected high (valid in state −1)
+    float pL   = na         // P_L, the protected low (valid in state +1)
+    float wH   = na         // W_H, the weak high: the running high of the leg (state +1)
+    float wL   = na         // W_L, the weak low (state −1)
+    int   tb   = -1         // bar of the latest up break
+    int   ts   = -1         // bar of the latest down break
+    int   lHb  = -1         // latest registered swing high: pivot bar, price, lowest low and highest high since then
+    float lHp  = na
+    float lHmn = na
+    float lHmx = na
+    int   lLb  = -1         // latest registered swing low
+    float lLp  = na
+    float lLmn = na
+    float lLmx = na
+    int   cHb  = -1         // the R^H candidate of state +1 (bar -1: none)
+    float cHp  = na
+    float cHmn = na
+    float cHmx = na
+    int   cLb  = -1         // the R^L candidate of state −1
+    float cLp  = na
+    float cLmn = na
+    float cLmx = na
+    int   brk  = 0          // this bar's break: direction × (1 INIT from state 0, 2 BOS, 3 CHoCH); 0 none
+    float lvl  = na         // this bar's broken level (R^H / R^L, or P_H / P_L for a CHoCH)
+
+// M03 module state besides its two chart machines (s03i = I(3), s03s = S(5), §11). Written only by stepE4 (§12).
+type M03State
+    array<int>   fbT                // pending I(3) breaks for the failed-break test: bar, direction, level
+    array<int>   fbD
+    array<float> fbR
+    array<float> unH                // unswept swing (5) highs, oldest first (the MSS raid pool)
+    array<float> unL                // unswept swing (5) lows
+    float lv3H   = na               // the latest internal (3) swing high: the pre-run swing of a bullish MSS
+    float lv3L   = na
+    int   aBearT = na               // bearish MSS armed: raid bar and the level a close must break (latest swing (3) low)
+    float aBearL = na
+    int   aBullT = na
+    float aBullL = na
+    float prvH5  = na               // the previous swing (5) high and low (EQ marks)
+    float prvL5  = na
+    bool  bxA    = false            // NR7 range box: active, still growing, seed bar, edges, this bar's event
+    bool  bxE    = false
+    int   bxT0   = 0
+    float bxTop  = na
+    float bxBot  = na
+    int   boxEv  = 0                // 1 seed · 2 close above · −2 close below · 3 expiry · 0 none
+    int   rc     = 0                // this bar's reason-code bits (RS_*)
+    PivEv evH3                      // this bar's pivot events (na on the bars without one)
+    PivEv evL3
+    PivEv evH5
+    PivEv evL5
+
+// M08 Trend Engine state (ARCH §3.1 row 08; MATH F-21): descriptive, weight 0, drift ≡ 0.
+type M08State
+    int trS  = na                   // TR_TREND / TR_TRANS / TR_RANGE; na until the first valid ER percentile
+    int trDw = na                   // bars since the last state change (dwell)
+
+// M18 Directional Engine readouts (ARCH §3.1 row 18; MATH F-27): λ = 0, they enter no score or probability.
+type M18State
+    float ac   = na                 // A_c toward the buy side (+1); na when no context row is valid (Σ q_k = 0)
+    float nEff = na                 // effective number of context rows
 
 // kind : 0 BSL · 1 SSL · 2 Bull FVG · 3 Bear FVG · 4 Bull OB · 5 Bear OB · 6 Bull Breaker · 7 Bear Breaker
 // side : +1 level sits above price (buy-side draw) · -1 below price (sell-side draw)
@@ -783,101 +934,196 @@ method track(Level this, float hi, float lo, float atrV) =>
             this.lastTest := bar_index
     this.maxAway
 
+// ── Structure machines (M03 on the chart, M13 rows through f_structure) ─────────────────────────────────────────
+// Per bar: testI / testS against the references registered on earlier bars, then regI / regS this bar's pivots
+// (visibility "prev": a pivot confirmed at t is a reference from t + 1; registering first fails the parity, as
+// ref_s5_structure.md §4's negative control shows). Prices are compared as Pine compares them; no tolerance.
+method testI(StrI this) =>
+    this.brk := 0
+    this.lvl := na
+    bool up = not na(this.rH) and close > this.rH
+    bool dn = not na(this.rL) and close < this.rL
+    if up and not dn
+        this.brk := this.s == 0 ? 1 : this.s == 1 ? 2 : 3
+        this.lvl := this.rH
+        this.s   := 1
+        this.rH  := na
+    else if dn and not up
+        this.brk := this.s == 0 ? -1 : this.s == -1 ? -2 : -3
+        this.lvl := this.rL
+        this.s   := -1
+        this.rL  := na
+    this.brk
+
+// xH / xL: this bar's confirmed pivot prices (na: none).
+method regI(StrI this, float xH, float xL) =>
+    if not na(xH)
+        this.rH := xH
+    if not na(xL)
+        this.rL := xL
+    this.s
+
+method testS(StrS this) =>
+    this.brk := 0
+    this.lvl := na
+    // the leg and the candidates' running extremes include bar t before the test
+    if this.b == 1
+        this.wH := math.max(this.wH, high)
+    else if this.b == -1
+        this.wL := math.min(this.wL, low)
+    this.lHmn := math.min(this.lHmn, low)
+    this.lHmx := math.max(this.lHmx, high)
+    this.lLmn := math.min(this.lLmn, low)
+    this.lLmx := math.max(this.lLmx, high)
+    this.cHmn := math.min(this.cHmn, low)
+    this.cHmx := math.max(this.cHmx, high)
+    this.cLmn := math.min(this.cLmn, low)
+    this.cLmx := math.max(this.cLmx, high)
+    // the references of this bar: state 0 the latest swings; state +1 R^H only; state −1 R^L only
+    bool  b0  = this.b == 0
+    float rHp = b0 ? this.lHp : this.b == 1 and this.cHb >= 0 ? this.cHp : na
+    float rHn = b0 ? this.lHmn : this.cHmn
+    float rHx = b0 ? this.lHmx : this.cHmx
+    float rLp = b0 ? this.lLp : this.b == -1 and this.cLb >= 0 ? this.cLp : na
+    float rLn = b0 ? this.lLmn : this.cLmn
+    float rLx = b0 ? this.lLmx : this.cLmx
+    bool  upB = not na(rHp) and close > rHp
+    bool  dnB = not na(rLp) and close < rLp
+    bool  chU = this.b == -1 and not na(this.pH) and close > this.pH
+    bool  chD = this.b == 1 and not na(this.pL) and close < this.pL
+    bool  upS = upB or chU
+    bool  dnS = dnB or chD
+    if upS and not dnS
+        if upB
+            this.brk := b0 ? 1 : 2
+            this.lvl := rHp
+            this.pL  := rHn                     // FIX: the lowest low over [bar(R^H), t]
+            this.wH  := rHx                     // the highest high over the same span (atlas 04 [R10])
+        else
+            this.brk := 3
+            this.lvl := this.pH
+            this.pL  := this.wL
+            this.wH  := high
+        this.b    := 1
+        this.tb   := bar_index
+        this.cHb  := -1
+        this.cHp  := na
+        this.cHmn := na
+        this.cHmx := na
+    else if dnS and not upS
+        if dnB
+            this.brk := b0 ? -1 : -2
+            this.lvl := rLp
+            this.pH  := rLx                     // FIX: the highest high over [bar(R^L), t]
+            this.wL  := rLn
+        else
+            this.brk := -3
+            this.lvl := this.pL
+            this.pH  := this.wH
+            this.wL  := low
+        this.b    := -1
+        this.ts   := bar_index
+        this.cLb  := -1
+        this.cLp  := na
+        this.cLmn := na
+        this.cLmx := na
+    this.brk
+
+// xH / xL: this bar's confirmed swing prices (na: none); iH / iL: their pivot bars; lo / hi: the lowest low and the
+// highest high of the pivot bar .. this bar (p + 1 bars), the seeds of the running extremes.
+method regS(StrS this, float xH, int iH, float xL, int iL, float lo, float hi) =>
+    if not na(xH)
+        this.lHb  := iH
+        this.lHp  := xH
+        this.lHmn := lo
+        this.lHmx := hi
+        if iH >= this.tb and (this.cHb < 0 or xH > this.cHp)
+            this.cHb  := iH
+            this.cHp  := xH
+            this.cHmn := lo
+            this.cHmx := hi
+    if not na(xL)
+        this.lLb  := iL
+        this.lLp  := xL
+        this.lLmn := lo
+        this.lLmx := hi
+        if iL >= this.ts and (this.cLb < 0 or xL < this.cLp)
+            this.cLb  := iL
+            this.cLp  := xL
+            this.cLmn := lo
+            this.cLmx := hi
+    this.b
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §06 SERIES-STATE FUNCTIONS (always called at global scope)
 // ═══════════════════════════════════════════════════════════════════════════════
-// Market structure on the requested timeframe.
-//   ibias : internal structure, flips on a body close through the last swing
-//   bias  : swing structure. A BOS protects the extreme printed between the broken
-//           swing and the break (the HL / LH that produced it); a change of
-//           character needs a body close through that protected level
-// Also returns the rolling dealing range, the last confirmed pivots with their
-// print times, whether each pivot is still unswept on its own timeframe, and the
-// protected levels. All 12 outputs are [1]-shifted, so request.security(...,
-// lookahead_on) never peeks (ARCH §16.1; S4 dropped v2's unshifted trailing pair).
+// Market structure on the requested timeframe (M13 rows R1-R3; ARCH §3.1 row 03, §16.1; MATH F-08, F-09), with
+// pivots of order len (HTF_P = 3) in MATH F-08's leftmost-wins form, never ta.pivothigh / ta.pivotlow. S5 fixed
+// (BUILD_PLAN S5; WORKSPACE_INSPECTION R01; EVIDENCE_LEDGER C-16):
+//   · the swing state is machine S(len) (§05 testS / regS): leg-extreme BOS reference and the FIX protected rule,
+//     which removes the CHoCH lag (struct-F1: v2 protected the previous break bar's low);
+//   · the internal state is machine I(len) (§05 testI / regI): strict close, prev visibility, a bar that closes
+//     beyond both references is skipped (v2 applied both, the down break last);
+//   · leftmost wins on equal highs / lows (F-08), so a later equal high cannot replace the pivot (C-23);
+//   · hValid / lValid keep the trade-through rule on equal prints (hiS <= pivH: an exactly equal later high leaves
+//     the pivot unswept; verified defect cs-hvalid-equal-high);
+//   · the dealing range uses the protected levels: [P_L, W_H] in state +1, [W_L, P_H] in state −1 (atlas 04
+//     ICTS-4), v2's rolling pivot range while the state is 0; protH / protL are na outside their state.
+// The machines run on every bar of the requested timeframe from its first bar (no ATR gate in that context). All
+// 12 outputs are [1]-shifted, so request.security(..., lookahead_on) never peeks (ARCH §16.1). Pine v6 has no
+// history reference on an object field, so each field is copied to a local before its [1].
 f_structure(int len) =>
-    float pvHi = ta.pivothigh(high, len, len)
-    float pvLo = ta.pivotlow(low, len, len)
-    float rHi  = ta.highest(high, len)
-    float rLo  = ta.lowest(low, len)
-    var float swH   = na
-    var float swL   = na
-    var float protH = na
-    var float protL = na
-    var float legH  = na
-    var float legL  = na
+    float hhP = ta.highest(high, len)
+    float llP = ta.lowest(low, len)
+    float hiW = ta.highest(high, len + 1)
+    float loW = ta.lowest(low, len + 1)
+    bool  pvH = high[len] > hhP[len + 1] and high[len] >= hhP
+    bool  pvL = low[len] < llP[len + 1] and low[len] <= llP
+    float xH  = pvH ? high[len] : na
+    float xL  = pvL ? low[len] : na
+    int   tP  = time[len]
+    var StrI  mi    = StrI.new()
+    var StrS  ms    = StrS.new()
     var float pivH  = na
     var float pivL  = na
     var int   pivHT = na
     var int   pivLT = na
-    var float rngH  = na
-    var float rngL  = na
     var float hiS   = na
     var float loS   = na
-    var float loPH  = na
-    var float hiPL  = na
-    var int   bias  = 0
-    var int   ibias = 0
-    legH := na(legH) ? high : math.max(legH, high)
-    legL := na(legL) ? low : math.min(legL, low)
-    if not na(pvHi)
-        // a lower high under an unbroken swing high keeps the low printed since that swing
-        loPH  := na(swH) or na(loPH) or pvHi >= swH ? math.min(rLo, low[len]) : math.min(loPH, low)
-        swH   := pvHi
-        pivH  := pvHi
-        pivHT := time[len]
-        rngH  := pvHi
-        hiS   := rHi
+    var float rngH  = na
+    var float rngL  = na
+    mi.testI()
+    ms.testS()
+    mi.regI(xH, xL)
+    ms.regS(xH, bar_index - len, xL, bar_index - len, loW, hiW)
+    if pvH
+        pivH  := xH
+        pivHT := tP
+        hiS   := hhP
+        rngH  := xH
     else
-        hiS  := na(hiS) ? high : math.max(hiS, high)
-        loPH := na(loPH) ? low : math.min(loPH, low)
-    if not na(pvLo)
-        // a higher low over an unbroken swing low keeps the high printed since that swing
-        hiPL  := na(swL) or na(hiPL) or pvLo <= swL ? math.max(rHi, high[len]) : math.max(hiPL, high)
-        swL   := pvLo
-        pivL  := pvLo
-        pivLT := time[len]
-        rngL  := pvLo
-        loS   := rLo
+        hiS := na(hiS) ? high : math.max(hiS, high)
+    if pvL
+        pivL  := xL
+        pivLT := tP
+        loS   := llP
+        rngL  := xL
     else
-        loS  := na(loS) ? low : math.min(loS, low)
-        hiPL := na(hiPL) ? high : math.max(hiPL, high)
-    bool upBrk = not na(swH) and close > swH
-    bool dnBrk = not na(swL) and close < swL
-    if upBrk
-        ibias := 1
-        swH   := na
-    if dnBrk
-        ibias := -1
-        swL   := na
-    if bias >= 0 and upBrk
-        protL := nz(loPH, legL)
-        legL  := low
-        legH  := high
-        bias  := 1
-    else if bias == -1 and not na(protH) and close > protH
-        protL := legL
-        legL  := low
-        legH  := high
-        bias  := 1
-    else if bias <= 0 and dnBrk
-        protH := nz(hiPL, legH)
-        legH  := high
-        legL  := low
-        bias  := -1
-    else if bias == 1 and not na(protL) and close < protL
-        protH := legH
-        legH  := high
-        legL  := low
-        bias  := -1
-    // after a break the dealing range follows the leg until the next pivot
-    if na(swH)
+        loS := na(loS) ? low : math.min(loS, low)
+    // while the state is 0: v2's rolling range, the latest pivot, extended by the leg once I(len) consumed it
+    if na(mi.rH)
         rngH := na(rngH) ? high : math.max(rngH, high)
-    if na(swL)
+    if na(mi.rL)
         rngL := na(rngL) ? low : math.min(rngL, low)
-    bool hValid = not na(pivH) and hiS <= pivH
-    bool lValid = not na(pivL) and loS >= pivL
-    [bias[1], ibias[1], rngH[1], rngL[1], pivH[1], pivL[1], pivHT[1], pivLT[1], hValid[1], lValid[1], protH[1], protL[1]]
+    int   bias   = ms.b
+    int   ibias  = mi.s
+    float drH    = bias == 1 ? ms.wH : bias == -1 ? ms.pH : rngH
+    float drL    = bias == 1 ? ms.pL : bias == -1 ? ms.wL : rngL
+    float protH  = bias == -1 ? ms.pH : na
+    float protL  = bias == 1 ? ms.pL : na
+    bool  hValid = not na(pivH) and hiS <= pivH
+    bool  lValid = not na(pivL) and loS >= pivL
+    [bias[1], ibias[1], drH[1], drL[1], pivH[1], pivL[1], pivHT[1], pivLT[1], hValid[1], lValid[1], protH[1], protL[1]]
 
 // The FVG that completed on the last CLOSED bar of the requested timeframe.
 f_htfFvg(float minAtr, float dm) =>
@@ -1130,10 +1376,45 @@ bool hfNew     = useHTFFVG and okH and hfTChg and nz(htfFDir) != 0 and not na(ht
 // ═══════════════════════════════════════════════════════════════════════════════
 // §10 CONTEXT SERIES · with the v2 session trackers until S6 (§09) moves them
 // ═══════════════════════════════════════════════════════════════════════════════
-float ph      = ta.pivothigh(high, pivLen, pivLen)
-float pl      = ta.pivotlow(low, pivLen, pivLen)
-float hhR     = ta.highest(high, pivLen)
-float llR     = ta.lowest(low, pivLen)
+// ── M03 chart pivots (ARCH §4.1; MATH F-08, AI-14; FEATURE_REGISTRY STR-01) ─────────────────────────────────────
+// Bar i is a swing high of order p when hi_i > max(hi_{i-p..i-1}) and hi_i >= max(hi_{i+1..i+p}): leftmost wins on
+// equal highs, knowable at t = i + p, stamped there (no backdating). Computed here, every bar, unconditionally; never
+// ta.pivothigh / ta.pivotlow, whose undocumented tie rule a post-filter cannot undo (C-23). pv* is the pivot's price
+// on its confirmation bar, na elsewhere.
+float hh3  = ta.highest(high, IN_P)
+float ll3  = ta.lowest(low, IN_P)
+float hh5  = ta.highest(high, SW_P)
+float ll5  = ta.lowest(low, SW_P)
+float pvH3 = high[IN_P] > hh3[IN_P + 1] and high[IN_P] >= hh3 ? high[IN_P] : na
+float pvL3 = low[IN_P] < ll3[IN_P + 1] and low[IN_P] <= ll3 ? low[IN_P] : na
+float pvH5 = high[SW_P] > hh5[SW_P + 1] and high[SW_P] >= hh5 ? high[SW_P] : na
+float pvL5 = low[SW_P] < ll5[SW_P + 1] and low[SW_P] <= ll5 ? low[SW_P] : na
+int   tPv3 = time[IN_P]                       // the pivot bars' open times (PivEv.formT)
+int   tPv5 = time[SW_P]
+// FIX-rule seeds of a newly registered swing (5): the extremes of its pivot bar .. confirmation bar (p + 1 bars)
+float lo6  = ta.lowest(low, SW_P + 1)
+float hi6  = ta.highest(high, SW_P + 1)
+// NR7 range box inputs (E7 S15; STR-07): an NR7 bar has the narrowest range of the last 7 (false while the 6-bar
+// window is incomplete); the box spans the last 10 bars at the seed and grows while within 7 bars of the latest NR7.
+float rngHL = high - low
+bool  nr7   = rngHL <= ta.lowest(rngHL, 6)[1]
+float hh10  = ta.highest(high, BOX_LB)
+float ll10  = ta.lowest(low, BOX_LB)
+var int lastNR = na
+if nr7
+    lastNR := bar_index
+bool  onNR  = not na(lastNR) and bar_index - lastNR <= BOX_NR
+
+// ── M08 ER20 inputs (MATH F-21; FEATURE_REGISTRY TRD-01) ──────────────────────────────────────────────────────────
+// ER = |C_t − C_{t−20}| / Σ_{i=0..19} |C_{t−i} − C_{t−i−1}| (0 when the denominator is 0) and its 500-bar percentile.
+// The docs give ta.percentrank na while its window holds an na (bars < 520); PineTS 0.13.1 returns values from bar
+// 500, so the na(er[500]) mask states the docs rule explicitly (ref_s5_structure.md §2.1).
+float erNum  = math.abs(close - close[ER_LEN])
+float erDen  = math.sum(math.abs(close - close[1]), ER_LEN)
+float er20   = na(erNum) or na(erDen) ? na : erDen > 0 ? erNum / erDen : 0.0
+float erPctR = ta.percentrank(er20, ER_PCTN)
+float erPct  = na(er20[ER_PCTN]) ? na : erPctR
+
 float ll20    = ta.lowest(low, 20)
 float hh20    = ta.highest(high, 20)
 
@@ -1177,6 +1458,14 @@ bool tfWarn = not autoFit and chSec > timeframe.in_seconds(tfE)
 // Per-module state objects (ARCH §5 scoping rules), from M01 on; the v2 pools and trackers below keep their
 // arrays until S7 (M04) and S8 (M06, M07) move them into their modules' objects.
 var M01State s01 = M01State.new(array.new<int>(), array.new<int>())   // cap 120 each (INTEG_RING)
+// M03: the chart's internal machine I(3), swing machine S(5) and the rest of the module (ARCH §3.1 row 03). The
+// pending failed-break checks are at most 6 (one break per bar, each checked for 5 bars); the MSS raid pools are
+// capped at UNSW_CAP per side.
+var StrI     s03i = StrI.new()
+var StrS     s03s = StrS.new()
+var M03State s03  = M03State.new(array.new<int>(), array.new<int>(), array.new<float>(), array.new<float>(), array.new<float>())   // cap 6 (fbT, fbD, fbR), cap 1000 (unH, unL: UNSW_CAP)
+var M08State s08  = M08State.new()
+var M18State s18  = M18State.new()
 
 var array<Level> pool   = array.new<Level>()
 var array<Ext>   extReg = array.new<Ext>()
@@ -1247,6 +1536,171 @@ method stepE0(M01State this, int hBars) =>
     this.integInH := this.ringBar.size() > 0 and this.ringBar.last() > bar_index - hBars
     this.lastBar  := bar_index
     this.integInH
+
+// E4 · M03 (ARCH §4.2 E4, §3.1 row 03; MATH F-08, F-09; FEATURE_REGISTRY STR-01-STR-07): confirm this bar's pivots,
+// run the close-rule machines, the failed-break, MSS and EQ reason codes, then register the pivots (after the tests:
+// visibility "prev"), then the NR7 box. mi = I(3), ms = S(5); x3H … x5L: this bar's pivot prices (na: none); t3 / t5:
+// their pivot bars' open times; lo / hi: the extremes of the swing (5) pivot bar .. this bar; a = A_t.
+method stepE4(M03State this, StrI mi, StrS ms, float x3H, float x3L, float x5H, float x5L, int t3, int t5, float lo, float hi, float a, bool isNR7, bool nearNR, float hiBox, float loBox) =>
+    this.rc    := 0
+    this.boxEv := 0
+    this.evH3  := na(x3H) ? na : PivEv.new(x3H, t3, time, IN_P)
+    this.evL3  := na(x3L) ? na : PivEv.new(x3L, t3, time, IN_P)
+    this.evH5  := na(x5H) ? na : PivEv.new(x5H, t5, time, SW_P)
+    this.evL5  := na(x5L) ? na : PivEv.new(x5L, t5, time, SW_P)
+    // close-rule machines against the references of earlier bars
+    int bI = mi.testI()
+    ms.testS()
+    // failed break of I(3) (STR-04): a strict re-close back through the broken level in (t_b, t_b + 5]; the pending
+    // breaks are checked first, then this bar's break joins them
+    bool fUp = false
+    bool fDn = false
+    int  nP  = this.fbT.size()
+    if nP > 0
+        for k = nP - 1 to 0
+            int   t0   = this.fbT.get(k)
+            int   d0   = this.fbD.get(k)
+            float r0   = this.fbR.get(k)
+            bool  drop = bar_index - t0 > FB_BARS
+            if not drop and (d0 > 0 ? close < r0 : close > r0)
+                drop := true
+                if d0 > 0
+                    fUp := true
+                else
+                    fDn := true
+            if drop
+                this.fbT.remove(k)
+                this.fbD.remove(k)
+                this.fbR.remove(k)
+    if bI != 0
+        this.fbT.push(bar_index)
+        this.fbD.push(bI > 0 ? 1 : -1)
+        this.fbR.push(mi.lvl)
+    // MSS (STR-05): a high above an unswept swing (5) high is a raid; it arms with the latest internal (3) swing low,
+    // and the first close below that low within 8 bars fires (once). Mirrored for lows.
+    bool swH = false
+    int  nH  = this.unH.size()
+    if nH > 0
+        for k = nH - 1 to 0
+            if high > this.unH.get(k)
+                this.unH.remove(k)
+                swH := true
+    if swH and not na(this.lv3L)
+        this.aBearT := bar_index
+        this.aBearL := this.lv3L
+    bool swL = false
+    int  nL  = this.unL.size()
+    if nL > 0
+        for k = nL - 1 to 0
+            if low < this.unL.get(k)
+                this.unL.remove(k)
+                swL := true
+    if swL and not na(this.lv3H)
+        this.aBullT := bar_index
+        this.aBullL := this.lv3H
+    bool mBear = false
+    bool mBull = false
+    if not na(this.aBearT)
+        if bar_index - this.aBearT > MSS_BARS
+            this.aBearT := na
+        else if close < this.aBearL
+            mBear       := true
+            this.aBearT := na
+    if not na(this.aBullT)
+        if bar_index - this.aBullT > MSS_BARS
+            this.aBullT := na
+        else if close > this.aBullL
+            mBull       := true
+            this.aBullT := na
+    // EQ marks (STR-06): a swing (5) extreme within EQ_ATR·A of the previous one of its side
+    bool eqH = false
+    bool eqL = false
+    if not na(x5H)
+        eqH := not na(this.prvH5) and not na(a) and math.abs(x5H - this.prvH5) <= EQ_ATR * a
+        this.prvH5 := x5H
+    if not na(x5L)
+        eqL := not na(this.prvL5) and not na(a) and math.abs(x5L - this.prvL5) <= EQ_ATR * a
+        this.prvL5 := x5L
+    this.rc := (fUp ? RS_FB_UP : 0) + (fDn ? RS_FB_DN : 0) + (mBull ? RS_MSS_UP : 0) + (mBear ? RS_MSS_DN : 0) + (eqH ? RS_EQH : 0) + (eqL ? RS_EQL : 0)
+    // register this bar's pivots (references from t + 1)
+    mi.regI(x3H, x3L)
+    if not na(x3H)
+        this.lv3H := x3H
+    if not na(x3L)
+        this.lv3L := x3L
+    ms.regS(x5H, bar_index - SW_P, x5L, bar_index - SW_P, lo, hi)
+    if not na(x5H)
+        this.unH.push(x5H)
+        if this.unH.size() > UNSW_CAP
+            this.unH.shift()
+    if not na(x5L)
+        this.unL.push(x5L)
+        if this.unL.size() > UNSW_CAP
+            this.unL.shift()
+    // NR7 range box (STR-07): a close beyond an edge ends it; it grows while within 7 bars of the latest NR7, then
+    // freezes, and expires 100 bars after its seed. A new box starts on an NR7 bar (from bar 10) when none is active.
+    if this.bxA
+        if close > this.bxTop
+            this.boxEv := 2
+            this.bxA   := false
+        else if close < this.bxBot
+            this.boxEv := -2
+            this.bxA   := false
+        else
+            if this.bxE and nearNR
+                this.bxTop := math.max(this.bxTop, high)
+                this.bxBot := math.min(this.bxBot, low)
+            else
+                this.bxE := false
+            if bar_index - this.bxT0 >= BOX_LIFE
+                this.boxEv := 3
+                this.bxA   := false
+    else if isNR7 and bar_index >= BOX_LB
+        this.bxTop := hiBox
+        this.bxBot := loBox
+        this.bxT0  := bar_index
+        this.bxA   := true
+        this.bxE   := true
+        this.boxEv := 1
+    this.rc
+
+// E8 · M08 (ARCH §4.2 E8; MATH F-21): the ER20 percentile hysteresis. The first valid percentile sets the state
+// (< 30 RANGE, > 70 TREND, else TRANSITION) with dwell 0; a state is held for at least TR_DWELL bars; na holds it.
+method stepE8(M08State this, float pct) =>
+    if not na(pct)
+        if na(this.trS)
+            this.trS  := pct < RG_IN ? TR_RANGE : pct > TR_IN ? TR_TREND : TR_TRANS
+            this.trDw := 0
+        else if this.trDw < TR_DWELL
+            this.trDw := this.trDw + 1
+        else
+            int nw = this.trS
+            if this.trS == TR_TRANS
+                nw := pct < RG_IN ? TR_RANGE : pct > TR_IN ? TR_TREND : TR_TRANS
+            else if this.trS == TR_RANGE
+                nw := pct > TR_IN ? TR_TREND : pct > RG_OUT ? TR_TRANS : TR_RANGE
+            else
+                nw := pct < RG_IN ? TR_RANGE : pct < TR_OUT ? TR_TRANS : TR_TREND
+            if nw != this.trS
+                this.trS  := nw
+                this.trDw := 0
+            else
+                this.trDw := this.trDw + 1
+    this.trS
+
+// E11 · M18 (ARCH §4.2 E11; MATH F-27; E11 §9.2, VC): the MTF consensus of the context rows, equal weights,
+// A_c = Σ q_k·s_k / Σ q_k toward the buy side (f_Ac turns it toward a side), na when Σ q_k = 0 (then no abstention);
+// n_eff = (Σ q_k)² / Σ_j Σ_k q_j q_k ρ_jk with ρ_kk = 1 and the style's priors (HTF-STF, STF-EXE, HTF-EXE).
+// Readouts only (λ = 0): no score, probability or rank reads them.
+method stepE11(M18State this, int qh, int sh, int qs, int ss, int qe, int se, float rHS, float rSE, float rHE) =>
+    int sq = qh + qs + qe
+    this.ac   := sq > 0 ? 1.0 * (qh * sh + qs * ss + qe * se) / sq : na
+    this.nEff := sq > 0 ? 1.0 * sq * sq / (sq + 2.0 * (qh * qs * rHS + qs * qe * rSE + qh * qe * rHE)) : na
+    this.ac
+
+// M18 interface: A_c toward side s (+1 buy, −1 sell) as of the last engine bar; na when no row is valid.
+f_Ac(int side) =>
+    na(s18.ac) ? na : side * s18.ac
 
 f_newLevel(int id, int kind, int src, float top, float bottom, float price, int anchorBar, int bornBar) =>
     int side = kind == 0 or kind == 3 or kind == 5 or kind == 7 ? 1 : -1
@@ -1591,6 +2045,9 @@ if barstate.isconfirmed and dataOK
     float eqPx   = eqTol * atr14
     bool  regNew = false
 
+    // ── E4 · M03 market structure: pivots, close-rule BOS / CHoCH, protH / protL, reason codes, range box ──
+    s03.stepE4(s03i, s03s, pvH3, pvL3, pvH5, pvL5, tPv3, tPv5, lo6, hi6, atr14, nr7, onNR, hh10, ll10)
+
     // ── 1 · break-of-structure bars (OB detection, FVG quality) ───────────────
     bool bosUp = not na(obSwingH) and close > obSwingH
     bool bosDn = not na(obSwingL) and close < obSwingL
@@ -1819,30 +2276,30 @@ if barstate.isconfirmed and dataOK
         obTrk.shift()
 
     // ── 9 · BSL / SSL from chart swings ───────────────────────────────────────
-    if not na(ph)
-        obSwingH    := ph
-        obSwingHBar := bar_index - pivLen
+    // The M03 swing (5) pivot events of this bar (E4), leftmost wins; S7 moves the insert into M04. v2's prominence
+    // (the pivot against the 5-bar low / high, hhR / llR) is removed with pivLen (DOL_V2_MIGRATION M101): 0 is passed.
+    if not na(s03.evH5)
+        float ph5 = s03.evH5.price
+        int   pb5 = bar_index - s03.evH5.p
+        obSwingH    := ph5
+        obSwingHBar := pb5
         if useLiq
-            float promH = (ph - llR) / atr14
-            if not f_mergeLiq(pool, 0, ph, 0, eqPx, promH, true, bar_index - pivLen, nz(sOpenB[pivLen], -1), nz(hOpenB[pivLen], -1))
-                [aBH, okH] = f_anchorScan(ph, true, pivLen + 2)
+            if not f_mergeLiq(pool, 0, ph5, 0, eqPx, 0.0, true, pb5, nz(sOpenB[SW_P], -1), nz(hOpenB[SW_P], -1))
+                [aBH, okH] = f_anchorScan(ph5, true, SW_P + 2)
                 if okH
                     nextId += 1
-                    Level nh = f_newLevel(nextId, 0, 0, ph + wPx, ph, ph, aBH, bar_index - pivLen)
-                    nh.prom := promH
-                    pool.push(nh)
-    if not na(pl)
-        obSwingL    := pl
-        obSwingLBar := bar_index - pivLen
+                    pool.push(f_newLevel(nextId, 0, 0, ph5 + wPx, ph5, ph5, aBH, pb5))
+    if not na(s03.evL5)
+        float pl5 = s03.evL5.price
+        int   qb5 = bar_index - s03.evL5.p
+        obSwingL    := pl5
+        obSwingLBar := qb5
         if useLiq
-            float promL = (hhR - pl) / atr14
-            if not f_mergeLiq(pool, 1, pl, 0, eqPx, promL, true, bar_index - pivLen, nz(sOpenB[pivLen], -1), nz(hOpenB[pivLen], -1))
-                [aBL, okL] = f_anchorScan(pl, false, pivLen + 2)
+            if not f_mergeLiq(pool, 1, pl5, 0, eqPx, 0.0, true, qb5, nz(sOpenB[SW_P], -1), nz(hOpenB[SW_P], -1))
+                [aBL, okL] = f_anchorScan(pl5, false, SW_P + 2)
                 if okL
                     nextId += 1
-                    Level nlo = f_newLevel(nextId, 1, 0, pl, pl - wPx, pl, aBL, bar_index - pivLen)
-                    nlo.prom := promL
-                    pool.push(nlo)
+                    pool.push(f_newLevel(nextId, 1, 0, pl5, pl5 - wPx, pl5, aBL, qb5))
 
     // ── 10 · external liquidity → registry ────────────────────────────────────
     if useMTFLiq
@@ -2004,6 +2461,9 @@ if barstate.isconfirmed and dataOK
     f_stackSide(pool, bPx, bIx, clusATR * atr14)
     f_stackSide(pool, sPx, sIx, clusATR * atr14)
 
+    // ── E8 · M08 trend state (descriptive, weight 0; nothing in this engine reads it) ─────────────────────────
+    s08.stepE8(erPct)
+
     // ── 17 · interim distance rank (S2; S10 replaces it with M17) ─────────
     // d = distance from the close to the level in chart ATR (ARCH §8.1). The rank key is
     // score = -d: the nearest candidate on either side ranks first. No pillar, weight,
@@ -2089,6 +2549,11 @@ if barstate.isconfirmed and dataOK
     parPx   := qPick >= 0 ? pool.get(qPick).price : na
     parNear := qN >= 0 ? pool.get(qN).price : na
 
+    // ── E11 · M18 MTF consensus A_c and n_eff of the context rows (readouts, λ = 0) ─────────────────────────
+    // The ρ priors follow the rows in use: rung 0 is the Scalping ladder (1H / 15m / 5m, E11 §5.4's Scalping
+    // priors); every other rung and Custom take the Day priors (ARCH §17.2).
+    s18.stepE11(qH, sH, qS, sS, qE, sE, rung == 0 ? RHO_HS_S : RHO_HS_D, rung == 0 ? RHO_SE_S : RHO_SE_D, rung == 0 ? RHO_HE_S : RHO_HE_D)
+
     // ── 20 · ledger: grade every H-bar window in which a DOL was asserted ─
     if useLedger and not na(activeLv) and bar_index >= warmup
         bool has = false
@@ -2098,6 +2563,18 @@ if barstate.isconfirmed and dataOK
                 break
         if not has and openT.size() < math.max(64, H + 1)
             openT.push(f_openTrial(activeLv))
+
+// ── M03 / M08 / M18 interfaces: read-only views of the engine state as of the last engine bar ─────────────────────
+// s_str is a structure state, not a forecast (ARCH §3.1 row 18; MATH F-09: its 20-bar hit rate is 2.1-3.7 pp below
+// the drift baseline, E7 Q6) and trState is descriptive (F-21). Their consumers are display, BALANCED abstention
+// (A_c = −1, S14) and the Classic table (S16), all with weight 0 (S5 card: behavioural/S5.sh B1 checks the readers).
+int   sStr    = s03s.b
+float protH   = sStr == -1 ? s03s.pH : na
+float protL   = sStr == 1 ? s03s.pL : na
+int   trState = s08.trS
+// The engine ran on this bar, so the machines' event fields (brk, lvl, rc) belong to it. On a bar it skips (the
+// realtime bar before its close, a bar without valid data) they still hold the last engine bar's events.
+bool  e4Ran   = barstate.isconfirmed and dataOK
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE READOUTS
@@ -2273,18 +2750,11 @@ plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
 plot(dolDistOut, "DOL Dist ATR [L2]", color = cAbove, display = display.data_window, precision = 2)
 plot(hitOut, "Ledger hit rate [R]", color = cAbove, display = display.data_window, precision = 3)
 plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
-// transient parity plots (BUILD_PLAN §1: listed in STEP_LOG.md, removed by S20)
+// transient parity plots (BUILD_PLAN §1: listed in STEP_LOG.md, removed by S20). S5 retired 12 of the S2-S4 ones to
+// fit its own under the 31-plot transient cap (ARCH §16.2): "PARITY S2 Nearest In-Band", the eight "PARITY S3 …"
+// plots (ATR14, ATR100, lvr, GAP, HOLE, integInH, dataOK, tau) and "PARITY S4 PMH / PML / new M"; their gates passed
+// at S2-S4 (STEP_LOG) and the S3 / S4 values are still exported by ref_s3_atr.py / ref_s4_htf_levels.py.
 plot(parPx, "PARITY S2 DOL Price", color = cGhost, display = display.data_window)
-plot(parNear, "PARITY S2 Nearest In-Band", color = cGhost, display = display.data_window)
-// PARITY S3 (BUILD_PLAN S3 acceptance; behavioural/S3.sh compares them with ref_s3_atr.py; S20 removes them)
-plot(atr14, "PARITY S3 ATR14 [L2]", color = cGhost, display = display.data_window)
-plot(atr100, "PARITY S3 ATR100 [L2]", color = cGhost, display = display.data_window)
-plot(lvr, "PARITY S3 lvr [L2]", color = cGhost, display = display.data_window)
-plot(gapBar ? 1 : 0, "PARITY S3 GAP flag [L3]", color = cGhost, display = display.data_window)
-plot(holeBar ? 1 : 0, "PARITY S3 HOLE flag [L3]", color = cGhost, display = display.data_window)
-plot(s01.integInH ? 1 : 0, "PARITY S3 integInH [L3]", color = cGhost, display = display.data_window)
-plot(dataOK ? 1 : 0, "PARITY S3 dataOK [L2]", color = cGhost, display = display.data_window)
-plot(f_tau(), "PARITY S3 tau [L2]", color = cGhost, display = display.data_window)
 // PARITY S4 (BUILD_PLAN S4 acceptance; behavioural/S4.sh compares the levels and flags with ref_s4_htf_levels.py and
 // runs the prefix test and its leak controls on all of them; S20 removes them). The request outputs after the
 // validity rule, every bar. The row plots are s_k where q_k = 1, else na (N/A).
@@ -2292,13 +2762,31 @@ plot(pdH, "PARITY S4 PDH [L1]", color = cGhost, display = display.data_window)
 plot(pdL, "PARITY S4 PDL [L1]", color = cGhost, display = display.data_window)
 plot(pwH, "PARITY S4 PWH [L1]", color = cGhost, display = display.data_window)
 plot(pwL, "PARITY S4 PWL [L1]", color = cGhost, display = display.data_window)
-plot(pmH, "PARITY S4 PMH [L1]", color = cGhost, display = display.data_window)
-plot(pmL, "PARITY S4 PML [L1]", color = cGhost, display = display.data_window)
 plot(newD ? 1 : 0, "PARITY S4 new D [L1]", color = cGhost, display = display.data_window)
 plot(newW ? 1 : 0, "PARITY S4 new W [L1]", color = cGhost, display = display.data_window)
-plot(newM ? 1 : 0, "PARITY S4 new M [L1]", color = cGhost, display = display.data_window)
 plot(newHTF ? 1 : 0, "PARITY S4 new HTF [L1]", color = cGhost, display = display.data_window)
 plot(newSTF ? 1 : 0, "PARITY S4 new STF [L1]", color = cGhost, display = display.data_window)
 plot(qH == 1 ? sH : na, "PARITY S4 HTF row [L4]", color = cGhost, display = display.data_window)
 plot(qS == 1 ? sS : na, "PARITY S4 STF row [L4]", color = cGhost, display = display.data_window)
 plot(qE == 1 ? sE : na, "PARITY S4 EXE row [L4]", color = cGhost, display = display.data_window)
+// PARITY S5 (BUILD_PLAN S5 acceptance; behavioural/S5.sh compares them with ref_s5_structure.py, exact on every bar;
+// S20 removes them). Pivots: the price on the (closed) confirmation bar, else na. brk*: direction × label (I(3): 1 first,
+// 2 BOS, 3 CHoCH; S(5): 1 INIT, 2 BOS, 3 CHoCH), 0 none; lvl*: the broken level on a break bar, else na. rc: the M03
+// reason-code bits of the bar (RS_*). Box edges: na while no box is active. Ac: A_c toward the buy side (f_Ac(1)).
+plot(barstate.isconfirmed ? pvH3 : na, "PARITY S5 pvH3 [L3]", color = cGhost, display = display.data_window)
+plot(barstate.isconfirmed ? pvL3 : na, "PARITY S5 pvL3 [L3]", color = cGhost, display = display.data_window)
+plot(barstate.isconfirmed ? pvH5 : na, "PARITY S5 pvH5 [L3]", color = cGhost, display = display.data_window)
+plot(barstate.isconfirmed ? pvL5 : na, "PARITY S5 pvL5 [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s03i.brk : 0, "PARITY S5 brkI3 [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s03i.lvl : na, "PARITY S5 lvlI3 [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s03s.brk : 0, "PARITY S5 brkS5 [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s03s.lvl : na, "PARITY S5 lvlS5 [L3]", color = cGhost, display = display.data_window)
+plot(sStr, "PARITY S5 sStr [L4]", color = cGhost, display = display.data_window)
+plot(protH, "PARITY S5 protH [L3]", color = cGhost, display = display.data_window)
+plot(protL, "PARITY S5 protL [L3]", color = cGhost, display = display.data_window)
+plot(trState, "PARITY S5 trState [L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s03.rc : 0, "PARITY S5 rc [L3]", color = cGhost, display = display.data_window)
+plot(s03.bxA ? s03.bxTop : na, "PARITY S5 boxTop [L3]", color = cGhost, display = display.data_window)
+plot(s03.bxA ? s03.bxBot : na, "PARITY S5 boxBot [L3]", color = cGhost, display = display.data_window)
+plot(f_Ac(1), "PARITY S5 Ac [L4]", color = cGhost, display = display.data_window)
+plot(s18.nEff, "PARITY S5 neff [L4]", color = cGhost, display = display.data_window)

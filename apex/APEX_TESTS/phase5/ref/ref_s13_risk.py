@@ -71,7 +71,10 @@ Design-silent choices (each is a param; the usage card tells the S13 writer whic
 ---------------------------------------------------------------------------------------------------------
   D1  preset_form "components" (default; E12 A3 inputs, exact BASE 2.4608 ticks on ES) | "rounded" (ARCH's 2-dp BASE
       table; LOW/STRESS = the component values rounded to 2 dp). Max difference 0.006 ticks.
-  D2  scenario applies to presets only; Manual costs are used as entered.
+  D2  manual_scenario "ignore" (default): the scenario applies to presets only; Manual costs are used as entered |
+      "apply": E12 C3's scenario on the Manual spread/slippage (LOW 0, STRESS 2s + 2*1.5 ticks), as E12's R10 Pine
+      sketch does; the fee term (2F/TV or the percent fee) is never changed. (Verifier 2026-12-06: this choice was
+      listed as a parameter but had none.)
   D3  mode (MATH F-58 spec-fill AI-13): FAST enters at t+1 (k = S6's k, breaks with k <= H-1); BALANCED (default,
       ARCH's default mode) enters at t+2 and the plan runs to the emission bar t+1 plus H, so breaks with
       k_FAST <= H are kept and k = max(0, k_FAST - 1). Events (F-25) use the decision bar, the entry bar t+1 and
@@ -271,6 +274,15 @@ def _scenario_ticks(sp: float, sl: float, fee_ticks: float, scenario: str) -> Tu
     raise ValueError(f"scenario must be one of {SCENARIOS}")
 
 
+def _manual_var(sp: float, sl: float, scen: str, p: Mapping[str, Any]) -> float:
+    """Spread + slippage ticks of a Manual cost (multiplied by m). D2: manual_scenario "ignore" (default) uses the
+    entered values (s + 2e); "apply" uses E12 C3's scenario on them as the E12 R10 sketch does (LOW 0, BASE s + 2e,
+    STRESS 2s + 2*1.5); the fee term is never changed."""
+    if p["manual_scenario"] == "apply":
+        return _scenario_ticks(sp, sl, 0.0, scen)[1]
+    return sp + 2 * sl
+
+
 def cost_model(info: Mapping[str, Any], params: Optional[Mapping[str, Any]] = None) -> CostModel:
     """The cost model of a symbol (ARCH §11.1). params: cost_source ("preset" | "manual"), scenario, preset_form,
     manual {spread, slip, fee, pct}, manual_pct_rule."""
@@ -292,11 +304,11 @@ def cost_model(info: Mapping[str, Any], params: Optional[Mapping[str, Any]] = No
         if typ == "futures":
             if not (tv > 0):
                 return CostModel(COST_INCOMPLETE, "none", source="manual", note="tick value na or <= 0")
-            return CostModel(COST_MANUAL, "ticks", fixed_ticks=2 * fee / tv, var_ticks=sp + 2 * sl, tick=tick,
-                             thin_on=thin_on, source="manual", note="futures: cash fee / TV")
+            return CostModel(COST_MANUAL, "ticks", fixed_ticks=2 * fee / tv, var_ticks=_manual_var(sp, sl, scen, p),
+                             tick=tick, thin_on=thin_on, source="manual", note="futures: cash fee / TV")
         frac = (2 * pct / 100.0) if p["manual_pct_rule"] == "per_side" else (pct / 100.0)
-        return CostModel(COST_MANUAL, "manual_pct", var_ticks=sp + 2 * sl, tick=tick, pct_frac=frac, thin_on=False,
-                         source="manual", note=f"{typ}: percent fee ({p['manual_pct_rule']})")
+        return CostModel(COST_MANUAL, "manual_pct", var_ticks=_manual_var(sp, sl, scen, p), tick=tick, pct_frac=frac,
+                         thin_on=False, source="manual", note=f"{typ}: percent fee ({p['manual_pct_rule']})")
     if p["cost_source"] != "preset":
         raise ValueError("cost_source must be 'preset' or 'manual'")
     if typ == "futures" and root in PRESET_COMPONENTS:
@@ -587,7 +599,8 @@ PARAMS: Dict[str, Any] = {
     "preset_form": "components",  # D1: "components" (E12 A3) | "rounded" (ARCH 2-dp table)
     "thin_mult": 1.5,          # ARCH §11.1 thin multiplier
     "manual": {"spread": 1.0, "slip": 0.5, "fee": 2.88, "pct": 0.0},  # ticks RT, ticks/side, cash/side, % per side
-    "manual_pct_rule": "per_side",  # D6
+    "manual_pct_rule": "per_side",  # D6: "per_side" | "round_trip"
+    "manual_scenario": "ignore",    # D2: "ignore" (Manual costs as entered) | "apply" (E12 C3 scenario, E12 R10 sketch)
     "g": {"1": 0.02, "2": 0.225, "3": 0.33},  # E12 C5: HALT, WEEKEND, OVERNIGHT (R)
     "n_cut": 0.005,            # terms with N < n_cut dropped
     "max_terms": 3,
@@ -626,6 +639,12 @@ def _params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
         raise ValueError("no_target must be 'na', 'limit' or 'crr'")
     if p["compare"] not in ("raw", "tv9"):
         raise ValueError("compare must be 'raw' or 'tv9'")
+    # verifier 2026-12-06: a misspelt value used to fall through silently (e.g. manual_pct_rule -> round trip)
+    for k_, ok_ in (("manual_pct_rule", ("per_side", "round_trip")), ("manual_scenario", ("ignore", "apply")),
+                    ("preset_form", ("components", "rounded")), ("pools", ("pivots", "extremes")),
+                    ("em_source", ("s11", "fallback", "export")), ("cost_source", ("preset", "manual"))):
+        if p[k_] not in ok_:
+            raise ValueError(f"{k_} must be one of {ok_}")
     return p
 
 
@@ -1326,6 +1345,25 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
         summ[f"P_gapR_gt_0.05_{side}"] = _share(gap[~np.isnan(gap)] > 0.05, int(np.sum(~np.isnan(gap))))
     L.append(f"  [report] state shares Up {summ['state_share_Up']} Dn {summ['state_share_Dn']}; P(gapR > 0.05) Up "
              f"{summ['P_gapR_gt_0.05_Up']} Dn {summ['P_gapR_gt_0.05_Dn']}")
+    # --- report (BUILD_PLAN S13 "POOR share at the structural stop ... beside E12 C2's ranges"): from the script's
+    # own exports, over engine bars where it exported a stop. E12 C2's number is P(CRR >= 0.10); POOR also counts the
+    # gap term and the tier-A rung (usage card section 6.3). Verifier addition 2026-12-06.
+    for side in ("Up", "Dn"):
+        at = eng & ~np.isnan(stp[side])
+        crr_p = _col(run, found["crr" + side])
+        if has_code:
+            st_p = np.floor(_col(run, found["tradeCode" + side]) / 100.0)
+        else:
+            st_p = _col(run, found["tradeState" + side])
+        n_at = int(at.sum())
+        summ[f"stop_share_{side}"] = _share(at, int(eng.sum()))
+        with np.errstate(invalid="ignore"):
+            summ[f"P_crr_ge_0.10_at_stop_{side}"] = _share(at & (crr_p >= 0.10), n_at)
+        summ[f"POOR_share_at_stop_{side}"] = _share(at & (st_p == ST_POOR), n_at)
+    L.append(f"  [report] at the exported stop (E12 C2 compares P(CRR >= 0.10)): stop share Up "
+             f"{summ['stop_share_Up']} Dn {summ['stop_share_Dn']}; P(CRR >= 0.10 | stop) Up "
+             f"{summ['P_crr_ge_0.10_at_stop_Up']} Dn {summ['P_crr_ge_0.10_at_stop_Dn']}; POOR share at stop Up "
+             f"{summ['POOR_share_at_stop_Up']} Dn {summ['POOR_share_at_stop_Dn']}")
     ok = all(gates.values())
     L.append(f"RESULT: {'PASS' if ok else 'FAIL'} ({', '.join(f'{k}={v}' for k, v in gates.items())})")
     summ["gates"] = gates
