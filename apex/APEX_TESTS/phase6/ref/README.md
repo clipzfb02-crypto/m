@@ -528,6 +528,41 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - AI-L23 repeated partial crops are events 11 → 11 (Z4 lists 11 as a source).
   - AI-L24 `tradedBest[σ]` counts any trade-through of the best target (L6, L7, Z3, Z4).
   - AI-L25 the dead-keys ring is M06's state but M04's arrival guards push to it (edge E-5): `push_dead()`.
+- **R-L1 … R-L22. Liquidity (M04, M05, M07, `sutr_liquidity.py`).** Each reading is stated in full in the module
+  docstring; in short:
+  - R-L1 FVG quality gate (ARCH §17.4 fvgQMin, DOL T9): no quality formula in ARCH/MATH; not applied, ON raises.
+  - R-L2 origin lockout: every candidate (ARCH §6.2, MATH F-12) vs zones only (DOL AI-3, LIQ-05): zones only.
+  - R-L3 HTF zone maxAway at arrival: DOL Z1 "arrival gap/A" vs MATH F-12 (empty window on the arrival bar): DOL,
+    floored at 0, 0 when A is na.
+  - R-L4 dead keys: ARCH "every terminal state" vs DOL (7b, 8, 12, arrivals; ejected registry levels re-enter): M04
+    pushes arrival rejections only.
+  - R-L5 insert order: ARCH §4.2 E6 list vs DOL §3.5 sequence: DOL.
+  - R-L6 registry levels enter the pool only through re-entry (countEq false); RC_REENTRY on registry and park entries.
+  - R-L7 PD/PW/PM: M12Out vs M13Out; M13Out has no window start (formT): M12 levels first, else M13 + pdT/pwT/pmT,
+    else NotImplementedError (interface gap).
+  - R-L8 M13 pivots carry tfSec only: `row` attribute, else tfSec against the style's nominal rows.
+  - R-L9 styles: Swing "HTF swings" = HTF only; sessions OFF above 1h; Custom = Day Trading column; EQ regions OFF
+    keeps de-duplication; OB, breakers, opening gaps ON raise (v2-only definitions or the M12 break calendar).
+  - R-L10 same print: within 0.5 tick on the anchor bar or inside the print's own window; chart prints = swings and
+    range edges.
+  - R-L11 anchor scan limited to 300 bars (older bars assumed untraded); tfOpenBar unused; HTF FVGs scan from confT.
+  - R-L12 HOLE inside an arrival window: not inserted, no dead key (ARCH §6.2 vs DOL AI-19 on the segment-break owner).
+  - R-L13 re-entry into a full pool: strictly nearer than the farthest non-incumbent, which is trimmed; park re-entry
+    every bar (no cadence given).
+  - R-L14 ejected HTF zones: event 13, then imPark with st 3 (ARCH "13 or parked" vs DOL "imPark holds 3-6, 11");
+    park eviction event 14; registry eviction no event.
+  - R-L15 "farthest" ties: the larger key goes; merge ties to the earliest member.
+  - R-L16 tracker mitigation thresholds, crop, inversion (strict close beyond the far edge, wins), age 500; HTF FVGs
+    not tracked in imFvg.
+  - R-L17 void merge: same kind, extended at t−1, untouched, Liq live; union bounds, key kept.
+  - R-L18 iFVG upkeep (close back through, > 2 closes inside, age 500) from DOL_V2_MIGRATION M050 only.
+  - R-L19 regions: centre (lo+hi)/2 (DOL, not MATH's mean); primary = nearest (pPrior is t−1's at E7); cap 40 total
+    (ARCH) vs per side (DOL); SRC_IMB has no family bit; RC_FRESH left to M17.
+  - R-L20 merge tolerance at creation only (DOL §5.5) vs VALIDATION_PLAN X-MERGE "no same-side pair within 0.10·A":
+    A growth brings pairs within tolerance later (NQ 1h smoke: 361 of 1987 bars). The plan is not edited.
+  - R-L21 registry entries merged into another member re-merge every tau mod 5 = 0 bar: idempotent, but listed in
+    `M04Out.merged` each time.
+  - R-L22 eligibility {4, 5} (MATH F-12) vs {4, 5, 6, 11} (DOL AI-1): not M04's; left to the ranking writer.
 - **AI-R4. Reason code on non-NEUTRAL bars.** §12.3 defines the first failing check for the leading side; the value
   of plot 17 on an emission bar (all checks pass) is not stated. SUT-R: na on emission bars; N18 while BALANCED is
   pending; N19 while the leading side's scenario is LIVE.

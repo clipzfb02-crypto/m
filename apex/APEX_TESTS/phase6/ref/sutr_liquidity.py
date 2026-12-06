@@ -95,6 +95,15 @@ R-L19 Regions (DOL §4.2-§4.3): centre = (lo + hi)/2 (DOL; MATH's member mean i
       DOL says "per side", moot with lqPool <= 40); A_t na -> each member opens its own region (Pine na compare).
       srcMask = union of source bits 0-8; zones (SRC_IMB) have no source bit, so they add no family. M05 writes only
       RC_REGION_MULTI and RC_CONFLUENCE among the dynamic bits; RC_FRESH is left to M17 (ownership unassigned).
+R-L20 Merge tolerance is checked at creation only (DOL §5.5 #2 "no two same-side point candidates within 0.10·A at
+      creation"); VALIDATION_PLAN's X-MERGE wording ("no same-side pair within 0.10·A") would also flag pairs that
+      come within 0.10·A_t later because A_t grew. SUT-R never re-merges existing members (the plan is frozen and not
+      edited; the smoke run counts such bars separately).
+R-L21 A registry entry whose own key is live is skipped. One that merged into another pool member earlier (so its key
+      never became live) passes the merge path again on every tau mod 5 = 0 bar; that merge is idempotent for the
+      member's bounds and bits but is listed in M04Out.merged each time (ARCH gives no de-duplication rule).
+R-L22 Promotion eligibility: MATH F-12 lists states {4, 5} as eligible while DOL §16 AI-1 lists {4, 5, 6, 11}. M04
+      only promotes 3 -> 4 and never reads eligibility; the choice belongs to the ranking writer (M17).
 """
 from __future__ import annotations
 
