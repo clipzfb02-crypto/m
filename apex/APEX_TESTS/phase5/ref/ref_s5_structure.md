@@ -143,11 +143,18 @@ A `low[k]` loop back to bar(R^H) breaks the ≤ 500 offset rule, so it is not al
 | `PARITY S5 trState` | `trS` | `trState` | +1 TREND / 0 TRANSITION / −1 RANGE | na on bars 0-519 (the first valid `erPct` is bar 520) | exact, warm-up 0 (needs the `er[500]` mask) |
 
 - S5a needs the first eleven plots and S5b needs `trState`.
+- **Plot budget as built (verification note, 2026-12-06).** The S4 gate in `STEP_LOG.md` records 31 of 64 plot counts, and **24 of them are transient**: 2 S2 (`PARITY S2 DOL Price`, `PARITY S2 Nearest In-Band`), 8 S3 and 14 S4. Only **7** of the 31 transient slots are free, so the 12 plots above (11 for S5a alone) do not fit while all earlier PARITY plots remain.
+  - The S5 step must retire at least 5 earlier PARITY plots (at least 4 for S5a alone), or fewer plots if it packs values. The total is still fine: 31 + 12 = 43 of 64.
+  - Which plots to retire is the step writer's decision, recorded in `STEP_LOG.md`. Two facts bear on it:
+    - `step_gate.sh <k>` runs only `behavioural/S<k>.sh`, so an earlier step's behavioural script is not re-run.
+    - `behavioural/S4.sh` B7 reads `PARITY S2 DOL Price` as a regression check, and an S5 regression check may want it too.
+  - Example: retiring the 8 `PARITY S3 …` plots leaves 16 + 12 = 28 of 31, so 3 optional S5 plots still fit. This reference exports `atr14` and `dataOK` for anyone who still needs them, but they are not S5 plots.
+  - S3 and S4 appended type tags to their parity titles (`[L2]`, `[L1]`). If S5 does the same, use the tagged titles in the section 3 map (see the note there).
 - The sidecar's own `warmup` is erPct/trState/trDwell 520 and er20 20. With the mask the gate uses `--warmup 0`, so na must equal na on every bar.
 
 ### 2.4 Optional triage plots (1 plot count each; add them only while the transient total stays ≤ 31)
 
-If S4's 11 `[L1]` plots are still present, 8 optional plots fit.
+Optional plots fit only in slots left after the budget note in section 2.3. Plotting all 12 required plots after S4 already needs earlier PARITY plots to be retired.
 
 | Title | Expression (twin) | Column | Rule |
 |---|---|---|---|
@@ -205,7 +212,8 @@ node $VP/run_pinets.mjs --script apex/APEX_ULTIMATE.pine --data $D/ES_5m.csv.gz 
 # 3. parity (the card's rule: exact on every bar). Exit 0 = MATCH, 1 = mismatch, 2 = cannot compare.
 G=(pvH3 pvL3 pvH5 pvL5 brkI3 lvlI3 brkS5 lvlS5 sStr protH protL trState)   # S5a only: drop trState
 O=()   # optional plots S5 added, e.g. O=(sI3 fb mss eq erPct boxTop boxBot weakH weakL trDwell)
-MAP=(); for c in "${G[@]}" "${O[@]}"; do MAP+=(--map "PARITY S5 $c=$c"); done
+declare -A TAG=()   # a type tag the build appends to a title (S3/S4 precedent), e.g. TAG=([sStr]=" [L4]" [pvH3]=" [L3]")
+MAP=(); for c in "${G[@]}" "${O[@]}"; do MAP+=(--map "PARITY S5 $c${TAG[$c]:-}=$c"); done
 MAP+=(--exact "$(echo ${G[*]} ${O[*]} | tr ' ' ,)" --warmup 0)
 $PY $R/compare_pinets.py --pinets $P5/out/S5_NQ60.json     --ref $R/out/ref_s5_structure_NQ_1h.csv.gz        "${MAP[@]}" --report $P5/out/S5_parity_NQ60.md
 $PY $R/compare_pinets.py --pinets $P5/out/S5_ES5.json      --ref $R/out/ref_s5_structure_ES_5m_b8000.csv.gz  "${MAP[@]}" --report $P5/out/S5_parity_ES5.md
@@ -281,11 +289,14 @@ for d in ('NQ_1h', 'ES_5m'): print(d, json.dumps(s5.e7check(rc.load(d))))"
 | PineTS 0.13.1 | **`ta.pivothigh`/`ta.pivotlow` let the newest equal bar win** (C-23 measured). F-08 is leftmost-wins. | Events that differ (high/low): p = 3 0/2 / 362/362; p = 5 2/0 / 253/215; BTC 1h full p = 3 2,551/2,051 | Use the F-08 form (section 2.1). TradingView's own tie rule is STR-X12b (Phase 6). |
 | PineTS 0.13.1 | **`ta.percentrank` na rule:** values from bar 500, where the docs give na while the window holds an na | erPct: 20 bars; trState: 27 / 20 bars | The `na(er[500])` mask (section 2.1) |
 | TradingView only (DOCS-SILENT) | **Nine-digit comparison** (TYPE line 414) inside comparisons. Built-ins may or may not apply it, e.g. inside `ta.percentrank`. | Pivots and machines: 0 decisions differ on any run (tick-grid prices). `erPct` with a nine-digit compare inside percentrank: 0 / 0, but BTC 1h `--bars 8000` 1,722 bars (91 trState bars) and BTC full 2,103 (91), where 2012 prices near $5 give ER values that differ beyond nine digits. | PineTS matches the raw reference. A TradingView spot check of erPct on BTC 2012 is a Phase 6 item. |
+| TradingView only (TYPE 414), NR7 box (added 2026-12-06) | **Nine-digit comparison in the NR7 test.** `nr7` compares range differences `high - low`. These are off the binary grid on decimal-tick data: BTC 2012 bar 1412 has 0.03000000000000025 against 0.02999999999999936 at bar 1406. The raw doubles say no NR7; the rounded operands say NR7. | NQ, ES: 0. BTC 1h `--bars 8000`: 5 NR7 decisions, 4 `boxEv`, 61 `boxTop` and 9 `boxBot` bars. BTC full: 25 / 14 / 91 / 41 (`nr7_box.tie_sensitive_tv9_vs_raw` in the summary). | The default (`tv9`, the docs rule) is what PineTS gives too: the twin MATCHes on BTC `--bars 8000`, and the `compare: raw` variant differs on 70 box values. The Pine form needs no change. This row matters only to a Python port (e.g. SUT-R) that compares raw doubles. |
+| Experiment code / KB04 (ARCH wins) | **No acceptance precedence in the failed break.** KB04 "Failed breakouts" makes a break ACCEPTED (terminal) after 3 closes beyond R, so a later re-close is not a failure. F-09, REG STR-04 and E7 S8 have no acceptance: any strict re-close within 5 bars fails the break. | I(3) failures that follow 3 closes beyond: NQ 50 of 259, ES 107 of 683 (b8000 52 of 334), BTC b8000 59 of 356 (`failed_break.internal3.accepted_then_failed`) | None: `fb` follows F-09. This is a KB04 rule that ARCH did not adopt. |
 | Out of scope | M18 A_c and n_eff; the M13 HTF structure tuples | — | A later reference, once S4's R1-R3 tuples exist |
 
 ## 6. Recorded runs (2026-12-05)
 
 - **Provenance.** The commands are those of section 3. The runs used `ref_s5_structure.py` sha256 `fbcee17822d304eb…` and `refcommon.py` `6ffb6412b558337d…`, at git HEAD `37474d2`; the script was uncommitted when it ran, and the sidecar records this.
+  - On 2026-12-06 the verification (section 8) added one summary counter (`nr7_box.tie_sensitive_tv9_vs_raw`). It re-ran all six commands: the six output SHA-256 values below are unchanged, because no output column changed.
 - **Determinism.** The outputs are deterministic (gzip mtime 0). Each output has 62 columns.
 
 ### Inputs
@@ -367,7 +378,7 @@ for d in ('NQ_1h', 'ES_5m'): print(d, json.dumps(s5.e7check(rc.load(d))))"
 ## 7. Tests
 
 ```bash
-$PY apex/APEX_TESTS/phase5/ref/tests/test_ref_s5_structure.py -v     # 36 tests, about 30 s (6 need node + PineTS)
+$PY apex/APEX_TESTS/phase5/ref/tests/test_ref_s5_structure.py -v     # 37 tests, about 30 s (6 need node + PineTS)
 ```
 
 What the tests cover:
@@ -380,7 +391,7 @@ What the tests cover:
   - an independent brute force written from the atlas 04 text, on random data and NQ 1h.
 - **Reason codes:** failed break (strict vs E7 tie, the 5-bar window); MSS (raid, arm, the 8-bar window, once); EQ (tolerance, labels).
 - **The trend:** ER20 by hand; the hysteresis path with the dwell; the tie rules at 70; the na hold.
-- **The NR7 box:** start, extension, freeze, break.
+- **The NR7 box:** start, extension, freeze, break; the nine-digit compare deciding an NR7 bar (BTC 2012 ranges) and its summary counter.
 - **Engine and params:** dataOK starts at bar 13; rejection of bad params; the output columns.
 - **Data lab:**
   - `e7check` with zero mismatches (research-code agreement);
@@ -390,3 +401,51 @@ What the tests cover:
 - **PineTS:**
   - the twin, exact on all 27 plots: NQ 1h; ES `--bars 8000`; BTC `--bars 3000 --skip 500`;
   - the three negative controls of section 4.
+
+## 8. Independent verification (2026-12-06)
+
+A verifier who did not write this reference checked it against the S5 card, ARCH, MATH, atlas 04 and E7, without opening `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`.
+
+**Second implementation.** A plain-loop port was written from the spec text only: F-02 ATR, F-08 pivots, E7 §A4/§E S5-S6 machine I, the atlas 04 corrected machine (full candidate scan, slices for P_L/W_H), F-21 with F-18 dwell, F-09 failed break and MSS, E7 S4 EQ and E7 S15 box. It reads the CSV with pandas, uses `math.fsum` for the ER denominator and does not import this module or `refcommon`. Against the reference columns:
+
+| Run | Columns | Mismatches |
+|---|---|---|
+| NQ 1h all | the 12 gated + `sI3`, `fb`, `eq`, `erPct`, `dataOK`, `mss`, `boxTop`, `boxBot`, `weakH`, `weakL`, `trDwell` | 0 |
+| ES 5m `--bars 8000` | the same | 0 |
+| BTC 1h `--bars 8000` | the same | 0, once the NR7 range test rounds to nine digits. Raw doubles give 61 `boxTop` / 9 `boxBot` differences: the section 5 NR7 row. |
+
+**Hand cases.** Each was computed from the data rows by hand or with exact rationals, then compared with the reference:
+
+1. **Warm-up edge (BTC 1h).** TR is 0 on bars 0-14 and 0.26 on bar 15, so A13 = A14 = 0 and A15 = 0.26/14 = 0.018571…. `dataOK` is 0, 0, 1 on bars 13-15, so the engine starts on bar 15.
+2. **First pivot (NQ 1h).** Bar 6 (high 20139.0) is the first F-08 high of order 3: left 19977.5, 20102.5, 20114.25; right 20127.0, 20117.0, 20125.0. `pvH3` is 20139.0 on bar 9, and `pvH3_formT` is bar 6's time.
+3. **Right-side tie (ES 5m, bar 102).** The highs over bars 99-105 are 6848.0, 6848.75, 6849.75, 6850.75, 6850.0, 6849.75, 6850.75. The left 6850.75 is the pivot (`pvH3` on bar 105). The equal bar 105 is not one (`pvH3` na on bar 108).
+4. **Close equal to the level (ES 5m, bar 91).** The close is 6840.75 and `refHI3` is 6840.75, so `brkI3` is 0 and the state stays −1. The break comes on bar 92.
+5. **Equal-price R^H (ES 5m, BOS on bar 2647).** The last bullish break is bar 2564. Its candidates include 7023.5 at pivot bars 2585 and 2638. The earliest wins, so P_L = min low over [2585, 2647] = 7008.0 (the later one would give 7019.0) and W_H = 7024.0. `protL` and `weakH` agree.
+6. **First swing break (NQ 1h, bar 40).** The bar-6 swing (5) high is confirmed on bar 11, before the engine starts, so it is never registered. INIT up on bar 40: the close is 20411.75 above R^H 20409.5 (pivot bar 25). The closes on bars 31-39 are ≤ 20374.5. P_L = min low over [25, 40] = 20293.0 and W_H = 20416.5.
+7. **Trend warm-up (NQ 1h).** With exact rationals, ER on bar 520 is 0.224719…. It ranks 192 of 500, so erPct is 38.4: TRANSITION with dwell 0. Bar 519 is na. Dwell path: erPct falls to 4.2 on bar 524 and 18.2 on bar 525 inside the dwell, and nothing changes. The switch to RANGE comes on bar 526 (29.6 < 30), so the first run is 6 bars = D + 1.
+8. **Weekend gap (NQ 1h).** An up break on bar 553 (Fri 2025-04-25 18:00 UTC, level 19497.5) fails on bar 556 (Sun 22:00, close 19460.5). That is 3 bars and 52 hours apart. The window counts bars, so `fb` is 1. S5 has no session logic, so DST does not apply.
+
+**Pine semantics (docs mirror).**
+
+- `ta.atr` is `ta.rma` of TR with high − low on bar 0, seeded by `ta.sma`: first value on bar 13.
+- `ta.percentrank` counts the previous values ≤ the current one, and any na gives na: the `na(er[500])` mask equals that rule on na-free data.
+- `math.sum` ignores na values: on bar 20 the window is bars 1-20.
+- `ta.highest`/`ta.lowest` ignore na. The F-08 form needs `hh[p + 1]` from a full window, so the first confirmation is on bar 2p.
+- `ta.pivothigh`'s tie rule is undocumented (C-23).
+- Comparisons round float operands to nine digits (TYPE 414). That is why the NR7 row exists.
+
+**Runs.**
+
+- Tests: 37/37 pass, PineTS included.
+- CLI: the six section 3 commands reproduce the six recorded output SHA-256 values.
+- PineTS: the twin on BTC 1h `--bars 8000` gives MATCH on all 22 columns (176,000 values) with the section 3 map at `--warmup 0`.
+- `e7check` (inside the tests) has 0 mismatches.
+
+**Changes made.**
+
+- Script: the `nr7_box.tie_sensitive_tv9_vs_raw` summary counter, plus one test. No output column changed.
+- Card:
+  - the plot-budget note (section 2.3): after S4, 24 of 31 transient plots are used, so the 12 S5 plots need retirements;
+  - the title-tag hook in section 3;
+  - two rows in section 5 (the NR7 nine-digit tie and KB04's acceptance precedence, which ARCH did not adopt);
+  - this section.

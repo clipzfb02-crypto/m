@@ -476,6 +476,24 @@ class TestNR7Box(unittest.TestCase):
         bx2 = s5.nr7_box(h, l, c2, life=10)
         self.assertEqual(int(bx2["boxEv"][22]), 3)                                # t - t0 >= life: expiry
 
+    def test_nine_digit_compare_decides_nr7(self):
+        # BTC 1h 2012 bars 1406 and 1412 (verification 2026-12-06): 5.06 - 5.03 = 0.02999999999999936 and
+        # 5.04 - 5.01 = 0.03000000000000025. Raw doubles: bar 12 is no NR7; rounded to nine digits (TYPE 414) the
+        # ranges are equal and it is one. compute() must report the decision in its tie counters.
+        n = 30
+        h = np.full(n, 5.30)
+        l = np.full(n, 5.00)                                     # range 0.30 everywhere else
+        h[6], l[6] = 5.06, 5.03
+        h[12], l[12] = 5.04, 5.01
+        self.assertLess(h[6] - l[6], h[12] - l[12])
+        c = np.full(n, 5.15)
+        tv9 = s5.nr7_box(h, l, c, compare="tv9")
+        raw = s5.nr7_box(h, l, c, compare="raw")
+        self.assertTrue(bool(tv9["nr7"][12]))
+        self.assertFalse(bool(raw["nr7"][12]))
+        _, diag = s5.compute(frame(h, l, c))
+        self.assertGreaterEqual(diag["nr7_box"]["tie_sensitive_tv9_vs_raw"]["nr7_bars"], 1)
+
 
 class TestEngineAndParams(unittest.TestCase):
     def test_dataok_starts_at_13(self):

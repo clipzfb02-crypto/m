@@ -123,7 +123,9 @@ Tie cases (summary.json, reported, never hidden): pivots right_ties_* (equal hig
 the left one), internal/swing close_equals_reference_ties (C_t == level: no break under the strict close rule),
 swing bos_reference_ties (equal-price R^H candidates: earliest wins), failed_break ties_at_level (re-close exactly at
 the level: no failure), trend pct_exactly_at_thresholds (erPct == 30/40/60/70), eq near_ties (| |dx| - 0.10 * A | below
-1e-9 relative), and the *_differ_if_* counts for each alternative rule.
+1e-9 relative), nr7_box tie_sensitive_tv9_vs_raw (NR7 compares high - low differences, which are off the binary grid
+on decimal-tick data: BTC 1h 2012 changes 5 NR7 decisions in the first 8,000 bars; NQ/ES 0), and the *_differ_if_*
+counts for each alternative rule.
 """
 from __future__ import annotations
 
@@ -1143,9 +1145,20 @@ def compute(df: pd.DataFrame, tf_ms: Optional[int] = None, params: Optional[Mapp
     out["trState_e4ties"] = trs_e4
     out["erPct_p10"] = pct_p10
     ev = bx["boxEv"]
+    # the NR7 test compares DIFFERENCES (high - low), which are off the binary grid on decimal-tick data (BTC 2012:
+    # 0.03000000000000025 vs 0.02999999999999936), so unlike the pivots and machines it is tie-sensitive to the
+    # nine-digit compare (TYPE 414); count the decisions and box values the other compare mode changes (verification
+    # 2026-12-06)
+    bx_alt = nr7_box(h, l, c, run=run, nr_len=p["nr7_len"], box_lb=p["box_lb"], hyst=p["box_hyst"],
+                     life=p["box_life"], compare=alt_cmp)
     diag["nr7_box"] = {"nr7_bars": int(bx["nr7"].sum()), "boxes": int((ev == 1).sum()),
                        "breaks_up": int((ev == 2).sum()), "breaks_down": int((ev == -2).sum()),
-                       "expired": int((ev == 3).sum())}
+                       "expired": int((ev == 3).sum()),
+                       "tie_sensitive_tv9_vs_raw": {
+                           "nr7_bars": int((bx_alt["nr7"] != bx["nr7"]).sum()),
+                           "boxEv_bars": int((bx_alt["boxEv"] != ev).sum()),
+                           "boxTop_bars": ndiff(bx_alt["boxTop"], bx["boxTop"]),
+                           "boxBot_bars": ndiff(bx_alt["boxBot"], bx["boxBot"])}}
     diag["na_ohlc_bars"] = int(np.isnan(h).sum() + np.isnan(l).sum() + np.isnan(c).sum())
     return out, diag
 
