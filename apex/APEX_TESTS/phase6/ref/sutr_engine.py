@@ -195,12 +195,17 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
         _step("m20", "M20Out", "E12: cone ring appends, k = H mirror, coverage, FQS, EM_H"))),
     Provider("M22", "sutr_risk.py", INTEG, P5 + " S13 risk reference (E12 costs; not yet written)", (
         _init("m22", required=False),
-        _step("m22", "M22Out", "E13: stop per side, costs, CRR, CRR', CMR, RR, BE, drag, tradeState"))),
-    Provider("M23", "sutr_signal.py", W_SIG, P5 + " S15 O7 reference (re-simulation; not yet written)", (
+        _step("m22", "M22Out", "E13: stop per side, costs, CRR, CRR', CMR, RR, BE, drag, tradeState"),
+        Fn("f_crrP", "f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float) "
+                     "-> float", engine=False,
+           doc="read API (M23 placebo permission, ARCH §12.8, MATH F-65; README AI-S9): CRR' of this bar's cost "
+               "with R unit S on `side` (CRR'_fix under fixed-contract sizing), the value §11.3 compares with "
+               "0.05"))),
+    Provider("M23", "sutr_signal.py", W_SIG, P5 + "ref_s15_o7.py (O7 fill rules D1-D3; re-implemented bar by bar)", (
         _init("m23", "M23State"),
         _step("m23", "M23Out", "E14: scenario and ledger resolution, BALANCED confirmation, Q predicates, markers, "
                                "reason code, placebo and mirror opens"))),
-    Provider("M24", "sutr_alerts.py", INTEG, "none (from ARCH §14)", (
+    Provider("M24", "sutr_signal.py", W_SIG, "none (from ARCH §14)", (
         _init("m24"),
         _step("m24", "M24Out", "E16: event flags, dedupe keys, the bundled message"),
         Fn("live_m24", "live_m24(ctx: RunContext, es: EngineState, bar: BarView, live: M06Live) -> List[AlertEvent]",
@@ -219,7 +224,7 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
 
 #: modules written by the four module writers of this preparation run (sutr_ranking.py also provides M21.f_pPrior)
 MODULE_WRITER_FILES = {"sutr_liquidity.py": ("M04", "M05", "M07"), "sutr_lifecycle.py": ("M06",),
-                       "sutr_ranking.py": ("M17",), "sutr_signal.py": ("M23",)}
+                       "sutr_ranking.py": ("M17",), "sutr_signal.py": ("M23", "M24")}
 
 #: Phase A whole-run series, in ARCH §3.2 topological order of their owners
 SERIES_ORDER = ("M02", "M01", "M13", "M12", "M03", "M08", "M09", "M10", "M21")

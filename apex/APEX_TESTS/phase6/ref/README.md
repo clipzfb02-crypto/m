@@ -32,8 +32,8 @@ No pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been c
 | `sutr_engine.py` | provider registry (`PROVIDERS`), the schedule (`SCHEDULE`), the bar loop (`Engine`), the per-bar record (`RECORD_FIELDS`), `run()` | architect (this run) |
 | `apex_ref.py` | the entry point VALIDATION_PLAN §1.1/§4.1 name (`--module apex_ref`); re-exports `run` | architect (this run) |
 | `run_stress_sutr.py` | runs `apex/validation/stress/run_python_ref.py` with this directory on `sys.path` | architect (this run) |
-| `sutr_liquidity.py`, `sutr_lifecycle.py`, `sutr_ranking.py`, `sutr_signal.py` | M04/M05/M07, M06, M17 (+ M21 `f_pPrior`), M23 | module writers (next) |
-| `sutr_foundation.py`, `sutr_htf.py`, `sutr_sessions.py`, `sutr_structure.py`, `sutr_volatility.py`, `sutr_forecast.py`, `sutr_calibration.py`, `sutr_risk.py`, `sutr_alerts.py`, `sutr_visual.py`, `sutr_debug.py` | the remaining modules, assembled from the Phase 5 references | integrator (later workflow) |
+| `sutr_liquidity.py`, `sutr_lifecycle.py`, `sutr_ranking.py`, `sutr_signal.py` | M04/M05/M07, M06, M17 (+ M21 `f_pPrior`), M23 and M24 | module writers (next) |
+| `sutr_foundation.py`, `sutr_htf.py`, `sutr_sessions.py`, `sutr_structure.py`, `sutr_volatility.py`, `sutr_forecast.py`, `sutr_calibration.py`, `sutr_risk.py`, `sutr_visual.py`, `sutr_debug.py` | the remaining modules, assembled from the Phase 5 references | integrator (later workflow) |
 | `tests/test_types.py`, `tests/test_engine_scaffold.py` | unit tests of the types and of the schedule (stdlib `unittest`) | architect (this run) |
 
 ## How to run
@@ -155,8 +155,8 @@ runs inside the engine right after M24, as ARCH §3.2 states for M25's label poo
 | M20 | Forecast Engine | E12 | `sutr_forecast.py` | integrator | S9/S11 cone references (E4/E1; not yet written) |
 | M21 | Calibration Engine | E2, E15 | `sutr_calibration.py` | integrator | S12 calibration reference (probe brute force; not yet written) |
 | M22 | Risk Assessment | E13 | `sutr_risk.py` | integrator | S13 risk reference (E12 costs; not yet written) |
-| M23 | Signal Engine | E14 | `sutr_signal.py` | module writer (signal) | S15 O7 reference (re-simulation; not yet written) |
-| M24 | Alert Engine | E16 | `sutr_alerts.py` | integrator | none (from ARCH §14) |
+| M23 | Signal Engine | E14 | `sutr_signal.py` | module writer (signal) | ref_s15_o7.py (O7 fill rules D1-D3; re-implemented bar by bar) |
+| M24 | Alert Engine | E16 | `sutr_signal.py` | module writer (signal) | none (from ARCH §14) |
 | M25 | Visual Engine | E16 | `sutr_visual.py` | integrator | none (from ARCH §13, §4.3) |
 | M26 | Debug & Diagnostics | E17 | `sutr_debug.py` | integrator | none (from ARCH §6.2, DOL §5.5, VALIDATION_PLAN X-*) |
 
@@ -208,6 +208,9 @@ Common contract for every function below:
 |---|---|---|---|
 | M23 | `init_m23(ctx: RunContext) -> M23State` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m23 |
 | M23 | `step_m23(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M23Out` | engine | E14: scenario and ledger resolution, BALANCED confirmation, Q predicates, markers, reason code, placebo and mirror opens |
+| M24 | `init_m24(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m24 |
+| M24 | `step_m24(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M24Out` | engine | E16: event flags, dedupe keys, the bundled message |
+| M24 | `live_m24(ctx: RunContext, es: EngineState, bar: BarView, live: M06Live) -> List[AlertEvent]` | engine, optional | the opt-in provisional sweep alert (alert() only, once_per_bar, 'PROVISIONAL') |
 
 ### `sutr_foundation.py`
 
@@ -289,14 +292,7 @@ Common contract for every function below:
 |---|---|---|---|
 | M22 | `init_m22(ctx: RunContext) -> Any` | engine, optional | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m22 |
 | M22 | `step_m22(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M22Out` | engine | E13: stop per side, costs, CRR, CRR', CMR, RR, BE, drag, tradeState |
-
-### `sutr_alerts.py`
-
-| Module | Signature | Called | Role |
-|---|---|---|---|
-| M24 | `init_m24(ctx: RunContext) -> Any` | engine | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m24 |
-| M24 | `step_m24(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M24Out` | engine | E16: event flags, dedupe keys, the bundled message |
-| M24 | `live_m24(ctx: RunContext, es: EngineState, bar: BarView, live: M06Live) -> List[AlertEvent]` | engine, optional | the opt-in provisional sweep alert (alert() only, once_per_bar, 'PROVISIONAL') |
+| M22 | `f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float) -> float` | read API (`ctx.api`) | read API (M23 placebo permission, ARCH §12.8, MATH F-65; README AI-S9): CRR' of this bar's cost with R unit S on `side` (CRR'_fix under fixed-contract sizing), the value §11.3 compares with 0.05 |
 
 ### `sutr_visual.py`
 
