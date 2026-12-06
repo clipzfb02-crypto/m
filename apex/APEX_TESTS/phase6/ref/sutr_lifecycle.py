@@ -82,7 +82,8 @@ rest of ARCH, never a silent choice)
            registry (raid-drop; HOLE). SUT-R processes all four.
     AI-L11 a parked zone's state: ARCH §6.2 "any -> 13 ... terminal, or parked" (13 while parked) vs DOL §5.2
            (parked zones keep a pool state). Parked objects take Z2-Z4 whatever `st` M04 left; Z4 sets 11, Z3 12. A
-           non-zone in imPark is a contract violation (DOL §3.4: HTF zones only) and raises ValueError.
+           non-zone in imPark (Liq.isZone false) is a contract violation (DOL §3.4: HTF zones only) and raises
+           ValueError; a parked KD_GAP (a zone for merging, a point for the lifecycle, AI-L6) takes L6/L7.
     AI-L12 the 32-entry Watch FIFO has no transition for an evicted entry. The oldest entries are evicted after this
            bar's resolutions and appends, without an event (counter M06StateX.watchEvicted); the episode stays
            unresolved.
@@ -395,7 +396,7 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     events: List[LifeEventX] = []
 
     for obj in park:
-        if not is_lifecycle_zone(obj):
+        if not obj.isZone:
             raise ValueError(f"imPark holds a non-zone candidate {obj.key()} (DOL §3.4: HTF zones only; AI-L11)")
 
     # ---- 0. checks on the collections as of t-1 ---------------------------------------------------------------------

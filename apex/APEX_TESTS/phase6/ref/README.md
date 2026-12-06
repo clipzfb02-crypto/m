@@ -481,9 +481,53 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   `_p up kind`, `_p up formT`); the probe must either export the same triple or define the hash so both sides
   compute it. Kind numbers follow ARCH's listing order from 0, consistent with DOL §3.1 (BUFVG = 2, BEFVG = 3).
 - **AI-R3. "Lifecycle event code per side".** Undefined when several objects of one side change state on one bar.
-  SUT-R's field is `M06Out.evCode[σ]` = a destination state number; proposed rule: the transition of the side's
-  best target of t−1 if it changed state, else the highest-priority destination in the order 13, 12, 9, 10, 8, 7, 11,
-  6, 14 (price events before resource rules). The lifecycle writer fixes it and the probe must match.
+  SUT-R's field is `M06Out.evCode[σ]` = a destination state number. Fixed by the lifecycle writer (AI-L3) to DOL
+  §5.4: of the side's events with destination 7, 8, 9, 10, 11, 12 or 13 (touch 6 and revert 4 are per-object
+  records only), the object with the lowest `rank` at t−1, unranked objects (watches, state 3, out of band) last,
+  ties by the smaller key (kind, keyTk, formT); 0 when there is none. The interface flags are the selected event's.
+  (The scaffold's earlier proposal, "best target first, else the priority 13, 12, 9, 10, 8, 7, 11, 6, 14", is
+  withdrawn.) The probe must match.
+- **AI-L1 … AI-L25. Lifecycle (M06, `sutr_lifecycle.py`).** Each reading is stated in full in the module docstring;
+  in short:
+  - AI-L1 dead-key push: ARCH §6.2 "terminal states 8, 9, 12, 13, 14" vs DOL §3.3/§5.2 "7b, 8 and zone 12"; SUT-R
+    pushes at 7b, 8 and zone 12 (not 9/AH, already pushed at 7b; not HOLE 13, status unknown).
+  - AI-L2 registry raid-drop and the HOLE clearing of `lqReg` push no dead key (unspecified).
+  - AI-L3 the per-side aggregate (above, AI-R3); whether the flags are "any object" or the selected event's: the
+    selected event's; `M06OutX.evAny[σ]` keeps the "any" view.
+  - AI-L4 zone partial: ARCH "zone 4/5 → 11 touched but fill < δ" (and no zone-delivery row) vs DOL Z3/Z4
+    (trade-through from 3/4/5/6/11; 12 at fill ≥ 0.5): DOL.
+  - AI-L5 touch on states 3 and 11 undefined: L4 moves 4/5 → 6 only; touch attributes on 4/5/6 only; parked zones
+    take Z2-Z4 only.
+  - AI-L6 `KD_GAP` is a zone for merging (`ZONE_KINDS`) but a point level for the lifecycle (DOL §5.3): L-rules.
+  - AI-L7 ARCH §3.1 row 06 lists "M01 GAP" as input; the GAP flag is open beyond P (DOL §6.1): event flag from the
+    open, M01's gapBar only copied out.
+  - AI-L8 k, j: ARCH "closes since ts" vs DOL `t − ts` (bar_index); they differ after skipped engine bars, where a
+    bar difference can jump over k = 2: SUT-R counts engine closes.
+  - AI-L9 maxAway: A′ (DOL Z2, ARCH §6.2) vs A_u (MATH F-12); zones only (DOL AI-3) vs every candidate (MATH F-12):
+    A′, every live candidate (M06 never reads it).
+  - AI-L10 ARCH E3 names lqPool and lqWatch only; DOL adds imPark and the registry: all four.
+  - AI-L11 a parked zone's state: ARCH "13 … or parked" vs DOL "pool states": any `st` accepted, Z4 → 11, Z3 → 12;
+    a non-zone in imPark raises.
+  - AI-L12 Watch FIFO eviction (> 32) has no transition: evicted without an event, counted, episode unresolved.
+  - AI-L13 order inside E3 beyond "descending loops": pool, park, watches of t−1, append new watches, registry.
+  - AI-L14 duplicates in the dead-keys ring: not pushed twice.
+  - AI-L15 A′ na or ≤ 0: pen na, label NONE, maxAway unchanged; transitions unaffected.
+  - AI-L16 event codes: shock TR ≥ 3·A′; displacement's A unspecified → A′; MSS post hoc, not M06's.
+  - AI-L17 ARCH §6.2 gives the segment break to M04 (E6); ARCH §4.2 E3 and DOL AI-19 to M06 at the start of E3:
+    E3. "Window it cuts" = every object present.
+  - AI-L18 TradingView rounds float comparisons to 9 digits, PineTS does not: raw default (= `Liq.touched` /
+    `tradedThrough`), scenario `"m06_compare": "tv9"` switches.
+  - AI-L19 invariant 2 at E3 is checkable only as duplicate live keys and a new point candidate within 0.10·A_conf
+    of its merge class: both counted.
+  - AI-L20 S8 "inside E6's reported ranges": E6 gives one value per TF, GAP inside the denominator (rows sum to
+    100, 15m 100.1): `compare_e6` reports the per-TF value and the cross-TF min-max.
+  - AI-L21 VALIDATION_PLAN test 6 "levels jumped over are terminal next bar" vs ARCH/DOL (8 or 7b on the gap bar):
+    ARCH (plan untouched).
+  - AI-L22 a trade-through on a non-engine bar (dataOK false) is no lifecycle event; counted at the next engine bar
+    (`inv6_untradedSince`, DOL inv 6).
+  - AI-L23 repeated partial crops are events 11 → 11 (Z4 lists 11 as a source).
+  - AI-L24 `tradedBest[σ]` counts any trade-through of the best target (L6, L7, Z3, Z4).
+  - AI-L25 the dead-keys ring is M06's state but M04's arrival guards push to it (edge E-5): `push_dead()`.
 - **AI-R4. Reason code on non-NEUTRAL bars.** §12.3 defines the first failing check for the leading side; the value
   of plot 17 on an emission bar (all checks pass) is not stated. SUT-R: na on emission bars; N18 while BALANCED is
   pending; N19 while the leading side's scenario is LIVE.

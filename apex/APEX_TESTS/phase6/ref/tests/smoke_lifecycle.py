@@ -40,9 +40,24 @@ import sutr_types as T  # noqa: E402
 TF_MAP = {"1h": "60", "15m": "15", "5m": "5", "4h": "240", "1d": "D"}
 
 
-def stand_ins(symbol: str):
-    """Stand-in providers for every file except sutr_lifecycle.py."""
+def stand_ins(symbol: str, real_liquidity: bool = False):
+    """Stand-in providers for every file except sutr_lifecycle.py (and sutr_liquidity.py when real_liquidity)."""
     mods = {}
+    keep = {"sutr_lifecycle.py"} | ({"sutr_liquidity.py"} if real_liquidity else set())
+
+    def step_m03(ctx, es, bar, bo):
+        """Stand-in M03 (E4): p = 5 fractal pivots confirmed at i = j + 5 (fed to the real M04 only)."""
+        out = T.M03Out()
+        i, j, H, Lo = bar.i, bar.i - 5, ctx.high, ctx.low
+        if j >= 5:
+            win = slice(j - 5, j + 6)
+            if H[j] == np.max(H[win]) and np.sum(H[win] == H[j]) == 1:
+                out.pivots.append(T.PivotEvent(p=5, side=1, price=float(H[j]), formT=int(ctx.time[j]),
+                                               confT=bar.timeClose, pivotBar=j, tfSec=ctx.tfSec))
+            if Lo[j] == np.min(Lo[win]) and np.sum(Lo[win] == Lo[j]) == 1:
+                out.pivots.append(T.PivotEvent(p=5, side=-1, price=float(Lo[j]), formT=int(ctx.time[j]),
+                                               confT=bar.timeClose, pivotBar=j, tfSec=ctx.tfSec))
+        return out
 
     def series_m02(ctx):
         return s3.m02_series(ctx.high, ctx.low, ctx.close)
@@ -146,12 +161,12 @@ def stand_ins(symbol: str):
         return out
 
     special = {"series_m02": series_m02, "series_m01": series_m01, "step_m02": step_m02, "step_m01": step_m01,
-               "step_m04": step_m04, "init_m04": lambda ctx: T.M04State(), "init_m07": lambda ctx: T.M07State(),
+               "step_m04": step_m04, "step_m03": step_m03, "init_m04": lambda ctx: T.M04State(), "init_m07": lambda ctx: T.M07State(),
                "init_m01": lambda ctx: T.M01State(),
                "series_m21": lambda ctx: {"hiH": ctx.high.copy(), "loH": ctx.low.copy()}}
     outs = {fname: typ for _, _, fname, _, typ in E.SCHEDULE if typ is not None}
     for prov in E.PROVIDERS.values():
-        if prov.excluded or prov.file == "sutr_lifecycle.py":
+        if prov.excluded or prov.file in keep:
             continue
         mod = mods.setdefault(prov.file[:-3], types.ModuleType(prov.file[:-3]))
         for fn in prov.fns:
@@ -176,11 +191,15 @@ def main(argv=None):
     ap.add_argument("--symbol", default="NQ")
     ap.add_argument("--tf", default="1h")
     ap.add_argument("--bars", type=int, default=2000)
+    ap.add_argument("--real-liquidity", action="store_true",
+                    help="use sutr_liquidity.py (M07 E5, M04 E6, M05 E7) instead of the stand-in M04; run to E7")
     a = ap.parse_args(argv)
     df = rc.load((a.symbol, a.tf), bars=a.bars)
     sc = {"symbol": a.symbol, "tf": TF_MAP[a.tf], "m06_event_log": True}
-    ctx = E.build_context(df, sc, True, None, E.Registry(overrides=stand_ins(a.symbol)))
-    eng = E.Engine(ctx, upto="E6")
+    ctx = E.build_context(df, sc, True, None, E.Registry(overrides=stand_ins(a.symbol, a.real_liquidity)))
+    eng = E.Engine(ctx, upto="E7" if a.real_liquidity else "E6")
+    print("providers: M06 sutr_lifecycle.py" + (", M04/M05/M07 sutr_liquidity.py" if a.real_liquidity else "")
+          + "; every other module a stand-in")
     t0 = time.time()
     out = eng.run()
     dt = time.time() - t0
@@ -191,7 +210,7 @@ def main(argv=None):
     rules = sorted({e.rule for e in log})
     multi = sum(1 for i in range(ctx.n) for side in (1, -1)
                 if len({e.key for e in log if e.bar == i and e.side == side and e.toSt in L.AGG_STATES}) > 1)
-    print(f"data {a.symbol}_{a.tf}: {ctx.n} bars, {eng.engine_bars} engine bars, {dt:.2f} s through E0-E6")
+    print(f"data {a.symbol}_{a.tf}: {ctx.n} bars, {eng.engine_bars} engine bars, {dt:.2f} s through E0-{eng.upto}")
     print(f"Phase A: HOLE bars {int(np.sum(ctx.series['holeBar']))}, M01 GAP bars {int(np.sum(ctx.series['gapBar']))}")
     print(f"M06 events total {len(log)}; destination states reached {to_states}; rules reached {rules}")
     print(f"bars x sides where the one-event aggregate chose among >= 2 candidates: {multi}")
