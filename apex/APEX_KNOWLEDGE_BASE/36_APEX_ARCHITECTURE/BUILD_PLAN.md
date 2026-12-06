@@ -601,6 +601,16 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - M22 (S13), M23 (S14/S15), M24 (S16), M25 (S1/S17/S18), M26 (S1/S19).
 - **Parallel work that never touches the `.pine`:**
   - Python parity references for S5 (E7), S6 (E8), S9 (E4/E1), S11 (E1), S12 (probe brute force), S13 (E12), S15 (O7 re-simulation), prepared by a test-support agent in `apex/APEX_TESTS/phase5/ref/` before the step that needs them;
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s3_atr.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s4_htf_levels.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s5_structure.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s6_sessions.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s9_vol.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s10_prior.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s11_cone.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s12_calib.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s13_risk.md (verified pass_with_fixes)
+    - ready: apex/APEX_TESTS/phase5/ref/ref_s15_o7.md (verified pass_with_fixes)
   - the θ export protocol for new prior cells (ARCH §8.2), which is a Phase 6 data task.
 
 ## 4. Definition of done for Phase 5

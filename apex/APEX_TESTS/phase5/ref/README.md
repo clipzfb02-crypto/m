@@ -2,20 +2,27 @@
 
 A test-support agent, never touching `apex/APEX_ULTIMATE.pine`, prepares here the independent Python references
 that a later step's behavioural acceptance compares against. The list below is the one in BUILD_PLAN §3
-("Parallel work that never touches the `.pine`"), plus the two references named in the S3 and S4 cards; the step
+("Parallel work that never touches the `.pine`"), plus the references named in the S3, S4 and S10 cards; the step
 card is authoritative for what each comparison checks.
 
-| Step | Reference (as named in BUILD_PLAN) |
-|---|---|
-| S3 | Python RMA reference for `atr14`, `atr100`, `lvr` built on `apexdata.py` (S3 card) |
-| S4 | Python session-aggregated D/W/M highs and lows, data-lab files, `--agg session` (S4 card) |
-| S5 | E7 |
-| S6 | E8 |
-| S9 | E4 / E1 |
-| S11 | E1 |
-| S12 | probe brute force |
-| S13 | E12 |
-| S15 | O7 re-simulation |
+"Ready" means the script, its usage card and its tests are committed here and an independent verifier (BUILD_PLAN
+process rule 6: a second agent with its own implementation, never the `.pine`) has signed it off; the verdict and
+the verification commit are given. `pass_with_fixes`: the verifier found the reference correct after small fixes,
+which it made and recorded in the card's "Independent verification" section (residual notes there too). A step
+whose reference is missing or failed verification would be listed as "NOT READY: <reason>"; there is none.
+
+| Step | Reference (as named in BUILD_PLAN) | Ready (file + usage card + verifier verdict) |
+|---|---|---|
+| S3 | Python RMA reference for `atr14`, `atr100`, `lvr` built on `apexdata.py` (S3 card) | `ref_s3_atr.py` + `ref_s3_atr.md` · verified **pass_with_fixes** (6d9ed36; card §9) |
+| S4 | Python session-aggregated D/W/M highs and lows, data-lab files, `--agg session` (S4 card) | `ref_s4_htf_levels.py` + `ref_s4_htf_levels.md` · verified **pass_with_fixes** (5d20e64; card §8) |
+| S5 | E7 | `ref_s5_structure.py` + `ref_s5_structure.md` · verified **pass_with_fixes** (2d4c309; card §8) |
+| S6 | E8 | `ref_s6_sessions.py` + `ref_s6_sessions.md` · verified **pass_with_fixes** (c76de91; card §8) |
+| S9 | E4 / E1 | `ref_s9_vol.py` + `ref_s9_vol.md` · verified **pass_with_fixes** (89b7943; card header) |
+| S10 | Python formulas for `pPrior` (E3 B.7 and p₀) (S10 card) | `ref_s10_prior.py` + `ref_s10_prior.md` · verified **pass_with_fixes** (ba3a80d; card §9) |
+| S11 | E1 | `ref_s11_cone.py` + `ref_s11_cone.md` · verified **pass_with_fixes** (b5327c8; card §9) |
+| S12 | probe brute force | `ref_s12_calib.py` + `ref_s12_calib.md` · verified **pass_with_fixes** (1f7ea01; card §6) |
+| S13 | E12 | `ref_s13_risk.py` + `ref_s13_risk.md` · verified **pass_with_fixes** (c5d75f5; card §10) |
+| S15 | O7 re-simulation | `ref_s15_o7.py` + `ref_s15_o7.md` · verified **pass_with_fixes** (066ec6f; card §9) |
 
 Each reference records its inputs' SHA-256 and the exact command that produced it. Python runs use the venv named
 in the Phase 5 task (`apexvenv` in the session scratchpad) with `python -I`.
