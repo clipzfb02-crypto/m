@@ -49,6 +49,7 @@ Formulas (bar t; d in chart-TF ATR14 units; sigma1 = 0.625; H the selected horiz
   f_p0(d,H) = 2*f_phi(-d/(0.625*sqrt(H))), 1 for d <= 0, UNCAPPED  F-28; RT_pine P-4 (never v2 f_pot: it caps
                                                                      at 0.95 and scales sigma by sqrt(h) itself)
   RESEARCH  eta = 1.548 - 1.053*ln d~ - 0.174*(ln d~)^2 - 0.573*lvr, pPrior = 1/(1 + e^-eta)   F-29 (E3 B.7 5m)
+  H         = Auto (60; 20 on 15m-30m, Day Trading); 5 and 10 only in the Custom style, else 20   ARCH §17.3
   cell      = RESEARCH if class in {EQIDX, ENERGY} and timeframe.in_seconds() <= 900 and H == 60 and lvr not na,
               else NONE (pPrior = f_p0(d~, H))                      ARCH §8.2, MATH B10.1
   eta*      = RESEARCH: eta directly; NONE: logit(clamp(f_p0(d~, H), 1e-6, 1 - 1e-6))   MATH F-33 / DOL §9
@@ -143,7 +144,8 @@ __all__ = [
     "SIGMA1", "RESEARCH", "RESEARCH_E3_FULL", "D_LO", "D_HI", "H_GRID", "H_CUSTOM", "ETA_GRID", "ERFC_NR_COEF",
     "PARAMS", "EXPORT_SPEC", "PLOT_MAP", "OPTIONAL_PLOT_MAP", "GATED", "EXACT",
     "erfc_nr", "f_phi", "f_p0", "clamp_d", "eta_research", "sigmoid", "logit_clamped", "research_full_curve",
-    "prior_cell_static", "prior_cell", "f_pPrior", "f_eta", "auto_horizon", "derived_constants", "d_half",
+    "prior_cell_static", "prior_cell", "f_pPrior", "f_eta", "auto_horizon", "resolve_horizon", "derived_constants",
+    "d_half",
     "eta50", "eta50_code", "race_pi", "race_triple", "survival", "lead_side", "approaching", "pack_flags",
     "unpack_flags", "pack_eta50", "bs_leftmost", "bs_rightmost", "count_le", "ds_round",
     "draw_score_bruteforce", "draw_score_mirror", "surrogate_pool", "select_best", "unit_asserts", "compute",
@@ -176,7 +178,8 @@ EQIDX_ENERGY = ("EQIDX", "ENERGY")               # RESEARCH asset classes (ARCH 
 
 PARAMS: Dict[str, Any] = {
     "H": None,                   # None = Auto (ARCH §17.3: 60, or 20 on 15m-30m in the Day Trading style)
-    "style": "Day Trading",      # "Day Trading" | "Scalping" | "Swing" | "Custom" (Auto H only)
+    "style": "Day Trading",      # "Day Trading" | "Scalping" | "Swing" | "Custom": Auto H, and H = 5 / 10 take
+                                 # effect only in "Custom" (else 20; resolve_horizon, ARCH §17.3)
     "phi": "nr",                 # "nr" (MATH F-28: v2 f_erfc) | "exact" (math.erfc; MREF.p0)
     "eta_form": "arch",          # "arch" (MATH F-33) | "dol" (DOL §9 logit(clamp(pPrior)))
     "compare": "tv9",            # operator comparisons: "tv9" (TYPE 414) | "raw" (PineTS)
@@ -385,6 +388,18 @@ def auto_horizon(tf_seconds: int, style: str = "Day Trading") -> int:
     if style == "Day Trading" and 900 <= int(tf_seconds) <= 1800:
         return 20
     return 60
+
+
+def resolve_horizon(h_input: Optional[int], tf_seconds: int, style: str = "Day Trading") -> int:
+    """The effective H (ARCH §17.3 with RT_pine P-19; BUILD_PLAN S10 "Add inputs"): None = Auto (auto_horizon);
+    5 and 10 sit in the one constant options list but take effect only in the Custom style, otherwise the chart uses
+    20 (with the amber note); every other grid value is used as selected."""
+    if h_input is None:
+        return auto_horizon(tf_seconds, style)
+    h = int(h_input)
+    if h in H_CUSTOM and style != "Custom":
+        return 20
+    return h
 
 
 def derived_constants(H: int) -> Dict[str, Any]:
@@ -787,7 +802,7 @@ def compute(df: pd.DataFrame, tf_ms: int, symbol: Optional[str], params: Optiona
         A = s3.pinets_p10(A)
     const = s3.symbol_constants(symbol, tf_ms)
     tf_s = int(tf_ms // 1000)
-    H = int(p["H"]) if p["H"] is not None else auto_horizon(tf_s, p["style"])
+    H = resolve_horizon(p["H"], tf_s, p["style"])
     cls = const.get("assetClass") or "OTHER"
     static_res = prior_cell_static(cls, tf_s, H)
     cell = prior_cell(static_res, lvr)
@@ -1014,7 +1029,7 @@ def reference_from_export(run: Dict[str, Any], found: Mapping[str, str], *, lvr:
     dU, dD = _col(run, found.get("dUp")), _col(run, found.get("dDn"))
     const = s3.symbol_constants(symbol, tf_ms)
     tf_s = int(tf_ms // 1000)
-    H = int(p["H"]) if p["H"] is not None else auto_horizon(tf_s, p["style"])
+    H = resolve_horizon(p["H"], tf_s, p["style"])
     cls = const.get("assetClass") or "OTHER"
     static_res = prior_cell_static(cls, tf_s, H)
     cell = prior_cell(static_res, lvr)
@@ -1022,8 +1037,17 @@ def reference_from_export(run: Dict[str, Any], found: Mapping[str, str], *, lvr:
     flags_pine = _col(run, found.get("flags"))
     bar = np.arange(n)
     warm = bar >= int(p["warm_bars"])
-    if run["meta"].get("_format") == "csv" and found.get("flags"):
-        warm = unpack_flags(flags_pine)["warm"] == 1        # CSV rows need not start at bar_index 0
+    warm_from = "bar_index"
+    if run["meta"].get("_format") == "csv":
+        bar_col = next((c for c in ("bar", "bar_index") if c in run["plots"]), None)
+        if bar_col is not None:                             # export-csv writes the run's bar_index: 513 is gated
+            warm = _col(run, bar_col) >= int(p["warm_bars"])
+            warm_from = f"csv column '{bar_col}'"
+        elif found.get("flags"):
+            # a TradingView export need not start at bar_index 0: warm is taken from the export's own flags bit,
+            # so the 513 boundary itself is not gated on this path (only on JSON or a CSV with a bar column)
+            warm = unpack_flags(flags_pine)["warm"] == 1
+            warm_from = "flags (513 boundary not gated)"
     pU = f_pPrior(dU, lvr, res, H, p["phi"])
     pD = f_pPrior(dD, lvr, res, H, p["phi"])
     eU = f_eta(dU, lvr, res, H, p["phi"], p["eta_form"])
@@ -1058,8 +1082,7 @@ def reference_from_export(run: Dict[str, Any], found: Mapping[str, str], *, lvr:
                                | ((approaching(pD, alt) & engine) != aD)).tolist(),
         "eta50": np.flatnonzero(pack_eta50(eta50(dU, p["phi"], alt), eta50(dD, p["phi"], alt)) != e50).tolist(),
     }
-    info = {"H": H, "assetClass": cls, "cell_static_research": bool(static_res), "warm_from": "flags" if
-            (run["meta"].get("_format") == "csv" and found.get("flags")) else "bar_index",
+    info = {"H": H, "assetClass": cls, "cell_static_research": bool(static_res), "warm_from": warm_from,
             "ds_diag_pine_eta": bf_p["diag"], "ds_diag_ref_eta": bf_r["diag"], "compare_sensitive_bars": sens,
             "constants": derived_constants(H)}
     return ref, info

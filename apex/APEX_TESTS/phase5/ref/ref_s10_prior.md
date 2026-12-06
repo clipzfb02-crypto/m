@@ -40,7 +40,8 @@ The default command (`compute`) runs the same formulas on a **surrogate target s
 
 ```pine
 // cell and horizon (ARCH §8.2, §17.3; MATH B10.1)
-H          = Auto: 60, or 20 on 15m-30m charts (Day Trading style); Custom adds 5 and 10
+H          = Auto: 60, or 20 on 15m-30m charts (Day Trading style); Custom adds 5 and 10: one constant options
+             list of all eight values, and 5 / 10 take effect only with Style = Custom, else H = 20 (ARCH §17.3)
 cellStatic = (root in ES MES NQ MNQ YM MYM RTY M2K or root in CL MCL) and timeframe.in_seconds() <= 900 and H == 60
 research   = cellStatic and not na(lvr)           // per bar; lvr = math.log(atr14 / atr100) from S3 (na until bar 99)
 
@@ -163,6 +164,8 @@ for r in NQ60 ES5 BTC60; do
   $PY $R/ref_s10_prior.py check --pinets $P5/out/S10_$r.json --report $P5/out/S10_check_$r.md --json $P5/out/S10_check_$r.json
 done
 # If the S10 script's Horizon input is not Auto / Day Trading:      --params '{"H": 60}'   (or "style")
+#   H = 5 or 10 count only with "style": "Custom" (else the reference, like the Pine, resolves them to 20):
+#                                                                   --params '{"H": 5, "style": "Custom"}'
 # If the export carries lvr and you want the prior to use it:      --params '{"lvr_source": "export"}'
 
 # 3. the unit asserts as Python computes them, with the Pine forms, and the per-H constants
@@ -172,7 +175,9 @@ $PY $R/ref_s10_prior.py unit
 $PY $R/ref_s10_prior.py export-csv --pinets $P5/out/S10_NQ60.json --out $P5/out/S10_NQ60.csv.gz
 $PY $R/ref_s10_prior.py check --pinets $P5/out/S10_NQ60.csv.gz --data $D/NQ_1h.csv.gz --symbol NQ --tf 60
 #    CSV: a `time` column (epoch s or ms, or ISO) + one column per Pine title or canonical name; rows = consecutive
-#    chart bars; warm-up is read from the flags bit (a TradingView export need not start at bar_index 0).
+#    chart bars. Warm-up (bar_index >= 513) comes from a `bar` (or `bar_index`) column when present (export-csv
+#    writes it); otherwise from the export's own flags bit (a TradingView export need not start at bar_index 0),
+#    and then the 513 boundary itself is not gated: use the JSON, or add the bar column, for that check.
 
 # 5. the reference on the surrogate stream (Phase 6 / triage; not an S10 gate)
 $PY $R/ref_s10_prior.py --data NQ_1h                 # -> out/ref_s10_prior_NQ_1h.csv.gz (+ .meta.json, .summary.json)
@@ -341,7 +346,7 @@ Groups 3-5 are skipped, with a reason, when a data file, node or the harness is 
 ## 8. Library API (for SUT-R)
 
 - **Prior:** `erfc_nr`, `f_phi`, `f_p0`, `clamp_d`, `eta_research`, `sigmoid`, `logit_clamped`, `f_pPrior`, `f_eta`, `research_full_curve`, `prior_cell_static`, `prior_cell`.
-- **Horizon:** `auto_horizon`, `derived_constants` (S_p, W_g, W_cal, d_app, the p₀ half distance), `d_half`.
+- **Horizon:** `auto_horizon`, `resolve_horizon` (Auto, and 5/10 → 20 outside Custom), `derived_constants` (S_p, W_g, W_cal, d_app, the p₀ half distance), `d_half`.
 - **Display:** `lead_side`, `approaching`, `eta50`, `eta50_code`, `pack_eta50`, `pack_flags`, `unpack_flags`; the race functions `race_pi`, `race_triple`, `survival`.
 - **Draw Score:**
   - `bs_leftmost` and `bs_rightmost` (the docs' semantics); `count_le`, `ds_round`;
@@ -353,3 +358,34 @@ Groups 3-5 are skipped, with a reason, when a data file, node or the harness is 
   - formula constants: `SIGMA1`, `RESEARCH`, `RESEARCH_E3_FULL`, `D_LO`/`D_HI`, `H_GRID`, `H_CUSTOM`, `ETA_GRID`, `TOL_REL`;
   - parameters: `PARAMS`;
   - export contract: `EXPORT_SPEC`, `PLOT_MAP`, `OPTIONAL_PLOT_MAP`, `GATED`, `EXACT`.
+
+## 9. Independent verification (2026-12-06, BUILD_PLAN process rule 6)
+
+A second agent, which did not write this reference, re-derived S10 from the card, ARCH §8 and §17.3 and MATH F-01…F-03 and F-28…F-35. It used a separate implementation (scratchpad only, not committed) that imports nothing from this module, `refcommon` or `ref_s3_atr`. That implementation uses:
+- an explicit Wilder loop for the ATRs;
+- the nearest eligible level as the best target (distance order) instead of a sort by pPrior;
+- a Fenwick tree over value ranks for #{x ≤ v};
+- integer round-half-up (200c + n) // (2n);
+- a closed-form ETA50.
+
+**Results:**
+- **`compute` vs the independent implementation:** NQ 1h (all bars, NONE), ES 5m `--bars 8000` (RESEARCH from bar 99, 184 exact ties) and BTC 1h 2012 `--bars 8000` (CRYPTO, engine from bar 15, 151 near ties) all agree:
+  - 0 exact mismatches in kUp/kDn, dsUp/dsDn, ringN, flags and eta50;
+  - d, A and lvr are bit-identical;
+  - p and η differ by at most 1e-15.
+- **Hand cases:**
+  - ringN is 0 at bars 511-512 and 2 at bar 513; DS is na there. The first DS is at bar 570 (ringN 99 → 101). Eviction counts at 1012-1014 and 3000 match a hand count.
+  - Two ES tie bars (dUp = dDn, two equal ring values) and an NQ half tie (117/200 → 58.5 → 59) match.
+  - A no-T+ bar has DS na, eta50 999 and lead −1.
+  - The ES cell switches from NONE to RESEARCH at bar 99.
+  - The clamp in both cells holds (d 0.1 → p₀(0.25)).
+- **Constants and race:** U1 3.39719 (quadratic root), U2 0.4215561·√H, and U3 0.9588157 (exact Φ). A Crank-Nicolson PDE gives Π(1, 2; 20) = 0.65906, which equals the series within 2.3e-9, as do (2, 1; 20), (1.8, 2.1; 60) and (3.226, 5.034; 60). ETA50 is right at the grid edges, including 4.618 → "> 120".
+- **T5 start points** (prediction D9) were recomputed independently on ES 5m: skip 250 gives 10 bars (last 1348), skip 500 gives 1 (1098), skip 1000 gives 0.
+- **`check`:**
+  - A fresh PineTS twin run (ES 5m `--bars 8000`) PASSes, as JSON and via `export-csv`.
+  - An export built from the independent implementation, using the `PARITY S10 dUp/dDn/dsUp/dsDn` fallback titles, PASSes.
+  - These faults FAIL: the ring without the current bar, a ring of 499 bars, warm-up at 512, the count `<` in place of `≤`, leadSide with `>=` (tie bars), E3's full-precision coefficients, and Approaching by d_app.
+- **Fixes made by the verifier** (tests extended; the count stays at 43):
+  1. `resolve_horizon`: H = 5 or 10 outside the Custom style now resolves to 20, as ARCH §17.3 and the S10 card require. Before, `--params '{"H": 5}'` used 5 and would have failed a correct Day Trading chart.
+  2. A CSV with a `bar` column now gates the 513 warm-up boundary. Before, a CSV always took warm-up from the export's own flags bit.
+- **Residual (not a defect of the gate):** the challenger rule (FAST 1 / BALANCED 2, Classic 2-bar) and the retention band choose *which* target is exported. The check accepts any target by design (section 1). SUT-R (Phase 6) still needs a pure-function challenger, which is not in this module.

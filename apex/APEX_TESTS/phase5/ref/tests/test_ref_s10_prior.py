@@ -179,6 +179,14 @@ class TestPriorFormulas(unittest.TestCase):
         self.assertEqual(r10.auto_horizon(1800), 20)
         self.assertEqual(r10.auto_horizon(3600), 60)
         self.assertEqual(r10.auto_horizon(900, "Swing"), 60)
+        # ARCH §17.3 / RT_pine P-19: 5 and 10 take effect only in the Custom style, otherwise the chart uses 20
+        self.assertEqual(r10.resolve_horizon(None, 300), 60)
+        self.assertEqual(r10.resolve_horizon(None, 900), 20)
+        self.assertEqual(r10.resolve_horizon(5, 300), 20)
+        self.assertEqual(r10.resolve_horizon(10, 300, "Swing"), 20)
+        self.assertEqual(r10.resolve_horizon(5, 300, "Custom"), 5)
+        self.assertEqual(r10.resolve_horizon(10, 3600, "Custom"), 10)
+        self.assertEqual(r10.resolve_horizon(120, 300), 120)
         c60 = r10.derived_constants(60)
         self.assertEqual((c60["S_p"], c60["W_g"], c60["W_cal"]), (5, 1980, 10_000))
         self.assertEqual(r10.derived_constants(120)["W_cal"], 13_000)
@@ -599,6 +607,21 @@ class TestCheck(unittest.TestCase):
         res = r10.check(csv, data=self.nq.attrs["input"]["path"], symbol="NQ", tf="60",
                         ref_out=os.path.join(self.tmp, "ref_csv.csv.gz"))
         self.assertEqual(res.exit_code, 0, res.text())
+        self.assertIn("warm from csv column 'bar'", res.text())       # export-csv's bar column gates 513
+        # a Pine whose warm-up starts one bar early (flags bit and ring push at bar 512) is caught through the bar
+        # column (a flags-only CSV would adopt the exported warm bit): shift the flags and ringN columns accordingly
+        import pandas as pd
+        fr = pd.read_csv(os.path.join(self.tmp, "export.csv"))
+        early = dict(self.out.iloc[512])
+        early_flags = int(fr.loc[512, "flags"]) + 24
+        fr.loc[512, "flags"] = early_flags
+        fr.loc[512:1011, "ringN"] = fr.loc[512:1011, "ringN"] + (int(not np.isnan(early["logitUp"]))
+                                                                  + int(not np.isnan(early["logitDn"])))
+        bad = os.path.join(self.tmp, "export_warm512.csv")
+        fr.to_csv(bad, index=False, na_rep="")
+        res = r10.check(bad, data=self.nq.attrs["input"]["path"], symbol="NQ", tf="60",
+                        ref_out=os.path.join(self.tmp, "ref_csv512.csv.gz"))
+        self.assertFails(res, "parity")
 
     def test_missing_plot_cannot_check(self):
         res = self.run_check("missing", drop=("dsDn",))
