@@ -34,15 +34,19 @@ What it computes per bar t (decision bar) and side sigma in {Up (long: target ab
   survival  N(k) = 1 - Pi(a,b;k) - Pi(b,a;k) with v2 f_raceH (mu = 0, sigma1 = 0.625; MATH F-34 term rule
             n_T = 400 if L/(pi*sigma1)*sqrt(80/k) >= 400 else max(12, ceil(...)), Pi clamped to [0, b/L], a <= 0 -> 1,
             b <= 0 -> 0); k <= 0 -> N = 1 exactly (a break before the entry bar, MATH F-24/F-58).
-  breaks    from ref_s6_sessions.break_offsets (template via syminfo.type, CME only with the CME prefix): k_FAST =
-            ceil((TT(B_s) - TT(time_close_t))/dt) in trading time, kept iff 0 <= k <= H-1. g: HALT 0.02, WEEKEND
-            0.225, OVERNIGHT 0.33 R (E12 C5). Mode BALANCED (default) / FAST, see deviation 3.
+  breaks    from ref_s6_sessions.break_offsets (template via syminfo.type, CME only with the CME prefix): a break
+            [B_s, B_e) belongs iff B_e >= time_close_t (in progress at the close: k = 0, N = 1; ARCH §20.2 R-26, S6
+            ahead_rule "end") and it starts inside the horizon; k_FAST = ceil((TT(B_s) - TT(time_close_t))/dt) in
+            trading time (R-27, S6 k_rule "trading"), kept iff 0 <= k <= H-1. g: HALT 0.02, WEEKEND 0.225,
+            OVERNIGHT 0.33 R (E12 C5). Mode BALANCED (default) / FAST, see D3.
   events    the manual list (ref_s6_sessions.parse_events); tier windows [e - pre, e + post): A-FOMC 5/120, A 5/45,
             B 2/15 min; the POOR part of a tier-A window is [e - pre, e + 15 min); checked on the decision bar
             [time, time_close) and the entry bar [time_close, time_close + dt) (MATH F-25); evInH = e in
             (time_close, time_close + H*dt].
   state     ARCH §11.3 / MATH F-59 ladder, worst reason (first rung) wins:
-              rung 1 INCOMPLETE no cost model (N2) -> 2 POOR tier-A POOR part on decision/entry bar (N4) -> 3 POOR gate
+              rung 1 INCOMPLETE no cost model (N2) -> 11 INCOMPLETE no session template (N2 "gap risk unknown: no
+              session template"; ARCH §20.2 R-42: directly after rung 1, numbered 11 so rungs 1-10 keep their codes)
+              -> 2 POOR tier-A POOR part on decision/entry bar (N4) -> 3 POOR gate
               >= 0.10 (N13) -> 4 INCOMPLETE no structural stop (N12) -> 5 INCOMPLETE no target (N9; only with
               no_target = "na") -> MARGINAL: 6 0.05 <= gate < 0.10 (N14), 7 tier-B window on decision/entry bar (N14),
               8 remainder of a tier-A window on decision/entry bar (N4), 9 event inside (t, t+H] (N14), 10 CMR_H > 0.10
@@ -67,7 +71,9 @@ Deviations from E12 (ARCH wins; each is an E12 R10 / RT finding that ARCH adopte
       CRR bands; CMR_H > 0.10 is MARGINAL (E17 A7 (c)).
   E8  events: unknown tiers / malformed lines are rejected and counted (E12's sketch read them as tier A).
 
-Design-silent choices (each is a param; the usage card tells the S13 writer which value matches which Pine)
+Design choices (each is a param; the usage card tells the S13 writer which value matches which Pine). ARCH §20.2
+(design rulings 2026-12-06): R-43 rules D1-D4 and D6-D8, R-42 rules D5. D1-D4, D6 and D8 confirm the defaults below;
+D5 and D7 changed the default (the withdrawn readings stay available as no_template "crr" / surv_rule "ladder").
 ---------------------------------------------------------------------------------------------------------
   D1  preset_form "components" (default; E12 A3 inputs, exact BASE 2.4608 ticks on ES) | "rounded" (ARCH's 2-dp BASE
       table; LOW/STRESS = the component values rounded to 2 dp). Max difference 0.006 ticks.
@@ -82,14 +88,19 @@ Design-silent choices (each is a param; the usage card tells the S13 writer whic
   D4  no_target "na" (default): a side without a target has a, rrG, rrN, be, gapR, crrP, crrPfix, lReal na and is
       INCOMPLETE N9 when cost and stop exist; "limit": one-barrier survival N = 2*Phi(b/(sigma1*sqrt k)) - 1 (the
       a -> infinity limit), rrG/rrN/be na; "crr": gap terms 0 (crrP = crr).
-  D5  unknown session template (F-24 "gap risk INCOMPLETE"; ARCH's ladder has no rung for it): crrP = crr,
-      gapR = na, gapKnown = 0 (disclosed); the ladder runs on crrP.
+  D5  unknown session template, ruled by ARCH §20.2 R-42 (no_template "incomplete", default): CRR', CRR'_fix and
+      gapR na (L_real = 1 + CRR' is na too: ARCH §11.2's formula, not separately ruled), gapKnown = 0, tradeState
+      INCOMPLETE N2 "gap risk unknown: no session template" (rung 11); CRR stays a readout. no_template "crr" is the
+      withdrawn first reading: crrP = crr, crrPfix = (c + S*0)/(1.9 A), lReal = 1 + crr, gapR na, no rung 11.
   D6  manual percent fee: `pct` is percent of price per side (c adds 2*pct/100*C); manual_pct_rule "round_trip"
       adds pct/100*C instead.
-  D7  ARCH §11.2 "computed only when every earlier check passed": the reference computes the survival term whenever
-      its inputs exist and writes survNeed = 1 on bars where the ladder needs it (cost model present, no tier-A POOR
-      part, stop present, target present unless no_target != "na"). `check` accepts a na crrP/gapR/crrPfix/lReal from
-      the script on survNeed = 0 bars.
+  D7  ruled by ARCH §20.2 R-43 D7 (surv_rule "every_bar", default): the survival term is computed on every engine
+      bar where its inputs exist (stop, target unless no_target != "na", session template; CRR', CRR'_fix and L_real
+      also need the cost); survNeed = 1 on those bars, and `check` compares CRR', gapR, CRR'_fix and L_real wherever
+      the reference has a value (a script na there is a mismatch). surv_rule "ladder" is the withdrawn reading of
+      ARCH §11.2's old "computed only when every earlier check passed": survNeed = 1 only where the ladder needs the
+      term (cost model, no tier-A POOR part, stop, target unless no_target != "na", template), and `check` accepts a
+      script na on survNeed = 0 bars.
   D8  cost INCOMPLETE: c, crr, rrN, be, crrP, crrPfix, lReal, cmr na; rrG and gapR (cost-free) are still computed.
 
 Interfaces (columns) : time, engine, close, atr14, emH, costState, thin, cPx, cTicks, cmr, cmrH, gapKnown, brk*, ev*,
@@ -149,8 +160,9 @@ RUNGS: Dict[int, Tuple[int, int, str]] = {
     8: (ST_MARGINAL, 4, "remainder of a tier-A window on the decision or entry bar"),
     9: (ST_MARGINAL, 14, "registered event inside (t, t + H]"),
     10: (ST_MARGINAL, 8, "CMR_H > 0.10 (H too short for costs)"),
+    11: (ST_INCOMPLETE, 2, "gap risk unknown: no session template"),   # ARCH §20.2 R-42 (no_template "incomplete")
 }
-RUNG_ORDER = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+RUNG_ORDER = (1, 11, 2, 3, 4, 5, 6, 7, 8, 9, 10)   # R-42: the template rung sits directly after "costs unknown"
 
 # ---------------------------------------------------------------------------------------------------------------
 # Symbol info: the fields of run_pinets.mjs SYMBOL_PRESETS / BASE_INFO that M22 reads (tests compare with node)
@@ -608,6 +620,8 @@ PARAMS: Dict[str, Any] = {
     "band_ok": 0.05, "band_poor": 0.10, "cmr_limit": 0.10,
     "stop_bmin": 0.5, "stop_bmax": 8.0,
     "no_target": "na",         # D4: "na" | "limit" | "crr"
+    "no_template": "incomplete",  # D5, ARCH §20.2 R-42: "incomplete" | "crr" (withdrawn: crrP = crr, no rung 11)
+    "surv_rule": "every_bar",  # D7, ARCH §20.2 R-43 D7: "every_bar" | "ladder" (withdrawn: na accepted on survNeed 0)
     "em_source": "s11",        # EM_H: "s11" (ref_s11_cone) | "fallback" (A*0.42156*sqrt(H)) | "export" (check)
     "em_fallback_c": 0.42156,
     "compare": "raw",          # band / cut comparisons: "raw" (PineTS) | "tv9" (TradingView 9-digit operators)
@@ -642,7 +656,8 @@ def _params(params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     # verifier 2026-12-06: a misspelt value used to fall through silently (e.g. manual_pct_rule -> round trip)
     for k_, ok_ in (("manual_pct_rule", ("per_side", "round_trip")), ("manual_scenario", ("ignore", "apply")),
                     ("preset_form", ("components", "rounded")), ("pools", ("pivots", "extremes")),
-                    ("em_source", ("s11", "fallback", "export")), ("cost_source", ("preset", "manual"))):
+                    ("em_source", ("s11", "fallback", "export")), ("cost_source", ("preset", "manual")),
+                    ("no_template", ("incomplete", "crr")), ("surv_rule", ("every_bar", "ladder"))):
         if p[k_] not in ok_:
             raise ValueError(f"{k_} must be one of {ok_}")
     return p
@@ -739,18 +754,30 @@ def risk_core(time_ms: Any, close: Any, atr14: Any, engine: Any, info: Mapping[s
             gap = np.where(has_i, gap, np.nan)
         else:  # limit
             gap = np.where(has_i, gap, np.nan)
-        if not gap_known:
+        no_tpl = (not gap_known) and p["no_template"] == "incomplete"
+        if gap_known:
+            crrP = crr + gap
+            with np.errstate(divide="ignore", invalid="ignore"):
+                crrPfix = (c + S * gap) / (float(p["fix_div"]) * A)
+            lReal = 1.0 + crr + gap
+        elif no_tpl:
+            # ARCH §20.2 R-42 (D5): gap risk unknown -> CRR', CRR'_fix and gap_R na (L_real = 1 + CRR' too); CRR stays
+            gap = np.full(n, np.nan)
+            crrP = np.full(n, np.nan)
+            crrPfix = np.full(n, np.nan)
+            lReal = np.full(n, np.nan)
+        else:
+            # no_template "crr": the withdrawn first D5 reading (gap terms taken as 0 in CRR', CRR'_fix and L_real)
             gap = np.full(n, np.nan)
             crrP = crr.copy()
-        else:
-            crrP = crr + gap
-        with np.errstate(divide="ignore", invalid="ignore"):
-            crrPfix = (c + S * (gap if gap_known else 0.0)) / (float(p["fix_div"]) * A)
-        lReal = 1.0 + crr + (gap if gap_known else 0.0)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                crrPfix = (c + S * 0.0) / (float(p["fix_div"]) * A)        # na without a stop, as before R-42
+            lReal = 1.0 + crr
         gate = crrP if p["sizing"] == "risk" else crrPfix
         # ladder (every rung condition, then the first that fires)
         cond = {
             1: np.full(n, model.state == COST_INCOMPLETE),
+            11: np.full(n, no_tpl),
             2: ev["aPoor"].astype(bool),
             3: _cmp(gate, ">=", float(p["band_poor"]), cmpm),
             4: ~has_i,
@@ -768,8 +795,9 @@ def risk_core(time_ms: Any, close: Any, atr14: Any, engine: Any, info: Mapping[s
             rung = np.where((rung == 0) & cond[r], r, rung)
         state = np.array([RUNGS[int(r)][0] for r in rung], dtype=np.int64) if n else np.zeros(0, np.int64)
         reason = np.array([RUNGS[int(r)][1] for r in rung], dtype=np.int64) if n else np.zeros(0, np.int64)
-        surv_need = (model.state != COST_INCOMPLETE) & ~ev["aPoor"].astype(bool) & has_i & \
-            (has_t | (p["no_target"] != "na")) & gap_known
+        surv_need = has_i & (has_t | (p["no_target"] != "na")) & gap_known      # R-43 D7: inputs exist
+        if p["surv_rule"] == "ladder":                                         # withdrawn: only where the ladder needs it
+            surv_need = surv_need & (model.state != COST_INCOMPLETE) & ~ev["aPoor"].astype(bool)
         for arr in (a, rrG, rrN, be):
             arr[~has_t] = np.nan
         cols = {"tgt": T, "stop": I, "D": D, "S": S, "a": a, "b": b, "crr": crr, "rrG": rrG, "rrN": rrN, "be": be,
@@ -795,7 +823,8 @@ def risk_core(time_ms: Any, close: Any, atr14: Any, engine: Any, info: Mapping[s
         out[k_] = vv
     out["unitN24"] = np.where(eng, float(survival_vec(2.0, 2.0, 24.0)[0]), np.nan)   # BUILD_PLAN S13 unit assert
     out["_meta"] = {"H": H, "template": tpl, "cost_model": model.__dict__, "asset_class": asset_class(info),
-                    "cme_symbol": is_cme_future(info), "mode": p["mode"], "sizing": p["sizing"]}  # type: ignore
+                    "cme_symbol": is_cme_future(info), "mode": p["mode"], "sizing": p["sizing"],
+                    "no_template": p["no_template"], "surv_rule": p["surv_rule"]}  # type: ignore
     return out
 
 
@@ -963,6 +992,17 @@ def summarize(df: pd.DataFrame, out: pd.DataFrame, info: Mapping[str, Any], tf_m
             rec[f"N1_eq_1_{side}"] = int(np.sum(bnd & (N1 == 1.0)))
             rec[f"N1_computed_{side}"] = int(np.sum(bnd & ~np.isnan(N1)))
         s["halt_boundary_bars"] = rec
+        # ARCH §20.2 R-26: a bar whose close falls inside a break or at its end (B_s < time_close <= B_e: the CME 4h
+        # 14:00 ET bar closing at the 18:00 reopen) carries that break with k = 0, N = 1 (Mon-Thu halt, Fri weekend)
+        inprog = eng & (close_min > 17 * 60) & (close_min <= 18 * 60) & (np.asarray(wd) <= 4)
+        rec2 = {"bars": int(inprog.sum()),
+                "k1_eq_0_break": int(np.sum(inprog & (k1 == 0) & (((t1 == s6.BRK_HALT) & (np.asarray(wd) <= 3)) | (
+                    (t1 == s6.BRK_WEEKEND) & (np.asarray(wd) == 4)))))}
+        for side in ("Up", "Dn"):
+            N1 = out["N1" + side].to_numpy(dtype=np.float64)
+            rec2[f"N1_eq_1_{side}"] = int(np.sum(inprog & (N1 == 1.0)))
+            rec2[f"N1_computed_{side}"] = int(np.sum(inprog & ~np.isnan(N1)))
+        s["break_in_progress_bars"] = rec2
     s["e12_replication"] = a["e12"]
     return s
 
@@ -1236,7 +1276,8 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
     L.append(f"  data {data_p} sha256 {df.attrs['input']['sha256'][:16]}... bars={end} skip={skip_v}; symbol "
              f"{info.get('tickerid')} ({cmeta['asset_class']}, template {cmeta['template']}, cost "
              f"{COST_NAME[int(cmeta['cost_model']['state'])]}: {cmeta['cost_model']['note']}); tf {tf_min} min, "
-             f"H {H}, mode {p['mode']}, sizing {p['sizing']}, no_target {p['no_target']}; EM_H {em_src}; events "
+             f"H {H}, mode {p['mode']}, sizing {p['sizing']}, no_target {p['no_target']}, no_template "
+             f"{p['no_template']}, surv_rule {p['surv_rule']}; EM_H {em_src}; events "
              f"{ev_rep.get('kept')} kept / {len(ev_rep.get('rejected', []))} rejected")
     gates: Dict[str, bool] = {}
     summ: Dict[str, Any] = {"H": H, "symbol": info.get("tickerid"), "template": cmeta["template"]}
@@ -1269,7 +1310,9 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
             ref_m[col] = ref_m[col].astype(np.float64)
             ref_m.loc[mask, col] = np.nan
     skipped_surv: Dict[str, int] = {}
-    for side in ("Up", "Dn"):
+    # ARCH §20.2 R-43 D7 (surv_rule "every_bar"): the survival term is required wherever its inputs exist, so a script
+    # na is accepted nowhere the reference has a value; surv_rule "ladder" keeps the withdrawn survNeed = 0 allowance.
+    for side in (("Up", "Dn") if p["surv_rule"] == "ladder" else ()):
         need = ref[f"survNeed{side}"].to_numpy() == 1
         for nm in SURV_COLS:
             key = nm + side
@@ -1329,9 +1372,10 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
     res = cp.compare(run_m if not is_json else dict(run_m, meta=meta), ref_out, mapping, exact=exact, warmup=0,
                      meta_check=is_json)
     gates["parity"] = res.ok
+    surv_txt = (f"survival na accepted on survNeed=0 bars (surv_rule ladder): {skipped_surv}"
+                if p["surv_rule"] == "ladder" else "survival term required wherever its inputs exist (R-43 D7)")
     L.append(f"  [gate] per-bar parity (compare_pinets; floats 1e-9*max(1,|ref|), codes exact; non-engine bars masked "
-             f"{int(mask.sum())}; survival na accepted on survNeed=0 bars: {skipped_surv}; band-edge ties not "
-             f"compared: {json.dumps(edge_info)}):")
+             f"{int(mask.sum())}; {surv_txt}; band-edge ties not compared: {json.dumps(edge_info)}):")
     summ["edge_ties"] = edge_info
     L += ["    " + s_ for s_ in res.text(show=show).splitlines()[1:]]
     summ["parity"] = {"ok": res.ok, "columns": names}

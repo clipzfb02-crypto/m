@@ -10,7 +10,8 @@
 //   * the Python reference is checked against PineTS on the real datasets, and
 //   * the `check` subcommand (the S13 behavioural acceptance) is proven end to end before the S13 writer uses it.
 // Not covered here (covered by the Python tests): the event list (ref_s6_sessions fixture), the 16:55 boundary on
-// minute data beyond what the calendar below produces, unknown templates.
+// minute data beyond what the calendar below produces. Unknown templates follow ARCH §20.2 R-42 (2026-12-06): CRR',
+// CRR'_fix, gap_R (and L_real = 1 + CRR') na, tradeState INCOMPLETE N2 "gap risk unknown" (reference rung 11).
 indicator("ref_s13_risk probe", overlay = false, max_bars_back = 500)
 
 string iMode   = input.string("BALANCED", "Mode", options = ["BALANCED", "FAST"])
@@ -265,22 +266,23 @@ f_side(float T, float I) =>
         rrG := na
         rrN := na
         be := na
-    float crrP = gapKnown ? crr + gap : crr
-    float crrPfix = (cPx + S * (gapKnown ? gap : 0.0)) / (1.9 * atr14)
-    float lReal = 1.0 + crr + (gapKnown ? gap : 0.0)
+    float crrP = gapKnown ? crr + gap : na                                      // ARCH §20.2 R-42: na, no template
+    float crrPfix = gapKnown ? (cPx + S * gap) / (1.9 * atr14) : na
+    float lReal = gapKnown ? 1.0 + crr + gap : na
     if not gapKnown
         gap := na
     float gate = iSizing == "Risk-based" ? crrP : crrPfix
     bool c1 = costState == 0
+    bool c11 = not gapKnown                                                     // R-42 rung, directly after c1
     bool c3 = gate >= 0.10
     bool c4 = na(I)
     bool c5 = na(T)
     bool c6 = gate >= 0.05 and gate < 0.10
     bool c10 = cmrH > 0.10
-    int rung = c1 ? 1 : c3 ? 3 : c4 ? 4 : c5 ? 5 : c6 ? 6 : c10 ? 10 : 0
-    int st = rung == 1 or rung == 4 or rung == 5 ? 0 : rung == 3 ? 1 : rung == 0 ? 3 : 2
-    int rs = rung == 1 ? 2 : rung == 3 ? 13 : rung == 4 ? 12 : rung == 5 ? 9 : rung == 6 ? 14 : rung == 10 ? 8 : 0
-    int bits = (c1 ? 1 : 0) + (c3 ? 4 : 0) + (c4 ? 8 : 0) + (c5 ? 16 : 0) + (c6 ? 32 : 0) + (c10 ? 512 : 0)
+    int rung = c1 ? 1 : c11 ? 11 : c3 ? 3 : c4 ? 4 : c5 ? 5 : c6 ? 6 : c10 ? 10 : 0
+    int st = rung == 1 or rung == 11 or rung == 4 or rung == 5 ? 0 : rung == 3 ? 1 : rung == 0 ? 3 : 2
+    int rs = rung == 1 or rung == 11 ? 2 : rung == 3 ? 13 : rung == 4 ? 12 : rung == 5 ? 9 : rung == 6 ? 14 : rung == 10 ? 8 : 0
+    int bits = (c1 ? 1 : 0) + (c3 ? 4 : 0) + (c4 ? 8 : 0) + (c5 ? 16 : 0) + (c6 ? 32 : 0) + (c10 ? 512 : 0) + (c11 ? 1024 : 0)
     [crr, rrG, rrN, be, gap, crrP, crrPfix, lReal, st, rs, rung, bits]
 
 [crrU, rrGU, rrNU, beU, gapU, crrPU, fixU, lRU, stU, rsU, rgU, bitU] = f_side(tgtUp, stopUp)

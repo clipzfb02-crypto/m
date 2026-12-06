@@ -11,19 +11,23 @@
    type rule for presets (stock root CL INCOMPLETE, class OTHER), Manual futures vs percent fee (EURUSD), bad
    pointvalue / unknown root INCOMPLETE.
 3. Breaks and events: BALANCED = FAST shifted by one bar with one more bar of horizon; the 16:55 ET (5m) and 16:00 ET
-   (1h) bars carry that day's halt with k = 0 and N = 1; crypto has no breaks; an unknown template gives gapR na and
-   CRR' = CRR; EX-26 event windows and the S6 event fixture block the decision and entry bars exactly; event_flags
-   agrees with ref_s6_sessions.event_state.
+   (1h) bars carry that day's halt with k = 0 and N = 1, and so does a CME 4h bar whose close falls at the end of the
+   halt it straddles (ARCH §20.2 R-26); crypto has no breaks; an unknown template gives CRR', CRR'_fix, gapR and
+   L_real na and INCOMPLETE N2 rung 11 (R-42; no_template "crr" keeps the withdrawn CRR' = CRR); EX-26 event windows
+   and the S6 event fixture block the decision and entry bars exactly; event_flags agrees with
+   ref_s6_sessions.event_state.
 4. Ladder: every rung on synthetic inputs, worst reason first, tradeBits, sizing fixed, the three no_target rules,
    cost INCOMPLETE (rrG and gapR still computed), non-engine bars na.
 5. Pool streams: pick_nearest (skip inside 0.5, none beyond 8, target range), the pivot stream's take rule, causality.
-6. Data lab: compute() on NQ 5m / BTC 1h / EURUSD 1h / stock-CL 1h, the CLI.
+6. Data lab: compute() on NQ 5m / BTC 1h / EURUSD 1h / stock-CL 1h / ES 4h (R-26 breaks in progress), the CLI.
 7. check() on synthetic exports from compute(): a perfect export passes; a missing plot cannot be checked; seeded
    faults fail (thin on BTC, the exclusive 16:55 boundary, drag = -CRR', an unweighted break sum, a stop inside 0.5
-   ATR, a wrong ladder order); band-edge ties are excluded and counted.
+   ATR, a wrong ladder order); band-edge ties are excluded and counted; the survival term is required on every
+   engine bar where its inputs exist (R-43 D7; surv_rule "ladder" keeps the withdrawn survNeed allowance).
 8. PineTS (needs node + the harness): tests/fixtures/s13_probe.pine, an ARCH-written Pine twin, passes `check` and
    its pools and breaks equal compute(pools = "extremes"); a negative control (thin multiplier on every symbol)
-   fails on BTC.
+   fails on BTC; on a EUREX future (no template, Manual costs) the twin passes (R-42) and a twin with the withdrawn
+   CRR' = CRR reading fails, matching only no_template "crr".
 Groups 6-8 are skipped, with a reason, when a data file, node or the harness is missing.
 """
 from __future__ import annotations
@@ -312,10 +316,42 @@ class TestBreaksEvents(unittest.TestCase):
         eu = r.load_symbol_info(None, EUREX)
         core = r.risk_core(t, C, np.ones(n), np.ones(n, bool), eu, 60, {"cost_source": "manual"}, args["tgt"],
                            args["stop"], 50.0, [])
-        self.assertTrue(np.all(np.isnan(core["gapRUp"])))
-        self.assertTrue(same(core["crrPUp"], core["crrUp"]))
+        # ARCH §20.2 R-42: CRR', CRR'_fix, gap_R (and L_real = 1 + CRR') na; INCOMPLETE N2 (rung 11); CRR a readout
+        for nm in ("gapRUp", "crrPUp", "crrPfixUp", "lRealUp", "gapRDn", "crrPDn"):
+            self.assertTrue(np.all(np.isnan(core[nm])), nm)
+        self.assertTrue(np.all(np.isfinite(core["crrUp"])) and np.all(np.isfinite(core["rrGUp"])))
+        self.assertTrue(np.all(core["tradeStateUp"] == r.ST_INCOMPLETE) and np.all(core["tradeReasonUp"] == 2))
+        self.assertTrue(np.all(core["tradeRungUp"] == 11) and np.all(core["tradeCodeDn"] == 2))
+        self.assertTrue(np.all(core["survNeedUp"] == 0))
         self.assertTrue(np.all(core["gapKnown"] == 0))
         self.assertTrue(np.all(core["thin"] == 0))
+        self.assertEqual(r.RUNGS[11], (r.ST_INCOMPLETE, 2, "gap risk unknown: no session template"))
+        # no_template "crr": the withdrawn first reading (D5 before R-42): CRR' = CRR, gapR na, no rung 11
+        old = r.risk_core(t, C, np.ones(n), np.ones(n, bool), eu, 60, {"cost_source": "manual", "no_template": "crr"},
+                          args["tgt"], args["stop"], 50.0, [])
+        self.assertTrue(np.all(np.isnan(old["gapRUp"])))
+        self.assertTrue(same(old["crrPUp"], old["crrUp"]))
+        self.assertTrue(same(old["lRealUp"], 1.0 + old["crrUp"]))
+        self.assertTrue(np.all(old["tradeRungUp"] != 11))
+        with self.assertRaises(ValueError):
+            r._params({"no_template": "zero"})
+
+    def test_break_in_progress_at_close(self):
+        """ARCH §20.2 R-26 (via ref_s6_sessions ahead_rule "end"): a CME 4h bar 14:00-18:00 ET closes at the end of
+        the halt it straddles; that halt is this plan's break with k = 0 and N = 1 in both modes (the pre-ruling
+        B_s >= time_close reading skipped it and took the next day's halt)."""
+        t = np.array([ny(2026, 2, 10, 14, 0), ny(2026, 2, 13, 14, 0)], dtype=np.int64)    # Tue, Fri
+        for mode in ("FAST", "BALANCED"):
+            b = r.breaks_for_plan(t, 240, 60, "CME", mode)
+            self.assertEqual((b["brkK1"][0], b["brkT1"][0]), (0.0, float(s6.BRK_HALT)), mode)
+            self.assertEqual((b["brkK1"][1], b["brkT1"][1]), (0.0, float(s6.BRK_WEEKEND)), mode)
+        self.assertEqual(s6.break_offsets(t, 240, 60, "CME", ahead_rule="start")["brkK1"][0], 6.0)
+        C = np.array([20000.0, 20000.0])
+        core = r.risk_core(t, C, [10.0, 10.0], [True, True], r.load_symbol_info("NQ"), 240, {"H": 60},
+                           {"Up": C + 20, "Dn": C - 20}, {"Up": C - 20, "Dn": C + 20}, [1000.0, 1000.0], [])
+        self.assertEqual(core["N1Up"].tolist(), [1.0, 1.0])
+        self.assertGreaterEqual(core["gapRUp"][0], 0.02)
+        self.assertGreaterEqual(core["gapRUp"][1], 0.225)
 
     def test_ex26_windows(self):
         ev = [(ny(2026, 1, 28, 14, 0), "A-FOMC")]
@@ -418,6 +454,14 @@ class TestLadder(unittest.TestCase):
         self.assertEqual(pc["tradeRungUp"], 3)
         self.assertEqual(int(pc["tradeBitsUp"]), (1 << 2) | (1 << 9))
         self.assertEqual(pc["tradeCodeUp"], 100 * r.ST_POOR + 13)
+        # R-42 rung 11 (no session template) sits directly after rung 1: cost unknown wins, then the template, then
+        # every later rung (here no stop); bit 10 records it
+        eu = r.load_symbol_info(None, EUREX)
+        nt = one(eu, 18000.0, 30.0, 18060.0, NAN, params={"cost_source": "manual"})
+        self.assertEqual((nt["tradeStateUp"], nt["tradeReasonUp"], nt["tradeRungUp"]), (r.ST_INCOMPLETE, 2, 11))
+        self.assertEqual(int(nt["tradeBitsUp"]), (1 << 10) | (1 << 3))
+        nc = one(eu, 18000.0, 30.0, 18060.0, 17940.0)                                  # preset: no FDAX preset
+        self.assertEqual((nc["tradeRungUp"], int(nc["tradeBitsUp"])), (1, 1 | (1 << 10)))
 
     def test_sizing_fixed(self):
         es = self.ES
@@ -560,6 +604,22 @@ class TestDataLab(unittest.TestCase):
         self.assertTrue(np.all(frac < 1e-4))
         self.assertTrue(np.all(man["costState"].to_numpy()[eng] == r.COST_MANUAL))
 
+    @unittest.skipUnless(has_data("ES_4h"), "ES_4h not available")
+    def test_es_4h_break_in_progress(self):
+        """ARCH §20.2 R-26 on real bars (BUILD_PLAN S13 bullet "a CME 4h bar whose close falls inside the halt counts
+        that halt with N = 1"): every Mon-Thu 14:00 ET ES 4h bar (closing at the 18:00 reopen) carries that halt, and
+        every Friday one the weekend, with k = 0 and N = 1."""
+        df = rc.load("ES_4h")
+        info = r.load_symbol_info("ES")
+        out = r.compute(df, 240, info, {"em_source": "fallback", "e12": False}, symbol="ES")
+        s = r.summarize(df, out, info, 240)
+        rec = s["break_in_progress_bars"]
+        self.assertGreater(rec["bars"], 200)
+        self.assertEqual(rec["k1_eq_0_break"], rec["bars"])
+        for side in ("Up", "Dn"):
+            self.assertGreater(rec[f"N1_computed_{side}"], 0)
+            self.assertEqual(rec[f"N1_eq_1_{side}"], rec[f"N1_computed_{side}"])
+
     def test_stock_cl(self):
         df = rc.load("CL_1h", bars=1500)
         info = r.load_symbol_info(None, STOCK_CL)
@@ -681,31 +741,43 @@ class TestCheck(unittest.TestCase):
         self.assertGreater(res.summary["columns"]["cmrDn"]["value_mismatch"], 0)
 
     def test_survival_na_contract(self):
-        """Usage card section 2.5 / 4 (verifier 2026-12-06): a na CRR' / gapR / CRR'_fix / L_real is accepted only on
-        survNeed = 0 bars; skipping the survival term elsewhere (e.g. on CMR_H > 0.10 or the non-leading side, the
-        S14 reading of ARCH section 12.3) is a mismatch."""
+        """ARCH §20.2 R-43 D7 (usage card section 2.5 / 4): the survival term is computed on every engine bar where its
+        inputs exist, so a script na CRR' / gapR / CRR'_fix / L_real where the reference has a value is a mismatch,
+        also on the tier-A POOR bars the ladder does not need it for. surv_rule "ladder" keeps the withdrawn
+        allowance (na accepted on the ladder's survNeed = 0 bars; verifier 2026-12-06)."""
         prm = {"em_source": "fallback", "e12": False, "events": EVENTS3}      # the FOMC 2026-01-28 is in the span
         o = r.compute(self.df, 5, self.info, prm, symbol="NQ")
-        need = o["survNeedUp"].to_numpy() == 1
+        lad = r.compute(self.df, 5, self.info, dict(prm, surv_rule="ladder"), symbol="NQ")
+        need = lad["survNeedUp"].to_numpy() == 1
         eng = o["engine"].to_numpy() == 1
         has_v = ~np.isnan(o["crrPUp"].to_numpy(dtype=float))
-        self.assertGreater(int(np.sum(~need & eng & has_v)), 0)                # tier-A POOR bars carry values
+        lazy = ~need & eng & has_v
+        self.assertGreater(int(np.sum(lazy)), 0)                               # tier-A POOR bars carry values
+        self.assertTrue(np.all(o["survNeedUp"].to_numpy()[lazy] == 1))         # every_bar: required there
+        gap_v = ~np.isnan(o["gapRUp"].to_numpy(dtype=float))
+        self.assertTrue(np.array_equal(o["survNeedUp"].to_numpy() == 1, gap_v & eng))
         cols = ("crrPUp", "gapRUp", "crrPfixUp", "lRealUp")
 
-        def chk(name, ov):
+        def chk(name, ov, params=None):
             path = write_export(os.path.join(self.tmp, name + ".json"), self.df, o, "5", "CME_MINI:NQ1!", ov)
-            return r.check(path, params={"events": EVENTS3}, ref_out=os.path.join(self.tmp, "ref_" + name + ".csv.gz"))
+            return r.check(path, params=dict({"events": EVENTS3}, **(params or {})),
+                           ref_out=os.path.join(self.tmp, "ref_" + name + ".csv.gz"))
 
-        res = chk("surv_na_ok", {nm: np.where(~need, np.nan, o[nm].to_numpy(dtype=float)) for nm in cols})
+        lazy_ov = {nm: np.where(~need, np.nan, o[nm].to_numpy(dtype=float)) for nm in cols}
+        res = chk("surv_na_lazy", lazy_ov)
+        self.assertEqual(res.code, 1)
+        self.assertEqual(res.summary["columns"]["crrPUp"]["na_mismatch"], int(np.sum(lazy)))
+        res = chk("surv_na_ladder", lazy_ov, {"surv_rule": "ladder"})
         self.assertEqual(res.code, 0, "\n".join(res.lines))
         self.assertEqual(res.summary["columns"]["crrPUp"]["na_mismatch"], 0)
         idx = np.flatnonzero(need & eng)[::7]
         ov1 = {nm: o[nm].to_numpy(dtype=float).copy() for nm in cols}
         for v in ov1.values():
             v[idx] = np.nan
-        res = chk("surv_na_bad", ov1)
-        self.assertEqual(res.code, 1)
-        self.assertEqual(res.summary["columns"]["crrPUp"]["na_mismatch"], len(idx))
+        for rule in ("every_bar", "ladder"):
+            res = chk("surv_na_bad_" + rule, ov1, {"surv_rule": rule})
+            self.assertEqual(res.code, 1)
+            self.assertEqual(res.summary["columns"]["crrPUp"]["na_mismatch"], len(idx))
 
     def test_missing_plot(self):
         res = self.run_check("missing", drop=("stopUp",))
@@ -807,10 +879,11 @@ class TestCheck(unittest.TestCase):
 # =====================================================================================================
 # 8. PineTS twin
 # =====================================================================================================
-def run_twin(tmp, data_id, tf, symbol, bars, inputs=None, script=PROBE, tag=""):
+def run_twin(tmp, data_id, tf, symbol, bars, inputs=None, script=PROBE, tag="", symbol_info=None):
     js = os.path.join(tmp, f"{data_id}_{bars}{tag}.json")
-    cmd = [NODE, rc.RUN_PINETS, "--script", script, "--data", rc.data_path(data_id), "--tf", tf, "--symbol", symbol,
+    cmd = [NODE, rc.RUN_PINETS, "--script", script, "--data", rc.data_path(data_id), "--tf", tf,
            "--bars", str(bars), "--out", js, "--quiet"]
+    cmd += ["--symbol-info", symbol_info] if symbol_info else ["--symbol", symbol]
     if inputs:
         cmd += ["--inputs", json.dumps(inputs)]
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
@@ -862,6 +935,44 @@ class TestPineTSTwin(unittest.TestCase):
         res2 = r.check(js2, ref_out=os.path.join(self.tmp, "chk_btc_thin.csv.gz"))
         self.assertEqual(res2.code, 1)
         self.assertGreater(res2.summary["columns"]["cPx"]["value_mismatch"], 0)
+
+    @unittest.skipUnless(has_data("ES_1h") and os.path.isfile(EUREX), "ES_1h or the EUREX fixture not available")
+    def test_eurex_no_template_twin(self):
+        """ARCH §20.2 R-42 end to end (BUILD_PLAN S13 bullet "the EUREX fixture yields INCOMPLETE 'gap risk unknown'
+        with CRR' na"): the twin on a EUREX future with Manual costs passes `check`; a twin with the withdrawn
+        reading (CRR' = CRR, no template rung) fails it and matches only `no_template` "crr"."""
+        inp = {"iSrc": "Manual"}
+        prm = {"cost_source": "manual"}
+        js = run_twin(self.tmp, "ES_1h", "60", None, 800, inputs=inp, tag="_eurex", symbol_info=EUREX)
+        res = r.check(js, symbol_info=EUREX, params=prm, ref_out=os.path.join(self.tmp, "chk_eurex.csv.gz"))
+        self.assertEqual(res.code, 0, "\n".join(res.lines))
+        self.assertIsNone(res.summary["template"])
+        self.assertEqual(res.summary["state_share_Up"]["INCOMPLETE"], 1.0)
+        run, found = r.load_export(js)
+        eng = ~np.isnan(r._col(run, found["cPx"]))
+        self.assertTrue(np.all(r._col(run, found["tradeCodeUp"])[eng] == 2))
+        self.assertTrue(np.all(np.isnan(r._col(run, found["crrPUp"]))))
+        with open(PROBE) as f:
+            src = f.read()
+        swaps = [("float crrP = gapKnown ? crr + gap : na", "float crrP = gapKnown ? crr + gap : crr"),
+                 ("float crrPfix = gapKnown ? (cPx + S * gap) / (1.9 * atr14) : na",
+                  "float crrPfix = (cPx + S * (gapKnown ? gap : 0.0)) / (1.9 * atr14)"),
+                 ("float lReal = gapKnown ? 1.0 + crr + gap : na", "float lReal = 1.0 + crr + (gapKnown ? gap : 0.0)"),
+                 ("bool c11 = not gapKnown", "bool c11 = false")]
+        for a, _ in swaps:
+            self.assertEqual(src.count(a), 1, a)
+        for a, b in swaps:
+            src = src.replace(a, b)
+        bad = os.path.join(self.tmp, "d5_old.pine")
+        with open(bad, "w") as f:
+            f.write(src)
+        js2 = run_twin(self.tmp, "ES_1h", "60", None, 800, inputs=inp, script=bad, tag="_eurex_old", symbol_info=EUREX)
+        res2 = r.check(js2, symbol_info=EUREX, params=prm, ref_out=os.path.join(self.tmp, "chk_eurex_old.csv.gz"))
+        self.assertEqual(res2.code, 1)
+        self.assertGreater(res2.summary["columns"]["crrPUp"]["na_mismatch"], 0)
+        res3 = r.check(js2, symbol_info=EUREX, params=dict(prm, no_template="crr"),
+                       ref_out=os.path.join(self.tmp, "chk_eurex_old_crr.csv.gz"))
+        self.assertEqual(res3.code, 0, "\n".join(res3.lines))
 
 
 if __name__ == "__main__":
