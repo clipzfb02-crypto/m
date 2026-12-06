@@ -5120,3 +5120,6 @@ form on 33 of 600 (it is true on every bar). Consequences:
   on 33 of 600.
 - **NOT RUN:** TradingView compile, Bar Replay, realtime alerts, Profiler (OFFLINE_TOOLCHAIN §6). The R8 path with the
   toggle ON is not run offline (no second symbol's data in the G4 set).
+
+### NOTE (orchestrator, 2026-12-06 14:11 UTC)
+The S4 review was stopped by the usage limit before it changed any file; APEX_ULTIMATE.pine is exactly the S4 writer commit 14231ae. The review restarts from scratch.

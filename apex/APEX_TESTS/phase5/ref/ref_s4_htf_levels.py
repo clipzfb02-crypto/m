@@ -738,6 +738,13 @@ def htf_levels(chart_df: pd.DataFrame, chart_tf: Any, info: Dict[str, Any], *, a
             r = {"h1": np.full(n, np.nan), "l1": np.full(n, np.nan), "t1": np.full(n, np.nan),
                  "idx": np.full(n, -1, dtype=np.int64)}
             flag = np.zeros(n, dtype=bool)
+        elif rel == "equal":
+            # ARCH §16.1: EQUAL -> the chart's own high[1]/low[1] (+ time[1] for the flag), decided in seconds as the
+            # Pine validity flag is, so a spelling such as '1440' vs 'D' cannot reach the provider (verifier fix;
+            # identical to security_shift1's same-TF shortcut whenever the spellings agree)
+            r = {"h1": rc.shift(chart.high), "l1": rc.shift(chart.low),
+                 "t1": rc.shift(chart.open_time.astype(np.float64)), "idx": np.arange(n, dtype=np.int64)}
+            flag = new_period(r["t1"], new_rule)
         else:
             r = security_shift1(chart, ck, prov, t)
             flag = new_period(r["t1"], new_rule)
@@ -880,8 +887,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "warmup": {c: 0 for c in exact},
         "summary": summary,
     }
-    side = rc.write_outputs(out, path, meta)
-    if a.dump_htf:
+    if a.dump_htf:   # written before the sidecar so that meta["htf_dumps"] is recorded in it (verifier fix)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         prov_out = {}
         ck = summary["chart_tf"]
         chart = bars_from_df(chart_df, ck)
@@ -895,7 +902,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 p = path.replace(".csv.gz", f".htf_{t}.csv.gz")
                 f.to_csv(p, index=False, compression={"method": "gzip", "mtime": 0}, lineterminator="\n", na_rep="")
                 prov_out[t] = p
-        side["htf_dumps"] = prov_out
+        meta["htf_dumps"] = prov_out
+    rc.write_outputs(out, path, meta)
     if not a.quiet:
         print(f"wrote {path} ({len(out)} rows; input sha256 {summary['input_sha256'][:16]}...; agg {summary['agg']})")
         for t, s in summary["tfs"].items():
