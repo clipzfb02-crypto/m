@@ -2,7 +2,7 @@
 // gate_eval.mjs: pass/fail evaluation of the Phase 5 step gate (BUILD_PLAN §1) from tool outputs.
 //
 //   node gate_eval.mjs g1 VALIDATE.json FILE.pine
-//        G1 static: 0 validator errors; 0 APX1/APX3 errors; 0 APX6/APX7; 0 unsuppressed APX2 warnings;
+//        G1 static: 0 validator errors; 0 APX1/APX3 errors; 0 APX6/APX7; 0 unsuppressed APX2 and APX3 warnings;
 //        every "// apex-ignore: APXn" suppression in FILE carries a written reason (>= 10 characters), and no
 //        bare "// apex-ignore" (which validate.cjs honours for every APX check) appears.
 //   node gate_eval.mjs g4 RUN.json --core "Plot A,Plot B" --warmup last:5000|K [--min-cover 0.95]
@@ -29,6 +29,9 @@ if (mode === 'g1') {
   crit(by('APX1', 0) + by('APX3', 0) === 0, `APX1/APX3 errors = ${by('APX1', 0) + by('APX3', 0)} (need 0)`);
   crit(by('APX6') + by('APX7') === 0, `APX6/APX7 findings = ${by('APX6') + by('APX7')} (need 0)`);
   crit(by('APX2') === 0, `unsuppressed APX2 warnings = ${by('APX2')} (need 0: fix, or suppress with a written reason)`);
+  // BUILD_PLAN §1 G1, from S3 on: every APX3 warning (variable offsets included) fixed or suppressed with a written
+  // reason (added at the S3 review; the S0-S2 gate logs are not reopened)
+  crit(by('APX3', 1) === 0, `unsuppressed APX3 warnings = ${by('APX3', 1)} (need 0 from S3 on: fix, or suppress with a written reason)`);
   const src = fs.readFileSync(opt._ || rep.file, 'utf8').split('\n');
   const badSup = [];
   src.forEach((l, i) => {

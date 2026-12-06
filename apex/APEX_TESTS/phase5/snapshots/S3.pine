@@ -505,12 +505,14 @@ f_tau() =>
     math.floor(time / (timeframe.in_seconds() * 1000.0))
 
 // Asset class 𝒞 (MATH F-05): by root for the CME index, energy and metals contracts, by type for crypto, else OTHER
-// (unknown types fail safe: the p0 prior and costs INCOMPLETE).
+// (unknown types fail safe: the p0 prior and costs INCOMPLETE). The root sets apply only to futures: a stock whose
+// root is CL or ES is OTHER (ARCH §8.2, MATH F-05; E12 R10 pass 2, NYSE:CL).
 f_assetClass(string root, string typ) =>
+    bool fut = typ == "futures"
     switch
-        root == "ES" or root == "MES" or root == "NQ" or root == "MNQ" or root == "YM" or root == "MYM" or root == "RTY" or root == "M2K" => AC_EQIDX
-        root == "CL" or root == "MCL" => AC_ENERGY
-        root == "GC" or root == "MGC" or root == "SI" => AC_METALS
+        fut and (root == "ES" or root == "MES" or root == "NQ" or root == "MNQ" or root == "YM" or root == "MYM" or root == "RTY" or root == "M2K") => AC_EQIDX
+        fut and (root == "CL" or root == "MCL") => AC_ENERGY
+        fut and (root == "GC" or root == "MGC" or root == "SI") => AC_METALS
         typ == "crypto" => AC_CRYPTO
         => AC_OTHER
 
@@ -1016,9 +1018,9 @@ float fvA2     = nz(atr14[2], atr14)
 float fvgQBase = 0.40 * math.min(1.0, fvB1 / (dispMult * fvA2)) + 0.20 * (fvR1 > 0 ? fvB1 / fvR1 : 0.0)
 
 // ── Multi-timeframe structure (non-repainting) ────────────────────────────────
-[htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBiasN, htfIBN] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_structure(biasLen), lookahead = barmerge.lookahead_on)
-[stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBiasN, stfIBN] = request.security(syminfo.tickerid, f_tfSafe(tfS), f_structure(biasLen), lookahead = barmerge.lookahead_on)
-[exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBiasN, exeIBN] = request.security(syminfo.tickerid, f_tfSafe(tfE), f_structure(biasLen), lookahead = barmerge.lookahead_on)
+[htfBiasR, htfIBR, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfBiasN, htfIBN] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_structure(biasLen), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S3; only the trailing pair (bias, ibias) is unshifted, and it feeds only the bias table, on a confirmed chart bar that closes with the requested bar (f_tfClosed); S4 rebuilds R1-R3
+[stfBiasR, stfIBR, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfBiasN, stfIBN] = request.security(syminfo.tickerid, f_tfSafe(tfS), f_structure(biasLen), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S3; only the trailing pair (bias, ibias) is unshifted, and it feeds only the bias table, on a confirmed chart bar that closes with the requested bar (f_tfClosed); S4 rebuilds R1-R3
+[exeBiasR, exeIBR, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeBiasN, exeIBN] = request.security(syminfo.tickerid, f_tfSafe(tfE), f_structure(biasLen), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S3; only the trailing pair (bias, ibias) is unshifted, and it feeds only the bias table, on a confirmed chart bar that closes with the requested bar (f_tfClosed); S4 rebuilds R1-R3
 int htfBias = nz(htfBiasR)
 int stfBias = nz(stfBiasR)
 int exeBias = nz(exeBiasR)
@@ -2156,8 +2158,9 @@ if showTable and barstate.islast
         f_cellC(dash, 1, fRow, "> EXEC TF", cIBear, na)
         fRow += 1
     if delayedLive
+        // the detector cannot tell a delayed feed from a market with no recent trade (FEATURE_REGISTRY RI-3)
         f_cellC(dash, 0, fRow, "⚠ FEED", cIBear, na)
-        f_cellC(dash, 1, fRow, "DELAYED", cIBear, na)
+        f_cellC(dash, 1, fRow, "DELAYED / NO TRADE", cIBear, na)
         fRow += 1
     // no zone on the chart: say why instead of leaving an empty chart
     if showDOL and na(activeLv)

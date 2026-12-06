@@ -20,6 +20,10 @@
 #      engine runs on every bar.
 #   B6 (card, reported) PineTS ms/bar of S3 against S2's G4 runs.
 #   B7 validator: 0 errors (validator and APX lints) and no error or warning that S2 did not have.
+#   B8 (added at the S3 review) the §04 helpers on fixed arguments, through probes/s3_helpers.pine appended in PineTS
+#      (NQ 1h, first 600 bars): asset class 𝒞 root sets only for futures (card; MATH F-05; E12 R10 pass 2), f_tfGroup,
+#      f_tag, f_fmtProb, f_fmtNum, f_dqSub; and the chart's own class: EQIDX on NQ1!, OTHER on a stock whose root is CL
+#      (E12 r10c_sym_stock_cl.json). Control: the file as first committed (cad4db8) fails 4 rows on the stock run.
 set -u
 P5=apex/APEX_TESTS/phase5; OUT=$P5/out; VP=apex/validation/pine; DATA=apex/validation/data; R=$P5/ref
 PINE=apex/APEX_ULTIMATE.pine; S2=$P5/snapshots/S2.pine
@@ -245,4 +249,27 @@ for (const [k, n] of tb) { const was = ta.get(k) || 0; if (n <= was) continue;
 for (const [k, n] of ta) if (n > (tb.get(k) || 0)) console.log(`    gone vs S2 (${tb.get(k) || 0} vs ${n}): ${k.slice(0, 140)}`);
 const ok = b.validator.errors === 0 && b.lints.errors === 0 && newBad === 0;
 console.log(ok ? "B7: PASS" : "B7: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT/S3_val_s2.json" "$(pwd)/$OUT/S3_val_s3.json" || rc=1
+echo "B8 · §04 helpers on fixed arguments (S3 review; probes/s3_helpers.pine appended in PineTS, NQ 1h first 600 bars):"
+echo "     asset class 𝒞 root sets only for futures (card; MATH F-05; E12 R10 pass 2), f_tfGroup, f_tag, f_fmtProb, f_fmtNum,"
+echo "     f_dqSub; the chart's own class on NQ1! (EQIDX) and on a stock whose root is CL (OTHER, r10c_sym_stock_cl.json)"
+PR=$P5/probes/s3_helpers.pine; SCL=apex/validation/python/experiments/E12_tradeability/r10/r10c_sym_stock_cl.json; b8=0
+for row in "NQ:--symbol NQ:1" "STOCK_CL:--symbol-info $SCL:0"; do
+  IFS=: read -r tag sym want <<< "$row"
+  if node $VP/run_pinets.mjs --script $PINE --data $DATA/NQ_1h.csv.gz --tf 60 $sym --agg session --bars 600 --append $PR \
+       --out $OUT/S3_probe_$tag.json > $OUT/S3_probe_$tag.log 2>&1; then
+    node -e '
+const fs = require("fs"); const [file, probe, want, tag] = process.argv.slice(1);
+const j = require(file), p = j.plots, ks = Object.keys(p).filter((k) => k.startsWith("PROBE "));
+const nProbe = (fs.readFileSync(probe, "utf8").match(/^plot\(/gm) || []).length;
+let bad = 0;
+if (ks.length !== nProbe) { console.log(`  [${tag}] FAIL ${ks.length} PROBE plots in the output, ${nProbe} in the probe`); bad++; }
+const nw = (j.warnings || []).reduce((s, x) => s + x.count, 0); if (nw) { console.log(`  [${tag}] FAIL ${nw} runtime warnings`); bad++; }
+for (const k of ks) {
+  const w = k === "PROBE VALUE assetClass" ? Number(want) : 1, n = p[k].filter((v) => v !== w).length;
+  if (n) { console.log(`  [${tag}] FAIL ${k}: ${n} of ${p[k].length} bars differ from ${w} (values ${JSON.stringify([...new Set(p[k])])})`); bad++; } }
+console.log(`  [${tag}] ${ks.length} probe rows on ${j.times.length} bars, chart assetClass expected ${want}: ${bad ? "FAIL" : "ok"}`);
+process.exit(bad ? 1 : 0);' "$(pwd)/$OUT/S3_probe_$tag.json" "$(pwd)/$PR" "$want" "$tag" || b8=1
+  else echo "  [$tag] FAIL run_pinets (see $OUT/S3_probe_$tag.log)"; b8=1; fi
+done
+[ $b8 -eq 0 ] && echo "B8: PASS" || { echo "B8: FAIL"; rc=1; }
 exit $rc

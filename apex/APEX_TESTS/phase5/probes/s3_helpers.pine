@@ -1,0 +1,22 @@
+// S3 review probe, appended offline by behavioural/S3.sh B8 (run_pinets.mjs --append); never part of the indicator.
+// The §04 helpers on fixed arguments: each plot is 1 when the helper returns the expected value. Control: on
+// snapshots/S3.pine as first committed (cad4db8) the three "stock/fund = OTHER" rows read 0, and so does the chart's
+// class on a stock whose root is CL (MATH F-05, E12 R10 pass 2).
+plot(f_assetClass("CL", "stock") == AC_OTHER ? 1 : 0, "PROBE AC CL stock = OTHER")
+plot(f_assetClass("ES", "stock") == AC_OTHER ? 1 : 0, "PROBE AC ES stock = OTHER")
+plot(f_assetClass("GC", "fund") == AC_OTHER ? 1 : 0, "PROBE AC GC fund = OTHER")
+plot(f_assetClass("NQ", "futures") == AC_EQIDX ? 1 : 0, "PROBE AC NQ futures = EQIDX")
+plot(f_assetClass("M2K", "futures") == AC_EQIDX ? 1 : 0, "PROBE AC M2K futures = EQIDX")
+plot(f_assetClass("MCL", "futures") == AC_ENERGY ? 1 : 0, "PROBE AC MCL futures = ENERGY")
+plot(f_assetClass("SI", "futures") == AC_METALS ? 1 : 0, "PROBE AC SI futures = METALS")
+plot(f_assetClass("BTCUSDT", "crypto") == AC_CRYPTO ? 1 : 0, "PROBE AC BTCUSDT crypto = CRYPTO")
+plot(f_assetClass("EURUSD", "forex") == AC_OTHER ? 1 : 0, "PROBE AC EURUSD forex = OTHER")
+// the chart's own class (checked per run by B8: 1 = EQIDX on NQ1!, 0 = OTHER on a stock whose root is CL)
+plot(assetClass, "PROBE VALUE assetClass")
+plot(f_tfGroup(900) == TFG_LE15 and f_tfGroup(960) == TFG_GT15 and tfGroup == TFG_GT15 ? 1 : 0, "PROBE tfGroup 900 / 960 / chart 1h")
+plot(f_tag(NK2, LV4) == "K2·L4" and f_tag(NKR, LV2) == "R·L2" and f_tag(0, LV2) == "L2" ? 1 : 0, "PROBE f_tag")
+plot(f_fmtProb(0.64, NK4, 0.06) == "64% ±6" and f_fmtProb(0.51, NKR, 0.11) == "51% ±11" ? 1 : 0, "PROBE f_fmtProb K4/R")
+plot(f_fmtProb(0.64, NK3, 0.06) == "" and f_fmtProb(0.64, NK1, 0.06) == "" and f_fmtProb(0.64, 0, 0.06) == "" ? 1 : 0, "PROBE f_fmtProb K1/K3/L empty")
+plot(f_fmtProb(0.64, NK4, na) == "" and f_fmtProb(na, NKR, 0.05) == "" ? 1 : 0, "PROBE f_fmtProb na empty")
+plot(f_fmtNum(1.8, "0.00", "ATR") == "1.80 ATR" and f_fmtNum(na, "0.00", "ATR") == "—" and f_fmtNum(48.0, "0.00", "") == "48.00" ? 1 : 0, "PROBE f_fmtNum")
+plot(f_dqSub(DQ_INSUFFICIENT, true) == DQ_WARMING and f_dqSub(DQ_MISSING, true) == DQ_BLOCKED and f_dqSub(DQ_MISSING, false) == DQ_DEGRADED and f_dqSub(DQ_UNAVAILABLE, true) == DQ_BLOCKED and f_dqSub(DQ_VALID, true) == DQ_OK and f_dqSub(DQ_NEUTRAL, true) == DQ_OK ? 1 : 0, "PROBE f_dqSub")
