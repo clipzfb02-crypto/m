@@ -774,6 +774,7 @@ def risk_core(time_ms: Any, close: Any, atr14: Any, engine: Any, info: Mapping[s
         vv = v.astype(np.float64)
         vv[bad] = np.nan
         out[k_] = vv
+    out["unitN24"] = np.where(eng, float(survival_vec(2.0, 2.0, 24.0)[0]), np.nan)   # BUILD_PLAN S13 unit assert
     out["_meta"] = {"H": H, "template": tpl, "cost_model": model.__dict__, "asset_class": asset_class(info),
                     "cme_symbol": is_cme_future(info), "mode": p["mode"], "sizing": p["sizing"]}  # type: ignore
     return out
@@ -1055,7 +1056,8 @@ EXPORT_SPEC += [("atr14", ["PARITY S13 atr14", "PARITY S3 atr14"], False, "aux")
                 ("cPx", ["PARITY S13 cPx"], True, "f"),
                 ("costState", ["PARITY S13 costState"], False, "x"),
                 ("cmrH", ["PARITY S13 cmrH"], True, "f"),
-                ("cmr", ["PARITY S13 cmr"], False, "f")]
+                ("cmr", ["PARITY S13 cmr"], False, "f"),
+                ("unitN24", ["PARITY S13 unitN24"], False, "f")]
 for _nm in ("crr", "crrP", "gapR", "rrG", "rrN", "be"):
     for _s in _sides(_nm):
         EXPORT_SPEC.append((_s, [f"PARITY S13 {_s}"], True, "f"))
@@ -1100,6 +1102,15 @@ def load_export(path: str) -> Tuple[Dict[str, Any], Dict[str, str]]:
         for title in [name] + titles:
             if title in plots:
                 found[name] = title
+                break
+        if name in found:
+            continue
+        # a layer tag after the contract title ("PARITY S13 crrUp [L2]", the APEX layer convention) is accepted
+        for title in titles:
+            pat = re.compile(re.escape(title) + r" \[[A-Za-z0-9]+\]$")
+            hit = sorted(t for t in plots if pat.match(t))
+            if hit:
+                found[name] = hit[0]
                 break
     return {"meta": meta, "times": list(times), "plots": plots}, found
 
@@ -1201,6 +1212,8 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
     core = risk_core(times, c[pos], A, eng, info, tf_min, p, tg, stp, emh, events)
     cmeta = core.pop("_meta")
     ref = pd.DataFrame(core)
+    ref["cmrUp"] = ref["cmr"]          # CMR = c/EM_H is side-free (ARCH §11.2); per-side plots compare to it
+    ref["cmrDn"] = ref["cmr"]
     L.append(f"  data {data_p} sha256 {df.attrs['input']['sha256'][:16]}... bars={end} skip={skip_v}; symbol "
              f"{info.get('tickerid')} ({cmeta['asset_class']}, template {cmeta['template']}, cost "
              f"{COST_NAME[int(cmeta['cost_model']['state'])]}: {cmeta['cost_model']['note']}); tf {tf_min} min, "
@@ -1303,6 +1316,8 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
     summ["edge_ties"] = edge_info
     L += ["    " + s_ for s_ in res.text(show=show).splitlines()[1:]]
     summ["parity"] = {"ok": res.ok, "columns": names}
+    summ["columns"] = {c.column: {"value_mismatch": c.value_mismatch, "na_mismatch": c.na_pine_only + c.na_ref_only,
+                                  "max_rel": c.max_rel, "first_bad_bar": c.first_bad_bar} for c in res.columns}
     # --- report: state shares, break-term share, events on the run
     for side in ("Up", "Dn"):
         st = ref_m[f"tradeState{side}"].to_numpy(dtype=np.float64)
