@@ -326,13 +326,13 @@ class TestBreaks(unittest.TestCase):
         t4 = np.array([utc(2026, 2, 10, 15), utc(2026, 2, 10, 19), utc(2026, 2, 10, 23)], dtype=np.int64)
         r = s6.break_offsets(t4, 240, 20, "CME")
         self.assertEqual((r["brkK1"][1], r["brkT1"][1]), (0.0, 1.0))          # Tue halt 17:00-18:00, in progress
-        self.assertEqual((r["brkK1"][0], r["brkK2"][1]), (0.0, 5.0))          # 10:00 bar closes 14:00; Wed halt
-        self.assertEqual(s6.break_offsets(t4, 240, 20, "CME", ahead_rule="start")["brkK1"][1], 5.0)
+        self.assertEqual((r["brkK1"][0], r["brkK2"][1]), (1.0, 6.0))          # 10:00 bar closes 14:00; Wed halt 23 h
+        self.assertEqual(s6.break_offsets(t4, 240, 20, "CME", ahead_rule="start")["brkK1"][1], 6.0)
         te = np.array([utc(2026, 2, 10, 19, 30), utc(2026, 2, 10, 20, 30), utc(2026, 2, 11, 14, 30)], dtype=np.int64)
         q = s6.break_offsets(te, 60, 20, "EQUITY")
         self.assertEqual((q["brkK1"][1], q["brkT1"][1]), (0.0, 3.0))          # 15:30 bar: Tue overnight, k = 0
-        self.assertEqual((q["brkK1"][0], q["brkK2"][1]), (1.0, 7.0))          # 14:30 bar; Wed overnight 7 bars on
-        self.assertEqual(s6.break_offsets(te, 60, 20, "EQUITY", ahead_rule="start")["brkK1"][1], 6.0)
+        self.assertEqual((q["brkK1"][0], q["brkK2"][1]), (1.0, 7.0))          # 14:30 bar; Wed overnight 6.5 h on
+        self.assertEqual(s6.break_offsets(te, 60, 20, "EQUITY", ahead_rule="start")["brkK1"][1], 7.0)
 
     def test_hole_net_of_scheduled_breaks(self):
         """ARCH §20.2 R-25 / MATH F-06 / REG DQ-02: HOLE iff the gap minus its overlap with the template's breaks

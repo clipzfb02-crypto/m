@@ -7,6 +7,7 @@
   1. **Break boundary.** A break is in the plan iff it **starts** at or after the bar's `time_close` (ARCH §11.2, MATH F-24, this card, and E12's fixed sketch). The first version used the break's end, so a break already in progress counted too. On NQ 1h this changed one bar, 2026-03-18 17:00 ET (a print inside the halt): `brkK1` is now 23, not 0. That run's `brkN`, `brkK2`, `brkK3` and `brkT` change on the same bar.
   2. **CME template.** Futures get the CME template only on a CME, CBOT, COMEX or NYMEX prefix (ARCH §17.5, A-42). The first version gave a EUREX symbol the CME halts and the thin window.
   - Three acceptance bullets had no reference output, and now have one: the NQ 5m boundary fixture, the non-CME futures symbol (`--symbol-info`), and the rejected-lines fixture (`evParsed`, `evRejected`, `tests/fixtures/s6_events_bad.txt`).
+- **Rulings 2026-12-06** (ARCH §20.2 R-25, R-26, R-27, R-28, R-30; applied the same day, section 5 "Design rulings"): `ahead_rule` default "end" (a break in progress at the decision close is in the plan with k = 0; this reverses verifier fix 1 above, which is kept as `ahead_rule` "start"); new output `hole` (HOLE net of the template's scheduled breaks); the event parser collapses inner spaces and rejects and counts the valid lines beyond 200 (`over_cap`, old behaviour "drop"); k_j in trading time, `slotIdx` na without a template, the empty instance, the type map and STALE were already the reference's readings and are now ruled. Section 6 is re-run.
 - **Independence:** written from ARCH §3.1 rows 12 and 14, §11.2-§11.3, §15 rules 6, 7 and 9, §16.1 R7, §17.2-§17.3, §17.5 and the red-team sections; MATH F-17, F-23, F-24, F-25, F-58 and AI-13; E8 (B.2, B.4, D.2; `e8_p2_membership.py`), E12 C5 and its R10 sketch `m22_tradeability_sketch.pine`, E4 `tod_bucket`; `run_pinets.mjs` and the PineTS 0.13.1 sources it calls (`security_lower_tf.ts`, `Core.ts` timestamp, `inputProxy.ts`); the docs mirror (`concepts/time.md` lines 130 and 182: IANA zones carry DST; `Functions.md` `timestamp()` at line 16901). `apex/APEX_ULTIMATE.pine`, its snapshots and `indicators/dol_engine.pine` were **not** read.
 
 ## 1. What the S6 card compares, and what this reference supplies
@@ -17,9 +18,10 @@
 | "DST weeks in March and November show correct home-zone boundaries" | `sessIn` (bar-open membership bits, every bar), plus `sessFin*` on the DST days | exact on every bar of NQ 1h (switches 2025-03-30 UK, 2025-10-26 UK, 2025-11-02 US, 2026-03-08 US, 2026-03-29 UK) and ES 5m (2026-03-08, 2026-03-29). ES 5m has no November data. |
 | "predicted CME daily halts and weekends match the observed > 30-minute gaps in NQ 1h on ≥ 99% of days (unpredicted holidays listed)" | `brkK1` (and `brkN`, `brkK2`, `brkK3`, `brkT`) | `ref_s6_sessions.py --check-pinets OUT.json` runs the gap rule on the **Pine's** `brkK1` plot (rule in section 2.4); also exact parity with the reference |
 | "boundary fixture: on NQ 5m every bar that closes at 17:00 ET (the 16:55 bar; on NQ 1h the 16:00 bar) has that day's halt in its plan with k = 0, and the Friday bar has the weekend" | `brkK1`, `brkT` (T1 = the hundreds digit: 1 halt, 2 weekend) on `NQ_5m` (all bars) and `NQ_1h` | exact parity on `ref_s6_sessions_NQ_5m`. In the reference, all 60 bars at 16:55 on NQ 5m (11 of them Fridays) and all 265 bars at 16:00 on NQ 1h (52 Fridays) have k1 = 0 with the right type (tested) |
-| "a non-CME futures symbol (`--symbol-info … r10c_sym_eurex.json`) gets no CME template: no halt, thin multiplier off, gap risk INCOMPLETE" | `brkN`, `brkK1..3`, `brkT` all na; `thinWin` 0 | exact parity on `ref_s6_sessions_NQ_5m_b1500_eurex`, from the same `--symbol-info` file. `slotIdx` is na here too (DESIGN-SILENT: no template means no home zone). Leave it out of this comparison |
+| "a non-CME futures symbol (`--symbol-info … r10c_sym_eurex.json`) gets no CME template: no halt, thin multiplier off, gap risk INCOMPLETE" | `brkN`, `brkK1..3`, `brkT` all na; `thinWin` 0 | exact parity on `ref_s6_sessions_NQ_5m_b1500_eurex`, from the same `--symbol-info` file. `slotIdx` is na here too (ARCH §20.2 R-28: no template means no home zone, π = pct_raw, RVOL and THIN na); it may be compared |
 | "an event fixture with one malformed line and one unknown tier letter reports m = 2 rejected and applies no window for either" | `evParsed` = 1, `evRejected` = 2, `ev`, `evList` | `tests/fixtures/s6_events_bad.txt` (one valid A line; `CPI 2026-02-12 08:30 A`; `2026-02-13 10:00 F`, E12's old FOMC letter); exact parity on `ref_s6_sessions_ES_5m_evbad`. Only the valid line's windows appear, and `ev` is 0 on every bar from 2026-02-12 on (tested) |
 | "a three-event fixture marks exactly the expected decision and entry bars" | `ev` (packed), `evList`; or the four event columns | a PineTS run with `--inputs` holding `s6_events3.txt`, exact parity with the `ev3` references; the reference equals the hand-derived `s6_events3.expected.json` |
+| ARCH §20.2 R-25: "S6 narrows M01's flag" (HOLE net of the template's scheduled breaks; no template: every > 4 h gap) | `hole` (0/1) | exact parity if the Pine plots its HOLE flag (optional plot, section 2.6). NQ 1h: 5 HOLE bars, all holiday reopens (section 6) |
 | "G5 IDENTICAL on session-level plots" | — (harness gate) | every reference output is causal (prefix-invariant, tested), so a G5 difference is a Pine problem |
 | Interfaces `slotIdx`, `thinWin`, `evState*`, `evList`, `evParsed`, `evRejected` | `slotIdx`, `thinWin`, `evList`, `evParsed`, `evRejected` | exact |
 | Calendar levels R4-R6, OR15/30 (OFF), v2 removals, L-TIME lint | — | not covered here (S4's reference covers PD/PW/PM) |
@@ -37,16 +39,16 @@
   - a straddling bar **without** intrabars contributes its high and low only if it is an A1 member (`time` ≥ S).
 - **Method** (per instance): 2 = EXACT on the chart grid (no overlapping bar straddles S or E); 1 = EXACT via R7 (every straddling bar had intrabars); 0 = APPROX (at least one straddling bar had none).
 - **Finalisation** (§15 rule 6): on the **first bar with `time_close` ≥ E**. That is the bar containing E (`time` < E ≤ `time_close`), or, after a data hole, the first bar after E. Recorded lags on NQ 1h: 0 min on every finalised instance except Asia of Tokyo date 2025-11-28 (4,080 min: the data has no bars from Thanksgiving 22:00 ET to Sunday 18:00 ET). Three more instances with a delayed end (NY PM 2025-07-03 and 2025-12-24, NY AM 2026-04-03; early closes) have no value and finalise nothing (`fin_lag_min` and `no_value` in the instance table).
-- **No value** (no A1 member and no intrabar inside [S, E), e.g. an early close; NQ 1h: 1 NY AM and 2 NY PM instances): by default the instance **finalises nothing** (DESIGN-SILENT; `--params '{"empty_instances": "na"}'` emits na instead).
+- **No value** (no A1 member and no intrabar inside [S, E), e.g. an early close; NQ 1h: 1 NY AM and 2 NY PM instances): the instance **finalises nothing** and the previous level stays (ARCH §20.2 R-30; `--params '{"empty_instances": "na"}'` emits na instead, triage only).
 - **ltfTf:** ARCH §16.1 R7 sets 30 for the :30 boundaries, never above the chart TF. On 5m every boundary is on the grid, so R7 is never read (ES 5m: 243 instances, all method 2). On NQ 1h, NY AM and NY PM start at :30 and are straddled on every day: they are EXACT only through R7, from 2026-01-20 on, where `NQ_5m` exists. In a G4 run (no `--lower`) they are all APPROX.
 
 ### 2.2 Slot index and THIN_WINDOW (MATH F-17, F-24; E4 `tod_bucket`; E12 C3)
 
-- `slotIdx` = floor((60·hour(`time`, z) + minute(`time`, z)) / m), with m = 30 on charts below 1h, 60 on 1h, and na above 1h. z = `America/New_York` for the CME, FX and equity templates and `Etc/UTC` for crypto. The values are 0-47 on 5m and 0-23 on 1h.
+- `slotIdx` = floor((60·hour(`time`, z) + minute(`time`, z)) / m), with m = 30 on charts below 1h, 60 on 1h, and na above 1h and with no template (ARCH §20.2 R-28). z = `America/New_York` for the CME, FX and equity templates and `Etc/UTC` for crypto. The values are 0-47 on 5m and 0-23 on 1h.
 - `thinWin` = 1 iff the template is CME and 16:00 ≤ the bar's open time in ET < 18:00, else 0 (never na).
 - **Template** from `syminfo.type` and `syminfo.prefix` (ARCH §17.5, A-42):
   - futures → CME only when the prefix starts with CME, CBOT, COMEX or NYMEX (`CME_MINI`, `CBOT_MINI` included); other futures → no template;
-  - forex → FX; crypto → CRYPTO; stock/fund/dr/index → EQUITY (this type map is DESIGN-SILENT).
+  - forex → FX; crypto → CRYPTO; stock/fund/dr/index → EQUITY; any other type → none (ARCH §20.2 R-30).
   - NQ, ES, YM, GC and CL under the harness presets are CME. The EUREX fixture has no template: all `brk*` na, `thinWin` 0, `slotIdx` na.
 
 ### 2.3 Break calendar and k_j (MATH F-24, F-58, AI-13; ARCH §11.2; E12 C5 + R10 pass 3)
@@ -57,11 +59,11 @@
   - equity: overnight Mon-Thu 16:00 → 09:30 (type 3) and Fri 16:00 → Mon 09:30 (type 2);
   - crypto: no breaks (`brkN` = 0); unknown template: all `brk*` are na.
   - Holidays and early closes are not predicted.
-- **Origin** T0 = `time_close` of the decision bar t (the FAST entry bar's nominal open, ARCH §11.3). A break is **ahead** iff B_s ≥ T0: it starts at or after the bar's close (ARCH §11.2, MATH F-24).
+- **Origin** T0 = `time_close` of the decision bar t (the FAST entry bar's nominal open, ARCH §11.3). A break **belongs to the plan** iff **B_e ≥ T0** and B_s < the horizon end (ARCH §20.2 R-26; ARCH §11.2, MATH F-24, REG SES-04).
   - The rule is inclusive, so the bar that closes at 17:00 counts that day's halt with k = 0 (E12 R10 pass 3).
-  - A break already in progress at T0 is not this plan's. Example: the NQ 1h print inside the halt on 2026-03-18, whose bar opens at 17:00 ET; its first break is the next day's halt, k1 = 23.
-  - `--params '{"ahead_rule": "end"}'` reproduces the first version's B_e ≥ T0.
-- **k_j** = ⌈max(0, TT(B_s) − TT(T0)) / Δ⌉, where TT is trading time: calendar time minus all template breaks before it. k_j is the number of bars held before break j: bar t + k_j is the last bar before the break.
+  - A break **in progress** at T0 (B_s < T0 ≤ B_e) belongs with k = 0, N = 1. Examples: the NQ 1h print inside the halt on 2026-03-18 (bar 17:00 ET, closes 18:00): k1 = 0 (halt), k2 = 23, k3 = 46; a CME 4h bar 14:00-18:00 ET; the 15:30 bar of a 1h RTH equity chart (tested).
+  - `--params '{"ahead_rule": "start"}'` reproduces the pre-ruling B_s ≥ T0 (the 2026-12-06 verifier-fix default; the print then has k1 = 23).
+- **k_j** = ⌈max(0, TT(B_s) − TT(T0)) / Δ⌉, where TT is trading time: calendar time minus all template breaks before it (ARCH §20.2 R-27: k_b = max(0, ⌈(T_b − T_e − D_b)/Δ⌉), D_b = the template breaks inside [T_e, T_b)). k_j is the number of bars held before break j: bar t + k_j is the last bar before the break.
 - **In (t, t + H]** iff 0 ≤ k_j ≤ H − 1 (the reopen bar t + k_j + 1 is inside the horizon). H = 60 on 5m and 1h (ARCH §17.2 Day Trading, Horizon Auto); 20 on 15-30m.
 - **Outputs:**
   - `brkN` = the number of breaks in (t, t + H] (not capped; ≤ 3 observed);
@@ -74,6 +76,13 @@
   - Thu 18:00 bar: weekend at 22, then the Mon halt at 45;
   - Fri 16:00 bar: k1 = 0, weekend.
 
+### 2.3b HOLE (MATH F-06, REG DQ-02, ARCH §20.2 R-25; S6 narrows M01's flag)
+
+- `hole` = 1 iff the gap [`time_close`[1], `time`) minus its overlap with the template's scheduled breaks (the calendar of 2.3) exceeds 4 h (strict, 240 min). Computed as TT(`time`) − TT(`time_close`[1]) > 240 min.
+- No template and crypto (no scheduled breaks): every gap > 4 h is a HOLE. Bar 0 is never a HOLE.
+- Holidays and early closes are not predicted, so their gaps count in full. The CME early close at 13:00 ET followed by the 18:00 reopen nets **exactly 4.0 h** (13:00 → 18:00 minus the 17:00-18:00 halt), so under the strict test it is **not** a HOLE (7 such reopens on NQ 1h; section 6). A Pine that writes `>=` flags them.
+- `--params '{"hole_rule": "dt"}'` ignores the calendar (every > 4 h gap: M01's flag before S6 narrows it).
+
 ### 2.4 The gap acceptance rule (`gap_check_bars`; applied to the Pine's `brkK1` by `--check-pinets`)
 
 - Bar i **predicts** a break iff `brkK1[i]` == 0. It **observes** one iff `time[i+1]` − `time_close[i]` > 30 min. The last bar is not judged.
@@ -82,14 +91,15 @@
 - **Listed (excused) days** are the days with an observed gap that the **reference** template does not predict: holidays, early closes and data holes. When the Pine is checked, the listed days always come from the reference. A series that predicts nothing therefore cannot excuse every gap day (tested).
 - **PASS** iff matched / unlisted days ≥ 0.99.
 - A predicted break with no observed gap is never excused (a print inside a halt).
+- Under R-26 a bar inside a break (a print inside the halt) also predicts (k1 = 0). On NQ 5m the 2026-03-18 17:00 print is followed by a 55-minute gap, so it is predicted and observed; the day is therefore no longer listed, and its 16:55 bar (predicted, followed by the print, no gap) fails it (section 6).
 
 ### 2.5 Events (ARCH §11.3; MATH F-25; E12 C5)
 
-- **Parse.** Parse `input.text_area` once (on `barstate.isfirst`). Split on "\n", trim each line, and skip empty lines.
-  - A valid line is `YYYY-MM-DD HH:MM T`, America/New_York, with T ∈ {A-FOMC, A, B} (case-insensitive).
-  - Invalid dates, HH > 23, MM > 59 and any other tier are rejected.
-  - Keep the first 200 valid lines in text order.
-  - `evParsed` = the number kept ("n read"); `evRejected` = the number rejected ("m rejected"). Both are constant on every bar. Valid lines beyond 200 count in neither (DESIGN-SILENT; the summary's `dropped_over_cap`).
+- **Parse.** Parse `input.text_area` once (on `barstate.isfirst`). Split on "\n", trim each line, collapse inner runs of spaces to one space, and skip empty lines (ARCH §20.2 R-30). A tab is not a separator.
+  - A valid line is `YYYY-MM-DD HH:MM T`, America/New_York, with T ∈ {A-FOMC, A, B} (case-insensitive, R-30: `a-fomc` is A-FOMC).
+  - Malformed lines, invalid dates, HH > 23, MM > 59 and any other tier are rejected and counted, never given a default tier.
+  - Keep the first 200 valid lines in text order. **Every valid line beyond 200 is rejected and counted** ("over the 200 cap", R-30; the summary also lists them as `dropped_over_cap`). `--params '{"over_cap": "drop"}'` restores the first version, which counted them in neither.
+  - `evParsed` = the number kept ("n read"); `evRejected` = the number rejected ("m rejected"). Both are constant on every bar.
 - **Windows** [e − pre, e + post): A-FOMC 5/120 min, A 5/45, B 2/15.
   - The POOR part of A and A-FOMC is [e − pre, e + 15 min).
   - An interval [a, b) is in a window iff a < e + post and b > e − pre.
@@ -101,7 +111,7 @@
   - `evEntry2` = [`time_close` + Δ, `time_close` + 2Δ).
 - `evInH` = 1 iff some e ∈ (`time_close`, `time_close` + H·Δ] (calendar time, F-25).
 - `ev` = 1000·evDecision + 100·evEntry1 + 10·evEntry2 + evInH.
-- `evList`: 0 OK, 1 EMPTY (no valid line), 2 STALE (every event < the bar's open `time`; E12 sketch rule).
+- `evList`: 0 OK, 1 EMPTY (no valid line), 2 STALE (every listed event < the bar's open `time`; ARCH §20.2 R-30, E12 sketch rule).
 
 ### 2.6 Required transient parity plots (15 plot counts; ARCH §16.2 allows ≤ 31)
 
@@ -126,9 +136,10 @@ Give each plot the title shown, so `--auto-map` maps it to the reference column.
 - **Optional (triage):**
   - `sessFinH`, `sessFinL` (every method, A1 value when APPROX);
   - the held levels `sessH_<k>`, `sessL_<k>`, `sessX_<k>` (k = asia, london, nyam, nypm): latest finalised instance, from its finalisation bar on, na before;
-  - `evDecision`, `evEntry1`, `evEntry2`, `evInH`, `brkT1..3`.
+  - `evDecision`, `evEntry1`, `evEntry2`, `evInH`, `brkT1..3`;
+  - `hole` (0/1, the R-25 HOLE flag of 2.3b; plot M01's flag under this title to check S6's narrowing).
 - **Diagnostics only (never compared):** `gapObs`, `gapPred`, `sessS_<k>`, `sessE_<k>`.
-- **Two instances on one bar.** If two instances finalise on the same bar, the `sessFin*` columns hold the one with the later E. This did not happen in any recorded run (`multi_finalisation_bars` = 0).
+- **Two instances on one bar.** Both finalise (ARCH §20.2 R-30): each session's held level `sessH/L/X_<k>` takes its own instance. The per-bar `sessFin*` columns can hold only one, the one with the later E. This did not happen in any recorded run (`multi_finalisation_bars` = 0).
 
 ### 2.7 Harness facts the writer must know (found by running the probe)
 
@@ -194,7 +205,7 @@ $PY $R/compare_pinets.py --pinets $P5/out/S6_NQ5_eurex.json --ref $R/out/ref_s6_
 # 4. gap acceptance on the Pine's own brkK1 (BUILD_PLAN: >= 99% of days, holidays listed). Exit 0 PASS, 1 FAIL, 2 cannot check.
 $PY $R/ref_s6_sessions.py --data NQ_1h --out $SP/s6chk.csv.gz --quiet --check-pinets $P5/out/S6_NQ60.json   # --k1-title if renamed
 
-# 5. self-tests (35 tests, ~50 s including two PineTS probe runs)
+# 5. self-tests (37 tests, ~50 s including two PineTS probe runs)
 $PY $R/tests/test_ref_s6_sessions.py
 ```
 
@@ -205,7 +216,9 @@ $PY $R/tests/test_ref_s6_sessions.py
   - `accept_f_alias` (E12's tier F);
   - `unknown_tier_as_a` (E12's fallback);
   - `cme_requires_prefix` false (E12's pre-R10 type-only rule; the default true is ARCH §17.5);
-  - `ahead_rule` "end" (B_e ≥ T0: a break in progress still counts; the default "start" is ARCH §11.2);
+  - `ahead_rule` "start" (B_s ≥ T0: the pre-ruling reading; the default "end" is ARCH §20.2 R-26);
+  - `over_cap` "drop" (valid lines beyond 200 counted in neither; the default "reject" is R-30);
+  - `hole_rule` "dt" (HOLE ignores the scheduled breaks; the default "template" is R-25);
   - `tz_rule` "pinets";
   - `template` (CME|FX|CRYPTO|EQUITY|null);
   - `H`.
@@ -231,7 +244,9 @@ $PY $R/tests/test_ref_s6_sessions.py
   - `sessFinCode` method 2 where the reference has 1 or 0: the straddle test is missing.
   - EXACT values differ on NY AM/PM: intrabars before S or after E were included.
   - `brkK1` off by one at the halt: `time_close >= halt` instead of `time_close <= halt` (B_s ≥ T0, E12 R10.4c), or T0 = `time` instead of `time_close`.
-  - `brkK1` 0 on a bar inside a break (NQ 1h 2026-03-18 17:00 ET) where the reference has the next break: the Pine tests the break's end, not its start. Confirm with `ahead_rule` "end".
+  - `brkK1` = the next break (23 on NQ 1h 2026-03-18 17:00 ET; na on the NQ 5m 17:00 print) where the reference has 0: the Pine tests the break's start (B_s ≥ `time_close`), not its end (R-26). Confirm with `ahead_rule` "start".
+  - `hole` 1 on the 13:00 ET early-close reopens (7 on NQ 1h): `>=` 4 h instead of `>`. `hole` 1 on every Sunday reopen: the scheduled breaks are not netted out (`hole_rule` "dt").
+  - `evRejected` too small on a list longer than 200 valid lines: the over-cap lines are dropped silently (`over_cap` "drop").
   - `brk*` not na, or `thinWin` 1, on the EUREX run: the template ignores `syminfo.prefix`. Confirm with `cme_requires_prefix` false.
   - `evRejected` 1 instead of 2 on the bad fixture: tier "F" read as FOMC (E12's alias; `accept_f_alias`), or the malformed line parsed by a lenient split.
   - `brkK2/3` too large by the halt length: F-24's literal calendar formula. Confirm with `k_rule` "calendar".
@@ -245,11 +260,12 @@ $PY $R/tests/test_ref_s6_sessions.py
 | Experiment code (ARCH wins) | E8 B.2 item 2 states exactness as a grid test; F-23 states it per bar ("no bar straddles") | F-23 is implemented. They differ only when a straddling bar is missing (`exact_rule` "grid") |
 | MATH vs ARCH | F-24's literal k_b = ⌈(T_b − T_e)/Δ⌉ counts calendar time; ARCH §11.2 and F-24's own gloss say "bars held before the break" | Bars (trading time) are implemented. Both agree on k1; k2/k3 differ by the earlier breaks' length (`k_rule` "calendar") |
 | E12 sketch vs ARCH | The sketch checks one combined window [`time`, `time_close` + Δ), handles the next halt only, tests e ∈ [`time_close`, …), maps "F" to FOMC and reads unknown tiers as A | ARCH's separate evDecision/evEntry1/evEntry2, up to 3 breaks, F-25's (`time_close`, …], tier "A-FOMC" only, unknown tiers rejected (each switchable in `--params`) |
-| DESIGN-SILENT | the empty instance (finalise nothing vs na); two instances finalising on one bar; the parser's edge cases (extra spaces, lower case); the `syminfo.type` → template map; an event exactly at a bar open for STALE | Defaults named in section 2. The fixture uses canonical lines only |
+| Ruled (ARCH §20.2 R-30; was DESIGN-SILENT) | the empty instance finalises nothing; two instances finalising on one bar both finalise; the parser trims and collapses spaces, tiers are case-insensitive, valid lines beyond 200 are rejected; the `syminfo.type` → template map; STALE iff every listed e < the bar's open | implemented as ruled (section 2). The fixtures use canonical lines only; the parser edge cases are unit-tested. A tab is not a separator (R-30 says "spaces") |
 | Harness | R7 tuple crash (2.7 item 1) | the writer decides; the probe shows the scalar form works |
-| ARCH residual (verifier) | ARCH's break rule (B_s ≥ `time_close`) skips a break already in progress when a bar straddles the break start: a CME 4h bar 14:00-18:00 ET, or the 15:30 bar of a 1h RTH equity chart (harness `time_close` = `time` + tf). The reopen gap still acts on that plan. No S6 acceptance dataset has such bars | implemented as ARCH; `ahead_rule` "end" counts the break in progress with k = 0. Owner: lead architect (and S13, whose CRR′ uses k_j) |
-| DESIGN-SILENT (verifier) | `slotIdx` for a symbol with no template (non-CME futures) | na (no home zone). A Pine that falls back to `syminfo.timezone` or ET differs only there; it is not part of any S6 bullet |
-| Data lab | NQ 1h 2026-03-18 17:00 ET: a 1-volume bar inside the halt | the one failing unlisted day (gap share 0.9962, PASS) |
+| Resolved (ARCH §20.2 R-26) | the pre-ruling break rule (B_s ≥ `time_close`) skipped a break in progress when a bar straddles the break start (a CME 4h bar 14:00-18:00 ET, the 15:30 bar of a 1h RTH equity chart) or lies inside it | ruled B_e ≥ `time_close`, k = 0: the default `ahead_rule` "end" (tested on both straddle cases); "start" kept for triage |
+| Resolved (ARCH §20.2 R-28) | `slotIdx` for a symbol with no template (non-CME futures) | na (no home zone; π = pct_raw, RVOL and THIN na). A Pine that falls back to `syminfo.timezone` or ET is wrong |
+| Rule edge (R-25, strict) | the 13:00 ET holiday early close nets exactly 4.0 h before the 18:00 reopen | not a HOLE under F-06's "exceeds 4 h" (7 NQ 1h reopens). Reported to the lead architect as a boundary to confirm |
+| Data lab | NQ 1h / NQ 5m 2026-03-18 17:00 ET: a 1-volume bar inside the halt | the one failing unlisted day: NQ 1h gap share 0.9962, PASS (the acceptance run). NQ 5m 60/61 = 0.9836 (not an acceptance run; under R-26 the print predicts the halt it sits in, so the day is no longer excused) |
 | Data lab | 11 NQ 1h trading days with unpredicted gaps (holidays and early closes) | listed (section 6). The template does not predict holidays (BUILD_PLAN S6) |
 
 
@@ -259,17 +275,19 @@ The S6 Pine and its review follow these settings. The FOLLOW-UP for S6 in `apex/
 
 | Ruling | Governing setting | Was |
 |---|---|---|
-| **R-26** break membership | **`ahead_rule` "end"**: a break belongs iff B_e ≥ `time_close` and B_s < the horizon end; a break in progress at the close has k = 0, N = 1 (MATH F-24, F-58 and ARCH §11.2 corrected) | default "start" |
+| **R-26** break membership | **`ahead_rule` "end"** (now the default): a break belongs iff B_e ≥ `time_close` and B_s < the horizon end; a break in progress at the close has k = 0, N = 1 (MATH F-24, F-58 and ARCH §11.2 corrected) | default "start" |
 | **R-27** k_b | `k_rule` "trading" (unchanged default) | — |
-| **R-25** HOLE | a gap net of the template's scheduled breaks > 4 h; no template → every > 4 h gap (MATH F-06) | — |
+| **R-25** HOLE | a gap net of the template's scheduled breaks > 4 h; no template → every > 4 h gap (MATH F-06): new output `hole` (`hole_flags`, section 2.3b) | no output |
 | **R-28** no template | `slotIdx` na (this reference's reading), π = pct_raw, no slot tables, RVOL and THIN na; REGISTRY SES-01 corrected | SES-01 said "slot from UTC" |
 | **R-29** R7 | never the tuple form. Preferred: one call in the object form (`R7Bar.new(high, low, time)`, budget 8 / 60 unchanged); fallback: three scalar calls, as this card's probe uses (10 calls, recorded as a deviation). `ltfTf` = the largest TF dividing every session boundary in use and the chart TF (grid 30 / 15 / 60 reduced to its gcd with the chart TF); `timeframe.period` where no session is read | the tuple form |
 | **R-30** design-silent | an empty instance finalises nothing; two instances finalising on one bar both finalise; the parser trims and collapses spaces, and tiers are case-insensitive; the type → template map of section 2; STALE iff every listed e < the bar's open time; F-23 per-bar exactness | — |
-| **R-30** over-cap lines | **valid lines beyond 200 count as rejected** ("over the 200 cap") | counted in neither |
+| **R-30** over-cap lines | **valid lines beyond 200 count as rejected** ("over the 200 cap"; `over_cap` "reject", the default) | counted in neither (`over_cap` "drop") |
 
-Code follow-ups: `ref_s6_sessions.py` default `ahead_rule` → "end"; `parse_events` counts the lines beyond 200 in `evRejected`. Then re-run the section 6 hashes, and the `ref_s13_risk` hashes that read `break_offsets`.
+**Rulings 2026-12-06 — applied the same day** (R-25, R-26, R-27, R-28, R-30): `break_offsets` and `compute` default `ahead_rule` "end"; `hole_flags` and the `hole` column; `parse_events` collapses inner spaces and rejects the over-cap lines (`over_cap`); docstrings cite the rulings. R-27, R-28 and the R-30 session, template and STALE items were already this reference's readings (no code change). Section 6 is re-run; the `ref_s13_risk` runs that read `break_offsets` were re-run too (below). Not changed: the probe `tests/fixtures/s6_probe.pine` (its parser handles the canonical fixture lines identically; it has no break columns).
 
-## 6. Recorded runs (re-run 2026-12-06 after the verifier fixes; ref_s6_sessions.py sha256 c13c26ec…, refcommon.py 6ffb6412…, probe 4700242b…)
+**Effect on `ref_s13_risk`** (its section-3 runs re-run before and after the default change, 2026-12-06; S13 files not edited): outputs change on NQ 1h, NQ 5m and NQ 5m + events (one bar each, 2026-03-18 17:00 ET: `brkK1` 0, `k1Up/Dn`, and on NQ 1h `brkN`, `brkK2/3`, `N1-3Dn`, `gapRDn`, `crrPDn`, `crrPfixDn`), EURUSD Auto and Manual (2 bars, Fridays 2017-10-06 and 2017-10-20 17:00 ET, inside the FX weekend) and CL as a stock (3,149 bars: the overnight CL bars lie inside the EQUITY template's overnight breaks). Every other run is byte-identical. Every number in the S13 card's sections 6.2-6.7 is reproduced by the **new** default (e.g. CL as a stock P(gapR > 0.05) 0.997 / 0.998, EURUSD 0.174 / 0.173, EURUSD Manual POOR 0.124 / 0.130); under the old "start" default they read 0.928 / 0.934, 0.173 / 0.173 and 0.123 / 0.130. The S13 card was therefore recorded under the "end" reading and needs no number change.
+
+## 6. Recorded runs (re-run 2026-12-06 after the design rulings R-25/R-26/R-30; ref_s6_sessions.py sha256 81b5dad8…, refcommon.py 6ffb6412…, probe 4700242b…)
 
 ### Inputs
 
@@ -283,19 +301,19 @@ Code follow-ups: `ref_s6_sessions.py` default `ahead_rule` → "end"; `parse_eve
 | `tests/fixtures/s6_events_bad.txt` | 1 valid, 2 rejected | 28f0e448c6419cd369d6cae017d18bf74651c73557f2b72cdb1a68aba48c988e |
 | `apex/validation/python/experiments/E12_tradeability/r10/r10c_sym_eurex.json` | `--symbol-info` (type futures, prefix EUREX) | (repo file) |
 
-### Outputs (git-ignored, in `out/`; 48 columns each)
+### Outputs (git-ignored, in `out/`; 49 columns each)
 
-Every hash changed from the 2026-12-05 runs because `evParsed` and `evRejected` were added. Apart from those two columns, the values changed only on NQ 1h 2026-03-18 17:00 ET (the break boundary fix).
+**Rulings 2026-12-06 (R-25, R-26, R-30).** Every hash changed because the `hole` column was added (R-25). Apart from it, the values changed on one bar per NQ run and nowhere else (compared column by column with the previous outputs): 2026-03-18 17:00 ET, the print inside the halt (R-26). NQ 1h and NQ 1h + R7: `brkK1` 23 → 0, `brkK2` 46 → 23, `brkK3` na → 46, `brkN` 2 → 3, `brkT` 120 → 112. NQ 5m: `brkK1` na → 0, `brkN` 0 → 1, `brkT` 0 → 100. The ES and EUREX runs are unchanged apart from `hole`. The over-cap rule (R-30) changes no recorded run (no list exceeds 200 lines). Previous hashes (2026-12-06 verifier fixes): NQ 1h 19a145ef…, ES 5m b8000 f544a4c6…, NQ 1h ltf_ev3 a010b57a…, ES 5m ev3 9dfa7494…, NQ 5m 743d81e4…, EUREX b6449bc7…, evbad ad1a8646….
 
 | Reference | Rows | Output sha256 |
 |---|---|---|
-| `ref_s6_sessions_NQ_1h` | 6,271 | 19a145ef15b7ab219da581471ba53d39ded1bb007a6e6b286496298788b8bdeb |
-| `ref_s6_sessions_ES_5m_b8000` | 8,000 | f544a4c6a30888e0614988a5b15b0df7b2b9dac950795c41ffa0b93f2ef855d1 |
-| `ref_s6_sessions_NQ_1h_ltf_ev3` | 6,271 | a010b57a51f967474966acc168e81523666847fb1d2efa7c26153e5ba5054db4 |
-| `ref_s6_sessions_ES_5m_ev3` | 16,786 | 9dfa749448c0012a794cdc7b995f5a3b55aad68dffe315c155b99d1e06d9a03e |
-| `ref_s6_sessions_NQ_5m` (boundary fixture) | 16,787 | 743d81e4be180d13fa1e020f6950886422be0d06b783e774eaad2b8e3ab838b9 |
-| `ref_s6_sessions_NQ_5m_b1500_eurex` | 1,500 | b6449bc71ecfb64d96b19465819d8c55488cb841c1d0f6eb4321c1e28ec244b6 |
-| `ref_s6_sessions_ES_5m_evbad` | 16,786 | ad1a8646f8fd34f67e762e8c2c192b1bb9e8d9b1d6a7884ecdc2868a4d13b5f0 |
+| `ref_s6_sessions_NQ_1h` | 6,271 | 04f4f3dd2948d4aa17f8ae2c13fac224cba05a5b04465f772aceadb54f2a5e28 |
+| `ref_s6_sessions_ES_5m_b8000` | 8,000 | 8ad7dd906617a1ef6f03663b0424001eb2a7313093878e3f92503de78694ff15 |
+| `ref_s6_sessions_NQ_1h_ltf_ev3` | 6,271 | 3a604a141bf72052dfca2d6f0423d0fcfd876cfe668c932627e5502d7434d47a |
+| `ref_s6_sessions_ES_5m_ev3` | 16,786 | 8b8a517a0f44ba0540993d07feeafde8da86a4860dd3153da8dba687645105f2 |
+| `ref_s6_sessions_NQ_5m` (boundary fixture) | 16,787 | db760c26e11768dfb43e0f25d33f5b1ca564c8045e31c2e4302fc74a4d26de9d |
+| `ref_s6_sessions_NQ_5m_b1500_eurex` | 1,500 | 4c6c1237f40614b16a1648e96337526b85641226a8e34338421097a0a0258cc6 |
+| `ref_s6_sessions_ES_5m_evbad` | 16,786 | 4938ea653d9f11ec702463abf0dc7f7bdc067c87358b4b16338ffaf107963035 |
 
 ### Key statistics
 
@@ -315,19 +333,23 @@ Every hash changed from the 2026-12-05 runs because `evParsed` and `evRejected` 
 - APPROX (A1) on NQ 1h without R7 equals the truth on only 11/60 (NY AM) and 29/60 (NY PM) days. This is E8's "A1 wrong on 50-95% off the grid", and why the acceptance compares EXACT values only.
 
 **Gap acceptance** (bar rule):
-- NQ 1h: 276 trading days, 11 listed, 264 matched; 264/265 unlisted days = **0.9962 → PASS**. 265 bars predicted, 275 observed, 264 both. Before the break boundary fix, 266 were predicted: the 17:00 print also predicted the halt.
+- NQ 1h: 276 trading days, 11 listed, 264 matched; 264/265 unlisted days = **0.9962 → PASS**. 266 bars predicted (R-26: the 17:00 print predicts the halt it sits in; 265 under "start"), 275 observed, 264 both.
   - Listed days: 2025-05-26, 06-19, 07-03, 07-04, 09-01, 11-27, 11-28, 12-24; 2026-01-19, 02-16, 04-03.
   - Failing unlisted day: 2026-03-18. The data has a print inside the halt, so the 16:00 bar predicts the halt but sees no gap.
 - ES 5m full: 63 days, 2 listed (2026-02-16, 04-03), 1.0000 PASS.
 - ES 5m b8000: 30 days, 1 listed, 1.0000 PASS.
-- NQ 5m (boundary run): 63 days, 3 listed (2026-02-16; 2026-03-18, whose 17:00 print is followed by a 55-minute gap; 2026-04-03), 1.0000 PASS.
+- NQ 5m (boundary run; not an acceptance run): 63 days, 2 listed (2026-02-16, 2026-04-03), 60/61 unlisted days = **0.9836 (below 0.99)**; failing day 2026-03-18. Under R-26 the 17:00 print predicts the halt it sits in and is followed by a 55-minute gap (predicted and observed), so the day is no longer listed; its 16:55 bar predicts the halt but is followed by the print (no gap). Under "start" the print predicted nothing, its gap listed the day, and the share was 1.0000. The 99% rule applies to NQ 1h only (BUILD_PLAN S6).
 - The interval-level diagnostic `gap_check` agrees: predicted 262/279, observed 262/275 on NQ 1h, with every unmatched predicted break inside a longer holiday gap except 2026-03-18.
 
 **Breaks:**
-- NQ 1h: `brkN` ∈ {2: 2,472 bars, 3: 3,799} (H = 60 bars ≈ 2.5 trading days). `brkK1` type: halt on 5,055 bars, weekend on 1,216.
-- NQ 5m: 60 bars at 16:55 ET, all with k1 = 0: 49 halts and 11 weekends. NQ 1h: 265 bars at 16:00 ET, all with k1 = 0, 52 of them weekends.
+- NQ 1h: `brkN` ∈ {2: 2,471 bars, 3: 3,800} (H = 60 bars ≈ 2.5 trading days). `brkK1` type: halt on 5,055 bars, weekend on 1,216.
+- NQ 5m: 60 bars at 16:55 ET, all with k1 = 0: 49 halts and 11 weekends. NQ 1h: 265 bars at 16:00 ET, all with k1 = 0, 52 of them weekends. The 17:00 ET print of 2026-03-18 has k1 = 0 (halt in progress, R-26) on both; NQ 5m bars with a break in H: 3,613 (halt 2,953).
 - NQ 5m `--bars 1500` EUREX: template none. `brk*` are na and `thinWin` is 0 on all 1,500 bars, against 360 bars with a break in H and 72 thin bars under CME.
 - ES 5m full: `brkN` ∈ {0: 13,174, 1: 3,612}; halt 2,952, weekend 660.
+
+**HOLE** (`hole`, R-25; template CME unless named):
+- NQ 1h: 5 bars, all holiday reopens at 18:00 ET: 2025-04-20 (Good Friday; 23.0 h net of the breaks), 2025-11-30 (Thanksgiving Friday; 19.0 h), 2025-12-25 (26.0 h), 2026-01-01 (23.0 h), 2026-04-05 (Good Friday; 7.0 h). Seven early-close reopens net exactly 4.0 h (18:00 ET on 2025-05-26, 06-19, 07-06, 09-01, 11-27; 2026-01-19, 02-16) and are not HOLEs under the strict "> 4 h"; 2025-07-03 nets 3.0 h.
+- NQ 5m, ES 5m full (ev3, evbad): 1 bar, 2026-04-05 18:00 ET (7.75 h net). ES 5m b8000: 0. NQ 5m b1500 EUREX (no template): 1 bar, the Sunday 2026-01-25 18:00 ET reopen (every > 4 h gap is a HOLE).
 
 **Slots and THIN_WINDOW:**
 - NQ 1h: 24 distinct slots (0-23); `thinWin` 266 bars.
@@ -351,12 +373,12 @@ Every hash changed from the 2026-12-05 runs because `evParsed` and `evRejected` 
 
 ## 7. Tests
 
-`tests/test_ref_s6_sessions.py`: 35 tests, all pass (2026-12-06, about 50 s). The verifier added five: a break in progress is not ahead; the CME-prefix template; the rejected-lines fixture; the NQ 5m / NQ 1h boundary fixture; the EUREX symbol through `--symbol-info`. The dependent references' tests still pass after the fixes: S9 36, S11 41, S12 37, S13 47.
+`tests/test_ref_s6_sessions.py`: 37 tests, all pass (2026-12-06 after the rulings, about 46 s). The verifier added five: a break in progress (now: in the plan with k = 0, R-26); the CME-prefix template (now with the R-30 type map); the rejected-lines fixture; the NQ 5m / NQ 1h boundary fixture; the EUREX symbol through `--symbol-info`. The rulings added two: the bars that straddle a break start (CME 4h 14:00-18:00, equity 1h 15:30; R-26) and HOLE net of the scheduled breaks (R-25, including the exact-4 h boundary); the parser test now covers collapsed spaces, a lower-case `a-fomc`, a tab (not a separator) and the over-cap rejection with its `over_cap` "drop" switch (R-30). The dependent references' tests pass after the default change: S13 49, S11 41, S12 38.
 
 1. Hand-computed fixtures:
    - time zones across the US and UK switches, and the PineTS timestamp rule over 2025-2026;
    - the four session cases: grid exact; straddled start with and without R7; straddled end; a hole after the end, and an empty instance;
-   - the slot index; THIN_WINDOW; the CME, FX and equity calendars; trading time; k_j and the H edge; F-24 literal vs bars;
+   - the slot index; THIN_WINDOW; the CME, FX and equity calendars; trading time; k_j and the H edge; F-24 literal vs bars; the break in progress and the straddling bars (R-26); HOLE (R-25);
    - the gap rule, including the loophole;
    - the parser, EX-26, and the evInH and STALE edges.
 2. The three-event fixture against `s6_events3.expected.json` (hand-derived) on ES 5m and NQ 1h.
