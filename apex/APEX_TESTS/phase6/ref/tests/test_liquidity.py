@@ -400,23 +400,69 @@ class TestM04Registry(unittest.TestCase):
         self.assertEqual((len(r.pool), l.eqCount, l.src), (1, 0, T.SRC_HTF))
         self.assertTrue(T.has_bit(l.rc, T.RC_SRC_HTF))
 
+    def late(self, side, price, pivot_bar, t, conf_bar):
+        """An HTF pivot whose confirming HTF bar closed at tm(conf_bar), delivered later at bar t (scan fixture)."""
+        m13 = self.htf(side, price, pivot_bar, t)
+        m13.pivots[0].confT = tm(conf_bar)
+        return m13
+
     def test_anchor_scan(self):
-        r = Rig(overrides={2: (100.0, 130.25, 99.0, 100.0)})
-        o = r.step(6, m13=self.htf(1, 130.0, 0, 6))              # bar 2 traded through 130 since formT
+        # DOL §3.3 / ARCH §20.2 R-11: the scan starts at the END of the formation window (the confirming bar's close)
+        r = Rig(overrides={4: (100.0, 130.25, 99.0, 100.0)})
+        o = r.step(6, m13=self.late(1, 130.0, 0, 6, 3))          # bar 4 traded through 130 after the window
         k = (T.KD_BSL, 520, tm(0))
         self.assertEqual((o.m04.arrivalRejected, list(r.es.m06.deadKeys), r.es.m04.lqReg), ([k], [k], []))
+        r = Rig(overrides={2: (100.0, 130.25, 99.0, 100.0)})
+        o = r.step(6, m13=self.late(1, 130.0, 0, 6, 3))          # bar 2 lies inside the window: not scanned
+        self.assertEqual((o.m04.arrivalRejected, o.m04.pushed), ([], [k]))
+        self.assertEqual(r.es.m04.lqReg[0].anchorT, tm(3))
         r = Rig(overrides={2: (100.0, 130.0, 99.0, 100.0)})
-        r.step(6, m13=self.htf(1, 130.0, 0, 6))                  # equality: valid, anchor = the printing bar
+        r.step(6, m13=self.late(1, 130.0, 0, 6, 3))              # display anchor = the printing bar (from formT)
         self.assertEqual(r.es.m04.lqReg[0].anchorBar, 2)
         self.assertEqual(r.pool[0].anchorBar, 2)
 
+    def test_anchor_scan_window_level_from_its_end(self):
+        # a window level (M12 PD, window [tm(0), tm(3))) pushed late at bar 6: bars 3..5 are scanned, bars 0..2 not
+        lv = [T.SessionLevel(src=T.SRC_PD, high=130.0, low=70.0, startT=tm(0), endT=tm(3), exact=True, tfSec=86400)]
+        r = Rig(overrides={1: (100.0, 130.25, 99.0, 100.0)})
+        o = r.step(6, levels=lv)
+        self.assertEqual(sorted(e.price for e in r.es.m04.lqReg), [70.0, 130.0])
+        self.assertEqual(o.m04.arrivalRejected, [])
+        r = Rig(overrides={3: (100.0, 130.25, 99.0, 100.0)})
+        o = r.step(6, levels=lv)
+        self.assertEqual(o.m04.arrivalRejected, [(T.KD_BSL, 520, tm(0))])
+        self.assertEqual([e.price for e in r.es.m04.lqReg], [70.0])
+
     def test_anchor_scan_looks_back_300_bars(self):
         r = Rig(n=320, overrides={8: (100.0, 130.25, 99.0, 100.0)})
-        r.step(309, m13=self.htf(1, 130.0, 0, 309))              # the trade at bar 8 < 309 - 300: not seen
+        r.step(309, m13=self.late(1, 130.0, 0, 309, 1))          # the trade at bar 8 < 309 - 300: not seen
         self.assertEqual(len(r.es.m04.lqReg), 1)
         r = Rig(n=320, overrides={9: (100.0, 130.25, 99.0, 100.0)})
-        r.step(309, m13=self.htf(1, 130.0, 0, 309))              # bar 9 = 309 - 300: seen
+        r.step(309, m13=self.late(1, 130.0, 0, 309, 1))          # bar 9 = 309 - 300: seen
         self.assertEqual(len(r.es.m04.lqReg), 0)
+
+    def test_hole_anywhere_in_a_long_window_blocks_the_push(self):
+        # ARCH §20.2 R-3: a HOLE inside the formation window (first window bar -> t), however far back, blocks the
+        # arrival with no dead key; the 300-bar cap is the anchor scan's only. A HOLE on the first window bar is the
+        # gap before the window.
+        lv = [T.SessionLevel(src=T.SRC_PW, high=130.0, low=70.0, startT=tm(0), endT=tm(450), exact=True,
+                             tfSec=604800)]
+        r = Rig(n=460, hole=[i == 100 for i in range(460)])
+        o = r.step(450, levels=lv)
+        self.assertEqual((o.m04.pushed, len(o.m04.holeSkipped), list(r.es.m06.deadKeys)), ([], 2, []))
+        r = Rig(n=460, hole=[i == 0 for i in range(460)])
+        o = r.step(450, levels=lv)
+        self.assertEqual(len(o.m04.pushed), 2)
+
+    def test_noop_remerge_is_not_counted(self):
+        # ARCH §20.2 R-4 / DOL §3.3: a re-merge that changes no field is not counted as a merge
+        r = Rig()
+        r.step(5, pivots=[pv(1, 130.5, 1, 5)])
+        o = r.step(6, m13=self.htf(1, 130.0, 0, 6))              # first merge sets RC_SRC_HTF and the display src
+        sw = r.pool[0].key()
+        self.assertEqual(o.m04.merged, [sw])
+        o = r.step(9)                                            # tau mod 5 = 0: the same entry merges again
+        self.assertEqual((o.m04.merged, len(r.pool)), ([], 1))
 
     def test_gap_bar_arrival_is_rejected(self):
         r = Rig(overrides={6: (131.0, 132.0, 130.5, 131.5)})     # GAP: opens beyond the level on its arrival bar
@@ -452,6 +498,23 @@ class TestM04Registry(unittest.TestCase):
         m13.pdT = tm(0)                                          # an M13Out subclass carrying time[1] (R-L7)
         r.step(6, m13=m13)
         self.assertEqual(sorted(x.price for x in r.pool), [70.0, 130.0])
+
+    def test_rejected_arrival_never_kills_a_live_key(self):
+        # The key triple is not unique across sources: a chart FVG and an HTF FVG with aligned middle candles and
+        # one near edge share (kind, keyTk, formT). A traded arrival with a live object's key is a duplicate: it is
+        # rejected and not inserted, but pushes no dead key (DOL §5.5 "no dead key live"; seen on ES 1h bar 2243)
+        r = Rig(overrides={6: (100.0, 103.25, 99.0, 100.0)})
+        z = zone_liq(r.ctx, T.KD_FVG_DN, 105.0, 103.0, 3)        # chart zone, key (FVG_DN, 412, tm(2))
+        z.price = z.bottom = 103.5                               # cropped by an earlier Z4 (state 11)
+        z.st, z.id = int(T.LiqState.PARTIAL), 0
+        r.es.m04.lqPool.append(z)
+        hz = T.Zone(kind=T.KD_FVG_DN, dir=-1, top=106.0, bottom=103.0, oTop=106.0, oBot=103.0, formT=tm(2),
+                    confT=tm(5), confBar=-1, tfSec=14400, ce=104.5, formAtr=10.0)
+        o = r.step(6, m13=T.M13Out(htfFvg=[hz]))                 # high 103.25 > 103: the HTF zone is traded
+        k = (T.KD_FVG_DN, 412, tm(2))
+        self.assertEqual(o.m04.arrivalRejected, [k])
+        self.assertEqual((list(r.es.m06.deadKeys), [x.key() for x in r.pool]), ([], [k]))
+        self.assertIs(r.pool[0], z)
 
     def test_registry_cap_evicts_the_farthest(self):
         r = Rig(n=70)
@@ -573,6 +636,10 @@ class TestSources(unittest.TestCase):
         self.assertEqual((s["chartSwings"], s["htfSwings"], s["stfSwings"], s["pm"], s["sessions"]),
                          (False, True, False, True, False))
         self.assertTrue(L.resolve_sources(T.Inputs(style="Swing"), 3600)["sessions"])
+        # ARCH §20.2 R-11 / DOL T4: sessions OFF above 1h in every style's default; an explicit input still wins
+        self.assertFalse(L.resolve_sources(T.Inputs(), 14400)["sessions"])
+        self.assertTrue(L.resolve_sources(T.Inputs(), 3600)["sessions"])
+        self.assertTrue(L.resolve_sources(T.Inputs(sources={"sessions": True}), 14400)["sessions"])
         s = L.resolve_sources(T.Inputs(style="Custom"), 3600)
         self.assertEqual(s, L.resolve_sources(T.Inputs(), 3600))
         s = L.resolve_sources(T.Inputs(style="Swing", sources={"htfStfSwings": True}), 3600)

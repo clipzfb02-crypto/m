@@ -51,21 +51,25 @@ R-L7  PD/PW/PM interface: M12Out.levels says "(sessions, OR, PD/PW/PM via M13)" 
 R-L8  HTF vs STF row of an M13 pivot: M13Out.pivots carries tfSec only. An attribute `row` ('H'/'S'/'E') wins; else
       tfSec >= the style's nominal HTF row -> SRC_HTF, >= the STF row -> SRC_STF, otherwise EXE (not a source).
 R-L9  Style switches (ARCH §17.2): Swing lists "HTF swings" only, so its default enables HTF pivots and not STF pivots
-      (the input `htfStfSwings` set explicitly drives both); "session H/L hidden above 1h" -> sessions OFF when the
-      chart TF > 1h; Custom ("user") defaults every switch to the Day Trading column; "EQ regions" OFF keeps the
+      (the input `htfStfSwings` set explicitly drives both); sessions default OFF when the chart TF > 1h in every
+      style (ARCH §20.2 R-11 "Sessions are OFF above 1h"; DOL T4 "ON on <= 1h"; verifier fix: was Swing only);
+      Custom ("user") defaults every switch to the Day Trading column; "EQ regions" OFF keeps the
       merge (de-duplication is not optional) but stops eqCount/RC_EQ. OB, breakers, opening gaps ON raise
       NotImplementedError (definitions are v2-only / need the M12 break calendar); OR ON is supported (M12 levels).
 R-L10 Same print (DOL §3.3): abs(x - P_j) <= 0.5 tick and (the new print's chart bar == j.anchorBar, or it lies
       inside j's own multi-bar candle/window [winStart, winEnd)). "Chart prints" that count EQ = chart swings and
       range edges [CHART_EQ_SOURCES].
-R-L11 Anchor scan (v2 f_anchorScan, "<= 300 bars"): bars max(barAt(anchorT), t - 300) .. t-1 are scanned for a strict
-      trade-through, older bars are assumed untraded; anchorBar = the first scanned bar printing P exactly, else
-      barAt(anchorT). barAt = first chart bar with time >= T (f_barAtTime) by bisection on `time`; the tfOpenBar map
+R-L11 Anchor scan (v2 f_anchorScan, "<= 300 bars"; ARCH §20.2 R-11): bars max(barAt(anchorT), t - 300) .. t-1 are
+      scanned for a strict trade-through, older bars are assumed untraded; anchorT = the END of the formation window
+      (registry pivots: the confirming HTF bar's close PivotEvent.confT; window levels: the window end; verifier fix:
+      was the window start). anchorBar (display) = the first bar from barAt(formT) (<= 300 back) printing P exactly,
+      else barAt(formT). barAt = first chart bar with time >= T (f_barAtTime) by bisection on `time`; the tfOpenBar map
       of M04State is not needed for that and stays empty. HTF FVGs scan from the zone's confT (the HTF third candle
       close): the middle HTF candle spans the gap by construction.
 R-L12 HOLE (ARCH §6.2 "any -> 13: segment break (M01 HOLE inside the level's window)"): an arrival whose window
-      (formation bar, t] contains a HOLE bar (within the same 300-bar span) is not inserted (status unknown; no dead
-      key; listed in holeSkipped) [HOLE_BLOCKS_ARRIVAL = True]. Chart FVG window = (t-2, t].
+      (formation bar, t] contains a HOLE bar is not inserted (status unknown; no dead key; listed in holeSkipped)
+      [HOLE_BLOCKS_ARRIVAL = True]; the whole window is tested, with no 300-bar cap (ARCH §20.2 R-3; verifier fix).
+      Chart FVG window = (t-2, t].
 R-L13 Re-entry with a full pool (DOL §3.4 "enters only if it is nearer than the farthest pool member (which is then
       trimmed)"): when len(lqPool) >= 40 the entry enters only if strictly nearer than the farthest non-incumbent
       member, which is trimmed at once (state 14). Applied to park re-entry too (same no-churn purpose). Park re-entry
@@ -101,7 +105,8 @@ R-L20 Merge tolerance is checked at creation only (DOL §5.5 #2 "no two same-sid
       edited; the smoke run counts such bars separately).
 R-L21 A registry entry whose own key is live is skipped. One that merged into another pool member earlier (so its key
       never became live) passes the merge path again on every tau mod 5 = 0 bar; that merge is idempotent for the
-      member's bounds and bits but is listed in M04Out.merged each time (ARCH gives no de-duplication rule).
+      member's bounds and bits, and a merge that changes no field of the member is not listed in M04Out.merged
+      (ARCH §20.2 R-4, DOL §3.3; verifier fix).
 R-L22 Promotion eligibility: MATH F-12 lists states {4, 5} as eligible while DOL §16 AI-1 lists {4, 5, 6, 11}. M04
       only promotes 3 -> 4 and never reads eligibility; the choice belongs to the ranking writer (M17).
 """
@@ -166,8 +171,8 @@ def resolve_sources(inputs: Any, tf_sec: int) -> Dict[str, bool]:
     base = dict(STYLE_SOURCES.get(style if style != "Custom" else "Day Trading") or {})
     if not base:
         raise ValueError(f"unknown trading style {style!r} (ARCH §17.2: Scalping / Day Trading / Swing / Custom)")
-    if style == "Swing" and tf_sec > 3600:
-        base["sessions"] = False                     # "session H/L hidden above 1h"
+    if tf_sec > 3600:
+        base["sessions"] = False                     # sessions OFF above 1h in every style (ARCH §20.2 R-11; DOL T4)
     for k in OFF_EVERYWHERE:
         base[k] = False
     for k, v in (getattr(inputs, "sources", None) or {}).items():
@@ -262,35 +267,37 @@ def _traded(side: int, price: float, high: float, low: float) -> bool:
 
 
 def _hole_in(ctx: RunContext, b0: int, t: int) -> bool:
-    """A HOLE bar in (b0, t] within the anchor-scan span (R-L12)."""
+    """A HOLE bar in (b0, t] (R-L12; ARCH §20.2 R-3: the whole formation window, no 300-bar cap: that cap belongs
+    to the anchor scan's trade-through test only)."""
     if not HOLE_BLOCKS_ARRIVAL:
         return False
     hb = ctx.series.get("holeBar")
     if hb is None:
         return False
-    lo = max(b0 + 1, t - ANCHOR_SCAN_MAX, 0)
-    for j in range(lo, t + 1):
-        if bool(hb[j]):
+    for j in range(max(b0 + 1, 0), t + 1):
+        v = hb[j]
+        if not isna(v) and bool(v):
             return True
     return False
 
 
-def anchor_scan(ctx: RunContext, side: int, price: float, anchor_t: int, t: int) -> Tuple[bool, int]:
-    """v2 f_anchorScan as DOL §3.3 states it (R-L11): (valid, printBar). Valid = no chart bar in
-    [max(barAt(anchor_t), t - 300), t - 1] traded through P; printBar = the first such bar printing P exactly."""
+def anchor_scan(ctx: RunContext, side: int, price: float, anchor_t: int, t: int,
+                print_t: Optional[int] = None) -> Tuple[bool, int]:
+    """v2 f_anchorScan as DOL §3.3 states it (R-L11; ARCH §20.2 R-11): (valid, printBar). Valid = no chart bar in
+    [max(barAt(anchor_t), t - 300), t - 1] traded through P, anchor_t being the end of the formation window (HTF
+    FVG: confT). printBar (display only) = the first bar in [max(barAt(print_t), t - 300), t] printing P exactly,
+    else barAt(print_t); print_t defaults to anchor_t (a window level prints inside its own window)."""
     b0 = min(_bar_at_time(ctx, anchor_t), t)
     lo = max(b0, t - ANCHOR_SCAN_MAX, 0)
     hi_, lo_ = ctx.high, ctx.low
-    pb = -1
     for j in range(lo, t):
-        h, l = float(hi_[j]), float(lo_[j])
-        if _traded(side, price, h, l):
+        if _traded(side, price, float(hi_[j]), float(lo_[j])):
             return False, b0
-        if pb < 0 and ((side > 0 and h == price) or (side < 0 and l == price)):
-            pb = j
-    if pb < 0 and ((side > 0 and float(hi_[t]) == price) or (side < 0 and float(lo_[t]) == price)):
-        pb = t
-    return True, (pb if pb >= 0 else b0)
+    p0 = b0 if print_t is None else min(_bar_at_time(ctx, print_t), t)
+    for j in range(max(p0, t - ANCHOR_SCAN_MAX, 0), t + 1):
+        if (side > 0 and float(hi_[j]) == price) or (side < 0 and float(lo_[j]) == price):
+            return True, j
+    return True, p0
 
 
 def _farthest(items: Sequence[Any], c: float, skip: Optional[set] = None) -> Optional[Any]:
@@ -571,6 +578,7 @@ class _Bar04:
 
     def merge_into(self, j: Liq, price: float, src: int, anchor_bar: int, count_eq: bool, rc_extra: int) -> None:
         ctx = self.ctx
+        before = (j.price, j.top, j.bottom, j.oTop, j.oBot, j.anchorBar, j.eqCount, j.rc, j.src)
         same = False
         if abs(price - j.price) <= SAME_PRINT_TICKS * self.mt:
             if anchor_bar == j.anchorBar:
@@ -597,7 +605,8 @@ class _Bar04:
             if has_bit(rc_extra, bit):
                 j.rc = set_bit(j.rc, bit)
         j.src = _display_src(src, j.src)
-        self.out.merged.append(j.key())
+        if (j.price, j.top, j.bottom, j.oTop, j.oBot, j.anchorBar, j.eqCount, j.rc, j.src) != before:
+            self.out.merged.append(j.key())     # a merge that changes no field is not counted (ARCH §20.2 R-4)
 
     def room_for(self, dist: float) -> bool:
         """R-L13: with a full pool, enter only if strictly nearer than the farthest non-incumbent (trimmed now)."""
@@ -640,7 +649,8 @@ class _Bar04:
         return liq
 
     # -- arrivals ----------------------------------------------------------------------------------------------------
-    def arrival_ok(self, key: Key, side: int, price: float, b0: int, anchor_t: Optional[int]) -> Tuple[bool, int]:
+    def arrival_ok(self, key: Key, side: int, price: float, b0: int, anchor_t: Optional[int],
+                   print_t: Optional[int] = None) -> Tuple[bool, int]:
         """Dead key, HOLE, strict trade-through on the arrival bar and (anchored objects) the anchor scan.
         A trade-through rejects the arrival and pushes its key to the dead-keys ring (DOL §3.3; X-ARRIVE)."""
         out = self.out
@@ -653,9 +663,14 @@ class _Bar04:
         pb = -1
         ok = not _traded(side, price, self.h, self.l)
         if ok and anchor_t is not None:
-            ok, pb = anchor_scan(self.ctx, side, price, anchor_t, self.t)
+            ok, pb = anchor_scan(self.ctx, side, price, anchor_t, self.t, print_t)
         if not ok:
-            _push_dead(self.es, key)
+            # The key triple is not unique across sources: a chart FVG and an HTF FVG (or a chart swing and a window
+            # level) can share (kind, keyTk, formT). A rejected arrival whose key is held by a live object is a
+            # duplicate of that object and must not kill it: no dead key then (DOL §5.5 "no dead key live";
+            # ARCH §6.2 invariant 2; verifier fix, ES 1h bar 2243).
+            if key not in self.keys_live():
+                _push_dead(self.es, key)
             out.arrivalRejected.append(key)
             return False, -1
         return True, pb
@@ -687,19 +702,22 @@ class _Bar04:
         return liq
 
     def push_ext(self, *, kind: int, side: int, src: int, tf_sec: int, price: float, form_t: int, win_end: int,
-                 rc_extra: int = 0) -> bool:
-        """f_pushExt (DOL §3.4): a registry entry pushed when untraded (arrival guard + anchor scan)."""
+                 rc_extra: int = 0, scan_t: Optional[int] = None) -> bool:
+        """f_pushExt (DOL §3.4): a registry entry pushed when untraded (arrival guard + anchor scan). The scan starts
+        at the end of the formation window, scan_t (pivots: the confirming HTF bar's close; window levels: the
+        window end = win_end); the HOLE test covers the whole window from form_t (ARCH §20.2 R-3, R-11)."""
         S, out = self.S, self.out
         ktk = key_tk(price, self.mt)
         key = (kind, ktk, form_t)
         if _find(S.lqReg, key) is not None:
             return False
         b0 = min(_bar_at_time(self.ctx, form_t), self.t)
-        ok, pb = self.arrival_ok(key, side, price, b0, form_t)
+        a_t = win_end if scan_t is None or isna(scan_t) else int(scan_t)
+        ok, pb = self.arrival_ok(key, side, price, b0, a_t, form_t)
         if not ok:
             return False
         S.lqReg.append(ExtX(kind=kind, src=src, side=side, price=price, tfSec=tf_sec, formT=form_t,
-                            confT=self.bar.timeClose, keyTk=ktk, anchorT=form_t, confBar=self.t, anchorBar=pb,
+                            confT=self.bar.timeClose, keyTk=ktk, anchorT=a_t, confBar=self.t, anchorBar=pb,
                             winEnd=win_end, rcExtra=rc_extra))
         out.pushed.append(key)
         return True
@@ -831,7 +849,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 ft = int(pv.formT)
                 pushed |= b.push_ext(kind=KD_BSL if pv.side > 0 else KD_SSL, side=int(pv.side), src=src,
                                      tf_sec=int(pv.tfSec), price=float(pv.price), form_t=ft,
-                                     win_end=ft + int(pv.tfSec) * 1000)
+                                     win_end=ft + int(pv.tfSec) * 1000, scan_t=getattr(pv, "confT", None))
     for src, hi_, lo_, ft, we, tfs, rcx in _period_levels(b, sw):
         for kind, side, px in ((KD_BSL, 1, hi_), (KD_SSL, -1, lo_)):
             if isna(px):

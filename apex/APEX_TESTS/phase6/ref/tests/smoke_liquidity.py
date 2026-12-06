@@ -255,6 +255,8 @@ class CheckedEngine(E.Engine):
             self.first_bad.append(f"bar {i} {k}: {msg}")
 
     def _engine_bar(self, bar, bo):
+        m4 = self.es.m04
+        pre = {x.key(): x.price for x in m4.lqPool} if m4 is not None else {}    # prices before E6
         super()._engine_bar(bar, bo)
         if bo.m05 is None:
             return
@@ -287,14 +289,32 @@ class CheckedEngine(E.Engine):
                 self._bad("arrive", i, str(x.key()))
         pts = [x for x in m4.lqPool if not x.isZone]
         near = False
+        mt = self.ctx.sym.mintick
+        order = {k: n for n, k in enumerate(o4.inserted)}
         for x in pts:
             for y in pts:
                 if y is x or LQ.MERGE_CLASS[y.kind] != LQ.MERGE_CLASS[x.kind]:
                     continue
                 if abs(x.price - y.price) <= 0.10 * A:
                     near = True
-                    if x.key() in new:
-                        self._bad("createMerge", i, f"{x.key()} vs {y.key()}")
+                # creation-time rule (ARCH §20.2 R-8): x created this bar at its key price P0 must not lie within
+                # 0.10*A of a member y live at that moment. Merges only move prices outward, so y's price then lay
+                # between its price before x's creation (pre-bar, or its own creation price) and its price now; the
+                # violation is certain only when both ends are within 0.10*A (a later outward merge is not counted)
+                kx, ky = x.key(), y.key()
+                if kx not in new:
+                    continue
+                if ky in new:
+                    if order[ky] > order[kx]:
+                        continue
+                    ys = y.keyTk * mt
+                elif ky in pre:
+                    ys = pre[ky]
+                else:
+                    continue
+                p0 = x.keyTk * mt
+                if max(abs(p0 - ys), abs(p0 - y.price)) <= 0.10 * A or p0 == ys == y.price:
+                    self._bad("createMerge", i, f"{kx} vs {ky}")
         self.near_pairs_bars += int(near)
         for g in bo.m05.lqRegions:
             if g.hi - g.lo > 0.75 * A + 1e-9:

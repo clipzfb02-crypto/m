@@ -533,18 +533,23 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - R-L3 HTF zone maxAway at arrival: DOL Z1 "arrival gap/A" vs MATH F-12 (empty window on the arrival bar): DOL,
     floored at 0, 0 when A is na.
   - R-L4 dead keys: ARCH "every terminal state" vs DOL (7b, 8, 12, arrivals; ejected registry levels re-enter): M04
-    pushes arrival rejections only.
+    pushes arrival rejections only, and never a key that is live in the pool (the key triple is not unique across
+    sources; verifier fix).
   - R-L5 insert order: ARCH §4.2 E6 list vs DOL §3.5 sequence: DOL.
   - R-L6 registry levels enter the pool only through re-entry (countEq false); RC_REENTRY on registry and park entries.
   - R-L7 PD/PW/PM: M12Out vs M13Out; M13Out has no window start (formT): M12 levels first, else M13 + pdT/pwT/pmT,
     else NotImplementedError (interface gap).
   - R-L8 M13 pivots carry tfSec only: `row` attribute, else tfSec against the style's nominal rows.
-  - R-L9 styles: Swing "HTF swings" = HTF only; sessions OFF above 1h; Custom = Day Trading column; EQ regions OFF
+  - R-L9 styles: Swing "HTF swings" = HTF only; sessions OFF above 1h in every style (R-11; verifier fix); Custom =
+    Day Trading column; EQ regions OFF
     keeps de-duplication; OB, breakers, opening gaps ON raise (v2-only definitions or the M12 break calendar).
   - R-L10 same print: within 0.5 tick on the anchor bar or inside the print's own window; chart prints = swings and
     range edges.
-  - R-L11 anchor scan limited to 300 bars (older bars assumed untraded); tfOpenBar unused; HTF FVGs scan from confT.
-  - R-L12 HOLE inside an arrival window: not inserted, no dead key (ARCH §6.2 vs DOL AI-19 on the segment-break owner).
+  - R-L11 anchor scan limited to 300 bars (older bars assumed untraded); tfOpenBar unused; the scan starts at the END
+    of the formation window (R-11, DOL §3.3: pivots at confT, HTF FVGs at confT, windows at their end); the display
+    anchor (same print) is still found from formT (verifier fix).
+  - R-L12 HOLE inside an arrival window: not inserted, no dead key (ARCH §6.2 vs DOL AI-19 on the segment-break owner);
+    the whole formation window is scanned, no 300-bar cap (R-3; verifier fix).
   - R-L13 re-entry into a full pool: strictly nearer than the farthest non-incumbent, which is trimmed; park re-entry
     every bar (no cadence given).
   - R-L14 ejected HTF zones: event 13, then imPark with st 3 (ARCH "13 or parked" vs DOL "imPark holds 3-6, 11");
@@ -558,8 +563,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     (ARCH) vs per side (DOL); SRC_IMB has no family bit; RC_FRESH left to M17.
   - R-L20 merge tolerance at creation only (DOL §5.5) vs VALIDATION_PLAN X-MERGE "no same-side pair within 0.10·A":
     A growth brings pairs within tolerance later (NQ 1h smoke: 361 of 1987 bars). The plan is not edited.
-  - R-L21 registry entries merged into another member re-merge every tau mod 5 = 0 bar: idempotent, but listed in
-    `M04Out.merged` each time.
+  - R-L21 registry entries merged into another member re-merge every tau mod 5 = 0 bar: idempotent; a merge that
+    changes no field is not listed in `M04Out.merged` (R-4; verifier fix).
   - R-L22 eligibility {4, 5} (MATH F-12) vs {4, 5, 6, 11} (DOL AI-1): not M04's; left to the ranking writer.
 - **AI-K1 … AI-K24. Ranking (M17, `sutr_ranking.py`).** Each reading is stated in full in the module docstring; in
   short:
