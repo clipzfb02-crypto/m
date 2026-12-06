@@ -3,22 +3,29 @@
 
     $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase5/ref/tests/test_ref_s10_prior.py [-v]
 
-1. Prior and display formulas against the documents: the four S10 unit asserts; MATH EX-02 (p0 table), EX-03
-   (RESEARCH table, band edges), EX-04 (crossings, d_app), EX-06 (race), EX-12 (ETA50), EX-25 (the f_pot cap point);
-   the clamp in both cells; the prior cell; Auto H and the derived constants; leadSide / Approaching with Pine's
-   nine-digit operators; agreement with apex_math_reference.py (exact Phi) and the NR-vs-exact Phi gap (ARCH
-   difference 3); the E3 full-coefficient curve (ARCH difference 2); the two logit forms (difference 4).
+1. Prior and display formulas against the documents: the five S10 unit asserts (U2 0.42156, U5); MATH EX-02
+   (p0 table), EX-03 (RESEARCH table, band edges), EX-04 (crossings, d_app), EX-06 (race), EX-12 (ETA50), EX-25
+   (the f_pot cap point); the clamp in both cells; the prior cell; Auto H and the derived constants; leadSide /
+   Approaching with Pine's nine-digit operators; agreement with apex_math_reference.py (exact Phi) and the
+   NR-vs-exact Phi gap (ARCH difference 3); the E3 full-coefficient curve (ARCH difference 2); the two logit forms
+   (difference 4).
 2. Draw Score: the documented array.binary_search_* semantics, the rightmost count with the equality fix, ties up
    rounding, EX-17, a brute force worked by hand, brute force == sorted-mirror emulation on tie-heavy random streams,
-   the leftmost defect (DOL AI-6), ring window / ds_min / warm-up, the current bar in the ring, slot staleness.
-3. Data lab (NQ_1h, ES_5m): compute() statistics, causality (prefix run), the start-point prediction for milestone
-   T5, the cell switch at lvr, the CLI outputs.
+   the leftmost defect (DOL AI-6), ring window / ds_min / warm-up, the current bar in the ring, the empty slot.
+2b. The challenger: retained(), every rule of challenger_step, its purity, a replay worked by hand.
+3. Data lab (NQ_1h, ES_5m): compute() statistics, the challenger streams, causality (prefix run), the start points
+   for milestone T5 (three streams), the cell switch at lvr, the CLI outputs.
 4. check() on synthetic exports built from compute() (no node needed): perfect JSON and CSV exports pass (exit 0);
    a missing plot cannot be checked (exit 2); every fault the S10 card warns about fails (exit 1): leftmost count,
    f_pot cap, sigma scaled by sqrt(H) twice, banker's rounding, the ring without the current bar, a rank violation,
-   DS out of range, a failed unit assert, a logit outside the propagated tolerance.
+   DS out of range, a failed unit assert, a logit outside the propagated tolerance, and the replay faults.
 5. PineTS (needs node + the harness): tests/fixtures/s10_probe.pine, an ARCH-written Pine twin, passes `check` and
    equals compute() on NQ 1h and ES 5m; two negative controls (the 0.95 cap; leftmost counting) fail as predicted.
+Design rulings 2026-12-06 (ARCH §20.2) across the groups: R-16 retention 0 <= d <= 6.6 with d = 0 included
+   (retained()); R-21 tgtChgWhy; R-23 challenger_step (MATH F-30b, a pure function) and the replay check on exports
+   (both modes, R-50 key triples, the export contract); R-18 eta* default and the empty slot of a skipped engine
+   bar; R-17 the d_app guard; R-22 the asset class and the cell flip counter; R-24 the T5 start point; and PineTS
+   runs of the twin in BALANCED, FAST and memoryless form plus the open-band (pre-R-16) negative control.
 Groups 3-5 are skipped, with a reason, when a data file, node or the harness is missing.
 """
 from __future__ import annotations
@@ -93,6 +100,9 @@ class TestPriorFormulas(unittest.TestCase):
             self.assertEqual(round(u["U3"]["value"], 3), 0.959)
             self.assertGreater(u["U3"]["value"], 0.95)
             self.assertAlmostEqual(u["U4"]["value"], 0.6591, places=4)       # EX-06
+            self.assertEqual(set(u), {"U1", "U2", "U3", "U4", "U5"})           # U5: ARCH §20.2 R-18
+            self.assertEqual(u["U5"]["value"], {"absent": [3, 3, 3], "duplicates": [2, 3, 3],
+                                                "below the first": [0, 0, 0], "above the last": [4, 4, 4]})
 
     def test_ex02_p0_table(self):
         tab = {20: (0.858, 0.721, 0.474, 0.152, 1.885), 60: (0.918, 0.836, 0.680, 0.409, 3.265),
@@ -151,6 +161,7 @@ class TestPriorFormulas(unittest.TestCase):
                     self.assertTrue(np.all(np.diff(p) < 0), (res, lv, H))
 
     def test_eta_forms(self):
+        self.assertEqual(r10.PARAMS["eta_form"], "dol")                     # ARCH §20.2 R-18 (MATH F-33 fixed)
         d = np.linspace(0.1, 7.0, 500)
         lv = np.linspace(-0.5, 0.5, 500)
         for res in (True, False):
@@ -172,6 +183,32 @@ class TestPriorFormulas(unittest.TestCase):
         self.assertTrue(same(r10.prior_cell(False, [NAN, 0.1]), [0, 0]))
         cls = {s: r10.s3.symbol_constants(s, 300_000).get("assetClass") for s in ("ES", "NQ", "BTC")}
         self.assertEqual(cls, {"ES": "EQIDX", "NQ": "EQIDX", "BTC": "CRYPTO"})
+
+    def test_asset_class_r22(self):
+        """ARCH §8.2 governs (ARCH §20.2 R-22): the root sets apply only when syminfo.type == "futures"."""
+        f = r10.prior_asset_class
+        self.assertEqual([f("ES", "futures"), f("MCL", "futures"), f("SI", "futures"), f("BTCUSDT", "crypto")],
+                         ["EQIDX", "ENERGY", "METALS", "CRYPTO"])
+        self.assertEqual([f("CL", "stock"), f("ES", "stock"), f("NQ", "index"), f("EURUSD", "forex"), f(None, None)],
+                         ["OTHER"] * 5)                                    # NYSE:CL is not ENERGY (E12 R10 pass 2)
+        for s, want in (("ES", "EQIDX"), ("CL", "ENERGY"), ("GC", "METALS"), ("BTC", "CRYPTO"), ("EURUSD", "OTHER"),
+                        ("XYZ", "OTHER")):
+            self.assertEqual(r10._class_of(r10.s3.symbol_constants(s, 300_000)), want, s)
+
+    def test_cell_flips_r22(self):
+        """A RESEARCH chart whose lvr turns na uses p0 on that bar; the flip is counted, the ring is kept."""
+        eng = np.ones(8, dtype=bool)
+        lv = [NAN, 0.1, 0.2, NAN, 0.1, NAN, NAN, 0.3]
+        cell = r10.prior_cell(True, lv)
+        self.assertTrue(same(cell, [0, 1, 1, 0, 1, 0, 0, 1]))
+        self.assertEqual(r10.cell_flips(cell, True, eng), 4)              # 1->0, 0->1, 1->0, 0->1 after bar 1
+        self.assertEqual(r10.cell_flips(cell, False, eng), 0)             # NONE chart
+        eng[3] = False                                                     # off-engine bars are not counted
+        self.assertEqual(r10.cell_flips(cell, True, eng), 4 - 2)
+        # the prior on the flipped bar is p0 at d~ (both cells read d~)
+        p = r10.f_pPrior([1.0] * 8, lv, cell.astype(bool), 60)
+        self.assertEqual(p[3], p1(r10.f_p0, [1.0], 60))
+        self.assertEqual(p[1], p1(r10.f_pPrior, [1.0], [0.1], True, 60))
 
     def test_auto_horizon_and_constants(self):
         self.assertEqual(r10.auto_horizon(300), 60)
@@ -235,6 +272,13 @@ class TestPriorFormulas(unittest.TestCase):
         self.assertTrue(same(r10.lead_side([0.5000010000004], [0.5], "tv9"), [0]))
         self.assertTrue(same(r10.approaching([0.5, 0.4999999999, 0.49, NAN], "tv9"), [1, 1, 0, 0]))
         self.assertTrue(same(r10.approaching([0.5, 0.4999999999], "raw"), [1, 0]))
+        # R-17: the d <= 0.33*H^0.57 clause is a guard for an na pPrior only (and counted)
+        d_app = r10.derived_constants(60)["d_app"]                         # 3.405
+        p = [0.4, NAN, NAN, 0.6]
+        d = [3.0, 3.0, 4.0, 5.0]
+        self.assertTrue(same(r10.approaching(p, "tv9", d, d_app), [0, 1, 0, 1]))
+        self.assertTrue(same(r10.approach_guard_bound(p, d, d_app), [0, 1, 0, 0]))
+        self.assertTrue(same(r10.approaching(p, "tv9"), [0, 0, 0, 1]))
 
     def test_flags_roundtrip(self):
         rng = np.random.default_rng(1)
@@ -418,22 +462,127 @@ class TestDrawScore(unittest.TestCase):
         be = r10.draw_score_bruteforce(eu, ed, warm, eng, window="engine")
         self.assertTrue(same(be["ds_up"], bf["ds_up"]) and same(be["ring_n"], bf["ring_n"]))
 
-    def test_slot_staleness_after_an_engine_gap(self):
-        """A bar on which the engine does not run leaves its slot holding the value of 500 bars before (the Pine
-        slot ring), while 'the last 500 confirmed bars' drops it: the card names this; dataOK fails only on bars
-        < 13 on the data lab, before warm-up."""
+    def test_skipped_engine_bar_empties_its_slot(self):
+        """ARCH §20.2 R-18: a bar without an engine run leaves an empty slot, so the Pine mirror equals 'the last
+        500 confirmed bars' (brute force, window 'bars') on every bar. The pre-ruling algorithm ('stale', card D8)
+        left the slot holding the value of 500 bars before; dataOK fails only on bars < 13 on the data lab."""
         n = 1300
         rng = np.random.default_rng(5)
         eu, ed = rng.normal(0, 1, n), rng.normal(0, 1, n)
         warm = np.arange(n) >= 513
         eng = np.ones(n, dtype=bool)
         eng[1100] = False
+        eng[1250] = False
         bf = r10.draw_score_bruteforce(eu, ed, warm, eng)
         mr = r10.draw_score_mirror(eu, ed, warm, eng)
         self.assertEqual(int(bf["ring_n"][1100]), 998)
-        self.assertEqual(int(mr["ring_n"][1100]), 1000)
-        self.assertTrue(same(bf["ds_up"][:1100], mr["ds_up"][:1100]))
-        self.assertTrue(same(bf["ds_up"][1600:], mr["ds_up"][1600:]))
+        self.assertTrue(same(bf["ring_n"], mr["ring_n"]))
+        self.assertTrue(same(bf["ds_up"], mr["ds_up"]) and same(bf["ds_dn"], mr["ds_dn"]))
+        st = r10.draw_score_mirror(eu, ed, warm, eng, skipped_slot="stale")     # the old reading, kept by name
+        self.assertEqual(int(st["ring_n"][1100]), 1000)
+        self.assertTrue(same(bf["ds_up"][:1100], st["ds_up"][:1100]))
+        self.assertGreater(ndiff(bf["ring_n"], st["ring_n"]), 0)
+
+
+# =====================================================================================================
+# 2b. The challenger (MATH F-30b; ARCH §20.2 R-16, R-21, R-23)
+# =====================================================================================================
+T_ = r10.Target
+
+
+class TestChallenger(unittest.TestCase):
+    def test_retained_band_r16(self):
+        f = r10.retained
+        self.assertTrue(f(0.0))                                            # d = 0 included (R-16)
+        self.assertFalse(f(0.0, retention="open"))                         # the pre-ruling DOL §8.3 band
+        for d, want in ((0.1, True), (6.6, True), (6.6000001, False), (-1e-9, False), (NAN, False), (None, False)):
+            self.assertEqual(f(d), want, d)
+        self.assertTrue(f(6.6000000001))                                   # nine-digit operators: == 6.6
+        self.assertFalse(f(6.6000000001, compare="raw"))
+        for st, want in ((4, True), (5, True), (6, True), (11, True), (3, False), (7, False), (8, False), (12, False)):
+            self.assertEqual(f(1.0, st), want, st)
+
+    def test_step_rules(self):
+        step = r10.challenger_step
+        a, b, c = T_("A", 0.70, 1.0), T_("B", 0.80), T_("C", 0.85)
+        # 1. incumbent gone: none, removed, not retained (band)
+        self.assertEqual(step(None, b, None, 0, 2), r10.StepOut(b, None, 0, r10.WHY_FIRST))
+        self.assertEqual(step(None, None, None, 0, 2), r10.StepOut(None, None, 0, 0))
+        gone = T_("A", NAN, NAN, None, r10.WHY_LIFECYCLE)
+        self.assertEqual(step(gone, b, "B", 1, 2), r10.StepOut(b, None, 0, r10.WHY_LIFECYCLE))
+        self.assertEqual(step(T_("A", NAN, NAN), b, None, 0, 2).why, r10.WHY_REMOVED)   # cause not given
+        self.assertEqual(step(T_("A", NAN, NAN, None, r10.WHY_EJECTED), None, None, 0, 2),
+                         r10.StepOut(None, None, 0, r10.WHY_EJECTED))
+        self.assertEqual(step(T_("A", 0.2, 6.7), b, None, 0, 2), r10.StepOut(b, None, 0, r10.WHY_BAND))
+        self.assertEqual(step(T_("A", 0.9, 1.0, 7), b, None, 0, 2).why, r10.WHY_REMOVED)   # st 7: lifecycle, not band
+        # R-16: d = 0 keeps the incumbent; the open band drops it (a band death)
+        z = T_("A", 0.96, 0.0)
+        self.assertEqual(step(z, b, None, 0, 2), r10.StepOut(z, "B", 1, 0) if b.p > z.p + 1e-6 else
+                         r10.StepOut(z, None, 0, 0))
+        self.assertEqual(step(z, b, None, 0, 2, retention="open"), r10.StepOut(b, None, 0, r10.WHY_BAND))
+        # 2. a challenger leads: BALANCED needs 2 consecutive bars, FAST 1
+        s1 = step(a, b, None, 0, 2)
+        self.assertEqual(s1, r10.StepOut(a, "B", 1, 0))
+        self.assertEqual(step(a, b, s1.chKey, s1.ch, 2), r10.StepOut(b, None, 0, r10.WHY_CHALLENGER))
+        self.assertEqual(step(a, b, None, 0, 1), r10.StepOut(b, None, 0, r10.WHY_CHALLENGER))
+        # another challenger restarts the count at 1
+        self.assertEqual(step(a, c, "B", 1, 2), r10.StepOut(a, "C", 1, 0))
+        # 3. no lead: strictly greater than pPrior(T) + 1e-6; c == T; no candidate -> ch = 0, kappa = none
+        self.assertEqual(step(a, T_("B", 0.70 + 1e-6), "B", 1, 2), r10.StepOut(a, None, 0, 0))
+        self.assertEqual(step(a, T_("B", 0.70 + 1.1e-6), None, 0, 1).why, r10.WHY_CHALLENGER)
+        self.assertEqual(step(a, T_("A", 0.99), "B", 1, 2), r10.StepOut(a, None, 0, 0))
+        self.assertEqual(step(a, None, "B", 1, 2), r10.StepOut(a, None, 0, 0))
+        # keys are compared exactly: the R-50 triple (keyTk, kind, formT)
+        k1, k2 = (8000.0, 0.0, 1.7e12), (8000.0, 1.0, 1.7e12)
+        self.assertEqual(step(T_(k1, 0.6, 1.0), T_(k2, 0.7), None, 0, 1).T.key, k2)
+        self.assertEqual(step(T_(k1, 0.6, 1.0), T_(k1, 0.7), None, 0, 1).T.key, k1)
+
+    def test_step_is_pure(self):
+        """No hidden state: the same inputs give the same output in any call order."""
+        rng = np.random.default_rng(11)
+        cases = []
+        for _ in range(400):
+            inc = None if rng.random() < 0.2 else T_(int(rng.integers(0, 4)), float(rng.random()),
+                                                     float(rng.choice([NAN, 0.0, 0.1, 3.0, 6.6, 6.7])))
+            cand = None if rng.random() < 0.2 else T_(int(rng.integers(0, 4)), float(rng.random()))
+            ck = None if rng.random() < 0.5 else int(rng.integers(0, 4))
+            cases.append((inc, cand, ck, int(rng.integers(0, 2)), int(rng.choice([1, 2]))))
+        first = [r10.challenger_step(*a) for a in cases]
+        for i in rng.permutation(len(cases)):
+            self.assertEqual(r10.challenger_step(*cases[i]), first[i])
+
+    def test_replay_by_hand(self):
+        """A 9-bar BALANCED sequence: first target, a challenger for 2 bars, a removal, a band death."""
+        kT = [None, "A", "A", "B", "B", "C", "C", "D", None]
+        kC = [None, "A", "B", "B", "C", "C", "D", "D", None]
+        pC = [NAN, 0.6, 0.7, 0.7, 0.75, 0.8, 0.9, 0.9, NAN]
+        dI = [NAN, NAN, 2.0, 2.0, 1.5, NAN, 1.0, 7.0, 7.5]   # bar 5: B removed; bar 7: C at 7.0 (band); bar 8: D
+        pI = [NAN, NAN, 0.6, 0.6, 0.7, NAN, 0.8, 0.29, 0.29]
+        eng = [True] * 9
+        r = r10.challenger_replay(kT, kC, pC, dI, pI, eng, 2)
+        self.assertEqual((r["mismatch"], r["contract"]), ([], []))
+        self.assertEqual(r["T"], kT)
+        self.assertEqual(r["why"].tolist(), [0, 1, 0, 6, 0, r10.WHY_REMOVED, 0, 5, 5])
+        # FAST: B takes over on bar 2 already; the exported BALANCED sequence then mismatches there
+        self.assertEqual(r10.challenger_replay(kT, kC, pC, dI, pI, eng, 1)["mismatch"][:1], [2])
+        # a switch one bar early fails at that bar only (the replay continues from the exported T)
+        bad = list(kT)
+        bad[2] = "B"
+        rb = r10.challenger_replay(bad, kC, pC, dI, pI, eng, 2)
+        self.assertEqual(rb["mismatch"], [2])
+        # contract: dInc without an incumbent; a candidate key without its pPrior
+        dI2, pC2 = list(dI), list(pC)
+        dI2[1], pC2[4] = 1.0, NAN
+        self.assertEqual(r10.challenger_replay(kT, kC, pC2, dI2, pI, eng, 2)["contract"], [1, 4])
+        # seed: a CSV that starts mid-history takes the first T as given and does not gate the next n_ch bars
+        rs = r10.challenger_replay(kT[2:], kC[2:], pC[2:], dI[2:], pI[2:], eng[2:], 2, seed=True)
+        self.assertEqual((rs["mismatch"], rs["ungated"][:1]), ([], [0]))
+        # off-engine bars carry no decision and do not move the incumbent
+        eng2 = list(eng)
+        eng2[3] = False
+        kT3 = list(kT)
+        kT3[3] = "garbage"
+        self.assertEqual(r10.challenger_replay(kT3, kC, pC, dI, pI, eng2, 2)["mismatch"], [4])  # B wins on 4
 
 
 # =====================================================================================================
@@ -454,22 +603,68 @@ class TestDataLab(unittest.TestCase):
         self.assertEqual((d["H"], d["assetClass"], d["cell_static_research"]), (60, "EQIDX", False))
         self.assertEqual(d["engine_first_bar"], 13)
         self.assertEqual(int((out["warm"] & out["engine"]).sum()), 5758)
-        self.assertEqual(int(out["dsUp"].notna().sum()), 5327)
-        self.assertEqual(int(out["dsDn"].notna().sum()), 5463)
-        self.assertEqual(int(out["ringN"].max()), 980)
+        # the default stream: T by MATH F-30b, BALANCED (R-23)
+        self.assertEqual(d["challenger"]["stream"], "BALANCED")
+        self.assertEqual(int(out["dsUp"].notna().sum()), 5378)
+        self.assertEqual(int(out["dsDn"].notna().sum()), 5530)
+        self.assertEqual(int(out["ringN"].max()), 987)
         self.assertEqual(d["rank_violation_bars"], 0)
         self.assertEqual(d["unit_fails"], 0)
-        self.assertEqual(d["ds"]["exact_tie_bars"], 8)
+        self.assertEqual(d["ds"]["exact_tie_bars"], 256)                   # retained d outside 0.25-6 clamps
         self.assertEqual(len(d["ds"]["near_tie_bars"]), 0)
+        self.assertEqual((d["cell_flips"], d["approach_guard_bound_bars"]), (0, 0))   # R-22, R-17
         self.assertEqual(int(out["rankViol"].iloc[-1]), 0)
         ds = np.concatenate([out["dsUp"].to_numpy(), out["dsDn"].to_numpy()])
         ds = ds[~np.isnan(ds)]
         self.assertTrue(ds.min() >= 0 and ds.max() <= 100 and np.all(ds == np.floor(ds)))
-        # every d of a best target lies in the band; p = f_pPrior(d) (NONE cell); logits finite
+        # every d of a best target lies in the retention band 0 <= d <= 6.6 (R-16); logits finite
         dd = np.concatenate([out["dUp"].to_numpy(), out["dDn"].to_numpy()])
         dd = dd[~np.isnan(dd)]
-        self.assertTrue(dd.min() >= 0.25 and dd.max() <= 6.0)
+        self.assertTrue(dd.min() >= 0.0 and dd.max() <= 6.6)
+        self.assertTrue(dd.min() < 0.25 and dd.max() > 6.0)                # retained outside the candidate band
         self.assertTrue(np.all(np.isfinite(out["logitUp"].dropna())))
+        # the pre-R-23 stream ("off": T = c on every engine bar) keeps the pre-ruling numbers
+        off, do = r10.compute(self.nq, 3_600_000, "NQ", {"surrogate_challenger": "off"})
+        self.assertEqual((int(off["dsUp"].notna().sum()), int(off["dsDn"].notna().sum())), (5327, 5463))
+        self.assertEqual((int(off["ringN"].max()), do["ds"]["exact_tie_bars"]), (980, 8))
+        dd = np.concatenate([off["dUp"].to_numpy(), off["dDn"].to_numpy()])
+        dd = dd[~np.isnan(dd)]
+        self.assertTrue(dd.min() >= 0.25 and dd.max() <= 6.0)
+        # eta_form "arch" (pre-R-18) is within 1e-12 of the ruling form
+        arch, _ = r10.compute(self.nq, 3_600_000, "NQ", {"eta_form": "arch"})
+        self.assertTrue(np.allclose(arch["logitUp"], out["logitUp"], rtol=0, atol=1e-12, equal_nan=True))
+
+    def test_challenger_streams(self):
+        """R-23 on real data: the BALANCED/FAST surrogate streams replay with 0 mismatches under their own n_ch;
+        the memoryless stream ("off") fails the replay (tgtChgWhy 7 on every unexplained change)."""
+        ch = self.nq_diag["challenger"]
+        self.assertEqual(ch["Up"]["changes_by_why"], {"1": 167, "2": 587, "5": 24, "6": 532})
+        self.assertEqual(ch["Dn"]["changes_by_why"], {"1": 120, "2": 526, "5": 59, "6": 600})
+        for s in ("Up", "Dn"):
+            self.assertEqual((ch[s]["self_replay_mismatch"], ch[s]["self_replay_contract"]), (0, 0))
+            self.assertGreater(ch[s]["t_not_rank1_bars"], 2000)              # T != c: the memory is used
+        fast, df_ = r10.compute(self.nq, 3_600_000, "NQ", {"surrogate_challenger": "FAST"})
+        cf = df_["challenger"]
+        self.assertEqual((cf["Up"]["changes_by_why"]["6"], cf["Dn"]["changes_by_why"]["6"]), (1234, 1481))
+        self.assertEqual((cf["Up"]["self_replay_mismatch"], cf["Dn"]["self_replay_mismatch"]), (0, 0))
+        # the FAST sequence replayed as BALANCED fails (and vice versa): the replay tells the modes apart
+        rep = r10.replay_side(r10._keys(fast["kTUp"]), r10._keys(fast["kCUp"]), fast["pCUp"], fast["dIncUp"],
+                              fast["lvr"], fast["cell"], 60, fast["engine"].astype(bool), 2)
+        self.assertGreater(len(rep["mismatch"]), 100)
+        off, do = r10.compute(self.nq, 3_600_000, "NQ", {"surrogate_challenger": "off"})
+        co = do["challenger"]
+        self.assertEqual((co["Up"]["changes_by_why"]["7"], co["Dn"]["changes_by_why"]["7"]), (1644, 1807))
+        self.assertEqual((co["Up"]["self_replay_mismatch"], co["Dn"]["self_replay_mismatch"]), (1644, 1807))
+        # R-16 on ES 5m (tick grid: a close exactly at a level): incumbents kept at d = 0; the open band differs
+        es, de = r10.compute(rc.load("ES_5m", bars=8000), 300_000, "ES")
+        ce = de["challenger"]
+        self.assertEqual((ce["Up"]["kept_at_d0_bars"], ce["Dn"]["kept_at_d0_bars"]), (3, 6))
+        self.assertEqual((ce["Up"]["self_replay_mismatch"], ce["Dn"]["self_replay_mismatch"]), (0, 0))
+        self.assertGreater(ce["Up"]["open_band_replay_mismatch"] + ce["Dn"]["open_band_replay_mismatch"], 0)
+        # why on the exported columns: na off engine, 0..6 on engine bars
+        w = es["whyUp"].to_numpy()
+        eng = es["engine"].to_numpy().astype(bool)
+        self.assertTrue(np.all(np.isnan(w[~eng])) and set(np.unique(w[eng]).tolist()) <= {0, 1, 2, 5, 6})
 
     def test_causal_prefix(self):
         part, _ = r10.compute(rc.load("NQ_1h", bars=3000), 3_600_000, "NQ")
@@ -480,9 +675,12 @@ class TestDataLab(unittest.TestCase):
                             col)
 
     def test_start_point_prediction(self):
-        """Milestone T5 ("DS identical after 513 + 500 bars"): exact on a NONE chart (the logits depend on ATR14,
-        whose RMA seed is gone by then); on a RESEARCH chart lvr's ATR100 seed decays as 0.99^n, the logit still
-        differs by ~1e-5 at bar 1013, and DS differs on a few tie-sensitive bars for early start points."""
+        """Milestone T5 (ARCH §20.2 R-24: "NONE charts: DS identical after 513 + 500 bars; RESEARCH charts: identical
+        from bar 1,349, ES runs skip >= 1,000"). NONE (NQ 1h): exact from bar 1013 in every stream (the logits
+        depend on ATR14, whose RMA seed is gone by then). RESEARCH (ES 5m): lvr's ATR100 seed decays as 0.99^n and
+        DS differs on a few tie-sensitive bars after 1013 for early start points. R-24's "from bar 1,349" is the
+        memoryless stream's last differing bar at skip 250; the bound is stream-dependent: BALANCED's last differing
+        bar at skip 250 is 1446, and FAST still differs at skip 1000 (bars 1021, 1044; card D9)."""
         def ds_diff(full, part, skip):
             a = full.iloc[skip:].reset_index(drop=True)
             m = np.zeros(len(part), dtype=bool)
@@ -494,11 +692,20 @@ class TestDataLab(unittest.TestCase):
         self.assertEqual(len(ds_diff(self.nq_out, part, 250)), 0)
         a = self.nq_out.iloc[250:].reset_index(drop=True)
         self.assertTrue(same(a["logitUp"].to_numpy()[1013:], part["logitUp"].to_numpy()[1013:]))
-        es, _ = r10.compute(rc.load("ES_5m"), 300_000, "ES")
+        es_df = rc.load("ES_5m")
+        es, _ = r10.compute(es_df, 300_000, "ES")                                   # BALANCED (default)
         p500, _ = r10.compute(rc.load("ES_5m", skip=500), 300_000, "ES")
-        self.assertEqual(ds_diff(es, p500, 500).tolist(), [1098])
+        self.assertEqual(ds_diff(es, p500, 500).tolist(), [1070, 1196, 1206])
         p1000, _ = r10.compute(rc.load("ES_5m", skip=1000), 300_000, "ES")
         self.assertEqual(len(ds_diff(es, p1000, 1000)), 0)
+        off = {"surrogate_challenger": "off"}
+        es_off, _ = r10.compute(es_df, 300_000, "ES", off)
+        p250, _ = r10.compute(rc.load("ES_5m", skip=250), 300_000, "ES", off)
+        self.assertEqual(int(ds_diff(es_off, p250, 250)[-1]), 1348)               # R-24: identical from 1,349
+        fast = {"surrogate_challenger": "FAST"}
+        es_f, _ = r10.compute(es_df, 300_000, "ES", fast)
+        p1000f, _ = r10.compute(rc.load("ES_5m", skip=1000), 300_000, "ES", fast)
+        self.assertEqual(ds_diff(es_f, p1000f, 1000).tolist(), [1021, 1044])      # skip >= 1000 not enough
 
     def test_es_research_cell_follows_lvr(self):
         out, d = r10.compute(rc.load("ES_5m", bars=2000), 300_000, "ES")
@@ -533,6 +740,9 @@ class TestDataLab(unittest.TestCase):
             self.assertEqual(len(df), 1200)
             self.assertEqual(meta["inputs"][0]["sha256"], self.nq.attrs["input"]["sha256"])
             self.assertEqual([tuple(x) for x in meta["plot_map"]], r10.PLOT_MAP)
+            self.assertEqual([tuple(x) for x in meta["replay_plot_map"]], r10.REPLAY_PLOT_MAP)
+            self.assertEqual(meta["params"]["surrogate_challenger"], "BALANCED")
+            self.assertTrue({"kTUp", "kCUp", "pCUp", "dIncUp", "whyUp", "kTDn", "whyDn"} <= set(df.columns))
             with open(os.path.join(tmp, "nq.summary.json")) as f:
                 s = json.load(f)
             self.assertEqual(s["H"], 60)
@@ -540,6 +750,7 @@ class TestDataLab(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 self.assertEqual(r10.main(["unit"]), 0)
             self.assertIn("U4", buf.getvalue())
+            self.assertIn("U5", buf.getvalue())
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -547,14 +758,23 @@ class TestDataLab(unittest.TestCase):
 # =====================================================================================================
 # 4. check() on synthetic exports
 # =====================================================================================================
-def write_export(path, df, out, tf, tickerid, overrides=None, drop=()):
-    """A run_pinets.mjs-like JSON from compute() output (titles = the first accepted title of each spec)."""
+def write_export(path, df, out, tf, tickerid, overrides=None, drop=(), triple=False):
+    """A run_pinets.mjs-like JSON from compute() output (titles = the first accepted title of each spec), with the
+    replay plots (REPLAY_SPEC) as scalar keys or, triple=True, as R-50 key triples (keyTk = the level, kind = 1 up /
+    2 down, formT = a constant)."""
     plots = {}
-    for e in r10.EXPORT_SPEC:
+    for e in r10.EXPORT_SPEC + r10.REPLAY_SPEC:
         if e["name"] in drop:
             continue
-        col = (overrides or {}).get(e["name"], out[e["name"]].to_numpy(dtype=float))
-        plots[e["titles"][0]] = [None if (v != v) else float(v) for v in np.asarray(col, dtype=float)]
+        col = np.asarray((overrides or {}).get(e["name"], out[e["name"]].to_numpy(dtype=float)), dtype=float)
+        if e["kind"] == "key" and triple:
+            na = np.isnan(col)
+            parts = (col, np.where(na, np.nan, 1.0 if e["name"].endswith("Up") else 2.0), np.where(na, np.nan, 1.7e12))
+            for part, v in zip(r10.KEY_PARTS, parts):
+                v = np.asarray((overrides or {}).get(f"{e['name']} {part}", v), dtype=float)
+                plots[f"{e['titles'][0]} {part}"] = [None if (x != x) else float(x) for x in v]
+            continue
+        plots[e["titles"][0]] = [None if (v != v) else float(v) for v in col]
     inp = df.attrs["input"]
     meta = {"data": inp["path"], "data_sha256": inp["sha256"], "skip": inp.get("skip") or 0, "bars": len(df),
             "chart_tf": tf, "symbol": tickerid}
@@ -578,10 +798,11 @@ class TestCheck(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def run_check(self, name, overrides=None, drop=(), df=None, out=None, tf="60", tickerid="CME_MINI:NQ1!"):
+    def run_check(self, name, overrides=None, drop=(), df=None, out=None, tf="60", tickerid="CME_MINI:NQ1!",
+                  params=None, triple=False):
         path = write_export(os.path.join(self.tmp, name + ".json"), self.nq if df is None else df,
-                            self.out if out is None else out, tf, tickerid, overrides, drop)
-        return r10.check(path, ref_out=os.path.join(self.tmp, "ref_" + name + ".csv.gz"))
+                            self.out if out is None else out, tf, tickerid, overrides, drop, triple)
+        return r10.check(path, ref_out=os.path.join(self.tmp, "ref_" + name + ".csv.gz"), params=params)
 
     def assertFails(self, res, gate):
         self.assertEqual(res.exit_code, 1, res.text())
@@ -597,17 +818,109 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(res.exit_code, 0, res.text())
         self.assertTrue(all(res.summary["gates"].values()))
         self.assertEqual(res.summary["optional"]["chain_dsUp"], 0)
+        g = res.summary["gates"]
+        self.assertTrue(g["replayUp"] and g["replayDn"] and g["whyUp"] and g["whyDn"])
+        rp = res.summary["replay"]
+        self.assertEqual((rp["mode"], rp["n_ch"], rp["seed"]), ("BALANCED", 2, False))
+        self.assertEqual(rp["Up"]["changes_by_why"], {"1": 167, "2-4": 587, "5": 24, "6": 532})   # removals: 2-4
+        self.assertEqual((rp["Up"]["mismatch"], rp["Up"]["contract"], rp["Up"]["why_7"]), (0, 0, 0))
+        self.assertIn("challenger replay (MATH F-30b; mode BALANCED, n_ch 2", res.text())
+
+    def test_replay_plots_required(self):
+        """R-23: the replay is a gate; without its plots `check` cannot check (exit 2) unless replay = "auto"/"off"."""
+        res = self.run_check("noreplay", drop=("kTUp",))
+        self.assertEqual(res.exit_code, 2, res.text())
+        self.assertEqual(res.summary["missing"], ["kTUp"])
+        drop = tuple(r10.REPLAY_COLUMNS)
+        res = self.run_check("noreplay_auto", drop=drop, params={"replay": "auto"})
+        self.assertEqual(res.exit_code, 0, res.text())
+        self.assertIn("challenger replay NOT RUN", res.text())
+        self.assertNotIn("replayUp", res.summary["gates"])
+        res = self.run_check("noreplay_why", drop=("whyUp", "whyDn"))            # why is optional
+        self.assertEqual(res.exit_code, 0, res.text())
+        self.assertNotIn("whyUp", res.summary["gates"])
+
+    def test_memoryless_and_mode_faults(self):
+        """The pre-R-23 stream (T = c every bar) fails the replay; a FAST run checked as BALANCED fails and passes as
+        FAST; a BALANCED run checked as FAST fails."""
+        off, _ = r10.compute(self.nq, 3_600_000, "NQ", {"surrogate_challenger": "off"})
+        res = self.run_check("memoryless", out=off)
+        self.assertFails(res, "replayUp")
+        self.assertFails(res, "replayDn")
+        self.assertEqual(res.summary["replay"]["Up"]["mismatch"], 1644)
+        self.assertEqual(self.run_check("memoryless_off", out=off, params={"replay": "off"}).exit_code, 0)
+        fast, _ = r10.compute(self.nq, 3_600_000, "NQ", {"surrogate_challenger": "FAST"})
+        self.assertFails(self.run_check("fast_as_bal", out=fast), "replayUp")
+        res = self.run_check("fast", out=fast, params={"mode": "FAST"})
+        self.assertEqual(res.exit_code, 0, res.text())
+        self.assertEqual(res.summary["replay"]["n_ch"], 1)
+        self.assertFails(self.run_check("bal_as_fast", params={"mode": "FAST"}), "replayDn")
+
+    def test_replay_contract_and_why_faults(self):
+        kT, kC = self.out["kTUp"].to_numpy(), self.out["kCUp"].to_numpy()
+        same_bar = int(np.flatnonzero(self.eng & ~np.isnan(kT) & (kT == kC))[100])
+        # T = c but the exported pPrior(T) != pPrior(c): contract
+        pc = self.out["pCUp"].to_numpy().copy()
+        pc[same_bar] += 1e-6
+        res = self.run_check("contract_pc", overrides={"pCUp": pc})
+        self.assertFails(res, "replayUp")
+        self.assertGreaterEqual(res.summary["replay"]["Up"]["contract"], 1)
+        # a kept incumbent whose exported dInc != d(T): contract
+        kept = np.flatnonzero(self.eng & ~np.isnan(self.out["dIncUp"].to_numpy()) & (kT != kC) & ~np.isnan(kT))
+        di = self.out["dIncUp"].to_numpy().copy()
+        di[int(kept[50])] += 1e-3
+        self.assertFails(self.run_check("contract_dinc", overrides={"dIncUp": di}), "replayUp")
+        # a switch one bar late: one replay mismatch
+        chg = np.flatnonzero(self.out["whyUp"].to_numpy() == r10.WHY_CHALLENGER)
+        t = int(chg[10])
+        late = kT.copy()
+        late[t] = kT[t - 1]
+        res = self.run_check("late", overrides={"kTUp": late})
+        self.assertFails(res, "replayUp")
+        self.assertIn(t, res.summary["replay"]["Up"]["first_mismatches"])
+        # tgtChgWhy: a challenger switch labelled 5, and the code 7 "unexplained", both fail the why gate
+        w = self.out["whyUp"].to_numpy().copy()
+        w[t] = r10.WHY_BAND
+        res = self.run_check("why5", overrides={"whyUp": w})
+        self.assertFails(res, "whyUp")
+        self.assertTrue(res.summary["gates"]["replayUp"])
+        w[t] = r10.WHY_UNEXPLAINED
+        res = self.run_check("why7", overrides={"whyUp": w})
+        self.assertFails(res, "whyUp")
+        self.assertEqual(res.summary["replay"]["Up"]["why_7"], 1)
+        # a removal (2) exported as 3 (ejected) or 4 (trimmed) is accepted: the replay cannot tell them apart
+        w = self.out["whyDn"].to_numpy().copy()
+        w[w == r10.WHY_LIFECYCLE] = r10.WHY_EJECTED
+        self.assertEqual(self.run_check("why3", overrides={"whyDn": w}).exit_code, 0)
+
+    def test_key_triples_r50(self):
+        res = self.run_check("triple", triple=True)
+        self.assertEqual(res.exit_code, 0, res.text())
+        run, found = r10.load_export(os.path.join(self.tmp, "triple.json"))
+        self.assertEqual(found["kTUp"], ["PARITY S10 kTUp " + p for p in r10.KEY_PARTS])
+        # a partly-na triple is a contract violation
+        kT = self.out["kTUp"].to_numpy()
+        i = int(np.flatnonzero(self.eng & ~np.isnan(kT))[200])
+        ft = np.where(np.isnan(kT), np.nan, 1.7e12)
+        ft[i] = np.nan
+        self.assertFails(self.run_check("triple_partial", triple=True, overrides={"kTUp formT": ft}), "replayUp")
+        # keys are exact: another kind on the same level is another object
+        kd = np.where(np.isnan(kT), np.nan, 1.0)
+        kd[i] = 3.0
+        self.assertFails(self.run_check("triple_kind", triple=True, overrides={"kTUp kind": kd}), "replayUp")
 
     def test_csv_roundtrip_passes(self):
         js = write_export(os.path.join(self.tmp, "csvsrc.json"), self.nq, self.out, "60", "CME_MINI:NQ1!")
         csv = r10.export_csv(js, os.path.join(self.tmp, "export.csv"))
         run, found = r10.load_export(csv)
-        self.assertEqual(set(found), {e["name"] for e in r10.EXPORT_SPEC})
+        self.assertEqual(set(found), {e["name"] for e in r10.EXPORT_SPEC + r10.REPLAY_SPEC})
         self.assertTrue(same(r10._col(run, found["dsUp"]), self.out["dsUp"]))
         res = r10.check(csv, data=self.nq.attrs["input"]["path"], symbol="NQ", tf="60",
                         ref_out=os.path.join(self.tmp, "ref_csv.csv.gz"))
         self.assertEqual(res.exit_code, 0, res.text())
         self.assertIn("warm from csv column 'bar'", res.text())       # export-csv's bar column gates 513
+        self.assertFalse(res.summary["replay"]["seed"])                 # the bar column starts at 0
+        self.assertTrue(res.summary["gates"]["replayUp"] and res.summary["gates"]["whyDn"])
         # a Pine whose warm-up starts one bar early (flags bit and ring push at bar 512) is caught through the bar
         # column (a flags-only CSV would adopt the exported warm bit): shift the flags and ringN columns accordingly
         import pandas as pd
@@ -629,7 +942,7 @@ class TestCheck(unittest.TestCase):
         self.assertIn("dsDn", res.summary["missing"])
 
     def test_fault_f_pot_cap(self):
-        """v2 f_pot (MATH AI-4) caps p at 0.95: p, the logits and the ring all move on NQ (123 bars p > 0.95)."""
+        """v2 f_pot (MATH AI-4) caps p at 0.95: p, the logits and the ring all move on NQ (205 bars p > 0.95)."""
         pU = self.out["pUp"].to_numpy()
         self.assertGreater(int(np.nansum(pU > 0.95)), 50)
         cap = {s: np.minimum(self.out[s].to_numpy(), 0.95) for s in ("pUp", "pDn")}
@@ -650,11 +963,11 @@ class TestCheck(unittest.TestCase):
     def test_fault_bankers_rounding(self):
         he = self.ds_with(rounding="half_even")
         k = ndiff(he["ds_up"], self.out["dsUp"]) + ndiff(he["ds_dn"], self.out["dsDn"])
-        self.assertEqual(k, 7)
+        self.assertEqual(k, 5)                                               # 7 on the pre-R-23 stream
         res = self.run_check("banker", overrides={"dsUp": he["ds_up"], "dsDn": he["ds_dn"]})
         self.assertFails(res, "parity")
         cols = {c["column"]: c for c in res.summary["columns"]}
-        self.assertEqual(cols["dsUp"]["value_mismatch"] + cols["dsDn"]["value_mismatch"], 7)
+        self.assertEqual(cols["dsUp"]["value_mismatch"] + cols["dsDn"]["value_mismatch"], 5)
 
     def test_fault_ring_without_current_bar(self):
         ex = self.ds_with(include_current=False)
@@ -693,6 +1006,18 @@ class TestCheck(unittest.TestCase):
         out, _ = r10.compute(df, 300_000, "ES")
         res = self.run_check("es", df=df, out=out, tf="5", tickerid="CME_MINI:ES1!")
         self.assertEqual(res.exit_code, 0, res.text())
+        rp = res.summary["replay"]
+        self.assertEqual((rp["Up"]["kept_at_d0"], rp["Dn"]["kept_at_d0"]), (3, 6))       # R-16 binds on ES 5m
+        self.assertGreater(rp["Up"]["alt_retention_mismatch"] + rp["Dn"]["alt_retention_mismatch"], 0)
+        # the pre-R-16 open band 0 < d <= 6.6 drops a d = 0 incumbent: its export fails the replay (and passes
+        # when checked with retention "open")
+        op, _ = r10.compute(df, 300_000, "ES", {"retention": "open"})
+        res = self.run_check("es_open", df=df, out=op, tf="5", tickerid="CME_MINI:ES1!")
+        self.assertEqual(res.exit_code, 1, res.text())
+        self.assertFalse(res.summary["gates"]["replayUp"] and res.summary["gates"]["replayDn"])
+        res = self.run_check("es_open_ok", df=df, out=op, tf="5", tickerid="CME_MINI:ES1!",
+                             params={"retention": "open"})
+        self.assertEqual(res.exit_code, 0, res.text())
         w, e = out["warm"].to_numpy().astype(bool), out["engine"].to_numpy().astype(bool)
         ml = r10.draw_score_mirror(out["logitUp"].to_numpy(), out["logitDn"].to_numpy(), w, e, search="leftmost")
         k = ndiff(ml["ds_up"], out["dsUp"]) + ndiff(ml["ds_dn"], out["dsDn"])
@@ -708,11 +1033,13 @@ class TestCheck(unittest.TestCase):
 # 5. PineTS twin
 # =====================================================================================================
 TWIN_MAP = [(t, c) for t, c in r10.PLOT_MAP if c not in ("logitUp", "logitDn")] + r10.OPTIONAL_PLOT_MAP + [
-    ("PROBE S10 kUp", "kUp"), ("PROBE S10 kDn", "kDn")]
-TWIN_EXACT = ["dsUp", "dsDn", "ringN", "flags", "eta50", "rankViol", "unit", "kUp", "kDn"]
+    ("PROBE S10 kUp", "kUp"), ("PROBE S10 kDn", "kDn")] + r10.REPLAY_PLOT_MAP
+TWIN_EXACT = ["dsUp", "dsDn", "ringN", "flags", "eta50", "rankViol", "unit", "kUp", "kDn",
+              "kTUp", "kTDn", "kCUp", "kCDn", "whyUp", "whyDn"]
+CH_INPUT = "Challenger bars (0 = off)"
 
 
-def run_twin(tmp, data_id, tf, symbol, bars=None, skip=None, script=PROBE, tag=""):
+def run_twin(tmp, data_id, tf, symbol, bars=None, skip=None, script=PROBE, tag="", inputs=None):
     js = os.path.join(tmp, f"{data_id}_{bars}_{skip}{tag}.json")
     cmd = [NODE, rc.RUN_PINETS, "--script", script, "--data", rc.data_path(data_id), "--tf", tf, "--symbol", symbol,
            "--out", js, "--quiet"]
@@ -720,6 +1047,8 @@ def run_twin(tmp, data_id, tf, symbol, bars=None, skip=None, script=PROBE, tag="
         cmd += ["--bars", str(bars)]
     if skip:
         cmd += ["--skip", str(skip)]
+    if inputs:
+        cmd += ["--inputs", json.dumps(inputs)]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     if r.returncode != 0:
         raise RuntimeError(f"run_pinets.mjs failed: {r.stderr}")
@@ -748,20 +1077,26 @@ class TestPineTSTwin(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def both(self, data_id, tf, symbol, tf_ms, bars):
-        js = run_twin(self.tmp, data_id, tf, symbol, bars=bars)
-        res = r10.check(js, ref_out=os.path.join(self.tmp, f"chk_{data_id}.csv.gz"))
+    def both(self, data_id, tf, symbol, tf_ms, bars, stream="BALANCED"):
+        """The twin (Challenger bars = n_ch of `stream`, or 0 for "off"; BALANCED is the twin's default input) passes
+        `check` in its mode and equals compute() with the same surrogate stream on every mapped column."""
+        inputs = None if stream == "BALANCED" else {CH_INPUT: r10.N_CH.get(stream, 0)}
+        js = run_twin(self.tmp, data_id, tf, symbol, bars=bars, tag="_" + stream, inputs=inputs)
+        params = {"mode": stream} if stream in r10.N_CH else {"replay": "off"}
+        res = r10.check(js, ref_out=os.path.join(self.tmp, f"chk_{data_id}_{stream}.csv.gz"), params=params)
         self.assertEqual(res.exit_code, 0, res.text())
         df = rc.load(data_id, bars=bars)
-        out, _ = r10.compute(df, tf_ms, symbol)
-        ref = os.path.join(self.tmp, f"cmp_{data_id}.csv.gz")
+        out, _ = r10.compute(df, tf_ms, symbol, {"surrogate_challenger": stream})
+        ref = os.path.join(self.tmp, f"cmp_{data_id}_{stream}.csv.gz")
         rc.write_outputs(out, ref, {"input": df.attrs["input"], "warmup": {}})
         cmpres = cp.compare(js, ref, TWIN_MAP, exact=TWIN_EXACT, warmup=0)
         self.assertTrue(cmpres.ok, cmpres.text())
         return js, res
 
     def test_nq_1h_and_f_pot_cap_control(self):
-        self.both("NQ_1h", "60", "NQ", 3_600_000, 1500)
+        js, res = self.both("NQ_1h", "60", "NQ", 3_600_000, 1500)
+        g = res.summary["gates"]
+        self.assertTrue(g["replayUp"] and g["replayDn"] and g["whyUp"] and g["whyDn"] and g["unit_python"])
         pine = variant(self.tmp, "fpot", [(
             "f_p0(float d, int h) => d <= 0 ? 1.0 : 2.0 * f_phi(-d / (0.625 * math.sqrt(h)))",
             "f_p0(float d, int h) => d <= 0 ? 1.0 : math.min(0.95, 2.0 * f_phi(-d / (0.625 * math.sqrt(h))))")])
@@ -774,8 +1109,27 @@ class TestPineTSTwin(unittest.TestCase):
         self.assertGreater(cols["pUp"]["value_mismatch"], 0)
         self.assertGreater(cols["unit"]["value_mismatch"], 0)               # U3 fails inside the Pine
 
-    def test_es_5m_and_leftmost_control(self):
-        js, _ = self.both("ES_5m", "5", "ES", 300_000, 8000)
+    def test_nq_1h_fast_and_memoryless(self):
+        """R-23 both modes: the FAST twin passes `check` as FAST and fails as BALANCED; the memoryless twin
+        (Challenger bars 0, the pre-R-23 Pine) equals compute(surrogate_challenger="off") and fails the replay."""
+        js, res = self.both("NQ_1h", "60", "NQ", 3_600_000, 1500, stream="FAST")
+        self.assertEqual(res.summary["replay"]["n_ch"], 1)
+        bad = r10.check(js, ref_out=os.path.join(self.tmp, "chk_fast_as_bal.csv.gz"))
+        self.assertEqual(bad.exit_code, 1, bad.text())
+        self.assertFalse(bad.summary["gates"]["replayUp"] and bad.summary["gates"]["replayDn"])
+        self.assertTrue(bad.summary["gates"]["parity"])                     # everything else holds
+        js0, _ = self.both("NQ_1h", "60", "NQ", 3_600_000, 1500, stream="off")
+        for mode in ("BALANCED", "FAST"):
+            r0 = r10.check(js0, ref_out=os.path.join(self.tmp, f"chk_mem_{mode}.csv.gz"), params={"mode": mode})
+            self.assertEqual(r0.exit_code, 1, r0.text())
+            self.assertFalse(r0.summary["gates"]["replayUp"])
+            self.assertFalse(r0.summary["gates"]["whyUp"] and r0.summary["gates"]["whyDn"])   # code 7 exported
+            self.assertTrue(r0.summary["gates"]["parity"])
+
+    def test_es_5m_leftmost_and_open_band_controls(self):
+        js, res = self.both("ES_5m", "5", "ES", 300_000, 8000)
+        rp = res.summary["replay"]
+        self.assertEqual((rp["Up"]["kept_at_d0"], rp["Dn"]["kept_at_d0"]), (3, 6))       # R-16 binds on ES 5m
         run, found = r10.load_export(js)
         eu, ed = r10._col(run, found["logitUp"]), r10._col(run, found["logitDn"])
         n = len(eu)
@@ -793,6 +1147,15 @@ class TestPineTSTwin(unittest.TestCase):
         self.assertEqual(res.exit_code, 1, res.text())
         cols = {c["column"]: c for c in res.summary["columns"]}
         self.assertEqual(cols["dsUp"]["value_mismatch"] + cols["dsDn"]["value_mismatch"], k)
+        # R-16 negative control: the pre-ruling open band 0 < d drops an incumbent at d = 0
+        pine = variant(self.tmp, "open", [("dInc >= 0.0 and dInc <= 6.6     // R-16",
+                                           "dInc > 0.0 and dInc <= 6.6     // R-16")])
+        js3 = run_twin(self.tmp, "ES_5m", "5", "ES", bars=8000, script=pine, tag="_open")
+        res = r10.check(js3, ref_out=os.path.join(self.tmp, "chk_open.csv.gz"))
+        self.assertEqual(res.exit_code, 1, res.text())
+        self.assertFalse(res.summary["gates"]["replayUp"] and res.summary["gates"]["replayDn"])
+        ok = r10.check(js3, ref_out=os.path.join(self.tmp, "chk_open_ok.csv.gz"), params={"retention": "open"})
+        self.assertEqual(ok.exit_code, 0, ok.text())
 
 
 if __name__ == "__main__":

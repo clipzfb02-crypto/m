@@ -7,9 +7,15 @@
 // ref_s10_prior.py), and exports them with the titles of the S10 export contract (ref_s10_prior.md §2), so that
 //   * the Python reference can be checked against PineTS on the real datasets, and
 //   * the `check` subcommand (the S10 behavioural acceptance) is proven end to end before the S10 writer uses it.
+// Design rulings 2026-12-06 (ARCH §20.2): R-18 eta* = logit(clamp(pPrior)) in both cells and a bar without an engine
+// run leaves its ring slot empty, plus the binary_search_rightmost unit test (U5); R-22 the root sets apply only to
+// futures; R-37 0.42156; R-16/R-21/R-23 the best target follows the challenger update of MATH F-30b on surrogate
+// objects (a price level, alive until a bar trades strictly through it), with the replay exports kT, kC, pC, dInc,
+// why per side. "Challenger bars" 2 = BALANCED, 1 = FAST, 0 = off (the pre-R-23 memoryless stream T = c).
 indicator("ref_s10_prior probe", overlay = false, max_bars_back = 500)
 
 int hIn = input.int(0, "H (0 = Auto)")
+int nChIn = input.int(2, "Challenger bars (0 = off)")
 int tfSec = timeframe.in_seconds()
 int H = hIn > 0 ? hIn : (tfSec >= 900 and tfSec <= 1800 ? 20 : 60)          // ARCH §17.3 Auto (Day Trading)
 
@@ -17,7 +23,7 @@ int H = hIn > 0 ? hIn : (tfSec >= 900 and tfSec <= 1800 ? 20 : 60)          // A
 string root = syminfo.root
 bool eqidx = root == "ES" or root == "MES" or root == "NQ" or root == "MNQ" or root == "YM" or root == "MYM" or root == "RTY" or root == "M2K"
 bool energy = root == "CL" or root == "MCL"
-bool cellStatic = (eqidx or energy) and tfSec <= 900 and H == 60
+bool cellStatic = syminfo.type == "futures" and (eqidx or energy) and tfSec <= 900 and H == 60     // R-22
 
 // M02 and the engine gate (ARCH §4.1, §4.2 E0)
 float atr14  = ta.atr(14)
@@ -61,7 +67,7 @@ f_logit(float p) =>
     float q = math.min(math.max(p, 1e-6), 1.0 - 1e-6)
     math.log(q / (1.0 - q))
 f_prior(float d, float lv, bool res, int h) => res ? 1.0 / (1.0 + math.exp(-f_etaRes(d, lv))) : f_p0(f_dt(d), h)
-f_eta(float d, float lv, bool res, int h) => res ? f_etaRes(d, lv) : f_logit(f_p0(f_dt(d), h))
+f_eta(float d, float lv, bool res, int h) => f_logit(f_prior(d, lv, res, h))      // both cells (R-18)
 f_elig(float d) => not na(d) and d >= 0.25 and d <= 6.0
 
 f_eta50(float d) =>
@@ -92,21 +98,6 @@ f_raceH(float a, float b, int h) =>
             res := math.min(math.max(pinf - tail, 0.0), pinf)
     res
 
-// unit asserts (BUILD_PLAN S10; ref_s10_prior.md §2.4)
-f_u2(int h) => f_p0(0.4211 * math.sqrt(h), h) > 0.5 and f_p0(0.4221 * math.sqrt(h), h) < 0.5
-f_unitFails() =>
-    int f = 0
-    float r1 = 1.0 / (1.0 + math.exp(-f_etaRes(3.395, 0.0)))
-    float r2 = 1.0 / (1.0 + math.exp(-f_etaRes(3.405, 0.0)))
-    f += r1 > 0.5 and r2 < 0.5 ? 0 : 1
-    bool ok2 = f_u2(5) and f_u2(10) and f_u2(20) and f_u2(40) and f_u2(60) and f_u2(80) and f_u2(100) and f_u2(120)
-    f += ok2 ? 0 : 1
-    float v3 = f_p0(0.25, 60)
-    f += math.round(v3, 3) == 0.959 and v3 > 0.95 ? 0 : 1
-    float v4 = f_raceH(1.0, 2.0, 20)
-    f += math.abs(v4 - 0.659) <= 0.002 ? 0 : 1
-    f
-
 // sorted mirror of the Draw Score ring (ARCH §8.4; DOL §9)
 f_mRemove(float[] m, float v) =>
     if not na(v) and array.size(m) > 0
@@ -129,15 +120,92 @@ f_count(float[] m, float v) =>
             c := r + 1
     c
 
+// unit asserts (BUILD_PLAN S10; ref_s10_prior.md §2.1); U2 at 0.42156*sqrt(H) (R-37); U5 the PineTS unit test of
+// array.binary_search_rightmost with the equality fix (R-18): absent, duplicates, below the first, above the last
+f_u2(int h) => f_p0(0.42151 * math.sqrt(h), h) > 0.5 and f_p0(0.42161 * math.sqrt(h), h) < 0.5
+f_u5() =>
+    float[] a = array.from(1.0, 2.0, 2.0, 3.0)
+    bool ok = array.binary_search_rightmost(a, 2.5) == 3 and f_count(a, 2.5) == 3
+    ok := ok and array.binary_search_rightmost(a, 2.0) == 2 and f_count(a, 2.0) == 3
+    ok := ok and array.binary_search_rightmost(a, 0.5) == 0 and f_count(a, 0.5) == 0
+    ok := ok and array.binary_search_rightmost(a, 4.0) == 4 and f_count(a, 4.0) == 4
+    ok
+f_unitFails() =>
+    int f = 0
+    float r1 = 1.0 / (1.0 + math.exp(-f_etaRes(3.395, 0.0)))
+    float r2 = 1.0 / (1.0 + math.exp(-f_etaRes(3.405, 0.0)))
+    f += r1 > 0.5 and r2 < 0.5 ? 0 : 1
+    bool ok2 = f_u2(5) and f_u2(10) and f_u2(20) and f_u2(40) and f_u2(60) and f_u2(80) and f_u2(100) and f_u2(120)
+    f += ok2 ? 0 : 1
+    float v3 = f_p0(0.25, 60)
+    f += math.round(v3, 3) == 0.959 and v3 > 0.95 ? 0 : 1
+    float v4 = f_raceH(1.0, 2.0, 20)
+    f += math.abs(v4 - 0.659) <= 0.002 ? 0 : 1
+    f += f_u5() ? 0 : 1
+    f
+
+// the challenger update, MATH F-30b, one side at one engine bar (ARCH §20.2 R-16, R-21, R-23). inc = T of the
+// previous engine bar (na none), through = the bars since then traded strictly through it (removed), dInc/pInc its
+// raw d and prior on this bar, kC/pC the rank-1 eligible candidate. Returns [T, chKey, ch, tgtChgWhy].
+f_chStep(float inc, bool through, float dInc, float pInc, float kC, float pC, float chKey, int ch, int nCh) =>
+    float T = inc
+    float k2 = chKey
+    int c2 = ch
+    int why = 0
+    bool kept = not na(inc) and not through and not na(dInc) and dInc >= 0.0 and dInc <= 6.6     // R-16
+    if not kept
+        T := kC
+        k2 := na
+        c2 := 0
+        why := na(inc) ? (na(kC) ? 0 : 1) : through ? 2 : 5
+    else if not na(kC) and kC != inc and pC > pInc + 1e-6
+        c2 := not na(chKey) and kC == chKey ? ch + 1 : 1
+        k2 := kC
+        if c2 >= nCh
+            T := kC
+            k2 := na
+            c2 := 0
+            why := 6
+    else
+        k2 := na
+        c2 := 0
+    [T, k2, c2, why]
+// the memoryless stream (nCh = 0): T = c; the why of a change is the incumbent's fate, else 7 (unexplained)
+f_memWhy(float inc, bool through, float dInc, float kC) =>
+    int why = 0
+    if not (na(inc) and na(kC)) and not (not na(inc) and not na(kC) and inc == kC)
+        why := na(inc) ? 1 : through ? 2 : not na(dInc) and dInc >= 0.0 and dInc <= 6.6 ? 7 : 5
+    why
+
 var int unitFails = f_unitFails()
 var float[] slotU = array.new_float(500, na)    // cap 500
 var float[] slotD = array.new_float(500, na)    // cap 500
 var float[] mirror = array.new_float(0)         // cap 1000
 var int rankViol = 0
+var float incU = na             // T+ key (price level) after the last engine bar
+var float incD = na
+var float chKeyU = na
+var float chKeyD = na
+var int chU = 0
+var int chD = 0
+var float winHi = na            // the window high / low of the bars since the last engine bar
+var float winLo = na
+winHi := na(winHi) ? high : math.max(winHi, high)
+winLo := na(winLo) ? low : math.min(winLo, low)
 
 float[] dUa = array.from(du1, du2, du3, du4)
 float[] dDa = array.from(dd1, dd2, dd3, dd4)
+float[] uLv = array.from(u1, u2, u3, u4)
+float[] lLv = array.from(l1, l2, l3, l4)
 
+float kCU = na
+float kCD = na
+float pCU = na
+float pCD = na
+float dIncU = na
+float dIncD = na
+int whyU = na
+int whyD = na
 float dUp = na
 float dDn = na
 float pUp = na
@@ -160,22 +228,24 @@ if barstate.isconfirmed and dataOK
             array.set(pDa, k, f_prior(array.get(dDa, k), lvr, research, H))
     float bpU = na
     float bpD = na
+    float bdU = na
+    float bdD = na
     bool viol = false
     for k = 0 to 3
         float dk = array.get(dUa, k)
         float pk = array.get(pUa, k)
         if not na(pk)
-            if kUp == -1 or pk > bpU or (pk == bpU and dk < dUp)
+            if kUp == -1 or pk > bpU or (pk == bpU and dk < bdU)
                 kUp := k
                 bpU := pk
-                dUp := dk
+                bdU := dk
         float ek = array.get(dDa, k)
         float qk = array.get(pDa, k)
         if not na(qk)
-            if kDn == -1 or qk > bpD or (qk == bpD and ek < dDn)
+            if kDn == -1 or qk > bpD or (qk == bpD and ek < bdD)
                 kDn := k
                 bpD := qk
-                dDn := ek
+                bdD := ek
     for i = 0 to 3
         for j = 0 to 3
             if not na(array.get(pUa, i)) and not na(array.get(pUa, j))
@@ -185,24 +255,61 @@ if barstate.isconfirmed and dataOK
                 if array.get(pDa, i) > array.get(pDa, j) and array.get(dDa, i) > array.get(dDa, j)
                     viol := true
     rankViol += viol ? 1 : 0
+    // the best target per side (MATH F-30b): the rank-1 candidate c and the incumbent
+    kCU := kUp >= 0 ? array.get(uLv, kUp) : na
+    kCD := kDn >= 0 ? array.get(lLv, kDn) : na
+    pCU := bpU
+    pCD := bpD
+    bool thrU = not na(incU) and winHi > incU
+    bool thrD = not na(incD) and winLo < incD
+    dIncU := not na(incU) and not thrU ? (incU - close) / atr14 : na
+    dIncD := not na(incD) and not thrD ? (close - incD) / atr14 : na
+    float pIncU = na(dIncU) ? na : f_prior(dIncU, lvr, research, H)
+    float pIncD = na(dIncD) ? na : f_prior(dIncD, lvr, research, H)
+    float tU = na
+    float tD = na
+    if nChIn > 0
+        [t1, k1, c1, w1] = f_chStep(incU, thrU, dIncU, pIncU, kCU, pCU, chKeyU, chU, nChIn)
+        [t2, k2, c2, w2] = f_chStep(incD, thrD, dIncD, pIncD, kCD, pCD, chKeyD, chD, nChIn)
+        tU := t1
+        chKeyU := k1
+        chU := c1
+        whyU := w1
+        tD := t2
+        chKeyD := k2
+        chD := c2
+        whyD := w2
+    else
+        tU := kCU
+        tD := kCD
+        whyU := f_memWhy(incU, thrU, dIncU, kCU)
+        whyD := f_memWhy(incD, thrD, dIncD, kCD)
+    incU := tU
+    incD := tD
+    winHi := na
+    winLo := na
+    dUp := na(tU) ? na : (tU - close) / atr14
+    dDn := na(tD) ? na : (close - tD) / atr14
     pUp := na(dUp) ? na : f_prior(dUp, lvr, research, H)
     pDn := na(dDn) ? na : f_prior(dDn, lvr, research, H)
     logitUp := na(dUp) ? na : f_eta(dUp, lvr, research, H)
     logitDn := na(dDn) ? na : f_eta(dDn, lvr, research, H)
-    if warm
-        int s = bar_index % 500
-        f_mRemove(mirror, array.get(slotU, s))
-        f_mRemove(mirror, array.get(slotD, s))
-        array.set(slotU, s, logitUp)
-        array.set(slotD, s, logitDn)
-        f_mInsert(mirror, logitUp)
-        f_mInsert(mirror, logitDn)
-    nR := array.size(mirror)
-    if warm and nR >= 100
-        if not na(logitUp)
-            dsUp := math.round(100.0 * f_count(mirror, logitUp) / nR)
-        if not na(logitDn)
-            dsDn := math.round(100.0 * f_count(mirror, logitDn) / nR)
+
+// the ring: one slot per bar_index after warm-up; a bar without an engine run leaves its slot empty (R-18)
+if barstate.isconfirmed and warm
+    int s = bar_index % 500
+    f_mRemove(mirror, array.get(slotU, s))
+    f_mRemove(mirror, array.get(slotD, s))
+    array.set(slotU, s, logitUp)
+    array.set(slotD, s, logitDn)
+    f_mInsert(mirror, logitUp)
+    f_mInsert(mirror, logitDn)
+nR := array.size(mirror)
+if barstate.isconfirmed and dataOK and warm and nR >= 100
+    if not na(logitUp)
+        dsUp := math.round(100.0 * f_count(mirror, logitUp) / nR)
+    if not na(logitDn)
+        dsDn := math.round(100.0 * f_count(mirror, logitDn) / nR)
 
 int lead = 0
 if dataOK
@@ -235,6 +342,17 @@ plot(unitFails, "PARITY S10 unit")
 plot(lvr, "PARITY S10 lvr")
 plot(ftUp, "PARITY S10 ftUp")
 plot(ftNeither, "PARITY S10 ftNeither")
-// probe-only extras (not part of the contract)
+// the challenger replay exports (ARCH §20.2 R-23; ref_s10_prior.md §2.2): scalar keys (the price level here)
+plot(incU, "PARITY S10 kTUp")
+plot(incD, "PARITY S10 kTDn")
+plot(kCU, "PARITY S10 kCUp")
+plot(kCD, "PARITY S10 kCDn")
+plot(pCU, "PARITY S10 pCUp")
+plot(pCD, "PARITY S10 pCDn")
+plot(dIncU, "PARITY S10 dIncUp")
+plot(dIncD, "PARITY S10 dIncDn")
+plot(whyU, "PARITY S10 whyUp")
+plot(whyD, "PARITY S10 whyDn")
+// probe-only extras (not part of the contract): the rank-1 candidate's lookback index
 plot(kUp, "PROBE S10 kUp")
 plot(kDn, "PROBE S10 kDn")

@@ -6,8 +6,9 @@ What the S10 card compares (apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_
 behavioural bullets) and what this module supplies:
   * "`pPrior` debug plots equal the Python formulas (E3 B.7 and p0) to <= 1e-9 on exported candidates"
         -> f_pPrior / f_p0 / f_eta, evaluated on the distances the Pine run exports (`check`);
-  * unit asserts: RESEARCH curve crosses 0.5 at 3.40 ATR at lvr = 0; p0 crosses at 0.4216*sqrt(H);
-    p0(0.25, 60) = 0.959 (> 0.95: uncapped); Pi(1, 2; 20) = 0.659 +- 0.002          -> unit_asserts();
+  * unit asserts: RESEARCH curve crosses 0.5 at 3.40 ATR at lvr = 0; p0 crosses at 0.42156*sqrt(H) (ARCH §20.2
+    R-37); p0(0.25, 60) = 0.959 (> 0.95: uncapped); Pi(1, 2; 20) = 0.659 +- 0.002; the PineTS unit test of
+    array.binary_search_rightmost with the equality fix (R-18)                      -> unit_asserts() U1-U5;
   * "DS equals a brute-force count over the ring on every bar (0 mismatches, ties included)"
         -> draw_score_bruteforce() on the logits the Pine run exports;
   * "an assert that within-side rank order = distance order on every bar holds (0 violations)"
@@ -118,12 +119,14 @@ The surrogate target stream (for real-data runs and the Pine twin only; NOT the 
 S7/S8): per side four levels from rolling extremes of the previous bars, up_k = ta.highest(high, L_k)[1],
 dn_k = ta.lowest(low, L_k)[1], L = 10, 30, 90, 270; d = (up_k - close)/A or (close - dn_k)/A; a level is eligible
 when 0.25 <= d <= 6; the side's best target is the eligible level with the largest pPrior (ties: smaller d, then
-smaller k), with no incumbent memory (T_s = c_s on every bar) by default. It exercises the prior, the rank, the ring,
-DS, ETA50 and leadSide on real distances and lvr; it says nothing about which levels APEX will pick.
-With `surrogate_challenger` "BALANCED" or "FAST" (opt-in), T_s follows MATH F-30b instead: a surrogate object is a
-price level P (its key), alive until the window high (up) / low (down) since the last engine bar trades strictly
-through it (removed, tgtChgWhy 2), at d = (P - close)/A or (close - P)/A; the run then also writes the replay
-columns kT, kC, pC, dInc, why per side, so that `check`'s challenger replay has a real-data export to run on.
+smaller k): the rank-1 candidate c_s. It exercises the prior, the rank, the ring, DS, ETA50 and leadSide on real
+distances and lvr; it says nothing about which levels APEX will pick.
+The best target T_s follows MATH F-30b (ARCH §20.2 R-23; `surrogate_challenger` "BALANCED" by default, n_ch = 2,
+or "FAST", n_ch = 1): a surrogate object is a price level P (its key), alive until the window high (up) / low
+(down) since the last engine bar trades strictly through it (removed, tgtChgWhy 2), at d = (P - close)/A or
+(close - P)/A. `surrogate_challenger` "off" is the pre-R-23 stream without incumbent memory (T_s = c_s on every
+engine bar; the card's pre-ruling numbers and a negative control). Every run writes the replay columns kT, kC, pC,
+dInc, why per side, so that `check`'s challenger replay has a real-data export to run on.
 
 Export format for the S10 check (the usage card §2.2 is the contract): see EXPORT_SPEC below. `check` reads a
 run_pinets.mjs JSON (plots by title) or a CSV with a `time` column and one column per plot title (canonical names
@@ -134,9 +137,11 @@ Gates (usage card §4): p at 1e-9 * max(1, |p|); the logits at 1e-9 * max(1, |et
 carried through the logit (PineTS stores series rounded to 10 decimals and logit(p) amplifies that ~24x near
 p = 0.96); DS, ringN, flags, eta50, rankViol, unit exact, DS and ringN against the brute force over the EXPORTED
 logits (PineTS rounding turns full-precision near ties into exact ties, so the chain from the reference logits is
-information only); DS in [0, 100]; the Python unit asserts; the last-bar race when exported. Milestone T5: on a
-RESEARCH chart lvr's ATR100 seed (0.99^n) still moves the logit by ~1e-5 at bar 1013 of a later start, so DS can
-differ there for early start points (card D9).
+information only); DS in [0, 100]; the Python unit asserts; the last-bar race when exported; the challenger replay
+(ARCH §20.2 R-23): the exported T keys equal challenger_replay over the exported rank-1 keys, pPrior and the
+incumbent's d (mode BALANCED or FAST), with the export contract, and tgtChgWhy when exported (R-21). Milestone T5:
+on a RESEARCH chart lvr's ATR100 seed (0.99^n) still moves the logit by ~1e-5 at bar 1013 of a later start, so DS
+can differ there for early start points, and with the challenger T itself depends on the start (card D9, R-24).
 """
 from __future__ import annotations
 
@@ -174,6 +179,11 @@ __all__ = [
     "unpack_flags", "pack_eta50", "bs_leftmost", "bs_rightmost", "count_le", "ds_round",
     "draw_score_bruteforce", "draw_score_mirror", "surrogate_pool", "select_best", "unit_asserts", "compute",
     "summarize", "load_export", "reference_from_export", "check", "export_csv", "main",
+    # ARCH §20.2 rulings 2026-12-06 (R-16, R-17, R-21, R-22, R-23)
+    "LIVE_STATES", "RETAIN_LO", "RETAIN_HI", "N_CH", "REPLAY_SPEC", "REPLAY_PLOT_MAP", "KEY_PARTS",
+    "WHY_FIRST", "WHY_LIFECYCLE", "WHY_EJECTED", "WHY_TRIMMED", "WHY_BAND", "WHY_CHALLENGER", "WHY_UNEXPLAINED",
+    "WHY_REMOVED", "prior_asset_class", "cell_flips", "approach_guard_bound", "Target", "StepOut", "retained",
+    "challenger_step", "challenger_replay", "surrogate_challenger",
 ]
 
 # =====================================================================================================
@@ -230,11 +240,12 @@ PARAMS: Dict[str, Any] = {
     "surrogate_lookbacks": [10, 30, 90, 270],
     "dataok_require_positive": True,
     # the challenger (MATH F-30b; ARCH §20.2 R-16, R-23)
-    "mode": "BALANCED",          # the S10 Operating mode of the run: n_ch = 2 (BALANCED) | 1 (FAST)
+    "mode": "BALANCED",          # check: the S10 Operating mode of the exported run, n_ch = 2 (BALANCED) | 1 (FAST)
     "retention": "closed",       # "closed" 0 <= d <= 6.6 (R-16) | "open" 0 < d <= 6.6 (pre-ruling DOL §8.3; triage)
     "replay": "require",         # check: "require" (the replay plots must exist, else exit 2; the S10 gate) |
                                  # "auto" (replay when exported, else NOT RUN; the memoryless twin) | "off"
-    "surrogate_challenger": "off",   # compute: "off" (T = c every bar, the twin's stream) | "BALANCED" | "FAST"
+    "surrogate_challenger": "BALANCED",  # compute: T by MATH F-30b, "BALANCED" (n_ch 2, the twin's default) |
+                                         # "FAST" (n_ch 1) | "off" (pre-R-23: T = c every engine bar; memoryless)
 }
 
 # The S10 export (usage card §2.2). name -> accepted titles (first present wins), kind, required, meaning.
@@ -750,6 +761,67 @@ def challenger_replay(kT: Sequence[Any], kC: Sequence[Any], pC: Any, dInc: Any, 
     return {"T": out_T, "why": why, "mismatch": mism, "contract": sorted(set(contract)), "ungated": ungated}
 
 
+def _keys(a: Any) -> List[Any]:
+    """A scalar key column as replay keys: na -> None, else the float itself (exact)."""
+    return [None if (v is None or v != v) else float(v) for v in _f(a)]
+
+
+def replay_side(kT: Sequence[Any], kC: Sequence[Any], pC: Any, dInc: Any, lvr: Any, cell: Any, H: int,
+                engine: Any, nCh: int, *, phi: str = "nr", compare: str = "tv9", retention: str = "closed",
+                seed: bool = False) -> Dict[str, Any]:
+    """challenger_replay with the incumbent's prior computed here: pInc = f_pPrior(dInc at d~, lvr, cell, H) on the
+    bar (the same formula as every exported prior). Adds the threshold-sensitive bars (|pC - pInc - 1e-6| <= 1e-9:
+    the lead test could flip under another operator rounding) and the incumbents kept at d = 0 (where the pre-R-16
+    band 0 < d would have dropped them)."""
+    pInc = f_pPrior(dInc, lvr, np.asarray(cell, dtype=bool), H, phi)
+    r = challenger_replay(kT, kC, pC, dInc, pInc, engine, nCh, compare=compare, retention=retention, seed=seed)
+    eng = np.asarray(engine, dtype=bool)
+    pc, di = _f(pC), _f(dInc)
+    with np.errstate(invalid="ignore"):
+        sens = eng & (np.abs(pc - (pInc + LEAD_EPS)) <= 1e-9)
+    idx = np.flatnonzero(eng)
+    prev = {int(t): (kT[int(idx[i - 1])] if i > 0 else None) for i, t in enumerate(idx)}
+    d0 = [int(t) for t in idx if di[t] == 0.0 and prev[int(t)] is not None and kT[t] == prev[int(t)]]
+    r["threshold_sensitive"] = np.flatnonzero(sens).tolist()
+    r["kept_at_d0"] = d0
+    r["pInc"] = pInc
+    return r
+
+
+def _challenger_diag(chal: Mapping[str, Mapping[str, np.ndarray]], engine: np.ndarray, sc: str,
+                     lvr: Any, cell: Any, H: int, p: Mapping[str, Any]) -> Dict[str, Any]:
+    """compute()'s challenger statistics per side: T changes by tgtChgWhy, bars on which T is not the rank-1
+    candidate, retained out-of-band bars (d < 0.25 or > 6, R-15/R-16), incumbents kept at d = 0 (R-16), and the
+    self-replay (0 mismatches expected under BALANCED/FAST; the memoryless stream fails it by design), plus what
+    the pre-R-16 open band would change."""
+    out: Dict[str, Any] = {"stream": sc}
+    eng = np.asarray(engine, dtype=bool)
+    for s in ("Up", "Dn"):
+        c = chal[s]
+        kT, kC = _keys(c["kT"]), _keys(c["kC"])
+        why = np.asarray(c["why"])[eng]
+        dT = _f(c["dT"])[eng]
+        nch = N_CH.get(sc, 2)
+        rep = replay_side(kT, kC, c["pC"], c["dInc"], lvr, cell, H, eng, nch, phi=p["phi"], compare=p["compare"],
+                          retention=p["retention"])
+        rep_open = replay_side(kT, kC, c["pC"], c["dInc"], lvr, cell, H, eng, nch, phi=p["phi"],
+                               compare=p["compare"], retention="open")
+        with np.errstate(invalid="ignore"):
+            oob = ~np.isnan(dT) & ((dT < D_LO) | (dT > D_HI))
+        out[s] = {
+            "changes_by_why": {str(int(w)): int(np.count_nonzero(why == w)) for w in sorted(set(why.tolist()))
+                               if w > 0},
+            "t_not_rank1_bars": int(sum(1 for t in np.flatnonzero(eng) if kT[t] != kC[t])),
+            "retained_out_of_band_bars": int(np.count_nonzero(oob)),
+            "kept_at_d0_bars": len(rep["kept_at_d0"]),
+            "self_replay_n_ch": nch,
+            "self_replay_mismatch": len(rep["mismatch"]), "self_replay_contract": len(rep["contract"]),
+            "open_band_replay_mismatch": len(rep_open["mismatch"]),
+            "threshold_sensitive_bars": len(rep["threshold_sensitive"]),
+        }
+    return out
+
+
 def pack_flags(lead: Any, appr_up: Any, appr_dn: Any, cell: Any, warm: Any) -> np.ndarray:
     """EXPORT_SPEC `flags` = (leadSide + 1) + 3*apprUp + 6*apprDn + 12*cellResearch + 24*warm (0..47)."""
     return ((np.asarray(lead, dtype=np.int64) + 1) + 3 * np.asarray(appr_up, dtype=np.int64)
@@ -989,6 +1061,73 @@ def select_best(d: np.ndarray, elig: np.ndarray, p: np.ndarray) -> Dict[str, np.
     return {"d": best_d, "p": best_p, "k": best_k, "viol": viol}
 
 
+def surrogate_challenger(side: int, lvl: np.ndarray, best: Mapping[str, np.ndarray], high: Any, low: Any,
+                         close: Any, atr14: Any, engine: Any, lvr: Any, cell: Any, H: int, n_ch: int, *,
+                         phi: str = "nr", compare: str = "tv9", retention: str = "closed",
+                         memoryless: bool = False) -> Dict[str, np.ndarray]:
+    """The surrogate stream's best target T per side under MATH F-30b (ARCH §20.2 R-23; module docstring). A
+    surrogate object is a price level P (its key). The incumbent (T of the previous engine bar) is removed this bar
+    (tgtChgWhy 2) when the window high (side +1) / low (side -1) of the bars since the previous engine bar trades
+    strictly through P; otherwise its d is the raw (P - close)/A or (close - P)/A of this bar, its prior is
+    f_pPrior at d~ and this bar's lvr and cell, and challenger_step decides with the rank-1 candidate c of
+    select_best (`best`; its key = lvl[t, k]). memoryless=True is the pre-R-23 stream (T = c on every engine bar),
+    whose replay columns are written too (a negative control for `check`). Off-engine bars: na outputs, state kept.
+    Returns per bar: kT, kC, pC, dInc (na: no incumbent or removed), why (tgtChgWhy, 0 unchanged, -9 off engine;
+    compute() writes na there), dT (the raw d of T)."""
+    h, l, c, A = _f(high), _f(low), _f(close), _f(atr14)
+    eng = np.asarray(engine, dtype=bool)
+    lv, ce = _f(lvr), np.asarray(cell, dtype=bool)
+    n = len(c)
+    out = {k: np.full(n, np.nan) for k in ("kT", "kC", "pC", "dInc", "dT")}
+    why = np.full(n, -9, dtype=np.int64)
+    inc_key: Optional[float] = None
+    ch_key: Any = None
+    ch = 0
+    win = float("nan")
+    for t in range(n):
+        x = h[t] if side > 0 else l[t]
+        win = x if win != win else (max(win, x) if side > 0 else min(win, x))
+        if not eng[t]:
+            continue
+        k = int(best["k"][t])
+        cand = Target(float(lvl[t, k]), float(best["p"][t])) if k >= 0 else None
+        inc = None
+        d_inc = float("nan")
+        if inc_key is not None:
+            through = bool(_cmp([win], ">" if side > 0 else "<", [inc_key], compare)[0])
+            if not through:
+                d_inc = (inc_key - c[t]) / A[t] if side > 0 else (c[t] - inc_key) / A[t]
+            p_inc = float(f_pPrior([d_inc], [lv[t]], bool(ce[t]), H, phi)[0])
+            inc = Target(inc_key, p_inc, d_inc, None, WHY_LIFECYCLE if through else None)
+        if memoryless:
+            # T = c; the why of a change is the incumbent's fate, or 7 (unexplained: no F-30b rule made it)
+            T = cand
+            if (None if T is None else T.key) == inc_key:
+                w = 0
+            elif inc is None:
+                w = WHY_FIRST
+            elif inc.why_gone is not None:
+                w = inc.why_gone
+            elif not retained(d_inc, None, retention, compare):
+                w = WHY_BAND
+            else:
+                w = WHY_UNEXPLAINED
+            ch_key, ch = None, 0
+        else:
+            s = challenger_step(inc, cand, ch_key, ch, n_ch, compare=compare, retention=retention)
+            T, w, ch_key, ch = s.T, s.why, s.chKey, s.ch
+        out["kC"][t] = np.nan if cand is None else cand.key
+        out["pC"][t] = np.nan if cand is None else cand.p
+        out["dInc"][t] = d_inc
+        out["kT"][t] = np.nan if T is None else T.key
+        out["dT"][t] = np.nan if T is None else (float(best["d"][t]) if T is cand else d_inc)
+        why[t] = w
+        inc_key = None if T is None else float(T.key)
+        win = float("nan")
+    out["why"] = why
+    return out
+
+
 # =====================================================================================================
 # Unit asserts (the S10 card)
 # =====================================================================================================
@@ -1068,7 +1207,7 @@ def compute(df: pd.DataFrame, tf_ms: int, symbol: Optional[str], params: Optiona
     const = s3.symbol_constants(symbol, tf_ms)
     tf_s = int(tf_ms // 1000)
     H = resolve_horizon(p["H"], tf_s, p["style"])
-    cls = const.get("assetClass") or "OTHER"
+    cls = _class_of(const)                              # ARCH §8.2: root sets only for futures (R-22)
     static_res = prior_cell_static(cls, tf_s, H)
     cell = prior_cell(static_res, lvr)
     engine = s3.data_ok(o, h, l, c, t, A, p["dataok_require_positive"], p["compare"])
@@ -1084,6 +1223,16 @@ def compute(df: pd.DataFrame, tf_ms: int, symbol: Optional[str], params: Optiona
         pm = f_pPrior(dm.reshape(-1), lvr_mat.reshape(-1), res_mat.reshape(-1), H, p["phi"]).reshape(n, K)
         sides[s] = select_best(dm, el, pm)
     dU, dD = sides["Up"]["d"], sides["Dn"]["d"]
+    # the best target per side: MATH F-30b on the surrogate objects (default BALANCED; ARCH §20.2 R-16, R-21, R-23)
+    # or the rank-1 candidate on every engine bar ("off", pre-R-23); the replay columns are written either way
+    sc = p["surrogate_challenger"]
+    chal: Dict[str, Dict[str, np.ndarray]] = {}
+    for s, sgn, lk in (("Up", 1, "lvlUp"), ("Dn", -1, "lvlDn")):
+        chal[s] = surrogate_challenger(sgn, pool[lk], sides[s], h, l, c, A, engine, lvr, cell, H,
+                                       N_CH.get(sc, 1), phi=p["phi"], compare=p["compare"],
+                                       retention=p["retention"], memoryless=(sc == "off"))
+    if sc != "off":
+        dU, dD = chal["Up"]["dT"], chal["Dn"]["dT"]
     pU = f_pPrior(dU, lvr, cell.astype(bool), H, p["phi"])
     pD = f_pPrior(dD, lvr, cell.astype(bool), H, p["phi"])
     eU = f_eta(dU, lvr, cell.astype(bool), H, p["phi"], p["eta_form"])
@@ -1092,8 +1241,10 @@ def compute(df: pd.DataFrame, tf_ms: int, symbol: Optional[str], params: Optiona
                                include_current=p["ring_includes_current"], window=p["ring_window"],
                                count=p["ds_count"], rounding=p["ds_round"])
     lead = np.where(engine, lead_side(pU, pD, p["compare"]), 0)
-    aU = approaching(pU, p["compare"]) & engine
-    aD = approaching(pD, p["compare"]) & engine
+    d_app = derived_constants(H)["d_app"]
+    aU = approaching(pU, p["compare"], dU, d_app) & engine        # the d_app guard only where pPrior is na (R-17)
+    aD = approaching(pD, p["compare"], dD, d_app) & engine
+    guard = (approach_guard_bound(pU, dU, d_app, p["compare"]) | approach_guard_bound(pD, dD, d_app, p["compare"]))
     e50U, e50D = eta50(dU, p["phi"], p["compare"]), eta50(dD, p["phi"], p["compare"])
     viol = (sides["Up"]["viol"] | sides["Dn"]["viol"]) & engine
     units = unit_asserts(p["phi"])
@@ -1105,7 +1256,7 @@ def compute(df: pd.DataFrame, tf_ms: int, symbol: Optional[str], params: Optiona
     out["warm"] = warm.astype(np.int8)
     out["engine"] = engine.astype(np.int8)
     out["dUp"], out["dDn"] = dU, dD
-    out["kUp"], out["kDn"] = sides["Up"]["k"], sides["Dn"]["k"]
+    out["kUp"], out["kDn"] = sides["Up"]["k"], sides["Dn"]["k"]      # the rank-1 candidate's lookback index
     out["pUp"], out["pDn"] = pU, pD
     out["logitUp"], out["logitDn"] = eU, eD
     out["dsUp"], out["dsDn"] = bf["ds_up"], bf["ds_dn"]
@@ -1123,6 +1274,10 @@ def compute(df: pd.DataFrame, tf_ms: int, symbol: Optional[str], params: Optiona
         ft["ftUp"][-1], ft["ftDn"][-1], ft["ftNeither"][-1] = tri["up"], tri["dn"], tri["neither"]
     for k, v in ft.items():
         out[k] = v
+    for s in ("Up", "Dn"):                                         # the replay columns (REPLAY_SPEC; R-23)
+        for nm in ("kT", "kC", "pC", "dInc"):
+            out[nm + s] = chal[s][nm]
+        out["why" + s] = np.where(chal[s]["why"] == -9, np.nan, chal[s]["why"])      # na off engine
     # the operator-rounding alternative (PineTS compares raw doubles): bars where the result would differ
     alt = "raw" if p["compare"] == "tv9" else "tv9"
     alt_lead = np.where(engine, lead_side(pU, pD, alt), 0)
@@ -1131,6 +1286,9 @@ def compute(df: pd.DataFrame, tf_ms: int, symbol: Optional[str], params: Optiona
         "constants": derived_constants(H), "symbol_constants": const, "units": units, "unit_fails": n_fail,
         "engine_first_bar": int(np.argmax(engine)) if engine.any() else None, "engine_bars": int(engine.sum()),
         "ds": bf["diag"], "rank_violation_bars": int(viol.sum()),
+        "cell_flips": cell_flips(cell, static_res, engine),                         # R-22 (Debug counter)
+        "approach_guard_bound_bars": int(np.count_nonzero(guard & engine)),        # R-17 (expected 0)
+        "challenger": _challenger_diag(chal, engine, sc, lvr, cell, H, p),
         "compare_alternative": alt,
         "alt_differs": {
             "lead": int(np.count_nonzero(alt_lead != lead)),
@@ -1202,6 +1360,9 @@ def summarize(df: pd.DataFrame, out: pd.DataFrame, diag: Mapping[str, Any], *, s
     res["ds_diag"] = dsd
     res["alt_compare"] = {"alternative": diag["compare_alternative"], "bars_differing": diag["alt_differs"]}
     res["last_bar"] = {"d": diag["last_bar_d"], "race": diag["last_bar_race"]}
+    res["cell_flips"] = diag["cell_flips"]                                        # R-22
+    res["approach_guard_bound_bars"] = diag["approach_guard_bound_bars"]          # R-17
+    res["challenger"] = diag["challenger"]                                        # R-16, R-21, R-23
     return res
 
 
@@ -1245,11 +1406,14 @@ def load_export(path: str) -> Tuple[Dict[str, Any], Dict[str, str]]:
             v = pd.to_numeric(frame[c], errors="coerce").to_numpy(dtype=np.float64)
             plots[str(c)] = [None if x != x else float(x) for x in v]
         meta = {"_format": "csv", "source": os.path.abspath(path), "bars": len(times)}
-    found: Dict[str, str] = {}
-    for e in EXPORT_SPEC:
+    found: Dict[str, Any] = {}
+    for e in EXPORT_SPEC + REPLAY_SPEC:
         for title in [e["name"]] + e["titles"]:
             if title in plots:
                 found[e["name"]] = title
+                break
+            if e["kind"] == "key" and all(f"{title} {part}" in plots for part in KEY_PARTS):
+                found[e["name"]] = [f"{title} {part}" for part in KEY_PARTS]      # the R-50 triple
                 break
     return {"meta": meta, "times": list(times), "plots": plots}, found
 
@@ -1259,6 +1423,26 @@ def _col(run: Dict[str, Any], title: Optional[str]) -> np.ndarray:
         return np.full(len(run["times"]), np.nan)
     return np.array([np.nan if v is None or isinstance(v, str) else float(v) for v in run["plots"][title]],
                     dtype=np.float64)
+
+
+def _key_col(run: Dict[str, Any], found_entry: Any) -> Tuple[List[Any], List[int]]:
+    """A replay key column: one scalar plot (na -> None) or the R-50 triple (keyTk, kind, formT) as a tuple (all
+    three na -> None). Returns the keys and the bars where a triple is partly na (a contract violation)."""
+    if isinstance(found_entry, str):
+        return _keys(_col(run, found_entry)), []
+    cols = [_col(run, t) for t in found_entry]
+    keys: List[Any] = []
+    partial: List[int] = []
+    for i in range(len(run["times"])):
+        v = tuple(float(c[i]) for c in cols)
+        nas = sum(1 for x in v if x != x)
+        if nas:
+            keys.append(None)
+            if nas < len(v):
+                partial.append(i)
+        else:
+            keys.append(v)
+    return keys, partial
 
 
 def _resolve(path: Optional[str]) -> Optional[str]:
@@ -1295,7 +1479,7 @@ def reference_from_export(run: Dict[str, Any], found: Mapping[str, str], *, lvr:
     const = s3.symbol_constants(symbol, tf_ms)
     tf_s = int(tf_ms // 1000)
     H = resolve_horizon(p["H"], tf_s, p["style"])
-    cls = const.get("assetClass") or "OTHER"
+    cls = _class_of(const)                              # ARCH §8.2: root sets only for futures (R-22)
     static_res = prior_cell_static(cls, tf_s, H)
     cell = prior_cell(static_res, lvr)
     res = cell.astype(bool)
@@ -1323,7 +1507,10 @@ def reference_from_export(run: Dict[str, Any], found: Mapping[str, str], *, lvr:
     bf_p = draw_score_bruteforce(eU_p, eD_p, warm, engine, **kw)
     bf_r = draw_score_bruteforce(eU, eD, warm, engine, **kw)
     lead = np.where(engine, lead_side(pU, pD, p["compare"]), 0)
-    aU, aD = approaching(pU, p["compare"]) & engine, approaching(pD, p["compare"]) & engine
+    d_app = derived_constants(H)["d_app"]
+    aU = approaching(pU, p["compare"], dU, d_app) & engine        # the d_app guard only where pPrior is na (R-17)
+    aD = approaching(pD, p["compare"], dD, d_app) & engine
+    guard = approach_guard_bound(pU, dU, d_app, p["compare"]) | approach_guard_bound(pD, dD, d_app, p["compare"])
     e50 = pack_eta50(eta50(dU, p["phi"], p["compare"]), eta50(dD, p["phi"], p["compare"]))
     ref = pd.DataFrame({"time": t})
     ref["pUp"], ref["pDn"], ref["logitUp"], ref["logitDn"] = pU, pD, eU, eD
@@ -1349,8 +1536,98 @@ def reference_from_export(run: Dict[str, Any], found: Mapping[str, str], *, lvr:
     }
     info = {"H": H, "assetClass": cls, "cell_static_research": bool(static_res), "warm_from": warm_from,
             "ds_diag_pine_eta": bf_p["diag"], "ds_diag_ref_eta": bf_r["diag"], "compare_sensitive_bars": sens,
-            "constants": derived_constants(H)}
+            "constants": derived_constants(H), "cell_flips": cell_flips(cell, static_res, engine),
+            "approach_guard_bound_bars": int(np.count_nonzero(guard & engine))}
     return ref, info
+
+
+def _replay_seed(run: Dict[str, Any], meta: Mapping[str, Any]) -> bool:
+    """Whether the export starts after bar_index 0 (kappa and ch before it unknown): a PineTS JSON starts at 0; a
+    CSV starts at 0 only when its `bar`/`bar_index` column says so (a TradingView export need not)."""
+    if meta.get("_format") != "csv":
+        return False
+    bar_col = next((c for c in ("bar", "bar_index") if c in run["plots"]), None)
+    return True if bar_col is None else not (_col(run, bar_col)[0] == 0)
+
+
+def _replay_gates(run: Dict[str, Any], found: Mapping[str, Any], ref: pd.DataFrame, lvr: np.ndarray,
+                  engine: np.ndarray, info: Mapping[str, Any], p: Mapping[str, Any], meta: Mapping[str, Any],
+                  gates: Dict[str, bool], L: List[str], show: int) -> Dict[str, Any]:
+    """check()'s challenger replay per side (ARCH §20.2 R-23): gate replay<Side> = 0 replay mismatches and 0
+    export-contract violations; gate why<Side> (when whyUp/whyDn are exported) = the exported tgtChgWhy equals the
+    replay's on every gated bar where T matched (a removal the replay cannot attribute must be 2, 3 or 4; 7 never)."""
+    nch = N_CH[p["mode"]]
+    seed = _replay_seed(run, meta)
+    cell_v = ref["cell"].to_numpy()
+    out: Dict[str, Any] = {"mode": p["mode"], "n_ch": nch, "seed": seed, "retention": p["retention"]}
+    L.append(f"  [gate] challenger replay (MATH F-30b; mode {p['mode']}, n_ch {nch}; retention {p['retention']} "
+             f"0 {'<=' if p['retention'] == 'closed' else '<'} d <= 6.6; "
+             f"{'seeded at the first engine bar' if seed else 'from bar_index 0'}):")
+    idx = np.flatnonzero(engine)
+    for s_ in ("Up", "Dn"):
+        kT, partT = _key_col(run, found["kT" + s_])
+        kC, partC = _key_col(run, found["kC" + s_])
+        pC, dI = _col(run, found["pC" + s_]), _col(run, found["dInc" + s_])
+        dT, pT = _col(run, found["d" + s_]), _col(run, found["p" + s_])
+        r = replay_side(kT, kC, pC, dI, lvr, cell_v, info["H"], engine, nch, phi=p["phi"], compare=p["compare"],
+                        retention=p["retention"], seed=seed)
+        alt = "open" if p["retention"] == "closed" else "closed"
+        r_alt = replay_side(kT, kC, pC, dI, lvr, cell_v, info["H"], engine, nch, phi=p["phi"],
+                            compare=p["compare"], retention=alt, seed=seed)
+        # the export contract (usage card §2.2): T exists iff d does; T = c on a bar -> pPrior(T) = pPrior(c);
+        # an incumbent kept -> d(T) = dInc; a key triple is all na or all present
+        con = {int(t) for t in r["contract"]} | {t for t in partT + partC if engine[t]}
+        prev: Any = None
+        for t in idx:
+            if (kT[t] is None) != (dT[t] != dT[t]):
+                con.add(int(t))
+            if kT[t] is not None and kT[t] == kC[t] and not abs(pT[t] - pC[t]) <= TOL_REL * max(1.0, abs(pC[t])):
+                con.add(int(t))
+            if (prev is not None and kT[t] == prev and dI[t] == dI[t]
+                    and not abs(dT[t] - dI[t]) <= TOL_REL * max(1.0, abs(dI[t]))):
+                con.add(int(t))
+            prev = kT[t]
+        con_l = sorted(con)
+        mism = r["mismatch"]
+        gates["replay" + s_] = not mism and not con_l
+        w = r["why"][idx]
+        by_why = {("2-4" if k == WHY_REMOVED else str(k)): int(np.count_nonzero(w == k))
+                  for k in sorted(set(w.tolist())) if k != 0 and k != -9}
+        out[s_] = {"engine_bars": int(len(idx)), "mismatch": len(mism), "contract": len(con_l),
+                   "ungated": len(r["ungated"]), "changes_by_why": by_why,
+                   "threshold_sensitive": len(r["threshold_sensitive"]), "kept_at_d0": len(r["kept_at_d0"]),
+                   "alt_retention_mismatch": len(r_alt["mismatch"]), "first_mismatches": mism[:show]}
+        L.append(f"    T{s_}: {len(idx)} engine bars; {len(mism)} replay mismatches, {len(con_l)} contract violations"
+                 f" -> {'OK' if gates['replay' + s_] else 'FAIL'}; T changes by tgtChgWhy {by_why}; "
+                 f"ungated (seed) {len(r['ungated'])}")
+        L.append(f"      info: kept at d = 0 (R-16) {len(r['kept_at_d0'])} bars; the {alt} band would differ on "
+                 f"{len(r_alt['mismatch'])}; lead test within 1e-9 of its threshold on "
+                 f"{len(r['threshold_sensitive'])}")
+        for t in mism[:show]:
+            L.append(f"      bar {t}: exported T {kT[t]!r}, replay T {r['T'][t]!r}; c {kC[t]!r} pC {pC[t]!r}; "
+                     f"dInc {dI[t]!r} pInc {float(r['pInc'][t])!r}")
+        for t in con_l[:show]:
+            L.append(f"      contract bar {t}: T {kT[t]!r} d {dT[t]!r} p {pT[t]!r}; c {kC[t]!r} pC {pC[t]!r}; "
+                     f"dInc {dI[t]!r}")
+        if "why" + s_ in found:
+            wP = _col(run, found["why" + s_])
+            skip = set(r["ungated"]) | set(mism)
+            bad = []
+            for t in idx:
+                if int(t) in skip:
+                    continue
+                rw = int(r["why"][t])
+                ok_ = (wP[t] in (WHY_LIFECYCLE, WHY_EJECTED, WHY_TRIMMED)) if rw == WHY_REMOVED else (wP[t] == rw)
+                if not ok_:
+                    bad.append(int(t))
+            n7 = int(np.count_nonzero(wP[idx] == WHY_UNEXPLAINED))
+            gates["why" + s_] = not bad
+            out[s_]["why_mismatch"], out[s_]["why_7"] = len(bad), n7
+            L.append(f"    [gate] '{found['why' + s_]}' = tgtChgWhy (R-21) vs the replay: {len(bad)} mismatches "
+                     f"(code 7 'unexplained' on {n7} bars) -> {'OK' if not bad else 'FAIL'}")
+            for t in bad[:show]:
+                L.append(f"      bar {t}: exported why {wP[t]!r}, replay why {int(r['why'][t])}")
+    return out
 
 
 @dataclasses.dataclass
@@ -1376,6 +1653,9 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
     missing = [e["name"] for e in EXPORT_SPEC if e["required"] and e["name"] not in found]
     if p["lvr_source"] == "export" and "lvr" not in found:
         missing.append("lvr")
+    replay_missing = [nm for nm in REPLAY_REQUIRED if nm not in found]
+    if p["replay"] == "require":                          # the S10 challenger replay is a gate (ARCH §20.2 R-23)
+        missing += replay_missing
     if missing:
         L.append("CANNOT CHECK: missing required plots " + ", ".join(
             f"{m} (titles {_SPEC[m]['titles']})" for m in missing))
@@ -1475,6 +1755,14 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
                  f"{lg_sum['logit' + s_]['max_ratio_to_tol']:.3g} -> {'OK' if gates['logit' + s_] else 'FAIL'}")
         for i in np.flatnonzero(bad | (np.isnan(a) != np.isnan(b)))[:show]:
             L.append(f"      bar {i}: pine {a[i]!r} ref {b[i]!r} p_ref {pr[i]!r} tol {tol[i]:.3g}")
+    # the challenger replay (MATH F-30b; ARCH §20.2 R-16, R-21, R-23): the exported T sequence must equal the pure
+    # function replayed from the exported rank-1 keys and pPrior and the incumbent's exported d
+    rp_sum: Dict[str, Any] = {}
+    if p["replay"] == "off" or (p["replay"] == "auto" and replay_missing):
+        L.append(f"  [info] challenger replay NOT RUN (replay '{p['replay']}'; replay plots missing: "
+                 f"{', '.join(replay_missing) or 'none'})")
+    else:
+        rp_sum = _replay_gates(run, found, ref, lvr, engine, info, p, meta, gates, L, show)
     # DS range
     ds_all = np.concatenate([_col(run, found["dsUp"])[engine], _col(run, found["dsDn"])[engine]])
     ds_all = ds_all[~np.isnan(ds_all)]
@@ -1486,7 +1774,8 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
     units = unit_asserts(p["phi"])
     gates["unit_python"] = all(u["pass"] for u in units)
     for u in units:
-        val = u["value"] if not isinstance(u["value"], dict) else {k: round(v, 6) for k, v in u["value"].items()}
+        val = u["value"] if not isinstance(u["value"], dict) else {
+            k: (round(v, 6) if isinstance(v, float) else v) for k, v in u["value"].items()}
         L.append(f"  [gate] {u['id']} {u['what']}: {val} -> {'OK' if u['pass'] else 'FAIL'}")
     # optional exports
     opt: Dict[str, Any] = {}
@@ -1522,6 +1811,8 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
     sens = info["compare_sensitive_bars"]
     L.append(f"  [info] bars where raw vs nine-digit comparisons differ: lead {len(sens['lead'])}, approaching "
              f"{len(sens['appr'])}, ETA50 {len(sens['eta50'])}")
+    L.append(f"  [info] prior cell flips after the first RESEARCH engine bar (R-22, ring kept): {info['cell_flips']}; "
+             f"Approaching decided by the d_app guard (R-17, pPrior na): {info['approach_guard_bound_bars']} bars")
     ok = all(gates.values())
     L.append(f"  reference written: {ref_out}")
     L.append("VERDICT: " + ("PASS (every gated S10 check holds)" if ok else
@@ -1532,7 +1823,9 @@ def check(export_path: str, *, data: Optional[str] = None, bars: Optional[int] =
                          c_.value_mismatch, "na_mismatch": c_.na_mismatch, "max_abs": c_.max_abs}
                         for c_ in res.columns],
             "ds_diag": {k: (len(v) if isinstance(v, list) else v) for k, v in dg.items()},
-            "compare_sensitive": {k: len(v) for k, v in sens.items()}, "units": units, "logits": lg_sum}
+            "compare_sensitive": {k: len(v) for k, v in sens.items()}, "units": units, "logits": lg_sum,
+            "replay": rp_sum, "cell_flips": info["cell_flips"],
+            "approach_guard_bound_bars": info["approach_guard_bound_bars"]}
     return CheckResult(0 if ok else 1, L, summ)
 
 
@@ -1541,9 +1834,13 @@ def export_csv(pinets_json: str, out_csv: str) -> str:
     run, found = load_export(pinets_json)
     frame = pd.DataFrame({"time": np.asarray(run["times"], dtype=np.int64),
                           "bar": np.arange(len(run["times"]), dtype=np.int64)})
-    for e in EXPORT_SPEC:
-        if e["name"] in found:
-            frame[e["name"]] = _col(run, found[e["name"]])
+    for e in EXPORT_SPEC + REPLAY_SPEC:
+        f_ = found.get(e["name"])
+        if isinstance(f_, str):
+            frame[e["name"]] = _col(run, f_)
+        elif f_ is not None:                                   # an R-50 key triple: three columns
+            for part, title in zip(KEY_PARTS, f_):
+                frame[f"{e['name']} {part}"] = _col(run, title)
     os.makedirs(os.path.dirname(os.path.abspath(out_csv)) or ".", exist_ok=True)
     buf = io.StringIO()
     frame.to_csv(buf, index=False, na_rep="")
@@ -1579,10 +1876,16 @@ def _load_params(s: Optional[str]) -> Optional[Dict[str, Any]]:
 
 
 FORMULAS = {
-    "dUp/dDn": "surrogate best target distance (ATR14, unclamped); na when the side has no eligible level",
-    "kUp/kDn": "index of the surrogate lookback (10, 30, 90, 270) of the best level; -1 none",
+    "dUp/dDn": "d of the surrogate best target T (ATR14, unclamped; a retained incumbent may lie in [0, 0.25) or "
+               "(6, 6.6]); na when the side has no T",
+    "kUp/kDn": "index of the surrogate lookback (10, 30, 90, 270) of the rank-1 candidate c; -1 none",
     "pUp/pDn": "f_pPrior(d, lvr, cell, H): RESEARCH sigmoid(eta) or NONE f_p0(d~, H) (F-28/F-29; ARCH §8.2)",
-    "logitUp/logitDn": "eta* (F-33): RESEARCH eta, NONE logit(clamp(p0, 1e-6, 1-1e-6))",
+    "logitUp/logitDn": "eta* (F-33; ARCH §20.2 R-18): logit(clamp(pPrior, 1e-6, 1-1e-6)) in both cells",
+    "kTUp/kTDn": "key (price level) of T after this bar's update; na none (R-23 replay)",
+    "kCUp/kCDn, pCUp/pCDn": "key and pPrior of the rank-1 eligible candidate c (R-23)",
+    "dIncUp/dIncDn": "raw d of the incumbent (T of the previous engine bar) while alive; na none / removed",
+    "whyUp/whyDn": "tgtChgWhy (R-21): 1 first, 2 lifecycle, 5 band, 6 challenger, 7 unexplained (memoryless "
+                   "stream only), 0 unchanged, na off engine",
     "dsUp/dsDn": "Draw Score: round(100 * #{x <= eta*} / #R) over the ring of the last 500 bars (>= 513)",
     "ringN": "#R after this bar's push", "cell": "1 RESEARCH / 0 NONE on this bar", "warm": "bar_index >= 513",
     "engine": "dataOK (ref_s3_atr.data_ok)", "lead": "leadSide (F-31)", "apprUp/apprDn": "pPrior >= 0.5 (F-32)",
@@ -1629,7 +1932,8 @@ def _main_compute(args: List[str]) -> int:
     summ = summarize(df, out, diag, symbol=symbol, tf_ms=tf_ms, params=p)
     meta = {"input": df.attrs["input"], "reference": "ref_s10_prior", "step": "S10", "params": p, "tf_ms": tf_ms,
             "symbol": symbol, "H": diag["H"], "warmup": {}, "gated_columns": GATED, "exact_columns": EXACT,
-            "plot_map": PLOT_MAP, "optional_plot_map": OPTIONAL_PLOT_MAP, "formulas": FORMULAS,
+            "plot_map": PLOT_MAP, "optional_plot_map": OPTIONAL_PLOT_MAP, "replay_plot_map": REPLAY_PLOT_MAP,
+            "formulas": FORMULAS,
             "surrogate": "rolling-extreme levels (module docstring); NOT the APEX candidate set"}
     rc.write_outputs(out, a.out, meta, argv=[os.path.abspath(__file__)] + args)
     spath = a.out[: -len(".csv.gz")] + ".summary.json" if a.out.endswith(".csv.gz") else a.out + ".summary.json"
@@ -1647,6 +1951,12 @@ def _main_compute(args: List[str]) -> int:
               f"exact-tie side-bars {summ['ds_diag']['exact_tie_bars']}; near ties {summ['ds_diag']['near_tie_bars']}; "
               f"half ties {summ['ds_diag']['half_tie_bars']}; rank violations {summ['rank_violation_bars']}; "
               f"unit fails {diag['unit_fails']}")
+        ch = diag["challenger"]
+        print(f"  best target: {ch['stream']}; T changes by tgtChgWhy up {ch['Up']['changes_by_why']} down "
+              f"{ch['Dn']['changes_by_why']}; kept at d = 0 {ch['Up']['kept_at_d0_bars']}/"
+              f"{ch['Dn']['kept_at_d0_bars']}; "
+              f"self-replay (n_ch {ch['Up']['self_replay_n_ch']}) mismatches {ch['Up']['self_replay_mismatch']}/"
+              f"{ch['Dn']['self_replay_mismatch']}; cell flips {diag['cell_flips']}")
         print(f"  wrote {a.out} (+ .meta.json, .summary.json)")
     return 0
 
