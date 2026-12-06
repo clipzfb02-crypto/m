@@ -35,10 +35,11 @@ event list parsed once)
    - An instance exists only if some chart bar of the run overlaps it (weekends and closed days have none). An
      instance whose S is before the run's first bar is PARTIAL (a --skip run started inside it); its finalisation
      bar is excluded by the sidecar warm-up. An instance with no value (no bar-open member and no intrabar in
-     [S, E), e.g. an early close) finalises nothing by default (DESIGN-SILENT; `empty_instances`="na" emits na).
+     [S, E), e.g. an early close) finalises nothing by default (ARCH §20.2 R-30; `empty_instances`="na" emits na).
+   Two instances finalising on one bar both finalise (R-30: each session's held level takes its own instance).
 2. Slot index (MATH F-17, E4 tod_bucket): floor(local minutes after midnight in the template's home zone / m),
-   m = 30 on charts below 1h, 60 on 1h charts, na above 1h (pct_raw there). Home zone: CME/FX/equity
-   America/New_York, crypto Etc/UTC.
+   m = 30 on charts below 1h, 60 on 1h charts, na above 1h (pct_raw there) and na with no template (ARCH §20.2 R-28:
+   no home zone; REG SES-01). Home zone: CME/FX/equity America/New_York, crypto Etc/UTC.
 3. THIN_WINDOW (MATH F-24, E12 C3): CME template only, 16:00 <= hour(time, "America/New_York") < 18.
 4. Break calendar (MATH F-24, ARCH §11.2, BUILD_PLAN S6). Template intervals [B_s, B_e) in the home zone:
    CME: daily halt Mon-Thu 17:00-18:00 ET (type 1 HALT), weekend Fri 17:00 -> Sun 18:00 ET (type 2 WEEKEND);
@@ -46,22 +47,32 @@ event list parsed once)
    OVERNIGHT), Fri 16:00 -> Mon 09:30 (type 2); crypto: none; unknown template: na (gap risk INCOMPLETE, F-24).
    Holidays and early closes are NOT predicted (BUILD_PLAN S6); the observed-gap check lists them.
    For bar t (origin T0 = time_close_t, the FAST entry bar's nominal open, ARCH §11.3) a break j is AHEAD iff
-   B_s >= T0 (ARCH §11.2 "Break boundary", MATH F-24 "time_close_t <= T_b", BUILD_PLAN S6: it starts at or after the
-   decision bar's close; inclusive, so the bar that closes at 17:00 ET counts that day's halt with k = 0; a break
-   already in progress at T0, e.g. a print inside the halt, is not this plan's), and k_j = ceil(max(0, TT(B_s) - TT(T0)) / dt) with TT = trading time (calendar time minus the template
-   breaks before it) and dt = the chart TF: bar t + k_j is the last bar before break j, i.e. "bars held before the
-   break" (F-24's words; ARCH §11.2 "bars from entry to break j"). Break j is IN (t, t + H] iff its reopen bar
-   t + k_j + 1 <= t + H, i.e. 0 <= k_j <= H - 1. Outputs brkN (count), brkK1..3, brkT1..3 (first three, nearest first).
+   B_e >= T0 (ARCH §20.2 R-26; ARCH §11.2 "Break boundary", MATH F-24, REG SES-04: a break belongs to the plan iff
+   B_e >= time_close and B_s < the horizon end; inclusive, so the bar that closes at 17:00 ET counts that day's halt
+   with k = 0; a break already in progress at T0 (B_s < T0 <= B_e: a print inside the halt, a CME 4h bar whose close
+   falls in the halt) belongs with k = 0, N = 1), and k_j = ceil(max(0, TT(B_s) - TT(T0)) / dt) with TT = trading
+   time (calendar time minus the template breaks before it; ARCH §20.2 R-27: k_b = max(0, ceil((T_b - T_e - D_b)/dt)),
+   D_b = the template breaks inside [T_e, T_b)) and dt = the chart TF: bar t + k_j is the last bar before break j,
+   i.e. "bars held before the break" (F-24's words; ARCH §11.2 "bars from entry to break j"). Break j is IN
+   (t, t + H] iff its reopen bar t + k_j + 1 <= t + H, i.e. 0 <= k_j <= H - 1. Outputs brkN (count), brkK1..3,
+   brkT1..3 (first three, nearest first).
+4b. HOLE (MATH F-06, REG DQ-02, ARCH §20.2 R-25; S6 narrows M01's flag): HOLE_t iff the gap [time_close_{t-1},
+   time_t) minus its overlap with the template's scheduled breaks exceeds 4 h (strict); holidays and early closes
+   are not predicted, so they are HOLEs; no template (and crypto, which has no breaks): every > 4 h gap. Bar 0 is
+   never a HOLE. Output `hole` (0/1).
 5. Events (ARCH §11.3, MATH F-25, E12 C5). `input.text_area` text, one line "YYYY-MM-DD HH:MM T" in America/New_York,
-   T in {A-FOMC, A, B}; parsed once into <= 200 (time, tier) pairs (first 200 valid lines). evParsed = the number
-   kept (n read), evRejected = the number rejected (m; format, date, time or tier); both constant per run (ARCH
-   §11.3 "events: n read, m rejected"; valid lines beyond 200 are neither, DESIGN-SILENT, summary dropped_over_cap). Windows [e - pre,
+   T in {A-FOMC, A, B} (case-insensitive); each line trimmed and its inner runs of spaces collapsed to one (ARCH §20.2
+   R-30); parsed once into <= 200 (time, tier) pairs (first 200 valid lines). evParsed = the number
+   kept (n read), evRejected = the number rejected (m; format, date, time or tier, and every valid line beyond 200,
+   "over the 200 cap", ARCH §20.2 R-30); both constant per run (ARCH §11.3 "events: n read, m rejected"; the summary
+   also counts the over-cap lines in dropped_over_cap; `over_cap`="drop" restores the first version, which counted
+   them in neither). Windows [e - pre,
    e + post): A-FOMC 5/120, A 5/45, B 2/15 min; POOR part of tier A and A-FOMC: [e - pre, e + 15 min). An interval
    [a, b) is in a window iff a < e + post and b > e - pre (F-25); code 2 = POOR, 1 = MARGINAL (rest of a tier-A
    window, any tier-B window), 0 = none; the max over events. evDecision = bar [time, time_close); evEntry1 =
    [time_close, time_close + dt); evEntry2 = [time_close + dt, time_close + 2 dt) (the next two bars' nominal
    intervals, ARCH §11.3); evInH = 1 iff some e in (time_close, time_close + H dt] (F-25). evList: 0 OK, 1 EMPTY
-   (no valid line), 2 STALE (every event e < time, E12 C4 rule 6).
+   (no valid line), 2 STALE (every listed event e < the bar's open time, ARCH §20.2 R-30; E12 C4 rule 6).
 
 WHERE ARCH AND THE EXPERIMENT CODE DIFFER (ARCH wins; implemented as ARCH, the alternative is a --params switch)
 - E8 truth uses 1-minute bars with a coverage filter (>= 60% of the session's minutes) and Panama-adjusted prices
@@ -75,13 +86,13 @@ WHERE ARCH AND THE EXPERIMENT CODE DIFFER (ARCH wins; implemented as ARCH, the a
   ARCH needs k_j for up to 3 breaks: k_j counts bars (trading time). F-24's literal k_b = ceil((T_b - T_e)/dt)
   equals this for the first break only; later breaks would be over-counted by the earlier breaks' durations
   (`k_rule`="calendar" reproduces F-24 literally).
-- Break boundary (verifier fix 2026-12-06): ARCH §11.2, MATH F-24, BUILD_PLAN S6 and E12's R10-fixed sketch
-  (`time_close > haltToday ? tomorrow : today`) all put a break in the plan iff B_s >= time_close. The first version
-  of this module used B_e >= time_close, which also kept a break already in progress at the bar's close (NQ 1h
-  2026-03-18 17:00 ET, a print inside the halt: k1 0 instead of 23). `ahead_rule`="end" keeps that reading for
-  triage. On charts whose bar straddles a break start (a CME 4h bar 14:00-18:00 ET, the 15:30 bar of a 1h RTH equity
-  chart, both with time_close = time + tf) the ARCH rule skips the break in progress although its reopen gap acts
-  on the plan; ARCH residual, reported in the usage card (no S6 acceptance dataset has such bars).
+- Break boundary (design ruling ARCH §20.2 R-26, 2026-12-06; governs): a break belongs to the plan iff
+  B_e >= time_close and B_s < the horizon end, so a break in progress at the decision bar's close counts with k = 0
+  (`ahead_rule`="end", the default). The verifier fix of 2026-12-06 had implemented the then ARCH §11.2 / F-24 /
+  BUILD_PLAN S6 / E12 sketch reading B_s >= time_close (`ahead_rule`="start", kept for triage), which skipped the
+  break in progress on bars that straddle a break start (a CME 4h bar 14:00-18:00 ET, the 15:30 bar of a 1h RTH
+  equity chart) or lie inside it (NQ 1h 2026-03-18 17:00 ET, a print inside the halt: k1 23 under "start", 0 under
+  "end"), although the reopen gap acts on that plan's frozen I and T (F-58).
 - Template: ARCH §17.5 and A-42 (MATH F-24, E12 C4 rule 7): futures get the CME template only on a CME, CBOT, COMEX
   or NYMEX prefix; other futures get none (no halts, thin multiplier off, gap risk INCOMPLETE). Default
   `cme_requires_prefix`=true since the verifier fix (the first version defaulted to false, giving a EUREX symbol the
@@ -112,13 +123,14 @@ OUTPUT (one row per chart bar; time = bar open, epoch ms UTC; na = NaN = empty c
   slotIdx thinWin brkN brkK1 brkK2 brkK3 brkT1 brkT2 brkT3 brkT (= 100 T1 + 10 T2 + T3)
   evDecision evEntry1 evEntry2 evInH ev (= 1000 evDecision + 100 evEntry1 + 10 evEntry2 + evInH) evList
   evParsed evRejected  the parse count "n read, m rejected" (constant per run)
+  hole         HOLE_t (0/1; item 4b): the gap before this bar, net of the template's scheduled breaks, > 4 h
   gapObs gapPred (diagnostic: observed gap > 30 min before this bar; predicted break type between the previous bar and
                this one, 0 none)
 
 API (pure functions; Phase 6 SUT-R imports them)
   SESSIONS, SessionDef, TEMPLATES, Template, template_for, SYMBOL_PRESETS, symbol_info, tf_minutes, default_horizon,
   local_to_utc_ms, local_fields, session_bounds_for_bars, aggregate_ltf, session_levels, slot_index, thin_window,
-  break_calendar, trading_time, break_offsets, gap_check, parse_events, event_codes, event_state, e8_truth,
+  break_calendar, trading_time, break_offsets, hole_flags, gap_check, parse_events, event_codes, event_state, e8_truth,
   gap_check_bars (the S6 gap acceptance on any brkK1 series, also the Pine's: --check-pinets), check_pinets_gaps,
   compute (load + all), main.
 """
@@ -147,7 +159,8 @@ from zoneinfo import ZoneInfo  # noqa: E402
 __all__ = [
     "SESSIONS", "SessionDef", "TEMPLATES", "Template", "template_for", "SYMBOL_PRESETS", "symbol_info", "tf_minutes",
     "default_horizon", "local_to_utc_ms", "local_fields", "session_bounds_for_bars", "aggregate_ltf",
-    "session_levels", "slot_index", "thin_window", "break_calendar", "trading_time", "break_offsets", "gap_check",
+    "session_levels", "slot_index", "thin_window", "break_calendar", "trading_time", "break_offsets", "hole_flags",
+    "gap_check",
     "parse_events", "event_codes", "event_state", "e8_truth", "compute", "main", "REFERENCE", "gap_check_bars",
     "check_pinets_gaps", "EXACT_COLUMNS",
     "METHOD_APPROX", "METHOD_LTF", "METHOD_GRID", "BRK_HALT", "BRK_WEEKEND", "BRK_OVERNIGHT",
@@ -206,7 +219,7 @@ TEMPLATES: Dict[str, Template] = {
     "CRYPTO": Template("CRYPTO", "Etc/UTC", None, 0, 1.0),
     "EQUITY": Template("EQUITY", "America/New_York", None, 0, 0.19),
 }
-# DESIGN-SILENT (ARCH names the four classes only): syminfo.type -> template.
+# ARCH §20.2 R-30 (was DESIGN-SILENT): syminfo.type -> template; any other type -> none.
 TYPE_TO_TEMPLATE = {"futures": "CME", "forex": "FX", "crypto": "CRYPTO", "stock": "EQUITY", "fund": "EQUITY",
                     "dr": "EQUITY", "index": "EQUITY"}
 CME_PREFIXES = ("CME", "CBOT", "COMEX", "NYMEX")
@@ -531,7 +544,8 @@ def session_levels(chart: pd.DataFrame, tf_min: int, sessions: Sequence[SessionD
 # ---------------------------------------------------------------------------------------------------------------
 def slot_index(t_ms: np.ndarray, tf_min: int, template: Optional[str]) -> np.ndarray:
     """MATH F-17 / E4 tod_bucket: floor(local minutes after midnight / m) in the template's home zone; m = 30 below
-    1h, 60 on 1h; na above 1h or for an unknown template (DESIGN-SILENT: no home zone)."""
+    1h, 60 on 1h; na above 1h or for an unknown template (ARCH §20.2 R-28: no home zone, so pi = pct_raw, no slot
+    tables, RVOL and THIN na; crypto keeps its UTC template)."""
     n = len(t_ms)
     if template is None or tf_min > 60:
         return np.full(n, np.nan)
@@ -604,11 +618,13 @@ def trading_time(x: np.ndarray, bs: np.ndarray, be: np.ndarray) -> np.ndarray:
 
 
 def break_offsets(t_ms: np.ndarray, tf_min: int, H: int, template: Optional[str], *, k_rule: str = "trading",
-                  max_list: int = 3, tz_rule: str = "zoneinfo", ahead_rule: str = "start") -> Dict[str, np.ndarray]:
+                  max_list: int = 3, tz_rule: str = "zoneinfo", ahead_rule: str = "end") -> Dict[str, np.ndarray]:
     """Per bar: brkN and the first `max_list` (k_j, type_j) of the breaks in (t, t + H] (module docstring item 4).
-    k_rule "trading" (bars held before the break; default) or "calendar" (MATH F-24's literal ceil((B_s - T0)/dt)).
-    ahead_rule "start" (ARCH §11.2 / F-24: B_s >= time_close; default) or "end" (B_e >= time_close: also a break in
-    progress at the bar's close, the first version of this module)."""
+    k_rule "trading" (bars held before the break, ARCH §20.2 R-27; default) or "calendar" (MATH F-24's old literal
+    ceil((B_s - T0)/dt)).
+    ahead_rule "end" (ARCH §20.2 R-26, default: B_e >= time_close, so a break in progress at the bar's close
+    belongs with k = 0) or "start" (B_s >= time_close: the pre-ruling ARCH §11.2 / F-24 text, the 2026-12-06
+    verifier-fix default; triage only)."""
     t = np.asarray(t_ms, dtype=np.int64)
     n = len(t)
     dt = int(tf_min) * MIN
@@ -633,9 +649,9 @@ def break_offsets(t_ms: np.ndarray, tf_min: int, H: int, template: Optional[str]
     TT0 = trading_time(tc, bs, be)
     TTb = trading_time(bs, bs, be)
     if ahead_rule == "start":
-        j0 = np.searchsorted(bs, tc, side="left")         # first break with bs >= time_close (ARCH §11.2, F-24)
+        j0 = np.searchsorted(bs, tc, side="left")         # first break with bs >= time_close (pre-R-26 reading)
     elif ahead_rule == "end":
-        j0 = np.searchsorted(be, tc, side="left")         # first break with be >= time_close (triage reading)
+        j0 = np.searchsorted(be, tc, side="left")         # first break with be >= time_close (ARCH §20.2 R-26)
     else:
         raise ValueError("ahead_rule must be 'start' or 'end'")
     count = np.zeros(n, dtype=np.int64)
@@ -665,6 +681,36 @@ def break_offsets(t_ms: np.ndarray, tf_min: int, H: int, template: Optional[str]
     t3 = np.nan_to_num(res["brkT3"]) if max_list >= 3 else 0
     res["brkT"] = 100 * t1 + 10 * t2 + t3
     return res
+
+
+HOLE_MIN = 240   # MATH F-06 "exceeds 4 h"
+
+
+def hole_flags(t_ms: np.ndarray, tf_min: int, template: Optional[str], *, rule: str = "template",
+               minutes: float = HOLE_MIN, tz_rule: str = "zoneinfo") -> np.ndarray:
+    """HOLE_t (MATH F-06, REG DQ-02, ARCH §20.2 R-25): the gap [time_close_{t-1}, time_t) minus its overlap with the
+    template's scheduled breaks (trading_time over break_calendar) exceeds `minutes` (strict). No template and crypto
+    have no scheduled breaks: every gap > `minutes` is a HOLE. rule "dt" ignores the calendar (the M01 flag before
+    S6 narrows it). Bar 0 is never a HOLE. Returns int64 0/1."""
+    t = np.asarray(t_ms, dtype=np.int64)
+    n = len(t)
+    out = np.zeros(n, dtype=np.int64)
+    if rule not in ("template", "dt"):
+        raise ValueError("hole rule must be 'template' or 'dt'")
+    if n < 2:
+        return out
+    dt = int(tf_min) * MIN
+    prev_close = t[:-1] + dt
+    cur_open = t[1:]
+    if rule == "template" and template not in (None, "CRYPTO"):
+        cal = break_calendar(template, int(t[0]), int(t[-1]) + dt, tz_rule)
+        bs = cal.bs.to_numpy(np.int64)
+        be = cal.be.to_numpy(np.int64)
+        gap = trading_time(cur_open, bs, be) - trading_time(prev_close, bs, be)
+    else:
+        gap = cur_open - prev_close
+    out[1:] = (gap > float(minutes) * MIN).astype(np.int64)
+    return out
 
 
 def gap_check(t_ms: np.ndarray, tf_min: int, template: Optional[str], *, min_gap_min: int = 30,
@@ -766,7 +812,8 @@ def gap_check_bars(t_ms: np.ndarray, tf_min: int, k1: np.ndarray, template: Opti
                    min_gap_min: int = 30, share_required: float = 0.99,
                    listed_days: Optional[Sequence[str]] = None) -> Dict[str, Any]:
     """The S6 acceptance check on a brkK1 series (the reference's OR the Pine's plot): bar i PREDICTS a break right
-    after it iff k1[i] == 0 (the next break starts at or before its time_close); bar i is OBSERVED to be followed by
+    after it iff k1[i] == 0 (a break starts at or before its time_close and has not ended before it, R-26); bar i is
+    OBSERVED to be followed by
     a gap iff time[i+1] - time_close[i] > min_gap_min. The last bar is not judged. A trading day (template
     day_shift, attributed by time_close[i]) MATCHES iff predicted == observed on all its bars.
 
@@ -831,22 +878,27 @@ TIERS: Dict[str, Tuple[int, int, bool]] = {   # tier -> (pre min, post min, has 
 }
 POOR_UNTIL_MIN = 15
 MAX_EVENTS = 200
-_EV_LINE = re.compile(r"^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})\s+(\S+)$")
+_EV_LINE = re.compile(r"^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) (\S+)$")
+_EV_SPACES = re.compile(r" +")   # R-30 "collapses inner spaces" (spaces only: a tab is no separator)
 
 
 def parse_events(text: Optional[str], *, max_events: int = MAX_EVENTS, accept_f_alias: bool = False,
-                 unknown_tier_as_a: bool = False, tz: str = "America/New_York", tz_rule: str = "zoneinfo"
-                 ) -> Tuple[List[Tuple[int, str]], Dict[str, Any]]:
-    """Parse the event list once (ARCH §11.3; BUILD_PLAN S6): split on '\\n' (a trailing '\\r' is trimmed), trim
-    each line, skip empty lines; a line is valid iff it matches 'YYYY-MM-DD HH:MM T' (one space between date and
-    time, whitespace before the tier), the date exists, HH <= 23, MM <= 59, and T (case-insensitive) is A-FOMC, A or
-    B. The first `max_events` valid lines are kept, in text order. Returns ([(epoch ms, tier)], report)."""
+                 unknown_tier_as_a: bool = False, tz: str = "America/New_York", tz_rule: str = "zoneinfo",
+                 over_cap: str = "reject") -> Tuple[List[Tuple[int, str]], Dict[str, Any]]:
+    """Parse the event list once (ARCH §11.3; BUILD_PLAN S6; ARCH §20.2 R-30): split on '\\n', trim each line and
+    collapse its inner runs of spaces to one space (a tab is not a separator), skip empty lines; a line is valid iff
+    it then matches 'YYYY-MM-DD HH:MM T', the date exists, HH <= 23, MM <= 59, and T (case-insensitive) is A-FOMC, A or B. The first
+    `max_events` valid lines are kept, in text order. over_cap "reject" (R-30, default): every valid line beyond
+    `max_events` is rejected and counted (why "cap", "over the 200 cap"); "drop": counted in neither (the first
+    version; triage). Both count them in report["dropped_over_cap"]. Returns ([(epoch ms, tier)], report)."""
+    if over_cap not in ("reject", "drop"):
+        raise ValueError("over_cap must be 'reject' or 'drop'")
     events: List[Tuple[int, str]] = []
     rep = {"lines": 0, "valid": 0, "kept": 0, "rejected": [], "dropped_over_cap": 0}
     if not text:
         return events, rep
     for raw in str(text).split("\n"):
-        s = raw.strip()
+        s = _EV_SPACES.sub(" ", raw.strip())
         if not s:
             continue
         rep["lines"] += 1
@@ -875,6 +927,8 @@ def parse_events(text: Optional[str], *, max_events: int = MAX_EVENTS, accept_f_
         rep["valid"] += 1
         if len(events) >= max_events:
             rep["dropped_over_cap"] += 1
+            if over_cap == "reject":
+                rep["rejected"].append({"line": s, "why": "cap"})
             continue
         events.append((local_to_utc_ms(tz, y, mo, d, hh, mi, tz_rule), tier))
     rep["kept"] = len(events)
@@ -999,16 +1053,18 @@ def compute(src: Any, chart_tf: Optional[Any] = None, symbol: Optional[str] = No
     out["slotIdx"] = slot_index(t, tfm, tpl)
     out["thinWin"] = thin_window(t, tpl)
     brk = break_offsets(t, tfm, H, tpl, k_rule=p.get("k_rule", "trading"), tz_rule=tz_rule,
-                        ahead_rule=p.get("ahead_rule", "start"))
+                        ahead_rule=p.get("ahead_rule", "end"))
     for c in ("brkN", "brkK1", "brkK2", "brkK3", "brkT1", "brkT2", "brkT3", "brkT"):
         out[c] = brk[c]
     events, ev_rep = parse_events(events_text, accept_f_alias=bool(p.get("accept_f_alias", False)),
-                                  unknown_tier_as_a=bool(p.get("unknown_tier_as_a", False)), tz_rule=tz_rule)
+                                  unknown_tier_as_a=bool(p.get("unknown_tier_as_a", False)), tz_rule=tz_rule,
+                                  over_cap=p.get("over_cap", "reject"))
     ev = event_state(t, tfm, H, events)
     for c in ("evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList"):
         out[c] = ev[c]
     out["evParsed"] = np.full(len(t), int(ev_rep["kept"]), dtype=np.int64)          # "n read" (ARCH §11.3)
     out["evRejected"] = np.full(len(t), len(ev_rep["rejected"]), dtype=np.int64)    # "m rejected"
+    out["hole"] = hole_flags(t, tfm, tpl, rule=p.get("hole_rule", "template"), tz_rule=tz_rule)   # R-25
     gsum, gcols = gap_check(t, tfm, tpl, min_gap_min=int(p.get("gap_min", 30)), tol_min=int(p.get("gap_tol", 30)),
                             tz_rule=tz_rule)
     gsum["bar_check"] = gap_check_bars(t, tfm, out["brkK1"].to_numpy(float), tpl,
@@ -1113,6 +1169,8 @@ def _summary(out, inst, ses, tfm, H, tpl, info, sym, ev_rep, events, gsum, ltf_i
                                                 "tier": tier} for e, tier in events],
                    "bars": {c: {str(int(k)): int(v) for k, v in out[c].value_counts().sort_index().items()}
                             for c in ("evDecision", "evEntry1", "evEntry2", "evInH", "evList")}}
+    hb = np.flatnonzero(out.hole.to_numpy() == 1)
+    s["hole"] = {"bars": int(len(hb)), "first_bars_et": [_local_iso(int(t[i]), "America/New_York") for i in hb[:40]]}
     s["gap_check"] = gsum
     s["dst_switch_dates"] = _dst_switch_dates(int(t[0]), int(t[-1]))
     s["truth"] = truth_rep
@@ -1153,7 +1211,7 @@ def _default_out(src: Any, sym: str, tfm: int, bars: Optional[int], skip: Option
 EXACT_COLUMNS = ["sessIn", "sessFinH", "sessFinL", "sessFinCode", "sessFinHx", "sessFinLx", "sessFinEA"] + \
     [f"{c}_{s.key}" for s in SESSIONS for c in ("sessH", "sessL", "sessX")] + \
     ["slotIdx", "thinWin", "brkN", "brkK1", "brkK2", "brkK3", "brkT1", "brkT2", "brkT3", "brkT",
-     "evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList", "evParsed", "evRejected"]
+     "evDecision", "evEntry1", "evEntry2", "evInH", "ev", "evList", "evParsed", "evRejected", "hole"]
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -1176,7 +1234,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help='JSON: {"H": 60, "template": "CME|FX|CRYPTO|EQUITY|null", "k_rule": "trading|calendar", '
                          '"exact_rule": "straddle|grid", "empty_instances": "skip|na", "tz_rule": "zoneinfo|pinets", '
                          '"accept_f_alias": false, '
-                         '"unknown_tier_as_a": false, "cme_requires_prefix": true, "ahead_rule": "start|end", '
+                         '"unknown_tier_as_a": false, "cme_requires_prefix": true, "ahead_rule": "end|start", '
+                         '"over_cap": "reject|drop", "hole_rule": "template|dt", '
                          '"gap_min": 30, "gap_tol": 30, '
                          '"truth_clean": true, "ltf_native_tf": 5, "symbol_info": {...}}')
     ap.add_argument("--out", help="output .csv.gz (default out/ref_s6_sessions_<data id>[_bN][_sK][_tag].csv.gz)")
@@ -1189,8 +1248,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     a = ap.parse_args(argv)
     params = json.loads(open(a.params).read() if os.path.isfile(a.params) else a.params)
     known = {"H", "template", "k_rule", "exact_rule", "tz_rule", "accept_f_alias", "unknown_tier_as_a", "empty_instances",
-             "cme_requires_prefix", "ahead_rule", "gap_min", "gap_tol", "truth_clean", "ltf_native_tf",
-             "symbol_info"}
+             "cme_requires_prefix", "ahead_rule", "over_cap", "hole_rule", "gap_min", "gap_tol", "truth_clean",
+             "ltf_native_tf", "symbol_info"}
     unknown = set(params) - known
     if unknown:
         ap.error(f"unknown --params keys: {sorted(unknown)}")
@@ -1221,7 +1280,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "params": {"chart_tf_min": summary["chart_tf_min"], "symbol": summary["symbol"], "template": summary["template"],
                    "H": summary["H"], "ltf": a.ltf, "ltf_tf": a.ltf_tf, "events": a.events, "bars": a.bars,
                    "skip": a.skip, **params},
-        "formulas": ["ARCH §3.1 rows 12/14, §11.2-§11.3, §15 rules 6-7, §16.1 R7; MATH F-17, F-23, F-24, F-25",
+        "formulas": ["ARCH §3.1 rows 12/14, §11.2-§11.3, §15 rules 6-7, §16.1 R7; MATH F-06, F-17, F-23, F-24, F-25",
+                     "ARCH §20.2 rulings R-25 (HOLE), R-26 (ahead_rule end), R-27 (trading k), R-28, R-30",
                      "E8 B.2/B.4/D.2 (A1 bar-open, A5 intrabars); E12 C3/C5 (+R10 sketch); E4 tod_bucket"],
         "exact_columns": EXACT_COLUMNS,
         "warmup": warmup,
@@ -1253,6 +1313,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                   f"predicted {g['predicted_matched']}/{g['predicted_breaks']}, observed {g['observed_matched']}/"
                   f"{g['observed_gaps']}")
         print(f"  events kept {summary['events']['parse']['kept']}, rejected {len(summary['events']['parse']['rejected'])}")
+        print(f"  HOLE bars {summary['hole']['bars']}")
         if summary.get("truth"):
             for k, v in summary["truth"]["per_session"].items():
                 print(f"  truth {k:7} exact {v['exact']['equal']}/{v['exact']['n']}  approx {v['approx']['equal']}/"

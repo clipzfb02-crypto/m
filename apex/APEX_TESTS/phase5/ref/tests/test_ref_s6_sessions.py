@@ -7,8 +7,9 @@
    October/November), the London/Asia windows in ET in mismatch weeks, synthetic 1h charts for the four session
    cases (grid exact, straddled start with and without R7 intrabars, straddled end, data hole after the end,
    empty instance), the 30/60-minute slot index, THIN_WINDOW, the CME break calendar, trading time, k_j with the
-   (t, t + H] edge, a break in progress at the bar's close (not ahead: ARCH §11.2), the CME-prefix template rule,
-   the bar-level gap check (including the "predicts nothing" loophole), the event parser, the rejected-lines
+   (t, t + H] edge, a break in progress at the bar's close (in the plan with k = 0: ARCH §20.2 R-26), HOLE net of
+   the scheduled breaks (R-25), the CME-prefix template rule, the type -> template map (R-30), the bar-level gap
+   check (including the "predicts nothing" loophole), the event parser (R-30: spaces, case, over-cap), the rejected-lines
    fixture (m = 2, no window), the MATH EX-26 window example and the evInH / evList edges.
 2. The three-event fixture (tests/fixtures/s6_events3.txt): its expected bars were derived BY HAND
    (s6_events3.expected.json) and must equal the reference on every bar of ES 5m and NQ 1h.
@@ -303,20 +304,59 @@ class TestBreaks(unittest.TestCase):
         self.assertEqual(s6.break_offsets(t, 60, 60, "CRYPTO")["brkN"].tolist(), [0.0] * len(t))
         self.assertTrue(np.isnan(s6.break_offsets(t, 60, 60, None)["brkN"]).all())
 
-    def test_break_in_progress_is_not_ahead(self):
-        """ARCH §11.2 / MATH F-24 / BUILD_PLAN S6: a break belongs to the plan iff it starts at or after the decision
-        bar's time_close. A print inside Tuesday's halt (17:00 ET bar, closes 18:00) has Wednesday's halt first
-        (23 bars: Tue 18:00 .. Wed 17:00; then Thursday's at 46), not the halt in progress (verifier fix; NQ 1h
-        2026-03-18)."""
+    def test_break_in_progress_is_in_the_plan(self):
+        """ARCH §20.2 R-26 (MATH F-24, REG SES-04): a break belongs to the plan iff B_e >= the decision bar's
+        time_close and B_s < the horizon end, so a break in progress at the close has k = 0. A print inside Tuesday's
+        halt (17:00 ET bar, closes 18:00 = B_e) has that halt at k = 0, then Wednesday's at 23 (Tue 18:00 .. Wed
+        17:00). ahead_rule "start" (the pre-ruling B_s >= time_close) skips it: Wednesday's at 23, Thursday's at 46."""
         t = np.sort(np.concatenate([cme_week_1h(), [utc(2026, 2, 10, 22)]]))
         i = int(np.flatnonzero(t == utc(2026, 2, 10, 22))[0])
         r = s6.break_offsets(t, 60, 60, "CME")
-        self.assertEqual((r["brkK1"][i], r["brkT1"][i], r["brkK2"][i], r["brkT2"][i]), (23.0, 1.0, 46.0, 1.0))
+        self.assertEqual((r["brkK1"][i], r["brkT1"][i], r["brkK2"][i], r["brkT2"][i]), (0.0, 1.0, 23.0, 1.0))
         self.assertEqual((r["brkK1"][i - 1], r["brkT1"][i - 1]), (0.0, 1.0))   # the 16:00 bar: k = 0 (inclusive)
-        e = s6.break_offsets(t, 60, 60, "CME", ahead_rule="end")
-        self.assertEqual((e["brkK1"][i], e["brkK2"][i]), (0.0, 23.0))
+        st = s6.break_offsets(t, 60, 60, "CME", ahead_rule="start")
+        self.assertEqual((st["brkK1"][i], st["brkK2"][i]), (23.0, 46.0))
         with self.assertRaises(ValueError):
             s6.break_offsets(t, 60, 60, "CME", ahead_rule="x")
+
+    def test_bar_straddling_a_break_start(self):
+        """R-26's cases: a CME 4h bar 14:00-18:00 ET (EST: 19:00-23:00 UTC) whose close falls at the halt's end, and
+        the 15:30 bar of a 1h RTH equity chart (closes 16:30, inside the overnight break): the break in progress has
+        k = 0 (N = 1); the pre-ruling "start" rule skipped it."""
+        t4 = np.array([utc(2026, 2, 10, 15), utc(2026, 2, 10, 19), utc(2026, 2, 10, 23)], dtype=np.int64)
+        r = s6.break_offsets(t4, 240, 20, "CME")
+        self.assertEqual((r["brkK1"][1], r["brkT1"][1]), (0.0, 1.0))          # Tue halt 17:00-18:00, in progress
+        self.assertEqual((r["brkK1"][0], r["brkK2"][1]), (0.0, 5.0))          # 10:00 bar closes 14:00; Wed halt
+        self.assertEqual(s6.break_offsets(t4, 240, 20, "CME", ahead_rule="start")["brkK1"][1], 5.0)
+        te = np.array([utc(2026, 2, 10, 19, 30), utc(2026, 2, 10, 20, 30), utc(2026, 2, 11, 14, 30)], dtype=np.int64)
+        q = s6.break_offsets(te, 60, 20, "EQUITY")
+        self.assertEqual((q["brkK1"][1], q["brkT1"][1]), (0.0, 3.0))          # 15:30 bar: Tue overnight, k = 0
+        self.assertEqual((q["brkK1"][0], q["brkK2"][1]), (1.0, 7.0))          # 14:30 bar; Wed overnight 7 bars on
+        self.assertEqual(s6.break_offsets(te, 60, 20, "EQUITY", ahead_rule="start")["brkK1"][1], 6.0)
+
+    def test_hole_net_of_scheduled_breaks(self):
+        """ARCH §20.2 R-25 / MATH F-06 / REG DQ-02: HOLE iff the gap minus its overlap with the template's breaks
+        > 4 h (strict). A CME week has none (halts and the weekend are scheduled); an unpredicted 5 h gap is one,
+        exactly 4 h net is not; with no template (and on crypto) the weekend > 4 h gap is a HOLE."""
+        t = cme_week_1h()
+        self.assertEqual(int(s6.hole_flags(t, 60, "CME").sum()), 0)
+        wk = np.concatenate([t, [utc(2026, 2, 15, 23)]])                       # Fri 16:00 bar .. Sun 18:00 bar
+        h = s6.hole_flags(wk, 60, "CME")
+        self.assertEqual((int(h.sum()), int(s6.hole_flags(wk, 60, None)[-1])), (0, 1))
+        self.assertEqual(int(s6.hole_flags(wk, 60, "CRYPTO")[-1]), 1)
+        self.assertEqual(int(s6.hole_flags(wk, 60, "CME", rule="dt").sum()), 1)
+        loc = pd.to_datetime(t, unit="ms", utc=True).tz_convert(ET)
+        # Wed 12:00-16:00 bars missing: gap 12:00 -> 17:00 (the halt starts) + halt + 18:00: 5 h net of the halt
+        t5 = t[~((loc.day == 11) & (loc.hour >= 12) & (loc.hour <= 16))]
+        h5 = s6.hole_flags(t5, 60, "CME")
+        self.assertEqual(int(h5.sum()), 1)
+        self.assertEqual(int(t5[np.flatnonzero(h5)[0]]), utc(2026, 2, 11, 23))   # the Wed 18:00 reopen bar
+        t4 = t[~((loc.day == 11) & (loc.hour >= 13) & (loc.hour <= 16))]         # 4 h net: not a HOLE
+        self.assertEqual(int(s6.hole_flags(t4, 60, "CME").sum()), 0)
+        self.assertEqual(int(s6.hole_flags(t4, 60, None).sum()), 1)              # 5 h calendar gap, no template
+        self.assertEqual(s6.hole_flags(t[:1], 60, "CME").tolist(), [0])
+        with self.assertRaises(ValueError):
+            s6.hole_flags(t, 60, "CME", rule="x")
 
     def test_template_needs_cme_prefix(self):
         """ARCH §17.5 / A-42, MATH F-24, BUILD_PLAN S6: futures get the CME template only on a CME, CBOT, COMEX or
@@ -329,6 +369,10 @@ class TestBreaks(unittest.TestCase):
             self.assertEqual(s6.template_for(s6.symbol_info(sym)), "CME", sym)
         self.assertEqual(s6.template_for(s6.symbol_info("BTC")), "CRYPTO")
         self.assertEqual(s6.template_for(s6.symbol_info("EURUSD")), "FX")
+        # ARCH §20.2 R-30 type map: stock, fund, dr, index -> EQUITY; any other type -> none
+        for ty, want in (("stock", "EQUITY"), ("fund", "EQUITY"), ("dr", "EQUITY"), ("index", "EQUITY"),
+                         ("forex", "FX"), ("crypto", "CRYPTO"), ("spot", None), ("cfd", None), ("economic", None)):
+            self.assertEqual(s6.template_for({"type": ty, "prefix": "X"}), want, ty)
 
     def test_gap_check_bars(self):
         t = cme_week_1h()
@@ -345,12 +389,12 @@ class TestBreaks(unittest.TestCase):
         g = s6.gap_check_bars(t2, 60, k2, "CME")
         self.assertEqual(g["listed_days"], ["2026-02-11"])
         self.assertEqual(g["failing_unlisted_days"], ["2026-02-10"])
-        # the 16:00 bar predicts the halt; the 17:00 print inside it does not (ARCH §11.2: the halt started before
-        # its close), so it is not an unobserved break; the day still fails on the 16:00 bar
-        self.assertEqual(len(g["unobserved_breaks"]), 1)
+        # the 16:00 bar predicts the halt, and so does the 17:00 print inside it (R-26: the halt in progress has
+        # k = 0); neither is followed by a gap, so both are unobserved breaks and the day fails
+        self.assertEqual(len(g["unobserved_breaks"]), 2)
         self.assertFalse(g["pass"])
-        k2e = s6.break_offsets(t2, 60, 60, "CME", ahead_rule="end")["brkK1"]
-        self.assertEqual(len(s6.gap_check_bars(t2, 60, k2e, "CME")["unobserved_breaks"]), 2)
+        k2s = s6.break_offsets(t2, 60, 60, "CME", ahead_rule="start")["brkK1"]
+        self.assertEqual(len(s6.gap_check_bars(t2, 60, k2s, "CME")["unobserved_breaks"]), 1)
         # a series that predicts nothing cannot excuse every gap day when the reference's listed days are given
         none = np.full(len(t), np.nan)
         self.assertTrue(s6.gap_check_bars(t, 60, none, "CME")["pass"])            # self-listed: the loophole
@@ -360,15 +404,23 @@ class TestBreaks(unittest.TestCase):
 class TestEvents(unittest.TestCase):
     def test_parser(self):
         text = ("2026-01-28 14:00 A-FOMC\n  2026-02-11 08:30 a  \r\n\n2026-02-30 08:30 A\n2026-02-11 24:00 B\n"
-                "2026-02-11 08:30 F\nnot an event\n2026-02-11 8:30 A\n2026-03-11 10:00   B")
+                "2026-02-11 08:30 F\nnot an event\n2026-02-11 8:30 A\n2026-03-11 10:00   B\n"
+                "2026-03-12   09:00  a-fomc\n2026-03-13\t10:00 B")
         ev, rep = s6.parse_events(text)
         self.assertEqual(ev, [(utc(2026, 1, 28, 19), "A-FOMC"), (utc(2026, 2, 11, 13, 30), "A"),
-                              (utc(2026, 3, 11, 14), "B")])
-        self.assertEqual([r["why"] for r in rep["rejected"]], ["date", "time", "tier", "format", "format"])
+                              (utc(2026, 3, 11, 14), "B"), (utc(2026, 3, 12, 13), "A-FOMC")])  # R-30: spaces, case
+        self.assertEqual([r["why"] for r in rep["rejected"]], ["date", "time", "tier", "format", "format", "format"])
         ev, _ = s6.parse_events(text, accept_f_alias=True)
         self.assertIn((utc(2026, 2, 11, 13, 30), "A-FOMC"), ev)
-        ev, rep = s6.parse_events("\n".join(f"2026-01-{1 + i % 28:02d} 10:00 B" for i in range(205)))
+        # R-30: valid lines beyond 200 are rejected and counted ("over the 200 cap"); "drop" = the first version
+        over = "\n".join(f"2026-01-{1 + i % 28:02d} 10:00 B" for i in range(205)) + "\nbad line"
+        ev, rep = s6.parse_events(over)
         self.assertEqual((len(ev), rep["valid"], rep["dropped_over_cap"]), (200, 205, 5))
+        self.assertEqual([r["why"] for r in rep["rejected"]], ["cap"] * 5 + ["format"])
+        ev, rep = s6.parse_events(over, over_cap="drop")
+        self.assertEqual((len(ev), rep["dropped_over_cap"], len(rep["rejected"])), (200, 5, 1))
+        with self.assertRaises(ValueError):
+            s6.parse_events(over, over_cap="x")
         self.assertEqual(s6.parse_events("")[0], [])
 
     def test_ex26(self):
