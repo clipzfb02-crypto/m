@@ -5123,3 +5123,755 @@ form on 33 of 600 (it is true on every bar). Consequences:
 
 ### NOTE (orchestrator, 2026-12-06 14:11 UTC)
 The S4 review was stopped by the usage limit before it changed any file; APEX_ULTIMATE.pine is exactly the S4 writer commit 14231ae. The review restarts from scratch.
+
+## S4 gate · 2026-12-06T14:24:25Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `ce19ba4a9a179b13c45ba46267ab036eb4e0fce2b1bc582f9414e0f8282a2a81` (2304 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S3.pine` sha256 `6d5e841199c6d375cf61bad0e87748b93a31716bac8d88366bedfcdc2a7df03c`
+- git HEAD `5d20e64`; config line (gate_steps.conf): `S4|DOL Price,DOL Dist ATR [L2]|513|DOL Price,PARITY S4 PDH [L1],PARITY S4 PDL [L1],PARITY S4 PWH [L1],PARITY S4 PWL [L1],PARITY S4 PMH [L1],PARITY S4 PML [L1],PARITY S4 new D [L1],PARITY S4 new W [L1],PARITY S4 new M [L1],PARITY S4 new HTF [L1],PARITY S4 new STF [L1],PARITY S4 HTF row [L4],PARITY S4 STF row [L4],PARITY S4 EXE row [L4]|0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `c564b145cb20b65ed70d3c90fc4b8b37914f70bdffe28857e0062e9aee4caca0`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `f7fa1c2c06a7603badcaf175bc2087ec8113585b2e46a05b9eaf82b87acfd393`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `dcfcbddbf763fffdbc6fd9615bc14010f4b5eef945057bdf9d087447925bde6d`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `b192560f5bc98d82102e6f67fa455a0f10da06cd645302cc14d444be67e36cf7`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `1fda93bd9a77e3b235cb0a474170c8692257e256485dfe66267a306a220243e4`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 1 warnings, 0 info | APEX lints APX1-7: 0 errors, 0 warnings, 7 info | file sha256 ce19ba4a9a179b13c45ba46267ab036eb4e0fce2b1bc582f9414e0f8282a2a81
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  unsuppressed APX3 warnings = 0 (need 0 from S3 on: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+        [WARN] validator S3 L1724: [S3] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop adds to it aga
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S3.pine`)
+```
+OK c115_L217
+OK c116_L220
+OK c117_L231
+OK c119_L240
+OK c120_L241
+OK c131_L252
+OK c132_L253
+OK c133_L258
+OK c134_L264
+OK c135_L265
+OK c136_L266
+OK c137_L267
+OK c138_L273
+OK c140_L279
+OK c141_L282
+OK c142_L283
+OK c143_L284
+OK c144_L285
+OK c195_L379
+OK c196_L384
+OK c197_L386
+OK c249_L703
+OK c251_L715
+OK c263_L775
+OK c264_L798
+OK c265_L883
+OK c266_L901
+OK c267_L905
+OK c269_L940
+OK c270_L974
+OK c293_L1027
+OK c294_L1052
+OK c295_L1053
+OK c296_L1054
+OK c297_L1055
+OK c298_L1056
+OK c299_L1057
+OK c300_L1060
+OK c301_L1061
+OK c302_L1062
+OK c303_L1065
+OK c304_L1066
+OK c305_L1067
+OK c306_L1075
+OK c307_L1076
+OK c308_L1079
+OK c309_L1080
+OK c310_L1083
+OK c311_L1084
+OK c312_L1085
+OK c313_L1086
+OK c314_L1087
+OK c315_L1088
+OK c316_L1089
+OK c317_L1090
+OK c318_L1091
+OK c319_L1097
+OK c320_L1098
+OK c321_L1099
+OK c322_L1100
+OK c323_L1101
+OK c324_L1102
+OK c325_L1110
+OK c326_L1111
+OK c327_L1112
+OK c328_L1113
+OK c329_L1114
+OK c330_L1115
+OK c331_L1116
+OK c332_L1117
+OK c333_L1118
+OK c334_L1123
+OK c335_L1124
+OK c336_L1125
+OK c337_L1126
+OK c338_L1127
+OK c339_L1128
+OK c358_L1156
+OK c359_L1163
+OK c360_L1164
+OK c364_L1168
+OK c365_L1172
+OK c420_L1458
+OK c421_L1480
+OK c435_L1586
+OK c452_L2223
+OK c453_L2228
+OK c471_L2287
+OK c472_L2291
+OK c473_L2292
+OK c474_L2293
+OK c475_L2294
+OK c476_L2295
+OK c477_L2296
+OK c478_L2297
+OK c479_L2298
+OK c480_L2299
+OK c481_L2300
+OK c482_L2301
+OK c483_L2302
+OK c484_L2303
+OK c485_L2304
+SUMMARY: 102 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S4) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 2 finding(s) (expected 2)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S4 schedule)
+  section markers: present | statements: 1618 | request.* calls: 8 (8 unique; 60 tuple elements; limits 8 / 60)
+  L-PCT    BLOCK     0 finding(s)  pass
+  L-WORDS  REPORT    1 finding(s)  findings (report-only)
+  L-LBI    BLOCK     0 finding(s)  pass
+  L-TIME   BLOCK     0 finding(s)  pass
+  L-REQ    BLOCK     0 finding(s)  pass
+  L-TAG    REPORT   10 finding(s)  findings (report-only)
+--- L-WORDS (REPORT): 1 finding(s)
+  L247: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+--- L-TAG (REPORT): 10 finding(s), first 8 shown
+  L1447: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src), style = label.styl...
+  L2121: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src) + (activeLv.side == 1 ? " ▲ "...
+  L2124: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L2126: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L2197: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L2216: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, activeLv.price, tTx,
+  L2271: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
+  L2275: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
+--- L-REQ review items (not findings): 3
+  L1060: expression f_ctxH(HTF_P, fvgMin, dispMult) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1061: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1062: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S4)
+  section markers: present | logical lines: 1618 | functions/methods: 61 (6 history-dependent: f_structure, f_htfFvg, f_ctxS, f_ctxH, f_sessTrack, f_changedT) | globals: 447
+  diff-aware blocking: on, 266 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S3.pine
+  plot counts: 31 of 64 (31 calls; 0 with a series colour) | transient parity plots: 24 of 31 :: PARITY S2 DOL Price, PARITY S2 Nearest In-Band, PARITY S3 ATR14 [L2], PARITY S3 ATR100 [L2], PARITY S3 lvr [L2], PARITY S3 GAP flag [L3], PARITY S3 HOLE flag [L3], PARITY S3 integInH [L3], PARITY S3 dataOK [L2], PARITY S3 tau [L2], PARITY S4 PDH [L1], PARITY S4 PDL [L1], PARITY S4 PWH [L1], PARITY S4 PWL [L1], PARITY S4 PMH [L1], PARITY S4 PML [L1], PARITY S4 new D [L1], PARITY S4 new W [L1], PARITY S4 new M [L1], PARITY S4 new HTF [L1], PARITY S4 new STF [L1], PARITY S4 HTF row [L4], PARITY S4 STF row [L4], PARITY S4 EXE row [L4]
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    21 finding(s): 0 blocking, 21 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 21 finding(s), first 8 shown (blocking first)
+  L1181 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> pool   = array.new<Level>()
+  L1182 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Ext>   extReg = array.new<Ext>()
+  L1183 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  fvgTrk = array.new<Zone>()
+  L1184 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  obTrk  = array.new<Zone>()
+  L1185 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  ifvgs  = array.new<Zone>()
+  L1188 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Level> hfReg  = array.new<Level>()
+  L1189 [report]: array.new without a stated maximum ("// cap N")
+        > var array<box>   ghostB = array.new<box>()
+  L1190 [report]: array.new without a stated maximum ("// cap N")
+        > var array<label> ghostL = array.new<label>()
+plot rows: L2128 alertcondition=1, L2129 alertcondition=1, L2130 alertcondition=1, L2271 plot=1, L2273 plot=1, L2274 plot=1, L2275 plot=1, L2277 plot=1, L2278 plot=1, L2280 plot=1, L2281 plot=1, L2282 plot=1, L2283 plot=1, L2284 plot=1, L2285 plot=1, L2286 plot=1, L2287 plot=1, L2291 plot=1, L2292 plot=1, L2293 plot=1, L2294 plot=1, L2295 plot=1, L2296 plot=1, L2297 plot=1, L2298 plot=1, L2299 plot=1, L2300 plot=1, L2301 plot=1, L2302 plot=1, L2303 plot=1, L2304 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 19963 ms | 28 plots | 6738 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:6256, DOL Dist ATR [L2]:6256, Ledger hit rate [R]:5970, Swept DOL Price:881, PARITY S2 DOL Price:6256, PARITY S2 Nearest In-Band:6255, PARITY S3 ATR14 [L2]:6258, PARITY S3 ATR100 [L2]:6172, PARITY S3 lvr [L2]:6172, PARITY S3 GAP flag [L3]:6271, PARITY S3 HOLE flag [L3]:6271, PARITY S3 integInH [L3]:6271, PARITY S3 dataOK [L2]:6271, PARITY S3 tau [L2]:6271, PARITY S4 PDH [L1]:6267, PARITY S4 PDL [L1]:6267, PARITY S4 PWH [L1]:6267, PARITY S4 PWL [L1]:6267, PARITY S4 PMH [L1]:6129, PARITY S4 PML [L1]:6129, PARITY S4 new D [L1]:6271, PARITY S4 new W [L1]:6271, PARITY S4 new M [L1]:6271, PARITY S4 new HTF [L1]:6271, PARITY S4 new STF [L1]:6271, PARITY S4 HTF row [L4]:5945, PARITY S4 STF row [L4]:6221, PARITY S4 EXE row [L4]:0
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 ce19ba4a9a179b13c45ba46267ab036eb4e0fce2b1bc582f9414e0f8282a2a81 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 19963 ms = 3.18 ms/bar (machine-dependent, not a TradingView figure) | 28 plots | 6738 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 5758/5758 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 5758/5758 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 5758/5758 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 825/5758 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 ATR14 [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 ATR100 [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 lvr [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 GAP flag [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 HOLE flag [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 integInH [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 dataOK [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S3 tau [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 PDH [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 PDL [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 PWH [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 PWL [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 PMH [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 PML [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 new D [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 new W [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 new M [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 new HTF [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 new STF [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 HTF row [L4]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 STF row [L4]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S4 EXE row [L4]" (not core): non-na 0/5758 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 19952 ms | 28 plots | 7358 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7973, DOL Dist ATR [L2]:7973, Ledger hit rate [R]:7690, Swept DOL Price:849, PARITY S2 DOL Price:7973, PARITY S2 Nearest In-Band:7971, PARITY S3 ATR14 [L2]:7987, PARITY S3 ATR100 [L2]:7901, PARITY S3 lvr [L2]:7901, PARITY S3 GAP flag [L3]:8000, PARITY S3 HOLE flag [L3]:8000, PARITY S3 integInH [L3]:8000, PARITY S3 dataOK [L2]:8000, PARITY S3 tau [L2]:8000, PARITY S4 PDH [L1]:7927, PARITY S4 PDL [L1]:7927, PARITY S4 PWH [L1]:7099, PARITY S4 PWL [L1]:7099, PARITY S4 PMH [L1]:5719, PARITY S4 PML [L1]:5719, PARITY S4 new D [L1]:8000, PARITY S4 new W [L1]:8000, PARITY S4 new M [L1]:8000, PARITY S4 new HTF [L1]:8000, PARITY S4 new STF [L1]:8000, PARITY S4 HTF row [L4]:3511, PARITY S4 STF row [L4]:7279, PARITY S4 EXE row [L4]:7783
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 ce19ba4a9a179b13c45ba46267ab036eb4e0fce2b1bc582f9414e0f8282a2a81 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 19952 ms = 2.49 ms/bar (machine-dependent, not a TradingView figure) | 28 plots | 7358 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7479/7487 bars after warm-up (99.89 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7479/7487 bars after warm-up (99.89 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 806/7487 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 7479/7487 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 7477/7487 after warm-up
+  info  plot "PARITY S3 ATR14 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 ATR100 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 lvr [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 GAP flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 HOLE flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 integInH [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 dataOK [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 tau [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PDH [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PDL [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PWH [L1]" (not core): non-na 7099/7487 after warm-up
+  info  plot "PARITY S4 PWL [L1]" (not core): non-na 7099/7487 after warm-up
+  info  plot "PARITY S4 PMH [L1]" (not core): non-na 5719/7487 after warm-up
+  info  plot "PARITY S4 PML [L1]" (not core): non-na 5719/7487 after warm-up
+  info  plot "PARITY S4 new D [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new W [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new M [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new HTF [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new STF [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 HTF row [L4]" (not core): non-na 3511/7487 after warm-up
+  info  plot "PARITY S4 STF row [L4]" (not core): non-na 7279/7487 after warm-up
+  info  plot "PARITY S4 EXE row [L4]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 22569 ms | 28 plots | 6426 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7651, DOL Dist ATR [L2]:7651, Ledger hit rate [R]:7699, Swept DOL Price:520, PARITY S2 DOL Price:7651, PARITY S2 Nearest In-Band:7606, PARITY S3 ATR14 [L2]:7987, PARITY S3 ATR100 [L2]:7901, PARITY S3 lvr [L2]:7901, PARITY S3 GAP flag [L3]:8000, PARITY S3 HOLE flag [L3]:8000, PARITY S3 integInH [L3]:8000, PARITY S3 dataOK [L2]:8000, PARITY S3 tau [L2]:8000, PARITY S4 PDH [L1]:7976, PARITY S4 PDL [L1]:7976, PARITY S4 PWH [L1]:7976, PARITY S4 PWL [L1]:7976, PARITY S4 PMH [L1]:7256, PARITY S4 PML [L1]:7256, PARITY S4 new D [L1]:8000, PARITY S4 new W [L1]:8000, PARITY S4 new M [L1]:8000, PARITY S4 new HTF [L1]:8000, PARITY S4 new STF [L1]:8000, PARITY S4 HTF row [L4]:7472, PARITY S4 STF row [L4]:7924, PARITY S4 EXE row [L4]:0
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 ce19ba4a9a179b13c45ba46267ab036eb4e0fce2b1bc582f9414e0f8282a2a81 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 22569 ms = 2.82 ms/bar (machine-dependent, not a TradingView figure) | 28 plots | 6426 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7292/7487 bars after warm-up (97.40 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7292/7487 bars after warm-up (97.40 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 507/7487 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 7292/7487 after warm-up
+  info  plot "PARITY S2 Nearest In-Band" (not core): non-na 7256/7487 after warm-up
+  info  plot "PARITY S3 ATR14 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 ATR100 [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 lvr [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 GAP flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 HOLE flag [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 integInH [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 dataOK [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S3 tau [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PDH [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PDL [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PWH [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PWL [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 PMH [L1]" (not core): non-na 7256/7487 after warm-up
+  info  plot "PARITY S4 PML [L1]" (not core): non-na 7256/7487 after warm-up
+  info  plot "PARITY S4 new D [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new W [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new M [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new HTF [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 new STF [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 HTF row [L4]" (not core): non-na 7472/7487 after warm-up
+  info  plot "PARITY S4 STF row [L4]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S4 EXE row [L4]" (not core): non-na 0/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+```
+[NQ60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[NQ60] prefix (6 cuts over the last 500 bars, --alerts, signals: DOL Price,PARITY S4 PDH [L1],PARITY S4 PDL [L1],PARITY S4 PWH [L1],PARITY S4 PWL [L1],PARITY S4 PMH [L1],PARITY S4 PML [L1],PARITY S4 new D [L1],PARITY S4 new W [L1],PARITY S4 new M [L1],PARITY S4 new HTF [L1],PARITY S4 new STF [L1],PARITY S4 HTF row [L4],PARITY S4 STF row [L4],PARITY S4 EXE row [L4]): exit 0
+  | prefix test: full N=6271, prefixes 5771, 5861, 5938, 6028, 6104, 6195, excluding the last 0 bar(s) of each prefix
+  |   full run: 16625 ms, 28 plots
+  |   prefix 5771 (2026-03-16T22:00:00Z): IDENTICAL | DOL Price: 0/5771 | PARITY S4 PDH [L1]: 0/5771 | PARITY S4 PDL [L1]: 0/5771 | PARITY S4 PWH [L1]: 0/5771 | PARITY S4 PWL [L1]: 0/5771 | PARITY S4 PMH [L1]: 0/5771 | PARITY S4 PML [L1]: 0/5771 | PARITY S4 new D [L1]: 0/5771 | PARITY S4 new W [L1]: 0/5771 | PARITY S4 new M [L1]: 0/5771 | PARITY S4 new HTF [L1]: 0/5771 | PARITY S4 new STF [L1]: 0/5771 | PARITY S4 HTF row [L4]: 0/5771 | PARITY S4 STF row [L4]: 0/5771 | PARITY S4 EXE row [L4]: 0/5771 | alerts differ: 0 keys, 0 with message
+  |   prefix 5861 (2026-03-20T18:00:00Z): IDENTICAL | DOL Price: 0/5861 | PARITY S4 PDH [L1]: 0/5861 | PARITY S4 PDL [L1]: 0/5861 | PARITY S4 PWH [L1]: 0/5861 | PARITY S4 PWL [L1]: 0/5861 | PARITY S4 PMH [L1]: 0/5861 | PARITY S4 PML [L1]: 0/5861 | PARITY S4 new D [L1]: 0/5861 | PARITY S4 new W [L1]: 0/5861 | PARITY S4 new M [L1]: 0/5861 | PARITY S4 new HTF [L1]: 0/5861 | PARITY S4 new STF [L1]: 0/5861 | PARITY S4 HTF row [L4]: 0/5861 | PARITY S4 STF row [L4]: 0/5861 | PARITY S4 EXE row [L4]: 0/5861 | alerts differ: 0 keys, 0 with message
+  |   prefix 5938 (2026-03-26T03:00:00Z): IDENTICAL | DOL Price: 0/5938 | PARITY S4 PDH [L1]: 0/5938 | PARITY S4 PDL [L1]: 0/5938 | PARITY S4 PWH [L1]: 0/5938 | PARITY S4 PWL [L1]: 0/5938 | PARITY S4 PMH [L1]: 0/5938 | PARITY S4 PML [L1]: 0/5938 | PARITY S4 new D [L1]: 0/5938 | PARITY S4 new W [L1]: 0/5938 | PARITY S4 new M [L1]: 0/5938 | PARITY S4 new HTF [L1]: 0/5938 | PARITY S4 new STF [L1]: 0/5938 | PARITY S4 HTF row [L4]: 0/5938 | PARITY S4 STF row [L4]: 0/5938 | PARITY S4 EXE row [L4]: 0/5938 | alerts differ: 0 keys, 0 with message
+  |   prefix 6028 (2026-04-01T01:00:00Z): IDENTICAL | DOL Price: 0/6028 | PARITY S4 PDH [L1]: 0/6028 | PARITY S4 PDL [L1]: 0/6028 | PARITY S4 PWH [L1]: 0/6028 | PARITY S4 PWL [L1]: 0/6028 | PARITY S4 PMH [L1]: 0/6028 | PARITY S4 PML [L1]: 0/6028 | PARITY S4 new D [L1]: 0/6028 | PARITY S4 new W [L1]: 0/6028 | PARITY S4 new M [L1]: 0/6028 | PARITY S4 new HTF [L1]: 0/6028 | PARITY S4 new STF [L1]: 0/6028 | PARITY S4 HTF row [L4]: 0/6028 | PARITY S4 STF row [L4]: 0/6028 | PARITY S4 EXE row [L4]: 0/6028 | alerts differ: 0 keys, 0 with message
+  |   prefix 6104 (2026-04-06T15:00:00Z): IDENTICAL | DOL Price: 0/6104 | PARITY S4 PDH [L1]: 0/6104 | PARITY S4 PDL [L1]: 0/6104 | PARITY S4 PWH [L1]: 0/6104 | PARITY S4 PWL [L1]: 0/6104 | PARITY S4 PMH [L1]: 0/6104 | PARITY S4 PML [L1]: 0/6104 | PARITY S4 new D [L1]: 0/6104 | PARITY S4 new W [L1]: 0/6104 | PARITY S4 new M [L1]: 0/6104 | PARITY S4 new HTF [L1]: 0/6104 | PARITY S4 new STF [L1]: 0/6104 | PARITY S4 HTF row [L4]: 0/6104 | PARITY S4 STF row [L4]: 0/6104 | PARITY S4 EXE row [L4]: 0/6104 | alerts differ: 0 keys, 0 with message
+  |   prefix 6195 (2026-04-10T14:00:00Z): IDENTICAL | DOL Price: 0/6195 | PARITY S4 PDH [L1]: 0/6195 | PARITY S4 PDL [L1]: 0/6195 | PARITY S4 PWH [L1]: 0/6195 | PARITY S4 PWL [L1]: 0/6195 | PARITY S4 PMH [L1]: 0/6195 | PARITY S4 PML [L1]: 0/6195 | PARITY S4 new D [L1]: 0/6195 | PARITY S4 new W [L1]: 0/6195 | PARITY S4 new M [L1]: 0/6195 | PARITY S4 new HTF [L1]: 0/6195 | PARITY S4 new STF [L1]: 0/6195 | PARITY S4 HTF row [L4]: 0/6195 | PARITY S4 STF row [L4]: 0/6195 | PARITY S4 EXE row [L4]: 0/6195 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S4_prefix_NQ60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+[GC60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[GC60] prefix (6 cuts over the last 500 bars, --alerts, signals: DOL Price,PARITY S4 PDH [L1],PARITY S4 PDL [L1],PARITY S4 PWH [L1],PARITY S4 PWL [L1],PARITY S4 PMH [L1],PARITY S4 PML [L1],PARITY S4 new D [L1],PARITY S4 new W [L1],PARITY S4 new M [L1],PARITY S4 new HTF [L1],PARITY S4 new STF [L1],PARITY S4 HTF row [L4],PARITY S4 STF row [L4],PARITY S4 EXE row [L4]): exit 0
+  | prefix test: full N=1087, prefixes 587, 677, 754, 844, 920, 1011, excluding the last 0 bar(s) of each prefix
+  |   full run: 3824 ms, 28 plots
+  |   prefix 587 (2026-02-25T04:00:00Z): IDENTICAL | DOL Price: 0/587 | PARITY S4 PDH [L1]: 0/587 | PARITY S4 PDL [L1]: 0/587 | PARITY S4 PWH [L1]: 0/587 | PARITY S4 PWL [L1]: 0/587 | PARITY S4 PMH [L1]: 0/587 | PARITY S4 PML [L1]: 0/587 | PARITY S4 new D [L1]: 0/587 | PARITY S4 new W [L1]: 0/587 | PARITY S4 new M [L1]: 0/587 | PARITY S4 new HTF [L1]: 0/587 | PARITY S4 new STF [L1]: 0/587 | PARITY S4 HTF row [L4]: 0/587 | PARITY S4 STF row [L4]: 0/587 | PARITY S4 EXE row [L4]: 0/587 | alerts differ: 0 keys, 0 with message
+  |   prefix 677 (2026-03-03T02:00:00Z): IDENTICAL | DOL Price: 0/677 | PARITY S4 PDH [L1]: 0/677 | PARITY S4 PDL [L1]: 0/677 | PARITY S4 PWH [L1]: 0/677 | PARITY S4 PWL [L1]: 0/677 | PARITY S4 PMH [L1]: 0/677 | PARITY S4 PML [L1]: 0/677 | PARITY S4 new D [L1]: 0/677 | PARITY S4 new W [L1]: 0/677 | PARITY S4 new M [L1]: 0/677 | PARITY S4 new HTF [L1]: 0/677 | PARITY S4 new STF [L1]: 0/677 | PARITY S4 HTF row [L4]: 0/677 | PARITY S4 STF row [L4]: 0/677 | PARITY S4 EXE row [L4]: 0/677 | alerts differ: 0 keys, 0 with message
+  |   prefix 754 (2026-03-06T10:00:00Z): IDENTICAL | DOL Price: 0/754 | PARITY S4 PDH [L1]: 0/754 | PARITY S4 PDL [L1]: 0/754 | PARITY S4 PWH [L1]: 0/754 | PARITY S4 PWL [L1]: 0/754 | PARITY S4 PMH [L1]: 0/754 | PARITY S4 PML [L1]: 0/754 | PARITY S4 new D [L1]: 0/754 | PARITY S4 new W [L1]: 0/754 | PARITY S4 new M [L1]: 0/754 | PARITY S4 new HTF [L1]: 0/754 | PARITY S4 new STF [L1]: 0/754 | PARITY S4 HTF row [L4]: 0/754 | PARITY S4 STF row [L4]: 0/754 | PARITY S4 EXE row [L4]: 0/754 | alerts differ: 0 keys, 0 with message
+  |   prefix 844 (2026-03-12T07:00:00Z): IDENTICAL | DOL Price: 0/844 | PARITY S4 PDH [L1]: 0/844 | PARITY S4 PDL [L1]: 0/844 | PARITY S4 PWH [L1]: 0/844 | PARITY S4 PWL [L1]: 0/844 | PARITY S4 PMH [L1]: 0/844 | PARITY S4 PML [L1]: 0/844 | PARITY S4 new D [L1]: 0/844 | PARITY S4 new W [L1]: 0/844 | PARITY S4 new M [L1]: 0/844 | PARITY S4 new HTF [L1]: 0/844 | PARITY S4 new STF [L1]: 0/844 | PARITY S4 HTF row [L4]: 0/844 | PARITY S4 STF row [L4]: 0/844 | PARITY S4 EXE row [L4]: 0/844 | alerts differ: 0 keys, 0 with message
+  |   prefix 920 (2026-03-17T14:00:00Z): IDENTICAL | DOL Price: 0/920 | PARITY S4 PDH [L1]: 0/920 | PARITY S4 PDL [L1]: 0/920 | PARITY S4 PWH [L1]: 0/920 | PARITY S4 PWL [L1]: 0/920 | PARITY S4 PMH [L1]: 0/920 | PARITY S4 PML [L1]: 0/920 | PARITY S4 new D [L1]: 0/920 | PARITY S4 new W [L1]: 0/920 | PARITY S4 new M [L1]: 0/920 | PARITY S4 new HTF [L1]: 0/920 | PARITY S4 new STF [L1]: 0/920 | PARITY S4 HTF row [L4]: 0/920 | PARITY S4 STF row [L4]: 0/920 | PARITY S4 EXE row [L4]: 0/920 | alerts differ: 0 keys, 0 with message
+  |   prefix 1011 (2026-03-23T13:00:00Z): IDENTICAL | DOL Price: 0/1011 | PARITY S4 PDH [L1]: 0/1011 | PARITY S4 PDL [L1]: 0/1011 | PARITY S4 PWH [L1]: 0/1011 | PARITY S4 PWL [L1]: 0/1011 | PARITY S4 PMH [L1]: 0/1011 | PARITY S4 PML [L1]: 0/1011 | PARITY S4 new D [L1]: 0/1011 | PARITY S4 new W [L1]: 0/1011 | PARITY S4 new M [L1]: 0/1011 | PARITY S4 new HTF [L1]: 0/1011 | PARITY S4 new STF [L1]: 0/1011 | PARITY S4 HTF row [L4]: 0/1011 | PARITY S4 STF row [L4]: 0/1011 | PARITY S4 EXE row [L4]: 0/1011 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S4_prefix_GC60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+G5: PASS
+```
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S4.sh`, sha256 `795e5bc65a9fed32069438b8146dd693541f92e151d4a528cd8975128a121a88`)
+```
+B1 · S4 static checks (comments stripped, strings masked; ARCH §16.1, §17.2; ref_s4_htf_levels.md §2 static checks)
+  sections: 00 01 02 03 04 05 06 07 08 10 11 12 13 14 15 16 17; 8 request calls in §08; 17 S3 identifiers gone; 59 interfaces; R8 reads (beyond the request): refC 0, refH 0, refL 0, refT 0
+B1: PASS
+  lint L-REQ: request.* calls: 8 (8 unique; 60 tuple elements; limits 8 / 60) - pass
+Runs (S4 = apex/APEX_ULTIMATE.pine sha256 ce19ba4a9a179b13…)
+  reuse apex/APEX_TESTS/phase5/out/S4_ES5.json (script ce19ba4a9a17…, data f3d575147e4e…)
+  run   apex/APEX_TESTS/phase5/out/S4_ES5_s8000.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --skip 8000
+  reuse apex/APEX_TESTS/phase5/out/S4_NQ60.json (script ce19ba4a9a17…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S4_BTC60.json (script ce19ba4a9a17…, data 3167d04c12a7…)
+  run   apex/APEX_TESTS/phase5/out/S4_NQD.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1D.csv.gz --tf D --symbol NQ
+  run   apex/APEX_TESTS/phase5/out/S4_GC60.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/GC_1h.csv.gz --tf 60 --symbol GC
+  run   apex/APEX_TESTS/phase5/out/S4_sty_scalpfit_NQ60.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --bars 3000 --inputs {"Trading Style":"Scalping"}
+  run   apex/APEX_TESTS/phase5/out/S4_sty_swing_NQ60.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --bars 3000 --inputs {"Trading Style":"Swing"}
+  run   apex/APEX_TESTS/phase5/out/S4_sty_custom_ES5.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --bars 4000 --inputs {"Trading Style":"Custom"}
+  run   apex/APEX_TESTS/phase5/out/S4_sty_scalpnofit_NQ60.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --bars 3000 --inputs {"Trading Style":"Scalping","Auto-Fit to Chart Timeframe":false}
+  run   apex/APEX_TESTS/phase5/out/S4_sty_scalp_ES5.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --bars 4000 --inputs {"Trading Style":"Scalping"}
+  reuse apex/APEX_TESTS/phase5/out/S4_s3fix_NQ60.json (script c878d4ebeca2…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S4_s3fix_ES5.json (script c878d4ebeca2…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S4_s3fix_BTC60.json (script c878d4ebeca2…, data 3167d04c12a7…)
+References (ref_s4_htf_levels.py sha256 761340af86e5c614…)
+  reuse ref_s4_htf_levels_NQ_1h
+  reuse ref_s4_htf_levels_ES_5m_b8000
+  reuse ref_s4_htf_levels_ES_5m_s8000
+  reuse ref_s4_htf_levels_BTC_1h_b8000
+  reuse ref_s4_htf_levels_GC_1h
+  reuse ref_s4_htf_levels_NQ_1D
+  reuse ref_s4_htf_levels_NQ_1h_b3000
+  reuse ref_s4_htf_levels_ES_5m_b4000_x15
+B2 · parity with ref_s4_htf_levels.py (levels, new D/W/M, new HTF = newD, new STF = new_240: exact on every bar) and row coverage
+  [S4_NQ60 vs ref_s4_htf_levels_NQ_1h] exit 0: VERDICT: MATCH (68981 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 6271 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 6271 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 6271 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 6271 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 6271 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 6271 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = newD (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+      [OK ] 'PARITY S4 new STF [L1]' = new_240 (exact, warm-up 0): 6271 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max
+  [S4_ES5 vs ref_s4_htf_levels_ES_5m_b8000] exit 0: VERDICT: MATCH (88000 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 8000 compared, 73 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 8000 compared, 73 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 8000 compared, 901 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 8000 compared, 901 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 8000 compared, 2281 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 8000 compared, 2281 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = newD (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+      [OK ] 'PARITY S4 new STF [L1]' = new_240 (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max
+  [S4_ES5_s8000 vs ref_s4_htf_levels_ES_5m_s8000] exit 0: VERDICT: MATCH (96646 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = newD (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+      [OK ] 'PARITY S4 new STF [L1]' = new_240 (exact, warm-up 0): 8786 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max
+  [S4_BTC60 vs ref_s4_htf_levels_BTC_1h_b8000] exit 0: VERDICT: MATCH (88000 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 8000 compared, 24 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 8000 compared, 24 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 8000 compared, 24 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 8000 compared, 24 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 8000 compared, 744 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 8000 compared, 744 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = newD (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+      [OK ] 'PARITY S4 new STF [L1]' = new_240 (exact, warm-up 0): 8000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max
+  [S4_GC60 vs ref_s4_htf_levels_GC_1h] exit 0: VERDICT: MATCH (11957 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 1087 compared, 8 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 1087 compared, 8 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 1087 compared, 77 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 1087 compared, 77 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 1087 compared, 192 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 1087 compared, 192 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 1087 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 1087 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 1087 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = newD (exact, warm-up 0): 1087 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+      [OK ] 'PARITY S4 new STF [L1]' = new_240 (exact, warm-up 0): 1087 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max
+  [S4_NQD vs ref_s4_htf_levels_NQ_1D] exit 0: VERDICT: MATCH (2493 values in 9 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 277 compared, 1 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 277 compared, 1 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 277 compared, 1 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 277 compared, 1 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 277 compared, 7 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 277 compared, 7 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 277 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 277 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 277 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+  row coverage (Day Trading: HTF D, STF 240, EXE 60; EXE = the chart TF on the 1h charts)
+    [S4_NQ60]
+      HTF row [L4] set: ok (first 326, na after first 0, values [-1,0,1])
+      STF row [L4] set: ok (first 50, na after first 0, values [-1,1])
+      EXE row [L4] na: ok (first -1, na after first 0, values [])
+    [S4_BTC60]
+      HTF row [L4] set: ok (first 528, na after first 0, values [-1,0,1])
+      STF row [L4] set: ok (first 76, na after first 0, values [-1,0,1])
+      EXE row [L4] na: ok (first -1, na after first 0, values [])
+    [S4_GC60]
+      HTF row [L4] set: ok (first 284, na after first 0, values [-1,0,1])
+      STF row [L4] set: ok (first 51, na after first 0, values [-1,1])
+      EXE row [L4] na: ok (first -1, na after first 0, values [])
+    [S4_ES5]
+      HTF row [L4] set: ok (first 4489, na after first 0, values [0])
+      STF row [L4] set: ok (first 721, na after first 0, values [-1,0,1])
+      EXE row [L4] set: ok (first 217, na after first 0, values [-1,0,1])
+    [S4_ES5_s8000]
+      HTF row [L4] set: ok (first 0, na after first 0, values [-1,0,1])
+      STF row [L4] set: ok (first 0, na after first 0, values [-1,1])
+      EXE row [L4] set: ok (first 0, na after first 0, values [-1,1])
+B2: PASS
+B3 · trading styles against the reference's extra timeframes (NQ 1h first 3,000 bars; ES 5m first 4,000 bars)
+  [S4_sty_swing_NQ60 vs ref_s4_htf_levels_NQ_1h_b3000] exit 0: VERDICT: MATCH (33000 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 3000 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 3000 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = newW (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+      [OK ] 'PARITY S4 new STF [L1]' = newD (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+    rows (HTF W, STF D, EXE 240)
+      HTF row [L4] any: ok (first -1, na after first 0, values [])
+      STF row [L4] set: ok (first 326, na after first 0, values [-1,0,1])
+      EXE row [L4] set: ok (first 50, na after first 0, values [-1,1])
+  [S4_sty_scalpfit_NQ60 vs ref_s4_htf_levels_NQ_1h_b3000] exit 0: VERDICT: MATCH (33000 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 3000 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 3000 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = newD (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max re
+      [OK ] 'PARITY S4 new STF [L1]' = new_240 (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max
+    rows (auto-fit: HTF D, STF 240, EXE 60 = chart)
+      HTF row [L4] set: ok (first 326, na after first 0, values [-1,0,1])
+      STF row [L4] set: ok (first 50, na after first 0, values [-1,1])
+      EXE row [L4] na: ok (first -1, na after first 0, values [])
+  [S4_sty_scalpnofit_NQ60 vs ref_s4_htf_levels_NQ_1h_b3000] exit 0: VERDICT: MATCH (27000 values in 9 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 3000 compared, 4 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 3000 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 3000 compared, 142 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 3000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+    rows (no auto-fit: 60 / 15 / 5, all at or below the chart: discarded)
+      HTF row [L4] na: ok (first -1, na after first 0, values [])
+      STF row [L4] na: ok (first -1, na after first 0, values [])
+      EXE row [L4] na: ok (first -1, na after first 0, values [])
+      new HTF [L1] 0: ok (first 0, na after first 0, values [0], sum 0)
+      new STF [L1] 0: ok (first 0, na after first 0, values [0], sum 0)
+  [S4_sty_scalp_ES5 vs ref_s4_htf_levels_ES_5m_b4000_x15] exit 0: VERDICT: MATCH (44000 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 4000 compared, 73 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 4000 compared, 73 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 4000 compared, 901 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 4000 compared, 901 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 4000 compared, 2281 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 4000 compared, 2281 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = new_60 (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max 
+      [OK ] 'PARITY S4 new STF [L1]' = new_15 (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max 
+    rows (HTF 60, STF 15, EXE 5 = chart)
+      HTF row [L4] set: ok (first 217, na after first 0, values [-1,0,1])
+      STF row [L4] set: ok (first 73, na after first 0, values [-1,0,1])
+      EXE row [L4] na: ok (first -1, na after first 0, values [])
+  [S4_sty_custom_ES5 vs ref_s4_htf_levels_ES_5m_b4000_x15] exit 0: VERDICT: MATCH (44000 values in 11 columns)
+      [OK ] 'PARITY S4 PDH [L1]' = pdH (exact, warm-up 0): 4000 compared, 73 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PDL [L1]' = pdL (exact, warm-up 0): 4000 compared, 73 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWH [L1]' = pwH (exact, warm-up 0): 4000 compared, 901 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PWL [L1]' = pwL (exact, warm-up 0): 4000 compared, 901 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 0
+      [OK ] 'PARITY S4 PMH [L1]' = pmH (exact, warm-up 0): 4000 compared, 2281 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 PML [L1]' = pmL (exact, warm-up 0): 4000 compared, 2281 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new D [L1]' = newD (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new W [L1]' = newW (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new M [L1]' = newM (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max rel 
+      [OK ] 'PARITY S4 new HTF [L1]' = new_240 (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max
+      [OK ] 'PARITY S4 new STF [L1]' = new_60 (exact, warm-up 0): 4000 compared, 0 both na; 0 value, 0 na(pine only), 0 na(ref only) mismatches; max abs 0, max 
+    rows (Custom defaults: HTF 240, STF 60, EXE 15)
+      HTF row [L4] set: ok (first 721, na after first 0, values [-1,0,1])
+      STF row [L4] set: ok (first 217, na after first 0, values [-1,0,1])
+      EXE row [L4] set: ok (first 73, na after first 0, values [-1,0,1])
+B3: PASS
+B4 · prefix cuts strictly inside 240, D and W bars with the leak visible (probes/s4_cuts.py), then IDENTICAL
+  [NQ60] cuts 5812,5895,5979,6043,6146,6229
+      cut  5812 (last bar  5811): ok    240 inside True, leak visible True (3 bars before, 1 after) | D inside True, leak visible True (19 bars before, 5 after) | W inside True, leak visible True (65 
+      cut  5895 (last bar  5894): ok    240 inside True, leak visible True (1 bars before, 3 after) | D inside True, leak visible True (9 bars before, 14 after) | W inside True, leak visible True (32 
+      cut  5979 (last bar  5978): ok    240 inside True, leak visible True (1 bars before, 3 after) | D inside True, leak visible True (1 bars before, 22 after) | W inside True, leak visible True (1 b
+      cut  6043 (last bar  6042): ok    240 inside True, leak visible True (3 bars before, 1 after) | D inside True, leak visible True (19 bars before, 4 after) | W inside True, leak visible True (65 
+      cut  6146 (last bar  6145): ok    240 inside True, leak visible True (2 bars before, 2 after) | D inside True, leak visible True (14 bars before, 9 after) | W inside True, leak visible True (60 
+      cut  6229 (last bar  6228): ok    240 inside True, leak visible True (1 bars before, 3 after) | D inside True, leak visible True (5 bars before, 18 after) | W inside True, leak visible True (28 
+    cuts: 6 of 6 strictly inside a 240, D and W bucket with the leak visible
+  [GC60] cuts 628,688,794,878,962,1044
+      cut   628 (last bar   627): ok    240 inside True, leak visible True (1 bars before, 3 after) | D inside True, leak visible True (1 bars before, 22 after) | W inside True, leak visible True (93 
+      cut   688 (last bar   687): ok    240 inside True, leak visible True (3 bars before, 1 after) | D inside True, leak visible True (15 bars before, 8 after) | W inside True, leak visible True (38 
+      cut   794 (last bar   793): ok    240 inside True, leak visible True (2 bars before, 2 after) | D inside True, leak visible True (6 bars before, 17 after) | W inside True, leak visible True (29 
+      cut   878 (last bar   877): ok    240 inside True, leak visible True (1 bars before, 2 after) | D inside True, leak visible True (21 bars before, 2 after) | W inside True, leak visible True (113
+      cut   962 (last bar   961): ok    240 inside True, leak visible True (1 bars before, 3 after) | D inside True, leak visible True (13 bars before, 10 after) | W inside True, leak visible True (82
+      cut  1044 (last bar  1043): ok    240 inside True, leak visible True (3 bars before, 1 after) | D inside True, leak visible True (3 bars before, 20 after) | W inside True, leak visible True (49 
+    cuts: 6 of 6 strictly inside a 240, D and W bucket with the leak visible
+  [NQ60] prefix --cuts, DOL Price + 14 S4 plots: exit 0
+      prefix 5812 (2026-03-18T16:00:00Z): IDENTICAL | DOL Price: 0/5812 | PARITY S4 PDH [L1]: 0/5812 | PARITY S4 PDL [L1]: 0/5812 | PARITY S
+      prefix 5895 (2026-03-24T06:00:00Z): IDENTICAL | DOL Price: 0/5895 | PARITY S4 PDH [L1]: 0/5895 | PARITY S4 PDL [L1]: 0/5895 | PARITY S
+      prefix 5979 (2026-03-29T22:00:00Z): IDENTICAL | DOL Price: 0/5979 | PARITY S4 PDH [L1]: 0/5979 | PARITY S4 PDL [L1]: 0/5979 | PARITY S
+      prefix 6043 (2026-04-01T16:00:00Z): IDENTICAL | DOL Price: 0/6043 | PARITY S4 PDH [L1]: 0/6043 | PARITY S4 PDL [L1]: 0/6043 | PARITY S
+      prefix 6146 (2026-04-08T11:00:00Z): IDENTICAL | DOL Price: 0/6146 | PARITY S4 PDH [L1]: 0/6146 | PARITY S4 PDL [L1]: 0/6146 | PARITY S
+      prefix 6229 (2026-04-14T02:00:00Z): IDENTICAL | DOL Price: 0/6229 | PARITY S4 PDH [L1]: 0/6229 | PARITY S4 PDL [L1]: 0/6229 | PARITY S
+    RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+  [GC60] prefix --cuts, DOL Price + 14 S4 plots: exit 0
+      prefix 628 (2026-02-26T23:00:00Z): IDENTICAL | DOL Price: 0/628 | PARITY S4 PDH [L1]: 0/628 | PARITY S4 PDL [L1]: 0/628 | PARITY S4 PW
+      prefix 688 (2026-03-03T13:00:00Z): IDENTICAL | DOL Price: 0/688 | PARITY S4 PDH [L1]: 0/688 | PARITY S4 PDL [L1]: 0/688 | PARITY S4 PW
+      prefix 794 (2026-03-10T03:00:00Z): IDENTICAL | DOL Price: 0/794 | PARITY S4 PDH [L1]: 0/794 | PARITY S4 PDL [L1]: 0/794 | PARITY S4 PW
+      prefix 878 (2026-03-13T18:00:00Z): IDENTICAL | DOL Price: 0/878 | PARITY S4 PDH [L1]: 0/878 | PARITY S4 PDL [L1]: 0/878 | PARITY S4 PW
+      prefix 962 (2026-03-19T10:00:00Z): IDENTICAL | DOL Price: 0/962 | PARITY S4 PDH [L1]: 0/962 | PARITY S4 PDL [L1]: 0/962 | PARITY S4 PW
+      prefix 1044 (2026-03-25T00:00:00Z): IDENTICAL | DOL Price: 0/1044 | PARITY S4 PDH [L1]: 0/1044 | PARITY S4 PDL [L1]: 0/1044 | PARITY S
+    RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+B4: PASS
+B5 · leak controls on the B4 cuts (R4 unshifted at D and at 240, R5 unshifted at W): each must DIFFER at every cut
+  [NQ60 D] exit 1: 6 of 6 cuts differ (5812:19 5895:18 5979:2 6043:19 6146:14 6229:5)
+  [NQ60 240] exit 1: 6 of 6 cuts differ (5812:3 5895:1 5979:2 6043:3 6146:4 6229:2)
+  [NQ60 W] exit 1: 6 of 6 cuts differ (5812:65 5895:32 5979:2 6043:65 6146:60 6229:28)
+  [GC60 D] exit 1: 6 of 6 cuts differ (628:2 688:15 794:6 878:21 962:13 1044:3)
+  [GC60 240] exit 1: 6 of 6 cuts differ (628:2 688:3 794:2 878:1 962:1 1044:3)
+  [GC60 W] exit 1: 6 of 6 cuts differ (628:93 688:38 794:58 878:113 962:82 1044:49)
+B5: PASS
+B6 · provider bookkeeping: missing timeframes and unknown tickers (0 required on the intraday runs)
+  [S4_NQ60] missing_timeframes [], unknown_tickers []
+  [S4_ES5] missing_timeframes [], unknown_tickers []
+  [S4_ES5_s8000] missing_timeframes [], unknown_tickers []
+  [S4_BTC60] missing_timeframes [], unknown_tickers []
+  [S4_GC60] missing_timeframes [], unknown_tickers []
+  [S4_sty_swing_NQ60] missing_timeframes [], unknown_tickers []
+  [S4_sty_scalpfit_NQ60] missing_timeframes [], unknown_tickers []
+  [S4_sty_scalpnofit_NQ60] missing_timeframes [], unknown_tickers []
+  [S4_sty_scalp_ES5] missing_timeframes [], unknown_tickers []
+  [S4_sty_custom_ES5] missing_timeframes [], unknown_tickers []
+  [S4_NQD] missing_timeframes ["60"], unknown_tickers [] (reported: R7 asks for 60 below a D chart; ignore_invalid_timeframe)
+B6: PASS
+B7 · regression: PARITY S2 DOL Price = DOL Price on S4 (gated); DOL Price against S3 and against S3 + the f_changedT fix (reported)
+  [NQ60] 6271 bars: S2 parity 0 mismatches; vs S3 410 bars differ (first 531); vs S3 + f_changedT fix 0; ledger hit rate S4 0.7686246418338109, S3 0.7705503931379557, S3 + fix 0.7686246418338109
+  [ES5] 8000 bars: S2 parity 0 mismatches; vs S3 101 bars differ (first 227); vs S3 + f_changedT fix 3 (first 227); ledger hit rate S4 0.6976411722659042, S3 0.6981534090909091, S3 + fix 0.6976411722659042
+  [BTC60] 8000 bars: S2 parity 0 mismatches; vs S3 306 bars differ (first 162); vs S3 + f_changedT fix 0; ledger hit rate S4 0.6319018404907976, S3 0.6318972033257747, S3 + fix 0.6319018404907976
+B7: PASS
+B8 · PineTS ms/bar, S4 against S3 (reported, not gated)
+  [NQ60] S4 3.18 ms/bar (6271 bars, 19963 ms); S3 3.81 ms/bar (6271 bars, 23892 ms)
+  [ES5] S4 2.49 ms/bar (8000 bars, 19952 ms); S3 3.06 ms/bar (8000 bars, 24504 ms)
+  [BTC60] S4 2.82 ms/bar (8000 bars, 22569 ms); S3 3.45 ms/bar (8000 bars, 27596 ms)
+B8: REPORTED
+B9 · validator: 0 errors and no new error or warning against S3; f_changedT probe (probes/s4_fchanged.pine, NQ 1h, 600 bars)
+  S3: 0 errors, 1 warnings; lints 0/0/10
+  S4: 0 errors, 1 warnings; lints 0/0/7
+    new info (not gated) vs S3 (1 vs 0): apex-lint|APX5|2|weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the Sunday-evenin
+    gone vs S3 (0 vs 1): apex-lint|APX5|2|time_close(tf): PineTS #.#.# returns the session OPEN for "D" and a UTC-grid bucket time for intraday timeframes (probes P#
+    gone vs S3 (0 vs 1): apex-lint|APX5|2|time()/time_close() with a negative bars_back: PineTS #.#.# returns na on every bar for both (TradingView returns the expec
+    gone vs S3 (0 vs 1): apex-lint|APX3|2|request.security(..., lookahead_on) evaluates user function 'f_htfFvg()'; every returned value carries a visible [n>=#] off
+    gone vs S3 (0 vs 1): apex-lint|APX5|2|weekly/monthly/multi-day request.security: use run_pinets.mjs --agg session (PineTS aggregation misplaces the Sunday-evenin
+  validator: ok
+  probe: S4 form equals the global form on 600 / 600 of 600 bars; 33 day changes; S0-S3 form agrees on 33 of 600 (PineTS 0.13.1 defect present)
+B9: PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S4.pine` sha256 `ce19ba4a9a179b13c45ba46267ab036eb4e0fce2b1bc582f9414e0f8282a2a81`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S4 GATE: PASS**
+
+## S4 independent review · 2026-12-06
+
+**Scope.** The S4 diff (`snapshots/S3.pine` → writer commit `14231ae`, file sha256 `15a6591d…`, +260 / −160 lines),
+read against the S4 card, ARCH §3.1 row 13, §5, §15 rules 2, 3, 7, 7b, 8, §16.1, §16.2, §17.2, §17.5, MATH F-26/F-27,
+FEATURE_REGISTRY HTF-01-04, DOL_V2_MIGRATION M005-M008, M076, M078, M108-M121, AI-1, AI-2, the evidence ledger §3.9
+and E11 §9.2. Signatures were checked in the docs mirror: `request.security` (`ignore_invalid_symbol`),
+`request.security_lower_tf` (timeframe at or below the chart, `ignore_invalid_timeframe`), `input.symbol` (`active`),
+`timeframe.in_seconds` (simple string → simple int; 2,628,003 s for "1M") and `table.cell_set_tooltip`.
+
+**Gate before any change** (dry run, `step_gate.sh 4 --no-record`, 14:13 UTC, sha256 `15a6591d…`): G1-G5 and B
+PASS, matching the writer's report. B2/B3 MATCH, B4 6/6 cuts IDENTICAL, B5 all six leak controls DIFFER at 6/6 cuts,
+B7 S2 parity 0 mismatches, B9 probe 600/600.
+
+### Finding fixed
+- **R-S4-1 · `HTF_AGE` missed the longest trading date (q_k false N/A).** q_k = 0 when a row's `time[1]` has not
+  changed for more than ceil(HTF_AGE · sec_k / sec_chart) chart bars. Per the writer's comment, the longest HTF bar
+  is a 31-day month (1.019), so HTF_AGE = 1.02. That does not hold for D bars that follow the exchange trade date. On
+  a CME holiday the Globex session (17:00 CT to a 12:00-13:30 CT halt) carries the next business day's trade date, so
+  one trade date holds the holiday session plus the next full session.
+  - Measured in the data lab with holiday sessions merged into the next trade date:
+    - NQ 1h and ES 1h: 42 bars (19 + 23) on five holidays (2025-05-26, 06-19, 09-01, 2026-01-19, 02-16);
+    - ES 5m: 504 bars (2026-02-16);
+    - GC 1h: 44 bars with a 13:30 CT halt (2026-02-16).
+  - The 1.02 limits are 25 bars (1h) and 294 bars (5m), so on such a date the Day Trading HTF row (D) would read N/A for
+    the last 16 of 42 bars (1h) and 210 of 504 bars (5m). M18 (S5) would also drop the row from A_c and n_eff.
+  - Fix: `HTF_AGE = 2.0`, which gives limits of 48 and 576 bars and covers the 43.5 h maximum (20.5 + 23). The derivation
+    is rewritten in §01 and the q_k comment in §08 points to it. A same-symbol read lags only on a feed fault, which is
+    now flagged up to one HTF bar later.
+  - Offline effect: none, as expected. The harness's `--agg session` puts each session in its own D bar, so no harness D
+    bar exceeds 1.02. Every plot of the six S4 runs (NQ 1h, ES 5m first and second 8,000 bars, BTC 1h, GC 1h, NQ D) is
+    identical before and after the fix: 0 of 907,788 values differ.
+  - NOT RUN on TradingView. Two inputs come from general knowledge, not the knowledge base: TradingView's CME daily bars
+    follow the trade date, and the holiday-session trade-date rule (CME holiday calendars). Neither has been verified.
+    The fix is harmless if either premise is wrong.
+
+### Checked and left unchanged
+- **Pine v6.**
+  - Qualifiers: `chSec`, `styleRung` and `rung` are simple int. `tfH`, `tfS`, `tfE` and `ltfTf` are simple string, as
+    `f_tfSafe(simple string)` and `timeframe.in_seconds` need.
+  - R1-R3 tuples (18 / 13 / 13): every element is shifted at its source (f_structure 12, f_htfFvg 5, `time[1]`).
+    R4-R6 read `[high[1], low[1], time[1]]` and R8 reads `[close[1], high[1], low[1], time[1]]`, all with
+    `lookahead_on`. R7 does not go through `f_tfSafe` and is unread.
+  - Order: no forward references; `okE` (§08) is read by `f_invalidation`, which is declared later.
+  - History reads: `f_changedT` is the only user function with a history read on a parameter (now through a local), and
+    every call site is global. A scan finds no other function reading the history of a parameter, so H-S4-1 affects
+    no other function.
+  - Budgets: 8 calls and 60 elements; plots 31 of 64, 24 of them transient.
+- **Repaint.**
+  - New-period flags come from each request's `time[1]`.
+  - q_k and s_k are fixed within a realtime bar: `htfT` is set at the bar's open under `[1]` + `lookahead_on`.
+  - Table texts come from `[1]` reads, with the AI-2 disclosure in the tooltip.
+  - The AI-1 insert guards are kept: `f_pushExt` `high <= px` and the HTF FVG `hOk`.
+- **Honesty.** Table tooltips are typed [L4] and say "a state, not a forecast". The PARITY plots are typed [L1]/[L4].
+  No new "%" and no L5 wording.
+
+### Discrepancies recorded (the architecture wins; nothing changed in S4)
+- **D5 · Auto-fit at EXE = chart.**
+  - ARCH §17.2 reads "a row ≤ chart TF steps up the ladder (v2 L71-96)".
+  - The kept v2 ladder (M008, ARCH §21 KEEP) maps a 1h chart to D / 4H / 1H, and ARCH §16.1 R3 reads "row discarded
+    when EXE ≤ chart TF".
+  - The writer kept v2's thresholds (writer Decision 3): Day Trading on 1h shows the EXE row N/A. This matches §16.1 R3
+    and M008, and §17.2's own reference to v2 L71-96.
+  - The literal "≤" reading would move a 1h chart to W / D / 4H. Left for the user's compile checkpoint and the S16/S18
+    visual layer to confirm.
+- **D6 · M117 `aPDH/aPDL/aPWH/aPWL` (KEEP for S18) were replaced by R4/R5's continuous `pdH/pdL/pwH/pwL`**, which hold
+  the same last-completed-period values. S18 reads those.
+- **H-S4-2 (harness, Phase 6).** `run_pinets.mjs --agg session` splits a CME holiday session into its own D bar.
+  - The exchange trade date, and TradingView's CME daily bars as expected (NOT RUN), fold it into the next business day.
+  - Offline PDH/PDL parity (B2) therefore does not represent TradingView on the trade date after a holiday. There,
+    `newD` arrives at the holiday session's open and the next PDH spans both sessions.
+  - The VALIDATION_PLAN "Exchange holiday" test (row 11) should use trade-date aggregation or state this.
+
+### Gate after the fix
+The recorded entry above (2026-12-06T14:24:25Z, file and snapshot sha256 `ce19ba4a…`) has G1-G5 and B PASS.
+- G4: DOL Price non-na on 100.00 / 99.89 / 97.40 % (NQ / ES / BTC); 0 missing timeframes.
+- G5: IDENTICAL at 6 cuts on NQ 1h and GC 1h; self-test 12/12 on both.
+- B4: IDENTICAL at 6/6 cuts. B5: every control DIFFERS at 6/6 cuts.
+- B7: S2 parity 0 mismatches.
+- B9: validator 0 errors, 1 inherited warning; probe 600/600.
+
+NOT RUN: TradingView compile, Bar Replay, Profiler.

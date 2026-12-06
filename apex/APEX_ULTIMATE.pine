@@ -219,10 +219,16 @@ const int TFG_GT15  = 2
 // M13 parameters (ARCH §16.1, §17.4; MATH F-26; FEATURE_REGISTRY HTF-01)
 const int   HTF_P   = 3               // pivot strength of the context rows: HTF bias p = 3 for every style (E7 §E; C-16)
 // q_k age limit ("older than one HTF bar"): a row is stale when its time[1] has not changed for more than
-// ceil(HTF_AGE · sec_k / sec_chart) chart bars, the most one HTF bar can hold. The longest HTF bar relative to its
-// nominal length is a 31-day month: 31 × 86,400 / timeframe.in_seconds("M") (2,628,003 s) = 1.019, rounded up to
-// 1.02. The bar count starts at 0 on the change bar, so a 25-hour daylight-saving day (25 bars of 1h) also passes.
-const float HTF_AGE = 1.02
+// ceil(HTF_AGE · sec_k / sec_chart) chart bars, so the limit must exceed the most chart bars one HTF bar can hold.
+// Calendar lengths alone need 1.02: a 31-day month over timeframe.in_seconds("M") (2,628,003 s) is 1.019, and the
+// count starts at 0 on the change bar, so a 25-hour daylight-saving day (25 bars of 1h) passes. One trading date can
+// hold more: on a CME holiday the Globex session (17:00 CT to its 12:00-13:30 CT halt, at most 20.5 h) carries the
+// next business day's trade date, so that date holds up to 20.5 + 23 = 43.5 h of bars, 1.81 nominal days (NQ
+// 2026-01-19/20 in the data lab: 19 + 23 = 42 bars of 1h). Where D bars follow the trade date (TradingView's CME daily
+// bars are expected to; NOT RUN: the offline harness splits such a date into its two sessions), 1.02 would show the D
+// row N/A on the last 16 of those 42 bars. HTF_AGE = 2 covers that date (S4 review); a same-symbol read lags only on
+// a feed fault, which is then flagged one HTF bar later.
+const float HTF_AGE = 2.0
 
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
@@ -1098,7 +1104,8 @@ bool newEXE = okE and not na(exeT) and not na(exeT[1]) and exeT != exeT[1]
 // ── Row states s_k and qualities q_k (FEATURE_REGISTRY HTF-01; MATH F-26, F-27) ──────────────────────────────────
 // s_k is the row's swing structure state, or its internal state while the swing is undecided (0). q_k = 1 only
 // when the row is valid, its read is not na, it has printed its first pivot pair (warm-up), and its time[1] changed
-// within the last ceil(HTF_AGE · sec_k / sec_chart) chart bars (not older than one HTF bar). q_k = 0 reads "N/A",
+// within the last ceil(HTF_AGE · sec_k / sec_chart) chart bars (not older than one HTF bar, with the margin for the
+// longest trading date: §01 HTF_AGE). q_k = 0 reads "N/A",
 // never 0 as bearish or neutral; s_k is 0 then.
 int ageH = ta.barssince(f_changedT(htfT))
 int ageS = ta.barssince(f_changedT(stfT))
