@@ -79,8 +79,20 @@ Choices where the sources are silent or differ (ARCH wins over the experiment co
       markers from the export and never re-derives them.
   D17 `scan-text`: ARCH §12.7's own mock-up prints "(53% NQ 5m, 20% BTC 1h)" in the E2 C3 bullet, which the
       L-PCT rule and the S15 card ("no '%' outside R intervals") forbid. The scan reports such dataset shares in a
-      separate non-blocking "(report)" category; every other '%' outside an R interval [a–b%] or "80% of
-      closes/range" fails.
+      separate non-blocking "(report)" category. Allowed '%': an R interval "[a–b%]" (§12.7), the ARCH §7.1 R form
+      "x% [a-b]" (the bracket may carry '%', as in the §9.3 range check "77% [58-89%]"), the BAND_TXT phrases
+      "80% range / of closes / band" (§7.3 L-PCT); a K4 "x% ±y" (f_fmtProb) outside a marker tooltip is reported
+      (S12's scan-pct owns its k4On gate), inside one it fails; anything else fails. While [P-E2] is pending the E2
+      C3 bullet must say "provisional" (BUILD_PLAN S15 Text; constant E2_PROVISIONAL).
+  D18 float guard on the n_eff gate: verdict words need n_eff,M ≥ 30 − 1e-9 (NEFF_EPS). When every marker of the
+      ring sits in its own block, V̂_M = G/(G − 1)·Σ(r − r̄)² exactly, so n_eff,M = n_M − 1 exactly and at n_M = 31
+      the gate is a knife-edge that float order decides (the reference got 29.999999999999996, a PineTS twin 30;
+      verifier, 2026-12-06). The Pine must apply the same guard.
+  B2 check tolerances under PineTS storage rounding (verifier, measured on a PineTS twin): a float written with `:=`
+      or pushed to an array is rounded to 10 decimals (UDT fields, declarations and ternaries are not). Fills stay
+      exact; exit prices are exact or within `tol` (|d| <= 5.1e-11 measured for `px := tr.T` on off-grid placebo
+      levels); the per-bar dHat/h/neffM use `tol_stats` (TOL_STATS = 1e-7; h drifted up to 1.6e-8 relative on full
+      300-record rings). Counts and the verdict code stay exact.
 
 Run with the session venv in isolated mode: `$SP/apexvenv/bin/python -I ref_s15_o7.py --help`.
 """
@@ -119,6 +131,9 @@ GEO_N = 30
 RING = 300
 DELTA = 0.02                     # materiality, R
 MIN_NEFF, MIN_BLOCKS = 30.0, 20
+NEFF_EPS = 1e-9                  # D18: n_eff,M >= 30 - 1e-9 (n_eff = n_M - 1 exactly with singleton blocks)
+E2_PROVISIONAL = True            # [P-E2] pending (ARCH §1.3, §19.1): the E2 C3 bullet must say "provisional"
+TOL_STATS = 1e-7                 # check: per-bar dHat/h/neffM (PineTS store rounding; usage card §4)
 HERE_MIN = 20                    # "record: collecting (n = k)" below this
 RHO_CS, ALPHA_CS = 10.0, 0.05    # u(v), MATH §A8
 Z_MDE = 0.84
@@ -548,7 +563,7 @@ def verdict_stats(rM: np.ndarray, bM: np.ndarray, rP: np.ndarray, bP: np.ndarray
     lo, hi = dHat - h, dHat + h
     out.update(dHat=dHat, VD=VD, h=h, lo=lo, hi=hi, mde=delta + h + Z_MDE * math.sqrt(VD),
                fixed_hw=1.96 * math.sqrt(VD))
-    if out["neffM"] >= min_neff and G >= min_blocks:
+    if out["neffM"] >= min_neff - NEFF_EPS and G >= min_blocks:          # D18 float guard
         if lo > delta:
             out["code"] = V_BEATS
         elif hi < -delta:
@@ -1116,9 +1131,12 @@ def _close(a: float, b: float, tol: float) -> bool:
 
 def check(run: Mapping[str, Any], df: pd.DataFrame, *, H: int, tf_ms: int, symbol: str,
           p: Optional[Mapping[str, Any]] = None, tol: float = 1e-9, show: int = 20,
-          opens: Optional[pd.DataFrame] = None, slots: Optional[pd.DataFrame] = None) -> Dict[str, Any]:
+          opens: Optional[pd.DataFrame] = None, slots: Optional[pd.DataFrame] = None,
+          tol_stats: float = TOL_STATS) -> Dict[str, Any]:
     """Compare a PineTS run's S15 exports with this reference (usage card §1, §4). `opens`/`slots` replace the alert
-    stream (e.g. from records_from_plots or a canonical CSV). Returns a report dict; report['exit'] = 0/1/2."""
+    stream (e.g. from records_from_plots or a canonical CSV). `tol` (relative, floor 1) applies to A, placebo T/I, exit
+    prices and net R; `tol_stats` to the per-bar dHat/h/neffM plots (PineTS store rounding accumulates through the
+    ring sums; usage card §4). Returns a report dict; report['exit'] = 0/1/2."""
     q = dict(PARAMS)
     q.update(p or {})
     sp = symbol_spec(symbol)
@@ -1230,9 +1248,10 @@ def check(run: Mapping[str, Any], df: pd.DataFrame, *, H: int, tf_ms: int, symbo
     sim = simulate(df, allo, H, tick, invalid_rule=q["invalid_rule"], target_gap=q["target_gap"])
     o7 = {}
     maxd = 0.0
+    maxpx = 0.0
     for role in ROLES:
         x = sim[sim["role"] == role]
-        n_st = n_bar = n_px = n_r = 0
+        n_st = n_bar = n_px = n_r = n_pxtol = 0
         for r in x.itertuples(index=False):
             if role == "R" and not len(mi_p):
                 continue
@@ -1246,9 +1265,15 @@ def check(run: Mapping[str, Any], df: pd.DataFrame, *, H: int, tf_ms: int, symbo
             if int(r.pExitBar) != int(r.exitBar):
                 n_bar += 1
                 bad[f"{role} exit bar"].append(f"bar {r.bar}: pine {r.pExitBar} ref {r.exitBar}")
-            if not (r.pFill == r.fill) or (r.status != INVALID and not (r.pExit == r.exit)):
+            # fill (an open) exact; exit exact or within tol: PineTS rounds a price written with `:=` to 10 decimals
+            # (usage card §2.5 item 1, verifier PineTS twin: |d| <= 5.1e-11 on off-grid placebo levels)
+            exit_ok = r.status == INVALID or r.pExit == r.exit or _close(r.pExit, r.exit, tol)
+            if not (r.pFill == r.fill) or not exit_ok:
                 n_px += 1
                 bad[f"{role} fill/exit price"].append(f"bar {r.bar}: pine {r.pFill}/{r.pExit} ref {r.fill}/{r.exit}")
+            elif r.status != INVALID and r.pExit != r.exit:
+                n_pxtol += 1
+                maxpx = max(maxpx, abs(r.pExit - r.exit))
             if r.status != INVALID:
                 if not _close(r.pNetR, r.netR, tol):
                     n_r += 1
@@ -1256,9 +1281,10 @@ def check(run: Mapping[str, Any], df: pd.DataFrame, *, H: int, tf_ms: int, symbo
                 elif r.pNetR == r.pNetR:
                     maxd = max(maxd, abs(r.pNetR - r.netR))
         o7[role] = {"records": int(len(x)), "status_mismatch": n_st, "exitbar_mismatch": n_bar,
-                    "price_mismatch": n_px, "netR_mismatch": n_r,
+                    "price_mismatch": n_px, "netR_mismatch": n_r, "exit_within_tol_not_equal": n_pxtol,
                     "by_status": {STATUS_NAME[k]: int((x["status"] == k).sum()) for k in STATUS_NAME}}
     o7["max_abs_netR_diff"] = maxd
+    o7["max_abs_exit_diff"] = maxpx
     rep["sections"]["o7"] = o7
 
     # (5) per-bar plots, against the reference timeline from the replayed outcomes
@@ -1279,15 +1305,17 @@ def check(run: Mapping[str, Any], df: pd.DataFrame, *, H: int, tf_ms: int, symbo
         nmis = 0
         for i_ in range(len(rv)):
             ok = (pv[i_] == rv[i_] or (pv[i_] != pv[i_] and rv[i_] != rv[i_])) if mode == "exact" else \
-                _close(pv[i_], rv[i_], tol)
+                _close(pv[i_], rv[i_], tol_stats)
             if not ok:
                 nmis += 1
                 if nmis <= show:
                     bad[f"plot {t_}"].append(f"bar {i_}: pine {pv[i_]} ref {rv[i_]}")
-        pl_rep[t_] = {"column": col, "mode": mode, "mismatches": nmis}
+        fin = np.isfinite(pv) & np.isfinite(rv)
+        mrel = float(np.max(np.abs(pv[fin] - rv[fin]) / np.maximum(1.0, np.abs(rv[fin])))) if fin.any() else 0.0
+        pl_rep[t_] = {"column": col, "mode": mode, "mismatches": nmis, "max_rel_diff": mrel}
     rep["sections"]["plots"] = pl_rep
     # verdict words gate (no words while n_eff < 30 or G < 20)
-    vw = tl[(tl["verdict"] != V_NONE) & ((tl["neffM"] < MIN_NEFF) | (tl["G"] < MIN_BLOCKS))]
+    vw = tl[(tl["verdict"] != V_NONE) & ((tl["neffM"] < MIN_NEFF - NEFF_EPS) | (tl["G"] < MIN_BLOCKS))]
     rep["sections"]["verdict_gate_violations_ref"] = int(len(vw))
 
     rep["mismatches"] = {k: {"count": len(v), "first": v[:show]} for k, v in bad.items()}
@@ -1325,23 +1353,42 @@ REQUIRED_TOOLTIP = ["not a trade signal", "not an edge", "[E17 T6]", "[E2 C3", "
 E17_REQUIRED = ["22", "H = 5, 20, 40, 120"]
 FORBIDDEN_ANY = ["32 of 32", "32/32", "all 32"]
 VERDICT_WORDS = ["BEATS", "WORSE", "NO MATERIAL EDGE", "INCONCLUSIVE"]
-PCT_ALLOWED = [re.compile(r"\[\s*\d+(?:\.\d+)?\s*[–-]\s*\d+(?:\.\d+)?\s*%\s*\]"),  # R interval [26–61%]
-               re.compile(r"80% (?:of closes|range)")]                             # BAND_TXT (RT_pine P-12)
+PCT_ALLOWED = [  # applied in this order (the R form first: its bracket may itself look like an R interval)
+    re.compile(r"\d+(?:\.\d+)?%\s*\[\s*\d+(?:\.\d+)?%?\s*[-–]\s*\d+(?:\.\d+)?%?\s*\]"),
+    # ARCH §7.1 R form "51% [40-62]" and the §9.3 range check "77% [58-89%]"
+    re.compile(r"\[\s*\d+(?:\.\d+)?\s*[–-]\s*\d+(?:\.\d+)?\s*%\s*\]"),     # R interval [26–61%] (§12.7)
+    re.compile(r"80% (?:range|of closes|band)")]                                # BAND_TXT (§7.3 L-PCT)
+PCT_K4 = re.compile(r"\d+% ±\d+")                       # K4 f_fmtProb "64% ±6": S12 scan-pct owns its k4On gate
 PCT_E2_SHARES = re.compile(r"\d+% NQ 5m, \d+% BTC 1h")   # ARCH §12.7 "(53% NQ 5m, 20% BTC 1h)": reported, not blocking
+MARKER_TIP_KEYS = ("QUALIFIED BUY STATE", "QUALIFIED SELL STATE")
+
+
+def _e2_bullet(t_: str) -> str:
+    """The E2 C3 bullet of a marker tooltip: from the bullet mark before '[E2 C3' to the next bullet mark."""
+    i2 = t_.find("[E2 C3")
+    if i2 < 0:
+        return ""
+    a = t_.rfind("•", 0, i2)
+    b = t_.find("•", i2)
+    return t_[max(0, a):(b if b >= 0 else len(t_))]
 
 
 def scan_text(items: Iterable[Tuple[int, str, str]], neff_by_bar: Optional[np.ndarray] = None,
               G_by_bar: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """items: (bar, kind, text) with kind 'tooltip' (marker tooltips), 'alert', 'table' or 'label'. Rules:
     every marker tooltip (text with 'QUALIFIED BUY STATE' / 'QUALIFIED SELL STATE') contains REQUIRED_TOOLTIP and,
-    in its E17 T6 sentence, '22' and 'H = 5, 20, 40, 120'; no text contains '32 of 32', '32/32' or 'all 32'; '%'
-    appears only inside an R interval '[a–b%]' or the BAND_TXT '80% of closes'; verdict words appear only on bars
-    where n_eff,M ≥ 30 and G ≥ 20 (when the per-bar arrays are given)."""
+    in its E17 T6 sentence, '22' and 'H = 5, 20, 40, 120'; while [P-E2] is pending (E2_PROVISIONAL) its E2 C3 bullet
+    says 'provisional'; no text contains '32 of 32', '32/32' or 'all 32'; '%' appears only in an R interval
+    '[a–b%]', an ARCH §7.1 R form 'x% [a-b]' / range check 'x% [a-b%]' or a BAND_TXT phrase '80% range / of closes /
+    band'; a K4 'x% ±y' is reported outside a marker tooltip and blocking inside one; the E2 C3 dataset shares
+    are reported (D17); verdict words appear only on bars where n_eff,M ≥ 30 − 1e-9 and G ≥ 20 (when the per-bar
+    arrays are given; D18)."""
     viol: Dict[str, List[str]] = collections.defaultdict(list)
     n_tip = 0
     for bar, kind, text in items:
         t_ = str(text)
-        if kind == "tooltip" and ("QUALIFIED BUY STATE" in t_ or "QUALIFIED SELL STATE" in t_):
+        is_tip = kind == "tooltip" and any(k_ in t_ for k_ in MARKER_TIP_KEYS)
+        if is_tip:
             n_tip += 1
             for req in REQUIRED_TOOLTIP:
                 if req not in t_:
@@ -1351,6 +1398,8 @@ def scan_text(items: Iterable[Tuple[int, str, str]], neff_by_bar: Optional[np.nd
             for req in E17_REQUIRED:
                 if req not in sent:
                     viol[f"E17 T6 sentence lacks {req!r}"].append(f"bar {bar}")
+            if E2_PROVISIONAL and "[E2 C3" in t_ and "provisional" not in _e2_bullet(t_).lower():
+                viol["E2 C3 sentence lacks 'provisional' ([P-E2] pending)"].append(f"bar {bar}")
         for fb in FORBIDDEN_ANY:
             if fb in t_:
                 viol[f"forbidden {fb!r}"].append(f"bar {bar} {kind}")
@@ -1360,29 +1409,40 @@ def scan_text(items: Iterable[Tuple[int, str, str]], neff_by_bar: Optional[np.nd
         if PCT_E2_SHARES.search(stripped):
             viol["'%' in the E2 C3 dataset shares (ARCH §12.7 mock-up vs L-PCT) (report)"].append(f"bar {bar} {kind}")
             stripped = PCT_E2_SHARES.sub("", stripped)
+        if PCT_K4.search(stripped):
+            if is_tip:
+                viol["K4 'x% ±y' inside a marker tooltip"].append(f"bar {bar} {kind}")
+            else:
+                viol["K4 'x% ±y' outside a marker tooltip (S12 scan-pct gate) (report)"].append(f"bar {bar} {kind}")
+            stripped = PCT_K4.sub("", stripped)
         if "%" in stripped:
             j = stripped.find("%")
             viol["'%' outside an R interval"].append(f"bar {bar} {kind}: {stripped[max(0, j - 30):j + 5]!r}")
         if neff_by_bar is not None and G_by_bar is not None and 0 <= bar < len(neff_by_bar):
-            ok_words = neff_by_bar[bar] >= MIN_NEFF and G_by_bar[bar] >= MIN_BLOCKS
+            ok_words = neff_by_bar[bar] >= MIN_NEFF - NEFF_EPS and G_by_bar[bar] >= MIN_BLOCKS
             if not ok_words and any(w in t_ for w in VERDICT_WORDS):
                 viol["verdict words while n_eff < 30 or G < 20"].append(f"bar {bar} {kind}")
+        elif neff_by_bar is not None and any(w in t_ for w in VERDICT_WORDS):
+            viol["verdict words on a text with no bar index (report)"].append(f"bar {bar} {kind}")
     blocking = [k for k in viol if "(report)" not in k]
     return {"marker_tooltips": n_tip, "violations": {k: {"count": len(v), "first": v[:10]} for k, v in viol.items()},
             "exit": 1 if blocking else 0}
 
 
 def text_items_from_run(run: Mapping[str, Any]) -> List[Tuple[int, str, str]]:
-    """(bar, kind, text) from a run_pinets.mjs JSON: labels of --drawings (text and tooltip; x as bar index) and the
-    alert messages (S15O records excluded)."""
+    """(bar, kind, text) from a run_pinets.mjs JSON: labels of --drawings (text and tooltip; x as bar index, or a bar
+    time mapped through run['times'] for xloc.bar_time labels) and the alert messages (S15O records excluded)."""
     items: List[Tuple[int, str, str]] = []
     dr = run.get("drawings", {}) or {}
+    t_idx = {int(t_): i for i, t_ in enumerate(run.get("times", []) or [])}
     for lab in dr.get("labels", []) if isinstance(dr.get("labels"), list) else []:
         x = lab.get("x", -1)
         try:
             bar = int(x)
         except (TypeError, ValueError):
             bar = -1
+        if lab.get("xloc") in ("bt", "bar_time", "xloc.bar_time") or (bar not in range(len(t_idx)) and bar in t_idx):
+            bar = t_idx.get(bar, -1)        # xloc.bar_time label: x is a bar time (PineTS 'bt'), map it to the index
         if lab.get("tooltip"):
             items.append((bar, "tooltip", str(lab["tooltip"])))
         if lab.get("text"):
@@ -1524,7 +1584,8 @@ def cmd_check(argv: Sequence[str]) -> int:
     ap.add_argument("--symbol", default=None)
     ap.add_argument("--tf", default=None)
     ap.add_argument("--params", default=None, help="JSON overriding PARAMS (H must equal the Pine's H)")
-    ap.add_argument("--tol", type=float, default=1e-9)
+    ap.add_argument("--tol", type=float, default=1e-9, help="relative tol: A, placebo T/I, exit price, net R")
+    ap.add_argument("--tol-stats", type=float, default=TOL_STATS, help="relative tol: dHat/h/neffM plots (card §4)")
     ap.add_argument("--show", type=int, default=20)
     ap.add_argument("--report", default=None, help="write the report JSON here")
     ap.add_argument("--out", default=None, help="write the reference records (replayed) CSV here")
@@ -1572,7 +1633,7 @@ def cmd_check(argv: Sequence[str]) -> int:
         print(json.dumps(_jsonable(summarize(res, df, int(q["H"]))), indent=1))
         return 0
     rep = check(run, df, H=int(q["H"]), tf_ms=tf_ms, symbol=symbol, p=q, tol=a.tol, show=a.show, opens=opens,
-                slots=slots)
+                slots=slots, tol_stats=a.tol_stats)
     if a.out and "sim" in rep:
         write_table(rep["sim"], a.out, {"input": df.attrs["input"], "params": q}, "apex-phase5-ref-s15-check/1")
     out = {k: v for k, v in rep.items() if k not in ("sim", "timeline")}

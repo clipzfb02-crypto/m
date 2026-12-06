@@ -7,7 +7,7 @@
   - `startpoint` compares placebo sides across start points;
   - `scan-text` applies the tooltip and alert text rules;
   - `hash` prints F-65 sides and the EX-27 statistics.
-- **Tests:** `tests/test_ref_s15_o7.py` (35 tests, about 4 s).
+- **Tests:** `tests/test_ref_s15_o7.py` (35 tests, about 4 s) and the verifier's `tests/test_ref_s15_o7_verify.py` (23 tests, about 7 s; section 9).
 - **For:**
   - the S15 step writer (BUILD_PLAN S15, M23 ledgers, placebo, verdict, marker text);
   - Phase 6 SUT-R (VALIDATION_PLAN §1.1).
@@ -23,7 +23,8 @@
   - `refcommon.py`, `compare_pinets.py`, `ref_s12_calib.py` (shared block constants and u(v)) and `run_pinets.mjs`.
 
   It never reads `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`.
-- **Rule when documents differ:** ARCH wins over the experiment code. Section 5 lists each difference (D1-D17).
+- **Rule when documents differ:** ARCH wins over the experiment code. Section 5 lists each difference (D1-D18, B1; the module docstring also has B2, the check tolerances).
+- **Verified:** 2026-12-06 by an independent verifier (section 9); the fixes are marked "verifier" below.
 
 ## 1. What the S15 card compares, and what this reference supplies
 
@@ -39,7 +40,7 @@ S14 (M23 signal state machine, which emits the markers) does not exist when this
 | placebo every H bars, hashed direction, median geometry | `check` section `placebo`: one P or K record on every slot bar (τ mod H = 0, bar ≥ 513), side = F-65 hash of τ, C = close[slot], A = ATR14[slot], geo flag, T/I = C ± a·A, b·A | P and K records |
 | the placebo direction sequence is identical across start points | `startpoint` over two runs with different `--skip` | the same stream |
 | overlap-aware intervals; three-way verdict; no words before 30 markers and 20 blocks | `ledger_timeline` replays the rings and the verdict per bar; `check` section `plots` | the `PARITY S15 …` plots (§2.2) |
-| tooltip text rules ("not a trade signal", "not an edge", the E17 T6 / E2 C3 / E16 sentences, "22", "H = 5, 20, 40, 120", no "32 of 32" / "32/32" / "all 32", no "%" outside R intervals, no verdict words while n_eff < 30) | `scan-text` | labels captured with `--drawings`, non-S15O alert messages |
+| tooltip text rules ("not a trade signal", "not an edge", the E17 T6 / E2 C3 / E16 sentences, "22", "H = 5, 20, 40, 120", the E2 C3 sentence provisional while [P-E2] is pending, no "32 of 32" / "32/32" / "all 32", "%" only in the forms of section 4, no verdict words while n_eff < 30) | `scan-text` | labels captured with `--drawings`, non-S15O alert messages |
 
 The reference also supplies the statistics on real data with a **surrogate marker stream** (`compute`; section 6). The surrogate exercises the engine and the rings; it says nothing about which markers APEX will emit.
 
@@ -99,10 +100,10 @@ These are transient parity plots, counted against the ARCH §16.2 plot limit (ad
 | `nM` | `PARITY S15 nM` | marker ring size: closed valid marker records, ≤ 300 | 0 until the first marker closes | exact |
 | `nP` | `PARITY S15 nP` | median-geometry (geo = 1) records in the placebo ring (ring ≤ 300) | 0 at first | exact |
 | `G` | `PARITY S15 G` | distinct blocks holding ≥ 1 verdict record (marker ring + nP records) | 0 at first | exact |
-| `dHat` | `PARITY S15 dHat` | Δ̂ = r̄_M − r̄_P, R **before costs** | **na unless nM ≥ 2, nP ≥ 2 and G ≥ 2** | 1e-9·max(1, \|x\|), na must match |
+| `dHat` | `PARITY S15 dHat` | Δ̂ = r̄_M − r̄_P, R **before costs** | **na unless nM ≥ 2, nP ≥ 2 and G ≥ 2** | 1e-7·max(1, \|x\|) (`--tol-stats`, section 4), na must match |
 | `h` | `PARITY S15 h` | CS half-width u(n_M²·V̂_Δ)/n_M, R | as dHat | as dHat |
-| `verdict` | `PARITY S15 verdict` | −1 none, 1 BEATS, 2 WORSE, 3 NO MATERIAL EDGE, 4 INCONCLUSIVE | −1 while dHat is na, n_eff,M < 30 or G < 20 | exact |
-| `neffM` | `PARITY S15 neffM` | n_M / deff_M | **na while nM = 0** | 1e-9 |
+| `verdict` | `PARITY S15 verdict` | −1 none, 1 BEATS, 2 WORSE, 3 NO MATERIAL EDGE, 4 INCONCLUSIVE | −1 while dHat is na, n_eff,M < 30 − 1e-9 (D18) or G < 20 | exact |
+| `neffM` | `PARITY S15 neffM` | n_M / deff_M | **na while nM = 0** | as dHat |
 | `inv` | `PARITY S15 inv` | cumulative INVALID fills, all roles | 0 at first | exact |
 | `skip` | `PARITY S15 skip` | cumulative skipped placebo slots | 0 at first | exact |
 
@@ -135,12 +136,15 @@ A missing title is skipped (reported in `sections.plots`), so the plots can be a
   - V̂_Δ = G/(G − 1)·Σ_g [(S_Mg − n_Mg·r̄_M)/n_M − (S_Pg − n_Pg·r̄_P)/n_P]², over the blocks of either ledger;
   - u(v) = √((v + 10)·ln((v + 10)/(10·0.05²))); h = u(n_M²·V̂_Δ)/n_M; CS = Δ̂ ± h; MDE = 0.02 + h + 0.84·√V̂_Δ;
   - deff_M = max(1, V̂_M / Σ(r − r̄_M)²), V̂_M the cluster variance of the marker sums over their own blocks; n_eff,M = n_M / deff_M (D12);
-  - words only when n_eff,M ≥ 30 and G ≥ 20: BEATS lo > +0.02; WORSE hi < −0.02; NO MATERIAL EDGE lo > −0.02 and hi < +0.02; else INCONCLUSIVE (strict comparisons, D13).
+  - words only when n_eff,M ≥ 30 − 1e-9 (D18: with every marker in its own block n_eff,M = n_M − 1 exactly, so at 31 markers float order decides; the Pine must use the same guard) and G ≥ 20: BEATS lo > +0.02; WORSE hi < −0.02; NO MATERIAL EDGE lo > −0.02 and hi < +0.02; else INCONCLUSIVE (strict comparisons, D13).
 - **Here line** (F-66, D14): "collecting" below 20 closed markers; k = TARGET exits of the ring, Wilson on (k/deff, n/deff); mean net R ± u(V)/n.
 
 ### 2.5 Harness facts and how to avoid false mismatches
 
-1. **Export what the ledger stores.** PineTS 0.13.1 rounds every float stored by `var` reassignment, `array.set`/`push` (and so the fields of a stored `Trade`) to 10 decimals (`ref_s12_calib.md` §2.4). Build each M/R/P record from the values read back from the stored `Trade`, not from the local series used to create it. Otherwise a level printed before storing differs from the stored level by up to 5e-11, and the exit price at T or I then fails the exact price comparison. Placebo levels are not on the tick grid (D6), so this matters most there.
+1. **PineTS float storage (measured by the verifier, PineTS 0.13.1).** A float written with `:=` and a float pushed to an array are rounded to 10 decimals; a plain declaration (`float x = ...`), a ternary result and a UDT field (`Trade.new(...)`, `tr.T`) are not. Consequences:
+   - **exit price:** a Pine that sets `px := tr.T` (or `tr.I`) stores the level rounded, up to 5.1e-11 away from the exported level on the off-grid placebo levels (D6). `check` therefore compares exit prices exactly **or** within `--tol` (1e-9·max(1, \|x\|)) and reports the count (`exit_within_tol_not_equal`) and `max_abs_exit_diff`; a real price error (a tick) still fails. Fill prices are opens and stay exact. Exporting the level from the stored `Trade` does not avoid this (the rounding is on the `:=`, not on the field); computing the exit price in one expression (`float px = gs ? open : sh ? tr.I : ...`) does.
+   - **per-bar statistics:** gross R values pushed to the rings are rounded, and the error accumulates through the ring sums; on full 300-record rings `PARITY S15 h` differs by up to 1.6e-8 relative (dHat 7e-11, neffM 4e-11; section 9). `check` compares dHat, h and neffM with `--tol-stats` (default 1e-7, `TOL_STATS`); counts and the verdict code stay exact.
+   - net R printed from the Pine differs by up to 1.5e-11 (within `--tol`).
 2. **Use the exported levels for nothing else.** `check` replays from the exported C, T, I and c, so the Pine's own geometry or cost need not match this reference's surrogate. The placebo T/I are additionally compared with C ± a·A, b·A from the exported marker geometry (tolerance 1e-9).
 3. **`--bars` is the END index; `--skip` drops leading rows**, as for every reference. `check` takes the data path, skip, TF and ticker from the JSON meta and refuses a run whose data SHA-256 differs (exit 2).
 4. **Ticks** come from the run_pinets.mjs preset: NQ and ES 0.25, BTC 0.01 (D15). Pass `--symbol` when the run used a custom `--symbol-info`.
@@ -149,7 +153,7 @@ A missing title is skipped (reported in `sections.plots`), so the plots can be a
 
 ### 2.6 Static checks PineTS cannot make (grep or desk check)
 
-- The tooltip builder uses the tested-record sentences as constants (BUILD_PLAN S15 Text); the E2 C3 sentence carries `[provisional]` while [P-E2] is pending.
+- The tooltip builder uses the tested-record sentences as constants (BUILD_PLAN S15 Text); the E2 C3 sentence carries `provisional` while [P-E2] is pending (`scan-text` checks the E2 C3 bullet of every captured marker tooltip; constant `E2_PROVISIONAL`, set it to False when [P-E2] resolves).
 - The alert short form (S16) reads "no positive net R in 32 cells, CI below 0 in 22"; `scan-text` checks the forbidden forms in any alert it sees.
 - L-WORDS ("edge", "win rate", "accuracy" outside the verdict builder) is the linter's job, not this reference's.
 
@@ -170,7 +174,8 @@ $PY $R/ref_s15_o7.py check --pinets $R/out/s15/nq1h.json --params '{"H": 60}' --
 $PY $R/ref_s15_o7.py check --pinets $R/out/s15/es5m.json --params '{"H": 60}' --report $R/out/s15/es5m.check.json
 #    --out FILE.csv.gz       the replayed records (reference outcomes beside the Pine's) for triage
 #    --records FILE.csv.gz   read a canonical records CSV instead of the alerts (slots from <stem>.slots.csv.gz or --slots)
-#    --tol 1e-8              long PineTS runs if dHat/h/neffM drift (section 2.5 item 1)
+#    --tol 1e-9              A, placebo T/I, exit price, net R (relative, floor 1)
+#    --tol-stats 1e-7        dHat/h/neffM plots (PineTS ring rounding, section 2.5 item 1)
 #    --params '{"invalid_rule": "strict", "target_gap": "trade_through"}'   triage of D1/D2 only
 
 # 3. placebo sides across start points: a second run with --skip, then compare
@@ -191,7 +196,7 @@ $PY $R/ref_s15_o7.py --data BTC_1h --bars 8000
 $PY $R/ref_s15_o7.py --data NQ_1h --markers markers.csv            # bar,side,C,T,I,mode (section 2.3)
 $PY $R/ref_s15_o7.py hash --ex27 --tau 5600000 5600060
 
-# 7. self-tests (35 tests, about 4 s)
+# 7. self-tests (58 tests in two files, about 11 s; the PineTS twin tests skip without node or the harness)
 $PY -m unittest discover -s $R/tests -p 'test_ref_s15*'
 ```
 
@@ -212,16 +217,17 @@ $PY -m unittest discover -s $R/tests -p 'test_ref_s15*'
 
 ## 4. Tolerances and gates
 
-- **Exact (max difference 0):** every status, exit bar, fill price and exit price; every count (open, nM, nP, G, verdict code, inv, skip); slot bars, placebo sides, geo flags; marker C = close[decision bar]; the mirror construction.
-- **Floats:** \|x_P − x_R\| ≤ 1e-9·max(1, \|x_R\|) (VALIDATION_PLAN §1) for net R, marker and placebo A, placebo T/I, and the per-bar dHat, h, neffM. The stream prints 16 decimals, so a literal 0 is not reachable for a printed net R; the report gives `max_abs_netR_diff` (5.6e-17 on the reference's own streams, section 6).
+- **Exact (max difference 0):** every status, exit bar and fill price; every count (open, nM, nP, G, verdict code, inv, skip); slot bars, placebo sides, geo flags; marker C = close[decision bar]; the mirror construction.
+- **Floats:** \|x_P − x_R\| ≤ 1e-9·max(1, \|x_R\|) (`--tol`, VALIDATION_PLAN §1) for net R, marker and placebo A, placebo T/I and the exit price (exact or within tol; section 2.5 item 1); ≤ 1e-7·max(1, \|x_R\|) (`--tol-stats`) for the per-bar dHat, h, neffM. The stream prints 16 decimals, so a literal 0 is not reachable for a printed net R; the report gives `max_abs_netR_diff` (5.6e-17 on the reference's own streams, ≤ 1.5e-11 on the verifier's PineTS twin), `max_abs_exit_diff` (≤ 5.1e-11 on the twin) and per plot `max_rel_diff`.
 - **na:** must match exactly (dHat, h, neffM; INVALID fill's exit and net R).
 - **PASS requires all of:**
   - a well-formed stream with 0 parse errors (no duplicate opens, ≤ 1 close per open, no orphan closes, one slot record per slot bar);
   - 0 mismatches in the sections markers, mirror, placebo, o7 and plots;
   - the run's data SHA-256 equal to the loaded data (else exit 2).
-- **Reported only (never blocking):** a marker cost that is not the BASE preset × {1, 1.5} (`marker c not preset x {1, 1.5} (report)`); in `scan-text`, the E2 C3 dataset shares (D17); the K skip codes.
+- **Reported only (never blocking):** a marker cost that is not the BASE preset × {1, 1.5} (`marker c not preset x {1, 1.5} (report)`); in `scan-text`, the E2 C3 dataset shares (D17), a K4 "x% ±y" outside a marker tooltip, and verdict words on a text without a bar index; the K skip codes.
 - **startpoint PASS:** every placebo open at a bar time common to two runs has the same side, and every side equals the F-65 hash.
 - **scan-text PASS:** no violation outside the "(report)" category; exit 2 when the run has no label list (rerun with `--drawings`); a run whose stream has markers but no marker tooltip fails.
+- **scan-text "%" grammar** (D17): "%" may appear only in an R interval `[26–61%]` (§12.7), an ARCH §7.1 R form `51% [40-62]` or §9.3 range check `77% [58-89%]`, or a BAND_TXT phrase `80% range` / `80% of closes` / `80% band` (§7.3 L-PCT). A K4 `64% ±6` (f_fmtProb) is reported outside a marker tooltip (S12's `scan-pct` owns its k4On gate) and fails inside one. Anything else fails as `'%' outside an R interval`. Labels placed with `xloc.bar_time` are mapped to their bar through the run's `times`, so the verdict-word gate applies to them too.
 
 ## 5. Known differences (each one named, so it can be triaged)
 
@@ -245,8 +251,9 @@ Each is a parameter where a choice exists; the module docstring has the full tex
 | D14 | Here line | "collecting" below 20 | — | ARCH §12.7 |
 | D15 | tick | run_pinets.mjs preset | — | `syminfo.mintick` |
 | D16 | surrogate BALANCED confirmation | close beyond C and neither level traded (BUY: high < T, low > I) | r10 `engine` uses high < T + tick | ARCH wording; affects the surrogate only (`check` never re-derives markers) |
-| D17 | "%" in the E2 C3 bullet | ARCH §12.7's own mock-up prints "(53% NQ 5m, 20% BTC 1h)"; reported, not blocking | L-PCT and the S15 card forbid "%" outside R intervals | an ARCH-internal tension; the S15 writer should drop the shares or ask the lead |
-| B1 | "max difference 0" for net R | exact for statuses, bars and prices; 1e-9·max(1, \|x\|) for net R | BUILD_PLAN S15 | a float printed with 16 decimals and stored by PineTS at 10 decimals cannot be compared literally |
+| D17 | "%" grammar and the E2 C3 bullet | ARCH §12.7's own mock-up prints "(53% NQ 5m, 20% BTC 1h)"; reported, not blocking. The allowed forms follow ARCH §7.1, §9.3, §7.3 (section 4); the E2 C3 bullet must say "provisional" while [P-E2] is pending | L-PCT and the S15 card forbid "%" outside R intervals | an ARCH-internal tension; the S15 writer should drop the shares or ask the lead. The R form, range check, "80% band" and K4 rules and the provisional check were added by the verifier |
+| D18 | n_eff gate float guard | words need n_eff,M ≥ 30 − 1e-9 | ARCH: n_eff ≥ 30 | singleton blocks give n_eff,M = n_M − 1 exactly; at 31 markers the reference computed 29.999999999999996 and a PineTS twin 30 (103 bars of verdict mismatch on NQ 1h BALANCED H 20 before the guard; verifier). The Pine must use the same guard |
+| B1 | "max difference 0" for net R | exact for statuses, bars, counts and fills; 1e-9·max(1, \|x\|) for net R and exit prices; 1e-7 for the per-bar dHat/h/neffM | BUILD_PLAN S15 | a float printed with 16 decimals and stored by PineTS at 10 decimals cannot be compared literally (section 2.5 item 1) |
 
 Notes:
 - The S15 card names "an anytime CS on block-aggregated marker − placebo **net** R". ARCH as amended (RT_math M-25) uses R before costs, because the marker and placebo costs differ by construction; the reference follows the amendment (D10).
@@ -322,7 +329,7 @@ Readings:
 
 ## 7. Tests
 
-`tests/test_ref_s15_o7.py`, 35 tests in four groups. The NQ 1h groups skip with a reason when the data file is missing.
+`tests/test_ref_s15_o7.py` (the writer's), 35 tests in four groups, and `tests/test_ref_s15_o7_verify.py` (the verifier's, 23 tests, section 9). The data and PineTS groups skip with a reason when a data file, node or the harness is missing.
 
 1. **Closed forms:**
    - F-65 hash: the EX-27 statistics (share 0.507 / 0.503 / 0.500, lag-1 −0.008 / −0.000 / +0.012, longest run 14 / 14 / 13 at H = 20, 60, 120), the first 12 sides against `apex_math_examples.out.txt`, the vector form on 20,106 τ and the int and float forms on 3,106 of them (including P_h ± 50, 2P_h and 0), and the linear alternative's serial correlation (MATH AI-9);
@@ -338,5 +345,41 @@ Readings:
 - **Ledgers:** `mirror_opens(markers)`, `marker_geometry(markers) -> (a, b)`, `placebo_slots(times, tf_ms, H, warm_bar)`, `placebo_opens(df, A, markers, H, tf_ms, symbol, *, perm_mode, perm, ...) -> (opens, slots)`, `run_ledgers(df, markers, *, H, tf_ms, symbol, p, perm, A) -> {records, slots, timeline, consts, A, placebo_ref}`, `summarize(res, df, H)`.
 - **Statistics:** `placebo_side(tau)` (int or array), `placebo_side_float(tau)`, `u_cs(v)`, `wilson(k, n)`, `median_pine(x, rule)`, `verdict_constants(H, tf_ms, template, W_cal, rho)`, `cluster_var(r, blk)`, `verdict_stats(rM, bM, rP, bP)`, `here_stats(status, netR, blk)`, `ledger_timeline(n_bars, recs, consts, *, slots, ring)`, `hash_quality(tau0, H, n)`.
 - **Surrogate:** `surrogate_markers(df, A, H, symbol, *, mode, p)`.
-- **Transport and acceptance:** `format_alert_stream(records, slots)`, `parse_alert_stream(alerts, times, tf_ms) -> (opens, slots, info)`, `records_from_plots(run, tf_ms, titles)` (a marker-only fallback: outcomes are reported, not compared), `check(run, df, *, H, tf_ms, symbol, p, tol, show, opens, slots) -> report` (`report["exit"]` 0/1/2), `startpoint(runs, tf_ms)`, `scan_text(items, neff_by_bar, G_by_bar)`, `text_items_from_run(run)`, `write_table(df, path, meta, schema)`.
-- **Constants:** `PARAMS`, `SYMBOLS` (ARCH §11.1 presets and ticks), `TICKERID_TO_SYMBOL`, `PLOT_MAP`, `TIMELINE_COLUMNS`, `RECORD_COLUMNS`, the status codes `PENDING 0, TARGET 1, STOP 2, TIME 3, INVALID 4` and the verdict codes `V_NONE −1, V_BEATS 1, V_WORSE 2, V_NOMAT 3, V_INCONC 4`.
+- **Transport and acceptance:** `format_alert_stream(records, slots)`, `parse_alert_stream(alerts, times, tf_ms) -> (opens, slots, info)`, `records_from_plots(run, tf_ms, titles)` (a marker-only fallback: outcomes are reported, not compared), `check(run, df, *, H, tf_ms, symbol, p, tol, show, opens, slots, tol_stats) -> report` (`report["exit"]` 0/1/2), `startpoint(runs, tf_ms)`, `scan_text(items, neff_by_bar, G_by_bar)`, `text_items_from_run(run)`, `write_table(df, path, meta, schema)`.
+- **Constants:** `NEFF_EPS` (D18), `TOL_STATS`, `E2_PROVISIONAL`, `PARAMS`, `SYMBOLS` (ARCH §11.1 presets and ticks), `TICKERID_TO_SYMBOL`, `PLOT_MAP`, `TIMELINE_COLUMNS`, `RECORD_COLUMNS`, the status codes `PENDING 0, TARGET 1, STOP 2, TIME 3, INVALID 4` and the verdict codes `V_NONE −1, V_BEATS 1, V_WORSE 2, V_NOMAT 3, V_INCONC 4`.
+
+## 9. Independent verification (2026-12-06)
+
+An independent verifier re-derived the behaviour from the S15 card, ARCH §12.8 and MATH F-48, F-64…F-67 (D12) without reading the reference's code, checked the mirrored Pine semantics against the docs mirror and PineTS, and ran a Pine twin through `check`. It never read `apex/APEX_ULTIMATE.pine`, its snapshots or `indicators/dol_engine.pine`.
+
+**Re-derivation (own ATR, O7 first-event engine, slots, hash, median geometry, rings, paired-block verdict, n_eff), compared with `compute` outputs:**
+
+| Run | Compared | Result |
+|---|---|---|
+| NQ 1h BALANCED H 60 (surrogate) | every record's status, exit bar, fill, exit, net R; slot bars, sides, geo, T/I; nM, nP, G, verdict, dHat, h, neffM on sampled bars | 0 mismatches, max rel 3.5e-16 |
+| ES 5m FAST H 60, ring 300 and ring 50 | as above | 0 mismatches |
+| NQ 1h H 20, ring 40 | as above (ring eviction) | 0 mismatches |
+| hand cases | gap target, invalid entry, the first slot at bar 524 (warm-up), SELL time exit, exact touch vs one-tick trade-through | as ARCH |
+
+**PineTS facts confirmed (PineTS 0.13.1):** `array.median` of an even count is the mean of the two middle values (D7); the int and float hash forms agree; τ, ATR14 and `math.round` match; the last bar is confirmed; alert records carry `bar_index`; labels are in `drawings.labels` with `x`, `xloc` (`bi` or `bt`, then x is a time) and `tooltip`; float storage rounding as in section 2.5 item 1.
+
+**Pine twin** (`tests/fixtures/s15_verifier_twin.pine`, NOT APEX: toy markers every `every` bars, their mirrors, the F-65 placebo with every 7th slot skipped, one O7 engine for all roles, rings of `ringN`, the paired-block verdict, the S15O stream and the ten PARITY plots), checked with the fixed reference:
+
+| Run | M / R / P | exits within tol (P) | max \|Δ exit\| | max \|Δ net R\| | max rel h | Result |
+|---|---|---|---|---|---|---|
+| NQ 1h FAST H 60 (`px :=`) | 65 / 65 / 91 | 71 | 5.1e-11 | 6.7e-13 | 2.5e-9 | PASS |
+| ES 5m FAST H 60 | 173 / 173 / 232 | 203 | 5.0e-11 | 1.5e-11 | 8.1e-9 | PASS (cost report: the twin uses 3.65 ticks) |
+| ES 5m BALANCED H 60, ring 40 | 173 / 173 / 232 | 202 | 5.0e-11 | 1.4e-11 | 3.4e-9 | PASS |
+| NQ 1h BALANCED H 20 (exit in one expression) | 65 / 65 / 259 | 0 | 0 | 5.6e-17 | 4.7e-9 | PASS (103 knife-edge bars, D18) |
+| NQL 1h H 20, markers every 23 bars | 760 / 760 / 771 | 687 | 5.1e-11 | 1.3e-12 | 1.6e-8 | PASS |
+
+Before the fixes the same runs failed: 71 placebo exit-price mismatches (exact comparison), h mismatches above 1e-9, and 103 verdict mismatches at n_eff,M = 30. A twin copy with a touch-only target (`high >= tr.T`) FAILs on ES 5m (status, exit bar, price and plot mismatches) and NQL 1h; on NQ 1h no trade touches T without trading through, so that run cannot see the fault.
+
+**Defects fixed in the reference (minimal):**
+1. the n_eff,M ≥ 30 gate had no float guard (D18; `verdict_stats`, the `check` gate count and `scan_text`);
+2. exit prices were compared exactly, but PineTS rounds a price written with `:=` (section 2.5 item 1; the card's advice to export from the stored `Trade` did not avoid it);
+3. dHat/h/neffM were compared at 1e-9 although PineTS ring rounding reaches 1.6e-8 relative (`--tol-stats`, default 1e-7);
+4. the `scan-text` "%" grammar rejected ARCH's own §7.1 R form, the §9.3 range check, "80% band" and K4 values, and did not check that the E2 C3 sentence says "provisional" (D17);
+5. labels placed with `xloc.bar_time` were scanned with bar −1, so the verdict-word gate silently skipped them.
+
+**Verifier tests** (`tests/test_ref_s15_o7_verify.py`, 23): the hand-built O7 cases above against hard-coded outcomes and an own engine; slots on a synthetic clock with a 37-hour gap (bar 513 in, a slot tick at 453 out); the 29/30-marker geometry switch with a marker on the slot bar; the real-data re-derivation on NQ 1h FAST H 60 ring 300 and BALANCED H 20 ring 40; the D18 knife-edge (n = 31 singleton blocks, n_eff 29.999999999999996, words allowed; n = 30, none); the check tolerances (exit + 4e-11 PASS, fill + 4e-11 FAIL, exit + 1 tick FAIL, h × (1 + 5e-8) PASS at 1e-7 and FAIL at 1e-9); the scan grammar; bar_time labels; the PineTS twin runs and the touch-only negative control. Planted reference faults (target by touch, target first on ties, the D18 guard removed, markers on the slot bar excluded) each fail these tests; the hash `>` vs `>=` at h2 = P_h // 2 is not reachable by data (probability 1.5e-8 per slot).
