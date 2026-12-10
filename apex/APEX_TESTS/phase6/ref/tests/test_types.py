@@ -477,7 +477,27 @@ class TestSymbolsAndTimeframes(unittest.TestCase):
         self.assertEqual(T.default_template(P["EURUSD"], 900), "fx")
         self.assertEqual(T.default_template(P["ES"], 86400), "daily_5day")
         self.assertEqual(T.default_template(P["BTC"], 604800), "weekly_plus")
-        self.assertEqual(set(T.RHO_TPL), {"crypto", "cme", "fx", "equity_rth", "daily_5day", "weekly_plus"})
+        self.assertEqual(set(T.RHO_TPL), {"crypto", "cme", "fx", "equity_rth", "daily_5day", "weekly_plus", "none"})
+        # ARCH §20.2 R-30 map (A-42: CME only for CME/CBOT/COMEX/NYMEX futures) and R-40 / ref_s12 D12 (no template:
+        # rho 1.0); the same keys as ref_s12 rho_tpl (verification 2026-12-10)
+        self.assertEqual([T.session_template(P[k]) for k in ("NQ", "YM", "GC", "CL", "BTC", "EURUSD")],
+                         ["CME", "CME", "CME", "CME", "CRYPTO", "FX"])
+        eurex = T.replace(P["ES"], prefix="EUREX", root="FDAX")
+        self.assertIsNone(T.session_template(eurex))
+        self.assertEqual((T.default_template(eurex, 3600), T.default_template(eurex, 86400)), ("none", "none"))
+        self.assertEqual(T.default_template(T.replace(P["ES"], type="cfd"), 3600), "none")
+        self.assertEqual(T.default_template(T.replace(P["ES"], type="stock", prefix="NASDAQ"), 300), "equity_rth")
+        self.assertEqual(T.default_template(T.replace(P["ES"], type="index", prefix="TVC"), 900), "equity_rth")
+        self.assertEqual(T.RHO_TPL[T.default_template(eurex, 3600)], 1.0)
+        self.assertEqual((T.rho_key("CME", 86400), T.rho_key("EQUITY", 604800), T.rho_key(None, 300)),
+                         ("daily_5day", "weekly_plus", "none"))
+        p5 = os.path.join(ROOT, "APEX_TESTS", "phase5", "ref")
+        if p5 not in sys.path:
+            sys.path.insert(0, p5)
+        import ref_s12_calib as S12
+        for tpl in ("CME", "FX", "EQUITY", "CRYPTO", None):
+            for tf in (60, 300, 900, 3600, 14400, 86400, 604800):
+                self.assertEqual(T.RHO_TPL[T.rho_key(tpl, tf)], S12.rho_tpl(tpl, tf), (tpl, tf))
 
 
 class TestViews(unittest.TestCase):

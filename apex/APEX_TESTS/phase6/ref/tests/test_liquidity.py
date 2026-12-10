@@ -653,6 +653,21 @@ class TestM04Resource(unittest.TestCase):
         r.step(8)
         self.assertEqual(z.st, 4)                                # maxAway >= 1: lockout clear
 
+    def test_htf_zone_arrival_maxaway_reads_A_prime(self):
+        # ARCH §20.2 R-1: the arrival-bar update divides by A' = ATR14[1], not A_t (10 here), floored at 0, and is 0
+        # while A' is na or <= 0. Side +1 (P = 140): (140 - low 99)/A'; side -1 (P = 80): (high 101 - 80)/A'
+        # (verification 2026-12-10: the other fixtures had A' = A_t)
+        for kind, top, bot, a1, want in ((T.KD_FVG_DN, 145.0, 140.0, 4.0, 41.0 / 4.0),
+                                         (T.KD_FVG_UP, 80.0, 75.0, 5.0, 21.0 / 5.0),
+                                         (T.KD_FVG_DN, 145.0, 140.0, NAN, 0.0),
+                                         (T.KD_FVG_DN, 145.0, 140.0, 0.0, 0.0)):
+            r = Rig()
+            r.ctx.series["atr14"][4] = a1
+            zh = T.Zone(kind=kind, dir=1 if kind == T.KD_FVG_UP else -1, top=top, bottom=bot, oTop=top, oBot=bot,
+                        formT=tm(0), confT=tm(3), confBar=5, tfSec=86400, ce=(top + bot) / 2, formAtr=10.0)
+            r.step(5, m13=T.M13Out(htfFvg=[zh]))
+            self.assertAlmostEqual(r.pool[0].maxAway, want, msg=(kind, a1))
+
     def test_htf_zone_with_na_atrE_parks(self):
         r = Rig()
         zh = T.Zone(kind=T.KD_FVG_UP, dir=1, top=80.0, bottom=75.0, oTop=80.0, oBot=75.0, formT=tm(0), confT=tm(3),

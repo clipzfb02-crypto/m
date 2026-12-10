@@ -32,8 +32,8 @@ Naming and units
   positions from DOL §12.3, and the KD_* / SRC_* codes of the built S3 constants, ARCH §20.2 R-50), it is used.
   Elsewhere ARCH fixes only the name; the number here is SUT-R's and the parity contract compares such values
   through the probe's mapping (README "Open items", AI-R2).
-- Pure helpers of ARCH rules that several modules share (asset_class, default_template, atr_e, trading_day_index)
-  live in section 7; they hold no state.
+- Pure helpers of ARCH rules that several modules share (asset_class, session_template, rho_key, default_template,
+  atr_e, trading_day_index) live in section 7; they hold no state.
 
 Run with the Phase 5/6 venv in isolated mode and insert this directory into sys.path explicitly:
     $SP/apexvenv/bin/python -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import sutr_types"
@@ -774,24 +774,46 @@ def asset_class(sym: SymbolInfo) -> AssetClass:
     return AssetClass.OTHER
 
 
-#: session-template share of calendar time that carries bars (ARCH §10.4 RT_pine P-2)
-RHO_TPL = {"crypto": 1.0, "cme": 0.68, "fx": 0.71, "equity_rth": 0.19, "daily_5day": 0.71, "weekly_plus": 1.0}
+#: session-template share of calendar time that carries bars (ARCH §10.4 RT_pine P-2); "none" = no session template,
+#: rho 1.0 (ARCH §20.2 R-40, ref_s12 D12; the hard guard of §10.4 protects the ring)
+RHO_TPL = {"crypto": 1.0, "cme": 0.68, "fx": 0.71, "equity_rth": 0.19, "daily_5day": 0.71, "weekly_plus": 1.0,
+           "none": 1.0}
+
+#: ARCH §20.2 R-30 template map (A-42; ref_s6 TYPE_TO_TEMPLATE): futures with a CME/CBOT/COMEX/NYMEX prefix -> CME,
+#: other futures -> none; forex -> FX; crypto -> CRYPTO; stock, fund, dr, index -> EQUITY; any other type -> none.
+#: The names are the TD_RULES keys (M12Out.tdTpl).
+CME_PREFIXES = ("CME", "CBOT", "COMEX", "NYMEX")
+_TYPE_TO_TEMPLATE = {"futures": "CME", "forex": "FX", "crypto": "CRYPTO", "stock": "EQUITY", "fund": "EQUITY",
+                     "dr": "EQUITY", "index": "EQUITY"}
 
 
-def default_template(sym: SymbolInfo, tf_sec: int) -> str:
-    """The session template chosen from syminfo.type (ARCH §17.5 group 5 "Auto"; BUILD_PLAN S6) mapped onto the
-    RHO_TPL keys. M12 owns the template; this pure mapping exists so the engine can size W_blkTau before bar 0."""
+def session_template(sym: SymbolInfo) -> Optional[str]:
+    """The "Auto" session template of ARCH §17.5 group 5 by the R-30 map: "CME", "FX", "CRYPTO", "EQUITY" or None (no
+    template: a non-CME futures prefix, or any unlisted syminfo.type)."""
+    name = _TYPE_TO_TEMPLATE.get(str(sym.type).lower())
+    if name == "CME" and not str(sym.prefix).upper().startswith(CME_PREFIXES):
+        return None
+    return name
+
+
+def rho_key(tpl: Optional[str], tf_sec: int) -> str:
+    """The RHO_TPL key of a session template on a chart TF (ARCH §10.4; ref_s12 rho_tpl): weekly and above 1.0; no
+    template 1.0 (R-40, ref_s12 D12); crypto 1.0; daily charts of the other templates 0.71; else the template's own."""
     if tf_sec >= 604_800:
         return "weekly_plus"
-    if sym.type == "crypto":
+    if tpl is None:
+        return "none"
+    if tpl == "CRYPTO":
         return "crypto"
     if tf_sec >= 86_400:
         return "daily_5day"
-    if sym.type == "futures":
-        return "cme"
-    if sym.type == "forex":
-        return "fx"
-    return "equity_rth"
+    return {"CME": "cme", "FX": "fx", "EQUITY": "equity_rth"}[tpl]
+
+
+def default_template(sym: SymbolInfo, tf_sec: int) -> str:
+    """The "Auto" session template (ARCH §17.5 group 5; §20.2 R-30) mapped onto the RHO_TPL keys. M12 owns the
+    template; this pure mapping exists so the engine can size W_blkTau before bar 0."""
+    return rho_key(session_template(sym), tf_sec)
 
 
 def atr_e(a: float, atr200: float) -> float:

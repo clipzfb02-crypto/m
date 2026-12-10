@@ -40,7 +40,7 @@ from sutr_types import (  # noqa: E402
     MODULE_NAMES, NaN, RHO_TPL, AlertEvent, BarOutputs, BarView, Drawings, EngineState, Excluded, Inputs, M01Out,
     M02Out, M03Out, M04Out, M04State, M05Out, M06Live, M06Out, M06State, M07Out, M07State, M08Out, M09Out, M10Out,
     M12Out, M13Out, M14Out, M16Out, M17Out, M17State, M18Out, M20Out, M21IssueOut, M21ResolveOut, M22Out, M23Out,
-    M23State, M24Out, M26Out, Mode, RunContext, default_template, derive_constants, resolve_horizon,
+    M23State, M24Out, M26Out, Mode, RunContext, default_template, derive_constants, resolve_horizon, rho_key,
     symbol_info_of, tf_seconds)
 
 SUTR_VERSION = "0.1-scaffold"
@@ -553,8 +553,8 @@ def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confi
         if not conf[:-1].all():
             raise ValueError("only the last bar may be unconfirmed (a partial real-time bar)")
     H, note = resolve_horizon(inp.horizon, inp.style, tf_sec)
-    tpl = default_template(sym, tf_sec) if inp.sessTemplate == "Auto" else {
-        "CME": "cme", "FX": "fx", "crypto": "crypto", "equity": "equity_rth"}[inp.sessTemplate]
+    tpl = default_template(sym, tf_sec) if inp.sessTemplate == "Auto" else rho_key(
+        {"CME": "CME", "FX": "FX", "crypto": "CRYPTO", "equity": "EQUITY"}[inp.sessTemplate], tf_sec)
     hc = derive_constants(H, tf_sec, RHO_TPL[tpl], inp.wCal)
     ct = a["closeTime"] if a["closeTime"] is not None else a["time"] + tf_ms
     reg = registry or Registry()

@@ -827,6 +827,9 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 - **R-26** break membership: B_e ≥ `time_close`.
   - **R-66** (2026-12-10): the horizon end is the open of the time-exit bar in trading time, so k_b ≤ H − 1 from the entry bar.
 - **R-27** k_b in trading time.
+- **R-30** session template map (futures with a CME/CBOT/COMEX/NYMEX prefix → CME, other futures → none, forex → FX,
+  crypto → CRYPTO, stock/fund/dr/index → EQUITY, any other type → none) and **R-40** (ref_s12 D12) ρ_tpl = 1.0 with no
+  template: `sutr_types.session_template`, `rho_key` and `default_template` (the engine's W_blkτ sizing).
 - **R-28** no template → `slotIdx` na.
 - **R-33** RVOL stores per-session mean volume per bar.
 - **R-34** wV warm-up and na volume.
@@ -854,6 +857,11 @@ the ARCH §20.2 text, the lead-architect rulings and the rulings check):
   - `atrE` fallback (R-53): `atr_e(a, atr200)` = A while ATR200 is na, else max(A, ATR200);
   - `M12Out.tdIdx` / `tdTpl` and `trading_day_index(t_ms, tpl)` (R-14, for `RC_FRESH`);
   - `M22Out.gapUnknown` (R-42, AI-S26); `Region.nFam` (R-57).
+  - template map and ρ_tpl (R-30, R-40 / ref_s12 D12; fixed in the verification, 2026-12-10): `session_template`
+    (the R-30 map; names = `TD_RULES` keys, so the M12 provider can fill `tdTpl` from it), `rho_key` (ARCH §10.4 with
+    "none" = 1.0, equal to `ref_s12.rho_tpl` on every template and TF tested) and `default_template`; the old mapping
+    gave non-CME futures ρ 0.68 and unlisted types (e.g. cfd) ρ 0.19. `sutr_engine` sizes a manual template through
+    `rho_key` too (daily 0.71, weekly 1.0).
 - `sutr_liquidity` (all applied 2026-12-10):
   - F-11b quality gate (R-10): `fvg_quality`, the swing-5 BOS tracker `_bos_step` (`M07StateX`), gate q ≥ 0.45 on
     chart FVGs, HTF FVGs ungated, "ON raises" removed; `M07OutX.gated` counts the FVGs tracked without a `Liq`;
@@ -897,7 +905,8 @@ read them): `M01Out.stdChart` (scenario `chart_is_standard`); `M02Out.atrE` thro
 `M22Out.gapUnknown`.
 
 **Test and smoke status (2026-12-10, after the follow-ups).** Unit tests, `python -I tests/test_<x>.py`: types 42,
-engine scaffold 21, liquidity 64, lifecycle 50, ranking 46, signal 60; all pass. Smoke runs on NQ 1h, 2,000 bars
+engine scaffold 21, liquidity 65, lifecycle 50, ranking 46, signal 60; all pass (liquidity 65 since the verification
+added the R-1 arrival A′ test). Smoke runs on NQ 1h, 2,000 bars
 (1,987 engine bars), operation counts and invariants only:
 - `tests/smoke_liquidity.py` (real M04/M05/M07 and M06): E0-E7 end to end; every invariant counter 0; the F-11b gate
   is reached (`fvgGated` in the operation totals); also with `--stand-in-m06` and `--stress S42_pivot_repeat_synth`;
