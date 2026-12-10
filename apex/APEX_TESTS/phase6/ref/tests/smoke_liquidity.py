@@ -64,8 +64,9 @@ def _frame(ctx):
                          "volume": np.nan_to_num(ctx.volume)})
 
 
-def _htf_events(ctx, prov, tf, n):
-    """HTF pivots (p = 3, F-08) and FVGs of one HTF row, keyed by the chart bar that first sees them."""
+def _htf_events(ctx, prov, tf, n, row):
+    """HTF pivots (p = 3, F-08) and FVGs of one HTF row, keyed by the chart bar that first sees them. The pivots
+    carry their row ('HTF' / 'STF'; ARCH §20.2 R-11)."""
     hb = prov.full(tf)
     piv, fvg = {}, {}
     if len(hb) < 8:
@@ -82,7 +83,7 @@ def _htf_events(ctx, prov, tf, n):
                 i = int(p[key + "_bar"][c])
                 piv.setdefault(j, []).append(T.PivotEvent(p=3, side=side, price=float(p[key][c]),
                                                           formT=int(hb.open_time[i]), confT=int(hb.close_time[c]),
-                                                          pivotBar=-1, tfSec=tf_sec))
+                                                          pivotBar=-1, tfSec=tf_sec, row=row))
     a = s3.m02_series(hb.high, hb.low, hb.close)["atr14"]
     for c in range(2, len(hb)):
         j = int(deliver[c])
@@ -158,10 +159,10 @@ def stand_ins(symbol, symbol_info, real_m06=True):
         S["lv"] = lv
         prov = s4.HtfProvider(s4.bars_from_df(df, ctx.tf), ctx.tf, info)
         piv, fvg = {}, {}
-        for tf in ("D", "240"):
+        for tf, row in (("D", "HTF"), ("240", "STF")):          # the Day Trading rows (ARCH §17.2)
             if s4.tf_relation(tf, ctx.tf) != "above":
                 continue
-            p_, f_ = _htf_events(ctx, prov, tf, ctx.n)
+            p_, f_ = _htf_events(ctx, prov, tf, ctx.n, row)
             for k, v in p_.items():
                 piv.setdefault(k, []).extend(v)
             for k, v in f_.items():
@@ -201,8 +202,10 @@ def stand_ins(symbol, symbol_info, real_m06=True):
         S["sess"] = lv
         return {}
 
+    td_tpl = tpl if tpl in T.TD_RULES else None
+
     def step_m12(ctx, es, bar, bo):
-        return T.M12Out(levels=S["sess"].get(bar.i, []))
+        return T.M12Out(levels=S["sess"].get(bar.i, []), tdIdx=T.trading_day_index(bar.time, td_tpl), tdTpl=td_tpl)
 
     def m06_stand_in_step(ctx, es, bar, bo):
         """--stand-in-m06 only: drop traded-through objects (dead key) and registry entries; maxAway for zones."""
@@ -245,7 +248,7 @@ class CheckedEngine(E.Engine):
         self.near_pairs_bars = 0
         self.tot = {k: 0 for k in ("inserted", "merged", "arrivalRejected", "pushed", "reentered", "parked",
                                    "deadSkipped", "holeSkipped", "events3to4", "ejected", "trimmed", "newFvg",
-                                   "voidMerged", "newIfvg", "htfFvg")}
+                                   "fvgGated", "voidMerged", "newIfvg", "htfFvg")}
         self.mx = {k: 0 for k in ("lqPool", "lqReg", "imPark", "imFvg", "imIfvg", "regions", "eqCount")}
         self.first_bad = []
 
@@ -332,6 +335,7 @@ class CheckedEngine(E.Engine):
             t["ejected"] += int(e.toSt == 13)
             t["trimmed"] += int(e.toSt == 14)
         t["newFvg"] += len(bo.m07.newFvg)
+        t["fvgGated"] += int(getattr(bo.m07, "gated", 0))                 # F-11b quality gate (R-10)
         t["voidMerged"] += len(bo.m07.voidMerged)
         t["newIfvg"] += int(bo.m07.newIfvg)
         t["htfFvg"] += len(bo.m07.toInsertHtf)

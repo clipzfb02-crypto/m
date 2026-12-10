@@ -108,6 +108,24 @@ class TestEnums(unittest.TestCase):
         self.assertFalse(set(T.MERGE_CLASS) & T.ZONE_KINDS)
         self.assertEqual(len(set(T.SRC_DISPLAY_ORDER)), 15)
 
+    def test_r50_built_s3_codes(self):
+        # ARCH §20.2 R-50: KD BSL 0, SSL 1, FVG_UP 2, FVG_DN 3, OB_UP 4, OB_DN 5, (6-7 reserved), RNG_H 8, RNG_L 9, GAP 10
+        self.assertEqual((T.KD_BSL, T.KD_SSL, T.KD_FVG_UP, T.KD_FVG_DN, T.KD_OB_UP, T.KD_OB_DN, T.KD_RNG_H,
+                          T.KD_RNG_L, T.KD_GAP), (0, 1, 2, 3, 4, 5, 8, 9, 10))
+        # SRC: SWING 0, STF 1, HTF 2, ASIA 3, LDN 4, NYAM 5, PD 6, PW 7, PM 8, NYPM 9, CUSTOM 10, OR 11, RANGE 12,
+        # IMB 13, SWING_INT 14
+        self.assertEqual((T.SRC_SWING, T.SRC_STF, T.SRC_HTF, T.SRC_ASIA, T.SRC_LDN, T.SRC_NYAM, T.SRC_PD, T.SRC_PW,
+                          T.SRC_PM, T.SRC_NYPM, T.SRC_CUSTOM, T.SRC_OR, T.SRC_RANGE, T.SRC_IMB, T.SRC_SWING_INT),
+                         tuple(range(15)))
+        # R-56: lifecycle zones KD 2-5; the merge class "zone" KD 2-5 and 10; never "kind >= 2"
+        self.assertEqual(T.LIFE_ZONE_KINDS, {2, 3, 4, 5})
+        self.assertEqual(T.ZONE_KINDS, {2, 3, 4, 5, 10})
+        self.assertNotIn(T.KD_RNG_H, T.ZONE_KINDS)
+        import sutr_lifecycle as LC
+        self.assertEqual(LC.LIFE_ZONE_KINDS, T.LIFE_ZONE_KINDS)
+        # the key compares kind first: a range edge is a larger key than any swing / FVG / OB at the same price
+        self.assertGreater((T.KD_RNG_L, 0, 0), (T.KD_OB_DN, 10**9, 10**15))
+
     def test_reason_bits(self):
         self.assertEqual(T.RC_SRC_SWING, 1)
         self.assertEqual(T.RC_SRC_OR, 1 << 8)
@@ -279,6 +297,50 @@ class TestUdts(unittest.TestCase):
         self.assertEqual(set(T.M22Out().plan), {1, -1})
         self.assertEqual(T.M06Out().evCode, {1: 0, -1: 0})
 
+    def test_r47_r42_r11_r14_interfaces(self):
+        # R-47: M01Out.stdChart, the M14 POOR / MARGINAL split; R-42: M22Out.gapUnknown; R-11: M13 pdT/pwT/pmT and
+        # the pivot row; R-14: M12Out.tdIdx
+        m01 = T.M01Out(warm=True, integInH=False, integShareH=0.0)
+        self.assertTrue(m01.stdChart)
+        m14 = T.M14Out()
+        self.assertEqual((m14.evPoor, m14.evPoorEntry2, m14.evMarginal), (False, False, False))
+        self.assertFalse(T.M22Out().gapUnknown)
+        m13 = T.M13Out()
+        self.assertEqual((m13.pdT, m13.pwT, m13.pmT), (None, None, None))
+        self.assertIsNone(T.PivotEvent(p=5, side=1, price=1.0, formT=0, confT=1, pivotBar=0, tfSec=60).row)
+        self.assertEqual((T.M12Out().tdIdx, T.M12Out().tdTpl), (None, None))
+
+    def test_r53_atr_e(self):
+        # ARCH §20.2 R-53: atrE = max(A, ATR200), A while ATR200 is na
+        self.assertEqual(T.atr_e(2.0, float("nan")), 2.0)
+        self.assertEqual(T.atr_e(2.0, 3.0), 3.0)
+        self.assertEqual(T.atr_e(4.0, 3.0), 4.0)
+        self.assertTrue(math.isnan(T.atr_e(float("nan"), 3.0)))
+
+    def test_r14_trading_day_index(self):
+        import datetime as dt
+        from zoneinfo import ZoneInfo
+
+        def ny(y, m, d, h, mi=0):
+            return int(dt.datetime(y, m, d, h, mi, tzinfo=ZoneInfo("America/New_York")).timestamp() * 1000)
+        fri, sun18, mon9, mon18 = ny(2026, 12, 4, 10), ny(2026, 12, 6, 18), ny(2026, 12, 7, 9), ny(2026, 12, 7, 18)
+        thu1730 = ny(2026, 12, 3, 17, 30)
+        # CME: the 18:00 ET reopen starts the next trading day; Friday precedes Monday (weekday count)
+        self.assertEqual(T.trading_day_index(sun18, "CME"), T.trading_day_index(mon9, "CME"))
+        self.assertEqual(T.trading_day_index(mon9, "CME") - T.trading_day_index(fri, "CME"), 1)
+        self.assertEqual(T.trading_day_index(mon18, "CME") - T.trading_day_index(mon9, "CME"), 1)
+        self.assertEqual(T.trading_day_index(fri, "CME") - T.trading_day_index(thu1730, "CME"), 1)
+        # equity: the New York calendar date, weekdays; Monday 18:00 is still Monday
+        self.assertEqual(T.trading_day_index(mon18, "EQUITY"), T.trading_day_index(mon9, "EQUITY"))
+        self.assertEqual(T.trading_day_index(mon9, "EQUITY") - T.trading_day_index(fri, "EQUITY"), 1)
+        # FX rolls at 17:00 New York
+        self.assertEqual(T.trading_day_index(ny(2026, 12, 7, 16, 59), "FX") + 1,
+                         T.trading_day_index(ny(2026, 12, 7, 17, 0), "FX"))
+        # no template (and crypto): the UTC date in days since 1970-01-01
+        self.assertEqual(T.trading_day_index(86_400_000 * 20_000 + 5, None), 20_000)
+        self.assertEqual(T.trading_day_index(86_400_000 * 20_000 + 5, "CRYPTO"), 20_000)
+        self.assertEqual(T.trading_day_index(mon9, None) - T.trading_day_index(fri, None), 3)
+
     def test_excluded_marker(self):
         x = T.Excluded("M11", "optional off")
         with self.assertRaises(AttributeError):
@@ -406,6 +468,10 @@ class TestSymbolsAndTimeframes(unittest.TestCase):
         self.assertEqual(T.asset_class(P["GC"]), T.AssetClass.METALS)
         self.assertEqual(T.asset_class(P["BTC"]), T.AssetClass.CRYPTO)
         self.assertEqual(T.asset_class(P["EURUSD"]), T.AssetClass.OTHER)
+        # ARCH §8.2 / §20.2 R-22: the root sets apply only to futures (E12 R10 pass 2: NYSE:CL is OTHER)
+        self.assertEqual(T.asset_class(T.replace(P["CL"], type="stock")), T.AssetClass.OTHER)
+        self.assertEqual(T.asset_class(T.replace(P["ES"], type="stock")), T.AssetClass.OTHER)
+        self.assertEqual(T.asset_class(T.replace(P["GC"], type="cfd")), T.AssetClass.OTHER)
         self.assertEqual(T.default_template(P["ES"], 300), "cme")
         self.assertEqual(T.default_template(P["BTC"], 300), "crypto")
         self.assertEqual(T.default_template(P["EURUSD"], 900), "fx")

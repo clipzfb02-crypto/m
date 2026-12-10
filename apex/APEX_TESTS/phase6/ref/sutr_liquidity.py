@@ -25,15 +25,20 @@ M04OutX adds pushed, reentered, parked, deadSkipped and holeSkipped.
 READINGS CHOSEN where ARCH is silent, ambiguous or contradicts itself (each is also an archIssue in the Phase 6 report
 and README "Open items"; the constant that selects the reading is named in brackets):
 
-R-L1  FVG quality gate (ARCH §17.4 fvgQMin 0.45, DOL T9 "v2 quality >= 0.45"): the quality formula is defined
-      nowhere SUT-R may read (MATH F-11 has no quality term). Not applied; Zone.qual stays na. Turning it on raises
-      NotImplementedError [FVG_QUALITY_FILTER = False].
+R-L1  FVG quality gate. RULED (ARCH §20.2 R-10; rulings follow-up 2026-12-10): the gate is kept and MATH F-11b
+      states it. fvg_quality() computes q for every chart FVG (Zone.qual); the FVG becomes a candidate iff q >= 0.45
+      (FVG_QMIN) and is tracked in imFvg either way (gated ones counted in M07OutX.gated, liqKey None). The BOS term
+      reads M07StateX's tracker (_bos_step: the latest chart swing-5 pivot of M03, BOS = close beyond it tested
+      before this bar's pivot update, then na), run at the start of E5 so a BOS on bar t counts for an FVG at t.
+      A'' = nz(ATR14_{t-2}, ATR14_t) reads the Phase A series "atr14". HTF FVGs are not gated (their quality is
+      M13's attribute). [FVG_QUALITY_FILTER = True; False only to isolate other rules in a test.]
 R-L2  Origin lockout scope: ARCH §6.2 row "3 -> 4" and MATH F-12 apply it to every candidate; DOL §16 AI-3 and
       FEATURE_REGISTRY LIQ-05 to zones only. Zones only (DOL is the later, specific clarification, and M06 maintains
       maxAway only for zones, DOL Z2) [LOCKOUT_ZONES_ONLY = True].
-R-L3  HTF zone maxAway at arrival: DOL Z1 "starts at the arrival gap/A"; MATH F-12 takes the max over u in
-      (confBar, t], which is empty on the arrival bar. DOL: (P - low_t)/A_t for side +1, (high_t - P)/A_t for side
-      -1, floored at 0, and 0 when A_t is na (Pine math.max would propagate na and lock the zone forever).
+R-L3  HTF zone maxAway at arrival. RULED (ARCH §20.2 R-1; rulings follow-up 2026-12-10): the Z2 update runs once
+      at E6 on arrival with A' = ATR14 of the previous close (Phase A "atr14"[1]), not A_t: (P - low_t)/A' for side
+      +1, (high_t - P)/A' for side -1, floored at 0; 0 while A' is na or <= 0. The arrival bar's own high / low are
+      used, not R-56's window extremes (R-56 governs the E3 price tests; the zone did not exist before it arrived).
 R-L4  Dead keys: ARCH §6.2 says every terminal state (incl. 13 and 14) pushes the key; DOL §3.3/§5.2 only 7b, 8, 12
       and arrival rejections, and DOL §3.4 lets ejected/trimmed registry-backed levels re-enter, which a dead key
       would forbid. M04 pushes only arrival rejections; ejection (13) and trim (14) push nothing.
@@ -42,14 +47,17 @@ R-L5  Insert order: ARCH §4.2 E6 lists "chart swings, HTF/STF pivots, PD/PW/PM,
       registry re-entry, park re-entry, promotion, ejection, budget trim, registry cap, park cap. DOL's order.
 R-L6  Registry levels reach the pool only through the re-entry pass (DOL §3.4: "pushed when untraded"; re-entry
       "on tau mod 5 = 0 or a registry entry was pushed this bar ... through the merge path (countEq = false)"), so a
-      registry level never counts EQ. RC_REENTRY ("entered from the registry or park") is set on every pool object
-      created from a registry entry or moved back from imPark.
+      registry level never counts EQ. RC_REENTRY ("entered from the registry or park", ARCH §20.2 R-4) is set on
+      every registry or park entrant: a pool object created from a registry entry, the pool member a registry entry
+      merges into (merge path; rulings follow-up 2026-12-10), and a zone moved back from imPark.
 R-L7  PD/PW/PM interface: M12Out.levels says "(sessions, OR, PD/PW/PM via M13)" while M13Out carries pdH/pdL/newD but
       no window start time, which DOL §3.2 makes the formT. Levels with src PD/PW/PM in bo.m12.levels are used; else
       bo.m13's new-period flag + valid flag + an attribute pdT/pwT/pmT (time[1] of the request, Phase 5 S4 column);
       without that attribute NotImplementedError names the interface gap.
-R-L8  HTF vs STF row of an M13 pivot: M13Out.pivots carries tfSec only. An attribute `row` ('H'/'S'/'E') wins; else
-      tfSec >= the style's nominal HTF row -> SRC_HTF, >= the STF row -> SRC_STF, otherwise EXE (not a source).
+R-L8  HTF vs STF row of an M13 pivot. RULED (ARCH §20.2 R-11; rulings follow-up 2026-12-10): M13 pivots carry
+      their row (sutr_types.PivotEvent.row 'HTF' / 'STF') and `src` comes from the row (SRC_HTF / SRC_STF), never
+      from tfSec; a pivot without a row raises NotImplementedError (the M13 provider's interface); any other row
+      (e.g. 'EXE') is not a source.
 R-L9  Style switches (ARCH §17.2): Swing lists "HTF swings" only, so its default enables HTF pivots and not STF pivots
       (the input `htfStfSwings` set explicitly drives both); sessions default OFF when the chart TF > 1h in every
       style (ARCH §20.2 R-11 "Sessions are OFF above 1h"; DOL T4 "ON on <= 1h"; verifier fix: was Swing only);
@@ -94,11 +102,14 @@ R-L18 iFVG upkeep (ARCH §13.2: "<= 10 tracked, overlapping same-direction inver
       `ifvgMaxIn` 2): removed on a close back through the other side, on more than 2 body closes strictly inside, or
       at age > 500; an overlapping same-polarity iFVG absorbs a new inversion (union, older record kept); newIfvg
       (alert 15) only when a new iFVG record is created. FIFO cap 10.
-R-L19 Regions (DOL §4.2-§4.3): centre = (lo + hi)/2 (DOL; MATH's member mean is not used); primary = nearest member
-      (DOL "highest pPrior (the nearest)": pPrior at E7 is t-1's cache); sort ties by key; cap 40 in total (ARCH §6.4;
-      DOL says "per side", moot with lqPool <= 40); A_t na -> each member opens its own region (Pine na compare).
-      srcMask = union of source bits 0-8; zones (SRC_IMB) have no source bit, so they add no family. M05 writes only
-      RC_REGION_MULTI and RC_CONFLUENCE among the dynamic bits; RC_FRESH is left to M17 (ownership unassigned).
+R-L19 Regions (DOL §4.2-§4.3; RULED ARCH §20.2 R-13, R-57): centre = (lo + hi)/2; primary = the nearest member by
+      d_t; sort ties by key; cap 40 in total (implied by the pool cap); A_t na -> each member opens its own region
+      (Pine na compare). srcMask = union of the members' RC_SRC_* bits (display). Families are counted per member
+      (member_families; Region.nFam): a zone member (KD 2-5, 10) counts in the imbalance family only, its RC_SRC_*
+      bits unread; a point member counts the families of its RC_SRC_* bits (structure {SWING, STF, HTF}, calendar
+      {PD, PW, PM}, session {sessions, OR}, range); RC_CONFLUENCE at >= 2 families (the earlier bin(mask).count("1")
+      counted source bits, not families). An HTF FVG carries RC_SRC_HTF from its arrival (R-57's premise; chart FVGs,
+      SRC_IMB, have no bit). M05 writes RC_REGION_MULTI and RC_CONFLUENCE; M17 writes RC_FRESH (R-14).
 R-L20 Merge tolerance is checked at creation only (DOL §5.5 #2 "no two same-side point candidates within 0.10·A at
       creation"); VALIDATION_PLAN's X-MERGE wording ("no same-side pair within 0.10·A") would also flag pairs that
       come within 0.10·A_t later because A_t grew. SUT-R never re-merges existing members (the plan is frozen and not
@@ -109,6 +120,11 @@ R-L21 A registry entry whose own key is live is skipped. One that merged into an
       (ARCH §20.2 R-4, DOL §3.3; verifier fix).
 R-L22 Promotion eligibility: MATH F-12 lists states {4, 5} as eligible while DOL §16 AI-1 lists {4, 5, 6, 11}. M04
       only promotes 3 -> 4 and never reads eligibility; the choice belongs to the ranking writer (M17).
+R-L23 (rulings follow-up 2026-12-10) A chart FVG that fails the F-11b gate is tracked with no Liq (liqKey None), so
+      the void merge of R-L17 (which needs the earlier zone's Liq live) does not extend it: the next consecutive FVG
+      opens its own zone and is gated on its own q. Zone kinds (ARCH §20.2 R-56): the origin lockout and the HTF-zone
+      test use the lifecycle zones KD 2-5 (sutr_types.LIFE_ZONE_KINDS); the merge class "zone" is KD 2-5 and 10
+      (ZONE_KINDS); never "kind >= 2". Kind and source numbers are the built S3 constants (R-50).
 """
 from __future__ import annotations
 
@@ -117,13 +133,14 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sutr_types import (
-    CAP, EJECT_ATRE, FVG_MIN_ATR, KD_BSL, KD_FVG_DN, KD_FVG_UP, KD_OB_UP, KD_RNG_H, KD_RNG_L, KD_SSL,
+    CAP, EJECT_ATRE, FVG_MIN_ATR, FVG_QMIN, KD_BSL, KD_FVG_DN, KD_FVG_UP, KD_OB_UP, KD_RNG_H, KD_RNG_L, KD_SSL,
+    LIFE_ZONE_KINDS, ZONE_KINDS, M07State,
     MERGE_CLASS, MERGE_TOL_ATR, POOL_STATES, RC_APPROX, RC_CONFLUENCE, RC_EQ, RC_REENTRY, RC_REGION_MULTI,
     RC_SRC_HTF, RC_SRC_OR, RC_SRC_PD, RC_SRC_PM, RC_SRC_PW, RC_SRC_RANGE, RC_SRC_SESS, RC_SRC_STF, RC_SRC_SWING,
     RC_VOID, REENTRY_ATRE, REENTRY_TAU_MOD, SRC_ASIA, SRC_CUSTOM, SRC_DISPLAY_ORDER, SRC_HTF, SRC_IMB, SRC_LDN,
     SRC_NYAM, SRC_NYPM, SRC_OR, SRC_PD, SRC_PM, SRC_PW, SRC_RANGE, SRC_STF, SRC_SWING, ZONE_DEPTH_ATR, BarOutputs,
     BarView, EngineState, Ext, Key, LifeEvent, Liq, LiqState, M04Out, M04State, M05Out, M05State, M07Out, M07State,
-    NaN, Region, RunContext, Zone, has_bit, isna, key_tk, set_bit, tf_seconds,
+    NaN, Region, RunContext, Zone, has_bit, isna, key_tk, nz, set_bit, tf_seconds,
 )
 
 # ---- constants (ARCH §17.4 / DOL; the ones not in sutr_types) --------------------------------------------------------
@@ -137,7 +154,11 @@ TRACK_AGE = 500                   # FVG/iFVG tracker age cap (DOL_V2_MIGRATION M
 IFVG_MAX_IN = 2                   # iFVG removed after more than 2 body closes inside (M050 `ifvgMaxIn`)
 SAME_PRINT_TICKS = 0.5            # same/outer print threshold (DOL §3.3)
 LOCKOUT_ZONES_ONLY = True         # R-L2
-FVG_QUALITY_FILTER = False        # R-L1
+FVG_QUALITY_FILTER = True         # R-L1, ruled ARCH §20.2 R-10: the F-11b gate is kept (q >= fvgQMin 0.45)
+FVG_DISP_MULT = 1.2               # MATH F-11b `dispMult`, fixed (DOL_V2_MIGRATION M026)
+FVG_Q_WEIGHTS = (0.40, 0.20, 0.20, 0.20)   # MATH F-11b: body, body/range, gap, BOS within 3 bars
+FVG_GAP_ATR = 0.75                # MATH F-11b gap term: min(1, gap / (0.75 A''))
+FVG_BOS_BARS = 3                  # MATH F-11b: 1[t - bosUpBar <= 3]
 HOLE_BLOCKS_ARRIVAL = True        # R-L12
 CHART_EQ_SOURCES = frozenset({SRC_SWING, SRC_RANGE})   # R-L10
 
@@ -147,6 +168,13 @@ SRC_RC_BIT: Dict[int, int] = {
     SRC_PM: RC_SRC_PM, SRC_ASIA: RC_SRC_SESS, SRC_LDN: RC_SRC_SESS, SRC_NYAM: RC_SRC_SESS, SRC_NYPM: RC_SRC_SESS,
     SRC_CUSTOM: RC_SRC_SESS, SRC_RANGE: RC_SRC_RANGE, SRC_OR: RC_SRC_OR}
 RC_SRC_MASK = (1 << 9) - 1
+#: source families of a point member's RC_SRC_* bits (ARCH §20.2 R-13); a zone member (KD 2-5, 10) counts in the
+#: imbalance family only and its RC_SRC_* bits are not read (R-57)
+FAMILY_OF_BIT: Dict[int, str] = {
+    RC_SRC_SWING: "structure", RC_SRC_STF: "structure", RC_SRC_HTF: "structure",
+    RC_SRC_PD: "calendar", RC_SRC_PW: "calendar", RC_SRC_PM: "calendar",
+    RC_SRC_SESS: "session", RC_SRC_OR: "session", RC_SRC_RANGE: "range"}
+FAMILY_IMB = "imbalance"
 SESSION_SRCS = frozenset({SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_NYPM, SRC_CUSTOM})
 _DISPLAY_RANK = {s: k for k, s in enumerate(SRC_DISPLAY_ORDER)}
 
@@ -217,10 +245,21 @@ class ZoneX(Zone):
 
 
 @dataclass
+class M07StateX(M07State):
+    """The F-11b BOS tracker (MATH F-11b; ARCH §20.2 R-10, v2 M129): the latest chart swing-5 pivot high / low and the
+    bar of the last close beyond it."""
+    obSwingH: float = NaN
+    obSwingL: float = NaN
+    bosUpBar: Optional[int] = None
+    bosDnBar: Optional[int] = None
+
+
+@dataclass
 class M07OutX(M07Out):
     voidMerged: List[Tuple[Key, float, float, float, float]] = field(default_factory=list)  # key, top, bottom, oTop, oBot
     expired: int = 0
     ifvgRemoved: int = 0
+    gated: int = 0            # chart FVGs tracked but not handed to M04: q < 0.45 or q na (MATH F-11b; R-10)
 
 
 @dataclass
@@ -258,7 +297,7 @@ def _is_htf_zone(ctx: RunContext, l: Liq) -> bool:
     v = getattr(l, "htfZone", None)
     if v is not None:
         return bool(v)
-    return l.isZone and l.src == SRC_HTF
+    return l.kind in LIFE_ZONE_KINDS and l.src == SRC_HTF
 
 
 def _traded(side: int, price: float, high: float, low: float) -> bool:
@@ -355,8 +394,53 @@ def _src_bit(src: int) -> int:
 # =====================================================================================================================
 
 
-def init_m07(ctx: RunContext) -> M07State:
-    return M07State()
+def init_m07(ctx: RunContext) -> M07StateX:
+    return M07StateX()
+
+
+def _bos_step(st: M07StateX, bar: BarView, bo: BarOutputs) -> None:
+    """MATH F-11b BOS tracker: BOS_up = C_t > obSwingH tested before this bar's pivot update; on a BOS, bosUpBar = t
+    and the tracker becomes na; then the chart swing-5 pivots confirmed this bar (M03) replace the tracker. Mirrored
+    for lows. Runs at the start of E5, before this bar's FVG test, so a BOS on bar t counts for an FVG at t."""
+    t, c = bar.i, bar.close
+    if not isna(st.obSwingH) and c > st.obSwingH:
+        st.bosUpBar, st.obSwingH = t, NaN
+    if not isna(st.obSwingL) and c < st.obSwingL:
+        st.bosDnBar, st.obSwingL = t, NaN
+    if bo.m03 is not None:
+        for pv in bo.m03.pivots:
+            if pv.p != SWING_P:
+                continue
+            if pv.side > 0:
+                st.obSwingH = float(pv.price)
+            else:
+                st.obSwingL = float(pv.price)
+
+
+def fvg_quality(ctx: RunContext, bar: BarView, a_t: float, d: int, bos_bar: Optional[int]) -> float:
+    """MATH F-11b quality of a chart FVG confirmed at t (middle candle t-1; ARCH §20.2 R-10), d = +1 bullish:
+    q = 0.40 min(1, Body_{t-1}/(1.2 A'')) + 0.20 rho_{t-1} + 0.20 min(1, (lo_t - hi_{t-2})/(0.75 A''))
+        + 0.20 1[t - bosUpBar <= 3], halved unless C_{t-1} > O_{t-1}; A'' = nz(ATR14_{t-2}, ATR14_t); rho = Body/range,
+    0 when the range is 0. Bearish mirrored (gap lo_{t-2} - hi_t, C_{t-1} < O_{t-1}, bosDnBar). na (NaN) when A'' is
+    na or <= 0 (Pine: x/0 and math.min(1, na) are na), and na never passes the gate."""
+    t = bar.i
+    a2 = bar.s("atr14", 2) if "atr14" in ctx.series else NaN
+    app = nz(a2, a_t)
+    if isna(app) or app <= 0:
+        return NaN
+    o1, h1, l1, c1 = (float(ctx.open[t - 1]), float(ctx.high[t - 1]), float(ctx.low[t - 1]),
+                      float(ctx.close[t - 1]))
+    body, rng = abs(c1 - o1), h1 - l1
+    rho = body / rng if rng > 0 else 0.0
+    if d > 0:
+        gap, dir_ok = bar.low - float(ctx.high[t - 2]), c1 > o1
+    else:
+        gap, dir_ok = float(ctx.low[t - 2]) - bar.high, c1 < o1
+    wb, wr, wg, wbos = FVG_Q_WEIGHTS
+    bos = 1.0 if bos_bar is not None and t - bos_bar <= FVG_BOS_BARS else 0.0
+    q = (wb * min(1.0, body / (FVG_DISP_MULT * app)) + wr * rho + wg * min(1.0, gap / (FVG_GAP_ATR * app))
+         + wbos * bos)
+    return q if dir_ok else 0.5 * q
 
 
 def _mitigate(z: Zone, h: float, l: float) -> None:
@@ -451,14 +535,14 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     if sw["ob"] or sw["breakers"]:
         raise NotImplementedError("M07 order blocks / breakers (DOL T11): the OB and breaker rules are v2 steps 7-8, "
                                   "defined nowhere SUT-R may read; the inputs are OFF in every style (ARCH §17.2)")
-    if FVG_QUALITY_FILTER:
-        raise NotImplementedError("FVG quality gate fvgQMin 0.45 (ARCH §17.4): the v2 quality formula is not defined "
-                                  "in ARCH or MATH F-11 (R-L1)")
-    st: M07State = es.m07
+    st: M07StateX = es.m07
+    if not isinstance(st, M07StateX):
+        raise TypeError("es.m07 must come from sutr_liquidity.init_m07 (M07StateX: the F-11b BOS tracker)")
     out = M07OutX()
     t = bar.i
     h, l, c = bar.high, bar.low, bar.close
     a = bo.m02.atr14 if bo.m02 is not None else NaN
+    _bos_step(st, bar, bo)                       # MATH F-11b BOS tracker, before this bar's FVG test
 
     # (a) iFVG upkeep (records created before t)
     keep: List[Zone] = []
@@ -509,15 +593,21 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 side = -d                    # bullish gap is sell-side (below), near edge top (DOL §3.1)
                 price = top if side < 0 else bot
                 ft = int(ctx.time[t - 1])
+                q = fvg_quality(ctx, bar, a, d, st.bosUpBar if d > 0 else st.bosDnBar)
+                cand = (not FVG_QUALITY_FILTER) or (not isna(q) and q >= FVG_QMIN)   # MATH F-11b gate (R-10)
                 liq = LiqX(id=-1, kind=kind, src=SRC_IMB, side=side, tfSec=ctx.tfSec, price=price, top=top,
                            bottom=bot, formT=ft, confT=bar.timeClose, anchorBar=t - 1, confBar=t,
                            keyTk=key_tk(price, ctx.sym.mintick), oTop=top, oBot=bot, insBar=t, winStart=ft,
                            winEnd=ft + ctx.tfMs, htfZone=False, anchorT=ft)
                 z = ZoneX(kind=kind, dir=d, top=top, bottom=bot, oTop=top, oBot=bot, formT=ft, confT=bar.timeClose,
-                          confBar=t, tfSec=ctx.tfSec, ce=(top + bot) / 2.0, formAtr=a, liqKey=liq.key(), lastBar=t)
-                st.imFvg.append(z)
+                          confBar=t, tfSec=ctx.tfSec, ce=(top + bot) / 2.0, formAtr=a, qual=q,
+                          liqKey=liq.key() if cand else None, lastBar=t)
+                st.imFvg.append(z)                # tracked in imFvg either way (F-11b)
                 out.newFvg.append(z)
-                out.toInsert.append(liq)
+                if cand:
+                    out.toInsert.append(liq)
+                else:
+                    out.gated += 1
                 while len(st.imFvg) > CAP["imFvg"]:
                     st.imFvg.pop(0)
 
@@ -601,7 +691,7 @@ class _Bar04:
         b = _src_bit(src)
         if b:
             j.rc = set_bit(j.rc, b)
-        for bit in (RC_APPROX,):
+        for bit in (RC_APPROX, RC_REENTRY):        # RC_REENTRY: a registry entrant on the merge path (R-4)
             if has_bit(rc_extra, bit):
                 j.rc = set_bit(j.rc, bit)
         j.src = _display_src(src, j.src)
@@ -631,7 +721,7 @@ class _Bar04:
             return None
         j = self.merge_target(kind, price)
         if j is not None:
-            self.merge_into(j, price, src, anchor_bar, count_eq, rc_extra)
+            self.merge_into(j, price, src, anchor_bar, count_eq, rc_extra | (RC_REENTRY if reentry else 0))
             return j
         if reentry and not self.room_for(abs(price - self.c)):
             return None
@@ -697,6 +787,9 @@ class _Bar04:
         liq.id = self.new_id()
         liq.st = int(LiqState.CONFIRMED)
         liq.stBar = self.t
+        b = _src_bit(liq.src)                   # an HTF FVG carries RC_SRC_HTF (R-57); SRC_IMB has no bit
+        if b:
+            liq.rc = set_bit(liq.rc, b)
         if hasattr(liq, "insBar"):
             liq.insBar = self.t
         return liq
@@ -822,8 +915,14 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             z = b.zone_arrival(liq, anchored=True)
             if z is None:
                 continue
-            ma = (z.price - b.l) / b.a if z.side > 0 else (b.h - z.price) / b.a
-            z.maxAway = max(0.0, ma) if _valid_pos(b.a) and not isna(ma) else 0.0
+            # ARCH §20.2 R-1: the Z2 update once on arrival with A' = ATR14 of the previous close, floored at 0;
+            # with A' na or <= 0 maxAway stays 0. The arrival bar's own high / low (the zone did not exist earlier).
+            a1 = bar.s("atr14", 1) if "atr14" in ctx.series else NaN
+            if _valid_pos(a1):
+                ma = (z.price - b.l) / a1 if z.side > 0 else (b.h - z.price) / a1
+                z.maxAway = max(0.0, ma) if not isna(ma) else 0.0
+            else:
+                z.maxAway = 0.0
             if _valid_pos(b.ae) and abs(z.price - c) / b.ae <= EJECT_ATRE:
                 S.lqPool.append(z)
             else:
@@ -835,14 +934,17 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     pushed = False
     m13 = bo.m13
     if m13 is not None and (sw["htfSwings"] or sw["stfSwings"]):
-        hs, ss, _ = style_rows_sec(ctx.inputs)
-        piv = {"S": [], "H": []}
+        piv = {"STF": [], "HTF": []}
         for pv in m13.pivots:
             row = getattr(pv, "row", None)
-            row = str(row)[:1].upper() if row else ("H" if pv.tfSec >= hs else ("S" if pv.tfSec >= ss else "E"))
+            if row is None:
+                raise NotImplementedError("M04 registry pivots need PivotEvent.row ('HTF' / 'STF'): ARCH §20.2 R-11, "
+                                          "`src` comes from the M13 row, never from tfSec; the M13 provider did not "
+                                          "set it")
+            row = str(row).upper()
             if row in piv:
                 piv[row].append(pv)
-        for row, src, on in (("S", SRC_STF, sw["stfSwings"]), ("H", SRC_HTF, sw["htfSwings"])):
+        for row, src, on in (("STF", SRC_STF, sw["stfSwings"]), ("HTF", SRC_HTF, sw["htfSwings"])):
             if not on:
                 continue
             for pv in piv[row]:
@@ -899,7 +1001,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     for l in S.lqPool:
         if l.st != LiqState.CONFIRMED or _ins_bar(l) >= t:
             continue
-        if l.isZone or not LOCKOUT_ZONES_ONLY:
+        if l.kind in LIFE_ZONE_KINDS or not LOCKOUT_ZONES_ONLY:     # lifecycle zones KD 2-5 (R-1, R-56)
             if _is_htf_zone(ctx, l):
                 ok = l.maxAway >= LOCKOUT_ATR
             else:
@@ -954,6 +1056,15 @@ def init_m05(ctx: RunContext) -> M05State:
     return M05State()
 
 
+def member_families(l: Liq) -> set:
+    """ARCH §20.2 R-13 / R-57: the source families of one region member. A zone member (KD 2-5, 10) counts in the
+    imbalance family only (its RC_SRC_* bits are not read); a point member counts the families of its RC_SRC_* bits
+    (a merged point pool can span families)."""
+    if l.kind in ZONE_KINDS:
+        return {FAMILY_IMB}
+    return {f for b, f in FAMILY_OF_BIT.items() if has_bit(l.rc, b)}
+
+
 def step_m05(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M05Out:
     S: M04State = es.m04
     a = bo.m02.atr14 if bo.m02 is not None else NaN
@@ -984,14 +1095,17 @@ def step_m05(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         ps = [l.price for l in g]
         lo, hi = min(ps), max(ps)
         mask = 0
+        fams: set = set()
         for l in g:
             mask |= l.rc & RC_SRC_MASK
+            fams |= member_families(l)
         n_indep = len({l.formT for l in g})
-        fam = bin(mask).count("1")
+        fam = len(fams)
         prim = g[0]
         d = abs(prim.price - c) / a if _valid_pos(a) else NaN
         regions.append(Region(side=prim.side, lo=lo, hi=hi, centre=(lo + hi) / 2.0, nMembers=len(g), nIndep=n_indep,
-                              srcMask=mask, touches=sum(l.touches for l in g), dAtr=d, primaryKey=prim.key()))
+                              srcMask=mask, touches=sum(l.touches for l in g), dAtr=d, primaryKey=prim.key(),
+                              nFam=fam))
         for l in g:
             l.regionId = rid
             if n_indep >= 2:

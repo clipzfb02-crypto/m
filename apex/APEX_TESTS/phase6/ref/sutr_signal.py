@@ -41,8 +41,9 @@ Readings (AI-S1 ... AI-S24 were SUT-R's open items; ARCH §20.2 ruled on each, s
     AI-S3  [R-47] M18Out.Ac is the raw consensus sum(q s)/sum(q); MATH F-27's side-relative value is s * Ac; na never
            abstains. In BALANCED, A_c = -1 is checked at the qualifying bar (N17 precedes N18) and again at t + 1.
     AI-S4  [R-47] Cooldown: bar_index t - (last emission bar on that side) >= 6, evaluated at the qualifying bar t.
-    AI-S5  [R-47] N0 = not M01Out.warm or Hys-B WARMUP. N1 reads M01Out.stdChart (R-47 makes it an interface; the
-           current sutr_types.M01Out lacks it: getattr, else scenario["chart_is_standard"], else True). N5 =
+    AI-S5  [R-47] N0 = not M01Out.warm or Hys-B WARMUP. N1 reads M01Out.stdChart (R-47 makes it an interface;
+           sutr_types.M01Out carries it since the rulings follow-up; the M01 provider sets it from the harness flag
+           scenario["chart_is_standard"]). N5 =
            M09Out.vState EXPANDED. N6 = shockAge < ceil(H/4) (None = no shock on record passes). N8: CMR_H na fails.
            N9 for the leading side s: T_s None, T_s.st not in {4, 5, 6, 11} (R-15; M17 decides eligibility), dAtr na
            or outside [0.25, 6]. No leading side: N9 when neither side has a best target, else N10. N12: stop na or b
@@ -106,9 +107,9 @@ Readings added with the rulings (each also in the README "Open items" and in thi
            The draft mapped the remainder to N14; §12.3's N14 text names only MARGINAL CRR', events in the horizon and
            tier-B windows. The t + 2 test of AI-S2 uses the same whole-window flag of the entry bar.
     AI-S26 [R-42] "gap risk unknown: no session template" (INCOMPLETE, N2 second text) fails Q-Data as N2. SUT-R reads
-           it from M22Out.gapUnknown when present, else from a side plan with tradeState INCOMPLETE whose tradeReason
-           contains "gap risk unknown" or is the number 2 with a known cost model (ref_s13 rung 11). Interface gap:
-           sutr_types.M22Out has no such flag yet.
+           it from M22Out.gapUnknown (an interface of sutr_types since the rulings follow-up), or from a side plan
+           with tradeState INCOMPLETE whose tradeReason contains "gap risk unknown" or is the number 2 with a known
+           cost model (ref_s13 rung 11).
     AI-S27 [R-5, R-51] Classes 10-12 come from the ONE selected lifecycle event per side (DOL §5.4: destinations 7b-13,
            lowest rank at t-1, unranked last, ties by the smaller key): destination 8 -> class 10 only when ranked at
            t-1 (rankPrev not None), 9 -> 11, 10 -> 12. The draft chose one event per class, which could fire two
@@ -913,17 +914,15 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
 # =====================================================================================================================
 
 def _std_chart(ctx: T.RunContext, m01: Any) -> bool:
-    v = getattr(m01, "stdChart", None)
-    if v is None:
-        v = (ctx.scenario or {}).get("chart_is_standard", True)
-    return bool(v)
+    """N1 reads M01Out.stdChart (ARCH §20.2 R-47; an interface of sutr_types since the rulings follow-up)."""
+    return bool(m01.stdChart)
 
 
 def gap_unknown(m22: Any) -> bool:
-    """R-42 "gap risk unknown: no session template" (AI-S26)."""
-    v = getattr(m22, "gapUnknown", None)
-    if v is not None:
-        return bool(v)
+    """R-42 "gap risk unknown: no session template" (AI-S26): M22Out.gapUnknown, or (the same fact read from the
+    side plans) a plan with tradeState INCOMPLETE whose reason is that text with a known cost model."""
+    if bool(getattr(m22, "gapUnknown", False)):
+        return True
     for pl in m22.plan.values():
         if int(pl.tradeState) != int(TradeState.INCOMPLETE) or int(pl.costState) == int(CostState.INCOMPLETE):
             continue

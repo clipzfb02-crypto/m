@@ -35,6 +35,7 @@ No pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been c
 | `sutr_liquidity.py`, `sutr_lifecycle.py`, `sutr_ranking.py`, `sutr_signal.py` | M04/M05/M07, M06, M17 (+ M21 `f_pPrior`), M23 and M24 | module writers (next) |
 | `sutr_foundation.py`, `sutr_htf.py`, `sutr_sessions.py`, `sutr_structure.py`, `sutr_volatility.py`, `sutr_forecast.py`, `sutr_calibration.py`, `sutr_risk.py`, `sutr_visual.py`, `sutr_debug.py` | the remaining modules, assembled from the Phase 5 references | integrator (later workflow) |
 | `tests/test_types.py`, `tests/test_engine_scaffold.py` | unit tests of the types and of the schedule (stdlib `unittest`) | architect (this run) |
+| `tests/test_liquidity.py`, `tests/test_lifecycle.py`, `tests/test_ranking.py`, `tests/test_signal.py`; `tests/smoke_*.py` | unit tests of the module-writer files; smoke runs on short real windows with labelled stand-ins (operation counts and invariants only) | module writers |
 
 ## How to run
 
@@ -503,6 +504,7 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   names a "`key0` hash" that ARCH never defines. SUT-R exports the key triple as three fields (`_p up key0` = keyTk,
   `_p up kind`, `_p up formT`); the probe must either export the same triple or define the hash so both sides
   compute it. Kind numbers follow ARCH's listing order from 0, consistent with DOL §3.1 (BUFVG = 2, BEFVG = 3).
+  Ruled by §20.2 R-50: the built S3 constants (KD 0-5, 8-10; SRC 0-14), the triple as `key0`; applied 2026-12-10.
 - **AI-R3. "Lifecycle event code per side".** Undefined when several objects of one side change state on one bar.
   SUT-R's field is `M06Out.evCode[σ]` = a destination state number. Fixed by the lifecycle writer (AI-L3) to DOL
   §5.4: of the side's events with destination 7, 8, 9, 10, 11, 12 or 13 (touch 6 and revert 4 are per-object
@@ -554,9 +556,10 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
 - **R-L1 … R-L22. Liquidity (M04, M05, M07, `sutr_liquidity.py`).** Each reading is stated in full in the module
   docstring; in short:
   - R-L1 FVG quality gate (ARCH §17.4 fvgQMin, DOL T9): no quality formula in ARCH/MATH; not applied, ON raises.
+    Ruled by §20.2 R-10 (MATH F-11b): applied 2026-12-10 (gate ON, q ≥ 0.45; see the docstring).
   - R-L2 origin lockout: every candidate (ARCH §6.2, MATH F-12) vs zones only (DOL AI-3, LIQ-05): zones only.
   - R-L3 HTF zone maxAway at arrival: DOL Z1 "arrival gap/A" vs MATH F-12 (empty window on the arrival bar): DOL,
-    floored at 0, 0 when A is na.
+    floored at 0, 0 when A is na. Ruled by §20.2 R-1: A′ instead of A (applied 2026-12-10).
   - R-L4 dead keys: ARCH "every terminal state" vs DOL (7b, 8, 12, arrivals; ejected registry levels re-enter): M04
     pushes arrival rejections only, and never a key that is live in the pool (the key triple is not unique across
     sources; verifier fix).
@@ -564,7 +567,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - R-L6 registry levels enter the pool only through re-entry (countEq false); RC_REENTRY on registry and park entries.
   - R-L7 PD/PW/PM: M12Out vs M13Out; M13Out has no window start (formT): M12 levels first, else M13 + pdT/pwT/pmT,
     else NotImplementedError (interface gap).
-  - R-L8 M13 pivots carry tfSec only: `row` attribute, else tfSec against the style's nominal rows.
+  - R-L8 M13 pivots carry tfSec only: `row` attribute, else tfSec against the style's nominal rows. Ruled by §20.2
+    R-11: pivots carry their row, `src` from the row (applied 2026-12-10; the tfSec fallback is gone).
   - R-L9 styles: Swing "HTF swings" = HTF only; sessions OFF above 1h in every style (R-11; verifier fix); Custom =
     Day Trading column; EQ regions OFF
     keeps de-duplication; OB, breakers, opening gaps ON raise (v2-only definitions or the M12 break calendar).
@@ -585,12 +589,20 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - R-L17 void merge: same kind, extended at t−1, untouched, Liq live; union bounds, key kept.
   - R-L18 iFVG upkeep (close back through, > 2 closes inside, age 500) from DOL_V2_MIGRATION M050 only.
   - R-L19 regions: centre (lo+hi)/2 (DOL, not MATH's mean); primary = nearest (pPrior is t−1's at E7); cap 40 total
-    (ARCH) vs per side (DOL); SRC_IMB has no family bit; RC_FRESH left to M17.
+    (ARCH) vs per side (DOL); SRC_IMB has no family bit; RC_FRESH left to M17. Ruled by §20.2 R-13/R-57: families
+    per member, zone members in the imbalance family only (applied 2026-12-10).
   - R-L20 merge tolerance at creation only (DOL §5.5) vs VALIDATION_PLAN X-MERGE "no same-side pair within 0.10·A":
     A growth brings pairs within tolerance later (NQ 1h smoke: 361 of 1987 bars). The plan is not edited.
   - R-L21 registry entries merged into another member re-merge every tau mod 5 = 0 bar: idempotent; a merge that
     changes no field is not listed in `M04Out.merged` (R-4; verifier fix).
   - R-L22 eligibility {4, 5} (MATH F-12) vs {4, 5, 6, 11} (DOL AI-1): not M04's; left to the ranking writer.
+  - R-L23 (rulings follow-ups, 2026-12-10) a chart FVG gated out by F-11b (q < 0.45 or q na) is tracked in `imFvg`
+    (mitigation, inversion, age) but has no `Liq` and opens no zone; the void merge (R-L17) needs the earlier zone's
+    `Liq` live, so the next consecutive FVG does not extend a gated one but opens its own zone and is gated on its
+    own q (an FVG that does extend a live zone is not gated again); the BOS tracker steps before the FVG test of the
+    bar, so a BOS on bar t counts for an FVG confirmed on bar t; A″ =
+    nz(ATR14[t−2], A_t) is read from the Phase A series `atr14`; an HTF arrival's `maxAway` term uses the arrival
+    bar's own high/low against A′.
 - **AI-K1 … AI-K24. Ranking (M17, `sutr_ranking.py`).** Each reading is stated in full in the module docstring; in
   short:
   - AI-K1 retention: ARCH §8.3 "immediately when the incumbent dies" only vs DOL §8.3 / AI-4 (retain while live and
@@ -623,8 +635,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     4 trim, 5 band, 6 challenger, 7 unexplained (AI-R2).
   - AI-K19 M17 writes RC_APPROACH and RC_IMMINENT; RC_FRESH, RC_PRIOR_SWEEP and RC_ROUTE_* have no owner and an
     undefined unit; not written. Ruled by §20.2 R-14 (M17 owns RC_FRESH, RC_PRIOR_SWEEP and RC_ROUTE_*): RC_PRIOR_SWEEP and
-    RC_ROUTE_* are written since the verification (2026-12-10; readings AI-K25, AI-K26); RC_FRESH is not, because
-    `M12Out` has no trading-day index `tdIdx` (interface gap, R-14's S6 follow-up).
+    RC_ROUTE_* are written since the verification (2026-12-10; readings AI-K25, AI-K26); RC_FRESH since the rulings
+    follow-ups (2026-12-10; reading AI-K27), from `M12Out.tdIdx`.
   - AI-K25 (verification) RC_PRIOR_SWEEP: a `bo.m06` event with toSt 7 or 8 on side σ within the last 24 engine bars
     (bar t included) sets the bit on every `lqPool` object of side σ.
   - AI-K26 (verification) RC_ROUTE_* on T only: the open route (C_t, P_T); live (4, 5, 6, 11) `lqPool` objects other
@@ -632,7 +644,13 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     `_RANGE` KD_RNG_H/L; `_PROT` M03's protH/protL inside the route; counts in `M17OutX.route`.
   - AI-K20 the prior cell can flip after warm-up when lvr becomes na, which ARCH §8.4 says cannot happen; counted.
   - AI-K21 `sutr_types.asset_class` omits ARCH §8.2's `syminfo.type == "futures"` clause; f_pPrior uses
-    `asset_class_arch`; mismatches counted.
+    `asset_class_arch`; mismatches counted. Ruled by §20.2 R-22: `asset_class` itself applies the clause (applied
+    2026-12-10); `asset_class_arch` delegates, so the mismatch counter stays 0.
+  - AI-K27 (rulings follow-ups) RC_FRESH: set on every `lqPool` object whose `confT` falls in the current or the
+    previous trading day, `trading_day_index(confT, tdTpl) >= tdIdx - 1` (`sutr_types.trading_day_index`: the
+    template's day roll, CME +6 h, FX +7 h, EQUITY 0 h New York, counted in weekdays with Saturday and Sunday rolled
+    to Monday; CRYPTO and no template use UTC days). With no `bo.m12` the bit is not written (counted in
+    `M17StateX.freshNoM12`); an `M12Out` without `tdIdx` raises `NotImplementedError`.
   - AI-K22 Classic zone: T of the shown side; another leading side takes over after 2 consecutive engine bars
     (immediately when nothing is shown or the shown side has no T); with no leading side the side is kept while its
     T exists; updated every engine bar.
@@ -645,7 +663,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     N4's "FOMC +38 min (A)" example, ref_s13 rung 8); §12.3's N14 text does not name the remainder. The t + 2 test of
     the BALANCED confirmation uses the same flag of the entry bar (`M14Out.tierEntry1` at t + 1).
   - AI-S26 R-42 "gap risk unknown: no session template" fails N2. Read from `M22Out.gapUnknown` when present, else from
-    an INCOMPLETE side plan whose `tradeReason` says so; `sutr_types.M22Out` has no such flag yet.
+    an INCOMPLETE side plan whose `tradeReason` says so. `M22Out.gapUnknown` (default False) is in `sutr_types` since
+    2026-12-10; the flag or the plan reason fails N2.
   - AI-S27 classes 10-12 come from the one selected lifecycle event per side (DOL §5.4 / R-5: destinations 7b-13,
     lowest rank at t−1, unranked last, ties by the smaller key): 8 → class 10 only when ranked at t−1, 9 → 11,
     10 → 12; any other selected destination fires none of them.
@@ -699,7 +718,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | Item | Ruling | Effect on SUT-R |
 |---|---|---|
 | AI-R1 plots 11-12 | R-49 | adopted (LIVE scenario's frozen I and decision-bar CRR′, else the leading side's plan, else na) |
-| AI-R2 codes, `key0` | R-50 | **change**: KD/SRC numbers follow the built S3 constants (`KD_OB_UP` 4, `KD_OB_DN` 5, 6-7 reserved, `KD_RNG_H` 8, `KD_RNG_L` 9, `KD_GAP` 10; `SRC_*` 0-14 as in R-50); `key0` = the triple, no hash |
+| AI-R2 codes, `key0` | R-50 | **change** (applied in the rulings follow-ups, 2026-12-10): KD/SRC numbers follow the built S3 constants (`KD_OB_UP` 4, `KD_OB_DN` 5, 6-7 reserved, `KD_RNG_H` 8, `KD_RNG_L` 9, `KD_GAP` 10; `SRC_*` 0-14 as in R-50) in `sutr_types`; `ZONE_KINDS` (merge class) = KD 2-5 and 10, `LIFE_ZONE_KINDS` (lifecycle zones, R-56) = KD 2-5; `key0` = the triple, no hash |
 | AI-R3 lifecycle event code | R-5 | adopted (DOL §5.4 selection; the earlier priority list stays withdrawn) |
 | AI-R4 plot 17 | R-47 | adopted (na on emission bars, N18 pending, N19 live) |
 | AI-R5 class 9 order | R-51 | adopted (directly after class 8) |
@@ -733,14 +752,14 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-L23 repeated crops | R-6 | adopted (11 → 11 events) |
 | AI-L24 `tradedBest` | R-7 | adopted (L6, L7, Z3, Z4) |
 | AI-L25 ring ownership | R-2 | adopted (one write path `f_pushDead`, M06 state, M04 guards call it) |
-| R-L1 FVG quality gate | R-10 | **change**: the gate is **kept**; implement MATH F-11b (q ≥ 0.45 on chart FVGs, with the BOS-within-3-bars term from the swing-5 BOS tracker); HTF FVGs ungated; remove "ON raises" |
+| R-L1 FVG quality gate | R-10 | **change** (applied in the rulings follow-ups, 2026-12-10): the gate is **kept**; MATH F-11b in `sutr_liquidity.fvg_quality` (q ≥ 0.45 on chart FVGs, with the BOS-within-3-bars term from the swing-5 BOS tracker `_bos_step` in `M07StateX`); HTF FVGs ungated; "ON raises" removed; gated FVGs are tracked in `imFvg` with no `Liq` and counted in `M07OutX.gated` |
 | R-L2 origin lockout | R-1 | adopted (zones only) |
-| R-L3 HTF zone at arrival | R-1 | **change if needed**: the arrival-bar term uses A′ (not A_t), floored at 0, 0 when A′ is na |
+| R-L3 HTF zone at arrival | R-1 | **change** (applied in the rulings follow-ups, 2026-12-10): the arrival-bar term uses A′ = ATR14[1] (not A_t), floored at 0, 0 when A′ is na (`sutr_liquidity.zone_arrival`) |
 | R-L4 dead keys | R-2 | adopted |
 | R-L5 insert order | R-4 | adopted (DOL §3.5 governs ARCH §4.2 E6) |
-| R-L6 registry path | R-4 | adopted (re-entry only, `countEq` false, `RC_REENTRY` on registry and park entrants) |
-| R-L7 PD/PW/PM | R-11 | adopted (`formT` = R4-R6 `time[1]`); `M13Out` gains `pdT`/`pwT`/`pmT` |
-| R-L8 pivots carry tfSec | R-11 | **change**: M13 pivots carry their row; `src` from the row |
+| R-L6 registry path | R-4 | adopted (re-entry only, `countEq` false, `RC_REENTRY` on registry and park entrants); the merge path now carries `RC_REENTRY` too (applied in the rulings follow-ups, 2026-12-10) |
+| R-L7 PD/PW/PM | R-11 | adopted (`formT` = R4-R6 `time[1]`); `M13Out.pdT`/`pwT`/`pmT` added to `sutr_types` (applied in the rulings follow-ups, 2026-12-10) |
+| R-L8 pivots carry tfSec | R-11 | **change** (applied in the rulings follow-ups, 2026-12-10): `PivotEvent.row` ("HTF" / "STF") in `sutr_types`; M04 takes `src` from the row (SRC_HTF / SRC_STF) and raises `NotImplementedError` for an M13 pivot without a row |
 | R-L9 styles | R-11 | adopted |
 | R-L10 same print | R-11 | adopted |
 | R-L11 anchor scan | R-11 | adopted (≤ 300 bars; `tfOpenBar` display only; HTF FVGs from `confT`) |
@@ -751,7 +770,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | R-L16 tracker thresholds | R-12 | adopted |
 | R-L17 void merge | R-12 | adopted |
 | R-L18 iFVG upkeep | R-12 | adopted |
-| R-L19 regions | R-13 | **change**: centre = (lo + hi)/2; source families as R-13 (imbalance family for zone members) |
+| R-L19 regions | R-13 | **change** (applied in the rulings follow-ups, 2026-12-10): centre = (lo + hi)/2 (already so); families counted per member by `sutr_liquidity.member_families` (a zone member counts in the imbalance family only, R-57), `Region.nFam` |
 | R-L20 merge tolerance | R-8 | adopted (VALIDATION_PLAN DEV-44) |
 | R-L21 re-merge every τ mod 5 | R-4 | adopted (a no-op re-merge is not counted) |
 | R-L22 eligibility | R-15 | adopted ({4, 5, 6, 11}) |
@@ -771,9 +790,9 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-K16 probe population | R-20 | adopted (nearest eligible) |
 | AI-K17 pDisp shift | R-20 | adopted |
 | AI-K18 `tgtChgWhy` | R-21, R-62 | adopted (1 first, 2 lifecycle, 3 eject, 4 trim, 5 band, 6 challenger, 7 unexplained; 5 is the d band only, a state exit is 2/3/4, as `_death_cause` already does) |
-| AI-K19 RC owners | R-14 | **change**: M17 writes `RC_FRESH` (from M12 `tdIdx`), `RC_PRIOR_SWEEP` (7b/8 on that side in the last 24 engine bars), `RC_ROUTE_*` (T_σ only); M05 writes `RC_REGION_MULTI`, `RC_CONFLUENCE`. Done in the verification (2026-12-10) for `RC_PRIOR_SWEEP` and `RC_ROUTE_*` (AI-K25, AI-K26); `RC_FRESH` waits for `M12Out.tdIdx` |
+| AI-K19 RC owners | R-14 | **change**: M17 writes `RC_FRESH` (from M12 `tdIdx`), `RC_PRIOR_SWEEP` (7b/8 on that side in the last 24 engine bars), `RC_ROUTE_*` (T_σ only); M05 writes `RC_REGION_MULTI`, `RC_CONFLUENCE`. Done in the verification (2026-12-10) for `RC_PRIOR_SWEEP` and `RC_ROUTE_*` (AI-K25, AI-K26); `RC_FRESH` (applied in the rulings follow-ups, 2026-12-10) from `M12Out.tdIdx` (reading AI-K27) |
 | AI-K20 prior cell flip | R-22 | adopted (per bar, counted, ring kept; ARCH §8.4 corrected) |
-| AI-K21 asset class | R-22 | **change**: `sutr_types.asset_class` applies ARCH §8.2's `syminfo.type == "futures"` clause |
+| AI-K21 asset class | R-22 | **change** (applied in the rulings follow-ups, 2026-12-10): `sutr_types.asset_class` applies ARCH §8.2's `syminfo.type == "futures"` clause; `sutr_ranking.asset_class_arch` delegates to it |
 | AI-K22 Classic zone | R-19 | adopted |
 | AI-K23 comparisons, Φ | — | adopted as read (raw; Φ = the Pine's erfc); the nine-digit TradingView case is not ruled (NOT RUN offline) |
 | AI-K24 dTk, imPark | R-19 | adopted |
@@ -781,21 +800,21 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-S2 BALANCED confirmation | R-47 | adopted |
 | AI-S3 A_c | R-47 | adopted (raw consensus; na never abstains) |
 | AI-S4 cooldown clock | R-47 | adopted |
-| AI-S5 check readings | R-47 | adopted; `M01Out.stdChart` and the M14 POOR/MARGINAL split become interfaces |
+| AI-S5 check readings | R-47 | adopted; `M01Out.stdChart` (default True) and the M14 split `evPoor`, `evPoorEntry2`, `evMarginal` are in `sutr_types`, and `sutr_signal` reads `stdChart` (applied in the rulings follow-ups, 2026-12-10) |
 | AI-S6 "Range needed" | R-47 | adopted (U0 fails N7 in both settings) |
 | AI-S7 O7 conventions | R-44 | adopted |
 | AI-S8 scenario display | R-44 | adopted |
-| AI-S9 placebo | R-48 | adopted; M22 exposes `f_crrP(side, S)` |
+| AI-S9 placebo | R-48 | adopted; M22 exposes `f_crrP(side, S)` (read by `sutr_signal` through `ctx.api`; checked 2026-12-10) |
 | AI-S10 mirror | R-44 | adopted |
 | AI-S11 plots 11-12 | R-49 | adopted |
 | AI-S12 message = decision bar | R-51 | adopted |
 | AI-S13 formatting | R-51 | adopted (`format.mintick`, no thousands separator, U+2212) |
-| AI-S14 templates for other classes | R-51 | adopted; every class 1-12 message adds "(not an edge)" and its type tag (**change** if missing) |
+| AI-S14 templates for other classes | R-51 | adopted; every class 1-12 message adds "(not an edge)" and its type tag (present; checked 2026-12-10) |
 | AI-S15 dedupe | R-51 | adopted |
 | AI-S16 class triggers | R-51 | adopted |
 | AI-S17 toggles | R-51 | adopted |
 | AI-S18 provisional sweep | R-51 | adopted |
-| AI-S19 CRR′fix | R-51 | adopted; the label reads "CRR′fix" (**change** if it prints "CRR′") |
+| AI-S19 CRR′fix | R-51 | adopted; the label reads "CRR′fix" (present; checked 2026-12-10) |
 | AI-S20 M24 placement | — | no ruling needed (code organisation) |
 | AI-S21 out of scope | — | no ruling needed (BUILD_PLAN S15b / M25) |
 | AI-S22 `sm` | R-47 | adopted |
@@ -822,37 +841,77 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 - **R-61** (2026-12-10) S10 T5 on RESEARCH charts: ES 5m skip ≥ 1,000 **and** DS compared from bar 1,349 of the later run.
 - **R-65** (2026-12-10; VALIDATION_PLAN DEV-49) start-point parity: ≥ 98% tail agreement for all five outputs; targets keep the strict 2·H rule; for marker event, state, stop and CRR′ the 2·H rule applies to disagreements not attributed to plot 17 = N0, N5, N7, N8, N15, N16 or N19 on the qualifying or emission bar, to a difference in the Hys-B or cone-status part of the V check, or (state, stop, CRR′) to a marker disagreement in [t − H − 1, t]. N18 never attributes. SUT-R applies it after its largest start offset.
 
-**Code follow-ups for this directory:**
-- `sutr_liquidity`:
-  - F-11b quality gate;
-  - arrival `maxAway` with A′;
-  - region centre and families (R-13; per member, zone members in the imbalance family only, R-57: the current `bin(mask).count("1")` counts source bits, not families);
-  - `RC_REENTRY` on park entrants.
-- `sutr_lifecycle` (done in the verification, 2026-12-10): non-engine trade-through window, used by every E3 price test (L4, L6-L7, Z2-Z4, the watch penetration and the raid-drop; R-7, R-56); `maxAway` on zones only (R-1); parked zones unranked in the aggregate (R-5).
-- `sutr_ranking` (done in the verification, 2026-12-10, except `RC_FRESH`):
+**Code follow-ups for this directory** (status after the rulings follow-ups, 2026-12-10; every item checked against
+the ARCH §20.2 text, the lead-architect rulings and the rulings check):
+- `sutr_types` (all applied 2026-12-10):
+  - KD/SRC renumbering (R-50): `KD_OB_UP` 4, `KD_OB_DN` 5, 6-7 reserved, `KD_RNG_H` 8, `KD_RNG_L` 9, `KD_GAP` 10;
+    `SRC_SWING` 0 … `SRC_SWING_INT` 14; `ZONE_KINDS` = {2, 3, 4, 5, 10} (merge class), `LIFE_ZONE_KINDS` = {2, 3, 4,
+    5} (lifecycle zones, R-56);
+  - `asset_class` futures clause (R-22): a root maps to its class only when `syminfo.type == "futures"`;
+  - `M13Out.pdT/pwT/pmT` and `PivotEvent.row` (R-11);
+  - `M01Out.stdChart` (R-47; default True until `sutr_foundation` sets it);
+  - M14 POOR/MARGINAL split (R-47): `M14Out.evPoor`, `evPoorEntry2`, `evMarginal`;
+  - `atrE` fallback (R-53): `atr_e(a, atr200)` = A while ATR200 is na, else max(A, ATR200);
+  - `M12Out.tdIdx` / `tdTpl` and `trading_day_index(t_ms, tpl)` (R-14, for `RC_FRESH`);
+  - `M22Out.gapUnknown` (R-42, AI-S26); `Region.nFam` (R-57).
+- `sutr_liquidity` (all applied 2026-12-10):
+  - F-11b quality gate (R-10): `fvg_quality`, the swing-5 BOS tracker `_bos_step` (`M07StateX`), gate q ≥ 0.45 on
+    chart FVGs, HTF FVGs ungated, "ON raises" removed; `M07OutX.gated` counts the FVGs tracked without a `Liq`;
+  - arrival `maxAway` with A′ = ATR14[1], floored at 0, 0 while A′ is na (R-1); HTF FVG arrivals carry
+    `RC_SRC_HTF`;
+  - region centre (lo + hi)/2 (already so) and families per member, zone members in the imbalance family only (R-13,
+    R-57): `member_families`, `Region.nFam` (the old `bin(mask).count("1")` counted source bits);
+  - `RC_REENTRY` on every registry and park entrant, the merge path included (R-4);
+  - M13 pivots: `src` from the row, a pivot without a row raises (R-11);
+  - origin lockout and the HTF-zone fallback on `LIFE_ZONE_KINDS` (R-56).
+- `sutr_lifecycle` (done in the verification, 2026-12-10): non-engine trade-through window, used by every E3 price
+  test (L4, L6-L7, Z2-Z4, the watch penetration and the raid-drop; R-7, R-56); `maxAway` on zones only (R-1); parked
+  zones unranked in the aggregate (R-5). Checked again 2026-12-10: its own zone set equals
+  `sutr_types.LIFE_ZONE_KINDS` after the renumbering (asserted in `tests/test_types.py`).
+- `sutr_ranking` (done in the verification, 2026-12-10, `RC_FRESH` in the follow-ups):
   - retention at d = 0 (R-16);
   - η* default = logit of the clamped pPrior (R-18);
-  - the RC owners of R-14: `RC_PRIOR_SWEEP` and `RC_ROUTE_*` written; `RC_FRESH` still needs `M12Out.tdIdx` (add it
-    to `sutr_types` with the M12 trading-day index, then write the bit in M17);
-  - export the rank-1 key and `pPrior` for the F-30b replay (`M17OutX.rank1Key`, `rank1P`; the smoke replays T
-    through `ref_s10_prior.challenger_step` on every engine bar).
-- `sutr_types`:
-  - KD/SRC renumbering;
-  - `asset_class` futures clause;
-  - `M13Out.pdT/pwT/pmT` and the pivot row;
-  - `M01Out.stdChart`;
-  - M14 POOR/MARGINAL;
-  - `atrE` fallback.
-- `sutr_signal` (done in the signal delivery):
-  - "(not an edge)" and type tags on classes 1-12;
-  - the "CRR′fix" label;
-  - read `f_crrP`;
+  - the RC owners of R-14: `RC_PRIOR_SWEEP` and `RC_ROUTE_*` (verification); `RC_FRESH` from `M12Out.tdIdx`
+    (applied 2026-12-10, reading AI-K27);
+  - export the rank-1 key and `pPrior` for the F-30b replay (`M17OutX.rank1Key`, `rank1P`; R-23);
+  - `asset_class_arch` delegates to the corrected `asset_class` (R-22, applied 2026-12-10).
+- `sutr_signal` (done in the signal delivery and the verification):
+  - "(not an edge)" and type tags on classes 1-12, the "CRR′fix" label, `f_crrP` read (checked present 2026-12-10);
   - also R-5 selection for classes 10-12, R-42 N2, R-59 D9 ring order, complete `checkBits` (R-47);
   - in the verification (2026-12-10): plot 17 precedence (N19 while the leading side is live, N18 pending; R-47) and
-    the N18 part of `checkBits["M"]` evaluated completely.
-- `sutr_types` (for the signal module): `M22Out.gapUnknown` (R-42, AI-S26); `M01Out.stdChart` (above).
-- `apex_math_reference.py`: B_max + 3 and the W_blk floor.
-- Residual rulings 2026-12-10: no change for R-62 (`_death_cause`), R-63 (`ETA50_GT120`) or R-64 (`role1`). The start-point checker (P6-S1 / VP-R3, not written yet) must apply DEV-49's attribution, so it needs per bar from both runs: plot 17 (`sutr_signal`), the Hys-B state, the cone status, the LIVE flag and the marker event.
+    the N18 part of `checkBits["M"]` evaluated completely;
+  - applied 2026-12-10: `stdChart` read from `M01Out.stdChart`; N2 reads `M22Out.gapUnknown` or the plan reason.
+- `apex_math_reference.py`: B_max + 3 and the W_blk floor (not a `sutr_*` file; left to its owner).
+- Residual rulings 2026-12-10:
+  - no change for R-60 (HOLE strictly > 4 h; SUT-R reads `holeBar` from M01's Phase A series, so the rule lands in
+    `sutr_foundation`), R-61 (S10 T5 bound; a gate setting, no SUT-R code), R-62 (`_death_cause`), R-63
+    (`ETA50_GT120` = 999) or R-64 (`role1`);
+  - R-66 (horizon end k_b ≤ H − 1) lands in the integrator's M12 / M22 files, not yet written;
+  - R-65 / DEV-49: the start-point checker (P6-S1 / VP-R3, not written yet) must apply the attribution, so it needs per
+    bar from both runs: plot 17 (`sutr_signal`), the Hys-B state, the cone status, the LIVE flag and the marker event.
+
+**Interfaces the integrator files must now fill** (added to `sutr_types` by the follow-ups; the module-writer files
+read them): `M01Out.stdChart` (scenario `chart_is_standard`); `M02Out.atrE` through `atr_e`; `M12Out.tdIdx` and
+`tdTpl` (the template name `"CME"`, `"FX"`, `"EQUITY"`, `"CRYPTO"` or None; `trading_day_index`); `M13Out.pdT`,
+`pwT`, `pmT`; `PivotEvent.row` on every M13 pivot; `M14Out.evPoor`, `evPoorEntry2`, `evMarginal`;
+`M22Out.gapUnknown`.
+
+**Test and smoke status (2026-12-10, after the follow-ups).** Unit tests, `python -I tests/test_<x>.py`: types 42,
+engine scaffold 21, liquidity 64, lifecycle 50, ranking 46, signal 60; all pass. Smoke runs on NQ 1h, 2,000 bars
+(1,987 engine bars), operation counts and invariants only:
+- `tests/smoke_liquidity.py` (real M04/M05/M07 and M06): E0-E7 end to end; every invariant counter 0; the F-11b gate
+  is reached (`fvgGated` in the operation totals); also with `--stand-in-m06` and `--stress S42_pivot_repeat_synth`;
+- `tests/smoke_lifecycle.py` (real M06, with and without `--real-liquidity`): E0-E7, invariant counters 0;
+- `tests/smoke_ranking.py` (real M17, M06, M04/M05/M07): E0-E10, every invariant 0, F-30b replay mismatches 0;
+- `tests/smoke_signal.py` (real M23/M24 on top), FAST and BALANCED: E0-E16, every invariant 0.
+The stand-ins of these scripts were updated for the new interfaces: M13 pivots carry their row (D = "HTF", 240 =
+"STF", the Day Trading rows) and the M12 stand-in fills `tdIdx` / `tdTpl`.
+A plain engine run (`--plain`, no stand-ins) still stops at the first provider that does not exist:
+`NotImplementedError: SUT-R M01 Data Integrity is not implemented yet: sutr_foundation.py does not exist`. The
+providers still missing, all integrator files: `sutr_foundation.py` (M01, M02), `sutr_htf.py` (M13),
+`sutr_sessions.py` (M12, M14), `sutr_calibration.py` (M21), `sutr_structure.py` (M03, M08, M18),
+`sutr_volatility.py` (M09, M10, M16), `sutr_forecast.py` (M20), `sutr_risk.py` (M22), `sutr_visual.py` (M25),
+`sutr_debug.py` (M26). M11, M15 and M19 are excluded (README "Scope").
 
 ## Rules for module writers (checklist)
 

@@ -792,6 +792,8 @@ class TestGapUnknown(unittest.TestCase):
         self.assertTrue(S.gap_unknown(m22))
         m22.plan[1].costState = int(CostState.INCOMPLETE)                               # cost model first: N2 anyway
         self.assertFalse(S.gap_unknown(m22))
+        m22 = T.M22Out(gapUnknown=True)                                                 # the M22 flag (R-42)
+        self.assertTrue(S.gap_unknown(m22))
 
 
 # ---------------------------------------------------------------------------------------------------------------------

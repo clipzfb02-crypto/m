@@ -33,7 +33,7 @@ after E6, bo.m04/bo.m06 events of t for the change causes, es.m17 as of t-1, M21
        pPrior >= 0.5 (fallback d <= d_app = 0.33 H^0.57 when pPrior is na), else 4; M17's dynamic reason bits are
        cleared and rewritten on the pool (DOL §12.3; ARCH §20.2 R-14): RC_APPROACH (same predicate), RC_IMMINENT
        (d <= 0.18), RC_PRIOR_SWEEP (a same-side 7b/8 event in the last 24 engine bars) and, on T only, RC_ROUTE_*
-       (DOL §7.3 counts, route_counts); RC_FRESH is not written (AI-K19);
+       (DOL §7.3 counts, route_counts), and RC_FRESH from M12's trading-day index (AI-K19);
     5. p_disp of each best target and probe candidate = clamp(pPrior + shift_b(d~), 0.01, 0.99), the shift from
        ctx.api('M21', 'f_shift')(es, Outcome.O5, b) (ARCH §10.3; a missing M21 raises NotImplementedError);
     6. the Draw Score ring (ARCH §8.4 with RT_pine P-5, DOL §9, MATH F-33): eta* of T+ and T-
@@ -116,14 +116,18 @@ AI-K18 tgtChgWhy numbering (ARCH names the causes in VALIDATION_PLAN X-WHY, neve
 AI-K19 Dynamic reason bits (ruled: ARCH §20.2 R-14). M17 writes RC_APPROACH and RC_IMMINENT (ARCH §6.2 row 4 <-> 5),
        RC_PRIOR_SWEEP (AI-K25) and RC_ROUTE_FVG/_POOL/_RANGE/_PROT on T only (AI-K26); each is cleared and rewritten
        on every lqPool object every engine bar (verifier addition). RC_FRESH ("confT in the current or previous
-       trading day of M12's tdIdx; the UTC date with no template") is NOT written: sutr_types.M12Out has no tdIdx
-       (R-14 is tagged "S6 follow-up"; interface gap), so the bit stays 0 (weight 0; compared by no S10 interface
-       or VALIDATION_PLAN check).
+       trading day of M12's tdIdx; the UTC date with no template") is written since the rulings follow-up
+       (2026-12-10) on every lqPool object: fresh() = trading_day_index(confT, M12Out.tdTpl) >= M12Out.tdIdx - 1
+       (sutr_types.trading_day_index: the template's day roll, weekdays; crypto and no template the UTC date).
+       Reading: ">= tdIdx - 1" rather than "in {tdIdx - 1, tdIdx}", because confT is a time_close and the close of a
+       crypto 23:00 bar falls on the next UTC date. An M12Out without tdIdx raises NotImplementedError; a bar
+       without bo.m12 (unit fixtures) leaves the bit unset and is counted (freshNoM12).
 AI-K20 The prior source can flip within a run after warm-up when lvr becomes na (RESEARCH -> NONE), which ARCH §8.4
        says cannot happen ("the source is fixed for the run"). Not special-cased; counted (cellFlipsWarm).
-AI-K21 Asset class: ARCH §8.2 applies the root sets only when syminfo.type == "futures"; sutr_types.asset_class
-       (architect's) omits that clause (a stock with root ES or CL reads EQIDX/ENERGY there). f_pPrior uses the ARCH
-       class (asset_class_arch) from ctx.sym; mismatches with bo.m02.assetClass are counted (classMismatch).
+AI-K21 Asset class: ARCH §8.2 applies the root sets only when syminfo.type == "futures" (ruled: ARCH §20.2 R-22).
+       sutr_types.asset_class applies that clause since the rulings follow-up (2026-12-10; it used to omit it), and
+       asset_class_arch is that function. f_pPrior reads the class from ctx.sym; bars where bo.m02.assetClass differs
+       are still counted (classMismatch; 0 when M02 uses sutr_types.asset_class).
 AI-K22 Classic zone (ARCH §13.2, DOL §8.4): "the leading destination, with a 2-bar challenger whatever the mode";
        "with no leading side it keeps the previous side while that target lives, else it is hidden". SUT-R: the
        zone shows T of its side; a different leading side takes over after leading 2 consecutive engine bars
@@ -168,12 +172,12 @@ import numpy as np  # noqa: E402
 import ref_s10_prior as S10  # noqa: E402  (Phase 5 S10 prior reference; VALIDATION_PLAN §1.1 allows importing it)
 import refcommon as rc  # noqa: E402  (round9: TradingView's nine-digit comparison)
 from sutr_types import (  # noqa: E402
-    APPROACH_P, BAND_HI, BAND_LO, CHALLENGER_BARS, DS_MIN_VALUES, DS_RING_BARS, ENERGY_ROOTS, EQIDX_ROOTS,
-    IMMINENT_ATR, KD_FVG_DN, KD_FVG_UP, KD_RNG_H, KD_RNG_L, LIVE_TARGET_STATES, METALS_ROOTS, P_DISP_CLAMP,
-    RC_APPROACH, RC_IMMINENT, RC_PRIOR_SWEEP, RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_PROT, RC_ROUTE_RANGE, SIGMA1,
-    ZONE_KINDS, AssetClass,
+    APPROACH_P, BAND_HI, BAND_LO, CHALLENGER_BARS, DS_MIN_VALUES, DS_RING_BARS,
+    IMMINENT_ATR, KD_FVG_DN, KD_FVG_UP, KD_RNG_H, KD_RNG_L, LIVE_TARGET_STATES, P_DISP_CLAMP,
+    RC_APPROACH, RC_FRESH, RC_IMMINENT, RC_PRIOR_SWEEP, RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_PROT, RC_ROUTE_RANGE,
+    SIGMA1, ZONE_KINDS, AssetClass,
     BarOutputs, BarView, EngineState, Key, Liq, LiqState, M17Last, M17Out, M17State, Mode, NaN, Outcome, PriorCell,
-    RunContext, SymbolInfo, bucket_of, has_bit, isna, pine_round, set_bit,
+    RunContext, SymbolInfo, asset_class, bucket_of, has_bit, isna, pine_round, set_bit, trading_day_index,
 )
 
 # ---- constants (the ones not in sutr_types) -------------------------------------------------------------------------
@@ -182,8 +186,8 @@ LEAD_EPS = 1e-6                      # strict margin of the challenger and the l
 CLASSIC_CHAL_BARS = 2                # Classic zone side challenger, any mode (ARCH §13.2)
 ETA50_GT120 = 999                    # "> 120 bars" (the S10 export code; AI-K13)
 PRIOR_SWEEP_BARS = 24                # RC_PRIOR_SWEEP window in engine bars (ARCH §20.2 R-14; DOL §12.3; AI-K25)
-_M17_DYN_BITS = (RC_APPROACH, RC_IMMINENT, RC_PRIOR_SWEEP, RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_RANGE,
-                 RC_ROUTE_PROT)      # the dynamic bits M17 clears and rewrites every engine bar (R-14; not RC_FRESH)
+_M17_DYN_BITS = (RC_FRESH, RC_APPROACH, RC_IMMINENT, RC_PRIOR_SWEEP, RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_RANGE,
+                 RC_ROUTE_PROT)      # the dynamic bits M17 clears and rewrites every engine bar (ARCH §20.2 R-14)
 RESEARCH_CLASSES = (AssetClass.EQIDX, AssetClass.ENERGY)
 RESEARCH_TF_MAX_SEC = 900            # chart TF <= 15 min (ARCH §8.2; MATH F-05 timeframe.in_seconds() <= 900)
 RESEARCH_H = 60
@@ -247,17 +251,9 @@ def _key(x: Optional[Liq]) -> Optional[Key]:
 
 
 def asset_class_arch(sym: SymbolInfo) -> AssetClass:
-    """ARCH §8.2 / MATH F-05: the root sets apply only when syminfo.type == "futures" (AI-K21)."""
-    if sym.type == "futures":
-        if sym.root in EQIDX_ROOTS:
-            return AssetClass.EQIDX
-        if sym.root in ENERGY_ROOTS:
-            return AssetClass.ENERGY
-        if sym.root in METALS_ROOTS:
-            return AssetClass.METALS
-    if sym.type == "crypto":
-        return AssetClass.CRYPTO
-    return AssetClass.OTHER
+    """ARCH §8.2 / MATH F-05: the root sets apply only when syminfo.type == "futures" (AI-K21). Since the R-22
+    follow-up this is sutr_types.asset_class itself; the name stays for callers."""
+    return asset_class(sym)
 
 
 def research_static(ctx: RunContext, H: int) -> bool:
@@ -388,6 +384,7 @@ class M17StateX(M17State):
     dsVerifyMismatch: int = 0               # m17_verify_ds: DS != brute force over the ring (0)
     lastSweepEng: Dict[int, Optional[int]] = field(default_factory=lambda: {1: None, -1: None})   # engineBars of the
                                             # last same-side 7b/8 event (RC_PRIOR_SWEEP, R-14)
+    freshNoM12: int = 0                     # AI-K19: engine bars without bo.m12 (unit fixtures only), RC_FRESH unset
     changes: Dict[int, int] = field(default_factory=lambda: {k: 0 for k in WHY_NAMES})   # T changes by cause
 
 
@@ -444,6 +441,31 @@ def _in_band(d: float, mode: str) -> bool:
 def _retained(d: float, mode: str) -> bool:
     """ARCH §20.2 R-16: 0 <= d <= 6.6, d = 0 included; d na is not retained (Pine comparisons with na are false)."""
     return _cmp(d, ">=", RETAIN_LO, mode) and _cmp(d, "<=", RETAIN_HI, mode)
+
+
+def fresh(conf_t: Optional[int], td_now: int, td_tpl: Optional[str]) -> bool:
+    """RC_FRESH (ARCH §20.2 R-14; DOL §12.3; AI-K19): confT lies in the current or the previous trading day of M12's
+    index, i.e. trading_day_index(confT) >= tdIdx - 1 (confT never lies after this bar's close; a chart bar whose
+    close opens the next UTC day, e.g. crypto 23:00, therefore counts as current)."""
+    if conf_t is None or isna(conf_t):
+        return False
+    return trading_day_index(int(conf_t), td_tpl) >= td_now - 1
+
+
+def _td_now(st: "M17StateX", bo: BarOutputs) -> Tuple[Optional[int], Optional[str]]:
+    """(tdIdx, tdTpl) of this bar from M12 (E1 of the same bar). M12 runs on every engine bar, so bo.m12 is missing
+    only in unit fixtures that skip it: then RC_FRESH stays unset and the bar is counted (freshNoM12). An M12Out
+    without tdIdx is an unimplemented interface (README rule 4)."""
+    m12 = bo.m12
+    if m12 is None:
+        st.freshNoM12 += 1
+        return None, None
+    td = getattr(m12, "tdIdx", None)
+    if td is None:
+        raise NotImplementedError("M17 RC_FRESH (ARCH §20.2 R-14) needs M12Out.tdIdx and tdTpl, M12's trading-day "
+                                  "index (sutr_types.trading_day_index); the M12 provider (sutr_sessions.py) did "
+                                  "not set it")
+    return int(td), getattr(m12, "tdTpl", None)
 
 
 def _death_cause(key: Key, live_obj: Optional[Liq], bo: BarOutputs) -> int:
@@ -640,12 +662,15 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     for s in (1, -1):
         ls = st.lastSweepEng[s]
         out.priorSweep[s] = ls is not None and st.engineBars - ls < PRIOR_SWEEP_BARS
+    td_now, td_tpl = _td_now(st, bo)                 # RC_FRESH (R-14): M12's trading-day index of this bar
     for x in pool:
         for b in _M17_DYN_BITS:
             if has_bit(x.rc, b):
                 x.rc -= b
         if out.priorSweep.get(x.side, False):
             x.rc = set_bit(x.rc, RC_PRIOR_SWEEP)
+        if td_now is not None and fresh(x.confT, td_now, td_tpl):
+            x.rc = set_bit(x.rc, RC_FRESH)
         if int(x.st) not in _LIVE:
             continue
         appr, fb = approaching(x.pPrior, x.dAtr, d_app, mode)

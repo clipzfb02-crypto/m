@@ -70,7 +70,7 @@ class Rig:
     def drop(self, x):
         self.es.m04.lqPool.remove(x)
 
-    def step(self, A=1.0, lvr=0.0, warm=False, m04ev=(), m06ev=(), i=None, assetClass=None, m03=None):
+    def step(self, A=1.0, lvr=0.0, warm=False, m04ev=(), m06ev=(), i=None, assetClass=None, m03=None, m12=None):
         ctx = self.ctx
         i = self.i if i is None else i
         bar = T.BarView(ctx, i)
@@ -82,6 +82,7 @@ class Rig:
         bo.m04 = T.M04Out(events=list(m04ev))
         bo.m06 = T.M06Out(events=list(m06ev))
         bo.m03 = m03
+        bo.m12 = m12
         out = R.step_m17(ctx, self.es, bar, bo)
         self.i = i + 1
         return out
@@ -161,12 +162,12 @@ class TestPrior(unittest.TestCase):
         self.assertAlmostEqual(R.f_pPrior(ctx, 1.0, NaN, 60)[0], p0(1.0, 60), places=6)
 
     def test_asset_class_futures_clause(self):
-        """ARCH §8.2: root sets only when syminfo.type == "futures" (NYSE:CL is OTHER). sutr_types.asset_class
-        omits the clause (AI-K21); f_pPrior uses the ARCH class."""
+        """ARCH §8.2 / §20.2 R-22: root sets only when syminfo.type == "futures" (NYSE:CL is OTHER). sutr_types.asset_class
+        applies the clause since the R-22 follow-up, and asset_class_arch is that function (AI-K21)."""
         ctx = make_ctx(tf="5", scenario={"symbol": "ES", "symbol_info": {"type": "stock"}}, symbol="ES")
         self.assertEqual(ctx.sym.type, "stock")
         self.assertEqual(R.asset_class_arch(ctx.sym), T.AssetClass.OTHER)
-        self.assertEqual(T.asset_class(ctx.sym), T.AssetClass.EQIDX)     # the scaffold's deviation, documented
+        self.assertEqual(T.asset_class(ctx.sym), T.AssetClass.OTHER)     # R-22 follow-up: no deviation left
         self.assertEqual(R.prior_cell(ctx, 0.0, 60), T.PriorCell.NONE)
         self.assertEqual(R.asset_class_arch(make_ctx(symbol="BTC").sym), T.AssetClass.CRYPTO)
         self.assertEqual(R.asset_class_arch(make_ctx(symbol="GC").sym), T.AssetClass.METALS)
@@ -656,9 +657,38 @@ class TestRanking(unittest.TestCase):
         rig = Rig(make_ctx())
         x = rig.liq(1, 105.0)
         x.rc = (T.RC_SRC_SWING + T.RC_REGION_MULTI + T.RC_CONFLUENCE + T.RC_APPROACH + T.RC_IMMINENT
-                + T.RC_PRIOR_SWEEP + T.RC_ROUTE_FVG + T.RC_ROUTE_POOL + T.RC_ROUTE_RANGE + T.RC_ROUTE_PROT)
+                + T.RC_PRIOR_SWEEP + T.RC_ROUTE_FVG + T.RC_ROUTE_POOL + T.RC_ROUTE_RANGE + T.RC_ROUTE_PROT
+                + T.RC_FRESH)
         rig.step()
         self.assertEqual(x.rc, T.RC_SRC_SWING + T.RC_REGION_MULTI + T.RC_CONFLUENCE)
+
+    def test_rc_fresh(self):
+        """ARCH §20.2 R-14 (AI-K19; rulings follow-up 2026-12-10): RC_FRESH when confT lies in the current or the
+        previous trading day of M12's tdIdx (no template: the UTC date), cleared and rewritten every engine bar."""
+        rig = Rig(make_ctx(n=12))
+        x = rig.liq(1, 105.0)                                     # confT = T0 + 1
+        D = T.trading_day_index(x.confT, None)
+        for td, want in ((D, True), (D + 1, True), (D + 2, False), (D - 1, True)):
+            rig.step(m12=T.M12Out(tdIdx=td, tdTpl=None))
+            self.assertEqual(T.has_bit(x.rc, T.RC_FRESH), want, f"tdIdx {td} vs confT day {D}")
+        # CME rule: the 18:00 ET reopen starts the next trading day, Friday precedes Monday
+        fri = 1_733_497_200_000                                   # 2024-12-06 10:00 America/New_York (Friday)
+        mon = fri + 3 * 86_400_000                                # Monday 10:00
+        x.confT = fri
+        rig.step(m12=T.M12Out(tdIdx=T.trading_day_index(mon, "CME"), tdTpl="CME"))
+        self.assertTrue(T.has_bit(x.rc, T.RC_FRESH))
+        rig.step(m12=T.M12Out(tdIdx=T.trading_day_index(mon + 86_400_000, "CME"), tdTpl="CME"))
+        self.assertFalse(T.has_bit(x.rc, T.RC_FRESH))
+        # no M12 output (a unit fixture): the bit stays unset and the bar is counted; an M12Out without tdIdx raises
+        x.confT = T0 + 1
+        rig.step(m12=T.M12Out(tdIdx=D, tdTpl=None))
+        self.assertTrue(T.has_bit(x.rc, T.RC_FRESH))
+        n0 = rig.es.m17.freshNoM12
+        rig.step()
+        self.assertFalse(T.has_bit(x.rc, T.RC_FRESH))
+        self.assertEqual(rig.es.m17.freshNoM12, n0 + 1)
+        with self.assertRaises(NotImplementedError):
+            rig.step(m12=T.M12Out())
 
     def test_rc_prior_sweep(self):
         """ARCH §20.2 R-14 (AI-K25): a same-side 7b or 8 event of any object in the last 24 engine bars (bar t

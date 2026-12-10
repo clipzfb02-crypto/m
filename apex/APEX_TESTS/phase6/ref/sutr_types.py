@@ -29,8 +29,11 @@ Naming and units
   input (Pine `bar_index`; only differences are reload-stable, MATH §0.1), R is the planned risk S = abs(C - I).
 - Pine `na`: float fields use NaN, int and object fields use None. `isna()` handles both.
 - Numeric values of enums: where ARCH fixes the number (lifecycle states 1-14, N0-N19, alert classes 1-15, RC_* bit
-  positions from DOL §12.3), it is used. Elsewhere ARCH fixes only the name; the number here is SUT-R's and the
-  parity contract compares such values through the probe's mapping (README "Open items", AI-R2).
+  positions from DOL §12.3, and the KD_* / SRC_* codes of the built S3 constants, ARCH §20.2 R-50), it is used.
+  Elsewhere ARCH fixes only the name; the number here is SUT-R's and the parity contract compares such values
+  through the probe's mapping (README "Open items", AI-R2).
+- Pure helpers of ARCH rules that several modules share (asset_class, default_template, atr_e, trading_day_index)
+  live in section 7; they hold no state.
 
 Run with the Phase 5/6 venv in isolated mode and insert this directory into sys.path explicitly:
     $SP/apexvenv/bin/python -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import sutr_types"
@@ -791,6 +794,50 @@ def default_template(sym: SymbolInfo, tf_sec: int) -> str:
     return "equity_rth"
 
 
+def atr_e(a: float, atr200: float) -> float:
+    """atrE (ARCH §3.1 M02; MATH F-02; ARCH §20.2 R-53): max(A, ATR200), or A while ATR200 is na (bar < 199). A
+    strict max would be na until bar 199 and silently disable ejection and re-entry. na when A is na."""
+    if isna(a):
+        return NaN
+    return float(a) if isna(atr200) else max(float(a), float(atr200))
+
+
+#: trading-day rules (ARCH §20.2 R-14, M12's `tdIdx`), keyed by the session templates of ARCH §17.5 group 5 ("Auto
+#: from syminfo.type: CME / FX / crypto / equity"): (home zone, day-roll shift [min], weekday count). The trading day
+#: of a time t is the home-zone date of t + shift (CME: the 18:00 ET reopen starts the next day; FX: 17:00 New York;
+#: equity: the calendar date; ref_s6_sessions.TEMPLATES.day_shift_min). Templates with a weekly close count weekdays,
+#: so Friday is the trading day before Monday; Saturday and Sunday read as the following Monday (no session ends on
+#: them). Crypto trades every day and counts UTC dates. Exchange holidays are not predicted (ARCH §20.2 R-60).
+TD_RULES: Dict[str, Tuple[str, int, bool]] = {
+    "CME": ("America/New_York", 6 * 60, True),
+    "FX": ("America/New_York", 7 * 60, True),
+    "EQUITY": ("America/New_York", 0, True),
+    "CRYPTO": ("Etc/UTC", 0, False),
+}
+_TD_MONDAY0 = 4          # 1970-01-05, the first Monday after the epoch, is day 4
+
+
+def trading_day_index(t_ms: int, tpl: Optional[str]) -> int:
+    """M12's trading-day index of the instant t_ms [ms] (ARCH §20.2 R-14; DOL §12.3 RC_FRESH). With no template
+    (tpl None or not in TD_RULES) it is the UTC date, in days since 1970-01-01. Otherwise the TD_RULES date of t_ms,
+    counted in weekdays from Monday 1970-01-05 (weekday rules) or in days (crypto)."""
+    import datetime as _dt
+    from zoneinfo import ZoneInfo
+    rule = TD_RULES.get(tpl) if tpl is not None else None
+    if rule is None:
+        return int(t_ms // 86_400_000)
+    tz, shift, weekdays = rule
+    d = _dt.datetime.fromtimestamp((int(t_ms) + shift * 60_000) / 1000.0, ZoneInfo(tz)).date()
+    days = (d - _dt.date(1970, 1, 1)).days
+    if not weekdays:
+        return days
+    k = days - _TD_MONDAY0
+    week, wd = k // 7, k % 7          # wd 0 = Monday ... 6 = Sunday
+    if wd >= 5:                       # Saturday, Sunday -> the following Monday
+        week, wd = week + 1, 0
+    return week * 5 + wd
+
+
 # =====================================================================================================================
 # 8. UDTs (ARCH §6.1)
 # =====================================================================================================================
@@ -910,6 +957,7 @@ class Region:
     touches: int
     dAtr: float
     primaryKey: Optional[Key] = None
+    nFam: int = 0            # source families, counted per member (ARCH §20.2 R-13, R-57); RC_CONFLUENCE at >= 2
 
 
 @dataclass(eq=False)
@@ -1236,6 +1284,8 @@ class PivotEvent:
     confT: int               # time_close of the confirmation bar
     pivotBar: int            # i
     tfSec: int               # source TF (chart, STF or HTF)
+    row: Optional[str] = None  # M13 pivots: their context row, "HTF" or "STF" (ARCH §20.2 R-11: `src` comes from the
+                             # row, never from tfSec); None for M03's chart pivots
 
 
 @dataclass
@@ -1271,6 +1321,9 @@ class M01Out:
     dq: Dict[str, int] = field(default_factory=dict)   # subsystem -> DQ
     dqBlockedNow: List[str] = field(default_factory=list)   # subsystems that changed to BLOCKED this bar (alert 14)
     warmText: str = ""                 # N0 binding counter text ("warming up 412/513" or "volatility slots 3/5 ...")
+    stdChart: bool = True              # chart.is_standard (ARCH §3.1 row 01; §20.2 R-47; REG DQ-04): False on Heikin
+                                       # Ashi, Renko, ... -> N1. The M01 provider reads the harness flag
+                                       # scenario["chart_is_standard"] (default True)
 
 
 @dataclass
@@ -1279,7 +1332,8 @@ class M02Out:
     tr: float
     atr14: float                       # A [price]
     atr100: float                      # A-bar [price]
-    atrE: float                        # max(A, ATR200) [price], ejection/re-entry only
+    atrE: float                        # max(A, ATR200), A while ATR200 is na (ARCH §20.2 R-53; atr_e()) [price],
+                                       # ejection/re-entry only
     lvr: float                         # ln(A / A-bar)
     uBl: float                         # sqrt(A A-bar) [price]
     tickVal: float                     # mintick * pointvalue [cash]
@@ -1310,6 +1364,9 @@ class M13Out:
     pdValid: bool = False
     pwValid: bool = False
     pmValid: bool = False
+    pdT: Optional[int] = None          # formT of the completed D/W/M period = the R4-R6 request's time[1], the period's
+    pwT: Optional[int] = None          # open [ms] (ARCH §20.2 R-11; built S4); None while the level is not valid
+    pmT: Optional[int] = None
     pivots: List[PivotEvent] = field(default_factory=list)   # HTF/STF pivots delivered this bar
     htfFvg: List[Zone] = field(default_factory=list)         # HTF FVGs delivered this bar
 
@@ -1325,6 +1382,10 @@ class M12Out:
     brkType: List[str] = field(default_factory=list)           # "daily_halt" / "weekend_holiday" / "rth_overnight"
     template: str = ""                 # RHO_TPL key
     rhoTpl: float = NaN
+    tdIdx: Optional[int] = None        # trading-day index of this bar (ARCH §20.2 R-14): trading_day_index(time,
+                                       # tdTpl); M17's RC_FRESH reads it. None = the provider did not compute it
+    tdTpl: Optional[str] = None        # the trading-day rule in use (a TD_RULES key: CME / FX / EQUITY / CRYPTO);
+                                       # None = no session template (the UTC date, R-14)
 
 
 @dataclass
@@ -1333,6 +1394,14 @@ class M14Out:
     tierEntry1: int = int(EventTier.NONE)     # ... the entry bar t + 1 (FAST)
     tierEntry2: int = int(EventTier.NONE)     # ... the entry bar t + 2 (BALANCED, checked at emission)
     tierARemainder: bool = False              # inside the remainder of a tier-A window (MARGINAL)
+    # ARCH §11.3 split (ARCH §20.2 R-47: "M14 exports POOR vs MARGINAL per §11.3"); the decision bar t and the entry
+    # bar t + 1 (FAST, and BALANCED checked at t); t + 2 separately (BALANCED, checked at emission)
+    evPoor: bool = False                      # rung 2: the POOR part [e - pre, e + 15 min] of a tier-A / A-FOMC window
+                                              # overlaps the decision bar or the entry bar t + 1
+    evPoorEntry2: bool = False                # rung 2 for the entry bar t + 2
+    evMarginal: bool = False                  # rung 5, event clauses: a tier-B window on the decision or entry bar,
+                                              # the remainder (e + 15 min, e + post] of a tier-A window on them, or a
+                                              # registered event inside (t, t + H]
     evInH: bool = False                       # a registered event inside (t, t + H]
     aheadA30: bool = False                    # first confirmed bar within 30 min of a tier-A event (alert 13)
     listState: int = int(EventListState.EMPTY)
@@ -1531,6 +1600,9 @@ class SidePlan:
 class M22Out:
     plan: Dict[int, SidePlan] = field(default_factory=lambda: {1: SidePlan(1), -1: SidePlan(-1)})
     cmrH: float = NaN                         # c / EM_H at the selected H
+    gapUnknown: bool = False                  # no session template: tradeState INCOMPLETE "gap risk unknown: no
+                                              # session template", CRR', CRR'_fix and gap_R na (ARCH §11.3 rung 1,
+                                              # §20.2 R-42); N2 second text (sutr_signal AI-S26)
 
 
 @dataclass

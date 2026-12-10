@@ -43,9 +43,26 @@ def make_ctx(bars, inputs=None, hole=None):
     return ctx
 
 
-def pv(side, price, pivot_bar, t, p=5, tf_sec=3600, form_t=None):
+def pv(side, price, pivot_bar, t, p=5, tf_sec=3600, form_t=None, row=None):
+    """A pivot event; M13 pivots carry their row ('HTF' / 'STF', ARCH §20.2 R-11), M03 chart pivots none."""
     return T.PivotEvent(p=p, side=side, price=price, formT=tm(pivot_bar) if form_t is None else form_t,
-                        confT=tm(t + 1), pivotBar=pivot_bar, tfSec=tf_sec)
+                        confT=tm(t + 1), pivotBar=pivot_bar, tfSec=tf_sec, row=row)
+
+
+#: a strong middle candle (body 12 = 1.2 A, body/range 1, bullish / bearish): MATH F-11b q >= 0.60 with A'' = 10
+IMPULSE_UP = (99.0, 111.0, 99.0, 111.0)
+IMPULSE_DN = (101.0, 101.0, 89.0, 89.0)
+
+
+class NoGate:
+    """Switch the F-11b gate off inside a test that isolates another rule (sutr_liquidity.FVG_QUALITY_FILTER)."""
+
+    def __enter__(self):
+        self.old, L.FVG_QUALITY_FILTER = L.FVG_QUALITY_FILTER, False
+        return self
+
+    def __exit__(self, *exc):
+        L.FVG_QUALITY_FILTER = self.old
 
 
 def zone_liq(ctx, kind, top, bot, conf_bar, htf=False, max_away=0.0):
@@ -66,6 +83,7 @@ class Rig:
         for i, b in (overrides or {}).items():
             bars[i] = b
         self.ctx = make_ctx(bars, inputs, hole)
+        self.ctx.series["atr14"] = np.full(len(bars), 10.0)    # Phase A ATR14: A' (R-1) and A'' (F-11b) read it
         es = T.EngineState()
         es.m04, es.m05, es.m07 = L.init_m04(self.ctx), L.init_m05(self.ctx), L.init_m07(self.ctx)
         es.m06, es.m17 = T.M06State(), T.M17State()
@@ -109,7 +127,7 @@ class Rig:
 class TestM07Detection(unittest.TestCase):
     def test_bullish_fvg_at_the_015A_boundary(self):
         # MATH F-11 / DOL T9: low_t > high_{t-2} and gap >= 0.15 A_t; A = 10 -> gap 1.5 qualifies, zone [h_{t-2}, l_t]
-        r = Rig(overrides={10: (102.0, 104.0, 102.5, 103.0)})
+        r = Rig(overrides={9: IMPULSE_UP, 10: (102.0, 104.0, 102.5, 103.0)})
         o = r.m07(10)
         self.assertEqual(len(o.newFvg), 1)
         z, liq = o.newFvg[0], o.toInsert[0]
@@ -120,7 +138,8 @@ class TestM07Detection(unittest.TestCase):
             T.KD_FVG_UP, -1, 102.5, T.SRC_IMB, 9, 10))
         self.assertEqual(liq.key(), (T.KD_FVG_UP, 410, tm(9)))
         self.assertEqual(z.liqKey, liq.key())
-        self.assertTrue(math.isnan(z.qual))                      # R-L1: no quality gate
+        # MATH F-11b (R-10): 0.40 min(1, 12/12) + 0.20 * 1 + 0.20 min(1, 1.5/7.5) + 0 = 0.64 >= 0.45
+        self.assertAlmostEqual(z.qual, 0.64)
 
     def test_gap_below_015A_or_touching_is_not_an_fvg(self):
         r = Rig(overrides={10: (102.0, 104.0, 102.25, 103.0)})   # gap 1.25 < 1.5
@@ -129,7 +148,7 @@ class TestM07Detection(unittest.TestCase):
         self.assertEqual(r.m07(10).newFvg, [])
 
     def test_bearish_fvg(self):
-        r = Rig(overrides={10: (98.0, 97.5, 96.0, 97.0)})          # high_t 97.5 < low_{t-2} 99, gap 1.5
+        r = Rig(overrides={9: IMPULSE_DN, 10: (98.0, 97.5, 96.0, 97.0)})   # high_t 97.5 < low_{t-2} 99, gap 1.5
         o = r.m07(10)
         z, liq = o.newFvg[0], o.toInsert[0]
         self.assertEqual((z.kind, z.dir, z.top, z.bottom), (T.KD_FVG_DN, -1, 99.0, 97.5))
@@ -157,6 +176,12 @@ class TestM07Detection(unittest.TestCase):
 
 
 class TestM07VoidMerge(unittest.TestCase):
+    def setUp(self):
+        self.nogate = NoGate().__enter__()                     # R-L17 in isolation (the gate has its own tests)
+
+    def tearDown(self):
+        self.nogate.__exit__()
+
     def test_consecutive_same_direction_fvgs_merge(self):
         # bars 9, 10: two bullish FVGs in a row (one impulse) -> one zone, nMerged 2, union bounds (R-L17)
         bars = {9: (101.0, 103.0, 102.0, 102.5), 10: (103.0, 105.0, 104.0, 104.5)}
@@ -185,6 +210,68 @@ class TestM07VoidMerge(unittest.TestCase):
         r.step(10, A=6.0)                                        # bar 10 flat: low 99 <= top 102 -> touched
         b11 = r.step(11, A=6.0)                                  # FVG at 11 is not consecutive (last at 9)
         self.assertEqual(len(b11.m07.newFvg), 1)
+
+
+class TestM07QualityGate(unittest.TestCase):
+    """MATH F-11b / ARCH §20.2 R-10: q >= 0.45 makes a chart FVG a candidate; it is tracked either way."""
+
+    def test_flat_middle_candle_is_tracked_but_not_a_candidate(self):
+        # middle candle FLAT (100, 101, 99, 100): body 0, rho 0, gap 1.5/7.5 -> q = 0.04, halved (C = O) = 0.02
+        r = Rig(overrides={10: (102.0, 104.0, 102.5, 103.0)})
+        o = r.step(10)
+        z = o.m07.newFvg[0]
+        self.assertAlmostEqual(z.qual, 0.02)
+        self.assertEqual((o.m07.toInsert, o.m07.gated, z.liqKey), ([], 1, None))
+        self.assertEqual((len(r.es.m07.imFvg), r.pool), (1, []))
+
+    def test_threshold_direction_penalty_and_A2(self):
+        # middle candle (100, 106, 100, 106): body 6, rho 1 -> 0.40*0.5 + 0.20 + 0.20*0.2 = 0.44 < 0.45
+        r = Rig(overrides={9: (100.0, 106.0, 100.0, 106.0), 10: (102.0, 104.0, 102.5, 103.0)})
+        o = r.m07(10)
+        self.assertAlmostEqual(o.newFvg[0].qual, 0.44)
+        self.assertEqual(o.toInsert, [])
+        # A'' = nz(ATR14_{t-2}, ATR14_t): ATR14 at t-2 = 8 -> 0.40*min(1, 6/9.6) + 0.20 + 0.20*min(1, 1.5/6) = 0.50
+        r = Rig(overrides={9: (100.0, 106.0, 100.0, 106.0), 10: (102.0, 104.0, 102.5, 103.0)})
+        r.ctx.series["atr14"][8] = 8.0
+        o = r.m07(10)
+        self.assertAlmostEqual(o.newFvg[0].qual, 0.50)
+        self.assertEqual(len(o.toInsert), 1)
+        # A'' na at t-2 -> A_t (10); the same strong candle closing down is halved: 0.64 / 2 = 0.32
+        r = Rig(overrides={9: (111.0, 111.0, 99.0, 99.0), 10: (102.0, 104.0, 102.5, 103.0)})
+        r.ctx.series["atr14"][8] = NAN
+        o = r.m07(10)
+        self.assertAlmostEqual(o.newFvg[0].qual, 0.32)
+        self.assertEqual(o.toInsert, [])
+
+    def test_bos_term(self):
+        # a chart swing-5 high at 100.5 confirmed at bar 5; bar 8 closes 101 > 100.5 -> BOS up, bosUpBar 8, tracker na.
+        # The FVG at 10 (middle candle (100, 106, 100, 106): q 0.44 without BOS) gets + 0.20: 0.64 (10 - 8 <= 3)
+        bars = {8: (100.0, 101.0, 99.0, 101.0), 9: (100.0, 106.0, 100.0, 106.0), 10: (102.0, 104.0, 102.5, 103.0)}
+        r = Rig(overrides=bars)
+        r.step(5, pivots=[pv(1, 100.5, 0, 5)])
+        self.assertEqual((r.es.m07.obSwingH, r.es.m07.bosUpBar), (100.5, None))
+        r.step(8)
+        self.assertEqual(r.es.m07.bosUpBar, 8)
+        self.assertTrue(math.isnan(r.es.m07.obSwingH))
+        o = r.step(10)
+        self.assertAlmostEqual(o.m07.newFvg[0].qual, 0.64)
+        self.assertEqual(len(o.m07.toInsert), 1)
+        # more than 3 bars after the BOS the term is 0; the tracker tests before this bar's pivot update
+        r = Rig(overrides={7: (100.0, 101.0, 99.0, 101.0), 13: (100.0, 106.0, 100.0, 106.0),
+                           14: (102.0, 104.0, 102.5, 103.0)})
+        r.step(5, pivots=[pv(1, 100.5, 0, 5)])
+        r.step(7, pivots=[pv(1, 120.0, 2, 7)])             # close 101 > 100.5 (old tracker) -> BOS, then 120
+        self.assertEqual((r.es.m07.bosUpBar, r.es.m07.obSwingH), (7, 120.0))
+        o = r.step(14)                                          # 14 - 7 > 3, close 103 < 120: no BOS term
+        self.assertEqual(r.es.m07.bosUpBar, 7)
+        self.assertAlmostEqual(o.m07.newFvg[0].qual, 0.44)
+
+    def test_htf_fvgs_are_not_gated(self):
+        r = Rig()
+        zh = T.Zone(kind=T.KD_FVG_DN, dir=-1, top=145.0, bottom=140.0, oTop=145.0, oBot=140.0, formT=tm(0),
+                    confT=tm(3), confBar=5, tfSec=86400, ce=142.5, formAtr=10.0)
+        o = r.step(5, m13=T.M13Out(htfFvg=[zh]))
+        self.assertEqual((len(o.m07.toInsertHtf), o.m07.gated, len(r.pool)), (1, 0, 1))
 
 
 class TestM07Tracker(unittest.TestCase):
@@ -362,7 +449,7 @@ class TestM04Merge(unittest.TestCase):
 
 class TestM04Registry(unittest.TestCase):
     def htf(self, side, price, pivot_bar, t):
-        return T.M13Out(pivots=[pv(side, price, pivot_bar, t, p=3, tf_sec=86400)])
+        return T.M13Out(pivots=[pv(side, price, pivot_bar, t, p=3, tf_sec=86400, row="HTF")])
 
     def test_push_and_reentry_on_the_push_bar(self):
         r = Rig()
@@ -399,6 +486,8 @@ class TestM04Registry(unittest.TestCase):
         l = r.pool[0]
         self.assertEqual((len(r.pool), l.eqCount, l.src), (1, 0, T.SRC_HTF))
         self.assertTrue(T.has_bit(l.rc, T.RC_SRC_HTF))
+        # ARCH §20.2 R-4: RC_REENTRY on every registry entrant, the merge path included (rulings follow-up)
+        self.assertTrue(T.has_bit(l.rc, T.RC_REENTRY))
 
     def late(self, side, price, pivot_bar, t, conf_bar):
         """An HTF pivot whose confirming HTF bar closed at tm(conf_bar), delivered later at bar t (scan fixture)."""
@@ -470,13 +559,26 @@ class TestM04Registry(unittest.TestCase):
         self.assertEqual(o.m04.arrivalRejected, [(T.KD_BSL, 520, tm(0))])
 
     def test_stf_row_and_swing_style(self):
-        m13 = T.M13Out(pivots=[pv(1, 130.0, 0, 6, p=3, tf_sec=14400), pv(-1, 70.0, 1, 6, p=3, tf_sec=86400)])
+        # ARCH §20.2 R-11: M13 pivots carry their row and `src` comes from the row (M13 labels the rows per style)
+        m13 = T.M13Out(pivots=[pv(1, 130.0, 0, 6, p=3, tf_sec=14400, row="STF"),
+                               pv(-1, 70.0, 1, 6, p=3, tf_sec=86400, row="HTF")])
         r = Rig()
         r.step(6, m13=m13)                                       # Day: 4H = STF row, D = HTF row
         self.assertEqual(sorted((x.src, x.price) for x in r.pool), [(T.SRC_STF, 130.0), (T.SRC_HTF, 70.0)])
+        m13 = T.M13Out(pivots=[pv(1, 130.0, 0, 6, p=3, tf_sec=14400, row="EXE"),
+                               pv(-1, 70.0, 1, 6, p=3, tf_sec=86400, row="STF")])
         r = Rig(inputs={"style": "Swing"})                       # Swing rows W/D/4H: D = STF (OFF), 4H = EXE
         r.step(6, m13=m13)
         self.assertEqual(r.pool, [])
+
+    def test_src_from_the_row_not_tfsec(self):
+        # R-11: a D pivot labelled STF is SRC_STF (tfSec is not read); a pivot without a row is an interface gap
+        r = Rig()
+        r.step(6, m13=T.M13Out(pivots=[pv(1, 130.0, 0, 6, p=3, tf_sec=86400, row="STF")]))
+        self.assertEqual([(x.src, x.price) for x in r.pool], [(T.SRC_STF, 130.0)])
+        r = Rig()
+        with self.assertRaises(NotImplementedError):
+            r.step(6, m13=T.M13Out(pivots=[pv(1, 130.0, 0, 6, p=3, tf_sec=86400)]))
 
     def test_session_and_pd_levels(self):
         lv = [T.SessionLevel(src=T.SRC_PD, high=130.0, low=70.0, startT=tm(0), endT=tm(5), exact=True, tfSec=86400),
@@ -518,7 +620,7 @@ class TestM04Registry(unittest.TestCase):
 
     def test_registry_cap_evicts_the_farthest(self):
         r = Rig(n=70)
-        m13 = T.M13Out(pivots=[pv(1, 102.0 + 2 * k, k, 65, p=3, tf_sec=86400) for k in range(61)])
+        m13 = T.M13Out(pivots=[pv(1, 102.0 + 2 * k, k, 65, p=3, tf_sec=86400, row="HTF") for k in range(61)])
         r.step(65, AE=0.1, m13=m13)                              # d >= 20 atrE: nothing re-enters
         reg = r.es.m04.lqReg
         self.assertEqual(len(reg), 60)
@@ -540,7 +642,8 @@ class TestM04Resource(unittest.TestCase):
         r.step(5, m13=T.M13Out(htfFvg=[zh]))
         z = r.pool[0]
         self.assertEqual((z.side, z.price, z.src, z.st), (1, 140.0, T.SRC_HTF, 3))
-        self.assertAlmostEqual(z.maxAway, 4.1)                   # R-L3: (P - low_t)/A = (140 - 99)/10
+        self.assertAlmostEqual(z.maxAway, 4.1)                   # R-1: (P - low_t)/A' = (140 - 99)/10
+        self.assertTrue(T.has_bit(z.rc, T.RC_SRC_HTF))          # R-57: an HTF FVG carries RC_SRC_HTF
         o = r.step(6, AE=2.0)                                    # d = 20 atrE: 3 -> 4, then ejected -> park
         self.assertEqual([(e.fromSt, e.toSt) for e in o.m04.events], [(3, 4), (4, 13)])
         self.assertEqual((r.pool, r.es.m04.imPark, z.st), ([], [z], 3))
@@ -579,10 +682,10 @@ class TestM04Resource(unittest.TestCase):
     def test_reentry_into_a_full_pool(self):
         r = Rig(n=50)
         r.step(45, pivots=[pv(1, 102.0 + 2 * k, k, 45) for k in range(40)])    # full: 102 .. 180
-        o = r.step(46, m13=T.M13Out(pivots=[pv(1, 181.5, 0, 46, p=3, tf_sec=86400)]))
+        o = r.step(46, m13=T.M13Out(pivots=[pv(1, 181.5, 0, 46, p=3, tf_sec=86400, row="HTF")]))
         self.assertEqual(len(r.pool), 40)                        # 181.5 is not nearer than 180: stays out
         self.assertEqual(o.m04.reentered, [])
-        o = r.step(47, A=5.0, m13=T.M13Out(pivots=[pv(1, 103.0, 1, 47, p=3, tf_sec=86400)]))
+        o = r.step(47, A=5.0, m13=T.M13Out(pivots=[pv(1, 103.0, 1, 47, p=3, tf_sec=86400, row="HTF")]))
         self.assertEqual(len(r.pool), 40)                        # nearer: enters, 180 trimmed at once (R-L13)
         prices = [x.price for x in r.pool]
         self.assertIn(103.0, prices)
@@ -697,8 +800,35 @@ class TestM05Regions(unittest.TestCase):
         self.assertEqual(len(regs), 1)
         g = regs[0]
         self.assertEqual((g.side, g.nMembers, g.nIndep, g.primaryKey), (-1, 2, 1, s.key()))
-        self.assertFalse(T.has_bit(s.rc, T.RC_CONFLUENCE))       # zones add no source family (R-L19)
+        # ARCH §20.2 R-13: a zone member is the imbalance family, the swing the structure family -> 2 families
+        self.assertEqual(g.nFam, 2)
+        self.assertTrue(T.has_bit(s.rc, T.RC_CONFLUENCE) and T.has_bit(z.rc, T.RC_CONFLUENCE))
         self.assertEqual(dead.regionId, -1)
+
+    def test_r57_families_per_member(self):
+        # a lone HTF FVG carrying RC_SRC_HTF is one family (imbalance only; its source bits are not read)
+        h = self.liq(3, 105.0, src=T.SRC_HTF, kind=T.KD_FVG_DN)
+        self.assertTrue(T.has_bit(h.rc, T.RC_SRC_HTF))
+        g = self.regions([h])[0]
+        self.assertEqual((g.nFam, g.srcMask), (1, T.RC_SRC_HTF))
+        self.assertFalse(T.has_bit(h.rc, T.RC_CONFLUENCE))
+        # an HTF FVG and an HTF pivot level: imbalance + structure = 2
+        h = self.liq(3, 105.0, src=T.SRC_HTF, kind=T.KD_FVG_DN)
+        p = self.liq(4, 106.0, src=T.SRC_HTF)
+        self.assertEqual(self.regions([h, p])[0].nFam, 2)
+        # one merged point pool spanning swing and PD: 2 families from one member; swing + STF: 1 (structure)
+        m = self.liq(5, 105.0)
+        m.rc |= T.RC_SRC_PD
+        self.assertEqual(self.regions([m])[0].nFam, 2)
+        self.assertTrue(T.has_bit(m.rc, T.RC_CONFLUENCE))
+        m = self.liq(5, 105.0)
+        m.rc |= T.RC_SRC_STF | T.RC_SRC_HTF
+        self.assertEqual(self.regions([m])[0].nFam, 1)
+        # sessions and OR are one family; a range edge is its own
+        a, b = self.liq(6, 105.0, src=T.SRC_LDN), self.liq(7, 106.0, src=T.SRC_OR)
+        self.assertEqual(self.regions([a, b])[0].nFam, 1)
+        a, b = self.liq(6, 105.0, src=T.SRC_LDN), self.liq(7, 106.0, src=T.SRC_RANGE, kind=T.KD_RNG_H)
+        self.assertEqual(self.regions([a, b])[0].nFam, 2)
 
     def test_na_atr_each_member_alone_and_bits_cleared(self):
         a, b = self.liq(0, 102.0), self.liq(1, 102.0, src=T.SRC_PD)
