@@ -636,5 +636,199 @@ class TestCrossCheckES5m(unittest.TestCase):
         self.assertEqual(days, ["2026-04-05 18:00"])
 
 
+# =====================================================================================================================
+# Independent verification (added by the verifier, 2026-12-10). A second route written from ARCH / MATH only: own
+# ta.tr / ta.rma (na skipped, SMA seed), own nine-digit operator rounding (Decimal half-even), and HOLE by explicit
+# break-overlap arithmetic over an own CME / FX / EQUITY calendar (zoneinfo DST) instead of the trading-time clock
+# sutr_foundation adapts from ref_s6. No sutr_foundation / ref_s3 / ref_s6 helper is used for the expected values.
+# =====================================================================================================================
+_H4 = 4 * H1
+
+
+def _isna(x):
+    return x is None or (isinstance(x, float) and x != x)
+
+
+def _v_tr(h, l, c):
+    out = []
+    for i in range(len(h)):
+        if _isna(h[i]) or _isna(l[i]):
+            out.append(NAN)
+        elif i == 0 or _isna(c[i - 1]):
+            out.append(h[i] - l[i])                                   # ta.tr(true): previous close na -> h - l
+        else:
+            out.append(max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])))
+    return out
+
+
+def _v_rma(x, n):
+    out, s, buf = [], None, []
+    for v in x:
+        if _isna(v):
+            out.append(NAN)
+        elif s is None:
+            buf.append(v)
+            s = sum(buf) / n if len(buf) == n else None
+            out.append(NAN if s is None else s)
+        else:
+            s = (1.0 / n) * v + (1.0 - 1.0 / n) * s
+            out.append(s)
+    return out
+
+
+def _v_gt9(a, b):
+    from decimal import Decimal, ROUND_HALF_EVEN
+    if _isna(a) or _isna(b):
+        return False
+    q = Decimal("1e-9")
+    return Decimal(a).quantize(q, rounding=ROUND_HALF_EVEN) > Decimal(b).quantize(q, rounding=ROUND_HALF_EVEN)
+
+
+def _v_breaks(tpl, a, b):
+    """Scheduled breaks that can overlap [a, b): CME Mon-Thu 17-18 ET and Fri 17 -> Sun 18 ET; FX Fri 17 -> Sun 17
+    New York; EQUITY Mon-Thu 16:00 -> next 09:30 and Fri 16:00 -> Mon 09:30 (ARCH §6.3 templates, R-25 / R-60)."""
+    def ms(d, hh, mm=0):
+        return int(_dt.datetime(d.year, d.month, d.day, hh, mm, tzinfo=NY).timestamp() * 1000)
+    day = _dt.timedelta(days=1)
+    d = _dt.datetime.fromtimestamp(a / 1000, NY).date() - 4 * day
+    d1 = _dt.datetime.fromtimestamp(b / 1000, NY).date() + day
+    out = []
+    while d <= d1:
+        wd = d.weekday()
+        if tpl == "CME":
+            out.append((ms(d, 17), ms(d, 18)) if wd <= 3 else (ms(d, 17), ms(d + 2 * day, 18)) if wd == 4 else None)
+        elif tpl == "FX":
+            out.append((ms(d, 17), ms(d + 2 * day, 17)) if wd == 4 else None)
+        elif tpl == "EQUITY":
+            out.append((ms(d, 16), ms(d + day, 9, 30)) if wd <= 3 else (ms(d, 16), ms(d + 3 * day, 9, 30))
+                       if wd == 4 else None)
+        d += day
+    return [x for x in out if x]
+
+
+def _v_holes(time_ms, close_ms, tpl):
+    out = [False] * len(time_ms)
+    for i in range(1, len(time_ms)):
+        a, b = int(close_ms[i - 1]), int(time_ms[i])
+        if b - a <= _H4:
+            continue
+        sched = 0 if tpl in (None, "CRYPTO") else sum(max(0, min(b, e) - max(a, s)) for s, e in _v_breaks(tpl, a, b))
+        out[i] = (b - a - sched) > _H4
+    return out
+
+
+def _v_bars(rng, n, tf_ms, t0):
+    """Random bars: session gaps of 2..72 h (some +-1 min off the hour), open gaps, a flat (A = 0) stretch, na OHLC."""
+    bars, t, c = [], t0, 100.0
+    for i in range(n):
+        if rng.random() < 0.03:
+            t += rng.choice([2, 3, 4, 5, 6, 8, 24, 30, 49, 72]) * H1 + rng.choice([0, 0, M1, -M1, 30 * M1])
+        if i > 0 and rng.random() < 0.02:
+            c += rng.choice([-1, 1]) * rng.uniform(3, 40)
+        flat = 200 < i < 230 and rng.random() < 0.9
+        o = c if flat else c + rng.uniform(-0.5, 0.5)
+        hi = max(o, c) + (0 if flat else rng.uniform(0, 2))
+        lo = min(o, c) - (0 if flat else rng.uniform(0, 2))
+        cl = o if flat else rng.uniform(lo, hi)
+        b = {"open": o, "high": hi, "low": lo, "close": cl, "volume": rng.uniform(0, 1000), "openTime": t,
+             "closeTime": t + tf_ms}
+        for k in ("open", "high", "low", "close"):
+            if rng.random() < 0.004:
+                b[k] = None
+        bars.append(b)
+        c = cl if b["close"] is not None else c
+        t += tf_ms
+    return bars
+
+
+class TestVerification(unittest.TestCase):
+
+    def _check(self, ctx):
+        """Phase A series and E0 integInH / integShareH of ctx against the independent route; returns (GAP, HOLE)."""
+        s = ctx.series
+        h, l, c, o = (list(map(float, x)) for x in (ctx.high, ctx.low, ctx.close, ctx.open))
+        tr = _v_tr(h, l, c)
+        a14, a100, a200 = _v_rma(tr, 14), _v_rma(tr, 100), _v_rma(tr, 200)
+        ae = [NAN if _isna(x) else (x if _isna(y) else max(x, y)) for x, y in zip(a14, a200)]    # R-53
+        ok = [_v_gt9(x, 0.0) and _v_gt9(y, 0.0) for x, y in zip(a14, a100)]                   # F-03 guard
+        lvr = [math.log(x / y) if k else NAN for x, y, k in zip(a14, a100, ok)]
+        ubl = [math.sqrt(x * y) if k else NAN for x, y, k in zip(a14, a100, ok)]
+        for name, want in (("tr", tr), ("atr14", a14), ("atr100", a100), ("atr200", a200), ("atrE", ae),
+                           ("lvr", lvr), ("uBl", ubl)):
+            got = s[name]
+            for i, w in enumerate(want):
+                g = float(got[i])
+                self.assertEqual(_isna(g), _isna(w), (name, i))
+                if not _isna(w):
+                    self.assertLessEqual(abs(g - w), 1e-12 * max(1.0, abs(w)), (name, i))
+        n = ctx.n
+        gap = [False] + [False if _isna(c[i - 1]) or _isna(o[i]) else _v_gt9(abs(o[i] - c[i - 1]), 4.0 * a14[i - 1])
+                         for i in range(1, n)]                                            # F-06 strict, tv9
+        hole = _v_holes(ctx.time, ctx.closeTime, F.template_of(ctx))
+        dok = [not any(_isna(x[i]) for x in (o, h, l, c, a14)) and _v_gt9(a14[i], 0.0) for i in range(n)]
+        self.assertEqual([bool(x) for x in s["gapBar"]], gap)
+        self.assertEqual([bool(x) for x in s["holeBar"]], hole)
+        self.assertEqual([bool(x) for x in s["dataOK"]], dok)
+        self.assertEqual([bool(x) for x in s["warm"]], [i >= 513 for i in range(n)])        # F-07
+        _, outs = run_steps(ctx)
+        self.assertEqual(sorted(outs), [i for i in range(n) if dok[i]])
+        flags = [g or x for g, x in zip(gap, hole)]
+        for i, bo in outs.items():
+            nf = sum(flags[max(0, i - ctx.H + 1):i + 1])                                  # (t - H, t], R-38
+            self.assertEqual((bo.m01.integInH, bo.m01.integShareH), (nf > 0, nf / ctx.H), i)
+        return sum(gap), sum(hole)
+
+    def test_fuzz_na_flat_gaps_every_template(self):
+        import random
+        rng = random.Random(20261210)
+        tot = [0, 0]
+        for sym, tf, tpl in (("NQ", "60", "Auto"), ("ES", "5", "Auto"), ("EURUSD", "15", "Auto"),
+                             ("BTC", "240", "Auto"), ("GC", "60", "equity"), ("CL", "60", "FX")):
+            tf_ms = T.tf_seconds(tf) * 1000
+            t0 = int(_dt.datetime(2025, rng.choice([3, 10, 11]), rng.randint(1, 25), rng.randint(0, 23),
+                                  tzinfo=_dt.timezone.utc).timestamp() * 1000) // tf_ms * tf_ms
+            ctx = make_ctx(_v_bars(rng, 600, tf_ms, t0), symbol=sym, tf=tf, inputs={"sessTemplate": tpl})
+            g, x = self._check(ctx)
+            tot[0] += g
+            tot[1] += x
+        self.assertGreater(tot[0], 0)
+        self.assertGreater(tot[1], 0)
+
+    @unittest.skipUnless(_have("EURUSD_1H_1h"), "data lab EURUSD_1H_1h not present")
+    def test_fx_real_holes(self):
+        # FX template (R-30 forex): Christmas and New Year closures only; ordinary weekends are scheduled
+        import refcommon as rc
+        ctx = make_ctx(rc.load("EURUSD_1H_1h"), symbol="EURUSD", tf="60")
+        self.assertEqual(F.template_of(ctx), "FX")
+        self._check(ctx)
+        days = [_dt.datetime.fromtimestamp(x / 1000, NY).strftime("%Y-%m-%d %H:%M")
+                for x in ctx.time[ctx.series["holeBar"]]]
+        self.assertEqual(days, ["2017-12-25 17:00", "2018-01-01 17:00"])
+
+    @unittest.skipUnless(_have("NQ_4h") and _have("NQ_1D"), "data lab NQ_4h / NQ_1D not present")
+    def test_cme_4h_and_daily_real_holes(self):
+        import refcommon as rc
+        want = {"240": ["2025-04-20 18:00", "2025-11-30 18:00", "2025-12-25 18:00", "2026-01-01 18:00",
+                        "2026-04-05 18:00"],
+                "D": ["2025-04-20 18:00", "2025-12-25 18:00", "2026-01-01 18:00"]}
+        for name, tf in (("NQ_4h", "240"), ("NQ_1D", "D")):
+            ctx = make_ctx(rc.load(name), symbol="NQ", tf=tf)
+            self._check(ctx)
+            days = [_dt.datetime.fromtimestamp(x / 1000, NY).strftime("%Y-%m-%d %H:%M")
+                    for x in ctx.time[ctx.series["holeBar"]]]
+            self.assertEqual(days, want[tf], name)
+
+    @unittest.skipUnless(_have("GOOG_1D"), "data lab GOOG_1D not present")
+    def test_equity_daily_holes_by_overlap(self):
+        # EQUITY template (R-30 stock): on a daily chart every exchange holiday leaves > 4 h unscheduled (R-60)
+        import refcommon as rc
+        info = {"type": "stock", "prefix": "NASDAQ", "root": "GOOG", "ticker": "GOOG", "tickerid": "NASDAQ:GOOG",
+                "mintick": 0.01, "pointvalue": 1.0}
+        ctx = make_ctx(rc.load("GOOG_1D"), symbol="NQ", tf="D", symbol_info=info)
+        self.assertEqual(F.template_of(ctx), "EQUITY")
+        g, x = self._check(ctx)
+        self.assertEqual(x, 77)
+
+
 if __name__ == "__main__":
     unittest.main()

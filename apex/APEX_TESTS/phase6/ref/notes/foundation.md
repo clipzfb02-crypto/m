@@ -87,3 +87,101 @@ Each reading is also an archIssue in the Phase 6 report.
 
   Invariant violations: 0. Volume was never BLOCKED: DEGRADED on every engine bar of S15 and S16, and on 444 bars of
   S17. Only S37 (EURUSD, Auto costs) reports a `dqBlockedNow`, once.
+
+## Verification (independent verifier, 2026-12-10)
+
+The verifier wrote a second route from ARCH (§3.1 rows 01-02, §4.2 E0, §6.3, §11.1, §11.3, §13.1, §14 class 14,
+R-22, R-25, R-30, R-38, R-47, R-53, R-60), MATH (F-01..F-07, F-22, F-56) and the BUILD_PLAN S3 card. It does not
+follow the readings above. The second route has its own ta.tr and ta.rma (na skipped, SMA seed on the first n
+non-na values), its own nine-digit half-even operator rounding (Decimal), and HOLE by explicit break-overlap
+arithmetic over its own CME, FX and EQUITY calendar (zoneinfo DST). It does not use the trading-time clock adapted
+from ref_s6. The forbidden paths appear only in disclaimer text (the `sutr_foundation.py` docstring and this file),
+and nothing reads them. **No defect was found. `sutr_foundation.py` is unchanged.**
+
+Checks (0 mismatches each):
+
+1. The second route was compared on 10 data-lab sets: NQ 1h, 4h and 1D; ES 5m; GC 1h; CL 1h; YM 1h; EURUSD 1h;
+   the first 12,000 bars of BTC 1h; and GOOG 1D typed as a stock. It covered the M02 series (tr, atr14, atr100,
+   atr200, atrE, lvr, uBl, within 1e-12 relative), gapBar, holeBar, dataOK, warm, engine bars versus dataOK,
+   integInH, integShareH and every `M02Out` field. The tv9 and raw GAP compares never differed on real data.
+   HOLE bars by data set (ET):
+   - NQ 1h: 5.
+   - ES 5m: 1.
+   - CL 1h: 7.
+   - EURUSD 1h (FX): 2, at 2017-12-25 17:00 and 2018-01-01 17:00.
+   - NQ 4h: 5.
+   - NQ 1D: 3.
+   - GOOG 1D (EQUITY): 77, the exchange holidays.
+
+   The NQ 2025-11-30 18:00 HOLE is a gap in the data lab: Friday 11-28 is missing. The Thanksgiving halt on NQ 1h,
+   from 13:00 to 18:00 ET, is 5 h raw minus a 1 h scheduled break, so 4.0 h net. It is correctly not a HOLE.
+2. 60 seeded fuzz runs used:
+   - na injections in O/H/L/C;
+   - flat (A = 0) stretches;
+   - random session gaps of 2-72 h, some 1 min off the hour, across DST months;
+   - every template input;
+   - NQ, ES, GC, BTC, EURUSD and CL on 5, 15, 60 and 240.
+
+   They produced 513 GAP bars, 595 HOLE bars and 1,261 bars with dataOK false. The checks also covered the volume
+   dq and the volatility dq.
+3. All 56 scenarios in `apex/validation/stress/out/manifest.json` went through the second route. They include:
+   - S02, the flatline;
+   - S19, 12 bars: 0 engine bars and no crash;
+   - S25, interleaved bars: 50 GAPs;
+   - S28, GC: 9 HOLEs, each checked by hand as raw, scheduled and net hours (Good Friday: 73 h − 50 h = 23 h);
+   - S39, weekly, and S40, daily.
+4. Pine semantics:
+   - na propagation: an na high or low gives an na TR, and RMA skips it. A compare with na is false.
+   - Wilder seeds: bar 13, bar 99 and bar 199.
+   - R-53 fallback.
+   - F-03 A > 0 and Ā > 0 guard under tv9.
+   - Previous-bar edges: GAP reads C[1] and A[1]; HOLE reads time_close[1].
+   - The integrity window is (t − H, t] with denominator H.
+   - warm switches between 512 and 513.
+
+   pine_round, tau modulo, tick rounding and `[1]` + lookahead_on HTF reads are not used by M01 or M02. There is no
+   call into a later module. Order is deterministic: no clock, no randomness, no set iteration.
+5. Interface:
+   - The README signatures of `series_m02`, `step_m02`, `series_m01`, `init_m01` and `step_m01` match, with the
+     right arguments and return types.
+   - Every `M01Out` and `M02Out` field is filled with the `sutr_types` units and codes.
+   - These consumers read only those fields: `sutr_signal` (with the dq suffix in alert messages), `sutr_forecast`
+     (qData), `sutr_ranking`, `sutr_liquidity`, `sutr_structure`, `sutr_risk`, `sutr_calibration`,
+     `sutr_volatility` (imports `volume_dq`) and `sutr_lifecycle` (`holeBar`, `atr14[1]`). So do the test
+     stand-ins.
+   - `sutr_sessions.template_of` uses the same R-30 map and input override.
+6. Tests and smoke:
+   - Added `TestVerification` (4 tests) to `tests/test_foundation.py`. It covers a seeded fuzz run against the second
+     route, FX real HOLEs, CME 4h and 1D real HOLEs, and EQUITY daily HOLEs by overlap. The file now has 44 tests,
+     all OK.
+   - Every SUT-R unit test file passes: calibration 25, engine scaffold 21, foundation 44, lifecycle 50,
+     liquidity 65, ranking 46, signal 60, structure 40, forecast 17, htf 25, risk 20, sessions 47,
+     volatility 53, types 42.
+   - `smoke_foundation.py`: 0 invariant violations.
+
+Residuals. None is a defect against ARCH's text. Each is a reading or a change request for the Phase 6 report.
+
+- **V-1 (RF-8, volume dq; low parity risk).** There are two differences from a Pine-literal reading:
+  - Before bar 49, the Σ₅₀ nz(volume) = 0 test sums the bars that exist. Pine's `math.sum(x, 50)` is na until bar
+    49, and a compare with na is false.
+  - "Unavailable outranks warm-up" gives DEGRADED where F-22 / R-34 (wV = 0, INSUFFICIENT until bar 99) would give
+    WARMING.
+
+  Both change only the volume dq label (DEGRADED or WARMING), only on engine bars 13-98 of a run whose volume is
+  all zero or na (S15, S16). That label reaches the M24 alert message dq suffix, which VALIDATION_PLAN §1.2 compares.
+  It was not changed: X-VOLINV's literal text supports the reading, and `sutr_volatility.vol_dq` imports
+  `volume_dq`. Settle it together with EC-3.
+- **V-2 (RF-3).** The integrity ring also counts flags on bars where dataOK is false: bars 0-12, and bars with an na
+  input or A = 0. A Pine ring updated only at E0 would leave those out. ref_s11 qData counts them, as SUT-R does.
+  Only a GAP or HOLE on such a bar can change integInH, integShareH, qData or N3. EC-1 (record fields) stands.
+- **V-3 (F-56).** Literally, F-56 makes a na or 0 pointvalue INCOMPLETE. The crypto Auto preset is always ESTIMATED,
+  as in ref_s13 and `sutr_risk`. No harness symbol has pointvalue 0.
+- **V-4 (R-60 consequence, archIssue).** On daily and weekly charts under EQUITY or CME, every exchange holiday is a
+  HOLE: 77 on GOOG 1D, 3 on NQ 1D. Each one makes the next H bars integInH (N3, qData lower). Both systems agree.
+- **V-5 (engine change request: `sutr_engine.build_context`, `ct = a["time"] + tf_ms`).** When the candles carry no
+  closeTime, the close falls back to time + tf. On a monthly chart tf = 2,628,003 s, so a 31-day month leaves a
+  gap of about 14 h. With no template, or CRYPTO, that gap would be a HOLE. Proposal: require closeTime for M and W
+  charts, or derive it from the next calendar boundary. The data lab has no monthly set, so no result changes
+  today.
+- **V-6 (carried over).** RF-7 (the S17 chip conflict, EC-5), RF-10 (the first-bar BLOCKED reading), RF-13
+  (`engineStart` NotImplementedError) and EC-1 to EC-5 stay open.
