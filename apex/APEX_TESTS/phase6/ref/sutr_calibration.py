@@ -1,10 +1,10 @@
 """sutr_calibration: SUT-R M21 Calibration Engine (engine steps E2 and E15; read APIs f_shift, f_isK4, k4_half).
 
-Written from apex/APEX_ARCHITECTURE.md ("ARCH": §3.1 row 21, §3.3 edge E-1, §4.2 E0/E2/E15, §6.1 Probe, §10.1-§10.6,
-§13.6 plot 18, §20.2 R-20, R-39, R-40, R-49, R-64), apex/APEX_MATHEMATICS.md ("MATH": B12, F-44..F-54, §A8, AI-2,
-AI-3, AI-11, EX-18..EX-21), APEX_DOL_SPECIFICATION.md ("DOL") §10 and BUILD_PLAN S12. Independence (VALIDATION_PLAN
-§1.1): apex/APEX_ULTIMATE.pine, apex/APEX_TESTS/phase5/snapshots/ and indicators/dol_engine.pine were not opened; no
-Pine output was read.
+Written from apex/APEX_ARCHITECTURE.md ("ARCH": §3.1 row 21, §3.3 edge E-1, §4.2 E0/E2/E15, §6.1 Probe,
+§10.1-§10.6, §13.6 plot 18, §20.2 R-20, R-39, R-40, R-49, R-64), apex/APEX_MATHEMATICS.md ("MATH": B12, F-44..F-54,
+§A8, AI-2, AI-3, AI-11, EX-18..EX-21), APEX_DOL_SPECIFICATION.md ("DOL") §10 and BUILD_PLAN S12. Independence
+(VALIDATION_PLAN §1.1): apex/APEX_ULTIMATE.pine, apex/APEX_TESTS/phase5/snapshots/ and indicators/dol_engine.pine were
+not opened; no Pine output was read.
 
 The engine calls the functions below through sutr_engine.PROVIDERS["M21"] (README "sutr_calibration.py"):
 
@@ -105,15 +105,16 @@ AC-17 Storage: M21State.blocks holds one numpy row of 144 floats per block (142 
       bar_index, na while empty); the flat ring of ARCH §10.4 is np.concatenate(blocks) (flat_ring). acc is a numpy
       vector. blockIndex is the tau block index of each row. Both are kept in ring order (ascending index).
 AC-18 Readouts (drift audit, ECE and its floor) are refreshed only on update bars (D5) and held otherwise.
+AC-19 A read API called while es.m21 is None (an assembly or a test rig in which init_m21 never ran) raises
+      NotImplementedError: there is no M21 state to read, the same answer the registry gives when the provider file
+      is missing (sutr_ranking's p_disp documents that exception).
 """
 from __future__ import annotations
 
-import collections
-import math
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Deque, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 P5_REF = os.path.normpath(os.path.join(HERE, "..", "..", "phase5", "ref"))
@@ -623,13 +624,26 @@ def _bucket(b: Any) -> int:
     return int(b)
 
 
+def _api_state(es: EngineState) -> M21State:
+    """The M21 state a read API reads (AC-19): an M21State (M21StateX or the base type); none -> NotImplementedError
+    (init_m21 did not run in this assembly, so there is no M21 to read)."""
+    st = getattr(es, "m21", None)
+    if st is None:
+        raise NotImplementedError("M21 read API called without M21 state: es.m21 is None (init_m21 did not run in "
+                                  "this assembly; AC-19)")
+    if not isinstance(st, M21State):
+        raise TypeError(f"es.m21 must be an M21State, got {type(st).__name__}")
+    return st
+
+
 def f_shift(es: EngineState, outcome: int, b: int) -> float:
     """OE50 shift of bucket b after PAV (ARCH §10.3), as of the resolutions applied at this bar's E2 (edge E-1).
     O1 and O5 read the same shift (AC-2); 0.0 until the first update (no records)."""
     o = _outcome(outcome)
     if o not in (int(Outcome.O1), int(Outcome.O5)):
         raise ValueError(f"no OE50 learner for outcome {Outcome(o).name} (ARCH §10.3, §10.6; AC-2)")
-    return float(es.m21.shift[_bucket(b) - 1])
+    bb = _bucket(b)
+    return float(_api_state(es).shift[bb - 1])
 
 
 def f_isK4(es: EngineState, outcome: int) -> bool:
@@ -639,7 +653,7 @@ def f_isK4(es: EngineState, outcome: int) -> bool:
         return False
     if o not in (int(Outcome.O1), int(Outcome.O5)):
         raise ValueError(f"outcome {Outcome(o).name} has no K3 -> K4 gate (ARCH §10.5)")
-    st = es.m21
+    st = _api_state(es)
     return bool(st.k4On) if isinstance(st, M21StateX) else bool(st.gate.get(o, 0))
 
 
@@ -654,6 +668,7 @@ def k4_half(es: EngineState, outcome: int, b: int, p: float = NaN) -> float:
         raise NotImplementedError("M21 k4_half(es, outcome, b) needs the displayed probability p (MATH F-53); the "
                                   "README signature has no p (AC-3, engine change request ECR-2): call "
                                   "k4_half(es, outcome, b, p)")
+    _api_state(es)
     st = state_of(es)
     return S12.k4_interval(float(p), float(st.nbSnap[bb - 1]), float(st.deffSnap))
 
