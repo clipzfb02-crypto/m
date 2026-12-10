@@ -64,7 +64,7 @@
   - A break **in progress** at T0 (B_s < T0 ≤ B_e) belongs with k = 0, N = 1. Examples: the NQ 1h print inside the halt on 2026-03-18 (bar 17:00 ET, closes 18:00): k1 = 0 (halt), k2 = 23, k3 = 46; a CME 4h bar 14:00-18:00 ET; the 15:30 bar of a 1h RTH equity chart (tested).
   - `--params '{"ahead_rule": "start"}'` reproduces the pre-ruling B_s ≥ T0 (the 2026-12-06 verifier-fix default; the print then has k1 = 23).
 - **k_j** = ⌈max(0, TT(B_s) − TT(T0)) / Δ⌉, where TT is trading time: calendar time minus all template breaks before it (ARCH §20.2 R-27: k_b = max(0, ⌈(T_b − T_e − D_b)/Δ⌉), D_b = the template breaks inside [T_e, T_b)). k_j is the number of bars held before break j: bar t + k_j is the last bar before the break.
-- **In (t, t + H]** iff 0 ≤ k_j ≤ H − 1 (the reopen bar t + k_j + 1 is inside the horizon). H = 60 on 5m and 1h (ARCH §17.2 Day Trading, Horizon Auto); 20 on 15-30m.
+- **In (t, t + H]** iff 0 ≤ k_j ≤ H − 1 (the reopen bar t + k_j + 1 is inside the horizon). This is R-26's "horizon end" (ARCH §20.2 R-66, 2026-12-10): B_s at or before the open of the time-exit bar in trading time; a break that starts inside the time-exit bar (a mid-bar CME 4h start with offset in (H − 1, H)) or at its close is not listed. H = 60 on 5m and 1h (ARCH §17.2 Day Trading, Horizon Auto); 20 on 15-30m.
 - **Outputs:**
   - `brkN` = the number of breaks in (t, t + H] (not capped; ≤ 3 observed);
   - `brkK1..3` and `brkT1..3` = the first three, nearest first, na when absent;
@@ -80,7 +80,7 @@
 
 - `hole` = 1 iff the gap [`time_close`[1], `time`) minus its overlap with the template's scheduled breaks (the calendar of 2.3) exceeds 4 h (strict, 240 min). Computed as TT(`time`) − TT(`time_close`[1]) > 240 min.
 - No template and crypto (no scheduled breaks): every gap > 4 h is a HOLE. Bar 0 is never a HOLE.
-- Holidays and early closes are not predicted, so their gaps count in full. The CME early close at 13:00 ET followed by the 18:00 reopen nets **exactly 4.0 h** (13:00 → 18:00 minus the 17:00-18:00 halt), so under the strict test it is **not** a HOLE (7 such reopens on NQ 1h; section 6). A Pine that writes `>=` flags them.
+- Holidays and early closes are not predicted, so their gaps count in full. The CME early close at 13:00 ET followed by the 18:00 reopen nets **exactly 4.0 h** (13:00 → 18:00 minus the 17:00-18:00 halt), so under the strict test it is **not** a HOLE (7 such reopens on NQ 1h; section 6). A Pine that writes `>=` flags them. Confirmed by ARCH §20.2 R-60 (2026-12-10): the strict test stands, HOLE is not a holiday rule; a full-day closure is a HOLE, an early close (4.0 h CME, 3.0 h equity) is not.
 - `--params '{"hole_rule": "dt"}'` ignores the calendar (every > 4 h gap: M01's flag before S6 narrows it).
 
 ### 2.4 The gap acceptance rule (`gap_check_bars`; applied to the Pine's `brkK1` by `--check-pinets`)
@@ -264,7 +264,7 @@ $PY $R/tests/test_ref_s6_sessions.py
 | Harness | R7 tuple crash (2.7 item 1) | the writer decides; the probe shows the scalar form works |
 | Resolved (ARCH §20.2 R-26) | the pre-ruling break rule (B_s ≥ `time_close`) skipped a break in progress when a bar straddles the break start (a CME 4h bar 14:00-18:00 ET, the 15:30 bar of a 1h RTH equity chart) or lies inside it | ruled B_e ≥ `time_close`, k = 0: the default `ahead_rule` "end" (tested on both straddle cases); "start" kept for triage |
 | Resolved (ARCH §20.2 R-28) | `slotIdx` for a symbol with no template (non-CME futures) | na (no home zone; π = pct_raw, RVOL and THIN na). A Pine that falls back to `syminfo.timezone` or ET is wrong |
-| Rule edge (R-25, strict) | the 13:00 ET holiday early close nets exactly 4.0 h before the 18:00 reopen | not a HOLE under F-06's "exceeds 4 h" (7 NQ 1h reopens). Reported to the lead architect as a boundary to confirm |
+| Rule edge (R-25, strict) | the 13:00 ET holiday early close nets exactly 4.0 h before the 18:00 reopen | not a HOLE under F-06's "exceeds 4 h" (7 NQ 1h reopens). Confirmed by ARCH §20.2 R-60 (2026-12-10): expected non-HOLEs; no code change |
 | Data lab | NQ 1h / NQ 5m 2026-03-18 17:00 ET: a 1-volume bar inside the halt | the one failing unlisted day: NQ 1h gap share 0.9962, PASS (the acceptance run). NQ 5m 60/61 = 0.9836 (not an acceptance run; under R-26 the print predicts the halt it sits in, so the day is no longer excused) |
 | Data lab | 11 NQ 1h trading days with unpredicted gaps (holidays and early closes) | listed (section 6). The template does not predict holidays (BUILD_PLAN S6) |
 
@@ -286,6 +286,13 @@ The S6 Pine and its review follow these settings. The FOLLOW-UP for S6 in `apex/
 **Rulings 2026-12-06 — applied the same day** (R-25, R-26, R-27, R-28, R-30): `break_offsets` and `compute` default `ahead_rule` "end"; `hole_flags` and the `hole` column; `parse_events` collapses inner spaces and rejects the over-cap lines (`over_cap`); docstrings cite the rulings. R-27, R-28 and the R-30 session, template and STALE items were already this reference's readings (no code change). Section 6 is re-run; the `ref_s13_risk` runs that read `break_offsets` were re-run too (below). Not changed: the probe `tests/fixtures/s6_probe.pine` (its parser handles the canonical fixture lines identically; it has no break columns).
 
 **Effect on `ref_s13_risk`** (its section-3 runs re-run before and after the default change, 2026-12-06; S13 files not edited): outputs change on NQ 1h, NQ 5m and NQ 5m + events (one bar each, 2026-03-18 17:00 ET: `brkK1` 0, `k1Up/Dn`, and on NQ 1h `brkN`, `brkK2/3`, `N1-3Dn`, `gapRDn`, `crrPDn`, `crrPfixDn`), EURUSD Auto and Manual (2 bars, Fridays 2017-10-06 and 2017-10-20 17:00 ET, inside the FX weekend) and CL as a stock (3,149 bars: the overnight CL bars lie inside the EQUITY template's overnight breaks). Every other run is byte-identical. Every number in the S13 card's sections 6.2-6.7 is reproduced by the **new** default (e.g. CL as a stock P(gapR > 0.05) 0.997 / 0.998, EURUSD 0.174 / 0.173, EURUSD Manual POOR 0.124 / 0.130); under the old "start" default they read 0.928 / 0.934, 0.173 / 0.173 and 0.123 / 0.130. The S13 card was therefore recorded under the "end" reading and needs no number change.
+
+### Residual rulings (ARCH §20.2, 2026-12-10; card text only, no code change)
+
+| Ruling | Governing setting | Effect here |
+|---|---|---|
+| **R-60** HOLE wording | strict "> 4 h" on the unscheduled part of the gap; holidays and early closes are not a rule of their own: a full-day closure is a HOLE, the CME holiday halt (exactly 4.0 h net) and a 13:00 ET equity early close (3.0 h) are not | none: `hole_flags` already tests `> 240 min`; the "Rule edge" row of section 5 is closed |
+| **R-66** horizon end | a break belongs only if its reopen bar is held: k_b ≤ H − 1 from the entry bar, i.e. B_s at or before the open of the time-exit bar in trading time | none: section 2.3's "0 ≤ k_j ≤ H − 1" is this rule (answers the S6 review residual "[S13] Horizon end") |
 
 ## 6. Recorded runs (re-run 2026-12-06 after the design rulings R-25/R-26/R-30; ref_s6_sessions.py sha256 81b5dad8…, refcommon.py 6ffb6412…, probe 4700242b…)
 

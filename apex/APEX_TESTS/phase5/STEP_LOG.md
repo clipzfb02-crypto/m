@@ -8870,3 +8870,37 @@ The review commit carries `apex/APEX_ULTIMATE.pine` (5 comment lines), `snapshot
 
 ### Orchestrator note: 2026-12-10 13:10 UTC (S7 writer stopped)
 The S7 writer was stopped on 2026-12-06 ~21:30 UTC by the account's weekly usage limit (reset 2026-12-09 21:00 UTC) before it wrote anything: the working tree was clean and the last commit is the S6 review (c51155f). The build is resumed from the S7 writer with the same run id and args. The S7 writer starts from `snapshots/S6.pine` (= the committed `apex/APEX_ULTIMATE.pine`) and the S7 card, and must also read any STEP_LOG FOLLOW-UP addressed to S7 or to "steps not yet built".
+
+### FOLLOW-UP for steps S2, S3 and S6, for the S6 REVIEWER and S20 (lead architect, 2026-12-10; ARCH §20.2 R-60…R-66)
+S0-S6 are built and S7 has started, so the cards S0-S7 were not edited. Where a built card, an earlier FOLLOW-UP or a
+writer note disagrees with ARCH §20.2, **the ruling governs**. None of the items below changes built code, and S7
+needs no follow-up.
+- **R-26 / R-27 / R-66 · the S6 card's break rule (S6 reviewer, S20).**
+  - The S6 card's "a break belongs to the plan iff it starts at or after the decision bar's `time_close`" and its
+    calendar k_j = max(0, ⌈(T_b − T_e)/Δ⌉) are superseded by R-26 (B_e ≥ `time_close`_t and B_s < the horizon end;
+    a break in progress gets k = 0, N = 1) and R-27 (k_b in trading time). The built S6 code and `ref_s6` already
+    follow both (writer note item 6; `ahead_rule` "end", `k_rule` "trading").
+  - **Horizon end (R-66, answers the S6 review residual "[S13] Horizon end for a break that starts inside a bar"):**
+    a break belongs only if its reopen bar is a held bar, so k_b ≤ H − 1 counted from the entry bar. Equivalently,
+    B_s is at or before the open of the time-exit bar (the emission bar + H) in trading time. A break that starts
+    inside the time-exit bar, or at its close, is not listed, because the O7 time exit closes the position at that
+    bar's close (R-44). This is exactly the built `brk*` rule k ≤ `hPlan` − 1, so the mid-bar (CME 4h) case the
+    reviewer flagged is correct as built. The S13 card now states R-26, R-27 and R-66; `hPlan` becomes H at S10 (writer note).
+  - S20 checks the S6 card against R-26, R-27 and R-66 in the RC review, not against its own wording.
+- **R-60 · HOLE wording (S3, S6; corrects the 2026-12-06 S3 and S6 FOLLOW-UPs and S6 writer note item 7).**
+  - The sentence "Holidays and early closes are HOLEs" in those notes is withdrawn. HOLE is the strict test
+    "unscheduled part of the gap > 4 h", not a holiday rule: a full-day closure is a HOLE, the CME holiday halt
+    (13:00 ET stop, 18:00 ET reopen: exactly 4.0 h net) is not, and a 13:00 ET equity early close (3.0 h net) is not.
+  - The built `holeBar` (`> 240 min`), `ref_s3`, `ref_s6` (§2.3b), `ref_s11` and SUT-R are correct and unchanged.
+    The 7 NQ 1h reopens at exactly 4.0 h are expected non-HOLEs; a Pine that writes `>=` is wrong.
+  - Holidays and early closes stay unpredicted in the break plan (MATH F-24, DATA_LIMITATIONS N22).
+- **R-62 · `tgtChgWhy` (corrects the 2026-12-06 S2 FOLLOW-UP sentence "Leaving that set is a 'band' death").**
+  5 is the d band only (`st` still in {4, 5, 6, 11}, d outside [0, 6.6] or na); a state exit is 2, 3 or 4 by its
+  transition. The code lands at S10, whose card states it; no S2 change.
+- **Other residual rulings (no built step affected):** R-61 (S10 T5 on RESEARCH charts: skip ≥ 1,000 **and** from
+  bar 1,349), R-63 (ETA50 code 999 = "> 120 bars"), R-64 (role-1 probe = T_σ in challenger periods too) and R-65
+  (VALIDATION_PLAN DEV-49: the milestone and P6-S1 2·H rule applies to unattributed marker, state, stop and CRR′
+  disagreements) bind S10, S12, S14 and S20 through their cards.
+- **Not ruled here (still open):** the S6 review residuals on the arrival guard for session confirming bars
+  ([S7 / architect]), the completeness of a session instance ([S7 / architect]), EQUITY on extended-hours charts
+  ([architect / S13]) and the S6 review's D9 note on the M12 step's placement in ARCH §4.2 ([architect]).

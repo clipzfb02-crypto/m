@@ -687,7 +687,7 @@ Known items already registered elsewhere (not repeated): VALIDATION_PLAN AI-V1 �
 
 ## Design rulings (2026-12-06)
 
-The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md` §20.2, "Design rulings 2026-12-06" (ids R-1…R-55; R-56…R-59 were added by the independent rulings check the same day). The governing text was then corrected in ARCH, MATH, DOL, FORECASTING, the REGISTRY and BUILD_PLAN S7-S20.
+The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md` §20.2, "Design rulings 2026-12-06" (ids R-1…R-55; R-56…R-59 were added by the independent rulings check the same day). The residual rulings R-60…R-66 (2026-12-10) are folded into the tables below and the lists at the end of this section. The governing text was then corrected in ARCH, MATH, DOL, FORECASTING, the REGISTRY and BUILD_PLAN S7-S20.
 
 **What SUT-R must do:**
 - Where a ruling adopts SUT-R's reading, keep it.
@@ -765,12 +765,12 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-K8 / K9 / K10 ring window | R-18 | adopted (`bar_index` [t−499, t], bar t included, DS on warm bars) |
 | AI-K11 η* | R-18 | adopted (logit of the clamped pPrior in both cells; the default `m17_eta_form` was the pre-ruling `arch` and is `dol` since the verification, 2026-12-10) |
 | AI-K12 leftmost vs rightmost | R-18 | adopted (rightmost + equality fix; MATH F-33 corrected) |
-| AI-K13 ETA50 | R-19 | adopted (every engine bar; Detailed/Debug only) |
+| AI-K13 ETA50 | R-19, R-63 | adopted (every engine bar; Detailed/Debug only; `ETA50_GT120 = 999` = "> 120 bars", a censored label; None = no target) |
 | AI-K14 first touch | R-19 | adopted |
-| AI-K15 role-1 probe | R-20 | adopted (none while T is outside [0.25, 6]) |
+| AI-K15 role-1 probe | R-20, R-64 | adopted (none while T is outside [0.25, 6]; T in its own bucket also during challenger periods, as `role1` already does) |
 | AI-K16 probe population | R-20 | adopted (nearest eligible) |
 | AI-K17 pDisp shift | R-20 | adopted |
-| AI-K18 `tgtChgWhy` | R-21 | adopted (1 first, 2 lifecycle, 3 eject, 4 trim, 5 band, 6 challenger, 7 unexplained) |
+| AI-K18 `tgtChgWhy` | R-21, R-62 | adopted (1 first, 2 lifecycle, 3 eject, 4 trim, 5 band, 6 challenger, 7 unexplained; 5 is the d band only, a state exit is 2/3/4, as `_death_cause` already does) |
 | AI-K19 RC owners | R-14 | **change**: M17 writes `RC_FRESH` (from M12 `tdIdx`), `RC_PRIOR_SWEEP` (7b/8 on that side in the last 24 engine bars), `RC_ROUTE_*` (T_σ only); M05 writes `RC_REGION_MULTI`, `RC_CONFLUENCE`. Done in the verification (2026-12-10) for `RC_PRIOR_SWEEP` and `RC_ROUTE_*` (AI-K25, AI-K26); `RC_FRESH` waits for `M12Out.tdIdx` |
 | AI-K20 prior cell flip | R-22 | adopted (per bar, counted, ring kept; ARCH §8.4 corrected) |
 | AI-K21 asset class | R-22 | **change**: `sutr_types.asset_class` applies ARCH §8.2's `syminfo.type == "futures"` clause |
@@ -804,7 +804,9 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 
 **Other rulings that bind SUT-R:**
 - **R-25** HOLE: a gap net of the template's scheduled breaks > 4 h.
+  - **R-60** (2026-12-10): strictly > 4 h; HOLE is not a holiday rule, so the CME holiday halt (exactly 4.0 h net) is not a HOLE, and a full-day closure is.
 - **R-26** break membership: B_e ≥ `time_close`.
+  - **R-66** (2026-12-10): the horizon end is the open of the time-exit bar in trading time, so k_b ≤ H − 1 from the entry bar.
 - **R-27** k_b in trading time.
 - **R-28** no template → `slotIdx` na.
 - **R-33** RVOL stores per-session mean volume per bar.
@@ -817,6 +819,8 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 - **R-56** (rulings check) point trade-throughs from state 3 too (DOL L6-L7); lifecycle zones are KD 2-5, range edges and `KD_GAP` follow the point rules; after skipped bars the window's max high / min low replace high_t / low_t in every E3 price test (L4, L6-L7, Z2-Z4).
 - **R-57** (rulings check) region families are counted per member; a zone member counts in the imbalance family only, so a lone HTF FVG is one family.
 - **R-59** (rulings check) `ref_s15_o7` D4, D8, D9, D11-D15 adopted as written (D9: rings of 300 closed records per role, closed in (exit bar, open order)).
+- **R-61** (2026-12-10) S10 T5 on RESEARCH charts: ES 5m skip ≥ 1,000 **and** DS compared from bar 1,349 of the later run.
+- **R-65** (2026-12-10; VALIDATION_PLAN DEV-49) start-point parity: ≥ 98% tail agreement for all five outputs; targets keep the strict 2·H rule; for marker event, state, stop and CRR′ the 2·H rule applies to disagreements not attributed to plot 17 = N0, N5, N7, N8, N15, N16 or N19 on the qualifying or emission bar, to a difference in the Hys-B or cone-status part of the V check, or (state, stop, CRR′) to a marker disagreement in [t − H − 1, t]. N18 never attributes. SUT-R applies it after its largest start offset.
 
 **Code follow-ups for this directory:**
 - `sutr_liquidity`:
@@ -848,6 +852,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
     the N18 part of `checkBits["M"]` evaluated completely.
 - `sutr_types` (for the signal module): `M22Out.gapUnknown` (R-42, AI-S26); `M01Out.stdChart` (above).
 - `apex_math_reference.py`: B_max + 3 and the W_blk floor.
+- Residual rulings 2026-12-10: no change for R-62 (`_death_cause`), R-63 (`ETA50_GT120`) or R-64 (`role1`). The start-point checker (P6-S1 / VP-R3, not written yet) must apply DEV-49's attribution, so it needs per bar from both runs: plot 17 (`sutr_signal`), the Hys-B state, the cone status, the LIVE flag and the marker event.
 
 ## Rules for module writers (checklist)
 

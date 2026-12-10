@@ -53,7 +53,7 @@ K    = {1, 3, round(H/6), round(H/3), round(H/2), round(2H/3), round(5H/6), H}, 
 // HOLE (F-06): the time from the previous bar's close to this bar's open, MINUS the scheduled break time inside it
 //   (daily halt, weekend; S6 template), exceeds 240 min. Holidays and early closes are not predicted (F-24), so they
 //   count: NQ 1h has 5 (Good Friday x2, Thanksgiving, Dec 24-25, Jan 1); a 13:00 -> 18:00 holiday halt is 4 h after
-//   the 17:00 break is removed, so it is not a HOLE. The S11 Pine reads the S3/S6 flag; it does not recompute it.
+//   the 17:00 break is removed, so it is not a HOLE (ARCH §20.2 R-60). The S11 Pine reads the S3/S6 flag; it does not recompute it.
 
 // 1. ring appends, engine bars only (ARCH §4.2 E12): for each k in K, s = bar_index - k
 //    skip if s < 0, A[k] na or <= 0, terc[k] na, or ANY HOLE on bars s+1..t   (GAP windows are kept, RT_math M-3)

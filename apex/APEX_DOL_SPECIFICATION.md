@@ -395,7 +395,7 @@ Candidate i is **eligible** at bar t when `st` ∈ {4, 5, 6, 11} (live target st
 ### 8.3 Best target per side T_σ (selection memory, ARCH §8.3, row 154)
 
 Let c_σ be the side's rank-1 eligible candidate.
-1. **Incumbent death.** If the incumbent T_σ was removed this bar (trade-through, delivery, ejection, segment break, trim) or is no longer retained, then T_σ := c_σ (or none) at once; the challenger counter resets.
+1. **Incumbent death.** If the incumbent T_σ was removed this bar (trade-through, delivery, ejection, segment break, trim) or is no longer retained, then T_σ := c_σ (or none) at once; the challenger counter resets. `tgtChgWhy` names the transition that took the incumbent out (ARCH §20.2 R-21, R-62): a state exit is 2 (trade-through 7b/8, delivery 12, segment break 13), 3 (ejection 13) or 4 (trim 14); 5 (band) only while `st` is still in {4, 5, 6, 11} and d leaves [0, 6.6] or is na; when both happen on one bar, the state exit's code is used, and a removal with a replacement on the same bar is coded by the removal.
 2. **Retention band** (display stability, §16 AI-4): the incumbent stays T_σ while `st` ∈ {4, 5, 6, 11} and 0 ≤ d ≤ 6.6, d = 0 included (a level at d = 0 is touched, not traded; d na is not retained; ARCH §20.2 R-16) (v2 L2149's 1.1× band above; and **below 0.25 ATR**, so the target never swaps just before it is hit, the overhaul P1 defect). For a retained incumbent outside the band `pPrior` uses d̃ (the clamp), so it ties or beats any in-band candidate.
 3. **Challenger** (the pure function MATH F-30b; ARCH §20.2 R-23). If c_σ ≠ T_σ and `pPrior(c_σ) > pPrior(T_σ) + 1e-6`: if c_σ's key equals the stored challenger key, `ch_σ += 1`, else store the key and set `ch_σ = 1`. When `ch_σ ≥ n_ch` (BALANCED 2, FAST 1; ARCH §12.4), T_σ := c_σ. Otherwise `ch_σ = 0`.
 4. Only eligible candidates can become a new T_σ.
@@ -516,6 +516,8 @@ ETA50 = min{H′ ∈ {5, 10, 20, 40, 60, 80, 100, 120} : p₀(d̃, H′) ≥ 0.5
 | d̃ (ATR) ≤ | 0.94 | 1.33 | 1.89 | 2.67 | 3.27 | 3.77 | 4.22 | 4.62 | > 4.62 |
 |---|---|---|---|---|---|---|---|---|---|
 | ETA50 | 5 | 10 | 20 | 40 | 60 | 80 | 100 | 120 | "> 120" |
+
+**Coding** (ARCH §20.2 R-63): the grid int; **999** for "> 120 bars" (right-censored: a label, never averaged or plotted as bars, displayed as "> 120 bars"); na with no target. d and d̃ give the same code. `RC_ROUTE_BREAK` (§7.3) may compare 999 as a number, because every listed break has k ≤ H − 1 ≤ 119 (ARCH §20.2 R-66). Parity compares the code exactly, and summaries count 999 as its own category.
 
 It replaces v2's ETA-given-hit, which is survivor-biased (9 bars shown where the truth was 19-25; row 157). E6's measured law (the smallest H′ with d ≤ 0.33·H′^0.57) differs by one grid step inside narrow bands: one step longer for d in (0.83, 0.94], (1.23, 1.33] and (1.82, 1.89], one step shorter for d in (2.67, 2.70], (3.27, 3.41], (3.77, 4.01], (4.22, 4.56] and (4.62, 5.05] (computed here; §16 AI-11).
 
@@ -687,7 +689,7 @@ Ownership is by bit range, so each module writes only its own bits.
 3. Within-side rank order = distance order on every bar (0 violations); DS ∈ [0, 100].
 4. `pPrior` equals the §10.1 formulas to ≤ 1e-9 on exported candidates; the RESEARCH curve crosses 0.5 at 3.397 ATR at lvr = 0; p₀ crosses at 0.42156·√H (ARCH §20.2 R-37).
 5. The DS count formula of §9 matches a brute-force count on 1,000 random rings (PineTS).
-6. G5 IDENTICAL on the target, distance and DS plots across the prefix cuts; T5 start-point parity of DS after 513 + 500 bars (NONE charts; on RESEARCH charts from bar 1,349 of the later run, ARCH §20.2 R-24).
+6. G5 IDENTICAL on the target, distance and DS plots across the prefix cuts; T5 start-point parity of DS after 513 + 500 bars (NONE charts; on RESEARCH charts the ES 5m run uses skip ≥ 1,000 **and** compares from bar 1,349 of the later run, ARCH §20.2 R-24, R-61).
 7. No string literal outside `f_fmtProb` and `f_fmtR` contains "%" (ARCH §20.2 R-41); no L5 word in any DOL string (lints L-PCT, L-WORDS).
 
 ---

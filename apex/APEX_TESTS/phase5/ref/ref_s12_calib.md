@@ -95,7 +95,7 @@ Field rules:
 | `pPrior` | the frozen prior |
 | `g` | tercile at issue 0/1/2, or −1 if na |
 | `s` | session bucket at issue: 0 Asia, 1 London, 2 NY, 3 other |
-| `role` | 1 for the side's best (nearest) target, else 0 |
+| `role` | 1 for the side's displayed target T_σ while it is eligible, else 0. In T_σ's bucket the probe is T_σ itself, also in a challenger period and when a nearer candidate is in that bucket; no role-1 probe while T_σ is none or outside [0.25, 6] (ARCH §20.2 R-20, R-64). The surrogate (`compute`) has no challenger, so there T_σ is the nearest probed level |
 | `y` | 0 or 1 |
 | `bits` | a + 2c + 4d + 8e + 16e′ + 32f, the ON thresholds |
 | floats | `str.tostring(x, "#.################")` (16 fractional digits; exact for \|x\| ≥ 1, ±5e-17 below) |
@@ -143,7 +143,7 @@ All of these are transient parity plots. The required four count against the ARC
 - **Issue (E15).** On an engine bar with bar_index ≥ 513 and τ mod S_p = 0:
   - τ = floor(time / tf_ms);
   - S_p = max(1, round(H/12)), with round half up;
-  - at most one probe per side and bucket (the nearest Active candidate in it);
+  - at most one probe per side and bucket (the nearest Active candidate in it; in APEX, T_σ's bucket probes T_σ itself, challenger periods included: ARCH §20.2 R-20, R-64);
   - buckets: e_{b−1} ≤ d < e_b with edges {0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5, 6}; 6 belongs to bucket 7.
 - **Resolve (E2, before issuing on the same bar).** On every engine bar, pop the FIFO head while bar_index − bar0 ≥ H, and set lag = bar_index − bar0 − H:
   1. lag > 400: discard with code 1 (checked first, D8);
@@ -360,7 +360,7 @@ The OFF upper slope bound is the literal 1.33 (ARCH table), not 1/0.75 = 1.333.
 |---|---|
 | **R-39** milestone T5 | `pDisp` identical once both runs hold ≥ W_cal + H + 513 bars (+ ≤ one block; NQL_1h H = 20: from bar 10,565). `k4On`, S, V and the logit bins are declared history-dependent: reported, identity required only with ≥ 2·W_cal + H + 513 bars before the compared window (VALIDATION_PLAN DEV-48) |
 | **R-40** constants and D-items | B_max = ⌈W_cal/W_blk⌉ + 3 with the ⌈W_cal/250⌉ floor (MATH F-48 corrected); the OFF slope bound is the literal 1.33; D1-D13 of section 5 are adopted as written; ring saturation (NQL H = 20: 128/128) and `k4On` flicker are reported |
-| **R-20** probes | the nearest **eligible** candidate (states 4, 5, 6, 11) per side and bucket; role 1 = T_σ while eligible; `pDisp` with the O5 shift at b(d̃) |
+| **R-20** probes | the nearest **eligible** candidate (states 4, 5, 6, 11) per side and bucket; role 1 = T_σ while eligible, challenger periods included (R-64, 2026-12-10: ARCH §10.2's "none during a challenger period" clause is deleted); `pDisp` with the O5 shift at b(d̃) |
 
 ## 6. Recorded runs (2026-12-06; PineTS 0.13.1, node v22.23.5)
 

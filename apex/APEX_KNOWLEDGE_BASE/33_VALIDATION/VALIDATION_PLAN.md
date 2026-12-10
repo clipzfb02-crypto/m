@@ -934,3 +934,44 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Reason:** ARCH §20.2 R-39. S, V and the logit bins sum the p_disp frozen at issue, so they converge about W_cal bars after p_disp, which itself is identical once both runs hold ≥ W_cal + H + 513 bars (plus at most one block). §1.3 already declared the K4 gate history-dependent, so the old clause contradicted the plan's own declaration. The new clause keeps the strict identity where it is reachable and reports it honestly where it is not.
 - **Time:** 2026-12-06T16:08Z.
 - **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output. Seen so far: the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX); the Phase 5 build gates S0-S5 (static lints, PineTS parity against Python reference twins, behavioural fixtures); the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files; and the SUT-R scaffold smoke run of `apex/APEX_TESTS/phase6/ref/`. None of these computes this plan's statistics. Disclosed: the S12 reference twin (`ref_s12_calib`, a surrogate run on NQL 1h at H = 20, skips 250 and 1,000) showed `k4On` differing on 276 bars, the last at bar 15,728 of 16,488, between start offsets. That measurement prompted the ruling.
+
+### DEV-49 · P6-S1: the 2·H rule for marker event, state, stop and CRR′ applies to unattributed disagreements (§3.4 as amended by DEV-3; §1.3 as amended by DEV-47)
+
+- **Old:**   - **Pass:** state, marker event, targets, stop and CRR′ agree on ≥ 98% of the last 1,000 bars, and disagreements vanish within 2·H bars. "Vanish" is read strictly, as OT T5 pre-registers: for each listed output, the last disagreeing bar + 1 − the larger start offset (the harness's `bars_to_converge`) is ≤ 2·H. SUT-R applies the same rule after its largest start offset.
+- **New:**
+  - **Pass:** state, marker event, targets, stop and CRR′ agree on ≥ 98% of the last 1,000 bars. For targets, disagreements vanish within 2·H bars: the last disagreeing bar + 1 − the larger start offset (the harness's `bars_to_converge`) is ≤ 2·H. For marker event, state, stop and CRR′, the same strict rule applies to the **unattributed** disagreements: their `bars_to_converge` is ≤ 2·H. SUT-R applies the same rule after its largest start offset.
+  - **Attribution** (computed from the two runs' exported plots and probe values, before any verdict is read):
+    - A marker-event disagreement at emission bar e has a qualifying bar q (q = e in FAST, q = e − 1 in BALANCED). It is attributed when, on q or on e, the run without that marker shows reason code (plot 17) N0, N5, N7, N8, N15, N16 or N19.
+    - It is also attributed when the two runs differ, on q or on e, in the V check's history-dependent parts, read from the probe: the Hys-B state (in or out of {EXPANDED, WARMUP}), or the cone status (allowed or not by "Range needed").
+    - A state disagreement on bar t is attributed when a marker-event disagreement lies in [t − H − 1, t].
+    - A stop or CRR′ disagreement on bar t is attributed when either run is LIVE on t and a marker-event disagreement lies in [t − H − 1, t].
+    - For these windows, every bar before the later run's first bar counts as a marker-event disagreement.
+    - N18 never attributes.
+  - Attributed disagreements are reported beside the verdict (count, their `bars_to_converge`, episodes) and do not decide it.
+  - The same rule binds VP-R3 (= P6-S1) and AC-5.
+- **Reason:** ARCH §20.2 R-65.
+  - §1.3 already declared the marker events history-dependent "through the cone-status check", and DEV-47 added the EXPANDED/WARMUP block. Both still left the P6-S1 pass list unchanged, so the frozen strict rule failed markers by design. The S9 reference measured `vState` converging after 696-5,989 bars, against 2·H = 120.
+  - The later run's own 513-bar warm-up (N0) also exceeds 2·H, so the frozen rule could not pass on any dataset.
+  - Each code in the list reads something with memory, so a later start can change it for longer than 2·H by design:
+    - N0: the warm-up latch;
+    - N5: Hys-B;
+    - N7: the cone n_eff;
+    - N8: the cone-ring median EM_H;
+    - N15: the 200-key marked set;
+    - N16: the cooldown;
+    - N19: the live scenario.
+  - State, stop and CRR′ follow the live scenario, which lasts at most H bars after its emission (ARCH §20.2 R-44, R-49).
+  - Plain tail gating of these four outputs would also pass a real defect. Keeping the strict rule for every disagreement not traced to a history-dependent check is the conservative reading.
+  - N18 is excluded because a pending confirmation can mask a cost or target difference on the qualifying bar.
+  - **Targets are not changed.** The plan does not declare them history-dependent, so their strict rule stands.
+- **Time:** 2026-12-10T13:52Z.
+- **Results seen:** no. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output, and no SUT has computed a start-point comparison of the marker event, state, stop or CRR′ plots.
+  - Seen so far:
+    - the 2026-12-04 VP-0c/VP-0d harness controls and the VP-0b data-touch audit (they test the harness and the data, not APEX);
+    - the Phase 5 build gates S0-S6 (static lints, PineTS parity against Python reference twins, behavioural fixtures; S7 in progress);
+    - the Phase 5 module reference twins in `apex/APEX_TESTS/phase5/ref/` run on D1-D4 files;
+    - the SUT-R scaffold, its module verifications and their smoke runs in `apex/APEX_TESTS/phase6/ref/`.
+  - None of these computes this plan's statistics.
+  - Disclosed:
+    - the S9 `vState` convergence already disclosed in DEV-47;
+    - the ref_s10 surrogate (rolling extremes over up to 270 bars) converged its target sequence within 265 bars of the later start on NQ 1h, more than 2·H = 120 at H = 60 (ref_s10 D9). Whether APEX's pool memory does the same is unknown until S14, and this entry does not change the targets rule because of it.
