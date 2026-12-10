@@ -8904,3 +8904,714 @@ needs no follow-up.
 - **Not ruled here (still open):** the S6 review residuals on the arrival guard for session confirming bars
   ([S7 / architect]), the completeness of a session instance ([S7 / architect]), EQUITY on extended-hours charts
   ([architect / S13]) and the S6 review's D9 note on the M12 step's placement in ARCH §4.2 ([architect]).
+
+## S7 gate · 2026-12-10T14:06:34Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `1dae7373735eddfd3ce4ac9b536058f11539edeeb57f2057a4b07698e2a95e5c` (3843 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S6.pine` sha256 `8b3a7cd3f519b3d9106c6279de9c3a6214836b4e4662a0cb6bc44d3631fb9cbe`
+- git HEAD `3e43214`; config line (gate_steps.conf): `S7|DOL Price,DOL Dist ATR [L2]|513|DOL Price,PARITY S6 sessIn [L3],PARITY S6 sessFinHx [L1],PARITY S6 sessFinLx [L1],PARITY S6 sessFinCode [L3],PARITY S6 slotIdx [L3],PARITY S6 thinWin [L3],PARITY S6 brkN [L3],PARITY S6 brkK1 [L3],PARITY S6 brkK2 [L3],PARITY S6 brkK3 [L3],PARITY S6 brkT [L3],PARITY S6 ev [L3],PARITY S6 evList [L3],PARITY S6 evParsed [L1],PARITY S6 evRejected [L1],PARITY S7 dupKeys [L1],PARITY S7 mergeViol [L1],PARITY S7 arriveViol [L1],PARITY S7 deadLive [L1],PARITY S7 nPool [L1],PARITY S7 nReg [L1],PARITY S7 nPark [L1],PARITY S7 nRegion [L1],PARITY S7 nDead [L1]|0|`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `8935639f6f80c99a02639ce822fa4576d4054714aad9a4f86a15477d9bbee9bc`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `f7fa1c2c06a7603badcaf175bc2087ec8113585b2e46a05b9eaf82b87acfd393`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `dcfcbddbf763fffdbc6fd9615bc14010f4b5eef945057bdf9d087447925bde6d`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `b192560f5bc98d82102e6f67fa455a0f10da06cd645302cc14d444be67e36cf7`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `1fda93bd9a77e3b235cb0a474170c8692257e256485dfe66267a306a220243e4`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 0 warnings, 0 info | APEX lints APX1-7: 0 errors, 0 warnings, 7 info | file sha256 1dae7373735eddfd3ce4ac9b536058f11539edeeb57f2057a4b07698e2a95e5c
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  unsuppressed APX3 warnings = 0 (need 0 from S3 on: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S6.pine`)
+```
+OK c132_L285
+OK c133_L290
+OK c134_L291
+OK c135_L292
+OK c136_L293
+OK c137_L294
+OK c138_L295
+OK c139_L296
+OK c140_L297
+OK c141_L298
+OK c142_L299
+OK c143_L300
+OK c144_L301
+OK c145_L302
+OK c146_L303
+OK c147_L305
+OK c148_L306
+OK c149_L307
+OK c150_L308
+OK c151_L309
+OK c205_L397
+OK c226_L438
+OK c227_L450
+OK c228_L452
+OK c229_L454
+OK c230_L456
+OK c231_L458
+OK c232_L460
+OK c233_L462
+OK c234_L464
+OK c235_L466
+OK c236_L468
+OK c237_L470
+OK c238_L471
+OK c239_L473
+OK c240_L476
+OK c241_L477
+OK c242_L478
+OK c243_L479
+OK c244_L480
+OK c245_L481
+OK c246_L482
+OK c247_L483
+OK c248_L484
+OK c249_L485
+OK c250_L486
+OK c251_L487
+OK c255_L494
+OK c326_L697
+OK c330_L746
+OK c331_L775
+OK c332_L808
+OK c333_L822
+OK c334_L839
+OK c335_L857
+OK c336_L864
+OK c357_L1035
+OK c358_L1054
+OK c359_L1057
+OK c360_L1060
+OK c361_L1064
+OK c362_L1073
+OK c363_L1082
+OK c364_L1086
+OK c365_L1090
+OK c366_L1094
+OK c367_L1101
+OK c368_L1108
+OK c369_L1121
+OK c372_L1142
+OK c392_L1394
+OK c393_L1409
+OK c394_L1412
+OK c395_L1415
+OK c396_L1419
+OK c397_L1423
+OK c398_L1426
+OK c399_L1430
+OK c400_L1433
+OK c401_L1438
+OK c402_L1441
+OK c427_L1742
+OK c428_L1745
+OK c429_L1746
+OK c430_L1749
+OK c446_L1801
+OK c498_L1888
+OK c569_L2059
+OK c570_L2060
+OK c571_L2061
+OK c577_L2069
+OK c587_L2098
+OK c588_L2103
+OK c589_L2104
+OK c590_L2105
+OK c591_L2106
+OK c592_L2107
+OK c593_L2108
+OK c596_L2111
+OK c605_L2121
+OK c626_L2156
+OK c628_L2186
+OK c629_L2206
+OK c631_L2273
+OK c634_L2433
+OK c642_L2464
+OK c643_L2490
+OK c644_L2500
+OK c645_L2513
+OK c646_L2527
+OK c647_L2534
+OK c648_L2555
+OK c649_L2568
+OK c650_L2577
+OK c651_L2596
+OK c652_L2624
+OK c653_L2639
+OK c654_L2652
+OK c655_L2677
+OK c656_L2689
+OK c657_L2702
+OK c658_L2715
+OK c659_L2736
+OK c660_L2746
+OK c661_L2766
+OK c662_L2778
+OK c663_L2790
+OK c664_L2805
+OK c665_L2822
+OK c666_L2835
+OK c667_L2866
+OK c668_L2921
+OK c669_L2940
+OK c670_L2959
+OK c674_L3024
+OK c678_L3028
+OK c681_L3037
+OK c682_L3039
+OK c683_L3040
+OK c684_L3041
+OK c685_L3042
+OK c689_L3068
+OK c699_L3637
+OK c710_L3662
+OK c720_L3798
+OK c721_L3808
+OK c738_L3831
+OK c739_L3835
+OK c740_L3836
+OK c741_L3837
+OK c742_L3838
+OK c743_L3839
+OK c744_L3840
+OK c745_L3841
+OK c746_L3842
+OK c747_L3843
+SUMMARY: 156 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S7) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 2 finding(s) (expected 2)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S7 schedule)
+  section markers: present | statements: 2653 | request.* calls: 8 (8 unique; 58 tuple elements; limits 8 / 60)
+  L-PCT    BLOCK     0 finding(s)  pass
+  L-WORDS  REPORT    2 finding(s)  findings (report-only)
+  L-LBI    BLOCK     0 finding(s)  pass
+  L-TIME   BLOCK     0 finding(s)  pass
+  L-REQ    BLOCK     0 finding(s)  pass
+  L-TAG    REPORT    9 finding(s)  findings (report-only)
+--- L-WORDS (REPORT): 2 finding(s)
+  L399: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+  L463: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "A chart swing or range edge within 0.10 ATR of a live level on the same side merges into it. On ...
+--- L-TAG (REPORT): 9 finding(s), first 8 shown
+  L2926: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src, f_has(lv.rc, RC_BRE...
+  L3638: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src, f_has(activeLv.rc, RC_BREAKER))...
+  L3641: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L3643: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar)
+  L3720: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L3739: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, activeLv.price, tTx,
+  L3794: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
+  L3798: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
+--- L-REQ review items (not findings): 3
+  L1801: expression f_ctxH(HTF_P, fvgMin, DISP_MULT) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1802: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L1803: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S7)
+  section markers: present | logical lines: 2653 | functions/methods: 116 (5 history-dependent: f_structure, f_htfFvg, f_ctxS, f_ctxH, f_changedT) | globals: 636
+  diff-aware blocking: on, 1038 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S6.pine
+  plot counts: 32 of 64 (32 calls; 0 with a series colour) | transient parity plots: 25 of 31 :: PARITY S2 DOL Price, PARITY S6 sessIn [L3], PARITY S6 sessFinHx [L1], PARITY S6 sessFinLx [L1], PARITY S6 sessFinCode [L3], PARITY S6 slotIdx [L3], PARITY S6 thinWin [L3], PARITY S6 brkN [L3], PARITY S6 brkK1 [L3], PARITY S6 brkK2 [L3], PARITY S6 brkK3 [L3], PARITY S6 brkT [L3], PARITY S6 ev [L3], PARITY S6 evList [L3], PARITY S6 evParsed [L1], PARITY S6 evRejected [L1], PARITY S7 dupKeys [L1], PARITY S7 mergeViol [L1], PARITY S7 arriveViol [L1], PARITY S7 deadLive [L1], PARITY S7 nPool [L1], PARITY S7 nReg [L1], PARITY S7 nPark [L1], PARITY S7 nRegion [L1], PARITY S7 nDead [L1]
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    16 finding(s): 0 blocking, 16 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 16 finding(s), first 8 shown (blocking first)
+  L2109 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  fvgTrk = array.new<Zone>()
+  L2110 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  obTrk  = array.new<Zone>()
+  L2111 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Zone>  ifvgs  = array.new<Zone>()
+  L2112 [report]: array.new without a stated maximum ("// cap N")
+        > var array<box>   ghostB = array.new<box>()
+  L2113 [report]: array.new without a stated maximum ("// cap N")
+        > var array<label> ghostL = array.new<label>()
+  L2130 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Trial> openT  = array.new<Trial>()
+  L2135 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>   ttHit  = array.new<int>()
+  L2136 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> maeHit = array.new<float>()
+plot rows: L3645 alertcondition=1, L3646 alertcondition=1, L3647 alertcondition=1, L3794 plot=1, L3796 plot=1, L3797 plot=1, L3798 plot=1, L3808 plot=1, L3817 plot=1, L3818 plot=1, L3819 plot=1, L3820 plot=1, L3821 plot=1, L3822 plot=1, L3823 plot=1, L3824 plot=1, L3825 plot=1, L3826 plot=1, L3827 plot=1, L3828 plot=1, L3829 plot=1, L3830 plot=1, L3831 plot=1, L3835 plot=1, L3836 plot=1, L3837 plot=1, L3838 plot=1, L3839 plot=1, L3840 plot=1, L3841 plot=1, L3842 plot=1, L3843 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 87425 ms | 29 plots | 6782 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:6251, DOL Dist ATR [L2]:6251, Ledger hit rate [R]:5970, Swept DOL Price:877, PARITY S2 DOL Price:6251, PARITY S6 sessIn [L3]:6271, PARITY S6 sessFinHx [L1]:669, PARITY S6 sessFinLx [L1]:669, PARITY S6 sessFinCode [L3]:1087, PARITY S6 slotIdx [L3]:6271, PARITY S6 thinWin [L3]:6271, PARITY S6 brkN [L3]:6271, PARITY S6 brkK1 [L3]:6271, PARITY S6 brkK2 [L3]:6271, PARITY S6 brkK3 [L3]:3800, PARITY S6 brkT [L3]:6271, PARITY S6 ev [L3]:6271, PARITY S6 evList [L3]:6271, PARITY S6 evParsed [L1]:6271, PARITY S6 evRejected [L1]:6271, PARITY S7 dupKeys [L1]:6258, PARITY S7 mergeViol [L1]:6258, PARITY S7 arriveViol [L1]:6258, PARITY S7 deadLive [L1]:6258, PARITY S7 nPool [L1]:6258, PARITY S7 nReg [L1]:6258, PARITY S7 nPark [L1]:6258, PARITY S7 nRegion [L1]:6258, PARITY S7 nDead [L1]:6258
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 1dae7373735eddfd3ce4ac9b536058f11539edeeb57f2057a4b07698e2a95e5c | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 87425 ms = 13.94 ms/bar (machine-dependent, not a TradingView figure) | 29 plots | 6782 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 5758/5758 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 5758/5758 bars after warm-up (100.00 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 5758/5758 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 818/5758 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 sessIn [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 sessFinHx [L1]" (not core): non-na 625/5758 after warm-up
+  info  plot "PARITY S6 sessFinLx [L1]" (not core): non-na 625/5758 after warm-up
+  info  plot "PARITY S6 sessFinCode [L3]" (not core): non-na 998/5758 after warm-up
+  info  plot "PARITY S6 slotIdx [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 thinWin [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 brkN [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 brkK1 [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 brkK2 [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 brkK3 [L3]" (not core): non-na 3488/5758 after warm-up
+  info  plot "PARITY S6 brkT [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 ev [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 evList [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 evParsed [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S6 evRejected [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 dupKeys [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 mergeViol [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 arriveViol [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 deadLive [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 nPool [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 nReg [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 nPark [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 nRegion [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S7 nDead [L1]" (not core): non-na 5758/5758 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":2,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 76329 ms | 29 plots | 7026 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7969, DOL Dist ATR [L2]:7969, Ledger hit rate [R]:7690, Swept DOL Price:772, PARITY S2 DOL Price:7969, PARITY S6 sessIn [L3]:8000, PARITY S6 sessFinHx [L1]:116, PARITY S6 sessFinLx [L1]:116, PARITY S6 sessFinCode [L3]:116, PARITY S6 slotIdx [L3]:8000, PARITY S6 thinWin [L3]:8000, PARITY S6 brkN [L3]:8000, PARITY S6 brkK1 [L3]:1723, PARITY S6 brkK2 [L3]:0, PARITY S6 brkK3 [L3]:0, PARITY S6 brkT [L3]:8000, PARITY S6 ev [L3]:8000, PARITY S6 evList [L3]:8000, PARITY S6 evParsed [L1]:8000, PARITY S6 evRejected [L1]:8000, PARITY S7 dupKeys [L1]:7987, PARITY S7 mergeViol [L1]:7987, PARITY S7 arriveViol [L1]:7987, PARITY S7 deadLive [L1]:7987, PARITY S7 nPool [L1]:7987, PARITY S7 nReg [L1]:7987, PARITY S7 nPark [L1]:7987, PARITY S7 nRegion [L1]:7987, PARITY S7 nDead [L1]:7987
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 1dae7373735eddfd3ce4ac9b536058f11539edeeb57f2057a4b07698e2a95e5c | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 76329 ms = 9.54 ms/bar (machine-dependent, not a TradingView figure) | 29 plots | 7026 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7477/7487 bars after warm-up (99.87 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7477/7487 bars after warm-up (99.87 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 731/7487 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 7477/7487 after warm-up
+  info  plot "PARITY S6 sessIn [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 sessFinHx [L1]" (not core): non-na 108/7487 after warm-up
+  info  plot "PARITY S6 sessFinLx [L1]" (not core): non-na 108/7487 after warm-up
+  info  plot "PARITY S6 sessFinCode [L3]" (not core): non-na 108/7487 after warm-up
+  info  plot "PARITY S6 slotIdx [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 thinWin [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 brkN [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 brkK1 [L3]" (not core): non-na 1603/7487 after warm-up
+  info  plot "PARITY S6 brkK2 [L3]" (not core): non-na 0/7487 after warm-up
+  info  plot "PARITY S6 brkK3 [L3]" (not core): non-na 0/7487 after warm-up
+  info  plot "PARITY S6 brkT [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 ev [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 evList [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 evParsed [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 evRejected [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 dupKeys [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 mergeViol [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 arriveViol [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 deadLive [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nPool [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nReg [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nPark [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nRegion [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nDead [L1]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 115702 ms | 29 plots | 6488 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7656, DOL Dist ATR [L2]:7656, Ledger hit rate [R]:7699, Swept DOL Price:520, PARITY S2 DOL Price:7656, PARITY S6 sessIn [L3]:8000, PARITY S6 sessFinHx [L1]:1333, PARITY S6 sessFinLx [L1]:1333, PARITY S6 sessFinCode [L3]:1333, PARITY S6 slotIdx [L3]:8000, PARITY S6 thinWin [L3]:8000, PARITY S6 brkN [L3]:8000, PARITY S6 brkK1 [L3]:0, PARITY S6 brkK2 [L3]:0, PARITY S6 brkK3 [L3]:0, PARITY S6 brkT [L3]:8000, PARITY S6 ev [L3]:8000, PARITY S6 evList [L3]:8000, PARITY S6 evParsed [L1]:8000, PARITY S6 evRejected [L1]:8000, PARITY S7 dupKeys [L1]:7985, PARITY S7 mergeViol [L1]:7985, PARITY S7 arriveViol [L1]:7985, PARITY S7 deadLive [L1]:7985, PARITY S7 nPool [L1]:7985, PARITY S7 nReg [L1]:7985, PARITY S7 nPark [L1]:7985, PARITY S7 nRegion [L1]:7985, PARITY S7 nDead [L1]:7985
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 1dae7373735eddfd3ce4ac9b536058f11539edeeb57f2057a4b07698e2a95e5c | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 115702 ms = 14.46 ms/bar (machine-dependent, not a TradingView figure) | 29 plots | 6488 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7293/7487 bars after warm-up (97.41 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7293/7487 bars after warm-up (97.41 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 509/7487 after warm-up
+  info  plot "PARITY S2 DOL Price" (not core): non-na 7293/7487 after warm-up
+  info  plot "PARITY S6 sessIn [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 sessFinHx [L1]" (not core): non-na 1248/7487 after warm-up
+  info  plot "PARITY S6 sessFinLx [L1]" (not core): non-na 1248/7487 after warm-up
+  info  plot "PARITY S6 sessFinCode [L3]" (not core): non-na 1248/7487 after warm-up
+  info  plot "PARITY S6 slotIdx [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 thinWin [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 brkN [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 brkK1 [L3]" (not core): non-na 0/7487 after warm-up
+  info  plot "PARITY S6 brkK2 [L3]" (not core): non-na 0/7487 after warm-up
+  info  plot "PARITY S6 brkK3 [L3]" (not core): non-na 0/7487 after warm-up
+  info  plot "PARITY S6 brkT [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 ev [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 evList [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 evParsed [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S6 evRejected [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 dupKeys [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 mergeViol [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 arriveViol [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 deadLive [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nPool [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nReg [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nPark [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nRegion [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S7 nDead [L1]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":1,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+```
+[NQ60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[NQ60] prefix (6 cuts over the last 500 bars, --alerts, --lower apex/validation/data/NQ_5m.csv.gz@5, signals: DOL Price,PARITY S6 sessIn [L3],PARITY S6 sessFinHx [L1],PARITY S6 sessFinLx [L1],PARITY S6 sessFinCode [L3],PARITY S6 slotIdx [L3],PARITY S6 thinWin [L3],PARITY S6 brkN [L3],PARITY S6 brkK1 [L3],PARITY S6 brkK2 [L3],PARITY S6 brkK3 [L3],PARITY S6 brkT [L3],PARITY S6 ev [L3],PARITY S6 evList [L3],PARITY S6 evParsed [L1],PARITY S6 evRejected [L1],PARITY S7 dupKeys [L1],PARITY S7 mergeViol [L1],PARITY S7 arriveViol [L1],PARITY S7 deadLive [L1],PARITY S7 nPool [L1],PARITY S7 nReg [L1],PARITY S7 nPark [L1],PARITY S7 nRegion [L1],PARITY S7 nDead [L1]): exit 0
+  | prefix test: full N=6271, prefixes 5771, 5861, 5938, 6028, 6104, 6195, excluding the last 0 bar(s) of each prefix
+  |   full run: 100496 ms, 29 plots
+  |   prefix 5771 (2026-03-16T22:00:00Z): IDENTICAL | DOL Price: 0/5771 | PARITY S6 sessIn [L3]: 0/5771 | PARITY S6 sessFinHx [L1]: 0/5771 | PARITY S6 sessFinLx [L1]: 0/5771 | PARITY S6 sessFinCode [L3]: 0/5771 | PARITY S6 slotIdx [L3]: 0/5771 | PARITY S6 thinWin [L3]: 0/5771 | PARITY S6 brkN [L3]: 0/5771 | PARITY S6 brkK1 [L3]: 0/5771 | PARITY S6 brkK2 [L3]: 0/5771 | PARITY S6 brkK3 [L3]: 0/5771 | PARITY S6 brkT [L3]: 0/5771 | PARITY S6 ev [L3]: 0/5771 | PARITY S6 evList [L3]: 0/5771 | PARITY S6 evParsed [L1]: 0/5771 | PARITY S6 evRejected [L1]: 0/5771 | PARITY S7 dupKeys [L1]: 0/5771 | PARITY S7 mergeViol [L1]: 0/5771 | PARITY S7 arriveViol [L1]: 0/5771 | PARITY S7 deadLive [L1]: 0/5771 | PARITY S7 nPool [L1]: 0/5771 | PARITY S7 nReg [L1]: 0/5771 | PARITY S7 nPark [L1]: 0/5771 | PARITY S7 nRegion [L1]: 0/5771 | PARITY S7 nDead [L1]: 0/5771 | alerts differ: 0 keys, 0 with message
+  |   prefix 5861 (2026-03-20T18:00:00Z): IDENTICAL | DOL Price: 0/5861 | PARITY S6 sessIn [L3]: 0/5861 | PARITY S6 sessFinHx [L1]: 0/5861 | PARITY S6 sessFinLx [L1]: 0/5861 | PARITY S6 sessFinCode [L3]: 0/5861 | PARITY S6 slotIdx [L3]: 0/5861 | PARITY S6 thinWin [L3]: 0/5861 | PARITY S6 brkN [L3]: 0/5861 | PARITY S6 brkK1 [L3]: 0/5861 | PARITY S6 brkK2 [L3]: 0/5861 | PARITY S6 brkK3 [L3]: 0/5861 | PARITY S6 brkT [L3]: 0/5861 | PARITY S6 ev [L3]: 0/5861 | PARITY S6 evList [L3]: 0/5861 | PARITY S6 evParsed [L1]: 0/5861 | PARITY S6 evRejected [L1]: 0/5861 | PARITY S7 dupKeys [L1]: 0/5861 | PARITY S7 mergeViol [L1]: 0/5861 | PARITY S7 arriveViol [L1]: 0/5861 | PARITY S7 deadLive [L1]: 0/5861 | PARITY S7 nPool [L1]: 0/5861 | PARITY S7 nReg [L1]: 0/5861 | PARITY S7 nPark [L1]: 0/5861 | PARITY S7 nRegion [L1]: 0/5861 | PARITY S7 nDead [L1]: 0/5861 | alerts differ: 0 keys, 0 with message
+  |   prefix 5938 (2026-03-26T03:00:00Z): IDENTICAL | DOL Price: 0/5938 | PARITY S6 sessIn [L3]: 0/5938 | PARITY S6 sessFinHx [L1]: 0/5938 | PARITY S6 sessFinLx [L1]: 0/5938 | PARITY S6 sessFinCode [L3]: 0/5938 | PARITY S6 slotIdx [L3]: 0/5938 | PARITY S6 thinWin [L3]: 0/5938 | PARITY S6 brkN [L3]: 0/5938 | PARITY S6 brkK1 [L3]: 0/5938 | PARITY S6 brkK2 [L3]: 0/5938 | PARITY S6 brkK3 [L3]: 0/5938 | PARITY S6 brkT [L3]: 0/5938 | PARITY S6 ev [L3]: 0/5938 | PARITY S6 evList [L3]: 0/5938 | PARITY S6 evParsed [L1]: 0/5938 | PARITY S6 evRejected [L1]: 0/5938 | PARITY S7 dupKeys [L1]: 0/5938 | PARITY S7 mergeViol [L1]: 0/5938 | PARITY S7 arriveViol [L1]: 0/5938 | PARITY S7 deadLive [L1]: 0/5938 | PARITY S7 nPool [L1]: 0/5938 | PARITY S7 nReg [L1]: 0/5938 | PARITY S7 nPark [L1]: 0/5938 | PARITY S7 nRegion [L1]: 0/5938 | PARITY S7 nDead [L1]: 0/5938 | alerts differ: 0 keys, 0 with message
+  |   prefix 6028 (2026-04-01T01:00:00Z): IDENTICAL | DOL Price: 0/6028 | PARITY S6 sessIn [L3]: 0/6028 | PARITY S6 sessFinHx [L1]: 0/6028 | PARITY S6 sessFinLx [L1]: 0/6028 | PARITY S6 sessFinCode [L3]: 0/6028 | PARITY S6 slotIdx [L3]: 0/6028 | PARITY S6 thinWin [L3]: 0/6028 | PARITY S6 brkN [L3]: 0/6028 | PARITY S6 brkK1 [L3]: 0/6028 | PARITY S6 brkK2 [L3]: 0/6028 | PARITY S6 brkK3 [L3]: 0/6028 | PARITY S6 brkT [L3]: 0/6028 | PARITY S6 ev [L3]: 0/6028 | PARITY S6 evList [L3]: 0/6028 | PARITY S6 evParsed [L1]: 0/6028 | PARITY S6 evRejected [L1]: 0/6028 | PARITY S7 dupKeys [L1]: 0/6028 | PARITY S7 mergeViol [L1]: 0/6028 | PARITY S7 arriveViol [L1]: 0/6028 | PARITY S7 deadLive [L1]: 0/6028 | PARITY S7 nPool [L1]: 0/6028 | PARITY S7 nReg [L1]: 0/6028 | PARITY S7 nPark [L1]: 0/6028 | PARITY S7 nRegion [L1]: 0/6028 | PARITY S7 nDead [L1]: 0/6028 | alerts differ: 0 keys, 0 with message
+  |   prefix 6104 (2026-04-06T15:00:00Z): IDENTICAL | DOL Price: 0/6104 | PARITY S6 sessIn [L3]: 0/6104 | PARITY S6 sessFinHx [L1]: 0/6104 | PARITY S6 sessFinLx [L1]: 0/6104 | PARITY S6 sessFinCode [L3]: 0/6104 | PARITY S6 slotIdx [L3]: 0/6104 | PARITY S6 thinWin [L3]: 0/6104 | PARITY S6 brkN [L3]: 0/6104 | PARITY S6 brkK1 [L3]: 0/6104 | PARITY S6 brkK2 [L3]: 0/6104 | PARITY S6 brkK3 [L3]: 0/6104 | PARITY S6 brkT [L3]: 0/6104 | PARITY S6 ev [L3]: 0/6104 | PARITY S6 evList [L3]: 0/6104 | PARITY S6 evParsed [L1]: 0/6104 | PARITY S6 evRejected [L1]: 0/6104 | PARITY S7 dupKeys [L1]: 0/6104 | PARITY S7 mergeViol [L1]: 0/6104 | PARITY S7 arriveViol [L1]: 0/6104 | PARITY S7 deadLive [L1]: 0/6104 | PARITY S7 nPool [L1]: 0/6104 | PARITY S7 nReg [L1]: 0/6104 | PARITY S7 nPark [L1]: 0/6104 | PARITY S7 nRegion [L1]: 0/6104 | PARITY S7 nDead [L1]: 0/6104 | alerts differ: 0 keys, 0 with message
+  |   prefix 6195 (2026-04-10T14:00:00Z): IDENTICAL | DOL Price: 0/6195 | PARITY S6 sessIn [L3]: 0/6195 | PARITY S6 sessFinHx [L1]: 0/6195 | PARITY S6 sessFinLx [L1]: 0/6195 | PARITY S6 sessFinCode [L3]: 0/6195 | PARITY S6 slotIdx [L3]: 0/6195 | PARITY S6 thinWin [L3]: 0/6195 | PARITY S6 brkN [L3]: 0/6195 | PARITY S6 brkK1 [L3]: 0/6195 | PARITY S6 brkK2 [L3]: 0/6195 | PARITY S6 brkK3 [L3]: 0/6195 | PARITY S6 brkT [L3]: 0/6195 | PARITY S6 ev [L3]: 0/6195 | PARITY S6 evList [L3]: 0/6195 | PARITY S6 evParsed [L1]: 0/6195 | PARITY S6 evRejected [L1]: 0/6195 | PARITY S7 dupKeys [L1]: 0/6195 | PARITY S7 mergeViol [L1]: 0/6195 | PARITY S7 arriveViol [L1]: 0/6195 | PARITY S7 deadLive [L1]: 0/6195 | PARITY S7 nPool [L1]: 0/6195 | PARITY S7 nReg [L1]: 0/6195 | PARITY S7 nPark [L1]: 0/6195 | PARITY S7 nRegion [L1]: 0/6195 | PARITY S7 nDead [L1]: 0/6195 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S7_prefix_NQ60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+[GC60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[GC60] prefix (6 cuts over the last 500 bars, --alerts, --lower apex/validation/data/GC_5m.csv.gz@5, signals: DOL Price,PARITY S6 sessIn [L3],PARITY S6 sessFinHx [L1],PARITY S6 sessFinLx [L1],PARITY S6 sessFinCode [L3],PARITY S6 slotIdx [L3],PARITY S6 thinWin [L3],PARITY S6 brkN [L3],PARITY S6 brkK1 [L3],PARITY S6 brkK2 [L3],PARITY S6 brkK3 [L3],PARITY S6 brkT [L3],PARITY S6 ev [L3],PARITY S6 evList [L3],PARITY S6 evParsed [L1],PARITY S6 evRejected [L1],PARITY S7 dupKeys [L1],PARITY S7 mergeViol [L1],PARITY S7 arriveViol [L1],PARITY S7 deadLive [L1],PARITY S7 nPool [L1],PARITY S7 nReg [L1],PARITY S7 nPark [L1],PARITY S7 nRegion [L1],PARITY S7 nDead [L1]): exit 0
+  | prefix test: full N=1087, prefixes 587, 677, 754, 844, 920, 1011, excluding the last 0 bar(s) of each prefix
+  |   full run: 19555 ms, 29 plots
+  |   prefix 587 (2026-02-25T04:00:00Z): IDENTICAL | DOL Price: 0/587 | PARITY S6 sessIn [L3]: 0/587 | PARITY S6 sessFinHx [L1]: 0/587 | PARITY S6 sessFinLx [L1]: 0/587 | PARITY S6 sessFinCode [L3]: 0/587 | PARITY S6 slotIdx [L3]: 0/587 | PARITY S6 thinWin [L3]: 0/587 | PARITY S6 brkN [L3]: 0/587 | PARITY S6 brkK1 [L3]: 0/587 | PARITY S6 brkK2 [L3]: 0/587 | PARITY S6 brkK3 [L3]: 0/587 | PARITY S6 brkT [L3]: 0/587 | PARITY S6 ev [L3]: 0/587 | PARITY S6 evList [L3]: 0/587 | PARITY S6 evParsed [L1]: 0/587 | PARITY S6 evRejected [L1]: 0/587 | PARITY S7 dupKeys [L1]: 0/587 | PARITY S7 mergeViol [L1]: 0/587 | PARITY S7 arriveViol [L1]: 0/587 | PARITY S7 deadLive [L1]: 0/587 | PARITY S7 nPool [L1]: 0/587 | PARITY S7 nReg [L1]: 0/587 | PARITY S7 nPark [L1]: 0/587 | PARITY S7 nRegion [L1]: 0/587 | PARITY S7 nDead [L1]: 0/587 | alerts differ: 0 keys, 0 with message
+  |   prefix 677 (2026-03-03T02:00:00Z): IDENTICAL | DOL Price: 0/677 | PARITY S6 sessIn [L3]: 0/677 | PARITY S6 sessFinHx [L1]: 0/677 | PARITY S6 sessFinLx [L1]: 0/677 | PARITY S6 sessFinCode [L3]: 0/677 | PARITY S6 slotIdx [L3]: 0/677 | PARITY S6 thinWin [L3]: 0/677 | PARITY S6 brkN [L3]: 0/677 | PARITY S6 brkK1 [L3]: 0/677 | PARITY S6 brkK2 [L3]: 0/677 | PARITY S6 brkK3 [L3]: 0/677 | PARITY S6 brkT [L3]: 0/677 | PARITY S6 ev [L3]: 0/677 | PARITY S6 evList [L3]: 0/677 | PARITY S6 evParsed [L1]: 0/677 | PARITY S6 evRejected [L1]: 0/677 | PARITY S7 dupKeys [L1]: 0/677 | PARITY S7 mergeViol [L1]: 0/677 | PARITY S7 arriveViol [L1]: 0/677 | PARITY S7 deadLive [L1]: 0/677 | PARITY S7 nPool [L1]: 0/677 | PARITY S7 nReg [L1]: 0/677 | PARITY S7 nPark [L1]: 0/677 | PARITY S7 nRegion [L1]: 0/677 | PARITY S7 nDead [L1]: 0/677 | alerts differ: 0 keys, 0 with message
+  |   prefix 754 (2026-03-06T10:00:00Z): IDENTICAL | DOL Price: 0/754 | PARITY S6 sessIn [L3]: 0/754 | PARITY S6 sessFinHx [L1]: 0/754 | PARITY S6 sessFinLx [L1]: 0/754 | PARITY S6 sessFinCode [L3]: 0/754 | PARITY S6 slotIdx [L3]: 0/754 | PARITY S6 thinWin [L3]: 0/754 | PARITY S6 brkN [L3]: 0/754 | PARITY S6 brkK1 [L3]: 0/754 | PARITY S6 brkK2 [L3]: 0/754 | PARITY S6 brkK3 [L3]: 0/754 | PARITY S6 brkT [L3]: 0/754 | PARITY S6 ev [L3]: 0/754 | PARITY S6 evList [L3]: 0/754 | PARITY S6 evParsed [L1]: 0/754 | PARITY S6 evRejected [L1]: 0/754 | PARITY S7 dupKeys [L1]: 0/754 | PARITY S7 mergeViol [L1]: 0/754 | PARITY S7 arriveViol [L1]: 0/754 | PARITY S7 deadLive [L1]: 0/754 | PARITY S7 nPool [L1]: 0/754 | PARITY S7 nReg [L1]: 0/754 | PARITY S7 nPark [L1]: 0/754 | PARITY S7 nRegion [L1]: 0/754 | PARITY S7 nDead [L1]: 0/754 | alerts differ: 0 keys, 0 with message
+  |   prefix 844 (2026-03-12T07:00:00Z): IDENTICAL | DOL Price: 0/844 | PARITY S6 sessIn [L3]: 0/844 | PARITY S6 sessFinHx [L1]: 0/844 | PARITY S6 sessFinLx [L1]: 0/844 | PARITY S6 sessFinCode [L3]: 0/844 | PARITY S6 slotIdx [L3]: 0/844 | PARITY S6 thinWin [L3]: 0/844 | PARITY S6 brkN [L3]: 0/844 | PARITY S6 brkK1 [L3]: 0/844 | PARITY S6 brkK2 [L3]: 0/844 | PARITY S6 brkK3 [L3]: 0/844 | PARITY S6 brkT [L3]: 0/844 | PARITY S6 ev [L3]: 0/844 | PARITY S6 evList [L3]: 0/844 | PARITY S6 evParsed [L1]: 0/844 | PARITY S6 evRejected [L1]: 0/844 | PARITY S7 dupKeys [L1]: 0/844 | PARITY S7 mergeViol [L1]: 0/844 | PARITY S7 arriveViol [L1]: 0/844 | PARITY S7 deadLive [L1]: 0/844 | PARITY S7 nPool [L1]: 0/844 | PARITY S7 nReg [L1]: 0/844 | PARITY S7 nPark [L1]: 0/844 | PARITY S7 nRegion [L1]: 0/844 | PARITY S7 nDead [L1]: 0/844 | alerts differ: 0 keys, 0 with message
+  |   prefix 920 (2026-03-17T14:00:00Z): IDENTICAL | DOL Price: 0/920 | PARITY S6 sessIn [L3]: 0/920 | PARITY S6 sessFinHx [L1]: 0/920 | PARITY S6 sessFinLx [L1]: 0/920 | PARITY S6 sessFinCode [L3]: 0/920 | PARITY S6 slotIdx [L3]: 0/920 | PARITY S6 thinWin [L3]: 0/920 | PARITY S6 brkN [L3]: 0/920 | PARITY S6 brkK1 [L3]: 0/920 | PARITY S6 brkK2 [L3]: 0/920 | PARITY S6 brkK3 [L3]: 0/920 | PARITY S6 brkT [L3]: 0/920 | PARITY S6 ev [L3]: 0/920 | PARITY S6 evList [L3]: 0/920 | PARITY S6 evParsed [L1]: 0/920 | PARITY S6 evRejected [L1]: 0/920 | PARITY S7 dupKeys [L1]: 0/920 | PARITY S7 mergeViol [L1]: 0/920 | PARITY S7 arriveViol [L1]: 0/920 | PARITY S7 deadLive [L1]: 0/920 | PARITY S7 nPool [L1]: 0/920 | PARITY S7 nReg [L1]: 0/920 | PARITY S7 nPark [L1]: 0/920 | PARITY S7 nRegion [L1]: 0/920 | PARITY S7 nDead [L1]: 0/920 | alerts differ: 0 keys, 0 with message
+  |   prefix 1011 (2026-03-23T13:00:00Z): IDENTICAL | DOL Price: 0/1011 | PARITY S6 sessIn [L3]: 0/1011 | PARITY S6 sessFinHx [L1]: 0/1011 | PARITY S6 sessFinLx [L1]: 0/1011 | PARITY S6 sessFinCode [L3]: 0/1011 | PARITY S6 slotIdx [L3]: 0/1011 | PARITY S6 thinWin [L3]: 0/1011 | PARITY S6 brkN [L3]: 0/1011 | PARITY S6 brkK1 [L3]: 0/1011 | PARITY S6 brkK2 [L3]: 0/1011 | PARITY S6 brkK3 [L3]: 0/1011 | PARITY S6 brkT [L3]: 0/1011 | PARITY S6 ev [L3]: 0/1011 | PARITY S6 evList [L3]: 0/1011 | PARITY S6 evParsed [L1]: 0/1011 | PARITY S6 evRejected [L1]: 0/1011 | PARITY S7 dupKeys [L1]: 0/1011 | PARITY S7 mergeViol [L1]: 0/1011 | PARITY S7 arriveViol [L1]: 0/1011 | PARITY S7 deadLive [L1]: 0/1011 | PARITY S7 nPool [L1]: 0/1011 | PARITY S7 nReg [L1]: 0/1011 | PARITY S7 nPark [L1]: 0/1011 | PARITY S7 nRegion [L1]: 0/1011 | PARITY S7 nDead [L1]: 0/1011 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S7_prefix_GC60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+G5: PASS
+```
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S7.sh`, sha256 `2b73c8ab1ec1720276792e73e700b1935b0eac0ec2f671d0585d1180fb3a4b6d`)
+```
+B1 · S7 static checks (comments stripped; ARCH §3.1 rows 04-05, §6.1, §6.2, §17.2, §20.2 R-2, R-4, R-7, R-56)
+  29 v2 identifiers gone; 15 constants; 29 interfaces; dead ring writes in f_pushDead (6 lines), 3 call sites; E6 order 18 steps
+B1: PASS
+Runs (S7 = apex/APEX_ULTIMATE.pine sha256 1dae7373735eddfd…; probe apex/APEX_TESTS/phase5/probes/s7_pool_probe.pine sha256 3b131ceb5fc6e966…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_NQ60.json (script 1dae7373735e…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S7_ES5.json (script 1dae7373735e…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7_NQ60.json (script 1dae7373735e…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S7_BTC60.json (script 1dae7373735e…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_ES5_scalp.json (script 1dae7373735e…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_BTC60.json (script 1dae7373735e…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_ES5.json (script 1dae7373735e…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_NQ60_swing.json (script 1dae7373735e…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_ES5_off.json (script 1dae7373735e…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_ES5_custom.json (script 1dae7373735e…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_ES5_on.json (script 1dae7373735e…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7P_ES5_ob.json (script 1dae7373735e…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7C_mrg.json (script 6f8d862f1af0…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7C_dup.json (script 4796e66135c8…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7C_arr.json (script 378585791b11…, data f3d575147e4e…)
+  reuse apex/APEX_TESTS/phase5/out/S7C_dead.json (script 6ef1c2a739f0…, data f3d575147e4e…)
+References (ref_s4_htf_levels.py sha256 761340af86e5c614…)
+  reuse ref_s4_htf_levels_NQ_1h
+  reuse ref_s4_htf_levels_ES_5m_b8000
+  reuse ref_s4_htf_levels_BTC_1h_b8000
+B2 · PARITY S7 asserts = 0 on every engine bar; B3 · caps (pool 40, registry 60, park 30, regions 40, dead ring 64)
+  [S7_NQ60] nonzero/engine bars: dupKeys 0/6258, mergeViol 0/6258, arriveViol 0/6258, deadLive 0/6258; nPool max 40 (> 0 on 6256), nReg max 60 (> 0 on 6256), nPark max 4 (> 0 on 5526), nRegion max 23 (> 0 on 6256), nDead max 64 (> 0 on 6255)
+  [S7_ES5] nonzero/engine bars: dupKeys 0/7987, mergeViol 0/7987, arriveViol 0/7987, deadLive 0/7987; nPool max 24 (> 0 on 7986), nReg max 41 (> 0 on 7892), nPark max 1 (> 0 on 125), nRegion max 18 (> 0 on 7986), nDead max 64 (> 0 on 7983)
+  [S7_BTC60] nonzero/engine bars: dupKeys 0/7985, mergeViol 0/7985, arriveViol 0/7985, deadLive 0/7985; nPool max 38 (> 0 on 7980), nReg max 60 (> 0 on 7984), nPark max 7 (> 0 on 4140), nRegion max 28 (> 0 on 7980), nDead max 64 (> 0 on 7978)
+  [S7P_NQ60] nonzero/engine bars: dupKeys 0/6258, mergeViol 0/6258, arriveViol 0/6258, deadLive 0/6258; nPool max 40 (> 0 on 6256), nReg max 60 (> 0 on 6256), nPark max 4 (> 0 on 5526), nRegion max 23 (> 0 on 6256), nDead max 64 (> 0 on 6255)
+  [S7P_ES5] nonzero/engine bars: dupKeys 0/7987, mergeViol 0/7987, arriveViol 0/7987, deadLive 0/7987; nPool max 24 (> 0 on 7986), nReg max 41 (> 0 on 7892), nPark max 1 (> 0 on 125), nRegion max 18 (> 0 on 7986), nDead max 64 (> 0 on 7983)
+  [S7P_BTC60] nonzero/engine bars: dupKeys 0/7985, mergeViol 0/7985, arriveViol 0/7985, deadLive 0/7985; nPool max 38 (> 0 on 7980), nReg max 60 (> 0 on 7984), nPark max 7 (> 0 on 4140), nRegion max 28 (> 0 on 7980), nDead max 64 (> 0 on 7978)
+  [S7P_NQ60_swing] nonzero/engine bars: dupKeys 0/6258, mergeViol 0/6258, arriveViol 0/6258, deadLive 0/6258; nPool max 34 (> 0 on 6256), nReg max 60 (> 0 on 6256), nPark max 1 (> 0 on 4008), nRegion max 22 (> 0 on 6256), nDead max 64 (> 0 on 6255)
+  [S7P_ES5_scalp] nonzero/engine bars: dupKeys 0/7987, mergeViol 0/7987, arriveViol 0/7987, deadLive 0/7987; nPool max 23 (> 0 on 7986), nReg max 28 (> 0 on 7892), nPark max 0 (> 0 on 0), nRegion max 17 (> 0 on 7986), nDead max 64 (> 0 on 7983)
+  [S7P_ES5_ob] nonzero/engine bars: dupKeys 0/7987, mergeViol 0/7987, arriveViol 0/7987, deadLive 0/7987; nPool max 25 (> 0 on 7986), nReg max 41 (> 0 on 7892), nPark max 1 (> 0 on 125), nRegion max 19 (> 0 on 7986), nDead max 64 (> 0 on 7983)
+  [S7P_ES5_custom] nonzero/engine bars: dupKeys 0/1487, mergeViol 0/1487, arriveViol 0/1487, deadLive 0/1487; nPool max 19 (> 0 on 1486), nReg max 19 (> 0 on 1420), nPark max 1 (> 0 on 79), nRegion max 16 (> 0 on 1486), nDead max 64 (> 0 on 1483)
+  [S7P_ES5_on] nonzero/engine bars: dupKeys 0/1487, mergeViol 0/1487, arriveViol 0/1487, deadLive 0/1487; nPool max 19 (> 0 on 1486), nReg max 13 (> 0 on 1392), nPark max 0 (> 0 on 0), nRegion max 16 (> 0 on 1486), nDead max 64 (> 0 on 1483)
+  [S7P_ES5_off] nonzero/engine bars: dupKeys 0/1487, mergeViol 0/1487, arriveViol 0/1487, deadLive 0/1487; nPool max 0 (> 0 on 0), nReg max 0 (> 0 on 0), nPark max 0 (> 0 on 0), nRegion max 0 (> 0 on 0), nDead max 0 (> 0 on 0)
+B2: PASS
+B3: PASS
+B4 · PD / PW / PM levels in lqReg / lqPool on the last bar against ref_s4_htf_levels.py (exact keys)
+  [S7P_NQ60] last bar 6270: D: reg 5 (0 bad), pool/park 0 (0 bad), keyed objects 0 (0 inside their level); latest H 26377.5 (arrival 6270, not pushed): reg 0, pool 0, 0.1 atrE; L 25933.8 (arrival 6270): reg 1, pool 0, 5.2 atrE | W: reg 2 (0 bad), pool/park 1 (0 bad), keyed objects 1 (0 inside their level); latest H 25393 (arrival 6201, traded): reg 0, pool 0, 11.4 atrE; L 23941.5 (arrival 6201): reg 1, pool 0, 28.0 atrE | merged carriers (calendar source on a chart key) 2
+  [S7P_ES5] last bar 7999: D: reg 8 (0 bad), pool/park 1 (0 bad), keyed objects 1 (0 inside their level); latest H 6915.5 (arrival 7753): reg 1, pool 0, 1.0 atrE; L 6841.5 (arrival 7753, not pushed, traded): reg 0, pool 0, 9.5 atrE | W: reg 5 (0 bad), pool/park 0 (0 bad), keyed objects 0 (0 inside their level); latest H 6983.75 (arrival 7753): reg 1, pool 0, 10.8 atrE; L 6828.5 (arrival 7753, not pushed, traded): reg 0, pool 0, 11.4 atrE | merged carriers (calendar source on a chart key) 1
+  [S7P_BTC60] last bar 7999: D: reg 11 (0 bad), pool/park 0 (0 bad), keyed objects 3 (0 inside their level); latest H 12.74 (arrival 7992): reg 1, pool 0, 5.1 atrE; L 11.93 (arrival 7992): reg 1, pool 1, 3.9 atrE | W: reg 1 (0 bad), pool/park 0 (0 bad), keyed objects 0 (0 inside their level); latest H 12.35 (arrival 7920, traded): reg 0, pool 0, 0.8 atrE; L 11.03 (arrival 7920): reg 1, pool 0, 13.9 atrE | merged carriers (calendar source on a chart key) 5
+  [S7P_NQ60_swing] last bar 6270: D: reg 8 (0 bad), pool/park 1 (0 bad), keyed objects 1 (0 inside their level); latest H 26377.5 (arrival 6270, not pushed): reg 0, pool 0, 0.1 atrE; L 25933.8 (arrival 6270): reg 1, pool 1, 5.2 atrE | W: reg 2 (0 bad), pool/park 0 (0 bad), keyed objects 0 (0 inside their level); latest H 25393 (arrival 6201, traded): reg 0, pool 0, 11.4 atrE; L 23941.5 (arrival 6201): reg 1, pool 0, 28.0 atrE | M: reg 2 (0 bad), pool/park 0 (0 bad), keyed objects 0 (0 inside their level); latest H 25250 (arrival 6024, traded): reg 0, pool 0, 13.1 atrE; L 22961.5 (arrival 6024): reg 1, pool 0, 39.3 atrE | merged carriers (calendar source on a chart key) 2
+B4: PASS
+B5 · M05 region invariants and pool states (probe, every engine bar of every probe run)
+  [S7P_NQ60] nonzero/engine bars: span 0/6258, prim 0/6258, count 0/6258, cover 0/6258, bits 0/6258, state 0/6258, key 0/6258; bars with fewer regions than members 6241
+  [S7P_ES5] nonzero/engine bars: span 0/7987, prim 0/7987, count 0/7987, cover 0/7987, bits 0/7987, state 0/7987, key 0/7987; bars with fewer regions than members 7558
+  [S7P_BTC60] nonzero/engine bars: span 0/7985, prim 0/7985, count 0/7985, cover 0/7985, bits 0/7985, state 0/7985, key 0/7985; bars with fewer regions than members 7741
+  [S7P_NQ60_swing] nonzero/engine bars: span 0/6258, prim 0/6258, count 0/6258, cover 0/6258, bits 0/6258, state 0/6258, key 0/6258; bars with fewer regions than members 6029
+  [S7P_ES5_scalp] nonzero/engine bars: span 0/7987, prim 0/7987, count 0/7987, cover 0/7987, bits 0/7987, state 0/7987, key 0/7987; bars with fewer regions than members 7473
+  [S7P_ES5_ob] nonzero/engine bars: span 0/7987, prim 0/7987, count 0/7987, cover 0/7987, bits 0/7987, state 0/7987, key 0/7987; bars with fewer regions than members 7703
+  [S7P_ES5_custom] nonzero/engine bars: span 0/1487, prim 0/1487, count 0/1487, cover 0/1487, bits 0/1487, state 0/1487, key 0/1487; bars with fewer regions than members 1342
+  [S7P_ES5_on] nonzero/engine bars: span 0/1487, prim 0/1487, count 0/1487, cover 0/1487, bits 0/1487, state 0/1487, key 0/1487; bars with fewer regions than members 1328
+  [S7P_ES5_off] nonzero/engine bars: span 0/1487, prim 0/1487, count 0/1487, cover 0/1487, bits 0/1487, state 0/1487, key 0/1487; bars with fewer regions than members 0
+B5: PASS
+B6 · style source switches (ARCH §17.2): mask on every bar and the sources present on the last bar
+  [S7P_NQ60] Day: mask 2015 on 6271 of 6271 bars; last-bar sources [1, 2, 3, 4, 5, 6, 7, 9, 13]
+  [S7P_ES5] Day: mask 2015 on 8000 of 8000 bars; last-bar sources [0, 1, 3, 4, 5, 6, 7, 9, 12, 13]
+  [S7P_BTC60] Day: mask 2015 on 8000 of 8000 bars; last-bar sources [0, 1, 2, 3, 4, 5, 6, 7, 9, 13]
+  [S7P_NQ60_swing] Swing: mask 1530 on 6271 of 6271 bars; last-bar sources [2, 3, 4, 5, 6, 7, 8, 9]
+  [S7P_ES5_scalp] Scalping: mask 713 on 8000 of 8000 bars; last-bar sources [0, 3, 4, 5, 6, 9, 13]
+  [S7P_ES5_ob] Day: mask 2015 on 8000 of 8000 bars; last-bar sources [0, 1, 3, 4, 5, 6, 7, 9, 12, 13]
+  [S7P_ES5_custom] Custom: mask 2015 on 1500 of 1500 bars; last-bar sources [0, 1, 2, 3, 4, 5, 6, 9, 12, 13]
+  [S7P_ES5_on] On: mask 2047 on 1500 of 1500 bars; last-bar sources [0, 1, 3, 4, 5, 6, 9, 12, 13]
+  [S7P_ES5_off] Off: mask 0 on 1500 of 1500 bars; last-bar sources []
+B6: PASS
+B7 · negative controls (ES 5m, first 4,000 bars): each assert fires on its test copy
+  [S7C_arr] arriveViol > 0 on 3 bars (need > 0)
+  [S7C_mrg] mergeViol > 0 on 181 bars (need > 0)
+  [S7C_dup] dupKeys > 0 on 3823 bars (need > 0)
+  [S7C_dead] deadLive > 0 on 3983 bars (need > 0)
+B7: PASS
+B8 · regression: PARITY S2 DOL Price = DOL Price on S7 (gated); DOL Price against S6 (reported)
+  [NQ60] 6271 bars: S2 parity 0 mismatches; vs S6 2469 bars differ (first 15); bars with a target S7 6251, S6 6256; ledger hit rate S7 0.7639275766016713, S6 0.8037974683544303
+  [ES5] 8000 bars: S2 parity 0 mismatches; vs S6 3784 bars differ (first 14); bars with a target S7 7969, S6 7973; ledger hit rate S7 0.6828703703703703, S6 0.6958066808813077
+  [BTC60] 8000 bars: S2 parity 0 mismatches; vs S6 2662 bars differ (first 64); bars with a target S7 7656, S6 7695; ledger hit rate S7 0.6336109008327026, S6 0.6480286738351254
+B8: PASS
+B9 · provider bookkeeping: missing timeframes and unknown tickers (0 required)
+  [S7_NQ60] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7_ES5] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7_BTC60] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_NQ60] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_ES5] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_BTC60] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_NQ60_swing] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_ES5_scalp] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_ES5_ob] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_ES5_custom] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_ES5_on] missing_timeframes [], unknown_tickers [], runtime warnings 0
+  [S7P_ES5_off] missing_timeframes [], unknown_tickers [], runtime warnings 0
+B9: PASS
+B10 · PineTS ms/bar, S7 against S6 (reported, not gated)
+  [NQ60] S7 13.94 ms/bar (6271 bars, 87425 ms); S6 7.59 ms/bar (6271 bars, 47617 ms)
+  [ES5] S7 9.54 ms/bar (8000 bars, 76329 ms); S6 6.39 ms/bar (8000 bars, 51142 ms)
+  [BTC60] S7 14.46 ms/bar (8000 bars, 115702 ms); S6 8.27 ms/bar (8000 bars, 66141 ms)
+B10: REPORTED
+B11 · validator: 0 errors and no new error or warning against S6
+  S6: 0 errors, 1 warnings; lints 0/0/7
+  S7: 0 errors, 0 warnings; lints 0/0/7
+    gone vs S6 (0 vs 1): validator|S3|1|[S#] Accumulator lifetime does not match its meaning. 'nextId' is declared with var, so it persists across bars and this loop
+B11: PASS
+B: PASS
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+- `apex/validation/data/NQ_5m.csv.gz` sha256 `7f346d7125f659caf95f5b71ed669436c4ff3b6c73da55da795bdded2cdc72a5`
+- `apex/validation/data/BTC_15m.csv.gz` sha256 `f2560b145909d201bff3f15fd6172fb1457c7df354412f621ef4e1e2babf9417`
+- `apex/validation/data/GC_5m.csv.gz` sha256 `cad66268742c24be606ed263970c60579f27a4992f48de36badb82b783217e1a`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS B=PASS
+- G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S7.pine` sha256 `1dae7373735eddfd3ce4ac9b536058f11539edeeb57f2057a4b07698e2a95e5c`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
+- **S7 GATE: PASS**
+
+## S7 step writer notes · 2026-12-10
+
+**Record of S7:** the gate entry of 2026-12-10T14:06:34Z above (file and snapshot sha256 `1dae7373…`,
+`behavioural/S7.sh` sha256 `2b73c8ab…`, `probes/s7_pool_probe.pine` sha256 `3b131ceb…`). The S7 writer was stopped
+twice (the weekly usage limit, orchestrator note above, before any edit; then a session break mid-implementation,
+after which the partial file was verified with G1 and a PineTS smoke run and continued, RESUME NOTE). The S7 file,
+`gate_steps.conf`'s S7 line, `behavioural/S7.sh` and the probe were swept into the sync commits 3e43214 and 2f21398
+as work in progress (not step commits; the gated content is the same, sha256 `1dae7373…`). The S7 commit completes
+the step with this log and `snapshots/S7.pine`. The diff and the gate are against `snapshots/S6.pine` (+1040 / −603
+lines). `indicators/dol_engine.pine` was not edited. The split point (S7a `Liq` retyping | S7b sources + regions)
+was not needed.
+
+### Scope delivered (S7 card, as ruled in ARCH §20.2)
+1. **`Liq` replaces `Level`** (every v2 reference; ARCH §6.1): id, kind, src, side, tfSec, price, top, bottom, formT,
+   confT, anchorBar, confBar, the frozen key `keyTk` (with `oTop`, `oBot`), the window `wT0` / `wT1`, touches,
+   lastTouch, eqCount, regionId, st (3 Confirmed / 4 Active at S7), stBar, maxAway, fill, rc, dAtr, dTk, pPrior,
+   rank. Methods `key()` (the triple), `sameKey`, `sameAs`, `keyAbove` (the tie order), `isZone` (KD 2-5 only, R-56),
+   `isPoint`, `nearEdge`, `distance`, `touched`, `tag`. `Ext` (registry entry: key, src, tfSec, window, `rcx`),
+   `Region` (side, lo, hi, centre, nMembers, nIndep, srcMask, nFam, touches, dAtr, primary id and key), `M04State`
+   (id counter and the per-bar counters) and `DeadRing` (the dead-keys ring as three parallel arrays of the key
+   triple). Zone records (`Zone`) gained `bornT` (an OB / breaker formT without a 4,000-bar history read).
+2. **Stores (§11):** `lqPool` (40), `lqReg` (60), `imPark` (30), `lqRegions` (40), `deadKeys` (64), each cap after
+   E6; v2's `pool`, `extReg`, `hfReg` and the global `nextId` are gone.
+3. **Insert API (§12, M04):** `f_newLiq`; `f_arrival` (dead key, HOLE window (b0, t] R-3, arrival trade-through E-5,
+   invalid anchor scan / HTF FVG guard → rejection with the key pushed unless a live object holds it); merge at
+   creation within 0.10·A_t (`f_mergeTarget`, `f_mergeInto`: merge classes {BSL, RNG_H} / {SSL, RNG_L}, zones never
+   merge, ties to the earliest-created member, same print within 0.5 tick on j's own candle or inside its window,
+   outer prints shift price and bounds but never the key, a re-merge that changes no field is not counted, R-4,
+   R-11); `f_insertLiq` (points: merge or create, the R-8 creation assert); `f_insSwing` (T1), `f_insRange` (T6),
+   `f_insZone` (T9 chart FVG, T10 HTF FVG, T11 OB / breaker); `f_pushExt` (T2-T5 registry, with `formT`, the anchor
+   scan and the arrival guard); `f_reenterReg` (within 10·atrE, oldest first, countEq false, RC_REENTRY, the room
+   rule), `f_reenterPark`, `f_promote` (3 → 4: points on the next engine bar, chart zones 3 bars and maxAway ≥ 1, HTF
+   zones maxAway ≥ 1, R-1), `f_trim` (farthest first, never the committed target, ties the larger key), `f_capReg`,
+   `f_capPark` (farthest); `f_pushDead` / `f_isDead` (the ring's one write path, R-2). `f_anchorScan` (≤ 300 bars,
+   from the end of the window), `tfOpenBar` (display anchors) and `f_barAtTime` are kept.
+4. **§13 E3 / E6 / E7:** E3 updates zone maxAway with A′ = ATR14[1] (`atrL`) before any price event (R-1), then the
+   interim lifecycle on `lqPool`, the parked zones' Z2-Z4 on `imPark`, and the registry raid-drop (R-7 order). E6
+   runs the DOL §3.5 order: chart swings, range edges (the NR7 box edges on the bar the box stops growing), chart
+   FVGs (quality q ≥ 0.45, MATH F-11b, the M129 BOS tracker kept), HTF FVGs (ungated, R-10; the Z2 arrival term with
+   A′ floored at 0; beyond 15·atrE they are parked), registry pushes (STF and HTF pivots with their row as src, PD /
+   PW / PM with formT = the R4-R6 `time[1]`, the sessions and the OR from M12), registry re-entry on τ mod 5 = 0 or a
+   new entry (never `bar_index % 5`), park re-entry, promotion, ejection beyond 15·atrE (an HTF zone is parked with
+   st 3, keeping maxAway, fill and its key), budget trim, registry and park caps. E7 rebuilds `lqRegions`.
+5. **M05 regions (E7):** per side, the pool sorted by |P − C|; a region opens at the nearest and takes each next
+   member within 0.75·A_t of its first member (bounded span, no chaining); centre (lo + hi)/2; primary = the nearest
+   (ties: the smaller key); nIndep = distinct formT; srcMask; source families per member (structure, calendar,
+   session, range, imbalance; a zone in the imbalance family only, R-57); RC_REGION_MULTI (nIndep ≥ 2) and
+   RC_CONFLUENCE (≥ 2 families), R-13; ≤ 40 regions; display and reason codes only (weight 0).
+6. **Style source switches (ARCH §17.2, R-11):** ten Auto / On / Off inputs (chart swings, HTF / STF swings, PD, PW,
+   PM, sessions, EQ, range edges, chart FVG, HTF FVG); Auto follows the style column (Custom = Day Trading); EQ Off
+   keeps the merge de-duplication without eqCount / RC_EQ; sessions run only up to 1h (S6's `sessOK`). Order Blocks
+   and Breaker Blocks are inputs defaulting OFF in every style; the opening range stays S6's OR input (OFF).
+7. **Constants (§01, ARCH §17.4):** ZONE_ATR 0.20, FVG_QMIN 0.45, DISP_MULT 1.2, REGION_SPAN 0.75, SAME_TK 0.5,
+   POOL_CAP 40, REG_CAP 60, PARK_CAP 30, REGION_CAP 40, DEAD_CAP 64, ANCHOR_MAX 300, LOCK_BARS 3, LOCK_ATR 1.0,
+   REENTRY_TAU 5 and the family bits; EQ_ATR 0.10 (S5) is the merge tolerance.
+8. **Removed:** `Level` and its methods (`isLiquidity`, `isArray`, `inLockout`, `track`), `f_newLevel`, `f_findLiq`,
+   `f_mergeAt`, `f_mergeLiq`, the v2 `f_anchorScan` / `f_pushExt`, `f_stackSide`, `f_trimFarthest`, and the inputs
+   `useLiq`, `useMTFLiq`, `zoneATR`, `eqTol`, `clusATR`, `testATR`, `anchorMax`, `useKeyD`, `useKeyW`, `useSess`,
+   `useFVG`, `useHTFFVG`, `fvgQMin`, `dispMult`, `poolMax`, `originBars`, `awayATR`.
+- **Inputs:** 63 → 56 (−17 above; +10 source switches; `useOB` / `useBRK` / `orIn` moved to the Liquidity group).
+  **Plots:** 32 of 64 (RC-PLOT, alertconditions included), 25 of the 31 transient.
+- **Transient parity plots added** (9): "PARITY S7 dupKeys / mergeViol / arriveViol / deadLive / nPool / nReg / nPark
+  / nRegion / nDead [L1]". **Retired** (15): the "PARITY S5 …" plots (M03 pivots, range box; gate passed at S5;
+  behavioural/S5.sh reads them, so it no longer passes on the S7 file and its evidence is the recorded S5 gate).
+- **New test files:** `behavioural/S7.sh`, `probes/s7_pool_probe.pine` (appended in PineTS only).
+
+### Decisions
+1. **Dead keys at S7 (interim E3, M06 takes over at S8):** pushed at a point's trade-through (states 7b / 8) and at a
+   zone's delivery (12), and by the arrival guard (E-5); never at an ejection, a trim, a cap eviction, a raid-drop or
+   a park eviction (R-2). The committed zone target that is touched leaves the pool without a dead key (v2's interim
+   rule; M06's Z-rules replace it).
+2. **Arrival guards per source:** chart swings, range edges and chart FVGs read the insertion bar's high / low (a range
+   edge's window is unbroken by construction, and its anchor scan only finds the print); STF / HTF pivots read the arrival bar's high / low after an anchor
+   scan from the chart bar on which the current STF / HTF bar opened (`sOpenB` / `hOpenB`); PD / PW / PM read the
+   arrival bar only (their window ends at its open); HTF FVGs keep the `hOk` guard (`scanOk`); session levels read
+   only the finalising bar's prints at or after E (`s12.xH` / `xL`; the S6 review residual); OB and breaker arrivals
+   keep v2's rule (no trade-through guard), since they are OFF by default and outside Phase 6 parity scope.
+3. **Same print:** within 0.5 tick on j's own candle (`printBar == anchorBar`) or inside j's window [wT0, wT1) for
+   every windowed source (DOL §3.3 step 3; SUT-R's reading).
+4. **The R-8 assert** counts, at creation and with its own loop, the live members of the merge class within 0.10·A_t
+   (`s04.vMerge`); later pairs from A growth or outward merges are not counted (R-8).
+5. **Breakers are OB kinds with RC_BREAKER** (DOL T11), not v2's kinds 6 / 7; names come from `f_levelName(kind, src,
+   brk)`.
+6. **Zones are priced at their near edge** (ARCH §6.1 `price`), so DOL Price for an FVG / OB target moves from v2's
+   midpoint to the edge price meets first.
+7. **Selection reads `st == ST_ACTIVE`:** a point level is selectable from the engine bar after its insertion, a zone
+   once its lockout clears (R-1); the interim distance rank is unchanged.
+8. **"HTF / STF Swings" is one switch:** On = both rows; Auto = both (Day, Custom), HTF only (Swing), none (Scalping).
+9. **HTF FVG quality is not stored on `Liq`** (ARCH §6.1 has no quality field; R-10: ungated). `htfFQ` stays in the
+   HTF request tuple (unchanged budget) with no reader at S7.
+10. **Range edges come from the NR7 box** (DOL T6, E7 S15): on the bar the box stops growing, both edges, formT = the
+    box window's first bar; `protH` / `protL` (named as a possible S7 source in the S5 notes) are not used.
+
+### Discrepancies (the architecture wins; recorded per BUILD_PLAN process rules)
+- **D1 · interface names.** Card `f_insertLiq(...)`: the point insert (merge or create); zones enter through
+  `f_insZone`, registry sources through `f_pushExt` and re-entry (R-4: registry sources reach `lqPool` only by
+  re-entry). Card `deadKeys`: a `DeadRing` object (the key is a triple).
+- **D2 · "Keep v2 merge-at-creation (`f_findLiq` / `f_mergeAt` / `f_mergeLiq`)":** rewritten as `f_mergeTarget` /
+  `f_mergeInto` to DOL §3.3 and R-4 (earliest member on ties, frozen key, same-print rule, no-op merges not counted).
+- **D3 · "internal p = 3 as attribute-only labels":** they stay M03 structure labels (`s03.evH3` / `evL3`); M04 inserts
+  nothing from them (DOL §3.1, AI-15).
+- **D4 · "Remove `f_stackSide`'s inner ×0.70 multiplier":** the S6 `f_stackSide` had no such multiplier; the function
+  is removed (M05 regions replace stacks).
+- **D5 · opening gaps** (card: OFF): not built, so no input (no placeholder logic); `KD_GAP` keeps its merge class.
+- **D6 · ejection** moves from v2's step 3 (E3) to E6 step 8 (R-4); the parked zones' events move to E3 (R-7).
+- **D7 · registry and park caps evict the farthest** (ARCH §6.1 `Ext` row; v2's park evicted the oldest).
+- **D8 · `EJECT_ATRE` / `REENTRY_ATRE`** stay where S2 put them (end of §02, with the band constants).
+- **D9 · card line references** (L1183-1230, L1243-1246, L1305, L2044) are DOL v2's; mapped to the S6 file by identifier.
+
+### Harness findings
+- **PineTS cost:** the recorded G4 runs take 13.94 / 9.54 / 14.46 ms/bar (NQ 1h with R7 / ES 5m / BTC 1h with R7)
+  against S6's 7.59 / 6.39 / 8.27 (B10; about 1.5-1.8 times; the three runs share the machine). The assert block is
+  about 6 % of it (ES 5m, first 3,000 bars: 10.51 ms/bar with it, 9.85 without, one run each). Not profiled further;
+  the per-bar work is M04's scans (merge, live-key and dead-key checks over ≤ 40 + 30 + 64 objects, re-entry of ≤ 60
+  registry entries every fifth τ), the anchor scans (≤ 300 bars, on arrivals only) and M05's sort. Not a TradingView
+  figure; the Profiler check stays with S20 / P6-R1.
+- **`--append` probes:** the shipped file's transient plot budget has room (25 of 31), but the probe adds 10 plots and
+  last-bar labels, so it is appended in PineTS only (`probes/s7_pool_probe.pine`); `run_if_stale` keys appended runs
+  on the probe's SHA-256 too.
+- **Negative controls:** four one-anchor test copies (B7, ES 5m first 4,000 bars) show each assert fires: arrival
+  guard removed → arriveViol > 0 on 3 bars; merge removed → mergeViol on 181; merge and the live-key check removed →
+  dupKeys on 3,823; a traded point kept live → deadLive on 3,983.
+- **Appended runs' `script_sha256`** is the SHA-256 of the concatenated source (script + probe), so `run_if_stale`
+  keys them on its sidecar (script and probe SHA-256 and the arguments).
+
+### Left for later steps (owner in brackets)
+- Touches and `lastTouch` (M06 L4), the Watch states 7b-10, delivery at CE as M06's Z-rules, the segment break on a
+  HOLE bar (R-3, start of E3) [S8]; `pPrior`, `rank`, `dAtr` as M17's cache [S10]; the region display [S17].
+- **The session completeness residual** (S6 review: the first instance on the chart is partial): not implemented; it
+  needs a ruling (a partial instance's H/L is not the session's), and it would change S6's reference parity.
+- The 25 transient PARITY plots [S20].
+
+### Acceptance evidence (S7 card)
+- **G1-G5, B and G6:** PASS (gate entry above, 14:06-14:28 UTC).
+- **G1:** validator 0 errors, 0 warnings (S6's inherited `nextId` warning is gone: the counter is an `M04State` field);
+  APX lints 0 / 0 / 7 info.
+- **G2:** pynescript parsed all 156 changed chunks against `snapshots/S6.pine`.
+- **G3:** lints clean; RC-PLOT 32 of 64, 25 of 31 transient; RC-GLOB, RC-HIST and RC-DRAW clean; RC-COLL 0 blocking
+  (16 inherited lines reported).
+- **G4:** DOL Price is non-na on 100.00 / 99.87 / 97.41 % of bars after warm-up (NQ 1h with R7 / ES 5m / BTC 1h with
+  R7).
+- **G5:** IDENTICAL at 6 cuts on NQ 1h and GC 1h with intrabars, on DOL Price, the 15 S6 plots and the 9 S7 plots;
+  the self-test is 12/12 on both (the card's interim G5 is DOL Price).
+- **B2 (card):** dupKeys, mergeViol (creation bars, R-8), arriveViol (X-ARRIVE preview) and deadLive are 0 on every
+  engine bar of NQ 1h, ES 5m, BTC 1h and the nine probe runs.
+- **B3 (card):** maxima pool 40 / 24 / 38, registry 60 / 41 / 60, park 4 / 1 / 7, regions 23 / 18 / 28, dead ring 64
+  (NQ / ES / BTC); never above the caps.
+- **B4 (card):** every PD / PW (and PM on the Swing run) registry entry and calendar-keyed pool level on the last
+  bar carries a reference key (0 bad on 4 runs); the latest levels are in `lqReg` exactly when the rule predicts.
+- **B5-B7:** region invariants 0 on every engine bar; the switch masks equal ARCH §17.2 on every bar (Day 2015,
+  Scalping 713, Swing 1530, Custom = Day, all On 2047, all Off 0); the four controls fire.
+- **B8:** "PARITY S2 DOL Price" = "DOL Price" on every bar; DOL Price differs from S6 on 2,469 / 3,784 / 2,662 bars
+  (NQ / ES / BTC: new sources per the style table, zones at their near edge, PM off in Day Trading); the interim
+  ledger hit rate reads 0.764 / 0.683 / 0.634 against S6's 0.804 / 0.696 / 0.648 (reported, not a target).
+
+`indicators/dol_engine.pine` was not edited. NOT RUN: TradingView compile, Bar Replay, realtime alerts, Profiler.
