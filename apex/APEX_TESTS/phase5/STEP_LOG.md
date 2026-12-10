@@ -8867,3 +8867,6 @@ each. I compared them with an exact per-plot comparison of the run JSONs.
 
 The review commit carries `apex/APEX_ULTIMATE.pine` (5 comment lines), `snapshots/S6.pine` and this log.
 `indicators/dol_engine.pine` was not edited. NOT RUN: TradingView compile, Bar Replay, realtime alerts, Profiler.
+
+### Orchestrator note: 2026-12-10 13:10 UTC (S7 writer stopped)
+The S7 writer was stopped on 2026-12-06 ~21:30 UTC by the account's weekly usage limit (reset 2026-12-09 21:00 UTC) before it wrote anything: the working tree was clean and the last commit is the S6 review (c51155f). The build is resumed from the S7 writer with the same run id and args. The S7 writer starts from `snapshots/S6.pine` (= the committed `apex/APEX_ULTIMATE.pine`) and the S7 card, and must also read any STEP_LOG FOLLOW-UP addressed to S7 or to "steps not yet built".
