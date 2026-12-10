@@ -48,7 +48,8 @@ sha() { sha256sum "$1" | awk '{print $1}'; }
 # run_if_stale OUT.json SCRIPT ARGS...: (re)run run_pinets.mjs unless OUT.json already holds a run of SCRIPT's content
 # on the same data file, the same --lower files, the same inputs, the same --skip and (when given) the same --bars end
 # index; a run with --symbol-info or --append is reused only when its argument sidecar (OUT.args, which also holds the
-# appended files' SHA-256) matches too.
+# appended files' SHA-256) matches too; an appended run's meta.script_sha256 is that of the concatenated source, so
+# for it the sidecar alone carries the script's SHA-256.
 run_if_stale() {
   local out=$1 script=$2; shift 2
   local want_s want_d data inputs="{}" skip=0 bars="" lower="" a prev="" args="$*" app=""
@@ -61,11 +62,11 @@ run_if_stale() {
     const fs = require("fs"); const m = require(process.argv[1]).meta; const inp = process.argv[4];
     const want = fs.existsSync(inp) ? JSON.parse(fs.readFileSync(inp, "utf8")) : JSON.parse(inp);
     const low = (m.lower || []).map((x) => `${x.file}@${x.tf}`).sort().join(" "), wantLow = process.argv[7].trim().split(/\s+/).filter(Boolean).sort().join(" ");
-    process.exit(m.script_sha256 === process.argv[2] && m.data_sha256 === process.argv[3]
+    process.exit((process.argv[8] !== "" || m.script_sha256 === process.argv[2]) && m.data_sha256 === process.argv[3]
       && JSON.stringify(m.inputs) === JSON.stringify(want) && low === wantLow
       && Number(m.skip || 0) === Number(process.argv[5])
       && (process.argv[6] === "" || Number(m.bars) + Number(m.skip || 0) === Number(process.argv[6])) ? 0 : 1)' \
-      "$(pwd)/$out" "$want_s" "$want_d" "$inputs" "$skip" "$bars" "$lower" 2>/dev/null; then
+      "$(pwd)/$out" "$want_s" "$want_d" "$inputs" "$skip" "$bars" "$lower" "$app" 2>/dev/null; then
     echo "  reuse $out (script ${want_s:0:12}…, data ${want_d:0:12}…)"
   else
     echo "  run   $out <- $script $*"
