@@ -800,7 +800,7 @@ type Liq
     float fill      = 0.0           // zones: the deepest penetration share of the original range
     int   rc        = 0             // reason-code bits (RC_*; DOL §12.3)
     float dAtr      = na            // d = abs(P − C)/A (L2; the interim rank key until M17, S10)
-    float dTk       = na            // k = abs(P − C) in ticks (L2)
+    int   dTk       = na            // k = abs(P − C) in ticks (L2; ARCH §6.1, R-19: round(abs(P − C)/mintick))
     float pPrior    = na            // M17 caches (S10)
     int   rank      = na
 
@@ -2591,9 +2591,10 @@ f_mergeTarget(int cls, float x, float tol) =>
 // Merge a print x into j (DOL §3.3 step 3; ARCH §20.2 R-4, R-11). Same print: within 0.5 tick and printed on j's own
 // candle (printBar) or inside j's window [wT0, wT1) (printT) → no EQ count. Otherwise a chart print (countEq: chart
 // swings and range edges, with the EQ source on) counts eqCount and RC_EQ. An outer print (beyond P by > 0.5 tick)
-// shifts price, the bounds and anchorBar outward; the key never changes. x's source bit (and rcx) is set, and the
-// display source follows the naming order. Returns true when a field changed (a merge that changes nothing is none).
-f_mergeInto(Liq j, float x, int src, int printBar, int printT, bool countEq, int rcx) =>
+// shifts price, the bounds and anchorBar outward; the key never changes. x's source bit (and rcx) is set, RC_REENTRY
+// too when x is a registry entrant (reentry; R-4: every registry entrant, the merge path included), and the display
+// source follows the naming order. Returns true when a field changed (a merge that changes nothing is none).
+f_mergeInto(Liq j, float x, int src, int printBar, int printT, bool countEq, int rcx, bool reentry) =>
     float tick = syminfo.mintick
     float p0   = j.price
     int   eq0  = j.eqCount
@@ -2615,7 +2616,7 @@ f_mergeInto(Liq j, float x, int src, int printBar, int printT, bool countEq, int
         for t in openT
             if t.lvId == j.id
                 t.edge := j.nearEdge()
-    j.rc := f_setBit(f_setBit(j.rc, f_srcBit(src)), rcx)
+    j.rc := f_setBit(f_setBit(f_setBit(j.rc, f_srcBit(src)), rcx), reentry ? RC_REENTRY : 0)
     if f_srcOrder(src) > f_srcOrder(j.src)
         j.src := src
     j.price != p0 or j.eqCount != eq0 or j.rc != rc0 or j.src != src0 or j.anchorBar != ab0
@@ -2646,9 +2647,10 @@ f_roomFor(float d, int keepId) =>
     ok
 
 // Merge-or-create of a point level that passed its arrival checks (DOL §3.3 steps 1-3). A live key is skipped. With
-// reentry (a registry entry: countEq false, its own key and confT, RC_REENTRY on creation) a full pool admits it only
-// under the room rule. The creation assert counts, independently of f_mergeTarget, the live members of its merge
-// class within 0.10·A_t (DOL §5.5 invariant 2; checked on creation bars only, R-8). Returns 1 created, 2 merged, 0 none.
+// reentry (a registry entry: countEq false, its own key and confT, RC_REENTRY on creation or merge) a full pool
+// admits it only under the room rule. The creation assert counts, independently of f_mergeTarget, the live members of
+// its merge class within 0.10·A_t (DOL §5.5 invariant 2; checked on creation bars only, R-8). Returns 1 created, 2
+// merged, 0 none.
 f_insertLiq(int kind, int src, int tfSec, float px, int formT, int confT, int confBar, int printBar, int printT, int wT0, int wT1, bool countEq, int rcx, int keyTk, bool reentry, int keepId) =>
     int tk  = na(keyTk) ? math.round(px / syminfo.mintick) : keyTk
     int res = 0
@@ -2656,7 +2658,7 @@ f_insertLiq(int kind, int src, int tfSec, float px, int formT, int confT, int co
         float tol = EQ_ATR * atr14
         int   j   = f_mergeTarget(f_mClass(kind), px, tol)
         if j >= 0
-            if f_mergeInto(lqPool.get(j), px, src, printBar, printT, countEq, rcx)
+            if f_mergeInto(lqPool.get(j), px, src, printBar, printT, countEq, rcx, reentry)
                 s04.nMerge += 1
             res := 2
         else if not reentry or f_roomFor(math.abs(px - close), keepId)
@@ -2731,7 +2733,7 @@ f_pushExt(int kind, int src, int tfSec, float px, int formT, int t0, int bE, int
     ok
 
 // Registry re-entry (DOL §3.4; ARCH §20.2 R-4): each entry within 10·atrE of the close, oldest first, through the
-// merge path (countEq false) under its own key, RC_REENTRY on creation; a live, dead or traded key is skipped.
+// merge path (countEq false) under its own key, RC_REENTRY on creation or merge; a live, dead or traded key is skipped.
 // §13 calls it when τ mod 5 = 0 or an entry was pushed this bar. Returns the number created.
 f_reenterReg(int keepId) =>
     int n = 0
@@ -3396,8 +3398,9 @@ if barstate.isconfirmed and dataOK
 
     // (5) registry pushes (T2-T5) in the DOL §3.5 order: STF pivots, HTF pivots, PD, PW, PM, sessions, OR. A pivot
     // carries its row (src from the row, R-11); its window is its STF / HTF candle, which ends on the bar the current
-    // STF / HTF bar opened. PD / PW / PM: formT = the completed period's open (R4-R6 time[1]), only below the period's
-    // timeframe; their prints come from the period trackers when they match, else the anchor scan.
+    // STF / HTF bar opened. PD / PW / PM: formT = the completed period's open (R4-R6 time[1]; on the period's own
+    // timeframe the chart's time[1], high[1], low[1], ARCH §16.1, DOL T3; above it na, no candidate); their prints
+    // come from the period trackers when they match, else the anchor scan.
     if onStfSw
         int  sSecR = timeframe.in_seconds(f_tfSafe(tfS))
         int  bES   = sOpenB >= 0 ? sOpenB : bar_index
@@ -3412,17 +3415,17 @@ if barstate.isconfirmed and dataOK
             regNew := f_pushExt(KD_BSL, SRC_HTF, hSecR, htfPvH, htfPvHT, htfPvHT, bEH, f_barAtTime(htfPvHT, ANCHOR_MAX), htfPvHT + hSecR * 1000, high, low, 0) or regNew
         if newHtfPvL and htfLV
             regNew := f_pushExt(KD_SSL, SRC_HTF, hSecR, htfPvL, htfPvLT, htfPvLT, bEH, f_barAtTime(htfPvLT, ANCHOR_MAX), htfPvLT + hSecR * 1000, high, low, 0) or regNew
-    if onPd and newD and chSec < secD
+    if onPd and newD
         int bPdH = math.abs(dTrkH - pdH) <= syminfo.mintick * 0.5 ? dTrkHB : f_barAtTime(pdT, ANCHOR_MAX)
         int bPdL = math.abs(dTrkL - pdL) <= syminfo.mintick * 0.5 ? dTrkLB : f_barAtTime(pdT, ANCHOR_MAX)
         regNew := f_pushExt(KD_BSL, SRC_PD, secD, pdH, pdT, pdT, bar_index, bPdH, time, high, low, 0) or regNew
         regNew := f_pushExt(KD_SSL, SRC_PD, secD, pdL, pdT, pdT, bar_index, bPdL, time, high, low, 0) or regNew
-    if onPw and newW and chSec < secW
+    if onPw and newW
         int bPwH = math.abs(wTrkH - pwH) <= syminfo.mintick * 0.5 ? wTrkHB : f_barAtTime(pwT, ANCHOR_MAX)
         int bPwL = math.abs(wTrkL - pwL) <= syminfo.mintick * 0.5 ? wTrkLB : f_barAtTime(pwT, ANCHOR_MAX)
         regNew := f_pushExt(KD_BSL, SRC_PW, secW, pwH, pwT, pwT, bar_index, bPwH, time, high, low, 0) or regNew
         regNew := f_pushExt(KD_SSL, SRC_PW, secW, pwL, pwT, pwT, bar_index, bPwL, time, high, low, 0) or regNew
-    if onPm and newM and chSec < secM
+    if onPm and newM
         int bPm = f_barAtTime(pmT, ANCHOR_MAX)
         regNew := f_pushExt(KD_BSL, SRC_PM, secM, pmH, pmT, pmT, bar_index, bPm, time, high, low, 0) or regNew
         regNew := f_pushExt(KD_SSL, SRC_PM, secM, pmL, pmT, pmT, bar_index, bPm, time, high, low, 0) or regNew
@@ -3708,7 +3711,7 @@ if barstate.islast
         color  c    = activeLv.side == 1 ? cAbove : cBelow
         int    aX   = f_x(activeLv.anchorBar)
         string tip  = activeLv.tag() + "\nDistance " + f_fmtNum(activeLv.dAtr, "0.00", "ATR") + " [" + f_tag(0, LV2) + "]" +
-          "\nInterim target (build step S7): the nearest Active level 0.25-6 ATR away, kept while 0-6.6 ATR away until a nearer one leads for 2 bars. A level becomes Active on the bar after it is confirmed; a fair value gap or order block once price has left it by 1 ATR. No score and no probability are computed."
+          "\nInterim target (build step S7): the nearest Active level 0.25-6 ATR away, kept while 0-6.6 ATR away until a nearer one leads for 2 bars. A level becomes Active on the bar after it is confirmed; a fair value gap or order block once price has left it by 1 ATR (a chart one also 3 bars after it was confirmed). No score and no probability are computed."
         // its M05 region (display only, weight 0; DOL §4.3): one price area, not independent evidence
         if activeLv.regionId >= 0 and activeLv.regionId < lqRegions.size()
             Region rg = lqRegions.get(activeLv.regionId)
