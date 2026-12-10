@@ -164,6 +164,9 @@ NQ=(--data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower $DATA/NQ
 ES=(--data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000)
 GC=(--data $DATA/GC_1h.csv.gz --tf 60 --symbol GC --lower $DATA/GC_5m.csv.gz@5)
 BT=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --bars 8000 --lower $DATA/BTC_15m.csv.gz@15)
+# BTC from 2016-01-01 (bar 34,953; 8,000 bars): E6's BTC window starts in 2016; the first 8,000 bars (2012) are a thin
+# market (47 % of the bars print O = H = L = C), so B4 compares both windows
+BT16=(--data $DATA/BTC_1h.csv.gz --tf 60 --symbol BTC --skip 34953 --bars 42953 --lower $DATA/BTC_15m.csv.gz@15)
 $PY -c "import json; print(json.dumps({'styleIn': 'Swing'}))" > $OUT/s8_swing.inputs.json
 $PY -c "import json; print(json.dumps({'useOB': True, 'useBRK': True}))" > $OUT/s8_ob.inputs.json
 $PY -c "import json; print(json.dumps({'provSweep': True}))" > $OUT/s8_prov.inputs.json
@@ -200,9 +203,10 @@ run_if_stale $OUT/S8P_BTC60.json $PINE "${BT[@]}" --append $PR & pids+=($!)
 run_if_stale $OUT/S8P_ES5_ob.json $PINE "${ES[@]}" --inputs $OUT/s8_ob.inputs.json --append $PR & pids+=($!)
 wave
 run_if_stale $OUT/S8P_NQ60_swing.json $PINE "${NQ[@]}" --inputs $OUT/s8_swing.inputs.json --append $PR & pids+=($!)
-for c in keep agg tch; do run_if_stale $OUT/S8C_$c.json $OUT/S8_c$c.pine --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 4000 --append $PR & pids+=($!); done
+run_if_stale $OUT/S8P_BTC60_2016.json $PINE "${BT16[@]}" --append $PR & pids+=($!)
+for c in keep agg; do run_if_stale $OUT/S8C_$c.json $OUT/S8_c$c.pine --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 4000 --append $PR & pids+=($!); done
 wave
-for c in pri dupw ifvg; do run_if_stale $OUT/S8C_$c.json $OUT/S8_c$c.pine --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 4000 --append $PR & pids+=($!); done
+for c in tch pri dupw ifvg; do run_if_stale $OUT/S8C_$c.json $OUT/S8_c$c.pine --data $DATA/ES_5m.csv.gz --tf 5 --symbol ES --bars 4000 --append $PR & pids+=($!); done
 # B5 live run (provisional sweep ON), reused when the script, the probe, the data and the inputs are unchanged
 LIVE=$OUT/S8L_NQ60.json
 LSIG="DOL Price,Swept DOL Price,PARITY S2 DOL Price,PARITY S7 deadLive [L1],PARITY S7 nPool [L1],PARITY S7 nPark [L1],PARITY S7 nDead [L1],PARITY S8 ev [L3],PARITY S8 evAny [L3],PARITY S8 inv [L1],PARITY S8 nWatch [L1],PARITY S8 im [L3],PARITY S8 nZone [L1],PROBE S8 state,PROBE S8 acct,PROBE S8 nEp,PROBE S8 live"
@@ -216,7 +220,7 @@ fi
 wave
 [ $rr -eq 0 ] || { echo "a run failed; B2-B9 cannot be evaluated"; exit 1; }
 
-PRUNS="S8P_NQ60 S8P_ES5 S8P_GC60 S8P_BTC60 S8P_ES5_ob S8P_NQ60_swing"
+PRUNS="S8P_NQ60 S8P_ES5 S8P_GC60 S8P_BTC60 S8P_BTC60_2016 S8P_ES5_ob S8P_NQ60_swing"
 echo "B2 · invariant counters = 0 on every engine bar; B3 · caps (watch 32, FVG 60, iFVG 10; pool 40, registry 60, park 30, regions 40, dead ring 64)"
 node -e '
 const dir = process.argv[1], probe = new Set(process.argv[2].split(" ")); let b2 = true, b3 = true;
@@ -237,21 +241,29 @@ for (const run of process.argv.slice(3)) {
 console.log(b2 ? "B2: PASS" : "B2: FAIL"); console.log(b3 ? "B3: PASS" : "B3: FAIL"); process.exit((b2 ? 0 : 1) + (b3 ? 0 : 2));' "$(pwd)/$OUT" "$PRUNS" S8_NQ60 S8_ES5 S8_BTC60 $PRUNS || rc=1
 
 echo "B4 · lifecycle shares of first trade-throughs (point levels; GAP in the denominator) against E6 per TF and E6's cross-TF min-max"
-$PY - "$OUT" <<'PYEOF' && echo "B4: PASS (shares reported; gated: >= 50 episodes per run, destinations 7-12 seen)" || { echo "B4: FAIL"; rc=1; }
-import json, sys, math
-out = sys.argv[1]
-# DOL §6.1 (E6 A.3, B.1, D.2): share of first trade-throughs, % (sutr_lifecycle.E6_SHARES; AI-L20)
+$PY - "$OUT" "$DATA" <<'PYEOF' && echo "B4: PASS (shares reported; gated: >= 50 episodes per run, destinations 7-12 seen)" || { echo "B4: FAIL"; rc=1; }
+import json, sys, math, gzip, csv
+out, data = sys.argv[1:3]
+# DOL §6.1 (E6 A.3, B.1, D.2): pooled share of first trade-throughs per TF, % (sutr_lifecycle.E6_SHARES; AI-L20)
 E6 = {"1h": {"gap": 1.2, "rejected": 50.9, "reclaimedK1": 13.9, "reclaimedK2": 5.7, "accepted": 28.3, "failedBreakout": 12.9, "acceptedHeld": 15.4},
       "15m": {"gap": 1.3, "rejected": 48.9, "reclaimedK1": 14.6, "reclaimedK2": 5.9, "accepted": 29.4, "failedBreakout": 14.8, "acceptedHeld": 14.6},
       "5m": {"gap": 1.1, "rejected": 48.5, "reclaimedK1": 14.7, "reclaimedK2": 6.3, "accepted": 29.4, "failedBreakout": 15.1, "acceptedHeld": 14.3}}
 for v in E6.values():
     v["reclaimedAll"] = round(v["reclaimedK1"] + v["reclaimedK2"] + v["failedBreakout"], 1)
     v["consumed"] = v["acceptedHeld"]
+# E6 T2, the same series (apex/research/experiments/E6_sweep_lifecycle.md): GAP, WP + SR (= rejected + reclaimed at
+# k = 1, 2), UR (= accepted, K = N = 3), LR + FB (= DOL FB, which absorbs the late reclaim), AH. GC is not an E6 series.
+E6DS = {("1h", "NQ"): (3.0, 37.8 + 31.9, 27.2, 7.4 + 8.2, 11.4), ("1h", "ES"): (3.5, 37.7 + 31.8, 26.9, 8.2 + 7.3, 11.4),
+        ("1h", "BTC"): (0.4, 33.5 + 37.3, 28.8, 7.0 + 7.8, 13.9), ("5m", "ES"): (1.4, 35.6 + 35.6, 27.4, 7.5 + 7.5, 12.4)}
 KEYS = ("gap", "rejected", "reclaimedK1", "reclaimedK2", "accepted", "failedBreakout", "acceptedHeld", "reclaimedAll", "consumed")
 CNT = {"gap": "nGapEp", "rejected": "nRej", "reclaimedK1": "nK1", "reclaimedK2": "nK2", "accepted": "nAcc", "failedBreakout": "nFB", "acceptedHeld": "nAH"}
+def cmp(x, e, n):
+    se = 100.0 * math.sqrt(max(x / 100.0 * (1 - x / 100.0), 1e-12) / n)
+    return f"{x:.1f} (E6 {e:.1f}, {x - e:+.1f} pp = {(x - e) / se:+.1f} SE)"
 bad = 0; seen = set()
-for run, tf in (("S8P_NQ60", "1h"), ("S8P_ES5", "5m"), ("S8P_GC60", "1h"), ("S8P_BTC60", "1h"), ("S8P_ES5_ob", "5m"), ("S8P_NQ60_swing", "1h")):
-    p = json.load(open(f"{out}/{run}.json"))["plots"]
+for run, tf, sym, dfile in (("S8P_NQ60", "1h", "NQ", "NQ_1h"), ("S8P_ES5", "5m", "ES", "ES_5m"), ("S8P_GC60", "1h", "GC", "GC_1h"), ("S8P_BTC60", "1h", "BTC", "BTC_1h"),
+                            ("S8P_BTC60_2016", "1h", "BTC", "BTC_1h"), ("S8P_ES5_ob", "5m", "ES", "ES_5m"), ("S8P_NQ60_swing", "1h", "NQ", "NQ_1h")):
+    j = json.load(open(f"{out}/{run}.json")); p = j["plots"]; tm = set(j["times"])
     last = lambda k: [x for x in p[f"PROBE S8 {k}"] if x is not None][-1]
     n = last("nEp"); c = {k: last(v) for k, v in CNT.items()}
     c["reclaimedAll"] = c["reclaimedK1"] + c["reclaimedK2"] + c["failedBreakout"]; c["consumed"] = c["acceptedHeld"]
@@ -262,18 +274,29 @@ for run, tf in (("S8P_NQ60", "1h"), ("S8P_ES5", "5m"), ("S8P_GC60", "1h"), ("S8P
             seen.update(d for d in (int(x) % 1000 % 20, int(x) // 1000 % 20) if d)
     ok = n >= 50
     bad += 0 if ok else 1
+    # bar mechanics of the run window: bars that close at their high or low, and flat bars (O = H = L = C)
+    rows = [r for r in csv.DictReader(gzip.open(f"{data}/{dfile}.csv.gz", "rt")) if int(float(r["time"])) in tm]
+    ext = sum(1 for r in rows if r["close"] in (r["high"], r["low"])) / len(rows); flat = sum(1 for r in rows if r["open"] == r["high"] == r["low"] == r["close"]) / len(rows)
     row = []
     for k in KEYS:
         col = [E6[t][k] for t in E6]; lo, hi = min(col), max(col); x = 100.0 * c[k] / n if n else float("nan")
-        se = 100.0 * math.sqrt(max(x / 100.0 * (1 - x / 100.0), 1e-12) / n) if n else float("nan")
-        row.append(f"{k} {x:.1f} (E6 {E6[tf][k]:.1f}, {x - E6[tf][k]:+.1f} pp = {(x - E6[tf][k]) / se:+.1f} SE; cross-TF {lo:.1f}-{hi:.1f}{'' if lo <= x <= hi else ' OUTSIDE'})")
-    print(f"  [{run}] {tf}: {n} episodes{'' if ok else ' (< 50: FAIL)'}; unresolved {pend} (segment break {hole}, evicted {ev}, still watched {pend - hole - ev})")
-    print("    " + "; ".join(row))
+        row.append(f"{k} {cmp(x, E6[tf][k], n)} cross-TF {lo:.1f}-{hi:.1f}{'' if lo <= x <= hi else ' OUTSIDE'}")
+    print(f"  [{run}] {tf}: {n} episodes{'' if ok else ' (< 50: FAIL)'}; unresolved {pend} (segment break {hole}, evicted {ev}, still watched {pend - hole - ev});"
+          f" bars closing at their high or low {100 * ext:.1f} %, flat bars {100 * flat:.1f} %")
+    print("    vs E6 pooled " + tf + ": " + "; ".join(row))
+    ds = E6DS.get((tf, sym))
+    if ds:
+        mine = (100.0 * c["gap"] / n, 100.0 * (c["rejected"] + c["reclaimedK1"] + c["reclaimedK2"]) / n, 100.0 * c["accepted"] / n, 100.0 * c["failedBreakout"] / n, 100.0 * c["acceptedHeld"] / n)
+        print(f"    vs E6 {tf} {sym} (same series): " + "; ".join(f"{nm} {cmp(x, e, n)}" for nm, x, e in zip(("GAP", "WP+SR", "UR", "LR+FB", "AH"), mine, ds)))
 miss = [d for d in range(7, 13) if d not in seen]
 print(f"  destinations seen in the aggregate: {sorted(seen)}" + (f"; MISSING {miss}" if miss else ""))
 print("  SE = the binomial standard error of the run's share (sampling noise of n episodes; E6's own SE is far smaller).")
-print("  E6 differences come from the candidate set (APEX pool: style sources, merge at creation, budget trim, ejection; registry")
-print("  entries leave by raid-drop with no event) and the sample (one series per run; E6 pooled 21 series, 84,580 episodes).")
+print("  Differences: E6's pooled 1h row is 62 % BTC 2016-2025 (GAP 0.4 %), so CME series sit above its GAP share; the 2012 BTC")
+print("  window is a thin market whose trade-throughs close at their extreme, so few close back inside; DOL accepts at ts + 2")
+print("  (K = N = 3) and holds to ts + 13, E6 accepted at ts + 5 (6 closes) and held to ts + 16, so E6's LR + FB window is three")
+print("  closes longer: DOL's FB share sits below E6's LR + FB and its AH share above E6's AH by about as much; the rest is the candidate")
+print("  set (APEX pool: style sources, merge at creation, budget trim, ejection; registry entries leave by raid-drop with no")
+print("  event) and the sample (one series per run; E6 pooled 21 series, 84,580 episodes).")
 sys.exit(1 if bad or miss else 0)
 PYEOF
 
@@ -284,7 +307,7 @@ if (!L || L.error) { console.log(`  live run failed: ${L ? L.error : "no live re
 for (const [s, v] of Object.entries(L.signals)) { const bad = v.confirmed_mismatches || v.bars_without_confirmed_update;
   if (bad) ok = false; if (bad || s === "PROBE S8 live") console.log(`  ${s}: confirmed mismatches ${v.confirmed_mismatches}/${v.live_bars}, bars without a confirmed update ${v.bars_without_confirmed_update}, provisional ticks ${v.provisional_ticks}, differing from the confirmed value ${v.provisional_ticks_differing_from_final}`); }
 const tag = L.signals["PROBE S8 live"] ? L.signals["PROBE S8 live"].provisional_ticks_differing_from_final : 0, ua = L.alerts.on_unconfirmed_ticks;
-console.log(`  ${Object.keys(L.signals).length} signals, ${L.live_bars} live bars (${L.tick_source}); confirmed values equal the historical run's: ${ok ? "yes" : "NO"}`);
+console.log(`  ${Object.keys(L.signals).length} signals, ${L.live_bars} live bars (${L.tick_source}); confirmed values equal the historical run: ${ok ? "yes" : "NO"}`);
 console.log(`  unconfirmed ticks showing the 7a tag ${tag} (need > 0); alert events on unconfirmed ticks ${ua} (need = ${tag}: the PROVISIONAL alert only)`);
 if (!(tag > 0) || ua !== tag) ok = false;
 console.log(ok ? "B5: PASS" : "B5: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$LIVE" || rc=1
