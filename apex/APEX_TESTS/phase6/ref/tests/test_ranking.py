@@ -70,7 +70,7 @@ class Rig:
     def drop(self, x):
         self.es.m04.lqPool.remove(x)
 
-    def step(self, A=1.0, lvr=0.0, warm=False, m04ev=(), m06ev=(), i=None, assetClass=None):
+    def step(self, A=1.0, lvr=0.0, warm=False, m04ev=(), m06ev=(), i=None, assetClass=None, m03=None):
         ctx = self.ctx
         i = self.i if i is None else i
         bar = T.BarView(ctx, i)
@@ -81,6 +81,7 @@ class Rig:
         bo.m01 = T.M01Out(warm=warm, integInH=False, integShareH=0.0)
         bo.m04 = T.M04Out(events=list(m04ev))
         bo.m06 = T.M06Out(events=list(m06ev))
+        bo.m03 = m03
         out = R.step_m17(ctx, self.es, bar, bo)
         self.i = i + 1
         return out
@@ -241,13 +242,19 @@ class TestPrior(unittest.TestCase):
             self.assertAlmostEqual(T.derive_constants(H, 3600).d_app, want, places=3)
 
     def test_eta_star(self):
-        """MATH F-33 (AI-K11): RESEARCH eta directly; NONE logit(clamp(p0)); the 'dol' form logit(pPrior)."""
+        """MATH F-33 / ARCH §20.2 R-18 (AI-K11): logit(clamp(pPrior, 1e-6, 1 - 1e-6)) in both cells by default
+        (= the RESEARCH eta up to rounding); the pre-ruling 'arch' form is RESEARCH eta directly."""
         ctx5 = make_ctx(tf="5")
-        self.assertAlmostEqual(R.eta_star(ctx5, 1.0, 0.0, 60), 1.548, places=15)
+        self.assertEqual(R.option(ctx5, "m17_eta_form"), "dol")
+        p1 = R.f_pPrior(ctx5, 1.0, 0.0, 60)[0]
+        self.assertEqual(R.eta_star(ctx5, 1.0, 0.0, 60), math.log(p1 / (1.0 - p1)))
+        self.assertAlmostEqual(R.eta_star(ctx5, 1.0, 0.0, 60), 1.548, places=12)
         self.assertAlmostEqual(R.eta_star(ctx5, math.e, 0.0, 60), 1.548 - 1.053 - 0.174, places=12)
         self.assertAlmostEqual(R.eta_star(ctx5, 1.0, 0.2, 60), 1.548 - 0.573 * 0.2, places=12)
-        dol = make_ctx(tf="5", scenario={"m17_eta_form": "dol"})
-        self.assertAlmostEqual(R.eta_star(dol, 1.0, 0.0, 60), 1.548, places=12)
+        self.assertAlmostEqual(R.eta_star(ctx5, 1.0, -40.0, 60), math.log((1 - 1e-6) / 1e-6), places=6)   # clamp
+        arch = make_ctx(tf="5", scenario={"m17_eta_form": "arch"})
+        self.assertAlmostEqual(R.eta_star(arch, 1.0, 0.0, 60), 1.548, places=15)
+        self.assertAlmostEqual(R.eta_star(arch, 1.0, -40.0, 60), 1.548 + 0.573 * 40.0, places=12)
         ctx60 = make_ctx(tf="60")
         p = R.f_pPrior(ctx60, 2.0, 0.0, 60)[0]
         self.assertAlmostEqual(R.eta_star(ctx60, 2.0, 0.0, 60), math.log(p / (1 - p)), places=12)
@@ -486,16 +493,71 @@ class TestRanking(unittest.TestCase):
         self.assertIs(out.bestUp, y)
         self.assertEqual(out.tgtChgWhy[1], R.WHY_CHALLENGER)
 
-    def test_zero_distance_not_retained(self):
-        """DOL §8.3 rule 2 reads 0 < d: a close exactly on T ends its retention (AI-K1)."""
+    def test_zero_distance_retained(self):
+        """ARCH §20.2 R-16 (AI-K1): retained while 0 <= d <= 6.6, d = 0 included (a level at d = 0 is touched, not
+        traded); d na is not retained (band death, code 5); a challenger still needs 2 bars at d = 0."""
         rig = Rig(make_ctx())
         a = rig.liq(1, 100.5, st=6)
         b = rig.liq(1, 102.0)
         rig.step()
         a.price = 100.0                                # d = 0 (a cropped zone edge or a close on the level)
         out = rig.step()
-        self.assertIs(out.bestUp, b)
+        self.assertIs(out.bestUp, a)
+        self.assertEqual(out.tgtChgWhy[1], 0)
+        self.assertTrue(out.retained[1])
+        self.assertEqual(out.ranks[1], [a.key(), b.key()])
+        self.assertIsNone(out.role1[1])                # outside [0.25, 6]: no role-1 probe (R-20)
+        self.assertEqual(out.chalCount[1], 0)          # p(c) = p(2) < p(d~ 0.25): no challenge
+        out = rig.step(A=NaN)                          # d na: not retained, no eligible candidate either
+        self.assertIsNone(out.bestUp)
         self.assertEqual(out.tgtChgWhy[1], R.WHY_BAND)
+
+    def test_rank1_export_and_f30b_replay(self):
+        """ARCH §20.2 R-23 / MATH F-30b: the exported rank-1 key and pPrior per side, and T equal to
+        ref_s10_prior.challenger_step (the pure function, written separately) on every engine bar of a random run
+        with deaths, band exits, d = 0 closes and challengers, in both modes."""
+        import random
+        for mode, nch in (("BALANCED", 2), ("FAST", 1)):
+            rnd = random.Random(7)
+            rig = Rig(make_ctx(n=400, inputs={"mode": mode}))
+            self.assertEqual(T.CHALLENGER_BARS[T.Mode(rig.ctx.mode)], nch)
+            st = {1: (None, None, 0), -1: (None, None, 0)}         # (T key, kappa, ch) of the replay
+            for i in range(400):
+                for x in list(rig.es.m04.lqPool):
+                    if rnd.random() < 0.05:
+                        rig.drop(x)
+                    elif rnd.random() < 0.05:
+                        x.st = rnd.choice([3, 4, 6, 11, 8])
+                for _ in range(rnd.choice([0, 1, 2])):
+                    s = rnd.choice([1, -1])
+                    rig.liq(s, 100.0 + s * rnd.choice([0.0, 0.25, 1.0, 2.5, 5.0, 6.5, 9.0, rnd.randint(0, 40) / 4]),
+                            st=rnd.choice([3, 4, 6, 11]))
+                pool = {x.key(): x for x in rig.es.m04.lqPool}
+                pre = {k: int(x.st) for k, x in pool.items()}
+                A = rnd.choice([1.0, 2.0, 0.5, 1.25])
+                for x in pool.values():                           # a close on a level now and then (d = 0)
+                    if rnd.random() < 0.02:
+                        x.price = 100.0
+                out = rig.step(A=A)
+                for s in (1, -1):
+                    kT, kap, ch = st[s]
+                    inc = None
+                    if kT is not None:
+                        x = pool.get(kT)
+                        d = abs(x.price - 100.0) / A if x is not None else NaN
+                        inc = S10.Target(kT, x.pPrior if x is not None else NaN, d, pre.get(kT) if x else 13)
+                    c = out.rank1Key[s]
+                    cand = S10.Target(c, out.rank1P[s]) if c is not None else None
+                    if c is not None:
+                        self.assertEqual(out.rank1P[s], pool[c].pPrior)
+                        self.assertEqual(out.ranks[s][0] if out.ranks[s][0] == c else c, c)
+                    r = S10.challenger_step(inc, cand, kap, ch, nch, compare="raw")
+                    got = R._key(out.bestUp if s == 1 else out.bestDn)
+                    self.assertEqual(got, None if r.T is None else r.T.key, (mode, i, s))
+                    self.assertEqual(out.chalCount[s], r.ch, (mode, i, s))
+                    if r.why in (1, 5, 6):
+                        self.assertEqual(out.tgtChgWhy[s], r.why, (mode, i, s))
+                    st[s] = (got, r.chKey, r.ch)
 
     def test_only_eligible_become_new(self):
         """DOL §8.3 rule 4: after a death only an in-band candidate can be the new T."""
@@ -589,12 +651,65 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(rig.es.m17.classMismatch, 1)
 
     def test_rc_bits_other_than_m17_untouched(self):
-        """DOL §12.3: M17 clears and rewrites only its own dynamic bits."""
+        """DOL §12.3 / ARCH §20.2 R-14: M17 clears and rewrites only its own dynamic bits (M05's REGION_MULTI and
+        CONFLUENCE and the static bits stay)."""
         rig = Rig(make_ctx())
         x = rig.liq(1, 105.0)
-        x.rc = T.RC_SRC_SWING + T.RC_REGION_MULTI + T.RC_APPROACH + T.RC_IMMINENT
+        x.rc = (T.RC_SRC_SWING + T.RC_REGION_MULTI + T.RC_CONFLUENCE + T.RC_APPROACH + T.RC_IMMINENT
+                + T.RC_PRIOR_SWEEP + T.RC_ROUTE_FVG + T.RC_ROUTE_POOL + T.RC_ROUTE_RANGE + T.RC_ROUTE_PROT)
         rig.step()
-        self.assertEqual(x.rc, T.RC_SRC_SWING + T.RC_REGION_MULTI)
+        self.assertEqual(x.rc, T.RC_SRC_SWING + T.RC_REGION_MULTI + T.RC_CONFLUENCE)
+
+    def test_rc_prior_sweep(self):
+        """ARCH §20.2 R-14 (AI-K25): a same-side 7b or 8 event of any object in the last 24 engine bars (bar t
+        included) sets RC_PRIOR_SWEEP on that side's pool objects; other events and the other side do not."""
+        rig = Rig(make_ctx(n=40))
+        up, dn = rig.liq(1, 102.0), rig.liq(-1, 98.0)
+        gone = (T.KD_BSL, 1, T0)                       # a swept object no longer in the pool ("any object")
+        out = rig.step(m06ev=[T.LifeEvent(key=gone, side=-1, fromSt=4, toSt=6)])
+        self.assertEqual(out.priorSweep, {1: False, -1: False})
+        out = rig.step(m06ev=[T.LifeEvent(key=gone, side=1, fromSt=4, toSt=int(T.LiqState.SWEPT))])
+        self.assertTrue(out.priorSweep[1] and T.has_bit(up.rc, T.RC_PRIOR_SWEEP))
+        self.assertFalse(out.priorSweep[-1] or T.has_bit(dn.rc, T.RC_PRIOR_SWEEP))
+        for _ in range(23):                            # engine bars 2..24 after the sweep bar: 24 bars in all
+            out = rig.step()
+            self.assertTrue(T.has_bit(up.rc, T.RC_PRIOR_SWEEP))
+        out = rig.step()                               # the 25th engine bar: out of the window
+        self.assertFalse(out.priorSweep[1] or T.has_bit(up.rc, T.RC_PRIOR_SWEEP))
+        out = rig.step(m06ev=[T.LifeEvent(key=dn.key(), side=-1, fromSt=4, toSt=int(T.LiqState.REJECTED))])
+        self.assertTrue(out.priorSweep[-1] and T.has_bit(dn.rc, T.RC_PRIOR_SWEEP))
+
+    def test_rc_route_on_t_only(self):
+        """ARCH §20.2 R-14 / DOL §7.3 (AI-K26): on T only, counts inside the open route (C, P_T): live opposing FVGs
+        by near edge, live same-side point candidates (also below 0.25 ATR), live range edges, M03's protected
+        reference. Close 100, A = 2."""
+        rig = Rig(make_ctx())
+        tu = rig.liq(1, 103.0)                         # d 1.5: T+
+        td = rig.liq(-1, 97.0)                         # d 1.5: T-
+        rig.liq(1, 100.25, kind=T.KD_FVG_DN)           # bearish FVG near edge, d 0.125 (live, not eligible): FVG
+        rig.liq(1, 100.25, st=6)                       # same-side point level, d 0.125: POOL
+        rig.liq(1, 100.25, kind=T.KD_RNG_H)            # range edge (a point kind too): RANGE and POOL
+        rig.liq(1, 100.25, st=3, kind=T.KD_FVG_DN)     # not live: not counted
+        rig.liq(1, 104.0, kind=T.KD_FVG_DN)            # beyond T: not counted
+        rig.liq(-1, 99.75, kind=T.KD_FVG_UP)           # bullish FVG below, d 0.125: FVG for T- only
+        m03 = T.M03Out(protH=101.0, protL=103.5)       # protL outside T-'s route
+        out = rig.step(A=2.0, m03=m03)
+        self.assertIs(out.bestUp, tu)
+        self.assertIs(out.bestDn, td)
+        self.assertEqual(out.route[1], (1, 2, 1, True))
+        self.assertEqual(out.route[-1], (1, 0, 0, False))
+        for b in (T.RC_ROUTE_FVG, T.RC_ROUTE_POOL, T.RC_ROUTE_RANGE, T.RC_ROUTE_PROT):
+            self.assertTrue(T.has_bit(tu.rc, b))
+        self.assertTrue(T.has_bit(td.rc, T.RC_ROUTE_FVG))
+        self.assertFalse(any(T.has_bit(td.rc, b) for b in (T.RC_ROUTE_POOL, T.RC_ROUTE_RANGE, T.RC_ROUTE_PROT)))
+        route_bits = T.RC_ROUTE_FVG + T.RC_ROUTE_POOL + T.RC_ROUTE_RANGE + T.RC_ROUTE_PROT
+        for x in rig.es.m04.lqPool:
+            if x is not tu and x is not td:
+                self.assertEqual(x.rc & route_bits, 0)
+        out = rig.step(A=2.0)                          # no M03 output, same pool: PROT off, the rest unchanged
+        self.assertEqual(out.route[1], (1, 2, 1, False))
+        self.assertFalse(T.has_bit(tu.rc, T.RC_ROUTE_PROT))
+        self.assertEqual(R.route_counts(tu, 103.0, rig.es.m04.lqPool, None), (0, 0, 0, False))   # empty route
 
 
 # =====================================================================================================================

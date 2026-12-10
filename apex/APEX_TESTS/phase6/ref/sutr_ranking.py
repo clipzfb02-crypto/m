@@ -21,22 +21,25 @@ after E6, bo.m04/bo.m06 events of t for the change causes, es.m17 as of t-1, M21
        pPrior = f_pPrior(d) at d~ = clamp(d, 0.25, 6) (ARCH §8.2 with RT_math M-12), rank := na;
     2. per side: eligible = st in {4, 5, 6, 11} and 0.25 <= d <= 6 (DOL §8.1, AI-1); c = the rank-1 eligible
        candidate by pPrior descending, ties smaller d then smaller key (DOL §8.2); the incumbent T of t-1 is
-       retained while live and 0 < d <= 6.6 (DOL §8.3 rule 2, AI-4), else it died and T := c at once with the
-       counter reset (rule 1); a challenger c != T with pPrior(c) > pPrior(T) + 1e-6 counts bars on its key and
+       retained while live and 0 <= d <= 6.6 (ARCH §20.2 R-16; DOL §8.3 rule 2), else it died and T := c at once
+       with the counter reset (rule 1); a challenger c != T with pPrior(c) > pPrior(T) + 1e-6 counts bars on its key and
        takes over at n_ch = 2 (BALANCED) / 1 (FAST) (ARCH §8.3, §12.4; rule 3); otherwise the counter is 0;
-       only eligible candidates become a new T (rule 4). rank = position in (eligible + the retained incumbent);
-       the S10 assert "rank order = distance order" is counted (rankViol);
+       only eligible candidates become a new T (rule 4); this is MATH F-30b's pure function (R-23), and the rank-1
+       candidate's key and pPrior are exported per side (M17OutX.rank1Key/rank1P) for its replay. rank = position
+       in (eligible + the retained incumbent); the S10 assert "rank order = distance order" is counted (rankViol);
     3. leading destination (F-31): +1 if T+ exists and (no T- or pPrior(T+) > pPrior(T-) + 1e-6); -1 mirrored;
        else 0;
     4. Approaching (F-32; ARCH §6.2 row 4 <-> 5, edge E-2): on every lqPool object in state 4 or 5, st := 5 when
-       pPrior >= 0.5 (fallback d <= d_app = 0.33 H^0.57 when pPrior is na), else 4; the dynamic reason bits
-       RC_APPROACH (same predicate) and RC_IMMINENT (d <= 0.18) are cleared and rewritten on the pool (DOL §12.3);
+       pPrior >= 0.5 (fallback d <= d_app = 0.33 H^0.57 when pPrior is na), else 4; M17's dynamic reason bits are
+       cleared and rewritten on the pool (DOL §12.3; ARCH §20.2 R-14): RC_APPROACH (same predicate), RC_IMMINENT
+       (d <= 0.18), RC_PRIOR_SWEEP (a same-side 7b/8 event in the last 24 engine bars) and, on T only, RC_ROUTE_*
+       (DOL §7.3 counts, route_counts); RC_FRESH is not written (AI-K19);
     5. p_disp of each best target and probe candidate = clamp(pPrior + shift_b(d~), 0.01, 0.99), the shift from
        ctx.api('M21', 'f_shift')(es, Outcome.O5, b) (ARCH §10.3; a missing M21 raises NotImplementedError);
-    6. the Draw Score ring (ARCH §8.4 with RT_pine P-5, DOL §9, MATH F-33): eta* of T+ and T- (RESEARCH eta
-       directly, NONE logit(clamp(p0, 1e-6, 1 - 1e-6))) pushed on warm engine bars (bo.m01.warm), a side without a
-       target leaving its slot empty; the ring holds the last 500 bars (bar_index window) including bar t; a sorted
-       mirror is updated by binary search; DS = round_half_up(100 #{x <= eta}/#R) with #{x <= eta} =
+    6. the Draw Score ring (ARCH §8.4 with RT_pine P-5, DOL §9, MATH F-33): eta* of T+ and T-
+       (logit(clamp(pPrior, 1e-6, 1 - 1e-6)) in both cells, R-18) pushed on warm engine bars (bo.m01.warm), a side
+       without a target leaving its slot empty; the ring holds the last 500 bars (bar_index window) including bar t;
+       a sorted mirror is updated by binary search; DS = round_half_up(100 #{x <= eta}/#R) with #{x <= eta} =
        bisect_right (= DOL §9's binary_search_rightmost + equality fix), None ("DS -") while #R < 100 or on bars that
        are not warm;
     7. probe candidates for M21's issue step (E15): per (side, bucket) the nearest eligible candidate, T itself in
@@ -48,17 +51,15 @@ after E6, bo.m04/bo.m06 events of t for the change causes, es.m17 as of t-1, M21
     10. tgtChgWhy (VALIDATION_PLAN X-WHY cause codes, WHY_*), newLead (alert 8), invariant counters.
 
 Private subclasses (README "rules for module writers": subclass, never rename): M17StateX adds the ring's bar stamps
-and counters; M17OutX adds ETA50, eta*, ring size, role-1 keys, p_disp per probe key, the Classic zone, per-bar
-diagnostics; M17LastX adds the Debug-only P_up of races decided.
+and counters; M17OutX adds ETA50, eta*, ring size, role-1 keys, the rank-1 candidate's key and pPrior (R-23), p_disp
+per probe key, the Classic zone, per-bar diagnostics; M17LastX adds the Debug-only P_up of races decided.
 
 READINGS CHOSEN where ARCH is silent, ambiguous or contradicts itself (README "Open items" AI-K1 ... AI-K24; each
 is also an archIssue of the Phase 6 report). The scenario key in brackets switches the reading where one exists.
 
-AI-K1  Retention band. ARCH §8.3 says only "immediately when the incumbent dies"; DOL §8.3 rule 2 / AI-4 (flagged
-       "architect to confirm") retains the incumbent while live and 0 < d <= 6.6 (v2 1.1 x 6), below 0.25 too.
-       ARCH §8.2's RT_math note presupposes retention below 0.25 ("a target retained at d < 0.25"), so DOL is used
-       in full; 6.6 is DOL's constant (RETAIN_HI). Leaving (0, 6.6] counts as death (WHY_BAND). d = 0 exactly
-       (close on the level) is not retained (literal "0 < d").
+AI-K1  Retention band (ruled: ARCH §20.2 R-16). The incumbent is retained while live and 0 <= d <= 6.6 (v2 1.1 x 6),
+       below 0.25 too, d = 0 included (a level at d = 0 is touched, not traded); d na is not retained. Leaving
+       [0, 6.6] counts as death (WHY_BAND). (The pre-ruling literal DOL "0 < d" dropped T at d = 0; verifier fix.)
 AI-K2  Rank of a retained incumbent outside the band: DOL §8.1 ranks it ("except a retained incumbent"); ARCH §8.3
        ranks only in-band candidates. SUT-R ranks it (rank by pPrior at d~, which ties or beats every in-band
        candidate below 0.25 and loses to every in-band candidate above 6) and lists it in M17Out.ranks, which the
@@ -84,9 +85,10 @@ AI-K8  Ring window: ARCH "the last 500 confirmed bars after warm-up" (bars) vs R
 AI-K9  The ring includes bar t's own values when DS is computed (MATH F-33 spec-fill; ref_s10 default).
 AI-K10 DS on a bar that is not warm: ARCH only says "DS - while #R < 100". SUT-R (with ref_s10) gives DS only on
        warm engine bars; identical unless `warm` falls back to false after it was true.
-AI-K11 eta*: ARCH §8.4 / DOL §9 write logit pPrior (clamped 1e-6) for both cells; MATH F-33 uses the RESEARCH eta
-       directly. Mathematically identical; they can differ by float rounding, which can reorder exact ties in the
-       ring. MATH's form is the default ["m17_eta_form": "arch" | "dol"].
+AI-K11 eta* (ruled: ARCH §20.2 R-18; MATH F-33 corrected): logit(clamp(pPrior, 1e-6, 1 - 1e-6)) in both cells, the
+       default ("dol", ref_s10's default). "arch" = the pre-ruling form (RESEARCH eta directly), within ~1e-12;
+       float rounding can reorder exact ring ties only ["m17_eta_form": "dol" | "arch"]. (Verifier fix: the default
+       was "arch".)
 AI-K12 MATH F-33's text says binary_search_leftmost; ARCH §8.4 and DOL §9/AI-6 correct it to rightmost + equality
        fix. ARCH: #{x <= v} = bisect_right ["m17_ds_count": "raw" | "tv9_fix" (DOL's Pine form with nine-digit
        `<=`)].
@@ -111,11 +113,12 @@ AI-K18 tgtChgWhy numbering (ARCH names the causes in VALIDATION_PLAN X-WHY, neve
        states: 7b, 8, 12, 13 by HOLE, ...), WHY_EJECT 3 / WHY_TRIM 4 (M04 events 13 / 14 of t), WHY_BAND 5 (still
        live but outside the retention band), WHY_CHALLENGER 6, WHY_UNEXPLAINED 7 (gone with no event; counted, X-WHY
        wants 0). The probe maps these numbers (AI-R2).
-AI-K19 Dynamic reason bits: DOL §12.3 gives the dynamic range to "M05 and M17" without assigning bits. M17 writes
-       RC_APPROACH and RC_IMMINENT (ARCH §6.2 row 4 <-> 5: "optional imminent d <= 0.18, reason code only").
-       RC_FRESH ("age <= 1 trading day", left to M17 by the liquidity writer, R-L19) and RC_PRIOR_SWEEP ("same-side
-       first trade-through in the last 24 bars") have no owner and an undefined unit ("trading day"; bars or engine
-       bars); SUT-R does not write them (they stay 0, weight 0). RC_ROUTE_* (path resistance) likewise.
+AI-K19 Dynamic reason bits (ruled: ARCH §20.2 R-14). M17 writes RC_APPROACH and RC_IMMINENT (ARCH §6.2 row 4 <-> 5),
+       RC_PRIOR_SWEEP (AI-K25) and RC_ROUTE_FVG/_POOL/_RANGE/_PROT on T only (AI-K26); each is cleared and rewritten
+       on every lqPool object every engine bar (verifier addition). RC_FRESH ("confT in the current or previous
+       trading day of M12's tdIdx; the UTC date with no template") is NOT written: sutr_types.M12Out has no tdIdx
+       (R-14 is tagged "S6 follow-up"; interface gap), so the bit stays 0 (weight 0; compared by no S10 interface
+       or VALIDATION_PLAN check).
 AI-K20 The prior source can flip within a run after warm-up when lvr becomes na (RESEARCH -> NONE), which ARCH §8.4
        says cannot happen ("the source is fixed for the run"). Not special-cased; counted (cellFlipsWarm).
 AI-K21 Asset class: ARCH §8.2 applies the root sets only when syminfo.type == "futures"; sutr_types.asset_class
@@ -130,6 +133,13 @@ AI-K22 Classic zone (ARCH §13.2, DOL §8.4): "the leading destination, with a 2
 AI-K23 Comparisons: TradingView rounds float comparison operands to 9 digits, PineTS (SUT-P) does not. Raw by
        default (as the lifecycle's AI-L18) ["m17_compare": "raw" | "tv9"]; the rank sort itself is on raw floats.
        Phi is the Numerical Recipes erfc (MATH F-28) ["m17_phi": "nr" | "exact"].
+AI-K25 RC_PRIOR_SWEEP (R-14, DOL §12.3): a bo.m06 event of any object with toSt 7 (7b) or 8 on side s within the
+       last 24 engine bars, bar t included (the engine bar counter, not bar_index), sets the bit on every lqPool
+       object of side s (the predicate is per side; R-14 names no narrower scope).
+AI-K26 RC_ROUTE_* (R-14, DOL §7.3) on T only: route = the open interval between C_t and P_T; counted objects are lqPool
+       objects in {4, 5, 6, 11} other than T: _FVG opposing FVGs (KD_FVG_DN for +1, KD_FVG_UP for -1) by near
+       edge, _POOL same-side point kinds, _RANGE KD_RNG_H/L; _PROT M03's protH/protL inside the route. A bit is set
+       when its count is >= 1; the counts are in M17OutX.route. RC_ROUTE_BREAK is M12's readout (DOL §12.3).
 AI-K24 dTk is the absolute distance in ticks, round(abs(P - C)/mintick) (DOL §12.1 field 4 "192 ticks"); ARCH
        names the field without a formula. dAtr/dTk/pPrior are cached on every lqPool object, imPark is not ranked
        and keeps its caches (a parked zone lies beyond 10 atrE > 6 ATR).
@@ -159,16 +169,21 @@ import ref_s10_prior as S10  # noqa: E402  (Phase 5 S10 prior reference; VALIDAT
 import refcommon as rc  # noqa: E402  (round9: TradingView's nine-digit comparison)
 from sutr_types import (  # noqa: E402
     APPROACH_P, BAND_HI, BAND_LO, CHALLENGER_BARS, DS_MIN_VALUES, DS_RING_BARS, ENERGY_ROOTS, EQIDX_ROOTS,
-    IMMINENT_ATR, LIVE_TARGET_STATES, METALS_ROOTS, P_DISP_CLAMP, RC_APPROACH, RC_IMMINENT, SIGMA1, AssetClass,
+    IMMINENT_ATR, KD_FVG_DN, KD_FVG_UP, KD_RNG_H, KD_RNG_L, LIVE_TARGET_STATES, METALS_ROOTS, P_DISP_CLAMP,
+    RC_APPROACH, RC_IMMINENT, RC_PRIOR_SWEEP, RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_PROT, RC_ROUTE_RANGE, SIGMA1,
+    ZONE_KINDS, AssetClass,
     BarOutputs, BarView, EngineState, Key, Liq, LiqState, M17Last, M17Out, M17State, Mode, NaN, Outcome, PriorCell,
     RunContext, SymbolInfo, bucket_of, has_bit, isna, pine_round, set_bit,
 )
 
 # ---- constants (the ones not in sutr_types) -------------------------------------------------------------------------
-RETAIN_LO, RETAIN_HI = 0.0, 6.6      # incumbent retention 0 < d <= 6.6 (DOL §8.3 rule 2, AI-4; AI-K1)
+RETAIN_LO, RETAIN_HI = 0.0, 6.6      # incumbent retention 0 <= d <= 6.6 (ARCH §20.2 R-16; DOL §8.3; AI-K1)
 LEAD_EPS = 1e-6                      # strict margin of the challenger and the leading side (ARCH §8.3; F-31)
 CLASSIC_CHAL_BARS = 2                # Classic zone side challenger, any mode (ARCH §13.2)
 ETA50_GT120 = 999                    # "> 120 bars" (the S10 export code; AI-K13)
+PRIOR_SWEEP_BARS = 24                # RC_PRIOR_SWEEP window in engine bars (ARCH §20.2 R-14; DOL §12.3; AI-K25)
+_M17_DYN_BITS = (RC_APPROACH, RC_IMMINENT, RC_PRIOR_SWEEP, RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_RANGE,
+                 RC_ROUTE_PROT)      # the dynamic bits M17 clears and rewrites every engine bar (R-14; not RC_FRESH)
 RESEARCH_CLASSES = (AssetClass.EQIDX, AssetClass.ENERGY)
 RESEARCH_TF_MAX_SEC = 900            # chart TF <= 15 min (ARCH §8.2; MATH F-05 timeframe.in_seconds() <= 900)
 RESEARCH_H = 60
@@ -184,7 +199,7 @@ WHY_NAMES = {WHY_NONE: "none", WHY_FIRST: "first", WHY_LIFECYCLE: "lifecycle", W
 OPTIONS: Dict[str, Tuple[Any, ...]] = {
     "m17_compare": ("raw", "tv9"),            # AI-K23
     "m17_phi": ("nr", "exact"),               # AI-K23 (MATH F-28)
-    "m17_eta_form": ("arch", "dol"),          # AI-K11
+    "m17_eta_form": ("dol", "arch"),          # AI-K11 (R-18: logit of the clamped pPrior in both cells)
     "m17_ring_window": ("bars", "engine"),    # AI-K8
     "m17_ds_count": ("raw", "tv9_fix"),       # AI-K12
     "m17_verify_ds": (False, True),           # brute-force DS check on every bar (tests, smoke)
@@ -283,8 +298,8 @@ def f_pPrior(ctx: RunContext, d: float, lvr: float, H: int) -> Tuple[float, int]
 
 
 def eta_star(ctx: RunContext, d: float, lvr: float, H: int) -> float:
-    """eta* of a target at distance d (MATH F-33; AI-K11): RESEARCH eta directly, NONE logit(clamp(p0, 1e-6,
-    1 - 1e-6)); 'dol' form logit(clamp(pPrior)) for both. na -> NaN."""
+    """eta* of a target at distance d (MATH F-33; ARCH §20.2 R-18; AI-K11): logit(clamp(pPrior, 1e-6, 1 - 1e-6))
+    in both cells ('dol', default); 'arch' = RESEARCH eta directly, NONE logit(clamp(p0)). na -> NaN."""
     if isna(d):
         return NaN
     cell = prior_cell(ctx, lvr, H)
@@ -371,6 +386,8 @@ class M17StateX(M17State):
     lastCellWarm: Optional[int] = None
     classMismatch: int = 0                  # AI-K21: bars where bo.m02.assetClass != the ARCH class
     dsVerifyMismatch: int = 0               # m17_verify_ds: DS != brute force over the ring (0)
+    lastSweepEng: Dict[int, Optional[int]] = field(default_factory=lambda: {1: None, -1: None})   # engineBars of the
+                                            # last same-side 7b/8 event (RC_PRIOR_SWEEP, R-14)
     changes: Dict[int, int] = field(default_factory=lambda: {k: 0 for k in WHY_NAMES})   # T changes by cause
 
 
@@ -387,6 +404,8 @@ class M17OutX(M17Out):
     etaStarDn: float = NaN
     ringN: int = 0                          # #R after this bar's update
     role1: Dict[int, Optional[Key]] = field(default_factory=lambda: {1: None, -1: None})   # role-1 probe key
+    rank1Key: Dict[int, Optional[Key]] = field(default_factory=lambda: {1: None, -1: None})   # c: rank-1 eligible
+    rank1P: Dict[int, float] = field(default_factory=lambda: {1: NaN, -1: NaN})   # pPrior(c) (R-23 F-30b replay)
     pDispByKey: Dict[Key, float] = field(default_factory=dict)   # p_disp of every probe candidate (frozen at issue)
     classicSide: int = 0
     classicTarget: Optional[Liq] = None
@@ -396,6 +415,9 @@ class M17OutX(M17Out):
     nEligible: Dict[int, int] = field(default_factory=lambda: {1: 0, -1: 0})
     imminentUp: bool = False
     imminentDn: bool = False
+    priorSweep: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})   # RC_PRIOR_SWEEP per side
+    route: Dict[int, Optional[Tuple[int, int, int, bool]]] = field(default_factory=lambda: {1: None, -1: None})
+                                            # DOL §7.3 on T: (nOppFvg, nNearPool, nRange, crossProt); None without T
 
 
 # =====================================================================================================================
@@ -420,7 +442,8 @@ def _in_band(d: float, mode: str) -> bool:
 
 
 def _retained(d: float, mode: str) -> bool:
-    return _cmp(d, ">", RETAIN_LO, mode) and _cmp(d, "<=", RETAIN_HI, mode)
+    """ARCH §20.2 R-16: 0 <= d <= 6.6, d = 0 included; d na is not retained (Pine comparisons with na are false)."""
+    return _cmp(d, ">=", RETAIN_LO, mode) and _cmp(d, "<=", RETAIN_HI, mode)
 
 
 def _death_cause(key: Key, live_obj: Optional[Liq], bo: BarOutputs) -> int:
@@ -447,6 +470,8 @@ def _select_side(ctx: RunContext, st: M17StateX, side: int, pool: List[Liq], bo:
     elig = sorted((x for x in live if _in_band(x.dAtr, mode)), key=_rank_key)   # na d is never in band
     out.nEligible[side] = len(elig)
     c = elig[0] if elig else None
+    out.rank1Key[side] = _key(c)                     # ARCH §20.2 R-23: exported for the MATH F-30b replay
+    out.rank1P[side] = c.pPrior if c is not None else NaN
     prev = st.bestUp if side == 1 else st.bestDn
     prev_key = _key(prev)
     why = WHY_NONE
@@ -503,6 +528,31 @@ def _select_side(ctx: RunContext, st: M17StateX, side: int, pool: List[Liq], bo:
             st.unexplained += 1
         out.newLead[side] = T is not None
     return T
+
+
+def route_counts(T: Liq, C: float, pool: Sequence[Liq], m03: Any, mode: str = "raw") -> Tuple[int, int, int, bool]:
+    """DOL §7.3 path resistance of a target T (ARCH §20.2 R-14; AI-K26): the route is the open price interval
+    between C_t and P_T. nOppFvg = live opposing FVGs (bearish KD_FVG_DN for side +1, bullish KD_FVG_UP for side -1)
+    whose near edge (`price`) lies inside it; nNearPool = live same-side point candidates inside it (any d); nRange =
+    live range-box edges (KD_RNG_H/L) inside it; crossProt = M03's protected reference (protH for +1, protL for -1)
+    inside it. "Live" = st in {4, 5, 6, 11}; lqPool only (imPark lies beyond 10 atrE); T itself is never counted."""
+    if isna(C) or isna(T.price):
+        return 0, 0, 0, False
+    lo, hi = min(C, T.price), max(C, T.price)
+
+    def inside(px: float) -> bool:
+        return _cmp(px, ">", lo, mode) and _cmp(px, "<", hi, mode)
+
+    opp = KD_FVG_DN if T.side > 0 else KD_FVG_UP
+    n_fvg = n_pool = n_rng = 0
+    for x in pool:
+        if x is T or int(x.st) not in _LIVE or not inside(x.price):
+            continue
+        n_fvg += int(x.kind == opp)
+        n_pool += int(x.side == T.side and x.kind not in ZONE_KINDS)
+        n_rng += int(x.kind in (KD_RNG_H, KD_RNG_L))
+    prot = NaN if m03 is None else (m03.protH if T.side > 0 else m03.protL)
+    return n_fvg, n_pool, n_rng, inside(prot)
 
 
 def _classic(st: M17StateX, lead: int, best: Dict[int, Optional[Liq]]) -> None:
@@ -583,11 +633,19 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
     # 4. Approaching: derived state 4 <-> 5 and the dynamic bits (ARCH §6.2, §8.3; DOL §8.5, §12.3) ----------------
     d_app = ctx.hc.d_app
+    if bo.m06 is not None:                           # RC_PRIOR_SWEEP (R-14): a same-side 7b or 8 event, any object
+        for e in bo.m06.events:
+            if int(e.toSt) in (int(LiqState.SWEPT), int(LiqState.REJECTED)) and e.side in (1, -1):
+                st.lastSweepEng[e.side] = st.engineBars
+    for s in (1, -1):
+        ls = st.lastSweepEng[s]
+        out.priorSweep[s] = ls is not None and st.engineBars - ls < PRIOR_SWEEP_BARS
     for x in pool:
-        if has_bit(x.rc, RC_APPROACH):
-            x.rc -= RC_APPROACH
-        if has_bit(x.rc, RC_IMMINENT):
-            x.rc -= RC_IMMINENT
+        for b in _M17_DYN_BITS:
+            if has_bit(x.rc, b):
+                x.rc -= b
+        if out.priorSweep.get(x.side, False):
+            x.rc = set_bit(x.rc, RC_PRIOR_SWEEP)
         if int(x.st) not in _LIVE:
             continue
         appr, fb = approaching(x.pPrior, x.dAtr, d_app, mode)
@@ -608,6 +666,11 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             out.dAtrUp, out.pPriorUp, out.approachingUp, out.imminentUp = T.dAtr, T.pPrior, appr, imm
         else:
             out.dAtrDn, out.pPriorDn, out.approachingDn, out.imminentDn = T.dAtr, T.pPrior, appr, imm
+        rt = route_counts(T, C, pool, bo.m03, mode)  # RC_ROUTE_* on T only (R-14; DOL §7.3)
+        out.route[s] = rt
+        for b, on in zip((RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_RANGE, RC_ROUTE_PROT), rt):
+            if on:
+                T.rc = set_bit(T.rc, b)
 
     # 5. probe candidates (ARCH §10.2; DOL §10.3) and p_disp (ARCH §10.3) ----------------------------------------
     for s in (1, -1):
@@ -691,6 +754,6 @@ __all__ = [
     "RETAIN_LO", "RETAIN_HI", "LEAD_EPS", "CLASSIC_CHAL_BARS", "ETA50_GT120", "VALIDATED_CELLS", "OPTIONS",
     "WHY_NONE", "WHY_FIRST", "WHY_LIFECYCLE", "WHY_EJECT", "WHY_TRIM", "WHY_BAND", "WHY_CHALLENGER",
     "WHY_UNEXPLAINED", "WHY_NAMES", "option", "asset_class_arch", "research_static", "prior_cell", "f_pPrior",
-    "eta_star", "eta50", "approaching", "p_disp", "draw_score", "M17StateX", "M17LastX", "M17OutX", "init_m17",
-    "step_m17", "SIGMA1",
+    "eta_star", "eta50", "approaching", "p_disp", "draw_score", "route_counts", "PRIOR_SWEEP_BARS", "M17StateX",
+    "M17LastX", "M17OutX", "init_m17", "step_m17", "SIGMA1",
 ]

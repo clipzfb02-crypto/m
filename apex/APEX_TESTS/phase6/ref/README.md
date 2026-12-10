@@ -584,7 +584,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   short:
   - AI-K1 retention: ARCH §8.3 "immediately when the incumbent dies" only vs DOL §8.3 / AI-4 (retain while live and
     0 < d ≤ 6.6, below 0.25 too; ARCH §8.2's RT_math note presupposes it): DOL; leaving (0, 6.6] is a BAND death,
-    d = 0 is not retained.
+    d = 0 is not retained. Ruled by §20.2 R-16: 0 ≤ d ≤ 6.6, d = 0 included (fixed in the verification,
+    2026-12-10).
   - AI-K2 a retained incumbent outside the band is ranked and listed in `M17Out.ranks` (DOL §8.1) although ARCH §8.3
     ranks in-band candidates only (the scaffold said "in-band keys").
   - AI-K3 ties: ARCH orders by pPrior only; DOL adds smaller d, then smaller key (lexicographic (kind, keyTk, formT)).
@@ -597,7 +598,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - AI-K8 ring window: bar_index [t−499, t] (ARCH "500 confirmed bars") vs RT_pine slot form vs 500 engine bars;
     option `m17_ring_window`. AI-K9 the ring includes bar t. AI-K10 DS only on warm bars.
   - AI-K11 η*: MATH F-33 η vs ARCH/DOL logit(pPrior); equal up to float rounding (can reorder exact ties); option
-    `m17_eta_form`.
+    `m17_eta_form`. Ruled by §20.2 R-18: logit of the clamped pPrior in both cells, now the default `dol` (the
+    default was `arch`; fixed in the verification, 2026-12-10).
   - AI-K12 MATH F-33 text "binary_search_leftmost" vs ARCH §8.4 / DOL AI-6 rightmost + equality fix: bisect_right;
     option `m17_ds_count` = `tv9_fix` for the Pine nine-digit form.
   - AI-K13 ETA50: §8.5 "Detailed/Debug only" vs §4.2 E10 and BUILD_PLAN S10 interfaces: computed every engine bar,
@@ -609,7 +611,14 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - AI-K18 `tgtChgWhy` numbers are SUT-R's (X-WHY names causes, ARCH numbers none): 1 first, 2 lifecycle, 3 eject,
     4 trim, 5 band, 6 challenger, 7 unexplained (AI-R2).
   - AI-K19 M17 writes RC_APPROACH and RC_IMMINENT; RC_FRESH, RC_PRIOR_SWEEP and RC_ROUTE_* have no owner and an
-    undefined unit; not written.
+    undefined unit; not written. Ruled by §20.2 R-14 (M17 owns RC_FRESH, RC_PRIOR_SWEEP and RC_ROUTE_*): RC_PRIOR_SWEEP and
+    RC_ROUTE_* are written since the verification (2026-12-10; readings AI-K25, AI-K26); RC_FRESH is not, because
+    `M12Out` has no trading-day index `tdIdx` (interface gap, R-14's S6 follow-up).
+  - AI-K25 (verification) RC_PRIOR_SWEEP: a `bo.m06` event with toSt 7 or 8 on side σ within the last 24 engine bars
+    (bar t included) sets the bit on every `lqPool` object of side σ.
+  - AI-K26 (verification) RC_ROUTE_* on T only: the open route (C_t, P_T); live (4, 5, 6, 11) `lqPool` objects other
+    than T: `_FVG` opposing FVGs by near edge (KD_FVG_DN for +1, KD_FVG_UP for −1), `_POOL` same-side point kinds,
+    `_RANGE` KD_RNG_H/L; `_PROT` M03's protH/protL inside the route; counts in `M17OutX.route`.
   - AI-K20 the prior cell can flip after warm-up when lvr becomes na, which ARCH §8.4 says cannot happen; counted.
   - AI-K21 `sutr_types.asset_class` omits ARCH §8.2's `syminfo.type == "futures"` clause; f_pPrior uses
     `asset_class_arch`; mismatches counted.
@@ -734,7 +743,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | R-L20 merge tolerance | R-8 | adopted (VALIDATION_PLAN DEV-44) |
 | R-L21 re-merge every τ mod 5 | R-4 | adopted (a no-op re-merge is not counted) |
 | R-L22 eligibility | R-15 | adopted ({4, 5, 6, 11}) |
-| AI-K1 retention | R-16 | **change**: retain while 0 ≤ d ≤ 6.6 (d = 0 included) |
+| AI-K1 retention | R-16 | **change** (done in the verification, 2026-12-10): retain while 0 ≤ d ≤ 6.6 (d = 0 included) |
 | AI-K2 out-of-band incumbent listed | R-15 | adopted |
 | AI-K3 ties | R-17 | adopted (pPrior, d, key) |
 | AI-K4 eligible states | R-15 | adopted |
@@ -742,7 +751,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-K6 Approaching | R-17 | adopted (every pool object in 4/5) |
 | AI-K7 d_app guard | R-17 | adopted (guard only, counted) |
 | AI-K8 / K9 / K10 ring window | R-18 | adopted (`bar_index` [t−499, t], bar t included, DS on warm bars) |
-| AI-K11 η* | R-18 | adopted (logit of the clamped pPrior in both cells) |
+| AI-K11 η* | R-18 | adopted (logit of the clamped pPrior in both cells; the default `m17_eta_form` was the pre-ruling `arch` and is `dol` since the verification, 2026-12-10) |
 | AI-K12 leftmost vs rightmost | R-18 | adopted (rightmost + equality fix; MATH F-33 corrected) |
 | AI-K13 ETA50 | R-19 | adopted (every engine bar; Detailed/Debug only) |
 | AI-K14 first touch | R-19 | adopted |
@@ -750,7 +759,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-K16 probe population | R-20 | adopted (nearest eligible) |
 | AI-K17 pDisp shift | R-20 | adopted |
 | AI-K18 `tgtChgWhy` | R-21 | adopted (1 first, 2 lifecycle, 3 eject, 4 trim, 5 band, 6 challenger, 7 unexplained) |
-| AI-K19 RC owners | R-14 | **change**: M17 writes `RC_FRESH` (from M12 `tdIdx`), `RC_PRIOR_SWEEP` (7b/8 on that side in the last 24 engine bars), `RC_ROUTE_*` (T_σ only); M05 writes `RC_REGION_MULTI`, `RC_CONFLUENCE` |
+| AI-K19 RC owners | R-14 | **change**: M17 writes `RC_FRESH` (from M12 `tdIdx`), `RC_PRIOR_SWEEP` (7b/8 on that side in the last 24 engine bars), `RC_ROUTE_*` (T_σ only); M05 writes `RC_REGION_MULTI`, `RC_CONFLUENCE`. Done in the verification (2026-12-10) for `RC_PRIOR_SWEEP` and `RC_ROUTE_*` (AI-K25, AI-K26); `RC_FRESH` waits for `M12Out.tdIdx` |
 | AI-K20 prior cell flip | R-22 | adopted (per bar, counted, ring kept; ARCH §8.4 corrected) |
 | AI-K21 asset class | R-22 | **change**: `sutr_types.asset_class` applies ARCH §8.2's `syminfo.type == "futures"` clause |
 | AI-K22 Classic zone | R-19 | adopted |
@@ -804,10 +813,13 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
   - region centre and families (R-13; per member, zone members in the imbalance family only, R-57: the current `bin(mask).count("1")` counts source bits, not families);
   - `RC_REENTRY` on park entrants.
 - `sutr_lifecycle` (done in the verification, 2026-12-10): non-engine trade-through window, used by every E3 price test (L4, L6-L7, Z2-Z4, the watch penetration and the raid-drop; R-7, R-56); `maxAway` on zones only (R-1); parked zones unranked in the aggregate (R-5).
-- `sutr_ranking`:
-  - retention at d = 0;
-  - the RC owners of R-14;
-  - export the rank-1 key and `pPrior` for the F-30b replay.
+- `sutr_ranking` (done in the verification, 2026-12-10, except `RC_FRESH`):
+  - retention at d = 0 (R-16);
+  - η* default = logit of the clamped pPrior (R-18);
+  - the RC owners of R-14: `RC_PRIOR_SWEEP` and `RC_ROUTE_*` written; `RC_FRESH` still needs `M12Out.tdIdx` (add it
+    to `sutr_types` with the M12 trading-day index, then write the bit in M17);
+  - export the rank-1 key and `pPrior` for the F-30b replay (`M17OutX.rank1Key`, `rank1P`; the smoke replays T
+    through `ref_s10_prior.challenger_step` on every engine bar).
 - `sutr_types`:
   - KD/SRC renumbering;
   - `asset_class` futures clause;

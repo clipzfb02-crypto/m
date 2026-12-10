@@ -3,9 +3,11 @@
 Not a unittest and not a statistic: it checks that E10 runs on real bars after the real E3 (sutr_lifecycle.py) and
 E5-E7 (sutr_liquidity.py), and that the ranking invariants hold on every engine bar:
   rank order = distance order (S10 assert), every T live and eligible or retained (DOL §8.3), every new T eligible
-  (rule 4), the leading side equal to F-31 recomputed, st 5 <=> pPrior >= 0.5 on states 4/5 (ARCH §6.2), DS equal to
-  a brute-force count over the ring and inside [0, 100] (S10), ring <= 1,000 values, probe candidates eligible and one
-  per (side, bucket) with T in T's bucket (DOL §10.3), every change of T with a cause code (X-WHY: unexplained = 0),
+  (rule 4), T equal to ref_s10_prior.challenger_step (MATH F-30b) replayed from the exported rank-1 key and pPrior
+  (ARCH §20.2 R-23; verifier addition), the leading side equal to F-31 recomputed, st 5 <=> pPrior >= 0.5 on states
+  4/5 (ARCH §6.2), DS equal to a brute-force count over the ring and inside [0, 100] (S10), ring <= 1,000 values,
+  probe candidates eligible and one per (side, bucket) with T in T's bucket (DOL §10.3), every change of T with a
+  cause code (X-WHY: unexplained = 0),
   and the lifecycle's invariant 4 (no transition writes pPrior/rank) still 0.
 It prints operation counts only: no Draw Score distribution or count, no outcome rate, no warm-up timing and no pre-registered
 statistic (VALIDATION_PLAN §3: VP-D1, VP-D10 and the P6 statistics are not computed in preparation).
@@ -34,6 +36,7 @@ for p in (REF, P5, HERE):
 
 import numpy as np  # noqa: E402
 
+import ref_s10_prior as S10  # noqa: E402  (challenger_step: MATH F-30b written separately, for the R-23 replay)
 import refcommon as rc  # noqa: E402
 import smoke_liquidity as SL  # noqa: E402  (its stand-ins; importing it runs nothing)
 import sutr_engine as E  # noqa: E402
@@ -60,10 +63,12 @@ class CheckedEngine(E.Engine):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.viol = {k: 0 for k in ("rankOrder", "tNotLive", "tNotRetained", "newTNotEligible", "leadSide",
-                                    "approachState", "dsRange", "ringSize", "probe", "unexplained")}
+                                    "approachState", "dsRange", "ringSize", "probe", "unexplained", "replayF30b")}
         self.tot = {"engineBars": 0, "barsT+": 0, "barsT-": 0, "challengerPeriodBars": 0, "retainedBelow": 0,
                     "retainedAbove": 0, "dsValues": 0, "newLead": 0, "approachingT": 0, "probeCands": 0,
-                    "state5Objects": 0, "barsResearchCell": 0, "barsNoneCell": 0}
+                    "state5Objects": 0, "barsResearchCell": 0, "barsNoneCell": 0, "keptAtD0": 0,
+                    "priorSweepSideBars": 0, "routeBitsOnT": 0}
+        self.rep = {1: (None, 0), -1: (None, 0)}          # replay's own (kappa, ch) per side
         self.why = {k: 0 for k in R.WHY_NAMES}
         self.max_ring = 0
         self.first_bad = []
@@ -93,8 +98,10 @@ class CheckedEngine(E.Engine):
             tot["barsT+" if s == 1 else "barsT-"] += 1
             if not any(x is T_ for x in pool) or int(T_.st) not in LIVE:
                 self._bad("tNotLive", i, str(T_.key()))
-            if not (0.0 < T_.dAtr <= R.RETAIN_HI):
+            if not (0.0 <= T_.dAtr <= R.RETAIN_HI):       # ARCH §20.2 R-16: d = 0 included
                 self._bad("tNotRetained", i, f"{T_.key()} d {T_.dAtr}")
+            if T_.dAtr == 0.0:
+                tot["keptAtD0"] += 1
             if T_.dAtr < 0.25:
                 tot["retainedBelow"] += 1
             elif T_.dAtr > 6.0:
@@ -103,6 +110,21 @@ class CheckedEngine(E.Engine):
                 self._bad("newTNotEligible", i, f"{T_.key()} d {T_.dAtr}")
             if o.ranks[s] and o.ranks[s][0] != T_.key():
                 tot["challengerPeriodBars"] += 1
+        nch = T.CHALLENGER_BARS[T.Mode(self.ctx.mode)]
+        byk = {x.key(): x for x in pool}
+        for s in (1, -1):
+            inc = None
+            if prev[s] is not None:
+                x = byk.get(prev[s])
+                inc = (S10.Target(prev[s], x.pPrior, x.dAtr, int(x.st)) if x is not None
+                       else S10.Target(prev[s], float("nan"), float("nan"), 13))
+            cand = S10.Target(o.rank1Key[s], o.rank1P[s]) if o.rank1Key[s] is not None else None
+            kap, ch = self.rep[s]
+            r = S10.challenger_step(inc, cand, kap, ch, nch, compare="raw")
+            got = R._key(o.bestUp if s == 1 else o.bestDn)
+            if got != (None if r.T is None else r.T.key) or o.chalCount[s] != r.ch:
+                self._bad("replayF30b", i, f"side {s}: {got} vs {None if r.T is None else r.T.key}")
+            self.rep[s] = (r.chKey, r.ch)
         for s in (1, -1):
             if o.tgtChgWhy[s]:
                 self.why[o.tgtChgWhy[s]] += 1
@@ -120,6 +142,8 @@ class CheckedEngine(E.Engine):
                 self._bad("approachState", i, f"{x.key()} st {x.st} p {x.pPrior}")
             tot["state5Objects"] += int(int(x.st) == 5)
         tot["approachingT"] += int(o.approachingUp) + int(o.approachingDn)
+        tot["priorSweepSideBars"] += int(o.priorSweep[1]) + int(o.priorSweep[-1])
+        tot["routeBitsOnT"] += sum(int(v) for rt in o.route.values() if rt is not None for v in rt if v)
         for ds in (o.dsUp, o.dsDn):
             if ds is not None:
                 tot["dsValues"] += 1
