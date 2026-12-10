@@ -5,7 +5,7 @@ Provider files:
 - `sutr_sessions.py` (M12, M14).
 
 Tests:
-- `tests/test_sutr_htf.py` (25 tests);
+- `tests/test_sutr_htf.py` (27 tests, 2 of them the verifier's regression tests);
 - `tests/test_sutr_sessions.py` (47 tests).
 
 Smoke runs:
@@ -99,7 +99,7 @@ Each reading is also an archIssue in the Phase 6 report.
 | Id | Where ARCH is silent or ambiguous | Reading |
 |---|---|---|
 | AI-H1 | §17.2 "a row ≤ chart TF steps up the ladder (v2 L71-96)": the ladder is not written in ARCH | The ladder 5, 15, 60, 240, D, W, M. Rung r = (L[r+2], L[r+1], L[r]): 0 = 1H/15/5, 1 = 4H/1H/15, 2 = D/4H/1H, 3 = W/D/4H, 4 = M/W/D. With auto-fit, if HTF or STF ≤ the chart TF, take the lowest rung whose STF and HTF are above the chart; if none, the top rung. An EXE row ≤ chart TF is discarded, never stepped (§16.1 R3; R-54 D5). |
-| AI-H2 | Row state s_k: REG HTF-01 "close-rule structure state (p = 3) ... internal state while the swing is undecided" | s_k = the C-16 swing machine S(5) on the HTF bars, or I(3) while S(5) = 0. Read with `[1]`. The registry pivots use p = 3 (DOL T2, LIQ-03). |
+| AI-H2 | Row state s_k: REG HTF-01 "close-rule structure state (p = 3) ... internal state while the swing is undecided" | s_k = the C-16 swing machine S(3) on the HTF bars, or I(3) while S(3) = 0. Read with `[1]`. Both machines use p = 3 pivots (ARCH §17.4 "HTF bias p = 3", MATH F-08, ledger C-16; corrected by the verifier, see Verification V-1). The registry pivots use p = 3 (DOL T2, LIQ-03). |
 | AI-H3 | q_k warm-up and staleness: BUILD_PLAN S4 "time[1] age check", R-54 HTF_AGE = 2.0, REG HTF-01 "first HTF pivot pair" | q_k = 1 iff all four hold: the row is strictly above the chart (§15 rule 2), t1 is not na, a p = 3 pivot high and low exist on HTF bars ≤ i − 1, and time − t1 ≤ 2.0 · in_seconds(row) · 1000. **The age is measured in calendar time.** Consequence: the D row of a CME chart is stale on the whole Monday. Smoke counts of stale bars out of 1,987 engine bars: NQ 1h D row 341 (17 %), 240 row 77; ES 5m 240 row 48 and 60 row 67 (the first hour after each daily halt). A trading-time age (template breaks excluded) would remove these. ARCH does not say which clock to use, so this needs a ruling. |
 | AI-H4 | HTF FVG definition on HTF bars (DOL T10; REG IMB-01) | MATH F-11 on the HTF series, with A = ta.atr(14) of the HTF series and k_f = 0.15. Comparisons use nine-digit rounding, and na comparisons are false. The bounds are hi_{c−2}/lo_c, formT = the middle candle's open (DOL §3.2), confT = HTF bar c's close and confBar = the arrival bar (R-1). The zone is delivered on newHTF. F-11's void merge is not applied across HTF bars. |
 | AI-H5 | HTF pivot event shape | PivotEvent(p = 3, price = the raw HTF high/low, formT = the pivot HTF bar's open, confT = the confirming HTF bar's close, pivotBar = −1, tfSec = in_seconds(row), row "HTF"/"STF"). It arrives on the first chart bar of HTF bar i + 4. The EXE row gives no pivots. |
@@ -201,3 +201,97 @@ These are change requests only. The files belong to other writers or to the inte
 - EMPTY and STALE lists.
 - EX-26.
 - The three-tier fixture, with the alert 13 timings.
+
+## Verification
+
+Independent verifier, 2026-12-10, of commit 192c8ba. The code was checked against ARCH, MATH, REG and BUILD_PLAN S4/S6,
+not against the readings above. The writer imports ref_s4, ref_s5 and ref_s6, so the independent routes are the
+verifier's own scripts (session scratchpad, not committed). They re-implement the rules from ARCH/MATH and from the
+`run_pinets.mjs --agg session` semantics, and import none of ref_s4/ref_s5/ref_s6, except where the table says so.
+Every comparison is exact (bit-identical floats and integers).
+
+### Independent recomputations
+
+| # | Case (edge cases in brackets) | Independent route | Result |
+|---|---|---|---|
+| V-c1 | pd/pw/pm H, L, T, valid and newD/W/M; NQ 1h full (6,271 bars), ES 5m (8,000), BTC 1h (6,000) [first period na, Friday to Sunday, DST] | own CME clock (America/Chicago, 17:00 roll; trading date, ISO week, month), own UTC grid for 24x7; `[1]` + lookahead_on = HTF bar i − 1 | identical |
+| V-c2 | newHTF/STF/EXE and q_k with its reason (na, warming, stale at HTF_AGE = 2.0, row ≤ chart TF); Day Trading, Swing (W/D/240), and auto-fit on NQ 4h (EXE discarded) [warm-up, holes, equality] | as V-c1, plus own F-08 pivots | identical |
+| V-c3 | HTF pivots: side, price, formT, confT; arrival on the first chart bar of HTF bar j + 4 (391 events on NQ 1h) [ties: strict left, non-strict right] | own F-08, raw comparisons | identical |
+| V-c4 | HTF FVG: dir, top, bottom, formT, confT, formAtr (35 on NQ 1h, 27 on BTC 1h) [ATR na] | own F-11 and own Wilder ATR(14) (TR_0 = h − l, SMA seed of the first 14 TRs, then RMA), raw comparisons | identical |
+| V-c5 | s_k of the D and 240 rows | composition S(3) or I(3) of ref_s5's machines on p = 3 HTF pivots (the machines are not re-derived; ref_s5 is PineTS-verified) | **defect V-1**; 0 differences after the fix |
+| V-c6 | sessIn, gate bucket, slotIdx, thinWin; NQ 1h full (6,258 engine bars), ES 5m full (16,773) [US and UK DST] | zoneinfo windows in the home IANA zones (F-23), own slot rule | identical |
+| V-c7 | tdIdx and tdTpl [CME 18:00 ET roll, Friday to Sunday, the roll instant] | `numpy.busday_count` from 1970-01-05 to the New York date of t + 6 h | identical |
+| V-c8 | brkK, brkType, brkN [halt at k = 0, R-66 at k = H − 1 and H, weekend] | own CME break calendar; k counted in trading time from time_close (R-26 ahead "end", R-27, R-66) | identical |
+| V-c9 | session levels: src, H, L, S, E, exact (1,085 on NQ 1h, 242 on ES 5m) [straddle without intrabars: open ≥ S; final on the first engine bar with time_close ≥ E] | own tracker on engine bars | identical |
+| V-c10 | M14: parse counts; tierDecision, tierEntry1, tierEntry2, evPoor, evPoorEntry2, tierARemainder, evInH, evMarginal, listState, aheadA30; ES 5m (6,000 bars), NQ 1h (3,000) [tab, 2026-02-30, 24:00, unknown and lower-case tiers, collapsed spaces, cap 200; events at 14:02, 16:59, 09:31, 13:55; EX-26] | own parser and half-open window overlaps | identical |
+
+### Semantic, interface and independence checks
+
+- `[1]` + lookahead_on: every HTF value read is HTF bar i − 1. Pivots and FVGs carry confT ≤ the delivery bar's time
+  (smoke counters pivCausal and fvgCausal are 0).
+- na: an na ATR gives no FVG; a comparison with na is false; there is no new period while time[1][1] is na.
+- E1 order is M13, then M12, then M14:
+  - step_m12 reads `bo.m13` (the current bar of an earlier module, which is allowed);
+  - step_m14 reads only its own state and ctx;
+  - series_m12 reads `ctx.series["dataOK"]` (M02, which is earlier in Phase A).
+
+  No module that runs later is called. Nothing depends on set order, randomness or the clock.
+- Interface: every field the consumers read is filled, in ARCH units (ms times, tfSec in seconds, EventTier 0-3,
+  EventListState 0-2, SB_* 0-3). The consumers are:
+  - sutr_liquidity (M04, M05, M07);
+  - sutr_structure (M18);
+  - sutr_ranking (M17);
+  - sutr_calibration (M21);
+  - sutr_risk (M22);
+  - sutr_signal;
+  - sutr_volatility;
+  - the engine's sessIn.
+- Independence: the two providers, their tests and their smoke runs name APEX_ULTIMATE.pine, the snapshots and
+  dol_engine.pine only in docstrings that say they were not opened. The smoke runs read `apex/validation/stress/out`,
+  which holds synthetic stress bars from make_stress.py, not Pine output.
+
+### Fix
+
+**V-1 (sutr_htf.py, AI-H2): the row state s_k must use p = 3.** The first version ran the C-16 swing machine on p = 5
+HTF pivots (`STATE_SWING_P = 5`). Every source fixes p = 3:
+- ARCH §17.4: "HTF bias p = 3";
+- MATH F-08: "HTF rows use p = 3 (v2 `biasLen`)";
+- REG HTF-01: "close-rule structure state (p = 3)";
+- ledger C-16;
+- DOL_V2_MIGRATION M007: "universal p = 3 for HTF rows".
+
+Chart bars whose s_k changed (Day Trading rows):
+
+| Data | D row | 240 row | 60 row |
+|---|---|---|---|
+| NQ 1h | 161 | 567 | — |
+| ES 5m | 0 | 3,180 | 4,644 |
+| BTC 1h | 26,521 | 12,768 | — |
+
+The fix sets `STATE_SWING_P = 3`, and the swing machine reuses the p = 3 pivots. q_k, the pivots, the FVGs and the
+levels never used p = 5, so they do not change: V-c1 to V-c4 were re-run after the fix and are identical.
+
+Regression tests (`TestRowStateP3`):
+- a hand fixture on which S(5) INITs bearish on HTF bar 13 while S(3) stays bullish;
+- NQ 1h, 2,000 bars, D and 240 rows compared with S(3) or I(3).
+
+Both tests fail with p = 5.
+
+### Runs after the fix
+
+- test_sutr_htf: 27 tests OK. test_sutr_sessions: 47 tests OK.
+- All 15 SUT-R unit-test files: 595 tests OK.
+- smoke_sutr_htf, smoke_sutr_sessions and smoke_structure (M18 consumes s_k) exit 0, and every invariant counter is 0.
+
+### Residuals (not changed: each needs a ruling or another owner)
+
+| Id | Residual |
+|---|---|
+| R-V1 | HTF_AGE clock (AI-H3). Ages are calendar time, so the CME D row is stale on every Monday. This needs a ruling. |
+| R-V2 | Comparison mode. M13 uses nine-digit (tv9) comparisons: `rc.cmp9` for the FVG, `s4.new_period`, and ref_s5's pivots and machines at their "tv9" default. The other SUT-R providers default to raw with a tv9 switch (README AI-L18), and PineTS 0.13.1 does not round comparisons. The raw-comparison pivots and FVGs of V-c3 and V-c4 matched on every run (0 differences on tick-grid data). A scenario switch would make the providers uniform. |
+| R-V3 | AI-H8 and R-L1: an M row or level on a W chart is "missing". |
+| R-V4 | AI-M1: sessions are engine-gated, so they differ from ref_s6 during the dataOK warm-up, by design. |
+| R-V5 | AI-E3: aheadA30 is not announced for an event between two closes more than 30 min apart (1h and above). This needs a ruling. |
+| R-V6 | AI-M7: BTC D bars read Asia; a ruling may prefer "other" on charts of 1 D and above. |
+| R-V7 | AI-M5 / AI-K27: a level confirmed at the roll instant counts in the new trading day. |
+| R-V8 | The engine and README change requests above are carried over unchanged: README lines, the `_lower_loader` data-lab lower TF, and the `build_context` KeyError on an unknown sessTemplate. |

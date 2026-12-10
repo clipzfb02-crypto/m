@@ -307,6 +307,50 @@ class TestDstAndNotImplemented(unittest.TestCase):
             H.step_m13(ctx, T.EngineState(), T.BarView(ctx, 0), T.BarOutputs(i=0))
 
 
+class TestRowStateP3(unittest.TestCase):
+    """Verifier regression (AI-H2): s_k = the C-16 swing machine on p = 3 HTF pivots, or I(3) while it is 0 (ARCH
+    §17.4 "HTF bias p = 3", MATH F-08 "HTF rows use p = 3", REG HTF-01, ledger C-16). The first version ran the
+    swing machine on p = 5 pivots; on this fixture S(5) INITs bearish on HTF bar 13 while S(3) stays bullish."""
+
+    # HTF (4h) bars (high, low, close). p = 3 highs: bar 3 (17), bar 8 (16; not p = 5: bar 3 is higher);
+    # p = 3 / p = 5 low: bar 5 (10). Bar 12 closes 17 > 16 (latest p = 3 high, visible from bar 12) -> S(3) INIT +1,
+    # protected low P_L = min(low[8..12]) = 8.5. Bar 13 closes 9: not < 8.5, S(3) stays +1; S(5) has no swing high
+    # and its latest swing low is bar 5 (10), so 9 < 10 INITs S(5) at -1 (and I(3) breaks the p = 3 low: -1).
+    BARS = [(15, 13, 14), (16, 14, 15), (16.5, 14, 15), (17, 13, 14), (14, 12, 13), (13, 10, 11), (14, 11, 13),
+            (15, 12, 14), (16, 13, 15), (15, 12, 13), (14, 11, 12), (13, 8.5, 12), (18, 12, 17), (13, 8, 9),
+            (12, 9, 10), (12, 9, 10), (12, 9, 10)]
+
+    def test_swing_machine_uses_p3(self):
+        hb_h, hb_l, hb_c = (np.array([b[k] for b in self.BARS], float) for k in range(3))
+        ctx = ctx_of(htf_fixture(hb_h, hb_l, hb_c), "BTC", "60", CUSTOM_240)
+        S, outs, _ = run_steps(ctx)
+        s = [o.sH for o in outs]
+        # [1] read: chart bars of HTF bar j report the state after HTF bar j - 1
+        self.assertEqual(s[:52], [0] * 52)          # HTF bars 0-11: no break yet
+        self.assertEqual(s[52:56], [1] * 4)         # HTF bar 12: S(3) INIT +1
+        self.assertEqual(s[56:68], [1] * 12)        # HTF bars 13-15: S(3) = +1 (S(5) would give -1)
+        self.assertTrue(all(o.qWhyH == 0 for o in outs[52:]))
+        self.assertEqual(H.STATE_SWING_P, 3)
+
+    def test_real_data_matches_s3_or_i3(self):
+        # NQ 1h, 2,000 bars, D and 240 rows: s_k == (S(3) if S(3) != 0 else I(3)) of HTF bar i - 1, built here from
+        # the HTF bars the request model sees (ref_s4 HtfProvider, find_sec_context_idx)
+        import ref_s5_structure as s5
+        df = rc.load(("NQ", "1h"), bars=2000)
+        ctx = ctx_of(df, "NQ", "60")
+        S = H.series_m13(ctx)
+        prov = s4.HtfProvider(H._chart_bars(ctx), "60", H._info(ctx))
+        for k, row in (("H", "D"), ("S", "240")):
+            hb = prov.full(row)
+            p3 = s5.pivots_f08(hb.high, hb.low, 3)
+            ss = s5.structure_swing(hb.high, hb.low, hb.close, p3)["st"]
+            si = s5.structure_internal(hb.high, hb.low, hb.close, p3)["st"]
+            s3 = np.where(ss != 0, ss, si)
+            d = s4.find_sec_context_idx(ctx.time, ctx.closeTime, hb.open_time, hb.close_time) - 1
+            want = np.where(d >= 0, s3[np.maximum(d, 0)], 0).astype(float)
+            np.testing.assert_array_equal(np.asarray(S[f"m13_s{k}"], float), want, err_msg=row)
+
+
 class TestCrossCheckS4(unittest.TestCase):
     """Bit-identical cross-check against ref_s4_htf_levels.htf_levels on real windows (D/W/M levels and flags, the
     240 and 60 requests' time[1] and new-period flags of the STF / EXE rows)."""

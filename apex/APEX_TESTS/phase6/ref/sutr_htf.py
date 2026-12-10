@@ -38,9 +38,10 @@ READINGS (ARCH silent or ambiguous; also in notes/sessions_htf.md)
         is discarded (N/A), equality included (§16.1 R3; §20.2 R-54 S4 D5). Rung numbers are SUT-R's.
   AI-H2 Row state s_k (REG HTF-01 "close-rule structure state (p = 3) ... internal state while the swing is
         undecided"; BUILD_PLAN S4 "the swing state, or the internal one while the swing is undecided"): s_k = the
-        ARCH C-16 swing machine S(5) on the HTF bars, or, while it is 0 (undecided), the internal machine I(3); the
-        state of HTF bar i - 1 (the [1] read), pivot visibility "prev" (§20.2 R-54). The registry pivots are p = 3
-        (DOL T2, REG LIQ-03, HTF-04).
+        ARCH C-16 swing machine S(3) on the HTF bars, or, while it is 0 (undecided), the internal machine I(3); the
+        state of HTF bar i - 1 (the [1] read), pivot visibility "prev" (§20.2 R-54). Both machines run on p = 3
+        pivots: ARCH §17.4 "HTF bias p = 3", MATH F-08 "HTF rows use p = 3 (v2 biasLen)", ledger C-16, DOL_V2
+        M007 (verifier fix: the first version used S(5)). The registry pivots are p = 3 (DOL T2, REG LIQ-03, HTF-04).
   AI-H3 q_k (BUILD_PLAN S4; ledger 3.9; REG HTF-01): q_k = 1 iff the row TF is strictly above the chart TF (§15 rule
         2: equality discarded), t1 is not na, the row is warm and the value is not stale. Warm = at least one p = 3
         pivot high and one p = 3 pivot low confirmed on HTF bars <= i - 1 (REG HTF-01 warm-up "first HTF pivot pair").
@@ -91,7 +92,7 @@ __all__ = ["series_m13", "init_m13", "step_m13", "resolve_rows", "M13OutX", "M13
 
 HTF_AGE = 2.0                 # ARCH §20.2 R-54 (S4): a value older than HTF_AGE periods is stale
 HTF_PIVOT_P = 3               # DOL T2, REG LIQ-03 / HTF-04: registry pivots of the context rows
-STATE_SWING_P = 5             # AI-H2: the row state machines (ARCH §17.4 orders)
+STATE_SWING_P = 3             # AI-H2: both row state machines use p = 3 (ARCH §17.4 "HTF bias p = 3"; F-08)
 STATE_INT_P = 3
 FVG_MIN_ATR = 0.15            # MATH F-11 k_f (AI-15)
 ATR_LEN = 14                  # MATH F-02
@@ -183,9 +184,9 @@ def _htf_tuple(hb: "s4.Bars", with_fvg: bool) -> Dict[str, np.ndarray]:
     m = len(hb)
     out: Dict[str, np.ndarray] = {}
     p3 = s5.pivots_f08(hb.high, hb.low, STATE_INT_P)
-    p5 = s5.pivots_f08(hb.high, hb.low, STATE_SWING_P)
+    ps = p3 if STATE_SWING_P == STATE_INT_P else s5.pivots_f08(hb.high, hb.low, STATE_SWING_P)
     si = s5.structure_internal(hb.high, hb.low, hb.close, p3)["st"].astype(np.float64)
-    ss = s5.structure_swing(hb.high, hb.low, hb.close, p5)["st"].astype(np.float64)
+    ss = s5.structure_swing(hb.high, hb.low, hb.close, ps)["st"].astype(np.float64)
     out["s"] = np.where(ss != 0, ss, si)
     seen_h = np.maximum.accumulate(~np.isnan(p3["ph"])) if m else np.zeros(0, bool)
     seen_l = np.maximum.accumulate(~np.isnan(p3["pl"])) if m else np.zeros(0, bool)
