@@ -11677,3 +11677,6 @@ These are accepted:
   That concurrent workflow commit, made at 20:13 UTC while this gate ran, staged the edited file. The file at that
   commit has sha256 `ed6e405b…`, the gated one. The commit "APEX Phase 5 S8 review fixes" adds `snapshots/S8.pine`
   and this log.
+
+### Orchestrator note: 2026-12-10 23:27 UTC (S9 writer stopped)
+The S9 writer (milestone step: M09, M10, M16, M11, M15) was stopped at ~21:40 UTC by the 5-hour usage limit (reset 23:20 UTC). Its partial edit of `apex/APEX_ULTIMATE.pine` (+82 lines against the S8 review commit f010c45) is committed as WIP by `dev-notes/sync.sh` in the next sync commit; no gate was run on it and `snapshots/S9.pine` does not exist yet. The resumed S9 writer must diff the file against `snapshots/S8.pine`, finish or redo the WIP against the S9 card (and the S9 FOLLOW-UPs / rulings: vState T5 gate, pct_ds, wV warm-up), and run the full S9 gate plus the milestone gate before its own commit.

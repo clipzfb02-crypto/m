@@ -435,6 +435,82 @@ const int    EVL_STALE   = 2          // every listed event lies before this bar
 // One event line once its runs of spaces are collapsed: "YYYY-MM-DD HH:MM T" (single spaces; R-30)
 const string EV_RX       = "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} \\S+$"
 
+// M09 Volatility Engine (ARCH §3.1 row 09, §3.3 E-6, §6.3, §6.4, §20.2 R-28, R-31, R-32; MATH F-16-F-20; E4 §6.1;
+// E14 P4; FEATURE_REGISTRY VOL-01-VOL-05). Universal: no input except the hysteresis set (⑪). The volatility state
+// codes keep e4lib's 0 / 1 / 2 for COMPRESSED / NORMAL / EXPANDED, with WARMUP −1.
+const int   VS_WARMUP  = -1
+const int   VS_COMP    = 0
+const int   VS_NORM    = 1
+const int   VS_EXP     = 2
+const int   SLOT_N     = 48           // slot table: 48 home-zone slots of 30 minutes (60-minute slots on 1h use 24)
+const int   SLOT_RING  = 20           // the last 20 sessions per slot (F-17)
+const int   SLOT_WARM  = 5            // a slot needs >= 5 sessions, else ratio 1.0 (the one tested imputation, E4)
+const int   PCT_N      = 500          // percentile window of pct_ds, pct_raw and the tercile (F-16, F-17, F-19)
+const int   VWARM_N    = 500          // WARMUP: every one of the last 500 engine bars read a warm slot (R-32)
+const float TERC_LO    = 33.33        // cone tercile cuts on percentrank(A/C, 500) (F-19; E1 §11.4)
+const float TERC_HI    = 66.67
+// Hys-B (default; E4 §6.1, C-01) and Hys-A (input): enter COMPRESSED at <= lo_in, leave at > lo_out; enter EXPANDED at
+// >= hi_in, leave at < hi_out; no transition is evaluated until the dwell counter reaches the dwell (F-18).
+const float HB_LO_IN   = 15.0
+const float HB_LO_OUT  = 35.0
+const float HB_HI_IN   = 85.0
+const float HB_HI_OUT  = 65.0
+const int   HB_DWELL   = 10
+const float HA_LO_IN   = 20.0
+const float HA_LO_OUT  = 30.0
+const float HA_HI_IN   = 80.0
+const float HA_HI_OUT  = 70.0
+const int   HA_DWELL   = 5
+// The shock bar (F-20) is TR >= SHOCK_TR·A[1] (§01 M06 above: the same quantity); its window is ceil(H/4) bars.
+// M10 Volume Engine (ARCH §3.1 row 10, §20.2 R-28, R-33, R-34; MATH F-22; E10 G1 as corrected by E10 R10; REGISTRY
+// VLM-01-VLM-04). Only the order of the feed weights is supported by E10 (row 12); volume enters no score.
+const float WF_FUT     = 1.0          // syminfo.type "futures"
+const float WF_TICK    = 0.4          // volumetype "tick", or type "forex"
+const float WF_NONE    = 0.0          // type "index", "economic", "fundamental"
+const float WF_OTHER   = 0.6          // every other type (no "cfd" test: not a v6 syminfo.type value)
+const int   VOL_SUM_N  = 50           // no volume: the 50-bar sum of nz(volume) is 0
+const int   VOL_STD_N  = 100          // constant volume: the 100-bar stdev is 0, or 20 identical values in a row
+const int   VOL_SAME   = 19           // 19 consecutive equalities = 20 identical values
+const float VOL_ZERO   = 0.10         // zero-volume share over 100 bars above 10%: wV halved
+const int   WV_FROM    = 99           // wV = 0 (INSUFFICIENT) before bar 99, when both windows are full (R-34)
+const int   RVOL_MIN   = 10           // RVOL needs >= 10 stored sessions in the slot (row 108)
+const float THIN_RVOL  = 0.3          // THIN: RVOL <= 0.3 (row 109; a doc-08 design value, REGISTRY RI-12)
+// M11 Auction Engine (OPTIONAL-OFF; ARCH §3.1 row 11; E10 §2 H3 definitions, X1; v2 f_profile): a profile of the
+// trading day's chart bars on charts from 1m to 1h, labelled "estimate". 48 rows (v2's Profile Rows default); each
+// bar adds 60% of its volume over its range and 40% over its body (v2's allocation, E10 X1's "engine-style" 60/40);
+// the POC is the fullest row (ties: the row nearest the day's mid); the value area holds 70% of the volume, grown
+// from the POC by the larger adjacent row (E10 H3). Context only: no target, no path cost (row 114-115; C-18).
+const int   AUC_ROWS   = 48
+const float AUC_RANGE  = 0.6
+const float AUC_VA     = 0.70
+const int   AUC_CAP    = 1440         // chart bars kept per trading day (one day of 1m bars)
+// M15 Feature Registry (ARCH §3.1 row 15, §6.1, §7.5; FEATURE_REGISTRY §10.3): the row indices of fxReg. M15 runs at
+// engine step E9 and reads M01-M14 and M16 (ARCH §3.1 row 15, §3.2); the snapshot rows of M17-M22 are theirs.
+const int   FX_A      = 0             // NRM-02 A = ATR14
+const int   FX_ABAR   = 1             // NRM-03 Ā = ATR100
+const int   FX_LVR    = 2             // NRM-05 lvr
+const int   FX_DQ     = 3             // DQ-06 the worst subsystem state
+const int   FX_STR    = 4             // STR-02 structure state s_str
+const int   FX_TRD    = 5             // TRD-01 ER20 trend state
+const int   FX_PI     = 6             // VOL-01 volatility percentile π
+const int   FX_VST    = 7             // VOL-03 Hys-B state
+const int   FX_TERC   = 8             // VOL-04 cone tercile g
+const int   FX_SHOCK  = 9             // VOL-05 bars since the last shock
+const int   FX_RCHG   = 10            // VOL-06 regime-change event
+const int   FX_QREG   = 11            // VOL-07 regime stability Q_reg
+const int   FX_WV     = 12            // VLM-01 volume trust wV
+const int   FX_RVOL   = 13            // VLM-02 RVOL
+const int   FX_THIN   = 14            // VLM-03 THIN
+const int   FX_POC    = 15            // AUC-01 session POC estimate (OPTIONAL-OFF)
+const int   FX_HTF    = 16            // HTF-01 row state s_k: HTF structure row
+const int   FX_STF    = 17            // HTF-01 STF context row
+const int   FX_EXE    = 18            // HTF-01 EXE confirmation row
+const int   FX_SLOT   = 19            // SES-01 slot index
+const int   FX_THINW  = 20            // SES-03 THIN_WINDOW
+const int   FX_BRK    = 21            // SES-04 scheduled breaks in the plan horizon
+const int   FX_EVT    = 22            // INT-02 event-window state
+const int   FX_N      = 23
+
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
 const string BAND_TXT = "80% range"
@@ -609,6 +685,12 @@ string refIn  = input.symbol("CME_MINI:ES1!", "", group = G_ADV, inline = "ref",
 // on an unconfirmed bar that trades through the committed target. OFF: nothing on the default chart moves within a bar.
 bool   provSweep = input.bool(false, "Provisional Sweep Tag and Alert", group = G_ADV,
   tooltip = "Intrabar, before the bar closes: marks the target label \"live · provisional\" and sends a PROVISIONAL alert (once per bar) when price trades through the displayed target. Unconfirmed: about half of such bars close back inside the level. Nothing else reads it.")
+// Volatility hysteresis (ARCH §6.3, §17.5 ⑪; MATH F-18; E4 §6.1): Hys-B is the tested default, Hys-A the 1h-like option.
+string hysIn  = input.string("Hys-B", "Volatility Hysteresis", options = ["Hys-B", "Hys-A"], group = G_ADV, display = display.none,
+  tooltip = "Volatility state COMPRESSED / NORMAL / EXPANDED from the volatility percentile (deseasonalised on charts up to 1H).\nHys-B: enter COMPRESSED at 15 or below and leave above 35, enter EXPANDED at 85 or above and leave below 65; at least 10 bars between changes.\nHys-A: 20 / 30, 80 / 70, at least 5 bars.\nThe state only blocks markers while EXPANDED; it is descriptive, not a forecast.")
+// Auction context (ARCH §3.1 row 11, §17.5 ⑪; OPTIONAL-OFF): the trading day's volume profile estimate, context only.
+bool   useAuc = input.bool(false, "Auction Context", group = G_ADV,
+  tooltip = "Value area and point of control of the trading day, estimated from the chart's own bars (1m to 1H charts with usable volume). An estimate: the value area is robust to the bar size, the point of control only to a few rows. Context only: never a target.")
 
 // Classic (default): lime buy-side / red sell-side on a black panel; Custom: the colours above
 bool  classic = theme == "Classic"
