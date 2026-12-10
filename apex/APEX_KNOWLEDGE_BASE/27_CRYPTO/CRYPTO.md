@@ -234,7 +234,8 @@ future's (doc 23 §6), but its "rate" reflects crypto lending and demand for lev
   "1/50 of the contract size" of the 5-bitcoin contract; Micro Bitcoin futures "expire the last Friday of the month and
   settle in cash to the CME CF Bitcoin Reference Rate" [official: CME product pages and education lesson].
 - Bitcoin futures: **5 bitcoin** per contract, BRR-defined [official: CME].
-- CME crypto futures moved to 24/7 trading on 2026-05-29 [study: asset_specific §0.7, B-corrected date; CME/trade press].
+- CME crypto futures moved to 24/7 trading on 2026-05-29 [study: asset_specific §0.7, B-corrected date; CME/trade press;
+  secondary: taken from the study report, no CME notice opened in this session].
 - Tick/multiplier for MBT/MET in the data: MBT tick 5 × 0.1 = $0.50; MET tick 0.5 × 0.1 = $0.05 [loader].
 
 ### C. Mechanism
@@ -308,6 +309,10 @@ Paired comparison on weekends w: `D = mean(fill_w) − mean(mirror_w)`, where th
 | 2022-2026 | 228 | 0.816 | 0.868 | −0.053 | [−0.123, +0.018] |
 | \|g\| ≥ 1%, all | 251 | 0.689 | 0.705 | −0.016 | [−0.108, +0.076] |
 
+- **R10 caveat on the proxy:** both the "CME Friday close" and the "Sunday reopen" are **Bitstamp spot** prices at the
+  CME close (16:00 CT) and reopen (17:00 CT) times, not CME futures prices (`t13_cme_gap_btc.py`). The futures close
+  differs from spot by the basis (MBT 0.5-50 bp in the 2026 window, §3) and CME holiday weekends are not removed. The
+  test is therefore of the spot-level version of the claim; a futures-level replication is still open.
 - Verdict (pre-registered, both halves): **NOT SUPPORTED**. Fill rates fall with gap size like any level (small-gap
   tercile 93.8% vs mirror 95.9%; large 62.3% vs 56.8%). Median time to fill 11.1 h vs 4.0 h to the mirror. 58% of gaps
   were up-gaps.
@@ -410,7 +415,10 @@ Bitcoin is the most volatile liquid market APEX will meet routinely, its price r
 data, and its tails are extreme.
 
 ### B-D. Foundation, mechanism, mathematics
-Doc 23 §2-§4, §9.
+- **B.** Doc 23 §2-§4 (unit system, exponent, normaliser test) and §9 (tails); project tests.
+- **C.** A two-orders-of-magnitude price rise makes dollar scales meaningless across years, while bp scales move only
+  ×2.5; 24/7 trading leaves no gap bars, so tails sit inside the series.
+- **D.** `G = A/tk` (tick taken as $1), bp `= 10⁴·A/P`, thresholds `k·ATR14_{t−1}`; timeframe law `A ∝ m^b`.
 
 ### E. Data
 - **[K4-T1]** BTC (Bitstamp) median 1h ATR by year: 2016 $2.7 (49.9 bp), 2017 $35.9 (124 bp), 2018 $67.6 (100 bp), 2019
@@ -523,6 +531,11 @@ Zero-volume 1m shares (§7); 79 outages; grid regimes (§1); T15's early-year ve
 M01 rules on crypto: filled-candle flag (zero volume and zero range), outage holes (time gap > 2 bars on a 24/7 template),
 grid-regime measurement; the synthetic-open detector is **off** for crypto. INCLUDE-CORE (cheap, protects M03-M07 from
 artefacts).
+- **G. Reliability:** the flags are exact counts on one venue's file (L1); whether a flat candle is an outage or a quiet
+  minute is L4.
+- **H. Failure:** a quiet minute with one trade looks like a filled candle; venue-level outages do not show on an
+  aggregated index symbol.
+- **I. Validation:** no separate experiment; the outage and grid counts are descriptive (T23).
 
 ### K. Sources
 [loader]; [K4-T7], [K4-T15], [K4-T23]; doc 24 §6.
@@ -653,3 +666,43 @@ figures [§1.12]; CME 24/7 date [§0.7].
 **Unverified:** Binance's own funding page (not opened; Binance data used), venue tick sizes and fee levels, liquidation
 rules, `syminfo.type` "spot"/"swap" mapping, premium-index and OI symbol names, the CME 24/7 maintenance window, US spot
 ETF timing effects, wash-trading shares.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10 (method as in doc 23's R10 section; code
+`apex/validation/python/kb/K4_asset_classes/r10/`). Verdict for this document: **pass with fixes** (minor).
+
+### Changes made
+1. **§4 CME-gap test:** added the proxy caveat. Both the "CME Friday close" and the "reopen" are Bitstamp spot prices at
+   CME times (`t13_cme_gap_btc.py`), not CME futures prices; the basis (0.5-50 bp, §3) and CME holiday weekends are
+   ignored. The null result is about the spot-level version of the claim.
+2. **§3 B:** the CME 24/7 date (2026-05-29) is labelled secondary (from the study report; no CME notice opened).
+3. **A-K completeness:** §6 B-D written out; §8 gained explicit G, H and I items.
+
+### Reproduced
+- **All 21 K4 scripts re-run** on 2026-12-10 in a scratch copy of the folder with the project venv (pandas 3.1.1,
+  numpy 2.5.5, scipy 1.18.1): every script exits 0 and every output is **byte-identical** to the author's except two,
+  both caused by a loader (`apexdata.py`) change dated 2026-12-04, after the author's run: T1 changes only for the micro
+  M2K at 1m-15m (G 10.6 → 10.1, b 0.565 → 0.582; parents and P1.1-P1.3 unchanged), and T5 gains a `sibling_offset_step`
+  evidence label (numbers unchanged). The three pre-registration hashes (`093d58d3…`, `3b083845…`, `21e5d904…`) match
+  the files.
+- **Lookahead audit of the code:** the T2/T18 normalisers are lagged one bar; the T14 clock is estimated on the previous
+  year and A* is lagged; T13 knows P_F and P_R at the reopen and scores only later bars; T17 and T20 use lagged ATR. T19
+  uses a two-sided reference (neighbouring on-contract closes), acceptable because it is a descriptive data audit, not a
+  signal. No leakage found.
+- **T13** (437 weekends, D −1.6 pp [−7.3, +4.1]; both halves null), **T14** (P14.1 FAIL, P14.2-4 PASS), **T15/T16**
+  (venue table; MBT basis slope 5.52% [5.04, 6.01]), **T22** (weekend share 13.9-20.9%), **T8** (35.8% of settlements
+  at exactly 1 bp), **T21** (DVOL 30.6th percentile): byte-identical re-runs; T13 and T14 are causal (outcome windows
+  start after the reopen; the clock is fitted on the previous year).
+- **Re-derived:** funding 1 bp / 8 h = 10.95% simple, 11.57% compounded; yearly simple APRs 17.2% (2020, mean 1.57 bp),
+  30.6% (2021, 2.80 bp), 11.9% (2024, 1.09 bp); MBT basis model 0.53 bp + 5.52% × τ = 50.0 bp at 32.7 days and 4.0 bp at
+  2.3 days.
+
+### Residual concerns
+- T13 should be replicated on CME futures prices (with the basis) before the "CME gap" exclusion is treated as closed
+  for futures-chart users; for the spot-level claim the null result stands.
+- Funding data is one venue (Binance BTCUSDT); exchange rules, liquidation mechanics, OI and premium-index symbols are
+  unverified; liquidation-magnet claims have no data at all (EXCLUDE stands).
+- Pre-/post-24/7 CME behaviour is untested (K4-CR-X05 NOT RUN); the 2026-05-29 date is secondary.

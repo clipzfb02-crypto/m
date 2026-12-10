@@ -10302,3 +10302,6 @@ in the recorded gate after the fixes (entry 2026-12-10T14:41:42Z above).
   concurrent workflow's commit made at 14:56 UTC while this gate ran, which staged the edited file); the file at
   that commit has sha256 `c62128ff…`, the gated one. The commit "APEX Phase 5 S7 review fixes" adds
   `snapshots/S7.pine` and this log.
+
+### Orchestrator note: 2026-12-10 18:22 UTC (S8 writer stopped)
+The S8 writer was stopped at ~17:50 UTC by the 5-hour usage limit (reset 18:00 UTC) while implementing M06 lifecycle and M07 imbalance. Its partial edit of `apex/APEX_ULTIMATE.pine` (about +540 / -70 lines against the S7 review commit feeaa2d) is committed as WIP by `dev-notes/sync.sh` in the next sync commit; no gate was run on it and `snapshots/S8.pine` does not exist yet. The resumed S8 writer must diff the file against `snapshots/S7.pine`, finish or redo the WIP against the S8 card, and run the full S8 gate before its own commit.

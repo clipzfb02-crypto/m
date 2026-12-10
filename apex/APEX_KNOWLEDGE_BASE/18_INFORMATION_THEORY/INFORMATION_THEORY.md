@@ -7,6 +7,8 @@
 - re-runs every aggregation (`t4_summary.py`, `t4b`-`t4d`, `t4f`, and the new `t4g`) **after** the last T3 run finished, so §7.2-7.3 cover all 11 datasets at both horizons. An intermediate draft had built those tables with only 9 datasets at H = 5; §9.2 lists what changed;
 - re-checks the numbers of §2-6, §7.1 and §7.4 against `out/` (all matched) and re-opens the key literature (§10).
 
+**Red-team review (R10), 2026-12-10:** corrections applied in place; each is listed in the final section, "Red-team review (R10)".
+
 **Code and outputs:** `apex/validation/python/kb/K2_information_theory/`
 - `PREREG.md`: frozen pre-registration. SHA-256 `5f788880…2ace`, 2026-11-28T06:22:50Z, stored in `out/prereg.sha256`. It was written before any market outcome was computed. The hash still matches the file.
 - `itlib.py`: estimators and causal features.
@@ -24,7 +26,7 @@
 - `apex/research/experiments/E9_momentum_factors.md`: momentum feature definitions and loader conventions.
 - `apex/MARKET_KNOWLEDGE_BASE/09_volatility.md`: volatility estimators and the robust z-score of true range.
 - `apex/MARKET_KNOWLEDGE_BASE/11_statistical_mathematics.md`: proper scores, block bootstrap, multiple testing.
-- `apex/APEX_KNOWLEDGE_BASE/17_TIME_SERIES/TIME_SERIES.md` (K1, in progress): lag-1 return ACF within ±0.045 on all 12 intraday series; volatility clustering everywhere.
+- `apex/APEX_KNOWLEDGE_BASE/17_TIME_SERIES/TIME_SERIES.md` (K1): lag-1 return ACF within ±0.042 on all 12 intraday series (max |ρ₁| 0.042, RTY 1h; an earlier K1 draft said ±0.045); volatility clustering everywhere.
 
 ---
 
@@ -34,19 +36,20 @@
    - None adds out-of-sample (OOS) information about the next 5 or 20 bars beyond realised volatility (RV) and the efficiency ratio (ER), for either the size of the move or its direction.
    - Of 528 pre-registered OOS tests, every comparison fails for the big-move target (M1) and for direction (D1) (§7.1).
    - The reason is derived in §5: PE3 is a quadratically attenuated, direction-blind measure of lag-1 autocorrelation.
-     - A 2-SD PE3 signal inside a 120-bar window needs φ ≈ 0.57. Real lag-1 autocorrelations are within ±0.045 (K1).
-     - Rolling PE3 on the 11 datasets is distributed exactly like PE3 of iid noise.
+     - A 2-SD PE3 signal inside a 120-bar window needs φ ≈ 0.62 (exact arcsin formula; the quadratic approximation gives 0.57). Real lag-1 autocorrelations are within ±0.042 (K1).
+     - Rolling PE3 on the 11 datasets has a mean and SD close to those of PE3 of iid noise (moments compared; no formal distribution test, §5 E).
 2. **Sample entropy (SampEn) is the only entropy feature with a replicated OOS increment, and only for the *level* of future volatility (target M2).**
    - The pre-registered criteria pass for M2 at H = 5 (entropy block, 3 of 4 families, median −0.62% squared error).
    - SampEn alone passes at H = 5 and at H = 20 (medians −0.94% and −2.43%).
 3. **The increment is not temporal regularity. It is the shape of the window's return distribution.** This is post-hoc work (T5, T5b, T6) plus a confirmatory holdout (T7).
    - At H = 20 a time-order-free version of SampEn absorbs it completely.
-   - A jump-robust scale, ln median|r| over 20 and 120 bars, subsumes SampEn at both horizons and is better than it:
+   - A jump-robust scale, ln median|r| over 20 and 120 bars, subsumes SampEn at both horizons (T6's decision rule, fixed before the run) and is better than it at H = 5:
      - medians −1.59% (H = 5) and −2.72% (H = 20), against SampEn's −0.91% and −1.52%;
-     - SampEn adds −0.13% and +0.04% on top of it.
+     - SampEn adds −0.13% and +0.04% on top of it;
+     - at H = 20 the advantage is in the median only: robust scale has significant gains in 2 families against SampEn's 3, and the direct non-nested comparison is significant in 2 of 11 datasets.
    - On a disjoint 2026 NQ holdout the pre-registered verdict was **PARTIAL**:
      - confirmed at H = 5 (−1.72%, CI excluding 0; SampEn adds +0.03%);
-     - same sign but not significant at H = 20 (−1.85%, CI includes 0).
+     - same sign but not significant at H = 20 (−1.85%, CI includes 0). There SampEn alone *was* significant (−1.47%, CI excluding 0) and the direct comparison did not separate the two (robust scale vs SampEn −0.38%, CI includes 0). SampEn added nothing significant beyond robust scale at either H.
 4. **Model-free MI ranking (Q2)** (§7.2-7.3).
    - **Only volatility-type features carry replicated information about the next 5-20 bars, and only about the size of the move.** These are Parkinson and realised volatility, the surprise score, and at H = 5 the ATR ratio, relative volume and time of day. The rank test adds the volatility asymmetry: moves are larger after declines (§7.3).
    - Under the pre-registered definition (excess-MI p < 0.01 in ≥ 6 of 11 datasets, with IS/OOS ranks reported) **five features are "informative" for |R_H| at H = 5**: lpark20 and log RV over 20 and 5 bars (7 of 11 each), the ATR ratio and relative volume (6 of 11). Their IS and OOS MI ranks agree (lpark20: median rank 2 of 28 in both). **None qualifies at H = 20**, where the thinned samples are four times smaller and the KSG test is underpowered.
@@ -56,7 +59,7 @@
      - **for monotone dependence a rank test needs about ten times less data than KSG MI**;
      - MI's own strength is scale dependence. Volatility features carry MI with the *signed* return, which the rank test mostly cannot see (54 MI detections vs 20 rank detections at H = 5; 26 vs 4 at H = 20), because they predict its spread, not its sign.
    - So **MI with a signed return is never directional evidence**, and MI complements rank correlation rather than replacing it.
-   - **|R_H| is a poor target for scale features.** Even an oracle that knew the next H bars' realised volatility has only 0.26 nats about |R_H| at H = 20 (T4e). Forward realised volatility is the right target.
+   - **|R_H| is a poor target for scale features.** Even an oracle that knew the next H bars' realised volatility has only 0.26 nats about |R_H| at H = 20 (T4e). That ceiling assumes features reach |R_H| only through forward volatility, which holds approximately (§7.3). Forward realised volatility is the right target.
 5. **What APEX should use** (§8):
    - **INCLUDE-CORE:**
      - log-loss / cross-entropy as the primary skill score (Modules 21, 26);
@@ -64,7 +67,7 @@
      - forward realised volatility as the evaluation target for every scale feature (Modules 20, 21);
      - the conversion I = ½ ln(1 + SNR), which turns every reported IC or R² into nats and a Kelly ceiling.
    - **INCLUDE-OPTIONAL:** the jump-robust scale ln median|r| as a companion to RV in Module 09. It needs a confirmatory replication at H = 20.
-   - **EXCLUDE from the indicator:** PE, LZ, ordinal persistence, SampEn (superseded and O(W²)), Shannon entropy of the binned return distribution (a volatility proxy), and any "surprise" or "shock" feature (|r|/σ re-labelled).
+   - **EXCLUDE from the indicator:** PE, LZ, ordinal persistence, SampEn (no significant gain beyond the robust scale in T6 or T7, and O(W²); kept as an offline comparator for the H ≥ 20 replication), Shannon entropy of the binned return distribution (a volatility proxy), and any "surprise" or "shock" feature (|r|/σ re-labelled).
 6. **High entropy is not bullish, bearish or "random".**
    - High PE only says that ordinal patterns of order 3 look iid, which is the default state of returns at every frequency tested here.
    - Low SampEn says the window's volatility came from a few large moves. It says nothing about direction (§7.4).
@@ -130,7 +133,7 @@
      - For a Gaussian return density, h = ½ ln(2πeσ²). Doubling σ adds ln 2 = 0.693 nats whatever the predictability [D+N, T1 §10].
      - So a "rolling entropy of returns" computed with fixed-width bins is mostly a **volatility estimator in disguise**. With quantile bins it is constant by construction.
   2. **Apparent regularity has mundane causes.** In symbolised high-frequency returns, regularity comes mostly from volatility clustering, the intraday pattern and microstructure (tick size, bid-ask bounce).
-     - Calcagnile et al. (2016) [S9, abstract] attribute, for 55 NYSE ETFs at 1 and 5 minutes:
+     - Calcagnile et al. (2016) [S9, abstract] attribute, for 55 NYSE ETFs at 1 and 5 minutes, on average and as shares of the total regularity (with their symbolic discretisations, not with returns as such):
        - **62%** of the regularity to volatility;
        - **18%** to the intraday pattern;
        - **20%** to microstructure (modelled as ARMA noise).
@@ -202,7 +205,7 @@
   - same split and bootstrap as §7.1.
 
 ### J. APEX integration
-- No standalone "entropy" feature. Rolling entropy of the binned return distribution is **EXCLUDE**: it duplicates Module 09 Volatility Engine.
+- No standalone "entropy" feature. Rolling entropy of the binned return distribution is **EXCLUDE**: it duplicates Module 09 Volatility Engine (derived in §2 C; not tested on project data).
 - The estimator rules (MM correction, fixed K, fixed n) apply to any count-based score, e.g. regime histograms in Modules 16 and 21.
 
 ### K. Sources
@@ -259,7 +262,7 @@
 
 | Estimator | Bias at independence | Notes |
 |---|---|---|
-| Binned plug-in, K×K equal-frequency bins | **+(K−1)²/(2n)**, positive. Theory 0.0405 vs simulated 0.0412 (K = 10, n = 1000); K = 30, n = 1000: theory 0.42, simulated 0.49 | Follows from the three entropy biases: −(K−1)/2n − (K−1)/2n + (K²−1)/2n. **With 30 bins and 1,000 bars, pure noise looks like 0.49 nats of "information"** |
+| Binned plug-in, K×K equal-frequency bins | **+(K−1)²/(2n)**, positive. Theory 0.0405 vs simulated 0.0412 (K = 10, n = 1000); K = 30, n = 1000: theory 0.42, simulated 0.49 | For fixed-edge bins it follows from the three Miller biases: −(K−1)/2n − (K−1)/2n + (K²−1)/2n. With equal-frequency bins the marginal counts are fixed, so the marginal entropies carry no bias; the same (K−1)²/(2n) then follows from the G-test, 2n·Î → χ²((K−1)²) (R10 check: 0.0416 vs 0.0405 at K = 10, n = 1000). **With 30 bins and 1,000 bars, pure noise looks like 0.49 nats of "information"** |
 | Binned + Miller-Madow | ≈ 0: +0.0012 (K = 10, n = 1000) | biased *down* at strong dependence (ρ = 0.9: 0.733 vs 0.830) |
 | KSG I(1), k = 5, rank-transformed with jitter | +0.0005 (n = 300), +0.0018 (n = 1000), −0.0009 (n = 5000); SD 0.032 / 0.017 / 0.007 | small positive bias at strong dependence (ρ = 0.9, n = 300: +0.014) |
 | KSG on the **exact rank lattice** (no jitter) | **+0.0185 (n = 300), +0.0094 (n = 1000), +0.0073 (n = 5000)** | **A pitfall found here.** On ranks (i+0.5)/n, k-NN distances tie exactly, which distorts the strict "<ε" counts. Fix: add jitter of about 10⁻⁹ after ranking |
@@ -302,7 +305,7 @@
   - Local-permutation CMI null (the with-replacement variant used in T3) under X ⊥ Y | Z, with X and Y both strongly driven by Z (T1c b, 40 reps × 100 permutations):
     - mean CMI estimate +0.00017 (n = 1000) and −0.00119 (n = 2000) against a true 0;
     - rejections at nominal 5%: 2/40 and 0/40; at 1%: 1/40 and 0/40. Size is at or below nominal.
-    - **Power is low.** With a true partial dependence (y += 0.15·x, partial ρ = 0.148, true CMI 0.0111 nats), it rejected 6/20 (n = 1000) and 8/20 (n = 2000) at 5%. A CMI of 0.011 nats is an IC of about 0.15, far above anything a bar feature achieves on forward returns. So a non-significant CMI on the thinned market sets (113 to 4,183 points) does **not** establish absence of incremental information. The unthinned log-loss tests (§7.1, 2,250-83,000 test rows) are the powerful test; the CMI is a model-free cross-check.
+    - **Power is low.** With a true partial dependence (y += 0.15·x, partial ρ = 0.148, true CMI 0.0111 nats), it rejected 6/20 (n = 1000) and 8/20 (n = 2000) at 5%. A CMI of 0.011 nats is a *partial* correlation of about 0.15 given the baseline. That is above every increment measured here for |R_H| or the big-move binary (M1 changes of at most about 0.3%, about 0.002 nats; §7.1, §7.4) and similar only to the largest increments on forward RV (about 0.012-0.014 nats). Unconditional correlations are larger: lpark20 reaches Spearman +0.31 with |R_H| (T4e). So a non-significant CMI on the thinned market sets (113 to 4,183 points) does **not** establish absence of incremental information. The unthinned log-loss tests (§7.1, 2,250-83,000 test rows) are the powerful test; the CMI is a model-free cross-check.
   - Reading: p-values are approximately calibrated at the persistence actually present. Nothing below rests on one nominal p-value; the decision rules count datasets and families.
 
 ### E. Data
@@ -369,11 +372,12 @@
   - Its headline result (the growth rate of capital equals the rate of information transmission) is re-derived and checked numerically below [D+N].
 
 ### C. Mechanism
-- **Log-loss is the only strictly proper local score.** It rewards honest probabilities and punishes over-confidence without bound.
+- **Log-loss is strictly proper and local.** For more than two outcomes it is the only strictly proper local score (a classical result usually credited to Bernardo 1979; not opened here, so unverified in this document). For a binary outcome every score is trivially local, so the uniqueness claim has no force there. It rewards honest probabilities and punishes over-confidence without bound.
 - E[log-loss of q] = H(Y|X) + E_X KL(p(·|X) ‖ q(·|X)). So a model's OOS log-loss gain over the base rate estimates the information it captures, minus the price of misspecification.
   - T1 §10: with a logistic truth, I(X;Y) = 0.01091 nats and the realised gain of the true model = 0.01095 nats/obs [D+N].
-  - **That is why the incremental tests in §7 use log-loss differences:** −Δ(log-loss) out of sample is a lower bound on the conditional MI the model class can extract.
-- **Kelly link.** For even-money bets with a binary signal of accuracy p, the optimal log-growth per bet is
+  - **That is why the incremental tests in §7 use log-loss differences.** They are **not** a lower bound on the conditional MI (corrected by R10). The OOS gain of an augmented model over a base model estimates I(X;Y|Z) + (KL_base − KL_aug). When the base model is misspecified, a feature with no information beyond Z can still improve it: adding X = Z² to a linear-logistic base in Z gains +0.039 nats/obs OOS while I(X;Y|Z) = 0 (`r10/r10_math_checks.py` §7). Only the gain over a constant forecast at the true base rate bounds an information quantity from below, and that quantity is I(X;Y), not the conditional MI.
+  - So part of an increment can be repair of the baseline's functional form. T6 (§7.4), where a robust scale absorbs SampEn's gain over the RMS-based baseline, is consistent with that reading.
+- **Kelly link.** For even-money bets on a fair-coin outcome (P(up) = ½) with a binary signal of symmetric accuracy p (the same in both states), the optimal log-growth per bet is
   - G* = p ln 2p + (1−p) ln 2(1−p) = ln 2 − H_b(p) = I(signal; outcome).
 
 | Accuracy | MI = Kelly growth (nats/bet) | Per 1,000 bets |
@@ -396,7 +400,7 @@
 - H(p,q) = H(p) + KL(p‖q).
 - Binary log-loss ℓ = −[y ln q + (1−y) ln(1−q)].
 - Information gain of a model over the base rate: ΔLL = LL_const − LL_model, an estimate of I(X;Y) − E KL.
-- Incremental: ΔLL(aug vs base), an estimate of I(X;Y|Z) minus the differential misspecification.
+- Incremental: ΔLL(aug vs base), an estimate of I(X;Y|Z) minus the differential misspecification (KL_aug − KL_base). That difference is negative when the augmented model repairs the base model's misspecification, so ΔLL can exceed I(X;Y|Z) (§4 C).
 - Surprisal is additive over independent events.
 - Units: nats per observation. Relative ΔLL% = 100·Δ/LL_base is dimensionless.
 - For the median-split target M1, LL_const ≈ ln 2 = 0.693 nats. The B1 baseline's 5.9-6.6% gain (§7.1) is therefore 0.041-0.045 nats per bar.
@@ -491,9 +495,9 @@
 **Detectability limit (the key number).**
 - At W = 120, the PE3 deficit from AR(1) persistence is 0.0424φ², against an iid SD of 0.0068.
   - φ = 0.05 gives 0.016 SD; φ = 0.10 gives 0.062 SD.
-  - A 2-SD deficit needs **φ ≈ 0.57**.
+  - A 2-SD deficit needs **φ ≈ 0.62** with the exact formula (P_mono = ½ − arcsin((1−φ)/2)/π); the quadratic approximation gives 0.57 (R10, `out/r10_math_checks.txt` §1). The approximation overstates the deficit at large φ, so the conclusion gets stronger, not weaker.
 - Ordinal persistence is linear in φ: φ = 0.10 shifts it by 0.42 SD.
-- K1 measures lag-1 return ACF within ±0.045 on all 12 intraday series. At φ = 0.045 the PE3 deficit is about 0.013 SD. **Rolling PE3 cannot see realistic autocorrelation inside one window** [D+N, with K1's measurement].
+- K1 measures lag-1 return ACF within ±0.042 on all 12 intraday series. At φ = 0.042 the PE3 deficit is about 0.011 SD. **Rolling PE3 cannot see realistic autocorrelation inside one window** [D+N, with K1's measurement].
 
 **Ties.**
 - With the occurrence-order convention, a tie (r_i = r_j) is ranked as increasing. Discreteness therefore inflates the monotone pattern and depresses PE.
@@ -506,9 +510,10 @@
 
 ### E. Data
 - Close-to-close log returns, causal window W.
-- The real-data PE3 distribution is **indistinguishable from the iid simulation** [T-here, `out/data_qc.json`]:
+- The real-data PE3 distribution is **close to the iid simulation** [T-here, `out/data_qc.json`]:
   - means 0.9891-0.9919 and SDs 0.0056-0.0095 across the 11 datasets;
   - iid simulation: 0.99179 ± 0.0068.
+  - Only these moments were compared; no formal distribution test was run. The SDs range from 0.83× (YM_1h) to 1.39× (RTY_1h) the iid SD, and the short 1h CME samples make them noisy.
 
 ### F. Implementation
 - **Pine v6:**
@@ -536,7 +541,7 @@
 
 ### J. APEX integration
 - PE3, PE4, LZ and ordinal persistence: **EXCLUDE**.
-- SampEn: **EXCLUDE** from the indicator. It is superseded by a cheaper, better robust-scale feature (§7.4, §8).
+- SampEn: **EXCLUDE** from the indicator. Its M2 increment is subsumed by a cheaper robust-scale feature, which is better at H = 5; at H = 20 the holdout does not separate the two (§7.4, §8).
 - Ordinal persistence stays available as an offline diagnostic of lag-1 sign structure (RESEARCH-ONLY).
 
 ### K. Sources
@@ -615,7 +620,7 @@
   - F4 ES/YM/RTY 1h, 2025-03 → 2026-04.
   - GC (interleaved contracts) and CL (holes) were excluded; so were the NQ 2026 CME files, as a duplicate instrument. That last file later became the T7 holdout.
 - **Features:** at the close of bar t, from bars ≤ t only. W = 120. The no-lookahead property was verified (T1d).
-  - Perturbing all bars after t changes no feature at t, except through one full-sample constant: the log floor (10⁻³ × median |r|). Its effect is at most 4×10⁻⁵ of a feature's SD (§9.1).
+  - Perturbing all bars after t changes no feature at t, except through one full-sample constant: the log floor (10⁻³ × median |r|). Its effect is of order 10⁻⁴ of a feature's SD (R10 re-run: at most 1.8×10⁻⁴ SD, in lrv5 and vratio; exactly 0 with the floor frozen; §9.1).
 - **Targets**, H = 20 (primary) and 5:
   - **M1:** |R_H| above its training median (binary, the primary magnitude target);
   - **M2:** forward log realised volatility (continuous);
@@ -678,6 +683,7 @@
 
 ### 7.2 Q1-MI: model-free MI of the entropy features with the forward outcome (OOS, thinned) [T-here]
 
+- "OOS" here means measured on the later 40% test segment. MI is model-free, so nothing fitted on the training segment is carried over, except the time-of-day profile `tod`, which is estimated on training rows.
 - Excess MI = MI − mean of the circular-shift null, in nats. p = (1 + #null ≥ obs)/(1 + n_null); 200 shifts for the entropy features.
 - KSG on copula ranks for |R_H|; Ross for D1. 11 datasets at both horizons.
 - Thinned OOS sizes: 113 (CME 1h) to 4,183 (NQ_L5m) points at H = 20; 453 to 16,732 at H = 5.
@@ -731,7 +737,7 @@ Totals: 0 of 66 CMI tests at p<.01, 1 at p<.05 (null expectation 3.3).
   - Significant MI occurs no more often than the null predicts: 7 of 220 tests at p < .05 against 11 expected, none at p < .01.
   - Median excess MI per feature × outcome × horizon lies within about one null SD of zero (null SD 0.029 nats at H = 20, 0.015 at H = 5).
   - The conditional MI given realised volatility and ER is null as well: 1 of 66 tests at p < .05 against 3.3 expected. SampEn's and LZ's excess CMI at H = 20 is *below* its null mean in 8 of 11 datasets, the pattern §8 reads as "redundant with the baseline" for |R_H|.
-  - The rank test on the same rows is close to its null rate: 5 detections against 2.2 expected (binomial tail ≈ 0.07). Two of the five are SampEn with |R_H| at H = 5. SampEn's median Spearman with |R_H| is positive (+0.07 / +0.08, the same sign as its §7.1 coefficient) but rarely significant in a single dataset.
+  - The rank test on the same rows is close to its null rate: 5 detections against 2.2 expected (binomial tail ≈ 0.07, treating the tests as independent; the entropy features are correlated within a dataset, so the tail is only indicative). Two of the five are SampEn with |R_H| at H = 5. SampEn's median Spearman with |R_H| is positive (+0.07 / +0.08, the same sign as its §7.1 coefficient) but rarely significant in a single dataset.
 - **This does not contradict the small SampEn increment of §7.1.** There are two reasons.
   1. **Size.** That increment is 0.003-0.012 nats per bar. The thinned CMI test detects 0.011 nats only 30-40% of the time, even at n = 1,000-2,000 (§3 D), and most thinned sets here are smaller. The unthinned log-loss test (2,250-83,000 test rows) is the sharper instrument.
   2. **Target.** MI here is measured against |R_H|, which is a very noisy measure of scale. Even an oracle that knew the next H bars' realised volatility has only 0.26 nats of MI with |R_H| at H = 20 (T4e, §7.3). Information about forward volatility is heavily diluted when |R_H| is the target.
@@ -871,10 +877,11 @@ Cells are power, KSG MI / Spearman.
 - |Spearman| with an exact circular-shift null over all admissible shifts, on exactly the T3 rows. The recomputed Spearman equals T3's stored value to 3×10⁻¹⁶ for |R_H| and R_H.
 - The pattern matches the simulation (detection counts in the table above):
   - **|R_H|:** the rank test detects 2.3-3.3 times as many feature-dataset dependences as MI (72 vs 22 at H = 20, 118 vs 51 at H = 5). MI finds almost none that the rank test misses (1 and 2).
+    - At H = 20 the comparison is tilted *against* the rank test (R10). On the three CME 1h sets (n = 113) the exact shift null has only 91 admissible shifts, so its smallest attainable p is 1/92 = 0.011: it cannot reach p < 0.01 there, while the MI test (200 random shifts) can. The rank test's advantage at H = 20 is therefore understated (`out/r10_math_checks.txt` §8).
   - **Signed R_H:** MI detects the volatility block in many datasets (26 and 54 detections), while the rank test finds 4 and 20. Volatility features predict the *spread* of the signed return, not its sign.
     - 15 of the 20 rank detections at H = 5 are scale features on NQ_L5m and NQ_L15m with tiny positive Spearman (+0.02 to +0.05): after high volatility, up-moves were slightly larger than down-moves in that 2023-2025 sample.
     - The same features show no D1 detection there. That is post-hoc, one instrument and one bull-market period, and is not promoted.
-- **Direction, rank test, H = 5: 17 detections against 3.1 expected.**
+- **Direction, rank test, H = 5: 17 detections against 3.1 expected** (the 308 tests are not independent: many features are transforms of the same price path).
   - 13 are a weak 5-bar reversal of stretched prices, all with negative Spearman (−0.02 to −0.07). They sit in BTC_1h, BTC_4h and NQ_L5m, on range position, RSI, distance from EMA20, 20-bar momentum and signed ER. These features are one underlying signal, and MI missed it.
   - Of the other 4, three are on ES_1h (453 points): volatility features with positive Spearman (+0.10 to +0.12) with the up/down outcome. The fourth is BTC_1h LZ (+0.05).
   - None of this is an entropy result. The reversal is E9's pre-registered STRETCH hypothesis (results pending there) and must be judged there, with costs. K2 does not promote it.
@@ -887,7 +894,8 @@ Cells are power, KSG MI / Spearman.
 | 5 | +0.67 | 0.46 | +0.31 | 0.096 | +0.50 | 0.19 | 0.94 |
 
 - RV_H = √(Σ of the next H squared returns) is the M2 target, used here as an oracle.
-- |R_H| = RV_H × (|Σr| / RV_H). The second factor is self-normalised noise that no bar feature can predict: the variance of its log is 0.94-1.09 on these data, against π²/8 = 1.23 for Gaussian returns.
+- |R_H| = RV_H × (|Σr| / RV_H). The second factor is self-normalised noise. The variance of its log is 0.94 (H = 5) and 1.09 (H = 20) on these data, against the exact iid-Gaussian values 1.11 and 1.21, ¼[ψ₁(½) − ψ₁(H/2)] (π²/8 = 1.23 is only the H → ∞ limit; R10, `out/r10_math_checks.txt` §2).
+- The oracle MI is a ceiling for bar features only if they reach |R_H| through RV_H alone (a Markov chain feature → RV_H → |R_H|, so that the data-processing inequality applies). R10 tested this on the same rows: Spearman of each of the 28 features with ln(|R_H|/RV_H), with the exact shift null, gives 7 detections in 308 at H = 5 (3.1 expected; BTC_4h volatility features at ρ ≈ −0.07, and disp/zabs on NQ_L5m and BTC_1h at +0.02 to +0.04) and 1 in 308 at H = 20 (`r10/r10_ceiling_markov.py`, `out/r10_ceiling_markov.txt`). The assumption holds approximately, so the ceiling is approximate.
 - So even perfect knowledge of the coming volatility gives only 0.26-0.46 nats about |R_H|.
 - lpark20 carries 0.27 nats about forward RV at H = 20, but only 0.07 about |R_H|.
 - **Consequence: scale features must be scored against forward realised volatility or range, not against |R_H| or a big-move binary.** This is why B1 cuts M2 squared error by 37-40% but M1 log-loss by only about 6% (§7.1).
@@ -963,16 +971,18 @@ These tests were designed after T2 had been seen. They are labelled post-hoc and
 | A: B1 + SampEn vs B1 | −0.25% [CI excl. 0] | −1.47% [excl. 0] | −0.13% [excl. 0] | −0.33% [incl. 0] |
 | **B: B1 + mad vs B1** | **−1.72% [excl. 0]** | **−1.85% [incl. 0]** | **−0.34% [excl. 0]** | **−0.27% [excl. 0]** |
 | C: B1 + mad + SampEn vs B1 + mad | +0.03% [incl. 0] | −0.32% [incl. 0] | −0.00% [incl. 0] | −0.18% [incl. 0] |
-| D: B1 + bipower vs B1 | −0.57% [incl. 0] | +0.53% [incl. 0] | +0.04% | +0.04% |
+| D: B1 + bipower vs B1 | −0.57% [incl. 0] | +0.53% [incl. 0] | +0.04% [incl. 0] | +0.04% [incl. 0] |
+| F: B1 + mad vs B1 + SampEn (non-nested; added to this table by R10 from the same output) | −1.47% [excl. 0] | −0.38% [incl. 0] | −0.22% [incl. 0] | +0.06% [incl. 0] |
 
 - Pre-registered results:
   - R1 (mad improves M2, CI excluding 0): true at H = 5, false at H = 20;
   - R2 (no significant SampEn gain beyond mad): true at both H;
   - R3 (M1 sign): true at both H.
 - **Verdict: PARTIAL.**
+- Outside the pre-registered rules but in the same output (R10): at H = 20, SampEn alone is significant (A: −1.47%, CI excluding 0) while robust scale alone is not (B), and the direct comparison F does not separate them. The holdout therefore supports "no SampEn gain beyond robust scale" (R2) at both H, but "robust scale is better than SampEn" only at H = 5 (F: −1.47%, CI excluding 0).
 
 **Interpretation (L4, flagged as such).**
-- RMS volatility over a window over-weights its few largest returns. When a window's variance comes from one or two spikes, the next H bars tend to be calmer than the RMS implies. The median-based scale corrects that; SampEn was a noisy, O(W²) proxy for the same correction.
+- RMS volatility over a window over-weights its few largest returns. When a window's variance comes from one or two spikes, the next H bars tend to be calmer than the RMS implies. The median-based scale corrects that; SampEn was a noisy, O(W²) proxy for the same correction (at H = 20 the holdout does not distinguish the two).
 - This agrees with the realised-volatility literature, where jump-robust median and minimum estimators improve HAR forecasts [S40, abstract] and separating jump variation matters for forecasting [S41, abstract].
 - It says nothing about direction. Entropy, in the end, is a volatility *shape* variable here.
 
@@ -982,19 +992,19 @@ These tests were designed after T2 had been seen. They are labelled post-hoc and
 
 | Concept | Decision | Module (Part XIII) | Evidence level | Basis |
 |---|---|---|---|---|
-| Log-loss / cross-entropy as skill score | **INCLUDE-CORE** | 21 Calibration, 26 Diagnostics | L2 measure of L4 forecasts | strictly proper; equals captured information (T1 §10) |
+| Log-loss / cross-entropy as skill score | **INCLUDE-CORE** | 21 Calibration, 26 Diagnostics | L2 measure of L4 forecasts | strictly proper; for a correctly specified model the gain over the base rate equals captured information (T1 §10); incremental gains can include misspecification repair (§4 C) |
 | MI / CMI (copula-KSG, Ross; shift and local-permutation nulls) as the feature-registry and redundancy tool, offline | **INCLUDE-CORE** (research) | 15 Feature Registry, 21 | L2 | catches scale (non-monotone) dependence that correlation cannot (T1f; T4d: MI with the signed return); estimator and null sizes verified (T1, T1c, T1e). Low power for monotone effects, so it is a complement, never the only screen |
 | Rank correlation with a circular-shift null as the first screen for monotone feature-outcome relations, offline | **INCLUDE-CORE** (research) | 15, 21 | L2 | about ten times more data-efficient than KSG MI for monotone dependence (T1f); found 2.3-3.3 times as many dependences with \|R_H\| on the same rows (T4d) |
 | Forward realised volatility (or range) as the evaluation target for scale features; \|R_H\| and big-move binaries only as secondary targets | **INCLUDE-CORE** | 20 Forecast, 21 Calibration | L2 target, L4 forecast | an oracle of forward RV has only 0.26-0.46 nats about \|R_H\|; lpark20 has 0.27 nats about forward RV vs 0.07 about \|R_H\| (T4e) |
 | I = ½ ln(1 + SNR) and the accuracy → Kelly-growth conversions | **INCLUDE-CORE** (documentation) | 21, 26 | L2 | exact identities (T1b) |
 | Kelly-information ceiling as a sanity check on claimed edges | INCLUDE-OPTIONAL | 22 Risk Assessment | L2 | ceiling, not an estimate |
-| **Jump-robust scale ln median\|r\| (20, 120 bars) beside RV** | **INCLUDE-OPTIONAL** | 09 Volatility Engine (feeds 20 Forecast, 21) | L2 | post-hoc T6 on 11 datasets; holdout T7 confirmed at H = 5, not significant at H = 20. Promote to CORE if a second pre-registered holdout confirms H ≥ 20 |
+| **Jump-robust scale ln median\|r\| (20, 120 bars) beside RV** | **INCLUDE-OPTIONAL** | 09 Volatility Engine (feeds 20 Forecast, 21) | L2 | post-hoc T6 on 11 datasets; holdout T7 confirmed at H = 5, not significant at H = 20. Promote to CORE if a second pre-registered holdout confirms H ≥ 20; on the T7 holdout at H = 20 SampEn alone was significant and robust scale was not (T7 A, B, F), so that replication should keep SampEn as a comparator |
 | Efficiency ratio | INCLUDE-OPTIONAL | 08 Trend Engine | L2 | baseline descriptor; never an extra vote alongside momentum |
 | Signed-trend (asymmetry) term in the forward-volatility forecast | RESEARCH-ONLY here; decision deferred to K1 (GJR / EGARCH) | 09 → 20 | L2 | ser120 vs \|R_H\|: negative Spearman in 22 of 22 cells (§7.3, post-hoc, descriptive); not tested incrementally in K2 |
-| Sample entropy | EXCLUDE | none | L2 | its only value is subsumed by robust scale (T6, T7); O(W²) in Pine |
+| Sample entropy | EXCLUDE (indicator); offline comparator only | none | L2 | no significant gain beyond robust scale in T6 or T7 (C rows); not separated from robust scale at H = 20 on the holdout (T7 F); O(W²) in Pine |
 | Permutation entropy (m = 3, 4), LZ76 | EXCLUDE | none | L2 | no OOS increment for any target (§7.1); cannot detect realistic autocorrelation (§5 D) |
 | Ordinal persistence | RESEARCH-ONLY | offline diagnostic | L2 | sign-preserving lag-1 statistic; no OOS value here |
-| Shannon entropy of the binned return distribution | EXCLUDE | none | L2 | a volatility proxy (§2 C) |
+| Shannon entropy of the binned return distribution | EXCLUDE | none | L2 | a volatility proxy (§2 C; derived, not tested on project data) |
 | "Surprise" / shock feature | EXCLUDE | none (use Module 09 displacement) | L2 | \|r\|/σ plus lagged volatility; double counting (XXVII-15) |
 | Conditional entropy rate of standardised symbols | RESEARCH-ONLY | offline | L2 | not tested here; design in §2 I |
 | Order-flow entropy [S32] | RESEARCH-ONLY | offline (needs trade data) | L2, interpretations L5 | single-instrument preprint; not tested here |
@@ -1011,6 +1021,7 @@ float shape   = lmad120 - lrv120   // ≈ -0.39 for Gaussian; more negative = va
 ```
 - `ta.median`, `math.sum`, `math.log` and `math.abs` are in the v6 reference index. `ta.median` also appears in the official examples [OD, local mirror, checked this session].
 - Cost: two rolling medians per bar. The volatility atlas already uses `ta.median` over 100 bars for its robust z-score.
+- **Parity with the offline feature (R10).** Offline (`t6_posthoc_robust.py`, `t7_confirm_holdout.py`), lmad uses a floor of 10⁻³ × the full-sample median non-zero |r|, and pandas' rolling median, which averages the two middle values for the even windows 20 and 120. The Pine form uses a fixed 10⁻¹⁰, and the v6 reference does not state `ta.median`'s even-length convention (unverified). Where the window median is well above the floor the floors differ by about 10⁻³ in log units, but a different even-length convention can shift lmad20 by the log-gap between the two middle order statistics. Check parity on exported bars before use.
 - **Guard:** on contracts or timeframes where more than half the returns in 20 bars are zero (large ticks, 1-minute data), median|r| collapses to the floor. Use a higher quantile instead (`ta.percentile_nearest_rank(math.abs(r), 20, 75)`), or disable the feature when the zero-return share is above 40%. In the project data the zero-return share is ≤ 4.2%.
 - **Use:** as an extra input to the forward-volatility and big-move models (Modules 20/21), next to log RV.
   - It is **not** a direction input.
@@ -1043,7 +1054,8 @@ float shape   = lmad120 - lrv120   // ≈ -0.39 for Gaussian; more negative = va
    - Its size was measured in T1c(b): 2/40 and 0/40 rejections at nominal 5% for n = 1,000 and 2,000, i.e. at or below nominal (§3 D). The deviation makes the test, if anything, conservative.
 3. **`surprise` is not a monotone function of `zabs`**, contrary to the pre-registration's wording: it adds the lagged scale term ln RV20. Both are reported (§7.3).
 4. **Rows dropped.** Rows with any undefined secondary entropy feature were dropped from all models, not only from those using it. The undefined share was 0, so this has no effect.
-5. **Log floor.** The log floor in lrv*, lpark20, vratio, mom20, zabs and surprise is 10⁻³ × the *full-sample* median |r|. Perturbing future bars changes these features by at most 1.2×10⁻⁴ in absolute value (≤ 4×10⁻⁵ SD; T1d). The Pine form above uses a fixed constant.
+5. **Log floor.** The log floor in lrv*, lpark20, vratio, mom20, zabs and surprise (and lmad20/120 in T6 and T7) is 10⁻³ × the *full-sample* median |r|. Perturbing future bars changes these features by at most 1.2×10⁻⁴ in absolute value (T1d). In SD units that is of order 10⁻⁴, not ≤ 4×10⁻⁵ as an earlier version said: R10's per-feature re-run found at most 1.8×10⁻⁴ SD (lrv5, vratio) and exactly 0 with the floor frozen (`r10/r10_lookahead_attribution.py`, `out/r10_lookahead_attribution.txt`). Negligible, but a full-sample constant. The Pine form above uses a fixed constant.
+   - Not declared before R10: `itlib.tod_feature` puts 10⁻² × the full-sample median non-zero |r| inside ln|r| before averaging by time of day on training rows. It moves ln|r| appreciably only for zero and very small returns (zero returns are ≤ 4.2% of bars), so the effect is negligible, but it is a second full-sample constant.
 6. **BH applied to the B2 check by `t4_summary.py`.** The pre-registration applies BH only to criterion (d); both readings are given in §7.1.
 7. **`t3_mi.py` writes its CSV after each horizon.** This avoids losing work to an interruption and does not change results. The re-run reproduced the interrupted run's numbers exactly (e.g. BTC_1h CMI for PE3 −0.00631).
 8. **Post-hoc tests T5, T5b, T6 and confirmatory T7 were added.** They are labelled throughout and kept out of the pre-registered verdicts.
@@ -1095,7 +1107,8 @@ float shape   = lmad120 - lrv120   // ≈ -0.39 for Gaussian; more negative = va
   3. `t2_incremental.py <ds>`;
   4. `t3_mi.py <ds>`, or the identical-output parallel form `t3b_parallel.py <ds> [--workers N]`;
   5. after **all** T3 outputs exist: `t4_summary.py` (verdicts, `out/summary.txt`), `t4b_markdown.py` (`out/t4b_tables.md`), `t4c_q2_extra.py` (`out/t4c_q2_extra.txt`), `t4d_rank_shiftnull.py`, `t4e_oracle.py`, `t4f_doc_tables.py` (`out/t4f_doc_tables.md`, the §7.2-7.3 tables, pasted between the `t4f` markers) and `t4g_q2_completion_checks.py` (`out/t4g_q2_completion.txt`);
-  6. `t5*.py`, `t6*.py`, `t7*.py`.
+  6. `t5*.py`, `t6*.py`, `t7*.py`;
+  7. R10 red-team checks (independent; they do not change any result above): `r10/r10_lookahead_attribution.py`, `r10/r10_math_checks.py`, `r10/r10_ceiling_markov.py` (outputs `out/r10_*.txt`, `out/r10_ceiling_markov.csv`).
 - Seeds are fixed by dataset and label (crc32). Results are deterministic, as shown by the re-run match in 9.1(7).
 - Runtimes on a shared 4-core machine, from the logs in `out/`:
   - `t3_mi.py` takes about 1-1.5 min per 1h CME dataset (both H), 8 min for BTC_4h, and 20 min for NQ_L5m at H = 20 alone.
@@ -1117,8 +1130,8 @@ Access tags refer to this session (§1). Internal sources are project files read
 | S5 | Grassberger, P. (2003). Entropy estimates from insufficient samplings. arXiv physics/0307138 | PH (preprint) | abstract | digamma estimator; bias checked numerically (T1 §1) |
 | S6 | Hausser, J. & Strimmer, K. (2009). Entropy inference and the James-Stein estimator. JMLR 10 (arXiv 0811.3579) | PR | abstract | shrinkage estimator |
 | S7 | Wu, Y. & Yang, P. (2016). Minimax rates of entropy estimation on large alphabets via best polynomial approximation. IEEE Trans. IT (arXiv 1407.0381) | PR | abstract | no consistent estimator below n ≈ K/ln K |
-| S9 | Calcagnile, L. M., Corsi, F. & Marmi, S. (2016). Entropy and efficiency of the ETF market. arXiv 1609.04199 | PH (preprint) | abstract | 62/18/20% decomposition; low entropy ↔ high relative tick size |
-| S10 | Shternshis, A., Mazzarisi, P. & Marmi, S. (2022). Entropy 24:1184 | PR | bib (carried from the draft, not re-verified) | context only |
+| S9 | Calcagnile, L. M., Corsi, F. & Marmi, S. (2016). Entropy and efficiency of the ETF market. arXiv 1609.04199 | PH (preprint; later publication not checked) | abstract (re-opened by R10) | 62/18/20% decomposition (averages, shares of total regularity of the symbolised series); low entropy ↔ high relative tick size |
+| S10 | Shternshis, A., Mazzarisi, P. & Marmi, S. (2022). Efficiency of the Moscow Stock Exchange before 2022. Entropy 24:1184 | PR | abstract (opened by R10) | context only: Shannon entropy of returns filtered for volatility and price staleness, as an efficiency measure |
 | S11 | Shternshis, A. & Marmi, S. (2023). Price predictability at ultra-high frequency: entropy-based randomness test. arXiv 2312.16637 | PH (preprint) | abstract | entropy-based predictability test; predictable days = high activity |
 | S12 | Kraskov, A., Stögbauer, H. & Grassberger, P. (2004). Estimating mutual information. Phys. Rev. E 69:066138 (arXiv cond-mat/0305641) | PR | passage | KSG I⁽¹⁾ (eq. 8), maximum norm, strict counts |
 | S13 | Ross, B. C. (2014). Mutual information between discrete and continuous data sets. PLoS ONE 9:e87357 | PR | abstract and passage | discrete-continuous MI |
@@ -1157,5 +1170,143 @@ Access tags refer to this session (§1). Internal sources are project files read
 - `dev-notes/brief/APEX_INFINITY_SPEC.md`: Part I 1.3, Part V 8.8, 10.2, Part XIII, Part XXIII 31.1, Part XXVII.
 - `scratchpad/brief/study/quant_regime.final.md`: ER noise floor and ER persistence.
 - `apex/MARKET_KNOWLEDGE_BASE/09_volatility.md`: robust z of true range with `ta.median`.
-- `apex/APEX_KNOWLEDGE_BASE/17_TIME_SERIES/TIME_SERIES.md` (K1 draft): lag-1 return ACF within ±0.045.
+- `apex/APEX_KNOWLEDGE_BASE/17_TIME_SERIES/TIME_SERIES.md` (K1): lag-1 return ACF within ±0.042 (re-read by R10; the earlier draft said ±0.045).
 - Local Pine v6 mirror `docsrc/jabez4jc_pinescriptv6/`: `reference/INDEX.md` and `writing_scripts/limitations.md`.
+
+---
+
+## Red-team review (R10)
+
+**Reviewer:** R10, independent red team, 2026-12-10. **Verdict: pass with fixes.**
+- The pre-registered results reproduce bit for bit, and there is no lookahead beyond a negligible full-sample constant.
+- The main conclusions stand:
+  - complexity measures carry no OOS information;
+  - SampEn's small M2 increment is a distribution-shape effect;
+  - MI with a signed return is not directional evidence;
+  - rank tests are the more powerful screen for monotone effects.
+- The fixes below correct one false statement (log-loss increments as a lower bound on conditional MI), a few overclaims, and several numbers.
+
+**New red-team code** (in `apex/validation/python/kb/K2_information_theory/r10/`; it writes to `out/r10_*`; nothing in the author's `out/` files was changed):
+- `r10_lookahead_attribution.py`: the T1d perturbation test, broken down by feature, then repeated with the log floor frozen.
+- `r10_math_checks.py`: independent re-derivations of the PE3 deficit, the log-ratio variance, the Kelly and IC conversions, the SampEn constant, ER, the binned-MI bias, the log-loss counter-example, and the minimum p of the exact shift test.
+- `r10_ceiling_markov.py`: tests the Markov assumption behind the T4e ceiling.
+
+### Changes made in this file
+1. **§4 C, §4 D, §8: log-loss increments are not a lower bound on conditional MI.**
+   - The earlier text said "−Δ(log-loss) out of sample is a lower bound on the conditional MI". That is false.
+   - The incremental gain estimates I(X;Y|Z) + (KL_base − KL_aug).
+   - Counter-example: X = Z² added to a linear-logistic base gains +0.039 nats/obs OOS (SD 0.0017 over 50 reps) with I(X;Y|Z) = 0.
+   - Reworded. Added that part of an increment can be repair of the baseline's functional form, which is consistent with T6.
+2. **§4 C: "Log-loss is the only strictly proper local score" is now qualified.**
+   - Uniqueness holds for more than two outcomes. The classical theorem (Bernardo 1979) was not opened, so it is marked unverified.
+   - For binary outcomes every score is trivially local.
+3. **§0, §5 D: the φ needed for a 2-SD PE3 deficit is ≈ 0.62, not 0.57.**
+   - 0.62 comes from the exact formula P_mono = ½ − arcsin((1−φ)/2)/π. The quadratic approximation, which gives 0.57, overstates the deficit at large φ.
+   - The conclusion is strengthened.
+4. **§0, §5 D, header, §10: the K1 bound is ±0.042, not ±0.045.** K1 now reports max |ρ₁| 0.042 (RTY 1h). At φ = 0.042 the PE3 deficit is 0.011 SD (was 0.013 at 0.045).
+5. **§0, §5 E: "distributed exactly like" and "indistinguishable from" iid PE3 are softened to "close to".**
+   - Only means and SDs were compared, with no distribution test.
+   - Per-dataset SDs range from 0.83× (YM_1h) to 1.39× (RTY_1h) the iid SD.
+6. **§7.3 T4e, §0: the variance of ln(|R_H|/RV_H) is now compared with the exact finite-H Gaussian values, 1.11 (H = 5) and 1.21 (H = 20).**
+   - The exact values are ¼[ψ₁(½) − ψ₁(H/2)]. The earlier comparison used π²/8 = 1.23, which is only the H → ∞ limit. R10 simulated 1.118 and 1.199.
+   - The Markov assumption behind the "ceiling" is now stated and tested. Features vs ln(|R_H|/RV_H):
+     - H = 5: 7 of 308 detections against 3.1 expected (max |ρ| 0.10, BTC_4h);
+     - H = 20: 1 of 308.
+   - The ceiling is approximately valid.
+7. **§7.3 T4d: the H = 20 rank-test advantage is understated.**
+   - At n = 113 the exact shift null has 91 admissible shifts, so its smallest p is 1/92 = 0.011. On the three CME 1h sets the rank test cannot reach p < 0.01.
+   - Independence caveats were added to the two "detections vs expected" statements: the binomial tail of 0.07, and the 17 vs 3.1 count.
+8. **§3 D, binned-MI bias derivation.**
+   - With equal-frequency bins the marginal entropies carry no bias (fixed counts; R10 check: Ĥ(X) − ln K = 0.0000).
+   - The (K−1)²/(2n) result then follows from the G-test. R10 simulated 0.0416 against the theoretical 0.0405 (K = 10, n = 1000).
+9. **§7.0, §9.1(5): the log-floor effect is of order 10⁻⁴ SD, not "≤ 4×10⁻⁵ SD".**
+   - R10's per-feature re-run found at most 1.8×10⁻⁴ SD (lrv5, vratio). T1d itself reports only an absolute 1.18×10⁻⁴.
+   - With the floor frozen the effect is exactly 0, so the floor is the only route of future data into past features.
+   - Also declared: the same floor in lmad20/120 (T6, T7), and a second full-sample constant in `itlib.tod_feature` (10⁻² × median non-zero |r| inside ln|r|). Both are negligible.
+10. **§0 items 3 and 5, §5 J, §7.4, §8: robust scale vs SampEn.**
+    - "Better than SampEn" is now limited to H = 5.
+    - At H = 20, T6 gives robust scale 2 significant families against SampEn's 3, and the non-nested comparison F is significant in 2 of 11 datasets.
+    - On the T7 holdout at H = 20:
+      - SampEn alone was significant (−1.47%, CI excluding 0);
+      - robust scale alone was not;
+      - F (mad vs SampEn) was −0.38% with a CI including 0.
+    - The T7 F row, present in `out/t7_confirm.txt` but omitted from the table, has been added: M2 −1.47% [excl. 0] / −0.38% [incl. 0]; M1 −0.22% / +0.06% [both incl. 0]. Missing CI labels on row D were also added.
+    - SampEn stays EXCLUDE from the indicator, because nothing significant remains beyond robust scale (C rows, R2 true) and it is O(W²). It is kept as an offline comparator for the H ≥ 20 replication.
+11. **§2 C: Calcagnile et al.'s 62/18/20% are now described as averages, as shares of the total regularity of the symbolised series.**
+12. **§3 D: "a CMI of 0.011 nats is an IC of about 0.15, far above anything a bar feature achieves" is corrected.**
+    - It is a *partial* correlation given the baseline.
+    - Unconditional Spearman reaches +0.31 (lpark20 with |R_H|).
+    - 0.011 nats is above every |R_H| / M1 increment measured here, and similar to the largest forward-RV increments (0.012-0.014 nats).
+13. **§7.2: "OOS" for model-free MI is defined** as "measured on the later 40% test segment"; only `tod` is estimated on training rows.
+14. **§4 C: the Kelly = MI identity now states its assumptions** (fair-coin outcome, symmetric accuracy).
+15. **§8 Pine snippet: a parity note was added.**
+    - Offline, lmad uses a 10⁻³ × full-sample floor and pandas' even-length median (the mean of the two middle values).
+    - Pine uses 10⁻¹⁰. The even-length convention of `ta.median` is not documented in the v6 mirror (unverified).
+16. **§2 J, §8: the binned-return-entropy exclusion is labelled "derived, not tested on project data".**
+17. **§10, sources:**
+    - S10's title was added: "Efficiency of the Moscow Stock Exchange before 2022", abstract opened by R10.
+    - S9's description was qualified, and its later publication status is marked "not checked".
+18. **§9.4: the R10 scripts were added to the run list.**
+
+### What R10 reproduced
+- **Pre-registration hashes:** `PREREG.md` (5f7888…2ace), the T6 rule (a9502168…) and the T7 hypotheses (25beda6f…) all match the current files.
+- **Full re-runs from scratch on a copy of the folder, all bit-identical to the author's outputs** (max |diff| 0, including bootstrap CIs and fitted coefficients):
+  - `build_features.py` (ES_1h, YM_5m);
+  - `t2_incremental.py` (ES_1h, YM_5m, BTC_4h, RTY_1h);
+  - `t3_mi.py` (ES_1h, YM_1h: MI and CMI CSVs);
+  - `t4_summary.py`, `t4d`, `t4e`, `t4f`, `t4g`;
+  - `t6_posthoc_robust.py`, `t7_confirm_holdout.py`.
+- The tables between the `t4f` markers equal `out/t4f_doc_tables.md`.
+- **Every cell of the §7.1 verdict table** matches `out/summary.txt`. Also matching:
+  - the per-dataset M2 H = 5 numbers;
+  - the SampEn coefficient, positive in 44 of 44 fits;
+  - the D1 deteriorations (BTC_4h both H, RTY_1h H = 20).
+- **Narrative numbers matched their `out/` files:**
+  - T1-T1f, T5, T5b, T4d, T4e and T4g. Examples: detections 72/22, 118/51, 26/54, 4/20; 17 D1 rank detections (13 reversal, 3 ES_1h volatility, 1 BTC_1h LZ); ser120 negative in 22 of 22; the binned-bias table; the informative-rule table; the Kendall τ values;
+  - data QC: zero-return share 0.1-4.2%; PE3 means 0.9891-0.9919 and SDs 0.0056-0.0095; ties < 0.3%.
+- **Independent re-derivations** (`out/r10_math_checks.txt`):
+  - the Kelly table (0.000200, 0.000800, 0.005008, 0.020136);
+  - IC → MI (0.00045, 0.00125, 0.00503) and ρ_I(0.001 nats) = 0.0447;
+  - 0.0005 nats ↔ 51.58% accuracy;
+  - squared-error → nats (0.6% → 0.0030, 2.4% → 0.0121);
+  - SampEn iid constant 2.1851;
+  - E[ER20] 0.2244. P(ER20 ≥ 0.4) came out at 0.155, against the 0.158 here and the study's 0.157: immaterial;
+  - PE3 deficit 0.0424φ² for small φ;
+  - the binned-MI bias.
+- **Lookahead:** perturbing all bars after t moves no feature at t once the full-sample floor is frozen.
+  - Targets use only bars after t. Splits are chronological with an H-bar embargo. `tod` and the M1 median threshold are estimated on training rows.
+  - No leakage found.
+- **Sources opened by R10 (abstract or passage):**
+  - S7, S9, S10, S11, S17, S29, S30, S31, S32, S34, S35, S41;
+  - S15 (passage: the neighbourhood includes the point itself; drawn approximately without replacement);
+  - S25 (passage: d = 4, 500-day windows, 95% shuffled band, d! ≪ n);
+  - S26 (passage: d! ≪ N; the less common 5·d! ≤ N).
+  - Each supports the use made of it here.
+- **Pine v6 mirror:**
+  - `ta.median` (ignores na), `ta.percentile_nearest_rank`, `math.sum`, `ta.change` and `array.new_int` exist;
+  - the 500 ms per-bar loop limit is in `limitations.md`.
+- **Internal sources:**
+  - `09_volatility.md` uses `ta.median` over 100 bars;
+  - the ER figures match `quant_regime.final.md`.
+
+### Residual concerns (not fixed here)
+1. **Model-free MI and CMI are measured on |R_H|, not on forward RV.** The T4e ceiling is approximate (see 6 above). A CMI audit against forward RV, the target where the only positive result lives, was not run.
+2. **The robust-scale feature rests on post-hoc evidence plus one PARTIAL holdout.**
+   - At H = 20 the holdout favours SampEn alone over robust scale alone, although the two are not separated.
+   - The next replication should be pre-registered, use forward RV with both squared error and QLIKE, and include a richer volatility baseline (e.g. log-HAR).
+   - Part of the M2 increment may be repair of the RMS-only baseline rather than new information.
+3. **Conditional entropy rate and binned return entropy were not tested.**
+   - The conditional entropy rate of standardised symbols is designed (§2 I) but not run.
+   - The "volatility proxy" exclusion of binned return entropy is derived, not tested.
+   - Spec §8.8 asks for incremental tests of conditional entropy, and only complexity measures were tested on data.
+4. **Pine parity of lmad is unverified:**
+   - the floor constant;
+   - the even-length median convention;
+   - the zero-median guard.
+   The SampEn and LZ Pine runtimes are unmeasured, which is moot since both are excluded.
+5. **Families overlap:** NQ appears in F2 and in the T7 holdout, and ES, YM and RTY share periods. BH over 528 dependent tests is approximate, and the binomial tails assume independence.
+6. **Several sources remain unopened and are carried as such:**
+   - S1-S3, S14, S20, S21, S23, S24, S39;
+   - Bernardo 1979, cited by R10 for the locality theorem.
+   S9's publication status was not checked.
+7. **Full-sample floors should not be carried into production replications.** The log floor and the `tod` floor are negligible here, but any production replication should use causal or fixed constants.

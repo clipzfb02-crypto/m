@@ -44,7 +44,7 @@ daily GOOG/SPX/IXIC facts and the ES-based emulations above, each labelled.
 |---|---|---|---|
 | 1 | How different is a stock chart from a futures chart? | Every regular session opens with a gap. On GOOG daily the overnight return is **38%** of daily return variance (IXIC 25%), the open is beyond the prior day's high on 19% of days and below its low on 13%. | [K4-T10], [study: asset_specific B4-B5] |
 | 2 | Does an RTH-only chart distort ATR events? | Yes, on the first bar: with a plain ATR threshold 11.5% of out-of-sample "large bar" events fall on the first bar of the day (uniform: 1.3%). The ATR inflation itself is modest after the open: median +6.5% over bars 2-20 (pre-registered ≥ 10%: FAIL), +21% on bar 0, +3% by bar 20. | [K4-T17] P17.2 PASS, P17.3 FAIL |
-| 3 | Is the cash-index open real? | No. SPX's open captured only **0.71** of the ES overnight move (CI 0.63-0.77, n 59 days); in the older SPX history the open equals the prior close on 95-98% of days (1999-2005). Cash-index gaps and "opening ranges" are artefacts. | [K4-T17] P17.1 PASS, [K4-T10] |
+| 3 | Is the cash-index open real? | Only partly. SPX's open captured **0.71** of the ES overnight move (CI 0.63-0.77, n 59 days): it is a stale composite of first trades, not a market price; in the older SPX history the open equals the prior close on 95-98% of days (1999-2005), a synthetic open. Cash-index gaps and "opening ranges" are therefore distorted (about 30% of the overnight move missing at the open, more in old data), not usable as market gaps. | [K4-T17] P17.1 PASS, [K4-T10] |
 | 4 | Are a single stock's largest gaps earnings events? | The extreme tail is: all 10 largest GOOG gaps (3.6-5.8 ATR) fall in January/April/July/October on days 15-22. The top 5% (n 107) are only partly so: 50.5% in those months (CI 41-60%, base 33%; pre-registered ≥ 60%: FAIL). SPX placebo 35.5%. | [K4-T20] |
 | 5 | What does a corporate action do to stored levels? | A 2:1 split on an unadjusted chart is a jump of ~100 mean bar moves; back-adjustment moves half of the history off the cent grid; a 0.4% dividend adjustment moves 99.4% of prior prices off-grid and scales ATR by 0.996. Levels must be recomputed from the chart's series, never stored as prices across an adjustment change. | [K4-T17] unit checks |
 | 6 | Do ATR thresholds work on stocks? | Yes (daily): out-of-sample exceedance score ATR14 2.61 pp vs fixed-dollar 10.93 and percent 8.41 on GOOG; SPX 3.82 vs 24.88 / 8.91. | [K4-T2] |
@@ -90,7 +90,8 @@ are altered by corporate actions.
 `G = A/0.01`; for intraday bars `G_m ≈ (P·σ_d·(m/390)^b)/tk` with σ_d the daily ATR in fractions and b ≈ 0.55 (doc 23 §3).
 
 ### E. Data
-- GOOG daily: median close $489.79, median ATR14 $10.70 = **1,070 ticks** = **227 bp**; by year G 600 (2004) → 1,265
+- GOOG daily: median close $489.79, median ATR14 $10.70 = **1,070 ticks**; median daily ATR/close **227 bp** (the ratio of
+  the two medians is 218 bp, R10); by year G 600 (2004) → 1,265
   (2013) while bp fell 370 → 171 **[K4-T23]**: the tick scale doubled as the price rose; the bp scale halved.
 - Derived intraday granularity (b = 0.55; not measured on stock intraday data) **[K4-T23]**:
 
@@ -172,7 +173,9 @@ confirmed live [secondary sources via the study]; Pine docs on sessions [docs: c
   is 2.5 h long, so "4H structure" on stocks is built from unequal bars.
 
 ### F. Implementation
-- **Pine v6:** `session.ismarket`, `session.ispremarket`, `session.ispostmarket` ("on 1D and above always false"),
+- **Pine v6:** `session.ismarket`, `session.ispremarket`, `session.ispostmarket` (on 1D and above pre/post are always
+  false and `session.ismarket` is always **true** [docs: concepts/sessions.md:352-354]; for many futures the ETH session
+  is the "regular" one, so `session.ismarket` is true all night there [docs: concepts/sessions.md:358]),
   `session.isfirstbar_regular`, `session.islastbar_regular`, `syminfo.session` (`session.regular`/`extended`)
   [docs: reference/session.md:7-125; concepts/sessions.md:348-366]. For tickers without pre/post sessions (e.g. BTCUSD)
   `session.ismarket` is always true [docs: concepts/sessions.md:356].
@@ -445,7 +448,9 @@ single-stock gaps.
 
 ### B. Foundation (official documentation, search excerpts 2026-12-03)
 - **LULD:** price bands are "a percentage level above and below the average reference price of a security over the
-  preceding five-minute period"; Tier 1 securities (and Tier 2 above $3) 5% during 09:30-15:35; "if the market does not
+  preceding five-minute period"; for reference prices above $3.00: Tier 1 securities 5% during 09:30-15:35 (wider in
+  the last 25 minutes), Tier 2 securities 10% during 09:30-16:00 [official: LULD Plan site, search excerpt re-checked by
+  R10 2026-12-10; the first version said Tier 2 above $3 was 5%; opening-period treatment unverified]; "if the market does not
   exit a Limit State within 15 seconds, the primary listing exchange declares a five-minute Trading Pause" [official:
   LULD Plan site]; bands of 5%, 10%, 20% or the lesser of $0.15 or 75% depending on price and tier [official:
   investor.gov glossary "Stock market circuit breakers"].
@@ -477,6 +482,9 @@ Gap in ATR units `g_t = |ln(O_t/C_{t−1})| / (ATR14_{t−1}/C_{t−1})`.
   calculation" [docs: earnings.md:45-60] → valid for a forward notice, useless as a historical flag.
 - M01 marks an earnings gap bar as an **event gap**: the gap-through guard applies, displacement/sweep evidence from the
   gap is suppressed, the event ledger excludes it from feature grading.
+- **R10 note:** for an after-close report the gap is on the *next* session's first bar, while the bar on which
+  `request.earnings` returns a value depends on how the feed dates the report (unverified, no bar-level test). Pine gives
+  no historical before/after-market field, so M01 should mark the report bar **and** the next session's first bar.
 - Halts: the generic data-gap / frozen-bar flags (atlas 01) catch LULD pauses on 1m charts.
 
 ### G. Reliability
@@ -590,6 +598,7 @@ None.
 ### F-H. Implementation, reliability, failure
 Not implementable from chart data; any "options level" would be a user-typed price (a manual level, like any other).
 Claims about dealer intent fail spec §2.2 ("do not invent knowledge about the identity or intentions of participants").
+Reliability (G): nothing measured here, so no reliability can be claimed for any options-derived level.
 
 ### I. Validation
 **K4-EQ-X09 (pinning).** With options OI data for SPY/SPX (≥ 3 years), test whether the close on monthly expiry days lies
@@ -611,7 +620,11 @@ Stocks are more volatile than indices and carry idiosyncratic (earnings) jumps; 
 price regime.
 
 ### B-D. Foundation, mechanism, mathematics
-Doc 23 §2-§4 (unit system, exponent, normaliser test).
+- **B.** Doc 23 §2-§4 (unit system, exponent, normaliser test; project tests).
+- **C.** A stock's ATR is pushed up by idiosyncratic jumps (earnings, §7) and decays afterwards; its size in ticks
+  grows with the share price (§1 E).
+- **D.** Thresholds `k·ATR14_{t−1}`; `G = ATR/0.01`; ATR14 forgets a jump with a half-life of ln 0.5 / ln(13/14) = 9.35
+  bars (R10 derivation).
 
 ### E. Data
 - Normaliser test, daily, out-of-sample exceedance score (pp; lower is better) **[K4-T2]**:
@@ -623,11 +636,14 @@ Doc 23 §2-§4 (unit system, exponent, normaliser test).
 
   ATR14 wins on both; on daily data ATR100 adapts too slowly to regime changes (2008).
 - GOOG daily ATR: 370 bp (2004) → 405 bp (2008) → 171 bp (2013) **[K4-T23]**.
-- VIX for context: yearly medians 10.8 (2017) to 28.6 (2009); 20.8 in the 2026 window (66.7th percentile) **[K4-T21]**.
+- VIX for context: yearly medians 10.8 (2017) to 28.6 (2009) in the 2007-2026 yearly table (1990-2006 not tabulated); 20.8 in
+  the 2026 window (66.7th percentile of 1990-2025) **[K4-T21]**.
 
 ### F-J
 Same as doc 23: thresholds `k·ATR14_{t−1}` (events), GM for probability surfaces; earnings gaps excluded from ATR
 updates **only** via the gap-aware first-bar rule (§3), not by dropping data. M02/M09: INCLUDE-CORE.
+I (validation): the daily result is pre-registered T2 (P2.1); an intraday stock normaliser test needs intraday stock data
+(§14). NOT RUN.
 
 ### K. Sources
 [K4-T2], [K4-T21], [K4-T23]; doc 23 §4.
@@ -640,7 +656,7 @@ updates **only** via the gap-aware first-bar rule (§3), not by dropping data. M
 |---|---|---|---|
 | `syminfo.type` | "stock", "fund", "dr", "right", "warrant", "structured", "index", "option", … | simple string | syminfo.md:829-835 |
 | `syminfo.session` | `session.regular` / `session.extended` of the chart | simple string | syminfo.md:494-500 |
-| `session.ismarket / ispremarket / ispostmarket` | bar in RTH / pre / post (false on ≥ 1D) | series bool | session.md:101-125 |
+| `session.ismarket / ispremarket / ispostmarket` | bar in RTH / pre / post (on ≥ 1D: `ismarket` always true, pre/post always false) | series bool | session.md:101-125; concepts/sessions.md:352-354 |
 | `session.isfirstbar_regular / islastbar_regular` | first/last RTH bar (auction buckets) | series bool | session.md:28-100 |
 | `syminfo.pointvalue` | 1 | simple float | syminfo.md:134-147 |
 | `syminfo.shares_outstanding_float / _total`, `syminfo.employees`, `syminfo.shareholders` | company data | simple | syminfo.md:45-75, 502-594 |
@@ -735,3 +751,50 @@ fading pinning [study: asset_specific H3].
 (B4, B5, §1.1, §1.11, H1, H3, ASSET-6, ASSET-9); E10.
 **Unverified:** sub-dollar tick ($0.0001), Regulation T 50% margin, off-exchange share (40-50%), GOOG's reporting calendar
 and later splits, `syminfo.main_tickerid` string format, leverage metadata for ETFs, CFD `syminfo.type` values.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10 (method as in doc 23's R10 section; code
+`apex/validation/python/kb/K4_asset_classes/r10/`). Verdict for this document: **pass with fixes**. The data-reality
+table at the top is honest; the fixes are one documentation error, one rule error and two overclaims.
+
+### Changes made
+1. **`session.ismarket` on 1D+ (§2 F, §11):** the document said all three session flags are false on daily charts; the
+   docs say `session.ismarket` is always **true** on 1D and above (concepts/sessions.md:352-354), and for many futures
+   the ETH session is the "regular" one (line 358).
+2. **LULD tiers (§7 B):** "Tier 1 (and Tier 2 above $3) 5%" was wrong: above $3.00, Tier 2 bands are 10% all session and
+   Tier 1 bands are 5% until 15:35 (LULD Plan site, search excerpt re-checked by R10). Opening-period treatment marked
+   unverified.
+3. **§0 #3 overclaim:** "the cash-index open is not real ... artefacts" became "only partly": SPX's open carries 0.71 of
+   the ES overnight move (a stale composite); the 1999-2005 opens are synthetic.
+4. **§1 E GOOG scale:** 227 bp is the median of daily ATR/close; the ratio of the two medians quoted beside it is 218 bp.
+5. **§7 F earnings flag:** for after-close reports the gap is on the next session's first bar; the bar on which
+   `request.earnings` returns a value depends on the feed's dating (unverified), so M01 should mark both bars.
+6. **§10:** VIX yearly medians labelled as the 2007-2026 table; B-D written out and an explicit I item added; §9 G stated.
+
+### Reproduced
+- **All 21 K4 scripts re-run** on 2026-12-10 in a scratch copy of the folder with the project venv (pandas 3.1.1,
+  numpy 2.5.5, scipy 1.18.1): every script exits 0 and every output is **byte-identical** to the author's except two,
+  both caused by a loader (`apexdata.py`) change dated 2026-12-04, after the author's run: T1 changes only for the micro
+  M2K at 1m-15m (G 10.6 → 10.1, b 0.565 → 0.582; parents and P1.1-P1.3 unchanged), and T5 gains a `sibling_offset_step`
+  evidence label (numbers unchanged). The three pre-registration hashes (`093d58d3…`, `3b083845…`, `21e5d904…`) match
+  the files.
+- **Lookahead audit of the code:** the T2/T18 normalisers are lagged one bar; the T14 clock is estimated on the previous
+  year and A* is lagged; T13 knows P_F and P_R at the reopen and scores only later bars; T17 and T20 use lagged ATR. T19
+  uses a two-sided reference (neighbouring on-contract closes), acceptable because it is a descriptive data audit, not a
+  signal. No leakage found.
+- **T17** (SPX overnight slope 0.710 [0.628, 0.766]; first-bar share 11.5%; ATR inflation 6.5%), **T20** (0.505 [0.411,
+  0.598], all top-10 gaps in Jan/Apr/Jul/Oct days 15-22), **T10** (SPX synthetic opens 0.95-0.98, 1999-2005) and **T23**
+  (GOOG 1,070 ticks, 227 bp): byte-identical re-runs.
+- **Re-derived:** stock tick scale for $10 / $50 / $500 stocks at 300 / 200 / 150 bp daily ATR: daily G 30 / 100 / 750
+  ticks, 5m G (b 0.55) 2.7 / 9.1 / 68; leveraged-ETF drag coefficients (L² − L)/2 = 1, 3, 1 for L = +2, +3, −1; drag
+  0.026 at L = 2 implies an annual Σr² of 0.026 (≈ 16% volatility); Wilder half-life 9.35 bars.
+
+### Residual concerns
+- There is still no intraday stock, ETF, options or consolidated-volume data: every intraday equity statement is
+  theory or an ES-based emulation, as the document says.
+- LULD opening-period doubling, Regulation T margins, tick-size rules and off-exchange shares remain search summaries
+  or unverified.
+- The earnings result rests on one stock (GOOG 2004-2013); the earnings calendar used to interpret it is unverified.

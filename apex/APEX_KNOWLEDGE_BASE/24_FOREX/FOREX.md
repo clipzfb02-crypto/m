@@ -28,12 +28,12 @@ cmegroup.com were outside this session's allowed network); **[unverified]**. Evi
 | # | Question | Answer | Evidence |
 |---|---|---|---|
 | 1 | How big is the market and where is "volume"? | About **$9.6 trillion per day** (April 2025, all FX instruments; FX swaps $4.0 trillion; spot +42% since 2022), traded OTC with no consolidated tape. Chart "volume" on spot is a feed's own activity count. | BIS Triennial 2025 [search-summary, official statistics] |
-| 2 | Is spot tick volume useless? | No. On EURUSD the activity count's deseasonalised rank correlation with bar range is **0.65** (15m, 2022-23) and **0.65** (1h, 2017-18), *higher* than CME 6E futures volume in 2026 (0.52). It measures activity, not size or direction. | [K4-T7], [atlas 01 R4a-T6] |
+| 2 | Is spot tick volume useless? | No. On EURUSD the activity count's deseasonalised rank correlation with bar range is **0.65** (15m, 2022-23) and **0.65** (1h, 2017-18), at least as high as CME 6E futures volume in 2026 (0.52; different periods and instruments, not a paired test). It measures activity, not size or direction. | [K4-T7], [atlas 01 R4a-T6] |
 | 3 | What does a "pip" threshold mean? | Nothing universal. EURUSD 1h ATR ≈ 14 pips (2017-18) and 14.5 pips (2022-23); 6E 1h ATR 15.7 pips (2026); 6J/USDJPY and 6M/6C differ by quote convention and volatility (FX futures annualised vol 4.4% 6C → 12.1% 6A/6M). Pip thresholds fail like point thresholds; ATR units hold (FUTURES §4). | [K4-T1], [K4-T1b], [K4-T2] |
 | 4 | Is the price grid the pip? | No. Both spot files are 5-decimal feeds: only **15% (2017-18) and 10% (2022-23)** of prices sit on the 1-pip grid. The tradeable step is the pipette (0.1 pip). 1h ATR = **141-145 pipettes**, a fine grid. CME FX futures are coarse at 1m (G 1.1-3.4 ticks). | [K4-T9], [K4-T1c] |
 | 5 | Quote direction? | CME FX futures quote **USD per foreign unit**: 6J = 0.006325, 6C = 0.728, 6S = 1.277 in 2026 — the **inverse** of USDJPY/USDCAD/USDCHF spot. A high on the spot chart is a low on the futures chart. | [K4-T1b] L1 |
 | 6 | When are FX gaps and quiet hours? | Weekly reopen Sunday 17:00 NY (both spot files). Weekend gap median **0.60 ATR1h / 7.3 pips** (2017-18) and **0.35 ATR1h / 5.5 pips** (2022-23); 6E futures 0.73 ATR1h (n = 5). The 17:00 NY rollover hour's median range is **0.65×** the median hour; the busiest hour is 10:00 NY (London/NY overlap). | [K4-T4], [K4-T9] |
-| 7 | Is the long daily EURUSD history clean? | No. It is a vendor splice: in 2002-04 the median |ΔClose| is 0.74-0.76 ATR vs 0.34-0.45 later; the open equals the prior close on ~80% of days in 2002-2012 (every day except Mondays), on **100%** of days in 2014-2023 (weekend gaps erased) and on ~1.5% from 2025. Weekend-gap visibility depends on the vendor. | [K4-T2b], [K4-T2] |
+| 7 | Is the long daily EURUSD history clean? | No. It is a vendor splice: in 2002-04 the median |ΔClose| is 0.74-0.76 ATR vs 0.34-0.45 later; the open equals the prior close on ~80% of days in 2002-2012 (every day except Mondays), on **100%** of days in 2014-2023 (weekend gaps erased) and on ~1.5% from 2025. Weekend-gap visibility depends on the vendor. | [K4-T2b], [K4-T2]; shares reproduced by R10 (`r10_checks.py` block C) |
 | 8 | Do FX futures share one intraday clock with index futures? | No. FX futures put 17% of robust variance into 03:00-06:00 NY (London open) vs 9% for index futures; class-mean clock correlation FX vs equity index 0.68 (robust). | [K4-T3b] |
 | 9 | Do ATR thresholds beat pip thresholds on spot FX? | Yes. Out-of-sample exceedance score (mean |e − 10%|): GM 0.37 / ATR14 0.88 vs fixed-pip 3.91 pp (1h 2017-18); ATR14 0.41 vs fixed-pip 5.92 pp (15m 2022-23). A pip threshold fired on 12-19% or on 3-5% of later bars depending on the period. | [K4-T18] P18.1 PASS |
 
@@ -240,8 +240,9 @@ minute == 0` or `timeframe.change("D")` on feeds aligned to 17:00.
 - Bars by NY weekday (1h, 2017-18): Mon 974, Tue 1,008, Wed 1,014, Thu 1,008, **Fri 716** (closes 17:00), **Sun 280**
   (evening segment of Monday's day).
 - Weekend gaps: spot **0.60 ATR1h median (p90 1.58) = 7.3 pips (p90 26.8)** in 2017-18 (n 42); **0.35 (p90 0.97) = 5.5
-  pips (p90 14.9)** in 2022-23 (n 51). 6E futures 0.73 ATR1h (n 5; other FX futures 0.12-0.80, n 5 each). Daily halt on
-  FX futures: median 0.030 ATR1h (n 4,960).
+  pips (p90 14.9)** in 2022-23 (n 51). 6E futures 0.73 ATR1h (n 5; other FX futures 0.12-0.80, n 5 each). True 30-120 min
+  daily halt on FX futures: median 0.110 ATR1h (p90 0.43, n 192) [R10 recomputation of K4-T4; the 0.030 / n 4,960 first
+  reported counted ordinary hour-to-hour opens as halts, doc 23 §8 E].
 - **Vendor quirk:** the long daily file shows open = previous close on 100% of days in 2014-2023 — weekend gaps are
   erased by construction there [K4-T2b]. Measured gap statistics are therefore **feed properties**.
 - **DST:** London and New York change clocks on different dates; for ~3-4 weeks a year the London open moves by one
@@ -263,12 +264,20 @@ the week at a different hour; holiday weeks (Christmas/New Year thin liquidity).
 ### I. Validation
 **K4-FX-X04.** On three TradingView EURUSD feeds, the share of Sunday reopen bars with `open ≠ close[1]`: pass for
 "gap logic applicable" if ≥ 90%; feeds below 10% must disable gap-dependent features automatically
-(`ta.cum(open != close[1]) / bar_index < 0.1` check). NOT RUN.
+(Pine: `reopen = time - time[1] >= 40 * 3600000`, then
+`ta.cum(reopen and open != close[1] ? 1 : 0) / math.max(ta.cum(reopen ? 1 : 0), 1) < 0.1`; `ta.cum` takes a series int
+or float, and Pine auto-casts int → float → bool only, never bool → number [docs: reference/ta.md:558-568;
+language/type_system.md:974; visuals/plots.md:89], so the
+first version, `ta.cum(open != close[1])`, would not compile [R10]). NOT RUN.
 
 ### J. APEX integration
 M12 Session Engine: FX template (Asia/London/NY windows in local zones, 17:00 NY day, Sunday reopen): INCLUDE-CORE.
 M01: synthetic-open detector (share of bars with `open == close[1]` over 500 bars > 0.95 → "continuity-filled feed", gap
-features off): INCLUDE-CORE (it is one line and protects the gap guard from silent failure).
+features off): INCLUDE-CORE (it is one line and protects the gap guard from silent failure). **R10 amendment:** count
+**reopen bars only** (bars after ≥ 40 h). On EURUSD_D 2002-2012 the ordinary weekday bars open at the prior close on
+100% of days while the Monday reopen bars do so on 2% [`r10_checks.py` block C]: on an intraday chart of such a feed
+the all-bars share would exceed 0.95 although the weekend gaps are real. On the intraday spot files the all-bars share
+is 0.13 (1h) and 0.50 (15m), so the all-bars version did not misfire there.
 
 ### K. Sources
 [K4-T4], [K4-T9], [K4-T2b]; [atlas 01]; [study: asset_specific]; loader template [loader].
@@ -339,21 +348,25 @@ A feed can be complete and still mislead: synthetic opens, spliced histories, bi
 ### E. Data [K4-T2b, K4-T9]
 | Fingerprint | EURUSD_D | Reading |
 |---|---|---|
-| open == prev close | ~0.80 (2002-2012), 0.98 (2013), **1.00 (2014-2023)**, 0.48 (2024), 0.015 (2025-26) | Synthetic continuity: Mon-Thu first, then every day; real opens only from 2025 |
+| open == prev close | ~0.80 (2002-2012), 0.98 (2013), **1.00 (2014-2023)**, 0.48 (2024), 0.015 (2025-26) | Synthetic continuity: Mon-Thu first, then every day; real opens only from 2025 (reproduced by R10, `r10_checks.py` block C: 2002-12 Mon-Thu stamps 1.00, Sunday-stamped reopen bars 0.02) |
 | median \|ΔC\|/ATR14 | 0.74-0.76 (2002-04), 0.34-0.45 (2005-2026) | Different bar construction in 2002-04 |
 | Normaliser test (FUTURES §4) | all normalisers 7.7-8.5 pp | The splice defeats every normaliser |
 
 The intraday spot files have real opens and 5-decimal grids.
 
 ### F-J
-- **Pine:** fingerprints are cheap: `var` counters of `open == close[1]` and of `math.abs(close-close[1])/atr`; M01 shows
-  "continuity-filled feed" / "history splice suspected" notices. INCLUDE-CORE (M01), notice only.
+- **F. Pine:** fingerprints are cheap: `var` counters of `open == close[1]` (on reopen bars, §4 J) and of
+  `math.abs(close-close[1])/atr`; M01 shows "continuity-filled feed" / "history splice suspected" notices.
+- **G. Reliability:** the counts are exact (L1); calling a feed "synthetic" is an interpretation (L4) that needs the
+  Sunday-bar check of X06.
 - **H. Failure:** a genuinely gapless market (crypto) also shows open ≈ previous close — gate by `syminfo.type`.
 - **I. K4-FX-X06:** run the fingerprint on 10 TradingView FX feeds; pass if every flagged feed is confirmed synthetic by
   inspecting Sunday bars. NOT RUN.
+- **J. APEX integration:** M01 notice, **INCLUDE-CORE** (notice only; it switches gap features off, never adds evidence).
 
 ### K. Sources
-[K4-T2], [K4-T2b], [K4-T9]; loader provenance notes [loader].
+[K4-T2], [K4-T2b], [K4-T9]; loader provenance notes [loader]. The `out/t2b_eurusd_d_structure.txt` file has no producing
+script in the K4 folder; R10 re-derived it exactly (`r10/r10_provenance.py`).
 
 ---
 
@@ -361,6 +374,18 @@ The intraday spot files have real opens and 5-decimal grids.
 
 ### A. Concept
 Major FX pairs are the lowest-volatility liquid instruments APEX will meet (except short-dated rates).
+
+### B. Foundation
+Wilder's ATR and the unit system, timeframe law and normaliser test of doc 23 §2-§4 (project tests); loader tick
+metadata [loader]. No FX-specific external source.
+
+### C. Mechanism
+Low volatility against a fixed tick makes FX futures coarse at 1m, and FX volatility regimes change by ×2 or more across
+years, so a pip constant drifts while an ATR follows the regime.
+
+### D. Mathematics
+`G = A/tk`; pips per ATR `= A/pip`; bp `= 10⁴·A/P`. Worked (re-derived by R10): spot 1h ATR 141 pipettes × 0.00001 / 1.17
+= 12.1 bp; 6E 31.3 ticks × 0.00005 = 15.65 pips ≈ 13.5 bp at 1.16.
 
 ### E. Data [K4-T1, K4-T1b]
 | Instrument | Period | Ann. vol % | ATR 1h bp | ATR 1h | G 1h (ticks) | G 1m (ticks) |
@@ -386,6 +411,10 @@ Major FX pairs are the lowest-volatility liquid instruments APEX will meet (exce
 ### F-J
 Thresholds in ATR14 (events) / GM (probability surface), never pips. On ≤ 5m FX futures the cost-to-risk gate (atlas 17)
 will usually say POOR, which is the honest answer. **M02/M22: INCLUDE-CORE.**
+- **G. Reliability:** the normaliser ranking is high (two spot files plus doc 23 T2); vol levels are window-specific; the
+  FX-futures tail numbers rest on 639 bars.
+- **H. Failure:** ATR14 lags a volatility jump by ~9 bars (Wilder half-life ln 0.5 / ln(13/14) = 9.35 bars); coarse 1m
+  grids saturate ATR; spliced daily histories (§6) defeat every normaliser.
 
 ### I. Validation
 **K4-FX-X07 → run as [K4-T18] (PREREG2 P18.1): PASS.** The T2 normaliser design on the two intraday spot files
@@ -415,6 +444,9 @@ FX activity follows Tokyo, London and New York business hours; fixes (WM/Reuters
 bank decisions and data releases (08:30 NY US data) dominate the largest bars; official intervention can move a pair by
 several percent in minutes (practitioner knowledge; specific episodes [unverified]).
 
+### D. Mathematics
+Robust clock `c_s ∝ median(|r| | s)²`, normalised over 48 half-hour New-York slots (doc 23 §8 D).
+
 ### E. Data [K4-T3b, K4-T9, K4-T6]
 - Robust FX-futures clock (share of variance by 3-hour NY block): 00-03 0.081, **03-06 0.170** (London open), 06-09 0.152,
   **09-12 0.268** (London/NY overlap), 12-15 0.121, 15-18 0.045, 18-21 0.078, 21-24 0.085. Top slots 10:30, 11:00, 09:30.
@@ -428,6 +460,10 @@ several percent in minutes (practitioner knowledge; specific episodes [unverifie
 Clock: per-symbol robust clock with the FX template as prior (FUTURES §8). Fix windows and central-bank events: the
 user-maintained event list of atlas 17 (no built-in calendar exists in Pine). **M12: INCLUDE-CORE (clock);
 RESEARCH-ONLY: fix-window features.**
+- **G. Reliability:** the spot hour shape is the same in 2017-18 and 2022-23 (L1); the FX-futures clock rests on 34 days
+  (split-half 0.53-0.81), moderate.
+- **H. Failure:** DST mismatch weeks; one event day dominates a short window; a 5-minute fix window is invisible on
+  ≥ 15m bars.
 
 ### I. Validation
 **K4-FX-X08:** with ≥ 1 year of EURUSD 5m, the 15:55-16:05 London window's |r| exceeds the adjacent 20 minutes by a
@@ -496,3 +532,49 @@ held locally). X07 intraday normaliser test: **RUN as K4-T18, PASS** (§7).
 - **Project:** [K4-T1, T1b, T1c, T2, T2b, T3b, T4, T6, T7, T9, T18]; atlas 01, 17; study asset_specific; E10; loader.
   T18 was pre-registered in `PREREG2.md` (SHA-256 `3b083845…a11245`) and run 2026-12-01; re-run 2026-12-03 with
   byte-identical output.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10 (method as in doc 23's R10 section; code
+`apex/validation/python/kb/K4_asset_classes/r10/`). Verdict for this document: **pass with fixes**.
+
+### Changes made
+1. **§4 E daily halt on FX futures:** 0.030 ATR1h (n 4,960) replaced by the true 30-120 min halt, 0.110 (p90 0.43,
+   n 192); the old class counted ordinary hours (doc 23 §8 E).
+2. **§4 I Pine snippet:** `ta.cum(open != close[1])` would not compile (`ta.cum` takes series int/float; Pine never
+   casts bool to a number). Replaced by a reopen-bar-only count with `? 1 : 0`.
+3. **§4 J synthetic-open detector:** amended to count reopen bars only. On EURUSD_D 2002-2012 weekday bars opened at the
+   prior close on 100% of days but Monday reopen bars on 2%, so an all-bars share on an intraday chart of such a feed
+   would exceed 0.95 while the weekend gaps are real.
+4. **§0 #2 softened:** spot activity count ρ 0.65 vs 6E 0.52 is not a paired comparison (different periods and
+   instruments); "higher" became "at least as high".
+5. **A-K completeness:** §6 gained explicit F/G/J items, §7 gained B, C, D, G and H, §8 gained D, G and H.
+6. **Provenance:** the EURUSD_D open = previous close shares (§0 #7, §6) were in no saved output; R10 reproduced them
+   (block C). `out/t2b_eurusd_d_structure.txt` has no producing script; R10 re-derived it exactly (`r10_provenance.py`).
+
+### Reproduced
+- **All 21 K4 scripts re-run** on 2026-12-10 in a scratch copy of the folder with the project venv (pandas 3.1.1,
+  numpy 2.5.5, scipy 1.18.1): every script exits 0 and every output is **byte-identical** to the author's except two,
+  both caused by a loader (`apexdata.py`) change dated 2026-12-04, after the author's run: T1 changes only for the micro
+  M2K at 1m-15m (G 10.6 → 10.1, b 0.565 → 0.582; parents and P1.1-P1.3 unchanged), and T5 gains a `sibling_offset_step`
+  evidence label (numbers unchanged). The three pre-registration hashes (`093d58d3…`, `3b083845…`, `21e5d904…`) match
+  the files.
+- **Lookahead audit of the code:** the T2/T18 normalisers are lagged one bar; the T14 clock is estimated on the previous
+  year and A* is lagged; T13 knows P_F and P_R at the reopen and scores only later bars; T17 and T20 use lagged ATR. T19
+  uses a two-sided reference (neighbouring on-contract closes), acceptable because it is a descriptive data audit, not a
+  signal. No leakage found.
+- **EURUSD_D open = previous close by year (block C):** 0.80-0.81 (2002-2012; Mon-Thu stamps 1.00, Sunday-stamped
+  reopen bars 0.02), 0.981 (2013), 1.000 (2014-2023, 0.996 in 2019), 0.477 (2024), 0.015 (2025), 0.014 (2026), matching
+  the document.
+- **Conversions:** EURUSD 1h ATR 141 pipettes at 1.17 = 12.1 bp; 6E 31.3 ticks × 0.00005 = 15.65 pips = 13.5 bp.
+- **T18** (1h GM 0.37 vs fixed-pip 3.91 pp; 15m ATR14 0.41 vs 5.92 pp) and **T9** (rollover hour 0.65×; Sunday 17:00
+  reopen in 40/42 and 49/51 weeks): byte-identical re-runs.
+- `request.currency_rate` can repaint, and `syminfo.type` has no "cfd" value: both confirmed in the docs mirror.
+
+### Residual concerns
+- The BIS $9.6 trillion figure, settlement (T+1/T+2) and swap conventions remain search summaries or unverified.
+- All FX-specific experiments except X07 (run as T18) are NOT RUN; feed-dependence claims rest on one vendor's history.
+- Spot FX volume statements rest on two EURUSD files from one feed; other pairs and feeds are untested.
+- Forwards and FX swaps (spec §2.1) are covered only as carry mechanics (§3), with no data.

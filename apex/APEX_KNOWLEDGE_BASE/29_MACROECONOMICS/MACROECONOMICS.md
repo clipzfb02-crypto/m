@@ -69,26 +69,27 @@
 
 | Pre-registered hypothesis | Result | n | Verdict |
 |---|---|---|---|
-| **H1-0830**: unconditional 08:30 ET volatility bump on NQ 1m | J = 4.44 [4.04, 4.84], **rank 1 of 1,020** minutes. Median-based J 2.24, so the bump occurs on ordinary days too ("everyday"). Replicated in 2026: ES 2.77 [2.08, 3.56], NQ 2.79 [2.12, 3.52] | 771 days; 62 days | **PASS** |
+| **H1-0830**: unconditional 08:30 ET volatility bump on NQ 1m | J = 4.44 [4.04, 4.84], **rank 1 of 1,020** minutes. Median-based J 2.24, so the bump occurs on ordinary days too ("everyday"). Replicated in 2026: ES 2.77 [2.08, 3.56], NQ 2.79 [2.12, 3.52]. J is the jump relative to the previous 10 minutes, not absolute volatility: in mean 1m range 08:30 ties the cash open (14.1 vs 14.0 bp), and in median range it ranks only 95th (5.7 vs 12.8 bp) [R10] | 771 days; 62 days | **PASS** |
 | H1-1000 | J 1.61 [1.54, 1.68], rank 12 (rule: ≤ 10). ES 2026: 1.47 [1.29, 1.65] | same | **FAIL** |
-| H1-1400 | J 1.56 [1.46, 1.70], rank 15. ES 2026: 1.24 [1.11, 1.39] | same | **FAIL** (the 14:00 bump is event-driven: T2) |
+| H1-1400 | J 1.56 [1.46, 1.70], rank 15. ES 2026: 1.24 [1.11, 1.39] | same | **FAIL**. The pre-registered T1 class is "mixed" (J_med 1.36). T2 shows the 14:00 excess comes from FOMC days |
 | Placebo: BTC weekends (no US releases) | 08:30 J 1.09 [0.99, 1.21], rank 227. BTC weekdays: 3.27 [2.94, 3.63], rank 1 | 307 / 769 days | placebo behaves as expected |
-| **H2-CPI**: release-minute variance ratio, CI lower bound > 2 | VR(1) **35.0 [19.8, 58.8]**. Release-bar range R0 7.2 [6.1, 8.5] | 34 releases / 680 control days | **PASS** (Holm p 0.002) |
+| **H2-CPI**: release-minute variance ratio, CI lower bound > 2 | VR(1) **35.0 [19.8, 58.8]**. Release-bar range R0 7.2 [6.1, 8.5] | 34 releases / 680 control days | **PASS** (Holm p 0.002 for CPI, NFP and FOMC alike; that is the resolution floor of a B = 2000 bootstrap) |
 | **H2-NFP** | VR(1) **18.5 [10.1, 31.4]**; R0 6.2 [5.1, 7.4] | 34 / 680 | **PASS** |
 | **H2-FOMC** | VR(1) **39.8 [19.6, 73.0]**; R0 6.1 [5.0, 7.6] | 24 / 723 | **PASS** |
 | H2-EIA: CL release-bar range ratio, CI lower bound > 1.5 | R0 1.75 [1.46, 2.04] | 13 / 48 | **FAIL** (narrowly; one quarter) |
-| H3: abnormal-move detector usable (recall ≥ 0.6 and ≤ 1 false flag per control day) at the primary k = 4 | Recall 0.93, but **2.41 false flags per day** | 90 events / 641 days | **NOT MET** at k = 4. Met at the sensitivity value k = 6 (recall 0.78, 0.40 per day), stable by year [K5-P3]. **98% of all flags are not at a listed release** |
+| H3: abnormal-move detector usable (recall ≥ 0.6 and ≤ 1 false flag per control day) at the primary k = 4 | Recall 0.93, but **2.41 false flags per day** | 90 events / 641 days | **NOT MET** at k = 4. Met at the sensitivity value k = 6 (recall 0.78, 0.40 per day), and met in each year [K5-P3]. Not "stable", though: 2025 runs at 0.95 false flags per day (one day had 71), against 0.12-0.15 in 2023-24. **98% of all 24-hour weekday flags are not at a listed release** |
 | H4a: the rise in equity-index correlation in high VIX is purely volatility-induced (Forbes-Rigobon) | Raw rise in all 3 pairs (Holm p 0.003). After the FR adjustment: ES-MYM −0.002 [−0.12, 0.12]; ES-NQ −0.105 and ES-M2K −0.084 (over-corrected) | 5,971-5,989 hours | Strictly supported for 1 of 3. **No pair shows a correlation rise beyond the volatility effect** |
 | H4b: a cross-asset correlation keeps its sign in all 3 VIX regimes | Only **ES-BTC** (+0.37 / +0.46 / +0.60). **ES-CL +0.08 / −0.01 / −0.50**; SI-CL and CL-BTC flip sign | 4,276-5,973 hours | 1 of 6 stable |
-| H4c: last block's correlation forecasts the next better than the long-run mean | 0 of 9 pairs (best: ES-CL, raw p 0.007, Holm 0.06) | 35-49 blocks of 120 h | prediction confirmed: no persistence edge |
+| H4c: last block's correlation forecasts the next better than the long-run mean | 0 of 9 pairs after Holm (best: ES-CL, raw p 0.007, Holm 0.06). The three oil pairs' iid-bootstrap CIs exclude 0 before Holm. That edge comes entirely from the March-April 2026 break (98-118% of the summed loss gap is in the last 8 blocks), and with a moving-block bootstrap p is 0.09-0.39 [R10] | 35-49 blocks of 120 h | prediction confirmed after Holm. No robust persistence edge; for oil pairs the recent value tracked one regime break better |
 | H5a: pre-FOMC drift (Lucca & Moench 2015) on NQ | +14.3 bp [−17.3, +47.1], p 0.18. 2025: +2.2 bp. ES 1h: −16.1 bp | 24 / 8 meetings | **NOT SUPPORTED** |
 | H5b: the first 5 minutes after a release predict the next hour's direction | Spearman: CPI −0.24 [−0.52, 0.07], NFP −0.18, FOMC +0.16; pooled −0.16 [−0.35, 0.07] | 91 releases | **NOT SUPPORTED** (Holm ≥ 0.54) |
 
 ### 0.2 What it means for APEX
 
-1. **Scheduled releases are the largest predictable volatility events in the data. They carry no predictable direction.**
+1. **Scheduled releases are the largest predictable volatility events in the data. No directional regularity was found in them.**
    - The NQ release minute carries 18-40× the variance of the same minute on control days, and the 1-hour bar 3.4-4.0×.
    - Neither the pre-FOMC drift nor the first-move continuation survived [L2, K5-T2/T5].
+   - "No directional regularity found" is all T5 supports. T5a's minimum detectable effect is about 46 bp, and T5b has n = 24-34 per class, so a small directional effect cannot be ruled out.
    - So event information enters APEX only as **variance and abstention**, never as direction.
 2. **Pine has no event calendar** [OD, Pine manual].
    - `request.economic()` returns values, not a release schedule.
@@ -98,9 +99,14 @@
 3. **Default window widths, from the pre-registered design rule [K5-T2]:**
    - pre-release window: 5 minutes for every class. No class met the pre-registered 15-minute condition (a [t0−5, t0) CI lower bound > 1.5). NFP's last-5-minute ratio of 2.41 [1.07, 4.93] is significant but small, and FOMC's pre-release variance is *lower* (×0.63);
    - post-release window: CPI 30 minutes; FOMC 120 minutes; NFP 120 minutes (the rule's ceiling: NFP days stay elevated beyond 2 hours).
+   - These widths are **fragile** [R10]. The rule picks the first grid value with C(k) ≥ 0.8, and C is a ratio of noisy sums:
+     - CPI gives 30 on 29 of 34 leave-one-out runs, but only 76 of 500 day-bootstrap resamples (5: 143, 90: 139, 15: 90). The k80 bootstrap CI is 21 [1, 82] minutes.
+     - NFP gives ">120" on 67% of resamples (k80 141 [18, 152]). Mapping ">120" to 120 is an author choice the pre-registered rule does not define (§7).
+     - FOMC gives 120 on 81% and 90 on 19% (k80 102 [81, 116]).
+     - Treat the widths as order-of-magnitude defaults the user can change, not as measured constants.
 4. **Macro and intermarket context is display-only for direction.**
    - Cross-asset correlations change sign with regime (ES-CL, SI-CL, CL-BTC).
-   - The last correlation does not forecast the next better than the long-run mean.
+   - The last correlation does not forecast the next better than the long-run mean after Holm. For the oil pairs the recent value did better in one episode (March-April 2026), which is not a robust edge (§4.I).
    - The equity-block correlation rise in stress is what volatility alone produces.
    - Hence no hard-coded macro relationship, consistent with spec §15.
 5. **Final classification of macro context in APEX:**
@@ -156,7 +162,7 @@ These are the variables that §15 lists. For each one, the questions are:
 **B. Foundation**
 - Bernanke & Kuttner: "a typical unanticipated rate cut of 25 basis points is associated with an increase of roughly 1 percent in the level of stock prices" (CRSP value-weighted, June 1989-December 2002). "Most of the effect … can be traced to its implications for forecasted equity risk premiums" [WP (opened): NY Fed Staff Report 174 / FEDS 2004-16; the published *J. Finance* 2005 version was not re-opened].
 - Lucca & Moench: +49 bp in the S&P 500 in the 24 hours before scheduled FOMC announcements since 1994. The return "from right before the announcement until the market close is essentially zero". "Realized volatility and trading volume are lower in the hours before FOMC announcements" [PR, *J. Finance* 2015; NY Fed SR 512 (opened)].
-- A later study finds the drift "essentially disappeared after 2015" [PR, *Finance Research Letters*, ScienceDirect S1544612320315956 (abstract opened). Authors: Kurov, Wolfe & Gilbert per study ict_time E28 (study-verified attribution)].
+- A later study finds the drift "essentially disappeared after 2015" [PR, Kurov, Wolfe & Gilbert, *Finance Research Letters* 2021, DOI 10.1016/j.frl.2020.101781 (abstract opened; authors and quote re-verified by R10)].
 
 **C. Mechanism**
 - The policy rate and its expected path enter discount rates, risk premia, the dollar and the opportunity cost of gold.
@@ -234,7 +240,7 @@ These are the variables that §15 lists. For each one, the questions are:
 - **56% of the 3-hour excess variance is in the release minute** (C(1) = 0.56). k80 = 21 minutes.
 - Whole-day 07:00-16:00 variance ×1.77 [1.05, 2.86].
 - Stable by year: R0 7.2 / 6.4 / 8.2.
-- Cross-asset, S2 2026 (n = 3, descriptive): VR(5) ES 8.9, NQ 8.1, YM 7.4, RTY 10.5; ZN 3.2, ZB 4.2; 6J 5.1; GC 5.1. **CL 0.8, i.e. no reaction.**
+- Cross-asset, S2 2026 (n = 2-3, descriptive; ZN, ZB, 6J and GC have n = 2): VR(5) ES 8.9, NQ 8.1, YM 7.4, RTY 10.5; ZN 3.2, ZB 4.2; 6J 5.1; GC 5.1. **CL 0.8, i.e. no detectable reaction** in this quarter.
 - BTC (S3): VR(1) ×21.0 [11.7, 36.4].
 
 **H. Failure**
@@ -312,7 +318,7 @@ These are the variables that §15 lists. For each one, the questions are:
 
 **G. Reliability** [K5-T4, descriptive SHORT family]
 - ES vs ZN 1h, 2026-02-22 → 04-15: ρ **+0.50** (n 827). In VIX-HIGH hours +0.58 [0.48, 0.67]; in MID −0.08 [−0.38, 0.22].
-- A positive ES-ZN return correlation means stocks and bond prices moved **together** in this quarter. That is the inflation-dominated regime of §2.2, not the "bonds hedge stocks" regime.
+- A positive ES-ZN return correlation means stocks and bond prices moved **together** in this quarter. The sign matches the inflation-dominated regime of §2.2, not the "bonds hedge stocks" regime. Calling the quarter "inflation-dominated" is an interpretation [L4]: one quarter of returns cannot identify the driver.
 - One quarter, so no stability claim.
 - Unconditional TOD [K5-T1]: ZN, ZT and ZB 08:30 J 2.8-3.4, **rank 1**; 10:00 ranks 5-9 (n 38 days).
 
@@ -347,7 +353,7 @@ These are the variables that §15 lists. For each one, the questions are:
 **F. Implementation:** atlas 15 I9 (DXY or 6E reference; one request).
 
 **G. Reliability**
-- [K5-T4, SHORT family, 5 weeks] ES-6E ρ +0.65 (n 607); GC-6E +0.53 (n 306). Over those weeks the euro rose with stocks and with gold (both "risk-on, dollar-down").
+- [K5-T4, SHORT family, 5 weeks] ES-6E ρ +0.65 (n 607); GC-6E +0.53 (n 306). Over those weeks the euro moved with stocks and with gold. Reading that as "risk-on, dollar-down" is an interpretation [L4], not something five weeks of returns can establish.
 - [K5-T1] FX reacts to 08:30 releases: 6J 08:30 J 3.36, rank 1; 6E 2.60, rank 2.
 - [K5-T2, S2] CPI VR(5): 6E 3.1, 6J 5.1 (n = 2).
 
@@ -367,11 +373,11 @@ These are the variables that §15 lists. For each one, the questions are:
 
 **B. Foundation**
 - Kilian: "Shocks to the real price of oil may reflect oil supply shocks, shocks to the global demand for all industrial commodities, or demand shocks that are specific to the crude oil market. Each shock has different effects … Changes in the composition of shocks help explain why regressions of macroeconomic aggregates on oil prices tend to be unstable" [PR, *AER* 99(3) 2009 (abstract opened)].
-- Inventory reports, intraday: "API and EIA shocks affect immediate returns inversely and volatility positively"; "the return and volatility responses to EIA shocks exhibit asymmetric effects" [PR, *Energy Economics* 2016, ScienceDirect S0140988316302110 (highlights opened; first author Ye; co-authors not verified)].
+- Inventory reports, intraday: "API and EIA shocks affect immediate returns inversely and volatility positively"; "the return and volatility responses to EIA shocks exhibit asymmetric effects" [PR, Ye & Karali, *Energy Economics* 2016, DOI 10.1016/j.eneco.2016.08.011 (highlights opened; authors re-verified by R10)].
 - On EIA days the third half-hour (10:30-11:00) return predicts the last half-hour return [WP, Xu, SSRN 3822093 (abstract opened)].
 - Jumps on inventory days are "not systematically associated with surprises" (Bjursell et al. 2015, as summarised in a conference deck [ED (opened), HAL hal-02089758; the primary paper was not opened]).
 
-**C. Mechanism**
+**C. Mechanism** [L4: Kilian's abstract supports the composition argument; the specific demand/supply sign mapping below is the standard reading, not tested here]
 - **Demand-driven** oil moves co-move positively with equities: global growth lifts both.
 - **Supply-driven** oil moves co-move negatively: an oil-price rise taxes growth.
 - The ES-CL correlation therefore has **no fixed sign** (Kilian's composition argument).
@@ -389,7 +395,7 @@ These are the variables that §15 lists. For each one, the questions are:
   - HO ×1.78 [1.45, 2.10]; RB ×2.70 [1.76, 4.21];
   - CL VR(5) ×1.26 [0.61, 2.08].
   - In this quarter the inventory report was a **much smaller** volatility event for CL than macro releases are for equity indices.
-- **CL does not react to 08:30 macro releases** [K5-T1]: J 1.14, rank 122; HO 1.00; RB 0.97.
+- **CL shows no detectable reaction to 08:30 macro releases** in this one quarter [K5-T1, 61 days; T2 S2 n = 2-3]: J 1.14, rank 122; HO 1.00; RB 0.97. A small reaction, or one in another regime, is not excluded.
   - CL's own top minutes are 09:00 (J 2.1), 00:30, 03:00 and 14:28 (J 1.7). 14:28 is plausibly the settlement window; that timing was not verified here.
 - **Metals react to 08:30:** GC J 2.16, rank 1; SI 1.90, rank 9. NFP VR(5) GC 27.0, SI 29.9 (n = 2).
 - **Oil-equity sign** [K5-T4, P5]:
@@ -410,7 +416,7 @@ These are the variables that §15 lists. For each one, the questions are:
 - EIA class: INCLUDE-OPTIONAL for energy charts, with default window pre 5 / post 15 minutes labelled "default, not measured" (the K5 estimate was not significant).
 - Commodity references: atlas 15 I11/I12 decisions stand: display only.
 
-**K. Sources:** EIA [OD (opened)]; Kilian 2009 [PR (opened)]; Ye et al. 2016 [PR (highlights opened)]; Xu [WP (opened)]; Bjursell et al. via HAL deck [ED (opened), secondary].
+**K. Sources:** EIA [OD (opened)]; Kilian 2009 [PR (opened)]; Ye & Karali 2016 [PR (highlights opened)]; Xu [WP (opened)]; Bjursell et al. via HAL deck [ED (opened), secondary].
 
 ### 2.7 Equity breadth and risk-on / risk-off
 
@@ -522,7 +528,7 @@ These are the variables that §15 lists. For each one, the questions are:
 - Price discovery compresses into the minutes after t0. Variance is highly concentrated, and its **sign is unknown in advance** without a consensus forecast.
 - The objectively defined event is the window [t0 − pre, t0 + post) [L3].
 - The variance multiplier inside it is a derived measurement [L2].
-- "The market will move up after CPI" would be L5, and the data reject it (T5b).
+- "The market will move up after CPI" would be L5. The data give it no support (T5b found no directional regularity; T5 is underpowered, so "no support" is not "disproved").
 
 ### 3.B Foundation: literature effect sizes
 
@@ -532,15 +538,15 @@ These are the variables that §15 lists. For each one, the questions are:
 | Andersen & Bollerslev 1998, *J. Finance* 53(1):219-265 | DM/$ 5-minute returns, Oct 1992-Sep 1993 | "Strong but short-lived announcement effects are prevalent at the highest frequencies". In their Table V, announcement dummies alone explain R² 0.049 of 5-minute absolute returns and 0.114 of daily cumulative absolute returns | [PR] (PDF excerpt and NBER abstract opened) |
 | Andersen, Bollerslev, Diebold & Vega 2003, *AER* 93(1):38-62 | 5-minute FX, 1992-1998 | "Announcement surprises produce conditional mean jumps". "Bad news has greater impact than good news" | [PR] (abstract opened) |
 | Lucca & Moench 2015, *J. Finance* | S&P 500 1994-2011 | +49 bp in the 24 h before FOMC (pre-FOMC mean 0.488%, sd 1.215, n 131). Realised volatility and volume lower before the announcement. About zero from just before the announcement to the close | [PR] (NY Fed SR 512 opened) |
-| *Finance Research Letters* (S1544612320315956) | S&P 500 to Dec 2019 | The pre-FOMC drift "essentially disappeared after 2015" | [PR] (abstract opened) |
+| Kurov, Wolfe & Gilbert 2021, *Finance Research Letters* (DOI 10.1016/j.frl.2020.101781) | S&P 500 to Dec 2019 | The pre-FOMC drift "essentially disappeared after 2015" | [PR] (abstract opened; re-verified by R10) |
 | Bernanke & Kuttner (NY Fed SR 174) | Equities 1989-2002 | About +1% per −25 bp policy surprise | [WP] (opened) |
 | Fleming & Remolona 1999; Lee 2012 (*RFS* 25(2)); Scholtus et al. 2014 (*JBF* 38) | Treasuries; jumps; depth | Release-minute adjustment; jumps after FOMC/NFP/claims; total depth falls in the release minute | [PR] (study-verified: asset_specific E5) |
-| Ye et al. 2016, *Energy Economics*; Xu (SSRN 3822093) | Crude futures, EIA/API | Inventory shocks raise volatility. EIA-day 10:30-11:00 returns predict the last half-hour | [PR] (highlights opened); [WP] (opened) |
+| Ye & Karali 2016, *Energy Economics*; Xu (SSRN 3822093) | Crude futures, EIA/API | Inventory shocks raise volatility. EIA-day 10:30-11:00 returns predict the last half-hour | [PR] (highlights opened); [WP] (opened) |
 | Study x1_implied_vol | ES 1h 2025-03 → 2026-04 (dates typed) | 08:30 CPI/NFP hour ×3.87 (median ×6.7, n 12). FOMC 14:00 hour ×4.75 (median ×8.0, n 8) | project study (study-verified) |
 
 ### 3.C Mechanism
 
-1. **Before the release**, liquidity providers withdraw: depth falls in the release minute (Scholtus et al., study-verified). Informed positioning is limited by embargo and blackout.
+1. **Before the release**, liquidity providers withdraw: depth falls in the release minute (Scholtus et al., study-verified). Informed positioning is presumably limited by embargo and blackout rules [L4, unverified: no source on pre-release informed trading was opened].
 2. **At t0** the surprise component is priced in a jump: ABDV conditional mean jumps; Ederington & Lee's "first minute".
 3. **Afterwards**, heterogeneous interpretation and repositioning keep volatility elevated. FOMC adds a scheduled second burst (the press conference).
 4. **Before FOMC**, markets go quiet (Lucca & Moench). Our NQ data show this too: pre-30-minute variance ×0.62 [0.42, 0.89].
@@ -565,13 +571,14 @@ These are the variables that §15 lists. For each one, the questions are:
 **Variance model and why a ratio is not just a busy day**
 - Multiplicative model: σ²(d, t) = σ²_d · s²(t) · m(t − t0), with day level σ²_d, clock shape s²(t) and event multiplier m(·).
 - Then VR(k) = (E[σ²_d | E] / E[σ²_d | C]) · Σ_{j<k} s²(t0+j)·m(j) / Σ_{j<k} s²(t0+j).
-- The first factor is bounded by the whole-day ratio, which T2 measured at 1.34-1.89.
-- The release-minute ratios are 18-40, so **the bump cannot be a day-level artefact**. The crude day-netted bump is about ×10-30 [t8].
+- The first factor is approximately the whole-day ratio, which T2 measured at 1.34-1.89. It is only an approximate bound [R10]: the whole-day ratio also contains the event's own excess, so it bounds the day factor from above only if m ≥ 1 across the day. For FOMC the pre-release multiplier is 0.62, so the day factor could be slightly larger than 1.34.
+- The release-minute ratios are 18-40, an order of magnitude above any plausible day factor, so **the bump cannot be a day-level artefact**. The crude day-netted bump is about ×10-30 [t8].
 
 **Touch probability with an event in the horizon** (driftless reflection principle):
 - P(touch within H) = 2Φ(−d/σ_H), with σ²_H = Σ_{t in H} σ²(t).
 - Monte Carlo confirms the formula: 0.132 vs 0.134 at d = 1.5σ [t8].
-- An event multiplies part of σ²_H. A target at 1.5σ_H(no event) has P = 0.134. With the 1-hour CPI/NFP multiplier ×3.6 on the whole horizon, P = 0.43; with ×7.3, P = 0.58 [t8].
+- An event multiplies part of σ²_H. A target at 1.5σ_H(no event) has P = 0.134. With the 1-hour CPI/NFP multiplier ×3.6 on the whole horizon, P = 0.43; with ×7.3 (the S1 pooled CPI+NFP VR(60), 7.29), P = 0.58 [t8; both recomputed by R10: 2Φ(−1.5/√3.6) = 0.429, 2Φ(−1.5/√7.3) = 0.579].
+- The reflection formula assumes a continuous path, while the release minute is closer to a jump. R10 simulated the P4 CPI+NFP profile over one hour (total multiplier 4.58): formula 0.483, continuous Monte Carlo 0.475, release minute as a single jump 0.474 [r10_checks §3C]. The formula is robust to the jump at this horizon.
 - **This is why APEX must know about event windows even though they carry no direction.** An event-blind Draw Score is badly miscalibrated for distant targets on event days.
 
 **Edge cases**
@@ -596,6 +603,7 @@ These are the variables that §15 lists. For each one, the questions are:
 
 **Datasets** (loader `apex/validation/python/apexdata.py`, `clean=True`; provenance in `apex/research/DATA_CATALOG.md`)
 - **S1:** NQL (NQ continuous, back-adjusted, 1m), 2022-12-27 → 2025-12-11: 771 weekdays. Vendor undocumented; research use.
+  - The back-adjustment method is undocumented (DATA_CATALOG). If it is additive, old price levels are shifted, so percentage moves on old segments are scaled by a small factor (DATA_CATALOG: "about 1% per quarter of carry for the index roots", cumulative going back). Within-day ratios (J, R0, VR, C) compare minutes of nearby days and are essentially unaffected. T5a's basis-point levels may be slightly distorted; not quantified [R10].
 - **S2:** CME 1m 2026-01-20 → 2026-04-15 (ES, NQ, YM, RTY, CL, GC to 03-26, SI, HG, ZN, ZT, ZB, 6E, 6J, HO, RB).
   - TopstepX-derived, research use only.
   - GC 1h vendor file excluded by the data lab; GC 1m is cleaned and cut at 2026-03-26.
@@ -626,10 +634,13 @@ These are the variables that §15 lists. For each one, the questions are:
 | **BTC weekends (placebo)** | **1.09 [0.99, 1.21] (rank 227)** | 1.17 | 1.23 | 1.35 |
 
 **Reading**
-- 08:30 ET is the single most volatile minute of the NQ day, above the cash open.
-- It bumps even on ordinary days (J_med 2.24): many smaller releases share 08:30.
-- Rates, FX, metals and BTC share the bump. **Energy does not.**
-- BTC, which trades 24/7, shows the bump on weekdays only. That is direct evidence that the bump is release-driven, not a clock artefact.
+- 08:30 ET is the minute that stands out most from the minutes before it (J rank 1). J is a **relative** jump, not absolute volatility. In absolute terms (S1 NQ, R10 check §1):
+  - mean 1m range: 08:30 14.07 bp (rank 1) vs 09:30 14.03 bp (rank 2), a tie;
+  - median 1m range: 08:30 5.68 bp (rank 95) vs 09:30 12.82 bp (rank 1).
+  - So on a typical day the cash open is far more volatile than 08:30. 08:30's high mean comes from release days.
+- It bumps even on ordinary days (J_med 2.24). One explanation is that many smaller releases share 08:30 (claims, PPI, retail sales and others; see §3.H item 2). The individual release times were not verified here, so that explanation is L4.
+- Rates, FX, metals and BTC share the bump. **Energy does not**, in this quarter.
+- BTC, which trades 24/7, shows the bump on weekdays only (weekend J 1.09 [0.99, 1.21]). That is **consistent with** a release-driven bump rather than a clock artefact. It is not direct proof: weekdays also differ from weekends in desk activity and in US-hours participation.
 - 10:00 and 14:00 are only mid-sized unconditional bumps (rank 12 and 15 on NQ).
 
 **Other top minutes (not pre-registered targets):** 03:00 and 02:00 (European opens), 15:50 (pre-close), 07:00. Many S2 series show a **07:05** spike with J_med ≈ 1.0, i.e. driven by a few days; its cause is unknown.
@@ -650,6 +661,7 @@ These are the variables that §15 lists. For each one, the questions are:
   - NFP 6.4/29.1, 6.0/12.8, 6.0/15.7;
   - FOMC 6.7/47.3, 7.3/64.1, **4.6/17.5 (2025)**.
 - Every year's R0 CI excludes 1.
+- The k80 values have wide day-bootstrap CIs, which the author's t2 output reports [K5-T2, reproduced by R10]: CPI 21 [1, 82], NFP 141 [18, 152], FOMC 102 [81, 116] minutes. The decay profile is well determined only for FOMC.
 
 #### 3.G.3 Window multipliers for the variance model [K5-P4, post hoc on S1]
 
@@ -667,6 +679,24 @@ These are the variables that §15 lists. For each one, the questions are:
 
 - The S4 1h figures replicate x1_implied_vol (×3.87 and ×4.75) with **fetched** dates and twice the CPI/NFP sample (24 vs 12).
 - Every CI overlaps x1's point estimates.
+- x1_implied_vol §2.7 also fitted the multiplier by touch log-loss and found m = 7 best in its grid (log-loss 0.6009 vs 0.6138 at m = 4 and 0.6504 with no event term) [study-verified]. That is above the mean ratios here and closer to the median ratios (×6.8 and ×10.4).
+
+**Out-of-sample check, 2026 quarter (S2) [R10, r10_checks §3A; n = 6 CPI+NFP, n = 2 FOMC]**
+
+| Window | S1 (table above) | ES 2026 | NQ 2026 |
+|---|---|---|---|
+| CPI+NFP [t0, t0+1m) | ×26.7 | ×24.3 [4.2, 57.0] | ×17.1 [3.6, 40.3] |
+| CPI+NFP [t0, t0+5m) | ×19.2 | ×13.1 [3.8, 27.3] | ×10.2 [3.3, 20.5] |
+| CPI+NFP [t0+5, t0+15) | ×5.1 | ×1.4 [0.7, 2.7] | ×1.4 [0.7, 2.8] |
+| CPI+NFP [t0+15, t0+30) | ×4.1 | ×1.7 [0.5, 3.9] | ×1.5 [0.5, 3.2] |
+| CPI+NFP [t0, t0+30) | ×10.5 | ×4.0 [1.4, 8.2] | ×3.4 [1.3, 6.8] |
+| CPI+NFP [t0+30, t0+60) | ×2.2 | ×1.0 [0.5, 1.6] | ×1.0 [0.6, 1.6] |
+| FOMC [t0, t0+1m) | ×39.8 | ×5.1 [2.3, 9.5] | ×4.5 [1.1, 9.8] |
+| FOMC [t0+60, t0+120) | ×4.1 | ×0.6 [0.5, 0.9] | ×0.6 [0.5, 0.8] |
+
+- The release-minute multiplier replicated for CPI+NFP. The **post-release** multipliers did not: in 2026 they were 2-3 times smaller, and the [t0, t0+30) CIs exclude the S1 value of 10.5.
+- The two 2026 FOMC meetings were much quieter than S1's average, continuing the 2025 decline (§3.H item 4).
+- With n = 6 and n = 2 this is weak evidence, but it points the same way as §3.H item 4: **treat the post-release multipliers as provisional upper-side estimates**, not constants.
 
 #### 3.G.4 Cross-asset reaction, 2026 quarter [K5-T2 S2, descriptive: n = 2-3 per class]
 
@@ -692,13 +722,24 @@ These are the variables that §15 lists. For each one, the questions are:
 | Class | C(5) / C(15) / C(30) / C(60) / C(90) / C(120) | Post window | Pre window |
 |---|---|---|---|
 | CPI | 0.68 / 0.78 / **0.83** / 0.88 / 0.99 / 0.97 | **30 min** | 5 min |
-| NFP | 0.32 / 0.39 / 0.46 / 0.52 / 0.67 / 0.74 | **> 120: the rule's ceiling of 120 is used** | 5 min |
+| NFP | 0.32 / 0.39 / 0.46 / 0.52 / 0.67 / 0.74 | **> 120: capped at 120 (author's choice; the rule defines no answer when no grid value qualifies, see §7)** | 5 min |
 | FOMC | 0.13 / 0.20 / 0.24 / 0.55 / 0.75 / **0.90** | **120 min** | 5 min |
 
 No class met the 15-minute pre-window condition:
 - CPI's pre-5 CI is [0.89, 40.9], too wide;
 - NFP's [1.07, 4.93] is significant but its lower bound is below 1.5;
 - FOMC's is below 1: [0.41, 0.92].
+
+**Stability of the rule's answer [R10, r10_checks §3B, 500 day-bootstrap resamples and leave-one-out]**
+
+| Class | Full sample | Leave-one-out | Bootstrap answers (of 500) |
+|---|---|---|---|
+| CPI | 30 | 30 on 29 of 34; 15 on 4; 5 on 1 | 5: 143; 90: 139; 15: 90; **30: 76**; 60: 49; 120: 3 |
+| NFP | > 120 | > 120 on 33 of 34; 120 on 1 | **> 120: 335**; 120: 95; 90: 44; others 26 |
+| FOMC | 120 | 120 on 24 of 24 | **120: 403**; 90: 97 |
+
+- The FOMC answer is stable; NFP's "longer than two hours" is stable; **CPI's 30 minutes is not**. Under resampling, the CPI answer is spread from 5 to 90 minutes, because C(k) climbs slowly past the 0.8 threshold (0.68 at k = 5, 0.78 at 15, 0.83 at 30, 0.88 at 60).
+- The widths are reasonable defaults, not measured constants. The user must be able to change them (§5.1).
 
 ### 3.H Failure modes
 
@@ -708,11 +749,11 @@ No class met the 15-minute pre-window condition:
    - FOMC calendar revisions.
    - A fixed weekday rule would have mislabelled several 2025-26 releases. **Only an explicit dated list is safe.**
 2. **Unlisted releases.** Control days still contain claims, PPI, retail sales, ISM and others. Every ratio here is therefore **conservative** (biased toward 1), and the unconditional 08:30 bump is an "everyday" bump.
-3. **Instrument mismatch.** Energy does not react to 08:30 macro; equity multipliers must not be applied to CL charts.
+3. **Instrument mismatch.** Energy showed no detectable reaction to 08:30 macro in the one quarter available; equity multipliers must not be applied to CL charts.
 4. **Regime drift.** FOMC 2025 reacted about half as strongly as 2023-24 (VR(1) 17.5 vs 47-64). Multipliers are estimates with wide CIs, not constants.
 5. **The release bar happens before any bar-close rule can act** (C(1) = 0.56 for CPI). Only a **pre-entered** window can protect a signal. A detector cannot (T3).
 6. **Direction.**
-   - There is no continuation or reversal regularity after the first 5 minutes (T5b).
+   - No continuation or reversal regularity after the first 5 minutes was found (T5b; underpowered for small effects).
    - That agrees with Ederington & Lee's "basically independent of the first minute's return".
    - It also qualifies study asset_specific's "overreaction is corrected within minutes 2-3", which **was not tested here** at that resolution.
 
@@ -734,6 +775,7 @@ The statistic is z = g / median(g at the same NY minute over the previous 20 wee
   - It fires at the **close** of the release bar, after 56% (CPI) of the 3-hour excess variance has already happened.
   - It is a valid "abnormal move" flag at k = 6. That value was chosen after seeing results, so it needs confirmation on new data.
   - It is **never** a news detector [L3 as a flag; any "news" reading is L5].
+  - Pine feasibility is limited by history: on 1m charts the 20-weekday baseline needs about 27,600 bars (§5.6) [R10].
 
 #### T5 Pre-FOMC drift and post-release direction
 
@@ -744,7 +786,7 @@ The statistic is z = g / median(g at the same NY minute over the previous 20 wee
 | T5b: a = ln(C[t0+4]/C[t0−1]) vs b = ln(C[t0+64]/C[t0+4]) | CPI ρ −0.24 [−0.52, 0.07] (n 34); NFP −0.18 [−0.54, 0.22] (n 33); FOMC +0.16 [−0.30, 0.61] (n 24); pooled −0.16 [−0.35, 0.07] (n 91). Sign continuation 47% / 52% / 62% / 53% | NOT SUPPORTED (Holm p 0.54-0.77) |
 
 - The NQ point estimate (+14 bp) lies inside the range of Lucca & Moench's decayed post-2011 values, but the CI is 64 bp wide.
-- With 24 meetings the test can only detect drifts of about 50 bp: **it is underpowered**. A null result is "no admissible evidence", not "proof of zero".
+- With 24 meetings the test can only detect drifts of about 46-50 bp (80% power; R10 recomputed about 46 bp from the CI width): **it is underpowered**. A null result is "no admissible evidence", not "proof of zero".
 
 ### 3.J APEX integration (event risk)
 
@@ -759,7 +801,7 @@ The statistic is z = g / median(g at the same NY minute over the previous 20 wee
 
 **Decisions**
 - Event windows: **INCLUDE-CORE** (infrastructure, empty by default).
-- Variance multipliers: **INCLUDE-OPTIONAL** (index charts; default on when the user entered events).
+- Variance multipliers: **INCLUDE-OPTIONAL** (index charts; default on when the user entered events). Post-release values are provisional: they did not replicate in the 2026 quarter (§3.G.3).
 - Recurring 08:30 preset: **INCLUDE-OPTIONAL**, off by default, labelled "possible".
 - 10:00 and 14:00 presets: **EXCLUDE** (T1 fail).
 - Abnormal-move flag: **INCLUDE-OPTIONAL**, k = 6, provisional.
@@ -770,10 +812,10 @@ The statistic is z = g / median(g at the same NY minute over the previous 20 wee
 - Andersen & Bollerslev 1998 [PR (opened)].
 - ABDV 2003 [PR (opened)].
 - Lucca & Moench 2015 [PR, SR 512 (opened)].
-- FRL "disappearing drift" [PR (opened)].
+- Kurov, Wolfe & Gilbert 2021, FRL "disappearing drift" [PR (opened)].
 - Bernanke & Kuttner [WP (opened)].
 - asset_specific E5 citations [study-verified].
-- Ye et al. 2016; Xu [opened].
+- Ye & Karali 2016; Xu [opened].
 - x1_implied_vol [study-verified].
 - Fed, BLS and EIA pages [OD (opened)].
 

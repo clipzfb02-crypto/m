@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S6. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S8. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -60,6 +60,21 @@
 //  §08; lines that do not parse are counted, never given a tier). HOLE no longer
 //  flags the template's scheduled breaks. S6 removed v2's session inputs and its
 //  single session time zone input.
+//  S7 built M04 and M05 (ARCH §3.1 rows 04-05, §6.1): the Liq candidate with its
+//  frozen key, the insert API in the DOL §3.5 order with its arrival guards,
+//  the registry, the park, the dead-keys ring and the M05 regions.
+//  S8 built M06 and M07 (ARCH §3.1 rows 06-07, §6.2, §20.2 R-2-R-7, R-12, R-56).
+//  M06 runs at engine step E3, before this bar's inserts: the segment break on a
+//  HOLE, then the 14-state lifecycle on lqPool, imPark and the post-sweep watches
+//  (touch, trade-through 7b / 8, reclaim 9, acceptance 10, failed breakout and
+//  accepted-held, zone crop 11 and delivery 12 at the CE), one aggregated event
+//  per side and bar, the dead key at 7b, 8 and zone delivery only, and the
+//  invariant counters. State 7a, the unconfirmed intrabar sweep, is an opt-in
+//  …Live display flag (OFF). M07 tracks chart FVGs (CE, formation ATR,
+//  mitigation 0-3, void merge, inversion, age 500) and the inversion FVGs it
+//  draws (newest 3). S8 removed v2's imbalance inputs (minimum FVG size, OB
+//  window and quality, delivery setting, iFVG closes inside, maximum iFVGs,
+//  tracking window): they are fixed constants (§01).
 //  The "// §NN" markers follow the ARCH §5 layout.
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
@@ -75,8 +90,10 @@
 //  and tracks one of them as the active Draw on Liquidity (DOL) zone.
 //
 //  Interim selection (S2, replaced by M17 in S10): d = distance from the close to
-//  the level in chart ATR. A level is a candidate when it is Active (an imbalance
-//  only once outside its origin lockout) and 0.25 <= d <= 6 (ARCH §8.1); the
+//  the level in chart ATR. A level is a candidate when it is in a live-target
+//  state (4 Active, 5 Approaching, 6 Touched, 11 Partially consumed; an imbalance
+//  is Active only once outside its origin lockout) and 0.25 <= d <= 6 (ARCH §8.1,
+//  §20.2 R-15; state 5 is derived by M17 from S10); the
 //  rank key is score = -d, so the nearest candidate on either side ranks first.
 //  A nearer challenger replaces the committed target after leading for two
 //  confirmed bars. The committed target is kept while 0 < d <= 6.6 (also below
@@ -84,8 +101,8 @@
 //  §8.3); outside the band it ranks at the clamped distance. No score, weight or
 //  probability is computed.
 //
-//  Repaint design (not yet audited): structure, selection, ledger, iFVG and
-//  breaker logic run only on confirmed bars with valid data (barstate.isconfirmed
+//  Repaint design (not yet audited): structure, lifecycle, selection, ledger,
+//  iFVG and breaker logic run only on confirmed bars with valid data (barstate.isconfirmed
 //  and dataOK), on every such bar: no last_bar_index window decides any state
 //  (ARCH §2 principle 4; last_bar_index scopes drawing refresh only). Every request.security() reads
 //  [1]-offset series with lookahead_on and never requests a timeframe below the
@@ -93,8 +110,9 @@
 //  timeframe before the current one (no fresh read, ARCH §16.1). The one lower-
 //  timeframe request (R7) is read only in the confirmed-bar block, and only its
 //  intrabars that open inside a session enter that session's high and low
-//  (ARCH §15 rule 7). The intrabar sweep alert is deliberately live (unclosed
-//  data).
+//  (ARCH §15 rule 7). Since S8 the target-swept alert fires at the bar close;
+//  the only live element is the opt-in provisional sweep (§14, OFF by default),
+//  never written to state and always tagged "live · provisional".
 // ═══════════════════════════════════════════════════════════════════════════════
 indicator("APEX ULTIMATE", shorttitle = "APEX", overlay = true, behind_chart = true, max_bars_back = 500,
   max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_polylines_count = 10)
@@ -138,9 +156,8 @@ const int ST_CONSUMED    = 12
 const int ST_INVALIDATED = 13
 const int ST_EXPIRED     = 14
 
-// Candidate kinds (ARCH §6.1 Liq.kind). Level.kind keeps v2's codes until S7 retypes Level to Liq: 0-5 equal
-// KD_BSL … KD_OB_DN, and v2's breaker kinds 6 and 7 stay reserved until S8 makes a breaker an OB kind with
-// RC_BREAKER. Hence the range edges and the opening gap start at 8.
+// Candidate kinds (ARCH §6.1 Liq.kind). 0-5 keep v2's level codes; v2's breaker kinds 6 and 7 stay unused (a breaker
+// is an OB kind carrying RC_BREAKER, DOL T11). Hence the range edges and the opening gap start at 8.
 const int KD_BSL    = 0
 const int KD_SSL    = 1
 const int KD_FVG_UP = 2
@@ -301,6 +318,40 @@ const int   ANCHOR_MAX  = 300         // anchor scan depth in chart bars; older 
 const int   LOCK_BARS   = 3           // origin lockout of a chart zone: bar_index − confBar >= 3 (DOL Z1; v2 originBars)
 const float LOCK_ATR    = 1.0         // and, for every zone, maxAway >= 1.0 A′ (v2 awayATR; ARCH §20.2 R-1)
 const int   REENTRY_TAU = 5           // registry re-entry when τ mod 5 = 0 (ARCH §2 principle 6; v2 used bar_index % 5)
+// M06 Liquidity Lifecycle parameters (ARCH §3.1 row 06, §6.2 "Universal parameters", §20.2 R-2, R-7; DOL §5.2-§5.3;
+// E6 Part D; S8). Universal: no input. N, K and M count engine closes (R-7).
+const int   WATCH_CAP = 32            // lqWatch: post-sweep watches, FIFO; an eviction is counted, no event (R-7)
+const int   LIFE_N    = 3             // reclaim: a close back inside at k = 1 or 2 (N = 3 closes including ts)
+const int   LIFE_K    = 3             // acceptance: closes beyond P at k = 0, 1, 2 (K = 3); accBar = the bar of k = 2
+const int   LIFE_M    = 11            // accepted-held: no close back inside within M = 11 closes after accBar
+const float WPSR_ATR  = 0.33          // penetration label: WP (wick probe) below 0.33·A′, SR (sweep and reverse) at or above
+const float DELIV     = 0.5           // zone delivery at the CE: fill >= 0.5 → 12 (DOL Z3, AI-16; v2 delivIn fixed, no input)
+const int   TOUCH_EP  = 3             // a touch counts as a new episode more than 3 bars after lastTouch (DOL §5.2)
+const float SHOCK_TR  = 3.0           // shock bar: TR >= 3·A′ (an event attribute; DOL §6.2, R-7)
+const int   WIN_BACK  = 500           // the skipped-bar window reads at most 500 bars of history (R-7)
+const int   SWEPT_CAP = 20000         // inv1 memory: the keys of the latest 20,000 first trade-throughs
+// Lifecycle labels (DOL §5.3; ARCH §6.2): WP / SR at 7b → 8 and 7b → 9, FB failed breakout 10 → 9, AH accepted-held
+const int   LB_NONE = 0
+const int   LB_WP   = 1
+const int   LB_SR   = 2
+const int   LB_FB   = 3
+const int   LB_AH   = 4
+// Where a lifecycle object lives (event records; DOL §5.4: only lqPool objects carry a rank)
+const int   WH_POOL  = 0
+const int   WH_PARK  = 1
+const int   WH_WATCH = 2
+// M07 Imbalance Engine parameters (ARCH §3.1 row 07, §13.2, §17.4, §20.2 R-12; DOL T9, T11; S8). S8 retires the v2
+// inputs fvgMin, obLook, obQMin, ifvgMaxIn, ifvgMax and trackAge (DOL_V2_MIGRATION M021, M023, M050) and delivIn (fixed
+// CE above; M025, AI-16).
+const float FVG_MIN     = 0.15        // a chart FVG's gap is at least 0.15·A_t (MATH F-11)
+const int   OB_LOOK     = 20          // OB search window in bars (OFF by default; v2 obLook)
+const float OB_QMIN     = 0.40        // OB quality floor (OFF by default; v2 obQMin)
+const int   TRACK_AGE   = 500         // FVG / OB trackers and iFVGs leave after 500 bars (t − confBar > 500)
+const int   IFVG_MAX_IN = 2           // an iFVG leaves after more than 2 closes strictly inside it
+const int   IFVG_SHOW   = 3           // at most 3 iFVG boxes drawn, the newest (ARCH §13.2 "max 3 active")
+const int   FVG_CAP     = 60          // imFvg, FIFO
+const int   OB_CAP      = 30          // imOb, FIFO
+const int   IFVG_CAP    = 10          // imIfvg, FIFO
 // M05 source families (ARCH §20.2 R-13, R-57): bits of a family mask, counted per member
 const int   FAM_STRUCT = 1            // SWING, STF, HTF
 const int   FAM_CAL    = 2            // PD, PW, PM
@@ -394,7 +445,6 @@ const string BAND_TXT = "80% range"
 const string G_QUICK = "Quick Setup"
 const string G_TF    = "Custom Timeframes"
 const string G_LIQ   = "Liquidity Sources"
-const string G_ARR   = "Imbalance Details"
 const string G_DOL   = "DOL Display"
 const string G_ACC   = "Accuracy Engine"
 const string G_IFVG  = "Inversion FVG"
@@ -486,13 +536,9 @@ bool onRng   = lsRngIn == "On" or (lsRngIn == "Auto" and lsCol != 0)
 bool onFvg   = lsFvgIn == "On" or (lsFvgIn == "Auto" and lsCol != 2)
 bool onHfvg  = lsHfvIn == "On" or (lsHfvIn == "Auto" and lsCol != 0)
 
-// ── Imbalance and block details ───────────────────────────────────────────────
-float  fvgMin    = input.float(0.15, "Min FVG Size (ATR)", minval = 0.0, step = 0.05, group = G_ARR, display = display.none)
-int    obLook    = input.int(20, "OB Search Window (bars)", minval = 3, maxval = 60, group = G_ARR, display = display.none)
-float  obQMin    = input.float(0.40, "Min OB Quality (0-1)", minval = 0.0, maxval = 1.0, step = 0.05, group = G_ARR,
-  tooltip = "Imbalance left in the leg, liquidity taken at the origin, and leg size.", display = display.none, active = useOB)
-string delivIn   = input.string("CE (midpoint)", "Imbalance Delivered At", options = ["Touch", "CE (midpoint)", "Full Fill"], group = G_ARR,
-  tooltip = "When a non-active FVG / OB counts as delivered. Partially filled zones are cropped and stay live. The active DOL always counts a touch as a sweep.", display = display.none)
+// S8 retired the "Imbalance Details" group: the minimum FVG size (0.15 ATR), the OB search window (20 bars) and
+// quality floor (0.40) and the delivery setting (the CE, for every zone, the committed target included) are fixed
+// constants in §01 (DOL_V2_MIGRATION M021, M023, M025; DOL AI-16, AI-17).
 
 // ── DOL display ───────────────────────────────────────────────────────────────
 bool   showDOL   = input.bool(true, "Show Active DOL", group = G_DOL)
@@ -508,12 +554,10 @@ bool useLedger = input.bool(true, "DOL Ledger", group = G_ACC,
 int  warmup    = input.int(300, "Ledger Warm-up (bars)", minval = 0, maxval = 5000, group = G_ACC, display = display.none, active = useLedger)
 
 // ── iFVG ──────────────────────────────────────────────────────────────────────
-bool showIFVG  = input.bool(true, "Show iFVG Zones", group = G_IFVG)
-int  ifvgMaxIn = input.int(2, "Max Body Closes Inside", minval = 0, maxval = 20, group = G_IFVG,
-  tooltip = "An iFVG is cleaned from the chart once more bodies than this close inside it.", display = display.none)
-int  ifvgMax   = input.int(3, "Max Active iFVGs", minval = 1, maxval = 50, group = G_IFVG, display = display.none)
-int  trackAge  = input.int(500, "Zone Tracking Window (bars)", minval = 20, maxval = 4000, group = G_IFVG,
-  tooltip = "FVGs and Order Blocks older than this stop being watched for inversion / breaker flips.", display = display.none)
+// S8 fixed v2's "Max Body Closes Inside" (2), "Max Active iFVGs" (3 drawn) and "Zone Tracking Window" (500 bars) as
+// §01 constants (DOL_V2_MIGRATION M050; ARCH §13.2, §20.2 R-12).
+bool showIFVG  = input.bool(true, "Show iFVG Zones", group = G_IFVG,
+  tooltip = "Inversion fair value gaps: a fair value gap closed through on its far side, drawn with the opposite polarity (the newest 3; overlapping ones of the same polarity merge). An iFVG is removed on a close back through it, after more than 2 closes inside it, or 500 bars after it formed.")
 
 // ── Ghost trail ───────────────────────────────────────────────────────────────
 bool showGhost = input.bool(false, "Show Ghost Trail", group = G_GHOST,
@@ -561,6 +605,10 @@ color  uText  = input.color(#C9D1D9, "Text", group = G_COL, inline = "c4", activ
 bool   useRef = input.bool(false, "Reference Symbol", group = G_ADV, inline = "ref",
   tooltip = "Optional intermarket reference (OFF by default). An invalid symbol returns no data instead of halting the script.")
 string refIn  = input.symbol("CME_MINI:ES1!", "", group = G_ADV, inline = "ref", display = display.none, active = useRef)
+// Provisional sweep (ARCH §6.2 state 7a, §14, §17.5 ⑪): the …Live tag on the target label and the PROVISIONAL alert
+// on an unconfirmed bar that trades through the committed target. OFF: nothing on the default chart moves within a bar.
+bool   provSweep = input.bool(false, "Provisional Sweep Tag and Alert", group = G_ADV,
+  tooltip = "Intrabar, before the bar closes: marks the target label \"live · provisional\" and sends a PROVISIONAL alert (once per bar) when price trades through the displayed target. Unconfirmed: about half of such bars close back inside the level. Nothing else reads it.")
 
 // Classic (default): lime buy-side / red sell-side on a black panel; Custom: the colours above
 bool  classic = theme == "Classic"
@@ -607,7 +655,6 @@ bool   isCmeFut = sessTpl == TPL_CME
 string tplTz    = sessTpl == TPL_CRYPTO ? TZ_UTC : TZ_NY
 // Sessions run on intraday charts up to 1 h (§01 SESS_MAXSEC; ARCH §20.2 R-11)
 bool   sessOK   = timeframe.isintraday and chSec <= SESS_MAXSEC
-float delivAt = delivIn == "Touch" ? 0.0 : delivIn == "Full Fill" ? 1.0 : 0.5
 float chartS  = math.max(timeframe.in_seconds(), 1)
 // Interim distance rank (S2), in chart ATR: new targets come only from the ranking band 0.25-6 ATR (ARCH §8.1, the
 // E3 candidate domain); the committed target is retained while 0 < d <= 6.6 (v2's 1.1x band above the range, and
@@ -794,7 +841,8 @@ type Liq
     int   lastTouch = na
     int   eqCount   = 0
     int   regionId  = -1            // index in lqRegions (M05, rebuilt each bar)
-    int   st        = 3             // lifecycle state (ARCH §6.2): 3 Confirmed, 4 Active (S7); M06 adds the rest at S8
+    int   st        = 3             // lifecycle state (ARCH §6.2): live 3, 4, 6, 11 (5 is M17's, S10); the terminal
+                                    //   state is written just before the object leaves its collection
     int   stBar     = na            // the bar it entered st (3: its insertion or re-entry bar)
     float maxAway   = 0.0           // zones: the farthest price has left the near edge, in A′ (origin lockout; R-1)
     float fill      = 0.0           // zones: the deepest penetration share of the original range
@@ -804,18 +852,95 @@ type Liq
     float pPrior    = na            // M17 caches (S10)
     int   rank      = na
 
-// FVG / OB trackers and active iFVGs · dir : +1 bullish · -1 bearish
+// M06 post-sweep watch (ARCH §6.1 Watch, §6.2 L7-L11; §20.2 R-7): one per point level that went 3/4/5/6 → 7b, until
+// it resolves 9 (reclaimed), or 10 then 9 (failed breakout) or 12 (accepted-held). It keeps the level's key.
+type Watch
+    int   kind
+    int   keyTk
+    int   formT
+    int   side
+    float price                     // P at ts
+    int   src
+    int   liqId                     // the Liq's run-local handle (ghosts and the committed target only)
+    int   ts                        // bar_index of the trade-through (7b)
+    float aw                        // A′ at ts; na or <= 0: pen na, label NONE (R-7)
+    float pen                       // the deepest penetration beyond P since ts, in aw (na while aw is)
+    int   k      = 0                // engine closes after ts (R-7)
+    int   st     = 7                // 7 Swept (7b) or 10 Accepted
+    int   accBar = na               // the engine bar of k = 2 (state 10)
+    int   j      = 0                // engine closes after accBar
+    bool  gap    = false            // open beyond P at ts: no sweep evidence (R-7)
+
+// M06 module state (ARCH §5 scoping rules: the module's scalars are fields of one var object). The per-side arrays
+// are indexed 0 = buy side (+1), 1 = sell side (−1). The per-bar fields describe the last engine bar (E3); nothing
+// outside the engine writes them, so they never carry a live value.
+type M06State
+    int           lastBar  = na     // the last engine bar and its open time (the skipped-bar window, R-7)
+    int           lastT    = na
+    int           bestId   = -1     // the committed target at t−1 (interim T_σ until M17, S10): tradedBest
+    // this bar's aggregate per side (DOL §5.4; R-5): the selected event and the any-object view
+    array<int>    selTo             // destination state of the selected event (0: none)
+    array<int>    selRank           // its object's rank at t−1 (na: unranked)
+    array<int>    selKind           // its key
+    array<int>    selTk
+    array<int>    selFt
+    array<int>    selLab            // its label (LB_*) and GAP flag
+    array<bool>   selGap
+    array<int>    evAny             // bit (state − 7) for every destination 7-13 of the side's events
+    array<bool>   traded            // tradedBest[σ]: L6, L7, Z3 or Z4 of the side's committed target of t−1
+    array<Watch>  newW              // this bar's 7b watches, appended after the watches of t−1 (R-7)
+    // this bar's counters (Debug; the invariants are 0 on every engine bar)
+    int           nEv     = 0       // lifecycle events (E3 and E6)
+    int           inv1    = 0       // a first trade-through of a key that was already swept or dead (invariant 1)
+    int           inv3    = 0       // aggregate flags that disagree with the selected event (invariant 3)
+    int           inv4    = 0       // a transition changed pPrior, rank, dAtr, dTk or side (invariant 4)
+    int           inv6    = 0       // a live 4-6 object left traded through since the last engine bar (DOL inv. 6)
+    int           badSt   = 0       // an object in a state its collection cannot hold
+    int           evicted = 0       // watches evicted by the FIFO cap (R-7: counted, no event)
+    // E6 shares of first trade-throughs of point levels since the first bar (DOL §6.1; S8 acceptance; Debug)
+    int           nEp     = 0       // first trade-throughs (L6 + L7)
+    int           nGapEp  = 0       // of which GAP (open beyond P)
+    int           nRej    = 0       // non-GAP: L6 rejected
+    int           nK1     = 0       // non-GAP: L8 reclaimed at k = 1, k = 2
+    int           nK2     = 0
+    int           nAcc    = 0       // non-GAP: L9 accepted (any outcome)
+    int           nFB     = 0       // non-GAP: L10 failed breakout, L11 accepted-held
+    int           nAH     = 0
+    int           nHoleW  = 0       // non-GAP watches invalidated by a segment break
+    int           nEvictW = 0       // non-GAP watches evicted
+
+// M07 Imbalance Engine record (ARCH §6.1 Zone, §13.2; §20.2 R-12): a chart FVG tracker (imFvg), an inversion FVG
+// (imIfvg) or an OB / breaker tracker (imOb, OFF by default). dir: +1 bullish, −1 bearish (an iFVG: the polarity
+// after the inversion).
 type Zone
-    float top
-    float bottom
+    int   kind                      // KD_FVG_UP / KD_FVG_DN / KD_OB_UP / KD_OB_DN (an iFVG keeps its FVG's kind)
     int   dir
-    int   bornBar
-    int   createdBar
-    int   closesIn = 0
-    float qual     = 0.0
-    bool  tookLiq  = false
-    box   bx
-    int   bornT    = na             // the open time of the zone's candle (an OB tracker's: a breaker's formT)
+    float top                       // live bounds: a tracker's near edge is cropped by its mitigation
+    float bottom
+    float oTop                      // original bounds (the union after a void merge or an iFVG merge)
+    float oBot
+    float ce      = na              // (oTop + oBot)/2
+    float formAtr = na              // A_t on the confirmation bar
+    int   formT   = na              // the open time of the middle candle (an OB: of its candle)
+    int   bornBar = na              // the chart bar that printed it (display anchor)
+    int   confBar = na              // its confirmation bar (an iFVG: its inversion bar); the age cap counts from it
+    int   lastBar = na              // FVG: the bar it was created or last extended by a void merge
+    int   mitig   = 0               // 0 none · 1 touch · 2 CE · 3 full (ARCH §6.1)
+    int   nMerged = 0               // void merges (an iFVG: those of the FVGs it holds)
+    int   nIn     = 0               // iFVG: closes strictly inside
+    float qual    = na              // F-11b quality (FVG) or OB quality: an attribute only
+    int   liqTk   = na              // FVG: keyTk of the Liq inserted for it (na: gated, no Liq; R-L23)
+    bool  tookLiq = false           // OB: its leg took liquidity (breaker eligibility)
+    int   x0      = na              // iFVG: the display left edge (the earliest merged FVG's confirmation bar)
+
+// M07 module state: this bar's counters (Debug, PARITY S8 imEv)
+type M07State
+    int nNew   = 0                  // new chart FVG trackers
+    int nVoid  = 0                  // void merges
+    int nInv   = 0                  // inversions (FVG → iFVG)
+    int nAbs   = 0                  // inversions absorbed by an overlapping iFVG of the same polarity
+    int nDrop  = 0                  // iFVGs removed (close back through, closes inside, age)
+    int nAge   = 0                  // FVG trackers removed by the age cap
 
 // lqReg entry (DOL §3.4; ARCH §6.1 Ext + formT): an untraded STF / HTF pivot, PD / PW / PM or session / OR level that
 // waits outside the pool; it re-enters lqPool, under its own key, when price comes within 10·atrE.
@@ -1433,10 +1558,15 @@ method nearEdge(Liq this) =>
 method distance(Liq this, float px) =>
     this.side == 1 ? this.bottom - px : px - this.top
 
-// Interim lifecycle test (v2; M06 replaces it at S8): a point level is traded through by a strict high > P (an exact
-// equal high is more resting liquidity, not a raid); a zone is reached on a touch.
-method touched(Liq this, float hi, float lo) =>
-    this.isPoint() ? (this.side == 1 ? hi > this.bottom : lo < this.top) : (this.side == 1 ? hi >= this.bottom : lo <= this.top)
+// Trade-through (DOL §2; ARCH §6.2): high > P on the buy side, low < P on the sell side; an exact equal is a touch, not
+// a hit. A zone is traded through at its near edge P the same way (DOL AI-17: no touch exemption, the committed target
+// included). S8 replaced v2's interim test (zones reached on a touch).
+method tradedBy(Liq this, float hi, float lo) =>
+    this.side == 1 ? hi > this.price : lo < this.price
+
+// Touch (ARCH §6.2 row 4/5 → 6): within one tick of P without trading through it.
+method touchedBy(Liq this, float hi, float lo, float tick) =>
+    this.side == 1 ? hi >= this.price - tick and hi <= this.price : lo <= this.price + tick and lo >= this.price
 
 method tag(Liq this) =>
     string t = f_levelName(this.kind, this.src, f_has(this.rc, RC_BREAKER))
@@ -2060,9 +2190,10 @@ bool  twoLeg = bRat >= 0.5 and bRat[1] >= 0.5 and bodyB + bodyB[1] >= 1.5 * DISP
 bool  dispUp = close > open and ((bodyB >= DISP_MULT * atrP and bRat >= 0.6) or (twoLeg and close[1] > open[1]))
 bool  dispDn = close < open and ((bodyB >= DISP_MULT * atrP and bRat >= 0.6) or (twoLeg and close[1] < open[1]))
 
-// Fair value gaps on the chart, with the middle candle's displacement quality.
-bool  bullFVG  = low > high[2] and low - high[2] >= fvgMin * atr14
-bool  bearFVG  = high < low[2] and low[2] - high >= fvgMin * atr14
+// Fair value gaps on the chart (MATH F-11; DOL T9): a gap of at least FVG_MIN·A_t between the bar two back and this
+// bar, with the middle candle's displacement quality (F-11b). M07 (§13 E5) tracks them.
+bool  bullFVG  = low > high[2] and low - high[2] >= FVG_MIN * atr14
+bool  bearFVG  = high < low[2] and low[2] - high >= FVG_MIN * atr14
 float fvB1     = math.abs(close[1] - open[1])
 float fvR1     = high[1] - low[1]
 float fvA2     = nz(atr14[2], atr14)
@@ -2083,8 +2214,8 @@ bool tfWarn = not autoFit and chSec > timeframe.in_seconds(tfE)
 // ═══════════════════════════════════════════════════════════════════════════════
 // §11 STATE
 // ═══════════════════════════════════════════════════════════════════════════════
-// Per-module state objects (ARCH §5 scoping rules), from M01 on; the v2 pools and trackers below keep their
-// arrays until S7 (M04) and S8 (M06, M07) move them into their modules' objects.
+// Per-module state objects (ARCH §5 scoping rules), from M01 on; the collections are module-owned globals written only
+// by their module's engine step and API functions.
 var M01State s01 = M01State.new(array.new<int>(), array.new<int>())   // cap 120 each (INTEG_RING)
 // M03: the chart's internal machine I(3), swing machine S(5) and the rest of the module (ARCH §3.1 row 03). The
 // pending failed-break checks are at most 6 (one break per bar, each checked for 5 bars); the MSS raid pools are
@@ -2106,11 +2237,19 @@ var array<Liq>    lqPool    = array.new<Liq>()      // cap 120 (POOL_CAP 40 + on
 var array<Ext>    lqReg     = array.new<Ext>()      // cap 100 (REG_CAP 60 + one bar's pushes)
 var array<Liq>    imPark    = array.new<Liq>()      // cap 80 (PARK_CAP 30 + one bar's ejections)
 var array<Region> lqRegions = array.new<Region>()   // cap 40 (REGION_CAP)
-var array<Zone>  fvgTrk = array.new<Zone>()
-var array<Zone>  obTrk  = array.new<Zone>()
-var array<Zone>  ifvgs  = array.new<Zone>()
-var array<box>   ghostB = array.new<box>()
-var array<label> ghostL = array.new<label>()
+// M06 (ARCH §3.1 row 06; S8): the post-sweep watches, this bar's aggregate and counters, and the inv1 key memory
+// (string key "kind|keyTk|formT", FIFO).
+var array<Watch> lqWatch = array.new<Watch>()       // cap 72 (WATCH_CAP 32 + one bar's 7b watches, at most the pool's 40)
+var M06State     s06     = M06State.new(selTo = array.new<int>(2, 0), selRank = array.new<int>(2, na), selKind = array.new<int>(2, na), selTk = array.new<int>(2, na), selFt = array.new<int>(2, na), selLab = array.new<int>(2, LB_NONE), selGap = array.new<bool>(2, false), evAny = array.new<int>(2, 0), traded = array.new<bool>(2, false), newW = array.new<Watch>())   // cap 2 each (sel*, evAny, traded); cap 40 (newW: one bar's 7b watches)
+var map<string, int> sweptKeys = map.new<string, int>()   // cap 20,001 (SWEPT_CAP + one insert before the trim)
+var array<string>    sweptQ    = array.new<string>()      // cap 20,001
+// M07 (ARCH §3.1 row 07; S8): chart FVG trackers, OB / breaker trackers (OFF by default) and inversion FVGs
+var M07State     s07     = M07State.new()
+var array<Zone>  imFvg   = array.new<Zone>()        // cap 61 (FVG_CAP 60 + this bar's new tracker)
+var array<Zone>  imOb    = array.new<Zone>()        // cap 32 (OB_CAP 30 + this bar's two trackers)
+var array<Zone>  imIfvg  = array.new<Zone>()        // cap 11 (IFVG_CAP 10 + one inversion before the trim)
+var array<box>   ghostB = array.new<box>()          // cap 101 (ghostMax <= 100, plus one before the trim)
+var array<label> ghostL = array.new<label>()        // cap 101
 
 var int   activeId    = -1
 var int   lastAnnId   = -1
@@ -2523,6 +2662,41 @@ f_keyLive(int kind, int keyTk, int formT) =>
                 break
     hit
 
+// M06 lifecycle event (ARCH §6.2: one per transition; S8). Every event is counted. The E3 events with a destination
+// 7-13 (agg) enter their side's aggregate (DOL §5.4; ARCH §20.2 R-5): the event of the object with the lowest rank
+// at t−1 is selected, an unranked object (rank na: watches, parked zones, and every object until M17 ranks the pool at
+// S10) after every ranked one, ties by the smaller key (kind, keyTk, formT); evAny keeps every destination of the side.
+// trade: an L6, L7, Z3 or Z4 trade-through; on the committed target of t−1 (s06.bestId) it sets tradedBest[σ] (R-7).
+// The M04 events of E6 (13 ejection, 14 trim or park eviction) are per-object records outside the aggregate.
+f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int label, bool gap, bool trade, int liqId, bool agg) =>
+    s06.nEv += 1
+    int q = side == 1 ? 0 : 1
+    if agg and toSt >= ST_SWEPT and toSt <= ST_INVALIDATED
+        s06.evAny.set(q, f_setBit(s06.evAny.get(q), int(math.pow(2, toSt - ST_SWEPT))))
+        int  r0  = s06.selRank.get(q)
+        bool sel = s06.selTo.get(q) == 0
+        if not sel
+            if na(rank) != na(r0)
+                sel := not na(rank)
+            else if not na(rank) and rank != r0
+                sel := rank < r0
+            else
+                int k0 = s06.selKind.get(q)
+                int t0 = s06.selTk.get(q)
+                int f0 = s06.selFt.get(q)
+                sel := kind != k0 ? kind < k0 : keyTk != t0 ? keyTk < t0 : formT < f0
+        if sel
+            s06.selTo.set(q, toSt)
+            s06.selRank.set(q, rank)
+            s06.selKind.set(q, kind)
+            s06.selTk.set(q, keyTk)
+            s06.selFt.set(q, formT)
+            s06.selLab.set(q, label)
+            s06.selGap.set(q, gap)
+    if trade and liqId >= 0 and liqId == s06.bestId
+        s06.traded.set(q, true)
+    true
+
 // A HOLE bar after t0, the time of the formation window's first bar, up to this bar: DOL's (b0, t] (ARCH §20.2 R-3)
 f_holeSince(int t0) =>
     not na(lastHoleT) and not na(t0) and lastHoleT > t0
@@ -2635,6 +2809,14 @@ f_farthest(int keepId) =>
                 wI := i
     wI
 
+// State 14 Expired (ARCH §6.2; R-4, R-6): a trimmed or evicted object records its event (outside E3's aggregate) and
+// leaves; no dead key, so a registry-backed level can re-enter.
+f_expire(Liq l) =>
+    f_lifeEv(l.side, ST_EXPIRED, l.rank, l.kind, l.keyTk, l.formT, LB_NONE, false, false, l.id, false)
+    l.st    := ST_EXPIRED
+    l.stBar := bar_index
+    true
+
 // Room for a re-entry (DOL §3.4; ARCH §20.2 R-4): below the cap, or strictly nearer than the farthest member other
 // than the committed target, which is then trimmed (state 14), so trim and re-entry cannot churn.
 f_roomFor(float d, int keepId) =>
@@ -2642,7 +2824,7 @@ f_roomFor(float d, int keepId) =>
     if not ok
         int fI = f_farthest(keepId)
         if fI >= 0 and d < math.abs(lqPool.get(fI).price - close)
-            lqPool.remove(fI)
+            f_expire(lqPool.remove(fI))
             ok := true
     ok
 
@@ -2709,6 +2891,32 @@ f_insZone(int kind, int src, int tfSec, float top, float bottom, int formT, int 
     if f_arrival(kind, tk, formT, side, px, t0, gH, gL, scanOk) == 0 and not f_keyLive(kind, tk, formT)
         z := f_newLiq(kind, src, tfSec, px, top, bottom, formT, tcB, bar_index, anchorBar, formT, wT1, tk, rcx)
     z
+
+// Void merge (the M07 → M04 API; ARCH §20.2 R-12; DOL §3.3 "consecutive same-direction chart FVGs from one impulse"):
+// the live zone Liq of key (kind, keyTk, formT) takes the tracker's bounds and original bounds (each the union), its
+// near edge as P and RC_VOID; its key, formT, confBar and maxAway stay. Returns true when the Liq was found.
+f_voidMerge(int kind, int keyTk, int formT, float top, float bottom, float oTop, float oBot) =>
+    Liq z = na
+    for l in lqPool
+        if l.sameKey(kind, keyTk, formT)
+            z := l
+            break
+    if na(z)
+        for l in imPark
+            if l.sameKey(kind, keyTk, formT)
+                z := l
+                break
+    if not na(z)
+        z.top    := top
+        z.bottom := bottom
+        z.oTop   := oTop
+        z.oBot   := oBot
+        z.price  := z.nearEdge()
+        z.rc     := f_setBit(z.rc, RC_VOID)
+        for t in openT
+            if t.lvId == z.id
+                t.edge := z.nearEdge()
+    not na(z)
 
 // Registry push (v2 f_pushExt; DOL §3.4, T2-T5): an untraded STF / HTF pivot or window level enters lqReg with its key
 // and reaches lqPool only through re-entry. t0: the window's first bar time (HOLE test); bE: the bar holding the
@@ -2783,7 +2991,7 @@ f_trim(int keepId) =>
         int fI = f_farthest(keepId)
         if fI < 0
             break
-        lqPool.remove(fI)
+        f_expire(lqPool.remove(fI))
         n += 1
     n
 
@@ -2814,9 +3022,198 @@ f_capPark() =>
             if na(xD) or d > xD or (d == xD and z.keyAbove(imPark.get(xI)))
                 xD := d
                 xI := i
-        imPark.remove(xI)
+        f_expire(imPark.remove(xI))
         n += 1
     n
+
+// ── M06 Liquidity Lifecycle (ARCH §3.1 row 06, §6.2; DOL §5; §20.2 R-2, R-6, R-7, R-56; S8) ──────────────────────
+// The skipped-bar window of E3 (R-7, R-56): the max high and min low over the bars since the last engine bar, this
+// bar included, at most WIN_BACK bars back; na prints of skipped bars are ignored. A bar right after the last engine
+// bar reads its own high and low.
+f_window(int last) =>
+    float hw = high
+    float lw = low
+    if not na(last) and bar_index - last > 1
+        int kW = math.min(bar_index - last - 1, WIN_BACK)
+        for k = 1 to kW
+            hw := math.max(hw, nz(high[k], hw))
+            lw := math.min(lw, nz(low[k], lw))
+    [hw, lw]
+
+// Penetration label (DOL §5.3; R-7): WP below WPSR_ATR, SR at or above, NONE when the penetration is na (A′ na).
+f_wpsr(float pen) =>
+    na(pen) ? LB_NONE : pen < WPSR_ATR ? LB_WP : LB_SR
+
+// stepLife (BUILD_PLAN S8; ARCH §6.2): one lqPool (where WH_POOL) or imPark (WH_PARK) object at E3, at most one
+// transition. hi / lo: the window extremes since the last engine bar; op / cl: this bar's own open and close; a1: A′
+// (na or <= 0: pen na, label NONE, maxAway unchanged; the transitions do not depend on it). Side +1 shown, −1
+// mirrored; P = price.
+//   Z2       a lifecycle zone (KD 2-5) first raises maxAway to (P − low)/A′, before any event (R-1, R-56)
+//   L6 / L7  a point level with high > P (state 3 included, R-56): 8 Rejected when close <= P (label WP / SR by
+//            pen0 = (high − P)/A′), else 7b Swept and a Watch; GAP when open > P; the key goes to the dead-keys ring
+//   Z3 / Z4  a zone with high > P: fill = max(fill, min(1, (high − oBot)/(oTop − oBot))) (1 when oTop <= oBot);
+//            fill >= DELIV → 12 Consumed (dead key); else the crop bottom = max(bottom, high), P = bottom, 12 when
+//            the range is empty (dead key), else 11 (a repeated crop is an 11 → 11 event, R-6)
+//   L4 / L5  lqPool only: a touch (high within one tick below P) moves 4/5 → 6 and, in states 4-6, counts an episode
+//            (more than TOUCH_EP bars after lastTouch), sets lastTouch and RC_TOUCHED; 6 → 4 without touch or
+//            trade-through. A parked zone takes Z2-Z4 only (DOL Z6)
+// Returns true when the object leaves its collection (terminal).
+method stepLife(Liq this, int where, float hi, float lo, float op, float cl, float a1) =>
+    int   sd   = this.side
+    float p    = this.price
+    int   st0  = this.st
+    int   rk   = where == WH_POOL ? this.rank : na
+    bool  aOk  = not na(a1) and a1 > 0
+    bool  gone = false
+    if this.isZone() and aOk
+        this.maxAway := math.max(this.maxAway, (sd == 1 ? p - lo : hi - p) / a1)
+    if this.tradedBy(hi, lo)
+        if this.isZone()
+            bool  deg = na(this.oTop) or na(this.oBot) or this.oTop <= this.oBot
+            float f   = deg ? 1.0 : math.min(1.0, (sd == 1 ? hi - this.oBot : this.oTop - lo) / (this.oTop - this.oBot))
+            this.fill := math.max(this.fill, f)
+            if this.fill < DELIV
+                if sd == 1
+                    this.bottom := math.max(this.bottom, hi)
+                else
+                    this.top := math.min(this.top, lo)
+                this.price := this.nearEdge()
+            gone := this.fill >= DELIV or this.top <= this.bottom
+            int toSt = gone ? ST_CONSUMED : ST_PARTIAL
+            f_lifeEv(sd, toSt, rk, this.kind, this.keyTk, this.formT, LB_NONE, false, true, this.id, true)
+            if gone or st0 != ST_PARTIAL
+                this.st    := toSt
+                this.stBar := bar_index
+            if gone
+                f_pushDead(this.kind, this.keyTk, this.formT)
+        else
+            // invariant 1: a point level produces one sweep event (its first trade-through ends it as a target)
+            string ks = str.tostring(this.kind) + "|" + str.tostring(this.keyTk) + "|" + str.tostring(this.formT)
+            if sweptKeys.contains(ks) or f_isDead(this.kind, this.keyTk, this.formT)
+                s06.inv1 += 1
+            else
+                sweptKeys.put(ks, bar_index)
+                sweptQ.push(ks)
+                if sweptQ.size() > SWEPT_CAP
+                    sweptKeys.remove(sweptQ.shift())
+            float pen0 = aOk ? (sd == 1 ? hi - p : p - lo) / a1 : na
+            bool  gap  = sd == 1 ? op > p : op < p
+            s06.nEp    += 1
+            s06.nGapEp += gap ? 1 : 0
+            if sd == 1 ? cl <= p : cl >= p
+                f_lifeEv(sd, ST_REJECTED, rk, this.kind, this.keyTk, this.formT, f_wpsr(pen0), gap, true, this.id, true)
+                this.st  := ST_REJECTED
+                s06.nRej += gap ? 0 : 1
+            else
+                f_lifeEv(sd, ST_SWEPT, rk, this.kind, this.keyTk, this.formT, LB_NONE, gap, true, this.id, true)
+                this.st := ST_SWEPT
+                s06.newW.push(Watch.new(kind = this.kind, keyTk = this.keyTk, formT = this.formT, side = sd, price = p,
+                  src = this.src, liqId = this.id, ts = bar_index, aw = aOk ? a1 : na, pen = pen0, gap = gap))
+            this.stBar := bar_index
+            f_pushDead(this.kind, this.keyTk, this.formT)
+            gone := true
+    else if where == WH_POOL
+        if this.touchedBy(hi, lo, syminfo.mintick)
+            if st0 == ST_ACTIVE or st0 == ST_APPROACHING
+                f_lifeEv(sd, ST_TOUCHED, rk, this.kind, this.keyTk, this.formT, LB_NONE, false, false, this.id, true)
+                this.st    := ST_TOUCHED
+                this.stBar := bar_index
+            if st0 >= ST_ACTIVE and st0 <= ST_TOUCHED
+                if na(this.lastTouch) or bar_index - this.lastTouch > TOUCH_EP
+                    this.touches += 1
+                this.lastTouch := bar_index
+                this.rc        := f_setBit(this.rc, RC_TOUCHED)
+        else if st0 == ST_TOUCHED
+            f_lifeEv(sd, ST_ACTIVE, rk, this.kind, this.keyTk, this.formT, LB_NONE, false, false, this.id, true)
+            this.st    := ST_ACTIVE
+            this.stBar := bar_index
+    gone
+
+// One watch of t−1 at E3 (ARCH §6.2 L8-L11; R-7). pen = the deepest penetration since ts in A_w (unchanged while
+// A_w is na). State 7: k += 1; a close back inside (close <= P) at k <= N − 1 → 9 Reclaimed (WP / SR by pen); else at
+// k >= K − 1 → 10 Accepted, accBar = this bar. State 10: j += 1; a close back inside → 9 (FB); else at j >= M → 12
+// (AH). No dead key (it was pushed at 7b). Returns true when the watch resolves (terminal).
+method stepWatch(Watch this, float hi, float lo, float cl) =>
+    int   sd   = this.side
+    float p    = this.price
+    bool  done = false
+    if not na(this.aw) and this.aw > 0
+        float pw = (sd == 1 ? hi - p : p - lo) / this.aw
+        this.pen := na(this.pen) ? pw : math.max(this.pen, pw)
+    bool back = sd == 1 ? cl <= p : cl >= p
+    if this.st == ST_SWEPT
+        this.k += 1
+        if back and this.k <= LIFE_N - 1
+            f_lifeEv(sd, ST_RECLAIMED, na, this.kind, this.keyTk, this.formT, f_wpsr(this.pen), this.gap, false, this.liqId, true)
+            this.st := ST_RECLAIMED
+            done    := true
+            if not this.gap
+                s06.nK1 += this.k == 1 ? 1 : 0
+                s06.nK2 += this.k == 2 ? 1 : 0
+        else if this.k >= LIFE_K - 1
+            f_lifeEv(sd, ST_ACCEPTED, na, this.kind, this.keyTk, this.formT, LB_NONE, this.gap, false, this.liqId, true)
+            this.st     := ST_ACCEPTED
+            this.accBar := bar_index
+            this.j      := 0
+            s06.nAcc    += this.gap ? 0 : 1
+    else if this.st == ST_ACCEPTED
+        this.j += 1
+        if back
+            f_lifeEv(sd, ST_RECLAIMED, na, this.kind, this.keyTk, this.formT, LB_FB, this.gap, false, this.liqId, true)
+            this.st := ST_RECLAIMED
+            done    := true
+            s06.nFB += this.gap ? 0 : 1
+        else if this.j >= LIFE_M
+            f_lifeEv(sd, ST_CONSUMED, na, this.kind, this.keyTk, this.formT, LB_AH, this.gap, false, this.liqId, true)
+            this.st := ST_CONSUMED
+            done    := true
+            s06.nAH += this.gap ? 0 : 1
+    else
+        s06.badSt += 1
+    done
+
+// ── M07 Imbalance Engine (ARCH §3.1 row 07, §13.2; §20.2 R-12; S8) ─────────────────────────────────────────────────
+// Tracker mitigation and crop (ARCH §6.1 Zone.mitig; SUT-R R-L16): a bullish zone (dir +1, below price, near edge top):
+// 1 low <= top, 2 low <= ce, 3 low <= bottom, the deepest that holds; the near edge is cropped to max(bottom, low) when
+// low < top. A bearish zone mirrors with the high. mitig never decreases.
+f_mitigate(Zone z, float hi, float lo) =>
+    int m = 0
+    if z.dir == 1
+        m := lo <= z.bottom ? 3 : lo <= z.ce ? 2 : lo <= z.top ? 1 : 0
+        if lo < z.top
+            z.top := math.max(z.bottom, lo)
+    else
+        m := hi >= z.top ? 3 : hi >= z.ce ? 2 : hi >= z.bottom ? 1 : 0
+        if hi > z.bottom
+            z.bottom := math.min(z.top, hi)
+    z.mitig := math.max(z.mitig, m)
+    z.mitig
+
+// Inversion (ARCH §13.2; R-12): the FVG z becomes an iFVG with its original bounds and the opposite polarity. An iFVG of
+// that polarity that overlaps it absorbs it (the union; the older record stays in place); else a new record is
+// appended (FIFO IFVG_CAP). Returns true when it was absorbed (no new iFVG, no alert).
+f_invert(Zone z) =>
+    int   d   = -z.dir
+    float top = z.oTop
+    float bot = z.oBot
+    bool  absd = false
+    for y in imIfvg
+        if y.dir == d and y.bottom <= top and bot <= y.top
+            y.top     := math.max(y.top, top)
+            y.bottom  := math.min(y.bottom, bot)
+            y.oTop    := math.max(y.oTop, top)
+            y.oBot    := math.min(y.oBot, bot)
+            y.ce      := (y.oTop + y.oBot) / 2.0
+            y.nMerged += z.nMerged
+            y.x0      := math.min(y.x0, z.confBar)
+            absd      := true
+            break
+    if not absd
+        imIfvg.push(Zone.new(kind = z.kind, dir = d, top = top, bottom = bot, oTop = top, oBot = bot, ce = (top + bot) / 2.0,
+          formAtr = z.formAtr, formT = z.formT, bornBar = z.bornBar, confBar = bar_index, nMerged = z.nMerged, x0 = z.confBar))
+        while imIfvg.size() > IFVG_CAP
+            imIfvg.shift()
+    absd
 
 // ── M05 Liquidity Clustering (ARCH §3.1 row 05; DOL §4.2-§4.3; §20.2 R-13, R-57) ───────────────────────────────
 // Source families of one member: a zone (KD 2-5, 10) counts in the imbalance family only; a point counts the
@@ -3015,33 +3412,29 @@ f_book(Trial t) =>
     y
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// §14 LIVE · pre-engine part: the live sweep (every tick, against the committed target)
+// §14 LIVE · pre-engine part: state 7a, the provisional sweep (unconfirmed bars, against the committed target)
 // ═══════════════════════════════════════════════════════════════════════════════
-// Read before §13 runs, so a sweep of the committed target is seen before the engine can replace it on this bar.
-// Live values only: nothing here is written to var state (ARCH §5 §14).
-// Drawing refresh scope (ARCH §2 principle 4; the only last_bar_index use): only the final state of a drawing is
-// visible, so drawings are extended on the last bars only. It never decides engine state.
-bool tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
+// State 7a (ARCH §6.2, §14, §15 rule 8; DOL §6.4): a …Live display flag, computed from the committed state of the last
+// engine bar and never written to var state, never read by §13, never in a plot. Opt-in (provSweep, OFF): on a bar
+// that is not confirmed, high > P (low < P) against the committed target, which was committed on an earlier bar. It is
+// shown only with the "live · provisional" tag (§16) and in the PROVISIONAL alert (§15). Read before §13 runs.
+bool   sweepLive    = provSweep and not barstate.isconfirmed and not na(activeLv) and bar_index > activeLv.confBar and activeLv.tradedBy(high, low)
+string sweepLiveMsg = sweepLive ? "PROVISIONAL · unconfirmed intrabar trade-through of the DOL target ▸ " + f_tgtName(activeLv.kind, activeLv.src, f_has(activeLv.rc, RC_BREAKER)) + " @ " + str.tostring(activeLv.price, format.mintick) + " · live, the bar has not closed [L1] · " + syminfo.ticker + " " + timeframe.period : ""
 
-bool liveSweep = not na(activeLv) and bar_index > activeLv.confBar and activeLv.touched(high, low)
-int  liveId    = -1
-float sweptPx  = na
-string sweepMsg = ""
-if liveSweep
-    liveId   := activeLv.id
-    sweptPx  := activeLv.price
-    sweepMsg := "DOL Target Swept ▸ " + f_tgtName(activeLv.kind, activeLv.src, f_has(activeLv.rc, RC_BREAKER)) + " @ " + str.tostring(activeLv.price, format.mintick) + " · " + syminfo.ticker + " " + timeframe.period
-// a sweep alert only follows a target that was announced; read before the engine runs,
-// which can announce the replacement on this same bar
-bool sweepAlert = liveSweep and liveId == lastAnnId
-
-bool newDolEvent  = false
-bool newIfvgEvent = false
+// Confirmed bar values the engine sets (§13; na / false on a bar the engine skips). sweptPx: the committed target of
+// t−1 was traded through at E3 of this bar (tradedBest; its P at t−1); sweepAlert: that target had been announced.
+float  sweptPx      = na
+string sweepMsg     = ""
+bool   sweepAlert   = false
+bool   newDolEvent  = false
+bool   newIfvgEvent = false
 // PARITY S7 assert values of this engine bar (§13 E7; na on a bar the engine skips)
 int  dbgDup  = na
 int  dbgMrg  = na
 int  dbgArr  = na
 int  dbgDead = na
+// PARITY S8: duplicate keys over lqPool, imPark and lqWatch after E6 (invariant 2; na on a bar the engine skips)
+int  dbgDup8 = na
 string ifvgMsg    = ""
 
 // ═══════════════════════════════════════════════════════════════════════════════

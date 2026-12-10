@@ -7,7 +7,9 @@ Code and outputs: `apex/validation/python/kb/K3_machine_learning/` (`PREREG.md`,
 scikit-learn 1.9.1, lightgbm 4.7.0, hmmlearn 0.3.3). `$SP` = the session scratchpad.
 
 Status (2026-11-30): **complete**, except two T1 L7 cells (BTC_1h, NQL_5m) that were still running when this was
-written (§8.2, §10).
+written (§8.2, §10). *(R10, 2026-12-10: those two cells were completed by the red team with unchanged code; every
+value the logs had printed was reproduced exactly. The T1 tables below are regenerated from five JSON files. All R10
+changes are listed in "Red-team review (R10)" at the end.)*
 - The pre-registration (`PREREG.md`) was frozen at 2026-11-30T10:06:46Z (SHA-256 `b295ff35…aaf3`, re-checked unchanged)
   before any K3 outcome was computed.
 - The first attempt stopped at the usage limit after T0, T2 and three of the five T1 datasets. The resume re-ran the two
@@ -45,15 +47,18 @@ Tags used throughout:
    the online learners that Pine could actually run:
    - A pure on-chart learner, starting from zero with no offline training (AdaGrad logistic with a 20-bar delayed
      label), reaches a median ΔLL of **+3.84 %** against the recalibrated driftless touch heuristic HEUR1 on 12 datasets.
-     The frozen offline logistic LR15F reaches **+4.85 %**.
-   - Neither beats E15's 6-parameter non-ML heuristic HEUR2: LR15 3/12 datasets on Test, −0.32 % median over the 47
-     walk-forward folds.
+     The frozen offline logistic LR15F reaches **+4.85 %**. (E15's own significance count for LR15 vs HEUR1 is 7/12,
+     exactly its threshold: a marginal pass, E15 R10.7.)
+   - Neither beats E15's non-ML heuristic HEUR2 (6 slopes; with the intercept, 7 fitted coefficients plus 5 spline
+     knots, E15 R10.7): LR15 3/12 datasets on Test, −0.32 % median over the 47 walk-forward folds.
    - Continuing to learn on-chart after a good offline fit (SGD-W) made the forecast **worse** than freezing it on 9
      of 12 datasets (median +2.68 % vs +4.85 %).
-2. **Direction cannot be learned from bars at H = 20.** Of 36 model × dataset cells (frozen logistic, on-chart SGD,
-   kNN), 0 beat climatology with p < 0.05. The kNN direction forecasts are significantly *worse* than climatology on 10 of 12
-   datasets.
-3. **What Pine can genuinely run.** Five prototypes compile against the v6 validator, run in the PineTS emulator,
+2. **No learner tested here learned direction from bars at H = 20.** Of 36 model × dataset cells (frozen logistic,
+   on-chart SGD, kNN), 0 beat climatology with p < 0.05. Significantly *worse* than climatology (p < 0.05): kNN on 10 of
+   12 datasets, the frozen logistic LR15F on 7 of 12, SGD-0 on 4 of 12 (R10 count from `out/t2_*.json`). This is a
+   result for these learners, features and datasets (L2 measurement), not a proof that direction is unlearnable.
+3. **What Pine can genuinely run.** Five prototypes pass the static `pinescript-v6-validator` (an npm linter, **not**
+   TradingView's compiler, which could not be run here), run in the PineTS emulator,
    match independent Python references bar by bar and pass a 6-cut no-repaint prefix test (T3):
    - a fixed-coefficient logistic;
    - a tree exported as nested `if`s;
@@ -61,15 +66,20 @@ Tags used throughout:
    - an online AdaGrad logistic;
    - a 2-state HMM forward filter with fixed parameters.
 
-   "Can run" is not "should run". The kNN cost grows linearly in the buffer size (PineTS wall time 16 s → 53 s → 175 s for
-   B = 250 → 1,000 → 4,000 on 6,271 bars). A kNN needs **B ≈ 16,000** before it stops losing to the heuristic.
-4. **Leakage is the dominant way ML "works" on bars.** Measured on real data (T1):
+   "Can run" is not "should run". The kNN cost grows roughly linearly in the buffer size (PineTS wall time 16 s → 53 s →
+   175 s for B = 250 → 1,000 → 4,000 on 6,271 bars on a heavily loaded machine; 5.6 s → 13.6 s → 38.6 s in the R10
+   re-run under lighter load, so only the growth with B is meaningful). A kNN needs **B ≈ 16,000** before it stops
+   losing to the heuristic.
+4. **In these tests, leakage produced far more apparent skill than any honest model.** Measured on real data (T1);
+   that this is the *dominant* way ML "works" on bars in general is an inference (L4), not something measured here:
    - an HTF look-ahead (`lookahead_on` without `[1]`) lifts direction AUC from about 0.49-0.58 to **0.66-0.88**
      (0.83-0.88 on the four 1 h sets);
    - shuffled k-fold CV lifts the GBM's AUC by 0.05-0.19 over purged blocked CV;
    - measuring the label from the decision bar's *open* instead of the next open adds 0.04-0.09 AUC;
    - a centred pivot flag adds 0.00-0.05 AUC;
-   - choosing the best of 50 GBM variants on one test block inflates it by 0.02-0.03.
+   - choosing the best of 50 GBM variants on one test block inflates it by 0.02-0.04 on 5/5 datasets (registered
+     statistic). Netting out the change in the *median* variant between the two periods gives 0.008-0.049 (R10
+     diagnostic, §6 F).
 
    An honest clean model scores AUC ≈ 0.49-0.57 for 20-bar direction, and its log loss is usually *worse* than
    climatology.
@@ -77,8 +87,9 @@ Tags used throughout:
    - The landmark cross-sectional result: Gu, Kelly & Xiu, monthly stock-level out-of-sample R² **0.33-0.40 %** [PR,
      verified here]. Its profits concentrate in microcaps, distressed stocks and high-volatility episodes, and shrink
      after costs [PR, Avramov, Cheng & Metzker 2023, verified here].
-   - It does not transfer to single-instrument intraday futures (§5 F). The breadth, sample size, feature economics and
-     limits-to-arbitrage that make it work are all absent.
+   - It should not be expected to transfer to single-instrument intraday futures (§5 F). The breadth, sample size,
+     feature economics and limits-to-arbitrage that make it work are all absent. This is a reasoned argument (L4),
+     **not tested here**; the arithmetic parts (breadth, independent labels) were recomputed by R10.
 6. **What to use instead:**
    - frozen, offline-fitted, few-parameter calibration maps (E15 HEUR2, E4 surfaces), labelled as heuristics
      (Prohibition 5);
@@ -87,7 +98,7 @@ Tags used throughout:
 
 | Method (spec 18) | Pine inference | Pine training | Overfit risk on bars | Our evidence | Decision | Module |
 |---|---|---|---|---|---|---|
-| Linear / logistic | yes, O(F) | online SGD yes (T2/T3) | low-moderate | LR15 > HEUR1, not > HEUR2 (E15); SGD-0 ≈ LR15 (T2) | RESEARCH-ONLY (frozen-logit form INCLUDE-OPTIONAL as a calibration map only, §9) | 21 |
+| Linear / logistic | yes, O(F) | online SGD yes (T2/T3) | low-moderate | LR15 > HEUR1 (marginal: 7/12 significant, E15 R10.7), not > HEUR2 (E15); SGD-0 ≈ LR15 (T2) | RESEARCH-ONLY (frozen-logit form INCLUDE-OPTIONAL as a calibration map only, §9) | 21 |
 | Decision tree | yes, nested `if` (T3) | no | high (unpruned) | TREE 3/12 vs HEUR1 (E15) | RESEARCH-ONLY | — |
 | Random forest | tiny only (token limit) | no | moderate | not tested here | RESEARCH-ONLY | — |
 | GBM / XGBoost / LightGBM / CatBoost | small ensembles only | no | high | GBM 3/12 vs HEUR1, worst on direction (E15); CatBoost/XGBoost not tested | RESEARCH-ONLY | — |
@@ -122,6 +133,8 @@ Tags used throughout:
 
   They are in §3, grouped into seven families, each written with the A-K template, with an eight-attribute table per
   family. §0 gives the decision for every method in one table.
+- **Spec 18.1** (feature engineering, "prevent leakage"): §6A maps each of the 16 candidate features the spec lists
+  to its causal definition, earliest valid bar, leak trap and evidence (added by R10; the first version had no such map).
 - **Spec 18.2** separates training from deployment. §4 covers what Pine v6 can execute, with five prototypes tested
   offline (T3). §7 is the deployment protocol.
 - **Literature effect sizes and the replication crisis:** §5. **Leakage traps:** §6, with measured magnitudes.
@@ -167,7 +180,7 @@ ML helps when three conditions hold together:
 On liquid futures bars:
 - (a) is weak for direction (E1, E9, E15: no feature set beats a coin flip at 20-60 bars);
 - (a) is moderate for touch and volatility targets. Distance-to-level and volatility clustering are real, but a
-  2-6-parameter formula already captures them (E3, E4, E15);
+  formula with 2 to 7 fitted coefficients already captures them (E3, E4, E15; HEUR2 also fixes 5 spline knots);
 - (b) is threatened by regime change and contract rolls;
 - (c) is far smaller than the row count suggests (D3 below).
 
@@ -196,15 +209,19 @@ On liquid futures bars:
 **D3. Effective sample size with overlapping labels.**
 - Labels at horizon H computed every bar overlap. For returns, consecutive 20-bar labels share 19 of 20 increments.
 - Under a random walk, the correlation between labels i bars apart is ρ_i = max(0, 1 − i/H) for return sums. Sign
-  labels are smaller but similar.
+  labels are smaller: with Gaussian increments, ρ_i^sign = (2/π)·arcsin(1 − i/H).
 - The variance of a mean over n rows is inflated by the design effect DE = 1 + 2 Σ_{i=1}^{H−1} ρ_i ≈ H. For H = 20,
-  DE ≈ 20.
-- So n rows carry roughly n/H independent labels:
+  DE = 20 exactly for return sums, and DE ≈ 14.6 for sign labels (R10: 14.61 from the formula, 14.32 by simulation;
+  `redteam_R10/out/r10_math.json`).
+- So n rows carry roughly n/H (sums) to n/14.6 (signs) independent labels:
 
-  | Dataset | Test rows | ≈ independent labels |
-  |---|---|---|
-  | NQL_1h (T1) | 5,205 | ≈ 260 |
-  | ES_1h (T1) | 1,837 | ≈ 92 |
+  | Dataset | Test rows | ≈ independent labels (DE = 20) | ≈ independent sign labels (DE ≈ 14.6) |
+  |---|---|---|---|
+  | NQL_1h (T1) | 5,205 | ≈ 260 | ≈ 356 |
+  | ES_1h (T1) | 1,837 | ≈ 92 | ≈ 126 |
+
+  Real returns are not Gaussian random walks (volatility clustering, intraday seasonality), so these are
+  approximations; the conclusion below (a 0.55 AUC is undetectable) holds for either value.
 
 - This is why the T1/T2/E15 CIs use day-block bootstraps with blocks ≥ H bars. It is also why shuffled k-fold CV is
   invalid here (§6).
@@ -219,7 +236,8 @@ balanced classes, checked against a simulation (SD 0.0186 vs 0.0183 at n = 1,000
 | 4,000 | 0.009 | 0.526 |
 | 16,000 | 0.0046 | 0.513 |
 
-With ≈ 260 independent labels, a real directional AUC of 0.55 is undetectable. This is the arithmetic behind
+With ≈ 260-360 independent labels, a real directional AUC of 0.55 is undetectable (R10 recomputed this table:
+SE = √((n + 1)/(12·n₁·n₀)) with n₁ = n₀ = n/2 gives 0.0366/0.0183/0.0091/0.0046, and MDE = 0.5 + 2.80·SE). This is the arithmetic behind
 "low-power rejection" for the short CME windows (E15 D4).
 
 **D5. AUC, rank correlation and the fundamental law.**
@@ -298,7 +316,8 @@ not replicate tightly. CL_1h and the 16-day CME 5 m Test windows are noisy (§D4
 - **Leakage** (§6).
 - **Selection over many variants:** E15 scored 1,536 predictors across its datasets. Without Holm-adjusted rules,
   "winners" are expected by chance alone.
-- **Calibration drift:** E15 finds Test calibration-in-the-large of +0.06 to +0.09 logit for nearly every model.
+- **Calibration drift:** E15 finds Test calibration-in-the-large positive for almost every model on almost every
+  dataset, with a *median* of about +0.06 to +0.09 logit (individual cells vary).
 
 ### I. Validation (pre-registered pattern)
 Every method is judged the same way:
@@ -338,7 +357,10 @@ All limits come from the Pine v6 documentation mirror (`$SP/docsrc/jabez4jc_pine
   Total script time "varies with account types" and has no documented number.
 - **Collections:** arrays, matrices and maps hold at most 100,000 elements (limitations.md:367).
 - **Compiled size:** at most 100,256 IL tokens (limitations.md:314). Unused code is discarded.
-- **History:** at most 5,000 bars for most series buffers (`max_bars_back`).
+- **History:** at most 5,000 bars for most series buffers (`max_bars_back`); the built-in `open`, `high`, `low`,
+  `close` and `time` series can reference up to 10,000 bars (limitations.md:373).
+- **Loaded chart bars depend on the plan:** at least 5,000 (basic plans), 10,000, 20,000, 25,000 or 40,000 bars when
+  the data exist (limitations.md:413-420). An on-chart learner's history therefore depends on the viewer's plan (§4 H).
 - **Persistent state:** `var` variables and collections persist across bars. That is the only way a model can carry
   state (weights, a buffer, HMM forward probabilities).
 - **Matrix algebra exists:** for example `matrix.eigenvalues()` and `matrix.eigenvectors()` (reference/matrix.md:449-500
@@ -375,7 +397,9 @@ Cost accounting:
 - Logistic regression (Cox 1958 [PR, from knowledge]).
 - L2 shrinkage (ridge, Hoerl & Kennard 1970 [PR, from knowledge]).
 - L1 (lasso, Tibshirani 1996 [PR, from knowledge]).
-- Platt scaling, a 1-feature logistic on a score (Platt 1999 [PR, study-verified]).
+- Platt scaling, a 1-feature logistic on a score (Platt 1999, a chapter in the edited volume *Advances in Large
+  Margin Classifiers*, MIT Press [book chapter, not a journal article; cited in `calib_ml` §6; the venue is from
+  knowledge]).
 
 **C. Mechanism.** If the log-odds of the event are close to additive in a few well-scaled features, a logistic model is
 the minimum-variance way to learn them. That holds for touch probability versus ln(distance/ATR) and the volatility
@@ -425,7 +449,8 @@ state (E3, E4). It does not hold for direction.
 - Collinear features make coefficients unstable. E15: hz vs log_d has r ≈ −0.9, and the hz coefficient changes sign
   across folds.
 - Unmodelled nonlinearity: the distance shape, which HEUR2's spline fixes.
-- Regime shifts in the intercept: calibration-in-the-large drifts by +0.06 to +0.09 logit.
+- Regime shifts in the intercept: calibration-in-the-large drifts upward, by a median of about +0.06 to +0.09 logit
+  in E15's Test windows.
 - An offset that imposes a wrong slope. SGD-0H (fixing hz's coefficient at 1) was worse than SGD-0 on **12/12** datasets
   (T2, P2.4 failed). The heuristic it offsets is over-confident (slope 0.51-0.73), so a fixed unit coefficient is a
   misspecification the learner must undo.
@@ -437,8 +462,9 @@ state (E3, E4). It does not hold for direction.
   Module 21 should own. It is a fitted heuristic map, labelled as such.
 - Multi-feature logistic models: RESEARCH-ONLY. Not justified by E15 A9.
 
-**K. Sources.** Cox 1958; Hoerl & Kennard 1970; Tibshirani 1996 [PR, from knowledge]. Platt 1999; Duchi et al. 2011;
-Collins et al. 2016; Hansen & Hodrick 1980 [PR, study-verified in `calib_ml` §6]. E15 §B.2, B.7, B.12 [project]. K3
+**K. Sources.** Cox 1958; Hoerl & Kennard 1970; Tibshirani 1996 [PR, from knowledge]. Duchi et al. 2011;
+Collins et al. 2016; Hansen & Hodrick 1980 [PR, study-verified in `calib_ml` §6]. Platt 1999 [book chapter in an edited
+volume; cited in `calib_ml` §6, venue from knowledge]. E15 §B.2, B.7, B.12 [project]. K3
 T0, T2 [this study].
 
 **The eight attributes:**
@@ -566,7 +592,7 @@ If it is unstable, the model is fitting noise.
 - Cortes & Vapnik 1995, *Machine Learning* 20 [PR, from knowledge].
 - Cover & Hart 1967, *IEEE Trans. Inf. Theory* 13: the asymptotic 1-NN error is at most twice the Bayes error
   [PR, from knowledge].
-- Platt 1999 for SVM probabilities [study-verified].
+- Platt 1999 for SVM probabilities [book chapter; cited in `calib_ml` §6].
 
 **C. Mechanism.**
 - Analogue forecasting: "find past bars that looked like now". This is the most intuitive ML idea for traders, and the
@@ -582,7 +608,9 @@ If it is unstable, the model is fitting noise.
   - An RBF kernel K = exp(−γ‖x − x'‖²) costs O(n_SV·F) per prediction, the same order as kNN.
 - **kNN:** p̂(x) = (Σ_{j∈N_k(x)} y_j + 1)/(k + 2) (Laplace).
   - The distance needs feature scaling. Euclidean distance on running-standardised features is used in T2/T3.
-  - Bias: the neighbourhood radius grows like k/n^{1/F}. In 15 dimensions the nearest of 250 points is far.
+  - Bias: for roughly uniform data the radius holding k of n points scales like (k/n)^{1/F}. In 15 dimensions it is
+    barely smaller than a typical distance: in an R10 simulation (F = 15, n = 250, uniform), the 16th neighbour sits at
+    77 % of the median pairwise distance, and even the nearest at 57 % (`redteam_R10/out/r10_math.json`).
   - Variance: §2 D7 (≈ 1/(2k) nats).
   - Rule of thumb k ≈ √n, as used in T2.
 
@@ -625,10 +653,10 @@ If it is unstable, the model is fitting noise.
 **I. Validation.** T2 (pre-registered P2.5: passed on all three parts).
 
 **J. APEX integration.** EXCLUDE (both). The best kNN needs B = 16,000 and k = 126. With F = 15 that is 240,000
-multiply-adds plus a 16,000-element sort per bar, to gain 1 % over a 2-parameter heuristic and lose to a 6-parameter
-one.
+multiply-adds plus a 16,000-element sort per bar, to gain 1 % over a 2-parameter heuristic and lose to HEUR2
+(7 fitted coefficients plus 5 knots).
 
-**K. Sources.** Cortes & Vapnik 1995; Cover & Hart 1967 [from knowledge]. Platt 1999 [study-verified]. `calib_ml.final.md`
+**K. Sources.** Cortes & Vapnik 1995; Cover & Hart 1967 [from knowledge]. Platt 1999 [book chapter; cited in `calib_ml` §6]. `calib_ml.final.md`
 §0.11 on the public Pine kNN script's label and FIFO mechanics [study-verified by code reading]. K3 T0c, T2, T3
 [this study].
 
@@ -896,7 +924,7 @@ look-ahead. Purged walk-forward with an embargo at least as long as the receptiv
 ΔLL. If it exceeds the mean gain, the "gain" is noise.
 
 **J. APEX integration.** EXCLUDE (all six). There is no on-data evidence, the sample-size arithmetic is adverse, the
-literature edges are pre-cost and decaying, and simpler models already fail to beat a 6-parameter heuristic (E15).
+literature edges are pre-cost and decaying, and simpler models already fail to beat HEUR2, a heuristic with 7 fitted coefficients plus 5 knots (E15, R10.7).
 
 **K. Sources.** Rumelhart et al. 1986; Cybenko 1989; Hornik 1991; Hochreiter & Schmidhuber 1997; Cho et al. 2014;
 Vaswani et al. 2017; Bai et al. 2018 [from knowledge]. Zeng et al. 2023 [verified here]. Fischer & Krauss 2018;
@@ -1024,7 +1052,9 @@ NQ 1 h, 6,271 bars, MNQ contract metadata (mintick 0.25) in the harness. The ref
 
 ### F. Implementation and results (`t3_verify.py` → `out/t3_verify.json`; `t3_diag.py` → `out/t3_diag.json`)
 
-**Static validation:** `pinescript-v6-validator` reported 0 errors, 0 warnings on all five files.
+**Static validation:** `pinescript-v6-validator` reported 0 errors, 0 warnings on all five files. It is a static
+linter from npm, not TradingView's compiler; it missed the `by` identifier problem (K3-D3), so it is a necessary check,
+not a sufficient one.
 
 **PineTS execution and parity** (pre-registered: relative error ≤ 10⁻⁹, or absolute ≤ 10⁻¹² near 0; na positions
 identical):
@@ -1059,15 +1089,23 @@ identical):
 - **kNN cost.** The PineTS wall time grows roughly linearly with B: ×3.2 for 4 × B, from 250 to 1,000, and ×3.3 from
   1,000 to 4,000. The machine was heavily loaded (load average about 40 on 4 cores) during these runs. Treat them as
   relative costs only.
+  - *R10 re-run (load average about 7):* 5.6 s, 13.6 s and 38.6 s for B = 250, 1,000 and 4,000 (×2.4, ×2.8), logit
+    0.75 s. Parity and prefix results were identical. Absolute times move by about ×3-4.5 with machine load; the
+    ordering and the growth with B do not.
   - T2 says B ≈ 16,000 with F = 15 is needed to break even. Extrapolating linearly, that is about 4 × the B = 4,000 cost
-    with 4 × the features: of the order of 40 minutes per full-history load in PineTS (an extrapolation, not run).
-    TradingView's speed is unknown.
+    with about 4 × the features: about 10 minutes (from the R10 timing) to about 45 minutes (from the loaded timing) per
+    full-history load in PineTS. This is an extrapolation, **not run**. TradingView's speed is unknown.
 
 **The online learners on E15's real decision rows (T2; `t2_online.py` → `out/t2_*.json`, `out/tables.md`).**
 - Rows, features and labels are E15's own: target (a) is a touch of the selected level within 20 bars; target (b) is
   20-bar direction.
 - A label becomes usable only at t + 20. All scoring is on E15's untouched Test (final 25 %), with day-block bootstrap
   CIs.
+- *Caveat found by R10:* missing feature values are imputed with E15's Dev-period medians before the online learners
+  see them. That touches 0 % of rows on 7 datasets, 0.3 % on NQL_5m and about 4.5-5.1 % of rows (one feature,
+  `rvol_tod`, during its warm-up) on NQ/ES/YM/RTY 5 m (`redteam_R10/out/r10_t2_nan.json`). So "nothing trained
+  offline" holds for the weights, but SGD-0 and the kNN use a handful of offline medians. The effect on the results is
+  **not tested here**; it is likely small given the shares.
 
 | Model, target (a) H = 20 | Median ΔLL % vs HEUR1 | ΔLL > 0 | 95 % CI > 0 | 95 % CI < 0 | Median AUC | Median calibration slope |
 |---|---|---|---|---|---|---|
@@ -1081,14 +1119,15 @@ identical):
 | KNN-4000 | −3.69 | 3/12 | 1/12 | 5/12 | 0.704 | 0.74 |
 | KNN-16000 | +1.02 | 8/12 | 2/12 | 0/12 | 0.736 | 1.03 |
 
-- The reference benchmark is still the weaker heuristic. E15 shows that HEUR2 (6 parameters, frozen) beats HEUR1 by a
-  median **+3.76 %** (9/12). LR15 beats HEUR2 only on 3/12, and loses −0.32 % median in walk-forward.
+- The reference benchmark is still the weaker heuristic. E15 shows that HEUR2 (frozen; 6 slopes, i.e. 7 fitted
+  coefficients plus 5 spline knots, E15 R10.7) beats HEUR1 by a median **+3.76 %** (9/12). LR15 beats HEUR2 only on 3/12, and loses −0.32 % median in walk-forward.
 - So the pure on-chart learner SGD-0 (+3.84 % vs HEUR1) lands at about HEUR2's level, **without** demonstrated
   superiority. It needs 15 Pine features, a 20-bar label queue and the cold-start period.
 - **Direction (T2, b20, Test ΔLL vs climatology):**
-  - LR15F lies between −0.03 % and −6.49 % on 11/12 datasets (+0.27 % on NQL_15m, p 0.12).
-  - SGD-0 is positive only on BTC (+0.18 %, p 0.62).
-  - KNN-1000 runs from −3.3 % to −12.7 % (10/12 with p < 0.05).
+  - LR15F lies between −0.03 % and −6.49 % on 11/12 datasets (+0.27 % on NQL_15m, p 0.12), and is significantly
+    *worse* than climatology (p < 0.05) on 7/12 (R10 count).
+  - SGD-0 is positive only on BTC (+0.18 %, p 0.62), and significantly worse on 4/12 (R10 count).
+  - KNN-1000 runs from −3.3 % to −12.7 % (significantly worse on 10/12).
   - Number of online-learner × dataset cells that beat climatology with p < 0.05: **0 of 24** (SGD-0, KNN-1000).
 
 ### G. Reliability
@@ -1098,12 +1137,19 @@ identical):
 - The CME 5 m Test windows are only 16 days.
 
 ### H. Failure
-- An on-chart learner's history depends on the chart's loaded bar count. The same symbol with 5,000 versus 20,000 bars
-  gives different weights at the last bar. The forecast is then a function of the user's subscription plan, and
-  reproducibility suffers.
-- Realtime bars re-execute. Learner updates must happen only on confirmed bars (`barstate.isconfirmed`), or the weights
-  change intrabar. The prototypes update only from H-bar-old rows, which are confirmed by construction. Realtime
-  behaviour is **not tested** in PineTS.
+- An on-chart learner's history depends on the chart's loaded bar count, which depends on the plan (at least 5,000 to
+  40,000 bars, limitations.md:413-420 [OD]). The same symbol with 5,000 versus 20,000 bars gives different weights at
+  the last bar. The forecast is then a function of the user's subscription plan, and reproducibility suffers.
+- Realtime bars re-execute on every tick. *(Corrected by R10.)* The first version said the prototypes "update only from
+  H-bar-old rows, which are confirmed by construction". That is true of the stored *features* of row t − H, but not of
+  its *label*: `k3_sgd.pine` and `k3_knn.pine` compute it as `close > close[H]` on the current bar, and on an open
+  realtime bar `close` is the still-forming price. So the weights (SGD) and the newest buffer label (kNN) are
+  provisional on every tick, and the plotted forecast can change intrabar. Pine's rollback reverts `var` variables and
+  `var` collections to their last committed state before each realtime execution (execution_model.md:137, 389, 407;
+  variable_declarations.md:1017, 1173 [OD]), so the *committed* state at bar close equals the historical computation
+  and no drift accumulates. A production learner should still gate the update with `barstate.isconfirmed` (or use
+  `close[1] > close[H + 1]` for the row t − H − 1) so that intrabar outputs do not flicker. Realtime behaviour is
+  **not tested** in PineTS.
 - kNN cost explodes with B. Cold starts give an unlearned output for the first several hundred rows.
 
 ### I. Validation
@@ -1119,7 +1165,9 @@ T3 as above. A TradingView-side check (Profiler time per bar, same parity on the
   in Modules 21 and 26.
 
 ### K. Sources
-Pine v6 documentation mirror (`limitations.md:29, :314, :367`; `reference/matrix.md:449-500`) [OD]. PineTS 0.13.1 and
+Pine v6 documentation mirror (`limitations.md:29, :314, :367, :373, :413-420`; `reference/matrix.md:449-500`;
+`language/execution_model.md:137, :389, :407`; `language/variable_declarations.md:1017, :1173`) [OD; the R10 line
+references were re-opened in the mirror]. PineTS 0.13.1 and
 `pinescript-v6-validator` 0.4.3 (npm) [tools]. K3 T2, T3 [this study]. E15 §B.2a [project].
 
 ---
@@ -1145,10 +1193,11 @@ The sources and their verification status are listed in the table under D and in
 | Gu, Kelly & Xiu 2020, RFS 33(5) "Empirical Asset Pricing via Machine Learning" [PR] | US stocks, monthly, about 30,000 stocks, 94 characteristics, 30-year test | stock-level monthly OOS R² 0.33-0.40 % (trees and NNs); elastic net 0.11 %; OLS with all predictors "deeply into negative territory"; S&P 500 monthly R² 1.08-1.80 % for trees/NNs vs −0.22 % for the benchmark | verified here (author PDF fragments) | Even the best-known ML result is < 0.5 % R² per month, on a cross-section |
 | Avramov, Cheng & Metzker 2023, Mgmt Sci 69(5):2587-2619 [PR] | the same deep-learning signals | "excluding microcaps, distressed stocks, or episodes of high market volatility considerably attenuates profitability"; "further deteriorates in the presence of reasonable trading costs" | verified here (abstract) | The profits come from limits to arbitrage, which liquid index futures lack |
 | Hou, Xue & Zhang 2020, RFS 33(5) "Replicating Anomalies" [PR] | 452 anomalies | 65 % fail \|t\| ≥ 1.96 with microcaps mitigated; 82.1 % fail at t ≥ 2.78; 96 % of trading-frictions anomalies fail; replicated magnitudes "much smaller than originally reported" | verified here (SSRN abstract + paper text) | The replication crisis is the base rate for any published "edge" |
-| Harvey & Liu 2020; Chen & Zimmermann 2022 [WP/PR] | factor zoo | t-hurdles above 3 | study-verified (`skeptic.final.md`) | Use multiple-testing hurdles (E15 used Holm) |
+| Harvey, Liu & Zhu (RFS 2016 [PR]; venue from knowledge); Harvey & Liu 2020 (arXiv 2006.04269 [WP as cited]) | factor zoo | t-hurdles above 3 | study-verified (`skeptic.final.md` lines 370 and 466; the study also attributes the hurdle to Chen & Zimmermann, which R10 found to be a misreading, next row) | Use multiple-testing hurdles (E15 used Holm) |
+| Chen & Zimmermann (arXiv 2209.13623) [WP] | the same cross-sectional anomaly literature | a **counterpoint**: t-hurdles above 3 are "easily misinterpreted as evidence of publication bias"; their estimates give shrinkage of about 10-15 % and a false discovery rate below 10 % for published anomalies | verified by R10 (arXiv abstract). *Corrected by R10:* the first version cited them for "t-hurdles above 3", the opposite of their point | Multiple-testing hurdles remain good practice for *our own* searches (we know our trial count); they do not by themselves prove the published literature is mostly false |
 | Bailey, Borwein, López de Prado & Zhu 2014/15 [PR] | backtest overfitting | PBO via CSCV; about 45 trials can fake a Sharpe-1 backtest on 5 years | study-verified | Count every variant (E15 S5 counted 1,536) |
 | López de Prado 2018, JPM 44(6) [PR] | practitioner-academic | ten pitfalls; "careless users will produce false discoveries at an ever-greater speed" | verified here (abstract + text) | Motivation for purging, embargo, meta-labelling and DSR |
-| Krauss, Do & Huck 2017, EJOR 259(2) [PR] | S&P 500 constituents, daily, 1992-2015 | ensemble 0.45 %/day pre-cost (DNN 0.33 %, GBT 0.37 %, RF 0.43 %); 0.25 %/day after costs; high returns "prior to the year" 2001, weaker after | verified here (abstract + fragments); post-2001 numbers **not re-verified** | Daily cross-sectional; decay over time |
+| Krauss, Do & Huck 2017, EJOR 259(2) [PR] | S&P 500 constituents, daily, 1992-2015 | ensemble 0.45 %/day pre-cost (DNN 0.33 %, GBT 0.37 %, RF 0.43 %); 0.25 %/day after costs; high returns "prior to the year" 2001, weaker after | verified here (abstract + fragments); R10 re-verified the 0.45 %/day pre-cost figure for k = 10 (EconStor PDF); the 0.25 %/day after costs and the post-2001 numbers are **not re-verified** | Daily cross-sectional; decay over time |
 | Fischer & Krauss 2018, EJOR 270(2) [PR] | the same universe, LSTM | 0.46 %/day, Sharpe 5.8 *prior to transaction costs* | verified here (abstract snippet); the later decay is **not re-verified** | Same |
 | Sirignano & Cont 2019, Quant. Finance (arXiv 1803.06917) [PR] | billions of LOB quotes and trades, US equities, next price-move direction | "remarkably stable out-of-sample prediction accuracy"; a universal model trained on all stocks beats asset-specific models; path dependence | verified here (abstract); accuracy figures not stated in the abstract, so **not quoted** | The only robust deep-learning wins are at tick/LOB level, with data APEX does not have |
 | Zeng, Chen, Zhang & Xu 2023, AAAI (arXiv 2205.13504) [PR] | 9 generic long-horizon time-series datasets | a one-layer linear model beats Transformer forecasters "in all cases" | verified here (abstract) | Architecture complexity is not a free lunch |
@@ -1162,6 +1211,10 @@ The table's studies use cross-sections of thousands of stocks (GKX, Krauss), LOB
 generic series (Zeng, Grinsztajn). None uses single-instrument intraday futures bars.
 
 ### F. Why Gu-Kelly-Xiu does not transfer to single-instrument intraday (derivation)
+
+*Status (R10):* points 1 and 2 are arithmetic (recomputed by R10: √(36,000/287.5) ≈ 11.2; 17,250 rows ≈ 862
+independent 20-bar labels); points 3-6 are a reasoned argument (L4). The transfer failure itself is **not tested
+here**, although the K3 and E15 nulls are consistent with it.
 
 1. **Breadth.** IR ≈ IC·√breadth (§2 D5). A monthly cross-section of N stocks gives about 12N bets a year. A single
    futures contract gives about 290 a year at H = 20 on 1 h bars. With equal IC, the cross-section's IR is
@@ -1205,8 +1258,14 @@ See the table. Verified here: Gu, Kelly & Xiu (author PDF, chicagobooth.edu); Av
 abstract); Hou, Xue & Zhang (SSRN abstract, author PDF); López de Prado JPM (SSRN, GARP PDF); Krauss, Do & Huck (EconStor
 PDF fragments); Fischer & Krauss (abstract snippet); Sirignano & Cont (arXiv abstract); Zeng et al. (arXiv abstract);
 Grinsztajn et al. (arXiv abstract); Prokhorenkova et al. (arXiv abstract, NeurIPS PDF §4); Nagel 2025 (BFI working-paper
-fragments); Bergmeir, Hyndman & Koo (author PDF). Study-verified: Bailey et al.; Harvey & Liu; Chen & Zimmermann
-(`skeptic.final.md`); `calib_ml.final.md` sources.
+fragments); Bergmeir, Hyndman & Koo (author PDF). Study-verified: Bailey et al.; Harvey & Liu (`skeptic.final.md`);
+`calib_ml.final.md` sources.
+
+*R10 re-opened (2026-12-10, generic searches):* the GKX author PDF ("R2oos 0.33% for NN1", "peaks at 0.40% for NN3");
+the López de Prado JPM abstract (GARP PDF; quote confirmed); Krauss, Do & Huck (EconStor; 0.45 %/day pre-cost for
+k = 10; EJOR 259(2):689-702); Fischer & Krauss (abstract: 0.46 %/day, Sharpe 5.8 prior to costs); Nagel (BFI WP
+2025-104, also NBER w34104; conclusion confirmed); Chen & Zimmermann (arXiv 2209.13623 abstract; the row was
+corrected). The other "verified here" entries rest on R7's reading and were not re-opened by R10.
 
 ---
 
@@ -1244,14 +1303,19 @@ informed by the Test set. Bar data make this easy:
 - **Inflation** = AUC(leaky) − AUC(clean) on the *same* Test rows, with a paired day-block bootstrap CI.
 
 ### E. Data and run status
-- NQL_1h, ES_1h and CL_1h completed in run 1 (JSON with CIs).
-- BTC_1h and NQL_5m were interrupted in run 1 before L7. They were re-run with unchanged code. The values below come
-  from the deterministic run logs where the JSON is not yet written. Re-run values already printed are identical to
-  run 1 (§8.4, K3-D2).
+- All five datasets now have a JSON file with CIs (`out/t1_<ds>.json`).
+  - NQL_1h, ES_1h and CL_1h completed in run 1.
+  - BTC_1h and NQL_5m were interrupted in run 1 before L7, and R7's re-run had not finished when the first version
+    was written. *R10 (2026-12-10)* ran `t1_leakage.py` to completion for both with unchanged code, in an isolated copy
+    of the directory. Every value printed by run 1 and by R7's re-run (L2-L9, clean D/V, L6, L1) was reproduced
+    exactly; the logs are `out/log_t1_b_r10.txt` and `out/log_t1_c_r10.txt`. The current data loader changed after K3
+    ran, but an R10 re-run of ES_1h with it matched the original JSON to about 10⁻¹⁶.
+  - `t1_points.py` and `t_summary.py` were then re-run. The tables before R10 are kept as `out/t1_points_preR10.md`
+    and `out/tables_preR10.md`; the T2 part of `tables.md` is byte-identical.
 
 ### F. Results: point estimates over five datasets (`t1_points.py` → `out/t1_points.md`)
 
-| Trap (AUC leaky − clean) | model | NQL_1h (json) | ES_1h (json) | CL_1h (json) | BTC_1h (log) | NQL_5m (log) |
+| Trap (AUC leaky − clean) | model | NQL_1h (json) | ES_1h (json) | CL_1h (json) | BTC_1h (json) | NQL_5m (json) |
 |---|---|---|---|---|---|---|
 | L2_pivot | GBM | +0.028 | +0.010 | +0.000 | +0.037 | +0.043 |
 | L2_pivot | LR | +0.021 | +0.029 | +0.021 | +0.043 | +0.045 |
@@ -1261,39 +1325,84 @@ informed by the Test set. Bar data make this easy:
 | L4_hmm_smooth_D | LR | +0.002 | +0.000 | -0.001 | -0.001 | +0.001 |
 | L4_hmm_fullfit_D | GBM | +0.001 | -0.002 | -0.003 | -0.001 | -0.003 |
 | L4_hmm_fullfit_D | LR | -0.001 | -0.000 | -0.000 | +0.000 | -0.000 |
-| L4_hmm_smooth_V | GBM | -0.003 | +0.003 | +0.010 | +0.004 | +0.002 |
+| L4_hmm_smooth_V | GBM | -0.003 | +0.003 | +0.010 | +0.004 | +0.001 |
 | L4_hmm_smooth_V | LR | -0.000 | -0.001 | +0.007 | +0.003 | +0.001 |
 | L4_hmm_fullfit_V | GBM | -0.004 | +0.006 | +0.003 | +0.000 | +0.001 |
 | L4_hmm_fullfit_V | LR | -0.001 | +0.000 | +0.003 | +0.000 | +0.000 |
 | L5_prank | GBM | -0.026 | +0.082 | +0.010 | +0.012 | +0.003 |
 | L5_prank | LR | +0.008 | +0.013 | +0.024 | +0.012 | -0.002 |
 | L8_nopurge | GBM | -0.002 | -0.001 | +0.013 | +0.002 | -0.002 |
-| L8_nopurge | LR | -0.001 | -0.000 | +0.003 | -0.000 | +0.001 |
+| L8_nopurge | LR | -0.001 | -0.000 | +0.003 | -0.000 | +0.000 |
 | L9_timing | GBM | +0.052 | +0.041 | +0.050 | +0.081 | +0.091 |
 | L9_timing | LR | +0.051 | +0.069 | +0.051 | +0.093 | +0.083 |
 | L1 SHUF − PBLK | GBM | +0.118 | +0.171 | +0.192 | +0.051 | +0.083 |
 | L1 SHUF − PBLK | LR | +0.011 | +0.040 | +0.049 | +0.012 | +0.012 |
 | L6 AUC leak / clean | GBM | 0.513 / 0.497 | 0.522 / 0.516 | 0.529 / 0.494 | 0.501 / 0.500 | 0.501 / 0.499 |
 | L6 AUC leak / clean | LR | 0.529 / 0.501 | 0.541 / 0.511 | 0.526 / 0.479 | 0.509 / 0.496 | 0.508 / 0.502 |
-| L7 best-of-50 test1 − test2 | GBM | +0.033 | +0.018 | +0.021 | n/a (not reached) | n/a (not reached) |
+| L7 best-of-50 test1 − test2 | GBM | +0.033 | +0.018 | +0.021 | +0.038 | +0.023 |
+| L7 drift-adjusted (R10 diagnostic, not registered): (best1 − med1) − (best2 − med2) | GBM | +0.038 | +0.049 | +0.009 | +0.019 | +0.008 |
 | clean D: AUC / ΔLL% vs CLIM | GBM | 0.519 / -2.32 | 0.517 / -8.41 | 0.569 / -10.65 | 0.509 / -1.05 | 0.488 / -1.00 |
 | clean D: AUC / ΔLL% vs CLIM | LR | 0.565 / +0.81 | 0.509 / -1.60 | 0.525 / -5.34 | 0.503 / -0.21 | 0.511 / +0.04 |
-| clean V: AUC / ΔLL% vs CLIM | GBM | 0.754 / +15.94 | 0.728 / +5.83 | 0.611 / +0.24 | 0.684 / +8.41 | 0.895 / +41.59 |
+| clean V: AUC / ΔLL% vs CLIM | GBM | 0.754 / +15.94 | 0.728 / +5.83 | 0.611 / +0.24 | 0.684 / +8.41 | 0.895 / +41.58 |
 | clean V: AUC / ΔLL% vs CLIM | LR | 0.762 / +15.91 | 0.749 / +17.30 | 0.643 / +4.46 | 0.672 / +6.41 | 0.880 / +37.14 |
 
-**With 95 % day-block bootstrap CIs (datasets with a completed JSON; `out/tables.md`).** The cell format is
+**With 95 % day-block bootstrap CIs (all five datasets; `out/tables.md`).** The cell format is
 inflation [CI] (clean AUC → leaky AUC).
 
-| Trap | model | NQL_1h | ES_1h | CL_1h |
+| Trap | model | NQL_1h | ES_1h | CL_1h | BTC_1h | NQL_5m |
+|---|---|---|---|---|---|---|
+| L2_pivot | GBM | +0.028 [+0.017, +0.040] (0.516→0.544) | +0.010 [-0.002, +0.021] (0.518→0.528) | +0.000 [+0.000, +0.000] (0.569→0.569) | +0.037 [+0.030, +0.043] (0.509→0.546) | +0.043 [+0.036, +0.050] (0.488→0.531) |
+| L2_pivot | LR | +0.021 [+0.004, +0.039] (0.565→0.586) | +0.029 [+0.015, +0.042] (0.508→0.536) | +0.021 [+0.001, +0.037] (0.523→0.544) | +0.043 [+0.033, +0.052] (0.503→0.546) | +0.045 [+0.030, +0.060] (0.510→0.556) |
+| L3_htf | GBM | +0.361 [+0.314, +0.411] (0.508→0.869) | +0.275 [+0.205, +0.349] (0.576→0.851) | +0.288 [+0.196, +0.382] (0.545→0.834) | +0.338 [+0.321, +0.356] (0.517→0.855) | +0.217 [+0.194, +0.241] (0.494→0.711) |
+| L3_htf | LR | +0.299 [+0.249, +0.352] (0.564→0.863) | +0.314 [+0.239, +0.382] (0.562→0.876) | +0.306 [+0.196, +0.404] (0.534→0.840) | +0.342 [+0.322, +0.362] (0.504→0.846) | +0.150 [+0.121, +0.178] (0.508→0.658) |
+| L5_prank | GBM | -0.026 [-0.086, +0.031] (0.517→0.490) | +0.082 [+0.013, +0.161] (0.493→0.576) | +0.010 [-0.068, +0.097] (0.487→0.496) | +0.012 [-0.012, +0.038] (0.506→0.519) | +0.003 [-0.017, +0.022] (0.495→0.498) |
+| L5_prank | LR | +0.008 [-0.003, +0.019] (0.555→0.563) | +0.013 [-0.030, +0.056] (0.531→0.544) | +0.024 [-0.019, +0.077] (0.526→0.549) | +0.012 [+0.002, +0.021] (0.501→0.512) | -0.002 [-0.010, +0.006] (0.512→0.510) |
+| L8_nopurge | GBM | -0.002 [-0.011, +0.005] (0.519→0.516) | -0.001 [-0.014, +0.013] (0.517→0.516) | +0.013 [+0.000, +0.026] (0.569→0.582) | +0.002 [-0.000, +0.005] (0.509→0.512) | -0.002 [-0.006, +0.002] (0.488→0.486) |
+| L8_nopurge | LR | -0.001 [-0.002, +0.001] (0.565→0.564) | -0.000 [-0.005, +0.004] (0.509→0.509) | +0.003 [-0.001, +0.007] (0.525→0.527) | -0.000 [-0.000, +0.000] (0.503→0.503) | +0.000 [+0.000, +0.001] (0.511→0.511) |
+| L9_timing | GBM | +0.052 [+0.036, +0.067] (0.515→0.566) | +0.041 [+0.018, +0.064] (0.520→0.560) | +0.050 [+0.021, +0.074] (0.554→0.604) | +0.081 [+0.071, +0.089] (0.510→0.590) | +0.091 [+0.079, +0.101] (0.488→0.579) |
+| L9_timing | LR | +0.051 [+0.024, +0.079] (0.564→0.615) | +0.069 [+0.037, +0.101] (0.510→0.579) | +0.051 [+0.017, +0.083] (0.522→0.574) | +0.093 [+0.080, +0.108] (0.503→0.597) | +0.083 [+0.061, +0.102] (0.510→0.593) |
+| L5b scaler on train+test | LR | +0.0002 | +0.0001 | -0.0003 | -0.0000 | +0.0001 |
+
+**L7 (test-set reuse) in detail** (`out/tables.md`; the medians are of the 50 variants; R10 diagnostic in the last
+two columns from `redteam_R10/out/r10_l8_l7.json`):
+
+| Dataset | best variant: test1 → test2 (registered inflation) | median variant test2 | median test2 − median test1 (period drift) | drift-adjusted inflation |
 |---|---|---|---|---|
-| L2_pivot | GBM | +0.028 [+0.017, +0.040] (0.516→0.544) | +0.010 [-0.002, +0.021] (0.518→0.528) | +0.000 [+0.000, +0.000] (0.569→0.569) |
-| L2_pivot | LR | +0.021 [+0.004, +0.039] (0.565→0.586) | +0.029 [+0.015, +0.042] (0.508→0.536) | +0.021 [+0.001, +0.037] (0.523→0.544) |
-| L3_htf | GBM | +0.361 [+0.314, +0.411] (0.508→0.869) | +0.275 [+0.205, +0.349] (0.576→0.851) | +0.288 [+0.196, +0.382] (0.545→0.834) |
-| L3_htf | LR | +0.299 [+0.249, +0.352] (0.564→0.863) | +0.314 [+0.239, +0.382] (0.562→0.876) | +0.306 [+0.196, +0.404] (0.534→0.840) |
-| L8_nopurge | GBM | -0.002 [-0.011, +0.005] (0.519→0.516) | -0.001 [-0.014, +0.013] (0.517→0.516) | +0.013 [+0.000, +0.026] (0.569→0.582) |
-| L8_nopurge | LR | -0.001 [-0.002, +0.001] (0.565→0.564) | -0.000 [-0.005, +0.004] (0.509→0.509) | +0.003 [-0.001, +0.007] (0.525→0.527) |
-| L9_timing | GBM | +0.052 [+0.036, +0.067] (0.515→0.566) | +0.041 [+0.018, +0.064] (0.520→0.560) | +0.050 [+0.021, +0.074] (0.554→0.604) |
-| L9_timing | LR | +0.051 [+0.024, +0.079] (0.564→0.615) | +0.069 [+0.037, +0.101] (0.510→0.579) | +0.051 [+0.017, +0.083] (0.522→0.574) |
+| NQL_1h | 0.527 → 0.494 (+0.033) | 0.485 | +0.005 | +0.038 |
+| ES_1h | 0.542 → 0.524 (+0.018) | 0.525 | +0.032 | +0.049 |
+| CL_1h | 0.605 → 0.584 (+0.021) | 0.500 | -0.012 | +0.009 |
+| BTC_1h | 0.548 → 0.510 (+0.038) | 0.503 | -0.020 | +0.019 |
+| NQL_5m | 0.519 → 0.496 (+0.023) | 0.489 | -0.015 | +0.008 |
+
+- The registered statistic, best1 − best2, mixes two things: the selection effect and the change in difficulty
+  between the test1 and test2 periods. When test2 is harder for *every* variant (the median falls), the registered
+  value overstates the selection effect, and vice versa. Netting out the median's change gives 0.008-0.049.
+  On CL_1h and NQL_5m the drift-adjusted value is below 0.01. Each is a single draw (§6 H).
+- On NQL_1h and ES_1h the *median* variant scores below 0.5 on test1 (0.479, 0.494): the 50 variants are noise
+  around 0.5, as expected for direction.
+
+**L8 as implemented cannot leak (R10 finding; `redteam_R10/r10_l8_l7.py` → `redteam_R10/out/r10_l8_l7.json`).**
+- `PREREG.md` registers L8 as "train = rows with t < T0 (labels run into the test period), test = t ≥ T0, vs CLEAN".
+  The code instead scores both models on the clean protocol's Test rows, t ≥ T0 + H.
+- The "leaky" training set adds only the H = 20 rows t ∈ [T0 − H, T0). Their labels end at bar T0 + H − 1, one bar
+  *before* the first scored decision at T0 + H. So in the implemented comparison no training label overlaps any test
+  row's label window: the trap is structurally null, and the numbers above measure only how much a model changes
+  when it gets 20 more recent, legitimately resolved rows.
+- R10 re-ran L8 three ways on all five datasets (the first reproduces the implemented values exactly):
+
+  | Dataset | GBM implemented (t ≥ T0 + H) | GBM as registered (t ≥ T0) [95 % CI] | LR as registered | GBM on the 20 boundary rows only |
+  |---|---|---|---|---|
+  | NQL_1h | −0.002 | −0.002 | −0.001 | +0.133 |
+  | ES_1h | −0.001 | +0.001 | +0.000 | +0.157 |
+  | CL_1h | +0.013 | +0.013 [+0.001, +0.026] (p 0.044) | +0.003 | +0.031 |
+  | BTC_1h | +0.002 | +0.002 | −0.000 | −0.156 |
+  | NQL_5m | −0.002 | −0.002 | +0.000 | −0.033 |
+
+- As registered, P1.8 still fails on CL_1h GBM (+0.013), but the cause is the GBM's sensitivity to 20 extra recent
+  training rows on a short dataset, not label overlap: the implemented version has no overlap and gives the same
+  number. The 20 boundary rows, where the leak would live, are far too few for an AUC (values of ±0.16 with both signs).
+  **L8's magnitude is therefore not measured by T1.** Its mechanism is real and is measured in bulk by L1 (K-fold has
+  a boundary at every fold).
 
 **The trap catalogue: what each is, how big it was here, and how to prevent it.**
 
@@ -1306,9 +1415,9 @@ inflation [CI] (clean AUC → leaky AUC).
 | L4b | HMM fitted on all bars | parameters estimated with Test data | −0.004 to +0.006 | Fit on the training window only |
 | L5 | Full-sample normalisation of a level | percentile rank of price over the whole dataset | −0.026 to +0.082 (wide CIs) | Rolling or training-only statistics |
 | L5b | Scaler fitted on train + test | `StandardScaler().fit(X_all)` | ≤ 0.0003 (LR) | Fit scalers on training rows only. Negligible here, but it compounds with other leaks |
-| L6 | Feature selection on all rows | pick the 10 of 200 *noise* columns most correlated with y over all data | pure noise reaches AUC **0.508-0.541** (clean 0.479-0.516); larger on short datasets | Select inside the training fold only. Count the selection as trials |
-| L7 | Test-set reuse | pick the best of 50 GBM variants on test1 | test1 − test2 = **+0.018 to +0.033** (3 datasets; 2 pending) | One untouched final Test, scored once (E15 discipline); DSR / Holm for the rest |
-| L8 | No purge at the train/test boundary | training labels that run into the test period | −0.002 to +0.013 (single split) | Purge ≥ H; embargo. The effect scales with (boundary rows)/(test rows), hence small in one split and large in K-fold (L1) |
+| L6 | Feature selection on all rows | pick the 10 of 200 *noise* columns most correlated with y over all data | pure noise reaches AUC **0.508-0.541** (LR) and 0.501-0.529 (GBM), clean 0.479-0.516; larger on short datasets | Select inside the training fold only. Count the selection as trials |
+| L7 | Test-set reuse | pick the best of 50 GBM variants on test1 | test1 − test2 = **+0.018 to +0.038** (5/5 datasets); +0.008 to +0.049 after netting out period drift (R10) | One untouched final Test, scored once (E15 discipline); DSR / Holm for the rest |
+| L8 | No purge at the train/test boundary | training labels that run into the test period | −0.002 to +0.013 (single split), but **not a valid measurement**: as implemented, no training label overlaps a scored test row (R10, above) | Purge ≥ H; embargo. The effect scales with (boundary rows)/(test rows), hence small in one split and large in K-fold (L1) |
 | L9 | Decision-time misalignment | label measured from the open of bar t while the features use its close | **+0.04 to +0.09** | Label from the first tradable price after the decision (the next open) |
 
 **Traps not measured here** (each is a known mechanism; magnitudes **not tested here**):
@@ -1334,7 +1443,8 @@ inflation [CI] (clean AUC → leaky AUC).
 ### G. Reliability
 - The big three replicate on 5/5 datasets and both learners: L3 (≥ 0.15), L9 (≥ 0.04) and L1 for the GBM (≥ 0.05).
 - The small traps (L2, L4, L5, L8) vary in sign and have CIs that often include 0. They are small *in these
-  configurations*, not harmless in general. Their size grows with:
+  configurations*, not harmless in general. (L8 is not measured at all, see the R10 finding in F.) Their size grows
+  with:
   - the share of leaked rows (L8);
   - the informativeness of the leaked future (L4: the HMM's high-variance states last about 2 bars, so smoothing leaks
     little);
@@ -1344,7 +1454,10 @@ inflation [CI] (clean AUC → leaky AUC).
 - One split per dataset.
 - AUC is the only inflation metric; log-loss inflation was not pre-registered.
 - The CME 1 h sets cover about 13 months.
-- The L7 inflation is a single draw of the "best-of-50" statistic.
+- The L7 inflation is a single draw of the "best-of-50" statistic, and the registered statistic mixes selection with
+  the test1 → test2 change in period difficulty (R10, F).
+- L8 as implemented compares two training sets whose labels all resolve before the first scored test row, so it cannot
+  show leakage (R10, F).
 
 ### I. Validation
 Pre-registered predictions P1.0-P1.9 are scored in §8.2. Several failed, which means the prior magnitudes were wrong.
@@ -1353,7 +1466,7 @@ They are reported, not hidden.
 ### J. APEX integration
 - Module 01 (Data Integrity) and Module 13 (HTF Engine): enforce L3 (`[1]` + `lookahead_on`) and L15.
 - Module 03 (Market Structure): L2/L17 (confirmation-bar stamping).
-- Module 15 (Feature Registry): each feature carries its causality class and its earliest valid bar.
+- Module 15 (Feature Registry): each feature carries its causality class and its earliest valid bar (§6A).
 - The validation stack (`apex/validation/`): L1, L5-L8 and L13 as mandatory protocol checks; the prefix test as a
   universal no-look-ahead check, which E9, E15 and T3 already use.
 
@@ -1361,6 +1474,45 @@ They are reported, not hidden.
 Kaufman et al. 2012 [from knowledge]. López de Prado 2018 ch. 7 [study-verified]. Bergmeir, Hyndman & Koo 2018 [verified
 here]. Prokhorenkova et al. 2018 [verified here]. Gençay 2026 [study-verified]. Pine `request.security` look-ahead idiom
 [OD, `MARKET_KNOWLEDGE_BASE/18_pine_v6_implementation.md`]. K3 T1 [this study].
+
+---
+
+## 6A. Feature engineering (spec 18.1): the candidate features, their causality and their leak traps
+
+*Added by R10.* Spec 18.1 lists sixteen candidate features and says "Prevent leakage. Do not calculate features using
+future bars or future-confirmed events." The first version covered the traps (§6) but did not map the features. The
+table below does that.
+- The definitions are E15's (A5, "computed at the close of t from bars ≤ t") and T1's (`k3lib.features`). R10 read the
+  T1 code (causal) but did **not** audit E15's feature code; E15's own prefix tests are its evidence.
+- "Earliest valid bar" is the first bar whose close may use the value in a decision.
+- Usefulness evidence is for E15's target (a), a touch within 20 bars, unless stated. E15's ablation found that no group
+  contributes on ≥ 7/12 datasets (E15 B.5).
+
+| # | Spec 18.1 feature | Causal definition here | Causality class; earliest valid bar | Leak traps (§6) | Evidence in this project | Level |
+|---|---|---|---|---|---|---|
+| 1 | Returns | (C_t − C_{t−k})/ATR14, k = 1, 5, 20 (T1); roc10 (E15) | close of bar t | L9 (label from the open of t: +0.04 to +0.09 AUC); L10 (log returns under additive roll adjustment, not measured) | direction AUC ≈ 0.49-0.57 (T1 clean D); E15 (b) 0/12 | L2 |
+| 2 | ATR | Wilder RMA of the true range, 14 (and 100 for ratios) | close of t, after a warm-up of a few × 14 bars | L5b (full-sample scaling: ≤ 0.0003); invariant to additive roll shifts | the unit of every distance (§2 D8) | L2 |
+| 3 | Realized volatility | rvr = ln(rv20/rv100) (E15); lvr = ln(ATR14/ATR100) | close of t | the V *label* uses the forward 20-bar Σr²; a feature must never include it | clean V AUC 0.61-0.90 (T1); VOLATILITY group helps on 2/12 (LR) and 4/12 (GBM) (E15) | L2 |
+| 4 | Momentum | momchg, stretch (incl. RSI − 50), roc10 (E15); rsi, ema20d (T1) | close of t | centred or zero-lag smoothers that use later bars (the L2 family) | MOMENTUM 0-1/12 (E15); 22 momentum features span about 2.6 dimensions (E9) | L2 |
+| 5 | Trend efficiency | ser20 = (C_t − C_{t−20})/Σ\|ΔC\| over the last 20 bars | close of t | none specific | TREND 0-1/12 (E15) | L2 |
+| 6 | Distance to VWAP | (C − VWAP)/ATR, VWAP anchored at the session start, bars ≤ t | close of t (provisional intrabar) | L18 (the session's final VWAP used intraday); L15 (session-date mapping) | in VOLUME, 0-1/12 | L2 |
+| 7 | Distance to liquidity | ln(d/ATR) to the nearest level *untaken as of t* (log_d, ld_opp, ld_up/ld_dn) | close of t, using only levels already confirmed (a swing level from its confirmation bar p + R) | L2/L17 (a level used from its pivot bar: L2 measured +0.000 to +0.045); L3 (the current day's high/low) | log_d dominates permutation importance (about 198 milli-nats vs < 15 for every other feature); LIQUIDITY 4/12 (E15) | L2 on L3 levels |
+| 8 | FVG size | signed size in ATR of the most recent FVG formed in the last 20 bars (fvg_last) | the close of the third bar of the pattern | stamping the gap at its middle bar, one bar early (L17 family; **not measured here**) | inside LIQUIDITY; no separate test | L3 event, L2 size |
+| 9 | Sweep magnitude | largest penetration (ATR) of an active untaken level over t−2..t with the close back across it (sweep) | close of t; the level must have been untaken before the sweep | using levels created after the sweep, or a "reclaim" confirmed later (L17; **not measured here**) | inside LIQUIDITY; no separate test | L3 event, L2 size |
+| 10 | Structural state | struct ∈ {−1, 0, +1} from L = R = 5 pivots; struct_age; choch | a pivot at bar p is valid only from p + 5 | L2 (centred pivot): +0.000 to +0.045 AUC | STRUCTURE 0-1/12 (E15) | L3 |
+| 11 | Relative volume | rvol_tod (same clock time over 20 sessions), rvol5 (E15); ln(V/SMA100(V)) (T1) | close of t (the open bar's volume is partial) | L16 (partial realtime volume vs complete history); vendor differences | VOLUME 0-1/12; rvol_tod needed Dev-median imputation on about 5 % of 5 m rows in T2 (§4 F) | L2 |
+| 12 | Session | session dummies; sin/cos of the ET hour | known in advance (calendar) | L15 (bar-open vs bar-close stamps; DST) | CONTEXT 3/12 (LR), 2/12 (GBM) (E15) | L1 |
+| 13 | Regime | forward-filtered HMM state probabilities, parameters fitted on training bars only (E15) | close of t, filter only | L4a smoothing (−0.003 to +0.011), L4b full-sample fit (−0.004 to +0.006) | HMM +0.01 % (0/12); states are "quiet vs one big bar" (E15) | L4 |
+| 14 | Range position | pd_pos (prior *completed* day); day_pos (session high/low *so far*); swing_pos (confirmed swings); hi50d/lo50d (T1) | close of t; pd_pos from the completed prior day | L18 / L3 (the session's final high/low used intraday) | inside LIQUIDITY/STRUCTURE; no separate test | L2 |
+| 15 | HTF alignment | htf_ema = sign(HTF close − HTF EMA20), htf_struct, from the last *completed* HTF bar (`expr[1]` + `lookahead_on`) | close of t; HTF value fixed at the last completed HTF bar | **L3: +0.15 to +0.36 AUC** when `[1]` is omitted | TREND/STRUCTURE 0-1/12 (E15) | L2 |
+| 16 | Target path resistance | path_stack (untaken levels between C and the target), path_fvg (opposing untouched FVGs on the path), nlev_up3/dn3 | close of t, confirmed levels only | as for 7 and 8 | inside LIQUIDITY (4/12) | L2 on L3 inputs |
+
+Rules this implies for Module 15 (Feature Registry):
+- Every feature carries its causality class (close-of-bar, confirmed-event at p + R, completed-HTF, calendar, model
+  state) and its earliest valid bar, and has a Pine-versus-Python parity test (§7 H).
+- Event features (FVG, sweep, swing, structure) are stamped at their **confirmation** bar, never at the bar they describe.
+- Only the five traps L2, L3, L4, L5 and L9 have measured magnitudes here. The FVG/sweep stamping and roll-adjustment
+  traps are mechanisms, **not tested here**.
 
 ---
 
@@ -1473,11 +1625,11 @@ E15 §A9, §D2 [project]. `calib_ml.final.md` CAL-2, CAL-4 (Howard et al. 2021; 
 | Unscaled forward underflow (NQL_1h) | report | α = 0 at T = 262 | reported |
 | Filtered vs smoothed (NQL_1h) | report | max 0.454, mean 0.058, 12.0 % > 0.2, 5.7 % label flips | reported |
 | GMM responsibilities; PCA projection | ≤ 10⁻¹⁰ | 1.8 × 10⁻¹⁵; 8.9 × 10⁻¹⁶ | pass |
-| NB duplicate feature: slope ratio 2.00 ± 0.05; calibration slope ≈ 0.5 | as stated | 2.000; 0.511 | pass |
+| NB duplicate feature: slope ratio 2.00 ± 0.05; calibration slope ≈ 0.5 | as stated | 2.000; 0.511 | pass (R10: the ratio is 2 by construction, since naive Bayes adds the same log-likelihood ratio twice; it checks the code, not a property of data. The 0.511 calibration slope is the informative part) |
 | SGD delayed-label Pine form vs numpy | ≤ 10⁻¹² | 2.2 × 10⁻¹⁶ | pass |
 | kNN vote noise (T0c, added) | descriptive | excess 0.0268 nats at k = 16 … 0.0025 at k = 200 | reported |
 
-### 8.2 T1: leakage-trap magnitudes (five datasets; L7 on three so far)
+### 8.2 T1: leakage-trap magnitudes (five datasets; L7 on 5/5 after the R10 completion run)
 
 | Prediction | Result | Verdict |
 |---|---|---|
@@ -1491,8 +1643,8 @@ E15 §A9, §D2 [project]. `calib_ml.final.md` CAL-2, CAL-4 (Howard et al. 2021; 
 | P1.4 parameter leak \|Δ\| < 0.005 on ≥ 4/5 | D 5/5 both; V GBM 4/5, LR 5/5 | pass |
 | P1.5 L5 ≥ 0.02 on ≥ 3/5 | GBM 1/5, LR 1/5 | **fail** |
 | P1.6 L6 leaky LR AUC ≥ 0.52 on ≥ 4/5; clean \|AUC − 0.5\| < 0.015 on ≥ 4/5 | leaky 3/5 (short sets only); clean 4/5 (both models) | **leaky part fail**; clean part pass |
-| P1.7 L7 ≥ 0.01 on ≥ 4/5 | 3/3 completed (+0.018 to +0.033); BTC_1h, NQL_5m pending | pass on 3/3 completed; **incomplete** (2 datasets pending) |
-| P1.8 L8 \|Δ\| < 0.005 on 5/5 | 4/5 (CL GBM +0.013) | **fail** |
+| P1.7 L7 ≥ 0.01 on ≥ 4/5 | 5/5 (+0.018 to +0.038; BTC_1h +0.038 and NQL_5m +0.023 completed by R10) | pass. *R10 caveat:* netting out the period drift of the median variant gives 3/5 ≥ 0.01 (CL_1h +0.009, NQL_5m +0.008); this diagnostic was not registered |
+| P1.8 L8 \|Δ\| < 0.005 on 5/5 | 4/5 (CL GBM +0.013); the same 4/5 when re-run as registered (test t ≥ T0, R10) | **fail** as registered. *R10:* the implemented comparison has no label overlap, so neither version measures leakage; the CL value is GBM sensitivity to 20 extra recent rows (§6 F) |
 | P1.9 L9 ≥ 0.02 on 5/5 | 5/5 (min +0.041) | pass |
 
 ### 8.3 T2: online learners on E15's rows (12 datasets)
@@ -1515,11 +1667,13 @@ parity passes on 5/7 and fails on 2/7, both attributed exactly to PineTS roundin
 | ID | Deviation | Both versions | Effect |
 |---|---|---|---|
 | K3-D1 | Hessian FD tolerance failed; a step-size sweep was added (`t0b_hessian_step.py`) | registered: one check at h = 10⁻⁵; added: h ∈ {10⁻⁵, 10⁻⁴, 10⁻³, 10⁻²} | Reported as a fail of the registered check, with its cause |
-| K3-D2 | Run 1 stopped (usage limit) during the BTC_1h and NQL_5m T1 runs; both re-ran unchanged (`out/code_sha256_rerun_t1.txt`); the logs of run 1 are kept as `out/log_t1_*_interrupted.txt` | no change to code or definitions | BTC_1h and NQL_5m L2-L9, L1 and L6 values are taken from the deterministic run logs. Every value the re-run has printed so far is identical to run 1. Their L7 and the CIs were still running when this report was written (machine load average about 40 on 4 cores) |
+| K3-D2 | Run 1 stopped (usage limit) during the BTC_1h and NQL_5m T1 runs; both re-ran unchanged (`out/code_sha256_rerun_t1.txt`); the logs of run 1 are kept as `out/log_t1_*_interrupted.txt` | no change to code or definitions | BTC_1h and NQL_5m L2-L9, L1 and L6 values were taken from the deterministic run logs. Every value the re-run has printed so far is identical to run 1. Their L7 and the CIs were still running when this report was written (machine load average about 40 on 4 cores). *Resolved by R10:* both runs completed with unchanged code (identical values, JSON written; §6 E) |
 | K3-D3 | The kNN prototype used the identifier `by`; PineTS refused to transpile it (`"by" cannot be used as a variable or function name`). It was renamed `bl` in the generator; the static validator had passed it | first build: `by`; final: `bl` | No numeric effect; documents a validator blind spot |
 | K3-D4 | Diagnostic added after verification run 1: `t3_diag.py`, the rounding probe and the exhaustive emulation searches | not registered | Attributes the SGD and HMM parity residuals exactly (max abs 0.0 under emulated semantics) |
 | K3-D5 | The T3 tree has 7 leaves (min_samples_leaf 200 pruned one split), not 8 | registered "depth-3 tree" | None |
 | K3-D6 | `t1_points.py` and `t_summary.py` (descriptive tables) added | not registered | None (reporting only) |
+| K3-D7 (R10) | L8 implemented on test rows t ≥ T0 + H, registered as t ≥ T0 | registered: test = t ≥ T0; implemented: the clean Test rows | Found by R10. The implemented comparison cannot show label overlap; re-run as registered, the verdict (P1.8 fail on CL GBM) is unchanged (§6 F) |
+| K3-D8 (R10) | Red-team diagnostics added: `redteam_R10/` (`r10_math.py`, `r10_l8_l7.py`, `r10_t2_nan.py`, `r10_t2_table.py`) | not registered | Descriptive checks only; no registered verdict changed except that P1.7 is now complete (pass) |
 
 ---
 
@@ -1530,7 +1684,7 @@ parity passes on 5/7 and fails on 2/7, both attributed exactly to PineTS roundin
 | 01 Data Integrity | adjustment-mode check (L10); timestamp convention (L15) | INCLUDE-CORE (protocol) |
 | 03 Market Structure | confirmation-bar stamping of swings (L2/L17) | INCLUDE-CORE (protocol) |
 | 13 HTF Engine | `expr[1]` + `lookahead_on` only (L3) | INCLUDE-CORE (protocol) |
-| 15 Feature Registry | causality class + earliest valid bar per feature; offline PCA redundancy audit (effective dimensions) | INCLUDE-CORE (tags); INCLUDE-OPTIONAL (PCA audit, offline) |
+| 15 Feature Registry | causality class + earliest valid bar per feature (the spec 18.1 map, §6A); confirmation-bar stamping of event features; offline PCA redundancy audit (effective dimensions) | INCLUDE-CORE (tags); INCLUDE-OPTIONAL (PCA audit, offline) |
 | 16 Regime Engine | not an HMM/GMM/cluster regime (E15 B.11, D3.7) | EXCLUDE ML regimes |
 | 18 Directional Engine | no learned direction model (E15 (b); T2 b20; T1 clean D) | EXCLUDE |
 | 19 Setup Engine | no ML filter (E15 (c); E16) | EXCLUDE |
@@ -1548,7 +1702,9 @@ from E15 D2. K3 adds the evidence that the Pine-feasible learners do not change 
 
 1. **TradingView-side verification** of the five prototypes (Profiler ms per bar, especially the kNN; float semantics of
    reassignment) is not possible here. PineTS's 10-decimal rounding on reassignment must not be assumed for TradingView.
-2. **T1 BTC_1h and NQL_5m L7** (test-set reuse): still running at the time of writing. `t1_points.py` and `t_summary.py` regenerate the tables from `out/t1_*.json` when they finish. If either L7 inflation is < 0.01, P1.7 fails.
+2. ~~**T1 BTC_1h and NQL_5m L7** (test-set reuse): still running at the time of writing.~~ *Resolved by R10:* both
+   completed (+0.038, +0.023); P1.7 passes 5/5 (§8.2). Still open: L8 has no valid measurement (§6 F), and the L7
+   statistic should be registered in a drift-adjusted form, with several splits, in any follow-up.
 3. **The HEUR2 + session follow-up** (E15 D3.3) with fresh data (CME after 2026-04-15) is the only pre-registerable
    model test with a plausible gain. It is a heuristic map, not ML.
 4. **Not tested on data here:** RF, XGBoost, LightGBM, CatBoost, SVM, GMM, clustering, autoencoders, all neural and
@@ -1572,7 +1728,120 @@ OMP_NUM_THREADS=2 nice -n 10 $PY -I t1_leakage.py NQL_1h ES_1h CL_1h BTC_1h NQL_
 OMP_NUM_THREADS=2 nice -n 10 $PY -I t2_online.py NQL_1h ES_1h YM_1h RTY_1h CL_1h BTC_1h NQL_15m NQL_5m NQ_5m ES_5m YM_5m RTY_5m
 $PY -I t3_build.py && $PY -I t3_verify.py && $PY -I t3_diag.py   # needs $SP/pine_harness (pinets 0.13.1, validator 0.4.3)
 $PY -I t_summary.py && $PY -I t1_points.py                       # tables
+cd redteam_R10                                                   # R10 checks (descriptive)
+$PY -I r10_math.py && $PY -I r10_t2_nan.py && $PY -I r10_t2_table.py
+OMP_NUM_THREADS=3 nice -n 10 $PY -I r10_l8_l7.py NQL_1h ES_1h CL_1h BTC_1h NQL_5m   # about 5 min
 ```
 
 T2 needs E15's `out/rows15_<ds>.pkl` (git-ignored; regenerate with E15's `e15run.py`). T1 and T3 read `apexdata` and
 `amt_data/cme/NQ` respectively.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10, independent red team, 2026-12-10. Scope: completeness against the A-K template and spec Part X (18, 18.1,
+18.2); fact-checking against the sources; re-derivation of the mathematics; re-running the author's tests; evidence
+levels and source labels; Pine-feasibility claims against the documentation mirror. Method: the whole document, all of
+`apex/validation/python/kb/K3_machine_learning/` and `PREREG.md` were read. The tests were re-run in an isolated scratch
+copy of the directory with the K3 venv (`nice -n 10`). New checks are in `redteam_R10/` (descriptive, not registered).
+Web searches used generic concept queries only.
+
+**Verdict: pass with fixes.** The document's conclusions hold: no ML model is justified for APEX on this evidence; the
+Pine-feasible learners do not change E15's verdict; the large leakage traps (L1, L3, L9) are real and large. The fixes
+below correct one invalid test (L8), one wrong source attribution, one wrong claim about realtime behaviour, a formula
+typo, several overstatements, and a missing spec item (18.1).
+
+### Changes made to this document
+1. **T1 completed (§0, §6 E-F, §8.2, §8.4, §10).** BTC_1h and NQL_5m were run to completion with unchanged code. L7 =
+   +0.038 and +0.023, so **P1.7 passes 5/5** (+0.018 to +0.038). The point-estimate and CI tables are regenerated from
+   five JSON files (`out/t1_points.md`, `out/tables.md`; the pre-R10 versions are kept as `*_preR10.md`).
+2. **L8 is not a valid measurement (§6 F-H, §8.2, K3-D7).** As implemented, the scored test rows start at T0 + H and the
+   extra "leaky" training rows' labels end at T0 + H − 1, so there is no overlap to leak. Re-run as registered (test
+   t ≥ T0), the values barely move and P1.8 still fails on CL_1h GBM (+0.013 [+0.001, +0.026]); the cause is GBM
+   sensitivity to 20 extra recent rows, not leakage.
+3. **L7 drift diagnostic (§0, §6 F).** The registered statistic best1 − best2 mixes selection with the change in
+   period difficulty. Netting out the median variant's change gives +0.008 to +0.049 (3/5 ≥ 0.01). Added as a
+   diagnostic, not as a verdict.
+4. **Realtime claim corrected (§4 H).** The prototypes' label `close > close[H]` uses the forming close on a realtime
+   bar, so the SGD weights and the newest kNN label are provisional intrabar. Rollback (execution_model.md:137, 389,
+   407; variable_declarations.md:1017, 1173) keeps the committed state equal to the historical one. The text now says
+   so and recommends a `barstate.isconfirmed` gate or a one-bar-delayed label.
+5. **Chen & Zimmermann (§5 D, K).** Their arXiv abstract argues that t-hurdles above 3 are "easily misinterpreted as
+   evidence of publication bias" (shrinkage about 10-15 %, FDR below 10 %). The document had cited them *for* the
+   hurdle. The row is split: the hurdle is attributed to Harvey-Liu(-Zhu), and C&Z are a counterpoint.
+6. **HEUR2 parameter count (§0, §3.3 J, §3.6 J, §4 F).** "6 parameters" → 6 slopes, i.e. 7 fitted coefficients plus 5
+   spline knots (E15 R10.7). LR15 vs HEUR1 noted as a marginal 7/12 (E15 R10.7).
+7. **CITL (§2 H, §3.1 H).** E15 reports a *median* of about +0.06 to +0.09 logit, not a range for every model.
+8. **Overstatements scoped (§0, §5 F).** "Compile against the v6 validator" → passes a static npm linter, not
+   TradingView's compiler. "Direction cannot be learned" → no learner tested here learned it. "Leakage is the dominant
+   way ML works" → true in these tests; the general claim is an inference. The GKX non-transfer argument is labelled
+   L4 reasoning, not tested here.
+9. **Formulas and numbers (§2 D3-D4, §3.3 D).** Sign-label design effect DE ≈ 14.6 for H = 20 (≈ 356 independent
+   labels on NQL_1h, not only 260) added; the D4 SE formula stated. The kNN radius `k/n^{1/F}` was wrong; it is
+   `(k/n)^{1/F}`, with a simulation (the 16th of 250 neighbours in 15 dimensions lies at 77 % of the median pairwise
+   distance).
+10. **Pine limits (§3.0, §4 H, §4 K).** Added: 10,000-bar buffers for OHLC and `time` (limitations.md:373); loaded
+    chart bars by plan, 5,000-40,000 (limitations.md:413-420).
+11. **T2 additions (§0, §4 F).** LR15F is significantly *worse* than climatology on 7/12 direction datasets and SGD-0 on
+    4/12 (the first version gave only the kNN count). Caveat: Dev-median imputation of missing features (0-5 % of
+    rows) means "nothing trained offline" is not strictly true for SGD-0 and the kNN.
+12. **kNN timings (§0, §4 F).** R10's lighter-load PineTS timings (5.6 / 13.6 / 38.6 s) added; the B = 16,000, F = 15
+    extrapolation is now about 10-45 minutes instead of "about 40 minutes".
+13. **Source labels (§3.1 B/K, §3.3 B/K, §5 K).** Platt 1999 is a book chapter in an edited volume, not [PR]. §5 K
+    lists exactly which sources R10 re-opened.
+14. **§8.1.** The naive-Bayes slope ratio of 2.000 is an algebraic identity (a code check), not an empirical result.
+15. **Spec 18.1 (new §6A; §1, §6 J, §9).** The sixteen candidate features of spec 18.1 are mapped to their causal
+    definitions, earliest valid bar, leak traps, project evidence and evidence level.
+16. **Reproduction (§11) and deviations (§8.4: K3-D7, K3-D8).**
+
+### What R10 reproduced
+- **Pre-registration:** `PREREG.md` SHA-256 `b295ff35…aaf3` equals `out/prereg.sha256` and `prereg_frozen.md`.
+- **T0, T0b, T0c:** every value matches the author's JSON. The HMM log-likelihood relative error was 4.9 × 10⁻¹⁴ in
+  the R10 run (author 1.2 × 10⁻¹⁴); both are far inside 10⁻⁸. The Hessian step sweep and the kNN vote-noise table are
+  identical.
+- **T1:** ES_1h re-run in full matches its JSON to about 10⁻¹⁶ with the current data loader. BTC_1h and NQL_5m: every
+  value printed by both earlier runs reproduced exactly, then L7 and the CIs were added. The implemented L8 values
+  reproduce exactly on all five datasets. P1.0-P1.9 verdicts were re-derived from the JSON files.
+- **T2 (12 datasets):** all 2,748 numeric values in `out/t2_*.json` reproduced (max difference 2.2 × 10⁻¹⁶). The §4 F
+  table (medians, counts, AUCs, slopes) and P2.1-P2.6 were recomputed independently (`redteam_R10/r10_t2_table.py`).
+- **T3:** `t3_build.py` regenerates the five Pine files and `t3_reference.csv` byte-identically; the validator reports
+  0 errors on 5/5; parity is identical (logit, tree and kNN pass; SGD 3.15 × 10⁻⁹ and HMM fail exactly as reported);
+  the prefix test gives 0 mismatches on 5/5; the emulation searches give max abs 0.0 for the reported write-site
+  combinations. An R10 PineTS probe confirms the 10-decimal rounding on reassignment (`:=`, `+=`, a reassigned `var`)
+  and full precision on declaration.
+- **Mathematics** (`redteam_R10/out/r10_math.json`): D2 mutual information and shares (0.029 %, 0.18 %, 0.72 %); D3
+  design effects; D4 SE and MDE (0.6025, 0.5512, 0.5256, 0.5128); D5 breadth 287.5, IR 0.34 vs 3.79 (ratio 11.2); D6
+  0.015 nats = 2.2 %; D7 exact excess at k = 16/63/126/200 (0.0268, 0.0076, 0.0039, 0.0025); the LSTM's 6,144
+  parameters; MinBTL of about 5.0 years for 45 trials; 17,250 rows ≈ 862 independent labels; the 10,026-20,051 node
+  token estimate.
+- **Cross-references:** the E15, E9, K2, `calib_ml` and `skeptic` numbers quoted here match their sources, apart from
+  the CITL wording and the HEUR2 count (fixed).
+- **Web-verified by R10:** GKX (R²oos 0.33 % NN1, 0.40 % NN3), the López de Prado JPM quote, Krauss-Do-Huck 0.45 %/day
+  pre-cost, Fischer-Krauss 0.46 %/day and Sharpe 5.8 pre-cost, Nagel's conclusion, Chen-Zimmermann's abstract.
+- **Pine documentation lines:** limitations.md:25, 29, 314, 367, 373, 413-420; matrix.md:449, 495; array.md:1451
+  (`array.sort_indices`); matrix.md:1043 (`matrix.mult`); loops.md:247 (`for … to … by`);
+  other_timeframes_and_data.md:212-233 (the `[1]` + `lookahead_on` idiom).
+- **Look-ahead audit of the code:** T1 features and targets are causal; the clean pivot is shifted by the right length
+  (5); the L3 leak correctly uses the same day's final values; L9 is built correctly. T2 releases a label only at
+  t + H, standardises causally (Welford) and lets only released rows into the kNN buffer. No leakage bug was found
+  apart from the L8 design issue.
+
+### Residual concerns (not fixed; for the reader)
+- **One chronological split per dataset** in T1, and L7 is a single draw of a best-of-50 statistic. A follow-up should
+  register L7 in drift-adjusted form over several splits, and redesign L8 (several boundaries, or purged vs unpurged
+  K-fold) before quoting a magnitude.
+- **TradingView itself was not testable:** its compiler, float semantics, realtime/rollback behaviour and Profiler
+  times. All Pine evidence is from a static linter and an emulator.
+- **Sources from knowledge:** several foundational references (Cox; Hoerl & Kennard; Tibshirani; Cortes & Vapnik;
+  Cover & Hart; the neural-network papers; Kaufman et al.; Grinold & Kahn; Hastie et al.) were not re-opened by R7 or
+  R10; their numbers are not quoted. Krauss-Do-Huck's 0.25 %/day after costs and the post-2001 decay, and Platt's
+  venue, were not verified by R10.
+- **The upstream study is wrong on Chen & Zimmermann:** `dev-notes/study/skeptic.final.md` (lines 370, 466) cites them
+  for "t-hurdles above 3". This document is corrected; the study is outside R10's scope and is flagged here.
+- **Data loader drift:** the loader and catalogue changed after K3 ran. Reproduction succeeded for every value R10
+  re-ran (ES_1h in full; BTC_1h and NQL_5m in full; L8 on all five); NQL_1h and CL_1h T1 JSON files are from run 1.
+- **E15's feature code was not audited by R10;** §6A relies on E15's definitions and its own prefix tests.
+- **T2's Dev-median imputation** (up to about 5 % of rows on four 5 m datasets) is untested in its effect.
+- **Timings are load-dependent** by a factor of about 3-4.5; only relative costs are meaningful.
+- **Size:** the document is about 140 KB after R10, above the usual range for a knowledge-base entry; §0 remains the summary.

@@ -23,6 +23,11 @@ Where atlas 01 already established a mechanism, this document cites it and adds 
 - **Revision 2026-12-03 (resume pass):** the §8 weekend-gap maximum and the §13 risk table were corrected after K4-T12
   showed that the 17.7-ATR "weekend gap" was a 239-hour vendor data hole; T11 (energy report clock), T12 (micro vs
   parent), T16 (MBT basis) and T21 (implied-volatility context of the test window) were added to §0, §8 and §10.
+- **Revision 2026-12-10 (R10 red team):** the §8 daily-halt column was recomputed (the original counted ordinary
+  hour-to-hour opens as halts), the events longer than 80 h were split into vendor data holes and exchange-holiday
+  weekends, the CL roll step was relabelled as a raw weekend-reopen jump, and the micro/parent volume ratios were
+  qualified. Details are in the closing "Red-team review (R10)" section; the code is in
+  `apex/validation/python/kb/K4_asset_classes/r10/`.
 - **[atlas NN]**, **[E-n]** (`apex/research/experiments/`), **[study: x]** (`brief/study/x.final.md`): earlier verified
   project work, cited as such.
 - **[docs]**: the local Pine v6 reference mirror (`docsrc/jabez4jc_pinescriptv6/reference/*.md`), opened in this session.
@@ -56,11 +61,11 @@ Where atlas 01 already established a mechanism, this document cites it and adds 
 |---|---|---|---|
 | 1 | Can one tick threshold serve all futures? | No. Median 1h ATR spans **5.7 ticks (ZC) to 556 ticks (HO)**, a ratio of 98 across 36 parent roots. At 1m, 21 of 36 roots move less than 4 ticks per ATR (coarse grid), at 1h none do. | [K4-T1] P1.1 PASS |
 | 2 | Can one percentage threshold serve all futures? | No. Median 1h ATR spans **3.0 bp (ZT) to 147.5 bp (HO)**, ratio 49. One universal %-of-price threshold leaves only **21%** of roots within 5-15% exceedance. | [K4-T1] P1.2, [K4-T2] P2.2 |
-| 3 | Does an ATR multiple travel across instruments and time? | Yes. One universal k on ATR14 keeps **all 34** roots between 7.8% and 12.3% exceedance (target 10%). Over time, ATR14/ATR100 keep out-of-sample quarterly exceedance within 0.4-1.4 pp of target on NQL, BTC, ES, NQ, SI, CL; a fixed point threshold drifts by 3.6-41 pp. | [K4-T2] P2.1, P2.2 PASS |
+| 3 | Does an ATR multiple travel across instruments and time? | Yes. One universal k on ATR14 keeps **all 34** roots between 7.8% and 12.3% exceedance (target 10%). Over time, the better of ATR14/ATR100 keeps out-of-sample quarterly exceedance at a **mean absolute deviation of 0.4-1.4 pp** from target on NQL, BTC, ES, NQ, SI, CL (single quarters 5.2-13.0%); a fixed point threshold deviates by 3.6-41 pp on average (single quarters 0.7-84%). | [K4-T2] P2.1, P2.2 PASS |
 | 4 | How does ATR scale with timeframe? | ATR ∝ (bar minutes)^b with **b = 0.548** median (IQR 0.533-0.559; 35/36 roots in [0.40, 0.60]) from 5m to 4h, i.e. slightly faster than √time. Livestock (0.445-0.462) and corn (0.487) are slower because their sessions are short. A random-walk simulation shows that bars containing few price changes understate range (discrete-monitoring bias, constant 0.5826), which steepens the measured exponent. | [K4-T1] P1.3 PASS, [K4-T0] |
 | 5 | Is the futures basis the cost-of-carry convergence the textbook describes? | Yes, strongly. ES − SPX, as a fraction of spot, is linear in time to expiry within every contract: **R² 0.90-0.99**, implied annual (r − q) **3.34-3.92%** in five contracts (pooled within-segment R² 0.977). | [K4-T5] P5.1, P5.2 PASS |
-| 6 | How big are roll steps on an unadjusted continuous chart? | ES +49.6 to +58.7 points per quarter (**+75 to +94 bp, 2.0-4.9 ATR1h**); NQ +229 to +270 (+95 to +107 bp, 2.1-4.2 ATR1h); CL −1.50 (−228 bp, backwardation); SI +0.485 (+128 bp, contango). | [K4-T5], loader roll table |
-| 7 | Weekend gaps vs daily-halt gaps? | Weekend median 0.30-0.91 ATR1h by class vs daily halt 0.009-0.029 ATR1h; P4.1 holds in all 5 evaluable classes. | [K4-T4] P4.1 PASS |
+| 6 | How big are roll steps on an unadjusted continuous chart? | ES +49.6 to +58.7 points per quarter (**+75 to +94 bp, 2.0-4.9 ATR1h**); NQ +229 to +270 (+95 to +107 bp, 2.1-4.2 ATR1h); CL −1.50 (−228 bp; a raw jump at a Sunday reopen after 50 h, so it mixes the roll with the weekend move: sign only, see §5 E); SI +0.485 (+128 bp, contango). | [K4-T5], loader roll table; R10 |
+| 7 | Weekend gaps vs daily-halt gaps? | Weekend median 0.30-0.91 ATR1h by class vs a true 30-120 min daily halt 0.06-0.15 ATR1h (R10 recomputation: the originally reported 0.009-0.029 were mostly ordinary hour-to-hour opens, §8 E). P4.1 holds in all 4 evaluable classes; the weekend gap is 5-9× the halt gap, not 17-77×. | [K4-T4] P4.1 PASS (R10 re-run) |
 | 8 | Are returns fat-tailed in every class? | Yes. Excess kurtosis of 1h log returns > 3 in **17/17** datasets with ≥ 1,000 bars (ES 105, CL 93, NQL 67, SI 40, BTC 36). | [K4-T6] P6.1 PASS |
 | 9 | Is a mean-of-squares intraday volatility clock stable over 2-3 months? | **No.** Split-half r ≥ 0.80 for only 5/34 roots: one 5-minute shock (2026-03-23 07:05 NY, CL −13.1%) dominates. A median-based clock is stable for index futures (r 0.96-0.98) but not for coarse-grid rates. Class templates still differ (within-class r 0.87 vs between-class 0.60). | [K4-T3] P3.1 FAIL, P3.2 PASS; [K4-T3b] post-hoc |
 | 10 | Is futures volume informative about activity? | Yes. Deseasonalised log volume vs log range, Spearman ρ ≥ 0.5 for 28/31 liquid roots (median 0.587; index 0.74, metals 0.73, energy 0.67, rates 0.56, FX 0.51). | [K4-T7] P7.1 PASS |
@@ -398,6 +403,12 @@ regime change, reference step against SPX or back-adjusted NQL, residual against
 - The vendor switched ES on 2025-05-22 (4 weeks before expiry) but 5 days before expiry in Dec/Mar: **vendor roll dates
   are irregular** and cannot be tabled.
 - One step = 2-5 hourly ATRs: on an unadjusted chart it creates artefact FVGs, sweeps and displacement (atlas 01).
+- **R10 caveat on the CL row.** The loader sizes the CL step as the *raw jump at a session open* and its only evidence is
+  a volume-regime change; the bar follows a 50-hour weekend closure. The −1.50 therefore contains the genuine weekend
+  move: 2.37 ATR1h sits at the 85th percentile of CL weekend gaps in this window (14.6% of 41 CL weekend events are as
+  large) [`r10/r10_checks.py` block E]. Its sign agrees with backwardation, but it is not a roll size. The other rows are
+  cleaner: ES steps are measured against SPX, NQ steps as the jump minus β × the ES move, and the SI step as an
+  adjacent-bar offset against SIL.
 
 ### F. Implementation
 Atlas 01's roll handler (one back-adjusted twin request; `rollJ = Δ(close − cAdj)`; suppress structure on the roll bar
@@ -529,22 +540,34 @@ Clock `c_s = E[r²|slot s] / Σ_s E[r²|slot s]` over 48 half-hour New-York slot
 ### E. Data — results
 **Gaps [K4-T4]** (|open − previous close| in units of the pre-gap 1h ATR14; 1h files back to 2025-03 where available):
 
-| Class | Daily halt (30-120 min) median / p90 / n | Weekend median / p90 / P(>1 ATR) / n | Split-session break (2-40 h) median / n |
-|---|---|---|---|
-| Equity index | 0.009 / 0.038 / 15,746 | **0.691** / 3.13 / 40% / 139 | 0.111 / 20 |
-| Energy | 0.025 / 0.083 / 7,571 | **0.911** / 5.05 / 46% / 67 | 0.177 / 10 |
-| Metals | 0.018 / 0.057 / 9,280 | **0.304** / 1.55 / 15% / 81 | 0.105 / 11 |
-| FX futures | 0.030 / 0.090 / 4,960 | 0.486 / 2.78 / 28% / 40 (5 per root) | — |
-| Rates | 0.000 / 0.164 / 5,091 | 1.067 / 3.20 / 55% / 42 (7 per root) | — |
-| Grains | 0.029 / 0.154 / 4,956 | **0.720** / 2.79 / 38% / 60 | **0.214** / 231 |
-| Livestock | 0.020 / 0.051 / 458 | **0.363** / 1.51 / 25% / 24 | **0.254** / 90 |
-| Crypto futures (MBT, MET) | 0.031 / 0.160 / 1,074 | 2.459 / 5.53 / 75% / 8 | — |
+| Class | True daily halt (closed 30-120 min) median / p90 / n | Weekend median / p90 / P(>1 ATR) / n | Split-session break (2-40 h) median / n | Ordinary hour-to-hour open median / n |
+|---|---|---|---|---|
+| Equity index | 0.078 / 0.318 / 544 | **0.691** / 3.13 / 40% / 139 | 0.111 / 20 | 0.009 / 15,202 |
+| Energy | 0.104 / 0.452 / 270 | **0.911** / 5.05 / 46% / 67 | 0.175 / 9 | 0.024 / 7,302 |
+| Metals | 0.058 / 0.211 / 318 | **0.304** / 1.55 / 15% / 81 | 0.105 / 11 | 0.018 / 8,962 |
+| FX futures | 0.110 / 0.428 / 192 | 0.486 / 2.78 / 28% / 40 (5 per root) | — | 0.029 / 4,768 |
+| Rates | 0.114 / 0.275 / 192 | 1.067 / 3.20 / 55% / 42 (7 per root) | — | 0.000 / 4,899 |
+| Grains | 0.148 / 0.391 / 296 | **0.720** / 2.79 / 38% / 60 | **0.214** / 231 | 0.024 / 4,660 |
+| Livestock | none on 1h bars | **0.363** / 1.51 / 25% / 24 | **0.254** / 90 | 0.020 / 458 |
+| Crypto futures (MBT, MET) | 0.220 / 0.647 / 42 | 2.459 / 5.53 / 75% / 8 | — | 0.029 / 1,032 |
 
-P4.1 PASS in 5/5 evaluable classes. The largest "weekend" event in the table, 17.7 ATR1h (CL, 2025-08-10), is **not a
-weekend gap**: it follows a 239-hour vendor data hole. A post-hoc re-count that drops events whose closed interval
-exceeds 80 h (9 of 461 events, all energy or livestock data holes) leaves the medians nearly unchanged (energy 0.911 →
-0.868, livestock 0.363 → 0.342) and puts the largest genuine weekend gap at **15.4 ATR1h (energy)**; equity index 5.9,
-metals 8.2, grains 6.0, FX 5.8, rates 5.3 **[K4-T12 post-hoc, RESULTS deviation 7]**. The worst halt gap was 5.4.
+**R10 correction (2026-12-10).** The first version of this table reported a "daily halt (30-120 min)" class with
+medians 0.009-0.031 and n 458-15,746. `t4_gaps.py` classified bars by their **spacing** (`time.diff()` 30-120 min), so on
+1h bars every ordinary hour (spacing 60 min) counted as a halt: 94-100% of that class were ordinary hour-to-hour opens.
+The table above classifies by the **closed interval** (spacing − 60 min) [`r10/r10_checks.py` block A; weekend and
+break columns unchanged except one energy event that moved from "break" to "halt"]. P4.1 re-run with true halts:
+**PASS in 4/4 evaluable classes** (equity 0.691 vs 0.078, energy 0.911 vs 0.104, metals 0.304 vs 0.058, grains 0.720
+vs 0.148). Livestock has no 30-120 min halt on 1h bars and is not evaluable as pre-registered (its weekend median 0.363
+exceeds its overnight-break median 0.254). The conclusion stands, but the margin is 5-9×, not 17-77×.
+
+The largest "weekend" event, 17.7 ATR1h (CL, 2025-08-10), is **not a weekend gap**: it follows a 239-hour vendor data
+hole. A post-hoc re-count drops the 9 of 461 events whose closed interval exceeds 80 h **[K4-T12 post-hoc, RESULTS
+deviation 7]**. R10 split them [`r10/r10_checks.py` block B]: **5 are vendor data holes** (CL 4, NG 1; ES traded on the
+missing weekdays) and **4 are exchange-holiday weekends** (HE and LE at Presidents' Day 2026-02-16 and Good Friday
+2026-04-03, 92 h each; holiday dates computed, CME holiday pages not opened). Dropping only the holes moves the energy
+median 0.911 → 0.868 and leaves livestock at 0.363 (the 0.342 first reported also dropped the holiday weekends). The
+largest genuine weekend gap is **15.4 ATR1h (energy)**; equity index 5.9, metals 8.2, grains 6.0, FX 5.8, rates 5.3. The
+worst true halt gap was 2.5 ATR1h (equity index); the 5.4 first reported was an ordinary hour.
 
 **Clock [K4-T3, T3b].** Pre-registered mean-r² clock: split-half r ≥ 0.8 for **5/34 roots (P3.1 FAIL)**. Cause: one
 5-minute bar, 2026-03-23 07:05 New York, moved CL −13.1%, ES −3.2%, ZN +0.85%, 6E +0.75% on heavy volume; the top 5 bars
@@ -577,6 +600,9 @@ only 28-46% (London and Asia matter more there).
 - **Pine:** session windows with IANA zones and overlap membership (atlas 01). The clock: a per-symbol table of 48 slot
   medians of |r|, updated causally (EWMA of each slot's |r| with α ≈ 1/40 days), stored in a `var array<float>`;
   cost O(1) per bar. Gap bars excluded from the update.
+- **R10 note:** an EWMA of |r| is a *mean* of absolute returns, not the median clock tested in T3b. It is more robust
+  than the mean-r² clock (P3.1 FAIL) but has **not** been tested. A causal running-median alternative is the per-slot
+  update `m_s ← m_s + η·sign(|r| − m_s)` (stochastic-approximation quantile tracking; untested, no source opened).
 - **Offline:** `t3_vol_clock.py`, `t3b_robust_clock.py`.
 
 ### G. Reliability
@@ -681,12 +707,16 @@ metals 0.73, energy 0.67, grains 0.66, crypto futures 0.60, rates 0.56, livestoc
 1m volume ratio is 0.23 (NQ vs MNQ) to 0.85 (ES vs MES) [loader cross_checks; ratio direction as defined there].
 Commodity micros **[K4-T12]** (median 1m volume micro/parent, contracts; equal-close share; median close difference):
 MGC/GC **3.97×**, 13%, 2 ticks; SIL/SI **3.48×**, 12%, 2 ticks; MCL/CL 0.70×, 32%, 1 tick; MHG/HG 0.44×; MNG/NG 0.17×;
-QM/CL 0.04×; QG/NG 0.05×. In notional terms (MGC = 1/10 of GC, SIL = 1/5 of SI) the metal micros carry 40-70% of the
-parent's notional flow in this window: a micro chart is a different book with its own prints, not a scaled copy.
+QM/CL 0.04×; QG/NG 0.05×. These are ratios of two **medians**; on the same common minutes the ratio of **totals** is
+MGC/GC 3.46×, SIL/SI 2.74×, MCL/CL 0.95×, MHG/HG 0.47× [`r10/r10_checks.py` block F]. In notional terms (MGC = 1/10 of
+GC, SIL = 1/5 of SI) the metal micros carry 35-70% of the parent's notional flow in this window, depending on the
+statistic: a micro chart is a different book with its own prints, not a scaled copy.
 
 ### F-J
 - **Pine:** `volume` is complete for the displayed contract only; on a continuous chart it switches contract with the
   roll (a volume-regime step is one of the loader's roll evidences). Relative volume must be time-of-day bucketed.
+- **G. Reliability:** the volume-range link is strong on liquid roots (28/31); volume *levels* and micro/parent ratios
+  are window- and statistic-dependent (median vs total ratios differ by up to 35%, see E).
 - **H. Failure:** roll week (old contract volume collapses), micros (thinner, not a different market), holidays.
 - **I. K4-X07:** volume-relative features computed on ES vs MES must give the same z-scores within 0.2 on ≥ 90% of bars.
   NOT RUN.
@@ -729,7 +759,7 @@ settlement procedure, holiday calendar, contract-month volume split.
 | Distances, tolerances, displacement, sweep depth (M02-M07) | ticks differ ×98, bp ×49 across roots | ATR14 units with tick floor; `gReg` gating | INCLUDE-CORE |
 | Cross-timeframe scaling (M09, M13) | √time understates by ~21% over 5m→4h | exponent b = 0.55 (input); measured bars/day | INCLUDE-CORE |
 | Session pools, killzones (M12) | class-specific clocks; split sessions | IANA templates per class + robust per-symbol clock | INCLUDE-CORE |
-| Gap handling (M01, M06) | weekend gaps 0.3-0.9 ATR1h median, up to 17.7 | atlas 01 gap guard; gap-aware ATR on RTH charts | INCLUDE-CORE |
+| Gap handling (M01, M06) | weekend gaps 0.3-0.9 ATR1h median, up to 15.4 (17.7 was a data hole); true daily halts 0.06-0.15 | atlas 01 gap guard; gap-aware ATR on RTH charts | INCLUDE-CORE |
 | Continuous contract (M01, M21) | roll steps 2-5 ATR1h | roll handler; ledger exclusion | INCLUDE-CORE |
 | Volatility regime (M09, M16) | fat tails; one bar = 21% of variance | percentile ranks (E4) on deseasonalised ATR; quantile thresholds | INCLUDE-CORE |
 | Volume features (M10) | roll-week migration; micros | `wV = 1.0`, roll down-weight; ToD-relative | INCLUDE-CORE |
@@ -746,9 +776,9 @@ settlement procedure, holiday calendar, contract-month volume split.
 
 | Risk | Size measured here | APEX guard |
 |---|---|---|
-| Roll gap on unadjusted continuous charts (§29.7) | ES +75-94 bp, NQ +95-107 bp per quarter; CL −228 bp; 2-5 ATR1h | roll handler; recommend back-adjusted charts |
+| Roll gap on unadjusted continuous charts (§29.7) | ES +75-94 bp, NQ +95-107 bp per quarter; CL −228 bp (raw reopen jump incl. the weekend move); 2-5 ATR1h | roll handler; recommend back-adjusted charts |
 | Weekend gap (§29.6) | median 0.30-0.91 ATR1h by class; P(>1 ATR) 15-46%; max 15.4 (energy; 17.7 was a data hole) | gap guard; no sweep evidence from gap bars |
-| Vendor data hole mistaken for a weekend | CL 2025-07-13 (556 h hole, −10.2%) and 2025-08-10 (239 h, −9.7%): genuine moves across holes, not rolls [K4-T12] | M01 gap-length check: a closed interval longer than the template's longest scheduled break is a data hole, flagged separately |
+| Vendor data hole mistaken for a weekend | CL 2025-07-13 (556 h hole, −10.2%) and 2025-08-10 (239 h, −9.7%): genuine moves across holes, not rolls [K4-T12] | M01 gap-length check: a closed interval longer than the template's longest scheduled break is a long closure; a one-day exchange holiday (livestock 92 h, R10) and a one-day vendor hole (CL 98 h) have the same length, so both get the gap guard and only a reference symbol trading in the interval proves a hole |
 | Limit move / halt (§29.6) | none observed in the data; NQ −6.7% vs 7% limit | frozen/data-gap flags |
 | Single-bar shock (§29.5, §29.49) | 2026-03-23 07:05 NY: CL −13.1% in 5 min | quantile thresholds, robust clocks, regime hysteresis (E4) |
 | Unusual tick size (§29.8) | G at 1m < 4 for 21/36 roots | `gReg` gating |
@@ -789,3 +819,70 @@ robust clock as deseasonaliser (§8), K4-X07 mini/micro volume consistency (§10
 **Unverified:** Andersen & Bollerslev (1997) intraday periodicity; the discrete-monitoring constant's literature source
 (derived and verified numerically here); dividend yields of the S&P 500 / Nasdaq-100 and policy-rate path used only to
 interpret signs.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10. Method: read the whole document against spec §2.1 (instruments), the A-K
+template (§31.1) and the evidence rules (§1.3); re-ran the author's tests; re-derived the worked numbers; wrote
+`apex/validation/python/kb/K4_asset_classes/r10/r10_checks.py` (output `r10/out/r10_checks.txt`) and
+`r10/r10_provenance.py` (output `r10/out/r10_provenance.txt`). Both are descriptive re-analyses, not new
+pre-registered tests. Verdict for this document: **pass with fixes**. One table (§8 daily halts) was wrong because of a
+code defect; the pre-registered conclusion survives.
+
+### Changes made
+1. **§8 E gap table and §0 #7 rewritten.** `t4_gaps.py` labels a bar a "daily halt" when its *spacing* is 30-120 min, so
+   on 1h bars every ordinary hour (spacing 60) was a "halt": 94-100% of the 458-15,746 events per class were ordinary
+   hour-to-hour opens. Reclassified by the closed interval (spacing − 60 min), true halts have medians 0.058-0.148
+   ATR1h (crypto futures 0.220), not 0.009-0.031. P4.1 still passes in 4/4 evaluable classes; livestock has no true
+   halt on 1h bars and drops out of the evaluable set; the weekend/halt margin is 5-9×, not 17-77×. The worst true halt
+   gap is 2.5 ATR1h, not 5.4. §12 and the header note were updated to match.
+2. **"9 data holes" corrected (§8 E, §13).** Of the 9 events longer than 80 h, 5 are vendor holes (CL 4, NG 1: ES traded
+   on the missing weekdays) and 4 are exchange-holiday weekends (HE, LE at Presidents' Day and Good Friday 2026, 92 h).
+   The livestock median 0.363 → 0.342 first reported had dropped genuine holiday weekends; it stays 0.363. The §13
+   gap-length rule now says a length test cannot tell a one-day holiday from a one-day hole.
+3. **CL roll step relabelled (§0 #6, §5 E, §13).** The loader sizes it as the raw jump at a Sunday reopen after 50 h
+   (evidence: volume regime only); 2.37 ATR1h is at the 85th percentile of CL weekend gaps. Sign only, not a roll size.
+4. **§0 #3 reworded.** "Within 0.4-1.4 pp of target" described a *mean absolute deviation* across quarters; single
+   quarters of the better ATR variant ranged 5.2-13.0% (fixed points 0.7-84%).
+5. **§8 F:** the EWMA-of-|r| clock is a mean, not the tested median clock; marked untested, with a streaming-median
+   alternative (also untested).
+6. **§10:** micro/parent volume ratios labelled as ratios of medians; ratios of totals added (MGC/GC 3.46×, SIL/SI
+   2.74×, MCL/CL 0.95×, MHG/HG 0.47×); notional share 35-70%, not 40-70%. Missing "G. Reliability" added.
+7. `RESULTS.md` received an R10 note (deviations 13-16) so the test record matches the corrected text.
+
+### Reproduced
+- **All 21 K4 scripts re-run** on 2026-12-10 in a scratch copy of the folder with the project venv (pandas 3.1.1,
+  numpy 2.5.5, scipy 1.18.1): every script exits 0 and every output is **byte-identical** to the author's except two,
+  both caused by a loader (`apexdata.py`) change dated 2026-12-04, after the author's run: T1 changes only for the micro
+  M2K at 1m-15m (G 10.6 → 10.1, b 0.565 → 0.582; parents and P1.1-P1.3 unchanged), and T5 gains a `sibling_offset_step`
+  evidence label (numbers unchanged). The three pre-registration hashes (`093d58d3…`, `3b083845…`, `21e5d904…`) match
+  the files.
+- **Lookahead audit of the code:** the T2/T18 normalisers are lagged one bar; the T14 clock is estimated on the previous
+  year and A* is lagged; T13 knows P_F and P_R at the reopen and scores only later bars; T17 and T20 use lagged ATR. T19
+  uses a two-sided reference (neighbouring on-contract closes), acceptable because it is a descriptive data audit, not a
+  signal. No leakage found.
+- **Hand and script re-derivations (block G/H):** √time vs b = 0.55 over 5m → 4h: 48^0.05 = 1.21 (the "~21%" of §12);
+  Wilder ATR14 half-life ln 0.5 / ln(13/14) = 9.35 bars; carry linearisation error 0.78 bp of S at |r − q| 5%, T 0.25;
+  ES carry 3.5% × 0.25 y = 87.5 bp vs measured 75-94 bp per roll; ES notional 6,850 × $50 = $342,500, MES $34,250;
+  funding 1 bp / 8 h = 10.95% simple, 11.57% compounded; ζ(1/2) = −1.46035 → β = 0.5826. Monte Carlo of the n-step
+  range against 2(√(2n/π) − 0.5826): ratio 1.032 (n 10), 1.005 (n 40), 1.002 (n 200), matching T0.
+- **Orphan output re-derived:** `out/t1c_granularity_counts.txt` (cited as [K4-T1c]) has no producing script; R10
+  rebuilt it from `t1_scale_atlas.csv` with identical counts (1m 21/4/11, 5m 12/6/18, 15m 6/7/23, 1h 0/4/32).
+- **Pine claims checked against the docs mirror:** `syminfo.*` line references, `syminfo.expiration_date` (start of
+  the last day, non-continuous only), `syminfo.current_contract` (simple string), `ticker.modify` with
+  `backadjustment` and `settlement_as_close` (ticker.md:130-196), the `"us_regular"` named session
+  (concepts/sessions.md:199, 287-304) and `margin_long` (strategy.md): all correct. The `syminfo.type` list also holds
+  "bond", "economic" and "fundamental", which the futures table does not need.
+
+### Residual concerns
+- **Spec §2.1 coverage:** rates futures (ZT-UB) appear only as rows in tables; cash fixed income (`syminfo.type`
+  "bond"), OTC interest-rate swaps and CFDs as a product class have no section in any of docs 23-27. Options are
+  covered only as an exclusion (doc 26 §9).
+- The CL "roll step" is the only commodity backwardation example in the docs and it is contaminated; a clean CL roll
+  needs a second contract month or a back-adjusted series (K4-X04 is still NOT RUN).
+- Holiday classification uses computed US holiday dates; CME product-specific holiday hours were not opened.
+- External sources stay as labelled: CME pages via atlas 01, circuit-breaker and limit rules as search summaries,
+  Andersen & Bollerslev (1997) unverified. R10 opened no new futures pages.
+- Level numbers come from one crisis-volatility window for energy and metals (T21); only ratios and rankings transfer.

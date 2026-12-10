@@ -51,13 +51,13 @@ metals", price limits, roll handler) and the study `brief/study/asset_specific.f
 | # | Question | Answer | Evidence |
 |---|---|---|---|
 | 1 | Is "a commodity" one market type for APEX? | No. Four sectors with different sessions (23 h Globex for energy/metals; split day for grains; 4.6 h day session for livestock), grids (QG E-mini gas: 0.9 ticks per 1m ATR; HO: 55) and tails. Median 1h ATR spans 32 bp (ZC) to 147 bp (HO) within commodities alone. | [K4-T1], [K4-T23] |
-| 2 | Does the term structure show on the chart? | Yes, as roll steps on unadjusted continuous charts: CL −228 bp (backwardation, −2.4 ATR1h), SI +128 bp (contango, +4.4 ATR1h). | [doc 23 §5], [K4-T5] |
+| 2 | Does the term structure show on the chart? | Yes, as roll steps on unadjusted continuous charts: SI +128 bp (contango, +4.4 ATR1h, clean adjacent-bar step). The CL −228 bp (−2.4 ATR1h) is a raw jump at a Sunday reopen and includes the weekend move: its sign fits backwardation, its size is not a roll size (R10, §3 D). | [doc 23 §5], [K4-T5], R10 |
 | 3 | What is wrong with the GC 1h vendor file? | 780 of 6,067 bars (12.9%) are prints of **another contract month**; they sit a median **311 bp = 7.0 ATR1h** away from the followed contract, and the sign of the offset flips in 2025-08/09. Neither pre-registered prediction (one sign ≥ 80%; 30-120 bp) held: the interleaved month is not adjacent. Any level or sweep logic on such a file creates 7-ATR artefacts. | [K4-T19] P19.1, P19.2 FAIL |
-| 4 | Are CL "level shifts" in the vendor file rolls? | No. The two −10% jumps (2025-07-13, 2025-08-10) follow 556-h and 239-h **data holes** and are not reversed within 5 days: genuine moves over missing data. A "weekend gap" filter must check the length of the closed interval. | [K4-T12] |
+| 4 | Are CL "level shifts" in the vendor file rolls? | No. The two −10% jumps (2025-07-13, 2025-08-10) follow 556-h and 239-h **data holes** and are not reversed within 5 days: genuine moves over missing data. A "weekend gap" filter must check the length of the closed interval, and allow for exchange holidays (the four 92-h livestock events are Presidents' Day and Good Friday weekends, R10). | [K4-T12], R10 |
 | 5 | Do scheduled reports show up? | The report-slot bar is large (CL 10:30 NY Wednesday bar 1.74× the median daytime 5m bar, p90 5.5×; NG Thursday 2.82×, p90 7.7×), but report-day vs other-day contrasts were **not significant** with 9-13 report days (all four pre-registered tests FAIL, low power). WASDE (n = 3): no consistent noon spike. | [K4-T11], [K4-T24] |
 | 6 | Where are commodity tails? | Energy tails are mostly in **session gaps**: excess kurtosis CL 93 → 41 and NG 40 → 3.1 when gap bars are removed; metal and grain tails are **inside** the session (GC 14 → 15, SI 40 → 44, ZS 19 → 22). | [K4-T6] |
 | 7 | Can prices go below zero? | Yes: the May-2020 WTI contract settled at **−$37.63** on 2020-04-20 (CFTC staff report). Log returns and percent normalisers then break; ATR (price differences) stays finite. | [official: CFTC], [K4-T12] unit check PASS |
-| 8 | Are micros a scaled copy of the parent? | No. Same exposure, different book: equal 1m closes only 12-32% of the time (median difference 1-2 parent ticks); MGC trades 3.97× as many contracts as GC and SIL 3.48× SI in this window (40-70% of the parent's notional); QM/QG minis trade 4-5% of the parent and QG's coarser tick makes it 4× coarser. | [K4-T12], [K4-T1] |
+| 8 | Are micros a scaled copy of the parent? | No. Same exposure, different book: equal 1m closes only 12-32% of the time (median difference 1-2 parent ticks); MGC's median 1m volume is 3.97× GC's and SIL's 3.48× SI's (ratio of totals on common minutes 3.46× and 2.74×, R10; 35-70% of the parent's notional depending on the statistic); QM/QG minis trade 4-5% of the parent and QG's coarser tick makes it 4× coarser. | [K4-T12], [K4-T1] |
 | 9 | Is commodity volume informative? | Yes (exchange-complete per contract): deseasonalised volume-range ρ metals 0.73, energy 0.67, grains 0.66, livestock 0.53. | [K4-T7] |
 | 10 | Spot gold (XAUUSD) vs GC? | Not testable here (no spot data). Derived: the GC-minus-spot basis ≈ S·r·τ ≈ $34 for two months at 4% with gold at $5,048, i.e. **≈ 1.1 hourly ATRs**, decaying to 0 into delivery and jumping at each roll. GC levels cannot be pasted onto XAUUSD in price. | L2 derived; not tested |
 
@@ -172,6 +172,10 @@ Micro vs parent on common 1m stamps **[K4-T12]**:
 | QG / NG | 16,464 | 15.9% | 2 / 5 | 0.05 |
 | MHG / HG | 44,697 | 22.8% | 1 / 3 | 0.44 |
 
+R10: the last column is a ratio of two medians. On the same common stamps the ratio of **totals** is MCL/CL 0.95,
+MGC/GC 3.46, SIL/SI 2.74, MHG/HG 0.47 [`r10/r10_checks.py` block F]: the median ratio understates MCL's share and
+overstates the metal micros' share of contracts traded.
+
 Granularity at 1m (median ticks per ATR14) **[K4-T1]**: QG **0.91**, ZC 0.85, ZM 1.25, ZW 1.2, ZS 1.5, HE 2.0, ZL 3.2,
 NG 3.8 (coarse, G < 4); LE 5.2, HG 6.0 (granular); CL 8.9, MCL 12.1, SI 23.3, PL 29.5, RB 30.1, GC 33.9, HO 55.2 (fine).
 
@@ -235,24 +239,33 @@ contract into the next one at a different price.
   positive in backwardation.
 - On an **unadjusted** continuous chart the roll appears as a step `Δ = F₂ − F₁`; a back-adjusted chart shifts history
   by −Δ (doc 23 §5).
-- **Worked numbers (L2 from measured steps).** CL Feb-2026 roll: −228 bp over ~1 month → `c ≈ −0.0228·12 = −27%` a
-  year; with r ≈ 4% and small storage cost, `y ≈ 31%`: an extreme convenience yield (a tight prompt market). SI
-  Aug-2025: +128 bp per roll; if the months were 2 apart, `c ≈ 7.7%`, above plausible financing — consistent with
-  silver's tight physical market that year [interpretation, L4; month spacing of the vendor switch unverified].
+- **Worked numbers (corrected by R10).** CL Feb-2026: the loader sizes the −228 bp step as the raw jump at a Sunday
+  reopen after a 50-h closure (evidence: volume regime only), so it contains the weekend move; 2.37 ATR1h is at the 85th
+  percentile of CL weekend gaps in this window [`r10/r10_checks.py` block E]. The arithmetic `c ≈ −0.0228·12 = −27%` a
+  year and `y ≈ 31%` is therefore **not a measurement** of CL carry; only the sign (backwardation) is informative. SI
+  Aug-2025: +128 bp per roll, a clean adjacent-bar offset against SIL. Silver's active months are Mar/May/Jul/Sep/Dec,
+  so a late-August switch is most likely Sep → Dec (3 months): `c = ln(1.0128)·4 ≈ 5.1%` a year, about financing plus a
+  small storage cost (`u − y ≈ +1%`); if the months were 2 apart, `c ≈ 7.7%` [month spacing inferred, unverified]. A
+  tight physical market raises the convenience yield and *lowers* contango, so a large `c` is not evidence of tightness
+  (the first version of this paragraph said the opposite).
 
 ### E. Data
-- Measured roll steps (doc 23 §5, **[K4-T5]**): CL 2026-02-01 −1.50 = **−228 bp = −2.37 ATR1h** (backwardation); SI
+- Measured roll steps (doc 23 §5, **[K4-T5]**): CL 2026-02-01 −1.50 = **−228 bp = −2.37 ATR1h** (raw weekend-reopen jump;
+  sign only, see D); SI
   2025-08-21 +0.485 = **+128 bp = +4.38 ATR1h** (contango). Equity-index steps for comparison: +75-107 bp per quarter.
 - **The GC vendor file as an accidental curve measurement [K4-T19].** The loader flags 780 of 6,067 bars of the
   excluded GC 1h vendor file as prints from another contract month. For the 379 off-contract bars with an on-contract bar
   within 3 bars on both sides, `d = ln(close_off / mean(neighbouring on-contract closes))`:
-  - median |d| = **311.5 bp** (bootstrap CI 303-319) = **7.0 ATR1h**; 76% positive;
+  - median |d| = **311.5 bp** (bootstrap CI 303-319: i.i.d., 2,000 draws against the 10,000 pre-registered; R10's
+    calendar-day block bootstrap with 10,000 draws gives [296.6, 320.2]) = **7.0 ATR1h**; 76% positive;
+  - share of interleaved prints within 50 bp of the followed contract (R10): 0-12% in 2025-03 → 2025-07, 37% in
+    2025-08, 17% in 2025-09, 0% in 2025-10, 55-67% in 2025-11 and 2026-04 (n 3 and 11);
   - by month: +314 to +391 bp (2025-03 → 2025-07), +3 (2025-08), −126 (2025-09), −148 (2025-10), +19 (2025-11),
     −34 (2026-04).
   - Pre-registered predictions **FAILED** (P19.1 one sign ≥ 80%: 76%; P19.2 median |d| in 30-120 bp: 311 bp). The
     prediction assumed an adjacent delivery month; the data say otherwise.
   - **Post-hoc reading, not tested** (RESULTS deviation 11): at 3-5% financing, gold contango is 25-42 bp per month,
-    so +311-391 bp is 7-15 months of carry; the interleaved contract was probably a far deferred month (later = dearer)
+    so +311-391 bp is 7-16 months of carry (R10: 311 bp = 7.5-12.4 months, 391 bp = 9.4-15.6 months); the interleaved contract was probably a far deferred month (later = dearer)
     until the vendor's followed month moved past it (sign flips to −126/−148 bp ≈ 3-6 months earlier). The contract
     months cannot be identified from the file.
 - **Not available:** two simultaneous curve points for any commodity; inventories; seasonal NG/livestock curves.
@@ -314,11 +327,17 @@ Loader QC flags (`off_contract`, `level_shift`, `gap_before`, `thin_day`) [loade
 - Off-contract print: `|ln(C_t/C_ref)| ≫ ATR/C` and the series returns to the reference within a few bars
   (jump-and-revert). Detector (proposed, L3): flag bar t if `|C_t − m_t| > k·ATR14_{t−1}` with
   `m_t = median(C_{t−3..t−1})` **and** `|C_{t+1..t+3} − m_t|` returns below `0.5·k·ATR` — this needs future bars, so in
-  Pine it can only **retro-flag** after 3 bars (no repaint of signals: the flag suppresses structure on the confirmed
-  bar t+3 and removes bar t from ledgers).
+  Pine it can only **retro-flag** after 3 bars (no lookahead, and history and realtime behave the same: the flag
+  suppresses structure on the confirmed bar t+3 and removes bar t from ledgers). R10: anything drawn or alerted from bar
+  t during bars t..t+2 is *retracted* later, which a user sees as a disappearing object; alerts that depend on bar t
+  must wait the 3 bars or carry a "provisional" tag.
 - Data hole vs weekend: closed interval `Δt_closed = t_open − t_prevclose`; a weekend on CME Globex is ≈ 49 h (Friday
   17:00 → Sunday 18:00 ET); anything above the template's longest scheduled break (+ a holiday allowance of 24 h) is a
-  data hole.
+  **long closure**. R10: this length rule cannot tell an exchange holiday from a vendor hole. The livestock weekends of
+  Presidents' Day and Good Friday 2026 last 92 h between bar stamps (closed interval 91.4 h = 67.4 h + 24 h: exactly on
+  the threshold), while the CL vendor hole of 2026-01-02 lasts 98 h, the same as a two-day holiday. Both are "no
+  information" gaps and both get the gap guard; the label "data hole" needs a closure ≥ 72 h beyond the template break
+  or a reference symbol that traded during the interval (proposal, untested).
 
 ### E. Data
 - GC vendor 1h: 12.9% of bars off-contract, median distance **7.0 ATR1h** **[K4-T19]**; 36 candidate "rolls" in the
@@ -326,8 +345,10 @@ Loader QC flags (`off_contract`, `level_shift`, `gap_before`, `thin_day`) [loade
 - Off-contract prints in other vendor 1h files (descriptive): YM 71 bars, RTY 68, MGC 106, PL 33, M2K 16 (few usable
   neighbour pairs; median |d| 20-103 bp) **[K4-T19 descriptive]**.
 - CL vendor 1h: data holes of 556 h (ending 2025-07-13) and 239 h (ending 2025-08-10); the jumps (−10.2%, −9.7%) are
-  not reversed within 5 days → genuine moves over missing data; 9 of 461 T4 "weekend" events were such holes (energy
-  and livestock) **[K4-T12]**.
+  not reversed within 5 days → genuine moves over missing data. 9 of 461 T4 "weekend" events exceeded 80 h
+  **[K4-T12]**: R10 split them into **5 vendor holes** (CL 4, NG 1; ES traded on the missing weekdays) and **4
+  exchange-holiday weekends** (HE, LE: Presidents' Day 2026-02-16 and Good Friday 2026-04-03; holiday dates computed,
+  CME holiday pages not opened) [`r10/r10_checks.py` block B].
 
 ### F. Implementation
 - **Pine v6:** the jump-and-revert retro-flag above (O(1) per bar, `var` buffer of 4 closes); the closed-interval check
@@ -406,7 +427,8 @@ Scale table (median, window 2026-01-20 → 2026-04-15, 1h unless stated) **[K4-T
 - **Window context [K4-T21]:** OVX window median 73.1 (98.4th percentile of 2009-2025), GVZ 33.9 (99.3rd). Realised over
   implied: CL 86.1/73.1 = 1.18, GC 44.2/33.9 = 1.30 (realised from 1h bars incl. gaps; a different construction from the
   30-day implied index, so the ratio is indicative only).
-- **Negative price (official):** the NYMEX WTI May-2020 contract fell from $17.73 to settle at −$37.63 on 2020-04-20, the
+- **Negative price (official):** the NYMEX WTI May-2020 contract fell from $17.73 (the CFTC press release's wording; the
+  excerpt does not say whether this was the prior settlement or the day's opening price) to settle at −$37.63 on 2020-04-20, the
   day before expiry, with an intraday low of −$40.32; the first negative trade in the contract's 37-year history (CFTC
   interim staff report, 2020-11-23) [official: CFTC].
 - Synthetic unit check: on a path with 363 bars at P ≤ 0, ATR was finite on 100% of bars after warm-up; log returns were
@@ -464,10 +486,13 @@ Gap in ATR units `g = |O_reopen − C_prev| / A1h_{prev}` (doc 23 §8); robust c
 ### E. Data
 - **Weekend gaps** per root (median ATR1h, n weekends) **[K4-T4]**: CL 0.64 (41), NG **2.52** (9), HO 1.05 (8), RB 0.91
   (9); GC 0.51 (9), SI 0.26 (55), HG 0.25 (8), PL 0.38 (9); ZC 0.73, ZS 0.64, ZW 0.64, ZL 0.87, ZM 0.51 (12 each);
-  HE 0.36, LE 0.37 (12 each). Class medians: energy 0.87 (holes removed), metals 0.30, grains 0.72, livestock 0.34.
+  HE 0.36, LE 0.37 (12 each). Class medians: energy 0.87 (holes removed), metals 0.30, grains 0.72, livestock 0.36 (0.34
+  if the two holiday weekends per root are also dropped, R10).
   Largest genuine weekend gaps (holes removed): energy 15.4, metals 8.2, grains 6.0, livestock 3.8 ATR1h **[K4-T12]**.
-- **Split-session breaks**: grains median 0.214 ATR1h (n 231), livestock 0.254 (n 90), vs the Globex daily halt
-  0.018-0.029 **[K4-T4]**: a grain or livestock chart has a meaningful gap **every day**.
+- **Split-session breaks**: grains median 0.214 ATR1h (n 231), livestock 0.254 (n 90), vs a true 30-120 min Globex daily
+  halt of 0.058 (metals) and 0.104 (energy) and the grains' 45-min morning break 0.148 [R10 recomputation of **K4-T4**;
+  the 0.018-0.029 first reported were ordinary hour-to-hour opens, doc 23 §8 E]: a grain or livestock chart has a
+  meaningful gap **every day**, about 2-4× a Globex halt gap.
 - **Robust clock** (share of daily variance per 3-hour New-York block) **[K4-T3b]**:
 
   | Block (NY) | Energy | Metals | Grains | Livestock |
@@ -808,9 +833,9 @@ interest as a built-in, price limits, report calendars, inventories, COT, margin
 
 | Risk | Size measured or documented | APEX guard |
 |---|---|---|
-| Roll gap (§29.7) | CL −228 bp (−2.4 ATR1h), SI +128 bp (+4.4 ATR1h) | roll handler; back-adjusted twin |
+| Roll gap (§29.7) | CL −228 bp (−2.4 ATR1h; raw reopen jump incl. the weekend move), SI +128 bp (+4.4 ATR1h) | roll handler; back-adjusted twin |
 | Interleaved contract months (vendor) | 12.9% of GC vendor 1h bars, median 7.0 ATR1h off | off-contract retro-flag; exclude from ledgers |
-| Data hole mistaken for a weekend | CL 556 h / 239 h holes, −10% moves | hole-vs-weekend discriminator |
+| Data hole mistaken for a weekend | CL 556 h / 239 h holes, −10% moves; conversely 92-h livestock holiday weekends look like holes (R10) | long-closure guard for both; hole label only with a reference symbol |
 | Weekend / reopen gap (§29.6) | energy max 15.4 ATR1h; NG median 2.5 ATR1h | gap-through guard |
 | Daily split-session gap | grains 0.21, livestock 0.25 ATR1h median every day | gap guard on scheduled breaks |
 | Limit move / lock (§29.6) | none in sample; ZC max 22.75¢ vs 30¢ limit | frozen-bar flag; quantile thresholds |
@@ -849,3 +874,62 @@ level mapping (§10). All NOT RUN; X01, X04 and X06 are runnable offline on data
 study asset_specific (A1-A2, D1, E2, E10, H2, ASSET-10); E3, E4, E10, E15, E16.
 **Unverified:** theory-of-storage attributions (Kaldor, Working, Brennan); lean-hog cash settlement; gold lease rates;
 TradingView `2!` and open-interest symbol conventions; which feeds return `syminfo.type == "commodity"`.
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10 (method as in doc 23's R10 section; code
+`apex/validation/python/kb/K4_asset_classes/r10/`). Verdict for this document: **pass with fixes**. Two worked
+interpretations were wrong and are corrected; the measured tables stand.
+
+### Changes made
+1. **§3 D worked numbers.** The CL −228 bp "roll" is a raw jump at a Sunday reopen after 50 h (loader evidence: volume
+   regime only); 2.37 ATR1h is at the 85th percentile of CL weekend gaps, so the −27% carry and 31% convenience yield
+   were arithmetic on an unclean input, now marked as such (§0 #2, §3 E, §13 too). The SI paragraph said that a large
+   contango was "consistent with silver's tight physical market"; the theory of storage says the opposite (tightness
+   raises the convenience yield and lowers contango). Rewritten, with the likely Sep → Dec spacing (c ≈ 5.1%; 7.7% only
+   if 2 months apart; spacing unverified).
+2. **Data holes vs holidays (§0 #4, §4 D/E, §6 E, §13).** Of the 9 events longer than 80 h, 5 are vendor holes (CL 4,
+   NG 1) and 4 are exchange-holiday weekends (HE, LE: Presidents' Day and Good Friday 2026, 92 h). The proposed "+24 h"
+   hole rule puts those holidays exactly on the threshold and cannot separate a one-day holiday from a one-day hole;
+   the text now asks for a long-closure guard for both and a hole label only with stronger evidence (untested).
+3. **§6 E:** the "Globex daily halt 0.018-0.029" were ordinary hours (doc 23 §8 E); true halts 0.058 (metals), 0.104
+   (energy), grains' 45-min break 0.148. Split-session breaks are 2-4× a halt gap, not ~10×. Livestock weekend median
+   0.36 (not 0.34, which also dropped holiday weekends).
+4. **Micros (§0 #8, §2 E):** "MGC trades 3.97× as many contracts" is a ratio of median 1m volumes; the ratio of totals is
+   3.46× (SIL 2.74×, MCL 0.95×, MHG 0.47×).
+5. **§3 E T19:** bootstrap was i.i.d. with 2,000 draws, not the 10,000 pre-registered; R10's calendar-day block
+   bootstrap (10,000 draws) gives [296.6, 320.2] bp. Added the monthly share of interleaved prints within 50 bp of the
+   followed contract. Carry-month range corrected to 7-16 months.
+6. **§4 D retro-flag:** "no repaint" qualified: there is no lookahead, but objects and alerts from bar t are retracted at
+   t+3, which needs a provisional tag.
+7. **§5 E CFTC wording:** "$17.73" is the press release's wording (search excerpt re-checked by R10); the excerpt does
+   not say whether it was the prior settlement or the day's open.
+
+### Reproduced
+- **All 21 K4 scripts re-run** on 2026-12-10 in a scratch copy of the folder with the project venv (pandas 3.1.1,
+  numpy 2.5.5, scipy 1.18.1): every script exits 0 and every output is **byte-identical** to the author's except two,
+  both caused by a loader (`apexdata.py`) change dated 2026-12-04, after the author's run: T1 changes only for the micro
+  M2K at 1m-15m (G 10.6 → 10.1, b 0.565 → 0.582; parents and P1.1-P1.3 unchanged), and T5 gains a `sibling_offset_step`
+  evidence label (numbers unchanged). The three pre-registration hashes (`093d58d3…`, `3b083845…`, `21e5d904…`) match
+  the files.
+- **Lookahead audit of the code:** the T2/T18 normalisers are lagged one bar; the T14 clock is estimated on the previous
+  year and A* is lagged; T13 knows P_F and P_R at the reopen and scores only later bars; T17 and T20 use lagged ATR. T19
+  uses a two-sided reference (neighbouring on-contract closes), acceptable because it is a descriptive data audit, not a
+  signal. No leakage found.
+- **Re-derived:** GC − spot basis at S 5,048, r − l 4%, 2 months: $33.8 continuous / $33.7 linear = 1.08 GC 1h ATR
+  (6 months: $102 = 3.27 ATR); gold contango 25-42 bp per month at 3-5%; SI +128 bp → 5.1% (3 months) or 7.7% (2
+  months); MGC/SIL notional shares 0.40 / 0.70 from the median ratios.
+- **T19** median |d| 311.5 bp, 7.03 ATR1h, monthly medians; **T21** OVX/GVZ percentiles 98.4 / 99.3; **T12** micro
+  table; **T24** WASDE ratios; **T1b** CL 86.1%, GC 44.2%: byte-identical re-runs.
+- CFTC press release 8315-20 (search excerpt): fall "from $17.73 per barrel to settle at −$37.63"; interim staff
+  report excerpt: intraday low −$40.32. Official documentation, matches the document.
+
+### Residual concerns
+- No second contract month is held, so no clean commodity curve measurement exists; carry and convenience-yield
+  statements stay L4.
+- The CME product holiday calendars were not opened; holiday detection used computed US holidays.
+- The GC vendor file's interleaved contract months cannot be identified; the "far deferred month" reading stays a
+  hypothesis (RESULTS deviation 11).
+- Spot metals (XAUUSD/XAGUSD) remain untested (no data); `syminfo.type` for spot metals by feed is unknown.
