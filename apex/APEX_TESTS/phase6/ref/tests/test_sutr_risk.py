@@ -303,10 +303,7 @@ class TestStopAndLadder(unittest.TestCase):
 
     def test_ladder(self):
         """Rungs 3, 6, 10, 5, 2, 7, 8, 9 and OK on one geometry (C 1000, A 10, T 1010, S = 10)."""
-        pool = [liq(T.KD_SSL, -1, 990.0)]
-        cases = [
-            (dict(), int(T.TradeState.OK), 0, 0),                                   # c = 0.6152: CRR 0.06152 -> 6
-        ]
+        pool = [liq(T.KD_SSL, -1, 990.0)]                       # c = 0.6152 (ES BASE): CRR 0.06152 -> rung 6
         _, _, o = self.run1(pool)
         p = o.plan[1]
         self.assertAlmostEqual(p.crr, 0.06152, 12)
@@ -337,7 +334,6 @@ class TestStopAndLadder(unittest.TestCase):
             _, _, o = self.run1(good, up=1030.0, m14=m14)
             self.assertEqual((o.plan[1].tradeState, o.plan[1].tradeRung, o.plan[1].tradeN),
                              (int(T.TradeState.MARGINAL), rung, n))
-        self.assertTrue(cases)
 
     def test_fixed_sizing(self):
         """ARCH §11.2: Fixed contracts gate on CRR'_fix = (c + S gap_R)/(1.9 A) with the CRR bands."""

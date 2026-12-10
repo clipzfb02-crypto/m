@@ -23,7 +23,8 @@ pre-registered statistic (VALIDATION_PLAN §3).
 Real modules: sutr_forecast.py (M20), sutr_foundation.py (M01, M02), sutr_sessions.py (M12, M14), sutr_htf.py (M13),
 sutr_structure.py (M03, M08, M18), sutr_volatility.py (M09, M10, M16), sutr_lifecycle.py (M06), sutr_liquidity.py
 (M04, M05, M07), sutr_ranking.py (M17). STAND-IN (a fixture of this script, never SUT-R): M21 (resolve inert, f_shift
-0: the BUILD_PLAN S10 stub; sutr_calibration.py does not exist yet).
+0: the BUILD_PLAN S10 stub). sutr_calibration.py is another writer's work in progress and is deliberately not loaded:
+M20 and M22 read nothing from M21, so these checks do not depend on it.
 
     $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/smoke_sutr_forecast.py [--bars 2000] [--no-stress]
 """
@@ -278,7 +279,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     print("real: M20 sutr_forecast.py, M01/M02 sutr_foundation.py, M12/M14 sutr_sessions.py, M13 sutr_htf.py, "
           "M03/M08/M18 sutr_structure.py, M09/M10/M16 sutr_volatility.py, M06 sutr_lifecycle.py, M04/M05/M07 "
-          "sutr_liquidity.py, M17 sutr_ranking.py; STAND-IN: M21 (inert resolve, f_shift 0)")
+          "sutr_liquidity.py, M17 sutr_ranking.py; "
+          "STAND-IN: M21 (inert resolve, f_shift 0; sutr_calibration.py not loaded)")
     ok = True
     for name in a.data:
         sym, tf = name.split("_")

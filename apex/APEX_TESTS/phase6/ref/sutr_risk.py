@@ -58,6 +58,9 @@ READINGS (also in notes/forecast_risk.md)
        cross-check compares engine bars only.
   AR-7 Comparisons (bands 0.05 / 0.10, CMR_H 0.10, the N cut 0.005): raw doubles by default; scenario key
        "m22_compare" = "tv9" applies TradingView's nine-digit operator rounding (ref_s13 compare "tv9").
+  AR-8 A futures symbol with a preset root but no session template (e.g. an EUREX prefix): the preset applies (A-42,
+       by type and root), so the cost is ESTIMATED and CRR a readout, while R-42 makes CRR', CRR'_fix, gap_R and
+       L_real na and the ladder stops at rung 11 "gap risk unknown: no session template" (gapUnknown True).
 """
 from __future__ import annotations
 
