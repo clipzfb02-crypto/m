@@ -126,8 +126,8 @@ Each reading is also an archIssue in the Phase 6 report (the module docstring ho
   errors; (e′) off above 1h and (e) false on a na tercile; missing inputs raise; the four bit-identical real-window
   cross-checks above; M12's session bucket = F-45 through the engine (E0-E2) on NQ 1h and ES 5m across DST.
 - Every `tests/test_*.py` file passes: calibration 25, engine scaffold 21, foundation 40, lifecycle 50, liquidity 65,
-  ranking 46, signal 60, structure 40, htf 25, sessions 47, volatility 53, types 42, plus the untracked
-  `test_sutr_forecast.py` 17 and `test_sutr_risk.py` 20 of another writer (present in the working tree, not mine).
+  ranking 46, signal 60, structure 40, htf 25, sessions 47, volatility 53, types 42, plus
+  `test_sutr_forecast.py` 17 and `test_sutr_risk.py` 20 of the forecast_risk writer (not mine).
 - `tests/smoke_calibration.py`: E0-E15 on the first 2,000 bars of NQ 1h and ES 5m with every provider file that exists
   (inert stand-ins only for M20, M22, M23, which M21 does not read), each with a 1,500-bar prefix re-run (identical M21
   outputs on every shared engine bar), and to completion on S05, S19, S21, S22, S24, S30. Invariant violations: 0
