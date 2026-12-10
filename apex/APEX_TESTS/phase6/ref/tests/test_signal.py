@@ -382,16 +382,23 @@ class TestFast(unittest.TestCase):
         st = S.M23StateX()
         S.m23_core(st, sig(i=20, cfg=cfg), cfg)
         out = S.m23_core(st, sig(i=21, cfg=cfg), cfg)
-        self.assertEqual(out.reasonCode, N.N15_LEVEL_MARKED)                            # same key, first
-        out = S.m23_core(st, sig(i=22, T_up=121.0, cfg=cfg), cfg)
-        self.assertEqual(out.reasonCode, N.N16_COOLDOWN)                                 # new key, 2 bars after
+        # plot 17: N19 while the leading side's scenario is live (ARCH §13.6, R-47), although N15 also fails
+        self.assertEqual(out.reasonCode, N.N19_SCENARIO_LIVE)
         self.assertEqual(out.checkBits["P"], False)
-        for i in range(23, 26):
+        out = S.m23_core(st, sig(i=22, low=90.0, cfg=cfg), cfg)                          # stop touch: scenario ends
+        self.assertEqual(out.ended.state, int(ScenState.INVALIDATED))
+        self.assertEqual(out.reasonCode, N.N15_LEVEL_MARKED)                            # same key, no scenario live
+        out = S.m23_core(st, sig(i=23, T_up=121.0, cfg=cfg), cfg)
+        self.assertEqual(out.reasonCode, N.N16_COOLDOWN)                                 # new key, 3 bars after
+        self.assertEqual(out.checkBits["P"], False)
+        for i in range(24, 26):
             self.assertEqual(S.m23_core(st, sig(i=i, T_up=121.0, cfg=cfg), cfg).reasonCode, N.N16_COOLDOWN)
         out = S.m23_core(st, sig(i=26, T_up=121.0, cfg=cfg), cfg)                        # 26 - 20 = 6: cooldown over
-        self.assertEqual(out.reasonCode, N.N19_SCENARIO_LIVE)                            # the BUY scenario is live
+        self.assertEqual((out.markEvt, out.reasonCode), (1, None))
+        out = S.m23_core(st, sig(i=27, T_up=122.0, cfg=cfg), cfg)
+        self.assertEqual(out.reasonCode, N.N19_SCENARIO_LIVE)                            # the new BUY scenario
         # the SELL side is not blocked by the BUY scenario or the BUY cooldown; its emission replaces the BUY scenario
-        out = S.m23_core(st, sig(i=27, side=-1, cfg=cfg), cfg)
+        out = S.m23_core(st, sig(i=28, side=-1, cfg=cfg), cfg)
         self.assertEqual(out.markEvt, -1)
         self.assertEqual(out.ended.state, int(ScenState.REPLACED))
         self.assertEqual(out.scenEnd, (1, int(ScenState.REPLACED)))
@@ -501,12 +508,30 @@ class TestBalanced(unittest.TestCase):
     def test_cooldown_measured_at_qualifying_bar(self):
         self.step(20)
         self.step(21, close=100.25)                                                     # emission at 21
-        # flat bars: the BUY scenario (T 120, I 90) stays LIVE until emission + H = 31
+        o = self.step(22, T_up=121.0, low=90.0)                                         # BUY scenario invalidated
+        self.assertEqual(o.ended.state, int(ScenState.INVALIDATED))
         for i in range(22, 27):
-            o = self.step(i, T_up=121.0)
+            o = o if i == 22 else self.step(i, T_up=121.0)
             self.assertEqual(o.reasonCode, N.N16_COOLDOWN, i)                           # 26 - 21 = 5 < 6
-        o = self.step(27, T_up=121.0)                                                   # 27 - 21 = 6
-        self.assertEqual(o.reasonCode, N.N19_SCENARIO_LIVE)
+        o = self.step(27, T_up=121.0)                                                   # 27 - 21 = 6: arms
+        self.assertEqual((o.armed, o.reasonCode, o.n18), (True, N.N18_CONFIRMING, "confirming"))
+
+    def test_plot17_while_live_and_complete_M_bit(self):
+        # ARCH §13.6 / R-47: N19 while the leading side's scenario is live, whatever else fails
+        self.step(20)
+        o = self.step(21, close=100.25)                                                 # BUY emits at 21
+        o = self.step(22, vState=int(VState.EXPANDED))
+        self.assertEqual((o.reasonCode, o.firstFail), (N.N19_SCENARIO_LIVE, N.N5_VOL_EXPANDED))
+        o = self.step(23, side=-1, cmrH=0.5)                                            # SELL leads: its own check
+        self.assertEqual(o.reasonCode, N.N8_H_TOO_SHORT)
+
+    def test_failed_confirmation_sets_M_bit_with_earlier_failure(self):
+        # R-47 "checkBits are evaluated completely": N18 (confirmation failed) also when N5 fails first
+        self.step(20)
+        o = self.step(21, close=100.25, vState=int(VState.EXPANDED))
+        self.assertEqual((o.markEvt, o.pendingFail, o.reasonCode), (0, "Q or V check", N.N5_VOL_EXPANDED))
+        self.assertFalse(o.checkBits["M"])
+        self.assertTrue(o.checkBits["P"])
 
 
 class TestPlotsAndPlacebo(unittest.TestCase):
@@ -767,6 +792,72 @@ class TestGapUnknown(unittest.TestCase):
         self.assertTrue(S.gap_unknown(m22))
         m22.plan[1].costState = int(CostState.INCOMPLETE)                               # cost model first: N2 anyway
         self.assertFalse(S.gap_unknown(m22))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# cross-check with the Phase 5 O7 reference (independent verification, 2026-12-10; written from the same ARCH text)
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _ref_s15():
+    p5 = os.path.normpath(os.path.join(REF, "..", "..", "phase5", "ref"))
+    if p5 not in sys.path:
+        sys.path.insert(0, p5)
+    try:
+        import ref_s15_o7
+    except ImportError:                                  # pragma: no cover - the Phase 5 reference is in the repo
+        return None
+    return ref_s15_o7
+
+
+class TestCrossCheck(unittest.TestCase):
+    def setUp(self):
+        self.R = _ref_s15()
+        if self.R is None:                               # pragma: no cover
+            self.skipTest("apex/APEX_TESTS/phase5/ref/ref_s15_o7.py not importable")
+
+    def test_o7_matches_ref_s15_with_engine_skips(self):
+        # ARCH §12.8 / R-44 / MATH F-63: SUT-R's bar-by-bar record, advanced with random engine skips, equals
+        # ref_s15_o7.o7_trade (status, exit bar, fill, exit, net R, tie, gap) on a seeded random walk
+        R = self.R
+        rng = np.random.default_rng(11)
+        n, tick = 3000, 0.25
+        c = 1000.0 + np.cumsum(rng.choice([-1.0, 1.0], n) * rng.choice([0.25, 0.5, 1.0, 2.5], n))
+        o = c - rng.choice([-1.0, 1.0], n) * rng.choice([0.0, 0.25, 0.5, 4.0], n)
+        h = np.maximum(o, c) + rng.choice([0.0, 0.25, 1.0, 3.0], n)
+        l = np.minimum(o, c) - rng.choice([0.0, 0.25, 1.0, 3.0], n)
+        st = {R.TARGET: int(TradeStatus.TARGET), R.STOP: int(TradeStatus.STOP), R.TIME: int(TradeStatus.TIME),
+              R.INVALID: int(TradeStatus.INVALID_FILL)}
+        cfg = S.SigCfg(H=1, mode=int(Mode.FAST), tick=tick, open=o, high=h, low=l, close=c,
+                       time=np.arange(n, dtype=np.int64))
+        seen = set()
+        for k in range(3000):
+            H = int(rng.choice([1, 2, 5, 20, 60]))
+            bar = int(rng.integers(5, n - H - 2))
+            side = int(rng.choice([1, -1]))
+            Tp = round((c[bar] + side * rng.uniform(0.5, 12.0)) / tick) * tick
+            I = round((c[bar] - side * rng.uniform(0.5, 12.0)) / tick) * tick
+            Sx, cost = abs(c[bar] - I), 0.6
+            tr = S.TradeX(role=0, side=side, key=(0, 0, 0), emitT=0, emitBar=bar, H=H, T=Tp, I=I, c=cost, S=Sx,
+                          upto=bar)
+            i, done = bar, False
+            while not done and i < bar + H:
+                i = min(bar + H, i + int(rng.choice([1, 1, 2, 7])))
+                done = S.advance_trade(tr, cfg, i)
+            ref = R.o7_trade(o, h, l, c, bar, side, Tp, I, cost, Sx, H, tick)
+            self.assertEqual(int(tr.status), st[ref["status"]], (k, bar, side, Tp, I, H))
+            self.assertEqual(tr.exitBar, ref["exitBar"], k)
+            seen.add(int(tr.status))
+            if ref["status"] != R.INVALID:
+                self.assertEqual((tr.entry, tr.exit, int(tr.tie), int(tr.gap)),
+                                 (ref["fill"], ref["exit"], ref["tie"], ref["gap"]), k)
+                self.assertAlmostEqual(tr.netR, ref["netR"], delta=1e-12)
+        self.assertEqual(seen, {int(s) for s in st.values()})          # every status reached
+
+    def test_placebo_hash_matches_ref_s15(self):
+        rng = np.random.default_rng(5)
+        for tau in list(range(500)) + [int(v) for v in rng.integers(0, 10 ** 12, 2000)]:
+            self.assertEqual(S.placebo_side(tau), int(self.R.placebo_side(tau)), tau)
+            self.assertEqual(S.placebo_side(tau), self.R.placebo_side_float(float(tau)), tau)
 
 
 if __name__ == "__main__":

@@ -354,8 +354,9 @@ Display is Detailed or Debug.
 rules of the outcome registry (§10.1). In order on each engine bar: resolve the live scenario and the open O7
 records (entry at the next open, stop by touch with gaps, target by one-tick trade-through, stop first on a bar with
 both, time exit at emission + H, R = S = abs(C − I), invalid fills counted); the BALANCED pending confirmation of the
-previous bar; the Q± predicates (D, V, C, Q, M) for the leading side; the first failing check as the reason code
-(N0-N19 in §12.3 order); the persistence rules (one marker per (side, key) via the 200-key marked set, 6-bar
+previous bar; the Q± predicates (D, V, C, Q, M) for the leading side; the reason code (plot 17: na on emission
+bars, N18 while pending, N19 while the leading side's scenario is live, else the first failing check in §12.3 order;
+§13.6, R-47); the persistence rules (one marker per (side, key) via the 200-key marked set, 6-bar
 cooldown per side, none while that side's scenario is LIVE); emission (FAST at t; BALANCED pending to t + 1 with
 A_c ≠ −1); marker, mirror and placebo ledgers (placebo on `tau % H == 0`, permission-matched, F-65 hash mod
 67,108,859, default geometry 2.0 / 1.9 until 30 markers and then excluded from the verdict; rings of 300; ≤ 64 open);
@@ -371,9 +372,19 @@ Delivered (signal writer): M23 and M24 as above, with the logic in the pure func
 SigCfg)` and `m24_core(M24StateX, AlertIn)`; every value they read from another module is a plain field of `SigIn` /
 `AlertIn`, filled by `gather_m23` / `gather_m24` from `bo` and `es`. Not in this file (BUILD_PLAN S15b / M25,
 AI-S21): the three-way verdict (F-67), the "Here" interval and CS, the tooltip, outcome tags and labels; the rings
-and counters they read are kept on `M23StateX`. Tests: `tests/test_signal.py` (56 hand-checked cases); smoke:
-`tests/smoke_signal.py` (NQ 1h, 2,000 bars, FAST and BALANCED, through E16 with labelled stand-ins for M09, M18,
-M20, M22, M21 issue and M25).
+and counters they read are kept on `M23StateX`. Tests: `tests/test_signal.py` (60: 58 hand-checked, 2
+cross-checks); smoke: `tests/smoke_signal.py` (NQ 1h, 2,000 bars, FAST and BALANCED, through E16 with labelled
+stand-ins for M09, M18, M20, M22, M21 issue and M25).
+
+Independent verification (2026-12-10): the O7 engine matches `ref_s15_o7.o7_trade` and a third transcription of
+§12.8 / R-44 on 19,401 random NQ 1h trades (statuses, bars, fills, exits, net R, tie and gap flags; advanced with
+random engine skips); the scenario display matches a transcription of §9.5 / R-44 on 10,000 cases; the F-65 hash
+matches the reference's int and float forms on 25,000 τ (EX-27 statistics reproduce); EX-09 gives +0.816 / −1.041 R;
+an independent M23 state machine agrees on markers, `sm`, plots 1, 11, 12 and 17 over 1,200 fuzzed runs of 400 bars
+(FAST and BALANCED, both Range settings). Fixed: plot 17 now shows N19 whenever the leading side's scenario is live
+and N18 on the arming bar (§13.6, R-47; the draft showed N15/N16 first, AI-S30), and `checkBits["M"]` includes a
+failed confirmation when an earlier check fails (R-47 "evaluated completely"). `TestCrossCheck` in
+`tests/test_signal.py` keeps the O7 and hash comparisons with `ref_s15_o7` as regression tests.
 
 ## The per-bar record (`records`, `plots`)
 
@@ -642,8 +653,9 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     (plus one tag per line), 3/4/6 [L3], 5/7 [L4], 8 [K2·L4], 9-12 [L3], 13 [L1], 14 [L2], 15 [L3], provisional [L3].
   - AI-S29 classes 9-12 name the object as shown at the previous engine bar (it left the pool at E3): M24 keeps a
     one-bar snapshot of T± (name, price, DS) and a name cache of pool keys; the distance is (P − C_t)/A_t.
-  - AI-S30 plot 17 while a scenario is live: §13.6 / R-47 say N19, §12.3 says the first failing check in N0-N19
-    order. SUT-R keeps §12.3's order (N15/N16 show first; N19 when N0-N18 pass).
+  - AI-S30 plot 17 while a scenario is live follows §13.6 / R-47 (fixed in the verification, 2026-12-10): N19
+    whenever the leading side's scenario is live, N18 on the arming bar, na on emission bars, else the first failing
+    check in §12.3 order (the draft kept §12.3's order and showed N15/N16 first, against the ruling).
   - AI-S31 §3.1 row 23 lists M23's inputs without M14, but N4 and the placebo permission need the event windows;
     M23 reads `M14Out` (legal: M14 runs at E1).
   - AI-S32 ring order (R-59 D9): records closing on one engine bar enter the rings by (exit bar, open order).
@@ -831,7 +843,9 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
   - "(not an edge)" and type tags on classes 1-12;
   - the "CRR′fix" label;
   - read `f_crrP`;
-  - also R-5 selection for classes 10-12, R-42 N2, R-59 D9 ring order, complete `checkBits` (R-47).
+  - also R-5 selection for classes 10-12, R-42 N2, R-59 D9 ring order, complete `checkBits` (R-47);
+  - in the verification (2026-12-10): plot 17 precedence (N19 while the leading side is live, N18 pending; R-47) and
+    the N18 part of `checkBits["M"]` evaluated completely.
 - `sutr_types` (for the signal module): `M22Out.gapUnknown` (R-42, AI-S26); `M01Out.stdChart` (above).
 - `apex_math_reference.py`: B_max + 3 and the W_blk floor.
 

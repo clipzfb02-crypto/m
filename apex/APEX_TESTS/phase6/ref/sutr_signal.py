@@ -22,7 +22,8 @@ Order inside step E14 (ARCH §4.2 E14):
     3. the BALANCED pending of the previous bar: E16 A.6 confirmation at t + 1 -> emission (EMIT) or failure (N18);
     4. the checks N0-N14 for the leading side, then persistence (N15, N16, N19) and the mode checks (N17, N18);
     5. FAST: emission at t; BALANCED: PENDING armed at t (frozen T, I, C_t, plan snapshot);
-    6. the reason code (first failing check for the leading side, ARCH §12.3; R-47 plot 17);
+    6. the reason code (plot 17: na on emission, N18 pending, N19 while the leading side's scenario is live, else
+       the first failing check for the leading side in ARCH §12.3 order; §13.6, R-47, AI-S30);
     7. the placebo slot (tau mod H == 0; R-48); plots 1, 2, 11, 12, 17.
 An emission (step 3 or 5) replaces an opposite live scenario (REPLACED), opens the marker and mirror records,
 creates the Scen, joins the marked set (200, FIFO) and stamps the per-side cooldown clock.
@@ -121,10 +122,12 @@ Readings added with the rulings (each also in the README "Open items" and in thi
            name, price and DS (or "rank r of N" / "unranked") are those shown at the previous engine bar (M24 keeps a
            one-bar snapshot of T± and a name cache of pool keys); the distance is (P - C_t)/A_t. The E2 sentence keeps
            "[provisional]" (R-51).
-    AI-S30 Plot 17: §13.6 / R-47 say "N19 while the leading side's scenario is live", §12.3 says the first failing
-           check in N0 ... N19 order. SUT-R keeps §12.3's order: while that side's scenario is live the plot shows an
-           earlier failure first (typically N15 for the scenario's own key or N16 in its first 6 bars); N19 appears
-           when N0-N18 pass (a new key on the live side after the cooldown).
+    AI-S30 Plot 17 follows ARCH §13.6 and R-47 (verifier fix, 2026-12-10): na on emission bars; N18 while BALANCED is
+           pending (the arming bar); N19 whenever the leading side's scenario is live, whatever else fails (the state
+           is not NEUTRAL, so §12.3's "NEUTRAL reason" does not apply); otherwise the first failing check in §12.3
+           order, with N18 "confirmation failed". The writer's draft showed an earlier failure first (typically N15
+           for the scenario's own key), which contradicts the ruling the Pine is built to (BUILD_PLAN S14).
+           checkBits "M" includes N18 even when an earlier check fails (R-47 "evaluated completely").
     AI-S31 ARCH §3.1 row 23 lists M23's inputs as M01, M09, M13, M16, M17, M18, M20, M22: no M14, although N4 and the
            placebo permission need the event windows. SUT-R reads M14Out (M14 runs at E1, so the read is legal).
     AI-S32 [R-59 D9] Records that close on one engine bar enter the rings in (exit bar, open order); the open order
@@ -863,9 +866,16 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
             st.pendArmed += 1
             out.armed = True
     st.prevQP = qp_key
-    # 6. reason code (§12.3 order; R-47: na on emission bars; AI-S30)
+    # 6. reason code (plot 17; ARCH §13.6 and R-47: na on emission bars, N18 while pending, N19 while the leading
+    #    side's scenario is live; otherwise the first failing check in §12.3 order; AI-S30)
+    n18 = bal and (out.armed or failed_side == s or (qp and not transition))      # s != 0 is implied
     if out.markEvt != 0:
         reason = None
+    elif out.armed:
+        reason = int(N.N18_CONFIRMING)
+        out.n18 = "confirming"
+    elif p_live:
+        reason = int(N.N19_SCENARIO_LIVE)
     elif first is not None:
         reason = first
     elif p_marked:
@@ -874,16 +884,14 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
         reason = int(N.N16_COOLDOWN)
     elif m_htf:
         reason = int(N.N17_HTF_OPPOSED)
-    elif bal and (out.armed or failed_side == s or (qp and not transition)):
+    elif n18:
         reason = int(N.N18_CONFIRMING)
-        out.n18 = "confirming" if out.armed else "failed"
-    elif p_live:
-        reason = int(N.N19_SCENARIO_LIVE)
+        out.n18 = "failed"
     else:                                                   # pragma: no cover - every path above is exhaustive
         raise AssertionError(f"M23: no reason code and no emission at bar {i}")
     out.reasonCode = reason
     bits["P"] = not (p_marked or p_cool or p_live)
-    bits["M"] = not (m_htf or reason == int(N.N18_CONFIRMING))
+    bits["M"] = not (m_htf or n18)                          # evaluated completely (R-47), not only past N0-N17
     out.checkBits = bits
     # 7. placebo slot, plots
     _placebo(st, out, x, cfg)

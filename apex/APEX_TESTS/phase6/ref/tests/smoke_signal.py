@@ -5,7 +5,8 @@ E5-E7 (sutr_liquidity.py) and E10 (sutr_ranking.py), and that the signal and ale
   - no marker on a bar whose decision bar failed a check N0-N14 for that side (FAST: the bar itself; BALANCED: the
     armed bar t, with the emission at t + 1 and the A.6 conditions true at t + 1);
   - no (side, key) marked twice while it is in the 200-key set; same-side decision bars >= 6 bars after the last
-    emission; no marker while that side's scenario is live; emission bars carry no reason code, other bars one code;
+    emission; no marker while that side's scenario is live; emission bars carry no reason code, other bars one
+    code (N18 when armed, N19 while the leading side's scenario is live: ARCH §13.6 / R-47);
   - the scenario and plot 1 agree; every scenario ends within H bars; every closed O7 record has bars <= H, a finite
     net R, an exit not before its fill, and TIME exits exactly at emission + H; mirror opened with every marker;
   - at most one bundled alert() per bar; no class fires the same dedupe key twice in a row; every message line carries
@@ -155,7 +156,8 @@ class CheckedEngine(E.Engine):
         self.viol = {k: 0 for k in ("markerOnFailedCheck", "balancedTiming", "a6Conditions", "markedTwice",
                                     "cooldown", "liveSameSide", "reasonCode", "plot1", "scenLength", "recordBars",
                                     "recordNetR", "recordOrder", "timeExit", "mirror", "bundles", "dedupe", "tagScan",
-                                    "notEdgeScan", "minusScan", "commaScan", "nanScan", "armedWhileLive")}
+                                    "notEdgeScan", "minusScan", "commaScan", "nanScan", "armedWhileLive",
+                                    "plot17State")}
         self.paths = {"emission": False, "armed": False, "confirmed": False, "placeboSlot": False,
                       "placeboOpened": False, "replaced": False}
         self.reasons, self.fails, self.ends, self.statuses, self.classes = set(), set(), set(), set(), set()
@@ -224,6 +226,12 @@ class CheckedEngine(E.Engine):
                 self._bad("mirror", i, str(roles))
         elif o.reasonCode is None or not 0 <= int(o.reasonCode) <= 19:
             self._bad("reasonCode", i, str(o.reasonCode))
+        else:                                 # ARCH §13.6 / R-47: N18 while pending, N19 while the lead side is live
+            lead_live = (o.leadSide != 0 and st.scen is not None and st.scen.state == int(T.ScenState.LIVE)
+                         and st.scen.side == o.leadSide)
+            want = 18 if o.armed else (19 if lead_live else None)
+            if want is not None and int(o.reasonCode) != want:
+                self._bad("plot17State", i, f"{o.reasonCode} (want {want})")
         if o.ended is not None and o.ended.state == int(T.ScenState.REPLACED):
             self.paths["replaced"] = True
         if o.armed and st.scen is not None and st.scen.state == int(T.ScenState.LIVE) \
