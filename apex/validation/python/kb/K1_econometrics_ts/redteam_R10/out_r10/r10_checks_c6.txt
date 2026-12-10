@@ -1,0 +1,4 @@
+
+=== C6 RTY 1h logistic AUC: moving-block bootstrap CI ===
+  RTY 1h: test n=2494, AUC 0.5427; moving-block bootstrap (block 48 bars, 2000 draws) 95% CI [0.501, 0.593]; share of draws <= 0.5: 0.024
+  NQ 1h: test n=2494, AUC 0.5139; moving-block bootstrap (block 48 bars, 2000 draws) 95% CI [0.482, 0.563]; share of draws <= 0.5: 0.144

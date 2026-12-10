@@ -138,7 +138,9 @@ volatility ratios): regressions on price levels are spurious (§10).
      pair (x_{t−H}, y_{t−H}); updating with (x_t, y_t) is look-ahead. (Spec Part XXVII.7.)
   2. **Numerical stability.** RLS with forgetting and a very diffuse start (P₀ = 10⁸·I) lost positive-definiteness
      (minimum eigenvalue −0.033) and ended 0.43 away from the exact solution; re-symmetrising P = ½(P + P′) each bar
-     or starting with P₀ ≤ 10⁴·I restored exactness [K1-T0c]. Pine floats are 64-bit like numpy, so the same applies.
+     restored exactness (2e-16), while starting with P₀ = 10⁴·I without symmetrising cut the error to 5e-6 (accurate,
+     not exact) [K1-T0c; R10 re-run identical]. If Pine floats are 64-bit like numpy, the same applies
+     [unverified: R10 found no statement of float precision in the local Pine v6 docs mirror].
 - Cost: `matrix.inv` on every bar of a long history counts against the total execution-time limit; loops are limited to
   500 ms per bar [DOC: writing_scripts/limitations.md, opened]. Fit offline; ship coefficients.
 
@@ -163,7 +165,7 @@ worse than zero):
 | training mean | −1.08 % | −1.06 % | −0.32 % | +0.02 % | −0.22 % | −0.14 % |
 | OLS (σ-scaled target) | −0.77 % | −1.71 % | −1.81 % | −0.35 % | −6.15 % (t 3.5) | −0.53 % |
 | Huber | −2.14 % | −3.00 % | −1.65 % | −0.33 % | −3.21 % (t 2.5) | −0.23 % |
-| Ridge (TS-CV) | −0.99 % | −1.03 % | −0.34 % | **+0.12 %** | −0.30 % | −0.47 % |
+| Ridge (TS-CV) | −0.99 % | −1.03 % | −0.34 % | **+0.12 %** | −0.30 % (t 2.1) | −0.47 % |
 | Lasso (TS-CV) | −1.08 % (0 kept) | −1.06 % (0) | −0.32 % (0) | +0.02 % (0) | −0.22 % (0) | −0.48 % (12 kept) |
 | Elastic net (TS-CV) | −1.08 % (0) | −1.06 % (0) | −0.32 % (0) | +0.02 % (0) | −0.22 % (0) | −0.45 % (10) |
 | OLS raw target | −3.57 % | −7.24 % (t 3.1) | −7.51 % (t 2.6) | −3.74 % | −3.19 % (t 3.2) | −1.92 % (t 2.9) |
@@ -173,7 +175,9 @@ Reading:
 - **The in-sample "evidence" is an artefact of how it is measured.** F-tests reject at 1 % on 5/6 series, but the
   residuals have DW ≈ 2/H (the overlapping-target signature) and strong heteroskedasticity, so classical SEs are invalid
   (§3-§4). Under HAC(12) SEs almost nothing survives (0-1 coefficients on CME; 4 of 14 on BTC with 47,400 rows).
-- **Out of sample nothing beats zero.** The best cell is ridge on RTY at +0.12 % (DM t −0.32, i.e. noise). Pre-registered
+- **Out of sample nothing beats zero.** The best cell is ridge on RTY at +0.12 % (DM t −0.32, i.e. noise). The
+  table had left one significantly *worse*-than-zero cell unflagged: CL ridge, DM t 2.09, now marked (CL training mean,
+  lasso and elastic net are at t 1.98) [K1-T8 `t8_oos.csv`; added by R10]. Pre-registered
   P19 ("every mean model ≤ 0.5 % OOS R² on ≥ 5/6") → **pass, 6/6**.
 - **Regularisation "works" by switching the model off.** Time-series cross-validated lasso and elastic net chose the
   all-zero solution on all five CME series: the CV itself concluded there was no signal. Ridge shrinks toward zero and is
@@ -183,7 +187,9 @@ Reading:
 - These results agree with every earlier APEX experiment that forecast direction: E1 (0/99 tests beat the random walk),
   E9 (trend/momentum features redundant, 2-3 effective dimensions, as quoted in E15's prior) and study:quant_regime
   (signed trend features never improve OOS log loss by more than 0.25 %, as quoted in E9's prior). E15 (ML vs
-  heuristics) had no results yet when this was written.
+  heuristics, results now in its report; R10 update): at H = 20 and 60 no model beat the ZERO/TREND baselines on any of
+  12 dataset cells, and the ML models were often much worse (median log-loss change vs ZERO at H = 20: gradient boosting
+  −11.3 %, logistic −6.2 %); no ML deployment was justified [E15, read by R10].
 
 ### H. Failure
 Regression forecasts fail (spec §8.6 asks for this explicitly) when: the target overlaps (inflated t, DW ≈ 2/H); errors
@@ -346,8 +352,9 @@ designs (Hoerl & Kennard 1970, §7).
 
 ### C. Mechanism
 Many technical indicators are transformations of the same few quantities. The OLS slope, the rate of change and the
-EMA slope are all weighted averages of past returns (atlas 11 §3.10 gives corr(OLS slope, ROC) ≈ 0.93 under iid returns),
-so they carry one piece of information, not three (spec Part XXVII.15).
+EMA slope are all weighted averages of past returns (atlas 11 §3.10 gives corr(OLS slope, ROC) ≈ 0.93 under iid returns
+for windows of the same 20 returns; with T8's windows, a 20-bar slope spanning 19 returns against a 20-bar ROC, the iid
+value is 0.911 [R10 C1]), so they carry one piece of information, not three (spec Part XXVII.15).
 
 ### D. Mathematics
 - VIF_j = 1/(1 − R_j²), where R_j² is from regressing x_j on the other regressors; the SE of β̂_j is inflated by √VIF_j.
@@ -541,12 +548,20 @@ Direction of the 12-bar return (14 features, L2-penalised, same split as §2):
 | BTC 1h | 0.69678 | 0.69503 | −0.00174 | 0.528 |
 
 The model is worse than the base rate on 6/6. Pre-registered P20: gain < 0.002 nats on ≥ 5/6 → **pass, 6/6**; AUC in
-[0.47, 0.54] → **5/6** (RTY 0.543, while its log loss is still worse than the base rate; with ~2,500 overlapping test
-rows the effective n is ~200, so this AUC is within noise — not tested formally).
+[0.47, 0.54] → **5/6** (RTY 0.543, while its log loss is still worse than the base rate). R10 tested the RTY AUC: a
+moving-block bootstrap of the test block (blocks of 48 bars, 2,000 draws) gives a 95 % interval of [0.501, 0.593], with
+2.4 % of draws ≤ 0.5 (NQ 0.514: [0.482, 0.563]). So the RTY ranking is marginally better than chance, not clearly
+noise. It would not survive Holm across the six series (a one-sided p of about 0.024 against a 0.0083 threshold), and
+with worse log loss it is the "ranks slightly, miscalibrated" case in H below [R10 C6, `redteam_R10/out_r10/`].
 Cross-reference (where logistic regression does work): E3's OOS-checked touch model (log distance, its square,
 ln(ATR14/ATR100)) and E4's empirical first-passage surface. E15's prior (from study:calib_ml, as quoted in E15 §A0)
-is that no online learner beat the distance-matched touch baseline on clean data (best −0.06 … +0.15 % log loss); E15's
-own results section was still empty when this document was completed (2026-11-30).
+is that no online learner beat the distance-matched touch baseline on clean data (best −0.06 … +0.15 % log loss). E15's
+results are now complete (read by R10; this sentence replaces "results section still empty"). Only the 15-feature
+logistic (LR15) beat the recalibrated driftless first-passage benchmark (HEUR1): 8/12 datasets by bootstrap, exactly
+7/12 under the HAC and day-level sign-flip tests of E15's own red-team pass. No model beat HEUR2, which is E3's
+low-dimensional logistic (distance spline + ln(ATR14/ATR100) + side). LR15 failed coefficient sign stability (7/12
+against the 8 required), so no ML model was deployed [E15]. This supports the low-dimensional logistic surface over
+richer learners.
 
 ### H. Failure
 - Probabilities from a direction logistic look "calibrated" near 0.5 because they never leave 0.5: calibration without
@@ -648,9 +663,10 @@ independent (spurious regression). If a linear combination of I(1) series is sta
 level regression is meaningful.
 
 ### B. Foundation
-Granger & Newbold (1974), *J. Econometrics* 2(2):111-120 [PR, search-verified in the TIME_SERIES session]. Phillips (1986)
-derived the asymptotics (the t-statistic diverges) [PR, unverified: the bibliographic record was not found in this
-session]. Engle & Granger (1987), "Co-integration and error correction: representation, estimation, and testing",
+Granger & Newbold (1974), *J. Econometrics* 2(2):111-120 [PR, search-verified in the TIME_SERIES session]. Phillips (1986),
+"Understanding spurious regressions in econometrics", *J. Econometrics* 33(3):311-340, doi
+10.1016/0304-4076(86)90001-1, derived the asymptotics (the t-statistic diverges) [PR, search-verified by R10:
+bibliographic record only]. Engle & Granger (1987), "Co-integration and error correction: representation, estimation, and testing",
 *Econometrica* 55(2):251-276 [PR, search-verified: representation theorem, two-step estimator, tests with Monte-Carlo
 critical values].
 
@@ -704,8 +720,9 @@ Median |t| = 4.59, 14.65, 48.30 at T = 100, 1,000, 10,000 (|t|/√T = 0.46-0.48)
 
 Reading:
 - **No cointegration is demonstrated** in any of the 9 pair × sample tests at 5 % (p 0.08-0.71). The first halves come
-  closest (p 0.08-0.11), the second halves are far away (p 0.33-0.71): an index "spread" that looked tight for six months
-  stopped mean-reverting in the next six. One year is short for an EG test (low power, H below), so this is "not
+  closest (p 0.08-0.11), the second halves are far away (p 0.33-0.71). Neither half rejects at 5 %, so no half can be
+  called "mean-reverting"; the pattern only shows that a spread's apparent tightness changes from one half to the next
+  (R10 removed an overclaim here). One year is short for an EG test (low power, H below), so this is "not
   demonstrated", not "proved absent".
 - **The level regressions look excellent and mean nothing:** R² up to 0.99 with DW ≈ 0.005 is exactly the simulated
   spurious-regression pattern above. Level betas move 11-71 % between halves (YM ~ ES 0.68 → 1.17).
@@ -732,8 +749,8 @@ must be built from returns.
 - Level regressions, level correlations, "regression channels" between symbols → **EXCLUDE**.
 
 ### K. Sources
-Granger & Newbold (1974) [PR, search-verified]; Phillips (1986) [PR, unverified]; Engle & Granger (1987) [PR,
-search-verified]; statsmodels `coint` [DOC, used].
+Granger & Newbold (1974) [PR, search-verified]; Phillips (1986) [PR, search-verified by R10]; Engle & Granger (1987)
+[PR, search-verified]; statsmodels `coint` [DOC, used].
 
 ---
 
@@ -794,8 +811,8 @@ The forecastable objects are second moments and distribution shape; first moment
 
 ### H. Failure
 - DM on overlapping losses without HAC; "OOS" blocks that were used for tuning; choosing the best of many models and
-  testing only the winner (use Holm or a reality-check style correction; White 2000 and Hansen 2005 SPA [PR, unverified
-  in this session]).
+  testing only the winner (use Holm or a reality-check style correction; White 2000 and Hansen 2005 SPA [PR, search-verified by R10:
+  bibliographic records only, §16]).
 - Using MSE to compare volatility forecasts against squared returns (dominated by outliers; use QLIKE).
 
 ### I. Validation
@@ -859,14 +876,16 @@ Goyal (2008) [search-verified]; Patton (2011) [atlas-verified]; atlas 11 §3.20,
 | T1b | Spurious regression: share \|t\| > 1.96 > 50 % in levels, ≈ 5 % in differences | levels 92.6 % (> 50 %); differences 5.0 % | **pass** |
 | T1-coint | Engle-Granger on NQ~ES, YM~ES, RTY~ES (exploratory, no prediction) | no EG rejection at 5 % in 9/9 pair × sample tests (p 0.08-0.71); levels R² 0.43-0.99 with DW ≤ 0.017 | exploratory |
 | P19 | Every mean model OOS R² ≤ 0.5 % on ≥ 5/6 | max +0.12 %; 6/6 | **pass** |
-| P20 | Logistic OOS gain < 0.002 nats on ≥ 5/6; AUC in [0.47, 0.54] | gain < 0.002 on 6/6 (all negative); AUC in range 5/6 (RTY 0.543) | **pass** (AUC part 5/6, as allowed by "≥ 5/6" reading of the family) |
+| P20 | Logistic OOS gain < 0.002 nats on ≥ 5/6; AUC in [0.47, 0.54] | gain < 0.002 on 6/6 (all negative); AUC in range 5/6 (RTY 0.543, bootstrap 95 % CI [0.501, 0.593]) | **pass on the log-loss clause (6/6); AUC clause 5/6**. The clause has no "≥ 5/6" of its own, so read per series it **fails** on RTY (R10) |
 | P21 | QR gain ≥ 5 % at τ = 0.1 and 0.9 on ≥ 5/6; < 1 % at τ = 0.5 | tails 2/6 (τ = 0.9 alone: 6/6; τ = 0.1 alone: 2/6); median 6/6 | **fail** (tails), pass (median) |
 | P22 | Classical SE more \|t\| > 2 than HAC on ≥ 5/6; max VIF of trend trio > 10 | 5/6; 6/6 | **pass** |
 
 Deviations from PREREG: (1) T8's first run (06:29 UTC) was cut off by the session limit after the CME series; the rerun
 (20:48 UTC) replaced a Python rolling-apply by an exact convolution for the 20-bar OLS slope (verified identical, max
 difference 0.0) and added an exploratory, non-pre-registered sign-stability check (§5). (2) P20's AUC clause is scored
-literally above: 5/6 in range. No threshold was changed.
+literally above: 5/6 in range. PREREG gives that clause no count of its own, so the "≥ 5/6" reading is the author's;
+R10 reports both readings. No threshold was changed. (3) `PREREG.md` says deviations go in a `RESULTS.md`; none
+exists, and the deviations are recorded here and in TIME_SERIES §12 instead (R10).
 
 ---
 
@@ -878,9 +897,9 @@ literally above: 5/6 in range. No threshold was changed.
    asymmetric scale model for the M20 cone should be tested (EC-V7), not assumed.
 3. **Clark-West not run.** Stated in §11; unnecessary for T8's clear losses, but required in Phase 6 for any nested
    candidate that comes close to zero.
-4. **Reality-check / SPA corrections** (White 2000; Hansen 2005) are cited from memory and unverified in this session; the
-   Phase 6 library (E5) uses Holm and DSR/PBO instead.
-5. **Phillips (1986)** bibliographic record not verified (web search did not return it).
+4. **Reality-check / SPA corrections** (White 2000; Hansen 2005): R10 verified the bibliographic records (§16) but
+   none was run here; the Phase 6 library (E5) uses Holm and DSR/PBO instead.
+5. **Phillips (1986)**: bibliographic record verified by R10 (§16); the full text was not read.
 6. **NQ 5m long sample** (2022-2025, used by E2/E3/E15) was not used here; repeating T8 on it would test whether three
    years change any conclusion.
 7. **Return betas drift.** Between the two halves of the year, the 1h return beta of NQ on ES moved 1.15 → 1.25 and of
@@ -929,9 +948,13 @@ web search result; full text not read) unless marked otherwise:
   [search-verified in the TIME_SERIES session]
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *J. Econometrics*
   160(1):246-256. [atlas-verified]
-- Unverified (cited from memory, not checked in this session): Phillips, P. C. B. (1986), Understanding spurious
-  regressions in econometrics, *J. Econometrics* 33; White, H. (2000), A reality check for data snooping,
-  *Econometrica* 68; Hansen, P. R. (2005), A test for superior predictive ability, *JBES* 23.
+- Search-verified by R10 (2026-12-10; bibliographic record and abstract only, full text not read; previously listed
+  here as unverified):
+  - Phillips, P. C. B. (1986). Understanding spurious regressions in econometrics. *Journal of Econometrics*
+    33(3):311-340. doi 10.1016/0304-4076(86)90001-1.
+  - White, H. (2000). A reality check for data snooping. *Econometrica* 68(5):1097-1126. doi 10.1111/1468-0262.00152.
+  - Hansen, P. R. (2005). A test for superior predictive ability. *Journal of Business & Economic Statistics*
+    23(4):365-380. doi 10.1198/073500105000000063.
 
 Educational / standard results [EDU]: Gauss-Markov theorem; GLS/WLS; VIF and condition numbers; logistic GLM and IRLS;
 Bayesian interpretation of ridge/lasso; Breusch-Godfrey and Hansen-Hodrick SEs (unverified as specific citations).
@@ -950,3 +973,85 @@ TIME_SERIES.md (this folder pair).
 Code and outputs (all in `apex/validation/python/kb/K1_econometrics_ts/`): `t8_regression.py` → `out/t8_regression.txt`,
 `t8_diag.csv`, `t8_oos.csv`, `t8_quant.csv`; `t0b_econ_checks.py` → `out/t0b_econ_checks.txt`; `t0c_rls_check.py` →
 `out/t0c_rls_check.txt`; `t1_unitroot.py` → `out/t1_unitroot.txt` (T1b and Engle-Granger); `PREREG.md`.
+
+---
+
+## Red-team review (R10)
+
+Independent red team, 2026-12-10. R10 did not write this document and checked it against the code and outputs in
+`apex/validation/python/kb/K1_econometrics_ts/`, the APEX experiment reports and the local Pine v6 docs mirror. R10's
+own scripts and outputs are in `K1_econometrics_ts/redteam_R10/`:
+- `rerun.py` runs the author's scripts unchanged, writing to `out_rerun/`.
+- `r10_checks.py`, modes c1-c6, writes to `out_r10/` (seed 20261210).
+
+**Verdict: pass with fixes.** The tables and conclusions reproduce. The fixes are corrections of detail, stale
+cross-references, two overclaims and source upgrades. No decision category changed.
+
+### Changes made in this document
+1. **§2 F (RLS):** "P₀ ≤ 10⁴·I restored exactness" was wrong. `t0c_rls_check.txt` shows a 5e-6 error without
+   symmetrisation, so it now reads "accurate, not exact"; only symmetrisation gives 2e-16. "Pine floats are 64-bit" is
+   now marked unverified: the local Pine v6 mirror does not state float precision.
+2. **§2 G:** the CL ridge cell now shows its DM t of 2.1 (`t8_oos.csv`: 2.09); the reading notes it. The stale "E15 had
+   no results yet" is replaced by E15's actual result: direction 0/12 against ZERO and TREND, and no ML deployment.
+3. **§5 C:** corr(slope, ROC) ≈ 0.93 holds for equal windows. With T8's windows (a 20-bar slope over 19 returns against
+   a 20-bar ROC) the iid value is 0.911 (R10 C1).
+4. **§8 G:** "this AUC is within noise — not tested formally" is replaced by a test. The RTY 1h AUC of 0.543 has a
+   moving-block bootstrap 95 % CI of [0.501, 0.593], with 2.4 % of draws ≤ 0.5. That is marginal, and it would not
+   survive Holm over six series. The stale "E15 results section still empty" is replaced by E15's touch-model results:
+   - LR15 beat HEUR1 on 8/12 by bootstrap and on 7/12 under robust tests;
+   - no model beat HEUR2;
+   - LR15 failed sign stability.
+5. **§10 B, G, K:** Phillips (1986) is now search-verified. In §10 G, "a spread that looked tight … stopped
+   mean-reverting" was removed: neither half rejects at 5 % (p 0.08-0.11 at best), so no half can be called
+   mean-reverting.
+6. **§11 H, §15 items 4-5, §16:** Phillips (1986), White (2000) and Hansen (2005) moved from "unverified" to
+   search-verified, with full records: volume, issue, pages and DOI.
+7. **§14 P20:** the AUC clause has no "≥ 5/6" of its own. The verdict now gives both readings: log-loss clause 6/6; AUC
+   clause 5/6, which fails if read per series. A third deviation was added: `PREREG.md` promises a `RESULTS.md` that does
+   not exist.
+
+### What R10 reproduced
+- **PREREG hash:** `sha256(PREREG.md)` = d298efd3…1e8e, the same as `out/prereg.sha256`.
+- **T8:** re-run end to end with the author's code.
+  - `t8_regression.txt` is identical apart from progress lines.
+  - `t8_quant.csv` is byte-identical.
+  - `t8_oos.csv` and `t8_diag.csv` differ by ≤ 1.5e-14 at most, which is floating-point noise.
+  - Every T8 number in §0, §2, §3, §5, §7, §8 and §9 matches.
+- **T0b and T0c:** re-run byte-identical (OLS, ridge, lasso, VIF, DW, BP, NW, QR, spurious |t|/√T, RLS).
+- **Lookahead:**
+  - **Prefix test (C5):** T8 features computed on the full history and on prefixes ending at 5 cut points agree exactly
+    (max difference 0.0 over 14 features), so no feature uses future bars.
+  - **Code reading:** the scaler is fit on train only; the purge drops 12 rows; TimeSeriesSplit uses gap 12; the target
+    uses close[t+12] by construction.
+- **Re-derived independently (C1):** the OLS-slope identity, exact to 1e-10; the HLN factors (0.9998, 0.9962, 0.9410);
+  the VIF value 1/(1 − ρ²).
+- **Cross-references opened and confirmed:**
+  - E1: 0 of 99 tests pass.
+  - E3: b2 ≈ −0.17 to −0.26.
+  - E4: 48/48 recalibration losses.
+  - E5: design effects 4-28.
+  - E9: participation ratio 2.51-2.75.
+  - E15: the figures quoted above.
+  - atlas 11 §3.10: corr 0.934.
+- **Pine claims checked in the mirror:**
+  - `ta.linreg`: formula; `length` series int.
+  - `ta.ema` and `ta.rma`: simple int.
+  - `ta.correlation`: series int.
+  - `matrix.inv`, `matrix.pinv` and `matrix.mult` exist.
+  - Limits: 500 ms per loop and 100,000-element collections.
+- **T1 (spurious regression and Engle-Granger):** re-run end to end with the author's code.
+  - `t1_unitroot.txt` is byte-identical: T1b 92.6 % / 75.8 % / 5.0 %, and every Engle-Granger and beta line.
+  - `t1_unitroot.csv` differs by at most 1.5e-9, which is floating-point noise.
+  - Every number in §10 G matches.
+
+### Residual concerns (not fixed here)
+- **Short samples:** one year of CME 1h; every gate (EC-V1 … V8) still needs data after 2026-04-15.
+- **The RTY AUC** is marginally above 0.5 and miscalibrated. It is harmless under the EXCLUDE decision, but EC-V6 should
+  test it on fresh data instead of calling it noise.
+- **No `RESULTS.md`** despite PREREG's instruction. The deviations live in §14 and TIME_SERIES §12–13, which is
+  acceptable but not what was pre-registered.
+- **Source verification is abstract-level only:**
+  - R10 read no full texts.
+  - The Durbin-Watson record is verified only through secondary lists.
+  - Breusch-Godfrey and Hansen-Hodrick remain unverified as specific citations.
+- **Pine snippets were not compiled.** This document has none beyond `ta.linreg` and the logistic evaluation.

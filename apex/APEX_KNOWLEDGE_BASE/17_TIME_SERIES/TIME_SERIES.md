@@ -24,8 +24,8 @@ NQ, ES, YM, RTY, CL, GC 5-minute 2026-01 → 2026-04 built from 1-minute bars; G
 | 2 | Do returns have linear memory a chart could exploit? | No. Lag-1 ACF of returns is within ±0.042 on all 12 intraday series; once the standard error is made robust to volatility clustering, 0-1 of the first 20 lags is significant per CME series and 3 on BTC 1h (ρ₁ = −0.036, robust Q*(20) p = 0.006); AR(p)/ARMA(1,1) out-of-sample R² is negative (−1.5 % to −0.01 %) on every series, significantly worse than zero on 6 of 12 for AR(p). | [K1-T2] |
 | 3 | Does volatility cluster? | Yes, strongly. ACF of \|r\| at lag 1 is 0.20-0.31 (1h) and 0.25-0.35 (5m), robustly significant at every lag 1-10 on 12/12 series, still 0.12-0.22 at lag 20. | [K1-T2] |
 | 4 | Does the standard Ljung-Box test tell the truth on returns? | No. Under volatility clustering it over-rejects: on 1h CME, Ljung-Box Q(20) "finds" autocorrelation in 5/5 series, the robust portmanteau in 0/5. Simulated GARCH with zero linear autocorrelation: Ljung-Box(20) rejects on 90.7 % of paths at nominal 5 %, the robust Q* on 4.3 %. | [K1-T2, T0] |
-| 5 | What does GARCH(1,1) look like on intraday futures? | It sits on the integrated boundary (α + β = 1.000) on all six raw 1h sets (CME α = 0.33-0.53, β = 0.47-0.67; BTC α = 0.08, β = 0.92; Student-t ν ≈ 2.8-3.3) and on all six raw 5m sets. The intraday clock explains the *large α*, not the unit persistence: dividing it out cuts 1h CME α 4.6-7.4× (to 0.04-0.10) but leaves α + β ≥ 0.996, and in simulation an ignored clock *lowers* fitted persistence (0.95 → 0.77). BTC fitted one year at a time is still at 0.999-1.000. A long-memory FIGARCH fits better on 6/6 deseasonalised 1h series (d = 0.31-0.54): a single exponential decay has to set φ ≈ 1 to carry slowly decaying volatility memory (post-hoc T3d/T3e, L4 interpretation). | [K1-T3, T3d, T3e, T0] |
-| 6 | Which volatility forecast wins out of sample? | Forms that divide out the intraday clock. At H = 1 the best clock model beats the best non-clock model by ΔQLIKE −0.12 to −0.31 on all five CME 1h series (DM t vs rolling-50 −5.7 to −10.9 on the four index futures) and on 5/6 CME 5m series; the gain fades by 1h H = 30. Without a clock, calibrated ATR14 is the best single forecast; raw-return GARCH(1,1) is not (integrated fits; the worst forecast at 1h H = 30). Post-hoc (T3c): the atlas-09 fast/slow GK+gap × clock unit beats calibrated ATR14 in 34/36 OOS cells (19 significant, none significantly worse) and is best of seven forms in 24/36; ATR14·ATR100 wins 4 cells (5m YM/RTY, H = 12-30). | [K1-T3, T3b, T3c] |
+| 5 | What does GARCH(1,1) look like on intraday futures? | It sits on the integrated boundary (α + β = 1.000) on all six raw 1h sets (CME α = 0.33-0.53, β = 0.47-0.67; BTC α = 0.08, β = 0.92; Student-t ν ≈ 2.8-3.3) and on all six raw 5m sets. The intraday clock explains the *large α*: dividing it out cuts 1h CME α 4.6-7.4× (to 0.04-0.10) but leaves α + β ≥ 0.996. Whether an ignored clock lowers or raises fitted persistence depends on the clock: a mild 4× spike lowered it in simulation (0.95 → 0.77), but with the real NQ 1h clock shape (max/min 53) a true persistence of 0.99 was fitted at ≥ 0.999 on 65 % of paths, and a 30× spike put every path on the boundary at 0.95 and 0.99 (R10 re-simulation). BTC fitted one year at a time is still at 0.999-1.000. A long-memory FIGARCH fits better on 6/6 deseasonalised 1h series (d = 0.31-0.54; ΔAIC only −7.5/−6.5 on NQ/ES); long memory is one *candidate* reason for the residual unit persistence, beside level shifts and imperfectly removed periodicity (post-hoc T3d/T3e, L4 interpretation). | [K1-T3, T3d, T3e, T0; R10 C3] |
+| 6 | Which volatility forecast wins out of sample? | Forms that divide out the intraday clock. At H = 1 the best clock model beats the best non-clock model by ΔQLIKE −0.12 to −0.31 on all five CME 1h series (DM t vs rolling-50 −5.7 to −10.9 on the four index futures) and on 5/6 CME 5m series; the gain fades by 1h H = 30. Without a clock, calibrated ATR14 is the best single forecast; raw-return GARCH(1,1) is not (integrated fits; the worst forecast at 1h H = 30). Post-hoc (T3c): the atlas-09 fast/slow GK+gap × clock unit beats calibrated ATR14 in 34/36 OOS cells (19 with DM t < −2, 17 after a one-sided Holm correction over the 36 cells; none significantly worse) and is best of seven forms in 24/36; ATR14·ATR100 wins 4 cells (5m YM/RTY, H = 12-30). | [K1-T3, T3b, T3c] |
 | 7 | Does the baseline engine's volatility unit (rolling 50-bar SD of price changes) hold up? | Poorly: below the median of the 8-10 tested forecasts at H = 1 on all six 1h sets, never the best anywhere, mid-pack at H = 6-30. Replace it (§5 J). | [K1-T3] |
 | 8 | Does a Kalman local-linear-trend slope estimate trend better than a rolling regression slope? | As an estimator, yes: on synthetic local-linear-trend data the Kalman filter (= steady-state Holt) is the best causal slope estimator; the best rolling-OLS window is 12-17 % worse. As a forecaster, neither works: on real data MLE puts the slope-innovation variance at zero on 12/12 series, no trend estimator beats the random walk at H = 1, 12 or 60 (0/12), rolling-OLS slopes are 15-372 % worse (median, by window and horizon), and the baseline drift potMu is worse than zero at H = 60 on 12/12. | [K1-T4] |
 | 9 | Are there structural breaks in volatility? | Not demonstrably. BIC segmentation finds 2-8 breaks per series, but a no-break AR(1) with the same persistence produces at least as many in 12-94 % of paths; uncorrected ICSS and OLS-CUSUM reject on 100 % and 49-83 % of no-break paths. Only CL's mid-sample volatility rise survives a HAC Chow test (t 2.09). The detected 'breaks' measure persistence. | [K1-T5] |
@@ -184,7 +184,7 @@ both halves. Pass: no registered statistical feature is a raw price level.
 - Rule "returns, not levels" → **INCLUDE-CORE** as a design constraint in M02 (Instrument Normalisation) and M15
   (Feature Registry). Correlations (M14), regressions (M8, M18) and z-scores use returns or normalised distances.
 - ADF/KPSS/PP tests → **RESEARCH-ONLY** (offline data audit).
-- Cointegration between instruments (e.g. NQ-ES spread) → **RESEARCH-ONLY**; see ECONOMETRICS §9 for results.
+- Cointegration between instruments (e.g. NQ-ES spread) → **RESEARCH-ONLY**; see ECONOMETRICS §10 for results.
 
 ### K. Sources
 Dickey & Fuller (1979) JASA 74(366a):427-431, doi 10.1080/01621459.1979.10482531 [PR, search-verified]; Phillips &
@@ -446,13 +446,20 @@ efficient than squared close-to-close returns for a Brownian path [atlas 09, stu
   v := na(v) ? r * r : lam * v + (1 - lam) * r * r
   // fixed-parameter GARCH(1,1): omega, alpha, beta estimated OFFLINE and entered as inputs
   var float h = na
-  h := na(h) ? r * r : omega + alpha * nz(r[1] * r[1]) + beta * nz(h[1], r * r)
-  // H-step cumulative variance from the term structure
+  h := na(h) ? r * r : omega + alpha * nz(r[1] * r[1]) + beta * nz(h[1], r * r)   // sigma^2_t (uses r_{t-1})
+  // H-step cumulative variance from the term structure, starting from sigma^2_{t+1} (r_t is known at the close)
+  float h1 = omega + alpha * r * r + beta * h                                       // sigma^2_{t+1}
   float phi = alpha + beta
-  float vbar = omega / (1 - phi)
-  float vH = H * vbar + (h - vbar) * (1 - math.pow(phi, H)) / (1 - phi)
+  float vbar = phi < 0.9999 ? omega / (1 - phi) : na                               // long-run level only if phi < 1
+  float vH = phi < 0.9999 ? H * vbar + (h1 - vbar) * (1 - math.pow(phi, H)) / (1 - phi) : H * h1 + omega * H * (H - 1) / 2
   ```
   Functions used are documented in the local Pine v6 reference (`math.log`, `math.pow`, `nz`, `na`, `var`) [DOC, opened].
+  *R10 correction:* the original sketch started the term structure from h = σ²_t, which is one bar stale (it ignores
+  r_t), and divided by 1 − φ even though every raw intraday fit here has φ = 1.0000 (the corrected line uses the integrated
+  form H·σ²_{t+1} + ω·H(H − 1)/2 when φ ≥ 0.9999). On a simulated GARCH(1,1)
+  (n = 60,000) the stale start was significantly worse than the correct σ²_{t+1} start: normalised QLIKE +0.011,
+  +0.008, +0.006 at H = 1, 6, 30, DM t +5.6, +10.4, +10.1 [R10 C2, `redteam_R10/r10_checks.py c2`]. Neither version was
+  compiled in Pine.
 - **Pine v6 sketch of the form that won T3c (E: GK+gap proxy, causal clock, fast/slow levels).** Not compiled here;
   every call is documented in the local reference (`math.log/pow/max/floor`, `hour(time, tz)`, `minute(time, tz)`,
   `array.new_float/get/set`, and `time(timeframe.period, bars_back = -k)`, which returns the *expected* timestamp k bars
@@ -490,6 +497,14 @@ efficient than squared close-to-close returns for a Brownian path [atlas 09, stu
   Cost: an H × 48 loop per bar (H = 30 → 1,440 multiply-adds), far inside the 500 ms per-bar loop limit; a cached array
   of normalised clock factors (recomputed once per bar) cuts it to O(48 + H). `barsPerDay`, `H` and `c2` are inputs or
   constants. The 0.05 bucket learning rate and the 0.05 floor are placeholders to be set by TS-V4, not tested values.
+  *R10 notes:* (1) the sketch departs from atlas-09 TIME-3 in four places: it has no jump/roll-gap cap (TIME-3: a
+  ratio cap of 50 and a level-update cap of 25×, which §5 H below also cites); it normalises the clock by the
+  equal-weighted mean of the buckets instead of the bar-weighted mean; it uses a 0.05 learning rate instead of a 40-day
+  memory; and it has no weekday factor. A cap on u (e.g. u ≤ 25·Ls) belongs before the two level updates. None of these
+  variants was tested here. (2) T3c's forward clock sum used the
+  buckets of the bars that actually followed (holiday and early-close gaps included), which a live forecast cannot
+  know; the sketch uses the *expected* timestamps from `time(timeframe.period, bars_back = -k)`. The size of this small
+  optimism in T3c was not measured (not tested here).
   GARCH maximum-likelihood estimation in Pine is **not feasible** in a robust way (no optimiser; a grid search over
   (α, β) on every bar would hit the 500 ms loop limit on long histories [DOC: writing_scripts/limitations.md, opened]).
 
@@ -535,20 +550,36 @@ Notes:
   z² on NQ and ES (LB p 1e-5, 4e-6), and on BTC 1h the optimiser failed (α = 11.9, AIC 752,976 against 136,185 for GARCH):
   that row is a failed fit, not an estimate.
 
-**G2. Why GARCH(1,1) sits on α + β = 1 on intraday data: the clock explains α; long memory is the likely reason for the
-persistence.** PREREG P8 expected 0.90-0.999; the earlier draft of this section then attributed the integrated fits to
+**G2. Why GARCH(1,1) sits on α + β = 1 on intraday data: the clock explains α; long memory is one candidate reason for
+the persistence (R10: weakened, see item 1 and item 4).** PREREG P8 expected 0.90-0.999; the earlier draft of this section then attributed the integrated fits to
 the deterministic intraday volatility cycle. The checks below show that this is only half right. G2 items 2-4 are **post-hoc**
 (scripts written on 2026-11-30 after G1 was seen; not pre-registered).
 
 1. **Simulation** [K1-T0 item 6]: a GARCH(1,1) with α = 0.05, β = 0.90 (persistence 0.95, t₅) multiplied by a deterministic
    hourly spike (variance 4× at the peak hour), n = 6,000, 20 paths. Fitted on the raw series: median α = 0.143, β = 0.627,
    **α + β = 0.767** (range 0.67-0.92); fitted after dividing out the known clock: α = 0.052, β = 0.893, α + β = 0.946
-   (0.93-0.97). An ignored clock inflates α (the shock term chases the cycle) and *lowers* the persistence; it does not
-   create a unit root.
+   (0.93-0.97). An ignored clock inflates α (the shock term chases the cycle) and, with this mild clock, *lowers* the
+   persistence.
+   **R10 re-simulation with realistic clocks** (`redteam_R10/r10_checks.py c3`, 20 paths each, n = 6,000, t₅ shocks;
+   pre-specified criterion "raw-fit median below the deseasonalised median in both settings with the real-shaped
+   clock" met in **1/2**):
+
+   | Clock | true α + β | raw fit median (range) | raw fit ≥ 0.999 | raw α median | deseasonalised median |
+   |---|---|---|---|---|---|
+   | real NQ 1h hour profile (max/min 53.1) | 0.95 | 0.840 (0.788-0.940) | 0 % | 0.291 | 0.953 |
+   | real NQ 1h hour profile (max/min 53.1) | 0.99 | 1.000 (0.807-1.000) | 65 % | 0.301 | 0.990 |
+   | 30× peak (Gaussian bump over the hours, SD 1.5 h) | 0.95 | 1.000 (all) | 100 % | 0.756 | 0.946 |
+   | 30× peak (Gaussian bump over the hours, SD 1.5 h) | 0.99 | 1.000 (all) | 100 % | 0.732 | 0.989 |
+
+   So the earlier claim that an ignored clock "does not create a unit root" holds only for mild clocks: a strong or
+   spiky clock, or a true persistence near 0.99, can put the raw fit on the boundary. The *raw* integrated fits in G1
+   are therefore not evidence of long memory by themselves; the deseasonalised fits (item 2) are the relevant ones.
 2. **Real data, deseasonalised** [K1-T3d, `t3d_persistence.py`]: dividing 1h returns by the first-half hour-of-day
    profile (New York hour; max/min of the mean-r² profile 22-84 on CME, 2.2 on BTC by UTC hour) cuts α from 0.33-0.53 to
    0.04-0.10 on the five CME series and raises ν from 2.8-3.0 to 3.0-3.6, as item 1 predicts, but α + β stays at
-   0.996-1.000 (1.0000 on NQ, ES, YM; 0.9957 RTY; 0.9962 CL); BTC goes from 1.0000 to 0.9875. On 5m (G1 table) the same
+   0.996-1.000 (1.0000 on NQ, ES, YM; 0.9957 RTY; 0.9962 CL); BTC goes from 1.0000 to 0.988-0.991 (author 0.9875; an R10 re-run of the same script gave 0.9912 with α 0.075,
+   β 0.916, ν 3.34, deterministically over three repeats: the likelihood is flat in this direction, so the third decimal
+   is optimiser-dependent). On 5m (G1 table) the same
    operation moves persistence off the boundary on 4/6 (half-lives 7-24 hours) but not on CL and GC.
 3. **Sub-samples** [K1-T3d]: BTC 1h fitted one calendar year at a time (2016-2024, 8,760-8,784 bars each, raw and
    deseasonalised) gives α + β = 0.999-1.000 in 9/9 years. Shifts in the volatility level across the nine-year sample,
@@ -557,10 +588,16 @@ the deterministic intraday volatility cycle. The checks below show that this is 
    GARCH(1,1)-t on 6/6 (ΔAIC −6.5 to −153; BTC on its last 20,000 bars), with d = 0.31-0.54 (|t| 4.2-10.5). The |r| ACF of
    §3 tells the same story: 0.12-0.22 at lag 20 and 0.16-0.25 at one day on 1h. This is consistent with the long-memory
    description of volatility (Ding, Granger & Engle 1993): a single exponential decay has to set φ ≈ 1 to carry memory
-   that decays hyperbolically, so the estimate piles up at the boundary.
+   that decays hyperbolically, so the estimate piles up at the boundary. *Added by R10 from the same output
+   (`out/t3e_figarch.txt`):* the FIGARCH gain is small on NQ and ES (ΔAIC −7.5 and −6.5, one extra parameter), and the
+   HARCH(1, 24, 120) model fitted in the same script was **worse** than GARCH(1,1) on 6/6 (ΔAIC +415 to +1,810). arch's
+   HARCH is an ARCH-type model on squared returns aggregated over 1, 24 and 120 bars, not the HAR-RV regression, so this
+   does not test HAR-RV. Deseasonalising with an hour-of-day profile can leave other periodic or level-shift structure
+   (weekday, event days, DST), which item 1's re-simulation shows can also hold the fit at the boundary.
 
 Reading (L4 interpretation, supported by the L2 measurements above; FIGARCH is compared in-sample by AIC only and was
-not forecast-tested here): GARCH(1,1) persistence estimated on intraday data is not a usable "half-life of a shock".
+not forecast-tested here; R10 rates the long-memory explanation a candidate, not the likely one): GARCH(1,1)
+persistence estimated on intraday data is not a usable "half-life of a shock".
 The practical consequence is the T3c result below: two exponential levels (fast and slow) with mean reversion between
 them approximate multi-scale memory and beat every single-decay form at H ≥ 6-12.
 
@@ -568,7 +605,8 @@ them approximate multi-scale memory and beat every single-decay form at H ≥ 6-
 lower is better; "cal" = scaled by the training QLIKE-optimal constant).**
 
 Target: sum of the next H squared hourly returns. QLn = mean(RV/F − ln(RV/F) − 1); for H = 1 against a single squared
-return its floor is ≈ 1.27 even for a perfect forecast (−E ln χ²₁), so compare columns, not absolute levels. GARCH/GJR in
+return its floor is ≈ 1.27 even for a perfect forecast when shocks are Gaussian (−E ln χ²₁); with fat-tailed shocks it
+is higher (≈ 2.0 for unit-variance t₃ shocks, R10 C1 simulation), so compare columns, not absolute levels. GARCH/GJR in
 their own (model) scale; F4-F9 calibrated by the training c². Origins 3,105 per CME series (CL 2,230), 39,498 for BTC.
 Training-fitted EWMA λ: 0.96-0.985 (raw), 0.96-0.97 (deseasonalised, clock models).
 
@@ -670,7 +708,8 @@ QLn (lower is better):
 
 Summary over the 36 set × horizon cells:
 - **E (atlas-09 fast/slow GK+gap × clock) beats calibrated ATR14 in 34/36 cells**, significantly (DM t < −2) in 19 and
-  significantly worse in none; it is the best of the seven forms in **24/36** cells (every 1h cell of NQ, ES, RTY, YM and
+  significantly worse in none. After a one-sided Holm correction over the 36 cells, 17 remain significant (1h 13/18,
+  5m 4/18) [R10 C4, `redteam_R10/out_r10/c4_t3c_holm.csv`]. These are post-hoc results; TS-V4 is the confirmatory test; it is the best of the seven forms in **24/36** cells (every 1h cell of NQ, ES, RTY, YM and
   BTC except YM H = 6, where F wins). Median ΔQLIKE vs ATR14: −0.35 (1h H = 1), −0.29 (1h H = 6), −0.05 (1h H = 30),
   −0.19 (5m H = 1), −0.10 (5m H = 12), −0.08 (5m H = 30).
 - **The fast/slow structure, not the clock alone, fixes the multi-hour horizons**: single-decay GK×clock (C) beats ATR14
@@ -710,8 +749,9 @@ Summary over the 36 set × horizon cells:
 ### H. Failure
 - **Seasonality misspecification:** fitting GARCH to raw intraday returns produces α ≈ 0.3-0.5 on 1h because the shock
   term chases the deterministic daily cycle; forecasts then over-react to every open and close (G2 item 1-2).
-- **Single-component misspecification:** even after the clock is removed, α + β ≈ 1 because one exponential decay cannot
-  represent multi-scale (long) memory (G2 items 3-4). A GARCH "half-life" estimated on intraday data is not meaningful;
+- **Single-component misspecification:** even after the clock is removed, α + β ≈ 1, plausibly because one exponential
+  decay cannot represent multi-scale (long) memory (G2 items 3-4; residual periodicity or level shifts are the competing
+  candidates, R10). A GARCH "half-life" estimated on intraday data is not meaningful;
   the term-structure formula then degenerates to a flat forecast, and the long-run level σ̄² = ω/(1 − φ) is undefined.
 - **Fat tails:** ν ≈ 2.5-3 on 1h futures means the fourth moment does not exist; Gaussian QMLE standard errors and
   kurtosis-based diagnostics are unreliable. Use Student-t likelihood and robust losses.
@@ -732,7 +772,7 @@ pass in ≥ 2/3).
 - **INCLUDE-CORE:** the atlas-09 "GARCH-lite" clock unit, now tested here (T3c form E): Garman-Klass + gap proxy,
   deseasonalised by the intraday clock, fast (span 20) and slow (half-life 5 days) levels with mean reversion φ = 0.5^{1/30}
   in the forward walk, V(H) = Σ_k s(τ_{t+k})[L_s + φ^k(L_f − L_s)]. It beat calibrated ATR14 in 34/36 OOS cells (19
-  significant, 0 significantly worse) and was best of seven forms in 24/36. Ship it **with** calibrated ATR14 and
+  with DM t < −2, 17 after Holm, 0 significantly worse; post-hoc, pending TS-V4) and was best of seven forms in 24/36. Ship it **with** calibrated ATR14 and
   √(ATR14·ATR100) as candidates and select per chart by the proper-score scorecard (atlas 09), because ATR14·ATR100 won
   5m YM/RTY at H = 12-30 and ATR14 won CL 1h at H = 30. Daily/weekly charts: ATR14 (no clock).
 - **REWORK:** the baseline engine's `potSig = ta.stdev(ta.change(close), potLen=50)` is the rolling-50 family: below the
@@ -872,7 +912,7 @@ than the random walk (H = 1) or the zero-change forecast (H > 1). DM with HAC la
 ### I. Validation
 **TS-V5:** any trend estimator used as a forecast *drift* must pass TS-V3 (beat zero out of sample). Any trend estimator
 used as a *descriptor* (regime labelling, display) must be shown to be one factor, not several: max pairwise correlation
-among the trend family ≥ 0.9 → keep one (see ECONOMETRICS §4 VIF results).
+among the trend family ≥ 0.9 → keep one (see ECONOMETRICS §5 VIF results).
 
 ### J. APEX integration (M08 Trend, M16 Regime, M20 Forecast)
 - Kalman/Holt slope or rolling OLS slope as a forecast drift → **EXCLUDE** (G2; E1).
@@ -894,12 +934,14 @@ A structural break is a date at which the parameters of the data-generating proc
 coefficients) change. Break tests ask whether such a date exists and where.
 
 ### B. Foundation
-Chow (1960) Econometrica 28(3):591-605 (known break date) [PR, search-verified]. Brown, Durbin & Evans (1975) JRSS B
-(CUSUM and CUSUM of squares of recursive residuals; volume given as 37 in most citations, 35 in one search result —
-discrepancy unresolved) [PR, search-verified]. Andrews (1993) Econometrica 61(4):821-856 (unknown break date, sup-Wald)
+Chow (1960) Econometrica 28(3):591-605 (known break date) [PR, search-verified]. Brown, Durbin & Evans (1975) JRSS B 37
+(CUSUM and CUSUM of squares of recursive residuals; R10 found volume 37 in a publisher reference and treats the one
+search result that gave 35 as an error; the first page appears as 149 in most references and 141 in one) [PR,
+search-verified]. Andrews (1993) Econometrica 61(4):821-856 (unknown break date, sup-Wald)
 [PR, search-verified]. Bai & Perron (1998, 2003) multiple breaks by global least squares; 2003 J. Applied Econometrics
 18(1):1-22 [PR, search-verified]. Inclán & Tiao (1994) JASA 89(427):913-923 (ICSS, variance changes) [PR,
-search-verified]. Sansó, Aragó & Carrion (2004) Revista de Economía Financiera 4:32-53 (ICSS is oversized under
+search-verified]. Sansó, Aragó & Carrion-i-Silvestre (2004) Revista de Economía Financiera 4:32-52 (pages per the university repository
+record, R10) (ICSS is oversized under
 kurtosis/conditional heteroskedasticity; κ-corrected statistics) [PR, search-verified]. Diebold & Inoue (2001) J.
 Econometrics 105(1):131-159 (long memory and regime switching are easily confused) [PR, search-verified].
 
@@ -1135,12 +1177,80 @@ As in B; Pine `hour()` and `time()` references [DOC, opened local mirror].
 
 ---
 
-## 10. Trend persistence (cross-reference)
+## 10. Trend persistence
 
-Variance ratios, Hurst exponents and their failure as live regime labels are covered in atlas 11 §3.8 and
-study:quant_regime (VR ≈ 1 at chart horizons for index futures; rolling Hurst has ≈ 0 next-window correlation). This
-session adds one measurement: the correlation between the slope estimated at t and the realised slope over the next H
-bars (§6 G2, column "corr").
+*R10 added the A-K structure below. Spec §8.7 lists trend persistence, and the original section was a two-sentence
+cross-reference. It collects existing evidence only: no new test was run for it, and every item not backed by a cited
+output is marked "not tested here".*
+
+### A. Concept
+Do price changes continue (momentum: variance ratio VR > 1), reverse (VR < 1) or neither (random walk: VR = 1) over
+chart horizons? And does a measured trend state (slope, efficiency ratio, Hurst) persist into the next window?
+
+### B. Foundation
+Variance-ratio test of the random-walk hypothesis, with a heteroskedasticity-robust z* (Lo & MacKinlay 1988)
+[PR, unverified in this session: named in atlas 11 §3.8, record not checked]. Hurst exponent through VR(q) ≈ q^{2H−1}
+[EDU]. Long memory and regime switching are easily confused (Diebold & Inoue 2001, §7 B) [PR, search-verified].
+
+### C. Mechanism
+Order-flow persistence would produce momentum; liquidity provision and bid-ask bounce would produce short-horizon
+reversal. On liquid index futures at chart horizons both are small relative to return noise (G below).
+
+### D. Mathematics
+- VR(q) = Var(R_q)/(q·Var(r)) ≈ 1 + 2 Σ_{j=1}^{q−1} (1 − j/q) ρ_j, so VR is a weighted sum of return autocorrelations.
+  With |ρ₁| < 0.05 on 12/12 series (§3, P4) there is little room for persistence. Robust z* and its estimator are
+  given in atlas 11 §3.8.
+- Any trend slope (OLS, EMA, Kalman) is a weighted average of past returns (§6 H; atlas 11 §3.10). Persistence of a slope
+  over the next H bars is therefore a statement about autocorrelations at lags < L + H.
+- Overlapping windows: the effective n is about n/H, so a slope-persistence correlation on 1h data with H = 12 has an SE
+  of about 0.06 (§6 G2).
+
+### E. Data
+L1 close → L2 returns; robust (heteroskedasticity-consistent) statistics are required because volatility clusters (§5).
+
+### F. Implementation
+Offline: VR with robust z* (atlas 11 §3.8; not implemented in this folder). Pine: VR is feasible at O(q) per bar with
+rolling sums (atlas 11 §3.8) [atlas]; slopes via `ta.linreg` [DOC, opened]. Neither is recommended as a live signal.
+
+### G. Reliability — existing evidence (assembled by R10; no new test)
+- **Variance ratios** [atlas 11 §3.8, R5 output as quoted there]: ES/NQ/RTY/YM VR(4) and VR(12) = 0.857-1.033 at 1-60
+  minutes, every robust |z*| ≤ 1.43. **BTC 1h: VR(4) 0.920 (z* −4.09), VR(12) 0.878 (−3.38)**, a significant
+  short-horizon mean reversion over 2017-2025. GC 1-minute reversion is a data artefact (atlas 11 §3.7-3.8).
+- **Trend labels do not persist** [study:quant_regime, as quoted in atlas 11 §0 and §3.8; not opened by R10]: the
+  next-window correlation of the efficiency ratio is −0.04 … +0.01 and of rolling Hurst −0.08 … +0.01 on 23 series.
+- **Slope persistence in this folder** [K1-T4, §6 G2]: the correlation between the slope at t and the realised slope over
+  the next 12 bars has median −0.04 (Kalman), range −0.23 … +0.08. RTY 1h and the 20-bar OLS slope on NQ/ES 1h are
+  2.5-3.5 SE below zero: a weak hint of reversal, not tested further (L5 hypothesis).
+- **Direction forecasts**: AR/ARMA OOS R² ≤ 0 on 12/12 (§4, P7); trend estimators beat the random walk on 0/12 (§6 G2);
+  E1: 0 of 99 pre-registered path-forecast tests pass; E15: 0/12 for every model against ZERO and TREND at H = 20 and 60
+  [APEX experiments].
+- **Redundancy**: the 22 trend/momentum features of E9 hold about 2.6 effective dimensions (participation ratio
+  2.51-2.75 on 15 datasets) [E9].
+
+### H. Failure
+- Rolling VR, Hurst or efficiency ratio used as a live regime switch: the next-window correlation is ≈ 0 (G).
+- The homoskedastic VR z over-rejects under GARCH-type clustering (atlas 11 §3.8, quoting study:quant_regime).
+- Overlapping windows inflate the apparent significance of slope persistence (effective n ≈ n/H).
+- Data artefacts (GC 1-minute prints) create spurious mean reversion.
+
+### I. Validation
+Not tested here. The pre-registered route is atlas 11 §3.8's experiment: per instrument, the bootstrap CI of VR(H) for
+H ∈ {12, 30, 60} must lie in [0.9, 1.1] for index futures; for BTC 1h a reversion-adjusted touch surface must beat the
+standard one by ≥ 0.5 % OOS log loss to be kept. The 1h index slope-reversal hint (G) would need its own pre-registered
+test before any use (not tested here).
+
+### J. APEX integration (M08 Trend, M16 Regime, M17 DOL Ranking, M20 Forecast)
+- Trend persistence as a forecast drift or as a live regime-switch input → **EXCLUDE** (G; consistent with §6 J).
+- VR as an offline per-instrument check of √H scaling and of the "no drift term" assumption of the touch surface →
+  **RESEARCH-ONLY** (atlas 11 §3.8).
+- BTC 1h short-horizon reversion → **RESEARCH-ONLY** candidate for a reversion-adjusted surface, pending the atlas 11
+  §3.8 test (not tested here).
+- At most one trend descriptor in the feature registry (TS-V5; ECONOMETRICS §5).
+
+### K. Sources
+atlas 11 §0 (fact 1), §3.7, §3.8, §3.10 [atlas]; study:quant_regime [study, as quoted in atlas 11]; Lo & MacKinlay
+(1988) [PR, unverified]; Diebold & Inoue (2001) [PR, search-verified]; E1, E9, E15 [APEX experiments]; §3, §4 and §6 G2
+of this document [K1-T2, T4].
 
 ---
 
@@ -1154,7 +1264,7 @@ bars (§6 G2, column "corr").
 | Ljung-Box on returns | — | — | **EXCLUDE** (over-rejects under clustering) | — | T2, T0 |
 | AR/ARMA/ARIMA mean forecast | fixed coefficients | yes | **EXCLUDE** (OOS R² < 0 everywhere) | — | T2 |
 | EWMA variance (custom λ) | `var float` recursion | yes | **INCLUDE-CORE** | M09 | T3 |
-| Fast/slow GK+gap level × intraday clock (atlas-09 "GARCH-lite", form E) | `var` arrays of bucket factors, two EWMAs, forward walk with `time(timeframe.period, bars_back = -k)` | yes | **INCLUDE-CORE** (default candidate) | M09, M12, M20, M22 | T3c: beats ATR14 in 34/36 OOS cells |
+| Fast/slow GK+gap level × intraday clock (atlas-09 "GARCH-lite", form E) | `var` arrays of bucket factors, two EWMAs, forward walk with `time(timeframe.period, bars_back = -k)` | yes | **INCLUDE-CORE** (default candidate) | M09, M12, M20, M22 | T3c (post-hoc): beats ATR14 in 34/36 OOS cells, 17 Holm-significant |
 | Single-decay GK EWMA × clock | same, one EWMA | yes | **RESEARCH-ONLY** (dominated by the fast/slow form at H ≥ 12) | — | T3b, T3c |
 | √(ATR14·ATR100) unit | `ta.atr` | yes | **INCLUDE-CORE** candidate (won 5m YM/RTY at H = 12-30) | M09 | T3c |
 | Per-chart unit selection by proper score (QLIKE) | running loss sums per candidate | yes | **INCLUDE-CORE** (atlas-09 scorecard) | M21 | T3c (no single form wins everywhere) |
@@ -1162,7 +1272,7 @@ bars (§6 G2, column "corr").
 | Rolling-50 SD of price changes (baseline potSig) | `ta.stdev` | yes | **REWORK** (replace) | M09 | T3 |
 | GARCH(1,1) fixed parameters | 3-line recursion | yes | **RESEARCH-ONLY** (raw-return fits integrated; worst at 1h H = 30; no gain over clock models) | — | T3 |
 | GARCH/GJR/EGARCH MLE | none | no | **RESEARCH-ONLY** (offline) | offline | T3 |
-| FIGARCH / long-memory volatility | truncated fractional filter (hundreds of weights per bar) or extra EWMA levels | costly / yes | **RESEARCH-ONLY** (in-sample AIC better on 6/6 deseasonalised 1h series, d = 0.31-0.54; no OOS test) | offline; informs M09 decay design | T3e |
+| FIGARCH / long-memory volatility | truncated fractional filter (hundreds of weights per bar) or extra EWMA levels | costly / yes | **RESEARCH-ONLY** (in-sample AIC better on 6/6 deseasonalised 1h series, d = 0.31-0.54, but by only 6.5-7.5 on NQ/ES; HARCH(1,24,120) worse on 6/6; no OOS test) | offline; informs M09 decay design | T3e |
 | Kalman local level | = `ta.ema` | yes | **INCLUDE-OPTIONAL** (display smoother only) | M08/M25 | T4 |
 | Kalman LLT / Holt slope as drift | two recursions | yes | **EXCLUDE** | — | T4, E1 |
 | Baseline potMu drift | `ta.sma(chg, 50) × 0.5` | yes | **REWORK to 0** | M20 | T4 |
@@ -1172,6 +1282,8 @@ bars (§6 G2, column "corr").
 | Hour-of-day volatility clock | `hour(time, tz)` + arrays | yes | **INCLUDE-CORE** | M12 | T7 |
 | Weekday vol factor | arrays | yes | **INCLUDE-OPTIONAL** (crypto on) | M12 | T7 |
 | Hour/weekday mean-return effects | — | — | **EXCLUDE** | — | T7 |
+| Variance ratio (offline check of √H scaling / no-drift surface) | rolling sums, O(q) | yes | **RESEARCH-ONLY** | offline (M17 surface check) | atlas 11 §3.8 (§10, added by R10) |
+| Rolling Hurst / VR / efficiency ratio as a live trend-persistence regime label | rolling sums | yes | **EXCLUDE** (next-window correlation ≈ 0) | M16 | atlas 11 §3.8; §10 |
 
 ---
 
@@ -1202,7 +1314,8 @@ and T1b are scored in ECONOMETRICS §14.
 | P17 | MS P(high) vs EWMA percentile corr ≥ 0.6 on 3/3; MS not better than EWMA on ≥ 2/3 | 0/3 (0.36-0.49); 3/3 | **fail** (corr), pass (forecast) |
 | P18 | \|r\| hour profile Wald p < 0.001 and half-correlation > 0.8 on 6/6; mean-return hour profile half-correlation < 0.3 on ≥ 4/6 | 5/6 (BTC 0.71); 5/6 | **fail** (vol, BTC), pass (mean) |
 
-Every failed prediction is reported with its number; none was re-scored after the fact. The failures share a theme:
+Every failed prediction is reported with its number; none was re-scored after the fact. (R10: `PREREG.md` says
+deviations go in a `RESULTS.md`, which does not exist. They are recorded in §13 item 8 and ECONOMETRICS §14 instead.) The failures share a theme:
 I expected textbook daily-data behaviour (GARCH persistence 0.9-0.99, GARCH ≈ EWMA, a mean-reverting term structure),
 and intraday futures data do not behave that way until the intraday clock is removed.
 
@@ -1234,7 +1347,8 @@ and intraday futures data do not behave that way until the intraday clock is rem
    and items 5-7 are `out/t0_math_checks_rest.txt`); the ADF power check at n = 6,000 uses 100
    rather than 300 simulations, and the seasonality simulation (item 6) was replicated over 20 paths instead of one.
 9. **Long memory is not modelled in Pine.** T3e supports a long-memory reading of volatility (FIGARCH d ≈ 0.3-0.5) in
-   sample only. Whether a three-level (fast/medium/slow) clock unit, or a HAR-type combination of daily/weekly levels,
+   sample only; the gain is small on NQ/ES, HARCH(1,24,120) was worse than GARCH on 6/6, and R10's re-simulation shows
+   that residual periodicity can also hold GARCH at the boundary (G2 item 1), so the reading is a candidate (L4). Whether a three-level (fast/medium/slow) clock unit, or a HAR-type combination of daily/weekly levels,
    beats the two-level form E out of sample is untested (candidate for TS-V4's Phase 6 extension).
 10. **EGARCH fits on raw intraday data are unstable** (two optimum types, one outright failure on BTC). Any EGARCH
    benchmark needs multiple starting values; not done here.
@@ -1245,7 +1359,9 @@ and intraday futures data do not behave that way until the intraday clock is rem
 
 Peer-reviewed [PR]:
 - Andersen, T. G. & Bollerslev, T. (1997). Intraday periodicity and volatility persistence in financial markets.
-  *J. Empirical Finance* 4(2-3):115-158. [study-verified]
+  *J. Empirical Finance* 4(2-3):115-158, doi 10.1016/S0927-5398(97)00004-2. [study-verified; R10 search-verified the
+  record and abstract: intraday periodicity strongly affects the dynamics of high-frequency returns, and filtering it
+  out is needed to recover the long-run dependence in volatility]
 - Andersen, T. G. & Bollerslev, T. (1998). Answering the skeptics: yes, standard volatility models do provide accurate
   forecasts. *International Economic Review* 39(4):885-905. [opened: abstract and introduction via search result]
 - Andrews, D. W. K. (1993). Tests for parameter instability and structural change with unknown change point.
@@ -1255,7 +1371,8 @@ Peer-reviewed [PR]:
 - Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity. *J. Econometrics* 31(3):307-327.
   [atlas-verified]
 - Brown, R. L., Durbin, J. & Evans, J. M. (1975). Techniques for testing the constancy of regression relationships over
-  time. *JRSS B* 37(2):149-192 (volume per common citation; one search result gave 35). [search-verified]
+  time. *JRSS B* 37(2):149-192. [search-verified; R10 confirmed volume 37 in a publisher reference; first page given
+  as 141 in one secondary source]
 - Campbell, J. Y. & Thompson, S. B. (2008). Predicting excess stock returns out of sample: can anything beat the
   historical average? *Review of Financial Studies* 21(4):1509. [search-verified]
 - Chow, G. C. (1960). Tests of equality between sets of coefficients in two linear regressions. *Econometrica*
@@ -1295,13 +1412,16 @@ Peer-reviewed [PR]:
   *International Economic Review* 42(1):187-205, doi 10.1111/1468-2354.00106. [search-verified]
 - Nelson, D. B. (1991). Conditional heteroskedasticity in asset returns: a new approach. *Econometrica* 59(2):347-370.
   [search-verified]
-- Nystrup, P., Kolm, P. N. & Lindström, E. (2020). *J. Financial Data Science* 2(3). [study-verified]
+- Nystrup, P., Kolm, P. N. & Lindström, E. (2020). Greedy online classification of persistent market states using
+  realized intraday volatility features. *J. Financial Data Science* 2(3):25-39, doi 10.3905/jfds.2020.2.3.025.
+  [study-verified; R10 search-verified the record]
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *J. Econometrics*
   160(1):246-256. [atlas-verified]
 - Phillips, P. C. B. & Perron, P. (1988). Testing for a unit root in time series regression. *Biometrika* 75(2):335-346.
   [search-verified]
 - Sansó, A., Aragó, V. & Carrion-i-Silvestre, J. L. (2004). Testing for changes in the unconditional variance of
-  financial time series. *Revista de Economía Financiera* 4:32-53. [search-verified]
+  financial time series. *Revista de Economía Financiera* 4:32-52. [search-verified; pages corrected from 32-53 by R10
+  per the university repository record, which lists the authors as Sansó, Carrion-i-Silvestre, Aragó]
 
 Monographs / educational [EDU]: Harvey, A. C. (1989). *Forecasting, Structural Time Series Models and the Kalman
 Filter*. Cambridge University Press. [search-verified]
@@ -1322,3 +1442,119 @@ Code and outputs (all in `apex/validation/python/kb/K1_econometrics_ts/`; Python
 `t3c_vol_unit.py` (post-hoc) → `out/t3b_*`, `out/t3c_*`; `t3d_persistence.py`, `t3e_figarch.py` (post-hoc, 2026-11-30)
 → `out/t3d_*`, `out/t3e_*`; `t4_kalman.py`, `t4_score.py` → `out/t4_*`; `t5_breaks.py` → `out/t5_*`; `t6_markov.py` →
 `out/t6_*`; `t7_season.py` → `out/t7_*`.
+
+---
+
+## Red-team review (R10)
+
+Independent red team, 2026-12-10. R10 did not write this document. It checked the document against the code and outputs
+in `apex/validation/python/kb/K1_econometrics_ts/`, the atlas and experiment reports, and the local Pine v6 docs
+mirror. R10's scripts and outputs are in `K1_econometrics_ts/redteam_R10/`:
+- `rerun.py` runs the author's scripts unchanged and writes to `out_rerun/`.
+- `r10_checks.py` (modes c1-c6) writes to `out_r10/` with seed 20261210. The criteria for C3 and C4 were written into
+  its docstring before it was run.
+
+**Verdict: pass with fixes.** The tables reproduce. Two substantive problems were fixed:
+1. A defect in the GARCH Pine sketch.
+2. A generalisation about the intraday clock and GARCH persistence that a realistic re-simulation contradicts.
+
+No INCLUDE/EXCLUDE decision changed.
+
+### Changes made in this document
+1. **Clock and persistence (§0 row 5; §5 G2 title, item 1, item 2, item 4 and reading; §11 FIGARCH row; §13 item 9).**
+   - The claim that an ignored clock "lowers persistence … does not create a unit root" held only for the mild 4×
+     clock that was simulated.
+   - R10 C3 re-simulated with the real NQ 1h hour profile (max/min 53.1) and with a 30× spike:
+     - With the real profile, a true persistence of 0.99 was fitted at ≥ 0.999 on 65 % of paths.
+     - With the 30× spike, 100 % of paths were fitted at ≥ 0.999, at both 0.95 and 0.99.
+     - The pre-specified criterion was met in only 1 of 2 settings.
+   - The long-memory explanation is downgraded from "likely" to "candidate". Two omitted results from
+     `out/t3e_figarch.txt` were added:
+     - HARCH(1,24,120) was worse than GARCH(1,1) by +415 to +1,810 AIC on 6 of 6 series.
+     - The FIGARCH gain on NQ and ES is only −7.5 and −6.5 AIC.
+2. **Holm correction (§0 row 6; §5 G5; §5 J; §11 form-E row).** Of the 19 "significant" cells in T3c (E against
+   ATR14), 17 survive a one-sided Holm correction over 36 cells: 13 of 18 on 1h and 4 of 18 on 5m (R10 C4). The result
+   is labelled post-hoc and pending TS-V4.
+3. **GARCH Pine sketch (§5 F).** The term structure started from σ²_t, which is one bar stale, instead of
+   σ²_{t+1} = ω + α r_t² + β σ²_t. It also divided by 1 − φ, although every raw intraday fit has φ = 1.
+   - The sketch is corrected and the integrated case is guarded.
+   - Evidence, R10 C2 on a simulated GARCH with n = 60,000: the stale start is worse by normalised QLIKE +0.011,
+     +0.008 and +0.006 at H = 1, 6 and 30 (DM t +5.6, +10.4, +10.1).
+   - A Pine line-wrapping pitfall was avoided: a continuation indented by a multiple of four spaces starts a block
+     (writing_scripts/style_guide.md).
+4. **Form-E Pine sketch (§5 F).**
+   - Added a note on where the sketch departs from atlas-09 TIME-3: it lacks the 25× level-update and 50× ratio caps
+     that §5 H itself cites; it normalises the clock by equal weights rather than bar weights; it uses a 0.05 learning
+     rate rather than a 40-day memory; and it has no weekday factor.
+   - Added a note that T3c's forward clock sum used the buckets of the bars that actually followed, which a live
+     forecast cannot know. The resulting optimism was not measured.
+5. **QLn floor (§5 G3).** The floor of ≈ 1.27 is the Gaussian value. With unit-variance t₃ shocks it is ≈ 1.99 (R10 C1).
+6. **§10 trend persistence.** Spec §8.7 requires this item, but it had no A-K structure. R10 added A-K using only
+   existing evidence:
+   - atlas 11 §3.8 variance ratios;
+   - study:quant_regime, as quoted in the atlas;
+   - §6 G2 slope persistence;
+   - E1, E9 and E15.
+
+   Untested items are marked "not tested here". Two §11 rows were added.
+7. **Cross-references.** §2 J pointed to ECONOMETRICS §9 instead of §10 (cointegration). §6 I pointed to §4 instead of
+   §5 (VIF).
+8. **Sources (§7 B, §14).**
+   - Brown, Durbin & Evans: volume 37 confirmed.
+   - Sansó et al.: pages 32-52, not 32-53, per the repository record.
+   - Nystrup, Kolm & Lindström (2020): full record with DOI.
+   - Andersen & Bollerslev (1997): DOI added. Its abstract supports the periodicity-filtering point.
+
+### What R10 reproduced
+- **PREREG hash:** matches `out/prereg.sha256`.
+- **T3c:** re-run identical. Same text; QLIKE max difference 0.0; DM t max difference 1.3e-15.
+- **T3e:** re-run identical.
+- **T3d:** re-run identical except one cell, the BTC deseasonalised full-sample fit.
+  - R10 re-run: α 0.075, β 0.916, persistence 0.9912, ν 3.34; deterministic over 3 repeats.
+  - Author: 0.078, 0.909, 0.9875.
+
+  The likelihood is flat in this direction. The document now gives 0.988-0.991, and the conclusion is unchanged.
+- **Saved outputs** (R10 read the files and compared them with the document):
+  - The G3 (1h) and G4 (5m) race tables match `t3_race_1h.csv` and `t3_race_5m.csv`.
+  - "DM t −5.7 to −10.9 vs roll-50" and "to −12.8" hold.
+  - The α cut of 4.6-7.4×, ν 2.8-3.0 → 3.0-3.6 and profile max/min of 22-84 hold.
+  - The T1 tables match `t1_unitroot.txt` and `t1_tables.md`.
+- **T1:** re-run end to end. `t1_unitroot.txt` is byte-identical (ADF, KPSS, PP for every series and half), and
+  `t1_unitroot.csv` differs by at most 1.5e-9.
+  - The T0 values quoted match.
+- **Re-derived (C1):**
+  - Local-level Kalman steady-state gain: the Riccati iteration equals the closed form at q = 0.01, 0.1, 1 and 10
+    (K = 0.0951, 0.2702, 0.6180, 0.9161). The equivalent EMA lengths are 20.0, 6.4, 2.24 and 1.18.
+  - ARIMA(0,1,1): θ = −0.382, so 1 + θ = 0.618 = K at q = 1.
+  - GARCH V(H): the closed form equals the explicit sum (109.088676).
+  - Half-lives: 692.8 and 69.0 bars.
+  - EWMA conventions: λ 0.94 gives `ta.ema` 32.33, `ta.rma` 16.67, half-life 11.20. Wilder 14 gives λ 0.9286.
+- **Lookahead, by reading the code:**
+  - T3 refits with `fit(last_obs=T)` and forecasts at the origin.
+  - T3b/T3c take the clock, λ and c² from the training half only.
+  - T2 fits AR/ARMA on r[:T] and takes the profile from the first half.
+  - T3d/T3e use first-half profiles.
+
+  The only optimism found is the realised forward bucket sequence (change 4).
+- **Pine mirror:**
+  - `time(timeframe.period, bars_back = -k)` returns the expected timestamp, k up to 500.
+  - `hour(time, tz)` accepts IANA names.
+  - The 500 ms per-loop limit, the 5,000-bar buffer and 100,000-element collections are confirmed.
+  - Comma-separated statements on one line are allowed.
+  - `ta.ema` and `ta.rma` take a simple int length; `ta.stdev` and `ta.correlation` take a series int length.
+
+### Residual concerns (not fixed here)
+- **Causal clock untested.** T3/T3b/T3c froze a clock learned on the training half and used the realised bucket
+  sequence ahead. The Pine form learns the clock causally, has a placeholder learning rate and floor, and has no jump
+  cap. TS-V4 must score that version on fresh data before the INCLUDE-CORE label is final.
+- **Unexplained persistence.** Deseasonalised CME persistence of ≥ 0.996 is still unexplained. Long memory, level
+  shifts and residual periodicity (weekday, event days, DST) are all open. C3 used 20 paths per setting and t₅ shocks.
+- **Optimiser sensitivity.** Intraday GARCH parameters depend on the optimiser in the third decimal (BTC) and fail
+  outright for EGARCH on raw data. Treat every fitted persistence as ±0.005.
+- **Pine sketches not compiled.** Neither the GARCH sketch nor the form-E sketch was compiled. Form E's per-bar
+  `clock()` scan inside the H loop is O(48·H) and was not timed.
+- **Short samples.** CME 5m covers three months; CME 1h covers one year.
+- **GC 1-minute artefact.** Every GC result is affected by it.
+- **§10 not re-run.** §10 rests on atlas and study evidence that R10 did not re-run. Lo & MacKinlay (1988) remains
+  unverified.
+- **No `RESULTS.md`.** None exists despite PREREG.

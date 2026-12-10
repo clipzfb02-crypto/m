@@ -1,0 +1,5 @@
+
+=== C2 Pine GARCH sketch: H-step variance from h_t (stale) vs from h_{t+1} (correct) ===
+  H= 1: QLn stale 1.5975 vs correct 1.5868 (dQLIKE +0.0107, DM t +5.6)
+  H= 6: QLn stale 0.4131 vs correct 0.4049 (dQLIKE +0.0082, DM t +10.4)
+  H=30: QLn stale 0.2689 vs correct 0.2625 (dQLIKE +0.0064, DM t +10.1)

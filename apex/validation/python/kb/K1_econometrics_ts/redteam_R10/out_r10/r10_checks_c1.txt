@@ -1,0 +1,16 @@
+=== C1 re-derivations ===
+  local level q=0.01: K Riccati 0.095125 closed form 0.095125; EMA length 2/K-1 = 20.025
+  local level q=0.1: K Riccati 0.270156 closed form 0.270156; EMA length 2/K-1 = 6.403
+  local level q=1.0: K Riccati 0.618034 closed form 0.618034; EMA length 2/K-1 = 2.236
+  local level q=10.0: K Riccati 0.916080 closed form 0.916080; EMA length 2/K-1 = 1.183
+  ARIMA(0,1,1) q=1: rho1=-0.3333, theta=-0.3820, 1+theta=0.6180 (Kalman K 0.6180)
+  HLN n=3000 h=1: 0.9998
+  HLN n=3000 h=12: 0.9962
+  HLN n=500 h=30: 0.9410
+  OLS slope identity n=20: sum w = 1.000000000000; polyfit slope 0.2792854322 vs sum w*dy 0.2792854322
+  corr(slope20, ROC20) with T8 windows (19 vs 20 returns) = 0.9106; atlas formula (n=20) = 0.9342
+  QLn floor -E ln chi2_1 = 1.2704; simulated 1.2691
+  QLn floor with unit-variance t3 shocks (simulated) = 1.9921
+  GARCH V_H closed form 109.088676 vs explicit sum 109.088676
+  half-life phi=0.999: 692.8 bars; phi=0.99: 69.0 bars
+  EWMA lambda 0.94: ema length 32.33, rma length 16.67, half-life 11.20; Wilder 14: lambda 0.9286, half-life 9.35
