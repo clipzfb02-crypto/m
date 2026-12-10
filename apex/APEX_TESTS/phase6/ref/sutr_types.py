@@ -363,20 +363,28 @@ ALERT_PRIORITY_SUTR: Tuple[AlertClass, ...] = (
 # 4. Kinds, sources, merge classes, reason-code bits
 # =====================================================================================================================
 
-# Kinds (ARCH §6.1 `Liq.kind`, listing order). DOL §3.1: KD_FVG_UP = v2 kind 2 "BUFVG" (bullish gap, below price,
-# side -1, near edge = top); KD_FVG_DN = v2 kind 3 "BEFVG" (bearish gap, above price, side +1, near edge = bottom).
-# Numbering in ARCH's listing order from 0 agrees with those two anchors; the rest is SUT-R's (AI-R2).
-KD_BSL, KD_SSL, KD_FVG_UP, KD_FVG_DN, KD_OB_UP, KD_OB_DN, KD_RNG_H, KD_RNG_L, KD_GAP = range(9)
+# Kinds (ARCH §6.1 `Liq.kind`). The numbers are the built S3 constants (ARCH §20.2 R-50, which replaced SUT-R's own
+# listing-order numbers of AI-R2): BSL 0, SSL 1, FVG_UP 2, FVG_DN 3, OB_UP 4, OB_DN 5, 6-7 reserved, RNG_H 8, RNG_L 9,
+# GAP 10. DOL §3.1: KD_FVG_UP = v2 kind 2 "BUFVG" (bullish gap, below price, side -1, near edge = top); KD_FVG_DN =
+# v2 kind 3 "BEFVG" (bearish gap, above price, side +1, near edge = bottom). The key (kind, keyTk, formT) compares
+# these numbers, so the "larger key goes" ties of R-4 depend on them.
+KD_BSL, KD_SSL, KD_FVG_UP, KD_FVG_DN, KD_OB_UP, KD_OB_DN = range(6)
+KD_RNG_H, KD_RNG_L, KD_GAP = 8, 9, 10
 KIND_NAMES = {KD_BSL: "BSL", KD_SSL: "SSL", KD_FVG_UP: "BUFVG", KD_FVG_DN: "BEFVG", KD_OB_UP: "BUOB",
               KD_OB_DN: "BEOB", KD_RNG_H: "Range H", KD_RNG_L: "Range L", KD_GAP: "GAP"}
-#: zones never merge with point levels (DOL §3.3); KD_GAP is a zone for merging (DOL §3.3 "Zones (FVG, OB, GAP)")
+#: the merge class "zone" (DOL §3.3 "Zones (FVG, OB, GAP)"; ARCH §20.2 R-6, R-56): KD 2-5 and 10. Zones never merge
+#: with point levels. Never a "kind >= 2" test (R-56: the built S2 isArray() must not be reused once KD 8-10 exist).
 ZONE_KINDS = frozenset({KD_FVG_UP, KD_FVG_DN, KD_OB_UP, KD_OB_DN, KD_GAP})
+#: lifecycle zones (DOL Z1-Z6, the origin lockout and `maxAway`; ARCH §20.2 R-1, R-56): KD 2-5 (FVG, OB) only.
+#: Range edges (KD 8, 9) and KD_GAP (10) follow the point rules (L1-L11).
+LIFE_ZONE_KINDS = frozenset({KD_FVG_UP, KD_FVG_DN, KD_OB_UP, KD_OB_DN})
 #: merge classes of point levels (DOL §3.3): {BSL, RNG_H} and {SSL, RNG_L}, whatever the source
 MERGE_CLASS = {KD_BSL: 1, KD_RNG_H: 1, KD_SSL: -1, KD_RNG_L: -1}
 
-# Sources (ARCH §6.1 `Liq.src`, listing order; numbers SUT-R's)
-(SRC_SWING_INT, SRC_SWING, SRC_STF, SRC_HTF, SRC_PD, SRC_PW, SRC_PM, SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_NYPM,
- SRC_CUSTOM, SRC_OR, SRC_RANGE, SRC_IMB) = range(15)
+# Sources (ARCH §6.1 `Liq.src`). The numbers are the built S3 constants (ARCH §20.2 R-50): SWING 0, STF 1, HTF 2,
+# ASIA 3, LDN 4, NYAM 5, PD 6, PW 7, PM 8, NYPM 9, CUSTOM 10, OR 11, RANGE 12, IMB 13, SWING_INT 14.
+(SRC_SWING, SRC_STF, SRC_HTF, SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_PD, SRC_PW, SRC_PM, SRC_NYPM, SRC_CUSTOM, SRC_OR,
+ SRC_RANGE, SRC_IMB, SRC_SWING_INT) = range(15)
 #: display naming order of a merged pool (DOL §3.3): PM > PW > PD > session > OR > HTF > STF > range > swing
 SRC_DISPLAY_ORDER = (SRC_PM, SRC_PW, SRC_PD, SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_NYPM, SRC_CUSTOM, SRC_OR, SRC_HTF,
                      SRC_STF, SRC_RANGE, SRC_SWING, SRC_SWING_INT, SRC_IMB)
@@ -749,13 +757,15 @@ def tf_seconds(tf: str) -> int:
 
 
 def asset_class(sym: SymbolInfo) -> AssetClass:
-    """MATH F-05 / ARCH §8.2."""
-    if sym.root in EQIDX_ROOTS:
-        return AssetClass.EQIDX
-    if sym.root in ENERGY_ROOTS:
-        return AssetClass.ENERGY
-    if sym.root in METALS_ROOTS:
-        return AssetClass.METALS
+    """MATH F-05 / ARCH §8.2 (ARCH §20.2 R-22): the root sets apply only when syminfo.type == "futures" (a stock whose
+    root is CL or ES is OTHER; E12 R10 pass 2, NYSE:CL); CRYPTO = syminfo.type == "crypto"; OTHER otherwise."""
+    if sym.type == "futures":
+        if sym.root in EQIDX_ROOTS:
+            return AssetClass.EQIDX
+        if sym.root in ENERGY_ROOTS:
+            return AssetClass.ENERGY
+        if sym.root in METALS_ROOTS:
+            return AssetClass.METALS
     if sym.type == "crypto":
         return AssetClass.CRYPTO
     return AssetClass.OTHER
