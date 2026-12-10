@@ -19,16 +19,20 @@ What step_m06 does at E3 of bar t (DOL §3.5 item 1; ARCH §4.2 E3), in this ord
        (one event each) and lqReg is emptied; nothing else happens on this bar, so a trade-through inside a data hole
        is never recorded as a sweep (DOL §3.4 and AI-19; ARCH §4.2 E3; BUILD_PLAN S8);
     2. price events on lqPool (descending loop), then imPark (descending), as of t-1:
-       Z2 maxAway, then L6/L7 (points) or Z3/Z4 (zones) on a trade-through, else L4 touch / L5 un-touch;
+       Z2 maxAway (zones), then L6/L7 (points) or Z3/Z4 (zones) on a trade-through, else L4 touch / L5 un-touch;
     3. the lqWatch entries of t-1 (descending): L8 reclaim, L9 acceptance, L10 failed breakout, L11 accepted-held;
     4. the watches created in step 2 are appended (the 7b objects of this bar), then the 32-entry FIFO cap;
     5. registry raid-drop (descending): an lqReg entry traded through on t is removed (DOL §3.4, v2 step 4);
+       then DOL invariant 6 (no live 4-6 candidate left traded through since the last engine bar);
     6. the per-side aggregate (one event per side per bar), the interface flags and tradedBest.
+    Every price test of steps 2-5 (L4, L5, L6-L7 and pen0, the watch penetration, Z2-Z4, the raid-drop) reads
+    high_t / low_t as the max high / min low over the bars since the last engine bar, this bar included, history
+    reads <= 500 (ARCH §20.2 R-7, R-56); open, close, TR and the displacement candle are this bar's own.
     Candidates M04 inserts at E6 of t are not in the collections yet: they enter the lifecycle at t + 1 (edge E-5).
 
 State numbers are ARCH's (LiqState). Transition rules (side +1 shown; side -1 mirrored with `low` and the reversed
 comparisons; P = `price`, the level price or the zone's near edge; tick = syminfo.mintick; A' = ATR14 of the previous
-bar = bar.s("atr14", 1), ARCH §6.2 "A = ATR14 at the previous close"):
+bar = bar.s("atr14", 1), ARCH §6.2 "A = ATR14 at the previous close"; high/low = the skipped-bar window, R-56):
     touch          high >= P - tick and high <= P            (ARCH §6.2 row 4/5 -> 6; DOL §2)
     trade-through  high > P (equality is no hit)             (DOL §2; ARCH §10.1 O1)
     L4  4/5 -> 6   touch; touches += 1 if the bar is > 3 bars after lastTouch; lastTouch = t; RC_TOUCHED
@@ -39,7 +43,7 @@ bar = bar.s("atr14", 1), ARCH §6.2 "A = ATR14 at the previous close"):
     L9  7b -> 10   close > P at k = 0, 1, 2 (K = 3); accBar = t (= ts + 2)
     L10 10 -> 9 FB close <= P at j = 1..11 (M = 11) after accBar
     L11 10 -> 12 AH  j = 11 without such a close
-    Z2  each bar   maxAway = max(maxAway, (P - low)/A')     (before the events)
+    Z2  each bar   maxAway = max(maxAway, (P - low)/A')     (zones only, before the events; R-1)
     Z3  3/4/5/6/11 -> 12  trade-through and fill >= 0.5 (CE), fill = max(fill, min(1, (high - oBot)/(oTop - oBot))),
                           fill = 1 if oTop <= oBot
     Z4  3/4/5/6/11 -> 11  trade-through and fill < 0.5: crop bottom = max(bottom, high), P = bottom; top <= bottom -> 12
@@ -62,6 +66,7 @@ rest of ARCH, never a silent choice)
            evCode[sigma] = the selected event's destination; the interface flags evSweep/evReject/evReclaim/
            evAccept/evConsume/evZonePartial are those of the selected event, so each side carries one event; the
            "any object" view is M06OutX.evAny[sigma] (sorted destinations of every candidate event of that side).
+           Parked zones are unranked whatever `rank` they still hold from their last E10 in lqPool (DOL §5.4).
     AI-L4  zone partial consumption. ARCH §6.2 row "zone 4/5 -> 11: touched but fill < the delivery setting" has no
            row for zone delivery; DOL Z3/Z4 (trade-through, from 3/4/5/6/11, 12 when fill >= 0.5) is used.
     AI-L5  touch on states 3 and 11 is undefined. L4 moves only 4/5 -> 6 (6 stays 6); touches/lastTouch/RC_TOUCHED
@@ -75,9 +80,9 @@ rest of ARCH, never a silent choice)
            j = t - accBar in bar_index. They differ only after bars where the engine did not run (dataOK false); with
            bar differences a watch could jump over k = 2 and never resolve. SUT-R counts engine closes (k, j);
            accBar is stored as a bar index.
-    AI-L9  maxAway uses A' (DOL Z2; ARCH §6.2 "A = ATR14 at the previous close"), not MATH F-12's A_u, and is kept
-           for every live pool/park candidate (ARCH §6.1 field; MATH F-12), not only zones (DOL Z2, AI-3): M06 never
-           reads it, so M04 can apply either lockout reading.
+    AI-L9  maxAway uses A' (DOL Z2; ARCH §6.2 "A = ATR14 at the previous close"). Ruled by ARCH §20.2 R-1 / R-56:
+           kept on lifecycle zones only (KD 2-5, FVG and OB); point levels (KD_GAP and range edges included) keep
+           their initial value.
     AI-L10 ARCH §6.2 and §4.2 E3 name lqPool and lqWatch only; DOL adds imPark (price events Z2-Z4, AI-16b) and the
            registry (raid-drop; HOLE). SUT-R processes all four.
     AI-L11 a parked zone's state: ARCH §6.2 "any -> 13 ... terminal, or parked" (13 while parked) vs DOL §5.2
@@ -109,8 +114,10 @@ rest of ARCH, never a silent choice)
            min-max for each share.
     AI-L21 VALIDATION_PLAN §4 test 6 says "levels jumped over are terminal next bar"; ARCH/DOL make a gap-through 8
            (terminal) or 7b (non-terminal, watched) on the gap bar itself. SUT-R follows ARCH (plan not edited).
-    AI-L22 a trade-through on a bar where the engine did not run (dataOK false) is not a lifecycle event (ARCH: "at a
-           confirmed close" of an engine bar). It is counted at the next engine bar (inv6_untradedSince, DOL inv 6).
+    AI-L22 ruled by ARCH §20.2 R-7 / R-56: a trade-through on a bar where the engine did not run (dataOK false) is
+           tested on the next engine bar against the max high / min low since the last engine bar and stamped on that
+           bar, with its own open and close. inv6_untradedSince (DOL inv 6) is checked at the end of E3 bar by bar;
+           it can fire only when more than 500 bars were skipped.
     AI-L23 Z4 lists 11 as a source state, so a repeated partial crop is an event 11 -> 11; it takes part in the
            aggregate like any other 11.
     AI-L24 tradedBest[sigma] = the side's best target of t-1 (es.m17, compared by key) had any trade-through on t:
@@ -129,6 +136,8 @@ import os
 import sys
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -152,6 +161,8 @@ DELIVERY = 0.5
 DISP_BODY_ATR, DISP_BODY_RANGE = 1.2, 0.6
 #: touch episode separation: a touch counts if bar_index - lastTouch > 3 (DOL §5.2)
 TOUCH_EPISODE_BARS = 3
+#: history reads of the skipped-bar window (ARCH §20.2 R-7: "history reads <= 500")
+WINDOW_MAX_BACK = 500
 
 ST3, ST4, ST5, ST6, ST7, ST8, ST9, ST10, ST11, ST12, ST13 = (int(s) for s in (
     LiqState.CONFIRMED, LiqState.ACTIVE, LiqState.APPROACHING, LiqState.TOUCHED, LiqState.SWEPT, LiqState.REJECTED,
@@ -382,6 +393,9 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     i = bar.i
     tick = ctx.sym.mintick
     o, h, l, cl = bar.open, bar.high, bar.low, bar.close
+    # R-7 / R-56: the max high / min low over the bars since the last engine bar replace high_t / low_t in every E3
+    # price test; open, close, TR and the displacement candle stay this bar's own
+    hw, lw = _window_extremes(ctx, i, st.lastEngineBar)
     a1 = bar.s("atr14", 1)                       # A' = ATR14 at the previous close
     a_ok = _valid_a(a1)
     m04 = es.m04
@@ -411,10 +425,12 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
     def ev(obj: Any, where: str, from_st: int, to_st: int, rule: str, **kw: Any) -> LifeEventX:
         is_watch = where == "watch"
+        # DOL §5.4 / ARCH §20.2 R-5: watches and parked zones are unranked (a parked zone may still hold the stale
+        # rank of its last E10 in lqPool; M17 ranks lqPool only)
         e = LifeEventX(key=obj.key(), side=obj.side, fromSt=from_st, toSt=to_st, bar=i, obj=where, kind=obj.kind,
                        rule=rule, price=obj.price, shock=shock, disp=disp,
                        wasBest=(not is_watch) and obj.key() == best_key.get(obj.side),
-                       rankPrev=None if is_watch else obj.rank, **kw)
+                       rankPrev=None if where != "pool" else obj.rank, **kw)
         events.append(e)
         return e
 
@@ -448,13 +464,13 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 if where == "pool" and obj.st not in LIVE_POOL:
                     hits["badState"] += 1
                     continue
-                remove = _step_object(ctx, st, c, i, obj, where, o, h, l, cl, a1, tick, ev, dead, new_watches, hits)
+                remove = _step_object(ctx, st, c, i, obj, where, o, hw, lw, cl, a1, tick, ev, dead, new_watches, hits)
                 if remove:
                     del coll[idx]
         # ---- 3. the watches of t-1 (descending) ---------------------------------------------------------------------
         for idx in range(len(st.lqWatch) - 1, -1, -1):
             w = st.lqWatch[idx]
-            if _step_watch(c, i, w, h, l, cl, ev, hits):
+            if _step_watch(c, i, w, hw, lw, cl, ev, hits):
                 del st.lqWatch[idx]
         # ---- 4. append this bar's 7b watches, then the FIFO cap ----------------------------------------------------
         st.lqWatch.extend(new_watches)
@@ -465,9 +481,12 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         # ---- 5. registry raid-drop (descending) ---------------------------------------------------------------------
         for idx in range(len(reg) - 1, -1, -1):
             e = reg[idx]
-            if c.traded(e.side, e.price, h, l):
+            if c.traded(e.side, e.price, hw, lw):
                 out.regDropped.append(e.key())
                 del reg[idx]
+        # DOL invariant 6 (AI-L22, R-7): no live candidate in 4-6 is left traded through on any bar since the last
+        # engine bar (after the window above this can only fire beyond the 500-bar history cap)
+        _check_untraded(ctx, st, c, i, pool, park, hits)
 
     # ---- 6. aggregate, flags, tradedBest -------------------------------------------------------------------------
     out.events = list(events)
@@ -518,12 +537,13 @@ def _step_object(ctx: RunContext, st: M06StateX, c: Cmp, i: int, obj: Liq, where
                  hits: Dict[str, int]) -> bool:
     """One pool or park object at E3 (one transition at most). Returns True when the object leaves its collection."""
     side, p, from_st = obj.side, obj.price, obj.st
-    # Z2 (and MATH F-12 for points, AI-L9): before the events
-    away = _away(side, p, h, l, a1)
-    if not isna(away):
-        obj.maxAway = _nmax(obj.maxAway, away)
-    traded = c.traded(side, p, h, l)
     zone = is_lifecycle_zone(obj)
+    # Z2 before the events; maxAway is kept on lifecycle zones only (ARCH §20.2 R-1, R-56; AI-L9)
+    if zone:
+        away = _away(side, p, h, l, a1)
+        if not isna(away):
+            obj.maxAway = _nmax(obj.maxAway, away)
+    traded = c.traded(side, p, h, l)
 
     if traded and zone:
         return _zone_trade(c, i, obj, where, h, l, ev, dead)
@@ -682,7 +702,8 @@ def _same(a: Any, b: Any) -> bool:
 
 def _check_before(ctx: RunContext, st: M06StateX, c: Cmp, i: int, pool: List[Liq], park: List[Liq],
                   hits: Dict[str, int]) -> None:
-    """Invariant counters on the collections as they stood at the end of t-1 (DOL §5.5 2, 5, 6)."""
+    """Invariant counters on the collections as they stood at the end of t-1 (DOL §5.5 2 and 5; 6 is
+    _check_untraded, after the price events)."""
     live = list(pool) + list(park)
     keys = [x.key() for x in live] + [w.key() for w in st.lqWatch]
     hits["inv2_dupKey"] += len(keys) - len(set(keys))
@@ -705,15 +726,33 @@ def _check_before(ctx: RunContext, st: M06StateX, c: Cmp, i: int, pool: List[Liq
                 if c.le(abs(x.price - y.price), tol):
                     hits["inv2_mergeTol"] += 1
                     break
-    # DOL inv 6 / AI-L22: a level in 4-6 traded through on a bar where the engine did not run
-    if i - last > 1:
-        for x in live:
-            if x.st not in (ST4, ST5, ST6):
-                continue
-            for u in range(last + 1, i):
-                if c.traded(x.side, x.price, float(ctx.high[u]), float(ctx.low[u])):
-                    hits["inv6_untradedSince"] += 1
-                    break
+
+
+def _window_extremes(ctx: RunContext, i: int, last: Optional[int]) -> Tuple[float, float]:
+    """(max high, min low) over the bars since the last engine bar, this bar included (ARCH §20.2 R-7, R-56; DOL §5.3
+    "Counting and bookkeeping"); history reads <= 500 bars. On the first engine bar, or with no skipped bar, the
+    bar's own high and low. na highs/lows of skipped bars are ignored (this bar's are valid: dataOK)."""
+    if last is None or i - last <= 1:
+        return float(ctx.high[i]), float(ctx.low[i])
+    lo = max(last + 1, i - WINDOW_MAX_BACK)
+    hs, ls = ctx.high[lo:i + 1], ctx.low[lo:i + 1]
+    hw, lw = float(np.nanmax(hs)), float(np.nanmin(ls))
+    return hw, lw
+
+
+def _check_untraded(ctx: RunContext, st: M06StateX, c: Cmp, i: int, pool: List[Liq], park: List[Liq],
+                    hits: Dict[str, int]) -> None:
+    """DOL §5.5 invariant 6 at the end of E3: no live candidate in states 4-6 was traded through on a bar since the
+    last engine bar (this bar included), bar by bar and without the 500-bar cap of _window_extremes."""
+    last = st.lastEngineBar
+    lo = i if last is None else last + 1
+    for x in list(pool) + list(park):
+        if x.st not in (ST4, ST5, ST6):
+            continue
+        for u in range(lo, i + 1):
+            if c.traded(x.side, x.price, float(ctx.high[u]), float(ctx.low[u])):
+                hits["inv6_untradedSince"] += 1
+                break
 
 # =====================================================================================================================
 # S8 behavioural acceptance helpers (VP-D6). Never called by the engine; preparation runs them on fixtures only.

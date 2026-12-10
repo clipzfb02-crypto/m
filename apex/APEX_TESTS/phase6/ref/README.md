@@ -689,13 +689,13 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-R10 step names | — | no ruling needed; this directory's convention stands |
 | AI-L1 dead-key push | R-2 | adopted (7b, 8, zone 12, arrival guards only) |
 | AI-L2 raid-drop / HOLE | R-2, R-3 | adopted (no dead key) |
-| AI-L3 aggregate | R-5 | adopted (flags = selected event; `evAny` any-object) |
+| AI-L3 aggregate | R-5 | adopted (flags = selected event; `evAny` any-object); parked zones are ranked last even when they still hold a stale `rank` from their last E10 in `lqPool` (DOL §5.4; fixed in the verification, 2026-12-10) |
 | AI-L4 zone partial | R-6 | adopted (DOL Z1-Z6, CE δ = 0.5) |
 | AI-L5 touch on 3 and 11 | R-6 | adopted (touch moves and updates only 4-6) |
 | AI-L6 `KD_GAP` | R-6 | adopted (point lifecycle, zone merge class) |
 | AI-L7 GAP flag | R-7 | adopted (open beyond P) |
 | AI-L8 k, j | R-7 | adopted (engine closes) |
-| AI-L9 maxAway | R-1 | adopted (A′, unchanged while A′ na) |
+| AI-L9 maxAway | R-1 | **change** (done in the verification, 2026-12-10): A′, unchanged while A′ na, kept on lifecycle zones only (KD 2-5, R-1, R-56); point levels are no longer written |
 | AI-L10 E3 collections | R-7, R-3 | adopted (pool, park, watch, registry) |
 | AI-L11 parked zone state | R-6 | adopted (`st` 3, keeps `maxAway`, `fill`, key) |
 | AI-L12 watch FIFO eviction | R-7 | adopted (counted, no event, unresolved) |
@@ -708,7 +708,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-L19 invariant 2 | R-8 | adopted (creation bars only) |
 | AI-L20 S8 ranges | R-9 | adopted (per-TF and cross-TF min-max, differences explained) |
 | AI-L21 test 6 | R-9 | adopted (8 or 7b on the gap bar; VALIDATION_PLAN DEV-43) |
-| AI-L22 non-engine trade-through | R-7 | **change**: the next engine bar tests the max high / min low over the bars since the last engine bar and stamps the event on itself |
+| AI-L22 non-engine trade-through | R-7 | **change** (done in the verification, 2026-12-10): the next engine bar tests the max high / min low over the bars since the last engine bar (≤ 500 bars back) and stamps the event on itself; `inv6_untradedSince` is checked bar by bar at the end of E3 |
 | AI-L23 repeated crops | R-6 | adopted (11 → 11 events) |
 | AI-L24 `tradedBest` | R-7 | adopted (L6, L7, Z3, Z4) |
 | AI-L25 ring ownership | R-2 | adopted (one write path `f_pushDead`, M06 state, M04 guards call it) |
@@ -803,7 +803,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
   - arrival `maxAway` with A′;
   - region centre and families (R-13; per member, zone members in the imbalance family only, R-57: the current `bin(mask).count("1")` counts source bits, not families);
   - `RC_REENTRY` on park entrants.
-- `sutr_lifecycle`: non-engine trade-through window, used by every E3 price test (L4, L6-L7, Z2-Z4; R-56).
+- `sutr_lifecycle` (done in the verification, 2026-12-10): non-engine trade-through window, used by every E3 price test (L4, L6-L7, Z2-Z4, the watch penetration and the raid-drop; R-7, R-56); `maxAway` on zones only (R-1); parked zones unranked in the aggregate (R-5).
 - `sutr_ranking`:
   - retention at d = 0;
   - the RC owners of R-14;

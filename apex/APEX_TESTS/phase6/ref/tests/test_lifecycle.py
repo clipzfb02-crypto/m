@@ -426,7 +426,8 @@ class TestZones(Base):
         self.assertEqual(z2.fill, 0.375)
 
     def test_maxaway_before_events_and_na_atr(self):
-        # Z2: maxAway = max(maxAway, (P - low)/A'); A' na -> not updated (AI-L15); kept for points too (AI-L9)
+        # Z2: maxAway = max(maxAway, (P - low)/A'); A' na -> not updated (AI-L15); kept on zones only, never on a
+        # point level (ARCH §20.2 R-1, R-56; AI-L9)
         rows = flat(4)
         rows[1] = (96.0, 97.0, 95.0, 96.0)        # 0.5
         rows[2] = (92.0, 93.0, 90.0, 92.0)        # 1.0
@@ -434,7 +435,7 @@ class TestZones(Base):
         z, p = bear_fvg(st=3), liq(st=3, formT=T0 + 9)
         h = H(make_ctx(rows, atr=[10.0, 10.0, NAN, 10.0]), pool=[z, p])
         h.step(1)
-        self.assertEqual((z.maxAway, p.maxAway), (0.5, 0.5))
+        self.assertEqual((z.maxAway, p.maxAway), (0.5, 0.0))
         h.step(2)
         self.assertEqual(z.maxAway, 1.0)
         h.step(3)                                  # A' = atr14[2] = na
@@ -584,6 +585,20 @@ class TestAggregate(Base):
         self.assertEqual(L.select_event(ev, 1).key, (0, 7, 1))
         self.assertEqual(L.select_event(ev, -1).key, (0, 1, 1))
 
+    def test_parked_zone_is_unranked_even_with_a_stale_rank(self):
+        # DOL §5.4 / ARCH §20.2 R-5: parked zones come last; M17 ranks lqPool only, so an ejected zone may still hold
+        # the rank of its last E10 in the pool, which the aggregate must ignore
+        rows = flat(2)
+        rows[1] = (99.0, 101.0, 98.0, 99.5)
+        x = liq(price=100.0, rank=2)               # pool, rank 2: L6 -> 8
+        z = bear_fvg(bottom=100.5, top=110.0, st=3, rank=1)   # parked, stale rank 1: Z4 -> 11
+        h = H(make_ctx(rows), pool=[x], park=[z])
+        out = h.step(1)
+        self.assertEqual(sorted((e.obj, e.rankPrev, e.toSt) for e in out.events), [("park", None, 11),
+                                                                                   ("pool", 2, 8)])
+        self.assertEqual((out.evCode[1], out.selected[1].key), (8, x.key()))
+        self.assertEqual(out.evAny[1], (8, 11))
+
     def test_traded_best_zone(self):
         # AI-L24: tradedBest includes a zone trade-through (alert 9)
         rows = flat(2)
@@ -636,6 +651,75 @@ class TestCollections(Base):
         self.assertEqual(list(h.st.deadKeys), [])
 
 
+class TestSkippedBarWindow(Base):
+    """ARCH §20.2 R-7 / R-56; DOL §5.3 "Counting and bookkeeping": after bars on which the engine did not run, the
+    max high / min low since the last engine bar replace high_t / low_t in every E3 price test (L4, L6-L7, Z2-Z4,
+    the watch penetration and the raid-drop); open and close are the engine bar's own; k and j count engine closes."""
+
+    def test_touch_on_a_skipped_bar_is_L4_on_the_next_engine_bar(self):
+        rows = flat(4)
+        rows[2] = (99.0, 99.75, 98.0, 99.0)       # P - tick on skipped bar 2
+        x = liq()
+        h = H(make_ctx(rows), pool=[x])
+        h.step(1)
+        h.step(3)
+        self.assertEqual(h.events(3), [(4, 6, "L4")])
+        self.assertEqual((x.touches, x.lastTouch, x.stBar), (1, 3, 3))
+
+    def test_L7_on_a_skipped_bar_uses_the_engine_bar_open_and_close(self):
+        # bar 2 (skipped) trades through with a gap-open; engine bar 3 opens below P and closes above it: L7 at 3,
+        # GAP from open_3 (not open_2), pen0 from the window high 104 with A' = atr14[2] = 10
+        rows = flat(6)
+        rows[2] = (101.0, 104.0, 99.0, 103.0)
+        rows[3] = (99.0, 101.0, 98.0, 100.5)
+        rows[4] = (100.5, 102.0, 100.25, 101.0)
+        rows[5] = (101.0, 106.0, 98.0, 99.0)      # skipped: its high enters the watch penetration at bar 6
+        rows.append((99.0, 101.0, 98.0, 99.75))    # bar 6: close <= P at k = 2 -> L8
+        x = liq()
+        h = H(make_ctx(rows), pool=[x])
+        h.step(1)
+        out = h.step(3)
+        e = out.events[0]
+        self.assertEqual((e.bar, e.fromSt, e.toSt, e.rule, e.gap, e.k), (3, 4, 7, "L7", False, 0))
+        self.assertAlmostEqual(e.pen, 0.4)
+        self.assertEqual(h.st.lqWatch[0].ts, 3)
+        h.step(4)                                  # k = 1, close 101 > P
+        out = h.step(6)                            # k = 2 (bar 5 skipped: engine closes), window high 106
+        e = out.events[0]
+        self.assertEqual((e.rule, e.k, e.label), ("L8", 2, SR))
+        self.assertAlmostEqual(e.pen, 0.6)
+
+    def test_zone_Z2_Z4_use_the_window(self):
+        # bear FVG [100, 104]: skipped bar 2 low 80 -> maxAway 2.0 at engine bar 3; skipped bar 4 high 101.5 ->
+        # fill 0.375 < 0.5 -> Z4 crop to 101.5 at engine bar 5
+        rows = flat(6)
+        rows[2] = (85.0, 86.0, 80.0, 85.0)
+        rows[4] = (99.0, 101.5, 98.0, 99.0)
+        z = bear_fvg()
+        h = H(make_ctx(rows), pool=[z])
+        h.step(1)
+        h.step(3)
+        self.assertEqual(z.maxAway, 2.0)          # (100 - 80)/10, not (100 - 89)/10 from bar 3 alone
+        out = h.step(5)
+        self.assertEqual(h.events(5), [(4, 11, "Z4")])
+        self.assertEqual((z.bottom, z.price, z.fill), (101.5, 101.5, 0.375))
+        self.assertTrue(out.tradedBest[1] is False)
+
+    def test_registry_raid_drop_on_a_skipped_bar(self):
+        rows = flat(4)
+        rows[2] = (99.0, 100.25, 98.0, 99.0)
+        up = T.Ext(kind=T.KD_BSL, src=T.SRC_PD, side=1, price=100.0, tfSec=86400, formT=T0, confT=T0, keyTk=400,
+                   anchorT=T0)
+        h = H(make_ctx(rows), reg=[up])
+        h.step(1)
+        self.assertEqual(h.step(3).regDropped, [up.key()])
+
+    def test_no_skipped_bar_reads_only_this_bar(self):
+        # bar 2 trades through but bar 3 is the next bar of a contiguous run: nothing beyond bar 3 is read
+        self.assertEqual(L._window_extremes(make_ctx(flat(3)), 2, 1), (91.0, 89.0))
+        self.assertEqual(L._window_extremes(make_ctx(flat(3)), 2, None), (91.0, 89.0))
+
+
 class TestInvariants(Base):
     def test_inv1_and_inv5_dead_key_reentry(self):
         # invariant 1 (one sweep per pool) and DOL inv 5 (a dead key never re-enters)
@@ -661,14 +745,30 @@ class TestInvariants(Base):
         self.assertEqual(h.step(3).invariantHits["inv2_mergeTol"], 0)
 
     def test_inv6_trade_through_on_a_skipped_bar(self):
-        # AI-L22 / DOL inv 6: a level in 4-6 traded through on a bar where the engine did not run
+        # ARCH §20.2 R-7 / R-56 (AI-L22): a level traded through on a bar where the engine did not run is tested on
+        # the next engine bar against the window's max high, stamped on that bar with its own close; DOL inv 6 stays 0
         rows = flat(4)
         rows[2] = (99.0, 101.0, 98.0, 99.0)
-        h = H(make_ctx(rows), pool=[liq()])
+        x = liq()
+        h = H(make_ctx(rows), pool=[x])
         h.step(1)
         out = h.step(3)                            # bar 2 not an engine bar
-        self.assertEqual(out.invariantHits["inv6_untradedSince"], 1)
+        self.assertEqual(out.invariantHits["inv6_untradedSince"], 0)
+        self.assertEqual(h.events(3), [(4, 8, "L6")])   # close_3 = 90 <= P: rejected, pen0 = (101 - 100)/10
+        self.assertEqual(out.events[0].bar, 3)
+        self.assertAlmostEqual(out.events[0].pen, 0.1)
+        self.assertEqual(h.pool, [])
+        self.assertEqual(list(h.st.deadKeys), [x.key()])
+
+    def test_inv6_fires_beyond_the_500_bar_history_cap(self):
+        # R-7 "history reads <= 500": a trade-through 501 bars back is outside the window; inv 6 reports it
+        rows = flat(504)
+        rows[1] = (99.0, 101.0, 98.0, 99.0)
+        h = H(make_ctx(rows), pool=[liq()])
+        h.step(0)
+        out = h.step(502)                          # window = bars 2..502; bar 1 (501 back) is not read
         self.assertEqual(out.events, [])
+        self.assertEqual(out.invariantHits["inv6_untradedSince"], 1)
 
     def test_no_score_written_and_counters_accumulate(self):
         rows = flat(3)
