@@ -2669,7 +2669,7 @@ f_keyLive(int kind, int keyTk, int formT) =>
 // S10) after every ranked one, ties by the smaller key (kind, keyTk, formT); evAny keeps every destination of the side.
 // trade: an L6, L7, Z3 or Z4 trade-through; on the committed target of t−1 (s06.bestId) it sets tradedBest[σ] (R-7).
 // The M04 events of E6 (13 ejection, 14 trim or park eviction) are per-object records outside the aggregate.
-f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int label, bool gap, bool trade, int liqId, bool agg) =>
+f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int lab, bool gap, bool trade, int liqId, bool agg) =>
     s06.nEv += 1
     int q = side == 1 ? 0 : 1
     if agg and toSt >= ST_SWEPT and toSt <= ST_INVALIDATED
@@ -2692,7 +2692,7 @@ f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int label
             s06.selKind.set(q, kind)
             s06.selTk.set(q, keyTk)
             s06.selFt.set(q, formT)
-            s06.selLab.set(q, label)
+            s06.selLab.set(q, lab)
             s06.selGap.set(q, gap)
     if trade and liqId >= 0 and liqId == s06.bestId
         s06.traded.set(q, true)
