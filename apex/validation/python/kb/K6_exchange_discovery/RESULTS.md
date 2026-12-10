@@ -138,3 +138,28 @@ market data):
 - Conversion factor at 6% yield: 1.000 for a 6% coupon; 0.851 (4%, 10y); 1.149 (8%, 10y). CME maturity rounding is not
   implemented.
 - Micro/E-mini tick-value ratio: 0.1.
+
+## R10 red-team audit (2026-12-10; not pre-registered)
+
+`r10_redteam.py` → `out/r10_redteam.json` and `out/r10_redteam.log`. These are robustness, transcription and leakage
+audits by the independent red team. They are not new predictions.
+
+All 13 author scripts were re-run from unchanged code in an isolated copy. Every reported value reproduced; the only
+differences were runtime fields and two fields added later (deviation 6). The checks:
+
+- **R1, PD-T4 roll day.** 2026-03-16 carries the vendor's ES March→June switch (49.56 points, about 74.5 bp) inside
+  g_ES. It has Cook's D 1.50 (open) and 1.68 (close).
+  - Without it: open b 0.743 [0.701, 0.774], R² 0.973; close b 1.005 [0.991, 1.019], RMSE 4.8 bp.
+  - P23-P25 still pass, and the R² peak stays at 09:30.
+  - K4-T17 (doc 26) shares the observation.
+- **R2, PA-T2 and Gao, ES/NQ 2026, without the roll day.** b (t): ES +0.012 (0.49) and +0.010 (0.35); NQ −0.004
+  (−0.19) and −0.003 (−0.10). The result stays null.
+- **R3, lag leak.** All 20 lags of ES ← NQ lie within 0.74 HAC SE of the band ρ(0)·[ACF_ES(k), ACF_NQ(k)].
+- **R4, EM-T3(c).**
+  - Roll-Monday up-excursions include the step (0.75-1.05 pp).
+  - NQL 2024-08-05 is −6.06% adjusted. Unadjusted it is about −6.28% (offset 708.5) to −6.56% (offset 1,518.5), so it
+    is the closest approach to −7%, not 2025-04-07.
+  - P20 still passes.
+- **R5, transcription.** All PD-T1, PD-T2 and PD-T3 values match the docs. Holm rejects k = ±9 in ES ← YM, ES ← RTY,
+  NQ ← RTY and ES ← MES (symmetric); the docs had not disclosed this.
+- **R6, β_t CIs.** 29 of 30 contain 1. The exception is NQL 2023 at 15:00: 1.052 [1.008, 1.096].

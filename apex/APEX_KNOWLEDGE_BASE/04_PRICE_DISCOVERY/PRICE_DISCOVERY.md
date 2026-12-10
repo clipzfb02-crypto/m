@@ -57,12 +57,12 @@ Evidence levels follow spec §1.3:
 
 | # | Question | Answer | Evidence |
 |---|---|---|---|
-| 1 | **Does ES/NQ lead-lag exist at 1m in our data?** (required test) | **No, not in any usable sense.** ρ(0) = 0.949 [0.943, 0.954] on 83,841 synchronous minutes. The largest non-zero-lag correlation is ρ(−1) = −0.023 [−0.038, −0.007], and no lag survives Holm correction. The asymmetry A = −0.007 [−0.018, 0.003]. Out of sample, lagged NQ *worsens* the ES forecast (R² relative to own lags −0.00064); the median forecast is 0.19 tick. Every non-zero-lag correlation equals own autocorrelation × ρ(0). | [K6-PD-T1] P1-P7 PASS |
+| 1 | **Does ES/NQ lead-lag exist at 1m in our data?** (required test) | **No, not in any usable sense.** ρ(0) = 0.949 [0.943, 0.954] on 83,841 synchronous minutes. The largest non-zero-lag correlation is ρ(−1) = −0.023 [−0.038, −0.007], and no lag survives Holm correction. The asymmetry A = −0.007 [−0.018, 0.003]. Out of sample, lagged NQ *worsens* the ES forecast (R² relative to own lags −0.00064); the median forecast is 0.19 tick. Every non-zero-lag correlation is consistent with own autocorrelation × ρ(0): all 20 lags lie within 0.74 HAC SE of that band (R10 check). | [K6-PD-T1] P1-P7 PASS; [R10-R3] |
 | 2 | Is that consistent with the literature? | Yes. E-mini futures dominate S&P 500 and Nasdaq-100 discovery at **one-second** resolution (Hasbrouck 2003). By 2011 the ES-SPY arbitrage opportunity lasted a median **7 ms**, down from 97 ms in 2005 (Budish, Cramton and Shim 2015). Any lead lives far below one minute; a 1m bar averages it away. | [peer-reviewed, abstract / excerpt] |
 | 3 | Can Hasbrouck IS or Gonzalo-Granger CS be estimated from 1m bars? | **Not identifiably.** ES vs MES: IS bounds [0.004, 0.999]; the CS of 0.682 flips between halves (0.45 → 0.84). The two prices differ by **0 ticks on 59%** of minutes, and the difference has AR(1) **0.016**. There is nothing for an error-correction model to identify. | [K6-PD-T2] P8 FAIL, P9 PASS; MATH-2 |
 | 4 | Is ILS (Putniņš' "information leadership share") a fix? | Not when IS is only set-identified. In a synthetic pure-noise design where the true ILS is 0.5, the midpoint ILS was **0.194**, and across the IS bounds it spans 0.02-0.98. | [K6-MATH-2ii] FAIL (informative) |
 | 5 | When in the day is the futures price discovered? | The **09:30-10:00 ET** half-hour carries the largest variance share of all 46 Globex half-hours in every sample: NQ 2023/24/25 12.0 / 12.4 / 11.4%, ES and NQ 2026 10.9 / 14.0%. A uniform share would be 2.2%. The **overnight** session (18:00-09:30) contributes a weighted price contribution of 0.26-0.34, with every CI excluding 0. | [K6-PD-T3] P10-P13 PASS |
-| 6 | Does the cash index's "open" reflect the overnight futures move? | Only partly, and by construction. SPX daily open-gap regressed on ES 16:00→09:30: **slope 0.710 [0.626, 0.767]**, R² 0.954, 59 days. Close-to-close: slope 0.982 [0.928, 1.015]. Unopened components enter the first index values at the previous close (CME and S&P DJI method pages). | [K6-PD-T4] P23-P25 PASS; replicates [K4-T17] |
+| 6 | Does the cash index's "open" reflect the overnight futures move? | Only partly, and by construction. SPX daily open-gap regressed on ES 16:00→09:30: **slope 0.710 [0.626, 0.767]**, R² 0.954, 59 days, as pre-registered. One of the 59 days (2026-03-16) carries the vendor's ES March→June contract switch, about 75 bp, inside the ES move. **Without that day: slope 0.743 [0.701, 0.774], R² 0.973** (R10). Close-to-close: 0.982 [0.928, 1.015], or 1.005 [0.991, 1.019] without the roll day. Unopened components enter the first index values at the previous close (CME and S&P DJI method pages). | [K6-PD-T4] P23-P25 PASS (either way); [R10-R1]; replicates [K4-T17] |
 | 7 | Do futures lead spot at 1m? | **Index:** no 1m cash-index data, so not tested here. Historical literature: 20-45 min in 1984-85, about 5 min by 1990, milliseconds today. **Crypto:** MBT ← Bitstamp BTC OOS R² over own lags +0.0166; the reverse is +0.0053. The thin micro future error-corrects toward spot more than spot toward it. This is staleness, not an exploitable lead. | [study]; [K6-PD-T1/T5] P26 PASS |
 | 8 | What can OHLCV reveal about discovery? | **When** variance arrives (clock profile, L2). **Whether** a reference market's past bar adds anything (at ≥ 1m: no for the index futures). **How stale** a series is (Epps curve, L4). It cannot reveal **who** discovered the price, **which venue** led at sub-second scale, or **why**. | §6 table |
 | 9 | What should APEX build from this? | INCLUDE-CORE: a clock-time variance profile (M09/M12); the cash-open window and the overnight session as part of the discovery day (M12/M13); a cash-index computed-open label (M01, shared with doc 26); a martingale baseline for every forecast (M20/M21); a registry rule against lagged-intermarket features at ≥ 1m (M15). EXCLUDE: lead-lag directional features (M14), IS/CS in Pine, last-half-hour momentum. | §8 register |
@@ -121,8 +121,13 @@ Evidence levels follow spec §1.3:
 | 15:00 | 0.880 [0.855, 0.903] | 1.025 [0.979, 1.074] | 0.893, 1.058 | 0.911, 1.022 |
 | 16:00 | 0.963 [0.941, 0.977] | 1.012 [0.992, 1.028] | 0.972, 1.019 | 0.973, 0.999 |
 
-- **Every β_t CI contains 1**, in every sample and at every checkpoint. On a daily horizon, the futures price up to any
-  time of day is an unbiased predictor of the day's close (L2 estimate, consistent with the martingale null).
+- **29 of 30 β_t CIs contain 1.** The 30 are 5 checkpoints × 6 samples: NQL 2023, 2024, 2025 and pooled, ES 2026,
+  NQ 2026. The exception is **NQL 2023 at 15:00: β = 1.052 [1.008, 1.096]** (R10, read from the author's
+  `pd_t3_intraday` output). An earlier version said "every CI contains 1", which was false.
+  - One exclusion in 30 is about what chance predicts at 95% (1.5 expected), and the pooled NQL 15:00 CI
+    [0.979, 1.074] contains 1.
+  - So the reading stands: on a daily horizon, the futures price up to any time of day is an unbiased predictor of
+    the day's close (L2 estimate, consistent with the martingale null). It is not a proof of exact unbiasedness.
 - P13 (R² non-decreasing over the checkpoints) PASS.
 - Per-year detail is in `out/pd_t3_intraday.log`. NQL 2023: β at 09:30 = 0.877 [0.69, 1.05]; 2024: 0.963; 2025: 0.840
   [0.48, 1.15].
@@ -138,7 +143,16 @@ Evidence levels follow spec §1.3:
   bar-to-bar scale: §3 finds own-ACF(1) ≈ −0.02 at 1m, which is bounce.
 
 ### H. Failure
-- Back-adjusted NQL can bias *levels*, but not log returns within a day: roll adjustments are applied between days.
+- **Back-adjusted NQL.** The adjustment is additive (Panama), so it preserves point differences but **not** percentage
+  moves.
+  - A log return on the adjusted series is approximately the raw return × P_raw/P_adj. For NQL, adjusted prices sit
+    above raw ones, so % moves are understated.
+  - R10 estimate: the factor is about 0.92-0.97 in 2024-25, on an offset bracket of 708-1,519 points. It is lower
+    again in 2023, but that is not measured, because the project has no unadjusted NQ before 2025-03.
+  - The factor is essentially constant within a day. It therefore cancels in within-day ratios: β_t, VS and, to first
+    order, WPC. It does **not** cancel in levels or in % thresholds (doc 02 §4 E).
+  - An earlier version said back-adjustment cannot bias log returns within a day. That was wrong for an additive
+    adjustment, although the conclusions of this section are unaffected.
 - 2026 has only 61 days, so its CIs are wide (ES 09:30: [0.75, 1.62]).
 
 ### I. Validation (Phase 6)
@@ -218,7 +232,10 @@ Two ways to attribute the permanent price innovation to venues:
   - Then z = p_1 − p_2 = e_1 − e_2, and Δp_1,t = u_t + e_1,t − e_1,t−1, so E[Δp_1,t | z_{t−1}] = −E[e_1,t−1 | z_{t−1}].
   - That gives α_1 = −s_1²/(s_1² + s_2²) and α_2 = +s_2²/(s_1² + s_2²).
   - Hence **CS_1 = s_2²/(s_1² + s_2²)**: the *less noisy* price gets the larger share without leading.
-  - With s_2² = 4 s_1²: theory 0.800. VECM estimate 0.806 (p = 2), and 0.799-0.789 for p = 1-30 (check (c)).
+  - With s_2² = 4 s_1²: theory 0.800. VECM estimate 0.806 (p = 2, main check). The post-hoc rerun gives
+    0.789-0.801 for p = 1-30: p = 1 0.799, p = 2 0.799, p = 10 0.801, p = 30 0.789 (check (c)).
+  - With equal noise (ratio 1), the post-hoc rerun gives CS_1 0.48-0.51 and midpoint ILS 0.49-0.53, as theory
+    predicts.
 - **Dimension check:** α is per bar; α_⊥ and the shares are dimensionless; ψΩψ' is in (log price)² per bar.
 
 ### E. Data
@@ -232,6 +249,11 @@ Two ways to attribute the permanent price innovation to venues:
   - Post-hoc: ILS stays at 0.20-0.21 for every p in 1-30. Across the IS bounds ILS spans 0.02-0.98.
   - **Lesson:** ILS cancels noise only when IS is point-identified. That needs high-frequency data with low innovation
     correlation.
+- **(iii) p_1 leads but is the noisier price.** This case was in `math_checks.json` but missing from the earlier text;
+  R10 added it.
+  - CS_1 0.544. IS_1 ∈ [0.545, 0.912]. ILS_1 0.835 at the IS midpoint, and 0.50-0.99 across the IS bounds.
+  - CS barely credits the true leader because it penalises noise. ILS points the right way, but its range is wide.
+  - This supports the reading that CS measures noise avoidance, not timing.
 
 **Real pairs [K6-PD-T2]** (1m synchronous closes; full sample; day-bootstrap B = 500):
 
@@ -280,6 +302,12 @@ Two ways to attribute the permanent price innovation to venues:
 - Reading CS as "leadership" when it measures noise avoidance (derivation in D).
 - Pairs whose basis has a carry trend: the known vector (1, −1) then needs a constant or a carry term. MBT vs spot has a
   basis (doc 27 §3).
+  - **R10 measurement.** Over the PD-T2 window, the daily median of ln(MBT/BTC) falls almost monotonically from about
+    +45 bp (late February) to about −5 bp (2026-03-27, the March expiry). That is expiry convergence of one contract;
+    no contract-switch jump is visible.
+  - The VECM's constant cannot absorb a trend in z. This is a plausible contributor to the wrong-signed α_1 and the
+    unidentified CS for this pair. It is not tested here.
+  - The project's data catalogue has no roll table for MBT, so contract switches outside this window are unchecked.
 
 ### I. Validation (Phase 6)
 - **PD-X02 (needs tick or 1s data).** ES vs MES and NQ vs MNQ at 1-second sampling.
@@ -415,6 +443,23 @@ Two ways to attribute the permanent price innovation to venues:
 - Own ACF(9) is +0.018 for ES (t 2.9) and +0.014 for NQ (t 2.5). ρ(0) × ACF(9) = 0.014-0.017, matching ρ(±9) ≈ +0.015-0.018.
   The same symmetric k = ±9 bump appears in ES/YM, ES/RTY, NQ/RTY and ES/MES. Its cause is not identified here; it is
   symmetric and therefore not a lead.
+  - **In those pairs it survives Holm correction.** This was disclosed by R10 from the author's `pd_t1_leadlag.json`;
+    the earlier text did not mention it. The rejections are:
+    - ES ← YM: full k = −9 and +9; RTH +9.
+    - ES ← RTY: full +9.
+    - NQ ← RTY: full +9.
+    - ES ← MES: full −9 and +9; RTH +9.
+  - No other lag is rejected in any robustness pair.
+  - Where only +9 is rejected, the −9 value has the same sign and a similar size: ES ← RTY +0.022 (t 3.7) vs +0.017
+    (t 2.7); NQ ← RTY +0.023 vs +0.015 (t 2.5).
+  - A weaker bump also shows in MBT ← BTC at k = −9 (+0.028, t 3.0, not Holm-rejected).
+  - The bump is therefore a common nine-minute feature of these series, possibly from the vendor or the clock, and
+    not leadership. Its cause is not identified.
+- **R10 check of the leak band at all 20 lags** (`r10_redteam.py`, R3):
+  - For every k = ±1..±10, ρ(k) lies inside, or within 0.74 HAC SE of, the band [ρ(0)·ACF_ES(k), ρ(0)·ACF_NQ(k)].
+    0 of 20 lags fall outside 2 SE.
+  - The author had checked k = ±1 and ±9 only.
+  - This shows consistency with the leak mechanism. It does not prove exact equality.
 - **Large moves.** After the top 1% of NQ minutes (n = 838), ρ(1) = −0.12 (HAC t −3.2). With ES's own lag in the same
   regression, the NQ lag has t = 0.79. In those minutes the two lags correlate at 0.97. This is a **common one-minute
   reversal** after large moves, not NQ leading ES.
@@ -445,8 +490,9 @@ Two ways to attribute the permanent price innovation to venues:
 - ES and NQ 1m returns are almost perfectly contemporaneous (ρ(0) = 0.949).
 - There is **no** lead in either direction that survives multiple-testing correction, has a stable sign across halves, or
   improves an out-of-sample forecast.
-- The small statistically visible correlations at lags ±1 and ±9 are the product of each series' own autocorrelation and
-  the contemporaneous link (derivation in D). This is the same answer E11 C1 reached with a different design.
+- The small statistically visible correlations at lags ±1 and ±9 are consistent with the product of each series' own
+  autocorrelation and the contemporaneous link (derivation in D; R10 band check at all 20 lags). This is the same answer
+  E11 C1 reached with a different design.
 
 ### F. Implementation
 - **Pine v6:** a lagged second symbol could be requested with `request.security(sym, tf, close[1])`. The evidence says it
@@ -467,6 +513,9 @@ Two ways to attribute the permanent price innovation to venues:
 ### H. Failure
 - **Reading a significant ρ(±1) as leadership.** It is bounce.
 - **Testing many lags and pairs without Holm.** With 20 lags × 8 pairs, a few |t| > 2.5 are expected by chance.
+  - Even with Holm, k = ±9 is rejected in 4 of 7 robustness pairs (§3 E).
+  - A per-pair Holm rejection is therefore not, on its own, evidence of a lead. The test is whether the effect is
+    asymmetric in k, stable in sign across halves, and useful out of sample.
 - **Using H1-fitted coefficients on H1.** In-sample R² for ES ← NQ was +0.0021; out of sample it was −0.0017.
 - **Non-synchronous grids.** Forward-filling a missing bar creates a fake lead. The harness uses only minutes where both
   series have real bars.
@@ -574,7 +623,15 @@ Two related questions:
   - Could b < 1 come from errors in ES? With measurement-error variance σ_u² in x, OLS b = b_true·var(x*)/(var(x*) + σ_u²).
   - ES's last-trade noise is of order one tick, 0.25 points ≈ 0.4 bp at the 2026 price level, against a median overnight
     move of 36 bp. The attenuation factor is then ≥ 0.999.
-  - So b = 0.71 is not an errors-in-variables artefact.
+  - So tick noise does not attenuate b.
+  - **But one gross error in x did enter (R10).** On 2026-03-16 the vendor's continuous ES switches from the March to the
+    June contract at the Sunday 18:00 ET open (roll step 49.56 points ≈ 74.5 bp).
+    - g_ES(d, τ) is measured from the *previous* 16:00 close, on the old contract, so that day's x is 164 bp against a
+      y of 63 bp.
+    - That one point has leverage 0.11 and Cook's D 1.50 (the next largest is 0.80). It pulls b from 0.743 down to
+      0.710.
+    - The pre-registered estimate b = 0.710 is therefore partly an errors-in-variables artefact. The roll-free
+      estimate is in E(b).
 
 ### E. Data
 
@@ -617,21 +674,44 @@ addendum pre-registered):
 | 10:00 | 0.573 [0.461, 0.689] | 0.767 [0.644, 0.852] | 25.1 | 42.2 |
 | *Close: c_SPX on c_ES 16:00→16:00* | *0.982 [0.928, 1.015]* | *0.988; corr 0.994 [0.983, 0.999]* | *10.7* | *10.8* |
 
-- **P23 PASS:** the close is synchronous.
-- **P24 PASS:** the open slope is 0.710, with a CI excluding 1.
-- **P25 PASS:** R² peaks at τ = 09:30.
+**R10 correction: the 2026-03-16 contract-switch day.** These figures are not pre-registered; they come from
+`r10_redteam.py` R1, in the same folder. That day's ES move (x) includes the vendor's March→June roll step of about
+74.5 bp (§4 D). Results without it:
+
+| Specification | n | Open (09:30) b [95% CI] | R² | Resid. RMSE (bp) | Theil-Sen b | Close b [95% CI] | Close R² / RMSE |
+|---|---|---|---|---|---|---|---|
+| As pre-registered (all days) | 59 | 0.710 [0.630, 0.766]* | 0.954 | 11.2 | 0.742 | 0.982 [0.928, 1.015] | 0.988 / 10.7 bp |
+| Roll day dropped | 58 | **0.743 [0.701, 0.774]** | **0.973** | 8.4 | 0.747 | **1.005 [0.991, 1.019]** | 0.997 / 4.8 bp |
+| Roll step (74.5 bp) subtracted from x | 59 | 0.741 [0.702, 0.770] | 0.974 | 8.4 | 0.744 | 1.005 [0.992, 1.019] | 0.998 / 4.8 bp |
+
+\* R10's own bootstrap; the author's draw gave [0.626, 0.767].
+
+- Without the roll day, R² by τ is 0.964 / **0.973** / 0.966 / 0.957 / 0.931 / 0.892 / 0.862 / 0.781 for 09:25 /
+  09:30 / 09:31 / 09:32 / 09:35 / 09:40 / 09:45 / 10:00. The slopes are 0.712 / 0.743 / 0.735 / 0.732 / 0.718 / 0.679 /
+  0.667 / 0.605.
+- The P25 peak at 09:30 survives. The margin over 09:25 and 09:31 (≤ 0.01) is within sampling noise.
+- 2026-03-13 shows a large open difference (about −44 bp). It is unexplained, and it is not a roll day.
+
+- **P23 PASS:** the close is synchronous. Without the roll day it is synchronous to within about 5 bp RMSE (b 1.005).
+- **P24 PASS:** the open slope is 0.710 as registered, and 0.743 without the roll day. Both CIs exclude 1.
+- **P25 PASS:** R² peaks at τ = 09:30, with or without the roll day.
 - Intercepts are within about 0-2 bp. The median |SPX gap| is 27 bp; the median |ES 16:00 → 09:30| is 36 bp.
 - **Reading (L4, consistent with the official method pages in B):**
-  - the vendor's SPX daily open captures about **71%** of the overnight move ES has already priced;
+  - the vendor's SPX daily open captures about **71-74%** of the overnight move ES has already priced, with 74% the
+    roll-free estimate;
   - the R² peaks at ES's 09:30 price, so the "open" is sampled at or just after 09:30, when part of the index weight is
     still at the previous close;
-  - **any gap statistic on the cash index understates the overnight move by about 30% in this file.**
+  - **any gap statistic on the cash index understates the overnight move by about a quarter in this file:** about 26%
+    roll-free, 29% as registered.
 - **Vendor history (descriptive).** In the same vendor's SPX file, open = previous close on **97% of days in 2005**, 1.6%
   in 2015 and 0% in 2020-2026. The old history uses a different, fully stale convention. Doc 26 §5 [K4-T10] has the full
   year-by-year breakdown.
 - **Replication disclosure.** Doc 26 §5 [K4-T17] had already run this regression on the same 59 days: slope 0.710, CI
   0.628-0.766. I found that only after running PD-T4. My result reproduces it from independent code. Because it is the
   same data and vendor, it is **not** independent evidence.
+  - It also shares the 2026-03-16 roll-day observation. K4-T17's slope very likely needs the same correction, to about
+    0.74.
+  - That correction is not made here, because doc 26 is outside this review's scope.
 
 **(c) Intraday momentum around the open and close** (doc 01 §B.4 has the participant framing):
 - PA-T2 tested the Baltussen-form last-half-hour momentum: **P22 FAIL**. NQL in-sample b −0.0095 (t −0.93); out of sample
@@ -640,6 +720,15 @@ addendum pre-registered):
   15:30 → 16:00) is also null: in-sample t −0.56, out-of-sample t −0.94.
 - Gao et al. report the effect for SPY 1993-2013 [peer-reviewed, abstract]. It is not present in NQ 2023-2025 or ES/NQ
   2026 in our data.
+- **R10 roll-day check (ES/NQ 2026 rows).** r_first is measured from the previous 16:00, so on 2026-03-16 it includes
+  the contract switch (r_first 178-224 bp). Dropping that day leaves every row null:
+
+  | Row | b (t) as published | b (t) without the roll day |
+  |---|---|---|
+  | ES, Baltussen form | +0.008 (0.37) | +0.012 (0.49) |
+  | ES, Gao form | +0.004 (0.16) | +0.010 (0.35) |
+  | NQ, Baltussen form | −0.007 (−0.34) | −0.004 (−0.19) |
+  | NQ, Gao form | −0.008 (−0.31) | −0.003 (−0.10) |
 
 ### F. Implementation
 - **Pine v6:**
@@ -661,6 +750,12 @@ addendum pre-registered):
 ### H. Failure
 - **Volume-weighted slot measures in place of returns:** they confuse activity with discovery.
 - **Back-adjusted series across a roll inside a slot:** excluded by the per-day validity rule.
+- **A contract switch between the reference close and the measurement.** This affects any gap or overnight-move
+  statistic taken on an unadjusted continuous series: PD-T4, PA-T2, and EM-T3(c) in doc 02.
+  - The per-day rule does **not** catch it, because the vendor's ES/NQ switch happens at the Sunday 18:00 ET open,
+    between the previous 16:00 reference and the measured price.
+  - On 2026-03-16 it added about 75 bp to ES's 16:00 → 09:30 move (R10).
+  - Rule: exclude roll days, or subtract the roll step, in every cross-day statistic.
 - **Applying cash-index gap logic to futures, or the reverse.**
 - **Holiday sessions:** they distort slot shares. Days with < 600 valid returns are dropped.
 - **DST:** the Globex day and the slots are defined in ET, from tz-aware timestamps.
@@ -749,8 +844,9 @@ addendum pre-registered):
   form of a stale series closing its gap to a fresh one.
 
 ### E. Data
-- **Index (cash vs future), daily open:** PD-T4, §4 E. b = 0.710 at the open and 0.982 at the close. The intraday
-  catch-up is not measurable without SPX 1m data.
+- **Index (cash vs future), daily open:** PD-T4, §4 E. b = 0.710 at the open and 0.982 at the close as registered;
+  0.743 and 1.005 without the 2026-03-16 contract-switch day (R10). The intraday catch-up is not measurable without SPX
+  1m data.
 - **Crypto, both directions at 1m** (27,405 synchronous minutes; Bitstamp BTC/USD vs CME Micro Bitcoin, 2026-02-22 →
   03-27; train/test 12,129 / 11,993):
 
@@ -813,10 +909,10 @@ addendum pre-registered):
 |---|---|---|---|---|
 | When in the day the variance arrives | **Yes** | L2 | Slot variance shares; the cash open is largest every year | §4, PD-T3 |
 | When in the day the net move is made | **Yes** (daily aggregate) | L2 | WPC; overnight 0.26-0.34 | §4 |
-| Whether the price up to t is an unbiased forecast of the close | **Yes** | L2 | β_t ≈ 1 at all checkpoints | §1 |
+| Whether the price up to t is an unbiased forecast of the close | **Yes** | L2 | β_t ≈ 1; 29 of 30 CIs contain 1 (exception: NQL 2023 15:00, 1.052 [1.008, 1.096]) | §1 |
 | Whether a reference market's *past bar* predicts this one | **Yes, testable** | L2 | At ≥ 1m on index futures: no | §3 |
 | Contemporaneous co-movement and its scale dependence | **Yes** | L2 / L4 | ρ(0) and the Epps curve; implied staleness | §3 |
-| How stale a computed index open is | **Yes, with a reference future** | L2 / L4 | slope 0.71 | §4 |
+| How stale a computed index open is | **Yes, with a reference future** | L2 / L4 | slope 0.71 (registered), 0.74 without the roll day | §4 |
 | Which venue leads at sub-second scale | **No** | — | Needs timestamps finer than the lead (ms). 1m IS bounds ≈ [0, 1] | §2, §3 |
 | Hasbrouck IS / Gonzalo-Granger CS | **No (not identifiable at ≥ 1m)** | L4 without identification | PD-T2 | §2 |
 | Pre-open indicative prices and imbalances | **No** | — | Not in bars. Exchange imbalance feeds only (doc 02 §3) | §4 B |
@@ -834,7 +930,7 @@ addendum pre-registered):
 | Competitive auctions | **Yes**, partly: opening and closing auctions as discovery events | §4; mechanics in doc 02 §3 |
 | Market equilibrium | **Yes**, as the efficient-price / martingale concept | §1 (L4 model) |
 | Value areas, volume distribution, acceptance, rejection, responsive and initiative buying/selling, failed auctions, value migration, balance and imbalance, range extension, excess, rotation, trend auctions | **No** | `05_AUCTION_THEORY/`, atlas 07 |
-| Opening range dynamics, initial balance | Input only: the 09:30-10:00 slot carries 11-14% of daily variance and 0.14-0.19 of daily WPC | §4 E. Definitions in `05_AUCTION_THEORY/` and `30_SESSION_RESEARCH/` |
+| Opening range dynamics, initial balance | Input only: the 09:30-10:00 slot carries 11-14% of daily variance and 0.11-0.19 of daily WPC | §4 E. Definitions in `05_AUCTION_THEORY/` and `30_SESSION_RESEARCH/` |
 | Single prints, poor highs and lows | **No** | `05_AUCTION_THEORY/` |
 
 ---
@@ -843,10 +939,10 @@ addendum pre-registered):
 
 | Feature / rule | Decision | Module | Evidence level | Basis |
 |---|---|---|---|---|
-| Martingale baseline (zero drift, clock-scaled variance) for every forecast | INCLUDE-CORE | M20, M21 | L4 model; L2 support | β_t CI ∋ 1 at every checkpoint [PD-T3] |
+| Martingale baseline (zero drift, clock-scaled variance) for every forecast | INCLUDE-CORE | M20, M21 | L4 model; L2 support | β_t CI ∋ 1 in 29 of 30 sample-checkpoints, about chance for the one exception [PD-T3; R10-R6] |
 | Clock-time variance profile with the 09:30-10:00 ET peak | INCLUDE-CORE | M09, M12 | L2 | P10 in 5/5 samples |
 | Overnight session as part of the discovery day | INCLUDE-CORE | M12, M13 | L2 | Overnight WPC 0.26-0.34, CI > 0 [P12] |
-| Cash-index "computed open" label; no gap features on cash indices | INCLUDE-CORE (with doc 26) | M01, M02 | L3 + L2 | slope 0.710 [PD-T4, K4-T17]; official SOQ pages |
+| Cash-index "computed open" label; no gap features on cash indices | INCLUDE-CORE (with doc 26) | M01, M02 | L3 + L2 | slope 0.710 registered, 0.743 [0.701, 0.774] without the roll day [PD-T4, R10-R1; K4-T17 shares the roll day]; official SOQ pages |
 | Registry rule: no lagged-intermarket features at ≥ 1m without a pre-registered OOS win over own lags | INCLUDE-CORE (rule) | M15 | L2 | PD-T1 P2-P4, P6 |
 | Futures reference for cash-index overnight context | INCLUDE-OPTIONAL | M14 | L2 | PD-T4 |
 | Auction-open tag on the first bar after a break | INCLUDE-OPTIONAL | M11 | L3 | doc 02 §3 |
@@ -913,3 +1009,95 @@ addendum pre-registered):
 
 **Project documents:** doc 02, doc 23 §6, doc 26 §5 (K4-T10, K4-T17), doc 27 §3, atlas 15 (I6), study x1_internals,
 E11 C1 (as cited in `PREREG.md`).
+
+---
+
+## Red-team review (R10)
+
+R10 is the independent red team; this review is dated 2026-12-10. It covered:
+- completeness against the A-K template and spec §4;
+- the sources;
+- the maths;
+- a re-run of every K6 script;
+- evidence and source labels;
+- Pine claims against the v6 docs mirror.
+
+The audit code is `apex/validation/python/kb/K6_exchange_discovery/r10_redteam.py`, with output in
+`out/r10_redteam.json`. It is **not pre-registered**: it contains robustness, transcription and leakage audits only.
+
+**Verdict: pass with fixes.** No fabricated number or source was found. Two claims were materially wrong: the PD-T4
+headline, and "every β_t CI contains 1". Both are corrected above.
+
+### What R10 reproduced
+- **Every K6 script, re-run from unchanged code** in an isolated copy (13 scripts, fixed seeds).
+  - 10 JSON outputs are byte-identical.
+  - `pd_t1_leadlag.json` and `pd_t2_infoshares.json` differ only in the runtime field `secs`.
+  - `math_checks.json` differs only by two fields the author added later (deviation 6 in `RESULTS.md`).
+  - Every table in this document was traced to those JSON files: PD-T1, the robustness pairs, Epps, PD-T2, PD-T3,
+    PD-T4 and PA-T2. They match.
+  - One range was wrong: the 09:30 slot's WPC is 0.11-0.19, not 0.14-0.19 (§7 fixed).
+- **Pre-registration.** The SHA-256 hashes of `PREREG.md` and `PREREG_ADDENDUM_PD_T4_T5.md` match `out/*.sha256`, and
+  `PREREG.md` predates the outputs.
+- **Leakage and lookahead.** None found.
+  - OOS fits are H1 trading days → H2 trading days.
+  - Predictors are lags ≤ t−1.
+  - Returns are taken only between consecutive minutes of one Globex day.
+  - One minor point: the day bootstrap assigns NaT minutes a dummy day code, which is negligible.
+- **Maths re-derived by hand:**
+  - CS = α_2/(α_2 − α_1);
+  - pure-noise CS = s_2²/(s_1² + s_2²), with α_1 = −s_1²/(s_1² + s_2²);
+  - the ILS = 0.5 condition;
+  - E|τ_1 − τ_2| = 1/λ_1 + 1/λ_2 − 2/(λ_1 + λ_2), which gives s = 50 s for mean gaps of 20 s and 60 s, and
+    1 − s/Δ = 0.750 / 0.850 / 0.875 / 0.888;
+  - the leak ρ_xy(k) = ρ_xy(0)·φ_y(k);
+  - the WPC identity;
+  - the unbiasedness implications;
+  - Holm |t| > 3.02 for 20 tests;
+  - iid SE 1/√84,000 = 0.0035.
+- **Numbers recomputed:**
+  - ILS midpoint 0.1935 from the case-(ii) IS bounds and CS;
+  - CS 0.682 (ES/MES) and 0.311 (NQ/MNQ) from the published α;
+  - implied staleness 0.91 s (ES/NQ), 0.50 s (ES/MES) and 4.3 s (MBT/BTC). The code uses 3600(1 − k)/59 against the
+    exact 3600(1 − k)/(60 − k), a negligible difference.
+- **Sources.** R10 re-opened the Budish, Cramton and Shim abstract and working paper: median arbitrage duration 97 ms
+  (2005) → 7 ms (2011), confirmed.
+
+### Changes R10 made
+1. **PD-T4 roll contamination** (§0, §4 D, §4 E(b), §4 H, §5 E, §6, §8).
+   - The vendor's ES switches from the March to the June contract at the 2026-03-15 18:00 ET open (step 49.56 points,
+     about 74.5 bp). PD-T4 measures ES from the previous 16:00 close, so the 2026-03-16 observation carries the step.
+   - That observation has Cook's D 1.50 at the open and 1.68 at the close.
+   - Roll-free results: open b 0.743 [0.701, 0.774], R² 0.973; close b 1.005 [0.991, 1.019], RMSE 4.8 bp.
+   - P23-P25 still pass. "71%" became "71-74%", and "about 30%" became "about a quarter".
+   - The attenuation check's claim that b = 0.71 is not an errors-in-variables artefact was corrected.
+2. **β_t CIs** (§1 E, §6, §8). "Every CI contains 1" was false: NQL 2023 at 15:00 gives 1.052 [1.008, 1.096], so 29 of
+   30 contain 1. That is consistent with chance, and the martingale reading is kept.
+3. **Back-adjustment** (§1 H). The statement that back-adjustment cannot bias returns within a day was wrong for an
+   additive adjustment, which scales % returns by P_raw/P_adj. It does cancel in within-day ratios.
+4. **Lag leak** (§0, §3 E). "Equals" became "consistent with": all 20 lags lie within 0.74 HAC SE of the band
+   ρ(0)·[ACF_ES(k), ACF_NQ(k)]. The author had checked only ±1 and ±9.
+5. **Holm rejections at k = ±9 in robustness pairs** were disclosed (§3 E, §3 H): ES ← YM, ES ← RTY, NQ ← RTY and
+   ES ← MES. They are symmetric, so they are not leadership. The earlier text said only that a few |t| > 2.5 occur by
+   chance.
+6. **Synthetic CS range** corrected from "0.799-0.789" to 0.789-0.801. The equal-noise result (CS ≈ 0.5, ILS 0.49-0.53)
+   and synthetic case (iii), a noisy leader, were added (§2 D, §2 E).
+7. **PA-T2 roll-day check** was added (§4 E(c)). The null is unchanged.
+8. **MBT/BTC basis trend** was added to §2 H: 45 → −5 bp over the PD-T2 window, which is expiry convergence.
+
+### Residual concerns
+- **K4-T17 in doc 26** reports the same 0.710 on the same 59 days, roll day included. It needs the same correction,
+  which R10 did not make, because doc 26 is outside this review.
+- **PD-T4 remains one vendor and 58-59 days.**
+  - 2026-03-13 shows an unexplained −44 bp open difference.
+  - The roll-free figures are R10 audits, not pre-registered tests.
+- **The k = ±9 bump has no identified cause.** It appears in every CME pair and, more weakly, in MBT ← BTC. A vendor
+  aggregation artefact is possible and untested.
+- **MBT has no roll table** in the data catalogue, and the PD-T2 VECM has no trend term for the converging basis. The
+  wrong-signed α_1 may partly reflect this; that is not tested here.
+- **The NQL back-adjustment factor for 2023 is unmeasured**, because there is no unadjusted NQ before 2025-03. Within-day
+  ratios are unaffected to first order; anything in % levels is not.
+- **Sources not re-opened by R10:** Hasbrouck (1995, 92.7%), Hasbrouck (2003), Putniņš (2013), Barclay and Hendershott
+  (2003), Gao et al. (2018), and the CME and S&P DJI SOQ pages. R10 relies on the author's excerpts for these. The
+  statements are consistent with R10's prior knowledge, but that is not verification.
+- **Pine claims in this document** (`time()` with a fixed IANA zone; `request.security(..., close[1], lookahead_on)` as
+  the non-repainting idiom) match the docs mirror. Nothing here was compiled.

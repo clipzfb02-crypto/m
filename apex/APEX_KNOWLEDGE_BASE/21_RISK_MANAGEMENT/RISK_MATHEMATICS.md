@@ -1,7 +1,7 @@
 # 21 · Risk Mathematics (KB track K7)
 
 - **Owner:** R4c, the risk-mathematics specialist (track `K7_risk_math`).
-- **Written:** 2026-12-04. Status: complete draft, ready for red-team review.
+- **Written:** 2026-12-04. Status: red-team reviewed by R10 on 2026-12-10, with fixes applied in place. The changes, reproductions and residual concerns are listed in the final section, "Red-team review (R10)".
 - **Spec coverage:** APEX ∞ Part XII §20, §20.1, §20.2 and §20.3.
 - **Code and outputs:** `apex/validation/python/kb/K7_risk_math/`.
   - The pre-registration is `PREREG.md`; its SHA-256 history is in `out/prereg.sha256`.
@@ -45,32 +45,36 @@
 
 ## 0. The answer in brief
 
-1. **A high win rate with negative EV is the normal case for small targets, not an edge case.** [TESTED HERE, T1]
+1. **Without a directional edge, a small-target bracket has a high win rate and negative EV. This is the normal case, not an edge case.** [TESTED HERE, T1, for random-direction entries only. Brackets with a real signal were not tested.]
    - **Set-up:** random-direction brackets, 12 datasets (CME 1m/1h, NQ 2022-25 1m/1h, BTC 1h), target ≤ 0.5 × stop (C1-C3), realistic costs, stop-first rule.
    - **Gross win rate:** 0.617-0.761 in all 36 cells.
    - **Net EV:** negative in all 36. The CI upper bound is < 0 in 36/36, and in both chronological halves in 36/36.
-   - **Example:** NQ 1m, target 0.5 ATR, stop 1.5 ATR, n = 405,621. Net win rate 0.735. Break-even 0.825. Mean −0.123 R [−0.125, −0.121]. PF 0.59.
+   - **Example:** NQ 1m 2022-25, target 0.5 ATR, stop 1.5 ATR, n = 405,621. Net win rate 0.735. Break-even 0.825. Mean −0.123 R [−0.125, −0.121]. PF 0.59.
    - **Mechanism:** the average net win is 0.11-0.50 R against an average net loss of 0.78-1.28 R. Costs then take 0.007-0.34 R per trade.
    - **The pre-registered headline H1 is nevertheless NOT SUPPORTED.** Its "net win rate ≥ 0.60 in every cell" clause failed in 7 one-minute cells, where the cost exceeds a 0.25-ATR target and turns "wins" into net losses (§3).
 2. **No sizing rule turns negative EV into growth.** [TESTED HERE, T2]
    - **Set-up:** E = −0.05 R per trade (a zero-gross-edge bracket at CRR 0.05), 1,000 trades.
    - **R:R 2:** fixed-fraction 1% loses money on 91.1% of paths and halves equity on 53.1%. Fixed-dollar 1% halves it on 64.8%.
    - **R:R 0.5:** the same 1% loses on 99.2% of paths.
-   - **Drawdown-aware and floor (CPPI-like) rules** cap the drawdown at 25% / 20%. Under negative EV they do it by shrinking to a near-standstill (median final equity 0.79-0.88, S1/S2, all f).
+   - **Drawdown-aware and floor (CPPI-like) rules** cap the drawdown at 25% / 20% on the two-point laws. Under negative EV they do it by shrinking to a near-standstill (median final equity 0.79-0.88, S1/S2, all f).
+   - On the real NQ 2022-25 sequence (S5), gap trades break both caps in rare paths: P(equity ≤ 0.5) is 0.00065-0.00095 at f ≥ 2% (§5 H).
 3. **Kelly is the wrong tool for a chart.** [TESTED HERE, T0, T2-B]
    - **Exact oracle Kelly** (true p = 0.55, b = 1) has P(drawdown ≥ 50% within 1,000 trades) = 1.000.
-   - **Plug-in Kelly from 50 trades** has a median growth of 0. It over-bets by more than 2× on 20% of paths.
+   - **Plug-in Kelly from 50 trades** has a median growth of 0. Part of this is that 29% of paths estimate no edge and never bet. It over-bets by more than 2× on 20% of paths.
    - **Zero-edge laws:** the plug-in bets on 44-51% of paths and ends below the start on 26-44%.
    - **Pre-registered expectations:** K1 and K2 are both supported.
-4. **R-multiples are not loss caps.** [TESTED HERE, T1 H4; POST-HOC, T2b]
+4. **R-multiples are not loss caps.** [TESTED HERE, T1 H4; POST-HOC, T2b and R10]
    - 1-minute-ATR stops held across the CME weekend lost up to **−46.3 R**. Of 103 such trades, 28.2% lost more than 2 R.
    - All 48 trades with |R| > 5 spanned a session break.
-   - On 1h data the tail was milder. The p01 was −1.02 to −1.15 R on CME and −1.28 to −1.52 R on BTC. The pre-registered H4, "p01 beyond −(1 + c_R) − 0.10 in ≥ 50% of 1h cells", is NOT SUPPORTED (5/25).
+   - On 1h data the tail was milder. The net p01 was −1.02 to −1.15 R on CME and −1.28 to −1.52 R on BTC. The pre-registered H4, "p01 beyond −(1 + c_R) − 0.10 in ≥ 50% of 1h cells", is NOT SUPPORTED (5/25).
+   - **The BTC tail is a cost effect, not a gap effect** (R10, POST-HOC, `out/r10_checks.txt` R2). BTC gross p01 is −1.000 in all five cells, and at most 0.01% of BTC trades lose more than 1.10 R gross.
+     - BTC costs are a percentage of price, so c_R varies with the stop. Its 99th percentile is 0.53-0.56 R and its maximum 1.67 R.
+     - With c_R fixed at its mean, no 1h cell meets the H4 condition.
 5. **Parametric tail models fail in known, testable ways.** [TESTED HERE, T3, T0h]
    - **Normal 99% VaR** is breached 2.4-2.5% of days on SPX and 2.1-2.2% on BTC, against 1%.
    - **Normal ES97.5** under-predicts realised tail loss by 25-30% on SPX and 22-28% on BTC.
-   - **Cornish-Fisher** fixes the long side on average. Outside its validity domain it can collapse: 95% VaR for a short BTC position was breached on 11.4-11.9% of days.
-   - **Static windows** fail the independence test on SPX; EWMA-based methods pass it more often.
+   - **Cornish-Fisher** brings the long-side 99% exceedance rate close to 1% on average (SPX 1.24% / 1.17%). It can over-correct: BTC at W = 500 gave 0.57% (Kupiec p = 0.004). Outside its validity domain it can collapse: 95% VaR for a short BTC position was breached on 11.4-11.9% of days.
+   - **Static windows** fail the independence test on SPX (long side, the pre-registered V3 series). EWMA-based methods pass it more often, but at 99% FHS still fails it (p_ind 0.003 / 0.004).
 6. **Ratio statistics are easy to inflate.** [TESTED HERE, T4]
    - Overlapping trades inflated a naive Sharpe ratio 3.63× (expectation √12 = 3.46).
    - Counting 1-minute bars as a 6.5-hour session on a 23-hour market halves an annualised Sharpe ratio. Using 252 instead of 365 days on crypto shrinks it by 1.20×.
@@ -97,7 +101,12 @@
 - LOW = commission only. BASE = the spec. STRESS = spread ×2 and slippage 1.5 ticks per side (percentage specs: 3 bp per side).
 - NQ BASE round trip = 3.65 ticks. BTC = 12.5 bp market round trip.
 - Entries, stops and time exits are market fills. A target exit is a limit fill.
-- K7 fills a target on a touch. O7 needs a trade at T + 1 tick. K7 is therefore **more optimistic** on targets, which makes every negative-EV conclusion conservative.
+- K7 fills a target on a touch of its level. O7 needs a trade at T + 1 tick. On this point K7 is **more optimistic** on targets.
+- **Opposing bias (found by R10; POST-HOC, `r10_checks.py` R1).** `k7lib.bracket_trades` does not round the target and stop to the tick grid.
+  - A level that falls between ticks triggers only at the next tick beyond it, but the exit is credited at the unrounded level. This applies to both target and stop.
+  - Under a driftless walk this costs about 0.5(b − a)/(a + b) ticks per trade, where a and b are the target and stop distances in ticks. On the 1m cells the predicted cost is 0.005-0.037 R; on 1h it is negligible.
+  - Re-run with entry, target and stop on the tick grid, the 1m target-first gross means rose by 0.016 R on average (§3 H).
+  - So the K7 negative-EV conclusions are **not** conservative by construction. They survive because 1m costs (≥ 0.047 R per trade in C1-C3) are larger than this bias.
 
 **Equity notation.**
 - E = equity; M = running peak; DD = 1 − E/M.
@@ -113,6 +122,8 @@
 **Data** (`apexdata.load(..., clean=True)`):
 - "NQ 2022-25" (loader key NQL) 1m: 2022-12-26 to 2025-12-11, back-adjusted, no roll jumps found. Its 1h and daily bars are derived from it. "NQ 1h" without a date is the separate CME 2025-26 file.
 - CME NQ, ES, YM, RTY, CL and GC 1m: Jan-Apr 2026.
+  - GC 1m starts on the old contract. The vendor's G26 → J26 switch (2026-01-20, about 19:59 UTC, +34.9) is not in the roll table, and the series toggles between the two months until about 01-27 (`research/DATA_CATALOG.md`; noted by R10).
+  - That window is inside the GC T1 cells and the T5 common window. Its effect was not measured.
 - 1h: NQ 2022-25; NQ, ES and CL (2025-2026); BTC 1h (2015-2026).
 - Daily: SPX 1999-2026 (7,017 returns); IXIC 1999-2018 (5,030); BTC 2015-2026 (4,330); NQ 2022-25 (766).
 
@@ -127,16 +138,17 @@ Each test was pre-registered in `PREREG.md` at 09:20 UTC, before any data run. A
 | T0 a-m | Closed forms vs exact numerics / Monte Carlo (Kelly, fractional Kelly, BM drawdown, ruin, CF, Lo, Sortino, n_eff, PF sampling, integer contracts) | `t0_math.py` → `out/t0_math.txt` | All closed forms reproduced within tolerance. Three are approximations with errors reported: 0b at c ≥ 2, 0g on discrete laws, and CF in the far tail (0h). |
 | T1 H1 | Small-target brackets: every cell has net win ≥ 0.60, and EV CI < 0 in ≥ 80% of cells and in both halves | `t1_hwr.py`, `t1b_report.py` → `out/t1_stdout.txt`, `out/t1b_report.txt`, `out/t1_cells.csv` | **NOT SUPPORTED.** The win clause failed: min 0.466, 7/36 cells < 0.60. The EV clauses held 36/36 and 36/36. |
 | T1 H2 | Net win < realised break-even in every C1-C3 cell | same | **SUPPORTED**, 36/36 |
-| T1 H3 | Target-first gross CI ≥ 0 or including 0 in ≥ 70% of cells | same | **NOT SUPPORTED**, 22/36 = 61.1% |
-| T1 H4 | 1h p01 < −(1 + c_R) − 0.10 in ≥ 50% of 1h cells | same | **NOT SUPPORTED**, 5/25 (only BTC) |
+| T1 H3 | Target-first gross CI ≥ 0 or including 0 in ≥ 70% of cells | same | **NOT SUPPORTED**, 22/36 = 61.1%. R10 (POST-HOC): mostly a tick-rounding artifact of the simulator (§1, §3 H) |
+| T1 H4 | 1h p01 < −(1 + c_R) − 0.10 in ≥ 50% of 1h cells | same | **NOT SUPPORTED**, 5/25 (only BTC). R10 (POST-HOC): the 5 BTC cells come from per-trade cost variation, not gaps (§0 item 4) |
 | T2-A | Ruin and drawdown, 5 laws × 4 sizing rules × 4 fractions × 3 horizons, 20,000 paths | `t2_mc.py` → `out/t2_mc.txt`, `out/t2_cells.csv` | Descriptive (tables in §5, §7, §8) |
 | T2-B K1 | Plug-in full Kelly grows more slowly (median) than plug-in half Kelly at n_est ≤ 100 | `t2_mc.py` → `out/t2_kelly.csv` | **SUPPORTED** |
 | T2-B K2 | Zero-edge laws: P(f̂ > 0) ≈ 0.5, and positive bets lose | same | **SUPPORTED** |
-| T2-C | Martingale: share of winning sessions vs mean outcome | same | Descriptive (§6) |
+| T2-C | Martingale: share of winning sessions vs mean outcome | same | Descriptive (§6). Exact values added by R10 |
 | T3 V1-V4 | VaR/ES backtests on SPX, IXIC, BTC, NQ 2022-25 | `t3_var.py` → `out/t3_var.txt`, `out/t3_cells.csv` | **V1, V2, V3, V4 SUPPORTED**, at both W = 250 and W = 500 |
 | T4 a-d | Sharpe/Sortino/Calmar pitfalls | `t4_sharpe.py` → `out/t4_sharpe.txt` | Descriptive. The 4a expectation (√12) was met: 3.63. |
 | T5 a-c | Correlation, exceedance correlation, joint stop-outs | `t5_corr.py` → `out/t5_corr.txt` | 5c expectation (≥ 0.80) **MET**: 0.895 [0.837, 0.935] |
 | T1b, T2b, T3b | POST-HOC diagnostics (gross vs net win; break-spanning gap tails; CF failure mechanism) | `t1b_report.py`, `t2b_gaptails.py`, `t3b_cf_diag.py` | Decide nothing |
+| R10 R1-R4 | Red-team POST-HOC checks: brackets on the tick grid; BTC H4 cost split; exact martingale law; Kelly MDD re-simulation | `r10_checks.py` → `out/r10_checks.txt` | Decide nothing; corrections in the text are marked R10 |
 
 **Deviations from the pre-registration** (none changes a definition):
 - **D1.** `t1_hwr.py` crashed in its secondary-table block (KeyError 'low'), so `out/t1_hwr.txt` was never written.
@@ -222,7 +234,14 @@ Notes: the NQ 1m 2022-25 series is NQL. The NQ 1h C1 cell has a gross mean of �
   - Target-first gross means: −0.038 to +0.039 R (`out/t1_stdout.txt` H3 table).
   - The only full-sample cells of 360 with a CI above 0 are three target-first NQ 2022-25 1h cells: C3 +0.023, C4 +0.040, C5 +0.063 (POST-HOC).
   - So an optimistic same-bar assumption alone manufactures apparent edge.
-  - H3 failed because several 1m cells are negative even under target-first: YM, RTY, CL and GC C1 have CIs entirely below 0. That loss is not explained by intrabar ambiguity. The cause is not tested here.
+  - H3 failed because 14 of the 21 one-minute C1-C3 cells are negative even under target-first, before costs. Their CIs lie entirely below 0. They are all seven C1 cells; C2 on NQ 2022-25, NQ, YM, RTY, CL and GC; and RTY C3.
+  - **R10 (POST-HOC, `out/r10_checks.txt` R1): most of this is a simulator artifact.** The levels are not on the tick grid (§1).
+    - All T1 1m prices are on the tick grid; median ATR14 is 8.4-39.5 ticks.
+    - Re-run with entry, target and stop snapped to the grid, the 1m target-first gross means rise by 0.016 R on average. Only 6/21 cells keep a CI entirely below 0: YM, RTY and GC at C1 and C2 (−0.008 to −0.020 R).
+    - Ten cells move to a CI entirely above 0. On the grid, the optimistic same-bar rule manufactures apparent edge on 1m bars too.
+    - The stop-first gross means also move up but stay negative, with CI upper < 0 in 20/21 cells. The largest upper bound, +0.012 R (ES C2), is far below the smallest 1m cost of 0.047 R. So the H1 EV clauses and H2 are not affected. This is R10 arithmetic; the net cells were not re-run.
+    - The YM, RTY and GC residual is not explained. Short-horizon mean reversion and open-gap asymmetry are candidates; neither is tested here.
+    - The pre-registered H3 verdict stays NOT SUPPORTED. The grid re-run is post hoc and decides nothing.
 - **Profit factor is unstable at small n.** [TESTED HERE, T0-0l] With a true E of −0.05 R:
   - R:R 2 law: P(PF ≥ 1) = 0.413 at n = 30, 0.396 at n = 100, 0.125 at n = 1,000; P(PF ≥ 1.2) = 0.274 at n = 30.
   - R:R 0.5 law: P(PF ≥ 1) = 0.288 / 0.273 / 0.015.
@@ -241,7 +260,10 @@ Notes: the NQ 1m 2022-25 series is NQL. The NQ 1h C1 cell has a gross mean of �
 **J. APEX integration.**
 - **M22** already computes RR_net, BE and drag = −CRR (INCLUDE-CORE, doc 17). T1 is independent support for presenting BE_net beside every target.
 - **M21 / M23 ledgers** must keep O7 stop-first. They should report the target-first bound only in Debug/offline, as a sensitivity.
-- **v2's model EV** (`baseline_v2.pine` L2245-2246: "EV = invWin·RR − (1 − invWin)", with a race probability and no costs) is an L4 uncalibrated number dressed as an expectation. Under zero drift it is ≈ 0 gross by construction. **Remove** (migration), as evidence-ledger row 210 already rules.
+- **v2's model EV** (`baseline_v2.pine` L2245-2246: "EV = invWin·RR − (1 − invWin)", with a race probability and no costs) is an L4 uncalibrated number dressed as an expectation.
+  - The formula gives 0 only if invWin equals the geometric 1/(1 + RR). v2's race-adjusted invWin (`f_raceAdj`) does not.
+  - The workspace inspection found v2 printing −0.62 R to −0.97 R where the zero-drift truth is 0 (`research/WORKSPACE_INSPECTION.md` X02; evidence-ledger row 210; project documents, read by R10).
+  - **Remove** it in the migration, as evidence-ledger row 210 already rules.
 - **Win rate** never appears without BE and R̄ net. It appears only through the R-verdict builder (architecture §7.3, L-WORDS lint).
 
 **K. Sources.**
@@ -290,10 +312,16 @@ TESTED HERE (T0-0m), integer contracts at $25,000 equity and a 1% target:
 - MNQ with an 80-point stop: 1 contract = 0.64% (the target was 1%).
 - GC with a 20-point stop: 0 contracts. One contract would risk 8.00%.
 - ES with an 8-point stop: 0 contracts (one = 1.60%).
-- The floor always rounds risk down, never up. A user who "rounds up to one" can take 2-8× the intended risk.
+- The floor always rounds risk down, never up. A user who "rounds up to one" takes 1.2-8× the intended risk in these examples. For instance, MNQ with a 150-point stop and GC with a 3-point stop give 1.20%, and GC with a 20-point stop gives 8.00%.
+- T0-0m prices the stop distance only. Costs would add to every figure.
 
 **H. Failure.**
-- R-multiple statistics computed without break flags understate tail risk. The 1h results (H4 NOT SUPPORTED) show that a stop sized to the bar's own ATR limits the effect on coarser bars, but does not remove it on BTC (p01 −1.28 to −1.52; all 5 cells that met the H4 condition are BTC).
+- R-multiple statistics computed without break flags understate tail risk.
+- The 1h results (H4 NOT SUPPORTED) show that a stop sized to the bar's own ATR limits the gap effect on coarser bars. On CME 1h, 0.1-1.1% of trades lost more than 1.10 R gross (R10 POST-HOC, `out/r10_checks.txt` R2).
+- All 5 cells that met the H4 condition are BTC (net p01 −1.28 to −1.52). R10 found that their tail comes from cost, not gaps:
+  - BTC gross p01 is −1.000;
+  - with a percentage cost and a small stop, c_R reaches 0.53-0.56 R at its 99th percentile, with a maximum of 1.67 R.
+  - So a cost-in-R figure computed from the average cost understates the cost of the tightest stops. M22's per-plan CRR, computed from the actual stop, avoids this.
 - **Limit non-fill risk:** K7 and most backtests fill a target on a touch. O7 requires T + 1 tick. Queue position is unknowable from OHLC, so realised wins are over-stated. Not tested here.
 - **Latency and market impact:** not tested here. For retail sizes in CME index futures, impact is assumed negligible relative to spread and slippage [unverified; doc 17].
 
@@ -394,6 +422,11 @@ Readings, all TESTED HERE:
 **H. Failure.**
 - DA and GZ need the user's current drawdown and peak; with stale inputs they are wrong.
 - GZ-style floors assume continuous trading. A gap through the floor breaks the guarantee, and T2b shows that gaps of tens of R exist.
+- T2-A confirms this on the real NQ 2022-25 sequence (S5; `out/t2_cells.csv`, noted by R10). The floors should make these events impossible:
+  - DA at f ≥ 2% reached equity ≤ 0.5 on 0.070-0.095% of paths;
+  - GZ at f ≥ 2% did so on 0.065-0.075% of paths;
+  - GZ breached its 20% drawdown floor on 0.07-7.8% of paths, depending on f and the horizon.
+  - On BTC 1h, GZ at 5% breached the floor on 0.35-1.6% of paths.
 - Volatility sizing through ATR stops fails when ATR is stale after a break.
 - Every rule is an arithmetic statement, not evidence of anything.
 
@@ -419,7 +452,7 @@ Readings, all TESTED HERE:
 - The chapter documents that full Kelly has large drawdowns, and that fractional Kelly trades growth for security.
 
 **C. Mechanism.**
-- Growth is concave in f. Beyond f* every extra unit of risk lowers growth, and from 2f* growth is ≤ 0.
+- Growth is concave in f. Beyond f* every extra unit of risk lowers growth. Near 2f* growth is about zero: the exact g/g* at 2f* was −0.12 to +0.03 for the four laws in 0b. Further out it is negative.
 - The optimal fraction is proportional to the edge, and on a chart the edge is unknown. Estimation noise in p maps one-for-one into over- and under-betting, and over-betting costs more than under-betting.
 
 **D. Mathematics.**
@@ -440,9 +473,11 @@ Geometric bracket, zero drift:   p = 1/(1 + RR) = BE  ⇒  f* = 0         (study
 
 **G. Reliability.** TESTED HERE.
 - **0a:** closed-form f* matches the numeric argmax within 3e-9.
-- **0b:** (2c − c²) is accurate for c ≤ 1.5 (errors ≤ 0.02). At c = 2 the exact g/g* is −0.03 to −0.12 (the approximation says 0). At c = 2.5 it is −1.19 to −1.69 (the approximation says −1.25).
+- **0b:** (2c − c²) is accurate for c ≤ 1.5 (errors ≤ 0.02). At c = 2 the exact g/g* is −0.12 to +0.03 (the approximation says 0; p = 0.45, b = 1.5 gives +0.027). At c = 2.5 it is −1.19 to −1.69 (the approximation says −1.25).
 - **0c:** x^(2/c − 1) matches GBM Monte Carlo within about 0.3 pp (max 0.31).
-  - Discrete ±1 bets at p = 0.55 fall slightly below it: 0.480 vs 0.500 at c = 1, and 0.116 vs 0.125 at c = ½, both at x = ½.
+  - Discrete ±1 bets at p = 0.55 fall below it, by 0.9-3.6 pp:
+    - at x = ½: 0.480 vs 0.500 at c = 1, and 0.116 vs 0.125 at c = ½;
+    - at x = 0.7: 0.6645 vs 0.700 at c = 1, and 0.323 vs 0.343 at c = ½.
 
 T2-B (`out/t2_mc.txt`), true (0.55, 1), 1,000 trades:
 
@@ -459,22 +494,32 @@ T2-B (`out/t2_mc.txt`), true (0.55, 1), 1,000 trades:
 | plug-in half | 250 | +3.08e-3 | 0.018 | 0.632 | 0 |
 
 - **K1 SUPPORTED.** At n_est ≤ 100, plug-in full Kelly has the lower median growth. The crossover comes at n_est = 250.
+  - At n_est = 50, 28.5% of plug-in paths estimate no edge and never bet (P(f̂ > 0) = 0.715). The median of exactly 0 partly reflects them.
+  - P(MDD ≥ 50%) = 1.000 for oracle full Kelly was re-simulated independently by R10 (3 × 20,000 paths, new seed): 1.000 each time; the smallest MDD on any path was 53% (`out/r10_checks.txt` R4).
 - **K2 SUPPORTED.**
   - For the zero-edge laws, P(f̂ > 0) = 0.44-0.51, and the plug-in ends below its start with probability 0.26-0.44 (all fractions c, all n_est).
   - The oracle (f* = 0) never bets.
-  - POST-HOC: a Kelly rule on the 95% lower confidence bound of p cuts P(final < 1) to 0.027-0.046.
+  - POST-HOC: a Kelly rule on the 95% lower confidence bound of p cuts P(final < 1) to 0.027-0.046 on the zero-edge laws.
+    - On the true-edge law (0.55, 1) it gives 0.012-0.017.
+    - Its median growth is 0 at n_est ≤ 250, because it bets on only 20-50% of paths (`out/t2_kelly.csv`).
 
 **The martingale (doubling) anti-pattern.** TESTED HERE (T2-C).
 - **Set-up:** 0.5% base risk, doubled after each loss, reset after a win, at most 6 doublings; R:R 1, zero gross edge, CRR 0.05.
-- **Per session:** 93.73% of sessions win, yet the mean session P&L is −0.00212 E0 (se 0.00014). When the cap is hit (0.84% of sessions) the loss is −0.667 E0.
-- **Over 300 sessions:**
+- **Per session (Monte Carlo, 200,000 sessions):** 93.73% of sessions win, yet the mean session P&L is −0.00212 E0 (se 0.00014). When the cap is hit (0.84% of sessions) the loss is −0.667 E0.
+- **Over 300 sessions (Monte Carlo, resampled from that pool):**
   - P(some session-end equity ≤ 0.5) = 0.675;
   - P(final < 1) = 0.717;
   - median final equity 0.645.
+- **Exact values (R10, `out/r10_checks.txt` R3).** A session that wins at step j (j = 0..6, probability 2^−(j+1)) earns base·(1.05 − 0.10·2^j). The cap (probability 1/128) loses 133.35·base.
+  - Per session: P(win) = 15/16 = 0.9375; P(cap) = 1/128 = 0.0078; mean = −0.35·base = −0.00175 E0.
+  - Over 300 sessions (exact lattice computation): P(some session-end equity ≤ 0.5) = 0.642; P(final < 1) = 0.680; median final 0.679.
+  - The Monte Carlo pool happened to contain 0.84% cap sessions against 0.78% exactly, about 3 binomial SE high. Every 300-session account resampled that pool, so the Monte Carlo figures above are 3-4 pp too pessimistic.
+  - R10 confirmed the cause. The same exact computation with the pool's outcome frequencies reproduces the Monte Carlo: 0.676 / 0.717 / 0.647.
+  - The conclusion is unchanged.
 - A high session win rate is the purpose of the scheme and is no evidence of edge. The claim that it "works" is an L5 practitioner hypothesis, refuted here.
 
 **H. Failure.**
-- Kelly fails whenever p and the payoff law are estimated, non-stationary or fat-tailed. A single −46 R gap trade (T2b) makes ln(1 + fR) undefined at f ≥ 2.2%.
+- Kelly fails whenever p and the payoff law are estimated, non-stationary or fat-tailed. A single −46.28 R gap trade (T2b) makes ln(1 + fR) undefined at f ≥ 1/46.28 ≈ 2.16%.
 - Full Kelly guarantees deep drawdowns even when the edge is known exactly: P(MDD ≥ 50%) = 1.000 within 1,000 trades.
 
 **I. Validation.** As above. No chart-side validation is possible, because there is no calibrated p of trade outcomes on the chart.
@@ -503,7 +548,7 @@ T2-B (`out/t2_mc.txt`), true (0.55, 1), 1,000 trades:
 
 **B. Foundation.**
 - Magdon-Ismail, Atiya, Pratap & Abu-Mostafa (2004), "On the maximum drawdown of a Brownian motion" [PR, opened (K7): record and PDF].
-- The drawdown-before-gain law for BM: Taylor (1975) and Lehoczky (1977) [PR, unverified; derived and checked here, 0g].
+- The gain-before-drawdown law for BM: Taylor (1975) and Lehoczky (1977) [PR, unverified; derived and checked here, 0g].
 
 **C. Mechanism.**
 - MDD is path-dependent and grows with the horizon even at zero edge. Without drift it grows like √T.
@@ -514,7 +559,9 @@ T2-B (`out/t2_mc.txt`), true (0.55, 1), 1,000 trades:
 Driftless BM, horizon T:             E[MDD] = √(π/2)·σ√T ≈ 1.2533·σ√T
 Drift μ > 0 (T large):               E[MDD] ≈ (σ²/μ)·(0.63519 + ½ ln(μ²T/σ²))        (Magdon-Ismail et al. asymptotics)
 Drift μ < 0 (T large):               E[MDD] ≈ −μT − σ²/μ
-Drawdown a before a gain y (BM):     P = exp(−y/m(a)),  m(a) = σ²(e^{2μa/σ²} − 1)/(2μ)   (m = a at μ = 0)
+Gain y before a drawdown a (BM):     P = exp(−y/m(a)),  m(a) = σ²(e^{2μa/σ²} − 1)/(2μ)   (m = a at μ = 0)
+                                     (the running maximum gains y before any fall of a from it;
+                                      P(drawdown a comes first) = 1 − exp(−y/m(a)))
 Recovery factor = Σ net R / MDD;     comparable only at equal n
 ```
 
@@ -527,7 +574,7 @@ Recovery factor = Σ net R / MDD;     comparable only at equal n
   - E[MDD]/√n = 1.2390 (n = 10,000; se 0.0036) vs √(π/2) = 1.2533, a −1.1% finite-n bias;
   - quantiles of MDD/√n: p50 1.133, p90 1.953, p99 2.838;
   - drift asymptotics within −4.0% to +0.1% of Monte Carlo (μ = ±0.05, ±0.10; T = 4,000).
-- **0g, drawdown before gain:**
+- **0g, gain before drawdown** (the probability that the running maximum gains y before a drawdown of a):
   - BM: within 0.5-1.2 pp of Monte Carlo;
   - discrete trade laws: up to 3.5 pp error (S4, y = a = 10 R: diffusion 0.738 vs Monte Carlo 0.774), so it is an approximation for trades.
 - **T2-A:** MDD distributions in §5. For example, S4 FF 1% has MDD p50 15.5% / p90 22.6% / p99 31.2% over 1,000 trades even with a +0.10 R edge.
@@ -585,6 +632,7 @@ FF sizing at f:                   apply the above to ln(1 + fR) with barrier ln(
 - **0e:**
   - coin-flip laws (p 0.55): diffusion 0.3642, Lundberg 0.3666, exact (q/p)^5 = 0.3666, Monte Carlo 0.3667 at x = 5 R;
   - asymmetric S4: diffusion 0.3595, Lundberg 0.3645, Monte Carlo 0.3287 at x = 5 R. Both closed forms over-state ruin by about 3 pp for skewed trade laws at small x.
+  - At x = 20 R the Monte Carlo is slightly **above** the bound: S4 0.0189 vs Lundberg 0.0176, and the coin 0.0200 vs the exact 0.0181. For the coin the exact value is known, so this is Monte Carlo noise of about 1.4-2 binomial SE with the script's 20,000 paths (noted by R10; the bound itself is a theorem).
 - **0f:** finite horizon within 2 pp. The worst case is S2, T = 250, x = 20 R: 0.3508 vs Monte Carlo 0.3311.
 - **T2-A, cf vs Monte Carlo:** in all 141 FF/FD cells where it is defined, the closed form is within 2.6 pp of Monte Carlo. It is above Monte Carlo in 80% of cells and below it by more than 0.5 pp in 4 S5 cells (up to 1.5 pp). Example: S1 FF 1%, N = 1,000: 0.537 vs 0.531.
 - **S5, real sequences:** the closed form holds where it is defined. NQ 1m 2022-25 FF 2% at N = 250: 0.879 vs Monte Carlo 0.856.
@@ -648,7 +696,7 @@ SE(SR) ≈ √((1 + ½SR² − γ3·SR + (γ4 − 3)/4·SR²)/n)   (non-normal i
 
 **G. Reliability.** TESTED HERE.
 - **0i, Lo's η(q)** with AR(1) returns: η(12) = 4.171 / 3.464 / 2.879 / 2.121 at ρ = −0.2 / 0 / +0.2 / +0.5, each within 0.11% of Monte Carlo.
-  - These agree with the scale factors 4.17 / 3.46 / 2.88 quoted in the opened record of Lo (2002).
+  - The author reports that these agree with the scale factors 4.17 / 3.46 / 2.88 quoted in the opened record of Lo (2002). R10 opened the FAJ record and the CFA Institute abstract page. Both confirm the "as much as 65 percent" statement and the DOI, but neither shows these three values, so the numeric agreement is **not confirmed by R10**. The formula itself is checked by Monte Carlo in 0i.
 - **4a, overlapping trades** (NQ 1m 2022-25, long every 5th bar, 60-bar hold, n = 200,444):
   - naive per-trade SR × √(trades/yr) = **4.021**, against the book's daily SR of **1.109**;
   - ratio 3.627, expectation √12 = 3.464;
@@ -741,7 +789,9 @@ Kupiec LR_uc ~ χ²(1);  Christoffersen LR_ind ~ χ²(1);  LR_cc = LR_uc + LR_in
 - **V1 SUPPORTED.** The Normal 99% long VaR is breached on SPX at 2.53% (W 250) and 2.44% (W 500), and on BTC at 2.18% and 2.09%. All Kupiec p < 0.001.
   - By chronological third (W 250): SPX 2.57 / 1.95 / 3.06%; BTC 2.72 / 1.91 / 1.91%.
 - **V2 SUPPORTED.** At 99%, HS and CF are closer to 1% than the Normal in every long series. For example, SPX W 250: |error| N 1.53 pp, HS 0.71 pp, CF 0.24 pp.
-- **V3 SUPPORTED.** On SPX every static method rejects independence (p_ind ≤ 0.002). EWMA and FHS have higher p_ind. At 95% FHS passes conditional coverage (p_cc 0.409 at W 250, 0.873 at W 500), while every static method fails (p_cc < 0.001).
+- **V3 SUPPORTED** (evaluated on the SPX long side). Every static method rejects independence (p_ind ≤ 0.002). EWMA and FHS have higher p_ind. At 95% FHS passes conditional coverage (p_cc 0.409 at W 250, 0.873 at W 500), while every static method fails (p_cc < 0.001).
+  - Higher is not the same as passing (R10). At 99% FHS still rejects independence (p_ind 0.003 / 0.004, p_cc ≤ 0.002), and EWMA-Normal 99% fails coverage (2.2% exceedances at both W).
+  - On BTC, FHS 95% also rejects independence (long p_ind 0.020 / 0.002).
 - **V4 SUPPORTED.** The Normal ES97.5 ratio is above 1 with the CI excluding 1:
   - SPX 1.254 [1.177, 1.346] (W 250) and 1.296 [1.212, 1.394] (W 500);
   - BTC 1.282 [1.186, 1.396] and 1.225 [1.141, 1.320];
@@ -749,11 +799,12 @@ Kupiec LR_uc ~ χ²(1);  Christoffersen LR_ind ~ χ²(1);  LR_cc = LR_uc + LR_in
 - **CF on average:**
   - SPX long ES ratio 1.043 [0.998, 1.092] / 1.004;
   - SPX 99% long rate 1.24% / 1.17%;
+  - it can over-correct: BTC long 99% at W 500 is 0.57% (Kupiec p = 0.004), with an ES ratio of 0.955 (R10, from `out/t3_var.txt`);
   - the CF parameters fall outside Maillard's domain on 16.5-17.9% of SPX days, 6.6-17.5% of IXIC/BTC days and 41-66% of NQ 2022-25 days. NQ 2022-25 has only 266-516 test days, too short for verdicts.
 - **CF failure (BTC short, 95%):**
   - exceedance 11.4% (W 250) and 11.9% (W 500); ES ratio 0.750, below 1 because the exceedances are frequent and small.
   - POST-HOC mechanism (`t3b_cf_diag.py`):
-    - on out-of-domain days CF is breached 69.8% / 52.8% of the time; on in-domain days 6.0% / 5.6%;
+    - on out-of-domain days CF is breached 69.8% / 52.8% of the time; on in-domain days 6.0% / 5.6%, which is still above the 5% target;
     - a single −40% day in a 249-day window gives sample skew −2.97 and excess kurtosis 26.4, which sends the CF z95 to **0.100** (Normal 1.645);
     - the short-side loss window inherits the negative skew of crash days.
 - **Short-side EWMA 99%** is well calibrated on SPX (1.11% / 1.07%, p_cc 0.67 / 0.81).
@@ -776,7 +827,7 @@ Kupiec LR_uc ~ χ²(1);  Christoffersen LR_ind ~ χ²(1);  LR_cc = LR_uc + LR_in
 - VaR/CVaR/ES of any kind: **EXCLUDE** on chart (evidence-ledger row 210, doc 17). Pine has no account P&L, and per-trade VaR in R is dominated by gap tails that are better shown as the gap allowance (M22).
 - RESEARCH-ONLY offline:
   - historical ES of the strategy twin's net-R sequence with a block-bootstrap CI;
-  - FHS for daily account-style risk;
+  - FHS for daily account-style risk, reported with its own Kupiec and Christoffersen results, because it failed independence at 99% on SPX and at 95% on BTC;
   - never Normal VaR as a headline.
 
 **K. Sources.**
@@ -802,7 +853,7 @@ Kupiec LR_uc ~ χ²(1);  Christoffersen LR_ind ~ χ²(1);  LR_cc = LR_uc + LR_in
 
 **C. Mechanism.**
 - Index futures share one underlying factor. Same-direction positions in NQ, ES, YM and RTY are close to one position with n times the risk.
-- In joint down-moves, correlation is at least as high as on average, so diversification fails when it is needed.
+- In joint down-moves, correlation stays close to its unconditional level, and far above what a normal model with the same ρ predicts for the tail. So diversification fails when it is needed. [L2 on the T5 samples]
 
 **D. Mathematics.**
 ```
@@ -824,13 +875,20 @@ Exceedance correlation at q sd:    ρ⁻(q) = corr(r1, r2 | r1 < −q, r2 < −q
   - on the 2025-26 window, NQ-ES is 0.958.
 - **5b:**
   - NQ/ES 1h (n 6,267, ρ 0.969): exceedance correlation above the normal benchmark at every threshold. At q = 1 down it is 0.953 [0.913, 0.973] vs 0.865.
-  - SPX/BTC daily (ρ 0.25): q = 1 down 0.493 [0.136, 0.790] vs 0.064 normal; q = 0.5 down 0.454 [0.177, 0.682] vs 0.082. The down/up asymmetry matches the Longin-Solnik pattern.
-  - Caution: the joint-exceedance frequency at q = 0.5-1 is **below** the normal benchmark (NQ/ES q = 0.5 down: 0.142 vs 0.275). One interpretation [L4]: leptokurtic marginals put more mass near zero. Exceedance correlation is conditional on being in the tail.
+    - R10 notes: this is slightly below the unconditional 0.969 (the CI includes it).
+    - The up-side values are higher than the down-side ones (q = 1 up 0.979, q = 0.5 up 0.968), so NQ/ES shows no down-side asymmetry.
+  - SPX/BTC daily (ρ 0.25): q = 1 down 0.493 [0.136, 0.790] vs 0.064 normal; q = 0.5 down 0.454 [0.177, 0.682] vs 0.082.
+    - The down-side values are higher than the up-side ones (q = 1 up 0.356 [0.005, 0.631]; q = 0.5 up 0.196 [0.010, 0.384]). That is the direction Longin and Solnik report.
+    - The CIs overlap, so this sample does not establish the asymmetry (R10).
+  - Caution: the joint-exceedance frequency at q = 0.5-1 is **below** the normal benchmark (NQ/ES q = 0.5 down: 0.142 vs 0.275).
+    - One interpretation [L4]: leptokurtic marginals put more mass near zero. Exceedance correlation is conditional on being in the tail.
+    - A second interpretation [L4, R10, not tested]: pooling hours with very different volatility (session and overnight) mixes regimes. That alone changes both the tail mass and the conditional correlation relative to a single bivariate normal.
 - **5c, joint stop-outs:**
   - 261 paired same-direction NQ and ES 1h brackets (1 ATR stop and target, H = 24);
   - P(ES stopped | NQ stopped) = **0.895 [0.837, 0.935]** (the pre-registered expectation ≥ 0.80 was met);
   - P(both stopped) = 0.525 vs 0.332 under independence;
   - the two-position sum has sd 1.896 R vs 1.417 R independent, and 99% ES of 2.91 R vs 2.64 R.
+  - The 99% VaR and ES rest on about 3 of the 261 paired trades, so they are not informative: the VaRs are almost equal, 2.12 R vs 2.11 R (R10). The sd and the joint-stop rate are the reliable comparisons.
 
 **H. Failure.**
 - Correlations change by regime and window.
@@ -896,7 +954,7 @@ The header is "RISK · informational · arithmetic on your inputs · not advice,
 | 6 | Net reward : risk · break-even | `R:R net 1.43 · break-even 0.41` | [L2] | From M22. INCOMPLETE "no target" if tgtSrc = NONE |
 | 7 | Cost drag | `CRR 0.026 · zero-edge drag −0.026 R per trade` | [L2] | As row 3 |
 | 8 | Beyond the stop | `stops can fill beyond the stop price` (always), plus when the plan crosses a scheduled break: `gap allowance +0.22 R (weekend, prior)` | [L2 · prior] or [L2 · n gaps] | est. when the E12 prior is used; INCOMPLETE "session template unknown" per doc 17 |
-| 9 | Loss sequence (arithmetic) | `11 full stop-outs in a row take equity to 0.897 × today (your limit 0.90)`. Fixed-amount mode: `11 full stop-outs lose 2,707 USD` | [L2 · arithmetic, not a probability] | Hidden if drawdown limit = 0; worst of rows 1, 5 |
+| 9 | Loss sequence (arithmetic) | `11 full stop-outs in a row take equity to 0.897 × today (your limit 0.90)`. Fixed-amount mode: `11 full stop-outs lose 2,708 USD` | [L2 · arithmetic, not a probability] | Hidden if drawdown limit = 0; worst of rows 1, 5 |
 | 10 | Drawdown-aware scale | `drawdown 0.06 of peak, limit 0.25 → risk × 0.76 → 1 contract` | [L2] | DA mode only; INCOMPLETE "enter current drawdown" if DA mode and the input is 0 |
 | 11 | Record on this chart | Text from the R-verdict builder, e.g. `net R̄ −0.04 [−0.11, +0.03] · n 86 · BASE costs · past record, not a forecast` | [R] | `insufficient sample (n 12)` below the ledger's minimum n |
 
@@ -932,6 +990,9 @@ row 9 (FD):  k = ceil( DD_lim·E / (q·lossPerContract) )
 ### 12.5 Placement and lifecycle
 
 - **Visual:** one `table` in a user-chosen corner, sharing the architecture §13.4 budget (≤ 4 tables). Shown in Detailed and Debug views; in Clean only if the user switches it on.
+  - **Position collision (added by R10).** In Pine a script has one table per position: a new table at an occupied position replaces the existing one (Pine v6 user manual, Tables, in the local docs mirror).
+  - The corner input must therefore offer only positions that no other APEX table uses in the active view, or move the panel to a free position. Architecture §13.4 requires "never two at one position".
+  - Fixture P11 (§12.7) checks this.
 - **Updates:** recomputed only on confirmed bars (§4.2 Phase B). The cells read M22's frozen per-side values for the live scenario.
 - **No live scenario:** the panel shows rows 1, 3 and 8 and the line "no current plan".
 - **Alerts:** the panel never appears in alerts. Alert text keeps the marker content defined in architecture §12.7.
@@ -955,6 +1016,7 @@ row 9 (FD):  k = ceil( DD_lim·E / (q·lossPerContract) )
 | P8 | Lint | No "%" in any panel string; none of the banned words; every cell tagged |
 | P9 | Panel ON vs OFF over 5,000 bars | Identical marker, alert and score series |
 | P10 | DA mode, DD ≥ limit | "risk × 0.00 → 0 contracts (drawdown limit reached)"; no negative size |
+| P11 (R10) | Panel ON in each view and each allowed corner, all other APEX tables drawn | No table replaced; every other table still visible (Pine: one table per position) |
 
 ---
 
@@ -964,8 +1026,9 @@ row 9 (FD):  k = ceil( DD_lim·E / (q·lossPerContract) )
 |---|---|---|---|---|
 | Net R:R, break-even, CRR, zero-edge drag beside every plan | INCLUDE-CORE (confirm) | M22 → M25 | L2; T1 (36/36 cells: net win < BE) | High win rates coexist with negative EV; BE_net is the number that decides |
 | Stops-can-gap warning and gap allowance (L_real / gap_R) | INCLUDE-CORE (confirm) | M22, M25 | L2 + prior; T2b (weekend −46 R) | R-multiples are not caps |
-| O7 stop-first grading in every ledger; target-first only as an offline bound | INCLUDE-CORE (confirm) | M21, M23 | L3; T1 H3 | The optimistic intrabar rule manufactures edge (3 of 360 cells) |
-| Risk panel: sizing arithmetic (FD / per cent of equity), integer floor, "below one contract" | INCLUDE-OPTIONAL, OFF | M22 compute, M25 display | L2; T0-0m | Spec §20.2 asks for configurable informational sizing; floor rounding errors are 2-8× |
+| O7 stop-first grading in every ledger; target-first only as an offline bound | INCLUDE-CORE (confirm) | M21, M23 | L3; T1 H3; R10 R1 | The optimistic intrabar rule manufactures edge (3 of 360 cells; 10 of 21 1m gross cells once levels are on the tick grid, R10 POST-HOC) |
+| Tick-grid levels in every bracket simulator and ledger (targets, stops, entries rounded to `syminfo.mintick`; credit = trigger price) | INCLUDE-CORE (added by R10) | M21, M23, Phase 6 harness | L2; R10 R1 | Unrounded levels bias 1m gross R by up to −0.037 R per trade |
+| Risk panel: sizing arithmetic (FD / per cent of equity), integer floor, "below one contract" | INCLUDE-OPTIONAL, OFF | M22 compute, M25 display | L2; T0-0m | Spec §20.2 asks for configurable informational sizing; rounding one contract up gave 1.2-8× the intended risk in the T0-0m examples |
 | Drawdown-aware scale (user enters DD) | INCLUDE-OPTIONAL, OFF | M22, M25 | L2; T2-A | Arithmetic only; caps DD but freezes equity under negative EV (shown in user guide) |
 | Loss-sequence arithmetic row | INCLUDE-OPTIONAL, OFF | M22, M25 | L2 | Deterministic alternative to ruin probability |
 | Kelly / fractional Kelly / optimal f on chart | EXCLUDE (RESEARCH-ONLY offline) | — (Phase 6) | L4; T2-B K1, K2 | Estimation error makes plug-in Kelly harmful; no calibrated p on chart |
@@ -973,8 +1036,8 @@ row 9 (FD):  k = ceil( DD_lim·E / (q·lossPerContract) )
 | VaR / CVaR / ES on chart | EXCLUDE (RESEARCH-ONLY offline: historical ES, FHS) | — (Phase 6) | L2/L4; T3 V1-V4, T3b | Normal fails; CF collapses out of domain; account unknown |
 | Sharpe / Sortino / Calmar / MDD / recovery factor / PF on chart | EXCLUDE (RESEARCH-ONLY with frequency, overlap, HAC, window rules) | — (Phase 6) | L2; T4, T0-0l | Overlap inflates 3.6×; annualisation errors 0.53-1.20×; PF unstable at n ≤ 100 |
 | Win rate as a standalone readout | EXCLUDE (only in the R-verdict builder with BE and R̄) | M21 / M23 builder | R; T1 | The high-win-rate trap |
-| v2 model EV ("EV = invWin·RR − (1 − invWin)") | EXCLUDE (Remove in migration) | — | L4; §3 | A race probability with no costs gives E ≈ 0 gross by construction |
-| Martingale / averaging-down sizing option | EXCLUDE | — | L5 claim refuted; T2-C | 93.7% winning sessions, negative mean, 72% of accounts below start after 300 sessions |
+| v2 model EV ("EV = invWin·RR − (1 − invWin)") | EXCLUDE (Remove in migration) | — | L4; §3 | Uncalibrated race probability, no costs; it printed −0.62 to −0.97 R where the zero-drift truth is 0 (ledger row 210, WORKSPACE_INSPECTION X02) |
+| Martingale / averaging-down sizing option | EXCLUDE | — | L5 claim refuted; T2-C | 93.75% winning sessions, negative mean, 68% of accounts below start after 300 sessions (exact; Monte Carlo 72%) |
 | Correlated-exposure readout | EXCLUDE (user-guide note with n_eff) | — | L2; T5 | Positions unknown; NQ-ES ρ 0.96, joint stop 0.895 |
 | CF VaR in offline reports | RESEARCH-ONLY, in-domain only (rule untested) | — | L4; T3b | Out-of-domain exceedance 53-70% |
 
@@ -984,10 +1047,13 @@ row 9 (FD):  k = ceil( DD_lim·E / (q·lossPerContract) )
 
 1. **The H1 headline failed on its win-rate clause.** It was pre-registered and is reported as NOT SUPPORTED. The negative-EV claim held 36/36. A re-test with a cost-aware win definition would be a new pre-registration, not a rescue.
 2. **Conflict with doc 17.** Doc 17 (R10) lists win rate, W̄, L̄ and PF as INCLUDE-OPTIONAL in the M21 debug panel. Evidence-ledger row 210 and this document say EXCLUDE on chart. The control document must pick one; K7 recommends row 210 (§7, §12.4).
-3. **Unexplained 1m loss.** Several 1m cells are negative even under target-first, before costs (YM, RTY, CL and GC C1). The cause (tick rounding, open-gap asymmetry, short-horizon mean reversion) is not tested here.
+3. **1m loss under target-first.** 14 of 21 1m C1-C3 cells are negative even under target-first, before costs.
+   - R10 (POST-HOC) traced most of it to unrounded bracket levels (§1, §3 H). On the tick grid, 6 cells remain negative: YM, RTY and GC at C1 and C2.
+   - Their cause (open-gap asymmetry, short-horizon mean reversion) is not tested.
+   - `k7lib.bracket_trades` should be fixed to use tick-grid levels before any further K7 bracket work. A pre-registered re-run of T1 with the fixed simulator is the clean way to settle H3.
 4. **Break-spanning tails** were analysed on one dataset (NQ 1m 2022-25, C4) post hoc. They need a pre-registered replication on other symbols, stop sizes and 5m/15m bars before they enter the E12 priors.
-5. **Currency conversion** is not applied. `request.currency_rate` would cost one of the 8 request slots (architecture §16.1). Until decided, the panel marks a mismatch INCOMPLETE.
-6. **Same-bar fills on target touch** in K7 are more optimistic than O7 (T + 1 tick). The conclusions are conservative, but the exact magnitudes differ from O7 ledgers.
+5. **Currency conversion** is not applied. `request.currency_rate` would cost one of the 8 request slots in the project's budget (architecture §16.1; Pine's own limit is 40 unique `request.*()` calls). Until decided, the panel marks a mismatch INCOMPLETE.
+6. **Same-bar fills on target touch** in K7 are more optimistic than O7 (T + 1 tick). The unrounded levels push the other way (§1). The rounding bias is too small to change a net-EV sign in T1 (§3 H). The touch-fill optimism was not measured. The exact magnitudes differ from O7 ledgers.
 7. **T2 laws S1-S4 are stylised two-point laws.** Real laws (S5) have heavier tails and give higher ruin rates at equal mean.
 8. **T3 covers daily horizons only.** Intraday VaR was not tested.
 9. **Sources not opened here** are marked unverified (§15): Sharpe, Sortino & Price, Young, Mertens, RiskMetrics, FHS, Artzner et al., Taylor, Lehoczky and Newey-West.
@@ -1010,6 +1076,13 @@ row 9 (FD):  k = ceil( DD_lim·E / (q·lossPerContract) )
 - Politis D. N. & Romano J. P. (1994), "The Stationary Bootstrap", *Journal of the American Statistical Association* 89(428):1303-1313 [PR].
 - Acerbi C. & Tasche D. (2002), "On the coherence of expected shortfall", *Journal of Banking & Finance* 26(7):1487-1503 [PR].
 - Basel Committee on Banking Supervision, Basel Framework MAR33.3: "a bank must use a 97.5th percentile, one-tailed confidence level" for ES [OD].
+
+**Re-opened by R10 (2026-12-10):**
+- Lo (2002): the journal record and the CFA Institute abstract page. Both confirm the "as much as 65 percent" overstatement and the DOI. The η values 4.17 / 3.46 / 2.88 were not visible there (§9 G).
+- Magdon-Ismail et al. (2004): the authors' PDF. It confirms E[MDD] = 2γσ√T with γ = √(π/8) at μ = 0, Q_p(x) → ¼ ln x + 0.49088 and Q_n(x) → x + ½. R10 checked that these equal the §7 D forms.
+- Basel Framework MAR33.3 (bis.org): "a bank must use a 97.5th percentile, one-tailed confidence level".
+- MacLean, Thorp & Ziemba: the bibliographic record gives ch. 39, pp. 563-572, in *The Kelly Capital Growth Investment Criterion* (World Scientific 2011).
+- The other entries above were not re-opened by R10. Their bibliographic details match standard references.
 
 **Study-verified** (`trade_mgmt.final.md`): Kaminski & Lo (2014), Lo & Remorov (2017), Carr & López de Prado (2014), Glynn & Iglehart (1995) and López de Prado (2018, AFML) [PR / ED].
 
@@ -1046,6 +1119,126 @@ nice -n 10 $SP/apexvenv/bin/python -I t3_var.py        # ~8 min   -> out/t3_var.
 nice -n 10 $SP/apexvenv/bin/python -I t3b_cf_diag.py   # seconds  -> out/t3b_cf_diag.txt
 nice -n 10 $SP/apexvenv/bin/python -I t4_sharpe.py     # seconds  -> out/t4_sharpe.txt
 nice -n 10 $SP/apexvenv/bin/python -I t5_corr.py       # seconds  -> out/t5_corr.txt
+nice -n 10 $SP/apexvenv/bin/python -I r10_checks.py    # ~1-2 min -> out/r10_checks.txt (R10 red team, POST-HOC)
 ```
 
 The shared helpers are in `k7lib.py`: data loading, Wilder ATR, the bracket simulator, costs, bootstrap and Wilson CIs, drawdown functions, the Kupiec and Christoffersen tests, the Cornish-Fisher transform and domain, and the fast stationary bootstrap. The pre-registration is `PREREG.md`; its SHA-256 history is in `out/prereg.sha256`.
+
+---
+
+## Red-team review (R10)
+
+- **Reviewer:** R10, the independent red team, on 2026-12-10.
+- **Scope:** this document and `apex/validation/python/kb/K7_risk_math/`. No production code was touched.
+- **Files:** the author's scripts and `out/` files were not modified. R10 added `r10_checks.py` and `out/r10_checks.txt`, both POST-HOC.
+- **Verdict:** pass with fixes. The main conclusions stand:
+  - a bracket with no directional edge can have a high win rate and still negative EV;
+  - no sizing rule rescues negative EV;
+  - Kelly, ruin, VaR and the ratios stay off the chart;
+  - the panel is arithmetic only.
+- Two test interpretations were wrong and are corrected: the cause of the H3 failure, and the cause of the BTC H4 tail. Several overclaims and numerical slips are also fixed.
+
+### Completeness
+
+- Each concept section (§3-§11) has the 31.1 A-K template.
+- Spec items: §20 (§3-§11), §20.1 (§3), §20.2 (§5, §12) and §20.3 (the table in §4) are all covered. The panel (§12) also covers inputs, rows, exclusions, placement, tooltip and fixtures.
+- **Gap filled:** the panel had no rule for table-position collisions. R10 added one in §12.5 and fixture P11 in §12.7.
+
+### Changes made (in place; marked "R10" in the text)
+
+1. **§1, §3 H, §14 item 3, §13 (new row), §2: simulator rounding bias.** `k7lib.bracket_trades` does not round levels to the tick grid and credits exits at the unrounded level. This biases gross R negative on 1m bars.
+   - R1 re-ran the 21 one-minute C1-C3 cells with levels on the grid. Cells with a target-first CI entirely below 0 fell from 14 to 6. Ten cells moved to a CI entirely above 0.
+   - The text now says the K7 conclusions are not conservative by construction. They survive because the bias (≤ 0.037 R) is smaller than 1m costs (≥ 0.047 R).
+   - The §3 H list of failing H3 cells was incomplete (it named 4 of 14) and is corrected.
+2. **§0 item 4, §4 H, §2: the BTC H4 tail.** It was attributed to gaps. R2 shows BTC gross p01 = −1.000 and at most 0.01% of trades below −1.10 R gross. The tail is per-trade cost variation (c_R p99 0.53-0.56 R, maximum 1.67 R). With c_R fixed at its mean, no 1h cell meets H4.
+3. **§6 T2-C, §13: exact martingale values.** Exact values were added: P(winning session) 15/16, P(cap) 1/128, mean −0.00175 E0; over 300 sessions 0.642 / 0.680 / 0.679.
+   - The Monte Carlo pool held 0.84% cap sessions against 0.78% exact. Recomputing with the pool's frequencies reproduces the Monte Carlo exactly. §13 now says 68% (exact) of accounts end below the start, not 72%.
+4. **§6 C and §6 G 0b: growth at 2f*.** "From 2f* growth is ≤ 0" is wrong. The exact g/g* at c = 2 is −0.12 to +0.03, not "−0.03 to −0.12".
+5. **§7 B, D, G: the drawdown law label was inverted.** exp(−y/m(a)) is P(gain y before a drawdown a), which is what `t0_math.py` 0g computes. The text called it "drawdown before gain". The complement is now stated.
+6. **§3 J and §13: v2 EV.** "≈ 0 gross by construction" contradicted evidence-ledger row 210 and WORKSPACE_INSPECTION X02, which found v2 printing −0.62 to −0.97 R where the truth is 0. The formula is zero only if invWin = 1/(1 + RR).
+7. **§0 item 1: overclaim.** "The normal case for small targets" is now limited to random-direction brackets. Brackets with a real signal were not tested.
+8. **§11 C and §11 G 5b: correlation claims.**
+   - "Correlation at least as high in joint down-moves" was false for NQ/ES: down q = 1 is 0.953, below ρ 0.969, and up exceeds down.
+   - "Matches the Longin-Solnik pattern" for SPX/BTC rested on overlapping CIs.
+   - A second interpretation [L4] of the low joint-exceedance frequency was added.
+9. **§11 5c: weak tail estimate.** The 99% VaR/ES on 261 trades rests on about 3 observations. It is flagged as uninformative.
+10. **§10 G and J, §0 item 5: VaR qualifications.**
+    - FHS fails independence at 99% on SPX and at 95% on BTC, and EWMA 99% fails coverage.
+    - CF over-corrects on BTC at W 500 (0.57%, Kupiec p 0.004).
+    - In-domain CF on BTC short is still 6.0% / 5.6% against 5%.
+    - V3 is the SPX long side. The offline FHS recommendation now requires its own backtest.
+11. **§5 H, §0 item 2: broken floors.** S5 shows the DA and GZ floors broken by gap trades: P(R1) 0.065-0.095% at f ≥ 2%, and GZ floor breaches of 0.07-7.8%.
+12. **Smaller number fixes:**
+    - §6 H: Kelly is undefined at f ≥ 1/46.28 ≈ 2.16%, not 2.2%.
+    - §4 G, §13: rounding up gave 1.2-8× the intended risk, not 2-8×, and T0-0m excludes costs.
+    - §6 G 0c: discrete bets fall 0.9-3.6 pp below the GBM law, not "slightly".
+    - §8 G 0e: Monte Carlo above the Lundberg bound at x = 20 is noise.
+    - §12.3 row 9: 11 × 246.14 = 2,708, not 2,707.
+13. **§6 G: Kelly context.** Added that the median plug-in growth of 0 at n_est = 50 partly reflects the 28.5% of paths that never bet. The LCB-Kelly figures are now tied to their laws (zero edge 0.027-0.046; p = 0.55 0.012-0.017).
+14. **§9 G 0i: Lo η values.** The agreement with Lo's 4.17 / 3.46 / 2.88 is marked not confirmed by R10.
+15. **§1: GC data note.** The unadjusted GC G26 → J26 switch inside the T1 and T5 windows is now noted.
+16. **§14 item 5:** "8 request slots" is labelled as the project budget; Pine's own limit is 40.
+17. **§2:** a row was added for `r10_checks.py`. **Appendix A:** the reproduction line was added.
+
+### What R10 reproduced
+
+- **Pre-registration.** The `PREREG.md` SHA-256 matches `out/prereg.sha256`.
+- **Re-runs.** All nine author scripts were re-run in a sandbox copy with the same interpreter.
+  - Outputs were byte-identical to `out/` apart from run-time lines: `t0_math.txt`, `t1_cells.csv`, both `t1_s5_*.npy`, `t1b_report.txt`, `t2_cells.csv`, `t2_kelly.csv`, `t2b_gaptails.txt`, `t3_cells.csv`, `t3b_cf_diag.txt`, and the T2/T3/T4/T5 text outputs.
+  - The T1 crash (D1, KeyError 'low') reproduced identically, after the CSV had been written.
+- **Document numbers checked against the outputs:**
+  - the §3 G table and the 36-cell statements;
+  - H1-H4 verdicts, counts and ranges;
+  - the §5 tables (T2-A and S5);
+  - the T2-B table and K1/K2;
+  - the T2b counts;
+  - V1-V4 and the CF diagnostics;
+  - T4 (4.021 / 1.109 / 3.627; 1.160 / 1.165 / 1.179; 0.611; 1.2035; [+0.05, +2.28]; Sortino and Calmar);
+  - T5 (0.962, n_eff 1.10, 3.81%, 0.895 [0.837, 0.935]);
+  - the §8 cf-vs-Monte Carlo statement (141 cells, max 2.6 pp, 80% above, 4 S5 cells below by 0.5-1.5 pp).
+- **Re-simulated independently.** Oracle full Kelly P(MDD ≥ 50%) = 1.000 (R4; smallest path MDD 53%).
+- **Maths re-derived:**
+  - BE_net = (1 + c_R)/(1 + RR) = 1/(1 + RR_net);
+  - zero-drift p_T = 1/(1 + RR);
+  - binary Kelly f* = p − q/b and the S3/S4 values (0.032, 0.100);
+  - (2c − c²) and the GBM law x^(2/c − 1);
+  - the Magdon-Ismail asymptotics: the 0.63519 form equals (2σ²/μ)(¼ ln(μ²T/2σ²) + 0.49088), and the μ < 0 form equals |μ|T + σ²/|μ|;
+  - the Lehoczky formula and its m = a limit;
+  - the finite-horizon reflection formula;
+  - the Maillard domain and |S| ≤ 6(√2 − 1);
+  - the overlap factor √(h/s);
+  - n_eff;
+  - the CF coefficients at z95.
+- **Numeric examples recomputed by hand:**
+  - the MNQ panel: 6.14 ticks = 1.535 pts; 123.07 USD per contract; q = 2; f_L 0.00985; k = 11 → 0.897; k = 23 at 20%; 2,708 USD;
+  - NQ: 1,218 USD = 0.0487 × equity;
+  - MES: q = 3, f_L 0.00952, CRR 0.058;
+  - the DA scale: 0.76 → 1 contract;
+  - NQ 1m 2022-25 C2: BE_net 0.8325 vs a realised 0.825;
+  - the martingale session law (exact);
+  - S4 P(R1) at FF 5% vs 0.5^3.05.
+- **Lookahead and leakage audit:**
+  - ATR uses bars ≤ t; entry is at O[t+1]; gap rules start at t + 2;
+  - trades are sequential and non-overlapping;
+  - the halves are chronological;
+  - VaR windows are t − W .. t − 1. The EWMA seed uses days 0-29, all before the first forecast day (≥ 250);
+  - the stationary bootstrap is applied to trade sequences, not to shuffled bars.
+  - No lookahead was found.
+- **Pine feasibility**, checked against the local Pine v6 docs mirror:
+  - `syminfo.mincontract`, `syminfo.pointvalue`, `syminfo.currency`, `syminfo.mintick` and `syminfo.type` (including "forex" and "cfd") exist;
+  - `request.currency_rate` exists, and the request limit is 40 unique calls;
+  - `input.float` takes a const default of 0;
+  - at most 9 tables, one per position; a new table at the same position replaces the old one (hence §12.5 and P11).
+  - Every panel row is plain arithmetic on simple or series values, so it is feasible.
+
+### Residual concerns (not fixed here)
+
+1. **The pre-registered T1 used the biased simulator.** H3 stays NOT SUPPORTED as registered. A clean answer needs `k7lib.bracket_trades` fixed to tick-grid levels and a new pre-registered T1 run. The YM, RTY and GC C1/C2 residual (−0.008 to −0.020 R on the grid) is unexplained. The GC contract-month toggling (§1) is one untested candidate.
+2. **K7's touch-fill target rule is still more optimistic than O7 (T + 1 tick).** Its size was not measured. The net effect of the two opposing simulator biases on any O7 ledger is unknown.
+3. **The 1h cells were not re-run on the grid.** The predicted bias there is small (ATR is many ticks), but it was not measured.
+4. **H4 as registered mixes cost variation with gap risk.** A re-registration should test gross R tails, or use a fixed c_R.
+5. **The η table values quoted from Lo (2002)** remain unconfirmed against the paper's full text.
+6. **The SPX/BTC exceedance-correlation asymmetry and the NQ/ES joint-exceedance deficit** may partly reflect intraday volatility seasonality and regime mixing [L4]. This was not tested.
+7. **`t1b_report.py`'s header** mentions 480 cells but evaluates the 360 full-sample net cells. This is cosmetic; the verdicts are unaffected.
+8. **Doc 17 conflict.** The conflict with doc 17 on PF and win rate in the debug panel (§14 item 2) is real. Doc 17 line 380 lists them as INCLUDE-OPTIONAL. It needs a ruling in the control document.
+9. **Sources still unverified:** Sharpe, Sortino & Price, Young, Mertens, RiskMetrics, FHS, Artzner et al., Taylor, Lehoczky and Newey-West. R10 re-opened only Lo, Magdon-Ismail et al., Basel MAR33.3 and MacLean-Thorp-Ziemba.

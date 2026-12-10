@@ -878,6 +878,7 @@ type M06State
     int           lastBar  = na     // the last engine bar and its open time (the skipped-bar window, R-7)
     int           lastT    = na
     int           bestId   = -1     // the committed target at t−1 (interim T_σ until M17, S10): tradedBest
+    int           bestTo   = 0      // the destination of its trade-through event on this bar (0: none)
     // this bar's aggregate per side (DOL §5.4; R-5): the selected event and the any-object view
     array<int>    selTo             // destination state of the selected event (0: none)
     array<int>    selRank           // its object's rank at t−1 (na: unranked)
@@ -1928,7 +1929,7 @@ int  secW = timeframe.in_seconds("W")
 int  secM = timeframe.in_seconds("M")
 
 // ── R1-R3 · context rows (tuples: f_structure's 12 shifted outputs [+ f_htfFvg's 5] + time[1]) ──────────────────
-[htfBias, htfIB, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfFDir, htfFTop, htfFBot, htfFQ, htfFT, htfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_ctxH(HTF_P, fvgMin, DISP_MULT), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4; f_ctxH returns f_structure's 12 [1]-shifted outputs, f_htfFvg's 5 shifted outputs and time[1], every element shifted at its source
+[htfBias, htfIB, htfRH, htfRL, htfPvH, htfPvL, htfPvHT, htfPvLT, htfHV, htfLV, htfProtH, htfProtL, htfFDir, htfFTop, htfFBot, htfFQ, htfFT, htfT] = request.security(syminfo.tickerid, f_tfSafe(tfH), f_ctxH(HTF_P, FVG_MIN, DISP_MULT), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4; f_ctxH returns f_structure's 12 [1]-shifted outputs, f_htfFvg's 5 shifted outputs and time[1], every element shifted at its source
 [stfBias, stfIB, stfRH, stfRL, stfPvH, stfPvL, stfPvHT, stfPvLT, stfHV, stfLV, stfProtH, stfProtL, stfT] = request.security(syminfo.tickerid, f_tfSafe(tfS), f_ctxS(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4; f_ctxS returns f_structure's 12 [1]-shifted outputs and time[1], every element shifted at its source
 [exeBias, exeIB, exeRH, exeRL, exePvH, exePvL, exePvHT, exePvLT, exeHV, exeLV, exeProtH, exeProtL, exeT] = request.security(syminfo.tickerid, f_tfSafe(tfE), f_ctxS(HTF_P), lookahead = barmerge.lookahead_on) // apex-ignore: APX3: reviewed at S4; f_ctxS returns f_structure's 12 [1]-shifted outputs and time[1], every element shifted at its source
 
@@ -2695,7 +2696,70 @@ f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int label
             s06.selGap.set(q, gap)
     if trade and liqId >= 0 and liqId == s06.bestId
         s06.traded.set(q, true)
+        s06.bestTo := toSt
     true
+
+// Start of E3 (S8): clear this bar's aggregate, flags, new watches and per-bar counters; bestId = the committed target
+// of t−1 (tradedBest). The cumulative share counters are kept.
+method resetBar(M06State this, int bestId) =>
+    for q = 0 to 1
+        this.selTo.set(q, 0)
+        this.selRank.set(q, na)
+        this.selKind.set(q, na)
+        this.selTk.set(q, na)
+        this.selFt.set(q, na)
+        this.selLab.set(q, LB_NONE)
+        this.selGap.set(q, false)
+        this.evAny.set(q, 0)
+        this.traded.set(q, false)
+    this.newW.clear()
+    this.bestId  := bestId
+    this.bestTo  := 0
+    this.nEv     := 0
+    this.inv1    := 0
+    this.inv3    := 0
+    this.inv4    := 0
+    this.inv6    := 0
+    this.badSt   := 0
+    this.evicted := 0
+    true
+
+// Invariant 4 (ARCH §6.2; DOL §5.5): a transition left pPrior, rank, dAtr, dTk and side unchanged (1: it did not)
+f_inv4(Liq l, float pp0, int rk0, float da0, int dt0, int sd0) =>
+    bool okP = na(pp0) ? na(l.pPrior) : not na(l.pPrior) and l.pPrior == pp0
+    bool okR = na(rk0) ? na(l.rank) : not na(l.rank) and l.rank == rk0
+    bool okA = na(da0) ? na(l.dAtr) : not na(l.dAtr) and l.dAtr == da0
+    bool okT = na(dt0) ? na(l.dTk) : not na(l.dTk) and l.dTk == dt0
+    okP and okR and okA and okT and l.side == sd0 ? 0 : 1
+
+// The selected event's flags of side q (0 buy side, 1 sell side) on this engine bar (card interface; ARCH §20.2 R-5;
+// DOL §5.4): evSweep a first trade-through (L6 or L7: 8 or 7b), evReject L6 (8), evReclaim L8 or L10 (9), evAccept
+// L9 (10), evConsume L11 or Z3 (12), evZonePartial Z4 (11); evAny keeps the any-object view. Read after E3.
+method evSweep(M06State this, int q) =>
+    this.selTo.get(q) == ST_SWEPT or this.selTo.get(q) == ST_REJECTED
+
+method evReject(M06State this, int q) =>
+    this.selTo.get(q) == ST_REJECTED
+
+method evReclaim(M06State this, int q) =>
+    this.selTo.get(q) == ST_RECLAIMED
+
+method evAccept(M06State this, int q) =>
+    this.selTo.get(q) == ST_ACCEPTED
+
+method evConsume(M06State this, int q) =>
+    this.selTo.get(q) == ST_CONSUMED
+
+method evZonePartial(M06State this, int q) =>
+    this.selTo.get(q) == ST_PARTIAL
+
+// Live-target states (DOL §5.2; ARCH §8.1, §20.2 R-15): 4 Active, 5 Approaching, 6 Touched, 11 Partially consumed
+method isLiveTgt(Liq this) =>
+    this.st == ST_ACTIVE or this.st == ST_APPROACHING or this.st == ST_TOUCHED or this.st == ST_PARTIAL
+
+// States lqPool can hold at E3 (DOL §5.2: 3-6 and 11)
+method inPoolSt(Liq this) =>
+    this.st == ST_CONFIRMED or this.isLiveTgt()
 
 // A HOLE bar after t0, the time of the formation window's first bar, up to this bar: DOL's (b0, t] (ARCH §20.2 R-3)
 f_holeSince(int t0) =>
@@ -3017,7 +3081,8 @@ f_capPark() =>
     while imPark.size() > PARK_CAP
         int   xI = 0
         float xD = na
-        for [i, z] in imPark
+        for i = 0 to imPark.size() - 1
+            Liq   z = imPark.get(i)
             float d = math.abs(z.price - close)
             if na(xD) or d > xD or (d == xD and z.keyAbove(imPark.get(xI)))
                 xD := d
@@ -3471,18 +3536,7 @@ if barstate.isconfirmed and dataOK
     s04.vMerge := 0
     bool regNew = false
 
-    // ── E4 · M03 market structure: pivots, close-rule BOS / CHoCH, protH / protL, reason codes, range box ──
-    s03.stepE4(s03i, s03s, pvH3, pvL3, pvH5, pvL5, tPv3, tPv5, lo6, hi6, atr14, nr7, onNR, hh10, ll10)
-
-    // ── 1 · break-of-structure bars (OB detection, FVG quality) ───────────────
-    bool bosUp = not na(obSwingH) and close > obSwingH
-    bool bosDn = not na(obSwingL) and close < obSwingL
-    if bosUp
-        bosUpBar := bar_index
-    if bosDn
-        bosDnBar := bar_index
-
-    // ── 2 · grade open ledger records (before sweeps delete their levels) ─────
+    // ── 2 · grade open ledger records (before E3 removes their levels) ─────
     if openT.size() > 0
         for i = openT.size() - 1 to 0
             Trial t = openT.get(i)
@@ -3491,162 +3545,226 @@ if barstate.isconfirmed and dataOK
                     f_book(t)
                     openT.remove(i)
 
-    // ── E3 · price events on lqPool and imPark as they stood at the end of t−1 (ARCH §4.2 E3; edge E-5) ──────────
-    // The interim lifecycle (v2 step 3; M06 replaces it at S8). A zone first updates maxAway with A′ = A_{t−1}, before
-    // any price event (DOL Z2; ARCH §20.2 R-1). A point level is traded through by a strict high > P (low < P); a zone
-    // is reached on a touch and, unless it is the committed target, cropped until it is delivered (CE by default).
-    // The dead key is pushed at a point's trade-through and at a zone's delivery (ARCH §20.2 R-2: states 7b / 8 and
-    // 12); every other removal pushes none. Ejection moved to E6 (M04; DOL §3.4).
-    if lqPool.size() > 0
-        for i = lqPool.size() - 1 to 0
-            Liq lv = lqPool.get(i)
-            if lv.isZone() and atrL > 0
-                lv.maxAway := math.max(lv.maxAway, lv.side == 1 ? (lv.price - low) / atrL : (high - lv.price) / atrL)
-            bool hit  = lv.touched(high, low)
-            bool dead = hit and lv.isPoint()
-            if hit and lv.isZone() and lv.id != activeId
-                if delivAt > 0
-                    float h0  = lv.oTop - lv.oBot
-                    float pen = lv.side == 1 ? high - lv.oBot : lv.oTop - low
-                    lv.fill := math.max(lv.fill, h0 > 0 ? math.min(1.0, pen / h0) : 1.0)
-                    if lv.fill < delivAt
-                        if lv.side == 1
-                            lv.bottom := math.max(lv.bottom, high)
-                        else
-                            lv.top := math.min(lv.top, low)
-                        lv.price := lv.nearEdge()
-                        hit := lv.top <= lv.bottom
-                dead := hit
-            if hit
-                if dead
-                    f_pushDead(lv.kind, lv.keyTk, lv.formT)
-                if lv.id == activeId
-                    if showGhost
-                        f_ghost(lv, "✕ SWEPT", ghostB, ghostL, ghostMax, lv.side == 1 ? cAbove : cBelow, cGhost)
-                    activeId := -1
-                    activeLv := na
-                lqPool.remove(i)
-    // imPark: the parked HTF zones keep their zone events (Z2-Z4: maxAway, crop, delivery; DOL §3.4)
-    if imPark.size() > 0
-        for i = imPark.size() - 1 to 0
-            Liq  hz   = imPark.get(i)
-            bool gone = false
-            if atrL > 0
-                hz.maxAway := math.max(hz.maxAway, hz.side == 1 ? (hz.price - low) / atrL : (high - hz.price) / atrL)
-            if hz.touched(high, low)
-                float hzH0  = hz.oTop - hz.oBot
-                float hzPen = hz.side == 1 ? high - hz.oBot : hz.oTop - low
-                hz.fill := math.max(hz.fill, hzH0 > 0 ? math.min(1.0, hzPen / hzH0) : 1.0)
-                if hz.fill >= delivAt
-                    gone := true
+    // ── E3 · M06 Liquidity Lifecycle on lqPool, imPark and lqWatch as they stood at the end of t−1 (ARCH §4.2 E3,
+    // §6.2; edge E-5; DOL §5; §20.2 R-2, R-3, R-5-R-7, R-56). Order (R-7): the segment break; lqPool; imPark; the
+    // watches of t−1; this bar's 7b watches appended (FIFO 32); the lqReg raid-drop. Every price test reads the max high
+    // / min low since the last engine bar (R-56); open and close are this bar's own; A′ = ATR14 of the previous bar. The
+    // candidates M04 inserts at E6 of this bar enter the lifecycle on the next engine bar (edge E-5).
+    s06.resetBar(activeId)
+    [hw, lw] = f_window(s06.lastBar)
+    Liq   bestLv = activeLv
+    float bestPx = na(activeLv) ? na : activeLv.price
+    int   bestSd = na(activeLv) ? 0 : activeLv.side
+    bool  segBrk = holeBar or (not na(lastHoleT) and not na(s06.lastT) and lastHoleT > s06.lastT)
+    if segBrk
+        // segment break (R-3; DOL AI-19): a HOLE since the last engine bar sends every pool, park and watch object to
+        // 13 with an event and no dead key, and empties lqReg without an event; no price event is read on this bar
+        if lqPool.size() > 0
+            for i = lqPool.size() - 1 to 0
+                Liq lv = lqPool.remove(i)
+                f_lifeEv(lv.side, ST_INVALIDATED, lv.rank, lv.kind, lv.keyTk, lv.formT, LB_NONE, false, false, lv.id, true)
+                lv.st    := ST_INVALIDATED
+                lv.stBar := bar_index
+        if imPark.size() > 0
+            for i = imPark.size() - 1 to 0
+                Liq hz = imPark.remove(i)
+                f_lifeEv(hz.side, ST_INVALIDATED, na, hz.kind, hz.keyTk, hz.formT, LB_NONE, false, false, hz.id, true)
+                hz.st    := ST_INVALIDATED
+                hz.stBar := bar_index
+        if lqWatch.size() > 0
+            for i = lqWatch.size() - 1 to 0
+                Watch w = lqWatch.remove(i)
+                f_lifeEv(w.side, ST_INVALIDATED, na, w.kind, w.keyTk, w.formT, LB_NONE, w.gap, false, w.liqId, true)
+                s06.nHoleW += w.gap ? 0 : 1
+        lqReg.clear()
+    else
+        // lqPool (descending): Z2, then L6 / L7 or Z3 / Z4, else L4 / L5 (stepLife; one transition per object)
+        if lqPool.size() > 0
+            for i = lqPool.size() - 1 to 0
+                Liq lv = lqPool.get(i)
+                if lv.inPoolSt()
+                    float pp0 = lv.pPrior
+                    int   rk0 = lv.rank
+                    float da0 = lv.dAtr
+                    int   dt0 = lv.dTk
+                    int   sd0 = lv.side
+                    bool  gone = lv.stepLife(WH_POOL, hw, lw, open, close, atrL)
+                    s06.inv4 += f_inv4(lv, pp0, rk0, da0, dt0, sd0)
+                    if gone
+                        lqPool.remove(i)
                 else
-                    if hz.side == 1
-                        hz.bottom := math.max(hz.bottom, high)
-                    else
-                        hz.top := math.min(hz.top, low)
-                    hz.price := hz.nearEdge()
-                    gone := hz.top <= hz.bottom
-            if gone
-                f_pushDead(hz.kind, hz.keyTk, hz.formT)
-                imPark.remove(i)
+                    s06.badSt += 1
+        // imPark (descending): parked HTF zones take Z2-Z4 only (DOL Z6; R-6)
+        if imPark.size() > 0
+            for i = imPark.size() - 1 to 0
+                Liq   hz  = imPark.get(i)
+                float pp0 = hz.pPrior
+                int   rk0 = hz.rank
+                float da0 = hz.dAtr
+                int   dt0 = hz.dTk
+                int   sd0 = hz.side
+                if not hz.isZone() or not (hz.st == ST_CONFIRMED or hz.st == ST_PARTIAL)
+                    s06.badSt += 1
+                bool gone = hz.stepLife(WH_PARK, hw, lw, open, close, atrL)
+                s06.inv4 += f_inv4(hz, pp0, rk0, da0, dt0, sd0)
+                if gone
+                    imPark.remove(i)
+        // the watches of t−1 (descending): L8-L11
+        if lqWatch.size() > 0
+            for i = lqWatch.size() - 1 to 0
+                if lqWatch.get(i).stepWatch(hw, lw, close)
+                    lqWatch.remove(i)
+        // this bar's 7b watches, then the FIFO cap: an eviction is counted, with no event (R-7)
+        for w in s06.newW
+            lqWatch.push(w)
+        while lqWatch.size() > WATCH_CAP
+            Watch wx = lqWatch.shift()
+            s06.evicted += 1
+            s06.nEvictW += wx.gap ? 0 : 1
+        // lqReg raid-drop: an entry traded through since the last engine bar is dropped (no event, no dead key; R-2, R-7)
+        if lqReg.size() > 0
+            for i = lqReg.size() - 1 to 0
+                Ext e = lqReg.get(i)
+                if e.side == 1 ? hw > e.price : lw < e.price
+                    lqReg.remove(i)
+        // DOL invariant 6: no live candidate in states 4-6 is left traded through since the last engine bar
+        for l in lqPool
+            if (l.st == ST_ACTIVE or l.st == ST_APPROACHING or l.st == ST_TOUCHED) and l.tradedBy(hw, lw)
+                s06.inv6 += 1
+        for l in imPark
+            if (l.st == ST_ACTIVE or l.st == ST_APPROACHING or l.st == ST_TOUCHED) and l.tradedBy(hw, lw)
+                s06.inv6 += 1
+    // invariant 3: one aggregate per side, the selected destination among the side's any-object view
+    for q = 0 to 1
+        int sT = s06.selTo.get(q)
+        int eA = s06.evAny.get(q)
+        if (sT == 0) != (eA == 0) or (sT != 0 and not f_has(eA, int(math.pow(2, sT - ST_SWEPT))))
+            s06.inv3 += 1
+    // the committed target of t−1 left the pool (7b, 8, 12, 13): the trail keeps its ghost; the selection (step 19)
+    // picks a new target on this bar. A partially consumed zone (11) stays the target with its cropped near edge.
+    if not na(bestLv) and (bestLv.st == ST_SWEPT or bestLv.st == ST_REJECTED or bestLv.st == ST_CONSUMED or bestLv.st == ST_INVALIDATED)
+        if showGhost
+            f_ghost(bestLv, bestLv.st == ST_INVALIDATED ? "⊘ INVALIDATED" : "✕ SWEPT", ghostB, ghostL, ghostMax, bestLv.side == 1 ? cAbove : cBelow, cGhost)
+        activeId := -1
+        activeLv := na
+    // tradedBest (R-7): the committed target of t−1 traded through (L6, L7, Z3 or Z4) at this E3; its alert follows a
+    // target that was announced
+    if bestSd != 0 and s06.traded.get(bestSd == 1 ? 0 : 1)
+        int    bTo = s06.bestTo
+        string bEv = bTo == ST_REJECTED ? "traded through, closed back inside" : bTo == ST_SWEPT ? "traded through, closed beyond" : bTo == ST_CONSUMED ? "filled to its midpoint" : "partly filled, still live"
+        sweptPx    := bestPx
+        sweepAlert := s06.bestId == lastAnnId
+        sweepMsg   := "DOL Target Swept ▸ " + f_tgtName(bestLv.kind, bestLv.src, f_has(bestLv.rc, RC_BREAKER)) + " @ " + str.tostring(bestPx, format.mintick) + " · " + bEv + " [L1] · " + syminfo.ticker + " " + timeframe.period
+    s06.lastBar := bar_index
+    s06.lastT   := time
 
-    // ── E3 · lqReg raid-drop: an entry is dropped on its own trade-through (no event, no dead key; R-2, R-7) ─────
-    if lqReg.size() > 0
-        for i = lqReg.size() - 1 to 0
-            Ext e = lqReg.get(i)
-            if e.side == 1 ? high > e.price : low < e.price
-                lqReg.remove(i)
+    // ── E4 · M03 market structure: pivots, close-rule BOS / CHoCH, protH / protL, reason codes, range box ──
+    s03.stepE4(s03i, s03s, pvH3, pvL3, pvH5, pvL5, tPv3, tPv5, lo6, hi6, atr14, nr7, onNR, hh10, ll10)
 
-    // ── 5 · FVG → iFVG inversion ──────────────────────────────────────────────
-    if fvgTrk.size() > 0
-        for i = fvgTrk.size() - 1 to 0
-            Zone z = fvgTrk.get(i)
-            if bar_index > z.createdBar
-                bool inverted = z.dir == 1 ? close < z.bottom : close > z.top
-                if inverted
-                    int   nd = -z.dir
-                    // Classic iFVGs use a teal-green, distinct from the bias-table green
-                    color ic  = nd == 1 ? (classic ? #00B478 : cIBull) : cIBear
-                    // an inversion that mostly overlaps a live same-direction iFVG widens that
-                    // zone instead of stacking a second translucent box on top of it
-                    int mzI = -1
-                    for [qi, q] in ifvgs
-                        float ov = math.min(z.top, q.top) - math.max(z.bottom, q.bottom)
-                        if q.dir == nd and ov >= 0.5 * math.min(z.top - z.bottom, q.top - q.bottom)
-                            mzI := qi
-                            break
-                    // the refreshed zone takes the newest slot, so the Max Active cap evicts stale zones first
-                    Zone mz = na
-                    if mzI >= 0
-                        mz := ifvgs.remove(mzI)
-                        ifvgs.push(mz)
-                    if not na(mz)
-                        mz.top        := math.max(mz.top, z.top)
-                        mz.bottom     := math.min(mz.bottom, z.bottom)
-                        mz.bornBar    := math.min(mz.bornBar, z.bornBar)
-                        mz.createdBar := bar_index
-                        mz.closesIn   := 0
-                        if not na(mz.bx)
-                            box.set_top(mz.bx, mz.top)
-                            box.set_bottom(mz.bx, mz.bottom)
-                            box.set_left(mz.bx, math.min(box.get_left(mz.bx), f_x(z.createdBar)))
-                    else
-                        box ib = na
-                        if showIFVG
-                            // plain filled zone (v2's Clean style); S1 removed the Terminal style's tag text and CE line, and the Zone.ce handle
-                            ib := box.new(f_x(z.createdBar), z.top, bar_index + extBars, z.bottom, border_color = color.new(ic, classic ? 50 : 55), border_width = 1,
-                              bgcolor = color.new(ic, classic ? 75 : 85))
-                        ifvgs.push(Zone.new(top = z.top, bottom = z.bottom, dir = nd, bornBar = z.bornBar, createdBar = bar_index, bx = ib))
-                        if ifvgs.size() > ifvgMax
-                            Zone oldest = ifvgs.shift()
-                            box.delete(oldest.bx)
-                    newIfvgEvent := true
-                    ifvgMsg      += (ifvgMsg == "" ? "" : " | ") + (nd == 1 ? "bullish " : "bearish ") + str.tostring(z.bottom, format.mintick) + " – " + str.tostring(z.top, format.mintick)
-                    fvgTrk.remove(i)
-                else if bar_index - z.bornBar > trackAge
-                    fvgTrk.remove(i)
+    // ── E5 · M07 Imbalance Engine (ARCH §3.1 row 07, §4.2 E5, §13.2; §20.2 R-12; DOL T9, T11; S8) ───────────────────
+    s07.nNew  := 0
+    s07.nVoid := 0
+    s07.nInv  := 0
+    s07.nAbs  := 0
+    s07.nDrop := 0
+    s07.nAge  := 0
+    // the BOS tracker of the FVG / OB quality (MATH F-11b, M129): tested against the chart swing levels of earlier bars;
+    // this bar's swing pivots replace them at E6 (1)
+    bool bosUp = not na(obSwingH) and close > obSwingH
+    bool bosDn = not na(obSwingL) and close < obSwingL
+    if bosUp
+        bosUpBar := bar_index
+    if bosDn
+        bosDnBar := bar_index
+    // (a) iFVG upkeep, records of earlier bars (R-12): age > 500, a close back through, more than 2 closes inside
+    if imIfvg.size() > 0
+        for i = imIfvg.size() - 1 to 0
+            Zone y    = imIfvg.get(i)
+            bool drop = bar_index - y.confBar > TRACK_AGE or (y.dir == -1 and close > y.top) or (y.dir == 1 and close < y.bottom)
+            if not drop and close > y.bottom and close < y.top
+                y.nIn += 1
+                drop  := y.nIn > IFVG_MAX_IN
+            if drop
+                imIfvg.remove(i)
+                s07.nDrop += 1
+    // (b) chart FVG trackers, oldest first: the age cap; inversion, a strict close beyond the far edge, which wins over
+    // mitigation (→ an iFVG with the original bounds and the opposite polarity); else mitigation 0-3 and the crop
+    int fI = 0
+    while fI < imFvg.size()
+        Zone z = imFvg.get(fI)
+        if bar_index - z.confBar > TRACK_AGE
+            imFvg.remove(fI)
+            s07.nAge += 1
+        else if z.dir == 1 ? close < z.bottom : close > z.top
+            imFvg.remove(fI)
+            s07.nInv += 1
+            if f_invert(z)
+                s07.nAbs += 1
+            else
+                newIfvgEvent := true
+                ifvgMsg      += (ifvgMsg == "" ? "" : " | ") + (z.dir == 1 ? "bearish " : "bullish ") + str.tostring(z.oBot, format.mintick) + " – " + str.tostring(z.oTop, format.mintick)
+        else
+            f_mitigate(z, high, low)
+            fI += 1
+    // (c) a chart FVG confirmed on this bar (MATH F-11; DOL T9): it extends the same-kind tracker last extended on the
+    // previous bar when that one is untouched (mitigation 0) and its Liq is live (void merge, R-12); else a new tracker
+    // with its F-11b quality q (MATH F-11b; ARCH §20.2 R-10). E6 (3) inserts its Liq when q >= FVG_QMIN.
+    Zone fvNew = na
+    if bullFVG or bearFVG
+        int   fk  = bullFVG ? KD_FVG_UP : KD_FVG_DN
+        int   fd  = bullFVG ? 1 : -1
+        float ft  = bullFVG ? low : low[2]
+        float fb  = bullFVG ? high[2] : high
+        Zone  prv = na
+        for y in imFvg
+            if y.kind == fk and y.lastBar == bar_index - 1 and y.mitig == 0
+                prv := y
+        bool merged = false
+        if not na(prv) and not na(prv.liqTk) and f_keyLive(prv.kind, prv.liqTk, prv.formT)
+            prv.top     := math.max(prv.top, ft)
+            prv.bottom  := math.min(prv.bottom, fb)
+            prv.oTop    := math.max(prv.oTop, ft)
+            prv.oBot    := math.min(prv.oBot, fb)
+            prv.ce      := (prv.oTop + prv.oBot) / 2.0
+            prv.nMerged += 1
+            prv.lastBar := bar_index
+            merged      := f_voidMerge(prv.kind, prv.liqTk, prv.formT, prv.top, prv.bottom, prv.oTop, prv.oBot)
+            s07.nVoid   += 1
+        if not merged
+            bool  bosN = fd == 1 ? not na(bosUpBar) and bar_index - bosUpBar <= 3 : not na(bosDnBar) and bar_index - bosDnBar <= 3
+            float fq   = fvgQBase + 0.20 * math.min(1.0, (fd == 1 ? low - high[2] : low[2] - high) / (0.75 * fvA2)) + 0.20 * (bosN ? 1.0 : 0.0)
+            fq := (fd == 1 ? close[1] > open[1] : close[1] < open[1]) ? fq : 0.5 * fq
+            fvNew := Zone.new(kind = fk, dir = fd, top = ft, bottom = fb, oTop = ft, oBot = fb, ce = (ft + fb) / 2.0, formAtr = atr14,
+              formT = time[1], bornBar = bar_index - 1, confBar = bar_index, lastBar = bar_index, qual = fq)
+            imFvg.push(fvNew)
+            s07.nNew += 1
+            while imFvg.size() > FVG_CAP
+                imFvg.shift()
 
-    // ── 6 · iFVG upkeep: clean zones with too many body closes inside ────────
-    if ifvgs.size() > 0
-        for i = ifvgs.size() - 1 to 0
-            Zone z = ifvgs.get(i)
-            if bar_index > z.createdBar
-                if close <= z.top and close >= z.bottom
-                    z.closesIn += 1
-                bool failed = z.dir == 1 ? close < z.bottom : close > z.top
-                // left far behind: no longer a retest zone for continuation
-                bool faded  = (z.dir == 1 ? close - z.top : z.bottom - close) / atrE > EJECT_ATRE
-                if z.closesIn > ifvgMaxIn or failed or faded
-                    box.delete(z.bx)
-                    ifvgs.remove(i)
-                else if tailBar and not na(z.bx)
-                    box.set_right(z.bx, bar_index + extBars)
-
-    // ── 7 · Order Block → Breaker flip (only blocks that took liquidity) ──────
-    if obTrk.size() > 0
-        for i = obTrk.size() - 1 to 0
-            Zone z = obTrk.get(i)
-            if bar_index > z.createdBar
+    // OB → breaker flip (OFF by default; v2 step 7): an OB tracker whose leg took liquidity, closed through, within
+    // 15·atrE, becomes an opposite OB kind carrying RC_BREAKER (DOL T11); OB and breaker arrivals keep v2's rule, without
+    // the trade-through guard (outside the Phase 6 parity scope)
+    if imOb.size() > 0
+        for i = imOb.size() - 1 to 0
+            Zone z = imOb.get(i)
+            if bar_index > z.confBar
                 bool broken = z.dir == 1 ? close < z.bottom : close > z.top
                 if broken
                     float edgeD = z.dir == 1 ? z.bottom - close : close - z.top
                     if useBRK and z.tookLiq and edgeD / atrE <= EJECT_ATRE
-                        // a breaker is an OB kind carrying RC_BREAKER (DOL T11); OB and breaker arrivals keep v2's
-                        // rule, without the trade-through guard (Off by default; outside the Phase 6 parity scope)
-                        Liq nb = f_insZone(z.dir == 1 ? KD_OB_DN : KD_OB_UP, SRC_IMB, chSec, z.top, z.bottom, z.bornT, z.bornT, z.bornBar, tcB, na, na, true, RC_BREAKER)
+                        Liq nb = f_insZone(z.dir == 1 ? KD_OB_DN : KD_OB_UP, SRC_IMB, chSec, z.top, z.bottom, z.formT, z.formT, z.bornBar, tcB, na, na, true, RC_BREAKER)
                         if not na(nb)
                             lqPool.push(nb)
-                    obTrk.remove(i)
-                else if bar_index - z.bornBar > trackAge
-                    obTrk.remove(i)
+                    imOb.remove(i)
+                else if bar_index - z.confBar > TRACK_AGE
+                    imOb.remove(i)
 
-    // ── 8 · Order Blocks on a body close through the last swing ──────────────
-    // Bullish: the last down-close candle at (or just before) the low of the leg
-    // between the broken swing high and the break.
+    // Order Blocks on a body close through the last swing (OFF by default; v2 step 8). Bullish: the last down-close
+    // candle at (or just before) the low of the leg between the broken swing high and the break.
     if bosUp
         obSwingH := na
         if useOB or useBRK
-            int   spanU = math.max(1, math.min(obLook, bar_index - nz(obSwingHBar, bar_index - obLook)))
+            int   spanU = math.max(1, math.min(OB_LOOK, bar_index - nz(obSwingHBar, bar_index - OB_LOOK)))
             int   loI   = 0
             float loV   = low
             for k = 1 to spanU
@@ -3670,25 +3788,26 @@ if barstate.isconfirmed and dataOK
                             break
                 bool  tookL = loV < ll20[loI + 1]
                 float oq    = 0.40 * (legFvg ? 1.0 : 0.0) + 0.30 * (tookL ? 1.0 : 0.0) + 0.30 * math.min(1.0, (close - loV) / (3.0 * atr14))
-                // revisited after the leg low (skipping the first displacement candle)?
-                // then the block is already mitigated and not a fresh draw
+                // revisited after the leg low (skipping the first displacement candle)? then the block is already
+                // mitigated and not a fresh draw
                 bool  mitig = false
                 if loI > 2
                     for k = 1 to loI - 2
                         if low[k] <= obMT
                             mitig := true
                             break
-                if useOB and oq >= obQMin and not mitig
+                if useOB and oq >= OB_QMIN and not mitig
                     Liq nob = f_insZone(KD_OB_UP, SRC_IMB, chSec, obT, obB, time[obI], time[obI], bar_index - obI, tcB, na, na, true, 0)
                     if not na(nob)
                         lqPool.push(nob)
                 if useBRK and tookL
-                    obTrk.push(Zone.new(top = obT, bottom = obB, dir = 1, bornBar = bar_index - obI, createdBar = bar_index, qual = oq, tookLiq = true, bornT = time[obI]))
+                    imOb.push(Zone.new(kind = KD_OB_UP, dir = 1, top = obT, bottom = obB, oTop = obT, oBot = obB, ce = obMT, formAtr = atr14,
+                      formT = time[obI], bornBar = bar_index - obI, confBar = bar_index, qual = oq, tookLiq = true))
     // Bearish: the last up-close candle at (or just before) the high of the leg.
     if bosDn
         obSwingL := na
         if useOB or useBRK
-            int   spanD = math.max(1, math.min(obLook, bar_index - nz(obSwingLBar, bar_index - obLook)))
+            int   spanD = math.max(1, math.min(OB_LOOK, bar_index - nz(obSwingLBar, bar_index - OB_LOOK)))
             int   hiI   = 0
             float hiV   = high
             for k = 1 to spanD
@@ -3718,14 +3837,15 @@ if barstate.isconfirmed and dataOK
                         if high[k] >= obMT2
                             mitg2 := true
                             break
-                if useOB and oq2 >= obQMin and not mitg2
+                if useOB and oq2 >= OB_QMIN and not mitg2
                     Liq nob2 = f_insZone(KD_OB_DN, SRC_IMB, chSec, obT2, obB2, time[obJ], time[obJ], bar_index - obJ, tcB, na, na, true, 0)
                     if not na(nob2)
                         lqPool.push(nob2)
                 if useBRK and tookH
-                    obTrk.push(Zone.new(top = obT2, bottom = obB2, dir = -1, bornBar = bar_index - obJ, createdBar = bar_index, qual = oq2, tookLiq = true, bornT = time[obJ]))
-    if obTrk.size() > 30
-        obTrk.shift()
+                    imOb.push(Zone.new(kind = KD_OB_DN, dir = -1, top = obT2, bottom = obB2, oTop = obT2, oBot = obB2, ce = obMT2, formAtr = atr14,
+                      formT = time[obJ], bornBar = bar_index - obJ, confBar = bar_index, qual = oq2, tookLiq = true))
+    while imOb.size() > OB_CAP
+        imOb.shift()
 
     // ══ E6 · M04 Liquidity Database (ARCH §4.2 E6; DOL §3.5): inserts in a fixed order (chart swings, range edges,
     // chart FVG, HTF FVG, registry pushes), then registry and park re-entry, promotion 3 → 4, ejection, budget trim
@@ -3751,28 +3871,14 @@ if barstate.isconfirmed and dataOK
         f_insRange(s03.bxTop, KD_RNG_H, bar_index - rgK, rgT0, onEq)
         f_insRange(s03.bxBot, KD_RNG_L, bar_index - rgK, rgT0, onEq)
 
-    // (3) T9 chart FVGs: candidates when q >= FVG_QMIN (MATH F-11b, a clutter filter), tracked for inversion either
-    // way. formT = the middle candle; HOLE window (t − 2, t]; the bar that completes the gap is beyond it.
-    if bullFVG
-        bool  bosNU = not na(bosUpBar) and bar_index - bosUpBar <= 3
-        float qU    = fvgQBase + 0.20 * math.min(1.0, (low - high[2]) / (0.75 * fvA2)) + 0.20 * (bosNU ? 1.0 : 0.0)
-        qU := close[1] > open[1] ? qU : 0.5 * qU
-        if onFvg and qU >= FVG_QMIN
-            Liq nfu = f_insZone(KD_FVG_UP, SRC_IMB, chSec, low, high[2], time[1], time[2], bar_index - 1, tcB, high, low, true, 0)
-            if not na(nfu)
-                lqPool.push(nfu)
-        fvgTrk.push(Zone.new(top = low, bottom = high[2], dir = 1, bornBar = bar_index - 1, createdBar = bar_index))
-    if bearFVG
-        bool  bosND = not na(bosDnBar) and bar_index - bosDnBar <= 3
-        float qD    = fvgQBase + 0.20 * math.min(1.0, (low[2] - high) / (0.75 * fvA2)) + 0.20 * (bosND ? 1.0 : 0.0)
-        qD := close[1] < open[1] ? qD : 0.5 * qD
-        if onFvg and qD >= FVG_QMIN
-            Liq nfd = f_insZone(KD_FVG_DN, SRC_IMB, chSec, low[2], high, time[1], time[2], bar_index - 1, tcB, high, low, true, 0)
-            if not na(nfd)
-                lqPool.push(nfd)
-        fvgTrk.push(Zone.new(top = low[2], bottom = high, dir = -1, bornBar = bar_index - 1, createdBar = bar_index))
-    while fvgTrk.size() > 60
-        fvgTrk.shift()
+    // (3) T9 chart FVG: the tracker M07 opened on this bar (E5) becomes a candidate when q >= FVG_QMIN (MATH F-11b, a
+    // clutter filter; it is tracked for inversion either way, and a void merge creates none). formT = the middle
+    // candle; HOLE window (t − 2, t]; the bar that completes the gap is beyond it. The tracker keeps the Liq's keyTk.
+    if not na(fvNew) and onFvg and fvNew.qual >= FVG_QMIN
+        Liq nfz = f_insZone(fvNew.kind, SRC_IMB, chSec, fvNew.top, fvNew.bottom, time[1], time[2], bar_index - 1, tcB, high, low, true, 0)
+        if not na(nfz)
+            lqPool.push(nfz)
+            fvNew.liqTk := nfz.keyTk
 
     // (4) T10 HTF FVG, on the first chart bar after its third HTF candle closed, ungated (its quality is an attribute
     // of the request only). Arrival guard: price outside the gap (v2 hOk, a touch rejects). maxAway on arrival is Z2
@@ -3847,7 +3953,8 @@ if barstate.isconfirmed and dataOK
     // (8) promotion 3 → 4 of the candidates inserted on an earlier bar (zones: origin lockout clear)
     f_promote()
     // (9) ejection beyond 15·atrE → state 13: an HTF zone is parked (st 3, keeping maxAway, fill and its key); a
-    // registry-backed level is dropped (its entry survives and can re-enter); anything else ends
+    // registry-backed level is dropped (its entry survives and can re-enter); anything else ends. Each records its
+    // event 13 (a per-object record outside E3's aggregate; no dead key; ARCH §20.2 R-2, R-6)
     if lqPool.size() > 0
         for i = lqPool.size() - 1 to 0
             Liq lv = lqPool.get(i)
@@ -3858,6 +3965,9 @@ if barstate.isconfirmed and dataOK
                     activeId := -1
                     activeLv := na
                 lqPool.remove(i)
+                f_lifeEv(lv.side, ST_INVALIDATED, lv.rank, lv.kind, lv.keyTk, lv.formT, LB_NONE, false, false, lv.id, false)
+                lv.st    := ST_INVALIDATED
+                lv.stBar := bar_index
                 if lv.isZone() and lv.src == SRC_HTF
                     lv.st    := ST_CONFIRMED
                     lv.stBar := bar_index
@@ -3898,6 +4008,33 @@ if barstate.isconfirmed and dataOK
     for l in imPark
         if f_isDead(l.kind, l.keyTk, l.formT)
             dbgDead += 1
+    // PARITY S8 (DOL §5.5 invariant 2 over every lifecycle collection): pairs sharing a key across lqPool, imPark and
+    // lqWatch after E6 (a watch keeps the key of the level it came from, which left the pool at its 7b)
+    dbgDup8 := dbgDup
+    int nPk = imPark.size()
+    int nWt = lqWatch.size()
+    if nPk > 0
+        for i = 0 to nPk - 1
+            Liq a = imPark.get(i)
+            for l in lqPool
+                if a.sameAs(l)
+                    dbgDup8 += 1
+            if i < nPk - 1
+                for j = i + 1 to nPk - 1
+                    if a.sameAs(imPark.get(j))
+                        dbgDup8 += 1
+    for [i, w] in lqWatch
+        for l in lqPool
+            if l.sameKey(w.kind, w.keyTk, w.formT)
+                dbgDup8 += 1
+        for l in imPark
+            if l.sameKey(w.kind, w.keyTk, w.formT)
+                dbgDup8 += 1
+        if i < nWt - 1
+            for j = i + 1 to nWt - 1
+                Watch v = lqWatch.get(j)
+                if v.kind == w.kind and v.keyTk == w.keyTk and v.formT == w.formT
+                    dbgDup8 += 1
 
     // ── E8 · M08 trend state (descriptive, weight 0; nothing in this engine reads it) ─────────────────────────
     s08.stepE8(erPct)
@@ -3909,10 +4046,11 @@ if barstate.isconfirmed and dataOK
         lv.dAtr := math.abs(lv.price - close) / atr14
         lv.dTk  := math.round(math.abs(lv.price - close) / syminfo.mintick)
 
-    // ── 19 · selection: the nearest Active candidate in the band, 2-bar challenger
-    // Candidates: state 4 Active and 0.25 <= d <= 6 (DOL §5.2 live-target states 4, 5, 6, 11; S7 builds 3 and 4: a
-    // level is Active from the bar after its insertion, a zone once its origin lockout is clear). The committed target
-    // is retained while it is Active and 0 < d <= 6.6, ranked at d clamped to the band (so
+    // ── 19 · selection: the nearest live-target candidate in the band, 2-bar challenger
+    // Candidates: a live-target state (DOL §5.2: 4 Active, 6 Touched, 11 Partially consumed; 5 is M17's from S10) and
+    // 0.25 <= d <= 6. A level is Active from the bar after its insertion, a zone once its origin lockout is clear
+    // (M04 promotion); M06 moves it to 6 and 11 and removes it at 7b, 8, 12 and 13 (E3). The committed target
+    // is retained while it is in a live-target state and 0 < d <= 6.6, ranked at d clamped to the band (so
     // below 0.25 ATR no candidate can beat it). A nearer candidate replaces it after leading
     // on two consecutive confirmed bars; a dead or unretained target is replaced at once.
     int   bI   = -1
@@ -3921,7 +4059,7 @@ if barstate.isconfirmed and dataOK
     if lqPool.size() > 0
         for i = 0 to lqPool.size() - 1
             Liq lv = lqPool.get(i)
-            if lv.st == ST_ACTIVE and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD
+            if lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD
                 bD := lv.dAtr
                 bI := i
             if lv.id == activeId
@@ -3930,7 +4068,7 @@ if barstate.isconfirmed and dataOK
     float curK  = na
     if curI >= 0
         Liq cur = lqPool.get(curI)
-        curOk := cur.st == ST_ACTIVE and cur.dAtr > 0.0 and cur.dAtr <= RETAIN_HI
+        curOk := cur.isLiveTgt() and cur.dAtr > 0.0 and cur.dAtr <= RETAIN_HI
         curK  := f_clamp(cur.dAtr, BAND_LO, BAND_HI)
     int  bId   = bI >= 0 ? lqPool.get(bI).id : -1
     bool leads = bI >= 0 and bId != activeId and (not curOk or bD < curK)
@@ -3968,7 +4106,7 @@ if barstate.isconfirmed and dataOK
     for [i, lv] in lqPool
         float qe  = lv.side == 1 ? lv.bottom : lv.top
         float qd  = math.max(0.0, lv.side * (qe - close)) / atr14
-        bool  qAc = lv.st == 4
+        bool  qAc = lv.st == 4 or lv.st == 5 or lv.st == 6 or lv.st == 11
         if qAc and qd >= 0.25 and qd <= 6.0 and qd < qND
             qND := qd
             qN  := i
@@ -4015,7 +4153,6 @@ bool  e4Ran   = barstate.isconfirmed and dataOK
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE READOUTS
 // ═══════════════════════════════════════════════════════════════════════════════
-bool sweptNow = liveSweep and not na(activeLv) and activeLv.id == liveId
 // Delayed feed (M01; ARCH §6.3: realtime only, never a gate): a bias-table warning row; S15 adds the chip and the
 // alert suffix. It is not read by §13 and not written to state.
 bool delayedLive = f_delayedLive()
@@ -4035,12 +4172,16 @@ if annNow
       " (zone " + str.tostring(activeLv.bottom, format.mintick) + " – " + str.tostring(activeLv.top, format.mintick) + ") · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
 if newIfvgEvent
     alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
+// the committed target of the previous bar traded through at this bar's close (M06 tradedBest; confirmed)
 if sweepAlert
-    alert(sweepMsg, alert.freq_once_per_bar)
+    alert(sweepMsg, alert.freq_once_per_bar_close)
+// state 7a (opt-in, OFF): the only alert from an unconfirmed bar, always starting with "PROVISIONAL" (ARCH §14, §15 rule 8)
+if sweepLive
+    alert(sweepLiveMsg, alert.freq_once_per_bar)
 
 alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target {{plot("DOL Price")}} · price {{close}}')
 alertcondition(newIfvgEvent, "New iFVG Formed", 'New iFVG Formed on {{ticker}} ({{interval}}): an FVG was closed through and inverted · price {{close}}')
-alertcondition(sweepAlert, "DOL Target Swept", 'DOL Target Swept on {{ticker}} ({{interval}}): level {{plot("Swept DOL Price")}} taken · price {{close}}')
+alertcondition(sweepAlert, "DOL Target Swept", 'DOL Target Swept on {{ticker}} ({{interval}}): level {{plot("Swept DOL Price")}} traded through at the bar close · price {{close}}')
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §16 VISUALS · rendering: last bar only, redrawn every tick
@@ -4066,10 +4207,16 @@ if barstate.islast
     dLn.clear()
     dLb.clear()
     int xR = bar_index + extBars
-    // keep iFVG zones flush with the DOL zone on the live bar (the engine runs on confirmed bars only)
-    for z in ifvgs
-        if not na(z.bx)
-            box.set_right(z.bx, xR)
+    // ── inversion FVGs (M07 imIfvg; ARCH §13.2): the newest IFVG_SHOW, from the earliest merged FVG's confirmation bar
+    // to the live edge; overlapping same-polarity inversions are already merged (R-12). Classic iFVGs use a teal-green
+    // distinct from the bias-table green.
+    if showIFVG and imIfvg.size() > 0
+        int nIf = imIfvg.size()
+        for i = math.max(0, nIf - IFVG_SHOW) to nIf - 1
+            Zone  y  = imIfvg.get(i)
+            color ic = y.dir == 1 ? (classic ? #00B478 : cIBull) : cIBear
+            dB.push(box.new(f_x(y.x0), y.top, xR, y.bottom, border_color = color.new(ic, classic ? 50 : 55), border_width = 1,
+              bgcolor = color.new(ic, classic ? 75 : 85)))
 
     // ── candidate pool ────────────────────────────────────────────────────────
     if showPool and lqPool.size() > 0
@@ -4079,7 +4226,7 @@ if barstate.islast
                 color pc = lv.side == 1 ? cAbove : cBelow
                 dLn.push(line.new(f_x(lv.anchorBar), lv.price, xR, lv.price, color = color.new(pc, 80), style = line.style_dotted, width = 1))
 
-    // ── secondary targets: the next-nearest candidates (Active, 0.25-6 ATR) ─────
+    // ── secondary targets: the next-nearest candidates (live targets, 0.25-6 ATR) ──
     if secN > 0 and lqPool.size() > 1
         array<int> taken = array.new<int>()
         for s = 1 to secN
@@ -4087,7 +4234,7 @@ if barstate.islast
             float sD = 1e100
             for i = 0 to lqPool.size() - 1
                 Liq lv = lqPool.get(i)
-                if lv.id != activeId and not taken.includes(i) and lv.st == ST_ACTIVE and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < sD
+                if lv.id != activeId and not taken.includes(i) and lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < sD
                     sD := lv.dAtr
                     sI := i
             if sI >= 0
@@ -4104,7 +4251,7 @@ if barstate.islast
         color  c    = activeLv.side == 1 ? cAbove : cBelow
         int    aX   = f_x(activeLv.anchorBar)
         string tip  = activeLv.tag() + "\nDistance " + f_fmtNum(activeLv.dAtr, "0.00", "ATR") + " [" + f_tag(0, LV2) + "]" +
-          "\nInterim target (build step S7): the nearest Active level 0.25-6 ATR away, kept while 0-6.6 ATR away until a nearer one leads for 2 bars. A level becomes Active on the bar after it is confirmed; a fair value gap or order block once price has left it by 1 ATR (a chart one also 3 bars after it was confirmed). No score and no probability are computed."
+          "\nInterim target (build step S8): the nearest live level 0.25-6 ATR away (Active, Touched or partly filled), kept while 0-6.6 ATR away until a nearer one leads for 2 bars. A level becomes Active on the bar after it is confirmed; a fair value gap or order block once price has left it by 1 ATR (a chart one also 3 bars after it was confirmed). It leaves on a confirmed close that trades through it (a zone: once filled to its midpoint). No score and no probability are computed."
         // its M05 region (display only, weight 0; DOL §4.3): one price area, not independent evidence
         if activeLv.regionId >= 0 and activeLv.regionId < lqRegions.size()
             Region rg = lqRegions.get(activeLv.regionId)
@@ -4130,8 +4277,9 @@ if barstate.islast
         dLn.push(line.new(bar_index, close, xR, activeLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
         // MTF pools carry their real timeframe (4H BSL, D BEFVG) instead of STF / HTF
         string tNm = f_tgtName(activeLv.kind, activeLv.src, f_has(activeLv.rc, RC_BREAKER))
-        // line 2: the interim "Draw Score —" (S2 removed the PoT; S10 adds the Draw Score)
-        string tTx = "Target: " + tNm + "\n" + (sweptNow ? "Swept ✓" : "Draw Score —")
+        // line 2: the interim "Draw Score —" (S2 removed the PoT; S10 adds the Draw Score). State 7a (opt-in, OFF):
+        // an unconfirmed trade-through of the target on the forming bar shows the "live · provisional" tag only
+        string tTx = "Target: " + tNm + "\n" + (sweepLive ? "Traded through · live · provisional" : "Draw Score —")
         dLb.push(label.new(xR, activeLv.price, tTx,
           style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
 
@@ -4237,3 +4385,25 @@ plot(e4Ran ? lqReg.size() : na, "PARITY S7 nReg [L1]", color = cGhost, display =
 plot(e4Ran ? imPark.size() : na, "PARITY S7 nPark [L1]", color = cGhost, display = display.data_window)
 plot(e4Ran ? lqRegions.size() : na, "PARITY S7 nRegion [L1]", color = cGhost, display = display.data_window)
 plot(e4Ran ? deadKeys.kind.size() : na, "PARITY S7 nDead [L1]", color = cGhost, display = display.data_window)
+// PARITY S8 (BUILD_PLAN S8 acceptance; behavioural/S8.sh; S20 removes them); na on a bar the engine skips.
+//   ev     the selected lifecycle event per side (DOL §5.4; ARCH §20.2 R-5): code = destination (7 swept, 8 rejected,
+//          9 reclaimed, 10 accepted, 11 partly consumed, 12 consumed, 13 invalidated; 0 none) + 20·label (1 WP, 2 SR,
+//          3 FB, 4 AH) + 100·GAP, packed as buy side + 1000·sell side
+//   evAny  the any-object view: bit (destination − 7) per side, buy + 128·sell; + 16384 / 32768 when the committed
+//          target of t−1 was traded through on the buy / sell side (tradedBest, R-7)
+//   inv    the M06 invariant counters of this bar, summed (0 on every engine bar): a second sweep of a key (1), an
+//          aggregate that disagrees with its side's events (3), a transition that wrote pPrior / rank / dAtr / dTk / side
+//          (4), a live 4-6 object left traded through (DOL 6), an object in a state its collection cannot hold, and
+//          pairs sharing a key over lqPool, imPark and lqWatch (2)
+//   nWatch lqWatch size (<= 32)
+//   im     M07 events of this bar, each capped at 9: new FVG trackers + 10·void merges + 100·inversions + 1000·inversions
+//          absorbed by an iFVG + 10000·iFVGs removed + 100000·trackers aged out
+//   nZone  imFvg size + 100·imIfvg size (<= 60, <= 10)
+int s8Up = s06.selTo.get(0) + 20 * s06.selLab.get(0) + (s06.selGap.get(0) ? 100 : 0)
+int s8Dn = s06.selTo.get(1) + 20 * s06.selLab.get(1) + (s06.selGap.get(1) ? 100 : 0)
+plot(e4Ran ? s8Up + 1000 * s8Dn : na, "PARITY S8 ev [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s06.evAny.get(0) + 128 * s06.evAny.get(1) + (s06.traded.get(0) ? 16384 : 0) + (s06.traded.get(1) ? 32768 : 0) : na, "PARITY S8 evAny [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s06.inv1 + s06.inv3 + s06.inv4 + s06.inv6 + s06.badSt + dbgDup8 : na, "PARITY S8 inv [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? lqWatch.size() : na, "PARITY S8 nWatch [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? math.min(s07.nNew, 9) + 10 * math.min(s07.nVoid, 9) + 100 * math.min(s07.nInv, 9) + 1000 * math.min(s07.nAbs, 9) + 10000 * math.min(s07.nDrop, 9) + 100000 * math.min(s07.nAge, 9) : na, "PARITY S8 im [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? imFvg.size() + 100 * imIfvg.size() : na, "PARITY S8 nZone [L1]", color = cGhost, display = display.data_window)

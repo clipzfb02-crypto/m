@@ -57,7 +57,7 @@ CFTC states that its staff "does not know specific reasons for traders' position
 |---|---|---|---|
 | 1 | What must APEX know about an instrument before computing anything? | A small **descriptor**: class, quote type (price, yield, rate, computed index), grid and point value, session template, volume type, expiry/roll type, carry type, open type, adjustment. Every APEX distance is then expressed in dimensionless units (ATR, ticks/ATR). | §1, §11 [derived]; docs 23-27 |
 | 2 | Which instruments break a "continuous FX-like" assumption, and how? | **Futures:** expiry, rolls and a daily halt. **Cash indices:** a computed, stale open; no volume. **Equities:** corporate actions, auctions, halts. **Yields and rate futures:** quote conventions that invert direction. **Perpetuals:** funding carry, 24/7. **CFDs:** broker-made prices, sessions and volume. **Options:** non-linear, with an expiry clock. | §2-§10 |
-| 3 | Which identities were checked numerically? | Cost of carry and dlnF = dlnS − (r − q)dt (to 2e-15). Put-call parity, BS gamma, bond duration and DV01 (≥ 7 digits). Leveraged-ETF decay: ln LETF ≈ L·ln I − L(L−1)/2·Σr² (error ≤ 0.003 over 3 years, against a naive error of up to 0.35). Par swap rate on a flat curve (exact). Treasury conversion factor (6% notional: CF = 1 at a 6% coupon). Perp funding of 0.01% per 8 h = 10.95% simple, 11.57% compounded per year. A 50% margin close-out triggers at an adverse move of 0.5/L. | §1-§10 [derived] |
+| 3 | Which identities were checked numerically? | Cost of carry and dlnF = dlnS − (r − q)dt (to 2e-15). Put-call parity, BS gamma, bond duration and DV01 (≥ 7 digits). Leveraged-ETF decay: ln LETF ≈ L·ln I − L(L−1)/2·Σr² (error ≤ 0.003 over 3 years, against a naive L × index error of 0.11-0.33; R10 recomputed it from `math_checks_instruments.json`). Par swap rate on a flat curve (exact). Treasury conversion factor (6% notional: CF = 1 at a 6% coupon). Perp funding of 0.01% per 8 h = 10.95% simple, 11.57% compounded per year. A 50% margin close-out triggers at an adverse move of 0.5/L. | §1-§10 [derived] |
 | 4 | Can APEX observe who is trading? | **No.** OHLCV carries no account, no side and no identity. Public positioning data (CFTC COT) are **weekly** (Tuesday positions, released Friday 15:30 ET), aggregate, and classified by *self-reported business purpose*, not by intent. The regulator's own audit-trail taxonomy groups accounts by **behaviour** (Kirilenko et al.) and is not public. | §12-§13 [official, opened]; [peer-reviewed, excerpt] |
 | 5 | Does the micro-contract share show "retail hours"? | It shows the **opposite of the registered guess**. The micro notional share is highest overnight (MES/ES 14.1%, MNQ/NQ 32.0% in Asia hours) and lowest at the cash close (MES 4.7-4.9%, MNQ 18.7-19.0% in 15:30-16:30 ET). In RTH it is 8.2% and 26.0%. Who trades micros is not observable. | [K6-PA-T1] P21 FAIL |
 | 6 | Is there a "dealer-hedging" last-half-hour momentum in our data? | No. Baltussen form: NQ 2023-25 in-sample t −0.93, out-of-sample t −0.46. Gao form (post-hoc): t −0.56 and −0.94. ES and NQ 2026 are null too. The participant story behind it was never testable from bars (L5). | [K6-PA-T2] P22 FAIL; post-hoc null |
@@ -216,8 +216,10 @@ Docs 23 §2-§6 and §11, 24 §2-§3, 25 §3, 26 §1 and §4, 27 §2; `math_chec
 Doc 23 has the measured roll steps (2-5 ATR1h), weekend gaps and limits. K6 adds:
 - **Session.** The 17:00-18:00 ET halt is visible (0 bars Mon-Thu) [K6-EM-T3(a), doc 02].
 - **Missing minutes.** ES and NQ ETH 0.005% once holidays are excluded; MBT ETH 12.6% [K6-EM-T3(b), doc 02].
-- **Price limits.** No ±7% overnight limit day in 2023 → 2026-04. The worst move was NQ −6.13% on 2025-04-07
-  [K6-EM-T3(c)].
+- **Price limits.** No ±7% overnight limit day in 2023 → 2026-04 [K6-EM-T3(c)].
+  - The worst *measured unadjusted* move was NQ −6.13% on 2025-04-07.
+  - The closest approach was probably 2024-08-05: −6.06% on back-adjusted NQ, about −6.3% to −6.6% unadjusted. That
+    is an R10 estimate, because additive back-adjustment understates % moves (doc 02 §4 E).
 - **Volume.** Σ1m volume = 1h volume for this vendor [K6-EM-T2].
 
 ### F. Implementation
@@ -641,7 +643,8 @@ None possible with project data.
   - a standardised risk warning. ESMA cites data from several EU jurisdictions showing that **74-89% of retail investor
     accounts typically lose money** on CFDs;
   - ESMA's impact assessment notes that typical overnight financing fees are **1-2 percentage points above the prime
-    rate**.
+    rate**. R10 could not find this figure in the ESMA excerpts it searched, so it is **[unverified by R10]**. The
+    74-89% figure *was* confirmed in ESMA's 2018 press release excerpt.
 
 ### C. Mechanism
 - **Price.** The provider streams a price (often futures-derived for index CFDs). It may trade nearly 24 h even when the
@@ -658,7 +661,7 @@ None possible with project data.
   - 10:1 → 5%;
   - 2:1 → 25%.
 - **Financing.**
-  - Per night: N·(benchmark + markup)/365. With a markup of 1-2 points above prime (ESMA's figure), the markup alone
+  - Per night: N·(benchmark + markup)/365. With a markup of 1-2 points above prime (the ESMA figure as cited above, unverified by R10), the markup alone
     costs N·0.01-0.02/365 per night.
   - That is about 0.27-0.55 bp of notional per night. Over a 20-day hold it is 5-11 bp of notional, before the benchmark
     rate itself [derived arithmetic].
@@ -667,8 +670,11 @@ None possible with project data.
 No CFD data in the project.
 
 ### F. Implementation
-- **Pine v6:** CFD symbols present as `syminfo.type` "cfd" [unverified that this value exists; the docs list for
-  `syminfo.type` was checked in docs 23/26 for other values].
+- **Pine v6:** CFD symbols *may* present as `syminfo.type` "cfd". The docs mirror is inconsistent (R10 check):
+  - the user-manual page `concepts/chart_information.md` lists "cfd";
+  - the reference entry `reference/syminfo.md` does not. Its list is stock, fund, dr, right, bond, warrant,
+    structured, index, forex, futures, spread, economic, fundamental, crypto, spot, swap, option, commodity.
+  - So M02 must not rely on "cfd". It needs a user override for the class, and a default branch for unknown values.
 - M02 must classify a CFD as "provider price, provider session, provider volume".
 
 ### G. Reliability
@@ -707,7 +713,7 @@ Rules: official (EU). Price and volume semantics: provider-specific, so low comp
 | `quote_type` | price, yield, rate, 100 − rate, computed index | user override (metadata unreliable) | Direction labels; intermarket inversion (§6) | L3 |
 | `grid` | `tk`, `pv`, currency | `syminfo.mintick`, `syminfo.pointvalue`, `syminfo.currency` | Tick floor, G = ATR/tk, money (§1) | L3 |
 | `session` | Globex 23/5 + halt; exchange RTH with auctions; 24/5 FX day; 24/7; provider (CFD) | `syminfo.session`, `syminfo.timezone`, IANA templates (doc 23 §8) | Clock windows, gaps, missing bars (doc 02 §3-§4) | L3 |
-| `volume_type` | contracts, shares, base units, tick count, none | `syminfo.volumetype`, class | M10 weights (doc 02 §6) | L3 |
+| `volume_type` | contracts, shares, base units, tick count, none | class + user override; `syminfo.volumetype` only where populated (the docs say mostly crypto; "n/a" is common and does not mean "none") | M10 weights (doc 02 §6) | L3 |
 | `expiry` | dated, continuous (rolls), none, perpetual (funding) | `syminfo.current_contract`, `syminfo.expiration_date` | Roll handler, expiry notices (doc 23 §5) | L3 |
 | `carry` | none, interest-dividend, storage-convenience, swap points, funding, CFD financing | class | Roll-step sign, cost inputs (§1) | L3 |
 | `open_type` | auction, continuous re-open, computed (stale) | class | Auction-open tag (M11); computed-open label on cash indices (doc 04 §4) | L3 |
@@ -979,6 +985,12 @@ Can aggregate positioning data, the only public participant data, forecast direc
   - NQL in-sample t −0.56; OOS t −0.94; OOS sign-hit 0.485.
   - ES 2026 t 0.16; NQ 2026 t −0.31.
   - **Null.**
+- **R10 roll-day check.** The ES/NQ 2026 series are unadjusted and switch contract at the 2026-03-15 18:00 ET open. That
+  day's r_first, measured from the previous 16:00 on the old contract, includes the roll step (178-224 bp).
+  - Dropping 2026-03-16 leaves every 2026 row null: ES Baltussen +0.012 (t 0.49), ES Gao +0.010 (t 0.35), NQ Baltussen
+    −0.004 (t −0.19), NQ Gao −0.003 (t −0.10).
+  - NQL is back-adjusted, so its roll steps are removed. Its additive adjustment scales r_first and r_last alike, which
+    leaves b essentially unchanged.
 
 ### F. Implementation
 - COT and GEX can only enter as lag-aligned external series (COT via its library; GEX pasted).
@@ -1104,3 +1116,74 @@ Can aggregate positioning data, the only public participant data, forecast direc
 - CFD `syminfo.type` naming;
 - the micro-contract target audience;
 - filings details.
+
+---
+
+## Red-team review (R10)
+
+R10 is the independent red team; this review is dated 2026-12-10. It covered:
+- completeness against the A-K template and spec §2.1 and §2.2;
+- the sources;
+- the maths;
+- a re-run of the K6 PA and instrument checks;
+- evidence and source labels;
+- Pine claims against the v6 docs mirror.
+
+The audit code is `apex/validation/python/kb/K6_exchange_discovery/r10_redteam.py` (R2), and it is not
+pre-registered.
+
+**Verdict: pass with fixes.**
+- Every spec §2.1 instrument class (futures, forwards, FX, equities, ETFs and LETFs, options, fixed income,
+  commodities, crypto, swaps, CFDs, indices) has a section.
+- Every spec §2.2 participant group appears in the 16-group table (§13).
+- Participant identity is kept at L5, and the observable/inferable split follows Part XXVII.
+- The fixes are numeric or documentation corrections. No claim needed to be withdrawn.
+
+### What R10 reproduced
+- **`math_checks_instruments.py`, re-run with identical output:**
+  - carry identity to 2·10⁻¹⁵;
+  - funding 10.95% simple and 11.57% compounded;
+  - close-out move 0.5/L (30:1 → 1.67%, 2:1 → 25%);
+  - par swap 4.000% on a flat 4% curve;
+  - conversion factor 1.000 at a 6% coupon and 0.851 at 4% over 10 years;
+  - micro tick values 1/10 of the E-mini's;
+  - the LETF table: the exact, second-order and naive columns match to 4 decimals.
+- **Re-derived:**
+  - the LETF second-order decay −½L(L − 1)Σr². It is ≤ 0 for L ≥ 1 and L ≤ 0, and L = 3 and L = −2 both give 3Σr².
+  - The micro notional share s = c/(c + 10): c = 0.94 → 8.6% and c = 3.71 → 27.1%.
+- **[K6-PA-T1].**
+  - The slot table matches `pa_tests.json` to 0.1 pp at every listed slot.
+  - RTH vs Asia: −0.054 [−0.059, −0.048] and −0.062 [−0.067, −0.056]; RTH > Asia on 1.7% and 0% of days.
+- **[K6-PA-T2].**
+  - NQL in-sample b −0.0095 (t −0.93), OOS b −0.0126 (t −0.46), sign-hit 0.44.
+  - Gao form: t −0.56 and −0.94.
+  - ES and NQ 2026: t 0.37 and −0.34.
+- **Sources.** ESMA's "74-89% of retail investor accounts" was confirmed in ESMA's 2018 press-release and
+  additional-information excerpts.
+
+### Changes R10 made
+1. **§0 row 3.** The naive LETF error was "up to 0.35"; it is now **0.11-0.33**: L = 2 0.107, L = −1 0.108,
+   L = 3 0.322, L = −2 0.326.
+2. **§2 E, price limits.** The closest approach to the 7% limit is now 2024-08-05, at about −6.3% to −6.6% unadjusted
+   (an R10 estimate). The earlier text used 2025-04-07 at −6.13%. The cause is that additive back-adjustment
+   understates % moves (doc 02 §4 E).
+3. **§10 F, `syminfo.type` "cfd".** The docs mirror is inconsistent: `concepts/chart_information.md` lists "cfd" and
+   `reference/syminfo.md` does not. M02 needs a user override and a default branch.
+4. **§11, `volume_type` source.** `syminfo.volumetype` is populated "mostly in the crypto sector" according to the
+   reference. "n/a" is common and does not mean "no volume", so the class plus a user override is the primary source.
+5. **§15 E, PA-T2.** Added the roll-day check. The 2026 ES/NQ rows contain the 2026-03-16 contract switch inside
+   r_first; dropping it leaves all four rows null.
+6. **§10 B, CFD financing.** ESMA's "1-2 points above prime" is now marked unverified by R10. The figure was not found
+   in the ESMA excerpts R10 searched.
+
+### Residual concerns
+- **Sections §3, §7 and §8** (spot FX, commodities, crypto) use a hub form: "B-H covered in doc NN". The A-K template
+  is therefore complete only across documents, not within this one. That is acceptable for a foundations document,
+  but readers must follow the links.
+- **Not re-opened by R10:**
+  - the Kirilenko et al. Flash Crash trader-category counts and volume shares;
+  - the CFTC COT release timing and its "reasons for positions" caveat;
+  - the Menkveld (2013) and Baltussen et al. (2021) details.
+  These are consistent with R10's prior knowledge and rest on the author's excerpts.
+- **The ESMA leverage mapping per asset class** is [unverified] in the document; R10 did not check it either.
+- **No `syminfo.*` value was observed on TradingView.** The descriptor's Pine sources are documentation-level only.

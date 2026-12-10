@@ -40,13 +40,13 @@ Written 2026-12-10. This document **builds on and does not repeat**:
 | # | Question | Answer | Evidence |
 |---|---|---|---|
 | 1 | Does any of the 25 setup types of spec §19 carry a tradeable edge on the available data? | **No.** 20 operational definitions × 3 timeframe families = 59 cells: 0 EMIT, 0 positive CONTEXT (EX_STRUCT 15m is a knife edge), 1 INVERSE CONTEXT (TC_RETEST 1h, carried by BTC 1h with a nearest-pool target), 58 DROP. Mean net R per trade −0.091 (development) / −0.105 (test); gross −0.010 / −0.029; edge vs geometry-matched random entries +0.000 / −0.018. Largest DSR 0.0015. | [E16 B.1, B.2, B.4] L2 |
-| 2 | Does a family-wide data-snooping test change that? | **No.** White's Reality Check and Hansen's SPA on the full 228-240-variant universes: net R, SPA_c p 0.505-0.9995 in all 6 family × split cells. Gross R: one development cell is borderline (1h, RC p 0.026, SPA_c 0.054) and does not replicate on test (SPA_c 0.152). Edge vs random: one development rejection (1h, SPA_c 0.029, LQ_POST_CONT) that does not replicate (test SPA_c 0.087, a different setup). | [K8-T2] L2, post-test |
-| 3 | How many signals does a "state" rule produce compared with a "transition" rule? | Emitting on every bar of a condition gives **3.97-5.67×** as many markers as emitting on the false→true edge (7 datasets). The Gaussian run-length formula predicts this ratio (5.2 at ρ = 0.95, u = 1; simulation error < 1%). | [K8-T0.1, T1 H1.1] L2 |
+| 2 | Does a family-wide data-snooping test change that? | **No.** White's Reality Check and Hansen's SPA on the full 228-240-variant universes: net R, SPA_c p 0.505-0.9995 in all 6 family × split cells. Gross R (before costs): one development cell rejects under RC (1h, RC p 0.026; SPA_l 0.041) but not under the pre-registered SPA_c (0.054), and does not replicate on test (RC 0.86, SPA_c 0.152) [R10 review]. Edge vs random: one development rejection (1h, SPA_c 0.029, LQ_POST_CONT) that does not replicate (test SPA_c 0.087, a different setup). | [K8-T2] L2, post-test |
+| 3 | How many signals does a "state" rule produce compared with a "transition" rule? | Emitting on every bar of a condition gives **3.97-5.67×** as many markers as emitting on the false→true edge (7 datasets). The Gaussian run-length formula reproduces synthetic AR(1) runs within 1% (5.2 at ρ = 0.95, u = 1). On real data it must be evaluated at the standardised level (sd(z) < 1, row 8): it then predicts 3.65-4.48, i.e. 0.79-0.98 of the observed ratio (within ×0.8-1.25 in 6 of 7; NQL 1h 0.79). The raw u = 1 values (4.80-5.17) land close only by coincidence. | [K8-T0.1, T1 H1.1; R10-R3] L2 |
 | 4 | Is an edge rule enough? | **No.** 34-43% of edge emissions are repeats inside one episode of the condition (episode = runs merged across ≤ 6 false bars). | [K8-T1 H1.2] L2 |
 | 5 | Which duplicate guard works? | **Hysteresis** (enter at θ, leave below θ − 0.5) removes 92-96% of the duplicates; a **refractory** rule counted from the END of the condition removes 90-96%. A **6-bar cooldown counted from the last emission** (E16's and ARCH's rule) removes only **36-43%**, failing the pre-registered 50% bar in 7 of 7 datasets. Debounce (wait for the 2nd bar) adds exactly 1 bar of lag and misses 24-31% of episodes. | [K8-T1 H1.3, H1.4] L2 |
 | 6 | Does confirmation (BALANCED) improve signals? | **No.** It confirms 35-40% of signals, raises the hit rate (0.348 → 0.415 on 5m) and leaves net R per trade unchanged on average. Both facts are mechanical consequences of freezing the target and stop at the trigger bar (proof in §6.D). | [E16 B.7] L2; derivation L2 |
 | 7 | Does any pre-registered abstention filter improve net expectancy? | **No** filter is adopted. "Poor R:R" in R units is a units artefact that removes the less-bad trades. A per-chart outcome-track filter passes on 1h only, driven by BTC 1h. The supported abstention is the trivial one: with no positive-expectancy setup, NEUTRAL is the correct default output. | [E16 B.6, X1, X2] L2 |
-| 8 | Is a threshold like "z ≥ 1" in ATR-normalised units a 1-sigma event? | **No.** z20 = ΔC₂₀/(ATR·√20) has sd 0.62-0.75, not 1, because ATR14 exceeds sd(ΔC) by 5-26%. "θ = 1" is effectively 1.3-1.6 sd; at the standardised level the Gaussian crossing formula fits within ×0.84-1.21. | [K8-T1 H1.5, T1b post hoc] L2 |
+| 8 | Is a threshold like "z ≥ 1" in ATR-normalised units a 1-sigma event? | **No.** z20 = ΔC₂₀/(ATR·√20) has sd 0.62-0.75, not 1. The cause is mainly that the local ATR14 is 1.34-1.52× the local sd of one-bar changes (median, rolling 100 bars) [R10-R2]. The global ratio of 1.05-1.26 is too small to explain it. "θ = 1" is effectively 1.3-1.6 sd; at the standardised level the Gaussian crossing formula fits within ×0.84-1.21. | [K8-T1 H1.5, T1b post hoc; R10-R2] L2 (cause L3: partly unexplained) |
 
 **Decisions for APEX** (full table §7):
 - **INCLUDE-CORE:** the 8-stage machine of §3 as a confirmed-bar state machine with frozen levels, exhaustive reason codes and
@@ -142,19 +142,19 @@ pre-registered decision per timeframe family (5m / 15m / 1h).
 | Spec §19 item | E16 ID | Context (all at t from bars ≤ t) | Trigger at close t | Invalidation I | Target T | Failure conditions and notable measurements | Verdict |
 |---|---|---|---|---|---|---|---|
 | Pullback continuation | TC_PULLBACK | `trend_up` (EMA20 > EMA50, EMA50 rising over 5 bars), `struct` = +1, a low ≤ EMA20 in t−5..t−1, pullback low > EMA50 | C_t > H_{t−1} and C_t > EMA20 | pullback low − b | T_up, else 2R | condition persists for many bars: the 6-bar cooldown removes 48% of raw triggers; test 5m edge +0.057 (p < 0.05) after a negative development edge (−0.016) | DROP / DROP / DROP |
-| Breakout continuation | TC_BREAKOUT | EMA20 > EMA50, C_{t−1} ≤ DH20_{t−1} | C_t > DH20_t (20-bar Donchian high, bar t excluded) | L_t − b | T_up, else 2R | cooldown removes 29%; in the first 500 bars after a roll or hole (regime U) the 5m edge is −0.193 / −0.204 R in both splits (one of 5 replicated regime cells, all negative) | DROP ×3 |
+| Breakout continuation | TC_BREAKOUT | EMA20 > EMA50, C_{t−1} ≤ DH20_{t−1} | C_t > DH20_t (20-bar Donchian high, bar t excluded) | L_t − b | T_up, else 2R | cooldown removes 29%; in the first 500 bars after a roll or hole (regime U) the 5m edge is −0.193 / −0.204 R in both splits (counted twice among E16's 5 replicated regime cells, because vol U and trend U are the same events; all 5 are negative) | DROP ×3 |
 | Structural retest | TC_RETEST | a bullish break of level Lv in the last 12 bars, `struct` still +1, no close < Lv − 0.25·A since | first bar with L_t ≤ Lv + 0.15·A, C_t > Lv, C_t > O_t | min(L_t, Lv) − b | T_up, else 2R | **1h: gross edge −0.132 R [−0.192, −0.070] dev, −0.116 [−0.220, −0.010] test** (n 2,559 / 1,052); 65-67% of trades from BTC 1h; without BTC CIs include 0; with a 2R target the effect disappears; stop 0.81 ATR (tight → high cost/R) | DROP / DROP / **INVERSE CONTEXT** |
 | Momentum continuation | TC_MOMENTUM | EMA20 > EMA50 | z20 crosses up through +1.5 | min(L_{t−4..t}) − b | T_up, else 2R | best test cell overall (15m +0.120 R [−0.056, +0.344], n 130) after a negative development edge; selection on development would have missed it | DROP ×3 |
 | Sweep and reclaim | RV_SWEEP | live sell-side pools at t−1 | low trades below pool(s) by ≥ 1 tick and C_t back above the deepest swept pool (or one-bar-late reclaim); depth ≤ 1.5·A | sweep low − b | T_up, else 2R | stop 0.80 ATR → large cost per R; the study and E16 find no reversal edge after sweeps | DROP ×3 |
 | Failed breakout / failed breakdown | RV_FAILBO (both directions) | a close beyond DL20 within the last 3 bars | first close back inside | extreme since the break − b | T_up, else 2R | — (no distinguishing result) | DROP ×3 |
 | Exhaustion reversal | RV_EXHAUST | (EMA20 − C)/A ≥ 2.5 and a climax bar (TR ≥ 2A, volume ≥ 2×SMA20) in the last 3 bars | C_t > H_{t−1} | low of t−3..t − b | EMA20 (mean) | development winner on 15m (+0.156 R) that regressed on test (−0.051 [−0.311, +0.212]); needs volume (fails on volume-less feeds) | DROP ×3 |
-| Structural reversal | RV_CHOCH | `struct`_{t−1} = −1 | close above the unbroken swing high (CHoCH) | last confirmed swing low − b | T_up, else 2R | one-shot transition (cooldown removes 0.1%); RTY_1h test cell +0.248 R [+0.050, +0.471] (n 39) is 1 of 258 instrument cells, about what chance gives | DROP ×3 |
+| Structural reversal | RV_CHOCH | `struct`_{t−1} = −1 | close above the unbroken swing high (CHoCH) | last confirmed swing low − b | T_up, else 2R | one-shot transition (cooldown removes 0.1%); RTY_1h test cell +0.248 R [+0.050, +0.471] (n 39) is the only one of 258 test instrument cells with a net-R CI above 0 (development +0.016 [−0.136, +0.178], n 105). E16 B.10 puts the zero-mean null at about 6.5 such cells per split, so 1 is fewer than chance gives, not "about" it | DROP ×3 |
 | Divergence-supported reversal | RV_DIVERG | confirmed lower swing low with RSI14 higher by > 2 (previous swing low within 60 bars) | first close above the pivot bar's high within 3-10 bars of the pivot | pivot low − b | T_up, else 2R | pivot confirmation delay (p = 3) is built in; no lookahead | DROP ×3 |
 | Range rejection | RG_REJECT | trend regime RANGE (ER20 percentile hysteresis) | L_t within 0.25·A of DL50, C_t > DL50, close in the upper half of the bar | L_t − b | range mid | development winner on 1h (+0.178 R) → test +0.010 [−0.160, +0.185] | DROP ×3 |
 | Mean reversion | RG_VWAP | session VWAP usable (≥ 6 bars of the day) | close re-enters the VWAP − 2σ band from below | low of t−5..t − b | VWAP | cooldown removes 23%; needs volume | DROP ×3 |
 | Value-area rotation | RG_VAROT | prior-day value area (50-bin approximation from the dataset's own bars); a close below VAL earlier today | first day-time two consecutive closes inside [VAL, VAH] | low of t−5..t − b | VAH | hit rate 0.11 on 5m (distant target, geometry); value area is an approximation, not exchange profile data | DROP ×3 |
 | Failed range extension | RG_FAILEXT | RANGE regime; close below DL50 within 3 bars | first close back above DL50_j | extreme since j − b | range mid | development winner on 5m (+0.122 R) → test −0.062 [−0.198, +0.077]; rarest setup (0.05 trades per instrument-day on 1h) | DROP ×3 |
-| Compression breakout | EX_COMPRESS | BBW percentile ≤ 20 at t−1 (500-bar window) | C_t > DH20_t after C_{t−1} ≤ DH20_{t−1} | box mid | measured move | best gross variant of the 1h development universe (k1_R2_24: RC p 0.026, SPA_c 0.054) and of the 1h test universe (k1_R2_12: RC 0.86, SPA_c 0.152): not significant after the family-wide test [K8-T2] | DROP ×3 |
+| Compression breakout | EX_COMPRESS | BBW percentile ≤ 20 at t−1 (500-bar window) | C_t > DH20_t after C_{t−1} ≤ DH20_{t−1} | box mid | measured move | largest gross-R t-statistic (SPA argmax) of the 1h development universe (k1_R2_24, t 3.33) and of the 1h test universe (k1_R2_12, t 3.02). On development the family-wide test is split: RC p 0.026 and SPA_l 0.041 reject at 5%, while the pre-registered SPA_c 0.054 does not. RC's own argmax (largest mean) there is LQ_APPROACH k0_R2_24, not EX_COMPRESS. On test nothing rejects (RC 0.86, SPA_c 0.152). Gross only, before costs; net R SPA_c 0.642 [K8-T2; R10-R6] | DROP ×3 |
 | Volatility expansion | EX_VOLEXP | none | TR_t ≥ 2·A_{t−1}, bullish bar closing in its top quarter | bar mid | T_up, else 2R | cooldown removes 20% | DROP ×3 |
 | Opening-range breakout | EX_ORB | complete 09:30-10:00 ET range (futures 5m/15m) | first close above ORH with bar open in 10:00-12:00 ET | OR mid | ORH + OR height; flat before 16:00 ET | not applicable on 1h (bars not aligned to 09:30) or BTC; best 15m development variant (k1_R2_12) does not survive SPA [K8-T2] | DROP / DROP / n.a. |
 | Structural expansion | EX_STRUCT | none | BOS or CHoCH at t with a displacement bar (body ≥ 1.2·A_{t−1}, body/range ≥ 0.6) | L_t − b | T_up, else 2R | **15m knife edge:** hit rate +2.5 pp vs random (dev CI [−0.0008, +0.0495]; test p 0.040), passes under 3 of 4 implementations, but no R edge (gross +0.039 / +0.003) | DROP ×3 (15m knife edge) |
@@ -292,6 +292,13 @@ capacity 200), `lastEmit[s]`, the ledgers (bounded rings). Every quantity is a f
 | LIVE(κ) | H_t ≥ T + tick (long) | NEUTRAL(r) | outcome TARGET at T |
 | LIVE(κ) | t ≥ t_e + H − 1 | NEUTRAL(r) | outcome EXPIRED at C_t |
 | LIVE(κ) | opposite side emits | LIVE(κ) | display REPLACED; the record keeps running to its own outcome (ledger) |
+
+*Index convention (clarified by R10):* t_e is the entry bar, i.e. the bar after the emission bar (t_e = t_emit + 1, entry at
+O_{t_e}). The LIVE outcome guards (gap, stop, target, expiry) are evaluated from bar t_e on, never on the emission bar
+itself. The record therefore spans the H bars t_e … t_e + H − 1, and EXPIRED closes it at C_{t_e+H−1}. This matches the E16
+simulator [E16 A.4: "time exit at the close of bar e + H − 1"; target needs H ≥ T + 1 tick]. The generic
+`apexstats.backtest` uses different rules: a touch target (H ≥ T) and a horizon exit at O_{e+H}. A parity test against it
+must fix these conventions first.
 
 Whether the 6-bar emission cooldown, the per-(side, key) rule and the LIVE lock are all needed is the subject of §4: the key
 rule and the LIVE lock carry the duplicate prevention; the cooldown is a rate limiter.
@@ -434,7 +441,7 @@ ES/NQ 5m (2026-01-20 → 2026-04-15, clean), ES/NQ 1h (2025-03-21 → 2026-04-15
 | Dataset | bars | ρ₁(z) | STATE | EDGE | EDGE dup | COOLDOWN6 dup (cut) | HYST dup (cut) | REFRACT6 dup (cut) | DEBOUNCE2 miss |
 |---|---|---|---|---|---|---|---|---|---|
 | NQL 5m | 209,679 | 0.943 | 104.9 | 26.3 | 0.389 | 0.231 (41%) | 0.018 (95%) | 0.032 (92%) | 0.291 |
-| NQL 1h | 17,436 | 0.950 | 194.5 | 34.3 | 0.339 | 0.210 (38%) | 0.026 (92%) | 0.012 (96%) | 0.235 |
+| NQL 1h | 17,436 | 0.949 | 194.5 | 34.3 | 0.339 | 0.210 (38%) | 0.026 (92%) | 0.012 (96%) | 0.235 |
 | ES 5m | 16,736 | 0.947 | 118.4 | 29.8 | 0.417 | 0.265 (36%) | 0.035 (92%) | 0.040 (91%) | 0.309 |
 | NQ 5m | 16,737 | 0.946 | 117.2 | 29.3 | 0.433 | 0.278 (36%) | 0.018 (96%) | 0.038 (91%) | 0.299 |
 | ES 1h | 6,220 | 0.944 | 160.5 | 35.2 | 0.365 | 0.210 (43%) | 0.022 (94%) | 0.021 (94%) | 0.237 |
@@ -449,7 +456,7 @@ Pre-registered checks:
 - **H1.4 PASS:** DEBOUNCE2 median lag exactly 1 bar in all 7 with miss share 0.235-0.309; COOLDOWN, HYSTERESIS and
   REFRACTORY median lag 0. HYSTERESIS misses 4.2-6.5% of reference episodes (the state is held through a gap and the
   episode that follows is merged into it, by design); REFRACTORY misses 0-0.3%. Whipsaw ≤ 1.4% for every policy.
-- MIN DWELL 3 on top of hysteresis changes almost nothing on this condition (identical counts in 5 of 7 datasets).
+- MIN DWELL 3 on top of hysteresis changes almost nothing on this condition (identical counts in 4 of 7 datasets; BTC 1h, ES 1h and NQL 5m differ slightly) [R10 recount of t1_persistence.csv].
 - At θ = 1.5 (secondary) STATE/EDGE is 2.74-4.25 (ES 1h below 3); reported for reference only.
 
 **Caveat on REFRACTORY (L4, stated honestly).** The reference episodes merge gaps of ≤ 6 bars and REFRACTORY(6) requires a
@@ -459,9 +466,22 @@ also matched to the 6-bar episode scale and still fails. The comparison COOLDOWN
 one.
 
 **H1.5 (descriptive) and the post-hoc explanation [K8-T1b, EXPLORATORY].** The empirical up-crossing rate at θ = 1 was
-0.45-0.68 of the Gaussian formula with u = θ (0.17-0.49 at θ = 1.5). The post-hoc check found the cause: sd(z) is
-0.62-0.75, not 1, because ATR14 exceeds sd(ΔC₁) by a factor 1.05-1.26; kurtosis of z is 2.78-3.19 (near Gaussian). At the
-standardised level u = (θ − mean)/sd the ratio empirical/formula is **0.84-0.95 at θ = 1** and 0.89-1.21 at θ = 1.5.
+0.45-0.68 of the Gaussian formula with u = θ (0.17-0.49 at θ = 1.5). The post-hoc check found the proximate cause: sd(z)
+is 0.62-0.75, not 1; kurtosis of z is 2.78-3.19 (near Gaussian). At the standardised level u = (θ − mean)/sd the ratio
+empirical/formula is **0.84-0.95 at θ = 1** and 0.88-1.21 at θ = 1.5.
+
+*Why sd(z) < 1 (corrected by R10).* The original text said "because ATR14 exceeds sd(ΔC₁) by a factor 1.05-1.26". That
+factor is the ratio of whole-sample quantities and cannot carry the effect: 1/1.26-1/1.05 = 0.79-0.95, above the observed
+0.62-0.75. R10-R2 (pre-registered in `R10_PREREG.md`, script `r10_redteam.py`) measured the local version, ATR14_t divided by
+the rolling 100-bar sd of ΔC₁ at the same bar. Its median is **1.34-1.52** in all 7 datasets (prediction [1.3, 1.8]: PASS), so
+1/ratio = 0.66-0.75, close to sd(z). Two other pre-registered parts of R2 failed:
+- (a) sd(x)·√VR20, with x = ΔC₁/ATR14_{t−1}, gives 0.73-0.80, within ±0.07 of sd(z) in only 3 of 7 datasets (needed 6).
+- (c) Under Brownian motion sampled m times per bar, mean TR/σ is 1.15 at m = 5, 1.29 at m = 12, 1.45 at m = 60 and 1.54 at
+  m = 400 (continuum 2√(2/π) = 1.596). The prediction [1.3, 1.65] fails at m = 5.
+
+The direction is supported: the ATR range estimator is larger than the close-to-close sd in local windows, as real bars
+include intrabar extremes. The magnitude is not fully explained. A plausible extra term is that ATR_t includes the bar's own
+move and so partly self-normalises z; this is not tested here. Evidence level: L2 for the measured ratios, L3 for the cause.
 
 ### F. Implementation
 - **Pine v6.** All policies need one `var int` per side (last emission bar, last true bar, or hysteresis state) and are
@@ -653,7 +673,11 @@ paired "cost of waiting" (−0.38 to −0.41 R) is this term, as E16 R10 notes; 
 
 - Per-trade net R changes by at most 0.05 R between k = 0 and k = 1 on family averages, with no consistent sign — as §6.D
   predicts. Single cells move up to 0.32 R (development) and 0.23 R (test) [E16 R10].
-- The hit-rate rise of 0.07-0.08 is the δ/(S + D) term.
+- The hit-rate rise of 0.07-0.08 is *consistent with* the δ/(S + D) term. Its magnitude has not been checked against the
+  measured δ (K8-X5, not run here): L4 for the size, L2 for the sign. On the same confirmed event, FAST and BALANCED share
+  the bracket, and the confirmation bar touched neither T nor I. Their hit/miss outcomes therefore differ only at the
+  horizon boundary. The rise is selection of events that already moved δ toward T, which under a martingale is the same
+  quantity as the positional term. It is not a better entry. [R10 review]
 - Events BALANCED confirms had FAST outcomes of +0.24 to +0.38 R; rejected ones −0.32 to −0.40 R. The later entry gives back
   what the confirmation selects.
 - In the K8-T2 universes (BACKTESTING §6.E), the best variant of the 18 statistic × family × split cells is a confirmed one
@@ -720,6 +744,9 @@ accurate": **INCLUDE-CORE**. Any accuracy or probability claim for BALANCED: **E
    EXPLORATORY everywhere.
 4. **REFRACTORY vs episode definition:** not a deviation, but a design limitation recognised after the run (§4.E caveat).
 5. **T2** is a post-test re-analysis of splits E16 already spent (declared in the PREREG, T2.6).
+6. **T2.5 formula wording (found by R10):** PREREG T2.5 writes the design effect as `n·var(cluster sums)/Σ(x − x̄)²`. The
+   code (`t2_rc_spa.py` line 68) computes the standard `Σ_j S_j²/Σ(x − x̄)²`, which is smaller by exactly n/J. The code is
+   right and the published numbers stand; the PREREG text is wrong and, being hashed, is left as is (BACKTESTING §6.D).
 
 ---
 
@@ -730,6 +757,9 @@ accurate": **INCLUDE-CORE**. Any accuracy or probability claim for BALANCED: **E
 3. Is the M23 automaton reload-stable under different TradingView history depths (INV-8)? Not testable without the platform;
    K8-X2 covers identical histories only.
 4. EX_STRUCT 15m hit-rate difference on fresh data (K8-X1, hit-rate route).
+5. (R10) Why is sd(z) 0.62-0.75? The local ATR/sd ratio explains most of it (R10-R2). Two pre-registered parts failed:
+   the variance-ratio route (3 of 7) and the Brownian TR/σ band at m = 5. Self-normalisation by the current bar's TR is
+   not tested.
 
 ---
 
@@ -743,4 +773,89 @@ accurate": **INCLUDE-CORE**. Any accuracy or probability claim for BALANCED: **E
 | `apex/MARKET_KNOWLEDGE_BASE/13_probability_calibration.md`, `17_risk_transaction_costs.md`, `18_pine_v6_implementation.md` | project atlas (educational synthesis; Pine statements cite the official manual) | headings and cited sections read in this session; the Pine manual itself not opened in this session |
 | `33_VALIDATION/VALIDATION_PLAN.md` §3.7, §4.6, §5 | project validation plan | read in this session |
 | [K8-T0, T1, T1b, T2] | tests run for this document | code and outputs in `apex/validation/python/kb/K8_signal_bt_data/` |
+| [R10-R1 … R6] | red-team tests (pre-registered `R10_PREREG.md`, sha256 738bed4a…, hashed before the run) | `r10_redteam.py`, `r10_redteam_e16.py`; outputs `out/r10_redteam*.{json,log}` |
+| Pine v6 reference manual (`barstate.isconfirmed`) and User Manual "Execution model" (rollback, `varip`) | official documentation | opened by R10 in the local docs mirror; supports INV-1 and the `var`-under-`isconfirmed` design |
 | Level-crossing formula for Gaussian sequences; gambler's-ruin hit probability; Schmitt trigger; reject-option framing | general knowledge (educational) | not opened; formula numerically verified (T0.1); the others unverified |
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10. Verdict for this document: **pass with fixes**. Every number the author
+computed reproduces. Several wordings overclaimed, and one causal explanation was arithmetically insufficient. None of the
+decisions in §7 changes. New red-team tests were pre-registered in
+`apex/validation/python/kb/K8_signal_bt_data/R10_PREREG.md` and hashed before running (sha256 `738bed4a…`,
+2026-12-10T18:49:47Z, `out/r10_prereg.sha256`). Code is in `r10_redteam.py` (apexvenv: Python 3.13.18, numpy 2.5.5,
+pandas 3.1.1, scipy 1.18.1) and `r10_redteam_e16.py` (E16 venv), with outputs in `out/r10_redteam*.{json,log}`.
+
+### Changes made
+1. **§0 row 2, §2 EX_COMPRESS row:** "borderline" and "not significant after the family-wide test" are corrected. On the 1h
+   development gross-R cell, RC (p 0.026) and SPA_l (0.041) reject at 5%; only the pre-registered SPA_c (0.054) does not.
+   RC's argmax there is LQ_APPROACH k0_R2_24 (mean 0.083, t 3.01), not EX_COMPRESS (the SPA argmax, t 3.33) [R10-R6]. The
+   result is gross only and does not replicate on test (RC 0.86, SPA_c 0.152).
+2. **§0 row 3:** the Gaussian run-length prediction is now stated at the standardised level. It gives 3.65-4.48, 0.79-0.98
+   of the observed STATE/EDGE ratio, inside ×[0.8, 1.25] in 6 of 7 datasets (pre-registered R10-R3: PASS). The quoted
+   "5.2 at u = 1" matched the data only by coincidence: the raw-level formula is the wrong level, because sd(z) < 1.
+3. **§0 row 8 and §4.E (H1.5):** the explanation "ATR14 exceeds sd(ΔC₁) by 1.05-1.26" was insufficient (1/1.26-1/1.05 =
+   0.79-0.95 > the observed 0.62-0.75). It is replaced by the R10-R2 result: the local ATR/sd median is 1.34-1.52 (7 of 7 in
+   the pre-registered [1.3, 1.8]). Two failed parts of R2 are reported, and the cause is downgraded to L3.
+4. **§4.E table:** NQL 1h ρ₁ is 0.949, not 0.950 (0.94946). **§4.E:** MIN DWELL 3 leaves counts identical in 4 of 7
+   datasets, not 5 (NQL 5m 3,286 → 3,282, ES 1h 134 → 133, BTC 1h 1,034 → 1,032). The θ = 1.5 range of the
+   standardised ratio is 0.88-1.21, not 0.89-1.21 (NQL 1h 0.879).
+5. **§2 RV_CHOCH row:** "1 of 258 … about what chance gives" is wrong in direction. E16 B.10 puts the zero-mean null at
+   about 6.5 such test cells, so 1 is fewer than chance. The development value is added. **TC_BREAKOUT row:** E16 counts
+   this U-regime cell twice among its 5 replicated cells.
+6. **§6.E:** "the hit-rate rise … is the δ/(S + D) term" is softened to "consistent with": its size has not been measured
+   (K8-X5 not run). On a confirmed event both modes share hit/miss outcomes except at the horizon boundary, so the rise is
+   selection.
+7. **§3.D:** added the index convention (t_e = entry bar = emission + 1) and the difference from `apexstats.backtest`
+   (touch target, horizon exit at O_{e+H}). The automaton matches the E16 simulator [E16 A.4].
+8. **§8:** added deviation 6 (PREREG T2.5 design-effect wording). **§9:** added open question 5. **§10:** added the R10
+   tests and the official Pine documentation R10 opened.
+
+### Reproduced
+- **K8 scripts re-run** (`t0_synthetic`, `t1_persistence`, `t1b_posthoc_crossing`, `t2_rc_spa`) in a scratch copy with
+  outputs redirected:
+  - T1 and T1b outputs are byte-identical.
+  - T0 and T2 are identical in every field except run time (`secs`).
+  - Every T0, T1, T1b and T2 number quoted in this document matches the outputs, except the items fixed above.
+- **Lookahead audit:**
+  - T1 policies are causal loops over bars ≤ t. The reference episodes are offline only and used only for scoring.
+  - z20 uses ATR at t.
+  - T2 is post-test and labelled as such.
+  - No leakage found.
+- **E16 citations checked against `E16_setups.md`:** B.1 and B.2 (52/53 of 59 negative; −0.091/−0.105 net; −0.010/−0.029
+  gross), the B.3 and B.5 tables, B.4 (DSR 0.0007/0.0015; PBO), the B.6 abstention table with X1/X2, B.7 (the §6.E table),
+  B.8, B.9, B.10 (605 cells; 5 vs 0.8; 29/34 and 7/14; 258; BTC_1h TC_RETEST). All match.
+- **Maths re-derived (R10-R1, all PASS):**
+  - With S = 10, D = 20, c = 1 and δ = 4: zero-edge net E = −c/S = −0.100.
+  - Break-even p* = (S + c)/(S + D) = 0.3667.
+  - BALANCED E[R] = 0, with hit rate (S + δ)/(S + D) = 0.467.
+  - p_up(1; ρ = 0.95) = 0.03053, mean run L = 5.20 (u = 1) and 4.11 (u = 1.5).
+  - The derivation in §6.D (algebra of (S + δ)(D − δ) − (D − δ)(S + δ) = 0) and the up-crossing formula
+    Φ(u) − Φ₂(u, u; ρ) were checked by hand.
+- **Pine claims:** `barstate.isconfirmed` ("the last (closing) update of the current bar") and rollback of non-`varip`
+  variables on realtime ticks were confirmed in the official docs mirror. The `var`-under-`isconfirmed` design (INV-1) is
+  supported.
+
+### New tests (R10-R2, R10-R3, R10-R6), results as run
+- **R2 (sd(z) cause):**
+  - (a) sd(x)·√VR20 within ±0.07 of sd(z): 3 of 7 datasets. **FAIL** (needed 6). Predicted 0.73-0.80 vs observed
+    0.62-0.75.
+  - (b) Local ATR14_t / rolling-100 sd(ΔC₁) median in [1.3, 1.8]: 7 of 7. **PASS** (1.34-1.52).
+  - (c) Brownian TR/σ in [1.3, 1.65] at m = 5 and m = 60 sub-steps: **FAIL** at m = 5 (1.15). m = 12 gives 1.29, m = 60
+    gives 1.45, m = 400 gives 1.54; the continuum value is 1.596.
+- **R3 (run-length formula at the standardised level):** pred/emp 0.79-0.98, within [0.8, 1.25] in 6 of 7. **PASS**
+  (NQL 1h 0.79).
+- **R6 (descriptive):** for each of the 18 T2 cells, R10 recorded the RC argmax (largest mean) beside the SPA argmax
+  (largest t). They differ in 16 of 18 cells (the same only in 5m test edge and 1h dev net R). The doc's "best variant" is the SPA argmax throughout.
+
+### Residual concerns
+- The sd(z) magnitude is only partly explained. ATR_t includes bar t's own range, which may self-normalise z. This is
+  untested, so "k sd" wording stays EXCLUDED; percentiles are the safe unit.
+- The 1h gross-R RC rejection is a seen result on a spent split. Any later work on the E16 1h development window must
+  count it.
+- K8-X1 … X5 (fresh-data replications, the hit-rate law, per-key duplicate checks) are not run. INV-8 reload stability
+  cannot be tested without the platform.
+- The level-crossing and gambler's-ruin results rest on general knowledge plus the T0.1 numerical check; their primary
+  texts were not opened.

@@ -35,7 +35,7 @@ practitioner hypothesis. Evidence levels L1-L5 (spec §1.3).
 |---|---|---|---|
 | 1 | Is E16's "no setup works" verdict an artefact of testing 59 cells one by one? | **No.** A family-wide data-snooping test over every variant (228-240 per family) finds no setup that beats "no trade" on net R: Hansen SPA_c p 0.505-0.9995 in all 6 family × split cells; White RC p ≥ 0.96. | [K8-T2] L2, post-test |
 | 2 | Do the RC and SPA implementations behave as the papers say? | Size at 5% with 50 null strategies: RC 0.044, SPA_c 0.060 (PASS). Power, 1 good + 49 null: SPA_c 0.898 (PASS). With 99 poor alternatives SPA_c keeps power that RC loses (0.542 vs 0.316, PASS), but it is **conservative** (0.006 vs nominal 0.05) when many alternatives are only moderately poor (pre-registered band FAILED). | [K8-T0.3] L2, 500 replications |
-| 3 | How much data does a 0.05 R edge need? | **6,300-11,100 pooled trades** per family (design effect 1.4-2.2), or about **4,300-5,000 independent trades** for one setup: **17-20 years of one chart** at one trade per day. A 0.02 R edge needs 6.25× more. | [K8-T2.5] L2 |
+| 3 | How much data does a 0.05 R edge need? | **6,300-11,100 pooled trades** per family (design effect 1.4-2.2), or about **4,300-5,100 independent trades** for one setup: **17-20 years of one chart** at one trade per day. A 0.02 R edge needs 6.25× more. | [K8-T2.5] L2 |
 | 4 | What do costs do? | BASE costs take 0.01-0.29 R per trade. Gross R per trade is −0.010 / −0.029 (development / test); net −0.091 / −0.105. Cost per unit of risk (CRR = c/S) predicts the drag. | [E16 B.2], [E12 via atlas 17] L2 |
 | 5 | Do simple baselines do better? | No-trade (0 R) dominates every setup and every rule baseline on net R. Rule baselines are indistinguishable from random entries before costs. | [E16 B.3] L2 |
 | 6 | Does selecting "what worked so far" help? | No. Walk-forward selection picks a different 1-4 setups per fold and is no better than all setups or random entries; adding past-good filters makes 5m worse than random. | [E16 B.5] L2 |
@@ -211,7 +211,8 @@ target distances (in ATR) fixed and randomises only the timing [E16 A.5; atlas 1
 | Buy-and-hold (context, bp over the test split) | NQL +1,332, ES +597, CL −396 (5m); BTC +15,751 (1h) | — |
 
 In the K8-T2 universe U2 (setups + the four rule baselines × 12 variants), the best variant is never a baseline and the SPA
-p-values move by ≤ 0.06 relative to U1 [K8-T2]: adding baselines neither creates nor removes a rejection.
+p-values move by ≤ 0.054 relative to U1 (RC by ≤ 0.067) [K8-T2; R10 recomputation]: adding baselines neither creates nor
+removes a rejection at 5% under any of RC, SPA_c, SPA_l or SPA_u (checked by R10).
 
 ### F. Implementation
 - **Offline:** E16 `e16sim.py` (baselines and matched random on the same engine); `apexstats.distance_matched_random_levels`
@@ -290,7 +291,8 @@ Two series are used:
   for every cell (T.1) [E16 C.2].
 - Breakdowns and the replication rule [E16 B.10]: of 605 setup × {vol regime, trend regime, session} cells with n ≥ 30 in
   both splits, 7.9% (development) and 9.4% (test) were significant against 5% nominal; **5 were significant in both splits
-  with the same sign, against about 0.8 expected by chance, and all 5 were negative**. Of 258 instrument cells, 1 replicated
+  with the same sign, against about 0.8 expected by chance, and all 5 were negative**. They are 4 distinct effects: E16
+  counts TC_BREAKOUT 5m in regime U twice, because vol U and trend U are the same events. Of 258 instrument cells, 1 replicated
   (BTC_1h TC_RETEST, −0.158 / −0.147 R).
 - Unit example (atlas 17 D6): a zero-edge RR 2 bracket (p = 1/3) has gross PF 1.000 and E 0; at CRR 0.05 net PF 0.929 and
   E −0.0476 R (unit S + c). This is the template for unit tests of any metric implementation.
@@ -298,7 +300,9 @@ Two series are used:
 ### F. Implementation
 - **Offline:** `apexstats.trade_summary(trades, equity, alpha)`, `max_drawdown`, `bootstrap_mean_ci`, `hac_mean_test`,
   `wilson_ci`. The strategy twin's tester reports PF, Sharpe and Sortino; Calmar is not built in [atlas 17, citing the Pine
-  manual].
+  manual]. The tester's Sharpe and Sortino always use **monthly** return periods [Pine v6 release notes, official
+  documentation, docs mirror read by R10]. They are therefore not comparable with the daily-series SR defined above; quote
+  them only with that label. R10 found no mention of Calmar in the docs mirror, which agrees with "not built in".
 - **Pine (indicator):** running sums over the ledger give n, p̂, W̄, L̄, Ē ± SE and PF; feasible. Sharpe/Sortino/Calmar/MDD
   are not shown on the chart [ARCH §13.1 "never shown"; atlas 17 recommendation].
 
@@ -459,8 +463,14 @@ combinations c: IS = half the blocks, OOS = the rest; n* = argmax IS metric; ω�
 λ_c = ln(ω̄_c/(1 − ω̄_c)); `PBO = #{λ_c ≤ 0}/C(S, S/2)`.
 
 **Minimum detectable effect** (one-sided α = 0.05, power 0.80) for a per-trade mean with day clustering:
-`n* = deff · ((z₀.₉₅ + z₀.₈₀)·sd/δ)²`, z₀.₉₅ = 1.645, z₀.₈₀ = 0.842, `deff = n·Var(cluster sums)/Σ_i (x_i − x̄)²` over day
-clusters [PREREG T2.5; atlas 11 §3.19].
+`n* = deff · ((z₀.₉₅ + z₀.₈₀)·sd/δ)²`, z₀.₉₅ = 1.645, z₀.₈₀ = 0.842, and
+`deff = Σ_j S_j² / Σ_i (x_i − x̄)²` with `S_j = Σ_{i ∈ day j} (x_i − x̄)` over the J day clusters (equivalently
+J·Var(S_j)/Σ_i (x_i − x̄)²; deff = 1 for independent trades) [atlas 11 §3.19; `t2_rc_spa.py` line 68].
+*Correction (R10-R5):* this section and PREREG T2.5 previously wrote `n·Var(cluster sums)/Σ(x − x̄)²`. That form is larger
+by exactly n/J (157 / 55 / 12.5 for 5m / 15m / 1h) and would give deff 345 / 103 / 18. The code computes the correct form
+(2.197 / 1.891 / 1.446). Under an iid null with the same cluster sizes it gives 1.075 / 0.893 / 1.020, as it should. The
+table numbers below are therefore right, and only the written formula was wrong. PREREG.md is hashed and is not edited;
+this is a wording deviation from it.
 
 ### E. Data — results
 
@@ -486,7 +496,7 @@ each family's datasets, benchmark 0; U1 = 20 setups × 12 variants, N = 240 / 24
 days, B = 2,000, seed 20261204). "edge" = daily sum of (net R − mean net R of the event's matched random entries), finite
 values only. Means are R per day.
 
-| Family, split (T days) | Statistic | Best variant | mean | t | n_poor | p_RC | p_SPA_c | p_SPA_l | p_SPA_u |
+| Family, split (T days) | Statistic | Best variant (SPA argmax, largest t) | mean | t | n_poor | p_RC | p_SPA_c | p_SPA_l | p_SPA_u |
 |---|---|---|---|---|---|---|---|---|---|
 | 5m dev (581) | net R | RG_VAROT k1_R2_24 | 0.026 | 0.71 | 147 | 1.000 | 0.9995 | 0.958 | 1.000 |
 | 5m dev | gross R | LQ_APPROACH k1_R2_24 | 0.394 | 2.41 | 19 | 0.263 | 0.505 | 0.353 | 0.529 |
@@ -509,16 +519,20 @@ values only. Means are R per day.
 
 Pre-registered checks:
 - **H2.1 PASS (6 of 6):** net R, RC p > 0.10 and SPA_c p > 0.10 in every cell (RC 0.96-1.00, SPA_c 0.505-0.9995).
-- **H2.2 PASS (6 of 6):** gross R, SPA_c p > 0.05 in every cell; the 1h development cell is borderline (SPA_c 0.0535, RC
-  0.0255, SPA_l 0.041). The best gross variant on 1h test is the same setup with the 12-bar horizon, SPA_c 0.152: no
-  replication.
+- **H2.2 PASS (6 of 6):** gross R, SPA_c p > 0.05 in every cell. The 1h development cell passes the pre-registered criterion
+  but is not merely borderline: RC (0.0255) and SPA_l (0.041) both **reject** at 5%, and only SPA_c (0.0535) and SPA_u (0.060)
+  do not. The column "Best variant" is the SPA argmax (largest t). RC's statistic is the largest *mean*, whose argmax in this
+  cell is LQ_APPROACH k0_R2_24 (mean 0.083, t 3.01) [R10-R6]. The best gross variant on 1h test is EX_COMPRESS with the
+  12-bar horizon, SPA_c 0.152, RC 0.86: no replication. This is gross R before costs; the same cell on net R has SPA_c 0.642.
 - **H2.3 PASS (5 of 6):** edge vs random, SPA_c p > 0.05 except 1h development (SPA_c 0.029; LQ_POST_CONT k1_R2_12,
   t = 3.52, 0.040 R per day). On 1h test the best edge variant is a different setup (EX_COMPRESS k1_R2_12) with SPA_c
   0.087. A development rejection that does not replicate is what a 6-cell family at 5% produces about a quarter of the
-  time; under the PREREG (T2.6) it promotes nothing and is reported to the red team.
+  time (1 − 0.95⁶ = 0.26, treating cells as independent). Across all 18 statistic cells the figure is 1 − 0.95¹⁸ = 0.60. Under
+  the PREREG (T2.6) it promotes nothing and is reported to the red team.
 - **Sensitivity:** mean block 10 days gives the same picture (1h dev edge SPA_c 0.022; 1h dev gross RC 0.0285, SPA_c 0.059).
-  U2 (adding the 4 rule baselines × 12 variants, N = 288 / 288 / 276) changes p-values by at most 0.06; the 1h dev edge
-  SPA_c becomes 0.034.
+  U2 (adding the 4 rule baselines × 12 variants, N = 288 / 288 / 276) changes p-values by at most 0.067 (RC, 1h test edge 0.628 → 0.694; SPA_c at most
+  0.054, 15m test gross) [R10 recomputation from t2_rc_spa.csv]. The 1h dev edge SPA_c becomes 0.034, and the 1h dev gross
+  RC 0.029.
 - **RC vs SPA in practice:** in the 1h dev edge cell RC gives 0.30 but SPA_c 0.029: the best t-ratio belongs to a
   low-variance variant whose raw mean is not the largest. This is the studentization effect Hansen describes, on real data.
 - Caveat: the edge statistic uses only events with a finite matched-random value; matched-random coverage for k = 1 and
@@ -551,7 +565,10 @@ reach the required n, and they reintroduce selection across instruments.
 - *Parameter instability:* the best variant per family differs between development and test in all three families
   [E16 B.4]; walk-forward picks different setups in every fold [E16 B.5].
 - *Hyperparameter search bias:* E16 declared 708 variants plus 12 baseline cells, 21 abstention tests and 59 FAST/BALANCED
-  comparisons before any outcome [E16 A.11, B.4]; DSR's N counts them.
+  comparisons before any outcome [E16 A.11, B.4]. DSR's N counts only the setup variants (240 / 240 / 228 per family); the
+  baseline cells, abstention tests and FAST/BALANCED comparisons are not in N. E16's BH/Holm step covers the 59 primary
+  setup tests only (60 declared, EX_ORB 1h n.a.) [E16 A.9, B.1]; the other comparisons rely on their own pre-registered criteria, without a family-wide
+  correction [R10 correction].
 - *Regime dependence:* stratified cells need two-split same-sign replication; 5 of 605 replicate, all negative
   [E16 B.10].
 - *Selection bias:* every dataset is reported, including failures; exclusions are the pre-listed DATA_CATALOG ones
@@ -630,7 +647,7 @@ a marginal result.
 |---|---|---|---|
 | Entry | market at O_{t+1+k}; skipped and counted if that open is at/beyond I or T, or if a flatten point lies between | market at open[t+1]; if an absolute stop is breached at the entry open → immediate exit at that open; if an absolute target is reached at the entry open → exits as a filled **target** | E16/O7: skip and count invalid fills |
 | Target | H_b ≥ T + 1 tick (trade-through), fill at T; gap beyond T → fill at the open | **touch**: `hh >= tp` (line 1410), fill at T, limit cost | trade-through (≥ 1 tick) |
-| Stop | L_b ≤ I → fill at I (cost model carries slippage); gap beyond I → fill at the open | fill at I plus market cost; gap → open | fill at max(I, …) with ε slippage ticks: `fill = min(I, O_b) − ε·tick` for a long stop [atlas 16] |
+| Stop | L_b ≤ I → fill at I (cost model carries slippage); gap beyond I → fill at the open | fill at I plus market cost; gap → open | fill at the worse of I and the bar's open, minus ε slippage ticks: `fill = min(I, O_b) − ε·tick` for a long stop (O_b < I only on a gap) [atlas 16] |
 | Same bar | stop first (ties counted) | `same_bar='stop_first'` default | stop first; report tie count |
 | Time exit | close of bar e + H − 1 | market at open[e + H] | either, stated; E16 convention for comparability with project results |
 | Breaks | flatten at gaps > 4 h and at segment breaks (rolls, holes) | `force_exit[j]` at close[j]; `entry_blocked` | flatten before a declared break or flag hold-through risk (§7.E) |
@@ -643,8 +660,9 @@ Cost per unit of risk and the zero-edge drag [atlas 17]: `CRR = c/S`; `drag_R = 
 ### E. Data
 - **Gross vs net** [E16 B.2]: gross −0.010 / −0.029 R per trade (development / test, cell averages), net −0.091 / −0.105.
   Costs take 0.01-0.29 R per trade (more for tight stops: RV_SWEEP 0.80 ATR, TC_RETEST 0.81 ATR). 4 of 59 cells have a
-  positive test mean at STRESS cost. In K8-T2 the gross universe comes closest to a rejection (1h dev SPA_c 0.054) and the
-  net universe is nowhere near (SPA_c ≥ 0.505): costs are what separate "close to random" from "clearly negative".
+  positive test mean at STRESS cost. In K8-T2 the gross universe comes closest to a rejection: on 1h development RC rejects
+  (p 0.026) and SPA_l rejects (0.041), but the pre-registered SPA_c does not (0.054), and test does not replicate. The net
+  universe is nowhere near (SPA_c ≥ 0.505). Costs are what separate "close to random" from "clearly negative".
 - **Cost drag predicts net R; the "trade quality" ratio failed** [E12 via atlas 17]: TQ ranked outcomes backwards because a
   tight stop raises TQ and the cost per unit of risk together.
 - **Gap risk** [E12 B0/T4b via atlas 16]: a 1h structural stop held over a weekend was jumped on 13-16% of weekends on the
@@ -661,9 +679,20 @@ Cost per unit of risk and the zero-edge drag [atlas 17]: `CRR = c/S`; `drag_R = 
   this key).
 - **Pine (indicator ledger, M23):** stop on touch (`low ≤ I`), target on `high ≥ T + syminfo.mintick`, gap fills at the
   open, stop first on ties [ARCH §12.1 row 7; VP test 40 "equality is not a trade-through"].
-- **Pine strategy twin:** `process_orders_on_close`, `slippage` (integer ticks; the half-spread added as commission), limit
-  targets at `T + side·mintick` or `backtest_fill_limits_assumption = 1` [atlas 16 "strategy-twin fill contract"]. Not
-  compiled here (no TradingView compiler in this environment).
+- **Pine strategy twin (trade mode):**
+  - `process_orders_on_close = false`, so entry is at the next open. `true` belongs to atlas 16's *forecast* mode only and
+    is the signal-close entry that §7.H lists as a failure for trade statistics.
+  - `slippage` is a const int number of ticks applied to market and stop fills; the fractional remainder and the
+    half-spread are carried as commission.
+  - Target limit **at T** with `backtest_fill_limits_assumption = 1`. Per the reference manual, limit orders "are only
+    filled if the market price exceeds the order's limit level by the specified number of ticks", and the concepts page
+    says the fill is "at that level". That is exactly E16's H ≥ T + 1 tick with a fill at T.
+  - The alternative atlas 16 lists, a limit at `T + side·mintick` with default limit fills, triggers on the same bars but
+    fills one tick better than the E16 contract. Do not use it for parity.
+
+  Sources: atlas 16 "strategy-twin fill contract", corrected here; Pine v6 reference manual `strategy()` and concepts
+  "Strategies", official documentation, docs mirror read by R10. Not compiled here (no TradingView compiler in this
+  environment).
 
 ### G. Reliability
 The contract is conservative and explicit. Slippage magnitudes are assumptions (no quote data exists locally or in Pine)
@@ -749,6 +778,9 @@ SIGNAL_ENGINEERING §8 and DATA_ENGINEERING §10.
 6. Primary texts of Politis-Romano, DSR and PBO papers not opened in this session (formulas rely on apexstats and atlas 11's
    Monte Carlo checks).
 7. No TradingView compiler or platform access: the strategy-twin contract is specified, not executed.
+8. (R10) The 1h development gross-R cell is rejected by RC (0.026) and SPA_l (0.041) but not by the pre-registered SPA_c
+   (0.054). It is before costs and did not replicate on test, so it promotes nothing. Any future study that re-uses the
+   E16 1h development window must count it as a seen result.
 
 ---
 
@@ -756,9 +788,9 @@ SIGNAL_ENGINEERING §8 and DATA_ENGINEERING §10.
 
 | Source | Type | How verified |
 |---|---|---|
-| White, H. (2000). A Reality Check for Data Snooping. *Econometrica* 68(5), 1097-1126 | peer-reviewed | opened (full text, university-hosted copy) in this session |
-| Hansen, P. R. (2005). A Test for Superior Predictive Ability. *Journal of Business & Economic Statistics* 23(4), 365-380 | peer-reviewed | opened (full text) in this session |
-| Kim, D. (2021). On the Size Control of the Hybrid Test for Predictive Ability. arXiv:2008.02318 | preprint | opened in this session |
+| White, H. (2000). A Reality Check for Data Snooping. *Econometrica* 68(5), 1097-1126 | peer-reviewed | opened (full text, university-hosted copy) by the author R10b; not re-opened by the red team R10 |
+| Hansen, P. R. (2005). A Test for Superior Predictive Ability. *Journal of Business & Economic Statistics* 23(4), 365-380 | peer-reviewed | opened (full text) by the author R10b; not re-opened by R10. R10 checked that `k8lib` implements the g_l / g_c / g_u recentring and the √(2 ln ln T) threshold as stated in §6.D |
+| Kim, D. (2021). On the Size Control of the Hybrid Test for Predictive Ability. arXiv:2008.02318 | preprint | opened by the author R10b; not re-opened by R10 |
 | Politis, D. N. & Romano, J. P. (1994). The Stationary Bootstrap. *JASA* 89(428), 1303-1313 | peer-reviewed | search-summary only; not opened |
 | Bailey, D. H. & López de Prado, M. (2014). The Deflated Sharpe Ratio. *J. Portfolio Management* 40(5), 94-107 | peer-reviewed | search-summary only; formula via apexstats and atlas 11 MC checks |
 | Bailey, Borwein, López de Prado & Zhu (2017). The Probability of Backtest Overfitting. *J. Computational Finance* 20(4) | peer-reviewed | search-summary only; algorithm via apexstats |
@@ -769,3 +801,74 @@ SIGNAL_ENGINEERING §8 and DATA_ENGINEERING §10.
 | `apex/MARKET_KNOWLEDGE_BASE/11, 13, 16, 17` | project atlas | relevant sections read in this session |
 | `apex/validation/python/apexstats.py` | project code | functions and docstrings read in this session |
 | [K8-T0.3, T2, T2.5] | tests of this key | `apex/validation/python/kb/K8_signal_bt_data/` |
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10. Verdict for this document: **pass with fixes**. The K8 numbers reproduce
+and the RC/SPA implementation is correct. The MDE formula was written wrongly, although the code is right. One rejection was
+described as "borderline", one coverage claim about DSR overreached, and the strategy-twin settings conflicted with §7.H and
+with the E16 fill. New tests were pre-registered in `apex/validation/python/kb/K8_signal_bt_data/R10_PREREG.md` (sha256
+`738bed4a…`, hashed 2026-12-10T18:49:47Z before running). Code is in `r10_redteam.py` and `r10_redteam_e16.py`, with
+outputs in `out/r10_redteam*.{json,log}`.
+
+### Changes made
+1. **§6.D MDE formula:** `deff = n·Var(cluster sums)/Σ(x − x̄)²` is replaced by `Σ_j S_j²/Σ(x − x̄)²`, which is what
+   `t2_rc_spa.py` line 68 computes. R10-R5 shows the written form is larger by exactly n/J (157.2 / 54.6 / 12.5): it would
+   give deff 345 / 103 / 18 instead of the published 2.197 / 1.891 / 1.446. Under an iid null with the same day clusters
+   the code's form gives 1.075 / 0.893 / 1.020, as it should. The table is correct. The PREREG T2.5 wording is the same
+   error; it is hashed, so it is not edited, and it is recorded as a deviation (SIGNAL §8 item 6).
+2. **§6.E H2.2 and §7.E:** the 1h development gross-R cell is now described as rejected by RC (0.0255) and SPA_l (0.041),
+   not by the pre-registered SPA_c (0.0535). It is still a PASS under the pre-registered criterion. The table header now
+   says "Best variant" is the SPA argmax. In that cell RC's argmax is LQ_APPROACH k0_R2_24 [R10-R6].
+3. **§6.E sensitivity and §3.E:** U2 moves p-values by at most 0.067 (RC, 1h test edge 0.628 → 0.694), not "0.06". For
+   SPA_c the maximum is 0.054. R10 checked that no p-value crosses 0.05 between U1 and U2, and that no baseline is ever the
+   argmax.
+4. **§6.E:** "DSR's N counts them" is removed. N is the 240 / 240 / 228 setup variants. The baselines, the 21 abstention
+   tests and the 59 FAST/BALANCED comparisons are outside N and outside E16's BH/Holm step [E16 A.9].
+5. **§6.E:** the "about a quarter" chance is made explicit (1 − 0.95⁶ = 0.26), and the 18-cell figure is added
+   (1 − 0.95¹⁸ = 0.60), both assuming independence.
+6. **§7.D stop row:** "fill at max(I, …)" contradicted its own formula. It now reads: the worse of I and the open, minus
+   ε ticks, i.e. `min(I, O_b) − ε·tick` for a long.
+7. **§7.F strategy twin:**
+   - Trade mode is `process_orders_on_close = false`; `true` is atlas 16's forecast mode only and is the failure §7.H
+     names.
+   - Target limit at T with `backtest_fill_limits_assumption = 1` reproduces E16's "H ≥ T + 1 tick, fill at T". The
+     alternative, a limit at T + mintick, fills one tick better.
+   - Both points are supported by quotes from the reference manual and the Strategies page.
+8. **§4.F:** the Strategy Tester's Sharpe/Sortino use monthly periods (release notes), so they are not the daily SR of §4.D.
+9. **§0 row 3:** 4,300-5,000 → 4,300-5,100 independent trades ((2.487·1.44/0.05)² = 5,130). **§4.E:** the 5 replicated
+   regime cells are 4 distinct effects. **§10:** added item 8. **§11:** White, Hansen and Kim are marked as opened by the
+   author, not re-opened by R10.
+
+### Reproduced
+- **T0.3 and T2 re-run** in a scratch copy (apexvenv: Python 3.13.18, numpy 2.5.5, pandas 3.1.1, scipy 1.18.1):
+  - All four T0.3 scenarios are identical. S1: 0.044 / 0.060 / 0.072 / 0.060. S2: 0 / 0.006 / 0.018 / 0.004.
+    S3: 0.316 / 0.542 / 0.812 / 0.330. S4: 0.880 / 0.898 / 0.924 / 0.898.
+  - `t2_rc_spa.csv` and `t2_mde.csv` are identical except the run-time column.
+  - Every cell of the §6.E table matches.
+- **`k8lib.reality_check_spa` read against Hansen's construction:**
+  - g_l = max(d̄, 0); g_c = d̄·1{t > −√(2 ln ln T)}; g_u = d̄.
+  - Studentised statistic; stationary bootstrap. Correct as specified.
+  - Threshold at T = 750 is 1.944; P(poor model recentred) = Φ(−0.80) = 0.213 (R10-R1). The S2 explanation holds.
+- **MDE re-derived:** 2.20 × ((1.645 + 0.842)·1.428/0.05)² = 11,099 vs the table's 11,088 (the table uses the unrounded
+  deff 2.1972 and sd 1.4282). Single setup: 4,337-5,130 trades.
+- **`apexstats` read:**
+  - `backtest` lines 1310-1460: touch target `hh >= tp` (line 1410); horizon exit at `o[e + H]`; a target reached at the
+    entry open exits as "target". §0 row 8 is correct.
+  - `purge_embargo` counts the embargo from the label end. DSR at line 838.
+  - All 35 function names in the §1 tool map exist.
+- **E16 and atlas citations checked:** B.1-B.5 and B.10 figures; atlas 16 R4a-T5 (2.1/G, 24.6% / 11.0% / 5.4%) and the
+  x1_tv_validation +0.05 to +0.82 pp; atlas 17 D6 (net PF 0.929, E −0.0476 R; null MDD 16.9 / 39.0 / 105 R). All match.
+- **Lookahead:** T2 uses E16's already-computed daily matrices and is a declared post-test re-analysis. No new selection on
+  test data.
+
+### Residual concerns
+- White (2000), Hansen (2005) and Kim (2021) were opened by the author. R10 did not re-open them; only the implementation
+  was checked against the formulas stated here. Politis-Romano, DSR and PBO primary texts remain unopened (search summaries).
+- Atlas 16's forecast-mode line still lists the limit at `edge + side·mintick` as equivalent to
+  `backtest_fill_limits_assumption = 1`. It is one tick more favourable, so atlas 16 should be corrected by its owner.
+- The strategy twin is still not compiled or executed (no platform). K8-X9 (apexstats touch vs trade-through on E16 events)
+  is not run, so the size of the engine discrepancy is unknown.
+- All T2 evidence is on spent splits. The 1h gross RC rejection must be carried as a seen result.

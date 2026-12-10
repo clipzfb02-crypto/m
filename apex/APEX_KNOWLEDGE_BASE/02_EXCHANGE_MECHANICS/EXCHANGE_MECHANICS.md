@@ -58,14 +58,14 @@ Evidence levels follow spec §1.3:
 | 2 | Can an OHLCV indicator see the matching algorithm, the queue or the book? | No. A 1m bar has no queue, no depth and no aggressor side. Everything about queues is L4/L5 inside APEX. | Part XXVII; [K6-EM-T3(d)] NOT TESTABLE |
 | 3 | What happens in a fast market on CME? | **Velocity logic.** A move of a predefined number of ticks within a predefined time pauses matching. Equity, metal, energy, treasury and FX groups go to **Pre-Open**; other products go to **Reserved**. Options auto-reserve and mass quotes are cancelled. A Market, FAK or Min-Qty order that would trigger the event is cancelled while the market stays open. Since **2026-04-05** the ETH reserved state lasts **5 s instead of 10 s**. | [official, opened] Velocity Logic (wiki, 2025-02-11); CME Globex Notice 2026-03-23 |
 | 4 | What are the US equity-index futures limits? | **Overnight:** hard ±7% from the reference price (prior-day 14:59:30-15:00:00 CT VWAP). Trading continues *at* the limit. A **3.5% dynamic circuit breaker** pauses trading for 2 minutes if the market moves 3.5% within an hour. **Day session:** 7/13/20% downside levels coordinated with the stock market's market-wide circuit breakers. | [official, opened] CME price-limits article (2020-03-23) and FAQ (2020-09-22) |
-| 5 | Did our data ever touch those limits? | No. The worst overnight excursion from the prior 16:00 ET close in 2023 → 2026-04 was **NQ −6.13%** on 2025-04-07 (vendor 1h, unadjusted). ES's worst was −5.41%. One trailing-60-minute close range exceeded 3.5% (2026-03-23, 07:09 ET: ES 3.56%, NQ 3.59%). It was followed by **no missing minutes**, so there is no visible pause. | [K6-EM-T3(c)] P20 PASS |
+| 5 | Did our data ever touch those limits? | No. The worst *measured unadjusted* overnight excursion from the prior 16:00 ET close (vendor 1h, 2025-03 → 2026-04) was **NQ −6.13%** on 2025-04-07; ES's worst was −5.41%. Before 2025-03 only back-adjusted NQ exists. Its worst day, 2024-08-05 (−6.06% adjusted), was probably about **−6.3% to −6.6% unadjusted**, 0.4-0.7 pp from the limit (R10 estimate). That makes it the closest approach, not 2025-04-07. One trailing-60-minute close range exceeded 3.5% (2026-03-23, 07:09 ET: ES 3.56%, NQ 3.59%). It was followed by **no missing minutes**, so there is no visible pause. | [K6-EM-T3(c)] P20 PASS; [R10-R4] |
 | 6 | Where do auctions sit in the day? | CME: the Globex re-open after the 17:00-18:00 ET maintenance halt goes through Pre-Open, then an indicative-opening-price (IOP) auction. NYSE: opening auction at 09:30, with imbalance publication from 08:00 every second. Closing auction at 16:00, with the MOC/LOC cutoff and imbalance publication from 15:50 and D-orders frozen at 15:59:50. ES settles on the 14:59:30-15:00:00 CT VWAP. | [official, opened] CME Market and Instrument States; NYSE auctions page; CME ES settlement page |
 | 7 | Does the daily CME halt show in the data? | Yes. 0 bars between 17:00 and 17:59 ET (Monday-Thursday) for ES, YM, RTY and MES. NQ has 1 and MNQ has 2: single 1-lot prints time-stamped 17:00. | [K6-EM-T3(a)] P18 FAIL (minor) |
 | 8 | Are there minutes with no bar? | ES and NQ: **0.000% of RTH minutes and 0.005% of ETH minutes** once two exchange holidays are excluded. With the holidays included, 2.4% of RTH minutes are missing, so a session calendar is mandatory. YM ETH 0.7%, RTY ETH 1.6%, CL ETH 2.0%, **MBT ETH 12.6%**. A 60-bar window on MBT is not 60 minutes. | [K6-EM-T3(b)] P19 FAIL as registered; post-hoc ex-holiday |
 | 9 | Why does volume differ between providers? | Mechanisms, each documented below: block, EFRP and off-book trades in or out; spread and implied legs; EOD vs intraday feeds; consolidated vs single venue (equities); time stamping and bar alignment; corrections; tick-count vs contract volume; delayed or partial feeds. **Our "second vendor" turned out to be byte-identical to the first** (OHLCV 100% equal on 29,427 and 40,965 matched minutes). The project therefore cannot measure cross-provider disagreement yet. | [K6-EM-T1] P15 FAIL (premise false); [docs] Pine "Data feeds" |
 | 10 | Is a vendor's 1h volume the sum of its 1m volumes? | Yes, for this vendor. ES and NQ: Σ1m/1h within 1% in 100% of full hours, exact in 99.86%. YM, RTY and CL ≥ 99.9%. | [K6-EM-T2] P17 PASS |
 | 11 | What does TradingView say about its own feeds? | Intraday historical, EOD, realtime (possibly delayed) and extended-hours feeds are distinct. **EOD volume can include block and OTC trades that intraday volume lacks.** This is common in stocks and almost nonexistent in crypto. Historical and realtime bars come from different feeds and can be revised. TradingView calls revisions an "unavoidable" form of repainting. | [docs] other_timeframes_and_data.md "Data feeds"; repainting.md |
-| 12 | What should APEX do with this? | INCLUDE-CORE: session and halt calendar; bar-gap awareness (clock-time windows, not bar counts); a volume-provenance flag (`syminfo.volumetype`, intraday vs daily feed). INCLUDE-OPTIONAL: limit-proximity abstention, auction-open tag, `ADMIN_LIMIT` tag. EXCLUDE: any claim about queue, matching, velocity events, blocks or participants from OHLCV. | §8 register |
+| 12 | What should APEX do with this? | INCLUDE-CORE: session and halt calendar; bar-gap awareness (clock-time windows, not bar counts); a volume-provenance flag (intraday vs daily feed; `syminfo.volumetype` where populated, which the docs say is mostly crypto). INCLUDE-OPTIONAL: limit-proximity abstention, auction-open tag, `ADMIN_LIMIT` tag. EXCLUDE: any claim about queue, matching, velocity events, blocks or participants from OHLCV. | §8 register |
 
 ---
 
@@ -128,8 +128,16 @@ property that matters most for APEX: **how much of the traded activity for an in
 
 ### F. Implementation
 - **Pine v6 feasibility:**
-  - `syminfo.type` gives "stock", "futures", "forex", "crypto", "cfd", "fund", "index", "bond" and others [docs, chart_information.md].
+  - `syminfo.type` gives "stock", "futures", "forex", "crypto", "cfd", "fund", "index", "bond" and others
+    [docs, chart_information.md].
+    - **R10 caveat:** the reference entry (`reference/syminfo.md`) lists "stock", "fund", "dr", "right", "bond",
+      "warrant", "structured", "index", "forex", "futures", "spread", "economic", "fundamental", "crypto", "spot",
+      "swap", "option" and "commodity". It does **not** list "cfd", although the user-manual page does.
+    - Code must therefore send unknown values to a default branch and must not assume "cfd" occurs.
   - `syminfo.volumetype` gives "base", "quote", "tick" or "n/a" [docs, reference/syminfo.md].
+    - **R10 caveat**, from the same reference entry: "Only some data feed suppliers provide information qualifying
+      volume. As a result, the variable will return a value on some symbols only, mostly in the crypto sector."
+    - So "n/a" is the expected value for most futures, stocks and indices. It does not mean "no volume".
   - `syminfo.prefix` gives the exchange or feed prefix.
   - Together these let M01/M02 classify venue structure at load time, deterministically, with no network calls.
 - A sketch (not compiled):
@@ -158,14 +166,18 @@ property that matters most for APEX: **how much of the traded activity for an in
 ### I. Validation (pre-registered for Phase 6)
 **VT-1.** On TradingView, log `syminfo.type`, `syminfo.volumetype` and `syminfo.prefix` for the target symbol list. The
 prediction:
-- CME futures are "futures" with volumetype "base" (contracts). **Unverified**: the docs do not list per-symbol values.
-- FX pairs from a dealer feed are "tick".
+- CME futures are "futures". Their volumetype is most likely "n/a": the reference says the variable is populated
+  mostly for crypto (R10 revision; the earlier prediction was "base"). **Unverified**: the docs do not list per-symbol
+  values.
+- FX pairs from a dealer feed are "tick" *if* the feed qualifies volume at all, otherwise "n/a" (unverified).
 A mismatch is a data-limitations entry, not a code bug.
 
 ### J. APEX integration
 - **M02 Instrument Normalization:** venue class and volume type. **INCLUDE-CORE**, L2.
-- **M10 Volume:** volume features are disabled or down-weighted when volumetype is "tick" or "n/a", or when the venue
-  class is "venue_specific" without a consolidated source. **INCLUDE-CORE**, L2.
+- **M10 Volume:** volume features are down-weighted when volumetype is "tick", or when the venue class is
+  "venue_specific" without a consolidated source. **INCLUDE-CORE**, L2.
+  - "n/a" must **not** disable volume. It is the normal value on most non-crypto symbols (R10, §1 F caveat).
+  - Use `syminfo.type` and the venue class to decide whether volume is contracts or ticks.
 
 ### K. Sources
 - [official, opened] CME client-site wiki "CME Globex Matching Algorithms" (updated 2025-02-11) and "Market and Instrument
@@ -234,8 +246,10 @@ Further rules from the same official pages:
 - **Edge case (derived and checked numerically, `math_checks_resume.py` (g)):** ⌊a_i⌋ < 2 for every i iff a_i < 2 for
   every i, i.e. iff **Q · max_i q_i < 2 · Σ_j q_j**. Then every pro-rata allocation is zeroed and the FIFO step allocates
   everything: the algorithm is FIFO in disguise. Example: Q = 3 against q = (5, 5, 5) gives a = (1, 1, 1) → (0, 0, 0)
-  pro-rata, 3 contracts FIFO; Q = 10 against the same queue gives (3, 3, 3) pro-rata and 1 contract FIFO. Small incoming
-  orders on an Allocation product are therefore matched by time priority. (The 2-contract floor is the rule as summarised
+  pro-rata, 3 contracts FIFO; Q = 10 against the same queue gives (3, 3, 3) pro-rata and 1 contract FIFO.
+  - Allocation's **first** step is the top-order allocation (table above), which comes before pro-rata.
+  - So for small incoming orders on an Allocation product, whatever remains after any top-order allocation is matched
+    by time priority. The derivation above applies to that remainder (R10 wording fix). (The 2-contract floor is the rule as summarised
   from the CME page in B; the per-product parameters were not opened.)
 - **FIFO fill condition** for a resting buy at price L with Q_ahead contracts ahead:
   - fill iff the cumulative sell-aggressor volume at L ≥ Q_ahead + own size, or price trades below L.
@@ -250,8 +264,13 @@ Further rules from the same official pages:
   - The gap to 1 is the last-trade asynchrony described in **[doc 04]**.
 
 ### F. Implementation
-- **Pine v6:** no access to queue or matching information. `request.footprint()` exists in v6 but needs a paid plan and
-  gives buy/sell volume per price, not queues. That is covered in **[atlas 02]** and out of scope here.
+- **Pine v6:** no access to queue or matching information.
+- `request.footprint()` exists in v6, with two limits [docs]:
+  - "Only accounts with Premium or Ultimate plans can use scripts that call this function" (`reference/request.md`).
+  - It "categorizes volume values from lower timeframes as 'buy' (upward) or 'sell' (downward) based on intrabar price
+    action" (`concepts/other_timeframes_and_data.md`).
+- Its buy/sell split is therefore an **estimate of aggressor side from price direction**, not exchange aggressor data,
+  and it carries no queues (L4 at best). That is covered in **[atlas 02]** and out of scope here.
 - **Offline:** CME MDP 3.0 market-by-order (MBO) data would show queues. MBO is "full depth"; market-by-price (MBP) is
   10 levels of real plus 2 of implied liquidity [search-summary: CME client-site wiki MDP 3.0 pages, Databento docs]. Not
   available locally.
@@ -313,8 +332,10 @@ Auctions concentrate liquidity and produce reference prices: openings, closings 
   - the re-open goes through Pre-Open, then IOP.
 - **ES settlement** [official, opened: CME wiki "E-Mini S&P 500 Futures" settlement procedure; page update stamp "Oct 26"]:
   - The lead month settles at the **VWAP of Globex trades 14:59:30-15:00:00 CT**, rounded to 0.25.
-  - If there is no trade, the bid/ask midpoint is used, then a carry formula, Index + (days/365 · r · Index).
-  - MES and the NIKKEI-type relatives settle equal to ES. The page lists MES and NES.
+  - If there is no trade, the bid/ask midpoint is used. If there is no two-sided market, a carry formula is used:
+    Index + (days/365 · r · Index), where r is a normalised rate net of expected dividends.
+  - MES and NES (E-Nano S&P 500) settle equal to ES, each rounded to its nearest tradable tick. R10 re-opened the page
+    to check this; an earlier wording had garbled NES.
   - The second month settles via the spread VWAP.
   - **Final settlement** is the **Special Opening Quotation (SOQ)** of the index on the third Friday.
   - BTIC settles on the 14:15-14:45 CT VWAP.
@@ -361,8 +382,10 @@ Auctions concentrate liquidity and produce reference prices: openings, closings 
   yet opened enter it at the previous close (CME final-settlement page; the CME SOQ article calls the opening value "at
   best a misnomer").
   - Measured on one vendor's SPX daily file, 59 days: the open gap regressed on ES 16:00 → 09:30 has **slope 0.710
-    [0.626, 0.767]**, R² 0.954.
-  - The close-to-close slope is 0.982 [0.928, 1.015].
+    [0.626, 0.767]**, R² 0.954, as registered.
+  - One of those days (2026-03-16) contains the vendor's ES contract switch (about 75 bp). Without it the slope is
+    **0.743 [0.701, 0.774]**, R² 0.973 (R10).
+  - The close-to-close slope is 0.982 [0.928, 1.015], or 1.005 [0.991, 1.019] without the roll day.
   - This repeats [K4-T17] in doc 26 §5 on the same data. Details in **[doc 04]** §4 E(b).
 - **[K6-EM-T3(a)]** The maintenance halt is visible: zero bars 17:00-17:59 ET Monday-Thursday in ES, YM, RTY and MES. NQ
   has one bar and MNQ two: 1-lot prints stamped exactly 17:00.
@@ -378,6 +401,11 @@ Auctions concentrate liquidity and produce reference prices: openings, closings 
 - Never key them off the chart or user time zone (spec §14).
 - The first bar after a session break is detectable as `session.isfirstbar` [docs]. Its open should be tagged "auction open"
   in M11 and M12.
+  - **R10 caveat** [docs, `reference/session.md`]: "If extended session information is used, only returns `true` on the
+    first bar of the pre-market bars."
+  - On a stock chart with extended hours, the 09:30 opening-auction bar is therefore `session.isfirstbar_regular`, not
+    `session.isfirstbar`.
+  - For CME futures, the Globex re-open bar is the session's first bar.
 - **Offline:** settlement-proxy error needs tick data. RESEARCH-ONLY.
 
 ### G. Reliability
@@ -391,7 +419,11 @@ Auctions concentrate liquidity and produce reference prices: openings, closings 
 
 ### I. Validation (Phase 6)
 **VT-2.** On TradingView ES1!, compare the 1D close with the 15:59 ET 1m close and, where available, the published
-settlement. Prediction: |1D close − settlement| ≤ 2 ticks on ≥ 95% of days. **Unverified**; it depends on the daily feed
+settlement.
+- Run it with both `settlement_as_close.on` and `.off` in `ticker.modify()`. The docs say this parameter "Specifies whether
+  a futures symbol's `close` value represents the actual closing price or the settlement price on "1D" and higher
+  timeframes" [docs, `reference/ticker.md`].
+- Whether TradingView's settlement value equals the CME settlement is **unverified**. Prediction: |1D close − settlement| ≤ 2 ticks on ≥ 95% of days. **Unverified**; it depends on the daily feed
 definition.
 
 ### J. APEX integration
@@ -471,7 +503,10 @@ bars. And at a limit, "support" or "resistance" is administrative, not market-ma
   - Phased in from 2013-04-08 and 2013-10-08 (per the bulletin).
 - **Market-wide circuit breakers (MWCB):** 7%, 13% and 20% declines of the **S&P 500** from the prior close.
   - Levels 1 and 2 before 15:25 halt trading for **15 minutes**. Level 3 halts trading for the rest of the day.
-  - Revised 2013-02-04. They were formerly 10/20/30% on the DJIA.
+  - They were formerly 10/20/30% on the DJIA.
+  - Effective date: the SEC bulletin says "implemented on February 4, 2013", but Nasdaq Trader's MWCB page says the
+    revised rule "was implemented Monday, April 8, 2013" [official, search excerpts, checked by R10]. The later date
+    appears to be the actual one.
 
 **4.4 Price banding / protection ranges.** CME rejects orders priced outside a band around the last price (protection
 functionality) [search-summary; atlas 01 lists "Globex protection ranges" as unverified]. Band widths are not opened here.
@@ -509,13 +544,29 @@ Overnight excursions vs the prior 16:00 ET close (the proxy reference):
 | NQ vendor 1h (unadjusted), 2025-03 → 2026-04 | 265 | **−6.13%** | 2025-04-07 | +4.25% | 2025-05-12 | 1 | **0** |
 | ES vendor 1h (unadjusted) | 265 | −5.41% | 2025-04-07 | +3.31% | 2025-05-12 | 1 | **0** |
 | NQ continuous 1m (back-adjusted), 2023 → 2025-12 | 735 | −6.06%* | 2024-08-05 | +4.10%* | 2025-05-12 | 3 (2024-08-05, 2025-01-27, 2025-04-07) | **0** |
-| NQ 1m with the measured −708.5-point offset (valid only for the 2025-03 → 06 contract period) | | −6.13% on 2025-04-07 | | | | | |
+| NQ 1m with the measured −708.5-point offset (valid only for the 2025-03 → 06 contract period) | 735 | −6.28% on 2024-08-05 (a lower bound on that day's unadjusted move; see below); −6.13% on 2025-04-07 | 2024-08-05 | +4.25% | 2025-05-12 | 3 | **0** |
 
 \* Back-adjusted levels understate percentage moves by roughly the adjustment/price ratio. The offset version of
 2025-04-07 matches the unadjusted vendor 1h to two decimals (−6.13%), which cross-validates the two series.
 
 - **P20** (no ETH day reaches ±7%): **PASS**. The overnight limit never bound in 2023 → 2026-04, including the April 2025
-  tariff shock. The closest approach was 0.9 percentage points from the limit.
+  tariff shock.
+- **Closest approach (R10 correction).** The earlier text said 0.9 pp, on 2025-04-07 (−6.13%), but that compared an
+  unadjusted 2025 value with *adjusted* 2023-24 values.
+  - The NQ back-adjustment is additive, so it understates % moves.
+  - 2024-08-05 is −6.06% on adjusted levels (reference 19,995.25, ETH low 18,784).
+  - Unadjusted, it is −6.28% with the 708.5-point offset measured for 2025-03..06. This value was already in the author's
+    `em_tests.json` (`NQL_offset_-708.5.max_dn_day`) but was not reported. With the three further rolls between
+    2024-08 and 2025-03 (each 150-270 points), the offset is about 1,160-1,520, which gives −6.43% to −6.56%.
+  - So the closest approach was most likely **2024-08-05, about 0.4-0.6 pp from the limit**. This is an estimate: the
+    project has no unadjusted NQ before 2025-03.
+  - Reaching −7% would need an offset of about 2,690 points, which is implausible, so P20 still passes.
+- **Roll Mondays (R10).** The vendor 1h series switch contract at the Sunday 18:00 ET open. Excursions measured from
+  Friday's 16:00 close (the old contract) therefore include the roll step.
+  - Up-excursions on roll Mondays: ES +1.18 / +1.09 / +1.42 / +1.77%; NQ +1.21 / +1.33 / +1.72 / +2.07%.
+  - About 0.75-1.05 pp of each is the step: 49.6-58.7 ES points, 229-270 NQ points.
+  - The step does not affect the table's extremes, since none of them is a roll day. Any future limit-proximity
+    statistic must still subtract the step or exclude roll days (doc 04 §4 H).
 - **Trailing-60-minute close range ≥ 3.5% in ETH.**
   - NQ 1m 2023-2025: **none**. The largest was 2.90% (3.02% with the offset), on 2025-04-04 06:57 ET.
   - ES and NQ 1m 2026: one window each, on 2026-03-23, first crossing 07:09 ET: ES 3.56%, NQ 3.59%. **No missing minute in
@@ -536,6 +587,10 @@ Overnight excursions vs the prior 16:00 ET close (the proxy reference):
   `close[1]` with `lookahead_on` on the daily series is the documented non-repainting idiom for the previous day's value
   [docs, repainting.md]. It must be checked by the M01/M26 repaint audit.
   - Caveat: for futures, the vendor's daily close is not the CME settlement (VWAP) (§3).
+    - Pine can request a settlement-based daily close with
+      `ticker.modify(syminfo.tickerid, settlement_as_close = settlement_as_close.on)` [docs, `reference/ticker.md`].
+    - Whether that value equals the CME settlement is unverified (VT-2).
+    - Either way, on a roll day `close[1]` of a continuous contract belongs to the old contract.
 - **Bar-gap detection for pauses:** `gapMin = (time - time[1]) / 60000 - timeframe.in_seconds() / 60`. A gap of ≥ 2
   minutes inside session hours, right after a large m_60, is a *candidate* pause. It is an L4 label, never L3.
 - **Offline:** CME MDP 3.0 security-status messages (tag 35=f) would identify pauses exactly [official, opened: velocity
@@ -595,13 +650,16 @@ Each stage makes choices:
   - trade summaries, security status (35=f) and settlement messages travel on the same channels.
 - **Pine "Data feeds"** [docs, other_timeframes_and_data.md, "Data feeds" section, opened] distinguishes:
   - intraday historical data;
-  - end-of-day (EOD) data: "may include block or OTC trades missing from intraday volume", which is "common in stocks and
-    almost nonexistent in crypto". EOD has no extended hours. EOD and intraday prices "can differ slightly";
+  - end-of-day (EOD) data. The docs say "some trades (block trades, OTC trades, etc.) may only be available at the *end*
+    of the trading day". They add that EOD-intraday volume differences "are almost nonexistent for instruments such as
+    cryptocurrencies, but they are commonplace in stocks".
+  - EOD feeds "do not contain information from *extended hours*". "Slight price discrepancies may also occur between EOD
+    and intraday feeds". These quotations were made verbatim by R10; earlier versions paraphrased inside quotation marks.
   - realtime data, possibly delayed;
   - extended-hours data.
   - Historical and realtime bars come from different feeds, and brokers or exchanges may revise realtime bars.
-- **Pine "Repainting"** [docs, repainting.md, opened]: revision of historical data is a form of repainting that is
-  "unavoidable" from the script's side.
+- **Pine "Repainting"** [docs, repainting.md, opened]: "Revisions of the data feed from a provider and variations in the
+  starting bar of the chart's history can cause repainting behavior that may be unavoidable in a script."
 - **Blocks and EFRPs** [search-summary: CME block-trade FAQ, CME EFRP guide for equity index products, Cboe CFE notes]:
   - block trades are privately negotiated and executed apart from the CLOB;
   - an EFRP's futures leg is reported to the exchange and cleared, while its cash leg is not;
@@ -642,7 +700,8 @@ Each stage makes choices:
 - **Pine:**
   - `barstate.isconfirmed` gates every volume-derived state.
   - Do not cache realtime volumes across bars. Recompute from the history the platform provides.
-  - `syminfo.volumetype` identifies tick volume.
+  - `syminfo.volumetype` identifies tick volume *where the feed qualifies volume at all*. The docs say this is mostly
+    crypto, so "n/a" is common and uninformative (§1 F).
   - Daily-bar volume via `request.security(…, "1D", volume)` may come from the EOD feed and may include block or OTC
     volume [docs]. Never mix it with sums of intraday volume in one ratio.
 - **Offline:** the loader already checks vendor consistency (`apexdata.vendor_consistency`, `cross_checks`).
@@ -734,7 +793,8 @@ and each provider defines the sum differently.
 - **Pine:**
   - compute volume features as **within-symbol, within-feed, log, time-of-day-normalised** z-scores;
   - never compare raw volume across symbols or feeds;
-  - require `syminfo.volumetype != "n/a"` for any volume feature.
+  - do **not** gate volume features on `syminfo.volumetype != "n/a"`. That would disable volume on most non-crypto
+    symbols (R10, §1 F caveat). Gate on `volume > 0` history and the venue class instead.
 - **Offline:** obtaining an independent feed (exchange settlement volumes, or a second vendor) is listed as an open issue.
 
 ### G. Reliability
@@ -765,7 +825,7 @@ As §5, plus `apex/validation/data/qc/analysis.json → cross_checks.MES_SK_vs_M
 |---|---|---|---|
 | Is this minute part of a session? | `time(tf, session, "America/New_York")`, `session.ismarket`, `syminfo.session` [docs] | Holiday schedules, unless supplied as a calendar input | L3 |
 | Was there a pause or halt? | A bar gap ≥ 2 min in active hours (candidate) | Velocity-logic and DCB events (5-120 s); their cause | L4 at best |
-| Is price near a limit? | Distance to ±7% of the prior daily close (proxy) | The exact settlement reference (a 30-s VWAP), unless the feed supplies it | L2 proxy of L3 |
+| Is price near a limit? | Distance to ±7% of the prior daily close (proxy), or of the settlement-based close via `settlement_as_close.on` [docs] | Whether that equals the exact CME settlement reference (a 30-s VWAP); roll-day contract mismatch | L2 proxy of L3 |
 | Who traded? | Nothing | Participant type, intent, aggressor side | — (Part XXVII) |
 | Book depth or queue | Nothing in OHLCV | Everything | — |
 | Is volume comparable to another chart's? | Only within one symbol and feed, after log and deseasonalising | Cross-feed equality; block and EFRP inclusion | L2 / unverified |
@@ -785,10 +845,10 @@ The last row is important for thin markets:
 |---|---|---|---|---|
 | Session and maintenance-halt calendar (Globex 18:00-17:00 ET, 17:00-18:00 halt, holiday sessions as input) | INCLUDE-CORE | M12 Session, M01 | L3 + L1 [K6-EM-T3(a)(b)] | The halt is visible (0 bars). Two holiday sessions created 2.4% missing RTH minutes |
 | Bar-gap awareness: clock time, not bar count | INCLUDE-CORE | M01, M12 | L1 [K6-EM-T3(b)] | MBT ETH missing 12.6%; RTY 1.6% |
-| Volume provenance (`volumetype`, intraday vs EOD feed); within-feed log z-scores only | INCLUDE-CORE | M01, M10 | L2 + [docs] | Volume definitions differ by feed. The project could not measure cross-vendor differences (same-source files) |
+| Volume provenance (intraday vs EOD feed; `volumetype` only where populated, never an "n/a" gate); within-feed log z-scores only | INCLUDE-CORE | M01, M10 | L2 + [docs] | Volume definitions differ by feed. The project could not measure cross-vendor differences (same-source files) |
 | Cash-open and settlement windows as clock windows | INCLUDE-CORE | M12, M09 | L3 + L2 [K6-PD-T3] | The 09:30-10:00 ET slot has the largest variance share every year |
 | Auction-open flag on the first bar after a break | INCLUDE-OPTIONAL | M11 Auction | L3 | The open is an IOP auction price |
-| Limit-proximity abstention (±7% overnight proxy) | INCLUDE-OPTIONAL | M22 Risk, M23 Signal | L3 rule, L2 proxy [K6-EM-T3(c)] | Never bound in 2023-2026 (closest −6.13%). Cheap insurance against censored-range artefacts |
+| Limit-proximity abstention (±7% overnight proxy) | INCLUDE-OPTIONAL | M22 Risk, M23 Signal | L3 rule, L2 proxy [K6-EM-T3(c)] | Never bound in 2023-2026 (closest: probably 2024-08-05, about −6.3% to −6.6% unadjusted, R10 estimate). Cheap insurance against censored-range artefacts |
 | `ADMIN_LIMIT` tag on prices at a hard limit | INCLUDE-OPTIONAL | M01, M04 | L3 | Prevents ranking an administrative floor as a liquidity pool |
 | Candidate-pause label from bar gaps | RESEARCH-ONLY | M26 Debug | L4 | Unvalidated; the one 3.5% window showed no gap |
 | Velocity-logic or DCB detection | EXCLUDE | — | not observable | Sub-minute events |
@@ -811,6 +871,8 @@ reachable by the session's plain fetcher)**
 7. CME, "US-Based Equity Index Futures Price Limits FAQ" (2020-09-22).
 8. SEC investor bulletin, "New Measures to Address Market Volatility" (LULD, MWCB; modified 2013-04-09).
 9. NYSE, "Auctions" (opening and closing process, imbalance publication, collars).
+10. Nasdaq Trader, "Market Wide Circuit Breaker" page. Search excerpt only, read by R10 for the 2013-04-08
+    implementation date.
 
 **Pine documentation [docs]:** v6 mirror, `concepts/other_timeframes_and_data.md`, `concepts/repainting.md`,
 `concepts/chart_information.md`, `reference/syminfo.md`.
@@ -830,3 +892,103 @@ reachable by the session's plain fetcher)**
 - `PREREG.md`, `RESULTS.md`;
 - `em_tests.py` → `out/em_tests.json`; `em_posthoc_missing.py` (post-hoc);
 - data-lab cross-checks `apex/validation/data/qc/analysis.json`.
+
+---
+
+## Red-team review (R10)
+
+R10 is the independent red team; this review is dated 2026-12-10. It covered:
+- completeness against the A-K template and spec §2.3;
+- the sources, re-opening where possible;
+- the maths;
+- a re-run of the K6 EM, PD and PA scripts;
+- evidence and source labels;
+- Pine claims against the v6 docs mirror.
+
+The audit code is `apex/validation/python/kb/K6_exchange_discovery/r10_redteam.py` (R4 and R1), and it is not
+pre-registered.
+
+**Verdict: pass with fixes.** Every spec §2.3 item is covered:
+- exchanges and venue structure;
+- matching engines;
+- auctions and settlement;
+- halts, price limits and circuit breakers;
+- feeds;
+- why volume differs.
+
+The fixes are mostly in the Pine-feasibility claims and in one wrong "closest approach" statement.
+
+### What R10 reproduced
+- **[K6-EM-T1].** OHLCV equality is 100% on 29,427 MES and 40,965 MNQ matched minutes. The best shift is 0, and ±1
+  minute gives 7.7% and 1.6% close equality. MES_SK lacks 6.2% of minutes (median volume 609.5).
+- **[K6-EM-T2].** The table matches `em_tests.json` exactly: hours, the within-1% share, exact equality and close
+  equality.
+- **[K6-EM-T3(a)/(b)].** Halt bars are 0/1/0/0/0/2 for ES/NQ/YM/RTY/MES/MNQ.
+  - Ex-holiday missing shares: ES/NQ RTH 0, ETH 0.005%; YM ETH 0.73%; RTY 1.63%; CL 1.95%; MBT 12.6%.
+  - With holidays, RTH is 2.37%.
+- **[K6-EM-T3(c)].**
+  - Worst down: NQ 1h −6.13% and ES 1h −5.41% (2025-04-07); NQL adjusted −6.06% (2024-08-05).
+  - Worst up: NQ +4.25%, ES +3.31%, NQL +4.10% (2025-05-12).
+  - The ≥ 3.5% trailing-range window is on 2026-03-23 (ES 3.56%, NQ 3.59%), with 0 missing minutes in the next 10.
+  - The NQL maximum range is 2.902% (3.016% with the offset).
+- **PD-T3 and PD-T4 figures cited in §3 E:** see doc 04's R10 section. PD-T4 was corrected for the roll day.
+- **Maths.**
+  - The Allocation edge case, ⌊a_i⌋ < 2 for all i ⇔ Q·max q_i < 2Σq_j, was re-derived.
+  - The examples were recomputed: Q = 3 vs (5, 5, 5) → (0, 0, 0) + 3 FIFO; Q = 10 → (3, 3, 3) + 1 FIFO.
+  - The DCB threshold ln(1.035) = 0.0344 checks.
+- **Sources re-opened by R10:**
+  - The CME client-site wiki "E-Mini Standard and Poors 500 Futures" page (updated "Oct 26"). It confirms:
+    - the 14:59:30-15:00:00 CT VWAP, rounded to 0.25;
+    - the midpoint, then a carry fallback;
+    - MES and NES settling equal to ES;
+    - BTIC on the 14:15-14:45 CT VWAP;
+    - SOQ final settlement.
+  - The SEC investor bulletin, search excerpt: LULD phases from 2013-04-08 and 2013-10-08.
+  - The Nasdaq Trader MWCB page, search excerpt: implemented 2013-04-08.
+
+### Changes R10 made
+1. **Closest approach to the 7% limit** (§0 row 5, §4 E, §8). It was "0.9 pp, 2025-04-07"; it is now "probably
+   2024-08-05, about −6.3% to −6.6% unadjusted, 0.4-0.6 pp".
+   - The author's own offset run already showed −6.28% on 2024-08-05, but the doc did not report it.
+   - P20 still passes. Reaching −7% would need a roll offset of about 2,690 points.
+2. **Roll Mondays** (§4 E). The vendor 1h up-excursions on roll days include the step: ES +1.09 to +1.77%, NQ +1.21 to
+   +2.07%, of which 0.75-1.05 pp is the step. The step leaves this table's extremes unaffected, but future
+   cross-day statistics must handle it.
+3. **`syminfo.volumetype`** (§0, §1 F, §1 I VT-1, §1 J, §5 F, §6 F, §8).
+   - The reference says it returns a value "on some symbols only, mostly in the crypto sector".
+   - The earlier gate "require `volumetype != "n/a"` for any volume feature" would have disabled volume on CME futures
+     and stocks. It was removed.
+   - The VT-1 prediction for CME futures was changed from "base" to most likely "n/a".
+4. **`syminfo.type` "cfd"** (§1 F). The docs mirror is inconsistent: the user manual lists it and the reference entry
+   does not. Code needs a default branch.
+5. **`request.footprint()`** (§2 F). It needs a Premium or Ultimate plan. Its buy/sell split is "based on intrabar
+   price action", which is an estimate, not exchange aggressor data.
+6. **`session.isfirstbar`** (§3 F). With extended hours it marks the first *pre-market* bar, so the stock 09:30 auction
+   bar is `session.isfirstbar_regular`.
+7. **`settlement_as_close`** (§3 I VT-2, §4 F, §7). Pine can request a settlement-based 1D close via `ticker.modify`.
+   Whether it equals the CME settlement is unverified.
+8. **NES** (§3 B). "NIKKEI-type relatives" was wrong. NES is the E-Nano S&P 500, as the re-opened page shows. The
+   no-trade fallback wording now follows the page.
+9. **MWCB date** (§4 B). "Revised 2013-02-04" was replaced: the bulletin says 2013-02-04, Nasdaq Trader says it was
+   implemented 2013-04-08, and the later date appears to be the actual one.
+10. **Data-feeds quotations** (§5 B). These were paraphrases inside quotation marks. They are now verbatim from
+    `concepts/other_timeframes_and_data.md` and `concepts/repainting.md`.
+11. **Allocation wording** (§2 D). The top-order step precedes pro-rata. Only the remainder after any top-order fill
+    is "FIFO in disguise".
+12. **PD-T4 figures in §3 E** now include the roll-free values.
+
+### Residual concerns
+- **Not re-opened by R10; they rest on the author's scrape:**
+  - the 2026-03-23 CME Globex notice (5 s ETH reserved state);
+  - the price-limits FAQ wording for 15:00-16:00 CT;
+  - the velocity-logic wiki page;
+  - the matching-algorithm wiki pages;
+  - the NYSE auction times.
+- **Rule 589** was not opened by the author or by R10. The FAQ details date from 2020.
+- **The 2024-08-05 unadjusted estimate** depends on an assumed offset of 1,160-1,520 points, from three rolls of
+  150-270 points each. The project has no unadjusted NQ before 2025-03.
+- **Cross-provider volume disagreement** is still untested: EM-T1's second source is the same vendor.
+- **No `syminfo.*` value has been observed on TradingView** (VT-1). The volumetype and cfd caveats come from
+  documentation only.
+- **The `nearLimit` sketch** uses `close[1]` of a continuous contract. On roll days that is the old contract's close.
+  The Pine implementation must handle this; nothing was compiled.

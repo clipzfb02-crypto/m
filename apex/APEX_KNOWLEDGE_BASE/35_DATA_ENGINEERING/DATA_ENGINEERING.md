@@ -37,15 +37,15 @@ hypothesis. Evidence levels L1-L5.
 | 1 | Which continuous-contract adjustment preserves what APEX measures? | **Additive back-adjustment (Panama).** Price changes are identical to the raw series bar for bar (max difference 0.0); ATR and all point distances are therefore unchanged except where the raw roll gap itself enters. **Ratio** adjustment preserves log returns exactly (max difference 1.8e-15) but scales old bars' ranges by up to 4.1% (NQ) / 3.4% (ES) and moves **100%** of old prices off the tick grid. Panama distorts old simple returns by up to 5.5% (NQ) / 4.2% (ES) relative, as predicted by Σ roll sizes / price. | [K8-T3] I1-I5, L2 |
 | 2 | How badly does an unadjusted roll contaminate ATR? | The roll gap inflates Wilder ATR14 on 1h by 8-36% at the switch; the excess decays as (13/14)^k and needs **35-46 bars** to fall below 1% (theory 29-49). The pre-registered claim "identical outside 14 bars" was wrong: 14 bars later the excess is still 4-16%. | [K8-T3] I1, L2 |
 | 3 | Do roll gaps create fake liquidity events? | Yes. On raw NQ 1h, 2 of 4 switches jumped over 1-2 untaken confirmed swing highs (spurious "trade-throughs" of buy-side pools); ES 1 of 4 (2 levels). | [K8-T3] I6, L1 |
-| 4 | Does the architecture's gap guard (open gap > 4·ATR) catch rolls? | **On 1h, 2 of 8.** Roll gaps were 1.37-5.43 ATR1h (NQ 3.24, 4.43, 2.71, 1.50; ES 3.03, 5.43, 3.10, 1.37). On lower timeframes the same step is several times larger in ATR units (derived), so the guard catches rolls on 1m-5m and misses them on ≥ 1h. | [K8-T3] I6, L2; scaling derived from [KB 23 K4-T1] |
+| 4 | Does the architecture's gap guard (open gap > 4·ATR) catch rolls? | **On 1h, 2 of 8.** Roll gaps were 1.37-5.43 ATR1h (NQ 3.24, 4.43, 2.71, 1.50; ES 3.03, 5.43, 3.10, 1.37). On lower timeframes the same gap is several times larger in ATR units (derived). R10 tested this at the 2026-03-15 switch on 7 index roots: the guard fired on 1m 7 of 7, 5m 6 of 7 (RTY 3.5 ATR missed), 15m 0 of 7 (1.4-3.3 ATR) and 1h 0 of 7. The guard therefore catches rolls on 1m and most on 5m, misses small-gap switches on 15m, and misses most on ≥ 1h. Detection depends on the open gap at the switch, which includes the market's move over the break, not on the step alone. | [K8-T3] I6, L2; scaling derived from [KB 23 K4-T1]; [R10-R4] L2 (one switch) |
 | 5 | How much does the definition of "day" change PDH/PDL? | Against the CME Globex trading day: UTC day differs on **36%** of days, New York calendar day **49%**, RTH **46%**, a UTC+4 chart day **37%**; 10-13% of days by more than 0.25 daily ATR (PDL 16-20%). On Mondays the UTC and NY "previous day" is the Sunday-evening stub (100% different). | [K8-T4] n = 749 days, L2 |
-| 6 | When did the vendor roll? | Early and irregularly: ES 3 weeks early (2025-05-22, mid-session), NQ 4 days early in June, all index roots about 1.5 weeks early in September, onto a deferred contract trading at 0.2-0.7% of the previous volume. | [CAT §0, §5.5], [K8-T3] I6 volume ratios, L1 |
+| 6 | When did the vendor roll? | Early and irregularly: ES 3 weeks early (2025-05-22, mid-session), NQ 4 days early in June, all index roots about 1.5 weeks early in September, onto a deferred contract trading at 0.2-0.7% of the previous volume for ES and NQ (0.3-3% across the eight index roots [CAT §0]). | [CAT §0, §5.4-5.5], [K8-T3] I6 volume ratios, L1 |
 | 7 | How does TradingView back-adjust? | Additively, by the close difference between the new and the old contract on the nearest daily bar (usually the day before the switch); off by default (B-ADJ). | [verified-web] TradingView help (official documentation) |
 | 8 | Can the QC flags be used live? | No. `off_contract`, `stale`, `thin_day` look ahead or use whole-day / whole-file statistics; they are offline sample filters only. | [CAT §1, §6.10], L3 |
 
 **Decisions for APEX** (§11): INCLUDE-CORE the exchange trading day (`time_tradingday` / exchange-session daily bars) for
 all prior-day levels with the definition shown; IANA time zones only; additive back-adjusted continuous data for every
-level and ATR computation, with a roll detector (atlas 01 twin request) rather than the 4·ATR gap guard alone on ≥ 1h;
+level and ATR computation, with a roll detector (atlas 01 twin request) rather than the 4·ATR gap guard alone on ≥ 15m;
 session-anchored resampling; provenance cards; offline-only use of QC flags. INCLUDE-OPTIONAL an RTH prior-day variant and a
 roll-step notice. RESEARCH-ONLY ratio-adjusted series (for long-horizon return statistics). EXCLUDE chart/local time zones
 for day boundaries, ratio adjustment for tick-grid levels, mixing adjusted and unadjusted sources in one comparison.
@@ -113,7 +113,9 @@ node is pinned. Cross-source checks: lag correlation ρ(ℓ) of bar returns for 
   names them.
 - **Pine:** the indicator sees TradingView's own feed, not these files. Its provenance is `syminfo.tickerid`,
   `syminfo.type`, `syminfo.timezone`, `syminfo.session`, `syminfo.mintick`, `syminfo.pointvalue`, `syminfo.volumetype`,
-  `chart.is_standard`, and whether the symbol is continuous (`syminfo.current_contract`) [atlas 18 F22, atlas 01]. The
+  `chart.is_standard`, and whether the symbol is continuous (`syminfo.current_contract`: "the ticker identifier of the underlying contract, if the current symbol is a continuous
+  futures contract; na otherwise") [atlas 18 F22, atlas 01; Pine v6 reference manual, official documentation, checked by
+  R10]. The
   Debug panel should print these, so a user report can be reproduced.
 
 ### G. Reliability
@@ -175,10 +177,12 @@ Pre-declared exclusion rules: a vendor 1h file with > 1% off-contract bars is ex
 `apexdata.POST_HOC_EXCLUDED`].
 
 **Volume definition** (spec §27): CME vendor volume is exchange volume of the selected contract (so it collapses after an
-early switch to a deferred contract: 0.2-0.7% of the previous level at the June/September 2025 switches [K8-T3 I6]);
+early switch to a deferred contract: ES and NQ 0.2-0.7% of the previous level at the June/September 2025 switches
+[K8-T3 I6]; all eight index roots 0.3-3% of normal volume, the six smaller roots 0.65-2.9% [CAT §0]);
 NQL volume is exchange volume (0% zero bars); Bitstamp volume is single-exchange spot volume with filled zero-volume minutes;
 FX "volume" in these files is tick volume or absent. On TradingView, `syminfo.volumetype` ∈ {base, quote, tick, n/a} and
-"n/a" does not prove there is no volume [atlas 18 F22].
+"n/a" does not prove there is no volume [atlas 18 F22; reference manual, checked by R10: "n/a" means "there is no
+volume or its type is not specified", and only some feeds qualify volume].
 
 ### D. Mathematics
 - Clean sample S_clean = {bars : flags & (2 | 128 | 256) = 0}; derived bars (≥ 5m) are built only from clean base bars
@@ -232,7 +236,9 @@ does not.
 CME Globex equity-index and most futures trade Sunday-Friday 18:00-17:00 New York with a daily halt 17:00-18:00
 [apexdata `SESSIONS["CME_GLOBEX"]`; times verified against the data's own template, not against the exchange page, which
 was not opened: CAT §5.1 shows 0.000 out-of-template bars in both DST regimes]. A trading day is labelled by the date on which
-it ends (Pine `time_tradingday` convention [atlas 18 F22]).
+it ends (Pine `time_tradingday` convention [atlas 18 F22]; Pine v6 reference manual, official documentation, checked by
+R10: "00:00 UTC of the trading day the current bar belongs to", and the manual's example notes that "the Friday session
+starts on Thursday").
 
 ### C. Mechanism
 `apexdata.bin_start(time_ms, tf, session, anchor='session')` assigns each base bar to a bin that starts at the session
@@ -321,9 +327,19 @@ ratio adjustment). Each preserves something and breaks something else.
 - I4 (ratio): old-bar ranges scaled by the cumulative factor Π f_j; tick-grid share of old bars ≈ 0.
 - I5 (additive with non-tick sizes): old bars leave the grid; rounding sizes to ticks restores it.
 - Roll step in chart-ATR units scales with timeframe: with ATR ∝ (bar minutes)^b, b ≈ 0.548 [KB 23 K4-T1],
-  `step/ATR_tf ≈ (step/ATR_1h)·(60/tf_min)^0.548` (derived, L2; not tested here): about ×3.9 on 5m, ×2.1 on 15m, ×0.47 on 4h. Applied to the measured 1.4-5.4 ATR1h
-  steps: about 5-21 ATR on 5m and 3-12 ATR on 15m (the 4·ATR gap guard would catch nearly all), 0.6-2.5 ATR on 4h (it would
-  catch none).
+  `step/ATR_tf ≈ (step/ATR_1h)·(60/tf_min)^0.548` (derived, L2): about ×3.9 on 5m, ×2.1 on 15m, ×0.47 on 4h. The guard
+  tests the open *gap*, so apply the law to the measured 1.37-5.43 ATR1h open gaps (the step sizes themselves are
+  1.97-4.88 ATR1h). That gives about 5-21 ATR on 5m and 2.9-11.6 ATR on 15m: the 4·ATR guard would catch 6 of the 8
+  switches on 15m, missing the two small-gap 2026-03 ones. On 4h it gives 0.6-2.5 ATR, and the guard would catch none.
+- **Test of the scaling law (R10-R4; pre-registered in `R10_PREREG.md`, script `r10_redteam.py`).** At the 2026-03-15 22:00 UTC
+  switch, raw vendor files for ES, NQ, YM, RTY, MES, MNQ and MYM were used, with gap = O_switch − C_prev and ATR = Wilder 14 at
+  the bar before. M2K switched on 2026-03-08 and is reported but not counted. GAP > 4·ATR fired on 1m 7/7, 5m 6/7, 15m 0/7
+  and 1h 0/7. Gap/ATR was 11.5-28.2 on 1m, 3.5-8.1 on 5m, 1.4-3.3 on 15m and 0.7-1.8 on 1h. All three pre-registered checks
+  passed: 5m fire share ≥ 75%, 1h ≤ 25%, and 5m within ×2 of the law's prediction for 7 of 7 roots. The observed 5m values
+  are 1.16-1.35× the prediction (e.g. ES 6.53 vs 5.35, NQ 7.89 vs 5.85), so the 0.548 exponent slightly under-predicts on
+  the way down. This is one switch, a weekend gap. Whether the guard fires depends on that switch's gap, which includes the
+  market's move over the break. A switch whose step is offset by the move is missed even on 5m (RTY here). Not tested:
+  the twin-request detector (K8-X12).
 
 ### E. Data — results [K8-T3] (vendor NQ and ES 1h, 2025-03-21 → 2026-04-15; confirmed roll tables; n = 6,271 / 6,270 bars)
 
@@ -352,7 +368,8 @@ Pre-registered identities:
   are all of swing *highs* (contango steps are upward), i.e. raw charts show buy-side pools "taken" at the roll.
 
 Vendor timing [CAT §0]: the June and September 2025 switches were early (ES about 3 weeks, mid-session; others 4 days and
-about 1.5 weeks) onto a deferred contract at 0.2-0.7% of normal volume for 4-16 trading days; December and March were at the
+about 1.5 weeks) onto a deferred contract at 0.2-0.7% of normal volume for 4-16 trading days (ES and NQ; 0.3-3% across all
+eight index roots [CAT §0]); December and March were at the
 Sunday open with normal volume ratios. TradingView's own roll dates are not guaranteed to match either the vendor's or
 NQL's [CAT §6.4].
 
@@ -387,18 +404,20 @@ instrument- and date-specific.
 - Back-adjusted history changes at every new roll (all earlier bars shift): stored absolute levels from before a reload no
   longer match.
 - Negative prices far back in additive series (e.g. crude oil) break percentage formulas; guard divisions [atlas 18 F22].
-- A detector keyed on the 4·ATR open gap: misses most rolls on ≥ 1h, and also fires on genuine large gaps.
+- A detector keyed on the 4·ATR open gap: misses most rolls on ≥ 1h, misses small-gap switches on 15m (0 of 7 roots at the
+  2026-03 switch [R10-R4]) and occasionally on 5m, and also fires on genuine large gaps.
 
 ### I. Validation (pre-registered for Phase 6; not run here)
 **K8-X12 · Roll detector on TradingView-style data.** On the vendor ES/NQ/MES/MNQ/MYM 1h and 5m files (raw) and their Panama
 twins: apply the twin-request rule (rollJ from raw − adjusted) and the GAP rule. *Prediction:* twin rule detects 100% of
-confirmed switches with 0 false positives; GAP rule detects ≤ 25% on 1h and ≥ 75% on 5m (from the scaling law). *Pass:*
+confirmed switches with 0 false positives; GAP rule detects ≤ 25% on 1h and ≥ 75% on 5m (from the scaling law; the GAP half was checked on one switch by R10-R4,
+1h 0/7 and 5m 6/7). *Pass:*
 both predictions hold; otherwise report the miss rates.
 
 ### J. APEX integration
 - Additive back-adjusted data for all level and ATR computations: **INCLUDE-CORE** (M01/M02; user guide recommends B-ADJ).
 - Twin-request roll detector with suppression and ledger exclusion on roll bars: **INCLUDE-CORE** (M01), because the GAP
-  guard alone is insufficient on ≥ 1h [K8-T3 I6].
+  guard alone is insufficient on ≥ 15m [K8-T3 I6; R10-R4: 15m 0 of 7 roots at the 2026-03 switch].
 - Roll-step notice ("contract switch: +230 points, 2.1 ATR; levels before it are on the old contract"): **INCLUDE-OPTIONAL**
   (M01/M25) [KB 23].
 - Ratio-adjusted series: **RESEARCH-ONLY** (long-horizon return statistics offline). Ratio adjustment for chart levels:
@@ -468,9 +487,15 @@ difference in ATR_D; day-block bootstrap 95% CIs (block 5 days, B = 2,000).
   lookahead = barmerge.lookahead_on)` (non-repainting idiom [atlas 18]) or an in-script accumulator reset on
   `timeframe.change("D")`; `time_tradingday` to label days; session windows with IANA zones ("America/New_York") and the
   arithmetic overlap test [atlas 18 F22]. The label must state the definition ("PDH (Globex day)"); an RTH variant uses
-  `time(timeframe.period, "0930-1600", "America/New_York")` membership. Whether TradingView's daily bar for CME continuous
-  futures is exactly the Globex day (and whether settlement replaces the last close, `settlement_as_close`) is
-  **unverified** here.
+  `time(timeframe.period, "0930-1600", "America/New_York")` membership.
+- *Official-documentation checks (Pine v6 reference manual, docs mirror read by R10):*
+  - `time_tradingday` is "00:00 UTC of the trading day the current bar belongs to".
+  - `ticker.modify`'s `settlement_as_close` parameter "specifies whether a futures symbol's **close** value represents the
+    actual closing price or the settlement price on '1D' and higher timeframes". It is documented as affecting the close
+    only. PDH/PDL taken from the daily high/low should therefore not depend on it (L4 from the wording; not tested on the
+    platform). A level or ATR that uses the daily close does depend on it.
+- Still **unverified** (no platform access): whether TradingView's daily bar for CME continuous futures spans exactly the
+  Globex day.
 
 ### G. Reliability
 Strong for NQ 2023-2025 (749 days, both DST regimes, tight CIs). Other instruments with the same session template should
@@ -512,8 +537,9 @@ Corporate actions (splits, dividends, symbol changes) change a stock's price ser
 - Single-exchange crypto (Bitstamp) is a surviving venue; failed venues and delisted coins are absent [CAT §6.1, general
   knowledge].
 - Stocks: an unadjusted series shows a split as a price jump; a split-adjusted series rescales history; dividend adjustment
-  changes levels further back. Pine provides split and dividend request functions [general knowledge of the Pine reference;
-  not opened in this session: unverified].
+  changes levels further back. Pine provides `request.splits()` and `request.dividends()`, and `ticker.modify`/`ticker.new`
+  accept an `adjustment` argument (`adjustment.none`, `adjustment.splits`, `adjustment.dividends`) [Pine v6 reference
+  manual, official documentation; existence verified by R10 in the docs mirror, behaviour not tested].
 
 ### C. Mechanism
 APEX makes no cross-sectional selection (it runs on whatever chart the user opens), so survivorship cannot bias a ranking of
@@ -551,7 +577,8 @@ Universality claims limited to the tested asset classes: **INCLUDE-CORE** (docum
 gap guard and adjusted charts: **INCLUDE-OPTIONAL** (M01). Equity-specific validation: **RESEARCH-ONLY** (data gap).
 
 ### K. Sources
-[CAT §0, §6.1, §10]; general knowledge (educational) for split mechanics and platform defaults (unverified).
+[CAT §0, §6.1, §10]; general knowledge (educational) for split mechanics and platform defaults (unverified); Pine v6
+reference manual for the request and adjustment identifiers (official documentation, docs mirror, R10).
 
 ---
 
@@ -609,7 +636,7 @@ Every Phase 6 result references the cards of the datasets it uses plus the scrip
 | 1 | Exchange trading day (Globex) for all daily levels; definition in the label | INCLUDE-CORE | M12, M04, M07 | L2 [K8-T4] | other definitions differ on 36-49% of days |
 | 2 | IANA zones only; no fixed offsets; no chart/local day boundaries | INCLUDE-CORE | M12 | L2 [K8-T4], atlas 18 F22 | DST and weekend stubs |
 | 3 | Additive back-adjusted data (B-ADJ) for levels and ATR | INCLUDE-CORE | M01, M02 | L2 [K8-T3 I1-I2], verified TV method | preserves point distances and ATR exactly |
-| 4 | Twin-request roll detector, suppression and ledger exclusion on roll bars | INCLUDE-CORE | M01 | L2 [K8-T3 I6] | GAP guard misses 6 of 8 rolls on 1h; ATR excess up to 36%; spurious pool crossings |
+| 4 | Twin-request roll detector, suppression and ledger exclusion on roll bars | INCLUDE-CORE | M01 | L2 [K8-T3 I6] | GAP guard misses 6 of 8 rolls on 1h, and 7 of 7 roots on 15m at the 2026-03 switch [R10-R4]; ATR excess up to 36%; spurious pool crossings |
 | 5 | Roll-step notice | INCLUDE-OPTIONAL | M01, M25 | [KB 23] | user awareness |
 | 6 | Ratio-adjusted series | RESEARCH-ONLY | offline | L2 [K8-T3 I2, I4] | exact log returns, off-grid levels |
 | 7 | Tick-rounded additive sizes in research files | INCLUDE-CORE (tooling) | apexdata | L2 [K8-T3 I5] | restores the tick grid |
@@ -632,7 +659,8 @@ Every Phase 6 result references the cards of the datasets it uses plus the scrip
 4. Panama sizes in the loader are not tick-rounded (ES all four, NQ two of four switches are residual estimates).
 5. NQL's undocumented adjustment leaves a 15-point unexplained level difference vs vendor NQ.
 6. No equity universe, no order flow, no perpetual OHLCV: those features cannot be validated.
-7. Pine split/dividend functions and stock-chart defaults are unverified here.
+7. Pine split/dividend functions exist (R10, reference manual). Their behaviour and the stock-chart default adjustment are
+   unverified here.
 
 ---
 
@@ -648,4 +676,80 @@ Every Phase 6 result references the cards of the datasets it uses plus the scrip
 | [K8-T3, T4] | tests of this key | `apex/validation/python/kb/K8_signal_bt_data/` |
 | CME Globex trading hours | official documentation | **not opened** (host blocked); third-party search summaries only; consistent with the data template check |
 | Difference vs ratio back-adjustment trade-offs | educational / practitioner | search summaries only; not opened; superseded by K8-T3 measurements |
-| Split/dividend mechanics, Pine split/dividend requests, platform stock defaults | general knowledge | unverified |
+| Split/dividend mechanics, platform stock defaults | general knowledge | unverified |
+| Pine v6 reference manual: `time_tradingday`, `syminfo.current_contract`, `syminfo.volumetype`, `ticker.modify` (`backadjustment`, `settlement_as_close`, `adjustment`), `request.splits`, `request.dividends` | official documentation | opened by R10 in the local docs mirror (pine-script-reference Variables/Functions/Constants) |
+
+---
+
+## Red-team review (R10)
+
+Reviewer: R10 independent red team, 2026-12-10. Verdict for this document: **pass with fixes**. K8-T3 and K8-T4 reproduce
+byte for byte. The roll-guard scaling claim was tested on new data and holds in direction, but it overstated the coverage on
+15m. One volume figure was over-generalised from two roots. Several "unverified" Pine items are now verified against the
+official reference. The new test was pre-registered in `apex/validation/python/kb/K8_signal_bt_data/R10_PREREG.md` (sha256
+`738bed4a…`, hashed 2026-12-10T18:49:47Z before running). Code is `r10_redteam.py` (function `r4`); output is
+`out/r10_redteam.{json,log}`.
+
+### Changes made
+1. **§0 row 4, §5.D, §5.H, §5.I, §5.J, §11 row 4, decisions paragraph:**
+   - "1.4-5.4 ATR1h steps" were open *gaps*; the step sizes are 1.97-4.88 ATR1h.
+   - "3-12 ATR on 15m … would catch nearly all" becomes 2.9-11.6 ATR, 6 of 8 by the law, with the two 2026-03 switches
+     missed.
+   - The R10-R4 result is added, and "insufficient on ≥ 1h" becomes "≥ 15m".
+2. **§0 row 6, §3.C, §5.E:** "0.2-0.7% of the previous volume" holds for ES and NQ only [K8-T3]. Across the eight index
+   roots CAT §0 gives 0.3-3% (the six smaller roots 0.65-2.9%).
+3. **§6.F:** checked in the official Pine v6 reference manual:
+   - `settlement_as_close` is documented as changing only the daily **close** of futures on 1D and higher timeframes. So
+     daily-bar PDH/PDL should not depend on it (L4 from the wording), but close-based values do.
+   - `time_tradingday` is quoted.
+   - Whether TradingView's CME daily bar spans exactly the Globex day remains unverified.
+4. **§4.B, §2.F, §3.C:** citations to the reference manual added for `time_tradingday` (including the "Friday session
+   starts on Thursday" note), `syminfo.current_contract` and `syminfo.volumetype`.
+5. **§7.B, §7.K, §12 item 7, §13:** `request.splits()`, `request.dividends()` and the `adjustment.*` constants exist (were
+   "unverified"); their behaviour and the stock-chart default remain unverified. A §13 row for the reference manual was
+   added.
+
+### Reproduced
+- **K8-T3 and K8-T4 re-run** in a scratch copy (apexvenv: Python 3.13.18, numpy 2.5.5, pandas 3.1.1, scipy 1.18.1):
+  `t3_rolls.json`, `t4_dayhl.csv` and `t4_dayhl.json` are byte-identical. Every number in the §5.E and §6.E tables
+  matches.
+- **Lookahead audit:**
+  - T3 pivots are confirmed at j + 3 ≤ i − 1 before a crossing is counted.
+  - T4's materiality uses ATR_D from days ≤ d − 1, and every day-definition window ends at or before the bar it is
+    evaluated on.
+  - No leakage found.
+- **Maths re-derived (R10-R1):**
+  - The ATR excess decays as (13/14)^k: 30.3% falls below 1% after 47 bars, as in the table's theory column for
+    NQ 2025-09-01.
+  - Roll-step scaling factors 12^0.548 = 3.90, 4^0.548 = 2.14, 0.25^0.548 = 0.468.
+- **DATA_CATALOG figures spot-checked:**
+  - 0.9986, 0.989 and 0.978 agreement figures; 240.9 / 255.7; 98.5% of 1,636; 94.8% of 270; 12.9%.
+  - The commit hashes; 1,048,575 bars / 767 days; 7,842,478 BTC bars; the zero-volume shares; 47 VIX rows.
+  - CAT §0 and §5.4 vendor-switch timing and volume ratios.
+  - All match, except the volume generalisation fixed above.
+- **Official Pine documentation (docs mirror) confirms:**
+  - `time_tradingday`, `syminfo.current_contract`, `syminfo.volumetype`.
+  - `ticker.modify(tickerid, session, adjustment, backadjustment, settlement_as_close)`, default
+    `backadjustment.inherit`; `backadjustment.on` exists.
+  - `request.splits`, `request.dividends`.
+
+### New test (R10-R4), result as run
+- **Setup:** at the 2026-03-15 22:00 UTC switch, raw vendor 1m / 5m / 15m / 1h files for ES, NQ, YM, RTY, MES, MNQ and MYM
+  were used. Gap = O_switch − C_prev (the Friday close); ATR = Wilder 14 at the previous bar. M2K switched on 2026-03-08; it
+  was reported and excluded as pre-registered.
+- **Guard |gap| > 4·ATR fired on:** 1m 7/7 (11.5-28.2 ATR), 5m 6/7 (3.5-8.1; RTY 3.51 missed), 15m 0/7 (1.4-3.3) and 1h
+  0/7 (0.7-1.8).
+- **Pre-registered checks, all PASS:**
+  - 5m fire share ≥ 75% (86%).
+  - 1h ≤ 25% (0%).
+  - 5m within ×2 of the scaling prediction from the same switch's 1h gap: 7 of 7. Observed/predicted is 1.16-1.35.
+
+### Residual concerns
+- R10-R4 covers one switch, a weekend gap in one quarter. Mid-session vendor switches (ES 2025-05-22) and TradingView's
+  own roll dates may behave differently. The twin-request detector (K8-X12) is still untested, on the platform and offline.
+- The TradingView back-adjustment help page and the CME Globex hours page were opened by the author (the help page) or not
+  at all (CME). R10 did not re-open either.
+- The `settlement_as_close` reading for highs and lows comes from the documentation's wording, not a platform test.
+- The CME vendor history is short (about one year of 1h for ES/NQ; three months of clean 5m). The roll-contamination sizes
+  are instrument- and date-specific, as §5.G says.
+- K8-X12 to X14 are not run. There is no equity universe, so survivorship statements remain mechanisms.
