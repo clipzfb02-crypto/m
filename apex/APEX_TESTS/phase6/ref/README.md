@@ -1055,6 +1055,17 @@ target's disagreement is P-, U- or S-attributed. The record needs, for both runs
 wS, kind, state, price), the near-set exports, the M04 decision records, and ATR14 / ATR200 / atrE. No SUT-R code was
 edited with this ruling.
 
+**R-67 export definitions (2026-12-11; ARCH §20.2 R-93).** R-93 fills the two gaps of `notes/followups.md` §4
+item 2. The near set of a side is every `lqPool` object of that side with `st` ∈ {4, 5, 6, 11} and d ≤ 6.6
+after E10, as (src, kind, state, price) plus the count; K ≥ 32, and a count > K is unrecorded. `wT0` is formT
+for every windowed kind: chart bar t0 − 9 (range edge), the row bar holding an STF/HTF pivot, the middle HTF
+FVG candle, the completed period's open (R4-R6 `time[1]`), and the session or OR start instant in its home
+zone. wS = wT0 for those kinds. R-93 also fixes the nearest in-band candidate (F-30b's c), the challenger
+export (κ, ch) and the decision records (rules 1-3, effectual decisions only, M ≥ 16 plus a count,
+`reRan`/`ejRan`). SUT-R follow-ups: the native export; `winEnd` of STF/HTF pivots and HTF FVGs set to the next
+row bar's open, not formT + tfSec (wrong on M rows); and later-start runs that keep the HTF history, as
+`run_pinets.mjs --skip` does. No SUT-R code was edited with this ruling.
+
 **Integration rulings (2026-12-11; ARCH §20.2 R-70…R-92, VALIDATION_PLAN DEV-51).** These rulings settle every row of `notes/integration.md` §3 and the residuals listed above. "change" means SUT-R code must change; the file:function list is in `notes/rulings.md`.
 
 | Items | Ruling | Effect on SUT-R (status 2026-12-11: `notes/followups.md`) |
