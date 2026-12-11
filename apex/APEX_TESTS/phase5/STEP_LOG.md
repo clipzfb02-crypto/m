@@ -13074,3 +13074,20 @@ The S9 fixer implements only its own FOLLOW-UP (R-67…R-69); nothing below is a
   - `unmod` and PC-1, PC-3, PC-5, PC-HD5, PC-HD8 on 2 datasets × 4 runs each (48 runs);
   - `unmodc16` and PC-HD7 on NQ 1h × 4 runs each (8 runs).
   The plumbing runs in `$SCR/t5_ms_S9/runs` are reused only when their key still matches.
+
+**R-93 cross-check (after the commit).** ARCH §20.2 R-93 (commit 3d19c71, 07:23 UTC) defines R-67's exports. It landed after the part-A files were built, gated and committed (e0d318b). It differs from the part-A probe as follows. Except for an exact distance tie between two in-band candidates (item 4), none of the differences lets the part-A tooling attribute a bar that R-93's exports would leave unattributed.
+1. **Rule codes.** R-93: 1 registry re-entry, 2 park re-entry, 3 ejection. The hooks and `t5_eval.py`: 1 ejection, 2 registry re-entry, 3 park re-entry. This is a naming difference only; the evaluator reads its own codes consistently.
+2. **Registry re-entry records.** The hook records a creation only (`f_insertLiq` returns 1), not a merge that changes a field (returns 2), which R-93 counts as a decision. Effect: such a decision is unrecorded, so its disagreements stay unattributed (fail-closed). Records for a decision that does not take effect are never pushed, as R-93 requires:
+   - ejection always removes the object;
+   - park re-entry records after `lqPool.push`;
+   - a full-pool or dead-key refusal returns 0 and pushes no record.
+3. **Ran flags.** The hooks set `t5RegRan`, `t5ParkRan` and `t5EjRan` only when the container is not empty. R-93 has `reRan` (τ mod 5 = 0 or an entry pushed) and `ejRan` (every engine bar, with park re-entry on the same bars). The evaluator needs both runs' flag for a re-entry U, so the hooks are stricter only when the other run holds no entry, and that run cannot have evaluated the object.
+4. **Per-side exports.** R-93 exports T_σ, c_σ, (κ_σ, ch_σ) and the near set per side, with K ≥ 32 each and ties to the smaller key. The S9 probe exports:
+   - one target T (S9 has the single `activeLv`);
+   - one nearest in-band candidate N, across both sides, first minimum in `lqPool` order, as the S9 engine selects;
+   - the challenger object C (`challId`);
+   - one near set of 32 slots for both sides, plus nsUp / nsDn. Its overflow (nsN > 32 in all) is stricter than R-93's per-side overflow.
+   The FOLLOW-UP places the per-side exports at S10.
+5. **wS.** The probe exports wT0 and formT, not wS (deviation 3). The evaluator derives wS per kind as R-67 / R-93 state it.
+
+Part B may run the milestone on the part-A tooling as committed. If its unmodified copy fails on a registry re-entry merge, item 2 is the first thing to check (stop and return to the architect). S10 brings the probe to R-93 (per side, R-93 rule codes, merge records, R-93 ran flags).
