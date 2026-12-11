@@ -33,7 +33,7 @@
 #               --min-agree 0.98 and gate_eval.mjs ms decides: strict plots need the tail and bars_to_converge <= 2H,
 #               tail-only (history-dependent) plots the tail only, reported plots never gate.
 #               R-67 mode (when the config line has field 11, the skips; from S9 as ruled: ARCH §20.2 R-67, R-68;
-#               VALIDATION_PLAN DEV-50, DEV-52): t5_analysis/lead/mk_controls.py builds the unmodified copy, the planted
+#               VALIDATION_PLAN DEV-50, DEV-52): t5/mk_controls.py builds the unmodified copy, the planted
 #               controls of field 13 and their twins in $T5_MS_DIR (default $SCR/t5_ms_S<k>); run_pinets.mjs runs each
 #               on the full NQ 1h and ES 5m files (the datasets of the manifest) from bar 0 and from every skip, with
 #               the probe of field 12 appended ($T5_JOBS runs at a time, default 3; a run whose script, probe, tool and
@@ -88,7 +88,7 @@ say ""
 say "- file: \`$PINE\` sha256 \`$(sha $PINE)\` ($(wc -l < $PINE) lines); G2 baseline \`$BASE\` sha256 \`$(sha $BASE)\`"
 say "- git HEAD \`$(git rev-parse --short HEAD)\`; config line ($CONFF): \`$CONF\`"
 say "- tools: node $(node --version), PineTS $(node -e "console.log(require('./$VP/node_modules/pinets/package.json').version)" 2>/dev/null || echo '?'), validator $(node -e "console.log(require('./$VP/node_modules/pinescript-v6-validator/package.json').version)" 2>/dev/null || echo '?')"
-for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/reality_apex.mjs $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh $P5/t5/t5_eval.py $P5/t5_analysis/lead/mk_controls.py; do
+for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/reality_apex.mjs $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh $P5/t5/t5_eval.py $P5/t5/mk_controls.py; do
   say "  - \`$f\` sha256 \`$(sha $f)\`"; done
 say ""
 
@@ -174,7 +174,7 @@ if [ "$MSON" = 1 ] && [ -n "${C_SKIPS:-}" ]; then
     echo "probe \`$C_PROBE\` sha256 \`$(sha $C_PROBE)\`; evaluator python $($T5PY --version 2>&1); work dir $MSD; $T5J runs at a time" >> $MSO
     echo "classes: attributed targets \"$C_MSS\"; tail-only \"${C_MST:-}\"; seed-law \"${C_SEED:-}\"; 2H = $C_2H; skips $C_SKIPS; controls $C_CTRL" >> $MSO
     mkdir -p "$MSD/runs"
-    "$T5PY" -I $P5/t5_analysis/lead/mk_controls.py --base $PINE --out "$MSD" --controls "$C_CTRL" >> $MSO 2>&1 || ms=FAIL
+    "$T5PY" -I $P5/t5/mk_controls.py --base $PINE --out "$MSD" --controls "$C_CTRL" >> $MSO 2>&1 || ms=FAIL
   fi
   if [ "$ms" = PASS ]; then
     # one job per variant x dataset x {0, skips}: "variant dataset skip"

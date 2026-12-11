@@ -80,6 +80,11 @@ READINGS (also in notes/sessions_htf.md)
         "FOMC" for A-FOMC; the list format carries no name, so a plain tier-A event reads its New York clock time
         ("08:30 ET"); n4Min = (time_close - e) in whole minutes toward zero, positive after the release (ARCH
         §12.3's "+38 min" lies inside FOMC's [e - 5, e + 120) window only as minutes after e); the shown tier is "A".
+  R-72  Comparison mode (ARCH §20.2 R-72; notes/r72_coverage.md): M12 and M14 contain no comparison operator on float
+        operands, so they have no "m12_compare" / "m14_compare" key and compute the same in tv9 and raw. Their
+        comparisons are on Pine ints (time, time_close, event times and window edges in epoch ms, k, H, counts,
+        session ids and methods) or on bools (sessIn bits, thinWin, dataOK / afterStart masks stored as 0/1); the
+        session high / low is math.max / math.min (ref_s6.session_levels, R7 aggregation), a built-in.
 """
 from __future__ import annotations
 

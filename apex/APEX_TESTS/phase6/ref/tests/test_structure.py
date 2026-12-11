@@ -599,6 +599,111 @@ class TestDirectional(unittest.TestCase):
             ST.step_m18(ctx, T.EngineState(), T.BarView(ctx, 2), bo)
 
 
+class TestR72Coverage(unittest.TestCase):
+    """ARCH §20.2 R-72 / MATH §0.3 (RS-18, RS-19; notes/r72_coverage.md): every converted operator site of M08 and
+    M18 with constructed near-tie operands (within 5e-10 after nine-digit rounding); "tv9" is the default."""
+
+    def test_keys_default_and_validation(self):
+        ctx = make_ctx([FLAT] * 3)
+        self.assertEqual((ST.m08_compare(ctx), ST.m18_compare(ctx), ST.compare_mode(ctx)), ("tv9", "tv9", "tv9"))
+        self.assertEqual(ST.init_m08(ctx).cmp, "tv9")
+        self.assertEqual(ST.init_m08(make_ctx([FLAT] * 3, extra={"m08_compare": "raw"})).cmp, "raw")
+        for key in ("m08_compare", "m18_compare"):
+            with self.assertRaises(ValueError):
+                getattr(ST, key)(make_ctx([FLAT] * 3, extra={key: "tv8"}))
+
+    def test_m08_er20_den_near_tie(self):
+        # F-21 "0 when the sum is 0" (den > 0, an operator): closes 1 + k 1e-11 give den = 20 steps of ~1e-11
+        # = 2e-10, which rounds to 0 under tv9 (ER 0); raw divides (ER ~1). Steps of 1e-10 (den 2e-9) are no tie.
+        tiny = [(1.0 + k * 1e-11 + 0.5, 1.0 + k * 1e-11 - 0.5, 1.0 + k * 1e-11) for k in range(25)]
+        tv9 = make_ctx(tiny).series["m08_er20"]
+        raw = make_ctx(tiny, extra={"m08_compare": "raw"}).series["m08_er20"]
+        ref = S5.er20(np.array([c for _, _, c in tiny]), 20)
+        np.testing.assert_array_equal(raw, ref)                          # raw = ref_s5.er20 bit for bit
+        c = np.array([x for _, _, x in tiny])
+        for t in range(20, 25):
+            den = sum(abs(c[j] - c[j - 1]) for j in range(t - 19, t + 1))
+            self.assertTrue(0 < den < 5e-10 and T.round9(den) == 0.0, den)
+            self.assertEqual(float(tv9[t]), 0.0)
+            self.assertAlmostEqual(float(raw[t]), 1.0, delta=1e-3)
+        self.assertTrue(np.isnan(tv9[:20]).all() and np.isnan(raw[:20]).all())
+        step = [(1.0 + k * 1e-10 + 0.5, 1.0 + k * 1e-10 - 0.5, 1.0 + k * 1e-10) for k in range(25)]
+        np.testing.assert_array_equal(make_ctx(step).series["m08_er20"],
+                                      make_ctx(step, extra={"m08_compare": "raw"}).series["m08_er20"])
+        # er20_cmp directly, with an na close inside a window (na stays na in both modes)
+        cn = c.copy()
+        cn[22] = np.nan
+        a, b = ST.er20_cmp(cn, 20, "tv9"), ST.er20_cmp(cn, 20, "raw")
+        np.testing.assert_array_equal(np.isnan(a), np.isnan(b))
+        self.assertEqual(float(a[21]), 0.0)
+        self.assertGreater(float(b[21]), 0.9)
+
+    def test_m08_hysteresis_near_ties(self):
+        # F-21 thresholds (strict, RS-11) with v within 1e-12 of the threshold: equal under tv9, not under raw
+        e = 1e-12
+        cases = [  # (state, dwell, v, tv9 result, raw result)
+            (None, 0, 70.0 + e, (0, 0), (1, 0)),         # first valid: > 70 TREND only raw
+            (None, 0, 30.0 - e, (0, 0), (-1, 0)),        # first valid: < 30 RANGE only raw
+            (0, 5, 70.0 + e, (0, 6), (1, 0)),            # TRANSITION > 70
+            (0, 5, 30.0 - e, (0, 6), (-1, 0)),           # TRANSITION < 30
+            (-1, 5, 70.0 + e, (0, 0), (1, 0)),           # RANGE > 70 (tv9 still > 40: TRANSITION)
+            (-1, 5, 40.0 + e, (-1, 6), (0, 0)),          # RANGE > 40
+            (1, 5, 30.0 - e, (0, 0), (-1, 0)),           # TREND < 30 (tv9 still < 60: TRANSITION)
+            (1, 5, 60.0 - e, (1, 6), (0, 0)),            # TREND < 60
+        ]
+        for st, dw, v, want9, wantr in cases:
+            self.assertEqual(ST.trend_next(st, dw, v, "tv9"), want9, (st, dw, v))
+            self.assertEqual(ST.trend_next(st, dw, v, "raw"), wantr, (st, dw, v))
+            self.assertEqual(ST.trend_next(st, dw, v), want9)          # default tv9
+
+    def test_m08_step_reads_the_key(self):
+        # E8 end to end: erPct = 70 + 1e-12 from the first engine bar (constructed series) -> TRANSITION (tv9) /
+        # TREND (raw) on the first valid bar
+        for mode, want in (("tv9", 0), ("raw", 1)):
+            ctx = make_ctx([FLAT] * 12, extra={"m08_compare": mode})
+            ctx.series["m08_erPct"] = np.array([NAN] * 4 + [70.0 + 1e-12] * 8)
+            _, es, o8 = drive(ctx, m08=True)
+            self.assertEqual(es.m08.cmp, mode)
+            self.assertIsNone(o8[3].trState)
+            self.assertEqual(o8[4].trState, want, mode)
+
+    def test_m18_sum_q_near_tie(self):
+        # F-27: A_c and n_eff,rows are na unless sum q_k > 0 (operator). q = (1e-10, 0, 0) rounds to 0 under tv9
+        q, s = (1e-10, 0.0, 0.0), (1, 0, 0)
+        self.assertTrue(math.isnan(ST.consensus(q, s, "tv9")[0]))
+        self.assertEqual(ST.consensus(q, s, "raw"), (1.0, 1e-10))
+        self.assertTrue(math.isnan(ST.consensus(q, s)[0]))                                  # default tv9
+        self.assertTrue(math.isnan(ST.n_eff_rows(q, ST.RHO_DAY, "tv9")))
+        self.assertEqual(ST.n_eff_rows(q, ST.RHO_DAY, "raw"), 1.0)
+        self.assertEqual(ST.consensus((6e-10, 0.0, 0.0), s, "tv9")[0], 1.0)                 # rounds to 1e-9: no tie
+        rows = dict(htfTf="D", stfTf="240", exeTf="60")
+        tv9 = TestDirectional._step(self, _M13Rows(qH=1e-10, sH=1, **rows))
+        raw = TestDirectional._step(self, _M13Rows(qH=1e-10, sH=1, **rows), extra={"m18_compare": "raw"})
+        self.assertEqual((tv9.cmp, raw.cmp), ("tv9", "raw"))
+        self.assertTrue(math.isnan(tv9.Ac) and math.isnan(tv9.nEff))
+        self.assertEqual((raw.Ac, raw.nEff), (1.0, 1.0))
+
+    def test_m18_tilt_near_tie(self):
+        # RS-15: tilt = ftUp / (ftUp + ftDn), na unless ftUp + ftDn > 0 (operator): 2e-10 + 1e-10 rounds to 0
+        g = T.M17Last(ftUp=2e-10, ftDn=1e-10, ftNeither=1.0)
+        self.assertTrue(math.isnan(ST.tilt_up(g, "tv9")))
+        self.assertAlmostEqual(ST.tilt_up(g, "raw"), 2 / 3, places=12)
+        m17 = T.M17Out(geom=g)
+        self.assertTrue(math.isnan(TestDirectional._step(self, T.M13Out(), m17).tiltUp))
+        self.assertAlmostEqual(TestDirectional._step(self, T.M13Out(), m17, extra={"m18_compare": "raw"}).tiltUp,
+                               2 / 3, places=12)
+
+    def test_cmp_helper(self):
+        # MATH §0.3: an na operand makes every operator false; tv9 compares nine-digit rounded operands
+        for op in ("<", "<=", ">", ">=", "==", "!="):
+            self.assertFalse(ST._cmp(NAN, op, 0.0, "tv9"))
+            self.assertFalse(ST._cmp(0.0, op, NAN, "raw"))
+        self.assertTrue(ST._cmp(70.0 + 1e-12, "==", 70.0, "tv9"))
+        self.assertFalse(ST._cmp(70.0 + 1e-12, "==", 70.0, "raw"))
+        with self.assertRaises(ValueError):
+            ST._cmp(1.0, ">", 0.0, "tv8")
+
+
 def _mirror(hlc, axis=200.0):
     """Reflect bars through `axis`: high' = axis - low, low' = axis - high, close' = axis - close. F-08 and the S(5)
     machine are written for highs and mirrored for lows, so every up-side outcome becomes the down-side one."""

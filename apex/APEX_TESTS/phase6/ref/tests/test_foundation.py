@@ -559,6 +559,108 @@ class TestM01Step(unittest.TestCase):
 
 
 # =====================================================================================================================
+# R-72 coverage (ARCH §20.2 R-72; MATH §0.3; notes/r72_coverage.md): near-tie operands for every converted site
+# =====================================================================================================================
+
+
+def _r9_is_zero(x):
+    """True where 0 < x and x rounds to 0 at nine fractional digits (sutr_types.round9): a near tie with 0."""
+    return np.array([v > 0 and T.round9(float(v)) == 0.0 for v in np.asarray(x, dtype=np.float64)])
+
+
+class TestR72Coverage(unittest.TestCase):
+
+    def test_m02_compare_switch_lvr_ubl(self):
+        # RF-16 / F-03 / R-72: lvr and uBl need A > 0 and A-bar > 0 (operators). A range-1 line for 100 bars, then
+        # zero-range bars: A = (13/14)^k decays below 5e-10 near k = 289 while A-bar = 0.99^k stays far above, so on
+        # those bars tv9 rounds A to 0 (lvr, uBl na) and raw passes (lvr = ln(A / A-bar), uBl = sqrt(A A-bar)).
+        bars = flat_bars(100) + [bar(100.0, 100.0, 100.0, 100.0, T0 + (100 + i) * H1) for i in range(400)]
+        tv9, raw = make_ctx(bars), make_ctx(bars, extra={"m02_compare": "raw"})
+        a, ab = tv9.series["atr14"], tv9.series["atr100"]
+        np.testing.assert_array_equal(a, raw.series["atr14"])
+        tiny = np.flatnonzero(_r9_is_zero(a))
+        self.assertGreater(len(tiny), 100)
+        self.assertTrue((ab[tiny] > 1e-3).all())                               # A-bar is not the tie
+        for k in tiny[:3].tolist() + [int(tiny[-1])]:
+            self.assertTrue(math.isnan(tv9.series["lvr"][k]) and math.isnan(tv9.series["uBl"][k]))
+            self.assertEqual(raw.series["lvr"][k], math.log(a[k] / ab[k]))
+            self.assertEqual(raw.series["uBl"][k], math.sqrt(a[k] * ab[k]))
+        for name in ("lvr", "uBl"):
+            d = np.flatnonzero(~((tv9.series[name] == raw.series[name])
+                                 | (np.isnan(tv9.series[name]) & np.isnan(raw.series[name]))))
+            np.testing.assert_array_equal(d, tiny, err_msg=name)           # only the near-tie bars differ
+        self.assertEqual(F.m02_compare(tv9), "tv9")                            # R-72 default
+        with self.assertRaises(ValueError):
+            make_ctx(bars, extra={"m02_compare": "tv8"})
+
+    def test_m01_cost_state_tick_near_tie(self):
+        # RF-15 / §11.1: mintick > 0 and tick value > 0 are operators. mintick 3e-10 and a tick value of 2.5e-10
+        # (mintick 0.25, pointvalue 1e-9) round to 0 under tv9 -> INCOMPLETE; raw -> MANUAL / ESTIMATED
+        man = (1.0, 0.0, 0.0, 0.0)
+        btc = make_ctx(flat_bars(20), symbol="BTC", symbol_info={"mintick": 3e-10}).sym
+        self.assertEqual(F.cost_state(btc, "Manual", man, "tv9"), T.CostState.INCOMPLETE)
+        self.assertEqual(F.cost_state(btc, "Manual", man, "raw"), T.CostState.MANUAL)
+        self.assertEqual(F.cost_state(btc, "Manual", man), T.CostState.INCOMPLETE)        # default tv9
+        es_ = make_ctx(flat_bars(20), symbol="ES", symbol_info={"pointvalue": 1e-9}).sym
+        self.assertAlmostEqual(float(es_.tickVal), 2.5e-10, delta=1e-24)
+        for src, raw_want in (("Manual", T.CostState.MANUAL), ("Auto preset", T.CostState.ESTIMATED)):
+            self.assertEqual(F.cost_state(es_, src, man, "tv9"), T.CostState.INCOMPLETE, src)
+            self.assertEqual(F.cost_state(es_, src, man, "raw"), raw_want, src)
+        ok = make_ctx(flat_bars(20), symbol="ES", symbol_info={"pointvalue": 4e-9}).sym     # TV 1e-9: not a tie
+        self.assertEqual(F.cost_state(ok, "Manual", man, "tv9"), T.CostState.MANUAL)
+        # end to end: init_m01 reads m01_compare
+        inp = {"costSource": "Manual", "spreadRtTicks": 1.0}
+        for mode, want in (("tv9", T.DQ.BLOCKED), ("raw", T.DQ.OK)):
+            ctx = make_ctx(flat_bars(20), symbol="BTC", symbol_info={"mintick": 3e-10}, inputs=inp,
+                           extra={"m01_compare": mode})
+            es, outs = run_steps(ctx)
+            self.assertEqual(es.m01.cmp, mode)
+            self.assertEqual(outs[13].m01.dq["costs"], int(want), mode)
+
+    def test_m01_manual_c_zero_near_tie(self):
+        # R-75 c = 0 test (operators): an input of 1e-10 is 0 after nine-digit rounding (tv9: "enter costs"), not raw
+        self.assertTrue(F.manual_cost_zero("futures", (1e-10, 0.0, 0.0, 0.0), "tv9"))
+        self.assertFalse(F.manual_cost_zero("futures", (1e-10, 0.0, 0.0, 0.0), "raw"))
+        self.assertTrue(F.manual_cost_zero("crypto", (0.0, 0.0, 0.0, 2e-10)))              # default tv9
+        self.assertFalse(F.manual_cost_zero("crypto", (0.0, 0.0, 0.0, 2e-10), "raw"))
+        self.assertFalse(F.manual_cost_zero("futures", (6e-10, 0.0, 0.0, 0.0), "tv9"))     # rounds to 1e-9
+        self.assertTrue(F.manual_cost_zero("futures", (0.0, 0.0, 0.0, 5.0), "raw"))        # bp is off c on futures
+        with self.assertRaises(ValueError):
+            F.manual_cost_zero("futures", (0.0, 0.0, 0.0, 0.0), "tv8")
+
+    def test_m01_volume_sum_near_tie(self):
+        # RF-8 / F-22: sum_50 nz(volume) = 0 is an operator. Volume 1e-12 per bar: the 50-bar sum 5e-11 rounds to 0
+        # (tv9: DEGRADED), raw sees volume (WARMING before bar 99, then OK)
+        bars = flat_bars(120)
+        for b in bars:
+            b["volume"] = 1e-12
+        vol = np.array([b["volume"] for b in bars])
+        self.assertEqual(F.volume_dq(vol, 110, "crypto", "tv9"), T.DQ.DEGRADED)
+        self.assertEqual(F.volume_dq(vol, 110, "crypto", "raw"), T.DQ.OK)
+        self.assertEqual(F.volume_dq(vol, 50, "crypto", "raw"), T.DQ.WARMING)
+        self.assertEqual(F.volume_dq(vol, 110, "crypto"), T.DQ.DEGRADED)                     # default tv9
+        vol2 = np.full(120, 2e-11)                                                            # sum 1e-9: no tie
+        self.assertEqual(F.volume_dq(vol2, 110, "crypto", "tv9"), T.DQ.OK)
+        for mode, want in (("tv9", T.DQ.DEGRADED), ("raw", T.DQ.OK)):
+            _, outs = run_steps(make_ctx(bars, extra={"m01_compare": mode}))
+            self.assertEqual(outs[110].m01.dq["volume"], int(want), mode)
+
+    def test_cmp_helper(self):
+        # MATH §0.3: an na operand makes every operator false, != included; tv9 rounds both operands
+        c = F._cmp
+        for op in ("<", "<=", ">", ">=", "==", "!="):
+            self.assertFalse(c(NAN, op, 1.0, "tv9"))
+            self.assertFalse(c(1.0, op, None, "raw"))
+        self.assertTrue(c(0.1 + 0.2, "==", 0.3, "tv9"))
+        self.assertFalse(c(0.1 + 0.2, "==", 0.3, "raw"))
+        self.assertTrue(c(1.0 + 4e-10, "<=", 1.0, "tv9"))
+        self.assertFalse(c(1.0 + 4e-10, "<=", 1.0, "raw"))
+        self.assertTrue(c(1.0 + 6e-10, ">", 1.0, "tv9"))                     # rounds to 1.000000001
+        with self.assertRaises(ValueError):
+            c(1.0, ">", 0.0, "tv8")
+
+
+# =====================================================================================================================
 # Cross-checks against the Phase 5 references on real data-lab windows (adapted parts; bit-identical)
 # =====================================================================================================================
 

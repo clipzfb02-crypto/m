@@ -1,4 +1,6 @@
 """Builds the planted-control scratch copies of the R-67 control stage from base.pine (a copy of APEX_ULTIMATE.pine).
+Superseded for the gate (S9 part B) by apex/APEX_TESTS/phase5/t5/mk_controls.py, which keeps this file's control
+text byte for byte and adds the ruling checker's defects D1 and D2; this file stays as the lead's evidence.
 Scratch only: the controls are never committed into the .pine (BUILD_PLAN S9; ARCH §20.2 R-67).
 
 The lead's original three (PC-3, PC-HD8, PC-HD5; unchanged text) are extended, as the S9 FOLLOW-UP item 7 asks

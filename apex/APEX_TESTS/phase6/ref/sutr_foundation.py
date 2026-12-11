@@ -86,7 +86,15 @@ RF-14 atrE (series and M02Out) goes through sutr_types.atr_e (R-53: max(A, ATR20
 RF-15 GAP and the A > 0 guards use the nine-digit operator rounding (ref_s3 "tv9", TYPE §'float'); a comparison with
       an na operand is false, so GAP is false on bar 0 and while A[1] is na. Scenario key "m01_compare" = "tv9"
       (default, ARCH §20.2 R-72) / "raw" (the PineTS diagnostic of R-72's class (c) attribution, sutr_engine
-      RAW_COMPARE).
+      RAW_COMPARE). R-72 coverage (notes/r72_coverage.md): the same key also governs M01's other float operators,
+      the cost state's mintick > 0 and tick value > 0 [cost_state], the Manual c = 0 test [manual_cost_zero] and
+      the volume test sum_50 nz(volume) = 0 [volume_dq]. Those three helpers take `mode` (default "tv9"); M01 passes
+      its key. sutr_risk (manual_cost_zero) and sutr_volatility (volume_dq) call them with the default (tv9), so
+      their raw re-run keeps tv9 at these sites until they pass their own key (change request in the coverage note).
+      Input validation (minval 0) is not an operator and stays raw.
+RF-16 M02's float operators are the guards A > 0 and A-bar > 0 of lvr and uBl (F-03; ref_s3 lvr_of / u_of). Scenario
+      key "m02_compare" = "tv9" (default, R-72) / "raw". Before the R-72 coverage they were pinned to tv9 in both
+      modes (S3_PARAMS). TR, the RMAs and atrE's max are built-ins and compare raw [m02_compare, series_m02].
 """
 from __future__ import annotations
 
@@ -109,7 +117,7 @@ import ref_s6_sessions as S6  # noqa: E402  (Phase 5 S6 reference: break calenda
 from sutr_types import (  # noqa: E402
     ATR_GEOM_LEN, ATR_LEN, ATR_SLOW_LEN, COST_PRESET_TICKS, DQ, DQ_SUBSYSTEMS, GAP_ATR, HOLE_MS, INTEG_RING,
     WARMUP_BARS, BarOutputs, BarView, CostState, EngineState, EventListState, M01Out, M01State, M02Out, NaN,
-    RunContext, SymbolInfo, asset_class, atr_e, session_template,
+    RunContext, SymbolInfo, asset_class, atr_e, round9, session_template,
 )
 
 SUTR_FOUNDATION_VERSION = "1.0.0"
@@ -123,14 +131,41 @@ S3_PARAMS = {"atr_len": ATR_LEN, "slow_len": ATR_SLOW_LEN, "floor_len": ATR_GEOM
              "gap_compare": "tv9"}
 GAP_COMPARE = "tv9"
 COMPARE_MODES = ("tv9", "raw")
+_OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
+        "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
 
 
 def m01_compare(ctx: RunContext) -> str:
-    """RF-15: the operand rounding of M01's GAP and A > 0 comparisons (scenario "m01_compare", default tv9, R-72)."""
+    """RF-15: the operand rounding of M01's float operators: GAP, A > 0, and (R-72 coverage) the cost-state, Manual
+    c = 0 and volume-sum tests (scenario "m01_compare", default tv9, R-72)."""
     v = (ctx.scenario or {}).get("m01_compare", GAP_COMPARE)
     if v not in COMPARE_MODES:
         raise ValueError(f"scenario['m01_compare'] must be one of {COMPARE_MODES}, got {v!r}")
     return str(v)
+
+
+def m02_compare(ctx: RunContext) -> str:
+    """RF-16: the operand rounding of M02's float operators, the A > 0 and A-bar > 0 guards of lvr and uBl (scenario
+    "m02_compare", default tv9, R-72; "raw" = the PineTS diagnostic, sutr_engine RAW_COMPARE)."""
+    v = (ctx.scenario or {}).get("m02_compare", GAP_COMPARE)
+    if v not in COMPARE_MODES:
+        raise ValueError(f"scenario['m02_compare'] must be one of {COMPARE_MODES}, got {v!r}")
+    return str(v)
+
+
+def _cmp(a: Any, op: str, b: Any, mode: str) -> bool:
+    """A Pine operator on floats (MATH §0.3, ARCH §20.2 R-72): False when either operand is na (`!=` too); under
+    "tv9" both operands are rounded to nine fractional digits first (sutr_types.round9), under "raw" not."""
+    if mode not in COMPARE_MODES:
+        raise ValueError(f"comparison mode must be one of {COMPARE_MODES}, got {mode!r}")
+    if a is None or b is None:
+        return False
+    fa, fb = float(a), float(b)
+    if fa != fa or fb != fb:
+        return False
+    if mode == "tv9":
+        fa, fb = round9(fa), round9(fb)
+    return bool(_OPS[op](fa, fb))
 
 #: the session-template input (ARCH §17.5 group 5) -> template name (sutr_engine.build_context uses the same map)
 TEMPLATE_INPUT = {"CME": "CME", "FX": "FX", "crypto": "CRYPTO", "equity": "EQUITY"}
@@ -186,27 +221,30 @@ def hole_flags(time_ms: Any, close_ms: Any, template: Optional[str], hole_ms: in
     return out
 
 
-def cost_state(sym: SymbolInfo, cost_source: str, manual: Optional[Sequence[Any]] = None) -> CostState:
+def cost_state(sym: SymbolInfo, cost_source: str, manual: Optional[Sequence[Any]] = None,
+               mode: str = "tv9") -> CostState:
     """ARCH §11.1 cost state of a run (RF-6): Manual -> MANUAL; "Auto preset": futures whose root has an ARCH preset
     -> ESTIMATED, crypto -> ESTIMATED (12.5 bp), anything else INCOMPLETE ("enter costs"). mintick <= 0 (and, for
     futures, tick value <= 0) -> INCOMPLETE (ref_s13 cost_model). `manual` = the four Manual inputs (spread RT,
     slippage, cash fee, percent fee): Manual is INCOMPLETE iff its c is 0 on this symbol (ARCH §20.2 R-75,
-    `manual_cost_zero`), the rule sutr_risk applies too, so the costs chip and M22's plan agree."""
+    `manual_cost_zero`), the rule sutr_risk applies too, so the costs chip and M22's plan agree. `mode` is the
+    operand rounding of the float operators mintick > 0 and tick value > 0 (RF-15, R-72)."""
     tick = float(sym.mintick) if sym.mintick is not None else NaN
     tv = float(sym.tickVal) if sym.mintick is not None and sym.pointvalue is not None else NaN
     typ = str(sym.type)
     if cost_source == "Manual":
-        if manual_cost_zero(typ, manual if manual is not None else (0.0, 0.0, 0.0, 0.0)):
+        if manual_cost_zero(typ, manual if manual is not None else (0.0, 0.0, 0.0, 0.0), mode):
             return CostState.INCOMPLETE
-        if not tick > 0:
+        if not _cmp(tick, ">", 0.0, mode):
             return CostState.INCOMPLETE
-        if typ == "futures" and not tv > 0:
+        if typ == "futures" and not _cmp(tv, ">", 0.0, mode):
             return CostState.INCOMPLETE
         return CostState.MANUAL
     if cost_source != "Auto preset":
         raise ValueError(f"cost source {cost_source!r}; ARCH §17.5 group 3: Auto preset / Manual")
     if typ == "futures" and str(sym.root).upper() in COST_PRESET_TICKS:
-        return CostState.ESTIMATED if (tick > 0 and tv > 0) else CostState.INCOMPLETE
+        return CostState.ESTIMATED if (_cmp(tick, ">", 0.0, mode) and _cmp(tv, ">", 0.0, mode)) \
+            else CostState.INCOMPLETE
     if typ == "crypto":
         return CostState.ESTIMATED
     return CostState.INCOMPLETE
@@ -217,16 +255,17 @@ def _manual_costs(inp: Any) -> Tuple[Any, Any, Any, Any]:
     return (inp.spreadRtTicks, inp.slipSideTicks, inp.feeSideCash, inp.pctFeeBp)
 
 
-def manual_cost_zero(sym_type: str, manual: Sequence[Any]) -> bool:
+def manual_cost_zero(sym_type: str, manual: Sequence[Any], mode: str = "tv9") -> bool:
     """ARCH §20.2 R-75: True iff the Manual round-trip cost c is 0 on a symbol of this type, i.e. "nothing that
     applies to it was entered". c = (s_RT m + 2 eps m) mintick + 2 F / TV mintick on futures, or + 2 bp / 1e4 C on
     every other type, so the applicable inputs are (spread RT, slippage, cash fee) on futures and (spread RT,
-    slippage, percent fee) elsewhere. None is read as 0; a negative input raises (the inputs have minval 0)."""
+    slippage, percent fee) elsewhere. None is read as 0; a negative input raises (the inputs have minval 0, input
+    validation, not an operator). The "== 0" tests are float operators: `mode` "tv9" (default, R-72) / "raw"."""
     sp, sl, fee, bp = (0.0 if v is None else float(v) for v in manual)
     if min(sp, sl, fee, bp) < 0:
         raise ValueError(f"Manual cost inputs must be >= 0 (ARCH §17.5 minval 0), got {tuple(manual)}")
     used = (sp, sl, fee) if str(sym_type) == "futures" else (sp, sl, bp)
-    return all(v == 0.0 for v in used)
+    return all(_cmp(v, "==", 0.0, mode) for v in used)
 
 
 def events_dq(state: EventListState) -> DQ:
@@ -241,16 +280,16 @@ def event_list_state(ev_max: Optional[int], bar_time: int) -> EventListState:
     return EventListState.STALE if ev_max < int(bar_time) else EventListState.OK
 
 
-def volume_dq(volume: np.ndarray, i: int, sym_type: str) -> DQ:
+def volume_dq(volume: np.ndarray, i: int, sym_type: str, mode: str = "tv9") -> DQ:
     """RF-8: DEGRADED when volume is unavailable on bar i (wFeed 0 type, na volume, or Σ_50 nz(volume) = 0);
-    WARMING while i < 99; else OK."""
+    WARMING while i < 99; else OK. The "= 0" test is a float operator: `mode` "tv9" (default, R-72) / "raw"."""
     if str(sym_type).lower() in WFEED_ZERO_TYPES:
         return DQ.DEGRADED
     v = float(volume[i])
     if math.isnan(v):
         return DQ.DEGRADED
     w = np.asarray(volume[max(0, i - VOL_SUM_BARS + 1):i + 1], dtype=np.float64)
-    if float(np.sum(np.where(np.isnan(w), 0.0, w))) == 0.0:
+    if _cmp(float(np.sum(np.where(np.isnan(w), 0.0, w))), "==", 0.0, mode):
         return DQ.DEGRADED
     if i < VOL_WARM_BARS:
         return DQ.WARMING
@@ -278,8 +317,9 @@ def warm_text(i: int, warm: bool) -> str:
 def series_m02(ctx: RunContext) -> Dict[str, np.ndarray]:
     """Phase A (ARCH §4.1; MATH F-01..F-03): TR = ta.tr(true) (bar 0: high - low), A = RMA(TR, 14) (first value bar
     13), A-bar = RMA(TR, 100) (bar 99), ATR200 (bar 199), atrE = atr_e(A, ATR200) (R-53), lvr = ln(A/A-bar) and
-    uBl = sqrt(A A-bar) where A > 0 and A-bar > 0. Wilder RMA seeded as Pine: the SMA of the first n non-na values."""
-    s = S3.m02_series(ctx.high, ctx.low, ctx.close, S3_PARAMS)
+    uBl = sqrt(A A-bar) where A > 0 and A-bar > 0 (operators, rounded per m02_compare, RF-16). Wilder RMA seeded as
+    Pine: the SMA of the first n non-na values."""
+    s = S3.m02_series(ctx.high, ctx.low, ctx.close, dict(S3_PARAMS, gap_compare=m02_compare(ctx)))
     out = {k: np.asarray(s[k], dtype=np.float64) for k in M02_SERIES}
     a, f = out["atr14"], out["atr200"]
     out["atrE"] = np.array([atr_e(float(x), float(y)) for x, y in zip(a, f)], dtype=np.float64)   # RF-14
@@ -314,6 +354,7 @@ class M01StateX(M01State):
     evReport: Dict[str, Any] = field(default_factory=dict)
     evMax: Optional[int] = None
     blockedEvents: int = 0             # dqBlockedNow entries reported so far (smoke counter)
+    cmp: str = GAP_COMPARE             # m01_compare of the run (RF-15): the operand rounding of M01's float operators
 
 
 def series_m01(ctx: RunContext) -> Dict[str, np.ndarray]:
@@ -345,9 +386,11 @@ def init_m01(ctx: RunContext) -> M01StateX:
     if ctx.H > INTEG_RING:
         raise ValueError(f"H = {ctx.H} exceeds the {INTEG_RING}-bar integrity ring (ARCH §3.1 row 01)")
     events, rep = S6.parse_events(ctx.inputs.eventList or "")
-    return M01StateX(template=template_of(ctx), costState=int(cost_state(ctx.sym, ctx.inputs.costSource, _manual_costs(ctx.inputs))),
+    return M01StateX(template=template_of(ctx), costState=int(cost_state(ctx.sym, ctx.inputs.costSource,
+                                                                          _manual_costs(ctx.inputs),
+                                                                          m01_compare(ctx))),
                      events=list(events), evReport=dict(rep),
-                     evMax=max(e for e, _ in events) if events else None)
+                     evMax=max(e for e, _ in events) if events else None, cmp=m01_compare(ctx))
 
 
 def step_m01(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M01Out:
@@ -375,7 +418,7 @@ def step_m01(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         "volatility": DQ.OK if warm else DQ.WARMING,                             # RF-5
         "costs": COST_DQ[int(st.costState)],                                     # RF-6
         "events": events_dq(event_list_state(st.evMax, bar.time)),               # RF-7
-        "volume": volume_dq(ctx.volume, i, ctx.sym.type),                        # RF-8
+        "volume": volume_dq(ctx.volume, i, ctx.sym.type, st.cmp),               # RF-8 (operator mode RF-15)
         "feed": DQ.OK,                                                           # RF-9
     }
     dq = {k: int(dq[k]) for k in DQ_SUBSYSTEMS}

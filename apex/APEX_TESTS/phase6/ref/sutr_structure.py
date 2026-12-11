@@ -82,6 +82,17 @@ RS-16 EQ marks (F-09, E7 S4, R-54 EQ_ATR = 0.10): at the confirmation of a swing
       of the test nine-digit rounded) -> EQH/EQL, else HH/LH (HL/LL). The previous swing moves on even when A_t is na.
 RS-17 Box start window: [min low, max high] of bars t-9..t (ta.lowest/ta.highest(10)); an na inside the window gives an
       na edge, as ref_s5 (never on chart data with dataOK bars) [series_m03 m03_hh10 / m03_ll10].
+RS-18 R-72 coverage, M08 (notes/r72_coverage.md): the float operators are ER20's "0 when the sum is 0" guard (den > 0)
+      and the eight hysteresis thresholds of F-21 (first valid < 30 / > 70; TRANSITION < 30 / > 70; RANGE > 70 /
+      > 40; TREND < 30 / < 60). Scenario key "m08_compare" = "tv9" (default, ARCH §20.2 R-72) / "raw" (the PineTS
+      diagnostic, sutr_engine RAW_COMPARE). ta.percentrank's internal <= stays raw (a built-in), so erPct is the
+      same in both modes; ref_s5.er20 compares raw, so the tv9 guard is re-applied here [m08_compare, er20_cmp,
+      trend_next]. On percentiles of length 500 (multiples of 0.2, computed as 100 k / 500) the threshold tests
+      cannot differ between the modes; the guard differs only for 0 < den < 5e-10.
+RS-19 R-72 coverage, M18: the float operators are the sum q_k > 0 guards of A_c and n_eff,rows and the first-touch
+      tilt's ftUp + ftDn > 0. Scenario key "m18_compare" = "tv9" (default) / "raw" [m18_compare, consensus,
+      n_eff_rows, tilt_up, M18OutX.cmp]. M03's operators were already switched by "m03_compare" (RS-9); the
+      remaining M03 comparisons are math.max / math.min (raw built-ins), bar-index ints or na tests.
 """
 from __future__ import annotations
 
@@ -101,7 +112,7 @@ import numpy as np  # noqa: E402
 import refcommon as rc  # noqa: E402  (Phase 5 Pine-semantics helpers: round9, percentrank)
 import ref_s5_structure as S5  # noqa: E402  (Phase 5 S5 reference: pivots_f08, nr7 / onNR, er20, _r9)
 from sutr_types import (  # noqa: E402
-    BarOutputs, BarView, EngineState, M03Out, M08Out, M18Out, NaN, PivotEvent, RunContext,
+    BarOutputs, BarView, EngineState, M03Out, M08Out, M18Out, NaN, PivotEvent, RunContext, round9,
 )
 
 SUTR_STRUCTURE_VERSION = "1.0.0"
@@ -140,19 +151,50 @@ __all__ = [
     "SUTR_STRUCTURE_VERSION", "series_m03", "init_m03", "step_m03", "series_m08", "init_m08", "step_m08", "step_m18",
     "M03State", "M03OutX", "M08State", "M08OutX", "M18OutX", "compare_mode", "n_eff_rows", "consensus", "tilt_up",
     "trend_next", "RHO_DAY", "RHO_SCALP", "RCB_FB_UP", "RCB_FB_DN", "RCB_MSS_BULL", "RCB_MSS_BEAR", "RCB_EQH",
-    "RCB_EQL",
+    "RCB_EQL", "m08_compare", "m18_compare", "er20_cmp",
 ]
 
 
 # =====================================================================================================================
 # 1. Helpers
 # =====================================================================================================================
+def _compare_key(ctx: RunContext, key: str) -> str:
+    v = str((ctx.scenario or {}).get(key, COMPARE_DEFAULT))
+    if v not in ("tv9", "raw"):
+        raise ValueError(f"scenario[{key!r}] must be 'tv9' or 'raw', got {v!r}")
+    return v
+
+
 def compare_mode(ctx: RunContext) -> str:
     """RS-9: the operand rounding of the comparison operators ("tv9" default, "raw" by scenario['m03_compare'])."""
-    v = str((ctx.scenario or {}).get("m03_compare", COMPARE_DEFAULT))
-    if v not in ("tv9", "raw"):
-        raise ValueError(f"scenario['m03_compare'] must be 'tv9' or 'raw', got {v!r}")
-    return v
+    return _compare_key(ctx, "m03_compare")
+
+
+def m08_compare(ctx: RunContext) -> str:
+    """RS-18: the operand rounding of M08's float operators ("tv9" default, R-72; "raw" by scenario['m08_compare'])."""
+    return _compare_key(ctx, "m08_compare")
+
+
+def m18_compare(ctx: RunContext) -> str:
+    """RS-19: the operand rounding of M18's float operators ("tv9" default, R-72; "raw" by scenario['m18_compare'])."""
+    return _compare_key(ctx, "m18_compare")
+
+
+_OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
+        "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
+
+
+def _cmp(a: float, op: str, b: float, mode: str) -> bool:
+    """A Pine operator on floats (MATH §0.3, ARCH §20.2 R-72): False when either operand is na (`!=` too); under
+    "tv9" both operands are rounded to nine fractional digits first (refcommon.round9's rule), under "raw" not."""
+    if mode not in ("tv9", "raw"):
+        raise ValueError(f"comparison mode must be 'tv9' or 'raw', got {mode!r}")
+    fa, fb = float(a), float(b)
+    if fa != fa or fb != fb:
+        return False
+    if mode == "tv9":
+        fa, fb = round9(fa), round9(fb)
+    return bool(_OPS[op](fa, fb))
 
 
 def _window(x: np.ndarray, w: int, fn: Any) -> np.ndarray:
@@ -657,10 +699,34 @@ def step_m03(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 # =====================================================================================================================
 # 4. M08 Trend Engine (MATH F-21; REG TRD-01)
 # =====================================================================================================================
+def er20_cmp(close: Any, n: int = ER_LEN, mode: str = COMPARE_DEFAULT) -> np.ndarray:
+    """F-21 ER20 with the operator rounding of RS-18: ref_s5.er20 (den > 0 compared raw) for "raw"; for "tv9" the
+    guard den > 0 is taken on nine-digit operands, so a denominator in (0, 5e-10) reads as 0 and gives ER = 0. den is
+    re-summed in ref_s5's order (each window oldest to newest), so every other bar is ref_s5's value bit for bit."""
+    if mode not in ("tv9", "raw"):
+        raise ValueError(f"comparison mode must be 'tv9' or 'raw', got {mode!r}")
+    c = np.asarray(close, dtype=np.float64)
+    er = np.asarray(S5.er20(c, n), dtype=np.float64)
+    N = len(c)
+    if mode == "raw" or N <= n:
+        return er
+    d = np.abs(np.diff(c))
+    W = np.lib.stride_tricks.sliding_window_view(d, n)
+    den = W[:, 0].copy()
+    for k in range(1, n):
+        den = den + W[:, k]
+    t = np.arange(n, N)
+    with np.errstate(invalid="ignore"):
+        tie = (den > 0) & ~rc.cmp9(den, ">", 0.0) & ~np.isnan(er[t])
+    er[t[tie]] = 0.0
+    return er
+
+
 def series_m08(ctx: RunContext) -> Dict[str, np.ndarray]:
-    """Phase A: ER20 (ref_s5.er20; 0 when the denominator is 0; na before bar 20) and erPct = ta.percentrank(ER, 500)
-    (refcommon.percentrank, docs na rule: na until bar 520; raw comparisons)."""
-    er = np.asarray(S5.er20(np.asarray(ctx.close, dtype=np.float64), ER_LEN), dtype=np.float64)
+    """Phase A: ER20 (ref_s5.er20; 0 when the denominator is 0, the guard per m08_compare, RS-18; na before bar 20)
+    and erPct = ta.percentrank(ER, 500) (refcommon.percentrank, docs na rule: na until bar 520; raw comparisons,
+    a built-in)."""
+    er = er20_cmp(ctx.close, ER_LEN, m08_compare(ctx))
     pct = np.asarray(rc.percentrank(er, ER_PCT_LEN), dtype=np.float64)
     return {"m08_er20": er, "m08_erPct": pct}
 
@@ -671,6 +737,7 @@ class M08State:
     state: Optional[int] = None
     dwell: int = 0
     lastBar: int = -1
+    cmp: str = COMPARE_DEFAULT         # m08_compare (RS-18)
     counts: Dict[str, int] = field(default_factory=lambda: {"engineBars": 0, "naPct": 0, "switches": 0, "trend": 0,
                                                             "transition": 0, "range": 0})
 
@@ -683,35 +750,37 @@ class M08OutX(M08Out):
 
 
 def init_m08(ctx: RunContext) -> M08State:
-    return M08State()
+    return M08State(cmp=m08_compare(ctx))
 
 
-def trend_next(state: Optional[int], dwell: int, v: float) -> Tuple[Optional[int], int]:
+def trend_next(state: Optional[int], dwell: int, v: float, mode: str = COMPARE_DEFAULT) -> Tuple[Optional[int], int]:
     """One F-21 hysteresis step on an engine bar (ref_s5.trend_state, ties 'arch'): first valid -> RANGE if < 30,
     TREND if > 70, else TRANSITION, dwell 0; while dwell < 5: dwell + 1, no transition; TRANSITION: > 70 TREND,
     < 30 RANGE; TREND: < 30 RANGE, < 60 TRANSITION; RANGE: > 70 TREND, > 40 TRANSITION; a change resets dwell to 0,
-    else dwell + 1; na percentile -> hold."""
+    else dwell + 1; na percentile -> hold. The threshold tests are float operators (RS-18): `mode` "tv9" / "raw"."""
     if v != v:
         return state, dwell
+    lt = lambda x: _cmp(v, "<", x, mode)    # noqa: E731
+    gt = lambda x: _cmp(v, ">", x, mode)    # noqa: E731
     if state is None:
-        return (TR_RANGE if v < RG_ENTER else (TR_TREND if v > TR_ENTER else TR_TRANSITION)), 0
+        return (TR_RANGE if lt(RG_ENTER) else (TR_TREND if gt(TR_ENTER) else TR_TRANSITION)), 0
     if dwell < TR_DWELL:
         return state, dwell + 1
     new = state
     if state == TR_TRANSITION:
-        if v < RG_ENTER:
+        if lt(RG_ENTER):
             new = TR_RANGE
-        elif v > TR_ENTER:
+        elif gt(TR_ENTER):
             new = TR_TREND
     elif state == TR_RANGE:
-        if v > TR_ENTER:
+        if gt(TR_ENTER):
             new = TR_TREND
-        elif v > RG_EXIT:
+        elif gt(RG_EXIT):
             new = TR_TRANSITION
     else:
-        if v < RG_ENTER:
+        if lt(RG_ENTER):
             new = TR_RANGE
-        elif v < TR_EXIT:
+        elif lt(TR_EXIT):
             new = TR_TRANSITION
     if new != state:
         return new, 0
@@ -732,7 +801,7 @@ def step_m08(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     if v != v:
         st.counts["naPct"] += 1
     prev = st.state
-    st.state, st.dwell = trend_next(st.state, st.dwell, v)
+    st.state, st.dwell = trend_next(st.state, st.dwell, v, st.cmp)
     if prev is not None and st.state != prev:
         st.counts["switches"] += 1
     if st.state is not None:
@@ -744,19 +813,21 @@ def step_m08(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 # =====================================================================================================================
 # 5. M18 Directional Engine (MATH F-27; REG HTF-03; ARCH §3.1 row 18; R-47; R-54)
 # =====================================================================================================================
-def consensus(q: Tuple[float, float, float], s: Tuple[int, int, int]) -> Tuple[float, float]:
-    """(A_c raw, sum q_k): A_c = sum q_k s_k / sum q_k over (HTF, STF, EXE); na when sum q_k is not > 0 (F-27)."""
+def consensus(q: Tuple[float, float, float], s: Tuple[int, int, int],
+              mode: str = COMPARE_DEFAULT) -> Tuple[float, float]:
+    """(A_c raw, sum q_k): A_c = sum q_k s_k / sum q_k over (HTF, STF, EXE); na when sum q_k is not > 0 (F-27; the
+    operator per `mode`, RS-19)."""
     sq = q[0] + q[1] + q[2]
-    if not sq > 0:
+    if not _cmp(sq, ">", 0.0, mode):
         return NaN, sq
     return (q[0] * s[0] + q[1] * s[1] + q[2] * s[2]) / sq, sq
 
 
-def n_eff_rows(q: Tuple[float, float, float], rho: Tuple[float, float, float]) -> float:
+def n_eff_rows(q: Tuple[float, float, float], rho: Tuple[float, float, float], mode: str = COMPARE_DEFAULT) -> float:
     """n_eff,rows = (sum q_k)^2 / sum_j sum_k q_j q_k rho_jk, rho_kk = 1; rho = (top-mid, mid-chart, top-chart) on the
-    row pairs (HTF, STF), (STF, EXE), (HTF, EXE) (RS-14). na when sum q_k is not > 0."""
+    row pairs (HTF, STF), (STF, EXE), (HTF, EXE) (RS-14). na when sum q_k is not > 0 (operator per `mode`, RS-19)."""
     sq = q[0] + q[1] + q[2]
-    if not sq > 0:
+    if not _cmp(sq, ">", 0.0, mode):
         return NaN
     R = ((1.0, rho[0], rho[2]), (rho[0], 1.0, rho[1]), (rho[2], rho[1], 1.0))
     den = 0.0
@@ -766,12 +837,13 @@ def n_eff_rows(q: Tuple[float, float, float], rho: Tuple[float, float, float]) -
     return sq * sq / den
 
 
-def tilt_up(geom: Any) -> float:
-    """RS-15: P(up target first | one is touched) = ftUp / (ftUp + ftDn) from M17's K3 geometry; na without it."""
+def tilt_up(geom: Any, mode: str = COMPARE_DEFAULT) -> float:
+    """RS-15: P(up target first | one is touched) = ftUp / (ftUp + ftDn) from M17's K3 geometry; na without it or
+    when ftUp + ftDn is not > 0 (operator per `mode`, RS-19)."""
     if geom is None:
         return NaN
     a, b = float(geom.ftUp), float(geom.ftDn)
-    if a != a or b != b or not (a + b) > 0:
+    if a != a or b != b or not _cmp(a + b, ">", 0.0, mode):
         return NaN
     return a / (a + b)
 
@@ -807,16 +879,17 @@ class M18OutX(M18Out):
     rho: Optional[Tuple[float, float, float]] = None
     rhoSrc: str = ""
     tiltUp: float = NaN
+    cmp: str = COMPARE_DEFAULT         # m18_compare of the run (RS-19)
 
     @property
     def nEff(self) -> float:
         """n_eff,rows (F-27); na when sum q_k = 0; NotImplementedError when the rows in force are unknown (RS-14)."""
-        if not self.sumQ > 0:
+        if not _cmp(self.sumQ, ">", 0.0, self.cmp):
             return NaN
         if self.rho is None:
             raise NotImplementedError(f"M18 n_eff,rows needs the rows in force after auto-fit (R-54 rung keying): "
                                       f"{self.rhoSrc} (sutr_structure RS-14; engine change request EC-1)")
-        return n_eff_rows(self.q, self.rho)
+        return n_eff_rows(self.q, self.rho, self.cmp)
 
     def f_Ac(self, side: int) -> float:
         """BUILD_PLAN S5 interface f_Ac(side): A_c toward the marker side s (F-27: A_c = s * raw)."""
@@ -827,10 +900,11 @@ def step_m18(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     """E11: structure state (M03's sStr, RS-12), the raw MTF consensus A_c (RS-13), n_eff,rows (RS-14) and the
     first-touch tilt (RS-15). Stateless (ARCH §3.1 row 18: state "—")."""
     _need(bo, ("m03", "m13"), "M18 step_m18")
+    cm = m18_compare(ctx)
     m13 = bo.m13
     q = (float(m13.qH), float(m13.qS), float(m13.qE))
     s = (int(m13.sH), int(m13.sS), int(m13.sE))
-    ac, sq = consensus(q, s)
+    ac, sq = consensus(q, s, cm)
     rows, rung, src = _rows_of(ctx, m13)
     rho: Optional[Tuple[float, float, float]]
     if rows is not None:
@@ -841,4 +915,4 @@ def step_m18(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         rho = None
     geom = getattr(bo.m17, "geom", None) if bo.m17 is not None else None
     return M18OutX(sStr=int(bo.m03.sStr), Ac=float(ac), q=q, s=s, sumQ=float(sq), rows=rows, rung=rung, rho=rho,
-                   rhoSrc=src, tiltUp=tilt_up(geom))
+                   rhoSrc=src, tiltUp=tilt_up(geom, cm), cmp=cm)
