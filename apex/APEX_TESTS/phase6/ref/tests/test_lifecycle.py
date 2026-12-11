@@ -930,7 +930,7 @@ def stand_ins(insert_at=0, price=103.0):
                 f = (lambda ctx: {})
             elif fn.name.startswith("init_"):
                 f = (lambda ctx: None)
-            elif fn.name.startswith(("pre_bar_", "live_", "drawings_", "events_", "v1_", "v23_")):
+            elif fn.name.startswith(("pre_bar_", "live_", "drawings_", "events_", "v1_", "v23_", "audit_")):
                 continue
             elif fn.name == "step_m02":
                 f = (lambda ctx, es, bar, bo: T.M02Out(tr=1.0, atr14=1.0, atr100=1.0, atrE=1.0, lvr=0.0, uBl=1.0,

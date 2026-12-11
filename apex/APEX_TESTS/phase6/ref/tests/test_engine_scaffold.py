@@ -317,6 +317,24 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(ctx.hc.H, 60)
         self.assertEqual(ctx.hc.rhoTpl, 1.0)
 
+    def test_monthly_close_is_the_next_calendar_month(self):
+        # foundation V-5: without closeTime a monthly bar closes one calendar month later (same UTC clock, day
+        # clamped), not time + 2,628,003 s; an unknown session template is refused with the allowed values
+        import datetime as dt
+        import pandas as pd
+        utc = dt.timezone.utc
+        t = [int(dt.datetime(2023, m, d, h, tzinfo=utc).timestamp() * 1000) for m, d, h in ((1, 1, 0), (1, 31, 5),
+                                                                                             (12, 1, 0))]
+        df = pd.DataFrame({"time": t, "open": [1.0] * 3, "high": [2.0] * 3, "low": [0.5] * 3, "close": [1.5] * 3})
+        ctx = E.build_context(df, {"symbol": "BTC", "tf": "M"})
+        want = [dt.datetime(2023, 2, 1, 0, tzinfo=utc), dt.datetime(2023, 2, 28, 5, tzinfo=utc),
+                dt.datetime(2024, 1, 1, 0, tzinfo=utc)]
+        self.assertEqual([int(x) for x in ctx.closeTime], [int(w.timestamp() * 1000) for w in want])
+        ctx3 = E.build_context(df, {"symbol": "BTC", "tf": "3M"})
+        self.assertEqual(int(ctx3.closeTime[0]), int(dt.datetime(2023, 4, 1, tzinfo=utc).timestamp() * 1000))
+        with self.assertRaises(ValueError):
+            E.build_context(df, {"symbol": "BTC", "tf": "M"}, True, {"sessTemplate": "Tokyo"})
+
     def test_readme_lists_every_signature(self):
         with open(os.path.join(REF, "README.md"), encoding="utf-8") as f:
             readme = f.read()

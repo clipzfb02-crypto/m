@@ -5,8 +5,12 @@ Datasets: the first 2,000 bars of NQ 1h, ES 5m and BTC 1h from the data lab, and
 sutr_foundation.py (M01 and M02 have no upstream module; no stand-ins are used). The step functions are wrapped only
 to collect their outputs. Prints operation counts and invariant counters only (no pre-registered statistic).
 
-    $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/smoke_foundation.py
+    $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/smoke_foundation.py [--plain]
+
+--plain runs the whole engine (E0-E17, Phase C) with every other module from its SUT-R provider file, so M01/M02 are
+checked inside a plain run; the default stops at E0.
 """
+import argparse
 import json
 import os
 import sys
@@ -30,6 +34,7 @@ import sutr_types as T  # noqa: E402
 
 STRESS = os.path.normpath(os.path.join(REF, "..", "..", "..", "validation", "stress", "out"))
 BARS = 2000
+UPTO = "E0"           # --plain: None (the full engine with every provider file)
 
 
 def collecting_provider(store):
@@ -51,7 +56,7 @@ def check(label, candles, scenario):
     store = {"m02": {}, "m01": {}}
     trace = []
     t0 = time.perf_counter()
-    out = E.run(candles, scenario, upto="E0", providers={"sutr_foundation": collecting_provider(store)}, trace=trace)
+    out = E.run(candles, scenario, upto=UPTO, providers={"sutr_foundation": collecting_provider(store)}, trace=trace)
     dt = time.perf_counter() - t0
     rec = out["records"]
     n = out["meta"]["n"]
@@ -113,7 +118,15 @@ def check(label, candles, scenario):
     return sum(inv.values())
 
 
-def main():
+def main(argv=None):
+    global UPTO
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--plain", action="store_true",
+                    help="run the full engine (E0-E17) with every module from its SUT-R provider file")
+    a = ap.parse_args(argv)
+    UPTO = None if a.plain else "E0"
+    if a.plain:
+        print("--plain: the full engine E0-E17 with every provider file (M01/M02 outputs collected)")
     total = 0
     for sym_tf, sym, tf in (("NQ_1h", "NQ", "60"), ("ES_5m", "ES", "5"), ("BTC_1h", "BTC", "60")):
         try:

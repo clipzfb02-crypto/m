@@ -200,6 +200,8 @@ def main(argv=None):
     ap.add_argument("--data", nargs="+", default=["NQ_1h", "ES_5m"])
     ap.add_argument("--no-variants", action="store_true")
     ap.add_argument("--no-stress", action="store_true")
+    ap.add_argument("--plain", action="store_true",
+                    help="accepted for uniformity with the other smokes: this smoke always runs every provider file")
     a = ap.parse_args(argv)
     print("real: every SUT-R provider file (M01-M26; M11, M15, M19 excluded by the engine); no stand-ins")
     ok = True

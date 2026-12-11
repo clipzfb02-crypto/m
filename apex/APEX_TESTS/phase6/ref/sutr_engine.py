@@ -26,6 +26,8 @@ False (the last bar is a partial real-time bar) or one flag per bar.
 """
 from __future__ import annotations
 
+import calendar
+import datetime as _dt
 import importlib.util
 import os
 import sys
@@ -666,8 +668,23 @@ def _lower_loader(scenario: Dict[str, Any], t_lo: Optional[int] = None,
 
 #: ARCH §17.5 session-template input values -> sutr_types template names (RHO_TPL keys via rho_key)
 SESS_TEMPLATES = {"CME": "CME", "FX": "FX", "crypto": "CRYPTO", "equity": "EQUITY"}
-#: charts from this TF up need closeTime (calendar months; foundation V-5)
+#: charts from this TF up are calendar months: without closeTime the close is the next calendar boundary (foundation V-5)
 MONTH_SEC = 28 * 86_400
+_EPOCH = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
+
+
+def _month_close(t_ms: np.ndarray, months: int) -> np.ndarray:
+    """Close time of monthly bars given only their open times (foundation V-5): the open plus `months` calendar
+    months, same UTC wall clock, the day clamped to the month's length. time + tf (2,628,003 s per month) would leave
+    up to ~14 h between a 31-day month's close and the next open, a false HOLE under no template or CRYPTO."""
+    out = np.empty(len(t_ms), dtype=np.int64)
+    for i, v in enumerate(t_ms):
+        d = _EPOCH + _dt.timedelta(milliseconds=int(v))
+        m0 = d.month - 1 + months
+        y, m = d.year + m0 // 12, m0 % 12 + 1
+        e = d.replace(year=y, month=m, day=min(d.day, calendar.monthrange(y, m)[1]))
+        out[i] = (e - _EPOCH) // _dt.timedelta(milliseconds=1)
+    return out
 
 
 def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confirmed: Union[bool, Sequence[bool]] = True,
@@ -699,10 +716,12 @@ def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confi
     tpl = default_template(sym, tf_sec) if inp.sessTemplate == "Auto" else rho_key(
         SESS_TEMPLATES[inp.sessTemplate], tf_sec)
     hc = derive_constants(H, tf_sec, RHO_TPL[tpl], inp.wCal)
-    if a["closeTime"] is None and tf_sec >= MONTH_SEC:
-        raise NotImplementedError("a monthly chart needs closeTime per bar: time + tf (2,628,003 s) is not a "
-                                  "calendar month (foundation V-5); pass candles with closeTime")
-    ct = a["closeTime"] if a["closeTime"] is not None else a["time"] + tf_ms
+    if a["closeTime"] is not None:
+        ct = a["closeTime"]
+    elif tf_sec >= MONTH_SEC:
+        ct = _month_close(a["time"], max(1, int(round(tf_sec / 2_628_003))))
+    else:
+        ct = a["time"] + tf_ms
     reg = registry or Registry()
     ctx = RunContext(n=n, tf=tf, tfSec=tf_sec, tfMs=tf_ms, sym=sym, inputs=inp, mode=int(Mode[inp.mode]), H=H,
                      hNote=note, hc=hc, time=a["time"], closeTime=np.asarray(ct, dtype=np.int64), open=a["open"],

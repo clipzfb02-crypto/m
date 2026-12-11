@@ -7,10 +7,13 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) and prints no
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data ES_5m --mode FAST --twice   # + determinism (2 runs)
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data BTC_1h --last 10000 --prior none
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQL_5m --symbol NQ --bars 20000 --json out.json
+    $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data GC_1h_vendor --symbol GC     # TF from the "1h" part
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --last 2000 --lower 5=NQ_5m   # R7 intrabars
 
-Printed: bars, engine bars, wall time and ms per bar; every invariant counter of M26 that is not 0 (and their sum, the
-record field invHits on the last bar); the end-of-run audit (sutr_debug.audit_m26, meta['audit']); the M26 reports
+Printed: bars, engine bars, wall time and ms per bar; operation counts summed over the engine bars (pivots, M04
+inserts / merges / arrival refusals / pool events, M06 lifecycle transitions, M07 FVGs and candidates, M12 levels,
+M13 new periods, M21 probes issued / resolved / discarded, drift resets); every invariant counter of M26 that is not 0
+(and their sum, the record field invHits on the last bar); the end-of-run audit (sutr_debug.audit_m26, meta['audit']); the M26 reports
 (not violations); the maximum per-bar collection sizes of the record (nPool, nReg, ...); the first violations M26
 logged; the record field count; and the SHA-256 of the whole output (records, plots, alerts, drawings), which two
 identical runs must reproduce (--twice). Exit status 1 on an exception, an invariant hit, an audit violation or a
@@ -85,11 +88,45 @@ def load(data: str, bars=None, skip=None, last=None):
     return df.reset_index(drop=True)
 
 
+OPS = ("m03Pivots", "m04Inserted", "m04Merged", "m04ArrivalRejected", "m04Events", "m06Events", "m07NewFvg",
+       "m07ToInsert", "m07ToInsertHtf", "m12Levels", "m13NewD", "m13NewW", "m13NewM", "m21Issued", "m21Resolved",
+       "m21Discarded", "m21DriftFired")
+
+
+class OpsEngine(E.Engine):
+    """The plain engine plus operation counts read from each engine bar's outputs (bo); it changes nothing."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.ops = {k: 0 for k in OPS}
+
+    def _engine_bar(self, bar, bo):
+        super()._engine_bar(bar, bo)
+        o = self.ops
+        o["m03Pivots"] += len(bo.m03.pivots)
+        o["m04Inserted"] += len(bo.m04.inserted)
+        o["m04Merged"] += len(bo.m04.merged)
+        o["m04ArrivalRejected"] += len(bo.m04.arrivalRejected)
+        o["m04Events"] += len(bo.m04.events)
+        o["m06Events"] += len(bo.m06.events)
+        o["m07NewFvg"] += len(bo.m07.newFvg)
+        o["m07ToInsert"] += len(bo.m07.toInsert)
+        o["m07ToInsertHtf"] += len(bo.m07.toInsertHtf)
+        o["m12Levels"] += len(bo.m12.levels)
+        o["m13NewD"] += int(bool(bo.m13.newD))
+        o["m13NewW"] += int(bool(bo.m13.newW))
+        o["m13NewM"] += int(bool(bo.m13.newM))
+        o["m21Issued"] += int(bo.m21i.nIssued)
+        o["m21Resolved"] += int(bo.m21r.nResolved)
+        o["m21Discarded"] += int(bo.m21r.nDiscarded)
+        o["m21DriftFired"] += int(bool(bo.m21r.driftFired))
+
+
 def run_once(df, symbol: str, tf: str, inputs, scenario_extra):
     sc = {"symbol": symbol, "tf": tf}
     sc.update(scenario_extra)
     ctx = E.build_context(df, sc, True, inputs)
-    eng = E.Engine(ctx)
+    eng = OpsEngine(ctx)
     t0 = time.time()
     out = eng.run()
     dt = time.time() - t0
@@ -108,6 +145,7 @@ def summary(out, eng, dt) -> dict:
     return {"n": n, "engineBars": int(sum(rec["engine"])), "sec": round(dt, 2),
             "msPerBar": round(1000.0 * dt / max(1, n), 3), "invHitsLast": rec["invHits"][-1] if n else 0,
             "invNonZero": nz, "audit": out["meta"].get("audit"), "reports": dict(getattr(st26, "reports", {}) or {}),
+            "ops": dict(getattr(eng, "ops", {}) or {}),
             "maxSizes": sizes, "firstBad": list(getattr(st26, "firstBad", []) or [])[:10],
             "recordFields": len(rec), "plots": len(out["plots"]), "objectsNonMarker": objs, "digest": digest(out)}
 
@@ -129,7 +167,9 @@ def main(argv=None) -> int:
     ap.add_argument("--json", default=None, help="write the summary as JSON here")
     a = ap.parse_args(argv)
     sym = a.symbol or a.data.split("_")[0]
-    tf = TF_OF_SUFFIX[a.data.split("_")[-1]]
+    tf = next((TF_OF_SUFFIX[p] for p in reversed(a.data.split("_")) if p in TF_OF_SUFFIX), None)
+    if tf is None:
+        ap.error(f"no TF suffix ({', '.join(TF_OF_SUFFIX)}) in the data name {a.data}")
     df = load(a.data, a.bars, a.skip, a.last)
     inputs = {"mode": a.mode}
     if a.display:
