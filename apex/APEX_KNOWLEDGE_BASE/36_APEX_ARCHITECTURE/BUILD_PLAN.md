@@ -34,11 +34,11 @@
 - **Collections:** every `array.new*` has a stated maximum ≤ 100,000 and every map ≤ 50,000 pairs (the ARCH §6.4 table is the reference).
 - **Drawings:** every past x goes through `f_x`, and every future x is ≤ `bar_index` + 500.
 
-**Milestone gate (after S9, S14 and S20), added to G1-G6:** start-point parity, `repaint_test.mjs … --mode start --skips 250,1000,1009 --tail 1000 --min-agree 0.98 --converge-within <2H>` on NQ 1h and ES 5m, full files (OFFLINE_TOOLCHAIN T5; the prime skip 1,009 per ARCH §20.2 R-67). Signal and target plots must reach ≥ 98% agreement over the last 1,000 bars, and disagreements must vanish within 2·H bars, read strictly as OFFLINE_TOOLCHAIN T5 pre-registers: the harness's `bars_to_converge` (last disagreeing bar + 1 − the later start) must be ≤ 2·H. Episode lengths (runs of disagreeing bars) are logged beside it but do not decide whether a step passes. A change of reading is declared before the run (OFFLINE_TOOLCHAIN §11 issue 10). Declared history-dependent displays are reported, not gated. For the marker-event, state, stop and CRR′ plots, the 2·H rule applies to disagreements not attributed to a history-dependent check (ARCH §20.2 R-65, VALIDATION_PLAN DEV-49); attributed ones are reported, and the ≥ 98% tail agreement still binds. For the target plots, the 2·H rule applies to the disagreements not attributed under ARCH §20.2 R-67 (VALIDATION_PLAN DEV-50). That rule has:
+**Milestone gate (after S9, S14 and S20), added to G1-G6:** start-point parity, `repaint_test.mjs … --mode start --skips 250,1000,1009 --tail 1000 --min-agree 0.98 --converge-within <2H>` on NQ 1h and ES 5m, full files (OFFLINE_TOOLCHAIN T5; the prime skip 1,009 per ARCH §20.2 R-67). Signal and target plots must reach ≥ 98% agreement over the last 1,000 bars, and disagreements must vanish within 2·H bars, read strictly as OFFLINE_TOOLCHAIN T5 pre-registers: the harness's `bars_to_converge` (last disagreeing bar + 1 − the later start) must be ≤ 2·H. Episode lengths (runs of disagreeing bars) are logged beside it but do not decide whether a step passes. A change of reading is declared before the run (OFFLINE_TOOLCHAIN §11 issue 10). Declared history-dependent displays are reported, not gated. For the marker-event, state, stop and CRR′ plots, the 2·H rule applies to disagreements not attributed to a history-dependent check (ARCH §20.2 R-65, VALIDATION_PLAN DEV-49); attributed ones are reported, and the ≥ 98% tail agreement still binds. For the target plots, the 2·H rule applies to the disagreements not attributed under ARCH §20.2 R-67 (VALIDATION_PLAN DEV-50, corrected by DEV-52). That rule has:
 - typed causes W, P, U and S, read from a test-time probe and recomputed from OHLC, failing closed;
 - attributed bars other than W capped at 2% of the compared bars;
 - lint L-BIX;
-- planted controls PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 (S9 card), which must each FAIL, with the unmodified copy PASSING, before the step's result is read.
+- planted controls PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 (S9 card), which must each FAIL, with the unmodified copy PASSING, before the step's result is read. A control also FAILS when it leaves an unattributed disagreement on a bar where the unmodified copy has none (R-67).
 
 ATR-unit float plots ("DOL Dist ATR [L2]" and later ones) follow the seed-law class (R-68). Neither is "reported, not gated".
 
@@ -291,23 +291,23 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **M15:** the `Feat` type and ≈ 30 registry rows built on bar 0, with the values updated per confirmed bar (directional weight 0).
 - **Interfaces:** `pctDs`/`pctRaw`; `vState`; `terc`; `shockAge`; `wV`; `rvol`; `thinFlag`; `regimeLbl`; `fxReg`.
 - **Acceptance:**
-  - G1-G6 and the **milestone gate** on NQ 1h and ES 5m (full files), skips 250, 1,000 and 1,009 (ARCH §20.2 R-67, R-68; VALIDATION_PLAN DEV-50):
+  - G1-G6 and the **milestone gate** on NQ 1h and ES 5m (full files), skips 250, 1,000 and 1,009 (ARCH §20.2 R-67, R-68; VALIDATION_PLAN DEV-50, DEV-52):
     - **targets** ("DOL Price", "Swept DOL Price"): tail agreement ≥ 98% on all disagreements. The 2·H rule applies to the disagreements not attributed by the typed causes W, P, U and S. Attributed bars other than W are ≤ 2% of the compared bars and are reported by cause;
     - **"DOL Dist ATR [L2]":** seed-law class (R-68), with n\* reported. It is gated, not "reported";
     - **`vState` and `Vol percentile`** are declared history-dependent: tail agreement ≥ 98% over the last 1,000 bars is gated, and `bars_to_converge` and episodes are reported (ARCH §20.2 R-31);
     - **probe:** appended at test time; the `.pine` ships no plot for it. Until S20's milestone, transient record hooks (arrays, no plots) are allowed, and every plot must be identical with and without them. It exports:
       - the selection inputs (key, wS, kind, state, price);
-      - a near-set export per side;
+      - a near-set export per side (src, kind, state and price of each member; P's presence test matches on these, not on the key, ARCH §20.2 R-67);
       - records of the R-53 ejection and re-entry decisions (key, raw quantity, the engine's unit, ran flags);
       - ATR14, ATR200 and atrE.
       The evaluator recomputes the units from OHLC. An unrecorded decision or a near-set overflow is unattributed;
-    - **lint L-BIX** (blocking): no `bar_index` modulus or absolute `bar_index` test in §13 except the named exceptions (`firstBarTime`, display-only, ARCH §20.2 R-69);
-    - **planted controls first.** They are scratch copies, never committed into the `.pine`. Each must FAIL the milestone evaluation, and the unmodified copy must PASS, on the same files, before the S9 result is read. If a control passes, or never reaches a selection input, the step stops and goes to the architect:
+    - **lint L-BIX** (blocking): no `bar_index` modulus or absolute `bar_index` test in §13 except the named exception, the FX_WV DQ label `bar_index < WV_FROM` (line 4534 of the S9 file; the §07 labels at lines 2124-2125 are outside §13). From S17 it also flags any read of `firstBarTime` in §13 or in a `plot()` (ARCH §20.2 R-69);
+    - **planted controls first.** They are scratch copies, never committed into the `.pine`. Each must FAIL the milestone evaluation (a failed verdict, or an unattributed disagreement on a bar where the unmodified copy has none, ARCH §20.2 R-67), and the unmodified copy must PASS, on the same files, before the S9 result is read. If a control passes, or never reaches a selection input, the step stops and goes to the architect:
       - PC-1: registry re-entry runs on `bar_index % 7 == 0` instead of τ mod 5;
       - PC-3: a phantom BSL at the high and an SSL at the low of the first engine bar with ATR14, inserted through the M04 insert API (`SRC_SWING`) and left to the normal lifecycle;
       - PC-5: re-entry runs on `bar_index % 5 == 0` (visible only at the prime skip 1,009, or to L-BIX);
       - PC-HD5: FVG_MIN's unit is the mean true range since the first bar, `ta.cum(ta.tr(true)) / (bar_index + 1)`;
-      - PC-HD7: oldest-first eviction at the pool cap, run on NQ 1h, where the cap of 40 is reached. If it is not exercised there, the cap is lowered in the control and in its unmodified twin alike;
+      - PC-HD7: oldest-first eviction at the pool cap, run on NQ 1h. At the cap of 40 it is not exercised (the pool first fills at bar 3,893 and no selection input changes), so the cap is lowered in the control and in its unmodified twin alike (16 is exercised);
       - PC-HD8: point levels confirmed on bars < 50 skip the sweep transition (sticky levels);
   - **behavioural parity:**
     - Hys-B states equal `e4lib.classify` (E4 Python) with **0 mismatches after warm-up** on NQ 1h and ES 5m (the E14 P4 standard);
@@ -539,7 +539,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - the target tooltip reads, for example, "formed Wed 21 Jan 13:45 NY [L1] · age 2,978 bars [L2]" (age = `bar_index` − `confBar`);
   - when formT is before the chart's first bar, the tooltip adds "Formed before this chart's first bar (Tue 20 Jan 10:55 NY): trades before that bar are not checked [L1]";
   - the Detailed panel shows once "History starts Tue 20 Jan 10:55 NY [L1]. Levels that formed before it are not known; a chart with more history can show an older untraded level as the target [L1].";
-  - `var int firstBarTime = time` is read only by this display code, never in §13 and never in a `plot()`; it is L-BIX's named exception;
+  - `var int firstBarTime = time` is read only by this display code, never in §13 and never in a `plot()`; L-BIX flags any read of it in §13 or in a `plot()`;
   - no "%", no L5 word, and no "stale" or "fresh" wording (C-20).
 - **Lint switched on:** L-TAG (blocking).
 - **Interfaces:** `viewIn`, `lookIn`; `colBuy`, `colSell`; `f_render*` helpers.

@@ -12654,8 +12654,8 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
 2. **Lint L-BIX** in `lint_apex.sh`, blocking from S9:
    - **What it flags:** in §13 (the engine), `bar_index` used with `%`, and `bar_index` compared (`<`, `<=`, `>`, `>=`, `==`, `!=`) with a literal or a `const`. Differences such as `bar_index - confBar` are allowed.
    - **Exceptions:** only through the existing suppression comment, with a reason.
-   - **Named exceptions now:** the DQ warm-up labels `bar_index < 13` and `bar_index < 99` (lines 2124-2125). Before suppressing them, check that they feed no gated plot and no selection input; if they do, return to the architect.
-   - **From S17:** `firstBarTime`, which is display-only (R-69).
+   - **Named exception now:** the FX_WV DQ warm-up label `bar_index < WV_FROM` (line 4534; `WV_FROM` = 99 is a `const`). The §07 labels `bar_index < 13` and `bar_index < 99` (lines 2124-2125) are outside §13, so L-BIX does not flag them [corrected by the S9 T5 ruling check]. Before suppressing it, check that it feeds no gated plot and no selection input; if it does, return to the architect.
+   - **From S17:** L-BIX also flags any read of `firstBarTime` in §13 or in a `plot()`; it is display-only (R-69).
    - **Self-test:** add a planted `bar_index % 5` case to `lint_controls/` and `lint_selftest.sh`; L-BIX must flag it.
 3. **Probe**, appended at test time (`--append apex/APEX_TESTS/phase5/probes/S9_t5_probe.pine`).
    - **Transient hooks in the engine.** No plots. Each is marked "T5 probe hook (transient; removed at S20 after its milestone)":
@@ -12664,16 +12664,16 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
      - per-bar flags "re-entry ran" and "ejection ran".
    - **What the probe plots each bar:**
      - the selection inputs: the displayed target, the nearest in-band live candidate (0.25 ≤ d ≤ 6), and the challenger. For each: kind, keyTk, formT, wS, state, price and src. wS is formT − SW_P bars for chart swings, formT − 1 bar for chart FVGs, and `wT0` otherwise;
-     - the near set per side: every live candidate (st ∈ {4, 5, 6, 11}) with d ≤ RETAIN_HI, in K ≥ 16 slots, plus the count. A count > K is an overflow and counts as unrecorded;
-     - up to M ≥ 8 decision records, plus their count. A count > M is an overflow and counts as unrecorded;
+     - the near set per side: every live candidate (st ∈ {4, 5, 6, 11}) with d ≤ RETAIN_HI, as (src, kind, state, price), in K ≥ 32 slots, plus the count (the S9 T5 ruling check measured up to 16 on ES 5m and 22 on NQ 1h, both sides together). A count > K is an overflow and counts as unrecorded;
+     - up to M ≥ 16 decision records, plus their count (measured: up to 14 on ES 5m and 13 on NQ 1h, on registry re-entry bursts). A count > M is an overflow and counts as unrecorded;
      - ATR14, ATR200 and atrE.
 4. **Evaluator.** Either `gate_eval.mjs` or a Python tool run through the venv (`python -I`), called by `step_gate.sh`; its verdict gates. It reads both runs' JSON.
    - **The four causes:**
      - W;
-     - P, with two-way membership through the near set. A chart-sourced input with wS < T0 is valid only in the full run.
+     - P, with two-way membership through the near set, matched on (src, kind, price, state) and never on the key (a registry level's formT can differ between the runs). A chart-sourced input with wS < T0 is valid only in the full run.
      - P's OHLC liveness: no trade-through of a point level, and no delivery at CE of a zone, on the holding run's own bars from arrival to j;
      - U, with ATR14, ATR200 and atrE recomputed from OHLC from each run's first bar. The exported unit must match within 1e-9. The outcomes must straddle 15 (ejection) or 10 (re-entry), and both runs must have run re-entry on that bar;
-     - S, with c_sel = 2.
+     - S, with c_sel = 2, counted only from a bar attributed by W, P or U (S does not chain from an S bar).
    - **Verdict rules:**
      - "Swept DOL Price" takes the lag from "DOL Price" on j − 1;
      - fail-closed;
@@ -12682,9 +12682,9 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
      - unattributed `bars_to_converge` ≤ 120.
    - **The R-68 seed-law class for "DOL Dist ATR [L2]":**
      - it takes "DOL Price"'s verdict on bars where "DOL Price" disagrees;
-     - otherwise it needs the numerator identity, the seed law (α = 13/14 from later bar 14), j < n\*, and n\* ≤ 324.
+     - otherwise it needs the numerator identity (checked as X = abs(P − C)/U on each run within 1e-9·max(1, abs(X)); R-68), the seed law (α = 13/14 from later bar 14), j < n\*, and n\* ≤ 324.
    - **Report:** causes, episodes, `bars_to_converge` (all, attributed and unattributed), the cap share, and n\*.
-   - **Unit tests on synthetic pairs:** each cause, positive and negative; an overflow; an unrecorded decision; a chart-sourced pre-start object in the later run; a sticky level.
+   - **Unit tests on synthetic pairs:** each cause, positive and negative; an overflow; an unrecorded decision; a chart-sourced pre-start object in the later run; a sticky level; an S run longer than c_sel after the last W, P or U bar.
 5. **`gate_steps.conf`:** append a new S9 line below line 65; never edit line 65.
    - Its comment cites R-67, R-68 and DEV-50.
    - The classes are:
@@ -12695,7 +12695,7 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
    - Check that `step_gate.sh` takes the last line of a step. If not, make it do so.
 6. **`step_gate.sh` milestone:**
    - `--skips 250,1000,1009`, full NQ 1h and ES 5m files;
-   - the probe appended;
+   - the probe appended (`repaint_test.mjs` has no `--append`: run `run_pinets.mjs --append … --skip K` once per skip and on the full run, or add `--append` to `repaint_test.mjs`; PineTS 0.13.1 ran 235 plots without error, so an appended probe of about 185 plots fits);
    - the evaluator of item 4;
    - the control stage of item 7 runs before the verdict is read.
 7. **Planted controls first.** They are scratch copies built by a script (extend `t5_analysis/lead/mk_controls.py` with PC-1, PC-5 and PC-HD7). They are never committed into the `.pine`. The controls are:
@@ -12703,14 +12703,15 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
    - PC-3: a phantom BSL / SSL at the first engine bar with ATR14, inserted through `f_insertLiq` (`SRC_SWING`);
    - PC-5: `bar_index % 5` re-entry;
    - PC-HD5: `ta.cum(ta.tr(true)) / (bar_index + 1)` as FVG_MIN's unit;
-   - PC-HD7: oldest-first eviction at the pool cap, on NQ 1h, where the cap of 40 is reached. If it is not exercised there, lower the cap in the control and its unmodified twin alike;
+   - PC-HD7: oldest-first eviction at the pool cap, on NQ 1h. At the cap of 40 it is NOT EXERCISED (the pool first fills at bar 3,893; no selection input changes at any skip), so lower the cap in the control and its unmodified twin alike: at 16 the control fails at all three skips and the twin passes [S9 T5 ruling check];
    - PC-HD8: point levels confirmed on bars < 50 skip the sweep transition.
 
-   Run the full milestone on each control and on the unmodified copy, on the same full files. The cap is defined on the full files: on ES 5m's first 3,400 bars the unmodified copy's skip-1,000 share is 2.01%, so truncated files cannot decide it. Each control must FAIL, and the unmodified copy must PASS. A control none of whose disagreements reaches a selection input is NOT EXERCISED, which blocks. If a control passes, or the unmodified copy fails, stop: record it here and return to the architect. Do not change the rule, the thresholds or the causes. The lead's 3,400-bar runs (`lead/lead_eval_out.txt`) are the expectation, not the gate:
+   Run the full milestone on each control and on the unmodified copy, on the same full files. The cap is defined on the full files: on ES 5m's first 3,400 bars the unmodified copy's skip-1,000 share is 2.01%, so truncated files cannot decide it. Each control must FAIL (a failed verdict, or an unattributed disagreement on a bar where the unmodified copy has none at the same skip; R-67), and the unmodified copy must PASS. A control none of whose disagreements reaches a selection input is NOT EXERCISED, which blocks. If a control passes, or the unmodified copy fails, stop: record it here and return to the architect. Do not change the rule, the thresholds or the causes. The lead's 3,400-bar runs (`lead/lead_eval_out.txt`) are the expectation, not the gate:
    - PC-1 fails at every skip;
-   - PC-3 fails at 250 only;
+   - PC-3 fails at 250 only, by the control criterion: later bars 36-37 are unattributed but end before 2·H, so its verdict passes. The lead's 3,400-bar FAIL came from the straddle at 185-187, which its evaluator (no U) left unattributed [corrected by the S9 T5 ruling check];
    - PC-5 fails at 1,009;
-   - PC-HD5 and PC-HD8 fail at 250 and 1,000.
+   - PC-HD5 and PC-HD8 fail at 250 and 1,000 (and at 1,009 in the checker's runs);
+   - PC-HD7 (cap 16) fails at all three skips on NQ 1h.
 8. **Re-run the S9 gate and milestone:** `step_gate.sh 9` (G1-G6, the behavioural scripts unchanged) plus the milestone, with the control stage first.
    - The ES 5m skip 250 episode at bars 185-187 must come out as U from a recorded ejection: later bar 151, ratio 15.391 against 5.802.
    - Every other attributed bar must be W, P or S.
@@ -12723,6 +12724,7 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
   - the probe, hooks and evaluator, extended to the ranked targets: per-side selection inputs (T₊ and T₋; each side's nearest in-band candidate and challenger) and per-side near-set exports;
   - the seed-law class for ATR-unit distances (R-68);
   - the DS rule R-24 / R-61 is unchanged.
+- **S11:** the ATR-unit cone and range values get the seed-law class (R-68), gated from the S14 milestone.
 - **S13:** the stop distance and CRR′ get the seed-law class where their unit is ATR14.
 - **S14 (milestone):**
   - targets per R-67;
@@ -12734,7 +12736,7 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
   - the target tooltip "formed … NY [L1] · age n bars [L2]";
   - "Formed before this chart's first bar (…)" when it applies;
   - the one-time "History starts … [L1]" line;
-  - `firstBarTime` read only by display code (L-BIX named exception), with the card's acceptance scans.
+  - `firstBarTime` read only by display code (L-BIX flags any read in §13 or a `plot()`), with the card's acceptance scans.
 - **S20 (milestone):**
   - R-67 and R-68 with the controls and the 1,009 skip, run on the build that still has the T5 hooks;
   - then remove the hooks with the transient parity plots and prove every shipped plot identical;
@@ -12784,3 +12786,76 @@ The S9 fixer implements only its own FOLLOW-UP (R-67…R-69); nothing below is a
   - `vState` exports as −1 WARMUP, 0 COMPRESSED, 1 NORMAL, 2 EXPANDED (R-73).
   - The volatility subsystem is WARMING before bar 513 and while `vState` = WARMUP (R-74).
 - **Comparisons (R-72):** no Pine change. TradingView's operators compare nine-digit rounded operands, and the DS equality fix is such an operator. A PineTS parity residual that SUT-R's raw re-run explains is class (c) "nine-digit comparison" (VALIDATION_PLAN DEV-51). The S10-S20 gates record such residuals under that name and do not loosen tolerances for them.
+
+### S9 T5 ruling check · 2026-12-11 (independent checker; ARCH §20.2 R-67…R-69; VALIDATION_PLAN DEV-50, DEV-52)
+
+**For the S9 fixer:** the FOLLOW-UP above is corrected in place (items 2, 3, 4, 6 and 7, and the S11 and S17 lines). VALIDATION_PLAN DEV-52 records the rule changes. The frozen prefix hash is unchanged (`95f9b2da…a47f3`).
+
+**Method.** All work was in scratch, and nothing below is committed except this entry.
+- The runs used the S9 file (sha256 302e40e4…) with the item-3 hooks (record array, ran flags, no plots) and an appended probe of 185 plots: inputs with key and (src, kind, state, price), a near set with K = 32, records with M = 16, and the units.
+- A separate evaluator read R-67 and R-68 literally.
+- PineTS 0.13.1 ran the full ES 5m and NQ 1h files and ES 5m's first 3,400 bars, at skips 250, 1,000 and 1,009.
+- The hooks change no shipped plot: all 35 are identical on ES 5m, first 3,400 bars, skips 0, 250 and 1,000.
+
+**Unmodified copy, under the corrected rule:**
+
+| file | skip | "DOL Price" disagreements by cause | unattributed (btc) | cap share | "Dist" n\* | verdict |
+|---|---|---|---|---|---|---|
+| ES 5m | 250 | W 13, P 7, U 3 (bars 185-187; later bar 151, 15.391 against 5.802) | 0 | 0.06% | 287 | PASS |
+| ES 5m | 1,000 | W 13, P 48 | 0 | 0.30% | 248 | PASS |
+| ES 5m | 1,009 | W 13, P 40 | 0 | 0.25% | 259 | PASS |
+| NQ 1h | 250 | W 13, P 14, S 2 | 5: bars 15-19 (20) | 0.27% | 282 | PASS |
+| NQ 1h | 1,000 | W 13, P 17, S 2 | 0 | 0.36% | 273 | PASS |
+| NQ 1h | 1,009 | W 13, P 29, S 1 | 0 | 0.57% | 209 | PASS |
+
+- **NQ 1h skip 250, bars 15-19:**
+  - On bars 14-15, the full run targets a NY PM low formed after T0, and the later run has no live candidate.
+  - The cause is an unrecorded unit-dependent decision, so it fails closed and passes only by 2·H.
+  - Read with chaining, S would cover these bars.
+- **Measured sizes:**
+  - near set: up to 16 (ES) and 22 (NQ);
+  - records per bar: up to 14 and 13, on registry re-entry bursts;
+  - pool: 24 and 40.
+- **Unit recompute:** the largest relative error is 4.3e-11.
+- No chart-sourced pre-start input was found in a later run.
+
+**Controls and checker defects.** ES 5m's first 3,400 bars unless noted. "Detected" means the verdict fails, or a new unattributed bar appears that the unmodified copy does not have.
+- **PC-1:** fails at 250, 1,000 and 1,009 (unattributed btc 1,674, 920 and 590).
+- **PC-3:** detected at 250 only (bars 36-37). On the full ES 5m and NQ 1h files its verdict passes at every skip.
+  - The lead's FAIL at 250 came from bars 185-187, the unmodified copy's own U straddle, which the lead's evaluator (no U) left unattributed.
+  - The control criterion is fixed accordingly (R-67, DEV-52).
+- **PC-5:** fails at 1,009 only (btc 913).
+- **PC-HD5:** fails at all three skips (299, 917, 908).
+- **PC-HD8:** fails at all three skips (676, 1,435, 1,426).
+- **PC-HD7 (NQ 1h):**
+  - At the cap of 40 it is NOT EXERCISED. The pool first fills at bar 3,893, and no target, candidate or challenger changes.
+  - At a cap of 16, in the control and its twin, the control fails at 250, 1,000 and 1,009 (btc 1,239, 499, 490), and the twin passes.
+- **Checker defect D1:** the first bar's time leaks into target eligibility (`lv.formT >= firstBarTime`).
+  - ES 5m: fails at 1,000 and 1,009 (btc 1,341 and 1,332).
+  - NQ 1h, skip 1,000: 17 new disagreement bars. All 17 were P under key matching, because the same prior-week high carries formT 2025-05-19 22:00 in the later run and 2025-05-20 00:00 in the full run.
+  - Matched on (src, kind, price), bars 55-58 and 70-72 are unattributed, so D1 is detected. Bars 17-23 stay P: there, a genuine pre-start FVG of the full run sits at the same price as the level D1 drops.
+- **Checker defect D2:** a challenger counter that advances only on even `bar_index` fails at 1,009 only (420 bars). L-BIX would also flag it.
+
+**Fixes made (minimal):**
+- **S does not chain from an S bar.** Chaining is the episode reading that the rule excludes.
+- **P's presence test** matches on (src, kind, price, state), never on the key.
+- **R-68's numerator identity** is checked per run as X = abs(P − C)/U, within 1e-9·max(1, abs(X)). The product test at 1e-9 relative failed on ES 5m at skip 1,009, bar 26 (N = 0.25), because exports carry 10 decimals.
+- **The control criterion** adds "or an unattributed disagreement the unmodified copy lacks".
+- **The R-67 evidence for PC-3** gets an erratum.
+- **PC-HD7's premise.** At a cap of 40 it is not exercised.
+- **L-BIX:**
+  - the named exception is line 4534, `bar_index < WV_FROM`, because lines 2124-2125 lie outside §13;
+  - `firstBarTime` is not a `bar_index` test, so L-BIX flags any read of it in §13 or in a `plot()`.
+- **R-69's age claim** is restricted to a level confirmed on the same bar in both runs. A registry level inserted at a run's first bar has another `confBar`.
+- **FOLLOW-UP:**
+  - K ≥ 32 and M ≥ 16;
+  - the near-set fields;
+  - the S-chain unit test;
+  - the `--append` route for the milestone;
+  - S11's seed-law line.
+
+**Not fixed (residual):**
+- **P co-location.** P is a sufficient cause, so a defect acting on a bar where a genuine pre-start input differs is still excused: D1 on NQ 1h, bars 17-23. The cap and the other files bound this; D1 fails on ES 5m.
+- **Start-dependent registry keys.** A registry level's formT and confT differ between runs (NQ 1h; see D1). This is worth a look at S10, where the key feeds ranking state.
+- **The SUT-R twin of the rule** (`tools/start_point_check.py` `attribute_targets()`, owned by another workflow) must take DEV-52's four corrections.
+- **Absolute `bar_index` tests outside §13** (§07 lines 2118 and 2124-2125, §10 line 2499, §12 line 2834) are warm-up gates that L-BIX does not scan.
