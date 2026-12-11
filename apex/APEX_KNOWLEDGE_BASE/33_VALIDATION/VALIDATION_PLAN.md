@@ -1149,3 +1149,43 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
   - The writer's diagnostic held T equal on bars where T₊ or T₋ differs by key or price. It left 0 / 0 DS differences at or after 1,349 in both modes. Σ narrows that substitution to price disagreements that R-67 attributes, so the fixer measures C4 again.
   - Not yet run: the controls PC-DS1 … PC-DS6, ES 5m at skip 1,009, and C1 and C2 on the later runs.
   - No P6-S1 run on the plan's datasets has been made, and no other Phase 6 test or acceptance criterion has been evaluated on APEX output.
+
+### DEV-54 · P6-S1: which start-point pairs bind on which dataset, and what a K4 identity that is NOT RUN does to a verdict; C2's prior-cell static clause is a declared input (§3.4 as amended by DEV-48, DEV-50 and DEV-53)
+
+- **Old:**
+  - §3.4 P6-S1 procedure (frozen): "SUT-R repeats it on full histories with start offsets 0 / 5,000 / 20,000 bars."
+  - DEV-50, New, Procedure: "SUT-R uses start offsets 0 / 5,000 / 20,000 and the prime 5,003."
+  - DEV-48, New: "On a dataset that does not meet this, the "K4 gate on" identity is **NOT RUN**: the share of agreeing bars and the last differing bar are reported, and it is never counted as passed."
+  - DEV-53, New: "**C2:** each run's exported η* equals the reference formula at its own d of T, with lvr recomputed from OHLC from that run's first bar." It does not say where the prior cell's static clause comes from.
+- **New:**
+  - **Binding pairs.** On a file of N chart bars, a pair (full run, later start d):
+    - binds iff N − d ≥ W_cal + H + 513 (10,573 at H = 60), with the 1,000-bar tail inside it;
+    - binds the "K4 gate on" identity iff N − d ≥ 2·W_cal + H + 513 + 1,000 (21,573 at H = 60);
+    - otherwise is not applicable: it is listed with N and d, never run as a result, and never counted.
+  - **Binding pairs on the plan's datasets** (H = 60, W_cal = 10,000; the later run's bars N − d in brackets):
+    - SUT-R, ES 5m (D2, 16,786 bars): 5,000 (11,786) and 5,003 (11,783) bind, K4 NOT RUN; 20,000 is not applicable.
+    - SUT-R, NQL 1h (D3, 17,488 bars): 5,000 (12,488) and 5,003 (12,485) bind, K4 NOT RUN; 20,000 is not applicable.
+    - SUT-R, BTC 1h from 2017 (D4, 86,469 bars): 5,000 (81,469), 5,003 (81,466) and 20,000 (66,469) bind, and the K4 identity binds on all three.
+    - SUT-P, skips 250, 1,000 and 1,009: ES 5m (16,536 / 15,786 / 15,777), NQL 1h (17,238 / 16,488 / 16,479) and BTC 1h last 20,000 bars (19,750 / 19,000 / 18,991) all bind; the K4 identity is NOT RUN on every one.
+  - **Pair verdict:** FAIL if a gated item fails; else INCOMPLETE if the pair's own length or tail precondition, or an input, is missing; else PASS where the K4 identity ran and passed, and **PASS (K4 NOT RUN)** where it does not bind. PASS (K4 NOT RUN) is never reported as PASS, and it carries DEV-48's agreement share and last differing bar.
+  - **Pass for P6-S1, VP-R3 and AC-5:** every binding pair of both SUTs passes its gated items, **and** the K4 identity passes on the three SUT-R BTC 1h pairs. If any of those three is missing, not run or failed, the test does not pass.
+    - SUT-P's own K4 identity is NOT RUN on all three datasets and is reported as such.
+    - The test's K4 clause rests on SUT-R's BTC 1h pairs together with AC-3's per-bar parity of `k4On` (VP-C3, M21). The report says so.
+  - **C2's static clause** (DEV-53): the prior cell's static clause (ARCH §8.2) is a declared run input.
+    - The runner derives it from the dataset's declared symbol information (the root and the symbol type give the asset class), the chart TF and H, as Phase 5's C2 does (`ref_s10_prior.prior_cell_static`): ES 5m RESEARCH, NQL 1h NONE, BTC 1h NONE.
+    - It is never read from an export of the system under test. An exported per-bar cell is a cross-check only: it must equal the static clause and lvr valid (lvr recomputed from OHLC), else C2 fails.
+    - An unknown symbol is an input error.
+  - **Confirmed without change** (ARCH §20.2 R-98, R-99, R-101):
+    - first touch is not compared as a field; its verdict is derived from both targets and both distances on the last bar (DEV-53);
+    - ETA50's "otherwise identical" clause is a gated identity. A breach fails even inside 2·H, including a straddle of a 0.5 crossing inside the distance's tolerance;
+    - in C1 and C4 the ranked value is always in the ring, so the raw and nine-digit counts agree there. A reported raw / nine-digit split in C1 or C4 is a checker defect and fails the run.
+- **Reason:** ARCH §20.2 R-95 and R-100 (R-98, R-99 and R-101 for the confirmations).
+  - The frozen offsets were written without testing the file lengths. Offset 20,000 is ≥ N on ES 5m and NQL 1h, so those runs never existed, and no result is dropped.
+  - DEV-48 keeps a K4 identity that is NOT RUN from counting as passed, but it does not say what that does to the rest of a pair. Read as INCOMPLETE, it would make P6-S1 unpassable on every SUT-P file. Counted as passed, it would leave K4 untested everywhere. Requiring it where it binds keeps it tested and fail-closed.
+  - Reading the static clause from the engine's own export is circular: an engine that never sets RESEARCH would make C2 compare against the wrong cell and pass. This part tightens the rule.
+  - No number is new. 10,573 is the frozen length, 2·W_cal + H + 513 is DEV-48's, the offsets are DEV-50's, and N is each file's row count (BTC 1h from 2017-01-01, §2.1 D4). A substitute offset or a longer SUT-P window was rejected, because either would be a number chosen now.
+- **Time:** 2026-12-11T17:27Z.
+- **Results seen:** no P6-S1 result.
+  - No P6-S1 run on the plan's datasets has been made, and the start-point checker (`apex/APEX_TESTS/phase6/tools/start_point_check.py`) has not been run on real data.
+  - Seen so far: the S9 milestone runs (DEV-50), the S10 gate and its review (DEV-53), and single-run SUT-R per-field digests on NQ 1h, ES 5m, BTC 1h (10,000 bars) and GC 1h (the SUT-R round-2 critique, commit `e6de41f`). The only K4 start-point measurement remains DEV-48's ref_s12 surrogate.
+  - The lengths above are the row counts of the D2-D4 files. The count identity was confirmed by a scratch check of `ref_s10_prior.count_le` on random rings (ARCH §20.2 R-101).
