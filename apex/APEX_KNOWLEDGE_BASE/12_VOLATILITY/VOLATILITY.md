@@ -503,7 +503,10 @@ Not built as inputs. KB06 §13 owns the range box as a structure object.
   breakouts fail more often than they extend in every volatility state (one asset) [E4 §6.5; LEDGER row 100]. [L2]
 - BBW "compression" is barely more persistent than shuffled data (dwell 16.0 vs 15.3 on 1h) and the least informative
   state [E4 §5.1; LEDGER row 99]. [L2]
-- E16 EX_COMPRESS: 991 trades, hit 0.403, net −0.066 R [−0.149, +0.024]; no setup qualifies [E16 appendix]. [L2]
+- E16 EX_COMPRESS (BBW percentile ≤ 20, then a 20-bar breakout; FAST, structural target, H = 24, BASE costs): DEV
+  1h 991 trades, hit 0.403, net −0.066 R [−0.149, +0.024], edge over a matched random entry −0.014 R [−0.092, +0.068];
+  TEST 1h 468 trades, net −0.127 R [−0.233, −0.025], edge +0.007 R [−0.096, +0.111], verdict DROP; the 5m and 15m
+  families are also null on edge [E16 appendix T.1]. [L2]
 - Direction after compression breakouts flips sign with the definition of compression [atlas 09 §6]. [L2]
 
 ### H. Failure
@@ -571,7 +574,7 @@ the window. No withdrawal of an existing marker on a shock (ARCH line 719: I3 le
 suggested minimum window, not a measured duration. [L2]
 
 **[V1-chk] What the F-20 rule fires on.** Command (from the repository root):
-`/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python -I apex/APEX_KNOWLEDGE_BASE/12_VOLATILITY/checks/shock_rule_rates.py`
+`python3 -I apex/APEX_KNOWLEDGE_BASE/12_VOLATILITY/checks/shock_rule_rates.py`
 (output saved as `checks/shock_rule_rates.out.txt`; seed 20261211). "ds" = the same rule on the F-17-style slot ratio
 (TR / mean TR of the same 30-minute slot over the previous 20 trading days, ≥ 5 days, against its RMA14 at t−1).
 "blk" = share of bars with shockAge < ⌈H/4⌉. "open" = the slot holding 09:30 ET (the 09:00 bar on 1h).
@@ -821,8 +824,10 @@ M02 → all modules. INCLUDE-CORE.
 
 ## 15. Sources
 
+**Educational (book):** Wilder, J. W. (1978). *New Concepts in Technical Trading Systems*. Trend Research. [EDU,
+study-verified]
+
 **Peer-reviewed** (verification status as recorded by the citing document):
-- Wilder, J. W. (1978). *New Concepts in Technical Trading Systems*. Trend Research. [EDU (book), study-verified]
 - Parkinson, M. (1980). The extreme value method for estimating the variance of the rate of return. *Journal of
   Business* 53(1). [PR, study-verified]
 - Garman, M. B. & Klass, M. J. (1980). On the estimation of security price volatilities from historical data.

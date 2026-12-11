@@ -457,7 +457,7 @@ way (−0.99 ER, −1.13 ADX ATR); BTC ER is a near-miss (+0.35 at h20, +0.82 at
 9 years, negative in 2018 and 2022). [L2]
 
 **[M1-chk] The two ER20 state definitions side by side.** Command (from the repository root):
-`/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python -I apex/APEX_KNOWLEDGE_BASE/13_MOMENTUM_AND_TREND/checks/er20_state_definitions.py`
+`python3 -I apex/APEX_KNOWLEDGE_BASE/13_MOMENTUM_AND_TREND/checks/er20_state_definitions.py`
 (output: `checks/er20_state_definitions.out.txt`; seed 20261211; the F-21 transition function is imported from the
 SUT-R reference, the percentile follows Pine's "previous 500 values ≤ current" rule).
 

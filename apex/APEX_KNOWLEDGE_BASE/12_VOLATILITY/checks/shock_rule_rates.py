@@ -16,7 +16,7 @@ Two synthetic controls on the ES 5m timestamps: an iid Gaussian walk with consta
 ES's own per-slot volatility profile (a pure clock, no clustering). OHLC from 12 Brownian sub-steps per bar.
 
 Run (from the repository root):
-  /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python \
+  python3 -I \
       apex/APEX_KNOWLEDGE_BASE/12_VOLATILITY/checks/shock_rule_rates.py \
       > apex/APEX_KNOWLEDGE_BASE/12_VOLATILITY/checks/shock_rule_rates.out.txt
 Data: apex/validation/data (git-ignored), loaded with apexdata.load(sym, tf) as stored (no clean/drop_thin).

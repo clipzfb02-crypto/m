@@ -12,7 +12,7 @@ It checks the E8 D.3 statements: "2-3 weeks in March, 1 week around the turn of 
 time is 34% of days", and that a mismatch of the other kind (US standard, UK daylight) never occurs.
 
 Run (from the repository root):
-  /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python \
+  python3 -I \
       apex/APEX_KNOWLEDGE_BASE/30_SESSION_RESEARCH/checks/dst_calendar.py \
       > apex/APEX_KNOWLEDGE_BASE/30_SESSION_RESEARCH/checks/dst_calendar.out.txt
 """
@@ -52,7 +52,7 @@ def on_grid(t_et, hours):
 
 
 def main():
-    print("KB12/30 check S1 - DST calendar 2026-2028 (IANA rules via zoneinfo)\n")
+    print("KB30 check S1 - DST calendar 2026-2028 (IANA rules via zoneinfo)\n")
     for year in (2026, 2027, 2028):
         print("== %d" % year)
         for name, tz in (("US", NY), ("UK", LON), ("Sydney", SYD)):

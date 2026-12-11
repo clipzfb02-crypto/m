@@ -13,7 +13,7 @@ below 0.46 (the 10%-false-positive noise floor of a driftless random walk, atlas
 Control: a driftless Gaussian random walk (60,000 bars, seed below).
 
 Run (from the repository root):
-  /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python \
+  python3 -I \
       apex/APEX_KNOWLEDGE_BASE/13_MOMENTUM_AND_TREND/checks/er20_state_definitions.py \
       > apex/APEX_KNOWLEDGE_BASE/13_MOMENTUM_AND_TREND/checks/er20_state_definitions.out.txt
 Data: apex/validation/data (git-ignored), apexdata.load(sym, tf) as stored.
