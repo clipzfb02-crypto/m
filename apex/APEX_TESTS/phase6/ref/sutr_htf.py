@@ -11,7 +11,10 @@ indicators/dol_engine.pine were not opened. The Phase 5 Python references, writt
                      NQ 1h, ES 5m, BTC 1h, GC 1h and the NQ D chart (ref_s4_htf_levels.md);
   ref_s5_structure   MATH F-08 pivots (leftmost wins) and the close-rule machines I(p) (E7) and S(p) (ARCH C-16),
                      with Pine's nine-digit comparison rounding ("tv9");
-  refcommon          ta.atr(14) (Wilder RMA seeded as Pine) and the nine-digit comparisons.
+  refcommon          ta.atr(14) (Wilder RMA seeded as Pine) and the nine-digit comparisons. Scenario key
+                     "m13_compare" = "tv9" (default, ARCH §20.2 R-72) / "raw" (PineTS diagnostic, sutr_engine
+                     RAW_COMPARE) switches every M13 operator: the HTF FVG tuple and ref_s5's pivot and
+                     structure machines (their `compare` argument).
 
 WHAT M13 COMPUTES
 Phase A, series_m13 (whole-run causal arrays; request.security runs at global scope on every bar, ARCH §16.1):
@@ -203,19 +206,36 @@ def _pick(a: np.ndarray, d: np.ndarray, ok: np.ndarray, fill: float = NaN) -> np
     return np.where(ok, np.asarray(a, dtype=np.float64)[np.where(ok, d, 0)], fill)
 
 
-def _htf_tuple(hb: "s4.Bars", with_fvg: bool) -> Dict[str, np.ndarray]:
+def _cmp_raw(a: Any, op: str, b: Any) -> np.ndarray:
+    """Raw double comparison with Pine's na rule (na compares false): R-72's PineTS diagnostic."""
+    x = np.asarray(a, dtype=np.float64)
+    y = np.asarray(b, dtype=np.float64)
+    with np.errstate(invalid="ignore"):
+        r = {">": np.greater, ">=": np.greater_equal, "<": np.less, "<=": np.less_equal}[op](x, y)
+    return r & ~np.isnan(x) & ~np.isnan(y)
+
+
+def m13_compare(ctx: RunContext) -> str:
+    """The operand rounding of M13's HTF FVG operators (scenario "m13_compare", default tv9, ARCH §20.2 R-72)."""
+    v = (ctx.scenario or {}).get("m13_compare", "tv9")
+    if v not in ("tv9", "raw"):
+        raise ValueError(f"scenario['m13_compare'] must be 'tv9' or 'raw', got {v!r}")
+    return str(v)
+
+
+def _htf_tuple(hb: "s4.Bars", with_fvg: bool, compare: str = "tv9") -> Dict[str, np.ndarray]:
     """The per-HTF-bar values of f_ctxH / f_ctxS as SUT-R needs them (AI-H2, AI-H4, AI-H5)."""
     m = len(hb)
     out: Dict[str, np.ndarray] = {}
-    p3 = s5.pivots_f08(hb.high, hb.low, STATE_INT_P)
-    ps = p3 if STATE_SWING_P == STATE_INT_P else s5.pivots_f08(hb.high, hb.low, STATE_SWING_P)
-    si = s5.structure_internal(hb.high, hb.low, hb.close, p3)["st"].astype(np.float64)
-    ss = s5.structure_swing(hb.high, hb.low, hb.close, ps)["st"].astype(np.float64)
+    p3 = s5.pivots_f08(hb.high, hb.low, STATE_INT_P, compare=compare)
+    ps = p3 if STATE_SWING_P == STATE_INT_P else s5.pivots_f08(hb.high, hb.low, STATE_SWING_P, compare=compare)
+    si = s5.structure_internal(hb.high, hb.low, hb.close, p3, compare=compare)["st"].astype(np.float64)
+    ss = s5.structure_swing(hb.high, hb.low, hb.close, ps, compare=compare)["st"].astype(np.float64)
     out["s"] = np.where(ss != 0, ss, si)
     seen_h = np.maximum.accumulate(~np.isnan(p3["ph"])) if m else np.zeros(0, bool)
     seen_l = np.maximum.accumulate(~np.isnan(p3["pl"])) if m else np.zeros(0, bool)
     out["warm"] = (seen_h & seen_l).astype(np.float64)
-    pv = p3 if HTF_PIVOT_P == STATE_INT_P else s5.pivots_f08(hb.high, hb.low, HTF_PIVOT_P)
+    pv = p3 if HTF_PIVOT_P == STATE_INT_P else s5.pivots_f08(hb.high, hb.low, HTF_PIVOT_P, compare=compare)
     ot = hb.open_time.astype(np.float64)
     ct = hb.close_time.astype(np.float64)
     for key in ("ph", "pl"):
@@ -230,8 +250,9 @@ def _htf_tuple(hb: "s4.Bars", with_fvg: bool) -> Dict[str, np.ndarray]:
         h2 = rc.shift(hb.high, 2)
         l2 = rc.shift(hb.low, 2)
         thr = FVG_MIN_ATR * a                     # na while A is na: the comparison is false (MATH §0.3)
-        bull = rc.cmp9(hb.low, ">", h2) & rc.cmp9(hb.low - h2, ">=", thr)
-        bear = rc.cmp9(hb.high, "<", l2) & rc.cmp9(l2 - hb.high, ">=", thr) & ~bull
+        cmp = rc.cmp9 if compare == "tv9" else _cmp_raw
+        bull = cmp(hb.low, ">", h2) & cmp(hb.low - h2, ">=", thr)
+        bear = cmp(hb.high, "<", l2) & cmp(l2 - hb.high, ">=", thr) & ~bull
         out["fvDir"] = np.where(bull, 1.0, np.where(bear, -1.0, NaN))
         out["fvTop"] = np.where(bull, hb.low, np.where(bear, l2, NaN))
         out["fvBot"] = np.where(bull, h2, np.where(bear, hb.high, NaN))
@@ -294,7 +315,7 @@ def series_m13(ctx: RunContext) -> Dict[str, np.ndarray]:
                 d = idx - 1
                 ok = d >= 0
                 t1 = _pick(hb.open_time.astype(np.float64), d, ok)
-                tup = _htf_tuple(hb, with_fvg=(k == "H"))
+                tup = _htf_tuple(hb, with_fvg=(k == "H"), compare=m13_compare(ctx))
                 warm = _pick(tup["warm"], d, ok, 0.0) > 0
                 age = trading_age(tchart, t1, tpl)
                 with np.errstate(invalid="ignore"):

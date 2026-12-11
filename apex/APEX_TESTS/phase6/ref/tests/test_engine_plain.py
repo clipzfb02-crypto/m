@@ -108,6 +108,79 @@ class TestPlainRun(unittest.TestCase):
         self.assertTrue(all(c == int(T.PriorCell.NONE) for c in none["records"]["priorCell"]))
         self.assertEqual(none["meta"]["n"], BARS)
 
+    def test_raw_compare_scenario(self):
+        # ARCH §20.2 R-72 / DEV-51 (rulings F-4): RAW_COMPARE switches every comparison key to PineTS's raw rule; the
+        # run completes with the same record schema and invariants 0. On tick-grid NQ prices the two modes agree on
+        # the selection outputs of these 500 bars (no near-tie within 5e-10 decides anything here).
+        self.assertEqual(sorted(E.RAW_COMPARE), sorted(set(E.RAW_COMPARE)))
+        self.assertTrue(all(v == "raw" for v in E.RAW_COMPARE.values()))
+        out = E.run(self.df, {"symbol": "NQ", "tf": "60", **E.RAW_COMPARE}, True)
+        rec = out["records"]
+        self.assertEqual(set(rec), set(self.out["records"]))
+        self.assertTrue(all(v == 0 for v in rec["invHits"]))
+        for name in ("sgState", "tgtKey0Up", "tgtKey0Dn", "engine", "dataOK", "gapBar"):
+            self.assertEqual(rec[name], self.out["records"][name], name)
+
+
+@unittest.skipUnless(_have("NQ_1h"), "NQ_1h data missing")
+class TestLevelLearner(unittest.TestCase):
+    """VALIDATION_PLAN V-LEARN / X-LEARN, ARCH §17.5 group 11 (sutr_calibration AC-20): level learner Off.
+
+    1,500 NQ 1h bars, the first span on which the OE50 shift is non-zero (Auto: p_disp != clamp(p_prior) on 791
+    bars). Off: p_disp = clamp(p_prior, 0.01, 0.99) on every bar; targets, DS, distances, markers, states, reasons
+    and alerts are bit-identical to Auto; only pDisp and the K3 / K4 readouts (calS, calV, calDeff, reach) may move.
+    Preparation only: nothing is counted or scored."""
+    N = 1500
+    MAY_DIFFER = {"pDispUp", "pDispDn", "calS", "calV", "calDeff", "calG", "calN", "calK", "k4On", "reachUp",
+                  "reachDn", "gateBits"}
+
+    @classmethod
+    def setUpClass(cls):
+        df = rc.load("NQ_1h").iloc[:cls.N].reset_index(drop=True)
+        cls.auto, _, _ = RP.run_once(df, "NQ", "60", {}, {})
+        cls.off, cls.eng, _ = RP.run_once(df, "NQ", "60", {"levelLearner": "Off"}, {})
+
+    @staticmethod
+    def _same(a, b):
+        return all(x == y or (isinstance(x, float) and isinstance(y, float) and math.isnan(x) and math.isnan(y))
+                   for x, y in zip(a, b)) and len(a) == len(b)
+
+    def test_off_freezes_prior(self):
+        ra, ro = self.auto["records"], self.off["records"]
+        self.assertFalse(self.eng.es.m21.learnerOn)
+        cl = lambda q: min(max(q, 0.01), 0.99)
+        shifted = sum(1 for p, q in zip(ra["pDispUp"], ra["pPriorUp"])
+                      if not (math.isnan(p) or math.isnan(q)) and p != cl(q))
+        self.assertGreater(shifted, 0)                               # the learner is live on this span under Auto
+        for s in ("Up", "Dn"):
+            for p, q in zip(ro["pDisp" + s], ro["pPrior" + s]):
+                if math.isnan(p) or math.isnan(q):
+                    self.assertTrue(math.isnan(p) and math.isnan(q))
+                else:
+                    self.assertEqual(p, cl(q))
+        self.assertTrue(all(v == 0 for v in ro["invHits"]))
+
+    def test_x_learn_identity(self):
+        ra, ro = self.auto["records"], self.off["records"]
+        self.assertEqual(set(ra), set(ro))
+        moved = sorted(k for k in ra if not self._same(ra[k], ro[k]))
+        self.assertTrue(set(moved) <= self.MAY_DIFFER, moved)
+        for k in ("sgState", "markEvt", "tgtUp", "tgtDn", "tgtKey0Up", "tgtKey0Dn", "dsUp", "dsDn", "dUp", "dDn",
+                  "alertMask", "reasonCode", "tradeStateUp", "tradeStateDn"):
+            self.assertTrue(self._same(ra[k], ro[k]), k)
+        self.assertEqual(self.auto["alerts"], self.off["alerts"])
+        self.assertEqual(RP.digest({"plots": {}, "alerts": [], "records": {}, "drawings": self.auto["drawings"]}),
+                         RP.digest({"plots": {}, "alerts": [], "records": {}, "drawings": self.off["drawings"]}))
+
+    def test_bad_value_raises(self):
+        import types
+        import sutr_calibration as C
+        self.assertTrue(C.learner_on(types.SimpleNamespace(inputs=T.Inputs())))
+        self.assertTrue(C.learner_on(types.SimpleNamespace(inputs=T.Inputs(levelLearner="On"))))
+        self.assertFalse(C.learner_on(types.SimpleNamespace(inputs=T.Inputs(levelLearner="Off"))))
+        with self.assertRaises(ValueError):
+            C.learner_on(types.SimpleNamespace(inputs=T.Inputs(levelLearner="Validated")))
+
 
 if __name__ == "__main__":
     unittest.main()

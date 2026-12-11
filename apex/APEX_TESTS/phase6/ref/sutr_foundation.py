@@ -84,7 +84,9 @@ RF-13 Inputs.engineStart (ARCH §16.6 rung 6, "fixed-date engine start", default
 RF-14 atrE (series and M02Out) goes through sutr_types.atr_e (R-53: max(A, ATR200), A while ATR200 is na); it equals
       ref_s3's "fallback" rule bit for bit (tested).
 RF-15 GAP and the A > 0 guards use the nine-digit operator rounding (ref_s3 "tv9", TYPE §'float'); a comparison with
-      an na operand is false, so GAP is false on bar 0 and while A[1] is na.
+      an na operand is false, so GAP is false on bar 0 and while A[1] is na. Scenario key "m01_compare" = "tv9"
+      (default, ARCH §20.2 R-72) / "raw" (the PineTS diagnostic of R-72's class (c) attribution, sutr_engine
+      RAW_COMPARE).
 """
 from __future__ import annotations
 
@@ -120,6 +122,15 @@ M01_SERIES = ("dataOK", "warm", "gapBar", "holeBar")
 S3_PARAMS = {"atr_len": ATR_LEN, "slow_len": ATR_SLOW_LEN, "floor_len": ATR_GEOM_LEN, "atrE_rule": "fallback",
              "gap_compare": "tv9"}
 GAP_COMPARE = "tv9"
+COMPARE_MODES = ("tv9", "raw")
+
+
+def m01_compare(ctx: RunContext) -> str:
+    """RF-15: the operand rounding of M01's GAP and A > 0 comparisons (scenario "m01_compare", default tv9, R-72)."""
+    v = (ctx.scenario or {}).get("m01_compare", GAP_COMPARE)
+    if v not in COMPARE_MODES:
+        raise ValueError(f"scenario['m01_compare'] must be one of {COMPARE_MODES}, got {v!r}")
+    return str(v)
 
 #: the session-template input (ARCH §17.5 group 5) -> template name (sutr_engine.build_context uses the same map)
 TEMPLATE_INPUT = {"CME": "CME", "FX": "FX", "crypto": "CRYPTO", "equity": "EQUITY"}
@@ -311,11 +322,11 @@ def series_m01(ctx: RunContext) -> Dict[str, np.ndarray]:
     if "atr14" not in ctx.series:
         raise KeyError("series_m01 needs the Phase A series 'atr14' (owner M02, SERIES_ORDER M02 before M01)")
     a = np.asarray(ctx.series["atr14"], dtype=np.float64)
+    cm = m01_compare(ctx)
     return {
-        "dataOK": np.asarray(S3.data_ok(ctx.open, ctx.high, ctx.low, ctx.close, ctx.time, a, True, GAP_COMPARE),
-                             dtype=bool),
+        "dataOK": np.asarray(S3.data_ok(ctx.open, ctx.high, ctx.low, ctx.close, ctx.time, a, True, cm), dtype=bool),
         "warm": np.asarray(S3.warm_flag(ctx.n, WARMUP_BARS), dtype=bool),
-        "gapBar": np.asarray(S3.gap_bar(ctx.open, ctx.close, a, GAP_ATR, GAP_COMPARE), dtype=bool),
+        "gapBar": np.asarray(S3.gap_bar(ctx.open, ctx.close, a, GAP_ATR, cm), dtype=bool),
         "holeBar": hole_flags(ctx.time, ctx.closeTime, template_of(ctx)),
         "afterStart": after_start(ctx.time, ctx.inputs.engineStart),           # RF-13 (R-78): Phase B gate only
     }

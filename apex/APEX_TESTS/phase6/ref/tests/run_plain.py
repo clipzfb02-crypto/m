@@ -15,7 +15,7 @@ inserts / merges / arrival refusals / pool events, M06 lifecycle transitions, M0
 M13 new periods, M21 probes issued / resolved / discarded, drift resets); every invariant counter of M26 that is not 0
 (and their sum, the record field invHits on the last bar); the end-of-run audit (sutr_debug.audit_m26, meta['audit']); the M26 reports
 (not violations); the maximum per-bar collection sizes of the record (nPool, nReg, ...); the first violations M26
-logged; the record field count; and the SHA-256 of the whole output (records, plots, alerts, drawings), which two
+logged; the record field count; the peak resident memory (maxRssMB); and the SHA-256 of the whole output (records, plots, alerts, drawings), which two
 identical runs must reproduce (--twice). Exit status 1 on an exception, an invariant hit, an audit violation or a
 determinism mismatch.
 
@@ -201,6 +201,11 @@ def main(argv=None) -> int:
         s["deterministic"] = d2 == s["digest"]
         s["sec2"] = round(dt2, 2)
         ok = ok and s["deterministic"]
+    try:                                          # peak resident memory of this process (Linux: KiB)
+        import resource
+        s["maxRssMB"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1)
+    except Exception:  # noqa: BLE001
+        s["maxRssMB"] = None
     print(json.dumps(s, indent=1, default=str))
     if a.json:
         with open(a.json, "w") as f:

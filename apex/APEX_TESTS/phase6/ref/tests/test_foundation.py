@@ -274,6 +274,22 @@ class TestM01Series(unittest.TestCase):
         ctx = make_ctx(bars)
         self.assertTrue(S3.gap_bar(ctx.open, ctx.close, ctx.series["atr14"], 4.0, "raw")[60])
 
+    def test_m01_compare_switch(self):
+        # RF-15 / R-72 (rulings F-4): "m01_compare" = "raw" is the PineTS diagnostic. A decaying flat line (range 1
+        # for 14 bars, then 0) has 0 < A < 5e-10 on a run of bars: tv9 rounds A to 0, so A > 0 fails there; raw passes.
+        bars = flat_bars(14) + [bar(100.0, 100.0, 100.0, 100.0, T0 + (14 + i) * H1) for i in range(400)]
+        tv9 = make_ctx(bars)
+        raw = make_ctx(bars, extra={"m01_compare": "raw"})
+        a = tv9.series["atr14"]
+        tiny = np.flatnonzero((a > 0) & (a < 5e-10))
+        self.assertGreater(len(tiny), 10)
+        self.assertFalse(tv9.series["dataOK"][tiny].any())
+        self.assertTrue(raw.series["dataOK"][tiny].all())
+        diff = np.flatnonzero(tv9.series["dataOK"] != raw.series["dataOK"])
+        np.testing.assert_array_equal(diff, tiny)
+        with self.assertRaises(ValueError):
+            make_ctx(bars, extra={"m01_compare": "tv8"})
+
     def test_engine_start_gates_phase_b_only(self):
         # RF-13 / ARCH §20.2 R-78: engineStart gates the engine block only; Phase A (ATR seeds, dataOK, the warm
         # counter) is unchanged and runs from bar 0

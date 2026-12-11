@@ -112,6 +112,11 @@ AC-18 Readouts (drift audit, ECE and its floor) are refreshed only on update bar
 AC-19 A read API called while es.m21 is None (an assembly or a test rig in which init_m21 never ran) raises
       NotImplementedError: there is no M21 state to read, the same answer the registry gives when the provider file
       is missing (sutr_ranking's p_disp documents that exception).
+AC-20 Level learner input (ARCH §17.5 group 11, §10.3; VALIDATION_PLAN V-LEARN, X-LEARN): "Auto" = ON (every cell is
+      NONE or RESEARCH at launch; a VALIDATED cell does not exist in SUT-R, sutr_ranking raises), "On" = ON, "Off" =
+      the displayed shift is 0: f_shift returns 0.0 and the probes freeze pDisp = clamp(pPrior, 0.01, 0.99), so the
+      gate grades the prior. The bucket sums, PAV shifts (record oeShift1..7) and the drift audit keep running: the
+      learner's state is a Debug readout, and only the K3 / K4 readouts may change (X-LEARN).
 """
 from __future__ import annotations
 
@@ -234,6 +239,7 @@ class M21StateX(M21State):
     B_max: int = 0
     pendingMax: int = 0
     sessApplies: bool = True
+    learnerOn: bool = True                                           # AC-20: Inputs.levelLearner != "Off"
     # counters (never reset)
     cnt: Dict[str, int] = field(default_factory=lambda: {
         "issued": 0, "issueBars": 0, "resolved": 0, "discLate": 0, "discHole": 0, "blocksCreated": 0,
@@ -246,7 +252,19 @@ def init_m21(ctx: RunContext) -> M21StateX:
     """Pine `var` initialisation (called once before bar 0); the per-H constants from ctx.hc (AC-6)."""
     hc = ctx.hc
     return M21StateX(H=int(hc.H), S_p=int(hc.S_p), W_cal=int(hc.W_cal), W_blkTau=int(hc.W_blkTau),
-                     B_max=int(hc.B_max), pendingMax=int(hc.pendingMax), sessApplies=int(ctx.tfSec) <= SESS_TF_MAX)
+                     B_max=int(hc.B_max), pendingMax=int(hc.pendingMax), sessApplies=int(ctx.tfSec) <= SESS_TF_MAX,
+                     learnerOn=learner_on(ctx))
+
+
+LEARNER_MODES = ("Auto", "On", "Off")
+
+
+def learner_on(ctx: RunContext) -> bool:
+    """AC-20: the level-learner input (ARCH §17.5 group 11): Auto and On -> the OE50 shift is shown, Off -> 0."""
+    v = str(getattr(ctx.inputs, "levelLearner", "Auto"))
+    if v not in LEARNER_MODES:
+        raise ValueError(f"Inputs.levelLearner must be one of {LEARNER_MODES}, got {v!r}")
+    return v != "Off"
 
 
 def state_of(es: EngineState) -> M21StateX:
@@ -669,7 +687,7 @@ def issue_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) ->
                 st.cnt["naPrior"] += 1
                 out.skippedNaPrior += 1
                 continue
-            sh = float(st.shift[b - 1])
+            sh = float(st.shift[b - 1]) if st.learnerOn else 0.0        # AC-20
             pd_ = _clamp(float(x.pPrior) + sh, P_DISP_CLAMP[0], P_DISP_CLAMP[1])
             if pdk is not None and key in pdk:                           # AC-14
                 q = pdk[key]
@@ -730,7 +748,10 @@ def f_shift(es: EngineState, outcome: int, b: int) -> float:
     if o not in (int(Outcome.O1), int(Outcome.O5)):
         raise ValueError(f"no OE50 learner for outcome {Outcome(o).name} (ARCH §10.3, §10.6; AC-2)")
     bb = _bucket(b)
-    return float(_api_state(es).shift[bb - 1])
+    st = _api_state(es)
+    if not getattr(st, "learnerOn", True):                       # AC-20: level learner Off
+        return 0.0
+    return float(st.shift[bb - 1])
 
 
 def f_isK4(es: EngineState, outcome: int) -> bool:

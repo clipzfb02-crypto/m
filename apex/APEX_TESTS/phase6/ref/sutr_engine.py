@@ -47,7 +47,17 @@ from sutr_types import (  # noqa: E402
     M22Out, M23Out, M23State, M24Out, M26Out, Mode, RunContext, bucket_of, default_template, derive_constants, vstate_code,
     resolve_horizon, rho_key, symbol_info_of, tf_seconds)
 
-SUTR_VERSION = "1.0-integration"
+SUTR_VERSION = "1.1-rulings"
+
+#: ARCH §20.2 R-72 / VALIDATION_PLAN DEV-51 (rulings F-4): the scenario that switches every SUT-R operator comparison
+#: to raw doubles (PineTS 0.13.1's rule). The default (absent keys) is TradingView's nine-digit rule "tv9". A SUT-R
+#: (tv9) / SUT-P difference is class (c) "nine-digit comparison" when the run with run(..., scenario={**sc,
+#: **RAW_COMPARE}) reproduces SUT-P's value on that bar. Modules without a key compare raw in both modes (README
+#: "Open after the rulings follow-ups").
+RAW_COMPARE: Dict[str, str] = {
+    "m01_compare": "raw", "m03_compare": "raw", "m06_compare": "raw", "m09_compare": "raw", "m10_compare": "raw",
+    "m13_compare": "raw", "m17_compare": "raw", "m17_ds_count": "raw", "m20_compare": "raw", "m21_compare": "raw",
+    "m22_compare": "raw"}
 STRESS_OUT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "validation", "stress", "out"))
 
 
@@ -567,6 +577,8 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("crrPUp", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, 1, "crrP"), plot=False, src=VP3 + " M22"),
     RecField("crrPDn", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, -1, "crrP"), plot=False, src=VP3 + " M22"),
     RecField("cmrH", "", PERSIST, "E13", lambda c, e, b, o: float(o.m22.cmrH), plot=False, src=VP3 + " M22 CMR_H"),
+    RecField("atr200", "", SERIES, "A", lambda c, e, b, o: b.s("atr200"), plot=False,
+             src="ARCH §20.2 R-67 start-point units (ATR14 = row 29, atrE = row 64)"),
 )
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
 

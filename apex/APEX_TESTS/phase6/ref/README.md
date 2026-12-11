@@ -8,12 +8,17 @@ SUT-R is the second system under test of VALIDATION_PLAN §1.1: a Python impleme
 2. **Parity (AC-3).** SUT-R's use for those statistics is valid only while it matches SUT-P (`APEX_ULTIMATE.pine` under
    PineTS 0.13.1) on every dataset both systems can run, under the contract of VALIDATION_PLAN §1.2 (below).
 
-**Status: integrated (2026-12-11, `SUTR_VERSION` 1.0-integration).** Every provider file exists. A PLAIN run (every
+**Status: integrated, rulings applied (2026-12-11, `SUTR_VERSION` 1.1-rulings).** The integration rulings (ARCH §20.2
+R-70…R-92, VALIDATION_PLAN DEV-51) are applied: F-1 … F-22 of `notes/rulings.md`, with the readings and the Phase 6
+completeness review in `notes/followups.md`. Every provider file exists. A PLAIN run (every
 module from its SUT-R file, no stand-ins) executes Phase A, E0-E17, the live section, Phase C, the alerts, the
 drawings and the end-of-run audit. On every data-lab run below (NQ 1h full, ES 5m full, NQ 5m 25,000 bars, BTC 1h
 last 10,000, GC 1h; FAST and BALANCED; ARCH prior cell and NONE) it completed with every M26 invariant counter 0 and a
 clean audit. Every repeated run gave a bit-identical record. All 56 stress scenarios ran to completion (C1) with the
-invariant counters 0. A module whose file were missing would
+invariant counters 0 (re-run after the rulings follow-ups: same result). 36 input combinations (the Phase 6 variants of
+VALIDATION_PLAN §4.1, the styles, FAST / BALANCED, both prior modes) ran on three files without an exception or an
+invariant hit. Open for Phase 6 (`notes/followups.md` §4): the R-67 native start-point export, the R-72 switch in the
+modules that have none, the probe titles, and memory on BTC 5m. A module whose file were missing would
 still raise `NotImplementedError` naming the module, its file and the exact signature: SUT-R never returns
 placeholder values. The integration record (change requests applied or open, the runs, the consolidated list of open
 ARCH ambiguities) is `notes/integration.md`; each group's detailed record stays in its own `notes/*.md`. No
@@ -82,8 +87,9 @@ $PY -I apex/APEX_TESTS/phase6/ref/run_stress_sutr.py --tag apex_py --only S01
 ```
 
 Scenario keys SUT-R reads besides `tf`, `symbol`, `symbol_info`, `inputs`, `events`, `lower`: `chart_is_standard`
-(R-47), the comparison switches `m03_compare`, `m06_compare`, `m09_compare`, `m10_compare`, `m17_compare`,
-`m20_compare`, `m21_compare`, `m22_compare` (`"raw"` / `"tv9"`), the other ranking options of
+(R-47), the comparison switches `m01_compare`, `m03_compare`, `m06_compare`, `m09_compare`, `m10_compare`,
+`m13_compare`, `m17_compare`, `m20_compare`, `m21_compare`, `m22_compare` (`"tv9"` default since R-72 / `"raw"`; the
+whole set is `sutr_engine.RAW_COMPARE`, the DEV-51 class (c) re-run), the other ranking options of
 `sutr_ranking.OPTIONS`, and `m17_prior_cell` (`"arch"` = ARCH §8.2's cell, default; `"none"` = the NONE cell p0 on
 every bar, the "prior with vs without" ablation). `lower` entries are
 `{"tf": "5", "json": <file>}` (stress scenarios) or `{"tf": "5", "data": ["NQ", "5m"]}` / `"NQ_5m"` (data lab, cut
@@ -438,7 +444,8 @@ Rows 62-113 (integration, 2026-12-11) are record-only fields for the module pari
 lists (M01 dq / integrity, M02 units, M13 new periods and q / s per row, M21 calibration state, M03 / M08 / M09 / M17 /
 M18 / M20 / M22 values); `dqCode` packs the dq states base 4 in `DQ_SUBSYSTEMS` order and `newMask` the new-period
 flags as bits (newD 1, newW 2, newM 4, newHTF 8, newSTF 16, newEXE 32); the probe must use the same packing or export
-the unpacked values (AI-R2 pattern).
+the unpacked values (AI-R2 pattern). ARCH §20.2 R-73 adopted these packings, the `vState` codes −1 … 2 and the M03
+reason bits. Row 114 (`atr200`, 2026-12-11) completes R-67's unit triple (ATR14, ATR200, atrE).
 
 | # | Field (`records`) | Plot title (`plots`) | Kind | Step | Source |
 |---|---|---|---|---|---|
@@ -555,6 +562,7 @@ the unpacked values (AI-R2 pattern).
 | 111 | `crrPUp` | (record only) | persist | E13 | VALIDATION_PLAN VP-C3 M22 |
 | 112 | `crrPDn` | (record only) | persist | E13 | VALIDATION_PLAN VP-C3 M22 |
 | 113 | `cmrH` | (record only) | persist | E13 | VALIDATION_PLAN VP-C3 M22 CMR_H |
+| 114 | `atr200` | (record only) | series | A | ARCH §20.2 R-67 start-point units (ATR14 = row 29, atrE = row 64) |
 
 **Alerts** are `{"type", "id", "title", "message", "freq", "bar", "classes", "keys"}`: the bundled `alert()` per
 confirmed bar (`id` "alert", `freq` "once_per_bar_close") and one `alertcondition` per firing class
@@ -749,8 +757,8 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - AI-K22 Classic zone: T of the shown side; another leading side takes over after 2 consecutive engine bars
     (immediately when nothing is shown or the shown side has no T); with no leading side the side is kept while its
     T exists; updated every engine bar.
-  - AI-K23 comparisons raw by default (`m17_compare` = `tv9` for TradingView's nine digits); Φ is the NR erfc
-    (`m17_phi`).
+  - AI-K23 comparisons: `m17_compare` = `tv9` by default since R-72 (`raw` = the PineTS diagnostic); Φ is the NR
+    erfc (`m17_phi`).
   - AI-K24 dTk = round(|P − C| / mintick) (ARCH gives no formula); imPark is not ranked.
 - **AI-S1 … AI-S34. Signal (M23/M24, `sutr_signal.py`).** Each reading is stated in full in the module docstring.
   AI-S1 … AI-S24 were ruled in §20.2 (table below). Added with the rulings:
@@ -799,33 +807,32 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
 
 Known items already registered elsewhere (not repeated): VALIDATION_PLAN AI-V1 … AI-V10.
 
-### Open after the integration (2026-12-11)
+### Open after the integration (2026-12-11), and their status after the rulings follow-ups
 
-The items above were ruled in ARCH §20.2 (next section), except AI-R6 (titles), AI-L18 / AI-K23 (nine-digit
-comparisons) and the readings the module writers added after the rulings (AI-S25 … AI-S34, AI-K24 … AI-K27, R-L23).
 The provider groups recorded their own readings in `notes/<group>.md` (RF-*, RS-*, AI-H* / AI-M* / AI-E*, RV-*,
 AF-* / AR-*, AC-*, AI-V* / AI-D*). `notes/integration.md` §3 merges all of them, deduplicated, into 83 rows
-(A-1 … A-83), each with the reading SUT-R implements and the function that implements it; the notes files stay the
-detailed record. The ones that need a ruling or can move a compared value:
+(A-1 … A-83). ARCH §20.2 R-70…R-92 ruled every row; `notes/rulings.md` lists the SUT-R follow-ups F-1 … F-22 and
+`notes/followups.md` records how each was applied (all applied or checked, 2026-12-11). The items this list used to
+carry, with their status:
 
-- **Comparison mode (A-13, A-12).** TradingView rounds float comparisons to nine digits, PineTS 0.13.1 does not; not
-  ruled. SUT-R compares raw by default with per-module `mNN_compare = "tv9"` switches; M03 and M13 default to tv9
-  (their Phase 5 references), and M01's dataOK / GAP always use tv9 (differs from raw only where 0 < A < 5e-10). A
-  Pine-parity run must choose the mode that matches Pine's operators.
-- **`vState` numbers (A-42).** ARCH row 09 names the states only; SUT-R exports WARMUP 0 … EXPANDED 3 (ref_s9 code
-  + 1). The comparison layer must map.
-- **Record packing and titles (A-4, AI-R6).** `dqCode`, `newMask`, `gateBits` and the key triple are SUT-R packings of
-  VP-C3 outputs ARCH does not number; the `_p …` titles are provisional until the probe exists.
-- **HTF_AGE clock (A-32).** Calendar time: the CME D row is stale on every Monday. A trading-time age needs a ruling.
-- **`f_crrP` and the placebo geometry (A-55).** R-48's `f_crrP(side, S)` has no target distance; the placebo's gap_R
-  uses this bar's plan target of that side (na without one).
-- **Rung 7 (A-54).** M14 exports no tier-B flag; M22 derives it (N4 vs N14 on a rare overlap).
-- **Volume chip (A-6).** `AlertIn.dq["volume"]` carries M01's availability reading, not M10's wV-based `volDq`.
-- **Events chip vs BUILD_PLAN S17 (A-8)**, **failed-break machine (A-21)**, **alert 13 between distant closes
-  (A-41)**, **sessIn on daily charts (A-39)**, **holidays and HOLE (A-14)**, **Manual costs with nothing entered
-  (A-2)**, **outward merges at creation (A-1)**, **DOL §10.2 PAV text (A-83)**, **AC-9 hit window (A-59)**.
-- **Parity checker requests (A-64; visual_debug ECR-V1, ECR-V2).** Drop SUT-P's hidden fixed-count objects before the
-  set comparison; compare belowbar / abovebar labels on (x, yloc, text).
+- **Comparison mode (A-12, A-13): ruled (R-72), applied.** `tv9` is the default in every switched module (M01, M03,
+  M06, M09, M10, M13, M17, M20, M21, M22); `sutr_engine.RAW_COMPARE` switches them all to raw for the class (c)
+  re-run. Still open: the modules without a switch compare raw (`notes/followups.md` §4 item 1).
+- **`vState` numbers (A-42): ruled (R-73), applied.** Exported as −1 WARMUP … 2 EXPANDED.
+- **Record packing (A-4): ruled (R-73), SUT-R's packings adopted.** Titles (AI-R6): still provisional until
+  `contracts/apex.json` exists (S20).
+- **HTF_AGE clock (A-32): ruled (R-82), applied.** Trading time net of the template's breaks.
+- **`f_crrP` and the placebo geometry (A-55): ruled (R-88), applied.** `f_crrP(side, S, D)`.
+- **Rung 7 (A-54): ruled (R-85), applied.** M14 exports `evTierB`.
+- **Volume chip (A-6), events chip (A-8), failed-break machine (A-21), alert 13 (A-41), sessIn on daily charts
+  (A-39), holidays and HOLE (A-14), Manual costs (A-2), creation-bar merges (A-1), PAV text (A-83), AC-9 window
+  (A-59):** ruled (R-70, R-74, R-75, R-76, R-80, R-83, R-85, R-89); the changes among them are applied.
+- **Parity checker requests (A-64; ECR-V1, ECR-V2):** ruled (R-91); they bind the comparison layer, not SUT-R.
+- **R-67 start-point export:** open (`notes/followups.md` §4 item 2). SUT-R exports the units (ATR14, ATR200, atrE),
+  not yet the selection inputs, near-sets and R-53 decision records.
+- **Level learner input (V-LEARN):** was not read by any module; now modelled (`sutr_calibration` AC-20, the
+  readings in `notes/followups.md` §2).
+- **M01 and M13 comparisons:** now switched too (`m01_compare`, `m13_compare`, both in `RAW_COMPARE`).
 
 ## Design rulings (2026-12-06; 2026-12-11)
 
@@ -1050,33 +1057,33 @@ edited with this ruling.
 
 **Integration rulings (2026-12-11; ARCH §20.2 R-70…R-92, VALIDATION_PLAN DEV-51).** These rulings settle every row of `notes/integration.md` §3 and the residuals listed above. "change" means SUT-R code must change; the file:function list is in `notes/rulings.md`.
 
-| Items | Ruling | Effect on SUT-R |
+| Items | Ruling | Effect on SUT-R (status 2026-12-11: `notes/followups.md`) |
 |---|---|---|
 | A-1 (creation-bar outward merge) | R-70 | adopted as built (judged at insertion prices; `mergePairsLater`) |
 | verifier: M17 → M04 trim read | R-71 | adopted (t − 1 read); the back-edge is recorded as E-7 |
-| A-12, A-13, AI-L18, AI-K23 (comparisons) | R-72 | **change**: `tv9` default everywhere; `raw` = PineTS diagnostic |
-| A-4, A-22, A-42, AI-R6 (packings, titles) | R-73 | **change**: `vState` −1…2 |
-| A-5…A-11, A-17 (DQ subsystems, chip, class 14) | R-74 | **change**: N0 text from M09's slot counter after bar 513 |
-| A-2 (Manual costs) | R-75 | **change**: inputs default 0; INCOMPLETE iff c = 0; percent fee in bp |
-| A-14 (`time_close`) | R-76 | **change**: one `bar.timeClose` in M12, M14, M22 |
+| A-12, A-13, AI-L18, AI-K23 (comparisons) | R-72 | **change**: `tv9` default everywhere; `raw` = PineTS diagnostic; **applied** |
+| A-4, A-22, A-42, AI-R6 (packings, titles) | R-73 | **change**: `vState` −1…2; **applied** |
+| A-5…A-11, A-17 (DQ subsystems, chip, class 14) | R-74 | **change**: N0 text from M09's slot counter after bar 513; **applied** |
+| A-2 (Manual costs) | R-75 | **change**: inputs default 0; INCOMPLETE iff c = 0; percent fee in bp; **applied** |
+| A-14 (`time_close`) | R-76 | **change**: one `bar.timeClose` in M12, M14, M22; **applied** |
 | A-15 (integInH) | R-77 | adopted |
-| A-16 (`engineStart`) | R-78 | optional (Phase B only) |
-| A-18, A-19, A-33, A-35; the R-1 arrival after skipped bars | R-79 | **change**: FIX span on the R-56 window; arrival = its own high and low |
+| A-16 (`engineStart`) | R-78 | optional (Phase B only); **applied** (`afterStart`) |
+| A-18, A-19, A-33, A-35; the R-1 arrival after skipped bars | R-79 | **change**: FIX span on the R-56 window; arrival = its own high and low; **applied** |
 | A-20…A-29 (structure) | R-80 | adopted |
 | A-30, A-31, A-34 (ladder, s_k, missing TF) | R-81 | adopted |
-| A-32 (HTF age) | R-82 | **change**: age net of the template's breaks |
-| A-36, A-37, A-39 (ltfTf, breaks) | R-83 | **change**: grid 15 with OR15 / 30 / 60 |
-| A-38, AI-K27 (RC_FRESH at the day roll) | R-84 | **change**: tdIdx(confT − 1 ms) |
-| A-40, A-41, A-54, A-75, IG-1 (events) | R-85 | **change**: `evTierB`, N4 name and minutes, class-13 window |
+| A-32 (HTF age) | R-82 | **change**: age net of the template's breaks; **applied** |
+| A-36, A-37, A-39 (ltfTf, breaks) | R-83 | **change**: grid 15 with OR15 / 30 / 60; **applied** |
+| A-38, AI-K27 (RC_FRESH at the day roll) | R-84 | **change**: tdIdx(confT − 1 ms); **applied** |
+| A-40, A-41, A-54, A-75, IG-1 (events) | R-85 | **change**: `evTierB`, N4 name and minutes, class-13 window; **applied** |
 | A-3, A-43…A-48 (volatility) | R-86 | adopted (shock validity flag, as built) |
 | A-49…A-52 (forecast) | R-87 | adopted |
-| A-53, A-55, A-56 (stop, CRR′) | R-88 | **change**: `f_crrP(side, S, D)` |
+| A-53, A-55, A-56 (stop, CRR′) | R-88 | **change**: `f_crrP(side, S, D)`; **applied** |
 | A-57…A-62, A-83 (calibration) | R-89 | adopted |
-| A-63, A-66…A-68, A-70, A-71, IG-2 (visual) | R-90 | **change**: N4 and N11 numbers from the M14 and M17 exports |
-| A-64, A-65, A-69, A-72…A-74 (debug, oracles) | R-91 | **change**: aggregate flags strict on event 13 |
+| A-63, A-66…A-68, A-70, A-71, IG-2 (visual) | R-90 | **change**: N4 and N11 numbers from the M14 and M17 exports; **applied** |
+| A-64, A-65, A-69, A-72…A-74 (debug, oracles) | R-91 | **change**: aggregate flags strict on event 13; **applied** |
 | A-76…A-82 (signal, ranking, liquidity) | R-92 | adopted |
 
-## Integration status (2026-12-11)
+## Integration status (2026-12-11; re-run after the rulings follow-ups the same day)
 
 Details, the change requests applied or left open and the full list of open ARCH ambiguities: `notes/integration.md`.
 
@@ -1085,20 +1092,25 @@ Details, the change requests applied or left open and the full list of open ARCH
 | File | Tests | File | Tests |
 |---|---|---|---|
 | `test_types.py` | 42 | `test_calibration.py` | 31 |
-| `test_engine_scaffold.py` | 22 | `test_sutr_htf.py` | 27 |
-| `test_engine_plain.py` | 5 | `test_sutr_sessions.py` | 47 |
-| `test_foundation.py` | 44 | `test_sutr_volatility.py` | 60 |
-| `test_structure.py` | 49 | `test_sutr_forecast.py` | 22 |
-| `test_liquidity.py` | 65 | `test_sutr_risk.py` | 28 |
-| `test_lifecycle.py` | 51 | `test_sutr_visual.py` | 38 |
-| `test_ranking.py` | 46 | `test_sutr_debug.py` | 48 |
-| `test_signal.py` | 60 | `test_engine_verify.py` | 4 |
-|  |  | **all 18 files** | **689, all pass** |
+| `test_engine_scaffold.py` | 22 | `test_sutr_htf.py` | 30 |
+| `test_engine_plain.py` | 9 | `test_sutr_sessions.py` | 50 |
+| `test_foundation.py` | 45 | `test_sutr_volatility.py` | 60 |
+| `test_structure.py` | 50 | `test_sutr_forecast.py` | 22 |
+| `test_liquidity.py` | 65 | `test_sutr_risk.py` | 31 |
+| `test_lifecycle.py` | 51 | `test_sutr_visual.py` | 39 |
+| `test_ranking.py` | 48 | `test_sutr_debug.py` | 48 |
+| `test_signal.py` | 61 | `test_engine_verify.py` | 4 |
+|  |  | **all 18 files** | **708, all pass** |
+
+`apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py` (the R-65 checker): 57, all pass.
 
 `test_engine_plain.py` runs 500 NQ 1h bars twice through every provider: the run completes (E0-E17, Phase C, audit),
 `records` holds exactly `RECORD_FIELDS` and `plots` exactly the 53 plot titles (the 18 data-window plots first),
 every invariant counter and the audit are 0, the two runs are bit-identical, an unconfirmed last bar with the
 provisional sweep input carries the persist fields, and `m17_prior_cell = "none"` gives the NONE cell on every bar.
+Since the rulings follow-ups it also runs `RAW_COMPARE` (the R-72 / DEV-51 class (c) re-run: same schema,
+invariants 0, the same selection outputs on these bars) and the level learner Off on 1,500 bars (V-LEARN / X-LEARN:
+p_disp = clamp(p_prior), and only pDisp and the K3 / K4 readouts move).
 
 **Smokes with `--plain`** (every module from its SUT-R file; NQ 1h 2,000 bars unless the script says otherwise;
 operation counts and invariants only): all 14 scripts exit 0 with every invariant and check counter 0 (foundation,
@@ -1118,11 +1130,29 @@ each writer); in that mode, too, all 14 exit 0 with every counter 0.
 | GC 1h, full file (`GC_1h`) | 1,087 (1,074) | 3.61 / 3.62 / 3.62 / 3.68 | 0 on all 4; audit clean (no cone at the end) | identical |
 | GC 1h vendor, full file (`GC_1h_vendor --symbol GC`) | 6,067 (6,054) | 3.73 / 3.64 / 3.70 / 3.79 | 0 on all 4; audit clean | identical |
 
-B = BALANCED, F = FAST; arch = ARCH §8.2's prior cell, none = `m17_prior_cell = "none"`. Every run records 113 fields
-and 53 plots and ends with the M26 invariant-hits plot 0. The runtimes are wall time per bar, measured on a shared
+B = BALANCED, F = FAST; arch = ARCH §8.2's prior cell, none = `m17_prior_cell = "none"`. Every run recorded 113 fields
+(114 since `atr200`) and 53 plots and ends with the M26 invariant-hits plot 0. The runtimes are wall time per bar, measured on a shared
 4-CPU machine while other agents' jobs were running, so they are upper bounds. The starred figure ran under heavier
 load, while the default-mode smokes and other jobs ran too. The NQ 1h B·arch figure comes from a re-run at low load
 (the first measurement was 7.44 under the same load), and the NQ 5m B·arch figure from the second of its two runs (the first was 5.84).
+
+**Re-run after the rulings follow-ups (2026-12-11, `SUTR_VERSION` 1.1-rulings; B·arch, `--twice`).** NQ 1h full:
+6.75 ms per bar, peak RSS 181.6 MB. ES 5m full: 5.39 ms per bar, 273.0 MB. Both under heavier load than the table:
+the stress suite and other jobs ran at the same time. Both runs ended with invariants 0 and a clean audit, and both
+repeats gave an identical digest. The operation counts below are unchanged, row by row, and each run records 114
+fields. BTC 1h, last 40,000 bars, one run: 11.32 ms per bar (five to six processes), 338.4 MB, invariants 0. Estimates
+for the multi-year histories (`notes/followups.md` §3.6): NQL 5m 209,752 bars in 10-38 min at ≈ 1.3 GB; BTC 1h from
+2017, 86,469 bars, in 4-16 min at ≈ 0.6 GB; BTC 5m from 2017, 1,037,604 bars, in 52 min to 3.2 h at ≈ 6 GB. The
+records stay in memory (≈ 5.7 KB per bar), so BTC 5m runs one at a time; run its determinism repeat in a second
+process, not with `--twice`.
+
+**Input sweep (2026-12-11, `notes/followups.md` §3.2).** 36 combinations were run on each of NQ 1h (last 1,800 bars),
+ES 5m (last 1,800) and BTC 1h (last 1,500), 108 runs in all. They cover the four styles, FAST / BALANCED, both prior
+modes, Horizon 5 / 10 / 20 / 120, Range needed Full, Detailed / Debug, the Classic DOL look, V-MAXOBJ, V-ALERTS with
+the provisional sweep on a live last bar, V-LEARN, V-COST, V-COST0, V-STRESS, V-EVENTS, the engine start date and
+the CME template. Every run completed with invariants 0 and a clean audit. The level learner input was inert before
+this pass and is modelled now (`sutr_calibration` AC-20). `sisterSwept` (RESEARCH, not built in v1) and
+`randomBaseline` (an OPTIONAL-OFF Debug layer) stay inert.
 
 ES 5m has 16,786 bars in the data lab, so the ≥ 20,000-bar 5m run is NQ 5m (last 25,000 bars). On the 1h charts the
 two prior modes give bit-identical records. This is expected: ARCH §8.2's RESEARCH cell needs a chart TF ≤ 15 min, so
@@ -1155,6 +1185,10 @@ every intrabar tick (64 in all) plus the post-confirmation bar. That covers 136,
 20,000-bar runs are S45 (real 1m) and S46 (synthetic, object-heavy). The suite took 12 min wall time as three
 parallel processes on a shared 4-CPU machine with other jobs running (about 7.9 ms per full-run bar there). The
 suite's pre-registered statistics are not computed here.
+
+Re-run after the rulings follow-ups (2026-12-11, `SUTR_VERSION` 1.1-rulings, three parallel `--only` parts): the
+same result. All 56 scenarios completed (C1), and the invariant-hits plot was 0 on every bar of every run: 136,888
+full-run bars, the 51 prefix runs, and the 64 realtime ticks plus 3 post-confirmation bars of S47, S48 and S48b.
 
 ## Rules for module writers (checklist)
 

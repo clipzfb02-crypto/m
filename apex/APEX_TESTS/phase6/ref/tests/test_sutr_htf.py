@@ -301,6 +301,32 @@ class TestHtfFvg(unittest.TestCase):
         self.assertEqual(x.ce, 102.5)
         self.assertEqual(st.counts["fvg"], 1)
 
+    def test_m13_compare_switch(self):
+        # ARCH §20.2 R-72 (rulings F-4): "m13_compare" = "raw" compares the HTF FVG operands as raw doubles (PineTS),
+        # "tv9" (default) rounds both to nine digits first; na compares false in both
+        a = np.array([1.0 + 1e-11, 1.0 + 1e-6, np.nan, 2.0])
+        b = np.array([1.0, 1.0, 1.0, np.nan])
+        np.testing.assert_array_equal(H._cmp_raw(a, ">", b), [True, True, False, False])
+        np.testing.assert_array_equal(rc.cmp9(a, ">", b), [False, True, False, False])
+        np.testing.assert_array_equal(H._cmp_raw(b, ">=", a), [False, False, False, False])
+        np.testing.assert_array_equal(rc.cmp9(b, ">=", a), [True, False, False, False])
+        hb_h = [101.0] * 15 + [105.0, 110.0, 108.0, 108.0]
+        hb_l = [99.0] * 15 + [100.0, 104.0, 103.0, 103.0]
+        hb_c = [100.0] * 15 + [102.5, 107.0, 105.5, 105.5]
+        df = htf_fixture(hb_h, hb_l, np.array(hb_c))
+        tv9 = ctx_of(df, "BTC", "60", CUSTOM_240)
+        raw = E.build_context(df, {"symbol": "BTC", "tf": "60", "m13_compare": "raw"}, True, CUSTOM_240, E.Registry())
+        S0, S1 = H.series_m13(tv9), H.series_m13(raw)
+        self.assertEqual(int(np.sum(~np.isnan(S0["m13_fvDir"]))), 4)          # one HTF FVG, read on its 4 chart bars
+        for k in ("m13_fvDir", "m13_fvTop", "m13_fvBot"):
+            np.testing.assert_array_equal(S0[k], S1[k], k)
+        self.assertEqual(set(S0), set(S1))
+        for k in S0:                        # pivots, structure state, levels: no near-tie on this grid either
+            np.testing.assert_array_equal(S0[k], S1[k], k)
+        bad = E.build_context(df, {"symbol": "BTC", "tf": "60", "m13_compare": "tv8"}, True, CUSTOM_240, E.Registry())
+        with self.assertRaises(ValueError):
+            H.series_m13(bad)
+
     def test_no_fvg_while_atr_is_na(self):
         # a geometric gap on HTF bar 2 (lo 102 > hi_0 101) before ta.atr(14) exists: na comparisons are false (§0.3)
         hb_h = [101.0, 103.0, 106.0, 107.0, 108.0, 109.0]
