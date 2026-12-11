@@ -2,32 +2,16 @@
 
 | File | What it does | Contract |
 |---|---|---|
-| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5) under the R-65 attribution rule | ARCH §20.2 R-65; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48 and DEV-49; §1.3 as amended by DEV-47 |
-| `tests/test_start_point_check.py` | 57 unit tests on hand-built synthetic records: every attribution branch and the boundaries | — |
+| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5): R-65 attribution for marker event, state, stop and CRR′; R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances; R-67's planted-control criterion | ARCH §20.2 R-65, R-67, R-68, R-93; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-49, DEV-50 and DEV-52; §1.3 as amended by DEV-47 |
+| `tests/test_start_point_check.py` | 120 unit tests on hand-built synthetic records and bar series: every attribution branch and its boundaries, the planted-control analogues, the CLI | — |
 
 **Preparation only.** VALIDATION_PLAN is frozen (`../prereg.sha256`) and P6-S1 is a pre-registered statistic. Do not
-run the checker on real SUT-R or SUT-P output before Phase 6 reads P6-S1. The tests use synthetic records only.
+run the checker on real SUT-R or SUT-P output before Phase 6 reads P6-S1, and do not compare a full SUT-R run with a
+later-start SUT-R run on real data. The tests use synthetic records and synthetic bar series only.
 
-> **TODO: target rule.** The S9 milestone T5 ruling for the target plots was **not in ARCH** when this tool was
-> started (2026-12-11). While the tool was being finished, it was being written into ARCH §20.2 as R-67, R-68 and
-> R-69, with VALIDATION_PLAN DEV-50 to follow (uncommitted at the time):
-> - **R-67:** typed provenance attribution for the target prices (causes W, P, U, S), fail-closed, with a 2% cap,
->   planted controls and the prime skips 1,009 / 5,003.
-> - **R-68:** a seed-law class for ATR-unit float plots such as the distances.
->
-> This tool does not implement them. `attribute_targets()` in `start_point_check.py` is a placeholder for R-65's
-> unchanged strict 2·H rule: no target disagreement is attributed. Every report says so (`target_rule`,
-> `target_rule_final: false`; the summary prints "PLACEHOLDER").
->
-> To implement the ruling:
-> 1. Implement it in that one function. It returns the attributed bars and any extra gates, such as the cap. The
->    prices are evaluated first, and their results are in `c.target_results`, so a distance plot can take its
->    side's price verdict (R-68).
-> 2. Set `TARGET_RULE` and `TARGET_RULE_FINAL`.
-> 3. Add the ruling's tests.
->
-> R-67 and R-68 also need per-bar exports that SUT-R does not record yet: the selection inputs, a near-set per side,
-> the decision records, ATR200 and OHLC (`../ref/notes/start_point.md` ECR-2).
+**Independence.** The R-67 / R-68 part is a second implementation written from the ARCH (R-67, R-68, R-93) and
+VALIDATION_PLAN (DEV-50, DEV-52) text. It does not read the Phase 5 evaluator, probe or `t5_analysis` code, the
+`.pine` or its outputs. It recomputes ATR14, ATR200 and atrE from OHLC itself (`recompute_units`).
 
 ## Usage
 
@@ -39,6 +23,8 @@ $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz \
     [--offset D] [--H 60] [--mode FAST|BALANCED] [--range-needed "Provisional allowed"|Full] [--w-cal 10000] \
     [--tail 1000] [--min-agree 0.98] [--tol 1e-9] [--target-fields tgtUp,tgtDn,dUp,dDn] \
+    [--role FIELD=price:SIDE | FIELD=swept:PRICE | FIELD=dist:PRICE[:UNIT]] \
+    [--ohlc BARS.csv|BARS.json[.gz]] [--ohlc-offset ROW] [--clean CLEAN_REPORT.json] \
     [--vstate-block=-1,2] [--cone-allowed 2,3] [--report-fields volPct,vState] [--no-identity] \
     [--details 20] [--out REPORT.json] [--quiet]
 ```
@@ -52,47 +38,77 @@ Exit codes:
 | 2 | input error |
 | 3 | INCOMPLETE: nothing failed, but a precondition is not met or the K4 identity is NOT RUN, so the run cannot pass |
 
+With `--clean` (a planted control, see below) the codes are: 0 = the control FAILS as R-67 requires (detected),
+1 = the control passes (not detected: stop and return to the architect), 2 = input error.
+
 From Python:
 
 ```python
 import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/tools'); import start_point_check as S
 rep = S.check(early, late, offset=1000, H=60, mode='FAST', w_cal=10000)   # early / late: paths or dicts
 print(S.summary(rep))
+ctl = S.control_outcome(control_report, clean_report)                    # R-67 / DEV-52 control criterion
 ```
 
-`S.sutr_dump(out, skip, path)` writes a SUT-R `run()` output in the shape the checker reads. It keeps the meta H,
-mode, inputs and hc, and adds the start offset as `meta.skip`.
+`S.sutr_dump(out, skip, path=None, candles=None)` writes a SUT-R `run()` output in the shape the checker reads. It
+keeps the meta H, mode, inputs, hc and firstTime, and adds the start offset as `meta.skip`. With `candles` (the data
+the run was cut from, or exactly its n bars) it also stores the run's own bars and times as `ohlc`; it checks that
+the first bar's time is `meta.firstTime`. The R-93 tuples are written as JSON lists.
 
 ## Inputs
 
 There is one input per run: a `.json` or `.json.gz` file, or a dict. Three shapes are read:
 
 - **SUT-R.** The `run()` dict, or its `sutr_dump`. `records` hold the field names of
-  `../ref/README.md` "The per-bar record". `meta` gives H, mode, `inputs.rangeNeeded` and `hc.W_cal`, and
-  `meta.skip` gives the start offset.
+  `../ref/README.md` "The per-bar record". `meta` gives H, mode, `inputs.rangeNeeded`, `hc.W_cal` and `firstTime`,
+  and `meta.skip` gives the start offset. A later-start SUT-R run is `run(..., skip=s)` (ECR-1).
 - **PineTS** (`run_pinets.mjs --out`, probe appended). `plots` are keyed by the README titles and mapped to field
-  names by `TITLE_TO_FIELD`. The export also has `times` and `meta.skip`. Na is `null`. H and mode come from the
-  command line.
+  names by `TITLE_TO_FIELD`; a plot without a title there is read under its own name (the probe's R-93 fields). The
+  export also has `times` and `meta.skip`. Na is `null`. H and mode come from the command line.
 - **A plain `{field: [values]}` mapping.**
+
+Any of them may carry `ohlc`: the run's own bars as `{time, open, high, low, close}` lists (or a list of bar dicts;
+`openTime` is read as time). Without it, `--ohlc` / `ohlc=` gives the data file (CSV with a header, JSON, a DataFrame
+or a column mapping), and its row of the earlier run's bar 0 comes from `--ohlc-offset`, else the earlier run's first
+bar time, else its `meta.skip`. The later run's bars must equal the earlier run's [d, N) and the bar times must
+increase; `meta.firstTime` of each run, when present, must be its first bar's time.
 
 **Fields read:**
 
 | Purpose | Fields |
 |---|---|
 | The P6-S1 outputs | `markEvt` (plot 2), `sgState` (plot 1), `stop` (plot 11), `crrP` (plot 12), `tgtUp`, `tgtDn`, `dUp`, `dDn` (plots 3-6) |
-| Attribution | `reasonCode` (plot 17), `vState` (`_p Hys-B`), `coneStatus` (`_p cone status`) |
+| R-65 attribution | `reasonCode` (plot 17), `vState` (`_p Hys-B`), `coneStatus` (`_p cone status`) |
+| R-67 (per side Up / Dn) | `r67T*`, `r67C*`, `r67K*` (the selection inputs), `r67Near*` and `r67NearOvf*` (the near set); per bar `r67Dec`, `r67DecOvf`, `r67ReRan`, `r67EjRan` (README rows 115-133, R-93) |
+| Units | `atrE` (R-67 U); the distance plots' unit (`atr14` for `dUp` / `dDn`; `atr200` or `atrE` by role) |
+| R-68 production bar | `engine` when present (the persist plots carry the last engine bar's value) |
 | Identity checks | `dsUp`, `dsDn` (plots 7-8), `k4On` (plot 18) |
 
+The R-93 tuples are read by position: a selection input is (kind, keyTk, formT, wS, state, price, src), a near-set
+member (src, kind, state, price), a decision record (kind, keyTk, formT, rule, q, u), the same order as
+`sutr_engine.R67_*_FIELDS` (a test asserts it). A selection input may carry three optional trailing elements no
+export writes yet: the arrival time aT and the zone's original range oTop, oBot (SP-20, CR-1).
+
 `vState` defaults to the exported codes of ARCH §20.2 R-73 (WARMUP −1, COMPRESSED 0, NORMAL 1, EXPANDED 2; the
-built S9 constants), `coneStatus` to SUT-R's numbers (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3). A probe that numbers them differently passes `--vstate-block` / `--cone-allowed`, or `Codes(...)`.
+built S9 constants), `coneStatus` to SUT-R's numbers (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3). A probe that numbers
+them differently passes `--vstate-block` / `--cone-allowed`, or `Codes(...)`. The kind and source numbers are R-50's
+(`sutr_types`), the same in SUT-R and SUT-P.
+
+**Target roles.** Each target field has a role: `price` (R-67 on the selection inputs of a side: +1 `tgtUp`, −1
+`tgtDn`), `swept` (the j − 1 lag of a price plot), or `dist` (R-68 on abs(P − C)/U with its side's price plot and a
+unit: `dUp` / `dDn` use ATR14, ARCH §13.6 5). The defaults cover `tgtUp`, `tgtDn`, `dUp`, `dDn`; `--role` adds or
+replaces one (a probe's "Swept DOL Price" is `--role swUp=swept:tgtUp`). Prices are evaluated first, then swept, then
+distances; a price plot a role names but `--target-fields` leaves out is evaluated, not reported.
+
+With the default target rule and a non-empty `--target-fields`, the R-93 fields and OHLC are required (input error
+otherwise). `--target-fields ""` or a custom `target_hook` needs neither.
 
 **Alignment.** The offset d is the later run's start minus the earlier run's start, in chart bars. It is read from
 `--offset`, else from `meta.skip` of both runs, else from the bar times. When both runs carry times, every compared
-bar's time is checked.
+bar's time is checked. T0 is bar d's open time.
 
 **How the later run must be made.** The harness's `--skip` semantics apply: chart bars [s, N), with the HTF and
-lower-TF series keeping their earlier history. SUT-R's `run()` has no such option yet
-(`../ref/notes/start_point.md` ECR-1).
+lower-TF series keeping their earlier history. SUT-R: `run(..., skip=s)`.
 
 ## What it computes
 
@@ -107,22 +123,67 @@ For each output series:
 | Tail gate | Agreement over the tail is ≥ 98%. Every disagreement counts, attributed or not. The share is compared exactly as a fraction |
 | `bars_to_converge` | Last disagreeing bar + 1 − d. It is reported for all disagreements, for the attributed ones and for the unattributed ones |
 | Strict gate | The unattributed `bars_to_converge` is ≤ 2·H |
-| Attributed disagreements | Reported separately: count, `bars_to_converge`, episodes, longest episode, causes. They are not gated, except through the tail |
+| Cap gate (target prices, swept) | R-67: attributed disagreements other than W ≤ 2% of the compared bars with j ≥ 13, as an exact fraction |
+| Attributed disagreements | Reported separately: count, `bars_to_converge`, episodes, longest episode, causes, and the same per cause. Not gated, except through the tail and the cap |
 
 An output passes when every one of its series passes.
 
-**Attribution** (R-65 / DEV-49, as written; the readings where the text is silent are SP-1 … SP-14 in
-`../ref/notes/start_point.md`):
+**Attribution, R-65 / DEV-49** (readings SP-1 … SP-15 in `../ref/notes/start_point.md`):
 
 | Output | Attributed when |
 |---|---|
-| Marker event at e (q = e in FAST, e − 1 in BALANCED) | **Either** the run without that marker shows plot 17 = N0, N5, N7, N8, N15, N16 or N19 on q or on e; **or** the runs differ on q or on e in Hys-B being in or out of {EXPANDED, WARMUP}; **or** they differ there in the cone status being allowed or not by "Range needed". N18 never attributes |
+| Marker event at e (q = e in FAST, e − 1 in BALANCED) | **Either** the run without that marker shows plot 17 = N0, N5, N7, N8, N15, N16 or N19 on q or on e; **or** the runs differ on q or on e in Hys-B being in or out of {EXPANDED, WARMUP}; **or** they differ there in the cone status being allowed or not by "Range needed"; **or** (R-67, from S14) on q or e the target of the marker's side disagrees and that disagreement is attributed by P, U or S. N18 never attributes |
 | State on t | A marker-event disagreement lies in [t − H − 1, t] |
 | Stop and CRR′ on t | Either run is LIVE on t (plot 1 ≠ 0), **and** a marker-event disagreement lies in [t − H − 1, t] |
-| Targets | `attribute_targets()`: the strict placeholder above |
+| Target prices | R-67 below |
+| ATR-unit distances | R-68 below |
 
 For the windows, every bar before the later run's first bar counts as a marker-event disagreement. So a state
 disagreement on t ≤ d + H is always attributed, and so is a stop or CRR′ disagreement there while a run is LIVE.
+
+**Attribution, R-67** (target prices; DEV-50 as corrected by DEV-52). A disagreement on later bar j is attributed
+only by:
+
+| Cause | Attributed when |
+|---|---|
+| W | j < 13 |
+| P | a selection input (T, C or K) of either run on j or j − 1, on the plot's side, with wS < T0, that (i) has no member of the other run's near set on that bar equal on (src, kind, price, state), never on the key, and (ii) is live by the holding run's own bars from its arrival (or that run's first bar) to j: no trade-through of a point level, no delivery at CE of a zone. A chart-sourced input with wS < T0 held by the later run is a defect, never P |
+| U | a recorded R-53 decision of one run on bar t (ejection q > 15·u; registry or park re-entry q ≤ 10·u) that the other run, which ran the same pass and recorded no such decision, would not take with its own unit on the same q; both runs' exported atrE equal the recomputed ones and u equals the decider's atrE (1e-9). The object is then a cause on every bar from t where it is a selection input of either run, while the run that kept it still holds it |
+| S | ≤ 2 bars after a W, P or U bar of the same episode; never from an S bar |
+| Swept | "Swept DOL Price" on j is attributed iff its price plot on j − 1 is (`lag:` + that cause) |
+
+Fail-closed: an overflowed near set or decision list attributes nothing through that read. Precedence: W, then P,
+then U, then S.
+
+**Attribution, R-68** (seed-law class, X = abs(P − C)/U). Where the side's target disagrees, X takes its verdict
+(`target:` + the price's cause, or unattributed). Where it agrees, X is attributed (`seed`) iff on the production bar
+e (the last engine bar ≤ i, the same in both runs):
+
+- in each run U recomputed from OHLC equals the exported unit (1e-9 relative) and X = abs(P − C_e)/U within
+  1e-9·max(1, |X|);
+- Δ_j = U_L − U_F follows Δ_j = α·Δ_(j−1) within 1e-9·U_F (α = 13/14 from later bar 14 for ATR14, 0.995 from bar
+  200 for ATR200; atrE by its active branch, which must be the same in both runs on e and e − 1);
+- j < n*, n* = the first later bar with |Δ| ≤ 1e-9·U_F, and n* ≤ the ceiling (324 for ATR14, 4,793 for ATR200).
+
+n*, α, the ceiling, the `seed` count and why each unattributed bar failed are reported.
+
+**Readings of R-67 / R-68 where the text is silent** (kept here because `../ref/notes/start_point.md` belongs to
+another role; CR-3 asks to copy them there):
+
+| # | Reading |
+|---|---|
+| SP-16 | P(i) presence compares the price with the harness `same()` (1e-9 of max(1, \|a\|, \|b\|)) and src, kind, state exactly. An empty recorded near set means absent |
+| SP-17 | "Chart-sourced" = src SWING, SWING_INT, RANGE or IMB, or kind RNG_H / RNG_L, or wS < formT (R-93: only a chart swing or chart FVG has its window start before formT). A defect input is skipped and counted (`stats.defect_reads`, `chart_prestart_defects`); another input on the same bar may still give P |
+| SP-18 | Fail-closed works per read: an overflowed near set disqualifies the inputs whose (i) test reads it; an unrecorded decision list of either run on t disqualifies every U on t; an overflowed keeper near set gives no U on that bar |
+| SP-19 | P reads all three slots of both runs, on the side of the plot's role (side 0 = both), on j and on j − 1 |
+| SP-20 | The export has no arrival time, so (ii) is checked from the first bar after formT (or after aT when the tuple carries it), or the run's first bar if later, to j inclusive. This is a superset of the bars after arrival for window levels (R-11: untraded inside their own window), chart swings (the pivot bar is the window's extreme) and chart FVGs (the third candle is the bar after formT). Points: strictly beyond the price by the bar's high (side +1) or low (−1). Zones: with oTop / oBot, delivered when the bar reaches CE (δ = 0.5); without them, beyond the held near edge, which fails closed after a partial fill (DOL Z4). Known fail-closed cases: an HTF FVG (its middle-candle chart bars come after formT), the NR7 freeze bar, a void-merged chart FVG |
+| SP-21 | U: the deciding run A has a record (rule, q, u) on t; the other run B has no record with that rule for the same (kind, keyTk), formT ignored; both ran the pass (`r67ReRan` for rule 1; `r67EjRan` for rules 2 and 3); the outcome flips with B's exported atrE on t. The keeper is B for an ejection, A for a re-entry. B's evaluation of the object is not exported; it is presumed when B ran the pass, and the keeper condition bounds it (ARCH issue AI-2) |
+| SP-22 | U cause bars start on t itself (the export is written after the decision, E10 after E6). "Still holds" = the key is a selection input of the keeper (either side) or its near set on that side has a member equal on (src, kind, price), any state. The cause ends at the first such bar where the keeper's recorded near set lacks it |
+| SP-23 | S counts from the same plot's W, P and U bars: S on i when i − 1 is a base bar, or i − 1 disagrees and i − 2 is a base bar |
+| SP-24 | The cap applies per price and swept plot (S and `lag:` of a non-W cause count). The distance plots have no cap: R-68 names the tail and 2·H gates only, and their `target:` verdicts are capped on the price |
+| SP-25 | R-68 on the persist plots: all four conditions are read on the production bar e; the identity tolerance is the fixed harness 1e-9 (not `--tol`); the law uses the exported units; n* not reached in the data fails closed; atrE's ceiling is 4,793 once the ATR200 branch is active in either run before n*, else 324. W does not apply to the distances: a distance disagreement with j < 13 and an agreeing target stays unattributed (AI-3) |
+| SP-26 | The marker clause reads the price plots of the targets output whose role side is the marker's side (or 0); only P, U and S count (not W, not a `target:` verdict) |
+| SP-27 | Units: TR = ta.tr(true) (a run's first bar: high − low); RMA(n) seeded with the SMA of the first n TRs (ATR14 first on run bar 13, ATR200 on 199); atrE = A while ATR200 is na, else max(A, ATR200) (R-53). Unit equality is 1e-9 relative without a floor (`rel_eq`) |
 
 **Identity checks:**
 
@@ -135,25 +196,44 @@ disagreement on t ≤ d + H is always attributed, and so is a stop or CRR′ dis
 full `--tail` bars. When either is unmet, or W_cal is unknown, the run is INCOMPLETE, unless something already
 failed.
 
+**Planted controls** (R-67, DEV-52). `control_outcome(control, clean)` (CLI `--clean`) reads two reports made at the
+same file and skip (same offset and compared range, else input error). A control FAILS (is detected) when its
+verdict fails, or when a target plot has an unattributed disagreement with j ≥ 13 on a bar where the unmodified
+copy's report has none. The 2·H allowance never passes a control. The tests exercise synthetic analogues of a
+`bar_index`-parity schedule (PC-1 / PC-5), a phantom pre-start chart level (PC-3) and a sticky level (PC-HD8); each
+FAILS while its clean twin PASSES.
+
 ## Output (`--out`)
 
 The report is strict JSON (NaN is written as `null`). It holds:
 
 | Key | Content |
 |---|---|
-| `params` | Offset, compared range, H, 2·H, mode, Range needed, W_cal, tail, the attribution code sets, the target fields |
+| `params` | Offset, compared range, H, 2·H, mode, Range needed, W_cal, tail, the attribution code sets, the target fields and roles, T0 |
 | `preconditions` | The P6-S1 length and tail checks above |
-| `outputs` | Per output (`marker`, `state`, `stop`, `crrP`, `targets`) a `series` entry per field, each with `compared`, `mismatches`, `agree_pct`, the `tail_*` items, `bars_to_converge_all`, `attributed` (`n`, `bars_to_converge`, `episodes`, `longest`, `first`, `last` (i and j), `causes`), `unattributed` (the same items, no `causes`), `converge_pass`, `gates` and `pass`. With `--details N` the series also lists its first N disagreements, with the earlier and later values, the cause and the marker detail (q, e, which run lacks the marker, codes, V parts) |
+| `outputs` | Per output (`marker`, `state`, `stop`, `crrP`, `targets`) a `series` entry per field, each with `compared`, `mismatches`, `agree_pct`, the `tail_*` items, `bars_to_converge_all`, `attributed` (`n`, `bars_to_converge`, `episodes`, `longest`, `first`, `last` (i and j), `causes`, `by_cause`), `unattributed` (the same items without causes; for target fields also every unattributed `j`), `converge_pass`, `gates` (`cap`: `non_W`, `compared_j13`, `share`, `limit`, `pass`) and `pass`. Target series add `rule`: R-67 diagnostics (`T0`, `stats`, `u_objects`, `u_rejected`, `chart_prestart_defects`, `unit_mismatches`) or R-68's (`unit`, `alpha`, `law_from`, `n_star`, `ceiling`, `seed_n`, `unattributed_why`). With `--details N` the series also lists its first N disagreements with the earlier and later values, the cause and its detail (the P input, the U decision, the marker parts) |
 | `identity` | `drawScore` and `k4On` (with `status` PASS, FAIL or NOT RUN, and `why_not_run`) |
 | `report_only` | Statistics for `--report-fields`, ungated |
-| `target_rule`, `target_rule_final` | The target rule in force, and whether it is final |
+| `target_rule`, `target_rule_final` | `R-67/R-68 (DEV-50, DEV-52)` and true (a custom hook: its docstring and null) |
+| `control` | With `--clean`: `detected`, the new unattributed j per target plot, both verdicts, `status` |
 | `failed`, `incomplete`, `verdict` | The gated checks that failed, the unmet conditions, and the verdict |
 
 **How to use it for P6-S1 (Phase 6, not now):**
 
 1. Run SUT-P through `repaint_test.mjs --mode start` with `--keep`, or `run_pinets.mjs --skip` with the probe, to
-   get the two exports. The skips are 250 and 1,000 (P6-S1), plus the prime 1,009 if R-67 is committed.
-2. Run SUT-R from the full history and from offsets 5,000 and 20,000 (plus 5,003 under R-67), once ECR-1 exists.
-3. Pass each (earlier, later) pair to the checker.
+   get the two exports and the bars. The skips are 250, 1,000 and the prime 1,009 (R-67).
+2. Run SUT-R from the full history and with `skip` 5,000, 20,000 and the prime 5,003, and dump each with
+   `sutr_dump(..., candles=...)`.
+3. Pass each (earlier, later) pair to the checker. For each planted control, run it and its unmodified copy at the
+   same file and skip, then the control with `--clean` on the copy's report.
 
 "The larger start offset" of DEV-3 is the later run's start, so `bars_to_converge` counts from d.
+
+## Known limits and change requests
+
+- **CR-1 (R-93 export):** the selection-input tuple has no arrival time and no zone range, so P(ii) starts after
+  formT and tests a zone on its held near edge (SP-20); both only fail closed. Adding aT and oTop / oBot as trailing
+  elements would let the tool test R-67's wording exactly; the reader already accepts them.
+- **CR-2 (dumps):** a later-start SUT-R dump needs its bars; `sutr_dump(candles=...)` writes them, `run()` does not.
+- **CR-3 (notes):** copy SP-16 … SP-27 into `../ref/notes/start_point.md`, whose ECR-2 and target-placeholder
+  entries are now done.

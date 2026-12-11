@@ -1,86 +1,116 @@
-"""start_point_check: the start-point checker for P6-S1 / VP-R3 (OFFLINE_TOOLCHAIN T5) under ARCH §20.2 R-65.
+"""start_point_check: the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5) under ARCH §20.2 R-65,
+R-67 and R-68 (VALIDATION_PLAN DEV-49, DEV-50, DEV-52).
 
 Given two runs of the same system on the same data, the later run started at a later chart bar, this tool computes
 for each P6-S1 output (marker event, state, stop, CRR′, targets):
     - the agreement over the last 1,000 compared bars (gated at >= 98%, every disagreement counted);
     - `bars_to_converge` (last disagreeing bar + 1 - the later start), over all disagreements, over the attributed
       ones and over the unattributed ones; the strict 2·H rule gates the unattributed ones;
-    - the attributed disagreements separately (count, bars_to_converge, episodes, longest episode, causes).
+    - the attributed disagreements separately (count, bars_to_converge, episodes, longest episode, causes, and per
+      cause the same items);
+    - for the target prices, R-67's 2% cap on the attributed disagreements other than W (gated).
 It also runs the two P6-S1 identity checks: Draw Score identical on the last 1,000 bars (VP W9, DEV-3) and
 "K4 gate on" identical there where both runs hold >= 2·W_cal + H + 513 bars before that window, else NOT RUN
-(DEV-48, ARCH §20.2 R-39).
+(DEV-48, ARCH §20.2 R-39), and, given the unmodified copy's report, R-67's planted-control criterion (DEV-52).
 
 Contract
-    ARCH §20.2 R-65 and VALIDATION_PLAN DEV-49 (which amends P6-S1 as amended by DEV-3, and §1.3 as amended by DEV-47);
+    ARCH §20.2 R-65 and VALIDATION_PLAN DEV-49 (marker event, state, stop, CRR′); ARCH §20.2 R-67, R-68 and R-93 and
+    VALIDATION_PLAN DEV-50 as corrected by DEV-52 (targets, ATR-unit distances, the marker clause, the controls);
     DEV-48 (K4); VALIDATION_PLAN §3.4 P6-S1 procedure (>= W_cal + H + 513 bars after the larger skip); the harness's
     `repaint_test.mjs --mode start` for the comparison (`same()`, 1e-9 relative, na == na) and `bars_to_converge`.
-    The same rule binds SUT-R, VP-R3, AC-5 and the milestone gate after S9, S14 and S20.
+    The same rule binds SUT-R, VP-R3, AC-5 and the milestone gate after S9, S14 and S20. This is an independent
+    implementation written from the ARCH and VALIDATION_PLAN text; readings where the text is silent are SP-1 ... SP-15
+    in ../ref/notes/start_point.md (R-65) and SP-16 ... SP-27 in README.md (R-67 / R-68).
 
-Attribution (R-65 / DEV-49, exactly; readings where the text is silent are in notes/start_point.md, SP-*)
+Attribution, R-65 / DEV-49 (marker event, state, stop, CRR′)
     - A marker-event disagreement at emission bar e (qualifying bar q = e in FAST, q = e - 1 in BALANCED) is
       attributed when, on q or on e, the run without that marker shows plot 17 = N0, N5, N7, N8, N15, N16 or N19;
       or when the two runs differ, on q or on e, in the V check's history-dependent parts: Hys-B in or out of
-      {EXPANDED, WARMUP}, or the cone status allowed or not by "Range needed". N18 never attributes.
+      {EXPANDED, WARMUP}, or the cone status allowed or not by "Range needed". N18 never attributes. R-67 (from
+      S14) adds: or when, on q or e, the target of the marker's side disagrees and that disagreement is P, U or S.
     - A state disagreement on t is attributed when a marker-event disagreement lies in [t - H - 1, t].
     - A stop or CRR′ disagreement on t is attributed when either run is LIVE on t (plot 1 != 0) and a marker-event
       disagreement lies in [t - H - 1, t].
     - For these windows every bar before the later run's first bar counts as a marker-event disagreement.
-    - Targets: `attribute_targets()` is the single hook for the S9 milestone T5 target ruling (ARCH §20.2 R-67 typed
-      provenance attribution, R-68 seed-law class for the ATR-unit distances, VALIDATION_PLAN DEV-50). The ruling was
-      not in ARCH when this tool was started (it was being written as the tool was finished), so the hook implements
-      R-65's unchanged strict rule as a placeholder (no target disagreement is attributed) and every report says so
-      (`target_rule`, `target_rule_final`). TODO: implement R-67 / R-68 in the hook.
+
+Attribution, R-67 / DEV-50 / DEV-52 (target prices; T0 = the later run's first bar, j = a later-run bar)
+    - W: j < 13.
+    - P: a selection input (displayed target, nearest in-band live candidate, 2-bar challenger; R-93) of either run,
+      on j or j - 1, with wS < T0, that (i) has no member of the other run's near set on that bar equal on (src,
+      kind, price, state) (never the key; an overflowed near set fails closed) and (ii) is live by the holding
+      run's own bars from its arrival (or that run's first bar, if later) to j, from OHLC. A chart-sourced object
+      with wS < T0 in the later run is a defect, never P.
+    - U: a recorded R-53 decision (ejection q > 15·atrE; registry or park re-entry q <= 10·atrE, re-entry on a bar
+      where both runs ran it) of one run that the other run, which ran the same pass and recorded no such decision,
+      would not take with its own unit; both runs' exported units equal the ones recomputed from OHLC from each
+      run's first bar (1e-9 relative), and the record's u is the deciding run's atrE. The object is then a cause on
+      every bar where it is a selection input of either run, while the run that kept it still holds it.
+    - S: <= 2 bars after a W, P or U bar of the same episode (an S bar opens no window).
+    - A "swept" plot on j is attributed iff its price plot on j - 1 is.
+    - Fail-closed: an unrecorded decision or a near-set overflow attributes nothing. Cap: the attributed bars
+      other than W are <= 2% of the compared bars with j >= 13, per plot and run pair.
+Seed-law class, R-68 (ATR-unit float plots X = N/U; here "Dist ▲/▼ ATR [L2]", U = ATR14)
+    - Where the side's target disagrees on j, X takes its verdict. Else X is attributed iff, per run, X =
+      abs(P - C)/U within 1e-9·max(1, |X|) with U recomputed from OHLC and equal to the exported unit (1e-9); the
+      difference D_j = U_L - U_F satisfies D_j = alpha·D_(j-1) within 1e-9·U_F (alpha 13/14 from later bar 14 for
+      ATR14, 0.995 from bar 200 for ATR200, atrE by its active branch); and j < n* <= ceiling (324 / 4,793).
 
 Inputs (one per run; file paths or dicts)
     - SUT-R: the dict `sutr_engine.run()` returns (`records` by field name, `meta` with H, mode, inputs.rangeNeeded,
-      hc.W_cal), or a JSON / JSON.gz dump of it. SUT-R's meta has no start offset: give it as `skip` in the dump's meta,
-      or pass `offset`.
+      hc.W_cal), or a JSON / JSON.gz dump of it (`sutr_dump`, which also stores the start offset `meta.skip` and,
+      given the candles, the run's own OHLC and bar times as `ohlc`).
     - PineTS (`run_pinets.mjs --out`, with the probe appended): `plots` by title (README "The per-bar record" titles,
       mapped to field names by TITLE_TO_FIELD), `times`, `meta.skip`. Na is null there.
     - Or a plain {field: [values]} mapping.
+    - OHLC and bar times (R-67 P(ii) and U, R-68): the runs' `ohlc`, or `ohlc=` / `--ohlc` for the data file.
     Fields read: markEvt, sgState, stop, crrP, tgtUp, tgtDn, dUp, dDn, reasonCode, vState, coneStatus; dsUp, dsDn and
-    k4On for the identity checks. vState numbers are the exported codes of ARCH §20.2 R-73 (WARMUP -1 ... EXPANDED
-    2, sutr_types.vstate_code), coneStatus numbers SUT-R's (ConeStatus; integration A-42); a probe with other
-    numbers passes its mapping (`Codes`).
+    k4On for the identity checks; for R-67 the R-93 export (r67T*, r67C*, r67K*, r67Near*, r67NearOvf*, r67Dec,
+    r67DecOvf, r67ReRan, r67EjRan) and the units atr14, atr200, atrE; `engine` when present. vState numbers are the
+    exported codes of ARCH §20.2 R-73 (WARMUP -1 ... EXPANDED 2, sutr_types.vstate_code), coneStatus numbers
+    SUT-R's (ConeStatus; integration A-42); a probe with other numbers passes its mapping (`Codes`).
 
 Bars are indexed in the earlier run's bars (i); the later run's bar j = i - d, d = later start - earlier start.
 
 Run (preparation only: do not run it on real data before Phase 6 reads P6-S1; VALIDATION_PLAN is frozen):
     $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json --H 60 --mode FAST --out REPORT.json
     exit 0 = PASS, 1 = FAIL, 3 = INCOMPLETE (nothing failed, but a precondition or the K4 identity is NOT RUN),
-    2 = input error.
+    2 = input error. With --clean CLEAN_REPORT.json (a planted control): 0 = the control FAILS as R-67 requires,
+    1 = the control passes (stop and return to the architect), 2 = input error.
 """
 from __future__ import annotations
 
 import argparse
 import bisect
+import csv
 import gzip
 import json
 import math
 import os
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from fractions import Fraction
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REF_DIR = os.path.normpath(os.path.join(HERE, "..", "ref"))
 if REF_DIR not in sys.path:
     sys.path.insert(0, REF_DIR)
 
-from sutr_types import ConeStatus, Mode, Reason, VState, WARMUP_BARS, vstate_code  # noqa: E402  (numbers SUT-R exports)
+from sutr_types import (ConeStatus, KD_RNG_H, KD_RNG_L, LIFE_ZONE_KINDS, Mode, Reason, SRC_IMB,  # noqa: E402
+                        SRC_RANGE, SRC_SWING, SRC_SWING_INT, VState, WARMUP_BARS, vstate_code)
 
-TOOL_VERSION = "1.0"
+TOOL_VERSION = "2.0"
 RULE = ("ARCH §20.2 R-65 / VALIDATION_PLAN DEV-49 (P6-S1 as amended by DEV-3; §1.3 as amended by DEV-47); "
-        "DEV-48 / R-39 for K4; VP W9 for Draw Score")
+        "targets ARCH §20.2 R-67 / R-68 / R-93 (DEV-50 as corrected by DEV-52); DEV-48 / R-39 for K4; VP W9 for "
+        "Draw Score")
 
-#: The target rule in force. PLACEHOLDER until the S9 milestone T5 ruling (draft ARCH §20.2 R-67, VALIDATION_PLAN
-#: DEV-50) is in ARCH; then `attribute_targets()` implements it and these two constants change with it.
-TARGET_RULE = ("strict 2·H, no target disagreement attributed (R-65 'targets: the strict 2·H rule is unchanged'). "
-               "PLACEHOLDER: the S9 milestone T5 target ruling (ARCH §20.2 R-67 typed provenance attribution W/P/U/S "
-               "with the 2% cap; R-68 seed-law class for the ATR-unit distance plots; VALIDATION_PLAN DEV-50) is not "
-               "implemented; TODO replace attribute_targets()")
-TARGET_RULE_FINAL = False
+#: The target rule in force (ARCH §20.2 R-67 typed provenance attribution with the 2% cap and the R-68 seed-law
+#: class; VALIDATION_PLAN DEV-50 as corrected by DEV-52), implemented by `attribute_targets()`.
+TARGET_RULE = "R-67/R-68 (DEV-50, DEV-52)"
+TARGET_RULE_FINAL = True
 
 #: plot 17 codes that attribute a marker disagreement (R-65, DEV-49); N18 never attributes
 ATTR_CODES: frozenset = frozenset(int(c) for c in (Reason.N0_WARMUP, Reason.N5_VOL_EXPANDED, Reason.N7_NO_RANGE,
@@ -129,6 +159,78 @@ TITLE_TO_FIELD: Dict[str, str] = {
 RANGE_PROV = "Provisional allowed"
 RANGE_FULL = "Full"
 
+# ---- R-67 / R-68 constants ------------------------------------------------------------------------------------------
+W_BARS = 13                    # R-67 W: later bar j < 13 (the later run's ATR14 is na)
+S_BARS = 2                     # R-67 S: <= 2 bars after a W, P or U bar of the same episode
+CAP_SHARE = Fraction(2, 100)   # R-67 cap: attributed bars other than W <= 2% of the compared bars j >= 13
+EJECT_K = 15                   # R-53 / DOL §3.4: ejection abs(P - C) > 15·atrE
+REENTRY_K = 10                 # R-53 / DOL §3.5: re-entry abs(P - C) <= 10·atrE
+UNIT_TOL = 1e-9                # exported unit == recomputed (1e-9 relative); the seed law within 1e-9·U_F
+RULE_REG, RULE_PARK, RULE_EJECT = 1, 2, 3          # R-93 decision rule codes
+
+#: R-93 export tuples (element order = sutr_engine.R67_SEL_FIELDS / R67_NEAR_FIELDS / R67_DEC_FIELDS). A selection
+#: input may carry three optional trailing elements no export writes yet (SP-20): the arrival time aT and the
+#: zone's original range oTop / oBot; when present, P(ii) starts at aT and tests zones at CE exactly.
+SEL_FIELDS = ("kind", "keyTk", "formT", "wS", "state", "price", "src")
+SEL_OPTIONAL = ("aT", "oTop", "oBot")
+NEAR_FIELDS = ("src", "kind", "state", "price")
+DEC_FIELDS = ("kind", "keyTk", "formT", "rule", "q", "u")
+X_KIND, X_KEYTK, X_FORMT, X_WS, X_STATE, X_PRICE, X_SRC, X_AT, X_OTOP, X_OBOT = range(10)
+N_SRC, N_KIND, N_STATE, N_PRICE = range(4)
+D_KIND, D_KEYTK, D_FORMT, D_RULE, D_Q, D_U = range(6)
+SLOTS = ("T", "C", "K")        # displayed target, nearest in-band live candidate, 2-bar challenger
+R67_SIDE_FIELDS: Dict[int, Dict[str, str]] = {
+    1: {"T": "r67TUp", "C": "r67CUp", "K": "r67KUp", "near": "r67NearUp", "ovf": "r67NearOvfUp"},
+    -1: {"T": "r67TDn", "C": "r67CDn", "K": "r67KDn", "near": "r67NearDn", "ovf": "r67NearOvfDn"},
+}
+R67_BAR_FIELDS = ("r67Dec", "r67DecOvf", "r67ReRan", "r67EjRan")
+UNIT_FIELDS = ("atr14", "atr200", "atrE")
+RUNS = ("earlier", "later")
+
+
+@dataclass(frozen=True)
+class UnitLaw:
+    """An RMA-seeded unit (R-68): RMA length, decay alpha, first later bar with a value, first later bar of the
+    recursion D_j = alpha·D_(j-1), and the ceiling on n*."""
+    length: int
+    alpha: float
+    first: int
+    law_from: int
+    ceiling: int
+
+
+def n_star_ceiling(first: int, alpha: float, ratio: float = 10.0, tol: float = UNIT_TOL) -> int:
+    """R-68: first + ceil(ln(ratio / tol) / ln(1 / alpha)) (a seed error of at most `ratio` times the unit)."""
+    return first + math.ceil(math.log(ratio / tol) / math.log(1.0 / alpha))
+
+
+UNIT_LAWS: Dict[str, UnitLaw] = {
+    "atr14": UnitLaw(14, 13.0 / 14.0, 13, 14, 324),
+    "atr200": UnitLaw(200, 0.995, 199, 200, 4793),
+}
+assert all(n_star_ceiling(u.first, u.alpha) == u.ceiling for u in UNIT_LAWS.values())
+
+
+@dataclass(frozen=True)
+class TargetRole:
+    """How a field of the targets output is attributed.
+    kind 'price': R-67 W/P/U/S on the selection inputs of `side` (Liq.side +1 / -1; 0 = both sides);
+    kind 'swept': R-67 "'Swept DOL Price' on j is attributed iff 'DOL Price' on j - 1 is" (`price` names that plot);
+    kind 'dist': R-68 seed-law class X = abs(P - C)/U, `price` the side's target plot, `unit` in UNIT_FIELDS."""
+    kind: str
+    side: int = 0
+    price: Optional[str] = None
+    unit: Optional[str] = None
+
+
+DEFAULT_ROLES: Dict[str, TargetRole] = {
+    "tgtUp": TargetRole("price", 1),
+    "tgtDn": TargetRole("price", -1),
+    "dUp": TargetRole("dist", 1, "tgtUp", "atr14"),       # ARCH §13.6 5: abs(P - C)/ATR14 (MATH F-04)
+    "dDn": TargetRole("dist", -1, "tgtDn", "atr14"),
+}
+_ROLE_RANK = {"price": 0, "swept": 1, "dist": 2}
+
 
 class InputError(ValueError):
     """The two runs cannot be compared (missing field, misaligned bars, inconsistent H / mode)."""
@@ -156,6 +258,14 @@ def same(a: Any, b: Any, tol: float = TOL) -> bool:
     return a == b
 
 
+def rel_eq(a: Any, b: Any, tol: float = UNIT_TOL) -> bool:
+    """R-67 / R-68 unit equality: na == na, else |a - b| <= tol·max(|a|, |b|) (1e-9 relative, no floor)."""
+    if isna(a) or isna(b):
+        return isna(a) and isna(b)
+    a, b = float(a), float(b)
+    return abs(a - b) <= tol * max(abs(a), abs(b))
+
+
 def as_int(v: Any) -> Optional[int]:
     """An integer code (plot 17, vState, coneStatus, plot 1-2) or None for na; 5.0 -> 5."""
     if isna(v):
@@ -172,6 +282,10 @@ def side_of(v: Any) -> int:
     return 0 if x is None else (1 if x > 0 else (-1 if x < 0 else 0))
 
 
+def _f(v: Any) -> float:
+    return math.nan if isna(v) else float(v)
+
+
 # =====================================================================================================================
 # 2. Inputs
 # =====================================================================================================================
@@ -179,11 +293,19 @@ def side_of(v: Any) -> int:
 
 @dataclass
 class Codes:
-    """Numbers of the probe-only states (SUT-R's by default; integration A-42: the comparison layer must map)."""
+    """Numbers of the probe-only states (SUT-R's by default; integration A-42: the comparison layer must map) and
+    the R-50 kind / source numbers R-67 reads (built S3 constants, the same in SUT-R and SUT-P)."""
     vstate_block: frozenset = frozenset({vstate_code(VState.WARMUP), vstate_code(VState.EXPANDED)})   # §12.2; R-73
     cone_allowed_prov: frozenset = frozenset({int(ConeStatus.PROVISIONAL), int(ConeStatus.NORMAL)})  # default input
     cone_allowed_full: frozenset = frozenset({int(ConeStatus.NORMAL)})               # "Range needed" = Full
     # U0 and NONE are never allowed (§12.2; R-47 "U0 fails N7 in both Range needed settings")
+    #: R-67 "chart-sourced" (SP-17): sources whose detection reads the chart's own bars (swing, internal swing, NR7
+    #: range, chart imbalance) and the NR7 range-edge kinds; also any object with wS < formT (R-93: only a chart
+    #: swing, time[i - 5], or a chart FVG, time[t - 2], has a window start before its formT)
+    chart_srcs: frozenset = frozenset({SRC_SWING, SRC_SWING_INT, SRC_RANGE, SRC_IMB})
+    chart_kinds: frozenset = frozenset({KD_RNG_H, KD_RNG_L})
+    #: R-67 (ii) zones (delivery at CE, DOL Z1-Z6): KD 2-5; range edges and KD_GAP follow the point rules (R-56)
+    zone_kinds: frozenset = frozenset(int(k) for k in LIFE_ZONE_KINDS)
 
 
 @dataclass
@@ -198,6 +320,8 @@ class Run:
     range_needed: Optional[str] = None
     w_cal: Optional[int] = None
     label: str = ""
+    ohlc: Optional[Dict[str, List[float]]] = None      # the run's own bars: time, open, high, low, close
+    first_time: Optional[int] = None
 
 
 def _open_json(path: str) -> Any:
@@ -228,8 +352,74 @@ def _norm_range(r: Any) -> Optional[str]:
     raise InputError(f"unknown 'Range needed for markers' value {r!r} ('{RANGE_PROV}' or '{RANGE_FULL}')")
 
 
+def _time_ms(v: Any) -> int:
+    """A bar time as epoch ms: an int / float, a numpy datetime64, a pandas Timestamp or an ISO 8601 string (UTC)."""
+    if isinstance(v, (bool, np.bool_)):
+        raise InputError(f"bad bar time {v!r}")
+    if isinstance(v, (int, np.integer)):
+        return int(v)
+    if isinstance(v, (float, np.floating)):
+        if math.isnan(v):
+            raise InputError("na bar time")
+        return int(v)
+    if isinstance(v, np.datetime64):
+        return int(v.astype("datetime64[ms]").astype(np.int64))
+    if hasattr(v, "value") and hasattr(v, "tz_localize"):          # pandas Timestamp (ns)
+        return int(v.value // 1_000_000)
+    s = str(v).strip()
+    try:
+        return int(s)
+    except ValueError:
+        pass
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        raise InputError(f"bad bar time {v!r}") from None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return int(round(dt.timestamp() * 1000))
+
+
+def ohlc_columns(src: Any) -> Dict[str, List[Any]]:
+    """{time, open, high, low, close} lists from a DataFrame, a {column: list} mapping, a list of bar dicts or a
+    path (.json / .json.gz holding one of those; .csv / .csv.gz with a header). `openTime` is read as time."""
+    if isinstance(src, str):
+        if src.endswith((".csv", ".csv.gz")):
+            op = gzip.open if src.endswith(".gz") else open
+            with op(src, "rt", encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            return ohlc_columns(rows)
+        return ohlc_columns(_open_json(src))
+    if hasattr(src, "columns") and hasattr(src, "to_dict"):         # pandas DataFrame
+        tcol = "openTime" if "openTime" in src.columns else "time"
+        return {"time": list(src[tcol]), **{k: [float(x) for x in src[k]] for k in ("open", "high", "low", "close")}}
+    if isinstance(src, Mapping):
+        if "ohlc" in src and isinstance(src["ohlc"], (Mapping, list)):
+            return ohlc_columns(src["ohlc"])
+        tkey = "openTime" if "openTime" in src else "time"
+        miss = [k for k in (tkey, "open", "high", "low", "close") if k not in src]
+        if miss:
+            raise InputError(f"OHLC: missing columns {miss}")
+        return {"time": list(src[tkey]), **{k: list(src[k]) for k in ("open", "high", "low", "close")}}
+    rows = list(src)
+    if rows and not isinstance(rows[0], Mapping):
+        raise InputError("OHLC: expected a mapping of columns or a list of bar dicts")
+    tkey = "openTime" if rows and "openTime" in rows[0] else "time"
+    return {"time": [r[tkey] for r in rows], **{k: [r[k] for r in rows] for k in ("open", "high", "low", "close")}}
+
+
+def _norm_ohlc(src: Any, label: str = "") -> Dict[str, List[Any]]:
+    cols = ohlc_columns(src)
+    n = len(cols["time"])
+    if any(len(cols[k]) != n for k in ("open", "high", "low", "close")):
+        raise InputError(f"{label}: OHLC columns have different lengths")
+    return {"time": [_time_ms(t) for t in cols["time"]],
+            **{k: [_f(x) for x in cols[k]] for k in ("open", "high", "low", "close")}}
+
+
 def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] = None) -> Run:
-    """A run from a path (.json / .json.gz), a SUT-R `run()` dict, a PineTS export dict or a {field: list} mapping."""
+    """A run from a path (.json / .json.gz), a SUT-R `run()` dict, a PineTS export dict or a {field: list} mapping.
+    An `ohlc` entry (top level or meta) gives the run's own bars (time, open, high, low, close)."""
     d = _open_json(src) if isinstance(src, str) else src
     if not isinstance(d, Mapping):
         raise InputError(f"{label or src}: not a mapping")
@@ -241,7 +431,7 @@ def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] =
     elif isinstance(d.get("plots"), Mapping):
         rec = {tmap.get(str(k), str(k)): list(v) for k, v in d["plots"].items()}
     else:
-        rec = {str(k): list(v) for k, v in d.items() if k not in ("meta", "times", "alerts", "drawings")
+        rec = {str(k): list(v) for k, v in d.items() if k not in ("meta", "times", "alerts", "drawings", "ohlc")
                and isinstance(v, (list, tuple))}
     lens = {len(v) for v in rec.values()}
     if len(lens) != 1:
@@ -250,6 +440,14 @@ def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] =
     times = d.get("times") if d.get("times") is not None else meta.get("times")
     if times is not None and len(times) != n:
         raise InputError(f"{label}: {len(times)} times for {n} bars")
+    ohlc_src = d.get("ohlc") if d.get("ohlc") is not None else meta.get("ohlc")
+    ohlc = None
+    if ohlc_src is not None:
+        ohlc = _norm_ohlc(ohlc_src, label)
+        if len(ohlc["time"]) != n:
+            raise InputError(f"{label}: {len(ohlc['time'])} OHLC bars for {n} record bars")
+        if times is None:
+            times = list(ohlc["time"])
     inputs = meta.get("inputs") or {}
     hc = meta.get("hc") or {}
     w_cal = meta.get("W_cal", hc.get("W_cal"))
@@ -257,15 +455,43 @@ def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] =
                skip=None if meta.get("skip") is None else int(meta["skip"]),
                H=None if meta.get("H") is None else int(meta["H"]), mode=_norm_mode(meta.get("mode")),
                range_needed=_norm_range(inputs.get("rangeNeeded", meta.get("rangeNeeded"))),
-               w_cal=None if w_cal is None else int(w_cal), label=label)
+               w_cal=None if w_cal is None else int(w_cal), label=label, ohlc=ohlc,
+               first_time=None if meta.get("firstTime") is None else int(meta["firstTime"]))
 
 
-def sutr_dump(out: Mapping[str, Any], skip: int, path: Optional[str] = None) -> Dict[str, Any]:
+def _jsonable(v: Any) -> Any:
+    if isinstance(v, tuple):
+        return [_jsonable(x) for x in v]
+    if isinstance(v, float) and math.isnan(v):
+        return None
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (np.floating,)):
+        return None if math.isnan(float(v)) else float(v)
+    return v
+
+
+def sutr_dump(out: Mapping[str, Any], skip: int, path: Optional[str] = None, candles: Any = None) -> Dict[str, Any]:
     """The JSON shape this tool reads, from a SUT-R `run()` output and its start offset (`skip` = the first chart bar
-    of the run in the data's indexing; the harness's --skip). Writes it when `path` is given (.gz compresses)."""
-    keep = ("H", "mode", "inputs", "hc", "n", "tf", "symbol", "sutr_version")
-    d = {"meta": {**{k: out["meta"][k] for k in keep if k in out["meta"]}, "skip": int(skip)},
-         "records": {k: list(v) for k, v in out["records"].items()}}
+    of the run in the data's indexing; the harness's --skip). `candles` (a DataFrame, list of bar dicts or column
+    mapping) adds the run's own bars as `ohlc` (R-67 / R-68 read OHLC and bar times): either exactly the run's n bars,
+    or the data the run was cut from, whose rows [skip, skip + n) are taken. Writes it when `path` is given (.gz
+    compresses). The R-93 tuples are written as JSON lists and NaN as null."""
+    keep = ("H", "mode", "inputs", "hc", "n", "tf", "symbol", "sutr_version", "firstTime")
+    n = len(next(iter(out["records"].values()))) if out["records"] else 0
+    d: Dict[str, Any] = {"meta": {**{k: out["meta"][k] for k in keep if k in out["meta"]}, "skip": int(skip)},
+                         "records": {k: [_jsonable(x) for x in v] for k, v in out["records"].items()}}
+    if candles is not None:
+        cols = _norm_ohlc(candles, "candles")
+        m = len(cols["time"])
+        if m != n:
+            if skip + n > m:
+                raise InputError(f"candles hold {m} bars; the run needs rows {skip}..{skip + n - 1}")
+            cols = {k: v[skip:skip + n] for k, v in cols.items()}
+        ft = out["meta"].get("firstTime")
+        if ft is not None and n and int(ft) != cols["time"][0]:
+            raise InputError(f"the run's first bar time {ft} is not the candles' {cols['time'][0]} (wrong skip?)")
+        d["ohlc"] = cols
     if path:
         op = gzip.open if path.endswith(".gz") else open
         with op(path, "wt", encoding="utf-8") as fh:
@@ -297,7 +523,12 @@ class Comparison:
         self.tail, self.min_agree, self.tol, self.codes = tail, min_agree, tol, codes
         self.tail_lo = max(self.d, self.N - tail)
         self.cone_allowed = codes.cone_allowed_full if range_needed == RANGE_FULL else codes.cone_allowed_prov
-        self.target_results: Dict[str, "TargetAttribution"] = {}   # filled in OUTPUTS["targets"] order
+        self.target_results: Dict[str, "TargetAttribution"] = {}   # filled prices first (TargetRole order)
+        self.roles: Dict[str, TargetRole] = dict(DEFAULT_ROLES)
+        self.ohlc_src: Any = None
+        self.ohlc_offset: Optional[int] = None
+        self._r67: Optional["R67Data"] = None
+        self._price_cache: Dict[str, "TargetAttribution"] = {}
 
     @staticmethod
     def _offset(early: Run, late: Run, offset: Optional[int]) -> int:
@@ -346,6 +577,10 @@ class Comparison:
     def value(self, run: str, name: str, i: int) -> Any:
         return self.E(name, i) if run == "earlier" else self.L(name, i)
 
+    def first_bar(self, run: str) -> int:
+        """The run's first bar in the earlier run's index."""
+        return 0 if run == "earlier" else self.d
+
     def disagreements(self, name: str, lo: Optional[int] = None, hi: Optional[int] = None) -> List[int]:
         lo = self.d if lo is None else lo
         hi = self.N if hi is None else hi
@@ -358,9 +593,16 @@ class Comparison:
     def j(self, i: int) -> int:
         return i - self.d
 
+    @property
+    def r67(self) -> "R67Data":
+        """The R-67 / R-68 inputs (OHLC, times, recomputed units, U objects), built on first use."""
+        if self._r67 is None:
+            self._r67 = R67Data(self)
+        return self._r67
+
 
 # =====================================================================================================================
-# 4. Attribution (R-65 / DEV-49)
+# 4. Attribution, R-65 / DEV-49 (with R-67's marker clause)
 # =====================================================================================================================
 
 
@@ -379,8 +621,22 @@ def _vpart_diffs(c: Comparison, b: int) -> List[str]:
     return out
 
 
+def _target_clause(c: Comparison, side: int, b: int) -> Optional[str]:
+    """R-67 (markers, from S14): the target of the marker's side disagrees on b and that disagreement is attributed
+    by P, U or S. The side's targets are the 'price' role fields of that side (or of side 0) that were evaluated."""
+    for name, ta in c.target_results.items():
+        role = c.roles.get(name)
+        if role is None or role.kind != "price" or role.side not in (side, 0):
+            continue
+        cause = ta.attributed.get(b)
+        if cause is not None and cause.split(":")[0] in ("P", "U", "S"):
+            return f"{name}:{cause.split(':')[0]}"
+    return None
+
+
 def attribute_marker(c: Comparison, e: int) -> Tuple[bool, Dict[str, Any]]:
-    """R-65 for one marker-event disagreement at emission bar e. Returns (attributed, detail)."""
+    """R-65 for one marker-event disagreement at emission bar e, with R-67's target clause. Returns (attributed,
+    detail)."""
     q = e if c.mode == "FAST" else e - 1
     se, sl = side_of(c.E("markEvt", e)), side_of(c.L("markEvt", e))
     # the markers one run shows and the other does not: (run without the marker, side of the marker)
@@ -400,10 +656,18 @@ def attribute_marker(c: Comparison, e: int) -> Tuple[bool, Dict[str, Any]]:
             if code is not None and code in ATTR_CODES:
                 hit = f"N{code}@{'q' if b == q and q != e else 'e'}({run} lacks {'+1' if side > 0 else '-1'})"
                 break
+        if hit is None:
+            for b in ((q, e) if q != e else (e,)):
+                if not (c.d <= b < c.N):
+                    continue
+                tc = _target_clause(c, side, b)
+                if tc:
+                    hit = f"{tc}@{'q' if b == q and q != e else 'e'}({run} lacks {'+1' if side > 0 else '-1'})"
+                    break
         per_missing_ok.append(hit is not None)
         if hit:
             codes_hit.append(hit)
-    code_ok = bool(missing) and all(per_missing_ok)      # SP-2: every missing marker needs its own code
+    code_ok = bool(missing) and all(per_missing_ok)      # SP-2: every missing marker needs its own cause
     vdiff = sorted({f"{p}@{'q' if b == q and q != e else 'e'}" for b in ((q, e) if q != e else (e,))
                     for p in _vpart_diffs(c, b)})
     attributed = code_ok or bool(vdiff)
@@ -430,41 +694,615 @@ class MarkerWindow:
         return None
 
 
+# =====================================================================================================================
+# 5. Targets, R-67 / R-68 (VALIDATION_PLAN DEV-50 as corrected by DEV-52; R-93 export)
+# =====================================================================================================================
+
+
 @dataclass
 class TargetAttribution:
-    """What the target hook returns: the attributed bars (earlier-run index -> cause) and any extra gates the target
-    ruling adds (name -> {"pass": bool, ...}; e.g. the draft ruling's 2% cap)."""
+    """What the target hook returns: the attributed bars (earlier-run index -> cause, the cause's first ':'-separated
+    token is its type), any extra gates (name -> {"pass": bool, ...}; R-67's cap), per-bar details and rule info."""
     attributed: Dict[int, str] = field(default_factory=dict)
     gates: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    detail: Dict[int, Any] = field(default_factory=dict)
+    info: Dict[str, Any] = field(default_factory=dict)
+
+
+def recompute_units(high: Sequence[float], low: Sequence[float], close: Sequence[float],
+                    start: int = 0) -> Dict[str, np.ndarray]:
+    """ATR14, ATR200 and atrE recomputed from OHLC, seeded at bar `start` as a Pine run whose first bar it is
+    (R-67 U, R-68): TR = ta.tr(true) (start bar: high - low); RMA(n) = the SMA of the first n TRs at start + n - 1,
+    then alpha·TR + (1 - alpha)·prev with alpha = 1/n (ta.rma); atrE = max(A, ATR200), or A while ATR200 is na
+    (R-53). na before the start."""
+    h = np.asarray(high, dtype=float)
+    lo = np.asarray(low, dtype=float)
+    cl = np.asarray(close, dtype=float)
+    n = len(h)
+    tr = np.full(n, np.nan)
+    if start < n:
+        hl = h[start:] - lo[start:]
+        tr[start:] = hl
+        if n - start > 1:
+            pc = cl[start:-1]
+            tr[start + 1:] = np.maximum(hl[1:], np.maximum(np.abs(h[start + 1:] - pc), np.abs(lo[start + 1:] - pc)))
+
+    def rma(length: int) -> np.ndarray:
+        out = np.full(n, np.nan)
+        alpha = 1.0 / length
+        acc, prev = 0.0, None
+        trl = tr.tolist()
+        for i in range(start, n):
+            k = i - start
+            x = trl[i]
+            if k < length - 1:
+                acc += x
+                continue
+            if k == length - 1:
+                prev = (acc + x) / length
+            else:
+                prev = alpha * x + (1.0 - alpha) * prev
+            out[i] = prev
+        return out
+
+    a14, a200 = rma(14), rma(200)
+    ae = np.where(np.isnan(a200), a14, np.maximum(a14, a200))
+    ae[np.isnan(a14)] = np.nan
+    return {"atr14": a14, "atr200": a200, "atrE": ae}
+
+
+def _tuple(v: Any) -> Optional[Tuple[Any, ...]]:
+    if v is None:
+        return None
+    if isinstance(v, (list, tuple)):
+        return tuple(v)
+    raise InputError(f"R-93 export: expected a tuple, got {v!r}")
+
+
+class R67Data:
+    """The inputs R-67 / R-68 read beyond the plots: OHLC and bar times on the earlier run's index [0, N), T0, each
+    run's units recomputed from its own first bar, the R-93 export readers, the P(ii) liveness test and the U
+    objects (built once)."""
+
+    def __init__(self, c: Comparison):
+        self.c = c
+        N, d = c.N, c.d
+        o = self._ohlc(c)
+        self.time = o["time"]
+        self.high, self.low, self.close = o["high"], o["low"], o["close"]
+        self.T0 = int(self.time[d])
+        if c.late.first_time is not None and int(c.late.first_time) != self.T0:
+            raise InputError(f"the later run's firstTime {c.late.first_time} is not bar {d}'s time {self.T0}")
+        if c.early.first_time is not None and int(c.early.first_time) != int(self.time[0]):
+            raise InputError(f"the earlier run's firstTime {c.early.first_time} is not bar 0's time {self.time[0]}")
+        self.units = {run: recompute_units(self.high, self.low, self.close, c.first_bar(run)) for run in RUNS}
+        self._exported: Dict[Tuple[str, str], np.ndarray] = {}
+        self._breach: Dict[Tuple[int, int, float, bool], Optional[int]] = {}
+        self._u: Optional[Dict[Tuple[int, int], List[Dict[str, Any]]]] = None
+        self.u_objects: List[Dict[str, Any]] = []
+
+    # ---- OHLC --------------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _ohlc(c: Comparison) -> Dict[str, np.ndarray]:
+        N, d = c.N, c.d
+        cols: Optional[Dict[str, List[Any]]] = None
+        if c.ohlc_src is not None:
+            data = _norm_ohlc(c.ohlc_src, "ohlc")
+            off = c.ohlc_offset
+            if off is None:
+                if c.early.times is not None:
+                    try:
+                        off = data["time"].index(_time_ms(c.early.times[0]))
+                    except ValueError:
+                        raise InputError("the earlier run's first bar time is not in the OHLC data") from None
+                else:
+                    off = c.early.skip or 0
+            if off < 0 or off + N > len(data["time"]):
+                raise InputError(f"the OHLC data hold {len(data['time'])} bars; rows {off}..{off + N - 1} needed")
+            cols = {k: v[off:off + N] for k, v in data.items()}
+        elif c.early.ohlc is not None:
+            cols = {k: v[:N] for k, v in c.early.ohlc.items()}
+        if cols is None:
+            raise InputError("R-67 / R-68 need OHLC and bar times: give the runs' `ohlc` (sutr_dump(candles=...)) "
+                             "or ohlc= / --ohlc")
+        if c.late.ohlc is not None:            # the same data: the later run's bars are the earlier run's [d, N)
+            for k in ("time", "open", "high", "low", "close"):
+                a, b = cols[k][d:N], c.late.ohlc[k][:N - d]
+                if any(not (x == y or (isna(x) and isna(y))) for x, y in zip(a, b)):
+                    raise InputError(f"the runs' OHLC differ ({k}): they were not made on the same data")
+        for run in (c.early, c.late):
+            if run.times is not None:
+                lo = 0 if run is c.early else d
+                for k in range(lo, N):
+                    if _time_ms(run.times[k - lo]) != cols["time"][k]:
+                        raise InputError(f"{run.label}: bar {k - lo}'s time is not the OHLC time {cols['time'][k]}")
+        t = np.asarray(cols["time"], dtype=np.int64)
+        if len(t) > 1 and np.any(np.diff(t) <= 0):
+            raise InputError("OHLC bar times are not increasing")
+        return {"time": t, **{k: np.asarray(cols[k], dtype=float) for k in ("open", "high", "low", "close")}}
+
+    # ---- units -------------------------------------------------------------------------------------------------------
+    def exported(self, run: str, unit: str) -> np.ndarray:
+        """The run's exported unit on the earlier run's index (NaN outside the run)."""
+        key = (run, unit)
+        if key not in self._exported:
+            c = self.c
+            a = np.full(c.N, np.nan)
+            lo = c.first_bar(run)
+            src = (c.early if run == "earlier" else c.late).rec[unit]
+            a[lo:c.N] = [_f(x) for x in src[0:c.N - lo]]
+            self._exported[key] = a
+        return self._exported[key]
+
+    def unit_ok(self, run: str, unit: str, i: int) -> bool:
+        """R-67 / R-68: the exported unit equals the one recomputed from OHLC (1e-9 relative) and is not na."""
+        x, r = self.exported(run, unit)[i], self.units[run][unit][i]
+        return not (math.isnan(x) or math.isnan(r)) and rel_eq(x, r)
+
+    def unit_mismatches(self) -> Dict[str, Dict[str, Any]]:
+        """Diagnostic: per run and unit, the bars where the exported unit differs from the recomputed one."""
+        out: Dict[str, Dict[str, Any]] = {}
+        for run in RUNS:
+            lo = self.c.first_bar(run)
+            for unit in UNIT_FIELDS:
+                x, r = self.exported(run, unit)[lo:], self.units[run][unit][lo:]
+                both = np.isnan(x) & np.isnan(r)
+                with np.errstate(invalid="ignore"):
+                    ok = both | (np.abs(x - r) <= UNIT_TOL * np.maximum(np.abs(x), np.abs(r)))
+                bad = np.nonzero(~ok)[0]
+                out[f"{run}.{unit}"] = {"n": int(len(bad)),
+                                        "first_i": None if not len(bad) else int(bad[0] + lo)}
+        return out
+
+    # ---- the R-93 export ---------------------------------------------------------------------------------------------
+    def sel(self, run: str, side: int, b: int) -> List[Tuple[str, Tuple[Any, ...]]]:
+        """The run's selection inputs of `side` on bar b: [(slot, tuple)] for T, C, K that are not none."""
+        out = []
+        for slot in SLOTS:
+            x = _tuple(self.c.value(run, R67_SIDE_FIELDS[side][slot], b))
+            if x is not None:
+                if len(x) < len(SEL_FIELDS):
+                    raise InputError(f"R-93 selection input with {len(x)} elements: {x!r}")
+                out.append((slot, x))
+        return out
+
+    def near(self, run: str, side: int, b: int) -> Optional[List[Tuple[Any, ...]]]:
+        """The run's near set of `side` on bar b, or None when it is unrecorded (n > K, R-93)."""
+        f = R67_SIDE_FIELDS[side]
+        v = self.c.value(run, f["near"], b)
+        ovf = self.c.value(run, f["ovf"], b)
+        if v is None or (ovf is not None and as_int(ovf) == 1):
+            return None
+        return [tuple(m) for m in v]
+
+    def decisions(self, run: str, b: int) -> Optional[List[Tuple[Any, ...]]]:
+        """The run's decision records on bar b, or None when unrecorded (m > M, R-93)."""
+        v = self.c.value(run, "r67Dec", b)
+        ovf = self.c.value(run, "r67DecOvf", b)
+        if v is None or (ovf is not None and as_int(ovf) == 1):
+            return None
+        return [tuple(r) for r in v]
+
+    def ran(self, run: str, flag: str, b: int) -> bool:
+        return as_int(self.c.value(run, flag, b)) == 1
+
+    # ---- P -----------------------------------------------------------------------------------------------------------
+    def chart_sourced(self, x: Tuple[Any, ...]) -> bool:
+        """SP-17: the object's detection reads the chart's own bars (a chart swing, chart FVG or NR7 range edge)."""
+        cd = self.c.codes
+        ws, ft = x[X_WS], x[X_FORMT]
+        return (as_int(x[X_KIND]) in cd.chart_kinds or as_int(x[X_SRC]) in cd.chart_srcs
+                or (ws is not None and ft is not None and int(ws) < int(ft)))
+
+    def present(self, near: Sequence[Tuple[Any, ...]], x: Tuple[Any, ...]) -> bool:
+        """DEV-52: x is present in a near set when a member equals it on (src, kind, price, state); the key (and its
+        formT) is never compared. Prices by the harness comparison (SP-16)."""
+        for m in near:
+            if (as_int(m[N_SRC]) == as_int(x[X_SRC]) and as_int(m[N_KIND]) == as_int(x[X_KIND])
+                    and as_int(m[N_STATE]) == as_int(x[X_STATE]) and same(m[N_PRICE], x[X_PRICE], self.c.tol)):
+                return True
+        return False
+
+    def first_breach(self, lo: int, side: int, level: float, at_ce: bool) -> Optional[int]:
+        """The first bar k >= lo whose own extreme goes beyond `level` on the object's side (+1: high > level, or
+        high >= CE when `at_ce`; -1: low < level, or low <= CE), or None up to N."""
+        key = (lo, side, level, at_ce)
+        if key not in self._breach:
+            if side > 0:
+                seg = self.high[lo:self.c.N]
+                hit = (seg >= level) if at_ce else (seg > level)
+            else:
+                seg = self.low[lo:self.c.N]
+                hit = (seg <= level) if at_ce else (seg < level)
+            k = int(np.argmax(hit)) if len(hit) and bool(hit.any()) else -1
+            self._breach[key] = None if k < 0 else lo + k
+        return self._breach[key]
+
+    def live(self, run: str, side: int, x: Tuple[Any, ...], i: int) -> Tuple[bool, Optional[int], int]:
+        """R-67 P(ii): x is live by the holding run's own bars from its arrival (or the run's first bar, if later) to
+        bar i. Returns (live, the breaching bar or None, the first bar checked).
+        Reading SP-20: the R-93 tuple has no arrival time, so the check starts at the first bar after formT (a
+        superset of the bars after the arrival: a window level is untraded inside its own window, R-11, and a chart
+        swing's pivot bar is its own extreme), or after aT when the tuple carries one. A point level is traded
+        through when a bar goes strictly beyond its price (DOL L6-L7, R-56); a zone without its original range is
+        tested on its held near edge (a fill short of CE crops the edge to the bar's extreme, DOL Z4, so in a
+        correct engine no bar after the arrival goes beyond it); with oTop / oBot, at CE (DOL Z3, δ = 0.5)."""
+        at = x[X_AT] if len(x) > X_AT else None
+        ref = at if at is not None else x[X_FORMT]
+        lo = self.c.first_bar(run)
+        if ref is not None:
+            lo = max(lo, int(np.searchsorted(self.time, int(ref), side="right")))
+        if lo > i:
+            return True, None, lo
+        is_zone = as_int(x[X_KIND]) in self.c.codes.zone_kinds
+        if is_zone and len(x) > X_OBOT and x[X_OTOP] is not None and x[X_OBOT] is not None:
+            ce = (float(x[X_OTOP]) + float(x[X_OBOT])) / 2.0
+            k = self.first_breach(lo, side, ce, True)
+        else:
+            k = self.first_breach(lo, side, float(x[X_PRICE]), False)
+        return (k is None or k > i), k, lo
+
+    def cause_P(self, i: int, sides: Sequence[int], stats: Dict[str, int]) -> Optional[Dict[str, Any]]:
+        """R-67 P for a disagreement on bar i: the first qualifying selection input (on i, then i - 1)."""
+        for b in (i, i - 1):
+            for run in RUNS:
+                other = "later" if run == "earlier" else "earlier"
+                for side in sides:
+                    for slot, x in self.sel(run, side, b):
+                        ws = x[X_WS]
+                        if ws is None or not int(ws) < self.T0:
+                            continue
+                        if run == "later" and self.chart_sourced(x):
+                            stats["defect_reads"] += 1         # R-67: a defect, never P
+                            continue
+                        near = self.near(other, side, b)
+                        if near is None:
+                            stats["overflow_reads"] += 1       # R-93: the P(i) test fails closed
+                            continue
+                        if self.present(near, x):
+                            continue
+                        ok, k, lo = self.live(run, side, x, i)
+                        if not ok:
+                            stats["not_live"] += 1
+                            continue
+                        return {"cause": "P", "run": run, "side": side, "slot": slot, "b": b, "j_b": b - self.c.d,
+                                "input": dict(zip(SEL_FIELDS + SEL_OPTIONAL, x)), "checked_from": lo}
+        return None
+
+    # ---- U -----------------------------------------------------------------------------------------------------------
+    def _straddle(self, rule: int, q: float, u_a: float, u_b: float) -> bool:
+        """The deciding run's outcome holds with its unit and the other run's would not (the same raw quantity q)."""
+        if rule == RULE_EJECT:
+            return q > EJECT_K * u_a and not q > EJECT_K * u_b
+        return q <= REENTRY_K * u_a and not q <= REENTRY_K * u_b
+
+    def build_u(self) -> Dict[Tuple[int, int], List[Dict[str, Any]]]:
+        """R-67 U: the recorded straddles on the bars both runs hold, and the bars where each is a cause:
+        {(bar, side): [object]}."""
+        if self._u is not None:
+            return self._u
+        c = self.c
+        objs: List[Dict[str, Any]] = []
+        self.u_rejected: Dict[str, int] = {"unrecorded": 0, "not_ran": 0, "same_decision": 0, "unit": 0,
+                                           "no_straddle": 0}
+        for t in range(c.d, c.N):
+            for A in RUNS:
+                B = "later" if A == "earlier" else "earlier"
+                dec_a = self.decisions(A, t)
+                if not dec_a:
+                    if dec_a is None:
+                        self.u_rejected["unrecorded"] += 1
+                    continue
+                dec_b = self.decisions(B, t)
+                if dec_b is None:                       # the other run's outcome is unrecorded: fail closed
+                    self.u_rejected["unrecorded"] += len(dec_a)
+                    continue
+                for r in dec_a:
+                    rule, q, u = as_int(r[D_RULE]), _f(r[D_Q]), _f(r[D_U])
+                    if rule not in (RULE_REG, RULE_PARK, RULE_EJECT) or math.isnan(q) or math.isnan(u):
+                        self.u_rejected["unrecorded"] += 1
+                        continue
+                    flag = "r67ReRan" if rule == RULE_REG else "r67EjRan"
+                    if not (self.ran(A, flag, t) and self.ran(B, flag, t)):
+                        self.u_rejected["not_ran"] += 1
+                        continue
+                    k = (as_int(r[D_KIND]), as_int(r[D_KEYTK]))
+                    if any(as_int(s[D_RULE]) == rule and (as_int(s[D_KIND]), as_int(s[D_KEYTK])) == k for s in dec_b):
+                        self.u_rejected["same_decision"] += 1
+                        continue
+                    u_b = float(self.exported(B, "atrE")[t])
+                    if not (self.unit_ok(A, "atrE", t) and self.unit_ok(B, "atrE", t)
+                            and rel_eq(u, self.exported(A, "atrE")[t])):
+                        self.u_rejected["unit"] += 1
+                        continue
+                    if not self._straddle(rule, q, u, u_b):
+                        self.u_rejected["no_straddle"] += 1
+                        continue
+                    objs.append({"t": t, "j_t": t - c.d, "kind": k[0], "keyTk": k[1], "formT": r[D_FORMT],
+                                 "rule": rule, "q": q, "u": u, "u_other": u_b, "decider": A,
+                                 "keeper": B if rule == RULE_EJECT else A})
+        self.u_objects = objs
+        u_map: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
+        if objs:
+            index = self._sel_index()
+            for ob in objs:
+                for b, side, holder, x in index.get((ob["kind"], ob["keyTk"]), []):
+                    if b < ob["t"]:
+                        continue
+                    hold = self._keeper_holds(ob, b, side, x)
+                    if hold is False:
+                        ob["ended"] = b - c.d
+                        break
+                    if hold:
+                        u_map.setdefault((b, side), []).append(ob)
+        self._u = u_map
+        return u_map
+
+    def _sel_index(self) -> Dict[Tuple[int, int], List[Tuple[int, int, str, Tuple[Any, ...]]]]:
+        """(kind, keyTk) -> [(bar, side, run, tuple)] over the compared bars, in bar order (both runs)."""
+        c = self.c
+        idx: Dict[Tuple[int, int], List[Tuple[int, int, str, Tuple[Any, ...]]]] = {}
+        for b in range(c.d, c.N):
+            for run in RUNS:
+                for side in (1, -1):
+                    for _slot, x in self.sel(run, side, b):
+                        idx.setdefault((as_int(x[X_KIND]), as_int(x[X_KEYTK])), []).append((b, side, run, x))
+        return idx
+
+    def _keeper_holds(self, ob: Dict[str, Any], b: int, side: int, x: Tuple[Any, ...]) -> Optional[bool]:
+        """Does the run that kept the object still hold it on b? True when it is one of that run's selection inputs
+        or a member of its near set equal on (src, kind, price) (any state); False when that near set is recorded
+        and holds no such member; None when it is unrecorded (no attribution on b, SP-22)."""
+        keeper = ob["keeper"]
+        for s in (1, -1):
+            if any((as_int(y[X_KIND]), as_int(y[X_KEYTK])) == (ob["kind"], ob["keyTk"])
+                   for _sl, y in self.sel(keeper, s, b)):
+                return True
+        near = self.near(keeper, side, b)
+        if near is None:
+            return None
+        for m in near:
+            if (as_int(m[N_SRC]) == as_int(x[X_SRC]) and as_int(m[N_KIND]) == as_int(x[X_KIND])
+                    and same(m[N_PRICE], x[X_PRICE], self.c.tol)):
+                return True
+        return False
+
+    def cause_U(self, i: int, sides: Sequence[int]) -> Optional[Dict[str, Any]]:
+        u_map = self.build_u()
+        for side in sides:
+            for ob in u_map.get((i, side), []):
+                return {"cause": "U", "side": side, "decided_j": ob["j_t"], "rule": ob["rule"], "q": ob["q"],
+                        "u": ob["u"], "u_other": ob["u_other"], "decider": ob["decider"], "keeper": ob["keeper"],
+                        "kind": ob["kind"], "keyTk": ob["keyTk"]}
+        return None
+
+    # ---- diagnostics -------------------------------------------------------------------------------------------------
+    def chart_prestart_defects(self, sides: Sequence[int]) -> Dict[str, Any]:
+        """R-67: later-run bars where a selection input is chart-sourced with wS < T0 (a defect, never P)."""
+        c = self.c
+        bars = []
+        for b in range(c.d, c.N):
+            for side in sides:
+                if any(x[X_WS] is not None and int(x[X_WS]) < self.T0 and self.chart_sourced(x)
+                       for _s, x in self.sel("later", side, b)):
+                    bars.append(b - c.d)
+                    break
+        return {"bars": len(bars), "first_j": bars[0] if bars else None}
+
+
+def _sides(role: TargetRole) -> Tuple[int, ...]:
+    return (1, -1) if role.side == 0 else (role.side,)
+
+
+def _cap_gate(c: Comparison, attributed: Mapping[int, str], root: Callable[[str], str]) -> Dict[str, Any]:
+    """R-67 cap: attributed bars other than W <= 2% of the compared bars with j >= 13 (exact fraction)."""
+    denom = max(0, c.N - (c.d + W_BARS))
+    non_w = sum(1 for v in attributed.values() if root(v) != "W")
+    ok = (non_w == 0) if denom == 0 else Fraction(non_w, denom) <= CAP_SHARE
+    return {"pass": ok, "non_W": non_w, "compared_j13": denom, "limit": float(CAP_SHARE),
+            "share": None if denom == 0 else round(non_w / denom, 6)}
+
+
+def _price_rule(c: Comparison, name: str, dis: Sequence[int], role: TargetRole) -> TargetAttribution:
+    """R-67 on a target price plot: W, P, U, then S (no chaining), fail-closed, with the cap gate."""
+    r = c.r67
+    sides = _sides(role)
+    base: Dict[int, str] = {}
+    detail: Dict[int, Any] = {}
+    stats = {"defect_reads": 0, "overflow_reads": 0, "not_live": 0}
+    for i in dis:
+        j = i - c.d
+        if j < W_BARS:
+            base[i] = "W"
+            detail[i] = {"cause": "W", "j": j}
+            continue
+        p = r.cause_P(i, sides, stats)
+        if p is not None:
+            base[i], detail[i] = "P", p
+            continue
+        u = r.cause_U(i, sides)
+        if u is not None:
+            base[i], detail[i] = "U", u
+    att = dict(base)
+    dset = set(dis)
+    for i in sorted(dis):
+        if i in base:
+            continue
+        for k in range(1, S_BARS + 1):          # the same episode: every bar in [i - k, i] disagrees
+            if (i - k) not in dset:
+                break
+            if (i - k) in base:
+                att[i] = "S"
+                detail[i] = {"cause": "S", "after": base[i - k], "after_j": i - k - c.d}
+                break
+    info = {"rule": "R-67", "side": role.side, "T0": r.T0, "W": W_BARS, "stats": stats,
+            "u_objects": len(r.u_objects), "u_rejected": dict(getattr(r, "u_rejected", {})),
+            "chart_prestart_defects": r.chart_prestart_defects(sides), "unit_mismatches": r.unit_mismatches()}
+    return TargetAttribution(att, {"cap": _cap_gate(c, att, lambda v: v.split(":")[0])}, detail, info)
+
+
+def _price_result(c: Comparison, name: str) -> TargetAttribution:
+    """The R-67 result of price plot `name` (from c.target_results, else computed and cached, not reported)."""
+    if name in c.target_results:
+        return c.target_results[name]
+    if name not in c._price_cache:
+        role = c.roles.get(name)
+        if role is None or role.kind != "price":
+            raise InputError(f"{name!r} is not a price plot (TargetRole 'price')")
+        c.need(name)
+        c._price_cache[name] = _price_rule(c, name, c.disagreements(name), role)
+    return c._price_cache[name]
+
+
+def _swept_rule(c: Comparison, name: str, dis: Sequence[int], role: TargetRole) -> TargetAttribution:
+    """R-67: 'Swept DOL Price' on j is attributed if and only if 'DOL Price' on j - 1 is."""
+    pr = _price_result(c, role.price)
+    att = {i: "lag:" + pr.attributed[i - 1] for i in dis if (i - 1) in pr.attributed}
+    detail = {i: {"cause": att[i], "price": role.price, "price_j": i - 1 - c.d} for i in att}
+
+    def root(v: str) -> str:
+        return v.split(":")[1] if v.startswith("lag:") else v.split(":")[0]
+
+    return TargetAttribution(att, {"cap": _cap_gate(c, att, root)}, detail, {"rule": "R-67 Swept lag",
+                                                                            "price": role.price})
+
+
+def _engine_bar(c: Comparison, run: str, i: int) -> Optional[int]:
+    """The bar whose engine run produced the persist value shown on i (the last engine bar <= i of that run; every
+    bar when the record has no `engine` field)."""
+    src = c.early if run == "earlier" else c.late
+    if "engine" not in src.rec:
+        return i
+    lo = c.first_bar(run)
+    for k in range(i, lo - 1, -1):
+        if as_int(c.value(run, "engine", k)) == 1:
+            return k
+    return None
+
+
+def _dist_rule(c: Comparison, name: str, dis: Sequence[int], role: TargetRole) -> TargetAttribution:
+    """R-68 seed-law class for X = abs(P - C)/U (U = ATR14, ATR200 or atrE)."""
+    if role.unit not in UNIT_FIELDS:
+        raise InputError(f"{name}: unknown unit {role.unit!r} ({', '.join(UNIT_FIELDS)})")
+    r = c.r67
+    pr = _price_result(c, role.price)
+    d, N = c.d, c.N
+    UF, UL = r.exported("earlier", role.unit), r.exported("later", role.unit)
+    with np.errstate(invalid="ignore"):
+        delta = UL - UF
+        conv = np.abs(delta) <= UNIT_TOL * np.abs(UF)
+    conv[:d] = False
+    hit = np.nonzero(conv)[0]
+    n_star = None if not len(hit) else int(hit[0]) - d          # the first later bar with |D_j| <= 1e-9·U_F,j
+
+    def branch(run: str, k: int) -> Optional[str]:
+        """The unit's active RMA (atrE: R-53's branch, read from the recomputed units)."""
+        if role.unit != "atrE":
+            return role.unit
+        a14, a200 = r.units[run]["atr14"][k], r.units[run]["atr200"][k]
+        if math.isnan(a14):
+            return None
+        return "atr14" if (math.isnan(a200) or a14 >= a200) else "atr200"
+
+    hi_j = N - d if n_star is None else n_star
+    uses_200 = role.unit == "atr200" or (role.unit == "atrE" and any(
+        branch(run, k) == "atr200" for run in RUNS for k in range(d + W_BARS, d + hi_j)))
+    ceiling = UNIT_LAWS["atr200" if uses_200 else "atr14"].ceiling
+    star_ok = n_star is not None and n_star <= ceiling
+    att: Dict[int, str] = {}
+    detail: Dict[int, Any] = {}
+    fails: Dict[str, int] = {}
+    for i in dis:
+        if not same(c.E(role.price, i), c.L(role.price, i), c.tol):          # the target disagrees: its verdict
+            if i in pr.attributed:
+                att[i] = "target:" + pr.attributed[i]
+                detail[i] = {"cause": att[i], "price": role.price}
+            continue
+        why = None
+        e = _engine_bar(c, "earlier", i)
+        e_l = _engine_bar(c, "later", i)
+        if e is None or e != e_l:
+            why = "engine bars differ"
+        else:
+            j = e - d
+            for run in RUNS:
+                x = _f(c.value(run, name, e))
+                p = _f(c.value(run, role.price, e))
+                u = r.units[run][role.unit][e]
+                if not r.unit_ok(run, role.unit, e):
+                    why = f"{run} unit != recomputed"
+                    break
+                if math.isnan(x) or math.isnan(p) or math.isnan(u) or u == 0.0:
+                    why = f"{run} X, P or U na"
+                    break
+                if abs(x - abs(p - float(r.close[e])) / u) > TOL * max(1.0, abs(x)):   # harness 1e-9, fixed
+                    why = f"{run} numerator identity"
+                    break
+            if why is None:
+                br = {branch(run, k) for run in RUNS for k in (e, e - 1)}
+                if None in br or len(br) != 1:
+                    why = "unit branches differ"
+                else:
+                    law = UNIT_LAWS[br.pop()]
+                    if j >= law.law_from:
+                        resid = abs(float(delta[e]) - law.alpha * float(delta[e - 1]))
+                        if not resid <= UNIT_TOL * abs(float(UF[e])):
+                            why = "seed law"
+                    if why is None and not star_ok:
+                        why = "n* unknown or beyond the ceiling"
+                    if why is None and not j < n_star:
+                        why = "j >= n*"
+        if why is None:
+            att[i] = "seed"
+            detail[i] = {"cause": "seed", "j": e - d}
+        else:
+            fails[why] = fails.get(why, 0) + 1
+            detail[i] = {"cause": None, "why": why}
+    law = UNIT_LAWS.get(role.unit)
+    info = {"rule": "R-68 seed law", "unit": role.unit, "price": role.price, "n_star": n_star, "ceiling": ceiling,
+            "n_star_ok": star_ok, "alpha": None if law is None else law.alpha,
+            "law_from": None if law is None else law.law_from, "seed_n": sum(1 for v in att.values() if v == "seed"),
+            "unattributed_why": fails}
+    return TargetAttribution(att, {}, detail, info)
 
 
 def attribute_targets(c: Comparison, name: str, dis: Sequence[int]) -> TargetAttribution:
-    """TODO(S9 milestone T5 target ruling): the target-class attribution.
+    """ARCH §20.2 R-67 / R-68 (VALIDATION_PLAN DEV-50 as corrected by DEV-52) for one field of the targets output,
+    by its TargetRole: 'price' (W, P, U, S, fail-closed, the 2% cap), 'swept' (the j - 1 lag of its price plot) or
+    'dist' (the seed-law class, taking the price plot's verdict where the price disagrees). `dis` are the
+    disagreeing bars (earlier-run index)."""
+    role = c.roles.get(name)
+    if role is None:
+        raise InputError(f"no R-67 role for target field {name!r}: pass roles / --role")
+    if role.kind == "price":
+        return _price_rule(c, name, dis, role)
+    if role.kind == "swept":
+        return _swept_rule(c, name, dis, role)
+    if role.kind == "dist":
+        return _dist_rule(c, name, dis, role)
+    raise InputError(f"{name}: unknown role kind {role.kind!r}")
 
-    In force here: R-65 / DEV-49 "Targets: the strict 2·H rule is unchanged", so no target disagreement is
-    attributed and every one counts against `bars_to_converge` <= 2·H. This is a PLACEHOLDER (TARGET_RULE,
-    TARGET_RULE_FINAL = False). The ruling was not in ARCH when this tool was started; ARCH §20.2 R-67 / R-68 /
-    R-69 and VALIDATION_PLAN DEV-50 were being written while it was finished (2026-12-11). Implement them here only:
-      - target prices (tgtUp, tgtDn), R-67 typed provenance attribution: causes W (later bar j < 13), P (a selection
-        input of either run on j or j - 1 with window start wS < T0 that differs between the runs and is live by the
-        holding run's own bars), U (a recorded threshold decision whose outcome differs only through the seeded units;
-        units recomputed from OHLC), S (<= 2 bars after an attributed bar of the same episode); fail-closed; a cap
-        gate: attributed bars other than W <= 2% of the compared bars j >= 13, per plot and run pair (return it in
-        `gates`); SUT-R offsets 0, 5,000, 20,000 and 5,003;
-      - distance plots (dUp, dDn), R-68 seed-law class: on a bar where the side's target disagrees, the target's
-        verdict; else attributed iff the numerator identity X·U holds (1e-9), the unit difference follows its RMA
-        recursion (alpha 13/14 for ATR14) and j < n* (ceiling 324 for ATR14).
-    The fields evaluated here are processed in OUTPUTS["targets"] order (prices first) and each result is stored in
-    `c.target_results[name]`, so a distance plot can read its side's price attribution. `c` gives both aligned
-    records (c.E / c.L, c.d, c.N, c.H, c.mode, times); `dis` are the disagreeing bars (earlier-run index). R-67 / R-68
-    need per-bar exports SUT-R does not record yet (selection inputs with key, wS, kind, state and price; a near-set
-    per side; decision records; ATR200; OHLC): notes/start_point.md ECR-2.
-    """
-    return TargetAttribution()
+
+def parse_role(spec: str) -> Tuple[str, TargetRole]:
+    """--role FIELD=price:SIDE | FIELD=swept:PRICE | FIELD=dist:PRICE:UNIT."""
+    try:
+        fld, rest = spec.split("=", 1)
+        parts = rest.split(":")
+        kind = parts[0].strip()
+        if kind == "price":
+            return fld.strip(), TargetRole("price", int(parts[1]))
+        if kind == "swept":
+            return fld.strip(), TargetRole("swept", 0, parts[1].strip())
+        if kind == "dist":
+            return fld.strip(), TargetRole("dist", 0, parts[1].strip(), parts[2].strip() if len(parts) > 2
+                                           else "atr14")
+    except (ValueError, IndexError):
+        pass
+    raise InputError(f"bad --role {spec!r} (FIELD=price:SIDE, FIELD=swept:PRICE or FIELD=dist:PRICE[:UNIT])")
 
 
 # =====================================================================================================================
-# 5. Statistics and verdicts
+# 6. Statistics and verdicts
 # =====================================================================================================================
 
 
@@ -503,25 +1341,38 @@ def _tail(c: Comparison, dis: Sequence[int]) -> Dict[str, Any]:
             "tail_agree_pct": None if n == 0 else round(100.0 * (n - bad) / n, 4), "tail_pass": ok}
 
 
+def _cause_key(v: str) -> str:
+    return v.split("@")[0].split(" (")[0]
+
+
 def series_report(c: Comparison, name: str, dis: Sequence[int], attributed: Mapping[int, str],
                   gates: Optional[Mapping[str, Mapping[str, Any]]] = None, details: int = 0,
-                  extra: Optional[Mapping[int, Any]] = None) -> Dict[str, Any]:
+                  extra: Optional[Mapping[int, Any]] = None, info: Optional[Mapping[str, Any]] = None,
+                  list_unattributed: bool = False) -> Dict[str, Any]:
     dis = sorted(dis)
     att = sorted(i for i in dis if i in attributed)
     un = [i for i in dis if i not in attributed]
     causes: Dict[str, int] = {}
+    by_bars: Dict[str, List[int]] = {}
     for i in att:
-        k = attributed[i].split("@")[0].split(" (")[0]
+        k = _cause_key(attributed[i])
         causes[k] = causes.get(k, 0) + 1
+        by_bars.setdefault(k, []).append(i)
     r: Dict[str, Any] = {"field": name, "compared": c.N - c.d, "mismatches": len(dis),
                          "agree_pct": round(100.0 * (c.N - c.d - len(dis)) / (c.N - c.d), 4)}
     r.update(_tail(c, dis))
     r["bars_to_converge_all"] = _btc(c, dis)
-    r["attributed"] = {**_group(c, att), "causes": causes}
+    r["attributed"] = {**_group(c, att), "causes": causes,
+                       "by_cause": {k: {kk: v for kk, v in _group(c, b).items() if kk != "first"}
+                                    for k, b in by_bars.items()}}
     r["unattributed"] = _group(c, un)
+    if list_unattributed:
+        r["unattributed"]["j"] = [c.j(i) for i in un]
     r["converge_pass"] = r["unattributed"]["bars_to_converge"] <= c.two_h
     r["gates"] = {k: dict(v) for k, v in (gates or {}).items()}
     r["pass"] = bool(r["tail_pass"] and r["converge_pass"] and all(bool(g.get("pass")) for g in r["gates"].values()))
+    if info:
+        r["rule"] = dict(info)
     if details:
         rows = []
         for i in dis[:details]:
@@ -547,16 +1398,45 @@ def _identity(c: Comparison, names: Sequence[str]) -> Dict[str, Any]:
     return out
 
 
+def _r67_fields(roles: Mapping[str, TargetRole], tfields: Sequence[str]) -> List[str]:
+    """The R-93 export and unit fields the default target rule reads for these target fields."""
+    sides: Set[int] = set()
+    units: Set[str] = set()
+    for f in tfields:
+        role = roles[f]
+        if role.kind == "price":
+            sides.update(_sides(role))
+        elif role.kind == "swept":
+            pr = roles.get(role.price)
+            if pr is not None and pr.kind == "price":
+                sides.update(_sides(pr))
+        elif role.kind == "dist":
+            units.add(role.unit or "")
+            pr = roles.get(role.price)
+            if pr is not None and pr.kind == "price":
+                sides.update(_sides(pr))
+    out: List[str] = []
+    for s in sorted(sides, reverse=True):
+        out += list(R67_SIDE_FIELDS[s].values())
+    if sides:
+        out += list(R67_BAR_FIELDS) + ["atrE"]
+    out += sorted(u for u in units if u)
+    return list(dict.fromkeys(out))
+
+
 def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[int] = None,
           mode: Optional[str] = None, range_needed: Optional[str] = None, w_cal: Optional[int] = None,
           tail: int = TAIL, min_agree: float = MIN_AGREE, tol: float = TOL,
           target_fields: Optional[Sequence[str]] = None, codes: Optional[Codes] = None,
           report_fields: Sequence[str] = (), identity: bool = True, details: int = 0,
           title_map: Optional[Mapping[str, str]] = None,
-          target_hook: Optional[Callable[[Comparison, str, Sequence[int]], TargetAttribution]] = None
-          ) -> Dict[str, Any]:
-    """Compare two runs under R-65 / DEV-49. `early` / `late` are paths or dicts (see load_run). H, mode,
-    range_needed and w_cal override the runs' meta (which must agree). Returns the report dict."""
+          target_hook: Optional[Callable[[Comparison, str, Sequence[int]], TargetAttribution]] = None,
+          ohlc: Any = None, ohlc_offset: Optional[int] = None,
+          roles: Optional[Mapping[str, TargetRole]] = None) -> Dict[str, Any]:
+    """Compare two runs under R-65 / DEV-49 and, for the targets, R-67 / R-68 (DEV-50, DEV-52). `early` / `late` are
+    paths or dicts (see load_run). H, mode, range_needed and w_cal override the runs' meta (which must agree).
+    `ohlc` (a path, DataFrame, column mapping or bar list; row `ohlc_offset` = the earlier run's bar 0) gives the
+    data when the runs carry no `ohlc`. `roles` adds or replaces TargetRole entries. Returns the report dict."""
     e = early if isinstance(early, Run) else load_run(early, "earlier", title_map)
     lt = late if isinstance(late, Run) else load_run(late, "later", title_map)
     e.label, lt.label = e.label or "earlier", lt.label or "later"
@@ -578,11 +1458,43 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
     wc = pick(w_cal, e.w_cal, lt.w_cal, "W_cal")
     c = Comparison(e, lt, offset=offset, H=int(H_), mode=mode_, range_needed=rn, w_cal=None if wc is None else int(wc),
                    tail=int(tail), min_agree=float(min_agree), tol=float(tol), codes=codes or Codes())
+    c.roles.update(roles or {})
+    c.ohlc_src, c.ohlc_offset = ohlc, ohlc_offset
     tfields = tuple(target_fields) if target_fields is not None else OUTPUTS["targets"]
     outputs = dict(OUTPUTS, targets=tfields)
     c.need(*(f for fs in outputs.values() for f in fs), *AUX_FIELDS)
     hook = target_hook or attribute_targets
+    if hook is attribute_targets:
+        missing = [f for f in tfields if f not in c.roles]
+        if missing:
+            raise InputError(f"no R-67 role for target fields {missing}: pass roles / --role")
+        for f in tfields:
+            role = c.roles[f]
+            if role.kind in ("swept", "dist") and (role.price not in c.roles or c.roles[role.price].kind != "price"):
+                raise InputError(f"{f}: its price plot {role.price!r} has no 'price' role")
+            if role.kind in ("swept", "dist"):
+                c.need(role.price)
+        c.need(*_r67_fields(c.roles, tfields))
+        if tfields:
+            _ = c.r67                    # OHLC, times and units now, so an input error is raised before any result
+        order = sorted(tfields, key=lambda f: _ROLE_RANK.get(c.roles[f].kind, 9))
+    else:
+        order = list(tfields)
     c.target_results = {}
+
+    # ---- targets first (R-67's marker clause reads them; the windows below read marker disagreements only) ---------
+    tg_res: Dict[str, Tuple[List[int], TargetAttribution]] = {}
+    for fname in order:
+        dis = c.disagreements(fname)
+        ta = hook(c, fname, dis)
+        if not isinstance(ta, TargetAttribution):
+            raise TypeError("the target hook must return TargetAttribution")
+        dset = set(dis)
+        bad = [i for i in ta.attributed if i not in dset]
+        if bad:
+            raise ValueError(f"the target hook attributed bars that do not disagree: {bad[:5]}")
+        c.target_results[fname] = ta
+        tg_res[fname] = (dis, ta)
 
     # ---- marker events --------------------------------------------------------------------------------------------
     mk = c.disagreements("markEvt")
@@ -611,19 +1523,12 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
             if cause:
                 att[t] = "LIVE+" + cause
         rep[out_name] = {"series": {fname: series_report(c, fname, dis, att, details=details)}}
-    # ---- targets (the hook; strict placeholder until the T5 ruling) --------------------------------------------------
+    # ---- targets (R-67 / R-68) ---------------------------------------------------------------------------------------
     tg: Dict[str, Any] = {}
     for fname in tfields:
-        dis = c.disagreements(fname)
-        ta = hook(c, fname, dis)
-        if not isinstance(ta, TargetAttribution):
-            raise TypeError("the target hook must return TargetAttribution")
-        dset = set(dis)
-        bad = [i for i in ta.attributed if i not in dset]
-        if bad:
-            raise ValueError(f"the target hook attributed bars that do not disagree: {bad[:5]}")
-        c.target_results[fname] = ta
-        tg[fname] = series_report(c, fname, dis, ta.attributed, ta.gates, details=details)
+        dis, ta = tg_res[fname]
+        tg[fname] = series_report(c, fname, dis, ta.attributed, ta.gates, details=details, extra=ta.detail,
+                                  info=ta.info, list_unattributed=True)
     rep["targets"] = {"series": tg}
     for v in rep.values():
         v["pass"] = all(s["pass"] for s in v["series"].values())
@@ -682,13 +1587,41 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
                        "H": c.H, "two_H": c.two_h, "mode": c.mode, "range_needed": c.range_needed, "W_cal": c.w_cal,
                        "tail": c.tail, "tail_from": c.tail_lo, "min_agree": c.min_agree, "tol": c.tol,
                        "attr_codes": sorted(ATTR_CODES), "vstate_block": sorted(c.codes.vstate_block),
-                       "cone_allowed": sorted(c.cone_allowed), "target_fields": list(tfields)},
+                       "cone_allowed": sorted(c.cone_allowed), "target_fields": list(tfields),
+                       "target_roles": {f: asdict(c.roles[f]) for f in tfields if f in c.roles},
+                       "T0": None if c._r67 is None else c._r67.T0},
             "preconditions": pre, "outputs": rep, "identity": ident, "report_only": extra_rep,
             "failed": failed, "incomplete": incomplete, "verdict": verdict}
 
 
+def control_outcome(control: Mapping[str, Any], clean: Mapping[str, Any]) -> Dict[str, Any]:
+    """R-67 / DEV-52 planted controls: a control FAILS (is detected) when its verdict fails, or when it leaves an
+    unattributed target disagreement (j >= 13) on a bar where the unmodified copy, at the same file and skip, has
+    none (per target plot). The 2·H allowance never passes a control. Both arguments are check() reports."""
+    for k in ("offset", "compared_from", "compared_to"):
+        if control["params"][k] != clean["params"][k]:
+            raise InputError(f"the control and the unmodified copy differ in {k}: not the same file and skip")
+    new: Dict[str, List[int]] = {}
+    for name, s in control["outputs"]["targets"]["series"].items():
+        cl = clean["outputs"]["targets"]["series"].get(name)
+        if cl is None:
+            raise InputError(f"the unmodified copy's report has no target series {name!r}")
+        base = set(cl["unattributed"].get("j", []))
+        extra = [j for j in s["unattributed"].get("j", []) if j >= W_BARS and j not in base]
+        if extra:
+            new[name] = extra
+    failed_verdict = control["verdict"] == "FAIL"
+    detected = failed_verdict or bool(new)
+    return {"detected": detected, "control_verdict": control["verdict"], "clean_verdict": clean["verdict"],
+            "new_unattributed_j": {k: v[:50] for k, v in new.items()},
+            "new_unattributed_n": {k: len(v) for k, v in new.items()},
+            "status": ("FAILS (detected)" if detected else
+                       "PASSES (not detected: stop and return to the architect; the rule is not widened)"),
+            "clean_passes": clean["verdict"] == "PASS"}
+
+
 # =====================================================================================================================
-# 6. CLI
+# 7. CLI
 # =====================================================================================================================
 
 
@@ -696,6 +1629,10 @@ def clean(o: Any) -> Any:
     """The report with NaN as null (strict JSON)."""
     if isinstance(o, float) and math.isnan(o):
         return None
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating,)):
+        return None if math.isnan(float(o)) else float(o)
     if isinstance(o, Mapping):
         return {str(k): clean(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
@@ -705,20 +1642,26 @@ def clean(o: Any) -> Any:
 
 def summary(r: Mapping[str, Any]) -> str:
     p = r["params"]
-    lines = [f"start-point check (R-65 / DEV-49): later run starts {p['offset']} bars later; compared bars "
-             f"{p['compared_from']}..{p['compared_to'] - 1}; H = {p['H']} (2·H = {p['two_H']}), {p['mode']}, "
-             f"Range needed = {p['range_needed']}; tail = last {p['tail']} bars from {p['tail_from']}",
-             "target rule: " + ("custom hook" if r["target_rule_final"] is None else "final" if r["target_rule_final"]
-                                else "PLACEHOLDER (strict 2·H; T5 ruling pending)")]
+    lines = [f"start-point check (R-65 / DEV-49; targets R-67 / R-68): later run starts {p['offset']} bars later; "
+             f"compared bars {p['compared_from']}..{p['compared_to'] - 1}; H = {p['H']} (2·H = {p['two_H']}), "
+             f"{p['mode']}, Range needed = {p['range_needed']}; tail = last {p['tail']} bars from {p['tail_from']}",
+             "target rule: " + ("custom hook" if r["target_rule_final"] is None else
+                                (r["target_rule"] + (" (final)" if r["target_rule_final"] else " (NOT FINAL)")))]
     for out, v in r["outputs"].items():
         for name, s in v["series"].items():
             a, u = s["attributed"], s["unattributed"]
+            extra = ""
+            rule = s.get("rule") or {}
+            if "n_star" in rule:
+                extra = f" | n* {rule['n_star']} (ceiling {rule['ceiling']})"
             lines.append(f"  {out:8s} {name:9s} {'PASS' if s['pass'] else 'FAIL'} | tail {s['tail_agree_pct']}% "
                          f"({s['tail_mismatches']}/{s['tail_compared']}) | btc all {s['bars_to_converge_all']} | "
                          f"unattributed n {u['n']} btc {u['bars_to_converge']} | attributed n {a['n']} btc "
                          f"{a['bars_to_converge']} ep {a['episodes']} longest {a['longest']} {a['causes']}"
                          + "".join(f" | gate {k}: {'PASS' if g.get('pass') else 'FAIL'}"
-                                   for k, g in s["gates"].items()))
+                                   + (f" (share {g.get('share')}, non-W {g.get('non_W')}/{g.get('compared_j13')})"
+                                      if k == "cap" else "")
+                                   for k, g in s["gates"].items()) + extra)
     for k, v in (r.get("identity") or {}).items():
         if k == "k4On":
             lines.append(f"  identity k4On      {v['status']} | tail mismatches {v['tail_mismatches']} | "
@@ -730,6 +1673,8 @@ def summary(r: Mapping[str, Any]) -> str:
         lines.append(f"  report   {name:9s} tail {s['tail_agree_pct']}% | btc all {s['bars_to_converge_all']}")
     lines.append(f"VERDICT {r['verdict']}" + (f" | failed: {', '.join(r['failed'])}" if r["failed"] else "")
                  + (f" | incomplete: {'; '.join(r['incomplete'])}" if r["incomplete"] else ""))
+    if r.get("control"):
+        lines.append(f"CONTROL {r['control']['status']} | new unattributed bars {r['control']['new_unattributed_n']}")
     return "\n".join(lines)
 
 
@@ -738,7 +1683,8 @@ def _ints(s: Optional[str]) -> Optional[frozenset]:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="P6-S1 / VP-R3 start-point checker (ARCH §20.2 R-65, VP DEV-49)")
+    ap = argparse.ArgumentParser(description="P6-S1 / VP-R3 start-point checker (ARCH §20.2 R-65, R-67, R-68; VP "
+                                             "DEV-49, DEV-50, DEV-52)")
     ap.add_argument("earlier", help="run from the earlier start (.json / .json.gz)")
     ap.add_argument("later", help="run from the later start (.json / .json.gz)")
     ap.add_argument("--offset", type=int, help="later start - earlier start, in chart bars (else meta.skip or times)")
@@ -750,6 +1696,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--min-agree", type=float, default=MIN_AGREE)
     ap.add_argument("--tol", type=float, default=TOL)
     ap.add_argument("--target-fields", help="comma list (default tgtUp,tgtDn,dUp,dDn)")
+    ap.add_argument("--role", action="append", default=[],
+                    help="target role: FIELD=price:SIDE, FIELD=swept:PRICE or FIELD=dist:PRICE[:UNIT] (repeatable)")
+    ap.add_argument("--ohlc", help="OHLC data (.csv/.json[.gz]: time, open, high, low, close) when the runs carry none")
+    ap.add_argument("--ohlc-offset", type=int, help="OHLC row of the earlier run's bar 0 (else by time or meta.skip)")
+    ap.add_argument("--clean", help="the unmodified copy's report (--out) at the same file and skip: evaluate this run "
+                                    "pair as a planted control (R-67, DEV-52)")
     ap.add_argument("--vstate-block", help="vState numbers of EXPANDED and WARMUP (default R-73's; write --vstate-block=-1,2)")
     ap.add_argument("--cone-allowed", help="cone status numbers 'Range needed' allows (default 2,3; with Full 3)")
     ap.add_argument("--report-fields", default="", help="comma list of extra fields reported, not gated")
@@ -764,12 +1716,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if a.cone_allowed:
         codes.cone_allowed_prov = codes.cone_allowed_full = _ints(a.cone_allowed)
     try:
+        roles = dict(parse_role(s) for s in a.role)
+        tf = None
+        if a.target_fields is not None:
+            tf = [x.strip() for x in a.target_fields.split(",") if x.strip()]
         r = check(a.earlier, a.later, offset=a.offset, H=a.H, mode=a.mode, range_needed=a.range_needed,
-                  w_cal=a.w_cal, tail=a.tail, min_agree=a.min_agree, tol=a.tol,
-                  target_fields=None if not a.target_fields else [x.strip() for x in a.target_fields.split(",")],
+                  w_cal=a.w_cal, tail=a.tail, min_agree=a.min_agree, tol=a.tol, target_fields=tf,
                   codes=codes, report_fields=[x.strip() for x in a.report_fields.split(",") if x.strip()],
-                  identity=not a.no_identity, details=a.details)
-    except (InputError, OSError, json.JSONDecodeError) as ex:
+                  identity=not a.no_identity, details=a.details, ohlc=a.ohlc, ohlc_offset=a.ohlc_offset,
+                  roles=roles)
+        if a.clean:
+            r["control"] = control_outcome(r, _open_json(a.clean))
+    except (InputError, OSError, json.JSONDecodeError, KeyError) as ex:
         print(f"start_point_check: input error: {ex}", file=sys.stderr)
         return 2
     if a.out:
@@ -778,6 +1736,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             json.dump(clean(r), fh, indent=1, default=str)
     if not a.quiet:
         print(summary(r))
+    if a.clean:
+        return 0 if r["control"]["detected"] else 1
     return {"PASS": 0, "FAIL": 1, "INCOMPLETE": 3}[r["verdict"]]
 
 

@@ -1117,9 +1117,12 @@ the ARCH §20.2 text, the lead-architect rulings and the rulings check):
     (`ETA50_GT120` = 999) or R-64 (`role1`);
   - R-66 (horizon end k_b ≤ H − 1) is applied in `sutr_sessions.step_m12` (k ≤ H − 1 from the entry bar) and
     `sutr_risk.step_m22` (BALANCED: k_FAST ≤ H, k = k_FAST − 1; forecast_risk VFR-2);
-  - R-65 / DEV-49: the start-point checker (P6-S1 / VP-R3, not written yet) must apply the attribution, so it needs per
-    bar from both runs: plot 17 (`reasonCode`), the Hys-B state (`vState`), the cone status (`coneStatus`), the LIVE
-    flag (`sgState`) and the marker event (`markEvt`); the record carries all five.
+  - R-65 / DEV-49 and R-67 / R-68 / DEV-50 / DEV-52: the start-point checker (P6-S1 / VP-R3) is
+    `../tools/start_point_check.py` (usage, inputs and readings SP-16 … SP-27: `../tools/README.md`; 120 synthetic
+    tests). It reads per bar from both runs plot 17 (`reasonCode`), the Hys-B state (`vState`), the cone status
+    (`coneStatus`), the LIVE flag (`sgState`), the marker event (`markEvt`), the R-93 export (`r67*`), `atr14`,
+    `atr200`, `atrE` and `engine`, plus each run's OHLC and bar times (`sutr_dump(..., candles=...)`). Do not run it
+    on real data before Phase 6 reads P6-S1.
 
 **Interfaces the provider files fill** (added to `sutr_types` by the follow-ups; the module-writer files read them;
 all filled, the plain run reads every one): `M01Out.stdChart` (scenario `chart_is_standard`); `M02Out.atrE` through `atr_e`; `M12Out.tdIdx` and
