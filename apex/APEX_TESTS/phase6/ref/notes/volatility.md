@@ -112,3 +112,119 @@ leaves open, or where SUT-R's own contract adds a choice.
   real M01/M02/M08/M12/M14 and stand-ins for M03-M07, M13, M21. Invariant violations: 0 everywhere. Only operation
   counts and invariant counters are printed: no state shares, switch rates, warm-up timing or pre-registered
   statistic.
+
+## Verification (independent verifier, 2026-12-11)
+
+The verifier wrote a second route from the contract, not from the readings above. The contract is ARCH (§3.1 rows 09,
+10 and 16, §3.3 E-6, §4.2 E8 and E9, §6.3, §6.4, §20.2 R-28 and R-31..R-34), MATH (§0.3, F-16..F-22, F-43), REG
+(VOL-01..07, VLM-01..04) and the BUILD_PLAN S9 card. The second route has its own pieces:
+
+- `ta.percentrank(·, 500)`, with na while any of the 500 previous values is na;
+- the Wilder RMA, seeded with an SMA;
+- slot rings keyed on the (home-zone date, slot) occurrence, committed at E8 when a new key arrives. Phase A reads
+  the rings as of t−1;
+- the slot index from zoneinfo: America/New_York for CME, FX and EQUITY, UTC for CRYPTO; 60-minute slots on 1h,
+  30-minute slots below;
+- the R-32 latch: min(slotN, 5) over the last 500 engine bars, evaluated on confirmed bars;
+- a fresh transcription of F-18;
+- the F-20 shock clock, F-22 wV, the F-21 RVOL median, the label and Q_reg.
+
+From SUT-R it takes only tr / atr14 (M02), dataOK (M01) and `template_of` (M12). It does not use `ref_s9_vol`. The
+forbidden paths appear only in disclaimer text (the `sutr_volatility.py` docstring and this file), and nothing reads
+them. **No defect was found. `sutr_volatility.py` is unchanged.**
+
+Checks (0 mismatches each):
+
+1. **Second route against the provider, every bar.** The compared values were:
+   - the Phase A series: slotN, slotM, ratio, dsX, pct_ds, pct_raw, π, ψ, g, gAge, shock, the volume ring's count
+     and median, RVOL, THIN, wV;
+   - the set of engine bars, and on each one: vState, dwell, pct, g, shockAge, slotWarmMin, wV, rvol, thin, qReg,
+     regimeChange, expanded, regimeLbl;
+   - the warm bar.
+
+   Data sets:
+   - real windows: NQ 1h, 15m and 4h (no slots, pct_raw); ES 5m and 15m; BTC 1h and 5m; EURUSD 1h (FX);
+     CL 5m; GC 1h; RTY 1h;
+   - NQ 1h with Hys-A, and NQ 1h with an unconfirmed last bar;
+   - all 56 scenarios of `apex/validation/stress/out/manifest.json`. They include S02 (flat line), S15 and S16
+     (zero or na volume), S19 (12 bars, no engine bar), the DST scenarios S30-S32, S39 and S40 (weekly and
+     daily, no slots) and S45 (1m, 20,000 bars).
+
+   That is 69 runs, 0 mismatching columns.
+
+   Warm bars, all equal on both sides: NQ 1h 627, ES 5m 1892, BTC 1h 634, NQ 15m 972, NQ 4h 513, EURUSD 1h 632,
+   CL 5m 1891, GC 1h 627, ES 15m 972, RTY 1h 627, BTC 5m 2386, S45 (1m, 20,000 bars) 7410.
+2. **Hand cases (51).** Each case was derived on paper from ARCH or MATH and then run. The main ones are now tests
+   (item 5).
+   - F-18: an exhaustive Hys-B and Hys-A grid against the second transcription (4 states × dwell 0-12 × π 0..100
+     in steps of 0.2, plus na: 40,160 cases). Ties: N at π = 15.0 goes to C; C at 35.0 stays C; E at 65.0 stays E;
+     dwell 9 blocks.
+   - R-32 warm bar on BTC 5m with constant TR. slotN is 4 at bar 1451 (day 5, slot 1) and 5 at bar 1452, so the
+     first warm bar is 1451 + 500 = 1951. slotWarmMin is 4 / 5 there, and the state moves from WARMUP to EXPANDED.
+   - E-6, a hole of whole days whose last and first bars share slot 5 (crypto 1h). slotN is 9 on the first bar
+     after the hole (the pre-hole occurrence is pushed at that bar's E8), 9 at the next slot, 11 and 10 one day
+     later. slotM is the plain mean of the 11 occurrence TRs. The volume ring is the same.
+   - F-21 RVOL. 9 sessions give na. The median of an even count gives 22 / 11 = 2.0. A full ring gives
+     3 / 12 = 0.25, THIN. Volume 0 gives RVOL 0.
+   - F-22 / R-34 wV. 0 at bar 98 and 0.6 at bar 99. A 10 % zero share keeps 0.6; 11 % gives 0.3. 19 identical
+     values keep it; 20 give 0. An na volume gives 0 and DEGRADED.
+   - F-20 shock. TR = 6 = 3·A[1] with A = 2.0 exactly is a shock; 5.99 is not; bar 13 is na. shockAge is None,
+     then 0, then 14 (abnormal, < ⌈60/4⌉ = 15), then 15 (not abnormal).
+   - F-43 Q_reg. 0.8 at gAge 9 and 1.0 at gAge 10 (H = 60); ⌈20/6⌉ = 4.
+   - F-19 tercile cuts. 33.2 gives 0, 33.4 gives 1, 66.6 gives 1, 66.8 gives 2, na gives None. The tercile age
+     restarts at 0 on a change and after an na.
+   - VOL-06 regime change over W, N, E, E, N: leaving WARMUP is not a change.
+   - F-16 percentrank ties use ≤.
+3. **Pine semantics.**
+   - na propagation: TR or A[1] na makes the shock flag na, and a compare with na is false. The tables skip na.
+   - Wilder RMA14 of the ratio: the SMA seed is exactly 1.0 here, so the seed reading cannot matter.
+   - ⌈H/4⌉ and ⌈H/6⌉ use `math.ceil`.
+   - E-6: Phase A reads the tables as of t−1. The unconfirmed last bar neither writes a table nor moves the latch.
+   - M16 reads only `bo.m08` and `bo.m09`, which are earlier steps. Iteration order is deterministic.
+   - pine_round, tau modulo, tick rounding and `[1]` + lookahead_on HTF reads are not used by M09, M10 or M16.
+4. **Interface.**
+   - Every README signature exists with the right arguments and return types: `series_m09`, `pre_bar_m09`,
+     `init_m09`, `step_m09`, the same four for M10, and `init_m16` and `step_m16`. The registry resolves them.
+   - The outputs subclass `M09Out`, `M10Out` and `M16Out`, and every declared field is filled with the
+     `sutr_types` units and codes.
+   - The consumers read only filled fields: `sutr_signal` (vState, shockAge for N0, N5 and N6), `sutr_forecast`
+     (g, qReg, series `m09_terc`), `sutr_calibration` (`m09_terc` at E2, g at E15), `sutr_visual` (pct,
+     shockAge, g) and `sutr_debug` (vState, shockAge against `hc.shockWin` = ⌈H/4⌉). The record fields `volPct`
+     and `vState` match the outputs (smoke "record" counter). The other groups' stand-ins read nothing from these
+     outputs.
+5. **Tests and smoke.**
+   - Added `TestVerifierHandCases` (7 tests) to `tests/test_sutr_volatility.py`. They cover the F-18 grid, the
+     BTC 5m warm bar, the E-6 same-slot hole, the RVOL ring and THIN, the wV boundaries, the shock boundary and
+     clock, and the Q_reg boundary. The file now has 60 tests, all OK.
+   - Every SUT-R unit test file passes: calibration 25, engine scaffold 21, foundation 44, lifecycle 50,
+     liquidity 65, ranking 46, signal 60, structure 40, debug 45, forecast 17, htf 27, risk 20, sessions 47,
+     visual 38, volatility 60, types 42.
+   - `tests/smoke_sutr_volatility.py` exits 0. Part 1 (NQ 1h, ES 5m, BTC 1h, E0-E11, prefix causality) and part 2
+     (17 stress scenarios, E0-E9) report 0 invariant violations everywhere. Only operation counts and invariant
+     counters were looked at; no pre-registered statistic was computed.
+
+Residuals. None is a defect against ARCH's text. Each is a reading or a change request for the Phase 6 report.
+
+- **VV-1 (EC-1, open).** The record field `vState` exports SUT-R numbers (WARMUP 0 … EXPANDED 3). ref_s9 and its
+  probe use −1 … 2. The comparison layer must map one to the other (AI-R2 / R-50). Until then, every vState
+  comparison is off by one.
+- **VV-2 (EC-3, open).** `M09OutX.shockValid` exists, but `sutr_signal` N6 does not read it. REG VOL-05 wants an na
+  shock flag (INSUFFICIENT) to fail the V check. On engine bars this concerns only bar 13 and bars after an
+  A[1] ≤ 0 bar, where N0 or dataOK usually fails first.
+- **VV-3 (EC-4 / RV-18, open).** M01's dataOK uses the nine-digit A > 0 test, while this module defaults to raw. The
+  engine bars differ only where 0 < A < 5e-10 (S02).
+- **VV-4 (EC-5, open).** `EngineState` has no `m16` field. `setattr` works.
+- **VV-5 (RV-4, parity watch-point).** Under E-6 with commit-on-arrival, the occurrence that precedes a hole of
+  whole days is not readable on the first bar after the hole when both bars share a slot (hand case: slotN 9, not
+  10). This is R-32-consistent and is now a test. A Pine port that commits at session end instead would differ on
+  exactly those bars.
+- **VV-6 (RV-13, display only).** While vState is WARMUP and M08 has a trend, the label reads "WARMUP · TREND".
+  ARCH §3.1 row 16 does not say whether the trend part is dropped during WARMUP.
+- **VV-7 (RV-10 / F-43 reading).** gAge is 0 on the bar where g changes, so Q_reg = 1.0 needs ⌈H/6⌉ further bars
+  without a change. Q_reg is 0.8 while gAge is na. Both follow R-32 and the ref.
+- **VV-8 (coverage).** The second route checked the default raw compare only. The `"tv9"` switch (`m09_compare` /
+  `m10_compare`) is covered only by the writer's cross-checks against `ref_s9_vol`, and the seconds-chart
+  NotImplementedError only by the writer's tests. `volDq` is covered by a hand case (na volume) and the smoke
+  invariant counter, not by the second route.
+- **VV-9 (carried over).** EC-2 (other groups' smokes still use M09 / M10 / M16 stand-ins) and EC-6 (`AlertIn.dq`
+  volume chip) stay open.

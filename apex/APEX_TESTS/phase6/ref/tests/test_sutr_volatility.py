@@ -658,5 +658,171 @@ class TestContract(unittest.TestCase):
             V.init_m09(ctx_of(df, "NQ", "60", inputs={"volHysteresis": "Hys-C"}))
 
 
+# =====================================================================================================================
+# 6. Independent verifier regression cases (2026-12-11). Expected values are derived by hand from ARCH / MATH, not from
+#    the provider or ref_s9_vol; notes/volatility.md "Verification (independent verifier)" lists the derivations.
+# =====================================================================================================================
+def _hys_f18(st, dw, v, p):
+    """A second transcription of MATH F-18, written from the formula: st None / "C" / "N" / "E"; v na -> hold."""
+    lo_in, lo_out, hi_in, hi_out, dwell = p
+    if v != v:
+        return st, dw
+    if st is None:
+        return ("C" if v <= lo_in else "E" if v >= hi_in else "N"), 0
+    if dw < dwell:
+        return st, dw + 1
+    if st == "N":
+        new = "C" if v <= lo_in else "E" if v >= hi_in else "N"
+    elif st == "C":
+        new = "E" if v >= hi_in else "N" if v > lo_out else "C"
+    else:
+        new = "C" if v <= lo_in else "N" if v < hi_out else "E"
+    return (new, 0) if new != st else (st, dw + 1)
+
+
+class TestVerifierHandCases(unittest.TestCase):
+    """Verifier regression cases: F-18 grid, R-32 warm bar, E-6 same-slot hole, F-21 RVOL, F-22 / R-34 wV, F-20
+    shock boundary, F-43 Q_reg boundary."""
+
+    T0 = ms(2024, 1, 1)
+
+    def test_f18_grid_against_second_transcription(self):
+        code = {None: -1, "C": 0, "N": 1, "E": 2}
+        inv = {v: k for k, v in code.items()}
+        params = {"Hys-B": (15.0, 35.0, 85.0, 65.0, 10), "Hys-A": (20.0, 30.0, 80.0, 70.0, 5)}
+        grid = [k * 0.2 for k in range(501)] + [float("nan")]
+        for name, pi in params.items():
+            p = V.HYS_OF_INPUT[name]
+            for st in (None, "C", "N", "E"):
+                for dw in range(1 if st is None else 13):
+                    for v in grid:
+                        a = V.hys_step(code[st], dw, v, p)
+                        self.assertEqual((inv[a[0]], a[1]), _hys_f18(st, dw, v, pi), (name, st, dw, v))
+        p = V.HYS_OF_INPUT["Hys-B"]
+        self.assertEqual(V.hys_step(1, 10, 15.0, p), (0, 0))      # N, pi = enter_lo exactly -> C
+        self.assertEqual(V.hys_step(0, 10, 35.0, p), (0, 11))     # C, pi = leave_lo exactly (not > 35) -> stays C
+        self.assertEqual(V.hys_step(2, 10, 65.0, p), (2, 11))     # E, pi = leave_hi exactly (not < 65) -> stays E
+        self.assertEqual(V.hys_step(2, 9, 0.0, p), (2, 10))       # dwell 9 < 10 blocks the transition
+
+    def test_warm_bar_crypto_5m_constant_tr(self):
+        # Crypto 5m (UTC, 30-minute slots). Engine bars from 13 (01:05, slot 2). Phase A slotN(day d, slot j) = d for
+        # j >= 2 and d - 1 for j in {0, 1}. Last engine bar with slotN < 5: day 5 slot 1, bar 5 * 288 + 11 = 1451.
+        # R-32: all of the last 500 engine bars >= 5 -> first warm bar 1451 + 500 = 1951.
+        n = 288 * 9
+        t = [self.T0 + k * 300_000 for k in range(n)]
+        df = frame(t, np.full(n, 101.0), np.full(n, 99.0), np.full(n, 100.0), 1.0 + (np.arange(n) % 7))
+        ctx = ctx_of(df, "BTC", "5")
+        es, outs = drive(ctx)
+        self.assertEqual(es.m09.warmBar, 1951)
+        self.assertEqual(float(ctx.series["m09_slotN"][1451]), 4.0)
+        self.assertEqual(float(ctx.series["m09_slotN"][1452]), 5.0)
+        self.assertEqual((outs[1950].m09.vState, outs[1951].m09.vState), (W, X))
+        self.assertEqual((outs[1950].m09.slotWarmMin, outs[1951].m09.slotWarmMin), (4, 5))
+
+    def test_same_slot_hole_e6(self):
+        # Crypto 1h: days 0-9 full, day 10 hours 0-5, a hole to day 12 05:00. Day 10's slot-5 occurrence is pushed at E8
+        # of day 12 05:00, so Phase A of that bar reads days 1-9 (day 0 05:00 is bar 5, before the engine): 9.
+        # Day 12 06:00: days 1-9 = 9. Day 13 05:00: days 1-10 and 12 = 11. Day 13 04:00: days 1-10 = 10.
+        d = 24
+        keep = [h for h in range(16 * d) if h < 10 * d + 6 or h >= 12 * d + 5]
+        t = [self.T0 + h * HOUR for h in keep]
+        n = len(t)
+        rng = np.random.default_rng(3)
+        c = 100 + np.cumsum(rng.normal(0, 0.3, n))
+        r = 0.5 + np.abs(rng.normal(0, 0.3, n))
+        df = frame(t, c + r / 2, c - r / 2, c, np.full(n, 10.0) + (np.arange(n) % 4))
+        ctx = ctx_of(df, "BTC", "60")
+        drive(ctx)
+        ix = {h: k for k, h in enumerate(keep)}
+        sn = ctx.series["m09_slotN"]
+        self.assertEqual([float(sn[ix[h]]) for h in (12 * d + 5, 12 * d + 6, 13 * d + 5, 13 * d + 4)],
+                         [9.0, 9.0, 11.0, 10.0])
+        self.assertEqual(float(ctx.series["m10_volSlotN"][ix[13 * d + 5]]), 11.0)
+        tr = ctx.series["tr"]
+        s = 0.0
+        for day in list(range(1, 11)) + [12]:                       # one bar per occurrence: the mean is that TR
+            s += tr[ix[day * d + 5]]
+        self.assertEqual(float(ctx.series["m09_slotM"][ix[13 * d + 5]]), s / 11)
+
+    def test_rvol_ring_and_thin(self):
+        # Crypto 1h; slot 20 gets volume 2d + 2 on day d, every other hour 5. Day 9: 9 stored means -> na. Day 10:
+        # ring 2..20 (10 values), median 11, volume 22 -> 2.0. Day 11 (volume 3): ring 2..22 (11 values), median 12
+        # -> 0.25, THIN. Day 12 (volume 0): ring 2..22 and 3 (12 values), median 11 -> 0.0, THIN.
+        d = 24
+        n = 14 * d
+        t = [self.T0 + h * HOUR for h in range(n)]
+        vol = np.full(n, 5.0)
+        for day in range(14):
+            vol[day * d + 20] = 2.0 * day + 2.0
+        vol[11 * d + 20] = 3.0
+        vol[12 * d + 20] = 0.0
+        rng = np.random.default_rng(4)
+        c = 100 + np.cumsum(rng.normal(0, 0.3, n))
+        r = 0.5 + np.abs(rng.normal(0, 0.3, n))
+        ctx = ctx_of(frame(t, c + r / 2, c - r / 2, c, vol), "BTC", "60")
+        _, outs = drive(ctx)
+        self.assertTrue(math.isnan(outs[9 * d + 20].m10.rvol))
+        self.assertEqual(outs[10 * d + 20].m10.rvol, 2.0)
+        self.assertEqual((outs[11 * d + 20].m10.rvol, outs[11 * d + 20].m10.thin), (0.25, True))
+        self.assertEqual((outs[12 * d + 20].m10.rvol, outs[12 * d + 20].m10.thin), (0.0, True))
+        self.assertEqual(outs[12 * d + 20].m10.volSlotMed, 11.0)
+
+    def test_wv_boundaries(self):
+        # Crypto (wFeed 0.6). R-34: 0 before bar 99. Zero share over 100 bars: 10 % keeps 0.6, 11 % halves it.
+        # 19 identical values keep it, 20 identical -> constant volume -> 0. An na volume -> 0 and DEGRADED.
+        n = 400
+        t = [self.T0 + h * HOUR for h in range(n)]
+        vol = 1.0 + (np.arange(n) % 9)
+        vol[150:160] = 0.0
+        vol[250:261] = 0.0
+        vol[300:320] = 7.0
+        vol[340] = np.nan
+        c = 100 + np.cumsum(np.random.default_rng(5).normal(0, 0.3, n))
+        ctx = ctx_of(frame(t, c + 0.4, c - 0.4, c, vol), "BTC", "60")
+        _, outs = drive(ctx)
+        w = ctx.series["m10_wV"]
+        got = [float(w[i]) for i in (98, 99, 200, 259, 260, 318, 319, 340, 341, 360)]
+        self.assertEqual(got, [0.0, 0.6, 0.6, 0.6, 0.3, 0.3, 0.0, 0.0, 0.3, 0.6])
+        self.assertEqual(outs[340].m10.volDq, int(T.DQ.DEGRADED))
+
+    def test_shock_boundary_and_clock(self):
+        # Constant range 2 -> A = 2.0 exactly. Bar 100: TR = 103 - 97 = 6 = 3 A[1] -> shock (>=). Bar 200: TR 5.99 ->
+        # none. Bar 13: A[12] na -> na. shockAge counts chart bars; abnormal while shockAge < ceil(60 / 4) = 15.
+        n = 400
+        t = [self.T0 + h * HOUR for h in range(n)]
+        hi = np.full(n, 101.0)
+        lo = np.full(n, 99.0)
+        hi[100], lo[100] = 103.0, 97.0
+        hi[200], lo[200] = 102.99, 97.0
+        ctx = ctx_of(frame(t, hi, lo, np.full(n, 100.0), 1.0 + (np.arange(n) % 9)), "BTC", "60")
+        _, outs = drive(ctx)
+        sh = ctx.series["m09_shock"]
+        self.assertEqual(float(ctx.series["atr14"][99]), 2.0)
+        self.assertTrue(math.isnan(sh[13]))
+        self.assertEqual([float(sh[i]) for i in (14, 100, 200)], [0.0, 1.0, 0.0])
+        self.assertEqual((outs[99].m09.shockAge, outs[100].m09.shockAge), (None, 0))
+        self.assertEqual((outs[114].m09.shockAge, outs[114].m16.abnormal), (14, True))
+        self.assertEqual((outs[115].m09.shockAge, outs[115].m16.abnormal), (15, False))
+
+    def test_qreg_boundary(self):
+        # F-43: Q_reg 1.0 once g has been unchanged for >= ceil(H / 6) = 10 bars (gAge 0 on a change bar), else 0.8.
+        n = 800
+        t = [self.T0 + h * HOUR for h in range(n)]
+        rng = np.random.default_rng(7)
+        c = 100 + np.cumsum(rng.normal(0, 0.5, n))
+        r = 0.5 + np.abs(rng.normal(0, 0.4, n))
+        ctx = ctx_of(frame(t, c + r / 2, c - r / 2, c, 1.0 + (np.arange(n) % 9)), "BTC", "60")
+        _, outs = drive(ctx)
+        ga = ctx.series["m09_gAge"]
+        seen = set()
+        for i, o in outs.items():
+            g = float(ga[i])
+            want = 1.0 if (g == g and g >= 10) else 0.8
+            self.assertEqual(o.m16.qReg, want, i)
+            if g == g and g in (9.0, 10.0):
+                seen.add(g)
+        self.assertEqual(seen, {9.0, 10.0})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
