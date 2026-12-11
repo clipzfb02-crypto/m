@@ -4,11 +4,11 @@
 # Expected counts are fixed here; any difference fails (exit 1).
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
-declare -A BAD=( [L-PCT]=4 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=2 [L-REQ]=6 [L-TAG]=2 )
+declare -A BAD=( [L-PCT]=4 [L-WORDS]=1 [L-LBI]=2 [L-TIME]=2 [L-REQ]=6 [L-TAG]=2 [L-BIX]=5 )
 rc=0
 check() { # file label expect-array-name
   local out; out="$("$D/lint_apex.sh" --max-show 0 "$D/lint_controls/$1")"; local code=$?
-  for l in L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG; do
+  for l in L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX; do
     local got; got=$(printf '%s\n' "$out" | awk -v l="$l" '$1 == l { print $3 }')
     local exp=0; [ "$1" = bad.pine ] && exp=${BAD[$l]}
     if [ "$got" = "$exp" ]; then echo "  ok   $1 $l: $got finding(s) (expected $exp)"; else echo "  FAIL $1 $l: $got finding(s), expected $exp"; rc=1; fi

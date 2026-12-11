@@ -12,11 +12,17 @@ f_delayedLive() => timenow - time_close > 60000
 [pdH, pdL] = request.security(syminfo.tickerid, "D", [high[1], low[1]],
   lookahead = barmerge.lookahead_on)
 [ltH, ltL] = request.security_lower_tf(syminfo.tickerid, "15", [high, low], ignore_invalid_timeframe = true)
+// §11 State
+var int firstBarTime = time
+var int lastBar = 0
 // §13 Engine
 var float lastH = na
 if barstate.isconfirmed
     lastH := pdH
     int nIntra = array.size(ltH) + array.size(ltL)
+    bool aged = bar_index - lastBar >= 50 and bar_index > lastBar
+    int dqW = bar_index < 99 ? 1 : 0 // apex-ignore: L-BIX control: a DQ label that feeds no gated plot (reasoned suppression)
+    lastBar := bar_index
 // §14 Live
 varip int ticks = 0
 ticks += 1
@@ -24,6 +30,7 @@ bool tailBar = bar_index >= last_bar_index - 1 or not barstate.ishistory
 // §16 Visuals
 if barstate.islast and bar_index > last_bar_index - 500
     label.new(bar_index, high, "PoT 60b " + f_fmtProb(0.64, 4, 0.06) + " [K4·L4]")
+    label.new(bar_index, low, "History starts " + str.format_time(firstBarTime, "yyyy-MM-dd") + " [L1]")
 plot(lastH, "Prior-day high [L1]")
 s = "keep 5% here" // apex-ignore: L-PCT control string that proves a reasoned suppression is honoured
 t = "not an edge · zero-edge drag · range edges"

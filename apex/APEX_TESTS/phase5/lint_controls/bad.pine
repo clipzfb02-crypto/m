@@ -26,3 +26,18 @@ z = "50%" // apex-ignore: L-PCT
 // expect L-PCT x2 above (the string, and a suppression without a reason)
 string BAND_TXT = "80% range"
 // expect L-PCT x1 above (the band whitelist covers only a const string in §01)
+if lqReg.size() > 0 and (bar_index % 5 == 0 or regNew)
+    reenter()
+// expect L-BIX x1 above (bar_index % 5 in §13: the PC-5 re-entry clock; R-67)
+const int WARM_N = 99
+dqW = bar_index < WARM_N ? 1 : 0
+// expect L-BIX x1 above (bar_index compared with a const in §13)
+early = 13 >= bar_index + 1
+// expect L-BIX x1 above (a literal compared with bar_index plus a literal in §13)
+age = bar_index - lastSeen >= 50
+// not flagged above (a difference with another variable is allowed)
+fbAge = time - firstBarTime
+// expect L-BIX x1 above (firstBarTime read in §13; display-only from S17, R-69)
+// §17 Debug
+plot(firstBarTime, "History start [L1]")
+// expect L-BIX x1 above (firstBarTime read in a plot())

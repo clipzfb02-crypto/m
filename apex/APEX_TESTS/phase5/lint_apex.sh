@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# lint_apex.sh: the six APEX lints of ARCH §7.3 (apex/APEX_ARCHITECTURE.md) as awk rules.
+# lint_apex.sh: the six APEX lints of ARCH §7.3 (apex/APEX_ARCHITECTURE.md) and L-BIX (ARCH §20.2 R-67) as awk rules.
 #
 #   lint_apex.sh [--step K] [--block LIST] [--report LIST] [--off LIST] [--max-show N] FILE.pine
 #
-#   LIST is comma-separated lint ids (L-PCT,L-WORDS,L-LBI,L-TIME,L-REQ,L-TAG) or "all".
+#   LIST is comma-separated lint ids (L-PCT,L-WORDS,L-LBI,L-TIME,L-REQ,L-TAG,L-BIX) or "all".
 #   Mode per lint: BLOCK (findings fail the run), REPORT (findings printed, never fail), OFF (not run).
 #   Without --step every lint is BLOCK (the S20 state). --step K applies the Phase 5 switch-on schedule
 #   (BUILD_PLAN step cards), and --block/--report/--off then override it:
@@ -11,6 +11,7 @@
 #     L-REQ                 blocking from S4 (S4 card; also counts calls <= 8 and tuple elements <= 60)
 #     L-WORDS               blocking from S15 (S15 card; BUILD_PLAN S0 says S17, the later card is stricter)
 #     L-TAG                 blocking from S17 (S17 card)
+#     L-BIX                 blocking from S9 (S9 FOLLOW-UP item 2; its firstBarTime rule from S17)
 #   Exit: 0 = no BLOCK lint has findings, 1 = a BLOCK lint has findings, 2 = usage error.
 #
 # The rules (ARCH §7.3; source is lexed per line: comments removed, string literals isolated):
@@ -38,12 +39,20 @@
 #           inside §13 (the confirmed-bar engine; with no section markers yet, each read is reported).
 #   L-TAG   every plot/plotshape/plotchar title, label.new, alert() message and table.cell tooltip carries a tag
 #           token "[L<n>", "[K<n>" or "[R]" in a string literal of the call, or calls f_tag().
+#   L-BIX   in §13 (the engine; with no section markers, the whole file), bar_index on a line with "%", or bar_index
+#           compared (<, <=, >, >=, ==, !=) with a literal or a const (an operand built only from bar_index,
+#           literals and consts, e.g. "bar_index + 1 > 13" or "WV_FROM <= bar_index"): a bar count from the chart's
+#           first bar differs between start points (ARCH §20.2 R-67; STEP_LOG S9 FOLLOW-UP item 2). Differences
+#           with another variable ("bar_index - confBar >= 50", "bar_index > t.bar0") are allowed. From S17 (and
+#           without --step) it also flags any read of firstBarTime in §13 or in a plot() call: it is display-only
+#           (R-69). The const names are the "const" declarations of the file.
 # Section markers: a comment line "// ... §NN Title" (only non-alphanumerics between "//" and "§") starts
 # section NN of the ARCH §5 layout.
 # Suppression: "// apex-ignore: L-XXX <reason of at least 10 characters>" on any physical line of the
 # statement. A suppression without a reason does not suppress, and is reported.
 # Limits: regex heuristics on lexed source; no type or scope resolution; a ternary continued over lines
-# without an open bracket is not joined. Review evidence, not proof.
+# without an open bracket is not joined. L-BIX does not resolve a non-const variable that holds a constant, nor a
+# comparison split over physical lines. Review evidence, not proof.
 
 set -u
 usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -64,7 +73,7 @@ done
 [ -n "$FILE" ] && [ -f "$FILE" ] || { echo "lint_apex.sh: FILE.pine required" >&2; usage; }
 case "$STEP" in ''|*[!0-9]*) [ -z "$STEP" ] || { echo "--step must be a number (or S<k>)" >&2; exit 2; } ;; esac
 
-LINTS="L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG"
+LINTS="L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX"
 declare -A MODE
 for l in $LINTS; do
   if [ -z "$STEP" ]; then MODE[$l]=BLOCK; continue; fi
@@ -73,6 +82,7 @@ for l in $LINTS; do
     L-REQ) on=4 ;;
     L-WORDS) on=15 ;;
     L-TAG) on=17 ;;
+    L-BIX) on=9 ;;
   esac
   if [ "$STEP" -ge "$on" ]; then MODE[$l]=BLOCK; else MODE[$l]=REPORT; fi
 done
@@ -82,7 +92,7 @@ apply() { local m="$1" list="$2"; [ -z "$list" ] && return; [ "$list" = all ] &&
 apply BLOCK "$BLOCK"; apply REPORT "$REPORT"; apply OFF "$OFF"
 
 awk -v mPCT="${MODE[L-PCT]}" -v mWORDS="${MODE[L-WORDS]}" -v mLBI="${MODE[L-LBI]}" -v mTIME="${MODE[L-TIME]}" \
-    -v mREQ="${MODE[L-REQ]}" -v mTAG="${MODE[L-TAG]}" -v maxshow="$MAXSHOW" -v fname="$FILE" -v step="$STEP" \
+    -v mREQ="${MODE[L-REQ]}" -v mTAG="${MODE[L-TAG]}" -v mBIX="${MODE[L-BIX]}" -v maxshow="$MAXSHOW" -v fname="$FILE" -v step="$STEP" \
     -v pctOwners="${APEX_PCT_OWNERS:-f_fmtProb f_fmtR}" -v verdictOwners="${APEX_VERDICT_OWNERS:-f_verdict}" \
     -v bandConst="${APEX_BAND_CONST:-BAND_TXT}" \
     -v timeOwners="${APEX_TIME_OWNERS:-f_delayedLive delayedLive}" '
@@ -175,12 +185,47 @@ function lsupp(L, lint,   i) { for (i = lstart[L]; i <= lend[L]; i++) if (supp(i
 function snip(i,   s) { s = ltrim(raw[i]); if (length(s) > 110) s = substr(s, 1, 107) "..."; return s }
 function find(lint, i, msg) { NF_[lint]++; FL[lint, NF_[lint]] = "L" i ": " msg "\n        > " snip(i) }
 function tok(s, t) { return (s ~ ("(^|[^A-Za-z0-9_.])" t "([^A-Za-z0-9_]|$)")) }
+# L-BIX: replace every token match of pat (one boundary character on each side) by rep_, keeping the boundaries
+function bixtok(t, pat, rep_,   out) {
+  out = ""
+  while (match(t, pat)) { out = out substr(t, 1, RSTART) rep_; t = substr(t, RSTART + RLENGTH - 1) }
+  return out t
+}
+# L-BIX: replace every match of pat (one leading boundary character) by that character and rep_
+function bixcol(t, pat, rep_,   out) {
+  out = ""
+  while (match(t, pat)) { out = out substr(t, 1, RSTART) rep_; t = substr(t, RSTART + RLENGTH) }
+  return out t
+}
+# L-BIX: bar_index -> "@B", numeric literals and const names -> "#", then operands built only from them collapse
+function bixnorm(c,   t, p, k) {
+  t = " " c " "; gsub(/[ \t]+/, " ", t)
+  t = bixtok(t, "[^A-Za-z0-9_.]bar_index[^A-Za-z0-9_]", "@B")
+  t = bixtok(t, "[^A-Za-z0-9_.@#][0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?[^A-Za-z0-9_.]", "#")
+  for (k in CONSTN) if (index(t, k) > 0) t = bixtok(t, "[^A-Za-z0-9_.]" k "[^A-Za-z0-9_]", "#")
+  do { p = t
+    gsub("# ?[-+*/] ?#", "#", t); gsub("@B ?[-+*/] ?#", "@B", t); gsub("# ?[-+*/] ?@B", "@B", t)
+    t = bixcol(t, "[^A-Za-z0-9_.]\\( ?# ?\\)", "#"); t = bixcol(t, "[^A-Za-z0-9_.]\\( ?@B ?\\)", "@B")
+  } while (t != p)
+  return t
+}
+function bixcmp(t) {
+  return (t ~ "(^|[^-+*/ ]) ?@B ?(<=|>=|==|!=|<|>) ?-? ?#( ?([^-+*/ ]|$))" || t ~ "(^|[^-+*/ ]) ?# ?(<=|>=|==|!=|<|>) ?@B( ?([^-+*/ ]|$))")
+}
+# L-BIX (from S17): a read of firstBarTime on logical line L (not the left side of its own declaration)
+function fbread(L,   lc, ap) {
+  lc = ltrim(lcode[L]); ap = assignpos(lc)
+  if (ap > 0 && lhsname(lc) == "firstBarTime") return tok(substr(lc, ap + 1), "firstBarTime")
+  return tok(lc, "firstBarTime")
+}
 BEGIN {
   n = split(pctOwners, tt, " ");     for (k = 1; k <= n; k++) PCTO[tt[k]] = 1
   n = split(verdictOwners, tt, " "); for (k = 1; k <= n; k++) VERO[tt[k]] = 1
   n = split(timeOwners, tt, " ");    for (k = 1; k <= n; k++) TIMO[tt[k]] = 1
   MODE["L-PCT"] = mPCT; MODE["L-WORDS"] = mWORDS; MODE["L-LBI"] = mLBI; MODE["L-TIME"] = mTIME; MODE["L-REQ"] = mREQ; MODE["L-TAG"] = mTAG
-  ORDER = "L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG"
+  MODE["L-BIX"] = mBIX
+  ORDER = "L-PCT L-WORDS L-LBI L-TIME L-REQ L-TAG L-BIX"
+  fbOn = (step == "" || step + 0 >= 17)
 }
 { raw[NR] = $0 }
 END {
@@ -204,6 +249,7 @@ END {
     if (ltop[L]) { cur = stmtname(lcode[L]); curL = L }
     lstmt[L] = cur; ltopL[L] = curL
     if (lcode[L] ~ /^[ \t]*(var|varip)[ \t]/) { v = lhsname(ltrim(lcode[L])); if (v != "") VARN[v] = 1; lvar[L] = 1 }
+    if (lcode[L] ~ /^[ \t]*const[ \t]/) { v = lhsname(ltrim(lcode[L])); if (v != "") CONSTN[v] = 1 }
   }
   for (i = 1; i <= nl; i++) stmtOf[i] = (lineL[i] > 0 ? lstmt[lineL[i]] : "")
   # physical-line lints
@@ -240,6 +286,15 @@ END {
       if (c ~ /barstate\.ishistory/) t = t " barstate.ishistory"
       if (tok(c, "varip")) t = t " varip"
       if (t != "" && !supp(i, "L-TIME")) find("L-TIME", i, "realtime-only construct outside §14 and the delayed-feed helper:" t)
+    }
+    if (MODE["L-BIX"] != "OFF" && (!hasMarkers || sec[i] == 13) && lineL[i] > 0) {
+      why = ""
+      if (tok(c, "bar_index")) {
+        if (index(c, "%") > 0) why = "bar_index on a line with %"
+        if (bixcmp(bixnorm(c))) why = (why == "" ? "" : why "; ") "bar_index compared with a literal or a const"
+      }
+      if (fbOn && tok(c, "firstBarTime") && fbread(lineL[i])) why = (why == "" ? "" : why "; ") "firstBarTime read in the engine (display-only, R-69)"
+      if (why != "" && !lsupp(lineL[i], "L-BIX")) find("L-BIX", i, why " in " (hasMarkers ? "§13" : "a file without // §NN section markers") " (R-67, R-69: a value counted or taken from the first chart bar differs between start points)")
     }
   }
   # logical-line lints: L-REQ and L-TAG
@@ -287,6 +342,14 @@ END {
             else find("L-REQ", i, "requested expression not [n]-shifted: " ex)
           }
         }
+      }
+    }
+    if (MODE["L-BIX"] != "OFF" && fbOn && hasMarkers && sec[i] != 13 && tok(c, "firstBarTime")) {
+      rest = c; off = 0
+      while (match(rest, /(^|[^A-Za-z0-9_.])plot[ \t]*\(/)) {
+        p = off + RSTART; seg = substr(rest, RSTART, RLENGTH); if (seg !~ /^[A-Za-z]/) { p++; seg = substr(seg, 2) }
+        q = p + length(seg) - 1; e = callend(c, q); call = substr(c, p, e - p + 1); off = q; rest = substr(c, q + 1)
+        if (tok(call, "firstBarTime") && !lsupp(L, "L-BIX")) find("L-BIX", i, "firstBarTime read in a plot() (display-only, R-69; a plot value differs between start points)")
       }
     }
     if (MODE["L-TAG"] != "OFF") {

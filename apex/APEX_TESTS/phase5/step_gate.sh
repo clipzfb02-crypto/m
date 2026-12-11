@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # step_gate.sh: the common Phase 5 step gate G1-G6 (apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md §1).
 #
-#   apex/APEX_TESTS/phase5/step_gate.sh <k> [--no-record] [--g5] [--no-g5] [--milestone] [--skip-g4]
+#   apex/APEX_TESTS/phase5/step_gate.sh <k> [--no-record] [--g5] [--no-g5] [--milestone] [--no-milestone] [--skip-g4]
 #
 #   <k>          step number (0-20, "S" prefix allowed)
 #   --no-record  dry run: write out/S<k>_gate.md only (no STEP_LOG.md entry, no snapshot)
 #   --g5/--no-g5 force G5 on/off (default: on when gate_steps.conf names G5 signal plots for the step)
 #   --milestone  force the milestone gate (default: from gate_steps.conf; S9, S14, S20)
+#   --no-milestone  skip the milestone gate (dry runs only; a recorded gate never skips a configured milestone)
 #   --skip-g4    skip the PineTS smoke runs (dry runs only; a recorded gate never skips G4)
 #
 # Gates (each must pass; all run from the repository root):
@@ -30,7 +31,16 @@
 #               on NQ 1h and ES 5m (S9, S14, S20). When gate_steps.conf gives the milestone classes (fields 7-9,
 #               from S9; ARCH §20.2 R-31), repaint_test runs once per dataset on all of them with --tail 1000
 #               --min-agree 0.98 and gate_eval.mjs ms decides: strict plots need the tail and bars_to_converge <= 2H,
-#               tail-only (history-dependent) plots the tail only, reported plots never gate
+#               tail-only (history-dependent) plots the tail only, reported plots never gate.
+#               R-67 mode (when the config line has field 11, the skips; from S9 as ruled: ARCH §20.2 R-67, R-68;
+#               VALIDATION_PLAN DEV-50, DEV-52): t5_analysis/lead/mk_controls.py builds the unmodified copy, the planted
+#               controls of field 13 and their twins in $T5_MS_DIR (default $SCR/t5_ms_S<k>); run_pinets.mjs runs each
+#               on the full NQ 1h and ES 5m files (the datasets of the manifest) from bar 0 and from every skip, with
+#               the probe of field 12 appended ($T5_JOBS runs at a time, default 3; a run whose script, probe, tool and
+#               arguments are unchanged is reused); then t5/t5_eval.py milestone (python -I, $T5_PY, default the
+#               apexvenv) runs the control stage first (every control FAILS and is exercised, every twin PASSES) and
+#               then reads the unmodified copy's verdict: attributed targets (field 7), tail-only plots (8), seed-law
+#               plots (10), 2H (6). Output: out/S<k>_ms.txt, out/S<k>_t5.txt, out/S<k>_t5.json
 #   B           behavioural/S<k>.sh when it exists (the step card's behavioural acceptance)
 #   G6 record   on PASS: copy the file to snapshots/S<k>.pine and append the gate log (with SHA-256 of the script,
 #               the gate tools and the data) to STEP_LOG.md; on FAIL: append the log marked FAILED (rollback rule).
@@ -48,16 +58,20 @@ K="${1#S}"; shift
 case "$K" in ''|*[!0-9]*) echo "step must be a number" >&2; exit 2 ;; esac
 RECORD=1; G5F=""; MSF=""; SKIPG4=0
 while [ $# -gt 0 ]; do case "$1" in
-  --no-record) RECORD=0 ;; --g5) G5F=1 ;; --no-g5) G5F=0 ;; --milestone) MSF=1 ;; --skip-g4) SKIPG4=1 ;;
+  --no-record) RECORD=0 ;; --g5) G5F=1 ;; --no-g5) G5F=0 ;; --milestone) MSF=1 ;; --no-milestone) MSF=0 ;; --skip-g4) SKIPG4=1 ;;
   *) echo "unknown option $1" >&2; exit 2 ;; esac; shift; done
 [ "$RECORD" = 1 ] && [ "$SKIPG4" = 1 ] && { echo "--skip-g4 is only allowed with --no-record" >&2; exit 2; }
+[ "$RECORD" = 1 ] && [ "$MSF" = 0 ] && { echo "--no-milestone is only allowed with --no-record" >&2; exit 2; }
+# GATE_CONF: another config file, for testing step_gate.sh itself (dry runs only)
+CONFF=${GATE_CONF:-$P5/gate_steps.conf}
+[ "$RECORD" = 1 ] && [ "$CONFF" != "$P5/gate_steps.conf" ] && { echo "GATE_CONF is only allowed with --no-record" >&2; exit 2; }
 [ -f "$PINE" ] || { echo "missing $PINE" >&2; exit 2; }
 mkdir -p "$OUT" "$P5/snapshots"
 
-# ---- step configuration (largest step <= K in gate_steps.conf) ----
-CONF=$(awk -F'|' -v k="$K" '/^S[0-9]+\|/ { s = substr($1, 2) + 0; if (s <= k && s >= best) { best = s; line = $0 } } BEGIN { best = -1 } END { print line }' "$P5/gate_steps.conf")
+# ---- step configuration (largest step <= K in gate_steps.conf; of several lines for that step, the last) ----
+CONF=$(awk -F'|' -v k="$K" '/^S[0-9]+\|/ { s = substr($1, 2) + 0; if (s <= k && s >= best) { best = s; line = $0 } } BEGIN { best = -1 } END { print line }' "$CONFF")
 [ -n "$CONF" ] || { echo "no gate_steps.conf line for step <= $K" >&2; exit 2; }
-IFS='|' read -r C_STEP C_CORE C_WARM C_G5 C_MS C_2H C_MSS C_MST C_MSR <<< "$CONF"
+IFS='|' read -r C_STEP C_CORE C_WARM C_G5 C_MS C_2H C_MSS C_MST C_MSR C_SEED C_SKIPS C_PROBE C_CTRL <<< "$CONF"
 G5ON=$([ -n "$C_G5" ] && echo 1 || echo 0); [ -n "$G5F" ] && G5ON=$G5F
 MSON=${C_MS:-0}; [ -n "$MSF" ] && MSON=$MSF
 if [ "$K" -eq 0 ]; then BASE=indicators/dol_engine.pine; else BASE=$P5/snapshots/S$((K - 1)).pine; fi
@@ -72,9 +86,9 @@ sha() { sha256sum "$1" | awk '{print $1}'; }
 say "## S${K} gate · $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 say ""
 say "- file: \`$PINE\` sha256 \`$(sha $PINE)\` ($(wc -l < $PINE) lines); G2 baseline \`$BASE\` sha256 \`$(sha $BASE)\`"
-say "- git HEAD \`$(git rev-parse --short HEAD)\`; config line (gate_steps.conf): \`$CONF\`"
+say "- git HEAD \`$(git rev-parse --short HEAD)\`; config line ($CONFF): \`$CONF\`"
 say "- tools: node $(node --version), PineTS $(node -e "console.log(require('./$VP/node_modules/pinets/package.json').version)" 2>/dev/null || echo '?'), validator $(node -e "console.log(require('./$VP/node_modules/pinescript-v6-validator/package.json').version)" 2>/dev/null || echo '?')"
-for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/reality_apex.mjs $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh; do
+for f in $P5/step_gate.sh $P5/lint_apex.sh $P5/lint_selftest.sh $P5/reality_apex.mjs $P5/gate_eval.mjs $P5/compare_runs.mjs $VP/validate.cjs $VP/run_pinets.mjs $VP/repaint_test.mjs dev-notes/tools/pine_parse.sh $P5/t5/t5_eval.py $P5/t5_analysis/lead/mk_controls.py; do
   say "  - \`$f\` sha256 \`$(sha $f)\`"; done
 say ""
 
@@ -149,7 +163,58 @@ if [ "$G5ON" = 1 ]; then
 else say "not required for S${K} (step card; gate_steps.conf names no G5 signals)"; RES[G5]=N/A; fi
 
 # ---- milestone ----
-if [ "$MSON" = 1 ]; then
+if [ "$MSON" = 1 ] && [ -n "${C_SKIPS:-}" ]; then
+  # R-67 mode: probe-appended runs of the unmodified copy and the planted controls, then t5_eval.py milestone
+  say "### Milestone gate (start-point parity, OFFLINE_TOOLCHAIN T5; R-67 mode: ARCH §20.2 R-67, R-68, R-31)"
+  T5PY=${T5_PY:-$SCR/apexvenv/bin/python}; T5J=${T5_JOBS:-3}; MSD=${T5_MS_DIR:-$SCR/t5_ms_S$K}
+  MSO=$OUT/S${K}_ms.txt; : > $MSO; ms=PASS
+  if [ -z "${C_2H:-}" ] || [ -z "${C_PROBE:-}" ] || [ ! -f "${C_PROBE:-/nonexistent}" ] || [ -z "${C_CTRL:-}" ] || [ -n "${C_MSR:-}" ] || [ ! -x "$T5PY" ]; then
+    echo "R-67 mode needs 2H (field 6), the probe file (12), the controls (13), no reported class (9) and the venv python $T5PY" >> $MSO; ms=FAIL
+  else
+    echo "probe \`$C_PROBE\` sha256 \`$(sha $C_PROBE)\`; evaluator python $($T5PY --version 2>&1); work dir $MSD; $T5J runs at a time" >> $MSO
+    echo "classes: attributed targets \"$C_MSS\"; tail-only \"${C_MST:-}\"; seed-law \"${C_SEED:-}\"; 2H = $C_2H; skips $C_SKIPS; controls $C_CTRL" >> $MSO
+    mkdir -p "$MSD/runs"
+    "$T5PY" -I $P5/t5_analysis/lead/mk_controls.py --base $PINE --out "$MSD" --controls "$C_CTRL" >> $MSO 2>&1 || ms=FAIL
+  fi
+  if [ "$ms" = PASS ]; then
+    # one job per variant x dataset x {0, skips}: "variant dataset skip"
+    JOBS=$("$T5PY" -I -c 'import json, sys
+m = json.load(open(sys.argv[1]))
+for v, c in sorted(m["variants"].items()):
+    for ds in c["datasets"]:
+        for s in [0] + [int(x) for x in sys.argv[2].split(",") if x.strip()]:
+            print(v, ds, s, c["file"])' "$MSD/manifest.json" "$C_SKIPS")
+    : > "$MSD/jobs.txt"; nrun=0; nreuse=0
+    while read -r v ds s f; do
+      case "$ds" in
+        NQ60) DA=(--data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session "${LW_NQ[@]}") ;;
+        ES5)  DA=(--data $DATA/ES_5m.csv.gz --tf 5 --symbol ES) ;;
+        *) echo "unknown dataset $ds in the manifest" >> $MSO; ms=FAIL; continue ;;
+      esac
+      SK=(); [ "$s" -gt 0 ] && SK=(--skip $s)
+      o="$MSD/runs/${v}_${ds}_s${s}"
+      key=$(printf '%s\n' "$(sha $f)" "$(sha $C_PROBE)" "$(sha $VP/run_pinets.mjs)" "${DA[*]} ${SK[*]}" | sha256sum | awk '{print $1}')
+      if [ -f "$o.json" ] && [ -f "$o.key" ] && [ "$(cat $o.key)" = "$key" ] && grep -q '^OK PineTS' "$o.log" 2>/dev/null; then nreuse=$((nreuse + 1)); continue; fi
+      rm -f "$o.json" "$o.key"
+      echo "node $VP/run_pinets.mjs --script $f --append $C_PROBE ${DA[*]} ${SK[*]} --out $o.json > $o.log 2>&1 && echo $key > $o.key" >> "$MSD/jobs.txt"
+      nrun=$((nrun + 1))
+    done <<< "$JOBS"
+    echo "runs: $nrun to run, $nreuse reused ($(printf '%s\n' "$JOBS" | wc -l) in all)" >> $MSO
+    [ "$nrun" -gt 0 ] && xargs -P "$T5J" -I{} bash -c '{}' < "$MSD/jobs.txt"
+    while read -r v ds s f; do
+      o="$MSD/runs/${v}_${ds}_s${s}"
+      if [ -f "$o.key" ] && grep -q '^OK PineTS' "$o.log" 2>/dev/null; then echo "  $(basename $o): $(grep '^OK PineTS' $o.log)" >> $MSO
+      else echo "  $(basename $o): FAILED (see $o.log)" >> $MSO; ms=FAIL; fi
+    done <<< "$JOBS"
+  fi
+  if [ "$ms" = PASS ]; then
+    "$T5PY" -I $P5/t5/t5_eval.py milestone --manifest "$MSD/manifest.json" --runs "$MSD/runs" --data "NQ60=$DATA/NQ_1h.csv.gz,ES5=$DATA/ES_5m.csv.gz" \
+      --skips "$C_SKIPS" --targets "$C_MSS" --seed "${C_SEED:-}" --tail-only "${C_MST:-}" --within $C_2H --json $OUT/S${K}_t5.json > $OUT/S${K}_t5.txt 2>&1; e=$?
+    cat $OUT/S${K}_t5.txt >> $MSO
+    [ $e -eq 0 ] || ms=FAIL
+  fi
+  echo "MILESTONE: $ms" >> $MSO; RES[MS]=$ms; block $MSO
+elif [ "$MSON" = 1 ]; then
   say "### Milestone gate (start-point parity, OFFLINE_TOOLCHAIN T5)"
   [ -n "${C_2H:-}" ] || { say "gate_steps.conf has no 2H value for this milestone"; RES[MS]=FAIL; }
   if [ -n "${C_2H:-}" ]; then

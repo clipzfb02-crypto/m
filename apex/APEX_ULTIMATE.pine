@@ -2561,6 +2561,15 @@ var int   activeId    = -1
 var int   lastAnnId   = -1
 var int   annPend     = -1
 var int   challId     = -1
+// T5 probe hooks (ARCH §20.2 R-67; STEP_LOG S9 FOLLOW-UP item 3): the R-53 ejection and re-entry decisions of this
+// engine bar, five floats per record (rule 1 ejection, 2 registry re-entry, 3 park re-entry; the key packed by
+// f_t5hid; the raw quantity abs(P − C); the engine's atrE; P), and whether each re-entry pass and the ejection pass
+// ran. Cleared at E0, read only by the test-time probe (apex/APEX_TESTS/phase5/probes/S9_t5_probe.pine); no plot,
+// no output.
+var array<float> t5R = array.new<float>()  // T5 probe hook (transient; removed at S20 after its milestone); cap 1,500 (5 per record; <= 300 records a bar: lqPool 120 + lqReg 100 + imPark 80)
+var bool t5RegRan  = false  // T5 probe hook (transient; removed at S20 after its milestone)
+var bool t5ParkRan = false  // T5 probe hook (transient; removed at S20 after its milestone)
+var bool t5EjRan   = false  // T5 probe hook (transient; removed at S20 after its milestone)
 var int   challN      = 0
 var int   activeSince = 0
 var Liq   activeLv    = na
@@ -2593,6 +2602,17 @@ var float parNear = na
 // ═══════════════════════════════════════════════════════════════════════════════
 // §12 STATE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
+// T5 probe hooks (see t5R in §11): the record key (kind, keyTk, formT) packed exactly into one float while
+// keyTk < 1.4e7 and formT is before 2046, and one record pushed to t5R.
+f_t5hid(int kind, int keyTk, int formT) =>  // T5 probe hook (transient; removed at S20 after its milestone)
+    (keyTk * 16.0 + kind) * 40000000.0 + math.floor(formT / 60000.0)
+f_t5rec(float rule, float hid, float raw, float unit, float px) =>  // T5 probe hook (transient; removed at S20 after its milestone)
+    t5R.push(rule)
+    t5R.push(hid)
+    t5R.push(raw)
+    t5R.push(unit)
+    t5R.push(px)
+    true
 // E1 · M12 session step (ARCH §4.2 E1, §15 rules 6-7; MATH F-23; E8 D.2). The methods mutate the M12State object
 // only (ARCH §5: a function cannot reassign a global).
 // Finalise session i's pending instance: its high and low become the held level (sessH / sessL with its method) and,
@@ -3478,6 +3498,7 @@ f_reenterReg(int keepId) =>
         if math.abs(e.price - close) / atrE <= REENTRY_ATRE and not f_isDead(e.kind, e.keyTk, e.formT) and not (e.side == 1 ? high > e.price : low < e.price)
             if f_insertLiq(e.kind, e.src, e.tfSec, e.price, e.formT, e.confT, e.confBar, e.anchorBar, na, e.wT0, e.wT1, false, e.rcx, e.keyTk, true, keepId) == 1
                 n += 1
+                f_t5rec(2.0, f_t5hid(e.kind, e.keyTk, e.formT), math.abs(e.price - close), atrE, e.price)  // T5 probe hook (transient; removed at S20 after its milestone)
     n
 
 // Park re-entry (DOL §3.4): every engine bar, oldest first, a parked HTF zone within 10·atrE returns to lqPool in
@@ -3494,6 +3515,7 @@ f_reenterPark(int keepId) =>
             z.stBar := bar_index
             z.rc    := f_setBit(z.rc, RC_REENTRY)
             lqPool.push(z)
+            f_t5rec(3.0, f_t5hid(z.kind, z.keyTk, z.formT), d, atrE, z.price)  // T5 probe hook (transient; removed at S20 after its milestone)
             n += 1
         else
             i += 1
@@ -3990,6 +4012,11 @@ if barstate.isconfirmed and m12OK
         s12.stepSess(4, sS5, sE5, time, tcB, high, low, ltfBars, ltfMs)
         s12.stepSess(5, sS6, sE6, time, tcB, high, low, ltfBars, ltfMs)
 
+if barstate.isconfirmed  // T5 probe hook (transient; removed at S20 after its milestone)
+    t5R.clear()
+    t5RegRan  := false
+    t5ParkRan := false
+    t5EjRan   := false
 if barstate.isconfirmed and dataOK
     // ── E0 · M01 data integrity: the integrity ring and integInH ────────────
     s01.stepE0(H)
@@ -4411,9 +4438,11 @@ if barstate.isconfirmed and dataOK
 
     // (6) registry re-entry when τ mod 5 = 0 or an entry was pushed this bar (DOL §3.4; v2 used bar_index % 5)
     if lqReg.size() > 0 and (f_tau() % REENTRY_TAU == 0 or regNew)
+        t5RegRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
         f_reenterReg(activeId)
     // (7) park re-entry, every engine bar
     if imPark.size() > 0
+        t5ParkRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
         f_reenterPark(activeId)
     // (8) promotion 3 → 4 of the candidates inserted on an earlier bar (zones: origin lockout clear)
     f_promote()
@@ -4421,9 +4450,11 @@ if barstate.isconfirmed and dataOK
     // registry-backed level is dropped (its entry survives and can re-enter); anything else ends. Each records its
     // event 13 (a per-object record outside E3's aggregate; no dead key; ARCH §20.2 R-2, R-6)
     if lqPool.size() > 0
+        t5EjRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
         for i = lqPool.size() - 1 to 0
             Liq lv = lqPool.get(i)
             if math.abs(lv.price - close) / atrE > EJECT_ATRE
+                f_t5rec(1.0, f_t5hid(lv.kind, lv.keyTk, lv.formT), math.abs(lv.price - close), atrE, lv.price)  // T5 probe hook (transient; removed at S20 after its milestone)
                 if lv.id == activeId
                     if showGhost
                         f_ghost(lv, "⊘ EJECTED", ghostB, ghostL, ghostMax, lv.side == 1 ? cAbove : cBelow, cGhost)
@@ -4531,7 +4562,7 @@ if barstate.isconfirmed and dataOK
     fxReg.setRow(FX_VST, vNow, vNow == VS_WARMUP ? DQ_INSUFFICIENT : DQ_VALID)
     fxReg.setRow(FX_TERC, terc, na(terc) ? DQ_INSUFFICIENT : DQ_VALID)
     fxReg.setRow(FX_SHOCK, shAgeNow, atrL > 0 ? DQ_VALID : na(atrL) ? DQ_INSUFFICIENT : DQ_INVALID)
-    fxReg.setRow(FX_WV, wV, bar_index < WV_FROM ? DQ_INSUFFICIENT : na(volume) ? DQ_MISSING : DQ_VALID)
+    fxReg.setRow(FX_WV, wV, bar_index < WV_FROM ? DQ_INSUFFICIENT : na(volume) ? DQ_MISSING : DQ_VALID)  // apex-ignore: L-BIX the FX_WV DQ warm-up label only: fxReg rows are written, never read, so it feeds no gated plot and no selection input (S9 FOLLOW-UP item 2, named exception)
     fxReg.setRow(FX_HTF, sH, qH == 1 ? DQ_VALID : DQ_UNAVAILABLE)
     fxReg.setRow(FX_STF, sS, qS == 1 ? DQ_VALID : DQ_UNAVAILABLE)
     fxReg.setRow(FX_EXE, sE, qE == 1 ? DQ_VALID : DQ_UNAVAILABLE)
