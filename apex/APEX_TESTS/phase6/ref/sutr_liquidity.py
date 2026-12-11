@@ -40,6 +40,23 @@ record for a full-pool or dead-key refusal or a no-op re-merge. reRan = the regi
 0 or a push on t); ejRan = True on every engine bar (ejection and park re-entry run on every bar; with atrE na their
 tests are false).
 
+R-72 FLOAT COMPARISONS (ARCH §20.2 R-72, MATH §0.3; notes/r72_coverage.md group C): every comparison that Pine
+writes with an operator (<, <=, >, >=, ==, !=) on float operands compares both operands rounded to nine fractional
+digits ("tv9", TradingView's rule, the default); "raw" compares the doubles (PineTS 0.13.1, the DEV-51 class (c)
+re-run, sutr_engine.RAW_COMPARE). One scenario key per module, read by m04_compare / m05_compare / m07_compare
+("tv9" default; any other value than "tv9" / "raw" raises ValueError, checked at init): "m07_compare" (M07: BOS
+tracker, F-11b quality guards and gate, FVG detection, invalidation, mitigation, iFVG upkeep and merge),
+"m04_compare" (M04: A_t > 0 and atrE > 0 guards, strict trade-through, anchor-scan print test, merge tolerance and
+nearest member, same / outer print, full-pool "strictly nearer", HTF-zone pool test, re-entry, origin lockout,
+ejection, the "farthest" selections of trim and caps), "m05_compare" (M05: A_t > 0, the bounded-span join). All go
+through _cmp(a, op, b, mode) (na is false, `!=` too). Raw by rule (built-ins): math.max / math.min (crops, unions,
+the HTF maxAway floor, the F-11b min(1, .) terms), math.round of keyTk, M05's per-side sort by distance (an array
+sort, like M17's rank sort, AI-K23). Not float operators: ints (bars, tau, counts, caps, mitig 0-3, kinds, states),
+times in ms, keys, bools, na tests; merge_into's "did the merge change a field" test (a stored value against its
+own copy, like M06's _moved: an assignment either changed the double or did not). Distances of the "farthest" /
+"nearer" tests stay abs(P - C_t) in price (R-L15: A_t and atrE are common positive factors); under tv9 that price
+distance is the rounded operand (R-L24).
+
 READINGS CHOSEN where ARCH is silent, ambiguous or contradicts itself (each is also an archIssue in the Phase 6 report
 and README "Open items"; the constant that selects the reading is named in brackets):
 
@@ -143,6 +160,13 @@ R-L23 (rulings follow-up 2026-12-10) A chart FVG that fails the F-11b gate is tr
       opens its own zone and is gated on its own q. Zone kinds (ARCH §20.2 R-56): the origin lockout and the HTF-zone
       test use the lifecycle zones KD 2-5 (sutr_types.LIFE_ZONE_KINDS); the merge class "zone" is KD 2-5 and 10
       (ZONE_KINDS); never "kind >= 2". Kind and source numbers are the built S3 constants (R-50).
+R-L24 (R-72 group C, 2026-12-11) The operand of the "farthest" (budget trim, full-pool re-entry, registry and park
+      caps) and "nearer" tests under tv9. ARCH names the unit loosely (R-4 "its d", DOL §3.4 "farthest in atrE" for
+      the registry, "largest d" for the trim); SUT-R compares abs(P - C_t) in price in both modes (R-L15), so under
+      tv9 the nine-digit rounding applies to that price distance. A Pine form that divides by A_t or atrE first
+      rounds a different number; the two can resolve a near tie (|x1 - x2| < 5e-10 after rounding) differently, so
+      a SUT-P difference there is class (d), never (c). Tick-grid prices on one close give exact distances, so the
+      rule decides only symmetric levels whose decimal distances are equal (the binary ones differ by an ulp).
 """
 from __future__ import annotations
 
@@ -158,7 +182,7 @@ from sutr_types import (
     RC_VOID, REENTRY_ATRE, REENTRY_TAU_MOD, SRC_ASIA, SRC_CUSTOM, SRC_DISPLAY_ORDER, SRC_HTF, SRC_IMB, SRC_LDN,
     SRC_NYAM, SRC_NYPM, SRC_OR, SRC_PD, SRC_PM, SRC_PW, SRC_RANGE, SRC_STF, SRC_SWING, ZONE_DEPTH_ATR, BarOutputs,
     BarView, EngineState, Ext, Key, LifeEvent, Liq, LiqState, M04Out, M04State, M05Out, M05State, M07Out, M07State,
-    NaN, Region, RunContext, Zone, has_bit, isna, key_tk, nz, set_bit, tf_seconds,
+    NaN, Region, RunContext, Zone, has_bit, isna, key_tk, nz, round9, set_bit, tf_seconds,
 )
 
 # ---- constants (ARCH §17.4 / DOL; the ones not in sutr_types) --------------------------------------------------------
@@ -239,6 +263,53 @@ def style_rows_sec(inputs: Any) -> Tuple[int, int, int]:
     return tuple(tf_seconds(r) for r in rows)   # type: ignore[return-value]
 
 
+# ---- float comparisons (ARCH §20.2 R-72; MATH §0.3; module docstring "R-72 FLOAT COMPARISONS") --------------------
+COMPARE_MODES = ("tv9", "raw")
+COMPARE_DEFAULT = "tv9"
+_OPS = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
+        "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
+
+
+def compare_key(ctx: Any, key: str) -> str:
+    """The comparison mode a module reads from scenario[key]: "tv9" (default, R-72) or "raw"; anything else raises."""
+    v = (getattr(ctx, "scenario", None) or {}).get(key, COMPARE_DEFAULT)
+    if v not in COMPARE_MODES:
+        raise ValueError(f"scenario[{key!r}] must be one of {COMPARE_MODES}, got {v!r}")
+    return str(v)
+
+
+def m04_compare(ctx: Any) -> str:
+    """M04's operator rounding: scenario "m04_compare" ("tv9" default, R-72; "raw" = the PineTS diagnostic)."""
+    return compare_key(ctx, "m04_compare")
+
+
+def m05_compare(ctx: Any) -> str:
+    """M05's operator rounding: scenario "m05_compare" ("tv9" default, R-72; "raw" = the PineTS diagnostic)."""
+    return compare_key(ctx, "m05_compare")
+
+
+def m07_compare(ctx: Any) -> str:
+    """M07's operator rounding: scenario "m07_compare" ("tv9" default, R-72; "raw" = the PineTS diagnostic)."""
+    return compare_key(ctx, "m07_compare")
+
+
+def _cmp(a: Any, op: str, b: Any, mode: str = COMPARE_DEFAULT) -> bool:
+    """A Pine operator `a op b` on floats (MATH §0.3, ARCH §20.2 R-72): False when either operand is na (`!=` too);
+    under "tv9" both operands are rounded to nine fractional digits first (sutr_types.round9), under "raw" not.
+    Operands are the values the Pine expression compares (an arithmetic operand such as 0.15·A or abs(P - C)/atrE
+    is computed first, then rounded)."""
+    if mode not in COMPARE_MODES:
+        raise ValueError(f"comparison mode must be one of {COMPARE_MODES}, got {mode!r}")
+    if a is None or b is None:
+        return False
+    fa, fb = float(a), float(b)
+    if fa != fa or fb != fb:
+        return False
+    if mode == "tv9":
+        fa, fb = round9(fa), round9(fb)
+    return bool(_OPS[op](fa, fb))
+
+
 # ---- private subclasses ------------------------------------------------------------------------------------------------
 @dataclass(eq=False)
 class LiqX(Liq):
@@ -273,6 +344,7 @@ class M07StateX(M07State):
     obSwingL: float = NaN
     bosUpBar: Optional[int] = None
     bosDnBar: Optional[int] = None
+    cmp: str = COMPARE_DEFAULT  # m07_compare of the run (R-72; read again from the scenario at every step)
 
 
 @dataclass
@@ -298,8 +370,9 @@ class M04OutX(M04Out):
 
 
 # ---- helpers -------------------------------------------------------------------------------------------------------------
-def _valid_pos(x: float) -> bool:
-    return not isna(x) and x > 0
+def _valid_pos(x: float, mode: str = COMPARE_DEFAULT) -> bool:
+    """`x > 0` on a float (A_t, atrE, A', A''): na is not valid (R-72 operator)."""
+    return _cmp(x, ">", 0.0, mode)
 
 
 def _bar_at_time(ctx: RunContext, t_ms: int) -> int:
@@ -354,9 +427,9 @@ def _is_htf_zone(ctx: RunContext, l: Liq) -> bool:
     return l.kind in LIFE_ZONE_KINDS and l.src == SRC_HTF
 
 
-def _traded(side: int, price: float, high: float, low: float) -> bool:
-    """Strict trade-through (DOL §2): side +1 high > P, side -1 low < P; na compares false."""
-    return high > price if side > 0 else low < price
+def _traded(side: int, price: float, high: float, low: float, mode: str = COMPARE_DEFAULT) -> bool:
+    """Strict trade-through (DOL §2): side +1 high > P, side -1 low < P; na compares false (R-72 operator)."""
+    return _cmp(high, ">", price, mode) if side > 0 else _cmp(low, "<", price, mode)
 
 
 def _hole_in(ctx: RunContext, b0: int, t: int) -> bool:
@@ -375,32 +448,42 @@ def _hole_in(ctx: RunContext, b0: int, t: int) -> bool:
 
 
 def anchor_scan(ctx: RunContext, side: int, price: float, anchor_t: int, t: int,
-                print_t: Optional[int] = None) -> Tuple[bool, int]:
+                print_t: Optional[int] = None, mode: str = COMPARE_DEFAULT) -> Tuple[bool, int]:
     """v2 f_anchorScan as DOL §3.3 states it (R-L11; ARCH §20.2 R-11): (valid, printBar). Valid = no chart bar in
     [max(barAt(anchor_t), t - 300), t - 1] traded through P, anchor_t being the end of the formation window (HTF
     FVG: confT). printBar (display only) = the first bar in [max(barAt(print_t), t - 300), t] printing P exactly,
-    else barAt(print_t); print_t defaults to anchor_t (a window level prints inside its own window)."""
+    else barAt(print_t); print_t defaults to anchor_t (a window level prints inside its own window). Both tests are
+    Pine operators (`high > P`, `high == P`; R-72, `mode`)."""
     b0 = min(_bar_at_time(ctx, anchor_t), t)
     lo = max(b0, t - ANCHOR_SCAN_MAX, 0)
     hi_, lo_ = ctx.high, ctx.low
     for j in range(lo, t):
-        if _traded(side, price, float(hi_[j]), float(lo_[j])):
+        if _traded(side, price, float(hi_[j]), float(lo_[j]), mode):
             return False, b0
     p0 = b0 if print_t is None else min(_bar_at_time(ctx, print_t), t)
     for j in range(max(p0, t - ANCHOR_SCAN_MAX, 0), t + 1):
-        if (side > 0 and float(hi_[j]) == price) or (side < 0 and float(lo_[j]) == price):
+        if (side > 0 and _cmp(float(hi_[j]), "==", price, mode)) or (
+                side < 0 and _cmp(float(lo_[j]), "==", price, mode)):
             return True, j
     return True, p0
 
 
-def _farthest(items: Sequence[Any], c: float, skip: Optional[set] = None) -> Optional[Any]:
-    """The item with the largest abs(price - c); ties -> the larger key (R-L15)."""
+def _farthest(items: Sequence[Any], c: float, skip: Optional[set] = None,
+              mode: str = COMPARE_DEFAULT) -> Optional[Any]:
+    """The item with the largest abs(price - c); ties -> the larger key (R-L15). The selection is a loop of Pine
+    operators `d > dMax or (d == dMax and key > keyMax)` on the distance (R-72): under "tv9" the distance is rounded
+    to nine digits first (R-L24), so distances within 5e-10 tie and the larger key goes; "raw" compares the doubles.
+    An na distance never wins against a number (Python's tuple order with NaN, as before)."""
+    tv9 = mode == "tv9"
+    if not tv9 and mode != "raw":
+        raise ValueError(f"comparison mode must be one of {COMPARE_MODES}, got {mode!r}")
     best, bk = None, None
     for x in items:
         k = x.key()
         if skip and k in skip:
             continue
-        cand = (abs(x.price - c), k)
+        dist = abs(x.price - c)
+        cand = (round9(dist) if tv9 else dist, k)
         if bk is None or cand > bk:
             best, bk = x, cand
     return best
@@ -449,17 +532,18 @@ def _src_bit(src: int) -> int:
 
 
 def init_m07(ctx: RunContext) -> M07StateX:
-    return M07StateX()
+    return M07StateX(cmp=m07_compare(ctx))       # validates scenario["m07_compare"] (R-72)
 
 
-def _bos_step(st: M07StateX, bar: BarView, bo: BarOutputs) -> None:
+def _bos_step(st: M07StateX, bar: BarView, bo: BarOutputs, mode: str = COMPARE_DEFAULT) -> None:
     """MATH F-11b BOS tracker: BOS_up = C_t > obSwingH tested before this bar's pivot update; on a BOS, bosUpBar = t
     and the tracker becomes na; then the chart swing-5 pivots confirmed this bar (M03) replace the tracker. Mirrored
-    for lows. Runs at the start of E5, before this bar's FVG test, so a BOS on bar t counts for an FVG at t."""
+    for lows. Runs at the start of E5, before this bar's FVG test, so a BOS on bar t counts for an FVG at t.
+    `C > obSwingH` and `C < obSwingL` are Pine operators (R-72, `mode`; na is false)."""
     t, c = bar.i, bar.close
-    if not isna(st.obSwingH) and c > st.obSwingH:
+    if _cmp(c, ">", st.obSwingH, mode):
         st.bosUpBar, st.obSwingH = t, NaN
-    if not isna(st.obSwingL) and c < st.obSwingL:
+    if _cmp(c, "<", st.obSwingL, mode):
         st.bosDnBar, st.obSwingL = t, NaN
     if bo.m03 is not None:
         for pv in bo.m03.pivots:
@@ -471,25 +555,27 @@ def _bos_step(st: M07StateX, bar: BarView, bo: BarOutputs) -> None:
                 st.obSwingL = float(pv.price)
 
 
-def fvg_quality(ctx: RunContext, bar: BarView, a_t: float, d: int, bos_bar: Optional[int]) -> float:
+def fvg_quality(ctx: RunContext, bar: BarView, a_t: float, d: int, bos_bar: Optional[int],
+                mode: str = COMPARE_DEFAULT) -> float:
     """MATH F-11b quality of a chart FVG confirmed at t (middle candle t-1; ARCH §20.2 R-10), d = +1 bullish:
     q = 0.40 min(1, Body_{t-1}/(1.2 A'')) + 0.20 rho_{t-1} + 0.20 min(1, (lo_t - hi_{t-2})/(0.75 A''))
         + 0.20 1[t - bosUpBar <= 3], halved unless C_{t-1} > O_{t-1}; A'' = nz(ATR14_{t-2}, ATR14_t); rho = Body/range,
     0 when the range is 0. Bearish mirrored (gap lo_{t-2} - hi_t, C_{t-1} < O_{t-1}, bosDnBar). na (NaN) when A'' is
-    na or <= 0 (Pine: x/0 and math.min(1, na) are na), and na never passes the gate."""
+    na or <= 0 (Pine: x/0 and math.min(1, na) are na), and na never passes the gate. The guards A'' <= 0 and
+    range > 0 and the direction test C > O are Pine operators (R-72, `mode`); the min(1, .) terms are built-ins."""
     t = bar.i
     a2 = bar.s("atr14", 2) if "atr14" in ctx.series else NaN
     app = nz(a2, a_t)
-    if isna(app) or app <= 0:
+    if isna(app) or _cmp(app, "<=", 0.0, mode):
         return NaN
     o1, h1, l1, c1 = (float(ctx.open[t - 1]), float(ctx.high[t - 1]), float(ctx.low[t - 1]),
                       float(ctx.close[t - 1]))
     body, rng = abs(c1 - o1), h1 - l1
-    rho = body / rng if rng > 0 else 0.0
+    rho = body / rng if _cmp(rng, ">", 0.0, mode) else 0.0
     if d > 0:
-        gap, dir_ok = bar.low - float(ctx.high[t - 2]), c1 > o1
+        gap, dir_ok = bar.low - float(ctx.high[t - 2]), _cmp(c1, ">", o1, mode)
     else:
-        gap, dir_ok = float(ctx.low[t - 2]) - bar.high, c1 < o1
+        gap, dir_ok = float(ctx.low[t - 2]) - bar.high, _cmp(c1, "<", o1, mode)
     wb, wr, wg, wbos = FVG_Q_WEIGHTS
     bos = 1.0 if bos_bar is not None and t - bos_bar <= FVG_BOS_BARS else 0.0
     q = (wb * min(1.0, body / (FVG_DISP_MULT * app)) + wr * rho + wg * min(1.0, gap / (FVG_GAP_ATR * app))
@@ -497,40 +583,41 @@ def fvg_quality(ctx: RunContext, bar: BarView, a_t: float, d: int, bos_bar: Opti
     return q if dir_ok else 0.5 * q
 
 
-def _mitigate(z: Zone, h: float, l: float) -> None:
-    """Tracker mitigation 0-3 and near-edge crop (R-L16)."""
+def _mitigate(z: Zone, h: float, l: float, mode: str = COMPARE_DEFAULT) -> None:
+    """Tracker mitigation 0-3 and near-edge crop (R-L16). The edge tests are Pine operators (R-72, `mode`); the crop
+    itself is math.max / math.min (raw)."""
     m = 0
     if z.dir > 0:                       # bullish gap below price, near edge = top, far edge = bottom
-        if l <= z.top:
+        if _cmp(l, "<=", z.top, mode):
             m = 1
-        if l <= z.ce:
+        if _cmp(l, "<=", z.ce, mode):
             m = 2
-        if l <= z.bottom:
+        if _cmp(l, "<=", z.bottom, mode):
             m = 3
-        if l < z.top:
+        if _cmp(l, "<", z.top, mode):
             z.top = max(z.bottom, l)
     else:                               # bearish gap above price, near edge = bottom, far edge = top
-        if h >= z.bottom:
+        if _cmp(h, ">=", z.bottom, mode):
             m = 1
-        if h >= z.ce:
+        if _cmp(h, ">=", z.ce, mode):
             m = 2
-        if h >= z.top:
+        if _cmp(h, ">=", z.top, mode):
             m = 3
-        if h > z.bottom:
+        if _cmp(h, ">", z.bottom, mode):
             z.bottom = min(z.top, h)
     if m > z.mitig:
         z.mitig = m
 
 
-def _ifvg_drop(z: Zone, c: float, t: int) -> bool:
-    """iFVG upkeep at a later bar (R-L18): True when it leaves imIfvg."""
+def _ifvg_drop(z: Zone, c: float, t: int, mode: str = COMPARE_DEFAULT) -> bool:
+    """iFVG upkeep at a later bar (R-L18): True when it leaves imIfvg. Price tests are Pine operators (R-72)."""
     if t - z.confBar > TRACK_AGE:
         return True
-    if z.dir < 0 and c > z.top:          # resistance above, closed back through the top
+    if z.dir < 0 and _cmp(c, ">", z.top, mode):      # resistance above, closed back through the top
         return True
-    if z.dir > 0 and c < z.bottom:       # support below, closed back through the bottom
+    if z.dir > 0 and _cmp(c, "<", z.bottom, mode):   # support below, closed back through the bottom
         return True
-    if z.bottom < c < z.top:
+    if _cmp(z.bottom, "<", c, mode) and _cmp(c, "<", z.top, mode):
         n_in = getattr(z, "nIn", 0) + 1
         setattr(z, "nIn", n_in)
         if n_in > IFVG_MAX_IN:
@@ -538,12 +625,13 @@ def _ifvg_drop(z: Zone, c: float, t: int) -> bool:
     return False
 
 
-def _invert(st: M07State, z: Zone, bar: BarView, out: M07OutX) -> None:
-    """FVG -> iFVG (ARCH §13.2): original bounds, flipped polarity; overlapping same-polarity iFVGs merge."""
+def _invert(st: M07State, z: Zone, bar: BarView, out: M07OutX, mode: str = COMPARE_DEFAULT) -> None:
+    """FVG -> iFVG (ARCH §13.2): original bounds, flipped polarity; overlapping same-polarity iFVGs merge (the
+    overlap test is two Pine operators, R-72; the union is math.max / math.min)."""
     top, bot = z.oTop, z.oBot
     d = -z.dir
     for y in st.imIfvg:
-        if y.dir == d and y.bottom <= top and bot <= y.top:
+        if y.dir == d and _cmp(y.bottom, "<=", top, mode) and _cmp(bot, "<=", y.top, mode):
             y.top, y.bottom = max(y.top, top), min(y.bottom, bot)
             y.oTop, y.oBot = max(y.oTop, top), min(y.oBot, bot)
             y.ce = (y.oTop + y.oBot) / 2.0
@@ -598,12 +686,14 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     t = bar.i
     h, l, c = bar.high, bar.low, bar.close
     a = bo.m02.atr14 if bo.m02 is not None else NaN
-    _bos_step(st, bar, bo)                       # MATH F-11b BOS tracker, before this bar's FVG test
+    cm = m07_compare(ctx)                        # R-72 operator rounding ("tv9" default)
+    st.cmp = cm
+    _bos_step(st, bar, bo, cm)                   # MATH F-11b BOS tracker, before this bar's FVG test
 
     # (a) iFVG upkeep (records created before t)
     keep: List[Zone] = []
     for z in st.imIfvg:
-        if _ifvg_drop(z, c, t):
+        if _ifvg_drop(z, c, t, cm):
             out.ifvgRemoved += 1
         else:
             keep.append(z)
@@ -615,20 +705,20 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         if t - z.confBar > TRACK_AGE:
             out.expired += 1
             continue
-        if (z.dir > 0 and c < z.bottom) or (z.dir < 0 and c > z.top):
-            _invert(st, z, bar, out)
+        if (z.dir > 0 and _cmp(c, "<", z.bottom, cm)) or (z.dir < 0 and _cmp(c, ">", z.top, cm)):
+            _invert(st, z, bar, out, cm)
             continue
-        _mitigate(z, h, l)
+        _mitigate(z, h, l, cm)
         keep.append(z)
     st.imFvg = keep
 
     # (c) chart FVG at t (MATH F-11; DOL T9): bullish low_t > high_{t-2}, gap >= 0.15 A_t; bearish mirrored
-    if sw["chartFvg"] and t >= 2 and _valid_pos(a):
+    if sw["chartFvg"] and t >= 2 and _valid_pos(a, cm):
         h2, l2 = float(ctx.high[t - 2]), float(ctx.low[t - 2])
         z = None
-        if l > h2 and (l - h2) >= FVG_MIN_ATR * a:
+        if _cmp(l, ">", h2, cm) and _cmp(l - h2, ">=", FVG_MIN_ATR * a, cm):
             kind, d, top, bot = KD_FVG_UP, 1, l, h2
-        elif h < l2 and (l2 - h) >= FVG_MIN_ATR * a:
+        elif _cmp(h, "<", l2, cm) and _cmp(l2 - h, ">=", FVG_MIN_ATR * a, cm):
             kind, d, top, bot = KD_FVG_DN, -1, l2, h
         else:
             kind = None
@@ -649,8 +739,8 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 side = -d                    # bullish gap is sell-side (below), near edge top (DOL §3.1)
                 price = top if side < 0 else bot
                 ft = int(ctx.time[t - 1])
-                q = fvg_quality(ctx, bar, a, d, st.bosUpBar if d > 0 else st.bosDnBar)
-                cand = (not FVG_QUALITY_FILTER) or (not isna(q) and q >= FVG_QMIN)   # MATH F-11b gate (R-10)
+                q = fvg_quality(ctx, bar, a, d, st.bosUpBar if d > 0 else st.bosDnBar, cm)
+                cand = (not FVG_QUALITY_FILTER) or _cmp(q, ">=", FVG_QMIN, cm)      # MATH F-11b gate (R-10)
                 liq = LiqX(id=-1, kind=kind, src=SRC_IMB, side=side, tfSec=ctx.tfSec, price=price, top=top,
                            bottom=bot, formT=ft, confT=bar.timeClose, anchorBar=t - 1, confBar=t,
                            keyTk=key_tk(price, ctx.sym.mintick), oTop=top, oBot=bot, insBar=t, insPrice=price,
@@ -681,6 +771,7 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
 
 def init_m04(ctx: RunContext) -> M04State:
+    m04_compare(ctx)                             # validates scenario["m04_compare"] (R-72)
     return M04State()
 
 
@@ -696,6 +787,7 @@ class _Bar04:
         self.ae = bo.m02.atrE if bo.m02 is not None else NaN
         self.mt = ctx.sym.mintick
         self.inc = _incumbents(es)
+        self.cmp = m04_compare(ctx)              # R-72 operator rounding ("tv9" default)
 
     def keys_live(self) -> set:
         return {x.key() for x in self.S.lqPool} | {x.key() for x in self.S.imPark}
@@ -710,24 +802,26 @@ class _Bar04:
 
     # -- merge at creation (DOL §3.3) ------------------------------------------------------------------------------
     def merge_target(self, kind: int, price: float) -> Optional[Liq]:
+        cm = self.cmp
         cls = MERGE_CLASS[kind]
-        tol = MERGE_TOL_ATR * self.a if _valid_pos(self.a) else NaN
+        tol = MERGE_TOL_ATR * self.a if _valid_pos(self.a, cm) else NaN
         best, bg = None, None
         for j in self.S.lqPool:
             if j.isZone or MERGE_CLASS.get(j.kind) != cls or j.st not in POOL_STATES:
                 continue
             g = abs(j.price - price)
-            if not (g == 0.0 or g <= tol):
+            if not (_cmp(g, "==", 0.0, cm) or _cmp(g, "<=", tol, cm)):
                 continue
-            if bg is None or g < bg:
+            if bg is None or _cmp(g, "<", bg, cm):          # nearest; ties: the earliest member (R-4)
                 best, bg = j, g
         return best
 
     def merge_into(self, j: Liq, price: float, src: int, anchor_bar: int, count_eq: bool, rc_extra: int) -> None:
         ctx = self.ctx
+        cm = self.cmp
         before = (j.price, j.top, j.bottom, j.oTop, j.oBot, j.anchorBar, j.eqCount, j.rc, j.src)
         same = False
-        if abs(price - j.price) <= SAME_PRINT_TICKS * self.mt:
+        if _cmp(abs(price - j.price), "<=", SAME_PRINT_TICKS * self.mt, cm):
             if anchor_bar == j.anchorBar:
                 same = True
             else:
@@ -737,7 +831,7 @@ class _Bar04:
         if not same and count_eq:
             j.eqCount += 1
             j.rc = set_bit(j.rc, RC_EQ)
-        if (price - j.price) * j.side > SAME_PRINT_TICKS * self.mt:      # outer print: shift outward, key frozen
+        if _cmp((price - j.price) * j.side, ">", SAME_PRINT_TICKS * self.mt, cm):   # outer print, key frozen
             dlt = price - j.price
             j.price = price
             j.top += dlt
@@ -760,8 +854,8 @@ class _Bar04:
         S = self.S
         if len(S.lqPool) < CAP["lqPool"]:
             return True
-        f = _farthest(S.lqPool, self.c, self.inc)
-        if f is None or not dist < abs(f.price - self.c):
+        f = _farthest(S.lqPool, self.c, self.inc, self.cmp)
+        if f is None or not _cmp(dist, "<", abs(f.price - self.c), self.cmp):
             return False
         self.event(f, LiqState.EXPIRED)
         S.lqPool.remove(f)
@@ -784,7 +878,7 @@ class _Bar04:
             return j
         if reentry and not self.room_for(abs(price - self.c)):
             return None
-        dep = ZONE_DEPTH_ATR * self.a if _valid_pos(self.a) else 0.0
+        dep = ZONE_DEPTH_ATR * self.a if _valid_pos(self.a, self.cmp) else 0.0
         top, bot = (price + dep, price) if side > 0 else (price, price - dep)
         rc = _src_bit(src) | rc_extra | (RC_REENTRY if reentry else 0)
         liq = LiqX(id=self.new_id(), kind=kind, src=src, side=side, tfSec=tf_sec, price=price, top=top, bottom=bot,
@@ -810,9 +904,9 @@ class _Bar04:
             out.holeSkipped.append(key)
             return False, -1
         pb = -1
-        ok = not _traded(side, price, self.h, self.l)
+        ok = not _traded(side, price, self.h, self.l, self.cmp)
         if ok and anchor_t is not None:
-            ok, pb = anchor_scan(self.ctx, side, price, anchor_t, self.t, print_t)
+            ok, pb = anchor_scan(self.ctx, side, price, anchor_t, self.t, print_t, self.cmp)
         if not ok:
             # The key triple is not unique across sources: a chart FVG and an HTF FVG (or a chart swing and a window
             # level) can share (kind, keyTk, formT). A rejected arrival whose key is held by a live object is a
@@ -925,6 +1019,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     out = M04OutX()
     b = _Bar04(ctx, es, bar, bo, out)
     S, t, c = b.S, b.t, b.c
+    cm = b.cmp                                   # R-72 operator rounding ("tv9" default; m04_compare)
     m07 = bo.m07
 
     # (0) void-merge updates of zone Liqs owned here (M07 E5 -> M04 API)
@@ -958,7 +1053,8 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         for kind, side, px in ((KD_RNG_H, 1, float(hi_e)), (KD_RNG_L, -1, float(lo_e))):
             pb = b0
             for j in range(b0, t + 1):
-                if (side > 0 and float(ctx.high[j]) == px) or (side < 0 and float(ctx.low[j]) == px):
+                if (side > 0 and _cmp(float(ctx.high[j]), "==", px, cm)) or (
+                        side < 0 and _cmp(float(ctx.low[j]), "==", px, cm)):
                     pb = j
                     break
             b.chart_point(kind, side, SRC_RANGE, px, ft, pb, ft, bar.timeClose, b0,
@@ -981,12 +1077,12 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             # ARCH §20.2 R-1: the Z2 update once on arrival with A' = ATR14 of the previous close, floored at 0;
             # with A' na or <= 0 maxAway stays 0. The arrival bar's own high / low (the zone did not exist earlier).
             a1 = bar.s("atr14", 1) if "atr14" in ctx.series else NaN
-            if _valid_pos(a1):
+            if _valid_pos(a1, cm):
                 ma = (z.price - b.l) / a1 if z.side > 0 else (b.h - z.price) / a1
                 z.maxAway = max(0.0, ma) if not isna(ma) else 0.0
             else:
                 z.maxAway = 0.0
-            if _valid_pos(b.ae) and abs(z.price - c) / b.ae <= EJECT_ATRE:
+            if _valid_pos(b.ae, cm) and _cmp(abs(z.price - c) / b.ae, "<=", EJECT_ATRE, cm):
                 S.lqPool.append(z)
             else:
                 S.imPark.append(z)
@@ -1030,9 +1126,9 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         dead = _dead(es)
         for e in list(S.lqReg):
             k = e.key()
-            if k in b.keys_live() or k in dead or _traded(e.side, e.price, b.h, b.l):
+            if k in b.keys_live() or k in dead or _traded(e.side, e.price, b.h, b.l, cm):
                 continue
-            if not (_valid_pos(b.ae) and abs(e.price - c) / b.ae <= REENTRY_ATRE):
+            if not (_valid_pos(b.ae, cm) and _cmp(abs(e.price - c) / b.ae, "<=", REENTRY_ATRE, cm)):
                 continue
             ab = getattr(e, "anchorBar", -1)
             ab = ab if ab is not None and ab >= 0 else min(_bar_at_time(ctx, e.formT), t)
@@ -1051,13 +1147,13 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                                       abs(e.price - c), float(b.ae)))
 
     # (7) park re-entry (every bar) within 10 atrE
-    if _valid_pos(b.ae):
+    if _valid_pos(b.ae, cm):
         dead = _dead(es)
         for z in list(S.imPark):
-            if z.key() in dead or z.st not in POOL_STATES or _traded(z.side, z.price, b.h, b.l):
+            if z.key() in dead or z.st not in POOL_STATES or _traded(z.side, z.price, b.h, b.l, cm):
                 continue
             d = abs(z.price - c)
-            if not d / b.ae <= REENTRY_ATRE:
+            if not _cmp(d / b.ae, "<=", REENTRY_ATRE, cm):
                 continue
             if not b.room_for(d):
                 continue
@@ -1078,9 +1174,9 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             continue
         if l.kind in LIFE_ZONE_KINDS or not LOCKOUT_ZONES_ONLY:     # lifecycle zones KD 2-5 (R-1, R-56)
             if _is_htf_zone(ctx, l):
-                ok = l.maxAway >= LOCKOUT_ATR
+                ok = _cmp(l.maxAway, ">=", LOCKOUT_ATR, cm)
             else:
-                ok = (t - l.confBar >= LOCKOUT_BARS) and l.maxAway >= LOCKOUT_ATR
+                ok = (t - l.confBar >= LOCKOUT_BARS) and _cmp(l.maxAway, ">=", LOCKOUT_ATR, cm)
             if not ok:
                 continue
         b.event(l, LiqState.ACTIVE)
@@ -1088,10 +1184,10 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         l.stBar = t
 
     # (9) ejection beyond 15 atrE (descending removal loop)
-    if _valid_pos(b.ae):
+    if _valid_pos(b.ae, cm):
         for k in range(len(S.lqPool) - 1, -1, -1):
             l = S.lqPool[k]
-            if l.st in POOL_STATES and abs(l.price - c) / b.ae > EJECT_ATRE:
+            if l.st in POOL_STATES and _cmp(abs(l.price - c) / b.ae, ">", EJECT_ATRE, cm):
                 b.event(l, LiqState.INVALIDATED)
                 S.lqPool.pop(k)
                 out.decisions.append((int(l.kind), int(l.keyTk), int(l.formT), DEC_EJECT, abs(l.price - c),
@@ -1104,7 +1200,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
     # (10) budget trim while > 40: farthest first, never the incumbents
     while len(S.lqPool) > CAP["lqPool"]:
-        f = _farthest(S.lqPool, c, b.inc)
+        f = _farthest(S.lqPool, c, b.inc, cm)
         if f is None:
             break
         b.event(f, LiqState.EXPIRED)
@@ -1112,11 +1208,11 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
     # (11) registry cap 60: evict the farthest (no lifecycle event)
     while len(S.lqReg) > CAP["lqReg"]:
-        S.lqReg.remove(_farthest(S.lqReg, c))
+        S.lqReg.remove(_farthest(S.lqReg, c, None, cm))
 
     # (12) park cap 30: evict the farthest (state 14 event)
     while len(S.imPark) > CAP["imPark"]:
-        f = _farthest(S.imPark, c)
+        f = _farthest(S.imPark, c, None, cm)
         b.event(f, LiqState.EXPIRED)
         S.imPark.remove(f)
 
@@ -1130,6 +1226,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 
 
 def init_m05(ctx: RunContext) -> M05State:
+    m05_compare(ctx)                             # validates scenario["m05_compare"] (R-72)
     return M05State()
 
 
@@ -1146,7 +1243,9 @@ def step_m05(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     S: M04State = es.m04
     a = bo.m02.atr14 if bo.m02 is not None else NaN
     c = bar.close
-    span = REGION_SPAN_ATR * a if _valid_pos(a) else NaN
+    cm = m05_compare(ctx)                        # R-72 operator rounding ("tv9" default)
+    a_ok = _valid_pos(a, cm)                     # A_t > 0 (one test, read by the span and by d)
+    span = REGION_SPAN_ATR * a if a_ok else NaN
     for l in list(S.lqPool) + list(S.imPark):
         l.regionId = -1
         if has_bit(l.rc, RC_REGION_MULTI):
@@ -1155,11 +1254,12 @@ def step_m05(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             l.rc -= RC_CONFLUENCE
     groups: List[List[Liq]] = []
     for side in (1, -1):
+        # the per-side sort is an array sort (a built-in: raw distances, ties by key; like M17's rank sort)
         mem = sorted((l for l in S.lqPool if l.side == side and l.st in POOL_STATES),
                      key=lambda l: (abs(l.price - c), l.key()))
         cur: Optional[List[Liq]] = None
         for l in mem:
-            if cur is not None and abs(l.price - cur[0].price) <= span:
+            if cur is not None and _cmp(abs(l.price - cur[0].price), "<=", span, cm):   # bounded span (R-72)
                 cur.append(l)
                 continue
             if len(groups) >= CAP["lqRegions"]:
@@ -1179,7 +1279,7 @@ def step_m05(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         n_indep = len({l.formT for l in g})
         fam = len(fams)
         prim = g[0]
-        d = abs(prim.price - c) / a if _valid_pos(a) else NaN
+        d = abs(prim.price - c) / a if a_ok else NaN
         regions.append(Region(side=prim.side, lo=lo, hi=hi, centre=(lo + hi) / 2.0, nMembers=len(g), nIndep=n_indep,
                               srcMask=mask, touches=sum(l.touches for l in g), dAtr=d, primaryKey=prim.key(),
                               nFam=fam))

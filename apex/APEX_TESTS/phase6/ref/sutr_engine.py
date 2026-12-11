@@ -52,12 +52,18 @@ SUTR_VERSION = "1.1-rulings"
 #: ARCH §20.2 R-72 / VALIDATION_PLAN DEV-51 (rulings F-4): the scenario that switches every SUT-R operator comparison
 #: to raw doubles (PineTS 0.13.1's rule). The default (absent keys) is TradingView's nine-digit rule "tv9". A SUT-R
 #: (tv9) / SUT-P difference is class (c) "nine-digit comparison" when the run with run(..., scenario={**sc,
-#: **RAW_COMPARE}) reproduces SUT-P's value on that bar. Modules without a key compare raw in both modes (README
-#: "Open after the rulings follow-ups").
-RAW_COMPARE: Dict[str, str] = {
-    "m01_compare": "raw", "m03_compare": "raw", "m06_compare": "raw", "m09_compare": "raw", "m10_compare": "raw",
-    "m13_compare": "raw", "m17_compare": "raw", "m17_ds_count": "raw", "m20_compare": "raw", "m21_compare": "raw",
-    "m22_compare": "raw"}
+#: **RAW_COMPARE}) reproduces SUT-P's value on that bar. Since the R-72 coverage round (notes/r72_coverage.md groups
+#: A, B, C) every module with a float operator has a key: M01-M10, M13, M17, M18, M20-M26 (M17 has two). M12 and
+#: M14 have no float operator site (sutr_sessions docstring "R-72"); M11, M15 and M19 are excluded (README "Scope").
+#: R72_KEYS lists the modules each key switches (tests/test_engine_plain.py asserts the two stay in step).
+R72_KEYS: Dict[str, Tuple[str, ...]] = {
+    "m01_compare": ("M01",), "m02_compare": ("M02",), "m03_compare": ("M03",), "m04_compare": ("M04",),
+    "m05_compare": ("M05",), "m06_compare": ("M06",), "m07_compare": ("M07",), "m08_compare": ("M08",),
+    "m09_compare": ("M09",), "m10_compare": ("M10",), "m13_compare": ("M13",), "m17_compare": ("M17",),
+    "m17_ds_count": ("M17",), "m18_compare": ("M18",), "m20_compare": ("M20",), "m21_compare": ("M21",),
+    "m22_compare": ("M22",), "m23_compare": ("M23",), "m24_compare": ("M24",), "m25_compare": ("M25",),
+    "m26_compare": ("M26",)}
+RAW_COMPARE: Dict[str, str] = {k: "raw" for k in R72_KEYS}
 STRESS_OUT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "validation", "stress", "out"))
 
 
