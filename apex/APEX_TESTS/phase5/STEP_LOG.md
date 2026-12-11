@@ -12859,3 +12859,218 @@ The S9 fixer implements only its own FOLLOW-UP (R-67…R-69); nothing below is a
 - **Start-dependent registry keys.** A registry level's formT and confT differ between runs (NQ 1h; see D1). This is worth a look at S10, where the key feeds ranking state.
 - **The SUT-R twin of the rule** (`tools/start_point_check.py` `attribute_targets()`, owned by another workflow) must take DEV-52's four corrections.
 - **Absolute `bar_index` tests outside §13** (§07 lines 2118 and 2124-2125, §10 line 2499, §12 line 2834) are warm-up gates that L-BIX does not scan.
+
+### S9 fix part A · 2026-12-11 (S9 fixer, part A: the R-67/R-68 tooling; FOLLOW-UP items 1-5 as corrected by the S9 T5 ruling check)
+
+**Scope.** This part covers FOLLOW-UP items 1-5 only. Part B covers items 6-9: the full milestone with the control stage first, the S9 gate re-run, `snapshots/S9.pine` and its commit. Part A writes no snapshot and changes no engine behaviour.
+
+**Where the files are committed.** A workflow sync commit took the part-A files before this entry was written: e0d318b ("dev-notes: sync research and workflow state", 06:55 UTC, pushed). Its content is the content described here (`APEX_ULTIMATE.pine` sha256 48f87939…, `t5/t5_eval.py` sha256 8974886d…, probe sha256 d6955dcf…), and the working tree was clean against it. This entry's commit, "APEX Phase 5 S9 fix A: R-67/R-68 tooling", adds the log.
+
+**Item 1: hooks and identity proof.**
+- `apex/APEX_ULTIMATE.pine` went from sha256 302e40e4… (4,921 lines) to 48f87939… (4,952 lines): 32 lines added, 1 changed (the item-2 suppression comment).
+- The hooks:
+  - **§11:** `t5R`, a float array holding five floats per record; and `t5RegRan`, `t5ParkRan`, `t5EjRan`.
+  - **§12:**
+    - `f_t5hid` packs the key (kind, keyTk, formT) exactly into one float: (keyTk·16 + kind)·4e7 + floor(formT / 60,000 ms). It is exact while keyTk < 1.4e7 and formT is before 2046.
+    - `f_t5rec` pushes one record.
+  - **Records:** rule, hid, abs(P − C), the engine's atrE and P. They are pushed at three sites:
+    - the E6 step 9 ejection (rule 1);
+    - `f_reenterReg` (rule 2);
+    - `f_reenterPark` (rule 3).
+  - **Flags:** each flag is set where its pass runs. The ejection flag is set inside `if lqPool.size() > 0`, before the loop.
+  - **Clearing:** the array and the flags are cleared at E0, in their own `if barstate.isconfirmed` block before the engine block.
+  - Every hook line carries "T5 probe hook (transient; removed at S20 after its milestone)". The hooks add no plot and no output.
+- **The identity proof:** compare_runs.mjs `--tol 0`, comparing the HEAD file with the hooked file, on PineTS 0.13.1.
+  - Datasets:
+    - NQ 1h: 6,271 bars, session aggregation, 5m lower;
+    - ES 5m: 16,786 bars.
+  - Result: RESULT IDENTICAL on all 35 plots on both datasets.
+  - Also equal: times, offsets, alerts (6,394 and 13,658 events), drawings and warnings. Only the run metadata differs.
+
+**Item 2: lint L-BIX (`lint_apex.sh`).** It blocks from S9 and only reports before S9 (`--step 8`: REPORT).
+- **What it flags:**
+  - In §13 (the whole file when there are no section markers): `bar_index` on a line with "%".
+  - `bar_index` compared (`<`, `<=`, `>`, `>=`, `==`, `!=`) with an operand built only from `bar_index`, literals and the file's `const` names. Examples: `13 >= bar_index + 1`, `bar_index < WARM_N`.
+  - Differences with another variable are allowed (`bar_index - lastSeen >= 50`).
+  - From S17 (and without `--step`): any read of `firstBarTime` in §13 or in a `plot()` (R-69).
+  - Suppression: only through `// apex-ignore: L-BIX <reason>`.
+- **The engine:**
+  - Without the suppression there is exactly 1 finding: line 4565, `bar_index < WV_FROM` in `fxReg.setRow(FX_WV, …)`. This is the FOLLOW-UP's named exception (line 4534 before the hooks).
+  - Checked first: `fxReg` is built once (§11) and only written through `setRow`; nothing reads it, and `f.dq` is write-only. So the line feeds no gated plot and no selection input.
+  - Suppressed with a written reason. Result: L-BIX 0 findings; `lint_apex.sh --step 9`: PASS.
+- **The self-test:**
+  - `lint_controls/bad.pine` gets 5 planted L-BIX cases: `bar_index % 5`, `bar_index < WARM_N` (a const), `13 >= bar_index + 1`, a `firstBarTime` read in §13, and `plot(firstBarTime, …)` in §17. It also gets one allowed difference.
+  - `good.pine` gets the allowed forms and one reasoned suppression.
+  - `lint_selftest.sh` expects L-BIX = 5. Result: LINT SELF-TEST: PASS.
+- **The controls:** PC-1 and PC-5, built from the final file, are both flagged (their line 4440).
+
+**Item 3: the probe, `probes/S9_t5_probe.pine`.** It is appended with `--append` and never shipped. It has 236 lines and 191 plots, with K = 32 near-set slots and M = 16 records.
+- **Selection inputs:** T (activeLv), N (the nearest in-band live candidate, first minimum in lqPool order) and C (challId). Each exports:
+  - hid, q (the key-free (src, kind, state, price) identity), kind, src, side, keyTk, formT, wT0, price, ce, confT and st.
+- **Near set:** nq/nk × 32 (every live candidate with d ≤ RETAIN_HI), plus nsN, nsUp and nsDn.
+- **Records:** r0-r15 × {rule, hid, raw, unit, px}, plus rN.
+- **Flags and units:** regRan, parkRan, ejRan; atr14, atr200, atrE; nPool.
+- **Overflow:** nsN > K or rN > M counts as unrecorded (fail-closed).
+- **Smoke** (ES 5m, first 3,400 bars, skips 0 / 250 / 1,000):
+  - 226 plots (35 + 191), 0 runtime warnings;
+  - max nsN 14, max rN 8, no overflow;
+  - on the skip-0 run, the ejection pass ran on 3,386 of 3,400 bars, registry re-entry on 720 and park re-entry on 0.
+
+**Item 4: the evaluator, `t5/t5_eval.py`.**
+- Python stdlib, run as `$SCR/apexvenv/bin/python -I` and called by `step_gate.sh`. It has two modes:
+  - `pair FULL LATER --data CHART`;
+  - `milestone --manifest --runs --data --skips`.
+- **The four causes:**
+  - **W:** j < 13.
+  - **P:**
+    - matched by two-way membership through the near set, on q and never on the key;
+    - OHLC liveness on the holding run's own bars from max(confT, run start) to j: no trade-through of a point level, no delivery at CE of a zone;
+    - a chart-sourced input with wS < T0 in the later run is counted as a defect, never P.
+  - **U:**
+    - the record unit must equal atrE recomputed from OHLC from that run's first bar (1e-9 relative);
+    - the outcomes must straddle 15 (ejection) or 10 (re-entry);
+    - re-entry needs both runs' pass flags;
+    - the keeper must hold the object (its input, or its key in the keeper's near set) on j or j − 1, with j ≥ x0.
+  - **S:** ≤ 2 bars after a W, P or U bar of the same episode. S never chains from an S bar.
+- **Verdict rules:**
+  - "Swept DOL Price" is attributed through "DOL Price" on j − 1;
+  - the tail rule: ≥ 98% over the last 1,000 bars, on all disagreements;
+  - unattributed `bars_to_converge` ≤ 2H;
+  - the cap: attributed bars other than W ≤ 2% of the compared bars j ≥ 13.
+- **R-68 seed-law class:**
+  - the target's verdict where the target disagrees;
+  - otherwise all of: the exported unit equals the recomputed one; the numerator identity X = abs(P − C)/U per run within 1e-9·max(1, abs(X)); Δ follows α = 13/14 from later bar 14; j < n\*; n\* ≤ 324.
+- **Control stage (DEV-52):**
+  - a control is detected when its verdict fails, or when it has an unattributed target disagreement j ≥ 13 on a bar where its twin has none;
+  - a control is NOT EXERCISED when its T / N / C inputs never differ from the twin's, and that blocks;
+  - every twin and the unmodified copy must PASS.
+- **Report:** causes, episodes, `bars_to_converge` (all, attributed and unattributed), the cap share and n\*.
+- **Also reported, not gating:**
+  - the unit recompute error;
+  - near-set and record overflows;
+  - later-run chart pre-start inputs;
+  - records on a bar whose pass flag is 0 (hook consistency);
+  - the keeper's `t5 ejRan` on x0.
+- **Smoke against the S9 T5 ruling check's numbers** (ES 5m, first 3,400 bars):
+  - **Skip 250:**
+    - "DOL Price" PASS: W 13, P 7, U 3; cap share 0.32%; 0 unattributed. Episode 185-187 is U from the recorded ejection at later bar 151:
+      - two objects at 6,903.25 (kinds 1 and 2);
+      - ratio 15.3905 against 5.8015;
+      - the full run keeps them, and its ejection pass ran.
+    - "DOL Dist ATR [L2]" PASS: seed 262, n\* 287 ≤ 324.
+    - Hooks and inputs: unit recompute max relative error 4.3e-11; 0 record unit mismatches; 0 records without their pass flag; 0 later-run chart pre-start inputs.
+    - The pair fails only through the tail-only "Vol percentile [L2]" (17.5%).
+  - **Skip 1,000:**
+    - "DOL Price": W 13, P 48, cap 2.0109% → FAIL. The FOLLOW-UP gives this truncated-file share (2.01%) as the reason the cap is defined on the full files.
+    - The tail-only plots "PARITY S9 vState [L4]" (47.6%) and "Vol percentile [L2]" (7.6%) also fail on the truncated file.
+- **Unit tests, `t5/test_t5_eval.py`:** 55 OK under `python -I -W error::ResourceWarning`. They cover:
+  - **Each cause, positive and negative:**
+    - W, including bar 13;
+    - P on j and j − 1, never on j − 2;
+    - P's identity: matched on q and not on the key; a state difference or a price difference is P;
+    - sticky level, touch, confT start, below side, zone CE;
+    - wS for chart swings and chart FVGs;
+    - U: eject and re-entry keepers, held through the keeper's near set, before x0, both above the threshold, unit mismatch, both pass flags;
+    - S: the window, no chain from S, the same episode.
+  - **Fail-closed cases:** a near-set overflow, a record overflow, an unrecorded decision.
+  - **P defects:** a chart-sourced pre-start input in the later run; a later non-chart pre-start input is P.
+  - **An S run longer than c_sel.**
+  - **The lag, the btc limit (120 / 121), the cap (1.91% pass, 2.10% fail), the tail (97.9% fail) and the tail-only class.**
+  - **The seed law:** the start, the identity, n\*, the ceiling, the exported unit, and taking the target's verdict.
+  - **Hook consistency.**
+  - **The control stage and the milestone verdicts:** PASS, NOT EXERCISED, a control that passes, a twin that fails, an unmodified copy that fails; the CLI exit codes 0 / 1 / 2.
+- **The builder, `t5_analysis/lead/mk_controls.py`** (FOLLOW-UP item 7 names it; it is extended here so that the gate's control stage has its input):
+  - PC-3, PC-HD5 and PC-HD8 are kept verbatim.
+  - Added:
+    - PC-1 (`bar_index % 7` re-entry);
+    - PC-5 (`% 5`);
+    - UNMOD-C16 (POOL_CAP 40 → 16);
+    - PC-HD7 (cap 16 plus oldest-first eviction);
+    - the unmodified copy.
+  - It writes `manifest.json` with the file, sha256, role, twin and datasets of each variant. The unmodified copy is byte-identical to the base.
+  - Built from the final file: 8 variants. The twin is `unmod` on NQ 1h and ES 5m; for PC-HD7 it is `unmodc16` on NQ 1h.
+  - Every variant ran with the probe on NQ 1h's first 900 bars, before the ejRan plot was added: OK, 0 warnings.
+
+**Item 5: `gate_steps.conf` and `step_gate.sh`.**
+- **`gate_steps.conf`:** a new S9 line 84, with a comment block (lines 66-83) citing R-67, R-68, R-31, DEV-50 and DEV-52. Line 65 is unchanged (same md5 as HEAD). The new line's fields:
+  - fields 1-6 as on line 65 (2H = 120);
+  - 7: targets "DOL Price", "Swept DOL Price@DOL Price";
+  - 8: tail-only "PARITY S9 vState [L4]", "Vol percentile [L2]";
+  - 9: no reported class;
+  - 10: seed-law "DOL Dist ATR [L2]@DOL Price/atr14";
+  - 11: skips 250,1000,1009;
+  - 12: the probe;
+  - 13: PC-1,PC-3,PC-5,PC-HD5,PC-HD7,PC-HD8.
+- **`step_gate.sh`:**
+  - **Line selection:** it takes the last line of the largest step ≤ k. Checked: k = 9 and k = 13 get line 84, and a temporary config with an extra S9 line gets that line.
+  - **New fields:** it reads fields 10-13.
+  - **R-67 milestone mode** (when field 11 is set):
+    - it runs `mk_controls.py`;
+    - then one `run_pinets.mjs --append <probe>` run per variant × dataset × {full run, each skip}, `T5_JOBS` at a time (3 by default);
+    - a run is reused only when a key matches: the sha256 of the variant file, the probe, run_pinets.mjs and the arguments;
+    - then `t5_eval.py milestone`, whose exit code is the verdict (the control stage is read first);
+    - outputs: `out/S<k>_ms.txt`, `out/S<k>_t5.{txt,json}`.
+  - **Dry-run options:** `--no-milestone` and `GATE_CONF`, both refused without `--no-record`.
+  - **Log header:** it also names the evaluator's and the builder's sha256.
+  - The old milestone branch is kept for the earlier lines.
+
+**Plumbing test of the R-67 mode** (`GATE_CONF` = the real config plus one more S9 line with skip 250 and control PC-1; `--no-record --skip-g4 --no-g5`):
+- **The runs:** 8 full runs with the probe (`unmod` and PC-1 × NQ 1h and ES 5m × {full run, skip 250}). All OK: 226 plots, 0 runtime warnings, 0 reused.
+- **Hooks and inputs:**
+  - max near set 22 (NQ) and 16 (ES); max records 13 (NQ) and 14 (ES); no overflow;
+  - 0 records without their pass flag;
+  - unit recompute max relative error 1.3e-12 (NQ) and 3.3e-11 (ES);
+  - 0 later-run chart pre-start inputs.
+- **The control stage:** PC-1 FAILS as required.
+  - NQ 1h, skip 250: verdict PASS, no new unattributed bar → not detected;
+  - ES 5m, skip 250: verdict FAIL, with 19 new unattributed "DOL Price" bars and 2 "Swept DOL Price" bars → DETECTED;
+  - its selection inputs differ from the twin's on 108 bars, so it is exercised.
+- **The unmodified copy, skip 250 only:** it PASSES. The control stage was read first.
+  - **NQ 1h:**
+    - "DOL Price": W 13, P 14, S 2; 5 unattributed (bars 15-19, btc 20 ≤ 120); cap 0.27%.
+    - "Swept DOL Price": lag:P 3, 1 unattributed (bar 20).
+    - "DOL Dist ATR [L2]": seed 238, n\* 282.
+    - Tail-only plots: 100%.
+  - **ES 5m:**
+    - "DOL Price": W 13, P 7, U 3; 0 unattributed; cap 0.06%. The 185-187 episode is U from the recorded ejection at later bar 151 (ratio 15.391 against 5.802).
+    - "Swept DOL Price": lag:W 1.
+    - "DOL Dist ATR [L2]": seed 262, n\* 287.
+    - Tail-only plots: 100%.
+- **Overall:** MILESTONE (plumbing): PASS. The other stages: G1, G2 (161 changed chunks), G3 and B PASS. G4 was skipped, so this dry run's overall line is FAIL by design.
+- **Part B:** the FOLLOW-UP's PC-1 expectation ("fails at every skip") comes from the lead's ES 5m 3,400-bar runs. On the full NQ 1h file at skip 250, PC-1 is not detected. The criterion is per control, so PC-1 still fails as required. Part B records this for every skip.
+
+**The part-A gate.** `step_gate.sh 9 --no-record --no-milestone`:
+- Run at 2026-12-11T07:05:22Z, git HEAD e0d318b, config line 84, file sha256 48f87939…: exit 0, "S9 gate (dry run, not recorded): PASS".
+- **G1:** PASS. validator 0 errors / 0 warnings / 0 info; APX 0 / 0 / 6 info.
+- **G2:** PASS. pynescript parsed all 161 changed chunks against `snapshots/S8.pine`.
+- **G3:** PASS. LINT SELF-TEST PASS, with L-BIX blocking at 0 findings. L-WORDS 2 and L-TAG 10 are report-only, as before. Reality checks: 0 blocking findings.
+- **G4:** PASS on NQ 1h (6,271 bars), ES 5m (8,000) and BTC 1h (8,000). Each run had 35 plots and 0 runtime warnings. "DOL Price" non-na after warm-up: 99.57%, 99.87% and 97.24%.
+- **G5:** PASS. NQ 1h and GC 1h self-tests 12 / 12; 6 prefix cuts each, all IDENTICAL.
+- **B (`behavioural/S9.sh`, unchanged):** PASS. B1-B3, B5-B10 and B12 PASS; B4 and B11 REPORTED.
+  - B9: identical to S8 on NQ 1h, ES 5m and BTC 1h.
+  - B7: the R-31 tail at skips 250 and 1,000 on the full files is 100%.
+- **G6:** dry run, by design. The milestone was not run in this gate (`--no-milestone`): it is part B.
+- **Evaluator unit tests:** `t5/test_t5_eval.py`, 55 tests OK.
+
+**Deviations.**
+1. **The suppression comment.** The L-BIX suppression is a comment added to the engine line. Item 1 allows hook-only changes; item 2 requires the suppression comment. No code changed.
+2. **Packed key.** A record holds the key packed into one float (`hid`), not three fields. It is exact (see item 1), and the evaluator matches U objects on it.
+3. **wS is derived.** The probe exports formT and wT0, not wS. The evaluator derives wS from the chart axis: formT − SW_P (5) bars for chart swings, formT − 1 bar for chart FVGs, wT0 otherwise.
+4. **The builder was extended in part A.** `mk_controls.py` (item 7) gained PC-1, PC-5, UNMOD-C16 and PC-HD7 because the item-5 gate's control stage needs it. Only the plumbing test ran it (unmod and PC-1, skip 250).
+5. **Dry-run options in `step_gate.sh`.** `--no-milestone` and `GATE_CONF` exist for part A's gate and the plumbing test. Neither can record.
+6. **How "ejection ran" is used.** The FOLLOW-UP names the flag but gives no rule for it. The evaluator requires it as a probe field and reports it, but it gates nothing. The keeper must hold the object in any case, and that already implies its pool is not empty.
+7. **G6 is a dry run.** No `snapshots/S9.pine` is written; that is part B (item 9).
+8. **The commit split.** The tooling files were committed by the workflow sync commit e0d318b, not by this step's own commit, which holds only this log entry. History is not rewritten.
+
+**Notes for part B and the architect.**
+- **Section-marker quirk (pre-existing in `lint_apex.sh`).** A comment line `//` followed by `§` and two digits starts a section. Four engine lines match:
+  - line 3494 ("// §13 calls it when τ mod 5 = 0…"), so lines 3494-3966, the tail of §12, count as §13. L-BIX also scans them, which is stricter: 0 findings there;
+  - line 647 ("// §01 constants (DOL_V2_MIGRATION…"), so lines 647-766 count as §01;
+  - header lines 60 and 107.
+  This is not changed here.
+- **Warm-up gates outside §13.** The absolute `bar_index` warm-up gates outside §13 are not scanned by L-BIX, as the ruling check recorded: §07 (HEAD lines 2118, 2124-2125), §10 (line 2499 `wV = bar_index < WV_FROM …`) and §12 (line 2834).
+- **Tail-only plots on truncated files.** On ES 5m's first 3,400 bars, "Vol percentile [L2]" fails its tail-only rule at skips 250 and 1,000, and "PARITY S9 vState [L4]" fails at 1,000. On the full files both reach 100%: at skip 250 in the plumbing test, and at 250 and 1,000 in B7. Part B reads them at 1,009 as well.
+- **Part B's run count.** The milestone is 56 full runs with the probe:
+  - `unmod` and PC-1, PC-3, PC-5, PC-HD5, PC-HD8 on 2 datasets × 4 runs each (48 runs);
+  - `unmodc16` and PC-HD7 on NQ 1h × 4 runs each (8 runs).
+  The plumbing runs in `$SCR/t5_ms_S9/runs` are reused only when their key still matches.
