@@ -141,20 +141,65 @@ class TestWindows(unittest.TestCase):
                                (T.KD_RNG_L, TL.tm(5), TL.tm(21), TL.tm(5))})
 
     def test_htf_fvg_window(self):
-        r = TL.Rig()
         zh = T.Zone(kind=T.KD_FVG_DN, dir=-1, top=145.0, bottom=140.0, oTop=145.0, oBot=140.0, formT=TL.tm(0),
                     confT=TL.tm(3), confBar=5, tfSec=86400, ce=142.5, formAtr=10.0)
+        r = TL.Rig()                                    # no M13 series (unit fixture): the formT + tfSec fallback
         r.step(5, m13=T.M13Out(htfFvg=[zh]))
         z = r.pool[0]
         self.assertEqual((z.wT0, z.wT1, z.wS), (TL.tm(0), TL.tm(0) + 86_400_000, TL.tm(0)))
+        # with the HTF row's t1: wT1 = the third candle's open, a row-bar time (here 3 h after the middle candle's
+        # open, not formT + 86,400 s); the same-print window winEnd is not changed
+        r = TL.Rig()
+        col = np.full(r.ctx.n, NAN)
+        col[2:5], col[5:] = TL.tm(-2), TL.tm(3)
+        r.ctx.series["m13_t1H"] = col
+        r.step(5, m13=T.M13Out(htfFvg=[zh]))
+        z = r.pool[0]
+        self.assertEqual((z.wT0, z.wT1, z.wS, z.winEnd), (TL.tm(0), TL.tm(3), TL.tm(0), TL.tm(0) + 86_400_000))
 
     def test_registry_pivot_window_copied_on_reentry(self):
         r = TL.Rig()
         r.step(6, m13=T.M13Out(pivots=[TL.pv(1, 130.0, 0, 6, p=3, tf_sec=86400, row="HTF")]))
         e = r.es.m04.lqReg[0]
-        self.assertEqual((e.wT0, e.wT1), (TL.tm(0), TL.tm(0) + 86_400_000))
+        self.assertEqual((e.wT0, e.wT1), (TL.tm(0), TL.tm(0) + 86_400_000))   # fallback: no M13 series
         l = r.pool[0]
         self.assertEqual((l.wT0, l.wT1, l.wS), (e.wT0, e.wT1, e.wT0))
+
+    def test_pivot_wT1_is_the_next_row_bar_open(self):
+        # STF row of 4 h bars opening at tm(0), tm(4), tm(12), tm(16) (no row bar at tm(8): a closure); t1 steps
+        # through them on the first chart bar of the next row bar. A pivot of the row bar at tm(4) has wT1 = tm(12),
+        # not tm(4) + 14,400 s = tm(8); it is copied on re-entry and the same-print winEnd stays tm(8).
+        r = TL.Rig()
+        col = np.full(r.ctx.n, NAN)
+        col[4:12], col[12:16], col[16:20], col[20:] = TL.tm(0), TL.tm(4), TL.tm(12), TL.tm(16)
+        r.ctx.series["m13_t1S"] = col
+        r.step(20, m13=T.M13Out(pivots=[TL.pv(1, 130.0, 4, 20, p=3, tf_sec=14400, row="STF")]))
+        e = r.es.m04.lqReg[0]
+        self.assertEqual((e.wT0, e.wT1, e.winEnd), (TL.tm(4), TL.tm(12), TL.tm(8)))
+        l = r.pool[0]
+        self.assertEqual((l.wT0, l.wT1, l.wS, l.winEnd), (TL.tm(4), TL.tm(12), TL.tm(4), TL.tm(8)))
+
+    def test_row_open_after(self):
+        r = TL.Rig()
+        col = np.full(r.ctx.n, NAN)
+        col[4:12], col[12:16], col[16:] = TL.tm(0), TL.tm(4), TL.tm(12)
+        r.ctx.series["m13_t1S"] = col
+        f = L.row_open_after
+        self.assertEqual(f(r.ctx, "S", TL.tm(0), 39), TL.tm(4))
+        self.assertEqual(f(r.ctx, "S", TL.tm(4), 39), TL.tm(12))
+        self.assertEqual(f(r.ctx, "S", TL.tm(3), 39), TL.tm(4))          # a time inside a row bar: the next open
+        self.assertIsNone(f(r.ctx, "S", TL.tm(4), 15))                   # causal: tm(12) is not known before bar 16
+        self.assertEqual(f(r.ctx, "S", TL.tm(4), 16), TL.tm(12))
+        self.assertIsNone(f(r.ctx, "S", TL.tm(12), 39))                  # no later row bar yet
+        self.assertIsNone(f(r.ctx, "H", TL.tm(0), 39))                   # no series for that row
+        # ECR-1 later start at candle 14: the history's uncut column (offset by the skip) is read, not the cut one
+        r.ctx.series["m13_t1S"] = col[14:]
+        r.ctx.providers["_history"] = {"skip": 14, "m13T1": {"S": col}}
+        self.assertEqual(f(r.ctx, "S", TL.tm(-4), 0), TL.tm(0))          # row bar tm(0) opened before the start
+        self.assertIsNone(f(r.ctx, "S", TL.tm(4), 1))                     # history bar 15: tm(12) not known yet
+        self.assertEqual(f(r.ctx, "S", TL.tm(4), 2), TL.tm(12))
+        del r.ctx.providers["_history"]
+        self.assertEqual(f(r.ctx, "S", TL.tm(-4), 0), TL.tm(4))          # the cut column alone would be wrong
 
     def test_session_and_pd_windows(self):
         lv = [T.SessionLevel(src=T.SRC_LDN, high=125.0, low=75.0, startT=TL.tm(1), endT=TL.tm(4), exact=False,
@@ -178,6 +223,58 @@ class TestWindows(unittest.TestCase):
         self.assertEqual(len(r.pool), 1)
         self.assertEqual(sw.src, T.SRC_HTF)                   # the merge took the display source ...
         self.assertEqual((sw.wS, sw.wT0, sw.wT1), (TL.tm(1), None, None))   # ... never the window
+
+
+class TestRowBarWindowEnds(unittest.TestCase):
+    """wT1 of STF / HTF pivots and HTF FVGs in full engine runs: every value M04 / M07 took equals the open time of
+    the next bar of the aggregated request row (ref_s4 HtfProvider on the full candles, the harness model), also at
+    a later start (the history's row bars). A 30-hour hole makes one D row bar missing: wT1 != formT + tfSec there."""
+    C = walk(900, seed=3)
+    SC = {"symbol": "BTC", "tf": "60"}
+
+    def logged_run(self, candles, skip=0):
+        orig, log = L.row_open_after, []
+
+        def wrap(ctx, row, t_ms, i):
+            v = orig(ctx, row, t_ms, i)
+            log.append((row, t_ms, i, v))
+            return v
+        L.row_open_after = wrap
+        try:
+            out = E.run(candles, self.SC, True, skip=skip)
+        finally:
+            L.row_open_after = orig
+        return out, log
+
+    @staticmethod
+    def row_opens(candles, sc):
+        ctx = E.build_context(candles, sc, True, None, E.Registry())
+        ck = HTF.s4.norm_tf(ctx.tf)
+        prov = HTF.s4.HtfProvider(HTF._chart_bars(ctx), ck, HTF._info(ctx))
+        rows = HTF.resolve_rows(ctx.inputs, ck)[0]
+        return {k: np.asarray(prov.full(tf).open_time, dtype=np.int64) for k, tf in zip(HTF.ROW_KEYS, rows)
+                if HTF.s4.tf_relation(tf, ck) == "above"}
+
+    def check(self, log, opens):
+        self.assertTrue(log)
+        tf = {"S": 4 * H1, "H": 24 * H1}                        # BTC 1h: STF 4 h, HTF D
+        irregular = 0
+        for row, t_ms, _i, v in log:
+            ob = opens[row]
+            want = int(ob[np.searchsorted(ob, t_ms, side="right")])
+            self.assertEqual(v, want, (row, t_ms))
+            irregular += int(v != t_ms + tf[row])
+        return irregular
+
+    def test_full_and_later_runs(self):
+        c = self.C[:400] + self.C[430:]
+        opens = self.row_opens(c, self.SC)
+        out, log = self.logged_run(c)
+        self.assertEqual(self.check(log, opens), 1)            # the FVG whose third candle follows the hole
+        self.assertTrue(all(v == 0 for v in out["records"]["invHits"]))
+        out, log = self.logged_run(c, skip=405)                  # a later start just after the hole
+        self.assertEqual(self.check(log, opens), 1)              # the same FVG, its rows from the history
+        self.assertTrue(any(t_ms < c[405]["openTime"] for _r, t_ms, _i, _v in log))   # pre-start row bars too
 
 
 # =====================================================================================================================

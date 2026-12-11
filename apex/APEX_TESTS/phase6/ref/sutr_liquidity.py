@@ -28,12 +28,14 @@ R-67 START-POINT EXPORT (ARCH §20.2 R-67, R-93; record-only, no output reads it
 creation (sutr_types.Liq) and every registry Ext gets wT0/wT1, copied into the Liq on re-entry and never changed by a
 merge, an outer print or a crop. Chart swing: wS = time[i - 5] (i the pivot bar), no window; chart FVG: wS =
 time[t - 2] (the first candle), no window; NR7 range edge: [time[t0 - 9], time_close of the freeze bar), wS = wT0;
-HTF FVG: wT0 = the middle candle's open, wS = wT0; STF/HTF pivot: wT0 = the pivot row bar's open (formT), wS = wT0;
-PD/PW/PM: [the period's open, the arrival bar's time); session and OR: [S, E). wT1 of STF/HTF pivots and HTF FVGs
-is still formT + tfSec (= winEnd): R-93 wants the next row bar's open, which M13 does not deliver (README "Open
-items"). M04 records one decision per effectual R-53 threshold decision, in execution order (DOL §3.5): rule 1
-registry re-entry (an lqReg entry with q <= 10 u inserted, or merged with a field change; the entry's key), rule 2
-park re-entry, rule 3 ejection (q > 15 u), each as (kind, keyTk, formT, rule, q = abs(P - C_t), u = atrE_t). No
+HTF FVG: [the middle candle's open, the third candle's open), wS = wT0; STF/HTF pivot: [the pivot row bar's open
+(formT), row bar i + 1's open), wS = wT0; both wT1 are row-bar open times of the request (row_open_after: M13's t1
+column, the history's at a later start), never formT + tfSec, which stays only as the fallback of unit fixtures
+without M13 series; PD/PW/PM: [the period's open, the arrival bar's time); session and OR: [S, E). The same-print
+windows winStart/winEnd are unchanged (wT1 is record-only and nothing reads it).
+M04 records one decision per effectual R-53 threshold decision, in execution order (DOL §3.5): rule 1 registry
+re-entry (an lqReg entry with q <= 10 u inserted, or merged with a field change; the entry's key), rule 2 park
+re-entry, rule 3 ejection (q > 15 u), each as (kind, keyTk, formT, rule, q = abs(P - C_t), u = atrE_t). No
 record for a full-pool or dead-key refusal or a no-op re-merge. reRan = the registry re-entry pass ran (tau mod 5 =
 0 or a push on t); ejRan = True on every engine bar (ejection and park re-entry run on every bar; with atrE na their
 tests are false).
@@ -305,6 +307,34 @@ def _bar_at_time(ctx: RunContext, t_ms: int) -> int:
     return bisect.bisect_left(ctx.time, t_ms)
 
 
+def row_open_after(ctx: RunContext, row: str, t_ms: int, i: int) -> Optional[int]:
+    """ARCH §20.2 R-93 wT1 from the request's own row-bar open times: the open time of the first bar of M13 row `row`
+    ('H' HTF, 'S' STF) that opens after t_ms, as known on chart bar i (wT1 of a pivot whose row bar opens at t_ms is
+    row bar i + 1's open; of an HTF FVG whose middle candle opens at t_ms, the third candle's open). The row-bar
+    times are M13's [1] open time t1, which steps through every row bar on the first chart bar of the next one and
+    is non-decreasing, na only before the row's second bar. At an ECR-1 later start the column of the history
+    (sutr_engine `_history`['m13T1'], uncut) is read, so a row bar before the chart's first bar is found as well.
+    None when unknown (no M13 series: unit fixtures; or no such bar yet): the caller keeps formT + tfSec."""
+    h = ctx.providers.get("_history") if isinstance(ctx.providers, dict) else None
+    col, off = None, 0
+    if h is not None and row in (h.get("m13T1") or {}):
+        col, off = h["m13T1"][row], int(h["skip"])
+    elif ctx.series is not None and f"m13_t1{row}" in ctx.series:
+        col = ctx.series[f"m13_t1{row}"]
+    if col is None:
+        return None
+    end = min(off + int(i) + 1, len(col))
+    lo, hi = 0, end                                      # the first valid t1 (na is a prefix)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if isna(col[mid]):
+            lo = mid + 1
+        else:
+            hi = mid
+    j = bisect.bisect_right(col, float(t_ms), lo, end)   # t1 is sorted on [lo, end)
+    return int(col[j]) if j < end else None
+
+
 def _ins_bar(l: Liq) -> int:
     v = getattr(l, "insBar", -1)
     return l.confBar if v is None or v < 0 else v
@@ -548,11 +578,12 @@ def htf_zone_liq(ctx: RunContext, bar: BarView, z: Zone) -> LiqX:
     obot = bot if isna(z.oBot) else float(z.oBot)
     anchor_t = int(z.confT) if z.confT is not None and not isna(z.confT) else int(z.formT)
     ab = min(_bar_at_time(ctx, int(z.formT)), bar.i)
+    w1 = row_open_after(ctx, "H", int(z.formT), bar.i)  # R-93: the third candle's open (the HTF row's bar after formT)
     return LiqX(id=-1, kind=z.kind, src=SRC_HTF, side=side, tfSec=int(z.tfSec), price=price, top=top, bottom=bot,
                 formT=int(z.formT), confT=bar.timeClose, anchorBar=ab, confBar=bar.i,
                 keyTk=key_tk(price, ctx.sym.mintick), oTop=otop, oBot=obot, insBar=bar.i, insPrice=price,
                 winStart=int(z.formT), winEnd=int(z.formT) + int(z.tfSec) * 1000, htfZone=True, anchorT=anchor_t,
-                wT0=int(z.formT), wT1=int(z.formT) + int(z.tfSec) * 1000, wS=int(z.formT))   # R-93 (wT1: README)
+                wT0=int(z.formT), wT1=int(z.formT) + int(z.tfSec) * 1000 if w1 is None else w1, wS=int(z.formT))
 
 
 def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M07OutX:
@@ -983,7 +1014,8 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 ft = int(pv.formT)
                 pushed |= b.push_ext(kind=KD_BSL if pv.side > 0 else KD_SSL, side=int(pv.side), src=src,
                                      tf_sec=int(pv.tfSec), price=float(pv.price), form_t=ft,
-                                     win_end=ft + int(pv.tfSec) * 1000, scan_t=getattr(pv, "confT", None))
+                                     win_end=ft + int(pv.tfSec) * 1000, scan_t=getattr(pv, "confT", None),
+                                     w_t1=row_open_after(ctx, row[0], ft, t))   # R-93: row bar i + 1's open
     for src, hi_, lo_, ft, we, tfs, rcx in _period_levels(b, sw):
         for kind, side, px in ((KD_BSL, 1, hi_), (KD_SSL, -1, lo_)):
             if isna(px):

@@ -628,7 +628,9 @@ What the SUT-R start-point checker reads, per bar, from `records` (one value per
   creating source's wS; `src` shows the display source): chart swing `time[i − 5]`; chart FVG `time[t − 2]`; NR7
   range edge, registry (STF / HTF pivot, PD / PW / PM, session, OR) and HTF FVG: wS = wT0 = formT. `Liq.wT0/wT1/wS`
   and `Ext.wT0/wT1` (sutr_types, ARCH §6.1) carry the window; registry re-entry copies it. wT1 of STF / HTF pivots
-  and HTF FVGs is still formT + tfSec (= `winEnd`, see "Open items"); wT1 is not exported.
+  (row bar i + 1) and HTF FVGs (the third candle) is a row-bar open time of the request
+  (`sutr_liquidity.row_open_after`: M13's t1 column, the history's at a later start), never formT + tfSec; wT1 is
+  not exported. The same-print window `winEnd` of those kinds is unchanged (formT + tfSec; see "Open items").
 - `sutr_ranking` counts the bars where c (smallest d) differs from F-30b's rank-1 c (`M17StateX.r67CMismatch`;
   R-93 says they coincide).
 
@@ -911,9 +913,11 @@ carry, with their status:
 - **Parity checker requests (A-64; ECR-V1, ECR-V2):** ruled (R-91); they bind the comparison layer, not SUT-R.
 - **R-67 start-point export: applied (2026-12-11, R-93).** Rows 115-133 export the selection inputs, the near sets
   and the R-53 decision records natively; ECR-1's later start (`skip`) keeps the HTF history like
-  `run_pinets.mjs --skip`. Still open: (a) wT1 of STF / HTF pivots and HTF FVGs is formT + tfSec, not the next row
-  bar's open (R-93): M13 (`sutr_htf`) does not deliver that open, and `winEnd` (the same-print window, R-11) would
-  change with it, so it is a separate change with its own digests; wT1 is not exported and wS (= wT0) is exact. (b)
+  `run_pinets.mjs --skip`. wT1 of STF / HTF pivots and HTF FVGs is the next row bar's open (R-93), read from M13's
+  t1 column (round 2). Still open: (a) the same-print window `winEnd` of those kinds (R-11's [wT0, wT1), which R-93
+  says is read the same way) is still formT + tfSec. Setting it to wT1 changes the same-print test of merges, so
+  it is an output change with its own digests, outside the record-only export (change request, `notes/followups.md`
+  §4 item 2); wS (= wT0) is exact. (b)
   `sutr_htf.series_m13` builds its `HtfProvider` without ref_s4's `history`; the engine therefore runs it on the full
   candles and cuts (`m13_later_start`). A native `history` argument would remove the fix-up.
 - **Level learner input (V-LEARN):** was not read by any module; now modelled (`sutr_calibration` AC-20, the

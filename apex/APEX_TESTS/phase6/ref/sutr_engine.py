@@ -991,6 +991,10 @@ class Engine:
         cut = {k: np.asarray(v)[s0:] for k, v in got.items()}
         if m == "M13":
             cut = m13_later_start(cut)
+            # R-93 wT1 (sutr_liquidity.row_open_after): the row-bar open times t1 of the history, uncut, so a row
+            # bar that opened before the later start is still found (record-only; no output reads wT1)
+            h["m13T1"] = {k[len("m13_t1"):]: np.asarray(v, dtype=np.float64) for k, v in got.items()
+                          if k.startswith("m13_t1") and len(k) == len("m13_t1") + 1}
         return cut
 
     def phase_a_series(self) -> None:
