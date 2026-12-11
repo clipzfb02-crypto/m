@@ -149,10 +149,16 @@ class Pair:
         return self.set(run, f"r67{slot}{side}", i, x)
 
     def near(self, run, i, members, side="Up"):
-        return self.set(run, f"r67Near{side}", i, None if members is None else tuple(members))
+        members = None if members is None else tuple(members)
+        if members is not None:                # the export's count field matches its slots (R-93)
+            self.set(run, f"r67NearN{side}", i, len(members))
+        return self.set(run, f"r67Near{side}", i, members)
 
     def dec(self, run, i, records):
-        return self.set(run, "r67Dec", i, None if records is None else tuple(records))
+        records = None if records is None else tuple(records)
+        if records is not None:                # the export's count field matches its slots (R-93)
+            self.set(run, "r67DecN", i, len(records))
+        return self.set(run, "r67Dec", i, records)
 
     def unit(self, run, i, name="atrE"):
         return (self.E if run == "e" else self.L)[name][i - (0 if run == "e" else self.d)]

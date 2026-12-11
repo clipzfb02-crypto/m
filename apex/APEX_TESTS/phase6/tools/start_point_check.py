@@ -184,6 +184,10 @@ R67_SIDE_FIELDS: Dict[int, Dict[str, str]] = {
     -1: {"T": "r67TDn", "C": "r67CDn", "K": "r67KDn", "near": "r67NearDn", "ovf": "r67NearOvfDn"},
 }
 R67_BAR_FIELDS = ("r67Dec", "r67DecOvf", "r67ReRan", "r67EjRan")
+#: R-93 counts (n per side, m per bar). Optional inputs: when a run carries them, a count that differs from the
+#: exported slots makes that export unrecorded (R-93 "n > K" / "m > M": not every member or decision is recorded).
+R67_NEAR_COUNT: Dict[int, str] = {1: "r67NearNUp", -1: "r67NearNDn"}
+R67_DEC_COUNT = "r67DecN"
 UNIT_FIELDS = ("atr14", "atr200", "atrE")
 RUNS = ("earlier", "later")
 
@@ -866,33 +870,57 @@ class R67Data:
                 out.append((slot, x))
         return out
 
+    def _count_ok(self, run: str, field: str, b: int, slots: int) -> bool:
+        """R-93 n / m: when the run exports the count, it must equal the exported slots (a larger count means some
+        members or decisions are unrecorded; an unreadable count reads the same way). No count field: not checked."""
+        if field not in (self.c.early if run == "earlier" else self.c.late).rec:
+            return True
+        m = self.c.value(run, field, b)
+        return not isna(m) and as_int(m) == slots
+
     def near(self, run: str, side: int, b: int) -> Optional[List[Tuple[Any, ...]]]:
-        """The run's near set of `side` on bar b, or None when it is unrecorded (n > K, R-93)."""
+        """The run's near set of `side` on bar b, or None when it is unrecorded (n > K, R-93): the overflow flag, a
+        count n that differs from the slots, or a member with an unreadable field (it may be the tested object, so
+        the P(i) test cannot read the set: fail-closed, R-67)."""
         f = R67_SIDE_FIELDS[side]
         v = self.c.value(run, f["near"], b)
         ovf = self.c.value(run, f["ovf"], b)
         if v is None or (ovf is not None and as_int(ovf) == 1):
             return None
-        return [tuple(m) for m in v]
+        members = [tuple(m) for m in v]
+        if not self._count_ok(run, R67_NEAR_COUNT[side], b, len(members)):
+            return None
+        if any(len(m) < len(NEAR_FIELDS) or any(isna(m[k]) for k in range(len(NEAR_FIELDS))) for m in members):
+            return None
+        return members
 
     def decisions(self, run: str, b: int) -> Optional[List[Tuple[Any, ...]]]:
-        """The run's decision records on bar b, or None when unrecorded (m > M, R-93)."""
+        """The run's decision records on bar b, or None when unrecorded (m > M, R-93): the overflow flag, a count m
+        that differs from the slots, or a record whose key or rule is unreadable (it may be the other run's same
+        decision: fail-closed, R-67)."""
         v = self.c.value(run, "r67Dec", b)
         ovf = self.c.value(run, "r67DecOvf", b)
         if v is None or (ovf is not None and as_int(ovf) == 1):
             return None
-        return [tuple(r) for r in v]
+        recs = [tuple(r) for r in v]
+        if not self._count_ok(run, R67_DEC_COUNT, b, len(recs)):
+            return None
+        if any(len(r) < len(DEC_FIELDS) or isna(r[D_KIND]) or isna(r[D_KEYTK]) or isna(r[D_RULE]) for r in recs):
+            return None
+        return recs
 
     def ran(self, run: str, flag: str, b: int) -> bool:
         return as_int(self.c.value(run, flag, b)) == 1
 
     # ---- P -----------------------------------------------------------------------------------------------------------
     def chart_sourced(self, x: Tuple[Any, ...]) -> bool:
-        """SP-17: the object's detection reads the chart's own bars (a chart swing, chart FVG or NR7 range edge)."""
+        """SP-17: the object's detection reads the chart's own bars (a chart swing, chart FVG or NR7 range edge).
+        An unreadable kind, src, wS or formT may hide a chart source, so it reads as chart-sourced (fail-closed)."""
         cd = self.c.codes
         ws, ft = x[X_WS], x[X_FORMT]
-        return (as_int(x[X_KIND]) in cd.chart_kinds or as_int(x[X_SRC]) in cd.chart_srcs
-                or (ws is not None and ft is not None and int(ws) < int(ft)))
+        if isna(x[X_KIND]) or isna(x[X_SRC]) or isna(ws) or isna(ft):
+            return True
+        return (as_int(x[X_KIND]) in cd.chart_kinds or as_int(x[X_SRC]) in cd.chart_srcs or int(ws) < int(ft))
 
     def present(self, near: Sequence[Tuple[Any, ...]], x: Tuple[Any, ...]) -> bool:
         """DEV-52: x is present in a near set when a member equals it on (src, kind, price, state); the key (and its
@@ -928,14 +956,14 @@ class R67Data:
         tested on its held near edge (a fill short of CE crops the edge to the bar's extreme, DOL Z4, so in a
         correct engine no bar after the arrival goes beyond it); with oTop / oBot, at CE (DOL Z3, δ = 0.5)."""
         at = x[X_AT] if len(x) > X_AT else None
-        ref = at if at is not None else x[X_FORMT]
+        ref = at if not isna(at) else x[X_FORMT]
         lo = self.c.first_bar(run)
-        if ref is not None:
+        if not isna(ref):
             lo = max(lo, int(np.searchsorted(self.time, int(ref), side="right")))
         if lo > i:
             return True, None, lo
         is_zone = as_int(x[X_KIND]) in self.c.codes.zone_kinds
-        if is_zone and len(x) > X_OBOT and x[X_OTOP] is not None and x[X_OBOT] is not None:
+        if is_zone and len(x) > X_OBOT and not isna(x[X_OTOP]) and not isna(x[X_OBOT]):
             ce = (float(x[X_OTOP]) + float(x[X_OBOT])) / 2.0
             k = self.first_breach(lo, side, ce, True)
         else:
@@ -950,7 +978,10 @@ class R67Data:
                 for side in sides:
                     for slot, x in self.sel(run, side, b):
                         ws = x[X_WS]
-                        if ws is None or not int(ws) < self.T0:
+                        if isna(ws) or not int(ws) < self.T0:
+                            continue
+                        if any(isna(x[k]) for k in (X_KIND, X_STATE, X_PRICE, X_SRC)):
+                            stats["unreadable_reads"] += 1     # no presence or liveness test: fail-closed
                             continue
                         if run == "later" and self.chart_sourced(x):
                             stats["defect_reads"] += 1         # R-67: a defect, never P
@@ -1027,8 +1058,8 @@ class R67Data:
             index = self._sel_index()
             for ob in objs:
                 for b, side, holder, x in index.get((ob["kind"], ob["keyTk"]), []):
-                    if b < ob["t"]:
-                        continue
+                    if b < ob["t"] or not self._formed_by(x, ob["t"]):
+                        continue                        # an object formed after the decision is another object
                     hold = self._keeper_holds(ob, b, side, x)
                     if hold is False:
                         ob["ended"] = b - c.d
@@ -1049,13 +1080,21 @@ class R67Data:
                         idx.setdefault((as_int(x[X_KIND]), as_int(x[X_KEYTK])), []).append((b, side, run, x))
         return idx
 
+    def _formed_by(self, x: Tuple[Any, ...], t: int) -> bool:
+        """R-67 U identity: the decided object existed on its decision bar t, so a tuple can be that object only
+        when its formT is readable and not after bar t's open (a later level at the same kind and keyTk is another
+        object; formT is compared within the holding run only, never across runs, DEV-52)."""
+        ft = x[X_FORMT]
+        return not isna(ft) and int(ft) <= int(self.time[t])
+
     def _keeper_holds(self, ob: Dict[str, Any], b: int, side: int, x: Tuple[Any, ...]) -> Optional[bool]:
         """Does the run that kept the object still hold it on b? True when it is one of that run's selection inputs
-        or a member of its near set equal on (src, kind, price) (any state); False when that near set is recorded
-        and holds no such member; None when it is unrecorded (no attribution on b, SP-22)."""
+        (formed by the decision bar) or a member of its near set equal on (src, kind, price) (any state); False when
+        that near set is recorded and holds no such member; None when it is unrecorded (no attribution on b,
+        SP-22)."""
         keeper = ob["keeper"]
         for s in (1, -1):
-            if any((as_int(y[X_KIND]), as_int(y[X_KEYTK])) == (ob["kind"], ob["keyTk"])
+            if any((as_int(y[X_KIND]), as_int(y[X_KEYTK])) == (ob["kind"], ob["keyTk"]) and self._formed_by(y, ob["t"])
                    for _sl, y in self.sel(keeper, s, b)):
                 return True
         near = self.near(keeper, side, b)
@@ -1083,7 +1122,7 @@ class R67Data:
         bars = []
         for b in range(c.d, c.N):
             for side in sides:
-                if any(x[X_WS] is not None and int(x[X_WS]) < self.T0 and self.chart_sourced(x)
+                if any(not isna(x[X_WS]) and int(x[X_WS]) < self.T0 and self.chart_sourced(x)
                        for _s, x in self.sel("later", side, b)):
                     bars.append(b - c.d)
                     break
@@ -1109,7 +1148,7 @@ def _price_rule(c: Comparison, name: str, dis: Sequence[int], role: TargetRole) 
     sides = _sides(role)
     base: Dict[int, str] = {}
     detail: Dict[int, Any] = {}
-    stats = {"defect_reads": 0, "overflow_reads": 0, "not_live": 0}
+    stats = {"defect_reads": 0, "overflow_reads": 0, "unreadable_reads": 0, "not_live": 0}
     for i in dis:
         j = i - c.d
         if j < W_BARS:

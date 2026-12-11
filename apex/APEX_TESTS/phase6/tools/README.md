@@ -4,6 +4,7 @@
 |---|---|---|
 | `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5): R-65 attribution for marker event, state, stop and CRR′; R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances; R-67's planted-control criterion | ARCH §20.2 R-65, R-67, R-68, R-93; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-49, DEV-50 and DEV-52; §1.3 as amended by DEV-47 |
 | `tests/test_start_point_check.py` | 120 unit tests on hand-built synthetic records and bar series: every attribution branch and its boundaries, the planted-control analogues, the CLI | — |
+| `tests/test_start_point_adversarial.py` | 23 adversarial cases written by the independent verifier (round 2, 2026-12-11): S after U, P on j − 2 only, the U cause on a later object with the same key ticks, units off by 2e-9, decision and near-set counts beyond their slots, unreadable (na) fields, one-side overflow, the cap at exactly 2 %, Swept lag at the episode edges, a seed-law break on n* − 1 | — |
 
 **Preparation only.** VALIDATION_PLAN is frozen (`../prereg.sha256`) and P6-S1 is a pre-registered statistic. Do not
 run the checker on real SUT-R or SUT-P output before Phase 6 reads P6-S1, and do not compare a full SUT-R run with a
@@ -18,6 +19,7 @@ VALIDATION_PLAN (DEV-50, DEV-52) text. It does not read the Phase 5 evaluator, p
 ```bash
 PY=/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py -v
+$PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_adversarial.py -v
 
 # two runs of one system on the same data; the later run starts d bars later
 $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz \
@@ -184,6 +186,9 @@ another role; CR-3 asks to copy them there):
 | SP-25 | R-68 on the persist plots: all four conditions are read on the production bar e; the identity tolerance is the fixed harness 1e-9 (not `--tol`); the law uses the exported units; n* not reached in the data fails closed; atrE's ceiling is 4,793 once the ATR200 branch is active in either run before n*, else 324. W does not apply to the distances: a distance disagreement with j < 13 and an agreeing target stays unattributed (AI-3) |
 | SP-26 | The marker clause reads the price plots of the targets output whose role side is the marker's side (or 0); only P, U and S count (not W, not a `target:` verdict) |
 | SP-27 | Units: TR = ta.tr(true) (a run's first bar: high − low); RMA(n) seeded with the SMA of the first n TRs (ATR14 first on run bar 13, ATR200 on 199); atrE = A while ATR200 is na, else max(A, ATR200) (R-53). Unit equality is 1e-9 relative without a floor (`rel_eq`) |
+| SP-28 | Fail-closed on the export's own consistency (R-93 "n, the member count", "m, all decisions on t"): a near set or decision list whose count field (`r67NearN*`, `r67DecN`) differs from its filled slots, or that holds a member / record with a missing or na element, is read as unrecorded. A count field the dump does not carry is not checked (verifier round 2) |
+| SP-29 | An input whose kind, state, price or src is na never gives P (`stats.unreadable_reads`); a later-run input whose kind, src, wS or formT is na is read as chart-sourced (a defect, never P); wS na (None or NaN) is "no window start" (verifier round 2) |
+| SP-30 | U's object is the decided object (kind, keyTk) formed no later than the decision bar t (formT ≤ time[t]): a later object that reuses the key ticks is a new object and does not carry the cause; the keeper's "still holds" test reads the same identity (verifier round 2) |
 
 **Identity checks:**
 
@@ -235,5 +240,5 @@ The report is strict JSON (NaN is written as `null`). It holds:
   formT and tests a zone on its held near edge (SP-20); both only fail closed. Adding aT and oTop / oBot as trailing
   elements would let the tool test R-67's wording exactly; the reader already accepts them.
 - **CR-2 (dumps):** a later-start SUT-R dump needs its bars; `sutr_dump(candles=...)` writes them, `run()` does not.
-- **CR-3 (notes):** copy SP-16 … SP-27 into `../ref/notes/start_point.md`, whose ECR-2 and target-placeholder
+- **CR-3 (notes):** copy SP-16 … SP-30 into `../ref/notes/start_point.md`, whose ECR-2 and target-placeholder
   entries are now done.
