@@ -301,8 +301,9 @@ and M23 (the permission reads M22's state).
 **B. Foundation.**
 - Kyle (1985) [PR, search-verified here and in KB03]: the price is linear in net order flow, p = μ + λ·(x + u), with
   λ = ½·√(Σ₀/σ_u²) in the one-period model.
-- Empirically, metaorder impact is concave, roughly √Q. Tóth et al. 2011, Bouchaud, Farmer & Lillo 2008 and later
-  preprints are [PRE, paper-index, via atlas 02 §3.6 and KB03 §5].
+- Empirically, metaorder impact is concave, roughly √Q. Tóth et al. 2011 is [PR, search-verified KB03: *Physical
+  Review X* 1, 021006]; Bouchaud, Farmer & Lillo 2008 and later preprints are [PRE, paper-index, via atlas 02 §3.6
+  and KB03 §5].
 - Almgren & Chriss (2000/2001) trade off impact cost against timing risk [PR, search-verified KB22].
 - Perold (1988) defines implementation shortfall [PR, search-verified KB22].
 
@@ -358,7 +359,8 @@ because the proxy sign is built from price [atlas 02 §2 table].
   is in neither the registry nor ARCH, so it was not adopted.
 
 **G. Reliability.**
-- The square-root law is well replicated across markets [PRE, paper-index].
+- The square-root law is well replicated across markets [PR: Tóth et al. 2011; PRE, paper-index: the later
+  preprints].
 - Y and its dependence on the instrument are not known for these contracts.
 - MS2 is arithmetic on L1/L2 inputs with an assumed Y.
 
@@ -374,7 +376,7 @@ such data exist (DL §9). No atlas validation item covers impact; VX-02-2 covers
 decision at the sizes APEX assumes. M22's c is a per-lot cost. The documentation (M25 tooltip text, DL P7) should say
 "impact not modelled; formula estimate is the same order as the half-spread on NQ, YM and GC".
 
-**K. Sources.** Kyle (1985); Almgren & Chriss (2000/2001); Perold (1988); Tóth et al. (2011) and Bouchaud, Farmer &
+**K. Sources.** Kyle (1985); Almgren & Chriss (2000/2001); Perold (1988); Tóth et al. (2011) [PR]; Bouchaud, Farmer &
 Lillo (2008) [PRE]; atlas 02 §2, §3.6, R10; KB03 §5; KB22 §11; MS2.
 
 ---
@@ -432,9 +434,12 @@ exhaustion. KB03 §7-§9 holds the per-feature detail; it is not repeated here.
 - Lee & Ready (1991) classify trades with the quote and tick test [PR, search-verified KB03].
 - Easley, López de Prado & O'Hara (2012) introduce bulk volume classification (BVC) [PR, search-verified KB03].
 - Chakrabarty, Pascual & Shkilko (2015) compare BVC with the tick rule [PR, study-verified].
-- Cont, Kukanov & Stoikov describe OFI [PRE, paper-index].
-- The return predictability of order imbalance decays within minutes; Chordia, Roll & Subrahmanyam (2005) [PR,
-  study-verified].
+- Cont, Kukanov & Stoikov (2014) describe OFI [PR, search-verified KB03: *Journal of Financial Econometrics*
+  12(1), 47-88; arXiv 1011.6402].
+- The return predictability of order imbalance decays within minutes to an hour: on NYSE stocks, lagged imbalances
+  predicted returns up to 30 minutes ahead in 1996 and only up to 5 minutes in 2002, and convergence to weak-form
+  efficiency took more than 5 but less than 60 minutes; Chordia, Roll & Subrahmanyam (2005) [PR, search-verified
+  here, from a digest of the paper, not its full text].
 
 **C. Mechanism.**
 - Aggressive buying lifts the ask, so price and signed flow move together inside the bar. That contemporaneous link is
@@ -488,7 +493,7 @@ own return, which the engine already reads as geometry. If the OPTIONAL-OFF disp
 (computation) and M25 (labelled display), with weight 0, and M26 enforces the label lint.
 
 **K. Sources.** Lee & Ready (1991); Easley, López de Prado & O'Hara (2012); Chakrabarty, Pascual & Shkilko (2015);
-Chordia, Roll & Subrahmanyam (2005); Cont, Kukanov & Stoikov [PRE]; E10 A6, B4, F2, Q4c, R5; KB03 §7-§9; LEDGER row
+Chordia, Roll & Subrahmanyam (2005); Cont, Kukanov & Stoikov (2014); E10 A6, B4, F2, Q4c, R5; KB03 §7-§9; LEDGER row
 117; DL P9, N8.
 
 ---
@@ -502,11 +507,11 @@ Chordia, Roll & Subrahmanyam (2005); Cont, Kukanov & Stoikov [PRE]; E10 A6, B4, 
 
 **B. Foundation.**
 - Easley, López de Prado & O'Hara (2012) [PR, search-verified KB03].
-- Andersen & Bondarenko (2014), "VPIN and the flash crash", *Journal of Financial Markets* 17, 1-46,
-  doi:10.1016/j.finmar.2012.10.001 [PR, search-verified here]. In the authors' own summary (their follow-up note
-  "Reflecting on the VPIN dispute", CREATES research paper 2013-42, working paper, search-verified here), VPIN is
-  "largely driven, and significantly distorted, by the volume and volatility innovations", and it did not reach a
-  historical high before the flash crash.
+- Andersen & Bondarenko (2014), "VPIN and the flash crash", *Journal of Financial Markets* 17, 1-46 [PR,
+  search-verified here; the DOI given in the draft could not be confirmed and is withdrawn]. VPIN reached its
+  all-time high after the flash crash, not before it. In the authors' follow-up, "Reflecting on the VPIN dispute"
+  (*Journal of Financial Markets* 17, 53-64, 2014; earlier CREATES research paper 2013-42) [PR, search-verified
+  here], VPIN is "largely driven, and significantly distorted, by the volume and volatility innovations".
 - The VPIN authors' rejoinder is in the same volume, pp. 47-52 [PR, search-verified here].
 
 **C. Mechanism (claimed).** When informed traders dominate, imbalance rises and market makers widen spreads or
@@ -534,8 +539,8 @@ tick volume trust wV 0.4 and EXCLUDEs trade intensity.
 **J. APEX integration.** **Not used, because** on bars it re-expresses range and volume, which M09 and M10 already
 read. Its toxicity reading is disputed even on true tapes [LEDGER row 117: EXCLUDE].
 
-**K. Sources.** Easley et al. (2012); Andersen & Bondarenko (2014) and the rejoinder; Qin & Yang (2026) [PRE]; atlas
-02 §3.12; atlas 08 §3.17; KB03 §10.
+**K. Sources.** Easley et al. (2012); Andersen & Bondarenko (2014), their follow-up and the rejoinder; Qin & Yang
+(2026) [PRE]; atlas 02 §3.12; atlas 08 §3.17; KB03 §10.
 
 ---
 
@@ -612,10 +617,11 @@ analogue of 8. Each group gets R2 at K = 3 against the same reference:
 | BTC 1h | 51.7% | 1.039 [1.011, 1.068] | 0.999 [0.973, 1.027] |
 | BTC 15m | 54.3% | 1.116 [1.099, 1.134] | 1.029 [1.014, 1.044] |
 
-Where a residual exists (GC 5m, BTC 15m, and weakly BTC 1h), it sits on bars that **closed beyond** the level, not on
-rejections. On GC 5m and BTC 15m it fades by K = 10 (1.046, 1.043) and is gone by K = 30. On index futures, neither
-group keeps a residual. This is the opposite of the "stop run then reversal" reading, which would put the extra
-movement after rejections.
+Where a residual exists (GC 5m, BTC 15m, and weakly BTC 1h), it sits mainly on bars that **closed beyond** the
+level (+4-12% at K = 3). Closed-back bars keep at most a small one: +1.7% on NQL 5m and +2.9% on BTC 15m, with CIs
+just above 1, and none elsewhere. On GC 5m and BTC 15m the closed-through residual fades by K = 10 (1.046, 1.043)
+and is gone by K = 30. On index futures, neither group keeps a residual above +2%. This is the opposite of the
+"stop run then reversal" reading, which would put the extra movement after rejections.
 
 **E. Data.** NQL 5m and 1h, ES 5m and GC 5m (CME, raw), and BTC 1h and 15m (Bitstamp, 2020-2025), from the project
 loader `apexdata`.
@@ -760,7 +766,7 @@ The architecture governs the engine in every row.
 | U1 | Whether intrabars of 1 minute or finer from the **same venue** recover aggressor flow beyond the bar's return | The only route that could reopen T6 | VX-02-1 with public Binance 1-minute klines (taker-buy volume); not yet downloaded |
 | U2 | The real spread and slippage per root and session | Every preset is an assumption [DL P7] | User fills or quote history (DL §9) |
 | U3 | Impact at user sizes; the value of Y for these contracts | MS2 shows that the formula cannot be dismissed | Own fills against the arrival price |
-| U4 | Whether the residual burst on GC 5m and BTC 15m after closed-through sweeps (+5-11% at K = 3) is a sweep effect or a finer range effect | It decides whether a range-keyed LIQ-E11 needs a sweep term | Range-keyed LIQ-E11 with an x-matched hold-out; larger GC sample |
+| U4 | Whether the residual burst on GC 5m and BTC 15m (+5-8% at K = 3 over all sweep bars; +11-12% on closed-through bars) is a sweep effect or a finer range effect | It decides whether a range-keyed LIQ-E11 needs a sweep term | Range-keyed LIQ-E11 with an x-matched hold-out; larger GC sample |
 | U5 | Whether a session cost multiplier for Asian hours would change gate decisions | 2.4-3.6× the cost per unit of move is unmodelled [E12 B1] | A pre-registered M22 variant on E12 cells; none is planned |
 | U6 | Whether the delayed-feed rule fires correctly in real time | Untested formula [DL P11] | RI-3 live check |
 | U7 | Whether stops cluster beyond swing extremes (not only round numbers) | It is the mechanism the DOL methodology assumes | Order-book or stop-order data; none available [KB03 §11 B] |
@@ -797,7 +803,9 @@ The architecture governs the engine in every row.
 - Easley, D., López de Prado, M. & O'Hara, M. (2012). Flow toxicity and liquidity in a high-frequency world. *Review of
   Financial Studies* 25(5), 1457-1493. [search-verified KB03]
 - Andersen, T. G. & Bondarenko, O. (2014). VPIN and the flash crash. *Journal of Financial Markets* 17, 1-46.
-  doi:10.1016/j.finmar.2012.10.001. [search-verified here]
+  [search-verified here; DOI withdrawn: unverified]
+- Andersen, T. G. & Bondarenko, O. (2014). Reflecting on the VPIN dispute. *Journal of Financial Markets* 17, 53-64;
+  earlier version CREATES Research Paper 2013-42, Aarhus University. [search-verified here, abstract-level]
 - Easley, D., López de Prado, M. & O'Hara, M. (2014). VPIN and the Flash Crash: a rejoinder. *Journal of Financial
   Markets* 17, 47-52. [search-verified here]
 - Almgren, R. & Chriss, N. (2000/2001). Optimal execution of portfolio transactions. *Journal of Risk* 3(2), 5-39.
@@ -806,19 +814,21 @@ The architecture governs the engine in every row.
   1988. [search-verified KB22]
 - Chakrabarty, B., Pascual, R. & Shkilko, A. (2015). *Journal of Financial Markets* 25, 52-79. [study-verified, via
   KB03]
-- Chordia, T., Roll, R. & Subrahmanyam, A. (2005). [study-verified, via KB03; full details in study x1_internals]
+- Chordia, T., Roll, R. & Subrahmanyam, A. (2005). Evidence on the speed of convergence to market efficiency.
+  *Journal of Financial Economics* 76(2), 271-292. [search-verified here and in KB03]
+- Cont, R., Kukanov, A. & Stoikov, S. (2014). The price impact of order book events. *Journal of Financial
+  Econometrics* 12(1), 47-88; arXiv 1011.6402. [search-verified KB03]
+- Tóth, B. et al. (2011). Anomalous price impact and the critical nature of liquidity in financial markets.
+  *Physical Review X* 1, 021006; arXiv 1105.1694. [search-verified KB03]
 - Osler, C. (2003). Currency orders and exchange rate dynamics. *Journal of Finance* 58(5), 1791-1819; Osler, C.
-  (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and Finance*.
-  [study-verified, via KB03]
+  (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and Finance*
+  24(2), 219-241. [study-verified, via KB03; the 2005 volume and pages search-verified here]
 - Handa, P. & Schwartz, R. (1996), *Journal of Finance* 51(5); Linnainmaa, J. (2010), *Journal of Finance* 65(4).
   [study-verified via abstracts, via KB03/KB22]
 
 **Preprints and working papers [PRE]** (not peer-reviewed)
-- Tóth, B. et al. (2011), arXiv 1105.1694; Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008), arXiv 0809.0822.
-  [paper-index, via atlas 02 §3.6]
-- Cont, R., Kukanov, A. & Stoikov, S., arXiv 1011.6402. [paper-index, via KB03]
-- Andersen, T. G. & Bondarenko, O. (2013). Reflecting on the VPIN dispute. CREATES Research Paper 2013-42, Aarhus
-  University (working paper, not peer-reviewed). [search-verified here]
+- Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008). How markets slowly digest changes in supply and demand. arXiv
+  0809.0822 (its published venue was not confirmed). [paper-index, via atlas 02 §3.6; title search-verified here]
 - Qin, B. & Yang, R. (2026), arXiv 2606.04217. [paper-index, via atlas 02 §3.12]
 
 **Official documentation [DOC]**

@@ -38,7 +38,7 @@ Written 2026-12-11. Spec coverage:
 |---|---|
 | **[atlas 02 §x]**, **[atlas 16 …]**, **[atlas 17 …]**, **[atlas 08 §x]** | `apex/MARKET_KNOWLEDGE_BASE/` documents. The atlas holds the feature-level detail; this document points to it. |
 | **[E10-…]**, **[E12 …]** | Experiment reports in `apex/research/experiments/`, including their R10 red-team sections. |
-| **[study: x Bn]** | `dev-notes/study/x.final.md`, test Bn. |
+| **[study: x Bn]** | `dev-notes/study/x.final.md`, test Bn (x1_internals has no final version: `dev-notes/study/x1_internals.md`). |
 | **[KB02 …]**, **[KB21 …]**, **[KB23 K4-Tn]** | Other knowledge-base documents and their own tests. |
 | **[X1]**, **[V1]** | Checks run for the companion documents 22 and 11 (code and output under their `checks/` folders). This document runs no new test. |
 | **L1-L5** | Evidence level, spec §1.3: L1 observed, L2 derived measurement, L3 objective event, L4 model interpretation, L5 discretionary hypothesis (never stated as fact). |
@@ -262,10 +262,10 @@ which decays afterwards; **permanent** impact is the part that remains because t
   u the noise order. In the single-auction equilibrium λ = ½·√(Σ₀/σ_u²), with Σ₀ the prior variance of the asset value
   and σ_u² the variance of noise trading. Depth 1/λ rises with noise trading and falls with private information.
 - **Square-root law** (empirical): the average impact of a metaorder of total size Q is I(Q) ≈ Y·σ_D·(Q/V_D)^δ with
-  δ ≈ ½. Explained by a V-shaped latent liquidity profile (Tóth et al. 2011) and long-memory order flow (Bouchaud,
-  Farmer & Lillo 2008); δ = ½ within error on all trading accounts of all liquid Tokyo stocks over eight years (Sato &
-  Kanazawa); already visible for single child orders, with an inverse-square-root decay in time afterwards (Maitrier
-  et al.) [all PRE, paper-index, via atlas 02 §3.6].
+  δ ≈ ½. Explained by a V-shaped latent liquidity profile (Tóth et al. 2011, Physical Review X [PR, search-verified])
+  and long-memory order flow (Bouchaud, Farmer & Lillo 2008); δ = ½ within error on all trading accounts of all liquid
+  Tokyo stocks over eight years (Sato & Kanazawa); already visible for single child orders, with an inverse-square-root
+  decay in time afterwards (Maitrier et al.) [these three PRE, paper-index, via atlas 02 §3.6].
 
 ### C. Mechanism
 Displayed liquidity is small relative to large orders, so large orders are split and executed over time; each child
@@ -300,7 +300,7 @@ outputs, L4, not measurements.
 
 ### H. Failure
 Presenting the formula output as expected slippage; calling one-lot impact "negligible" without comparing it with the
-half-spread (atlas 16 and KB21 §4 say "assumed negligible"; atlas 02 R10 says this cannot be asserted: §13 item 9).
+half-spread (atlas 16 and KB21 §4 say "assumed negligible"; atlas 02 R10 says this cannot be asserted: §13 item 5).
 
 ### I. Validation
 Impossible without execution data (atlas 02 data need DN-3). A user fill log would allow the KB22 §6 slippage test.
@@ -377,7 +377,9 @@ difference δ ("delta"), require knowing the aggressor of every trade. Exchanges
 - **Tick rule:** a trade above the previous different price is a buy, below it a sell.
 - **Lee & Ready (1991)**, J. Finance 46(2), 733-746 [PR, search-verified]: classify by the quote (above the mid = buy),
   use the tick test at the mid, and lag quotes because they are often recorded ahead of the trade that triggered them.
-  Their abstract reports that the tick test alone gives "remarkably accurate" inferences on trade-level data.
+  They also evaluate the tick test alone on trade-level data. [Verifier, 2026-12-11: an earlier draft quoted their
+  abstract as calling the tick test "remarkably accurate"; the bibliographic record found by a generic search does not
+  show that wording, so the quotation is withdrawn: unverified.]
 - **Bulk volume classification (BVC):** split a bar's volume by the standardised price change,
   V_B = V·Φ(ΔP/σ_ΔP), V_S = V − V_B (Easley, López de Prado & O'Hara 2016, JFE 120(2)) [PR, study-verified].
 - On trade-level ground truth BVC loses to the tick rule and Lee-Ready (Chakrabarty, Pascual & Shkilko 2015, J.
@@ -450,8 +452,9 @@ arXiv 2606.04217; E10 F2/Q4; atlas 02 §3.8; Pine v6 documentation [DOC].
 - **Delta divergence:** a new price extreme with lower bar or cumulative delta.
 
 ### B. Foundation
-OFI moves price contemporaneously, with slope inversely proportional to depth (Cont, Kukanov & Stoikov, arXiv
-1011.6402; published as "The price impact of order book events") [PRE as cited by the atlas, paper-index].
+OFI moves price contemporaneously, with slope inversely proportional to depth (Cont, Kukanov & Stoikov 2014, "The
+price impact of order book events", J. Financial Econometrics 12(1), 47-88; arXiv 1011.6402) [PR, search-verified
+2026-12-11 by the verifier; the atlas lists only the arXiv version].
 Predictability of market-wide imbalance lasted ≤ 30 minutes in 1996, ≤ 10 minutes in 1999 and ≤ 5 minutes in 2002
 (Chordia, Roll & Subrahmanyam 2005) [PR, study-verified]. Crypto exceptions exist: opening imbalance at quarter-hour
 marks predicts 4-12-hour returns on six Binance perpetuals (Kim & Hansen 2026) [PRE, study-verified, abstract]; a
@@ -571,8 +574,10 @@ of trades per unit time.
 Easley, López de Prado & O'Hara (2012), "Flow toxicity and liquidity in a high-frequency world", RFS 25(5),
 1457-1493 [PR, search-verified]. Their abstract: VPIN is updated in volume time, needs trades classified as buys or
 sells, introduces bulk volume classification, and is presented as "a useful indicator of short-term,
-toxicity-induced volatility". The critique that VPIN's volatility prediction is largely mechanical (Andersen &
-Bondarenko) is widely cited [unverified here].
+toxicity-induced volatility". Andersen & Bondarenko (2014), "VPIN and the flash crash", J. Financial Markets 17,
+1-46, argue that VPIN is a poor predictor of short-run volatility and that its predictive content comes mainly from a
+mechanical relation with trading intensity [PR, search-verified 2026-12-11 by the verifier, abstract-level]; the
+authors' rejoinder is in the same volume.
 
 ### C. Mechanism
 Persistent one-sided aggression signals information; liquidity providers widen spreads or withdraw, so volatility rises.
@@ -639,8 +644,8 @@ throwback become more likely in the short run, which is a volatility effect rath
 - Stop band from rejected sweeps: pen = (high_sweep − P)/A; q80 ≈ 2.2·q50 everywhere [study: orderflow_micro §1.4].
 
 ### E. Data
-Seven to eleven study datasets (EURUSD 1h ×2, NQ 1h, GC 1h, BTC 1h and 15m, S&P/NASDAQ/GOOG daily) [study:
-orderflow_micro B10].
+Nine study datasets for B10/B11 (EURUSD 1h ×2, NQ 1h, GC 1h, BTC 1h and 15m, S&P/NASDAQ/GOOG daily); the §1.4
+penetration bands use eleven [study: orderflow_micro B10, §0 item 3].
 
 ### F. Implementation
 The engine has a related but different object: the shock flag shock_t = TR_t ≥ 3·A_{t−1}, with shockAge; the V check
@@ -804,8 +809,16 @@ The architecture governs the engine. Each row states both readings and the gover
 - Osler, C. (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and
   Finance*. [study-verified]
 - Kavajecz, K. & Odders-White, E. (2004). *Review of Financial Studies* 17(4). [study-verified, via sibling study]
-- Chordia, T., Roll, R. & Subrahmanyam, A. (2005). Order-imbalance predictability decay. [study-verified; details in
-  study x1_internals]
+- Chordia, T., Roll, R. & Subrahmanyam, A. (2005). Evidence on the speed of convergence to market efficiency.
+  *Journal of Financial Economics* 76(2), 271-292 (NYSE stocks, 1996, 1999, 2002). [search-verified 2026-12-11 by the
+  verifier; the 1996/1999/2002 horizons are as recorded in study x1_internals]
+- Andersen, T. G. & Bondarenko, O. (2014). VPIN and the flash crash. *Journal of Financial Markets* 17, 1-46.
+  [search-verified 2026-12-11 by the verifier]
+- Cont, R., Kukanov, A. & Stoikov, S. (2014). The price impact of order book events. *Journal of Financial
+  Econometrics* 12(1), 47-88; arXiv 1011.6402. [search-verified 2026-12-11 by the verifier]
+- Tóth, B., Lempérière, Y., Deremble, C., de Lataillade, J., Kockelkoren, J. & Bouchaud, J.-P. (2011). Anomalous price
+  impact and the critical nature of liquidity in financial markets. *Physical Review X* 1, 021006; arXiv 1105.1694.
+  [search-verified 2026-12-11 by the verifier]
 - Handa, P. & Schwartz, R. (1996), *Journal of Finance* 51(5); Linnainmaa, J. (2010), *Journal of Finance* 65(4).
   [study-verified via abstracts]
 - Frey, S. & Sandås, P. (2017), *Quarterly Journal of Finance* (iceberg orders attract matching market orders).
@@ -814,10 +827,9 @@ The architecture governs the engine. Each row states both readings and the gover
   Studies* 30(12). [unverified: bibliographic details as recorded by atlas 16]
 
 **Preprints [PRE] (not peer-reviewed; status as recorded by the citing project document)**
-- Tóth, B. et al. (2011), arXiv 1105.1694; Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008), arXiv 0809.0822;
+- Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008), arXiv 0809.0822;
   Sato, Y. & Kanazawa, K., arXiv 2411.13965; Maitrier, G. et al., arXiv 2502.16246; Muhle-Karbe, J. et al. (2026),
   arXiv 2601.23172. [paper-index]
-- Cont, R., Kukanov, A. & Stoikov, S., arXiv 1011.6402. [paper-index]
 - Dubach (2026), arXiv 2604.24366. [paper-index]
 - Qin, B. & Yang, R. (2026), Polymarket-v1 database, arXiv 2606.04217. [paper-index]
 - Zotikov, D. & Antonov, A. (2019), CME iceberg order detection and prediction, arXiv 1909.09495. [paper-index]

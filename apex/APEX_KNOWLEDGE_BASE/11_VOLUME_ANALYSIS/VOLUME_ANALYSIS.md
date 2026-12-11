@@ -180,7 +180,8 @@ the feed is named.
 ### E. Data
 The project holds CME futures (several vendors, which turned out to be one: KB02 found the "second vendor"
 byte-identical to the first), Binance klines with taker volume, Bitstamp BTC, and EURUSD broker tick volume. A vendor's
-1h volume equals the sum of its 1m volumes in 100% of full hours on ES and NQ (exact in 99.86%) [KB02 K6-EM-T2]. No
+1h volume is within 1% of the sum of its 1m volumes in 100% of full hours on ES and NQ (exact in 99.86%) [KB02
+K6-EM-T2]. No
 equity volume with known venue scope exists [DL N8].
 
 ### F. Implementation
@@ -439,8 +440,9 @@ Further V1 results, engine definition:
   three. A volume spike at the slot's first bar raises the slot mean, and the quiet bars before the 17:00 halt fall below
   0.3 of it.
 
-**Reading.** Under the engine's definition, about a fifth of THIN bars are a within-slot artefact of the 16:00 and 18:00
-slots on a sub-30-minute chart. They are "thin" against an average that includes the slot's own opening spike. The rest
+**Reading.** Under the engine's definition, 18.9% of THIN bars fall in the 16:00-17:00 clock window, almost all on the
+last bars of the 16:00 slot, and the 18:00 slot shows the same within-slot rise (THIN 0% at 18:00 to 15.7% at 18:25):
+a within-slot artefact on a sub-30-minute chart. They are "thin" against an average that includes the slot's own opening spike. The rest
 spread across overnight hours and a few quiet days. A per-bar slot removes the 16:00 artefact (0.2%) and keeps the
 overnight pattern. L2, one instrument and timeframe.
 
@@ -553,8 +555,9 @@ E10's 1-minute session VWAP reproduced the vendor's ETH VWAP to 5e-6 points [E10
     effect.
 - **As a target** [study: classic_levels T4]: frozen session-VWAP reach +1.51 pp (z 2.9) on CME 1h, smaller than a
   frozen TWAP placebo (+2.89 pp).
-- **As a setup** [E16 T.1]: the VWAP 2σ re-entry setup (RG_VWAP) has net R −0.12 to −0.24 across its cells, and its
-  edge over matched random entries is −0.015 to −0.022R with CIs including 0. Negative after costs, no edge before.
+- **As a setup** [E16 T.1]: the VWAP 2σ re-entry setup (RG_VWAP) has net R −0.14 to −0.24 in the three development
+  cells (edge over matched random entries −0.015 to −0.022R) and −0.12 to −0.28 in the three test cells (edge −0.098 to
+  +0.009R), every edge CI including 0; it was dropped at test. Negative after costs, no edge before.
 
 ### H. Failure
 Used as a target, a magnet or a bias vote. On tick-volume feeds it is a "tick-weighted" average. On one crypto venue it
@@ -752,7 +755,8 @@ Practitioner readings [PH]:
 
 ### B. Foundation
 - Volume spikes when price crosses a 52-week extreme (Huddart, Lang & Yetman 2009) [PR, study-verified].
-- At minutes, negative drift bursts revert most when volume is high (Christensen, Oomen & Renò) [PR, study-verified].
+- At minutes, negative drift bursts revert most when volume is high (Christensen, Oomen & Renò 2022) [PR,
+  study-verified, search-verified].
 - Pattern statistics claim heavy breakout volume helps, without a baseline (Bulkowski) [PH, study-verified].
 
 ### C. Mechanism
@@ -1068,10 +1072,12 @@ The architecture governs the engine. Each row states both readings and the gover
   Quantitative Analysis* 22(1). [study-verified, abstract, via atlas 08]
 - Amihud, Y. (2002). Illiquidity and stock returns: cross-section and time-series effects. *Journal of Financial Markets*
   5(1). [search-verified]
-- Huddart, S., Lang, M. & Yetman, M. (2009): volume around 52-week highs and lows. [study-verified via study
-  academic_sr S13, through atlas 08 §3.15; title and venue not re-checked here]
-- Christensen, K., Oomen, R. & Renò, R.: drift bursts and volume at minute frequency. [study-verified via study
-  wyckoff_sd W8, through atlas 08 §3.16; title, year and venue not re-checked here]
+- Huddart, S., Lang, M. & Yetman, M. (2009). Volume and price patterns around a stock's 52-week highs and lows: theory
+  and evidence. *Management Science* 55(1), 16-31. [study-verified via study academic_sr S13; bibliographic details
+  search-verified 2026-12-11 by the verifier]
+- Christensen, K., Oomen, R. & Renò, R. (2022). The drift burst hypothesis. *Journal of Econometrics* 227(2), 461-497.
+  [study-verified via study wyckoff_sd W8; bibliographic details and the volume finding (reversals stronger after
+  negative bursts with heavy volume) search-verified 2026-12-11 by the verifier, abstract-level]
 
 **Preprints [PRE] (status as recorded by atlas 08)**
 - Graczyk, M. & Queirós, S. (2018), arXiv 1810.12099; Hansen, P. R., Kim, C. & Kimbrough, W. (2021), arXiv 2109.12142;

@@ -298,7 +298,8 @@ Run: `python3 -I apex/APEX_KNOWLEDGE_BASE/22_EXECUTION/checks/x1_same_bar_rule.p
 **Reading.**
 1. Stop first lowers mean gross R by 0.005-0.008R at the placebo default geometry. At a = b = 1 it lowers it by 0.010R
    (5m), 0.019R (15m) and 0.031R (1h). The 1h tight-geometry bias exceeds the ±0.02R margin of the O7 verdict
-   (ARCH §12.8).
+   (ARCH §12.8). The verdict is a marker − placebo difference, and after 30 markers the placebo copies the median
+   marker a/A and b/A (ARCH §12.8), so only the part of the bias that the two ledgers do not share enters it.
 2. Shortest path tracks the 1-minute resolution within ±0.004R in all six cells, and flips at most 0.40% of outcomes.
 3. About 41% of the 5m ambiguous bars (45 of 110) are still ambiguous at 1-minute resolution. A finer feed would be
    needed to resolve them, and none exists here.
@@ -321,7 +322,7 @@ News bars (whipsaw paths); tight geometries on coarse bars; any rule that change
 The Phase 6 version should rerun X1 at the **actual** marker and placebo geometries (each record's a/A, b/A) on every
 dataset. The question is whether the marker-minus-placebo bias from stop first exceeds 0.005R (open question §16).
 Atlas 16's own pass criterion for shortest path (outcome disagreement vs 1-minute truth ≤ 0.3% of trials) is met in
-five of six X1 cells (1h a = b = 1: 0.40%).
+four of six X1 cells; it fails at 15m a = b = 1 (0.32%) and 1h a = b = 1 (0.40%) [X1 output, last column].
 
 ### J. APEX integration
 M23 O7 ledger and the M25 scenario display both use stop first [ARCH §12.8, §20.2 R-44]. ARCH governs. This document
@@ -689,7 +690,7 @@ state is INCOMPLETE ("gap risk unknown").
     NQ C1H 15/50 = 30% [Wilson 19%, 44%]). NQ 2023-25: 3.7%, and 1 of 101 NQ weekends in 2023-24. Median overshoot
     0.9-1.6R.
   - **5m, weekend:** 18-41% gapped through, median overshoot 2.3-4.1R.
-  - **Daily halt:** 0-1.6%.
+  - **Daily halt:** 0-1.6% for 1h-type stops; 3-6% for 5m-type stops (E12 C5 table).
 - Ledger tails [KB21 §4, T2b, NQ 1m bracket]:
   - break-spanning trades are 0.15% of trades but hold all 48 trades with |net R| > 5;
   - weekend-spanning mean −1.657R, worst −46.28R.
@@ -998,7 +999,11 @@ The architecture governs the engine. Each row states both readings and the gover
 - Osler, C. (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and
   Finance*. [study-verified]
 - Ederington, L. & Lee, J. H. (1993, 1995); Scholtus, M., van Dijk, D. & Frijns, B. (2014). [study-verified via
-  abstracts, study asset_specific §1.6]
+  abstracts, study asset_specific §1.6]. Verifier, 2026-12-11 (generic bibliographic search): Ederington & Lee (1995),
+  The short-run dynamics of the price adjustment to new information, *JFQA* 30(1), 117-134 (adjustment basically
+  complete within 40 seconds; overshoot corrected in minutes 2-3); Scholtus, van Dijk & Frijns (2014), Speed,
+  algorithmic trading, and market quality around macroeconomic news announcements, *Journal of Banking & Finance* 38,
+  89-105 (overall depth falls around announcements). [search-verified, abstract-level]
 
 **Official documentation [DOC]**
 - TradingView Pine Script v6 user manual and reference (local mirror): `concepts/strategies.md` (broker emulator, order
