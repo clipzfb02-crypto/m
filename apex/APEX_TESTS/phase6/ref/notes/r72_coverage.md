@@ -646,6 +646,25 @@ Proof (`TMPDIR` in the scratchpad, nice 10, one process each, other jobs running
 - the `--digest-only` CLI prints the memory digest and removes its temporary directory.
 
 **BTC 5m from 2017-01-01, `--digest-only`** (`--data BTC_5m --since 2017-01-01`, 1,037,604 bars; one run, nice 10, an
-RSS watchdog set to stop it above 4,000,000 KiB): <!-- BTC5M -->running when this was committed. The RSS peaked at
-2.80 GB (a transient while the data load and the Phase A series were built), then held at about 1.6 GB while
-streaming at about 11 ms per bar. The in-memory estimate for this run was about 6 GB (`notes/followups.md` §3.6).
+RSS watchdog set to stop it above 4,000,000 KiB). The first attempt, started with the group C commit, was stopped
+at 884,736 streamed bars after 2.6 h, at about 10.5 ms per bar under load, by a restart of the machine, not by the
+watchdog. The second run (2026-12-11, tree `eaa7013`, which has the same SUT-R files as the group C commit `d76cc84`)
+completed:
+
+| Bars (engine bars) | Engine time | ms per bar | Peak RSS (ru_maxrss) | RSS while streaming (10 s samples) | Invariants, audit | Digest |
+|---|---|---|---|---|---|---|
+| 1,037,604 (1,037,591) | 4,885 s (83 min wall time, load and digest included) | 4.71 | **2,954 MB** | 1.58 GB at the first bar, then a slow rise to 1.95 GB at the end | 0; clean | `42d11edad42a839cfa0fe011fb24856a3bcaa0a4a50b4ea88937bf1b2dae21e0` |
+
+- **Where the peak comes from.** It is a transient while the CSV is loaded and the Phase A series are built, before
+  the first bar. The 10 s samples missed it in this run; the first attempt caught it at 2.80 GB.
+- **Why RSS rises while streaming** (about 0.36 KB per bar). This is state outside the record. The one list the
+  engine grows per bar is `Engine.alerts`, one dict per fired alert; the rise was not broken down further.
+- **Against the old estimate.** The in-memory estimate for this run was about 6 GB (`notes/followups.md` §3.6), so
+  streaming saves about 3 GB, and the run stays under the 4 GB stop line.
+- **Other jobs.** Phase 5's PineTS jobs (about 2-3 GB each) ran at the same time, in the same 14.3 GB memory cgroup,
+  and the kernel OOM-killed one of them about 27 min into this run. From then on this run had `oom_score_adj` 1000,
+  so that under memory pressure it would be killed first, not the other workflow's jobs.
+- **Export well-formedness** (`r67`, not a start-point statistic): the near-set maxima were 21 / 16, with 0
+  overflows (cap 40). The decision records had a maximum of 24 per bar and **7 overflow bars** (m > `R67_DEC_M` =
+  16: fail-closed bars under R-93) on 59,706 bars with a decision.
+- **Run time.** 4.7 ms per bar, against 3-11 ms per bar in the §3.6 estimate.

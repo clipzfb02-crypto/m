@@ -949,6 +949,7 @@ carry, with their status:
   readings in `notes/followups.md` §2).
 - **M01 and M13 comparisons:** now switched too (`m01_compare`, `m13_compare`, both in `RAW_COMPARE`).
 - **Memory on BTC 5m:** `tests/run_plain.py --digest-only` streams the record to disk (`notes/followups.md` §4 item 5).
+  BTC 5m from 2017 (1,037,604 bars) completed with a peak RSS of 2,954 MB, against the ≈ 6 GB in-memory estimate.
 
 ## Design rulings (2026-12-06; 2026-12-11)
 
@@ -1279,9 +1280,12 @@ the stress suite and other jobs ran at the same time. Both runs ended with invar
 repeats gave an identical digest. The operation counts below are unchanged, row by row, and each run records 114
 fields. BTC 1h, last 40,000 bars, one run: 11.32 ms per bar (five to six processes), 338.4 MB, invariants 0. Estimates
 for the multi-year histories (`notes/followups.md` §3.6): NQL 5m 209,752 bars in 10-38 min at ≈ 1.3 GB; BTC 1h from
-2017, 86,469 bars, in 4-16 min at ≈ 0.6 GB; BTC 5m from 2017, 1,037,604 bars, in 52 min to 3.2 h at ≈ 6 GB. The
-records stay in memory (≈ 5.7 KB per bar), so BTC 5m runs one at a time; run its determinism repeat in a second
-process, not with `--twice`.
+2017, 86,469 bars, in 4-16 min at ≈ 0.6 GB; BTC 5m from 2017, 1,037,604 bars, in 52 min to 3.2 h at ≈ 6 GB in
+memory (≈ 5.7 KB per bar of record). Measured since R-72 group C with `--digest-only` (the record streamed to disk):
+BTC 5m from 2017 in one run, nice 10, with Phase 5's PineTS jobs running at the same time. The 1,037,604 bars took
+4.71 ms per bar (83 min). Peak RSS was 2,954 MB, a transient of the load and the Phase A series; while streaming,
+RSS was 1.6-1.95 GB. Invariants were 0 and the audit clean (`notes/r72_coverage.md` group C). Run a BTC 5m
+determinism repeat as a second `--digest-only` process, or with `--digest-only --twice`.
 
 **Input sweep (2026-12-11, `notes/followups.md` §3.2).** 36 combinations were run on each of NQ 1h (last 1,800 bars),
 ES 5m (last 1,800) and BTC 1h (last 1,500), 108 runs in all. They cover the four styles, FAST / BALANCED, both prior

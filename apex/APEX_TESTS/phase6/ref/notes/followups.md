@@ -193,6 +193,9 @@ start-offset re-runs (offsets 0 / 5,000 / 20,000 / 5,003) multiply each figure b
 constraint, not the time: a BTC 5m run fits one at a time, but not two in parallel or `--twice` in one process.
 Before the BTC 5m runs, either compute the determinism digest from two separate processes, or add a streaming record
 writer, so the records do not stay in memory (§4 item 5). The streaming writer and `--digest-only` now exist (2026-12-11, §4 item 5).
+Measured with them, BTC 5m from 2017-01-01 (one run, nice 10, Phase 5's PineTS jobs running at the same time) took
+4.71 ms per bar (83 min) and peaked at 2,954 MB RSS instead of ≈ 6 GB, so the BTC 5m rows above are now ≈ 3 GB per
+process (two in parallel ≈ 6 GB).
 
 `NQL_1m.csv.gz` holds exactly 1,048,575 bars plus a header (2^20 lines). That is the usual export row cap, so the file
 starts at 2022-12-26 23:00 UTC. This matches D3's "2022-12 → 2025-12", so it is not a gap in what Phase 6 needs. It
@@ -239,11 +242,18 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
    - `--since YYYY-MM-DD` cuts the file at a UTC date.
    - Under `--twice`, the first run is released before the second.
 
-   The streamed digest equals the in-memory digest bit for bit on NQ 1h full (`ff225fd9031a8382…`; peak RSS 145.6 MB streamed vs 155.7 MB in memory) and ES 5m full (`40de270cea549d32…`; 167.9 vs 206.8 MB). `tests/test_engine_plain.py` `TestStreaming` covers the same on 300 bars with a 37-bar chunk. BTC 5m from 2017-01-01 with `--digest-only` (1,037,604 bars, one run, nice 10): <!-- BTC5M -->running when this was
-   committed. Its RSS peaked at 2.80 GB while the file was loaded and the Phase A series built, then stayed at about
-   1.6 GB while streaming (170,000 bars in), against about 6 GB estimated in memory (§3.6).
-7. **Inert inputs.** `sisterSwept` (RESEARCH, not built in v1) and `randomBaseline` (OPTIONAL-OFF Debug layer, no
-   algorithm in ARCH) are accepted by `Inputs` and read by no module. No Phase 6 variant turns them on.
+   The streamed digest equals the in-memory digest bit for bit on NQ 1h full (`ff225fd9031a8382…`; peak RSS 145.6 MB streamed vs 155.7 MB in memory) and ES 5m full (`40de270cea549d32…`; 167.9 vs 206.8 MB). `tests/test_engine_plain.py` `TestStreaming` covers the same on 300 bars with a 37-bar chunk.
+
+   **BTC 5m from 2017-01-01 with `--digest-only`** (1,037,604 bars, one run, nice 10, RSS watchdog at 4 GB): completed
+   on 2026-12-11 with invariants 0 and a clean audit. It took 4,885 s of engine time (4.71 ms per bar; 83 min wall
+   time with the load and the digest). The peak RSS (ru_maxrss) was 2,954 MB, a transient while the file was loaded
+   and the Phase A series built. While streaming, RSS rose slowly from 1.58 GB to 1.95 GB. The digest was
+   `42d11edad42a839c…`. This replaces the ≈ 6 GB in-memory estimate of §3.6. A BTC 5m determinism repeat is a second
+   `--digest-only` run, or `--twice`, which releases run 1 before run 2. The details and the first, interrupted
+   attempt are in `notes/r72_coverage.md`, group C, "Streaming records". The R-93 export of that run had 7 bars with
+   more than `R67_DEC_M` = 16 decision records: fail-closed bars, which the overflow flag marks.
 6. **Shared checkout.** A workflow sync commit by another process (553554a "dev-notes: sync research and workflow
    state") committed most of these edits mid-work, before tests ran; the follow-up commit carries the rest and the
    test fixes.
+7. **Inert inputs.** `sisterSwept` (RESEARCH, not built in v1) and `randomBaseline` (OPTIONAL-OFF Debug layer, no
+   algorithm in ARCH) are accepted by `Inputs` and read by no module. No Phase 6 variant turns them on.
