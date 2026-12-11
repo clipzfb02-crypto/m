@@ -668,5 +668,125 @@ class TestSessionBucketThroughEngine(unittest.TestCase):
         self.assertEqual(sorted(set(got.tolist())), [0, 1, 2, 3])
 
 
+# =====================================================================================================================
+# 5. Independent verification (notes/calibration.md "Verification"): expected values computed by hand from ARCH §10 /
+#    MATH B12, never from ref_s12_calib, plus the regression test of the verifier's fix.
+# =====================================================================================================================
+class TestVerifierHandCases(unittest.TestCase):
+    def test_issue_without_m12_raises_not_implemented(self):
+        # Verifier fix: issue_m21 read bo.m12.sessBucket unguarded (AttributeError); like resolve_m21 (AC-11) it now
+        # names the gap with NotImplementedError. A bar that issues nothing does not need M12.
+        d = Drv(synth_ctx(600, H=5))
+        bar, bo = T.BarView(d.ctx, 513), T.BarOutputs(i=513)
+        bo.m01 = T.M01Out(warm=True, integInH=False, integShareH=0.0)
+        bo.m09 = T.M09Out(g=1)
+        bo.m17 = T.M17Out(probeCands={(1, 2): liq(1, 1000.0, 1.0, 0.5)})
+        with self.assertRaises(NotImplementedError) as cm:
+            C.issue_m21(d.ctx, d.es, bar, bo)
+        self.assertIn("M12", str(cm.exception))
+        bo.m01 = T.M01Out(warm=False, integInH=False, integShareH=0.0)
+        self.assertFalse(C.issue_m21(d.ctx, d.es, T.BarView(d.ctx, 512), bo).issueBar)
+
+    def test_constants_by_hand(self):
+        # F-44..F-48 + R-40 by hand: BTC 1h H40: S_p round(40/12) = 3, W_blk max(80, min(160, 400)) = 160 (rho 1),
+        # B_max ceil(62.5) + 3 = 66, pending 14 (ceil(40/3) + 1) = 210 (EX-21 worst case). BTC 5m H100: S_p 8,
+        # W_cal max(10,000, 104 H) = 10,400, B_d 288, W_blk max(200, min(max(400, 288), 416)) = 400, B_max 26 + 3 = 29,
+        # pending 14 (13 + 1) = 196. BTC 4h H120: S_p 10, W_cal 13,000, B_d 6, W_blk max(240, min(480, 520)) = 480,
+        # B_max ceil(27.08) + 3 = 31, pending 182, clause (e') off above 1h.
+        for H, tf, want in ((40, "1h", (3, 10_000, 160, 66, 210, True)), (100, "5m", (8, 10_400, 400, 29, 196, True)),
+                            (120, "4h", (10, 13_000, 480, 31, 182, False))):
+            st = C.init_m21(synth_ctx(50, H=H, tf=tf))
+            self.assertEqual((st.S_p, st.W_cal, st.W_blkTau, st.B_max, st.pendingMax, st.sessApplies), want, (H, tf))
+
+    def test_k4_half_and_u_by_hand(self):
+        # F-53 / EX-20: p 0.64, n_b 900, deff 5 -> 1.96 sqrt(5 * 0.2304 / 900) = 1.96 * 0.0357771 = 0.0701231
+        # (+-7.0 pp); the 0.05 floor binds at n_b 2000; na at n_b 0. MATH §A8: u(v) = sqrt((v + 10) ln((v + 10) /
+        # 0.025)): u(10) = sqrt(20 ln 800) = 11.5625, u(1000) = sqrt(1010 ln 40400) = 103.50.
+        d = Drv(synth_ctx(50, H=60))
+        d.st.nbSnap[2], d.st.deffSnap = 900.0, 5.0
+        self.assertAlmostEqual(C.k4_half(d.es, O1, 3, 0.64), 0.0701231, places=7)
+        d.st.nbSnap[2] = 2000.0
+        self.assertEqual(C.k4_half(d.es, O5, 3, 0.64), 0.05)
+        d.st.nbSnap[2] = 0.0
+        self.assertTrue(math.isnan(C.k4_half(d.es, O1, 3, 0.64)))
+        self.assertAlmostEqual(S12.u_cs(10), 11.5625, places=4)
+        self.assertAlmostEqual(S12.u_cs(1000), 103.50, places=2)
+
+    def test_oe50_pav_end_to_end_by_hand(self):
+        # 300 role-0 BSL probes per bucket b1..b7 (one per bar, H 5), hits planted from the future highs: 150 hits
+        # everywhere; pPrior 0.5 except b4 (125.5/300). By hand (F-50): raw b4 = (150 - 125.5)/(50 + 300) = 0.07,
+        # others 0; PAV non-increasing with equal weights 350 pools b1..b4 -> 0.07/4 = 0.0175, b5..b7 stay 0.
+        n, H = 823, 5
+        rng = np.random.RandomState(5)
+        high, low = 100.5 + rng.uniform(0, 1, n), 99.5 - rng.uniform(0, 1, n)
+        d = Drv(synth_ctx(n, H=H, high=high, low=low))
+        hits = {b: rng.permutation([1] * 150 + [0] * 150) for b in range(1, 8)}
+        for i in range(n):
+            cands = {}
+            if 513 <= i < 813:
+                mx = float(np.max(high[i + 1:i + H + 1]))
+                for b in range(1, 8):
+                    P = mx - 0.01 if hits[b][i - 513] else mx + 0.01
+                    dd = (T.BUCKET_EDGES[b - 1] + T.BUCKET_EDGES[b]) / 2
+                    cands[(1, b)] = liq(1, P, dd, 125.5 / 300 if b == 4 else 0.5)
+            d.bar(i, cands=cands)
+        self.assertEqual(d.st.cnt["resolved"], 2100)
+        self.assertAlmostEqual(d.st.shiftRaw[3], 0.07, places=12)
+        self.assertEqual([round(x, 12) for x in d.st.shift], [0.0175] * 4 + [0.0] * 3)
+
+    def _probe(self, P_of, side=1, hole=(), skip=(), compare=None):
+        n, H = 1100, 5
+        rng = np.random.RandomState(3)
+        # highs / lows on a 1/256 grid: exact binary floats with 8 decimals, so round9(extreme) = extreme
+        high = 100.5 + np.round(256 * rng.uniform(0, 1, n)) / 256
+        low = 99.5 - np.round(256 * rng.uniform(0, 1, n)) / 256
+        ctx = synth_ctx(n, H=H, high=high, low=low)
+        if compare is not None:
+            ctx.scenario["m21_compare"] = compare
+        for j in hole:
+            ctx.series["holeBar"][j] = True
+        d = Drv(ctx)
+        for i in range(n):
+            if i in skip:
+                continue
+            r, _ = d.bar(i, cands={(side, 3): liq(side, P_of(high, low), 1.5, 0.5)} if i == 600 else None)
+            if r.records:
+                x = r.records[0]
+                return i, x.status, x.y, x.lag
+        return None
+
+    def test_timing_ties_late_hole_by_hand(self):
+        # ARCH §10.2 / §4.2 E2: issued at 600 (H 5) -> due 605; y over bars 601..605 (the issue bar excluded);
+        # strict trade-through (equality is no hit); lag 400 kept with y from the window ending at 605, 401 late
+        # (late tested before HOLE, D8); a HOLE at 606 lies outside (600, 605] even when resolution is late.
+        mx = lambda h, lo: float(np.max(h[601:606]))                 # noqa: E731
+        mn = lambda h, lo: float(np.min(lo[601:606]))                # noqa: E731
+        K, L, HO = C.STATUS_KEPT, C.STATUS_LATE, C.STATUS_HOLE
+        self.assertEqual(self._probe(mx), (605, K, 0, 0))
+        self.assertEqual(self._probe(lambda h, lo: mx(h, lo) - 1e-9), (605, K, 1, 0))
+        self.assertEqual(self._probe(mn, side=-1), (605, K, 0, 0))
+        self.assertEqual(self._probe(lambda h, lo: mn(h, lo) + 1e-9, side=-1), (605, K, 1, 0))
+        self.assertEqual(self._probe(mx, hole=(600,))[1], K)
+        self.assertEqual(self._probe(mx, hole=(601,))[1], HO)
+        self.assertEqual(self._probe(mx, hole=(605,))[1], HO)
+        self.assertEqual(self._probe(mx, hole=(606,), skip=(605, 606))[:2], (607, K))
+        self.assertEqual(self._probe(lambda h, lo: mx(h, lo) - 1e-9, skip=set(range(605, 1005))), (1005, K, 1, 400))
+        self.assertEqual(self._probe(mx, skip=set(range(605, 1006))), (1006, L, None, 401))
+        self.assertEqual(self._probe(mx, hole=(603,), skip=set(range(605, 1006)))[1], L)
+
+    def test_tv9_compare_by_hand(self):
+        # AC-8 [m21_compare]: "raw" compares the float extreme with P; "tv9" compares both rounded to nine decimals.
+        # With the extreme on a 1/256 grid and P 1e-11 inside it: raw -> trade-through (y 1); tv9 -> both round to
+        # the extreme, equality, no hit (y 0). A 1e-9 margin is a hit under both.
+        mx = lambda h, lo: float(np.max(h[601:606]))                 # noqa: E731
+        mn = lambda h, lo: float(np.min(lo[601:606]))                # noqa: E731
+        K = C.STATUS_KEPT
+        for side, P_of in ((1, lambda h, lo: mx(h, lo) - 1e-11), (-1, lambda h, lo: mn(h, lo) + 1e-11)):
+            self.assertEqual(self._probe(P_of, side=side), (605, K, 1, 0), side)
+            self.assertEqual(self._probe(P_of, side=side, compare="tv9"), (605, K, 0, 0), side)
+        self.assertEqual(self._probe(lambda h, lo: mx(h, lo) - 1e-9, compare="tv9"), (605, K, 1, 0))
+        self.assertEqual(self._probe(lambda h, lo: mn(h, lo) + 1e-9, side=-1, compare="tv9"), (605, K, 1, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

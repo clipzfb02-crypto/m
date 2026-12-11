@@ -557,6 +557,8 @@ def issue_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) ->
             out.candViolations += 1
         role1_seen = {1: 0, -1: 0}
         g = None if bo.m09 is None or bo.m09.g is None else int(bo.m09.g)
+        if bo.m12 is None:
+            raise NotImplementedError("M21 issue needs M12's session bucket at E1 (bo.m12.sessBucket; AC-11)")
         s_b = int(bo.m12.sessBucket)
         for (side, b) in sorted(cands, key=lambda k: (-k[0], k[1])):
             x: Liq = cands[(side, b)]

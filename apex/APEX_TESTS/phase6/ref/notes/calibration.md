@@ -136,3 +136,90 @@ Each reading is also an archIssue in the Phase 6 report (the module docstring ho
   state, one role-1 probe = T_σ and present whenever T_σ is in [0.25, 6] (R-64), pDisp = M17's, FIFO, pending bound,
   ring audit, record fields, prefix). Only operation counts and invariant counters are printed: no hit counts, window
   sums, shifts, deff or gate states, no pre-registered statistic.
+
+## Verification
+
+Independent verifier, 2026-12-11. The checks below were made against ARCH §10 / §3.3 / §4.2 / §6.1 / §20.2, MATH B12
+(F-44..F-54) / §A8 / AI-2, BUILD_PLAN S12 and DOL §10, not against the writer's reasoning. The forbidden paths (the
+.pine, the phase5 snapshots, dol_engine.pine, the Pine harness outputs) were not opened. No pre-registered statistic
+(P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) was computed or printed; the verifier scripts print operation counts,
+discard counters and agree / disagree flags only.
+
+**Independent routes.** `sutr_calibration` imports ref_s12's statistics, so those were rebuilt from the text:
+- A separate M21 model written from ARCH §10 and the D1-D13 rules, importing neither ref_s12 nor any sutr statistic.
+  It has named per-block sums, a full window recompute on every bar, stack PAV, F-52 IRLS, gate hysteresis, latched
+  drift and a brute-force y over bars bar0+1..bar0+H.
+- Synthetic lockstep against SUT-R, field by field on every engine bar, in four configurations (W_cal 5,000, 9-12k
+  bars). The streams carry planted outcomes, 4 % exact ties, 1 % na priors, na tercile runs, HOLE bars, skipped bars
+  (one run of 420), random odd τ jumps and miscalibrated phases.
+  - Fields compared: records, discards, n / k / S / SV / V / deff / G / nBlk / span, raw and PAV shifts, k4On,
+    drift, ECE, gBucket, slope, k4_half, f_shift(O1) = f_shift(O5), f_isK4, the issued probes and their pDisp.
+  - Every field agreed on every bar. The counters matched too: 41k-83k probes per run, 54-108 late, 1,095-4,086
+    HOLE, window evictions up to 145, and full-ring evictions up to 673.
+  - The gate reached ON and the ON→OFF path ran in every configuration.
+- Real-engine lockstep: the same model run beside `E.Engine` with every real provider (inert stand-ins only for
+  M20, M22, M23). The session bucket fed to the model was recomputed from the bar open with zoneinfo (F-45), and the
+  run also checked m09_terc = M09Out.g and M17 pDispByKey = clamp(pPrior + shift).
+  - Runs: NQ 1h, all 6,271 bars (278 HOLE discards); NQ 4h, all 1,637 ((e′) off; 189 HOLE); ES 5m bars 0-12,000
+    (4 window evictions); ES 5m bars 6,000-10,786 and 12,000-16,786 (US DST 2026-03-08, London 2026-03-29);
+    BTC 1h, 6,000 bars.
+  - Every compared field agreed on every engine bar. The session bucket differed from M12's on 0 bars.
+- Hand cases, with the arithmetic in the comments. They are now `tests/test_calibration.py` `TestVerifierHandCases`
+  (6 tests):
+  - EX-21 / F-44..F-48 constants for NQ 1h H60, BTC 1h H5 with W_cal 20,000, BTC 1h H40 (pending 210), BTC 4h H120
+    and BTC 5m H100.
+  - u(10 / 100 / 1,000 / 10,000) = 11.56 / 30.38 / 103.50 / 359.35.
+  - EX-20 toy V: the running-sum form equals G/(G−1) Σ(E_g − N_g ē)²; the deff floor is 1; V is na at G < 2.
+  - k4_half(0.64, n_b 900, deff 5) = 0.070123, the 0.05 floor, and na at n_b 0.
+  - The ECE floor is 7.08 pp, and a perfect forecast has ECE 0.
+  - hiH / loH follow the Pine nonna window with warm-up na.
+  - End-to-end OE50 + PAV: raw b4 = 0.07 pools to 0.0175 on b1..b4.
+  - Due bar = bar0 + H, and the issue bar is outside the window. Equality is no hit (BSL and SSL); P ∓ 1e-9 is a hit.
+  - HOLE on the issue bar keeps the probe; HOLE at bar0+1 or bar0+H discards it; HOLE at bar0+H+1 with late
+    resolution keeps it.
+  - Lag 400 is kept, with y from the window ending at bar0+H; lag 401 is late; late is tested before HOLE.
+  - AC-8 `m21_compare`: P 1e-11 inside an extreme on a 1/256 grid is a hit raw and no hit under "tv9" (nine-digit
+    equality). A 1e-9 margin is a hit under both.
+
+**Pine semantics.**
+- τ drives the issue stride, the slope refresh (τ mod 50) and the block index.
+- S_p uses pine_round. The ARCH §17.3 H grid has no H/12 ending in .5.
+- E2 reads only M01 (holeBar), the m09_terc Phase A series (AC-10) and bo.m12 (E1). E15 reads bo.m01, m09, m12 and
+  m17, all scheduled earlier.
+- The read APIs read es state (edge E-1). Iteration order is sorted (−side, b). na propagation is right: a na prior
+  is not issued; a na tercile fails clause (e) and adds no tercile cell; V is na while G < 2.
+- RMA, tick rounding and HTF reads do not apply to M21.
+
+**Interface.**
+- Every field that consumers and smoke stand-ins read is filled: f_shift (sutr_ranking, O5 with b = bucket_of(clamp
+  dAtr)), k4_half(es, O1, b, p) (sutr_visual), M21ResolveOut.k4On (engine plot 18, sutr_debug),
+  `len(es.m21.pending)` (engine nPending), es.m21.blocks as 144-float rows and M21IssueOut.nIssued (sutr_debug).
+- The README signatures exist, apart from k4_half's p (ECR-2).
+
+**Independence grep.** sutr_calibration.py, the test, the smoke and these notes name the forbidden paths only in
+prose. Their data reads are refcommon CSVs and stress scenario candles.
+
+**Tests and smoke.**
+- `tests/test_calibration.py`: 31 tests OK (25 + 6).
+- `tests/smoke_calibration.py`: all invariants hold, exit 0.
+- Every SUT-R `tests/test_*.py` file passes: calibration 31, engine scaffold 21, foundation 44, lifecycle 50,
+  liquidity 65, ranking 46, signal 60, structure 49, sutr_debug 45, sutr_forecast 22, sutr_htf 27, sutr_risk 28,
+  sutr_sessions 47, sutr_visual 38, sutr_volatility 60, types 42.
+
+**Fix (verifier).** `issue_m21` read `bo.m12.sessBucket` unguarded and raised AttributeError when M12 was missing on
+an issue bar. It now raises NotImplementedError naming the input, as resolve_m21 already did (AC-11). The real
+engine always fills bo.m12 at E1, so no engine output changes. Regression test:
+`test_issue_without_m12_raises_not_implemented`.
+
+**Residuals (not changed here; requests for the engine, README and other owners).**
+- ECR-1 stands. The engine's `_reach` shows p^disp on K4 whenever k4On holds and ignores clause (g). DOL §10.4 says
+  "A K4 number is shown for candidate i only when the gate is ON and clause (g) holds". M25's `_reach_tail` checks
+  k4On only, too. The per-bucket (g) is exported as `M21ResolveOutX.gBucket`.
+- ECR-2 stands: README `k4_half(es, outcome, b)` has no p, and F-53 needs it.
+- DOL §10.2 still says "PAV over bucket midpoints". ARCH §10.3 / AI-2 (weighted PAV, weights 50 + n_b) governs; the
+  DOL text should follow.
+- AC-9: SUT-R grades y with Pine's nonna window, while ref_s12 uses a strict H-bar window. They differ only when a
+  high or low in the window is na, which happens in none of the shipped data. The lockstep model used the nonna
+  window.
+- The lockstep runs used the raw `m21_compare` default. The "tv9" option is covered only by the hand test above;
+  the writer's tests did not exercise it.
