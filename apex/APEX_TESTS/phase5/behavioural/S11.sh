@@ -31,9 +31,10 @@
 #      text at every n_eff >= 10 and never NORMAL; ES 5m at H = 20 and BTC 1h at H = 60 reach NORMAL exactly at
 #      n_eff >= 25; NQ 15m at H = 40 shows the 15m text (the 15m-30m cap wins over the CME cap). The marker half
 #      ("Range needed = Full") is S14's (C3). Status timelines (NQ 1h H = 20, BTC 1h H = 60) reported.
-#   B7 (card) A-19 offline (ref_s11 §1 route (a)): the reference's incremental mirror equals a full re-sort on every
-#      bar of a 3,000-bar window, NQ 1h and ES 5m 8,000; with B2's q10H / q50H / q90H parity (<= 1e-9) this carries
-#      to the Pine's mirror.
+#   B7 (card) A-19 offline (ref_s11 §1 route (a)): B3's e1-check recomputes every bar's k = H quantiles from scratch
+#      on the Pine's ring contents, so 0 mismatches on >= 3,000 compared bars is the Pine mirror's A-19 parity (NQ 1h;
+#      ES 5m 8,000, where the k = H rings wrap from bar 5,962); the reference's own mirror vs re-sort over its last
+#      3,000 bars (--a19 3000) is checked alongside.
 #   B8 (reported; S11 C7, the ruling request for S14) start-point behaviour of the ring plots: the reference's own
 #      inputs on NQ 1h, the full file against skip 250: tail agreement over the last 1,000 bars per column.
 #   B9 regression against S10 (same data): every plot S11 keeps equal on every bar, alerts equal (NQ 1h, ES 5m, BTC 1h).
@@ -117,7 +118,7 @@ const def = (id) => s11.findIndex((l) => { const t = l.trim();
 const ifaces = ["coneQ", "coneStatus", "nEffH", "EM_H", "M_Hg", "covHat", "fqs", "emModel", "f_hazen", "f_medAbs", "f_kthAbs", "f_kth3", "f_hazen3", "f_coneFill", "f_coneCap", "f_coneTxt", "f_coneText", "f_wilsonZ", "qPush", "covAdd"];
 for (const id of ifaces) if (def(id) < 0) fail(`interface ${id} not defined`);
 for (const f of ["noneWait", "n7Wait", "rebuilds", "sigChg"]) if (!s11.some((l) => new RegExp("^\\s+int\\s+" + f + "\\s+=").test(l))) fail(`M20State field ${f} missing`);
-if (!has(/^\s+f_mRemove\(this\.sorted, old\)$/) || !has(/^\s+f_mInsert\(this\.sorted, z\)$/)) fail("the k = H mirror reuses f_mRemove / f_mInsert (brief item 23)");
+if (!has(/^\s+f_mRemove\(this\.sorted, old\)$/) || !has(/^\s+f_mInsert\(this\.sorted, this\.ring\.get\(wi\)\)$/)) fail("the k = H mirror reuses f_mRemove / f_mInsert on the value as the ring stores it (brief item 23; the PineTS push / set rounding)");
 // registry rows (brief item 20)
 for (const [r, n] of [["FC-03", 2], ["FC-04", 2], ["FC-05", 1], ["FC-06", 1]]) if (s11.filter((l) => l.includes(`Feat.new("${r}"`)).length !== n) fail(`registry row ${r}: need ${n}`);
 for (const id of ["f_reachD", "f_reachClass"]) if (s11.some((l) => word(id).test(l))) fail(`${id} present (removed at S1)`);
@@ -172,15 +173,15 @@ run_if_stale $OUT/S11_ES5.json $PINE "${ES[@]}" & pids+=($!)
 run_if_stale $OUT/S11_BTC60.json $PINE "${BT[@]}" & pids+=($!)
 wave
 [ $rr -eq 0 ] || { echo "a run failed; B2-B12 cannot be evaluated"; exit 1; }
-# tag : data id : ref extra args (--params) : PineTS run
-RUNS=("NQ60:NQ_1h::S11D_NQ60" "NQ60_H20:NQ_1h:{\"H\": 20}:S11D_NQ60_H20" "ES5:ES_5m --bars 8000::S11D_ES5"
-      "ES5_H20:ES_5m --bars 8000:{\"H\": 20}:S11D_ES5_H20" "BTC60:BTC_1h --bars 8000:{\"atr_round\": 10}:S11D_BTC60"
-      "NQ15_H40:NQ_15m:{\"H\": 40}:S11D_NQ15_H40")
+# tag | data id (+ --bars) | reference --params | PineTS run
+RUNS=('NQ60|NQ_1h||S11D_NQ60' 'NQ60_H20|NQ_1h|{"H": 20}|S11D_NQ60_H20' 'ES5|ES_5m --bars 8000||S11D_ES5'
+      'ES5_H20|ES_5m --bars 8000|{"H": 20}|S11D_ES5_H20' 'BTC60|BTC_1h --bars 8000|{"atr_round": 10}|S11D_BTC60'
+      'NQ15_H40|NQ_15m|{"H": 40}|S11D_NQ15_H40')
 
 echo "B2 · per-bar parity with ref_s11_cone.py (exact: coneCode, nHPack, covPack; floats 1e-9 relative, floor 1)"
 b2=0
 for spec in "${RUNS[@]}"; do
-  IFS=: read -r tag did prm run <<< "$spec"
+  IFS="|" read -r tag did prm run <<< "$spec"
   read -r -a DA <<< "$did"
   PA=(); [ -n "$prm" ] && PA=(--params "$prm")
   $PY $R/ref_s11_cone.py --data "${DA[@]}" "${PA[@]}" --inputs-from-pinets $OUT/$run.json --terc-title "PARITY S9 terc [L2]" \
@@ -199,8 +200,8 @@ echo "B2: $([ $b2 -eq 0 ] && echo PASS || echo FAIL)"; [ $b2 -eq 0 ] || rc=1
 
 echo "B3 · E1 parity (e1-check: E1's U3 band code on the same ring contents, <= 1e-9 ATR)"
 b3=0
-for spec in "NQ60:NQ_1h:S11D_NQ60" "ES5:ES_5m --bars 8000:S11D_ES5"; do
-  IFS=: read -r tag did run <<< "$spec"; read -r -a DA <<< "$did"
+for spec in "NQ60|NQ_1h|S11D_NQ60" "ES5|ES_5m --bars 8000|S11D_ES5"; do
+  IFS="|" read -r tag did run <<< "$spec"; read -r -a DA <<< "$did"
   $PY $R/ref_s11_cone.py e1-check --pinets $OUT/$run.json --data "${DA[@]}" --terc-title "PARITY S9 terc [L2]" --report $OUT/S11_e1_$tag.json > $OUT/S11_e1_$tag.txt 2>&1; e=$?
   echo "  [$tag] exit $e: $($PYB -I -c 'import json,sys; r=json.load(open(sys.argv[1])); print("pass", r["pass"], "H", r["H"], "W", r["W"], {k: (v["compared"], v["value_mismatches"], v["na_mismatches"], v["max_abs_diff"]) for k, v in r["columns"].items()})' $OUT/S11_e1_$tag.json 2>&1)"
   [ $e -eq 0 ] || b3=1
@@ -210,7 +211,7 @@ echo "B3: $([ $b3 -eq 0 ] && echo PASS || echo FAIL)"; [ $b3 -eq 0 ] || rc=1
 echo "B4 · the cone polygon (poly-check), the path, the path-end label and the rebuild rule (R-90, R-91)"
 b4=0
 for spec in "${RUNS[@]}"; do
-  IFS=: read -r tag did prm run <<< "$spec"
+  IFS="|" read -r tag did prm run <<< "$spec"
   $PY $R/ref_s11_cone.py poly-check --pinets $OUT/$run.json --summary $OUT/S11_ref_$tag.summary.json > $OUT/S11_poly_$tag.txt 2>&1; e=$?
   $PYB -I - "$OUT/$run.json" "$OUT/S11_ref_$tag.summary.json" "$OUT/S11_poly_$tag.txt" "$e" "$tag" <<'PYEOF' || b4=1
 import json, sys
@@ -263,7 +264,7 @@ import refcommon as rcm
 import ref_s11_cone as s
 ok = True
 for spec in sys.argv[3:]:
-    tag, did, prm, run = spec.split(":", 3)
+    tag, did, prm, run = spec.split("|", 3)
     da = did.split()
     bars = int(da[2]) if len(da) > 2 else None
     df = rcm.load(da[0], bars=bars)
@@ -318,13 +319,24 @@ for tag in ("NQ60_H20", "BTC60", "NQ60"):
 print("B6: PASS" if ok else "B6: FAIL"); sys.exit(0 if ok else 1)
 PYEOF
 
-echo "B7 · A-19 offline (route (a)): the incremental mirror equals a full re-sort on every bar of a 3,000-bar window"
+echo "B7 · A-19 (ref_s11 §1 route (a)): the Pine's k = H quantiles equal a full re-sort on every bar of >= 3,000 consecutive bars"
 b7=0
-for spec in "NQ60:NQ_1h" "ES5:ES_5m --bars 8000"; do
-  IFS=: read -r tag did <<< "$spec"; read -r -a DA <<< "$did"
+for spec in "NQ60|NQ_1h" "ES5|ES_5m --bars 8000"; do
+  IFS="|" read -r tag did <<< "$spec"; read -r -a DA <<< "$did"
   $PY $R/ref_s11_cone.py --data "${DA[@]}" --a19 3000 --quiet --out $OUT/S11_ref_a19_$tag.csv.gz > $OUT/S11_a19_$tag.txt 2>&1 || { echo "  [$tag] FAIL ref run"; b7=1; continue; }
-  $PYB -I -c 'import json,sys; a=json.load(open(sys.argv[1]))["a19"]; ok=a["bars"]==3000 and a["mismatches"]==0 and a["mirror_equals_sorted_ring"] and a["compared"]>0; print(f"  [{sys.argv[2]}] {a[\"bars\"]} bars, {a[\"compared\"]} quantiles compared, {a[\"mismatches\"]} mismatches, max |diff| {a[\"max_abs_diff\"]}, mirror == sorted ring: {a[\"mirror_equals_sorted_ring\"]}"); sys.exit(0 if ok else 1)' \
-    $OUT/S11_ref_a19_$tag.summary.json $tag || b7=1
+  $PYB -I - "$OUT/S11_ref_a19_$tag.summary.json" "$OUT/S11_e1_$tag.json" "$tag" <<'PYEOF' || b7=1
+import json, sys
+a = json.load(open(sys.argv[1]))["a19"]; e = json.load(open(sys.argv[2])); tag = sys.argv[3]
+# route (a): e1-check recomputes every bar's quantiles from scratch (np.quantile, Hazen) on the Pine's ring contents;
+# 0 mismatches on >= 3,000 compared bars is the A-19 parity of the Pine's incremental mirror (B3 wrote the report)
+cols = e["columns"].values()
+pine_ok = e["pass"] and all(c["compared"] >= 3000 and c["value_mismatches"] == 0 and c["na_mismatches"] == 0 for c in cols)
+ref_ok = a["bars"] == 3000 and a["mismatches"] == 0 and a["mirror_equals_sorted_ring"] and a["compared"] > 0
+print(f"  [{tag}] Pine mirror vs re-sort (e1-check): {min(c['compared'] for c in cols)} bars compared per quantile, "
+      f"{sum(c['value_mismatches'] + c['na_mismatches'] for c in cols)} mismatches; reference mirror vs re-sort: "
+      f"{a['bars']} bars, {a['compared']} quantiles, {a['mismatches']} mismatches, mirror == sorted ring {a['mirror_equals_sorted_ring']}")
+sys.exit(0 if pine_ok and ref_ok else 1)
+PYEOF
 done
 echo "B7: $([ $b7 -eq 0 ] && echo PASS || echo FAIL)"; [ $b7 -eq 0 ] || rc=1
 

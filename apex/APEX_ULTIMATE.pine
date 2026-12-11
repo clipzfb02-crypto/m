@@ -4600,15 +4600,19 @@ f_dsCount(array<float> m, float v) =>
 // documentation; the equality check and the size-0 branch cover it).
 method qPush(QBuf this, float z) =>
     float old = na
+    int   wi  = this.head
     if this.ring.size() < this.cap
         this.ring.push(z)
+        wi := this.ring.size() - 1
     else
         old := this.ring.get(this.head)
         this.ring.set(this.head, z)
         this.head := (this.head + 1) % this.cap
+    // the mirror takes the value as the ring stores it, so an eviction always finds its twin: TradingView stores
+    // both unchanged (an identity), while PineTS rounds array.push / array.set values to 1e-10 and not array.insert
     if this.mirrorOn
         f_mRemove(this.sorted, old)
-        f_mInsert(this.sorted, z)
+        f_mInsert(this.sorted, this.ring.get(wi))
     true
 
 // One scored origin into the coverage ring (MATH F-42): inside / below / above (0/1) and its frozen tercile; the ring
