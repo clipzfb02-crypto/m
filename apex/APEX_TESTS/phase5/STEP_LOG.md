@@ -15684,3 +15684,642 @@ Re-run them with the R-67 controls at S20's milestone, and at S14's if its gate 
 - Σ on NQ 1h is not empty.
 
 Do not choose another skip, bound or cap.
+
+## S10 gate · 2026-12-11T15:55:19Z
+
+- file: `apex/APEX_ULTIMATE.pine` sha256 `935b816a6b1445a558a5e0a0c92a77ed5c0425ee958c040c76837f553ae33685` (5527 lines); G2 baseline `apex/APEX_TESTS/phase5/snapshots/S9.pine` sha256 `48f87939a9adb71de20989c8b7167540c9447e3ce9c25b33e49995628cea7f68`
+- git HEAD `4e91b4d`; config line (apex/APEX_TESTS/phase5/gate_steps.conf): `S10|DOL Price,DOL Dist ATR [L2]|513|DOL Price,Swept DOL Price,Target ▲ price [L1],Target ▼ price [L1],Dist ▲ ATR [L2],Dist ▼ ATR [L2],Draw Score ▲ [K2·L4],Draw Score ▼ [K2·L4],PARITY S9 pctDs [L2],PARITY S9 pctRaw [L2],PARITY S9 dsX [L2],PARITY S9 slotN [L2],PARITY S9 vState [L4],PARITY S9 terc [L2],PARITY S9 qReg [L2],PARITY S9 shockAge [L3],PARITY S9 wV [L2],PARITY S9 rvol [L2],PARITY S9 thinFlag [L2],PARITY S10 pUp [K3·L4],PARITY S10 pDn [K3·L4],PARITY S10 logitUp [K3·L4],PARITY S10 logitDn [K3·L4],PARITY S10 ringN [L1],PARITY S10 flags [L4],PARITY S10 eta50 [K3·L4],PARITY S10 rankViol [L1],PARITY S10 unit [L1],PARITY S10 kTUp [L1],PARITY S10 kTDn [L1],PARITY S10 kCUp [L1],PARITY S10 kCDn [L1],PARITY S10 pCUp [K3·L4],PARITY S10 pCDn [K3·L4],PARITY S10 dIncUp [L2],PARITY S10 dIncDn [L2],PARITY S10 whyUp [L3],PARITY S10 whyDn [L3],Vol percentile [L2]|0|120|DOL Price,Swept DOL Price@DOL Price,Target ▲ price [L1],Target ▼ price [L1]|PARITY S9 vState [L4],Vol percentile [L2]||DOL Dist ATR [L2]@DOL Price/atr14,Dist ▲ ATR [L2]@Target ▲ price [L1]/atr14,Dist ▼ ATR [L2]@Target ▼ price [L1]/atr14|250,1000,1009|apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine|PC-1,PC-3,PC-5,PC-HD5,PC-HD7,PC-HD8,D1,D2`
+- tools: node v22.23.5, PineTS 0.13.1, validator 0.4.3
+  - `apex/APEX_TESTS/phase5/step_gate.sh` sha256 `036d22d20fc7bfcb23a0d0932546cec956238c5598ade785f3df62c4aa68585c`
+  - `apex/APEX_TESTS/phase5/lint_apex.sh` sha256 `3b75454e4d987e363fbec6a7aab3345db253a4bb0b5aee570eea897c2db5f43e`
+  - `apex/APEX_TESTS/phase5/lint_selftest.sh` sha256 `cd0d53319d53384c47b17b60c3e7eaf28a84ff46fb1baf74d454eac2ba787b52`
+  - `apex/APEX_TESTS/phase5/reality_apex.mjs` sha256 `12f8ba080e6e4f8350911534d23d807286e176eaa2101582a0344ce654f3162a`
+  - `apex/APEX_TESTS/phase5/gate_eval.mjs` sha256 `c1b393aee6bb645e7489f8d411ee6abd8773b6213ec4a102d8a56bc254908c8c`
+  - `apex/APEX_TESTS/phase5/compare_runs.mjs` sha256 `69613b2209869bbc9c526862cb0dcebfa9d8de2a5783a53bc6600006c0ae5769`
+  - `apex/validation/pine/validate.cjs` sha256 `edad34d4ad4c3820d64d1023237f893f73fcec0a93300944f7befa5498457287`
+  - `apex/validation/pine/run_pinets.mjs` sha256 `1fda93bd9a77e3b235cb0a474170c8692257e256485dfe66267a306a220243e4`
+  - `apex/validation/pine/repaint_test.mjs` sha256 `829e344767a7fceec2b0676e94f20b16fb180dd1d4bcb2650f6e4018326dd676`
+  - `dev-notes/tools/pine_parse.sh` sha256 `198e7850cf2df118f98394e986a446c1dab9a7241e42955d121abfce5cc681c8`
+  - `apex/APEX_TESTS/phase5/t5/t5_eval.py` sha256 `4db3f89621b28a5d2c434e3ae9bb174f3a095d3e5b6e18caa75edd91d7c75b46`
+  - `apex/APEX_TESTS/phase5/t5/mk_controls.py` sha256 `91efda6c7aa6f71c8a676168cbe1701a75de581fbe612f415925b431b71d150c`
+
+### G1 static
+```
+  validator 0.4.3: 0 errors, 0 warnings, 0 info | APEX lints APX1-7: 0 errors, 0 warnings, 6 info | file sha256 935b816a6b1445a558a5e0a0c92a77ed5c0425ee958c040c76837f553ae33685
+  pass  validator errors = 0 (need 0)
+  pass  APX1/APX3 errors = 0 (need 0)
+  pass  APX6/APX7 findings = 0 (need 0)
+  pass  unsuppressed APX2 warnings = 0 (need 0: fix, or suppress with a written reason)
+  pass  unsuppressed APX3 warnings = 0 (need 0 from S3 on: fix, or suppress with a written reason)
+  pass  APX suppressions without a written reason = 0
+G1: PASS
+```
+### G2 syntax (pynescript, changed chunks vs `apex/APEX_TESTS/phase5/snapshots/S9.pine`)
+```
+OK c1000_L5509
+OK c1001_L5510
+OK c1002_L5511
+OK c1003_L5512
+OK c1004_L5513
+OK c1005_L5514
+OK c1006_L5515
+OK c1007_L5516
+OK c1008_L5517
+OK c1009_L5518
+OK c1010_L5519
+OK c1011_L5520
+OK c1012_L5521
+OK c1013_L5522
+OK c1014_L5523
+OK c1015_L5524
+OK c1016_L5525
+OK c1017_L5526
+OK c1018_L5527
+OK c264_L510
+OK c284_L535
+OK c285_L536
+OK c286_L537
+OK c287_L538
+OK c288_L539
+OK c289_L540
+OK c290_L541
+OK c291_L542
+OK c292_L543
+OK c293_L549
+OK c294_L550
+OK c295_L551
+OK c296_L552
+OK c297_L553
+OK c298_L554
+OK c299_L555
+OK c300_L556
+OK c301_L559
+OK c302_L560
+OK c303_L561
+OK c304_L563
+OK c305_L566
+OK c306_L567
+OK c307_L568
+OK c308_L571
+OK c309_L573
+OK c310_L576
+OK c311_L577
+OK c312_L578
+OK c313_L579
+OK c314_L580
+OK c315_L581
+OK c316_L582
+OK c329_L602
+OK c330_L609
+OK c331_L611
+OK c332_L615
+OK c408_L779
+OK c409_L781
+OK c418_L792
+OK c419_L799
+OK c420_L800
+OK c421_L801
+OK c422_L805
+OK c423_L806
+OK c424_L807
+OK c425_L808
+OK c426_L809
+OK c427_L810
+OK c428_L811
+OK c429_L813
+OK c430_L814
+OK c454_L999
+OK c456_L1054
+OK c457_L1096
+OK c458_L1146
+OK c470_L1311
+OK c530_L1872
+OK c658_L2491
+OK c665_L2505
+OK c671_L2511
+OK c676_L2522
+OK c786_L2713
+OK c787_L2718
+OK c788_L2719
+OK c789_L2720
+OK c790_L2721
+OK c791_L2722
+OK c792_L2723
+OK c793_L2725
+OK c794_L2726
+OK c795_L2727
+OK c796_L2728
+OK c797_L2729
+OK c798_L2731
+OK c799_L2734
+OK c800_L2735
+OK c801_L2736
+OK c802_L2737
+OK c821_L2764
+OK c827_L2835
+OK c849_L3303
+OK c850_L3324
+OK c851_L3365
+OK c866_L3498
+OK c867_L3527
+OK c868_L3543
+OK c869_L3556
+OK c870_L3571
+OK c871_L3597
+OK c872_L3609
+OK c875_L3661
+OK c876_L3683
+OK c877_L3696
+OK c878_L3717
+OK c879_L3730
+OK c895_L4137
+OK c896_L4159
+OK c897_L4164
+OK c898_L4168
+OK c899_L4175
+OK c900_L4189
+OK c901_L4203
+OK c902_L4209
+OK c903_L4219
+OK c904_L4227
+OK c905_L4233
+OK c906_L4246
+OK c907_L4249
+OK c908_L4257
+OK c909_L4271
+OK c910_L4274
+OK c911_L4279
+OK c912_L4287
+OK c913_L4292
+OK c914_L4297
+OK c915_L4308
+OK c916_L4313
+OK c917_L4323
+OK c918_L4412
+OK c919_L4418
+OK c920_L4445
+OK c921_L4446
+OK c936_L4493
+OK c937_L5210
+OK c938_L5218
+OK c939_L5219
+OK c940_L5220
+OK c941_L5221
+OK c942_L5222
+OK c943_L5223
+OK c944_L5228
+OK c954_L5264
+OK c956_L5272
+OK c957_L5275
+OK c967_L5297
+OK c968_L5301
+OK c969_L5398
+OK c970_L5403
+OK c973_L5446
+OK c975_L5452
+OK c979_L5459
+OK c980_L5462
+OK c981_L5463
+OK c982_L5464
+OK c983_L5465
+OK c984_L5466
+OK c985_L5467
+OK c996_L5498
+OK c997_L5506
+OK c998_L5507
+OK c999_L5508
+SUMMARY: 172 chunks checked; see FAIL lines above (none = all parsed)
+G2: PASS
+```
+### G3 APEX lints (ARCH §7.3; schedule for S10) and Pine-reality checks (BUILD_PLAN §1)
+```
+lint self-test (lint_controls/bad.pine must be flagged, good.pine must pass)
+  ok   bad.pine L-PCT: 4 finding(s) (expected 4)
+  ok   bad.pine L-WORDS: 1 finding(s) (expected 1)
+  ok   bad.pine L-LBI: 2 finding(s) (expected 2)
+  ok   bad.pine L-TIME: 2 finding(s) (expected 2)
+  ok   bad.pine L-REQ: 6 finding(s) (expected 6)
+  ok   bad.pine L-TAG: 2 finding(s) (expected 2)
+  ok   bad.pine L-BIX: 5 finding(s) (expected 5)
+  ok   good.pine L-PCT: 0 finding(s) (expected 0)
+  ok   good.pine L-WORDS: 0 finding(s) (expected 0)
+  ok   good.pine L-LBI: 0 finding(s) (expected 0)
+  ok   good.pine L-TIME: 0 finding(s) (expected 0)
+  ok   good.pine L-REQ: 0 finding(s) (expected 0)
+  ok   good.pine L-TAG: 0 finding(s) (expected 0)
+  ok   good.pine L-BIX: 0 finding(s) (expected 0)
+reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)
+  ok   reality_bad.pine RC-PLOT: 2 finding(s) (expected 2)
+  ok   reality_bad.pine RC-GLOB: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-HIST: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-COLL: 3 finding(s) (expected 3)
+  ok   reality_bad.pine RC-DRAW: 2 finding(s) (expected 2)
+  ok   reality_good.pine RC-PLOT: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-GLOB: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-HIST: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-COLL: 0 finding(s) (expected 0)
+  ok   reality_good.pine RC-DRAW: 0 finding(s) (expected 0)
+LINT SELF-TEST: PASS
+APEX lints (ARCH §7.3) on apex/APEX_ULTIMATE.pine (step S10 schedule)
+  section markers: present | statements: 3890 | request.* calls: 8 (8 unique; 58 tuple elements; limits 8 / 60)
+  L-PCT    BLOCK     0 finding(s)  pass
+  L-WORDS  REPORT    2 finding(s)  findings (report-only)
+  L-LBI    BLOCK     0 finding(s)  pass
+  L-TIME   BLOCK     0 finding(s)  pass
+  L-REQ    BLOCK     0 finding(s)  pass
+  L-TAG    REPORT    9 finding(s)  findings (report-only)
+  L-BIX    BLOCK     0 finding(s)  pass
+--- L-WORDS (REPORT): 2 finding(s)
+  L595: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > const string G_ACC   = "Accuracy Engine"
+  L667: banned wording: accuracy/win-rate/edge outside the verdict builder
+        > tooltip = "A chart swing or range edge within 0.10 ATR of a live level on the same side merges into it. On ...
+--- L-TAG (REPORT): 9 finding(s), first 8 shown
+  L4068: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > label l = label.new(bar_index, lv.price, reason + " · " + f_levelName(lv.kind, lv.src, f_has(lv.rc, RC_BRE...
+  L5273: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New DOL Target Active ▸ " + f_tgtName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)) + (dolLv...
+  L5276: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_...
+  L5279: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepMsg, alert.freq_once_per_bar_close)
+  L5282: alert without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > alert(sweepLiveMsg, alert.freq_once_per_bar)
+  L5370: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, invL, "⊗ INVALIDATION", style = label.style_label_left, color = color.new(cPanel, ...
+  L5390: label.new without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > dLb.push(label.new(xR, dolLv.price, tTx,
+  L5452: plot without a tag token ([L<n>, [K<n> or [R]) or f_tag()
+        > plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
+--- L-REQ review items (not findings): 3
+  L2320: expression f_ctxH(HTF_P, FVG_MIN, DISP_MULT) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L2321: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+  L2322: expression f_ctxS(HTF_P) is a function call; confirm by review that every returned value is [n]-shifted (validate.cjs APX3)
+RESULT: PASS (no blocking lint has findings)
+Pine-reality checks (BUILD_PLAN §1) on apex/APEX_ULTIMATE.pine (step S10)
+  section markers: present | logical lines: 3890 | functions/methods: 174 (5 history-dependent: f_structure, f_htfFvg, f_ctxS, f_ctxH, f_changedT) | globals: 818
+  diff-aware blocking: on, 857 new/changed line(s) vs apex/APEX_TESTS/phase5/snapshots/S9.pine
+  plot counts: 44 of 64 (44 calls; 0 with a series colour) | transient parity plots: 30 of 31 :: PARITY S9 pctDs [L2], PARITY S9 pctRaw [L2], PARITY S9 dsX [L2], PARITY S9 slotN [L2], PARITY S9 vState [L4], PARITY S9 terc [L2], PARITY S9 qReg [L2], PARITY S9 shockAge [L3], PARITY S9 wV [L2], PARITY S9 rvol [L2], PARITY S9 thinFlag [L2], PARITY S10 pUp [K3·L4], PARITY S10 pDn [K3·L4], PARITY S10 logitUp [K3·L4], PARITY S10 logitDn [K3·L4], PARITY S10 ringN [L1], PARITY S10 flags [L4], PARITY S10 eta50 [K3·L4], PARITY S10 rankViol [L1], PARITY S10 unit [L1], PARITY S10 kTUp [L1], PARITY S10 kTDn [L1], PARITY S10 kCUp [L1], PARITY S10 kCDn [L1], PARITY S10 pCUp [K3·L4], PARITY S10 pCDn [K3·L4], PARITY S10 dIncUp [L2], PARITY S10 dIncDn [L2], PARITY S10 whyUp [L3], PARITY S10 whyDn [L3]
+  RC-PLOT     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-GLOB     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-HIST     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+  RC-COLL    11 finding(s): 0 blocking, 11 reported (inherited lines) | 0 review item(s)  pass
+  RC-DRAW     0 finding(s): 0 blocking, 0 reported (inherited lines) | 0 review item(s)  pass
+--- RC-COLL: 11 finding(s), first 8 shown (blocking first)
+  L2756 [report]: array.new without a stated maximum ("// cap N")
+        > var array<Trial> openT  = array.new<Trial>()
+  L2761 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>   ttHit  = array.new<int>()
+  L2762 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> maeHit = array.new<float>()
+  L2763 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>   roll50 = array.new<int>()
+  L2764 [report]: array.new without a stated maximum ("// cap N")
+        > var array<float> dHit   = array.new<float>()   // distance (ATR) of each hit in ttHit
+  L3228 [report]: map.new without a stated maximum ("// cap N")
+        > var map<int, int> tfOpenBar = map.new<int, int>()
+  L3229 [report]: array.new without a stated maximum ("// cap N")
+        > var array<int>    tfOpenQ   = array.new<int>()
+  L5291 [report]: array.new without a stated maximum ("// cap N")
+        > var array<box>   dB  = array.new<box>()
+plot rows: L5284 alertcondition=1, L5285 alertcondition=1, L5286 alertcondition=1, L5452 plot=1, L5454 plot=1, L5455 plot=1, L5456 plot=1, L5459 plot=1, L5462 plot=1, L5463 plot=1, L5464 plot=1, L5465 plot=1, L5466 plot=1, L5467 plot=1, L5488 plot=1, L5489 plot=1, L5490 plot=1, L5491 plot=1, L5492 plot=1, L5493 plot=1, L5494 plot=1, L5495 plot=1, L5496 plot=1, L5497 plot=1, L5498 plot=1, L5509 plot=1, L5510 plot=1, L5511 plot=1, L5512 plot=1, L5513 plot=1, L5514 plot=1, L5515 plot=1, L5516 plot=1, L5517 plot=1, L5518 plot=1, L5519 plot=1, L5520 plot=1, L5521 plot=1, L5522 plot=1, L5523 plot=1, L5524 plot=1, L5525 plot=1, L5526 plot=1, L5527 plot=1
+RESULT: PASS (no blocking finding)
+G3: PASS
+```
+### G4 smoke (PineTS)
+```
+[NQ60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 6271 bars | 110610 ms | 41 plots | 7204 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:6223, DOL Dist ATR [L2]:6223, Ledger hit rate [R]:5970, Swept DOL Price:982, Vol percentile [L2]:5758, Target ▲ price [L1]:5526, Target ▼ price [L1]:5994, Dist ▲ ATR [L2]:5526, Dist ▼ ATR [L2]:5994, Draw Score ▲ [K2·L4]:5043, Draw Score ▼ [K2·L4]:5534, PARITY S9 pctDs [L2]:5758, PARITY S9 pctRaw [L2]:5758, PARITY S9 dsX [L2]:6258, PARITY S9 slotN [L2]:6271, PARITY S9 vState [L4]:6271, PARITY S9 terc [L2]:5758, PARITY S9 qReg [L2]:6271, PARITY S9 shockAge [L3]:6206, PARITY S9 wV [L2]:6271, PARITY S9 rvol [L2]:6027, PARITY S9 thinFlag [L2]:6027, PARITY S10 pUp [K3·L4]:5526, PARITY S10 pDn [K3·L4]:5994, PARITY S10 logitUp [K3·L4]:5526, PARITY S10 logitDn [K3·L4]:5994, PARITY S10 ringN [L1]:6258, PARITY S10 flags [L4]:6258, PARITY S10 eta50 [K3·L4]:6258, PARITY S10 rankViol [L1]:6258, PARITY S10 unit [L1]:6258, PARITY S10 kTUp [L1]:5526, PARITY S10 kTDn [L1]:5994, PARITY S10 kCUp [L1]:5505, PARITY S10 kCDn [L1]:5977, PARITY S10 pCUp [K3·L4]:5505, PARITY S10 pCDn [K3·L4]:5977, PARITY S10 dIncUp [L2]:4950, PARITY S10 dIncDn [L2]:5421, PARITY S10 whyUp [L3]:6258, PARITY S10 whyDn [L3]:6258
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/NQ_1h.csv.gz (tf 60, 6271 bars 2025-03-21 → 2026-04-15, agg session, inputs {})
+  script sha256 935b816a6b1445a558a5e0a0c92a77ed5c0425ee958c040c76837f553ae33685 | data sha256 d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74 | PineTS 0.13.1 | node v22.23.5
+  PineTS time 110610 ms = 17.64 ms/bar (machine-dependent, not a TradingView figure) | 41 plots | 7204 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 5733/5758 bars after warm-up (99.57 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 5733/5758 bars after warm-up (99.57 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 5758/5758 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 915/5758 after warm-up
+  info  plot "Vol percentile [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "Target ▲ price [L1]" (not core): non-na 5079/5758 after warm-up
+  info  plot "Target ▼ price [L1]" (not core): non-na 5596/5758 after warm-up
+  info  plot "Dist ▲ ATR [L2]" (not core): non-na 5079/5758 after warm-up
+  info  plot "Dist ▼ ATR [L2]" (not core): non-na 5596/5758 after warm-up
+  info  plot "Draw Score ▲ [K2·L4]" (not core): non-na 5043/5758 after warm-up
+  info  plot "Draw Score ▼ [K2·L4]" (not core): non-na 5534/5758 after warm-up
+  info  plot "PARITY S9 pctDs [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 pctRaw [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 dsX [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 slotN [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 vState [L4]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 terc [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 qReg [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 shockAge [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 wV [L2]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S9 rvol [L2]" (not core): non-na 5757/5758 after warm-up
+  info  plot "PARITY S9 thinFlag [L2]" (not core): non-na 5757/5758 after warm-up
+  info  plot "PARITY S10 pUp [K3·L4]" (not core): non-na 5079/5758 after warm-up
+  info  plot "PARITY S10 pDn [K3·L4]" (not core): non-na 5596/5758 after warm-up
+  info  plot "PARITY S10 logitUp [K3·L4]" (not core): non-na 5079/5758 after warm-up
+  info  plot "PARITY S10 logitDn [K3·L4]" (not core): non-na 5596/5758 after warm-up
+  info  plot "PARITY S10 ringN [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S10 flags [L4]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S10 eta50 [K3·L4]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S10 rankViol [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S10 unit [L1]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S10 kTUp [L1]" (not core): non-na 5079/5758 after warm-up
+  info  plot "PARITY S10 kTDn [L1]" (not core): non-na 5596/5758 after warm-up
+  info  plot "PARITY S10 kCUp [L1]" (not core): non-na 5061/5758 after warm-up
+  info  plot "PARITY S10 kCDn [L1]" (not core): non-na 5580/5758 after warm-up
+  info  plot "PARITY S10 pCUp [K3·L4]" (not core): non-na 5061/5758 after warm-up
+  info  plot "PARITY S10 pCDn [K3·L4]" (not core): non-na 5580/5758 after warm-up
+  info  plot "PARITY S10 dIncUp [L2]" (not core): non-na 4542/5758 after warm-up
+  info  plot "PARITY S10 dIncDn [L2]" (not core): non-na 5063/5758 after warm-up
+  info  plot "PARITY S10 whyUp [L3]" (not core): non-na 5758/5758 after warm-up
+  info  plot "PARITY S10 whyDn [L3]" (not core): non-na 5758/5758 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 NQ60: PASS
+[ES5] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 115340 ms | 41 plots | 6904 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7970, DOL Dist ATR [L2]:7970, Ledger hit rate [R]:7690, Swept DOL Price:894, Vol percentile [L2]:7487, Target ▲ price [L1]:7533, Target ▼ price [L1]:7683, Dist ▲ ATR [L2]:7533, Dist ▼ ATR [L2]:7683, Draw Score ▲ [K2·L4]:7053, Draw Score ▼ [K2·L4]:7190, PARITY S9 pctDs [L2]:7487, PARITY S9 pctRaw [L2]:7487, PARITY S9 dsX [L2]:7987, PARITY S9 slotN [L2]:8000, PARITY S9 vState [L4]:8000, PARITY S9 terc [L2]:7487, PARITY S9 qReg [L2]:8000, PARITY S9 shockAge [L3]:7747, PARITY S9 wV [L2]:8000, PARITY S9 rvol [L2]:5227, PARITY S9 thinFlag [L2]:5227, PARITY S10 pUp [K3·L4]:7533, PARITY S10 pDn [K3·L4]:7683, PARITY S10 logitUp [K3·L4]:7533, PARITY S10 logitDn [K3·L4]:7683, PARITY S10 ringN [L1]:7987, PARITY S10 flags [L4]:7987, PARITY S10 eta50 [K3·L4]:7987, PARITY S10 rankViol [L1]:7987, PARITY S10 unit [L1]:7987, PARITY S10 kTUp [L1]:7533, PARITY S10 kTDn [L1]:7683, PARITY S10 kCUp [L1]:7483, PARITY S10 kCDn [L1]:7639, PARITY S10 pCUp [K3·L4]:7483, PARITY S10 pCDn [K3·L4]:7639, PARITY S10 dIncUp [L2]:7126, PARITY S10 dIncDn [L2]:7250, PARITY S10 whyUp [L3]:7987, PARITY S10 whyDn [L3]:7987
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/ES_5m.csv.gz (tf 5, 8000 bars 2026-01-20 → 2026-03-02, agg session, inputs {})
+  script sha256 935b816a6b1445a558a5e0a0c92a77ed5c0425ee958c040c76837f553ae33685 | data sha256 f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c | PineTS 0.13.1 | node v22.23.5
+  PineTS time 115340 ms = 14.42 ms/bar (machine-dependent, not a TradingView figure) | 41 plots | 6904 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7478/7487 bars after warm-up (99.88 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7478/7487 bars after warm-up (99.88 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 840/7487 after warm-up
+  info  plot "Vol percentile [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Target ▲ price [L1]" (not core): non-na 7094/7487 after warm-up
+  info  plot "Target ▼ price [L1]" (not core): non-na 7247/7487 after warm-up
+  info  plot "Dist ▲ ATR [L2]" (not core): non-na 7094/7487 after warm-up
+  info  plot "Dist ▼ ATR [L2]" (not core): non-na 7247/7487 after warm-up
+  info  plot "Draw Score ▲ [K2·L4]" (not core): non-na 7053/7487 after warm-up
+  info  plot "Draw Score ▼ [K2·L4]" (not core): non-na 7190/7487 after warm-up
+  info  plot "PARITY S9 pctDs [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 pctRaw [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 dsX [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 slotN [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 vState [L4]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 terc [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 qReg [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 shockAge [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 wV [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 rvol [L2]" (not core): non-na 5227/7487 after warm-up
+  info  plot "PARITY S9 thinFlag [L2]" (not core): non-na 5227/7487 after warm-up
+  info  plot "PARITY S10 pUp [K3·L4]" (not core): non-na 7094/7487 after warm-up
+  info  plot "PARITY S10 pDn [K3·L4]" (not core): non-na 7247/7487 after warm-up
+  info  plot "PARITY S10 logitUp [K3·L4]" (not core): non-na 7094/7487 after warm-up
+  info  plot "PARITY S10 logitDn [K3·L4]" (not core): non-na 7247/7487 after warm-up
+  info  plot "PARITY S10 ringN [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 flags [L4]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 eta50 [K3·L4]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 rankViol [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 unit [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 kTUp [L1]" (not core): non-na 7094/7487 after warm-up
+  info  plot "PARITY S10 kTDn [L1]" (not core): non-na 7247/7487 after warm-up
+  info  plot "PARITY S10 kCUp [L1]" (not core): non-na 7046/7487 after warm-up
+  info  plot "PARITY S10 kCDn [L1]" (not core): non-na 7208/7487 after warm-up
+  info  plot "PARITY S10 pCUp [K3·L4]" (not core): non-na 7046/7487 after warm-up
+  info  plot "PARITY S10 pCDn [K3·L4]" (not core): non-na 7208/7487 after warm-up
+  info  plot "PARITY S10 dIncUp [L2]" (not core): non-na 6714/7487 after warm-up
+  info  plot "PARITY S10 dIncDn [L2]" (not core): non-na 6841/7487 after warm-up
+  info  plot "PARITY S10 whyUp [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 whyDn [L3]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 ES5: PASS
+[BTC60] run_pinets exit 0
+  | OK PineTS 0.13.1 | 8000 bars | 131158 ms | 41 plots | 6200 alert events | 0 runtime warnings
+  |   non-null values per plot: DOL Price:7639, DOL Dist ATR [L2]:7639, Ledger hit rate [R]:7699, Swept DOL Price:580, Vol percentile [L2]:7487, Target ▲ price [L1]:6988, Target ▼ price [L1]:6990, Dist ▲ ATR [L2]:6988, Dist ▼ ATR [L2]:6990, Draw Score ▲ [K2·L4]:6623, Draw Score ▼ [K2·L4]:6707, PARITY S9 pctDs [L2]:7487, PARITY S9 pctRaw [L2]:7487, PARITY S9 dsX [L2]:7987, PARITY S9 slotN [L2]:8000, PARITY S9 vState [L4]:8000, PARITY S9 terc [L2]:7485, PARITY S9 qReg [L2]:8000, PARITY S9 shockAge [L3]:7978, PARITY S9 wV [L2]:8000, PARITY S9 rvol [L2]:4983, PARITY S9 thinFlag [L2]:4983, PARITY S10 pUp [K3·L4]:6988, PARITY S10 pDn [K3·L4]:6990, PARITY S10 logitUp [K3·L4]:6988, PARITY S10 logitDn [K3·L4]:6990, PARITY S10 ringN [L1]:7985, PARITY S10 flags [L4]:7985, PARITY S10 eta50 [K3·L4]:7985, PARITY S10 rankViol [L1]:7985, PARITY S10 unit [L1]:7985, PARITY S10 kTUp [L1]:6988, PARITY S10 kTDn [L1]:6990, PARITY S10 kCUp [L1]:6790, PARITY S10 kCDn [L1]:6802, PARITY S10 pCUp [K3·L4]:6790, PARITY S10 pCDn [K3·L4]:6802, PARITY S10 dIncUp [L2]:6540, PARITY S10 dIncDn [L2]:6564, PARITY S10 whyUp [L3]:7985, PARITY S10 whyDn [L3]:7985
+  |   live drawings at end: {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1}
+  apex/APEX_ULTIMATE.pine on apex/validation/data/BTC_1h.csv.gz (tf 60, 8000 bars 2012-01-01 → 2012-11-29, agg grid, inputs {})
+  script sha256 935b816a6b1445a558a5e0a0c92a77ed5c0425ee958c040c76837f553ae33685 | data sha256 3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f | PineTS 0.13.1 | node v22.23.5
+  PineTS time 131158 ms = 16.39 ms/bar (machine-dependent, not a TradingView figure) | 41 plots | 6200 alert events
+  pass  runtime warnings = 0
+  pass  unknown tickers = [], missing timeframes = []
+  pass  core plots declared: ["DOL Price","DOL Dist ATR [L2]"]
+  pass  core plot "DOL Price" non-na on 7281/7487 bars after warm-up (97.25 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  pass  core plot "DOL Dist ATR [L2]" non-na on 7281/7487 bars after warm-up (97.25 pct; need >= 95 pct; warm-up 513 = first 513 bars)
+  info  plot "Ledger hit rate [R]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Swept DOL Price" (not core): non-na 563/7487 after warm-up
+  info  plot "Vol percentile [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "Target ▲ price [L1]" (not core): non-na 6697/7487 after warm-up
+  info  plot "Target ▼ price [L1]" (not core): non-na 6732/7487 after warm-up
+  info  plot "Dist ▲ ATR [L2]" (not core): non-na 6697/7487 after warm-up
+  info  plot "Dist ▼ ATR [L2]" (not core): non-na 6732/7487 after warm-up
+  info  plot "Draw Score ▲ [K2·L4]" (not core): non-na 6623/7487 after warm-up
+  info  plot "Draw Score ▼ [K2·L4]" (not core): non-na 6707/7487 after warm-up
+  info  plot "PARITY S9 pctDs [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 pctRaw [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 dsX [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 slotN [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 vState [L4]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 terc [L2]" (not core): non-na 7485/7487 after warm-up
+  info  plot "PARITY S9 qReg [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 shockAge [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 wV [L2]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S9 rvol [L2]" (not core): non-na 4956/7487 after warm-up
+  info  plot "PARITY S9 thinFlag [L2]" (not core): non-na 4956/7487 after warm-up
+  info  plot "PARITY S10 pUp [K3·L4]" (not core): non-na 6697/7487 after warm-up
+  info  plot "PARITY S10 pDn [K3·L4]" (not core): non-na 6732/7487 after warm-up
+  info  plot "PARITY S10 logitUp [K3·L4]" (not core): non-na 6697/7487 after warm-up
+  info  plot "PARITY S10 logitDn [K3·L4]" (not core): non-na 6732/7487 after warm-up
+  info  plot "PARITY S10 ringN [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 flags [L4]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 eta50 [K3·L4]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 rankViol [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 unit [L1]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 kTUp [L1]" (not core): non-na 6697/7487 after warm-up
+  info  plot "PARITY S10 kTDn [L1]" (not core): non-na 6732/7487 after warm-up
+  info  plot "PARITY S10 kCUp [L1]" (not core): non-na 6515/7487 after warm-up
+  info  plot "PARITY S10 kCDn [L1]" (not core): non-na 6570/7487 after warm-up
+  info  plot "PARITY S10 pCUp [K3·L4]" (not core): non-na 6515/7487 after warm-up
+  info  plot "PARITY S10 pCDn [K3·L4]" (not core): non-na 6570/7487 after warm-up
+  info  plot "PARITY S10 dIncUp [L2]" (not core): non-na 6263/7487 after warm-up
+  info  plot "PARITY S10 dIncDn [L2]" (not core): non-na 6315/7487 after warm-up
+  info  plot "PARITY S10 whyUp [L3]" (not core): non-na 7487/7487 after warm-up
+  info  plot "PARITY S10 whyDn [L3]" (not core): non-na 7487/7487 after warm-up
+  pass  drawings alive at end {"labels":1,"lines":6,"boxes":4,"linefills":0,"polylines":0,"tables":1} within caps {"lines":400,"boxes":400,"labels":400,"polylines":8,"tables":4}
+G4 BTC60: PASS
+G4: PASS
+```
+### G5 prefix (no-repaint)
+```
+[NQ60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[NQ60] prefix (6 cuts over the last 500 bars, --alerts, --lower apex/validation/data/NQ_5m.csv.gz@5, signals: DOL Price,Swept DOL Price,Target ▲ price [L1],Target ▼ price [L1],Dist ▲ ATR [L2],Dist ▼ ATR [L2],Draw Score ▲ [K2·L4],Draw Score ▼ [K2·L4],PARITY S9 pctDs [L2],PARITY S9 pctRaw [L2],PARITY S9 dsX [L2],PARITY S9 slotN [L2],PARITY S9 vState [L4],PARITY S9 terc [L2],PARITY S9 qReg [L2],PARITY S9 shockAge [L3],PARITY S9 wV [L2],PARITY S9 rvol [L2],PARITY S9 thinFlag [L2],PARITY S10 pUp [K3·L4],PARITY S10 pDn [K3·L4],PARITY S10 logitUp [K3·L4],PARITY S10 logitDn [K3·L4],PARITY S10 ringN [L1],PARITY S10 flags [L4],PARITY S10 eta50 [K3·L4],PARITY S10 rankViol [L1],PARITY S10 unit [L1],PARITY S10 kTUp [L1],PARITY S10 kTDn [L1],PARITY S10 kCUp [L1],PARITY S10 kCDn [L1],PARITY S10 pCUp [K3·L4],PARITY S10 pCDn [K3·L4],PARITY S10 dIncUp [L2],PARITY S10 dIncDn [L2],PARITY S10 whyUp [L3],PARITY S10 whyDn [L3],Vol percentile [L2]): exit 0
+  | prefix test: full N=6271, prefixes 5771, 5861, 5938, 6028, 6104, 6195, excluding the last 0 bar(s) of each prefix
+  |   full run: 109256 ms, 41 plots
+  |   prefix 5771 (2026-03-16T22:00:00Z): IDENTICAL | DOL Price: 0/5771 | Swept DOL Price: 0/5771 | Target ▲ price [L1]: 0/5771 | Target ▼ price [L1]: 0/5771 | Dist ▲ ATR [L2]: 0/5771 | Dist ▼ ATR [L2]: 0/5771 | Draw Score ▲ [K2·L4]: 0/5771 | Draw Score ▼ [K2·L4]: 0/5771 | PARITY S9 pctDs [L2]: 0/5771 | PARITY S9 pctRaw [L2]: 0/5771 | PARITY S9 dsX [L2]: 0/5771 | PARITY S9 slotN [L2]: 0/5771 | PARITY S9 vState [L4]: 0/5771 | PARITY S9 terc [L2]: 0/5771 | PARITY S9 qReg [L2]: 0/5771 | PARITY S9 shockAge [L3]: 0/5771 | PARITY S9 wV [L2]: 0/5771 | PARITY S9 rvol [L2]: 0/5771 | PARITY S9 thinFlag [L2]: 0/5771 | PARITY S10 pUp [K3·L4]: 0/5771 | PARITY S10 pDn [K3·L4]: 0/5771 | PARITY S10 logitUp [K3·L4]: 0/5771 | PARITY S10 logitDn [K3·L4]: 0/5771 | PARITY S10 ringN [L1]: 0/5771 | PARITY S10 flags [L4]: 0/5771 | PARITY S10 eta50 [K3·L4]: 0/5771 | PARITY S10 rankViol [L1]: 0/5771 | PARITY S10 unit [L1]: 0/5771 | PARITY S10 kTUp [L1]: 0/5771 | PARITY S10 kTDn [L1]: 0/5771 | PARITY S10 kCUp [L1]: 0/5771 | PARITY S10 kCDn [L1]: 0/5771 | PARITY S10 pCUp [K3·L4]: 0/5771 | PARITY S10 pCDn [K3·L4]: 0/5771 | PARITY S10 dIncUp [L2]: 0/5771 | PARITY S10 dIncDn [L2]: 0/5771 | PARITY S10 whyUp [L3]: 0/5771 | PARITY S10 whyDn [L3]: 0/5771 | Vol percentile [L2]: 0/5771 | alerts differ: 0 keys, 0 with message
+  |   prefix 5861 (2026-03-20T18:00:00Z): IDENTICAL | DOL Price: 0/5861 | Swept DOL Price: 0/5861 | Target ▲ price [L1]: 0/5861 | Target ▼ price [L1]: 0/5861 | Dist ▲ ATR [L2]: 0/5861 | Dist ▼ ATR [L2]: 0/5861 | Draw Score ▲ [K2·L4]: 0/5861 | Draw Score ▼ [K2·L4]: 0/5861 | PARITY S9 pctDs [L2]: 0/5861 | PARITY S9 pctRaw [L2]: 0/5861 | PARITY S9 dsX [L2]: 0/5861 | PARITY S9 slotN [L2]: 0/5861 | PARITY S9 vState [L4]: 0/5861 | PARITY S9 terc [L2]: 0/5861 | PARITY S9 qReg [L2]: 0/5861 | PARITY S9 shockAge [L3]: 0/5861 | PARITY S9 wV [L2]: 0/5861 | PARITY S9 rvol [L2]: 0/5861 | PARITY S9 thinFlag [L2]: 0/5861 | PARITY S10 pUp [K3·L4]: 0/5861 | PARITY S10 pDn [K3·L4]: 0/5861 | PARITY S10 logitUp [K3·L4]: 0/5861 | PARITY S10 logitDn [K3·L4]: 0/5861 | PARITY S10 ringN [L1]: 0/5861 | PARITY S10 flags [L4]: 0/5861 | PARITY S10 eta50 [K3·L4]: 0/5861 | PARITY S10 rankViol [L1]: 0/5861 | PARITY S10 unit [L1]: 0/5861 | PARITY S10 kTUp [L1]: 0/5861 | PARITY S10 kTDn [L1]: 0/5861 | PARITY S10 kCUp [L1]: 0/5861 | PARITY S10 kCDn [L1]: 0/5861 | PARITY S10 pCUp [K3·L4]: 0/5861 | PARITY S10 pCDn [K3·L4]: 0/5861 | PARITY S10 dIncUp [L2]: 0/5861 | PARITY S10 dIncDn [L2]: 0/5861 | PARITY S10 whyUp [L3]: 0/5861 | PARITY S10 whyDn [L3]: 0/5861 | Vol percentile [L2]: 0/5861 | alerts differ: 0 keys, 0 with message
+  |   prefix 5938 (2026-03-26T03:00:00Z): IDENTICAL | DOL Price: 0/5938 | Swept DOL Price: 0/5938 | Target ▲ price [L1]: 0/5938 | Target ▼ price [L1]: 0/5938 | Dist ▲ ATR [L2]: 0/5938 | Dist ▼ ATR [L2]: 0/5938 | Draw Score ▲ [K2·L4]: 0/5938 | Draw Score ▼ [K2·L4]: 0/5938 | PARITY S9 pctDs [L2]: 0/5938 | PARITY S9 pctRaw [L2]: 0/5938 | PARITY S9 dsX [L2]: 0/5938 | PARITY S9 slotN [L2]: 0/5938 | PARITY S9 vState [L4]: 0/5938 | PARITY S9 terc [L2]: 0/5938 | PARITY S9 qReg [L2]: 0/5938 | PARITY S9 shockAge [L3]: 0/5938 | PARITY S9 wV [L2]: 0/5938 | PARITY S9 rvol [L2]: 0/5938 | PARITY S9 thinFlag [L2]: 0/5938 | PARITY S10 pUp [K3·L4]: 0/5938 | PARITY S10 pDn [K3·L4]: 0/5938 | PARITY S10 logitUp [K3·L4]: 0/5938 | PARITY S10 logitDn [K3·L4]: 0/5938 | PARITY S10 ringN [L1]: 0/5938 | PARITY S10 flags [L4]: 0/5938 | PARITY S10 eta50 [K3·L4]: 0/5938 | PARITY S10 rankViol [L1]: 0/5938 | PARITY S10 unit [L1]: 0/5938 | PARITY S10 kTUp [L1]: 0/5938 | PARITY S10 kTDn [L1]: 0/5938 | PARITY S10 kCUp [L1]: 0/5938 | PARITY S10 kCDn [L1]: 0/5938 | PARITY S10 pCUp [K3·L4]: 0/5938 | PARITY S10 pCDn [K3·L4]: 0/5938 | PARITY S10 dIncUp [L2]: 0/5938 | PARITY S10 dIncDn [L2]: 0/5938 | PARITY S10 whyUp [L3]: 0/5938 | PARITY S10 whyDn [L3]: 0/5938 | Vol percentile [L2]: 0/5938 | alerts differ: 0 keys, 0 with message
+  |   prefix 6028 (2026-04-01T01:00:00Z): IDENTICAL | DOL Price: 0/6028 | Swept DOL Price: 0/6028 | Target ▲ price [L1]: 0/6028 | Target ▼ price [L1]: 0/6028 | Dist ▲ ATR [L2]: 0/6028 | Dist ▼ ATR [L2]: 0/6028 | Draw Score ▲ [K2·L4]: 0/6028 | Draw Score ▼ [K2·L4]: 0/6028 | PARITY S9 pctDs [L2]: 0/6028 | PARITY S9 pctRaw [L2]: 0/6028 | PARITY S9 dsX [L2]: 0/6028 | PARITY S9 slotN [L2]: 0/6028 | PARITY S9 vState [L4]: 0/6028 | PARITY S9 terc [L2]: 0/6028 | PARITY S9 qReg [L2]: 0/6028 | PARITY S9 shockAge [L3]: 0/6028 | PARITY S9 wV [L2]: 0/6028 | PARITY S9 rvol [L2]: 0/6028 | PARITY S9 thinFlag [L2]: 0/6028 | PARITY S10 pUp [K3·L4]: 0/6028 | PARITY S10 pDn [K3·L4]: 0/6028 | PARITY S10 logitUp [K3·L4]: 0/6028 | PARITY S10 logitDn [K3·L4]: 0/6028 | PARITY S10 ringN [L1]: 0/6028 | PARITY S10 flags [L4]: 0/6028 | PARITY S10 eta50 [K3·L4]: 0/6028 | PARITY S10 rankViol [L1]: 0/6028 | PARITY S10 unit [L1]: 0/6028 | PARITY S10 kTUp [L1]: 0/6028 | PARITY S10 kTDn [L1]: 0/6028 | PARITY S10 kCUp [L1]: 0/6028 | PARITY S10 kCDn [L1]: 0/6028 | PARITY S10 pCUp [K3·L4]: 0/6028 | PARITY S10 pCDn [K3·L4]: 0/6028 | PARITY S10 dIncUp [L2]: 0/6028 | PARITY S10 dIncDn [L2]: 0/6028 | PARITY S10 whyUp [L3]: 0/6028 | PARITY S10 whyDn [L3]: 0/6028 | Vol percentile [L2]: 0/6028 | alerts differ: 0 keys, 0 with message
+  |   prefix 6104 (2026-04-06T15:00:00Z): IDENTICAL | DOL Price: 0/6104 | Swept DOL Price: 0/6104 | Target ▲ price [L1]: 0/6104 | Target ▼ price [L1]: 0/6104 | Dist ▲ ATR [L2]: 0/6104 | Dist ▼ ATR [L2]: 0/6104 | Draw Score ▲ [K2·L4]: 0/6104 | Draw Score ▼ [K2·L4]: 0/6104 | PARITY S9 pctDs [L2]: 0/6104 | PARITY S9 pctRaw [L2]: 0/6104 | PARITY S9 dsX [L2]: 0/6104 | PARITY S9 slotN [L2]: 0/6104 | PARITY S9 vState [L4]: 0/6104 | PARITY S9 terc [L2]: 0/6104 | PARITY S9 qReg [L2]: 0/6104 | PARITY S9 shockAge [L3]: 0/6104 | PARITY S9 wV [L2]: 0/6104 | PARITY S9 rvol [L2]: 0/6104 | PARITY S9 thinFlag [L2]: 0/6104 | PARITY S10 pUp [K3·L4]: 0/6104 | PARITY S10 pDn [K3·L4]: 0/6104 | PARITY S10 logitUp [K3·L4]: 0/6104 | PARITY S10 logitDn [K3·L4]: 0/6104 | PARITY S10 ringN [L1]: 0/6104 | PARITY S10 flags [L4]: 0/6104 | PARITY S10 eta50 [K3·L4]: 0/6104 | PARITY S10 rankViol [L1]: 0/6104 | PARITY S10 unit [L1]: 0/6104 | PARITY S10 kTUp [L1]: 0/6104 | PARITY S10 kTDn [L1]: 0/6104 | PARITY S10 kCUp [L1]: 0/6104 | PARITY S10 kCDn [L1]: 0/6104 | PARITY S10 pCUp [K3·L4]: 0/6104 | PARITY S10 pCDn [K3·L4]: 0/6104 | PARITY S10 dIncUp [L2]: 0/6104 | PARITY S10 dIncDn [L2]: 0/6104 | PARITY S10 whyUp [L3]: 0/6104 | PARITY S10 whyDn [L3]: 0/6104 | Vol percentile [L2]: 0/6104 | alerts differ: 0 keys, 0 with message
+  |   prefix 6195 (2026-04-10T14:00:00Z): IDENTICAL | DOL Price: 0/6195 | Swept DOL Price: 0/6195 | Target ▲ price [L1]: 0/6195 | Target ▼ price [L1]: 0/6195 | Dist ▲ ATR [L2]: 0/6195 | Dist ▼ ATR [L2]: 0/6195 | Draw Score ▲ [K2·L4]: 0/6195 | Draw Score ▼ [K2·L4]: 0/6195 | PARITY S9 pctDs [L2]: 0/6195 | PARITY S9 pctRaw [L2]: 0/6195 | PARITY S9 dsX [L2]: 0/6195 | PARITY S9 slotN [L2]: 0/6195 | PARITY S9 vState [L4]: 0/6195 | PARITY S9 terc [L2]: 0/6195 | PARITY S9 qReg [L2]: 0/6195 | PARITY S9 shockAge [L3]: 0/6195 | PARITY S9 wV [L2]: 0/6195 | PARITY S9 rvol [L2]: 0/6195 | PARITY S9 thinFlag [L2]: 0/6195 | PARITY S10 pUp [K3·L4]: 0/6195 | PARITY S10 pDn [K3·L4]: 0/6195 | PARITY S10 logitUp [K3·L4]: 0/6195 | PARITY S10 logitDn [K3·L4]: 0/6195 | PARITY S10 ringN [L1]: 0/6195 | PARITY S10 flags [L4]: 0/6195 | PARITY S10 eta50 [K3·L4]: 0/6195 | PARITY S10 rankViol [L1]: 0/6195 | PARITY S10 unit [L1]: 0/6195 | PARITY S10 kTUp [L1]: 0/6195 | PARITY S10 kTDn [L1]: 0/6195 | PARITY S10 kCUp [L1]: 0/6195 | PARITY S10 kCDn [L1]: 0/6195 | PARITY S10 pCUp [K3·L4]: 0/6195 | PARITY S10 pCDn [K3·L4]: 0/6195 | PARITY S10 dIncUp [L2]: 0/6195 | PARITY S10 dIncDn [L2]: 0/6195 | PARITY S10 whyUp [L3]: 0/6195 | PARITY S10 whyDn [L3]: 0/6195 | Vol percentile [L2]: 0/6195 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S10_prefix_NQ60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+[GC60] self-test --with-live: exit 0, controls OK 12, FAIL 0 (need 12/12)
+[GC60] prefix (6 cuts over the last 500 bars, --alerts, --lower apex/validation/data/GC_5m.csv.gz@5, signals: DOL Price,Swept DOL Price,Target ▲ price [L1],Target ▼ price [L1],Dist ▲ ATR [L2],Dist ▼ ATR [L2],Draw Score ▲ [K2·L4],Draw Score ▼ [K2·L4],PARITY S9 pctDs [L2],PARITY S9 pctRaw [L2],PARITY S9 dsX [L2],PARITY S9 slotN [L2],PARITY S9 vState [L4],PARITY S9 terc [L2],PARITY S9 qReg [L2],PARITY S9 shockAge [L3],PARITY S9 wV [L2],PARITY S9 rvol [L2],PARITY S9 thinFlag [L2],PARITY S10 pUp [K3·L4],PARITY S10 pDn [K3·L4],PARITY S10 logitUp [K3·L4],PARITY S10 logitDn [K3·L4],PARITY S10 ringN [L1],PARITY S10 flags [L4],PARITY S10 eta50 [K3·L4],PARITY S10 rankViol [L1],PARITY S10 unit [L1],PARITY S10 kTUp [L1],PARITY S10 kTDn [L1],PARITY S10 kCUp [L1],PARITY S10 kCDn [L1],PARITY S10 pCUp [K3·L4],PARITY S10 pCDn [K3·L4],PARITY S10 dIncUp [L2],PARITY S10 dIncDn [L2],PARITY S10 whyUp [L3],PARITY S10 whyDn [L3],Vol percentile [L2]): exit 0
+  | prefix test: full N=1087, prefixes 587, 677, 754, 844, 920, 1011, excluding the last 0 bar(s) of each prefix
+  |   full run: 21156 ms, 41 plots
+  |   prefix 587 (2026-02-25T04:00:00Z): IDENTICAL | DOL Price: 0/587 | Swept DOL Price: 0/587 | Target ▲ price [L1]: 0/587 | Target ▼ price [L1]: 0/587 | Dist ▲ ATR [L2]: 0/587 | Dist ▼ ATR [L2]: 0/587 | Draw Score ▲ [K2·L4]: 0/587 | Draw Score ▼ [K2·L4]: 0/587 | PARITY S9 pctDs [L2]: 0/587 | PARITY S9 pctRaw [L2]: 0/587 | PARITY S9 dsX [L2]: 0/587 | PARITY S9 slotN [L2]: 0/587 | PARITY S9 vState [L4]: 0/587 | PARITY S9 terc [L2]: 0/587 | PARITY S9 qReg [L2]: 0/587 | PARITY S9 shockAge [L3]: 0/587 | PARITY S9 wV [L2]: 0/587 | PARITY S9 rvol [L2]: 0/587 | PARITY S9 thinFlag [L2]: 0/587 | PARITY S10 pUp [K3·L4]: 0/587 | PARITY S10 pDn [K3·L4]: 0/587 | PARITY S10 logitUp [K3·L4]: 0/587 | PARITY S10 logitDn [K3·L4]: 0/587 | PARITY S10 ringN [L1]: 0/587 | PARITY S10 flags [L4]: 0/587 | PARITY S10 eta50 [K3·L4]: 0/587 | PARITY S10 rankViol [L1]: 0/587 | PARITY S10 unit [L1]: 0/587 | PARITY S10 kTUp [L1]: 0/587 | PARITY S10 kTDn [L1]: 0/587 | PARITY S10 kCUp [L1]: 0/587 | PARITY S10 kCDn [L1]: 0/587 | PARITY S10 pCUp [K3·L4]: 0/587 | PARITY S10 pCDn [K3·L4]: 0/587 | PARITY S10 dIncUp [L2]: 0/587 | PARITY S10 dIncDn [L2]: 0/587 | PARITY S10 whyUp [L3]: 0/587 | PARITY S10 whyDn [L3]: 0/587 | Vol percentile [L2]: 0/587 | alerts differ: 0 keys, 0 with message
+  |   prefix 677 (2026-03-03T02:00:00Z): IDENTICAL | DOL Price: 0/677 | Swept DOL Price: 0/677 | Target ▲ price [L1]: 0/677 | Target ▼ price [L1]: 0/677 | Dist ▲ ATR [L2]: 0/677 | Dist ▼ ATR [L2]: 0/677 | Draw Score ▲ [K2·L4]: 0/677 | Draw Score ▼ [K2·L4]: 0/677 | PARITY S9 pctDs [L2]: 0/677 | PARITY S9 pctRaw [L2]: 0/677 | PARITY S9 dsX [L2]: 0/677 | PARITY S9 slotN [L2]: 0/677 | PARITY S9 vState [L4]: 0/677 | PARITY S9 terc [L2]: 0/677 | PARITY S9 qReg [L2]: 0/677 | PARITY S9 shockAge [L3]: 0/677 | PARITY S9 wV [L2]: 0/677 | PARITY S9 rvol [L2]: 0/677 | PARITY S9 thinFlag [L2]: 0/677 | PARITY S10 pUp [K3·L4]: 0/677 | PARITY S10 pDn [K3·L4]: 0/677 | PARITY S10 logitUp [K3·L4]: 0/677 | PARITY S10 logitDn [K3·L4]: 0/677 | PARITY S10 ringN [L1]: 0/677 | PARITY S10 flags [L4]: 0/677 | PARITY S10 eta50 [K3·L4]: 0/677 | PARITY S10 rankViol [L1]: 0/677 | PARITY S10 unit [L1]: 0/677 | PARITY S10 kTUp [L1]: 0/677 | PARITY S10 kTDn [L1]: 0/677 | PARITY S10 kCUp [L1]: 0/677 | PARITY S10 kCDn [L1]: 0/677 | PARITY S10 pCUp [K3·L4]: 0/677 | PARITY S10 pCDn [K3·L4]: 0/677 | PARITY S10 dIncUp [L2]: 0/677 | PARITY S10 dIncDn [L2]: 0/677 | PARITY S10 whyUp [L3]: 0/677 | PARITY S10 whyDn [L3]: 0/677 | Vol percentile [L2]: 0/677 | alerts differ: 0 keys, 0 with message
+  |   prefix 754 (2026-03-06T10:00:00Z): IDENTICAL | DOL Price: 0/754 | Swept DOL Price: 0/754 | Target ▲ price [L1]: 0/754 | Target ▼ price [L1]: 0/754 | Dist ▲ ATR [L2]: 0/754 | Dist ▼ ATR [L2]: 0/754 | Draw Score ▲ [K2·L4]: 0/754 | Draw Score ▼ [K2·L4]: 0/754 | PARITY S9 pctDs [L2]: 0/754 | PARITY S9 pctRaw [L2]: 0/754 | PARITY S9 dsX [L2]: 0/754 | PARITY S9 slotN [L2]: 0/754 | PARITY S9 vState [L4]: 0/754 | PARITY S9 terc [L2]: 0/754 | PARITY S9 qReg [L2]: 0/754 | PARITY S9 shockAge [L3]: 0/754 | PARITY S9 wV [L2]: 0/754 | PARITY S9 rvol [L2]: 0/754 | PARITY S9 thinFlag [L2]: 0/754 | PARITY S10 pUp [K3·L4]: 0/754 | PARITY S10 pDn [K3·L4]: 0/754 | PARITY S10 logitUp [K3·L4]: 0/754 | PARITY S10 logitDn [K3·L4]: 0/754 | PARITY S10 ringN [L1]: 0/754 | PARITY S10 flags [L4]: 0/754 | PARITY S10 eta50 [K3·L4]: 0/754 | PARITY S10 rankViol [L1]: 0/754 | PARITY S10 unit [L1]: 0/754 | PARITY S10 kTUp [L1]: 0/754 | PARITY S10 kTDn [L1]: 0/754 | PARITY S10 kCUp [L1]: 0/754 | PARITY S10 kCDn [L1]: 0/754 | PARITY S10 pCUp [K3·L4]: 0/754 | PARITY S10 pCDn [K3·L4]: 0/754 | PARITY S10 dIncUp [L2]: 0/754 | PARITY S10 dIncDn [L2]: 0/754 | PARITY S10 whyUp [L3]: 0/754 | PARITY S10 whyDn [L3]: 0/754 | Vol percentile [L2]: 0/754 | alerts differ: 0 keys, 0 with message
+  |   prefix 844 (2026-03-12T07:00:00Z): IDENTICAL | DOL Price: 0/844 | Swept DOL Price: 0/844 | Target ▲ price [L1]: 0/844 | Target ▼ price [L1]: 0/844 | Dist ▲ ATR [L2]: 0/844 | Dist ▼ ATR [L2]: 0/844 | Draw Score ▲ [K2·L4]: 0/844 | Draw Score ▼ [K2·L4]: 0/844 | PARITY S9 pctDs [L2]: 0/844 | PARITY S9 pctRaw [L2]: 0/844 | PARITY S9 dsX [L2]: 0/844 | PARITY S9 slotN [L2]: 0/844 | PARITY S9 vState [L4]: 0/844 | PARITY S9 terc [L2]: 0/844 | PARITY S9 qReg [L2]: 0/844 | PARITY S9 shockAge [L3]: 0/844 | PARITY S9 wV [L2]: 0/844 | PARITY S9 rvol [L2]: 0/844 | PARITY S9 thinFlag [L2]: 0/844 | PARITY S10 pUp [K3·L4]: 0/844 | PARITY S10 pDn [K3·L4]: 0/844 | PARITY S10 logitUp [K3·L4]: 0/844 | PARITY S10 logitDn [K3·L4]: 0/844 | PARITY S10 ringN [L1]: 0/844 | PARITY S10 flags [L4]: 0/844 | PARITY S10 eta50 [K3·L4]: 0/844 | PARITY S10 rankViol [L1]: 0/844 | PARITY S10 unit [L1]: 0/844 | PARITY S10 kTUp [L1]: 0/844 | PARITY S10 kTDn [L1]: 0/844 | PARITY S10 kCUp [L1]: 0/844 | PARITY S10 kCDn [L1]: 0/844 | PARITY S10 pCUp [K3·L4]: 0/844 | PARITY S10 pCDn [K3·L4]: 0/844 | PARITY S10 dIncUp [L2]: 0/844 | PARITY S10 dIncDn [L2]: 0/844 | PARITY S10 whyUp [L3]: 0/844 | PARITY S10 whyDn [L3]: 0/844 | Vol percentile [L2]: 0/844 | alerts differ: 0 keys, 0 with message
+  |   prefix 920 (2026-03-17T14:00:00Z): IDENTICAL | DOL Price: 0/920 | Swept DOL Price: 0/920 | Target ▲ price [L1]: 0/920 | Target ▼ price [L1]: 0/920 | Dist ▲ ATR [L2]: 0/920 | Dist ▼ ATR [L2]: 0/920 | Draw Score ▲ [K2·L4]: 0/920 | Draw Score ▼ [K2·L4]: 0/920 | PARITY S9 pctDs [L2]: 0/920 | PARITY S9 pctRaw [L2]: 0/920 | PARITY S9 dsX [L2]: 0/920 | PARITY S9 slotN [L2]: 0/920 | PARITY S9 vState [L4]: 0/920 | PARITY S9 terc [L2]: 0/920 | PARITY S9 qReg [L2]: 0/920 | PARITY S9 shockAge [L3]: 0/920 | PARITY S9 wV [L2]: 0/920 | PARITY S9 rvol [L2]: 0/920 | PARITY S9 thinFlag [L2]: 0/920 | PARITY S10 pUp [K3·L4]: 0/920 | PARITY S10 pDn [K3·L4]: 0/920 | PARITY S10 logitUp [K3·L4]: 0/920 | PARITY S10 logitDn [K3·L4]: 0/920 | PARITY S10 ringN [L1]: 0/920 | PARITY S10 flags [L4]: 0/920 | PARITY S10 eta50 [K3·L4]: 0/920 | PARITY S10 rankViol [L1]: 0/920 | PARITY S10 unit [L1]: 0/920 | PARITY S10 kTUp [L1]: 0/920 | PARITY S10 kTDn [L1]: 0/920 | PARITY S10 kCUp [L1]: 0/920 | PARITY S10 kCDn [L1]: 0/920 | PARITY S10 pCUp [K3·L4]: 0/920 | PARITY S10 pCDn [K3·L4]: 0/920 | PARITY S10 dIncUp [L2]: 0/920 | PARITY S10 dIncDn [L2]: 0/920 | PARITY S10 whyUp [L3]: 0/920 | PARITY S10 whyDn [L3]: 0/920 | Vol percentile [L2]: 0/920 | alerts differ: 0 keys, 0 with message
+  |   prefix 1011 (2026-03-23T13:00:00Z): IDENTICAL | DOL Price: 0/1011 | Swept DOL Price: 0/1011 | Target ▲ price [L1]: 0/1011 | Target ▼ price [L1]: 0/1011 | Dist ▲ ATR [L2]: 0/1011 | Dist ▼ ATR [L2]: 0/1011 | Draw Score ▲ [K2·L4]: 0/1011 | Draw Score ▼ [K2·L4]: 0/1011 | PARITY S9 pctDs [L2]: 0/1011 | PARITY S9 pctRaw [L2]: 0/1011 | PARITY S9 dsX [L2]: 0/1011 | PARITY S9 slotN [L2]: 0/1011 | PARITY S9 vState [L4]: 0/1011 | PARITY S9 terc [L2]: 0/1011 | PARITY S9 qReg [L2]: 0/1011 | PARITY S9 shockAge [L3]: 0/1011 | PARITY S9 wV [L2]: 0/1011 | PARITY S9 rvol [L2]: 0/1011 | PARITY S9 thinFlag [L2]: 0/1011 | PARITY S10 pUp [K3·L4]: 0/1011 | PARITY S10 pDn [K3·L4]: 0/1011 | PARITY S10 logitUp [K3·L4]: 0/1011 | PARITY S10 logitDn [K3·L4]: 0/1011 | PARITY S10 ringN [L1]: 0/1011 | PARITY S10 flags [L4]: 0/1011 | PARITY S10 eta50 [K3·L4]: 0/1011 | PARITY S10 rankViol [L1]: 0/1011 | PARITY S10 unit [L1]: 0/1011 | PARITY S10 kTUp [L1]: 0/1011 | PARITY S10 kTDn [L1]: 0/1011 | PARITY S10 kCUp [L1]: 0/1011 | PARITY S10 kCDn [L1]: 0/1011 | PARITY S10 pCUp [K3·L4]: 0/1011 | PARITY S10 pCDn [K3·L4]: 0/1011 | PARITY S10 dIncUp [L2]: 0/1011 | PARITY S10 dIncDn [L2]: 0/1011 | PARITY S10 whyUp [L3]: 0/1011 | PARITY S10 whyDn [L3]: 0/1011 | Vol percentile [L2]: 0/1011 | alerts differ: 0 keys, 0 with message
+  | wrote apex/APEX_TESTS/phase5/out/S10_prefix_GC60.json
+  | RESULT: PASS (prefix pass) | PineTS 0.13.1 | offline approximation, not TradingView
+G5: PASS
+```
+### Behavioural acceptance (`apex/APEX_TESTS/phase5/behavioural/S10.sh`, sha256 `72667422fcb990b012d6b0458792e5ea29aca91f23f0d45881a06fb8a36bfec3`)
+```
+B1 · S10 static checks (comments stripped; ARCH §8, §17.3, §3.3 E-1 / E-7, §20.2 R-14-R-23, R-93)
+  28 constants; 6 H / mode lines; 34 interfaces; 19 PARITY S10 plots; 12 hook lines; record codes 1.0,2.0,3.0
+B1: PASS
+Runs (S10 = apex/APEX_ULTIMATE.pine sha256 935b816a6b1445a5…; probe apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine sha256 ed1edddf2d6d7799…)
+  run   apex/APEX_TESTS/phase5/out/S10P_ES5F.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --append apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine
+  reuse apex/APEX_TESTS/phase5/out/S10_NQ60.json (script 935b816a6b14…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S10_BTC60.json (script 935b816a6b14…, data 3167d04c12a7…)
+  reuse apex/APEX_TESTS/phase5/out/S10_ES5.json (script 935b816a6b14…, data f3d575147e4e…)
+  run   apex/APEX_TESTS/phase5/out/S10P_ES5F_s1000.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --skip 1000 --append apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine
+  run   apex/APEX_TESTS/phase5/out/S10P_NQ60_s250.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower apex/validation/data/NQ_5m.csv.gz@5 --skip 250 --append apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine
+  run   apex/APEX_TESTS/phase5/out/S10P_NQ60.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower apex/validation/data/NQ_5m.csv.gz@5 --append apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine
+  run   apex/APEX_TESTS/phase5/out/S10F_ES5F.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --inputs apex/APEX_TESTS/phase5/out/s10_fast.inputs.json
+  run   apex/APEX_TESTS/phase5/out/S10F_NQ60_s250.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower apex/validation/data/NQ_5m.csv.gz@5 --skip 250 --inputs apex/APEX_TESTS/phase5/out/s10_fast.inputs.json
+  run   apex/APEX_TESTS/phase5/out/S10F_NQ60.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower apex/validation/data/NQ_5m.csv.gz@5 --inputs apex/APEX_TESTS/phase5/out/s10_fast.inputs.json
+  run   apex/APEX_TESTS/phase5/out/S10F_ES5.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000 --inputs apex/APEX_TESTS/phase5/out/s10_fast.inputs.json
+  run   apex/APEX_TESTS/phase5/out/S10F_ES5F_s1000.json <- apex/APEX_ULTIMATE.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --skip 1000 --inputs apex/APEX_TESTS/phase5/out/s10_fast.inputs.json
+  reuse apex/APEX_TESTS/phase5/out/S9_NQ60.json (script 48f87939a9ad…, data d32fe8a350e7…)
+  reuse apex/APEX_TESTS/phase5/out/S9_ES5.json (script 48f87939a9ad…, data f3d575147e4e…)
+  run   apex/APEX_TESTS/phase5/out/S10H_ES5.json <- apex/APEX_TESTS/phase5/out/S10_nohook.pine --data apex/validation/data/ES_5m.csv.gz --tf 5 --symbol ES --bars 8000
+  run   apex/APEX_TESTS/phase5/out/S10H_NQ60.json <- apex/APEX_TESTS/phase5/out/S10_nohook.pine --data apex/validation/data/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower apex/validation/data/NQ_5m.csv.gz@5
+  reuse apex/APEX_TESTS/phase5/out/S9_BTC60.json (script 48f87939a9ad…, data 3167d04c12a7…)
+B2 · parity with ref_s10_prior.py check (pPrior / p0 <= 1e-9; DS brute force; challenger replay, R-23)
+  [S10_NQ60] exit 0: VERDICT: PASS (every gated S10 check holds)
+  [S10F_NQ60 FAST] exit 0: VERDICT: PASS (every gated S10 check holds)
+  [S10_BTC60] exit 0: VERDICT: PASS (every gated S10 check holds)
+  [S10_ES5] exit 0: VERDICT: PASS (every gated S10 check holds)
+  [S10F_ES5 FAST] exit 0: VERDICT: PASS (every gated S10 check holds)
+B2: PASS
+B3 · in-script asserts on every engine bar (unit U1-U5, rank order, DS range, ETA50 codes) and non-vacuity
+  [S10_NQ60] 6271 bars: unit 0 on 6258 engine bars; rank violations 0; DS 10577 values in [0, 100]; ETA50 codes 0 5 10 20 40 60 80 100 120 999; T+ 5526, T- 5994 bars
+  [S10F_NQ60] 6271 bars: unit 0 on 6258 engine bars; rank violations 0; DS 10577 values in [0, 100]; ETA50 codes 0 5 10 20 40 60 80 100 120 999; T+ 5526, T- 5994 bars
+  [S10_ES5] 8000 bars: unit 0 on 7987 engine bars; rank violations 0; DS 14243 values in [0, 100]; ETA50 codes 0 5 10 20 40 60 80 100 120 999; T+ 7533, T- 7683 bars
+  [S10F_ES5] 8000 bars: unit 0 on 7987 engine bars; rank violations 0; DS 14244 values in [0, 100]; ETA50 codes 0 5 10 20 40 60 80 100 120 999; T+ 7533, T- 7684 bars
+  [S10_BTC60] 8000 bars: unit 0 on 7985 engine bars; rank violations 0; DS 13330 values in [0, 100]; ETA50 codes 0 5 10 20 40 60 80 100 120 999; T+ 6988, T- 6990 bars
+  [S10P_ES5F] 16786 bars: unit 0 on 16773 engine bars; rank violations 0; DS 30797 values in [0, 100]; ETA50 codes 0 5 10 20 40 60 80 100 120 999; T+ 15738, T- 16032 bars
+  [S10F_ES5F] 16786 bars: unit 0 on 16773 engine bars; rank violations 0; DS 30798 values in [0, 100]; ETA50 codes 0 5 10 20 40 60 80 100 120 999; T+ 15738, T- 16033 bars
+B3: PASS
+B4 · hook identity (item 32; compare_runs.mjs --tol 0): stubbed hooks = hooked file; probe-appended = plain
+  [NQ60] hooks stubbed vs hooked: exit 0; 41 plots identical; RESULT: IDENTICAL
+  [ES5] hooks stubbed vs hooked: exit 0; 41 plots identical; RESULT: IDENTICAL
+  [NQ60] probe appended vs plain: exit 0; 41 plots identical; RESULT: IDENTICAL
+B4: PASS
+B5 · T5 evaluator on the R-93 layout (t5/t5_eval.py pair; classes of the S10 gate_steps.conf line)
+  [NQ60 skip 250] layout R-93 (K 32, M 32); max nsN 22 (per side 18), max rN 28; U objects 36; keeper price mismatches 0; later chart pre-start inputs 0; unit recompute max rel 1.8e-12
+    target    'DOL Price': PASS (reported) tail 100.0 % dis 33 btc 57 by {'W': 13, 'P': 19, 'S': 1} unatt 0 (btc 0, eps []) cap 0.3329 %
+    target    'Target ▲ price [L1]': PASS (reported) tail 100.0 % dis 24 btc 56 by {'W': 13, 'P': 10, 'S': 1} unatt 0 (btc 0, eps []) cap 0.1831 %
+    target    'Target ▼ price [L1]': PASS (reported) tail 100.0 % dis 42 btc 42 by {'W': 13, 'P': 28, 'S': 1} unatt 0 (btc 0, eps []) cap 0.4827 %
+    target    'Swept DOL Price': PASS (reported) tail 100.0 % dis 5 btc 52 by {'lag:P': 5} unatt 0 (btc 0, eps []) cap 0.0832 %
+    seed-law  'DOL Dist ATR [L2]': PASS (reported) tail 100.0 % dis 272 btc 282 by {'tgt:W': 13, 'tgt:P': 19, 'tgt:S': 1, 'seed': 239} unatt 0 (btc 0, eps []) n* 282
+    seed-law  'Dist ▲ ATR [L2]': PASS (reported) tail 100.0 % dis 248 btc 276 by {'tgt:W': 13, 'tgt:P': 10, 'tgt:S': 1, 'seed': 224} unatt 0 (btc 0, eps []) n* 282
+    seed-law  'Dist ▼ ATR [L2]': PASS (reported) tail 100.0 % dis 260 btc 282 by {'tgt:W': 13, 'tgt:P': 28, 'tgt:S': 1, 'seed': 218} unatt 0 (btc 0, eps []) n* 282
+    tail-only 'PARITY S9 vState [L4]': PASS (reported) tail 100.0 % dis 271 btc 840 episodes 4
+    tail-only 'Vol percentile [L2]': PASS (reported) tail 100.0 % dis 532 btc 1051 episodes 14
+    R-67 / R-68 / R-31 verdict (reported; S10 is not a milestone): PASS
+  [ES5F skip 1000] layout R-93 (K 32, M 32); max nsN 16 (per side 12), max rN 25; U objects 8; keeper price mismatches 0; later chart pre-start inputs 0; unit recompute max rel 4.3e-11
+    target    'DOL Price': PASS (reported) tail 100.0 % dis 69 btc 2303 by {'W': 13, 'P': 56} unatt 0 (btc 0, eps []) cap 0.355 %
+    target    'Target ▲ price [L1]': PASS (reported) tail 100.0 % dis 37 btc 88 by {'W': 13, 'P': 24} unatt 0 (btc 0, eps []) cap 0.1522 %
+    target    'Target ▼ price [L1]': PASS (reported) tail 100.0 % dis 87 btc 2303 by {'W': 13, 'P': 74} unatt 0 (btc 0, eps []) cap 0.4692 %
+    target    'Swept DOL Price': PASS (reported) tail 100.0 % dis 10 btc 2304 by {'lag:W': 2, 'lag:P': 8} unatt 0 (btc 0, eps []) cap 0.0507 %
+    seed-law  'DOL Dist ATR [L2]': PASS (reported) tail 100.0 % dis 274 btc 2303 by {'tgt:W': 13, 'tgt:P': 56, 'seed': 205} unatt 0 (btc 0, eps []) n* 248
+    seed-law  'Dist ▲ ATR [L2]': PASS (reported) tail 100.0 % dis 196 btc 247 by {'tgt:W': 13, 'tgt:P': 24, 'seed': 159} unatt 0 (btc 0, eps []) n* 248
+    seed-law  'Dist ▼ ATR [L2]': PASS (reported) tail 100.0 % dis 286 btc 2303 by {'tgt:W': 13, 'tgt:P': 74, 'seed': 199} unatt 0 (btc 0, eps []) n* 248
+    tail-only 'PARITY S9 vState [L4]': PASS (reported) tail 100.0 % dis 1233 btc 5989 episodes 40
+    tail-only 'Vol percentile [L2]': PASS (reported) tail 100.0 % dis 5453 btc 6131 episodes 211
+    R-67 / R-68 / R-31 verdict (reported; S10 is not a milestone): PASS
+B5: PASS (hooks and layout; verdicts reported)
+B6 · DS start point (item 33; R-24, R-61): NONE (NQ 1h) from later bar 1,013, RESEARCH (ES 5m) skip 1,000 from later bar 1,349
+  [NQ 1h NONE BALANCED skip 250] Draw Score ▲ [K2·L4]: 0 differences at or after later bar 1013 (4476 non-na DS bars there); 472 before it (reported; last 987)
+  [NQ 1h NONE BALANCED skip 250] Draw Score ▼ [K2·L4]: 0 differences at or after later bar 1013 (4846 non-na DS bars there); 590 before it (reported; last 1008)
+  [NQ 1h NONE FAST skip 250] Draw Score ▲ [K2·L4]: 0 differences at or after later bar 1013 (4476 non-na DS bars there); 497 before it (reported; last 998)
+  [NQ 1h NONE FAST skip 250] Draw Score ▼ [K2·L4]: 0 differences at or after later bar 1013 (4846 non-na DS bars there); 585 before it (reported; last 1009)
+  [ES 5m RESEARCH BALANCED skip 1000] Draw Score ▲ [K2·L4]: 485 differences at or after later bar 1349 (13625 non-na DS bars there) FAIL; 890 before it (reported; last 1347); first after: [1354, 1355, 1368, 1369, 1380]
+  [ES 5m RESEARCH BALANCED skip 1000] Draw Score ▼ [K2·L4]: 510 differences at or after later bar 1349 (13773 non-na DS bars there) FAIL; 1030 before it (reported; last 1348); first after: [1349, 1354, 1365, 1368, 1369]
+    diagnostic (reported): T+ / T- differ by key or price on 0 / 53 warm later bars (last - / 2302); with T held equal, DS ▲ / ▼ differ on 0 / 0 bars at or after 1349 (the ATR100 residue alone)
+  [ES 5m RESEARCH FAST skip 1000] Draw Score ▲ [K2·L4]: 517 differences at or after later bar 1349 (13625 non-na DS bars there) FAIL; 877 before it (reported; last 1347); first after: [1351, 1359, 1361, 1362, 1367]
+  [ES 5m RESEARCH FAST skip 1000] Draw Score ▼ [K2·L4]: 513 differences at or after later bar 1349 (13774 non-na DS bars there) FAIL; 1029 before it (reported; last 1347); first after: [1353, 1362, 1363, 1368, 1369]
+    diagnostic (reported): T+ / T- differ by key or price on 0 / 47 warm later bars (last - / 2302); with T held equal, DS ▲ / ▼ differ on 0 / 0 bars at or after 1349 (the ATR100 residue alone)
+B6: FAIL
+B7 · start-dependent registry keys (item 36, reported): same (src, kind, state, price), different key, by tag
+  [S10P_NQ60 vs skip 250] bars with an input of the same identity under another key, by tag: none; by src -; of those, target price differs on 0 (the key changes no T price); challenger counts ch differ on 10 side-bars
+  [S10P_ES5F vs skip 1000] bars with an input of the same identity under another key, by tag: {'Tu': 20, 'Cu': 18, 'T': 8}; by src {0: 3, 4: 43}; of those, target price differs on 0 (the key changes no T price); challenger counts ch differ on 9 side-bars
+B7: REPORTED
+B8 · regression against S9 (same data): the 11 PARITY S9 plots S10 keeps and Vol percentile equal on every bar
+  [NQ60] 6271 bars, 12 plots: identical to S9
+  [ES5] 8000 bars, 12 plots: identical to S9
+  [BTC60] 8000 bars, 12 plots: identical to S9
+B8: PASS
+B9 · provider bookkeeping: missing timeframes, unknown tickers and runtime warnings (0 required)
+  14 runs checked
+B9: PASS
+B10 · PineTS ms/bar, S10 against S9 (reported, not gated)
+  [NQ60] S10 17.64 ms/bar (6271 bars, 110610 ms); S9 70.28 ms/bar (6271 bars, 440719 ms)
+  [ES5] S10 14.42 ms/bar (8000 bars, 115340 ms); S9 55.51 ms/bar (8000 bars, 444108 ms)
+  [BTC60] S10 16.39 ms/bar (8000 bars, 131158 ms); S9 62.01 ms/bar (8000 bars, 496057 ms)
+B10: REPORTED
+B11 · validator: 0 errors and no new error or warning against S9
+  S9: 0 errors, 0 warnings; lints 0/0/6
+  S10: 0 errors, 0 warnings; lints 0/0/6
+B11: PASS
+B: FAIL
+```
+### Data
+- `apex/validation/data/NQ_1h.csv.gz` sha256 `d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74`
+- `apex/validation/data/ES_5m.csv.gz` sha256 `f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c`
+- `apex/validation/data/BTC_1h.csv.gz` sha256 `3167d04c12a79065e62ad779b18f12b4f19e9afb6f04f161a47489e615acf38f`
+- `apex/validation/data/GC_1h.csv.gz` sha256 `1e387c37064745ce2b9c5f122d0445615d40d194254cbfac9311944cae5a38ce`
+- `apex/validation/data/NQ_5m.csv.gz` sha256 `7f346d7125f659caf95f5b71ed669436c4ff3b6c73da55da795bdded2cdc72a5`
+- `apex/validation/data/BTC_15m.csv.gz` sha256 `f2560b145909d201bff3f15fd6172fb1457c7df354412f621ef4e1e2babf9417`
+- `apex/validation/data/GC_5m.csv.gz` sha256 `cad66268742c24be606ed263970c60579f27a4992f48de36badb82b783217e1a`
+### Summary
+- G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS B=FAIL
+- **S10 GATE: FAILED** (no snapshot written; rollback rule: record, fix, re-run; split at the card's split point after a second failure)
+
+### S10 review · 2026-12-11 (independent reviewer of S10; BUILD_PLAN S10 card, ARCH §3.3 E-1/E-7, §4.3, §7.1, §8, §12.4, §17.2-17.3, §20.2 R-14…R-93; brief `briefs/S10.md`)
+
+**Scope.** I re-read the S10 diff (`snapshots/S9.pine` → the writer's file, sha256 `07d3fbfb…`, and the B5 probe fix) against the card, the architecture and the carry-forward brief (items 1-44, conflicts C1-C4). I checked Pine v6 correctness against the docs mirror, the M17 maths (frozen RESEARCH logistic, uncapped NONE p₀ on d̃ = clamp(d, 0.25, 6), within-side rank, F-30b challenger, retention 0 ≤ d ≤ 6.6, leadSide with the 1e-6 margin, Approaching, `tgtChgWhy` 1-7, the RC bits, the Classic zone side challenger), the Draw Score ring (500 slots × 2, sorted mirror, `binary_search_rightmost` with the equality fix, `binary_search_leftmost` for removal, slots only after warm-up, empty slots on skipped bars), repaint safety, the budgets (44/64 plots, 30/31 transient) and the honesty rules. I did not write the step. `behavioural/S10.sh`, the probe, `gate_steps.conf` and `ref/ref_s10_prior.py` are unchanged by me. `indicators/dol_engine.pine` was not touched.
+
+**Defects found and fixed in `apex/APEX_ULTIMATE.pine`** (four; none changes an engine value, a plot or a rule):
+- **R1 · K3 number outside Detailed/Debug (ARCH §7.1; honesty).** The DOL zone tooltip printed the prior as "Prior 0.xxx [K3·L4]" in every view and without the K3 grammar ("≈… est."). ARCH §7.1 shows K3 numbers only in Detailed and Debug tooltips (S16-S18). The tooltip now shows the target's Draw Score as a rank (K2, "— (rank warms up)" below 100 values) and names the prior's source in words: the research curve (index / energy futures, 60 bars) or the distance-only baseline, each "a model not calibrated on this chart", or the validated table. `dsS` is declared once, before the tooltip.
+- **R2 · First touch never set on a live chart (R-19; ARCH §4.3 V1, V5; §8.5).** `f_raceH` ran inside the engine under `barstate.islast`. On a live chart the last confirmed engine bar is the bar before the realtime bar, so `ftUp` / `ftNeither` stayed na from load until the first realtime bar closed. The computation moved out of engine step (8) to the M17 interfaces and runs on ARCH §4.3 V1's trigger, `barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)`, from T₊ / T₋ as the engine left them (raw d of both, μ = 0, na without both). Realtime ticks do not rerun it (V5). On historical data the value is the same as before. Both `barstate` fields are in the docs mirror and in PineTS 0.13.1.
+- **R3 · Header comment (edge E-7; R-71).** The header said "M04's trim, room rule and ejection protect both targets". The ejection does not protect. It now says that the trim and room rule protect both targets of the previous engine bar, and that an ejection of either is coded `tgtChgWhy` 3.
+- **R4 · §02 comment slip (the writer's own residual).** "W_blk and the anchors are derived in M20 (S11), their reader" now says that W_blk is derived in M21 (S12) and the cone anchors in M20 (S11), their readers (ARCH §10.4, §9).
+
+**Checks and results.**
+1. **Static.** `validate.cjs`: 0 errors, 0 warnings, 6 APX infos (inherited). `lint_apex.sh --step 10`: PASS. The report-only L-TAG / APX3 findings are the inherited ones.
+2. **B6 recomputed independently** (a scratch script, not kept: my own brute force over the exported η*, on the writer's ES 5m RESEARCH runs, full vs skip 1,000):
+
+   | Mode | Engine DS vs brute force from bar 1,349 (full / later) | Later bars ≥ 1,349 where DS ▲ or ▼ differs | Last difference | Of these, with a T₊ / T₋ disagreement in the ring window [j − 499, j] |
+   |---|---|---|---|---|
+   | BALANCED | 0 / 0 mismatches | 765 | 2,796 | 765 (0 without) |
+   | FAST | 0 / 0 mismatches | 778 | 2,792 | 778 (0 without) |
+
+   - The last T disagreement on a warm bar (≥ 513) is at bar 2,302 in both modes (+ 499 = 2,801, which bounds the last DS difference).
+   - With T held equal, there are 0 DS differences from 1,349 on in both modes. The logit residue on T-equal bars (lvr's ATR100) is at most 6.2e-8, the last at bar 2,378.
+   - This confirms the writer's diagnosis. B6 fails because R-61 compares DS strictly from bar 1,349 with no attribution, while R-67 legitimately keeps pre-start targets alive (attribution P; the NY PM low 6,853.50 formed 2026-01-21 is one of them). Each start-dependent T feeds 500 bars of ring slots. It is not a code defect, and no Pine change within the rules makes B6 pass.
+3. **Brief items.** The writer's 44-item table matches the file as reviewed. Items 37-39 go to S20, the owner in the Affects columns of R-79…R-82 (ARCH wins over the FOLLOW-UP tags); item 40 already holds as built. C1 holds: no Stale rule reads `integInH`, and the comment at the M01 step says so. C2-C4 are followed as ruled. D1-D4 are recorded deviations with reasons that ARCH supports (W_blk and the anchors deferred to S11 / S12; ETA50 and first touch are interfaces only until S18; Horizon Auto follows ARCH §17.2's Day Trading column; the CMR_H note goes to S11 / S13).
+4. **Gate re-run** on the reviewed file: the entry "S10 gate · 2026-12-11T15:55:19Z" just above (file sha256 `935b816a…`, 5,527 lines; the same file is in HEAD through a sync commit). G1-G5 PASS (G2: 172 chunks parsed; G5 self-test controls 12/12 on NQ 1h and GC 1h). B1-B5, B8, B9 and B11 PASS; B7 and B10 are reported. **B6 FAILS with the writer's numbers, unchanged:** NQ 1h (NONE) shows 0 differences from later bar 1,013 in both modes; ES 5m skip 1,000 shows DS ▲ / ▼ differences on 485 / 510 (BALANCED) and 517 / 513 (FAST) later bars at or after 1,349, and 0 / 0 with T held equal. R1-R4 change no plot that B6 or G5 reads.
+
+**Verdict: fail (gate not passed).** After R1-R4 the step's code holds against the card and ARCH, and no defect of the engine is left that I could find. B6 cannot pass under the gate as built. While this review ran, the architect's ruling landed (ARCH §20.2 R-94, VALIDATION_PLAN DEV-53, commit `9cd0234`; the entry "ARCHITECT RULING R-94 (2026-12-11)" above). It picks option (a), tightened: DS takes T's R-67 verdict through the ring, proved by an exact counterfactual (Σ, hybrid ring, C1-C4). S10 is not split. Its work list (the `t5_eval.py` ring class, B6 in `behavioural/S10.sh`, PC-DS1…PC-DS6 in `mk_controls.py`) is the S10 fixer's, and is too large for a review fix. R-94 says the engine, the probe and `gate_steps.conf` do not change. R1-R4 touch only the tooltip, the first-touch trigger and comments, and leave every engine value and plot that B1-B11 read as the ruling saw them. R2 matches R-94's note that first touch is computed on the last bar only. No snapshot is written.
+
+**Residual.**
+- **[S10 fixer, R-94]** B6: implement R-94's work list items 1-3 and its stop conditions, then re-run the gate. My independent B6 numbers above (0 DS differences with T held equal; every differing bar has a T disagreement in its ring window) are consistent with C4 passing on the unmodified pairs, but Σ is narrower than "key or price differs" and C4 has not been run.
+- **[S10]** TradingView compile checkpoint 1 is still unreported. Bar Replay, realtime alerts and the Profiler were not run.
+- **[S11 / S12]** W_blk and the cone anchors (D1). **[S18]** ETA50 and first-touch display (D2). **[S20]** brief items 37-39.
