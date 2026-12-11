@@ -7,6 +7,7 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) and prints no
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data ES_5m --mode FAST --twice   # + determinism (2 runs)
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data BTC_1h --last 10000 --prior none
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQL_5m --symbol NQ --bars 20000 --json out.json
+    $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --last 2000 --lower 5=NQ_5m   # R7 intrabars
 
 Printed: bars, engine bars, wall time and ms per bar; every invariant counter of M26 that is not 0 (and their sum, the
 record field invHits on the last bar); the end-of-run audit (sutr_debug.audit_m26, meta['audit']); the M26 reports
@@ -122,6 +123,8 @@ def main(argv=None) -> int:
     ap.add_argument("--prior", default="arch", choices=("arch", "none"))
     ap.add_argument("--display", default=None)
     ap.add_argument("--input", action="append", default=[], help="extra input override name=value (repeatable)")
+    ap.add_argument("--lower", action="append", default=[],
+                    help="lower-TF data-lab file for the R7 session reader, TF=NAME (e.g. 5=NQ_5m; repeatable)")
     ap.add_argument("--twice", action="store_true", help="run twice and require identical digests")
     ap.add_argument("--json", default=None, help="write the summary as JSON here")
     a = ap.parse_args(argv)
@@ -135,6 +138,8 @@ def main(argv=None) -> int:
         k, v = kv.split("=", 1)
         inputs[k] = v
     extra = {} if a.prior == "arch" else {"m17_prior_cell": "none"}
+    if a.lower:
+        extra["lower"] = [{"tf": kv.split("=", 1)[0], "data": kv.split("=", 1)[1]} for kv in a.lower]
     label = f"{a.data} ({sym}, tf {tf}) bars {len(df)} mode {a.mode} prior {a.prior}"
     try:
         out, eng, dt = run_once(df, sym, tf, inputs, extra)

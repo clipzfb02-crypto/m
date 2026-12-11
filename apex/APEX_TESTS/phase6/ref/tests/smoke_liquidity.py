@@ -362,25 +362,21 @@ def main(argv=None):
     ap.add_argument("--bars", type=int, default=2000)
     ap.add_argument("--stress", default=None, help="a stress scenario id, e.g. S42_pivot_repeat_synth")
     ap.add_argument("--stand-in-m06", action="store_true", help="use the minimal M06 stand-in instead of the file")
-    ap.add_argument("--plain", action="store_true", help="only try a plain engine run (no stand-ins) and report")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
     data, sc, sym, info, name = load_window(a)
-    if a.plain:
-        try:
-            E.run(data, sc, upto="E7")
-            print(f"{name}: plain engine run through E7 completed")
-        except NotImplementedError as e:
-            print(f"{name}: plain engine run stops: NotImplementedError: {str(e).splitlines()[0]}")
-        return 0
-    real_m06 = not a.stand_in_m06 and os.path.isfile(os.path.join(REF, "sutr_lifecycle.py"))
-    ctx = E.build_context(data, sc, True, None, E.Registry(overrides=stand_ins(sym, info, real_m06)))
+    real_m06 = a.plain or (not a.stand_in_m06 and os.path.isfile(os.path.join(REF, "sutr_lifecycle.py")))
+    ov = {} if a.plain else stand_ins(sym, info, real_m06)
+    ctx = E.build_context(data, sc, True, None, E.Registry(overrides=ov))
     eng = CheckedEngine(ctx, upto="E7")
     t0 = time.time()
     out = eng.run()
     dt = time.time() - t0
     rec = out["records"]
     print(f"data {name}: {ctx.n} bars, {eng.engine_bars} engine bars, {dt:.2f} s through E0-E7; "
-          f"M06 = {'sutr_lifecycle.py' if real_m06 else 'stand-in'}")
+          f"M06 = {'sutr_lifecycle.py' if real_m06 else 'stand-in'}"
+          + ("; --plain: every module from its SUT-R file, no stand-ins" if a.plain else ""))
     print(f"Phase A: HOLE bars {int(np.sum(ctx.series['holeBar']))}, GAP bars {int(np.sum(ctx.series['gapBar']))}")
     print("operation totals " + ", ".join(f"{k} {v}" for k, v in eng.tot.items()))
     print("max sizes " + ", ".join(f"{k} {v}" for k, v in eng.mx.items()))

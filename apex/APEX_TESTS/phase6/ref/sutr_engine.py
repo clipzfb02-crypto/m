@@ -19,6 +19,7 @@ Python references in apex/APEX_TESTS/phase5/ref/ (also written from ARCH).
 
 Interface (apex/validation/stress/run_python_ref.py):
     run(candles, scenario=None, confirmed=True) -> {"plots", "alerts", "drawings", "records", "meta"}
+meta['audit'] holds M26's end-of-run audit (sutr_debug.audit_m26: violation counts, 0 = pass) on a full run.
 `candles` is the harness's list of dicts (open, high, low, close, volume, openTime, closeTime) or a DataFrame with
 columns time, open, high, low, close[, volume] (apexdata / refcommon.load). `confirmed` is True (all bars confirmed),
 False (the last bar is a partial real-time bar) or one flag per bar.
@@ -731,6 +732,7 @@ class Engine:
         self.rec: Dict[str, List[Any]] = {f.name: [] for f in self.fields}
         self._last: Dict[str, Any] = {f.name: f.default for f in self.fields}
         self.engine_bars = 0
+        self.audit: Optional[Dict[str, int]] = None
 
     # ---- helpers ------------------------------------------------------------------------------------------------------
     def _log(self, i: int, step: str, module: str, fname: str) -> None:
@@ -951,6 +953,10 @@ class Engine:
             if not isinstance(d, Drawings):
                 raise ContractError(f"M25 drawings_m25 returned {type(d).__name__}; ARCH contract: Drawings")
             drawings = {"lines": d.lines, "boxes": d.boxes, "labels": d.labels, "polylines": d.polylines}
+            g = self.reg.fn("M26", "audit_m26", required=False)     # end-of-run X-PATH / X-CAPS audit (ECR-V3)
+            if g is not None:
+                self._log(ctx.n - 1, "end", "M26", "audit_m26")
+                self.audit = dict(g(ctx, self.es))
         plots = {f.title: self.rec[f.name] for f in self.fields if f.plot}
         return {"plots": plots, "alerts": self.alerts, "drawings": drawings, "records": self.rec,
                 "meta": self.meta()}
@@ -961,7 +967,7 @@ class Engine:
                 "mode": Mode(ctx.mode).name, "H": ctx.H, "hNote": ctx.hNote, "hc": asdict(ctx.hc),
                 "inputs": asdict(ctx.inputs), "n": ctx.n, "engineBars": self.engine_bars, "upto": self.upto,
                 "excluded": {m: p.excluded for m, p in PROVIDERS.items() if p.excluded},
-                "seriesOwner": dict(ctx.seriesOwner)}
+                "seriesOwner": dict(ctx.seriesOwner), "audit": self.audit}
 
 
 # =====================================================================================================================

@@ -172,21 +172,15 @@ def main(argv=None):
     ap.add_argument("--bars", type=int, default=2000)
     ap.add_argument("--mode", default="BALANCED", choices=("BALANCED", "FAST"))
     ap.add_argument("--display", default="Detailed", choices=("Clean", "Detailed", "Debug"))
-    ap.add_argument("--plain", action="store_true", help="only try a plain engine run (no stand-ins) and report")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
     df = rc.load((a.symbol, a.tf), bars=a.bars)
     sc = {"symbol": a.symbol, "tf": SL.TF_MAP[a.tf], "m17_verify_ds": True}
     inputs = {"mode": a.mode, "display": a.display}
     name = f"{a.symbol}_{a.tf}"
-    if a.plain:
-        for upto in ("E10", None):
-            try:
-                E.run(df, sc, inputs=inputs, upto=upto)
-                print(f"{name}: plain engine run through {upto or 'E17 + Phase C'} completed")
-            except NotImplementedError as e:
-                print(f"{name}: plain engine run (upto {upto}) stops: NotImplementedError: {str(e).splitlines()[0]}")
-        return 0
-    ctx = E.build_context(df, sc, True, inputs, E.Registry(overrides=stand_ins(a.symbol, {})))
+    ov = {} if a.plain else stand_ins(a.symbol, {})
+    ctx = E.build_context(df, sc, True, inputs, E.Registry(overrides=ov))
     eng = CheckedEngine(ctx, upto="E10")
     t0 = time.time()
     out = eng.run()
@@ -195,8 +189,11 @@ def main(argv=None):
     rec = out["records"]
     print(f"data {name}: {ctx.n} bars, {eng.engine_bars} engine bars, {dt:.2f} s through E0-E10; H {ctx.H}; "
           f"mode {a.mode}; display {a.display}")
-    print("real: M17 sutr_ranking.py, M06 sutr_lifecycle.py, M04/M05/M07 sutr_liquidity.py; every other module a "
-          "stand-in (f_shift = 0, the S10 stub)")
+    if a.plain:
+        print("real: every module from its SUT-R provider file (--plain, no stand-ins; M21 f_shift is the real OE50)")
+    else:
+        print("real: M17 sutr_ranking.py, M06 sutr_lifecycle.py, M04/M05/M07 sutr_liquidity.py; every other module "
+              "a stand-in (f_shift = 0, the S10 stub)")
     print("operation counts " + ", ".join(f"{k} {v}" for k, v in eng.tot.items() if k != "dsValues"))
     print("T changes by cause " + ", ".join(f"{R.WHY_NAMES[k]} {v}" for k, v in eng.why.items() if k))
     print(f"max ring size {eng.max_ring}; DS brute-force mismatches {st.dsVerifyMismatch}; rank-violation bars "

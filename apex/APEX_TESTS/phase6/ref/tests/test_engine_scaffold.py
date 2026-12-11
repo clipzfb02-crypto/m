@@ -57,7 +57,7 @@ def stub_modules(data_ok=None, bad=None, live=False, collide=False):
                     return {"dataOK": ok, "warm": z.astype(bool), "gapBar": z.astype(bool), "holeBar": z.astype(bool)}
                 if m == "M21":
                     return {"hiH": ctx.high.copy(), "loH": ctx.low.copy()}
-                return {}
+                return {k: z.copy() for k in E.REQUIRED_SERIES.get(m, ())}
             return series
         if fn.name == f"init_{n}":
             def init(ctx):
@@ -77,6 +77,8 @@ def stub_modules(data_ok=None, bad=None, live=False, collide=False):
                                                           freq="once_per_bar", classes=(16,))]
         if fn.name == "drawings_m25":
             return lambda ctx, es: T.Drawings()
+        if fn.name == "audit_m26":
+            return lambda ctx, es: {"xPath_end": 0, "stub": 1}
         if fn.name in ("events_m25", "v1_m25", "v23_m25"):
             return lambda ctx, es, bar, bo: None
         typ = outs[fn.name]
@@ -204,6 +206,9 @@ class TestSchedule(unittest.TestCase):
         self.assertEqual(first, [("A", "M09"), ("A", "M10"), ("E0", "M02")])
         # V1 and V2-V3 only on the last bar when it is confirmed
         self.assertEqual([(i, s) for i, s, _, _ in tr if s.startswith("V")], [(3, "V1"), (3, "V2-V3")])
+        # the M26 end-of-run audit runs once after the drawings and lands in meta['audit'] (ECR-V3)
+        self.assertEqual([(i, s, m, f) for i, s, m, f in tr if s == "end"], [(3, "end", "M26", "audit_m26")])
+        self.assertEqual(out["meta"]["audit"], {"xPath_end": 0, "stub": 1})
 
     def test_realtime_last_bar(self):
         tr = []

@@ -286,23 +286,19 @@ def main(argv=None):
     ap.add_argument("--symbol", default="NQ")
     ap.add_argument("--tf", default="1h")
     ap.add_argument("--bars", type=int, default=2000)
-    ap.add_argument("--plain", action="store_true", help="only try a plain engine run (no stand-ins) and report")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
     df = rc.load((a.symbol, a.tf), bars=a.bars)
     name = f"{a.symbol}_{a.tf}"
     sc = {"symbol": a.symbol, "tf": SL.TF_MAP[a.tf]}
     if a.plain:
-        for upto in ("E14", None):
-            try:
-                E.run(df, sc, upto=upto)
-                print(f"{name}: plain engine run through {upto or 'E17 + Phase C'} completed")
-            except NotImplementedError as e:
-                print(f"{name}: plain engine run (upto {upto}) stops: NotImplementedError: {str(e).splitlines()[0]}")
-        return 0
+        print("real: every module from its SUT-R provider file (--plain, no stand-ins)")
     bad = False
     for mode in ("FAST", "BALANCED"):
         inputs = {"mode": mode}
-        ctx = E.build_context(df, sc, True, inputs, E.Registry(overrides=stand_ins(a.symbol, {})))
+        ov = {} if a.plain else stand_ins(a.symbol, {})
+        ctx = E.build_context(df, sc, True, inputs, E.Registry(overrides=ov))
         eng = CheckedEngine(ctx, upto="E16")
         t0 = time.time()
         out = eng.run()

@@ -367,9 +367,14 @@ def _rank_text(m17: Any, side: int, key: Key) -> str:
 
 def _reach_tail(ctx: RunContext, es: EngineState, st: M25StateX, k4: bool, ds: Optional[int], p: float,
                 d: float) -> Tuple[str, str]:
-    """AI-V9: "PoT 60b 64% ±6" after K4 (f_fmtProb), else "DS 74" / "DS —"; returns (text, f_tag token)."""
-    if k4 and not isna(p):
-        b = T.bucket_of(d)
+    """AI-V9: "PoT 60b 64% ±6" after K4 (f_fmtProb), else "DS 74" / "DS —"; returns (text, f_tag token). The K4
+    number needs the gate ON and clause (g) for b(clamp(d, 0.25, 6)) of the displayed target (DOL §10.4; calibration
+    ECR-1, applied at integration: M21StateX.gBucket of the last gate evaluation; a state without it = gate alone)."""
+    if k4 and not isna(p) and not isna(d):
+        b = T.bucket_of(min(max(float(d), 0.25), 6.0))
+        gb = getattr(es.m21, "gBucket", None) if es is not None else None
+        if b is not None and gb is not None and not bool(gb.get(b, False)):
+            b = None
         if b is not None:
             st.ops["k4HalfCalls"] += 1
             hw = ctx.api("M21", "k4_half")(es, O1, b, p)

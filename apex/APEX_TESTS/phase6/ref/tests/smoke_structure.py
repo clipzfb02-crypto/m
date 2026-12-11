@@ -193,12 +193,12 @@ class CheckedEngine(E.Engine):
                 self._bad("m18tilt", i, o18.tiltUp)
 
 
-def run_one(name, bars, style, display):
+def run_one(name, bars, style, display, plain=False):
     sym, tf = name.split("_")
     df = rc.load((sym, tf), bars=bars)
     sc = {"symbol": sym, "tf": SL.TF_MAP[tf]}
     inputs = {"display": display, "style": style}
-    ctx = E.build_context(df, sc, True, inputs, E.Registry(overrides=stand_ins(sym)))
+    ctx = E.build_context(df, sc, True, inputs, E.Registry(overrides={} if plain else stand_ins(sym)))
     eng = CheckedEngine(ctx, upto="E11")
     t0 = time.time()
     eng.run()
@@ -206,7 +206,10 @@ def run_one(name, bars, style, display):
     es = eng.es
     print(f"data {name}: {ctx.n} bars, {eng.engine_bars} engine bars, {dt:.2f} s through E0-E11; style {style}; "
           f"display {display}; rows {es.m13.rows if es.m13 is not None else '?'}")
-    print("  real: " + ", ".join(REAL) + "; stand-ins: M21 (inert, f_shift 0), M09/M10/M16 (default outputs)")
+    if plain:
+        print("  real: every module from its SUT-R provider file (--plain, no stand-ins)")
+    else:
+        print("  real: " + ", ".join(REAL) + "; stand-ins: M21 (inert, f_shift 0), M09/M10/M16 (default outputs)")
     c3 = es.m03.counts
     print("  M03 operation counts " + ", ".join(f"{k} {v}" for k, v in c3.items()))
     c8 = {k: v for k, v in es.m08.counts.items() if k in ("engineBars", "naPct", "switches")}
@@ -225,12 +228,14 @@ def main(argv=None):
     ap.add_argument("--style", default="Day Trading")
     ap.add_argument("--display", default="Detailed", choices=("Clean", "Detailed", "Debug"))
     ap.add_argument("--scalp-check", action="store_true", help="also run ES_5m with style Scalping (rows 60/15/5)")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
     ok = True
     for name in a.data:
-        ok &= run_one(name, a.bars, a.style, a.display)
+        ok &= run_one(name, a.bars, a.style, a.display, a.plain)
     if a.scalp_check:
-        ok &= run_one("ES_5m", a.bars, "Scalping", a.display)
+        ok &= run_one("ES_5m", a.bars, "Scalping", a.display, a.plain)
     print("no state shares, A_c distribution or pre-registered statistics are printed")
     return 0 if ok else 1
 

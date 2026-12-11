@@ -12620,3 +12620,7 @@ recorded.
 **Commit note.** The commit "APEX Phase 5 S9 review fixes" holds only this log: the writer's failure record above
 and this review. It changes no code; the reviewed `.pine` and tooling are on the branch since `bebb406`.
 `snapshots/S9.pine` is not written, because the gate did not pass. `indicators/dol_engine.pine` was not edited.
+
+
+### Orchestrator note · 2026-12-11 01:21 UTC — S9 fixer stopped before it acted; ruling first
+The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` started, before it changed any file. Reason: the S9 review's blocking residual (milestone T5, ES 5m strict target class; writer deviation D2) needs an architect ruling, not a code or gate change by the fixer. The ruling workflow (run wf_b1eee88e-ae7) writes it as the next free R-n in ARCH §20.2 plus a VALIDATION_PLAN Deviations entry and a dated "FOLLOW-UP for the S9 fixer" in this log. When the build resumes, `fix:S9` re-runs live and must implement exactly that FOLLOW-UP; snapshots/S9.pine is written only after the S9 gate and milestone pass under the ruled rule.

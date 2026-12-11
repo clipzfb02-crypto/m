@@ -193,13 +193,19 @@ def main(argv=None):
     ap.add_argument("--bars", type=int, default=2000)
     ap.add_argument("--real-liquidity", action="store_true",
                     help="use sutr_liquidity.py (M07 E5, M04 E6, M05 E7) instead of the stand-in M04; run to E7")
+    ap.add_argument("--plain", action="store_true",
+                    help="every module from its SUT-R provider file (no stand-ins); the full engine E0-E17")
     a = ap.parse_args(argv)
     df = rc.load((a.symbol, a.tf), bars=a.bars)
     sc = {"symbol": a.symbol, "tf": TF_MAP[a.tf], "m06_event_log": True}
-    ctx = E.build_context(df, sc, True, None, E.Registry(overrides=stand_ins(a.symbol, a.real_liquidity)))
-    eng = E.Engine(ctx, upto="E7" if a.real_liquidity else "E6")
-    print("providers: M06 sutr_lifecycle.py" + (", M04/M05/M07 sutr_liquidity.py" if a.real_liquidity else "")
-          + "; every other module a stand-in")
+    ov = {} if a.plain else stand_ins(a.symbol, a.real_liquidity)
+    ctx = E.build_context(df, sc, True, None, E.Registry(overrides=ov))
+    eng = E.Engine(ctx, upto=None if a.plain else ("E7" if a.real_liquidity else "E6"))
+    if a.plain:
+        print("providers: every module from its SUT-R file (--plain, no stand-ins); E0-E17 and Phase C")
+    else:
+        print("providers: M06 sutr_lifecycle.py" + (", M04/M05/M07 sutr_liquidity.py" if a.real_liquidity else "")
+              + "; every other module a stand-in")
     t0 = time.time()
     out = eng.run()
     dt = time.time() - t0
@@ -210,7 +216,8 @@ def main(argv=None):
     rules = sorted({e.rule for e in log})
     multi = sum(1 for i in range(ctx.n) for side in (1, -1)
                 if len({e.key for e in log if e.bar == i and e.side == side and e.toSt in L.AGG_STATES}) > 1)
-    print(f"data {a.symbol}_{a.tf}: {ctx.n} bars, {eng.engine_bars} engine bars, {dt:.2f} s through E0-{eng.upto}")
+    print(f"data {a.symbol}_{a.tf}: {ctx.n} bars, {eng.engine_bars} engine bars, {dt:.2f} s through "
+          f"E0-{eng.upto or 'E17'}")
     print(f"Phase A: HOLE bars {int(np.sum(ctx.series['holeBar']))}, M01 GAP bars {int(np.sum(ctx.series['gapBar']))}")
     print(f"M06 events total {len(log)}; destination states reached {to_states}; rules reached {rules}")
     print(f"bars x sides where the one-event aggregate chose among >= 2 candidates: {multi}")
