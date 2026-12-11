@@ -254,6 +254,36 @@ class TestRawCompareRegistry(unittest.TestCase):
         self.assertTrue(all(v == 0 for v in out["records"]["invHits"]))
 
 
+class TestReachBucketCompare(unittest.TestCase):
+    """R-72 verification: plots 9-10 bucket the displayed target's d with the K4 label rule, so they follow
+    scenario m25_compare (before the fix they used tv9 whatever the scenario, and RAW_COMPARE left them in tv9)."""
+
+    def _plot(self, name, scenario, d):
+        from types import SimpleNamespace as NS
+        fld = {f.name: f for f in E.RECORD_FIELDS}[name]
+        side = "Up" if name == "reachUp" else "Dn"
+        best = NS(dAtr=d)
+        # bucket 3 = [1.25, 1.75) is off, bucket 4 = [1.75, 2.5) is on
+        m21r = NS(k4On=True, gBucket={3: False, 4: True})
+        m17 = NS(**{"pDisp" + side: 0.62, "best" + side: best})
+        return fld.get(NS(scenario=scenario), None, None, NS(m21r=m21r, m17=m17))
+
+    def test_near_tie_bucket_edge_follows_m25_compare(self):
+        d = 1.75 - 3e-10                   # raw: bucket 3; nine digits: 1.75 -> bucket 4
+        self.assertLess(d, 1.75)
+        self.assertEqual(T.round9(d), 1.75)
+        for name in ("reachUp", "reachDn"):
+            self.assertEqual(self._plot(name, {}, d), 0.62)
+            self.assertEqual(self._plot(name, {"m25_compare": "tv9"}, d), 0.62)
+            self.assertTrue(math.isnan(self._plot(name, {"m25_compare": "raw"}, d)))
+            self.assertTrue(math.isnan(self._plot(name, dict(E.RAW_COMPARE), d)))
+            # away from the edge both modes agree
+            self.assertEqual(self._plot(name, dict(E.RAW_COMPARE), 2.0), 0.62)
+            self.assertTrue(math.isnan(self._plot(name, {}, 1.5)))
+            with self.assertRaisesRegex(ValueError, "m25_compare"):
+                self._plot(name, {"m25_compare": "bogus"}, d)
+
+
 @unittest.skipUnless(os.environ.get("SUTR_LONG") == "1" and _have("NQ_1h") and _have("ES_5m"),
                      "long (NQ 1h + ES 5m full, 2-4 min): set SUTR_LONG=1")
 class TestRawComparePreRound2(unittest.TestCase):

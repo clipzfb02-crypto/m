@@ -1220,20 +1220,20 @@ row bar's open, not formT + tfSec (wrong on M rows); and later-start runs that k
 
 Details, the change requests applied or left open and the full list of open ARCH ambiguities: `notes/integration.md`.
 
-**Unit tests** (`python -I tests/test_<x>.py`, stdlib `unittest`; re-run after R-72 group C, 2026-12-11):
+**Unit tests** (`python -I tests/test_<x>.py`, stdlib `unittest`; re-run after the R-72 verification, 2026-12-11):
 
 | File | Tests | File | Tests |
 |---|---|---|---|
 | `test_types.py` | 42 | `test_calibration.py` | 31 |
 | `test_engine_scaffold.py` | 22 | `test_sutr_htf.py` | 30 |
-| `test_engine_plain.py` | 17 (1 skipped without `SUTR_LONG=1`) | `test_sutr_sessions.py` | 50 |
+| `test_engine_plain.py` | 18 (1 skipped without `SUTR_LONG=1`) | `test_sutr_sessions.py` | 50 |
 | `test_foundation.py` | 50 | `test_sutr_volatility.py` | 60 |
 | `test_structure.py` | 57 | `test_sutr_forecast.py` | 22 |
 | `test_liquidity.py` | 91 | `test_sutr_risk.py` | 31 |
 | `test_lifecycle.py` | 52 | `test_sutr_visual.py` | 45 |
 | `test_ranking.py` | 48 | `test_sutr_debug.py` | 56 |
 | `test_signal.py` | 71 | `test_engine_verify.py` | 4 |
-| `test_r67_export.py` | 36 | **all 19 files** | **815, all pass** |
+| `test_r67_export.py` | 36 | **all 19 files** | **816, all pass** |
 
 The skipped test is `TestRawComparePreRound2` (NQ 1h and ES 5m full runs, about 3 min); with `SUTR_LONG=1` it passes.
 
@@ -1248,7 +1248,9 @@ invariants 0, the same selection outputs on these bars) and the level learner Of
 p_disp = clamp(p_prior), and only pDisp and the K3 / K4 readouts move). Since R-72 group C it also checks the registry
 (`R72_KEYS` / `RAW_COMPARE` equal the keys the sources read, and an invalid value of each key stops an 80-bar run
 naming the key, so every switched module reads its key), the pre-round-2 digests under `RAW_COMPARE` (`SUTR_LONG=1`)
-and the streamed record (`StreamEngine`, `digest_stream`, `--digest-only`) against the in-memory digest.
+and the streamed record (`StreamEngine`, `digest_stream`, `--digest-only`) against the in-memory digest. Since the R-72
+verification it also checks that plots 9-10 (`reachUp` / `reachDn`) bucket d with `m25_compare`, as the K4 label does
+(`TestReachBucketCompare`; `notes/r72_coverage.md` last section).
 
 **Smokes with `--plain`** (every module from its SUT-R file; NQ 1h 2,000 bars unless the script says otherwise;
 operation counts and invariants only): all 14 scripts exit 0 with every invariant and check counter 0 (foundation,

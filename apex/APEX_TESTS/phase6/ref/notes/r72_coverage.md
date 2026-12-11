@@ -209,6 +209,7 @@ used it), and `live_m06` falls back to the scenario key (default tv9) instead of
 | `m25_compare` | `sutr_visual.reason_text` | 1 | N14 line 2: `CRR′ >= 0.05` |
 | `m25_compare` | `sutr_visual.build_display` | 2 | `A_t > 0` (label distances `|P − C| / A`, the invalidation label's b, and the collision guard); §13.3 collision `|y − y′| < 0.5·A_t` |
 | `m25_compare` | `sutr_visual._reach_tail` | 1 call (the bucket edges inside `sutr_types.bucket_of`) | K4 label bucket of `clamp(d, 0.25, 6)`. Before this change `bucket_of` ran with its default tv9 in both modes; the key adds the raw diagnostic. |
+| `m25_compare` | `sutr_engine._reach` (plots 9-10 `reachUp` / `reachDn`) | 1 call (`bucket_of`) | added by the R-72 verification (below): the same K4 bucket rule as `_reach_tail`, which until then ran tv9 in both modes, so `RAW_COMPARE` left it unswitched. |
 | `m25_compare` | `sutr_visual.v1_m25` | 1 | the cone guard `A_t > 0`, applied before `ref_s11_cone.cone_at` (which repeats the test raw). `cone_state(es)` is still called first, so a missing M20 ring state raises as before. |
 | `m26_compare` | `sutr_debug` oracles | 19 | see "M26 readings" below |
 
@@ -668,3 +669,124 @@ completed:
   overflows (cap 40). The decision records had a maximum of 24 per bar and **7 overflow bars** (m > `R67_DEC_M` =
   16: fail-closed bars under R-93) on 59,706 bars with a decision.
 - **Run time.** 4.7 ms per bar, against 3-11 ms per bar in the §3.6 estimate.
+
+## Independent verification of groups A, B and C (2026-12-11)
+
+The verifier wrote none of the round-2 code. It used its own tools, kept in the session scratchpad
+`verify_r2/` and not committed: `run_one.py` (a runner with its own per-field hash, floats by `float.hex`),
+`audit/scan.py` (an AST scan), `trace/syn_v.py` (synthetic series SYN-V72), and `trace/tracer.py`, `trace_key.py`,
+`raw_leak.py` and `stream_syn.py`. Real data was used only for single-run digests, invariants, memory and run time.
+No start-point check, no full-vs-later-start comparison and no pre-registered statistic was run.
+
+### (1) RAW_COMPARE reproduces the pre-round-2 digests
+
+The "before" tree is a git worktree of ecef1cd, the commit before round 2. Its phase6 ref files equal 3d19c71's;
+the only phase5 ref change since then is title metadata. "HEAD" is 160933b. "fix" is HEAD plus the `_reach` fix
+below. HEAD and fix digests use the 114 pre-existing fields, the 53 plots, the alerts and the drawings.
+
+| Data | before / default | before / raw | HEAD / default | HEAD / `RAW_COMPARE` | fix / `RAW_COMPARE` |
+|---|---|---|---|---|---|
+| NQ 1h full | `d9663eb0e5962db6…` | same | same | same | same |
+| ES 5m full | `38d669b3b04a458d…` | same | same | same | same |
+| BTC 1h last 10,000 | `d8a1386dfc5dff30…` | same | same | same | same |
+| GC 1h full | `95bcf95fee9fbf19…` | same | same | same | same |
+
+- The full 64-hex digests equal the group A values above.
+- The verifier's own per-field hashes agree as well: all 114 fields, all 53 plots, the alerts and the drawings, on all four sets, in both modes.
+- Full 133-field digests are identical in both modes. HEAD and fix: NQ `ff225fd9031a8382…`, ES `40de270cea549d32…`, BTC `28b0bf75371e96f4…`, GC `bef6d72ffa7b2be9…`.
+- Every invariant counter is 0.
+
+### (2) Coverage audit
+
+**Static scan.** `audit/scan.py` lists every `Compare` node and every call of a comparison helper in the 16 `sutr_*.py`
+files: 1,175 rows, 957 operators and 218 helper calls. Each float operator was read in context.
+
+- **Groups A, B and C** (foundation, structure, sessions, lifecycle, signal, visual, debug, liquidity, engine): every float operator goes through its module's key. The routes are:
+  - `_cmp` / `pine_cmp` / `Cmp`;
+  - M03's pre-rounded `hc` / `lc` / `cc` and `_r9`;
+  - `er20_cmp` / `trend_next`;
+  - `_valid_pos`;
+  - `bucket_of(…, mode)`;
+  - `_farthest`'s `round9` tuple.
+
+  The operators left raw compare ints, times, keys, enum states, object identity (`merge_into`) or input validation (`manual_cost_zero`'s `< 0`). The M26 checks that are not Pine operators also stay raw (see "M26 readings"). Each of these has a stated reason in the section of its group.
+- **No built-in was wrongly converted.** `math.max` / `min`, sorts, percentrank, RMAs and the `str.tostring` formatting stay raw.
+
+**One defect, fixed.** `sutr_engine._reach` feeds plots 9-10 (`reachUp` / `reachDn`). It called `bucket_of(clamp(d,
+0.25, 6))` with the default tv9 whatever the scenario was. So `RAW_COMPARE` did not switch it, while the same rule in
+the K4 label (`sutr_visual._reach_tail`) reads `m25_compare`. Under `RAW_COMPARE`, with d within 5e-10 of a bucket
+edge, plot and label could look up different buckets of `gBucket`.
+
+- **Fix.** `_reach(c, …)` now uses `_reach_mode(c)`, which is scenario `m25_compare` validated as everywhere else. The default stays tv9.
+- **Test.** `tests/test_engine_plain.py` `TestReachBucketCompare`: d = 1.75 − 3e-10 through the record getters. Under the default and under tv9 the plots show p (bucket 4 on); under raw and under `RAW_COMPARE` they are na (bucket 3 off); away from the edge the modes agree; a bogus key raises. The test fails on 160933b.
+- **Effect on the data.** No digest moves: the fix row in the table above, and the 4 data sets.
+
+**Dynamic check** (`raw_leak.py`, SYN-V72 below). Every per-scalar helper is wrapped, and the run counts each call
+that still runs tv9 under `RAW_COMPARE`. It finds two sites, exactly the two open change requests:
+
+- 1,987 calls of `volume_dq` from `sutr_volatility.vol_dq` (M10);
+- 3 calls of `manual_cost_zero` from `sutr_risk.cost_params` (M22).
+
+**Raw float operators outside the round-2 files.** These are not in the scope of this verification. They are change
+requests for the owners of those files:
+
+1. **`sutr_risk.pick_stop` (M22).** The stop-band tests on b = d/A (`d > 0`, `d < STOP_B_MIN`, `d >= STOP_B_MIN`, `d <= STOP_B_MAX`) are raw in both modes, while M23's N12 band `0.5 <= b <= 8` is converted. At a band edge within 5e-10, M22's pick and M23's N12 can disagree under tv9. A pool 1e-10 beyond C also counts as a skipped candidate (`stopSkip`). These tests should take `m22_compare`. The `A > 0` guards in `pick_stop` / `crr_prime` agree on engine bars: M01's `dataOK` already requires round9(A) > 0 under tv9.
+2. **`sutr_forecast.step_m20` (M20).** `As > 0` tests ATR14 at the anchor bar s = t − k. That bar can be a non-engine bar, for example in a flat line where tv9 rounds A to 0, so it should take `m20_compare`. `at > 0` agrees on engine bars, for the same `dataOK` reason. `neff >= FQS_N0` is tie-safe, because n_eff = ncov·S/H is an integer over H. The module docstring AF-8 is stale: it says raw is the default, but the default is tv9 (`_compare_mode`).
+3. **`sutr_volatility.vol_dq` (M10).** `not wv > 0.0` is raw. It belongs with the open `volume_dq` request.
+4. **`sutr_types.Liq.distance`.** The `a <= 0` guard is used by `step_m17`'s distance cache. It is harmless on engine bars, for the same `dataOK` reason.
+5. **`sutr_ranking` diagnostics.** The `rankViol` check and the N11 `approach_distance` (`p >= 0.5` on a grid) are diagnostics or display only.
+
+### (3) Five-plus traces of tv9-vs-raw record differences (synthetic only)
+
+**SYN-V72** (`trace/syn_v.py`, seed 7) is 2,000 1h BTC bars:
+
+- bars 0-599: a random walk on a 0.01 grid;
+- bars 600-999: flat;
+- bars 1000-1199: a random walk;
+- bars 1200-1999: a random walk where every 17th bar retests the prior 20-bar high or low at ±2e-10, and every 23rd bar closes 2e-10 above the prior 10-bar high;
+- bars 1500-1559: volume 1e-12.
+
+So near ties appear at price magnitude (2.9e4), not only near 0. The flags `flat`, `tiny` and `ties` switch the
+segments on.
+
+**Overall.** The default and `RAW_COMPARE` digests are `d8fd1d22bcd42ec9…` and `259651e58597b2b2…`: 100 of the 133
+fields differ somewhere, and the invariants are 0 in both modes.
+
+**Method.** Each trace below sets one key raw. The traced bar is the first bar where any record field differs, so the
+state before it is identical in both runs. `tracer.py` wraps every per-scalar helper and logs each tv9 call whose
+result differs from raw on the same operands. M02 / M01 Phase A and M03 work on arrays, so those three were read
+directly from the series.
+
+| # | Segments, key | Bar | Fields at the bar: tv9 vs raw | Site and operands | round9 |
+|---|---|---|---|---|---|
+| 1 | flat, `m02_compare` | 943 | `lvr` na vs −21.97894, `uBl` na vs 2.93e-05 (only these 2 fields over the run) | M02 `lvr_of` / `u_of` `A > 0`: A = atr14 = 4.953312e-10 | 0.0 (bar 942: 5.334e-10 → 1e-9, modes agree) |
+| 2 | flat, `m01_compare` | 943 | `dataOK` 0 vs 1, `engine` 0 vs 1, and 6 fields that follow (27 over the run) | M01 `data_ok` `A > 0`, same A | 0.0 |
+| 3 | tiny, `m01_compare` | 1,549 | `dqCode` 336 vs 80 (only field, bars 1,549-1,559) | `volume_dq` `Σ50 nz(volume) == 0`: Σ = 5e-11 | 0.0 == 0.0, DEGRADED |
+| 4 | ties, `m06_compare` | 1,207 | `tgtDn` 28826.14 vs 28779.42, `lifeEvDn` 0 vs 8, `alertMask` 0 vs 896, `stop`, `crrP`, `pDispDn`, … (26 fields) | M06 `Cmp.traded` side −1 `low < P`: 28826.1399999998 < 28826.14 | both 28826.14: not swept under tv9 |
+| 5 | ties, `m04_compare` | 1,224 | `insertBar` 1 vs 0, `nPool` 17 vs 16, `nReg`, `nRegions`, `r67Dec` / `r67DecN` 2 vs 1 | `_Bar04.arrival_ok` → `_traded` side +1 `high > P` (also `step_m04` line 1134): 28998.8100000002 > 28998.81 | both 28998.81: the level arrives under tv9, rejected under raw |
+| 6 | ties, `m03_compare` | 1,259 | `insertBar` 1 vs 0, `nPool` 19 vs 18 | M03 swing (5) pivot high at bar 1,254 (28982.24), confirmed at 1,259. Bar 1,258's high is 28982.2400000002. | both 28982.24: under tv9 bar 1,254 is not beaten (the earliest wins), so the pivot and its M04 insert (key 2898224) exist; under raw they do not |
+
+At bar 1,224 the tracer also logs the M26 oracle `_traded` mirror on the same operands. That run has M26 in tv9 and
+M04 raw, and its invariants stay 0.
+
+### (4) Digest-only mode
+
+Each pair of runs below ran at the same time, nice 10, with other agents' PineTS jobs on the 4 CPUs. Peak RSS is
+`ru_maxrss`.
+
+| Run | Records | Digest | Engine s | Peak RSS | RSS sampled every 2 s, first → last |
+|---|---|---|---|---|---|
+| NQ 1h full | memory | `ff225fd9031a8382dddc9f62298867dea77a08fd47da02bd52a69634d0a268b4` | 43.3 | 153.8 MB | not sampled |
+| NQ 1h full | `--digest-only` | same | 41.2 | 144.4 MB | not sampled |
+| ES 5m full | memory | `40de270cea549d32dccb9e06051c4f44c44077bdb8a45efb778132ed443ed4dc` | 98.3 | 205.6 MB | 147 → 201 MB |
+| ES 5m full | `--digest-only` | same | 100.4 | 166.2 MB | 147 → 162 MB |
+
+- **Temporary directories.** `--digest-only` removed its temporary directory after each run.
+- **Memory.** In memory, RSS grows about 3.2 KB per bar. Streaming, it grows about 0.9 KB per bar. That rest is state outside the record and is consistent with `Engine.alerts`, which held 9,908 alert dicts on ES.
+- **Record values are immutable.** The value types in every field, nested tuple elements included, are int, float, None and tuple only (SYN-V72, both modes). So a chunk written early equals the final value.
+- **Stream equals memory on SYN-V72.** The streamed digest equals the memory digest with chunk 37 and with chunk 4,096, in both modes, and `read_stream` returns the memory record field by field.
+
+### (5) Unit tests
+
+The full loop on the live tree with the fix passes: **19 files, 816 tests** (815 + `TestReachBucketCompare`). The one
+skip is `TestRawComparePreRound2`. Run separately with `SUTR_LONG=1`, it passes after the fix.

@@ -404,11 +404,20 @@ def _opt(x: Any) -> float:
     return NaN if x is None else float(x)
 
 
-def _reach(p: float, bo: BarOutputs, best: Any) -> float:
+def _reach_mode(c: RunContext) -> str:
+    """R-72: the bucket edges of plots 9-10 are operators of the K4 readout rule, the rule of the M25 label
+    (sutr_visual._reach_tail), so they read scenario "m25_compare" ("tv9" default; "raw" = the PineTS diagnostic)."""
+    v = (c.scenario or {}).get("m25_compare", "tv9")
+    if v not in ("tv9", "raw"):
+        raise ValueError(f"scenario['m25_compare'] must be one of ('tv9', 'raw'), got {v!r}")
+    return v
+
+
+def _reach(c: RunContext, p: float, bo: BarOutputs, best: Any) -> float:
     """Plots 9-10 (DOL §10.4-§10.5; calibration ECR-1): p^disp only when the K4 gate is ON and clause (g) holds for
     the bucket b(clamp(d, 0.25, 6)) of the displayed target (M21ResolveOutX.gBucket, the last gate evaluation); na
     otherwise, with no target or outside the buckets. An M21 output without gBucket (a test stand-in) is read as the
-    gate alone."""
+    gate alone. The bucket uses _reach_mode(c), so RAW_COMPARE switches it with the label (R-72 verification)."""
     r = bo.m21r
     if r is None or not r.k4On or best is None:
         return NaN
@@ -416,7 +425,7 @@ def _reach(p: float, bo: BarOutputs, best: Any) -> float:
     if g is None:
         return p
     d = float(getattr(best, "dAtr", NaN))
-    b = bucket_of(min(max(d, 0.25), 6.0)) if d == d else None
+    b = bucket_of(min(max(d, 0.25), 6.0), _reach_mode(c)) if d == d else None
     return p if (b is not None and bool(g.get(b, False))) else NaN
 
 
@@ -496,9 +505,9 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("dsUp", "Draw Score ▲ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _opt(o.m17.dsUp), src=DW + " 7"),
     RecField("dsDn", "Draw Score ▼ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _opt(o.m17.dsDn), src=DW + " 8"),
     RecField("reachUp", "Reach ▲ H [K4·L4, na until calibrated]", PERSIST, "E10",
-             lambda c, e, b, o: _reach(o.m17.pDispUp, o, o.m17.bestUp), src=DW + " 9 (ECR-1)"),
+             lambda c, e, b, o: _reach(c, o.m17.pDispUp, o, o.m17.bestUp), src=DW + " 9 (ECR-1)"),
     RecField("reachDn", "Reach ▼ H [K4·L4, na until calibrated]", PERSIST, "E10",
-             lambda c, e, b, o: _reach(o.m17.pDispDn, o, o.m17.bestDn), src=DW + " 10 (ECR-1)"),
+             lambda c, e, b, o: _reach(c, o.m17.pDispDn, o, o.m17.bestDn), src=DW + " 10 (ECR-1)"),
     RecField("stop", "Stop price [L3]", PERSIST, "E14", lambda c, e, b, o: o.m23.stopShown, src=DW + " 11 (AI-R1)"),
     RecField("crrP", "CRR′ [L2]", PERSIST, "E14", lambda c, e, b, o: o.m23.crrPShown, src=DW + " 12 (AI-R1)"),
     RecField("rangeQ10", "Range q10 at H [L2]", PERSIST, "E12", lambda c, e, b, o: o.m20.rangeQ10, src=DW + " 13"),

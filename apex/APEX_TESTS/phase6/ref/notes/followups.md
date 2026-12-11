@@ -219,8 +219,16 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
    - `sutr_volatility.vol_dq` calls `sutr_foundation.volume_dq` without `m10_compare`;
    - `sutr_risk.cost_params` calls `manual_cost_zero` without `m22_compare`.
 
-   Both tests therefore stay `tv9` under `RAW_COMPARE`; neither reaches a record field on the data-lab sets. Reading
-   R-L24 (README "Open items") records a possible class (d) case: "farthest" and "strictly nearer" compare abs(P − C)
+   Both tests therefore stay `tv9` under `RAW_COMPARE`; neither reaches a record field on the data-lab sets.
+   **Independent verification (2026-12-11, `notes/r72_coverage.md` last section).** `RAW_COMPARE` reproduces
+   ecef1cd's digests bit for bit on the four sets. One defect was fixed: `sutr_engine._reach` (plots 9-10) bucketed
+   with tv9 in both modes and now reads `m25_compare` (test `TestReachBucketCompare`). Dynamically, the two calls
+   above are the only helper calls that stay tv9 under `RAW_COMPARE`. The verification adds these change requests:
+   - `sutr_risk.pick_stop`: the stop band on b = d/A is raw; M23's N12 band is converted;
+   - `sutr_forecast.step_m20`: `As > 0` at the anchor bar is raw; the AF-8 docstring is stale;
+   - `sutr_volatility.vol_dq`: `not wv > 0.0` is raw.
+
+   Reading R-L24 (README "Open items") records a possible class (d) case: "farthest" and "strictly nearer" compare abs(P − C)
    in price, not divided by A_t or atrE.
 2. **R-67 native export (P6-S1, VP-R3, AC-5). Done (2026-12-11, ARCH §20.2 R-93).** Record rows 115-133 export, per
    side, the selection inputs (displayed target, nearest in-band live candidate, 2-bar challenger, each with key, wS,
