@@ -1,0 +1,224 @@
+//@version=6
+// S15 verifier twin (NOT APEX; written by the ref_s15_o7 verifier from ARCH §12.8 and MATH F-64, F-65, F-67).
+// Toy markers every 97 bars (FAST: decision = emission bar; BALANCED: decision = emission bar - 1), their mirrors,
+// the F-65 placebo on tau mod H = 0 slots from bar 513 (every 7th slot skipped, code 2), one O7 engine for all
+// roles, rings of `ringN` closed records per role, the paired-block verdict, the S15O stream and PARITY S15 plots.
+// Purpose: run ref_s15_o7.py `check` on genuine PineTS output (transport, str.tostring, PineTS store rounding).
+indicator("S15 O7 verifier twin", overlay = true)
+int H = input.int(60, "H")
+bool bal = input.bool(false, "BALANCED toy markers")
+int ringN = input.int(300, "ring")
+int every = input.int(97, "toy marker spacing (bars)")
+bool exitByAssign = input.bool(true, "exit price via := (PineTS rounds it)")
+float rtTicks = input.float(3.65, "BASE round trip ticks")
+float tick = syminfo.mintick
+float A = ta.atr(14)
+int tfs = timeframe.in_seconds()
+int tau = int(math.floor(time / (tfs * 1000)))
+// F-48 with the RT_pine amendment, CME rho 0.68
+int Sp = math.max(1, int(math.round(H / 12.0)))
+int Wcal = math.max(10000, 1300 * Sp)
+int Bd = int(math.round(86400.0 / tfs))
+float Wblk = math.max(math.max(2.0 * H, math.min(math.max(4.0 * H, Bd), Wcal / 25.0)), math.ceil(Wcal / 250.0))
+int Wtau = int(math.ceil(Wblk / 0.68))
+
+type Trade
+    string role
+    int bar0
+    int side
+    float C
+    float T
+    float I
+    float c
+    int blk
+    int geo
+
+var array<Trade> book = array.new<Trade>()
+var array<float> geoA = array.new_float()
+var array<float> geoB = array.new_float()
+var array<float> rgM = array.new_float()
+var array<int> rbM = array.new_int()
+var array<float> rgP = array.new_float()
+var array<int> rbP = array.new_int()
+var array<int> rgeoP = array.new_int()
+var int nInv = 0
+var int nSkip = 0
+var float vNM = 0
+var float vNP = 0
+var float vG = 0
+var float vD = na
+var float vH = na
+var float vV = -1
+var float vNeff = na
+
+f_hash(int t) =>
+    int P = 67108859
+    int x = t % P
+    int h1 = (x * x + 12345) % P
+    int h2 = (h1 * h1 + 54321) % P
+    h2 > P / 2 ? 1 : -1
+
+f_num(float x) =>
+    str.tostring(x, "#.################")
+
+f_open(Trade tr, string extra) =>
+    tr.role + "," + str.tostring(tr.side) + "," + f_num(tr.C) + "," + f_num(tr.T) + "," + f_num(tr.I) + "," + f_num(tr.c) + extra + ";"
+
+f_u(float v) =>
+    float w = math.max(v, 0.0)
+    math.sqrt((w + 10.0) * math.log((w + 10.0) / (10.0 * 0.05 * 0.05)))
+
+if barstate.isconfirmed and not na(A)
+    string msg = ""
+    bool changed = false
+    // 1. closes (ARCH §4.2 E14: resolve before opens), pushed to the rings in open order
+    int n = book.size()
+    array<int> gone = array.new_int()
+    if n > 0
+        for i = 0 to n - 1
+            Trade tr = book.get(i)
+            int e = tr.bar0 + 1
+            int st = 0
+            float px = na
+            float fill = open[bar_index - e]
+            int d = tr.side
+            if bar_index == e and (d * (open - tr.I) <= 0 or d * (tr.T - open) <= 0)
+                st := 4
+            else
+                bool gs = bar_index > e and d * (open - tr.I) <= 0
+                bool gt = bar_index > e and d * (open - tr.T) >= 0
+                bool sh = d == 1 ? low <= tr.I : high >= tr.I
+                bool th = d == 1 ? high >= tr.T + tick : low <= tr.T - tick
+                st := gs ? 2 : gt ? 1 : sh ? 2 : th ? 1 : bar_index == tr.bar0 + H ? 3 : 0
+                if exitByAssign
+                    px := gs or gt ? open : sh ? tr.I : th ? tr.T : close
+            if st != 0
+                bool gs2 = bar_index > e and d * (open - tr.I) <= 0
+                bool gt2 = bar_index > e and d * (open - tr.T) >= 0
+                bool sh2 = d == 1 ? low <= tr.I : high >= tr.I
+                float pxx = st == 4 ? na : exitByAssign ? px : gs2 or gt2 ? open : st == 2 and sh2 ? tr.I : st == 1 ? tr.T : close
+                float S = math.abs(tr.C - tr.I)
+                float netR = st == 4 ? na : (d * (pxx - fill) - tr.c) / S
+                msg += "Z," + tr.role + "," + str.tostring(tr.bar0) + "," + str.tostring(st) + "," + f_num(fill) + "," + f_num(pxx) + "," + f_num(netR) + ";"
+                nInv += st == 4 ? 1 : 0
+                gone.push(i)
+                if st != 4
+                    float g = d * (pxx - fill) / S
+                    if tr.role == "M"
+                        rgM.push(g)
+                        rbM.push(tr.blk)
+                        changed := true
+                    else if tr.role == "P"
+                        rgP.push(g)
+                        rbP.push(tr.blk)
+                        rgeoP.push(tr.geo)
+                        changed := true
+    if gone.size() > 0
+        for j = gone.size() - 1 to 0
+            book.remove(gone.get(j))
+    while rgM.size() > ringN
+        rgM.shift()
+        rbM.shift()
+    while rgP.size() > ringN
+        rgP.shift()
+        rbP.shift()
+        rgeoP.shift()
+    // 2. verdict (MATH F-67 as amended: gross R, paired blocks), recomputed when a ring changed
+    if changed
+        int nM = rgM.size()
+        float sM = 0.0
+        if nM > 0
+            for i = 0 to nM - 1
+                sM += rgM.get(i)
+        int nP = 0
+        float sP = 0.0
+        int nPa = rgP.size()
+        if nPa > 0
+            for i = 0 to nPa - 1
+                if rgeoP.get(i) == 1
+                    nP += 1
+                    sP += rgP.get(i)
+        float muM = nM > 0 ? sM / nM : na
+        float muP = nP > 0 ? sP / nP : na
+        map<int, float> dM = map.new<int, float>()
+        map<int, float> dP = map.new<int, float>()
+        map<int, int> blocks = map.new<int, int>()
+        float ss = 0.0
+        if nM > 0
+            for i = 0 to nM - 1
+                int b = rbM.get(i)
+                dM.put(b, (dM.contains(b) ? dM.get(b) : 0.0) + rgM.get(i) - muM)
+                blocks.put(b, 1)
+                ss += math.pow(rgM.get(i) - muM, 2)
+        if nPa > 0
+            for i = 0 to nPa - 1
+                if rgeoP.get(i) == 1
+                    int b = rbP.get(i)
+                    dP.put(b, (dP.contains(b) ? dP.get(b) : 0.0) + rgP.get(i) - muP)
+                    blocks.put(b, 1)
+        int G = blocks.size()
+        int GM = dM.size()
+        float VM = 0.0
+        if GM >= 2
+            for k in dM.keys()
+                VM += math.pow(dM.get(k), 2)
+            VM := GM / (GM - 1.0) * VM
+        float deff = GM >= 2 and ss > 0 ? math.max(1.0, VM / ss) : 1.0
+        vNM := nM
+        vNP := nP
+        vG := G
+        vNeff := nM > 0 ? nM / deff : na
+        vD := na
+        vH := na
+        vV := -1
+        if nM >= 2 and nP >= 2 and G >= 2
+            float VD = 0.0
+            for k in blocks.keys()
+                float x = (dM.contains(k) ? dM.get(k) : 0.0) / nM - (dP.contains(k) ? dP.get(k) : 0.0) / nP
+                VD += x * x
+            VD := G / (G - 1.0) * VD
+            float dh = muM - muP
+            float hw = f_u(nM * nM * VD) / nM
+            vD := dh
+            vH := hw
+            if vNeff >= 30 and G >= 20
+                vV := dh - hw > 0.02 ? 1 : dh + hw < -0.02 ? 2 : (dh - hw > -0.02 and dh + hw < 0.02) ? 3 : 4
+    // 3. toy marker and its mirror
+    if bar_index >= 20 and bar_index % every == 50 % every
+        int s = (bar_index / every) % 2 == 0 ? 1 : -1
+        float Cd = bal ? close[1] : close
+        float Ad = bal ? A[1] : A
+        float T = math.round_to_mintick(Cd + s * 2.2 * Ad)
+        float I = math.round_to_mintick(Cd - s * 1.7 * Ad)
+        int blk = int(math.floor(tau / Wtau))
+        book.push(Trade.new("M", bar_index, s, Cd, T, I, rtTicks * tick, blk, -1))
+        book.push(Trade.new("R", bar_index, -s, Cd, I, T, rtTicks * tick, blk, -1))
+        geoA.push(math.abs(T - Cd) / Ad)
+        geoB.push(math.abs(Cd - I) / Ad)
+        msg += f_open(book.get(book.size() - 2), "," + f_num(Ad) + "," + (bal ? "1" : "0"))
+        msg += f_open(book.get(book.size() - 1), "")
+    // 4. placebo slot
+    if bar_index >= 513 and tau % H == 0
+        if tau % (7 * H) == 0
+            nSkip += 1
+            msg += "K,2;"
+        else
+            int s = f_hash(tau)
+            int k = geoA.size()
+            float a = k >= 30 ? array.median(geoA.slice(k - 30, k)) : 2.0
+            float b = k >= 30 ? array.median(geoB.slice(k - 30, k)) : 1.9
+            book.push(Trade.new("P", bar_index, s, close, close + s * a * A, close - s * b * A, rtTicks * tick, int(math.floor(tau / Wtau)), k >= 30 ? 1 : 0))
+            msg += f_open(book.get(book.size() - 1), "," + f_num(A) + "," + (k >= 30 ? "1" : "0"))
+    if str.length(msg) > 0
+        alert("S15O|v1|" + str.tostring(bar_index) + "|" + msg, alert.freq_all)
+
+plot(book.size(), "PARITY S15 open", display = display.data_window)
+plot(vNM, "PARITY S15 nM", display = display.data_window)
+plot(vNP, "PARITY S15 nP", display = display.data_window)
+plot(vG, "PARITY S15 G", display = display.data_window)
+plot(vD, "PARITY S15 dHat", display = display.data_window)
+plot(vH, "PARITY S15 h", display = display.data_window)
+plot(vV, "PARITY S15 verdict", display = display.data_window)
+plot(vNeff, "PARITY S15 neffM", display = display.data_window)
+plot(nInv, "PARITY S15 inv", display = display.data_window)
+plot(nSkip, "PARITY S15 skip", display = display.data_window)

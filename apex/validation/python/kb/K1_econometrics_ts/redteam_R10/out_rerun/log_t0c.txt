@@ -1,0 +1,8 @@
+RLS lambda=1.0 P0=1e+08 symmetrise=False: max |b_RLS - b_weightedLS| = 1.31e-07; min eigenvalue of P = 0.0003
+RLS lambda=1.0 P0=1e+08 symmetrise=True: max |b_RLS - b_weightedLS| = 3.44e-12; min eigenvalue of P = 0.0003
+RLS lambda=1.0 P0=1e+04 symmetrise=False: max |b_RLS - b_weightedLS| = 1.81e-08; min eigenvalue of P = 0.0003
+RLS lambda=1.0 P0=1e+04 symmetrise=True: max |b_RLS - b_weightedLS| = 1.81e-08; min eigenvalue of P = 0.0003
+RLS lambda=0.995 P0=1e+08 symmetrise=False: max |b_RLS - b_weightedLS| = 4.33e-01; min eigenvalue of P = -0.0331
+RLS lambda=0.995 P0=1e+08 symmetrise=True: max |b_RLS - b_weightedLS| = 2.22e-16; min eigenvalue of P = 0.0042
+RLS lambda=0.995 P0=1e+04 symmetrise=False: max |b_RLS - b_weightedLS| = 4.97e-06; min eigenvalue of P = 0.0042
+RLS lambda=0.995 P0=1e+04 symmetrise=True: max |b_RLS - b_weightedLS| = 7.90e-14; min eigenvalue of P = 0.0042

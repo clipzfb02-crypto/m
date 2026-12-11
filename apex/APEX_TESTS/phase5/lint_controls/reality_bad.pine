@@ -1,0 +1,77 @@
+//@version=6
+// Control for reality_apex.mjs: every Pine-reality check must fire here (lint_selftest.sh fixes the counts).
+// Not a script to compile: RC-PLOT exceeds the 64 plot counts on purpose.
+indicator("reality control bad", overlay = true)
+
+// RC-PLOT (2): 32 parity plots with a series colour (64 counts, 32 > 31 parity) + 1 alertcondition = 65 > 64
+color dynCol = close > open ? color.green : color.red
+plot(close, "PARITY 01", color = dynCol)
+plot(close, "PARITY 02", color = dynCol)
+plot(close, "PARITY 03", color = dynCol)
+plot(close, "PARITY 04", color = dynCol)
+plot(close, "PARITY 05", color = dynCol)
+plot(close, "PARITY 06", color = dynCol)
+plot(close, "PARITY 07", color = dynCol)
+plot(close, "PARITY 08", color = dynCol)
+plot(close, "PARITY 09", color = dynCol)
+plot(close, "PARITY 10", color = dynCol)
+plot(close, "PARITY 11", color = dynCol)
+plot(close, "PARITY 12", color = dynCol)
+plot(close, "PARITY 13", color = dynCol)
+plot(close, "PARITY 14", color = dynCol)
+plot(close, "PARITY 15", color = dynCol)
+plot(close, "PARITY 16", color = dynCol)
+plot(close, "PARITY 17", color = dynCol)
+plot(close, "PARITY 18", color = dynCol)
+plot(close, "PARITY 19", color = dynCol)
+plot(close, "PARITY 20", color = dynCol)
+plot(close, "PARITY 21", color = dynCol)
+plot(close, "PARITY 22", color = dynCol)
+plot(close, "PARITY 23", color = dynCol)
+plot(close, "PARITY 24", color = dynCol)
+plot(close, "PARITY 25", color = dynCol)
+plot(close, "PARITY 26", color = dynCol)
+plot(close, "PARITY 27", color = dynCol)
+plot(close, "PARITY 28", color = dynCol)
+plot(close, "PARITY 29", color = dynCol)
+plot(close, "PARITY 30", color = dynCol)
+plot(close, "PARITY 31", color = dynCol)
+plot(close, "PARITY 32", color = dynCol)
+alertcondition(close > open, "Up bar", "up")
+
+// RC-GLOB (3): a function reassigns a global; a function reassigns an undeclared name; a function reassigns its
+// own parameter (user_defined_functions.md: "cannot ... reassign function parameters")
+var int gCount = 0
+f_bump() =>
+    gCount := gCount + 1
+    gCount
+f_typo() =>
+    undeclaredX := 1
+    0
+f_clampLen(int len) =>
+    if len < 1
+        len := 1
+    len
+
+// RC-HIST (3): ta.* in a global if block; a history-dependent function called in a global if block;
+// a literal history offset beyond max_bars_back
+f_lagged(float x) =>
+    float y = x * 2.0
+    y[1]
+if close > open
+    float s = ta.sma(close, 5)
+if barstate.isconfirmed
+    float z = f_lagged(close)
+float far = close[600]
+// review item only (not a finding): ta.* inside a ?: branch
+float lz = close > open ? ta.ema(close, 3) : na
+
+// RC-COLL (3): no stated maximum; a cap above the array limit; a cap above the map limit
+var array<float> a1 = array.new<float>()
+var array<float> a2 = array.new<float>()   // cap 200,000
+var map<int, int> m1 = map.new<int, int>() // cap 60000
+
+// RC-DRAW (2): a past x not clamped by f_x; a future x beyond bar_index + 500
+if barstate.islast
+    line.new(bar_index - 10, close, bar_index, close)
+    label.new(bar_index + 600, close, "far")

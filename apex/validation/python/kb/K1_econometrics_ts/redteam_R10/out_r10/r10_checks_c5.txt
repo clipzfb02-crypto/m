@@ -1,0 +1,4 @@
+
+=== C5 T8 prefix (no-lookahead) test on features ===
+  NQ 1h: max |feature(full history) - feature(prefix ending at t)| over 5 cut points x 14 features = 0.00e+00
+  target uses close[t+12] by construction (fwd = lc.shift(-12) - lc); train/test purge of 12 rows checked in code

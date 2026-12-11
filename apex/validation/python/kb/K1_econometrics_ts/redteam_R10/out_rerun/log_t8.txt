@@ -1,0 +1,107 @@
+NQ done: n=6235
+ES done: n=6234
+YM done: n=6234
+RTY done: n=6234
+CL done: n=4484
+BTC done: n=79021
+
+-- in-sample OLS diagnostics (train) --
+sym  n_train     R2  adjR2    F_p  BP_p  White_p     DW  LB12_p  nsig_classical  nsig_HAC  vif_slope20  vif_roc20  vif_emaslope20  vif_max  trio_sign_flips  all_sign_flips                           trio_coef_h1_h2
+ NQ     3729 0.0058 0.0023 0.0618   0.0      0.0 0.1663     0.0               0         0       9.7913    13.0528         24.3939  24.3939                1               7 -3.672/+0.031;+0.452/+0.977;+2.281/+3.685
+ ES     3728 0.0080 0.0045 0.0052   0.0      0.0 0.1692     0.0               3         0       9.0076    11.8529         23.4780  23.4780                1              10 -2.686/+1.302;+1.728/+3.619;+0.856/+1.648
+ YM     3728 0.0080 0.0045 0.0051   0.0      0.0 0.1753     0.0               3         0       8.7828    11.9491         22.9240  22.9240                3               9 -1.671/+0.567;-1.371/+1.268;+4.040/-4.851
+RTY     3728 0.0089 0.0055 0.0015   0.0      0.0 0.1699     0.0               3         1       8.7271    11.4446         21.7862  21.7862                2               8 -0.216/+5.183;-1.163/+1.508;-2.213/-6.337
+ CL     2678 0.0106 0.0057 0.0081   0.0      0.0 0.1728     0.0               1         0       8.6417    10.6878         23.2645  23.2645                2               7 +0.221/+1.518;+1.799/-0.237;+3.216/-2.191
+BTC    47400 0.0139 0.0136 0.0000   0.0      0.0 0.1719     0.0               8         4       8.5801    11.3246         22.8900  22.8900                1               4 +4.151/+1.523;+0.434/-0.344;+1.760/+7.027
+
+-- OOS mean models (R2 vs zero; DM t vs zero, HAC lag 12) --
+sym                    model   oosR2    dm_t  n_nonzero
+ NQ                     zero  0.0000  0.0000        NaN
+ NQ               train_mean -0.0108  1.2247        NaN
+ NQ                      OLS -0.0077  0.7357        NaN
+ NQ                    Huber -0.0214  1.3604        NaN
+ NQ                    Ridge -0.0099  1.1091        NaN
+ NQ                    Lasso -0.0108  1.2247        0.0
+ NQ               ElasticNet -0.0108  1.2247        0.0
+ NQ            OLS_rawtarget -0.0357  1.9343        NaN
+ NQ WLS_rawtarget(w=1/sig^2) -0.0159  1.3170        NaN
+ ES                     zero  0.0000  0.0000        NaN
+ ES               train_mean -0.0106  1.2880        NaN
+ ES                      OLS -0.0171  1.3903        NaN
+ ES                    Huber -0.0300  1.6476        NaN
+ ES                    Ridge -0.0103  1.1986        NaN
+ ES                    Lasso -0.0106  1.2880        0.0
+ ES               ElasticNet -0.0106  1.2880        0.0
+ ES            OLS_rawtarget -0.0724  3.1349        NaN
+ ES WLS_rawtarget(w=1/sig^2) -0.0316  2.1165        NaN
+ YM                     zero  0.0000  0.0000        NaN
+ YM               train_mean -0.0032  0.5047        NaN
+ YM                      OLS -0.0181  1.4627        NaN
+ YM                    Huber -0.0165  1.2892        NaN
+ YM                    Ridge -0.0034  0.5262        NaN
+ YM                    Lasso -0.0032  0.5047        0.0
+ YM               ElasticNet -0.0032  0.5047        0.0
+ YM            OLS_rawtarget -0.0751  2.6246        NaN
+ YM WLS_rawtarget(w=1/sig^2) -0.0509  1.7443        NaN
+RTY                     zero  0.0000  0.0000        NaN
+RTY               train_mean  0.0002 -0.0491        NaN
+RTY                      OLS -0.0035  0.3371        NaN
+RTY                    Huber -0.0033  0.2632        NaN
+RTY                    Ridge  0.0012 -0.3202        NaN
+RTY                    Lasso  0.0002 -0.0491        0.0
+RTY               ElasticNet  0.0002 -0.0491        0.0
+RTY            OLS_rawtarget -0.0374  1.9655        NaN
+RTY WLS_rawtarget(w=1/sig^2) -0.0079  0.5065        NaN
+ CL                     zero  0.0000  0.0000        NaN
+ CL               train_mean -0.0022  1.9819        NaN
+ CL                      OLS -0.0615  3.4758        NaN
+ CL                    Huber -0.0321  2.4549        NaN
+ CL                    Ridge -0.0030  2.0915        NaN
+ CL                    Lasso -0.0022  1.9819        0.0
+ CL               ElasticNet -0.0022  1.9819        0.0
+ CL            OLS_rawtarget -0.0319  3.2230        NaN
+ CL WLS_rawtarget(w=1/sig^2) -0.0699  3.9405        NaN
+BTC                     zero  0.0000  0.0000        NaN
+BTC               train_mean -0.0014  0.7496        NaN
+BTC                      OLS -0.0053  1.2576        NaN
+BTC                    Huber -0.0023  0.7996        NaN
+BTC                    Ridge -0.0047  1.1416        NaN
+BTC                    Lasso -0.0048  1.1594       12.0
+BTC               ElasticNet -0.0045  1.1094       10.0
+BTC            OLS_rawtarget -0.0192  2.9124        NaN
+BTC WLS_rawtarget(w=1/sig^2) -0.0020  0.3797        NaN
+
+-- logistic --
+sym  ll_model  ll_base  ll_gain     auc
+ NQ   0.69589  0.69491 -0.00098 0.51391
+ ES   0.70116  0.69519 -0.00597 0.50350
+ YM   0.71050  0.69494 -0.01556 0.47461
+RTY   0.69485  0.69392 -0.00093 0.54271
+ CL   0.71183  0.69065 -0.02118 0.50058
+BTC   0.69678  0.69503 -0.00174 0.52798
+
+-- quantile regression --
+sym  tau  pinball_model  pinball_uncond  gain_pct  coverage_model  coverage_uncond
+ NQ  0.1         0.1772          0.1865    4.9836          0.1171           0.1331
+ NQ  0.5         0.3441          0.3448    0.2074          0.5273           0.5297
+ NQ  0.9         0.1535          0.1715   10.4734          0.9262           0.8933
+ ES  0.1         0.1351          0.1381    2.1878          0.1219           0.1255
+ ES  0.5         0.2567          0.2574    0.2713          0.5305           0.5373
+ ES  0.9         0.1135          0.1314   13.6226          0.9326           0.8909
+ YM  0.1         0.1227          0.1284    4.4188          0.1259           0.1287
+ YM  0.5         0.2529          0.2526   -0.1305          0.5273           0.5317
+ YM  0.9         0.1174          0.1315   10.7312          0.9082           0.8917
+RTY  0.1         0.1953          0.2086    6.3714          0.1211           0.1307
+RTY  0.5         0.3926          0.3949    0.5702          0.5128           0.5188
+RTY  0.9         0.1792          0.2116   15.3151          0.8769           0.8705
+ CL  0.1         0.6365          0.6838    6.9059          0.1466           0.1761
+ CL  0.5         1.0761          1.0679   -0.7633          0.4309           0.4448
+ CL  0.9         0.6691          0.7439   10.0566          0.7447           0.7129
+BTC  0.1         0.3765          0.3955    4.7998          0.0911           0.0714
+BTC  0.5         0.6989          0.6989    0.0052          0.5324           0.5359
+BTC  0.9         0.3775          0.3999    5.5999          0.9181           0.9362
+
+P19 all mean models OOS R2 <= 0.5%: 6 of 6
+P20 logistic gain < 0.002: 6 of 6 ; AUC in [0.47,0.54]: 5
+P21 QR tails >=5% gain: 2 of 6 ; median <1% gain: 6
+P22 classical > HAC significance count: 5 of 6 ; max VIF trend trio > 10: 6

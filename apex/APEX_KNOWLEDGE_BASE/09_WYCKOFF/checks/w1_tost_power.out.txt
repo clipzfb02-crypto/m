@@ -1,0 +1,16 @@
+Part 1. Sample size for TOST at +/-3 pp (alpha 0.05 each side), true excess 0
+  SE inflation 1.00: pass at estimate 0 needs n > 661; 80% power n >= 2093; 90% power n >= 2645
+  SE inflation 1.08: pass at estimate 0 needs n > 771; 80% power n >= 2442; 90% power n >= 3086
+
+Part 2. Published cells (study wyckoff_sd §0.1): what each can exclude
+  cell                      n     excess   SE(published)  90%-CI                 smallest margin at est 0
+  spring, canonical set A   209    +0.007   0.032          [-0.046, +0.060]       +/-0.053
+  spring, canonical set B   301    +0.018   0.027          [-0.026, +0.062]       +/-0.044
+  spring, BTC               137    +0.022   0.040          [-0.044, +0.088]       +/-0.066
+  UTAD, set A               -      -0.024   0.038          [-0.087, +0.039]       +/-0.063
+  UTAD, set B               -      -0.049   0.032          [-0.102, +0.004]       +/-0.053
+  UTAD, BTC                 -      +0.079   0.044          [+0.007, +0.151]       +/-0.072
+
+Part 3. Tercile difference (WYK-X4): SE x sqrt(2); events per tercile needed to pass at a true 0
+  SE inflation 1.00: n per tercile > 1323
+  SE inflation 1.08: n per tercile > 1543

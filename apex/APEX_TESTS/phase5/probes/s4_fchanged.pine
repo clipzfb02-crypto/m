@@ -1,0 +1,19 @@
+//@version=6
+// S4 probe (behavioural/S4.sh B9): PineTS 0.13.1 evaluates the S0-S3 form of f_changedT,
+// `not na(t) and (na(t[1]) or t != t[1])` on a function argument, as true on every bar; the S4 form copies the
+// argument into a local first. Both must equal the same expression written at global scope, which PineTS evaluates
+// correctly. A "PROBE OLD" row that matches the global form would mean the PineTS defect is gone (re-check S0-S3).
+indicator("s4_fchanged probe")
+f_old(int t) =>
+    not na(t) and (na(t[1]) or t != t[1])
+f_new(int t) =>
+    int u = t
+    not na(u) and (na(u[1]) or u != u[1])
+int td = math.floor(time / 86400000)
+int tn = bar_index < 5 ? na : td
+bool gD = not na(td) and (na(td[1]) or td != td[1])
+bool gN = not na(tn) and (na(tn[1]) or tn != tn[1])
+plot(f_new(td) == gD ? 1 : 0, "PROBE NEW day")
+plot(f_new(tn) == gN ? 1 : 0, "PROBE NEW na-start")
+plot(f_old(td) == gD ? 1 : 0, "PROBE OLD day")
+plot(gD ? 1 : 0, "PROBE global day flag")

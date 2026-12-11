@@ -1,0 +1,167 @@
+//@version=6
+// APEX research prototype P3: online calibration of a target-hit rate (Beta-Binomial per distance bucket).
+// RESEARCH ONLY, not production code. The definitions are pre-registered in
+// apex/validation/python/experiments/E14_pine_prototypes/PREREG.md (P3).
+//
+// Outcome: a liquidity level is TOUCHED within H bars of the bar on which it was issued.
+//  - An up level counts as touched when high >= level, a down level when low <= level.
+//  - Probes issued at bar t are scored on bars t+1..t+H. A probe counts only when it RESOLVES: at its first touch
+//    (success) or at bar t+H without a touch (failure). Nothing is learned from unresolved probes (no lookahead).
+//
+// Estimate per distance bucket b (E4 §6: 7 buckets, edges 0.3 / 0.75 / 1.25 / 1.75 / 2.5 / 3.5 / 5 / 6 ATR):
+//   p_hat(d) = clamp(p0(d) + (K_b - E_b) / (m + n_b), 0, 1)
+//  - p0(d) = 2 * Phi(-d / (0.625 * sqrt(H))) is the Brownian reflection prior (E4 R2).
+//  - n_b = resolved probes, K_b = touches, E_b = sum of p0 over the resolved probes.
+//  - With p0 constant inside a bucket this is exactly the Beta-Binomial posterior mean under the prior
+//    Beta(m*p0, m*(1-p0)): (m*p0 + K) / (m + n) = p0 + (K - n*p0) / (m + n).
+//
+// Display rule: show a "probability" only if n_b >= N_min AND the Wilson 95% half-width on K_b/n_b is <= W AND at least
+// D_min distinct issue bars have a resolved probe. Otherwise show "Draw Score" (the prior, scaled 0-100, no % sign).
+//
+// The demo levels (prior 50-bar high and low) are placeholders for the DOL target.
+indicator("APEX proto P3 · online calibration", "P3 calib", overlay = true, max_labels_count = 2)
+
+// ----------------------------------------------------------------------------------------------------- inputs
+int   hIn    = input.int(20, "Resolution horizon H (bars)", minval = 5, maxval = 240)
+int   lvlLen = input.int(50, "Demo level lookback (bars)", minval = 5, maxval = 500)
+int   mIn    = input.int(50, "Prior strength m", minval = 0, maxval = 1000)
+int   nMin   = input.int(150, "N_min resolved per bucket", minval = 1)
+float wMax   = input.float(0.10, "Max Wilson half-width W", minval = 0.01, maxval = 0.5, step = 0.01)
+int   dMin   = input.int(500, "Min distinct issue bars", minval = 0)
+bool  showLb = input.bool(true, "Show label")
+
+const int   NB = 7
+const float Z  = 1.96
+
+var array<float> EDGES = array.from(0.3, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0, 6.0)
+
+// ----------------------------------------------------------------------------------------------------- helpers
+// Bucket index 0..6 for 0.3 <= d < 6, else -1.
+f_bucket(float d) =>
+    int b = -1
+    if not na(d) and d >= EDGES.get(0) and d < EDGES.get(NB)
+        for i = 0 to NB - 1
+            if d < EDGES.get(i + 1)
+                b := i
+                break
+    b
+
+// Standard normal CDF, Abramowitz & Stegun 26.2.17 (|error| < 7.5e-8). Pine has no built-in normal CDF.
+f_phi(float x) =>
+    float ax   = math.abs(x)
+    float t    = 1.0 / (1.0 + 0.2316419 * ax)
+    float pdf  = 0.3989422804014327 * math.exp(-0.5 * ax * ax)
+    float poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+    float up   = 1.0 - pdf * poly
+    x >= 0 ? up : 1.0 - up
+
+f_prior(float d, int h) =>
+    math.min(1.0, math.max(0.0, 2.0 * f_phi(-d / (0.625 * math.sqrt(h)))))
+
+// Wilson 95% half-width for k successes in n trials (na when n = 0).
+f_wilsonHw(int k, int n) =>
+    n > 0 ? Z * math.sqrt(k * (n - k) / n + Z * Z / 4.0) / (n + Z * Z) : na
+
+// ----------------------------------------------------------------------------------------------------- state
+type Probe
+    float level
+    int   side
+    int   issued
+    int   bucket
+    float p0
+
+var array<Probe>  pend    = array.new<Probe>()
+var array<int>    nB      = array.new<int>(NB, 0)
+var array<int>    kB      = array.new<int>(NB, 0)
+var array<float>  eB      = array.new<float>(NB, 0.0)
+var map<int, bool> seen   = map.new<int, bool>()       // issue bars with a resolved probe, kept only while they can still resolve
+var int           distinct = 0
+var int           pendMax  = 0
+
+float atr14 = ta.atr(14)
+float upLvl = ta.highest(high, lvlLen)[1]
+float dnLvl = ta.lowest(low, lvlLen)[1]
+float dUp   = na(atr14) or atr14 <= 0 or na(upLvl) ? na : (upLvl - close) / atr14
+float dDn   = na(atr14) or atr14 <= 0 or na(dnLvl) ? na : (close - dnLvl) / atr14
+int   bUp   = f_bucket(dUp)
+int   bDn   = f_bucket(dDn)
+
+if barstate.isconfirmed
+    // 1) resolve pending probes (iterate backwards so removal is safe)
+    int newIssueBars = 0
+    if pend.size() > 0
+        for i = pend.size() - 1 to 0
+            Probe p   = pend.get(i)
+            bool  hit = p.side == 1 ? high >= p.level : low <= p.level
+            if hit or bar_index >= p.issued + hIn
+                nB.set(p.bucket, nB.get(p.bucket) + 1)
+                kB.set(p.bucket, kB.get(p.bucket) + (hit ? 1 : 0))
+                eB.set(p.bucket, eB.get(p.bucket) + p.p0)
+                if not seen.contains(p.issued)
+                    seen.put(p.issued, true)
+                    newIssueBars += 1
+                pend.remove(i)
+    distinct += newIssueBars
+    // probes issued at bar_index - H have all resolved now, so that key can be dropped (keeps the map at <= H+1 keys)
+    seen.remove(bar_index - hIn)
+    // 2) issue new probes (one per side per bar, sides pooled)
+    if bUp >= 0
+        pend.push(Probe.new(upLvl, 1, bar_index, bUp, f_prior(dUp, hIn)))
+    if bDn >= 0
+        pend.push(Probe.new(dnLvl, -1, bar_index, bDn, f_prior(dDn, hIn)))
+    pendMax := math.max(pendMax, pend.size())
+
+// ----------------------------------------------------------------------------------------------------- current target and display rule
+bool  upFirst = bUp >= 0 and (bDn < 0 or dUp <= dDn)
+int   tB      = upFirst ? bUp : bDn
+float tD      = upFirst ? dUp : bDn >= 0 ? dDn : na
+float tLvl    = upFirst ? upLvl : bDn >= 0 ? dnLvl : na
+float tP0     = tB >= 0 ? f_prior(tD, hIn) : na
+int   tBi     = math.max(tB, 0)                      // index clamp: no out-of-bounds read whatever the branch evaluation order
+int   tN      = tB >= 0 ? nB.get(tBi) : na
+int   tK      = tB >= 0 ? kB.get(tBi) : na
+float tE      = tB >= 0 ? eB.get(tBi) : na
+float tPhat   = tB >= 0 ? math.min(1.0, math.max(0.0, tP0 + (tK - tE) / (mIn + tN))) : na
+float tHw     = tB >= 0 ? f_wilsonHw(tK, tN) : na
+bool  gate    = tB >= 0 and tN >= nMin and not na(tHw) and tHw <= wMax and distinct >= dMin
+
+var label lb = na
+if showLb and barstate.islast and not na(tLvl)
+    string txt = gate ? "P(touch ≤ " + str.tostring(hIn) + " bars) ≈ " + str.tostring(tPhat * 100, "#.0") + "%  [Wilson ±" + str.tostring(tHw * 100, "#.0") + " pp, n=" + str.tostring(tN) + "]" : "Draw Score " + str.tostring(math.round(tP0 * 100)) + "  (uncalibrated: n=" + str.tostring(tN) + ", need ≥" + str.tostring(nMin) + " and ±" + str.tostring(wMax * 100, "#") + " pp)"
+    if na(lb)
+        lb := label.new(bar_index, tLvl, txt, color = color.new(color.gray, 85), style = label.style_label_left, textcolor = color.gray, size = size.small)
+    else
+        label.set_xy(lb, bar_index, tLvl)
+        label.set_text(lb, txt)
+
+// ----------------------------------------------------------------------------------------------------- debug series (Data Window only)
+plot(nB.get(0), "n0", display = display.data_window)
+plot(nB.get(1), "n1", display = display.data_window)
+plot(nB.get(2), "n2", display = display.data_window)
+plot(nB.get(3), "n3", display = display.data_window)
+plot(nB.get(4), "n4", display = display.data_window)
+plot(nB.get(5), "n5", display = display.data_window)
+plot(nB.get(6), "n6", display = display.data_window)
+plot(kB.get(0), "k0", display = display.data_window)
+plot(kB.get(1), "k1", display = display.data_window)
+plot(kB.get(2), "k2", display = display.data_window)
+plot(kB.get(3), "k3", display = display.data_window)
+plot(kB.get(4), "k4", display = display.data_window)
+plot(kB.get(5), "k5", display = display.data_window)
+plot(kB.get(6), "k6", display = display.data_window)
+plot(eB.get(0), "e0", display = display.data_window)
+plot(eB.get(1), "e1", display = display.data_window)
+plot(eB.get(2), "e2", display = display.data_window)
+plot(eB.get(3), "e3", display = display.data_window)
+plot(eB.get(4), "e4", display = display.data_window)
+plot(eB.get(5), "e5", display = display.data_window)
+plot(eB.get(6), "e6", display = display.data_window)
+plot(tB,        "target bucket", display = display.data_window)
+plot(tD,        "target d",      display = display.data_window)
+plot(tP0,       "target p0",     display = display.data_window)
+plot(tPhat,     "target p_hat",  display = display.data_window)
+plot(tHw,       "target wilson hw", display = display.data_window)
+plot(gate ? 1 : 0, "gate open",  display = display.data_window)
+plot(distinct,  "distinct issue bars", display = display.data_window)
+plot(pend.size(), "pending", display = display.data_window)
+plot(pendMax,   "pending max",   display = display.data_window)

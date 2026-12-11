@@ -1,0 +1,404 @@
+//@version=6
+// ref_s5_structure probe (apex/APEX_TESTS/phase5/ref/tests/fixtures). An independent Pine twin of ref_s5_structure.py,
+// written from APEX_ARCHITECTURE.md §3.1 rows 03/08, §4.1, §4.2 E0/E4/E8, §15 rule 5, §17.4, APEX_MATHEMATICS.md F-02,
+// F-08 (AI-14 form), F-09, F-21, atlas 04 (the C-16 corrected swing machine) and E7 §E S2-S15 only. It is NOT derived
+// from apex/APEX_ULTIMATE.pine or indicators/dol_engine.pine. It shows the Pine form the S5 card's parity check expects,
+// uses the plot titles ref_s5_structure.md recommends, and lets the Python reference be checked against PineTS on the
+// real datasets (tests/test_ref_s5_structure.py and the runs recorded in ref_s5_structure.md).
+// Engine scalars are plain globals here (a probe); in APEX they are fields of the M03/M08 `var` state objects (ARCH §5).
+indicator("ref_s5_structure probe", overlay = true)
+
+// ---- M02 / M01 (global scope, unconditional; ARCH §4.1)
+float atr14  = ta.atr(14)
+bool  dataOK = not na(open) and not na(high) and not na(low) and not na(close) and not na(time) and not na(atr14) and atr14 > 0
+bool  eng    = barstate.isconfirmed and dataOK                       // ARCH §2 principle 3, §4.2
+
+// ---- M03 pivots, MATH F-08 Pine form (AI-14): leftmost wins, knowable at t = i + p, no ta.pivothigh
+float hh3 = ta.highest(high, 3)
+float ll3 = ta.lowest(low, 3)
+float hh5 = ta.highest(high, 5)
+float ll5 = ta.lowest(low, 5)
+bool  pvH3b = high[3] > hh3[4] and high[3] >= hh3
+bool  pvL3b = low[3]  < ll3[4] and low[3]  <= ll3
+bool  pvH5b = high[5] > hh5[6] and high[5] >= hh5
+bool  pvL5b = low[5]  < ll5[6] and low[5]  <= ll5
+
+// FIX-rule seeds for a newly registered swing (5): extremes of the pivot bar .. confirmation bar (p + 1 bars)
+float lo6 = ta.lowest(low, 6)
+float hi6 = ta.highest(high, 6)
+
+// ---- M03 NR7 inputs (E7 S15), global scope
+float rng    = high - low
+bool  nr7    = rng <= ta.lowest(rng, 6)[1]                           // false while the 6-bar window is incomplete (na)
+float hh10   = ta.highest(high, 10)
+float ll10   = ta.lowest(low, 10)
+var int lastNR = na
+if nr7
+    lastNR := bar_index
+bool  onNR   = not na(lastNR) and bar_index - lastNR <= 7
+
+// ---- M08 ER20 inputs (F-21), global scope
+float erNum  = math.abs(close - close[20])
+float erDen  = math.sum(math.abs(close - close[1]), 20)             // docs: the last 20 non-na values
+float er     = na(erNum) or na(erDen) ? na : erDen > 0 ? erNum / erDen : 0.0
+float erPctR = ta.percentrank(er, 500)
+float erPct  = na(er[500]) ? na : erPctR                            // docs na rule (bars < 520); PineTS gives values from 500
+
+// =====================================================================================================
+// engine state (written only inside `if eng`)
+// machine I(3): E7 §E S5/S6 latest-unbroken reference, close rule
+var int   sI3 = 0
+var float rHI = na
+var float rLI = na
+// machine S(5): atlas 04 corrected machine (C-16): leg-extreme BOS reference, FIX protected extreme, W_H max rule
+var int   b5  = 0
+var float PH  = na
+var float PL  = na
+var float WH  = na
+var float WL  = na
+var int   tb  = -1
+var int   ts  = -1
+// R^H / R^L candidates with running extremes since their pivot bar (no deep history reads: BTC 1h needs up to
+// 4,239 bars, above the 500-offset rule). cHmn = min low since the pivot bar (-> P_L), cHmx = max high (-> W_H).
+var int   lSHb = -1
+var float lSHp = na
+var float lSHmn = na
+var float lSHmx = na
+var int   lSLb = -1
+var float lSLp = na
+var float lSLmn = na
+var float lSLmx = na
+var array<int>   cHb  = array.new_int()
+var array<float> cHp  = array.new_float()
+var array<float> cHmn = array.new_float()
+var array<float> cHmx = array.new_float()
+var array<int>   cLb  = array.new_int()
+var array<float> cLp  = array.new_float()
+var array<float> cLmn = array.new_float()
+var array<float> cLmx = array.new_float()
+// failed break of machine I(3) (F-09: re-close back through within 5 bars, strict)
+var array<int>   fbT = array.new_int()
+var array<int>   fbD = array.new_int()
+var array<float> fbR = array.new_float()
+// MSS (F-09): raid of an unswept swing (5), then a close through the latest internal (3) swing within 8 bars
+var array<float> unH = array.new_float()
+var array<float> unL = array.new_float()
+var float lv3H = na
+var float lv3L = na
+var int   aBearT = na
+var float aBearL = na
+var int   aBullT = na
+var float aBullL = na
+// EQ marks (F-09, E7 S4) on p = 5
+var float prvH5 = na
+var float prvL5 = na
+// NR7 box (E7 S15)
+var bool  bxA = false
+var bool  bxE = false
+var int   bxT0 = 0
+var float bxTop = na
+var float bxBot = na
+// ER20 hysteresis (F-21)
+var int   trS = na
+var int   trDw = na
+
+int   brkI3 = 0
+float lvlI3 = na
+int   brkS5 = 0
+float lvlS5 = na
+int   fbI3  = 0
+int   mssC  = 0
+int   eqC   = 0
+float labH  = na
+float labL  = na
+int   boxEv = 0
+
+if eng
+    // ---- machine I(3): test against references registered on earlier bars, then register (visibility "prev")
+    bool upI = not na(rHI) and close > rHI
+    bool dnI = not na(rLI) and close < rLI
+    if upI and not dnI
+        brkI3 := sI3 == 0 ? 1 : sI3 == 1 ? 2 : 3
+        lvlI3 := rHI
+        sI3   := 1
+        rHI   := na
+    else if dnI and not upI
+        brkI3 := sI3 == 0 ? -1 : sI3 == -1 ? -2 : -3
+        lvlI3 := rLI
+        sI3   := -1
+        rLI   := na
+    // ---- machine S(5)
+    if b5 == 1
+        WH := math.max(WH, high)
+    else if b5 == -1
+        WL := math.min(WL, low)
+    // running extremes of every registered candidate now include bar t
+    lSHmn := math.min(lSHmn, low)
+    lSHmx := math.max(lSHmx, high)
+    lSLmn := math.min(lSLmn, low)
+    lSLmx := math.max(lSLmx, high)
+    if array.size(cHb) > 0
+        for k = 0 to array.size(cHb) - 1
+            array.set(cHmn, k, math.min(array.get(cHmn, k), low))
+            array.set(cHmx, k, math.max(array.get(cHmx, k), high))
+    if array.size(cLb) > 0
+        for k = 0 to array.size(cLb) - 1
+            array.set(cLmn, k, math.min(array.get(cLmn, k), low))
+            array.set(cLmx, k, math.max(array.get(cLmx, k), high))
+    int   rHb = -1
+    float rHp = na
+    float rHmn = na
+    float rHmx = na
+    int   rLb = -1
+    float rLp = na
+    float rLmn = na
+    float rLmx = na
+    if b5 == 0
+        rHb := lSHb
+        rHp := lSHp
+        rHmn := lSHmn
+        rHmx := lSHmx
+        rLb := lSLb
+        rLp := lSLp
+        rLmn := lSLmn
+        rLmx := lSLmx
+    else if b5 == 1 and array.size(cHb) > 0
+        for k = 0 to array.size(cHb) - 1
+            float x = array.get(cHp, k)
+            if rHb < 0 or x > rHp                                     // earliest wins on equal prices
+                rHb := array.get(cHb, k)
+                rHp := x
+                rHmn := array.get(cHmn, k)
+                rHmx := array.get(cHmx, k)
+    else if b5 == -1 and array.size(cLb) > 0
+        for k = 0 to array.size(cLb) - 1
+            float x = array.get(cLp, k)
+            if rLb < 0 or x < rLp
+                rLb := array.get(cLb, k)
+                rLp := x
+                rLmn := array.get(cLmn, k)
+                rLmx := array.get(cLmx, k)
+    bool upB = rHb >= 0 and close > rHp
+    bool dnB = rLb >= 0 and close < rLp
+    bool chU = b5 == -1 and not na(PH) and close > PH
+    bool chD = b5 == 1 and not na(PL) and close < PL
+    bool upS = upB or chU
+    bool dnS = dnB or chD
+    if upS and not dnS
+        if upB
+            brkS5 := b5 == 0 ? 1 : 2
+            lvlS5 := rHp
+            PL := rHmn                                                // FIX: min low over [bar(R^H), t]
+            WH := rHmx                                                // [R10] max high over [bar(R^H), t]
+        else
+            brkS5 := 3
+            lvlS5 := PH
+            PL := WL
+            WH := high
+        b5 := 1
+        tb := bar_index
+        array.clear(cHb)
+        array.clear(cHp)
+        array.clear(cHmn)
+        array.clear(cHmx)
+    else if dnS and not upS
+        if dnB
+            brkS5 := b5 == 0 ? -1 : -2
+            lvlS5 := rLp
+            PH := rLmx
+            WL := rLmn
+        else
+            brkS5 := -3
+            lvlS5 := PL
+            PH := WH
+            WL := low
+        b5 := -1
+        ts := bar_index
+        array.clear(cLb)
+        array.clear(cLp)
+        array.clear(cLmn)
+        array.clear(cLmx)
+    // ---- failed break of I(3): pending breaks first, then this bar's break
+    bool fUp = false
+    bool fDn = false
+    int nP = array.size(fbT)
+    if nP > 0
+        for k = nP - 1 to 0                                           // backwards: removal keeps earlier indices
+            int   t0 = array.get(fbT, k)
+            int   d0 = array.get(fbD, k)
+            float R0 = array.get(fbR, k)
+            bool drop = bar_index - t0 > 5
+            if not drop and (d0 > 0 ? close < R0 : close > R0)
+                drop := true
+                if d0 > 0
+                    fUp := true
+                else
+                    fDn := true
+            if drop
+                array.remove(fbT, k)
+                array.remove(fbD, k)
+                array.remove(fbR, k)
+    fbI3 := (fUp ? 1 : 0) + (fDn ? 2 : 0)
+    if brkI3 != 0
+        array.push(fbT, bar_index)
+        array.push(fbD, brkI3 > 0 ? 1 : -1)
+        array.push(fbR, lvlI3)
+    // ---- MSS: raids, then the fire tests
+    bool swH = false
+    int nH = array.size(unH)
+    if nH > 0
+        for k = nH - 1 to 0
+            if high > array.get(unH, k)
+                array.remove(unH, k)
+                swH := true
+    if swH and not na(lv3L)
+        aBearT := bar_index
+        aBearL := lv3L
+    bool swL = false
+    int nL = array.size(unL)
+    if nL > 0
+        for k = nL - 1 to 0
+            if low < array.get(unL, k)
+                array.remove(unL, k)
+                swL := true
+    if swL and not na(lv3H)
+        aBullT := bar_index
+        aBullL := lv3H
+    bool mBear = false
+    bool mBull = false
+    if not na(aBearT)
+        if bar_index - aBearT > 8
+            aBearT := na
+        else if close < aBearL
+            mBear := true
+            aBearT := na
+    if not na(aBullT)
+        if bar_index - aBullT > 8
+            aBullT := na
+        else if close > aBullL
+            mBull := true
+            aBullT := na
+    mssC := (mBull ? 1 : 0) + (mBear ? 2 : 0)
+    // ---- EQ marks on p = 5 confirmations (against the previous registered swing of the same type)
+    if pvH5b
+        float x = high[5]
+        if not na(prvH5) and not na(atr14)
+            if math.abs(x - prvH5) <= 0.10 * atr14
+                eqC += 1
+                labH := 0
+            else
+                labH := x > prvH5 ? 1 : -1
+        prvH5 := x
+    if pvL5b
+        float x = low[5]
+        if not na(prvL5) and not na(atr14)
+            if math.abs(x - prvL5) <= 0.10 * atr14
+                eqC += 2
+                labL := 0
+            else
+                labL := x > prvL5 ? 1 : -1
+        prvL5 := x
+    // ---- register this bar's pivots (visibility "prev": references from t + 1)
+    if pvH3b
+        rHI  := high[3]
+        lv3H := high[3]
+    if pvL3b
+        rLI  := low[3]
+        lv3L := low[3]
+    if pvH5b
+        lSHb := bar_index - 5
+        lSHp := high[5]
+        lSHmn := lo6
+        lSHmx := hi6
+        array.push(unH, high[5])
+        if lSHb >= tb
+            array.push(cHb, lSHb)
+            array.push(cHp, high[5])
+            array.push(cHmn, lo6)
+            array.push(cHmx, hi6)
+    if pvL5b
+        lSLb := bar_index - 5
+        lSLp := low[5]
+        lSLmn := lo6
+        lSLmx := hi6
+        array.push(unL, low[5])
+        if lSLb >= ts
+            array.push(cLb, lSLb)
+            array.push(cLp, low[5])
+            array.push(cLmn, lo6)
+            array.push(cLmx, hi6)
+    // ---- NR7 box
+    if bxA
+        if close > bxTop
+            boxEv := 2
+            bxA := false
+        else if close < bxBot
+            boxEv := -2
+            bxA := false
+        else
+            if bxE and onNR
+                bxTop := math.max(bxTop, high)
+                bxBot := math.min(bxBot, low)
+            else
+                bxE := false
+            if bar_index - bxT0 >= 100
+                boxEv := 3
+                bxA := false
+    else if nr7 and bar_index >= 10
+        bxTop := hh10
+        bxBot := ll10
+        bxT0  := bar_index
+        bxA   := true
+        bxE   := true
+        boxEv := 1
+    // ---- M08 ER20 hysteresis (F-21; dwell as F-18)
+    if not na(erPct)
+        if na(trS)
+            trS  := erPct < 30 ? -1 : erPct > 70 ? 1 : 0
+            trDw := 0
+        else if trDw < 5
+            trDw += 1
+        else
+            int nw = trS
+            if trS == 0
+                nw := erPct < 30 ? -1 : erPct > 70 ? 1 : 0
+            else if trS == -1
+                nw := erPct > 70 ? 1 : erPct > 40 ? 0 : -1
+            else
+                nw := erPct < 30 ? -1 : erPct < 60 ? 0 : 1
+            if nw != trS
+                trS  := nw
+                trDw := 0
+            else
+                trDw += 1
+
+// ---- the gated parity plots (ref_s5_structure.md §2): titles start with PARITY (transient, STEP_LOG rule)
+plot(pvH3b ? high[3] : na, "PARITY S5 pvH3")
+plot(pvL3b ? low[3]  : na, "PARITY S5 pvL3")
+plot(pvH5b ? high[5] : na, "PARITY S5 pvH5")
+plot(pvL5b ? low[5]  : na, "PARITY S5 pvL5")
+plot(brkI3, "PARITY S5 brkI3")
+plot(lvlI3, "PARITY S5 lvlI3")
+plot(brkS5, "PARITY S5 brkS5")
+plot(lvlS5, "PARITY S5 lvlS5")
+plot(b5, "PARITY S5 sStr")
+plot(b5 == -1 ? PH : na, "PARITY S5 protH")
+plot(b5 == 1 ? PL : na, "PARITY S5 protL")
+plot(trS, "PARITY S5 trState")
+// optional plots
+plot(sI3, "PARITY S5 sI3")
+plot(fbI3, "PARITY S5 fb")
+plot(mssC, "PARITY S5 mss")
+plot(eqC, "PARITY S5 eq")
+plot(erPct, "PARITY S5 erPct")
+plot(bxA ? bxTop : na, "PARITY S5 boxTop")
+plot(bxA ? bxBot : na, "PARITY S5 boxBot")
+plot(b5 == 1 ? WH : na, "PARITY S5 weakH")
+plot(b5 == -1 ? WL : na, "PARITY S5 weakL")
+plot(trDw, "PARITY S5 trDwell")
+// probe-only extras
+plot(labH, "S5 labH5")
+plot(labL, "S5 labL5")
+plot(boxEv, "S5 boxEv")
+plot(er, "S5 er20")
+plot(dataOK ? 1 : 0, "S5 dataOK")

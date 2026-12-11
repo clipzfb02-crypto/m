@@ -1,0 +1,30 @@
+//@version=6
+// R10 red-team positive controls for the E13 PineTS pipeline (C6 prefix run, C7 tick replay). NOT an indicator.
+indicator("R10 planted repaint controls", overlay = true)
+// P1: classic HTF future leak: lookahead_on WITHOUT the [1] offset
+float leakD   = request.security(syminfo.tickerid, "D", close, lookahead = barmerge.lookahead_on)
+// P0: the clean non-repainting idiom (negative control)
+float cleanD  = request.security(syminfo.tickerid, "D", close[1], lookahead = barmerge.lookahead_on)
+// P2: developing HTF value (lookahead_off, no [1]): changes intrabar in real time on TradingView
+float devD    = request.security(syminfo.tickerid, "D", close)
+// P3: value depends on the chart length (last_bar_index), like v2's Calculation Depth window
+float lastDep = bar_index > last_bar_index - 100 ? 1.0 : 0.0
+// P4: a "confirmed-only" event computed without barstate.isconfirmed
+bool  evUnconf = close > open
+// P5: committed value depends on barstate.isrealtime (TradingView shows it live, then repaints after a reload)
+var float rtCount = 0.0
+if barstate.isrealtime
+    rtCount += 1
+// P6: a value that uses ta.* on a flat-rounding-sensitive input (reference only)
+float atrv = ta.atr(14)
+plot(leakD,   "leakD",   display = display.data_window)
+plot(cleanD,  "cleanD",  display = display.data_window)
+plot(devD,    "devD",    display = display.data_window)
+plot(lastDep, "lastDep", display = display.data_window)
+plot(evUnconf ? 1 : 0, "evUnconf", display = display.data_window)
+plot(rtCount, "rtCount", display = display.data_window)
+plot(atrv,    "atrv",    display = display.data_window)
+plot(barstate.isconfirmed ? 1 : 0, "_p confirmed", display = display.data_window)
+plot(barstate.isrealtime ? 1 : 0, "_p isrealtime", display = display.data_window)
+if evUnconf
+    alert("planted: close-only alert called intrabar", alert.freq_once_per_bar_close)

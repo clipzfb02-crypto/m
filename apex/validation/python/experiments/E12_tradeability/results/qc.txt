@@ -1,0 +1,66 @@
+[NQL NQ 5m] n=209752 numba 3.1s  E2 python 4.3s
+  atr max |diff| 0.0
+  pivots equal: True True
+  d_up match share 1.0  d_dn match share 1.0  n 209739
+  share bars with no up target 0.028790567225688284  no long stop 0.051041726289279374
+[C1H ES 1h] n=6270 numba 0.0s  E2 python 0.1s
+  atr max |diff| 0.0
+  pivots equal: True True
+  d_up match share 1.0  d_dn match share 1.0  n 6257
+  share bars with no up target 0.07228525121555916  no long stop 0.039546191247974066
+[BTC1H BTC 1h] n=79057 numba 0.0s  E2 python 1.4s
+  atr max |diff| 0.0
+  pivots equal: True True
+  d_up match share 1.0  d_dn match share 1.0  n 79044
+  share bars with no up target 0.044315260204921665  no long stop 0.03147282698177489
+
+[data guards / holes / in-out bars]
+C1M ES: n=83924 2026-01-20 10:58:00 -> 2026-04-15 19:29:00 guard=1 in-out(8 med ranges)=0 gaps>4h=13 non-weekend gaps>4h=1
+     non-weekend gap 5.0h before 2026-02-16 18:00:00
+C1M NQ: n=83919 2026-01-20 10:56:00 -> 2026-04-15 19:29:00 guard=1 in-out(8 med ranges)=0 gaps>4h=13 non-weekend gaps>4h=1
+     non-weekend gap 5.0h before 2026-02-16 18:00:00
+C1M YM: n=83370 2026-01-20 11:06:00 -> 2026-04-15 19:29:00 guard=1 in-out(8 med ranges)=3 gaps>4h=13 non-weekend gaps>4h=1
+     non-weekend gap 5.0h before 2026-02-16 18:00:00
+C1M RTY: n=82788 2026-01-20 11:50:00 -> 2026-04-15 19:29:00 guard=1 in-out(8 med ranges)=13 gaps>4h=13 non-weekend gaps>4h=1
+     non-weekend gap 5.0h before 2026-02-16 18:00:00
+C1M GC: n=66730 2026-01-20 09:28:00 -> 2026-04-15 11:04:00 guard=8 in-out(8 med ranges)=0 gaps>4h=22 non-weekend gaps>4h=12
+     non-weekend gap 5.7h before 2026-03-31 02:16:00
+     non-weekend gap 7.9h before 2026-04-01 20:59:00
+     non-weekend gap 11.3h before 2026-04-02 08:18:00
+     non-weekend gap 81.8h before 2026-04-05 19:30:00
+     non-weekend gap 25.5h before 2026-04-06 21:52:00
+     non-weekend gap 12.4h before 2026-04-07 10:19:00
+     non-weekend gap 16.0h before 2026-04-08 03:23:00
+     non-weekend gap 26.3h before 2026-04-09 11:20:00
+     non-weekend gap 18.6h before 2026-04-10 08:34:00
+     non-weekend gap 59.5h before 2026-04-13 04:28:00
+     non-weekend gap 5.2h before 2026-04-13 09:41:00
+     non-weekend gap 30.9h before 2026-04-14 16:57:00
+C1M CL: n=81837 2026-01-20 11:03:00 -> 2026-04-15 19:29:00 guard=12 in-out(8 med ranges)=0 gaps>4h=12 non-weekend gaps>4h=1
+     non-weekend gap 73.0h before 2026-04-05 18:00:00
+MBT1M BTC: n=30898 2026-02-22 18:00:00 -> 2026-03-27 11:59:00 guard=0 in-out(8 med ranges)=0 gaps>4h=4 non-weekend gaps>4h=1
+     non-weekend gap 63.6h before 2026-03-16 08:35:00
+NQL NQ: n=1048575 2022-12-26 18:00:00 -> 2025-12-11 20:51:00 guard=0 in-out(8 med ranges)=0 gaps>4h=182 non-weekend gaps>4h=33
+     non-weekend gap 73.0h before 2023-01-02 18:00:00
+     non-weekend gap 5.0h before 2023-01-16 18:00:00
+     non-weekend gap 5.0h before 2023-02-20 18:00:00
+     non-weekend gap 6.0h before 2023-04-05 20:00:00
+     non-weekend gap 5.0h before 2023-05-29 18:00:00
+     non-weekend gap 5.0h before 2023-06-19 18:00:00
+     non-weekend gap 4.8h before 2023-07-03 18:00:00
+     non-weekend gap 5.0h before 2023-07-04 18:00:00
+     non-weekend gap 5.0h before 2023-09-04 18:00:00
+     non-weekend gap 5.0h before 2023-11-23 18:00:00
+     non-weekend gap 73.0h before 2023-12-25 18:00:00
+     non-weekend gap 73.0h before 2024-01-01 18:00:00
+C1H ES guard v1: n=6270 guard bars=4 gaps>50h=4 max gap 74h
+C1H ES guard v2: n=6270 guard bars=55 gaps>50h=4 max gap 74h
+C1H YM guard v1: n=6270 guard bars=4 gaps>50h=4 max gap 74h
+C1H YM guard v2: n=6270 guard bars=222 gaps>50h=4 max gap 74h
+C1H RTY guard v1: n=6270 guard bars=4 gaps>50h=4 max gap 74h
+C1H RTY guard v2: n=6270 guard bars=173 gaps>50h=4 max gap 74h
+C1H NQ guard v1: n=6271 guard bars=4 gaps>50h=4 max gap 74h
+C1H NQ guard v2: n=6271 guard bars=215 gaps>50h=4 max gap 74h
+C1H CL guard v1: n=4520 guard bars=10 gaps>50h=6 max gap 556h
+C1H CL guard v2: n=4520 guard bars=10 gaps>50h=6 max gap 556h
+BTC1H n=79057 2015-12-31 19:00:00 -> 2025-01-06 19:00:00 gaps>1.5h=9 max gap 2.0h

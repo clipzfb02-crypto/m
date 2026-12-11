@@ -1,0 +1,4 @@
+plot(costPx / close * 1e4, "dbg_cost_bp")
+plot(costPx, "dbg_cost")
+plot(breakInH ? 1 : 0, "dbg_break")
+plot(thin ? 1 : 0, "dbg_thin")

@@ -1,0 +1,42 @@
+//@version=6
+// refcommon integration probe (apex/APEX_TESTS/phase5/ref/tests). Independent of apex/APEX_ULTIMATE.pine: it exercises
+// only the ta.* built-ins and inputs that refcommon.py mirrors, so the Python helpers can be checked against PineTS.
+indicator("refcommon ta probe", overlay = false)
+
+// raw inputs (loader exactness: time and OHLCV must equal refcommon.load() bit for bit)
+plot(time, "time")
+plot(open, "open")
+plot(high, "high")
+plot(low, "low")
+plot(close, "close")
+plot(volume, "volume")
+plot(bar_index, "bar_index")
+
+// documented built-ins on series without na
+plot(ta.tr(true), "tr_true")
+plot(ta.tr, "tr_var")
+plot(ta.atr(14), "atr14")
+plot(ta.rma(ta.tr(true), 100), "atr100")
+plot(math.log(ta.atr(14) / ta.rma(ta.tr(true), 100)), "lvr")
+plot(ta.rma(close, 15), "rma15")
+plot(ta.sma(close, 20), "sma20")
+plot(ta.highest(high, 20), "hh20")
+plot(ta.lowest(low, 20), "ll20")
+plot(ta.highest(20), "hh20_1arg")
+plot(ta.percentrank(ta.atr(14), 50), "pr_atr50")
+plot(ta.percentrank(close, 7), "pr_close7")
+
+// a source with injected na (every 7th bar, phase 3) to observe the docs-silent na rules
+float xna = bar_index % 7 == 3 ? na : close
+plot(xna, "xna")
+plot(ta.rma(xna, 5), "rma_na5")
+plot(ta.sma(xna, 5), "sma_na5")
+plot(ta.highest(xna, 5), "hh_na5")
+plot(ta.lowest(xna, 5), "ll_na5")
+plot(ta.percentrank(xna, 10), "pr_na10")
+// leading na: na on the first 30 bars
+float xlead = bar_index < 30 ? na : close
+plot(ta.rma(xlead, 10), "rma_lead10")
+plot(ta.sma(xlead, 10), "sma_lead10")
+plot(ta.highest(xlead, 10), "hh_lead10")
+plot(ta.percentrank(xlead, 10), "pr_lead10")

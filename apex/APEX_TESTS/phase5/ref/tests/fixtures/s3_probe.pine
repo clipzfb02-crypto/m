@@ -1,0 +1,38 @@
+//@version=6
+// ref_s3_atr probe (apex/APEX_TESTS/phase5/ref/tests/fixtures). An independent Pine twin of ref_s3_atr.py, written
+// from APEX_ARCHITECTURE.md §3.1 rows 01-02, §4.1, §4.2 E0 and APEX_MATHEMATICS.md F-01..F-07 only; it is NOT
+// derived from apex/APEX_ULTIMATE.pine. It shows the Pine form the S3 card's parity check expects, uses the plot
+// titles that ref_s3_atr.md recommends to the S3 writer, and lets the Python reference be checked against PineTS on
+// the real datasets (tests/test_ref_s3_atr.py and the runs recorded in ref_s3_atr.md).
+indicator("ref_s3_atr probe", overlay = false)
+
+// M02 (global scope, unconditional: ARCH §4.1)
+float trv    = ta.tr(true)                                   // F-01: never the variable ta.tr (= ta.tr(false) on TradingView)
+float atr14  = ta.atr(14)                                    // F-02: A
+float atr100 = ta.rma(ta.tr(true), 100)                      // F-02: Ā
+float atr200 = ta.atr(200)                                   // F-02
+float atrE   = na(atr200) ? atr14 : math.max(atr14, atr200)  // F-02, ARCH §20.2 R-53: A while ATR200 is na (bar < 199)
+float lvr    = atr14 > 0 and atr100 > 0 ? math.log(atr14 / atr100) : na    // F-03, MATH §0.3
+float uBl    = atr14 > 0 and atr100 > 0 ? math.sqrt(atr14 * atr100) : na   // F-03
+
+// M01 (reload-free part)
+bool  gapBar = math.abs(open - close[1]) > 4 * atr14[1]      // F-06: false while atr14[1] is na
+float tau    = math.floor(time / (timeframe.in_seconds() * 1000.0))        // MATH §0.1, f_tau()
+bool  warm   = bar_index >= 513                              // F-07
+bool  dataOK = not na(open) and not na(high) and not na(low) and not na(close) and not na(time) and not na(atr14) and atr14 > 0
+float dtMin  = (time - time[1]) / 60000.0
+
+// the three gated parity plots + the GAP flag (ref_s3_atr.md "Required plots")
+plot(atr14, "ATR14 [L2]")
+plot(atr100, "ATR100 [L2]")
+plot(lvr, "lvr [L2]")
+plot(gapBar ? 1 : 0, "GAP flag [L3]")
+// optional plots (ref_s3_atr.md "Optional plots")
+plot(trv, "TR [L2]")
+plot(atr200, "ATR200 [L2]")
+plot(atrE, "atrE [L2]")
+plot(uBl, "u [L2]")
+plot(tau, "tau [L2]")
+plot(warm ? 1 : 0, "warm [L2]")
+plot(dataOK ? 1 : 0, "dataOK [L2]")
+plot(dtMin, "dtMin [L2]")

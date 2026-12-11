@@ -1,0 +1,8 @@
+NQL NQ 5m g1: n=209752, cuts=[77608, 127948, 174094, 209745], features=21: IDENTICAL on every prefix
+C1H ES 1h g1: n=6270, cuts=[2319, 3824, 5204, 6263], features=21: IDENTICAL on every prefix
+C1H ES 1h g2: n=6270, cuts=[2319, 3824, 5204, 6263], features=21: IDENTICAL on every prefix
+BTC1H BTC 1h g1: n=79057, cuts=[29251, 48224, 65617, 79050], features=21: IDENTICAL on every prefix
+C1M CL 5m g1: n=16613, cuts=[6146, 10133, 13788, 16606], features=21: IDENTICAL on every prefix
+C1M NQ 1m g2: n=83919, cuts=[31050, 51190, 69652, 83912], features=21: IDENTICAL on every prefix
+C1M GC 15m g1: n=4647, cuts=[1719, 2834, 3857, 4640], features=21: IDENTICAL on every prefix
+RESULT: PASS (no feature uses bars after t)

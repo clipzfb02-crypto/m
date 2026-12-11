@@ -1,0 +1,18 @@
+{
+  "name": "example_ref (Python pipeline demo; not APEX)",
+  "probe": null,
+  "inputs": {},
+  "warmup": 50,
+  "always_defined": ["Draw Direction D", "_p atr"],
+  "always_defined_after": {"_p atr": 14},
+  "ranges": {"Draw Direction D": [-1, 1]},
+  "joint_defined": [["DOL Price", "_p side", "_p top", "_p bottom", "_p id"]],
+  "target": {"price": "DOL Price", "side": "_p side", "top": "_p top", "bottom": "_p bottom", "id": "_p id"},
+  "projection_plots": [],
+  "signal_plots": ["DOL Price", "Draw Direction D", "_p side", "_p id", "_p annNow", "_p liveSweep"],
+  "confirmed_events": ["_p annNow"],
+  "live_events": ["_p liveSweep"],
+  "live_plots": [],
+  "calc_window_bars": null,
+  "max_drawings": {"lines": 500, "boxes": 500, "labels": 500, "polylines": 100}
+}

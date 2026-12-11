@@ -1,0 +1,33 @@
+LD3 DOL-P2 estimand (agent 03). Frozen rule in the file header.
+
+-- NQL 5m
+   H=  20: thr p0 1.885 E6 1.820 | flagged rate p0 0.642 (n 37772) E6 0.651 (n 35546) -> closer: p0 (larger thr: p0) | boundary +-0.10 rate p0 0.484 (n 6841) E6 0.502 (n 6839) -> closer: E6
+   H= 120: thr p0 4.618 E6 5.054 | flagged rate p0 0.695 (n 139332) E6 0.674 (n 155212) -> closer: E6 (larger thr: E6) | boundary +-0.10 rate p0 0.509 (n 7282) E6 0.481 (n 7223) -> closer: p0
+   flagged-set winner is the larger threshold at both H: yes
+
+-- NQL 1h
+   H=  20: thr p0 1.885 E6 1.820 | flagged rate p0 0.712 (n 2461) E6 0.723 (n 2320) -> closer: p0 (larger thr: p0) | boundary +-0.10 rate p0 0.534 (n 444) E6 0.571 (n 455) -> closer: p0
+   H= 120: thr p0 4.618 E6 5.054 | flagged rate p0 0.746 (n 9191) E6 0.725 (n 10294) -> closer: E6 (larger thr: E6) | boundary +-0.10 rate p0 0.575 (n 503) E6 0.545 (n 516) -> closer: E6
+   flagged-set winner is the larger threshold at both H: yes
+
+-- ES 5m
+   H=  20: thr p0 1.885 E6 1.820 | flagged rate p0 0.659 (n 2827) E6 0.673 (n 2669) -> closer: p0 (larger thr: p0) | boundary +-0.10 rate p0 0.477 (n 470) E6 0.482 (n 485) -> closer: E6
+   H= 120: thr p0 4.618 E6 5.054 | flagged rate p0 0.697 (n 10327) E6 0.674 (n 11578) -> closer: E6 (larger thr: E6) | boundary +-0.10 rate p0 0.507 (n 552) E6 0.479 (n 607) -> closer: p0
+   flagged-set winner is the larger threshold at both H: yes
+
+-- GC 5m
+   H=  20: thr p0 1.885 E6 1.820 | flagged rate p0 0.669 (n 2083) E6 0.683 (n 1956) -> closer: p0 (larger thr: p0) | boundary +-0.10 rate p0 0.480 (n 415) E6 0.492 (n 380) -> closer: E6
+   H= 120: thr p0 4.618 E6 5.054 | flagged rate p0 0.682 (n 8641) E6 0.653 (n 9793) -> closer: E6 (larger thr: E6) | boundary +-0.10 rate p0 0.472 (n 532) E6 0.421 (n 503) -> closer: p0
+   flagged-set winner is the larger threshold at both H: yes
+
+-- BTC 1h
+   H=  20: thr p0 1.885 E6 1.820 | flagged rate p0 0.648 (n 9203) E6 0.659 (n 8600) -> closer: p0 (larger thr: p0) | boundary +-0.10 rate p0 0.482 (n 1848) E6 0.502 (n 1796) -> closer: E6
+   H= 120: thr p0 4.618 E6 5.054 | flagged rate p0 0.708 (n 35100) E6 0.689 (n 39170) -> closer: E6 (larger thr: E6) | boundary +-0.10 rate p0 0.526 (n 1801) E6 0.494 (n 1843) -> closer: E6
+   flagged-set winner is the larger threshold at both H: yes
+
+-- BTC 15m
+   H=  20: thr p0 1.885 E6 1.820 | flagged rate p0 0.641 (n 35742) E6 0.652 (n 33413) -> closer: p0 (larger thr: p0) | boundary +-0.10 rate p0 0.485 (n 7085) E6 0.497 (n 6903) -> closer: E6
+   H= 120: thr p0 4.618 E6 5.054 | flagged rate p0 0.707 (n 142059) E6 0.686 (n 158853) -> closer: E6 (larger thr: E6) | boundary +-0.10 rate p0 0.524 (n 7624) E6 0.492 (n 7564) -> closer: E6
+   flagged-set winner is the larger threshold at both H: yes
+
+VERDICT S3: holds (6 of 6 series: the flagged-set rule picks the larger threshold at both H)
