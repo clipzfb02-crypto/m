@@ -89,8 +89,8 @@ RF-15 GAP and the A > 0 guards use the nine-digit operator rounding (ref_s3 "tv9
       RAW_COMPARE). R-72 coverage (notes/r72_coverage.md): the same key also governs M01's other float operators,
       the cost state's mintick > 0 and tick value > 0 [cost_state], the Manual c = 0 test [manual_cost_zero] and
       the volume test sum_50 nz(volume) = 0 [volume_dq]. Those three helpers take `mode` (default "tv9"); M01 passes
-      its key. sutr_risk (manual_cost_zero) and sutr_volatility (volume_dq) call them with the default (tv9), so
-      their raw re-run keeps tv9 at these sites until they pass their own key (change request in the coverage note).
+      its key, sutr_risk (manual_cost_zero) passes "m22_compare" and sutr_volatility (volume_dq) "m10_compare"
+      (critic round 2; before, both called them with the default, so a raw re-run kept tv9 at these sites).
       Input validation (minval 0) is not an operator and stays raw.
 RF-16 M02's float operators are the guards A > 0 and A-bar > 0 of lvr and uBl (F-03; ref_s3 lvr_of / u_of). Scenario
       key "m02_compare" = "tv9" (default, R-72) / "raw". Before the R-72 coverage they were pinned to tv9 in both

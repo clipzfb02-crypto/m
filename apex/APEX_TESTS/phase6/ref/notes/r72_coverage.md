@@ -790,3 +790,22 @@ Each pair of runs below ran at the same time, nice 10, with other agents' PineTS
 
 The full loop on the live tree with the fix passes: **19 files, 816 tests** (815 + `TestReachBucketCompare`). The one
 skip is `TestRawComparePreRound2`. Run separately with `SUTR_LONG=1`, it passes after the fix.
+
+## Critic round 2 (2026-12-11): the open change requests applied
+
+The sites that still ran tv9 under `RAW_COMPARE`, and the raw float operators listed under (2) items 1-3, now take
+their module's key:
+
+| Site | Key | Change |
+|---|---|---|
+| `sutr_volatility.vol_dq` (M10) | `m10_compare` | passes the mode to `volume_dq`; `wv > 0` is `_gt(..., tv9)`; a bad mode raises |
+| `sutr_risk.cost_params` (M22) | `m22_compare` | passes the mode to `manual_cost_zero` |
+| `sutr_risk.pick_stop` (M22) | `m22_compare` | `A > 0`, `d > 0`, `d < 0.5`, `d >= 0.5`, `d <= 8` through `_cmp`; a bad mode raises |
+| `sutr_forecast.step_m20` (M20) | `m20_compare` | `at > 0` and `As > 0` through `_pos` (na is False); the AF-8 docstring rewritten |
+
+`crr_prime`'s `A > 0` stays raw (engine bars only, M01 `dataOK`; item 1 above). Items 4 and 5 of (2) are unchanged
+(harmless on engine bars, diagnostics). Tests: `test_sutr_volatility.TestR72VolDq`, `test_sutr_risk.TestR72NearTies`,
+`test_sutr_forecast.TestR72AtrGuards` (each a near tie at 1e-10 to 1e-12 where tv9 and raw split, and the caller
+passing its key). Per-field digests on NQ 1h full, ES 5m full, BTC 1h last 10,000 and GC 1h vendor, default and
+`RAW_COMPARE`, against the tree before the change: no existing field changed, the invariants are 0; the only new
+fields are the R-94 export (`notes/followups.md` §4 item 8).

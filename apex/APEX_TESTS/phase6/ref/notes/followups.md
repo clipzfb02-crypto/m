@@ -141,7 +141,9 @@ calDeff. Targets, DS, distances, markers, states, reasons, alerts and drawings s
   context, Debug candidate lines) and the contents of the four tables. `Inputs` has no field for the Detailed layer
   toggles, so V-MAXOBJ's "every Detailed layer ON" is not expressible in SUT-R; its object-count assertions read
   SUT-P only.
-- **R-67 start-point export (P6-S1, VP-R3, AC-5):** not produced; see §4 item 2.
+- **R-67 start-point export (P6-S1, VP-R3, AC-5):** produced (record rows 115-133, ARCH §20.2 R-93); see §4 item 2.
+- **R-94 native export (DEV-53 ring class, ETA50 verdict):** produced (record rows 134-137: `etaStarUp`, `etaStarDn`,
+  `eta50Up`, `eta50Dn`; the engine-bar flag is row 54 `engine`); see §4 item 8.
 
 ### 3.4 Tests per module
 
@@ -215,11 +217,11 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
    `notes/r72_coverage.md`. On the four data-lab sets the tv9 default changed no record field. In the stress suite it
    changed one scenario: S02, where ATR14 decays to 6.8e-12 and the F-11b guard A'' <= 0 rounds. Synthetic near ties
    planted 3e-10 from a boundary also change fields (traced there). Still open (change requests to
-   files the round-2 roles could not edit):
+   files the round-2 roles could not edit; **all applied by the critic round 2, 2026-12-11**, see below):
    - `sutr_volatility.vol_dq` calls `sutr_foundation.volume_dq` without `m10_compare`;
    - `sutr_risk.cost_params` calls `manual_cost_zero` without `m22_compare`.
 
-   Both tests therefore stay `tv9` under `RAW_COMPARE`; neither reaches a record field on the data-lab sets.
+   Both tests therefore stayed `tv9` under `RAW_COMPARE`; neither reaches a record field on the data-lab sets.
    **Independent verification (2026-12-11, `notes/r72_coverage.md` last section).** `RAW_COMPARE` reproduces
    ecef1cd's digests bit for bit on the four sets. One defect was fixed: `sutr_engine._reach` (plots 9-10) bucketed
    with tv9 in both modes and now reads `m25_compare` (test `TestReachBucketCompare`). Dynamically, the two calls
@@ -228,6 +230,15 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
    - `sutr_forecast.step_m20`: `As > 0` at the anchor bar is raw; the AF-8 docstring is stale;
    - `sutr_volatility.vol_dq`: `not wv > 0.0` is raw.
 
+   **Applied (critic round 2, 2026-12-11).** `vol_dq(..., mode)` passes `m10_compare` to `volume_dq` and tests
+   `wV > 0` with it; `cost_params` passes `m22_compare` to `manual_cost_zero`; `pick_stop(..., mode)` tests `A > 0`,
+   `b > 0` and the band `b < 0.5 / b >= 0.5 / b <= 8` with `m22_compare` (the nearest-first sort is not an operator);
+   `step_m20` tests `A_t > 0` and `A_s > 0` with `m20_compare` (`_pos`; AF-8 rewritten). Tests:
+   `test_sutr_volatility.TestR72VolDq`, `test_sutr_risk.TestR72NearTies`, `test_sutr_forecast.TestR72AtrGuards`
+   (near ties that only the nine-digit rounding decides). Per-field digests of single runs before (HEAD ec6d1a1, git
+   worktree) and after, default and `RAW_COMPARE`, on NQ 1h, ES 5m, BTC 1h (last 10,000) and GC 1h vendor: no
+   pre-existing record field, plot, alert or drawing changed, invariants 0. `crr_prime`'s `A > 0` guard stays raw
+   (it agrees on engine bars: M01's `dataOK` requires round9(A) > 0, r72_coverage.md).
    Reading R-L24 (README "Open items") records a possible class (d) case: "farthest" and "strictly nearer" compare abs(P − C)
    in price, not divided by A_t or atrE.
 2. **R-67 native export (P6-S1, VP-R3, AC-5). Done (2026-12-11, ARCH §20.2 R-93).** Record rows 115-133 export, per
@@ -237,7 +248,14 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
    wT0 / wT1. ECR-1's later start (`skip`) is in `sutr_engine`. `tools/start_point_check.attribute_targets` now
    implements R-67 / R-68 (DEV-50 as corrected by DEV-52), tested on synthetic record pairs only. Still open (README
    "Open after the integration"):
-   - the same-print window `winEnd` of STF / HTF pivots and HTF FVGs is still formT + tfSec, not wT1. That is an output change with its own digests, outside the record-only export (change request);
+   - ~~the same-print window `winEnd` of STF / HTF pivots and HTF FVGs is still formT + tfSec, not wT1~~ **Done
+     (critic round 2):** `winEnd` = wT1 for STF / HTF pivots and HTF FVGs (R-93: "a time x lies in the window when
+     wT0 <= x < wT1 (R-11's same print)"); formT + tfSec stays only as the fallback without M13 series. Tests:
+     `test_r67_export` (`test_htf_fvg_window`, `test_pivot_wT1_is_the_next_row_bar_open`,
+     `test_same_print_window_is_wT0_wT1`: a print at tm(9), after formT + tfSec = tm(8) and before wT1 = tm(12), is
+     the same print; it was an EQ before). Digests: no field changed on the four data-lab sets (the windows differ
+     only where a row bar is not tfSec long, e.g. a closure). SUT-P must read the same window (change request to
+     Phase 5, §4 item 9);
    - `sutr_htf.series_m13` has no native `history` argument, so the engine runs M13 on the full candles and cuts them (`m13_later_start`).
 3. **Detailed-layer inputs** (V-MAXOBJ): not modelled (display only, outside the parity drawing set).
 4. **Probe titles** (AI-R6): provisional until `contracts/apex.json` exists (S20).
@@ -265,3 +283,56 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
    test fixes.
 7. **Inert inputs.** `sisterSwept` (RESEARCH, not built in v1) and `randomBaseline` (OPTIONAL-OFF Debug layer, no
    algorithm in ARCH) are accepted by `Inputs` and read by no module. No Phase 6 variant turns them on.
+8. **R-94 / DEV-53 native export and the checker's ring class. Done (critic round 2, 2026-12-11).**
+   - SUT-R record rows 134-137 (record-only): `etaStarUp`, `etaStarDn` (EVENT: the engine bar's η* = logit(clamp(
+     pPrior(T), 1e-6, 1 − 1e-6)), NaN off engine bars or with no target: the ring slot's candidate value) and
+     `eta50Up`, `eta50Dn` (PERSIST: ETA50 in bars, 999 = "> 120", NaN with no target; ARCH §8.5 computes it on every
+     engine bar, the display shows it in Detailed / Debug only). The engine-bar flag is row 54 `engine`. `meta.dsCount`
+     is the run's DS count form (`m17_ds_count`, tv9_fix by default, raw under `RAW_COMPARE`); `sutr_dump` keeps it.
+     Tests `tests/test_r94_export.py`: η* equals ref_s10_prior's formula at the bar's own d, lvr and cell; ETA50 equals
+     the reference code; the reference brute force over the exported η* (tv9_fix) reproduces dsUp / dsDn on every warm
+     engine bar of a 1,100-bar walk where the 500-bar window evicts; the checker's C1 and C2 hold on a SUT-R full run
+     and an ECR-1 later run of a synthetic walk. Per-field digests (as in item 1): only the four new fields are new.
+   - `tests/run_plain.py --dump PATH` writes one run as the checker's input (`write_dump`: records, meta with skip =
+     the later start or 0, the run's own OHLC from the loaded window; .gz compresses). It only writes: comparing a
+     full-run dump with a later-start dump of real data is P6-S1 / VP-R3 and is not done before Phase 6.
+   - `tools/start_point_check.py` 2.1 (tools/README.md "Identity checks"): the ring class (Σ from R-67's P / U / S target
+     verdicts at u >= 513; the hybrid ring; C1 per run with its own count form; C2 with lvr from OHLC from the run's
+     first bar and the prior cell's static clause from `--prior-static`, `meta.priorStatic` or the exported
+     `priorCell`; C3 = R-67's verdict on both target prices; C4 on the tail or `--ds-from`; attribution only when all
+     four hold, each within 499 bars after a Σ slot), the ETA50 verdict, `unflatten_r93` for a numeric-plot probe and
+     `--title-map`. Tests `tools/tests/test_start_point_ring.py` (synthetic pairs only). `--ring auto` (the default)
+     falls back to W9's strict identity, with a note, when a run lacks η*; Phase 6 passes `--ring on`.
+   - Not exported: first touch (ARCH §8.5: last bar only, Detailed / Debug geometry). DEV-53 judges it by the verdicts
+     of both targets and both distances on the last bar, which the checker already reports; no field is compared.
+9. **Change requests for other owners (critic round 2).**
+   - **S20 probe writer (`probes/apex_probe.pine`, `contracts/apex.json`).** Export η*₊, η*₋, the engine-bar flag
+     and ETA50 per side (R-94), titled `etaStarUp`, `etaStarDn`, `engine`, `eta50Up`, `eta50Dn` or mapped with
+     `--title-map`; export the R-93 tuples flattened under tools/README.md "Probe export contract" (`r67TUp.kind`,
+     `r67NearUp.<k>.price`, `r67Dec.<k>.rule`, with the count and overflow plots), since PineTS `plots` hold numbers
+     only. Without them the checker cannot run R-67's P / U clauses or DEV-53's C1 / C2 on SUT-P.
+   - **Phase 5 (`APEX_ULTIMATE.pine`, same print).** R-93 makes the same-print window [wT0, wT1) for STF / HTF pivots
+     and HTF FVGs; SUT-R now reads it so (item 2). If SUT-P keeps formT + tfSec, the two differ where a row bar is not
+     tfSec long (parity class (d) until fixed).
+   - **VALIDATION_PLAN owner (frozen; an AI item, not an edit).** R-67's offset 20,000 cannot run on ES 5m (16,786
+     bars in the data-lab file) or NQL 1h (17,488): the later run would hold no bars. At 5,000 and the prime 5,003
+     the later run holds 11,786 / 11,783 (ES 5m) and 12,488 / 12,485 (NQL 1h) bars, above W_cal + H + 513 = 10,573
+     (H = 60), so P6-S1's length precondition holds; but DEV-48's K4 identity needs 2·W_cal + H + 513 = 20,573 bars
+     before the 1,000-bar tail, so it is NOT RUN there and the checker returns INCOMPLETE. BTC 1h (86,469 bars) runs
+     every offset with K4. The plan should say which offsets bind on which data set.
+   - **Parity owner (`check_apex.py`).** R-72 class (c) re-runs SUT-R with `sutr_engine.RAW_COMPARE` (now complete:
+     no site stays tv9 under it).
+10. **R-68 scope in SUT-R's record (ATR-unit float fields; S10 / S11 / S13 analogues).**
+    - Compared in P6-S1 with the seed-law class: `dUp`, `dDn` ("Dist ▲ / ▼ ATR [L2]", X = abs(P − C)/ATR14; the
+      checker's `dist` role). ETA50 (`eta50Up` / `eta50Dn`) is a function of d and takes its verdict (DEV-53).
+    - S10 analogues, record-only, not in P6-S1's pass list: `etaStarUp` / `Dn`, `pPriorUp` / `Dn`, `pDispUp` / `Dn`,
+      `reachUp` / `Dn` (functions of d; plots 9-10 are K4-gated), the approach test d <= 0.33·H^0.57.
+    - S11 analogues, record-only: `q10H`, `q50H`, `q90H` and `emH` [ATR14 units: z = (C_t − C_s)/A_s]; the range
+      prices C + q·A.
+    - S13 analogues: `stopUp` / `stopDn` / `stop` are prices chosen with the band b = d/ATR14 in [0.5, 8]; `crrP` /
+      `crrPUp` / `crrPDn` (CRR′ adds Σ N(k_j)·g_j with a = D/A and b = S/A, ATR14) and `cmrH`. They are not of R-68's
+      X = N/U form with one unit; P6-S1 judges stop and CRR′ by R-65 / DEV-49 (LIVE + a marker window).
+    - The units themselves: `atr14` (row 29), `atrE` (66), `atr100`, `lvr`, `atr200` (114).
+11. **Still open in SUT-R.** `sutr_htf.series_m13` has no native `history` argument (the engine runs M13 on the full
+    candles and cuts them, `m13_later_start`); the seed-law class reads only the units SUT-R exports (ATR14, ATR200,
+    atrE), so an R-68 field with another unit would need its unit exported first.

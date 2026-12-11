@@ -1203,6 +1203,7 @@ class Engine:
                 "mode": Mode(ctx.mode).name, "H": ctx.H, "hNote": ctx.hNote, "hc": asdict(ctx.hc),
                 "inputs": asdict(ctx.inputs), "n": ctx.n, "engineBars": self.engine_bars, "upto": self.upto,
                 "skip": int(h["skip"]) if h else 0, "firstTime": int(ctx.time[0]),
+                "dsCount": str((ctx.scenario or {}).get("m17_ds_count", "tv9_fix")),   # R-94 C1 count mode
                 "excluded": {m: p.excluded for m, p in PROVIDERS.items() if p.excluded},
                 "seriesOwner": dict(ctx.seriesOwner), "audit": self.audit}
 

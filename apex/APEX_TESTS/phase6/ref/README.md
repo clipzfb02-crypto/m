@@ -20,7 +20,9 @@ VALIDATION_PLAN §4.1, the styles, FAST / BALANCED, both prior modes) ran on thr
 invariant hit. The R-67 native start-point export (ARCH §20.2 R-93, record rows 115-133) and ECR-1's later-start
 option (`skip`) are in since 2026-12-11 ("R-67 start-point export and later start" below). R-72's comparison switch now reaches every module with a float operator (21
 keys, `sutr_engine.RAW_COMPARE`), and `tests/run_plain.py --digest-only` runs BTC 5m from 2017 in bounded memory. Open
-for Phase 6 (`notes/followups.md` §4): two R-72 change requests (M10 `vol_dq`, M22 `cost_params`) and the probe titles. A module whose file were missing would
+for Phase 6 (`notes/followups.md` §4): the probe titles and the probe's flattened R-93 / R-94 export (S20). Critic
+round 2 (2026-12-11) added the R-94 native export (rows 134-137), `run_plain.py --dump`, the same-print window
+[wT0, wT1), the last R-72 sites, and the checker's DEV-53 ring class. A module whose file were missing would
 still raise `NotImplementedError` naming the module, its file and the exact signature: SUT-R never returns
 placeholder values. The integration record (change requests applied or open, the runs, the consolidated list of open
 ARCH ambiguities) is `notes/integration.md`; each group's detailed record stays in its own `notes/*.md`. No
@@ -52,9 +54,10 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/test_types.py`, `tests/test_engine_scaffold.py` | unit tests of the types and of the schedule (stdlib `unittest`) | architect |
 | `tests/test_<file>.py` for every provider file (`test_liquidity`, `test_lifecycle`, `test_ranking`, `test_signal`, `test_foundation`, `test_structure`, `test_calibration`, `test_sutr_htf`, `test_sutr_sessions`, `test_sutr_volatility`, `test_sutr_forecast`, `test_sutr_risk`, `test_sutr_visual`, `test_sutr_debug`) | unit tests with hand-computed fixtures | module and provider writers |
 | `tests/smoke_*.py` | smoke runs on short real windows with labelled stand-ins (operation counts and invariants only); `--plain` runs the same checks with every real provider | module and provider writers; `--plain` by the integrator |
-| `tests/run_plain.py` | one PLAIN run on a data-lab window: operation counts, invariant counters, audit, runtime per bar, determinism digest (`--twice`); `--digest-only` / `--stream-dir` stream the record to disk in chunks (`StreamEngine`, bounded memory) | integrator; streaming: R-72 group C (2026-12-11) |
+| `tests/run_plain.py` | one PLAIN run on a data-lab window: operation counts, invariant counters, audit, runtime per bar, determinism digest (`--twice`); `--digest-only` / `--stream-dir` stream the record to disk in chunks (`StreamEngine`, bounded memory); `--dump PATH` writes the start-point checker's input | integrator; streaming: R-72 group C; `--dump`: critic round 2 (2026-12-11) |
 | `tests/test_engine_plain.py` | unit test: a 500-bar PLAIN run on NQ 1h completes, has every record field and plot, invariants 0, deterministic; the R-72 registry (`RAW_COMPARE` lists and reaches every switched module; with `SUTR_LONG=1` it reproduces the pre-round-2 digests); the streamed record and `--digest-only` give the in-memory digest | integrator; registry and streaming: R-72 group C |
 | `tests/test_r67_export.py` | unit tests of the R-67 / R-93 start-point export (M04 windows and decision records, M17 selection inputs and near sets, the engine record fields, overflow) and of ECR-1's later start on synthetic series (first-bar semantics, ATR seeding, M13 history against ref_s4's native `history`) | R-67 export writer (2026-12-11) |
+| `tests/test_r94_export.py` | unit tests of the R-94 native export (η*, ETA50; the reference brute force over η* reproduces DS), `run_plain.py --dump`, and the checker's C1 / C2 on SUT-R runs of a synthetic walk | critic round 2 (2026-12-11) |
 | `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
 
 ## How to run
@@ -65,6 +68,7 @@ $PY -I apex/APEX_TESTS/phase6/ref/tests/test_types.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py -v     # 500-bar PLAIN run, record, invariants, determinism
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r67_export.py -v       # R-67 export + later start (synthetic series only)
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_r94_export.py -v       # R-94 export, --dump, ring C1/C2 (synthetic only)
 for f in apex/APEX_TESTS/phase6/ref/tests/test_*.py; do $PY -I $f || echo "FAILED $f"; done   # every unit test
 
 # smokes: labelled stand-ins by default, every real provider with --plain
@@ -101,6 +105,11 @@ $PY -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import 
 #   out = E.run_df(df, 'NQ', '60', skip=1000)          # or scenario={'skip': 1000}
 # VALIDATION_PLAN: never compare a later-start run with a full run on real data (P6-S1 / VP-R3) outside the
 # pre-registered evaluation; tests/test_r67_export.py does it on synthetic series only.
+
+# the start-point checker's input (critic round 2): --dump writes records + meta (skip, dsCount, version) + the
+# run's own OHLC; then tools/start_point_check.py full.json.gz later.json.gz --ring on (Phase 6 only).
+#   nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --dump full.json.gz
+#   nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --later-start 5000 --dump later.json.gz
 
 # the stress suite (VALIDATION_PLAN §4.1); any exception is recorded as a C1 failure of the scenario
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/run_stress_sutr.py --tag apex_py            # all 56 (about 12 min as 3 parallel --only parts)
@@ -608,6 +617,10 @@ start" below gives their types).
 | 131 | `r67DecOvf` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: m > M (no decision on t recorded) |
 | 132 | `r67ReRan` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: registry re-entry pass ran (tau mod 5 = 0 or a push) |
 | 133 | `r67EjRan` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: ejection pass ran (every engine bar; park re-entry too) |
+| 134 | `etaStarUp` | (record only) | event | E10 | ARCH §20.2 R-94 / §8.4: η*₊ = logit(clamp(pPrior(T₊), 1e-6, 1 − 1e-6)) of the engine bar (the ring slot's value; NaN off engine bars or with no T₊) |
+| 135 | `etaStarDn` | (record only) | event | E10 | ARCH §20.2 R-94 / §8.4: η*₋ of the engine bar |
+| 136 | `eta50Up` | (record only) | persist | E10 | ARCH §8.5 / R-94: ETA50 of T₊ in bars (999 = "> 120", NaN = no target) |
+| 137 | `eta50Dn` | (record only) | persist | E10 | ARCH §8.5 / R-94: ETA50 of T₋ |
 
 ### R-67 start-point export and later start (2026-12-11; ARCH §20.2 R-67, R-93; ECR-1)
 
@@ -642,7 +655,12 @@ What the SUT-R start-point checker reads, per bar, from `records` (one value per
   and `Ext.wT0/wT1` (sutr_types, ARCH §6.1) carry the window; registry re-entry copies it. wT1 of STF / HTF pivots
   (row bar i + 1) and HTF FVGs (the third candle) is a row-bar open time of the request
   (`sutr_liquidity.row_open_after`: M13's t1 column, the history's at a later start), never formT + tfSec; wT1 is
-  not exported. The same-print window `winEnd` of those kinds is unchanged (formT + tfSec; see "Open items").
+  not exported. The same-print window [winStart, winEnd) of those kinds is [wT0, wT1) (R-93 "R-11's same print";
+  critic round 2, was formT + tfSec).
+- R-94 / DEV-53 (rows 134-137): `etaStarUp` / `etaStarDn` and the engine flag (row 54) are what the checker's ring
+  class reads (C1: DS = the brute force over the run's own η*; C2: η* = ref_s10_prior's formula at the run's own d);
+  `meta.dsCount` names the DS count form (`m17_ds_count`). `tests/run_plain.py --dump PATH` writes a run as the
+  checker's input (records, meta with skip, the run's own OHLC).
 - `sutr_ranking` counts the bars where c (smallest d) differs from F-30b's rank-1 c (`M17StateX.r67CMismatch`;
   R-93 says they coincide).
 
@@ -923,9 +941,9 @@ carry, with their status:
 - **Comparison mode (A-12, A-13): ruled (R-72), applied in every module with a float operator (2026-12-11).** `tv9`
   is the default; 21 keys switch M01-M10, M13, M17 (two keys), M18, M20-M26 (`sutr_engine.R72_KEYS`; M12 and M14
   have no float operator), and `sutr_engine.RAW_COMPARE` switches them all to raw for the class (c) re-run. The
-  per-module sites and proofs are in `notes/r72_coverage.md` (groups A, B, C). Still open: two calls outside the
-  switch (`sutr_volatility.vol_dq` and `sutr_risk.cost_params` call their helpers without the mode, so those two
-  tests stay `tv9` under `RAW_COMPARE`; change requests, `notes/followups.md` §4 item 1).
+  per-module sites and proofs are in `notes/r72_coverage.md` (groups A, B, C). The last sites (`vol_dq`,
+  `cost_params`, `pick_stop`, `step_m20`'s ATR guards) take their module's key since critic round 2
+  (`notes/followups.md` §4 item 1); no site stays `tv9` under `RAW_COMPARE`.
 - **`vState` numbers (A-42): ruled (R-73), applied.** Exported as −1 WARMUP … 2 EXPANDED.
 - **Record packing (A-4): ruled (R-73), SUT-R's packings adopted.** Titles (AI-R6): still provisional until
   `contracts/apex.json` exists (S20).
@@ -939,10 +957,8 @@ carry, with their status:
 - **R-67 start-point export: applied (2026-12-11, R-93).** Rows 115-133 export the selection inputs, the near sets
   and the R-53 decision records natively; ECR-1's later start (`skip`) keeps the HTF history like
   `run_pinets.mjs --skip`. wT1 of STF / HTF pivots and HTF FVGs is the next row bar's open (R-93), read from M13's
-  t1 column (round 2). Still open: (a) the same-print window `winEnd` of those kinds (R-11's [wT0, wT1), which R-93
-  says is read the same way) is still formT + tfSec. Setting it to wT1 changes the same-print test of merges, so
-  it is an output change with its own digests, outside the record-only export (change request, `notes/followups.md`
-  §4 item 2); wS (= wT0) is exact. (b)
+  t1 column (round 2). (a) The same-print window `winEnd` of those kinds is wT1 since critic round 2 (R-11's
+  [wT0, wT1); no field changed on the four data-lab sets, `notes/followups.md` §4 item 2); wS (= wT0) is exact. (b)
   `sutr_htf.series_m13` builds its `HtfProvider` without ref_s4's `history`; the engine therefore runs it on the full
   candles and cuts (`m13_later_start`). A native `history` argument would remove the fix-up.
 - **Level learner input (V-LEARN):** was not read by any module; now modelled (`sutr_calibration` AC-20, the
@@ -1227,17 +1243,20 @@ Details, the change requests applied or left open and the full list of open ARCH
 | `test_types.py` | 42 | `test_calibration.py` | 31 |
 | `test_engine_scaffold.py` | 22 | `test_sutr_htf.py` | 30 |
 | `test_engine_plain.py` | 18 (1 skipped without `SUTR_LONG=1`) | `test_sutr_sessions.py` | 50 |
-| `test_foundation.py` | 50 | `test_sutr_volatility.py` | 60 |
-| `test_structure.py` | 57 | `test_sutr_forecast.py` | 22 |
-| `test_liquidity.py` | 91 | `test_sutr_risk.py` | 31 |
+| `test_foundation.py` | 50 | `test_sutr_volatility.py` | 62 |
+| `test_structure.py` | 57 | `test_sutr_forecast.py` | 23 |
+| `test_liquidity.py` | 91 | `test_sutr_risk.py` | 34 |
 | `test_lifecycle.py` | 52 | `test_sutr_visual.py` | 45 |
 | `test_ranking.py` | 48 | `test_sutr_debug.py` | 56 |
 | `test_signal.py` | 71 | `test_engine_verify.py` | 4 |
-| `test_r67_export.py` | 36 | **all 19 files** | **816, all pass** |
+| `test_r67_export.py` | 37 | `test_r94_export.py` | 7 |
+| | | **all 20 files** | **830, all pass** (critic round 2) |
 
 The skipped test is `TestRawComparePreRound2` (NQ 1h and ES 5m full runs, about 3 min); with `SUTR_LONG=1` it passes.
 
-`apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py` (the R-65 checker): 57, all pass.
+`apex/APEX_TESTS/phase6/tools/tests/` (the start-point checker 2.1): `test_start_point_check.py` 120,
+`test_start_point_adversarial.py` 23, `test_start_point_ring.py` 19 (the DEV-53 ring class, ETA50, the flattened
+probe export), all pass (critic round 2).
 
 `test_engine_plain.py` runs 500 NQ 1h bars twice through every provider: the run completes (E0-E17, Phase C, audit),
 `records` holds exactly `RECORD_FIELDS` and `plots` exactly the 53 plot titles (the 18 data-window plots first),

@@ -147,5 +147,31 @@ class TestDump(unittest.TestCase):
             RP.write_dump(late, c, s + 1, None)
 
 
+class TestRingClassOnSutr(unittest.TestCase):
+    """The checker's DEV-53 ring class on two SUT-R runs of one SYNTHETIC walk (a full run and an ECR-1 later start):
+    C1 (each run's DS == the brute force over its own native eta*, SUT-R's tv9_fix count via meta.dsCount) and C2
+    (eta* == ref_s10_prior's formula at the run's own d, lvr recomputed from OHLC) hold for both runs. No verdict
+    on real data is computed anywhere."""
+
+    def test_c1_c2_hold_on_native_exports(self):
+        import tempfile
+        import run_plain as RP
+        sys.path.insert(0, os.path.normpath(os.path.join(REF, "..", "tools")))
+        import start_point_check as SP
+        c, sc, s = walk(1250, seed=9), {"symbol": "BTC", "tf": "60"}, 60
+        with tempfile.TemporaryDirectory() as d:
+            pf, pl = os.path.join(d, "full.json"), os.path.join(d, "late.json")
+            RP.write_dump(E.run(c, sc, True), c, 0, pf)
+            RP.write_dump(E.run(c, {**sc, "skip": s}, True), c, s, pl)
+            rep = SP.check(pf, pl, tail=150, ring="on")
+        rg = rep["identity"]["drawScore"]["ring"]
+        self.assertEqual(rg["counts"], {"earlier": "tv9_fix", "later": "tv9_fix"})
+        for k in ("earlier", "later"):
+            self.assertTrue(rg["C1"][k]["pass"], rg["C1"])
+            self.assertTrue(rg["C2"][k]["pass"], rg["C2"])
+            self.assertGreater(rg["C2"][k]["checked"], 1000)
+        self.assertIn("eta50", rep["outputs"])
+
+
 if __name__ == "__main__":
     unittest.main()

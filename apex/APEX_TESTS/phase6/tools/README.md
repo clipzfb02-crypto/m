@@ -2,9 +2,10 @@
 
 | File | What it does | Contract |
 |---|---|---|
-| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5): R-65 attribution for marker event, state, stop and CRR′; R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances; R-67's planted-control criterion | ARCH §20.2 R-65, R-67, R-68, R-93; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-49, DEV-50 and DEV-52; §1.3 as amended by DEV-47 |
+| `start_point_check.py` | the start-point checker for P6-S1 / VP-R3 / AC-5 (OFFLINE_TOOLCHAIN T5): R-65 attribution for marker event, state, stop and CRR′; R-67 typed provenance attribution for the target prices; R-68 seed-law class for the ATR-unit distances; R-67's planted-control criterion; R-94's ring class for Draw Score and the ETA50 verdict (version 2.1) | ARCH §20.2 R-65, R-67, R-68, R-93, R-94; VALIDATION_PLAN §3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-49, DEV-50, DEV-52 and DEV-53; §1.3 as amended by DEV-47 |
 | `tests/test_start_point_check.py` | 120 unit tests on hand-built synthetic records and bar series: every attribution branch and its boundaries, the planted-control analogues, the CLI | — |
 | `tests/test_start_point_adversarial.py` | 23 adversarial cases written by the independent verifier (round 2, 2026-12-11): S after U, P on j − 2 only, the U cause on a later object with the same key ticks, units off by 2e-9, decision and near-set counts beyond their slots, unreadable (na) fields, one-side overflow, the cap at exactly 2 %, Swept lag at the episode edges, a seed-law break on n* − 1 | — |
+| `tests/test_start_point_ring.py` | 19 unit tests of the DEV-53 ring class and the ETA50 verdict on synthetic pairs (critic round 2, 2026-12-11): the brute force against a naive one in both count forms, Σ from attributed target slots, a W slot or a seed residue in d not in Σ (C4 fails), partial Σ, C1 / C2 detecting a wrong DS / η*, the carry on non-engine bars, the count form from meta, `--ds-from`, the flattened probe export round trip, the CLI flags | — |
 
 **Preparation only.** VALIDATION_PLAN is frozen (`../prereg.sha256`) and P6-S1 is a pre-registered statistic. Do not
 run the checker on real SUT-R or SUT-P output before Phase 6 reads P6-S1, and do not compare a full SUT-R run with a
@@ -20,6 +21,7 @@ VALIDATION_PLAN (DEV-50, DEV-52) text. It does not read the Phase 5 evaluator, p
 PY=/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_adversarial.py -v
+$PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_ring.py -v
 
 # two runs of one system on the same data; the later run starts d bars later
 $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz \
@@ -28,6 +30,8 @@ $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz
     [--role FIELD=price:SIDE | FIELD=swept:PRICE | FIELD=dist:PRICE[:UNIT]] \
     [--ohlc BARS.csv|BARS.json[.gz]] [--ohlc-offset ROW] [--clean CLEAN_REPORT.json] \
     [--vstate-block=-1,2] [--cone-allowed 2,3] [--report-fields volPct,vState] [--no-identity] \
+    [--ring auto|on|off] [--ds-count raw|tv9_fix|earlier=MODE,later=MODE] [--prior-static research|none] \
+    [--ds-from J] [--eta50 auto|on|off] [--title-map TITLES.json] \
     [--details 20] [--out REPORT.json] [--quiet]
 ```
 
@@ -55,7 +59,9 @@ ctl = S.control_outcome(control_report, clean_report)                    # R-67 
 `S.sutr_dump(out, skip, path=None, candles=None)` writes a SUT-R `run()` output in the shape the checker reads. It
 keeps the meta H, mode, inputs, hc and firstTime, and adds the start offset as `meta.skip`. With `candles` (the data
 the run was cut from, or exactly its n bars) it also stores the run's own bars and times as `ohlc`; it checks that
-the first bar's time is `meta.firstTime`. The R-93 tuples are written as JSON lists.
+the first bar's time is `meta.firstTime`. The R-93 tuples are written as JSON lists; `meta.dsCount` (the run's DS
+count form) is kept. From the command line, `../ref/tests/run_plain.py --dump PATH [--later-start S]` does the same
+for a data-lab window.
 
 ## Inputs
 
@@ -65,8 +71,9 @@ There is one input per run: a `.json` or `.json.gz` file, or a dict. Three shape
   `../ref/README.md` "The per-bar record". `meta` gives H, mode, `inputs.rangeNeeded`, `hc.W_cal` and `firstTime`,
   and `meta.skip` gives the start offset. A later-start SUT-R run is `run(..., skip=s)` (ECR-1).
 - **PineTS** (`run_pinets.mjs --out`, probe appended). `plots` are keyed by the README titles and mapped to field
-  names by `TITLE_TO_FIELD`; a plot without a title there is read under its own name (the probe's R-93 fields). The
-  export also has `times` and `meta.skip`. Na is `null`. H and mode come from the command line.
+  names by `TITLE_TO_FIELD` plus `--title-map` (a JSON file {title: field}); a plot without a title there is read
+  under its own name. The probe's R-93 tuples arrive flattened ("Probe export contract" below) and are rebuilt by
+  `unflatten_r93`. The export also has `times` and `meta.skip`. Na is `null`. H and mode come from the command line.
 - **A plain `{field: [values]}` mapping.**
 
 Any of them may carry `ohlc`: the run's own bars as `{time, open, high, low, close}` lists (or a list of bar dicts;
@@ -85,11 +92,25 @@ increase; `meta.firstTime` of each run, when present, must be its first bar's ti
 | Units | `atrE` (R-67 U); the distance plots' unit (`atr14` for `dUp` / `dDn`; `atr200` or `atrE` by role) |
 | R-68 production bar | `engine` when present (the persist plots carry the last engine bar's value) |
 | Identity checks | `dsUp`, `dsDn` (plots 7-8), `k4On` (plot 18) |
+| DEV-53 ring class (R-94) | `etaStarUp`, `etaStarDn` (η* of the engine bar), `engine`, `dUp`, `dDn`; `priorCell` or `meta.priorStatic` (C2's static clause); `meta.dsCount` |
+| ETA50 (R-94) | `eta50Up`, `eta50Dn` (bars; 999 = "> 120") |
 
 The R-93 tuples are read by position: a selection input is (kind, keyTk, formT, wS, state, price, src), a near-set
 member (src, kind, state, price), a decision record (kind, keyTk, formT, rule, q, u), the same order as
 `sutr_engine.R67_*_FIELDS` (a test asserts it). A selection input may carry three optional trailing elements no
 export writes yet: the arrival time aT and the zone's original range oTop, oBot (SP-20, CR-1).
+
+**Probe export contract** (a numeric-plot export such as PineTS `plots`; SUT-R exports tuples natively). Field
+names are the plot titles after `TITLE_TO_FIELD` / `--title-map`:
+
+| Tuple field | Flattened plots |
+|---|---|
+| selection input F (`r67TUp`, `r67CUp`, `r67KUp`, `r67TDn`, `r67CDn`, `r67KDn`) | `F.kind`, `F.keyTk`, `F.formT`, `F.wS`, `F.state`, `F.price`, `F.src` (optional `F.aT`, `F.oTop`, `F.oBot`); `F.kind` na = no input |
+| near set F (`r67NearUp`, `r67NearDn`) | `F.<k>.src`, `F.<k>.kind`, `F.<k>.state`, `F.<k>.price` for k < `r67NearN<side>`; `r67NearOvf<side>` = 1 means overflowed (read as unrecorded) |
+| decision records `r67Dec` | `r67Dec.<k>.kind`, `.keyTk`, `.formT`, `.rule`, `.q`, `.u` for k < `r67DecN`; `r67DecOvf` = 1 means overflowed |
+
+A member count above the plots present is an input error. The integer elements (kind, keyTk, formT, wS, state, src,
+rule, aT) are read as integers, the rest as floats.
 
 `vState` defaults to the exported codes of ARCH §20.2 R-73 (WARMUP −1, COMPRESSED 0, NORMAL 1, EXPANDED 2; the
 built S9 constants), `coneStatus` to SUT-R's numbers (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3). A probe that numbers
@@ -189,10 +210,37 @@ another role; CR-3 asks to copy them there):
 | SP-28 | Fail-closed on the export's own consistency (R-93 "n, the member count", "m, all decisions on t"): a near set or decision list whose count field (`r67NearN*`, `r67DecN`) differs from its filled slots, or that holds a member / record with a missing or na element, is read as unrecorded. A count field the dump does not carry is not checked (verifier round 2) |
 | SP-29 | An input whose kind, state, price or src is na never gives P (`stats.unreadable_reads`); a later-run input whose kind, src, wS or formT is na is read as chart-sourced (a defect, never P); wS na (None or NaN) is "no window start" (verifier round 2) |
 | SP-30 | U's object is the decided object (kind, keyTk) formed no later than the decision bar t (formT ≤ time[t]): a later object that reuses the key ticks is a new object and does not carry the cause; the keeper's "still holds" test reads the same identity (verifier round 2) |
+| SP-31 | ETA50's "otherwise identical" is gated: a disagreement on a bar where neither Target σ nor Dist σ disagrees is an identity breach and fails the series, even inside 2·H (critic round 2) |
+| SP-32 | C2 compares η* with the formula at 1e-9 relative (`rel_eq`, no floor); na equals na. Both runs are checked on every engine bar, both sides (critic round 2) |
+| SP-33 | DS on a bar that is not an engine bar carries the last engine bar's value (the record's PERSIST kind, ARCH §4.3 V5); the ring evicts by bar index, not by engine bars (critic round 2) |
+| SP-34 | DOL §9's tv9_fix count differs from raw only when the ranked value is not itself in the ring; the own slot always is, so in C1 / C4 a raw / tv9 split can arise only from a slot whose presence differs. It is reported, never attributed (critic round 2) |
 
 **Identity checks:**
 
-- **Draw Score** must be identical on the tail window (VP W9, DEV-3).
+- **Draw Score**, DEV-53 ring class (ARCH §20.2 R-94), when both runs export η*, the engine flag and the distances
+  (`--ring auto`), or always with `--ring on` (input error if a field is missing; Phase 6 passes it). F is the
+  earlier run, L the later one; a ring slot (u, σ) is present when u ≥ 513 by the run's own count, u is an engine bar
+  and η*σ,u is not na.
+  - **Σ**: the later bars u ≥ 513 where Target σ disagrees and R-67 attributes it P, U or S (never W, never a
+    seed residue in d).
+  - **C1**: each run's exported DS equals the brute force over its own η* (window [t − 499, t], DS from bar 513 on
+    an engine bar whose own slot is present, na below 100 values, round half up), with the run's own count form:
+    `--ds-count`, else `meta.dsCount`, else tv9_fix for a SUT-R run, else raw (B2 on PineTS). A mismatch that the
+    other form would match is reported as `raw_tv9_split` (R-72 class (c)) and still fails C1.
+  - **C2**: η* equals ref_s10_prior's formula at the run's own d (`dUp` / `dDn`) on every engine bar, lvr recomputed
+    from OHLC from the run's first bar, the prior cell's static clause from `--prior-static`, `meta.priorStatic` or
+    the exported `priorCell` (unknown fails closed).
+  - **C3**: R-67's verdict on both target prices passes.
+  - **C4**: the brute force over the hybrid ring (L's slots, with F's η* and presence on Σ slots), in F's count form,
+    equals F's exported DS on every compared bar: the tail, or later bars j ≥ `--ds-from` (BUILD_PLAN's b).
+  - Verdict: pass iff C1-C4 hold; then every DS difference is attributed `ring:Σ@u` (the tool asserts it lies within
+    499 bars after a Σ slot). Otherwise the DS series fails. With `--ring off`, or under `auto` without the fields
+    (a note says so), W9's strict identity on the tail applies (VP W9, DEV-3).
+- **ETA50** (R-94 / DEV-53; `--eta50 auto|on|off`, `auto` runs it when both runs export `eta50Up` / `eta50Dn`). Where
+  Target σ disagrees, ETA50σ takes that verdict; otherwise where Dist σ disagrees, the distance's verdict;
+  otherwise it must be identical. Gated as a P6-S1 series (tail, 2·H) plus 0 identity breaches; reported under
+  `eta50`. First touch is not compared: ARCH §8.5 evaluates it on the last bar only, where the target and distance
+  verdicts above already decide it.
 - **"K4 gate on"** must be identical there, but only where the later run holds ≥ 2·W_cal + H + 513 bars before the
   window. Otherwise the check is NOT RUN: the agreement and the last differing bar are reported, and it is never
   counted as passed (DEV-48).
@@ -217,7 +265,9 @@ The report is strict JSON (NaN is written as `null`). It holds:
 | `params` | Offset, compared range, H, 2·H, mode, Range needed, W_cal, tail, the attribution code sets, the target fields and roles, T0 |
 | `preconditions` | The P6-S1 length and tail checks above |
 | `outputs` | Per output (`marker`, `state`, `stop`, `crrP`, `targets`) a `series` entry per field, each with `compared`, `mismatches`, `agree_pct`, the `tail_*` items, `bars_to_converge_all`, `attributed` (`n`, `bars_to_converge`, `episodes`, `longest`, `first`, `last` (i and j), `causes`, `by_cause`), `unattributed` (the same items without causes; for target fields also every unattributed `j`), `converge_pass`, `gates` (`cap`: `non_W`, `compared_j13`, `share`, `limit`, `pass`) and `pass`. Target series add `rule`: R-67 diagnostics (`T0`, `stats`, `u_objects`, `u_rejected`, `chart_prestart_defects`, `unit_mismatches`) or R-68's (`unit`, `alpha`, `law_from`, `n_star`, `ceiling`, `seed_n`, `unattributed_why`). With `--details N` the series also lists its first N disagreements with the earlier and later values, the cause and its detail (the P input, the U decision, the marker parts) |
-| `identity` | `drawScore` and `k4On` (with `status` PASS, FAIL or NOT RUN, and `why_not_run`) |
+| `identity` | `drawScore` (`rule`: the DEV-53 ring class or W9; per DS field `compared`, `mismatches`, `attributed_ring`, `unattributed`, `last_unattributed`; `ring`: counts, C1-C4 with their first mismatches and `raw_tv9_split`, `sigma`, `last_sigma_j`, `attributed`, `pass`; or `status` NOT RUN and `why`) and `k4On` (with `status` PASS, FAIL or NOT RUN, and `why_not_run`) |
+| `eta50` | Per ETA50 field a series entry as above plus `identity_breaches` and `identity_breach_first_j` |
+| `notes` | Checks not run under `auto` (the ring class, ETA50) |
 | `report_only` | Statistics for `--report-fields`, ungated |
 | `target_rule`, `target_rule_final` | `R-67/R-68 (DEV-50, DEV-52)` and true (a custom hook: its docstring and null) |
 | `control` | With `--clean`: `detected`, the new unattributed j per target plot, both verdicts, `status` |
@@ -228,8 +278,10 @@ The report is strict JSON (NaN is written as `null`). It holds:
 1. Run SUT-P through `repaint_test.mjs --mode start` with `--keep`, or `run_pinets.mjs --skip` with the probe, to
    get the two exports and the bars. The skips are 250, 1,000 and the prime 1,009 (R-67).
 2. Run SUT-R from the full history and with `skip` 5,000, 20,000 and the prime 5,003, and dump each with
-   `sutr_dump(..., candles=...)`.
-3. Pass each (earlier, later) pair to the checker. For each planted control, run it and its unmodified copy at the
+   `sutr_dump(..., candles=...)` or `../ref/tests/run_plain.py --dump PATH --later-start S`. Offset 20,000 needs a
+   file longer than 20,000 + 10,573 bars (BTC 1h; not ES 5m or NQL 1h), and on ES 5m / NQL 1h the K4 identity is
+   NOT RUN at 5,000 and 5,003, so those pairs end INCOMPLETE (`../ref/notes/followups.md` §4 item 9).
+3. Pass each (earlier, later) pair to the checker with `--ring on` (and `--ds-from b` for a BUILD_PLAN gate). For each planted control, run it and its unmodified copy at the
    same file and skip, then the control with `--clean` on the copy's report.
 
 "The larger start offset" of DEV-3 is the later run's start, so `bars_to_converge` counts from d.
@@ -239,6 +291,8 @@ The report is strict JSON (NaN is written as `null`). It holds:
 - **CR-1 (R-93 export):** the selection-input tuple has no arrival time and no zone range, so P(ii) starts after
   formT and tests a zone on its held near edge (SP-20); both only fail closed. Adding aT and oTop / oBot as trailing
   elements would let the tool test R-67's wording exactly; the reader already accepts them.
-- **CR-2 (dumps):** a later-start SUT-R dump needs its bars; `sutr_dump(candles=...)` writes them, `run()` does not.
+- **CR-2 (dumps):** done: `sutr_dump(candles=...)` and `../ref/tests/run_plain.py --dump` write the bars.
 - **CR-3 (notes):** copy SP-16 … SP-30 into `../ref/notes/start_point.md`, whose ECR-2 and target-placeholder
   entries are now done.
+- **CR-4 (S20 probe):** the SUT-P probe must export η*₊, η*₋, the engine flag and ETA50 per side (R-94), and the
+  R-93 tuples flattened as above; without them `--ring on` and R-67's P / U clauses are an input error on SUT-P.

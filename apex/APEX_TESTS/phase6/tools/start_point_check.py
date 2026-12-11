@@ -102,7 +102,7 @@ if REF_DIR not in sys.path:
 from sutr_types import (ConeStatus, KD_RNG_H, KD_RNG_L, LIFE_ZONE_KINDS, Mode, Reason, SRC_IMB,  # noqa: E402
                         SRC_RANGE, SRC_SWING, SRC_SWING_INT, VState, WARMUP_BARS, vstate_code)
 
-TOOL_VERSION = "2.0"
+TOOL_VERSION = "2.1"
 RULE = ("ARCH §20.2 R-65 / VALIDATION_PLAN DEV-49 (P6-S1 as amended by DEV-3; §1.3 as amended by DEV-47); "
         "targets ARCH §20.2 R-67 / R-68 / R-93 (DEV-50 as corrected by DEV-52); DEV-48 / R-39 for K4; VP W9 for "
         "Draw Score")
@@ -326,6 +326,7 @@ class Run:
     label: str = ""
     ohlc: Optional[Dict[str, List[float]]] = None      # the run's own bars: time, open, high, low, close
     first_time: Optional[int] = None
+    meta: Dict[str, Any] = field(default_factory=dict)  # the run's meta as loaded (dsCount, priorStatic, sutr_version)
 
 
 def _open_json(path: str) -> Any:
@@ -421,6 +422,63 @@ def _norm_ohlc(src: Any, label: str = "") -> Dict[str, List[Any]]:
             **{k: [_f(x) for x in cols[k]] for k in ("open", "high", "low", "close")}}
 
 
+#: Flattened R-93 export of a numeric-plot probe (PineTS `plots` hold numbers only; tools/README.md "Probe export
+#: contract"): a selection input F (r67TUp ... r67KDn) as plots "F.<element>" over SEL_FIELDS (+ SEL_OPTIONAL), na
+#: "F.kind" = None; a near set F (r67NearUp / Dn) as "F.<k>.<element>" over NEAR_FIELDS for k < r67NearN<side>,
+#: None when r67NearOvf<side> is 1; the decision records as "r67Dec.<k>.<element>" over DEC_FIELDS for k < r67DecN,
+#: None when r67DecOvf is 1. Rebuilt into the tuples SUT-R exports natively (`unflatten_r93`).
+FLAT_SEL = tuple(f"r67{x}{s}" for s in ("Up", "Dn") for x in ("T", "C", "K"))
+FLAT_NEAR = {"r67NearUp": ("r67NearNUp", "r67NearOvfUp"), "r67NearDn": ("r67NearNDn", "r67NearOvfDn")}
+FLAT_INT = {"kind", "keyTk", "formT", "wS", "state", "src", "rule", "aT"}
+
+
+def _flat_val(name: str, v: Any) -> Any:
+    if v is None or isna(v):
+        return None
+    return int(v) if name in FLAT_INT else float(v)
+
+
+def unflatten_r93(rec: Dict[str, List[Any]]) -> Dict[str, List[Any]]:
+    """Rebuild the R-93 tuple fields from a probe's flattened numeric plots (FLAT_* contract), in place; fields
+    already present as tuples are left alone. Returns rec."""
+    n = len(next(iter(rec.values()))) if rec else 0
+    for f in FLAT_SEL:
+        if f in rec or f"{f}.kind" not in rec:
+            continue
+        els = [e for e in SEL_FIELDS + SEL_OPTIONAL if f"{f}.{e}" in rec]
+        miss = [e for e in SEL_FIELDS if e not in els]
+        if miss:
+            raise InputError(f"flattened {f}: missing plots {[f'{f}.{e}' for e in miss]}")
+        rec[f] = [None if isna(rec[f"{f}.kind"][t]) else
+                  tuple(_flat_val(e, rec[f"{f}.{e}"][t]) for e in els) for t in range(n)]
+
+    def slots(f: str, fields: Tuple[str, ...], cnt: str, ovf: str) -> Optional[List[Any]]:
+        if f in rec or f"{f}.0.{fields[0]}" not in rec:
+            return None
+        if cnt not in rec or ovf not in rec:
+            raise InputError(f"flattened {f}: needs {cnt} and {ovf}")
+        out: List[Any] = []
+        for t in range(n):
+            if as_int(rec[ovf][t]):
+                out.append(None)
+                continue
+            m = as_int(rec[cnt][t]) or 0
+            try:
+                out.append(tuple(tuple(_flat_val(e, rec[f"{f}.{k}.{e}"][t]) for e in fields) for k in range(m)))
+            except KeyError as ex:
+                raise InputError(f"flattened {f}: bar {t} has {m} members but no plot {ex}") from None
+        return out
+
+    for f, (cnt, ovf) in FLAT_NEAR.items():
+        v = slots(f, NEAR_FIELDS, cnt, ovf)
+        if v is not None:
+            rec[f] = [None if x is None else tuple(sorted(x)) for x in v]
+    v = slots("r67Dec", DEC_FIELDS, "r67DecN", "r67DecOvf")
+    if v is not None:
+        rec["r67Dec"] = v
+    return rec
+
+
 def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] = None) -> Run:
     """A run from a path (.json / .json.gz), a SUT-R `run()` dict, a PineTS export dict or a {field: list} mapping.
     An `ohlc` entry (top level or meta) gives the run's own bars (time, open, high, low, close)."""
@@ -433,7 +491,7 @@ def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] =
     if isinstance(d.get("records"), Mapping):
         rec = {str(k): list(v) for k, v in d["records"].items()}
     elif isinstance(d.get("plots"), Mapping):
-        rec = {tmap.get(str(k), str(k)): list(v) for k, v in d["plots"].items()}
+        rec = unflatten_r93({tmap.get(str(k), str(k)): list(v) for k, v in d["plots"].items()})
     else:
         rec = {str(k): list(v) for k, v in d.items() if k not in ("meta", "times", "alerts", "drawings", "ohlc")
                and isinstance(v, (list, tuple))}
@@ -460,7 +518,7 @@ def load_run(src: Any, label: str = "", title_map: Optional[Mapping[str, str]] =
                H=None if meta.get("H") is None else int(meta["H"]), mode=_norm_mode(meta.get("mode")),
                range_needed=_norm_range(inputs.get("rangeNeeded", meta.get("rangeNeeded"))),
                w_cal=None if w_cal is None else int(w_cal), label=label, ohlc=ohlc,
-               first_time=None if meta.get("firstTime") is None else int(meta["firstTime"]))
+               first_time=None if meta.get("firstTime") is None else int(meta["firstTime"]), meta=meta)
 
 
 def _jsonable(v: Any) -> Any:
@@ -481,7 +539,7 @@ def sutr_dump(out: Mapping[str, Any], skip: int, path: Optional[str] = None, can
     mapping) adds the run's own bars as `ohlc` (R-67 / R-68 read OHLC and bar times): either exactly the run's n bars,
     or the data the run was cut from, whose rows [skip, skip + n) are taken. Writes it when `path` is given (.gz
     compresses). The R-93 tuples are written as JSON lists and NaN as null."""
-    keep = ("H", "mode", "inputs", "hc", "n", "tf", "symbol", "sutr_version", "firstTime")
+    keep = ("H", "mode", "inputs", "hc", "n", "tf", "symbol", "sutr_version", "firstTime", "dsCount")
     n = len(next(iter(out["records"].values()))) if out["records"] else 0
     d: Dict[str, Any] = {"meta": {**{k: out["meta"][k] for k in keep if k in out["meta"]}, "skip": int(skip)},
                          "records": {k: [_jsonable(x) for x in v] for k, v in out["records"].items()}}
@@ -714,11 +772,11 @@ class TargetAttribution:
 
 
 def recompute_units(high: Sequence[float], low: Sequence[float], close: Sequence[float],
-                    start: int = 0) -> Dict[str, np.ndarray]:
+                    start: int = 0, extra: Sequence[int] = ()) -> Dict[str, np.ndarray]:
     """ATR14, ATR200 and atrE recomputed from OHLC, seeded at bar `start` as a Pine run whose first bar it is
     (R-67 U, R-68): TR = ta.tr(true) (start bar: high - low); RMA(n) = the SMA of the first n TRs at start + n - 1,
     then alpha·TR + (1 - alpha)·prev with alpha = 1/n (ta.rma); atrE = max(A, ATR200), or A while ATR200 is na
-    (R-53). na before the start."""
+    (R-53). na before the start. `extra` lengths add RMA(TR, n) as "atr<n>" (R-94 C2 reads ATR100 for lvr)."""
     h = np.asarray(high, dtype=float)
     lo = np.asarray(low, dtype=float)
     cl = np.asarray(close, dtype=float)
@@ -752,7 +810,10 @@ def recompute_units(high: Sequence[float], low: Sequence[float], close: Sequence
     a14, a200 = rma(14), rma(200)
     ae = np.where(np.isnan(a200), a14, np.maximum(a14, a200))
     ae[np.isnan(a14)] = np.nan
-    return {"atr14": a14, "atr200": a200, "atrE": ae}
+    out = {"atr14": a14, "atr200": a200, "atrE": ae}
+    for k in extra:
+        out[f"atr{int(k)}"] = rma(int(k))
+    return out
 
 
 def _tuple(v: Any) -> Optional[Tuple[Any, ...]]:
@@ -1463,6 +1524,282 @@ def _r67_fields(roles: Mapping[str, TargetRole], tfields: Sequence[str]) -> List
     return list(dict.fromkeys(out))
 
 
+# =====================================================================================================================
+# 6b. Draw Score ring class and ETA50 verdict (ARCH §20.2 R-94; VALIDATION_PLAN DEV-53)
+# =====================================================================================================================
+#: R-94 / §8.4 constants: one slot per bar_index in [t - 499, t], warm from bar 513, "DS -" below 100 values
+DS_RING_BARS = 500
+DS_WARM = WARMUP_BARS
+DS_MIN_VALUES = 100
+ETA_FIELDS = {1: "etaStarUp", -1: "etaStarDn"}
+DS_SIDE = {1: "dsUp", -1: "dsDn"}
+TGT_SIDE = {1: "tgtUp", -1: "tgtDn"}
+DIST_SIDE = {1: "dUp", -1: "dDn"}
+ETA50_FIELDS = {1: "eta50Up", -1: "eta50Dn"}
+DS_COUNTS = ("raw", "tv9_fix")
+ETA_TOL = 1e-9                 # C2: exported eta* == the reference formula, 1e-9 relative (SP-32)
+
+
+def _ref_s10():
+    """phase5/ref/ref_s10_prior (the Phase 5 Python reference; importable per the independence rule)."""
+    p5 = os.path.normpath(os.path.join(HERE, "..", "..", "phase5", "ref"))
+    if p5 not in sys.path:
+        sys.path.insert(0, p5)
+    import ref_s10_prior as s10  # noqa: E402
+    return s10
+
+
+def _count_le(srt: List[float], v: float, how: str) -> int:
+    """#{x <= v} over a sorted list: 'raw' = bisect_right (B2 on PineTS); 'tv9_fix' = DOL §9's rightmost + equality
+    fix with the nine-digit `<=` (R-72; SUT-R's default)."""
+    if how == "raw":
+        return bisect.bisect_right(srt, v)
+    return int(_ref_s10().count_le(srt, float(v), "tv9_fix"))
+
+
+def _ds_round(c: int, n: int) -> int:
+    """round(100·c/n) half up (R-18; MATHD 312)."""
+    return int(math.floor(100.0 * c / n + 0.5))
+
+
+def ds_bruteforce(eta: Mapping[int, Sequence[float]], engine: Sequence[Any], count: str,
+                  present: Optional[Mapping[int, Sequence[bool]]] = None) -> Dict[int, List[float]]:
+    """DS +/- per own bar t of one run (R-94 C1, §8.4): slot (u, s) present when u >= 513, u is an engine bar and
+    eta_s,u is not na (or `present` gives it: the hybrid ring); ring(t) = the present slots with u in [t - 499, t];
+    DS_s,t = round_half_up(100·#{x <= eta_s,t}/#R) on an engine bar t >= 513 whose own slot (t, s) is present and
+    #R >= 100, else na; on a bar that is not an engine bar the value of the last engine bar is carried (the record's
+    PERSIST kind, ARCH §4.3 V5; SP-33). Values are floats (na = NaN)."""
+    if count not in DS_COUNTS:
+        raise InputError(f"DS count mode must be one of {DS_COUNTS}, got {count!r}")
+    n = len(engine)
+    eng = [bool(as_int(x)) for x in engine]
+    pres = {s: ([bool(p) for p in present[s]] if present is not None else
+                [u >= DS_WARM and eng[u] and not isna(eta[s][u]) for u in range(n)]) for s in (1, -1)}
+    vals = {s: [_f(eta[s][u]) for u in range(n)] for s in (1, -1)}
+    srt: List[float] = []
+    out = {1: [math.nan] * n, -1: [math.nan] * n}
+    last = {1: math.nan, -1: math.nan}
+    for t in range(n):
+        old = t - DS_RING_BARS
+        if old >= 0:
+            for s in (1, -1):
+                if pres[s][old]:
+                    del srt[bisect.bisect_left(srt, vals[s][old])]
+        for s in (1, -1):
+            if pres[s][t]:
+                bisect.insort(srt, vals[s][t])
+        if eng[t]:
+            for s in (1, -1):
+                ok = t >= DS_WARM and pres[s][t] and len(srt) >= DS_MIN_VALUES
+                last[s] = float(_ds_round(_count_le(srt, vals[s][t], count), len(srt))) if ok else math.nan
+        for s in (1, -1):
+            out[s][t] = last[s]
+    return out
+
+
+def _ds_same(a: Any, b: Any) -> bool:
+    """DS comparison: exact (integers), na equals na only (R-94 C1, C4)."""
+    if isna(a) or isna(b):
+        return isna(a) and isna(b)
+    return float(a) == float(b)
+
+
+def _run_ds_count(run: Run, given: Optional[str]) -> str:
+    """The count mode of a run's DS (B2: raw on PineTS; SUT-R exports its own mode as meta.dsCount, default
+    tv9_fix): `given`, else meta.dsCount, else tv9_fix for a SUT-R run (meta.sutr_version), else raw."""
+    if given:
+        return given
+    meta = run.meta or {}
+    if meta.get("dsCount"):
+        return str(meta["dsCount"])
+    return "tv9_fix" if meta.get("sutr_version") else "raw"
+
+
+def _lvr(ohlc: Mapping[str, Sequence[float]], start: int) -> np.ndarray:
+    """lvr = ln(A/A-bar) recomputed from OHLC from the run's first bar (R-94 C2; MATH F-03): A = ATR14, A-bar =
+    RMA(TR, 100), na unless both > 0 (nine-digit operator, R-72)."""
+    s3 = _ref_s3()
+    u = recompute_units(ohlc["high"], ohlc["low"], ohlc["close"], start, extra=(100,))
+    return np.asarray(s3.lvr_of(u["atr14"], u["atr100"], "tv9"), dtype=float)
+
+
+def _ref_s3():
+    _ref_s10()                                   # puts phase5/ref on sys.path
+    import ref_s3_atr as s3  # noqa: E402
+    return s3
+
+
+def _prior_static(run: Run, given: Optional[bool]) -> Optional[bool]:
+    """The static clause of the prior cell (asset class EQIDX/ENERGY, chart TF <= 15 min, H = 60; ARCH §8.2): `given`,
+    else meta.priorStatic, else read off an exported priorCell (any RESEARCH bar), else unknown (None)."""
+    if given is not None:
+        return bool(given)
+    if (run.meta or {}).get("priorStatic") is not None:
+        return bool(run.meta["priorStatic"])
+    pc = run.rec.get("priorCell")
+    if pc is not None:
+        return any(as_int(x) == 1 for x in pc)
+    return None
+
+
+def ring_class(c: "Comparison", tg_res: Mapping[str, Tuple[List[int], "TargetAttribution"]],
+               tg_rep: Mapping[str, Any], *, ds_count: Optional[Mapping[str, str]] = None,
+               prior_static: Optional[bool] = None, ds_from: Optional[int] = None,
+               details: int = 0) -> Dict[str, Any]:
+    """R-94 / DEV-53 on the pair (F = the earlier run, L = the later run). Returns the report and the attributed DS
+    bars: Σ, the hybrid ring, C1 (each run's DS == the brute force over its own eta*), C2 (eta* == ref_s10_prior's
+    formula at the run's own d of T, lvr from OHLC from the run's first bar), C3 (R-67's verdict on both target
+    prices), C4 (brute force over the hybrid ring == F's exported DS on every compared bar), the verdict (all four),
+    and the DS differences it attributes (each within 499 bars after a Σ slot)."""
+    s10 = _ref_s10()
+    runs = {"earlier": c.early, "later": c.late}
+    counts = {k: _run_ds_count(r, (ds_count or {}).get(k)) for k, r in runs.items()}
+    for v in counts.values():
+        if v not in DS_COUNTS:
+            raise InputError(f"DS count mode must be one of {DS_COUNTS}, got {v!r}")
+    d, rep = c.d, {"counts": counts}
+    eta = {k: {s: r.rec[ETA_FIELDS[s]] for s in (1, -1)} for k, r in runs.items()}
+    eng = {k: r.rec["engine"] for k, r in runs.items()}
+    # ---- C1 ---------------------------------------------------------------------------------------------------------
+    brute = {k: ds_bruteforce(eta[k], eng[k], counts[k]) for k in runs}
+    other = {k: ds_bruteforce(eta[k], eng[k], "raw" if counts[k] == "tv9_fix" else "tv9_fix") for k in runs}
+    c1 = {}
+    for k, r in runs.items():
+        bad, split = [], 0
+        for s in (1, -1):
+            exp = r.rec[DS_SIDE[s]]
+            for t in range(r.n):
+                if not _ds_same(exp[t], brute[k][s][t]):
+                    bad.append((t, s))
+                    split += int(_ds_same(exp[t], other[k][s][t]))
+        c1[k] = {"mismatches": len(bad), "first": [{"bar": t, "side": s} for t, s in bad[:max(details, 5)]],
+                 "raw_tv9_split": split, "pass": not bad}
+    rep["C1"] = {**c1, "pass": all(v["pass"] for v in c1.values())}
+    # ---- C2 ---------------------------------------------------------------------------------------------------------
+    st_ = {k: _prior_static(r, prior_static) for k, r in runs.items()}
+    c2: Dict[str, Any] = {}
+    for k, r in runs.items():
+        if st_[k] is None:
+            c2[k] = {"pass": False, "why": "the prior cell's static clause is unknown (pass prior_static / "
+                                           "--prior-static, or export priorCell / meta.priorStatic)"}
+            continue
+        try:
+            o = c.r67
+        except InputError as ex:
+            c2[k] = {"pass": False, "why": f"no OHLC ({ex})"}
+            continue
+        first = c.first_bar(k)
+        lv_full = _lvr({"high": o.high, "low": o.low, "close": o.close}, first)
+        bad, n_chk = [], 0
+        for t in range(r.n):
+            if not as_int(r.rec["engine"][t]):
+                continue
+            i = t + first
+            lv = float(lv_full[i]) if i < len(lv_full) else math.nan
+            res = bool(st_[k]) and not math.isnan(lv)
+            for s in (1, -1):
+                dv, got = _f(r.rec[DIST_SIDE[s]][t]), _f(r.rec[ETA_FIELDS[s]][t])
+                want = math.nan if math.isnan(dv) else float(
+                    s10.f_eta(np.array([dv]), lv if res else 0.0, res, c.H)[0])
+                n_chk += 1
+                if not (math.isnan(want) and math.isnan(got)) and not rel_eq(got, want, ETA_TOL):
+                    bad.append({"bar": t, "side": s, "eta": got, "want": want})
+        c2[k] = {"checked": n_chk, "mismatches": len(bad), "first": bad[:max(details, 5)], "prior_static": st_[k],
+                 "pass": not bad}
+    rep["C2"] = {**c2, "pass": all(v["pass"] for v in c2.values())}
+    # ---- C3 and Σ ---------------------------------------------------------------------------------------------------
+    have_t = all(TGT_SIDE[s] in tg_res for s in (1, -1))
+    rep["C3"] = {"pass": have_t and all(tg_rep[TGT_SIDE[s]]["pass"] for s in (1, -1)),
+                 **({} if have_t else {"why": "Target ▲ / ▼ price are not compared (target_fields)"})}
+    sigma: Dict[int, List[int]] = {1: [], -1: []}
+    for s in (1, -1):
+        if TGT_SIDE[s] not in tg_res:
+            continue
+        att = tg_res[TGT_SIDE[s]][1].attributed
+        for i in tg_res[TGT_SIDE[s]][0]:
+            u = i - d
+            if u >= DS_WARM and i in att and _cause_key(att[i]).split(":")[0] in ("P", "U", "S"):
+                sigma[s].append(u)
+    # ---- C4: the hybrid ring over L's bars ------------------------------------------------------------------------
+    nL = c.late.n
+    h_eta = {s: list(eta["later"][s]) for s in (1, -1)}
+    h_pres = {s: [u >= DS_WARM and bool(as_int(eng["later"][u])) and not isna(h_eta[s][u]) for u in range(nL)]
+              for s in (1, -1)}
+    for s in (1, -1):
+        for u in sigma[s]:
+            i = u + d
+            fv = c.E(ETA_FIELDS[s], i)
+            h_eta[s][u] = fv
+            h_pres[s][u] = bool(as_int(c.E("engine", i))) and not isna(fv)
+    hyb = ds_bruteforce(h_eta, eng["later"], counts["earlier"], present=h_pres)
+    hyb_o = ds_bruteforce(h_eta, eng["later"], "raw" if counts["earlier"] == "tv9_fix" else "tv9_fix",
+                          present=h_pres)
+    lo = c.tail_lo if ds_from is None else max(c.d, int(ds_from) + d)
+    bad4, split4 = [], 0
+    for i in range(lo, c.N):
+        u = i - d
+        for s in (1, -1):
+            if not _ds_same(hyb[s][u], c.E(DS_SIDE[s], i)):
+                bad4.append({"i": i, "j": u, "side": s})
+                split4 += int(_ds_same(hyb_o[s][u], c.E(DS_SIDE[s], i)))
+    rep["C4"] = {"compared_from": lo, "compared_to": c.N, "mismatches": len(bad4), "first": bad4[:max(details, 5)],
+                 "raw_tv9_split": split4, "pass": not bad4}
+    # ---- verdict and attribution ----------------------------------------------------------------------------------
+    ok = all(rep[k]["pass"] for k in ("C1", "C2", "C3", "C4"))
+    all_sigma = sorted(set(sigma[1]) | set(sigma[-1]))
+    attributed: Dict[str, Dict[int, str]] = {DS_SIDE[s]: {} for s in (1, -1)}
+    if ok:
+        for s in (1, -1):
+            for i in c.disagreements(DS_SIDE[s], lo=lo):
+                j = i - d
+                k = bisect.bisect_right(all_sigma, j)
+                if not (k and j - all_sigma[k - 1] <= DS_RING_BARS - 1):
+                    raise AssertionError(f"R-94: DS {DS_SIDE[s]} difference at j = {j} with no Σ slot in "
+                                         f"[{j - DS_RING_BARS + 1}, {j}] although C1-C4 hold")
+                attributed[DS_SIDE[s]][i] = f"ring:Σ@{all_sigma[k - 1]}"
+    n_cmp = max(0, c.N - lo)
+    rep.update({"pass": ok, "sigma": {DS_SIDE[s]: len(sigma[s]) for s in (1, -1)},
+                "last_sigma_j": all_sigma[-1] if all_sigma else None,
+                "attributed": {f: {"bars": len(a), "share_pct": None if not n_cmp else round(100.0 * len(a) / n_cmp, 4),
+                                   "last_j": None if not a else max(a) - d} for f, a in attributed.items()}})
+    return {"report": rep, "attributed": attributed, "lo": lo}
+
+
+def eta50_verdict(c: "Comparison", tg_res: Mapping[str, Tuple[List[int], "TargetAttribution"]],
+                  details: int = 0) -> Dict[str, Any]:
+    """R-94 / DEV-53 ETA50 of side s on bar i: where "Target s price" disagrees it takes that disagreement's verdict;
+    otherwise, where "Dist s ATR" disagrees, the distance's verdict (R-68); otherwise it must be identical (its code,
+    exactly). Gated as a P6-S1 series (tail agreement, the 2·H rule on unattributed bars) and, in addition, 0 bars
+    that break the identity clause."""
+    out: Dict[str, Any] = {}
+    dsets = {f: set(v[0]) for f, v in tg_res.items()}
+    for s in (1, -1):
+        f = ETA50_FIELDS[s]
+        dis = [i for i in range(c.d, c.N) if not _ds_same(c.E(f, i), c.L(f, i))]
+        att: Dict[int, str] = {}
+        ident: List[int] = []
+        for i in dis:
+            found = False
+            for src, tag in ((TGT_SIDE[s], "target"), (DIST_SIDE[s], "dist")):
+                if src in tg_res:
+                    if i in dsets[src]:
+                        found = True
+                        if i in tg_res[src][1].attributed:
+                            att[i] = f"{tag}:" + tg_res[src][1].attributed[i]
+                        break
+                elif not same(c.E(src, i), c.L(src, i), c.tol):
+                    found = True                         # not judged by this tool: unattributed, no identity breach
+                    break
+            if not found:
+                ident.append(i)
+        r = series_report(c, f, dis, att, details=details)
+        r["identity_breaches"] = len(ident)
+        r["identity_breach_first_j"] = [i - c.d for i in ident[:5]]
+        r["pass"] = r["pass"] and not ident
+        out[f] = r
+    return out
+
+
 def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[int] = None,
           mode: Optional[str] = None, range_needed: Optional[str] = None, w_cal: Optional[int] = None,
           tail: int = TAIL, min_agree: float = MIN_AGREE, tol: float = TOL,
@@ -1471,11 +1808,21 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
           title_map: Optional[Mapping[str, str]] = None,
           target_hook: Optional[Callable[[Comparison, str, Sequence[int]], TargetAttribution]] = None,
           ohlc: Any = None, ohlc_offset: Optional[int] = None,
-          roles: Optional[Mapping[str, TargetRole]] = None) -> Dict[str, Any]:
+          roles: Optional[Mapping[str, TargetRole]] = None, ring: str = "auto",
+          ds_count: Optional[Mapping[str, str]] = None, prior_static: Optional[bool] = None,
+          ds_from: Optional[int] = None, eta50: str = "auto") -> Dict[str, Any]:
     """Compare two runs under R-65 / DEV-49 and, for the targets, R-67 / R-68 (DEV-50, DEV-52). `early` / `late` are
     paths or dicts (see load_run). H, mode, range_needed and w_cal override the runs' meta (which must agree).
     `ohlc` (a path, DataFrame, column mapping or bar list; row `ohlc_offset` = the earlier run's bar 0) gives the
-    data when the runs carry no `ohlc`. `roles` adds or replaces TargetRole entries. Returns the report dict."""
+    data when the runs carry no `ohlc`. `roles` adds or replaces TargetRole entries.
+    Draw Score (R-94 / DEV-53): `ring` "on" applies the ring class (needs etaStarUp/Dn, engine, dUp/dDn in both runs),
+    "auto" (default) applies it when both runs export eta* and the engine flag and W9's strict identity otherwise
+    (reported, noted), "off" = W9's strict identity. `ds_count` {"earlier"|"later": "raw"|"tv9_fix"} overrides each
+    run's DS count mode (default meta.dsCount, else tv9_fix for SUT-R, raw for PineTS), `prior_static` the prior
+    cell's static clause for C2, `ds_from` the first later bar j of the DS comparison (BUILD_PLAN b; default the
+    tail). `eta50` "on" / "auto" / "off": the ETA50 verdict on eta50Up / eta50Dn. Returns the report dict."""
+    if ring not in ("auto", "on", "off") or eta50 not in ("auto", "on", "off"):
+        raise InputError(f"ring / eta50 must be auto, on or off (got {ring!r}, {eta50!r})")
     e = early if isinstance(early, Run) else load_run(early, "earlier", title_map)
     lt = late if isinstance(late, Run) else load_run(late, "later", title_map)
     e.label, lt.label = e.label or "earlier", lt.label or "later"
@@ -1571,6 +1918,16 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
     rep["targets"] = {"series": tg}
     for v in rep.values():
         v["pass"] = all(s["pass"] for s in v["series"].values())
+    notes: List[str] = []
+    # ---- ETA50 (R-94 / DEV-53: the target's verdict, else the distance's, else identical) ----------------------------
+    e50 = eta50 == "on" or (eta50 == "auto" and all(c.has(f) for f in ETA50_FIELDS.values()))
+    if eta50 == "on":
+        c.need(*ETA50_FIELDS.values())
+    if e50:
+        ser_ = eta50_verdict(c, tg_res, details=details)
+        rep["eta50"] = {"series": ser_, "pass": all(v["pass"] for v in ser_.values())}
+    elif eta50 == "auto":
+        notes.append("ETA50 verdict NOT RUN: eta50Up / eta50Dn not exported by both runs")
 
     # ---- report-only fields (no attribution, not gated) -------------------------------------------------------------
     extra_rep = {}
@@ -1590,8 +1947,31 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
     ident: Dict[str, Any] = {}
     if identity:
         c.need(*DS_FIELDS, K4_FIELD)
-        ds = _identity(c, DS_FIELDS)
-        ident["drawScore"] = {"series": ds, "pass": all(v["identical"] for v in ds.values())}
+        ring_need = (*ETA_FIELDS.values(), "engine", "dUp", "dDn")
+        if ring == "on":
+            c.need(*ring_need)
+        if ring == "on" or (ring == "auto" and all(c.has(f) for f in ring_need)):
+            rc_ = ring_class(c, tg_res, tg, ds_count=ds_count, prior_static=prior_static, ds_from=ds_from,
+                             details=details)
+            lo, ds = rc_["lo"], {}
+            for name in DS_FIELDS:
+                dis = c.disagreements(name, lo=lo)
+                att = rc_["attributed"][name]
+                un = [i for i in dis if i not in att]
+                ds[name] = {"compared": c.N - lo, "mismatches": len(dis), "attributed_ring": len(att),
+                            "unattributed": len(un), "last_unattributed": None if not un else {"i": un[-1],
+                                                                                              "j": c.j(un[-1])},
+                            "identical": not un}
+            ident["drawScore"] = {"rule": "DEV-53 ring class (ARCH §20.2 R-94)", "series": ds, "ring": rc_["report"],
+                                  "pass": bool(rc_["report"]["pass"]) and all(v["identical"] for v in ds.values())}
+        else:
+            ds = _identity(c, DS_FIELDS)
+            why = "ring='off'" if ring == "off" else "etaStarUp / etaStarDn / engine / dUp / dDn not in both runs"
+            ident["drawScore"] = {"rule": "W9 strict identity", "series": ds, "ring": {"status": "NOT RUN", "why": why},
+                                  "pass": all(v["identical"] for v in ds.values())}
+            if ring == "auto":
+                notes.append("DEV-53 ring class NOT RUN (" + why + "): Draw Score judged by W9's strict identity; "
+                             "C1 / C2 unchecked")
         k4 = _identity(c, (K4_FIELD,))[K4_FIELD]
         before = c.tail_lo - c.d            # bars the later run holds before the window (the earlier holds more)
         k4_need = None if c.w_cal is None else 2 * c.w_cal + c.H + WARMUP_BARS
@@ -1628,9 +2008,10 @@ def check(early: Any, late: Any, *, offset: Optional[int] = None, H: Optional[in
                        "attr_codes": sorted(ATTR_CODES), "vstate_block": sorted(c.codes.vstate_block),
                        "cone_allowed": sorted(c.cone_allowed), "target_fields": list(tfields),
                        "target_roles": {f: asdict(c.roles[f]) for f in tfields if f in c.roles},
-                       "T0": None if c._r67 is None else c._r67.T0},
+                       "T0": None if c._r67 is None else c._r67.T0, "ring": ring, "eta50": eta50,
+                       "ds_from": ds_from},
             "preconditions": pre, "outputs": rep, "identity": ident, "report_only": extra_rep,
-            "failed": failed, "incomplete": incomplete, "verdict": verdict}
+            "failed": failed, "incomplete": incomplete, "notes": notes, "verdict": verdict}
 
 
 def control_outcome(control: Mapping[str, Any], clean: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1705,11 +2086,21 @@ def summary(r: Mapping[str, Any]) -> str:
         if k == "k4On":
             lines.append(f"  identity k4On      {v['status']} | tail mismatches {v['tail_mismatches']} | "
                          f"bars before window {v['bars_before_window']} (need {v['required']})")
-        else:
+        elif "tail_mismatches" in next(iter(v["series"].values()), {}):
             lines.append(f"  identity {k:9s} {'PASS' if v['pass'] else 'FAIL'} | " + ", ".join(
-                f"{n}: {s['tail_mismatches']} mismatches" for n, s in v["series"].items()))
+                f"{n}: {s['tail_mismatches']} mismatches" for n, s in v["series"].items())
+                + f" | {v.get('rule', '')}")
+        else:
+            rg = v["ring"]
+            lines.append(f"  identity {k:9s} {'PASS' if v['pass'] else 'FAIL'} | ring class "
+                         + " ".join(f"{cl} {'PASS' if rg[cl]['pass'] else 'FAIL'}" for cl in ("C1", "C2", "C3", "C4"))
+                         + f" | Σ {rg['sigma']} last j {rg['last_sigma_j']} | " + ", ".join(
+                             f"{n}: {s['mismatches']} differ, {s['attributed_ring']} ring-attributed, "
+                             f"{s['unattributed']} unattributed" for n, s in v["series"].items()))
     for name, s in (r.get("report_only") or {}).items():
         lines.append(f"  report   {name:9s} tail {s['tail_agree_pct']}% | btc all {s['bars_to_converge_all']}")
+    for note in r.get("notes") or ():
+        lines.append(f"  note     {note}")
     lines.append(f"VERDICT {r['verdict']}" + (f" | failed: {', '.join(r['failed'])}" if r["failed"] else "")
                  + (f" | incomplete: {'; '.join(r['incomplete'])}" if r["incomplete"] else ""))
     if r.get("control"):
@@ -1745,6 +2136,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--cone-allowed", help="cone status numbers 'Range needed' allows (default 2,3; with Full 3)")
     ap.add_argument("--report-fields", default="", help="comma list of extra fields reported, not gated")
     ap.add_argument("--no-identity", action="store_true", help="skip the Draw Score and K4 identity checks")
+    ap.add_argument("--ring", choices=["auto", "on", "off"], default="auto",
+                    help="Draw Score rule: DEV-53 ring class (on: required; Phase 6 runs use on), auto (when eta* and "
+                         "the engine flag are exported) or W9 strict identity (off)")
+    ap.add_argument("--ds-count", help="DS count mode per run: raw|tv9_fix, or earlier=MODE,later=MODE (default "
+                                       "meta.dsCount, else tv9_fix for SUT-R, raw for PineTS)")
+    ap.add_argument("--prior-static", choices=["research", "none"],
+                    help="the prior cell's static clause for C2 (else meta.priorStatic or the exported priorCell)")
+    ap.add_argument("--ds-from", type=int, help="first later bar j of the DS comparison (BUILD_PLAN b; default the tail)")
+    ap.add_argument("--eta50", choices=["auto", "on", "off"], default="auto",
+                    help="ETA50 verdict on eta50Up / eta50Dn (R-94)")
+    ap.add_argument("--title-map", help="JSON file {plot title: field name} added to the built-in title map (PineTS)")
     ap.add_argument("--details", type=int, default=0, help="list up to N disagreements per series")
     ap.add_argument("--out", help="write the JSON report here")
     ap.add_argument("--quiet", action="store_true")
@@ -1759,11 +2161,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         tf = None
         if a.target_fields is not None:
             tf = [x.strip() for x in a.target_fields.split(",") if x.strip()]
+        dsc = None
+        if a.ds_count:
+            dsc = (dict(kv.split("=", 1) for kv in a.ds_count.split(",")) if "=" in a.ds_count
+                   else {"earlier": a.ds_count, "later": a.ds_count})
+        tmap = _open_json(a.title_map) if a.title_map else None
         r = check(a.earlier, a.later, offset=a.offset, H=a.H, mode=a.mode, range_needed=a.range_needed,
                   w_cal=a.w_cal, tail=a.tail, min_agree=a.min_agree, tol=a.tol, target_fields=tf,
                   codes=codes, report_fields=[x.strip() for x in a.report_fields.split(",") if x.strip()],
                   identity=not a.no_identity, details=a.details, ohlc=a.ohlc, ohlc_offset=a.ohlc_offset,
-                  roles=roles)
+                  roles=roles, ring=a.ring, ds_count=dsc, ds_from=a.ds_from, eta50=a.eta50, title_map=tmap,
+                  prior_static=None if a.prior_static is None else a.prior_static == "research")
         if a.clean:
             r["control"] = control_outcome(r, _open_json(a.clean))
     except (InputError, OSError, json.JSONDecodeError, KeyError) as ex:
