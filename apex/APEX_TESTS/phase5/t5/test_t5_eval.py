@@ -1199,6 +1199,24 @@ class TestRing(unittest.TestCase):
         self.assertEqual(r["failed"], ["C3"])
         self.assertEqual(r["ds"]["DSu"]["attributed"], 0)
 
+    def test_a_raw_tv9_split_is_a_checker_defect_and_fails_the_pair(self):
+        # R-101: the ranked value is always in the ring in C1 and C4, so the nine-digit count equals the raw one; the
+        # split count is a sentinel. A faulty nine-digit count (one short) must fail the pair, never be class (c).
+        p = RingPair()
+        r = p.ev()
+        self.assertTrue(r["pass"], r["failed"])
+        self.assertEqual(r["tv9_split_bars"], {"full": 0, "later": 0, "hybrid": 0})
+        orig = E._count9
+        try:
+            E._count9 = lambda srt, v: orig(srt, v) - 1
+            r = p.ev()
+        finally:
+            E._count9 = orig
+        self.assertFalse(r["pass"])
+        self.assertIn("tv9-sentinel", r["failed"])
+        self.assertTrue(r["clauses"]["C1"] and r["clauses"]["C4"])
+        self.assertEqual(r["ds"]["DSu"]["attributed"], 0)
+
     def test_a_key_only_difference_at_an_equal_price_is_not_in_sigma(self):
         p = RingPair()
         u = 30

@@ -38,9 +38,13 @@
 #      check (lvr_source docs) on every run of the pairs; C1 each run's exported DS = the brute force over its own eta*
 #      on every bar; C3 R-67 passes on both target plots; C4 the brute force over the hybrid ring = the full run's DS on
 #      every later bar j >= b (C4 replaces S10 gate run 1's T-held-equal diagnostic). PASS iff C1-C4; then every DS
-#      difference at j >= b is attributed. NQ 1h must have Sigma empty and no DS difference at j >= b. Reported: Sigma
-#      per side, the last Sigma slot, attributed counts and shares, the last attributed bar, the tv9 split (class (c),
-#      never attributing) and the differences before b. B6c, the DS control stage, runs before the B6 result is read:
+#      difference at j >= b is attributed. NQ 1h must have Sigma empty and no DS difference at j >= b. The raw / tv9
+#      split must be 0 in C1 and C4 (R-101: the ranked value is in the ring; a split is a checker defect). Reported:
+#      Sigma per side, the last Sigma slot, attributed counts and shares, the last attributed bar (<= the last Sigma
+#      slot + 499) and the differences before b; ETA50 per side takes the verdict of "Target σ price [L1]", else of
+#      "Dist σ ATR [L2]" (R-68), else must be identical (R-94, R-99; reported, not gated at S10); first touch takes the
+#      verdicts of both targets and both distances on the last bar (R-98). B6c, the DS control stage, runs before the
+#      B6 result is read:
 #      PC-DS1 ... PC-DS6 (t5/mk_controls.py) in BALANCED with the probe on NQ 1h (full file; skips 0, 250) and ES 5m
 #      (full file; skips 0, 1,000, 1,009: on R-94's other option, the first 4,000 bars, the unmodified copy fails C3 by
 #      R-67's cap and tail over the shorter window); every control must fail by its named clause (C1, C4, an unattributed
@@ -303,12 +307,38 @@ for spec in "NQ60 BALANCED:S10P_NQ60:S10P_NQ60_s250:1013:NQ_1h" "NQ60 FAST:S10F_
             "ES5F FAST:S10F_ES5F:S10F_ES5F_s1000:1349:ES_5m" "ES5F FAST:S10F_ES5F:S10F_ES5F_s1009:1349:ES_5m"; do
   IFS=: read -r label fr lr b dat <<< "$spec"
   js=$OUT/S10_ring_${lr}.json
-  $PY $P5/t5/t5_eval.py pair $OUT/$fr.json $OUT/$lr.json --data $DATA/$dat.csv.gz --targets "$RTGT" --seed "" --within $C_2H \
+  # the S10 line's target and seed-law classes ride along (C3 reads only the two ring targets): ETA50 takes the
+  # verdict of "Target σ price [L1]", else of "Dist σ ATR [L2]" (R-68), else must be identical (reported at S10)
+  $PY $P5/t5/t5_eval.py pair $OUT/$fr.json $OUT/$lr.json --data $DATA/$dat.csv.gz --targets "$C_MSS" --seed "$C_SEED" --within $C_2H \
     --ring "$RING" --ring-from $b --json $js > ${js%.json}.txt 2>&1; e=$?
   [ $e -le 1 ] || { echo "    [$label $lr] t5_eval error (exit $e): $(tail -2 ${js%.json}.txt)"; b6=1; continue; }
-  $PY - "$js" "$label" <<'PYEOF' || b6=1
+  $PY - "$js" "$label" "$OUT/$fr.json" "$OUT/$lr.json" <<'PYEOF' || b6=1
 import json, sys
 r = json.load(open(sys.argv[1])); label = sys.argv[2]; g = r["ring"]
+# ETA50 (R-63, R-94, R-99; reported at S10) and first touch (R-19, R-98: the last bar only; reported)
+FP, LP = json.load(open(sys.argv[3]))["plots"], json.load(open(sys.argv[4]))["plots"]
+s, n, E = r["skip"], r["n_later"], "PARITY S10 eta50 [K3·L4]"
+def code(x, up):
+    return None if x is None else (int(round(x)) // 1000 if up else int(round(x)) % 1000)
+eta, ft = [], []
+for up, tg, dist in ((True, "Target ▲ price [L1]", "Dist ▲ ATR [L2]"), (False, "Target ▼ price [L1]", "Dist ▼ ATR [L2]")):
+    pt, pd = r["plots"][tg], r["plots"][dist]
+    tbad, dbad = set(pt["bad_bars"]), set(pd["bad_bars"])
+    c = {"via target, attributed": 0, "via target, unattributed": 0, "via Dist, attributed": 0, "via Dist, unattributed": 0, "identity breach": 0}
+    breach = []
+    for j in range(n):
+        if code(FP[E][s + j], up) == code(LP[E][j], up):
+            continue
+        if j in tbad:
+            c["via target, " + ("attributed" if str(j) in pt["causes"] else "unattributed")] += 1
+        elif j in dbad:
+            c["via Dist, " + ("attributed" if str(j) in pd["causes"] else "unattributed")] += 1
+        else:
+            c["identity breach"] += 1
+            breach.append(j)
+    eta.append(f"{'▲' if up else '▼'} {sum(c.values())} differ: " + ", ".join(f"{k} {v}" for k, v in c.items() if v) + (f" (breach bars {breach[:5]})" if breach else ""))
+    jl = n - 1
+    ft.append(all(jl not in set(p["bad_bars"]) or str(jl) in p["causes"] for p in (pt, pd)))
 nq = label.startswith("NQ60")
 c1 = {w: {d: x["mismatch"] for d, x in v.items()} for w, v in g["C1"].items()}
 c4 = {d: x["mismatch"] for d, x in g["C4"].items()}
@@ -322,8 +352,13 @@ print(f"      Sigma per side {list(g['sigma'].values())} (last Sigma slot {g['si
       f" DS ▲ / ▼ differ at j >= b on {ds[up]['diff_post']} / {ds[dn]['diff_post']} of {g['compared']} bars, attributed {ds[up]['attributed']} / {ds[dn]['attributed']}"
       f" ({ds[up]['share_pct']} % / {ds[dn]['share_pct']} %), last attributed bar {g['last_attributed']}; unattributed DS bars {g['unattributed_ds_bars']}")
 print(f"      reported: DS ▲ / ▼ differ before b on {ds[up]['diff_pre']} / {ds[dn]['diff_pre']} bars (last {ds[up]['last_pre']} / {ds[dn]['last_pre']});"
-      f" non-na DS bars >= b {ds[up]['nonna_post']} / {ds[dn]['nonna_post']}; tv9 split bars (class (c), never attributing) {g['tv9_split_bars']}"
+      f" non-na DS bars >= b {ds[up]['nonna_post']} / {ds[dn]['nonna_post']}; raw / tv9 split bars (R-101 sentinel, 0 required) {g['tv9_split_bars']}"
       + (f" :: {'; '.join(bad)}" if bad else ""))
+la, ls = g["last_attributed"], g["sigma_last"]
+if la is not None:
+    print(f"      last attributed bar {la} <= last Sigma slot {ls} + 499 = {ls + 499}: {'yes' if la <= ls + 499 else 'NO'}")
+print(f"      reported: ETA50 (\"PARITY S10 eta50\"; target, else Dist ATR, else identical) {'; '.join(eta)}")
+print(f"      reported: first touch (last later bar {n - 1}; R-98) takes the verdicts of both targets and both distances there: {'PASS' if all(ft) else 'FAIL'}")
 sys.exit(1 if bad or not g["pass"] else 0)
 PYEOF
 done

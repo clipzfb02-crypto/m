@@ -570,6 +570,10 @@ def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_
                        "nonna_post": sum(1 for j in range(b, nL) if LP[dsn][j] is not None)}
     post_all = sorted(post_all)
     no_win = [j for j in post_all if not has_in_window(allsig, j)]
+    if any(t9.values()):
+        # R-101: in C1 and C4 the ranked value is in the ring, so the nine-digit count equals the raw one; a split is a
+        # checker defect and fails the pair (never class (c))
+        failed.append("tv9-sentinel")
     ok = not failed
     if ok and no_win:
         # C1 and C4 imply a Sigma slot in the ring of every differing bar; a miss is an evaluator inconsistency
