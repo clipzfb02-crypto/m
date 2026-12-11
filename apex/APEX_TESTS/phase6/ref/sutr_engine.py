@@ -678,6 +678,19 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
              src=R67 + ": registry re-entry pass ran (tau mod 5 = 0 or a push)"),
     RecField("r67EjRan", "", EVENT, "E6", lambda c, e, b, o: int(bool(_r67(o.m04, "ejRan", None, False))), 0, plot=False,
              src=R67 + ": ejection pass ran (every engine bar; park re-entry too)"),
+    # ---- ARCH §20.2 R-94 / VALIDATION_PLAN DEV-53 native exports (record-only; README "R-94 native export") ---------
+    # eta*: EVENT = the engine bar's own value (the ring slot candidate: a slot is filled on a warm engine bar where
+    # the side has a target); NaN on a non-engine bar or with no target on that side. Read with `engine` (row 54).
+    RecField("etaStarUp", "", EVENT, "E10", lambda c, e, b, o: _opt(getattr(o.m17, "etaStarUp", None)), plot=False,
+             src="ARCH §20.2 R-94 / §8.4: eta*+ = logit(clamp(pPrior(T+), 1e-6, 1 - 1e-6)) of the engine bar"),
+    RecField("etaStarDn", "", EVENT, "E10", lambda c, e, b, o: _opt(getattr(o.m17, "etaStarDn", None)), plot=False,
+             src="ARCH §20.2 R-94 / §8.4: eta*- of the engine bar"),
+    # ETA50 per side (ARCH §8.5; computed on every engine bar, displayed in Detailed/Debug only): bars, 999 = "> 120",
+    # NaN = no target; PERSIST like the Dist ATR plots it is judged against (R-94 ETA50 verdict).
+    RecField("eta50Up", "", PERSIST, "E10", lambda c, e, b, o: _opt(getattr(o.m17, "etaUp", None)), plot=False,
+             src="ARCH §8.5 / R-94: ETA50 of T+ (999 = '> 120')"),
+    RecField("eta50Dn", "", PERSIST, "E10", lambda c, e, b, o: _opt(getattr(o.m17, "etaDn", None)), plot=False,
+             src="ARCH §8.5 / R-94: ETA50 of T- (999 = '> 120')"),
 )
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
 

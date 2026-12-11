@@ -179,7 +179,7 @@ def cost_params(ctx: RunContext) -> Tuple[Dict[str, Any], bool]:
     if inp.costSource not in COST_SOURCE:
         raise ValueError(f"cost source {inp.costSource!r}; ARCH §17.5 group 3: Auto preset / Manual")
     vals = (inp.spreadRtTicks, inp.slipSideTicks, inp.feeSideCash, inp.pctFeeBp)
-    unset = manual_cost_zero(ctx.sym.type, vals)
+    unset = manual_cost_zero(ctx.sym.type, vals, _compare_mode(ctx))   # R-72: the "== 0" tests read m22_compare
     sp, sl, fee, bp = (0.0 if v is None else float(v) for v in vals)
     p = {"cost_source": COST_SOURCE[inp.costSource], "scenario": str(inp.costScenario).upper(),
          "manual": {"spread": sp, "slip": sl, "fee": fee, "pct": bp / 100.0}, "manual_pct_rule": "per_side",
@@ -218,23 +218,27 @@ def _div(a: float, b: float) -> float:
         return float(np.float64(a) / np.float64(b))
 
 
-def pick_stop(pool: List[Liq], side: int, C: float, A: float) -> Tuple[Optional[Liq], float, bool]:
+def pick_stop(pool: List[Liq], side: int, C: float, A: float, mode: str = "tv9") -> Tuple[Optional[Liq], float, bool]:
     """AR-1 structural stop for `side` (+1 long: a pool below C): (Liq or None, b, skipped). Pools nearer than 0.5 ATR
-    are skipped; the first at b >= 0.5 is accepted iff b <= 8 (ARCH §11.1)."""
-    if not (A > 0) or C != C:
+    are skipped; the first at b >= 0.5 is accepted iff b <= 8 (ARCH §11.1). The float operators (A > 0, b > 0, the
+    band b < 0.5 / b >= 0.5 / b <= 8) read `mode`, the run's "m22_compare" (ARCH §20.2 R-72: "tv9" default, "raw" =
+    the PineTS diagnostic; critic round 2: they were raw). The nearest-first order is a sort, not an operator."""
+    if mode not in COMPARE_MODES:
+        raise ValueError(f"pick_stop mode must be one of {COMPARE_MODES}, got {mode!r}")
+    if not _cmp(A, ">", 0.0, mode) or C != C:
         return None, NaN, False
     cand = []
     for x in pool:
         if x.side != -side or int(x.st) not in LIVE_TARGET_STATES or x.kind in ZONE_KINDS:
             continue
         d = (x.price - C) * (-side) / A
-        if d > 0:
+        if _cmp(d, ">", 0.0, mode):
             cand.append((d, x.key(), x))
     cand.sort(key=lambda r: (r[0], r[1]))
-    skipped = any(d < STOP_B_MIN for d, _, _ in cand)
+    skipped = any(_cmp(d, "<", STOP_B_MIN, mode) for d, _, _ in cand)
     for d, _, x in cand:
-        if d >= STOP_B_MIN:
-            return (x, d, skipped) if d <= STOP_B_MAX else (None, NaN, skipped)
+        if _cmp(d, ">=", STOP_B_MIN, mode):
+            return (x, d, skipped) if _cmp(d, "<=", STOP_B_MAX, mode) else (None, NaN, skipped)
     return None, NaN, skipped
 
 
@@ -370,7 +374,7 @@ def step_m22(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     for side in (1, -1):
         tgt = m17.bestUp if side == 1 else m17.bestDn
         Tp = NaN if tgt is None else float(tgt.price)
-        x, _b, skipped = pick_stop(es.m04.lqPool, side, C, A)
+        x, _b, skipped = pick_stop(es.m04.lqPool, side, C, A, _compare_mode(ctx))
         I = NaN if x is None else float(x.price)
         has_t, has_i = Tp == Tp, I == I
         cnt["stops"] += int(has_i)

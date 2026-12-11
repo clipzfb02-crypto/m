@@ -212,6 +212,7 @@ R72_EXPECTED = {"m01_compare": "M01", "m02_compare": "M02", "m03_compare": "M03"
 PRE_ROUND2 = {"NQ_1h": ("NQ", "60", "d9663eb0e5962db63d243ed24576d987d0371f790d83d79628269b03b6da7559"),
               "ES_5m": ("ES", "5", "38d669b3b04a458d5b0473ab6a800f51dd8843a88e555b94e39a5056126c2bea")}
 PRE_ROUND2_FIELDS = 114          # rows 115-133 are the R-67 export (ARCH §20.2 R-93), record-only
+R94_FIELDS = ("etaStarUp", "etaStarDn", "eta50Up", "eta50Dn")   # rows 134-137 (ARCH §20.2 R-94), record-only
 
 
 class TestRawCompareRegistry(unittest.TestCase):
@@ -290,7 +291,7 @@ class TestRawComparePreRound2(unittest.TestCase):
     def test_pre_existing_fields_reproduce_the_pre_round2_digests(self):
         names = [f.name for f in E.RECORD_FIELDS]
         self.assertEqual(names[PRE_ROUND2_FIELDS - 1], "atr200")
-        self.assertTrue(all(n.startswith("r67") for n in names[PRE_ROUND2_FIELDS:]))
+        self.assertTrue(all(n.startswith("r67") or n in R94_FIELDS for n in names[PRE_ROUND2_FIELDS:]))
         self.assertFalse(any(f.plot for f in E.RECORD_FIELDS[PRE_ROUND2_FIELDS:]))
         keep = names[:PRE_ROUND2_FIELDS]
         for data, (sym, tf, want) in PRE_ROUND2.items():

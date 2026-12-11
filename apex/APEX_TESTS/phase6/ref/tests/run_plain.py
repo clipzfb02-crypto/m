@@ -37,6 +37,10 @@ holds the engine state, the Phase A series, the alerts and the drawings, plus at
 field. `--stream-dir DIR` does the same and keeps the files in DIR (with manifest.json; read_stream(DIR) opens
 them again). `--since YYYY-MM-DD` keeps the rows from that UTC date on (before --last / --skip / --bars).
 
+`--dump PATH` writes the run as the start-point checker's input (records, meta with skip = the later start or 0, the
+run's own OHLC from the loaded window; tools/README.md). It only writes the file: the checker is never run here, and
+on real data a full-run dump and a later-start dump are inputs of P6-S1 / VP-R3, run only in Phase 6.
+
 `--prior none` sets the SUT-R scenario switch `m17_prior_cell = "none"` (the NONE cell p0 on every bar, an ablation
 switch for VALIDATION_PLAN §2 "prior with vs without ..."; the default "arch" is ARCH §8.2's cell).
 """
@@ -293,6 +297,18 @@ def run_once(df, symbol: str, tf: str, inputs, scenario_extra, stream_dir=None):
     return out, eng, dt
 
 
+def write_dump(out, df, later_start: int, path: str) -> dict:
+    """The start-point checker's input for one run (tools/start_point_check.sutr_dump): `df` is the loaded window the
+    run was made on and `later_start` the run's ECR-1 start row in it (0 = a full run), so a full-window dump and a
+    later-start dump of the same window align on the window's row index (the checker's offset d = later_start).
+    Single-run export only: comparing a full and a later run on real data is P6-S1 / VP-R3 (pre-registered)."""
+    tools = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import start_point_check as SP           # noqa: E402  (lazy: only --dump needs the checker module)
+    return SP.sutr_dump(out, int(later_start), path, candles=df)
+
+
 def summary(out, eng, dt) -> dict:
     es = eng.es
     rec = out["records"]
@@ -349,7 +365,13 @@ def main(argv=None) -> int:
                          "digest, delete the files")
     ap.add_argument("--stream-dir", default=None, dest="stream_dir",
                     help="stream the records to this directory and keep them (manifest.json; read_stream(DIR))")
+    ap.add_argument("--dump", default=None,
+                    help="write the run as a start-point checker input (tools/start_point_check.sutr_dump: records, "
+                         "meta with skip = --later-start or 0, the run's own OHLC; .gz compresses). Writes only: the "
+                         "checker is never run here")
     a = ap.parse_args(argv)
+    if a.dump and (a.digest_only or a.stream_dir):
+        ap.error("--dump needs the records in memory (not with --digest-only / --stream-dir)")
     sym = a.symbol or a.data.split("_")[0]
     tf = next((TF_OF_SUFFIX[p] for p in reversed(a.data.split("_")) if p in TF_OF_SUFFIX), None)
     if tf is None:
@@ -397,6 +419,9 @@ def _main_runs(a, df, sym, tf, inputs, extra, label, sdir) -> int:
         return 1
     s = summary(out, eng, dt)
     s["label"] = label
+    if a.dump:
+        write_dump(out, df, int(a.later_start or 0), a.dump)
+        s["dump"] = a.dump
     s["records"] = "memory" if not isinstance(eng, StreamEngine) else (
         "stream (deleted)" if a.digest_only and not a.stream_dir else f"stream {eng.stream_dir}")
     del out, eng                                  # run 2 (--twice) starts from the same memory

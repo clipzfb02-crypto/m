@@ -148,14 +148,14 @@ class TestWindows(unittest.TestCase):
         z = r.pool[0]
         self.assertEqual((z.wT0, z.wT1, z.wS), (TL.tm(0), TL.tm(0) + 86_400_000, TL.tm(0)))
         # with the HTF row's t1: wT1 = the third candle's open, a row-bar time (here 3 h after the middle candle's
-        # open, not formT + 86,400 s); the same-print window winEnd is not changed
+        # open, not formT + 86,400 s); the same-print window is [wT0, wT1) (R-93 "R-11's same print"), so winEnd = wT1
         r = TL.Rig()
         col = np.full(r.ctx.n, NAN)
         col[2:5], col[5:] = TL.tm(-2), TL.tm(3)
         r.ctx.series["m13_t1H"] = col
         r.step(5, m13=T.M13Out(htfFvg=[zh]))
         z = r.pool[0]
-        self.assertEqual((z.wT0, z.wT1, z.wS, z.winEnd), (TL.tm(0), TL.tm(3), TL.tm(0), TL.tm(0) + 86_400_000))
+        self.assertEqual((z.wT0, z.wT1, z.wS, z.winEnd), (TL.tm(0), TL.tm(3), TL.tm(0), TL.tm(3)))
 
     def test_registry_pivot_window_copied_on_reentry(self):
         r = TL.Rig()
@@ -168,16 +168,31 @@ class TestWindows(unittest.TestCase):
     def test_pivot_wT1_is_the_next_row_bar_open(self):
         # STF row of 4 h bars opening at tm(0), tm(4), tm(12), tm(16) (no row bar at tm(8): a closure); t1 steps
         # through them on the first chart bar of the next row bar. A pivot of the row bar at tm(4) has wT1 = tm(12),
-        # not tm(4) + 14,400 s = tm(8); it is copied on re-entry and the same-print winEnd stays tm(8).
+        # not tm(4) + 14,400 s = tm(8); it is copied on re-entry, and the same-print window [winStart, winEnd) is
+        # [wT0, wT1) = [tm(4), tm(12)) (R-93: "a time x lies in the window when wT0 <= x < wT1 (R-11's same print)").
         r = TL.Rig()
         col = np.full(r.ctx.n, NAN)
         col[4:12], col[12:16], col[16:20], col[20:] = TL.tm(0), TL.tm(4), TL.tm(12), TL.tm(16)
         r.ctx.series["m13_t1S"] = col
         r.step(20, m13=T.M13Out(pivots=[TL.pv(1, 130.0, 4, 20, p=3, tf_sec=14400, row="STF")]))
         e = r.es.m04.lqReg[0]
-        self.assertEqual((e.wT0, e.wT1, e.winEnd), (TL.tm(4), TL.tm(12), TL.tm(8)))
+        self.assertEqual((e.wT0, e.wT1, e.winEnd), (TL.tm(4), TL.tm(12), TL.tm(12)))
         l = r.pool[0]
-        self.assertEqual((l.wT0, l.wT1, l.wS, l.winEnd), (TL.tm(4), TL.tm(12), TL.tm(4), TL.tm(8)))
+        self.assertEqual((l.wT0, l.wT1, l.wS, l.winEnd), (TL.tm(4), TL.tm(12), TL.tm(4), TL.tm(12)))
+
+    def test_same_print_window_is_wT0_wT1(self):
+        # R-93 / R-11: a later print at the same price whose bar time lies in [wT0, wT1) is the same print (no EQ).
+        # Pivot row bar tm(4) with wT1 = tm(12) (closure at tm(8)): a chart swing printed at bar 9 (tm(9), after
+        # formT + tfSec = tm(8), before wT1) is the same print; one printed at bar 13 (tm(13) >= wT1) is not.
+        for bar, eq in ((9, 0), (13, 1)):
+            r = TL.Rig()
+            col = np.full(r.ctx.n, NAN)
+            col[4:12], col[12:16], col[16:20], col[20:] = TL.tm(0), TL.tm(4), TL.tm(12), TL.tm(16)
+            r.ctx.series["m13_t1S"] = col
+            r.step(20, m13=T.M13Out(pivots=[TL.pv(1, 130.0, 4, 20, p=3, tf_sec=14400, row="STF")]))
+            r.step(21, pivots=[TL.pv(1, 130.0, bar, 21)])
+            l = r.find(T.KD_BSL, 130.0)
+            self.assertEqual((len(r.pool), l.eqCount), (1, eq), bar)
 
     def test_row_open_after(self):
         r = TL.Rig()
@@ -466,7 +481,7 @@ class TestEngineRecord(unittest.TestCase):
                                                                                           "r67EjRan"))))
         self.assertTrue(all(kinds[n] == E.EVENT for n in ("r67Dec", "r67DecN", "r67DecOvf", "r67ReRan",
                                                           "r67EjRan")))
-        self.assertEqual(len(E.RECORD_FIELDS), 114 + len(R67_NAMES))
+        self.assertEqual(len(E.RECORD_FIELDS), 114 + len(R67_NAMES) + 4)   # + rows 134-137 (R-94, test_r94_export)
 
     def test_non_engine_bars_and_engine_bars(self):
         r, n = self.out["records"], len(self.c)

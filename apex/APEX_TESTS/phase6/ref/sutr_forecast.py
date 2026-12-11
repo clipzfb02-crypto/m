@@ -51,8 +51,10 @@ READINGS (also in notes/forecast_risk.md)
        NONE). The tercile ring's own quantiles (ref_s11 q10H..q90H, also in NONE while the ring is non-empty) are in
        M20OutX.q10T / q50T / q90T; coverage origins freeze those (equal to the band in NORMAL / PROVISIONAL).
   AF-7 Coverage warm-up "bar >= 513" counts bar_index (FORECAST §4.1; ref_s11 warm_bars), not M01's warm flag.
-  AF-8 Comparisons: integer counts compare exactly; the coverage tests q10 <= z <= q90 use raw doubles by default and
-       TradingView's nine-digit operator rounding with scenario key "m20_compare" = "tv9" (ref_s11 compare "tv9").
+  AF-8 Comparisons: integer counts compare exactly; every float operator (the coverage tests q10 <= z <= q90, and the
+       ATR guards A_t > 0 at the anchor and A_s > 0 at a ring origin) reads scenario key "m20_compare": "tv9" (the
+       default, ARCH §20.2 R-72: TradingView's nine-digit operator rounding, ref_s11 compare "tv9") or "raw" (the
+       PineTS diagnostic). Critic round 2: the two ATR guards were raw `> 0` in both modes.
 """
 from __future__ import annotations
 
@@ -74,6 +76,7 @@ for _p in (HERE, P5):
         sys.path.insert(0, _p)
 
 import ref_s11_cone as S11  # noqa: E402
+import refcommon as rc  # noqa: E402
 from sutr_types import (  # noqa: E402
     CONE_NORMAL_NEFF, CONE_PROV_NEFF, CONE_W_PER_H, EM_FALLBACK_K, WARMUP_BARS, BarOutputs, BarView, ConeStatus,
     EngineState, M20Out, M20State, NaN, QBuf, RunContext, asset_class, isna,
@@ -158,6 +161,15 @@ def _compare_mode(ctx: RunContext) -> str:
     if mode not in COMPARE_MODES:
         raise ValueError(f"m20_compare must be one of {COMPARE_MODES}, got {mode!r}")
     return mode
+
+
+def _pos(x: float, mode: str) -> bool:
+    """Pine `x > 0` (AF-8): False when x is na; nine-digit operator rounding under "tv9" (R-72)."""
+    if x != x:
+        return False
+    if mode == "tv9":
+        return bool(rc.cmp9(np.array([x]), ">", np.array([0.0]))[0])
+    return x > 0
 
 
 def _tf_min(ctx: RunContext) -> Optional[int]:
@@ -274,7 +286,7 @@ def step_m20(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         gs_ = float(st.terc[t])
         if not ((gs_ != gs_ and gt != gt) or gs_ == gt):
             cnt["gMismatch"] += 1
-    a_ok = at == at and at > 0
+    a_ok = _pos(at, mode)
     cnt["engineBars"] += 1
     o = M20OutX(terc=None if gt != gt else int(gt), coneCap=st.cap)
 
@@ -285,7 +297,7 @@ def step_m20(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         if s < 0:
             continue
         As = float(A[s])
-        if not (As == As and As > 0):
+        if not _pos(As, mode):
             cnt["skipA"] += 1
             continue
         gs = _g_at(st, s)

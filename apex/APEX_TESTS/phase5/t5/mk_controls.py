@@ -23,6 +23,19 @@ directory ($T5_MS_DIR, default $SCR/t5_ms_S<k>) and runs each with the T5 probe 
   UNMOD      unmod     -          NQ60, ES5   the unmodified copy (byte-identical to the base)
   UNMOD-C16  unmodc16  -          NQ60        PC-HD7's twin: the unmodified copy with POOL_CAP 16
 
+The Draw Score ring controls of ARCH §20.2 R-94 (STEP_LOG "ARCHITECT RULING R-94 (2026-12-11)", item 3; S10 era
+only; built only when named). Twin: the unmodified copy. Datasets: NQ60 (the full NQ 1h file; skips 0 and 250) and
+ES5_4k (ES 5m's first 4,000 bars; skips 0, 1,000 and 1,009); BALANCED, with the T5 probe (behavioural/S10.sh B6c):
+  id         variant   files            clause     planted defect
+  PC-DS1     ds1       NQ60, ES5_4k     C1         f_mInsert inserts at array.binary_search_leftmost (DOL AI-6)
+  PC-DS2     ds2       NQ60, ES5_4k     C1         f_dsCount drops the equality fix (m.get(r) < v, not <= v)
+  PC-DS3     ds3       NQ60, ES5_4k     C1         501 ring slots: the window is bar_index in [t - 500, t]
+  PC-DS4     ds4       ES5_4k           C4         lvr's ATR100 is ta.rma(ta.tr(true), 1000) (0.999^n residue)
+  PC-DS5     ds5       NQ60, ES5_4k     no-sigma   no push (both sides) on engine bars with bar_index % 7 == 0
+  PC-DS6     ds6       NQ60, ES5_4k     C4-target  the challenger count advances only when bar_index % 7 != 0
+"C4-target": C4 fails on a bar whose ring holds a target slot R-67 leaves unattributed; "no-sigma": detected on an
+unattributed DS bar whose ring holds no Sigma slot (R-94).
+
 PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 are the lead's and part A's text from
 apex/APEX_TESTS/phase5/t5_analysis/lead/mk_controls.py, unchanged (same bytes, so the same run keys); D1 and D2 are
 the ruling checker's defects (t5_analysis/check/mk.py, d1.diff, d2.diff), rebuilt on the hooked engine.
@@ -133,7 +146,58 @@ def build(src):
     return out
 
 
+def build_ds(src):
+    """The Draw Score ring controls of ARCH §20.2 R-94 (STEP_LOG "ARCHITECT RULING R-94 (2026-12-11)", work list item
+    3), planted on S10's anchors (M17's ring, §8.4): {variant: text}. S10 era only (the ring exists from S10)."""
+    if "PLANTED" in src:
+        raise AnchorError("the base already holds a PLANTED line")
+    if era(src) != "S10":
+        raise AnchorError("the Draw Score controls need the S10 engine (M17's ring); the base is the S9 era")
+    out = {}
+    # PC-DS1 (ring order): the sorted mirror inserts at binary_search_leftmost (DOL AI-6's off-by-one)
+    out["ds1"] = rep(src, "        int j = m.size() == 0 ? 0 : m.binary_search_rightmost(v)\n",
+                     "        int j = m.size() == 0 ? 0 : m.binary_search_leftmost(v)  // PLANTED PC-DS1 (scratch only; insert at leftmost)\n")
+    # PC-DS2 (rank): the count drops the equality fix (r, not r + 1, when the element at r equals v)
+    out["ds2"] = rep(src, "        if m.get(r) <= v\n",
+                     "        if m.get(r) < v  // PLANTED PC-DS2 (scratch only; the equality fix dropped)\n")
+    # PC-DS3 (window): 501 slots, so the ring keeps bar_index in [t - 500, t] (the slot of bar t - 500 leaves one bar late)
+    ds3 = rep(src, "var array<float> dsRingU  = array.new<float>(DS_RING, na)   // cap 500 (DS_RING)\n",
+              "var array<float> dsRingU  = array.new<float>(DS_RING + 1, na)  // PLANTED PC-DS3 (scratch only; 501 slots)\n")
+    ds3 = rep(ds3, "var array<float> dsRingD  = array.new<float>(DS_RING, na)   // cap 500 (DS_RING)\n",
+              "var array<float> dsRingD  = array.new<float>(DS_RING + 1, na)  // PLANTED PC-DS3 (scratch only; 501 slots)\n")
+    out["ds3"] = rep(ds3, "    m17.head := (m17.head + 1) % DS_RING\n",
+                     "    m17.head := (m17.head + 1) % (DS_RING + 1)  // PLANTED PC-DS3 (scratch only; window [t - 500, t])\n")
+    # PC-DS4 (seed): lvr's ATR100 is ta.rma(ta.tr(true), 1000), a 0.999^n residue past R-24 / R-61's bound
+    out["ds4"] = rep(src, "float lvr    = atr14 > 0 and atr100 > 0 ? math.log(atr14 / atr100) : na\n",
+                     "float pcA1k  = ta.rma(trB, 1000)  // PLANTED PC-DS4 (scratch only; lvr's ATR100 seeded over 1,000 bars)\n"
+                     "float lvr    = atr14 > 0 and pcA1k > 0 ? math.log(atr14 / pcA1k) : na  // PLANTED PC-DS4 (scratch only)\n")
+    # PC-DS5 (no target in the ring): no push, both sides, on engine bars with bar_index % 7 == 0 (the slot stays empty);
+    # eta* is still computed and exported
+    out["ds5"] = rep(src, "    if warm\n        f_dsSlot(m17.eUp, m17.eDn)\n",
+                     "    if warm\n        f_dsSlot(bar_index % 7 == 0 ? na : m17.eUp, bar_index % 7 == 0 ? na : m17.eDn)  // PLANTED PC-DS5 (scratch only; no push on bar_index % 7 == 0)\n")
+    # PC-DS6 (unattributed target): BALANCED's challenger count advances only when bar_index % 7 != 0
+    out["ds6"] = rep(src, "                nCh := not na(kK) and c.sameKey(kK, kT, kF) ? ch + 1 : 1\n",
+                     "                nCh := not na(kK) and c.sameKey(kK, kT, kF) ? (bar_index % 7 != 0 ? ch + 1 : ch) : 1  // PLANTED PC-DS6 (scratch only)\n")
+    return out
+
+
 BOTH = ["NQ60", "ES5"]
+# R-94's control datasets: NQ 1h, the full file (skips 0 and 250), and ES 5m's first 4,000 bars (skips 0, 1,000, 1,009)
+DS_SETS = ["NQ60", "ES5_4k"]
+DS_MANIFEST = {
+    "ds1": {"role": "control", "id": "PC-DS1", "twin": "unmod", "datasets": DS_SETS, "clause": "C1",
+            "defect": "ring order: the sorted mirror inserts at array.binary_search_leftmost (DOL AI-6's off-by-one)"},
+    "ds2": {"role": "control", "id": "PC-DS2", "twin": "unmod", "datasets": DS_SETS, "clause": "C1",
+            "defect": "rank: the count drops the equality fix (r, not r + 1, when the element at r equals v)"},
+    "ds3": {"role": "control", "id": "PC-DS3", "twin": "unmod", "datasets": DS_SETS, "clause": "C1",
+            "defect": "window: the ring keeps bar_index in [t - 500, t] (the slot of bar t - 500 leaves one bar late)"},
+    "ds4": {"role": "control", "id": "PC-DS4", "twin": "unmod", "datasets": ["ES5_4k"], "clause": "C4",
+            "defect": "seed: lvr's ATR100 is ta.rma(ta.tr(true), 1000) (ES 5m only: NQ 1h does not read lvr)"},
+    "ds5": {"role": "control", "id": "PC-DS5", "twin": "unmod", "datasets": DS_SETS, "clause": "no-sigma",
+            "defect": "no push (both sides) on engine bars with bar_index % 7 == 0; eta* still computed and exported"},
+    "ds6": {"role": "control", "id": "PC-DS6", "twin": "unmod", "datasets": DS_SETS, "clause": "C4-target",
+            "defect": "BALANCED's challenger count advances only when bar_index % 7 != 0"},
+}
 MANIFEST = {
     "unmod": {"role": "unmodified", "id": "UNMOD", "datasets": BOTH, "defect": "none (byte-identical to the base)"},
     "pc1": {"role": "control", "id": "PC-1", "twin": "unmod", "datasets": BOTH, "defect": "registry re-entry on bar_index % 7"},
@@ -165,16 +229,26 @@ def line_delta(a, b):
 
 
 def make(src, controls):
-    """The variants to write for the named control ids (all when empty): {variant: (text, manifest entry)}."""
-    ids = {v["id"]: k for k, v in MANIFEST.items() if v["role"] == "control"}
+    """The variants to write for the named control ids (when empty: every R-67 control; the R-94 Draw Score controls
+    PC-DS1 ... PC-DS6 only when named): {variant: (text, manifest entry)}. The unmodified copy's datasets are those of
+    the stages built (R-67: NQ60, ES5; R-94: NQ60, ES5_4k)."""
+    allm = dict(MANIFEST)
+    allm.update(DS_MANIFEST)
+    ids = {v["id"]: k for k, v in allm.items() if v["role"] == "control"}
     unknown = [c for c in controls if c not in ids]
     if unknown:
         raise AnchorError(f"unknown control id(s) {unknown}; known {sorted(ids)}")
-    files = build(src)
-    keep = set(MANIFEST) if not controls else {"unmod"} | {ids[c] for c in controls} | {MANIFEST[ids[c]]["twin"] for c in controls}
+    ds_ids = [c for c in controls if ids[c] in DS_MANIFEST]
+    r67 = not controls or len(ds_ids) < len(controls)
+    files = build(src) if r67 else {"unmod": src}
+    if ds_ids:
+        files.update(build_ds(src))
+    keep = set(MANIFEST) if not controls else {"unmod"} | {ids[c] for c in controls} | {allm[ids[c]]["twin"] for c in controls}
     out = {}
     for k in sorted(keep):
-        ent = dict(MANIFEST[k])
+        ent = dict(allm[k])
+        if k == "unmod":
+            ent["datasets"] = list(dict.fromkeys((BOTH if r67 else []) + (DS_SETS if ds_ids else [])))
         base = files[ent["twin"]] if ent["role"] == "control" else src
         add, rem = line_delta(base, files[k])
         if ent["role"] == "control" and add == 0 and rem == 0:

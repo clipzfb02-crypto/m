@@ -503,5 +503,15 @@ class TestVerifierHandCases(unittest.TestCase):
         self.assertEqual((es.m20.S, es.m20.N_cov), (2, 250))
 
 
+class TestR72AtrGuards(unittest.TestCase):
+    """ARCH §20.2 R-72 (critic round 2): the ATR guards A_t > 0 and A_s > 0 of step_m20 read "m20_compare"."""
+
+    def test_pos(self):
+        self.assertFalse(F._pos(1e-10, "tv9"))
+        self.assertTrue(F._pos(1e-10, "raw"))
+        self.assertTrue(F._pos(2e-9, "tv9"))
+        self.assertFalse(F._pos(float("nan"), "raw"))
+        self.assertFalse(F._pos(0.0, "raw"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

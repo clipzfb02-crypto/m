@@ -677,5 +677,44 @@ class TestVerifierHandCases(unittest.TestCase):
         self.assertEqual((o.plan[-1].stop, o.plan[-1].b), (112.0, 1.2))
 
 
+class TestR72NearTies(unittest.TestCase):
+    """ARCH §20.2 R-72 (critic round 2): the Manual c = 0 test and the stop band read "m22_compare" ("tv9" default,
+    "raw" = the PineTS diagnostic); near-tie inputs that only the nine-digit operator rounding decides."""
+
+    def test_cost_params_manual_zero_reads_m22_compare(self):
+        inp = {"costSource": "Manual", "spreadRtTicks": 1e-10}         # rounds to 0 at nine digits
+        ctx = ctx_at([ny(2026, 1, 21, 10, 0)], sym="ES", inputs=inp, close=6000.0)
+        self.assertTrue(R.cost_params(ctx)[1])                          # tv9: c = 0, INCOMPLETE
+        ctx.scenario["m22_compare"] = "raw"
+        self.assertFalse(R.cost_params(ctx)[1])                         # raw: c > 0
+
+    def test_pick_stop_band_edges(self):
+        C, A = 1000.0, 10.0
+        near = liq(T.KD_SSL, -1, C - 4.9999999999)                     # b = 0.49999999999: 0.5 at nine digits
+        x, b, skipped = R.pick_stop([near], 1, C, A)
+        self.assertIs(x, near)                                          # tv9: b >= 0.5, accepted, not skipped
+        self.assertFalse(skipped)
+        x, b, skipped = R.pick_stop([near], 1, C, A, "raw")
+        self.assertIsNone(x)                                            # raw: b < 0.5, skipped
+        self.assertTrue(skipped)
+        far = liq(T.KD_SSL, -1, C - 80.0000000001)                     # b = 8.00000000001: 8 at nine digits
+        self.assertIs(R.pick_stop([far], 1, C, A)[0], far)              # tv9: b <= 8
+        self.assertIsNone(R.pick_stop([far], 1, C, A, "raw")[0])        # raw: b > 8, no stop
+        tiny = liq(T.KD_SSL, -1, C - 1e-9)                              # b = 1e-10: not > 0 at nine digits
+        self.assertEqual(R.pick_stop([tiny], 1, C, A)[2], False)        # tv9: not a candidate
+        self.assertEqual(R.pick_stop([tiny], 1, C, A, "raw")[2], True)  # raw: a candidate below 0.5
+        self.assertIsNone(R.pick_stop([near], 1, C, 1e-10)[0])          # A > 0 fails at nine digits
+        with self.assertRaises(ValueError):
+            R.pick_stop([near], 1, C, A, "tv8")
+
+    def test_step_m22_passes_its_key(self):
+        ctx = ctx_at([ny(2026, 1, 21, 10, 0)], sym="ES", close=1000.0)
+        pool = [liq(T.KD_SSL, -1, 1000.0 - 4.9999999999)]
+        _, _, o = step(ctx, 0, 1000.0, 10.0, pool=pool)
+        self.assertAlmostEqual(o.plan[1].stop, 995.0000000001, 9)
+        ctx.scenario["m22_compare"] = "raw"
+        _, _, o = step(ctx, 0, 1000.0, 10.0, pool=pool)
+        self.assertTrue(math.isnan(o.plan[1].stop))
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

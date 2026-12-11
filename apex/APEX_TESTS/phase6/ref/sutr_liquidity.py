@@ -32,7 +32,9 @@ HTF FVG: [the middle candle's open, the third candle's open), wS = wT0; STF/HTF 
 (formT), row bar i + 1's open), wS = wT0; both wT1 are row-bar open times of the request (row_open_after: M13's t1
 column, the history's at a later start), never formT + tfSec, which stays only as the fallback of unit fixtures
 without M13 series; PD/PW/PM: [the period's open, the arrival bar's time); session and OR: [S, E). The same-print
-windows winStart/winEnd are unchanged (wT1 is record-only and nothing reads it).
+window [winStart, winEnd) is R-93's [wT0, wT1) ("a time x lies in the window when wT0 <= x < wT1 (R-11's same
+print)"): STF/HTF pivots and HTF FVGs set winEnd = wT1 (critic round 2; was formT + tfSec, which differs from the
+row's next open only where a row bar is not tfSec long), and every other source already had winEnd = wT1.
 M04 records one decision per effectual R-53 threshold decision, in execution order (DOL §3.5): rule 1 registry
 re-entry (an lqReg entry with q <= 10 u inserted, or merged with a field change; the entry's key), rule 2 park
 re-entry, rule 3 ejection (q > 15 u), each as (kind, keyTk, formT, rule, q = abs(P - C_t), u = atrE_t). No
@@ -672,11 +674,12 @@ def htf_zone_liq(ctx: RunContext, bar: BarView, z: Zone) -> LiqX:
     anchor_t = int(z.confT) if z.confT is not None and not isna(z.confT) else int(z.formT)
     ab = min(_bar_at_time(ctx, int(z.formT)), bar.i)
     w1 = row_open_after(ctx, "H", int(z.formT), bar.i)  # R-93: the third candle's open (the HTF row's bar after formT)
+    w1 = int(z.formT) + int(z.tfSec) * 1000 if w1 is None else w1
     return LiqX(id=-1, kind=z.kind, src=SRC_HTF, side=side, tfSec=int(z.tfSec), price=price, top=top, bottom=bot,
                 formT=int(z.formT), confT=bar.timeClose, anchorBar=ab, confBar=bar.i,
                 keyTk=key_tk(price, ctx.sym.mintick), oTop=otop, oBot=obot, insBar=bar.i, insPrice=price,
-                winStart=int(z.formT), winEnd=int(z.formT) + int(z.tfSec) * 1000, htfZone=True, anchorT=anchor_t,
-                wT0=int(z.formT), wT1=int(z.formT) + int(z.tfSec) * 1000 if w1 is None else w1, wS=int(z.formT))
+                winStart=int(z.formT), winEnd=w1, htfZone=True, anchorT=anchor_t,     # same print = [wT0, wT1)
+                wT0=int(z.formT), wT1=w1, wS=int(z.formT))
 
 
 def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M07OutX:
@@ -1113,10 +1116,11 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 continue
             for pv in piv[row]:
                 ft = int(pv.formT)
+                w1 = row_open_after(ctx, row[0], ft, t)        # R-93: row bar i + 1's open
                 pushed |= b.push_ext(kind=KD_BSL if pv.side > 0 else KD_SSL, side=int(pv.side), src=src,
                                      tf_sec=int(pv.tfSec), price=float(pv.price), form_t=ft,
-                                     win_end=ft + int(pv.tfSec) * 1000, scan_t=getattr(pv, "confT", None),
-                                     w_t1=row_open_after(ctx, row[0], ft, t))   # R-93: row bar i + 1's open
+                                     win_end=ft + int(pv.tfSec) * 1000 if w1 is None else w1,   # same print = [wT0, wT1)
+                                     scan_t=getattr(pv, "confT", None), w_t1=w1)
     for src, hi_, lo_, ft, we, tfs, rcx in _period_levels(b, sw):
         for kind, side, px in ((KD_BSL, 1, hi_), (KD_SSL, -1, lo_)):
             if isna(px):

@@ -619,14 +619,18 @@ def pre_bar_m10(ctx: RunContext, es: EngineState, bar: BarView) -> Dict[str, flo
     return {"m10_volSlotN": n, "m10_volSlotMed": med, "m10_rvol": rv, "m10_thin": thin}
 
 
-def vol_dq(volume: np.ndarray, i: int, sym_type: str, wv: float) -> Tuple[DQ, DQ]:
-    """RV-11: (volDq, availability dq)."""
-    avail = volume_dq(volume, i, sym_type)
+def vol_dq(volume: np.ndarray, i: int, sym_type: str, wv: float, mode: str = "tv9") -> Tuple[DQ, DQ]:
+    """RV-11: (volDq, availability dq). The float operators (volume_dq's "Σ50 = 0" and "wV > 0") read `mode`, the
+    run's "m10_compare" (ARCH §20.2 R-72: "tv9" default, "raw" = the PineTS diagnostic; critic round 2: they were
+    the foundation default and a raw `>`)."""
+    if mode not in COMPARE_MODES:
+        raise ValueError(f"vol_dq mode must be one of {COMPARE_MODES}, got {mode!r}")
+    avail = volume_dq(volume, i, sym_type, mode)
     if avail == DQ.DEGRADED:
         return DQ.DEGRADED, avail
     if i < VOL_WARM_BARS:
         return DQ.WARMING, avail
-    if not wv > 0.0:
+    if not _gt(wv, 0.0, mode == "tv9"):
         return DQ.DEGRADED, avail
     return DQ.OK, avail
 
@@ -642,7 +646,7 @@ def step_m10(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         slot, key = _m10_slot(ctx, i)
         st.table.update(slot, key, v)
     wv = float(S["m10_wV"][i])
-    dq, avail = vol_dq(ctx.volume, i, ctx.sym.type, wv)
+    dq, avail = vol_dq(ctx.volume, i, ctx.sym.type, wv, _compare_mode(ctx, "m10_compare"))
     rv = float(S["m10_rvol"][i])
     thin = float(S["m10_thin"][i])
     g = lambda name: float(S[name][i]) if name in S else NaN  # noqa: E731

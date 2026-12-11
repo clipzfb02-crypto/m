@@ -830,5 +830,22 @@ class TestVerifierHandCases(unittest.TestCase):
         self.assertEqual(seen, {9.0, 10.0})
 
 
+class TestR72VolDq(unittest.TestCase):
+    """ARCH §20.2 R-72 (critic round 2): vol_dq's float operators ("Σ50 = 0" via volume_dq, "wV > 0") read the run's
+    "m10_compare" ("tv9" default, "raw" = the PineTS diagnostic)."""
+
+    def test_wv_near_zero(self):
+        v = np.ones(200)
+        self.assertEqual(V.vol_dq(v, 150, "futures", 1e-12)[0], T.DQ.DEGRADED)          # tv9: wV rounds to 0
+        self.assertEqual(V.vol_dq(v, 150, "futures", 1e-12, "raw")[0], T.DQ.OK)
+        self.assertEqual(V.vol_dq(v, 150, "futures", 2e-9, "tv9")[0], T.DQ.OK)          # 2e-9 > 0 at nine digits
+
+    def test_sum50_near_zero(self):
+        v = np.full(200, 1e-12)
+        self.assertEqual(V.vol_dq(v, 150, "crypto", 1.0)[1], T.DQ.DEGRADED)             # tv9: Σ50 = 5e-11 -> 0
+        self.assertEqual(V.vol_dq(v, 150, "crypto", 1.0, "raw")[1], T.DQ.OK)
+        with self.assertRaises(ValueError):
+            V.vol_dq(v, 150, "crypto", 1.0, "tv8")
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
