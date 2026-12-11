@@ -523,3 +523,7 @@ One defect was found and fixed: `scan-pct` reported the range-check readout that
 | Chain | `build_bars`, `surrogate_issuer`, `resolve_probes`, `run_engine` (path A; `issuer=` or `issues=` + `outcomes=`), `window_bruteforce` (path B), `compute`, `summarize`, `agreement` |
 | Stream | `format_alert_stream`, `parse_alert_stream`, `write_probe_csv`, `read_probe_csv` |
 | Acceptance | `check`, `check_text`, `scan_percent`, `make_skip_data`, `startpoint` |
+
+### SUT-R integration rulings (2026-12-11; ARCH §20.2 R-72)
+
+D11 ("gate comparisons in raw doubles") is superseded. APEX's comparison operators follow TradingView's nine-digit rule (MATH §0.3), so the gate clauses compare rounded operands like every other operator, and the reference default `compare = "tv9"` applies to them as well. The Pine code is unchanged. The raw mode stays as the PineTS diagnostic: a parity residual that the raw run explains is class (c), "nine-digit comparison" (VALIDATION_PLAN DEV-51). In practice the gate statistics are never within 5e-10 of their bounds on the recorded runs, so no recorded number of this card changes.

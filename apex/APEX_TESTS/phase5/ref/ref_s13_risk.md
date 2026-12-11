@@ -677,3 +677,11 @@ numbers.
 Not applied here (not this reference's follow-ups): the R-48 read API `f_crrP(side, S)` (BUILD_PLAN S13 card; the
 SUT-R `sutr_signal.py` follow-up reads it). Its value for the bar's own stop is this reference's `crrP*`
 (`crrPfix*` under Fixed contracts); a probe with another stop distance S is not modelled.
+
+### SUT-R integration rulings (2026-12-11; ARCH §20.2 R-75, R-88)
+
+These are notes for the S13 writer. No code in this reference was changed.
+
+- **Manual costs (R-75).** The Pine's four Manual inputs default to 0, and Manual with c = 0 is INCOMPLETE ("n/a: enter costs"). The defaults of this reference's `manual` parameter (1.0, 0.5, 2.88, 0.0) are therefore triage values, not the Pine's. A Manual parity run must pass the Pine's values explicitly, as the §3 commands already do.
+- **Percent fee unit (R-75).** The Pine's percent-fee input is in bp per side. Pass it here as `pct` = bp/100, because this reference reads % of price per side. c adds 2·bp/10⁴·C.
+- **`f_crrP` (R-88).** The read API is `f_crrP(side, S, D)`: F-58's survival term needs the target distance D as well as S. For the bar's own plan, D is the plan target's distance, so the value equals this reference's `crrP*`. The placebo passes its own D = a·A.

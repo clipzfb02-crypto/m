@@ -827,14 +827,15 @@ detailed record. The ones that need a ruling or can move a compared value:
 - **Parity checker requests (A-64; visual_debug ECR-V1, ECR-V2).** Drop SUT-P's hidden fixed-count objects before the
   set comparison; compare belowbar / abovebar labels on (x, yloc, text).
 
-## Design rulings (2026-12-06)
+## Design rulings (2026-12-06; 2026-12-11)
 
 The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md` §20.2, "Design rulings 2026-12-06" (ids R-1…R-55; R-56…R-59 were added by the independent rulings check the same day). The residual rulings R-60…R-66 (2026-12-10) are folded into the tables below and the lists at the end of this section. The governing text was then corrected in ARCH, MATH, DOL, FORECASTING, the REGISTRY and BUILD_PLAN S7-S20.
 
 **What SUT-R must do:**
 - Where a ruling adopts SUT-R's reading, keep it.
 - Where a ruling differs, change the module. Each such change is listed under "Code follow-ups" at the end of this section.
-- Where a ruling leaves a choice as a scenario option (the `tv9` switches), the default stays raw.
+- Comparison mode: since ARCH §20.2 R-72 (2026-12-11) the default is `tv9` (TradingView's nine-digit operator rule) in every module; `raw` stays as the PineTS diagnostic, and a residual that the raw re-run explains is class (c) (VALIDATION_PLAN DEV-51).
+- The SUT-R integration rulings R-70…R-92 (2026-12-11) rule every row of `notes/integration.md` §3 (A-1…A-83), the verifier's residual and the items listed under "Open after the integration" above. Their map is "Integration rulings (2026-12-11)" at the end of this section, and their code follow-ups are in `notes/rulings.md`.
 
 **Ruling for each item:**
 
@@ -845,10 +846,10 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-R3 lifecycle event code | R-5 | adopted (DOL §5.4 selection; the earlier priority list stays withdrawn) |
 | AI-R4 plot 17 | R-47 | adopted (na on emission bars, N18 pending, N19 live) |
 | AI-R5 class 9 order | R-51 | adopted (directly after class 8) |
-| AI-R6 titles | R-51 | provisional until S16/S20 and the probe fix them |
+| AI-R6 titles | R-51, R-73 | provisional until S20 fixes them in `contracts/apex.json`; the packings are R-73's |
 | AI-R7 plot 16 | R-49 | adopted (engine value, held on the unconfirmed bar) |
 | AI-R8 plot 18 | R-49 | adopted (O1 gate at the selected H) |
-| AI-R9 B_max | R-40 | adopted (ARCH: floor ⌈W_cal/250⌉, + 3); `apex_math_reference.py` is the one to change |
+| AI-R9 B_max | R-40 | adopted (ARCH: floor ⌈W_cal/250⌉, + 3); applied to `apex_math_reference.py` by its owner (commit 0f79526) and asserted by `apex/APEX_TESTS/math/test_apex_math_reference.py` (2026-12-11) |
 | AI-R10 step names | — | no ruling needed; this directory's convention stands |
 | AI-L1 dead-key push | R-2 | adopted (7b, 8, zone 12, arrival guards only) |
 | AI-L2 raid-drop / HOLE | R-2, R-3 | adopted (no dead key) |
@@ -867,7 +868,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-L15 A′ na | R-7 | adopted |
 | AI-L16 event codes | R-7 | adopted (shock TR ≥ 3·A′; displacement A′; MSS is M03's) |
 | AI-L17 segment-break owner | R-3 | adopted (M06 at the start of E3) |
-| AI-L18 nine-digit comparisons | — | not ruled (a TradingView-only behaviour; raw default stays, `tv9` is a scenario switch) |
+| AI-L18 nine-digit comparisons | R-72 | **change**: `tv9` is the default in every module (operators round to nine digits, built-ins compare raw); `raw` is the PineTS diagnostic |
 | AI-L19 invariant 2 | R-8 | adopted (creation bars only) |
 | AI-L20 S8 ranges | R-9 | adopted (per-TF and cross-TF min-max, differences explained) |
 | AI-L21 test 6 | R-9 | adopted (8 or 7b on the gap bar; VALIDATION_PLAN DEV-43) |
@@ -917,7 +918,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-K20 prior cell flip | R-22 | adopted (per bar, counted, ring kept; ARCH §8.4 corrected) |
 | AI-K21 asset class | R-22 | **change** (applied in the rulings follow-ups, 2026-12-10): `sutr_types.asset_class` applies ARCH §8.2's `syminfo.type == "futures"` clause; `sutr_ranking.asset_class_arch` delegates to it |
 | AI-K22 Classic zone | R-19 | adopted |
-| AI-K23 comparisons, Φ | — | adopted as read (raw; Φ = the Pine's erfc); the nine-digit TradingView case is not ruled (NOT RUN offline) |
+| AI-K23 comparisons, Φ | R-72 | **change**: `m17_compare` = `tv9` and `m17_ds_count` = `tv9_fix` by default; the rank sort stays raw (a built-in); Φ = the Pine's erfc |
 | AI-K24 dTk, imPark | R-19 | adopted |
 | AI-S1 transition rule | R-47 | adopted |
 | AI-S2 BALANCED confirmation | R-47 | adopted |
@@ -927,7 +928,7 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | AI-S6 "Range needed" | R-47 | adopted (U0 fails N7 in both settings) |
 | AI-S7 O7 conventions | R-44 | adopted |
 | AI-S8 scenario display | R-44 | adopted |
-| AI-S9 placebo | R-48 | adopted; M22 exposes `f_crrP(side, S)` (read by `sutr_signal` through `ctx.api`; checked 2026-12-10) |
+| AI-S9 placebo | R-48, R-88 | adopted; **change** (R-88): `f_crrP(side, S, D)` with the placebo's own D = a·A (read by `sutr_signal` through `ctx.api`) |
 | AI-S10 mirror | R-44 | adopted |
 | AI-S11 plots 11-12 | R-49 | adopted |
 | AI-S12 message = decision bar | R-51 | adopted |
@@ -1012,7 +1013,7 @@ the ARCH §20.2 text, the lead-architect rulings and the rulings check):
   - in the verification (2026-12-10): plot 17 precedence (N19 while the leading side is live, N18 pending; R-47) and
     the N18 part of `checkBits["M"]` evaluated completely;
   - applied 2026-12-10: `stdChart` read from `M01Out.stdChart`; N2 reads `M22Out.gapUnknown` or the plan reason.
-- `apex_math_reference.py`: B_max + 3 and the W_blk floor (not a `sutr_*` file; left to its owner).
+- `apex_math_reference.py`: B_max + 3 and the W_blk floor, applied by its owner (commit 0f79526, 2026-12-06); `apex/APEX_TESTS/math/test_apex_math_reference.py` asserts it (2026-12-11).
 - Residual rulings 2026-12-10:
   - no change for R-60 (HOLE strictly > 4 h; SUT-R reads `holeBar` from M01's Phase A series, so the rule lands in
     `sutr_foundation`), R-61 (S10 T5 bound; a gate setting, no SUT-R code), R-62 (`_death_cause`), R-63
@@ -1046,6 +1047,34 @@ are 0 / 5,000 / 20,000 plus the prime 5,003. Markers are also attributed through
 target's disagreement is P-, U- or S-attributed. The record needs, for both runs, the per-side selection inputs (key,
 wS, kind, state, price), the near-set exports, the M04 decision records, and ATR14 / ATR200 / atrE. No SUT-R code was
 edited with this ruling.
+
+**Integration rulings (2026-12-11; ARCH §20.2 R-70…R-92, VALIDATION_PLAN DEV-51).** These rulings settle every row of `notes/integration.md` §3 and the residuals listed above. "change" means SUT-R code must change; the file:function list is in `notes/rulings.md`.
+
+| Items | Ruling | Effect on SUT-R |
+|---|---|---|
+| A-1 (creation-bar outward merge) | R-70 | adopted as built (judged at insertion prices; `mergePairsLater`) |
+| verifier: M17 → M04 trim read | R-71 | adopted (t − 1 read); the back-edge is recorded as E-7 |
+| A-12, A-13, AI-L18, AI-K23 (comparisons) | R-72 | **change**: `tv9` default everywhere; `raw` = PineTS diagnostic |
+| A-4, A-22, A-42, AI-R6 (packings, titles) | R-73 | **change**: `vState` −1…2 |
+| A-5…A-11, A-17 (DQ subsystems, chip, class 14) | R-74 | **change**: N0 text from M09's slot counter after bar 513 |
+| A-2 (Manual costs) | R-75 | **change**: inputs default 0; INCOMPLETE iff c = 0; percent fee in bp |
+| A-14 (`time_close`) | R-76 | **change**: one `bar.timeClose` in M12, M14, M22 |
+| A-15 (integInH) | R-77 | adopted |
+| A-16 (`engineStart`) | R-78 | optional (Phase B only) |
+| A-18, A-19, A-33, A-35; the R-1 arrival after skipped bars | R-79 | **change**: FIX span on the R-56 window; arrival = its own high and low |
+| A-20…A-29 (structure) | R-80 | adopted |
+| A-30, A-31, A-34 (ladder, s_k, missing TF) | R-81 | adopted |
+| A-32 (HTF age) | R-82 | **change**: age net of the template's breaks |
+| A-36, A-37, A-39 (ltfTf, breaks) | R-83 | **change**: grid 15 with OR15 / 30 / 60 |
+| A-38, AI-K27 (RC_FRESH at the day roll) | R-84 | **change**: tdIdx(confT − 1 ms) |
+| A-40, A-41, A-54, A-75, IG-1 (events) | R-85 | **change**: `evTierB`, N4 name and minutes, class-13 window |
+| A-3, A-43…A-48 (volatility) | R-86 | adopted (shock validity flag, as built) |
+| A-49…A-52 (forecast) | R-87 | adopted |
+| A-53, A-55, A-56 (stop, CRR′) | R-88 | **change**: `f_crrP(side, S, D)` |
+| A-57…A-62, A-83 (calibration) | R-89 | adopted |
+| A-63, A-66…A-68, A-70, A-71, IG-2 (visual) | R-90 | **change**: N4 and N11 numbers from the M14 and M17 exports |
+| A-64, A-65, A-69, A-72…A-74 (debug, oracles) | R-91 | **change**: aggregate flags strict on event 13 |
+| A-76…A-82 (signal, ranking, liquidity) | R-92 | adopted |
 
 ## Integration status (2026-12-11)
 

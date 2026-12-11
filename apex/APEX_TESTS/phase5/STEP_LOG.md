@@ -12742,3 +12742,45 @@ The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` starte
   - the age-cap input tooltip;
   - the USER_GUIDE text from APEX_DATA_LIMITATIONS §6.1 (with Phase 7).
 - **SUT-R:** `tools/start_point_check.py`'s `attribute_targets()` implements the same rule (phase6 ref README, "Design rulings").
+
+### FOLLOW-UP for the built steps S3-S9, for the S10, S13, S14 and S17 writers and the S20 reviewer · 2026-12-11 (lead architect; ARCH §20.2 R-70…R-92; VALIDATION_PLAN DEV-51)
+
+These rulings settle the SUT-R integration's open rows (`apex/APEX_TESTS/phase6/ref/notes/integration.md` §3, A-1…A-83). The code follow-ups for SUT-R are in `apex/APEX_TESTS/phase6/ref/notes/rulings.md`.
+
+The S9 fixer implements only its own FOLLOW-UP (R-67…R-69); nothing below is addressed to it. Each item is a check of built code. The step named in brackets makes the change if the built code differs, and the S20 reviewer confirms it.
+
+- **S3 (M01, M02):**
+  - integInH counts a GAP or HOLE on every chart bar of (t − H, t], engine bar or not, evaluated in Phase A (R-77).
+  - `time_close` is Pine's (the feed's; else time + the chart TF; on M charts a calendar month), and one value is read by M01, M12, M14 and M22 (R-76).
+  - The DQ subsystems are price, volatility, costs, events, volume and feed, with the states OK 0, DEGRADED 1, BLOCKED 2, WARMING 3, packed in `dqCode` base 4 in that order (R-73, R-74). Class 14 is BLOCKED now and not BLOCKED on the previous engine bar.
+  - `engineStart` gates Phase B only; Phase A runs from bar 0 (R-78).
+  - The volume subsystem is M01's availability: DEGRADED when volume is unavailable, WARMING before bar 99, else OK; it never reaches BLOCKED (R-74).
+  - [S17 for the chip; S20 for the probe packing]
+- **S4 (M13):**
+  - An HTF row's age is (time − t1) minus its overlap with the template's scheduled breaks; calendar time without a template; stale at > HTF_AGE·tf with HTF_AGE = 2.0 (R-82).
+  - The auto-fit ladder is 5, 15, 60, 240, D, W, M with R-81's rungs and rule; s_k = the S(3) swing, else I(3).
+  - A TF the chart cannot aggregate is a missing row (q = 0), never an error.
+  - [S10, which reads the rows]
+- **S5 (M03, M08):**
+  - A failed break exists only for an internal I(3) break: a strict re-close back through the broken level within 5 engine bars. S(5) breaks carry none (R-80).
+  - A pivot confirmed on a bar that is not an engine bar is not registered, and is counted (Debug). The C-16 / F-09 FIX-span extremes are running min/max over the span, with each engine bar contributing R-56's window (R-79).
+  - EQH/EQL compares against the previous swing of the same side (R-80).
+  - [S10]
+- **S6 (M12, M14):**
+  - The POOR part of a tier-A window is half-open, [e − pre, e + 15 min) (R-85).
+  - M14 exports, per interval: the highest tier, a tier-B flag `evTierB`, and the N4 event's name and signed minutes. S13 adds the exports if the built M14 lacks them (R-85).
+  - ltfTf follows R-29 on the grid 15 (with OR15) / 30 / 60. The first three breaks are recorded; every TF buckets by bar open; sessions above 1h are not candidates (R-83).
+  - A level's trading day is tdIdx(confT − 1 ms) (R-84).
+  - [S13, S10]
+- **S7 (M04):**
+  - The budget trim never removes T₊/T₋. It reads them from M17's `var` state as M17 left it at the end of the previous engine bar: edge E-7, active once S10 wires `bestUp`/`bestDn` (R-71).
+  - An HTF zone arriving on the first engine bar after skipped bars uses that bar's own high and low, with A′ = its ATR14[1] (R-79).
+  - [S10]
+- **S8 (M06):**
+  - Invariant 2 is judged at insertion prices on the creation bar. A pair moved into tolerance by an outward merge on that bar is reported with the later pairs, never re-merged (R-70).
+  - [S19 counter, S20]
+- **S9 (M09, M10, M16), for the S14 writer and the S20 reviewer:**
+  - M09's export must tell "shock test not evaluable" apart from "no shock on record", so that N6 fails on the first and passes on the second; S14 adds the flag if the built export lacks it (R-86).
+  - `vState` exports as −1 WARMUP, 0 COMPRESSED, 1 NORMAL, 2 EXPANDED (R-73).
+  - The volatility subsystem is WARMING before bar 513 and while `vState` = WARMUP (R-74).
+- **Comparisons (R-72):** no Pine change. TradingView's operators compare nine-digit rounded operands, and the DS equality fix is such an operator. A PineTS parity residual that SUT-R's raw re-run explains is class (c) "nine-digit comparison" (VALIDATION_PLAN DEV-51). The S10-S20 gates record such residuals under that name and do not loosen tolerances for them.

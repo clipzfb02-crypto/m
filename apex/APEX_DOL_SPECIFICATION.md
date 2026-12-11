@@ -480,7 +480,7 @@ NONE:      pPrior = p₀(d̃, H) = 2·Φ(−d̃ / (0.625·√H))                
 ```
 buckets b = 1…7, edges {0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5, 6} ATR                (E4 edges, first moved 0.30 → 0.25, ARCH A-20)
 shift_b   = (K_b − E_b) / (50 + n_b)          over the window 𝒲 (block ring, ARCH §10.4), m = 50 (E4 §5.4, §6.3)
-p_disp,i  = clamp(pPrior_i + shift_{b(d̃_i)}, 0.01, 0.99), then PAV over the 7 bucket midpoints so p_disp never rises with distance
+p_disp,i  = clamp(pPrior_i + shift_{b(d̃_i)}, 0.01, 0.99), with the shifts made non-increasing in b by the weighted PAV (weights 50 + n_b) over the seven buckets, so p_disp never rises with distance (ARCH §10.3; ARCH §20.2 R-89)
 ```
 - OE50 is ON for every cell at launch (all are NONE or RESEARCH). It changes the **displayed level**, never the rank, the selection, the Draw Score, Approaching or any marker (ARCH principle 10).
 - Excluded learners: online isotonic and 10-bin recalibration (worse than the prior in 48/48, E4 R4), Beta, temperature, SGD, naive-Bayes lifts, v2 `f_calMult` and `f_raceAdj` (rows 166-168).
@@ -566,7 +566,7 @@ It never re-ranks targets, never learns a direction or a feature lift (C-14), ne
 | 10 | Path resistance | §7.3 counts, with the tested-null sentence | L3 counts, weight 0 | Detailed tooltip |
 | 11 | Competing destination | the opposite side's best target (name, price, d, DS); the same side's runner-up from a different region; first-touch geometry as the joint triple "▲ first ≈0.50 · ▼ first ≈0.28 · neither within 60 bars ≈0.22 est. (distance race, zero drift)" (RT_math pass 2, ARCH §8.5: the conditional 0.64 beside the unconditional 0.22 implied ▼ first 0.14) | L1/L2; K2; K3 · L4 | Detailed (geometry never on markers or alerts) |
 | 12 | Leading destination | "the nearer liquidity is above" / "no leading side" | L4 categorical | status line, Detailed |
-| 13 | Invalidation | (a) **target-life:** ends when traded through by 1 tick, delivered (zones), ejected beyond 15·`atrE` (registry levels can return), invalidated by a data hole or trimmed by the budget; (b) **destination boundary:** M22's structural stop for that side, I_σ = the nearest opposite-side live point pool with 0.5 ≤ b ≤ 8 ATR, "if price trades to 21,346.25 first, this destination is invalidated" (E17 A3 geometry, VC); INCOMPLETE "no structural boundary" when none. Structure breaks, opposing sweeps, shocks and regime changes do not withdraw a destination (E17 B3: none passes the pre-registered withdraw test on TEST, absence of evidence rather than proof, I3 leans negative, E17 R10; C-09) | L3 | Detailed tooltip; plan lines only while a scenario is live (ARCH §9.5) |
+| 13 | Invalidation | (a) **target-life:** ends when traded through by 1 tick, delivered (zones), ejected beyond 15·`atrE` (registry levels can return), invalidated by a data hole or trimmed by the budget; (b) **destination boundary:** M22's structural stop for that side, I_σ = the nearest opposite-side candidate in {4, 5, 6, 11} of a point kind (not KD 2-5 or 10) with 0.5 ≤ b ≤ 8 ATR, ties by key (ARCH §20.2 R-88), "if price trades to 21,346.25 first, this destination is invalidated" (E17 A3 geometry, VC); INCOMPLETE "no structural boundary" when none. Structure breaks, opposing sweeps, shocks and regime changes do not withdraw a destination (E17 B3: none passes the pre-registered withdraw test on TEST, absence of evidence rather than proof, I3 leans negative, E17 R10; C-09) | L3 | Detailed tooltip; plan lines only while a scenario is live (ARCH §9.5) |
 | 14 | Reliability (∞7.7 "feature reliability") | "calibrated on this chart (K4)" / "research-calibrated model (K3)" / "zero-drift model (K3)", plus each applicable downgrade: volatility EXPANDED (E4 §6.2: worst-calibrated there), shock within ⌈H/4⌉ bars (E17 B3), lvr or percentile warming, unvalidated market (OTHER), approximate session level (E8 B.2), H outside E17's usable range (VC; 1h usable 20-120 on TEST, E17 R10) | L4 categorical | Detailed tooltip |
 | 15 | Raw and normalised inputs (∞7.7) | raw: P, C_t, A_t, Ā_t, H; normalised: d, d̃, ticks, lvr, bucket b | L1/L2 | Debug |
 | 16 | Evidence tag | every label, tooltip and data-window title carries `[L… · K…]` (ARCH §7.1-7.3) | — | everywhere |
@@ -596,7 +596,7 @@ Dynamic bits (cleared and rewritten every engine bar; owners per ARCH §20.2 R-1
 
 | Bit | Name | Meaning |
 |---|---|---|
-| 2¹⁵ | `RC_FRESH` | `confT` in the current or previous trading day of M12's trading-day index `tdIdx` (UTC date with no template; E6 B.6) |
+| 2¹⁵ | `RC_FRESH` | `confT` − 1 ms (the confirming bar's trading day; ARCH §20.2 R-84) in the current or previous trading day of M12's trading-day index `tdIdx` (UTC date with no template; E6 B.6) |
 | 2¹⁶ | `RC_REGION_MULTI` | region nIndep ≥ 2 |
 | 2¹⁷ | `RC_CONFLUENCE` | region has ≥ 2 source families (a count only) |
 | 2¹⁸ | `RC_APPROACH` | prior ≥ 0.5 |

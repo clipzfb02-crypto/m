@@ -1037,3 +1037,33 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
     - No run applied the cap on a full milestone file with the event records.
   - The fixer must reproduce the controls' FAIL and the unmodified PASS on the full milestone files, from the recorded event and near-set exports, before S9 is read.
   - No P6-S1 run on the plan's datasets (D2, D3 and D4 at ≥ 11,582 bars) has been made, and no other Phase 6 test or acceptance criterion has been evaluated on APEX output.
+
+### DEV-51 · SUT-R integration rulings: class (c) names the nine-digit comparison; X-MERGE judges creation-bar pairs at insertion prices; the X-PATH anchor; X-BAND and R-16's retained incumbents; the drawing comparison (§1.2, §4.2)
+
+- **Old:**
+  - §1.2 class (c), as amended by DEV-37: "(c) a PineTS divergence from the OT §5 register (R-1…R-13; R-13 (a)-(c) are the time functions on another timeframe that E14 first proposed as R-11…R-13)".
+  - §1.2 drawings: "- drawings: identical end-of-run object sets (type, x, y, text) for markers, outcome tags, target lines, path and cone points."
+  - §4.2 X-MERGE, as amended by DEV-44: "on each creation bar, no new point candidate within 0.10·A_t of a live candidate of its merge class; pairs that fall within 0.10·A later (A grew, or an outward merge moved a price) are counted and reported, not violations".
+  - §4.2 X-PATH: "path end = last confirmed close exactly".
+  - §4.2 X-BAND: "every displayed leading target has 0.25 ≤ d ≤ 6; otherwise the side shows "no target within 6 ATR"".
+- **New:**
+  - **Class (c)** also names "nine-digit comparison": TradingView compares float operands rounded to nine fractional digits, and PineTS 0.13.1 compares raw doubles (MATH §0.3; ARCH §20.2 R-72). A residual on a bar belongs to this class only when SUT-R, re-run with raw comparisons on the same file, reproduces SUT-P's value on that bar. It is counted per module. Any other residual keeps classes (a), (b) and (d).
+  - **Drawings:** objects of a fixed-count pool that are hidden (they exist with na coordinates) are dropped before the set comparison. Labels styled below or above the bar are compared on (x, yloc, text), because their y is not a price.
+  - **X-MERGE:** a pair whose member was moved into tolerance by an outward merge on the creation bar itself is judged with the new candidate at its insertion price and the older member at its price at the end of the previous engine bar. It is counted and reported with the later pairs, not as a violation (ARCH §20.2 R-70). The rest of DEV-44 stands.
+  - **X-PATH:** path end = the close of the last engine bar exactly (the path anchors at the last engine bar, ARCH §4.3 V5; ARCH §20.2 R-91).
+  - **X-BAND:** every displayed leading target has 0.25 ≤ d ≤ 6, or is an incumbent that R-16 retains (d in [0, 6.6]), which is reported, not a violation; otherwise the side shows "no target within 6 ATR" (ARCH §20.2 R-16, R-91).
+- **Reason:** ARCH §20.2 R-70, R-72 and R-91.
+  - Without the nine-digit class, every operator tie that TradingView rounds would be an unclassifiable residual in the PineTS parity runs, although the documented TradingView behaviour is the design (R-72).
+  - The other four changes make the assertions test what the design specifies, not something stricter:
+    - merging happens at creation, at insertion prices (DOL §5.5);
+    - the path is anchored on engine bars (§6.3);
+    - R-16 keeps an incumbent to 6.6 ATR on purpose;
+    - hidden objects and the y of a bar-anchored label are not chart content.
+- **Time:** 2026-12-11T12:40Z.
+- **Results seen:** no for these definitions.
+  - No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output, apart from the S9 milestone runs disclosed in DEV-50, which concern P6-S1 only.
+  - Disclosed: the SUT-R integration runs (`apex/APEX_TESTS/phase6/ref/notes/integration.md` §2) reported their own operation counts:
+    - `mergePairsLater` (644 to 4,913 per data-lab run) and `xBandRetained` (27 to 813);
+    - `m06_inv2_mergeTol`, which was non-zero on four windows before the SUT-R fix of the creation-bar case;
+    - a 59-bar difference between nine-digit and raw `dataOK` on the flat-line scenario S02.
+  - These are counts from the Python reference's own runs. They are not this plan's statistics, and no SUT-P output was compared.
