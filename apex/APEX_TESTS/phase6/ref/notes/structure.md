@@ -1,6 +1,6 @@
 # SUT-R structure (M03 Market Structure, M08 Trend Engine, M18 Directional Engine): notes
 
-Provider file: `sutr_structure.py` (version 1.0.0). Tests: `tests/test_structure.py` (40 tests). Smoke:
+Provider file: `sutr_structure.py` (version 1.0.0). Tests: `tests/test_structure.py` (49 tests: 40 by the writer, 9 `TestVerification` cases by the verifier). Smoke:
 `tests/smoke_structure.py`. Written from ARCH (§2, §3.1 rows 03/08/18, §3.2-§3.3, §4.1-§4.2, §6.2, §8.5, §15, §17.2,
 §17.4, §20.2 R-7/R-10/R-47/R-54/R-58), MATH (§0.3, F-02, F-08, F-09, F-21, F-26, F-27), REG (STR-01..08, TRD-01,
 HTF-01, HTF-03), BUILD_PLAN S5 and DOL T6 / §3.5. All of these were read only. The .pine, its snapshots,
@@ -155,3 +155,109 @@ Session boundaries and day rolls do not enter M03, M08 or M18.
 - Every invariant counter is 0 on all three runs, including the comparison with the old M03 stand-in's pivot events.
 - On the first two runs M04 consumed the real M03 pivots and range freezes.
 - The run prints no state shares, no A_c distribution and no pre-registered statistic.
+
+## Verification
+
+Independent verifier, 2026-12-11 (Phase 6 preparation). The module was checked against ARCH / MATH / REG / E7 / atlas 04
+and the BUILD_PLAN S5 card, not against the writer's readings. The writer imports `ref_s5_structure` (pivots_f08,
+nr7_box, er20) and `refcommon` (percentrank, round9), so ref_s5 was **not** used as the independent route.
+
+**Verdict: pass. No defect found; `sutr_structure.py` is unchanged.** Added: `TestVerification` (9 hand-computed
+cases) in `tests/test_structure.py`. The workflow sync commit bebb406 swept it into history together with the rest of the working tree, so this note is the verifier's own commit.
+
+### Independence
+
+- Grep of `sutr_structure.py`, `tests/test_structure.py`, `tests/smoke_structure.py` and this file: the only
+  mentions of `APEX_ULTIMATE.pine`, `phase5/snapshots` and `dol_engine.pine` are the docstring lines saying they were
+  not opened. No Pine harness output is read.
+- Data come only from `refcommon.load` (validation/data).
+- The verifier did not open those paths either.
+
+### Route 1: a separate re-implementation
+
+A separate re-implementation was written from the spec text only. It is a scratchpad script and is not committed.
+- It brute-forces the F-08 windows.
+- It computes the FIX / W_H spans as nanmin / nanmax over every bar of [bar(R^H), t], not as running extremes.
+- Its machines are written from the text: I(3), S(5), fb, fbS5, MSS pool, EQ, the NR7 box and freeze, ER20, percentrank (docs na rule), the F-21 hysteresis and F-27.
+- It was driven on the engine bars exactly as the engine drives them. The comparison covered every output column, `rangeFreeze`, the pivot events (t, p, side, price, formT, with confT = time_close) and the Phase A series.
+
+| Data | Engine bars | Result |
+|---|---|---|
+| NQ 1h: 2,000 / 3,000 (also raw compare) / full 6,271 bars | 1,987 / 2,987 / 6,258 | 0 mismatches |
+| ES 5m bars 8,000-16,000; ES 1h full | 7,987; 6,257 | 0 |
+| BTC 1h full (130,206 bars; FIX look-back > 500; max MSS pool 557) | 130,191 | 0 on every M03 column and on erPct. ER20 differs in the last bit on 17 bars, from the summation order of Σ\|ΔC\| (DOCS-SILENT). |
+| BTC 5m, first 150,000 bars (max MSS pool 418) | 149,021: 979 bars are non-engine although their OHLC is valid. They are zero-range flats where A decays and its nine-digit value is 0. | 0 on every M03 column, every event and erPct. ER20 differs in the last bit on 5 bars (at most 4e-17), the same summation-order effect. |
+| 6E 5m, 6J 5m, 6J 1h, YM 1m (30,000), CL 15m, GC 1D | 7,657 / 7,659 / 626 / 29,987 / 5,527 / 35 | 0 |
+| Synthetic random walks: ticks 0.25, 1.0 (many ties), 0.01, 0.0001, 0.1; 1-2 % all-na bars; 48 h holes. Run in tv9 and raw compare. | 2,987-3,987 each | 0 |
+
+**Causality.** The outputs on bars < k equal those of a run on the first k bars only. Checked on NQ 1h with k = 1,777 and on ES 5m with k = 2,501: every column and every event is equal.
+
+### Route 2: hand cases (`TestVerification`)
+
+| # | Case | Rule |
+|---|---|---|
+| V1 | Equal lows 0, 0: the left one is the pivot. The right side ties (non-strict). | F-08 mirrored |
+| V2 | FIX_C reflected through 200: INIT / BOS / CHoCH down and up. The earliest of the equal swing lows is R^L, so P_H = 94.5 from the probe. protH is emitted only on b = −1 and protL only on b = +1. fbS5 {24: 2, 38: 2, 40: 1}; EQL at 35. | C-16, R-54, F-09 |
+| V3 | A close exactly at R^H gives no INIT; the next bar's INIT takes the FIX span up to that bar. A close exactly at P_L gives no CHoCH. With b = +1 and no swing high registered at or after the BOS bar, there is no BOS. | F-09 strict close |
+| V4 | End to end: fb at t_b + 5 is inside the window; a tie at t_b + 5 followed by a re-close at t_b + 6 is no fb. | F-09 / E7 S8 |
+| V5 | A second NR7 at t0 + 3 does not restart the box but extends onNR: the freeze moves from 23 to 26 and the edges grow. formT = time[t0 − 9]. | E7 S15, DOL T6 |
+| V6 | A 48 h hole (two day rolls) between t0 − 9 and t0: formT is the time of bar t0 − 9, not clock arithmetic. | DOL §3.5 |
+| V7 | erPct: linear closes give 100 → TREND at bar 520. Linear then zigzag: ER(490) = 0.5; ER(520) = 0 with 21 of the previous 500 values ≤ 0, so erPct = 4.2 → RANGE. Bar 521: 4.4. | F-21, docs percentrank |
+| V8 | q = (0.5, 1, 0.8), s = (+1, −1, +1): A_c = 0.3 / 2.3; n_eff = 5.29 / 2.654 (Day), 5.29 / 2.78 (Scalp). | F-27, §17.2 |
+| V9 | A pivot confirmed AT the first engine bar 13 is registered (the boundary is inclusive) and then breaks at bar 15. | ARCH §4.2, RS-1 |
+
+### Pine semantics
+
+- **na.** It propagates: an na in an F-08 window gives no pivot, and an na in the box window gives an na edge. Only `confirmed and dataOK` bars move state.
+- **Comparisons.** Nine-digit comparison operands (tv9) apply everywhere in M03; erPct uses raw comparisons. No tick rounding is needed: M03 emits raw bar prices.
+- **No HTF reads, RMA or modulo.** M03/M08/M18 make no `request.security` read. M18 reads M13's outputs. A comes from M02. These modules use no RMA or modulo of their own.
+- **Previous-bar edges.** Visibility is "prev": pivots register after the bar's tests. I(3) and S(5) read only es.m03 from earlier bars.
+- **Schedule.** Reads go only to earlier steps: bo.m02 (E0) at E4; bo.m13 (E1), bo.m03 (E4) and bo.m17 (E10) at E11; the Phase A series m13_rung. Nothing is called from a later module.
+- **Order.** It is deterministic: pivot events come as p5 H, p5 L, p3 H, p3 L, checked by the cross-check test and the smoke `pivotOrder` 0.
+
+### Interface
+
+- **README signatures.** All seven exist with the README arguments: `series_m03`, `init_m03`, `step_m03`, `series_m08`, `init_m08`, `step_m08` and `step_m18`. The step results are subclasses of M03Out / M08Out / M18Out.
+- **Consumers.**
+  - M04 reads `pivots` (p = 5, price, formT ms, confT = time_close) and `rangeFreeze` (top, bot, formT ms). M07 reads `pivots`.
+  - M23 reads `m18.Ac`, raw (side applied by M23, R-47).
+  - Ranking `route_counts` reads `protH` / `protL`.
+  - sutr_volatility reads `m08.trState` by getattr: None (warm-up) and the codes 1 / 0 / −1.
+- **Full run.** `E.run_df` on NQ 1h, 2,000 bars, with every real provider (M09/M10/M16/M21 included) ran to completion: 1,987 engine bars, no exception.
+
+### Tests and smoke (this run)
+
+- **Unit tests.** `tests/test_structure.py`: 49 OK. All 16 SUT-R `tests/test_*.py`: 656 tests OK.
+- **Smoke.** `tests/smoke_structure.py --scalp-check` (NQ 1h; ES 5m Day; ES 5m Scalping): every invariant counter is 0.
+
+### Residuals (no code change; ARCH rulings or later work)
+
+- **RV-1 (= RS-5).** It is not settled which machine's breaks carry the failed-break reason code.
+  - E7 §E S8 pairs the failed break with the S6 internal BOS, which is I(3), and the writer follows that.
+  - F-09 and REG STR-04 word it against "the protected reference", which is S(5).
+  - Both are computed (`fb`, `fbS5`); only `fb` sets rcBits. An ARCH ruling is needed.
+- **RV-2 (= RS-7).** ARCH does not say which level MSS uses. F-09 says only "a close through the pre-run swing". The writer uses the latest registered p = 3 swing of the other side at the raid. The eviction of the oldest entry from a full pool is also unspecified; the cap never bound on any run (max 557).
+- **RV-3.** The box can start at t ≥ 10 (as ref_s5), while E7's window t − 9..t allows t ≥ 9. This cannot be observed, because the first engine bar is 13.
+- **RV-4 (= RS-2).** The running FIX extremes skip a non-engine bar inside the span; ARCH's span min would include it.
+  - On chart data such a bar is a warm-up bar (seeded by lo6 / hi6) or a bar with valid OHLC whose A is 0 after nine-digit rounding.
+  - The second kind occurs: 979 bars in the first 150,000 BTC 5m bars (2012). Each is a zero-range flat inside a long no-trade stretch, where A decays below 5e-10.
+  - Such a flat sits at the last traded price, inside the previous range, so it cannot move a span min or max. The brute-force span comparison included these bars and found 0 mismatches.
+  - The reading is therefore unobservable on this data. A flat that opened outside the prior range would show it.
+- **RV-5.** A partial-na bar (high valid, low na) inside the 6-bar seed window gives an na seed, and that swing's running extreme then stays na. `min(nan, x)` is nan, as Pine's math.min.
+  - Chart OHLC is all-or-nothing, so this is pathological. It is noted for the Pine twin.
+- **RV-6.** With a constant ER over 500 bars, for example 500+ flat bars, erPct = 100 and the state becomes TREND, because percentrank counts ties. This is correct per the docs formula, but semantically odd. It is descriptive only (weight 0).
+- **RV-7 (nit).** `_rows_of` reads `m13_rung[0]`, not `[t]`. This is equivalent today because sutr_htf fills the series with one value. It would need `[t]` if the rung ever varied per bar.
+- **RV-8.** The summation order of ER20's Σ|ΔC| is DOCS-SILENT.
+  - The module sums the window oldest to newest, as ref_s5 does. Pine's math.sum may keep a sliding sum.
+  - A last-bit difference (17 BTC 1h bars against a pairwise sum) can move erPct only on an exact tie of ER values.
+  - ref_s5's erPct was matched to PineTS in Phase 5, so this is noted for the Pine twin only.
+
+### Change requests (open; not applied by the verifier)
+
+- **EC-1..EC-4 stand.** M13Out rows / rung; M08Out.trState Optional; M18Out nEff / tiltUp; RECORD_FIELDS.
+- **EC-5, README.**
+  - The module map rows M03 / M08 / M18 still say "not yet written".
+  - The structure test count is now 49.
+- **EC-6, smoke stand-ins.**
+  - smoke_liquidity still runs its own M03 stand-in; smoke_ranking stubs M08; smoke_signal stubs M18.
+  - `tests/smoke_structure.py` keeps M21 and M09/M10/M16 stand-ins although `sutr_calibration.py` and `sutr_volatility.py` now exist. The full `E.run_df` run above shows that the real ones work together.
