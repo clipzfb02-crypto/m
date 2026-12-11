@@ -975,3 +975,65 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
   - Disclosed:
     - the S9 `vState` convergence already disclosed in DEV-47;
     - the ref_s10 surrogate (rolling extremes over up to 270 bars) converged its target sequence within 265 bars of the later start on NQ 1h, more than 2·H = 120 at H = 60 (ref_s10 D9). Whether APEX's pool memory does the same is unknown until S14, and this entry does not change the targets rule because of it.
+
+### DEV-50 · P6-S1: the 2·H rule for the targets applies to disagreements not attributed by a recorded cause; the seed-law class for ATR-unit plots; a prime skip (§3.4 as amended by DEV-3 and DEV-49; §1.3)
+
+- **Old:**
+  - §3.4 P6-S1 procedure (frozen): "`repaint_test.mjs --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within 2H` with ≥ W_cal + H + 513 bars after the larger skip (10,573 at H = 60, so ≥ 11,573 bars loaded with the 1,000-bar skip). … SUT-R repeats it on full histories with start offsets 0 / 5,000 / 20,000 bars."
+  - DEV-49, New, pass rule: "For targets, disagreements vanish within 2·H bars: the last disagreeing bar + 1 − the larger start offset (the harness's `bars_to_converge`) is ≤ 2·H."
+  - DEV-49, Reason: "**Targets are not changed.** The plan does not declare them history-dependent, so their strict rule stands."
+- **New:**
+  - **Procedure:** `repaint_test.mjs --mode start --skips 250,1000,1009 --tail 1000 --min-agree 0.98 --converge-within 2H`, with ≥ W_cal + H + 513 bars after the larger skip (≥ 11,582 bars loaded at H = 60). The test-time probe of §1.3 is appended, and the evaluator below reads it. SUT-R uses start offsets 0 / 5,000 / 20,000 and the prime 5,003. Skip 1,009 is prime, so it breaks the `bar_index` mod k alignment that 250 and 1,000 share (both are multiples of 5).
+  - **Pass for targets** ("Target ▲/▼ price [L1]"; in Phase 5 "DOL Price" and "Swept DOL Price"):
+    - ≥ 98% agreement on the last 1,000 bars, counting all disagreements;
+    - the unattributed disagreements have `bars_to_converge` ≤ 2·H;
+    - attributed disagreements other than W are ≤ 2% of the compared bars (later-run bars j ≥ 13), per target plot and run pair, on the full files.
+  - **Attribution** is computed from the two runs' exported plots, the probe and raw OHLC, before any verdict is read. T0 is the later run's first bar. The selection inputs of a run on a bar are:
+    - its displayed target;
+    - its nearest in-band live candidate;
+    - its 2-bar challenger.
+    The window start wS of an object is the open time of the first chart bar its detection reads: formT − 5 bars for a chart swing; formT − 1 bar for a chart FVG; the object's `wT0` for range edges and for registry, session, prior-period, STF and HTF levels. A disagreement on later bar j is attributed only by one of these causes:
+    - **W:** j < 13 (the later run's ATR14 is na).
+    - **P:** a selection input of either run, on j or j − 1, with wS < T0 that meets both conditions:
+      - (i) it is absent from the other run's near-set export, or present there in another state or at another price. A chart-sourced object with wS < T0 in the later run is a defect, never P;
+      - (ii) it is live by the holding run's own bars: no trade-through of a point level, and no delivery at CE of a zone, between its arrival (or that run's first bar, if later) and j.
+    - **U:** a recorded threshold decision on one object at one bar. Both runs evaluated it on the same raw quantity, and the outcomes differ only because the seeded units differ.
+      - Admitted decisions: ejection, abs(P − C) > 15·atrE, and re-entry, ≤ 10·atrE, on a bar where both runs ran re-entry. Other unit decisions count only once they are recorded the same way.
+      - The evaluator recomputes ATR14, ATR200 and atrE of each run from OHLC, starting at that run's first bar. The engine's exported unit must equal the recomputed one (1e-9 relative).
+      - The object is then a cause on every later bar where it is a selection input of either run, for as long as the run that kept it holds it.
+    - **S:** a disagreement ≤ 2 bars after an attributed bar of the same episode.
+    - "Swept DOL Price" on j is attributed if and only if "DOL Price" on j − 1 is.
+  - **Markers:** a marker-event disagreement (DEV-49) is also attributed when, on q or e, the target of its side disagrees and that disagreement is attributed by P, U or S.
+  - **Fail-closed:** an unrecorded decision or a near-set overflow leaves the disagreement unattributed. A blanket window after T0, a tenure clause, eviction, trim or merge chains, and the episode reading are not causes.
+  - **Planted controls:** before the result is read, each of PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 (BUILD_PLAN S9) must FAIL, and the unmodified script must PASS, on the same files. A control that never reaches a selection input is made live, or it blocks as NOT EXERCISED. A control that passes blocks the verdict.
+  - **Lint L-BIX** (blocking): no `bar_index` modulus or absolute `bar_index` test in the engine, apart from the listed exceptions.
+  - **Seed-law class** for float plots X = N/U ("Dist ▲/▼ ATR [L2]"; in Phase 5 "DOL Dist ATR [L2]"), where N is a price distance and U is ATR14, ATR200 or atrE. A disagreement on j is attributed if and only if all four hold:
+    - the target agrees on j; otherwise X takes the target's verdict;
+    - X_F·U_F = X_L·U_L within 1e-9 relative, with U recomputed from OHLC and equal to the exported unit;
+    - Δ_j = U_L,j − U_F,j satisfies Δ_j = α·Δ_{j−1} within 1e-9·U_F,j (α = 13/14 for ATR14 from later bar 14; α = 0.995 for ATR200 from bar 200);
+    - j < n\*, the first later bar with abs(Δ_j) ≤ 1e-9·U_F,j. From n\* on, X is strict.
+    The ceiling is n\* ≤ 324 for ATR14 and ≤ 4,793 for ATR200; a larger n\* is unattributed. The tail gate and the 2·H rule on unattributed bars apply.
+  - **Reporting:** attributed disagreements are reported beside the verdict (count by cause, their `bars_to_converge`, episodes, the cap share, n\*).
+  - The same rule binds VP-R3 (= P6-S1), AC-5 and the BUILD_PLAN milestone gate after S9, S14 and S20.
+- **Reason:** ARCH §20.2 R-67, R-68 (and R-69 for the user disclosure).
+  - **The targets are history-dependent by specification.** DOL §3.4 keeps an untraded level with no age cap, and §5.1 has no expiry, so a level formed before a later start can stay the full run's target for thousands of bars. R-53's ATR14 fallback before bar 199 makes a later run eject at 15·A a zone that the full run keeps (max(A, ATR200) ≥ A). This is a start dependence by arithmetic. "Park instead of eject" only reverses its direction, so it was rejected.
+  - The frozen strict rule therefore fails by design on ES 5m. DEV-49's premise, that the plan does not declare targets history-dependent, is wrong for the DOL specification the plan tests.
+  - A plain tail gate, the episode reading, or an age cap would each pass a real defect, or delete session and prior-period levels. The rule above is the narrowest found under which every planted control fails.
+  - **This entry relaxes the rule for targets after a result was seen.** It is therefore tied to recorded causes, a cap, a prime skip, a lint and controls that must fail.
+  - It also tightens two points: the third skip, and a gated (not "reported") class for the distance plot.
+- **Time:** 2026-12-11T05:05Z.
+- **Results seen:** yes — the S9 milestone runs on ES 5m / NQ 1h.
+  - The S9 milestone (STEP_LOG S9):
+    - ES 5m (16,786 bars): "DOL Price" `bars_to_converge` 188 at skip 250 and 2,289 at skip 1,000; "Swept DOL Price" 2,290; "DOL Dist ATR [L2]" 287 and 2,289; tail agreement 100%;
+    - NQ 1h: targets pass (52, 52/53); "DOL Dist ATR [L2]" 282 and 273;
+    - S8's milestone failed the same way.
+  - Analyst A's runs (`apex/APEX_TESTS/phase5/t5_analysis/attribution.md`): ES 5m, NQ 1h, GC 5m and BTC 1h (last 10,000 bars); skips 250 and 1,000; with a probe.
+  - Analyst B's runs (`adversarial.md`): ES 5m, first 3,400 bars; PC-1 and PC-5.
+  - The lead's scratch runs (`apex/APEX_TESTS/phase5/t5_analysis/lead/`), evaluated under A's rule and under this rule: ES 5m, first 3,400 bars; skips 250, 1,000 and 1,009; the unmodified S9 and the controls PC-1, PC-3, PC-5, PC-HD5 and PC-HD8.
+    - Under this rule, every control fails at one skip or more, and the unmodified copy passes at all three skips. At skip 250 that pass needs one U straddle (bars 185-187; later bar 151, ratios 15.391 and 5.802), measured by B.
+    - A's W = 199 rule passes PC-3 and PC-5.
+    - On A's eight full-length runs, every disagreement after j = 13 is P or S, apart from that straddle.
+    - PC-HD7 was not run.
+    - No run applied the cap on a full milestone file with the event records.
+  - The fixer must reproduce the controls' FAIL and the unmodified PASS on the full milestone files, from the recorded event and near-set exports, before S9 is read.
+  - No P6-S1 run on the plan's datasets (D2, D3 and D4 at ≥ 11,582 bars) has been made, and no other Phase 6 test or acceptance criterion has been evaluated on APEX output.

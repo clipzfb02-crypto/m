@@ -34,7 +34,13 @@
 - **Collections:** every `array.new*` has a stated maximum ≤ 100,000 and every map ≤ 50,000 pairs (the ARCH §6.4 table is the reference).
 - **Drawings:** every past x goes through `f_x`, and every future x is ≤ `bar_index` + 500.
 
-**Milestone gate (after S9, S14 and S20), added to G1-G6:** start-point parity, `repaint_test.mjs … --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within <2H>` on NQ 1h and ES 5m (OFFLINE_TOOLCHAIN T5). Signal and target plots must reach ≥ 98% agreement over the last 1,000 bars, and disagreements must vanish within 2·H bars, read strictly as OFFLINE_TOOLCHAIN T5 pre-registers: the harness's `bars_to_converge` (last disagreeing bar + 1 − the later start) must be ≤ 2·H. Episode lengths (runs of disagreeing bars) are logged beside it but do not decide whether a step passes. A change of reading is declared before the run (OFFLINE_TOOLCHAIN §11 issue 10). Declared history-dependent displays are reported, not gated. For the marker-event, state, stop and CRR′ plots, the 2·H rule applies to disagreements not attributed to a history-dependent check (ARCH §20.2 R-65, VALIDATION_PLAN DEV-49); attributed ones are reported, and the ≥ 98% tail agreement still binds. Target plots keep the strict rule.
+**Milestone gate (after S9, S14 and S20), added to G1-G6:** start-point parity, `repaint_test.mjs … --mode start --skips 250,1000,1009 --tail 1000 --min-agree 0.98 --converge-within <2H>` on NQ 1h and ES 5m, full files (OFFLINE_TOOLCHAIN T5; the prime skip 1,009 per ARCH §20.2 R-67). Signal and target plots must reach ≥ 98% agreement over the last 1,000 bars, and disagreements must vanish within 2·H bars, read strictly as OFFLINE_TOOLCHAIN T5 pre-registers: the harness's `bars_to_converge` (last disagreeing bar + 1 − the later start) must be ≤ 2·H. Episode lengths (runs of disagreeing bars) are logged beside it but do not decide whether a step passes. A change of reading is declared before the run (OFFLINE_TOOLCHAIN §11 issue 10). Declared history-dependent displays are reported, not gated. For the marker-event, state, stop and CRR′ plots, the 2·H rule applies to disagreements not attributed to a history-dependent check (ARCH §20.2 R-65, VALIDATION_PLAN DEV-49); attributed ones are reported, and the ≥ 98% tail agreement still binds. For the target plots, the 2·H rule applies to the disagreements not attributed under ARCH §20.2 R-67 (VALIDATION_PLAN DEV-50). That rule has:
+- typed causes W, P, U and S, read from a test-time probe and recomputed from OHLC, failing closed;
+- attributed bars other than W capped at 2% of the compared bars;
+- lint L-BIX;
+- planted controls PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 (S9 card), which must each FAIL, with the unmodified copy PASSING, before the step's result is read.
+
+ATR-unit float plots ("DOL Dist ATR [L2]" and later ones) follow the seed-law class (R-68). Neither is "reported, not gated".
 
 **Rollback (every step):**
 1. `git revert` the step commit, or restore `snapshots/S<k-1>.pine`.
@@ -285,7 +291,24 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **M15:** the `Feat` type and ≈ 30 registry rows built on bar 0, with the values updated per confirmed bar (directional weight 0).
 - **Interfaces:** `pctDs`/`pctRaw`; `vState`; `terc`; `shockAge`; `wV`; `rvol`; `thinFlag`; `regimeLbl`; `fxReg`.
 - **Acceptance:**
-  - G1-G6 and the **milestone gate** (T5 start-point on the target plots, strict; `vState` and `Vol percentile` are declared history-dependent: tail agreement ≥ 98% over the last 1,000 bars is gated, `bars_to_converge` and episodes are reported; ARCH §20.2 R-31);
+  - G1-G6 and the **milestone gate** on NQ 1h and ES 5m (full files), skips 250, 1,000 and 1,009 (ARCH §20.2 R-67, R-68; VALIDATION_PLAN DEV-50):
+    - **targets** ("DOL Price", "Swept DOL Price"): tail agreement ≥ 98% on all disagreements. The 2·H rule applies to the disagreements not attributed by the typed causes W, P, U and S. Attributed bars other than W are ≤ 2% of the compared bars and are reported by cause;
+    - **"DOL Dist ATR [L2]":** seed-law class (R-68), with n\* reported. It is gated, not "reported";
+    - **`vState` and `Vol percentile`** are declared history-dependent: tail agreement ≥ 98% over the last 1,000 bars is gated, and `bars_to_converge` and episodes are reported (ARCH §20.2 R-31);
+    - **probe:** appended at test time; the `.pine` ships no plot for it. Until S20's milestone, transient record hooks (arrays, no plots) are allowed, and every plot must be identical with and without them. It exports:
+      - the selection inputs (key, wS, kind, state, price);
+      - a near-set export per side;
+      - records of the R-53 ejection and re-entry decisions (key, raw quantity, the engine's unit, ran flags);
+      - ATR14, ATR200 and atrE.
+      The evaluator recomputes the units from OHLC. An unrecorded decision or a near-set overflow is unattributed;
+    - **lint L-BIX** (blocking): no `bar_index` modulus or absolute `bar_index` test in §13 except the named exceptions (`firstBarTime`, display-only, ARCH §20.2 R-69);
+    - **planted controls first.** They are scratch copies, never committed into the `.pine`. Each must FAIL the milestone evaluation, and the unmodified copy must PASS, on the same files, before the S9 result is read. If a control passes, or never reaches a selection input, the step stops and goes to the architect:
+      - PC-1: registry re-entry runs on `bar_index % 7 == 0` instead of τ mod 5;
+      - PC-3: a phantom BSL at the high and an SSL at the low of the first engine bar with ATR14, inserted through the M04 insert API (`SRC_SWING`) and left to the normal lifecycle;
+      - PC-5: re-entry runs on `bar_index % 5 == 0` (visible only at the prime skip 1,009, or to L-BIX);
+      - PC-HD5: FVG_MIN's unit is the mean true range since the first bar, `ta.cum(ta.tr(true)) / (bar_index + 1)`;
+      - PC-HD7: oldest-first eviction at the pool cap, run on NQ 1h, where the cap of 40 is reached. If it is not exercised there, the cap is lowered in the control and in its unmodified twin alike;
+      - PC-HD8: point levels confirmed on bars < 50 skip the sweep transition (sticky levels);
   - **behavioural parity:**
     - Hys-B states equal `e4lib.classify` (E4 Python) with **0 mismatches after warm-up** on NQ 1h and ES 5m (the E14 P4 standard);
     - pct_ds matches `apex/APEX_TESTS/phase5/ref/ref_s9_vol.py` (error ≤ 1e-9·max(1, abs(x))); agreement with E4's `tod_deseason_atr` is reported where ARCH = E4 (1h) (ARCH §20.2 R-32: per-session slot means, table from bar 13, latched WARMUP, Hys-B fed π masked until warm);
@@ -328,6 +351,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - an assert that within-side rank order = distance order on every bar holds (0 violations);
     - DS ∈ [0, 100];
   - G5 IDENTICAL on target and DS plots;
+  - the S9 start-point probe and evaluator (ARCH §20.2 R-67) are carried to the ranked targets, with per-side selection inputs (T₊ and T₋, each side's nearest in-band candidate and challenger) and per-side near-set exports; ATR-unit distances get the seed-law class (R-68);
   - a T5 start-point run shows DS identical after 513 + 500 bars on NONE charts; on RESEARCH charts the ES 5m run uses skip ≥ 1,000 **and** compares DS from bar 1,349 of the later run, in every mode; a DS difference before bar 1,349 is reported, one at or after it fails (lvr's ATR100 seed decays as 0.99ⁿ, and with the challenger T itself depends on the start: on the ref_s10 surrogate, "from bar 1,349" alone fails BALANCED at skip 250 and "skip ≥ 1,000" alone fails FAST; ARCH §20.2 R-24, R-61). Another RESEARCH chart states its bound from a ref_s10 run first.
 - **Split point:** prior + horizon + ranking (S10a) | DS + ETA + first-touch (S10b).
 - **Rollback:** revert.
@@ -433,7 +457,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **M19:** the setup-tag ring (reason codes only). Tag texts and tooltips carry no direction, edge or "higher probability" wording: E16 dropped 58 of 59 setup × TF cells, its one non-DROP cell (TC_RETEST 1h, INVERSE_CONTEXT) is significantly worse than matched random entries, and EX_STRUCT 15m's 2-4 pp hit-rate difference is a knife-edge DROP with no R edge (E16 R10.4-R10.6). Acceptance: a string scan of every M19 text finds no "BUY", "SELL", "edge" or "probability".
 - **Interfaces:** `sgState`, `markEvt`, `scen`, `reasonCode`, `checkBits` (D/V/C/Q/M); the marker and outcome pools.
 - **Acceptance:**
-  - G1-G6 and the **milestone gate** (T5 on the marker-event and state plots, and on the stop and CRR′ plots 11-12 where they exist). The 2·H rule applies to unattributed disagreements only (ARCH §20.2 R-65, VALIDATION_PLAN DEV-49). The attribution reads plot 17 and, through the probe or transient parity plots, the Hys-B state and the cone status of both runs; attributed disagreements are reported with their `bars_to_converge`;
+  - G1-G6 and the **milestone gate** (T5 on the marker-event and state plots, and on the stop and CRR′ plots 11-12 where they exist). The 2·H rule applies to unattributed disagreements only (ARCH §20.2 R-65, VALIDATION_PLAN DEV-49). The target plots follow R-67 and the ATR-unit float plots R-68 (DEV-50), with the planted controls re-run first and the prime skip 1,009. A marker disagreement is also attributed when its side's target disagreement on q or e is attributed by P, U or S (R-67). The attribution reads plot 17 and, through the probe or transient parity plots, the Hys-B state and the cone status of both runs; attributed disagreements are reported with their `bars_to_converge`;
   - **behavioural:**
     - **gate soundness:** an independent debug recomputation of every check shows 0 markers on bars where any check fails (NQ 1h, ES 5m, BTC 1h, FAST and BALANCED);
     - 0 repeated (side, key) markers over each run;
@@ -481,6 +505,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Fifteen `alertcondition`s** at global scope from confirmed flags, with constant messages and `{{plot("…")}}` placeholders.
 - **Dedupe:** a `var` key per class.
 - **Opt-in provisional sweep** in §14: `alert()` only, `freq_once_per_bar`, monotone, displayed target only, message prefix "PROVISIONAL".
+- **Formation date** (ARCH §20.2 R-69): a message that names a target carries the date the level formed, for example "DOL SSL 6853.50 · NY PM low formed 2026-01-21 · 1.8 ATR [L2]". The target can depend on the loaded history (R-67), and the date lets the user compare two charts.
 - **Remove:** the v2 alertconditions (L2304-2307), mapped to the new classes.
 - **Interfaces:** the alert toggles (group ⑨).
 - **Acceptance:**
@@ -489,6 +514,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - every alert event lies on a bar whose confirmed flag is set;
     - 0 duplicate (class, key) events per run;
     - a string scan finds "not an edge" and a type tag in every class 1-12 message, and no "," inside any printed price (ARCH §20.2 R-51);
+    - every message that names a target carries its formation date (R-69);
     - the live approximation `repaint_test.mjs … --mode live --live-bars 24 --ticks 3 --alerts` shows 0 confirmed-class alerts on unconfirmed ticks, and the provisional class appears only with "PROVISIONAL" (OFFLINE_TOOLCHAIN T7, reported as an approximation);
     - the plot + `alertcondition` count is ≤ 64 (lint), counting transient parity plots and series-colour plots twice (ARCH §16.2).
 - **Rollback:** revert.
@@ -503,6 +529,12 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Layout:** the collision rule; light-background ink.
 - **Remove:** the v2 Clean delete/recreate renderer (L2351-2363, L2389-2410, L2420-2454), except the neon-zone drawing code, which S18 moves into the Classic preset.
 - **Data window:** finalise the **18 typed data-window plots** (ARCH §13.6): plots 11-12 per ARCH §20.2 R-49 (the LIVE scenario's frozen I and decision-bar CRR′, else the leading side's plan, else na); 13-14 pooled in U0 (R-36); 16 the engine value held on the unconfirmed bar; 18 the O1 gate at the selected H (R-49). The `inLockout` live-bar display reads the last confirmed engine state (R-54). `f_fmtR` added beside `f_fmtProb` (K4 only; R-41).
+- **History disclosure** (ARCH §20.2 R-69):
+  - the target tooltip reads, for example, "formed Wed 21 Jan 13:45 NY [L1] · age 2,978 bars [L2]" (age = `bar_index` − `confBar`);
+  - when formT is before the chart's first bar, the tooltip adds "Formed before this chart's first bar (Tue 20 Jan 10:55 NY): trades before that bar are not checked [L1]";
+  - the Detailed panel shows once "History starts Tue 20 Jan 10:55 NY [L1]. Levels that formed before it are not known; a chart with more history can show an older untraded level as the target [L1].";
+  - `var int firstBarTime = time` is read only by this display code, never in §13 and never in a `plot()`; it is L-BIX's named exception;
+  - no "%", no L5 word, and no "stale" or "fresh" wording (C-20).
 - **Lint switched on:** L-TAG (blocking).
 - **Interfaces:** `viewIn`, `lookIn`; `colBuy`, `colSell`; `f_render*` helpers.
 - **Acceptance:**
@@ -513,6 +545,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - the cone tooltip contains "not a promise" and its out-of-sample caveat (E17) with decimals only; the Detailed range check shows its Wilson interval inline and its tooltip the detection limit (ARCH §9.3);
     - the DQ chip is absent on ES 5m with Manual costs and present with "costs unknown: enter costs" on EURUSD;
     - data-window titles all carry a type tag;
+    - on a skip-1,000 run, the target tooltip carries "formed" and "age" on every bar with a target, and "Formed before this chart's first bar" exactly when formT is before the run's first bar; `firstBarTime` appears in no §13 expression and no `plot()` (L-BIX) (R-69);
     - on a live tick replay that records label, tooltip and table texts per tick (as E14 R10 did for P3), no text changes between the ticks of a bar unless it carries the visible "live · provisional" tag (ARCH §15 rule 8; E14 R10: P3's unlabelled last-bar label changed its text within the bar on 11 of 12 bars).
 - **Split point:** objects + colours (S17a) | DQ chip + data window + collisions (S17b).
 - **Rollback:** revert.
@@ -570,10 +603,11 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - comment ledgers of requests (8 / 60 with R7 in the object form, 10 / 60 only with the recorded scalar fallback; ARCH §20.2 R-29), plots (33) and drawings (caps), re-counted.
 - **Clean-up:** remove dead code; run the full lint pass with every lint blocking.
 - **Full harness dry run, OFFLINE_TOOLCHAIN T1-T10:**
-  - T3 self-test on each dataset; T4 prefix; T5 start (history-dependent displays per VALIDATION_PLAN §1.3 and DEV-47; K4 identity per DEV-48; the 2·H rule on unattributed marker, state, stop and CRR′ disagreements per DEV-49 and ARCH §20.2 R-65; DS on ES 5m per ARCH §20.2 R-61); T6 reload (default inputs); T7 live approximation; T9 perturbation (volume → NaN, deleted bars, a spliced roll gap, DST weeks, 1m and 1D charts, `--bars 300`); T10 objects and ms/bar;
+  - T3 self-test on each dataset; T4 prefix; T5 start (history-dependent displays per VALIDATION_PLAN §1.3 and DEV-47; K4 identity per DEV-48; the 2·H rule on unattributed marker, state, stop and CRR′ disagreements per DEV-49 and ARCH §20.2 R-65; targets per R-67 and ATR-unit float plots per R-68 (DEV-50), skips 250, 1,000 and 1,009, the planted controls re-run first; DS on ES 5m per ARCH §20.2 R-61); T6 reload (default inputs); T7 live approximation; T9 perturbation (volume → NaN, deleted bars, a spliced roll gap, DST weeks, 1m and 1D charts, `--bars 300`); T10 objects and ms/bar;
   - results go to `apex/APEX_TESTS/phase5/RC_RESULTS.md` with script and data SHA-256 and the exact commands.
 - **Size report:** lines, functions, `var`s per scope (an estimate against the 1,000 per scope limit, counted separately for the global scope and for the largest engine-step scope), and the number of transient parity plots left (must be 0). The IL-token count cannot be read offline (only an overflow is reported, `limitations.md` "Compiled tokens"), so user compile checkpoint 3 is the only size test.
-- **User checklist:** the in-platform steps (compile; Bar Replay Forward over 200 bars against a fresh load; one live alert compared with the chart after a reload; the Profiler on a 20k-bar 1m chart).
+- **User checklist:** the in-platform steps (compile; Bar Replay Forward over 200 bars against a fresh load; one live alert compared with the chart after a reload; the Profiler on a 20k-bar 1m chart). Add one step: note the first-bar time in the tooltip, reload, and expect that a target formed before the first bar may change (ARCH §20.2 R-69).
+- **Docs (with Phase 7):** the USER_GUIDE Limitations paragraph uses APEX_DATA_LIMITATIONS §6.1 (where history starts, plan bar limits, start alignment, what that does to the target). The Advanced age-cap input (off) gets a tooltip that calls it a reproducibility switch making two charts more alike at the cost of older levels, not an evidence-based setting (R-69).
 - **Acceptance:**
   - G1-G6 and the milestone gate;
   - T1-T10 pass per their pre-registered criteria, notably **T6: 0 mismatches on signal plots** (v2: 186-779) and T10 objects within caps;

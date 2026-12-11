@@ -12624,3 +12624,121 @@ and this review. It changes no code; the reviewed `.pine` and tooling are on the
 
 ### Orchestrator note · 2026-12-11 01:21 UTC — S9 fixer stopped before it acted; ruling first
 The build workflow (run wf_9a63cde8-36d) was stopped right after `fix:S9` started, before it changed any file. Reason: the S9 review's blocking residual (milestone T5, ES 5m strict target class; writer deviation D2) needs an architect ruling, not a code or gate change by the fixer. The ruling workflow (run wf_b1eee88e-ae7) writes it as the next free R-n in ARCH §20.2 plus a VALIDATION_PLAN Deviations entry and a dated "FOLLOW-UP for the S9 fixer" in this log. When the build resumes, `fix:S9` re-runs live and must implement exactly that FOLLOW-UP; snapshots/S9.pine is written only after the S9 gate and milestone pass under the ruled rule.
+
+
+### FOLLOW-UP for the S9 fixer · 2026-12-11 (lead architect; ARCH §20.2 R-67, R-68, R-69; VALIDATION_PLAN DEV-50)
+
+**The ruling.**
+
+- **Targets (R-67).** The milestone gate keeps the ≥ 98% tail rule on all disagreements of "DOL Price" and "Swept DOL Price". The 2·H = 120 rule applies only to the disagreements that no recorded cause explains:
+  - **W:** later bar j < 13;
+  - **P:** a pre-start selection input (window start before the later run's first bar) that is absent or different in the other run and live by its own run's bars;
+  - **U:** a recorded R-53 ejection or re-entry decision whose outcomes differ only through the seeded units, recomputed from OHLC;
+  - **S:** a release ≤ 2 bars after an attributed bar.
+
+  "Swept DOL Price" follows "DOL Price" on j − 1. The rule fails closed. Attributed bars other than W are ≤ 2% of the compared bars.
+- **Skips:** 250, 1,000 and the prime 1,009.
+- **Lint L-BIX** is added.
+- **Planted controls** must FAIL, and the unmodified copy must PASS, before the S9 result is read.
+- **"DOL Dist ATR [L2]" (R-68)** is gated by the seed law, not "reported". The writer's deviation D2 is withdrawn.
+- **Disclosure (R-69)** belongs to S16, S17 and S20, not to S9.
+- **Not adopted:** an age cap, the episode reading, park-instead-of-eject, analyst A's W = 199 window and tenure clause, and a shipped probe plot.
+- **Evidence:** `apex/APEX_TESTS/phase5/t5_analysis/` (`attribution.md`, `adversarial.md`, `lead/`). `lead/lead_eval.py` is the W / P / S core used for the ruling. It is a reference, not the gate tool.
+
+**What the S9 fixer implements (exactly this; nothing else changes for T5):**
+
+1. **No engine behaviour change.**
+   - No age cap, no park-instead-of-eject, and no shipped probe plot ("PARITY S9 selFormT [L1]" is not added).
+   - The S9 `.pine` (sha256 302e40e4…) changes only by the transient hooks of item 3.
+   - Prove the hooks change no output: every plot is identical with and without the hooks on NQ 1h and ES 5m (compare_runs.mjs).
+2. **Lint L-BIX** in `lint_apex.sh`, blocking from S9:
+   - **What it flags:** in §13 (the engine), `bar_index` used with `%`, and `bar_index` compared (`<`, `<=`, `>`, `>=`, `==`, `!=`) with a literal or a `const`. Differences such as `bar_index - confBar` are allowed.
+   - **Exceptions:** only through the existing suppression comment, with a reason.
+   - **Named exceptions now:** the DQ warm-up labels `bar_index < 13` and `bar_index < 99` (lines 2124-2125). Before suppressing them, check that they feed no gated plot and no selection input; if they do, return to the architect.
+   - **From S17:** `firstBarTime`, which is display-only (R-69).
+   - **Self-test:** add a planted `bar_index % 5` case to `lint_controls/` and `lint_selftest.sh`; L-BIX must flag it.
+3. **Probe**, appended at test time (`--append apex/APEX_TESTS/phase5/probes/S9_t5_probe.pine`).
+   - **Transient hooks in the engine.** No plots. Each is marked "T5 probe hook (transient; removed at S20 after its milestone)":
+     - a global `var` record array, cleared at E0;
+     - pushed at the R-53 ejection site (E6 step 9) and at the registry and park re-entry sites. Each record holds: rule id, key (kind, keyTk, formT), the raw quantity abs(P − C), and the engine's atrE;
+     - per-bar flags "re-entry ran" and "ejection ran".
+   - **What the probe plots each bar:**
+     - the selection inputs: the displayed target, the nearest in-band live candidate (0.25 ≤ d ≤ 6), and the challenger. For each: kind, keyTk, formT, wS, state, price and src. wS is formT − SW_P bars for chart swings, formT − 1 bar for chart FVGs, and `wT0` otherwise;
+     - the near set per side: every live candidate (st ∈ {4, 5, 6, 11}) with d ≤ RETAIN_HI, in K ≥ 16 slots, plus the count. A count > K is an overflow and counts as unrecorded;
+     - up to M ≥ 8 decision records, plus their count. A count > M is an overflow and counts as unrecorded;
+     - ATR14, ATR200 and atrE.
+4. **Evaluator.** Either `gate_eval.mjs` or a Python tool run through the venv (`python -I`), called by `step_gate.sh`; its verdict gates. It reads both runs' JSON.
+   - **The four causes:**
+     - W;
+     - P, with two-way membership through the near set. A chart-sourced input with wS < T0 is valid only in the full run.
+     - P's OHLC liveness: no trade-through of a point level, and no delivery at CE of a zone, on the holding run's own bars from arrival to j;
+     - U, with ATR14, ATR200 and atrE recomputed from OHLC from each run's first bar. The exported unit must match within 1e-9. The outcomes must straddle 15 (ejection) or 10 (re-entry), and both runs must have run re-entry on that bar;
+     - S, with c_sel = 2.
+   - **Verdict rules:**
+     - "Swept DOL Price" takes the lag from "DOL Price" on j − 1;
+     - fail-closed;
+     - the cap: attributed bars other than W ≤ 2% of the compared bars (j ≥ 13);
+     - tail ≥ 98% on all disagreements;
+     - unattributed `bars_to_converge` ≤ 120.
+   - **The R-68 seed-law class for "DOL Dist ATR [L2]":**
+     - it takes "DOL Price"'s verdict on bars where "DOL Price" disagrees;
+     - otherwise it needs the numerator identity, the seed law (α = 13/14 from later bar 14), j < n\*, and n\* ≤ 324.
+   - **Report:** causes, episodes, `bars_to_converge` (all, attributed and unattributed), the cap share, and n\*.
+   - **Unit tests on synthetic pairs:** each cause, positive and negative; an overflow; an unrecorded decision; a chart-sourced pre-start object in the later run; a sticky level.
+5. **`gate_steps.conf`:** append a new S9 line below line 65; never edit line 65.
+   - Its comment cites R-67, R-68 and DEV-50.
+   - The classes are:
+     - attributed targets: "DOL Price" and "Swept DOL Price";
+     - tail-only: "PARITY S9 vState [L4]" and "Vol percentile [L2]" (R-31);
+     - seed-law: "DOL Dist ATR [L2]".
+   - No "reported" class. Skips 250,1000,1009. 2H = 120.
+   - Check that `step_gate.sh` takes the last line of a step. If not, make it do so.
+6. **`step_gate.sh` milestone:**
+   - `--skips 250,1000,1009`, full NQ 1h and ES 5m files;
+   - the probe appended;
+   - the evaluator of item 4;
+   - the control stage of item 7 runs before the verdict is read.
+7. **Planted controls first.** They are scratch copies built by a script (extend `t5_analysis/lead/mk_controls.py` with PC-1, PC-5 and PC-HD7). They are never committed into the `.pine`. The controls are:
+   - PC-1: `bar_index % 7` re-entry;
+   - PC-3: a phantom BSL / SSL at the first engine bar with ATR14, inserted through `f_insertLiq` (`SRC_SWING`);
+   - PC-5: `bar_index % 5` re-entry;
+   - PC-HD5: `ta.cum(ta.tr(true)) / (bar_index + 1)` as FVG_MIN's unit;
+   - PC-HD7: oldest-first eviction at the pool cap, on NQ 1h, where the cap of 40 is reached. If it is not exercised there, lower the cap in the control and its unmodified twin alike;
+   - PC-HD8: point levels confirmed on bars < 50 skip the sweep transition.
+
+   Run the full milestone on each control and on the unmodified copy, on the same full files. The cap is defined on the full files: on ES 5m's first 3,400 bars the unmodified copy's skip-1,000 share is 2.01%, so truncated files cannot decide it. Each control must FAIL, and the unmodified copy must PASS. A control none of whose disagreements reaches a selection input is NOT EXERCISED, which blocks. If a control passes, or the unmodified copy fails, stop: record it here and return to the architect. Do not change the rule, the thresholds or the causes. The lead's 3,400-bar runs (`lead/lead_eval_out.txt`) are the expectation, not the gate:
+   - PC-1 fails at every skip;
+   - PC-3 fails at 250 only;
+   - PC-5 fails at 1,009;
+   - PC-HD5 and PC-HD8 fail at 250 and 1,000.
+8. **Re-run the S9 gate and milestone:** `step_gate.sh 9` (G1-G6, the behavioural scripts unchanged) plus the milestone, with the control stage first.
+   - The ES 5m skip 250 episode at bars 185-187 must come out as U from a recorded ejection: later bar 151, ratio 15.391 against 5.802.
+   - Every other attributed bar must be W, P or S.
+   - Record every number here (by cause, the cap share, n\*, and the control verdicts).
+9. **Then** write `snapshots/S9.pine` and commit, as the S9 card requires. User compile checkpoint 1 stays recommended before S10.
+
+**What later steps must carry:**
+
+- **S10:**
+  - the probe, hooks and evaluator, extended to the ranked targets: per-side selection inputs (T₊ and T₋; each side's nearest in-band candidate and challenger) and per-side near-set exports;
+  - the seed-law class for ATR-unit distances (R-68);
+  - the DS rule R-24 / R-61 is unchanged.
+- **S13:** the stop distance and CRR′ get the seed-law class where their unit is ATR14.
+- **S14 (milestone):**
+  - targets per R-67;
+  - a marker disagreement is also attributed when its side's target disagreement on q or e is attributed by P, U or S. This combines with R-65 / DEV-49;
+  - the controls re-run first;
+  - skips include 1,009.
+- **S16:** alert messages that name a target carry its formation date (R-69).
+- **S17:**
+  - the target tooltip "formed … NY [L1] · age n bars [L2]";
+  - "Formed before this chart's first bar (…)" when it applies;
+  - the one-time "History starts … [L1]" line;
+  - `firstBarTime` read only by display code (L-BIX named exception), with the card's acceptance scans.
+- **S20 (milestone):**
+  - R-67 and R-68 with the controls and the 1,009 skip, run on the build that still has the T5 hooks;
+  - then remove the hooks with the transient parity plots and prove every shipped plot identical;
+  - the user checklist step on the first-bar time;
+  - the age-cap input tooltip;
+  - the USER_GUIDE text from APEX_DATA_LIMITATIONS §6.1 (with Phase 7).
+- **SUT-R:** `tools/start_point_check.py`'s `attribute_targets()` implements the same rule (phase6 ref README, "Design rulings").

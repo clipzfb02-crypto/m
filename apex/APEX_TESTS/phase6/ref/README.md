@@ -1033,6 +1033,20 @@ all filled, the plain run reads every one): `M01Out.stdChart` (scenario `chart_i
 stand-ins for the providers that did not exist yet; a plain run stopped at the first missing provider. Superseded by
 "Integration status" below.
 
+**S9 milestone T5 ruling (2026-12-11; ARCH §20.2 R-67…R-69, VALIDATION_PLAN DEV-50).** In `tools/start_point_check.py`,
+the hook `attribute_targets()` applies R-67 to the targets and R-68 (the seed law) to the ATR-unit float plots. Under
+R-67, a target disagreement is attributed only by one of four causes:
+- W: later bar j < 13;
+- P: a pre-start selection input that is absent or different in the other run and live by its own run's bars;
+- U: a recorded ejection or re-entry straddle, with the units recomputed from OHLC;
+- S: a release ≤ 2 bars after an attributed bar.
+
+Anything unrecorded is unattributed. Attributed bars other than W are capped at 2% of the compared bars. The offsets
+are 0 / 5,000 / 20,000 plus the prime 5,003. Markers are also attributed through their side's target when that
+target's disagreement is P-, U- or S-attributed. The record needs, for both runs, the per-side selection inputs (key,
+wS, kind, state, price), the near-set exports, the M04 decision records, and ATR14 / ATR200 / atrE. No SUT-R code was
+edited with this ruling.
+
 ## Integration status (2026-12-11)
 
 Details, the change requests applied or left open and the full list of open ARCH ambiguities: `notes/integration.md`.

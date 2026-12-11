@@ -210,6 +210,39 @@ Bars TradingView loads at minimum when the data exist (Pine docs): Basic 5,000; 
 
 Reading: on a Basic-plan 1m chart the volatility state never leaves WARMUP under the 20-session rule, so the V check blocks every marker (MATH AI-5 proposes the 5-session exit). K4 needs the current volatility tercile (and, on ≤ 1h charts, the current session bucket) to be certified on its own (ARCH §10.5 (e)/(e′), RT_math), so with deff ≥ 5 it needs W_cal above the 10,000 default; with any realistic dependence and a small calibration bias it is not reachable inside the bounded window, so "Draw Score n (rank)" is what most users will see: the gate working as designed (ARCH §10.5).
 
+
+### 6.1 Where history starts, and what that does to the target (ARCH §20.2 R-67, R-69)
+
+**What TradingView does (Pine docs, *Repainting · Dataset variations · Starting points*; `MARKET_KNOWLEDGE_BASE/14_multi_timeframe.md` FM9):**
+- It loads at most 5,000 / 10,000 / 20,000 / 25,000 / 40,000 bars, depending on the plan (the table above).
+- It aligns the first bar to a calendar boundary:
+  - 1-14 minute charts to the start of a week;
+  - 15-29 minute charts to the start of a month;
+  - 30-1,439 minute charts to the start of a year;
+  - daily and above to the first available bar.
+- As time passes, the first bar of the same chart moves forward. Two users on different plans see different first bars.
+
+**What APEX does with that history:**
+- APEX knows only the chart levels it saw form on the loaded bars, plus prior-period and higher-timeframe levels. Those come through `request.security`, which has deeper history.
+- A level stays a target until it is traded, however old it is: there is no age cap (DOL §3.4) and no expiry (DOL §5.1).
+- So two charts of the same symbol and timeframe with different history can show a different target for a long time. Examples:
+  - another plan;
+  - the same chart after its first bar has moved.
+- The shorter chart does not know the older level. In the S9 build on ES 5m, after a 1,000-bar later start, the target differed on and off for 2,289 bars.
+- Shortly after the first bar, a prior-period or higher-timeframe level can be shown as untraded even though it traded before that bar: trades before the first bar are not checked.
+- In its first ≈ 200 bars, a chart can drop a far zone that a longer chart keeps. The ejection unit falls back to ATR14 until ATR200 exists (ARCH §20.2 R-53).
+
+**What the user is told:**
+- The target tooltip shows when the level formed and its age in bars.
+- If the level formed before the chart's first bar, the tooltip says so.
+- The Detailed panel shows once where the chart's history starts.
+- The target alert carries the formation date.
+- Compare targets only between charts with the same first bar (ARCH §20.2 R-69; BUILD_PLAN S16, S17, S20).
+
+**Untested range:** E6 B.6 tested level age only up to ≈ 2,000 bars. On 5m that is ≈ 7 trading days, so on 5m older levels have no age evidence either way. An age cap would not fix the start dependence: a cap short enough for 2·H = 120 bars would delete session and prior-period levels.
+
+**How it is tested:** the start-point test (P6-S1, the BUILD_PLAN milestone gate) attributes these disagreements by recorded cause and fails any it cannot trace (VALIDATION_PLAN DEV-50).
+
 ---
 
 ## 7. What a user gets on each asset class (summary)
