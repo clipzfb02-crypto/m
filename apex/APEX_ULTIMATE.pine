@@ -4591,6 +4591,94 @@ f_dsCount(array<float> m, float v) =>
             c := r + 1
     c
 
+// ── M20 ring, coverage and cone-table helpers (ARCH §6.1, §9.2-§9.3; S11) ──────────────────────────────────────
+// QBuf push (§6.1, A-19): append until the ring holds cap values, then overwrite the oldest at head. A ring with a
+// mirror (k = H) evicts the overwritten value and inserts z through f_mRemove / f_mInsert, the guarded searches of the
+// S10 Draw Score mirror (STEP_LOG S0: binary_search_leftmost below the first element differs between PineTS and the
+// documentation; the equality check and the size-0 branch cover it).
+method qPush(QBuf this, float z) =>
+    float old = na
+    if this.ring.size() < this.cap
+        this.ring.push(z)
+    else
+        old := this.ring.get(this.head)
+        this.ring.set(this.head, z)
+        this.head := (this.head + 1) % this.cap
+    if this.mirrorOn
+        f_mRemove(this.sorted, old)
+        f_mInsert(this.sorted, z)
+    true
+
+// One scored origin into the coverage ring (MATH F-42): inside / below / above (0/1) and its frozen tercile; the ring
+// keeps the last nCov origins, and the counts follow every push and eviction.
+method covAdd(M20State this, int cv, int bl, int ab, int og, int nCov) =>
+    this.cCov.push(cv)
+    this.cBel.push(bl)
+    this.cAbv.push(ab)
+    this.cG.push(og)
+    this.nIn  += cv
+    this.nBel += bl
+    this.nAbv += ab
+    this.gN.set(og, this.gN.get(og) + 1)
+    this.gIn.set(og, this.gIn.get(og) + cv)
+    if this.cCov.size() > nCov
+        int c0 = this.cCov.shift()
+        int g0 = this.cG.shift()
+        this.nIn  -= c0
+        this.nBel -= this.cBel.shift()
+        this.nAbv -= this.cAbv.shift()
+        this.gN.set(g0, this.gN.get(g0) - 1)
+        this.gIn.set(g0, this.gIn.get(g0) - c0)
+    true
+
+// ĉ of one frozen tercile in the coverage ring (ARCH §9.3 "ĉ overall and per tercile"; raw, na with no scored origin)
+method covHatG(M20State this, int g) =>
+    this.gN.get(g) > 0 ? this.gIn.get(g) / float(this.gN.get(g)) : na
+
+// The last-bar cone table (ARCH §4.3 V1, §9.2; MATH F-38, F-39): every anchor ring of tercile g (all three pooled in
+// U0) sorted once, its Hazen q10 / q50 / q90, then linear in √k between Q̃_0 = 0 and the anchors that hold values (an
+// empty anchor ring is skipped); na beyond the last valued anchor. Rows τ = 10, 50, 90 at r·(h + 1) + k.
+f_coneFill(array<float> qt, array<QBuf> rr, array<int> kk, int g, bool pooled, int h) =>
+    qt.fill(na)
+    array<int>   ks  = array.new<int>()     // cap 8 (the anchors with values)
+    array<float> v10 = array.new<float>()   // cap 8
+    array<float> v50 = array.new<float>()   // cap 8
+    array<float> v90 = array.new<float>()   // cap 8
+    for [ai, k] in kk
+        array<float> v = f_coneVals(rr, ai, g, pooled)
+        if v.size() > 0
+            ks.push(k)
+            v10.push(f_hazen(v, 10.0))
+            v50.push(f_hazen(v, 50.0))
+            v90.push(f_hazen(v, 90.0))
+    for r = 0 to 2
+        qt.set(r * (h + 1), 0.0)
+    int   ka  = 0
+    float a10 = 0.0
+    float a50 = 0.0
+    float a90 = 0.0
+    if ks.size() > 0
+        for j = 0 to ks.size() - 1
+            int   kb = ks.get(j)
+            float ra = math.sqrt(ka)
+            float rb = math.sqrt(kb)
+            for r = 0 to 2
+                float qa = r == 0 ? a10 : r == 1 ? a50 : a90
+                float qb = r == 0 ? v10.get(j) : r == 1 ? v50.get(j) : v90.get(j)
+                for k = ka to kb
+                    qt.set(r * (h + 1) + k, k == ka ? qa : k == kb ? qb : qa + (qb - qa) * (math.sqrt(k) - ra) / (rb - ra))
+            a10 := v10.get(j)
+            a50 := v50.get(j)
+            a90 := v90.get(j)
+            ka  := kb
+    ks.size()
+
+// coneQ(k, τ) (BUILD_PLAN S11 interface): Q̃_{k,g_t}(τ) in ATR14 units from the last-bar cone table, τ = 10, 50 or 90;
+// na for any other τ, for k outside 0..H, and before the V1 block has filled the table. Read by M21-M23 (S12-S14).
+coneQ(int k, float tau) =>
+    int r = tau == 10.0 ? 0 : tau == 50.0 ? 1 : tau == 90.0 ? 2 : -1
+    r >= 0 and k >= 0 and k <= H ? coneQt.get(r * (H + 1) + k) : na
+
 // The S10 unit asserts (BUILD_PLAN S10 acceptance; R-18, R-37), evaluated once: the RESEARCH curve crosses 0.5 at
 // 3.40 ATR at lvr = 0; p₀ crosses at 0.42156·√H on the grid; p₀(0.25, 60) = 0.959 > 0.95 (uncapped); Π(1, 2; 20) =
 // 0.659 ± 0.002 (zero drift, σ₁); binary_search_rightmost with the equality fix: absent, duplicates, below the first,
