@@ -360,5 +360,148 @@ class TestRefCrossCheck(unittest.TestCase):
         self.assertGreater(n_eng, 2900)
 
 
+def _hz(x, p):
+    """Verifier route: numpy's Hazen percentile (Hyndman-Fan type 5), not ref_s11."""
+    return float(np.percentile(np.asarray(x, float), p, method="hazen")) if len(x) else NaN
+
+
+def _own_rings(C, A, terc, hole, anchors, W, upto):
+    """Verifier route for ARCH §9.2: per bar t <= upto, the k = max(anchors) ring contents {g: [z]} after t's appends
+    (skip A_s na / <= 0, g_s na, a HOLE in (s, t]; FIFO at W = 33 H). Returns a list indexed by bar."""
+    rings, out = {}, []
+    H = max(anchors)
+    for t in range(upto + 1):
+        for k in anchors:
+            s = t - k
+            if s < 0 or not (A[s] > 0) or terc[s] != terc[s] or any(hole[s + 1: t + 1]):
+                continue
+            r = rings.setdefault((k, int(terc[s])), [])
+            r.append((C[t] - C[s]) / A[s])
+            if len(r) > W:
+                r.pop(0)
+        out.append({g: list(rings.get((H, g), [])) for g in range(3)})
+    return out
+
+
+class TestVerifierHandCases(unittest.TestCase):
+    """Independent verification (2026-12-11; notes/forecast_risk.md "Verification"): expected values from ARCH §9.2-9.3,
+    MATH F-37..F-43 (EX-13, EX-22) and FORECAST FI-13 with numpy's Hazen percentile and the verifier's own rings.
+    numpy interpolates as x_i + f (x_i+1 - x_i), F-38 as x_i (1 - f) + x_i+1 f: the two agree to the last bit or two,
+    so interpolated values compare at 1e-12 relative."""
+
+    def near(self, got, want, msg=None):
+        for g, w in zip(np.atleast_1d(got), np.atleast_1d(want)):
+            self.assertLessEqual(abs(g - w), 1e-12 * max(1.0, abs(w)), msg)
+
+    def test_ex13_shuffled(self):
+        """EX-13's eleven z (in time order shuffled) as the k = H ring at Custom H 5: q10 -2.56, q50 0.20, q90 3.28,
+        median |z| 1.40; NONE (11 < 10 H): band na, needs 39 pooled / 117 tercile bars, EM_H = 0.42156 sqrt(5) A."""
+        zs = [1.1, -3.1, 2.8, -0.3, 4.0, -1.4, 0.2, -2.2, 1.9, -0.9, 0.6]
+        C = [100.0] * 5
+        for t in range(5, 16):
+            C.append(C[t - 5] + zs[t - 5])
+        _, o = run(synth(16, inputs={"style": "Custom", "horizon": "5"}, close=C), np.zeros(16))
+        x = o[15]
+        self.assertEqual(x.nH, (11, 0, 0))
+        self.assertEqual([round(v, 10) for v in (x.q10T, x.q50T, x.q90T, x.M_Hg)], [-2.56, 0.2, 3.28, 1.4])
+        self.assertEqual(x.coneStatus, int(T.ConeStatus.NONE))
+        self.assertTrue(math.isnan(x.q10H) and math.isnan(x.rangeQ10) and math.isnan(x.rangeQ90))
+        self.assertEqual((x.needBarsPooled, x.needBarsTercile), (39, 117))
+        self.assertEqual((x.EM_H, x.emFallback), (0.42156 * math.sqrt(5), True))
+
+    def test_rings_status_coverage_fqs_own_route(self):
+        """Non-linear closes, varying A, one HOLE at bar 600 (Custom H 5, tercile 0): k = H readouts and status at
+        the 10 H / 25 H thresholds, the 33 H cap, then F-42 coverage (origins from bar 513, S = 1, HOLE discards 5,
+        ring 125, Wilson on n_eff with z = 1.959964) and F-43 FQS on the last bar."""
+        n = 700
+        tt = np.arange(n)
+        C = 100.0 + 3.0 * np.sin(0.7 * tt) + 0.1 * tt
+        A = 1.0 + 0.5 * np.cos(0.3 * tt) ** 2
+        terc, hole = np.zeros(n), np.zeros(n)
+        hole[600] = 1
+        _, o = run(synth(n, inputs={"style": "Custom", "horizon": "5"}, close=C), terc, hole=hole, atr=A)
+        own = _own_rings(C, A, terc, hole, (1, 2, 3, 4, 5), 165, n - 1)
+        for b, want in ((53, T.ConeStatus.NONE), (54, T.ConeStatus.PROVISIONAL), (128, T.ConeStatus.PROVISIONAL),
+                        (129, T.ConeStatus.NORMAL), (400, T.ConeStatus.NORMAL), (604, T.ConeStatus.NORMAL)):
+            z, x = own[b][0], o[b]
+            self.assertEqual((x.nH[0], x.coneStatus), (len(z), int(want)), b)
+            self.near([x.q10T, x.q50T, x.q90T], [_hz(z, 10), _hz(z, 50), _hz(z, 90)], b)
+            self.near(x.M_Hg, _hz(np.abs(z), 50), b)
+            if want == T.ConeStatus.NONE:
+                self.assertEqual(x.needBarsPooled, 50 - len(z))
+                self.assertEqual(x.EM_H, A[b] * 0.42156 * math.sqrt(5))
+            else:
+                self.near([x.rangeQ10, x.rangeQ90], [C[b] + A[b] * _hz(z, 10), C[b] + A[b] * _hz(z, 90)], b)
+                self.near(x.EM_H, A[b] * _hz(np.abs(z), 50), b)
+                self.assertFalse(x.emFallback)
+        self.assertEqual(o[400].nH[0], 165)
+        rec, disc = [], 0
+        for b0 in range(513, n - 5):
+            if any(hole[b0 + 1: b0 + 6]):
+                disc += 1
+                continue
+            zz = (C[b0 + 5] - C[b0]) / A[b0]
+            rec.append(_hz(own[b0][0], 10) <= zz <= _hz(own[b0][0], 90))
+        win = rec[-125:]
+        last = o[n - 1]
+        self.assertEqual((last.covDiscard, disc), (5, 5))
+        self.assertEqual((last.covN, last.covIn), (len(win), sum(win)))
+        chat, neff = sum(win) / len(win), len(win) / 5
+        self.assertEqual(last.covHat, chat)
+        zq = 1.959964
+        den = 1 + zq * zq / neff
+        cen = (chat + zq * zq / (2 * neff)) / den
+        hw = zq * math.sqrt(chat * (1 - chat) / neff + zq * zq / (4 * neff * neff)) / den
+        self.assertAlmostEqual(last.covLo, cen - hw, 12)
+        self.assertAlmostEqual(last.covHi, cen + hw, 12)
+        cs = (neff * chat + 25 * 0.80) / (neff + 25)
+        self.assertAlmostEqual(last.fqs, 100 * min(1.0, last.nH[0] / 5 / 25) * max(0.0, 1 - abs(cs - 0.80) / 0.10), 12)
+
+    def test_ex22_fqs_arithmetic(self):
+        """MATH EX-22: n_eff 14, c 0.77 -> c_s 0.7892, Q_n 0.56, Q_cov 0.892 -> FQS 50.0 (F-43, own arithmetic)."""
+        cs = (14 * 0.77 + 25 * 0.80) / (14 + 25)
+        self.assertEqual(round(cs, 4), 0.7892)
+        self.assertEqual(round(100 * (14 / 25) * (1 - abs(cs - 0.80) / 0.10), 1), 50.0)
+
+    def test_u0_pooled_and_g_na(self):
+        """R-36 / R-37: g na for 20 warm-up bars and on bar 120; tercile 0 then 1 from bar 100. Bar 110: U0 with the
+        pooled Hazen band and the model EM_H; bar 120 (g_t na): NONE, band na, EM_H model; skipG counted."""
+        n = 140
+        tt = np.arange(n)
+        C = 100.0 + 2.0 * np.sin(1.3 * tt) + 0.05 * tt
+        terc = np.where(tt < 100, 0.0, 1.0)
+        terc[:20] = NaN
+        terc[120] = NaN
+        es, o = run(synth(n, inputs={"style": "Custom", "horizon": "5"}, close=C), terc)
+        own = _own_rings(C, np.ones(n), terc, np.zeros(n), (1, 2, 3, 4, 5), 165, n - 1)
+        x = o[110]
+        pooled = own[110][0] + own[110][1]
+        self.assertEqual(x.nH, (len(own[110][0]), len(own[110][1]), 0))
+        self.assertEqual(x.coneStatus, int(T.ConeStatus.U0))
+        self.near([x.q10H, x.q50H, x.q90H], [_hz(pooled, p) for p in (10, 50, 90)])
+        self.assertEqual((x.EM_H, x.emFallback), (0.42156 * math.sqrt(5), True))
+        self.assertEqual(x.needBarsTercile, 3 * (50 - len(own[110][1])))
+        self.assertEqual(min(b for b in range(n) if o[b].nH[0] > 0), 25)
+        x = o[120]
+        self.assertEqual((x.coneStatus, x.emFallback, x.EM_H), (int(T.ConeStatus.NONE), True, 0.42156 * math.sqrt(5)))
+        self.assertTrue(math.isnan(x.q10H))
+        self.assertEqual(es.m20.counts["skipG"],
+                         sum(1 for t in range(n) for k in (1, 2, 3, 4, 5) if t - k >= 0 and terc[t - k] != terc[t - k]))
+
+    def test_tau_stride_gap_own(self):
+        """FI-13 / F-42: H 20 -> S 2; one missing hour before bar 550; origins exactly where floor(time / tf) is even,
+        bar >= 513 and the status NORMAL / PROVISIONAL."""
+        n = 700
+        idx = np.arange(n)
+        times = T0 + HOUR * (idx + (idx >= 550))
+        C = 100.0 + 2.0 * np.sin(0.9 * idx) + 0.02 * idx
+        es, o = run(synth(n, inputs={"horizon": "20"}, close=C, times=times), np.zeros(n))
+        tau = times // HOUR
+        want = [b for b in range(n) if b >= 513 and tau[b] % 2 == 0 and o[b].coneStatus in (2, 3)]
+        self.assertEqual([b for b in range(n) if o[b].covOrigin], want)
+        self.assertGreater(len(want), 50)
+        self.assertEqual((es.m20.S, es.m20.N_cov), (2, 250))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

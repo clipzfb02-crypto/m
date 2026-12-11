@@ -502,5 +502,123 @@ class TestRefCrossCheck(unittest.TestCase):
         self.assertEqual(cnt["breakBars"], 0)
 
 
+def _surv_own(a, b, k, s1=0.625):
+    """Verifier route: MATH F-58's odd-n series written out (not ref_s13.survival_vec); k <= 0 -> 1."""
+    if k <= 0:
+        return 1.0
+    L = a + b
+    tot = 0.0
+    for n in range(1, 40001, 2):
+        e = math.exp(-(n * math.pi * s1) ** 2 * k / (2 * L * L))
+        if e < 1e-300:
+            break
+        tot += 4.0 / (n * math.pi) * math.sin(n * math.pi * b / L) * e
+    return tot
+
+
+class TestVerifierHandCases(unittest.TestCase):
+    """Independent verification (2026-12-11; notes/forecast_risk.md "Verification"): expected values written from
+    ARCH §11.1-11.3, §20.2 R-26/R-27/R-42/R-43/R-48/R-66 and MATH F-56..F-59 with the verifier's own survival series."""
+
+    def test_ex09_own_series_and_f_crrP_geometry(self):
+        """EX-09 with the own F-58 series; f_crrP at S = 1.3 A uses b = S/A and the plan target's a (AR-5), in both
+        sizings (CRR'_fix = (c + S gap)/(1.9 A) under Fixed contracts)."""
+        C, Tp, I, A = 21402.25, 21450.25, 21346.25, 48 / 1.8
+        c, S, D = 6.14 * 0.25, C - I, Tp - C
+        for sizing in ("Risk-based", "Fixed contracts"):
+            ctx = ctx_at([ny(2026, 1, 21, 15, 40)], sym="MNQ", inputs={"mode": "FAST", "sizing": sizing}, close=C)
+            es, bo, o = step(ctx, 0, C, A, up=Tp, pool=[liq(T.KD_SSL, -1, I)])
+            p = o.plan[1]
+            gap = 0.02 * _surv_own(D / A, S / A, 15)
+            self.assertAlmostEqual(p.gapR, gap, 12)
+            self.assertAlmostEqual(p.crrP, c / S + gap, 12)
+            self.assertAlmostEqual(p.crrPfix, (c + S * gap) / (1.9 * A), 12)
+            self.assertAlmostEqual(p.lReal, 1.0 + c / S + gap, 12)
+            S2 = 1.3 * A
+            g2 = 0.02 * _surv_own(D / A, 1.3, 15)
+            want = (c + S2 * g2) / (1.9 * A) if sizing == "Fixed contracts" else c / S2 + g2
+            self.assertAlmostEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, S2), want, 12)
+            self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, -1, S2)))   # no down target
+
+    def test_survival_values(self):
+        """MATH EX-07 / EX-09 printed values from the own series."""
+        self.assertEqual(round(_surv_own(2, 2, 6), 3), 0.617)
+        self.assertEqual(round(_surv_own(2, 2, 24), 4), 0.0707)
+        self.assertEqual(round(_surv_own(1.8, 2.1, 15), 4), 0.1889)
+
+    def test_in_progress_4h_lists_three_breaks(self):
+        """R-26 + R-27 + R-66 on NQ 4h (Auto H 60): the Wed 14:00 bar closes at the halt's end (k = 0); the Thu halt is
+        23 trading hours after the entry open (ceil(23/4) = 6); the Fri weekend 46 h (ceil(46/4) = 12)."""
+        ctx = ctx_at([ny(2026, 1, 21, 14, 0)], tf="240", sym="NQ", inputs={"mode": "FAST"}, close=100.0)
+        _, _, o = step(ctx, 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 60.0)])
+        self.assertEqual((o.brkK, o.brkType), ([0, 6, 12], ["daily_halt", "daily_halt", "weekend_holiday"]))
+        self.assertFalse(o.thin)
+        want = 0.02 + 0.02 * _surv_own(2, 4, 6) + 0.225 * _surv_own(2, 4, 12)
+        self.assertAlmostEqual(o.plan[1].gapR, want, 12)
+
+    def test_weekend_six_bars_after_entry(self):
+        """EX-07's weekend case on NQ 1h (H 20, FAST, Fri 10:00 ET): k = 6, gap 0.225 N(6) = 0.139 -> POOR N13."""
+        ctx = ctx_at([ny(2026, 1, 23, 10, 0)], tf="60", sym="NQ", inputs={"mode": "FAST", "horizon": "20"}, close=100.0)
+        _, _, o = step(ctx, 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 80.0)])
+        self.assertEqual(o.brkK, [6])
+        self.assertAlmostEqual(o.plan[1].gapR, 0.225 * _surv_own(2, 2, 6), 12)
+        self.assertEqual((o.plan[1].tradeState, o.plan[1].tradeN), (int(T.TradeState.POOR), 13))
+
+    def test_r66_balanced_both_sides_of_the_close(self):
+        """R-66 / R-43 D3 near the halt: BALANCED 16:50 and 16:55 both give k = 0; FAST 16:50 gives k = 1."""
+        for mode, mm, want in (("BALANCED", 55, [0]), ("BALANCED", 50, [0]), ("FAST", 50, [1])):
+            ctx = ctx_at([ny(2026, 1, 21, 16, mm)], sym="NQ", inputs={"mode": mode}, close=100.0)
+            _, _, o = step(ctx, 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 80.0)])
+            self.assertEqual(o.brkK, want, (mode, mm))
+            self.assertAlmostEqual(o.plan[1].gapR, 0.02 * _surv_own(2, 2, want[0]), 12)
+
+    def test_band_edges_exact(self):
+        """ARCH §11.3 bands on exact binary numbers (BTC 1h, c = 100 x 12.5 bp = 0.125): CRR' = 0.05 -> MARGINAL N14,
+        just above S -> OK; CRR' = 0.10 -> POOR N13; just below -> MARGINAL."""
+        for S, want in ((2.5, (int(T.TradeState.MARGINAL), 14)), (2.5 + 2 ** -10, (int(T.TradeState.OK), 0)),
+                        (1.25, (int(T.TradeState.POOR), 13)), (1.25 + 2 ** -10, (int(T.TradeState.MARGINAL), 14))):
+            ctx = ctx_at([ny(2026, 1, 21, 10, 0)], tf="60", sym="BTC", close=100.0)
+            _, _, o = step(ctx, 0, 100.0, 2.5, up=110.0, pool=[liq(T.KD_SSL, -1, 100.0 - S)])
+            self.assertEqual(o.plan[1].crrP, 0.125 / S)
+            self.assertEqual((o.plan[1].tradeState, o.plan[1].tradeN), want, S)
+
+    def test_cmr_boundary_and_ladder_order(self):
+        """CMR_H = 0.10 is not > 0.10; EM_H na -> CMR_H na, no N8; rung 9 before 10; rung 1 before 11."""
+        mk = lambda: ctx_at([ny(2026, 1, 21, 10, 0)], sym="NQ", close=100.0)  # noqa: E731
+        _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 80.0)], em=9.13)
+        self.assertEqual((o.plan[1].tradeN, round(o.cmrH, 12)), (0, 0.1))
+        _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 80.0)], em=NaN)
+        self.assertTrue(math.isnan(o.cmrH))
+        self.assertEqual(o.plan[1].tradeN, 0)
+        _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 80.0)], em=5.0,
+                       m14=T.M14Out(evInH=True))
+        self.assertEqual((o.plan[1].tradeN, o.plan[1].tradeRung), (14, 9))
+        ctx = ctx_at([ny(2026, 1, 21, 10, 0)], sym="EURUSD", info={"type": "futures", "prefix": "EUREX"}, close=100.0)
+        _, _, o = step(ctx, 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 80.0)])
+        self.assertEqual((o.plan[1].tradeN, o.plan[1].tradeRung, o.gapUnknown), (2, 1, True))
+
+    def test_stop_edges(self):
+        """ARCH §11.1: b = 8 accepted, b > 8 none (N12), zones and non-live states skipped, ties by key, SELL mirror."""
+        mk = lambda: ctx_at([ny(2026, 1, 21, 10, 0)], sym="NQ", close=100.0)  # noqa: E731
+        _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 99.5), liq(T.KD_SSL, -1, 20.0)])
+        self.assertEqual((o.plan[1].stop, o.plan[1].b), (20.0, 8.0))
+        _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 99.5), liq(T.KD_SSL, -1, 19.75)])
+        self.assertTrue(math.isnan(o.plan[1].stop))
+        self.assertEqual((o.plan[1].tradeState, o.plan[1].tradeN), (int(T.TradeState.INCOMPLETE), 12))
+        for z in T.ZONE_KINDS:
+            _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[liq(z, -1, 95.0), liq(T.KD_SSL, -1, 90.0)])
+            self.assertEqual(o.plan[1].stop, 90.0, z)
+        _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[liq(T.KD_SSL, -1, 95.0, st=3),
+                                                              liq(T.KD_SSL, -1, 93.0, st=7),
+                                                              liq(T.KD_SSL, -1, 90.0, st=11)])
+        self.assertEqual(o.plan[1].stop, 90.0)
+        pa, pb = liq(T.KD_SSL, -1, 95.0, form=7), liq(T.KD_SSL, -1, 95.0, form=3)
+        _, _, o = step(mk(), 0, 100.0, 10.0, up=120.0, pool=[pa, pb])
+        self.assertEqual(o.plan[1].stopKey, min(pa.key(), pb.key()))
+        _, _, o = step(mk(), 0, 100.0, 10.0, dn=80.0, pool=[liq(T.KD_BSL, 1, 102.0), liq(T.KD_BSL, 1, 112.0),
+                                                            liq(T.KD_SSL, -1, 90.0)])
+        self.assertEqual((o.plan[-1].stop, o.plan[-1].b), (112.0, 1.2))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

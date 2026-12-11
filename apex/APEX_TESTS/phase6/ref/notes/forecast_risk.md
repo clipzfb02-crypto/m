@@ -150,3 +150,108 @@ Each reading is also an archIssue in the Phase 6 report. Readings come from ARCH
   completion; the placebo read `f_crrP` through `ctx.api`.
 - No pre-registered statistic (P6-M1 … VP-D) was computed or looked at; the smoke scripts print operation counts and
   invariant counters only.
+
+## Verification (independent verifier, 2026-12-11)
+
+The verifier did not write sutr_forecast.py or sutr_risk.py. The second route was written from the contract, not from
+the readings above: ARCH §6.3, §9.2-9.3, §11.1-11.3, §12.3, §17.3, §20.2 (R-26, R-27, R-36..R-38, R-42, R-43, R-48,
+R-66), MATH F-37..F-43 and F-55..F-59 (EX-07, EX-08, EX-09, EX-13, EX-22), FORECAST FI-13, and the BUILD_PLAN S11 / S13
+/ S14 cards. The writer imports ref_s11_cone and ref_s13_risk, so the verifier did not use them, nor ref_s6's calendar.
+The second route has its own anchors with floor(x + 0.5), deque rings capped at 33 H, numpy's Hazen percentile, status,
+caps, U0 merge, EM_H, coverage origins, Wilson and FQS. It also has its own stop rule, ratios and ladder, a CME
+calendar from zoneinfo (Mon-Thu 17:00-18:00 halts, Fri 17:00 to Sun 18:00 weekend), trading time, the FAST and BALANCED
+plan lists, and the F-58 odd-n survival series. The .pine, its snapshots, `indicators/dol_engine.pine` and the Pine
+harness outputs were not opened. A grep of both modules, their tests, smokes and these notes finds no read of them
+(only docstring mentions). The imported Phase 5 refs read no such path either.
+
+**Checks run**
+
+- Bar-by-bar second route (scratch, not committed) on the real engine: Capture subclass, E0-E13, M20 at 1e-12 relative,
+  Wilson at 1e-9, stops exact, gap / CRR′ / CRR′_fix / L_real / f_crrP at 1e-9, integer codes exact. **0 mismatches**
+  on all seven runs:
+  - NQ 1h, 2,500 bars, H 20, BALANCED;
+  - NQ 1h, 6,000 bars, H 20, through E12 (all four statuses, 250 scored origins);
+  - NQ 5m, 3,000 bars, H 60, FAST + Fixed contracts + STRESS (CME cap);
+  - ES 5m, 3,000 bars, H 60, BALANCED (rung 10 reached);
+  - BTC 1h, 2,500 bars, H 60 (CRYPTO, no breaks);
+  - NQ 1h, 3,000 bars, H 60, FAST (CME cap, breaks across the DST change);
+  - NQ 15m, 3,000 bars, H 40, FAST (CAP_15_30 wins over the CME cap; rungs 3-6 reached).
+- Hand cases (scratch `hand_m22.py`, 111 checks; `hand_m20.py`, 93 checks; all pass):
+  - EX-09 in both sizings: c 1.535, CRR 0.027411, k 15, N(15) 0.1889, CRR′ 0.0312, CRR′_fix, RR 0.857 / 0.808, BE
+    0.553, L_real 1.031, OK; f_crrP at S = 1.3 A from the own series.
+  - EX-07: N(6) 0.617, N(24) 0.0707 (NQ 5m 14:55, k 24), weekend 0.139.
+  - R-26: the NQ 5m 16:55 halt at the close (k 0, thin, MARGINAL N14), and the NQ 4h 14:00 bar in progress. That bar
+    lists [0, 6, 12] (halt, halt, weekend; ceil(23/4) and ceil(46/4) in trading time). The NQ 1h Fri 16:00 bar gives
+    weekend k 0, POOR N13.
+  - R-66 in both modes: FAST 12:00 → 59 and 11:55 → none; BALANCED 11:55 → 59 and 11:50 → none; 16:50 → 0 (BALANCED)
+    and 1 (FAST).
+  - Stop edges: b 0.5 and b 8 are accepted, b > 8 gives none (N12). Zones (KD 2-5, 10), states 3 and 7 and same-side
+    pools are skipped. Ties go to the smaller key. SELL mirrors BUY.
+  - Exact band edges on binary numbers: CRR′ = 0.05 gives MARGINAL and 0.10 gives POOR.
+  - CMR_H = 0.10 is not > 0.10; EM_H na gives no N8.
+  - Ladder order: 1 before 11, 2 before 3, 4 before 5, 9 before 10.
+  - R-42: an EUREX ES keeps its cost, gets rung 11 and CRR′ na.
+  - EX-13 shuffled: q10 −2.56, q50 0.20, q90 3.28, median |z| 1.40, NONE, waits 39 / 117.
+  - Status exactly at 10 H and 25 H (bars 53/54, 128/129), the 33 H cap.
+  - HOLE skips (1+2+3+4+5) and 5 coverage discards.
+  - Coverage, Wilson and FQS on the last bar; EX-22 (ĉ_s 0.7892, FQS 50.0).
+  - U0 pooled band, warm-up and g_t na, the tau stride across a missing hour (S 2).
+- Pine semantics: na never enters a ring (A_s na / ≤ 0, g_s na, na z skipped and counted). Anchors and S use floor(x +
+  0.5). The stride uses tau = floor(time / tf) and N_cov = ceil(25 H / S). Costs are c_ticks · mintick on tick-priced
+  pools, with no re-rounding. Prior bars are read only from Phase A causal series at s < t (close, `atr14`,
+  `m09_terc`, `holeBar`), and the break list comes from bar times only. Neither module calls a later module: M20 reads
+  M01 / M02 / M09 / M16 (E0, E8, E9), and M22 reads M02 / M12 / M14 / M17 / M20 and `es.m04` (E0, E1, E10, E12, E6).
+  Order is deterministic (sorted mirrors, ties by key). The smokes' prefix re-runs are identical.
+- Interface:
+  - The README signatures exist: `init_m20(ctx)`, `step_m20(ctx, es, bar, bo) -> M20OutX(M20Out)`, `init_m22(ctx)`,
+    `step_m22(...) -> M22OutX(M22Out)` and `f_crrP(ctx, es, bar, bo, side, S) -> float`.
+  - The record fields carry the right units: `rangeQ10/90` in price, `covHat` a fraction (na below n_eff 25),
+    `coneStatus` a ConeStatus int, `nEffH` = n_T/H, and `tradeStateUp/Dn` TradeState ints.
+  - Every field that sutr_signal, sutr_visual, sutr_debug and the engine read is filled with the right code. These
+    include `plan[s].stop, b, tradeState, c, crrP, crrPfix, costState, rrG, rrN, be, tradeReason`, `gapUnknown`,
+    `cmrH`, and `coneStatus, rangeQ10/90, needBarsTercile` plus the ring state.
+- Tests: `tests/smoke_sutr_forecast.py` (15 runs) and `tests/smoke_sutr_risk.py` (16 runs) give every invariant counter
+  0. All 16 SUT-R unit test files pass, 669 tests in all. `test_ranking.py` is now 46 of 46; its earlier error is gone.
+- Added regression tests (verifier route, own survival series and numpy Hazen):
+  - `test_sutr_risk.py::TestVerifierHandCases` has 8 tests: EX-09 + f_crrP geometry in both sizings, survival values,
+    the 4h in-progress three-break list, the weekend 6 bars after entry, R-66 near the close, exact band edges, the
+    CMR boundary + ladder order, and stop edges.
+  - `test_sutr_forecast.py::TestVerifierHandCases` has 5 tests: EX-13 shuffled, rings + status + coverage + Wilson +
+    FQS on the own route, EX-22, U0 + g na, and the tau stride across a gap.
+- No pre-registered statistic (P6-M1 … VP-D) was computed or looked at.
+
+**Defects:** none. sutr_forecast.py and sutr_risk.py are unchanged.
+
+**Residuals** (readings confirmed or left open; none changes a number on the runs above)
+
+- **VFR-1 (AR-1, reading kept).** The stop set is {4, 5, 6, 11}. DOL §12.1 row 13 says "the nearest opposite-side
+  live point pool", and DOL §5.2 defines live as states 3-6 and 11, so state 3 would be included. ARCH §11.1 / MATH
+  F-55 say "Active pool", and ARCH uses "Active" for exactly that set: §12.1 row 3 has "T_s Active", which §12.2's D
+  row writes as `st` ∈ {4, 5, 6, 11} (R-15), as does MATH F-60. ARCH governs, so the reading stands. ARCH RT_math
+  M-20 ("a Touched pool or one inserted at t can break [b > a]") hints that a pool inserted at t can be a stop. Under
+  this reading a pool CONFIRMED at E6 of bar t becomes a stop candidate from bar t + 1 only. Excluding every zone kind
+  matches DOL's "point pool".
+- **VFR-2 (AR-2, reading confirmed).** R-66 for BALANCED (k_FAST ≤ H, k = k_FAST − 1) is consistent once the BALANCED
+  emission bar is t + 1 (BUILD_PLAN S14: "emit at t + 1", entry O_{t+2}). The time-exit bar is then t + 1 + H, and
+  both R-66 phrasings ("k_b ≤ H − 1 from the entry bar" and "B_s at or before the open of the time-exit bar") give the
+  same list.
+- **VFR-3 (AR-5 / G-3 / EC-3, open).** `f_crrP(side, S)` uses the plan target's a = D/A of that side. ARCH §12.8 /
+  F-65 ask for the placebo's "own side and geometry" (a = the median a/A). With no M17 target on that side, f_crrP is
+  na and the placebo slot is skipped. This is a README signature request (EC-3); it is not a module defect.
+- **VFR-4 (AR-3 / G-1 / EC-1, open).** Rung 7 is derived from M14's tiers. When a tier-B window and a tier-A remainder
+  overlap with no POOR part, the reason reads N4 where an exact flag gives N14. The state (MARGINAL) is the same.
+- **VFR-5 (time_close).** M12 (ref_s6) and M22 (ref_s13) take time_close = time + tf, not the engine's `closeTime`.
+  For a bar cut short by a template break the two give the same membership and k, because trading time is flat
+  inside a break, as the 4h 14:00 case shows. They can differ only for an unscheduled early close, and F-24 predicts
+  no holidays.
+- **VFR-6 (Wilson z).** M20 uses z = 1.959964 (ref_s11's 6-dp constant). F-42 names no digits, and F-66 prints 1.96.
+  The bounds differ from the exact quantile by ≤ 2e-9. `covLo` / `covHi` have no consumer, so the difference is
+  display only.
+- **VFR-7 (interpolation form).** numpy's Hazen (x_i + f (x_{i+1} − x_i)) and F-38's x_i (1 − f) + x_{i+1} f differ in
+  the last one or two bits, so parity with Pine's `array.percentile_linear_interpolation` should keep F-38's 1e-10
+  tolerance. The regression tests compare interpolated values at 1e-12 relative.
+- **VFR-8 (raw compare at the bands).** The default compare is raw. A CRR that is 0.05 in decimal but
+  0.04999999999999999 in binary (NQ c = 0.913, S = 100 − 81.74) reads OK, while `m22_compare = "tv9"` reads MARGINAL.
+  ARCH is silent, and AR-7 records the switch. A Pine-parity run should use the mode that matches Pine's operators.
+- **VFR-9 (G-4 / G-5 / EC-2 / EC-4, open).** `EngineState` has no `m22` field, and M20 reads `m09_terc` / `atr14`,
+  which REQUIRED_SERIES does not list. These are engine / README change requests and are left to their owners.
