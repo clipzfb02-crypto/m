@@ -27,7 +27,10 @@
 #   G5 prefix   repaint_test.mjs --self-test --with-live (12/12 controls, OFFLINE_TOOLCHAIN T3) on NQ 1h and GC 1h,
 #               then --mode prefix --alerts (6 cuts over the last 500 bars) on both; IDENTICAL required
 #   milestone   repaint_test.mjs --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within 2H
-#               on NQ 1h and ES 5m (S9, S14, S20)
+#               on NQ 1h and ES 5m (S9, S14, S20). When gate_steps.conf gives the milestone classes (fields 7-9,
+#               from S9; ARCH §20.2 R-31), repaint_test runs once per dataset on all of them with --tail 1000
+#               --min-agree 0.98 and gate_eval.mjs ms decides: strict plots need the tail and bars_to_converge <= 2H,
+#               tail-only (history-dependent) plots the tail only, reported plots never gate
 #   B           behavioural/S<k>.sh when it exists (the step card's behavioural acceptance)
 #   G6 record   on PASS: copy the file to snapshots/S<k>.pine and append the gate log (with SHA-256 of the script,
 #               the gate tools and the data) to STEP_LOG.md; on FAIL: append the log marked FAILED (rollback rule).
@@ -54,7 +57,7 @@ mkdir -p "$OUT" "$P5/snapshots"
 # ---- step configuration (largest step <= K in gate_steps.conf) ----
 CONF=$(awk -F'|' -v k="$K" '/^S[0-9]+\|/ { s = substr($1, 2) + 0; if (s <= k && s >= best) { best = s; line = $0 } } BEGIN { best = -1 } END { print line }' "$P5/gate_steps.conf")
 [ -n "$CONF" ] || { echo "no gate_steps.conf line for step <= $K" >&2; exit 2; }
-IFS='|' read -r C_STEP C_CORE C_WARM C_G5 C_MS C_2H <<< "$CONF"
+IFS='|' read -r C_STEP C_CORE C_WARM C_G5 C_MS C_2H C_MSS C_MST C_MSR <<< "$CONF"
 G5ON=$([ -n "$C_G5" ] && echo 1 || echo 0); [ -n "$G5F" ] && G5ON=$G5F
 MSON=${C_MS:-0}; [ -n "$MSF" ] && MSON=$MSF
 if [ "$K" -eq 0 ]; then BASE=indicators/dol_engine.pine; else BASE=$P5/snapshots/S$((K - 1)).pine; fi
@@ -155,10 +158,20 @@ if [ "$MSON" = 1 ]; then
     for ds in "NQ_1h.csv.gz:60:NQ:NQ60" "ES_5m.csv.gz:5:ES:ES5"; do
       IFS=: read -r f tf sym tag <<< "$ds"
       LW=(); [ "$tag" = NQ60 ] && LW=("${LW_NQ[@]}")
-      node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --symbol $sym "${LW[@]}" --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within $C_2H "${SIG[@]}" --out $OUT/S${K}_start_$tag.json > $OUT/S${K}_start_$tag.txt 2>&1; e=$?
-      echo "[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within $C_2H: exit $e" >> $OUT/S${K}_ms.txt
-      sed 's/^/  | /' $OUT/S${K}_start_$tag.txt | tail -8 >> $OUT/S${K}_ms.txt
-      [ $e -eq 0 ] || ms=FAIL
+      if [ -n "${C_MSS:-}" ]; then
+        # classes from gate_steps.conf (R-31): one run on every named plot, tail rule in the harness, classes in gate_eval
+        MSIG="$C_MSS"; [ -n "${C_MST:-}" ] && MSIG="$MSIG,$C_MST"; [ -n "${C_MSR:-}" ] && MSIG="$MSIG,$C_MSR"
+        node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --symbol $sym "${LW[@]}" --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --signals "$MSIG" --out $OUT/S${K}_start_$tag.json > $OUT/S${K}_start_$tag.txt 2>&1; e=$?
+        echo "[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 (classes: strict \"$C_MSS\", tail-only \"${C_MST:-}\", reported \"${C_MSR:-}\"; 2H = $C_2H): exit $e" >> $OUT/S${K}_ms.txt
+        sed 's/^/  | /' $OUT/S${K}_start_$tag.txt | tail -8 >> $OUT/S${K}_ms.txt
+        [ $e -le 1 ] || ms=FAIL
+        node $P5/gate_eval.mjs ms $OUT/S${K}_start_$tag.json --strict "$C_MSS" --tail-only "${C_MST:-}" --reported "${C_MSR:-}" --within $C_2H --min-agree 0.98 --name $tag >> $OUT/S${K}_ms.txt 2>&1 || ms=FAIL
+      else
+        node $VP/repaint_test.mjs --script $PINE --data $DATA/$f --tf $tf --symbol $sym "${LW[@]}" --mode start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within $C_2H "${SIG[@]}" --out $OUT/S${K}_start_$tag.json > $OUT/S${K}_start_$tag.txt 2>&1; e=$?
+        echo "[$tag] start --skips 250,1000 --tail 1000 --min-agree 0.98 --converge-within $C_2H: exit $e" >> $OUT/S${K}_ms.txt
+        sed 's/^/  | /' $OUT/S${K}_start_$tag.txt | tail -8 >> $OUT/S${K}_ms.txt
+        [ $e -eq 0 ] || ms=FAIL
+      fi
     done
     echo "MILESTONE: $ms" >> $OUT/S${K}_ms.txt; RES[MS]=$ms; block $OUT/S${K}_ms.txt
   fi

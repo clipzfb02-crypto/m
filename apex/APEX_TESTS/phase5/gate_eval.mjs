@@ -11,7 +11,13 @@
 //        ARCH §16.3 / §13.4 caps (lines, boxes, labels <= 400; polylines <= 8; tables <= 4); ms/bar reported.
 //        --warmup K      the first K bars are warm-up;
 //        --warmup last:K only the last K bars count (v2's calcBars window, S0-S2).
-// Prints one PASS/FAIL line per criterion and a final "G1: PASS|FAIL" / "G4 <name>: PASS|FAIL". Exit 0 = pass.
+//   node gate_eval.mjs ms START.json --strict "A,B" [--tail-only "C,D"] [--reported "E"] --within 2H [--min-agree 0.98]
+//        milestone T5 (BUILD_PLAN §1; ARCH §20.2 R-31; added at S9), on one repaint_test.mjs --mode start --tail W
+//        report: every strict plot needs tail agreement >= min-agree and bars_to_converge <= 2H on every start point;
+//        a tail-only plot (declared history-dependent, R-31) needs the tail agreement only, its bars_to_converge and
+//        agreement over the whole run are reported; a reported plot is printed and never gates. Every named plot must
+//        be in the report, and at least one strict plot is required.
+// Prints one PASS/FAIL line per criterion and a final "G1: PASS|FAIL" / "G4 <name>: PASS|FAIL" / "MS <name>: …". Exit 0 = pass.
 import fs from 'node:fs';
 
 const [mode, file, ...rest] = process.argv.slice(2);
@@ -68,8 +74,33 @@ if (mode === 'g1') {
   const over = Object.entries(caps).filter(([k, c]) => (d[k] || 0) > c);
   crit(over.length === 0, `drawings alive at end ${JSON.stringify(d)} within caps ${JSON.stringify(caps)}`);
   console.log(`G4 ${name}: ${fail ? 'FAIL' : 'PASS'}`);
+} else if (mode === 'ms') {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const st = (j.results || []).find(r => r.mode === 'start');
+  const lst = (k) => String(opt[k] || '').split(',').map(s => s.trim()).filter(Boolean);
+  const strict = lst('strict'), tailOnly = lst('tail-only'), reported = lst('reported');
+  const within = Number(opt.within), minAgree = Number(opt['min-agree'] ?? 0.98), name = opt.name || file;
+  crit(!!st, `start-mode report present in ${file}`);
+  crit(strict.length > 0 && Number.isFinite(within), `strict plots declared ${JSON.stringify(strict)}, 2H = ${opt.within}`);
+  if (st) {
+    console.log(`  tail ${st.tail} bars, skips ${JSON.stringify(st.skips)}, N ${st.N}; harness rule as run: min-agree ${st.min_agree}, converge-within ${st.converge_within}`);
+    for (const run of st.runs) {
+      for (const [cls, names] of [['strict', strict], ['tail-only', tailOnly], ['reported', reported]]) {
+        for (const t of names) {
+          const v = (run.signals || {})[t];
+          if (!v || v.error) { crit(cls === 'reported', `skip ${run.skip} ${cls} ${JSON.stringify(t)}: ${v ? v.error : 'missing from the report'}`); continue; }
+          const tailOk = v.tail_agree_pct >= 100 * minAgree, convOk = v.bars_to_converge <= within;
+          const txt = `skip ${run.skip} ${cls} ${JSON.stringify(t)}: tail agreement ${v.tail_agree_pct} pct over ${v.tail_compared} bars (need >= ${100 * minAgree}), bars_to_converge ${v.bars_to_converge} (2H = ${within}), agreement over the run ${v.agree_pct} pct, mismatches ${v.mismatches}/${v.compared}`;
+          if (cls === 'strict') crit(tailOk && convOk, txt);
+          else if (cls === 'tail-only') crit(tailOk, txt + ' [R-31: tail gated, convergence reported]');
+          else console.log(`  info  ${txt} [reported, not gated]`);
+        }
+      }
+    }
+  }
+  console.log(`MS ${name}: ${fail ? 'FAIL' : 'PASS'}`);
 } else {
-  console.error('usage: gate_eval.mjs g1 VALIDATE.json FILE.pine | g4 RUN.json --core "A,B" --warmup last:K|K [--min-cover 0.95] [--name X]');
+  console.error('usage: gate_eval.mjs g1 VALIDATE.json FILE.pine | g4 RUN.json --core "A,B" --warmup last:K|K [--min-cover 0.95] [--name X] | ms START.json --strict "A" [--tail-only "B"] [--reported "C"] --within 2H [--min-agree 0.98]');
   process.exit(2);
 }
 process.exit(fail ? 1 : 0);

@@ -581,6 +581,184 @@ class TestDirectional(unittest.TestCase):
             ST.step_m18(ctx, T.EngineState(), T.BarView(ctx, 2), bo)
 
 
+def _mirror(hlc, axis=200.0):
+    """Reflect bars through `axis`: high' = axis - low, low' = axis - high, close' = axis - close. F-08 and the S(5)
+    machine are written for highs and mirrored for lows, so every up-side outcome becomes the down-side one."""
+    return [(axis - lo, axis - hi, axis - c) for (hi, lo, c) in hlc]
+
+
+class TestVerification(unittest.TestCase):
+    """Independent verifier (Phase 6 prep, SUT-R group "structure"): edge cases recomputed by hand from ARCH / MATH
+    (F-08, F-09, F-21, F-27), E7 S15 and atlas 04, not from the writer's readings. Each comment shows the hand
+    computation. The same module was also compared column by column with a separate re-implementation written from
+    the spec text (scratchpad, not committed) on NQ / ES / BTC / 6E / 6J / YM / CL / GC windows and synthetic random walks
+    with ties, na bars and 48 h holes: no mismatch."""
+
+    def test_v1_low_pivot_leftmost_and_right_tie(self):
+        # F-08 mirrored for lows: lo_i < min(left p) strictly and lo_i <= min(right p). Lows 3 2 1 0 0 1 2 3:
+        # bar 3: 0 < min(3, 2, 1) = 1 and 0 <= min(0, 1, 2) = 0 -> pivot, confirmed at 3 + 3 = 6;
+        # bar 4: 0 < min(2, 1, 0) = 0 fails -> no pivot (confirmation bar 7 stays empty)
+        hlc = [(4, 3, 3.5), (3, 2, 2.5), (2, 1, 1.5), (1, 0, 0.5), (1, 0, 0.5), (2, 1, 1.5), (3, 2, 2.5), (4, 3, 3.5)]
+        s = make_ctx(hlc).series
+        self.assertEqual((int(s["m03_pvL3Bar"][6]), float(s["m03_pvL3"][6])), (3, 0.0))
+        self.assertEqual(int(s["m03_pvL3Bar"][7]), -1)
+        self.assertEqual(np.flatnonzero(s["m03_pvL3Bar"] >= 0).tolist(), [6])
+        self.assertEqual(np.flatnonzero(s["m03_pvH3Bar"] >= 0).tolist(), [])
+
+    def test_v2_swing_machine_mirrored(self):
+        # The down side of S(5) by reflection through 200 (FIX_C's hand values x -> 200 - x):
+        # 21 INIT down through R^L 90 (bar 15); FIX: P_H = max high over [15, 21] = 200 - 101 = 99,
+        #    W_L = min low over [15, 21] = 200 - 112 = 88
+        # 36 BOS down: equal swing lows 86 at bars 23 and 30, the EARLIEST is R^L -> P_H = max high over [23, 36]
+        #    = 200 - 105.5 = 94.5 (the probe at bar 26), W_L = 85; W_L follows the lows (84 at 37)
+        # 39 CHoCH up: close 95 > P_H 94.5 -> P_L = W_L = 84, W_H = high of 39 = 96; then 97 at 40
+        # 41 CHoCH down: close 83.5 < P_L 84 -> P_H = W_H = 97, W_L = low of 41 = 83
+        # protH is emitted only while b = -1 and protL only while b = +1 (M03Out, ARCH row 03)
+        o, _, _ = drive(make_ctx(_mirror(FIX_C)))
+        x = o[21]
+        self.assertEqual((x.brkS5, x.lvlS5, x.sStr, x.bos, x.choch), (-1, 90.0, -1, -1, 0))
+        self.assertEqual((x.protH, x.weakL), (99.0, 88.0))
+        self.assertTrue(math.isnan(x.protL) and math.isnan(x.weakH))
+        self.assertTrue(all(o[i].sStr == 0 for i in range(13, 21)))
+        x = o[36]
+        self.assertEqual((x.brkS5, x.lvlS5, x.sStr, x.bos), (-2, 86.0, -1, -1))
+        self.assertEqual((x.protH, x.weakL, o[37].weakL, o[35].protH), (94.5, 85.0, 84.0, 99.0))
+        x = o[39]
+        self.assertEqual((x.brkS5, x.lvlS5, x.sStr, x.choch, x.bos), (3, 94.5, 1, 1, 0))
+        self.assertEqual((x.protL, x.weakH, o[40].weakH), (84.0, 96.0, 97.0))
+        self.assertTrue(math.isnan(x.protH) and math.isnan(x.weakL))
+        x = o[41]
+        self.assertEqual((x.brkS5, x.lvlS5, x.sStr, x.choch), (-3, 84.0, -1, -1))
+        self.assertEqual((x.protH, x.weakL), (97.0, 83.0))
+        # F-09 failed breaks of the S(5) breaks (fbS5) and the EQ marks mirror too: EQL bit at 35, LL / LH labels
+        self.assertEqual({i: v.fbS5 for i, v in o.items() if v.fbS5}, {24: 2, 38: 2, 40: 1})
+        self.assertEqual((o[28].labL5, o[28].eq), (-1, 0))
+        self.assertEqual((o[35].labL5, o[35].eq), (0, 2))
+        self.assertTrue(o[35].rcBits & ST.RCB_EQL and not o[35].rcBits & ST.RCB_EQH)
+        self.assertEqual((o[31].labH5, o[38].labH5), (-1, -1))
+
+    def test_v3_close_at_swing_level_is_not_a_break(self):
+        # F-09 close rule is strict. FIX_C with close 110.0 at bar 21 (= R^H 110): no INIT at 21; bar 22 closes
+        # 112 > 110 -> INIT up at 22 with the FIX span [15, 22]: P_L = min low = 101 (bar 18), W_H = max high = 113
+        hlc = list(FIX_C)
+        hlc[21] = (112, 108, 110.0)
+        o, _, _ = drive(make_ctx(hlc))
+        self.assertEqual((o[21].brkS5, o[21].sStr), (0, 0))
+        self.assertEqual((o[22].brkS5, o[22].lvlS5, o[22].sStr, o[22].protL, o[22].weakH), (1, 110.0, 1, 101.0, 113.0))
+        # a close AT P_L (105.5 at bar 39) is no CHoCH either; with b = +1 the only R^H candidates are swing highs
+        # at or after the BOS bar 36 (none registered by 41: bar 37's 116 confirms at 42), so bar 41's close 116.5
+        # breaks nothing, and W_H keeps rising (117)
+        hlc = list(FIX_C)
+        hlc[39] = (111, 104, 105.5)
+        o, _, _ = drive(make_ctx(hlc))
+        self.assertEqual((o[39].brkS5, o[39].sStr, o[39].protL), (0, 1, 105.5))
+        self.assertEqual((o[41].brkS5, o[41].sStr, o[41].protL, o[41].weakH), (0, 1, 105.5, 117.0))
+
+    FB = [FLAT] * 10 + [(102, 100, 101), (104, 101, 103), (106, 103, 105), (105, 102, 103), (104, 101, 102),
+                        (103, 100.8, 101), (107, 101, 106.5),                                          # 10-16
+                        (107.2, 106, 106.2), (107.1, 106, 106.1), (107.3, 106, 106.3), (107.4, 106, 106.4)]   # 17-20
+
+    def test_v4_failed_break_window_end_to_end(self):
+        # I(3): refH 106 (bar 12, confirmed 15), up break at t_b = 16 (close 106.5). F-09 failed break = a re-close
+        # back through within 5 bars: closes 106.2 .. 106.4 at 17-20 stay above; bar 21 (t - t_b = 5) closes 105.9
+        o, _, _ = drive(make_ctx(self.FB + [(107, 105.5, 105.9)]))
+        self.assertEqual((o[16].brkI3, o[16].lvlI3), (1, 106.0))
+        self.assertEqual([i for i, v in o.items() if v.fb], [21])
+        self.assertEqual(o[21].fb, ST.RCB_FB_UP)
+        # bar 21 closes AT 106 (a tie, no failure) and bar 22 (t - t_b = 6) closes 105.9: outside the window
+        o, es, _ = drive(make_ctx(self.FB + [(107, 105.5, 106.0), (107, 105.5, 105.9)]))
+        self.assertEqual([i for i, v in o.items() if v.fb], [])
+        self.assertEqual(es.m03.counts["fbTies"], 1)
+
+    @staticmethod
+    def _box_bars(second_nr7):
+        # bars 0-14: ranges 2 + 0.5 i (strictly growing: no NR7); bar 15: range 1 = NR7 (1 <= 5.5); box start at 15 =
+        # [min low, max high] of bars 6..15 = [95.5, 104.5]; bars 16-17 range 1.5; bar 18 range 1 (an NR7 tie: 1 <= 1)
+        # or 1.5 (not an NR7); bars 19-25 grow by 0.25 a side; bar 26 is wide. Closes stay at 100 (inside).
+        bars = [(101 + 0.25 * i, 99 - 0.25 * i, 100.0) for i in range(15)] + [(100.5, 99.5, 100.0)]
+        bars += [(100.75, 99.25, 100.0)] * 2 + [(100.5, 99.5, 100.0) if second_nr7 else (100.75, 99.25, 100.0)]
+        bars += [(104.5 + 0.25 * k, 95.5 - 0.25 * k, 100.0) for k in range(1, 8)] + [(107.0, 93.0, 100.0)]
+        return bars
+
+    def test_v5_second_nr7_extends_the_box(self):
+        # E7 S15: the box extends while within 7 bars of the LATEST NR7, then freezes (T6 range edges); a new NR7
+        # inside an active box does not restart it (formT stays time[t0 - 9] = time[6])
+        ctx = make_ctx(self._box_bars(False))
+        self.assertEqual(np.flatnonzero(ctx.series["m03_nr7"][9:]).tolist(), [6])        # bar 15 only
+        o, _, _ = drive(ctx)
+        self.assertEqual((o[15].boxEv, o[15].boxTop, o[15].boxBot), (1, 104.5, 95.5))
+        # one NR7: freeze at 15 + 8 = 23 with bars 19-22 taken in (104.5 + 4 * 0.25 = 105.5); bar 23 is not
+        self.assertEqual([i for i, v in o.items() if v.rangeFreeze], [23])
+        self.assertEqual(o[23].rangeFreeze, (105.5, 94.5, int(ctx.time[6])))
+        ctx = make_ctx(self._box_bars(True))
+        self.assertEqual(np.flatnonzero(ctx.series["m03_nr7"][9:]).tolist(), [6, 9])     # bars 15 and 18
+        o, _, _ = drive(ctx)
+        self.assertEqual(o[18].boxEv, 0)
+        # second NR7 at 18: freeze at 18 + 8 = 26 with bars 19-25 taken in (104.5 + 7 * 0.25 = 106.25)
+        self.assertEqual([i for i, v in o.items() if v.rangeFreeze], [26])
+        self.assertEqual(o[26].rangeFreeze, (106.25, 93.75, int(ctx.time[6])))
+
+    def test_v6_form_time_across_a_time_hole(self):
+        # formT is the time of BAR t0 - 9 (bar_index arithmetic), not time[t0] - 9 bars of clock time: with a 48 h
+        # hole (two day rolls) between bars 10 and 11, formT = T0 + 6 h while t0 = 15 sits at T0 + 63 h
+        times = [T0 + i * H1 + (48 * H1 if i >= 11 else 0) for i in range(27)]
+        ctx = make_ctx(self._box_bars(False), times=times)
+        o, _, _ = drive(ctx)
+        self.assertEqual(int(ctx.time[15]), T0 + 63 * H1)
+        self.assertEqual(o[23].rangeFreeze, (105.5, 94.5, T0 + 6 * H1))
+
+    def test_v7_trend_percentile_and_state(self):
+        # F-21: ER20 = |C_t - C_t-20| / sum |dC|; erPct = ta.percentrank(ER, 500) = 100 * #(ER[1..500] <= ER) / 500,
+        # na until bar 20 + 500 = 520. Linear closes: ER = 1 everywhere -> erPct 100 at 520 -> first valid > 70: TREND
+        lin = [(i + 0.5, i - 0.5, float(i)) for i in range(522)]
+        _, _, o8 = drive(make_ctx(lin), m08=True)
+        self.assertTrue(all(o8[i].trState is None for i in range(520)))
+        self.assertEqual((o8[520].erPct, o8[520].trState, o8[520].dwell), (100.0, 1, 0))
+        self.assertEqual((o8[521].trState, o8[521].dwell), (1, 1))
+        # linear to 479, then a 2-bar zigzag 479 / 480: ER at 490 = |480 - 470| / 20 = 0.5; ER = 0 from bar 499
+        # (both ends in the zigzag, same parity) -> at 520 ER = 0 and 21 of the 500 previous values (499..519) are
+        # <= 0: erPct = 4.2 -> first valid < 30: RANGE
+        c = [float(i) for i in range(479)] + [479.0 + ((t - 479) % 2) for t in range(479, 522)]
+        ctx = make_ctx([(x + 0.5, x - 0.5, x) for x in c])
+        self.assertEqual(float(ctx.series["m08_er20"][490]), 0.5)
+        _, _, o8 = drive(ctx, m08=True)
+        self.assertEqual(o8[520].er20, 0.0)
+        self.assertAlmostEqual(o8[520].erPct, 4.2, places=12)
+        self.assertEqual((o8[520].trState, o8[520].dwell), (-1, 0))
+        self.assertAlmostEqual(o8[521].erPct, 4.4, places=12)                   # 22 zeros among bars 21..520
+
+    def test_v8_consensus_and_n_eff_mixed_weights(self):
+        # F-27 by hand, q = (0.5, 1.0, 0.8), s = (+1, -1, +1): sum q = 2.3, A_c = (0.5 - 1.0 + 0.8) / 2.3 = 0.3 / 2.3
+        # Day rho (HTF-STF 0.22, STF-EXE 0.31, HTF-EXE 0.06): den = 0.25 + 1 + 0.64 + 2 (0.22 * 0.5 + 0.31 * 0.8 +
+        # 0.06 * 0.4) = 1.89 + 0.764 = 2.654 -> n_eff = 5.29 / 2.654 = 1.99322...
+        # Scalp rho (0.25, 0.36, 0.08): den = 1.89 + 2 (0.125 + 0.288 + 0.032) = 2.78 -> n_eff = 5.29 / 2.78
+        ctx = make_ctx([FLAT] * 3)
+        bo = T.BarOutputs(i=2)
+        bo.m03 = T.M03Out(sStr=1)
+        for rows, den in ((("D", "240", "60"), 2.654), (("60", "15", "5"), 2.78)):
+            bo.m13 = _M13Rows(qH=0.5, qS=1.0, qE=0.8, sH=1, sS=-1, sE=1, htfTf=rows[0], stfTf=rows[1], exeTf=rows[2])
+            x = ST.step_m18(ctx, T.EngineState(), T.BarView(ctx, 2), bo)
+            self.assertAlmostEqual(x.Ac, 0.3 / 2.3, places=12)
+            self.assertAlmostEqual(x.f_Ac(-1), -0.3 / 2.3, places=12)
+            self.assertAlmostEqual(x.nEff, 5.29 / den, places=12)
+            self.assertEqual(x.sStr, 1)
+
+    def test_v9_pivot_confirmed_on_the_first_engine_bar(self):
+        # warm-up boundary: dataOK first holds at 13 (ATR14 seeded at 13); a p = 3 high at bar 10 (5 > 1.0 on the
+        # left, >= 2, 1.5, 1.2 on the right) confirms AT 13 and is registered (inclusive), so bar 15's close 5.5 > 5
+        # is an I(3) break at level 5 (contrast: test_warmup_first_engine_bar_13, confirmation at 6 -> no reference)
+        hlc = [(1.0, 0.2, 0.6)] * 10 + [(5, 3, 4), (2, 1, 1.5), (1.5, 0.5, 1), (1.2, 0.4, 0.8), (1.1, 0.3, 0.7),
+                                        (6, 4, 5.5)]
+        ctx = make_ctx(hlc, foundation=True)
+        run = np.asarray(ctx.series["dataOK"], bool)
+        self.assertEqual(int(np.argmax(run)), 13)
+        o, es, _ = drive(ctx, run)
+        self.assertEqual(o[13].pivots, [T.PivotEvent(p=3, side=1, price=5.0, formT=int(ctx.time[10]),
+                                                     confT=int(ctx.closeTime[13]), pivotBar=10, tfSec=3600)])
+        self.assertEqual((o[15].brkI3, o[15].lvlI3, o[15].sI3), (1, 5.0, 1))
+        self.assertEqual(es.m03.counts["pivotsSkippedNonEngine"], 0)
+
+
 def _have(name):
     return os.path.exists(os.path.join(DATA, name + ".csv.gz"))
 

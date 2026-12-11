@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S8. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S9. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -75,6 +75,17 @@
 //  draws (newest 3). S8 removed v2's imbalance inputs (minimum FVG size, OB
 //  window and quality, delivery setting, iFVG closes inside, maximum iFVGs,
 //  tracking window): they are fixed constants (§01).
+//  S9 built M09, M10, M16, M11 and M15 (ARCH §3.1 rows 09-11, 15-16; §6.3;
+//  MATH F-16-F-22, F-43; §20.2 R-28, R-31-R-34). M09: the volatility percentile
+//  π (deseasonalised by the 30-minute slot table of the last 20 sessions on
+//  charts up to 1H, raw above 1H or with no template), its WARMUP latch, the
+//  Hys-B state (Hys-A as an input), the cone tercile and the shock clock. M10:
+//  volume trust wV, RVOL and THIN from the volume slot table. M16: the regime
+//  label and event and Q_reg, descriptive only. M11 (Auction Context, OFF): the
+//  last trading day's value area and POC, estimated from the chart's own bars,
+//  context only. M15: the registry snapshot (one typed row per feature, its
+//  data-quality state, directional weight 0). Nothing reads vState yet; from
+//  S14 it blocks markers in EXPANDED and WARMUP, its only use.
 //  The "// §NN" markers follow the ARCH §5 layout.
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
@@ -475,6 +486,10 @@ const float VOL_ZERO   = 0.10         // zero-volume share over 100 bars above 1
 const int   WV_FROM    = 99           // wV = 0 (INSUFFICIENT) before bar 99, when both windows are full (R-34)
 const int   RVOL_MIN   = 10           // RVOL needs >= 10 stored sessions in the slot (row 108)
 const float THIN_RVOL  = 0.3          // THIN: RVOL <= 0.3 (row 109; a doc-08 design value, REGISTRY RI-12)
+// M16 Regime Engine (ARCH §3.1 row 16; MATH F-43; REGISTRY VOL-06, VOL-07): descriptive only, weight 0. Q_reg = 1 once
+// the tercile has been unchanged for ceil(H/6) bars, else QREG_LO; the label reads "abnormal" for ceil(H/4) bars after
+// a shock bar (RI-8).
+const float QREG_LO    = 0.8
 // M11 Auction Engine (OPTIONAL-OFF; ARCH §3.1 row 11; E10 §2 H3 definitions, X1; v2 f_profile): a profile of the
 // trading day's chart bars on charts from 1m to 1h, labelled "estimate". 48 rows (v2's Profile Rows default); each
 // bar adds 60% of its volume over its range and 40% over its body (v2's allocation, E10 X1's "engine-style" 60/40);
@@ -484,8 +499,10 @@ const int   AUC_ROWS   = 48
 const float AUC_RANGE  = 0.6
 const float AUC_VA     = 0.70
 const int   AUC_CAP    = 1440         // chart bars kept per trading day (one day of 1m bars)
-// M15 Feature Registry (ARCH §3.1 row 15, §6.1, §7.5; FEATURE_REGISTRY §10.3): the row indices of fxReg. M15 runs at
-// engine step E9 and reads M01-M14 and M16 (ARCH §3.1 row 15, §3.2); the snapshot rows of M17-M22 are theirs.
+// M15 Feature Registry (ARCH §3.1 row 15, §6.1, §7.5; FEATURE_REGISTRY §10.3): the row indices of fxReg, the on-chart
+// snapshot's ● rows. M15 writes the rows of M01-M14 and M16 at engine step E9 (ARCH §3.1 row 15, §3.2); a row owned
+// by M17-M22 is written by its own module (HTF-03 by M18 at E11). The rows of M17, M20, M21 and M22 (NRM-07, DOL-01,
+// DOL-06, DOL-07, FC-03-FC-06, RSK-02, RSK-04, RSK-09, CAL-04) join the build list with their modules (S10-S13).
 const int   FX_A      = 0             // NRM-02 A = ATR14
 const int   FX_ABAR   = 1             // NRM-03 Ā = ATR100
 const int   FX_LVR    = 2             // NRM-05 lvr
@@ -496,20 +513,16 @@ const int   FX_PI     = 6             // VOL-01 volatility percentile π
 const int   FX_VST    = 7             // VOL-03 Hys-B state
 const int   FX_TERC   = 8             // VOL-04 cone tercile g
 const int   FX_SHOCK  = 9             // VOL-05 bars since the last shock
-const int   FX_RCHG   = 10            // VOL-06 regime-change event
-const int   FX_QREG   = 11            // VOL-07 regime stability Q_reg
-const int   FX_WV     = 12            // VLM-01 volume trust wV
-const int   FX_RVOL   = 13            // VLM-02 RVOL
-const int   FX_THIN   = 14            // VLM-03 THIN
-const int   FX_POC    = 15            // AUC-01 session POC estimate (OPTIONAL-OFF)
-const int   FX_HTF    = 16            // HTF-01 row state s_k: HTF structure row
-const int   FX_STF    = 17            // HTF-01 STF context row
-const int   FX_EXE    = 18            // HTF-01 EXE confirmation row
-const int   FX_SLOT   = 19            // SES-01 slot index
-const int   FX_THINW  = 20            // SES-03 THIN_WINDOW
-const int   FX_BRK    = 21            // SES-04 scheduled breaks in the plan horizon
-const int   FX_EVT    = 22            // INT-02 event-window state
-const int   FX_N      = 23
+const int   FX_WV     = 10            // VLM-01 volume trust wV
+const int   FX_HTF    = 11            // HTF-01 row state s_k: HTF structure row
+const int   FX_STF    = 12            // HTF-01 STF context row
+const int   FX_EXE    = 13            // HTF-01 EXE confirmation row
+const int   FX_AC     = 14            // HTF-03 MTF consensus A_c (written by M18 at E11)
+const int   FX_SLOT   = 15            // SES-01 slot index
+const int   FX_THINW  = 16            // SES-03 THIN_WINDOW
+const int   FX_BRK    = 17            // SES-04 scheduled breaks in the plan horizon
+const int   FX_EVT    = 18            // INT-02 event-window state of the decision bar
+const int   FX_N      = 19
 
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
@@ -687,10 +700,10 @@ bool   provSweep = input.bool(false, "Provisional Sweep Tag and Alert", group = 
   tooltip = "Intrabar, before the bar closes: marks the target label \"live · provisional\" and sends a PROVISIONAL alert (once per bar) when price trades through the displayed target. Unconfirmed: about half of such bars close back inside the level. Nothing else reads it.")
 // Volatility hysteresis (ARCH §6.3, §17.5 ⑪; MATH F-18; E4 §6.1): Hys-B is the tested default, Hys-A the 1h-like option.
 string hysIn  = input.string("Hys-B", "Volatility Hysteresis", options = ["Hys-B", "Hys-A"], group = G_ADV, display = display.none,
-  tooltip = "Volatility state COMPRESSED / NORMAL / EXPANDED from the volatility percentile (deseasonalised on charts up to 1H).\nHys-B: enter COMPRESSED at 15 or below and leave above 35, enter EXPANDED at 85 or above and leave below 65; at least 10 bars between changes.\nHys-A: 20 / 30, 80 / 70, at least 5 bars.\nThe state only blocks markers while EXPANDED; it is descriptive, not a forecast.")
-// Auction context (ARCH §3.1 row 11, §17.5 ⑪; OPTIONAL-OFF): the trading day's volume profile estimate, context only.
+  tooltip = "Volatility state COMPRESSED / NORMAL / EXPANDED from the volatility percentile (deseasonalised on charts up to 1H).\nHys-B: enter COMPRESSED at 15 or below and leave above 35, enter EXPANDED at 85 or above and leave below 65; a state lasts at least 11 bars.\nHys-A: 20 / 30, 80 / 70; at least 6 bars.\nThe state only blocks markers while EXPANDED; it is descriptive, not a forecast.")
+// Auction context (ARCH §3.1 row 11, §17.5 ⑪; OPTIONAL-OFF): the last trading day's volume profile estimate (context).
 bool   useAuc = input.bool(false, "Auction Context", group = G_ADV,
-  tooltip = "Value area and point of control of the trading day, estimated from the chart's own bars (1m to 1H charts with usable volume). An estimate: the value area is robust to the bar size, the point of control only to a few rows. Context only: never a target.")
+  tooltip = "Value area and point of control of the last completed trading day, estimated from the chart's own bars (1m to 1H charts with usable volume). An estimate: the value area is robust to the bar size, the point of control only to a few rows. Context only: never a target.")
 
 // Classic (default): lime buy-side / red sell-side on a black panel; Custom: the colours above
 bool  classic = theme == "Classic"
@@ -1095,6 +1108,68 @@ type Trial
     int   race   = 0
     int   status = 0
     float rOut   = 0.0
+
+// ── M09 / M10 slot tables (ARCH §3.1 rows 09-10, §3.3 E-6, §6.4; MATH F-17; §20.2 R-32, R-33) ─────────────────────
+// One table per series: a flat ring of SLOT_RING stored session means per slot (slot j at j·SLOT_RING), each slot's
+// write head and stored count, and the open occurrence's running sum and bar count. The tables are read at global
+// scope (§10: the table as of t−1) and written only by engine step E8 (§12 stepOcc).
+type SlotTab
+    array<float> ring               // cap 960 (SLOT_N·SLOT_RING)
+    array<int>   head               // cap 48 (SLOT_N)
+    array<int>   cnt                // cap 48 (SLOT_N)
+    float        sum = 0.0
+    int          n   = 0
+
+// M09 Volatility Engine state (ARCH §3.1 row 09, §6.3; MATH F-17, F-18, F-20; §20.2 R-32). Codes as §01 VS_*.
+type M09State
+    int        occKey    = na       // the open slot occurrence: home-zone date·100 + slot, and its slot
+    int        occSlot   = na
+    array<int> lastSeen             // cap 6: the engine-bar count at which min(slotN, 5) = v was last read
+    int        engN      = 0        // engine bars with a slot index
+    int        slotMin   = na       // the fewest sessions (capped at 5) a slot read in the last 500 engine bars held
+    bool       warm      = false    // WARMUP condition met (latched, R-32)
+    int        hs        = -1       // hysteresis state before the WARMUP mask (−1 until the first masked π)
+    int        hd        = 0        // its dwell counter
+    int        lastShock = na       // bar index of the latest shock bar (F-20)
+    float      piEng     = na       // π as of the last engine bar (data window, held on an unconfirmed bar; §4.3 V5)
+
+// M11 Auction Engine state (OPTIONAL-OFF; ARCH §3.1 row 11; FEATURE_REGISTRY AUC-01): the trading day's chart bars and
+// the last completed day's profile estimate (POC row and its edges, value-area edges); na while none is built.
+type M11State
+    int          day   = na         // tdIdx of the bars held
+    array<float> bH                 // cap 1440 each (AUC_CAP): high, low, open, close, nz(volume)
+    array<float> bL
+    array<float> bO
+    array<float> bC
+    array<float> bV
+    bool         full  = false      // the day held more than AUC_CAP bars: no profile is built for it
+    int          pDay  = na         // tdIdx of the profile below
+    float        poc   = na
+    float        pocLo = na
+    float        pocHi = na
+    float        vaLo  = na
+    float        vaHi  = na
+
+// M16 Regime Engine state (ARCH §3.1 row 16; MATH F-43; FEATURE_REGISTRY VOL-06, VOL-07): descriptive, weight 0.
+type M16State
+    int    vPrev = -1               // vState at the previous engine bar
+    bool   chg   = false            // regime-change event: the Hys-B state changed on this engine bar (VOL-06)
+    int    gPrev = na               // tercile at the previous engine bar
+    int    gAge  = na               // bars for which the tercile has been unchanged (F-43)
+    float  qReg  = 0.8              // Q_reg (F-43; QREG_LO until the tercile has been stable for ceil(H/6) bars)
+    string lbl   = "WARMUP"         // regime label (VOL-06)
+
+// M15 registry row (ARCH §6.1, §7.5; FEATURE_REGISTRY §0.3, §10.3): built on bar 0, its value and data-quality state
+// written per confirmed bar. wDir is the directional weight: 0.0 for every row (FEATURE_REGISTRY §10.2).
+type Feat
+    string id                       // registry id ("VOL-01")
+    string name
+    string grp                      // redundancy group (FEATURE_REGISTRY §10.1), "—" for none
+    string kind                     // type of the value (ARCH §7.1): "meas." or "cat."
+    int    lvl                      // evidence level L1-L4 of the value
+    int    dq    = 3                // feature state (§01 DQ_*), INSUFFICIENT (3) until the first write
+    float  value = na
+    float  wDir  = 0.0
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §04 PURE HELPERS
@@ -1610,6 +1685,66 @@ f_evFirst(array<int> evT, int x) =>
             lo := mid + 1
     lo
 
+// ── M09 / M16 / M11 / M15 helpers (S9) ─────────────────────────────────────────────────────────────────────────────
+// One step of the volatility hysteresis (MATH F-18; E4 §6.1; ARCH §6.3) on a valid percentile p: from −1 (no state
+// yet) the first p sets COMPRESSED at <= loIn, EXPANDED at >= hiIn, else NORMAL, dwell 0; while the dwell is below
+// `dwell` it only counts; then NORMAL enters COMPRESSED / EXPANDED at loIn / hiIn, COMPRESSED leaves at > loOut (to
+// EXPANDED at >= hiIn), EXPANDED leaves at < hiOut (to COMPRESSED at <= loIn). A change resets the dwell to 0.
+f_hysStep(int s, int d, float p, float loIn, float loOut, float hiIn, float hiOut, int dwell) =>
+    int s2 = s
+    int d2 = d
+    if s == VS_WARMUP
+        s2 := p <= loIn ? VS_COMP : p >= hiIn ? VS_EXP : VS_NORM
+        d2 := 0
+    else if d < dwell
+        d2 := d + 1
+    else
+        int nw = s
+        if s == VS_NORM
+            nw := p <= loIn ? VS_COMP : p >= hiIn ? VS_EXP : VS_NORM
+        else if s == VS_COMP
+            nw := p >= hiIn ? VS_EXP : p > loOut ? VS_NORM : VS_COMP
+        else
+            nw := p <= loIn ? VS_COMP : p < hiOut ? VS_NORM : VS_EXP
+        d2 := nw != s ? 0 : d + 1
+        s2 := nw
+    [s2, d2]
+
+// Display names of the volatility state (VOL-03) and the ER20 trend state (TRD-01) for the regime label (VOL-06)
+f_volName(int v) =>
+    v == VS_COMP ? "COMPRESSED" : v == VS_NORM ? "NORMAL" : v == VS_EXP ? "EXPANDED" : "WARMUP"
+f_trName(int t) =>
+    t == TR_TREND ? "TREND" : t == TR_RANGE ? "RANGE" : "TRANSITION"
+
+// M11: the profile row of price p over [lo, lo + AUC_ROWS·step) (v2 f_row; the top edge falls in the last row)
+f_aucRow(float p, float lo, float step) =>
+    math.max(0, math.min(AUC_ROWS - 1, math.floor((p - lo) / step)))
+
+// M15: the registry snapshot rows of M01-M14, M16 and M18 (FEATURE_REGISTRY §10.3 ● rows; index order = §01 FX_*),
+// each with its id, name, redundancy group, value type and level. Called once, by the var declaration in §11.
+f_fxBuild() =>
+    array<Feat> r = array.new<Feat>()   // cap 19 (FX_N)
+    r.push(Feat.new("NRM-02", "A = ATR14", "RG-1", "meas.", 2))
+    r.push(Feat.new("NRM-03", "ATR100", "RG-1", "meas.", 2))
+    r.push(Feat.new("NRM-05", "lvr", "RG-1", "meas.", 2))
+    r.push(Feat.new("DQ-06", "data quality", "—", "cat.", 1))
+    r.push(Feat.new("STR-02", "structure state", "RG-3", "cat.", 4))
+    r.push(Feat.new("TRD-01", "ER20 trend state", "RG-4", "cat.", 4))
+    r.push(Feat.new("VOL-01", "volatility percentile", "RG-1", "meas.", 2))
+    r.push(Feat.new("VOL-03", "volatility state", "RG-1", "cat.", 4))
+    r.push(Feat.new("VOL-04", "cone tercile", "RG-1", "cat.", 2))
+    r.push(Feat.new("VOL-05", "bars since shock", "RG-1", "meas.", 3))
+    r.push(Feat.new("VLM-01", "volume trust", "RG-5", "meas.", 2))
+    r.push(Feat.new("HTF-01", "HTF structure row", "RG-3", "cat.", 4))
+    r.push(Feat.new("HTF-01", "STF context row", "RG-3", "cat.", 4))
+    r.push(Feat.new("HTF-01", "EXE confirmation row", "RG-3", "cat.", 4))
+    r.push(Feat.new("HTF-03", "MTF consensus", "RG-3", "cat.", 4))
+    r.push(Feat.new("SES-01", "session slot", "RG-7", "cat.", 1))
+    r.push(Feat.new("SES-03", "thin window", "RG-6/RG-7", "cat.", 1))
+    r.push(Feat.new("SES-04", "breaks in horizon", "RG-6/RG-7", "meas.", 1))
+    r.push(Feat.new("INT-02", "event window", "RG-7", "cat.", 1))
+    r
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §05 LIQ METHODS
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1778,6 +1913,22 @@ method regS(StrS this, float xH, int iH, float xL, int iL, float lo, float hi) =
             this.cLmn := lo
             this.cLmx := hi
     this.b
+
+// ── M09 / M10 slot-table read (ARCH §3.3 E-6; MATH F-17; §20.2 R-33) ───────────────────────────────────────────────
+// Slot j's stored session count n_j (at most SLOT_RING), the mean of its stored values (F-17's slot mean over the
+// min(n_j, 20) previous sessions) and their median (R-33: RVOL's base); mean and median na while n_j = 0. The ring
+// holds slot j's values at j·SLOT_RING + k for k < n_j in any order, which neither statistic depends on.
+method slotStats(SlotTab this, int j) =>
+    int   n  = this.cnt.get(j)
+    float m  = na
+    float md = na
+    if n > 0
+        array<float> tmp = array.new<float>()   // cap 20 (SLOT_RING)
+        for k = 0 to n - 1
+            tmp.push(this.ring.get(j * SLOT_RING + k))
+        m  := tmp.avg()
+        md := tmp.median()
+    [n, m, md]
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §06 SERIES-STATE FUNCTIONS (always called at global scope)
@@ -2282,6 +2433,73 @@ float fvR1     = high[1] - low[1]
 float fvA2     = nz(atr14[2], atr14)
 float fvgQBase = 0.40 * math.min(1.0, fvB1 / (DISP_MULT * fvA2)) + 0.20 * (fvR1 > 0 ? fvB1 / fvR1 : 0.0)
 
+// ── M09 / M10 slot tables and their reads (ARCH §3.3 E-6, §6.3; MATH F-17, F-22; §20.2 R-28, R-32, R-33) ─────────
+// Declared here, before every series that reads them: a read below sees the table as of t−1, and engine step E8 (§13)
+// writes this bar's occurrence after it (E-6). 48 slots of 30 minutes (on 1H, 24 of 60 minutes) × the last 20
+// sessions. No template, or a chart above 1H: slotIdx is na, there is no table, π = pct_raw, RVOL and THIN are na
+// (R-28). One stored mean per occurrence (home-zone date, slot) (R-32): the mean TR and the mean volume per bar.
+var SlotTab trTab = SlotTab.new(array.new<float>(SLOT_N * SLOT_RING, na), array.new<int>(SLOT_N, 0), array.new<int>(SLOT_N, 0))   // cap 960 / 48 / 48
+var SlotTab vTab  = SlotTab.new(array.new<float>(SLOT_N * SLOT_RING, na), array.new<int>(SLOT_N, 0), array.new<int>(SLOT_N, 0))   // cap 960 / 48 / 48
+bool  hasSlots = not na(slotIdx)
+int   occKey   = hasSlots ? (year(time, tplTz) * 10000 + month(time, tplTz) * 100 + dayofmonth(time, tplTz)) * 100 + slotIdx : na
+int   slotN    = na                   // sessions stored in this bar's TR slot (as of t−1)
+float slotM    = na                   // their mean TR
+int   vSlotN   = na                   // sessions stored in this bar's volume slot
+float vSlotMd  = na                   // the median of their mean volumes per bar
+if hasSlots
+    [nT, mT, mdT] = trTab.slotStats(slotIdx)
+    slotN := nT
+    slotM := mT
+    [nV, mV, mdV] = vTab.slotStats(slotIdx)
+    vSlotN  := nV
+    vSlotMd := mdV
+
+// ── M09 volatility percentile π, tercile g and shock bar (MATH F-16, F-17, F-19, F-20; FEATURE_REGISTRY VOL-01-05) ──
+// F-17: the deseasonalised ratio TR / slot mean when the slot holds >= 5 sessions and its mean is > 0, else 1.0
+// (E4's tested imputation), smoothed by RMA 14; pct_ds is its 500-bar percentile, pct_raw that of A. π = pct_ds where
+// there are slots, else pct_raw (R-28). The docs give ta.percentrank na while its window holds an na; PineTS 0.13.1
+// returns numbers from bar 500 and counts an na as "not <=", so each percentile is read only after a run of more than
+// 500 non-na values of its source (ref_s9_vol.md §2.3; a no-op on TradingView, where the window rule already holds).
+float dsRatio = na
+if hasSlots
+    dsRatio := slotN >= SLOT_WARM and slotM > 0 ? trB / slotM : 1.0
+float dsX     = ta.rma(dsRatio, 14)
+float pdsRaw  = ta.percentrank(dsX, PCT_N)
+float prawRaw = ta.percentrank(atr14, PCT_N)
+var int runDs = 0
+var int runA  = 0
+runDs := na(dsX) ? 0 : runDs + 1
+runA  := na(atr14) ? 0 : runA + 1
+float pctDs   = hasSlots and runDs > PCT_N ? pdsRaw : na
+float pctRaw  = runA > PCT_N ? prawRaw : na
+float volPi   = hasSlots ? pctDs : pctRaw
+// F-19: the cone tercile g from the 500-bar percentile ψ of A/C (cuts 33.33 / 66.67; E1 §11.4)
+float acRat   = close > 0 and atr14 > 0 ? atr14 / close : na
+float psiRaw  = ta.percentrank(acRat, PCT_N)
+var int runAc = 0
+runAc := na(acRat) ? 0 : runAc + 1
+float psi     = runAc > PCT_N ? psiRaw : na
+int   terc    = na(psi) ? na : psi < TERC_LO ? 0 : psi < TERC_HI ? 1 : 2
+// F-20: a shock bar has TR >= 3·A[1]; no shock while A[1] is na or <= 0 (the ATR-unit test is INVALID, MATH §0.3)
+bool  shockBar = atrL > 0 and trB >= SHOCK_TR * atrL
+bool  hysA     = hysIn == "Hys-A"
+
+// ── M10 volume trust, RVOL and THIN (MATH F-22 = E10 G1 as corrected by E10 R10; §20.2 R-28, R-33, R-34) ─────────
+// Feed weight by syminfo.type / syminfo.volumetype; wV = 0 with no volume over 50 bars or constant volume (100-bar
+// stdev 0, or 20 identical values in a row), halved when more than 10% of the last 100 bars have zero volume, and 0
+// (INSUFFICIENT) before bar 99 and on a bar whose volume is na; the windows read nz(volume) (R-34). RVOL = volume /
+// the median of the slot's stored mean volumes once >= 10 sessions are stored (R-33); THIN = RVOL <= 0.3.
+float wFeed   = syminfo.type == "futures" ? WF_FUT : syminfo.volumetype == "tick" or syminfo.type == "forex" ? WF_TICK : syminfo.type == "index" or syminfo.type == "economic" or syminfo.type == "fundamental" ? WF_NONE : WF_OTHER
+float volZ    = nz(volume)
+bool  noVol   = math.sum(volZ, VOL_SUM_N) == 0
+var int vSame = 0
+vSame := volume == volume[1] ? vSame + 1 : 0
+bool  constV  = ta.stdev(volZ, VOL_STD_N) == 0 or vSame >= VOL_SAME
+float zeroShr = math.sum(volZ == 0 ? 1.0 : 0.0, VOL_STD_N) / VOL_STD_N
+float wV      = bar_index < WV_FROM or na(volume) ? 0.0 : noVol or constV ? 0.0 : wFeed * (zeroShr > VOL_ZERO ? 0.5 : 1.0)
+float rvol    = vSlotN >= RVOL_MIN and vSlotMd > 0 ? volume / vSlotMd : na
+int   thinFlag = na(rvol) ? na : rvol <= THIN_RVOL ? 1 : 0
+
 // ── Calendar-level print bars (display anchors only) ─────────────────────────
 // Running extremes of each D / W period, reset when the request's own time[1] changes (so the periods are R4 / R5's,
 // including the na -> value step), so on newD / newW they hold the finished period's high and low and the chart
@@ -2333,6 +2551,11 @@ var array<Zone>  imOb    = array.new<Zone>()        // cap 32 (OB_CAP 30 + this 
 var array<Zone>  imIfvg  = array.new<Zone>()        // cap 11 (IFVG_CAP 10 + one inversion before the trim)
 var array<box>   ghostB = array.new<box>()          // cap 101 (ghostMax <= 100, plus one before the trim)
 var array<label> ghostL = array.new<label>()        // cap 101
+// M09 / M11 / M16 / M15 (ARCH §3.1 rows 09, 11, 15, 16; S9). The slot tables trTab / vTab are §10's (ARCH §3.3 E-6).
+var M09State   s09   = M09State.new(lastSeen = array.new<int>(SLOT_WARM + 1, 0))   // cap 6 (lastSeen)
+var M11State   s11   = M11State.new(bH = array.new<float>(), bL = array.new<float>(), bO = array.new<float>(), bC = array.new<float>(), bV = array.new<float>())   // cap 1440 each (AUC_CAP)
+var M16State   s16   = M16State.new()
+var array<Feat> fxReg = f_fxBuild()                 // cap 19 (FX_N), built on bar 0
 
 var int   activeId    = -1
 var int   lastAnnId   = -1
@@ -2640,6 +2863,166 @@ method stepE8(M08State this, float pct) =>
             else
                 this.trDw := this.trDw + 1
     this.trS
+
+// E8 · M09 / M10 slot-table write (ARCH §3.3 E-6, §4.2 E8; MATH F-17; §20.2 R-32, R-33), after every read of the
+// bar: when the bar opens a new occurrence (home-zone date, slot), the open occurrence's mean (sum / bars) is stored
+// in its slot's ring, the oldest of SLOT_RING dropped, and the sums restart; then the bar's value is added (an na
+// value is skipped, so the volume table stores the mean over the bars that have volume).
+method stepOcc(SlotTab this, bool isNew, int oldSlot, float x) =>
+    if isNew
+        if not na(oldSlot) and this.n > 0
+            int p = this.head.get(oldSlot)
+            this.ring.set(oldSlot * SLOT_RING + p, this.sum / this.n)
+            this.head.set(oldSlot, (p + 1) % SLOT_RING)
+            this.cnt.set(oldSlot, math.min(this.cnt.get(oldSlot) + 1, SLOT_RING))
+        this.sum := 0.0
+        this.n   := 0
+    if not na(x)
+        this.sum := this.sum + x
+        this.n   := this.n + 1
+    this.n
+
+// E8 · M09 (ARCH §4.2 E8, §6.3; MATH F-18, F-20; §20.2 R-32), on an engine bar. WARMUP: lastSeen[v] is the engine-bar
+// count at which a slot holding min(n, 5) = v sessions was last read, so slotMin is the fewest sessions (capped at 5)
+// read in the last 500 engine bars; the condition is "π valid and slotMin = 5" (with no slots: π valid), latched
+// once met. Hys-B / Hys-A run on π masked to na until then; na holds the state and its dwell. A shock bar restarts
+// the shock clock. Returns vState (VS_WARMUP until the latch).
+method volStep(M09State this, bool slots, int nSlot, float pi, bool shock, bool useA) =>
+    if slots
+        this.engN := this.engN + 1
+        this.lastSeen.set(math.min(nSlot, SLOT_WARM), this.engN)
+        int mn = na
+        for k = 0 to SLOT_WARM
+            int v  = SLOT_WARM - k
+            int ls = this.lastSeen.get(v)
+            if ls > 0 and this.engN - ls < VWARM_N
+                mn := v
+        this.slotMin := mn
+    bool warmNow = slots ? not na(pi) and this.slotMin >= SLOT_WARM : not na(pi)
+    if warmNow
+        this.warm := true
+    float pIn = this.warm ? pi : na
+    if not na(pIn)
+        [s2, d2] = f_hysStep(this.hs, this.hd, pIn, useA ? HA_LO_IN : HB_LO_IN, useA ? HA_LO_OUT : HB_LO_OUT, useA ? HA_HI_IN : HB_HI_IN, useA ? HA_HI_OUT : HB_HI_OUT, useA ? HA_DWELL : HB_DWELL)
+        this.hs := s2
+        this.hd := d2
+    if shock
+        this.lastShock := bar_index
+    this.piEng := pi
+    this.warm ? this.hs : VS_WARMUP
+
+// E8 · M11 (OPTIONAL-OFF; ARCH §3.1 row 11; E10 §2 H3, X1; v2 f_profile L1506-1537): the profile of the held trading
+// day over AUC_ROWS equal rows of its range. Each bar adds AUC_RANGE of its volume evenly over the rows of its range
+// and the rest over the rows of its body (a difference array, O(1) per bar). POC = the fullest row (ties: the row
+// nearest the day's mid, then the lower); the value area grows from the POC one row at a time by the larger adjacent
+// row (the upper on a tie) until it holds AUC_VA of the volume. No smoothing (v2 smoothed only for its LVN bands).
+method aucBuild(M11State this) =>
+    float hi   = this.bH.max()
+    float lo   = this.bL.min()
+    float step = (hi - lo) / AUC_ROWS
+    this.poc   := na
+    this.pocLo := na
+    this.pocHi := na
+    this.vaLo  := na
+    this.vaHi  := na
+    if step > 0
+        array<float> dif = array.new<float>(AUC_ROWS + 1, 0.0)   // cap 49 (AUC_ROWS + 1)
+        for j = 0 to this.bV.size() - 1
+            float v  = this.bV.get(j)
+            float oj = this.bO.get(j)
+            float cj = this.bC.get(j)
+            int   r0 = f_aucRow(this.bL.get(j), lo, step)
+            int   r1 = f_aucRow(this.bH.get(j), lo, step)
+            int   b0 = f_aucRow(math.min(oj, cj), lo, step)
+            int   b1 = f_aucRow(math.max(oj, cj), lo, step)
+            float ra = AUC_RANGE * v / (r1 - r0 + 1)
+            float rb = (1.0 - AUC_RANGE) * v / (b1 - b0 + 1)
+            dif.set(r0, dif.get(r0) + ra)
+            dif.set(r1 + 1, dif.get(r1 + 1) - ra)
+            dif.set(b0, dif.get(b0) + rb)
+            dif.set(b1 + 1, dif.get(b1 + 1) - rb)
+        array<float> prof = array.new<float>(AUC_ROWS, 0.0)   // cap 48 (AUC_ROWS)
+        float run = 0.0
+        float tot = 0.0
+        int   pr  = 0
+        float mid = (AUC_ROWS - 1) / 2.0
+        for r = 0 to AUC_ROWS - 1
+            run := run + dif.get(r)
+            float x = math.max(0.0, run)
+            prof.set(r, x)
+            tot := tot + x
+            float best = prof.get(pr)
+            if x > best or (x == best and math.abs(r - mid) < math.abs(pr - mid))
+                pr := r
+        if tot > 0
+            int   rLo = pr
+            int   rHi = pr
+            float acc = prof.get(pr)
+            while acc < AUC_VA * tot and (rLo > 0 or rHi < AUC_ROWS - 1)
+                float up = rHi < AUC_ROWS - 1 ? prof.get(rHi + 1) : -1.0
+                float dn = rLo > 0 ? prof.get(rLo - 1) : -1.0
+                if up >= dn
+                    rHi := rHi + 1
+                    acc := acc + up
+                else
+                    rLo := rLo - 1
+                    acc := acc + dn
+            this.pocLo := lo + pr * step
+            this.pocHi := this.pocLo + step
+            this.poc   := this.pocLo + 0.5 * step
+            this.vaLo  := lo + rLo * step
+            this.vaHi  := lo + (rHi + 1) * step
+    this.poc
+
+// E8 · M11 step: on the first bar of a new trading day (tdIdx), build the held day's profile when it was complete
+// and volume is trusted (wV > 0; FEATURE_REGISTRY AUC-01 "wV 0 → not shown"), then hold the new day's bars.
+method aucStep(M11State this, int day, float w) =>
+    if na(this.day) or day != this.day
+        if not na(this.day) and not this.full and this.bV.size() > 0
+            if w > 0
+                this.aucBuild()
+            else
+                this.poc   := na
+                this.pocLo := na
+                this.pocHi := na
+                this.vaLo  := na
+                this.vaHi  := na
+            this.pDay := this.day
+        this.bH.clear()
+        this.bL.clear()
+        this.bO.clear()
+        this.bC.clear()
+        this.bV.clear()
+        this.full := false
+        this.day  := day
+    if this.bV.size() < AUC_CAP
+        this.bH.push(high)
+        this.bL.push(low)
+        this.bO.push(open)
+        this.bC.push(close)
+        this.bV.push(nz(volume))
+    else
+        this.full := true
+    this.bV.size()
+
+// E9 · M16 (ARCH §3.1 row 16, §4.2 E9; MATH F-43; FEATURE_REGISTRY VOL-06, VOL-07): the regime-change event (the
+// Hys-B state changed between two states, WARMUP excluded), the tercile age and Q_reg, and the regime label: Hys-B
+// state · TRD-01 state (none while INSUFFICIENT) · "abnormal" while shockAge < ceil(H/4) (RI-8). Descriptive only.
+method regStep(M16State this, int vs, int g, int trS, int shAge, int h) =>
+    this.chg   := vs != this.vPrev and vs >= 0 and this.vPrev >= 0
+    this.vPrev := vs
+    this.gAge  := na(g) ? na : g == this.gPrev ? this.gAge + 1 : 0
+    this.gPrev := g
+    this.qReg  := this.gAge >= math.ceil(h / 6.0) ? 1.0 : QREG_LO
+    this.lbl   := f_volName(vs) + (na(trS) ? "" : " · " + f_trName(trS)) + (not na(shAge) and shAge < math.ceil(h / 4.0) ? " · abnormal" : "")
+    this.chg
+
+// M15 (ARCH §3.1 row 15, §6.1): write one registry row's value and feature state (§01 DQ_*)
+method setRow(array<Feat> reg, int i, float v, int dq) =>
+    Feat f = reg.get(i)
+    f.value := v
+    f.dq    := dq
+    f.value
 
 // E11 · M18 (ARCH §4.2 E11; MATH F-27; E11 §9.2, VC): the MTF consensus of the context rows, equal weights,
 // A_c = Σ q_k·s_k / Σ q_k toward the buy side (f_Ac turns it toward a side), na when Σ q_k = 0 (then no abstention);
@@ -4120,6 +4503,42 @@ if barstate.isconfirmed and dataOK
 
     // ── E8 · M08 trend state (descriptive, weight 0; nothing in this engine reads it) ─────────────────────────
     s08.stepE8(erPct)
+    // ── E8 · M09 volatility state and shock clock, then the M09 / M10 slot-table writes (ARCH §3.3 E-6, §4.2 E8) ────
+    // Every read of the tables happened in §10 (the table as of t−1); this bar's occurrence is written here, last.
+    int vNow = s09.volStep(hasSlots, slotN, volPi, shockBar, hysA)
+    if hasSlots
+        bool occNew = na(s09.occKey) or occKey != s09.occKey
+        trTab.stepOcc(occNew, s09.occSlot, trB)
+        vTab.stepOcc(occNew, s09.occSlot, volume)
+        s09.occKey  := occKey
+        s09.occSlot := slotIdx
+    // ── E8 · M11 auction context (OPTIONAL-OFF; 1m-1H charts): the trading day's profile estimate ──────────────
+    if useAuc and intraOK and chSec >= 60
+        s11.aucStep(tdIdx, wV)
+    // ── E9 · M16 regime (descriptive) and M15 registry snapshot (ARCH §4.2 E9; weight 0 on every row) ──────────
+    int shAgeNow = na(s09.lastShock) ? na : bar_index - s09.lastShock
+    s16.regStep(vNow, terc, s08.trS, shAgeNow, hPlan)
+    // DQ-06: the worst subsystem state (ARCH §6.3): price data and its unit, chart type, the event list (EMPTY or
+    // STALE = UNAVAILABLE → DEGRADED, "event risk unknown") and the volatility WARMUP (INSUFFICIENT → WARMING)
+    int dqWorst = math.max(dqData, dqChart, evList == EVL_OK ? DQ_OK : DQ_DEGRADED, vNow == VS_WARMUP ? DQ_WARMING : DQ_OK)
+    fxReg.setRow(FX_A, atr14, dqA)
+    fxReg.setRow(FX_ABAR, atr100, dqAbar)
+    fxReg.setRow(FX_LVR, lvr, math.max(dqA, dqAbar))
+    fxReg.setRow(FX_DQ, dqWorst, DQ_VALID)
+    fxReg.setRow(FX_STR, s03s.b, s03s.b == 0 ? DQ_NEUTRAL : DQ_VALID)
+    fxReg.setRow(FX_TRD, s08.trS, na(s08.trS) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_PI, volPi, na(volPi) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_VST, vNow, vNow == VS_WARMUP ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_TERC, terc, na(terc) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_SHOCK, shAgeNow, atrL > 0 ? DQ_VALID : na(atrL) ? DQ_INSUFFICIENT : DQ_INVALID)
+    fxReg.setRow(FX_WV, wV, bar_index < WV_FROM ? DQ_INSUFFICIENT : na(volume) ? DQ_MISSING : DQ_VALID)
+    fxReg.setRow(FX_HTF, sH, qH == 1 ? DQ_VALID : DQ_UNAVAILABLE)
+    fxReg.setRow(FX_STF, sS, qS == 1 ? DQ_VALID : DQ_UNAVAILABLE)
+    fxReg.setRow(FX_EXE, sE, qE == 1 ? DQ_VALID : DQ_UNAVAILABLE)
+    fxReg.setRow(FX_SLOT, slotIdx, hasSlots ? DQ_VALID : DQ_UNAVAILABLE)
+    fxReg.setRow(FX_THINW, thinWin ? 1 : 0, DQ_VALID)
+    fxReg.setRow(FX_BRK, brkN, brkOK ? DQ_VALID : DQ_UNAVAILABLE)
+    fxReg.setRow(FX_EVT, evDecision, evList == EVL_OK ? DQ_VALID : DQ_UNAVAILABLE)
 
     // ── 17 · distances (L2; S10 replaces the interim rank with M17) ─────────
     // d = abs(P − C)/A in chart ATR, k = abs(P − C) in ticks (DOL §2). The interim rank key is score = −d: the nearest
@@ -4209,6 +4628,8 @@ if barstate.isconfirmed and dataOK
     // The ρ priors follow the rows in use: rung 0 is the Scalping ladder (1H / 15m / 5m, E11 §5.4's Scalping
     // priors); every other rung and Custom take the Day priors (ARCH §17.2).
     s18.stepE11(qH, sH, qS, sS, qE, sE, rung == 0 ? RHO_HS_S : RHO_HS_D, rung == 0 ? RHO_SE_S : RHO_SE_D, rung == 0 ? RHO_HE_S : RHO_HE_D)
+    // HTF-03, M18's registry row (FEATURE_REGISTRY HTF-03: undefined when no context row is valid)
+    fxReg.setRow(FX_AC, s18.ac, na(s18.ac) ? DQ_UNAVAILABLE : DQ_VALID)
 
     // ── 20 · ledger: grade every H-bar window in which a DOL was asserted ─
     if useLedger and not na(activeLv) and bar_index >= warmup
@@ -4231,6 +4652,14 @@ int   trState = s08.trS
 // The engine ran on this bar, so the machines' event fields (brk, lvl, rc) belong to it. On a bar it skips (the
 // realtime bar before its close, a bar without valid data) they still hold the last engine bar's events.
 bool  e4Ran   = barstate.isconfirmed and dataOK
+
+// ── M09 / M10 / M11 / M16 / M15 interfaces (BUILD_PLAN S9; ARCH §3.1 rows 09-11, 15-16): read-only, weight 0 ──────
+// pctDs, pctRaw, π (volPi), the tercile terc, wV, rvol and thinFlag are the §10 series of this bar; vState, shockAge,
+// the regime label and event, Q_reg, the auction estimate and the registry snapshot fxReg are the engine state as of
+// the last engine bar. vState gates exactly one thing from S14 on: no marker in EXPANDED or WARMUP (N5).
+int    vState    = s09.warm ? s09.hs : VS_WARMUP
+int    shockAge  = na(s09.lastShock) ? na : bar_index - s09.lastShock
+string regimeLbl = s16.lbl
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE READOUTS
@@ -4422,6 +4851,9 @@ plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
 plot(dolDistOut, "DOL Dist ATR [L2]", color = cAbove, display = display.data_window, precision = 2)
 plot(hitOut, "Ledger hit rate [R]", color = cAbove, display = display.data_window, precision = 3)
 plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
+// ARCH §13.6 row 16: π as of the last engine bar, held on the unconfirmed bar (§4.3 V5; §20.2 R-49). A percentile
+// 0-100 of this chart's own history (L2 measurement), not a probability: no percent sign (ARCH §7.3 L-PCT).
+plot(s09.piEng, "Vol percentile [L2]", color = cGhost, display = display.data_window, precision = 2)
 // transient parity plots (BUILD_PLAN §1: listed in STEP_LOG.md, removed by S20). S5 retired 12 of the S2-S4 ones to
 // fit its own under the 31-plot transient cap (ARCH §16.2): "PARITY S2 Nearest In-Band", the eight "PARITY S3 …"
 // plots (ATR14, ATR100, lvr, GAP, HOLE, integInH, dataOK, tau) and "PARITY S4 PMH / PML / new M"; their gates passed
@@ -4430,31 +4862,10 @@ plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
 // "PARITY S5 Ac / neff" (the M18 readouts of those rows) for its fifteen: their gates passed at S4 and S5, and
 // ref_s4_htf_levels.py and ref_s5_structure.py still export them. S7 retired the fifteen "PARITY S5 …" plots (pivots,
 // I(3) / S(5) breaks, sStr, protH / protL, trState, rc, box edges) for its nine: their gate passed at S5 (exact on
-// every bar, behavioural/S5.sh) and ref_s5_structure.py still exports them.
+// every bar, behavioural/S5.sh) and ref_s5_structure.py still exports them. S9 retired the fifteen "PARITY S6 …" plots
+// (sessIn, sessFinHx / Lx / Code, slotIdx, thinWin, brkN, brkK1-3, brkT, ev, evList, evParsed, evRejected) for its
+// fourteen: their gate passed at S6 (exact on every bar, behavioural/S6.sh) and ref_s6_sessions.py still exports them.
 plot(parPx, "PARITY S2 DOL Price", color = cGhost, display = display.data_window)
-// PARITY S6 (BUILD_PLAN S6 acceptance; behavioural/S6.sh compares them with ref_s6_sessions.py, exact on every bar;
-// S20 removes them). sessIn: bit id - 1 = the bar opens inside session id (1 Asia, 2 London, 3 NY AM, 4 NY PM,
-// 5 custom, 6 opening range; the last two OFF by default). The instance finalised on this bar (two on one bar: the later end): code 10·id + method (2 EXACT grid,
-// 1 EXACT via R7, 0 APPROX), its high and low only when EXACT. Breaks: count, the first three offsets k and the packed
-// types 100·T1 + 10·T2 + T3 (1 HALT, 2 WEEKEND, 3 OVERNIGHT). ev: 1000·decision + 100·entry 1 + 10·entry 2 + in-horizon
-// (2 POOR, 1 MARGINAL). evList: 0 OK, 1 EMPTY, 2 STALE. evParsed / evRejected: "events: n read, m rejected".
-bool  s6Fin  = m12Ran and not na(s12.finCode)
-bool  s6Ex   = s6Fin and s12.finCode % 10 >= SM_LTF
-plot(sessIn, "PARITY S6 sessIn [L3]", color = cGhost, display = display.data_window)
-plot(s6Ex ? s12.finH : na, "PARITY S6 sessFinHx [L1]", color = cGhost, display = display.data_window)
-plot(s6Ex ? s12.finL : na, "PARITY S6 sessFinLx [L1]", color = cGhost, display = display.data_window)
-plot(s6Fin ? s12.finCode : na, "PARITY S6 sessFinCode [L3]", color = cGhost, display = display.data_window)
-plot(slotIdx, "PARITY S6 slotIdx [L3]", color = cGhost, display = display.data_window)
-plot(thinWin ? 1 : 0, "PARITY S6 thinWin [L3]", color = cGhost, display = display.data_window)
-plot(brkN, "PARITY S6 brkN [L3]", color = cGhost, display = display.data_window)
-plot(brkK1, "PARITY S6 brkK1 [L3]", color = cGhost, display = display.data_window)
-plot(brkK2, "PARITY S6 brkK2 [L3]", color = cGhost, display = display.data_window)
-plot(brkK3, "PARITY S6 brkK3 [L3]", color = cGhost, display = display.data_window)
-plot(brkT, "PARITY S6 brkT [L3]", color = cGhost, display = display.data_window)
-plot(evPack, "PARITY S6 ev [L3]", color = cGhost, display = display.data_window)
-plot(evList, "PARITY S6 evList [L3]", color = cGhost, display = display.data_window)
-plot(evParsed, "PARITY S6 evParsed [L1]", color = cGhost, display = display.data_window)
-plot(evRejected, "PARITY S6 evRejected [L1]", color = cGhost, display = display.data_window)
 // PARITY S7 (BUILD_PLAN S7 acceptance; behavioural/S7.sh; S20 removes them): the four asserts of §13 E7 (0 on every
 // engine bar) and the sizes of lqPool (<= 40), lqReg (<= 60), imPark (<= 30), lqRegions (<= 40) and the dead-keys
 // ring (<= 64) after E6 / E7. na on a bar the engine skips.
@@ -4489,3 +4900,22 @@ plot(e4Ran ? s06.inv1 + s06.inv3 + s06.inv4 + s06.inv6 + s06.badSt + dbgDup8 : n
 plot(e4Ran ? lqWatch.size() : na, "PARITY S8 nWatch [L1]", color = cGhost, display = display.data_window)
 plot(e4Ran ? math.min(s07.nNew, 9) + 10 * math.min(s07.nVoid, 9) + 100 * math.min(s07.nInv, 9) + 1000 * math.min(s07.nAbs, 9) + 10000 * math.min(s07.nDrop, 9) + 100000 * math.min(s07.nAge, 9) : na, "PARITY S8 im [L3]", color = cGhost, display = display.data_window)
 plot(e4Ran ? imFvg.size() + 100 * imIfvg.size() : na, "PARITY S8 nZone [L1]", color = cGhost, display = display.data_window)
+// PARITY S9 (BUILD_PLAN S9 acceptance; behavioural/S9.sh compares them with ref_s9_vol.py and a Python twin of M11;
+// S20 removes them). The §10 series pctDs, pctRaw, dsX (the deseasonalised RMA 14), slotN (sessions in the bar's TR
+// slot, as of t−1), terc, wV, rvol and thinFlag; the engine state vState (−1 WARMUP, 0 COMPRESSED, 1 NORMAL,
+// 2 EXPANDED), qReg and shockAge; the M11 estimate of the last completed trading day (useAuc ON only): POC and the
+// value-area edges. Constant colour cGhost.
+plot(pctDs, "PARITY S9 pctDs [L2]", color = cGhost, display = display.data_window)
+plot(pctRaw, "PARITY S9 pctRaw [L2]", color = cGhost, display = display.data_window)
+plot(dsX, "PARITY S9 dsX [L2]", color = cGhost, display = display.data_window)
+plot(slotN, "PARITY S9 slotN [L2]", color = cGhost, display = display.data_window)
+plot(vState, "PARITY S9 vState [L4]", color = cGhost, display = display.data_window)
+plot(terc, "PARITY S9 terc [L2]", color = cGhost, display = display.data_window)
+plot(s16.qReg, "PARITY S9 qReg [L2]", color = cGhost, display = display.data_window)
+plot(shockAge, "PARITY S9 shockAge [L3]", color = cGhost, display = display.data_window)
+plot(wV, "PARITY S9 wV [L2]", color = cGhost, display = display.data_window)
+plot(rvol, "PARITY S9 rvol [L2]", color = cGhost, display = display.data_window)
+plot(thinFlag, "PARITY S9 thinFlag [L2]", color = cGhost, display = display.data_window)
+plot(s11.poc, "PARITY S9 aucPoc [L2]", color = cGhost, display = display.data_window)
+plot(s11.vaLo, "PARITY S9 aucVaLo [L2]", color = cGhost, display = display.data_window)
+plot(s11.vaHi, "PARITY S9 aucVaHi [L2]", color = cGhost, display = display.data_window)
