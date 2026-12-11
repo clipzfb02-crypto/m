@@ -10,3 +10,5 @@
 {"type":"started","key":"v2:54562869f91c5996062c5be1ade5cd783b94fcc95997269242e5620608e131f7","agentId":"a74ea460222ee83ec","label":"verify:export-checker","phase":"Verify"}
 {"type":"started","key":"v2:b65f071a608a889007f285227ad019b8980d1b8010841b463dff287c690410ec","agentId":"a927b0df5489bbf85","label":"verify:tv9","phase":"Verify"}
 {"type":"started","key":"v2:f1ea163b1ec6f9323047f3d86eb90d3548c202fb1e028cbee093f645660d9e2f","agentId":"a788ae0104db18cb1","label":"critic:round2","phase":"Critic"}
+{"type":"started","key":"v2:72668f42931416f7827b6243d105811d21bfa2550bb4bb5f5d19e135eb7f49c0","agentId":"a8c43007d3fe93dc4","label":"build:export","phase":"Build"}
+{"type":"started","key":"v2:e5581ff0b9362d6fa6f8185c4c1a2f22323bea6ea54e3a20518f0c2db4e0d3b5","agentId":"a4909d92b8dd8a604","label":"build:tv9-B","phase":"Build"}
