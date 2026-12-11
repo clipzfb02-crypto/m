@@ -29,3 +29,5 @@
 {"type":"started","key":"v2:94e3e01f7dd72f74134c5ce7dc8e96e163e9396bb1a71229310722d1322a8934","agentId":"a1120337f939f65ba","label":"verify:agent-01+agent-10","phase":"Verify"}
 {"type":"started","key":"v2:cb8fb829e0c27f80fded96274c8274b212040a9e0ba2addb4370776ac9427f0a","agentId":"a6c344bfa09715e90","label":"synthesis","phase":"Synthesis"}
 {"type":"started","key":"v2:42a560f1105f910abec950405e0b82193af8809935c841731386b4ed57ad3623","agentId":"a9b59ee52e2fd832d","label":"critic:p3b","phase":"Critic"}
+{"type":"started","key":"v2:ee8c42b76e902af36f4375761bd20c9c05c4cca62028d81b5a25f8dac03daeba","agentId":"af76d2c810aacb58b","label":"verify:kb-micro-exec-volume+agent-02","phase":"Verify"}
+{"type":"started","key":"v2:57b72372e3bc61944dad362d360acfe3a99820b475256cc6b79bcbc6dee1ef62","agentId":"ab6f041b686fb1fcd","label":"kb:kb-liquidity-ict-wyckoff","phase":"Write"}
