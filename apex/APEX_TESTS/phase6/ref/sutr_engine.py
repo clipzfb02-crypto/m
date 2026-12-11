@@ -31,7 +31,7 @@ import datetime as _dt
 import importlib.util
 import os
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -434,8 +434,49 @@ def _m21(o: BarOutputs, attr: str) -> float:
     return NaN if v is None else float(v)
 
 
+#: ARCH §20.2 R-93 caps of the R-67 start-point export: near-set slots per side (K >= 32; the pool cap of 40 bounds
+#: n_sigma, so K = 40 cannot overflow) and decision-record slots per engine bar (M >= 16, the S9 probe's value).
+#: Scenario keys "r67_near_k" / "r67_dec_m" override them (tests). n > K or m > M: an overflow, that export is
+#: unrecorded (None) and its count and overflow flag are still recorded (fail-closed, R-67 safeguards).
+R67_NEAR_K = 40
+R67_DEC_M = 16
+#: element order of the export tuples (sutr_ranking.SEL_FIELDS / NEAR_FIELDS; sutr_liquidity M04OutX.decisions)
+R67_SEL_FIELDS = ("kind", "keyTk", "formT", "wS", "state", "price", "src")
+R67_NEAR_FIELDS = ("src", "kind", "state", "price")
+R67_DEC_FIELDS = ("kind", "keyTk", "formT", "rule", "q", "u")
+
+
+def _r67_cap(c: RunContext, name: str, default: int) -> int:
+    v = (c.scenario or {}).get(name, default)
+    if isinstance(v, bool) or not isinstance(v, (int, np.integer)) or int(v) < 1:
+        raise ValueError(f"scenario[{name!r}] must be a positive int, got {v!r}")
+    return int(v)
+
+
+def _r67(out: Any, attr: str, side: Optional[int] = None, default: Any = None) -> Any:
+    """An R-67 export attribute of an M17Out / M04Out (per side when `side`); `default` for a provider that does not
+    export it (stub modules of the scaffold tests; the SUT-R providers always do)."""
+    v = getattr(out, attr, None)
+    if v is None:
+        return default
+    return v[side] if side is not None else v
+
+
+def _r67_near(c: RunContext, o: BarOutputs, side: int) -> Any:
+    m = _r67(o.m17, "near", side, ())
+    return None if len(m) > _r67_cap(c, "r67_near_k", R67_NEAR_K) else m
+
+
+def _r67_dec(c: RunContext, o: BarOutputs) -> Any:
+    d = _r67(o.m04, "decisions", None, ())
+    if not d:
+        return ()
+    return None if len(d) > _r67_cap(c, "r67_dec_m", R67_DEC_M) else tuple(d)
+
+
 DW = "ARCH §13.6"
 PR = "VALIDATION_PLAN §1.3 probe (title provisional, AI-R6)"
+R67 = "ARCH §20.2 R-67 / R-93 start-point export"
 VP3 = "VALIDATION_PLAN VP-C3"
 RECORD_FIELDS: Tuple[RecField, ...] = (
     # ---- the 18 data-window plots of ARCH §13.6, in table order, exact titles --------------------------------------
@@ -578,7 +619,50 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("crrPDn", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, -1, "crrP"), plot=False, src=VP3 + " M22"),
     RecField("cmrH", "", PERSIST, "E13", lambda c, e, b, o: float(o.m22.cmrH), plot=False, src=VP3 + " M22 CMR_H"),
     RecField("atr200", "", SERIES, "A", lambda c, e, b, o: b.s("atr200"), plot=False,
-             src="ARCH §20.2 R-67 start-point units (ATR14 = row 29, atrE = row 64)"),
+             src="ARCH §20.2 R-67 start-point units (ATR14 = row 29, atrE = row 66)"),
+    # ---- ARCH §20.2 R-67 / R-93 start-point export (record-only; README "R-67 start-point export") -----------------
+    # selection inputs per side: R67_SEL_FIELDS tuple or None; PERSIST = the last engine bar's export (R-93)
+    RecField("r67TUp", "", PERSIST, "E10", lambda c, e, b, o: _r67(o.m17, "selT", 1), None, plot=False,
+             src=R67 + ": displayed target T+ after F-30b"),
+    RecField("r67TDn", "", PERSIST, "E10", lambda c, e, b, o: _r67(o.m17, "selT", -1), None, plot=False,
+             src=R67 + ": displayed target T- after F-30b"),
+    RecField("r67CUp", "", PERSIST, "E10", lambda c, e, b, o: _r67(o.m17, "selC", 1), None, plot=False,
+             src=R67 + ": nearest in-band live candidate c+"),
+    RecField("r67CDn", "", PERSIST, "E10", lambda c, e, b, o: _r67(o.m17, "selC", -1), None, plot=False,
+             src=R67 + ": nearest in-band live candidate c-"),
+    RecField("r67KUp", "", PERSIST, "E10", lambda c, e, b, o: _r67(o.m17, "selK", 1), None, plot=False,
+             src=R67 + ": 2-bar challenger kappa+ (c+'s fields), None = none"),
+    RecField("r67KDn", "", PERSIST, "E10", lambda c, e, b, o: _r67(o.m17, "selK", -1), None, plot=False,
+             src=R67 + ": 2-bar challenger kappa- (c-'s fields), None = none"),
+    RecField("r67ChUp", "", PERSIST, "E10", lambda c, e, b, o: int(_r67(o.m17, "chalCount", 1, 0)), 0, plot=False,
+             src=R67 + ": challenger count ch+ (BALANCED 0/1, FAST 0)"),
+    RecField("r67ChDn", "", PERSIST, "E10", lambda c, e, b, o: int(_r67(o.m17, "chalCount", -1, 0)), 0, plot=False,
+             src=R67 + ": challenger count ch- (BALANCED 0/1, FAST 0)"),
+    # near sets per side: a sorted tuple of R67_NEAR_FIELDS tuples (a set), None on overflow; count; overflow flag
+    RecField("r67NearUp", "", PERSIST, "E10", lambda c, e, b, o: _r67_near(c, o, 1), (), plot=False,
+             src=R67 + ": near set side +1 (st 4/5/6/11, d <= 6.6)"),
+    RecField("r67NearDn", "", PERSIST, "E10", lambda c, e, b, o: _r67_near(c, o, -1), (), plot=False,
+             src=R67 + ": near set side -1 (st 4/5/6/11, d <= 6.6)"),
+    RecField("r67NearNUp", "", PERSIST, "E10", lambda c, e, b, o: len(_r67(o.m17, "near", 1, ())), 0, plot=False,
+             src=R67 + ": n+ (members, also when > K)"),
+    RecField("r67NearNDn", "", PERSIST, "E10", lambda c, e, b, o: len(_r67(o.m17, "near", -1, ())), 0, plot=False,
+             src=R67 + ": n- (members, also when > K)"),
+    RecField("r67NearOvfUp", "", PERSIST, "E10", lambda c, e, b, o: int(_r67_near(c, o, 1) is None), 0, plot=False,
+             src=R67 + ": n+ > K (near set unrecorded)"),
+    RecField("r67NearOvfDn", "", PERSIST, "E10", lambda c, e, b, o: int(_r67_near(c, o, -1) is None), 0, plot=False,
+             src=R67 + ": n- > K (near set unrecorded)"),
+    # decision records of the engine bar: a tuple of R67_DEC_FIELDS tuples in execution order, None on overflow;
+    # EVENT = none on a non-engine bar (both ran flags 0)
+    RecField("r67Dec", "", EVENT, "E6", lambda c, e, b, o: _r67_dec(c, o), (), plot=False,
+             src=R67 + ": decision records (rule 1 registry re-entry, 2 park re-entry, 3 ejection)"),
+    RecField("r67DecN", "", EVENT, "E6", lambda c, e, b, o: len(_r67(o.m04, "decisions", None, ())), 0, plot=False,
+             src=R67 + ": m (all decisions on t, also when > M)"),
+    RecField("r67DecOvf", "", EVENT, "E6", lambda c, e, b, o: int(_r67_dec(c, o) is None), 0, plot=False,
+             src=R67 + ": m > M (no decision on t recorded)"),
+    RecField("r67ReRan", "", EVENT, "E6", lambda c, e, b, o: int(bool(_r67(o.m04, "reRan", None, False))), 0, plot=False,
+             src=R67 + ": registry re-entry pass ran (tau mod 5 = 0 or a push)"),
+    RecField("r67EjRan", "", EVENT, "E6", lambda c, e, b, o: int(bool(_r67(o.m04, "ejRan", None, False))), 0, plot=False,
+             src=R67 + ": ejection pass ran (every engine bar; park re-entry too)"),
 )
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
 
@@ -701,13 +785,34 @@ def _month_close(t_ms: np.ndarray, months: int) -> np.ndarray:
     return out
 
 
+#: ECR-1 later start: the Phase A series of these modules are request.security series, computed on the history before
+#: the later start and cut there (run_pinets.mjs --skip keeps rows [0, skip) only to aggregate the HTFs)
+HISTORY_SERIES = ("M13",)
+
+
+def _skip_of(skip: Any, sc: Dict[str, Any], n: int) -> int:
+    s = sc.get("skip", 0) if skip is None else skip
+    if isinstance(s, bool) or not isinstance(s, (int, np.integer)) or int(s) < 0:
+        raise ValueError(f"skip must be an int >= 0, got {s!r}")
+    if int(s) >= n:
+        raise ValueError(f"skip {int(s)} leaves no bars of {n}")
+    return int(s)
+
+
 def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confirmed: Union[bool, Sequence[bool]] = True,
-                  inputs: Union[None, Inputs, Dict[str, Any]] = None, registry: Optional[Registry] = None) -> RunContext:
+                  inputs: Union[None, Inputs, Dict[str, Any]] = None, registry: Optional[Registry] = None,
+                  skip: Optional[int] = None) -> RunContext:
+    """The run context. skip = s > 0 is ECR-1's later start (run_pinets.mjs --skip; repaint_test --mode start): the
+    run starts at candle s as if the chart's first bar were candle s (bar_index 0, Pine `var` initialisation, every
+    chart series seeded there: ATR14, ATR200, atrE, pivots, sessions, ...). Only the request.security series
+    (HISTORY_SERIES) see candles [0, s), which aggregate their HTF bars (sutr_engine Engine.phase_a_series). `confirmed`
+    flags, when a sequence, are per candle of `candles`. skip None reads scenario['skip'] (default 0)."""
     sc = dict(scenario or {})
     a = _arrays(candles)
     n = len(a["time"])
     if n == 0:
         raise ValueError("no bars")
+    s0 = _skip_of(skip, sc, n)
     tf = str(sc.get("tf") or _infer_tf(a["time"]))
     tf_sec = tf_seconds(tf)
     tf_ms = tf_sec * 1000
@@ -736,13 +841,58 @@ def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confi
         ct = _month_close(a["time"], max(1, int(round(tf_sec / 2_628_003))))
     else:
         ct = a["time"] + tf_ms
+    ct = np.asarray(ct, dtype=np.int64)
     reg = registry or Registry()
+    prov: Dict[str, Any] = {"_registry": reg}
+    if s0:
+        # ECR-1: the full candles stay as the request.security history; the chart starts at candle s0
+        prov["_history"] = {"skip": s0, "n": n, "time": a["time"], "closeTime": ct, "open": a["open"],
+                            "high": a["high"], "low": a["low"], "close": a["close"], "volume": a["volume"],
+                            "confirmed": conf}
+        a = {k: (None if v is None else v[s0:]) for k, v in a.items()}
+        ct, conf, n = ct[s0:], conf[s0:], n - s0
     ctx = RunContext(n=n, tf=tf, tfSec=tf_sec, tfMs=tf_ms, sym=sym, inputs=inp, mode=int(Mode[inp.mode]), H=H,
-                     hNote=note, hc=hc, time=a["time"], closeTime=np.asarray(ct, dtype=np.int64), open=a["open"],
+                     hNote=note, hc=hc, time=a["time"], closeTime=ct, open=a["open"],
                      high=a["high"], low=a["low"], close=a["close"], volume=a["volume"], confirmed=conf, scenario=sc,
-                     lower=_lower_loader(sc, int(a["time"][0]), int(np.asarray(ct)[-1])),
-                     providers={"_registry": reg})
+                     lower=_lower_loader(sc, int(a["time"][0]), int(ct[-1])),
+                     providers=prov)
     return ctx
+
+
+_REL_EQUAL = 1.0    # sutr_htf REL_CODE["equal"]: a level TF equal to the chart TF (tests check it)
+
+
+def m13_later_start(cols: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """ECR-1: M13's Phase A columns computed on the history and cut at the later start -> the columns of a chart whose
+    first bar is the later start. Every M13 column is pointwise in the chart bar (the [1] HTF bar found from that
+    bar's own open and close, its age, its q and s), except two that read the chart's own previous bar:
+      (a) a D/W/M level whose TF equals the chart TF reads the chart's high[1], low[1], time[1] (security.ts shortcut;
+          sutr_htf R4-R6): na on the later run's first bar;
+      (b) every new-period flag is `t1 != t1[1]` on the chart (MATH F-26, na compares false): the later run's first
+          bar is never new, and (a)'s levels are not new on its second bar either.
+    So (a) blanks bar 0 of those levels and (b) recomputes every flag from the cut t1 (ref_s4 new_period, the
+    function series_m13 itself uses). tests/test_r67_export.py checks the result against series_m13 run on the later
+    chart with ref_s4's native `history` (HtfProvider(history=...), the harness model)."""
+    p5 = os.path.normpath(os.path.join(HERE, "..", "..", "phase5", "ref"))
+    if p5 not in sys.path:
+        sys.path.insert(0, p5)
+    import ref_s4_htf_levels as s4  # noqa: WPS433  (Phase 5 reference; VALIDATION_PLAN §1.1 allows importing it)
+    out = {k: np.array(v, dtype=np.float64, copy=True) for k, v in cols.items()}
+    for pre in ("pd", "pw", "pm"):
+        rel = out.get(f"m13_{pre}Rel")
+        if rel is not None and len(rel) and rel[0] == _REL_EQUAL:
+            for c in ("H", "L", "T"):
+                if f"m13_{pre}{c}" in out:
+                    out[f"m13_{pre}{c}"][0] = NaN
+        if f"m13_{pre}New" in out and f"m13_{pre}T" in out:
+            out[f"m13_{pre}New"] = s4.new_period(out[f"m13_{pre}T"], "docs").astype(np.float64)
+    for name in list(out):
+        if name.startswith("m13_new"):
+            t1 = out.get("m13_t1" + name[len("m13_new"):])
+            if t1 is None:
+                raise ContractError(f"M13 series {name!r} has no t1 column to recompute it from at a later start")
+            out[name] = s4.new_period(t1, "docs").astype(np.float64)
+    return out
 
 
 # =====================================================================================================================
@@ -828,15 +978,32 @@ class Engine:
         ctx.series[name] = arr
         ctx.seriesOwner[name] = module
 
+    def _history_series(self, m: str, f: Callable[[RunContext], Dict[str, np.ndarray]]) -> Dict[str, np.ndarray]:
+        """ECR-1 later start: a request.security module's series on the full history, cut at the later start."""
+        h = self.ctx.providers["_history"]
+        s0 = int(h["skip"])
+        hctx = replace(self.ctx, n=int(h["n"]), time=h["time"], closeTime=h["closeTime"], open=h["open"],
+                       high=h["high"], low=h["low"], close=h["close"], volume=h["volume"], confirmed=h["confirmed"],
+                       series={}, seriesOwner={}, providers={"_registry": self.reg})
+        got = f(hctx)
+        if not isinstance(got, dict):
+            raise ContractError(f"{m} series_{m.lower()} must return Dict[str, np.ndarray]")
+        cut = {k: np.asarray(v)[s0:] for k, v in got.items()}
+        if m == "M13":
+            cut = m13_later_start(cut)
+        return cut
+
     def phase_a_series(self) -> None:
-        """ARCH §4.1: every history-dependent built-in at global scope; here as whole-run causal arrays."""
+        """ARCH §4.1: every history-dependent built-in at global scope; here as whole-run causal arrays. At a later
+        start (ECR-1) the HISTORY_SERIES modules read the candles before it; every other series starts at bar 0."""
+        later = "_history" in self.ctx.providers
         for m in SERIES_ORDER:
             if not self._active(_first_step(m)):
                 continue
             f = self.reg.fn(m, f"series_{m.lower()}")
             if f is None:
                 continue
-            got = f(self.ctx)
+            got = self._history_series(m, f) if (later and m in HISTORY_SERIES) else f(self.ctx)
             if not isinstance(got, dict):
                 raise ContractError(f"{m} series_{m.lower()} must return Dict[str, np.ndarray]")
             for name, values in got.items():
@@ -999,9 +1166,11 @@ class Engine:
 
     def meta(self) -> Dict[str, Any]:
         ctx = self.ctx
+        h = ctx.providers.get("_history")
         return {"sutr_version": SUTR_VERSION, "tf": ctx.tf, "tfSec": ctx.tfSec, "symbol": ctx.sym.tickerid,
                 "mode": Mode(ctx.mode).name, "H": ctx.H, "hNote": ctx.hNote, "hc": asdict(ctx.hc),
                 "inputs": asdict(ctx.inputs), "n": ctx.n, "engineBars": self.engine_bars, "upto": self.upto,
+                "skip": int(h["skip"]) if h else 0, "firstTime": int(ctx.time[0]),
                 "excluded": {m: p.excluded for m, p in PROVIDERS.items() if p.excluded},
                 "seriesOwner": dict(ctx.seriesOwner), "audit": self.audit}
 
@@ -1013,7 +1182,8 @@ class Engine:
 
 def run(candles: Any, scenario: Optional[Dict[str, Any]] = None, confirmed: Union[bool, Sequence[bool]] = True, *,
         inputs: Union[None, Inputs, Dict[str, Any]] = None, providers: Optional[Dict[str, Any]] = None,
-        ref_dir: Optional[str] = None, upto: Optional[str] = None, trace: Optional[list] = None) -> Dict[str, Any]:
+        ref_dir: Optional[str] = None, upto: Optional[str] = None, trace: Optional[list] = None,
+        skip: Optional[int] = None) -> Dict[str, Any]:
     """Run SUT-R over `candles` (VALIDATION_PLAN §1.1; run_python_ref.py interface).
 
     inputs     Inputs, or a dict of overrides by field name or ARCH §17.5 title (also read from scenario['inputs']).
@@ -1022,12 +1192,15 @@ def run(candles: Any, scenario: Optional[Dict[str, Any]] = None, confirmed: Unio
     upto       run Phase B only up to this engine step ('E0'..'E17'); Phase C, the live section and drawings are
                skipped and the record holds only fields produced at or before that step (meta['upto'] says so).
     trace      a list to receive (bar, step, module, function) for every call (call-order tests).
+    skip       ECR-1 later start s (default scenario['skip'], else 0): the run starts at candle s as if it were the
+               chart's first bar; only the request.security series (M13) see candles [0, s) (build_context). Output
+               bar j is candle s + j; meta['skip'] and meta['firstTime'] say so.
     """
     ov = dict((scenario or {}).get("inputs") or {})
     if isinstance(inputs, dict):
         ov.update(inputs)
     inp = inputs if isinstance(inputs, Inputs) else (ov or None)
-    ctx = build_context(candles, scenario, confirmed, inp, Registry(ref_dir, providers))
+    ctx = build_context(candles, scenario, confirmed, inp, Registry(ref_dir, providers), skip=skip)
     eng = Engine(ctx, upto=upto, trace=trace is not None)
     out = eng.run()
     if trace is not None:

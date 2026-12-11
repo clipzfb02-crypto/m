@@ -21,7 +21,22 @@ for "3 -> 4 at insertion + 1"), winStart/winEnd (the print's candle or window, f
 anchorT and insPrice (the price at insertion; M06 inv2_mergeTol tells an outward merge from a missed merge);
 ExtX adds confBar, anchorBar, winEnd and rcExtra; ZoneX adds lastBar (void-merge run), nIn and invBar (iFVG upkeep);
 M07OutX adds voidMerged (the zone-bound updates M04 applies to the Liq it owns) and counters; M04OutX adds pushed,
-reentered, parked, deadSkipped and holeSkipped.
+reentered, parked, deadSkipped and holeSkipped, and the ARCH §20.2 R-93 decision records (`decisions`, `reRan`,
+`ejRan`).
+
+R-67 START-POINT EXPORT (ARCH §20.2 R-67, R-93; record-only, no output reads it): every Liq gets wT0/wT1/wS at
+creation (sutr_types.Liq) and every registry Ext gets wT0/wT1, copied into the Liq on re-entry and never changed by a
+merge, an outer print or a crop. Chart swing: wS = time[i - 5] (i the pivot bar), no window; chart FVG: wS =
+time[t - 2] (the first candle), no window; NR7 range edge: [time[t0 - 9], time_close of the freeze bar), wS = wT0;
+HTF FVG: wT0 = the middle candle's open, wS = wT0; STF/HTF pivot: wT0 = the pivot row bar's open (formT), wS = wT0;
+PD/PW/PM: [the period's open, the arrival bar's time); session and OR: [S, E). wT1 of STF/HTF pivots and HTF FVGs
+is still formT + tfSec (= winEnd): R-93 wants the next row bar's open, which M13 does not deliver (README "Open
+items"). M04 records one decision per effectual R-53 threshold decision, in execution order (DOL §3.5): rule 1
+registry re-entry (an lqReg entry with q <= 10 u inserted, or merged with a field change; the entry's key), rule 2
+park re-entry, rule 3 ejection (q > 15 u), each as (kind, keyTk, formT, rule, q = abs(P - C_t), u = atrE_t). No
+record for a full-pool or dead-key refusal or a no-op re-merge. reRan = the registry re-entry pass ran (tau mod 5 =
+0 or a push on t); ejRan = True on every engine bar (ejection and park re-entry run on every bar; with atrE na their
+tests are false).
 
 READINGS CHOSEN where ARCH is silent, ambiguous or contradicts itself (each is also an archIssue in the Phase 6 report
 and README "Open items"; the constant that selects the reading is named in brackets):
@@ -161,6 +176,8 @@ FVG_Q_WEIGHTS = (0.40, 0.20, 0.20, 0.20)   # MATH F-11b: body, body/range, gap, 
 FVG_GAP_ATR = 0.75                # MATH F-11b gap term: min(1, gap / (0.75 A''))
 FVG_BOS_BARS = 3                  # MATH F-11b: 1[t - bosUpBar <= 3]
 HOLE_BLOCKS_ARRIVAL = True        # R-L12
+#: ARCH §20.2 R-93 decision-record rule codes (R-67 cause U): 1 registry re-entry, 2 park re-entry, 3 ejection
+DEC_REENTRY_REG, DEC_REENTRY_PARK, DEC_EJECT = 1, 2, 3
 CHART_EQ_SOURCES = frozenset({SRC_SWING, SRC_RANGE})   # R-L10
 
 #: source -> its reason-code bit (DOL §12.3); SRC_SWING_INT and SRC_IMB have none
@@ -271,6 +288,11 @@ class M04OutX(M04Out):
     parked: List[Key] = field(default_factory=list)        # moved to imPark (arrival beyond 15 atrE, or ejection)
     deadSkipped: List[Key] = field(default_factory=list)   # arrivals whose key is already dead (no insert, no push)
     holeSkipped: List[Key] = field(default_factory=list)   # R-L12
+    # ARCH §20.2 R-93 (R-67 start-point export, record-only): the effectual R-53 decisions of this bar in execution
+    # order, each (kind, keyTk, formT, rule, q, u) with rule DEC_*, q = abs(P - C_t) [price], u = atrE_t [price]
+    decisions: List[Tuple[int, int, int, int, float, float]] = field(default_factory=list)
+    reRan: bool = False                                    # the registry re-entry pass ran (tau mod 5 = 0 or a push)
+    ejRan: bool = False                                    # the ejection pass ran (every engine bar)
 
 
 # ---- helpers -------------------------------------------------------------------------------------------------------------
@@ -529,7 +551,8 @@ def htf_zone_liq(ctx: RunContext, bar: BarView, z: Zone) -> LiqX:
     return LiqX(id=-1, kind=z.kind, src=SRC_HTF, side=side, tfSec=int(z.tfSec), price=price, top=top, bottom=bot,
                 formT=int(z.formT), confT=bar.timeClose, anchorBar=ab, confBar=bar.i,
                 keyTk=key_tk(price, ctx.sym.mintick), oTop=otop, oBot=obot, insBar=bar.i, insPrice=price,
-                winStart=int(z.formT), winEnd=int(z.formT) + int(z.tfSec) * 1000, htfZone=True, anchorT=anchor_t)
+                winStart=int(z.formT), winEnd=int(z.formT) + int(z.tfSec) * 1000, htfZone=True, anchorT=anchor_t,
+                wT0=int(z.formT), wT1=int(z.formT) + int(z.tfSec) * 1000, wS=int(z.formT))   # R-93 (wT1: README)
 
 
 def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M07OutX:
@@ -600,7 +623,8 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 liq = LiqX(id=-1, kind=kind, src=SRC_IMB, side=side, tfSec=ctx.tfSec, price=price, top=top,
                            bottom=bot, formT=ft, confT=bar.timeClose, anchorBar=t - 1, confBar=t,
                            keyTk=key_tk(price, ctx.sym.mintick), oTop=top, oBot=bot, insBar=t, insPrice=price,
-                           winStart=ft, winEnd=ft + ctx.tfMs, htfZone=False, anchorT=ft)
+                           winStart=ft, winEnd=ft + ctx.tfMs, htfZone=False, anchorT=ft,
+                           wS=int(ctx.time[t - 2]))  # R-93: the first candle's open (no window)
                 z = ZoneX(kind=kind, dir=d, top=top, bottom=bot, oTop=top, oBot=bot, formT=ft, confT=bar.timeClose,
                           confBar=t, tfSec=ctx.tfSec, ce=(top + bot) / 2.0, formAtr=a, qual=q,
                           liqKey=liq.key() if cand else None, lastBar=t)
@@ -714,8 +738,10 @@ class _Bar04:
 
     def insert_point(self, *, kind: int, side: int, src: int, tf_sec: int, price: float, form_t: int, conf_t: int,
                      conf_bar: int, anchor_bar: int, win_start: int, win_end: int, count_eq: bool, rc_extra: int = 0,
-                     key_ticks: Optional[int] = None, reentry: bool = False) -> Optional[Liq]:
-        """Merge-or-create of a point level that already passed its arrival checks (DOL §3.3 steps 1-3)."""
+                     key_ticks: Optional[int] = None, reentry: bool = False, w_t0: Optional[int] = None,
+                     w_t1: Optional[int] = None, w_s: Optional[int] = None) -> Optional[Liq]:
+        """Merge-or-create of a point level that already passed its arrival checks (DOL §3.3 steps 1-3). w_t0, w_t1,
+        w_s: the R-93 window and window start of a created object (a merge never changes the target's)."""
         S = self.S
         ktk = key_tk(price, self.mt) if key_ticks is None else key_ticks
         key = (kind, ktk, form_t)
@@ -733,7 +759,7 @@ class _Bar04:
         liq = LiqX(id=self.new_id(), kind=kind, src=src, side=side, tfSec=tf_sec, price=price, top=top, bottom=bot,
                    formT=form_t, confT=conf_t, anchorBar=anchor_bar, confBar=conf_bar, keyTk=ktk, oTop=top,
                    oBot=bot, rc=rc, stBar=self.t, insBar=self.t, insPrice=price, winStart=win_start, winEnd=win_end,
-                   htfZone=False, anchorT=win_start)
+                   htfZone=False, anchorT=win_start, wT0=w_t0, wT1=w_t1, wS=w_s)
         S.lqPool.append(liq)
         self.out.inserted.append(key)
         if reentry:
@@ -768,14 +794,15 @@ class _Bar04:
         return True, pb
 
     def chart_point(self, kind: int, side: int, src: int, price: float, form_t: int, anchor_bar: int,
-                    win_start: int, win_end: int, b0: int, count_eq: bool) -> None:
+                    win_start: int, win_end: int, b0: int, count_eq: bool, w_t0: Optional[int] = None,
+                    w_t1: Optional[int] = None, w_s: Optional[int] = None) -> None:
         key = (kind, key_tk(price, self.mt), form_t)
         ok, _ = self.arrival_ok(key, side, price, b0, None)
         if not ok:
             return
         self.insert_point(kind=kind, side=side, src=src, tf_sec=self.ctx.tfSec, price=price, form_t=form_t,
                           conf_t=self.bar.timeClose, conf_bar=self.t, anchor_bar=anchor_bar, win_start=win_start,
-                          win_end=win_end, count_eq=count_eq)
+                          win_end=win_end, count_eq=count_eq, w_t0=w_t0, w_t1=w_t1, w_s=w_s)
 
     def zone_arrival(self, liq: Liq, anchored: bool) -> Optional[Liq]:
         key = liq.key()
@@ -798,10 +825,11 @@ class _Bar04:
         return liq
 
     def push_ext(self, *, kind: int, side: int, src: int, tf_sec: int, price: float, form_t: int, win_end: int,
-                 rc_extra: int = 0, scan_t: Optional[int] = None) -> bool:
+                 rc_extra: int = 0, scan_t: Optional[int] = None, w_t1: Optional[int] = None) -> bool:
         """f_pushExt (DOL §3.4): a registry entry pushed when untraded (arrival guard + anchor scan). The scan starts
         at the end of the formation window, scan_t (pivots: the confirming HTF bar's close; window levels: the
-        window end = win_end); the HOLE test covers the whole window from form_t (ARCH §20.2 R-3, R-11)."""
+        window end = win_end); the HOLE test covers the whole window from form_t (ARCH §20.2 R-3, R-11). The entry's
+        R-93 window is [form_t, w_t1) (w_t1 None: win_end)."""
         S, out = self.S, self.out
         ktk = key_tk(price, self.mt)
         key = (kind, ktk, form_t)
@@ -814,7 +842,7 @@ class _Bar04:
             return False
         S.lqReg.append(ExtX(kind=kind, src=src, side=side, price=price, tfSec=tf_sec, formT=form_t,
                             confT=self.bar.timeClose, keyTk=ktk, anchorT=a_t, confBar=self.t, anchorBar=pb,
-                            winEnd=win_end, rcExtra=rc_extra))
+                            winEnd=win_end, rcExtra=rc_extra, wT0=form_t, wT1=win_end if w_t1 is None else w_t1))
         out.pushed.append(key)
         return True
 
@@ -887,8 +915,9 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             kind = KD_BSL if pv.side > 0 else KD_SSL
             ab = int(pv.pivotBar)
             ws = int(pv.formT)
+            r67_ws = int(ctx.time[ab - SWING_P]) if ab >= SWING_P else None   # R-93: open of chart bar i - 5
             b.chart_point(kind, int(pv.side), SRC_SWING, float(pv.price), ws, ab, ws, ws + ctx.tfMs, ab,
-                          sw["eqRegions"] and SRC_SWING in CHART_EQ_SOURCES)
+                          sw["eqRegions"] and SRC_SWING in CHART_EQ_SOURCES, w_s=r67_ws)
 
     # (2) range edges at the freeze bar
     if m03 is not None and sw["rangeEdges"] and m03.rangeFreeze is not None:
@@ -902,7 +931,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                     pb = j
                     break
             b.chart_point(kind, side, SRC_RANGE, px, ft, pb, ft, bar.timeClose, b0,
-                          sw["eqRegions"] and SRC_RANGE in CHART_EQ_SOURCES)
+                          sw["eqRegions"] and SRC_RANGE in CHART_EQ_SOURCES, w_t0=ft, w_t1=bar.timeClose, w_s=ft)
 
     # (3) chart FVG
     if m07 is not None:
@@ -963,7 +992,9 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                                  rc_extra=rcx)
 
     # (6) registry re-entry within 10 atrE on tau mod 5 = 0 or a push this bar (merge path, countEq = false)
+    out.ejRan = True                     # R-93: ejection and park re-entry run on every engine bar
     if bar.tau % REENTRY_TAU_MOD == 0 or pushed:
+        out.reRan = True
         dead = _dead(es)
         for e in list(S.lqReg):
             k = e.key()
@@ -975,10 +1006,17 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             ab = ab if ab is not None and ab >= 0 else min(_bar_at_time(ctx, e.formT), t)
             we = getattr(e, "winEnd", 0) or (e.formT + int(e.tfSec) * 1000)
             cb = getattr(e, "confBar", -1)
+            w0 = getattr(e, "wT0", None)
+            w0 = e.formT if w0 is None else w0
+            w1 = getattr(e, "wT1", None)
+            n_ins, n_mrg = len(out.inserted), len(out.merged)
             b.insert_point(kind=e.kind, side=e.side, src=e.src, tf_sec=e.tfSec, price=e.price, form_t=e.formT,
                            conf_t=e.confT, conf_bar=cb if cb is not None and cb >= 0 else t, anchor_bar=ab,
                            win_start=e.formT, win_end=we, count_eq=False, rc_extra=getattr(e, "rcExtra", 0),
-                           key_ticks=e.keyTk, reentry=True)
+                           key_ticks=e.keyTk, reentry=True, w_t0=w0, w_t1=we if w1 is None else w1, w_s=w0)
+            if len(out.inserted) > n_ins or len(out.merged) > n_mrg:     # R-93 rule 1: an effectual entry
+                out.decisions.append((int(e.kind), int(e.keyTk), int(e.formT), DEC_REENTRY_REG,
+                                      abs(e.price - c), float(b.ae)))
 
     # (7) park re-entry (every bar) within 10 atrE
     if _valid_pos(b.ae):
@@ -1000,6 +1038,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             z.rc = set_bit(z.rc, RC_REENTRY)
             S.lqPool.append(z)
             out.reentered.append(z.key())
+            out.decisions.append((int(z.kind), int(z.keyTk), int(z.formT), DEC_REENTRY_PARK, d, float(b.ae)))
 
     # (8) promotion 3 -> 4 (inserted on an earlier bar, survived E3, origin lockout for zones)
     for l in S.lqPool:
@@ -1023,6 +1062,8 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             if l.st in POOL_STATES and abs(l.price - c) / b.ae > EJECT_ATRE:
                 b.event(l, LiqState.INVALIDATED)
                 S.lqPool.pop(k)
+                out.decisions.append((int(l.kind), int(l.keyTk), int(l.formT), DEC_EJECT, abs(l.price - c),
+                                      float(b.ae)))
                 if _is_htf_zone(ctx, l):
                     l.st = int(LiqState.CONFIRMED)
                     l.stBar = t

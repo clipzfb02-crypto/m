@@ -923,6 +923,13 @@ class Liq:
     dTk: Optional[int] = None  # M17 cache [ticks]
     pPrior: float = NaN      # K3 frozen prior at the current H (M17)
     rank: Optional[int] = None  # K2 within side (M17)
+    # ARCH §6.1 / §20.2 R-93 (R-67 start-point export; record-only, no output reads them): the formation window
+    # [wT0, wT1) of a windowed kind (NR7 range edge, registry, session, prior-period, STF, HTF level, HTF FVG; None
+    # for chart swings, chart FVGs, OB, breaker, gap), and the window start wS. All three are set at creation with
+    # the key, copied from the registry entry on re-entry, and never changed by a merge, an outer print or a crop.
+    wT0: Optional[int] = None   # [ms]
+    wT1: Optional[int] = None   # [ms]
+    wS: Optional[int] = None    # [ms] open time of the first chart bar the detection reads; None = never P (R-67)
 
     def key(self) -> Key:
         return (self.kind, self.keyTk, self.formT)
@@ -1038,6 +1045,8 @@ class Ext:
     confT: int
     keyTk: int
     anchorT: int             # time the anchor scan starts from (f_anchorScan) [ms]
+    wT0: Optional[int] = None   # formation window [wT0, wT1) (ARCH §6.1, §20.2 R-93), copied into the Liq on re-entry
+    wT1: Optional[int] = None
 
     def key(self) -> Key:
         return (self.kind, self.keyTk, self.formT)

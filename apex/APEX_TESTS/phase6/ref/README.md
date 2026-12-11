@@ -17,8 +17,9 @@ last 10,000, GC 1h; FAST and BALANCED; ARCH prior cell and NONE) it completed wi
 clean audit. Every repeated run gave a bit-identical record. All 56 stress scenarios ran to completion (C1) with the
 invariant counters 0 (re-run after the rulings follow-ups: same result). 36 input combinations (the Phase 6 variants of
 VALIDATION_PLAN §4.1, the styles, FAST / BALANCED, both prior modes) ran on three files without an exception or an
-invariant hit. Open for Phase 6 (`notes/followups.md` §4): the R-67 native start-point export, the R-72 switch in the
-modules that have none, the probe titles, and memory on BTC 5m. A module whose file were missing would
+invariant hit. The R-67 native start-point export (ARCH §20.2 R-93, record rows 115-133) and ECR-1's later-start
+option (`skip`) are in since 2026-12-11 ("R-67 start-point export and later start" below). Open for Phase 6
+(`notes/followups.md` §4): the R-72 switch in the modules that have none, the probe titles, and memory on BTC 5m. A module whose file were missing would
 still raise `NotImplementedError` naming the module, its file and the exact signature: SUT-R never returns
 placeholder values. The integration record (change requests applied or open, the runs, the consolidated list of open
 ARCH ambiguities) is `notes/integration.md`; each group's detailed record stays in its own `notes/*.md`. No
@@ -52,6 +53,7 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/smoke_*.py` | smoke runs on short real windows with labelled stand-ins (operation counts and invariants only); `--plain` runs the same checks with every real provider | module and provider writers; `--plain` by the integrator |
 | `tests/run_plain.py` | one PLAIN run on a data-lab window: operation counts, invariant counters, audit, runtime per bar, determinism digest (`--twice`) | integrator |
 | `tests/test_engine_plain.py` | unit test: a 500-bar PLAIN run on NQ 1h completes, has every record field and plot, invariants 0, deterministic | integrator |
+| `tests/test_r67_export.py` | unit tests of the R-67 / R-93 start-point export (M04 windows and decision records, M17 selection inputs and near sets, the engine record fields, overflow) and of ECR-1's later start on synthetic series (first-bar semantics, ATR seeding, M13 history against ref_s4's native `history`) | R-67 export writer (2026-12-11) |
 | `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
 
 ## How to run
@@ -61,6 +63,7 @@ PY=/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/ap
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_types.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py -v     # 500-bar PLAIN run, record, invariants, determinism
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_r67_export.py -v       # R-67 export + later start (synthetic series only)
 for f in apex/APEX_TESTS/phase6/ref/tests/test_*.py; do $PY -I $f || echo "FAILED $f"; done   # every unit test
 
 # smokes: labelled stand-ins by default, every real provider with --plain
@@ -81,6 +84,13 @@ $PY -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import 
 # a real window through apexdata / refcommon (DataFrame with time, open, high, low, close, volume)
 #   out = E.run_df(df, 'ES', '5', scenario={'m17_prior_cell': 'none'})
 
+# ECR-1 later start s: the run starts at candle s as if it were the chart's first bar (bar_index 0, every chart
+# series seeded there); only M13's request.security series see candles [0, s) (run_pinets.mjs --skip semantics).
+# Output bar j = candle s + j; meta['skip'], meta['firstTime'].
+#   out = E.run_df(df, 'NQ', '60', skip=1000)          # or scenario={'skip': 1000}
+# VALIDATION_PLAN: never compare a later-start run with a full run on real data (P6-S1 / VP-R3) outside the
+# pre-registered evaluation; tests/test_r67_export.py does it on synthetic series only.
+
 # the stress suite (VALIDATION_PLAN §4.1); any exception is recorded as a C1 failure of the scenario
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/run_stress_sutr.py --tag apex_py            # all 56 (about 12 min as 3 parallel --only parts)
 $PY -I apex/APEX_TESTS/phase6/ref/run_stress_sutr.py --tag apex_py --only S01
@@ -91,7 +101,9 @@ Scenario keys SUT-R reads besides `tf`, `symbol`, `symbol_info`, `inputs`, `even
 `m13_compare`, `m17_compare`, `m20_compare`, `m21_compare`, `m22_compare` (`"tv9"` default since R-72 / `"raw"`; the
 whole set is `sutr_engine.RAW_COMPARE`, the DEV-51 class (c) re-run), the other ranking options of
 `sutr_ranking.OPTIONS`, and `m17_prior_cell` (`"arch"` = ARCH §8.2's cell, default; `"none"` = the NONE cell p0 on
-every bar, the "prior with vs without" ablation). `lower` entries are
+every bar, the "prior with vs without" ablation), `skip` (ECR-1 later start, see above) and the R-93 export caps
+`r67_near_k` / `r67_dec_m` (defaults `sutr_engine.R67_NEAR_K` = 40, `R67_DEC_M` = 16; tests lower them to force an
+overflow). `lower` entries are
 `{"tf": "5", "json": <file>}` (stress scenarios) or `{"tf": "5", "data": ["NQ", "5m"]}` / `"NQ_5m"` (data lab, cut
 to the chart's time range).
 
@@ -445,7 +457,9 @@ lists (M01 dq / integrity, M02 units, M13 new periods and q / s per row, M21 cal
 M18 / M20 / M22 values); `dqCode` packs the dq states base 4 in `DQ_SUBSYSTEMS` order and `newMask` the new-period
 flags as bits (newD 1, newW 2, newM 4, newHTF 8, newSTF 16, newEXE 32); the probe must use the same packing or export
 the unpacked values (AI-R2 pattern). ARCH §20.2 R-73 adopted these packings, the `vState` codes −1 … 2 and the M03
-reason bits. Row 114 (`atr200`, 2026-12-11) completes R-67's unit triple (ATR14, ATR200, atrE).
+reason bits. Row 114 (`atr200`, 2026-12-11) completes R-67's unit triple (ATR14, ATR200, atrE). Rows 115-133
+(2026-12-11) are the R-67 start-point export of ARCH §20.2 R-93 (record-only; "R-67 start-point export and later
+start" below gives their types).
 
 | # | Field (`records`) | Plot title (`plots`) | Kind | Step | Source |
 |---|---|---|---|---|---|
@@ -562,7 +576,74 @@ reason bits. Row 114 (`atr200`, 2026-12-11) completes R-67's unit triple (ATR14,
 | 111 | `crrPUp` | (record only) | persist | E13 | VALIDATION_PLAN VP-C3 M22 |
 | 112 | `crrPDn` | (record only) | persist | E13 | VALIDATION_PLAN VP-C3 M22 |
 | 113 | `cmrH` | (record only) | persist | E13 | VALIDATION_PLAN VP-C3 M22 CMR_H |
-| 114 | `atr200` | (record only) | series | A | ARCH §20.2 R-67 start-point units (ATR14 = row 29, atrE = row 64) |
+| 114 | `atr200` | (record only) | series | A | ARCH §20.2 R-67 start-point units (ATR14 = row 29, atrE = row 66) |
+| 115 | `r67TUp` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: displayed target T+ after F-30b |
+| 116 | `r67TDn` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: displayed target T- after F-30b |
+| 117 | `r67CUp` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: nearest in-band live candidate c+ |
+| 118 | `r67CDn` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: nearest in-band live candidate c- |
+| 119 | `r67KUp` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: 2-bar challenger kappa+ (c+'s fields), None = none |
+| 120 | `r67KDn` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: 2-bar challenger kappa- (c-'s fields), None = none |
+| 121 | `r67ChUp` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: challenger count ch+ (BALANCED 0/1, FAST 0) |
+| 122 | `r67ChDn` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: challenger count ch- (BALANCED 0/1, FAST 0) |
+| 123 | `r67NearUp` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: near set side +1 (st 4/5/6/11, d <= 6.6) |
+| 124 | `r67NearDn` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: near set side -1 (st 4/5/6/11, d <= 6.6) |
+| 125 | `r67NearNUp` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: n+ (members, also when > K) |
+| 126 | `r67NearNDn` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: n- (members, also when > K) |
+| 127 | `r67NearOvfUp` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: n+ > K (near set unrecorded) |
+| 128 | `r67NearOvfDn` | (record only) | persist | E10 | ARCH §20.2 R-67 / R-93 start-point export: n- > K (near set unrecorded) |
+| 129 | `r67Dec` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: decision records (rule 1 registry re-entry, 2 park re-entry, 3 ejection) |
+| 130 | `r67DecN` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: m (all decisions on t, also when > M) |
+| 131 | `r67DecOvf` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: m > M (no decision on t recorded) |
+| 132 | `r67ReRan` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: registry re-entry pass ran (tau mod 5 = 0 or a push) |
+| 133 | `r67EjRan` | (record only) | event | E6 | ARCH §20.2 R-67 / R-93 start-point export: ejection pass ran (every engine bar; park re-entry too) |
+
+### R-67 start-point export and later start (2026-12-11; ARCH §20.2 R-67, R-93; ECR-1)
+
+What the SUT-R start-point checker reads, per bar, from `records` (one value per bar like every field):
+
+| Fields | Type per bar | Meaning (ARCH §20.2 R-93) |
+| --- | --- | --- |
+| `r67TUp`, `r67TDn` | tuple `(kind, keyTk, formT, wS, state, price, src)` or `None` | displayed target T after F-30b's update |
+| `r67CUp`, `r67CDn` | same tuple or `None` | nearest in-band live candidate c: `lqPool`, side, `st` ∈ {4, 5, 6, 11}, 0.25 ≤ d ≤ 6, smallest d (tv9 comparison), ties to the smaller key (kind, keyTk, formT); a retained out-of-band incumbent is never c |
+| `r67KUp`, `r67KDn` | same tuple or `None` | F-30b's stored challenger κ after the update (its fields are c's); `None` = none |
+| `r67ChUp`, `r67ChDn` | int | challenger count ch (BALANCED 0 or 1; FAST always 0) |
+| `r67NearUp`, `r67NearDn` | tuple of `(src, kind, state, price)` tuples (sorted; a set), or `None` on overflow | near set: `lqPool`, side, `st` ∈ {4, 5, 6, 11}, d ≤ 6.6 (d na: no member) |
+| `r67NearNUp`, `r67NearNDn` | int | n, the member count (also when n > K) |
+| `r67NearOvfUp`, `r67NearOvfDn` | int 0/1 | n > K: that side's near set is unrecorded (`None`) |
+| `r67Dec` | tuple of `(kind, keyTk, formT, rule, q, u)` tuples in execution order, `()` when none, `None` on overflow | decision records: rule 1 registry re-entry (an `lqReg` entry with q ≤ 10u inserted, or merged with a field change; the entry's key), 2 park re-entry, 3 ejection (q > 15u); q = abs(P − C_t) [price], u = `atrE` on t [price] |
+| `r67DecN` | int | m, all decisions on t (also when m > M) |
+| `r67DecOvf` | int 0/1 | m > M: no decision on t counts as recorded |
+| `r67ReRan`, `r67EjRan` | int 0/1 | the registry re-entry pass ran (τ mod 5 = 0 or a push on t); the ejection pass ran (every engine bar; park re-entry runs on the same bars) |
+| `atr14` (row 29), `atr200` (114), `atrE` (66) | float (NaN = na) | the units, every bar |
+
+- `kind`, `keyTk`, `formT`, `state` (`st`), `src` are ints (`KD_*`, ticks, epoch ms, 3-14, `SRC_*` with `src` the
+  display source); `price` is the price as held; `wS` is epoch ms or `None` (OB, breaker, gap, and a chart swing
+  whose pivot bar is < 5: never P). Element orders: `sutr_engine.R67_SEL_FIELDS`, `R67_NEAR_FIELDS`, `R67_DEC_FIELDS`.
+- Export time: the bar as it leaves E10. Selection inputs and near sets are **persist** fields: on a bar that is not
+  an engine bar they repeat the last engine bar's export (`None` / `()` / 0 before the first). The decision fields are
+  **event** fields: no records and both ran flags 0 on a non-engine bar. Units every bar.
+- Caps: K = 40 near-set slots per side (the pool cap bounds n, so K = 40 never overflows) and M = 16 decision slots
+  (the S9 probe's value); scenario keys `r67_near_k`, `r67_dec_m`.
+- wS per kind (R-93), frozen at creation with the key and never changed by a merge (a merged object keeps its
+  creating source's wS; `src` shows the display source): chart swing `time[i − 5]`; chart FVG `time[t − 2]`; NR7
+  range edge, registry (STF / HTF pivot, PD / PW / PM, session, OR) and HTF FVG: wS = wT0 = formT. `Liq.wT0/wT1/wS`
+  and `Ext.wT0/wT1` (sutr_types, ARCH §6.1) carry the window; registry re-entry copies it. wT1 of STF / HTF pivots
+  and HTF FVGs is still formT + tfSec (= `winEnd`, see "Open items"); wT1 is not exported.
+- `sutr_ranking` counts the bars where c (smallest d) differs from F-30b's rank-1 c (`M17StateX.r67CMismatch`;
+  R-93 says they coincide).
+
+**Later start (ECR-1).** `run(..., skip=s)` / `run_df(..., skip=s)` / `scenario['skip']` start the run at candle s
+as if it were the chart's first bar, as `run_pinets.mjs --skip` and `repaint_test --mode start` do: bar_index 0,
+Pine `var` initialisation, every chart series seeded at candle s (ATR14 first at later bar 13, ATR200 at 199, atrE =
+A while ATR200 is na), τ from time as always. Only the request.security series (`sutr_engine.HISTORY_SERIES` = M13)
+see candles [0, s): `series_m13` runs on the full candles and is cut at s, then `m13_later_start()` redoes the two
+things that read the chart's own previous bar (a level whose TF equals the chart TF is na on the first later bar;
+every new-period flag is recomputed as `t1 != t1[1]` on the later chart). `tests/test_r67_export.py` checks the
+result against `series_m13` run on the later chart with ref_s4's native `HtfProvider(history=...)` (the harness
+model), on synthetic series. R7 intrabars stay those inside the later chart's bars (Pine reads only the current
+bar's intrabars). `confirmed` flags, when given as a list, are per candle of the input. `tests/run_plain.py
+--later-start S` makes one later-start run (its `--skip` instead cuts the file with no history); comparing a
+later-start run with a full run on real data is P6-S1 / VP-R3, which no preparation tool does.
 
 **Alerts** are `{"type", "id", "title", "message", "freq", "bar", "classes", "keys"}`: the bundled `alert()` per
 confirmed bar (`id` "alert", `freq` "once_per_bar_close") and one `alertcondition` per firing class
@@ -828,8 +909,13 @@ carry, with their status:
   (A-39), holidays and HOLE (A-14), Manual costs (A-2), creation-bar merges (A-1), PAV text (A-83), AC-9 window
   (A-59):** ruled (R-70, R-74, R-75, R-76, R-80, R-83, R-85, R-89); the changes among them are applied.
 - **Parity checker requests (A-64; ECR-V1, ECR-V2):** ruled (R-91); they bind the comparison layer, not SUT-R.
-- **R-67 start-point export:** open (`notes/followups.md` §4 item 2). SUT-R exports the units (ATR14, ATR200, atrE),
-  not yet the selection inputs, near-sets and R-53 decision records.
+- **R-67 start-point export: applied (2026-12-11, R-93).** Rows 115-133 export the selection inputs, the near sets
+  and the R-53 decision records natively; ECR-1's later start (`skip`) keeps the HTF history like
+  `run_pinets.mjs --skip`. Still open: (a) wT1 of STF / HTF pivots and HTF FVGs is formT + tfSec, not the next row
+  bar's open (R-93): M13 (`sutr_htf`) does not deliver that open, and `winEnd` (the same-print window, R-11) would
+  change with it, so it is a separate change with its own digests; wT1 is not exported and wS (= wT0) is exact. (b)
+  `sutr_htf.series_m13` builds its `HtfProvider` without ref_s4's `history`; the engine therefore runs it on the full
+  candles and cuts (`m13_later_start`). A native `history` argument would remove the fix-up.
 - **Level learner input (V-LEARN):** was not read by any module; now modelled (`sutr_calibration` AC-20, the
   readings in `notes/followups.md` §2).
 - **M01 and M13 comparisons:** now switched too (`m01_compare`, `m13_compare`, both in `RAW_COMPARE`).

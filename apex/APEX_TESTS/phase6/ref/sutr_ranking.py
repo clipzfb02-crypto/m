@@ -149,6 +149,12 @@ AI-K26 RC_ROUTE_* (R-14, DOL §7.3) on T only: route = the open interval between
 AI-K24 dTk is the absolute distance in ticks, round(abs(P - C)/mintick) (DOL §12.1 field 4 "192 ticks"); ARCH
        names the field without a formula. dAtr/dTk/pPrior are cached on every lqPool object, imPark is not ranked
        and keeps its caches (a parked zone lies beyond 10 atrE > 6 ATR).
+R-67 START-POINT EXPORT (ARCH §20.2 R-67, R-93; record-only, it changes no output): r67_export() writes, per side,
+       the selection inputs (displayed T, the nearest in-band live candidate c_sigma, F-30b's challenger kappa) as
+       SEL_FIELDS tuples and the near set (every live lqPool object with d <= 6.6) as NEAR_FIELDS tuples into
+       M17OutX (selT, selC, selK, chalKey, near; ch = chalCount). It runs after step 4 (states final for E10).
+       c_sigma is R-17's rank 1 by R-93 (both priors fall strictly with d); bars where they differ are counted
+       (r67CMismatch). Unchanged tuples are shared between bars (r67Prev) to keep the per-bar record small.
 
 Run the tests:  $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_ranking.py -v
 """
@@ -416,6 +422,8 @@ class M17StateX(M17State):
                                             # last same-side 7b/8 event (RC_PRIOR_SWEEP, R-14)
     freshNoM12: int = 0                     # AI-K19: engine bars without bo.m12 (unit fixtures only), RC_FRESH unset
     changes: Dict[int, int] = field(default_factory=lambda: {k: 0 for k in WHY_NAMES})   # T changes by cause
+    r67CMismatch: int = 0                   # R-93 check: engine bars where c_sigma (smallest d) != F-30b's rank-1 c
+    r67Prev: Dict[Any, Any] = field(default_factory=dict)   # previous R-67 export tuples (shared when unchanged)
 
 
 @dataclass
@@ -448,6 +456,14 @@ class M17OutX(M17Out):
     approachD: float = NaN                  # N11 "needs <= x" (ARCH §20.2 R-90; MATH AI-16): the largest d~ in
                                             # [0.25, 6] with pPrior >= 0.5 under this bar's cell, lvr and H; set
                                             # while the leading side's T is not approaching (display only)
+    # ARCH §20.2 R-67 / R-93 start-point export (record-only; nothing reads it), per side, as the bar leaves E10.
+    # A selection input is SEL_FIELDS = (kind, keyTk, formT, wS, state, price, src) or None; a near-set member is
+    # NEAR_FIELDS = (src, kind, state, price); near holds every member, sorted (the engine record applies cap K).
+    selT: Dict[int, Optional[Tuple[Any, ...]]] = field(default_factory=lambda: {1: None, -1: None})  # displayed T
+    selC: Dict[int, Optional[Tuple[Any, ...]]] = field(default_factory=lambda: {1: None, -1: None})  # nearest c
+    selK: Dict[int, Optional[Tuple[Any, ...]]] = field(default_factory=lambda: {1: None, -1: None})  # challenger
+    chalKey: Dict[int, Optional[Key]] = field(default_factory=lambda: {1: None, -1: None})   # kappa after F-30b
+    near: Dict[int, Tuple[Tuple[int, int, int, float], ...]] = field(default_factory=lambda: {1: (), -1: ()})
 
 
 # =====================================================================================================================
@@ -638,6 +654,62 @@ def _classic(st: M17StateX, lead: int, best: Dict[int, Optional[Liq]]) -> None:
     st.classicChalKey = _key(best.get(st.classicChalSide)) if st.classicChalSide != 0 else None
 
 
+#: ARCH §20.2 R-93 element order of the R-67 export tuples (README "R-67 start-point export")
+SEL_FIELDS = ("kind", "keyTk", "formT", "wS", "state", "price", "src")
+NEAR_FIELDS = ("src", "kind", "state", "price")
+
+
+def _sel(x: Optional[Liq]) -> Optional[Tuple[Any, ...]]:
+    """A selection input as SEL_FIELDS (R-93): its key, wS (None for kinds without one, never P), state, price, src."""
+    if x is None:
+        return None
+    ws = getattr(x, "wS", None)
+    return (int(x.kind), int(x.keyTk), int(x.formT), None if ws is None else int(ws), int(x.st), float(x.price),
+            int(x.src))
+
+
+def _same(st: "M17StateX", slot: Any, new: Any) -> Any:
+    """The previous export of `slot` when equal to `new` (one shared object per unchanged run of bars: the record
+    keeps a reference per bar), else `new`, remembered. Near-set members are shared the same way."""
+    prev = st.r67Prev.get(slot)
+    if prev == new:
+        return prev
+    if isinstance(new, tuple) and new and isinstance(new[0], tuple) and prev:
+        pool = {m: m for m in prev}
+        new = tuple(pool.get(m, m) for m in new)
+    st.r67Prev[slot] = new
+    return new
+
+
+def r67_export(st: "M17StateX", out: M17OutX, pool: Sequence[Liq], best: Dict[int, Optional[Liq]], mode: str) -> None:
+    """ARCH §20.2 R-93: the R-67 selection inputs and near sets of this bar as it leaves E10 (states after step 4).
+    c_sigma = the live (st in {4, 5, 6, 11}) lqPool object of side sigma with 0.25 <= d <= 6 and the smallest d, ties
+    to the smaller key (kind, keyTk, formT); d compared as M17 compares it (tv9: nine-digit rounding, R-72). A
+    retained out-of-band incumbent is never c_sigma. The challenger is F-30b's stored pair after the update (kappa,
+    ch); its fields are those of the pool object with key kappa (c_sigma's, by construction). Near set = every live
+    lqPool object of side sigma with d <= RETAIN_HI (d na: no member), as NEAR_FIELDS, sorted (a set).
+    The d comparisons are _cmp's, with the nine-digit rounding done once per side on an array (the same values)."""
+    tv9 = mode == "tv9"
+    lo, hi, rh = ((float(v) for v in rc.round9([BAND_LO, BAND_HI, RETAIN_HI])) if tv9
+                  else (BAND_LO, BAND_HI, RETAIN_HI))
+    for s in (1, -1):
+        live = [x for x in pool if x.side == s and int(x.st) in _LIVE]
+        raw = [NaN if x.dAtr is None else float(x.dAtr) for x in live]
+        ds = [float(v) for v in rc.round9(raw)] if tv9 and raw else raw       # na stays NaN: every test is False
+        band = [(d, x) for d, x in zip(ds, live) if lo <= d <= hi]
+        c = min(band, key=lambda p: (p[0], p[1].key()))[1] if band else None
+        if _key(c) != out.rank1Key[s]:
+            st.r67CMismatch += 1
+        kap = st.chalKey[s]
+        out.chalKey[s] = kap
+        kx = None if kap is None else next((x for x in pool if x.key() == kap), None)
+        out.selT[s] = _same(st, ("T", s), _sel(best.get(s)))
+        out.selC[s] = _same(st, ("C", s), _sel(c))
+        out.selK[s] = _same(st, ("K", s), _sel(kx))
+        near = sorted((int(x.src), int(x.kind), int(x.st), float(x.price)) for d, x in zip(ds, live) if d <= rh)
+        out.near[s] = _same(st, ("N", s), tuple(near))
+
+
 def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M17OutX:
     """Engine step E10 (ARCH §4.2): see the module docstring for the order and the readings."""
     st = es.m17
@@ -732,6 +804,7 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 T.rc = set_bit(T.rc, b)
     if lead != 0 and not (out.approachingUp if lead == 1 else out.approachingDn):
         out.approachD = approach_distance(ctx, lvr, H)  # N11's live threshold (R-90; display only)
+    r67_export(st, out, pool, best, mode)            # R-67 / R-93 export: states and selection are final here
 
     # 5. probe candidates (ARCH §10.2; DOL §10.3) and p_disp (ARCH §10.3) ----------------------------------------
     for s in (1, -1):
@@ -816,5 +889,5 @@ __all__ = [
     "WHY_NONE", "WHY_FIRST", "WHY_LIFECYCLE", "WHY_EJECT", "WHY_TRIM", "WHY_BAND", "WHY_CHALLENGER",
     "WHY_UNEXPLAINED", "WHY_NAMES", "option", "asset_class_arch", "research_static", "prior_cell", "f_pPrior", "approach_distance",
     "eta_star", "eta50", "approaching", "p_disp", "draw_score", "route_counts", "PRIOR_SWEEP_BARS", "M17StateX",
-    "M17LastX", "M17OutX", "init_m17", "step_m17", "SIGMA1",
+    "M17LastX", "M17OutX", "init_m17", "step_m17", "SIGMA1", "SEL_FIELDS", "NEAR_FIELDS", "r67_export",
 ]

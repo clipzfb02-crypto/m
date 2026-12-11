@@ -19,6 +19,14 @@ logged; the record field count; the peak resident memory (maxRssMB); and the SHA
 identical runs must reproduce (--twice). Exit status 1 on an exception, an invariant hit, an audit violation or a
 determinism mismatch.
 
+`--skip N` cuts the file: the chart starts at row N with no history at all. `--later-start S` is ECR-1's later start
+(sutr_engine `skip`, run_pinets.mjs --skip semantics): the chart starts at row S of the loaded window, and only the
+request.security series (M13) see the rows before it. A later-start run is a single run like any other here; its
+comparison with a full run on real data is P6-S1 / VP-R3 (pre-registered), which this tool never does.
+
+The R-67 start-point export (ARCH §20.2 R-93) is summarised as "r67": the largest near set per side and of the
+decision records per bar, and their overflow counts (n > K, m > M: fail-closed bars).
+
 `--prior none` sets the SUT-R scenario switch `m17_prior_cell = "none"` (the NONE cell p0 on every bar, an ablation
 switch for VALIDATION_PLAN §2 "prior with vs without ..."; the default "arch" is ARCH §8.2's cell).
 """
@@ -147,7 +155,22 @@ def summary(out, eng, dt) -> dict:
             "invNonZero": nz, "audit": out["meta"].get("audit"), "reports": dict(getattr(st26, "reports", {}) or {}),
             "ops": dict(getattr(eng, "ops", {}) or {}),
             "maxSizes": sizes, "firstBad": list(getattr(st26, "firstBad", []) or [])[:10],
-            "recordFields": len(rec), "plots": len(out["plots"]), "objectsNonMarker": objs, "digest": digest(out)}
+            "recordFields": len(rec), "plots": len(out["plots"]), "objectsNonMarker": objs, "digest": digest(out),
+            "skip": out["meta"].get("skip", 0), "r67": r67_summary(rec)}
+
+
+def r67_summary(rec) -> dict:
+    """Well-formedness of the R-67 export (ARCH §20.2 R-93) of one run: maxima and overflow counts."""
+    if "r67Dec" not in rec:
+        return {}
+    s = {}
+    for sd in ("Up", "Dn"):
+        s["nearMax" + sd] = max(rec["r67NearN" + sd], default=0)
+        s["nearOvf" + sd] = int(sum(rec["r67NearOvf" + sd]))
+    s["decMax"] = max(rec["r67DecN"], default=0)
+    s["decOvf"] = int(sum(rec["r67DecOvf"]))
+    s["decBars"] = sum(1 for x in rec["r67DecN"] if x)
+    return s
 
 
 def main(argv=None) -> int:
@@ -157,6 +180,8 @@ def main(argv=None) -> int:
     ap.add_argument("--bars", type=int, default=None)
     ap.add_argument("--skip", type=int, default=None)
     ap.add_argument("--last", type=int, default=None, help="keep only the last N bars of the file")
+    ap.add_argument("--later-start", type=int, default=None, dest="later_start",
+                    help="ECR-1 later start: the chart starts at row S of the window, M13 keeps the rows before it")
     ap.add_argument("--mode", default="BALANCED", choices=("BALANCED", "FAST"))
     ap.add_argument("--prior", default="arch", choices=("arch", "none"))
     ap.add_argument("--display", default=None)
@@ -180,7 +205,10 @@ def main(argv=None) -> int:
     extra = {} if a.prior == "arch" else {"m17_prior_cell": "none"}
     if a.lower:
         extra["lower"] = [{"tf": kv.split("=", 1)[0], "data": kv.split("=", 1)[1]} for kv in a.lower]
-    label = f"{a.data} ({sym}, tf {tf}) bars {len(df)} mode {a.mode} prior {a.prior}"
+    if a.later_start:
+        extra["skip"] = int(a.later_start)
+    label = f"{a.data} ({sym}, tf {tf}) bars {len(df)} mode {a.mode} prior {a.prior}" + (
+        f" later start {a.later_start}" if a.later_start else "")
     try:
         out, eng, dt = run_once(df, sym, tf, inputs, extra)
     except Exception as e:  # noqa: BLE001
