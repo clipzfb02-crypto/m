@@ -1,0 +1,46 @@
+// targeted key probe (scratch): two zone keys by (kind, formT)
+int PK_KA = 2
+int PK_TA = 1769023500000
+int PK_KB = 3
+int PK_TB = 1769060100000
+float pkStA = -1.0
+float pkDA  = na
+float pkStB = -1.0
+float pkDB  = na
+float pkMA  = na
+float pkMB  = na
+for l in lqPool
+    if l.kind == PK_KA and l.formT == PK_TA
+        pkStA := l.st
+        pkDA  := l.dAtr
+        pkMA  := l.maxAway
+    if l.kind == PK_KB and l.formT == PK_TB
+        pkStB := l.st
+        pkDB  := l.dAtr
+        pkMB  := l.maxAway
+float pkTrA = -1.0
+float pkQA  = na
+float pkTrB = -1.0
+float pkQB  = na
+for z in imFvg
+    if z.kind == PK_KA and z.formT == PK_TA
+        pkTrA := z.mitig
+        pkQA  := z.qual
+    if z.kind == PK_KB and z.formT == PK_TB
+        pkTrB := z.mitig
+        pkQB  := z.qual
+plot(pkStA, "pk stA")
+plot(pkDA, "pk dA")
+plot(pkMA, "pk mA")
+plot(pkTrA, "pk trA")
+plot(pkQA, "pk qA")
+plot(pkStB, "pk stB")
+plot(pkDB, "pk dB")
+plot(pkMB, "pk mB")
+plot(pkTrB, "pk trB")
+plot(pkQB, "pk qB")
+plot(bosUpBar, "pk bosUpBar")
+plot(bosDnBar, "pk bosDnBar")
+plot(obSwingH, "pk obSwingH")
+plot(obSwingL, "pk obSwingL")
+plot(atr14, "pk atr14")
