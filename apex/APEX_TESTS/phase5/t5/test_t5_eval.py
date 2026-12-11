@@ -222,6 +222,20 @@ class TestP(unittest.TestCase):
         r = p.ev()
         self.assertTrue(cause(r, self.J).startswith("P:FN"))
 
+    def test_P_on_j_minus_1_needs_liveness_through_j(self):
+        # R-67 (ii) "between its arrival ... and j": an input found on j - 1 whose level is traded through on bar j
+        # itself is not P on j (S9 fix review); a trade-through after j does not matter
+        p = Pair()
+        set_inp(p.F, "N", p.fx(self.J - 1), obj(p.chart))
+        disagree(p.F, p.Lr, self.J)
+        p.L["h"][SKIP + self.J] = 110.5
+        p.chart = chart_of(p.L)
+        self.assertIsNone(cause(p.ev(), self.J))
+        p.L["h"][SKIP + self.J] = CLOSE + 1.0
+        p.L["h"][SKIP + self.J + 1] = 110.5
+        p.chart = chart_of(p.L)
+        self.assertTrue(cause(p.ev(), self.J).startswith("P:FN"))
+
     def test_not_P_on_j_minus_2(self):
         p = Pair()
         set_inp(p.F, "C", p.fx(self.J - 2), obj(p.chart))
@@ -426,6 +440,23 @@ class TestU(unittest.TestCase):
         disagree(p.F, p.Lr, j)
         r = p.ev()
         self.assertEqual(r["record_unit_mismatch"], 1)
+        self.assertIsNone(cause(r, j))
+
+    def test_other_run_unit_must_match_recompute(self):
+        # R-67's unit check binds both runs: the keeper's exported atrE on x0 must equal its recomputed one (S9 fix
+        # review); otherwise the straddle is not shown and the decision is not U
+        p = self.mk()
+        x0, j = 60, 70
+        uF, uL = self.units_at(p, x0)
+        raw = 15.5 * uL
+        o = obj(p.chart, src=2, form_bar=SKIP + 20, wT0_bar=SKIP + 20, price=CLOSE + raw)
+        add_rec(p.Lr, x0, 1, o["hid"], raw, uL, o["price"])
+        set_inp(p.F, "T", p.fx(j), o)
+        disagree(p.F, p.Lr, j)
+        p.F["plots"]["t5 atrE"][p.fx(x0)] = uF * (1 + 1e-6)
+        r = p.ev()
+        self.assertEqual(r["record_unit_mismatch"], 1)
+        self.assertEqual(r["U_objects"], [])
         self.assertIsNone(cause(r, j))
 
     def test_reentry_keeper_is_reentering_run(self):

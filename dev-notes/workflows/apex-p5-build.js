@@ -47,10 +47,36 @@ const REV_OUT = { type: 'object', properties: {
   fixes: { type: 'array', items: { type: 'string' } }, residual: { type: 'array', items: { type: 'string' } }, commit: { type: 'string' }, summary: { type: 'string' } },
   required: ['step', 'verdict', 'gatePassed', 'fixes', 'residual', 'commit', 'summary'] }
 
+const BRIEF_OUT = { type: 'object', properties: {
+  step: { type: 'string' }, briefFile: { type: 'string' }, items: { type: 'integer' }, compileErrorsOpen: { type: 'integer' },
+  conflicts: { type: 'array', items: { type: 'string' } }, commit: { type: 'string' }, summary: { type: 'string' } },
+  required: ['step', 'briefFile', 'items', 'compileErrorsOpen', 'conflicts', 'commit', 'summary'] }
+// Steps S0-S9 were built before carry-forward briefs existed; keep their call sequence unchanged so a resume of that run still hits the cache.
+const LEGACY = ['S0', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9']
+const FEEDBACK = `${APEX}/APEX_TESTS/phase5/COMPILE_FEEDBACK.md`
+
 const results = []
 for (const k of STEPS) {
-  const w = await agent(`${CONTEXT}
+  let briefNote = ''
+  if (!LEGACY.includes(k)) {
+    const b = await agent(`${CONTEXT}
 
+ROLE: CARRY-FORWARD BRIEFER for ${k}. You do NOT edit ${FILE}. Your job is to make sure the writer of ${k} misses no obligation that was assigned to this step outside its card.
+Collect, with exact source references (file + heading or line), every open item that names ${k} (or "S${k.slice(1)}a"/"S${k.slice(1)}b", or "the step that builds" the module ${k} builds), from:
+  (a) the ${k} card in ${PLAN} (list its acceptance bullets as the baseline checklist);
+  (b) ${ARCH} §20 (errata and rulings R-1 … the highest R-number) and §1.3;
+  (c) ${APEX}/APEX_TESTS/phase5/STEP_LOG.md: every "FOLLOW-UP" entry, every review "residual", every "deferred to S…" / "pending" note;
+  (d) ${APEX}/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/VALIDATION_PLAN.md deviations (DEV-*) that name ${k} or its plots;
+  (e) the SUT-R reference notes in ${APEX}/APEX_TESTS/phase6/ref/ (README, followups / r72_coverage notes) that ask the Pine build for an export, hook or plot at ${k};
+  (f) ${FEEDBACK}: every OPEN TradingView compile error or warning the user reported (these are fixed FIRST, before any new code).
+Check each item against the current ${FILE} and git log: drop only what is verifiably already done (say where). Flag any two sources that conflict (the architecture wins; say which text). Do not invent obligations.
+Write ${APEX}/APEX_TESTS/phase5/briefs/${k}.md: a numbered checklist (item, source, what done looks like), open compile errors first. Commit only that file ("APEX Phase 5 ${k} brief: carry-forward checklist") with the trailers, and push.
+Return the structured result.`, { label: `brief:${k}`, phase: 'Build', schema: BRIEF_OUT })
+    if (b) briefNote = `
+CARRY-FORWARD BRIEF: ${b.briefFile} (${b.items} items; ${b.compileErrorsOpen} open user compile errors, which you fix FIRST and then mark fixed in ${FEEDBACK}). Every item in it is in scope for this step: do it, or record in STEP_LOG.md exactly why not (already done / belongs to a named later step per the architecture). Conflicts the briefer flagged: ${JSON.stringify(b.conflicts).slice(0, 1500)}`
+  }
+  const w = await agent(`${CONTEXT}
+${briefNote}
 ROLE: STEP WRITER for ${k}. You are the ONLY agent editing ${FILE} right now.
 1. Read the ${k} card in ${PLAN} and every architecture section it lists. Read the code it touches.
 2. Implement exactly the card's scope and interfaces.
@@ -61,12 +87,13 @@ Return the structured result.`, { label: `build:${k}`, phase: 'Build', schema: S
   if (!w) { results.push({ step: k, status: 'writer failed (no result)' }); break }
 
   let r = await agent(`${CONTEXT}
-
+${briefNote}
 ROLE: INDEPENDENT REVIEWER for step ${k}. You did not write it. Writer's report (JSON): ${JSON.stringify(w).slice(0, 6000)}
 1. Review the step's diff (git diff between the previous snapshot and the current file, or the step commit) against the ${k} card and the architecture:
    - Pine v6 correctness against the docs mirror: signatures, types and qualifiers, na handling, scope, declaration order, history references inside functions, request.security usage;
    - the maths and parameters against the specs and evidence ids;
-   - repaint safety; resource budgets; honesty (typed numbers, labels, no L5 as fact).
+   - repaint safety; resource budgets; honesty (typed numbers, labels, no L5 as fact);
+   - if a carry-forward brief exists for this step, that every item in it is done or has a recorded, valid reason in STEP_LOG.md.
 2. Re-run the step gate yourself.
 3. Fix real defects in place: minimal, scoped to this step. Then re-run the gate, append to STEP_LOG.md, and commit and push ("APEX Phase 5 ${k} review fixes").
 4. Verdict "fail" only if the step cannot pass even after your fixes.
@@ -109,6 +136,7 @@ ROLE: STEP FIXER for ${k}. The writer and reviewer could not get this step throu
 Writer (JSON): ${JSON.stringify(w).slice(0, 4000)}
 Reviewer (JSON): ${JSON.stringify(r || {}).slice(0, 4000)}
 Diagnose the root cause and fix it. If the step is too large, apply the card's split point: do part a now, commit it, and record part b as pending in STEP_LOG.md. Re-run the gate, then commit and push.
+DESIGN QUESTIONS GO TO THE ARCHITECT: if a milestone or acceptance check fails because the rule itself looks wrong (not the code), do NOT change a rule, threshold, cause list, control or acceptance criterion to get a pass. Write a dated "QUESTION for the architect" entry in STEP_LOG.md with the evidence (files, bars, numbers, the planted-control verdicts), commit it, and return gatePassed false.${briefNote}
 Return the structured result (gatePassed true only if the gate really passes).`, { label: `fix:${k}`, phase: 'Fix', schema: STEP_OUT })
     results.push({ step: k, writer: w.gateSummary.slice(0, 400), review: r ? r.verdict : 'none', fix: f ? { gate: f.gatePassed, notes: f.notes.slice(0, 600) } : 'failed' })
     if (!f || !f.gatePassed) { log(`Stopping: ${k} could not pass its gate`); break }

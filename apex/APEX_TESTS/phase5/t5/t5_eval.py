@@ -24,14 +24,16 @@ comparison: |a - b| <= 1e-9 * max(1, |a|, |b|), na equals na only):
   W                  j < 13
   P                  an input of either run on j or j - 1 with wS < T0, (i) whose (src, kind, state, price) identity
                      (the probe's q) is absent from the OTHER run's near set on that bar, and (ii) that is live by the
-                     holding run's own bars from max(confT, that run's first bar) to that bar: a point level not traded
+                     holding run's own bars from max(confT, that run's first bar) to j (also when the input was found
+                     on j - 1; R-67 "between its arrival ... and j"): a point level not traded
                      through (high > P above, low < P below), a zone not delivered at its CE (high >= CE above,
                      low <= CE below). A chart-sourced input (src in CHART_SRC) with wS < T0 in the LATER run is a
                      defect, never P (counted and reported). A near-set overflow (nsN > K) on the other run's bar
                      leaves that input unusable (fail-closed).
   U                  a recorded decision on bar x0 of run R (probe records; rN > M is an overflow: unrecorded), whose
                      unit equals R's atrE recomputed from OHLC from R's first bar (1e-9 relative), with the other run
-                     O's recomputed atrE > 0, and whose outcomes straddle the threshold: ejection raw/unit > 15 and
+                     O's recomputed atrE > 0 and equal to O's exported atrE on that bar (1e-9 relative; a mismatch in
+                     either run counts as a record unit mismatch), and whose outcomes straddle the threshold: ejection raw/unit > 15 and
                      raw/atrE_O <= 15 (the keeper is O); re-entry (registry rule 2, park rule 3) raw/unit <= 10 and
                      raw/atrE_O > 10 on a bar where both runs ran that re-entry pass (the keeper is R). The object
                      (its packed key hid) is then a cause on any bar j >= x0 where it is a selection input of either
@@ -403,7 +405,7 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
                         continue
                     if inp["q"] is None or inp["q"] in ns[0]:
                         continue
-                    if not live(R, inp, xr(R, x)):
+                    if not live(R, inp, xr(R, j)):   # (ii) through j, also for an input found on j - 1 (R-67)
                         continue
                     return f"P:{R.name[0].upper()}{tag}:src{inp['src']}:k{inp['kind']}"
         return None
@@ -431,6 +433,10 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
                     continue
                 uo = O.U["atrE"][xr(O, x)]
                 if uo is None or uo <= 0:
+                    continue
+                # R-67's unit check binds both runs: the other run's exported atrE must equal its recomputed one
+                if _rel_err(O.P["t5 atrE"][xr(O, x)], uo) > TOL:
+                    unit_mismatch += 1
                     continue
                 if int(rule) == 1:
                     if raw / unit > EJECT and raw / uo <= EJECT:

@@ -84,7 +84,7 @@ nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --l
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data BTC_5m --since 2017-01-01 --digest-only --json out.json
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data ES_5m --stream-dir /path/to/dir
 
-# the long registry proof: RAW_COMPARE reproduces the pre-round-2 digests (NQ 1h full, ES 5m full; about 5 min)
+# the long registry proof: RAW_COMPARE reproduces the pre-round-2 digests (NQ 1h full, ES 5m full; about 3 min)
 SUTR_LONG=1 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py TestRawComparePreRound2 -v
 
 # one run from Python
