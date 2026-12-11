@@ -107,8 +107,13 @@ rest of ARCH, never a silent choice)
            not. Default "raw" (identical to Liq.touched / Liq.tradedThrough, as README asks); scenario key
            "m06_compare": "tv9" switches to the TradingView rule (refcommon.round9).
     AI-L19 invariant 2 ("merge at creation") is checkable at E3 only as (a) two live objects with one key and (b) a
-           point candidate created on the previous engine bar within 0.10·A_conf of a live candidate of its merge
-           class. Both are counted (inv2_dupKey, inv2_mergeTol).
+           point candidate created on the previous engine bar within 0.10·A_conf of a live candidate (POOL_STATES)
+           of its merge class. Both are counted (inv2_dupKey, inv2_mergeTol). (b) counts a pair only when neither
+           price moved on the creation bar (ARCH §20.2 R-8, DEV-44: a creation-time check; an outward merge, DOL
+           §3.3, that brings two candidates within tolerance later on the bar is reported, not counted; the
+           AI-D10 rule of sutr_debug): the new candidate is unmoved when its price equals its insertion price
+           (LiqX.insPrice; na for stand-ins = unmoved), an older one when its price equals the one M06 saw at the
+           end of the previous E3 (M06StateX.prevPx).
     AI-L20 the S8 acceptance's "E6's reported ranges": E6 reports one value per TF (DOL §6.1), with GAP as its own
            row inside the denominator (the rows sum to 100). compare_e6 reports the per-TF value and the cross-TF
            min-max for each share.
@@ -146,7 +151,7 @@ if HERE not in sys.path:
 from sutr_types import (  # noqa: E402
     CAP, KD_FVG_DN, KD_FVG_UP, KD_OB_DN, KD_OB_UP, LIFE_K, LIFE_M, LIFE_N, MERGE_CLASS, MERGE_TOL_ATR, NaN,
     RC_TOUCHED, SHOCK_TR_ATR, WP_SR_ATR, BarOutputs, BarView, EngineState, Key, LifeEvent, LifeLabel, Liq, LiqState,
-    M06Live, M06Out, M06State, RunContext, Watch, isna, set_bit,
+    M06Live, M06Out, M06State, POOL_STATES, RunContext, Watch, isna, set_bit,
 )
 
 # =====================================================================================================================
@@ -220,6 +225,7 @@ class M06StateX(M06State):
     lastSweepBar: Dict[int, Optional[int]] = field(default_factory=lambda: {1: None, -1: None})   # RC_PRIOR_SWEEP
     lastEngineBar: Optional[int] = None
     seenIds: Set[int] = field(default_factory=set)       # pool/park ids at the end of the previous E3
+    prevPx: Dict[Key, float] = field(default_factory=dict)   # pool/park prices at the end of the previous E3 (AI-L19)
     sweptKeys: Set[Key] = field(default_factory=set)     # every key that had a first trade-through (invariant 1)
     compare: str = "raw"
     eventLog: Optional[List[LifeEventX]] = None          # every event of the run (scenario "m06_event_log")
@@ -505,6 +511,7 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     out.invariantHits = hits
     st.lastEngineBar = i
     st.seenIds = {x.id for x in pool} | {x.id for x in park}
+    st.prevPx = {x.key(): x.price for x in list(pool) + list(park)}
     if st.eventLog is not None:
         st.eventLog.extend(events)
     return out
@@ -717,15 +724,28 @@ def _check_before(ctx: RunContext, st: M06StateX, c: Cmp, i: int, pool: List[Liq
     if _valid_a(a_conf):
         tol = MERGE_TOL_ATR * a_conf
         for x in pool:
-            if x.id in st.seenIds or x.kind not in MERGE_CLASS:
+            if x.id in st.seenIds or x.kind not in MERGE_CLASS or _moved(st, x):
                 continue
             cls = MERGE_CLASS[x.kind]
             for y in pool:
                 if y is x or y.kind not in MERGE_CLASS or MERGE_CLASS[y.kind] != cls:
                     continue
+                if y.st not in POOL_STATES or _moved(st, y):
+                    continue
                 if c.le(abs(x.price - y.price), tol):
                     hits["inv2_mergeTol"] += 1
                     break
+
+
+def _moved(st: M06StateX, x: Liq) -> bool:
+    """AI-L19 (b): True when x's price changed on the previous engine bar (an outward merge, DOL §3.3). A candidate
+    inserted on that bar is compared with its insertion price (LiqX.insPrice, na = unknown = unmoved), an older one
+    with the price M06 saw at the end of the E3 before (prevPx)."""
+    if x.id not in st.seenIds:
+        ip = getattr(x, "insPrice", NaN)
+        return ip is not None and not isna(ip) and x.price != ip
+    p = st.prevPx.get(x.key())
+    return p is not None and x.price != p
 
 
 def _window_extremes(ctx: RunContext, i: int, last: Optional[int]) -> Tuple[float, float]:

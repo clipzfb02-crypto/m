@@ -17,10 +17,11 @@ rejections, DOL §3.3), es.m17.bestUp/bestDn (incumbents T+/T- as of t-1, budget
 DOL §2); every loop runs in a fixed order so the pool is deterministic for a bar sequence (DOL §3.5).
 
 Private subclasses (README "rules for module writers": subclass, never rename): LiqX adds insBar (insertion bar,
-for "3 -> 4 at insertion + 1"), winStart/winEnd (the print's candle or window, for the same-print rule), htfZone and
-anchorT; ExtX adds confBar, anchorBar, winEnd and rcExtra; ZoneX adds lastBar (void-merge run), nIn and invBar
-(iFVG upkeep); M07OutX adds voidMerged (the zone-bound updates M04 applies to the Liq it owns) and counters;
-M04OutX adds pushed, reentered, parked, deadSkipped and holeSkipped.
+for "3 -> 4 at insertion + 1"), winStart/winEnd (the print's candle or window, for the same-print rule), htfZone,
+anchorT and insPrice (the price at insertion; M06 inv2_mergeTol tells an outward merge from a missed merge);
+ExtX adds confBar, anchorBar, winEnd and rcExtra; ZoneX adds lastBar (void-merge run), nIn and invBar (iFVG upkeep);
+M07OutX adds voidMerged (the zone-bound updates M04 applies to the Liq it owns) and counters; M04OutX adds pushed,
+reentered, parked, deadSkipped and holeSkipped.
 
 READINGS CHOSEN where ARCH is silent, ambiguous or contradicts itself (each is also an archIssue in the Phase 6 report
 and README "Open items"; the constant that selects the reading is named in brackets):
@@ -227,6 +228,7 @@ class LiqX(Liq):
     winEnd: int = 0
     htfZone: bool = False     # HTF FVG: ejected to imPark, maxAway-only lockout
     anchorT: int = 0          # time the arrival anchor scan starts from [ms]
+    insPrice: float = NaN     # price when it entered lqPool (M06 inv2_mergeTol: was it moved since; AI-L19)
 
 
 @dataclass(eq=False)
@@ -526,8 +528,8 @@ def htf_zone_liq(ctx: RunContext, bar: BarView, z: Zone) -> LiqX:
     ab = min(_bar_at_time(ctx, int(z.formT)), bar.i)
     return LiqX(id=-1, kind=z.kind, src=SRC_HTF, side=side, tfSec=int(z.tfSec), price=price, top=top, bottom=bot,
                 formT=int(z.formT), confT=bar.timeClose, anchorBar=ab, confBar=bar.i,
-                keyTk=key_tk(price, ctx.sym.mintick), oTop=otop, oBot=obot, insBar=bar.i, winStart=int(z.formT),
-                winEnd=int(z.formT) + int(z.tfSec) * 1000, htfZone=True, anchorT=anchor_t)
+                keyTk=key_tk(price, ctx.sym.mintick), oTop=otop, oBot=obot, insBar=bar.i, insPrice=price,
+                winStart=int(z.formT), winEnd=int(z.formT) + int(z.tfSec) * 1000, htfZone=True, anchorT=anchor_t)
 
 
 def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M07OutX:
@@ -597,8 +599,8 @@ def step_m07(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 cand = (not FVG_QUALITY_FILTER) or (not isna(q) and q >= FVG_QMIN)   # MATH F-11b gate (R-10)
                 liq = LiqX(id=-1, kind=kind, src=SRC_IMB, side=side, tfSec=ctx.tfSec, price=price, top=top,
                            bottom=bot, formT=ft, confT=bar.timeClose, anchorBar=t - 1, confBar=t,
-                           keyTk=key_tk(price, ctx.sym.mintick), oTop=top, oBot=bot, insBar=t, winStart=ft,
-                           winEnd=ft + ctx.tfMs, htfZone=False, anchorT=ft)
+                           keyTk=key_tk(price, ctx.sym.mintick), oTop=top, oBot=bot, insBar=t, insPrice=price,
+                           winStart=ft, winEnd=ft + ctx.tfMs, htfZone=False, anchorT=ft)
                 z = ZoneX(kind=kind, dir=d, top=top, bottom=bot, oTop=top, oBot=bot, formT=ft, confT=bar.timeClose,
                           confBar=t, tfSec=ctx.tfSec, ce=(top + bot) / 2.0, formAtr=a, qual=q,
                           liqKey=liq.key() if cand else None, lastBar=t)
@@ -730,7 +732,7 @@ class _Bar04:
         rc = _src_bit(src) | rc_extra | (RC_REENTRY if reentry else 0)
         liq = LiqX(id=self.new_id(), kind=kind, src=src, side=side, tfSec=tf_sec, price=price, top=top, bottom=bot,
                    formT=form_t, confT=conf_t, anchorBar=anchor_bar, confBar=conf_bar, keyTk=ktk, oTop=top,
-                   oBot=bot, rc=rc, stBar=self.t, insBar=self.t, winStart=win_start, winEnd=win_end,
+                   oBot=bot, rc=rc, stBar=self.t, insBar=self.t, insPrice=price, winStart=win_start, winEnd=win_end,
                    htfZone=False, anchorT=win_start)
         S.lqPool.append(liq)
         self.out.inserted.append(key)
@@ -792,6 +794,7 @@ class _Bar04:
             liq.rc = set_bit(liq.rc, b)
         if hasattr(liq, "insBar"):
             liq.insBar = self.t
+            liq.insPrice = liq.price
         return liq
 
     def push_ext(self, *, kind: int, side: int, src: int, tf_sec: int, price: float, form_t: int, win_end: int,
@@ -993,6 +996,7 @@ def step_m04(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
             z.stBar = t
             if hasattr(z, "insBar"):
                 z.insBar = t
+                z.insPrice = z.price
             z.rc = set_bit(z.rc, RC_REENTRY)
             S.lqPool.append(z)
             out.reentered.append(z.key())

@@ -8,9 +8,10 @@ is provided by one file of this directory (PROVIDERS below; README.md "Module ma
 module owns: it moves values between call sites, checks the declared types, and writes the per-bar record whose
 fields are named after the data-window plots of ARCH §13.6 and the probe fields of VALIDATION_PLAN §1.3.
 
-A module whose provider file or function does not exist yet raises NotImplementedError naming the module, the file
-and the function signature. This is test scaffolding, filled by the module writers and the integrator; it never
-returns fake values.
+Every provider file exists (integration, 2026-12-11): a plain run (no `providers` overrides) executes E0-E17, the
+live section, Phase C, the drawings and the M26 end-of-run audit (meta['audit']). A provider file or function that is
+missing (a partial assembly, an empty `ref_dir`) still raises NotImplementedError naming the module, the file and the
+function signature; the engine never returns fake values.
 
 INDEPENDENCE (VALIDATION_PLAN §1.1): written from ARCH and the mathematics only; never from apex/APEX_ULTIMATE.pine,
 apex/APEX_TESTS/phase5/snapshots/ or indicators/dol_engine.pine. Provider files may import or adapt the Phase 5
@@ -37,13 +38,13 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from sutr_types import (  # noqa: E402
-    MODULE_NAMES, NaN, RHO_TPL, AlertEvent, BarOutputs, BarView, Drawings, EngineState, Excluded, Inputs, M01Out,
-    M02Out, M03Out, M04Out, M04State, M05Out, M06Live, M06Out, M06State, M07Out, M07State, M08Out, M09Out, M10Out,
-    M12Out, M13Out, M14Out, M16Out, M17Out, M17State, M18Out, M20Out, M21IssueOut, M21ResolveOut, M22Out, M23Out,
-    M23State, M24Out, M26Out, Mode, RunContext, default_template, derive_constants, resolve_horizon, rho_key,
-    symbol_info_of, tf_seconds)
+    DQ_SUBSYSTEMS, MODULE_NAMES, NaN, RHO_TPL, AlertEvent, BarOutputs, BarView, Drawings, EngineState, Excluded,
+    Inputs, M01Out, M02Out, M03Out, M04Out, M04State, M05Out, M06Live, M06Out, M06State, M07Out, M07State, M08Out,
+    M09Out, M10Out, M12Out, M13Out, M14Out, M16Out, M17Out, M17State, M18Out, M20Out, M21IssueOut, M21ResolveOut,
+    M22Out, M23Out, M23State, M24Out, M26Out, Mode, RunContext, bucket_of, default_template, derive_constants,
+    resolve_horizon, rho_key, symbol_info_of, tf_seconds)
 
-SUTR_VERSION = "0.1-scaffold"
+SUTR_VERSION = "1.0-integration"
 STRESS_OUT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "validation", "stress", "out"))
 
 
@@ -123,14 +124,15 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
         _series("m13", doc="Phase A: the eight requests of ARCH §16.1, aggregated as run_pinets.mjs --agg session"),
         _init("m13"),
         _step("m13", "M13Out", "E1: new-period flags from time[1]; q_k; D/W/M levels; HTF pivots and FVGs"))),
-    Provider("M12", "sutr_sessions.py", INTEG, P5 + " S6 sessions reference (E8; not yet written)", (
-        _series("m12", required=False),
+    Provider("M12", "sutr_sessions.py", INTEG, P5 + "ref_s6_sessions.py (imported)", (
+        _series("m12", required=False, doc="Phase A: sessIn, session H/L finalisations per instance (m12_fin*), "
+                                             "slotIdx, thinWin, the break plan (brkN, brkK1-3, brkT1-3)"),
         _init("m12"),
         _step("m12", "M12Out", "E1: session trackers finalise at the containing bar; slots; scheduled breaks"))),
-    Provider("M14", "sutr_sessions.py", INTEG, P5 + " S6 sessions reference (E8; not yet written)", (
+    Provider("M14", "sutr_sessions.py", INTEG, P5 + "ref_s6_sessions.py (event parser R-30, imported)", (
         _init("m14"),
         _step("m14", "M14Out", "E1: event state for t, the entry bar(s) and (t, t + H]"))),
-    Provider("M21", "sutr_calibration.py", INTEG, P5 + " S12 calibration reference (probe brute force; not yet written)", (
+    Provider("M21", "sutr_calibration.py", INTEG, P5 + "ref_s12_calib.py (imported)", (
         _series("m21", doc="Phase A: hiH = ta.highest(high, H), loH = ta.lowest(low, H)"),
         _init("m21"),
         Fn("resolve_m21", f"resolve_m21{STEP_SIG} -> M21ResolveOut", doc="E2"),
@@ -138,8 +140,9 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
         Fn("f_shift", "f_shift(es: EngineState, outcome: int, b: int) -> float", engine=False,
            doc="read API (edge E-1): OE50 shift of bucket b after PAV, as of the resolutions applied at E2"),
         Fn("f_isK4", "f_isK4(es: EngineState, outcome: int) -> bool", engine=False, doc="read API: gate ON"),
-        Fn("k4_half", "k4_half(es: EngineState, outcome: int, b: int) -> float", engine=False,
-           doc="read API: K4 interval half-width max(5 pp, 1.96 sqrt(deff p (1-p) / n_b))"),
+        Fn("k4_half", "k4_half(es: EngineState, outcome: int, b: int, p: float) -> float", engine=False,
+           doc="read API: K4 interval half-width max(5 pp, 1.96 sqrt(deff p (1-p) / n_b)) at the displayed p "
+               "(MATH F-53; calibration ECR-2)"),
         Fn("f_pPrior", "f_pPrior(ctx: RunContext, d: float, lvr: float, H: int) -> Tuple[float, int]", engine=False,
            file="sutr_ranking.py", owner="module writer (ranking)",
            doc="read API (ARCH §3.1 row 21): the K3 prior and its PriorCell (ARCH §8.2: RESEARCH curve or p0); "
@@ -149,7 +152,7 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
         _step("m06", "M06Out", "E3: HOLE segment break first, then the lifecycle on lqPool and lqWatch as of t-1"),
         Fn("live_m06", "live_m06(ctx: RunContext, es: EngineState, bar: BarView) -> M06Live", required=False,
            doc="unconfirmed bars only, when the provisional-sweep input is on; never writes state"))),
-    Provider("M03", "sutr_structure.py", INTEG, P5 + " S5 structure reference (E7 pivots; not yet written)", (
+    Provider("M03", "sutr_structure.py", INTEG, P5 + "ref_s5_structure.py (imported / adapted)", (
         _series("m03", doc="Phase A: the p = 3 and p = 5 fractal pivots in MATH F-08's form"),
         _init("m03"),
         _step("m03", "M03Out", "E4: confirm pivots; close-rule events; protH/protL; range box; EQ marks"))),
@@ -163,23 +166,23 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
     Provider("M05", "sutr_liquidity.py", W_LIQ, "none (from ARCH §3.1 row 05, DOL §4.3)", (
         _init("m05", "M05State", required=False),
         _step("m05", "M05Out", "E7: per-side sort; bounded-span regions; attributes"))),
-    Provider("M08", "sutr_structure.py", INTEG, P5 + " S5 structure reference (E7 pivots; not yet written)", (
+    Provider("M08", "sutr_structure.py", INTEG, P5 + "ref_s5_structure.py (imported / adapted)", (
         _series("m08", required=False, doc="Phase A: ER20 inputs"),
         _init("m08", required=False),
         _step("m08", "M08Out", "E8: ER hysteresis (descriptive, weight 0)"))),
-    Provider("M09", "sutr_volatility.py", INTEG, P5 + " S9 volatility reference (E4/E1; not yet written)", (
+    Provider("M09", "sutr_volatility.py", INTEG, P5 + "ref_s9_vol.py (imported)", (
         _series("m09", required=False, doc="Phase A series that do not read the slot tables"),
         Fn("pre_bar_m09", f"pre_bar_m09{PRE_BAR_SIG}", required=False,
            doc="Phase A of bar t reading the slot tables as of t-1 (edge E-6): pct_ds, its RMA14, percentrank"),
         _init("m09"),
         _step("m09", "M09Out", "E8: TR slot update; Hys-B; shock clock; tercile"))),
-    Provider("M10", "sutr_volatility.py", INTEG, P5 + " S9 volatility reference (E4/E1; not yet written)", (
+    Provider("M10", "sutr_volatility.py", INTEG, P5 + "ref_s9_vol.py (imported)", (
         _series("m10", required=False),
         Fn("pre_bar_m10", f"pre_bar_m10{PRE_BAR_SIG}", required=False, doc="Phase A RVOL from the t-1 table (E-6)"),
         _init("m10"),
         _step("m10", "M10Out", "E8: volume trust and slot table"))),
     Provider("M11", "-", "-", "-", (), excluded="OPTIONAL-OFF auction context; no consumer in the parity contract"),
-    Provider("M16", "sutr_volatility.py", INTEG, P5 + " S9 volatility reference (E4/E1; not yet written)", (
+    Provider("M16", "sutr_volatility.py", INTEG, P5 + "ref_s9_vol.py (imported)", (
         _init("m16", required=False),
         _step("m16", "M16Out", "E9: regime label"))),
     Provider("M15", "-", "-", "-", (), excluded="feature-registry snapshot feeds only M25 tables and M26"),
@@ -187,13 +190,13 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
              "race_triple, count_le, ds_round)", (
         _init("m17", "M17State"),
         _step("m17", "M17Out", "E10: d, pPrior, ranks, challenger, leading side, Approaching, DS ring, ETA50"))),
-    Provider("M18", "sutr_structure.py", INTEG, P5 + " S5 structure reference (E7 pivots; not yet written)", (
+    Provider("M18", "sutr_structure.py", INTEG, P5 + "ref_s5_structure.py (imported / adapted)", (
         _step("m18", "M18Out", "E11: structure state; A_c"),)),
     Provider("M19", "-", "-", "-", (), excluded="setup tags are display only; their M25 labels are outside the parity set"),
-    Provider("M20", "sutr_forecast.py", INTEG, P5 + " S9/S11 cone references (E4/E1; not yet written)", (
+    Provider("M20", "sutr_forecast.py", INTEG, P5 + "ref_s11_cone.py (imported)", (
         _init("m20"),
         _step("m20", "M20Out", "E12: cone ring appends, k = H mirror, coverage, FQS, EM_H"))),
-    Provider("M22", "sutr_risk.py", INTEG, P5 + " S13 risk reference (E12 costs; not yet written)", (
+    Provider("M22", "sutr_risk.py", INTEG, P5 + "ref_s13_risk.py (imported)", (
         _init("m22", required=False),
         _step("m22", "M22Out", "E13: stop per side, costs, CRR, CRR', CMR, RR, BE, drag, tradeState"),
         Fn("f_crrP", "f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float) "
@@ -219,7 +222,10 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
            doc="end-of-run object sets for the parity contract (VALIDATION_PLAN §1.2)"))),
     Provider("M26", "sutr_debug.py", INTEG, "none (from ARCH §6.2, DOL §5.5, VALIDATION_PLAN X-*)", (
         _init("m26"),
-        _step("m26", "M26Out", "E17: log ring; invariant counters"))),
+        _step("m26", "M26Out", "E17: log ring; invariant counters"),
+        Fn("audit_m26", "audit_m26(ctx: RunContext, es: EngineState) -> Dict[str, int]", required=False,
+           doc="end of a full run, after drawings_m25: X-PATH / X-CAPS audit of the objects V1-V3 left -> "
+               "output['meta']['audit'] (visual_debug ECR-V3)"))),
 )}
 
 #: modules written by the four module writers of this preparation run (sutr_ranking.py also provides M21.f_pPrior)
@@ -231,6 +237,7 @@ SERIES_ORDER = ("M02", "M01", "M13", "M12", "M03", "M08", "M09", "M10", "M21")
 #: series names the engine itself, the record or another module relies on (ContractError if a provider omits one)
 REQUIRED_SERIES = {"M02": ("tr", "atr14", "atr100", "atr200", "atrE", "lvr", "uBl"),
                    "M01": ("dataOK", "warm", "gapBar", "holeBar"),
+                   "M09": ("m09_terc",),          # read by M21 at E2 (clause (e)) and M20 (g_s): forecast_risk EC-4
                    "M21": ("hiH", "loH")}
 #: Phase A per-bar hooks that read var state of bar t-1 (edge E-6)
 PRE_BAR_ORDER = ("M09", "M10")
@@ -378,12 +385,45 @@ def _opt(x: Any) -> float:
     return NaN if x is None else float(x)
 
 
-def _reach(p: float, bo: BarOutputs) -> float:
-    return p if (bo.m21r is not None and bo.m21r.k4On) else NaN
+def _reach(p: float, bo: BarOutputs, best: Any) -> float:
+    """Plots 9-10 (DOL §10.4-§10.5; calibration ECR-1): p^disp only when the K4 gate is ON and clause (g) holds for
+    the bucket b(clamp(d, 0.25, 6)) of the displayed target (M21ResolveOutX.gBucket, the last gate evaluation); na
+    otherwise, with no target or outside the buckets. An M21 output without gBucket (a test stand-in) is read as the
+    gate alone."""
+    r = bo.m21r
+    if r is None or not r.k4On or best is None:
+        return NaN
+    g = getattr(r, "gBucket", None)
+    if g is None:
+        return p
+    d = float(getattr(best, "dAtr", NaN))
+    b = bucket_of(min(max(d, 0.25), 6.0)) if d == d else None
+    return p if (b is not None and bool(g.get(b, False))) else NaN
+
+
+def _dq_code(dq: Dict[str, int]) -> int:
+    """M01 dq states packed base 4 in DQ_SUBSYSTEMS order (price + 4 volatility + 16 costs + ...; foundation EC-1)."""
+    return int(sum(int(dq.get(k, 0)) * 4 ** j for j, k in enumerate(DQ_SUBSYSTEMS)))
+
+
+def _new_mask(m13: Any) -> int:
+    """M13 new-period flags packed: newD + 2 newW + 4 newM + 8 newHTF + 16 newSTF + 32 newEXE."""
+    return int(sum(int(bool(getattr(m13, k, False))) << j
+                   for j, k in enumerate(("newD", "newW", "newM", "newHTF", "newSTF", "newEXE"))))
+
+
+def _plan(o: BarOutputs, side: int, attr: str) -> float:
+    return float(getattr(o.m22.plan[side], attr))
+
+
+def _m21(o: BarOutputs, attr: str) -> float:
+    v = getattr(o.m21r, attr, NaN)
+    return NaN if v is None else float(v)
 
 
 DW = "ARCH §13.6"
 PR = "VALIDATION_PLAN §1.3 probe (title provisional, AI-R6)"
+VP3 = "VALIDATION_PLAN VP-C3"
 RECORD_FIELDS: Tuple[RecField, ...] = (
     # ---- the 18 data-window plots of ARCH §13.6, in table order, exact titles --------------------------------------
     RecField("sgState", "APEX state −1/0/+1 [L4]", PERSIST, "E14", lambda c, e, b, o: o.m23.sgState, 0, src=DW + " 1"),
@@ -396,9 +436,9 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("dsUp", "Draw Score ▲ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _opt(o.m17.dsUp), src=DW + " 7"),
     RecField("dsDn", "Draw Score ▼ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _opt(o.m17.dsDn), src=DW + " 8"),
     RecField("reachUp", "Reach ▲ H [K4·L4, na until calibrated]", PERSIST, "E10",
-             lambda c, e, b, o: _reach(o.m17.pDispUp, o), src=DW + " 9"),
+             lambda c, e, b, o: _reach(o.m17.pDispUp, o, o.m17.bestUp), src=DW + " 9 (ECR-1)"),
     RecField("reachDn", "Reach ▼ H [K4·L4, na until calibrated]", PERSIST, "E10",
-             lambda c, e, b, o: _reach(o.m17.pDispDn, o), src=DW + " 10"),
+             lambda c, e, b, o: _reach(o.m17.pDispDn, o, o.m17.bestDn), src=DW + " 10 (ECR-1)"),
     RecField("stop", "Stop price [L3]", PERSIST, "E14", lambda c, e, b, o: o.m23.stopShown, src=DW + " 11 (AI-R1)"),
     RecField("crrP", "CRR′ [L2]", PERSIST, "E14", lambda c, e, b, o: o.m23.crrPShown, src=DW + " 12 (AI-R1)"),
     RecField("rangeQ10", "Range q10 at H [L2]", PERSIST, "E12", lambda c, e, b, o: o.m20.rangeQ10, src=DW + " 13"),
@@ -457,6 +497,71 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
              src="ARCH §11.3"),
     RecField("tradeStateDn", "", PERSIST, "E13", lambda c, e, b, o: int(o.m22.plan[-1].tradeState), 0, plot=False,
              src="ARCH §11.3"),
+    # ---- module parity fields (VALIDATION_PLAN VP-C3 scalar outputs; record-only; integration) ----------------------
+    RecField("integInH", "", PERSIST, "E0", lambda c, e, b, o: int(bool(o.m01.integInH)), 0, plot=False,
+             src=VP3 + " M01 (foundation EC-1)"),
+    RecField("integShareH", "", PERSIST, "E0", lambda c, e, b, o: float(o.m01.integShareH), plot=False,
+             src=VP3 + " M01"),
+    RecField("dqCode", "", PERSIST, "E0", lambda c, e, b, o: _dq_code(o.m01.dq), 0, plot=False,
+             src=VP3 + " M01 dq, base 4 in DQ_SUBSYSTEMS order"),
+    RecField("atr100", "", SERIES, "A", lambda c, e, b, o: b.s("atr100"), plot=False, src=VP3 + " M02 A-bar"),
+    RecField("atrE", "", SERIES, "A", lambda c, e, b, o: b.s("atrE"), plot=False, src=VP3 + " M02 (R-53)"),
+    RecField("lvr", "", SERIES, "A", lambda c, e, b, o: b.s("lvr"), plot=False, src=VP3 + " M02"),
+    RecField("uBl", "", SERIES, "A", lambda c, e, b, o: b.s("uBl"), plot=False, src=VP3 + " M02 u"),
+    RecField("newMask", "", EVENT, "E1", lambda c, e, b, o: _new_mask(o.m13), 0, plot=False,
+             src=VP3 + " M13 new-period flags (D, W, M, HTF, STF, EXE bits)"),
+    RecField("qH", "", PERSIST, "E1", lambda c, e, b, o: float(o.m13.qH), plot=False, src=VP3 + " M13 q_k"),
+    RecField("qS", "", PERSIST, "E1", lambda c, e, b, o: float(o.m13.qS), plot=False, src=VP3 + " M13 q_k"),
+    RecField("qE", "", PERSIST, "E1", lambda c, e, b, o: float(o.m13.qE), plot=False, src=VP3 + " M13 q_k"),
+    RecField("sH", "", PERSIST, "E1", lambda c, e, b, o: int(o.m13.sH), 0, plot=False, src=VP3 + " M13 s_k"),
+    RecField("sS", "", PERSIST, "E1", lambda c, e, b, o: int(o.m13.sS), 0, plot=False, src=VP3 + " M13 s_k"),
+    RecField("sE", "", PERSIST, "E1", lambda c, e, b, o: int(o.m13.sE), 0, plot=False, src=VP3 + " M13 s_k"),
+    RecField("calN", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "calN"), plot=False, src=VP3 + " M21 (ECR-5)"),
+    RecField("calK", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "calK"), plot=False, src=VP3 + " M21 (ECR-5)"),
+    RecField("calS", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "calS"), plot=False, src=VP3 + " M21 (ECR-5)"),
+    RecField("calV", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "calV"), plot=False, src=VP3 + " M21 (ECR-5)"),
+    RecField("calDeff", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "calDeff"), plot=False,
+             src=VP3 + " M21 (ECR-5)"),
+    RecField("calG", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "G"), plot=False, src=VP3 + " M21 G (ECR-5)"),
+    RecField("nBlk", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "nBlk"), plot=False, src=VP3 + " M21 (ECR-5)"),
+    RecField("gateBits", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "gateBits"), plot=False,
+             src=VP3 + " M21 clauses a + 2c + 4d + 8e + 16e' + 32f (ECR-5)"),
+    RecField("driftFired", "", EVENT, "E2", lambda c, e, b, o: int(bool(o.m21r.driftFired)), 0, plot=False,
+             src=VP3 + " M21 (ECR-5)"),
+) + tuple(
+    RecField(f"oeShift{j + 1}", "", PERSIST, "E2", (lambda j: lambda c, e, b, o: float(o.m21r.oeShift[j]))(j),
+             plot=False, src=VP3 + f" M21 OE50 shift of bucket {j + 1} after PAV (ECR-5)") for j in range(7)
+) + (
+    RecField("sStr", "", PERSIST, "E4", lambda c, e, b, o: int(o.m03.sStr), 0, plot=False,
+             src=VP3 + " M03 (structure EC-4)"),
+    RecField("protH", "", PERSIST, "E4", lambda c, e, b, o: float(o.m03.protH), plot=False, src=VP3 + " M03"),
+    RecField("protL", "", PERSIST, "E4", lambda c, e, b, o: float(o.m03.protL), plot=False, src=VP3 + " M03"),
+    RecField("trState", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m08.trState), plot=False,
+             src=VP3 + " M08 (na before the first valid erPct; structure EC-2/EC-4)"),
+    RecField("terc", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m09.g), plot=False, src=VP3 + " M09 tercile g"),
+    RecField("shockAge", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m09.shockAge), plot=False,
+             src=VP3 + " M09 (na = no shock on record)"),
+    RecField("pPriorUp", "", PERSIST, "E10", lambda c, e, b, o: float(o.m17.pPriorUp), plot=False,
+             src=VP3 + " M17 (K3; record only, never displayed)"),
+    RecField("pPriorDn", "", PERSIST, "E10", lambda c, e, b, o: float(o.m17.pPriorDn), plot=False,
+             src=VP3 + " M17 (K3; record only, never displayed)"),
+    RecField("priorCell", "", PERSIST, "E10", lambda c, e, b, o: int(o.m17.cell), 0, plot=False,
+             src="ARCH §8.2 PriorCell (m17_prior_cell switch)"),
+    RecField("Ac", "", PERSIST, "E11", lambda c, e, b, o: float(o.m18.Ac), plot=False,
+             src=VP3 + " M18 A_c (structure EC-4)"),
+    RecField("q10H", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q10H), plot=False, src=VP3 + " M20 [ATR]"),
+    RecField("q50H", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q50H), plot=False, src=VP3 + " M20 [ATR]"),
+    RecField("q90H", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q90H), plot=False, src=VP3 + " M20 [ATR]"),
+    RecField("emH", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.EM_H), plot=False, src=VP3 + " M20 EM_H"),
+    RecField("stopUp", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, 1, "stop"), plot=False, src=VP3 + " M22 I"),
+    RecField("stopDn", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, -1, "stop"), plot=False, src=VP3 + " M22 I"),
+    RecField("costRT", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, 1, "c"), plot=False,
+             src=VP3 + " M22 c (round trip, price; one cost per bar)"),
+    RecField("crrUp", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, 1, "crr"), plot=False, src=VP3 + " M22"),
+    RecField("crrDn", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, -1, "crr"), plot=False, src=VP3 + " M22"),
+    RecField("crrPUp", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, 1, "crrP"), plot=False, src=VP3 + " M22"),
+    RecField("crrPDn", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, -1, "crrP"), plot=False, src=VP3 + " M22"),
+    RecField("cmrH", "", PERSIST, "E13", lambda c, e, b, o: float(o.m22.cmrH), plot=False, src=VP3 + " M22 CMR_H"),
 )
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
 
@@ -508,7 +613,33 @@ def _arrays(candles: Any) -> Dict[str, np.ndarray]:
             "close": col("close"), "volume": col("volume")}
 
 
-def _lower_loader(scenario: Dict[str, Any]) -> Callable[[str], Optional[List[Dict[str, Any]]]]:
+def _data_lab_rows(data: Any, t_lo: Optional[int], t_hi: Optional[int]) -> Optional[List[Dict[str, Any]]]:
+    """Lower-TF bars from the data lab (refcommon.load; `data` = [SYM, TF] or "SYM_TF"), restricted to the chart's
+    time range [t_lo, t_hi) so the R7 reader gets only the intrabars it can use (sessions_htf R-L2)."""
+    p5 = os.path.normpath(os.path.join(HERE, "..", "..", "phase5", "ref"))
+    if p5 not in sys.path:
+        sys.path.insert(0, p5)
+    import refcommon as rc  # noqa: WPS433
+    df = rc.load(tuple(data) if isinstance(data, (list, tuple)) else str(data))
+    t = df["time"].to_numpy(dtype=np.int64)
+    keep = np.ones(len(t), dtype=bool)
+    if t_lo is not None:
+        keep &= t >= int(t_lo)
+    if t_hi is not None:
+        keep &= t < int(t_hi)
+    sub = df[keep]
+    if sub.empty:
+        return None
+    return [{"time": int(a), "open": float(o), "high": float(h), "low": float(lo), "close": float(c),
+             "volume": float(v)} for a, o, h, lo, c, v in zip(sub["time"], sub["open"], sub["high"], sub["low"],
+                                                              sub["close"], sub["volume"])]
+
+
+def _lower_loader(scenario: Dict[str, Any], t_lo: Optional[int] = None,
+                  t_hi: Optional[int] = None) -> Callable[[str], Optional[List[Dict[str, Any]]]]:
+    """ctx.lower(tf): the lower-TF bars a scenario ships. Entries of scenario['lower']: {"tf", "json"} (stress
+    scenarios; path relative to scenario['data_dir'] or the stress out/ directory) or {"tf", "data": [SYM, TF]}
+    (a data-lab file read through refcommon.load, cut to the chart's time range; sessions_htf R-L2)."""
     import json
     entries = {str(e.get("tf")): e for e in (scenario.get("lower") or [])}
     base = scenario.get("data_dir") or STRESS_OUT
@@ -519,15 +650,23 @@ def _lower_loader(scenario: Dict[str, Any]) -> Callable[[str], Optional[List[Dic
             return cache[tf]
         e = entries.get(str(tf))
         rows = None
-        if e is not None:
+        if e is not None and e.get("json"):
             path = e["json"] if os.path.isabs(e["json"]) else os.path.join(base, e["json"])
             if os.path.isfile(path):
                 with open(path) as f:
                     rows = json.load(f)
+        elif e is not None and e.get("data"):
+            rows = _data_lab_rows(e["data"], t_lo, t_hi)
         cache[tf] = rows
         return rows
 
     return load
+
+
+#: ARCH §17.5 session-template input values -> sutr_types template names (RHO_TPL keys via rho_key)
+SESS_TEMPLATES = {"CME": "CME", "FX": "FX", "crypto": "CRYPTO", "equity": "EQUITY"}
+#: charts from this TF up need closeTime (calendar months; foundation V-5)
+MONTH_SEC = 28 * 86_400
 
 
 def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confirmed: Union[bool, Sequence[bool]] = True,
@@ -553,15 +692,22 @@ def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confi
         if not conf[:-1].all():
             raise ValueError("only the last bar may be unconfirmed (a partial real-time bar)")
     H, note = resolve_horizon(inp.horizon, inp.style, tf_sec)
+    if inp.sessTemplate != "Auto" and inp.sessTemplate not in SESS_TEMPLATES:
+        raise ValueError(f"session template {inp.sessTemplate!r}; ARCH §17.5: one of Auto, "
+                         f"{', '.join(SESS_TEMPLATES)}")
     tpl = default_template(sym, tf_sec) if inp.sessTemplate == "Auto" else rho_key(
-        {"CME": "CME", "FX": "FX", "crypto": "CRYPTO", "equity": "EQUITY"}[inp.sessTemplate], tf_sec)
+        SESS_TEMPLATES[inp.sessTemplate], tf_sec)
     hc = derive_constants(H, tf_sec, RHO_TPL[tpl], inp.wCal)
+    if a["closeTime"] is None and tf_sec >= MONTH_SEC:
+        raise NotImplementedError("a monthly chart needs closeTime per bar: time + tf (2,628,003 s) is not a "
+                                  "calendar month (foundation V-5); pass candles with closeTime")
     ct = a["closeTime"] if a["closeTime"] is not None else a["time"] + tf_ms
     reg = registry or Registry()
     ctx = RunContext(n=n, tf=tf, tfSec=tf_sec, tfMs=tf_ms, sym=sym, inputs=inp, mode=int(Mode[inp.mode]), H=H,
                      hNote=note, hc=hc, time=a["time"], closeTime=np.asarray(ct, dtype=np.int64), open=a["open"],
                      high=a["high"], low=a["low"], close=a["close"], volume=a["volume"], confirmed=conf, scenario=sc,
-                     lower=_lower_loader(sc), providers={"_registry": reg})
+                     lower=_lower_loader(sc, int(a["time"][0]), int(np.asarray(ct)[-1])),
+                     providers={"_registry": reg})
     return ctx
 
 

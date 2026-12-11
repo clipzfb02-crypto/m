@@ -744,6 +744,40 @@ class TestInvariants(Base):
         h.pool.append(liq(price=102.0, formT=T0 + 2))    # 1.25 away from 100.75: fine
         self.assertEqual(h.step(3).invariantHits["inv2_mergeTol"], 0)
 
+    def test_inv2_merge_tolerance_ignores_outward_moves(self):
+        # AI-L19 (b), ARCH §20.2 R-8 / DEV-44: a pair brought within 0.10 A by an outward merge on the creation bar is
+        # reported, not counted (the integration runs: NQ 1h bar 5483, ES 5m, BTC 1h). New candidate: insPrice.
+        import sutr_liquidity as LQ
+
+        def liqx(price, ins, formT):
+            x = liq(price=price, formT=formT)              # a BSL (price 90 below; A' = 10, tol = 1.0)
+            return LQ.LiqX(**{f: getattr(x, f) for f in x.__dataclass_fields__}, insBar=1, insPrice=ins)
+
+        rows = flat(5)
+        h = H(make_ctx(rows), pool=[liq(price=100.0)])
+        h.step(1)
+        x = liqx(98.75, 98.75, T0 + 1)                    # inserted 1.25 away: no merge ...
+        h.pool.append(x)
+        x.price = 99.5                                     # ... then an outer print moved it up (BSL: outward)
+        self.assertTrue(L._moved(h.st, x))
+        self.assertEqual(h.step(2).invariantHits["inv2_mergeTol"], 0)
+        # the older candidate moved on the creation bar (its price differs from the one M06 saw at the last E3)
+        h2 = H(make_ctx(rows), pool=[liq(price=100.0)])
+        h2.step(1)
+        h2.pool.append(liqx(101.25, 101.25, T0 + 2))
+        h2.pool[0].price = 100.5                           # moved toward it on bar 1, after M06's E3 of bar 1
+        self.assertTrue(L._moved(h2.st, h2.pool[0]))
+        self.assertEqual(h2.step(2).invariantHits["inv2_mergeTol"], 0)
+        # neither moved: still a missed merge, counted; a stand-in Liq without insPrice counts as unmoved
+        h3 = H(make_ctx(rows), pool=[liq(price=100.0)])
+        h3.step(1)
+        h3.pool.append(liqx(100.75, 100.75, T0 + 3))
+        self.assertEqual(h3.step(2).invariantHits["inv2_mergeTol"], 1)
+        h4 = H(make_ctx(rows), pool=[liq(price=100.0)])
+        h4.step(1)
+        h4.pool.append(liq(price=100.75, formT=T0 + 4))
+        self.assertEqual(h4.step(2).invariantHits["inv2_mergeTol"], 1)
+
     def test_inv6_trade_through_on_a_skipped_bar(self):
         # ARCH §20.2 R-7 / R-56 (AI-L22): a level traded through on a bar where the engine did not run is tested on
         # the next engine bar against the window's max high, stamped on that bar with its own close; DOL inv 6 stays 0

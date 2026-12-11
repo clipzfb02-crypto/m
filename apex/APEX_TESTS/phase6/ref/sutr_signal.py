@@ -44,7 +44,9 @@ Readings (AI-S1 ... AI-S24 were SUT-R's open items; ARCH §20.2 ruled on each, s
     AI-S5  [R-47] N0 = not M01Out.warm or Hys-B WARMUP. N1 reads M01Out.stdChart (R-47 makes it an interface;
            sutr_types.M01Out carries it since the rulings follow-up; the M01 provider sets it from the harness flag
            scenario["chart_is_standard"]). N5 =
-           M09Out.vState EXPANDED. N6 = shockAge < ceil(H/4) (None = no shock on record passes). N8: CMR_H na fails.
+           M09Out.vState EXPANDED. N6 = shockAge < ceil(H/4) (None = no shock on record passes), or the bar's shock
+           flag na (M09OutX.shockValid False; REG VOL-05, ARCH §7.5 "a gate whose input is not VALID evaluates to
+           NOT-PASSED"; integration ruling of volatility EC-3). N8: CMR_H na fails.
            N9 for the leading side s: T_s None, T_s.st not in {4, 5, 6, 11} (R-15; M17 decides eligibility), dAtr na
            or outside [0.25, 6]. No leading side: N9 when neither side has a best target, else N10. N12: stop na or b
            outside [0.5, 8]. N13 = tradeState POOR, N14 = MARGINAL. An INCOMPLETE left after N2, N9 and N12 passed
@@ -351,6 +353,7 @@ class SigIn:
     # V [M09, M20]
     vState: int = int(VState.NORMAL)
     shockAge: Optional[int] = None
+    shockValid: bool = True          # M09OutX.shockValid (the bar's shock flag is not na); a plain M09Out: True
     coneStatus: int = int(ConeStatus.NORMAL)
     rangeQ10: float = NaN
     rangeQ90: float = NaN
@@ -563,7 +566,7 @@ def v_fails(x: SigIn, H: int, full_range: bool) -> List[int]:
     out = []
     if int(x.vState) == int(VState.EXPANDED):
         out.append(int(N.N5_VOL_EXPANDED))
-    if x.shockAge is not None and x.shockAge < T.ceil_int(H / 4):
+    if (not x.shockValid) or (x.shockAge is not None and x.shockAge < T.ceil_int(H / 4)):
         out.append(int(N.N6_SHOCK))
     if not cone_ok(int(x.coneStatus), full_range):
         out.append(int(N.N7_NO_RANGE))
@@ -951,7 +954,8 @@ def gather_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
         gapUnknown=gap_unknown(m22),
         tierDecision=int(m14.tierDecision), tierEntry1=int(m14.tierEntry1), tierARemainder=bool(m14.tierARemainder),
         evInH=bool(m14.evInH), listState=int(m14.listState), vState=int(m09.vState), shockAge=m09.shockAge,
-        coneStatus=int(m20.coneStatus), rangeQ10=float(m20.rangeQ10), rangeQ90=float(m20.rangeQ90),
+        shockValid=bool(getattr(m09, "shockValid", True)), coneStatus=int(m20.coneStatus),
+        rangeQ10=float(m20.rangeQ10), rangeQ90=float(m20.rangeQ90),
         cmrH=float(m22.cmrH), leadSide=int(m17.leadSide), best={1: m17.bestUp, -1: m17.bestDn},
         dAtr={1: float(m17.dAtrUp), -1: float(m17.dAtrDn)},
         approaching={1: bool(m17.approachingUp), -1: bool(m17.approachingDn)}, plan=plan, Ac=float(bo.m18.Ac))

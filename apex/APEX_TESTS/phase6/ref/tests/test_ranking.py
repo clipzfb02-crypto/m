@@ -160,6 +160,13 @@ class TestPrior(unittest.TestCase):
         # lvr na in a RESEARCH-static context: the NONE prior p0 (needs no lvr)
         ctx = make_ctx(tf="5")
         self.assertAlmostEqual(R.f_pPrior(ctx, 1.0, NaN, 60)[0], p0(1.0, 60), places=6)
+        # the SUT-R ablation switch m17_prior_cell = "none" forces the NONE cell (p0) in a RESEARCH context
+        ctx = make_ctx(symbol="NQ", tf="5", scenario={"symbol": "NQ", "tf": "5", "m17_prior_cell": "none"})
+        self.assertEqual(R.prior_cell(ctx, 0.0, 60), T.PriorCell.NONE)
+        self.assertAlmostEqual(R.f_pPrior(ctx, 1.0, 0.0, 60)[0], p0(1.0, 60), places=6)
+        ctx = make_ctx(symbol="NQ", tf="5", scenario={"symbol": "NQ", "tf": "5", "m17_prior_cell": "bogus"})
+        with self.assertRaises(ValueError):
+            R.prior_cell(ctx, 0.0, 60)
 
     def test_asset_class_futures_clause(self):
         """ARCH §8.2 / §20.2 R-22: root sets only when syminfo.type == "futures" (NYSE:CL is OTHER). sutr_types.asset_class

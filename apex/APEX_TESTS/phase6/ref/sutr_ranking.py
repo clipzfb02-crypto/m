@@ -207,6 +207,7 @@ OPTIONS: Dict[str, Tuple[Any, ...]] = {
     "m17_ring_window": ("bars", "engine"),    # AI-K8
     "m17_ds_count": ("raw", "tv9_fix"),       # AI-K12
     "m17_verify_ds": (False, True),           # brute-force DS check on every bar (tests, smoke)
+    "m17_prior_cell": ("arch", "none"),       # ablation: "none" forces ARCH §8.2's NONE cell (p0) on every bar
 }
 
 _OPS: Dict[str, Callable[[float, float], bool]] = {"<": operator.lt, "<=": operator.le, ">": operator.gt,
@@ -264,7 +265,11 @@ def research_static(ctx: RunContext, H: int) -> bool:
 
 def prior_cell(ctx: RunContext, lvr: float, H: int) -> PriorCell:
     """ARCH §8.2: RESEARCH if the static clause holds and lvr is valid (finite), else NONE. No VALIDATED row exists
-    (VALIDATED_CELLS is empty at launch); a row would need its curve, which no export has produced."""
+    (VALIDATED_CELLS is empty at launch); a row would need its curve, which no export has produced. Scenario key
+    "m17_prior_cell" = "none" (SUT-R ablation switch, integration; not an ARCH input) forces NONE on every bar, for
+    the "with / without the RESEARCH prior" comparisons of VALIDATION_PLAN §2; the default "arch" is the rule above."""
+    if option(ctx, "m17_prior_cell") == "none":
+        return PriorCell.NONE
     cls = asset_class_arch(ctx.sym)
     if (int(cls), int(ctx.tfSec) <= RESEARCH_TF_MAX_SEC, int(H)) in VALIDATED_CELLS:
         raise NotImplementedError("a VALIDATED prior cell needs an exported curve (ARCH §8.2 export protocol)")

@@ -291,6 +291,9 @@ class TestChecks(unittest.TestCase):
         self.assertEqual(reason(sig(shockAge=2)), N.N6_SHOCK)
         self.assertIsNone(reason(sig(shockAge=3)))
         self.assertIsNone(reason(sig(shockAge=None)))
+        # an na shock flag on the bar fails V (REG VOL-05; ARCH §7.5 "not VALID -> NOT-PASSED"; volatility EC-3)
+        self.assertEqual(reason(sig(shockAge=None, shockValid=False)), N.N6_SHOCK)
+        self.assertEqual(reason(sig(shockAge=5, shockValid=False)), N.N6_SHOCK)
 
     def test_cone_range_needed(self):
         prov = sig(coneStatus=int(ConeStatus.PROVISIONAL))

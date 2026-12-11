@@ -47,9 +47,11 @@ RF-5  dq "volatility": WARMING while not `warm` (INSUFFICIENT -> WARMING, §6.3;
       The volatility-slot warm-up (M09Out.slotWarmMin, E8) is not visible at E0.
 RF-6  dq "costs": the ARCH §11.1 cost state of the run. MANUAL -> OK; ESTIMATED (futures preset by root, or crypto)
       -> DEGRADED (§13.1 chip example "◐ costs ESTIMATED"); INCOMPLETE -> BLOCKED (§6.3 "UNAVAILABLE costs ->
-      BLOCKED"; chip "● costs unknown: enter costs"). Manual mode counts as entered whatever the values (a Pine input
-      always holds a value; None = 0); a futures symbol with tick value <= 0, or any symbol with mintick <= 0, stays
-      INCOMPLETE (ref_s13 cost_model) [cost_state].
+      BLOCKED"; chip "● costs unknown: enter costs"). Manual mode counts as entered when at least one of the four
+      Manual inputs is set (an unset one counts 0); Manual with all four unset (None) is INCOMPLETE, as in sutr_risk
+      AR-4 (integration ruling, forecast_risk EC-6: ARCH §11.1 "INCOMPLETE until the user enters Manual costs"); a
+      futures symbol with tick value <= 0, or any symbol with mintick <= 0, stays INCOMPLETE (ref_s13 cost_model)
+      [cost_state].
 RF-7  dq "events": the list is parsed once with the R-30 parser (ref_s6.parse_events: trimmed lines, collapsed
       spaces, case-insensitive tier, valid lines beyond 200 rejected). EMPTY (nothing kept) -> DEGRADED; STALE (every
       kept e < the bar's open time, R-30) -> DEGRADED (§6.3 "an UNAVAILABLE event list -> DEGRADED"; §11.3 "an empty
@@ -86,7 +88,7 @@ import math
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 P5_REF = os.path.normpath(os.path.join(HERE, "..", "..", "phase5", "ref"))
@@ -169,14 +171,19 @@ def hole_flags(time_ms: Any, close_ms: Any, template: Optional[str], hole_ms: in
     return out
 
 
-def cost_state(sym: SymbolInfo, cost_source: str) -> CostState:
+def cost_state(sym: SymbolInfo, cost_source: str, manual: Optional[Sequence[Any]] = None) -> CostState:
     """ARCH §11.1 cost state of a run (RF-6): Manual -> MANUAL; "Auto preset": futures whose root has an ARCH preset
     -> ESTIMATED, crypto -> ESTIMATED (12.5 bp), anything else INCOMPLETE ("enter costs"). mintick <= 0 (and, for
-    futures, tick value <= 0) -> INCOMPLETE (ref_s13 cost_model)."""
+    futures, tick value <= 0) -> INCOMPLETE (ref_s13 cost_model). `manual` = the four Manual inputs (spread RT,
+    slippage, cash fee, percent fee): Manual with all four unset (None) is INCOMPLETE, the rule of sutr_risk
+    (AR-4; ARCH §11.1 "INCOMPLETE until the user enters Manual costs", F-56 "zero cost is never assumed"), so the
+    costs chip and M22's plan agree (integration reading of foundation EC / forecast_risk EC-6)."""
     tick = float(sym.mintick) if sym.mintick is not None else NaN
     tv = float(sym.tickVal) if sym.mintick is not None and sym.pointvalue is not None else NaN
     typ = str(sym.type)
     if cost_source == "Manual":
+        if manual is not None and all(v is None for v in manual):
+            return CostState.INCOMPLETE
         if not tick > 0:
             return CostState.INCOMPLETE
         if typ == "futures" and not tv > 0:
@@ -189,6 +196,11 @@ def cost_state(sym: SymbolInfo, cost_source: str) -> CostState:
     if typ == "crypto":
         return CostState.ESTIMATED
     return CostState.INCOMPLETE
+
+
+def _manual_costs(inp: Any) -> Tuple[Any, Any, Any, Any]:
+    """The four ARCH §17.5 group 3 Manual inputs (None = not entered)."""
+    return (inp.spreadRtTicks, inp.slipSideTicks, inp.feeSideCash, inp.pctFeeBp)
 
 
 def events_dq(state: EventListState) -> DQ:
@@ -302,7 +314,7 @@ def init_m01(ctx: RunContext) -> M01StateX:
     if ctx.H > INTEG_RING:
         raise ValueError(f"H = {ctx.H} exceeds the {INTEG_RING}-bar integrity ring (ARCH §3.1 row 01)")
     events, rep = S6.parse_events(ctx.inputs.eventList or "")
-    return M01StateX(template=template_of(ctx), costState=int(cost_state(ctx.sym, ctx.inputs.costSource)),
+    return M01StateX(template=template_of(ctx), costState=int(cost_state(ctx.sym, ctx.inputs.costSource, _manual_costs(ctx.inputs))),
                      events=list(events), evReport=dict(rep),
                      evMax=max(e for e, _ in events) if events else None)
 

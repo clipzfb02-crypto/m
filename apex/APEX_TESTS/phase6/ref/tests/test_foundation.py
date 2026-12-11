@@ -423,13 +423,18 @@ class TestM01Step(unittest.TestCase):
 
     def test_dq_costs(self):
         # §11.1 / §6.3 / §13.1 (RF-6): futures preset -> ESTIMATED (DEGRADED); crypto -> DEGRADED; FX on Auto ->
-        # INCOMPLETE (BLOCKED, "enter costs"); Manual -> OK; a stock with root ES gets no preset (R-22 rule of §11.1)
+        # INCOMPLETE (BLOCKED, "enter costs"); Manual -> OK; a stock with root ES gets no preset (R-22 rule of §11.1);
+        # Manual with all four inputs unset -> INCOMPLETE, as M22 (AR-4; integration ruling, forecast_risk EC-6)
+        man = {"costSource": "Manual", "spreadRtTicks": 1.0}
         cases = [("NQ", None, None, T.DQ.DEGRADED), ("BTC", None, None, T.DQ.DEGRADED),
-                 ("EURUSD", None, None, T.DQ.BLOCKED), ("EURUSD", None, {"costSource": "Manual"}, T.DQ.OK),
+                 ("EURUSD", None, None, T.DQ.BLOCKED), ("EURUSD", None, {"costSource": "Manual", "pctFeeBp": 0.5},
+                                                         T.DQ.OK),
+                 ("EURUSD", None, {"costSource": "Manual"}, T.DQ.BLOCKED),
                  ("ES", {"type": "stock", "prefix": "NYSE"}, None, T.DQ.BLOCKED),
                  ("ES", {"prefix": "EUREX", "root": "FDAX"}, None, T.DQ.BLOCKED),
-                 ("ES", None, {"costSource": "Manual"}, T.DQ.OK),
-                 ("ES", {"mintick": 0.0}, {"costSource": "Manual"}, T.DQ.BLOCKED)]
+                 ("ES", None, man, T.DQ.OK), ("ES", None, {"costSource": "Manual"}, T.DQ.BLOCKED),
+                 ("ES", None, {"costSource": "Manual", "feeSideCash": 0.0}, T.DQ.OK),
+                 ("ES", {"mintick": 0.0}, man, T.DQ.BLOCKED)]
         for sym, over, inp, want in cases:
             ctx = make_ctx(flat_bars(20), symbol=sym, symbol_info=over, inputs=inp)
             _, outs = run_steps(ctx)
