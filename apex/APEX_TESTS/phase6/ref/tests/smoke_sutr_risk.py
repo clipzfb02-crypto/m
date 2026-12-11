@@ -180,7 +180,12 @@ def main(argv=None):
     ap.add_argument("--prefix", type=int, default=1500, help="bars of the causality re-run (0 = off)")
     ap.add_argument("--data", nargs="+", default=["NQ_1h", "ES_5m", "BTC_1h"])
     ap.add_argument("--no-stress", action="store_true")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
+    SF.PLAIN = bool(a.plain)
+    if SF.PLAIN:
+        print("--plain: every module from its SUT-R provider file; the stand-ins named below are NOT used")
     print("real: M22 sutr_risk.py, M20 sutr_forecast.py, M01/M02 sutr_foundation.py, M12/M14 sutr_sessions.py, M13 "
           "sutr_htf.py, M03/M08/M18 sutr_structure.py, M09/M10/M16 sutr_volatility.py, M06 sutr_lifecycle.py, "
           "M04/M05/M07 sutr_liquidity.py, M17 sutr_ranking.py; "

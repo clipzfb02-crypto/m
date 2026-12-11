@@ -61,8 +61,14 @@ LIVE = {int(s) for s in T.LIVE_TARGET_STATES}
 O1, O5 = int(T.Outcome.O1), int(T.Outcome.O5)
 
 
+#: --plain: every module from its SUT-R provider file (no stand-ins); set by main()
+PLAIN = False
+
+
 def stand_ins():
-    """M20 / M22 / M23 inert (labelled STAND-INS above); everything else loads from its provider file."""
+    """M20 / M22 / M23 inert (labelled STAND-INS above); everything else loads from its provider file. --plain: none."""
+    if PLAIN:
+        return {}
     ns = types.SimpleNamespace
     return {"sutr_forecast": ns(init_m20=lambda ctx: ns(), step_m20=lambda ctx, es, bar, bo: T.M20Out()),
             "sutr_risk": ns(init_m22=lambda ctx: ns(), step_m22=lambda ctx, es, bar, bo: T.M22Out(),
@@ -272,7 +278,13 @@ def main(argv=None):
     ap.add_argument("--prefix", type=int, default=1500, help="bars of the causality re-run (0 = off)")
     ap.add_argument("--data", nargs="+", default=["NQ_1h", "ES_5m"])
     ap.add_argument("--no-stress", action="store_true")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
+    global PLAIN
+    PLAIN = bool(a.plain)
+    if PLAIN:
+        print("--plain: every module from its SUT-R provider file; the stand-ins named below are NOT used")
     print("real: M21 sutr_calibration.py, M01/M02 sutr_foundation.py, M13 sutr_htf.py, M12/M14 sutr_sessions.py, "
           "M06 sutr_lifecycle.py, M03/M08/M18 sutr_structure.py, M04/M05/M07 sutr_liquidity.py, M09/M10/M16 "
           "sutr_volatility.py, M17 sutr_ranking.py; STAND-INS (inert): M20, M22, M23")

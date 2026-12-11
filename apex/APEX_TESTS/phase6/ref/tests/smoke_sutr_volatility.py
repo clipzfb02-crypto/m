@@ -60,6 +60,14 @@ STRESS = ("S02_flatline_synth", "S05_gaps_synth", "S13_thin_holiday_real", "S15_
 W, EXP = int(T.VState.WARMUP), int(T.VState.EXPANDED)
 
 
+#: --plain: every module from its SUT-R provider file (no stand-ins); set by main()
+PLAIN = False
+
+
+def _ov(mods):
+    return {} if PLAIN else mods
+
+
 def m21_stand_in():
     ns = types.SimpleNamespace
     return ns(series_m21=lambda ctx: {"hiH": ctx.high.copy(), "loH": ctx.low.copy()}, init_m21=lambda ctx: T.M21State(),
@@ -250,7 +258,7 @@ def report(name, ctx, eng, dt_, upto, extra=""):
 def run_real(sym, tf, bars, prefix):
     df = rc.load((sym, tf), bars=bars)
     sc = {"symbol": sym, "tf": TF_MAP[tf]}
-    ctx = E.build_context(df, sc, True, None, E.Registry(overrides={"sutr_calibration": m21_stand_in()}))
+    ctx = E.build_context(df, sc, True, None, E.Registry(overrides=_ov({"sutr_calibration": m21_stand_in()})))
     eng = CheckedEngine(ctx, upto="E11")
     t0 = time.time()
     eng.run()
@@ -258,7 +266,7 @@ def run_real(sym, tf, bars, prefix):
     extra = ""
     if prefix and prefix < ctx.n:
         ctx2 = E.build_context(df.iloc[:prefix].reset_index(drop=True), sc, True, None,
-                               E.Registry(overrides={"sutr_calibration": m21_stand_in()}))
+                               E.Registry(overrides=_ov({"sutr_calibration": m21_stand_in()})))
         eng2 = CheckedEngine(ctx2, upto="E9")
         eng2.run()
         diff = [i for i in eng2.out if repr(eng2.out[i]) != repr(eng.out.get(i))]
@@ -277,7 +285,7 @@ def run_stress(sid):
     for k in ("symbol_info", "lower"):
         if meta.get(k):
             sc[k] = meta[k]
-    ctx = E.build_context(bars, sc, True, None, E.Registry(overrides=part2_stand_ins()))
+    ctx = E.build_context(bars, sc, True, None, E.Registry(overrides=_ov(part2_stand_ins())))
     eng = CheckedEngine(ctx, upto="E9")
     t0 = time.time()
     eng.run()
@@ -290,7 +298,13 @@ def main(argv=None):
     ap.add_argument("--prefix", type=int, default=1500, help="bars of the causality re-run (0 = off)")
     ap.add_argument("--data", nargs="+", default=["NQ_1h", "ES_5m", "BTC_1h"])
     ap.add_argument("--no-stress", action="store_true")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
+    global PLAIN
+    PLAIN = bool(a.plain)
+    if PLAIN:
+        print("--plain: every module from its SUT-R provider file; the stand-ins named below are NOT used")
     print("part 1 real: M09/M10/M16 sutr_volatility.py, M01/M02 sutr_foundation.py, M12/M14 sutr_sessions.py, "
           "M03/M08/M18 sutr_structure.py, M13 sutr_htf.py, M06 sutr_lifecycle.py, M04/M05/M07 sutr_liquidity.py, "
           "M17 sutr_ranking.py; STAND-IN: M21 (inert, f_shift 0)")

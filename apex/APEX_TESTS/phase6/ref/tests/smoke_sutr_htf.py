@@ -43,8 +43,14 @@ STRESS = ("S12_conflicting_htf_synth", "S19_short_12_real", "S22_data_holes_real
           "S32_dst_spring_5m_real", "S37_fx_synth", "S39_tf_weekly_btc", "S40_tf_daily_btc")
 
 
+#: --plain: every module from its SUT-R provider file (no stand-ins); set by main()
+PLAIN = False
+
+
 def overrides(symbol):
     """smoke_liquidity's stand-ins minus every module whose SUT-R file exists (those load from their files)."""
+    if PLAIN:
+        return {}
     mods = SL.stand_ins(symbol, {}, real_m06=True)
     for k in REAL:
         if os.path.isfile(os.path.join(REF, k + ".py")):
@@ -165,7 +171,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--bars", type=int, default=2000)
     ap.add_argument("--no-stress", action="store_true")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
+    global PLAIN
+    PLAIN = bool(a.plain)
+    if PLAIN:
+        print("--plain: every module from its SUT-R provider file; the stand-ins named below are NOT used")
     print("real: M13 sutr_htf.py, M12/M14 sutr_sessions.py, M01/M02 sutr_foundation.py, M06 sutr_lifecycle.py, "
           "M04/M05/M07 sutr_liquidity.py; stand-ins (part 1): M03 ref_s5_structure, M21 inert")
     ok = True

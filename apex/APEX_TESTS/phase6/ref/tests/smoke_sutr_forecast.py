@@ -68,8 +68,12 @@ def m21_stand_in():
               resolve_m21=lambda ctx, es, bar, bo: T.M21ResolveOut(), f_shift=lambda es, outcome, b: 0.0)
 
 
+#: --plain: every module from its SUT-R provider file (no stand-ins); set by main()
+PLAIN = False
+
+
 def overrides():
-    return {"sutr_calibration": m21_stand_in()}
+    return {} if PLAIN else {"sutr_calibration": m21_stand_in()}
 
 
 class ConeChecks:
@@ -276,7 +280,13 @@ def main(argv=None):
     ap.add_argument("--prefix", type=int, default=1500, help="bars of the causality re-run (0 = off)")
     ap.add_argument("--data", nargs="+", default=["NQ_1h", "ES_5m", "BTC_1h"])
     ap.add_argument("--no-stress", action="store_true")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
+    global PLAIN
+    PLAIN = bool(a.plain)
+    if PLAIN:
+        print("--plain: every module from its SUT-R provider file; the stand-ins named below are NOT used")
     print("real: M20 sutr_forecast.py, M01/M02 sutr_foundation.py, M12/M14 sutr_sessions.py, M13 sutr_htf.py, "
           "M03/M08/M18 sutr_structure.py, M09/M10/M16 sutr_volatility.py, M06 sutr_lifecycle.py, M04/M05/M07 "
           "sutr_liquidity.py, M17 sutr_ranking.py; "

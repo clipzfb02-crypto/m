@@ -69,7 +69,13 @@ def week_events(t0, t1):
     return "\n".join(lines)
 
 
+#: --plain: every module from its SUT-R provider file (no stand-ins); set by main()
+PLAIN = False
+
+
 def overrides(symbol):
+    if PLAIN:
+        return {}
     mods = SR.stand_ins(symbol, {})
     for k in REAL:
         if os.path.isfile(os.path.join(REF, k + ".py")):
@@ -213,7 +219,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--bars", type=int, default=2000)
     ap.add_argument("--no-stress", action="store_true")
+    ap.add_argument("--plain", action="store_true",
+                    help="the same checks with every module from its SUT-R provider file (no stand-ins)")
     a = ap.parse_args(argv)
+    global PLAIN
+    PLAIN = bool(a.plain)
+    if PLAIN:
+        print("--plain: every module from its SUT-R provider file; the stand-ins named below are NOT used")
     print("real: M12/M14 sutr_sessions.py, M13 sutr_htf.py, M01/M02 sutr_foundation.py, M06 sutr_lifecycle.py, "
           "M04/M05/M07 sutr_liquidity.py, M17 sutr_ranking.py; stand-ins (part 1): M03 ref_s5_structure, "
           "M08/M09/M10/M16 defaults, M21 inert (f_shift = 0); event list: STAND-IN weekly list")
