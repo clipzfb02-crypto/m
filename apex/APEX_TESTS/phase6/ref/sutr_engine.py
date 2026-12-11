@@ -529,7 +529,7 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("nBlk", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "nBlk"), plot=False, src=VP3 + " M21 (ECR-5)"),
     RecField("gateBits", "", PERSIST, "E2", lambda c, e, b, o: _m21(o, "gateBits"), plot=False,
              src=VP3 + " M21 clauses a + 2c + 4d + 8e + 16e' + 32f (ECR-5)"),
-    RecField("driftFired", "", EVENT, "E2", lambda c, e, b, o: int(bool(o.m21r.driftFired)), 0, plot=False,
+    RecField("driftFired", "", PERSIST, "E2", lambda c, e, b, o: int(bool(o.m21r.driftFired)), 0, plot=False,
              src=VP3 + " M21 (ECR-5)"),
 ) + tuple(
     RecField(f"oeShift{j + 1}", "", PERSIST, "E2", (lambda j: lambda c, e, b, o: float(o.m21r.oeShift[j]))(j),

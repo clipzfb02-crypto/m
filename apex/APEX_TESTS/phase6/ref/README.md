@@ -47,6 +47,7 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/smoke_*.py` | smoke runs on short real windows with labelled stand-ins (operation counts and invariants only); `--plain` runs the same checks with every real provider | module and provider writers; `--plain` by the integrator |
 | `tests/run_plain.py` | one PLAIN run on a data-lab window: operation counts, invariant counters, audit, runtime per bar, determinism digest (`--twice`) | integrator |
 | `tests/test_engine_plain.py` | unit test: a 500-bar PLAIN run on NQ 1h completes, has every record field and plot, invariants 0, deterministic | integrator |
+| `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
 
 ## How to run
 
@@ -524,7 +525,7 @@ the unpacked values (AI-R2 pattern).
 | 81 | `calG` | (record only) | persist | E2 | VALIDATION_PLAN VP-C3 M21 G (ECR-5) |
 | 82 | `nBlk` | (record only) | persist | E2 | VALIDATION_PLAN VP-C3 M21 (ECR-5) |
 | 83 | `gateBits` | (record only) | persist | E2 | VALIDATION_PLAN VP-C3 M21 clauses a + 2c + 4d + 8e + 16e' + 32f (ECR-5) |
-| 84 | `driftFired` | (record only) | event | E2 | VALIDATION_PLAN VP-C3 M21 (ECR-5) |
+| 84 | `driftFired` | (record only) | persist | E2 | VALIDATION_PLAN VP-C3 M21 (ECR-5) |
 | 85 | `oeShift1` | (record only) | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 1 after PAV (ECR-5) |
 | 86 | `oeShift2` | (record only) | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 2 after PAV (ECR-5) |
 | 87 | `oeShift3` | (record only) | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 3 after PAV (ECR-5) |
@@ -1048,7 +1049,8 @@ Details, the change requests applied or left open and the full list of open ARCH
 | `test_liquidity.py` | 65 | `test_sutr_risk.py` | 28 |
 | `test_lifecycle.py` | 51 | `test_sutr_visual.py` | 38 |
 | `test_ranking.py` | 46 | `test_sutr_debug.py` | 48 |
-| `test_signal.py` | 60 | **all 17 files** | **685, all pass** |
+| `test_signal.py` | 60 | `test_engine_verify.py` | 4 |
+|  |  | **all 18 files** | **689, all pass** |
 
 `test_engine_plain.py` runs 500 NQ 1h bars twice through every provider: the run completes (E0-E17, Phase C, audit),
 `records` holds exactly `RECORD_FIELDS` and `plots` exactly the 53 plot titles (the 18 data-window plots first),
