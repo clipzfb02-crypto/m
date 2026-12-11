@@ -138,6 +138,16 @@ Readings added with the rulings (each also in the README "Open items" and in thi
     AI-S33 Plot 12 under fixed sizing: R-49 names CRR' and the title is "CRR′ [L2]"; SUT-R plots CRR' (not CRR'_fix).
     AI-S34 "BUY state from 14:35" / "touched at the 15:20 bar" / "confirmed at the 14:35 ET bar close" (§12.7, §14)
            do not say open or close time; SUT-R prints the bar's open time (the platform's bar label) everywhere.
+    AI-S35 [R-72] Every float operator of M23 and M24 compares nine-digit rounded operands by default ("tv9");
+           scenario "m23_compare" / "m24_compare" = "raw" is the PineTS diagnostic (sutr_engine RAW_COMPARE, DEV-51).
+           M23: CMR_H <= 0.10 (N8); 0.25 <= a <= 6 (N9); 0.5 <= b <= 8 (N12); A > 0 (snapshot a, b; placebo); CRR'
+           < 0.05 (placebo); s·A_c <= -1 (N17 and the t + 1 re-check); F-62's s·(C_t+1 − C_t) > 0 and the untouched
+           box; the O7 and scenario price tests (open at or beyond I or T, low <= I, high >= T + tick, mirrored) and
+           S > 0 for net R. Operands are the prices MATH F-63 / ARCH §12.8 name (open vs I, not d·(O − I) vs 0);
+           under raw both forms are the same bit for bit. M24: A <= 0 in the distance text. Left raw: the str.tostring /
+           format.mintick emulations (fmt_px, fmt_num, fmt_signed: built-ins; their sign test x < 0 could only differ
+           for −5e-10 <= x < 0, where the rounded value is 0 and no minus is printed in either mode), the median of
+           the placebo geometry (array.median, a built-in sort), and every int / bool / key comparison.
 
 Run the tests:  $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_signal.py -v
 """
@@ -220,6 +230,75 @@ LIFE_CLASS = {int(LiqState.REJECTED): (10, "LIQUIDITY SWEEP (confirmed)", " · r
               int(LiqState.ACCEPTED): (12, "ACCEPTED BEYOND", "")}
 #: lifecycle destinations of a trade-through of T (L6 -> 8, L7 -> 7b, Z3 -> 12, Z4 -> 11; DOL §5.4 tradedBest)
 TRADE_THROUGH_DEST = frozenset({7, 8, 11, 12})
+
+
+# =====================================================================================================================
+# 1b. Float comparisons (ARCH §20.2 R-72; MATH §0.3)
+# =====================================================================================================================
+#: A Pine operator (<, <=, >, >=, ==, !=) on floats compares its operands rounded to nine fractional digits ("tv9",
+#: TradingView's rule and the default); "raw" compares the doubles (the PineTS diagnostic of the DEV-51 class (c)
+#: re-run, sutr_engine.RAW_COMPARE). Built-ins (ta.*, math.*, array.sort / median, str.tostring) compare raw.
+#: Scenario keys: "m23_compare" (M23), "m24_compare" (M24); sutr_visual reads "m25_compare" and sutr_debug
+#: "m26_compare" through compare_key / pine_cmp below.
+COMPARE_MODES = ("tv9", "raw")
+COMPARE_DEFAULT = "tv9"
+_OPS: Dict[str, Callable[[float, float], bool]] = {
+    "<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b,
+    "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
+
+
+def compare_key(ctx: Any, key: str) -> str:
+    """The comparison mode a module reads from scenario[key]: "tv9" (default, R-72) or "raw"; anything else raises."""
+    v = (getattr(ctx, "scenario", None) or {}).get(key, COMPARE_DEFAULT)
+    if v not in COMPARE_MODES:
+        raise ValueError(f"scenario[{key!r}] must be one of {COMPARE_MODES}, got {v!r}")
+    return str(v)
+
+
+def m23_compare(ctx: Any) -> str:
+    """M23's operator rounding: scenario "m23_compare" ("tv9" default, R-72; "raw" = the PineTS diagnostic)."""
+    return compare_key(ctx, "m23_compare")
+
+
+def m24_compare(ctx: Any) -> str:
+    """M24's operator rounding: scenario "m24_compare" ("tv9" default, R-72; "raw" = the PineTS diagnostic)."""
+    return compare_key(ctx, "m24_compare")
+
+
+def pine_cmp(a: Any, op: str, b: Any, mode: str = COMPARE_DEFAULT) -> bool:
+    """A Pine operator `a op b` on floats (MATH §0.3, ARCH §20.2 R-72): False when either operand is na (`!=` too);
+    under "tv9" both operands are rounded to nine fractional digits first (sutr_types.round9), under "raw" not.
+    Operands are the values the Pine expression compares (an arithmetic operand such as T + tick or 0.10·A is
+    computed first, then rounded)."""
+    if mode not in COMPARE_MODES:
+        raise ValueError(f"comparison mode must be one of {COMPARE_MODES}, got {mode!r}")
+    if a is None or b is None:
+        return False
+    fa, fb = float(a), float(b)
+    if fa != fa or fb != fb:
+        return False
+    if mode == "tv9":
+        fa, fb = T.round9(fa), T.round9(fb)
+    return bool(_OPS[op](fa, fb))
+
+
+def stop_hit_open(d: int, px: float, I: float, mode: str = COMPARE_DEFAULT) -> bool:
+    """A price at or beyond the stop I (MATH F-63 "an open already beyond I"; BUY px <= I, SELL px >= I)."""
+    return pine_cmp(px, "<=", I, mode) if d > 0 else pine_cmp(px, ">=", I, mode)
+
+
+def target_hit_open(d: int, px: float, Tp: float, mode: str = COMPARE_DEFAULT) -> bool:
+    """A price at or beyond the target T (MATH F-63 "an open at or beyond T"; BUY px >= T, SELL px <= T)."""
+    return pine_cmp(px, ">=", Tp, mode) if d > 0 else pine_cmp(px, "<=", Tp, mode)
+
+
+def bar_stop_target(d: int, h: float, l: float, I: float, Tp: float, tick: float,
+                    mode: str = COMPARE_DEFAULT) -> Tuple[bool, bool]:
+    """(stop touched, target traded through by one tick) on one bar (ARCH §12.8, §9.5; MATH F-63): BUY low <= I and
+    high >= T + tick; SELL high >= I and low <= T - tick."""
+    if d > 0:
+        return pine_cmp(l, "<=", I, mode), pine_cmp(h, ">=", Tp + tick, mode)
+    return pine_cmp(h, ">=", I, mode), pine_cmp(l, "<=", Tp - tick, mode)
 
 
 # =====================================================================================================================
@@ -384,6 +463,7 @@ class SigCfg:
     fixed: bool = False                      # Sizing basis = Fixed contracts
     tfSec: int = 3600
     placeboCrrP: Optional[Callable[[int, float, float], float]] = None   # M22 f_crrP(side, S, D) of this bar (AI-S9)
+    cmp: str = COMPARE_DEFAULT               # scenario "m23_compare" (R-72): operator rounding of every M23 site
 
 
 # =====================================================================================================================
@@ -584,8 +664,9 @@ def v_fails(x: SigIn, H: int, full_range: bool) -> List[int]:
     return out
 
 
-def horizon_fails(x: SigIn) -> List[int]:
-    return [] if (not isna(x.cmrH) and x.cmrH <= T.CMR_H_MAX) else [int(N.N8_H_TOO_SHORT)]
+def horizon_fails(x: SigIn, mode: str = COMPARE_DEFAULT) -> List[int]:
+    """C-Horizon: CMR_H <= 0.10 (R-72 operator; na fails)."""
+    return [] if pine_cmp(x.cmrH, "<=", T.CMR_H_MAX, mode) else [int(N.N8_H_TOO_SHORT)]
 
 
 def tier_a(x: SigIn) -> bool:
@@ -597,19 +678,21 @@ def event_fails(x: SigIn) -> List[int]:
     return [int(N.N4_EVENT_A)] if tier_a(x) else []
 
 
-def draw_fails(x: SigIn, s: int) -> List[int]:
+def draw_fails(x: SigIn, s: int, mode: str = COMPARE_DEFAULT) -> List[int]:
+    """D: N9 (0.25 <= a <= 6), N11, N12 (0.5 <= b <= 8); the band edges are R-72 operators."""
     if s == 0:
         none = x.best.get(1) is None and x.best.get(-1) is None
         return [int(N.N9_NO_TARGET) if none else int(N.N10_NO_LEAD)]
     out = []
     tgt, a = x.best.get(s), x.dAtr.get(s, NaN)
     if (tgt is None or int(tgt.st) not in T.LIVE_TARGET_STATES or isna(a)
-            or not (A_BAND[0] <= a <= A_BAND[1])):
+            or not (pine_cmp(A_BAND[0], "<=", a, mode) and pine_cmp(a, "<=", A_BAND[1], mode))):
         out.append(int(N.N9_NO_TARGET))
     if not x.approaching.get(s, False):
         out.append(int(N.N11_NOT_APPROACHING))
     pl = x.plan[s]
-    if isna(pl.stop) or isna(pl.b) or not (B_BAND[0] <= pl.b <= B_BAND[1]):
+    if isna(pl.stop) or isna(pl.b) or not (pine_cmp(B_BAND[0], "<=", pl.b, mode)
+                                           and pine_cmp(pl.b, "<=", B_BAND[1], mode)):
         out.append(int(N.N12_NO_STOP))
     return out
 
@@ -630,10 +713,11 @@ def cost_fails(x: SigIn, s: int) -> List[int]:
     return []
 
 
-def eval_checks(x: SigIn, s: int, H: int, full_range: bool) -> Tuple[Optional[int], Dict[str, bool]]:
+def eval_checks(x: SigIn, s: int, H: int, full_range: bool,
+                mode: str = COMPARE_DEFAULT) -> Tuple[Optional[int], Dict[str, bool]]:
     """The first failing check of N0-N14 for side s in §12.3 order (None if all pass), and the per-group results."""
-    q, ev, v, hz = q_data_fails(x), event_fails(x), v_fails(x, H, full_range), horizon_fails(x)
-    d, c = draw_fails(x, s), cost_fails(x, s)
+    q, ev, v, hz = q_data_fails(x), event_fails(x), v_fails(x, H, full_range), horizon_fails(x, mode)
+    d, c = draw_fails(x, s, mode), cost_fails(x, s)
     fails = sorted(q + ev + v + hz + d + c)
     bits = {"Q": not q, "V": not v, "C": s != 0 and not (ev or hz or c), "D": not d}
     return (fails[0] if fails else None), bits
@@ -643,16 +727,20 @@ def eval_checks(x: SigIn, s: int, H: int, full_range: bool) -> Tuple[Optional[in
 # 6. O7 records and the scenario display, bar by bar (ARCH §12.8, §9.5; MATH F-63; R-44)
 # =====================================================================================================================
 
-def _close_trade(tr: TradeX, status: TradeStatus, px: float, b: int, *, tie: bool = False, gap: bool = False) -> None:
+def _close_trade(tr: TradeX, status: TradeStatus, px: float, b: int, *, tie: bool = False, gap: bool = False,
+                 mode: str = COMPARE_DEFAULT) -> None:
     tr.status, tr.exit, tr.exitBar, tr.tie, tr.gap = int(status), float(px), int(b), tie, gap
     tr.bars = int(b) - int(tr.emitBar)
     g = tr.side * (tr.exit - tr.entry)
-    tr.netR = (g - tr.c) / tr.S if tr.S > 0 else NaN
+    tr.netR = (g - tr.c) / tr.S if pine_cmp(tr.S, ">", 0.0, mode) else NaN        # R-72: S > 0 is an operator
 
 
 def advance_trade(tr: TradeX, cfg: SigCfg, i: int) -> bool:
-    """Apply bars tr.upto + 1 .. i to one O7 record. True when it closed (or was an invalid fill)."""
-    d, tick = tr.side, cfg.tick
+    """Apply bars tr.upto + 1 .. i to one O7 record. True when it closed (or was an invalid fill). Every price test
+    is an R-72 operator on the prices MATH F-63 names (open vs I / T, low vs I, high vs T + tick; mirrored for SELL).
+    Under "raw" these equal ref_s15_o7 D1's d·(O − I) <= 0 / d·(T − O) <= 0 bit for bit (the sign of a difference
+    of two finite doubles is the sign of their comparison)."""
+    d, tick, md = tr.side, cfg.tick, cfg.cmp
     last = tr.emitBar + tr.H
     o, h, l, cl = cfg.open, cfg.high, cfg.low, cfg.close
     while tr.upto < i:
@@ -661,47 +749,42 @@ def advance_trade(tr: TradeX, cfg: SigCfg, i: int) -> bool:
         if tr.status == int(TradeStatus.WAIT_FILL):
             en = float(o[b])
             tr.entry, tr.entryBar = en, b
-            if d * (en - tr.I) <= 0 or d * (tr.T - en) <= 0:          # AI-S7: at or beyond -> invalid fill
+            if stop_hit_open(d, en, tr.I, md) or target_hit_open(d, en, tr.T, md):   # AI-S7: at or beyond -> invalid
                 tr.status, tr.exitBar = int(TradeStatus.INVALID_FILL), b
                 return True
             tr.status = int(TradeStatus.OPEN)
         else:                                                          # gaps only after the entry bar
             ob = float(o[b])
-            if d * (ob - tr.I) <= 0:
-                _close_trade(tr, TradeStatus.STOP, ob, b, gap=True)
+            if stop_hit_open(d, ob, tr.I, md):
+                _close_trade(tr, TradeStatus.STOP, ob, b, gap=True, mode=md)
                 return True
-            if d * (ob - tr.T) >= 0:
-                _close_trade(tr, TradeStatus.TARGET, ob, b, gap=True)
+            if target_hit_open(d, ob, tr.T, md):
+                _close_trade(tr, TradeStatus.TARGET, ob, b, gap=True, mode=md)
                 return True
-        if d > 0:
-            stop, tgt = float(l[b]) <= tr.I, float(h[b]) >= tr.T + tick
-        else:
-            stop, tgt = float(h[b]) >= tr.I, float(l[b]) <= tr.T - tick
+        stop, tgt = bar_stop_target(d, float(h[b]), float(l[b]), tr.I, tr.T, tick, md)
         if stop:                                                       # stop first when both on one bar
-            _close_trade(tr, TradeStatus.STOP, tr.I, b, tie=tgt)
+            _close_trade(tr, TradeStatus.STOP, tr.I, b, tie=tgt, mode=md)
             return True
         if tgt:
-            _close_trade(tr, TradeStatus.TARGET, tr.T, b)
+            _close_trade(tr, TradeStatus.TARGET, tr.T, b, mode=md)
             return True
         if b >= last:
-            _close_trade(tr, TradeStatus.TIME, float(cl[b]), b)
+            _close_trade(tr, TradeStatus.TIME, float(cl[b]), b, mode=md)
             return True
     return False
 
 
 def advance_scen(sc: ScenX, cfg: SigCfg, i: int) -> None:
     """Scenario display (ARCH §9.5; R-44): stop touch (a gap counts) -> INVALIDATED; one-tick trade-through ->
-    TARGET; both on one bar -> INVALIDATED; emission + H with neither -> EXPIRED."""
+    TARGET; both on one bar -> INVALIDATED; emission + H with neither -> EXPIRED. The price tests are R-72
+    operators (cfg.cmp)."""
     d, tick = sc.side, cfg.tick
     last = sc.emitBar + sc.H
     while sc.upto < i and sc.state == int(ScenState.LIVE):
         b = sc.upto + 1
         sc.upto = b
         hb, lb = float(cfg.high[b]), float(cfg.low[b])
-        if d > 0:
-            stop, tgt = lb <= sc.I, hb >= sc.T + tick
-        else:
-            stop, tgt = hb >= sc.I, lb <= sc.T - tick
+        stop, tgt = bar_stop_target(d, hb, lb, sc.I, sc.T, tick, cfg.cmp)
         if stop:
             sc.state = int(ScenState.INVALIDATED)
         elif tgt:
@@ -715,22 +798,22 @@ def advance_scen(sc: ScenX, cfg: SigCfg, i: int) -> None:
 def confirm(p: Pending, x: SigIn, cfg: SigCfg) -> Tuple[bool, str]:
     """E16 A.6 at t + 1 (ARCH §12.4; MATH F-62; AI-S2, AI-S25). Returns (confirmed, why not)."""
     sn = p.snap
-    s = sn.side
+    s, md = sn.side, cfg.cmp
     if x.i != sn.decBar + 1:
         return False, "next bar not an engine bar"
-    if not (s * (x.close - sn.C) > 0):
+    if not pine_cmp(s * (x.close - sn.C), ">", 0.0, md):              # F-62 s·(C_t+1 − C_t) > 0 (R-72 operator)
         return False, "close not beyond C_t"
     if s > 0:
-        untouched = x.high < sn.T and x.low > sn.I
+        untouched = pine_cmp(x.high, "<", sn.T, md) and pine_cmp(x.low, ">", sn.I, md)
     else:
-        untouched = x.low > sn.T and x.high < sn.I
+        untouched = pine_cmp(x.low, ">", sn.T, md) and pine_cmp(x.high, "<", sn.I, md)
     if not untouched:
         return False, "T or I touched"
     if q_data_fails(x) or v_fails(x, cfg.H, cfg.fullRange):
         return False, "Q or V check"
     if int(x.tierEntry1) in TIER_A:
         return False, "tier-A window on the entry bar t + 2"
-    if not isna(x.Ac) and s * x.Ac <= -1.0:
+    if pine_cmp(s * x.Ac, "<=", -1.0, md):                             # A_c = −1 side-relative (AI-S3); na never
         return False, "HTF fully opposed"
     return True, ""
 
@@ -743,9 +826,10 @@ def snapshot(x: SigIn, s: int, cfg: SigCfg) -> Snap:
     """Freeze the plan of side s at the decision bar (AI-S12)."""
     tgt, pl = x.best[s], x.plan[s]
     Tp, I, C, A = float(tgt.price), float(pl.stop), float(x.close), float(x.atr)
+    a_ok = pine_cmp(A, ">", 0.0, cfg.cmp)                             # R-72: A > 0 is an operator
     return Snap(side=s, key=tgt.key(), T=Tp, I=I, C=C, A=A, decBar=x.i, decT=x.time,
-                name=level_name(tgt, cfg.tfSec), a=abs(Tp - C) / A if A > 0 else NaN,
-                b=abs(C - I) / A if A > 0 else NaN, c=float(pl.c), S=abs(C - I), crrP=float(pl.crrP),
+                name=level_name(tgt, cfg.tfSec), a=abs(Tp - C) / A if a_ok else NaN,
+                b=abs(C - I) / A if a_ok else NaN, c=float(pl.c), S=abs(C - I), crrP=float(pl.crrP),
                 crrPfix=float(pl.crrPfix), costState=int(pl.costState), rrG=float(pl.rrG), rrN=float(pl.rrN),
                 be=float(pl.be), tradeState=int(pl.tradeState), rangeQ10=float(x.rangeQ10),
                 rangeQ90=float(x.rangeQ90), coneStatus=int(x.coneStatus), listState=int(x.listState),
@@ -797,9 +881,10 @@ def _placebo(st: M23StateX, out: M23OutX, x: SigIn, cfg: SigCfg) -> None:
     a, b, dflt = placebo_geometry(st.markerGeom)
     A, C = float(x.atr), float(x.close)
     c = float(x.plan[s].c)
-    ok = (not q_data_fails(x) and not v_fails(x, cfg.H, cfg.fullRange) and not horizon_fails(x)
+    md = cfg.cmp
+    ok = (not q_data_fails(x) and not v_fails(x, cfg.H, cfg.fullRange) and not horizon_fails(x, md)
           and int(x.tierDecision) == int(EventTier.NONE) and int(x.tierEntry1) == int(EventTier.NONE)
-          and not x.tierARemainder and not x.evInH and not isna(A) and A > 0 and not isna(c))
+          and not x.tierARemainder and not x.evInH and pine_cmp(A, ">", 0.0, md) and not isna(c))
     S = b * A if ok else NaN
     if ok:
         if cfg.placeboCrrP is None:
@@ -807,7 +892,7 @@ def _placebo(st: M23StateX, out: M23OutX, x: SigIn, cfg: SigCfg) -> None:
                                       "f_crrP(ctx, es, bar, bo, side, S, D) (sutr_engine.PROVIDERS M22; ARCH §20.2 "
                                       "R-48, R-88)")
         crr = cfg.placeboCrrP(s, S, a * A)          # R-88: the placebo's own geometry S = b A, D = a A
-        ok = not isna(crr) and crr < CRR_OK
+        ok = pine_cmp(crr, "<", CRR_OK, md)         # §11.3 item 6: CRR' < 0.05 (R-72 operator; na fails)
     if not ok:
         st.placeboSkipped += 1
         return
@@ -857,7 +942,7 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
     # 4. checks for the leading side; persistence and mode predicates evaluated completely (AI-S23)
     s = int(x.leadSide)
     out.leadSide = s
-    first, bits = eval_checks(x, s, cfg.H, cfg.fullRange)
+    first, bits = eval_checks(x, s, cfg.H, cfg.fullRange, cfg.cmp)
     out.firstFail = first
     qual = first is None
     out.qualifying = {1: qual and s == 1, -1: qual and s == -1}
@@ -868,7 +953,7 @@ def m23_core(st: M23StateX, x: SigIn, cfg: SigCfg) -> M23OutX:
     last = st.lastMarkerBar.get(s) if s != 0 else None
     p_cool = last is not None and i - last < T.COOLDOWN_BARS
     p_live = s != 0 and live and st.scen.side == s
-    m_htf = bal and s != 0 and not isna(x.Ac) and s * x.Ac <= -1.0
+    m_htf = bal and s != 0 and pine_cmp(s * x.Ac, "<=", -1.0, cfg.cmp)     # N17 (R-72 operator; na never)
     qp = qual and not (p_marked or p_cool or p_live or m_htf)
     qp_key = (s, key) if qp else None
     transition = qp and st.prevQP != qp_key
@@ -980,10 +1065,11 @@ def cfg_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutpu
 
     return SigCfg(H=ctx.H, mode=int(ctx.mode), tick=float(ctx.sym.mintick), open=ctx.open, high=ctx.high,
                   low=ctx.low, close=ctx.close, time=ctx.time, fullRange=(inp.rangeNeeded == RANGE_FULL),
-                  fixed=(inp.sizing == SIZING_FIXED), tfSec=ctx.tfSec, placeboCrrP=crr)
+                  fixed=(inp.sizing == SIZING_FIXED), tfSec=ctx.tfSec, placeboCrrP=crr, cmp=m23_compare(ctx))
 
 
 def init_m23(ctx: T.RunContext) -> M23StateX:
+    m23_compare(ctx)                                      # validates scenario "m23_compare" before bar 0
     return M23StateX()
 
 
@@ -1033,6 +1119,7 @@ class AlertIn:
     dq: Dict[str, int] = field(default_factory=dict)                  # M01
     dqBlockedNow: Sequence[str] = ()
     newIfvg: bool = False                                             # M07
+    cmp: str = COMPARE_DEFAULT                                        # scenario "m24_compare" (R-72)
 
 
 def _cost_word(cs: int) -> str:
@@ -1128,7 +1215,7 @@ def select_life_event(events: Sequence[Any], side: int) -> Optional[Any]:
 
 
 def _dist(px: float, a: AlertIn) -> str:
-    if isna(px) or isna(a.close) or isna(a.atr) or a.atr <= 0:
+    if isna(px) or isna(a.close) or isna(a.atr) or pine_cmp(a.atr, "<=", 0.0, a.cmp):     # A <= 0: R-72 operator
         return "(n/a ATR)"
     return f"({fmt_signed((px - a.close) / a.atr, 1)} ATR)"
 
@@ -1275,10 +1362,12 @@ def gather_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
         dAtr={1: float(m17.dAtrUp), -1: float(m17.dAtrDn)}, ds={1: m17.dsUp, -1: m17.dsDn},
         nRanked={s: len(m17.ranks.get(s, ())) for s in (1, -1)}, tradedBest=dict(m06.tradedBest),
         events=list(m06.events), poolNames=_pool_names(ctx, es), aheadA30=bool(bo.m14.aheadA30),
-        dq=dict(bo.m01.dq), dqBlockedNow=list(bo.m01.dqBlockedNow), newIfvg=bool(bo.m07.newIfvg))
+        dq=dict(bo.m01.dq), dqBlockedNow=list(bo.m01.dqBlockedNow), newIfvg=bool(bo.m07.newIfvg),
+        cmp=m24_compare(ctx))
 
 
 def init_m24(ctx: T.RunContext) -> M24StateX:
+    m24_compare(ctx)                                      # validates scenario "m24_compare" before bar 0
     return M24StateX()
 
 

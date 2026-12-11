@@ -95,6 +95,14 @@ READINGS (ARCH silent or contradictory; each also in notes/visual_debug.md with 
          README "display-only inputs not modelled"); V3 returns only the number of tables shown.
   AI-V17 Past x of objects created after their bar goes through f_x(x) = max(x, bar_index - 4999) (§13.5): outcome tags
          and the Classic zone's left edge. Markers are created at their own bar (x = bar_index).
+  AI-V18 [R-72] Every float operator of M25 compares nine-digit rounded operands by default ("tv9", sutr_signal
+         pine_cmp); scenario "m25_compare" = "raw" is the PineTS diagnostic. Converted: CRR′ >= 0.05 (N14 text), A_t >
+         0 (the label distances, the collision test and the cone guard of V1, which ref_s11 cone_at repeats raw: the
+         guard is applied first, so a tv9 A_t <= 5e-10 draws no cone), |y - y'| < 0.5 A_t (§13.3 collisions) and the
+         bucket edges of the K4 label (sutr_types.bucket_of, which used tv9 in both modes before the key existed).
+         Left raw: the str.tostring / format emulations (tostr0, fmt_*: built-ins), math.min / max (f_x, the 0.25-6
+         clamp), the Hazen quantiles and sorts inside cone_at (built-ins), the V1 signature (a change test of stored
+         values whose prices are rounded to ticks), and every int / bool / key / string comparison.
 
 Run the tests:  $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_sutr_visual.py -v
 """
@@ -224,8 +232,14 @@ class M25StateX(M25State):
         "v1Calls": 0, "v1Rebuilds": 0, "v23Calls": 0, "setters": 0})
 
 
+def m25_compare(ctx: RunContext) -> str:
+    """M25's operator rounding: scenario "m25_compare" ("tv9" default, R-72; "raw" = the PineTS diagnostic; AI-V18)."""
+    return SG.compare_key(ctx, "m25_compare")
+
+
 def init_m25(ctx: RunContext) -> M25StateX:
     """Pine `var`: empty pools, no anchor, no polylines (§13.5: fixed-count objects exist but are transparent)."""
+    m25_compare(ctx)                                     # R-72: a bad scenario value fails at init
     if ctx.inputs.markerColours not in BUY_COL:
         raise ValueError(f"Marker colours must be one of {tuple(BUY_COL)} (ARCH §12.5), got {ctx.inputs.markerColours!r}")
     return M25StateX()
@@ -373,7 +387,7 @@ def _reach_tail(ctx: RunContext, es: EngineState, st: M25StateX, k4: bool, ds: O
     number needs the gate ON and clause (g) for b(clamp(d, 0.25, 6)) of the displayed target (DOL §10.4; calibration
     ECR-1, applied at integration: M21StateX.gBucket of the last gate evaluation; a state without it = gate alone)."""
     if k4 and not isna(p) and not isna(d):
-        b = T.bucket_of(min(max(float(d), 0.25), 6.0))
+        b = T.bucket_of(min(max(float(d), 0.25), 6.0), m25_compare(ctx))       # R-72: the edges are operators
         gb = getattr(es.m21, "gBucket", None) if es is not None else None
         if b is not None and gb is not None and not bool(gb.get(b, False)):
             b = None
@@ -452,7 +466,7 @@ def reason_text(ctx: RunContext, es: EngineState, bo: BarOutputs, code: Optional
         if c == N.N13_COST_POOR:
             return f"cost POOR (CRR′ {SG.fmt_num(crr, 2)})" if not isna(crr) else "cost POOR"
         m14 = bo.m14
-        if pl is not None and not isna(crr) and crr >= T.CRR_OK:
+        if pl is not None and SG.pine_cmp(crr, ">=", T.CRR_OK, m25_compare(ctx)):          # R-72 (na -> False)
             return f"cost MARGINAL (CRR′ {SG.fmt_num(crr, 2)})"
         if m14 is not None and m14.evInH:
             return "event in horizon"
@@ -489,9 +503,11 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
     dmap = {1: m17.dAtrUp if m17 is not None else NaN, -1: m17.dAtrDn if m17 is not None else NaN}
     dsmap = {1: m17.dsUp if m17 is not None else None, -1: m17.dsDn if m17 is not None else None}
     pmap = {1: m17.pDispUp if m17 is not None else NaN, -1: m17.pDispDn if m17 is not None else NaN}
+    md = m25_compare(ctx)
+    a_ok = SG.pine_cmp(A, ">", 0.0, md)                  # R-72: A_t > 0 is an operator (na -> False)
 
     def dist(px: float) -> float:
-        return abs(px - C) / A if (not isna(A) and A > 0) else NaN
+        return abs(px - C) / A if a_ok else NaN
 
     # ---- Clean target lines and labels (hidden by the Classic look, §13.2) -------------------------------------------
     for s in (1, -1):
@@ -641,7 +657,7 @@ def build_display(ctx: RunContext, es: EngineState, st: M25StateX, bo: BarOutput
     # ---- collisions (§13.3; AI-V13) ---------------------------------------------------------------------------------
     placed: List[Dict[str, Any]] = []
     for _, lab in sorted(edge, key=lambda e: e[0]):
-        if not isna(A) and A > 0 and any(abs(p["y"] - lab["y"]) < COLLIDE_ATR * A for p in placed):
+        if a_ok and any(SG.pine_cmp(abs(p["y"] - lab["y"]), "<", COLLIDE_ATR * A, md) for p in placed):
             lab["x"] += COLLIDE_DX
             st.ops["collisions"] += 1
         else:
@@ -707,9 +723,11 @@ def v1_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> No
         g = abo.m09.g
     cone = None
     if status != int(ConeStatus.NONE):
-        res = S11.cone_at(cone_state(es), x0, C, A, NaN if g is None else float(g), status)
-        if res["drawn"]:
-            cone = res
+        cs = cone_state(es)                              # raises first when M20 has no rings (as before)
+        if SG.pine_cmp(A, ">", 0.0, m25_compare(ctx)):   # R-72 (AI-V18); cone_at repeats the test raw
+            res = S11.cone_at(cs, x0, C, A, NaN if g is None else float(g), status)
+            if res["drawn"]:
+                cone = res
     pts = tuple(T.pine_round(p["price"] / tick) for p in cone["polygon"]) if cone is not None else ()
     sig = (x0, H, style, width, colour, status, pts)
     if sig == st.polySig:

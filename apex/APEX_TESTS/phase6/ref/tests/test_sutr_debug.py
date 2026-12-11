@@ -628,5 +628,98 @@ class TestRealRun(unittest.TestCase):
         self.assertGreater(st.engineBars, 1900)
 
 
+# =====================================================================================================================
+# R-72 (ARCH §20.2, MATH §0.3; AI-D11): oracles that mirror a module's Pine operator compare nine-digit operands
+# under "tv9" (default); scenario "m26_compare" = "raw" is the PineTS diagnostic. Each near tie sits 3e-10 away.
+# =====================================================================================================================
+E9 = 3e-10
+
+
+def with_mode(ctx, mode):
+    if mode is not None:
+        ctx.scenario = dict(ctx.scenario or {}, m26_compare=mode)
+    return ctx
+
+
+class TestR72(unittest.TestCase):
+    def test_key(self):
+        self.assertEqual(D.m26_compare(mk_ctx(5)), "tv9")
+        self.assertEqual(D.m26_compare(with_mode(mk_ctx(5), "raw")), "raw")
+        with self.assertRaises(ValueError):
+            D.init_m26(with_mode(mk_ctx(5), "TV9"))
+        self.assertFalse(D._traded(1, 101.0 - E9, 101.0, 99.0))                    # high 101 vs P 101 - 3e-10: a tie
+        self.assertTrue(D._traded(1, 101.0 - E9, 101.0, 99.0, "raw"))
+        self.assertFalse(D._traded(1, NaN, 101.0, 99.0, "raw"))                     # na operand: false
+        self.assertFalse(D._traded(-1, 99.0 + E9, 101.0, 99.0))                   # low 99 vs P 99 + 3e-10: a tie
+        self.assertTrue(D._traded(-1, 99.0 + E9, 101.0, 99.0, "raw"))
+
+    def pool(self, mode, pool, new, a=2.0):
+        ctx = with_mode(mk_ctx(20), mode)
+        es = mk_es(ctx)
+        es.m04.lqPool = list(pool)
+        return step(ctx, es, 5, a=a, m04=T.M04Out(inserted=[x.key() for x in new]))
+
+    def test_arrival_near_tie(self):                                             # X-ARRIVE: high 101 > P
+        for mode, want in (("tv9", {}), ("raw", {"xArrive": 1})):
+            a = liq(101.0 - E9, lid=1)
+            self.assertEqual(self.pool(mode, [a], [a]).hits, want, mode)
+
+    def test_merge_tolerance_near_tie(self):                                     # |P - Q| <= 0.10 A = 0.2
+        for mode, want in (("tv9", {"xMerge_creation": 1}), ("raw", {})):
+            old, n1 = liq(102.0, lid=1), liq(102.2 + E9, lid=2)
+            self.assertEqual(self.pool(mode, [old, n1], [n1]).hits, want, mode)
+        for mode, want in (("tv9", {}), ("raw", {"xMerge_creation": 1})):      # A = 3e-10: A > 0 fails under tv9
+            old, n1 = liq(102.0, lid=1), liq(102.0, lid=2)
+            n1.price = 102.0 + 1e-11
+            self.assertEqual(self.pool(mode, [old, n1], [n1], a=E9).hits, want, mode)
+
+    def test_scenario_resolution_near_tie(self):                                 # high >= T + tick (103.75)
+        ctx = mk_ctx(700, edits={605: (100.0, 103.75 - E9, 99.0, 100.0)}, inputs={"mode": "FAST"})
+        sc = scen(1, emit=600)
+        self.assertEqual(D.scen_resolution(ctx, sc, 610, "tv9"), (int(T.ScenState.TARGET), 605))
+        self.assertEqual(D.scen_resolution(ctx, sc, 610, "raw"), (None, None))
+        self.assertEqual(D.scen_resolution(ctx, sc, 610), (int(T.ScenState.TARGET), 605))   # key default tv9
+        for mode, want in (("tv9", {}), ("raw", {"xScen_end": 1})):
+            c = with_mode(mk_ctx(700, edits={605: (100.0, 103.75 - E9, 99.0, 100.0)}, inputs={"mode": "FAST"}),
+                          mode)
+            es = mk_es(c)
+            es.m25.tags.append({"emitBar": 600, "endBar": 605, "x": 605, "text": "✓", "role": "tag"})
+            o = SG.M23OutX()
+            o.scenEnd, o.ended = (1, int(T.ScenState.TARGET)), scen(1, emit=600, state=T.ScenState.TARGET, end=605)
+            self.assertEqual(D.step_m26(c, es, T.BarView(c, 605), mk_bo(605, m23=o)).hits, want, mode)
+
+    def test_conf_close_beyond_near_tie(self):                                   # BALANCED s·(C_t+1 − C_t) > 0
+        for mode, want in (("tv9", {"xConf": 1}), ("raw", {})):
+            ctx = with_mode(mk_ctx(900, edits={601: (100.0, 101.0, 99.0, 100.0 + E9)}), mode)
+            self.assertEqual(ctx.mode, int(T.Mode.BALANCED))
+            self.assertEqual(mark(ctx, mk_es(ctx), 601, 1, KA, dec=600).hits, want, mode)
+
+    def test_band_near_tie(self):                                                # 0.25 <= d <= 6; R-16 d <= 6.6
+        for d, ret, raw_hits in ((6.0 + E9, False, {"xBand": 1}), (0.25 - E9, False, {"xBand": 1}),
+                                 (6.6 + E9, True, {"xBand": 1})):
+            for mode, want in (("tv9", {}), ("raw", raw_hits)):
+                ctx = with_mode(mk_ctx(20), mode)
+                es = mk_es(ctx)
+                es.m25.disp["lines"] = [{"role": "target", "state": "target", "side": 1, "x1": 0, "x2": 1,
+                                         "y1": 1.0, "y2": 1.0}]
+                m17 = T.M17Out(dAtrUp=d)
+                m17.retained = {1: ret, -1: False}
+                self.assertEqual(step(ctx, es, 5, m17=m17).hits, want, (d, mode))
+
+    def test_gap_near_tie(self):                                                 # |O - C1| > 4 A1 = 8
+        for mode, want in (("tv9", {}), ("raw", {"xGap": 1})):
+            ctx = with_mode(mk_ctx(12, edits={5: (108.0 + E9, 109.0, 99.0, 100.0)}), mode)
+            ctx.series["atr14"] = np.full(ctx.n, 2.0)
+            ctx.series["gapBar"] = np.zeros(ctx.n)                               # M01 (tv9) flagged no gap
+            self.assertEqual(step(ctx, mk_es(ctx), 5).hits, want, mode)
+
+    def test_property_checks_stay_raw(self):
+        # xPath_order is a property of exported values (R-91: check_apex.py), not a mirrored operator: raw in
+        # both modes, so a q10 above q50 by 3e-10 is a violation under tv9 too (round9 is monotone)
+        ctx = mk_ctx(20)
+        o = step(ctx, mk_es(ctx), 5, m20=T.M20Out(q10H=1.0 + E9, q50H=1.0, q90H=2.0))
+        self.assertEqual(o.hits, {"xPath_order": 1})
+
+
 if __name__ == "__main__":
     unittest.main()

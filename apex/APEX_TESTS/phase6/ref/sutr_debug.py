@@ -61,8 +61,9 @@ READINGS (also in notes/visual_debug.md)
   AI-D2  X-RARE's "one marker per (side, key0)" uses the ARCH §6.4 marked set of 200 (N15's memory): a key marked
          again after 200 later markers is not counted.
   AI-D3  X-GAP is checked on engine bars against M01's series gapBar; bars where A_{i-1} is na are reported, not
-         checked; the comparison is the raw double (M01 may round operands to nine digits, so a boundary case can
-         differ: it would show as an xGap hit to inspect, never silently).
+         checked. The oracle is abs(O_i - C_{i-1}) > 4 A_{i-1} with M01's operands (ref_s3 gap_bar) under M26's
+         comparison mode (AI-D11; before R-72 it was the raw double, so a nine-digit boundary case showed as an xGap
+         hit against M01's default tv9).
   AI-D10 (verifier fix) X-MERGE at creation (DEV-44) is judged on the prices after E16, so a pair that an outward merge
          made on the creation bar (M04 creates P at 62.30, 0.54 from Q at 61.76 > 0.10 A; a later entrant at 62.04
          merges into P and shifts it outward to 62.04, 0.28 from Q) looked like a creation violation. A pair counts
@@ -71,6 +72,20 @@ READINGS (also in notes/visual_debug.md)
          Other pairs with a new member are reported (mergePairsLater), as DEV-44 says. Only live point candidates
          (POOL_STATES, not zones) are partners, as in M04's merge path. A failed merge on a bar where one member of
          the pair also moved is not counted (the check reports definite violations only).
+  AI-D11 [R-72] An oracle MIRRORS a Pine operator when it re-decides a decision that a module takes with a float
+         operator; it then compares under the same rule (scenario "m26_compare": "tv9" default, "raw" the PineTS
+         diagnostic; sutr_signal.pine_cmp), otherwise a near tie (within 5e-10 after rounding) is a false hit. With
+         one key per module, a raw diagnostic of one module should also set m26_compare = "raw" (a mismatch shows as
+         a counted hit, never silently). Mirrors (converted): xArrive's high > P / low < P (the M04 arrival guard,
+         DOL §2 trade-through); A_t > 0 and |P - Q| <= 0.10 A_t of xMerge_creation and mergePairsLater (M04's merge
+         test, R-8); the four price tests of scen_resolution (M23's scenario end: low <= I, high >= T + tick,
+         mirrored; xScen_end); xConf's s·(C_t+1 - C_t) > 0 and the untouched box (M23 F-62); xBand's 0.25 <= d <= 6
+         and the R-16 retained range 0 <= d <= 6.6 (M17's band and retention tests); xGap (M01 GAP, AI-D3). Not
+         mirrors (raw): moved() (a stored price against its own copy from the previous engine bar: an identity
+         test), xPath_order (q10 <= q50 <= q90, rangeQ10 <= rangeQ90) and audit_m26's cone upper >= lower and path
+         end == C_t (properties of exported values that check_apex.py recomputes, R-91; round9 is monotone, so raw is
+         the stricter test and a correct engine passes both), and every int / count / cap / key / string test
+         (cone status sizes, caps, cooldown and warm-up bars, shockAge).
 
 Run the tests:  $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_sutr_debug.py -v
 """
@@ -130,7 +145,18 @@ class M26StateX(M26State):
     prevPx: Dict[Key, float] = field(default_factory=dict)  # lqPool + imPark prices after the previous engine bar
 
 
+def m26_compare(ctx: RunContext) -> str:
+    """M26's oracle rounding: scenario "m26_compare" ("tv9" default, R-72; "raw" = the PineTS diagnostic; AI-D11)."""
+    return V.SG.compare_key(ctx, "m26_compare")
+
+
+def _cmp(a: Any, op: str, b: Any, mode: str) -> bool:
+    """A mirrored Pine operator (AI-D11): na -> False; nine-digit operands under "tv9"."""
+    return V.SG.pine_cmp(a, op, b, mode)
+
+
 def init_m26(ctx: RunContext) -> M26StateX:
+    m26_compare(ctx)                                     # R-72: a bad scenario value fails at init
     st = M26StateX()
     st.inv = {k: 0 for k in INV_KEYS}
     return st
@@ -139,9 +165,9 @@ def init_m26(ctx: RunContext) -> M26StateX:
 # =====================================================================================================================
 # Helpers
 # =====================================================================================================================
-def _traded(side: int, price: float, high: float, low: float) -> bool:
-    """The one sweep definition (DOL §2): side +1 high > P, side -1 low < P."""
-    return high > price if side > 0 else low < price
+def _traded(side: int, price: float, high: float, low: float, mode: str = "tv9") -> bool:
+    """The one sweep definition (DOL §2): side +1 high > P, side -1 low < P (Pine operators, AI-D11)."""
+    return _cmp(high, ">", price, mode) if side > 0 else _cmp(low, "<", price, mode)
 
 
 def _hit(st: M26StateX, hits: Dict[str, int], name: str, i: int, msg: str = "", n: int = 1) -> None:
@@ -174,15 +200,19 @@ def _cone_status_want(ctx: RunContext, m20: Any) -> Optional[int]:
     return int(want)
 
 
-def scen_resolution(ctx: RunContext, sc: Any, upto: int) -> Tuple[Optional[int], Optional[int]]:
+def scen_resolution(ctx: RunContext, sc: Any, upto: int, mode: Optional[str] = None
+                    ) -> Tuple[Optional[int], Optional[int]]:
     """ARCH §9.5 / R-44 from the bars emitBar + 1 .. upto: (state, bar) of the first stop touch (stop first when both),
-    one-tick target trade-through or emission + H; (None, None) while still LIVE."""
+    one-tick target trade-through or emission + H; (None, None) while still LIVE. The price tests mirror M23's
+    operators (AI-D11): `mode` None reads m26_compare."""
+    md = m26_compare(ctx) if mode is None else mode
     tick = float(ctx.sym.mintick)
     d, last = int(sc.side), int(sc.emitBar) + int(sc.H)
+    I, Tp = float(sc.I), float(sc.T)
     for b in range(int(sc.emitBar) + 1, upto + 1):
         hb, lb = float(ctx.high[b]), float(ctx.low[b])
-        stop = lb <= sc.I if d > 0 else hb >= sc.I
-        tgt = hb >= sc.T + tick if d > 0 else lb <= sc.T - tick
+        stop = _cmp(lb, "<=", I, md) if d > 0 else _cmp(hb, ">=", I, md)
+        tgt = _cmp(hb, ">=", Tp + tick, md) if d > 0 else _cmp(lb, "<=", Tp - tick, md)
         if stop:
             return int(ScenState.INVALIDATED), b
         if tgt:
@@ -216,6 +246,7 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     m04, m06, m17, m20, m23 = bo.m04, bo.m06, bo.m17, bo.m20, bo.m23
     A = float(bo.m02.atr14) if bo.m02 is not None else NaN
     hi, lo = bar.high, bar.low
+    md = m26_compare(ctx)                                 # AI-D11
 
     # ---- module counters (ARCH §6.2, DOL §5.5) -------------------------------------------------------------------------
     if m06 is not None:
@@ -257,7 +288,7 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     _hit(st, hits, "xMerge_dupKey", i, "", len(keys) - len(set(keys)))
     new = set(m04.inserted) if m04 is not None else set()
     mrg = set(getattr(m04, "merged", None) or ()) if m04 is not None else set()
-    tol = MERGE_TOL_ATR * A if (not isna(A) and A > 0) else NaN
+    tol = MERGE_TOL_ATR * A if _cmp(A, ">", 0.0, md) else NaN
     pts = [x for x in pool if x.kind in MERGE_CLASS]
     live = [y for y in pts if int(y.st) in POOL_STATES and not getattr(y, "isZone", False)]
 
@@ -270,11 +301,11 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     for x in pool:
         if x.key() not in new:
             continue
-        if _traded(x.side, float(x.price), hi, lo):
+        if _traded(x.side, float(x.price), hi, lo, md):
             _hit(st, hits, "xArrive", i, str(x.key()))
         if x.kind in MERGE_CLASS and not isna(tol):
             near = [y for y in live if y is not x and MERGE_CLASS[y.kind] == MERGE_CLASS[x.kind]
-                    and abs(x.price - y.price) <= tol]
+                    and _cmp(abs(x.price - y.price), "<=", tol, md)]
             if any(not moved(x) and not moved(y) for y in near):
                 _hit(st, hits, "xMerge_creation", i, str(x.key()))
             elif near:                                    # DEV-44: "an outward merge moved a price": reported
@@ -283,7 +314,7 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         for a in range(len(pts)):
             for b in range(a + 1, len(pts)):
                 x, y = pts[a], pts[b]
-                if MERGE_CLASS[x.kind] == MERGE_CLASS[y.kind] and abs(x.price - y.price) <= tol \
+                if MERGE_CLASS[x.kind] == MERGE_CLASS[y.kind] and _cmp(abs(x.price - y.price), "<=", tol, md) \
                         and x.key() not in new and y.key() not in new:
                     rep["mergePairsLater"] += 1
     st.prevPx = {z.key(): float(z.price) for z in pool + park}
@@ -365,8 +396,9 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         else:
             q = int(snap.decBar)
             c1, c0 = float(ctx.close[i]), float(ctx.close[q])
-            box = (hi < snap.T and lo > snap.I) if s > 0 else (lo > snap.T and hi < snap.I)
-            if q != i - 1 or not (s * (c1 - c0) > 0) or not box:
+            box = (_cmp(hi, "<", snap.T, md) and _cmp(lo, ">", snap.I, md)) if s > 0 else \
+                (_cmp(lo, ">", snap.T, md) and _cmp(hi, "<", snap.I, md))
+            if q != i - 1 or not _cmp(s * (c1 - c0), ">", 0.0, md) or not box:
                 _hit(st, hits, "xConf", i, f"BALANCED decBar {q}")
         st.marked.append((s, key))
         st.lastMark[s] = i
@@ -377,11 +409,11 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         if sc is not None:
             log.append(f"{i} END {V.SG.side_word(int(sc.side))} {ScenState(int(sc.state)).name} at {sc.endBar}")
             if int(sc.state) == int(ScenState.REPLACED):
-                w_state, _ = scen_resolution(ctx, sc, i)
+                w_state, _ = scen_resolution(ctx, sc, i, md)
                 if w_state is not None or int(sc.endBar) != i or int(m23.markEvt) != -int(sc.side):
                     _hit(st, hits, "xScen_end", i, "REPLACED")
             else:
-                w_state, w_bar = scen_resolution(ctx, sc, i)
+                w_state, w_bar = scen_resolution(ctx, sc, i, md)
                 if (w_state, w_bar) != (int(sc.state), int(sc.endBar)):
                     _hit(st, hits, "xScen_end", i, f"{sc.state}@{sc.endBar} vs {w_state}@{w_bar}")
             if es.m25 is not None and not any(t["emitBar"] == sc.emitBar and t["endBar"] == sc.endBar
@@ -409,10 +441,10 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 continue
             s = int(ln["side"])
             dd = m17.dAtrUp if s > 0 else m17.dAtrDn
-            if not isna(dd) and T.BAND_LO <= dd <= T.BAND_HI:
+            if _cmp(dd, ">=", T.BAND_LO, md) and _cmp(dd, "<=", T.BAND_HI, md):
                 continue
             ret = bool(getattr(m17, "retained", {}).get(s, False))
-            if ret and not isna(dd) and 0.0 <= dd <= 6.6:
+            if ret and _cmp(dd, ">=", 0.0, md) and _cmp(dd, "<=", 6.6, md):
                 rep["xBandRetained"] += 1
             else:
                 _hit(st, hits, "xBand", i, f"side {s} d {dd}")
@@ -430,7 +462,7 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         if isna(a1) or isna(c1):
             rep["gapUnchecked"] += 1
         else:
-            want = abs(float(ctx.open[i]) - c1) > T.GAP_ATR * a1
+            want = _cmp(abs(float(ctx.open[i]) - c1), ">", T.GAP_ATR * a1, md)          # AI-D3 / AI-D11
             if bool(gap[i]) != want:
                 _hit(st, hits, "xGap", i, f"flag {bool(gap[i])} oracle {want}")
 

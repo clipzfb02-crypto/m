@@ -105,7 +105,16 @@ rest of ARCH, never a silent choice)
            "every object confirmed before the hole" (DOL §3.4) select the same set at E3: every object present.
     AI-L18 comparisons: TradingView rounds float comparison operands to 9 fractional digits, PineTS (SUT-P) does
            not. Ruled by ARCH §20.2 R-72: default "tv9" (TradingView's rule, refcommon.round9); scenario key
-           "m06_compare": "raw" is the PineTS diagnostic (identical to Liq.touched / Liq.tradedThrough).
+           "m06_compare": "raw" is the PineTS diagnostic (identical to Liq.touched / Liq.tradedThrough). Every float
+           operator of M06 goes through Cmp: touch, trade-through, close inside, GAP, WP/SR, shock, displacement
+           (body, range > 0, body/range), A' > 0 (AI-L15: pen, pen0, maxAway, A_w, the invariant-2 tolerance), zone
+           fill and crop, invariants 2 (b) and 6, the registry raid-drop and live 7a (live_m06 falls back to the
+           scenario key, default tv9, when es.m06 is not an M06StateX). Left raw: the running maxima / minima
+           (_nmax, math.min/max of fill and the Z4 crop: built-ins), the skipped-bar window (nanmax/nanmin:
+           ta.highest/lowest-like built-ins), the change tests of invariant 2 (b) (_moved: a stored price against
+           its own earlier copy, so an assignment either changed the double or not) and invariant 4 (_same, the
+           same identity test), int / bool / key comparisons, and the analysis helpers lifecycle_shares /
+           compare_e6 (never called by the engine).
     AI-L19 invariant 2 ("merge at creation") is checkable at E3 only as (a) two live objects with one key and (b) a
            point candidate created on the previous engine bar within 0.10·A_conf of a live candidate (POOL_STATES)
            of its merge class. Both are counted (inv2_dupKey, inv2_mergeTol). (b) counts a pair only when neither
@@ -227,7 +236,7 @@ class M06StateX(M06State):
     seenIds: Set[int] = field(default_factory=set)       # pool/park ids at the end of the previous E3
     prevPx: Dict[Key, float] = field(default_factory=dict)   # pool/park prices at the end of the previous E3 (AI-L19)
     sweptKeys: Set[Key] = field(default_factory=set)     # every key that had a first trade-through (invariant 1)
-    compare: str = "raw"
+    compare: str = "tv9"                                 # R-72 default; init_m06 reads "m06_compare"
     eventLog: Optional[List[LifeEventX]] = None          # every event of the run (scenario "m06_event_log")
     holeBars: int = 0
 
@@ -300,20 +309,21 @@ class Cmp:
         return self.gt(open_, p) if side > 0 else self.lt(open_, p)
 
 
-def _valid_a(a: float) -> bool:
-    return not isna(a) and a > 0
+def _valid_a(a: float, c: Cmp) -> bool:
+    """A > 0 (AI-L15; MATH §0.3): an R-72 operator, so under "tv9" an A' below 5e-10 counts as 0 (na results)."""
+    return not isna(a) and c.gt(a, 0.0)
 
 
-def _pen(side: int, p: float, high: float, low: float, a: float) -> float:
+def _pen(side: int, p: float, high: float, low: float, a: float, c: Cmp) -> float:
     """Penetration beyond P in units of a: (high - P)/a (side +1), (P - low)/a (side -1); na when a is na or <= 0."""
-    if not _valid_a(a):
+    if not _valid_a(a, c):
         return NaN
     return (high - p) / a if side > 0 else (p - low) / a
 
 
-def _away(side: int, p: float, high: float, low: float, a: float) -> float:
+def _away(side: int, p: float, high: float, low: float, a: float, c: Cmp) -> float:
     """Distance price moved away from P on the near side (Z2): (P - low)/a (side +1), (high - P)/a (side -1)."""
-    if not _valid_a(a):
+    if not _valid_a(a, c):
         return NaN
     return (p - low) / a if side > 0 else (high - p) / a
 
@@ -403,7 +413,7 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     # price test; open, close, TR and the displacement candle stay this bar's own
     hw, lw = _window_extremes(ctx, i, st.lastEngineBar)
     a1 = bar.s("atr14", 1)                       # A' = ATR14 at the previous close
-    a_ok = _valid_a(a1)
+    a_ok = _valid_a(a1, c)
     m04 = es.m04
     pool: List[Liq] = m04.lqPool if m04 is not None else []
     park: List[Liq] = m04.imPark if m04 is not None else []
@@ -427,7 +437,8 @@ def step_m06(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     tr = _series(bar, "tr")
     shock = None if (not a_ok or isna(tr)) else c.ge(tr, SHOCK_TR_ATR * a1)
     rng, body = h - l, abs(cl - o)
-    disp = None if not a_ok else (c.ge(body, DISP_BODY_ATR * a1) and rng > 0 and c.ge(body / rng, DISP_BODY_RANGE))
+    disp = None if not a_ok else (c.ge(body, DISP_BODY_ATR * a1) and c.gt(rng, 0.0)
+                                  and c.ge(body / rng, DISP_BODY_RANGE))
 
     def ev(obj: Any, where: str, from_st: int, to_st: int, rule: str, **kw: Any) -> LifeEventX:
         is_watch = where == "watch"
@@ -523,7 +534,7 @@ def live_m06(ctx: RunContext, es: EngineState, bar: BarView) -> M06LiveX:
     out = M06LiveX()
     if not ctx.inputs.provSweep or es.m17 is None:
         return out
-    c = Cmp(es.m06.compare if isinstance(es.m06, M06StateX) else "raw")
+    c = Cmp(es.m06.compare if isinstance(es.m06, M06StateX) else str((ctx.scenario or {}).get("m06_compare", "tv9")))
     a1 = bar.s("atr14", 1) if "atr14" in ctx.series else NaN
     for side, liq in ((1, es.m17.bestUp), (-1, es.m17.bestDn)):
         if liq is None or liq.st not in LIVE_POOL:
@@ -531,7 +542,7 @@ def live_m06(ctx: RunContext, es: EngineState, bar: BarView) -> M06LiveX:
         hit = c.traded(liq.side, liq.price, bar.high, bar.low)
         out.provSweepLive[side] = hit
         if hit:
-            out.pen[side] = _pen(liq.side, liq.price, bar.high, bar.low, a1)
+            out.pen[side] = _pen(liq.side, liq.price, bar.high, bar.low, a1, c)
     return out
 
 # =====================================================================================================================
@@ -547,7 +558,7 @@ def _step_object(ctx: RunContext, st: M06StateX, c: Cmp, i: int, obj: Liq, where
     zone = is_lifecycle_zone(obj)
     # Z2 before the events; maxAway is kept on lifecycle zones only (ARCH §20.2 R-1, R-56; AI-L9)
     if zone:
-        away = _away(side, p, h, l, a1)
+        away = _away(side, p, h, l, a1, c)
         if not isna(away):
             obj.maxAway = _nmax(obj.maxAway, away)
     traded = c.traded(side, p, h, l)
@@ -561,7 +572,7 @@ def _step_object(ctx: RunContext, st: M06StateX, c: Cmp, i: int, obj: Liq, where
             hits["inv1_sweepTwice"] += 1
         st.sweptKeys.add(key)
         st.lastSweepBar[side] = i
-        pen0 = _pen(side, p, h, l, a1)
+        pen0 = _pen(side, p, h, l, a1, c)
         gap = c.beyond_open(side, p, o)
         if c.inside(side, p, cl):
             ev(obj, where, from_st, ST8, "L6", label=_wpsr(c, pen0), gap=gap, pen=pen0, tradeThrough=True, k=0)
@@ -570,7 +581,7 @@ def _step_object(ctx: RunContext, st: M06StateX, c: Cmp, i: int, obj: Liq, where
             ev(obj, where, from_st, ST7, "L7", gap=gap, pen=pen0, tradeThrough=True, k=0)
             obj.st, obj.stBar = ST7, i
             new_watches.append(WatchX(kind=obj.kind, keyTk=obj.keyTk, formT=obj.formT, side=side, price=p, ts=i,
-                                      Aw=a1 if _valid_a(a1) else NaN, pen=pen0, k=0, st=ST7, accBar=None, gap=gap,
+                                      Aw=a1 if _valid_a(a1, c) else NaN, pen=pen0, k=0, st=ST7, accBar=None, gap=gap,
                                       src=obj.src, tfSec=obj.tfSec, liqId=obj.id))
         dead(key)
         return True
@@ -628,7 +639,7 @@ def _zone_trade(c: Cmp, i: int, obj: Liq, where: str, h: float, l: float, ev: An
 def _step_watch(c: Cmp, i: int, w: Watch, h: float, l: float, cl: float, ev: Any, hits: Dict[str, int]) -> bool:
     """One Watch of t-1 (L8-L11). Returns True when it resolves (terminal)."""
     side, p = w.side, w.price
-    pw = _pen(side, p, h, l, w.Aw)
+    pw = _pen(side, p, h, l, w.Aw, c)
     if not isna(pw):
         w.pen = _nmax(w.pen, pw)
     inside = c.inside(side, p, cl)
@@ -721,7 +732,7 @@ def _check_before(ctx: RunContext, st: M06StateX, c: Cmp, i: int, pool: List[Liq
         return
     # (b) of AI-L19: a point candidate created on the previous engine bar within 0.10 A_conf of its merge class
     a_conf = ctx.hist("atr14", last)
-    if _valid_a(a_conf):
+    if _valid_a(a_conf, c):
         tol = MERGE_TOL_ATR * a_conf
         for x in pool:
             if x.id in st.seenIds or x.kind not in MERGE_CLASS or _moved(st, x):

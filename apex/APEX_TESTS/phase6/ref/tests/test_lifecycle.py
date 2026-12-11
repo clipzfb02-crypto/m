@@ -213,6 +213,33 @@ class TestFirstTradeThrough(Base):
         with self.assertRaises(ValueError):
             L.init_m06(make_ctx(rows, scenario={"m06_compare": "fuzzy"}))
 
+    def test_r72_a_prime_near_zero(self):
+        # AI-L15 / AI-L18: A' > 0 is a Pine operator. A' = 3e-10 rounds to 0 under tv9: pen (and so the WP/SR label)
+        # is na; under raw A' is valid and pen = 8 / 3e-10.
+        rows = flat(2)
+        rows[1] = (99.0, 108.0, 98.0, 100.0)
+        got = {}
+        for mode in ("tv9", "raw"):
+            h = H(make_ctx(rows, atr=[3e-10] * 2, scenario={"m06_compare": mode}), pool=[liq()])
+            e = h.step(1).events[0]
+            got[mode] = (e.rule, e.label, e.pen)
+            self.assertNoInv(h)
+        self.assertEqual(got["tv9"][:2], ("L6", NONE))
+        self.assertTrue(np.isnan(got["tv9"][2]))
+        self.assertEqual(got["raw"][:2], ("L6", SR))
+        self.assertAlmostEqual(got["raw"][2], 8.0 / 3e-10, delta=1.0)
+        tv9, raw = L.Cmp("tv9"), L.Cmp("raw")
+        self.assertFalse(L._valid_a(3e-10, tv9))
+        self.assertTrue(L._valid_a(3e-10, raw))
+        self.assertTrue(L._valid_a(6e-10, tv9))                            # rounds to 1e-9 > 0
+        self.assertFalse(L._valid_a(NAN, raw))
+        self.assertTrue(np.isnan(L._away(1, 100.0, 101.0, 99.0, 3e-10, tv9)))
+        self.assertAlmostEqual(L._away(1, 100.0, 101.0, 99.0, 3e-10, raw), 1.0 / 3e-10, delta=1.0)
+        # displacement's range > 0 (DOL §6.2): a 3e-10 range is 0 under tv9
+        self.assertFalse(tv9.gt(99.0 + 3e-10 - 99.0, 0.0))
+        self.assertTrue(raw.gt(99.0 + 3e-10 - 99.0, 0.0))
+        self.assertEqual(L.M06StateX().compare, "tv9")                     # the _state(es) upgrade path default
+
     def test_L7_then_L8_reclaim_k1(self):
         # L7: close > P -> 7b with a Watch {ts, A_w = A', pen0}; L8 close <= P at k = 1 -> 9, WP/SR by max pen
         rows = flat(4)

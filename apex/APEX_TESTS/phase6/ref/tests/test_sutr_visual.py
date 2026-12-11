@@ -574,5 +574,90 @@ class TestRealCone(unittest.TestCase):
         self.assertEqual(set(self.res["records"]["invHits"]), {0})
 
 
+# =====================================================================================================================
+# R-72 (ARCH §20.2, MATH §0.3; AI-V18): M25's float operators compare nine-digit operands under "tv9" (default);
+# scenario "m25_compare" = "raw" is the PineTS diagnostic. Each near tie sits 3e-10 from its boundary.
+# =====================================================================================================================
+def r72_ctx(mode=None, **kw):
+    ctx = mk_ctx(40, **kw)
+    if mode is not None:
+        ctx.scenario = dict(ctx.scenario or {}, m25_compare=mode)
+    return ctx
+
+
+class TestR72(unittest.TestCase):
+    E = 3e-10
+
+    def test_key(self):
+        self.assertEqual(V.m25_compare(mk_ctx(40)), "tv9")
+        self.assertEqual(V.m25_compare(r72_ctx("raw")), "raw")
+        with self.assertRaises(ValueError):
+            V.init_m25(r72_ctx("nine"))
+
+    def test_collision_near_half_atr(self):
+        # status at C = 100, A = 2: |y - y'| = 1 - 3e-10 < 0.5 A = 1 only under raw (tv9 rounds it to 1.0)
+        for mode, want in (("tv9", 35), ("raw", 45)):
+            ctx = r72_ctx(mode)
+            es = mk_es(ctx)
+            V.events_m25(ctx, es, bar(ctx, 20), mk_bo(20, up=liq(101.0 - self.E), dup=0.5))
+            lab = [o for o in es.m25.disp["labels"] if o["role"] == "targetLabel" and o.get("side") == 1][0]
+            self.assertEqual(lab["x"], want, mode)
+            self.assertEqual(es.m25.ops["collisions"], int(mode == "raw"))
+
+    def test_n14_crr_near_ok(self):
+        # N14 line 2: CRR' >= 0.05 -> "cost MARGINAL (CRR′ x)", else the event / tier-B text
+        for mode, want in (("tv9", "cost MARGINAL (CRR′ 0.05)"), ("raw", "tier-B window")):
+            ctx = r72_ctx(mode)
+            es = mk_es(ctx)
+            bo = mk_bo(20, m23=SG.M23OutX(leadSide=1))
+            bo.m22 = T.M22Out(plan={1: T.SidePlan(1, crrP=0.05 - self.E), -1: T.SidePlan(-1)})
+            self.assertEqual(V.reason_text(ctx, es, bo, int(T.Reason.N14_COST_MARGINAL), 20), want, mode)
+
+    def test_k4_bucket_edge(self):
+        # bucket edges are operators: d = 1.75 - 3e-10 is bucket 4 ([1.75, 2.5)) under tv9, bucket 3 under raw
+        for mode, want in (("tv9", 4), ("raw", 3)):
+            calls = []
+
+            def k4_half(es, outcome, b, p):
+                calls.append(b)
+                return 0.06
+
+            ctx = r72_ctx(mode, overrides={"sutr_calibration": types.SimpleNamespace(k4_half=k4_half)})
+            es = mk_es(ctx)
+            V.events_m25(ctx, es, bar(ctx, 20), mk_bo(20, up=liq(103.5), dup=1.75 - self.E, k4=True, pUp=0.64))
+            self.assertEqual(calls, [want], mode)
+
+    def test_cone_guard_a_positive(self):
+        # V1 draws the cone only when A_t > 0: A = 3e-10 is 0 under tv9 (no cone), valid under raw
+        for mode, drawn in (("tv9", False), ("raw", True)):
+            ctx = r72_ctx(mode)
+            es = mk_es(ctx)
+            st = F.init_m20(ctx)
+            for k in st.anchors:
+                for j in (-2, -1, 0, 1, 2):
+                    st.rings[(k, 1)].push(0.1 * j * k)
+            es.m20 = st
+            bo = mk_bo(30, a=self.E)
+            bo.m20 = F.M20OutX(coneStatus=int(T.ConeStatus.PROVISIONAL), terc=1)
+            V.events_m25(ctx, es, bar(ctx, 30), bo)
+            V.v1_m25(ctx, es, bar(ctx, 39), T.BarOutputs(i=39))
+            self.assertEqual(es.m25.cone is not None, drawn, mode)
+
+    def test_label_distance_a_positive(self):
+        # b = |C - I| / A of the invalidation label needs A > 0: na under tv9 for A = 3e-10, a number under raw
+        got = {}
+        for mode in ("tv9", "raw"):
+            ctx = r72_ctx(mode)
+            es = mk_es(ctx)
+            b = liq(103.5)
+            es.m23.scen = scen(1, 103.5, 98.0, emit=18, key=b.key())
+            bo = mk_bo(20, up=b, dup=1.75, a=self.E)
+            V.events_m25(ctx, es, bar(ctx, 20), bo)
+            got[mode] = [o["text"] for o in es.m25.disp["labels"] if o["role"] == "invalidationLabel"][0]
+        self.assertEqual(got["tv9"], "INVALIDATION 98.00 · " + SG.fmt_num(float("nan"), 1) + " ATR [L3]")
+        self.assertEqual(got["raw"], "INVALIDATION 98.00 · " + SG.fmt_num(2.0 / self.E, 1) + " ATR [L3]")
+        self.assertNotEqual(got["tv9"], got["raw"])
+
+
 if __name__ == "__main__":
     unittest.main()

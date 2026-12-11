@@ -875,5 +875,113 @@ class TestCrossCheck(unittest.TestCase):
             self.assertEqual(S.placebo_side(tau), self.R.placebo_side_float(float(tau)), tau)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# R-72: nine-digit operand rounding of every float operator of M23 / M24 (ARCH §20.2 R-72, MATH §0.3; AI-S35).
+# Each near tie sits 3e-10 from a boundary: under "tv9" (default) the rounded operands tie, under "raw" they do not.
+# ---------------------------------------------------------------------------------------------------------------------
+
+class _Sc:
+    def __init__(self, **sc):
+        self.scenario = sc
+
+
+class TestR72(unittest.TestCase):
+    E = 3e-10
+
+    def test_pine_cmp(self):
+        self.assertTrue(S.pine_cmp(0.1 + self.E, "<=", 0.1))
+        self.assertFalse(S.pine_cmp(0.1 + self.E, "<=", 0.1, "raw"))
+        self.assertTrue(S.pine_cmp(0.1 + 6e-10, ">", 0.1))                    # 6e-10 rounds to 1e-9: no tie
+        for op in ("<", "<=", ">", ">=", "==", "!="):
+            self.assertFalse(S.pine_cmp(NaN, op, 1.0), op)                    # na operand: false (`!=` too)
+            self.assertFalse(S.pine_cmp(1.0, op, None), op)
+        self.assertTrue(S.pine_cmp(-self.E, "==", 0.0))
+        with self.assertRaises(ValueError):
+            S.pine_cmp(1.0, "<", 2.0, "tv8")
+
+    def test_keys(self):
+        self.assertEqual((S.m23_compare(_Sc()), S.m24_compare(_Sc())), ("tv9", "tv9"))
+        self.assertEqual(S.m23_compare(_Sc(m23_compare="raw")), "raw")
+        self.assertEqual(S.m24_compare(_Sc(m24_compare="raw")), "raw")
+        with self.assertRaises(ValueError):
+            S.m23_compare(_Sc(m23_compare="round9"))
+        with self.assertRaises(ValueError):
+            S.init_m24(_Sc(m24_compare=1))
+
+    def test_horizon_n8(self):                                                # CMR_H <= 0.10
+        self.assertIsNone(reason(sig(cmrH=0.10 + self.E)))
+        self.assertEqual(reason(sig(cmrH=0.10 + self.E), flat_cfg(cmp="raw")), N.N8_H_TOO_SHORT)
+
+    def test_bands_n9_n12(self):                                              # 0.25 <= a <= 6; 0.5 <= b <= 8
+        for side_a, want in ((6.0 + self.E, N.N9_NO_TARGET), (0.25 - self.E, N.N9_NO_TARGET)):
+            x = sig()
+            x.dAtr[1] = side_a
+            self.assertIsNone(reason(copy.deepcopy(x)))
+            self.assertEqual(reason(x, flat_cfg(cmp="raw")), want)
+        for b in (0.5 - self.E, 8.0 + self.E):
+            x = sig()
+            x.plan[1].b = b
+            self.assertIsNone(reason(copy.deepcopy(x)))
+            self.assertEqual(reason(x, flat_cfg(cmp="raw")), N.N12_NO_STOP)
+
+    def test_o7_touch_and_open(self):
+        I = 21346.25
+        for mode, want in (("tv9", int(TradeStatus.STOP)), ("raw", int(TradeStatus.OPEN))):
+            tr = ex09_trade()                                                 # low = I + 3e-10: a touch under tv9
+            cfg = bars_cfg([(21402.25,) * 4, (21403.00, 21404.00, I + self.E, 21350.00)])
+            cfg.cmp = mode
+            S.advance_trade(tr, cfg, 1)
+            self.assertEqual(tr.status, want, mode)
+        for mode, want in (("tv9", int(TradeStatus.INVALID_FILL)), ("raw", int(TradeStatus.OPEN))):
+            tr = ex09_trade()                                                 # open = I + 3e-10: at I under tv9
+            op = I + self.E
+            cfg = bars_cfg([(21402.25,) * 4, (op, op + 1, op, op + 0.5)])
+            cfg.cmp = mode
+            S.advance_trade(tr, cfg, 1)
+            self.assertEqual(tr.status, want, mode)
+        # the target needs high >= T + tick: T + tick - 3e-10 is a trade-through under tv9 only
+        self.assertEqual(S.bar_stop_target(1, 21450.50 - self.E, 21400.0, I, 21450.25, 0.25), (False, True))
+        self.assertEqual(S.bar_stop_target(1, 21450.50 - self.E, 21400.0, I, 21450.25, 0.25, "raw"), (False, False))
+        self.assertTrue(S.stop_hit_open(-1, 110.0 - self.E, 110.0))
+        self.assertFalse(S.stop_hit_open(-1, 110.0 - self.E, 110.0, "raw"))
+        self.assertTrue(S.target_hit_open(1, 120.0 - self.E, 120.0))
+        self.assertFalse(S.target_hit_open(1, 120.0 - self.E, 120.0, "raw"))
+
+    def test_scenario_stop(self):
+        for mode, want in (("tv9", ScenState.INVALIDATED), ("raw", ScenState.LIVE)):
+            sc = S.ScenX(side=1, key=(0, 1, 2), T=120.0, I=90.0, C_emit=100.0, emitT=T0, emitBar=0, H=5, upto=0)
+            cfg = bars_cfg([(100,) * 4, (100, 101, 90.0 + self.E, 100)])
+            cfg.cmp = mode
+            S.advance_scen(sc, cfg, 1)
+            self.assertEqual(sc.state, int(want), mode)
+
+    def test_confirm_close_beyond(self):                                     # F-62 s·(C_t+1 − C_t) > 0
+        for mode, want in (("tv9", (False, "close not beyond C_t")), ("raw", (True, ""))):
+            cfg = flat_cfg(mode=Mode.BALANCED, cmp=mode)
+            p = S.Pending(snap=S.snapshot(sig(i=20, cfg=cfg), 1, cfg))
+            x = sig(i=21, close=100.0 + self.E, cfg=cfg)
+            self.assertEqual(S.confirm(p, x, cfg), want, mode)
+
+    def test_snapshot_a_positive(self):                                      # A > 0 before a = |T − C| / A
+        x = sig(atr=self.E)
+        self.assertTrue(math.isnan(S.snapshot(x, 1, flat_cfg()).a))
+        self.assertTrue(math.isnan(S.snapshot(x, 1, flat_cfg()).b))
+        self.assertAlmostEqual(S.snapshot(x, 1, flat_cfg(cmp="raw")).a, 20.0 / self.E)
+
+    def test_net_r_needs_s_positive(self):
+        for mode, nan in (("tv9", True), ("raw", False)):
+            tr = ex09_trade()
+            tr.S = self.E
+            cfg = bars_cfg([(21402.25,) * 4, (21403.00, 21450.50, 21400.00, 21449.00)])
+            cfg.cmp = mode
+            S.advance_trade(tr, cfg, 1)
+            self.assertEqual(math.isnan(tr.netR), nan, mode)
+
+    def test_m24_distance(self):                                             # A <= 0 -> "(n/a ATR)"
+        self.assertEqual(S._dist(110.0, alert_in(atr=self.E)), "(n/a ATR)")
+        self.assertNotEqual(S._dist(110.0, alert_in(atr=self.E, cmp="raw")), "(n/a ATR)")
+        self.assertEqual(S._dist(110.0, alert_in()), "(+1.0 ATR)")
+
+
 if __name__ == "__main__":
     unittest.main()
