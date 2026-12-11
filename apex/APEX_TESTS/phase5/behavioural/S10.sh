@@ -10,15 +10,17 @@
 #      f_shift, f_isK4, the VALIDATED table prValid with zero rows); S2's interim selection is gone (no activeId /
 #      activeLv); f_p0 is uncapped (no 0.95, not v2 f_pot); M06 holds both committed targets of t - 1 (bestToUp /
 #      bestToDn, item 34); FX_N = 27 with the NRM-07, DOL-01, DOL-06, DOL-07 rows (item 41); the PARITY S2 / S7 / S8
-#      plots are retired and the 17 PARITY S10 plots are constant-coloured data-window plots (item 43); every T5 hook
-#      line carries its transient tag; the R-93 ran flags (item 32).
+#      plots and the three M11 plots PARITY S9 aucPoc / aucVaLo / aucVaHi are retired and the 19 PARITY S10 plots are
+#      constant-coloured data-window plots with a type tag in the title (item 43; ARCH §7.3 L-TAG); every T5 hook line
+#      carries its transient tag; the R-93 ran flags (item 32).
 #   B2 (card) parity with ref_s10_prior.py check (pPrior / p0 <= 1e-9, DS brute-force count with ties, the challenger
-#      replay of T from the exported rank-1 keys and pPrior, R-23): NQ 1h all bars and BTC 1h 8,000 (NONE cell) in
+#      replay of T from the exported rank-1 keys and pPrior, R-23, and the exported tgtChgWhy against the replay's, R-21 /
+#      R-62): NQ 1h all bars and BTC 1h 8,000 (NONE cell) in
 #      BALANCED, NQ 1h FAST, ES 5m 8,000 (RESEARCH cell) in BALANCED and FAST.
-#   B3 (card) the in-script asserts on every engine bar of every run: "PARITY S10 unit" = 0 (U1 RESEARCH crosses 0.5 at
+#   B3 (card) the in-script asserts on every engine bar of every run: "PARITY S10 unit [L1]" = 0 (U1 RESEARCH crosses 0.5 at
 #      3.40, U2 p0 crosses at 0.42156·sqrt(H) for every H, U3 p0(0.25, 60) = 0.959 > 0.95, U4 Pi(1, 2; 20) = 0.659 ±
 #      0.002, U5 array.binary_search_rightmost with the equality fix: absent, duplicates, below the first, above the
-#      last), "PARITY S10 rankViol" = 0 (rank order = distance order), DS in [0, 100] and an integer, ETA50 a grid code
+#      last), "PARITY S10 rankViol [L1]" = 0 (rank order = distance order), DS in [0, 100] and an integer, ETA50 a grid code
 #      or 999 (R-63), and non-vacuous (DS and both targets on some bars).
 #   B4 (item 32) hook identity: a copy with the hooks stubbed (f_t5rec pushes nothing, the three ran flags false) is
 #      equal to the hooked file on every plot, alert and drawing (compare_runs.mjs --tol 0; NQ 1h all bars, ES 5m
@@ -27,14 +29,17 @@
 #      NQ 1h skip 250 and ES 5m skip 1,000 against the full runs. Gated: the runs read as the R-93 layout (K >= 32 per
 #      side, M >= 16, t5 ruleset 93), no near-set or record overflow, 0 records without their pass flag, 0 unknown rule
 #      codes, 0 record unit mismatches. Reported: the R-67 / R-68 / R-31 verdicts (S10 is not a milestone; S14 is).
+#      The probe has M = 32 record slots since S10 gate run 1 (R-93's merge records reach 28 per bar; M >= 16).
 #   B6 (card; item 33; R-24, R-61) DS start point: NQ 1h (NONE) skip 250 against the full run, DS ▲ / ▼ identical on
 #      every later bar j >= 513 + 500; ES 5m (RESEARCH) skip 1,000 against the full run, identical from later bar
-#      1,349; both modes. A difference before the bound is reported, one at or after it fails.
+#      1,349; both modes. A difference before the bound is reported, one at or after it fails. When a pair fails, a
+#      reported diagnostic holds T equal (the later run's eta* replaced by the full run's on bars where T+ or T-
+#      differs by key or price) and counts what the ATR100 residue alone leaves at or after the bound.
 #   B7 (item 36, reported) start-dependent registry keys: on the T5 runs, bars where a selection input holds the same
 #      (src, kind, state, price) under a different key in the two runs, by tag, and whether such a bar changes T, kappa
 #      or a rank-1 candidate's identity.
-#   B8 regression against S9 (same data): the 14 PARITY S9 plots and "Vol percentile [L2]" equal on every bar (M17
-#      reads M09-M16 only through its prior).
+#   B8 regression against S9 (same data): the 11 PARITY S9 plots S10 keeps and "Vol percentile [L2]" equal on every bar
+#      (M17 reads M09-M16 only through its prior).
 #   B9 provider bookkeeping: 0 missing timeframes, 0 unknown tickers and 0 runtime warnings on every run.
 #   B10 (reported) PineTS ms/bar of S10 against S9's G4 runs.
 #   B11 validator: 0 errors and no error or warning that S9 did not have.
@@ -121,11 +126,11 @@ if (!/^\s+false\s*$/.test(s10[def("f_isK4") + 1])) fail("f_isK4 must be the stub
 // registry rows (item 41)
 for (const r of ["NRM-07", "DOL-01", "DOL-06", "DOL-07"]) if (s10.filter((l) => l.includes(`Feat.new("${r}"`)).length !== 2) fail(`registry row ${r}: need 2 (one per side)`);
 // plots (item 43)
-for (const [pre, n9, n10] of [["PARITY S2 ", 1, 0], ["PARITY S7 ", 9, 0], ["PARITY S8 ", 6, 0]]) {
+for (const [pre, n9, n10] of [["PARITY S2 ", 1, 0], ["PARITY S7 ", 9, 0], ["PARITY S8 ", 6, 0], ["PARITY S9 auc", 3, 0], ["PARITY S9 ", 14, 11]]) {
   const a = s9.filter((l) => l.trim().startsWith("plot(") && l.includes("\"" + pre)).length, b = s10.filter((l) => l.trim().startsWith("plot(") && l.includes("\"" + pre)).length;
   if (a !== n9 || b !== n10) fail(`${pre.trim()} plots: S9 ${a} (need ${n9}), S10 ${b} (need ${n10})`); }
 const p10 = s10.filter((l) => /^plot\(.*"PARITY S10 /.test(l.trim()));
-if (p10.length !== 17 || p10.some((l) => !/color = cGhost, display = display\.data_window\)$/.test(l.trim()))) fail(`PARITY S10 plots: ${p10.length} (need 17, colour cGhost, data window)`);
+if (p10.length !== 19 || p10.some((l) => !/"PARITY S10 \w+ \[(?:K[1-4]·)?L[1-4]\]", color = cGhost, display = display\.data_window\)$/.test(l.trim()))) fail(`PARITY S10 plots: ${p10.length} (need 19, a [K·L] / [L] tag, colour cGhost, data window)`);
 for (const t of ["Target ▲ price [L1]", "Target ▼ price [L1]", "Dist ▲ ATR [L2]", "Dist ▼ ATR [L2]", "Draw Score ▲ [K2·L4]", "Draw Score ▼ [K2·L4]"]) if (!s10.some((l) => l.trim().startsWith("plot(") && l.includes("\"" + t + "\""))) fail(`plot ${t} missing`);
 // T5 hooks (item 32): every hook line tagged; R-93 ran flags
 const tag = "T5 probe hook (transient; removed at S20 after its milestone)";
@@ -204,7 +209,7 @@ node -e '
 const dir = process.argv[1]; let ok = true;
 for (const run of process.argv.slice(2)) { const j = require(`${dir}/${run}.json`), p = j.plots, msg = [];
   const nn = (t) => (p[t] || []).filter((x) => x !== null);
-  const u = nn("PARITY S10 unit"), rv = nn("PARITY S10 rankViol"), eta = nn("PARITY S10 eta50");
+  const u = nn("PARITY S10 unit [L1]"), rv = nn("PARITY S10 rankViol [L1]"), eta = nn("PARITY S10 eta50 [K3·L4]");
   const ds = [...nn("Draw Score ▲ [K2·L4]"), ...nn("Draw Score ▼ [K2·L4]")];
   if (!u.length || u.some((x) => x !== 0)) msg.push(`unit asserts failing on ${u.filter((x) => x !== 0).length} bars (${u.length} engine bars)`);
   if (rv.some((x) => x !== 0)) msg.push(`rank-order violations on ${rv.filter((x) => x !== 0).length} bars`);
@@ -264,14 +269,17 @@ done
 
 echo "B6 · DS start point (item 33; R-24, R-61): NONE (NQ 1h) from later bar 1,013, RESEARCH (ES 5m) skip 1,000 from later bar 1,349"
 $PY - "$OUT" <<'PYEOF' || rc=1
-import json, sys
+import json, os, sys
+import numpy as np
+sys.path.insert(0, os.path.join("apex", "APEX_TESTS", "phase5", "ref"))
+import ref_s10_prior as r10
 out = sys.argv[1]; ok = True
 def same(a, b):
     return (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b)))
 for full, later, bound, label in (("S10P_NQ60", "S10P_NQ60_s250", 1013, "NQ 1h NONE BALANCED"), ("S10F_NQ60", "S10F_NQ60_s250", 1013, "NQ 1h NONE FAST"),
                                   ("S10P_ES5F", "S10P_ES5F_s1000", 1349, "ES 5m RESEARCH BALANCED"), ("S10F_ES5F", "S10F_ES5F_s1000", 1349, "ES 5m RESEARCH FAST")):
     F, L = json.load(open(f"{out}/{full}.json")), json.load(open(f"{out}/{later}.json"))
-    s = L["meta"]["skip"]
+    s = L["meta"]["skip"]; anyPost = False
     assert F["times"][s:] == L["times"], (full, later)
     for t in ("Draw Score ▲ [K2·L4]", "Draw Score ▼ [K2·L4]"):
         a, b = F["plots"][t][s:], L["plots"][t]
@@ -282,6 +290,26 @@ for full, later, bound, label in (("S10P_NQ60", "S10P_NQ60_s250", 1013, "NQ 1h N
         ok = ok and good
         print(f"  [{label} skip {s}] {t}: {len(post)} differences at or after later bar {bound} ({nn} non-na DS bars there){'' if good else ' FAIL'};"
               f" {len(pre)} before it (reported; last {pre[-1] if pre else '-'})" + (f"; first after: {post[:5]}" if post else ""))
+        anyPost = anyPost or bool(post)
+    if anyPost:
+        # Diagnostic (reported, not gated; S10 gate run 1): split the differences at or after the bound into the two
+        # causes the card names. T held equal: on every later bar where T+ or T- differs from the full run by key or
+        # price, the later run's eta* is replaced by the full run's; the brute force (ref_s10_prior.py) then shows what
+        # lvr's ATR100 residue alone leaves (R-24, R-61). The ring holds both sides, so a T difference on one side
+        # moves both DS for up to 500 bars.
+        n = len(L["times"]); eng = np.array([v is not None for v in L["plots"]["PARITY S10 unit [L1]"]]); warm = np.arange(n) >= 513
+        A = lambda R, t, o: np.array([np.nan if v is None else v for v in R["plots"][t][o:o + n]], float)
+        neq = lambda a, b: ~((a == b) | (np.isnan(a) & np.isnan(b)))
+        hyb, tdiff = {}, {}
+        for sd, lt, kt, pt in (("u", "PARITY S10 logitUp [K3·L4]", "PARITY S10 kTUp [L1]", "Target ▲ price [L1]"),
+                               ("d", "PARITY S10 logitDn [K3·L4]", "PARITY S10 kTDn [L1]", "Target ▼ price [L1]")):
+            m = (neq(A(L, kt, 0), A(F, kt, s)) | neq(A(L, pt, 0), A(F, pt, s))) & warm
+            h = A(L, lt, 0); h[m] = A(F, lt, s)[m]; hyb[sd], tdiff[sd] = h, np.flatnonzero(m)
+        bf = r10.draw_score_bruteforce(hyb["u"], hyb["d"], warm, eng)
+        cf = [len(np.flatnonzero(neq(bf[k], A(F, t, s))[bound:])) for k, t in (("ds_up", "Draw Score ▲ [K2·L4]"), ("ds_dn", "Draw Score ▼ [K2·L4]"))]
+        last = {k: (int(v[-1]) if len(v) else "-") for k, v in tdiff.items()}
+        print(f"    diagnostic (reported): T+ / T- differ by key or price on {len(tdiff['u'])} / {len(tdiff['d'])} warm later bars (last {last['u']} / {last['d']});"
+              f" with T held equal, DS ▲ / ▼ differ on {cf[0]} / {cf[1]} bars at or after {bound} (the ATR100 residue alone)")
 print("B6: PASS" if ok else "B6: FAIL"); sys.exit(0 if ok else 1)
 PYEOF
 
@@ -312,14 +340,14 @@ for full, later, dat in (("S10P_NQ60", "S10P_NQ60_s250", "NQ_1h.csv.gz"), ("S10P
 print("B7: REPORTED")
 PYEOF
 
-echo "B8 · regression against S9 (same data): the 14 PARITY S9 plots and Vol percentile equal on every bar"
+echo "B8 · regression against S9 (same data): the 11 PARITY S9 plots S10 keeps and Vol percentile equal on every bar"
 node -e '
 const dir = process.argv[1]; let ok = true;
 for (const t of ["NQ60", "ES5", "BTC60"]) { const a = require(`${dir}/S10_${t}.json`), b = require(`${dir}/S9_${t}.json`);
   if (JSON.stringify(a.times) !== JSON.stringify(b.times)) { console.log(`  [${t}] bar times differ`); ok = false; continue; }
-  const T = Object.keys(b.plots).filter((k) => k.startsWith("PARITY S9 ") || k === "Vol percentile [L2]"); const diff = [];
+  const T = Object.keys(b.plots).filter((k) => (k.startsWith("PARITY S9 ") && !k.startsWith("PARITY S9 auc")) || k === "Vol percentile [L2]"); const diff = [];
   for (const k of T) { if (!a.plots[k]) { diff.push(`${k} missing`); continue; } let m = 0; for (let i = 0; i < a.plots[k].length; i++) if (a.plots[k][i] !== b.plots[k][i]) m++; if (m) diff.push(`${k} ${m}`); }
-  if (diff.length || T.length !== 15) ok = false;
+  if (diff.length || T.length !== 12) ok = false;
   console.log(`  [${t}] ${a.times.length} bars, ${T.length} plots: ${diff.length ? "DIFFER " + diff.join(", ") : "identical to S9"}`); }
 console.log(ok ? "B8: PASS" : "B8: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" || rc=1
 

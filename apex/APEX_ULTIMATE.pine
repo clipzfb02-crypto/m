@@ -776,6 +776,8 @@ color cBelow  = classic ? #FF1744 : uBelow
 color cIBull  = classic ? #00C864 : uBull
 color cIBear  = classic ? #E63C3C : uBear
 color cGhost  = classic ? #7D8799 : uGhost
+// amber: a setting the chart could not apply as chosen (the Horizon fallback note, ARCH §17.3); one colour in both looks
+color cAmber  = #F5A623
 color cPanel  = classic ? #000000 : uPanel
 color cText   = classic ? #FFFFFF : uText
 // solid blends of panel and text colour: Clean label, table body / header / grid / frame
@@ -5376,21 +5378,22 @@ if barstate.islast
         // line 2: the Draw Score of the shown side (K2, L4; ARCH §8.4), "—" below 100 ring values. State 7a (opt-in,
         // OFF): an unconfirmed trade-through of the target on the forming bar shows the "live · provisional" tag only
         int    dsS  = dolLv.side == 1 ? dsUp : dsDn
-        string tTx  = "Target: " + tNm + "\n" + (sweepLive ? "Traded through · live · provisional" : na(dsS) ? "Draw Score — (warming up)" : "Draw Score " + str.tostring(dsS) + " [" + f_tag(2, LV4) + "]")
+        string tTx  = "Target: " + tNm + "\n" + (sweepLive ? "Traded through · live · provisional" : na(dsS) ? "Draw Score — (rank warms up)" : "Draw Score " + str.tostring(dsS) + " (rank) [" + f_tag(2, LV4) + "]")
         dLb.push(label.new(xR, dolLv.price, tTx,
           style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §16 VISUALS · bias table
 // ═══════════════════════════════════════════════════════════════════════════════
-// 2 columns x 7 rows: header, three timeframes, the chart-TF warning, the delayed-feed warning and the target row
-var table dash = table.new(f_pos(tablePosIn), 2, 7, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
+// 2 columns x 8 rows: header, three timeframes, the chart-TF warning, the delayed-feed warning, the Horizon note and
+// the target row
+var table dash = table.new(f_pos(tablePosIn), 2, 8, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
 
 // Timeframe | Bias: the row states s_k (swing state, internal state while the swing is undecided) of the last
 // completed bar of each row's timeframe before the current one (§08; no fresh read, DOL_V2_MIGRATION M110, AI-2).
 // A row with q_k = 0 reads N/A (FEATURE_REGISTRY HTF-01).
 if showTable and barstate.islast
-    table.clear(dash, 0, 0, 1, 6)
+    table.clear(dash, 0, 0, 1, 7)
     f_cellC(dash, 0, 0, "Timeframe", cHdrTx, cHdrBg)
     f_cellC(dash, 1, 0, "Bias", cHdrTx, cHdrBg)
     for k = 0 to 2
@@ -5415,6 +5418,12 @@ if showTable and barstate.islast
         // the detector cannot tell a delayed feed from a market with no recent trade (FEATURE_REGISTRY RI-3)
         f_cellC(dash, 0, fRow, "⚠ FEED", cIBear, na)
         f_cellC(dash, 1, fRow, "DELAYED / NO TRADE", cIBear, na)
+        fRow += 1
+    // the amber note of ARCH §17.3: Horizon 5 or 10 outside the Custom style falls back to 20 bars
+    if hFell
+        f_cellC(dash, 0, fRow, "⚠ HORIZON", cAmber, na)
+        f_cellC(dash, 1, fRow, "20 BARS", cAmber, na)
+        table.cell_set_tooltip(dash, 1, fRow, "Horizon " + hIn + " applies only with Trading Style = Custom, so this chart uses 20 bars [L1]")
         fRow += 1
     // no zone on the chart: say why instead of leaving an empty chart
     if showDOL and na(dolLv)
@@ -5466,8 +5475,8 @@ plot(dsDn, "Draw Score ▼ [K2·L4]", color = cBelow, display = display.data_win
 // PARITY S9 (BUILD_PLAN S9 acceptance; behavioural/S9.sh compares them with ref_s9_vol.py and a Python twin of M11;
 // S20 removes them). The §10 series pctDs, pctRaw, dsX (the deseasonalised RMA 14), slotN (sessions in the bar's TR
 // slot, as of t−1), terc, wV, rvol and thinFlag; the engine state vState (−1 WARMUP, 0 COMPRESSED, 1 NORMAL,
-// 2 EXPANDED), qReg and shockAge; the M11 estimate of the last completed trading day (useAuc ON only): POC and the
-// value-area edges. Constant colour cGhost.
+// 2 EXPANDED), qReg and shockAge. Constant colour cGhost. S10 retires the three M11 plots (aucPoc, aucVaLo, aucVaHi:
+// na unless useAuc is ON; their gate passed at S9) for the two PARITY S10 why plots, within the 31 transient plots.
 plot(pctDs, "PARITY S9 pctDs [L2]", color = cGhost, display = display.data_window)
 plot(pctRaw, "PARITY S9 pctRaw [L2]", color = cGhost, display = display.data_window)
 plot(dsX, "PARITY S9 dsX [L2]", color = cGhost, display = display.data_window)
@@ -5479,33 +5488,32 @@ plot(shockAge, "PARITY S9 shockAge [L3]", color = cGhost, display = display.data
 plot(wV, "PARITY S9 wV [L2]", color = cGhost, display = display.data_window)
 plot(rvol, "PARITY S9 rvol [L2]", color = cGhost, display = display.data_window)
 plot(thinFlag, "PARITY S9 thinFlag [L2]", color = cGhost, display = display.data_window)
-plot(s11.poc, "PARITY S9 aucPoc [L2]", color = cGhost, display = display.data_window)
-plot(s11.vaLo, "PARITY S9 aucVaLo [L2]", color = cGhost, display = display.data_window)
-plot(s11.vaHi, "PARITY S9 aucVaHi [L2]", color = cGhost, display = display.data_window)
 // PARITY S10 (BUILD_PLAN S10 acceptance; behavioural/S10.sh compares them with ref_s10_prior.py; S20 removes them; the
 // titles are the ref's export names). On a bar the engine skips: na. pUp / pDn: pPrior of T₊ / T₋; logitUp / logitDn:
 // η*, the ring values; ringN: the ring's size; flags: (leadSide + 1) + 3·Approaching(T₊) + 6·Approaching(T₋) +
 // 12·(cell RESEARCH) + 24·warm; eta50: 1000·code(T₊) + code(T₋) (bars, 999 "> 120", 0 no target); rankViol: engine
 // bars with a ranked pair out of distance order, cumulative; unit: failed S10 unit asserts (0). The F-30b replay:
 // kT / kC the keys of T and of the rank-1 eligible candidate c (f_t5hid), pC its pPrior, dInc the raw d of T of t−1
-// while it is live on its side.
+// while it is live on its side; whyUp / whyDn: tgtChgWhy of the engine bar (0 T unchanged, 1-7; R-21, R-62).
 int s10Flags = (leadSide + 1) + (m17.apprUp ? 3 : 0) + (m17.apprDn ? 6 : 0) + (m17.cell == CELL_RES ? 12 : 0) + (warm ? 24 : 0)
 int s10Eta   = 1000 * (na(m17.etaUp) ? 0 : m17.etaUp) + (na(m17.etaDn) ? 0 : m17.etaDn)
 var int s10Unit = f_unitFails()
-plot(e4Ran ? m17.pUp : na, "PARITY S10 pUp", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.pDn : na, "PARITY S10 pDn", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.eUp : na, "PARITY S10 logitUp", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.eDn : na, "PARITY S10 logitDn", color = cGhost, display = display.data_window)
-plot(e4Ran ? dsSort.size() : na, "PARITY S10 ringN", color = cGhost, display = display.data_window)
-plot(e4Ran ? s10Flags : na, "PARITY S10 flags", color = cGhost, display = display.data_window)
-plot(e4Ran ? s10Eta : na, "PARITY S10 eta50", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.rankViol : na, "PARITY S10 rankViol", color = cGhost, display = display.data_window)
-plot(e4Ran ? s10Unit : na, "PARITY S10 unit", color = cGhost, display = display.data_window)
-plot(e4Ran ? (na(bestUp) ? na : f_t5hid(bestUp.kind, bestUp.keyTk, bestUp.formT)) : na, "PARITY S10 kTUp", color = cGhost, display = display.data_window)
-plot(e4Ran ? (na(bestDn) ? na : f_t5hid(bestDn.kind, bestDn.keyTk, bestDn.formT)) : na, "PARITY S10 kTDn", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.kCUp : na, "PARITY S10 kCUp", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.kCDn : na, "PARITY S10 kCDn", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.pCUp : na, "PARITY S10 pCUp", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.pCDn : na, "PARITY S10 pCDn", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.dIncUp : na, "PARITY S10 dIncUp", color = cGhost, display = display.data_window)
-plot(e4Ran ? m17.dIncDn : na, "PARITY S10 dIncDn", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.pUp : na, "PARITY S10 pUp [K3·L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.pDn : na, "PARITY S10 pDn [K3·L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.eUp : na, "PARITY S10 logitUp [K3·L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.eDn : na, "PARITY S10 logitDn [K3·L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? dsSort.size() : na, "PARITY S10 ringN [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s10Flags : na, "PARITY S10 flags [L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s10Eta : na, "PARITY S10 eta50 [K3·L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.rankViol : na, "PARITY S10 rankViol [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? s10Unit : na, "PARITY S10 unit [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? (na(bestUp) ? na : f_t5hid(bestUp.kind, bestUp.keyTk, bestUp.formT)) : na, "PARITY S10 kTUp [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? (na(bestDn) ? na : f_t5hid(bestDn.kind, bestDn.keyTk, bestDn.formT)) : na, "PARITY S10 kTDn [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.kCUp : na, "PARITY S10 kCUp [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.kCDn : na, "PARITY S10 kCDn [L1]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.pCUp : na, "PARITY S10 pCUp [K3·L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.pCDn : na, "PARITY S10 pCDn [K3·L4]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.dIncUp : na, "PARITY S10 dIncUp [L2]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.dIncDn : na, "PARITY S10 dIncDn [L2]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.whyUp : na, "PARITY S10 whyUp [L3]", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.whyDn : na, "PARITY S10 whyDn [L3]", color = cGhost, display = display.data_window)
