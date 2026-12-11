@@ -1,0 +1,57 @@
+Agent-06 check VR1 - the engine's three volatility-state objects (pi_ds/vState, psi/g, lvr); seed 20261211
+Self-test:
+  PASS  percentrank n=4 at t=4..6 is 50/100/0 (Pine: share of the previous n values <= x[t])
+  PASS  rma n=2 seeds with the SMA 1.5, then 2.25, 3.125, 4.0625
+  PASS  Hys-B EX-16: a 4-bar burst to 90 inside the first dwell is ignored; pi = 10 enters C at bar 11
+  PASS  Hys-B: E entered on the first valid bar holds 11 bars (D + 1), then N
+  PASS  shockAge 0 on the shock bar, then 1, 2
+  PASS  gAge 0 on the change bar (R-86)
+Warm-up: first bar index (0-based, from the first loaded bar) at which the pct_ds latch holds; compare MATH
+F-17 / AI-5 (5m 1,894, 1h 629 bars at 5 sessions, counted from bar 13 on a 23 h CME day):
+  ES 5m (2026-01-20..2026-04-15)                       latch at bar    1874 of   16786
+  NQL 5m (2022-12-26..2025-12-12)                      latch at bar    1879 of  209752
+  CL 5m (2026-01-20..2026-04-15)                       latch at bar    1879 of   16609
+  GC 5m (2026-01-20..2026-03-26)                       latch at bar    1861 of   13000
+  ES 1h (2025-03-21..2026-04-15)                       latch at bar     614 of    6270
+  NQL 1h (2022-12-26..2025-12-12)                      latch at bar     614 of   17488
+  BTC 1h (2012-01-01..2026-11-29)                      latch at bar     619 of  130206
+  control: iid walk, constant vol (ES 5m times)        latch at bar    1874 of   16786
+  control: iid walk x ES 5m slot clock                 latch at bar    1874 of   16786
+
+Post-warm-up bars only (pct_ds latch, 500-bar windows, ATR100). eta2 = between-slot variance share.
+
+Q1 time of day (eta2) and Q2 agreement (Spearman)
+dataset                                                 bars   pi_ds  pi_raw     psi     lvr |  ds~psi  ds~lvr psi~lvr raw~psi
+ES 5m (2026-01-20..2026-04-15)                         14912   0.007   0.587   0.580   0.641 |   0.592   0.507   0.911   1.000
+NQL 5m (2022-12-26..2025-12-12)                       207873   0.009   0.741   0.738   0.774 |   0.419   0.369   0.922   1.000
+CL 5m (2026-01-20..2026-04-15)                         14730   0.024   0.426   0.429   0.457 |   0.740   0.625   0.893   0.994
+GC 5m (2026-01-20..2026-03-26)                         11139   0.023   0.251   0.243   0.352 |   0.813   0.656   0.859   0.999
+ES 1h (2025-03-21..2026-04-15)                          5656   0.000   0.083   0.077   0.125 |   0.738   0.785   0.886   0.999
+NQL 1h (2022-12-26..2025-12-12)                        16874   0.000   0.168   0.159   0.218 |   0.759   0.727   0.887   0.997
+BTC 1h (2012-01-01..2026-11-29)                       129587   0.000   0.006   0.006   0.007 |   0.816   0.841   0.833   0.971
+control: iid walk, constant vol (ES 5m times)          14912   0.005   0.018   0.018   0.021 |   0.974   0.929   0.952   1.000
+control: iid walk x ES 5m slot clock                   14912   0.009   0.944   0.944   0.949 |   0.166   0.192   0.945   1.000
+
+Q2 cross-tab and Q3 label churn
+dataset                                                   C      N      E    g2|E    g0|E    g0|C   oppos |   sw_v   sw_g Qr.8H20 Qr.8H60
+ES 5m (2026-01-20..2026-04-15)                        0.291  0.445  0.264   0.553   0.113   0.713   0.061 |   18.8   41.2   0.134   0.274
+NQL 5m (2022-12-26..2025-12-12)                       0.275  0.473  0.252   0.503   0.145   0.563   0.091 |   22.6   34.4   0.112   0.236
+CL 5m (2026-01-20..2026-04-15)                        0.300  0.468  0.231   0.776   0.064   0.727   0.030 |   21.2   49.8   0.158   0.317
+GC 5m (2026-01-20..2026-03-26)                        0.288  0.444  0.267   0.782   0.005   0.828   0.018 |   20.1   50.4   0.159   0.319
+ES 1h (2025-03-21..2026-04-15)                        0.261  0.459  0.280   0.696   0.089   0.822   0.029 |   19.8   76.2   0.260   0.498
+NQL 1h (2022-12-26..2025-12-12)                       0.267  0.456  0.277   0.751   0.042   0.786   0.022 |   19.4   93.1   0.317   0.596
+BTC 1h (2012-01-01..2026-11-29)                       0.272  0.449  0.278   0.772   0.041   0.827   0.016 |   21.5   67.7   0.216   0.409
+control: iid walk, constant vol (ES 5m times)         0.242  0.511  0.247   0.843   0.027   0.809   0.016 |   53.9  213.7   0.541   0.776
+control: iid walk x ES 5m slot clock                  0.232  0.524  0.243   0.380   0.300   0.414   0.150 |   53.7   40.4   0.121   0.243
+
+Q4 volatility-only marker blocks at H = 60 (EXPANDED; shockAge < 15) and Q5 US cash-session share (CME)
+dataset                                                    E shock15   union   shock|E | RTH all  RTH g2   RTH E
+ES 5m (2026-01-20..2026-04-15)                         0.264   0.136   0.353     0.176 |   0.280   0.686   0.276
+NQL 5m (2022-12-26..2025-12-12)                        0.252   0.136   0.340     0.191 |   0.279   0.755   0.295
+CL 5m (2026-01-20..2026-04-15)                         0.231   0.155   0.321     0.281 |   0.285   0.527   0.349
+GC 5m (2026-01-20..2026-03-26)                         0.267   0.146   0.354     0.223 |   0.284   0.481   0.353
+ES 1h (2025-03-21..2026-04-15)                         0.280   0.325   0.505     0.358 |   0.258   0.332   0.259
+NQL 1h (2022-12-26..2025-12-12)                        0.277   0.329   0.513     0.337 |   0.258   0.384   0.257
+BTC 1h (2012-01-01..2026-11-29)                        0.278   0.270   0.455     0.334 |       -       -       -
+control: iid walk, constant vol (ES 5m times)          0.247   0.001   0.248     0.002 |   0.280   0.280   0.279
+control: iid walk x ES 5m slot clock                   0.243   0.052   0.280     0.063 |   0.280   0.790   0.279

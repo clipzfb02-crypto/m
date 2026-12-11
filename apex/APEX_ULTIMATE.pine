@@ -601,7 +601,7 @@ const int   WHY_CHAL     = 6
 const int   WHY_UNEXPL   = 7
 
 // M20 Forecast (S11; ARCH §6.3, §9.1-§9.3, §13.5, §16.3-§16.4, §17.3; MATH F-36-F-43; FEATURE_REGISTRY FC-01-FC-07;
-// §20.2 R-35-R-38, R-87, R-90, R-91, A-44). Cone status, the numbering of SUT-R's ConeStatus and of coneCode's st
+// ARCH §20.2 R-35-R-38, R-87, R-90, R-91, A-44). Cone status, the numbering of SUT-R's ConeStatus and of coneCode's st
 // digit: NONE 0, U0 1 (pooled over the terciles, "not regime-adjusted"), PROVISIONAL 2, NORMAL 3. The status TEXT
 // codes 0-5 of R-87 (0 NORMAL ... 5 NONE) are a separate field (f_coneTxt).
 const int   CS_NONE    = 0
@@ -1430,6 +1430,8 @@ type M20State
     int    st       = 0             // cone status (§01 CS_*)
     int    style    = 0             // cone style (§01 CSTY_*)
     int    txt      = 5             // status text code 0-5 (R-87; f_coneTxt), NONE's until the first engine bar
+    int    noneWait = na            // NONE: N = max(0, 10·H − Σ_g size(R_{H,g})), the bars until the U0 band (ARCH §9.2)
+    int    n7Wait   = na            // the N7 count 3·(10·H − size(R_{H,g_t})) while g_t is valid and its n_eff < 10
     bool   emModel  = true          // EM_H is the model fallback ("model")
     float  q10      = na            // Hazen q10 / q50 / q90 of R_{H,g} (ATR units; na while g is na or the ring is empty)
     float  q50      = na
@@ -5635,6 +5637,118 @@ if barstate.isconfirmed and dataOK
     // HTF-03, M18's registry row (FEATURE_REGISTRY HTF-03: undefined when no context row is valid)
     fxReg.setRow(FX_AC, s18.ac, na(s18.ac) ? DQ_UNAVAILABLE : DQ_VALID)
 
+    // ── E12 · M20 Forecast: rings, status, band, M_{H,g} / EM_H, coverage self-check, FQS (ARCH §4.2 E12, §9.2-§9.3) ──
+    // (1) ring appends (MATH F-37): for each anchor k, s = t − k, z = (C_t − C_s)/A_s into R_{k, g_s}. Skipped when A_s
+    // is na or ≤ 0, g_s is na, or a HOLE lies in (s, t]; GAP windows are kept (S11 C1). The values come from close[k],
+    // atr14[k] and terc[k], so no origin queue is needed (E14 P2).
+    for [ai, k] in coneK
+        float aS = atr14[k]
+        float cS = close[k]
+        int   gS = terc[k]
+        if not na(aS) and aS > 0 and not na(gS) and not na(cS) and holeCum - holeCum[k] == 0
+            coneR.get(ai * 3 + gS).qPush((close - cS) / aS)
+    // (2) coverage scoring (F-42): each pending origin at the first engine bar H or more bars after it; a HOLE in
+    // (t0, t0 + H] discards it (counted, never imputed), as does a wait beyond COV_MAXOFF bars (history bound)
+    while m20.pB0.size() > 0 and bar_index - m20.pB0.first() >= H
+        int   b0  = m20.pB0.shift()
+        float c0  = m20.pC.shift()
+        float a0  = m20.pA.shift()
+        float lo0 = m20.pLo.shift()
+        float hi0 = m20.pHi.shift()
+        int   g0  = m20.pG.shift()
+        int   off = bar_index - b0
+        if off > COV_MAXOFF or holeCum[off - H] - holeCum[off] > 0
+            m20.nDisc += 1
+        else
+            float zc = (close[off - H] - c0) / a0
+            m20.covAdd(lo0 <= zc and zc <= hi0 ? 1 : 0, zc < lo0 ? 1 : 0, hi0 < zc ? 1 : 0, g0, H_NCOV)
+    // (3) read-outs (F-38, F-40, F-41; ARCH §6.3): the k = H ring sizes, the status of g_t and its cap, the band at H,
+    // M_{H,g} and EM_H. The anchor H is the last of K(H).
+    int    iH     = coneK.size() - 1
+    QBuf   rH0    = coneR.get(iH * 3)
+    QBuf   rH1    = coneR.get(iH * 3 + 1)
+    QBuf   rH2    = coneR.get(iH * 3 + 2)
+    m20.nH0 := rH0.sorted.size()
+    m20.nH1 := rH1.sorted.size()
+    m20.nH2 := rH2.sorted.size()
+    int    pooled = m20.nH0 + m20.nH1 + m20.nH2
+    m20.x0 := bar_index
+    m20.cx := close
+    m20.ax := atr14
+    m20.g  := terc
+    if na(terc)
+        m20.nT      := 0
+        m20.stRaw   := CS_NONE
+        m20.st      := CS_NONE
+        m20.style   := CSTY_NONE
+        m20.emModel := true
+        m20.q10     := na
+        m20.q50     := na
+        m20.q90     := na
+        m20.mHg     := na
+        m20.b10     := na
+        m20.b90     := na
+    else
+        QBuf qh = coneR.get(iH * 3 + terc)
+        m20.nT      := qh.sorted.size()
+        m20.q10     := f_hazen(qh.sorted, 10.0)
+        m20.q50     := f_hazen(qh.sorted, 50.0)
+        m20.q90     := f_hazen(qh.sorted, 90.0)
+        m20.mHg     := f_medAbs(qh.sorted)
+        m20.stRaw   := m20.nT >= NEFF_NORM * H ? CS_NORMAL : m20.nT >= NEFF_PROV * H ? CS_PROV : pooled >= NEFF_PROV * H ? CS_U0 : CS_NONE
+        m20.st      := coneCap != CAP_NONE and m20.stRaw == CS_NORMAL ? CS_PROV : m20.stRaw
+        m20.style   := m20.st == CS_NORMAL ? CSTY_SOLID : m20.st == CS_PROV ? CSTY_DASH : m20.st == CS_U0 ? (pooled >= NEFF_NORM * H and coneCap == CAP_NONE ? CSTY_SOLID : CSTY_DASH) : CSTY_NONE
+        m20.emModel := m20.nT < NEFF_PROV * H
+        // the displayed band (R-36, R-87): the tercile's in NORMAL / PROVISIONAL; in U0 the pooled quantiles of the
+        // three k = H mirrors by rank search (ARCH §16.4), equal to the drawn U0 polygon at k = H; none in NONE
+        if m20.st == CS_NORMAL or m20.st == CS_PROV
+            m20.b10 := m20.q10
+            m20.b90 := m20.q90
+        else if m20.st == CS_U0
+            m20.b10 := f_hazen3(rH0.sorted, rH1.sorted, rH2.sorted, 10.0)
+            m20.b90 := f_hazen3(rH0.sorted, rH1.sorted, rH2.sorted, 90.0)
+        else
+            m20.b10 := na
+            m20.b90 := na
+    m20.txt      := f_coneTxt(m20.st, coneCap)
+    m20.noneWait := m20.st == CS_NONE ? math.max(0, NEFF_PROV * H - pooled) : na
+    m20.n7Wait   := not na(terc) and m20.nT < NEFF_PROV * H ? 3 * (NEFF_PROV * H - m20.nT) : na
+    m20.rQ10     := close + atr14 * m20.b10
+    m20.rQ90     := close + atr14 * m20.b90
+    m20.emH      := atr14 * (m20.emModel ? EM_FB_K * math.sqrt(H) : m20.mHg)
+    // (4) coverage origin (FORECAST FI-13): on τ mod S = 0 from bar 513, in NORMAL or PROVISIONAL only (U0 and NONE
+    // issue none), freeze C, A and the current tercile's (q10, q90) at k = H, never the U0 pooled band. A capped cone
+    // still issues origins (ref_s11 §5 E8).
+    if f_tau() % H_SP == 0 and warm and (m20.st == CS_NORMAL or m20.st == CS_PROV) and not na(m20.q10) and not na(m20.q90)
+        m20.pB0.push(bar_index)
+        m20.pC.push(close)
+        m20.pA.push(atr14)
+        m20.pLo.push(m20.q10)
+        m20.pHi.push(m20.q90)
+        m20.pG.push(terc)
+    // (5) the coverage read-out (F-42): ĉ = inside / scored, its n_eff = scored·S/H, the Wilson interval on that n_eff
+    // (z = 1.959964, R-87); covHat (shown) only from n_eff ≥ 25
+    int ncov = m20.cCov.size()
+    m20.cNeff := ncov * H_SP / float(H)
+    m20.cHat  := ncov > 0 ? m20.nIn / float(ncov) : na
+    [wLo, wHi] = f_wilsonZ(m20.cHat, m20.cNeff, COV_Z)
+    m20.cLo   := wLo
+    m20.cHi   := wHi
+    // (6) FQS (F-43): 100·Q_n·Q_cov·Q_data·Q_reg; ĉ_s = 0.80 with no scored origin; Q_data over the last H bars with H
+    // as the denominator from the start of the data (R-38); Q_reg from M16 (VOL-07); na while g is na. No directional
+    // or MTF term (C-29).
+    m20.qData := 1.0 - (integCum - nz(integCum[H])) / float(H)
+    float cS0  = ncov > 0 ? (m20.cNeff * m20.cHat + COV_NEFF * COV_TGT) / (m20.cNeff + COV_NEFF) : COV_TGT
+    float qCov = math.max(0.0, 1.0 - math.abs(cS0 - COV_TGT) / COV_WID)
+    m20.fqs   := na(terc) ? na : 100.0 * math.min(1.0, m20.nT / float(H) / COV_NEFF) * qCov * m20.qData * s16.qReg
+    // M20's registry rows (FEATURE_REGISTRY FC-03-FC-06): the band prices, the status and its n_eff, EM_H, ĉ
+    fxReg.setRow(FX_Q10H, m20.rQ10, na(m20.rQ10) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_Q90H, m20.rQ90, na(m20.rQ90) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_CST, m20.st, na(terc) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_NEFF, m20.nT / float(H), na(terc) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_EMH, m20.emH, DQ_VALID)
+    fxReg.setRow(FX_COV, m20.cNeff >= COV_NEFF ? m20.cHat : na, m20.cNeff >= COV_NEFF ? DQ_VALID : DQ_INSUFFICIENT)
+
     // ── 20 · ledger: grade every H-bar window in which a DOL (the shown target) was asserted ─
     if useLedger and not na(dolLv) and bar_index >= warmup
         bool has = false
@@ -5691,6 +5805,28 @@ bool  e4Ran   = barstate.isconfirmed and dataOK
 int    vState    = s09.warm ? s09.hs : VS_WARMUP
 int    shockAge  = na(s09.lastShock) ? na : bar_index - s09.lastShock
 string regimeLbl = s16.lbl
+
+// ── M20 interfaces (BUILD_PLAN S11; ARCH §3.1 row 20, §9): read-only, as of the last engine bar (the bars the engine
+// skips hold them, R-38). coneStatus uses SUT-R's ConeStatus numbering (§01 CS_*: NONE 0, U0 1, PROVISIONAL 2,
+// NORMAL 3), not R-87's text codes 0-5 (S11 C6; the start-point checker's --cone-allowed default). nEffH is the
+// cone's n_eff of g_t (na while g is na); EM_H is in price (A·M_{H,g}, or the labelled model A·0.42156·√H while
+// emModel); M_Hg in ATR14 units; covHat the shown ĉ (na below the coverage n_eff 25); fqs is K1 0-100. coneQ(k, τ)
+// (§12) reads the last-bar cone table. M21 (S12), M22 (S13) and M23 (S14) read these; none recomputes a cone value.
+int   coneStatus = m20.st
+float nEffH      = na(m20.g) ? na : m20.nT / float(H)
+float EM_H       = m20.emH
+bool  emModel    = m20.emModel
+float M_Hg       = m20.mHg
+float covHat     = m20.cNeff >= COV_NEFF ? m20.cHat : na
+float fqs        = m20.fqs
+// The last-bar cone table (ARCH §4.3 V1, §16.4): once per last confirmed bar, on the V1 trigger, from the rings as the
+// engine left them: the ≤ 7 non-H anchor rings of g_t sorted once (all three pooled in U0), Hazen, √k interpolation.
+// NONE leaves it na (no cone). Realtime ticks do not rerun it (V5).
+if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
+    if coneStatus == CS_NONE or na(m20.g) or na(m20.ax)
+        coneQt.fill(na)
+    else
+        f_coneFill(coneQt, coneR, coneK, m20.g, coneStatus == CS_U0, H)
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE READOUTS
@@ -5830,18 +5966,67 @@ if barstate.islast
         dLb.push(label.new(xR, dolLv.price, tTx,
           style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
 
+// ── M20 path and cone (ARCH §4.3 V1, §9.1-§9.2, §13.5, §16.3; R-90, R-91): two polylines in xloc.bar_index, anchored at
+// the last engine bar x0 (R-91). The path is the Expected Path C_t for k = 0..H, never the rolling q50: dotted grey,
+// width 2 (the scenario colour is S17's). The cone is one closed polyline, upper k = 0..H then lower k = H..0, from
+// the last-bar cone table, filled at 90 transparency in the path colour: no outline when solid, a dashed outline when
+// PROVISIONAL (or U0 below 25·H pooled or under a cap); none in NONE. Both are rebuilt only on the V1 trigger and only
+// when the R-90 signature (x0, H, the path style, the cone status and style, the tick-rounded close and points)
+// changes; m20.sigChg / m20.rebuilds count the changes and the rebuilds (Debug; rebuilds <= changes).
+var polyline plPath = na
+var polyline plCone = na
+if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
+    if not na(m20.x0) and not na(m20.cx)
+        bool   drawC = coneStatus != CS_NONE and not na(coneQt.get(0))
+        string sig   = str.tostring(m20.x0) + "|" + str.tostring(H) + "|0|" + str.tostring(coneStatus) + "|" + str.tostring(m20.style) + "|" + str.tostring(math.round(m20.cx / syminfo.mintick))
+        array<chart.point> cpts = array.new<chart.point>()   // cap 242 (2·(H + 1) at H = 120)
+        if drawC
+            for k = 0 to H
+                cpts.push(chart.point.from_index(f_x(m20.x0 + k), m20.cx + m20.ax * coneQ(k, 90.0)))
+            for k = H to 0
+                cpts.push(chart.point.from_index(f_x(m20.x0 + k), m20.cx + m20.ax * coneQ(k, 10.0)))
+            for cp in cpts
+                sig += "|" + str.tostring(math.round(cp.price / syminfo.mintick))
+        if sig != m20.sig
+            m20.sigChg += 1
+            m20.sig    := sig
+            if not na(plPath)
+                polyline.delete(plPath)
+            if not na(plCone)
+                polyline.delete(plCone)
+            plCone := na
+            array<chart.point> ppts = array.from(chart.point.from_index(f_x(m20.x0), m20.cx), chart.point.from_index(f_x(m20.x0 + H), m20.cx))   // cap 2
+            plPath := polyline.new(ppts, closed = false, xloc = xloc.bar_index, line_color = PATH_COL, line_style = line.style_dotted, line_width = 2)
+            if drawC
+                bool solid = m20.style == CSTY_SOLID
+                plCone := polyline.new(cpts, closed = true, xloc = xloc.bar_index, line_color = color.new(PATH_COL, solid ? 100 : CONE_EDGE), fill_color = color.new(PATH_COL, CONE_FILL), line_style = solid ? line.style_solid : line.style_dashed, line_width = 1)
+            m20.rebuilds += 1
+
+// The path-end label (ARCH §9.1, §13.5, §4.3 V2): one persistent label at (x0 + H, C), moved with setters on the last
+// bar and never deleted; line 2 is the cone status text (R-87; f_coneText: NORMAL has none). Grey until S17's
+// scenario colour.
+var label pathLb = na
+if barstate.islast and not na(m20.x0) and not na(m20.cx)
+    string cTx = f_coneText(m20.txt, nEffH, m20.noneWait)
+    string pTx = "no-drift scenario · not a forecast" + (cTx == "" ? "" : "\n" + cTx + " [" + f_tag(0, LV2) + "]")
+    if na(pathLb)
+        pathLb := label.new(f_x(m20.x0 + H), m20.cx, pTx, xloc = xloc.bar_index, style = label.style_label_left, color = color.new(cPanel, 100), textcolor = color.new(PATH_COL, 20), size = size.small, tooltip = "Scenario, not a forecast · drift: none detected (E1, 0 of 99 tests) · colour = live qualified state, not a predicted direction [L4]")
+    else
+        label.set_xy(pathLb, f_x(m20.x0 + H), m20.cx)
+        label.set_text(pathLb, pTx)
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §16 VISUALS · bias table
 // ═══════════════════════════════════════════════════════════════════════════════
-// 2 columns x 8 rows: header, three timeframes, the chart-TF warning, the delayed-feed warning, the Horizon note and
-// the target row
-var table dash = table.new(f_pos(tablePosIn), 2, 8, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
+// 2 columns x 9 rows: header, three timeframes, the chart-TF warning, the delayed-feed warning, the Horizon note, the
+// cone-cap note and the target row
+var table dash = table.new(f_pos(tablePosIn), 2, 9, bgcolor = cTblBg, frame_color = cTblFrm, frame_width = 1, border_color = cTblGrd, border_width = 1)
 
 // Timeframe | Bias: the row states s_k (swing state, internal state while the swing is undecided) of the last
 // completed bar of each row's timeframe before the current one (§08; no fresh read, DOL_V2_MIGRATION M110, AI-2).
 // A row with q_k = 0 reads N/A (FEATURE_REGISTRY HTF-01).
 if showTable and barstate.islast
-    table.clear(dash, 0, 0, 1, 7)
+    table.clear(dash, 0, 0, 1, 8)
     f_cellC(dash, 0, 0, "Timeframe", cHdrTx, cHdrBg)
     f_cellC(dash, 1, 0, "Bias", cHdrTx, cHdrBg)
     for k = 0 to 2
@@ -5872,6 +6057,13 @@ if showTable and barstate.islast
         f_cellC(dash, 0, fRow, "⚠ HORIZON", cAmber, na)
         f_cellC(dash, 1, fRow, "20 BARS", cAmber, na)
         table.cell_set_tooltip(dash, 1, fRow, "Horizon " + hIn + " applies only with Trading Style = Custom, so this chart uses 20 bars [L1]")
+        fRow += 1
+    // the amber "outside the evidence" note of a cone cap (ARCH §6.3, §17.3; STEP_LOG S10 D4): the range stays
+    // PROVISIONAL on this timeframe and horizon whatever its n_eff
+    if coneCap != CAP_NONE
+        f_cellC(dash, 0, fRow, "⚠ RANGE", cAmber, na)
+        f_cellC(dash, 1, fRow, "PROVISIONAL", cAmber, na)
+        table.cell_set_tooltip(dash, 1, fRow, f_coneText(coneCap == CAP_15_30 ? 2 : 3, na, na) + ": out of sample, the " + BAND_TXT + " held fewer closes than its name on some markets at this timeframe and horizon (E17), so the cone stays provisional at any history length and claims no expected coverage [L2]")
         fRow += 1
     // no zone on the chart: say why instead of leaving an empty chart
     if showDOL and na(dolLv)
@@ -5905,6 +6097,13 @@ plot(m17.dUp, "Dist ▲ ATR [L2]", color = cAbove, display = display.data_window
 plot(m17.dDn, "Dist ▼ ATR [L2]", color = cBelow, display = display.data_window, precision = 2)
 plot(dsUp, "Draw Score ▲ [K2·L4]", color = cAbove, display = display.data_window, precision = 0)
 plot(dsDn, "Draw Score ▼ [K2·L4]", color = cBelow, display = display.data_window, precision = 0)
+// M20 (ARCH §13.6 rows 13-15; BUILD_PLAN S11), as of the last engine bar: the displayed band at H in price, C + A·Q
+// (the current tercile's Q in NORMAL and PROVISIONAL, the pooled band in U0, equal to the drawn U0 polygon at k = H;
+// na in NONE; L2), and the live coverage ĉ, the fraction 0-1 of scored origins inside their frozen band (R, L2; na
+// until the coverage n_eff reaches 25). A fraction, not a percent: no percent sign (ARCH §7.3 L-PCT).
+plot(m20.rQ10, "Range q10 at H [L2]", color = PATH_COL, display = display.data_window)
+plot(m20.rQ90, "Range q90 at H [L2]", color = PATH_COL, display = display.data_window)
+plot(covHat, "Range coverage [R]", color = PATH_COL, display = display.data_window, precision = 3)
 // transient parity plots (BUILD_PLAN §1: listed in STEP_LOG.md, removed by S20). S5 retired 12 of the S2-S4 ones to
 // fit its own under the 31-plot transient cap (ARCH §16.2): "PARITY S2 Nearest In-Band", the eight "PARITY S3 …"
 // plots (ATR14, ATR100, lvr, GAP, HOLE, integInH, dataOK, tau) and "PARITY S4 PMH / PML / new M"; their gates passed
@@ -5920,22 +6119,16 @@ plot(dsDn, "Draw Score ▼ [K2·L4]", color = cBelow, display = display.data_win
 // (dupKeys, mergeViol, arriveViol, deadLive, nPool, nReg, nPark, nRegion, nDead) and the six "PARITY S8 …" plots (ev,
 // evAny, inv, nWatch, im, nZone) for its seventeen: their gates passed at S2, S7 and S8 (behavioural/S7.sh, S8.sh; every
 // assert 0 on every engine bar) and the asserts stay in the engine (dbgDup … dbgDup8, s06.inv*).
-// PARITY S9 (BUILD_PLAN S9 acceptance; behavioural/S9.sh compares them with ref_s9_vol.py and a Python twin of M11;
-// S20 removes them). The §10 series pctDs, pctRaw, dsX (the deseasonalised RMA 14), slotN (sessions in the bar's TR
-// slot, as of t−1), terc, wV, rvol and thinFlag; the engine state vState (−1 WARMUP, 0 COMPRESSED, 1 NORMAL,
-// 2 EXPANDED), qReg and shockAge. Constant colour cGhost. S10 retires the three M11 plots (aucPoc, aucVaLo, aucVaHi:
-// na unless useAuc is ON; their gate passed at S9) for the two PARITY S10 why plots, within the 31 transient plots.
-plot(pctDs, "PARITY S9 pctDs [L2]", color = cGhost, display = display.data_window)
-plot(pctRaw, "PARITY S9 pctRaw [L2]", color = cGhost, display = display.data_window)
-plot(dsX, "PARITY S9 dsX [L2]", color = cGhost, display = display.data_window)
-plot(slotN, "PARITY S9 slotN [L2]", color = cGhost, display = display.data_window)
+// S11 retired eight "PARITY S9 …" plots (pctDs, pctRaw, dsX, slotN, shockAge, wV, rvol, thinFlag) for its nine: their
+// gate passed at S9 (behavioural/S9.sh against ref_s9_vol.py, which still exports them) and S10 (G5 IDENTICAL). It
+// keeps vState (field 8 of the S10 / S11 gate lines, tail-only, carried to the S14 milestone), terc (the tercile that
+// ref_s11_cone.py e1-check and the S11 parity runs read with --terc-title) and qReg (FQS's Q_reg).
+// PARITY S9 (BUILD_PLAN S9 acceptance; behavioural/S9.sh compares them with ref_s9_vol.py; S20 removes them): the
+// engine state vState (−1 WARMUP, 0 COMPRESSED, 1 NORMAL, 2 EXPANDED), the §10 tercile terc and Q_reg. Constant colour
+// cGhost. S10 retired the three M11 plots (aucPoc, aucVaLo, aucVaHi) and S11 eight more (above).
 plot(vState, "PARITY S9 vState [L4]", color = cGhost, display = display.data_window)
 plot(terc, "PARITY S9 terc [L2]", color = cGhost, display = display.data_window)
 plot(s16.qReg, "PARITY S9 qReg [L2]", color = cGhost, display = display.data_window)
-plot(shockAge, "PARITY S9 shockAge [L3]", color = cGhost, display = display.data_window)
-plot(wV, "PARITY S9 wV [L2]", color = cGhost, display = display.data_window)
-plot(rvol, "PARITY S9 rvol [L2]", color = cGhost, display = display.data_window)
-plot(thinFlag, "PARITY S9 thinFlag [L2]", color = cGhost, display = display.data_window)
 // PARITY S10 (BUILD_PLAN S10 acceptance; behavioural/S10.sh compares them with ref_s10_prior.py; S20 removes them; the
 // titles are the ref's export names). On a bar the engine skips: na. pUp / pDn: pPrior of T₊ / T₋; logitUp / logitDn:
 // η*, the ring values; ringN: the ring's size; flags: (leadSide + 1) + 3·Approaching(T₊) + 6·Approaching(T₋) +
@@ -5965,3 +6158,18 @@ plot(e4Ran ? m17.dIncUp : na, "PARITY S10 dIncUp [L2]", color = cGhost, display 
 plot(e4Ran ? m17.dIncDn : na, "PARITY S10 dIncDn [L2]", color = cGhost, display = display.data_window)
 plot(e4Ran ? m17.whyUp : na, "PARITY S10 whyUp [L3]", color = cGhost, display = display.data_window)
 plot(e4Ran ? m17.whyDn : na, "PARITY S10 whyDn [L3]", color = cGhost, display = display.data_window)
+// PARITY S11 (BUILD_PLAN S11 acceptance; behavioural/S11.sh compares them with ref_s11_cone.py; S20 removes them; the
+// titles are the ref's export names, FQS typed K1 per ARCH §9.3, S11 C8). As of the last engine bar, never gated by
+// e4Ran (the reference holds no na pattern of its own on the bars the engine skips). q10H / q50H / q90H and M_Hg: the
+// k = H ring of g_t in ATR14 units (Hazen; na while g is na or the ring is empty); coneCode: st + 10·style +
+// 100·text + 1000·cap + 10000·stRaw; nHPack: n0 + 1e4·n1 + 1e8·n2 (the three k = H ring sizes); covPack: scored +
+// 1e3·inside + 1e6·below + 1e9·above (the coverage ring); EM_H in price; fqs 0-100.
+plot(m20.q10, "PARITY S11 q10H [L2]", color = cGhost, display = display.data_window)
+plot(m20.q50, "PARITY S11 q50H [L2]", color = cGhost, display = display.data_window)
+plot(m20.q90, "PARITY S11 q90H [L2]", color = cGhost, display = display.data_window)
+plot(m20.st + 10 * m20.style + 100 * m20.txt + 1000 * coneCap + 10000 * m20.stRaw, "PARITY S11 coneCode [L2]", color = cGhost, display = display.data_window)
+plot(m20.nH0 + 1e4 * m20.nH1 + 1e8 * m20.nH2, "PARITY S11 nHPack [L2]", color = cGhost, display = display.data_window)
+plot(m20.cCov.size() + 1e3 * m20.nIn + 1e6 * m20.nBel + 1e9 * m20.nAbv, "PARITY S11 covPack [L2]", color = cGhost, display = display.data_window)
+plot(EM_H, "PARITY S11 EM_H [L2]", color = cGhost, display = display.data_window)
+plot(M_Hg, "PARITY S11 M_Hg [L2]", color = cGhost, display = display.data_window)
+plot(fqs, "PARITY S11 fqs [K1·L4]", color = cGhost, display = display.data_window)
