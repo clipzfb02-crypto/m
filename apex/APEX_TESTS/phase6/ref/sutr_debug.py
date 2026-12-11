@@ -20,12 +20,14 @@ M26OutX.reports, never in inv, so a clean run has invHits = 0 on every bar (S19 
 
 Counters in `inv` (all must stay 0 on any data)
   m06_<name>       M06Out.invariantHits of this bar, by name (ARCH §6.2 1-4, DOL §5.5 5-6; sutr_lifecycle INV_NAMES;
-                   M06's inv2_mergeTol is already the R-8 creation-bar check)
+                   M06's inv2_mergeTol is the R-8 creation-bar check of the previous bar; it does not exclude the
+                   pairs an outward merge made on the creation bar, see notes/visual_debug.md "Verification" CR-1)
   m17_rankViol     M17OutX.rankViol (rank order != distance order), when M17 exports it
   xEvt_sweepTwice  a pool key with a second first-trade-through event (L6/L7; DOL §5.5 1) over the run
   xEvt_aggFlags    a side whose aggregate flags disagree with M06Out.evCode (ARCH §6.2 3: one aggregate per side)
   xMerge_dupKey    duplicate keys among lqPool + imPark + lqWatch after E16 (always a violation, R-8)
-  xMerge_creation  a point candidate inserted this bar within 0.10 A_t of a live candidate of its merge class (R-8)
+  xMerge_creation  a point candidate inserted this bar within 0.10 A_t of a live candidate of its merge class (R-8),
+                   when neither price of the pair can have been moved by an outward merge on this bar (AI-D10)
   xArrive          a key inserted this bar whose level this bar's high/low already traded through (X-ARRIVE)
   xCaps_<coll>     a collection above its ARCH §6.4 cap; xCaps_array an array >= 100,000 elements; xCaps_objects
                    live drawing objects of a type above min(400, §16.3 worst case) or polylines > 2
@@ -60,6 +62,14 @@ READINGS (also in notes/visual_debug.md)
   AI-D3  X-GAP is checked on engine bars against M01's series gapBar; bars where A_{i-1} is na are reported, not
          checked; the comparison is the raw double (M01 may round operands to nine digits, so a boundary case can
          differ: it would show as an xGap hit to inspect, never silently).
+  AI-D10 (verifier fix) X-MERGE at creation (DEV-44) is judged on the prices after E16, so a pair that an outward merge
+         made on the creation bar (M04 creates P at 62.30, 0.54 from Q at 61.76 > 0.10 A; a later entrant at 62.04
+         merges into P and shifts it outward to 62.04, 0.28 from Q) looked like a creation violation. A pair counts
+         as a violation only when neither member can have moved on this bar: a new candidate whose key is not in
+         M04Out.merged, or an old one whose price equals its price after the previous engine bar (M26StateX.prevPx).
+         Other pairs with a new member are reported (mergePairsLater), as DEV-44 says. Only live point candidates
+         (POOL_STATES, not zones) are partners, as in M04's merge path. A failed merge on a bar where one member of
+         the pair also moved is not counted (the check reports definite violations only).
 
 Run the tests:  $SP/apexvenv/bin/python -I apex/APEX_TESTS/phase6/ref/tests/test_sutr_debug.py -v
 """
@@ -78,14 +88,14 @@ if HERE not in sys.path:
 import sutr_types as T  # noqa: E402
 import sutr_visual as V  # noqa: E402
 from sutr_types import (  # noqa: E402
-    CAP, MERGE_CLASS, MERGE_TOL_ATR, BarOutputs, BarView, ConeStatus, EngineState, Key, LiqState, M26Out, M26State,
-    Mode, NaN, RunContext, ScenState, VState, isna,
+    CAP, MERGE_CLASS, MERGE_TOL_ATR, POOL_STATES, BarOutputs, BarView, ConeStatus, EngineState, Key, LiqState, M26Out,
+    M26State, Mode, NaN, RunContext, ScenState, VState, isna,
 )
 
 __all__ = ["init_m26", "step_m26", "audit_m26", "M26OutX", "M26StateX", "INV_KEYS", "REPORT_KEYS",
            "SUTR_DEBUG_VERSION"]
 
-SUTR_DEBUG_VERSION = "0.1.0"
+SUTR_DEBUG_VERSION = "0.1.1"
 ARRAY_MAX = 100_000
 INV_KEYS = ("m17_rankViol", "xEvt_sweepTwice", "xEvt_aggFlags", "xMerge_dupKey", "xMerge_creation", "xArrive",
             "xCaps_lqPool", "xCaps_lqReg", "xCaps_imPark", "xCaps_lqWatch", "xCaps_deadKeys", "xCaps_lqRegions",
@@ -116,6 +126,7 @@ class M26StateX(M26State):
     prevLive: Any = None                                    # the scenario LIVE at the end of the previous engine bar
     firstBad: List[str] = field(default_factory=list)       # the first 10 violations, for smokes
     engineBars: int = 0
+    prevPx: Dict[Key, float] = field(default_factory=dict)  # lqPool + imPark prices after the previous engine bar
 
 
 def init_m26(ctx: RunContext) -> M26StateX:
@@ -240,17 +251,29 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     keys = [x.key() for x in pool + park] + [w.key() for w in watch]
     _hit(st, hits, "xMerge_dupKey", i, "", len(keys) - len(set(keys)))
     new = set(m04.inserted) if m04 is not None else set()
+    mrg = set(getattr(m04, "merged", None) or ()) if m04 is not None else set()
     tol = MERGE_TOL_ATR * A if (not isna(A) and A > 0) else NaN
     pts = [x for x in pool if x.kind in MERGE_CLASS]
+    live = [y for y in pts if int(y.st) in POOL_STATES and not getattr(y, "isZone", False)]
+
+    def moved(z: Any) -> bool:
+        """AI-D10: a price an outward merge may have moved on this bar (new: merged into after its creation; old:
+        its price differs from the end of the previous engine bar)."""
+        k = z.key()
+        return k in mrg if k in new else st.prevPx.get(k, float(z.price)) != float(z.price)
+
     for x in pool:
         if x.key() not in new:
             continue
         if _traded(x.side, float(x.price), hi, lo):
             _hit(st, hits, "xArrive", i, str(x.key()))
         if x.kind in MERGE_CLASS and not isna(tol):
-            if any(y is not x and MERGE_CLASS[y.kind] == MERGE_CLASS[x.kind] and abs(x.price - y.price) <= tol
-                   for y in pts):
+            near = [y for y in live if y is not x and MERGE_CLASS[y.kind] == MERGE_CLASS[x.kind]
+                    and abs(x.price - y.price) <= tol]
+            if any(not moved(x) and not moved(y) for y in near):
                 _hit(st, hits, "xMerge_creation", i, str(x.key()))
+            elif near:                                    # DEV-44: "an outward merge moved a price": reported
+                rep["mergePairsLater"] += 1
     if not isna(tol):
         for a in range(len(pts)):
             for b in range(a + 1, len(pts)):
@@ -258,6 +281,7 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                 if MERGE_CLASS[x.kind] == MERGE_CLASS[y.kind] and abs(x.price - y.price) <= tol \
                         and x.key() not in new and y.key() not in new:
                     rep["mergePairsLater"] += 1
+    st.prevPx = {z.key(): float(z.price) for z in pool + park}
 
     # ---- X-CAPS (ARCH §6.4, §16.3; X-CAPS) --------------------------------------------------------------------------
     sizes = {"lqPool": len(pool), "imPark": len(park), "lqWatch": len(watch),

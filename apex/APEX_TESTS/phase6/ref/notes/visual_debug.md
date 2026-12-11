@@ -142,3 +142,164 @@ Disclosure: during development a scratch run (not committed) printed M25's opera
 of markers and tags created on the NQ 1h 2,000-bar window. No rate, outcome or pre-registered statistic was computed
 from it; the committed smokes print only code-path-reached flags (which show whether at least one marker or tag
 occurred) and never a marker or tag count.
+
+## Verification
+
+Independent verification of `sutr_visual.py` (M25) and `sutr_debug.py` (M26) by a verifier who did not write them
+(2026-12-11). The checks were made against ARCH §6.2, §6.4, §7.1-§7.3, §9.1, §9.2, §9.5, §12.5, §13.1-§13.5 and §16.3,
+the rulings §20.2 R-8, R-16, R-21, R-41 and R-44, MATH F-37..F-40, DOL §5.5 and §10.5, VALIDATION_PLAN §1.2 and the
+§4.2 X-* rows (X-MERGE as amended by DEV-44), and BUILD_PLAN S17-S19. The writer's reasoning was not the yardstick.
+The .pine file, its snapshots, `indicators/dol_engine.pine` and the Pine harness outputs were not opened. No
+pre-registered statistic was computed, and no marker, tag or outcome count or rate was printed: the scratch scripts
+print booleans and mismatch counts only.
+
+### Defect found and fixed
+
+**VF-1 (M26, X-MERGE at creation; fixed in `sutr_debug.py` 0.1.1, reading AI-D10).** `xMerge_creation` judged a pair
+on the prices after E16. A pair that an outward merge made on the creation bar was therefore counted as a creation
+violation, although DEV-44 says such pairs ("an outward merge moved a price") are reported, not counted.
+
+This was found on real data, in runs longer than the writer's 2,000-bar smokes:
+
+- CL 1h, skip 1500, bar 2406. A_t = 3.93, so the tolerance is 0.393. Twelve registry re-entries arrived on this bar.
+- M04 created SSL P with key 6230 at 62.30. P was 0.54 from SSL Q at 61.76, which is above the tolerance, so this was a
+  correct creation.
+- The next entrant, at 62.04, merged into P. It is 0.26 from P and 0.28 from Q, and P is the nearer, so the merge went
+  to P. The merge shifted P outward to 62.04, which left P 0.28 from Q.
+- The trace of `insert_point` and `merge_into` is in the scratch probe.
+- NQ 1h, full history, FAST mode, bar 5482: the same pattern. A = 54.54, tolerance 5.45. SSL (1, 99976) was created at 24,994.00 and a same-bar entrant at 24,992.00 shifted it outward by 2.00
+
+The fix counts a pair as a violation only when neither member can have moved on this bar:
+
+- a new candidate must not be in `M04Out.merged`;
+- an old candidate's price must equal its price after the previous engine bar. That price is kept in the new state
+  field `M26StateX.prevPx`, which holds the lqPool and imPark prices.
+
+Every other pair that has a new member is reported under `mergePairsLater`. Only live point candidates count as
+partners: those in POOL_STATES that are not zones. This is the set M04's merge path scans.
+
+Regression tests were added to `tests/test_sutr_debug.py`. All three fail on the committed 0.1.0 and pass on 0.1.1:
+
+- `test_new_candidate_moved_by_an_outward_merge_is_reported`
+- `test_old_candidate_moved_on_the_creation_bar_is_reported`
+- `test_only_live_points_are_merge_partners`
+
+After the fix, `xMerge_creation` is 0 on both runs. Residual R-1 covers the limit of the fix.
+
+### Independent recomputation
+
+**Real-data runs (scratch `vd_verify/indep_real.py`).** A full SUT-R engine run with every provider file was rebuilt
+from the engine's own inputs: close, atr14, m09_terc, holeBar, the engine mask and the M23 emissions. My own code
+re-derives the following and compares it with `drawings_m25`:
+
+- **Markers:** the last 50 emissions, as (x, yloc, text).
+- **Outcome tags:**
+  - My own §9.5 / R-44 resolution: stop touch first, a gap counts, a one-tick target, EXPIRED at emit + H, and REPLACED
+    by the next emission.
+  - Tag y: ✓ at T, ✕ at I, EXP and ↺ at the close.
+  - Tag x: the resolution bar.
+- **Target lines:** the live scenario's T, otherwise the T_sigma of x0, from x0 to x0 + H. A side that was swept in
+  the last 3 bars is skipped.
+- **Path:** H + 1 points at close[x0].
+- **Cone:**
+  - My own rings: z = (C_t − C_s)/A_s, terciles from m09_terc, HOLE skip in (s, t], cap 33H, pooled for U0.
+  - Hazen quantiles with √k interpolation.
+  - Anchors {1, 3, ⌊H/6⌉, ⌊H/3⌉, ⌊H/2⌉, ⌊2H/3⌉, ⌊5H/6⌉, H}; polygon upper then lower; tolerance 1e-9 relative.
+
+The six runs had 0 mismatches:
+
+- NQ 1h, full history (6,271 bars), FAST: FIFO eviction reached, cone PROVISIONAL.
+- GC 1h, full history (1,087 bars): no marker, no cone.
+- CL 1h, skip 1500: a live scenario at the end, cone PROVISIONAL.
+- ES 5m, bars 3000-7000, FAST: FIFO reached, one swept side skipped.
+- NQ 1h, 3,000 bars with an unconfirmed last bar: x0 = n − 2 (isLastConfirmedHistory).
+- BTC 1h, 4,000 bars.
+
+**Hand fixtures (scratch `vd_verify/indep_hand.py`): 18 of 18 pass.** The expected values are my own arithmetic; only
+the writer's fixture builders were reused.
+
+1. **tostr0 against PineTS.** `tostr0` is compared with PineTS `str.tostring(x, "0")` (Sr "halfUp" on the exact
+   decimal digits, read from the PineTS dist) for 100·p over a k/n grid (n ≤ 400) and 20,000 random p. They are
+   identical. The only difference is below 1, at 0.49999999999999994 (R-3).
+2. **f_fmtProb:** K4 only. It gives "" for K1-K3, for R and for na.
+3. **f_fmtR:** gives "51% [40–62] · n 80", with an en dash as in §7.3. It gives "" for any na input.
+4. **f_tag:** R·L2, L3, K4·L4, K2·L4.
+5. **pct_ok:** "80% range" passes alone; a bare "%" is rejected; the band text followed by "5%" is rejected.
+6. **f_x:** max(x, bar_index − 4999) at the boundary values 1000, 1001 and 1002 for bar_index 6000.
+7. **FIFO with 57 alternating emissions:** exactly the last 50 markers survive, with the correct text and yloc. 49
+   "↺" tags sit at the next emission's bar at its close. The tags of evicted markers are deleted (§13.5 ownership).
+8. **Tag geometry for a SELL resolved two bars before the engine bar that reports it:** ✓ at T, ✕ at I, EXP at
+   close[end], all grey and tiny.
+9. **§13.3 collision at A = 4:** a gap of exactly 2.0 = 0.5A stays at x0 + 15; a gap of 1.75 shifts to x0 + 25.
+10. **X-SCEN oracle `scen_resolution`:**
+    - high = T is not a target; high = T + tick is a target.
+    - A gap open below I is INVALIDATED on that bar.
+    - Stop and target on one bar give the stop.
+    - EXPIRED at emit + H; still live at emit + H − 1.
+11. **X-REGIME at H = 60:** shockAge 14 hits; 15 and None do not; 0 hits.
+12. **X-WARM:** markers on bars 511 and 512 hit; 513 does not.
+13. **X-GAP oracle:** open − C[1] = 8.00 = 4A is not a gap; 8.25 is a gap. A wrong flag hits; a right flag does not.
+14. **Cone status (F-40):**
+    - n_T = 25H gives NORMAL; 25H − 1 gives PROVISIONAL; 10H gives PROVISIONAL.
+    - A pooled count of 10H with n_T < 10H gives U0; less than that gives NONE.
+    - A cap turns NORMAL into PROVISIONAL; terc na gives NONE.
+
+### Other checks
+
+**Pine semantics.**
+
+- na: the formatters return "" and the tag y comes from close.
+- f_x: §13.5.
+- tostr0: half away from zero (AI-V12), which equals PineTS halfUp for every reachable value.
+- Previous-bar reads come from state: prevBest for the swept display and prevLive for X-RARE.
+- No call reaches a module later in the schedule: M25 at E16 reads M06, M17, M20-M24 and `k4_half`; M26 at E17 reads
+  everything after E16; V1 runs in Phase C.
+- Order is deterministic: deques, sorted collision order, insertion-ordered dicts.
+
+**Interface.**
+
+- The README signatures `init_m25`, `events_m25`, `v1_m25`, `v23_m25`, `drawings_m25`, `init_m26` and `step_m26`
+  exist with their arguments and return types (`Drawings`; `M26OutX` subclasses `M26Out`).
+- The only consumers are the engine record `invHits` = sum(m26.inv) and `drawings`.
+- ConeStatus codes equal `ref_s11_cone`'s.
+- The constants agree: shockWin = ⌈H/4⌉, invalWin = ⌈H/6⌉, WARMUP_BARS 513, COOLDOWN 6, marked set 200, GAP_ATR 4,
+  caps 50/50/64.
+
+**Independence.** A grep of both files and both test files finds no read of a forbidden path. The only data paths
+opened are `validation/data` (through refcommon) and the stress manifest and scenarios in `validation/stress/out`.
+
+**Runs after the fix.**
+
+- Every SUT-R unit-test file passes: calibration 31, engine_scaffold 21, foundation 44, lifecycle 50, liquidity 65, ranking 46, signal 60, structure 49, sutr_debug 48 (45 + 3 new), sutr_forecast 22, sutr_htf 27, sutr_risk 28, sutr_sessions 47, sutr_visual 38, sutr_volatility 60, types 42.
+- `smoke_sutr_visual.py`: ALL INVARIANTS HOLD, exit 0. It covers NQ 1h under the Clean, Detailed, Classic and Debug looks with an unconfirmed last bar, ES 5m, and S05, S19, S22, S24 and S30.
+- `smoke_sutr_debug.py`: ALL INVARIANTS HOLD, exit 0. Every counter is 0, `audit_m26` is 0, the prefix runs are identical, and the `mergePairsLater` reports are unchanged from 0.1.0 on every smoke window.
+
+### Residuals (open, not fixed here)
+
+- **R-1.** `xMerge_creation` reports definite violations only. A failed merge on a bar where a member of the same pair
+  also moved is reported, not counted. M04 does not export the creation-time geometry, so a post-E16 check cannot
+  separate the two cases. `M04Out.merged` also lists merges that changed no price, for example eqCount or rc only, which
+  makes the rule a little more lenient still. An exact check needs M04 to export, per inserted key, the creation price and A (or a flag
+  set at insert time).
+- **R-2 (CR-1, change request to the sutr_lifecycle owner).** M06's `inv2_mergeTol` (AI-L19 (b)) has the same false
+  positive as VF-1. It fires one bar later:
+  - CL 1h, skip 1500: 2 hits at bar 2407.
+  - NQ 1h, full history, FAST: 1 hit at bar 5483.
+
+  M26 passes it through as `m06_inv2_mergeTol`, so `invHits` is not 0 on those two full-history runs. It is 0 on every
+  2,000-bar smoke. The request is to exclude pairs with a member merged into, or moved, on the creation bar (the
+  AI-D10 rule; M04Out.merged is available at E3 of t+1 only through state, so M06 would need M04Out of t-1 or a
+  prevPx of its own). The S19 acceptance "every invariant counter 0" fails on these runs until that change is made.
+  `sutr_lifecycle.py` is a module-writer file and was not edited.
+- **R-3.** `tostr0` = floor(|x| + 0.5) differs from PineTS halfUp only for x = 0.49999999999999994, where it gives
+  "1" and PineTS gives "0". 100·p and 100·hw at that value are not reachable in practice. The ASCII "-" against
+  U+2212 is moot because every formatted value is non-negative.
+- **R-4.** Not counted by M26:
+  - X-ALERT's dedupe scopes and the "no class on ≥ 4 of 5 consecutive bars" rule; the writer defers these to M24's
+    smoke. They are computable per bar from M24Out, so they could move into M26.
+  - X-WARM's "warming values na, status shows N0".
+  - `xBand` under the Classic look.
+- **R-5.** `xEvt_aggFlags` accepts code 13 (INVALIDATED) with or without a flag set. This mirrors M06's own aggregate
+  check and is lenient.
+- **R-6.** The writer's smokes run 2,000 bars, which did not reach VF-1. A full-history engine run should be part of
+  the S19 acceptance run.

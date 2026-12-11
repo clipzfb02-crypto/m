@@ -239,6 +239,40 @@ class TestPoolChecks(unittest.TestCase):
         o = self.run_with([liq(102.0, lid=1), liq(102.1, lid=2)], i=6)
         self.assertEqual(o.reports["mergePairsLater"], 2)                  # cumulative
 
+    # verifier fix AI-D10 (DEV-44 "an outward merge moved a price"); found on CL 1h bar 2406 and NQ 1h bar 5482
+    def run_merge(self, pool, i, new=(), merged=()):
+        self.es.m04.lqPool = list(pool)
+        return step(self.ctx, self.es, i, m04=T.M04Out(inserted=[x.key() for x in new],
+                                                       merged=[x.key() for x in merged]))
+
+    def test_new_candidate_moved_by_an_outward_merge_is_reported(self):
+        q = liq(98.0, side=-1, lid=1)
+        self.run_merge([q], 4)                                            # Q lives since bar 4 at 98.00
+        p = liq(98.5, side=-1, lid=2)                                     # created at 98.50: 0.50 > tol 0.2
+        p.price = 98.15                                                   # then an SSL print at 98.15 merged in
+        o = self.run_merge([q, p], 5, new=[p], merged=[p])                # (outward = down), key frozen
+        self.assertEqual((o.hits, o.reports["mergePairsLater"]), ({}, 1))
+        r = liq(98.1, side=-1, lid=3)                                     # control: unmoved new P2 0.10 from Q
+        o = self.run_merge([q, p, r], 6, new=[r])
+        self.assertEqual(o.hits, {"xMerge_creation": 1})
+
+    def test_old_candidate_moved_on_the_creation_bar_is_reported(self):
+        q = liq(98.5, side=-1, lid=1)
+        self.run_merge([q], 4)                                            # prevPx: Q at 98.50
+        q.price = 98.15                                                   # bar 5: Q shifted outward by a merge
+        r = liq(98.0, side=-1, lid=2)                                     # and R created (0.50 from Q's 98.50)
+        o = self.run_merge([q, r], 5, new=[r], merged=[q])
+        self.assertEqual((o.hits, o.reports["mergePairsLater"]), ({}, 1))
+        s = liq(98.3, side=-1, lid=3)                                     # bar 6: Q unmoved since bar 5 (98.15)
+        o = self.run_merge([q, r, s], 6, new=[s])                         # S 0.15 from Q: a creation violation
+        self.assertEqual(o.hits, {"xMerge_creation": 1})
+
+    def test_only_live_points_are_merge_partners(self):
+        q = liq(102.0, lid=1, st=int(T.LiqState.SWEPT))                   # not a POOL_STATES member
+        n = liq(102.1, lid=2)
+        o = self.run_merge([q, n], 5, new=[n])
+        self.assertEqual((o.hits, o.reports["mergePairsLater"]), ({}, 0))
+
     def test_na_atr_skips_the_tolerance(self):
         self.es.m04.lqPool = [liq(102.0, lid=1), liq(102.1, lid=2)]
         o = step(self.ctx, self.es, 5, a=NaN, m04=T.M04Out(inserted=[self.es.m04.lqPool[1].key()]))
