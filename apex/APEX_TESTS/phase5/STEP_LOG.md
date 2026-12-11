@@ -14683,3 +14683,127 @@ B: PASS
 - G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS MS=PASS B=PASS
 - G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S9.pine` sha256 `48f87939a9adb71de20989c8b7167540c9447e3ce9c25b33e49995628cea7f68`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
 - **S9 GATE: PASS**
+
+### S9 fix review · 2026-12-11 (independent re-reviewer of the S9 fix, parts A and B; ARCH §20.2 R-67…R-69, VALIDATION_PLAN DEV-50 and DEV-52)
+
+**Scope.** I re-read the S9 fix (part A's tooling, part B's controls, milestone and gate) against ARCH §20.2 R-67 and R-68 as DEV-52 corrects them, the BUILD_PLAN S9 card and the FOLLOW-UP items 1-9 as corrected by the S9 T5 ruling check. I wrote none of the fix. `apex/APEX_ULTIMATE.pine`, the probe, the control builder, the lint, the gate script and `gate_steps.conf` are unchanged. `indicators/dol_engine.pine` was not edited. No rule, threshold, cause or control was changed. The evaluator had two real defects (F1, F2 below), and I fixed both in place.
+
+**Checks and results.**
+
+1. **The evaluator against R-67 / R-68 (DEV-52), line by line.** Two defects, both of them widenings of the rule (fixed, F1 and F2). The rest holds:
+   - W is j < 13.
+   - S counts only from a W, P or U bar of the same episode, ≤ 2 bars on, and never chains from an S bar.
+   - P matches presence on the probe's q = (src, kind, state, price), never on the key, against the other run's near set on that bar. A near-set overflow on that bar is fail-closed. A later-run chart-sourced input with wS < T0 is counted as a defect, never P.
+   - U is admitted only for recorded R-53 ejections (> 15·atrE) and re-entries (≤ 10·atrE, both runs ran the pass). The record's unit must equal its run's atrE recomputed from OHLC (1e-9). Record overflow (rN > M) and a record without its pass flag are fail-closed.
+   - "Swept DOL Price" takes "DOL Price"'s attribution on j − 1.
+   - The cap is non-W attributed bars ≤ 2% of the compared bars j ≥ 13, per plot and run pair.
+   - The tail is ≥ 98% over all disagreements of the last 1,000 bars.
+   - Unattributed `bars_to_converge` must be ≤ 120.
+   - R-68: the target's verdict applies where the target disagrees. The numerator identity X = abs(P − C)/U is checked per run within 1e-9·max(1, abs(X)), with U recomputed per run. Δ_j = α·Δ_{j−1} with α = 13/14 from later bar 14. Attribution requires j < n\*, with the n\* ceilings 324 (ATR14) and 4,793 (ATR200).
+2. **The hooks change no shipped plot.** Fresh PineTS runs of the pre-hook engine (`bebb406`, sha256 302e40e4…) and the hooked engine (48f87939…), both without the probe, on full NQ 1h (6,271 bars, `--agg session --lower NQ_5m@5`). `compare_runs.mjs --alerts --drawings --tol 0`: **RESULT IDENTICAL**. That covers 35 plots, 6,394 alert events and the drawings; times, offsets and runtime warnings are also equal. The hook diff against `bebb406` is hook code only, plus the L-BIX suppression reason on the `FX_WV` line.
+3. **Gate and controls, re-run myself.**
+   - `mk_controls.py`, rebuilt in scratch: all ten copies are byte-identical to the gate's.
+   - Fresh, independent PineTS runs (not the gate's cached runs):
+     - unmod: ES 5m at skips 0, 250 and 1,009; NQ 1h at skips 0, 250 and 1,009;
+     - PC-1: ES 5m at skips 0 and 250;
+     - PC-5: ES 5m and NQ 1h, each at skips 0 and 1,009;
+     - PC-HD8: NQ 1h at skips 0 and 250.
+   - All 14 fresh runs are OK: 226 plots, 0 runtime warnings. Each is IDENTICAL to the gate's cached run of the same name (times and every plot, exact).
+   - Read with the fixed evaluator against the unmodified twin at the same file and skip (the twin PASSES in every case), every one of these controls is **DETECTED**:
+
+     | control | (file, skip) | verdict | new unattributed DOL / Swept | first new bars | unattributed btc | selection inputs differ (full / later) |
+     |---|---|---|---|---|---|---|
+     | PC-1 | ES 250 | FAIL | 19 / 2 | 1,668-1,670 | 10,994 | 46 / 34 bars |
+     | PC-5 | ES 1,009 | FAIL | 13 / 3 | 909-911 | 11,045 | 24 / 13 |
+     | PC-5 | NQ 1,009 | FAIL | 3 / 0 | 3,287-3,289 | 3,290 | 10 / 7 |
+     | PC-HD8 | NQ 250 | FAIL | 48 / 5 | 40-42 | 191 | 97 / 83 |
+
+   - These equal the gate's rows for the same pairs.
+   - **The recorded gate**, re-run with the fixed evaluator (the entry "S9 gate · 2026-12-11T11:31:43Z" just above): **PASS**, exit 0.
+     - Run facts: HEAD a81dc6e; config line 90; evaluator 1c9cdb71…; builder 5109d747…; probe d6955dcf…; file 48f87939….
+     - G1 PASS: validator 0 / 0 / 0; APX 0 / 0 / 6 info.
+     - G2 PASS: 161 chunks.
+     - G3 PASS: LINT SELF-TEST PASS, with L-BIX 5 / 5 on `bad.pine` and 0 on `good.pine`; L-BIX blocking, 0 findings.
+     - G4 PASS: "DOL Price" non-na 99.57%, 99.87% and 97.24%.
+     - G5 PASS: NQ 1h and GC 1h self-tests 12 / 12; 6 + 6 prefix cuts IDENTICAL.
+     - Milestone PASS: "0 to run, 72 reused". Its `out/S9_t5.txt` and `out/S9_t5.json` are byte-identical to my scratch evaluation with the fixed evaluator.
+     - B PASS: B1-B3, B5-B10 and B12 PASS; B4 and B11 REPORTED.
+     - G6: the snapshot was rewritten byte-identically (48f87939…).
+4. **L-BIX.**
+   - `lint_selftest.sh`: PASS.
+   - `lint_apex.sh --step 9` flags the planted `bar_index` tests:
+     - PC-1, line 4,440 (`bar_index % 7`);
+     - PC-5, line 4,440;
+     - D2, line 4,607.
+   - It finds 0 in the unmodified copy and in D1, PC-HD5, PC-HD8, PC-3 and `hd7c16`.
+   - An adversarial file of my own (scratch) gave 5 findings:
+     - `bar_index >= 50`;
+     - `(bar_index) > WARM*2`;
+     - `% 3`;
+     - `99 < bar_index`;
+     - `!= 0`.
+   - The allowed relative form `bar_index - a >= 50` is not flagged.
+5. **Snapshot.** `snapshots/S9.pine` sha256 48f87939… = `apex/APEX_ULTIMATE.pine` = the committed snapshot.
+6. **Step-log numbers.**
+   - The committed evaluator, re-run on the gate's 72 cached runs, reproduces `out/S9_t5.txt` byte for byte.
+   - That output equals the milestone block of the 10:48:15Z gate log line for line.
+   - Part B's tables match it: every control row, the twin and the unmodified copy.
+   - Part B's P / S splits are superseded by F1 (below); its verdicts, unattributed counts, caps, n\* and tails are unchanged.
+
+**Defects fixed.**
+- **F1: P's liveness ran only to the bar where the input was found.**
+  - `t5_eval.py` checked (ii) "live by the holding run's own bars" from max(confT, first bar) to x, the bar where the input was found (j or j − 1).
+  - R-67 (ii) says "between its arrival … and j", and FOLLOW-UP item 4 reads "from arrival to j".
+  - An input found on j − 1 and traded through on j was therefore accepted as P on j, which is a widening.
+  - The fix checks to j. Unit test `test_P_on_j_minus_1_needs_liveness_through_j` FAILS on the old evaluator and passes now.
+- **F2: U checked the unit of only one run.**
+  - R-67's unit check binds each run: "the engine's exported unit must equal the recomputed one".
+  - The U loop compared the record's unit with its own run's recomputed atrE, but used the other run's recomputed atrE without checking it against that run's exported `t5 atrE`.
+  - The fix counts a mismatch as a record unit mismatch, fail-closed. Unit test `test_other_run_unit_must_match_recompute` FAILS on the old evaluator and passes now.
+- `test_t5_eval.py`: 57 tests OK (55 + 2), and `test_mk_controls.py`: 13 OK, both under `python -I -W error::ResourceWarning`.
+
+**Effect on the milestone** (the same 72 runs; old → fixed):
+- **F2** changes nothing: the exported and recomputed atrE agree within 3.3e-11 everywhere.
+- **F1** moves a few bars from P to S. Each bar's input was found on j − 1 and was no longer live on j, and the bar is still attributed by S from its P bar at j − 1. Verdicts, unattributed bars, caps, n\* and tails are unchanged:
+  - **Unmodified copy, "DOL Price":**
+    - NQ 1h skip 250: P 14 / S 2 → P 13 / S 3. Bar 51 was "P:FT:src13:k3" (the full run's target, a chart FVG) and is now S.
+    - NQ 1h skip 1,009: P 29 / S 1 → P 28 / S 2 (bar 15, the same kind of input).
+    - ES 5m skip 1,000: P 48 → P 47 / S 1.
+    - ES 5m skip 1,009: P 40 → P 39 / S 1.
+    - ES 5m skip 250 is unchanged: W 13 / P 7 / U 3, with the U from later bar 151 (ratios 15.391 / 5.802).
+  - **"DOL Dist ATR [L2]"** follows the target's split (tgt:P / tgt:S). The seed counts and n\* are unchanged.
+  - **Twin `unmodc16`:** the same split changes at skips 250 and 1,009. It still PASSES.
+- **Controls:** each one detects the same or more than before.
+
+  | control | (file, skip) | new unattributed "DOL Price" (old → fixed) | cap share |
+  |---|---|---|---|
+  | D1 | NQ 1,000 | 7 → 8 | 0.5515 → 0.5325% |
+  | D2 | ES 1,009 | 2,730 → 2,731 | 0.2981 → 0.2918% |
+  | PC-HD8 | NQ 1,000 | 92 → 94 | |
+  | PC-HD8 | NQ 1,009 | 88 → 89 | |
+  | PC-HD8 | ES 1,000 | 92 → 93 | |
+  | PC-HD8 | ES 1,009 | 92 → 93 | |
+
+  - Every other control row is unchanged.
+  - Every control still FAILS as required and is exercised, and no twin fails.
+  - T5 MILESTONE: PASS.
+
+**Residuals (recorded, not acted on; for S10 / R-93 and the architect).**
+1. **U's "both runs evaluated it on the same raw quantity" is not verified on the keeper's side.**
+   - The probe has no keeper-side record (R-93's per-side exports come with S10).
+   - The evaluator checks the keeper's hold by key only.
+   - It holds for the one U episode the milestone uses (ES 5m skip 250, later bar 151).
+2. **`CHART_SRC` treats session sources (src 3, 4, 5, 9, 10, 11) in the later run as defects, never P.** That is narrower than R-67, which names only chart swings and chart FVGs as chart-only. There are 0 such inputs in all 72 runs, so it does not change any result.
+3. **The gate's run-reuse key does not include the data file's sha256.** The gate log records the data sha256, so a data change is visible, but a reused run would not be re-made.
+4. **Part B's notes stand:**
+   - PC-1 detects only on ES 5m;
+   - the global unit recompute is reported, not gated;
+   - the ruling check's notes on P co-location remain as logged.
+5. **User compile checkpoint 1 (TradingView)** is still recommended before S10 (NOT RUN offline).
+
+**Files.**
+- `t5/t5_eval.py`: sha256 8974886d… → 1c9cdb71….
+- `t5/test_t5_eval.py`: → 3413b815….
+- This log: the gate log above and this entry.
+- `snapshots/S9.pine` was rewritten by the gate, byte-identical (48f87939…).
+- **Provenance.** The workflow sync commit 088525f (12:11 UTC, pushed) committed the evaluator fix, its two tests and the gate log "S9 gate · 2026-12-11T11:31:43Z" before this step's commit, and their content is what this entry describes. This step's commit holds this entry. History is not rewritten.
