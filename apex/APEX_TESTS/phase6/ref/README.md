@@ -18,8 +18,9 @@ clean audit. Every repeated run gave a bit-identical record. All 56 stress scena
 invariant counters 0 (re-run after the rulings follow-ups: same result). 36 input combinations (the Phase 6 variants of
 VALIDATION_PLAN §4.1, the styles, FAST / BALANCED, both prior modes) ran on three files without an exception or an
 invariant hit. The R-67 native start-point export (ARCH §20.2 R-93, record rows 115-133) and ECR-1's later-start
-option (`skip`) are in since 2026-12-11 ("R-67 start-point export and later start" below). Open for Phase 6
-(`notes/followups.md` §4): the R-72 switch in the modules that have none, the probe titles, and memory on BTC 5m. A module whose file were missing would
+option (`skip`) are in since 2026-12-11 ("R-67 start-point export and later start" below). R-72's comparison switch now reaches every module with a float operator (21
+keys, `sutr_engine.RAW_COMPARE`), and `tests/run_plain.py --digest-only` runs BTC 5m from 2017 in bounded memory. Open
+for Phase 6 (`notes/followups.md` §4): two R-72 change requests (M10 `vol_dq`, M22 `cost_params`) and the probe titles. A module whose file were missing would
 still raise `NotImplementedError` naming the module, its file and the exact signature: SUT-R never returns
 placeholder values. The integration record (change requests applied or open, the runs, the consolidated list of open
 ARCH ambiguities) is `notes/integration.md`; each group's detailed record stays in its own `notes/*.md`. No
@@ -51,8 +52,8 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/test_types.py`, `tests/test_engine_scaffold.py` | unit tests of the types and of the schedule (stdlib `unittest`) | architect |
 | `tests/test_<file>.py` for every provider file (`test_liquidity`, `test_lifecycle`, `test_ranking`, `test_signal`, `test_foundation`, `test_structure`, `test_calibration`, `test_sutr_htf`, `test_sutr_sessions`, `test_sutr_volatility`, `test_sutr_forecast`, `test_sutr_risk`, `test_sutr_visual`, `test_sutr_debug`) | unit tests with hand-computed fixtures | module and provider writers |
 | `tests/smoke_*.py` | smoke runs on short real windows with labelled stand-ins (operation counts and invariants only); `--plain` runs the same checks with every real provider | module and provider writers; `--plain` by the integrator |
-| `tests/run_plain.py` | one PLAIN run on a data-lab window: operation counts, invariant counters, audit, runtime per bar, determinism digest (`--twice`) | integrator |
-| `tests/test_engine_plain.py` | unit test: a 500-bar PLAIN run on NQ 1h completes, has every record field and plot, invariants 0, deterministic | integrator |
+| `tests/run_plain.py` | one PLAIN run on a data-lab window: operation counts, invariant counters, audit, runtime per bar, determinism digest (`--twice`); `--digest-only` / `--stream-dir` stream the record to disk in chunks (`StreamEngine`, bounded memory) | integrator; streaming: R-72 group C (2026-12-11) |
+| `tests/test_engine_plain.py` | unit test: a 500-bar PLAIN run on NQ 1h completes, has every record field and plot, invariants 0, deterministic; the R-72 registry (`RAW_COMPARE` lists and reaches every switched module; with `SUTR_LONG=1` it reproduces the pre-round-2 digests); the streamed record and `--digest-only` give the in-memory digest | integrator; registry and streaming: R-72 group C |
 | `tests/test_r67_export.py` | unit tests of the R-67 / R-93 start-point export (M04 windows and decision records, M17 selection inputs and near sets, the engine record fields, overflow) and of ECR-1's later start on synthetic series (first-bar semantics, ATR seeding, M13 history against ref_s4's native `history`) | R-67 export writer (2026-12-11) |
 | `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
 
@@ -76,6 +77,16 @@ nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQL_5m --
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data BTC_1h --last 10000 --prior none --json out.json
 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --last 2000 --lower 5=NQ_5m   # R7 intrabars
 
+# long runs in bounded memory: the record is streamed to disk in chunks of 4,096 bars per field (StreamEngine), the
+# digest is computed from the chunks (bit-identical to the in-memory digest), the temporary directory is deleted
+# (--digest-only) or kept with a manifest (--stream-dir DIR; tests/run_plain.read_stream(DIR) reads it back).
+# --since YYYY-MM-DD cuts the file at a UTC date. The summary's "records" says memory / stream.
+nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data BTC_5m --since 2017-01-01 --digest-only --json out.json
+nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data ES_5m --stream-dir /path/to/dir
+
+# the long registry proof: RAW_COMPARE reproduces the pre-round-2 digests (NQ 1h full, ES 5m full; about 5 min)
+SUTR_LONG=1 nice -n 10 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py TestRawComparePreRound2 -v
+
 # one run from Python
 $PY -I -c "import sys; sys.path.insert(0, 'apex/APEX_TESTS/phase6/ref'); import sutr_engine as E; \
            import json; c = json.load(open('apex/validation/stress/out/S01_lowvol_synth.json')); \
@@ -97,9 +108,10 @@ $PY -I apex/APEX_TESTS/phase6/ref/run_stress_sutr.py --tag apex_py --only S01
 ```
 
 Scenario keys SUT-R reads besides `tf`, `symbol`, `symbol_info`, `inputs`, `events`, `lower`: `chart_is_standard`
-(R-47), the comparison switches `m01_compare`, `m03_compare`, `m06_compare`, `m09_compare`, `m10_compare`,
-`m13_compare`, `m17_compare`, `m20_compare`, `m21_compare`, `m22_compare` (`"tv9"` default since R-72 / `"raw"`; the
-whole set is `sutr_engine.RAW_COMPARE`, the DEV-51 class (c) re-run), the other ranking options of
+(R-47), the R-72 comparison switches (`"tv9"` default / `"raw"`), one per module with a float operator:
+`m01_compare` … `m10_compare`, `m13_compare`, `m17_compare` and `m17_ds_count`, `m18_compare`, `m20_compare` …
+`m26_compare` (21 keys; `sutr_engine.R72_KEYS` maps each key to its module and `sutr_engine.RAW_COMPARE` sets them all
+to `"raw"`, the DEV-51 class (c) re-run; an invalid value raises `ValueError` naming the key), the other ranking options of
 `sutr_ranking.OPTIONS`, and `m17_prior_cell` (`"arch"` = ARCH §8.2's cell, default; `"none"` = the NONE cell p0 on
 every bar, the "prior with vs without" ablation), `skip` (ECR-1 later start, see above) and the R-93 export caps
 `r67_near_k` / `r67_dec_m` (defaults `sutr_engine.R67_NEAR_K` = 40, `R67_DEC_M` = 16; tests lower them to force an
@@ -739,7 +751,7 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
   - AI-L23 repeated partial crops are events 11 → 11 (Z4 lists 11 as a source).
   - AI-L24 `tradedBest[σ]` counts any trade-through of the best target (L6, L7, Z3, Z4).
   - AI-L25 the dead-keys ring is M06's state but M04's arrival guards push to it (edge E-5): `push_dead()`.
-- **R-L1 … R-L22. Liquidity (M04, M05, M07, `sutr_liquidity.py`).** Each reading is stated in full in the module
+- **R-L1 … R-L25. Liquidity (M04, M05, M07, `sutr_liquidity.py`).** Each reading is stated in full in the module
   docstring; in short:
   - R-L1 FVG quality gate (ARCH §17.4 fvgQMin, DOL T9): no quality formula in ARCH/MATH; not applied, ON raises.
     Ruled by §20.2 R-10 (MATH F-11b): applied 2026-12-10 (gate ON, q ≥ 0.45; see the docstring).
@@ -789,6 +801,16 @@ Recorded while writing the scaffold; each states the reading SUT-R uses until AR
     bar, so a BOS on bar t counts for an FVG confirmed on bar t; A″ =
     nz(ATR14[t−2], A_t) is read from the Phase A series `atr14`; an HTF arrival's `maxAway` term uses the arrival
     bar's own high/low against A′.
+  - R-L24 (R-72 group C, 2026-12-11) "farthest" (trim, registry / park caps) and "strictly nearer" (re-entry into a
+    full pool) compare abs(P − C) in price in both comparison modes (R-L15: A_t and atrE are positive common factors,
+    so the order is the same); under `tv9` the price distance is rounded to nine digits. A Pine form that divides by
+    A_t or atrE first and compares d could resolve a near tie (within 5e-10 after rounding) the other way; that would
+    be a DEV-51 class (d) residual for the architect, not a SUT-R defect (`notes/r72_coverage.md` group C).
+  - R-L25 (R-72 group C, 2026-12-11) the guards `A_t > 0`, `A' > 0`, `A'' > 0` (F-11b) and `atrE > 0` are MATH
+    §0.3's "Zero and sign" rule written out (A ≤ 0 or na → INVALID), so they are operators and round under `tv9`;
+    A'' and atrE are read as ATR units under that rule. On S02 (stress, flat block) A'' = 6.76e-12 rounds to 0, so
+    the chart FVG of bar 1,001 has q na and is gated out; a Pine form relying on x/0 = na instead of a guard would
+    give it a q (class (d) candidate).
 - **AI-K1 … AI-K24. Ranking (M17, `sutr_ranking.py`).** Each reading is stated in full in the module docstring; in
   short:
   - AI-K1 retention: ARCH §8.3 "immediately when the incumbent dies" only vs DOL §8.3 / AI-4 (retain while live and
@@ -898,9 +920,12 @@ AF-* / AR-*, AC-*, AI-V* / AI-D*). `notes/integration.md` §3 merges all of them
 `notes/followups.md` records how each was applied (all applied or checked, 2026-12-11). The items this list used to
 carry, with their status:
 
-- **Comparison mode (A-12, A-13): ruled (R-72), applied.** `tv9` is the default in every switched module (M01, M03,
-  M06, M09, M10, M13, M17, M20, M21, M22); `sutr_engine.RAW_COMPARE` switches them all to raw for the class (c)
-  re-run. Still open: the modules without a switch compare raw (`notes/followups.md` §4 item 1).
+- **Comparison mode (A-12, A-13): ruled (R-72), applied in every module with a float operator (2026-12-11).** `tv9`
+  is the default; 21 keys switch M01-M10, M13, M17 (two keys), M18, M20-M26 (`sutr_engine.R72_KEYS`; M12 and M14
+  have no float operator), and `sutr_engine.RAW_COMPARE` switches them all to raw for the class (c) re-run. The
+  per-module sites and proofs are in `notes/r72_coverage.md` (groups A, B, C). Still open: two calls outside the
+  switch (`sutr_volatility.vol_dq` and `sutr_risk.cost_params` call their helpers without the mode, so those two
+  tests stay `tv9` under `RAW_COMPARE`; change requests, `notes/followups.md` §4 item 1).
 - **`vState` numbers (A-42): ruled (R-73), applied.** Exported as −1 WARMUP … 2 EXPANDED.
 - **Record packing (A-4): ruled (R-73), SUT-R's packings adopted.** Titles (AI-R6): still provisional until
   `contracts/apex.json` exists (S20).
@@ -923,6 +948,7 @@ carry, with their status:
 - **Level learner input (V-LEARN):** was not read by any module; now modelled (`sutr_calibration` AC-20, the
   readings in `notes/followups.md` §2).
 - **M01 and M13 comparisons:** now switched too (`m01_compare`, `m13_compare`, both in `RAW_COMPARE`).
+- **Memory on BTC 5m:** `tests/run_plain.py --digest-only` streams the record to disk (`notes/followups.md` §4 item 5).
 
 ## Design rulings (2026-12-06; 2026-12-11)
 
@@ -995,6 +1021,8 @@ The lead architect ruled on every open item above in `apex/APEX_ARCHITECTURE.md`
 | R-L20 merge tolerance | R-8 | adopted (VALIDATION_PLAN DEV-44) |
 | R-L21 re-merge every τ mod 5 | R-4 | adopted (a no-op re-merge is not counted) |
 | R-L22 eligibility | R-15 | adopted ({4, 5, 6, 11}) |
+| R-L24 operand of "farthest" / "strictly nearer" | R-72, R-4 | SUT-R reading (2026-12-11): abs(P − C) in price, rounded under `tv9`; a divided-first Pine form is a class (d) candidate |
+| R-L25 ATR guards (A, A′, A″, atrE > 0) | R-72, MATH §0.3 | SUT-R reading (2026-12-11): operators (the "Zero and sign" rule), rounded under `tv9`; a guard-free Pine form is a class (d) candidate |
 | AI-K1 retention | R-16 | **change** (done in the verification, 2026-12-10): retain while 0 ≤ d ≤ 6.6 (d = 0 included) |
 | AI-K2 out-of-band incumbent listed | R-15 | adopted |
 | AI-K3 ties | R-17 | adopted (pPrior, d, key) |
@@ -1191,20 +1219,22 @@ row bar's open, not formT + tfSec (wrong on M rows); and later-start runs that k
 
 Details, the change requests applied or left open and the full list of open ARCH ambiguities: `notes/integration.md`.
 
-**Unit tests** (`python -I tests/test_<x>.py`, stdlib `unittest`):
+**Unit tests** (`python -I tests/test_<x>.py`, stdlib `unittest`; re-run after R-72 group C, 2026-12-11):
 
 | File | Tests | File | Tests |
 |---|---|---|---|
 | `test_types.py` | 42 | `test_calibration.py` | 31 |
 | `test_engine_scaffold.py` | 22 | `test_sutr_htf.py` | 30 |
-| `test_engine_plain.py` | 9 | `test_sutr_sessions.py` | 50 |
-| `test_foundation.py` | 45 | `test_sutr_volatility.py` | 60 |
-| `test_structure.py` | 50 | `test_sutr_forecast.py` | 22 |
-| `test_liquidity.py` | 65 | `test_sutr_risk.py` | 31 |
-| `test_lifecycle.py` | 51 | `test_sutr_visual.py` | 39 |
-| `test_ranking.py` | 48 | `test_sutr_debug.py` | 48 |
-| `test_signal.py` | 61 | `test_engine_verify.py` | 4 |
-|  |  | **all 18 files** | **708, all pass** |
+| `test_engine_plain.py` | 17 (1 skipped without `SUTR_LONG=1`) | `test_sutr_sessions.py` | 50 |
+| `test_foundation.py` | 50 | `test_sutr_volatility.py` | 60 |
+| `test_structure.py` | 57 | `test_sutr_forecast.py` | 22 |
+| `test_liquidity.py` | 91 | `test_sutr_risk.py` | 31 |
+| `test_lifecycle.py` | 52 | `test_sutr_visual.py` | 45 |
+| `test_ranking.py` | 48 | `test_sutr_debug.py` | 56 |
+| `test_signal.py` | 71 | `test_engine_verify.py` | 4 |
+| `test_r67_export.py` | 36 | **all 19 files** | **815, all pass** |
+
+The skipped test is `TestRawComparePreRound2` (NQ 1h and ES 5m full runs, about 3 min); with `SUTR_LONG=1` it passes.
 
 `apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py` (the R-65 checker): 57, all pass.
 
@@ -1214,7 +1244,10 @@ every invariant counter and the audit are 0, the two runs are bit-identical, an 
 provisional sweep input carries the persist fields, and `m17_prior_cell = "none"` gives the NONE cell on every bar.
 Since the rulings follow-ups it also runs `RAW_COMPARE` (the R-72 / DEV-51 class (c) re-run: same schema,
 invariants 0, the same selection outputs on these bars) and the level learner Off on 1,500 bars (V-LEARN / X-LEARN:
-p_disp = clamp(p_prior), and only pDisp and the K3 / K4 readouts move).
+p_disp = clamp(p_prior), and only pDisp and the K3 / K4 readouts move). Since R-72 group C it also checks the registry
+(`R72_KEYS` / `RAW_COMPARE` equal the keys the sources read, and an invalid value of each key stops an 80-bar run
+naming the key, so every switched module reads its key), the pre-round-2 digests under `RAW_COMPARE` (`SUTR_LONG=1`)
+and the streamed record (`StreamEngine`, `digest_stream`, `--digest-only`) against the in-memory digest.
 
 **Smokes with `--plain`** (every module from its SUT-R file; NQ 1h 2,000 bars unless the script says otherwise;
 operation counts and invariants only): all 14 scripts exit 0 with every invariant and check counter 0 (foundation,

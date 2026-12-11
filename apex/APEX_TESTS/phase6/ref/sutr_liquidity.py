@@ -167,6 +167,11 @@ R-L24 (R-72 group C, 2026-12-11) The operand of the "farthest" (budget trim, ful
       rounds a different number; the two can resolve a near tie (|x1 - x2| < 5e-10 after rounding) differently, so
       a SUT-P difference there is class (d), never (c). Tick-grid prices on one close give exact distances, so the
       rule decides only symmetric levels whose decimal distances are equal (the binary ones differ by an ulp).
+R-L25 (R-72 group C, 2026-12-11) The guards A_t > 0, A' > 0, A'' > 0 (F-11b) and atrE > 0 are MATH §0.3's "Zero
+      and sign" rule (A <= 0 or na makes every ATR-unit quantity INVALID), a comparison the spec writes out, so they
+      are operators and round under tv9 (like M02's dataOK); A'' and atrE are read as ATR units under that rule. On
+      the stress scenario S02 (flat block) A'' = 6.757e-12 rounds to 0, so the chart FVG of bar 1,001 has q na and
+      is gated out. A Pine form relying on x/0 = na instead of a guard would give it a q: class (d), never (c).
 """
 from __future__ import annotations
 

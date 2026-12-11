@@ -392,3 +392,260 @@ before / default, after / default and after / raw.
 Full loop on the live tree: 19 test files, 781 tests, all OK. The four changed test files and `test_engine_plain` also pass on the "after" snapshot.
 
 Scratch tools (not committed) are in the session scratchpad `r72b/`: `proof_run.py`, `run_set2.sh`, `syn_b.py`, `trace_m06.py`. It reuses `r72a/` `fielddiff.py` and `stress_cfg.py`.
+
+## Group C: M04, M05, M07 (sutr_liquidity), the RAW_COMPARE registry, digest-only runs
+
+Same rule as groups A and B: a float operator compares nine-digit rounded operands (`tv9`, the default), a built-in
+compares raw doubles, and `raw` is the PineTS diagnostic. The three modules live in one file, so they share one
+helper, `sutr_liquidity._cmp(a, op, b, mode)`. An na or None operand makes the comparison false, `!=` included; `tv9`
+rounds both operands with `sutr_types.round9`. The operands are the values the Pine expression compares: an arithmetic
+operand such as `0.15·A`, `abs(P − C)/atrE` or `l_t − h_{t−2}` is computed first and then rounded. Stored values
+(zone edges, prices, distances in the decision records) stay raw doubles; only the tests round.
+
+The code (sutr_liquidity.py, sutr_engine.py) reached the tree through the sync commit 1f083f6 ("dev-notes: sync
+research and workflow state"), which auto-committed the work in progress. The group C commit carries the rest:
+- the tests and `run_plain.py`;
+- the R-L25 docstring paragraph of `sutr_liquidity.py` (text only);
+- this note and the README and followups changes.
+
+### Keys
+
+| Key | Module | Status | Reader |
+|---|---|---|---|
+| `m04_compare` | M04 | **new** | `sutr_liquidity.m04_compare(ctx)`: validated in `init_m04` and read into `_Bar04.cmp` at every step |
+| `m05_compare` | M05 | **new** | `sutr_liquidity.m05_compare(ctx)`: validated in `init_m05`, read in `step_m05` |
+| `m07_compare` | M07 | **new** | `sutr_liquidity.m07_compare(ctx)`: `init_m07` stores it in `M07StateX.cmp`; `step_m07` reads it again at every step |
+
+A value other than `"tv9"` or `"raw"` raises `ValueError` naming the key (`compare_key`), at init and at the step.
+
+### Sites converted
+
+| Key | file:function | Sites | What is compared |
+|---|---|---|---|
+| `m07_compare` | `sutr_liquidity._bos_step` | 2 | MATH F-11b BOS tracker: `C > obSwingH`, `C < obSwingL` |
+| `m07_compare` | `sutr_liquidity.fvg_quality` | 4 | `A'' <= 0`, `range > 0` (ρ), direction `C_{t−1} > O_{t−1}` / `<` |
+| `m07_compare` | `sutr_liquidity._mitigate` | 8 | tracker ladder `low <= top / ce / bottom`, the crop test `low < top`; mirrored for bearish gaps (R-L16) |
+| `m07_compare` | `sutr_liquidity._ifvg_drop` | 4 | iFVG upkeep `C > top`, `C < bottom`, inside `bottom < C` and `C < top` (R-L18) |
+| `m07_compare` | `sutr_liquidity._invert` | 2 | the same-polarity iFVG overlap `y.bottom <= top`, `bot <= y.top` (ARCH §13.2) |
+| `m07_compare` | `sutr_liquidity.step_m07` | 8 | invalidation `C < bottom` / `C > top` (2); `A_t > 0` (1); chart FVG `low_t > high_{t−2}`, `gap >= 0.15·A_t`, mirrored (4); the F-11b gate `q >= 0.45` (1) |
+| `m04_compare` | `sutr_liquidity._traded` | 2 (helper, 4 call sites) | strict trade-through `high > P` / `low < P` (DOL §2): the arrival guard (`arrival_ok`), the anchor scan, the registry and park re-entry checks in `step_m04` |
+| `m04_compare` | `sutr_liquidity.anchor_scan` | 2 | the display print `high == P` / `low == P` (the trade-through goes through `_traded`) |
+| `m04_compare` | `sutr_liquidity._farthest` | 1 selection (4 call sites) | `d > dMax or (d == dMax and key > keyMax)`: budget trim, full-pool re-entry (`room_for`), registry cap 60, park cap 30 (R-L15, R-L24) |
+| `m04_compare` | `sutr_liquidity._Bar04.merge_target` | 4 | `A_t > 0`; `g == 0`, `g <= 0.10·A_t` (DOL §3.3); the nearest `g < bg` (ties: the earliest member) |
+| `m04_compare` | `sutr_liquidity._Bar04.merge_into` | 2 | same print `abs(P' − P) <= 0.5 tick`; outer print `(P' − P)·side > 0.5 tick` |
+| `m04_compare` | `sutr_liquidity._Bar04.room_for` | 1 | full pool: strictly nearer `dist < abs(P_f − C)` (R-L13) |
+| `m04_compare` | `sutr_liquidity._Bar04.insert_point` | 1 | `A_t > 0` for the zone depth |
+| `m04_compare` | `sutr_liquidity.step_m04` | 13 | range-edge print `high == P` / `low == P` (2); HTF zone at arrival `A' > 0`, `atrE > 0`, `d_E <= 15` (3); registry re-entry `atrE > 0`, `d_E <= 10` (2); park re-entry `atrE > 0`, `d/atrE <= 10` (2); origin lockout `maxAway >= 1` (2); ejection `atrE > 0`, `d_E > 15` (2) |
+| `m05_compare` | `sutr_liquidity.step_m05` | 2 | `A_t > 0` (one test, read by the span and by `dAtr`); the bounded-span join `abs(P − P_first) <= 0.75·A_t` (ARCH §6.4) |
+
+That makes **56 operator expressions**: M07 28, M04 26 (plus the helper call sites: `_traded` × 4, `anchor_scan` × 1,
+`_farthest` × 4), M05 2. `_valid_pos(x, mode)` (`x > 0`) is the shared helper of the `A_t > 0` / `atrE > 0` / `A' > 0`
+tests. This matches change request 2 of group B (about 30 M07 sites at a6054ae) except that `m > mitig` and
+`mitig == 0` compare ints and stay as they are.
+
+### Readings
+
+- **R-L24 (the operand of "farthest" and "strictly nearer").** DOL names the operand d (abs(P − C) / A_t for the trim,
+  / atrE for the registry). SUT-R compares abs(P − C) in price in both modes (R-L15: A_t and atrE are positive common
+  factors, so the order is the same), and under `tv9` rounds that price distance. A Pine form that divides first and
+  compares d could resolve a near tie (within 5e-10 after rounding) the other way. That would be a class (d) residual
+  to raise with the architect, not a SUT-R defect. The distances in the near-tie tests are 1e-11 and 3e-10 in price.
+- **R-L25 (the ATR guards are operators).** The tests `A_t > 0`, `A' > 0`, `A'' > 0` (F-11b) and `atrE > 0` are MATH
+  §0.3's "Zero and sign" rule (A_t <= 0 or na makes every ATR-unit quantity INVALID), a comparison the spec writes
+  out, so they round under `tv9` like M02's dataOK (group A). A'' and atrE are read as ATR units under the same rule.
+  The only operand that reaches one of them in the runs is S02's A'' = 6.757140517056461e-12, which rounds to 0
+  (stress trace below). A Pine form with no explicit guard, relying on x/0 = na, would give q a value there; that
+  would be a class (d) residual.
+- **M05's per-side sort stays raw.** It is an array sort (a built-in), like M17's rank sort (AI-K23). Only the join
+  test is an operator.
+- **`merge_into`'s change test stays raw.** `(price, top, ...) != before` compares stored values with their own copy
+  from before the assignment (an identity test, like M06 `_moved`).
+
+### Sites deliberately left raw
+
+- **Built-ins:**
+  - `math.max` / `math.min`: the tracker crop, the void-merge and iFVG unions, the `maxAway` floor at 0, the region `lo` / `hi`, the `min(1, ·)` terms of F-11b;
+  - `key_tk` (`math.round`);
+  - M05's per-side sort (distance, then key).
+- **Not floats:**
+  - ints: `mitig` (`m > mitig`, `mitig == 0`), ages (`t − confBar > TRACK_AGE`, `t − bosBar <= 3`, `t − confBar >= LOCKOUT_BARS`), `lastBar == t − 1`, `nIn > IFVG_MAX_IN`, `n_indep >= 2`, family counts, the caps and `tau mod 5`;
+  - times in ms (window tests, `we − ws > tfMs`);
+  - keys, states, bools, the `isna` tests.
+- **Identity tests:** `merge_into`'s change test (above).
+
+### The RAW_COMPARE registry (sutr_engine)
+
+`sutr_engine.R72_KEYS` maps every comparison key to the module that reads it, and `RAW_COMPARE` is built from it (all
+values `"raw"`). It holds 21 keys:
+
+- `m01_compare` … `m10_compare` (M01-M10);
+- `m13_compare`;
+- `m17_compare` and `m17_ds_count` (M17);
+- `m18_compare`;
+- `m20_compare` … `m26_compare` (M20-M26).
+
+Group A's change request 1 (`m02`, `m08`, `m18`) and group B's change request 1 (`m23`-`m26`) are applied with it.
+M12 and M14 have no float operator site (group A); M16 compares states and integer ages only (`step_m16`,
+`regime_label`); M11, M15 and M19 are excluded (README "Scope"). The default scenario keeps
+`tv9` in every module.
+
+Tests in `tests/test_engine_plain.py`:
+
+- `TestRawCompareRegistry.test_registry_lists_every_switched_module`: `R72_KEYS` and `RAW_COMPARE` equal a hand-written list of the 21 keys and 20 modules.
+- `test_every_key_read_in_the_sources_is_registered`: scans the `sutr_*.py` sources other than `sutr_engine.py` for string tokens that are exactly a key, and requires the set found to equal `R72_KEYS`.
+- `test_raw_compare_reaches_every_module`: each key set to `"bogus"` stops a plain 80-bar NQ 1h run with a `ValueError` naming that key, so every module reads its key on a plain run. With `RAW_COMPARE` the run completes, invariants 0.
+- `TestRawComparePreRound2` (`SUTR_LONG=1`): RAW_COMPARE reproduces the pre-round-2 digests of the pre-existing record fields (proof below).
+
+### Change requests (files group C may not edit)
+
+Group A's change requests 2 and 3 are still open; group C's files do not include them:
+
+1. **`sutr_volatility.vol_dq` (M10)** calls `sutr_foundation.volume_dq(volume, i, sym_type)` without a mode. It should pass `m10_compare`.
+2. **`sutr_risk.cost_params` (M22)** calls `manual_cost_zero(ctx.sym.type, vals)` without a mode. It should pass `m22_compare`.
+
+So under `RAW_COMPARE` these two tests still run tv9. Neither reaches a record field today (group A).
+
+### Proofs
+
+Scratch trees, as for groups A and B:
+
+- **before** = `git archive` of HEAD 5e2fab8 (group B and the R-67 export included);
+- **after** = before plus the new `sutr_liquidity.py` and `sutr_engine.py`.
+
+The digest is `tests/run_plain.py` `digest()` (records, plots, alerts, drawings). All runs are plain full runs from a
+single start, and every invariant counter is 0. Real data was used only for single-run digests. No start-point check
+and no pre-registered statistic was run.
+
+**(1) With every key raw, the digests equal "before" bit for bit.**
+
+- **before / raw** = 5e2fab8's `RAW_COMPARE` plus the group A and B keys (`m02`, `m08`, `m18`, `m23`-`m26`) = raw.
+- **after / raw** = the new `RAW_COMPARE` (all 21 keys).
+
+| Data | Bars | before / default | before / raw | after / raw | after / default |
+|---|---|---|---|---|---|
+| NQ 1h full | 6,271 | `ff225fd9031a8382…` | same | same | same |
+| ES 5m full | 16,786 | `40de270cea549d32…` | same | same | same |
+| BTC 1h last 10,000 | 10,000 | `28b0bf75371e96f4…` | same | same | same |
+| GC 1h full | 1,087 | `bef6d72ffa7b2be9…` | same | same | same |
+
+The full digests are the four of group B: on real data nothing moved in group C either.
+
+**RAW_COMPARE reproduces the pre-round-2 digests.** Pre-round-2 = commit ecef1cd, the SUT-R before the R-72 round-2
+groups and the R-67 export. On it, both the default and its own `RAW_COMPARE` give:
+
+- NQ 1h full: `d9663eb0e5962db63d243ed24576d987d0371f790d83d79628269b03b6da7559`
+- ES 5m full: `38d669b3b04a458d5b0473ab6a800f51dd8843a88e555b94e39a5056126c2bea`
+
+The live tree under the new `RAW_COMPARE`, with the record cut to the 114 pre-existing fields (rows 1-114; rows
+115-133 are the record-only R-67 export, no plot), gives the same two digests bit for bit. This is
+`TestRawComparePreRound2` (`SUTR_LONG=1`; 1 test, OK in 162 s). The 114 fields also equal ecef1cd's field by field (NaN = NaN) on NQ 1h.
+
+**(2) With the default tv9, which record fields change.**
+
+- **Real data (the 4 sets above): 0 fields on 0 bars.** Alerts and drawings are identical too.
+- **Stress suite (56 scenarios from validation/stress/out, full runs, every bar confirmed; 136,888 bars): 1 scenario
+  changes.** All 56 run without error, and the invariant counter `invHits` is 0 on every bar. 55 digests equal group
+  B's after / default digests: group B's after tree (on 521307b) has the same SUT-R files as this round's before
+  tree. The one that changes is **S02 flatline**. Its 400 flat bars (600-999) let ATR14 decay to 6.8e-12. S02 under:
+  - before / default: `a99c01e6ed2cad23…`;
+  - after / default: `49324831a3df1615…`;
+  - after with `m04` / `m05` / `m07_compare` = raw: `a99c01e6ed2cad23…` (equal to before; proof (1) holds on S02 too).
+
+  The fields that differ (before vs after default) number 25, on bars 1,001-1,049: `nFvg` 6 bars, `nIfvg` 5,
+  `nPool` 5, `insertBar` 2, `nRegions` 2, `alertKey` 2, `alertMask` 3, `dsDn` 27, `dsUp` 26, `r67NearDn` /
+  `r67NearNDn` 4, `r67TDn` 3, `tgtKey0Dn` / `tgtKindDn` / `tgtFormTDn` / `tgtBotDn` 3, `tgtChgWhyDn` 2, and on one bar
+  each `dDn`, `pDispDn`, `pPriorDn`, `leadSide`, `lifeEvDn`, `r67CDn`, `tgtDn`, `tgtTopDn`. They all follow from one
+  operator test.
+
+  A tracer wraps `_cmp` and `_farthest` and logs every M04 / M05 / M07 test whose tv9 result differs from raw on
+  the tv9 path. Over the whole S02 run it finds exactly one: bar 1,001, `fvg_quality`'s `A'' <= 0` (trace below).
+- **Synthetic SYN-R72C.** The SYN-R72B generator (2,400 1h NQ-like bars, a seeded random walk on the 0.25 tick, seed 7202) is run through the after tree, and one near-tie operand is planted per run. The plants are computed from the base run's decision records and Phase A series (`plant_c.py`). Each run is cut 60 bars after its plant and run twice: default vs `m04` / `m05` / `m07_compare` = raw.
+
+  | Plant | Edit | Fields that differ (bars) |
+  |---|---|---|
+  | E364 | bar 364 close → 19793.108297122613 | `nPool` 2 (364-365), `nRegions` 2 (364-365), `r67Dec` / `r67DecN` 2 (364, 366) |
+  | E1004 | bar 1,004 close → 19910.756877623542 | `nPool` 1 (1,004), `nRegions` 1 (1,004), `r67Dec` / `r67DecN` 2 (1,004-1,005) |
+  | R943 | bar 943 close → 19880.131516478654 | `insertBar` 1 (943), `nPool` 2 (943-944), `nRegions` 2 (943-944), `r67Dec` / `r67DecN` 2 (943, 945) |
+  | G | bar 447 low 19695.75 → 19695.74611679555 | `nFvg` 24 (447-470), `nIfvg` 1 (471), `alertMask` 1 (471) |
+
+  No other record field changed.
+
+**Traces (operand pairs within 5e-10, equal after nine-digit rounding):**
+
+| Bar | Field: tv9 vs raw | Site | Operands | round9 of both |
+|---|---|---|---|---|
+| E364 364 | `nPool` 18 vs 17; raw `r67Dec` holds the ejection `(BSL, keyTk 79881, DEC_EJECT, abs(P − C) = 177.1417028773867, atrE 11.809446858256198)` | `step_m04` ejection `d_E > 15` | d_E = 15.000000000300076 vs 15 | 15.0 = 15.0: not beyond under tv9. The level is ejected on bar 366 (d_E 15.91), where tv9 records the decision. |
+| E1004 1,004 | `nPool` 30 vs 29; raw `r67Dec` adds the ejection of the chart FVG zone `(FVG_UP, keyTk 78882, abs(P − C) = 191.2568776235421, atrE 12.750458507981245)` | `step_m04` ejection | d_E = 15.000000000299865 vs 15 | 15.0 = 15.0; tv9 ejects on bar 1,005 |
+| R943 943 | `insertBar` 1 vs 0, `nPool` 28 vs 27; tv9 `r67Dec` holds the re-entry `(BSL, keyTk 80017, DEC_REENTRY_REG, 124.1184835213462, atrE 12.411848351762094)` | `step_m04` registry re-entry `d_E <= 10` | d_E = 10.000000000300139 vs 10 | 10.0 = 10.0: re-enters under tv9. Raw re-enters on bar 945 (d_E 9.17). |
+| G 447 | `nFvg` 11 vs 10 | `step_m07` chart FVG `gap >= 0.15·A_t` | gap `l_t − h_{t−2}` = 1.746116795551643 vs 0.15·A_t = 1.7461167955923615 (4.1e-11 apart; A_t = 11.640778637282411 after the edit) | 1.746116796 = 1.746116796: a bullish FVG under tv9. It inverts on bar 471 (`nIfvg` +1, `alertMask` bit 16384 under tv9 only). |
+| S02 1,001 (stress) | `insertBar` 0 vs 1, `nPool` 2 vs 3, `nRegions` 1 vs 2 (tv9 vs raw) | `fvg_quality` guard `A'' <= 0` (F-11b; R-L25) | A'' = ATR14 of bar 999 = 6.757140517056461e-12 vs 0 | 0.0 = 0.0: under tv9 A'' is not positive, so q is na and the bullish FVG of bar 1,001 (low 17350.0 > high of bar 999 17308.5, gap 41.5 >= 0.15·6.23) is gated out. Under raw, min(1, Body/(1.2·A'')) = 1 and q >= 0.4 + 0.2·41.5/45.25 + 0.2 > 0.45, so it is a candidate. The next FVG (bar 1,002) then opens its own zone instead of extending it (R-L23): `insertBar` 1 vs 0 there and `nFvg` +1 from 1,002. |
+
+**(3) Tests.** New near-tie tests in `tests/test_liquidity.py` (26 tests in 4 classes, all passing):
+
+- `TestR72Keys` (4): the defaults, `raw`, invalid values at init and at the step, the registry entries, `_cmp` for every operator with na / None and the mode check, `_valid_pos` at 3e-10.
+- `TestR72M07` (10):
+  - the gap at `0.15·A − 3e-10`;
+  - the strict `low > high_{t−2}` at +3e-10;
+  - `A_t = 3e-10`;
+  - the F-11b gate with the threshold 3e-10 above q;
+  - the BOS tracker (3e-10 and 1e-10 margins);
+  - the F-11b direction, range and `A'' <= 0` guards;
+  - the mitigation ladder (every edge, both directions) and the crop;
+  - the inversion through `step_m07` at bottom − 3e-10;
+  - the iFVG upkeep (both polarities and the inside count);
+  - the iFVG merge overlap.
+- `TestR72M04` (10):
+  - the merge tolerance at `0.10·A + 3e-10`;
+  - the outer print at 0.5 tick + 3e-10;
+  - the arrival trade-through at `P = high − 3e-10`;
+  - the anchor scan (a scanned bar and the arrival bar);
+  - the re-entry at `d_E = 10 + 3e-10` and the ejection at `15 + 3e-10`;
+  - the zone lockout at `maxAway = 1 − 3e-10`;
+  - `_farthest` with distances 1e-11 apart (the larger key under tv9, the farther under raw);
+  - the budget trim with a BSL and an SSL 80 from C within 1e-11;
+  - the full-pool re-entry at `80 − 3e-10`.
+- `TestR72M05` (2): the span at `0.75·A + 3e-10`; `A_t = 3e-10`.
+
+A mutation check removes the rounding (`L.round9 = identity`, so tv9 behaves as raw). 23 of the 26 tests then fail;
+the 3 that still pass test the keys, not the rounding.
+
+Registry and streaming tests: `tests/test_engine_plain.py` gains 8 tests: `TestRawCompareRegistry` 3,
+`TestRawComparePreRound2` 1 (skipped unless `SUTR_LONG=1`), and `TestStreaming` 4.
+
+Full unit loop after group C: **19 files, 815 tests, all pass**. The one skip is `TestRawComparePreRound2`, which
+passes with `SUTR_LONG=1` in a separate run. Before this round the loop held 781 tests; group C added 26 in
+`test_liquidity` and 8 in `test_engine_plain`.
+
+### Streaming records and `--digest-only` (followups §4 item 5)
+
+`tests/run_plain.py` (not an engine change: `sutr_engine` is untouched):
+
+- **`StreamEngine(OpsEngine)`** replaces `self.rec` with one `StreamField` per record field. A `StreamField` buffers values and pickles each full chunk (4,096 values) to its own file `{k:03d}_{name}.pkl`. It supports `append`, `len`, `[i]` / `[-1]` / slices and iteration in order, so the engine's recording code and `run()`'s plots (which share the record's lists) work unchanged. `finish()` flushes the buffers and writes `manifest.json` (fields, files, counts, plots, chunk size, SUT-R version).
+- **`digest_stream(out)`** builds the same byte stream as `digest()`: per value list, `[`, then each chunk's `json.dumps` with the brackets cut, joined by `, `, then `]`. So the two hashes are equal bit for bit, and only one chunk is in memory at a time.
+- **CLI options:**
+  - `--digest-only` streams into a temporary directory and deletes it after the summary;
+  - `--stream-dir DIR` keeps the files (`read_stream(DIR)` reads them back; run 2 of `--twice` goes to `DIR_run2`);
+  - `--since YYYY-MM-DD` cuts the file at a UTC date.
+
+  The summary's `records` field says `memory`, `stream (deleted)` or `stream DIR`. Under `--twice` the first run's output and engine are released before the second run.
+
+Proof (`TMPDIR` in the scratchpad, nice 10, one process each, other jobs running on the 4-CPU box):
+
+| Run | Records | Digest | Wall s | ms per bar | Peak RSS (ru_maxrss) | Invariants |
+|---|---|---|---|---|---|---|
+| NQ 1h full | memory | `ff225fd9031a8382dddc9f62298867dea77a08fd47da02bd52a69634d0a268b4` | 77.2 | 12.3 | 155.7 MB | 0 |
+| NQ 1h full | `--digest-only` | same | 80.9 | 12.9 | 145.6 MB | 0 |
+| ES 5m full | memory | `40de270cea549d32dccb9e06051c4f44c44077bdb8a45efb778132ed443ed4dc` | 185.0 | 11.0 | 206.8 MB | 0 |
+| ES 5m full | `--digest-only` | same | 181.1 | 10.8 | 167.9 MB | 0 |
+
+`tests/test_engine_plain.py` `TestStreaming` (4 tests) checks the same on 300 NQ 1h bars with a 37-value chunk:
+
+- the stream digest equals the memory digest;
+- `digest()` over the `StreamField`s equals it too;
+- `read_stream` returns the memory record;
+- the `--digest-only` CLI prints the memory digest and removes its temporary directory.
+
+**BTC 5m from 2017-01-01, `--digest-only`** (`--data BTC_5m --since 2017-01-01`, 1,037,604 bars; one run, nice 10, an
+RSS watchdog set to stop it above 4,000,000 KiB): <!-- BTC5M -->running when this was committed. The RSS peaked at
+2.80 GB (a transient while the data load and the Phase A series were built), then held at about 1.6 GB while
+streaming at about 11 ms per bar. The in-memory estimate for this run was about 6 GB (`notes/followups.md` §3.6).

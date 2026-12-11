@@ -9,6 +9,8 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) and prints no
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQL_5m --symbol NQ --bars 20000 --json out.json
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data GC_1h_vendor --symbol GC     # TF from the "1h" part
     $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --last 2000 --lower 5=NQ_5m   # R7 intrabars
+    $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data BTC_5m --since 2017-01-01 --digest-only   # bounded memory
+    $PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data ES_5m --stream-dir /path/rec   # records kept on disk
 
 Printed: bars, engine bars, wall time and ms per bar; operation counts summed over the engine bars (pivots, M04
 inserts / merges / arrival refusals / pool events, M06 lifecycle transitions, M07 FVGs and candidates, M12 levels,
@@ -27,17 +29,29 @@ comparison with a full run on real data is P6-S1 / VP-R3 (pre-registered), which
 The R-67 start-point export (ARCH §20.2 R-93) is summarised as "r67": the largest near set per side and of the
 decision records per bar, and their overflow counts (n > K, m > M: fail-closed bars).
 
+Streaming records (long histories, e.g. BTC 5m 2017-2026 at about 6 GB in memory): `--digest-only` writes every
+record field to disk in chunks of STREAM_CHUNK values while the engine runs (StreamEngine / StreamField: one pickle
+file per field, appended chunk by chunk, read back in bar order), computes the summary and the digest from those
+files one chunk at a time (digest_stream: the same bytes as digest()), and deletes them at the end. Memory then
+holds the engine state, the Phase A series, the alerts and the drawings, plus at most STREAM_CHUNK values per
+field. `--stream-dir DIR` does the same and keeps the files in DIR (with manifest.json; read_stream(DIR) opens
+them again). `--since YYYY-MM-DD` keeps the rows from that UTC date on (before --last / --skip / --bars).
+
 `--prior none` sets the SUT-R scenario switch `m17_prior_cell = "none"` (the NONE cell p0 on every bar, an ablation
 switch for VALIDATION_PLAN §2 "prior with vs without ..."; the default "arch" is ARCH §8.2's cell).
 """
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import math
 import os
+import pickle
+import shutil
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -85,8 +99,108 @@ def digest(out) -> str:
     return h.hexdigest()
 
 
-def load(data: str, bars=None, skip=None, last=None):
+def _chunks(vals):
+    """The values of one record field chunk by chunk: a StreamField's disk chunks, or a list as one chunk."""
+    if hasattr(vals, "chunks"):
+        yield from vals.chunks()
+    else:
+        yield vals
+
+
+def digest_stream(out) -> str:
+    """digest() computed one chunk at a time, never holding a whole field: json.dumps of a list is '[' + the items'
+    encodings joined by ', ' + ']', so each chunk contributes json.dumps(chunk)[1:-1]. Equal to digest(out) bit for bit
+    (tests/test_engine_plain.TestStreaming; NQ 1h and ES 5m full in README "Run instructions")."""
+    h = hashlib.sha256()
+
+    def field(vals):
+        h.update(b"[")
+        first = True
+        for chunk in _chunks(vals):
+            if not len(chunk):
+                continue
+            body = json.dumps([_enc(x) for x in chunk])[1:-1]
+            h.update(((", " if not first else "") + body).encode())
+            first = False
+        h.update(b"]")
+
+    for name in sorted(out["records"]):
+        h.update(name.encode())
+        field(out["records"][name])
+    for title in sorted(out["plots"]):
+        h.update(title.encode())
+        field(out["plots"][title])
+    h.update(json.dumps(out["alerts"], sort_keys=True, default=_enc).encode())
+    h.update(json.dumps(out["drawings"], sort_keys=True, default=_enc).encode())
+    return h.hexdigest()
+
+
+STREAM_CHUNK = 4096        # values per field held in memory before a chunk is appended to the field's file
+_UNSET = object()
+
+
+class StreamField:
+    """One record field written to disk in chunks: append() buffers, every STREAM_CHUNK values the buffer is pickled
+    and appended to the field's file. Reads (iteration in bar order, chunks(), len(), [-1], [i]) go through the file
+    then the open buffer, so a field is never held whole. Values are the engine's record values (int, float, str,
+    None, tuples of those: immutable, so a chunk written early equals the value at the end of the run)."""
+
+    __slots__ = ("path", "buf", "n", "last", "chunk")
+
+    def __init__(self, path: str, chunk: int = STREAM_CHUNK, n: int = 0, last=_UNSET) -> None:
+        self.path, self.buf, self.n, self.last, self.chunk = path, [], n, last, int(chunk)
+
+    def append(self, v) -> None:
+        self.buf.append(v)
+        self.n += 1
+        self.last = v
+        if len(self.buf) >= self.chunk:
+            self.flush()
+
+    def flush(self) -> None:
+        if self.buf:
+            with open(self.path, "ab") as f:
+                pickle.dump(self.buf, f, protocol=pickle.HIGHEST_PROTOCOL)
+            self.buf = []
+
+    def chunks(self):
+        if os.path.exists(self.path):
+            with open(self.path, "rb") as f:
+                while True:
+                    try:
+                        yield pickle.load(f)
+                    except EOFError:
+                        break
+        if self.buf:
+            yield list(self.buf)
+
+    def __iter__(self):
+        for c in self.chunks():
+            yield from c
+
+    def __len__(self) -> int:
+        return self.n
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return list(self)[i]
+        if i < 0:
+            i += self.n
+        if not 0 <= i < self.n:
+            raise IndexError(i)
+        if i == self.n - 1 and self.last is not _UNSET:
+            return self.last
+        for k, v in enumerate(self):
+            if k == i:
+                return v
+        raise IndexError(i)
+
+
+def load(data: str, bars=None, skip=None, last=None, since=None):
     df = rc.load(data)
+    if since:
+        t0 = int(datetime.datetime.strptime(since, "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc).timestamp() * 1000)
+        df = df[df["time"] >= t0]
     if last:
         df = df.iloc[max(0, len(df) - int(last)):]
     if skip:
@@ -130,13 +244,51 @@ class OpsEngine(E.Engine):
         o["m21DriftOnBars"] += int(bool(bo.m21r.driftFired))
 
 
-def run_once(df, symbol: str, tf: str, inputs, scenario_extra):
+class StreamEngine(OpsEngine):
+    """OpsEngine whose per-bar record goes to disk (one StreamField per field in stream_dir) instead of lists; the
+    engine's schedule and values are unchanged (only Engine.rec's containers differ). After run(), out["records"] and
+    out["plots"] hold the StreamFields; finish() flushes them and writes manifest.json."""
+
+    def __init__(self, ctx, stream_dir: str, chunk: int = STREAM_CHUNK, **kw):
+        super().__init__(ctx, **kw)
+        os.makedirs(stream_dir, exist_ok=True)
+        self.stream_dir, self.chunk = stream_dir, int(chunk)
+        self.rec = {}
+        for k, f in enumerate(self.fields):
+            path = os.path.join(stream_dir, f"{k:03d}_{f.name}.pkl")
+            open(path, "wb").close()                  # a fresh file: chunks are appended
+            self.rec[f.name] = StreamField(path, chunk)
+
+    def finish(self) -> None:
+        for sf in self.rec.values():
+            sf.flush()
+        man = {"fields": [{"name": n, "file": os.path.basename(sf.path), "n": sf.n} for n, sf in self.rec.items()],
+               "plots": {f.title: f.name for f in self.fields if f.plot}, "chunk": self.chunk,
+               "sutr_version": E.SUTR_VERSION}
+        with open(os.path.join(self.stream_dir, "manifest.json"), "w") as f:
+            json.dump(man, f, indent=1)
+
+
+def read_stream(stream_dir: str) -> dict:
+    """The records a --stream-dir run left: {name: StreamField} in record order (read-only use)."""
+    with open(os.path.join(stream_dir, "manifest.json")) as f:
+        man = json.load(f)
+    out = {}
+    for x in man["fields"]:
+        out[x["name"]] = StreamField(os.path.join(stream_dir, x["file"]), man["chunk"], n=int(x["n"]))
+    return out
+
+
+def run_once(df, symbol: str, tf: str, inputs, scenario_extra, stream_dir=None):
+    """One plain run. stream_dir: the records go to disk there (StreamEngine) instead of staying in memory."""
     sc = {"symbol": symbol, "tf": tf}
     sc.update(scenario_extra)
     ctx = E.build_context(df, sc, True, inputs)
-    eng = OpsEngine(ctx)
+    eng = OpsEngine(ctx) if stream_dir is None else StreamEngine(ctx, stream_dir)
     t0 = time.time()
     out = eng.run()
+    if stream_dir is not None:
+        eng.finish()
     dt = time.time() - t0
     return out, eng, dt
 
@@ -155,7 +307,8 @@ def summary(out, eng, dt) -> dict:
             "invNonZero": nz, "audit": out["meta"].get("audit"), "reports": dict(getattr(st26, "reports", {}) or {}),
             "ops": dict(getattr(eng, "ops", {}) or {}),
             "maxSizes": sizes, "firstBad": list(getattr(st26, "firstBad", []) or [])[:10],
-            "recordFields": len(rec), "plots": len(out["plots"]), "objectsNonMarker": objs, "digest": digest(out),
+            "recordFields": len(rec), "plots": len(out["plots"]), "objectsNonMarker": objs,
+            "digest": digest_stream(out) if isinstance(eng, StreamEngine) else digest(out),
             "skip": out["meta"].get("skip", 0), "r67": r67_summary(rec)}
 
 
@@ -190,12 +343,18 @@ def main(argv=None) -> int:
                     help="lower-TF data-lab file for the R7 session reader, TF=NAME (e.g. 5=NQ_5m; repeatable)")
     ap.add_argument("--twice", action="store_true", help="run twice and require identical digests")
     ap.add_argument("--json", default=None, help="write the summary as JSON here")
+    ap.add_argument("--since", default=None, help="keep the rows from this UTC date on (YYYY-MM-DD)")
+    ap.add_argument("--digest-only", action="store_true", dest="digest_only",
+                    help="stream the records to a temporary directory (bounded memory), print the summary and the "
+                         "digest, delete the files")
+    ap.add_argument("--stream-dir", default=None, dest="stream_dir",
+                    help="stream the records to this directory and keep them (manifest.json; read_stream(DIR))")
     a = ap.parse_args(argv)
     sym = a.symbol or a.data.split("_")[0]
     tf = next((TF_OF_SUFFIX[p] for p in reversed(a.data.split("_")) if p in TF_OF_SUFFIX), None)
     if tf is None:
         ap.error(f"no TF suffix ({', '.join(TF_OF_SUFFIX)}) in the data name {a.data}")
-    df = load(a.data, a.bars, a.skip, a.last)
+    df = load(a.data, a.bars, a.skip, a.last, a.since)
     inputs = {"mode": a.mode}
     if a.display:
         inputs["display"] = a.display
@@ -208,9 +367,29 @@ def main(argv=None) -> int:
     if a.later_start:
         extra["skip"] = int(a.later_start)
     label = f"{a.data} ({sym}, tf {tf}) bars {len(df)} mode {a.mode} prior {a.prior}" + (
-        f" later start {a.later_start}" if a.later_start else "")
+        f" later start {a.later_start}" if a.later_start else "") + (f" since {a.since}" if a.since else "")
+    tmp = []
+
+    def sdir(k):
+        """The stream directory of run k (None: records in memory)."""
+        if a.stream_dir:
+            return a.stream_dir if k == 1 else a.stream_dir.rstrip("/") + f"_run{k}"
+        if a.digest_only:
+            d = tempfile.mkdtemp(prefix=f"sutr_stream{k}_")
+            tmp.append(d)
+            return d
+        return None
+
     try:
-        out, eng, dt = run_once(df, sym, tf, inputs, extra)
+        return _main_runs(a, df, sym, tf, inputs, extra, label, sdir)
+    finally:
+        for d in tmp:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def _main_runs(a, df, sym, tf, inputs, extra, label, sdir) -> int:
+    try:
+        out, eng, dt = run_once(df, sym, tf, inputs, extra, sdir(1))
     except Exception as e:  # noqa: BLE001
         import traceback
         traceback.print_exc()
@@ -218,13 +397,16 @@ def main(argv=None) -> int:
         return 1
     s = summary(out, eng, dt)
     s["label"] = label
+    s["records"] = "memory" if not isinstance(eng, StreamEngine) else (
+        "stream (deleted)" if a.digest_only and not a.stream_dir else f"stream {eng.stream_dir}")
+    del out, eng                                  # run 2 (--twice) starts from the same memory
     ok = not s["invNonZero"] and s["invHitsLast"] == 0
     aud = s["audit"] or {}
     bad_audit = {k: v for k, v in aud.items() if v and k not in ("pathChecked", "coneChecked", "anchorNotLastConfirmed")}
     ok = ok and not bad_audit
     if a.twice:
-        out2, eng2, dt2 = run_once(df, sym, tf, inputs, extra)
-        d2 = digest(out2)
+        out2, eng2, dt2 = run_once(df, sym, tf, inputs, extra, sdir(2))
+        d2 = digest_stream(out2) if isinstance(eng2, StreamEngine) else digest(out2)
         s["digest2"] = d2
         s["deterministic"] = d2 == s["digest"]
         s["sec2"] = round(dt2, 2)

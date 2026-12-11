@@ -860,6 +860,307 @@ class TestM05Regions(unittest.TestCase):
 
 
 # =====================================================================================================================
+# R-72 operator rounding (ARCH §20.2 R-72, MATH §0.3; notes/r72_coverage.md group C): constructed near ties
+# =====================================================================================================================
+EPS = 3e-10        # operands EPS apart are equal after nine-digit rounding ("tv9") and different as doubles ("raw")
+
+
+def mode_rig(key, mode, **kw):
+    """A Rig whose scenario sets one comparison key (the module reads it at every step)."""
+    r = Rig(**kw)
+    r.ctx.scenario[key] = mode
+    return r
+
+
+def fvg_zone(d=1, top=110.0, bot=100.0):
+    return L.ZoneX(kind=T.KD_FVG_UP if d > 0 else T.KD_FVG_DN, dir=d, top=top, bottom=bot, oTop=top, oBot=bot,
+                   formT=tm(1), confT=tm(3), confBar=2, tfSec=3600, ce=(top + bot) / 2.0, formAtr=10.0, lastBar=2)
+
+
+class TestR72Keys(unittest.TestCase):
+    def test_default_raw_and_bad_values(self):
+        r = Rig()
+        for key, read, init in (("m04_compare", L.m04_compare, L.init_m04), ("m05_compare", L.m05_compare, L.init_m05),
+                                ("m07_compare", L.m07_compare, L.init_m07)):
+            self.assertEqual(read(r.ctx), "tv9")                 # R-72 default
+            r.ctx.scenario[key] = "raw"
+            self.assertEqual(read(r.ctx), "raw")
+            r.ctx.scenario[key] = "tv8"
+            with self.assertRaisesRegex(ValueError, key):
+                init(r.ctx)
+            del r.ctx.scenario[key]
+        self.assertEqual(L.init_m07(r.ctx).cmp, "tv9")
+
+    def test_bad_value_set_after_init_raises_at_the_step(self):
+        for key in ("m04_compare", "m05_compare", "m07_compare"):
+            r = mode_rig(key, "bogus")
+            with self.assertRaisesRegex(ValueError, key):
+                r.step(5)
+
+    def test_engine_registry_lists_the_three_keys(self):
+        for key, mod in (("m04_compare", "M04"), ("m05_compare", "M05"), ("m07_compare", "M07")):
+            self.assertEqual(E.R72_KEYS[key], (mod,))
+            self.assertEqual(E.RAW_COMPARE[key], "raw")
+
+    def test_operator_helper(self):
+        a, b = 1.0, 1.0 + EPS
+        for op, tv9, raw in (("<", False, True), ("<=", True, True), (">", False, False), (">=", True, False),
+                             ("==", True, False), ("!=", False, True)):
+            self.assertEqual((L._cmp(a, op, b, "tv9"), L._cmp(a, op, b, "raw")), (tv9, raw), op)
+            self.assertEqual(L._cmp(a, op, b), tv9, op)          # default mode
+            for x, y in ((NAN, 1.0), (1.0, NAN), (None, 1.0)):    # na compares false, `!=` too (MATH §0.3)
+                self.assertFalse(L._cmp(x, op, y, "tv9") or L._cmp(x, op, y, "raw"), (op, x, y))
+        self.assertTrue(L._cmp(1.0, "<", 1.0 + 6e-10, "tv9"))    # 1.0000000006 rounds to 1.000000001
+        self.assertTrue(L._valid_pos(1e-9, "tv9"))
+        self.assertFalse(L._valid_pos(EPS, "tv9"))               # rounds to 0
+        self.assertTrue(L._valid_pos(EPS, "raw"))
+        with self.assertRaises(ValueError):
+            L._cmp(1.0, "<", 2.0, "tv8")
+
+
+class TestR72M07(unittest.TestCase):
+    def test_gap_015A_near_tie(self):
+        # (l_t - h_{t-2}) >= 0.15 A: gap 1.5 - 3e-10 equals 1.5 after rounding (tv9 detects), raw misses it
+        for mode, n in (("tv9", 1), ("raw", 0)):
+            r = mode_rig("m07_compare", mode, overrides={9: IMPULSE_UP, 10: (102.0, 104.0, 102.5 - EPS, 103.0)})
+            o = r.m07(10)
+            self.assertEqual(len(o.newFvg), n, mode)
+            if n:
+                self.assertEqual(o.newFvg[0].top, 102.5 - EPS)   # stored values stay raw: only the test rounds
+
+    def test_strict_gap_test_near_tie(self):
+        # l_t > h_{t-2} with l_t = h_{t-2} + 3e-10: no gap under tv9; raw sees one (0.15 A = 1.5e-10 here)
+        for mode, n in (("tv9", 0), ("raw", 1)):
+            r = mode_rig("m07_compare", mode, overrides={10: (102.0, 104.0, 101.0 + EPS, 103.0)})
+            self.assertEqual(len(r.m07(10, A=1e-9).newFvg), n, mode)
+
+    def test_A_inside_the_rounding_is_not_positive(self):
+        for mode, n in (("tv9", 0), ("raw", 1)):
+            r = mode_rig("m07_compare", mode, overrides={9: IMPULSE_UP, 10: (102.0, 104.0, 102.5, 103.0)})
+            self.assertEqual(len(r.m07(10, A=EPS).newFvg), n, mode)
+
+    def test_quality_gate_near_tie(self):
+        # MATH F-11b gate q >= 0.45 (R-10): with the threshold set 3e-10 above q, tv9 passes and raw gates
+        ov = {9: IMPULSE_UP, 10: (102.0, 104.0, 102.5, 103.0)}
+        q = Rig(overrides=ov).m07(10).newFvg[0].qual
+        old = L.FVG_QMIN
+        try:
+            L.FVG_QMIN = q + EPS
+            for mode, cand in (("tv9", 1), ("raw", 0)):
+                o = mode_rig("m07_compare", mode, overrides=ov).m07(10)
+                self.assertEqual((len(o.newFvg), len(o.toInsert), o.gated), (1, cand, 1 - cand), mode)
+        finally:
+            L.FVG_QMIN = old
+
+    def test_bos_tracker_near_tie(self):
+        # C_t > obSwingH and C_t < obSwingL with 3e-10 / 1e-10 margins: no BOS under tv9, both BOS under raw
+        for mode, bos in (("tv9", None), ("raw", 10)):
+            r = mode_rig("m07_compare", mode, overrides={10: (100.0, 101.0, 99.0, 100.0 + EPS)})
+            st = r.es.m07
+            st.obSwingH, st.obSwingL = 100.0, 100.0 + 4e-10
+            r.m07(10)
+            self.assertEqual((st.bosUpBar, st.bosDnBar), (bos, bos), mode)
+
+    def test_quality_direction_range_and_A2_guards(self):
+        # C_{t-1} > O_{t-1} by 3e-10: tv9 halves q (no direction), raw does not; gap 12 -> 0.20, body ~0
+        r = Rig(overrides={9: (100.0, 111.0, 99.0, 100.0 + EPS), 10: (113.0, 114.0, 113.0, 113.5)})
+        bar = T.BarView(r.ctx, 10)
+        self.assertAlmostEqual(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "tv9"), 0.1, places=7)
+        self.assertAlmostEqual(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "raw"), 0.2, places=7)
+        # range 3e-10 > 0: tv9 rho = 0 and no direction (0.1); raw rho = 1 and direction (0.4)
+        r = Rig(overrides={9: (100.0, 100.0 + EPS, 100.0, 100.0 + EPS), 10: (113.0, 114.0, 113.0, 113.5)})
+        bar = T.BarView(r.ctx, 10)
+        self.assertAlmostEqual(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "tv9"), 0.1, places=7)
+        self.assertAlmostEqual(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "raw"), 0.4, places=7)
+        # A'' = ATR14_{t-2} = 3e-10: <= 0 after rounding (q na under tv9), positive under raw
+        r.ctx.series["atr14"][8] = EPS
+        self.assertTrue(math.isnan(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "tv9")))
+        self.assertFalse(math.isnan(L.fvg_quality(r.ctx, bar, 10.0, 1, None, "raw")))
+
+    def test_mitigation_edges_near_tie(self):
+        # R-L16 ladder: low within 3e-10 above top / CE / bottom counts under tv9 (1 / 2 / 3), one step less raw
+        for low, m_tv9 in ((110.0 + EPS, 1), (105.0 + EPS, 2), (100.0 + EPS, 3)):
+            got = []
+            for mode in ("tv9", "raw"):
+                z = fvg_zone(1)
+                L._mitigate(z, 113.0, low, mode)
+                got.append(z.mitig)
+            self.assertEqual(got, [m_tv9, m_tv9 - 1], low)
+        for high, m_tv9 in ((100.0 - EPS, 1), (105.0 - EPS, 2), (110.0 - EPS, 3)):   # bearish mirror
+            got = []
+            for mode in ("tv9", "raw"):
+                z = fvg_zone(-1)
+                L._mitigate(z, high, 90.0, mode)
+                got.append(z.mitig)
+            self.assertEqual(got, [m_tv9, m_tv9 - 1], high)
+        # crop test low < top: low 3e-10 under the top is "at" the top under tv9 (no crop), raw crops
+        z, zr = fvg_zone(1), fvg_zone(1)
+        L._mitigate(z, 113.0, 110.0 - EPS, "tv9")
+        L._mitigate(zr, 113.0, 110.0 - EPS, "raw")
+        self.assertEqual((z.mitig, z.top, zr.mitig, zr.top), (1, 110.0, 1, 110.0 - EPS))
+
+    def test_inversion_near_tie_through_the_step(self):
+        # close 3e-10 under the bullish zone's bottom: tv9 keeps the FVG (full mitigation), raw inverts it
+        for mode, inv in (("tv9", False), ("raw", True)):
+            r = mode_rig("m07_compare", mode, n=40, inputs={"sources": {"chartFvg": False}},
+                         overrides={5: (104.0, 108.0, 99.5, 100.0 - EPS)})
+            z = fvg_zone(1)
+            r.es.m07.imFvg.append(z)
+            o = r.m07(5)
+            self.assertEqual((o.newIfvg, len(r.es.m07.imFvg), len(r.es.m07.imIfvg)),
+                             (inv, int(not inv), int(inv)), mode)
+            if not inv:
+                self.assertEqual(z.mitig, 3)
+
+    def test_ifvg_upkeep_near_tie(self):
+        # resistance iFVG (dir -1): close 3e-10 above the top leaves under raw only; support mirrored
+        for d, c in ((-1, 110.0 + EPS), (1, 100.0 - EPS)):
+            self.assertEqual((L._ifvg_drop(fvg_zone(d), c, 5, "tv9"), L._ifvg_drop(fvg_zone(d), c, 5, "raw")),
+                             (False, True), d)
+        # body close inside: bottom < C < top with C 3e-10 above the bottom counts under raw only
+        zt, zr = fvg_zone(-1), fvg_zone(-1)
+        L._ifvg_drop(zt, 100.0 + EPS, 5, "tv9")
+        L._ifvg_drop(zr, 100.0 + EPS, 5, "raw")
+        self.assertEqual((zt.nIn, zr.nIn), (0, 1))
+
+    def test_ifvg_merge_overlap_near_tie(self):
+        # ARCH §13.2: an inverted bullish FVG [100, 110] merges into an iFVG (dir -1) whose bottom is 3e-10 above 110
+        # under tv9 (touching after rounding), not under raw
+        r = Rig()
+        bar = T.BarView(r.ctx, 10)
+        for mode, n in (("tv9", 1), ("raw", 2)):
+            st = L.init_m07(r.ctx)
+            y = fvg_zone(-1, top=120.0, bot=110.0 + EPS)
+            y.isIfvg = True
+            st.imIfvg.append(y)
+            out = L.M07OutX()
+            L._invert(st, fvg_zone(1), bar, out, mode)
+            self.assertEqual(len(st.imIfvg), n, mode)
+            if n == 1:
+                self.assertEqual((y.top, y.bottom, y.nMerged), (120.0, 100.0, 2))
+
+
+class TestR72M04(unittest.TestCase):
+    def test_merge_tolerance_near_tie(self):
+        # DOL §3.3 g <= 0.10 A: g = 1.0 + 3e-10 merges under tv9, is a new candidate under raw
+        for mode, n in (("tv9", 1), ("raw", 2)):
+            r = mode_rig("m04_compare", mode)
+            r.step(5, pivots=[pv(1, 120.0, 0, 5)])
+            r.step(6, pivots=[pv(1, 121.0 + EPS, 1, 6)])
+            self.assertEqual(len(r.pool), n, mode)
+
+    def test_outer_print_near_tie(self):
+        # outer print (P' - P) side > 0.5 tick: 0.125 + 3e-10 is not outer under tv9 (key and price kept)
+        for mode, price in (("tv9", 120.0), ("raw", 120.125 + EPS)):
+            r = mode_rig("m04_compare", mode)
+            r.step(5, pivots=[pv(1, 120.0, 0, 5)])
+            r.step(6, pivots=[pv(1, 120.125 + EPS, 1, 6)])
+            self.assertEqual((len(r.pool), r.pool[0].price, r.pool[0].eqCount), (1, price, 1), mode)
+
+    def test_arrival_trade_through_near_tie(self):
+        # strict high_t > P with high 3e-10 above P: tv9 equality passes, raw rejects and kills the key
+        k = (T.KD_BSL, 404, tm(0))
+        for mode, n, dead in (("tv9", 1, []), ("raw", 0, [k])):
+            r = mode_rig("m04_compare", mode)
+            r.step(5, pivots=[pv(1, 101.0 - EPS, 0, 5)])
+            self.assertEqual((len(r.pool), list(r.es.m06.deadKeys)), (n, dead), mode)
+
+    def test_anchor_scan_near_tie(self):
+        # DOL §3.3 anchor scan: a high 3e-10 above P on a scanned bar is a print under tv9, a trade-through raw
+        r = Rig(overrides={4: (100.0, 130.0 + EPS, 99.0, 100.0)})
+        self.assertEqual(L.anchor_scan(r.ctx, 1, 130.0, tm(3), 6, None, "tv9"), (True, 4))
+        self.assertEqual(L.anchor_scan(r.ctx, 1, 130.0, tm(3), 6, None, "raw"), (False, 3))
+        # on the arrival bar itself only the print test runs (== under tv9, no print under raw)
+        r = Rig(overrides={6: (100.0, 130.0 + EPS, 99.0, 100.0)})
+        self.assertEqual(L.anchor_scan(r.ctx, 1, 130.0, tm(3), 6, None, "tv9"), (True, 6))
+        self.assertEqual(L.anchor_scan(r.ctx, 1, 130.0, tm(3), 6, None, "raw"), (True, 3))
+
+    def test_reentry_10_atrE_near_tie(self):
+        # d_E = |P - C|/atrE = 10 + 3e-10 enters under tv9 (<= 10), stays in the registry under raw
+        for mode, n in (("tv9", 1), ("raw", 0)):
+            r = mode_rig("m04_compare", mode)
+            r.step(6, m13=T.M13Out(pivots=[pv(1, 200.0 + 3e-9, 0, 6, p=3, tf_sec=86400, row="HTF")]))
+            self.assertEqual((len(r.pool), len(r.es.m04.lqReg)), (n, 1), mode)
+
+    def test_ejection_15_atrE_near_tie(self):
+        # d_E = 15 + 3e-10 stays under tv9 (not > 15), is ejected under raw
+        for mode, n in (("tv9", 1), ("raw", 0)):
+            r = mode_rig("m04_compare", mode)
+            r.step(5, AE=20.0, pivots=[pv(1, 400.0 + 6e-9, 0, 5)])
+            self.assertEqual(len(r.pool), n, mode)
+
+    def test_zone_lockout_maxaway_near_tie(self):
+        # ARCH §6.2 origin lockout maxAway >= 1: 1 - 3e-10 promotes under tv9, not under raw
+        for mode, st in (("tv9", 4), ("raw", 3)):
+            r = mode_rig("m04_compare", mode)
+            z = zone_liq(r.ctx, T.KD_FVG_UP, 90.0, 88.0, 5)
+            r.step(5, m07=T.M07Out(toInsert=[z]))
+            z.maxAway = 1.0 - EPS
+            r.step(8)
+            self.assertEqual(z.st, st, mode)
+
+    def test_farthest_near_tie_goes_to_the_larger_key(self):
+        # R-L15 / R-L24: distances 50 and 50 + 1e-11 tie after rounding -> the larger key (tv9); raw: the farther
+        near = T.new_liq(0, T.KD_BSL, T.SRC_SWING, 1, 3600, 150.0, 152.0, 150.0, tm(5), 0, 5, 5, 0.25)
+        far = T.new_liq(1, T.KD_BSL, T.SRC_SWING, 1, 3600, 150.0 + 1e-11, 152.0, 150.0, tm(0), 0, 0, 5, 0.25)
+        self.assertGreater(near.key(), far.key())
+        self.assertIs(L._farthest([far, near], 100.0, None, "tv9"), near)
+        self.assertIs(L._farthest([far, near], 100.0, None, "raw"), far)
+        self.assertIs(L._farthest([near, far], 100.0, None, "raw"), far)
+        with self.assertRaises(ValueError):
+            L._farthest([near], 100.0, None, "tv8")
+
+    def test_budget_trim_near_tie(self):
+        # 41 candidates: BSL 180 + 1e-11 and SSL 20 are both 80 from C; the trim removes the larger key (SSL) under
+        # tv9 and the farther (BSL) under raw
+        for mode, gone in (("tv9", 20.0), ("raw", 180.0 + 1e-11)):
+            r = mode_rig("m04_compare", mode, n=50)
+            piv = [pv(1, 102.0 + 2 * k, k, 45) for k in range(39)] + [pv(1, 180.0 + 1e-11, 39, 45),
+                                                                    pv(-1, 20.0, 40, 45)]
+            o = r.step(45, pivots=piv)
+            prices = [x.price for x in r.pool]
+            self.assertEqual(len(prices), 40, mode)
+            self.assertNotIn(gone, prices, mode)
+            self.assertEqual([(e.fromSt, e.toSt) for e in o.m04.events], [(3, 14)], mode)
+
+    def test_full_pool_reentry_near_tie(self):
+        # R-L13: enter a full pool only when strictly nearer than the farthest (180, d 80): 80 - 3e-10 is not nearer
+        # under tv9 and is nearer under raw (180 trimmed)
+        for mode, enters in (("tv9", False), ("raw", True)):
+            r = mode_rig("m04_compare", mode, n=50)
+            r.step(45, pivots=[pv(1, 102.0 + 2 * k, k, 45) for k in range(40)])
+            r.step(46, m13=T.M13Out(pivots=[pv(-1, 20.0 + EPS, 0, 46, p=3, tf_sec=86400, row="HTF")]))
+            prices = [x.price for x in r.pool]
+            self.assertEqual((len(prices), 20.0 + EPS in prices, 180.0 in prices), (40, enters, not enters), mode)
+
+
+class TestR72M05(unittest.TestCase):
+    def regions(self, mode, members, A=10.0):
+        r = mode_rig("m05_compare", mode)
+        r.ctx.close[10] = 100.0
+        r.es.m04.lqPool.extend(members)
+        return L.step_m05(r.ctx, r.es, T.BarView(r.ctx, 10), r.bo(10, A=A)).lqRegions
+
+    def liq(self, i, price):
+        return T.new_liq(i, T.KD_BSL, T.SRC_SWING, 1, 3600, price, price, price, tm(i), 0, 0, 0, 0.25, st=4)
+
+    def test_bounded_span_near_tie(self):
+        # ARCH §6.4: join within 0.75 A of the region's first member; 7.5 + 3e-10 joins under tv9 only
+        for mode, n in (("tv9", 1), ("raw", 2)):
+            regs = self.regions(mode, [self.liq(0, 102.0), self.liq(1, 109.5 + EPS)])
+            self.assertEqual(len(regs), n, mode)
+
+    def test_A_inside_the_rounding(self):
+        # A_t = 3e-10: not > 0 under tv9 (each member alone, d na); raw spans 2.25e-10 and joins equal prices
+        regs = self.regions("tv9", [self.liq(0, 102.0), self.liq(1, 102.0)], A=EPS)
+        self.assertEqual(len(regs), 2)
+        self.assertTrue(math.isnan(regs[0].dAtr))
+        regs = self.regions("raw", [self.liq(0, 102.0), self.liq(1, 102.0)], A=EPS)
+        self.assertEqual((len(regs), regs[0].nMembers), (1, 2))
+        self.assertAlmostEqual(regs[0].dAtr, 2.0 / EPS)
+
+
+# =====================================================================================================================
 # Engine call sites and a random-walk invariant run
 # =====================================================================================================================
 class TestEngineWiring(unittest.TestCase):

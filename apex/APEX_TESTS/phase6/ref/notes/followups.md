@@ -192,7 +192,7 @@ The outage windows are not yet excluded from these BTC counts, which overstates 
 start-offset re-runs (offsets 0 / 5,000 / 20,000 / 5,003) multiply each figure by up to 4. The memory is the binding
 constraint, not the time: a BTC 5m run fits one at a time, but not two in parallel or `--twice` in one process.
 Before the BTC 5m runs, either compute the determinism digest from two separate processes, or add a streaming record
-writer, so the records do not stay in memory (§4 item 5).
+writer, so the records do not stay in memory (§4 item 5). The streaming writer and `--digest-only` now exist (2026-12-11, §4 item 5).
 
 `NQL_1m.csv.gz` holds exactly 1,048,575 bars plus a header (2^20 lines). That is the usual export row cap, so the file
 starts at 2022-12-26 23:00 UTC. This matches D3's "2022-12 → 2025-12", so it is not a gap in what Phase 6 needs. It
@@ -200,34 +200,48 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
 
 ## 4. Open items (precise)
 
-1. **R-72 coverage.** R-72 says the references default to tv9 "in every module". SUT-R's operator comparisons in
-   M02, M04, M05, M07, M08, M12, M14, M18, M23, M24 and M25 have no switch and compare raw doubles. On those modules
-   SUT-R equals PineTS by construction and differs from TradingView only on operands within 5e-10 after rounding.
-   Converting them (about 400 comparison sites) is a SUT-R change with no ruling-listed file:function; F-3 named the
-   switched modules only. The class (c) re-run (`RAW_COMPARE`) cannot attribute a difference in those modules,
-   because they never differ between the two modes.
-2. **R-67 native export (P6-S1, VP-R3, AC-5).** R-67 says SUT-R "exports the same fields natively": per side the
-   selection inputs (displayed target, nearest in-band live candidate, 2-bar challenger) with (key, wS, kind, state,
-   price); a near-set export per side (src, kind, state, price of each member); the R-53 ejection and re-entry
-   decision records (key, rule, raw quantity abs(P − C), the engine's unit atrE, ran flags); ATR14, ATR200, atrE.
-   Exported now: the units (rows 29, 64, 114) and the displayed target of each side (key triple `tgtKey0` /
-   `tgtKind` / `tgtFormT`, price, zone top and bottom). Not exported: that target's wS and state; the nearest in-band
-   live candidate; the 2-bar challenger; the near-sets; the M04 ejection and re-entry decision records. M17 already
-   holds the challenger (key, bar count) and the in-band list, and M04 already makes the R-53 decisions, so the
-   per-bar data exist inside SUT-R and only need recording. Two definitions are missing from ARCH and are needed
-   first:
-   - the near-set's membership and its cap K. BUILD_PLAN S9 names the export and VALIDATION_PLAN DEV-52's scratch
-     probe used K = 32, but ARCH does not define the set (the side's live pool? within which distance? registry and
-     parked levels included?);
-   - `wT0`, the window start of NR7 edges and of registry, session, prior-period, STF and HTF levels.
+1. **R-72 coverage. Done (2026-12-11, R-72 round 2, groups A, B, C).** Every module with a float operator now has a
+   comparison key (`"tv9"` default, `"raw"` the PineTS diagnostic): 21 keys for M01-M10, M13, M17 (`m17_compare`,
+   `m17_ds_count`), M18 and M20-M26. M12 and M14 have no float operator site; M16 compares states and integer ages only; M11, M15 and M19 are
+   excluded (README "Scope").
+   `sutr_engine.R72_KEYS` maps each key to its module and `RAW_COMPARE` is built from it, so the class (c) re-run
+   now flips every switched module. Tests: `tests/test_engine_plain.py` `TestRawCompareRegistry` (the registry equals
+   the keys the sources read; an invalid value of each key stops a plain run naming the key) and
+   `TestRawComparePreRound2` (`SUTR_LONG=1`: RAW_COMPARE reproduces the pre-round-2 digests of the 114 pre-existing
+   record fields on NQ 1h and ES 5m). The sites, the sites left raw, the proofs and the traces are in
+   `notes/r72_coverage.md`. On the four data-lab sets the tv9 default changed no record field. In the stress suite it
+   changed one scenario: S02, where ATR14 decays to 6.8e-12 and the F-11b guard A'' <= 0 rounds. Synthetic near ties
+   planted 3e-10 from a boundary also change fields (traced there). Still open (change requests to
+   files the round-2 roles could not edit):
+   - `sutr_volatility.vol_dq` calls `sutr_foundation.volume_dq` without `m10_compare`;
+   - `sutr_risk.cost_params` calls `manual_cost_zero` without `m22_compare`.
 
-   A SUT-R export built on a guessed set would make P's two-way membership test differ from SUT-P's by construction. `tools/start_point_check.attribute_targets`
-   is still R-65's strict placeholder.
+   Both tests therefore stay `tv9` under `RAW_COMPARE`; neither reaches a record field on the data-lab sets. Reading
+   R-L24 (README "Open items") records a possible class (d) case: "farthest" and "strictly nearer" compare abs(P − C)
+   in price, not divided by A_t or atrE.
+2. **R-67 native export (P6-S1, VP-R3, AC-5). Done (2026-12-11, ARCH §20.2 R-93).** Record rows 115-133 export, per
+   side, the selection inputs (displayed target, nearest in-band live candidate, 2-bar challenger, each with key, wS,
+   kind, state and price), the near sets (cap `R67_NEAR_K` = 40) and the R-53 decision records of M04 (cap
+   `R67_DEC_M` = 16), with ATR14, ATR200 and atrE already in rows 29, 64 and 114. R-93 defined the near set and
+   wT0 / wT1. ECR-1's later start (`skip`) is in `sutr_engine`. `tools/start_point_check.attribute_targets` now
+   implements R-67 / R-68 (DEV-50 as corrected by DEV-52), tested on synthetic record pairs only. Still open (README
+   "Open after the integration"):
+   - the same-print window `winEnd` of STF / HTF pivots and HTF FVGs is still formT + tfSec, not wT1. That is an output change with its own digests, outside the record-only export (change request);
+   - `sutr_htf.series_m13` has no native `history` argument, so the engine runs M13 on the full candles and cuts them (`m13_later_start`).
 3. **Detailed-layer inputs** (V-MAXOBJ): not modelled (display only, outside the parity drawing set).
 4. **Probe titles** (AI-R6): provisional until `contracts/apex.json` exists (S20).
-5. **Long runs and memory (§3.6).** BTC 5m 2017-2026 needs about 6 GB per run. Not done: a streaming
-   record writer (records to disk per chunk) and a `--digest-only` mode in `run_plain.py`. Until one exists, run the
-   BTC 5m determinism check as two separate processes, one after the other.
+5. **Long runs and memory (§3.6). Done (2026-12-11, R-72 group C).** `tests/run_plain.py` has a streaming record
+   writer: `StreamEngine` keeps each record field in a `StreamField` that pickles every 4,096 values to its own
+   file, so the record never stays in memory. `digest_stream` hashes the chunks in order and gives exactly
+   `digest()`'s bytes.
+   - `--digest-only` streams into a temporary directory and deletes it after the digest.
+   - `--stream-dir DIR` keeps the files with a `manifest.json`; `read_stream(DIR)` reads them back.
+   - `--since YYYY-MM-DD` cuts the file at a UTC date.
+   - Under `--twice`, the first run is released before the second.
+
+   The streamed digest equals the in-memory digest bit for bit on NQ 1h full (`ff225fd9031a8382…`; peak RSS 145.6 MB streamed vs 155.7 MB in memory) and ES 5m full (`40de270cea549d32…`; 167.9 vs 206.8 MB). `tests/test_engine_plain.py` `TestStreaming` covers the same on 300 bars with a 37-bar chunk. BTC 5m from 2017-01-01 with `--digest-only` (1,037,604 bars, one run, nice 10): <!-- BTC5M -->running when this was
+   committed. Its RSS peaked at 2.80 GB while the file was loaded and the Phase A series built, then stayed at about
+   1.6 GB while streaming (170,000 bars in), against about 6 GB estimated in memory (§3.6).
 7. **Inert inputs.** `sisterSwept` (RESEARCH, not built in v1) and `randomBaseline` (OPTIONAL-OFF Debug layer, no
    algorithm in ARCH) are accepted by `Inputs` and read by no module. No Phase 6 variant turns them on.
 6. **Shared checkout.** A workflow sync commit by another process (553554a "dev-notes: sync research and workflow
