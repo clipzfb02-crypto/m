@@ -27,6 +27,15 @@ PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 are the lead's and part A's text fro
 apex/APEX_TESTS/phase5/t5_analysis/lead/mk_controls.py, unchanged (same bytes, so the same run keys); D1 and D2 are
 the ruling checker's defects (t5_analysis/check/mk.py, d1.diff, d2.diff), rebuilt on the hooked engine.
 
+Engine eras. The base is read as the S10 engine (M17's per-side selection, ARCH §8.3, E-7) when it defines
+f_selSide(, else as the S9 engine. S10 changed four anchors, so the same defects are planted on the S10 text:
+  PC-3    f_insertLiq takes both protected ids (keepA, keepB; E-7): the phantom inserts pass -1, -1;
+  PC-HD7  f_farthest skips both protected ids: the planted line keeps both and evicts oldest first;
+  D1      the eligibility test is f_selSide's band line (lqPool objects of the side, 0.25 <= d <= 6); pcFirst is
+          declared after leadSide (§11);
+  D2      the challenger count is F-30b's nCh (the same key kappa): it advances only on an even bar_index.
+The other anchors (PC-1, PC-5, PC-HD5, PC-HD8, the cap) are the same text in both eras.
+
 Each anchor must occur exactly once in the text it is applied to, or the build stops (the control would not be the
 one planted). The base must hold no "PLANTED" line. Every built control is checked to differ from its twin, and the
 manifest records the number of lines each one adds and removes against its twin.
@@ -58,10 +67,18 @@ REG = "    if lqReg.size() > 0 and (f_tau() % REENTRY_TAU == 0 or regNew)\n"
 CAP = "const int   POOL_CAP    = 40          // lqPool, live candidates (DOL §3.4; v2 poolMax)\n"
 
 
+def era(src):
+    """"S10" when the base has M17's per-side selection (f_selSide), else "S9"."""
+    return "S10" if "f_selSide(" in src else "S9"
+
+
 def build(src):
-    """All variants, keyed by variant name. The text of PC-1 ... PC-HD8 is the lead's (unchanged)."""
+    """All variants, keyed by variant name. The text of PC-1 ... PC-HD8 is the lead's (unchanged at S9; the S10 era
+    adapts PC-3 and PC-HD7 to the two protected ids, see the module docstring)."""
     if "PLANTED" in src:
         raise AnchorError("the base already holds a PLANTED line")
+    s10 = era(src) == "S10"
+    keep = ", -1, -1)\n" if s10 else ", -1)\n"
     out = {"unmod": src}
     # PC-3: persistent first-bar phantom BSL/SSL through the M04 insert API
     pc3 = rep(src, "int  tcB     = nz(time_close, time + tfMs)\n",
@@ -70,8 +87,8 @@ def build(src):
               "        if onSw\n            f_insSwing(s03.evL5, KD_SSL, onEq)\n"
               "    if not pc3Done and not na(atr14)  // PLANTED PC-3 (scratch only)\n"
               "        pc3Done := true\n"
-              "        f_insertLiq(KD_BSL, SRC_SWING, timeframe.in_seconds(), high, time, tcB, bar_index, bar_index, time, time, time + tfMs, false, 0, na, false, -1)\n"
-              "        f_insertLiq(KD_SSL, SRC_SWING, timeframe.in_seconds(), low, time, tcB, bar_index, bar_index, time, time, time + tfMs, false, 0, na, false, -1)\n")
+              "        f_insertLiq(KD_BSL, SRC_SWING, timeframe.in_seconds(), high, time, tcB, bar_index, bar_index, time, time, time + tfMs, false, 0, na, false" + keep +
+              "        f_insertLiq(KD_SSL, SRC_SWING, timeframe.in_seconds(), low, time, tcB, bar_index, bar_index, time, time, time + tfMs, false, 0, na, false" + keep)
     out["pc3"] = pc3
     # PC-HD8: sticky point levels confirmed on bars < 50 skip the sweep transition
     out["hd8"] = rep(src, "    if this.tradedBy(hi, lo)\n        if this.isZone()\n",
@@ -87,18 +104,32 @@ def build(src):
     # trim and the room rule)
     c16 = rep(src, CAP, "const int   POOL_CAP    = 16          // lqPool, live candidates (DOL §3.4; v2 poolMax)  // PLANTED cap 16 for PC-HD7 and its twin alike (scratch only)\n")
     out["unmodc16"] = c16
-    out["hd7c16"] = rep(c16, "            if l.id != keepId and (wI < 0 or d > wD or (d == wD and l.keyAbove(lqPool.get(wI))))\n",
-                        "            if l.id != keepId and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)\n")
+    if s10:
+        out["hd7c16"] = rep(c16, "            if l.id != keepA and l.id != keepB and (wI < 0 or d > wD or (d == wD and l.keyAbove(lqPool.get(wI))))\n",
+                            "            if l.id != keepA and l.id != keepB and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)\n")
+    else:
+        out["hd7c16"] = rep(c16, "            if l.id != keepId and (wI < 0 or d > wD or (d == wD and l.keyAbove(lqPool.get(wI))))\n",
+                            "            if l.id != keepId and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)\n")
     # D1 (the ruling checker's defect): the first bar's time leaks into target eligibility. A var initialised on the
     # chart's first bar holds that bar's time (the role firstBarTime would play); the nearest in-band candidate must
     # have formed at or after it.
-    d1 = rep(src, "var int   challId     = -1\n",
-             "var int   challId     = -1\nvar int   pcFirst     = time  // PLANTED D1 (scratch only; the chart's first bar time)\n")
-    out["d1"] = rep(d1, "            if lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD\n",
-                    "            if lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD and lv.formT >= pcFirst  // PLANTED D1 (scratch only)\n")
+    if s10:
+        d1 = rep(src, "var int          leadSide = 0\n",
+                 "var int          leadSide = 0\nvar int          pcFirst  = time  // PLANTED D1 (scratch only; the chart's first bar time)\n")
+        out["d1"] = rep(d1, "                if l.dAtr >= BAND_LO and l.dAtr <= BAND_HI\n",
+                        "                if l.dAtr >= BAND_LO and l.dAtr <= BAND_HI and l.formT >= pcFirst  // PLANTED D1 (scratch only)\n")
+    else:
+        d1 = rep(src, "var int   challId     = -1\n",
+                 "var int   challId     = -1\nvar int   pcFirst     = time  // PLANTED D1 (scratch only; the chart's first bar time)\n")
+        out["d1"] = rep(d1, "            if lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD\n",
+                        "            if lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD and lv.formT >= pcFirst  // PLANTED D1 (scratch only)\n")
     # D2 (the ruling checker's defect): the 2-bar challenger counter advances only on an even bar_index
-    out["d2"] = rep(src, "    challN  := leads and bId == challId ? challN + 1 : leads ? 1 : 0\n",
-                    "    challN  := leads and bId == challId ? (bar_index % 2 == 0 ? challN + 1 : challN) : leads ? 1 : 0  // PLANTED D2 (scratch only)\n")
+    if s10:
+        out["d2"] = rep(src, "                nCh := not na(kK) and c.sameKey(kK, kT, kF) ? ch + 1 : 1\n",
+                        "                nCh := not na(kK) and c.sameKey(kK, kT, kF) ? (bar_index % 2 == 0 ? ch + 1 : ch) : 1  // PLANTED D2 (scratch only)\n")
+    else:
+        out["d2"] = rep(src, "    challN  := leads and bId == challId ? challN + 1 : leads ? 1 : 0\n",
+                        "    challN  := leads and bId == challId ? (bar_index % 2 == 0 ? challN + 1 : challN) : leads ? 1 : 0  // PLANTED D2 (scratch only)\n")
     return out
 
 
@@ -178,7 +209,7 @@ def main(argv):
         return 2
     os.makedirs(opt["out"], exist_ok=True)
     man = {"base": opt["base"], "base_sha256": hashlib.sha256(src.encode()).hexdigest(), "builder": "apex/APEX_TESTS/phase5/t5/mk_controls.py",
-           "variants": {}}
+           "era": era(src), "variants": {}}
     for k, (text, ent) in built.items():
         path = os.path.join(opt["out"], k + ".pine")
         with open(path, "w", encoding="utf-8") as f:

@@ -4,8 +4,11 @@ VALIDATION_PLAN DEV-50, DEV-52; STEP_LOG "FOLLOW-UP for the S9 fixer" item 7).
 
 Run: python -I apex/APEX_TESTS/phase5/t5/test_mk_controls.py   (the Phase 5 venv; pure standard library)
 
-The real engine (apex/APEX_ULTIMATE.pine) is the base: every anchor must occur in it exactly once, and the controls
-the lead built (t5_analysis/lead/mk_controls.py) must come out byte-identical, so that their runs keep their keys.
+The real engine (apex/APEX_ULTIMATE.pine, the S10 era) and the S9 snapshot (apex/APEX_TESTS/phase5/snapshots/S9.pine,
+the S9 era) are the bases: every anchor must occur in each exactly once. On the S9 snapshot the controls the lead built
+(t5_analysis/lead/mk_controls.py) must come out byte-identical, so that their runs keep their keys; on the S10 engine
+the planted lines of PC-1, PC-5, PC-HD5, PC-HD8 and the cap are the lead's, and PC-3, PC-HD7, D1 and D2 are the same
+defects on S10's anchors.
 """
 import hashlib
 import importlib.util
@@ -21,6 +24,7 @@ import mk_controls as M  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 ENGINE = os.path.join(ROOT, "apex", "APEX_ULTIMATE.pine")
+S9SNAP = os.path.join(ROOT, "apex", "APEX_TESTS", "phase5", "snapshots", "S9.pine")
 LEAD = os.path.join(HERE, "..", "t5_analysis", "lead", "mk_controls.py")
 ALL_IDS = ["PC-1", "PC-3", "PC-5", "PC-HD5", "PC-HD7", "PC-HD8", "D1", "D2"]
 
@@ -30,11 +34,20 @@ def read(path):
         return f.read()
 
 
+def planted(base, text):
+    return [ln for ln in text.splitlines() if ln not in set(base.splitlines())]
+
+
 class TestBuild(unittest.TestCase):
+    """The S10 engine (the gate's base from S10 on)."""
+
     @classmethod
     def setUpClass(cls):
         cls.src = read(ENGINE)
         cls.files = M.build(cls.src)
+
+    def test_era(self):
+        self.assertEqual(M.era(self.src), "S10")
 
     def test_every_variant_is_built(self):
         self.assertEqual(sorted(self.files), sorted(M.MANIFEST))
@@ -57,6 +70,41 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(M.line_delta(self.src, self.files["unmodc16"]), (1, 1))
         self.assertIn("const int   POOL_CAP    = 16 ", self.files["unmodc16"])
         self.assertIn("const int   POOL_CAP    = 16 ", self.files["hd7c16"])
+
+    def test_d1_and_d2_text(self):
+        d1, d2 = self.files["d1"], self.files["d2"]
+        self.assertIn("var int          pcFirst  = time  // PLANTED D1", d1)
+        self.assertIn("if l.dAtr >= BAND_LO and l.dAtr <= BAND_HI and l.formT >= pcFirst  // PLANTED D1", d1)
+        self.assertEqual(M.line_delta(self.src, d1), (2, 1))
+        self.assertIn("(bar_index % 2 == 0 ? ch + 1 : ch) : 1  // PLANTED D2", d2)
+        self.assertEqual(M.line_delta(self.src, d2), (1, 1))
+
+    def test_pc3_and_hd7_keep_both_protected_ids(self):
+        pc3 = planted(self.src, self.files["pc3"])
+        self.assertEqual(sum(1 for ln in pc3 if ln.rstrip().endswith("false, 0, na, false, -1, -1)")), 2)
+        hd7 = planted(self.files["unmodc16"], self.files["hd7c16"])
+        self.assertEqual(hd7, ["            if l.id != keepA and l.id != keepB and wI < 0  // PLANTED PC-HD7 (scratch only; oldest first)"])
+
+    def test_other_planted_lines_are_the_leads(self):
+        s9 = read(S9SNAP)
+        f9 = M.build(s9)
+        for k in ("pc1", "pc5", "hd5", "hd8", "unmodc16"):
+            self.assertEqual(planted(self.src, self.files[k]), planted(s9, f9[k]), k)
+        # PC-3: the lead's lines with the second protected id
+        self.assertEqual(planted(self.src, self.files["pc3"]),
+                         [ln.replace("false, -1)", "false, -1, -1)") for ln in planted(s9, f9["pc3"])])
+
+
+class TestBuildS9(unittest.TestCase):
+    """The S9 snapshot: the lead's controls byte-identical (their run keys unchanged)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = read(S9SNAP)
+        cls.files = M.build(cls.src)
+
+    def test_era(self):
+        self.assertEqual(M.era(self.src), "S9")
 
     def test_d1_and_d2_text(self):
         d1, d2 = self.files["d1"], self.files["d2"]
@@ -119,6 +167,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(m["variants"]["hd7c16"]["datasets"], ["NQ60"])
         self.assertEqual(m["variants"]["d1"]["datasets"], ["NQ60", "ES5"])
         self.assertEqual(m["variants"]["unmod"]["sha256"], m["base_sha256"])
+        self.assertEqual(m["era"], "S10")
 
     def test_subset_includes_twins(self):
         out = os.path.join(self.dir, "sub")

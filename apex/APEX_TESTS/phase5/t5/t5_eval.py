@@ -11,35 +11,50 @@ The rule text is VALIDATION_PLAN DEV-50 as corrected by DEV-52 (S does not chain
 also FAILS when it leaves an unattributed target disagreement j >= 13 on a bar where the unmodified copy has none).
 Pure standard library. Run it with the Phase 5 venv: python -I apex/APEX_TESTS/phase5/t5/t5_eval.py ...
 
-Inputs. run_pinets.mjs outputs (JSON) of the script with apex/APEX_TESTS/phase5/probes/S9_t5_probe.pine appended:
-one full run (chart bar 0) and one later run per skip, on the same chart file, plus that chart file (the --data CSV:
-time in epoch ms, open, high, low, close). The probe's plot titles are listed in its header. The later run must be a
-suffix of the full run's bars (same last bar).
+Inputs. run_pinets.mjs outputs (JSON) of the script with the T5 probe appended (apex/APEX_TESTS/phase5/probes/
+S10_t5_probe.pine from S10 on; S9_t5_probe.pine at S9): one full run (chart bar 0) and one later run per skip, on the
+same chart file, plus that chart file (the --data CSV: time in epoch ms, open, high, low, close). The probe's plot
+titles are listed in its header. The later run must be a suffix of the full run's bars (same last bar).
+
+Probe layouts (detected per run; both runs of a pair must share one):
+  R-93 (S10 probe, "t5 ruleset" = 93)  selection inputs per side sigma (ARCH §20.2 R-93): T (the shown DOL), Tu / Td
+                     (T+ / T-), Cu / Cd (c+ / c-, the nearest in-band live candidate), Ku / Kd (the stored challenger
+                     kappa, its fields c's); per-side near sets t5 nqU<i> / nkU<i>, t5 nqD<i> / nkD<i> (K = the smaller
+                     slot count of the two sides) with n+ / n- (t5 nsUp, t5 nsDn; n_sigma > K is that side's overflow);
+                     rule codes 1 registry re-entry, 2 park re-entry, 3 ejection; t5 mintick decodes nq's price ticks.
+  S9 (no "t5 ruleset")  selection inputs T, N, C; one near set t5 nq<i> / nk<i> with t5 nsN; rule codes 1 ejection,
+                     2 registry re-entry, 3 park re-entry.
 
 Definitions (j is a later-run bar index; T0 is the later run's first bar time; "same" is repaint_test.mjs's
 comparison: |a - b| <= 1e-9 * max(1, |a|, |b|), na equals na only):
-  selection inputs   T (displayed target), N (nearest in-band live candidate), C (2-bar challenger) of each run
-  wS                 chart swing (src 0): the time of the chart bar SW_P = 5 bars before formT; chart FVG (src 13,
-                     kind 2 or 3): one bar before formT; any other object: its wT0 (R-67 "Terms")
+  selection inputs   the layout's tags (R-93: T, Tu, Td, Cu, Cd, Ku, Kd; S9: T, N, C) of each run
+  wS                 chart swing (src 0 or 14): the time of the chart bar SW_P = 5 bars before formT; chart FVG (src 13,
+                     kind 2 or 3): one bar before formT; OB, breaker and opening gap (kind 4, 5, 10; OFF, outside
+                     parity scope): none, so never P; any other object: its wT0 (R-67 "Terms", R-93 "Window start")
   W                  j < 13
   P                  an input of either run on j or j - 1 with wS < T0, (i) whose (src, kind, state, price) identity
                      (the probe's q) is absent from the OTHER run's near set on that bar, and (ii) that is live by the
                      holding run's own bars from max(confT, that run's first bar) to j (also when the input was found
                      on j - 1; R-67 "between its arrival ... and j"): a point level not traded
                      through (high > P above, low < P below), a zone not delivered at its CE (high >= CE above,
-                     low <= CE below). A chart-sourced input (src in CHART_SRC) with wS < T0 in the LATER run is a
-                     defect, never P (counted and reported). A near-set overflow (nsN > K) on the other run's bar
-                     leaves that input unusable (fail-closed).
+                     low <= CE below). A chart-only input (a chart swing or a chart FVG, R-67) with wS < T0 in the
+                     LATER run is a defect, never P (counted and reported); a session, range, period, STF or HTF
+                     level cut by the start is not (R-93 "wT0 = formT"). The other run's near set is the input's
+                     side's (R-93; S9: the one set); its overflow leaves that input unusable (fail-closed).
   U                  a recorded decision on bar x0 of run R (probe records; rN > M is an overflow: unrecorded), whose
                      unit equals R's atrE recomputed from OHLC from R's first bar (1e-9 relative), with the other run
                      O's recomputed atrE > 0 and equal to O's exported atrE on that bar (1e-9 relative; a mismatch in
                      either run counts as a record unit mismatch), and whose outcomes straddle the threshold: ejection raw/unit > 15 and
-                     raw/atrE_O <= 15 (the keeper is O); re-entry (registry rule 2, park rule 3) raw/unit <= 10 and
-                     raw/atrE_O > 10 on a bar where both runs ran that re-entry pass (the keeper is R). The object
-                     (its packed key hid) is then a cause on any bar j >= x0 where it is a selection input of either
-                     run on j or j - 1 and the keeper holds it there (it is the keeper's input, or its key is in the
-                     keeper's near-set keys nk). Reported, not gating: records on a bar whose pass flag (t5 ejRan,
-                     t5 regRan, t5 parkRan) is 0 in that run, a hook inconsistency, and the keeper's t5 ejRan on x0.
+                     raw/atrE_O <= 15 (the keeper is O); re-entry (registry or park, by the layout's rule codes)
+                     raw/unit <= 10 and raw/atrE_O > 10 on a bar where both runs ran that re-entry pass (the keeper
+                     is R). The object (its packed key hid) is then a cause on any bar j >= x0 where it is a
+                     selection input of either run on j or j - 1 and the keeper holds it there (it is the keeper's
+                     input, or its key is in the keeper's near-set keys nk of its side). R-93 layout: the keeper must
+                     also hold it at the record's price P (tick-exact: its input price, or the price ticks of the
+                     near-set slot with that key), so both runs read the same raw quantity abs(P - C) (STEP_LOG S9
+                     fix-review residual 1); a hold at another price is not U (counted). Reported, not gating:
+                     records on a bar whose pass flag (t5 ejRan, t5 regRan, t5 parkRan) is 0 in that run, a hook
+                     inconsistency, and the keeper's t5 ejRan on x0.
   S                  a disagreement <= 2 bars after a bar of the same episode attributed by W, P or U (not by S)
   lagged plot        "Swept DOL Price" on j is attributed iff "DOL Price" on j - 1 is
   verdict (targets)  tail agreement >= 98 % over the last 1,000 bars (all disagreements); the unattributed
@@ -58,8 +73,8 @@ Control stage (milestone mode). Every control runs on the same files and skips a
 the unmodified copy, or for PC-HD7 the unmodified copy with the same lowered pool cap). A control is DETECTED at a
 (file, skip) when its verdict fails there, or when a target plot has an unattributed disagreement j >= 13 on a bar
 where the twin has none. It FAILS (as required) when it is detected at one (file, skip) or more. It is NOT EXERCISED
-when its selection inputs (T, N, C: key and (src, kind, state, price)) never differ from the twin's in any of its
-runs. The stage passes only when every control FAILS and is exercised, and every twin and the unmodified copy PASS;
+when its selection inputs (the layout's tags: key and (src, kind, state, price); R-93 also the challenger counts
+ch+ / ch-) never differ from the twin's in any of its runs. The stage passes only when every control FAILS and is exercised, and every twin and the unmodified copy PASS;
 otherwise the milestone is blocked and the result goes to the architect (the rule is never widened here).
 
 CLI:
@@ -95,10 +110,17 @@ HID_MAX = 2.0 ** 53
 SRC_SWING, SRC_IMB = 0, 13
 FVG_KINDS = {2, 3}
 ZONE_KINDS = {2, 3, 4, 5}
-# objects built from the chart's own bars (swings, ASIA, LDN, NYAM, NYPM, CUSTOM, OR sessions, range edges,
-# imbalances, internal swings): one with wS < T0 cannot exist in a later run (R-67 P)
-CHART_SRC = {0, 3, 4, 5, 9, 10, 11, 12, 13, 14}
-INPUT_TAGS = ("T", "N", "C")
+# R-67 names only chart swings and chart FVGs as chart-only: one with wS < T0 cannot exist in a later run (a defect,
+# never P). Sessions, OR, NR7 range edges, periods, STF and HTF levels cut by the start are windowed (wS = wT0, R-93) and
+# can be P (STEP_LOG S9 fix-review residual 2, aligned at S10). Chart FVG = src 13 with kind 2 or 3 (see chart_only).
+CHART_SRC = {0, 14}
+NO_WS_KINDS = {4, 5, 10}     # OB, breaker, opening gap: OFF, outside parity scope, no wS, never P (R-93)
+INPUT_TAGS = ("T", "N", "C")                                 # the S9 probe's selection inputs
+R93_TAGS = ("T", "Tu", "Td", "Cu", "Cd", "Ku", "Kd")         # the S10 probe's, per side (R-93)
+ALL_TAGS = ("T", "N", "C", "Tu", "Td", "Cu", "Cd", "Ku", "Kd")
+RULES_S9 = {1: "eject", 2: "reentry", 3: "park"}             # the S9 hooks' rule codes
+RULES_R93 = {1: "reentry", 2: "park", 3: "eject"}            # R-93's: 1 registry re-entry, 2 park re-entry, 3 ejection
+PASS_FLAG = {"eject": "t5 ejRan", "reentry": "t5 regRan", "park": "t5 parkRan"}
 INPUT_FIELDS = ("hid", "q", "kind", "src", "side", "keyTk", "formT", "wT0", "price", "ce", "confT", "st")
 INT_FIELDS = ("kind", "src", "side", "keyTk", "formT", "wT0", "confT", "st")
 REC_FIELDS = ("rule", "hid", "raw", "unit", "px")
@@ -227,15 +249,34 @@ class Run:
         if i0 is None or chart.t[i0:i0 + self.n] != list(self.times):
             raise EvalError(f"{name}: its bars are not a contiguous slice of {chart.name}")
         self.i0, self.t0 = i0, self.times[0]
-        self.K = 0
-        while f"t5 nq{self.K}" in self.P:
-            self.K += 1
+        rs = next((v for v in self.P.get("t5 ruleset", []) if v is not None), None)
+        self.r93 = rs is not None and int(rs) == 93
+        self.layout = "R-93" if self.r93 else "S9"
+        self.rules = RULES_R93 if self.r93 else RULES_S9
+        self.tags = R93_TAGS if self.r93 else INPUT_TAGS
+        self.mintick = next((v for v in self.P.get("t5 mintick", []) if v is not None and v > 0), None)
         self.M = 0
         while f"t5 r{self.M} rule" in self.P:
             self.M += 1
-        need = [f"t5 {t} {f}" for t in INPUT_TAGS for f in INPUT_FIELDS] + [f"t5 nk{i}" for i in range(self.K)] + \
-            ["t5 nsN", "t5 rN", "t5 regRan", "t5 parkRan", "t5 ejRan", "t5 atr14", "t5 atr200", "t5 atrE"]
+        if self.r93:
+            ku = kd = 0
+            while f"t5 nqU{ku}" in self.P:
+                ku += 1
+            while f"t5 nqD{kd}" in self.P:
+                kd += 1
+            self.K = min(ku, kd)
+            ns_need = [f"t5 nk{sd}{i}" for sd in "UD" for i in range(self.K)] + ["t5 nsUp", "t5 nsDn", "t5 nsN", "t5 chUp",
+                                                                               "t5 chDn", "t5 mintick"]
+        else:
+            self.K = 0
+            while f"t5 nq{self.K}" in self.P:
+                self.K += 1
+            ns_need = [f"t5 nk{i}" for i in range(self.K)] + ["t5 nsN"]
+        need = [f"t5 {t} {f}" for t in self.tags for f in INPUT_FIELDS] + ns_need + \
+            ["t5 rN", "t5 regRan", "t5 parkRan", "t5 ejRan", "t5 atr14", "t5 atr200", "t5 atrE"]
         miss = [k for k in need if k not in self.P]
+        if self.r93 and self.mintick is None:
+            miss.append("t5 mintick (> 0)")
         if miss or self.K < K_MIN or self.M < M_MIN:
             raise EvalError(f"{name}: not a T5 probe run (K = {self.K} near-set slots, need >= {K_MIN}; M = {self.M} "
                             f"record slots, need >= {M_MIN}; missing {miss[:4]})")
@@ -258,13 +299,47 @@ class Run:
             self._inp[key] = d
         return self._inp[key]
 
-    def nearset(self, x):
-        """(q identities, keys) of the bar's near set, or None on an overflow (unrecorded)."""
-        n = self.P["t5 nsN"][x]
+    def _side(self, sd, x):
+        """R-93 layout: the (q, key) slots of side sd ("U" or "D") on bar x, or None on that side's overflow."""
+        n = self.P["t5 nsUp" if sd == "U" else "t5 nsDn"][x]
         if n is None or int(n) > self.K:
             return None
-        n = int(n)
-        return ({self.P[f"t5 nq{i}"][x] for i in range(n)}, {self.P[f"t5 nk{i}"][x] for i in range(n)})
+        return [(self.P[f"t5 nq{sd}{i}"][x], self.P[f"t5 nk{sd}{i}"][x]) for i in range(int(n))]
+
+    def slots(self, x, side=None):
+        """The near-set slots (q, key) on bar x: R-93, of the given side (1 or -1; None: both sides); S9, the one set.
+        None on an overflow (unrecorded; R-93: of a side read)."""
+        if not self.r93:
+            n = self.P["t5 nsN"][x]
+            if n is None or int(n) > self.K:
+                return None
+            return [(self.P[f"t5 nq{i}"][x], self.P[f"t5 nk{i}"][x]) for i in range(int(n))]
+        out = []
+        for sd, sg in (("U", 1), ("D", -1)):
+            if side in (1, -1) and side != sg:
+                continue
+            s = self._side(sd, x)
+            if s is None:
+                return None
+            out += s
+        return out
+
+    def nearset(self, x, side=None):
+        """(q identities, keys) of the bar's near set (R-93: of the given side), or None on an overflow (unrecorded)."""
+        sl = self.slots(x, side)
+        if sl is None:
+            return None
+        return ({q for q, _ in sl}, {k for _, k in sl})
+
+    def overflow(self, x):
+        """The bar's near set (either side) is over K."""
+        if not self.r93:
+            n = self.P["t5 nsN"][x]
+            return n is not None and int(n) > self.K
+        return any(v is not None and int(v) > self.K for v in (self.P["t5 nsUp"][x], self.P["t5 nsDn"][x]))
+
+    def ticks(self, price):
+        return None if price is None or self.mintick is None else round(price / self.mintick)
 
     def records(self, x):
         n = self.P["t5 rN"][x]
@@ -302,6 +377,11 @@ DEFAULT_TARGETS = "DOL Price,Swept DOL Price@DOL Price"
 DEFAULT_SEED = "DOL Dist ATR [L2]@DOL Price/atr14"
 
 
+def chart_only(inp):
+    """A chart swing or a chart FVG (R-67): built from the chart's own bars, so it cannot predate a run's first bar."""
+    return inp["src"] in CHART_SRC or (inp["src"] == SRC_IMB and inp["kind"] in FVG_KINDS)
+
+
 def _rel_err(v, r):
     if v is None or r is None:
         return 0.0 if v is None and r is None else 1.0
@@ -326,7 +406,13 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
         for t in gated:
             if t not in R.P:
                 raise EvalError(f"{R.name}: plot {t!r} missing")
-    rep = {"skip": s, "n_later": n, "T0": T0, "chart": chart.name, "within": within, "K": min(F.K, L.K), "M": min(F.M, L.M)}
+    if F.layout != L.layout:
+        raise EvalError(f"the runs use different probe layouts ({F.layout} full, {L.layout} later)")
+    if F.r93 and (F.mintick is None or L.mintick is None or not same(F.mintick, L.mintick)):
+        raise EvalError(f"t5 mintick differs or is missing ({F.mintick} full, {L.mintick} later)")
+    tags, rules = F.tags, F.rules
+    rep = {"skip": s, "n_later": n, "T0": T0, "chart": chart.name, "within": within, "K": min(F.K, L.K), "M": min(F.M, L.M),
+           "layout": F.layout, "tags": list(tags)}
 
     def xr(R, x):            # R-local index of later bar x
         return x + s if R is F else x
@@ -342,22 +428,26 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
     hid_bad = 0
     for R in (F, L):
         for x in range(R.n):
-            for tg in INPUT_TAGS:
+            for tg in tags:
                 h = R.P[f"t5 {tg} hid"][x]
                 if h is not None and abs(h) >= HID_MAX:
                     hid_bad += 1
     rep["hid_not_exact"] = hid_bad
     rep["max_nsN"] = max(int(v or 0) for R in (F, L) for v in R.P["t5 nsN"])
     rep["max_rN"] = max(int(v or 0) for R in (F, L) for v in R.P["t5 rN"])
-    rep["ns_overflow_bars"] = {R.name: sum(1 for v in R.P["t5 nsN"] if v is not None and int(v) > R.K) for R in (F, L)}
+    rep["ns_overflow_bars"] = {R.name: sum(1 for x in range(R.n) if R.overflow(x)) for R in (F, L)}
+    if F.r93:
+        rep["max_ns_side"] = max(int(v or 0) for R in (F, L) for k in ("t5 nsUp", "t5 nsDn") for v in R.P[k])
     rep["rec_overflow_bars"] = {R.name: sum(1 for v in R.P["t5 rN"] if v is not None and int(v) > R.M) for R in (F, L)}
     if "t5 nPool" in F.P and "t5 nPool" in L.P:
         rep["pool_size_differs_bars"] = sum(1 for x in range(n) if F.P["t5 nPool"][s + x] != L.P["t5 nPool"][x])
 
     def wS(inp):
         src, kind, formT = inp["src"], inp["kind"], inp["formT"]
-        if src == SRC_SWING or (src == SRC_IMB and kind in FVG_KINDS):
-            k = SW_P if src == SRC_SWING else 1
+        if kind in NO_WS_KINDS:
+            return None                          # OB, breaker, opening gap: no wS, never P (R-93)
+        if chart_only(inp):
+            k = SW_P if src in CHART_SRC else 1
             i = chart.ix.get(formT)
             if i is None:
                 return None                      # not on the chart axis: cannot be shown (fail-closed)
@@ -389,17 +479,17 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
             if x < 0:
                 continue
             for R, O in ((F, L), (L, F)):
-                for tag in INPUT_TAGS:
+                for tag in tags:
                     inp = R.inp(tag, xr(R, x))
                     if inp is None:
                         continue
                     w = wS(inp)
                     if w is None or not (w < T0):
                         continue
-                    if R is L and inp["src"] in CHART_SRC:
+                    if R is L and chart_only(inp):
                         later_chart_pre.append((j, x, tag, inp["src"], inp["kind"], inp["price"]))
                         continue
-                    ns = O.nearset(xr(O, x))
+                    ns = O.nearset(xr(O, x), inp["side"])
                     if ns is None:
                         p_overflow[0] += 1
                         continue
@@ -412,20 +502,23 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
 
     # ---- U: recorded unit straddles ----
     Uobj, unit_mismatch, rec_overflow = [], 0, set()
-    # Hook consistency (reported, not gating): a record of rule 1/2/3 must sit on a bar whose ejection /
-    # registry re-entry / park re-entry pass ran in that run.
-    pass_flag = {1: "t5 ejRan", 2: "t5 regRan", 3: "t5 parkRan"}
-    rec_without_pass = 0
+    # Hook consistency (reported, not gating): a record must sit on a bar whose pass (ejection / registry re-entry /
+    # park re-entry, by the layout's rule codes) ran in that run.
+    rec_without_pass, rec_bad_rule = 0, 0
     for x in range(n):
         for R, O in ((F, L), (L, F)):
             recs = R.records(xr(R, x))
             if recs is None:
                 rec_overflow.add(x)
                 continue
-            for rule, hid, raw, unit, _px in recs:
+            for rule, hid, raw, unit, px in recs:
                 if None in (rule, hid, raw, unit) or abs(hid) >= HID_MAX:
                     continue
-                if int(rule) in pass_flag and R.P[pass_flag[int(rule)]][xr(R, x)] != 1:
+                kind = rules.get(int(rule))
+                if kind is None:
+                    rec_bad_rule += 1
+                    continue
+                if R.P[PASS_FLAG[kind]][xr(R, x)] != 1:
                     rec_without_pass += 1
                 ur = R.U["atrE"][xr(R, x)]
                 if ur is None or ur <= 0 or abs(unit - ur) > TOL * abs(ur):
@@ -438,19 +531,44 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
                 if _rel_err(O.P["t5 atrE"][xr(O, x)], uo) > TOL:
                     unit_mismatch += 1
                     continue
-                if int(rule) == 1:
+                if kind == "eject":
                     if raw / unit > EJECT and raw / uo <= EJECT:
                         Uobj.append({"rule": "eject", "hid": hid, "x0": x, "keeper": O.name, "ratio": raw / unit, "ratio_other": raw / uo,
-                                     "keeper_ej_ran": O.P["t5 ejRan"][xr(O, x)] == 1})
-                elif int(rule) in (2, 3):
-                    flag = "t5 regRan" if int(rule) == 2 else "t5 parkRan"
+                                     "keeper_ej_ran": O.P["t5 ejRan"][xr(O, x)] == 1, "px": px})
+                else:
+                    flag = PASS_FLAG[kind]
                     if R.P[flag][xr(R, x)] == 1 and O.P[flag][xr(O, x)] == 1 and raw / unit <= REENTRY and raw / uo > REENTRY:
-                        Uobj.append({"rule": "reentry" if int(rule) == 2 else "park", "hid": hid, "x0": x, "keeper": R.name,
-                                     "ratio": raw / unit, "ratio_other": raw / uo})
+                        Uobj.append({"rule": kind, "hid": hid, "x0": x, "keeper": R.name,
+                                     "ratio": raw / unit, "ratio_other": raw / uo, "px": px})
     rep["U_objects"] = Uobj
     rep["record_unit_mismatch"] = unit_mismatch
     rep["records_without_pass_flag"] = rec_without_pass
+    rep["records_unknown_rule"] = rec_bad_rule
     rep["record_overflow_later_bars"] = len(rec_overflow)
+
+    keeper_px_bad = [0]
+
+    def keeper_holds(u, Kp, R, inp, x):
+        """The keeper holds the object on later bar x: it is the keeper's own input, or its key is in the keeper's
+        near-set keys (of the input's side). R-93 layout: at the record's price P, tick-exact (residual 1)."""
+        if R is Kp:
+            px_ok = (not F.r93) or (u["px"] is not None and Kp.ticks(inp["price"]) == Kp.ticks(u["px"]))
+            if not px_ok:
+                keeper_px_bad[0] += 1
+            return px_ok
+        sl = Kp.slots(xr(Kp, x), inp["side"])
+        if sl is None:
+            return False
+        held = [q for q, k in sl if k == u["hid"]]
+        if not held:
+            return False
+        if not F.r93:
+            return True
+        want = Kp.ticks(u["px"]) if u["px"] is not None else None
+        if want is not None and any(q is not None and round(q) % 1000000000 == want for q in held):
+            return True
+        keeper_px_bad[0] += 1
+        return False
 
     def U_cause(j):
         for u in Uobj:
@@ -459,15 +577,11 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
                 if x < u["x0"] or x < 0:
                     continue
                 for R in (F, L):
-                    for tag in INPUT_TAGS:
+                    for tag in tags:
                         inp = R.inp(tag, xr(R, x))
                         if inp is None or inp["hid"] != u["hid"]:
                             continue
-                        holds = R is Kp
-                        if not holds:
-                            ns = Kp.nearset(xr(Kp, x))
-                            holds = ns is not None and u["hid"] in ns[1]
-                        if holds:
+                        if keeper_holds(u, Kp, R, inp, x):
                             return f"U:{u['rule']}@{u['x0']}:{R.name[0].upper()}{tag}"
         return None
 
@@ -586,6 +700,7 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
     rep["later_chart_prestart_inputs"] = len(later_chart_pre)
     rep["later_chart_prestart_sample"] = later_chart_pre[:8]
     rep["p_inputs_skipped_ns_overflow"] = p_overflow[0]
+    rep["U_keeper_price_mismatch"] = keeper_px_bad[0]
     rep["plots"] = plots
     rep["pass"] = all(p["pass"] for p in plots.values())
     return rep
@@ -595,17 +710,27 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
 # the control stage and the milestone
 # ------------------------------------------------------------------------------------------------------------------
 def selection_diff(JA, JB):
-    """Bars where the selection inputs (presence, key, (src, kind, state, price)) of two runs on the same bars differ."""
+    """Bars where the selection inputs (presence, key, (src, kind, state, price); R-93 also the challenger counts) of
+    two runs on the same bars differ. Both runs must carry the same probe tags."""
     PA, PB = JA["plots"], JB["plots"]
     if JA["times"] != JB["times"]:
         raise EvalError("selection_diff: the runs cover different bars")
+    ta = [t for t in ALL_TAGS if f"t5 {t} hid" in PA]
+    tb = [t for t in ALL_TAGS if f"t5 {t} hid" in PB]
+    if ta != tb or not ta:
+        raise EvalError(f"selection_diff: the runs carry different selection inputs ({ta} vs {tb})")
+    extra = [k for k in ("t5 chUp", "t5 chDn") if k in PA and k in PB]
     nb, first = 0, None
     for x in range(len(JA["times"])):
-        for tg in INPUT_TAGS:
-            if PA[f"t5 {tg} hid"][x] != PB[f"t5 {tg} hid"][x] or PA[f"t5 {tg} q"][x] != PB[f"t5 {tg} q"][x]:
-                nb += 1
-                first = x if first is None else first
-                break
+        diff = any(PA[k][x] != PB[k][x] for k in extra)
+        if not diff:
+            for tg in ta:
+                if PA[f"t5 {tg} hid"][x] != PB[f"t5 {tg} hid"][x] or PA[f"t5 {tg} q"][x] != PB[f"t5 {tg} q"][x]:
+                    diff = True
+                    break
+        if diff:
+            nb += 1
+            first = x if first is None else first
     return nb, first
 
 
@@ -653,8 +778,9 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
         out = {"pass": r["pass"], "max_nsN": r["max_nsN"], "max_rN": r["max_rN"], "U_objects": len(r["U_objects"]),
                "later_chart_prestart_inputs": r["later_chart_prestart_inputs"], "unit_recompute_max_rel": r["unit_recompute_max_rel"],
                "ns_overflow_bars": r["ns_overflow_bars"], "rec_overflow_bars": r["rec_overflow_bars"],
-               "record_unit_mismatch": r["record_unit_mismatch"],
-               "records_without_pass_flag": r["records_without_pass_flag"], "plots": {}}
+               "record_unit_mismatch": r["record_unit_mismatch"], "layout": r["layout"],
+               "records_without_pass_flag": r["records_without_pass_flag"], "records_unknown_rule": r["records_unknown_rule"],
+               "U_keeper_price_mismatch": r["U_keeper_price_mismatch"], "plots": {}}
         for k, p in r["plots"].items():
             out["plots"][k] = {kk: vv for kk, vv in p.items() if kk not in ("unatt_bars", "bad_bars", "causes")}
         return out
@@ -719,7 +845,8 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
                     f" dis {p['n_dis']} btc {p['btc_all']}{extra}")
             log(f"  {ds:5s} skip {s:<5d} U objects {[(u['rule'], u['x0'], round(u['ratio'], 3), round(u['ratio_other'], 3)) for u in r['U_objects']][:6]}"
                 f" | max nsN {r['max_nsN']} rN {r['max_rN']} | later chart pre-start inputs {r['later_chart_prestart_inputs']}"
-                f" | records without pass flag {r['records_without_pass_flag']} | unit max rel {r['unit_recompute_max_rel']['full']['atrE']:.1e}/{r['unit_recompute_max_rel']['later']['atrE']:.1e}")
+                f" | records without pass flag {r['records_without_pass_flag']} | keeper price mismatches {r['U_keeper_price_mismatch']}"
+                f" | layout {r['layout']} | unit max rel {r['unit_recompute_max_rel']['full']['atrE']:.1e}/{r['unit_recompute_max_rel']['later']['atrE']:.1e}")
             ok = ok and r["pass"]
     status = "BLOCKED" if blocked else ("PASS" if ok else "FAIL")
     res["blocked"] = blocked
@@ -760,8 +887,9 @@ def main(argv):
                 print(f"{k!r} [{p['class']}]: {'PASS' if p['pass'] else 'FAIL'} | " +
                       ", ".join(f"{kk} {vv}" for kk, vv in p.items() if kk not in ("unatt_bars", "bad_bars", "causes", "class", "pass")))
             print(f"U objects: {r['U_objects'][:8]}")
-            print(f"hooks: record unit mismatches {r['record_unit_mismatch']}, records without their pass flag "
-                  f"{r['records_without_pass_flag']}, max nsN {r['max_nsN']}, max rN {r['max_rN']}")
+            print(f"hooks ({r['layout']} layout): record unit mismatches {r['record_unit_mismatch']}, records without their pass "
+                  f"flag {r['records_without_pass_flag']}, unknown rule codes {r['records_unknown_rule']}, keeper price "
+                  f"mismatches {r['U_keeper_price_mismatch']}, max nsN {r['max_nsN']}, max rN {r['max_rN']}")
             print(f"PAIR (skip {r['skip']}): {'PASS' if r['pass'] else 'FAIL'}")
             out, code = r, 0 if r["pass"] else 1
         else:

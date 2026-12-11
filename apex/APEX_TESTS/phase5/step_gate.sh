@@ -36,8 +36,8 @@
 #               VALIDATION_PLAN DEV-50, DEV-52): t5/mk_controls.py builds the unmodified copy, the planted
 #               controls of field 13 and their twins in $T5_MS_DIR (default $SCR/t5_ms_S<k>); run_pinets.mjs runs each
 #               on the full NQ 1h and ES 5m files (the datasets of the manifest) from bar 0 and from every skip, with
-#               the probe of field 12 appended ($T5_JOBS runs at a time, default 3; a run whose script, probe, tool and
-#               arguments are unchanged is reused); then t5/t5_eval.py milestone (python -I, $T5_PY, default the
+#               the probe of field 12 appended ($T5_JOBS runs at a time, default 3; a run whose script, probe, tool,
+#               arguments and data files (SHA-256) are unchanged is reused); then t5/t5_eval.py milestone (python -I, $T5_PY, default the
 #               apexvenv) runs the control stage first (every control FAILS and is exercised, every twin PASSES) and
 #               then reads the unmodified copy's verdict: attributed targets (field 7), tail-only plots (8), seed-law
 #               plots (10), 2H (6). Output: out/S<k>_ms.txt, out/S<k>_t5.txt, out/S<k>_t5.json
@@ -193,7 +193,10 @@ for v, c in sorted(m["variants"].items()):
       esac
       SK=(); [ "$s" -gt 0 ] && SK=(--skip $s)
       o="$MSD/runs/${v}_${ds}_s${s}"
-      key=$(printf '%s\n' "$(sha $f)" "$(sha $C_PROBE)" "$(sha $VP/run_pinets.mjs)" "${DA[*]} ${SK[*]}" | sha256sum | awk '{print $1}')
+      # the reuse key: script, probe, tool, arguments and the SHA-256 of every data file the run reads (--data and
+      # --lower; STEP_LOG S9 fix-review residual 3, closed at S10)
+      DSH=(); for a in "${DA[@]}"; do [ -f "${a%@*}" ] && DSH+=("$(sha "${a%@*}")"); done
+      key=$(printf '%s\n' "$(sha $f)" "$(sha $C_PROBE)" "$(sha $VP/run_pinets.mjs)" "${DA[*]} ${SK[*]}" "${DSH[@]}" | sha256sum | awk '{print $1}')
       if [ -f "$o.json" ] && [ -f "$o.key" ] && [ "$(cat $o.key)" = "$key" ] && grep -q '^OK PineTS' "$o.log" 2>/dev/null; then nreuse=$((nreuse + 1)); continue; fi
       rm -f "$o.json" "$o.key"
       echo "node $VP/run_pinets.mjs --script $f --append $C_PROBE ${DA[*]} ${SK[*]} --out $o.json > $o.log 2>&1 && echo $key > $o.key" >> "$MSD/jobs.txt"

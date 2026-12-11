@@ -5,7 +5,8 @@ Run: python -I apex/APEX_TESTS/phase5/t5/test_t5_eval.py   (the Phase 5 venv; pu
 
 Every pair is built here from a synthetic chart: a full run (chart bar 0) and a later run (chart bar SKIP) with the
 probe plots of apex/APEX_TESTS/phase5/probes/S9_t5_probe.pine (K = 32 near-set slots, M = 16 record slots) and the
-gated plots. The exported units are the evaluator's own recomputation unless a test breaks them on purpose; the
+gated plots; the R-93 tests (TestR93) use the layout of probes/S10_t5_probe.pine (per-side tags and near sets, R-93
+rule codes, t5 ruleset, t5 mintick). The exported units are the evaluator's own recomputation unless a test breaks them on purpose; the
 recomputation itself is checked against Pine's ta.atr on real runs (STEP_LOG "S9 fix part A").
 """
 import gzip
@@ -128,6 +129,44 @@ class Pair:
 
 def cause(rep, j, plot="DOL Price"):
     return rep["plots"][plot]["causes"].get(str(j))
+
+
+def mk_run93(chart, i0, n, K=32, M=16, target=110.0):
+    """The S10 probe layout (R-93): tags T, Tu, Td, Cu, Cd, Ku, Kd; per-side near sets; t5 ruleset 93; t5 mintick."""
+    J = mk_run(chart, i0, n, K=0, M=M, target=target)
+    P = J["plots"]
+    for tg in E.INPUT_TAGS:
+        for f in E.INPUT_FIELDS:
+            del P[f"t5 {tg} {f}"]
+    for tg in E.R93_TAGS:
+        for f in E.INPUT_FIELDS:
+            P[f"t5 {tg} {f}"] = [None] * n
+    for sd in "UD":
+        for i in range(K):
+            P[f"t5 nq{sd}{i}"], P[f"t5 nk{sd}{i}"] = [None] * n, [None] * n
+    for k in ("t5 chUp", "t5 chDn"):
+        P[k] = [0.0] * n
+    P["t5 ruleset"] = [93.0] * n
+    P["t5 mintick"] = [MINTICK] * n
+    return J
+
+
+def set_ns93(J, x, side, objs, n=None):
+    sd = "U" if side == 1 else "D"
+    for i, o in enumerate(objs):
+        J["plots"][f"t5 nq{sd}{i}"][x] = o["q"]
+        J["plots"][f"t5 nk{sd}{i}"][x] = o["hid"]
+    J["plots"]["t5 nsUp" if side == 1 else "t5 nsDn"][x] = float(len(objs) if n is None else n)
+    J["plots"]["t5 nsN"][x] = (J["plots"]["t5 nsUp"][x] or 0.0) + (J["plots"]["t5 nsDn"][x] or 0.0)
+
+
+class Pair93(Pair):
+    def __init__(self, n_full=1100, early=0, big=10.0):
+        self.L = mk_chart_lists(n_full, early, big)
+        self.chart = chart_of(self.L)
+        self.n = n_full
+        self.F = mk_run93(self.chart, 0, n_full)
+        self.Lr = mk_run93(self.chart, SKIP, n_full - SKIP)
 
 
 class TestBasics(unittest.TestCase):
@@ -293,8 +332,8 @@ class TestP(unittest.TestCase):
         self.assertIsNone(cause(p.ev(), self.J))
 
     def test_zone_ce(self):
-        # a zone is live until delivered at its CE (hi >= CE above)
-        p, _ = self.base(kind=4, price=108.0, ce=112.0)
+        # a zone (an HTF FVG: windowed, wS = wT0) is live until delivered at its CE (hi >= CE above)
+        p, _ = self.base(src=2, kind=2, price=108.0, ce=112.0)
         p.L["h"][30] = 111.75
         p.chart = chart_of(p.L)
         self.assertIsNotNone(cause(p.ev(), self.J))
@@ -805,6 +844,193 @@ class TestControlStage(unittest.TestCase):
             json.dump(L, f)
         self.assertEqual(E.main(["pair", pf, pl, "--data", self.csv]), 1)
         self.assertEqual(E.main(["pair", pf, "--data", self.csv]), 2)
+
+
+class TestR93(unittest.TestCase):
+    """The S10 probe layout (ARCH §20.2 R-93; STEP_LOG S10 items 32 and 35)."""
+    J = 50
+
+    def mk(self):
+        return Pair93(n_full=600, early=SKIP + 5, big=40.0)
+
+    def units_at(self, p, j):
+        return p.F["plots"]["t5 atrE"][p.fx(j)], p.Lr["plots"]["t5 atrE"][j]
+
+    def test_layout_detected_and_identical_pair_passes(self):
+        p = Pair93()
+        r = p.ev()
+        self.assertTrue(r["pass"])
+        self.assertEqual(r["layout"], "R-93")
+        self.assertEqual(r["tags"], list(E.R93_TAGS))
+        self.assertEqual(r["K"], 32)
+
+    def test_mixed_layouts_are_an_error(self):
+        p = Pair93()
+        p.Lr = mk_run(p.chart, SKIP, p.n - SKIP)
+        with self.assertRaises(E.EvalError):
+            p.ev()
+
+    def test_missing_side_slots_or_mintick_is_not_a_probe_run(self):
+        p = Pair93()
+        p.Lr = mk_run93(p.chart, SKIP, p.n - SKIP, K=16)
+        with self.assertRaises(E.EvalError):
+            p.ev()
+        p = Pair93()
+        p.Lr["plots"]["t5 mintick"] = [None] * (p.n - SKIP)
+        with self.assertRaises(E.EvalError):
+            p.ev()
+
+    def test_P_through_each_side_tag(self):
+        for tag, side in (("Tu", 1), ("Td", -1), ("Cu", 1), ("Cd", -1), ("Ku", 1), ("Kd", -1)):
+            p = Pair93()
+            price = 110.0 if side == 1 else 90.0
+            set_inp(p.F, tag, p.fx(self.J), obj(p.chart, side=side, price=price))
+            disagree(p.F, p.Lr, self.J)
+            self.assertTrue(cause(p.ev(), self.J).startswith(f"P:F{tag}:src6"), tag)
+
+    def test_presence_is_read_on_the_inputs_side(self):
+        # the other run holds the same (src, kind, state, price) on side -1 only: absent from its side +1 near set, so P;
+        # held on side +1: not P
+        p = Pair93()
+        o = obj(p.chart)
+        set_inp(p.F, "Tu", p.fx(self.J), o)
+        set_ns93(p.Lr, self.J, -1, [o])
+        disagree(p.F, p.Lr, self.J)
+        self.assertIsNotNone(cause(p.ev(), self.J))
+        set_ns93(p.Lr, self.J, 1, [o])
+        self.assertIsNone(cause(p.ev(), self.J))
+
+    def test_side_overflow_is_fail_closed_on_that_side_only(self):
+        p = Pair93()
+        set_inp(p.F, "Tu", p.fx(self.J), obj(p.chart))
+        disagree(p.F, p.Lr, self.J)
+        set_ns93(p.Lr, self.J, -1, [], n=33)            # side -1 overflows: the side +1 input is still read
+        r = p.ev()
+        self.assertIsNotNone(cause(r, self.J))
+        self.assertEqual(r["ns_overflow_bars"]["later"], 1)
+        set_ns93(p.Lr, self.J, 1, [], n=33)             # side +1 overflows: unusable
+        r = p.ev()
+        self.assertIsNone(cause(r, self.J))
+        self.assertGreater(r["p_inputs_skipped_ns_overflow"], 0)
+
+    def test_rule_codes_are_R93s(self):
+        # rule 3 is the ejection; a rule-1 record (registry re-entry) with an ejection straddle is not U
+        p = self.mk()
+        x0, j = 60, 70
+        uF, uL = self.units_at(p, x0)
+        raw = 15.5 * uL
+        o = obj(p.chart, src=2, form_bar=SKIP + 20, wT0_bar=SKIP + 20, price=CLOSE + raw)
+        set_inp(p.F, "Tu", p.fx(j), o)
+        disagree(p.F, p.Lr, j)
+        p.Lr["plots"]["t5 ejRan"][x0] = 1.0
+        add_rec(p.Lr, x0, 3, o["hid"], raw, uL, o["price"])
+        r = p.ev()
+        self.assertEqual([u["rule"] for u in r["U_objects"]], ["eject"])
+        self.assertTrue(cause(r, j).startswith("U:eject@60:FTu"))
+        self.assertEqual(r["records_without_pass_flag"], 0)
+        p = self.mk()
+        set_inp(p.F, "Tu", p.fx(j), o)
+        disagree(p.F, p.Lr, j)
+        add_rec(p.Lr, x0, 1, o["hid"], raw, uL, o["price"])
+        r = p.ev()
+        self.assertEqual(r["U_objects"], [])
+        self.assertEqual(r["records_without_pass_flag"], 1)       # rule 1 needs t5 regRan
+
+    def test_registry_and_park_reentry_codes(self):
+        for rule, flag, name in ((1, "t5 regRan", "reentry"), (2, "t5 parkRan", "park")):
+            p = self.mk()
+            x0, j = 60, 66
+            uF, uL = self.units_at(p, x0)
+            raw = 9.5 * uF
+            o = obj(p.chart, src=2, form_bar=SKIP + 20, wT0_bar=SKIP + 20, price=CLOSE + raw)
+            add_rec(p.F, p.fx(x0), rule, o["hid"], raw, uF, o["price"])
+            p.F["plots"][flag][p.fx(x0)] = 1.0
+            p.Lr["plots"][flag][x0] = 1.0
+            set_inp(p.F, "Cu", p.fx(j), o)
+            disagree(p.F, p.Lr, j)
+            r = p.ev()
+            self.assertEqual([u["rule"] for u in r["U_objects"]], [name])
+            self.assertTrue(cause(r, j).startswith(f"U:{name}@60:FCu"), name)
+            p.Lr["plots"][flag][x0] = 0.0                  # the other run did not run that pass: not U
+            self.assertEqual(p.ev()["U_objects"], [])
+
+    def test_keeper_price_must_be_the_records(self):
+        # residual 1: the keeper holds the object at the record's P (same raw quantity abs(P - C) in both runs)
+        p = self.mk()
+        x0, j = 60, 70
+        uF, uL = self.units_at(p, x0)
+        raw = 15.5 * uL
+        o = obj(p.chart, src=2, form_bar=SKIP + 20, wT0_bar=SKIP + 20, price=CLOSE + raw)
+        p.Lr["plots"]["t5 ejRan"][x0] = 1.0
+        add_rec(p.Lr, x0, 3, o["hid"], raw, uL, o["price"])
+        moved = dict(o, price=o["price"] + MINTICK)
+        set_inp(p.F, "Tu", p.fx(j), moved)                # the keeper (full) holds it one tick away
+        disagree(p.F, p.Lr, j)
+        r = p.ev()
+        self.assertIsNone(cause(r, j))
+        self.assertGreater(r["U_keeper_price_mismatch"], 0)
+        set_inp(p.F, "Tu", p.fx(j), o)
+        r = p.ev()
+        self.assertTrue(cause(r, j).startswith("U:eject@60:FTu"))
+        self.assertEqual(r["U_keeper_price_mismatch"], 0)
+
+    def test_keeper_price_via_near_set_slot(self):
+        # the object is the later run's input on j; the keeper (full) holds its key in its side +1 near set: the slot's
+        # price ticks must be the record's
+        p = self.mk()
+        x0, j = 60, 70
+        uF, uL = self.units_at(p, x0)
+        raw = 15.5 * uL
+        o = obj(p.chart, src=2, form_bar=SKIP + 20, wT0_bar=SKIP + 20, price=CLOSE + raw)
+        p.Lr["plots"]["t5 ejRan"][x0] = 1.0
+        add_rec(p.Lr, x0, 3, o["hid"], raw, uL, o["price"])
+        set_inp(p.Lr, "Cu", j, o)
+        disagree(p.F, p.Lr, j)
+        moved = dict(o, q=sq(o["src"], o["kind"], o["st"], o["price"] + MINTICK))
+        set_ns93(p.F, p.fx(j), 1, [moved])
+        r = p.ev()
+        self.assertIsNone(cause(r, j))
+        self.assertGreater(r["U_keeper_price_mismatch"], 0)
+        set_ns93(p.F, p.fx(j), 1, [o])
+        self.assertTrue(cause(p.ev(), j).startswith("U:eject@60:LCu"))
+        set_ns93(p.F, p.fx(j), 1, [])
+        set_ns93(p.F, p.fx(j), -1, [o])                   # held on the other side only: not held
+        self.assertIsNone(cause(p.ev(), j))
+
+    def test_session_cut_by_the_start_is_P_not_a_defect(self):
+        # residual 2 (aligned with R-67): a later-run session level (src 3) with wS = wT0 < T0 can be P
+        p = Pair93()
+        set_inp(p.Lr, "Tu", self.J, obj(p.chart, src=3, form_bar=0, wT0_bar=0))
+        disagree(p.F, p.Lr, self.J)
+        r = p.ev()
+        self.assertTrue(cause(r, self.J).startswith("P:LTu:src3"))
+        self.assertEqual(r["later_chart_prestart_inputs"], 0)
+
+    def test_later_chart_fvg_prestart_is_a_defect(self):
+        p = Pair93()
+        set_inp(p.Lr, "Tu", self.J, obj(p.chart, src=13, kind=2, form_bar=SKIP, wT0_bar=SKIP, price=108.0, ce=112.0))
+        disagree(p.F, p.Lr, self.J)
+        r = p.ev()
+        self.assertIsNone(cause(r, self.J))
+        self.assertGreater(r["later_chart_prestart_inputs"], 0)
+
+    def test_ob_has_no_wS(self):
+        p = Pair93()
+        set_inp(p.F, "Tu", p.fx(self.J), obj(p.chart, src=13, kind=4, form_bar=0, wT0_bar=0, price=108.0, ce=112.0))
+        disagree(p.F, p.Lr, self.J)
+        self.assertIsNone(cause(p.ev(), self.J))
+
+    def test_selection_diff_reads_tags_and_challenger_counts(self):
+        p = Pair93()
+        A = mk_run93(p.chart, 0, p.n)
+        B = mk_run93(p.chart, 0, p.n)
+        self.assertEqual(E.selection_diff(A, B), (0, None))
+        B["plots"]["t5 chUp"][7] = 1.0
+        self.assertEqual(E.selection_diff(A, B), (1, 7))
+        set_inp(B, "Kd", 9, obj(p.chart, side=-1, price=90.0))
+        self.assertEqual(E.selection_diff(A, B), (2, 7))
+        with self.assertRaises(E.EvalError):
+            E.selection_diff(A, mk_run(p.chart, 0, p.n))
 
 
 if __name__ == "__main__":

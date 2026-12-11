@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S9. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S10. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -17,8 +17,8 @@
 //  layer (ARCH §2 principle 7, §18): the five pillars and their weights, the
 //  order-flow vector D, killzone affinity, coiling and inducement, the drifting
 //  Probability of Touch, adaptive calibration, the volume-profile path cost and
-//  the "Draw Direction Flip" alert. Target selection is an interim distance rank
-//  until S10 builds the M17 ranking on the frozen prior. S3 added the foundations:
+//  the "Draw Direction Flip" alert. S2 left an interim distance rank, which S10
+//  replaced with the M17 ranking on the frozen prior. S3 added the foundations:
 //  the §01 constants, the typed-number helpers (f_tag, f_fmtProb, f_fmtNum), the
 //  M02 units (ATR14 fixed, ATR100, lvr) and M01 data integrity (GAP, HOLE, the
 //  integrity ring, dataOK, warm-up, data-quality states), and it removed v2's
@@ -86,6 +86,17 @@
 //  context only. M15: the registry snapshot (one typed row per feature, its
 //  data-quality state, directional weight 0). Nothing reads vState yet; from
 //  S14 it blocks markers in EXPANDED and WARMUP, its only use.
+//  S10 built M17 (ARCH §3.1 row 17, §8; MATH F-28-F-35, F-30b; §20.2 R-14-R-24,
+//  R-62, R-63, R-71): the Operating Mode (BALANCED / FAST) and Horizon inputs,
+//  the effective H (Auto: 60, or 20 on 15m-30m in Day Trading) and its derived
+//  constants, the frozen prior of every candidate (RESEARCH on CME index and
+//  energy futures up to 15m at H = 60, else the uncapped p0), the within-side
+//  rank, the best target per side (bestUp / bestDn) with the F-30b challenger
+//  (2 bars in BALANCED, 1 in FAST), the leading side, Approaching (state 5),
+//  M17's reason bits, the Draw Score ring (500 bars, sorted mirror), ETA50 and
+//  the last-bar first-touch race. The single DOL zone shows the leading side's
+//  target with a 2-bar side challenger (ARCH §13.2). M04's trim, room rule and
+//  ejection protect both targets of the previous engine bar (edge E-7).
 //  The "// §NN" markers follow the ARCH §5 layout.
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
@@ -100,17 +111,14 @@
 //  highs and lows, FVGs incl. HTF FVGs, Order Blocks, Breakers) on confirmed bars
 //  and tracks one of them as the active Draw on Liquidity (DOL) zone.
 //
-//  Interim selection (S2, replaced by M17 in S10): d = distance from the close to
-//  the level in chart ATR. A level is a candidate when it is in a live-target
-//  state (4 Active, 5 Approaching, 6 Touched, 11 Partially consumed; an imbalance
-//  is Active only once outside its origin lockout) and 0.25 <= d <= 6 (ARCH §8.1,
-//  §20.2 R-15; state 5 is derived by M17 from S10); the
-//  rank key is score = -d, so the nearest candidate on either side ranks first.
-//  A nearer challenger replaces the committed target after leading for two
-//  confirmed bars. The committed target is kept while 0 < d <= 6.6 (also below
-//  0.25 ATR, so it never swaps just before it is hit; APEX_DOL_SPECIFICATION
-//  §8.3); outside the band it ranks at the clamped distance. No score, weight or
-//  probability is computed.
+//  Selection (M17, S10): d = abs(P - C) / ATR14. Per side, the candidates in a
+//  live-target state (4 Active, 5 Approaching, 6 Touched, 11 Partially consumed;
+//  an imbalance is Active only once outside its origin lockout) with
+//  0.25 <= d <= 6 are ranked by the frozen prior pPrior (descending; ties by d,
+//  then key), which is the distance order. Each side's best target is kept while
+//  0 <= d <= 6.6 until a better-ranked candidate leads for 2 confirmed bars
+//  (BALANCED; 1 in FAST). No score or weight enters the rank; the prior is a K3
+//  estimate, shown only through its Draw Score rank (K2).
 //
 //  Repaint design (not yet audited): structure, lifecycle, selection, ledger,
 //  iFVG and breaker logic run only on confirmed bars with valid data (barstate.isconfirmed
@@ -501,8 +509,9 @@ const float AUC_VA     = 0.70
 const int   AUC_CAP    = 1440         // chart bars kept per trading day (one day of 1m bars)
 // M15 Feature Registry (ARCH §3.1 row 15, §6.1, §7.5; FEATURE_REGISTRY §10.3): the row indices of fxReg, the on-chart
 // snapshot's ● rows. M15 writes the rows of M01-M14 and M16 at engine step E9 (ARCH §3.1 row 15, §3.2); a row owned
-// by M17-M22 is written by its own module (HTF-03 by M18 at E11). The rows of M17, M20, M21 and M22 (NRM-07, DOL-01,
-// DOL-06, DOL-07, FC-03-FC-06, RSK-02, RSK-04, RSK-09, CAL-04) join the build list with their modules (S10-S13).
+// by M17-M22 is written by its own module (HTF-03 by M18 at E11; NRM-07, DOL-01, DOL-06 and DOL-07, one row per side,
+// by M17 at E10 from S10). The rows of M20, M21 and M22 (FC-03-FC-06, RSK-02, RSK-04, RSK-09, CAL-04) join the build
+// list with their modules (S11-S13).
 const int   FX_A      = 0             // NRM-02 A = ATR14
 const int   FX_ABAR   = 1             // NRM-03 Ā = ATR100
 const int   FX_LVR    = 2             // NRM-05 lvr
@@ -522,7 +531,54 @@ const int   FX_SLOT   = 15            // SES-01 slot index
 const int   FX_THINW  = 16            // SES-03 THIN_WINDOW
 const int   FX_BRK    = 17            // SES-04 scheduled breaks in the plan horizon
 const int   FX_EVT    = 18            // INT-02 event-window state of the decision bar
-const int   FX_N      = 19
+const int   FX_DUP    = 19            // NRM-07 d of T₊ (bestUp), chart ATR14 (written by M17 at E10)
+const int   FX_DDN    = 20            // NRM-07 d of T₋ (bestDn)
+const int   FX_PUP    = 21            // DOL-01 pPrior of T₊
+const int   FX_PDN    = 22            // DOL-01 pPrior of T₋
+const int   FX_DSUP   = 23            // DOL-06 Draw Score of T₊
+const int   FX_DSDN   = 24            // DOL-06 Draw Score of T₋
+const int   FX_PDUP   = 25            // DOL-07 p_disp of T₊ (= pPrior until M21's shifts, S12)
+const int   FX_PDDN   = 26            // DOL-07 p_disp of T₋
+const int   FX_N      = 27
+
+// M17 DOL Ranking (S10; ARCH §8.2-§8.5, §12.4, §13.2; MATH F-28-F-35, F-30b; DOL §8-§10; §20.2 R-14-R-24, R-37, R-62,
+// R-63). The RESEARCH cell is E3 B.7's 5m-like curve, side term 0: η = PR_B0 + PR_B1·ln d̃ + PR_B2·(ln d̃)² + PR_BL·lvr
+// with d̃ = clamp(d, 0.25, 6) (ARCH §8.2). The NONE cell is p₀(d̃, H) = 2·Φ(−d̃ / (σ₁·√H)) with the per-bar sd
+// σ₁ = 0.625 ATR (E4 R4; MATH F-28). No cell is VALIDATED at launch: the VALIDATED table (§11 prValid) has zero rows.
+const float PR_B0        = 1.548
+const float PR_B1        = -1.053
+const float PR_B2        = -0.174
+const float PR_BL        = -0.573
+const float SIGMA1       = 0.625
+const int   CELL_NONE    = 0
+const int   CELL_RES     = 1
+const int   CELL_VAL     = 2
+// leadSide and the challenger compare priors with a 1e-6 margin (MATH F-30b, F-31; R-17); the incumbent is retained
+// while 0 <= d <= RETAIN_HI, d = 0 included (R-16); Imminent: d <= 0.18 ATR (DOL §8.5, §12.3)
+const float LEAD_EPS     = 1e-6
+const float RETAIN_LO    = 0.0
+const float IMMINENT_ATR = 0.18
+// RC_PRIOR_SWEEP: a 7b or 8 event of the side within the last 24 engine bars (R-14, R-92)
+const int   SWEEP_BARS   = 24
+// The Draw Score ring (ARCH §8.4; R-18): one slot per bar after warm-up for the last 500 bars, both sides (<= 1,000
+// values); DS needs >= 100 values. η* = logit(clamp(pPrior, LOGIT_EPS, 1 − LOGIT_EPS)) in both cells.
+const int   DS_RING      = 500
+const int   DS_MIN       = 100
+const float LOGIT_EPS    = 1e-6
+// The Classic zone's side challenger: another leading side takes over after 2 consecutive engine bars, in any mode
+// (ARCH §13.2; R-19)
+const int   CZ_BARS      = 2
+// ETA50 (MATH F-35; R-63): the grid int, ETA_GT120 = "> 120 bars" (a censored label: never averaged or plotted as bars)
+const int   ETA_GT120    = 999
+// tgtChgWhy (R-21, R-62): 1 first target, 2 lifecycle (7b, 8, 12, or 13 by a segment break), 3 ejected (13), 4 trimmed
+// (14), 5 the d band only (st still 4/5/6/11, d outside [0, 6.6]), 6 challenger, 7 unexplained (never expected)
+const int   WHY_FIRST    = 1
+const int   WHY_LIFE     = 2
+const int   WHY_EJECT    = 3
+const int   WHY_TRIM     = 4
+const int   WHY_BAND     = 5
+const int   WHY_CHAL     = 6
+const int   WHY_UNEXPL   = 7
 
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
@@ -547,8 +603,16 @@ const string G_ADV   = "Advanced / Research"
 // ── ① Quick setup ─────────────────────────────────────────────────────────────
 // Trading style (ARCH §17.2; DOL_V2_MIGRATION M005): a data template, not a code path. S4 wires its context rows; the
 // later steps add its other data (liquidity-source defaults S7, Auto horizon S10, cost context S13).
+// Operating mode (ARCH §12.4, §17.1): S10 wires the challenger (BALANCED 2 bars, FAST 1; MATH F-30b); S14 adds the
+// marker confirmation. Neither mode changes a probability, a Draw Score or a record.
+string modeIn  = input.string("BALANCED", "Operating Mode", options = ["BALANCED", "FAST"], group = G_QUICK, display = display.none,
+  tooltip = "BALANCED: fewer, later markers; in testing the net result per trade was about the same as FAST on average: the later entry gives back what the confirmation selects. Neither mode is more accurate.\nFAST: earlier markers.\nThe best target per side changes after a challenger leads for 2 bars in BALANCED, 1 in FAST.")
 string styleIn = input.string("Day Trading", "Trading Style", options = ["Day Trading", "Scalping", "Swing", "Custom"], group = G_QUICK,
   tooltip = "Context rows of the Timeframe table (HTF structure / STF context / EXE confirmation), also the HTF and STF liquidity sources.\nDay Trading: D / 4H / 1H\nScalping: 1H / 15m / 5m\nSwing: W / D / 4H\nCustom: the Custom Timeframes rows (default 4H / 1H / 15m).\nA row at or below the chart timeframe is not used and reads N/A.", display = display.none)
+// Horizon (ARCH §17.3; RT_pine P-19): one constant options list holds E17's fitted grid. 5 and 10 take effect only in
+// the Custom style; with any other style the chart uses 20 and the bias table says why (amber note).
+string hIn     = input.string("Auto", "Horizon", options = ["Auto", "20", "40", "60", "80", "100", "120", "5 (Custom style)", "10 (Custom style)"], group = G_QUICK, display = display.none,
+  tooltip = "Forecast horizon in chart bars (E17's fitted grid).\nAuto: 60, or 20 on 15m-30m charts in the Day Trading style.\n5 and 10 apply only with Trading Style = Custom; otherwise the chart uses 20.")
 
 // ── ⑦ Custom timeframes ───────────────────────────────────────────────────────
 // Rows renamed HTF structure / STF context / EXE confirmation (DOL_V2_MIGRATION M006, M008). biasLen ("MTF Pivot
@@ -725,11 +789,26 @@ color cHdrTx  = color.from_gradient(0.835, 0.0, 1.0, cPanel, cText)
 bool  lightBg = color.r(chart.bg_color) + color.g(chart.bg_color) + color.b(chart.bg_color) > 382.5
 
 // ── Derived constants ─────────────────────────────────────────────────────────
-// Ledger horizon in bars: v2's PoT Horizon default, fixed now that its input is gone (S2); S10 adds the Horizon input.
-const int H = 30
-// Plan horizon of the M12 break plan and the M14 event horizon (ARCH §17.3 Horizon Auto: 60 bars, 20 on 15m-30m).
-// S10 adds the Horizon input and its effective H replaces both this and the ledger horizon above.
-int hPlan = chSec >= 900 and chSec <= 1800 ? 20 : 60
+// The effective horizon H in chart bars (ARCH §17.3; S10 replaced S2's fixed ledger H = 30 and S6's plan horizon
+// hPlan with it). Auto: 60, or 20 on 15m-30m charts in the Day Trading style (ARCH §17.2 row "Horizon Auto"). A simple
+// int after resolution, as ta.highest / ta.lowest and the ring sizes need. Its readers: the integInH window (M01), the
+// break plan (M12), the event horizon (M14), the 2-way regime window (M16), the ledger, the prior (M17).
+bool   hCust   = str.startswith(hIn, "5 ") or str.startswith(hIn, "10 ")
+bool   hFell   = hCust and styleIn != "Custom"
+int    H       = hIn == "Auto" ? (styleIn == "Day Trading" and chSec >= 900 and chSec <= 1800 ? 20 : 60) : hFell ? 20 : str.startswith(hIn, "5 ") ? 5 : str.startswith(hIn, "10 ") ? 10 : int(str.tonumber(hIn))
+// per-H constants (ARCH §17.3): S_p = max(1, round(H/12)); W_g = 33·H; W_cal = max(10,000, 1,300·S_p); d_app = 0.33·H^0.57
+// (the Approaching guard for an na prior, R-17); the shock window ⌈H/4⌉; the invalidated-display window ⌈H/6⌉; the
+// p₀ crossing at 0.5, 0.42156·√H (ARCH §20.2 R-37). W_blk and the anchors are derived in M20 (S11), their reader.
+int    H_SP    = math.max(1, math.round(H / 12.0))
+int    H_WG    = 33 * H
+int    H_WCAL  = math.max(10000, 1300 * H_SP)
+float  H_DAPP  = 0.33 * math.pow(H, 0.57)
+int    H_SHOCK = math.ceil(H / 4.0)
+int    H_INVD  = math.ceil(H / 6.0)
+float  H_P0X   = 0.6744897501960817 * SIGMA1 * math.sqrt(H)
+// FAST 1 bar, BALANCED 2 (MATH F-30b n_ch; ARCH §8.3 display stability)
+bool   modeFast = modeIn == "FAST"
+int    N_CH     = modeFast ? 1 : 2
 
 // Session template (ARCH §17.5 ⑤, A-42; MATH F-24; E12 C4 rule 7). "CME symbols" are futures on a CME, CBOT, COMEX or
 // NYMEX prefix (CME_MINI and CBOT_MINI included); any other futures symbol gets no template.
@@ -942,10 +1021,10 @@ type Liq
     float maxAway   = 0.0           // zones: the farthest price has left the near edge, in A′ (origin lockout; R-1)
     float fill      = 0.0           // zones: the deepest penetration share of the original range
     int   rc        = 0             // reason-code bits (RC_*; DOL §12.3)
-    float dAtr      = na            // d = abs(P − C)/A (L2; the interim rank key until M17, S10)
+    float dAtr      = na            // d = abs(P − C)/A (L2; M17's cache at E10)
     int   dTk       = na            // k = abs(P − C) in ticks (L2; ARCH §6.1, R-19: round(abs(P − C)/mintick))
-    float pPrior    = na            // M17 caches (S10)
-    int   rank      = na
+    float pPrior    = na            // M17 caches at E10 (S10): the frozen prior at d̃ in this bar's cell (MATH F-29)
+    int   rank      = na            //   and the within-side rank (na: not ranked; imPark is never ranked, R-19)
 
 // M06 post-sweep watch (ARCH §6.1 Watch, §6.2 L7-L11; §20.2 R-7): one per point level that went 3/4/5/6 → 7b, until
 // it resolves 9 (reclaimed), or 10 then 9 (failed breakout) or 12 (accepted-held). It keeps the level's key.
@@ -972,8 +1051,10 @@ type Watch
 type M06State
     int           lastBar  = na     // the last engine bar and its open time (the skipped-bar window, R-7)
     int           lastT    = na
-    int           bestId   = -1     // the committed target at t−1 (interim T_σ until M17, S10): tradedBest
-    int           bestTo   = 0      // the destination of its trade-through event on this bar (0: none)
+    int           bestUpId = -1     // the committed targets T₊ / T₋ of t−1 (M17's bestUp / bestDn, Liq.id): tradedBest[σ]
+    int           bestDnId = -1
+    int           bestToUp = 0      // the destination of each one's trade-through event on this bar (0: none)
+    int           bestToDn = 0
     // this bar's aggregate per side (DOL §5.4; R-5): the selected event and the any-object view
     array<int>    selTo             // destination state of the selected event (0: none)
     array<int>    selRank           // its object's rank at t−1 (na: unranked)
@@ -1004,6 +1085,69 @@ type M06State
     int           nAH     = 0
     int           nHoleW  = 0       // non-GAP watches invalidated by a segment break
     int           nEvictW = 0       // non-GAP watches evicted
+
+// M17 DOL Ranking module state (ARCH §3.1 row 17, §8; S10). T₊ / T₋ are held as the Liq ids of lqPool members, so
+// M04's trim, room rule and ejection at E6 of bar t read upId / dnId as M17 left them at E10 of t−1 (edge E-7; R-71).
+// Per side: the F-30b challenger pair (κ as its key triple, kKind na = none; ch its count), the incumbent's fate on
+// this bar (gone: 2 lifecycle, 3 ejected, 4 trimmed, written by M06 / M04 when it leaves lqPool) and tgtChgWhy.
+type M17State
+    int   upId      = -1
+    int   dnId      = -1
+    int   kKindUp   = na
+    int   kTkUp     = na
+    int   kFtUp     = na
+    int   chUp      = 0
+    int   kKindDn   = na
+    int   kTkDn     = na
+    int   kFtDn     = na
+    int   chDn      = 0
+    int   goneUp    = 0
+    int   goneDn    = 0
+    int   whyUp     = 0             // tgtChgWhy of the last engine bar (0: T unchanged; R-21, R-62)
+    int   whyDn     = 0
+    int   czSide    = 0             // the Classic zone: the shown side and its 2-bar side challenger (ARCH §13.2; R-19)
+    int   czChSide  = 0
+    int   czCh      = 0
+    int   cell      = 0             // the prior cell of the last engine bar (CELL_*; R-22) and its flips (Debug)
+    int   lastCell  = na
+    int   cellFlips = 0
+    int   guardN    = 0             // Approaching decided by the d_app guard (pPrior na; R-17), cumulative (Debug)
+    int   rankViol  = 0             // engine bars with a ranked pair out of distance order (S10 assert), cumulative
+    int   unexpl    = 0             // tgtChgWhy 7 (never expected), cumulative
+    array<int> chg                  // target changes by tgtChgWhy 1-7 (index 0 unused), cumulative (Debug)
+    int   nEng      = 0             // engine bars so far: the RC_PRIOR_SWEEP clock
+    int   swUp      = na            // nEng of the side's last 7b / 8 event (RC_PRIOR_SWEEP; R-14, R-92)
+    int   swDn      = na
+    int   head      = -1            // the Draw Score ring slot of the last confirmed bar after warm-up
+    float pUp       = na            // T₊ / T₋ of the last engine bar: pPrior, d, η* (the ring value), DS, ETA50 code
+    float pDn       = na
+    float dUp       = na
+    float dDn       = na
+    float eUp       = na
+    float eDn       = na
+    int   dsUp      = na
+    int   dsDn      = na
+    int   etaUp     = na
+    int   etaDn     = na
+    bool  apprUp    = false         // T's own Approaching predicate (F-32)
+    bool  apprDn    = false
+    float kCUp      = na            // R-23 replay exports: the rank-1 eligible candidate's key (f_t5hid) and pPrior,
+    float kCDn      = na            //   and the incumbent's raw d while it is live (PARITY S10)
+    float pCUp      = na
+    float pCDn      = na
+    float dIncUp    = na
+    float dIncDn    = na
+
+// A VALIDATED prior cell (ARCH §8.2: added only through the export protocol, Phase 6): its (𝒞, 𝒢, H) and the
+// coefficients of η = b0 + b1·ln d̃ + b2·(ln d̃)² + bl·lvr. The table has zero rows at launch.
+type PriorRow
+    int   ac
+    int   tfg
+    int   h
+    float b0
+    float b1
+    float b2
+    float bl
 
 // M07 Imbalance Engine record (ARCH §6.1 Zone, §13.2; §20.2 R-12): a chart FVG tracker (imFvg), an inversion FVG
 // (imIfvg) or an OB / breaker tracker (imOb, OFF by default). dir: +1 bullish, −1 bearish (an iFVG: the polarity
@@ -1165,7 +1309,7 @@ type Feat
     string id                       // registry id ("VOL-01")
     string name
     string grp                      // redundancy group (FEATURE_REGISTRY §10.1), "—" for none
-    string kind                     // type of the value (ARCH §7.1): "meas." or "cat."
+    string kind                     // type of the value (ARCH §7.1): "meas.", "cat." or the K type of an estimate
     int    lvl                      // evidence level L1-L4 of the value
     int    dq    = 3                // feature state (§01 DQ_*), INSUFFICIENT (3) until the first write
     float  value = na
@@ -1723,7 +1867,7 @@ f_aucRow(float p, float lo, float step) =>
 // M15: the registry snapshot rows of M01-M14, M16 and M18 (FEATURE_REGISTRY §10.3 ● rows; index order = §01 FX_*),
 // each with its id, name, redundancy group, value type and level. Called once, by the var declaration in §11.
 f_fxBuild() =>
-    array<Feat> r = array.new<Feat>()   // cap 19 (FX_N)
+    array<Feat> r = array.new<Feat>()   // cap 27 (FX_N)
     r.push(Feat.new("NRM-02", "A = ATR14", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-03", "ATR100", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-05", "lvr", "RG-1", "meas.", 2))
@@ -1743,6 +1887,14 @@ f_fxBuild() =>
     r.push(Feat.new("SES-03", "thin window", "RG-6/RG-7", "cat.", 1))
     r.push(Feat.new("SES-04", "breaks in horizon", "RG-6/RG-7", "meas.", 1))
     r.push(Feat.new("INT-02", "event window", "RG-7", "cat.", 1))
+    r.push(Feat.new("NRM-07", "distance d ▲", "RG-2", "meas.", 2))
+    r.push(Feat.new("NRM-07", "distance d ▼", "RG-2", "meas.", 2))
+    r.push(Feat.new("DOL-01", "frozen prior ▲", "RG-2", "K3", 4))
+    r.push(Feat.new("DOL-01", "frozen prior ▼", "RG-2", "K3", 4))
+    r.push(Feat.new("DOL-06", "Draw Score ▲", "RG-2", "K2", 4))
+    r.push(Feat.new("DOL-06", "Draw Score ▼", "RG-2", "K2", 4))
+    r.push(Feat.new("DOL-07", "displayed reach ▲", "RG-2/RG-9", "K3", 4))
+    r.push(Feat.new("DOL-07", "displayed reach ▼", "RG-2/RG-9", "K3", 4))
     r
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2337,7 +2489,7 @@ int  tdIdx   = f_tdIdx(sessTpl, time)
 
 // ── Scheduled-break plan (MATH F-24, F-58; ARCH §11.2, §20.2 R-26; §04 f_brkPlan) ─────────────────────────────────
 // The breaks that end at or after this bar's close (one in progress at the close gets k = 0) and reopen inside
-// (t, t + hPlan]: their bar offsets k (brkK[], nearest first, at most 3) and types (brkType[]: 1 HALT, 2 WEEKEND,
+// (t, t + H]: their bar offsets k (brkK[], nearest first, at most 3) and types (brkType[]: 1 HALT, 2 WEEKEND,
 // 3 OVERNIGHT), and their count brkN. Crypto: none (brkN 0). No template: na throughout (gap risk INCOMPLETE). brkT
 // packs the three types for the data window.
 var array<int> brkK    = array.new<int>()   // cap 3 (BRK_LIST)
@@ -2347,7 +2499,7 @@ var array<int> brkCS   = array.new<int>()   // cap 400 (BRK_SCAN_DAYS)
 var array<int> brkCE   = array.new<int>()   // cap 400 (BRK_SCAN_DAYS)
 var array<int> brkCT   = array.new<int>()   // cap 400 (BRK_SCAN_DAYS)
 var array<int> brkCNx  = array.new<int>(1, na)   // cap 1
-[brkN0, brkDone] = f_brkPlan(sessTpl, tcB, tfMs, hPlan, brkK, brkType, brkCS, brkCE, brkCT, brkCNx)
+[brkN0, brkDone] = f_brkPlan(sessTpl, tcB, tfMs, H, brkK, brkType, brkCS, brkCE, brkCT, brkCNx)
 bool brkOK = sessTpl != TPL_NONE and brkDone
 int  brkN  = brkOK ? brkN0 : na
 int  brkK1 = brkOK and brkK.size() > 0 ? brkK.get(0) : na
@@ -2358,13 +2510,13 @@ int  brkT  = brkOK ? 100 * (brkType.size() > 0 ? brkType.get(0) : 0) + 10 * (brk
 // ── Event state (ARCH §11.3; MATH F-25) ──────────────────────────────────────────────────────────────────────────
 // For the decision bar [time, time_close), the two entry bars [tc, tc + tf) and [tc + tf, tc + 2 tf) (nominal: across a
 // session gap the entry interval is approximate, ARCH §11.3), the worst event code (2 POOR, 1 MARGINAL, 0 none), and
-// evInH: a registered event in (tc, tc + hPlan·tf]. evList: OK, EMPTY (no valid line) or STALE (every event before
+// evInH: a registered event in (tc, tc + H·tf]. evList: OK, EMPTY (no valid line) or STALE (every event before
 // this bar). evPtr skips the events whose longest window ended before this bar (stateless: a binary search per bar).
 int  evPtr      = f_evFirst(evT, time - EV_POST_MAX * MIN_MS)
 int  evDecision = f_evCode(evT, evTr, evPtr, time, tcB)
 int  evEntry1   = f_evCode(evT, evTr, evPtr, tcB, tcB + tfMs)
 int  evEntry2   = f_evCode(evT, evTr, evPtr, tcB + tfMs, tcB + 2 * tfMs)
-bool evInH      = f_evInH(evT, evPtr, tcB, tcB + hPlan * tfMs)
+bool evInH      = f_evInH(evT, evPtr, tcB, tcB + H * tfMs)
 int  evList     = evT.size() == 0 ? EVL_EMPTY : evT.last() < time ? EVL_STALE : EVL_OK
 // Data-window pack of the four event states (decision, entry 1, entry 2, in-horizon)
 int  evPack     = 1000 * evDecision + 100 * evEntry1 + 10 * evEntry2 + (evInH ? 1 : 0)
@@ -2555,24 +2707,41 @@ var array<label> ghostL = array.new<label>()        // cap 101
 var M09State   s09   = M09State.new(lastSeen = array.new<int>(SLOT_WARM + 1, 0))   // cap 6 (lastSeen)
 var M11State   s11   = M11State.new(bH = array.new<float>(), bL = array.new<float>(), bO = array.new<float>(), bC = array.new<float>(), bV = array.new<float>())   // cap 1440 each (AUC_CAP)
 var M16State   s16   = M16State.new()
-var array<Feat> fxReg = f_fxBuild()                 // cap 19 (FX_N), built on bar 0
+var array<Feat> fxReg = f_fxBuild()                 // cap 27 (FX_N), built on bar 0
 
-var int   activeId    = -1
-var int   lastAnnId   = -1
-var int   annPend     = -1
-var int   challId     = -1
-// T5 probe hooks (ARCH §20.2 R-67; STEP_LOG S9 FOLLOW-UP item 3): the R-53 ejection and re-entry decisions of this
-// engine bar, five floats per record (rule 1 ejection, 2 registry re-entry, 3 park re-entry; the key packed by
-// f_t5hid; the raw quantity abs(P − C); the engine's atrE; P), and whether each re-entry pass and the ejection pass
-// ran. Cleared at E0, read only by the test-time probe (apex/APEX_TESTS/phase5/probes/S9_t5_probe.pine); no plot,
-// no output.
+// M17 (ARCH §3.1 row 17, §8; S10): the module state; T₊ / T₋ (bestUp / bestDn: the committed targets as of the last
+// engine bar); the rank-1 eligible candidates c₊ / c₋ (R-23, R-93); leadSide (F-31); the Draw Score ring, one slot per
+// confirmed bar after warm-up per side (dsRingU / dsRingD; R-18), and its sorted mirror.
+var M17State     m17      = M17State.new(chg = array.new<int>(8, 0))   // cap 8 (chg)
+var Liq          bestUp   = na
+var Liq          bestDn   = na
+var Liq          candUp   = na
+var Liq          candDn   = na
+var int          leadSide = 0
+// first-touch geometry of the last confirmed engine bar (MATH F-34; ARCH §8.5): P(T₊ first within H), P(neither)
+var float        ftUp      = na
+var float        ftNeither = na
+var array<float> dsRingU  = array.new<float>(DS_RING, na)   // cap 500 (DS_RING)
+var array<float> dsRingD  = array.new<float>(DS_RING, na)   // cap 500 (DS_RING)
+var array<float> dsSort   = array.new<float>()              // cap 1,000 (both rings)
+// The VALIDATED prior table (ARCH §8.2; BUILD_PLAN S10): zero rows at launch, a slot for the Phase 6 export protocol.
+var array<PriorRow> prValid = array.new<PriorRow>()         // cap 0 at launch
+// The shown DOL (the single zone, the ledger, the alerts): T of the Classic zone's side (ARCH §13.2), as of the last
+// engine bar, and the announcement bookkeeping (lastAnnId, annPend).
+var Liq   dolLv     = na
+var int   dolId     = -1
+var int   lastAnnId = -1
+var int   annPend   = -1
+// T5 probe hooks (ARCH §20.2 R-67, R-93; STEP_LOG S9 FOLLOW-UP item 3): the R-53 re-entry and ejection decisions of
+// this engine bar, five floats per record (R-93's rule codes: 1 registry re-entry, inserted or merged with a field
+// change; 2 park re-entry; 3 ejection; the key packed by f_t5hid; the raw quantity abs(P − C); the engine's atrE; P),
+// and R-93's ran flags (registry re-entry: τ mod 5 = 0 or an entry pushed; park re-entry and ejection: every engine
+// bar). Cleared at E0, read only by the test-time probe
+// (apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine); no plot, no output.
 var array<float> t5R = array.new<float>()  // T5 probe hook (transient; removed at S20 after its milestone); cap 1,500 (5 per record; <= 300 records a bar: lqPool 120 + lqReg 100 + imPark 80)
 var bool t5RegRan  = false  // T5 probe hook (transient; removed at S20 after its milestone)
 var bool t5ParkRan = false  // T5 probe hook (transient; removed at S20 after its milestone)
 var bool t5EjRan   = false  // T5 probe hook (transient; removed at S20 after its milestone)
-var int   challN      = 0
-var int   activeSince = 0
-var Liq   activeLv    = na
 var float obSwingH    = na
 var float obSwingL    = na
 var int   obSwingHBar = na
@@ -2590,14 +2759,6 @@ var array<int>   ttHit  = array.new<int>()
 var array<float> maeHit = array.new<float>()
 var array<int>   roll50 = array.new<int>()
 var array<float> dHit   = array.new<float>()   // distance (ATR) of each hit in ttHit
-
-// PARITY S2 (transient debug state, BUILD_PLAN S2 acceptance; S20 removes it): an independent re-computation of
-// the interim selection with its own memory (incumbent, challenger and its count), plotted next to "DOL Price"
-var int   parInc  = -1
-var int   parCh   = -1
-var int   parChN  = 0
-var float parPx   = na
-var float parNear = na
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §12 STATE HELPERS
@@ -2712,7 +2873,8 @@ method stepSess(M12State this, int i, int sT, int eT, int t, int tc, float hi, f
 // E0 · M01 (ARCH §4.2 E0, §3.1 row 01): bring the integrity ring up to this bar and set integInH. The engine skips
 // bars without valid data, so the bars since its last run are caught up from the global integFlag series (a
 // history read of a global series, at most INTEG_RING - 1 bars back). Ring entries older than INTEG_RING bars leave.
-// integInH (MATH F-06): a GAP or HOLE in (t - H, t]; it holds every level's eligibility to Stale from S10 on.
+// integInH (MATH F-06): a GAP or HOLE in (t - H, t]. No Stale rule reads it (ARCH §3.1 row 17; DOL §8: no expiry,
+// no stale penalty, C-20); the S3 note that it would hold a level's eligibility from S10 on is withdrawn.
 method stepE0(M01State this, int hBars) =>
     int back = math.min(na(this.lastBar) ? bar_index : bar_index - this.lastBar - 1, INTEG_RING - 1)
     for k = back to 0
@@ -3152,8 +3314,10 @@ f_keyLive(int kind, int keyTk, int formT) =>
 // 7-13 (agg) enter their side's aggregate (DOL §5.4; ARCH §20.2 R-5): the event of the object with the lowest rank
 // at t−1 is selected, an unranked object (rank na: watches, parked zones, and every object until M17 ranks the pool at
 // S10) after every ranked one, ties by the smaller key (kind, keyTk, formT); evAny keeps every destination of the side.
-// trade: an L6, L7, Z3 or Z4 trade-through; on the committed target of t−1 (s06.bestId) it sets tradedBest[σ] (R-7).
-// The M04 events of E6 (13 ejection, 14 trim or park eviction) are per-object records outside the aggregate.
+// trade: an L6, L7, Z3 or Z4 trade-through; on its side's committed target of t−1 (s06.bestUpId / bestDnId, M17's
+// T₊ / T₋) it sets tradedBest[σ] (R-7). An aggregated exit (7b, 8, 12, 13) of a committed target tells M17 that its
+// incumbent left lqPool by a lifecycle transition (tgtChgWhy 2; R-21, R-62). The M04 events of E6 (13 ejection, 14
+// trim or park eviction) are per-object records outside the aggregate.
 f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int lab, bool gap, bool trade, int liqId, bool agg) =>
     s06.nEv += 1
     int q = side == 1 ? 0 : 1
@@ -3179,14 +3343,23 @@ f_lifeEv(int side, int toSt, int rank, int kind, int keyTk, int formT, int lab, 
             s06.selFt.set(q, formT)
             s06.selLab.set(q, lab)
             s06.selGap.set(q, gap)
-    if trade and liqId >= 0 and liqId == s06.bestId
+    int bId = q == 0 ? s06.bestUpId : s06.bestDnId
+    if trade and liqId >= 0 and liqId == bId
         s06.traded.set(q, true)
-        s06.bestTo := toSt
+        if q == 0
+            s06.bestToUp := toSt
+        else
+            s06.bestToDn := toSt
+    if agg and liqId >= 0 and (toSt == ST_SWEPT or toSt == ST_REJECTED or toSt == ST_CONSUMED or toSt == ST_INVALIDATED)
+        if liqId == m17.upId and m17.goneUp == 0
+            m17.goneUp := WHY_LIFE
+        if liqId == m17.dnId and m17.goneDn == 0
+            m17.goneDn := WHY_LIFE
     true
 
-// Start of E3 (S8): clear this bar's aggregate, flags, new watches and per-bar counters; bestId = the committed target
-// of t−1 (tradedBest). The cumulative share counters are kept.
-method resetBar(M06State this, int bestId) =>
+// Start of E3 (S8): clear this bar's aggregate, flags, new watches and per-bar counters; upId / dnId = the committed
+// targets T₊ / T₋ of t−1 (tradedBest per side, S10). The cumulative share counters are kept.
+method resetBar(M06State this, int upId, int dnId) =>
     for q = 0 to 1
         this.selTo.set(q, 0)
         this.selRank.set(q, na)
@@ -3198,8 +3371,10 @@ method resetBar(M06State this, int bestId) =>
         this.evAny.set(q, 0)
         this.traded.set(q, false)
     this.newW.clear()
-    this.bestId  := bestId
-    this.bestTo  := 0
+    this.bestUpId := upId
+    this.bestDnId := dnId
+    this.bestToUp := 0
+    this.bestToDn := 0
     this.nEv     := 0
     this.inv1    := 0
     this.inv3    := 0
@@ -3344,8 +3519,9 @@ f_mergeInto(Liq j, float x, int src, int printBar, int printT, bool countEq, int
         j.src := src
     j.price != p0 or j.eqCount != eq0 or j.rc != rc0 or j.src != src0 or j.anchorBar != ab0
 
-// The pool member farthest from the close (largest abs(P − C)) other than keepId; ties: the larger key. −1: none.
-f_farthest(int keepId) =>
+// The pool member farthest from the close (largest abs(P − C)) other than keepA and keepB (T₊ and T₋ of t−1, edge
+// E-7); ties: the larger key. −1: none.
+f_farthest(int keepA, int keepB) =>
     int   wI = -1
     float wD = na
     int   n  = lqPool.size()
@@ -3353,25 +3529,31 @@ f_farthest(int keepId) =>
         for i = 0 to n - 1
             Liq   l = lqPool.get(i)
             float d = math.abs(l.price - close)
-            if l.id != keepId and (wI < 0 or d > wD or (d == wD and l.keyAbove(lqPool.get(wI))))
+            if l.id != keepA and l.id != keepB and (wI < 0 or d > wD or (d == wD and l.keyAbove(lqPool.get(wI))))
                 wD := d
                 wI := i
     wI
 
 // State 14 Expired (ARCH §6.2; R-4, R-6): a trimmed or evicted object records its event (outside E3's aggregate) and
-// leaves; no dead key, so a registry-backed level can re-enter.
+// leaves; no dead key, so a registry-backed level can re-enter. On a committed target M17 codes tgtChgWhy 4 (R-21;
+// E-7 protects both targets of t−1, so this is a guard).
 f_expire(Liq l) =>
     f_lifeEv(l.side, ST_EXPIRED, l.rank, l.kind, l.keyTk, l.formT, LB_NONE, false, false, l.id, false)
     l.st    := ST_EXPIRED
     l.stBar := bar_index
+    if l.id == m17.upId
+        m17.goneUp := WHY_TRIM
+    if l.id == m17.dnId
+        m17.goneDn := WHY_TRIM
     true
 
 // Room for a re-entry (DOL §3.4; ARCH §20.2 R-4): below the cap, or strictly nearer than the farthest member other
-// than the committed target, which is then trimmed (state 14), so trim and re-entry cannot churn.
-f_roomFor(float d, int keepId) =>
+// than the committed targets T₊ / T₋ of t−1 (E-7, R-71), which is then trimmed (state 14), so trim and re-entry
+// cannot churn.
+f_roomFor(float d, int keepA, int keepB) =>
     bool ok = lqPool.size() < POOL_CAP
     if not ok
-        int fI = f_farthest(keepId)
+        int fI = f_farthest(keepA, keepB)
         if fI >= 0 and d < math.abs(lqPool.get(fI).price - close)
             f_expire(lqPool.remove(fI))
             ok := true
@@ -3380,19 +3562,21 @@ f_roomFor(float d, int keepId) =>
 // Merge-or-create of a point level that passed its arrival checks (DOL §3.3 steps 1-3). A live key is skipped. With
 // reentry (a registry entry: countEq false, its own key and confT, RC_REENTRY on creation or merge) a full pool
 // admits it only under the room rule. The creation assert counts, independently of f_mergeTarget, the live members of
-// its merge class within 0.10·A_t (DOL §5.5 invariant 2; checked on creation bars only, R-8). Returns 1 created, 2
-// merged, 0 none.
-f_insertLiq(int kind, int src, int tfSec, float px, int formT, int confT, int confBar, int printBar, int printT, int wT0, int wT1, bool countEq, int rcx, int keyTk, bool reentry, int keepId) =>
+// its merge class within 0.10·A_t (DOL §5.5 invariant 2; checked on creation bars only, R-8). keepA / keepB: the
+// targets the room rule protects (E-7). Returns 1 created, 2 merged without a field change, 3 merged with a field
+// change (R-93 records a registry re-entry of 1 or 3), 0 none.
+f_insertLiq(int kind, int src, int tfSec, float px, int formT, int confT, int confBar, int printBar, int printT, int wT0, int wT1, bool countEq, int rcx, int keyTk, bool reentry, int keepA, int keepB) =>
     int tk  = na(keyTk) ? math.round(px / syminfo.mintick) : keyTk
     int res = 0
     if not f_keyLive(kind, tk, formT)
         float tol = EQ_ATR * atr14
         int   j   = f_mergeTarget(f_mClass(kind), px, tol)
         if j >= 0
-            if f_mergeInto(lqPool.get(j), px, src, printBar, printT, countEq, rcx, reentry)
+            bool chg = f_mergeInto(lqPool.get(j), px, src, printBar, printT, countEq, rcx, reentry)
+            if chg
                 s04.nMerge += 1
-            res := 2
-        else if not reentry or f_roomFor(math.abs(px - close), keepId)
+            res := chg ? 3 : 2
+        else if not reentry or f_roomFor(math.abs(px - close), keepA, keepB)
             bool hiSide = kind == KD_BSL or kind == KD_RNG_H
             for l in lqPool
                 bool sameCls = hiSide ? (l.kind == KD_BSL or l.kind == KD_RNG_H) : (l.kind == KD_SSL or l.kind == KD_RNG_L)
@@ -3413,7 +3597,7 @@ f_insSwing(PivEv ev, int kind, bool countEq) =>
     int res  = 0
     if f_arrival(kind, tk, ev.formT, side, ev.price, ev.formT, high, low, true) == 0
         res := f_insertLiq(kind, SRC_SWING, timeframe.in_seconds(), ev.price, ev.formT, tcB, bar_index, bar_index - ev.p,
-          ev.formT, ev.formT, ev.formT + tfMs, countEq, 0, na, false, -1)
+          ev.formT, ev.formT, ev.formT + tfMs, countEq, 0, na, false, -1, -1)
     res
 
 // T6 range edge (E7 S15 NR7 box, M03 E4; DOL T6): on the bar the box stops growing, unbroken. formT = the box
@@ -3426,7 +3610,7 @@ f_insRange(float px, int kind, int bFirst, int fT, bool countEq) =>
     [sOk, pb] = f_anchorScan(px, side, bar_index, bFirst)
     if f_arrival(kind, tk, fT, side, px, fT, high, low, sOk) == 0
         res := f_insertLiq(kind, SRC_RANGE, timeframe.in_seconds(), px, fT, tcB, bar_index, pb, time[bar_index - pb],
-          fT, tcB, countEq, 0, na, false, -1)
+          fT, tcB, countEq, 0, na, false, -1, -1)
     res
 
 // A zone (T9 chart FVG, T10 HTF FVG, T11 OB / breaker) after its arrival checks: the new Liq, or na. t0: the time of
@@ -3491,31 +3675,34 @@ f_pushExt(int kind, int src, int tfSec, float px, int formT, int t0, int bE, int
 
 // Registry re-entry (DOL §3.4; ARCH §20.2 R-4): each entry within 10·atrE of the close, oldest first, through the
 // merge path (countEq false) under its own key, RC_REENTRY on creation or merge; a live, dead or traded key is skipped.
-// §13 calls it when τ mod 5 = 0 or an entry was pushed this bar. Returns the number created.
-f_reenterReg(int keepId) =>
+// §13 calls it when τ mod 5 = 0 or an entry was pushed this bar, with T₊ / T₋ of t−1 for the room rule (E-7).
+// Returns the number created.
+f_reenterReg(int keepA, int keepB) =>
     int n = 0
     for e in lqReg
         if math.abs(e.price - close) / atrE <= REENTRY_ATRE and not f_isDead(e.kind, e.keyTk, e.formT) and not (e.side == 1 ? high > e.price : low < e.price)
-            if f_insertLiq(e.kind, e.src, e.tfSec, e.price, e.formT, e.confT, e.confBar, e.anchorBar, na, e.wT0, e.wT1, false, e.rcx, e.keyTk, true, keepId) == 1
+            int r = f_insertLiq(e.kind, e.src, e.tfSec, e.price, e.formT, e.confT, e.confBar, e.anchorBar, na, e.wT0, e.wT1, false, e.rcx, e.keyTk, true, keepA, keepB)
+            if r == 1
                 n += 1
-                f_t5rec(2.0, f_t5hid(e.kind, e.keyTk, e.formT), math.abs(e.price - close), atrE, e.price)  // T5 probe hook (transient; removed at S20 after its milestone)
+            if r == 1 or r == 3
+                f_t5rec(1.0, f_t5hid(e.kind, e.keyTk, e.formT), math.abs(e.price - close), atrE, e.price)  // T5 probe hook (transient; removed at S20 after its milestone)
     n
 
 // Park re-entry (DOL §3.4): every engine bar, oldest first, a parked HTF zone within 10·atrE returns to lqPool in
-// state 3 with RC_REENTRY, under the room rule. Returns the number re-entered.
-f_reenterPark(int keepId) =>
+// state 3 with RC_REENTRY, under the room rule (T₊ / T₋ of t−1 protected, E-7). Returns the number re-entered.
+f_reenterPark(int keepA, int keepB) =>
     int n = 0
     int i = 0
     while i < imPark.size()
         Liq   z = imPark.get(i)
         float d = math.abs(z.price - close)
-        if d / atrE <= REENTRY_ATRE and not f_isDead(z.kind, z.keyTk, z.formT) and f_roomFor(d, keepId)
+        if d / atrE <= REENTRY_ATRE and not f_isDead(z.kind, z.keyTk, z.formT) and f_roomFor(d, keepA, keepB)
             imPark.remove(i)
             z.st    := ST_CONFIRMED
             z.stBar := bar_index
             z.rc    := f_setBit(z.rc, RC_REENTRY)
             lqPool.push(z)
-            f_t5rec(3.0, f_t5hid(z.kind, z.keyTk, z.formT), d, atrE, z.price)  // T5 probe hook (transient; removed at S20 after its milestone)
+            f_t5rec(2.0, f_t5hid(z.kind, z.keyTk, z.formT), d, atrE, z.price)  // T5 probe hook (transient; removed at S20 after its milestone)
             n += 1
         else
             i += 1
@@ -3534,12 +3721,13 @@ f_promote() =>
                 n += 1
     n
 
-// Budget trim (DOL §3.4; ARCH §6.2 state 14): while lqPool > 40, the farthest candidate goes, never the committed
-// target; ties: the larger key.
-f_trim(int keepId) =>
+// Budget trim (DOL §3.4; ARCH §6.2 state 14): while lqPool > 40, the farthest candidate goes, never T₊ or T₋ as M17
+// left them at the end of t−1 (edge E-7, R-71: a target M17 replaces at E10 of t is still protected at E6 of t);
+// ties: the larger key.
+f_trim(int keepA, int keepB) =>
     int n = 0
     while lqPool.size() > POOL_CAP
-        int fI = f_farthest(keepId)
+        int fI = f_farthest(keepA, keepB)
         if fI < 0
             break
         f_expire(lqPool.remove(fI))
@@ -3963,6 +4151,287 @@ f_book(Trial t) =>
             dHit.shift()
     y
 
+// ── M17 DOL Ranking (ARCH §3.1 row 17, §8; MATH F-28-F-35, F-30b; DOL §8-§10; §20.2 R-14-R-24, R-37, R-62, R-63; S10)
+// d̃ = clamp(d, 0.25, 6): both prior cells read the clamped distance (ARCH §8.2; DOL AI-4)
+f_dt(float d) =>
+    math.min(math.max(d, BAND_LO), BAND_HI)
+
+// p₀(d, h) = 2·Φ(−d / (σ₁·√h)) with the per-bar sd σ₁ = 0.625 ATR (MATH F-28; E4 R4): uncapped. Not v2's f_pot, which
+// caps at 0.95 and takes a per-bar σ that it scales by √h itself (MATH AI-4).
+f_p0(float d, int h) =>
+    d <= 0 ? 1.0 : 2.0 * f_phi(-d / (SIGMA1 * math.sqrt(h)))
+
+// The linear predictor of a logistic cell at d̃ (MATH F-29): the RESEARCH cell is E3 B.7's 5m-like curve, side term 0
+f_etaLin(float d, float lv, float b0, float b1, float b2, float bl) =>
+    float x = math.log(f_dt(d))
+    b0 + b1 * x + b2 * x * x + bl * lv
+
+// The prior cell of this bar (ARCH §8.2; R-22): a VALIDATED row for (𝒞, 𝒢, H) when one exists (none at launch);
+// RESEARCH for CME index / energy futures (the root sets apply to futures only), chart TF <= 15 min, H = 60 and a
+// valid lvr; NONE otherwise. Returns [cell, row index or −1].
+f_cellOf(float lv) =>
+    int cell = CELL_NONE
+    int row  = -1
+    if prValid.size() > 0
+        for [i, r] in prValid
+            if row < 0 and r.ac == assetClass and r.tfg == tfGroup and r.h == H and not na(lv)
+                row := i
+    if row >= 0
+        cell := CELL_VAL
+    else if (assetClass == AC_EQIDX or assetClass == AC_ENERGY) and tfGroup == TFG_LE15 and H == 60 and not na(lv)
+        cell := CELL_RES
+    [cell, row]
+
+// pPrior at d (MATH F-29; ARCH §8.2): σ(η) in a logistic cell, p₀(d̃, H) in NONE; na when d is na
+f_pPrior(float d, float lv, int cell, int row) =>
+    float p = na
+    if not na(d)
+        if cell == CELL_RES
+            p := 1.0 / (1.0 + math.exp(-f_etaLin(d, lv, PR_B0, PR_B1, PR_B2, PR_BL)))
+        else if cell == CELL_VAL
+            PriorRow r = prValid.get(row)
+            p := 1.0 / (1.0 + math.exp(-f_etaLin(d, lv, r.b0, r.b1, r.b2, r.bl)))
+        else
+            p := f_p0(f_dt(d), H)
+    p
+
+// η* = logit(clamp(pPrior, 1e-6, 1 − 1e-6)), the Draw Score ring value in both cells (MATH F-33; R-18). Not f_logit,
+// whose 0.005 clamp is v2's.
+f_logitDs(float p) =>
+    float q = math.min(math.max(p, LOGIT_EPS), 1.0 - LOGIT_EPS)
+    math.log(q / (1.0 - q))
+
+// ETA50 (MATH F-35; ARCH §8.5; R-63): the smallest grid H′ with p₀(d̃, H′) >= 0.5, coded as the grid int, ETA_GT120
+// for "> 120 bars" (a censored label) and na with no target
+f_eta50(float d) =>
+    int e = na
+    if not na(d)
+        float x = f_dt(d)
+        e := f_p0(x, 5) >= 0.5 ? 5 : f_p0(x, 10) >= 0.5 ? 10 : f_p0(x, 20) >= 0.5 ? 20 : f_p0(x, 40) >= 0.5 ? 40 : f_p0(x, 60) >= 0.5 ? 60 : f_p0(x, 80) >= 0.5 ? 80 : f_p0(x, 100) >= 0.5 ? 100 : f_p0(x, 120) >= 0.5 ? 120 : ETA_GT120
+    e
+
+// The sorted mirror of the Draw Score ring (ARCH §8.4; DOL §9, AI-6): remove one value equal to v (leftmost search,
+// then an equality check), insert v at the rightmost position, and #{x <= v} = r + 1 when the element at
+// r = binary_search_rightmost(m, v) is <= v (the equality fix), else r. binary_search_leftmost alone is off by one.
+f_mRemove(array<float> m, float v) =>
+    if not na(v) and m.size() > 0
+        int i = m.binary_search_leftmost(v)
+        if i >= 0 and i < m.size()
+            if m.get(i) == v
+                m.remove(i)
+    true
+
+f_mInsert(array<float> m, float v) =>
+    if not na(v)
+        int j = m.size() == 0 ? 0 : m.binary_search_rightmost(v)
+        m.insert(j, v)
+    true
+
+f_dsCount(array<float> m, float v) =>
+    int n = m.size()
+    int r = n == 0 ? 0 : m.binary_search_rightmost(v)
+    int c = r
+    if r < n
+        if m.get(r) <= v
+            c := r + 1
+    c
+
+// The S10 unit asserts (BUILD_PLAN S10 acceptance; R-18, R-37), evaluated once: the RESEARCH curve crosses 0.5 at
+// 3.40 ATR at lvr = 0; p₀ crosses at 0.42156·√H on the grid; p₀(0.25, 60) = 0.959 > 0.95 (uncapped); Π(1, 2; 20) =
+// 0.659 ± 0.002 (zero drift, σ₁); binary_search_rightmost with the equality fix: absent, duplicates, below the first,
+// above the last. Returns the number that fail (0).
+f_u2(int h) =>
+    f_p0(0.42151 * math.sqrt(h), h) > 0.5 and f_p0(0.42161 * math.sqrt(h), h) < 0.5
+
+f_u5() =>
+    array<float> a = array.from(1.0, 2.0, 2.0, 3.0)
+    bool ok = a.binary_search_rightmost(2.5) == 3 and f_dsCount(a, 2.5) == 3
+    ok := ok and a.binary_search_rightmost(2.0) == 2 and f_dsCount(a, 2.0) == 3
+    ok := ok and a.binary_search_rightmost(0.5) == 0 and f_dsCount(a, 0.5) == 0
+    ok := ok and a.binary_search_rightmost(4.0) == 4 and f_dsCount(a, 4.0) == 4
+    ok
+
+f_unitFails() =>
+    int   f  = 0
+    float r1 = 1.0 / (1.0 + math.exp(-f_etaLin(3.395, 0.0, PR_B0, PR_B1, PR_B2, PR_BL)))
+    float r2 = 1.0 / (1.0 + math.exp(-f_etaLin(3.405, 0.0, PR_B0, PR_B1, PR_B2, PR_BL)))
+    f += r1 > 0.5 and r2 < 0.5 ? 0 : 1
+    f += f_u2(5) and f_u2(10) and f_u2(20) and f_u2(40) and f_u2(60) and f_u2(80) and f_u2(100) and f_u2(120) ? 0 : 1
+    float v3 = f_p0(0.25, 60)
+    f += math.round(v3, 3) == 0.959 and v3 > 0.95 ? 0 : 1
+    f += math.abs(f_raceH(1.0, 2.0, SIGMA1, 0.0, 20) - 0.659) <= 0.002 ? 0 : 1
+    f += f_u5() ? 0 : 1
+    f
+
+// The M21 read API (ARCH §3.3 edge E-1): the OE50 shift of a d̃ bucket and the K4 gate. Stubs until S12 builds M21:
+// no shift (p_disp = pPrior) and the gate off.
+f_shift(int bucket) =>
+    0.0
+
+f_isK4() =>
+    false
+
+// The calibration bucket b = 1..7 of d̃ on the edges 0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5, 6 (ARCH §10.2): [lo, hi),
+// the last one closed at 6; na outside [0.25, 6] or for na
+f_bucket(float d) =>
+    int b = na
+    if not na(d) and d >= BAND_LO and d <= BAND_HI
+        b := d < 0.75 ? 1 : d < 1.25 ? 2 : d < 1.75 ? 3 : d < 2.5 ? 4 : d < 3.5 ? 5 : d < 5.0 ? 6 : 7
+    b
+
+// p_disp (ARCH §10.3): clamp(pPrior + shift of T's bucket, 0.01, 0.99); the shift is 0 until S12, so p_disp is the
+// prior inside [0.01, 0.99]. na without a target.
+f_pDisp(float p, float d) =>
+    na(p) ? na : math.min(math.max(p + f_shift(f_bucket(f_dt(d))), 0.01), 0.99)
+
+// The Approaching predicate (MATH F-32; ARCH §8.3; R-17): pPrior >= 0.5; the d <= d_app clause only where pPrior is
+// na (a guard that never binds while A is valid: d is na wherever pPrior is, MATH AI-7)
+f_appr(float p, float d) =>
+    na(p) ? d <= H_DAPP : p >= 0.5
+
+// One Draw Score ring slot per confirmed bar after warm-up (ARCH §8.4; R-18): the slot of bar t − 500 is reused, its
+// values leave the sorted mirror and this bar's (na on a bar the engine skips or a side without T) enter it
+f_dsSlot(float eU, float eD) =>
+    m17.head := (m17.head + 1) % DS_RING
+    f_mRemove(dsSort, dsRingU.get(m17.head))
+    f_mRemove(dsSort, dsRingD.get(m17.head))
+    dsRingU.set(m17.head, eU)
+    dsRingD.set(m17.head, eD)
+    f_mInsert(dsSort, eU)
+    f_mInsert(dsSort, eD)
+    true
+
+// DS of a ring value v: round(100·#{x <= v} / #R), na below DS_MIN values or without v (ARCH §8.4; MATHD 312: half up)
+f_ds(float v) =>
+    int n = dsSort.size()
+    na(v) or n < DS_MIN ? na : int(math.round(100.0 * f_dsCount(dsSort, v) / n))
+
+// Rank order (ARCH §8.3; R-15, R-17): a before b when its pPrior is higher, then its d smaller, then its key smaller
+f_rankFirst(Liq a, Liq b) =>
+    a.pPrior != b.pPrior ? a.pPrior > b.pPrior : a.dAtr != b.dAtr ? a.dAtr < b.dAtr : b.keyAbove(a)
+
+// One side's E10 selection (ARCH §8.1, §8.3; MATH F-30b; DOL §8.1-§8.3; §20.2 R-15-R-17, R-21, R-23, R-62). The
+// eligible set is the side's lqPool objects in states 4, 5, 6, 11 with 0.25 <= d <= 6, in rank order; c is its
+// rank 1. The incumbent (T of t−1, by id) is kept while it is live and 0 <= d <= 6.6 (d = 0 included, d na not); a
+// challenger c with pPrior(c) > pPrior(T) + 1e-6 replaces it after N_CH consecutive engine bars as the same key κ
+// (F-30b); an incumbent that is gone or not retained is replaced by c at once. Ranks: the eligible set plus a
+// retained out-of-band T. Writes κ, ch and the ranks; returns [T's index, tgtChgWhy (0: T unchanged), c's index,
+// ranked pairs out of distance order, the incumbent's raw d while it is live].
+f_selSide(int sd) =>
+    int        incId = sd == 1 ? m17.upId : m17.dnId
+    array<int> el    = array.new<int>()   // cap 41 (lqPool after E6, plus T)
+    int        incI  = -1
+    int        n     = lqPool.size()
+    if n > 0
+        for i = 0 to n - 1
+            Liq l = lqPool.get(i)
+            if l.side == sd and l.isLiveTgt()
+                if l.id == incId
+                    incI := i
+                if l.dAtr >= BAND_LO and l.dAtr <= BAND_HI
+                    int j = el.size()
+                    while j > 0 and f_rankFirst(l, lqPool.get(el.get(j - 1)))
+                        j -= 1
+                    el.insert(j, i)
+    int   cI   = el.size() > 0 ? el.get(0) : -1
+    float dInc = incI >= 0 ? lqPool.get(incI).dAtr : na
+    bool  keep = incI >= 0 and dInc >= RETAIN_LO and dInc <= RETAIN_HI
+    int   kK   = sd == 1 ? m17.kKindUp : m17.kKindDn
+    int   kT   = sd == 1 ? m17.kTkUp : m17.kTkDn
+    int   kF   = sd == 1 ? m17.kFtUp : m17.kFtDn
+    int   ch   = sd == 1 ? m17.chUp : m17.chDn
+    int   nK   = na
+    int   nT   = na
+    int   nF   = na
+    int   nCh  = 0
+    int   tI   = -1
+    int   why  = 0
+    if not keep
+        // F-30b rule 1: no incumbent, or it is gone or not retained → T ← c, κ ← none, ch ← 0. The code is the
+        // removal's (2 lifecycle, 3 ejected, 4 trimmed), else 5 when it is still live (the d band only), else 7.
+        tI := cI
+        if incId < 0
+            why := cI >= 0 ? WHY_FIRST : 0
+        else
+            int gone = sd == 1 ? m17.goneUp : m17.goneDn
+            why := incI >= 0 ? WHY_BAND : gone > 0 ? gone : WHY_UNEXPL
+    else
+        tI := incI
+        if cI >= 0 and cI != incI
+            Liq c = lqPool.get(cI)
+            if c.pPrior > lqPool.get(incI).pPrior + LEAD_EPS
+                // F-30b rule 2: c leads; the count continues only for the same key κ
+                nCh := not na(kK) and c.sameKey(kK, kT, kF) ? ch + 1 : 1
+                nK  := c.kind
+                nT  := c.keyTk
+                nF  := c.formT
+                if nCh >= N_CH
+                    tI  := cI
+                    why := WHY_CHAL
+                    nK  := na
+                    nT  := na
+                    nF  := na
+                    nCh := 0
+    if sd == 1
+        m17.kKindUp := nK
+        m17.kTkUp   := nT
+        m17.kFtUp   := nF
+        m17.chUp    := nCh
+    else
+        m17.kKindDn := nK
+        m17.kTkDn   := nT
+        m17.kFtDn   := nF
+        m17.chDn    := nCh
+    // ranks (DOL §8.1): the eligible set plus a retained out-of-band T
+    if tI >= 0 and not el.includes(tI)
+        Liq t = lqPool.get(tI)
+        int j = el.size()
+        while j > 0 and f_rankFirst(t, lqPool.get(el.get(j - 1)))
+            j -= 1
+        el.insert(j, tI)
+    int m    = el.size()
+    int viol = 0
+    if m > 0
+        for r = 0 to m - 1
+            Liq lr = lqPool.get(el.get(r))
+            lr.rank := r + 1
+    // the S10 assert: a ranked pair with p_a > p_b and d_a > d_b (rank order != distance order)
+    if m > 1
+        for a = 0 to m - 2
+            Liq la = lqPool.get(el.get(a))
+            for b = a + 1 to m - 1
+                Liq lb = lqPool.get(el.get(b))
+                if la.pPrior > lb.pPrior and la.dAtr > lb.dAtr
+                    viol += 1
+    [tI, why, cI, viol, dInc]
+
+// The dynamic reason bits M17 owns (R-14), cleared and rewritten on every lqPool object every engine bar
+f_clrM17(int rc) =>
+    f_clrBit(f_clrBit(f_clrBit(f_clrBit(f_clrBit(f_clrBit(f_clrBit(f_clrBit(rc, RC_FRESH), RC_APPROACH), RC_IMMINENT), RC_PRIOR_SWEEP), RC_ROUTE_FVG), RC_ROUTE_POOL), RC_ROUTE_RANGE), RC_ROUTE_PROT)
+
+// RC_ROUTE_* on T only (DOL §7.3; R-14, R-92): over the open interval between C and P_T, the live lqPool objects other
+// than T: an opposing FVG edge (bearish for side +1, bullish for −1), a same-side point level, a range edge; and M03's
+// protected level of T's side (protH for +1, protL for −1) inside it.
+f_routeBits(Liq t, float prot) =>
+    float lo  = math.min(close, t.price)
+    float hi  = math.max(close, t.price)
+    int   opp = t.side == 1 ? KD_FVG_DN : KD_FVG_UP
+    bool  bF  = false
+    bool  bP  = false
+    bool  bR  = false
+    for o in lqPool
+        if o.id != t.id and o.isLiveTgt() and o.price > lo and o.price < hi
+            bF := bF or o.kind == opp
+            bP := bP or (o.side == t.side and o.isPoint())
+            bR := bR or o.kind == KD_RNG_H or o.kind == KD_RNG_L
+    int rc = t.rc
+    rc := bF ? f_setBit(rc, RC_ROUTE_FVG) : rc
+    rc := bP ? f_setBit(rc, RC_ROUTE_POOL) : rc
+    rc := bR ? f_setBit(rc, RC_ROUTE_RANGE) : rc
+    rc := not na(prot) and prot > lo and prot < hi ? f_setBit(rc, RC_ROUTE_PROT) : rc
+    t.rc := rc
+    true
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §14 LIVE · pre-engine part: state 7a, the provisional sweep (unconfirmed bars, against the committed target)
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -3970,11 +4439,12 @@ f_book(Trial t) =>
 // engine bar and never written to var state, never read by §13, never in a plot. Opt-in (provSweep, OFF): on a bar
 // that is not confirmed, high > P (low < P) against the committed target, which was committed on an earlier bar. It is
 // shown only with the "live · provisional" tag (§16) and in the PROVISIONAL alert (§15). Read before §13 runs.
-bool   sweepLive    = provSweep and not barstate.isconfirmed and not na(activeLv) and bar_index > activeLv.confBar and activeLv.tradedBy(high, low)
-string sweepLiveMsg = sweepLive ? "PROVISIONAL · unconfirmed intrabar trade-through of the DOL target ▸ " + f_tgtName(activeLv.kind, activeLv.src, f_has(activeLv.rc, RC_BREAKER)) + " @ " + str.tostring(activeLv.price, format.mintick) + " · live, the bar has not closed [L1] · " + syminfo.ticker + " " + timeframe.period : ""
+bool   sweepLive    = provSweep and not barstate.isconfirmed and not na(dolLv) and bar_index > dolLv.confBar and dolLv.tradedBy(high, low)
+string sweepLiveMsg = sweepLive ? "PROVISIONAL · unconfirmed intrabar trade-through of the DOL target ▸ " + f_tgtName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)) + " @ " + str.tostring(dolLv.price, format.mintick) + " · live, the bar has not closed [L1] · " + syminfo.ticker + " " + timeframe.period : ""
 
-// Confirmed bar values the engine sets (§13; na / false on a bar the engine skips). sweptPx: the committed target of
-// t−1 was traded through at E3 of this bar (tradedBest; its P at t−1); sweepAlert: that target had been announced.
+// Confirmed bar values the engine sets (§13; na / false on a bar the engine skips). sweptPx: the shown DOL of t−1 (T of
+// the Classic zone's side) was traded through at E3 of this bar (tradedBest; its P at t−1); sweepAlert: that target
+// had been announced.
 float  sweptPx      = na
 string sweepMsg     = ""
 bool   sweepAlert   = false
@@ -4042,11 +4512,14 @@ if barstate.isconfirmed and dataOK
     // watches of t−1; this bar's 7b watches appended (FIFO 32); the lqReg raid-drop. Every price test reads the max high
     // / min low since the last engine bar (R-56); open and close are this bar's own; A′ = ATR14 of the previous bar. The
     // candidates M04 inserts at E6 of this bar enter the lifecycle on the next engine bar (edge E-5).
-    s06.resetBar(activeId)
+    // T₊ / T₋ of t−1 (M17, E10 of the last engine bar) set tradedBest per side; their fate on this bar (gone) starts empty
+    m17.goneUp := 0
+    m17.goneDn := 0
+    s06.resetBar(m17.upId, m17.dnId)
     [hw, lw] = f_window(s06.lastBar)
-    Liq   bestLv = activeLv
-    float bestPx = na(activeLv) ? na : activeLv.price
-    int   bestSd = na(activeLv) ? 0 : activeLv.side
+    Liq   bestLv = dolLv
+    float bestPx = na(dolLv) ? na : dolLv.price
+    int   bestSd = na(dolLv) ? 0 : dolLv.side
     bool  segBrk = holeBar or (not na(lastHoleT) and not na(s06.lastT) and lastHoleT > s06.lastT)
     if segBrk
         // segment break (R-3; DOL AI-19): a HOLE since the last engine bar sends every pool, park and watch object to
@@ -4132,20 +4605,18 @@ if barstate.isconfirmed and dataOK
         int eA = s06.evAny.get(q)
         if (sT == 0) != (eA == 0) or (sT != 0 and not f_has(eA, int(math.pow(2, sT - ST_SWEPT))))
             s06.inv3 += 1
-    // the committed target of t−1 left the pool (7b, 8, 12, 13): the trail keeps its ghost; the selection (step 19)
-    // picks a new target on this bar. A partially consumed zone (11) stays the target with its cropped near edge.
+    // the shown DOL of t−1 left the pool (7b, 8, 12, 13): the trail keeps its ghost; M17 (E10) ranks a new target on
+    // this bar (tgtChgWhy 2). A partially consumed zone (11) stays a live target with its cropped near edge.
     if not na(bestLv) and (bestLv.st == ST_SWEPT or bestLv.st == ST_REJECTED or bestLv.st == ST_CONSUMED or bestLv.st == ST_INVALIDATED)
         if showGhost
             f_ghost(bestLv, bestLv.st == ST_INVALIDATED ? "⊘ INVALIDATED" : "✕ SWEPT", ghostB, ghostL, ghostMax, bestLv.side == 1 ? cAbove : cBelow, cGhost)
-        activeId := -1
-        activeLv := na
-    // tradedBest (R-7): the committed target of t−1 traded through (L6, L7, Z3 or Z4) at this E3; its alert follows a
-    // target that was announced
+    // tradedBest (R-7): the shown DOL of t−1, its side's T of t−1, traded through (L6, L7, Z3 or Z4) at this E3; its
+    // alert follows a target that was announced
     if bestSd != 0 and s06.traded.get(bestSd == 1 ? 0 : 1)
-        int    bTo = s06.bestTo
+        int    bTo = bestSd == 1 ? s06.bestToUp : s06.bestToDn
         string bEv = bTo == ST_REJECTED ? "traded through, closed back inside" : bTo == ST_SWEPT ? "traded through, closed beyond" : bTo == ST_CONSUMED ? "filled to its midpoint" : "partly filled, still live"
         sweptPx    := bestPx
-        sweepAlert := s06.bestId == lastAnnId
+        sweepAlert := bestLv.id == lastAnnId
         sweepMsg   := "DOL Target Swept ▸ " + f_tgtName(bestLv.kind, bestLv.src, f_has(bestLv.rc, RC_BREAKER)) + " @ " + str.tostring(bestPx, format.mintick) + " · " + bEv + " [L1] · " + syminfo.ticker + " " + timeframe.period
     s06.lastBar := bar_index
     s06.lastT   := time
@@ -4437,29 +4908,31 @@ if barstate.isconfirmed and dataOK
                 regNew := f_pushExt(KD_SSL, sxSr, sxSc, s12.hL.get(i), sxS, sxS, bar_index, s12.hLB.get(i), sxE, na, s12.xL.get(i), sxRc) or regNew
 
     // (6) registry re-entry when τ mod 5 = 0 or an entry was pushed this bar (DOL §3.4; v2 used bar_index % 5)
+    t5RegRan  := f_tau() % REENTRY_TAU == 0 or regNew  // T5 probe hook (transient; removed at S20 after its milestone): R-93 reRan
+    t5ParkRan := true  // T5 probe hook (transient; removed at S20 after its milestone): park re-entry runs on every engine bar (R-93)
+    t5EjRan   := true  // T5 probe hook (transient; removed at S20 after its milestone): R-93 ejRan, every engine bar
     if lqReg.size() > 0 and (f_tau() % REENTRY_TAU == 0 or regNew)
-        t5RegRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
-        f_reenterReg(activeId)
+        f_reenterReg(m17.upId, m17.dnId)
     // (7) park re-entry, every engine bar
     if imPark.size() > 0
-        t5ParkRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
-        f_reenterPark(activeId)
+        f_reenterPark(m17.upId, m17.dnId)
     // (8) promotion 3 → 4 of the candidates inserted on an earlier bar (zones: origin lockout clear)
     f_promote()
     // (9) ejection beyond 15·atrE → state 13: an HTF zone is parked (st 3, keeping maxAway, fill and its key); a
     // registry-backed level is dropped (its entry survives and can re-enter); anything else ends. Each records its
-    // event 13 (a per-object record outside E3's aggregate; no dead key; ARCH §20.2 R-2, R-6)
+    // event 13 (a per-object record outside E3's aggregate; no dead key; ARCH §20.2 R-2, R-6). An ejected T of t−1
+    // tells M17 its incumbent is gone (tgtChgWhy 3; R-21, R-62).
     if lqPool.size() > 0
-        t5EjRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
         for i = lqPool.size() - 1 to 0
             Liq lv = lqPool.get(i)
             if math.abs(lv.price - close) / atrE > EJECT_ATRE
-                f_t5rec(1.0, f_t5hid(lv.kind, lv.keyTk, lv.formT), math.abs(lv.price - close), atrE, lv.price)  // T5 probe hook (transient; removed at S20 after its milestone)
-                if lv.id == activeId
-                    if showGhost
-                        f_ghost(lv, "⊘ EJECTED", ghostB, ghostL, ghostMax, lv.side == 1 ? cAbove : cBelow, cGhost)
-                    activeId := -1
-                    activeLv := na
+                f_t5rec(3.0, f_t5hid(lv.kind, lv.keyTk, lv.formT), math.abs(lv.price - close), atrE, lv.price)  // T5 probe hook (transient; removed at S20 after its milestone)
+                if lv.id == dolId and showGhost
+                    f_ghost(lv, "⊘ EJECTED", ghostB, ghostL, ghostMax, lv.side == 1 ? cAbove : cBelow, cGhost)
+                if lv.id == m17.upId
+                    m17.goneUp := WHY_EJECT
+                if lv.id == m17.dnId
+                    m17.goneDn := WHY_EJECT
                 lqPool.remove(i)
                 f_lifeEv(lv.side, ST_INVALIDATED, lv.rank, lv.kind, lv.keyTk, lv.formT, LB_NONE, false, false, lv.id, false)
                 lv.st    := ST_INVALIDATED
@@ -4468,8 +4941,8 @@ if barstate.isconfirmed and dataOK
                     lv.st    := ST_CONFIRMED
                     lv.stBar := bar_index
                     imPark.push(lv)
-    // (10) budget trim: farthest first, never the committed target → state 14; (11) registry cap; (12) park cap
-    f_trim(activeId)
+    // (10) budget trim: farthest first, never T₊ / T₋ of t−1 (edge E-7) → state 14; (11) registry cap; (12) park cap
+    f_trim(m17.upId, m17.dnId)
     f_capReg()
     f_capPark()
 
@@ -4548,7 +5021,7 @@ if barstate.isconfirmed and dataOK
         s11.aucStep(tdIdx, wV)
     // ── E9 · M16 regime (descriptive) and M15 registry snapshot (ARCH §4.2 E9; weight 0 on every row) ──────────
     int shAgeNow = na(s09.lastShock) ? na : bar_index - s09.lastShock
-    s16.regStep(vNow, terc, s08.trS, shAgeNow, hPlan)
+    s16.regStep(vNow, terc, s08.trS, shAgeNow, H)
     // DQ-06: the worst subsystem state (ARCH §6.3): price data and its unit, chart type, the event list (EMPTY or
     // STALE = UNAVAILABLE → DEGRADED, "event risk unknown") and the volatility WARMUP (INSUFFICIENT → WARMING)
     int dqWorst = math.max(dqData, dqChart, evList == EVL_OK ? DQ_OK : DQ_DEGRADED, vNow == VS_WARMUP ? DQ_WARMING : DQ_OK)
@@ -4571,89 +5044,151 @@ if barstate.isconfirmed and dataOK
     fxReg.setRow(FX_BRK, brkN, brkOK ? DQ_VALID : DQ_UNAVAILABLE)
     fxReg.setRow(FX_EVT, evDecision, evList == EVL_OK ? DQ_VALID : DQ_UNAVAILABLE)
 
-    // ── 17 · distances (L2; S10 replaces the interim rank with M17) ─────────
-    // d = abs(P − C)/A in chart ATR, k = abs(P − C) in ticks (DOL §2). The interim rank key is score = −d: the nearest
-    // candidate on either side ranks first. No pillar, weight, multiplier or probability enters it (ARCH §2 principle 7).
+    // ── E10 · M17 DOL Ranking (ARCH §4.2 E10, §8; MATH F-28-F-35, F-30b; DOL §8-§10; §20.2 R-14-R-24, R-62, R-63) ─
+    // (1) caches of every lqPool object (MATH F-04; ARCH §8.2): d = abs(P − C)/A in chart ATR, dTk = round(abs(P − C) /
+    // mintick) and pPrior of this bar's cell at d̃; rank na until (2). imPark is never ranked (R-19).
+    [pCell, pRow] = f_cellOf(lvr)
     for lv in lqPool
-        lv.dAtr := math.abs(lv.price - close) / atr14
-        lv.dTk  := math.round(math.abs(lv.price - close) / syminfo.mintick)
-
-    // ── 19 · selection: the nearest live-target candidate in the band, 2-bar challenger
-    // Candidates: a live-target state (DOL §5.2: 4 Active, 6 Touched, 11 Partially consumed; 5 is M17's from S10) and
-    // 0.25 <= d <= 6. A level is Active from the bar after its insertion, a zone once its origin lockout is clear
-    // (M04 promotion); M06 moves it to 6 and 11 and removes it at 7b, 8, 12 and 13 (E3). The committed target
-    // is retained while it is in a live-target state and 0 < d <= 6.6, ranked at d clamped to the band (so
-    // below 0.25 ATR no candidate can beat it). A nearer candidate replaces it after leading
-    // on two consecutive confirmed bars; a dead or unretained target is replaced at once.
-    int   bI   = -1
-    float bD   = 1e100
-    int   curI = -1
-    if lqPool.size() > 0
-        for i = 0 to lqPool.size() - 1
-            Liq lv = lqPool.get(i)
-            if lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < bD
-                bD := lv.dAtr
-                bI := i
-            if lv.id == activeId
-                curI := i
-    bool  curOk = false
-    float curK  = na
-    if curI >= 0
-        Liq cur = lqPool.get(curI)
-        curOk := cur.isLiveTgt() and cur.dAtr > 0.0 and cur.dAtr <= RETAIN_HI
-        curK  := f_clamp(cur.dAtr, BAND_LO, BAND_HI)
-    int  bId   = bI >= 0 ? lqPool.get(bI).id : -1
-    bool leads = bI >= 0 and bId != activeId and (not curOk or bD < curK)
-    challN  := leads and bId == challId ? challN + 1 : leads ? 1 : 0
-    challId := leads ? bId : -1
-    int pick = curOk and not (leads and challN >= 2) ? curI : bI
-    // a target dropped because price ran beyond the retention band is the trail's
-    // "ejected" case (it stays in the pool until the 15 slow-ATR ejection)
-    if showGhost and curI >= 0 and pick != curI and lqPool.get(curI).dAtr > RETAIN_HI
-        Liq gone = lqPool.get(curI)
-        f_ghost(gone, "⊘ EJECTED", ghostB, ghostL, ghostMax, gone.side == 1 ? cAbove : cBelow, cGhost)
-    int pickId = -1
-    activeLv := na
-    if pick >= 0
-        activeLv := lqPool.get(pick)
-        pickId   := activeLv.id
+        lv.dAtr   := math.abs(lv.price - close) / atr14
+        lv.dTk    := math.round(math.abs(lv.price - close) / syminfo.mintick)
+        lv.pPrior := f_pPrior(lv.dAtr, lvr, pCell, pRow)
+        lv.rank   := na
+    // the cell is evaluated per bar (R-22): lvr na → NONE on that bar, the flip counted after warm-up, the ring kept
+    m17.cell := pCell
+    if warm
+        if not na(m17.lastCell) and m17.lastCell != pCell
+            m17.cellFlips += 1
+        m17.lastCell := pCell
+    m17.nEng += 1
+    // (2) the rank and T per side, the F-30b challenger and tgtChgWhy (R-21, R-62; 7 is never expected)
+    int prevUp = m17.upId
+    int prevDn = m17.dnId
+    [tU, whyU, cU, vU, dIU] = f_selSide(1)
+    [tD, whyD, cD, vD, dID] = f_selSide(-1)
+    bestUp   := tU >= 0 ? lqPool.get(tU) : na
+    bestDn   := tD >= 0 ? lqPool.get(tD) : na
+    candUp   := cU >= 0 ? lqPool.get(cU) : na
+    candDn   := cD >= 0 ? lqPool.get(cD) : na
+    m17.upId := na(bestUp) ? -1 : bestUp.id
+    m17.dnId := na(bestDn) ? -1 : bestDn.id
+    m17.whyUp := m17.upId == prevUp ? 0 : whyU == 0 ? WHY_UNEXPL : whyU
+    m17.whyDn := m17.dnId == prevDn ? 0 : whyD == 0 ? WHY_UNEXPL : whyD
+    if m17.whyUp > 0
+        m17.chg.set(m17.whyUp, m17.chg.get(m17.whyUp) + 1)
+    if m17.whyDn > 0
+        m17.chg.set(m17.whyDn, m17.chg.get(m17.whyDn) + 1)
+    m17.unexpl   += (m17.whyUp == WHY_UNEXPL ? 1 : 0) + (m17.whyDn == WHY_UNEXPL ? 1 : 0)
+    m17.rankViol += vU + vD > 0 ? 1 : 0
+    // (3) the leading destination (MATH F-31; DOL §8.4)
+    float tpU = na(bestUp) ? na : bestUp.pPrior
+    float tpD = na(bestDn) ? na : bestDn.pPrior
+    leadSide := not na(bestUp) and (na(bestDn) or tpU > tpD + LEAD_EPS) ? 1 : not na(bestDn) and (na(bestUp) or tpD > tpU + LEAD_EPS) ? -1 : 0
+    // (4) Approaching (state 4 ↔ 5, no event; ARCH §6.2, §8.3; R-17) and the reason bits M17 owns, rewritten on every
+    // lqPool object (R-14): PRIOR_SWEEP (a 7b or 8 event of the side, any object, within the last 24 engine bars),
+    // FRESH (the level's trading day tdIdx(confT − 1 ms) is the current or the previous one; R-84), APPROACH and
+    // IMMINENT (d <= 0.18) on live objects
+    if f_has(s06.evAny.get(0), 1) or f_has(s06.evAny.get(0), 2)
+        m17.swUp := m17.nEng
+    if f_has(s06.evAny.get(1), 1) or f_has(s06.evAny.get(1), 2)
+        m17.swDn := m17.nEng
+    bool swU = not na(m17.swUp) and m17.nEng - m17.swUp < SWEEP_BARS
+    bool swD = not na(m17.swDn) and m17.nEng - m17.swDn < SWEEP_BARS
+    for lv in lqPool
+        int rc = f_clrM17(lv.rc)
+        rc := (lv.side == 1 ? swU : swD) ? f_setBit(rc, RC_PRIOR_SWEEP) : rc
+        rc := not na(lv.confT) and f_tdIdx(sessTpl, lv.confT - 1) >= tdIdx - 1 ? f_setBit(rc, RC_FRESH) : rc
+        if lv.isLiveTgt()
+            bool ap = f_appr(lv.pPrior, lv.dAtr)
+            m17.guardN += na(lv.pPrior) and ap ? 1 : 0
+            rc := ap ? f_setBit(rc, RC_APPROACH) : rc
+            rc := lv.dAtr <= IMMINENT_ATR ? f_setBit(rc, RC_IMMINENT) : rc
+            if lv.st == ST_ACTIVE or lv.st == ST_APPROACHING
+                lv.st := ap ? ST_APPROACHING : ST_ACTIVE
+        lv.rc := rc
+    m17.apprUp := not na(bestUp) and f_appr(bestUp.pPrior, bestUp.dAtr)
+    m17.apprDn := not na(bestDn) and f_appr(bestDn.pPrior, bestDn.dAtr)
+    // RC_ROUTE_* on T only (DOL §7.3; R-14): M03's protected level of T's side, protH / protL of this bar's E4
+    if not na(bestUp)
+        f_routeBits(bestUp, s03s.b == -1 ? s03s.pH : na)
+    if not na(bestDn)
+        f_routeBits(bestDn, s03s.b == 1 ? s03s.pL : na)
+    // (5) the Classic zone's side (ARCH §13.2; R-19): the leading side, held against another leading side for 2
+    // consecutive engine bars in any mode; the shown DOL dolLv is T of that side
+    Liq czT = m17.czSide == 1 ? bestUp : m17.czSide == -1 ? bestDn : na
+    if leadSide != 0
+        if m17.czSide == 0 or na(czT)
+            m17.czSide   := leadSide
+            m17.czChSide := 0
+            m17.czCh     := 0
+        else if leadSide == m17.czSide
+            m17.czChSide := 0
+            m17.czCh     := 0
+        else
+            m17.czCh     := m17.czChSide == leadSide ? m17.czCh + 1 : 1
+            m17.czChSide := leadSide
+            if m17.czCh >= CZ_BARS
+                m17.czSide   := leadSide
+                m17.czChSide := 0
+                m17.czCh     := 0
     else
-        // no DOL on this bar: the next target is announced even when it is the same
-        // level coming back (from out of range, or an HTF FVG leaving the parking list)
+        m17.czChSide := 0
+        m17.czCh     := 0
+        if na(czT)
+            m17.czSide := 0
+    if m17.czSide != 0 and na(m17.czSide == 1 ? bestUp : bestDn)
+        m17.czSide := 0
+    dolLv := m17.czSide == 1 ? bestUp : m17.czSide == -1 ? bestDn : na
+    // the announcement (§15 alert 1): a new shown target; a target dropped because price ran beyond the retention
+    // band is the trail's "ejected" case (it stays in the pool until the 15 slow-ATR ejection)
+    int newDolId = na(dolLv) ? -1 : dolLv.id
+    if newDolId < 0
+        // no DOL on this bar: the next target is announced even when it is the same level coming back
         lastAnnId := -1
-    if pickId != activeId
-        newDolEvent := pickId >= 0 and pickId != lastAnnId
-        annPend     := newDolEvent ? pickId : -1
-        activeId    := pickId
-        activeSince := bar_index
-
-    // ── PARITY S2 (transient debug; BUILD_PLAN S2 acceptance; S20 removes it) ─
-    // The interim selection recomputed independently: distance from the raw zone edge, the
-    // lockout from the raw fields, the band edges as literals (ARCH §8.1; DOL spec §8.3),
-    // its own incumbent, challenger and count. No Liq method, no dAtr cache.
-    int   qN  = -1
-    float qND = 1e100
-    int   qC  = -1
-    float qCD = na
-    for [i, lv] in lqPool
-        float qe  = lv.side == 1 ? lv.bottom : lv.top
-        float qd  = math.max(0.0, lv.side * (qe - close)) / atr14
-        bool  qAc = lv.st == 4 or lv.st == 5 or lv.st == 6 or lv.st == 11
-        if qAc and qd >= 0.25 and qd <= 6.0 and qd < qND
-            qND := qd
-            qN  := i
-        if qAc and lv.id == parInc
-            qC  := i
-            qCD := qd
-    bool qKeep = qC >= 0 and qCD > 0.0 and qCD <= 6.6
-    int  qNId  = qN >= 0 ? lqPool.get(qN).id : -1
-    bool qLead = qN >= 0 and qNId != parInc and (not qKeep or qND < math.min(6.0, math.max(0.25, qCD)))
-    parChN := qLead and qNId == parCh ? parChN + 1 : qLead ? 1 : 0
-    parCh  := qLead ? qNId : -1
-    int qPick = qKeep and not (qLead and parChN >= 2) ? qC : qN
-    parInc  := qPick >= 0 ? lqPool.get(qPick).id : -1
-    parPx   := qPick >= 0 ? lqPool.get(qPick).price : na
-    parNear := qN >= 0 ? lqPool.get(qN).price : na
+    if newDolId != dolId
+        if showGhost and dolId >= 0
+            for gx in lqPool
+                if gx.id == dolId and gx.dAtr > RETAIN_HI
+                    f_ghost(gx, "⊘ EJECTED", ghostB, ghostL, ghostMax, gx.side == 1 ? cAbove : cBelow, cGhost)
+        newDolEvent := newDolId >= 0 and newDolId != lastAnnId
+        annPend     := newDolEvent ? newDolId : -1
+        dolId       := newDolId
+    // (6) T's values: pPrior, raw d, η* (the ring value), ETA50 (MATH F-35; R-63: every engine bar), and the R-23
+    // replay exports (the rank-1 eligible candidate's key and pPrior, the incumbent's raw d while it is live)
+    m17.pUp    := tpU
+    m17.pDn    := tpD
+    m17.dUp    := na(bestUp) ? na : bestUp.dAtr
+    m17.dDn    := na(bestDn) ? na : bestDn.dAtr
+    m17.eUp    := na(tpU) ? na : f_logitDs(tpU)
+    m17.eDn    := na(tpD) ? na : f_logitDs(tpD)
+    m17.etaUp  := f_eta50(m17.dUp)
+    m17.etaDn  := f_eta50(m17.dDn)
+    m17.kCUp   := na(candUp) ? na : f_t5hid(candUp.kind, candUp.keyTk, candUp.formT)
+    m17.kCDn   := na(candDn) ? na : f_t5hid(candDn.kind, candDn.keyTk, candDn.formT)
+    m17.pCUp   := na(candUp) ? na : candUp.pPrior
+    m17.pCDn   := na(candDn) ? na : candDn.pPrior
+    m17.dIncUp := dIU
+    m17.dIncDn := dID
+    // (7) the Draw Score ring: this bar's slot after warm-up, then DS per side over the ring with bar t included
+    if warm
+        f_dsSlot(m17.eUp, m17.eDn)
+    m17.dsUp := warm ? f_ds(m17.eUp) : na
+    m17.dsDn := warm ? f_ds(m17.eDn) : na
+    // (8) first-touch geometry (MATH F-34; ARCH §8.5): on the last confirmed engine bar only, both T, the raw d, μ = 0
+    if barstate.islast
+        ftUp      := na
+        ftNeither := na
+        if not na(bestUp) and not na(bestDn)
+            ftUp      := f_raceH(m17.dUp, m17.dDn, SIGMA1, 0.0, H)
+            ftNeither := 1.0 - ftUp - f_raceH(m17.dDn, m17.dUp, SIGMA1, 0.0, H)
+    // M17's registry rows (FEATURE_REGISTRY NRM-07, DOL-01, DOL-06, DOL-07): one row per side; no target → UNAVAILABLE
+    fxReg.setRow(FX_DUP, m17.dUp, na(bestUp) ? DQ_UNAVAILABLE : DQ_VALID)
+    fxReg.setRow(FX_DDN, m17.dDn, na(bestDn) ? DQ_UNAVAILABLE : DQ_VALID)
+    fxReg.setRow(FX_PUP, m17.pUp, na(bestUp) ? DQ_UNAVAILABLE : DQ_VALID)
+    fxReg.setRow(FX_PDN, m17.pDn, na(bestDn) ? DQ_UNAVAILABLE : DQ_VALID)
+    fxReg.setRow(FX_DSUP, m17.dsUp, na(bestUp) ? DQ_UNAVAILABLE : na(m17.dsUp) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_DSDN, m17.dsDn, na(bestDn) ? DQ_UNAVAILABLE : na(m17.dsDn) ? DQ_INSUFFICIENT : DQ_VALID)
+    fxReg.setRow(FX_PDUP, f_pDisp(m17.pUp, m17.dUp), na(bestUp) ? DQ_UNAVAILABLE : DQ_VALID)
+    fxReg.setRow(FX_PDDN, f_pDisp(m17.pDn, m17.dDn), na(bestDn) ? DQ_UNAVAILABLE : DQ_VALID)
 
     // ── E11 · M18 MTF consensus A_c and n_eff of the context rows (readouts, λ = 0) ─────────────────────────
     // The ρ priors follow the rows in use: rung 0 is the Scalping ladder (1H / 15m / 5m, E11 §5.4's Scalping
@@ -4662,15 +5197,32 @@ if barstate.isconfirmed and dataOK
     // HTF-03, M18's registry row (FEATURE_REGISTRY HTF-03: undefined when no context row is valid)
     fxReg.setRow(FX_AC, s18.ac, na(s18.ac) ? DQ_UNAVAILABLE : DQ_VALID)
 
-    // ── 20 · ledger: grade every H-bar window in which a DOL was asserted ─
-    if useLedger and not na(activeLv) and bar_index >= warmup
+    // ── 20 · ledger: grade every H-bar window in which a DOL (the shown target) was asserted ─
+    if useLedger and not na(dolLv) and bar_index >= warmup
         bool has = false
         for t in openT
-            if t.lvId == activeLv.id
+            if t.lvId == dolLv.id
                 has := true
                 break
         if not has and openT.size() < math.max(64, H + 1)
-            openT.push(f_openTrial(activeLv))
+            openT.push(f_openTrial(dolLv))
+
+// The Draw Score ring keeps one slot per confirmed bar after warm-up: a bar the engine skips leaves both slots empty
+// (ARCH §8.4; R-18), so the window stays bar_index ∈ [t − 499, t]
+if barstate.isconfirmed and warm and not dataOK
+    f_dsSlot(na, na)
+
+// ── M17 interfaces (BUILD_PLAN S10; ARCH §3.1 row 17, §8): read-only, as of the last engine bar ──────────────────
+// bestUp / bestDn (Liq; §11), leadSide (§11), the Draw Score per side (K2, L4), p_disp per side (= the prior inside
+// [0.01, 0.99] until M21's shifts, S12; ARCH §10.3), ETA50 per side (the grid int, 999 = "> 120 bars", na without a
+// target; R-63) and the first-touch pair ftUp / ftNeither (§11, the last confirmed engine bar). H and its derived
+// constants are §02's.
+int   dsUp    = m17.dsUp
+int   dsDn    = m17.dsDn
+float pDispUp = f_pDisp(m17.pUp, m17.dUp)
+float pDispDn = f_pDisp(m17.pDn, m17.dDn)
+int   etaUp   = m17.etaUp
+int   etaDn   = m17.etaDn
 
 // ── M03 / M08 / M18 interfaces: read-only views of the engine state as of the last engine bar ─────────────────────
 // s_str is a structure state, not a forecast (ARCH §3.1 row 18; MATH F-09: its 20-bar hit rate is 2.1-3.7 pp below
@@ -4701,7 +5253,7 @@ bool delayedLive = f_delayedLive()
 
 // announce a new DOL on the confirmed bar that selected it (S2 removed the PoT display filter that could delay it).
 // This confirmed-bar bookkeeping (lastAnnId, annPend) stays here until S15 moves the alerts into engine step E17.
-bool annNow = barstate.isconfirmed and annPend >= 0 and not na(activeLv) and activeLv.id == annPend
+bool annNow = barstate.isconfirmed and annPend >= 0 and not na(dolLv) and dolLv.id == annPend
 if annNow
     lastAnnId := annPend
     annPend   := -1
@@ -4710,11 +5262,11 @@ if annNow
 // §15 ALERTS
 // ═══════════════════════════════════════════════════════════════════════════════
 if annNow
-    alert("New DOL Target Active ▸ " + f_tgtName(activeLv.kind, activeLv.src, f_has(activeLv.rc, RC_BREAKER)) + (activeLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(activeLv.price, format.mintick) +
-      " (zone " + str.tostring(activeLv.bottom, format.mintick) + " – " + str.tostring(activeLv.top, format.mintick) + ") · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
+    alert("New DOL Target Active ▸ " + f_tgtName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER)) + (dolLv.side == 1 ? " ▲ " : " ▼ ") + str.tostring(dolLv.price, format.mintick) +
+      " (zone " + str.tostring(dolLv.bottom, format.mintick) + " – " + str.tostring(dolLv.top, format.mintick) + ") · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
 if newIfvgEvent
     alert("New iFVG Formed ▸ " + ifvgMsg + " · " + syminfo.ticker + " " + timeframe.period, alert.freq_once_per_bar_close)
-// the committed target of the previous bar traded through at this bar's close (M06 tradedBest; confirmed)
+// the shown DOL of the previous bar traded through at this bar's close (M06 tradedBest; confirmed)
 if sweepAlert
     alert(sweepMsg, alert.freq_once_per_bar_close)
 // state 7a (opt-in, OFF): the only alert from an unconfirmed bar, always starting with "PROVISIONAL" (ARCH §14, §15 rule 8)
@@ -4734,8 +5286,8 @@ var array<label> dLb = array.new<label>()
 
 float invL = na
 // the invalidation line only; this block runs on every realtime tick
-if barstate.islast and showInv and not na(activeLv) and nz(atr14) > 0
-    [i0, i1] = f_invalidation(activeLv)
+if barstate.islast and showInv and not na(dolLv) and nz(atr14) > 0
+    [i0, i1] = f_invalidation(dolLv)
     invL := i0
 
 if barstate.islast
@@ -4764,11 +5316,12 @@ if barstate.islast
     if showPool and lqPool.size() > 0
         for i = 0 to lqPool.size() - 1
             Liq lv = lqPool.get(i)
-            if lv.id != activeId
+            if lv.id != dolId
                 color pc = lv.side == 1 ? cAbove : cBelow
                 dLn.push(line.new(f_x(lv.anchorBar), lv.price, xR, lv.price, color = color.new(pc, 80), style = line.style_dotted, width = 1))
 
-    // ── secondary targets: the next-nearest candidates (live targets, 0.25-6 ATR) ──
+    // ── secondary targets: the next-ranked candidates (live targets, 0.25-6 ATR). pPrior falls with d in every cell
+    // (one lvr per bar), so the next-ranked are the next-nearest on either side (ARCH §8.3) ──
     if secN > 0 and lqPool.size() > 1
         array<int> taken = array.new<int>()
         for s = 1 to secN
@@ -4776,7 +5329,7 @@ if barstate.islast
             float sD = 1e100
             for i = 0 to lqPool.size() - 1
                 Liq lv = lqPool.get(i)
-                if lv.id != activeId and not taken.includes(i) and lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < sD
+                if lv.id != dolId and not taken.includes(i) and lv.isLiveTgt() and lv.dAtr >= BAND_LO and lv.dAtr <= BAND_HI and lv.dAtr < sD
                     sD := lv.dAtr
                     sI := i
             if sI >= 0
@@ -4789,14 +5342,15 @@ if barstate.islast
                   text_font_family = font.family_monospace))
 
     // ── active DOL zone ──────────────────────────────────────────────────────
-    if showDOL and not na(activeLv)
-        color  c    = activeLv.side == 1 ? cAbove : cBelow
-        int    aX   = f_x(activeLv.anchorBar)
-        string tip  = activeLv.tag() + "\nDistance " + f_fmtNum(activeLv.dAtr, "0.00", "ATR") + " [" + f_tag(0, LV2) + "]" +
-          "\nInterim target (build step S8): the nearest live level 0.25-6 ATR away (Active, Touched or partly filled), kept while 0-6.6 ATR away until a nearer one leads for 2 bars. A level becomes Active on the bar after it is confirmed; a fair value gap or order block once price has left it by 1 ATR (a chart one also 3 bars after it was confirmed). It leaves on a confirmed close that trades through it (a zone: once filled to its midpoint). No score and no probability are computed."
+    if showDOL and not na(dolLv)
+        color  c    = dolLv.side == 1 ? cAbove : cBelow
+        int    aX   = f_x(dolLv.anchorBar)
+        string tip  = dolLv.tag() + "\nDistance " + f_fmtNum(dolLv.dAtr, "0.00", "ATR") + " [" + f_tag(0, LV2) + "]" +
+          "\nPrior " + f_fmtNum(dolLv.pPrior, "0.000", "") + " [" + f_tag(3, LV4) + "] · " + (m17.cell == CELL_RES ? "research curve (index / energy futures, 60 bars)" : m17.cell == CELL_VAL ? "validated table" : "distance-only baseline") +
+          "\nThe best target of its side: the live level 0.25-6 ATR away with the highest prior (the nearest), kept while 0-6.6 ATR away until another leads for " + str.tostring(N_CH) + (N_CH == 1 ? " bar" : " bars") + ". The zone shows the side that leads (the higher prior), held for 2 bars against the other side. A frozen prior, not a hit rate."
         // its M05 region (display only, weight 0; DOL §4.3): one price area, not independent evidence
-        if activeLv.regionId >= 0 and activeLv.regionId < lqRegions.size()
-            Region rg = lqRegions.get(activeLv.regionId)
+        if dolLv.regionId >= 0 and dolLv.regionId < lqRegions.size()
+            Region rg = lqRegions.get(dolLv.regionId)
             if rg.nMembers > 1
                 tip += "\nRegion: " + str.tostring(rg.nMembers) + " levels within " + str.tostring(rg.hi - rg.lo, format.mintick) +
                   ", " + str.tostring(rg.nIndep) + " formations, " + str.tostring(rg.nFam) + " source families [" + f_tag(0, LV3) + "]"
@@ -4808,21 +5362,22 @@ if barstate.islast
         // light backgrounds: lime / white on white vanish, so stroke with a darker ink and a solid core
         color inkC  = lightBg ? color.from_gradient(0.35, 0.0, 1.0, c, #000000) : c
         color coreC = lightBg ? inkC : color.new(color.white, 15)
-        dB.push(box.new(aX, activeLv.top, xR, activeLv.bottom, border_color = color.new(inkC, 75), border_width = 1,
+        dB.push(box.new(aX, dolLv.top, xR, dolLv.bottom, border_color = color.new(inkC, 75), border_width = 1,
           border_style = line.style_dashed, bgcolor = color.new(inkC, 92)))
         // five-layer glow with a white-hot filament core
-        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 90), width = 10))
-        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 80), width = 7))
-        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 60), width = 4))
-        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = color.new(inkC, 30), width = 2))
-        dLn.push(line.new(aX, activeLv.price, xR, activeLv.price, color = coreC, width = 1))
-        dLn.push(line.new(bar_index, close, xR, activeLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
+        dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 90), width = 10))
+        dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 80), width = 7))
+        dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 60), width = 4))
+        dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = color.new(inkC, 30), width = 2))
+        dLn.push(line.new(aX, dolLv.price, xR, dolLv.price, color = coreC, width = 1))
+        dLn.push(line.new(bar_index, close, xR, dolLv.price, color = color.new(inkC, 30), style = line.style_dashed, width = 1))
         // MTF pools carry their real timeframe (4H BSL, D BEFVG) instead of STF / HTF
-        string tNm = f_tgtName(activeLv.kind, activeLv.src, f_has(activeLv.rc, RC_BREAKER))
-        // line 2: the interim "Draw Score —" (S2 removed the PoT; S10 adds the Draw Score). State 7a (opt-in, OFF):
-        // an unconfirmed trade-through of the target on the forming bar shows the "live · provisional" tag only
-        string tTx = "Target: " + tNm + "\n" + (sweepLive ? "Traded through · live · provisional" : "Draw Score —")
-        dLb.push(label.new(xR, activeLv.price, tTx,
+        string tNm = f_tgtName(dolLv.kind, dolLv.src, f_has(dolLv.rc, RC_BREAKER))
+        // line 2: the Draw Score of the shown side (K2, L4; ARCH §8.4), "—" below 100 ring values. State 7a (opt-in,
+        // OFF): an unconfirmed trade-through of the target on the forming bar shows the "live · provisional" tag only
+        int    dsS  = dolLv.side == 1 ? dsUp : dsDn
+        string tTx  = "Target: " + tNm + "\n" + (sweepLive ? "Traded through · live · provisional" : na(dsS) ? "Draw Score — (warming up)" : "Draw Score " + str.tostring(dsS) + " [" + f_tag(2, LV4) + "]")
+        dLb.push(label.new(xR, dolLv.price, tTx,
           style = label.style_label_left, color = cLblBg, textcolor = c, size = size.normal, textalign = text.align_center, tooltip = tip))
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -4862,7 +5417,7 @@ if showTable and barstate.islast
         f_cellC(dash, 1, fRow, "DELAYED / NO TRADE", cIBear, na)
         fRow += 1
     // no zone on the chart: say why instead of leaving an empty chart
-    if showDOL and na(activeLv)
+    if showDOL and na(dolLv)
         f_cellC(dash, 0, fRow, "Target", cGhost, na)
         f_cellC(dash, 1, fRow, "NONE", cGhost, na)
 
@@ -4871,20 +5426,28 @@ if showTable and barstate.islast
 // ═══════════════════════════════════════════════════════════════════════════════
 float dolPriceOut = na
 float dolDistOut  = na
-if not na(activeLv)
-    dolPriceOut := activeLv.price
-    dolDistOut  := activeLv.dAtr
+if not na(dolLv)
+    dolPriceOut := dolLv.price
+    dolDistOut  := dolLv.dAtr
 // Ledger hit rate: hits / graded DOL windows, a past record (type R, level L2: a count ratio, not a probability).
 // A ratio in [0, 1]: a percent sign may only come from f_fmtProb (ARCH §7.3 L-PCT).
 float hitOut = stN.get(0) > 0 ? stK.get(0) / stN.get(0) : na
 plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
-// S2: the interim rank key is score = -d; the data window shows the measurement d itself (L2), not a score
+// the shown DOL's distance d (L2), a measurement
 plot(dolDistOut, "DOL Dist ATR [L2]", color = cAbove, display = display.data_window, precision = 2)
 plot(hitOut, "Ledger hit rate [R]", color = cAbove, display = display.data_window, precision = 3)
 plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
 // ARCH §13.6 row 16: π as of the last engine bar, held on the unconfirmed bar (§4.3 V5; §20.2 R-49). A percentile
 // 0-100 of this chart's own history (L2 measurement), not a probability: no percent sign (ARCH §7.3 L-PCT).
 plot(s09.piEng, "Vol percentile [L2]", color = cGhost, display = display.data_window, precision = 2)
+// M17 per side (ARCH §13.6; BUILD_PLAN S10), as of the last engine bar: T's price (L1), its distance d (L2) and its
+// Draw Score (K2, L4; an integer 0-100 rank of this chart's own last 500 bars, not a probability: no percent sign)
+plot(na(bestUp) ? na : bestUp.price, "Target ▲ price [L1]", color = cAbove, display = display.data_window)
+plot(na(bestDn) ? na : bestDn.price, "Target ▼ price [L1]", color = cBelow, display = display.data_window)
+plot(m17.dUp, "Dist ▲ ATR [L2]", color = cAbove, display = display.data_window, precision = 2)
+plot(m17.dDn, "Dist ▼ ATR [L2]", color = cBelow, display = display.data_window, precision = 2)
+plot(dsUp, "Draw Score ▲ [K2·L4]", color = cAbove, display = display.data_window, precision = 0)
+plot(dsDn, "Draw Score ▼ [K2·L4]", color = cBelow, display = display.data_window, precision = 0)
 // transient parity plots (BUILD_PLAN §1: listed in STEP_LOG.md, removed by S20). S5 retired 12 of the S2-S4 ones to
 // fit its own under the 31-plot transient cap (ARCH §16.2): "PARITY S2 Nearest In-Band", the eight "PARITY S3 …"
 // plots (ATR14, ATR100, lvr, GAP, HOLE, integInH, dataOK, tau) and "PARITY S4 PMH / PML / new M"; their gates passed
@@ -4896,41 +5459,10 @@ plot(s09.piEng, "Vol percentile [L2]", color = cGhost, display = display.data_wi
 // every bar, behavioural/S5.sh) and ref_s5_structure.py still exports them. S9 retired the fifteen "PARITY S6 …" plots
 // (sessIn, sessFinHx / Lx / Code, slotIdx, thinWin, brkN, brkK1-3, brkT, ev, evList, evParsed, evRejected) for its
 // fourteen: their gate passed at S6 (exact on every bar, behavioural/S6.sh) and ref_s6_sessions.py still exports them.
-plot(parPx, "PARITY S2 DOL Price", color = cGhost, display = display.data_window)
-// PARITY S7 (BUILD_PLAN S7 acceptance; behavioural/S7.sh; S20 removes them): the four asserts of §13 E7 (0 on every
-// engine bar) and the sizes of lqPool (<= 40), lqReg (<= 60), imPark (<= 30), lqRegions (<= 40) and the dead-keys
-// ring (<= 64) after E6 / E7. na on a bar the engine skips.
-plot(dbgDup, "PARITY S7 dupKeys [L1]", color = cGhost, display = display.data_window)
-plot(dbgMrg, "PARITY S7 mergeViol [L1]", color = cGhost, display = display.data_window)
-plot(dbgArr, "PARITY S7 arriveViol [L1]", color = cGhost, display = display.data_window)
-plot(dbgDead, "PARITY S7 deadLive [L1]", color = cGhost, display = display.data_window)
-plot(e4Ran ? lqPool.size() : na, "PARITY S7 nPool [L1]", color = cGhost, display = display.data_window)
-plot(e4Ran ? lqReg.size() : na, "PARITY S7 nReg [L1]", color = cGhost, display = display.data_window)
-plot(e4Ran ? imPark.size() : na, "PARITY S7 nPark [L1]", color = cGhost, display = display.data_window)
-plot(e4Ran ? lqRegions.size() : na, "PARITY S7 nRegion [L1]", color = cGhost, display = display.data_window)
-plot(e4Ran ? deadKeys.kind.size() : na, "PARITY S7 nDead [L1]", color = cGhost, display = display.data_window)
-// PARITY S8 (BUILD_PLAN S8 acceptance; behavioural/S8.sh; S20 removes them); na on a bar the engine skips.
-//   ev     the selected lifecycle event per side (DOL §5.4; ARCH §20.2 R-5): code = destination (7 swept, 8 rejected,
-//          9 reclaimed, 10 accepted, 11 partly consumed, 12 consumed, 13 invalidated; 0 none) + 20·label (1 WP, 2 SR,
-//          3 FB, 4 AH) + 100·GAP, packed as buy side + 1000·sell side
-//   evAny  the any-object view: bit (destination − 7) per side, buy + 128·sell; + 16384 / 32768 when the committed
-//          target of t−1 was traded through on the buy / sell side (tradedBest, R-7)
-//   inv    the M06 invariant counters of this bar, summed (0 on every engine bar): a second sweep of a key (1), an
-//          aggregate that disagrees with its side's events (3), a transition that wrote pPrior / rank / dAtr / dTk / side
-//          (4), a live 4-6 object left traded through (DOL 6), an object in a state its collection cannot hold, and
-//          pairs sharing a key over lqPool, imPark and lqWatch (2)
-//   nWatch lqWatch size (<= 32)
-//   im     M07 events of this bar, each capped at 9: new FVG trackers + 10·void merges + 100·inversions + 1000·inversions
-//          absorbed by an iFVG + 10000·iFVGs removed + 100000·trackers aged out
-//   nZone  imFvg size + 100·imIfvg size (<= 60, <= 10)
-int s8Up = s06.selTo.get(0) + 20 * s06.selLab.get(0) + (s06.selGap.get(0) ? 100 : 0)
-int s8Dn = s06.selTo.get(1) + 20 * s06.selLab.get(1) + (s06.selGap.get(1) ? 100 : 0)
-plot(e4Ran ? s8Up + 1000 * s8Dn : na, "PARITY S8 ev [L3]", color = cGhost, display = display.data_window)
-plot(e4Ran ? s06.evAny.get(0) + 128 * s06.evAny.get(1) + (s06.traded.get(0) ? 16384 : 0) + (s06.traded.get(1) ? 32768 : 0) : na, "PARITY S8 evAny [L3]", color = cGhost, display = display.data_window)
-plot(e4Ran ? s06.inv1 + s06.inv3 + s06.inv4 + s06.inv6 + s06.badSt + dbgDup8 : na, "PARITY S8 inv [L1]", color = cGhost, display = display.data_window)
-plot(e4Ran ? lqWatch.size() : na, "PARITY S8 nWatch [L1]", color = cGhost, display = display.data_window)
-plot(e4Ran ? math.min(s07.nNew, 9) + 10 * math.min(s07.nVoid, 9) + 100 * math.min(s07.nInv, 9) + 1000 * math.min(s07.nAbs, 9) + 10000 * math.min(s07.nDrop, 9) + 100000 * math.min(s07.nAge, 9) : na, "PARITY S8 im [L3]", color = cGhost, display = display.data_window)
-plot(e4Ran ? imFvg.size() + 100 * imIfvg.size() : na, "PARITY S8 nZone [L1]", color = cGhost, display = display.data_window)
+// S10 retired "PARITY S2 DOL Price" (the interim selection it recomputed is gone), the nine "PARITY S7 …" plots
+// (dupKeys, mergeViol, arriveViol, deadLive, nPool, nReg, nPark, nRegion, nDead) and the six "PARITY S8 …" plots (ev,
+// evAny, inv, nWatch, im, nZone) for its seventeen: their gates passed at S2, S7 and S8 (behavioural/S7.sh, S8.sh; every
+// assert 0 on every engine bar) and the asserts stay in the engine (dbgDup … dbgDup8, s06.inv*).
 // PARITY S9 (BUILD_PLAN S9 acceptance; behavioural/S9.sh compares them with ref_s9_vol.py and a Python twin of M11;
 // S20 removes them). The §10 series pctDs, pctRaw, dsX (the deseasonalised RMA 14), slotN (sessions in the bar's TR
 // slot, as of t−1), terc, wV, rvol and thinFlag; the engine state vState (−1 WARMUP, 0 COMPRESSED, 1 NORMAL,
@@ -4950,3 +5482,30 @@ plot(thinFlag, "PARITY S9 thinFlag [L2]", color = cGhost, display = display.data
 plot(s11.poc, "PARITY S9 aucPoc [L2]", color = cGhost, display = display.data_window)
 plot(s11.vaLo, "PARITY S9 aucVaLo [L2]", color = cGhost, display = display.data_window)
 plot(s11.vaHi, "PARITY S9 aucVaHi [L2]", color = cGhost, display = display.data_window)
+// PARITY S10 (BUILD_PLAN S10 acceptance; behavioural/S10.sh compares them with ref_s10_prior.py; S20 removes them; the
+// titles are the ref's export names). On a bar the engine skips: na. pUp / pDn: pPrior of T₊ / T₋; logitUp / logitDn:
+// η*, the ring values; ringN: the ring's size; flags: (leadSide + 1) + 3·Approaching(T₊) + 6·Approaching(T₋) +
+// 12·(cell RESEARCH) + 24·warm; eta50: 1000·code(T₊) + code(T₋) (bars, 999 "> 120", 0 no target); rankViol: engine
+// bars with a ranked pair out of distance order, cumulative; unit: failed S10 unit asserts (0). The F-30b replay:
+// kT / kC the keys of T and of the rank-1 eligible candidate c (f_t5hid), pC its pPrior, dInc the raw d of T of t−1
+// while it is live on its side.
+int s10Flags = (leadSide + 1) + (m17.apprUp ? 3 : 0) + (m17.apprDn ? 6 : 0) + (m17.cell == CELL_RES ? 12 : 0) + (warm ? 24 : 0)
+int s10Eta   = 1000 * (na(m17.etaUp) ? 0 : m17.etaUp) + (na(m17.etaDn) ? 0 : m17.etaDn)
+var int s10Unit = f_unitFails()
+plot(e4Ran ? m17.pUp : na, "PARITY S10 pUp", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.pDn : na, "PARITY S10 pDn", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.eUp : na, "PARITY S10 logitUp", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.eDn : na, "PARITY S10 logitDn", color = cGhost, display = display.data_window)
+plot(e4Ran ? dsSort.size() : na, "PARITY S10 ringN", color = cGhost, display = display.data_window)
+plot(e4Ran ? s10Flags : na, "PARITY S10 flags", color = cGhost, display = display.data_window)
+plot(e4Ran ? s10Eta : na, "PARITY S10 eta50", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.rankViol : na, "PARITY S10 rankViol", color = cGhost, display = display.data_window)
+plot(e4Ran ? s10Unit : na, "PARITY S10 unit", color = cGhost, display = display.data_window)
+plot(e4Ran ? (na(bestUp) ? na : f_t5hid(bestUp.kind, bestUp.keyTk, bestUp.formT)) : na, "PARITY S10 kTUp", color = cGhost, display = display.data_window)
+plot(e4Ran ? (na(bestDn) ? na : f_t5hid(bestDn.kind, bestDn.keyTk, bestDn.formT)) : na, "PARITY S10 kTDn", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.kCUp : na, "PARITY S10 kCUp", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.kCDn : na, "PARITY S10 kCDn", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.pCUp : na, "PARITY S10 pCUp", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.pCDn : na, "PARITY S10 pCDn", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.dIncUp : na, "PARITY S10 dIncUp", color = cGhost, display = display.data_window)
+plot(e4Ran ? m17.dIncDn : na, "PARITY S10 dIncDn", color = cGhost, display = display.data_window)
