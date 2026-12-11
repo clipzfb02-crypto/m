@@ -44,7 +44,7 @@ from sutr_types import (  # noqa: E402
     DQ_SUBSYSTEMS, MODULE_NAMES, NaN, RHO_TPL, AlertEvent, BarOutputs, BarView, Drawings, EngineState, Excluded,
     Inputs, M01Out, M02Out, M03Out, M04Out, M04State, M05Out, M06Live, M06Out, M06State, M07Out, M07State, M08Out,
     M09Out, M10Out, M12Out, M13Out, M14Out, M16Out, M17Out, M17State, M18Out, M20Out, M21IssueOut, M21ResolveOut,
-    M22Out, M23Out, M23State, M24Out, M26Out, Mode, RunContext, bucket_of, default_template, derive_constants,
+    M22Out, M23Out, M23State, M24Out, M26Out, Mode, RunContext, bucket_of, default_template, derive_constants, vstate_code,
     resolve_horizon, rho_key, symbol_info_of, tf_seconds)
 
 SUTR_VERSION = "1.0-integration"
@@ -202,11 +202,11 @@ PROVIDERS: Dict[str, Provider] = {p.module: p for p in (
     Provider("M22", "sutr_risk.py", INTEG, P5 + "ref_s13_risk.py (imported)", (
         _init("m22", required=False),
         _step("m22", "M22Out", "E13: stop per side, costs, CRR, CRR', CMR, RR, BE, drag, tradeState"),
-        Fn("f_crrP", "f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float) "
-                     "-> float", engine=False,
-           doc="read API (M23 placebo permission, ARCH §12.8, MATH F-65; README AI-S9): CRR' of this bar's cost "
-               "with R unit S on `side` (CRR'_fix under fixed-contract sizing), the value §11.3 compares with "
-               "0.05"))),
+        Fn("f_crrP", "f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float, "
+                     "D: float) -> float", engine=False,
+           doc="read API (M23 placebo permission, ARCH §12.8, MATH F-65; README AI-S9; ARCH §20.2 R-88): CRR' of "
+               "this bar's cost and breaks for stop distance S and target distance D on `side` (CRR'_fix under "
+               "fixed-contract sizing), the value §11.3 compares with 0.05"))),
     Provider("M23", "sutr_signal.py", W_SIG, P5 + "ref_s15_o7.py (O7 fill rules D1-D3; re-implemented bar by bar)", (
         _init("m23", "M23State"),
         _step("m23", "M23Out", "E14: scenario and ledger resolution, BALANCED confirmation, Q predicates, markers, "
@@ -473,7 +473,8 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("alertMask", "_p alert mask", EVENT, "E16", lambda c, e, b, o: o.m24.classMask, 0, src=PR),
     RecField("alertKey", "_p alert key", EVENT, "E16",
              lambda c, e, b, o: NaN if o.m24.levelKey is None else float(o.m24.levelKey[1]), src=PR),
-    RecField("vState", "_p Hys-B", PERSIST, "E8", lambda c, e, b, o: int(o.m09.vState), 0, src=PR),
+    RecField("vState", "_p Hys-B", PERSIST, "E8", lambda c, e, b, o: vstate_code(o.m09.vState), -1,
+             src=PR + " (R-73: WARMUP -1, COMPRESSED 0, NORMAL 1, EXPANDED 2)"),
     RecField("coneStatus", "_p cone status", PERSIST, "E12", lambda c, e, b, o: int(o.m20.coneStatus), 0, src=PR),
     RecField("nEffH", "_p n_eff", PERSIST, "E12", lambda c, e, b, o: o.m20.nEffH, src=PR),
     RecField("gapBar", "_p GAP", SERIES, "A", lambda c, e, b, o: int(bool(b.s("gapBar"))), src=PR),
@@ -490,7 +491,8 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("nOpen", "_p n O7 open", PERSIST, "E14", lambda c, e, b, o: len(e.m23.openTrades), 0, src=PR),
     RecField("invHits", "_p invariant hits", PERSIST, "E17", lambda c, e, b, o: sum(o.m26.inv.values()), 0, src=PR),
     # ---- record-only fields (Phase 6 statistics read these from SUT-R; not plots) ------------------------------------
-    RecField("engine", "", ENGINE, "A", lambda c, e, b, o: NaN, 0, plot=False, src="confirmed and dataOK"),
+    RecField("engine", "", ENGINE, "A", lambda c, e, b, o: NaN, 0, plot=False,
+             src="confirmed and dataOK and time >= engineStart (R-78)"),
     RecField("dataOK", "", SERIES, "A", lambda c, e, b, o: int(bool(b.s("dataOK"))), plot=False, src="ARCH §4.2 E0"),
     RecField("warm", "", SERIES, "A", lambda c, e, b, o: int(bool(b.s("warm"))), plot=False, src="ARCH §4.2 E0"),
     RecField("leadSide", "", PERSIST, "E10", lambda c, e, b, o: o.m17.leadSide, 0, plot=False, src="ARCH §8.4"),
@@ -950,11 +952,14 @@ class Engine:
         if "dataOK" not in ctx.series:
             raise ContractError("no Phase A series 'dataOK' (owner M01)")
         full = self.upto is None
+        after = ctx.series.get("afterStart")
+        if after is None:
+            after = np.ones(ctx.n, dtype=bool)
         for i in range(ctx.n):
             bar = BarView(ctx, i)
             self._pre_bar(bar)
             bo = BarOutputs(i=i)
-            ran = bool(bar.confirmed) and bool(ctx.series["dataOK"][i])
+            ran = bool(bar.confirmed) and bool(ctx.series["dataOK"][i]) and bool(after[i])   # R-78: time >= start
             if ran:
                 self.engine_bars += 1
                 self._engine_bar(bar, bo)

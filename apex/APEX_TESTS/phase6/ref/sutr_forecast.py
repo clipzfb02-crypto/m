@@ -154,7 +154,7 @@ class M20StateX(M20State):
 # Helpers
 # =====================================================================================================================
 def _compare_mode(ctx: RunContext) -> str:
-    mode = str((ctx.scenario or {}).get("m20_compare", "raw"))
+    mode = str((ctx.scenario or {}).get("m20_compare", "tv9"))
     if mode not in COMPARE_MODES:
         raise ValueError(f"m20_compare must be one of {COMPARE_MODES}, got {mode!r}")
     return mode

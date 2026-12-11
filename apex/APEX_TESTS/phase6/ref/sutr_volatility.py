@@ -78,10 +78,13 @@ RV-14 regimeChange (REG VOL-06 "event on a change of the Hys-B state"): vState d
       equals the previous engine bar's value; M16 keeps that one value (a history read, not an owned structure).
 RV-15 M16Out.expanded = vState == EXPANDED (N5, "the one label-gated permission"). M10 (an ARCH input of M16) does
       not enter the label: ARCH names no volume term in it.
-RV-16 Comparisons are raw doubles by default; scenario "m09_compare" / "m10_compare" = "tv9" applies TradingView's
-      nine-digit operator rounding to the ratio, percentrank, tercile, shock, wV and RVOL comparisons (the AI-L18
-      pattern of the other SUT-R files). The Hys-B thresholds compare raw in both modes (ref_s9 hys_classify; pi is
-      a multiple of 0.2).
+RV-16 Comparisons (ARCH §20.2 R-72): TradingView's nine-digit operator rounding ("tv9") is the default; scenario
+      "m09_compare" / "m10_compare" = "raw" is the PineTS diagnostic. tv9 applies to the operators: the ratio guard
+      slotM > 0, A/C validity, the tercile cuts, the shock test, wV and the RVOL guard / THIN cut. The built-in
+      ta.percentrank compares raw doubles in both modes (R-72: built-ins compare raw; ref_s9's "tv9" also rounded
+      the percentrank operands, which R-72 supersedes). The Hys-B thresholds compare raw in both modes (ref_s9
+      hys_classify): pi = 100 k / 500 is an exact quotient, so an operand equal to an integer threshold is exactly
+      it and the rounding cannot change a decision.
 RV-17 R-31 (S9 T5 on vState: tail agreement only) is a harness gate rule; no code here.
 RV-18 The engine bars (table writes, Hys steps, shock clock, the 500-engine-bar window) are M01's dataOK, which
       compares A > 0 with the nine-digit rounding in every mode (sutr_foundation RF-15); ref_s9_vol's default data_ok
@@ -161,7 +164,7 @@ def _le(a: float, b: float, tv9: bool) -> bool:
 
 
 def _compare_mode(ctx: RunContext, key: str) -> str:
-    mode = str((ctx.scenario or {}).get(key, "raw"))
+    mode = str((ctx.scenario or {}).get(key, "tv9"))
     if mode not in COMPARE_MODES:
         raise ValueError(f"{key} must be one of {COMPARE_MODES}, got {mode!r}")
     return mode
@@ -420,10 +423,10 @@ def series_m09(ctx: RunContext) -> Dict[str, np.ndarray]:
     out: Dict[str, np.ndarray] = {"m09_occKey": _occ_keys(ctx, slot)}
     if "m12_slotIdx" not in ctx.series:
         out["m09_slotIdx"] = slot                    # RV-2: stand-in assemblies without M12's series
-    out["m09_pctRaw"] = rc.percentrank(a14, PCT_LEN, na_rule="docs", round9_compare=tv9)
+    out["m09_pctRaw"] = rc.percentrank(a14, PCT_LEN, na_rule="docs", round9_compare=False)   # built-in: raw (R-72)
     with np.errstate(invalid="ignore", divide="ignore"):
         ac = np.where(S9._cmp(c, ">", 0.0, cm) & S9._cmp(a14, ">", 0.0, cm), a14 / c, np.nan)
-    psi = rc.percentrank(ac, PCT_LEN, na_rule="docs", round9_compare=tv9)
+    psi = rc.percentrank(ac, PCT_LEN, na_rule="docs", round9_compare=False)          # built-in: raw (R-72)
     terc = S9.tercile(psi, TERC_CUTS, cm)
     out["m09_psi"] = psi
     out["m09_terc"] = terc
@@ -436,7 +439,7 @@ def series_m09(ctx: RunContext) -> Dict[str, np.ndarray]:
 
 
 def init_m09(ctx: RunContext) -> M09State:
-    """Pine `var` initialisation. Scenario key "m09_compare": "raw" (default) / "tv9" (RV-16). Inputs.volHysteresis
+    """Pine `var` initialisation. Scenario key "m09_compare": "tv9" (default, R-72) / "raw" (RV-16). Inputs.volHysteresis
     selects Hys-B (default) or Hys-A (F-18)."""
     tv9 = _compare_mode(ctx, "m09_compare") == "tv9"
     sel = getattr(ctx.inputs, "volHysteresis", "Hys-B")
@@ -446,7 +449,7 @@ def init_m09(ctx: RunContext) -> M09State:
     if use:
         _tf_min(ctx)
     return M09State(useDs=use, tv9=tv9, hys=dict(HYS_OF_INPUT[sel]), H=int(ctx.H),
-                    table=SlotTable(SLOT_SESSIONS, "mean"), rma=WilderRma(RMA_LEN), pct=PctRank(PCT_LEN, tv9))
+                    table=SlotTable(SLOT_SESSIONS, "mean"), rma=WilderRma(RMA_LEN), pct=PctRank(PCT_LEN, False))
 
 
 def pre_bar_m09(ctx: RunContext, es: EngineState, bar: BarView) -> Dict[str, float]:
@@ -584,7 +587,7 @@ def series_m10(ctx: RunContext) -> Dict[str, np.ndarray]:
 
 
 def init_m10(ctx: RunContext) -> M10State:
-    """Pine `var` initialisation. Scenario key "m10_compare": "raw" (default) / "tv9" (RV-16)."""
+    """Pine `var` initialisation. Scenario key "m10_compare": "tv9" (default, R-72) / "raw" (RV-16)."""
     tv9 = _compare_mode(ctx, "m10_compare") == "tv9"
     use = _uses_slots(ctx)
     if use:

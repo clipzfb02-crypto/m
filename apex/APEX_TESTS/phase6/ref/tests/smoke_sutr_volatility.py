@@ -229,10 +229,10 @@ class CheckedEngine(E.Engine):
             if len(tb.rings) > 48 or any(len(r) > 20 for r in tb.rings.values()):
                 self._bad("table", -1, f"{len(tb.rings)} slots")
         rec = self.rec
-        last = (float("nan"), 0)
+        last = (float("nan"), -1)                       # record vState = R-73 code (VState - 1), default -1
         for i in range(self.ctx.n):
             if i in self.out:
-                last = (self.out[i][0], self.out[i][1])
+                last = (self.out[i][0], T.vstate_code(self.out[i][1]))
             got = (rec["volPct"][i], rec["vState"][i])
             if not (got[1] == last[1] and (got[0] == last[0] or (got[0] != got[0] and last[0] != last[0]))):
                 self._bad("record", i, f"{got} != {last}")

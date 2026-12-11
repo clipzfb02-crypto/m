@@ -30,7 +30,7 @@ sys.path.insert(0, TOOLS)
 import start_point_check as S  # noqa: E402
 
 NAN = float("nan")
-NORMAL_V, COMPRESSED_V, WARMUP_V, EXPANDED_V = 2, 1, 0, 3          # sutr_types.VState
+NORMAL_V, COMPRESSED_V, WARMUP_V, EXPANDED_V = 1, 0, -1, 2         # exported vState codes (R-73)
 CONE_NONE, CONE_U0, CONE_PROV, CONE_NORMAL = 0, 1, 2, 3            # sutr_types.ConeStatus
 
 

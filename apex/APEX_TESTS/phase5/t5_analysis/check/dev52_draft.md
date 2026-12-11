@@ -1,0 +1,36 @@
+
+### DEV-52 · P6-S1: DEV-50 corrected by the S9 T5 ruling check: S does not chain; P matches presence without the key; the numerator identity at export precision; what a planted control's FAIL is (§3.4 as amended by DEV-50)
+
+- **Old (DEV-50):**
+  - "**S:** a disagreement ≤ 2 bars after an attributed bar of the same episode."
+  - "(i) it is absent from the other run's near-set export, or present there in another state or at another price."
+  - "X_F·U_F = X_L·U_L within 1e-9 relative, with U recomputed from OHLC and equal to the exported unit;"
+  - "**Planted controls:** before the result is read, each of PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 (BUILD_PLAN S9) must FAIL, and the unmodified script must PASS, on the same files."
+- **New:**
+  - **S:** a disagreement ≤ 2 bars after a bar of the same episode attributed by W, P or U. An S bar opens no new S window.
+  - **P (i):** presence in the other run's near-set export is matched on (src, kind, price, state). The key's formT is not compared.
+  - **Numerator identity:** checked on each run as X = abs(P − C)/U within 1e-9·max(1, abs(X)) (the harness tolerance), where P is the agreed target, C the close, and U the unit recomputed from OHLC and equal to the exported unit (1e-9).
+  - **Planted controls:** a control FAILS when its verdict fails, or when it leaves an unattributed disagreement (j ≥ 13) on a bar where the unmodified copy has none, at the same file and skip. The 2·H allowance never passes a control.
+  - The rest of DEV-50 is unchanged.
+- **Reason:** ARCH §20.2 R-67 and R-68, as corrected by the S9 T5 ruling check (STEP_LOG, 2026-12-11).
+  - **S.** Read literally, S chains from S bars. One attributed bar then covers any later run of consecutive disagreements, which is the episode reading that DEV-50 excludes. On NQ 1h at skip 250, the chain turns the unmodified copy's unattributed bars 15-19 into S.
+  - **P (i).** The same registry level can carry another formT in each run. NQ 1h, skip 1,000, later bar 52: a prior-week high at 21562.25 has formT 2025-05-19 22:00 UTC in the later run and 2025-05-20 00:00 in the full run. Matched on the key, a defect that drops pre-start levels from the later run's selection passed as P at every NQ skip.
+  - **Numerator identity.** Plot exports carry 10 decimals, so the product test at 1e-9 relative fails on small distances: ES 5m, skip 1,009, later bar 26, N = 0.25, relative error 1.3e-9.
+  - **Controls.** DEV-50's "every control fails" rested on an evaluation without U, in which PC-3's run also kept the unmodified copy's straddle (185-187) unattributed. With U, PC-3's own disagreements are unattributed but end before 2·H, so its verdict passes on both files. A control tests whether attribution excuses the planted defect; the 2·H allowance is the frozen T5 rule and is not what is under test.
+  - Each change narrows what is attributed or what a control may pass. None widens the rule.
+- **Time:** 2026-12-11T05:55Z.
+- **Results seen:** yes — the S9 T5 ruling check's scratch runs (STEP_LOG, "S9 T5 ruling check"). PineTS 0.13.1 ran the S9 file with the FOLLOW-UP hooks (no plots) and an appended probe (near set K = 32, records M = 16). The hooks change no shipped plot (ES 5m, first 3,400 bars, skips 0, 250 and 1,000).
+  - **Unmodified, full files, this entry's rule:**
+    - ES 5m PASSES at 250, 1,000 and 1,009, with 0 unattributed bars. Skip 250 bars 185-187 are U (later bar 151; 15.391 against 5.802). The cap share is ≤ 0.30%, and n\* is 287, 248 and 259;
+    - NQ 1h PASSES at 250, 1,000 and 1,009. At skip 250, bars 15-19 are unattributed (an unrecorded unit decision; `bars_to_converge` 20). The cap share is ≤ 0.57%, and n\* is 282, 273 and 209.
+    - The (src, kind, price) match changes no result of the unmodified copy.
+  - **Controls** (ES 5m first 3,400 bars, except as noted):
+    - PC-1 fails at all three skips;
+    - PC-3 is detected at 250 only (bars 36-37), with its verdict passing there and on the full ES 5m and NQ 1h files;
+    - PC-5 fails at 1,009;
+    - PC-HD5 and PC-HD8 fail at all three skips;
+    - PC-HD7 is NOT EXERCISED at the cap of 40 on NQ 1h. With the cap at 16 it fails at all three skips, and its twin passes.
+  - **Two checker defects:**
+    - a leaked first-bar time in target eligibility fails on ES 5m at 1,000 and 1,009. On NQ 1h at 1,000, its 17 new bars were all P under key matching; 7 are unattributed under the (src, kind, price) match;
+    - a challenger counter that advances only on even bars fails at 1,009.
+  - No P6-S1 run on the plan's datasets has been made.

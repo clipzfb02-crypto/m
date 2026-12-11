@@ -240,6 +240,46 @@ class TestStale(unittest.TestCase):
         self.assertEqual([outs[j + m].qWhyH for m in range(4)], [0, 4, 4, 4])
 
 
+class TestTradingAge(unittest.TestCase):
+    """ARCH §20.2 R-82: the HTF age is (time - t1) minus its overlap with the template's scheduled breaks; no template
+    and CRYPTO: calendar time; stale iff age > 2.0 tf."""
+
+    NY = ZoneInfo("America/New_York")
+
+    def ms(self, *a):
+        return int(dt.datetime(*a, tzinfo=self.NY).timestamp() * 1000)
+
+    def test_cme_monday_d_row(self):
+        # Monday 10:00 ET reads Friday's D bar (open Thursday 18:00 ET): calendar 88 h (stale, > 48 h); the weekend
+        # Fri 17:00 - Sun 18:00 (49 h) is scheduled, so the trading age is 39 h (current)
+        now, t1 = self.ms(2024, 7, 15, 10), self.ms(2024, 7, 11, 18)
+        self.assertEqual(H.trading_age([now], [t1], None)[0], 88 * HOUR)
+        self.assertEqual(H.trading_age([now], [t1], "CRYPTO")[0], 88 * HOUR)
+        self.assertEqual(H.trading_age([now], [t1], "CME")[0], 39 * HOUR)
+        self.assertLessEqual(H.trading_age([now], [t1], "CME")[0], H.HTF_AGE * 86_400_000)
+        # the daily halt 17:00 - 18:00 ET: a 1h row read at 18:00 whose t1 is 16:00 is one trading hour old
+        self.assertEqual(H.trading_age([self.ms(2024, 7, 11, 18)], [self.ms(2024, 7, 11, 16)], "CME")[0], HOUR)
+        self.assertTrue(np.isnan(H.trading_age([now], [float("nan")], "CME")[0]))
+
+    def test_stale_flag_on_nq_d_row(self):
+        # an NQ 1h chart (CME): with trading-time age the D row is not stale on the Monday bars
+        t = [self.ms(2024, 7, 1, 0) + k * HOUR for k in range(24 * 21)]
+        t = [x for x in t if pd.Timestamp(x, unit="ms", tz="UTC").tz_convert(self.NY).weekday() < 5
+             or (pd.Timestamp(x, unit="ms", tz="UTC").tz_convert(self.NY).weekday() == 6
+                 and pd.Timestamp(x, unit="ms", tz="UTC").tz_convert(self.NY).hour >= 18)]
+        c = 100.0 + np.sin(np.arange(len(t)) / 5.0) * 5
+        ctx = ctx_of(frame(t, c + 1, c - 1, c), "NQ", "60", {"style": "Custom", "htfTf": "D", "stfTf": "240",
+                                                              "exeTf": "15", "autoFit": False})
+        S = H.series_m13(ctx)
+        ages = S["m13_ageCalH"]
+        why = S["m13_qWhyH"]
+        mon = [i for i, x in enumerate(t) if pd.Timestamp(x, unit="ms", tz="UTC").tz_convert(self.NY).weekday() == 0
+               and 9 <= pd.Timestamp(x, unit="ms", tz="UTC").tz_convert(self.NY).hour <= 16 and i > 24 * 8]
+        self.assertTrue(mon)
+        self.assertTrue(all(ages[i] > 2 * 86_400_000 for i in mon))      # calendar-stale on Mondays
+        self.assertTrue(all(why[i] != 4 for i in mon))                    # but not stale in trading time
+
+
 class TestHtfFvg(unittest.TestCase):
     """HTF FVG (MATH F-11 on HTF bars; AI-H4): A = ta.atr(14) of the HTF series (Wilder RMA, seeded as Pine)."""
 

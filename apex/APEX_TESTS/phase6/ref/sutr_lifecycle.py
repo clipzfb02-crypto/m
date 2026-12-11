@@ -104,8 +104,8 @@ rest of ARCH, never a silent choice)
            AI-19 move it to the start of M06's E3, which SUT-R follows. "Levels whose window it cuts" (ARCH E3) and
            "every object confirmed before the hole" (DOL §3.4) select the same set at E3: every object present.
     AI-L18 comparisons: TradingView rounds float comparison operands to 9 fractional digits, PineTS (SUT-P) does
-           not. Default "raw" (identical to Liq.touched / Liq.tradedThrough, as README asks); scenario key
-           "m06_compare": "tv9" switches to the TradingView rule (refcommon.round9).
+           not. Ruled by ARCH §20.2 R-72: default "tv9" (TradingView's rule, refcommon.round9); scenario key
+           "m06_compare": "raw" is the PineTS diagnostic (identical to Liq.touched / Liq.tradedThrough).
     AI-L19 invariant 2 ("merge at creation") is checkable at E3 only as (a) two live objects with one key and (b) a
            point candidate created on the previous engine bar within 0.10·A_conf of a live candidate (POOL_STATES)
            of its merge class. Both are counted (inv2_dupKey, inv2_mergeTol). (b) counts a pair only when neither
@@ -380,10 +380,10 @@ def _key_or_none(liq: Any) -> Optional[Key]:
 
 
 def init_m06(ctx: RunContext) -> M06StateX:
-    """Pine `var` initialisation, before bar 0. Scenario keys: "m06_compare" ("raw" default / "tv9", AI-L18),
+    """Pine `var` initialisation, before bar 0. Scenario keys: "m06_compare" ("tv9" default, R-72 / "raw", AI-L18),
     "m06_event_log" (True: keep every LifeEventX of the run in eventLog)."""
     sc = ctx.scenario or {}
-    st = M06StateX(compare=str(sc.get("m06_compare", "raw")))
+    st = M06StateX(compare=str(sc.get("m06_compare", "tv9")))
     Cmp(st.compare)   # validates the mode
     if sc.get("m06_event_log"):
         st.eventLog = []

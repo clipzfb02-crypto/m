@@ -36,22 +36,26 @@ READINGS (also in notes/forecast_risk.md)
        is -sigma and whose price lies beyond C on that side (b > 0). "Pool sources only; FVG zones excluded": every
        zone kind (ZONE_KINDS: FVG, OB, GAP) is excluded, point levels of every source are eligible. Parked zones
        (imPark) are not pools. Ties in b break by the key (kind, keyTk, formT).
-  AR-2 Breaks: the whole-run plan list of ref_s13 breaks_for_plan (S6 calendar; computed once from the bar times,
-       which is causal: the calendar uses no price data). FAST keeps the breaks with k <= H - 1 from the entry bar
+  AR-2 Breaks: the whole-run plan list of ref_s13 breaks_for_plan's rule (S6 calendar; computed once from the bar
+       times, which is causal: the calendar uses no price data), counted from Pine's time_close = ctx.closeTime
+       (ARCH §20.2 R-76; sutr_sessions.break_offsets, equal to ref_s13's time + tf on data without closeTime). FAST keeps the breaks with k <= H - 1 from the entry bar
        t + 1 (= M12Out.brkK); BALANCED (entry t + 2, emission t + 1) keeps k_FAST <= H and uses k = max(0, k_FAST - 1)
        (R-43 D3), so it can list one break (k_FAST = H) that M12Out.brkK (k <= H - 1) does not carry: M22 therefore
        does not read M12's list; it checks it (`m12BrkMismatch`, FAST equality / BALANCED prefix).
-  AR-3 Events (ARCH §11.3; R-47): rung 2 = M14Out.evPoor, rung 8 = M14Out.tierARemainder, rung 9 = M14Out.evInH. Rung 7
-       (a tier-B window on the decision or entry bar) is not exported by M14: it is read as tierDecision == B or
-       tierEntry1 == B, or evMarginal without tierARemainder and evInH. When a tier-B window and a tier-A remainder
-       overlap the same bars (no POOR part) the reason reads N4 (rung 8) where the exact flag gives N14 (rung 7); the
-       state (MARGINAL) is the same. Engine change request: M14OutX.evTierB.
+  AR-3 Events (ARCH §11.3; R-47, R-85): rung 2 = M14Out.evPoor, rung 7 = M14OutX.evTierB (a tier-B window on the
+       decision or t + 1 interval), rung 8 = M14Out.tierARemainder, rung 9 = M14Out.evInH; the MARGINAL reason is
+       the first rung-5 item that holds, in §11.3's order 6, 7, 8, 9, 10 (S13.RUNG_ORDER). An M14Out without
+       evTierB (unit fixtures) falls back to the former derivation (tierDecision == B or tierEntry1 == B, or
+       evMarginal without tierARemainder and evInH), counted in `bWinDerived`.
   AR-4 Manual costs (ARCH §11.1; R-43 D2, D6): the scenario input is inactive; "Percent fee (bp)" is basis points PER
-       SIDE (c adds 2 bp/1e4 C; passed to ref_s13 as pct = bp/100 percent per side); a Manual input left unset (None)
-       counts 0, and Manual with all four unset is INCOMPLETE ("enter costs": zero cost is never assumed, F-56).
-  AR-5 f_crrP(side, S) (R-48): CRR' of this bar's cost and breaks for stop distance S on `side`, with b = S/A and a =
-       D_side/A of this bar's plan target (the only target M22 knows; the signature carries no target distance);
-       CRR'_fix = (c + S gap)/(1.9 A) under Fixed contracts. na without a template (R-42), without a cost model, without
+       SIDE (c adds 2 bp/1e4 C; passed to ref_s13 as pct = bp/100 percent per side; R-75 corrects R-43 D6); the
+       four inputs default to 0 (None is read as 0), and Manual is INCOMPLETE ("n/a: enter costs") iff its c is 0 on
+       this symbol (ARCH §20.2 R-75: every applicable input 0; the cash fee applies to futures only, the percent fee
+       to every other type; sutr_foundation.manual_cost_zero, shared with M01's costs chip).
+  AR-5 f_crrP(side, S, D) (R-48 as corrected by R-88): CRR' of this bar's cost and breaks for stop distance S and
+       target distance D on `side`, with b = S/A and a = D/A (the placebo passes its own S = b A and D = a A; M23);
+       CRR'_fix = (c + S gap)/(1.9 A) under Fixed contracts. crr_prime's D = None (tests, plan checks) reads the
+       bar's plan target. na without a template (R-42), without a cost model, without
        a target (R-43 D4), or for S na / <= 0. It must be read after step_m22 of the same bar (E14 reads it).
        For the plan's own S it equals plan.crrP / crrPfix exactly (tested).
   AR-6 Non-engine bars: step_m22 is not called; the outputs are held (README "persist"). ref_s13 writes na there; the
@@ -81,6 +85,7 @@ for _p in (HERE, P5):
 import ref_s13_risk as S13  # noqa: E402
 import ref_s6_sessions as s6  # noqa: E402
 import sutr_sessions as SS  # noqa: E402  (template_of: the M12 template rule with the input override, R-30)
+from sutr_foundation import manual_cost_zero  # noqa: E402  (R-75: Manual INCOMPLETE iff c = 0, shared with M01)
 from sutr_types import (  # noqa: E402
     BREAK_G_R, CMR_H_MAX, CRR_OK, CRR_POOR, FIXED_STOP_ATR, LIVE_TARGET_STATES, MAX_BREAK_TERMS, STOP_B_MAX,
     STOP_B_MIN, SURVIVAL_DROP, ZONE_KINDS, BarOutputs, BarView, CostState, EngineState, EventTier, Liq, M22Out, Mode,
@@ -169,12 +174,12 @@ def symbol_info_dict(sym: Any) -> Dict[str, Any]:
 
 
 def cost_params(ctx: RunContext) -> Tuple[Dict[str, Any], bool]:
-    """ref_s13 parameters from the ARCH §17.5 group 3 inputs; second value True when Manual has no input set (AR-4)."""
+    """ref_s13 parameters from the ARCH §17.5 group 3 inputs; second value True when Manual's c is 0 (R-75, AR-4)."""
     inp = ctx.inputs
     if inp.costSource not in COST_SOURCE:
         raise ValueError(f"cost source {inp.costSource!r}; ARCH §17.5 group 3: Auto preset / Manual")
     vals = (inp.spreadRtTicks, inp.slipSideTicks, inp.feeSideCash, inp.pctFeeBp)
-    unset = all(v is None for v in vals)
+    unset = manual_cost_zero(ctx.sym.type, vals)
     sp, sl, fee, bp = (0.0 if v is None else float(v) for v in vals)
     p = {"cost_source": COST_SOURCE[inp.costSource], "scenario": str(inp.costScenario).upper(),
          "manual": {"spread": sp, "slip": sl, "fee": fee, "pct": bp / 100.0}, "manual_pct_rule": "per_side",
@@ -187,7 +192,7 @@ def cost_params(ctx: RunContext) -> Tuple[Dict[str, Any], bool]:
 
 
 def _compare_mode(ctx: RunContext) -> str:
-    mode = str((ctx.scenario or {}).get("m22_compare", "raw"))
+    mode = str((ctx.scenario or {}).get("m22_compare", "tv9"))
     if mode not in COMPARE_MODES:
         raise ValueError(f"m22_compare must be one of {COMPARE_MODES}, got {mode!r}")
     return mode
@@ -242,7 +247,7 @@ def init_m22(ctx: RunContext) -> M22State:
     p, unset = cost_params(ctx)
     info = symbol_info_dict(ctx.sym)
     if unset:
-        model = S13.CostModel(S13.COST_INCOMPLETE, "none", source="manual", note="Manual costs not entered (AR-4)")
+        model = S13.CostModel(S13.COST_INCOMPLETE, "none", source="manual", note="Manual c = 0: enter costs (R-75)")
     else:
         model = S13.cost_model(info, p)
     return M22State(info=info, params=S13._params(p), model=model, tpl=SS.template_of(ctx), mode=p["mode"],
@@ -250,7 +255,24 @@ def init_m22(ctx: RunContext) -> M22State:
 
 
 def _bind(ctx: RunContext, st: M22State) -> None:
-    st.brk = S13.breaks_for_plan(np.asarray(ctx.time, dtype=np.int64), _tf_min(ctx), int(ctx.H), st.tpl, st.mode)
+    st.brk = breaks_for_plan(ctx.time, ctx.closeTime, _tf_min(ctx), int(ctx.H), st.tpl, st.mode)
+
+
+def breaks_for_plan(t_ms: Any, tc_ms: Any, tf_min: int, H: int, template: Optional[str], mode: str
+                    ) -> Dict[str, np.ndarray]:
+    """ref_s13.breaks_for_plan with Pine's time_close (R-76): FAST = the breaks k <= H - 1 from the decision bar's
+    time_close; BALANCED = the list for H + 1 with k = max(0, k - 1) (R-43 D3). No template: all na (R-42)."""
+    md = str(mode).upper()
+    if md not in ("FAST", "BALANCED"):
+        raise ValueError("mode must be FAST or BALANCED")
+    shift_ = int(md == "BALANCED")
+    r = SS.break_offsets(t_ms, tc_ms, int(tf_min), int(H) + shift_, template, max_list=3)
+    out = {"brkN": np.asarray(r["brkN"], dtype=np.float64)}
+    for j in (1, 2, 3):
+        k = np.asarray(r[f"brkK{j}"], dtype=np.float64)
+        out[f"brkK{j}"] = np.where(np.isnan(k), np.nan, np.maximum(0.0, k - shift_))
+        out[f"brkT{j}"] = np.asarray(r[f"brkT{j}"], dtype=np.float64)
+    return out
 
 
 def _survival(a: float, b: float, ks: List[float]) -> List[float]:
@@ -331,9 +353,13 @@ def step_m22(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     a_poor = bool(m14.evPoor)
     a_rest = bool(m14.tierARemainder)
     in_h = bool(m14.evInH)
-    b_win = int(m14.tierDecision) == int(EventTier.B) or int(m14.tierEntry1) == int(EventTier.B)
-    if not b_win and bool(m14.evMarginal) and not a_rest and not in_h:
-        b_win = True
+    b_x = getattr(m14, "evTierB", None)
+    if b_x is not None:                               # R-85: M14OutX exports the tier-B flag
+        b_win = bool(b_x)
+    else:                                             # a plain M14Out (unit fixtures): the former derivation
+        b_win = int(m14.tierDecision) == int(EventTier.B) or int(m14.tierEntry1) == int(EventTier.B)
+        if not b_win and bool(m14.evMarginal) and not a_rest and not in_h:
+            b_win = True
         cnt["bWinDerived"] += 1
 
     out = M22OutX(cmrH=cmr, gapUnknown=not gap_known, cTicks=cticks, thin=thin, template=st.tpl, brkK=mine,
@@ -427,9 +453,10 @@ def crr_prime(st: M22State, side: int, S: float, D: Optional[float] = None) -> f
     return _div(cb.c, S) + gap
 
 
-def f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float) -> float:
-    """R-48 read API (M23 placebo permission, E14): CRR' of this bar's cost and breaks for stop distance S on `side`
-    (CRR'_fix under fixed-contract sizing), the value ARCH §11.3 compares with 0.05 (AR-5)."""
+def f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float, D: float) -> float:
+    """R-48 / R-88 read API (M23 placebo permission, E14): CRR' of this bar's cost and breaks for stop distance S and
+    target distance D on `side` (CRR'_fix under fixed-contract sizing), the value ARCH §11.3 compares with 0.05
+    (AR-5). D na gives na (a placebo always passes a finite D)."""
     st = getattr(es, "m22", None)
     if not isinstance(st, M22State):
         raise TypeError("es.m22 must come from sutr_risk.init_m22")
@@ -437,4 +464,6 @@ def f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side:
         raise RuntimeError(f"f_crrP at bar {bar.i} read before step_m22 of that bar (E13 runs before E14)")
     if int(side) not in (1, -1):
         raise ValueError("side must be +1 or -1")
-    return crr_prime(st, int(side), S)
+    if D is None:
+        raise TypeError("f_crrP needs the target distance D (ARCH §20.2 R-88)")
+    return crr_prime(st, int(side), S, float(D))

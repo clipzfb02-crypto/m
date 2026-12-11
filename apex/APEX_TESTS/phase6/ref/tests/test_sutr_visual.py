@@ -405,6 +405,30 @@ class TestDisplay(unittest.TestCase):
         with self.assertRaises(ValueError):
             V.reason_text(ctx, es, bo, 99, 20)
 
+    def test_reason_texts_n4_n11_numbers(self):
+        """ARCH §12.3 / §20.2 R-85, R-90: N4 quotes M14's window name and signed minutes; N11 quotes M17's d of T and
+        the live approach distance (MATH AI-16)."""
+        import sutr_ranking as K
+        import sutr_sessions as SS
+        ctx = mk_ctx(40)
+        es = mk_es(ctx)
+        bo = mk_bo(20)
+        bo.m14 = SS.M14OutX(n4Name="FOMC", n4Tier=int(T.EventTier.A_FOMC), n4Min=38)
+        self.assertEqual(V.reason_text(ctx, es, bo, int(T.Reason.N4_EVENT_A), 20), "event: FOMC +38 min (A)")
+        bo.m14 = SS.M14OutX(n4Name="08:30 ET", n4Tier=int(T.EventTier.A), n4Min=-3)
+        self.assertEqual(V.reason_text(ctx, es, bo, int(T.Reason.N4_EVENT_A), 20), "event: 08:30 ET -3 min (A)")
+        bo.m14 = T.M14Out()
+        self.assertEqual(V.reason_text(ctx, es, bo, int(T.Reason.N4_EVENT_A), 20), "event: tier-A window (A)")
+        up = liq(110.0)
+        bo = mk_bo(20, up=up, dup=4.2)
+        bo.m23 = SG.M23OutX(leadSide=1)
+        bo.m17 = K.M17OutX(bestUp=up, dAtrUp=4.2, approachD=3.39749)
+        self.assertEqual(V.reason_text(ctx, es, bo, int(T.Reason.N11_NOT_APPROACHING), 20),
+                         "target not yet approaching (4.2 ATR; needs ≤ 3.4)")
+        bo.m17 = K.M17OutX(bestUp=up, dAtrUp=4.2)
+        self.assertEqual(V.reason_text(ctx, es, bo, int(T.Reason.N11_NOT_APPROACHING), 20),
+                         "target not yet approaching (4.2 ATR)")
+
 
 # =====================================================================================================================
 # V1 polylines (§4.3, §9.1, §9.2, §13.5) and the end-of-run sets

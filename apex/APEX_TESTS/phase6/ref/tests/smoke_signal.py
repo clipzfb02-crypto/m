@@ -24,7 +24,7 @@ resolve, f_shift = 0, M08/M10/M16 defaults), plus, defined below and labelled as
   - M22: the stop is the nearest opposite-side live point level of the real pool with b in [0.5, 8]; c = the NQ E12 A3
     components (1.5 ticks spread, 0.5 tick slippage per side, 2.88 fee per side); CRR' = c / S; tradeState from a
     subset of the S13 ladder (no stop -> INCOMPLETE, no target -> INCOMPLETE, CRR' >= 0.10 POOR, >= 0.05 or CMR_H
-    > 0.10 MARGINAL, else OK); f_crrP(side, S) = c / S;
+    > 0.10 MARGINAL, else OK); f_crrP(side, S, D) = c / S;
   - M21 issue, M25 events: inert.
 The stand-ins are fixtures of this script; they are not SUT-R and never leave it.
 
@@ -138,7 +138,7 @@ def stand_ins(symbol, info):
             out.plan[s] = pl
         return out
 
-    def f_crrP(ctx, es, bar, bo, side, S_):
+    def f_crrP(ctx, es, bar, bo, side, S_, D_):
         return cost(ctx) / S_ if S_ > 0 else NaN
 
     mods["sutr_risk"] = ns(step_m22=step_m22, f_crrP=f_crrP)

@@ -72,7 +72,7 @@ def stand_ins():
     ns = types.SimpleNamespace
     return {"sutr_forecast": ns(init_m20=lambda ctx: ns(), step_m20=lambda ctx, es, bar, bo: T.M20Out()),
             "sutr_risk": ns(init_m22=lambda ctx: ns(), step_m22=lambda ctx, es, bar, bo: T.M22Out(),
-                            f_crrP=lambda ctx, es, bar, bo, side, S: math.nan),
+                            f_crrP=lambda ctx, es, bar, bo, side, S, D: math.nan),
             "sutr_signal": ns(init_m23=lambda ctx: T.M23State(), step_m23=lambda ctx, es, bar, bo: T.M23Out())}
 
 

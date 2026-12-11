@@ -34,8 +34,10 @@ RS-1  Engine bars. Pivots are global series (ARCH §4.1); every machine, reason 
 RS-2  FIX protected extreme (C-16; MATH F-09). ARCH: P_L = min low over [bar(R^H), t]. SUT-R keeps, per registered
       swing, a running min low / max high seeded at registration with ta.lowest(low, p + 1) / ta.highest(high, p + 1)
       (pivot bar .. confirmation bar) and updated on every engine bar before the break test (BUILD_PLAN "Pine
-      reality": no history read beyond 500 bars; ref_s5 card §2.2 twin). It equals ARCH's span min whenever every bar
-      of the span is an engine bar (all NQ/ES bars from bar 13); a non-engine bar inside the span is skipped [_Cand].
+      reality": no history read beyond 500 bars; ref_s5 card §2.2 twin). Each engine bar contributes R-56's window,
+      the max high / min low over the bars since the last engine bar, this bar included, na skipped (ARCH §20.2
+      R-79; at most WINDOW_MAX_BACK = 500 bars back), so skipped bars inside the span count; an na seed stays na
+      [_Cand, _skip_window]. With every bar an engine bar this is ARCH's span min.
 RS-3  Visibility "prev" (R-54): pivots confirmed at t register AFTER bar t's break tests, MSS raids and fire tests,
       so they act from t + 1. M03Out.pivots order inside a bar: p = 5 high, p = 5 low, p = 3 high, p = 3 low (DOL §3.5
       does not fix it; the M04 stand-in of tests/smoke_liquidity.py uses the same order) [step_m03].
@@ -132,6 +134,7 @@ M03_SERIES = ("m03_pvH3", "m03_pvL3", "m03_pvH5", "m03_pvL5", "m03_pvH3Bar", "m0
               "m03_pvL5Bar", "m03_lo6", "m03_hi6", "m03_nr7", "m03_onNR", "m03_hh10", "m03_ll10")
 M08_SERIES = ("m08_er20", "m08_erPct")
 _PIV_BAR_SERIES = ("m03_pvH5Bar", "m03_pvL5Bar", "m03_pvH3Bar", "m03_pvL3Bar")
+WINDOW_MAX_BACK = 500          # RS-2 / R-79: R-56's skipped-bar window reads at most 500 bars back (Pine history)
 
 __all__ = [
     "SUTR_STRUCTURE_VERSION", "series_m03", "init_m03", "step_m03", "series_m08", "init_m08", "step_m08", "step_m18",
@@ -259,7 +262,7 @@ class M03State:
         "engineBars", "pivots3", "pivots5", "pivotsSkippedNonEngine", "brkI3", "brkS5", "bos", "choch", "ambI3",
         "ambS5", "fbI3", "fbS5", "fbTies", "raidsUp", "raidsDn", "arms", "raidsNoLevel", "mssBull", "mssBear",
         "poolEvictions", "maxPool", "eqh", "eql", "boxes", "boxBreaks", "boxExpired", "freezes", "freezeOnExpiry",
-        "maxCandH", "maxCandL")})
+        "maxCandH", "maxCandL", "fixWindowBars")})
 
 
 @dataclass
@@ -330,22 +333,39 @@ def _best(cands: List[_Cand], hi: bool) -> Optional[_Cand]:
     return k
 
 
-def _swing(st: M03State, t: int, hi_t: float, lo_t: float) -> Tuple[int, float, float]:
+def _skip_window(ctx: RunContext, t: int, last: int) -> Tuple[float, float]:
+    """RS-2 / ARCH §20.2 R-79: (max high, min low) over the bars since the last engine bar `last`, bar t included,
+    na skipped (R-56's window); the bar's own high and low on the first engine bar or with no skipped bar."""
+    if last < 0 or t - last <= 1:
+        return float(ctx.high[t]), float(ctx.low[t])
+    a = max(last + 1, t - WINDOW_MAX_BACK)
+    hs = np.asarray(ctx.high[a:t + 1], dtype=np.float64)
+    ls = np.asarray(ctx.low[a:t + 1], dtype=np.float64)
+    return float(np.nanmax(hs)), float(np.nanmin(ls))
+
+
+def _swing(st: M03State, t: int, hi_t: float, lo_t: float, whi: Optional[float] = None,
+           wlo: Optional[float] = None) -> Tuple[int, float, float]:
     """Machine S(5) on engine bar t (ARCH C-16; MATH F-09; ref_s5.structure_swing, wh_rule 'max', visibility 'prev').
+    hi_t / lo_t = bar t's own high / low; whi / wlo = R-56's window of bar t (RS-2, R-79; default: the own values),
+    which every running span extreme (the candidates' runLo / runHi, W_H, W_L) takes. A span that starts at bar t
+    (W_H / W_L after a CHoCH) starts from bar t's own high / low. The break tests use the close only.
     Returns (brk, lvl, level operand for the failed-break test)."""
     cmpm, cc = st.cmp, st.cc
     # RS-2: running extremes of the swings that can be a reference, bar t included, before the test
+    uh = hi_t if whi is None else whi
+    ul = lo_t if wlo is None else wlo
     for cd in (st.lastSH, st.lastSL):
         if cd is not None:
-            cd.update(hi_t, lo_t)
+            cd.update(uh, ul)
     for cd in st.candH:
-        cd.update(hi_t, lo_t)
+        cd.update(uh, ul)
     for cd in st.candL:
-        cd.update(hi_t, lo_t)
+        cd.update(uh, ul)
     if st.b == 1:
-        st.WH = max(st.WH, hi_t)
+        st.WH = max(st.WH, uh)
     elif st.b == -1:
-        st.WL = min(st.WL, lo_t)
+        st.WL = min(st.WL, ul)
     if st.b == 0:
         rH, rL = st.lastSH, st.lastSL
     elif st.b == 1:
@@ -521,6 +541,8 @@ def step_m03(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     sr = ctx.series
     for k in range(st.lastBar + 1, t):           # RS-1: pivots confirmed on non-engine bars are never registered
         st.counts["pivotsSkippedNonEngine"] += sum(int(sr[nm][k] >= 0) for nm in _PIV_BAR_SERIES)
+    whi, wlo = _skip_window(ctx, t, st.lastBar)   # RS-2 / R-79: the FIX span's contribution of this engine bar
+    st.counts["fixWindowBars"] += int(st.lastBar >= 0 and t - st.lastBar > 1)
     st.lastBar = t
     st.counts["engineBars"] += 1
     h, lo = ctx.high, ctx.low
@@ -528,7 +550,7 @@ def step_m03(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     c_t = st.cc[t]
     # ---- machines (tests before registration: visibility "prev", R-54)
     brkI, lvlI, lvcI = _internal(st, t, h, lo)
-    brkS, lvlS, lvcS = _swing(st, t, hi_t, lo_t)
+    brkS, lvlS, lvcS = _swing(st, t, hi_t, lo_t, whi, wlo)
     # ---- failed breaks: pending breaks of earlier bars first, then this bar's break joins
     fb, st.fbPend = _fb_step(st.fbPend, t, c_t, st)
     fbS5, st.fbPendS5 = _fb_step(st.fbPendS5, t, c_t, st)

@@ -338,6 +338,24 @@ class TestEngineBars(unittest.TestCase):
         self.assertNotIn(17, o)
 
 
+    def test_r79_fix_span_takes_the_skipped_bar_window(self):
+        """ARCH §20.2 R-79: the FIX span's running min/max takes, on each engine bar, R-56's window (min low / max
+        high since the last engine bar, na skipped); a span that starts at the bar (W_H after a CHoCH) starts from
+        the bar's own high."""
+        st = ST.M03State()
+        st.cc = np.array([100.0, 100.0, 111.0])
+        st.lastSH = ST._Cand(bar=0, price=110.0, pc=110.0, runLo=101.0, runHi=110.0)
+        self.assertEqual(ST._swing(st, 1, 105.0, 100.5, 106.0, 95.0)[0], 0)    # a skipped bar traded 95
+        brk, lvl, _ = ST._swing(st, 2, 112.0, 104.0)
+        self.assertEqual((brk, lvl, st.PL, st.WH), (ST.LBL_INIT, 110.0, 95.0, 112.0))
+        # the window itself: na skipped, the own values with no skipped bar or on the first engine bar
+        hlc = [(5.0, 4.0, 4.5), (9.0, 1.0, 5.0), (NAN, NAN, NAN), (6.0, 3.0, 5.5)]
+        ctx = make_ctx(hlc)
+        self.assertEqual(ST._skip_window(ctx, 3, 0), (9.0, 1.0))
+        self.assertEqual(ST._skip_window(ctx, 3, 2), (6.0, 3.0))
+        self.assertEqual(ST._skip_window(ctx, 3, -1), (6.0, 3.0))
+
+
 class TestReasonHelpers(unittest.TestCase):
     """F-09 failed break and MSS windows (RS-5, RS-7), EQ tolerance under the nine-digit compare (RS-9, RS-16)."""
 

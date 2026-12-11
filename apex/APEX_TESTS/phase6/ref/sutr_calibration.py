@@ -79,8 +79,12 @@ AC-6  The window constants come from ctx.hc (sutr_types.derive_constants: S_p, W
 AC-7  HOLE window = the bars bar0+1 .. bar0+H that ta.highest covers on the due bar (ARCH §10.2 "(t0, t0 + H]"), read
       from M01's Phase A series holeBar (R-25/R-60); a HOLE on a non-engine bar counts. Late is tested before HOLE
       (ref_s12 D8, R-40).
-AC-8  Hit rule: y compares the float extreme with P raw (Pine float semantics, as sutr_ranking AI-K23's default);
-      scenario "m21_compare" = "tv9" rounds both to nine decimals (refcommon.cmp9) [m21_compare].
+AC-8  Comparisons (ARCH §20.2 R-72, superseding R-40 / ref_s12 D11's raw gate comparisons): every float operator
+      compares operands rounded to nine fractional digits by default ("tv9", refcommon.cmp9): the hit rule
+      (ext > P / ext < P), the gate clauses (a), (c), (d), (e), (e'), (f) (`evaluate_gate`: ref_s12's statistics,
+      the clause decisions re-taken on rounded operands), clause (g) (`clause_g`) and the drift latch
+      (`drift_step`). Scenario "m21_compare" = "raw" is the PineTS diagnostic (ref_s12's raw gate). The PAV, the
+      sums and the IRLS are arithmetic, not comparisons [m21_compare].
 AC-9  y reads the Phase A series hiH / loH at bar bar0 + H (= hiH[lag] on the resolving bar): ta.highest's Pine
       window skips na highs (refcommon window "nonna"); ref_s12 grades with a strict H-bar window ("bars"); they
       differ only when a high or low in the window is na (none in the shipped data).
@@ -153,7 +157,7 @@ assert S12.TAU_SLOPE == GATE_SLOPE_REFRESH and S12.K4_HW_FLOOR == K4_HALF_MIN an
 
 #: scenario reading switches (first value = default)
 OPTIONS: Dict[str, Tuple[Any, ...]] = {
-    "m21_compare": ("raw", "tv9"),          # AC-8: the strict hit rule on raw floats or nine-digit rounded operands
+    "m21_compare": ("tv9", "raw"),          # AC-8 / R-72: hit rule and gate clauses on nine-digit rounded operands
 }
 
 
@@ -323,6 +327,86 @@ def _hit(ext: float, P: float, side: int, mode: str) -> int:
     return int(ext > P) if side > 0 else int(ext < P)
 
 
+def _c9(a: float, op: str, b: float, mode: str) -> bool:
+    """A Pine float operator: False with an na operand; 'tv9' compares nine-digit rounded operands (R-72)."""
+    if isna(a) or isna(b):
+        return False
+    if mode == "tv9":
+        a, b = float(rc.round9(a)), float(rc.round9(b))
+    return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "==": a == b}[op]
+
+
+def evaluate_gate(acc: np.ndarray, Q: np.ndarray, G: int, *, span: float, g_t: float, s_t: int,
+                  sess_applies: bool, slope: Dict[str, Any], prev_on: bool, mode: str = "tv9") -> Dict[str, Any]:
+    """ARCH §10.5 gate (ref_s12.evaluate_gate) with the comparison mode of R-72 (AC-8). 'raw' returns ref_s12's
+    result unchanged; 'tv9' keeps its statistics and re-takes every clause decision with nine-digit operands:
+    (a) n > 0, k/deff >= 100, (n - k)/deff >= 100, G >= 20, span >= 1000, distinct >= 500; (c), (e), (e')
+    |S|/n + u(V)/n <= 0.05 (ON) / 0.06 (hold); (d) 0.8 <= b <= 1.25 / 0.75 <= b <= 1.33; (f) not (|S_sel|/n_sel
+    - u(V_sel)/n_sel > 0.05) while n_sel/deff >= 30 and V_sel is not na."""
+    g = S12.evaluate_gate(acc, Q, G, span=span, g_t=g_t, s_t=s_t, sess_applies=sess_applies, slope=slope,
+                          prev_on=prev_on)
+    if mode == "raw":
+        return g
+    m = mode
+
+    def equiv(n: float, S: float, V: float, thr: float) -> bool:
+        if not _c9(n, ">", 0.0, m) or isna(V):
+            return False
+        return _c9(abs(S) / n + S12.u_cs(V) / n, "<=", thr, m)
+
+    n, k, deff = float(g["n"]), float(g["k"]), float(g["deff"])
+    a = bool(_c9(n, ">", 0.0, m) and not isna(deff) and _c9(k / deff, ">=", S12.A_KEFF, m)
+             and _c9((n - k) / deff, ">=", S12.A_KEFF, m) and int(g["G"]) >= S12.A_G
+             and _c9(float(span), ">=", float(S12.A_SPAN), m) and _c9(float(g["distinct"]), ">=", float(S12.A_ISSUE), m))
+    c_on = equiv(n, float(g["S"]), float(g["V"]), S12.DELTA_ON)
+    c_hold = equiv(n, float(g["S"]), float(g["V"]), S12.DELTA_OFF)
+    g_ok = g_t is not None and g_t == g_t and int(g_t) in (0, 1, 2)
+    if g_ok:
+        e_on = equiv(float(g["n_g"]), float(g["S_g"]), float(g["V_g"]), S12.DELTA_ON)
+        e_hold = equiv(float(g["n_g"]), float(g["S_g"]), float(g["V_g"]), S12.DELTA_OFF)
+    else:
+        e_on = e_hold = False
+    if sess_applies:
+        e2_on = equiv(float(g["n_s"]), float(g["S_s"]), float(g["V_s"]), S12.DELTA_ON)
+        e2_hold = equiv(float(g["n_s"]), float(g["S_s"]), float(g["V_s"]), S12.DELTA_OFF)
+    else:
+        e2_on = e2_hold = True
+    b, sok = float(g["slope_b"]), bool(g["slope_ok"])
+    d_on = bool(sok and _c9(S12.SLOPE_ON[0], "<=", b, m) and _c9(b, "<=", S12.SLOPE_ON[1], m))
+    d_hold = bool(sok and _c9(S12.SLOPE_OFF[0], "<=", b, m) and _c9(b, "<=", S12.SLOPE_OFF[1], m))
+    nsel, ssel, vsel = float(g["n_sel"]), float(g["S_sel"]), float(g["V_sel"])
+    if not isna(deff) and _c9(nsel / deff, ">=", S12.SEL_MIN, m) and not isna(vsel):
+        f = not _c9(abs(ssel) / nsel - S12.u_cs(vsel) / nsel, ">", S12.DELTA_ON, m)
+    else:
+        f = True
+    on_now = a and c_on and d_on and e_on and e2_on and f
+    hold = a and c_hold and d_hold and e_hold and e2_hold and f
+    k4 = hold if prev_on else on_now
+    bits = (1 if a else 0) | (2 if c_on else 0) | (4 if d_on else 0) | (8 if e_on else 0) | (16 if e2_on else 0) \
+        | (32 if f else 0)
+    return dict(g, a=a, c=c_on, c_hold=c_hold, d=d_on, d_hold=d_hold, e=e_on, e_hold=e_hold, e2=e2_on,
+                e2_hold=e2_hold, f=f, on_now=on_now, hold=hold, k4On=k4, bits=bits)
+
+
+def clause_g(n_b: float, deff: float, mode: str = "tv9") -> bool:
+    """(g): n_b / deff >= 150 (ref_s12.clause_g) with the operator mode of R-72."""
+    if mode == "raw":
+        return S12.clause_g(n_b, deff)
+    return bool(not isna(deff) and _c9(n_b / deff, ">=", S12.NB_MIN, mode))
+
+
+def drift_step(fired: bool, n: float, S0: float, V0: float, mode: str = "tv9") -> bool:
+    """F-51 drift latch (ref_s12.drift_step) with the operator mode of R-72: fires when |S0|/n - u(V0)/n > 0,
+    clears when |S0|/n < 0.01."""
+    if mode == "raw":
+        return S12.drift_step(fired, n, S0, V0)
+    if not _c9(n, ">", 0.0, mode):
+        return fired
+    if not fired:
+        return bool(not isna(V0) and _c9(abs(S0) / n - S12.u_cs(V0) / n, ">", 0.0, mode))
+    return not _c9(abs(S0) / n, "<", S12.DRIFT_CLEAR, mode)
+
+
 def _remove_block(st: M21StateX, blk: CalBlock) -> None:
     st.acc -= blk.vec
     if blk.closed:
@@ -468,18 +552,18 @@ def resolve_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) 
         span = _span(st)
         if bo.m12 is None:
             raise NotImplementedError("M21 gate clause (e') needs M12's session bucket at E1 (bo.m12; AC-11)")
-        gate = S12.evaluate_gate(st.acc, st.Q, st.G, span=span, g_t=_terc_now(ctx, t), s_t=int(bo.m12.sessBucket),
-                                 sess_applies=st.sessApplies, slope=st.slope, prev_on=st.k4On)
+        gate = evaluate_gate(st.acc, st.Q, st.G, span=span, g_t=_terc_now(ctx, t), s_t=int(bo.m12.sessBucket),
+                             sess_applies=st.sessApplies, slope=st.slope, prev_on=st.k4On, mode=mode)
         st.k4On = bool(gate["k4On"])
         gi = S12.GI["prior0"]
         V0 = S12.group_variance(st.G, st.Q[gi, 0], st.Q[gi, 1], st.Q[gi, 2], float(st.acc[S12.I_S0]),
                                 float(st.acc[S12.I_N]))
-        st.drift = S12.drift_step(st.drift, float(st.acc[S12.I_N]), float(st.acc[S12.I_S0]), V0)
+        st.drift = drift_step(st.drift, float(st.acc[S12.I_N]), float(st.acc[S12.I_S0]), V0, mode)
         pb = st.acc[S12.I_PBIN:S12.I_PBIN + 3 * S12.ECE_BINS].reshape(S12.ECE_BINS, 3)
         ece, ece_floor = S12.ece_readout(pb[:, 0], pb[:, 1], pb[:, 2], gate["deff"])
         st.nbSnap = [float(x) for x in nb[:, 0]]
         st.deffSnap = float(gate["deff"])
-        st.gBucket = {b: S12.clause_g(st.nbSnap[b - 1], st.deffSnap) for b in range(1, N_BUCKETS + 1)}
+        st.gBucket = {b: clause_g(st.nbSnap[b - 1], st.deffSnap, mode) for b in range(1, N_BUCKETS + 1)}
         gate = dict(gate, S0=float(st.acc[S12.I_S0]), V0=V0, drift=st.drift, ece=ece, eceFloor=ece_floor,
                     eceShown=bool(st.acc[S12.I_N] >= S12.ECE_MIN_N and span >= S12.ECE_MIN_SPAN),
                     g=dict(st.gBucket), bar=t)
@@ -540,6 +624,7 @@ def _clamp(x: float, lo: float, hi: float) -> float:
 def issue_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M21IssueOutX:
     """E15 (ARCH §10.2, §4.2; MATH F-45; R-20, R-64): see the module docstring."""
     st = state_of(es)
+    mode = option(ctx, "m21_compare")
     warm = bool(bo.m01.warm) if bo.m01 is not None else bool(ctx.series["warm"][bar.i])
     issue = warm and bar.tau % st.S_p == 0
     out = M21IssueOutX(issueBar=issue)
@@ -567,7 +652,7 @@ def issue_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) ->
             if int(x.st) not in _LIVE:
                 st.cnt["candBadState"] += 1
                 out.candViolations += 1
-            if isna(x.dAtr) or bucket_of(_clamp(float(x.dAtr), BAND_LO, BAND_HI)) != b or x.side != side:
+            if isna(x.dAtr) or bucket_of(_clamp(float(x.dAtr), BAND_LO, BAND_HI), mode) != b or x.side != side:
                 st.cnt["candBadBucket"] += 1
                 out.candViolations += 1
             role = 1 if (r1.get(side) is not None and key == r1[side]) else 0

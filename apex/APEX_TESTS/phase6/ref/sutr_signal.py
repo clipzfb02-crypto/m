@@ -65,8 +65,8 @@ Readings (AI-S1 ... AI-S24 were SUT-R's open items; ARCH §20.2 ruled on each, s
     AI-S9  [R-48] Placebo slots: warm engine bars with tau mod H == 0. Q-Data = warm, standard chart, no GAP/HOLE in
            the horizon, cost model known, Hys-B not WARMUP; permissions V, C-Horizon, no tier-A/B window on the
            decision or entry bar, no tier-A remainder, no registered event in the horizon, and M22's read API
-           f_crrP(ctx, es, bar, bo, side, S) < 0.05 for the placebo's own side and S = b A (NotImplementedError until
-           sutr_risk.py provides it). Levels not tick-rounded; c = the slot bar's plan cost of that side; geometry =
+           f_crrP(ctx, es, bar, bo, side, S, D) < 0.05 for the placebo's own side and geometry S = b A, D = a A (ARCH
+           §20.2 R-88; NotImplementedError when no provider is registered). Levels not tick-rounded; c = the slot bar's plan cost of that side; geometry =
            the medians (an even count's median is the mean of the two middle values) of the last 30 markers' a/A
            and b/A, emitted at bars <= the slot bar (D7), else 2.0 / 1.9 with defaultGeom = True.
     AI-S10 [R-44] Mirror (F-64): side -s, target = I, stop = T, same c and C; R unit abs(C - T); key = the marker's.
@@ -383,7 +383,7 @@ class SigCfg:
     fullRange: bool = False                  # "Range needed for markers" = Full
     fixed: bool = False                      # Sizing basis = Fixed contracts
     tfSec: int = 3600
-    placeboCrrP: Optional[Callable[[int, float], float]] = None   # M22 read API f_crrP bound to this bar (AI-S9)
+    placeboCrrP: Optional[Callable[[int, float, float], float]] = None   # M22 f_crrP(side, S, D) of this bar (AI-S9)
 
 
 # =====================================================================================================================
@@ -547,6 +547,17 @@ def cone_ok(status: int, full_range: bool) -> bool:
     if status == int(ConeStatus.NORMAL):
         return True
     return status == int(ConeStatus.PROVISIONAL) and not full_range
+
+
+def n0_text(bar_index: int, slot_warm_min: Optional[int]) -> str:
+    """N0's counter text (ARCH §12.3 N0; §20.2 R-74: composed by M23 from M01's bar counter and M09's slot counter):
+    "warming up {bar_index}/513" while bar_index < 513, else "volatility slots {k}/5 sessions" with k = M09Out.
+    slotWarmMin (the min sessions over the slots of the last 500 bars). A chart without slot data (> 1h, k None)
+    keeps the bar counter at 513/513."""
+    i = int(bar_index)
+    if i < T.WARMUP_BARS or slot_warm_min is None:
+        return f"warming up {min(i, T.WARMUP_BARS)}/{T.WARMUP_BARS}"
+    return f"volatility slots {min(int(slot_warm_min), T.SLOT_WARM_SESSIONS)}/{T.SLOT_WARM_SESSIONS} sessions"
 
 
 def q_data_fails(x: SigIn) -> List[int]:
@@ -793,9 +804,9 @@ def _placebo(st: M23StateX, out: M23OutX, x: SigIn, cfg: SigCfg) -> None:
     if ok:
         if cfg.placeboCrrP is None:
             raise NotImplementedError("M23 placebo permission needs CRR' for the placebo geometry: the M22 read API "
-                                      "f_crrP(ctx, es, bar, bo, side, S) (sutr_engine.PROVIDERS M22; ARCH §20.2 "
-                                      "R-48)")
-        crr = cfg.placeboCrrP(s, S)
+                                      "f_crrP(ctx, es, bar, bo, side, S, D) (sutr_engine.PROVIDERS M22; ARCH §20.2 "
+                                      "R-48, R-88)")
+        crr = cfg.placeboCrrP(s, S, a * A)          # R-88: the placebo's own geometry S = b A, D = a A
         ok = not isna(crr) and crr < CRR_OK
     if not ok:
         st.placeboSkipped += 1
@@ -964,8 +975,8 @@ def gather_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
 def cfg_m23(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOutputs) -> SigCfg:
     inp = ctx.inputs
 
-    def crr(side: int, S: float) -> float:
-        return float(ctx.api("M22", "f_crrP")(ctx, es, bar, bo, side, S))
+    def crr(side: int, S: float, D: float) -> float:
+        return float(ctx.api("M22", "f_crrP")(ctx, es, bar, bo, side, S, D))
 
     return SigCfg(H=ctx.H, mode=int(ctx.mode), tick=float(ctx.sym.mintick), open=ctx.open, high=ctx.high,
                   low=ctx.low, close=ctx.close, time=ctx.time, fullRange=(inp.rangeNeeded == RANGE_FULL),

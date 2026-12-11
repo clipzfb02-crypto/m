@@ -117,10 +117,10 @@ AI-K19 Dynamic reason bits (ruled: ARCH §20.2 R-14). M17 writes RC_APPROACH and
        RC_PRIOR_SWEEP (AI-K25) and RC_ROUTE_FVG/_POOL/_RANGE/_PROT on T only (AI-K26); each is cleared and rewritten
        on every lqPool object every engine bar (verifier addition). RC_FRESH ("confT in the current or previous
        trading day of M12's tdIdx; the UTC date with no template") is written since the rulings follow-up
-       (2026-12-10) on every lqPool object: fresh() = trading_day_index(confT, M12Out.tdTpl) >= M12Out.tdIdx - 1
-       (sutr_types.trading_day_index: the template's day roll, weekdays; crypto and no template the UTC date).
-       Reading: ">= tdIdx - 1" rather than "in {tdIdx - 1, tdIdx}", because confT is a time_close and the close of a
-       crypto 23:00 bar falls on the next UTC date. An M12Out without tdIdx raises NotImplementedError; a bar
+       (2026-12-10) on every lqPool object: fresh() = trading_day_index(confT - 1 ms, M12Out.tdTpl) >=
+       M12Out.tdIdx - 1 (ARCH §20.2 R-84: a level's trading day is that of its confirming bar; confT is a
+       time_close, the next bar's first instant; sutr_types.trading_day_index: the template's day roll, weekdays;
+       crypto and no template the UTC date). An M12Out without tdIdx raises NotImplementedError; a bar
        without bo.m12 (unit fixtures) leaves the bit unset and is counted (freshNoM12).
 AI-K20 The prior source can flip within a run after warm-up when lvr becomes na (RESEARCH -> NONE), which ARCH §8.4
        says cannot happen ("the source is fixed for the run"). Not special-cased; counted (cellFlipsWarm).
@@ -134,8 +134,10 @@ AI-K22 Classic zone (ARCH §13.2, DOL §8.4): "the leading destination, with a 2
        (immediately when nothing is shown or the shown side has no T); with no leading side the side is kept while
        its T exists. The state is updated on every engine bar whatever the Look and whether a scenario is live
        (case 1, the live scenario's target, is M25's choice at render time).
-AI-K23 Comparisons: TradingView rounds float comparison operands to 9 digits, PineTS (SUT-P) does not. Raw by
-       default (as the lifecycle's AI-L18) ["m17_compare": "raw" | "tv9"]; the rank sort itself is on raw floats.
+AI-K23 Comparisons: TradingView rounds float comparison operands to 9 digits, PineTS (SUT-P) does not. Ruled by
+       ARCH §20.2 R-72: tv9 by default, raw = the PineTS diagnostic ["m17_compare": "tv9" | "raw"]; the rank sort
+       and the binary search are built-ins and stay on raw floats; DS's equality fix is an operator, so
+       "m17_ds_count" defaults to "tv9_fix".
        Phi is the Numerical Recipes erfc (MATH F-28) ["m17_phi": "nr" | "exact"].
 AI-K25 RC_PRIOR_SWEEP (R-14, DOL §12.3): a bo.m06 event of any object with toSt 7 (7b) or 8 on side s within the
        last 24 engine bars, bar t included (the engine bar counter, not bar_index), sets the bit on every lqPool
@@ -201,11 +203,11 @@ WHY_NAMES = {WHY_NONE: "none", WHY_FIRST: "first", WHY_LIFECYCLE: "lifecycle", W
 
 #: scenario keys that switch a reading (first value = default)
 OPTIONS: Dict[str, Tuple[Any, ...]] = {
-    "m17_compare": ("raw", "tv9"),            # AI-K23
+    "m17_compare": ("tv9", "raw"),            # AI-K23 (R-72: tv9 default)
     "m17_phi": ("nr", "exact"),               # AI-K23 (MATH F-28)
     "m17_eta_form": ("dol", "arch"),          # AI-K11 (R-18: logit of the clamped pPrior in both cells)
     "m17_ring_window": ("bars", "engine"),    # AI-K8
-    "m17_ds_count": ("raw", "tv9_fix"),       # AI-K12
+    "m17_ds_count": ("tv9_fix", "raw"),       # AI-K12 (R-72: the equality fix is an operator)
     "m17_verify_ds": (False, True),           # brute-force DS check on every bar (tests, smoke)
     "m17_prior_cell": ("arch", "none"),       # ablation: "none" forces ARCH §8.2's NONE cell (p0) on every bar
 }
@@ -288,6 +290,29 @@ def _priors(ctx: RunContext, d: Sequence[float], lvr: float, H: int) -> Tuple[np
     return np.asarray(p, dtype=np.float64).reshape(-1), cell
 
 
+def approach_distance(ctx: RunContext, lvr: float, H: int) -> float:
+    """ARCH §20.2 R-90 / MATH AI-16: the live N11 threshold, the largest d~ in [0.25, 6] with pPrior(d~) >= 0.5 under
+    the active prior cell (pPrior falls with d~ on [0.25, 6] in both cells). na when even d~ = 0.25 is below 0.5;
+    6.0 when every d~ <= 6 approaches. Bracketed on a 0.05 grid, then refined three times on 101-point grids
+    (resolution ~5e-6 ATR; the text shows one decimal)."""
+    lo_, hi_ = BAND_LO, BAND_HI
+    grid = np.linspace(lo_, hi_, int(round((hi_ - lo_) / 0.05)) + 1)
+    p, _ = _priors(ctx, grid, lvr, H)
+    ok = np.flatnonzero(p >= 0.5)
+    if ok.size == 0:
+        return NaN
+    j = int(ok[-1])
+    if j == len(grid) - 1:
+        return float(hi_)
+    a, b = float(grid[j]), float(grid[j + 1])
+    for _ in range(3):
+        g = np.linspace(a, b, 101)
+        q, _ = _priors(ctx, g, lvr, H)
+        k = int(np.flatnonzero(q >= 0.5)[-1])
+        a, b = float(g[k]), float(g[min(k + 1, 100)])
+    return a
+
+
 def f_pPrior(ctx: RunContext, d: float, lvr: float, H: int) -> Tuple[float, int]:
     """M21 read API (ARCH §3.1 row 21): the K3 frozen prior of a candidate at distance d [ATR] and its PriorCell.
 
@@ -334,7 +359,7 @@ def p_disp(ctx: RunContext, es: EngineState, x: Liq) -> float:
     Raises NotImplementedError while no M21 provider exists (sutr_engine.Registry)."""
     if x is None or isna(x.pPrior) or isna(x.dAtr):
         return NaN
-    b = bucket_of(_clamp(x.dAtr, BAND_LO, BAND_HI))
+    b = bucket_of(_clamp(x.dAtr, BAND_LO, BAND_HI), option(ctx, "m17_compare"))
     shift = ctx.api("M21", "f_shift")(es, int(Outcome.O5), b)
     return _clamp(x.pPrior + float(shift), P_DISP_CLAMP[0], P_DISP_CLAMP[1])
 
@@ -420,6 +445,9 @@ class M17OutX(M17Out):
     priorSweep: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})   # RC_PRIOR_SWEEP per side
     route: Dict[int, Optional[Tuple[int, int, int, bool]]] = field(default_factory=lambda: {1: None, -1: None})
                                             # DOL §7.3 on T: (nOppFvg, nNearPool, nRange, crossProt); None without T
+    approachD: float = NaN                  # N11 "needs <= x" (ARCH §20.2 R-90; MATH AI-16): the largest d~ in
+                                            # [0.25, 6] with pPrior >= 0.5 under this bar's cell, lvr and H; set
+                                            # while the leading side's T is not approaching (display only)
 
 
 # =====================================================================================================================
@@ -449,12 +477,13 @@ def _retained(d: float, mode: str) -> bool:
 
 
 def fresh(conf_t: Optional[int], td_now: int, td_tpl: Optional[str]) -> bool:
-    """RC_FRESH (ARCH §20.2 R-14; DOL §12.3; AI-K19): confT lies in the current or the previous trading day of M12's
-    index, i.e. trading_day_index(confT) >= tdIdx - 1 (confT never lies after this bar's close; a chart bar whose
-    close opens the next UTC day, e.g. crypto 23:00, therefore counts as current)."""
+    """RC_FRESH (ARCH §20.2 R-14, R-84; DOL §12.3; AI-K19): the trading day of the level's confirming bar,
+    trading_day_index(confT - 1 ms), is the current or the previous trading day of M12's index (tdIdx - 1 or later).
+    confT is a time_close, so the - 1 ms puts a level confirmed exactly at a day roll (crypto 00:00 UTC, CME 18:00
+    ET, FX 17:00 New York) in the day that is ending."""
     if conf_t is None or isna(conf_t):
         return False
-    return trading_day_index(int(conf_t), td_tpl) >= td_now - 1
+    return trading_day_index(int(conf_t) - 1, td_tpl) >= td_now - 1
 
 
 def _td_now(st: "M17StateX", bo: BarOutputs) -> Tuple[Optional[int], Optional[str]]:
@@ -701,15 +730,17 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
         for b, on in zip((RC_ROUTE_FVG, RC_ROUTE_POOL, RC_ROUTE_RANGE, RC_ROUTE_PROT), rt):
             if on:
                 T.rc = set_bit(T.rc, b)
+    if lead != 0 and not (out.approachingUp if lead == 1 else out.approachingDn):
+        out.approachD = approach_distance(ctx, lvr, H)  # N11's live threshold (R-90; display only)
 
     # 5. probe candidates (ARCH §10.2; DOL §10.3) and p_disp (ARCH §10.3) ----------------------------------------
     for s in (1, -1):
         T = best[s]
-        tb = bucket_of(_clamp(T.dAtr, BAND_LO, BAND_HI)) if (T is not None and _in_band(T.dAtr, mode)) else None
+        tb = bucket_of(_clamp(T.dAtr, BAND_LO, BAND_HI), mode) if (T is not None and _in_band(T.dAtr, mode)) else None
         elig = sorted((x for x in pool if x.side == s and int(x.st) in _LIVE and _in_band(x.dAtr, mode)),
                       key=lambda x: (float(x.dAtr), x.key()))
         for x in elig:
-            b = bucket_of(_clamp(x.dAtr, BAND_LO, BAND_HI))
+            b = bucket_of(_clamp(x.dAtr, BAND_LO, BAND_HI), mode)
             if b is None or b == tb or (s, b) in out.probeCands:
                 continue
             out.probeCands[(s, b)] = x
@@ -783,7 +814,7 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
 __all__ = [
     "RETAIN_LO", "RETAIN_HI", "LEAD_EPS", "CLASSIC_CHAL_BARS", "ETA50_GT120", "VALIDATED_CELLS", "OPTIONS",
     "WHY_NONE", "WHY_FIRST", "WHY_LIFECYCLE", "WHY_EJECT", "WHY_TRIM", "WHY_BAND", "WHY_CHALLENGER",
-    "WHY_UNEXPLAINED", "WHY_NAMES", "option", "asset_class_arch", "research_static", "prior_cell", "f_pPrior",
+    "WHY_UNEXPLAINED", "WHY_NAMES", "option", "asset_class_arch", "research_static", "prior_cell", "f_pPrior", "approach_distance",
     "eta_star", "eta50", "approaching", "p_disp", "draw_score", "route_counts", "PRIOR_SWEEP_BARS", "M17StateX",
     "M17LastX", "M17OutX", "init_m17", "step_m17", "SIGMA1",
 ]

@@ -274,13 +274,26 @@ class TestM01Series(unittest.TestCase):
         ctx = make_ctx(bars)
         self.assertTrue(S3.gap_bar(ctx.open, ctx.close, ctx.series["atr14"], 4.0, "raw")[60])
 
-    def test_engine_start_not_implemented(self):
-        # RF-13: Inputs.engineStart has no ARCH-defined interaction with the seeds and the warm-up
-        ctx = E.build_context(flat_bars(20), {"symbol": "BTC", "tf": "60"}, True, {"engineStart": T0 + 5 * H1})
-        for name, v in F.series_m02(ctx).items():
-            ctx.series[name] = v
-        with self.assertRaises(NotImplementedError):
-            F.series_m01(ctx)
+    def test_engine_start_gates_phase_b_only(self):
+        # RF-13 / ARCH §20.2 R-78: engineStart gates the engine block only; Phase A (ATR seeds, dataOK, the warm
+        # counter) is unchanged and runs from bar 0
+        base = E.build_context(flat_bars(20), {"symbol": "BTC", "tf": "60"}, True)
+        ctx = E.build_context(flat_bars(20), {"symbol": "BTC", "tf": "60"}, True, {"engineStart": T0 + 15 * H1 + 1})
+        for c in (base, ctx):
+            for name, v in F.series_m02(c).items():
+                c.series[name] = v
+        s0, s1 = F.series_m01(base), F.series_m01(ctx)
+        for k in ("dataOK", "warm", "gapBar", "holeBar"):
+            np.testing.assert_array_equal(s0[k], s1[k], err_msg=k)
+        self.assertTrue(s0["afterStart"].all())
+        self.assertEqual(np.flatnonzero(s1["afterStart"]).tolist(), list(range(16, 20)))
+        run0 = E.run(flat_bars(20), {"symbol": "BTC", "tf": "60"}, upto="E0")
+        run1 = E.run(flat_bars(20), {"symbol": "BTC", "tf": "60"}, inputs={"engineStart": T0 + 15 * H1 + 1}, upto="E0")
+        eng0 = [i for i, v in enumerate(run0["records"]["engine"]) if v]
+        eng1 = [i for i, v in enumerate(run1["records"]["engine"]) if v]
+        self.assertEqual(eng0[0], 13)                                          # dataOK from bar 13 (ATR14)
+        self.assertEqual(eng1, [i for i in eng0 if i >= 16])
+        self.assertEqual(run0["records"]["warm"], run1["records"]["warm"])
 
 
 # =====================================================================================================================
@@ -433,7 +446,10 @@ class TestM01Step(unittest.TestCase):
                  ("ES", {"type": "stock", "prefix": "NYSE"}, None, T.DQ.BLOCKED),
                  ("ES", {"prefix": "EUREX", "root": "FDAX"}, None, T.DQ.BLOCKED),
                  ("ES", None, man, T.DQ.OK), ("ES", None, {"costSource": "Manual"}, T.DQ.BLOCKED),
-                 ("ES", None, {"costSource": "Manual", "feeSideCash": 0.0}, T.DQ.OK),
+                 ("ES", None, {"costSource": "Manual", "feeSideCash": 0.0}, T.DQ.BLOCKED),   # R-75: c = 0
+                 ("ES", None, {"costSource": "Manual", "feeSideCash": 2.5}, T.DQ.OK),
+                 ("BTC", None, {"costSource": "Manual", "feeSideCash": 2.5}, T.DQ.BLOCKED),  # cash fee off c
+                 ("BTC", None, {"costSource": "Manual", "pctFeeBp": 1.0}, T.DQ.OK),
                  ("ES", {"mintick": 0.0}, man, T.DQ.BLOCKED)]
         for sym, over, inp, want in cases:
             ctx = make_ctx(flat_bars(20), symbol=sym, symbol_info=over, inputs=inp)
@@ -620,8 +636,14 @@ class TestCrossCheckCosts(unittest.TestCase):
             info = {"type": s.type, "root": s.root, "prefix": s.prefix, "mintick": s.mintick,
                     "pointvalue": s.pointvalue}
             for src, p in (("Auto preset", "preset"), ("Manual", "manual")):
-                want = names[S13.cost_model(info, {"cost_source": p}).state]
-                self.assertEqual(F.cost_state(s, src).name, want, (s.tickerid, s.type, src))
+                # R-75: Manual with every input at its default 0 is INCOMPLETE (ref_s13 predates R-75), so the
+                # Manual cross-check enters a 1-tick spread on both sides
+                kw = {"manual": {"spread": 1.0, "slip": 0.0, "fee": 0.0, "pct": 0.0}} if p == "manual" else {}
+                want = names[S13.cost_model(info, {"cost_source": p, **kw}).state]
+                man = (1.0, 0.0, 0.0, 0.0) if p == "manual" else None
+                self.assertEqual(F.cost_state(s, src, man).name, want, (s.tickerid, s.type, src))
+                if p == "manual":
+                    self.assertEqual(F.cost_state(s, src).name, "INCOMPLETE", s.tickerid)
                 n += 1
         self.assertEqual(n, 2 * len(syms))
 

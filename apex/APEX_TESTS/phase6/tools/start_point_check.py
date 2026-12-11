@@ -39,8 +39,9 @@ Inputs (one per run; file paths or dicts)
       mapped to field names by TITLE_TO_FIELD), `times`, `meta.skip`. Na is null there.
     - Or a plain {field: [values]} mapping.
     Fields read: markEvt, sgState, stop, crrP, tgtUp, tgtDn, dUp, dDn, reasonCode, vState, coneStatus; dsUp, dsDn and
-    k4On for the identity checks. vState / coneStatus numbers default to SUT-R's (sutr_types VState, ConeStatus;
-    integration A-42); a probe with other numbers passes its mapping (`Codes`).
+    k4On for the identity checks. vState numbers are the exported codes of ARCH §20.2 R-73 (WARMUP -1 ... EXPANDED
+    2, sutr_types.vstate_code), coneStatus numbers SUT-R's (ConeStatus; integration A-42); a probe with other
+    numbers passes its mapping (`Codes`).
 
 Bars are indexed in the earlier run's bars (i); the later run's bar j = i - d, d = later start - earlier start.
 
@@ -67,7 +68,7 @@ REF_DIR = os.path.normpath(os.path.join(HERE, "..", "ref"))
 if REF_DIR not in sys.path:
     sys.path.insert(0, REF_DIR)
 
-from sutr_types import ConeStatus, Mode, Reason, VState, WARMUP_BARS  # noqa: E402  (numbers SUT-R exports)
+from sutr_types import ConeStatus, Mode, Reason, VState, WARMUP_BARS, vstate_code  # noqa: E402  (numbers SUT-R exports)
 
 TOOL_VERSION = "1.0"
 RULE = ("ARCH §20.2 R-65 / VALIDATION_PLAN DEV-49 (P6-S1 as amended by DEV-3; §1.3 as amended by DEV-47); "
@@ -179,7 +180,7 @@ def side_of(v: Any) -> int:
 @dataclass
 class Codes:
     """Numbers of the probe-only states (SUT-R's by default; integration A-42: the comparison layer must map)."""
-    vstate_block: frozenset = frozenset({int(VState.WARMUP), int(VState.EXPANDED)})   # V check fails (§12.2)
+    vstate_block: frozenset = frozenset({vstate_code(VState.WARMUP), vstate_code(VState.EXPANDED)})   # §12.2; R-73
     cone_allowed_prov: frozenset = frozenset({int(ConeStatus.PROVISIONAL), int(ConeStatus.NORMAL)})  # default input
     cone_allowed_full: frozenset = frozenset({int(ConeStatus.NORMAL)})               # "Range needed" = Full
     # U0 and NONE are never allowed (§12.2; R-47 "U0 fails N7 in both Range needed settings")
@@ -749,7 +750,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--min-agree", type=float, default=MIN_AGREE)
     ap.add_argument("--tol", type=float, default=TOL)
     ap.add_argument("--target-fields", help="comma list (default tgtUp,tgtDn,dUp,dDn)")
-    ap.add_argument("--vstate-block", help="vState numbers of EXPANDED and WARMUP (default SUT-R's 0,3)")
+    ap.add_argument("--vstate-block", help="vState numbers of EXPANDED and WARMUP (default R-73's; write --vstate-block=-1,2)")
     ap.add_argument("--cone-allowed", help="cone status numbers 'Range needed' allows (default 2,3; with Full 3)")
     ap.add_argument("--report-fields", default="", help="comma list of extra fields reported, not gated")
     ap.add_argument("--no-identity", action="store_true", help="skip the Draw Score and K4 identity checks")

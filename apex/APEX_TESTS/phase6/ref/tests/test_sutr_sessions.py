@@ -229,6 +229,30 @@ class TestSessionLevels(unittest.TestCase):
         self.assertEqual([(i, lv.high, lv.exact) for i, lv in am], [(35, 135.0, True)])
         self.assertEqual(float(S["m12_finX_nyam"][35]), float(s6.METHOD_GRID))
 
+    def test_r76_finalisation_by_feed_close(self):
+        """R-76 / R-79: the finalisation bar is the first engine bar whose time_close (the feed's closeTime) is >= E.
+        The 15:00 UTC bar closing at 15:59 (a truncated feed close) does not finalise NY AM (E = 16:00); the 16:00
+        bar does. Without a closeTime column time_close = time + tf (bar 5, as test_approx_straddle)."""
+        t, hi, lo = self.nyam_fixture()
+        df = frame(t, hi, lo)
+        df["closeTime"] = df["time"] + HOUR
+        df.loc[5, "closeTime"] = int(df.loc[5, "time"]) + HOUR - MIN
+        S, outs, _ = run_m12(ctx_of(df))
+        self.assertEqual([i for i, _ in levels(outs, T.SRC_NYAM)], [6])
+        self.assertEqual(float(S["m12_finMoved"][0]), 1.0)
+        S, outs, _ = run_m12(ctx_of(frame(t, hi, lo)))
+        self.assertEqual([i for i, _ in levels(outs, T.SRC_NYAM)], [5])
+        self.assertEqual(float(S["m12_finMoved"][0]), 0.0)
+
+    def test_r83_ltf_grid(self):
+        """R-83 = R-29: grid 15 while OR15 is on, 30 while a :30 boundary is in use, else 60; gcd with the chart TF."""
+        on30 = s6.SESSIONS
+        whole = [sd for sd in s6.SESSIONS if not (sd.start % 60 or sd.end % 60)]
+        self.assertEqual([SS.ltf_minutes(tf) for tf in (60, 240, 45, 5, 20)], [30, 30, 15, 5, 10])
+        self.assertEqual([SS.ltf_minutes(tf, whole) for tf in (60, 240, 45, 90)], [60, 60, 15, 30])
+        self.assertEqual([SS.ltf_minutes(tf, on30, or15=True) for tf in (60, 240, 30, 10)], [15, 15, 15, 5])
+        self.assertEqual(SS.ltf_minutes(60, (), or15=False), 60)
+
     def test_engine_gating(self):
         # AI-M1: a non-engine bar (dataOK = 0) contributes nothing; the level finalises on the next engine bar
         t, hi, lo = self.nyam_fixture()
@@ -379,7 +403,8 @@ class TestTradingDay(unittest.TestCase):
         self.assertEqual(idx[2] - idx[0], 2)
 
     def test_instant_at_roll(self):
-        # AI-K27 reading: a confirmation time exactly at the roll belongs to the new trading day (no - 1 ms)
+        # the index itself: the roll instant opens the new trading day. A LEVEL's day is tdIdx(confT - 1 ms), the
+        # ending day (ARCH §20.2 R-84; sutr_ranking.fresh, tested in test_ranking)
         roll = ms(2024, 7, 10, 18, tz=NY)
         self.assertEqual(T.trading_day_index(roll, "CME") - T.trading_day_index(roll - 1, "CME"), 1)
         fx = ms(2024, 7, 10, 17, tz=NY)
@@ -507,8 +532,25 @@ class TestThreeEvents(unittest.TestCase):
 
     def test_ahead_a30(self):
         fired = sorted(self.t[i] for i, o in enumerate(self.outs) if o.aheadA30)
-        # A 08:30 announced at time_close 08:00; A-FOMC 14:00 at time_close 14:00; A 14:45 falls between two closes
-        self.assertEqual(fired, [ms(2024, 7, 31, 13, tz=NY), ms(2024, 8, 2, 7, tz=NY)])
+        # R-85: 0 <= e - time_close <= max(30 min, 60 min) on a 1h chart, once per event: A 14:45 (07-30) at
+        # time_close 14:00; A-FOMC 14:00 (07-31) at time_close 13:00 (e - time_close = 60 min); A 08:30 (08-02) at
+        # time_close 08:00. The tier-B events never fire.
+        self.assertEqual(fired, [ms(2024, 7, 30, 13, tz=NY), ms(2024, 7, 31, 12, tz=NY), ms(2024, 8, 2, 7, tz=NY)])
+
+    def test_r85_tier_b_flag_and_n4(self):
+        """R-85: evTierB per interval and the N4 window export (name, tier, signed minutes to time_close)."""
+        o = self.at(1, 9)                         # B 10:00 window [09:58, 10:15) on the decision bar [09:00, 10:00)
+        self.assertEqual((o.evTierB, o.evTierBEntry2, o.n4Name, o.n4Min), (True, False, "", None))
+        o = self.at(1, 8)                         # ... only on t + 1 [09:00, 10:00); t + 2 [10:00, 11:00) as well
+        self.assertEqual((o.evTierB, o.evTierBEntry2), (True, True))
+        o = self.at(2, 8)                         # A 08:30 on the decision bar; time_close 09:00 -> +30 min
+        self.assertEqual((o.n4Name, o.n4Tier, o.n4Min), ("08:30 ET", int(T.EventTier.A), 30))
+        o = self.at(2, 7)                         # A 08:30 on t + 1 only; time_close 08:00 -> -30 min
+        self.assertEqual((o.n4Name, o.n4Min), ("08:30 ET", -30))
+        o = self.at(31, 14)                       # A-FOMC 14:00 decision bar [14:00, 15:00): close 15:00 -> +60 min
+        self.assertEqual((o.n4Name, o.n4Tier, o.n4Min), ("FOMC", int(T.EventTier.A_FOMC), 60))
+        o = self.at(31, 16)                       # window [13:55, 16:00) ends at the bar's open: no N4 window
+        self.assertEqual((o.n4Name, o.n4Min), ("", None))
 
 
 # =====================================================================================================================

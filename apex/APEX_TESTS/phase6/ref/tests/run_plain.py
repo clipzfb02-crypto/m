@@ -90,7 +90,7 @@ def load(data: str, bars=None, skip=None, last=None):
 
 OPS = ("m03Pivots", "m04Inserted", "m04Merged", "m04ArrivalRejected", "m04Events", "m06Events", "m07NewFvg",
        "m07ToInsert", "m07ToInsertHtf", "m12Levels", "m13NewD", "m13NewW", "m13NewM", "m21Issued", "m21Resolved",
-       "m21Discarded", "m21DriftFired")
+       "m21Discarded", "m21DriftOnBars")
 
 
 class OpsEngine(E.Engine):
@@ -119,7 +119,7 @@ class OpsEngine(E.Engine):
         o["m21Issued"] += int(bo.m21i.nIssued)
         o["m21Resolved"] += int(bo.m21r.nResolved)
         o["m21Discarded"] += int(bo.m21r.nDiscarded)
-        o["m21DriftFired"] += int(bool(bo.m21r.driftFired))
+        o["m21DriftOnBars"] += int(bool(bo.m21r.driftFired))
 
 
 def run_once(df, symbol: str, tf: str, inputs, scenario_extra):

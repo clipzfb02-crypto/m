@@ -173,11 +173,18 @@ DQ_SUBSYSTEMS: Tuple[str, ...] = ("price", "volatility", "costs", "events", "vol
 
 
 class VState(IntEnum):
-    """Volatility regime Hys-B (ARCH §6.3; M09/M16). Numbers are SUT-R's."""
+    """Volatility regime Hys-B (ARCH §6.3; M09/M16). Internal numbers are SUT-R's; the exported code is
+    `vstate_code` (ARCH §20.2 R-73)."""
     WARMUP = 0
     COMPRESSED = 1
     NORMAL = 2
     EXPANDED = 3
+
+
+def vstate_code(v: int) -> int:
+    """The exported `vState` number (ARCH §20.2 R-73, the built S9 constants and ref_s9): WARMUP -1, COMPRESSED 0,
+    NORMAL 1, EXPANDED 2, i.e. the VState value - 1."""
+    return int(VState(int(v))) - 1
 
 
 class ConeStatus(IntEnum):
@@ -414,11 +421,23 @@ def set_bit(rc: int, b: int) -> int:
     return rc if has_bit(rc, b) else rc + b
 
 
-def bucket_of(d: float) -> Optional[int]:
+def round9(x: float) -> float:
+    """Nine fractional digits, half-even, as TradingView's comparison operators round float operands (MATH §0.3,
+    ARCH §20.2 R-72; refcommon.round9 for one float); na and |x| >= 2^53/1e9 unchanged."""
+    if x != x or not abs(x) < 9007199.254740992:
+        return x
+    return round(x * 1e9) / 1e9
+
+
+def bucket_of(d: float, mode: str = "tv9") -> Optional[int]:
     """Calibration bucket b = 1..7 of a distance d [ATR] on BUCKET_EDGES (ARCH §10.2; MATH bucket edges): b covers
-    [edge_{b-1}, edge_b), the last bucket includes d = 6. None outside [0.25, 6] or for na."""
+    [edge_{b-1}, edge_b), the last bucket includes d = 6. None outside [0.25, 6] or for na. The edge tests are Pine
+    operators, so under "tv9" (the default, R-72) d is rounded to nine digits first (the edges have <= 2 decimals);
+    "raw" is the PineTS diagnostic."""
     if isna(d):
         return None
+    if mode == "tv9":
+        d = round9(float(d))
     for b in range(1, 8):
         lo, hi = BUCKET_EDGES[b - 1], BUCKET_EDGES[b]
         if lo <= d < hi or (b == 7 and d == hi):
@@ -563,10 +582,10 @@ class Inputs:
     # (3) Costs
     costSource: str = "Auto preset"        # Auto preset / Manual
     costScenario: str = "BASE"             # LOW / BASE / STRESS
-    spreadRtTicks: Optional[float] = None  # Manual: spread round trip (ticks)
-    slipSideTicks: Optional[float] = None  # Manual: slippage per side (ticks)
-    feeSideCash: Optional[float] = None    # Manual: fees per side (cash)
-    pctFeeBp: Optional[float] = None       # Manual: percent fee (bp)
+    spreadRtTicks: Optional[float] = 0.0   # Manual: spread round trip (ticks); default 0, minval 0 (R-75)
+    slipSideTicks: Optional[float] = 0.0   # Manual: slippage per side (ticks); default 0 (R-75)
+    feeSideCash: Optional[float] = 0.0     # Manual: fees per side (cash); default 0 (R-75)
+    pctFeeBp: Optional[float] = 0.0        # Manual: percent fee (bp per side); default 0 (R-75)
     thinMult: float = THIN_MULT
     # (4) Events
     eventList: str = ""                    # one line per event "YYYY-MM-DD HH:MM T", America/New_York; empty by default

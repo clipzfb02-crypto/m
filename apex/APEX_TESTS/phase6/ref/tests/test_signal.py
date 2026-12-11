@@ -50,7 +50,7 @@ def plan(side, stop, C=100.0, A=10.0, c=0.5, ts=TradeState.OK, crrP=0.02, cs=Cos
 
 def flat_cfg(n=40, mode=Mode.FAST, H=10, px=100.0, tick=0.25, **kw):
     a = np.full(n, px, dtype=float)
-    kw.setdefault("placeboCrrP", lambda side, S_: 1.0)        # placebo slots skip unless a test says otherwise
+    kw.setdefault("placeboCrrP", lambda side, S_, D_: 1.0)        # placebo slots skip unless a test says otherwise
     return S.SigCfg(H=H, mode=int(mode), tick=tick, open=a.copy(), high=a.copy(), low=a.copy(), close=a.copy(),
                     time=np.array([T0 + k * HOUR for k in range(n)], dtype=np.int64), **kw)
 
@@ -147,6 +147,16 @@ class TestHelpers(unittest.TestCase):
 # ---------------------------------------------------------------------------------------------------------------------
 # O7 ledger (ARCH §12.8; MATH F-63, EX-09; R-44)
 # ---------------------------------------------------------------------------------------------------------------------
+
+class TestN0Text(unittest.TestCase):
+    def test_r74_counter(self):
+        """ARCH §20.2 R-74: the bar counter while bar_index < 513, else M09's slot counter."""
+        self.assertEqual(S.n0_text(412, 2), "warming up 412/513")
+        self.assertEqual(S.n0_text(512, None), "warming up 512/513")
+        self.assertEqual(S.n0_text(513, 3), "volatility slots 3/5 sessions")
+        self.assertEqual(S.n0_text(9000, 4), "volatility slots 4/5 sessions")
+        self.assertEqual(S.n0_text(9000, None), "warming up 513/513")
+
 
 class TestLedger(unittest.TestCase):
     def test_ex09_target(self):
@@ -565,7 +575,7 @@ class TestPlotsAndPlacebo(unittest.TestCase):
 
     def test_placebo_slot_opens_with_default_geometry(self):
         seen = []
-        st, x, cfg = self.placebo_bar(lambda s, S_: seen.append((s, S_)) or 0.01)
+        st, x, cfg = self.placebo_bar(lambda s, S_, D_: seen.append((s, S_, D_)) or 0.01)
         out = S.m23_core(st, x, cfg)
         self.assertTrue(out.placeboSlot and out.placeboOpened)
         tr = out.opened[-1]
@@ -573,20 +583,20 @@ class TestPlotsAndPlacebo(unittest.TestCase):
         self.assertEqual((tr.role, tr.side, tr.defaultGeom), (int(TradeRole.PLACEBO), s, True))
         self.assertAlmostEqual(tr.T, 100.0 + s * 2.0 * 10.0)
         self.assertAlmostEqual(tr.I, 100.0 - s * 1.9 * 10.0)
-        self.assertEqual(seen, [(s, 19.0)])
+        self.assertEqual(seen, [(s, 19.0, 20.0)])                       # R-88: S = b A, D = a A
 
     def test_placebo_skips_and_needs_api(self):
-        st, x, cfg = self.placebo_bar(lambda s, S_: 0.05)                                # not < 0.05
+        st, x, cfg = self.placebo_bar(lambda s, S_, D_: 0.05)                                # not < 0.05
         out = S.m23_core(st, x, cfg)
         self.assertTrue(out.placeboSlot and not out.placeboOpened)
         self.assertEqual(st.placeboSkipped, 1)
         st, x, cfg = self.placebo_bar(None)
         with self.assertRaises(NotImplementedError):
             S.m23_core(st, x, cfg)
-        st, x, cfg = self.placebo_bar(lambda s, S_: 0.0)
+        st, x, cfg = self.placebo_bar(lambda s, S_, D_: 0.0)
         x.tau += 1                                                                       # not a slot
         self.assertFalse(S.m23_core(st, x, cfg).placeboSlot)
-        st, x, cfg = self.placebo_bar(lambda s, S_: 0.0)
+        st, x, cfg = self.placebo_bar(lambda s, S_, D_: 0.0)
         x.tierDecision = int(EventTier.B)                                                # tier-B window: skipped
         self.assertFalse(S.m23_core(st, x, cfg).placeboOpened)
 

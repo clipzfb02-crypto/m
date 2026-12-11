@@ -132,6 +132,26 @@ class TestPrior(unittest.TestCase):
         # eta at d = 1 is the intercept + c*lvr exactly (ln 1 = 0)
         self.assertAlmostEqual(R.f_pPrior(ctx, 1.0, 0.0, 60)[0], 1.0 / (1.0 + math.exp(-1.548)), places=15)
 
+    def test_r90_approach_distance(self):
+        """ARCH §20.2 R-90 / MATH AI-16: N11's live threshold is the d~ where pPrior crosses 0.5. RESEARCH (NQ 5m):
+        the root of 1.548 - 1.053 x - 0.174 x^2 - 0.573 lvr = 0, x = ln d (3.40 ATR at lvr 0; from 3.0 to 3.8 as
+        lvr moves from +0.3 to -0.3); NONE (NQ 1h): 2 Phi(-d / (0.625 sqrt H)) = 0.5, d = 0.6745 * 0.625 sqrt H,
+        capped at 6 (every in-band d approaches)."""
+        ctx = make_ctx(tf="5")
+        for lvr in (0.3, 0.0, -0.3):
+            c0 = 1.548 - 0.573 * lvr
+            x = (-1.053 + math.sqrt(1.053 ** 2 + 4 * 0.174 * c0)) / (2 * 0.174)
+            got = R.approach_distance(ctx, lvr, 60)
+            self.assertAlmostEqual(got, math.exp(x), places=4, msg=f"lvr {lvr}")
+            self.assertGreaterEqual(R.f_pPrior(ctx, got, lvr, 60)[0], 0.5)
+            self.assertLess(R.f_pPrior(ctx, got + 1e-4, lvr, 60)[0], 0.5)
+        self.assertEqual(round(R.approach_distance(ctx, 0.0, 60), 1), 3.4)
+        self.assertEqual(round(R.approach_distance(ctx, 0.3, 60), 1), 3.0)
+        self.assertEqual(round(R.approach_distance(ctx, -0.3, 60), 1), 3.8)
+        ctx = make_ctx(tf="60")
+        self.assertAlmostEqual(R.approach_distance(ctx, 0.0, 20), 0.6744897502 * 0.625 * math.sqrt(20), places=4)
+        self.assertEqual(R.approach_distance(ctx, 0.0, 240), 6.0)                 # 6.53 > 6
+
     def test_clamp_both_cells(self):
         """RT_math M-12 / DOL AI-4: both cells read d~ = clamp(d, 0.25, 6); d na -> na."""
         for tf in ("5", "60"):
@@ -696,6 +716,23 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(rig.es.m17.freshNoM12, n0 + 1)
         with self.assertRaises(NotImplementedError):
             rig.step(m12=T.M12Out())
+
+    def test_rc_fresh_roll_instant(self):
+        """ARCH §20.2 R-84: RC_FRESH iff tdIdx(confT - 1 ms) >= tdIdx - 1. A crypto level confirmed by the 23:00 UTC
+        bar (confT = 00:00 UTC of the next date) belongs to the ending date: fresh on the next date, stale on the
+        one after (the instant reading kept it fresh one extra day). The same at the CME 18:00 ET roll."""
+        self.assertIs(R.fresh(None, 0, None), False)
+        day = 86_400_000
+        conf = 1_733_529_600_000                                  # 2024-12-07 00:00 UTC (close of the 23:00 bar)
+        d_end = T.trading_day_index(conf - 1, None)               # 2024-12-06
+        self.assertEqual(T.trading_day_index(conf, None) - d_end, 1)
+        self.assertTrue(R.fresh(conf, d_end + 1, None))           # 2024-12-07: previous day
+        self.assertFalse(R.fresh(conf, d_end + 2, None))          # 2024-12-08: two days later (instant reading: fresh)
+        roll = 1_733_526_000_000                                  # 2024-12-06 18:00 America/New_York (Friday)
+        d_fri = T.trading_day_index(roll - 1, "CME")              # Friday's trading day
+        self.assertEqual(T.trading_day_index(roll, "CME"), d_fri + 1)
+        self.assertTrue(R.fresh(roll, d_fri + 1, "CME"))
+        self.assertFalse(R.fresh(roll, d_fri + 2, "CME"))
 
     def test_rc_prior_sweep(self):
         """ARCH §20.2 R-14 (AI-K25): a same-side 7b or 8 event of any object in the last 24 engine bars (bar t

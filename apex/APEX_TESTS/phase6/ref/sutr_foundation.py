@@ -47,11 +47,12 @@ RF-5  dq "volatility": WARMING while not `warm` (INSUFFICIENT -> WARMING, §6.3;
       The volatility-slot warm-up (M09Out.slotWarmMin, E8) is not visible at E0.
 RF-6  dq "costs": the ARCH §11.1 cost state of the run. MANUAL -> OK; ESTIMATED (futures preset by root, or crypto)
       -> DEGRADED (§13.1 chip example "◐ costs ESTIMATED"); INCOMPLETE -> BLOCKED (§6.3 "UNAVAILABLE costs ->
-      BLOCKED"; chip "● costs unknown: enter costs"). Manual mode counts as entered when at least one of the four
-      Manual inputs is set (an unset one counts 0); Manual with all four unset (None) is INCOMPLETE, as in sutr_risk
-      AR-4 (integration ruling, forecast_risk EC-6: ARCH §11.1 "INCOMPLETE until the user enters Manual costs"); a
-      futures symbol with tick value <= 0, or any symbol with mintick <= 0, stays INCOMPLETE (ref_s13 cost_model)
-      [cost_state].
+      BLOCKED"; chip "● costs unknown: enter costs"). Manual (ARCH §20.2 R-75): the four inputs default to 0
+      (None is read as 0); Manual is INCOMPLETE iff the Manual c is 0 on this symbol, i.e. every input that applies
+      to it is 0: spread RT, slippage and the cash fee on futures (the percent fee does not enter c there), spread
+      RT, slippage and the percent fee on every other type (the cash fee is ignored there); else MANUAL. A futures
+      symbol with tick value <= 0, or any symbol with mintick <= 0, stays INCOMPLETE (ref_s13 cost_model); a
+      negative input raises (minval 0) [cost_state, manual_cost_zero].
 RF-7  dq "events": the list is parsed once with the R-30 parser (ref_s6.parse_events: trimmed lines, collapsed
       spaces, case-insensitive tier, valid lines beyond 200 rejected). EMPTY (nothing kept) -> DEGRADED; STALE (every
       kept e < the bar's open time, R-30) -> DEGRADED (§6.3 "an UNAVAILABLE event list -> DEGRADED"; §11.3 "an empty
@@ -72,11 +73,14 @@ RF-10 dqBlockedNow (alert class 14, "a subsystem changes to BLOCKED"): the subsy
       reads OK (the chip's rest state; M01State.dqPrev starts empty), so a run whose costs are INCOMPLETE reports
       ["costs"] once, on its first engine bar [step_m01].
 RF-11 warmText (N0 counter): "warming up {bar_index}/513" while not warm (warm iff bar_index >= 513, MATH F-07, so the
-      counter is bar_index), "" afterwards. The "volatility slots k/5" text is M09's (E8) and is composed downstream.
+      counter is bar_index), "" afterwards. N0's text is composed by M23 (ARCH §20.2 R-74; sutr_signal.n0_text):
+      this bar counter while bar_index < 513, else M09's slot counter "volatility slots k/5 sessions".
 RF-12 stdChart: scenario["chart_is_standard"] (R-47; REG DQ-04), default True; strings "false"/"0"/"no" read False.
-RF-13 Inputs.engineStart (ARCH §16.6 rung 6, "fixed-date engine start", default none): ARCH does not say whether the
-      start gates only the engine block or also restarts the ATR seeds and the warm-up counter, so a set value raises
-      NotImplementedError rather than guessing.
+RF-13 Inputs.engineStart (ARCH §16.6 rung 6, "fixed-date engine start", default none; ARCH §20.2 R-78): Phase B
+      only. An engine bar needs confirmed and dataOK and time >= start: series_m01 exports `afterStart` (1 from the
+      first bar whose open time is >= engineStart; 1 everywhere when unset), which sutr_engine's bar loop and
+      sutr_sessions._run_mask AND into the engine-bar test. Phase A series (ATR seeds, percentiles, the bar_index
+      warm-up counter, HTF requests) run from the first loaded bar; engine rings fill from the first engine bar.
 RF-14 atrE (series and M02Out) goes through sutr_types.atr_e (R-53: max(A, ATR200), A while ATR200 is na); it equals
       ref_s3's "fallback" rule bit for bit (tested).
 RF-15 GAP and the A > 0 guards use the nine-digit operator rounding (ref_s3 "tv9", TYPE §'float'); a comparison with
@@ -175,14 +179,13 @@ def cost_state(sym: SymbolInfo, cost_source: str, manual: Optional[Sequence[Any]
     """ARCH §11.1 cost state of a run (RF-6): Manual -> MANUAL; "Auto preset": futures whose root has an ARCH preset
     -> ESTIMATED, crypto -> ESTIMATED (12.5 bp), anything else INCOMPLETE ("enter costs"). mintick <= 0 (and, for
     futures, tick value <= 0) -> INCOMPLETE (ref_s13 cost_model). `manual` = the four Manual inputs (spread RT,
-    slippage, cash fee, percent fee): Manual with all four unset (None) is INCOMPLETE, the rule of sutr_risk
-    (AR-4; ARCH §11.1 "INCOMPLETE until the user enters Manual costs", F-56 "zero cost is never assumed"), so the
-    costs chip and M22's plan agree (integration reading of foundation EC / forecast_risk EC-6)."""
+    slippage, cash fee, percent fee): Manual is INCOMPLETE iff its c is 0 on this symbol (ARCH §20.2 R-75,
+    `manual_cost_zero`), the rule sutr_risk applies too, so the costs chip and M22's plan agree."""
     tick = float(sym.mintick) if sym.mintick is not None else NaN
     tv = float(sym.tickVal) if sym.mintick is not None and sym.pointvalue is not None else NaN
     typ = str(sym.type)
     if cost_source == "Manual":
-        if manual is not None and all(v is None for v in manual):
+        if manual_cost_zero(typ, manual if manual is not None else (0.0, 0.0, 0.0, 0.0)):
             return CostState.INCOMPLETE
         if not tick > 0:
             return CostState.INCOMPLETE
@@ -199,8 +202,20 @@ def cost_state(sym: SymbolInfo, cost_source: str, manual: Optional[Sequence[Any]
 
 
 def _manual_costs(inp: Any) -> Tuple[Any, Any, Any, Any]:
-    """The four ARCH §17.5 group 3 Manual inputs (None = not entered)."""
+    """The four ARCH §17.5 group 3 Manual inputs (default 0, R-75; None is read as 0)."""
     return (inp.spreadRtTicks, inp.slipSideTicks, inp.feeSideCash, inp.pctFeeBp)
+
+
+def manual_cost_zero(sym_type: str, manual: Sequence[Any]) -> bool:
+    """ARCH §20.2 R-75: True iff the Manual round-trip cost c is 0 on a symbol of this type, i.e. "nothing that
+    applies to it was entered". c = (s_RT m + 2 eps m) mintick + 2 F / TV mintick on futures, or + 2 bp / 1e4 C on
+    every other type, so the applicable inputs are (spread RT, slippage, cash fee) on futures and (spread RT,
+    slippage, percent fee) elsewhere. None is read as 0; a negative input raises (the inputs have minval 0)."""
+    sp, sl, fee, bp = (0.0 if v is None else float(v) for v in manual)
+    if min(sp, sl, fee, bp) < 0:
+        raise ValueError(f"Manual cost inputs must be >= 0 (ARCH §17.5 minval 0), got {tuple(manual)}")
+    used = (sp, sl, fee) if str(sym_type) == "futures" else (sp, sl, bp)
+    return all(v == 0.0 for v in used)
 
 
 def events_dq(state: EventListState) -> DQ:
@@ -293,10 +308,6 @@ class M01StateX(M01State):
 def series_m01(ctx: RunContext) -> Dict[str, np.ndarray]:
     """Phase A (ARCH §4.2 E0; RT_pine P-15/P-20): dataOK (OHLC and time not na, A not na and A > 0; no warm-up),
     warm (bar_index >= 513, F-07), gapBar (abs(O - C[1]) > 4 A[1], strict, tv9), holeBar (R-25/R-60, RF-1/RF-2)."""
-    if ctx.inputs.engineStart is not None:
-        raise NotImplementedError("Inputs.engineStart (ARCH §16.6 rung 6 fixed-date engine start): ARCH does not "
-                                  "define whether it gates only the engine block or also restarts the ATR seeds and "
-                                  "the warm-up counter (sutr_foundation RF-13)")
     if "atr14" not in ctx.series:
         raise KeyError("series_m01 needs the Phase A series 'atr14' (owner M02, SERIES_ORDER M02 before M01)")
     a = np.asarray(ctx.series["atr14"], dtype=np.float64)
@@ -306,7 +317,16 @@ def series_m01(ctx: RunContext) -> Dict[str, np.ndarray]:
         "warm": np.asarray(S3.warm_flag(ctx.n, WARMUP_BARS), dtype=bool),
         "gapBar": np.asarray(S3.gap_bar(ctx.open, ctx.close, a, GAP_ATR, GAP_COMPARE), dtype=bool),
         "holeBar": hole_flags(ctx.time, ctx.closeTime, template_of(ctx)),
+        "afterStart": after_start(ctx.time, ctx.inputs.engineStart),           # RF-13 (R-78): Phase B gate only
     }
+
+
+def after_start(time_ms: Any, start: Optional[int]) -> np.ndarray:
+    """RF-13 (ARCH §20.2 R-78): 1 where time >= engineStart (every bar when unset)."""
+    t = np.asarray(time_ms, dtype=np.int64)
+    if start is None:
+        return np.ones(len(t), dtype=bool)
+    return t >= int(start)
 
 
 def init_m01(ctx: RunContext) -> M01StateX:

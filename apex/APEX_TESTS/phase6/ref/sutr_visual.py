@@ -80,8 +80,10 @@ READINGS (ARCH silent or contradictory; each also in notes/visual_debug.md with 
          with b = abs(C_t - I) / A_t at the anchor bar (the distance now, an L2 measurement).
   AI-V15 Status line (§13.1, §12.3): line 1 "NEUTRAL · 60 bars" / "▲ BUY STATE · not an edge" / for ceil(H/6) bars
          after an INVALIDATED end "✕ BUY state invalidated at <I>"; line 2 the first failing check text of M23's
-         reason code, or "stop <I> · CRR′ <x> · 80% range <q10>–<q90>" while live. Texts whose numbers no module
-         exports are printed without them (N4: event name and offset; N11: the "needs <= x" threshold; notes IG-1).
+         reason code, or "stop <I> · CRR′ <x> · 80% range <q10>–<q90>" while live. N4 reads M14's N4 window
+         ("event: FOMC +38 min (A)": n4Name, n4Min = minutes from e to the decision bar's time_close; ARCH §20.2
+         R-85, R-90) and N11 M17's d of T and approachD ("target not yet approaching (4.2 ATR; needs ≤ 3.4)", the
+         live d~ at which pPrior = 0.5; MATH AI-16); without those exports the texts drop the numbers.
   AI-V16 Detailed top 3 (DOL §12.2 "one per region"): from M17Out.ranks[sigma] in rank order, skipping T_sigma and any
          key whose region (Liq.regionId >= 0) is already shown; at most 2 extra per side; label "<name> ▲ d ATR ·
          rank r of N". Classic look (§13.2): the two Clean target lines and labels are hidden; one zone box from
@@ -404,9 +406,8 @@ def reason_text(ctx: RunContext, es: EngineState, bo: BarOutputs, code: Optional
     c = int(code)
     m23, m09, m17, m20, m22 = bo.m23, bo.m09, bo.m17, bo.m20, bo.m22
     lead = int(getattr(m23, "leadSide", 0) or 0)
-    if c == N.N0_WARMUP:
-        wt = bo.m01.warmText if bo.m01 is not None else ""
-        return wt or f"warming up {min(i, T.WARMUP_BARS)}/{T.WARMUP_BARS}"
+    if c == N.N0_WARMUP:                                  # R-74: bar counter below 513, else M09's slot counter
+        return SG.n0_text(i, getattr(m09, "slotWarmMin", None) if m09 is not None else None)
     if c == N.N1_NONSTANDARD:
         return "non-standard chart"
     if c == N.N2_COSTS_UNKNOWN:
@@ -414,8 +415,13 @@ def reason_text(ctx: RunContext, es: EngineState, bo: BarOutputs, code: Optional
             "costs unknown: enter costs"
     if c == N.N3_DATA_GAP:
         return "data gap in horizon"
-    if c == N.N4_EVENT_A:
-        return "event: tier-A window (A)"                 # IG-1: M14 exports no event name or offset
+    if c == N.N4_EVENT_A:                                 # R-85 / R-90: M14's N4 window name and minutes
+        m14 = bo.m14
+        name = getattr(m14, "n4Name", "") if m14 is not None else ""
+        mins = getattr(m14, "n4Min", None) if m14 is not None else None
+        if name and mins is not None:
+            return f"event: {name} {'+' if mins >= 0 else '-'}{abs(int(mins))} min (A)"
+        return "event: tier-A window (A)"
     if c == N.N5_VOL_EXPANDED:
         return f"volatility expanded (pct {tostr0(m09.pct)})" if (m09 is not None and not isna(m09.pct)) else \
             "volatility expanded"
@@ -433,7 +439,11 @@ def reason_text(ctx: RunContext, es: EngineState, bo: BarOutputs, code: Optional
         return "no leading side"
     if c == N.N11_NOT_APPROACHING:
         d = (m17.dAtrUp if lead > 0 else m17.dAtrDn) if (m17 is not None and lead != 0) else NaN
-        return f"target not yet approaching ({_d1(d)} ATR)" if not isna(d) else "target not yet approaching"
+        need = float(getattr(m17, "approachD", NaN)) if m17 is not None else NaN     # R-90 (MATH AI-16)
+        if isna(d):
+            return "target not yet approaching"
+        return f"target not yet approaching ({_d1(d)} ATR; needs ≤ {_d1(need)})" if not isna(need) else \
+            f"target not yet approaching ({_d1(d)} ATR)"
     if c == N.N12_NO_STOP:
         return "no structural stop 0.5-8 ATR"
     if c in (N.N13_COST_POOR, N.N14_COST_MARGINAL):

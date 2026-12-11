@@ -45,9 +45,11 @@ READINGS (ARCH silent or ambiguous; also in notes/sessions_htf.md)
   AI-H3 q_k (BUILD_PLAN S4; ledger 3.9; REG HTF-01): q_k = 1 iff the row TF is strictly above the chart TF (§15 rule
         2: equality discarded), t1 is not na, the row is warm and the value is not stale. Warm = at least one p = 3
         pivot high and one p = 3 pivot low confirmed on HTF bars <= i - 1 (REG HTF-01 warm-up "first HTF pivot pair").
-        Stale = time - t1 > HTF_AGE * timeframe.in_seconds(row) * 1000 with HTF_AGE = 2.0 (§20.2 R-54), measured
-        in CALENDAR time at the bar's open (the "time[1] age check"); across a weekend the D row of a CME chart is
-        therefore stale for the whole Monday trading day (counted by the smoke run; recorded as an ARCH ambiguity).
+        Stale = age > HTF_AGE * timeframe.in_seconds(row) * 1000 with HTF_AGE = 2.0 (§20.2 R-54), the age measured
+        at the bar's open in TRADING time (§20.2 R-82): (time - t1) minus its overlap with the template's scheduled
+        breaks (sutr_foundation.template_of, the HOLE rule of R-25: the same ref_s6 break calendar and trading_time
+        arithmetic); no template and CRYPTO: calendar time. Holidays stay unpredicted (R-60). m13_ageCal{k} keeps
+        the calendar age (a diagnostic series).
         s_k is reported whenever the row is requested (it is 0 for a discarded row and before t1 exists).
   AI-H4 HTF FVG (MATH F-11 on the HTF bars; REG IMB-01; DOL T10): bullish at HTF bar c iff lo_c > hi_{c-2} and
         lo_c - hi_{c-2} >= 0.15 * A_c with A = ta.atr(14) of the HTF series; bearish mirrored; comparisons with
@@ -83,12 +85,14 @@ for _p in (HERE, P5):
 import refcommon as rc  # noqa: E402
 import ref_s4_htf_levels as s4  # noqa: E402
 import ref_s5_structure as s5  # noqa: E402
+import ref_s6_sessions as s6  # noqa: E402
+from sutr_foundation import template_of  # noqa: E402  (the HOLE template rule, R-30; R-82 reuses it)
 from sutr_types import (  # noqa: E402
     KD_FVG_DN, KD_FVG_UP, BarOutputs, BarView, EngineState, M13Out, NaN, PivotEvent, RunContext, Zone, isna,
 )
 
 __all__ = ["series_m13", "init_m13", "step_m13", "resolve_rows", "M13OutX", "M13State", "HTF_AGE", "LADDER",
-           "RUNGS", "STYLE_ROWS", "QWHY"]
+           "RUNGS", "STYLE_ROWS", "QWHY", "trading_age"]
 
 HTF_AGE = 2.0                 # ARCH §20.2 R-54 (S4): a value older than HTF_AGE periods is stale
 HTF_PIVOT_P = 3               # DOL T2, REG LIQ-03 / HTF-04: registry pivots of the context rows
@@ -172,6 +176,26 @@ def _chart_bars(ctx: RunContext) -> "s4.Bars":
                    f(ctx.open), f(ctx.high), f(ctx.low), f(ctx.close), f(ctx.volume))
 
 
+def trading_age(t_ms: Any, t1_ms: Any, template: Optional[str]) -> np.ndarray:
+    """ARCH §20.2 R-82: age = (time - t1) minus its overlap with the template's scheduled breaks, i.e.
+    TT(time) - TT(t1) with ref_s6.trading_time over ref_s6.break_calendar (the arithmetic of HOLE, R-25);
+    no template and CRYPTO: calendar time. na t1 gives na."""
+    t = np.asarray(t_ms, dtype=np.float64)
+    t1 = np.asarray(t1_ms, dtype=np.float64)
+    age = t - t1
+    ok = np.isfinite(t1) & np.isfinite(t)
+    if template in (None, "CRYPTO") or not ok.any():
+        return age
+    lo, hi = int(np.min(t1[ok])), int(np.max(t[ok]))
+    cal = s6.break_calendar(template, lo - s6.DAY, hi + s6.DAY)
+    bs = cal.bs.to_numpy(np.int64)
+    be = cal.be.to_numpy(np.int64)
+    ti = np.where(ok, t, 0).astype(np.int64)
+    t1i = np.where(ok, t1, 0).astype(np.int64)
+    out = (s6.trading_time(ti, bs, be) - s6.trading_time(t1i, bs, be)).astype(np.float64)
+    return np.where(ok, out, NaN)
+
+
 def _pick(a: np.ndarray, d: np.ndarray, ok: np.ndarray, fill: float = NaN) -> np.ndarray:
     """a[d] where ok (the [1] read of HTF bar d = i - 1), else fill."""
     if len(a) == 0:
@@ -250,13 +274,15 @@ def series_m13(ctx: RunContext) -> Dict[str, np.ndarray]:
         out[f"m13_{pre}Rel"] = np.full(n, float(REL_CODE[rel]))
 
     # R1-R3: the context rows
+    tpl = template_of(ctx)                               # R-82: the age is trading time under the template
     rows, rung, fitted = resolve_rows(ctx.inputs, ck)
     out["m13_rung"] = np.full(n, float(rung))
     for k, tf in zip(ROW_KEYS, rows):
         rel = s4.tf_relation(tf, ck)
         out[f"m13_rel{k}"] = np.full(n, float(REL_CODE[rel]))
         z = np.full(n, NaN)
-        cols = {"t1": z.copy(), "new": np.zeros(n), "q": np.zeros(n), "s": np.zeros(n), "qWhy": np.full(n, 1.0)}
+        cols = {"t1": z.copy(), "new": np.zeros(n), "q": np.zeros(n), "s": np.zeros(n), "qWhy": np.full(n, 1.0),
+                "ageCal": z.copy()}
         ev = {c: z.copy() for c in ("ph", "phT", "phC", "pl", "plT", "plC")} if k in ("H", "S") else {}
         fv = {c: z.copy() for c in ("fvDir", "fvTop", "fvBot", "fvT", "fvC", "fvA")} if k == "H" else {}
         if rel == "above":
@@ -270,9 +296,10 @@ def series_m13(ctx: RunContext) -> Dict[str, np.ndarray]:
                 t1 = _pick(hb.open_time.astype(np.float64), d, ok)
                 tup = _htf_tuple(hb, with_fvg=(k == "H"))
                 warm = _pick(tup["warm"], d, ok, 0.0) > 0
-                age = tchart - t1
+                age = trading_age(tchart, t1, tpl)
                 with np.errstate(invalid="ignore"):
                     stale = age > HTF_AGE * _sec(tf) * 1000.0
+                cols["ageCal"] = tchart - t1
                 why = np.where(~ok, 2.0, np.where(~warm, 3.0, np.where(stale, 4.0, 0.0)))
                 cols["t1"] = t1
                 cols["new"] = s4.new_period(t1, "docs").astype(np.float64)

@@ -35,42 +35,51 @@ M14 (Intermarket & Events)
 READINGS (also in notes/sessions_htf.md)
   AI-M1 Session trackers are engine state (ARCH §4.2 E1 inside `if barstate.isconfirmed and dataOK`, §15 rule 1):
         only engine bars contribute to an instance and the finalisation bar is the first ENGINE bar with
-        time_close >= E. ref_s6 runs on every bar; the two agree whenever every bar is an engine bar (after the
+        time_close >= E (R-79), time_close being ctx.closeTime (R-76; placed here, not by ref_s6's time + tf, and
+        the moves counted in m12_finMoved). ref_s6 runs on every bar; the two agree whenever every bar is an engine bar (after the
         13-bar ATR warm-up of dataOK). Without a 'dataOK' series (unit fixtures) the confirmed bars are used.
   AI-M2 Sessions are delivered on every intraday chart up to 7 h (ref_s6's limit: a longer bar could overlap the
         previous local date's instance); M04's source switch turns them OFF above 1h (R-11). Between 7 h and 1 day a
         session request raises NotImplementedError; on charts >= 1 day no instance exists (no level).
-  AI-M3 R7 ltfTf (ARCH §16.1 R7): the largest TF dividing every session boundary in use and the chart TF: 30 min for
-        the :30 NY boundaries, reduced to its gcd with the chart TF; when it equals the chart TF R7 is unused. The
+  AI-M3 R7 ltfTf (ARCH §16.1 R7; §20.2 R-83 = R-29): the grid is 15 while OR15 is on, 30 while a :30 boundary is in
+        use (NY AM), else 60, reduced to its gcd with the chart TF; when it equals the chart TF R7 is unused. The
         intrabars come from ctx.lower(ltfTf) or from a finer shipped TF aggregated to ltfTf (ref_s6.aggregate_ltf);
         with none, a straddled instance is APPROX (E8 B.2 item 3, BUILD_PLAN S6 rollback).
   AI-M4 brkK / brkType hold the first three breaks of the horizon in time order (ARCH §11.2 "<= 3 terms", the
         nearest breaks carry the largest survival N(k)); brkN in M12OutX counts all. k counts trading time from the
-        entry bar's open = the decision bar's time_close (R-27); the BALANCED entry t + 2 is M22's shift. Bar time
-        _close is time + tf (the harness's CSV closeTime), as ref_s6 computes it.
-  AI-M5 tdIdx = trading_day_index(time, tdTpl), the trading day of the bar's OPEN (R-14). A time_close evaluated by
-        M17 (RC_FRESH, AI-K27) is read at the instant itself, not at time_close - 1 ms: a level confirmed exactly at
-        a day roll (e.g. FX 17:00 New York, CME 18:00 ET) belongs to the NEW trading day. With RC_FRESH's
-        ">= tdIdx - 1" test this keeps such a level fresh one day longer than the "- 1 ms" reading would; it never
-        makes a level stale earlier. tdTpl = the session template name ("CME", "FX", "EQUITY", "CRYPTO") or None.
+        entry bar's open = the decision bar's time_close (R-27); the BALANCED entry t + 2 is M22's shift.
+        time_close is Pine's (ARCH §20.2 R-76): ctx.closeTime, the feed's close time (time + tf, a calendar month
+        on M charts, where the data carry none); break_offsets takes it as an argument. Straddle detection inside
+        ref_s6.session_levels still uses time + tf: a bar whose feed close falls before time + tf ends at a CME / FX
+        halt (17:00 ET) or the equity close (16:00 ET), and on charts up to 4h no session end lies between that
+        close and time + tf, so straddles and instance values cannot change (offline data carry no closeTime, so
+        time_close = time + tf on every SUT-R run).
+  AI-M5 tdIdx = trading_day_index(time, tdTpl), the trading day of the bar's OPEN (R-14). A level's trading day is
+        that of its confirming bar, trading_day_index(confT - 1 ms) (ARCH §20.2 R-84; sutr_ranking.fresh): a level
+        confirmed exactly at a day roll (FX 17:00 New York, CME 18:00 ET) belongs to the day that is ending.
+        tdTpl = the session template name ("CME", "FX", "EQUITY", "CRYPTO") or None.
   AI-M6 Session bucket (MATH F-45 gate clause e'): Asia / London / NY (NY AM and NY PM pooled) / other by the bar's
         open; the windows never overlap (checked), so no precedence rule is needed.
   AI-M7 sessIn and the bucket follow the bar's OPEN on every chart TF, daily and weekly included (MATH F-23 by the
         open; ref_s6 parity): a BTC D bar (00:00 UTC = 09:00 Tokyo) reads Asia. Charts >= 1 day have no instance.
-  AI-E1 POOR part of a tier-A window: ARCH §11.3 / MATH F-25 write [e - pre, e + 15 min] (closed); MATH EX-26 marks
-        the 5m bar [14:15, 14:20) of a 14:00 FOMC MARGINAL. SUT-R follows EX-26 (and ref_s6): an interval [a, b) is
-        in the POOR part iff a < e + 15 min and b > e - pre.
+  AI-E1 POOR part of a tier-A window = [e - pre, e + 15 min), half-open (ARCH §20.2 R-85; EX-26): an interval
+        [a, b) is in the POOR part iff a < e + 15 min and b > e - pre.
   AI-E2 tierDecision / tierEntry1 / tierEntry2 = the highest tier (A-FOMC > A > B) whose whole window [e - pre,
         e + post) overlaps the interval; tierARemainder = the remainder [e + 15 min, e + post) of a tier-A window
         overlaps the decision or the t + 1 interval; evPoor = a POOR part overlaps the decision or the t + 1 interval;
-        evPoorEntry2 = the same for t + 2; evMarginal = a tier-B window on the decision or t + 1 interval, or
-        tierARemainder, or evInH (§11.3 rung 5 event clauses, R-47).
-  AI-E3 aheadA30 (ARCH §14 class 13 "first confirmed bar within 30 min of a registered tier-A event"): an A or A-FOMC
-        event e is "ahead within 30 min" of engine bar t iff 0 <= e - time_close_t <= 30 min; the flag is set on the
-        first engine bar that sees each event so (once per event). On a chart whose bars close more than 30 min
-        apart an event can fall between two closes and is not announced.
+        evPoorEntry2 = the same for t + 2; evTierB = a tier-B window on the decision or t + 1 interval (R-85;
+        evTierBEntry2 / evARestEntry2 for t + 2); evMarginal = evTierB or tierARemainder or evInH (§11.3 rung 5
+        event clauses, R-47).
+  AI-E3 aheadA30 (ARCH §14 class 13; §20.2 R-85): an A or A-FOMC event e is "ahead" of engine bar t iff
+        0 <= e - time_close_t <= max(30 min, chart TF); the flag is set on the first engine bar that sees each event
+        so (once per event), so the last close before the event warns on every chart TF.
   AI-E4 Event state is computed on every engine bar whatever the list state; an EMPTY or STALE list yields no window
         by construction (R-30: STALE iff every e < the bar's open time).
+  AI-E5 N4 export (R-85, R-90): the tier-A window that decides N4 is the earliest-starting tier-A window overlapping
+        the decision or the t + 1 interval [time, time_close + tf) (ties: the higher tier, then list order). n4Name =
+        "FOMC" for A-FOMC; the list format carries no name, so a plain tier-A event reads its New York clock time
+        ("08:30 ET"); n4Min = (time_close - e) in whole minutes toward zero, positive after the release (ARCH
+        §12.3's "+38 min" lies inside FOMC's [e - 5, e + 120) window only as minutes after e); the shown tier is "A".
 """
 from __future__ import annotations
 
@@ -99,7 +108,7 @@ from sutr_types import (  # noqa: E402
 )
 
 __all__ = ["series_m12", "init_m12", "step_m12", "init_m14", "step_m14", "template_of", "M12OutX", "M12State",
-           "M14OutX", "M14State", "BRK_TYPE_NAME", "SESS_SRC", "ltf_minutes"]
+           "M14OutX", "M14State", "BRK_TYPE_NAME", "SESS_SRC", "ltf_minutes", "break_offsets", "n4_name"]
 
 MIN = 60_000
 SESS_SRC = {"asia": SRC_ASIA, "london": SRC_LDN, "nyam": SRC_NYAM, "nypm": SRC_NYPM}
@@ -136,15 +145,21 @@ def _tf_min(ctx: RunContext) -> int:
     return ctx.tfSec // 60
 
 
-def ltf_minutes(tf_min: int, sessions: Sequence[Any] = s6.SESSIONS) -> int:
-    """AI-M3: ltfTf = gcd(grid, chart TF), grid = 30 when a boundary in use is on :30 (else 60)."""
-    grid = 30 if any((x.start % 60) or (x.end % 60) for x in sessions) else 60
+def ltf_minutes(tf_min: int, sessions: Sequence[Any] = s6.SESSIONS, or15: bool = False) -> int:
+    """AI-M3 (ARCH §20.2 R-83 = R-29 as written): ltfTf = gcd(grid, chart TF); grid = 15 while OR15 is on, 30 while a
+    session boundary in use is on :30 (NY AM 09:30), else 60."""
+    if or15:
+        grid = 15
+    elif any((x.start % 60) or (x.end % 60) for x in sessions):
+        grid = 30
+    else:
+        grid = 60
     return math.gcd(grid, int(tf_min))
 
 
 def _intrabars(ctx: RunContext, tf_min: int) -> Optional[pd.DataFrame]:
     """R7 intrabars (time = intrabar open, high, low) at ltfTf, from ctx.lower; None when unused or not shipped."""
-    ltf = ltf_minutes(tf_min)
+    ltf = ltf_minutes(tf_min, or15=bool((getattr(ctx.inputs, "sources", None) or {}).get("or")))
     if ltf == tf_min or ctx.lower is None:
         return None
     for cand in [ltf] + [m for m in (15, 10, 5, 3, 1) if m < ltf and ltf % m == 0]:
@@ -159,12 +174,63 @@ def _intrabars(ctx: RunContext, tf_min: int) -> Optional[pd.DataFrame]:
     return None
 
 
+def break_offsets(t_ms: Any, tc_ms: Any, tf_min: int, H: int, template: Optional[str], *,
+                  max_list: int = MAX_BREAKS) -> Dict[str, np.ndarray]:
+    """ref_s6.break_offsets (R-26 ahead rule "end", R-27 trading-time k) with Pine's time_close supplied (ARCH
+    §20.2 R-76): the breaks in (t, t + H] are those with B_e >= time_close, k = ceil(max(0, TT(B_s) - TT(time_close))
+    / tf) kept while k <= H - 1; brkK/brkT hold the first `max_list` in time order and brkN counts all (R-83).
+    No template: all na (R-42); CRYPTO: brkN = 0. Equals ref_s6.break_offsets whenever time_close = time + tf."""
+    t = np.asarray(t_ms, dtype=np.int64)
+    tc = np.asarray(tc_ms, dtype=np.int64)
+    n = len(t)
+    if tc.shape != t.shape:
+        raise ValueError("time and time_close differ in length")
+    dt = int(tf_min) * MIN
+    res: Dict[str, np.ndarray] = {"brkN": np.full(n, NaN)}
+    for m in range(1, max_list + 1):
+        res[f"brkK{m}"] = np.full(n, NaN)
+        res[f"brkT{m}"] = np.full(n, NaN)
+    if template is None:
+        return res
+    res["brkN"] = np.zeros(n)
+    if template == "CRYPTO" or n == 0:
+        return res
+    cal = s6.break_calendar(template, int(t[0]) - 7 * s6.DAY, int(tc.max()) + int(H) * dt * 4 + 21 * s6.DAY)
+    bs = cal.bs.to_numpy(np.int64)
+    be = cal.be.to_numpy(np.int64)
+    ty = cal.type.to_numpy(np.int64)
+    nb = len(bs)
+    TT0 = s6.trading_time(tc, bs, be)
+    TTb = s6.trading_time(bs, bs, be)
+    j0 = np.searchsorted(be, tc, side="left")
+    count = np.zeros(n, dtype=np.int64)
+    m = 0
+    active = j0 < nb
+    while active.any():
+        valid = active & (j0 + m < nb)
+        jv = np.minimum(np.where(active, j0 + m, 0), max(nb - 1, 0))
+        k = -(-np.maximum(0, TTb[jv] - TT0) // dt)
+        inside = valid & (k <= int(H) - 1)
+        if m < max_list:
+            res[f"brkK{m + 1}"] = np.where(inside, k.astype(float), NaN)
+            res[f"brkT{m + 1}"] = np.where(inside, ty[jv].astype(float), NaN)
+        count += inside
+        active = inside
+        m += 1
+    res["brkN"] = count.astype(float)
+    return res
+
+
 def _run_mask(ctx: RunContext) -> np.ndarray:
-    """AI-M1: the engine bars (confirmed and dataOK; the confirmed bars when no dataOK series exists)."""
+    """AI-M1: the engine bars (confirmed and dataOK and time >= engineStart, R-78; the confirmed bars when no dataOK
+    series exists)."""
     run = np.asarray(ctx.confirmed, dtype=bool).copy()
     ok = ctx.series.get("dataOK")
     if ok is not None:
         run &= np.asarray(ok, dtype=float) > 0
+    aft = ctx.series.get("afterStart")
+    if aft is not None:
+        run &= np.asarray(aft, dtype=float) > 0
     return run
 
 
@@ -210,6 +276,7 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
         for slot_ in FIN_SLOTS:
             for c in ("H", "L", "S", "E", "X"):
                 out[f"m12_fin{c}{slot_}_{sd.key}"] = np.full(n, NaN)
+    fin_moved = [0]
     src_on = (getattr(ctx.inputs, "sources", None) or {}).get("sessions")
     if MAX_SESSION_TF_MIN < tf_min < 1440 and src_on:
         raise NotImplementedError(f"M12 session H/L on a {tf_min}-minute chart: an intraday bar above 7 h can overlap "
@@ -221,8 +288,20 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
             frame = pd.DataFrame({"time": t[sub], "high": np.asarray(ctx.high, float)[sub],
                                   "low": np.asarray(ctx.low, float)[sub]})
             _, inst = s6.session_levels(frame, tf_min, intrabars=_intrabars(ctx, tf_min))
-            fins = sorted((int(r.fin_bar), int(r.E), r) for r in inst.itertuples(index=False)
-                          if r.fin_bar >= 0 and not r.no_value)
+            # R-76 / R-79: the finalisation bar is the first engine bar whose time_close (the feed's close time,
+            # ctx.closeTime) is >= E; ref_s6 places it with time + tf, so it is placed again here (AI-M4)
+            tc_run = np.asarray(ctx.closeTime, dtype=np.int64)[sub]
+            fins = []
+            for r in inst.itertuples(index=False):
+                if r.no_value:
+                    continue
+                f = int(np.searchsorted(tc_run, int(r.E), "left"))     # closeTime is sorted (bars are)
+                if f >= len(tc_run):
+                    continue
+                if f != int(r.fin_bar):
+                    fin_moved[0] += 1
+                fins.append((f, int(r.E), r))
+            fins.sort(key=lambda x: (x[0], x[1]))
             for f, _e, r in fins:          # R-30: two instances of one session final on one bar both finalise
                 j = int(sub[f])
                 slot_ = next((x for x in FIN_SLOTS if isna(out[f"m12_finH{x}_{r.session}"][j])), None)
@@ -234,7 +313,8 @@ def series_m12(ctx: RunContext) -> Dict[str, np.ndarray]:
     slot = s6.slot_index(t, tf_min, tpl)
     out["m12_slotIdx"] = np.asarray(slot, dtype=np.float64)
     out["m12_thinWin"] = s6.thin_window(t, tpl).astype(np.float64)
-    brk = s6.break_offsets(t, tf_min, int(ctx.H), tpl, max_list=MAX_BREAKS)
+    brk = break_offsets(t, ctx.closeTime, tf_min, int(ctx.H), tpl, max_list=MAX_BREAKS)    # R-76: time_close
+    out["m12_finMoved"] = np.full(n, float(fin_moved[0]))     # finalisations moved by time_close != time + tf
     out["m12_brkN"] = np.asarray(brk["brkN"], dtype=np.float64)
     for m in range(1, MAX_BREAKS + 1):
         out[f"m12_brkK{m}"] = np.asarray(brk[f"brkK{m}"], dtype=np.float64)
@@ -319,6 +399,14 @@ class M14OutX(M14Out):
     evEntry2: int = 0
     evParsed: int = 0                  # "events: n read, m rejected" (ARCH §11.3; BUILD_PLAN S6)
     evRejected: int = 0
+    # ARCH §20.2 R-85 exports (AI-E5, AI-E6)
+    evTierB: bool = False              # a tier-B window overlaps the decision or the t + 1 interval (§11.3 rung 5)
+    evTierBEntry2: bool = False        # ... the t + 2 interval
+    evARestEntry2: bool = False        # the remainder of a tier-A window overlaps the t + 2 interval
+    n4Name: str = ""                   # the tier-A window deciding N4 (earliest-starting one on decision / t + 1):
+    n4Tier: int = int(EventTier.NONE)  # "FOMC" for A-FOMC, else the event's New York clock time "HH:MM ET"
+    n4Min: Optional[int] = None        # signed minutes from e to the decision bar's time_close (+ after the release)
+    n4E: Optional[int] = None          # its event time (epoch ms)
 
 
 @dataclass
@@ -343,6 +431,31 @@ def init_m14(ctx: RunContext) -> M14State:
 def _overlap(a: int, b: int, w0: int, w1: int) -> bool:
     """[a, b) overlaps [w0, w1): a < w1 and b > w0 (MATH F-25)."""
     return a < w1 and b > w0
+
+
+def _n4_window(st: M14State, a: int, b: int) -> Optional[Tuple[int, int]]:
+    """AI-E5: the tier-A (A or A-FOMC) window [e - pre, e + post) overlapping [a, b) that starts earliest (ties: the
+    higher tier, then the list order), as (e, tier); None when no tier-A window overlaps."""
+    lo = bisect.bisect_left(st.times, a - _MAX_POST)
+    hi = bisect.bisect_right(st.times, b + _MAX_PRE)
+    best: Optional[Tuple[int, int, int]] = None
+    for e, k in st.events[lo:hi]:
+        if k not in TIER_A:
+            continue
+        pre, post = EVENT_WINDOWS_MIN[EventTier(k)]
+        w0 = e - pre * MIN
+        if _overlap(a, b, w0, e + post * MIN) and (best is None or (w0, -k) < (best[0], -best[2])):
+            best = (w0, e, k)
+    return None if best is None else (best[1], best[2])
+
+
+def n4_name(e: int, tier: int) -> str:
+    """AI-E5: the N4 event name. The list format (YYYY-MM-DD HH:MM T, R-30) carries no name: an A-FOMC line reads
+    "FOMC" (ARCH §12.3's example), any other tier-A line its New York clock time "HH:MM ET"."""
+    if int(tier) == int(EventTier.A_FOMC):
+        return "FOMC"
+    ts = pd.Timestamp(int(e), unit="ms", tz="UTC").tz_convert("America/New_York")
+    return f"{ts.hour:02d}:{ts.minute:02d} ET"
 
 
 def _interval_state(st: M14State, a: int, b: int) -> Tuple[int, bool, bool, bool]:
@@ -391,9 +504,18 @@ def step_m14(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     o.tierARemainder = d[2] or e1[2]
     lo = bisect.bisect_right(st.times, tc)
     o.evInH = lo < len(st.times) and st.times[lo] <= tc + int(ctx.H) * dt
-    o.evMarginal = d[3] or e1[3] or o.tierARemainder or o.evInH
+    o.evTierB = d[3] or e1[3]
+    o.evTierBEntry2 = e2[3]
+    o.evARestEntry2 = e2[2]
+    o.evMarginal = o.evTierB or o.tierARemainder or o.evInH
+    w = _n4_window(st, t, tc + dt)
+    if w is not None:
+        o.n4E, o.n4Tier = w
+        o.n4Name = n4_name(w[0], w[1])
+        o.n4Min = int((tc - w[0]) / MIN)          # toward zero; whole minutes on minute data
+    # alert class 13 (R-85, AI-E3): 0 <= e - time_close <= max(30 min, chart TF), once per event
     a0 = bisect.bisect_left(st.times, tc)
-    a1 = bisect.bisect_right(st.times, tc + EVENT_AHEAD_MIN * MIN)
+    a1 = bisect.bisect_right(st.times, tc + max(EVENT_AHEAD_MIN * MIN, dt))
     for e, k in st.events[a0:a1]:
         if k in TIER_A and (e, k) not in st.fired:
             st.fired.add((e, k))

@@ -775,14 +775,15 @@ class TestVerifierHandCases(unittest.TestCase):
         self.assertEqual(self._probe(mx, hole=(603,), skip=set(range(605, 1006)))[1], L)
 
     def test_tv9_compare_by_hand(self):
-        # AC-8 [m21_compare]: "raw" compares the float extreme with P; "tv9" compares both rounded to nine decimals.
+        # AC-8 [m21_compare]: "raw" compares the float extreme with P; "tv9" (the default, R-72) compares both rounded to nine decimals.
         # With the extreme on a 1/256 grid and P 1e-11 inside it: raw -> trade-through (y 1); tv9 -> both round to
         # the extreme, equality, no hit (y 0). A 1e-9 margin is a hit under both.
         mx = lambda h, lo: float(np.max(h[601:606]))                 # noqa: E731
         mn = lambda h, lo: float(np.min(lo[601:606]))                # noqa: E731
         K = C.STATUS_KEPT
         for side, P_of in ((1, lambda h, lo: mx(h, lo) - 1e-11), (-1, lambda h, lo: mn(h, lo) + 1e-11)):
-            self.assertEqual(self._probe(P_of, side=side), (605, K, 1, 0), side)
+            self.assertEqual(self._probe(P_of, side=side, compare="raw"), (605, K, 1, 0), side)
+            self.assertEqual(self._probe(P_of, side=side), (605, K, 0, 0), side)       # R-72: tv9 is the default
             self.assertEqual(self._probe(P_of, side=side, compare="tv9"), (605, K, 0, 0), side)
         self.assertEqual(self._probe(lambda h, lo: mx(h, lo) - 1e-9, compare="tv9"), (605, K, 1, 0))
         self.assertEqual(self._probe(lambda h, lo: mn(h, lo) + 1e-9, side=-1, compare="tv9"), (605, K, 1, 0))

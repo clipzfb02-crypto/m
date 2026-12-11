@@ -330,7 +330,7 @@ of the contract (visual_debug IG-4, ECR-V6).
 |---|---|---|---|
 | M22 | `init_m22(ctx: RunContext) -> Any` | engine, optional | called once before bar 0 (Pine `var` initialisation); the result is stored in es.m22 |
 | M22 | `step_m22(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> M22Out` | engine | E13: stop per side, costs, CRR, CRR', CMR, RR, BE, drag, tradeState |
-| M22 | `f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float) -> float` | read API (`ctx.api`) | read API (M23 placebo permission, ARCH §12.8, MATH F-65; README AI-S9): CRR' of this bar's cost with R unit S on `side` (CRR'_fix under fixed-contract sizing), the value §11.3 compares with 0.05 |
+| M22 | `f_crrP(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs, side: int, S: float, D: float) -> float` | read API (`ctx.api`) | read API (M23 placebo permission, ARCH §12.8, MATH F-65; README AI-S9; R-88): CRR' of this bar's cost with R unit S and target distance D on `side` (CRR'_fix under fixed-contract sizing), the value §11.3 compares with 0.05; the placebo passes S = b·A and D = a·A |
 
 ### `sutr_visual.py`
 

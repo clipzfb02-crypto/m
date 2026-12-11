@@ -1,0 +1,68 @@
+--- /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/t5_check/orig.pine	2026-12-11 05:17:02.522246238 +0000
++++ /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/t5_check/hook.pine	2026-12-11 05:17:39.311807727 +0000
+@@ -2561,6 +2561,18 @@
+ var int   lastAnnId   = -1
+ var int   annPend     = -1
+ var int   challId     = -1
++var array<float> t5R = array.new<float>()  // T5 probe hook (transient; removed at S20 after its milestone)
++var bool t5RegRan  = false  // T5 probe hook (transient; removed at S20 after its milestone)
++var bool t5ParkRan = false  // T5 probe hook (transient; removed at S20 after its milestone)
++f_t5hid(int kind, int keyTk, int formT) =>  // T5 probe hook (transient; removed at S20 after its milestone)
++    (keyTk * 16.0 + kind) * 40000000.0 + math.floor(formT / 60000.0)
++f_t5rec(float rule, float hid, float raw, float unit, float px) =>  // T5 probe hook (transient; removed at S20 after its milestone)
++    t5R.push(rule)
++    t5R.push(hid)
++    t5R.push(raw)
++    t5R.push(unit)
++    t5R.push(px)
++    true
+ var int   challN      = 0
+ var int   activeSince = 0
+ var Liq   activeLv    = na
+@@ -3478,6 +3490,7 @@
+         if math.abs(e.price - close) / atrE <= REENTRY_ATRE and not f_isDead(e.kind, e.keyTk, e.formT) and not (e.side == 1 ? high > e.price : low < e.price)
+             if f_insertLiq(e.kind, e.src, e.tfSec, e.price, e.formT, e.confT, e.confBar, e.anchorBar, na, e.wT0, e.wT1, false, e.rcx, e.keyTk, true, keepId) == 1
+                 n += 1
++                f_t5rec(2.0, f_t5hid(e.kind, e.keyTk, e.formT), math.abs(e.price - close), atrE, e.price)  // T5 probe hook (transient; removed at S20 after its milestone)
+     n
+ 
+ // Park re-entry (DOL §3.4): every engine bar, oldest first, a parked HTF zone within 10·atrE returns to lqPool in
+@@ -3494,6 +3507,7 @@
+             z.stBar := bar_index
+             z.rc    := f_setBit(z.rc, RC_REENTRY)
+             lqPool.push(z)
++            f_t5rec(3.0, f_t5hid(z.kind, z.keyTk, z.formT), d, atrE, z.price)  // T5 probe hook (transient; removed at S20 after its milestone)
+             n += 1
+         else
+             i += 1
+@@ -3990,6 +4004,10 @@
+         s12.stepSess(4, sS5, sE5, time, tcB, high, low, ltfBars, ltfMs)
+         s12.stepSess(5, sS6, sE6, time, tcB, high, low, ltfBars, ltfMs)
+ 
++if barstate.isconfirmed  // T5 probe hook (transient; removed at S20 after its milestone)
++    t5R.clear()
++    t5RegRan  := false
++    t5ParkRan := false
+ if barstate.isconfirmed and dataOK
+     // ── E0 · M01 data integrity: the integrity ring and integInH ────────────
+     s01.stepE0(H)
+@@ -4411,9 +4429,11 @@
+ 
+     // (6) registry re-entry when τ mod 5 = 0 or an entry was pushed this bar (DOL §3.4; v2 used bar_index % 5)
+     if lqReg.size() > 0 and (f_tau() % REENTRY_TAU == 0 or regNew)
++        t5RegRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
+         f_reenterReg(activeId)
+     // (7) park re-entry, every engine bar
+     if imPark.size() > 0
++        t5ParkRan := true  // T5 probe hook (transient; removed at S20 after its milestone)
+         f_reenterPark(activeId)
+     // (8) promotion 3 → 4 of the candidates inserted on an earlier bar (zones: origin lockout clear)
+     f_promote()
+@@ -4424,6 +4444,7 @@
+         for i = lqPool.size() - 1 to 0
+             Liq lv = lqPool.get(i)
+             if math.abs(lv.price - close) / atrE > EJECT_ATRE
++                f_t5rec(1.0, f_t5hid(lv.kind, lv.keyTk, lv.formT), math.abs(lv.price - close), atrE, lv.price)  // T5 probe hook (transient; removed at S20 after its milestone)
+                 if lv.id == activeId
+                     if showGhost
+                         f_ghost(lv, "⊘ EJECTED", ghostB, ghostL, ghostMax, lv.side == 1 ? cAbove : cBelow, cGhost)

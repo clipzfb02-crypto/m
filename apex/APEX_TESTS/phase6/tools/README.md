@@ -39,7 +39,7 @@ $PY -I apex/APEX_TESTS/phase6/tools/tests/test_start_point_check.py -v
 $PY -I apex/APEX_TESTS/phase6/tools/start_point_check.py EARLY.json LATE.json.gz \
     [--offset D] [--H 60] [--mode FAST|BALANCED] [--range-needed "Provisional allowed"|Full] [--w-cal 10000] \
     [--tail 1000] [--min-agree 0.98] [--tol 1e-9] [--target-fields tgtUp,tgtDn,dUp,dDn] \
-    [--vstate-block 0,3] [--cone-allowed 2,3] [--report-fields volPct,vState] [--no-identity] \
+    [--vstate-block=-1,2] [--cone-allowed 2,3] [--report-fields volPct,vState] [--no-identity] \
     [--details 20] [--out REPORT.json] [--quiet]
 ```
 
@@ -83,8 +83,8 @@ There is one input per run: a `.json` or `.json.gz` file, or a dict. Three shape
 | Attribution | `reasonCode` (plot 17), `vState` (`_p Hys-B`), `coneStatus` (`_p cone status`) |
 | Identity checks | `dsUp`, `dsDn` (plots 7-8), `k4On` (plot 18) |
 
-`vState` and `coneStatus` default to SUT-R's numbers: WARMUP 0 … EXPANDED 3, and NONE 0, U0 1, PROVISIONAL 2,
-NORMAL 3. A probe that numbers them differently passes `--vstate-block` / `--cone-allowed`, or `Codes(...)`.
+`vState` defaults to the exported codes of ARCH §20.2 R-73 (WARMUP −1, COMPRESSED 0, NORMAL 1, EXPANDED 2; the
+built S9 constants), `coneStatus` to SUT-R's numbers (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3). A probe that numbers them differently passes `--vstate-block` / `--cone-allowed`, or `Codes(...)`.
 
 **Alignment.** The offset d is the later run's start minus the earlier run's start, in chart bars. It is read from
 `--offset`, else from `meta.skip` of both runs, else from the bar times. When both runs carry times, every compared

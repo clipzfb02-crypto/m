@@ -152,7 +152,7 @@ class CheckedEngine(SF.CheckedEngine):
                     or (p.tradeReason == "") != (p.tradeState == int(T.TradeState.OK)):
                 self._bad("reason", i, f"side {s} {p.tradeState} {p.tradeN} {p.tradeReason!r}")
             # read API (R-48; AR-5)
-            v = R.f_crrP(ctx, self.es, bar, bo, s, p.S)
+            v = R.f_crrP(ctx, self.es, bar, bo, s, p.S, p.D)
             ops["fCrrPCalls"] += 1
             want = gate if (has_t and has_i and not inc) else math.nan
             if not nan_eq(v, want):

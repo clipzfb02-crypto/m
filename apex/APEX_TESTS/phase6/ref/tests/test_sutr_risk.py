@@ -177,7 +177,7 @@ class TestBreaks(unittest.TestCase):
         self.assertEqual(p.drag, -p.crr)                     # ARCH §11.2: -CRR in the O7 unit (not -CRR')
         self.assertEqual((p.tradeState, p.tradeReason), (int(T.TradeState.OK), ""))
         self.assertAlmostEqual(p.be, 1.0 / (1.0 + p.rrN), 12)   # BE = 1/(1 + RR_net)
-        self.assertEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, p.S), p.crrP)
+        self.assertEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, p.S, p.D), p.crrP)
 
     def test_ex07_survival(self):
         """EX-07: a = b = 2: N(6) = 0.617, N(24) = 0.0707; k <= 0 -> N = 1 exactly."""
@@ -215,6 +215,36 @@ class TestBreaks(unittest.TestCase):
             self.assertEqual(o.brkK[0], k)
         self.assertAlmostEqual(o.plan[1].brkN[0], 0.7782326, 6)
         self.assertAlmostEqual(o.plan[1].gapR, 0.0155647, 6)
+
+    def test_f_crrP_uses_caller_D(self):
+        """R-88: f_crrP(side, S, D) evaluates the survival term at a = D/A of the caller (the placebo's geometry),
+        not at the plan target: NQ 5m Wed 16:45 EST (halt at k = 2), S = 1.9 A, D = 2.0 A."""
+        ctx = ctx_at([ny(2026, 1, 21, 16, 45)], sym="NQ", inputs={"mode": "FAST"}, close=1000.0)
+        A = 1.0
+        es, bo, o = step(ctx, 0, 1000.0, A, up=1000.765058, pool=[liq(T.KD_SSL, -1, 1000.0 - 2.084992)])
+        S, D = 1.9 * A, 2.0 * A
+        v = R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, S, D)
+        N = S13.survival_vec(D / A, S / A, np.array([2.0]))[0]
+        g = R.G_BY_TYPE[s6.BRK_HALT]
+        self.assertAlmostEqual(v, o.plan[1].c / S + N * g, 15)
+        self.assertNotEqual(v, R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, S, o.plan[1].D))
+
+    def test_r76_breaks_from_time_close(self):
+        """R-76: the plan's breaks count from Pine's time_close. With time_close = time + tf the local
+        breaks_for_plan equals ref_s13's; k of the 17:00 halt is counted from the time_close supplied (12:00 EST 5m
+        bar, H = 60): close 12:05 -> 59, 12:10 -> 58, 11:55 -> 61 (outside FAST's k <= H - 1)."""
+        t = np.array([ny(2026, 1, 21, h, m) for h, m in ((12, 0), (11, 55), (16, 45), (14, 0))], dtype=np.int64)
+        for mode in ("FAST", "BALANCED"):
+            want = S13.breaks_for_plan(t, 5, 60, "CME", mode)
+            got = R.breaks_for_plan(t, t + 5 * 60_000, 5, 60, "CME", mode)
+            for key in want:
+                np.testing.assert_array_equal(np.asarray(got[key]), np.asarray(want[key]), err_msg=f"{mode} {key}")
+        for dclose, want in ((5, 59.0), (10, 58.0), (-5, NaN)):
+            r = SS.break_offsets(t[:1], t[:1] + dclose * 60_000, 5, 60, "CME")
+            got = float(r["brkK1"][0])
+            self.assertTrue(got == want or (math.isnan(got) and math.isnan(want)), (dclose, got))
+        self.assertTrue(np.isnan(SS.break_offsets(t, t + 300_000, 5, 60, None)["brkN"]).all())
+        self.assertEqual(SS.break_offsets(t, t + 300_000, 5, 60, "CRYPTO")["brkN"].tolist(), [0.0] * 4)
 
     def test_r66_horizon_end(self):
         """R-66: FAST lists a break iff k <= H - 1 from the entry bar t + 1; BALANCED iff k_FAST <= H, k = k_FAST - 1.
@@ -267,7 +297,7 @@ class TestBreaks(unittest.TestCase):
         self.assertEqual((p.tradeState, p.tradeN, p.tradeRung), (int(T.TradeState.INCOMPLETE), 2, 11))
         self.assertEqual(p.tradeReason, "gap risk unknown: no session template")
         self.assertTrue(SIG.gap_unknown(o))
-        self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, 5.0)))
+        self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, 5.0, 10.0)))
         ctx = ctx_at([ny(2026, 1, 21, 10, 0)], sym="ES", info={"prefix": "EUREX", "root": "FDAX"}, close=6000.0)
         _, _, o = step(ctx, 0, 6000.0, 5.0)
         self.assertEqual((o.plan[1].tradeRung, o.plan[1].tradeBits & (1 << 10) > 0), (1, True))   # rung 1 first
@@ -335,6 +365,21 @@ class TestStopAndLadder(unittest.TestCase):
             self.assertEqual((o.plan[1].tradeState, o.plan[1].tradeRung, o.plan[1].tradeN),
                              (int(T.TradeState.MARGINAL), rung, n))
 
+    def test_r85_ev_tier_b_export(self):
+        """R-85: rung 7 reads M14OutX.evTierB; with a tier-B window and a tier-A remainder on the same bars the
+        reason is rung 7 (N14), the first rung-5 item that holds; evTierB False with only evMarginal is not B."""
+        good = [liq(T.KD_SSL, -1, 975.0)]
+        cases = ((SS.M14OutX(evTierB=True, tierARemainder=True, evMarginal=True, tierDecision=int(T.EventTier.A)),
+                  7, 14, True),
+                 (SS.M14OutX(evTierB=False, tierARemainder=True, evMarginal=True, tierDecision=int(T.EventTier.A)),
+                  8, 4, False),
+                 (SS.M14OutX(evTierB=False, evMarginal=True), 0, 0, False))     # no derivation from evMarginal
+        for m14, rung, n, b in cases:
+            es, _, o = self.run1(good, up=1030.0, m14=m14)
+            self.assertEqual((o.plan[1].tradeRung, o.plan[1].tradeN), (rung, n))
+            self.assertEqual(o.evTierB, b)
+            self.assertEqual(es.m22.counts["bWinDerived"], 0)
+
     def test_fixed_sizing(self):
         """ARCH §11.2: Fixed contracts gate on CRR'_fix = (c + S gap_R)/(1.9 A) with the CRR bands."""
         pool = [liq(T.KD_SSL, -1, 997.5)]                       # CRR 0.246 (POOR under risk-based sizing)
@@ -343,24 +388,31 @@ class TestStopAndLadder(unittest.TestCase):
         p = o.plan[1]
         self.assertEqual(p.crrPfix, (p.c + p.S * p.gapR) / (1.9 * 4.0))
         self.assertEqual(p.tradeState, int(T.TradeState.OK) if p.crrPfix < 0.05 else p.tradeState)
-        self.assertEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, p.S), p.crrPfix)
+        self.assertEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, p.S, p.D), p.crrPfix)
 
     def test_both_sides_and_f_crrP(self):
-        """Per side (ARCH §11.1); f_crrP(side, S) equals the plan's CRR' at the plan's S and is read after E13 only."""
+        """Per side (ARCH §11.1); f_crrP(side, S, D) equals the plan's CRR' at the plan's S and D and is read after
+        E13 only; R-88: D is the caller's target distance (the placebo's a A), not the plan target."""
         pool = [liq(T.KD_SSL, -1, 985.0), liq(T.KD_BSL, 1, 1020.0)]
         ctx = ctx_at([ny(2026, 1, 21, 12, 0)], sym="NQ", close=1000.0)
         es, bo, o = step(ctx, 0, 1000.0, 10.0, up=1030.0, dn=970.0, pool=pool)
         self.assertEqual((o.plan[1].stop, o.plan[-1].stop), (985.0, 1020.0))
         self.assertEqual((o.plan[1].D, o.plan[-1].D), (30.0, 30.0))
         for s in (1, -1):
-            self.assertEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, s, o.plan[s].S), o.plan[s].crrP)
-        self.assertLess(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, 50.0), o.plan[1].crrP)
-        self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, NaN)))
-        self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, 0.0)))
+            self.assertEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, s, o.plan[s].S, o.plan[s].D), o.plan[s].crrP)
+        self.assertLess(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, 50.0, 30.0), o.plan[1].crrP)
+        self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, NaN, 30.0)))
+        self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, 0.0, 30.0)))
+        self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, 15.0, NaN)))
+        # R-88: the survival term uses the caller's D; with D = the plan's own D the value equals crr_prime's default
+        S0, D0 = o.plan[1].S, o.plan[1].D
+        self.assertEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, S0, D0), R.crr_prime(es.m22, 1, S0))
+        with self.assertRaises(TypeError):
+            R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, S0, None)
         es2 = T.EngineState()
         es2.m22 = R.init_m22(ctx)
         with self.assertRaises(RuntimeError):
-            R.f_crrP(ctx, es2, T.BarView(ctx, 0), bo, 1, 10.0)
+            R.f_crrP(ctx, es2, T.BarView(ctx, 0), bo, 1, 10.0, 30.0)
 
     def test_na_inputs(self):
         """Warm-up / na: A na -> no stop (INCOMPLETE N12) and every ratio na; EM_H na -> CMR na (rung 10 false)."""
@@ -521,8 +573,9 @@ class TestVerifierHandCases(unittest.TestCase):
     ARCH §11.1-11.3, §20.2 R-26/R-27/R-42/R-43/R-48/R-66 and MATH F-56..F-59 with the verifier's own survival series."""
 
     def test_ex09_own_series_and_f_crrP_geometry(self):
-        """EX-09 with the own F-58 series; f_crrP at S = 1.3 A uses b = S/A and the plan target's a (AR-5), in both
-        sizings (CRR'_fix = (c + S gap)/(1.9 A) under Fixed contracts)."""
+        """EX-09 with the own F-58 series; f_crrP at S = 1.3 A uses b = S/A and the caller's a = D/A (AR-5, R-88),
+        in both sizings (CRR'_fix = (c + S gap)/(1.9 A) under Fixed contracts); a side without a plan target still
+        has a value at the caller's D (the placebo's geometry), and D na gives na."""
         C, Tp, I, A = 21402.25, 21450.25, 21346.25, 48 / 1.8
         c, S, D = 6.14 * 0.25, C - I, Tp - C
         for sizing in ("Risk-based", "Fixed contracts"):
@@ -537,8 +590,12 @@ class TestVerifierHandCases(unittest.TestCase):
             S2 = 1.3 * A
             g2 = 0.02 * _surv_own(D / A, 1.3, 15)
             want = (c + S2 * g2) / (1.9 * A) if sizing == "Fixed contracts" else c / S2 + g2
-            self.assertAlmostEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, S2), want, 12)
-            self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, -1, S2)))   # no down target
+            self.assertAlmostEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, 1, S2, D), want, 12)
+            D3 = 2.0 * A
+            g3 = 0.02 * _surv_own(2.0, 1.3, 15)
+            want3 = (c + S2 * g3) / (1.9 * A) if sizing == "Fixed contracts" else c / S2 + g3
+            self.assertAlmostEqual(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, -1, S2, D3), want3, 12)  # no down target
+            self.assertTrue(math.isnan(R.f_crrP(ctx, es, T.BarView(ctx, 0), bo, -1, S2, NaN)))
 
     def test_survival_values(self):
         """MATH EX-07 / EX-09 printed values from the own series."""

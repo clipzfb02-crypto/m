@@ -24,7 +24,8 @@ Counters in `inv` (all must stay 0 on any data)
                    pairs an outward merge made on the creation bar, see notes/visual_debug.md "Verification" CR-1)
   m17_rankViol     M17OutX.rankViol (rank order != distance order), when M17 exports it
   xEvt_sweepTwice  a pool key with a second first-trade-through event (L6/L7; DOL §5.5 1) over the run
-  xEvt_aggFlags    a side whose aggregate flags disagree with M06Out.evCode (ARCH §6.2 3: one aggregate per side)
+  xEvt_aggFlags    a side whose aggregate flags disagree with M06Out.evCode (ARCH §6.2 3: one aggregate per side;
+                   R-91: strict on code 13, every flag false)
   xMerge_dupKey    duplicate keys among lqPool + imPark + lqWatch after E16 (always a violation, R-8)
   xMerge_creation  a point candidate inserted this bar within 0.10 A_t of a live candidate of its merge class (R-8),
                    when neither price of the pair can have been moved by an outward merge on this bar (AI-D10)
@@ -239,7 +240,11 @@ def step_m26(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
                                          m06.evZonePartial))
             n += int(m06.evSweep[s] and not m06.evReject[s])
             code = int(m06.evCode[s])
-            if n > 1 or (code == 0 and n) or (code not in (0, int(LiqState.INVALIDATED)) and not n):
+            # R-91: the flags are the selected event's (DOL §5.4); code 13 carries none, so on code 0 and code 13
+            # every flag must be false (strict), and any other code needs exactly one
+            anyf = n or bool(m06.evSweep[s])
+            if n > 1 or (code in (0, int(LiqState.INVALIDATED)) and anyf) \
+                    or (code not in (0, int(LiqState.INVALIDATED)) and not n):
                 _hit(st, hits, "xEvt_aggFlags", i, f"side {s} code {code}")
             if code:
                 log.append(f"{i} LIFE {V.SG.arrow(s)} -> {code}")

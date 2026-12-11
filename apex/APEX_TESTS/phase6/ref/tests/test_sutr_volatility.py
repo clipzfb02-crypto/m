@@ -584,9 +584,15 @@ class TestCrossCheckStress(TestCrossCheckReference):
     def test_s02_flatline(self):
         """A flat line decays A towards 0. M01's dataOK compares A > 0 with the nine-digit rounding (sutr_foundation
         RF-15), so on the bars with 0 < A < 5e-10 the engine does not run and the tables are not written; ref_s9's
-        default data_ok compares raw (RV-18). With the "tv9" switch on both sides the two agree bit for bit."""
-        es, outs = self.stress("S02_flatline_synth", params={"compare": "tv9"},
-                               scenario={"m09_compare": "tv9", "m10_compare": "tv9"})
+        default data_ok compares raw (RV-18). With the "tv9" switch on both sides the two agree bit for bit.
+        R-72: ta.percentrank is a built-in and compares raw in every mode, while ref_s9's "tv9" also rounds the
+        percentrank operands, so the reference's percentrank is held raw here (a wrapper over refcommon)."""
+        from unittest import mock
+        pr = rc.percentrank
+        raw_pr = lambda *a, **k: pr(*a, **{**k, "round9_compare": False})       # noqa: E731
+        with mock.patch.object(S9.rc, "percentrank", raw_pr):
+            es, outs = self.stress("S02_flatline_synth", params={"compare": "tv9"},
+                                   scenario={"m09_compare": "tv9", "m10_compare": "tv9"})
         self.assertLess(len(outs), es.m09.lastBar + 1)          # A ~ 0 bars are not engine bars
 
     def test_s02_dataok_reading(self):
