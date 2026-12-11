@@ -1103,3 +1103,49 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
     - a leaked first-bar time in target eligibility fails on ES 5m at 1,000 and 1,009. On NQ 1h at 1,000, its 17 new bars were all P under key matching; 7 are unattributed under the (src, kind, price) match;
     - a challenger counter that advances only on even bars fails at 1,009.
   - No P6-S1 run on the plan's datasets has been made.
+
+### DEV-53 · P6-S1: a Draw Score difference caused by an attributed target difference in its ring is attributed (the ring class); the build's DS start-point gate (§3.4 as amended by DEV-48 and DEV-50)
+
+- **Old:**
+  - DEV-48, New: "Draw Score is identical on the last 1,000 bars (W9)."
+  - DEV-50, New: "The same rule binds VP-R3 (= P6-S1), AC-5 and the BUILD_PLAN milestone gate after S9, S14 and S20." DEV-50's attribution covers the target, seed-law and marker plots. The Draw Score has none.
+  - Not frozen, quoted for the record: the BUILD_PLAN S10 card, from ARCH §20.2 R-24 and R-61, reads "a T5 start-point run shows DS identical after 513 + 500 bars on NONE charts; on RESEARCH charts the ES 5m run uses skip ≥ 1,000 **and** compares DS from bar 1,349 of the later run, in every mode; a DS difference before bar 1,349 is reported, one at or after it fails".
+- **New:**
+  - **Draw Score ▲ / ▼** is identical on the compared bars, except on bars that the ring class below attributes.
+    - In P6-S1, VP-R3 and AC-5, the compared bars are the last 1,000 bars (W9).
+    - In the BUILD_PLAN gates (S10's B6, and the S14 and S20 milestones), they are every later bar j ≥ b. b = 1,013 on NONE charts; on RESEARCH charts, b = 1,349 with skip ≥ 1,000 (ARCH §20.2 R-24, R-61). A difference before b is reported.
+    - Attributed bars are reported beside the verdict as W9's pool-driven differences (ARCH §23.2 W9).
+    - "K4 gate on" is unchanged (DEV-48).
+  - **Ring class** (ARCH §20.2 R-94). It is evaluated on one pair: a full run F and a later run L, where j and u are later-run bars.
+    - **Σ:** the slots (u, σ) with u ≥ 513 where "Target σ price [L1]" disagrees between the runs and that disagreement is attributed by DEV-50's P, U or S (as corrected by DEV-52). A key difference at an equal price is not in Σ.
+    - **Hybrid ring:** each Σ slot takes F's exported η* and presence. Every other slot keeps L's. Values are copied, not recomputed.
+    - **C1:** on every bar, each run's exported DS equals the brute force over its own exported η*. The brute force uses the window `bar_index` ∈ [t − 499, t], warm from 513, na below 100 values, and rounding half up.
+    - **C2:** each run's exported η* equals the reference formula at its own d of T, with lvr recomputed from OHLC from that run's first bar.
+    - **C3:** DEV-50's verdict (as corrected by DEV-52) on "Target ▲ price [L1]" and "Target ▼ price [L1]" passes for the pair.
+    - **C4:** on every compared bar, the brute force over the hybrid ring gives DS ▲ and DS ▼ equal to F's exported values, exactly (integers; na equals na only).
+    - **Verdict:** the pair passes if and only if C1-C4 hold. Every difference on a compared bar is then attributed, and it lies within 499 bars after a Σ slot. Any failed clause fails the test, and nothing on that pair is attributed.
+    - **No cap of its own:** C3 carries DEV-50's 2% cap on the cause. Reported: Σ per side, the last Σ slot, the attributed DS bars per side with their share, and the last attributed bar.
+    - **Scope:** every chart, NONE and RESEARCH. SUT-R applies the same class with its native η* export.
+  - **ETA50** of a side takes the verdict of its target where the target disagrees. Otherwise it takes the verdict of its ATR distance (DEV-50's seed-law class). Otherwise it must be identical (its code, exactly).
+  - **First touch** is computed on the last bar only. It takes the verdicts of both targets and both distances on that bar.
+  - **Planted controls** come before the result is read: PC-DS1 … PC-DS6 (ARCH §20.2 R-94). Each must be detected by its named clause, and its twin must pass on the same file and skip.
+    - A control is detected when the pair fails, or when it leaves an unattributed DS difference on a compared bar where its twin has none.
+    - A control that passes, or never changes DS or η*, blocks the verdict.
+  - **S10 runs:** NQ 1h at skip 250, and ES 5m at skips 1,000 and 1,009, in BALANCED and FAST.
+- **Reason:** ARCH §20.2 R-94.
+  - The S10 gate failed B6 on ES 5m at skip 1,000. DS differs from later bar 1,349 because T₋ differs, and it differs because a level formed before the later start exists only in the full run. DEV-50 attributes that target disagreement as P. The ring holds η* of both sides, so each such slot moves both Draw Scores for up to 500 bars. A rule that fails DS while it admits the target difference that causes it contradicts DEV-50.
+  - DS reads only η*, and η* reads only T's price, the close, ATR14 and lvr. With C1, C2 and C3 holding, C4 proves that each attributed difference is caused by DEV-50-attributed target slots alone. It also keeps R-24 and R-61's residue bound exact on every other slot. It excuses nothing else.
+  - ARCH §23.2 W9 was part of the plan's contract at the freeze, and it already sets pool-driven DS differences apart: "unless their candidate pools differ … P6-S1 first compares the pools and reports pool-driven differences separately". The frozen P6-S1 text did not carry that caveat. This entry makes it a mechanical test.
+  - A tail-only class (as in DEV-47) was rejected. It would drop the residue bound, so a slow seed or a start-dependent push could pass.
+  - **This entry relaxes the DS rule after a result was seen.** It is therefore exact, tied to DEV-50's recorded causes and cap, and gated by controls that must fail. The prime skip 1,009 is added before it is run.
+  - It also tightens one point: C1 and C2 become part of the start-point test itself.
+- **Time:** 2026-12-11T15:59Z.
+- **Results seen:** yes — the S10 gate (STEP_LOG "S10 gate · 2026-12-11T14:57:36Z", git HEAD `eaa7013`) and its behavioural re-run (from 15:31Z).
+  - NQ 1h (NONE), skip 250: DS ▲ / ▼ is identical on every later bar from 1,013 (4,476 / 4,846 non-na bars), in both modes.
+  - ES 5m (RESEARCH), skip 1,000:
+    - DS ▲ / ▼ differs on 485 / 510 (BALANCED) and 517 / 513 (FAST) later bars at or after 1,349, the last at 2,796;
+    - T₋ differs by key or price on 53 / 47 warm later bars, the last at 2,302;
+    - "Target ▼ price [L1]" has 87 disagreements, {W 13, P 74}, 0 unattributed, with a cap share of 0.47%.
+  - The writer's diagnostic held T equal on bars where T₊ or T₋ differs by key or price. It left 0 / 0 DS differences at or after 1,349 in both modes. Σ narrows that substitution to price disagreements that R-67 attributes, so the fixer measures C4 again.
+  - Not yet run: the controls PC-DS1 … PC-DS6, ES 5m at skip 1,009, and C1 and C2 on the later runs.
+  - No P6-S1 run on the plan's datasets has been made, and no other Phase 6 test or acceptance criterion has been evaluated on APEX output.

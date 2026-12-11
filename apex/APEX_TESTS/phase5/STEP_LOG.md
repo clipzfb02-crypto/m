@@ -15607,3 +15607,80 @@ B: FAIL
 - **Comment slip for S11 / S12:** the §02 comment at the H constants says W_blk and the anchors are "derived in M20 (S11), their reader". W_blk's reader is M21 (S12); the anchors are M20's (S11). This is a comment only and was left as it is, so the gate runs stay valid.
 
 NOT RUN: TradingView compile (checkpoint 1 is still unreported), Bar Replay, realtime alerts, Profiler.
+
+
+## ARCHITECT RULING R-94 (2026-12-11) · S10 B6, the Draw Score start point (ARCH §20.2 R-94; VALIDATION_PLAN DEV-53)
+
+**Answer to the writer's question ("Proposed (for the architect)" above).** Option (a), tightened. DS takes T's R-67 verdict through the ring, and an exact counterfactual proves it.
+- Option (b), tail only, is rejected: it drops R-24 and R-61's residue bound.
+- S10 is **not split**. The B6 failure was a rule conflict, not a code defect, so it does not count toward the rollback rule's split. The split stays the fallback for a code defect found under R-94.
+- The engine, the probe and `gate_steps.conf` do not change. The S10 line's comment already says that `behavioural/S10.sh` checks DS. The first milestone line that gates DS appends a ring field.
+
+**The rule** (the full text is the ARCH §20.2 R-94 row). It applies to each B6 pair: a full run F and a later run L. b = 1,013 on NONE charts, and 1,349 on RESEARCH charts with skip ≥ 1,000.
+- **Σ:** the slots (u, σ) with u ≥ 513 where "Target σ price [L1]" disagrees (`same`; na equals na only) **and** R-67 attributes that disagreement (P, U or S).
+  - A key-only difference at an equal price is not in Σ.
+  - This is narrower than the writer's diagnostic, which substituted wherever the key or the price differed.
+- **Hybrid ring:** on Σ slots, F's exported η* and F's presence; elsewhere, L's. The values are copied, never recomputed.
+- **C1, ring parity:** each run's DS ▲ / ▼ equals `ref_s10_prior.draw_score_bruteforce` over its own exported η* on every bar, with 0 mismatches. Settings: window "bars", 500, warm ≥ 513 by the run's own index, ds_min 100, count "raw", half up.
+- **C2, η\* parity:** `ref_s10_prior.py check` PASSES on both runs. It uses `lvr_source` "docs" (lvr recomputed from that run's own bars), never "export".
+- **C3:** R-67's verdict on "Target ▲ price [L1]" and "Target ▼ price [L1]" PASSES for the pair.
+- **C4:** on every later bar j ≥ b, the brute force over the hybrid ring equals F's exported DS ▲ and DS ▼, exactly. It covers the whole ring of j and both sides.
+- **Verdict:** PASS if and only if C1-C4 hold.
+  - Assert that every DS difference at j ≥ b has a Σ slot in [j − 499, j].
+  - There is no cap of its own.
+  - Report: Σ per side, the last Σ slot, the attributed DS bars per side with their share, the last attributed bar, and the raw / tv9 split (class (c), never attributing).
+
+**What NQ 1h must show.** Attribution is general, not RESEARCH-only.
+- On NQ 1h at skip 250 (NONE), the B5 pair's target disagreements end at later bar 55, before the warm-up. So Σ is empty, and B6 must print: 0 DS differences from 1,013, Σ 0, and attributed 0, in both modes.
+- A non-empty Σ on NQ 1h means the target exports changed since gate run 1. Report it to the architect before the verdict is read.
+
+**What the fixer implements (nothing else changes for B6):**
+1. **`t5/t5_eval.py`:**
+   - (a) Export every attributed bar of each target plot with its cause. `summarize` keeps only `att[:400]` in `causes`, and Σ needs all of them.
+   - (b) Add a class "ring" (R-94), for example `--ring "Draw Score ▲ [K2·L4]@Target ▲ price [L1]/PARITY S10 logitUp [K3·L4],Draw Score ▼ [K2·L4]@Target ▼ price [L1]/PARITY S10 logitDn [K3·L4]" --ring-from b`, with the engine mask from "PARITY S10 unit [L1]" (non-na). It builds Σ from the pair's own target causes, builds the hybrid ring, and evaluates C1, C3 and C4. Its brute force is standard library: a sorted list with bisect, the `bar_index` window, and warm-up by each run's own index.
+   - (c) Unit tests on synthetic pairs:
+     - an attributed target slot that moves DS (attributed);
+     - the same slot unattributed (C4 fails);
+     - a DS difference beyond the last Σ slot + 499 (unattributed);
+     - a residue on a non-Σ slot that moves DS at or after b (C4 fails);
+     - an engine DS that differs from the brute force (C1 fails);
+     - a key-only difference at an equal price (not in Σ);
+     - the stdlib brute force against `ref_s10_prior.draw_score_bruteforce` on the S10 runs' logits (0 mismatches).
+2. **`behavioural/S10.sh`, B6:**
+   - (a) The pairs: NQ 1h at skip 250, and ES 5m at skips 1,000 and 1,009 (new runs, with the probe), each in BALANCED and FAST. C2 runs on every later run.
+   - (b) The verdict is the ring class's. C4 replaces the T-held-equal diagnostic.
+   - (c) A DS control stage (B6c) runs before the B6 result is read.
+3. **`t5/mk_controls.py`:** add the controls below, planted on S10's anchors (each anchor occurs exactly once), with the manifest.
+   - They run in BALANCED, with the probe, on NQ 1h (full file; skips 0 and 250) and on ES 5m (the full file or its first 4,000 bars; skips 0, 1,000 and 1,009).
+   - The unmodified twin runs on the same files.
+   - Every run finishes with 0 runtime warnings.
+
+**Required controls.**
+- Each must be DETECTED: the pair fails, or the control leaves an unattributed DS difference at j ≥ b on a bar where the twin has none.
+- The named clause must be among the detecting ones.
+- The twins and the unmodified copy must PASS.
+- If a control passes, or never changes DS or η* from its twin at j ≥ b (NOT EXERCISED), stop and return to the architect. The rule is not widened.
+
+| id | planted defect | must be detected by |
+|---|---|---|
+| PC-DS1 | ring order: the sorted mirror inserts at `array.binary_search_leftmost(sorted, v)` (DOL AI-6's off-by-one) | C1 |
+| PC-DS2 | rank: the count drops the equality fix (i, not i + 1, when the element at i equals v) | C1 |
+| PC-DS3 | window off by one: the ring keeps `bar_index` ∈ [t − 500, t] (the slot of bar t − 500 leaves one bar late) | C1 |
+| PC-DS4 | seed: lvr's ATR100 is `ta.rma(ta.tr(true), 1000)`, a 0.999ⁿ residue past R-24 and R-61's bound (ES 5m only; NQ 1h does not read lvr) | C4 |
+| PC-DS5 | DS moved with no target in the ring: no push (both sides) on engine bars with `bar_index % 7 == 0`; η* is still computed and exported | an unattributed DS bar whose ring holds no Σ slot |
+| PC-DS6 | unattributed target: BALANCED's challenger count advances only when `bar_index % 7 != 0` | C4, through target slots that R-67 leaves unattributed |
+
+Re-run them with the R-67 controls at S20's milestone, and at S14's if its gate reads DS.
+
+**ETA50 and first touch:** no ring treatment.
+- B6 reports ETA50 (not gated at S10). "PARITY S10 eta50" per side takes the verdict of "Target σ price [L1]" where that disagrees on j. Otherwise it takes the verdict of "Dist σ ATR [L2]" (R-68). Otherwise it must be identical (the exact code).
+- First touch is computed on the last bar only, and takes the verdicts of both targets and both distances there.
+
+**Disclosure** (S17 and S20; R-69's owners): "Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1]."
+
+**Stop conditions.** In each case below, record the result and return to the architect:
+- the unmodified copy fails C1-C4 on any pair (ES 5m at skip 1,009 and the FAST pairs included);
+- a control passes or is not exercised;
+- Σ on NQ 1h is not empty.
+
+Do not choose another skip, bound or cap.
