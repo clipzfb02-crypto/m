@@ -1,0 +1,26 @@
+S1 check, KB 06. Seed 20261211 | bars 200000 | sub-steps per bar 32
+
+(1) Pivot density per 100 bars, highs + lows, driftless
+  p   closed form (walk of closes)  sim: closes  sim: bar highs/lows
+  1                          50.00        50.00                43.09
+  2                          28.12        28.27                25.60
+  3                          19.53        19.51                18.19
+  5                          12.11        12.05                11.52
+  8                           7.71         7.74                 7.49
+Reference measurements: E7 F3 19.91 per 100 bars (pooled 1h); atlas 04 R1-T1 p = 3 ~19, p = 5 ~12.
+
+(2) Tie rule on a tick grid (p = 3 and p = 5, highs + lows)
+ ATR in ticks   p  pivots (left)   share differing left vs newest   share lost by strict
+            2   3          35450                            0.664                  0.664
+            2   5          22728                            0.671                  0.671
+            4   3          36268                            0.455                  0.455
+            4   5          23087                            0.458                  0.458
+            8   3          36470                            0.277                  0.277
+            8   5          23152                            0.280                  0.280
+           16   3          36494                            0.164                  0.164
+           16   5          23135                            0.164                  0.164
+           40   3          36453                            0.087                  0.087
+           40   5          23155                            0.087                  0.087
+          100   3          36447                            0.054                  0.054
+          100   5          23172                            0.053                  0.053
+'share differing' = pivots the leftmost rule marks on a bar where the newest-equal rule does not (it marks a later equal bar instead, or none).

@@ -1,0 +1,35 @@
+P1 check, KB 10. Seed 20261211 | bars 120000 | sub-steps per bar 32 | ATR = s1/0.625
+
+(A) Overshoot beyond the confirmation price, in units of delta (theory for continuous BM: Exp(1),
+    mean 1.000, median 0.693, P(>= 1) 0.368)
+ k (ATR)                    zigzag on    legs  theta = mean  median  P(>=1)
+     2.0   sub-step path (continuous)   10162         1.087   0.756   0.398
+     2.0              bar closes only    6224         1.392   0.956   0.484
+     2.0   bar highs/lows, high first   10544         1.051   0.725   0.385
+     2.0    bar highs/lows, low first   10507         1.054   0.726   0.386
+     3.0   sub-step path (continuous)    4750         1.064   0.727   0.389
+     3.0              bar closes only    3352         1.267   0.880   0.450
+     3.0   bar highs/lows, high first    4752         1.064   0.727   0.389
+     3.0    bar highs/lows, low first    4751         1.064   0.727   0.389
+Lens measurements at k = 2 (price_action §0 item 3): real theta 1.055 (1h), 1.095 (5m), 1.078 (daily);
+bar-shuffled null 1.205 / 1.172 / 1.167; at k = 3 both ~1.05.
+
+(B) Leg-reach readout P = ((delta - u)/delta) * exp(-y/delta), state at bar closes, outcome on the path
+  k = 2: in-leg bar closes 119988
+   y/delta  mean predicted  observed  diff (pp)
+      0.25           0.528     0.533       0.45
+      0.50           0.412     0.424       1.27
+      1.00           0.250     0.266       1.60
+      2.00           0.092     0.107       1.56
+  y = 0.5 delta, by predicted quintile (predicted -> observed): 0.175->0.195, 0.334->0.355, 0.438->0.449, 0.520->0.525, 0.591->0.597
+  k = 3: in-leg bar closes 119977
+   y/delta  mean predicted  observed  diff (pp)
+      0.25           0.525     0.524      -0.11
+      0.50           0.409     0.413       0.42
+      1.00           0.248     0.256       0.77
+      2.00           0.091     0.102       1.10
+  y = 0.5 delta, by predicted quintile (predicted -> observed): 0.176->0.182, 0.332->0.340, 0.435->0.439, 0.517->0.518, 0.586->0.587
+
+(C) Swing-trade identity, driftless, no costs: entry 5,000, stop 4,978 (b = 22), target 5,040 (a = 40)
+  G = b/(a+b) = 0.3548; RR = a/b = 1.818; E[R] = G*RR - (1-G) = 0.000000
+  simulated (step sd 2.0 points, 20000 trades): hit 0.3594; E[R] = +0.0130 R (discrete steps overshoot both barriers)
