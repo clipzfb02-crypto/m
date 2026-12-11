@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S10. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S11. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -98,6 +98,19 @@
 //  target with a 2-bar side challenger (ARCH §13.2). M04's trim and room rule
 //  protect both targets of the previous engine bar (edge E-7; R-71); an ejection
 //  of either is coded tgtChgWhy 3.
+//  S11 built M20 (ARCH §3.1 row 20, §6.1, §6.3, §9.1-§9.3, §13.5; MATH F-36-
+//  F-43; §20.2 R-35-R-38, R-87, R-90, R-91, A-44): the Expected Path (the last
+//  engine bar's close, flat for H bars: a no-drift scenario, not a forecast);
+//  the U3 cone from 24 rings (8 anchors x 3 volatility terciles, 33·H values
+//  each) of past k-bar moves in ATR, windows across a HOLE skipped, sorted
+//  mirrors at k = H, Hazen quantiles and sqrt(k) interpolation on the last
+//  bar; the cone status (NORMAL, PROVISIONAL, U0 pooled, NONE) with the two
+//  E17 caps (15m-30m beyond 20 bars; CME index and energy 5m-1h at H >= 40)
+//  and its status text; M_H,g and EM_H (model fallback 0.42156·sqrt(H)); the
+//  live coverage self-check (origins every S bars, scored H bars later, Wilson
+//  interval) and the Forecast Quality Score. The path and cone polylines are
+//  rebuilt only when their signature changes; the path-end label is moved with
+//  setters. Plots 13-15 (Range q10 / q90 at H, Range coverage) are new.
 //  The "// §NN" markers follow the ARCH §5 layout.
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
@@ -511,8 +524,8 @@ const int   AUC_CAP    = 1440         // chart bars kept per trading day (one da
 // M15 Feature Registry (ARCH §3.1 row 15, §6.1, §7.5; FEATURE_REGISTRY §10.3): the row indices of fxReg, the on-chart
 // snapshot's ● rows. M15 writes the rows of M01-M14 and M16 at engine step E9 (ARCH §3.1 row 15, §3.2); a row owned
 // by M17-M22 is written by its own module (HTF-03 by M18 at E11; NRM-07, DOL-01, DOL-06 and DOL-07, one row per side,
-// by M17 at E10 from S10). The rows of M20, M21 and M22 (FC-03-FC-06, RSK-02, RSK-04, RSK-09, CAL-04) join the build
-// list with their modules (S11-S13).
+// by M17 at E10 from S10; FC-03-FC-06 by M20 at E12 from S11, one row per value: q10 and q90 at H, the cone status and
+// its n_eff). The rows of M21 and M22 (RSK-02, RSK-04, RSK-09, CAL-04) join the build list with their modules (S12-S13).
 const int   FX_A      = 0             // NRM-02 A = ATR14
 const int   FX_ABAR   = 1             // NRM-03 Ā = ATR100
 const int   FX_LVR    = 2             // NRM-05 lvr
@@ -540,7 +553,13 @@ const int   FX_DSUP   = 23            // DOL-06 Draw Score of T₊
 const int   FX_DSDN   = 24            // DOL-06 Draw Score of T₋
 const int   FX_PDUP   = 25            // DOL-07 p_disp of T₊ (= pPrior until M21's shifts, S12)
 const int   FX_PDDN   = 26            // DOL-07 p_disp of T₋
-const int   FX_N      = 27
+const int   FX_Q10H   = 27            // FC-03 the range's q10 at H, price (written by M20 at E12)
+const int   FX_Q90H   = 28            // FC-03 the range's q90 at H, price
+const int   FX_CST    = 29            // FC-04 cone status (§01 CS_*)
+const int   FX_NEFF   = 30            // FC-04 cone n_eff = size(R_{H,g})/H
+const int   FX_EMH    = 31            // FC-05 EM_H, price
+const int   FX_COV    = 32            // FC-06 live coverage ĉ (R; na until the coverage n_eff reaches 25)
+const int   FX_N      = 33
 
 // M17 DOL Ranking (S10; ARCH §8.2-§8.5, §12.4, §13.2; MATH F-28-F-35, F-30b; DOL §8-§10; §20.2 R-14-R-24, R-37, R-62,
 // R-63). The RESEARCH cell is E3 B.7's 5m-like curve, side term 0: η = PR_B0 + PR_B1·ln d̃ + PR_B2·(ln d̃)² + PR_BL·lvr
@@ -580,6 +599,54 @@ const int   WHY_TRIM     = 4
 const int   WHY_BAND     = 5
 const int   WHY_CHAL     = 6
 const int   WHY_UNEXPL   = 7
+
+// M20 Forecast (S11; ARCH §6.3, §9.1-§9.3, §13.5, §16.3-§16.4, §17.3; MATH F-36-F-43; FEATURE_REGISTRY FC-01-FC-07;
+// §20.2 R-35-R-38, R-87, R-90, R-91, A-44). Cone status, the numbering of SUT-R's ConeStatus and of coneCode's st
+// digit: NONE 0, U0 1 (pooled over the terciles, "not regime-adjusted"), PROVISIONAL 2, NORMAL 3. The status TEXT
+// codes 0-5 of R-87 (0 NORMAL ... 5 NONE) are a separate field (f_coneTxt).
+const int   CS_NONE    = 0
+const int   CS_U0      = 1
+const int   CS_PROV    = 2
+const int   CS_NORMAL  = 3
+// cone style (ARCH §9.2): 0 none, 1 solid (fill, no outline), 2 dashed outline
+const int   CSTY_NONE  = 0
+const int   CSTY_SOLID = 1
+const int   CSTY_DASH  = 2
+// n_eff = size(R_{H,g})/H thresholds (MATH F-40): NORMAL from 25, PROVISIONAL from 10 (also the U0 pooled count)
+const int   NEFF_NORM  = 25
+const int   NEFF_PROV  = 10
+// The two status caps (ARCH §6.3, A-44; E17 B1 T5, R10.5): each is one constant block, so a VP-D4 lift for a root
+// and timeframe is a one-line change (its ON switch or its bounds). Both turn NORMAL into PROVISIONAL; when both
+// apply (a CME 15m-30m chart at H >= 40) the 15m-30m cap and its text win (R-38, R-87). Codes 0 none, 1, 2.
+const int   CAP_NONE   = 0
+const int   CAP_15_30  = 1
+const int   CAP_CME    = 2
+// cap 1: 15m-30m charts beyond H = 20, any asset class (E17 B1 T5)
+const bool  CAP1_ON    = true
+const int   CAP1_SECLO = 900
+const int   CAP1_SECHI = 1800
+const int   CAP1_HGT   = 20
+// cap 2: EQIDX and ENERGY futures (MATH F-05) from 5m to 1h at H >= 40 (E17 R10.5 / R10b; decision 2026-12-05)
+const bool  CAP2_ON    = true
+const int   CAP2_SECLO = 300
+const int   CAP2_SECHI = 3600
+const int   CAP2_HGE   = 40
+// The live coverage self-check (MATH F-42) and FQS (F-43): target 0.80, Q_cov width 0.10, the prior weight of c_s and
+// the coverage n_eff from which ĉ is shown (25), Wilson z of a 95% interval (R-87)
+const float COV_TGT    = 0.80
+const float COV_WID    = 0.10
+const float COV_NEFF   = 25.0
+const float COV_Z      = 1.959964
+// EM_H while the k = H ring of g_t has n_eff < 10: A·0.42156·√H, labelled "model" (R-37: Φ⁻¹(0.75)·σ₁, σ₁ = 0.625)
+const float EM_FB_K    = 0.42156
+// The coverage scoring reads close and holeCum `off` bars back: an origin still pending this many bars after its
+// issue is discarded, inside max_bars_back = 500 (only reachable if the engine skips hundreds of bars)
+const int   COV_MAXOFF = 480
+// The path and cone colour while no scenario is live (ARCH §9.1: grey #8A8F98, width 2, dotted; the scenario colour is
+// S17's), the cone fill transparency (90) and the dashed outline's
+const color PATH_COL   = #8A8F98
+const int   CONE_FILL  = 90
+const int   CONE_EDGE  = 40
 
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
@@ -802,8 +869,12 @@ int    H       = hIn == "Auto" ? (styleIn == "Day Trading" and chSec >= 900 and 
 // per-H constants (ARCH §17.3): S_p = max(1, round(H/12)); W_g = 33·H; W_cal = max(10,000, 1,300·S_p); d_app = 0.33·H^0.57
 // (the Approaching guard for an na prior, R-17); the shock window ⌈H/4⌉; the invalidated-display window ⌈H/6⌉; the
 // p₀ crossing at 0.5, 0.42156·√H (ARCH §20.2 R-37). W_blk is derived in M21 (S12) and the cone anchors in M20 (S11), their readers.
+// N_cov = ⌈25·H/S_p⌉, the coverage ring of M20 (rounded up: FORECAST FI-2; ≤ 334 origins at H = 40, ARCH §6.4).
+// H_P0X is the exact product 0.6744897501960817·σ₁·√H; M20's EM_H fallback uses R-37's literal 0.42156·√H (§01
+// EM_FB_K, as the references do), so H_P0X keeps no reader (S11 C4).
 int    H_SP    = math.max(1, math.round(H / 12.0))
 int    H_WG    = 33 * H
+int    H_NCOV  = math.ceil(25.0 * H / H_SP)
 int    H_WCAL  = math.max(10000, 1300 * H_SP)
 float  H_DAPP  = 0.33 * math.pow(H, 0.57)
 int    H_SHOCK = math.ceil(H / 4.0)
@@ -1318,6 +1389,67 @@ type Feat
     float  value = na
     float  wDir  = 0.0
 
+// M20 cone ring (ARCH §6.1 QBuf, §9.2; E14 P2): z values pushed up to cap = W_g = 33·H, then the oldest (at head)
+// overwritten, no na pre-fill. The ascending mirror `sorted` is kept only when mirrorOn (the k = H rings), so their
+// quantiles cost O(1) per bar (A-19); every other ring is sorted only on the last bar (§4.3 V1).
+type QBuf
+    array<float> ring               // cap 3,960 (W_g at H = 120)
+    array<float> sorted             // cap 3,960; empty unless mirrorOn
+    int          head     = 0
+    int          cap      = 1
+    bool         mirrorOn = false
+
+// M20 Forecast state (ARCH §3.1 row 20, §9.2-§9.3; MATH F-37-F-43): the coverage self-check's pending origins and its
+// scored ring, and every M20 output as of the last engine bar, held on the bars the engine skips (§20.2 R-38).
+type M20State
+    array<int>   pB0                // pending origins, FIFO: issue bar_index, close, ATR14, the frozen q10 / q90 of
+    array<float> pC                 //   the current tercile at k = H, and that tercile (at most one origin per bar of
+    array<float> pA                 //   the H-bar scoring wait: cap H + 1 = 121 each)
+    array<float> pLo
+    array<float> pHi
+    array<int>   pG
+    array<int>   cCov               // the scored ring, the last N_cov origins: inside, below, above (0/1) and the
+    array<int>   cBel               //   frozen tercile (cap 334 each: N_cov at H = 40, ARCH §6.4)
+    array<int>   cAbv
+    array<int>   cG
+    array<int>   gN                 // scored origins in the ring and their inside count per frozen tercile (cap 3 each)
+    array<int>   gIn
+    int    nIn      = 0             // inside / below / above counts of the ring
+    int    nBel     = 0
+    int    nAbv     = 0
+    int    nDisc    = 0             // origins discarded for a HOLE in their window (counted, never scored)
+    int    x0       = na            // the last engine bar: the path anchor (R-91), its close and ATR14, its tercile
+    float  cx       = na
+    float  ax       = na
+    int    g        = na
+    int    nH0      = 0             // sizes of the three k = H rings
+    int    nH1      = 0
+    int    nH2      = 0
+    int    nT       = 0             // size of R_{H,g} for the current tercile (0 while g is na)
+    int    stRaw    = 0             // the n_eff class before the cap (§01 CS_*)
+    int    st       = 0             // cone status (§01 CS_*)
+    int    style    = 0             // cone style (§01 CSTY_*)
+    int    txt      = 5             // status text code 0-5 (R-87; f_coneTxt), NONE's until the first engine bar
+    bool   emModel  = true          // EM_H is the model fallback ("model")
+    float  q10      = na            // Hazen q10 / q50 / q90 of R_{H,g} (ATR units; na while g is na or the ring is empty)
+    float  q50      = na
+    float  q90      = na
+    float  b10      = na            // the displayed band at H: the tercile's in NORMAL / PROVISIONAL, pooled in U0 (R-36)
+    float  b90      = na
+    float  mHg      = na            // M_{H,g}: the Hazen median of abs(z) over R_{H,g} (ATR units)
+    float  emH      = na            // EM_H (price)
+    float  rQ10     = na            // plots 13-14: C + A·band (price)
+    float  rQ90     = na
+    float  cHat     = na            // ĉ = inside / scored (raw), na with no scored origin
+    float  cNeff    = 0.0           // the coverage n_eff = scored·S/H
+    float  cLo      = na            // Wilson 95% interval on (ĉ, n_eff) (R-87)
+    float  cHi      = na
+    float  qData    = na            // Q_data and FQS (K1, 0-100; na while g is na)
+    float  fqs      = na
+    int    rebuilds = 0             // path / cone polyline rebuilds and signature changes (Debug; rebuilds <= changes)
+    int    sigChg   = 0
+    string sig      = ""            // the polyline signature (R-90): x0, H, path style, cone status and style, tick points
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §04 PURE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1474,6 +1606,203 @@ f_wilson(float k, float n) =>
         lo := c - m
         hi := c + m
     [lo, hi]
+
+// Wilson interval for a proportion p on a possibly non-integer n with an explicit z (M20 coverage: n = the coverage
+// n_eff, z = 1.959964; MATH F-42, R-87); na while n <= 0 or p is na.
+f_wilsonZ(float p, float n, float z) =>
+    float lo = na
+    float hi = na
+    if n > 0 and not na(p)
+        float z2 = z * z
+        float dn = 1.0 + z2 / n
+        float c  = (p + z2 / (2.0 * n)) / dn
+        float m  = z * math.sqrt(p * (1.0 - p) / n + z2 / (4.0 * n * n)) / dn
+        lo := c - m
+        hi := c + m
+    [lo, hi]
+
+// ── M20 cone helpers (ARCH §9.2-§9.3; MATH F-37-F-42) ────────────────────────────────────────────────────────
+// The anchors K(H) = {1, 3, round(H/6), round(H/3), round(H/2), round(2H/3), round(5H/6), H}, de-duplicated and
+// ascending (F-37; math.round, ties up): 1 3 10 20 30 40 50 60 at H = 60, 1 3 7 10 13 17 20 at H = 20.
+f_coneAnchors(int h) =>
+    array<int> c = array.from(1, 3, int(math.round(h / 6.0)), int(math.round(h / 3.0)), int(math.round(h / 2.0)), int(math.round(2 * h / 3.0)), int(math.round(5 * h / 6.0)), h)   // cap 8
+    array<int> k = array.new<int>()   // cap 8
+    for v in c
+        if v >= 1 and v <= h and not k.includes(v)
+            k.push(v)
+    k.sort(order.ascending)
+    k
+
+// The 24 cone rings, ring (anchor i, tercile g) at 3·i + g, capacity w; the k = H rings keep a sorted mirror (A-19)
+f_coneRings(array<int> kk, int h, int w) =>
+    array<QBuf> r = array.new<QBuf>()   // cap 24 (8 anchors x 3 terciles)
+    for k in kk
+        for g = 0 to 2
+            r.push(QBuf.new(ring = array.new<float>(), sorted = array.new<float>(), cap = w, mirrorOn = k == h))   // cap 3,960 each (ring, sorted: W_g at H = 120)
+    r
+
+// The status cap of a chart (§01 CAP_*; ARCH §6.3): the 15m-30m cap first (its text wins when both apply), then the
+// CME cap on EQIDX / ENERGY futures (F-05: the asset class tests syminfo.type == "futures" before the root)
+f_coneCap(int sec, int h, int ac) =>
+    CAP1_ON and sec >= CAP1_SECLO and sec <= CAP1_SECHI and h > CAP1_HGT ? CAP_15_30 : CAP2_ON and (ac == AC_EQIDX or ac == AC_ENERGY) and sec >= CAP2_SECLO and sec <= CAP2_SECHI and h >= CAP2_HGE ? CAP_CME : CAP_NONE
+
+// The status text code (R-87; FORECAST §3.6 FI-16): 0 NORMAL (no text); 1 PROVISIONAL, or 2 / 3 under the 15m-30m /
+// CME cap; 4 U0; 5 NONE. A separate field from the status enum (§01 CS_*).
+f_coneTxt(int st, int cap) =>
+    st == CS_NORMAL ? 0 : st == CS_PROV ? (cap == CAP_15_30 ? 2 : cap == CAP_CME ? 3 : 1) : st == CS_U0 ? 4 : 5
+
+// The status text of a code (ARCH §9.2: the path-end label's line 2 and the cap note): n_eff of the current tercile for
+// code 1 (whole units), N = 10·H − the pooled count for code 5 (MATH RT M-28)
+f_coneText(int code, float neff, int wait) =>
+    switch code
+        1 => "range provisional (n_eff " + (na(neff) ? "—" : str.tostring(math.floor(neff))) + ")"
+        2 => "range provisional beyond 20 bars on 15m (E17)"
+        3 => "range provisional beyond 40 bars on CME 5m-1h (E17)"
+        4 => "not regime-adjusted"
+        5 => "not enough history for a range (needs ≈ " + (na(wait) ? "—" : str.tostring(wait)) + " more bars)"
+        => ""
+
+// Hazen quantile (Hyndman-Fan type 5; MATH F-38) of an ascending array, p in [0, 100]: kappa = p·n/100 − 0.5; x(0) at
+// kappa <= 0, x(n − 1) at kappa >= n − 1, else linear between x(i) and x(i + 1); na when empty
+f_hazen(array<float> m, float p) =>
+    int   n = m.size()
+    float r = na
+    if n > 0
+        float kap = p * n / 100.0 - 0.5
+        if kap <= 0
+            r := m.get(0)
+        else if kap >= n - 1
+            r := m.get(n - 1)
+        else
+            int   i = math.floor(kap)
+            float f = kap - i
+            r := m.get(i) * (1.0 - f) + m.get(i + 1) * f
+    r
+
+// The number of elements < x in an ascending array (a lower bound by hand: array.binary_search_leftmost's not-found
+// value differs between PineTS and the documentation, STEP_LOG S0)
+f_lowerBound(array<float> m, float x) =>
+    int lo = 0
+    int hi = m.size()
+    while lo < hi
+        int mid = math.floor((lo + hi) / 2.0)
+        if m.get(mid) < x
+            lo := mid + 1
+        else
+            hi := mid
+    lo
+
+// The i-th smallest (0-based) abs(x) of an ascending array s whose first mneg entries are negative: abs values are the
+// merge of the negated, reversed negative run and the non-negative run, selected in O(log n) (MATH F-41)
+f_kthAbs(array<float> s, int mneg, int i) =>
+    int n  = s.size()
+    int la = mneg
+    int lb = n - mneg
+    int lo = math.max(0, i + 1 - lb)
+    int hi = math.min(i + 1, la)
+    while lo < hi
+        int  x  = math.floor((lo + hi) / 2.0)
+        int  y  = i + 1 - x
+        bool up = false
+        if x < la and y > 0
+            up := -s.get(mneg - 1 - x) < s.get(mneg + y - 1)
+        if up
+            lo := x + 1
+        else
+            hi := x
+    int   xa = lo
+    int   yb = i + 1 - xa
+    float r  = na
+    if xa > 0
+        r := -s.get(mneg - xa)
+    if yb > 0
+        float bv = s.get(mneg + yb - 1)
+        r := na(r) ? bv : math.max(r, bv)
+    r
+
+// M_{H,g} (MATH F-41): the Hazen median of abs(z) from the ascending mirror, without sorting the abs values
+f_medAbs(array<float> s) =>
+    int   n = s.size()
+    float r = na
+    if n > 0
+        int   mneg = f_lowerBound(s, 0.0)
+        float kap  = 50.0 * n / 100.0 - 0.5
+        if kap <= 0
+            r := f_kthAbs(s, mneg, 0)
+        else if kap >= n - 1
+            r := f_kthAbs(s, mneg, n - 1)
+        else
+            int   i = math.floor(kap)
+            float f = kap - i
+            r := f_kthAbs(s, mneg, i) * (1.0 - f) + f_kthAbs(s, mneg, i + 1) * f
+    r
+
+// The i-th smallest (0-based) of the union of three ascending arrays (the U0 pooled band, R-36; ARCH §16.4: a rank
+// search, not a merge). Each round drops the first t = max(1, ⌊i/3⌋) of the array whose t-th value is the smallest of
+// the three t-th values: at most 3t − 3 values precede it, so every dropped value ranks below i. O(log n) rounds.
+f_kth3(array<float> a, array<float> b, array<float> c, int i) =>
+    int oa = 0
+    int ob = 0
+    int oc = 0
+    int k  = i
+    while k > 0
+        int   t  = math.max(1, math.floor(k / 3.0))
+        int   ta = math.min(t, a.size() - oa)
+        int   tb = math.min(t, b.size() - ob)
+        int   tc = math.min(t, c.size() - oc)
+        float va = ta > 0 ? a.get(oa + ta - 1) : na
+        float vb = tb > 0 ? b.get(ob + tb - 1) : na
+        float vc = tc > 0 ? c.get(oc + tc - 1) : na
+        if not na(va) and (na(vb) or va <= vb) and (na(vc) or va <= vc)
+            oa += ta
+            k  -= ta
+        else if not na(vb) and (na(vc) or vb <= vc)
+            ob += tb
+            k  -= tb
+        else
+            oc += tc
+            k  -= tc
+    float r  = oa < a.size() ? a.get(oa) : na
+    float hb = ob < b.size() ? b.get(ob) : na
+    float hc = oc < c.size() ? c.get(oc) : na
+    if not na(hb) and (na(r) or hb < r)
+        r := hb
+    if not na(hc) and (na(r) or hc < r)
+        r := hc
+    r
+
+// Hazen quantile of the union of three ascending arrays (the U0 band from the three k = H mirrors)
+f_hazen3(array<float> a, array<float> b, array<float> c, float p) =>
+    int   n = a.size() + b.size() + c.size()
+    float r = na
+    if n > 0
+        float kap = p * n / 100.0 - 0.5
+        if kap <= 0
+            r := f_kth3(a, b, c, 0)
+        else if kap >= n - 1
+            r := f_kth3(a, b, c, n - 1)
+        else
+            int   i = math.floor(kap)
+            float f = kap - i
+            r := f_kth3(a, b, c, i) * (1.0 - f) + f_kth3(a, b, c, i + 1) * f
+    r
+
+// The ascending values of anchor i's ring of tercile g, or of its three rings pooled (U0), for the last-bar cone
+// (ARCH §4.3 V1): the k = H mirror as it is, every other ring copied and sorted once
+f_coneVals(array<QBuf> rr, int ai, int g, bool pooled) =>
+    array<float> v = array.new<float>()   // cap 11,880 (three rings of W_g = 3,960 at H = 120)
+    if pooled
+        for j = 0 to 2
+            v.concat(rr.get(ai * 3 + j).ring)
+        v.sort(order.ascending)
+    else
+        QBuf q = rr.get(ai * 3 + g)
+        if q.mirrorOn
+            v.concat(q.sorted)
+        else
+            v.concat(q.ring)
+            v.sort(order.ascending)
+    v
 
 // Source order (chart < STF < Asia < London = NY AM = NY PM = custom session = opening range < HTF < PD < PW): which
 // source names a level that merges with another print, and the STK count's exception in f_stackSide. An attribute
@@ -1867,10 +2196,10 @@ f_trName(int t) =>
 f_aucRow(float p, float lo, float step) =>
     math.max(0, math.min(AUC_ROWS - 1, math.floor((p - lo) / step)))
 
-// M15: the registry snapshot rows of M01-M14, M16 and M18 (FEATURE_REGISTRY §10.3 ● rows; index order = §01 FX_*),
+// M15: the registry snapshot rows of M01-M14, M16-M18 and M20 (FEATURE_REGISTRY §10.3 ● rows; index order = §01 FX_*),
 // each with its id, name, redundancy group, value type and level. Called once, by the var declaration in §11.
 f_fxBuild() =>
-    array<Feat> r = array.new<Feat>()   // cap 27 (FX_N)
+    array<Feat> r = array.new<Feat>()   // cap 33 (FX_N)
     r.push(Feat.new("NRM-02", "A = ATR14", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-03", "ATR100", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-05", "lvr", "RG-1", "meas.", 2))
@@ -1898,6 +2227,12 @@ f_fxBuild() =>
     r.push(Feat.new("DOL-06", "Draw Score ▼", "RG-2", "K2", 4))
     r.push(Feat.new("DOL-07", "displayed reach ▲", "RG-2/RG-9", "K3", 4))
     r.push(Feat.new("DOL-07", "displayed reach ▼", "RG-2/RG-9", "K3", 4))
+    r.push(Feat.new("FC-03", "range q10 at H", "RG-8", "meas.", 2))
+    r.push(Feat.new("FC-03", "range q90 at H", "RG-8", "meas.", 2))
+    r.push(Feat.new("FC-04", "cone status", "RG-8", "cat.", 2))
+    r.push(Feat.new("FC-04", "cone n_eff", "RG-8", "meas.", 2))
+    r.push(Feat.new("FC-05", "typical H-bar move EM_H", "RG-6/RG-8", "meas.", 2))
+    r.push(Feat.new("FC-06", "live coverage", "RG-8", "R", 2))
     r
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2244,6 +2579,8 @@ float uBl    = atr14 > 0 and atr100 > 0 ? math.sqrt(atr14 * atr100) : na
 float tickVal    = syminfo.mintick * syminfo.pointvalue
 int   assetClass = f_assetClass(syminfo.root, syminfo.type)
 int   tfGroup    = f_tfGroup(timeframe.in_seconds())
+// M20's status cap of this chart (ARCH §6.3; §01 CAP_*): constant per run (timeframe, H and the asset class)
+int   coneCap    = f_coneCap(timeframe.in_seconds(), H, assetClass)
 
 // ── M01 integrity flags, chart type, warm-up and data validity (MATH F-06, F-07; type L3 / L1) ──
 // GAP: the bar opened more than 4·A[1] away from the previous close. It also catches large contract rolls; Pine
@@ -2259,6 +2596,13 @@ int  gapMs   = na(time[1]) ? 0 : time - nz(time_close[1], time[1] + tfMs)
 bool holeBar = gapMs > HOLE_MS and (gapMs > 8 * DAY_MS or gapMs - f_brkOverlap(sessTpl, time - gapMs, time) > HOLE_MS)
 // both flags as one series for the integrity ring (1 GAP, 2 HOLE, 3 both), read with history by engine step E0
 int  integFlag = (gapBar ? 1 : 0) + (holeBar ? 2 : 0)
+// Running counts of HOLE bars and of flagged bars (GAP or HOLE) since bar 0, read with history by M20 at E12: a HOLE
+// in (s, t] is holeCum − holeCum[t − s] > 0 (the ring and coverage skips, MATH F-37, F-42); the flagged bars of
+// (t − H, t] are integCum − integCum[H] (Q_data, F-43; denominator H from the start of the data, R-38).
+var int holeCum  = 0
+var int integCum = 0
+holeCum  += holeBar ? 1 : 0
+integCum += integFlag != 0 ? 1 : 0
 // The time of the latest confirmed HOLE bar: M04 inserts no level whose formation window (its first bar excluded, up
 // to the arrival bar) holds one, and pushes no key for it (ARCH §20.2 R-3; DOL §3.3). One var, written only here.
 var int lastHoleT = na
@@ -2710,7 +3054,7 @@ var array<label> ghostL = array.new<label>()        // cap 101
 var M09State   s09   = M09State.new(lastSeen = array.new<int>(SLOT_WARM + 1, 0))   // cap 6 (lastSeen)
 var M11State   s11   = M11State.new(bH = array.new<float>(), bL = array.new<float>(), bO = array.new<float>(), bC = array.new<float>(), bV = array.new<float>())   // cap 1440 each (AUC_CAP)
 var M16State   s16   = M16State.new()
-var array<Feat> fxReg = f_fxBuild()                 // cap 27 (FX_N), built on bar 0
+var array<Feat> fxReg = f_fxBuild()                 // cap 33 (FX_N), built on bar 0
 
 // M17 (ARCH §3.1 row 17, §8; S10): the module state; T₊ / T₋ (bestUp / bestDn: the committed targets as of the last
 // engine bar); the rank-1 eligible candidates c₊ / c₋ (R-23, R-93); leadSide (F-31); the Draw Score ring, one slot per
@@ -2745,6 +3089,14 @@ var array<float> t5R = array.new<float>()  // T5 probe hook (transient; removed 
 var bool t5RegRan  = false  // T5 probe hook (transient; removed at S20 after its milestone)
 var bool t5ParkRan = false  // T5 probe hook (transient; removed at S20 after its milestone)
 var bool t5EjRan   = false  // T5 probe hook (transient; removed at S20 after its milestone)
+
+// M20 (ARCH §3.1 row 20, §6.1, §9.2-§9.3; S11): the anchors K(H); the 24 rings R_{k,g} at 3·i + g, capacity
+// W_g = 33·H, the k = H rings with a sorted mirror (A-19); the coverage self-check and the outputs; the last-bar
+// cone table (rows k = 0..H of Q̃(10), Q̃(50), Q̃(90), ATR units; filled at V1 only).
+var array<int>   coneK  = f_coneAnchors(H)                // cap 8
+var array<QBuf>  coneR  = f_coneRings(coneK, H, H_WG)     // cap 24 (8 anchors x 3 terciles)
+var M20State     m20    = M20State.new(pB0 = array.new<int>(), pC = array.new<float>(), pA = array.new<float>(), pLo = array.new<float>(), pHi = array.new<float>(), pG = array.new<int>(), cCov = array.new<int>(), cBel = array.new<int>(), cAbv = array.new<int>(), cG = array.new<int>(), gN = array.new<int>(3, 0), gIn = array.new<int>(3, 0))   // cap 121 each (pB0-pG: H + 1); cap 334 each (cCov-cG: N_cov); cap 3 each (gN, gIn)
+var array<float> coneQt = array.new<float>(3 * (H + 1), na)   // cap 363 (3·(H + 1) at H = 120)
 var float obSwingH    = na
 var float obSwingL    = na
 var int   obSwingHBar = na
