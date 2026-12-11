@@ -88,8 +88,8 @@ otherwise the milestone is blocked and the result goes to the architect (the rul
 CLI:
   t5_eval.py pair FULL.json LATER.json --data CHART.csv.gz [--targets T] [--seed S] [--tail-only L] [--within 120]
              [--ring R --ring-from b] [--json OUT]
-  t5_eval.py dscontrols --manifest MANIFEST.json --runs DIR --data NQ60=FILE,ES5_4k=FILE
-             --plan "NQ60:1013:250;ES5_4k:1349:1000,1009" --ring R [--targets T] [--within 120] [--json OUT]
+  t5_eval.py dscontrols --manifest MANIFEST.json --runs DIR --data NQ60=FILE,ES5F=FILE
+             --plan "NQ60:1013:250;ES5F:1349:1000,1009" --ring R [--targets T] [--within 120] [--json OUT]
   R: the ring class (R-94), "DS@TARGET/ETA,DS@TARGET/ETA" for the up side then the down side, e.g. "Draw Score ▲
      [K2·L4]@Target ▲ price [L1]/PARITY S10 logitUp [K3·L4],Draw Score ▼ [K2·L4]@Target ▼ price [L1]/PARITY S10
      logitDn [K3·L4]"; both targets must be primary targets of T. b: 1,013 (NONE) or 1,349 (RESEARCH, skip >= 1,000).

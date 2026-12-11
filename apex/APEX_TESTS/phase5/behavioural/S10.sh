@@ -30,11 +30,22 @@
 #      side, M >= 16, t5 ruleset 93), no near-set or record overflow, 0 records without their pass flag, 0 unknown rule
 #      codes, 0 record unit mismatches. Reported: the R-67 / R-68 / R-31 verdicts (S10 is not a milestone; S14 is).
 #      The probe has M = 32 record slots since S10 gate run 1 (R-93's merge records reach 28 per bar; M >= 16).
-#   B6 (card; item 33; R-24, R-61) DS start point: NQ 1h (NONE) skip 250 against the full run, DS ▲ / ▼ identical on
-#      every later bar j >= 513 + 500; ES 5m (RESEARCH) skip 1,000 against the full run, identical from later bar
-#      1,349; both modes. A difference before the bound is reported, one at or after it fails. When a pair fails, a
-#      reported diagnostic holds T equal (the later run's eta* replaced by the full run's on bars where T+ or T-
-#      differs by key or price) and counts what the ATR100 residue alone leaves at or after the bound.
+#   B6 (card; item 33; R-24, R-61; ARCH §20.2 R-94; VALIDATION_PLAN DEV-53) DS start point, the ring class: DS takes
+#      each target T's R-67 verdict through the ring (t5/t5_eval.py pair --ring). Pairs: NQ 1h skip 250 (NONE, b 1,013)
+#      and ES 5m skips 1,000 and 1,009 (RESEARCH, b 1,349), against the full runs, each in BALANCED and FAST, all with
+#      the T5 probe. Sigma = the later slots u >= 513 on which a side's target price disagrees and R-67 attributes it (P,
+#      U, S); the hybrid ring takes the full run's eta* on Sigma slots, the later run's elsewhere. C2 ref_s10_prior.py
+#      check (lvr_source docs) on every run of the pairs; C1 each run's exported DS = the brute force over its own eta*
+#      on every bar; C3 R-67 passes on both target plots; C4 the brute force over the hybrid ring = the full run's DS on
+#      every later bar j >= b (C4 replaces S10 gate run 1's T-held-equal diagnostic). PASS iff C1-C4; then every DS
+#      difference at j >= b is attributed. NQ 1h must have Sigma empty and no DS difference at j >= b. Reported: Sigma
+#      per side, the last Sigma slot, attributed counts and shares, the last attributed bar, the tv9 split (class (c),
+#      never attributing) and the differences before b. B6c, the DS control stage, runs before the B6 result is read:
+#      PC-DS1 ... PC-DS6 (t5/mk_controls.py) in BALANCED with the probe on NQ 1h (full file; skips 0, 250) and ES 5m
+#      (full file; skips 0, 1,000, 1,009: on R-94's other option, the first 4,000 bars, the unmodified copy fails C3 by
+#      R-67's cap and tail over the shorter window); every control must fail by its named clause (C1, C4, an unattributed
+#      target slot in C4's ring, an unattributed DS bar with no Sigma slot in its ring), the unmodified copy must pass
+#      every pair, and every control-stage run must end with 0 runtime warnings (t5_eval.py dscontrols).
 #   B7 (item 36, reported) start-dependent registry keys: on the T5 runs, bars where a selection input holds the same
 #      (src, kind, state, price) under a different key in the two runs, by tag, and whether such a bar changes T, kappa
 #      or a rank-1 candidate's identity.
@@ -178,12 +189,16 @@ wave
 run_if_stale $OUT/S10P_ES5F_s1000.json $PINE "${ESF[@]}" --skip 1000 --append $PROBE & pids+=($!)
 run_if_stale $OUT/S10P_NQ60.json $PINE "${NQ[@]}" --append $PROBE & pids+=($!)
 run_if_stale $OUT/S10P_NQ60_s250.json $PINE "${NQ[@]}" --skip 250 --append $PROBE & pids+=($!)
-run_if_stale $OUT/S10F_ES5F.json $PINE "${ESF[@]}" --inputs $FAST & pids+=($!)
+run_if_stale $OUT/S10F_ES5F.json $PINE "${ESF[@]}" --inputs $FAST --append $PROBE & pids+=($!)
 wave
-run_if_stale $OUT/S10F_ES5F_s1000.json $PINE "${ESF[@]}" --skip 1000 --inputs $FAST & pids+=($!)
-run_if_stale $OUT/S10F_NQ60.json $PINE "${NQ[@]}" --inputs $FAST & pids+=($!)
-run_if_stale $OUT/S10F_NQ60_s250.json $PINE "${NQ[@]}" --skip 250 --inputs $FAST & pids+=($!)
+run_if_stale $OUT/S10F_ES5F_s1000.json $PINE "${ESF[@]}" --skip 1000 --inputs $FAST --append $PROBE & pids+=($!)
+run_if_stale $OUT/S10F_NQ60.json $PINE "${NQ[@]}" --inputs $FAST --append $PROBE & pids+=($!)
+run_if_stale $OUT/S10F_NQ60_s250.json $PINE "${NQ[@]}" --skip 250 --inputs $FAST --append $PROBE & pids+=($!)
 run_if_stale $OUT/S10F_ES5.json $PINE "${ES[@]}" --inputs $FAST & pids+=($!)
+wave
+# R-94 (B6): ES 5m skip 1,009 in both modes (an ES 5m full-file run holds about 4 GB: at most two per wave)
+run_if_stale $OUT/S10P_ES5F_s1009.json $PINE "${ESF[@]}" --skip 1009 --append $PROBE & pids+=($!)
+run_if_stale $OUT/S10F_ES5F_s1009.json $PINE "${ESF[@]}" --skip 1009 --inputs $FAST --append $PROBE & pids+=($!)
 wave
 run_if_stale $OUT/S10H_NQ60.json $NOHOOK "${NQ[@]}" & pids+=($!)
 run_if_stale $OUT/S10H_ES5.json $NOHOOK "${ES[@]}" & pids+=($!)
@@ -267,51 +282,87 @@ PYEOF
 done
 [ $b5 -eq 0 ] && echo "B5: PASS (hooks and layout; verdicts reported)" || { echo "B5: FAIL"; rc=1; }
 
-echo "B6 · DS start point (item 33; R-24, R-61): NONE (NQ 1h) from later bar 1,013, RESEARCH (ES 5m) skip 1,000 from later bar 1,349"
-$PY - "$OUT" <<'PYEOF' || rc=1
-import json, os, sys
-import numpy as np
-sys.path.insert(0, os.path.join("apex", "APEX_TESTS", "phase5", "ref"))
-import ref_s10_prior as r10
-out = sys.argv[1]; ok = True
-def same(a, b):
-    return (a is None and b is None) or (a is not None and b is not None and abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b)))
-for full, later, bound, label in (("S10P_NQ60", "S10P_NQ60_s250", 1013, "NQ 1h NONE BALANCED"), ("S10F_NQ60", "S10F_NQ60_s250", 1013, "NQ 1h NONE FAST"),
-                                  ("S10P_ES5F", "S10P_ES5F_s1000", 1349, "ES 5m RESEARCH BALANCED"), ("S10F_ES5F", "S10F_ES5F_s1000", 1349, "ES 5m RESEARCH FAST")):
-    F, L = json.load(open(f"{out}/{full}.json")), json.load(open(f"{out}/{later}.json"))
-    s = L["meta"]["skip"]; anyPost = False
-    assert F["times"][s:] == L["times"], (full, later)
-    for t in ("Draw Score ▲ [K2·L4]", "Draw Score ▼ [K2·L4]"):
-        a, b = F["plots"][t][s:], L["plots"][t]
-        dis = [j for j in range(len(b)) if not same(a[j], b[j])]
-        pre, post = [j for j in dis if j < bound], [j for j in dis if j >= bound]
-        nn = sum(1 for j in range(bound, len(b)) if b[j] is not None)
-        good = not post and nn > 0
-        ok = ok and good
-        print(f"  [{label} skip {s}] {t}: {len(post)} differences at or after later bar {bound} ({nn} non-na DS bars there){'' if good else ' FAIL'};"
-              f" {len(pre)} before it (reported; last {pre[-1] if pre else '-'})" + (f"; first after: {post[:5]}" if post else ""))
-        anyPost = anyPost or bool(post)
-    if anyPost:
-        # Diagnostic (reported, not gated; S10 gate run 1): split the differences at or after the bound into the two
-        # causes the card names. T held equal: on every later bar where T+ or T- differs from the full run by key or
-        # price, the later run's eta* is replaced by the full run's; the brute force (ref_s10_prior.py) then shows what
-        # lvr's ATR100 residue alone leaves (R-24, R-61). The ring holds both sides, so a T difference on one side
-        # moves both DS for up to 500 bars.
-        n = len(L["times"]); eng = np.array([v is not None for v in L["plots"]["PARITY S10 unit [L1]"]]); warm = np.arange(n) >= 513
-        A = lambda R, t, o: np.array([np.nan if v is None else v for v in R["plots"][t][o:o + n]], float)
-        neq = lambda a, b: ~((a == b) | (np.isnan(a) & np.isnan(b)))
-        hyb, tdiff = {}, {}
-        for sd, lt, kt, pt in (("u", "PARITY S10 logitUp [K3·L4]", "PARITY S10 kTUp [L1]", "Target ▲ price [L1]"),
-                               ("d", "PARITY S10 logitDn [K3·L4]", "PARITY S10 kTDn [L1]", "Target ▼ price [L1]")):
-            m = (neq(A(L, kt, 0), A(F, kt, s)) | neq(A(L, pt, 0), A(F, pt, s))) & warm
-            h = A(L, lt, 0); h[m] = A(F, lt, s)[m]; hyb[sd], tdiff[sd] = h, np.flatnonzero(m)
-        bf = r10.draw_score_bruteforce(hyb["u"], hyb["d"], warm, eng)
-        cf = [len(np.flatnonzero(neq(bf[k], A(F, t, s))[bound:])) for k, t in (("ds_up", "Draw Score ▲ [K2·L4]"), ("ds_dn", "Draw Score ▼ [K2·L4]"))]
-        last = {k: (int(v[-1]) if len(v) else "-") for k, v in tdiff.items()}
-        print(f"    diagnostic (reported): T+ / T- differ by key or price on {len(tdiff['u'])} / {len(tdiff['d'])} warm later bars (last {last['u']} / {last['d']});"
-              f" with T held equal, DS ▲ / ▼ differ on {cf[0]} / {cf[1]} bars at or after {bound} (the ATR100 residue alone)")
-print("B6: PASS" if ok else "B6: FAIL"); sys.exit(0 if ok else 1)
+echo "B6 · DS start point, R-94's ring class (item 33; R-24, R-61; ARCH §20.2 R-94; VALIDATION_PLAN DEV-53)"
+# The DS ring of each pair is checked through the targets' R-67 verdicts (t5/t5_eval.py pair --ring): C2 on every run,
+# C1 / C3 / C4 on every pair, then the DS control stage B6c; the B6 result is read after B6c.
+b6=0
+RING="Draw Score ▲ [K2·L4]@Target ▲ price [L1]/PARITY S10 logitUp [K3·L4],Draw Score ▼ [K2·L4]@Target ▼ price [L1]/PARITY S10 logitDn [K3·L4]"
+RTGT="Target ▲ price [L1],Target ▼ price [L1]"
+echo "  C2 · ref_s10_prior.py check, lvr_source docs (eta*, the brute-force DS and the challenger replay from each run's own bars)"
+for spec in S10P_NQ60: S10P_NQ60_s250: S10P_ES5F: S10P_ES5F_s1000: S10P_ES5F_s1009: \
+            S10F_NQ60:FAST S10F_NQ60_s250:FAST S10F_ES5F:FAST S10F_ES5F_s1000:FAST S10F_ES5F_s1009:FAST; do
+  run=${spec%%:*}; mode=${spec##*:}
+  par="{\"lvr_source\":\"docs\"${mode:+,\"mode\":\"$mode\"}}"
+  $PY $R/ref_s10_prior.py check --pinets $OUT/$run.json --params "$par" --ref-out $OUT/${run}_c2.csv.gz --json $OUT/${run}_c2.json > $OUT/${run}_c2.txt 2>&1; e=$?
+  echo "    [$run ${mode:-BALANCED}] exit $e: $(grep -E '^VERDICT' $OUT/${run}_c2.txt | tail -1)"
+  [ $e -eq 0 ] || { b6=1; grep -E 'FAIL|MISMATCH|ERROR' $OUT/${run}_c2.txt | head -8 | sed 's/^/      | /'; }
+done
+echo "  C1 / C3 / C4 · the ring class on the pairs (t5_eval.py pair --ring; targets $RTGT; Sigma, the hybrid ring)"
+for spec in "NQ60 BALANCED:S10P_NQ60:S10P_NQ60_s250:1013:NQ_1h" "NQ60 FAST:S10F_NQ60:S10F_NQ60_s250:1013:NQ_1h" \
+            "ES5F BALANCED:S10P_ES5F:S10P_ES5F_s1000:1349:ES_5m" "ES5F BALANCED:S10P_ES5F:S10P_ES5F_s1009:1349:ES_5m" \
+            "ES5F FAST:S10F_ES5F:S10F_ES5F_s1000:1349:ES_5m" "ES5F FAST:S10F_ES5F:S10F_ES5F_s1009:1349:ES_5m"; do
+  IFS=: read -r label fr lr b dat <<< "$spec"
+  js=$OUT/S10_ring_${lr}.json
+  $PY $P5/t5/t5_eval.py pair $OUT/$fr.json $OUT/$lr.json --data $DATA/$dat.csv.gz --targets "$RTGT" --seed "" --within $C_2H \
+    --ring "$RING" --ring-from $b --json $js > ${js%.json}.txt 2>&1; e=$?
+  [ $e -le 1 ] || { echo "    [$label $lr] t5_eval error (exit $e): $(tail -2 ${js%.json}.txt)"; b6=1; continue; }
+  $PY - "$js" "$label" <<'PYEOF' || b6=1
+import json, sys
+r = json.load(open(sys.argv[1])); label = sys.argv[2]; g = r["ring"]
+nq = label.startswith("NQ60")
+c1 = {w: {d: x["mismatch"] for d, x in v.items()} for w, v in g["C1"].items()}
+c4 = {d: x["mismatch"] for d, x in g["C4"].items()}
+ds = g["ds"]; up, dn = list(ds)
+bad = list(g["failed"])
+if any(ds[d]["nonna_post"] == 0 for d in ds): bad.append("vacuous: a DS plot is na on every later bar >= b")
+if nq and (any(g["sigma"].values()) or any(ds[d]["diff_post"] for d in ds)):
+    bad.append(f"NQ 1h (NONE) needs Sigma empty and no DS difference >= b (Sigma {g['sigma']})")
+print(f"    [{label} skip {g['skip']}, b {g['b']}] {'PASS' if g['pass'] else 'FAIL'} (failed {g['failed']}); C1 {c1}; C3 {g['C3']}; C4 {c4}")
+print(f"      Sigma per side {list(g['sigma'].values())} (last Sigma slot {g['sigma_last']}); unattributed target slots {list(g['unatt_target_slots'].values())};"
+      f" DS ▲ / ▼ differ at j >= b on {ds[up]['diff_post']} / {ds[dn]['diff_post']} of {g['compared']} bars, attributed {ds[up]['attributed']} / {ds[dn]['attributed']}"
+      f" ({ds[up]['share_pct']} % / {ds[dn]['share_pct']} %), last attributed bar {g['last_attributed']}; unattributed DS bars {g['unattributed_ds_bars']}")
+print(f"      reported: DS ▲ / ▼ differ before b on {ds[up]['diff_pre']} / {ds[dn]['diff_pre']} bars (last {ds[up]['last_pre']} / {ds[dn]['last_pre']});"
+      f" non-na DS bars >= b {ds[up]['nonna_post']} / {ds[dn]['nonna_post']}; tv9 split bars (class (c), never attributing) {g['tv9_split_bars']}"
+      + (f" :: {'; '.join(bad)}" if bad else ""))
+sys.exit(1 if bad or not g["pass"] else 0)
 PYEOF
+done
+echo "  B6c · the DS control stage (R-94 item 3; PC-DS1 ... PC-DS6 on S10's anchors; BALANCED with the probe)"
+DSD=${S10_DS_DIR:-$OUT/S10_ds}; mkdir -p $DSD/runs
+b6c=0
+$PY $P5/t5/mk_controls.py --base $PINE --out $DSD --controls PC-DS1,PC-DS2,PC-DS3,PC-DS4,PC-DS5,PC-DS6 > $DSD/build.txt 2>&1 || { b6c=1; cat $DSD/build.txt; }
+echo "    $(cat $DSD/build.txt)"
+# the unmodified copy's runs are the B6 BALANCED runs (byte-identical script, same arguments): copied, then checked
+# by run_if_stale like every other control-stage run
+for x in NQ60:0 NQ60:250 ES5F:0 ES5F:1000 ES5F:1009; do d=${x%%:*}; s=${x##*:}; sf=$([ $s -gt 0 ] && echo "_s$s")
+  cmp -s $OUT/S10P_$d$sf.json $DSD/runs/unmod_${d}_s$s.json || { cp -p $OUT/S10P_$d$sf.json $DSD/runs/unmod_${d}_s$s.json; cp -p $OUT/S10P_$d$sf.args $DSD/runs/unmod_${d}_s$s.args; }; done
+dsruns=(); pids=()
+for v in $([ $b6c -eq 0 ] && $PY -c "import json,sys; print(' '.join(sorted(json.load(open(sys.argv[1]))['variants'])))" $DSD/manifest.json); do
+  for d in $($PY -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['variants'][sys.argv[2]]['datasets']))" $DSD/manifest.json $v); do
+    if [ $d = NQ60 ]; then A=("${NQ[@]}"); SK="0 250"; else A=("${ESF[@]}"); SK="0 1000 1009"; fi
+    for s in $SK; do SA=(); [ $s -gt 0 ] && SA=(--skip $s); dsruns+=("${v}_${d}_s$s")
+      run_if_stale $DSD/runs/${v}_${d}_s$s.json $DSD/$v.pine "${A[@]}" "${SA[@]}" --append $PROBE & pids+=($!)
+      if [ ${#pids[@]} -ge ${S10_DS_JOBS:-2} ]; then wait ${pids[0]} || b6c=1; pids=("${pids[@]:1}"); fi
+    done
+  done
+done
+for p in "${pids[@]}"; do wait $p || b6c=1; done
+if [ $b6c -eq 0 ]; then
+  node -e '
+const dir = process.argv[1]; let ok = true, n = 0;
+for (const t of process.argv.slice(2)) { const j = require(`${dir}/${t}.json`), m = j.meta; n++;
+  const mt = m.missing_timeframes || [], ut = m.unknown_tickers || [], w = (j.warnings || []).reduce((s, x) => s + x.count, 0);
+  if (mt.length || ut.length || w) { ok = false; console.log(`    [${t}] missing_timeframes ${JSON.stringify(mt)}, unknown_tickers ${JSON.stringify(ut)}, runtime warnings ${w}`); } }
+console.log(`    ${n} control-stage runs: ${ok ? "0 missing timeframes, 0 unknown tickers, 0 runtime warnings" : "FAIL"}`); process.exit(ok ? 0 : 1);' "$(pwd)/$DSD/runs" "${dsruns[@]}" || b6c=1
+  $PY $P5/t5/t5_eval.py dscontrols --manifest $DSD/manifest.json --runs $DSD/runs --data NQ60=$DATA/NQ_1h.csv.gz,ES5F=$DATA/ES_5m.csv.gz \
+    --plan "NQ60:1013:250;ES5F:1349:1000,1009" --ring "$RING" --targets "$RTGT" --within $C_2H --json $OUT/S10_dsctl.json > $OUT/S10_dsctl.txt 2>&1; e=$?
+  sed 's/^/    /' $OUT/S10_dsctl.txt
+  [ $e -eq 0 ] || b6c=1
+else
+  echo "    a control-stage build or run failed"
+fi
+[ $b6c -eq 0 ] && echo "  B6c: PASS (every DS control FAILS by its named clause; the unmodified copy PASSES every pair)" || { echo "  B6c: FAIL / BLOCKED"; b6=1; }
+[ $b6 -eq 0 ] && echo "B6: PASS" || { echo "B6: FAIL"; rc=1; }
 
 echo "B7 · start-dependent registry keys (item 36, reported): same (src, kind, state, price), different key, by tag"
 $PY - "$OUT" "$DATA" <<'PYEOF'
@@ -358,7 +409,8 @@ for (const t of process.argv.slice(2)) { const j = require(`${dir}/${t}.json`), 
   const mt = m.missing_timeframes || [], ut = m.unknown_tickers || [], w = (j.warnings || []).reduce((s, x) => s + x.count, 0); if (mt.length || ut.length || w) { ok = false;
   console.log(`  [${t}] missing_timeframes ${JSON.stringify(mt)}, unknown_tickers ${JSON.stringify(ut)}, runtime warnings ${w}`); } }
 console.log(`  ${n} runs checked`); console.log(ok ? "B9: PASS" : "B9: FAIL"); process.exit(ok ? 0 : 1);' "$(pwd)/$OUT" S10_NQ60 S10_ES5 S10_BTC60 S10P_ES5F S10P_ES5F_s1000 \
-  S10P_NQ60 S10P_NQ60_s250 S10F_ES5F S10F_ES5F_s1000 S10F_NQ60 S10F_NQ60_s250 S10F_ES5 S10H_NQ60 S10H_ES5 || rc=1
+  S10P_NQ60 S10P_NQ60_s250 S10F_ES5F S10F_ES5F_s1000 S10F_NQ60 S10F_NQ60_s250 S10F_ES5 S10H_NQ60 S10H_ES5 \
+  S10P_ES5F_s1009 S10F_ES5F_s1009 || rc=1
 
 echo "B10 · PineTS ms/bar, S10 against S9 (reported, not gated)"
 node -e '

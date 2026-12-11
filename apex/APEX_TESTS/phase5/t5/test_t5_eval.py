@@ -1033,5 +1033,372 @@ class TestR93(unittest.TestCase):
             E.selection_diff(A, mk_run(p.chart, 0, p.n))
 
 
+
+# ---- R-94: the Draw Score ring class (ARCH §20.2 R-94; VALIDATION_PLAN DEV-53) ----
+REF_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ref")
+OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "out")
+
+
+def eta_at(i, side):
+    # a deterministic eta* stream on chart bar i (distinct values, with a few exact ties between the two sides)
+    return ((i * 37 + 11) % 101) / 101.0 if side == 1 else ((i * 53 + 7) % 97) / 97.0
+
+
+def push_list(P, x0, n, lg, warm, eng):
+    return [P[lg][x] if x >= warm and P[eng][x] is not None and P[lg][x] is not None else None
+            for x in range(x0, x0 + n)]
+
+
+class RingPair:
+    """A small ring pair for ring_eval: ring 10 bars, warm 3, DS_MIN 4, skip 7, later run 60 bars, b 20. Plots: eng (the
+    engine mask), Tu / Td (the target prices), Eu / Ed (eta*), DSu / DSd (the exported DS, recomputed by export())."""
+    RB, WARM, DMIN, S, NL, B = 10, 3, 4, 7, 60, 20
+    RING = [("DSu", "Tu", "Eu"), ("DSd", "Td", "Ed")]
+
+    def __init__(self):
+        nF = self.S + self.NL
+        self.F = {"eng": [1.0] * nF, "Tu": [110.0] * nF, "Td": [90.0] * nF,
+                  "Eu": [eta_at(i, 1) for i in range(nF)], "Ed": [eta_at(i, -1) for i in range(nF)]}
+        self.L = {k: list(v[self.S:]) for k, v in self.F.items()}
+        self.tcause = {"Tu": {}, "Td": {}}
+        self.tpass = {"Tu": True, "Td": True}
+        self.export()
+
+    def export(self):
+        for P in (self.F, self.L):
+            n = len(P["eng"])
+            bu, bd, _, _ = E.ds_bruteforce(push_list(P, 0, n, "Eu", self.WARM, "eng"),
+                                           push_list(P, 0, n, "Ed", self.WARM, "eng"), self.RB, self.DMIN)
+            P["DSu"], P["DSd"] = bu, bd
+
+    def ev(self):
+        return E.ring_eval(self.F, self.L, self.S, self.RING, self.B, self.tcause, self.tpass, ring_bars=self.RB,
+                           warm=self.WARM, ds_min=self.DMIN, engine="eng")
+
+    def target_moves(self, u, eta=0.995, cause="P:FTu:src6"):
+        # the later run's up target moves on later slot u, with a new eta* (pushed): the rank of the slot changes
+        self.L["Tu"][u] = 111.0
+        self.L["Eu"][u] = eta
+        if cause:
+            self.tcause["Tu"][u] = cause
+        self.export()
+
+    def residue(self, u, eta=0.996):
+        # eta* differs on later slot u where both targets agree (a non-Sigma slot)
+        self.L["Eu"][u] = eta
+        self.export()
+
+
+class TestRing(unittest.TestCase):
+    def test_identical_pair_passes_with_empty_sigma(self):
+        p = RingPair()
+        r = p.ev()
+        self.assertTrue(r["pass"], r["failed"])
+        self.assertEqual(r["sigma"], {"Tu": 0, "Td": 0})
+        self.assertIsNone(r["sigma_last"])
+        self.assertEqual(r["ds"]["DSu"]["diff_post"] + r["ds"]["DSd"]["diff_post"], 0)
+        self.assertEqual(r["compared"], RingPair.NL - RingPair.B)
+        self.assertGreater(r["ds"]["DSu"]["nonna_post"], 0)
+
+    def test_attributed_target_slot_that_moves_DS_is_attributed(self):
+        p = RingPair()
+        u = 25
+        p.target_moves(u)
+        r = p.ev()
+        self.assertTrue(r["pass"], r["failed"])
+        self.assertEqual(r["sigma"], {"Tu": 1, "Td": 0})
+        self.assertEqual(r["sigma_slots"]["Tu"], [u])
+        d = r["ds"]["DSu"]
+        self.assertGreater(d["diff_post"], 0)
+        self.assertEqual(d["attributed"], d["diff_post"])
+        self.assertEqual(r["unattributed_ds_bars"], 0)
+        # the slot leaves the ring after ring_bars bars: no difference after u + ring_bars - 1
+        self.assertLessEqual(r["last_attributed"], u + RingPair.RB - 1)
+        self.assertEqual(r["C4"]["DSu"]["mismatch"], 0)
+        self.assertEqual(r["C4"]["DSd"]["mismatch"], 0)
+
+    def test_the_same_slot_unattributed_fails_C4(self):
+        p = RingPair()
+        u = 25
+        p.target_moves(u, cause=None)          # R-67 leaves the target disagreement unattributed
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertIn("C4", r["failed"])
+        self.assertEqual(r["sigma"], {"Tu": 0, "Td": 0})
+        self.assertEqual(r["unatt_target_slots"]["Tu"], 1)
+        self.assertGreater(r["c4_bars_with_unatt_target_slot"], 0)
+        self.assertEqual(r["ds"]["DSu"]["attributed"], 0)
+        self.assertGreater(r["unattributed_ds_bars"], 0)
+        # a W (or any non-P/U/S) cause does not put the slot in Sigma either
+        p = RingPair()
+        p.target_moves(u, cause="W")
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["sigma"]["Tu"], 0)
+
+    def test_a_DS_difference_beyond_the_last_sigma_slot_plus_ring_is_unattributed(self):
+        p = RingPair()
+        u0, u1 = 22, 40                         # u1 > u0 + ring_bars - 1
+        p.target_moves(u0)
+        p.residue(u1)
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertIn("C4", r["failed"])
+        self.assertEqual(r["sigma_last"], u0)
+        self.assertEqual(r["ds"]["DSu"]["attributed"], 0)
+        self.assertIn(u1, r["unatt_ds_bars"])
+        self.assertIn(u1, r["unatt_ds_no_sigma"])
+        self.assertGreater(r["unatt_ds_no_sigma_bars"], 0)
+
+    def test_a_residue_on_a_non_sigma_slot_inside_the_window_fails_C4(self):
+        p = RingPair()
+        u0, u1 = 25, 27                         # the residue sits inside the Sigma slot's window, at j >= b
+        p.target_moves(u0)
+        p.residue(u1)
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["failed"], ["C4"])
+        self.assertTrue(r["clauses"]["C1"])
+        self.assertEqual(r["C4"]["DSu"]["first"][0], u1)
+        self.assertEqual(r["sigma"], {"Tu": 1, "Td": 0})
+        self.assertEqual(r["ds"]["DSu"]["attributed"], 0)
+
+    def test_a_residue_before_b_is_not_compared(self):
+        p = RingPair()
+        p.residue(RingPair.B - RingPair.RB - 1)   # its window closes before b
+        r = p.ev()
+        self.assertTrue(r["pass"], r["failed"])
+        self.assertGreater(r["ds"]["DSu"]["diff_pre"], 0)
+        self.assertEqual(r["ds"]["DSu"]["diff_post"], 0)
+
+    def test_an_engine_DS_that_differs_from_the_brute_force_fails_C1(self):
+        p = RingPair()
+        j = 30
+        p.L["DSu"][j] = p.L["DSu"][j] + 1
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["failed"], ["C1"])
+        self.assertEqual(r["C1"]["later"]["DSu"]["mismatch"], 1)
+        self.assertEqual(r["C1"]["later"]["DSu"]["first"], [j])
+        self.assertEqual(r["C1"]["full"]["DSu"]["mismatch"], 0)
+        self.assertEqual(r["unattributed_ds_bars"], 1)
+        # an na where the brute force has a value is a C1 mismatch too
+        p = RingPair()
+        p.F["DSd"][p.S + j] = None
+        r = p.ev()
+        self.assertIn("C1", r["failed"])
+        self.assertEqual(r["C1"]["full"]["DSd"]["mismatch"], 1)
+
+    def test_C3_failure_fails_the_pair(self):
+        p = RingPair()
+        u = 25
+        p.target_moves(u)
+        p.tpass["Tu"] = False
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["failed"], ["C3"])
+        self.assertEqual(r["ds"]["DSu"]["attributed"], 0)
+
+    def test_a_key_only_difference_at_an_equal_price_is_not_in_sigma(self):
+        p = RingPair()
+        u = 30
+        p.tcause["Tu"][u] = "P:FTu:src6"        # attributed on another plot (the key); the price plot agrees
+        r = p.ev()
+        self.assertTrue(r["pass"], r["failed"])
+        self.assertEqual(r["sigma"], {"Tu": 0, "Td": 0})
+        p.residue(u)                            # and an eta* that moves there is not carried by Sigma
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertIn("C4", r["failed"])
+        self.assertEqual(r["sigma"], {"Tu": 0, "Td": 0})
+
+    def test_na_equals_na_only_on_the_target(self):
+        p = RingPair()
+        u = 25
+        p.L["Td"][u] = None                     # the down target becomes na in the later run: a disagreement
+        p.L["Ed"][u] = None                     # the side has no T: no push
+        p.tcause["Td"][u] = "U:eject"
+        p.export()
+        r = p.ev()
+        self.assertTrue(r["pass"], r["failed"])
+        self.assertEqual(r["sigma"], {"Tu": 0, "Td": 1})
+
+    def test_sigma_starts_at_warm_and_engine_mask_gates_pushes(self):
+        p = RingPair()
+        p.L["Tu"][1] = 111.0                    # below warm by the later run's count: never in Sigma
+        p.tcause["Tu"][1] = "P:FTu:src6"
+        r = p.ev()
+        self.assertEqual(r["sigma"]["Tu"], 0)
+        p = RingPair()
+        for P, x in ((p.F, p.S + 30), (p.L, 30)):
+            P["eng"][x] = None                  # a bar the engine did not run: no push in either run
+            P["Eu"][x] = 0.5                    # an exported value there is not pushed
+        p.export()
+        self.assertIsNone(p.L["DSu"][30])
+        self.assertTrue(p.ev()["pass"])
+
+    def test_suffix_and_plot_checks(self):
+        p = RingPair()
+        with self.assertRaises(E.EvalError):
+            E.ring_eval(p.F, p.L, p.S + 1, p.RING, p.B, p.tcause, p.tpass, ring_bars=p.RB, warm=p.WARM,
+                        ds_min=p.DMIN, engine="eng")
+        del p.L["Ed"]
+        with self.assertRaises(E.EvalError):
+            p.ev()
+
+    def test_parse_ring(self):
+        r = E.parse_ring("A@B/C, D@E/F")
+        self.assertEqual(r, [("A", "B", "C"), ("D", "E", "F")])
+        for bad in ("A@B/C", "A@B/C,D@E", "A@B/C,D@E/F,G@H/I", "A/B@C,D@E/F"):
+            with self.assertRaises(E.EvalError):
+                E.parse_ring(bad)
+
+    def test_bruteforce_ring_window_rounding_and_ties(self):
+        # ring of 3 bars, DS_MIN 2: hand-counted values
+        vu = [0.5, 0.2, None, 0.5, 0.9]
+        vd = [0.1, 0.5, 0.3, None, None]
+        du, dd, rn, _ = E.ds_bruteforce(vu, vd, ring_bars=3, ds_min=2)
+        self.assertEqual(rn, [2, 4, 5, 4, 3])
+        # bar 0: {0.1, 0.5}: up 0.5 -> 2/2 = 100, down 0.1 -> 1/2 = 50
+        self.assertEqual((du[0], dd[0]), (100, 50))
+        # bar 1: {0.1, 0.5, 0.2, 0.5}: up 0.2 -> 2/4 = 50; down 0.5 -> 4/4 (ties counted: x <= v) = 100
+        self.assertEqual((du[1], dd[1]), (50, 100))
+        # bar 2: {0.1, 0.5, 0.2, 0.5, 0.3}: up none; down 0.3 -> 3/5 = 60
+        self.assertEqual((du[2], dd[2]), (None, 60))
+        # bar 3: bar 0 left: {0.2, 0.5, 0.3, 0.5}: up 0.5 -> 4/4 = 100
+        self.assertEqual(du[3], 100)
+        # bar 4: {0.3, 0.5, 0.9}: up 0.9 -> 3/3 = 100
+        self.assertEqual(du[4], 100)
+        # half up: 1/8 = 12.5 -> 13
+        du, _, _, _ = E.ds_bruteforce([0.0] + [1.0] * 7, [None] * 8, ring_bars=8, ds_min=8)
+        self.assertIsNone(du[6])
+        self.assertEqual(du[7], 100)
+        du, _, _, _ = E.ds_bruteforce([1.0] * 7 + [0.0], [None] * 8, ring_bars=8, ds_min=8)
+        self.assertEqual(du[7], 13)
+        # below DS_MIN: na
+        du, _, _, _ = E.ds_bruteforce([0.1, 0.2], [None, None], ring_bars=5, ds_min=3)
+        self.assertEqual(du, [None, None])
+
+    def test_bruteforce_against_ref_s10_prior(self):
+        # the stdlib brute force against ref_s10_prior.draw_score_bruteforce: a synthetic stream with exact ties, na
+        # gaps and non-engine bars, and the S10 runs' exported logits (when the runs exist)
+        sys.path.insert(0, REF_DIR)
+        try:
+            import ref_s10_prior as RS  # noqa: E402
+        except ImportError as e:  # pragma: no cover - the Phase 5 venv has numpy
+            self.skipTest(f"ref_s10_prior not importable: {e}")
+        import numpy as np
+
+        def check(eu, ed, warm, eng, rb, dm):
+            ref = RS.draw_score_bruteforce(np.array([np.nan if v is None else v for v in eu], dtype=float),
+                                           np.array([np.nan if v is None else v for v in ed], dtype=float),
+                                           np.array(warm, dtype=bool), np.array(eng, dtype=bool),
+                                           ring_bars=rb, ds_min=dm)
+            pu = [v if w and e and v is not None else None for v, w, e in zip(eu, warm, eng)]
+            pd = [v if w and e and v is not None else None for v, w, e in zip(ed, warm, eng)]
+            bu, bd, rn, _ = E.ds_bruteforce(pu, pd, rb, dm)
+            bad = 0
+            for mine, theirs in ((bu, ref["ds_up"]), (bd, ref["ds_dn"])):
+                for a, b2 in zip(mine, theirs):
+                    if (a is None) != (b2 != b2) or (a is not None and a != int(b2)):
+                        bad += 1
+            bad += sum(1 for a, b2 in zip(rn, ref["ring_n"]) if a != int(b2))
+            return bad
+
+        n = 900
+        eu = [None if i % 13 == 0 else round(eta_at(i, 1), 2) for i in range(n)]    # rounded: many exact ties
+        ed = [None if i % 17 == 0 else round(eta_at(i, -1), 2) for i in range(n)]
+        warm = [i >= 50 for i in range(n)]
+        eng = [i % 29 != 0 for i in range(n)]
+        self.assertEqual(check(eu, ed, warm, eng, 200, 60), 0)
+        ran = 0
+        for nm in ("S10P_NQ60.json", "S10P_NQ60_s250.json"):
+            fp = os.path.join(OUT_DIR, nm)
+            if not os.path.exists(fp):
+                continue
+            with open(fp) as f:
+                J = json.load(f)
+            P = J["plots"]
+            m = len(P[E.RING_ENGINE])
+            eng = [v is not None for v in P[E.RING_ENGINE]]
+            warm = [i >= E.RING_WARM for i in range(m)]
+            self.assertEqual(check(P["PARITY S10 logitUp [K3·L4]"], P["PARITY S10 logitDn [K3·L4]"], warm, eng,
+                                   E.RING_BARS, E.RING_MIN), 0, nm)
+            ran += 1
+        if not ran:
+            self.skipTest("no S10 run in out/ (behavioural/S10.sh writes them)")
+
+
+class TestRingPair(unittest.TestCase):
+    """The ring class through evaluate_pair: R-67's verdict and causes on the target plots are carried into Sigma."""
+    RING = [("DSu", "DOL Price", "Eu"), ("DSd", "TPd", "Ed")]
+    TARGETS = "DOL Price,TPd"
+    U = 900                 # a warm later slot whose ring window reaches past b = 1,013 (later run: 1,060 bars)
+
+    def mk(self, attributed=True):
+        p = Pair93()
+        for J, i0 in ((p.F, 0), (p.Lr, SKIP)):
+            P = J["plots"]
+            n = len(P["DOL Price"])
+            P[E.RING_ENGINE] = [1.0] * n
+            P["TPd"] = [90.0] * n
+            P["Eu"] = [eta_at(i0 + x, 1) for x in range(n)]
+            P["Ed"] = [eta_at(i0 + x, -1) for x in range(n)]
+        if attributed:
+            set_inp(p.F, "Tu", p.fx(self.U), obj(p.chart, side=1, price=110.0))
+        disagree(p.F, p.Lr, self.U)
+        p.Lr["plots"]["Eu"][self.U] = 0.995
+        for J in (p.F, p.Lr):
+            P = J["plots"]
+            n = len(P["Eu"])
+            bu, bd, _, _ = E.ds_bruteforce(push_list(P, 0, n, "Eu", E.RING_WARM, E.RING_ENGINE),
+                                           push_list(P, 0, n, "Ed", E.RING_WARM, E.RING_ENGINE))
+            P["DSu"], P["DSd"] = bu, bd
+        return p
+
+    def ev(self, p, b=1013):
+        # b = warm + ring_bars: before it, F's ring holds slots the later run has not pushed by its own count
+        return p.ev(targets=E.parse_targets(self.TARGETS), ring=self.RING, ring_from=b)
+
+    def test_attributed_target_carries_the_DS_differences(self):
+        p = self.mk()
+        r = self.ev(p)
+        self.assertTrue(cause(r, self.U).startswith("P:FTu"))
+        g = r["ring"]
+        self.assertTrue(g["pass"], g["failed"])
+        self.assertTrue(r["pass"])
+        self.assertEqual(g["sigma"], {"DOL Price": 1, "TPd": 0})
+        self.assertGreater(g["ds"]["DSu"]["diff_post"] + g["ds"]["DSd"]["diff_post"], 0)
+        self.assertEqual(g["ds"]["DSu"]["attributed"], g["ds"]["DSu"]["diff_post"])
+        self.assertEqual(g["ds"]["DSd"]["attributed"], g["ds"]["DSd"]["diff_post"])
+        # before b the warm-up of the later run's own count shows as DS differences that are never compared
+        self.assertGreater(g["ds"]["DSu"]["diff_pre"], 0)
+
+    def test_b_before_warm_plus_ring_fails_C4(self):
+        # with b inside the later run's ring warm-up, F's ring holds slots the later run never pushed: C4 fails
+        g = self.ev(self.mk(), b=700)["ring"]
+        self.assertFalse(g["pass"])
+        self.assertIn("C4", g["failed"])
+
+    def test_unattributed_target_fails_C3_and_C4(self):
+        p = self.mk(attributed=False)
+        r = self.ev(p)
+        g = r["ring"]
+        self.assertFalse(r["pass"])
+        self.assertIn("C3", g["failed"])
+        self.assertIn("C4", g["failed"])
+        self.assertEqual(g["sigma"]["DOL Price"], 0)
+
+    def test_ring_needs_b_and_primary_targets(self):
+        p = self.mk()
+        with self.assertRaises(E.EvalError):
+            p.ev(targets=E.parse_targets(self.TARGETS), ring=self.RING)
+        with self.assertRaises(E.EvalError):
+            p.ev(targets=E.parse_targets("DOL Price"), ring=self.RING, ring_from=1013)
+        del p.Lr["plots"][E.RING_ENGINE]
+        with self.assertRaises(E.EvalError):
+            self.ev(p)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

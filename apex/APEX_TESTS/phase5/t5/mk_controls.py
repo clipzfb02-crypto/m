@@ -25,14 +25,17 @@ directory ($T5_MS_DIR, default $SCR/t5_ms_S<k>) and runs each with the T5 probe 
 
 The Draw Score ring controls of ARCH §20.2 R-94 (STEP_LOG "ARCHITECT RULING R-94 (2026-12-11)", item 3; S10 era
 only; built only when named). Twin: the unmodified copy. Datasets: NQ60 (the full NQ 1h file; skips 0 and 250) and
-ES5_4k (ES 5m's first 4,000 bars; skips 0, 1,000 and 1,009); BALANCED, with the T5 probe (behavioural/S10.sh B6c):
+ES5F (the full ES 5m file; skips 0, 1,000 and 1,009); BALANCED, with the T5 probe (behavioural/S10.sh B6c). R-94 allows
+ES 5m's full file or its first 4,000 bars: on the first 4,000 bars the unmodified copy fails C3 (R-67 on "Target ▼ price
+[L1]": the same 74 P bars as on the full file, 0 unattributed, but a 2.48 % share of 2,987 compared bars and 96.9 % tail
+agreement), so the stage uses the full file:
   id         variant   files            clause     planted defect
-  PC-DS1     ds1       NQ60, ES5_4k     C1         f_mInsert inserts at array.binary_search_leftmost (DOL AI-6)
-  PC-DS2     ds2       NQ60, ES5_4k     C1         f_dsCount drops the equality fix (m.get(r) < v, not <= v)
-  PC-DS3     ds3       NQ60, ES5_4k     C1         501 ring slots: the window is bar_index in [t - 500, t]
-  PC-DS4     ds4       ES5_4k           C4         lvr's ATR100 is ta.rma(ta.tr(true), 1000) (0.999^n residue)
-  PC-DS5     ds5       NQ60, ES5_4k     no-sigma   no push (both sides) on engine bars with bar_index % 7 == 0
-  PC-DS6     ds6       NQ60, ES5_4k     C4-target  the challenger count advances only when bar_index % 7 != 0
+  PC-DS1     ds1       NQ60, ES5F       C1         f_mInsert inserts at array.binary_search_leftmost (DOL AI-6)
+  PC-DS2     ds2       NQ60, ES5F       C1         f_dsCount drops the equality fix (m.get(r) < v, not <= v)
+  PC-DS3     ds3       NQ60, ES5F       C1         501 ring slots: the window is bar_index in [t - 500, t]
+  PC-DS4     ds4       ES5F             C4         lvr's ATR100 is ta.rma(ta.tr(true), 1000) (0.999^n residue)
+  PC-DS5     ds5       NQ60, ES5F       no-sigma   no push (both sides) on engine bars with bar_index % 7 == 0
+  PC-DS6     ds6       NQ60, ES5F       C4-target  the challenger count advances only when bar_index % 7 != 0
 "C4-target": C4 fails on a bar whose ring holds a target slot R-67 leaves unattributed; "no-sigma": detected on an
 unattributed DS bar whose ring holds no Sigma slot (R-94).
 
@@ -182,8 +185,8 @@ def build_ds(src):
 
 
 BOTH = ["NQ60", "ES5"]
-# R-94's control datasets: NQ 1h, the full file (skips 0 and 250), and ES 5m's first 4,000 bars (skips 0, 1,000, 1,009)
-DS_SETS = ["NQ60", "ES5_4k"]
+# R-94's control datasets: NQ 1h, the full file (skips 0 and 250), and ES 5m, the full file (skips 0, 1,000, 1,009)
+DS_SETS = ["NQ60", "ES5F"]
 DS_MANIFEST = {
     "ds1": {"role": "control", "id": "PC-DS1", "twin": "unmod", "datasets": DS_SETS, "clause": "C1",
             "defect": "ring order: the sorted mirror inserts at array.binary_search_leftmost (DOL AI-6's off-by-one)"},
@@ -191,7 +194,7 @@ DS_MANIFEST = {
             "defect": "rank: the count drops the equality fix (r, not r + 1, when the element at r equals v)"},
     "ds3": {"role": "control", "id": "PC-DS3", "twin": "unmod", "datasets": DS_SETS, "clause": "C1",
             "defect": "window: the ring keeps bar_index in [t - 500, t] (the slot of bar t - 500 leaves one bar late)"},
-    "ds4": {"role": "control", "id": "PC-DS4", "twin": "unmod", "datasets": ["ES5_4k"], "clause": "C4",
+    "ds4": {"role": "control", "id": "PC-DS4", "twin": "unmod", "datasets": ["ES5F"], "clause": "C4",
             "defect": "seed: lvr's ATR100 is ta.rma(ta.tr(true), 1000) (ES 5m only: NQ 1h does not read lvr)"},
     "ds5": {"role": "control", "id": "PC-DS5", "twin": "unmod", "datasets": DS_SETS, "clause": "no-sigma",
             "defect": "no push (both sides) on engine bars with bar_index % 7 == 0; eta* still computed and exported"},
@@ -231,7 +234,7 @@ def line_delta(a, b):
 def make(src, controls):
     """The variants to write for the named control ids (when empty: every R-67 control; the R-94 Draw Score controls
     PC-DS1 ... PC-DS6 only when named): {variant: (text, manifest entry)}. The unmodified copy's datasets are those of
-    the stages built (R-67: NQ60, ES5; R-94: NQ60, ES5_4k)."""
+    the stages built (R-67: NQ60, ES5; R-94: NQ60, ES5F)."""
     allm = dict(MANIFEST)
     allm.update(DS_MANIFEST)
     ids = {v["id"]: k for k, v in allm.items() if v["role"] == "control"}

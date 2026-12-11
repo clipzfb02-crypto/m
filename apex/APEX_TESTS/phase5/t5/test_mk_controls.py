@@ -187,5 +187,100 @@ class TestCli(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(out, "manifest.json")))
 
 
+
+DS_IDS = ["PC-DS1", "PC-DS2", "PC-DS3", "PC-DS4", "PC-DS5", "PC-DS6"]
+
+
+class TestBuildDS(unittest.TestCase):
+    """R-94's Draw Score ring controls (STEP_LOG "ARCHITECT RULING R-94 (2026-12-11)", work list item 3)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = read(ENGINE)
+        cls.files = M.build_ds(cls.src)
+
+    def test_every_ds_control_is_built(self):
+        self.assertEqual(sorted(self.files), sorted(M.DS_MANIFEST))
+        self.assertEqual(sorted(v["id"] for v in M.DS_MANIFEST.values()), DS_IDS)
+
+    def test_manifest_clauses_and_datasets(self):
+        want = {"ds1": "C1", "ds2": "C1", "ds3": "C1", "ds4": "C4", "ds5": "no-sigma", "ds6": "C4-target"}
+        for k, c in want.items():
+            ent = M.DS_MANIFEST[k]
+            self.assertEqual((ent["role"], ent["twin"], ent["clause"]), ("control", "unmod", c), k)
+            self.assertEqual(ent["datasets"], ["ES5F"] if k == "ds4" else ["NQ60", "ES5F"], k)
+
+    def test_each_control_differs_only_by_its_planted_lines(self):
+        want = {"ds1": (1, 1), "ds2": (1, 1), "ds3": (3, 3), "ds4": (2, 1), "ds5": (1, 1), "ds6": (1, 1)}
+        for k, text in self.files.items():
+            self.assertEqual(M.line_delta(self.src, text), want[k], k)
+            for ln in planted(self.src, text):
+                self.assertIn("PLANTED " + M.DS_MANIFEST[k]["id"] + " ", ln, k)
+
+    def test_planted_text(self):
+        f = self.files
+        self.assertIn("m.binary_search_leftmost(v)  // PLANTED PC-DS1", f["ds1"])
+        self.assertIn("        if m.get(r) < v  // PLANTED PC-DS2", f["ds2"])
+        self.assertEqual(f["ds3"].count("array.new<float>(DS_RING + 1, na)  // PLANTED PC-DS3"), 2)
+        self.assertIn("m17.head := (m17.head + 1) % (DS_RING + 1)  // PLANTED PC-DS3", f["ds3"])
+        self.assertIn("float pcA1k  = ta.rma(trB, 1000)  // PLANTED PC-DS4", f["ds4"])
+        self.assertIn("math.log(atr14 / pcA1k) : na  // PLANTED PC-DS4", f["ds4"])
+        self.assertIn("f_dsSlot(bar_index % 7 == 0 ? na : m17.eUp, bar_index % 7 == 0 ? na : m17.eDn)  // PLANTED PC-DS5",
+                      f["ds5"])
+        self.assertIn("(bar_index % 7 != 0 ? ch + 1 : ch) : 1  // PLANTED PC-DS6", f["ds6"])
+
+    def test_s9_base_and_planted_base_stop(self):
+        with self.assertRaises(M.AnchorError):
+            M.build_ds(read(S9SNAP))
+        with self.assertRaises(M.AnchorError):
+            M.build_ds(self.src + "\n// PLANTED leftover\n")
+
+    def test_missing_anchor_stops(self):
+        with self.assertRaises(M.AnchorError):
+            M.build_ds(self.src.replace("        if m.get(r) <= v\n", "        if v >= m.get(r)\n"))
+
+
+class TestCliDS(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def man(self, out):
+        with open(os.path.join(out, "manifest.json")) as f:
+            return json.load(f)
+
+    def test_ds_controls_only_when_named(self):
+        out = os.path.join(self.dir, "ds")
+        self.assertEqual(M.main(["--base", ENGINE, "--out", out, "--controls", ",".join(DS_IDS)]), 0)
+        m = self.man(out)
+        self.assertEqual(sorted(m["variants"]), sorted(["unmod"] + list(M.DS_MANIFEST)))
+        self.assertEqual(m["variants"]["unmod"]["datasets"], ["NQ60", "ES5F"])
+        self.assertEqual(m["variants"]["unmod"]["sha256"], m["base_sha256"])
+        self.assertEqual(m["variants"]["ds6"]["clause"], "C4-target")
+        for k, v in m["variants"].items():
+            self.assertEqual(v["sha256"], hashlib.sha256(read(v["file"]).encode()).hexdigest(), k)
+
+    def test_default_build_has_no_ds_control(self):
+        out = os.path.join(self.dir, "all")
+        self.assertEqual(M.main(["--base", ENGINE, "--out", out]), 0)
+        m = self.man(out)
+        self.assertFalse(set(m["variants"]) & set(M.DS_MANIFEST))
+        self.assertEqual(m["variants"]["unmod"]["datasets"], ["NQ60", "ES5"])
+
+    def test_mixed_stages_merge_the_unmod_datasets(self):
+        out = os.path.join(self.dir, "mix")
+        self.assertEqual(M.main(["--base", ENGINE, "--out", out, "--controls", "PC-1,PC-DS2"]), 0)
+        m = self.man(out)
+        self.assertEqual(sorted(m["variants"]), ["ds2", "pc1", "unmod"])
+        self.assertEqual(m["variants"]["unmod"]["datasets"], ["NQ60", "ES5", "ES5F"])
+
+    def test_ds_controls_on_the_s9_base_fail(self):
+        out = os.path.join(self.dir, "s9")
+        self.assertEqual(M.main(["--base", S9SNAP, "--out", out, "--controls", "PC-DS1"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
