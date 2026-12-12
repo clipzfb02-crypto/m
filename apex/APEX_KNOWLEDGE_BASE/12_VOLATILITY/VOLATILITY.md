@@ -78,7 +78,7 @@ marker eligibility (§8 G); (iv) the definition differences and which governs (�
 | 4 | How big is the intraday clock? | ES 5m variance at 09:30 is 4.67× the day mean and 0.20× at 23:30; NQ 6.17×. On 5m a 30-minute time-of-day table explains the next-H absolute range 3.6-7× better than any volatility state. | [study: quant_pot via atlas 09]; [E4 R10.2] |
 | 5 | Is a volatility regime label informative? | Weakly. Hys-B states persist 1.4-3.1× longer than shuffled data, but beyond time of day they add 0 to +0.043 R² (1h H = 20 only, Holm fails). The label is display and gate input, not a forecaster. | [E4 §5.1, R10.2]; [LEDGER row 97, 105] |
 | 6 | Does compression predict a breakout or its direction? | No. Compression → expansion range ratios (1.10-1.18 in ATR14 units) equal the random-walk figure (1.13); no OOS difference in failure or follow-through. | [atlas 09 R6-T7]; [E4 R3]; [LEDGER row 99-100] |
-| 7 | What does a shock bar (TR ≥ 3·ATR14[1]) tell? | Bigger forward ranges (+15 to +36% intraday) and cone under-coverage for some bars; no stable direction (+0.16 ATR on 5m, −0.27 on 1H index futures). Intraday the raw rule is partly a clock detector: 23-32% of 5m shocks fall in the 09:30 slot, and the H/4 window removes 13.5-16% of 5m bars and 27-33% of 1h bars at H = 60. | [atlas 09]; [E17 B3]; **[V1-chk]** |
+| 7 | What does a shock bar (TR ≥ 3·ATR14[1]) tell? | Bigger forward ranges (+15 to +36% intraday) and cone under-coverage for some bars; no stable direction (+0.16 ATR on 5m, −0.27 on 1H index futures). Intraday the raw rule is partly a clock detector: 23-32% of 5m shocks fall in the 09:30 slot, and the H/4 window removes 13.5-16% of CME 5m bars (19.5% on BTC 5m) and 27-33% of 1h bars at H = 60. | [atlas 09]; [E17 B3]; **[V1-chk]** |
 | 8 | How large are scheduled-event variances? | Release minute 18-40× the control-day variance on NQ; the release hour 3.4-4.0×. Multipliers must be stated in variance (range squared). | [K5-T2]; [study: ict_time §0 item 8] |
 | 9 | Does implied volatility help? | Second-order intraday (+0.3 to +1.6% log-loss when blended with a clock-aware realised level); larger at daily horizons; raw IV overstates touch probability (VRP). No options data in the lab beyond VIX-family dailies. | [study: x1_implied_vol §0]; [LEDGER row 107] |
 | 10 | Is ATR a valid long-horizon forecast? | Only through the cone's empirical residual quantiles, which do not assume √H scaling; variance mean-reverts (GARCH weight w_H), and the cone's coverage fails on CME 5m-1h at H ≥ 40, so the status is capped at PROVISIONAL there. | [MATH F-37]; [ARCH A-44] |
@@ -504,7 +504,7 @@ Not built as inputs. KB06 §13 owns the range box as a structure object.
 - BBW "compression" is barely more persistent than shuffled data (dwell 16.0 vs 15.3 on 1h) and the least informative
   state [E4 §5.1; LEDGER row 99]. [L2]
 - E16 EX_COMPRESS (BBW percentile ≤ 20, then a 20-bar breakout; FAST, structural target, H = 24, BASE costs): DEV
-  1h 991 trades, hit 0.403, net −0.066 R [−0.149, +0.024], edge over a matched random entry −0.014 R [−0.092, +0.068];
+  1h 1,210 trades, hit 0.426, net −0.028 R [−0.091, +0.036], edge over a matched random entry +0.031 R [−0.038, +0.100];
   TEST 1h 468 trades, net −0.127 R [−0.233, −0.025], edge +0.007 R [−0.096, +0.111], verdict DROP; the 5m and 15m
   families are also null on edge [E16 appendix T.1]. [L2]
 - Direction after compression breakouts flips sign with the definition of compression [atlas 09 §6]. [L2]
@@ -619,8 +619,10 @@ scheduled specifically for the window length. Proposed in §14 Q3: E17 B3's cove
 deseasonalised) and by TF, on fresh data.
 
 ### J. APEX integration
-M09 (shock, shockAge, validity flag) → M16 (label), M20 (cone status), M23 (V check), M26 (chips). CONTEXT-ONLY:
-widens nothing directly, blocks new markers for ⌈H/4⌉ bars, never sets direction [LEDGER row 101].
+M09 (shock, shockAge, validity flag) → M16 (label), M20 (cone status), M23 (V check), M26 (chips). CONTEXT-ONLY
+[LEDGER row 101]: blocks new markers for ⌈H/4⌉ bars and never sets direction; it widens nothing directly, because the
+cone re-anchors and the shock is a reason code only [ARCH line 719, §12 line 920]. LEDGER row 101's note "widens the
+cone and feeds tradeability" is superseded by ARCH on this point (D6, §12).
 
 ### K. Sources
 [MATH F-20]; [ARCH line 719, §12 line 920, R-86]; [E17 B3, B4]; [atlas 09 abnormal-move entry, R6-T2, R6-T7];
@@ -693,7 +695,8 @@ the IV curve across maturities is the term structure, across strikes the skew (s
 
 ### B. Foundation
 Poon & Granger (2003) review: IV beats historical models in most of 93 studies; VIX1D beats HAR at one day (Albers
-2025); Carr & Wu (2009) on the VRP [PR/PRE, study-verified via x1_implied_vol and atlas 09 §9].
+2025); Carr & Wu (2009) on the VRP [PR, study-verified via x1_implied_vol and atlas 09 §9; Albers and Carr & Wu
+search-verified in the Phase 3b review].
 
 ### C. Mechanism
 IV is a risk-neutral expectation plus a premium, so raw IV overstates realised variance; when the term structure
@@ -790,7 +793,7 @@ M02 → all modules. INCLUDE-CORE.
 | D3 | Shock definition | Atlas 09: deseasonalised robust log-TR z ≥ adaptive Z* (floor 3); "deseasonalise first, else every session open is abnormal" | F-20: raw TR ≥ 3·A[1]; window ⌈H/4⌉ | ARCH. **[V1-chk]** quantifies the difference (§8 G) |
 | D4 | Volatility state rule | Atlas 09 #4: z of ln(L_f/L_s), ±0.43 / ±0.30, dwell 3 | E4 Hys-B on pct_ds (≤ 1h) / pct_raw (> 1h), C-01 resolved | ARCH; the z-axis is RT-1 only |
 | D5 | Number of regime states | Spec §9.1: seven states (extremely low … extreme, transitioning) | vState has four values; π and g carry the continuous information | ARCH (E4: the continuous value beats any discretisation) |
-| D6 | Cone widening after shocks | Atlas 09: gate widening per TF by VOL-X5; "the 1H effect is too small to justify it" | F-20 blocks new markers for ⌈H/4⌉ bars on every TF; the cone re-anchors but is not widened | ARCH |
+| D6 | Cone widening after shocks | Atlas 09: gate widening per TF by VOL-X5; "the 1H effect is too small to justify it". LEDGER row 101 note: "widens the cone and feeds tradeability" | F-20 blocks new markers for ⌈H/4⌉ bars on every TF; the cone re-anchors but is not widened | ARCH |
 
 ---
 
@@ -813,7 +816,8 @@ M02 → all modules. INCLUDE-CORE.
 2. **RT-7:** does a causal clock factor in the reach level improve fresh-data calibration enough to turn A-8 ON?
 3. **Shock window (new, from [V1-chk]):** which rule (raw F-20 or slot-deseasonalised) better predicts cone
    under-coverage, by TF and H, on fresh data? Is a 15-bar window on 1h at H = 60, which removes 27-33% of 1h bars,
-   supported by any 1h under-coverage measurement (E17 B3 reports −1 pp at 1h H = 20 and nothing at 1h H = 60)?
+   supported by any 1h under-coverage measurement (E17 B3 reports −1 pp at 1h H = 20 and +0.3 pp, i.e. no
+   under-coverage, at 1h H = 60)?
 4. Does the cone's PROVISIONAL cap (A-44) lift on fresh CME data (VP-D4), and is the failure a clock effect (fixable
    by a clock-keyed ring) or a fat-tail effect?
 5. Is vol-of-vol widening of the cone useful (untested; LEDGER row 107)?
@@ -851,10 +855,12 @@ study-verified]
 - Hamilton, J. D. (1989). *Econometrica* 57(2). [PR, study-verified]
 - Poon, S.-H. & Granger, C. W. J. (2003). Forecasting volatility in financial markets: a review. *Journal of Economic
   Literature* 41(2). [PR, study-verified]
-- Carr, P. & Wu, L. (2009). Variance risk premiums. *Review of Financial Studies* 22(3). [PR, study-verified]
-
-**Preprint / working paper:** Albers (2025), VIX1D vs HAR [PRE, study-verified via x1_implied_vol; bibliographic detail
-in that report].
+- Carr, P. & Wu, L. (2009). Variance risk premiums. *Review of Financial Studies* 22(3), 1311-1341. [PR,
+  study-verified; search-verified in the Phase 3b review]
+- Albers, S. (2025). A new star is born: does the VIX1D render common volatility forecasting models for the US equity
+  market obsolete? *Journal of Futures Markets* 45(11), 2092-2108. [PR, study-verified via x1_implied_vol;
+  search-verified in the Phase 3b review. Earlier drafts of this document listed it as a preprint; the SSRN version
+  (2023) was the working paper]
 
 **Practitioner:** Crabel, T. (1990). *Day Trading with Short Term Price Patterns and Opening Range Breakout* (NR7)
 [PH, study-verified]; the TTM squeeze (Carter) [PH, unverified: atlas 09 §9 lists the original specification as

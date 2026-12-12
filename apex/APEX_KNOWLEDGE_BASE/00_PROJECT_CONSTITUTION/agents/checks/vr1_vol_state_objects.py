@@ -27,8 +27,9 @@ Simplifications against the built engine (stated, not hidden): slot tables are w
 the occurrence key is (home-zone calendar date, slot); data are loaded as stored (no clean, no roll repair), as
 in KB12 check V1; no engine-bar / dataOK gating.
 
-Run from the repository root with the scratchpad venv used by the other checks:
-  /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python \
+Run from the repository root (any Python 3 with numpy and pandas; the Phase 3b review re-ran it this way and got a
+byte-identical output):
+  python3 -I \
       apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/vr1_vol_state_objects.py \
       > apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/vr1_vol_state_objects.out.txt
 Data: apex/validation/data (git-ignored), apexdata.load(sym, tf).

@@ -46,7 +46,7 @@ This document adds four things that only a cross-cutting role can give:
 | Evidence level **L1-L5** | Spec ∞ §1.3: L1 observed market data; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact |
 | Number types **K1-K4, R** | ARCH §7.1: K1 heuristic score; K2 rank; K3 uncalibrated or research-calibrated model estimate; K4 calibrated probability after the gate; R realised rate |
 | Source class | [PR] peer-reviewed; [PRE] preprint or working paper; [DOC] official documentation; [EDU] educational or book; [PH] practitioner hypothesis |
-| Verification | *atlas-verified*, *study-verified*, *search-verified* (checked by the citing document named); *as recorded* (cited by an internal document, not re-checked here); *unverified*. No web search was run for this document |
+| Verification | *atlas-verified*, *study-verified*, *search-verified* (checked by the citing document named); *as recorded* (cited by an internal document, not re-checked here); *unverified*. No web search was run when this document was written; the Phase 3b review later search-verified the §15 items marked so |
 | Tags | [E4 R2] experiment section; [E4 R10.2] its red-team section; [atlas 09 entry]; [atlas 09 R6-T7] an atlas test; [K1-T3c] KB17 test; [KB12 §8]; [LEDGER row 97]; [ARCH R-86] ruling in ARCH §20.2; [ARCH A-8] deviation in ARCH §20; [MATH F-18]; [VP RT-1] `33_VALIDATION/VALIDATION_PLAN.md`; [study: quant_regime §0]; **[V1-chk]** KB12's check; **[VR1]** this document's check |
 | Symbols | TR true range; A = ATR14 and Ā = ATR100 (Wilder RMA); lvr = ln(A/Ā); u = √(A·Ā); π_ds the deseasonalised percentile (F-17); π_raw = percentrank(A, 500) (F-16); ψ = percentrank(A/C, 500) and g its tercile (F-19); vState ∈ {WARMUP −1, COMPRESSED 0, NORMAL 1, EXPANDED 2} [ARCH R-73]; H horizon in bars; η² the between-slot share of a variable's variance (§10) |
 
@@ -443,8 +443,9 @@ shown are not withdrawn on a shock [KB12 §8 F].
 ### H. Failure
 - A roll, a spliced contract or a bad print looks like a shock; M01's GAP flag must run first.
 - On CME the 09:30 cash open and the 18:00 reopen fire the raw rule on ordinary days [V1-chk].
-- The 1h window rests on the weakest evidence: −1 pp under-coverage at 1h H = 20 and none measured at 1h H = 60, yet
-  the H = 60 window removes about a third of 1h bars [KB12 §8 G item 5; VR1].
+- The 1h window rests on the weakest evidence: −1 pp under-coverage at 1h H = 20 and none at 1h H = 60 (+0.3 pp, the
+  re-anchored cone covered slightly better after shocks [E17 B3]), yet the H = 60 window removes about a third of 1h
+  bars [KB12 §8 G item 5; VR1].
 - The direction of a shock is not stable: same months, opposite signs on 5m and 1h. No directional use is defensible.
 
 ### I. Validation
@@ -453,7 +454,9 @@ which rule, raw or deseasonalised, better predicts cone under-coverage by TF and
 
 ### J. APEX integration
 **M09** (shock, shockAge, validity flag) → **M16** ("abnormal"), **M20** (cone status), **M23** (V check), **M26**
-(chips). CONTEXT-ONLY: blocks new markers for ⌈H/4⌉ bars, widens nothing, never sets direction [LEDGER row 101].
+(chips). CONTEXT-ONLY [LEDGER row 101]: blocks new markers for ⌈H/4⌉ bars and never sets direction. It widens
+nothing: the cone re-anchors and the shock is a reason code only [ARCH §12.2 V check, §9.5 withdrawal table]. LEDGER
+row 101's note "widens the cone and feeds tradeability" is superseded on this point (D15, §13).
 
 ### K. Sources
 [MATH F-20]; [ARCH §12.2, R-86]; [E17 B3, B4]; [atlas 09 abnormal-move entry, R6-T2, R6-T7]; [LEDGER row 101];
@@ -684,7 +687,7 @@ is used and nothing is fitted. All results are descriptive. [L2]
 
 **What was run.** From the repository root:
 ```
-/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python \
+python3 -I \
     apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/vr1_vol_state_objects.py \
     > apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/vr1_vol_state_objects.out.txt
 ```
@@ -834,6 +837,7 @@ an earlier text.
 | D12 | Conditioning of the forward distribution | Spec ∞ §9.3: on regime, recent volatility, trend, momentum, session, horizon | The cone conditions on g and H; the prior on lvr (RESEARCH cell) and d; no trend, momentum or explicit session term | ARCH | E9 (0/38), E4 R5, ARCH A-8; session enters calibration only through clause (e′) |
 | D13 | The default state definition in E4 | E4 §6.1 "Definition": the raw ATR14 percentile; the deseasonalised variant "slightly better" intraday | π_ds on ≤ 1h [ARCH §6.3] | ARCH | Follows E4's own R10 note ("prefer the deseasonalised variant intraday"); not a real conflict |
 | D14 | The shock → normalisation state (spec ∞ §13.2) | KB17 §5 J: the ratio of fast to slow *deseasonalised* levels, L_f/L_s, is the measurable state; M16 may threshold it once TS-V7-style calibration and tests support it | No normalisation label; lvr = ln(A/Ā) is raw (MATH F-03) and is not thresholded | ARCH | [VR1]: on CME 5m lvr is 35-77% time of day (64% ES, 77% NQ), so it mixes the session's decay after the open with decay after a shock (§6 D) |
+| D15 | What a shock does to the cone | LEDGER row 101 note: the shock flag "widens the cone and feeds tradeability" | The cone re-anchors and is not widened; a shock is a reason code (no withdrawal) and blocks new markers for ⌈H/4⌉ bars [ARCH §12.2, §9.5 withdrawal table; MATH F-20] | ARCH (supersedes the ledger) | Same as KB12 D6. E17 B3's under-coverage is why markers wait, not a widening rule |
 
 ---
 
@@ -843,7 +847,7 @@ an earlier text.
 |---|---|---|---|
 | U1 | Does the deseasonalised z-axis dominate Hys-B on persistence and reach-level information? | VP RT-1 / VOL-X11 | v1 changes only if Hys-B is dominated |
 | U2 | Does an explicit clock factor (or the clock unit V(H)) improve fresh-data calibration over ATR14 + lvr? | VP RT-7; KB17 TS-V4; VOL-X1 | D1, D2; and whether lvr already captures it (§3 H) |
-| U3 | Which shock rule (raw or slot-deseasonalised) better predicts cone under-coverage, by TF and H? Is a 15-bar window on 1h at H = 60, which removes 27-33% of 1h bars, supported by any 1h measurement? | KB12 §14 Q3 (proposed; not scheduled) | The 1h window rests on −1 pp at H = 20 only |
+| U3 | Which shock rule (raw or slot-deseasonalised) better predicts cone under-coverage, by TF and H? Is a 15-bar window on 1h at H = 60, which removes 27-33% of 1h bars, supported by any 1h measurement? | KB12 §14 Q3 (proposed; not scheduled) | The 1h window rests on −1 pp at H = 20; at 1h H = 60 E17 B3 found no under-coverage (+0.3 pp) |
 | U4 | Is the EXPANDED block still useful under the **shipped** prior? E4's ±4-8 pp state bias was measured with the ATR14 unit; the RESEARCH cell already contains lvr | §11 row 15 (state-split audit of the shipped prior) | About a quarter of bars are blocked by construction |
 | U5 | Is the raw tercile, the deseasonalised state or the origin's time-of-day slot the better cone-ring key? Is the CME 5m-1h coverage failure at H ≥ 40 (ARCH A-44) partly a clock effect, given that a 60-bar 5m window spans several session phases while g is keyed at the origin? (hypothesis, L5) | VP-D4 split by origin slot (§11 row 16); KB12 §14 Q4 | The PROVISIONAL cap lifts only on VP-D4 evidence |
 | U6 | Would hysteresis on g change cone coverage or FQS? g changes 34-93 times per 1,000 bars and Q_reg = 0.8 holds on 24-60% of bars at H = 60 | not scheduled | FQS is K1 display; the ring switch moves the band |
@@ -873,32 +877,36 @@ an earlier text.
 - Engle, R. F. (1982). *Econometrica* 50(4), 987-1007. [atlas-verified]
 - Bollerslev, T. (1986). *Journal of Econometrics* 31(3), 307-327. [atlas-verified]
 - Patton, A. J. (2011). Volatility forecast comparison using imperfect volatility proxies. *Journal of Econometrics*
-  160(1), 246-256. [atlas-verified]
+  160(1), 246-256. [atlas-verified; search-verified in the Phase 3b review]
 - Andersen, T. G. & Bollerslev, T. (1997). Intraday periodicity and volatility persistence in financial markets.
   *Journal of Empirical Finance* 4. [study-verified]
 - Engle, R. F. & Sokalska, M. E. (2012). Forecasting intraday volatility in the US equity market. *Journal of
-  Financial Econometrics* 10(1). [study-verified]
+  Financial Econometrics* 10(1), 54-83. [study-verified; search-verified in the Phase 3b review]
 - Ederington, L. H. & Lee, J. H. (1993). How markets process information: news releases and volatility. *Journal of
-  Finance* 48(4). [study-verified]
+  Finance* 48(4), 1161-1191. [study-verified; search-verified in the Phase 3b review]
 - Corsi, F. (2009). A simple approximate long-memory model of realized volatility. *Journal of Financial
   Econometrics* 7(2). [study-verified]
 - Ding, Z., Granger, C. W. J. & Engle, R. F. (1993). A long memory property of stock market returns and a new model.
   *Journal of Empirical Finance* 1(1). [search-verified by KB17: bibliographic record only]
 - Lamoureux, C. G. & Lastrapes, W. D. (1990). Persistence in variance, structural change, and the GARCH model.
-  *Journal of Business & Economic Statistics* 8(2). [opened by KB17: abstract]
+  *Journal of Business & Economic Statistics* 8(2), 225-234. [opened by KB17: abstract; search-verified in the Phase 3b
+  review]
 - Diebold, F. X. & Inoue, A. (2001). Long memory and regime switching. *Journal of Econometrics* 105(1).
   [search-verified by KB17]
 - Hamilton, J. D. (1989). *Econometrica* 57(2). [study-verified; opened by KB17: excerpt]
 - Nystrup, P., Kolm, P. N. & Lindström, E. (2020). Greedy online classification of persistent market states using
-  realized intraday volatility features. *Journal of Financial Data Science* 2(3). [study-verified]
-- Lo, A. W. & MacKinlay, A. C. (1988). *Review of Financial Studies* 1(1). [study-verified]
+  realized intraday volatility features. *Journal of Financial Data Science* 2(3), 25-39. [study-verified;
+  search-verified in the Phase 3b review]
+- Lo, A. W. & MacKinlay, A. C. (1988). *Review of Financial Studies* 1(1), 41-66. [study-verified; search-verified in
+  the Phase 3b review]
 - LeBaron, B. (1992). *Journal of Business* 65(2). [study-verified via atlas 10]
 - Campbell, J. Y., Grossman, S. J. & Wang, J. (1993). *Quarterly Journal of Economics* 108(4). [study-verified via
   atlas 10]
 
 **Preprints and working papers:**
-- Safari & Schmidhuber (2025), arXiv:2501.16772. [study-verified]
-- Kurth, Eisler, Rej & Bouchaud (2026), arXiv:2607.01550. [study-verified]
+- Safari & Schmidhuber (2025), arXiv:2501.16772. [study-verified; search-verified in the Phase 3b review, which also
+  found it indexed as published in *Physica A* 675 (2025); the published version was not read]
+- Kurth, Eisler, Rej & Bouchaud (2026), arXiv:2607.01550. [study-verified; search-verified in the Phase 3b review]
 
 **Official documentation:**
 - Pine Script v6 reference: `ta.tr`, `ta.atr`, `ta.rma`, `ta.percentrank`, `request.security`. [atlas-verified via

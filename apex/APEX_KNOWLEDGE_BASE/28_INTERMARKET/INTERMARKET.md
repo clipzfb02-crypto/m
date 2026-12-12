@@ -367,7 +367,7 @@ Whether one market's returns lead another's by one or more bars. [L2]
 ### B. Foundation
 At tick scale the most liquid venue leads related instruments, but predicting the lagger's next mid-quote (60.3-63.6%
 vs 56.7-59% from its own autocorrelation) loses −2.73 to −3.44 bp per trade to the spread (Huth & Abergel 2014,
-arXiv:1111.7103) [PRE, study-verified]. Market-wide order-imbalance predictability shrank from ≤ 30 minutes (1996) to
+*Journal of Empirical Finance* 26; arXiv:1111.7103) [PR, study-verified]. Market-wide order-imbalance predictability shrank from ≤ 30 minutes (1996) to
 ≤ 5 minutes (2002) (Chordia, Roll & Subrahmanyam 2005, *Journal of Financial Economics*) [PR, study-verified].
 
 ### C. Mechanism
@@ -402,7 +402,7 @@ Done (E11 C1).
 Not used, because E11 C1 found no out-of-sample predictive value (ARCH §0 intermarket row; REG INT-03 evidence).
 
 ### K. Sources
-Huth & Abergel (2014) [PRE, study-verified]; Chordia, Roll & Subrahmanyam (2005) [PR, study-verified]; [atlas 15 I6,
+Huth & Abergel (2014) [PR, study-verified]; Chordia, Roll & Subrahmanyam (2005) [PR, study-verified]; [atlas 15 I6,
 R7-T1/T1d]; [E11 C1].
 
 ---
@@ -654,17 +654,19 @@ of chart bars.
 - Forbes, K. J. & Rigobon, R. (2002). No contagion, only interdependence: measuring stock market comovements.
   *Journal of Finance* 57(5), 2223-2261. [PR, verified in KB29 §4]
 - Chordia, T., Roll, R. & Subrahmanyam, A. (2005). Evidence on the speed of convergence to market efficiency.
-  *Journal of Financial Economics*. [PR, study-verified: x1_internals]
+  *Journal of Financial Economics* 76(2), 271-292. [PR, study-verified: x1_internals; search-verified in the Phase 3b
+  review]
 - Gatev, E., Goetzmann, W. N. & Rouwenhorst, K. G. (2006). Pairs trading: performance of a relative-value arbitrage
-  rule. *Review of Financial Studies* 19(3). [PR, study-verified]
-- Do, B. & Faff, R. (2010). Does simple pairs trading still work? *Financial Analysts Journal*. [PR, study-verified]
+  rule. *Review of Financial Studies* 19(3), 797-827. [PR, study-verified; search-verified in the Phase 3b review]
+- Do, B. & Faff, R. (2010). Does simple pairs trading still work? *Financial Analysts Journal* 66(4), 83-95. [PR,
+  study-verified; search-verified in the Phase 3b review]
 - Brown, G. W. & Cliff, M. T. (2004). Investor sentiment and the near-term stock market. *Journal of Empirical
-  Finance*. [PR, study-verified]
+  Finance* 11(1), 1-27. [PR, study-verified; search-verified in the Phase 3b review]
 - Wang, Y.-H., Keswani, A. & Taylor, S. J. (2006). The relationships between sentiment, returns and volatility.
   *International Journal of Forecasting*. [PR, study-verified]
-
-**Preprints:** Huth, N. & Abergel, F. (2014), High frequency lead/lag relationships: empirical facts, arXiv:1111.7103
-[PRE, study-verified].
+- Huth, N. & Abergel, F. (2014). High frequency lead/lag relationships: empirical facts. *Journal of Empirical
+  Finance* 26, 41-58; preprint arXiv:1111.7103. [PR, study-verified; journal version search-verified in the Phase 3b
+  review via a citing reference list. Earlier drafts of this document listed it as a preprint only]
 
 **Official documentation:** Pine Script v6 manual, "Other timeframes and data" (gaps, lookahead, data feeds) and
 "Repainting"; reference for `request.security`, `ta.correlation` [DOC, atlas-verified via the local mirror]; ICE US

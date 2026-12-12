@@ -252,7 +252,7 @@ Wilder (1978) [EDU, study-verified]; Pine v6 reference [DOC]; [atlas 10 §3, §4
 ### B. Foundation
 The variance of a mean of K equicorrelated votes is σ²(1 + (K − 1)ρ̄)/K, so the effective number of independent votes
 is N_eff = K/(1 + (K − 1)ρ̄) (the Kish-type design effect; the same algebra appears for timeframe rows in MATH F-27
-and KB28 §3). Naive Bayes, which adds the log-odds of each vote, overcounts by about K/N_eff. [L2]
+and KB28 §4). Naive Bayes, which adds the log-odds of each vote, overcounts by about K/N_eff. [L2]
 
 ### C. Mechanism
 Correlated votes agree most of the time for mechanical reasons (shared kernels), so agreement is frequent and carries
@@ -274,8 +274,9 @@ not carried forward [atlas 10 §4.3].
 - N_eff ≈ 1.9-2.0 of 10 in every dataset; all 10 agree on 24.5-29.6% of OOS bars (76-144× independence). [L2]
 - The realised hit rate is flat in abs(S): S = 10 is no better than S = 1. [L2]
 - The naive-Bayes "probability" ranges 0.05-0.81 while realised hit rates stay within 0.35-0.57 [E9 D4]. [L2]
-- R10: only the design-effect-corrected overconfidence counts are valid (6/15 and 9/15 at H = 20/60), because the
-  plain Wilson interval ignores the outcome overlap (design effect 7-34); the robust findings need no interval. [L2]
+- R10: only the design-effect-corrected overconfidence counts are valid, because the plain Wilson interval ignores
+  the outcome overlap (design effect 7-34); the robust findings need no interval. The registered rule gives 3/15 and
+  4/15 overconfident cells at H = 20/60; 6/15 and 9/15 are the exploratory sign-agnostic X3 counts [E9 B7 (b), R10]. [L2]
 - E9 B7 (d): mixing momentum votes with DOL evidence turns the composite into a trend gauge [E9 D4 rule 3]. [L2]
 
 ### H. Failure
@@ -286,7 +287,7 @@ Done.
 
 ### J. APEX integration
 Not used. Engine rule: confidence comes from calibration (M21), never from agreement counts [E9 D4 rule 4]. The same
-principle governs timeframe agreement (KB28 §3: n_eff,rows ≈ 2.05-2.15 of 3; F-27).
+principle governs timeframe agreement (KB28 §4: n_eff,rows ≈ 2.05-2.15 of 3; F-27).
 
 ### K. Sources
 [E9 T5, D4, R10]; [atlas 10 §4.3]; [MATH F-27]; [LEDGER row 90].
@@ -379,7 +380,7 @@ E9 (15 datasets); E16 (CME and BTC families, 59 setup × TF cells overall).
 
 ### F. Implementation
 None. A pivot must be confirmed before a divergence is known; computing it at the swing bar is look-ahead (the public
-SMT study in KB28 §6 shows the same artefact).
+SMT study in KB28 §7 shows the same artefact).
 
 ### G. Reliability — results
 - 0 of 12 pre-registered tests pass; on CME confirmed-pivot divergences reverse first 50.5% of the time vs 50.2% for
@@ -499,7 +500,7 @@ M08 → M16 label, M26 export. CONTEXT-ONLY, weight 0 [ARCH row 08; LEDGER row 9
 only"]. The definition used is F-21 (§12 D1).
 
 ### K. Sources
-Kaufman [PH, study-verified]; Lo & MacKinlay (1988) [PR, unverified in KB17's session]; [E4 R5, §5.5, §6.5]; [MATH
+Kaufman [PH, study-verified]; Lo & MacKinlay (1988) [PR, search-verified in the Phase 3b review]; [E4 R5, §5.5, §6.5]; [MATH
 F-21, AI-15]; [ARCH row 08, R-80]; [LEDGER rows 93, 102, 103]; [atlas 09 efficiency entry, #7]; **[M1-chk]**.
 
 ---
@@ -539,7 +540,7 @@ Intraday: r_last30 = β·r_first30 + ε per session [atlas 10 TSMOM and intraday
 Literature samples above; atlas R6-T4 daily SPX/NDX 1999-2018 (effectively one sample).
 
 ### F. Implementation
-TSMOM on an intraday chart would need a daily request with `[1]` and `lookahead_on` (KB28 §2). Not built.
+TSMOM on an intraday chart would need a daily request with `[1]` and `lookahead_on` (KB28 §3). Not built.
 
 ### G. Reliability — results
 - R6-T4: daily slow-trend ICs +0.049 to +0.068 on SPX/NDX, consistent with TSMOM [atlas 10]. [L2]
@@ -720,12 +721,14 @@ sign in both splits, all negative edges [E16 B.10]. Decision: no regime-adaptive
 - Li, Z., Sakkas, A. & Urquhart, A. (2022). Intraday time series momentum: global evidence and links to market
   characteristics. *Journal of Financial Markets* 57. [PR, study-verified]
 - Lo, A. W. & MacKinlay, A. C. (1988). Stock market prices do not follow random walks: evidence from a simple
-  specification test. *Review of Financial Studies* 1(1). [PR, unverified in KB17's session]
+  specification test. *Review of Financial Studies* 1(1), 41-66. [PR, search-verified in the Phase 3b review]
 - Efron, B. & Morris, C. (1975). Data analysis using Stein's estimator and its generalizations. *Journal of the
   American Statistical Association* 70. [PR, study-verified: quant_pot "Efron & Morris 1975 JASA 70"]
 
 **Preprints:** Kurth, Eisler, Rej & Bouchaud (2026), arXiv:2607.01550; Mesfin (2026), arXiv:2605.04004; Safari &
-Schmidhuber (2025), arXiv:2501.16772 [PRE, study-verified via quant_regime].
+Schmidhuber (2025), arXiv:2501.16772 [PRE, study-verified via quant_regime; the Phase 3b review found it indexed as
+published in *Physica A* 675 (2025), not re-read in that version]. The arXiv numbers and titles of all three were
+search-verified in the Phase 3b review.
 
 **Practitioner / educational:** Wilder, J. W. (1978), *New Concepts in Technical Trading Systems* (RSI, DMI, ADX)
 [EDU, study-verified]; Kaufman, P. J., efficiency ratio and adaptive moving average [PH, study-verified; edition not

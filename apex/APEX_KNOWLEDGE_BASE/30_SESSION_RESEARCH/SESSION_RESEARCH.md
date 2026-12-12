@@ -737,7 +737,8 @@ changes the break calendar for those symbols (§17 Q5). Weekday × hour clocks o
 
 ## 18. Sources
 
-**Peer-reviewed** (status as recorded by the citing document):
+**Peer-reviewed** (status as recorded by the citing document; the Phase 3b review search-verified the bibliographic
+records of the first four items and of Taylor (2026) below):
 - Mok, D. M. Y., Lam, K. & Li, W. (2000). Using daily high/low time to test for intraday random walk in two index
   futures markets. *Review of Quantitative Finance and Accounting* 14(4), 381-397. [PR, study-verified]
 - Copeland, L., Lam, K. & Jones, S. (2004). The index futures markets: is screen trading more efficient? *Journal of
