@@ -220,6 +220,10 @@ Read this first if you are a new session picking up the work. Everything needed 
     - BUILD_PLAN citations: S12 does the t5_eval/mk_controls hardening; S14 and S20 re-run controls on whole files (S20 also hardens if S12 did not). Nothing on S11.
     - Lead accepted both of the architect's choices: hardening on S12 (S14 reads the ring class before S20), and rows dated 12-12.
     - Checked: the frozen prefix (first 482 lines of VALIDATION_PLAN) still hashes 95f9b2da…a47f3.
+  - 2026-12-12 ~01:20 UTC — CONTAINER RESTART stopped both runs.
+    - Build: S11 was built and committed (0aa2517, M20 Forecast). review:S11 was mid-fix. Its partial pine fix was saved in sync abcbb79: the cone edge was set to 50, no path or cone is drawn on non-standard charts, and the cap tooltip wording changed. Its gate run was lost.
+    - Phase 3b: 3 more verify pairs passed (pair 3 5a4d79a, pair 4 ff61d46, pair 6 d5df0a2). Some files were written but not finished: kb-stats-prob-forecast (PROBABILITY.md, FORECASTING.md) and agent 05 (05_QUANTITATIVE_MATHEMATICS.md + checks). They were saved in abcbb79.
+    - 01:26 UTC: resumed both runs with the same scriptPath, run id and args. Build is task wcrlx333j (review:S11 re-runs live and will continue from the partial fix under the RESUME NOTE). Phase 3b is task wmj24sxjq.
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**
