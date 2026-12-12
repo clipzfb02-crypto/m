@@ -53,7 +53,7 @@ This document adds four things:
 | 3 | First trade-throughs split almost identically on every instrument and TF: wick probe about 35%, sweep and reclaim about 35%, accepted beyond about 29%, gap-through about 1%; no subtype carries direction (0 of 42 real-minus-placebo tests) [E6 summary 1-2; DOL §6.1]. Mechanised sweep-reversal entries are DROP on every TF [E16 B.1, B.9] | L3 events, L2 shares | M06 bookkeeping and labels; destination and reaction are separate processes [DOL §11] |
 | 4 | The lifecycle constants are universal on 5m-1h: reclaim window N = 3 closes, acceptance K = 3, failed-breakout window M = 11 bars, WP/SR boundary 0.33·A [E6 D.1; DOL §5.1] | L2 | M06's 14 states [DOL §5] |
 | 5 | No level age is robustly reached less once the baseline is matched on hour of day [E6 B.6]. Because there is no expiry, the displayed target depends on how much history is loaded [ARCH R-67, R-69, R-94] | L2 (null) + L1 (platform fact) | M04 has no age cap; the dependence is disclosed (R-69) and attributed in tests (R-67, R-94) |
-| 6 | The engine counts an equal high/low only when the later print is inside or equal to the earlier pool. 34-45% of near-equal swing pairs (pooled 39.4%) have the later print beyond, and enter the engine as a shallow first trade-through plus a fresh pool [LD2]. The EQ effect itself is unresolved (+0.29 logit on 1H in one study, null in another) [atlas 03 F05] | L2 (descriptive) | `eqCount`, weight 0 pending LIQ-E3 (C-19) [VP RT-2]; LIQ-E3 must state which definition it tests |
+| 6 | For chart swings, the engine counts an equal high/low only when the later print is inside or equal to the earlier pool (a later print beyond has already traded it through, T3 C). 34-45% of near-equal swing pairs (pooled 39.4%) have the later print beyond, and enter the engine as a shallow first trade-through plus a fresh pool [LD2]. The EQ effect itself is unresolved (+0.29 logit on 1H in one study, null in another) [atlas 03 F05] | L2 (descriptive) | `eqCount`, weight 0 pending LIQ-E3 (C-19) [VP RT-2]; LIQ-E3 must state which definition it tests |
 | 7 | The two Approaching thresholds (p₀: 0.42156·√H; E6: 0.33·H^0.57) differ by 0.14 ATR at H = 60. On six series, the realised reach at the p₀ threshold is in [0.45, 0.55] on 5 of 6 at H = 60; E6's H^0.57 law fits better at H ≤ 20 but its advantage does not extend to H = 120 [LD1]. DOL-P2's adoption rule, as worded, picks the larger threshold at each H by construction [LD3] | L2 (exploratory) + L4 (derivation) | ARCH's rule (pPrior ≥ 0.5) stays; DOL-P2's estimand should be restated before it runs (Disagreements D2) |
 | 8 | Structural levels may hold slightly: fractal swings are traded through 2.1-2.4 pp less within 10 bars than a random level at the same distance [E7 B0 item 1], but the effect is carried by BTC [E7 R10]; levels under 1 ATR are reached 2-6 pp less at H ≤ 5 (IS; mixed OOS) [E6 summary 4]; 15m pools are touched 1.4-2.7 pp less at H ≥ 40 on TEST, in one dataset [E17 R10.4] | L2 (small, not robust) | weight 0; a common level shift is what M21's OE50 level learner absorbs; no type term |
 | 9 | The Draw Score is a temporal percentile of the logit prior. On a NONE chart it is a monotone function of the best target's clamped distance alone, so VP-D1 / AC-15 ("DS orders reach") tests distance geometry [this document, T6 D] | L4 (derivation) on L2 inputs | DS stays a K2 rank with "(rank)" visible; VP-D1 is read as a conformance check, not as evidence about liquidity |
@@ -165,7 +165,7 @@ candidates on the bar. Three consequences follow, and they organise the rest of 
   and checked by high_t ≤ P on the insertion bar [DOL §3.3].
 
 ### E. Data
-- Session and period levels need exact session membership. v2's bar-open membership was wrong on 76% of 1H days
+- Session and period levels need exact session membership. v2's bar-open membership put the NY AM pool wrong on 76% of 1H days
   [atlas 03 §2 row 7; study: ict_time §0].
 - HTF and registry levels anchored in the past are checked by an anchor scan of at most 300 bars; older bars are
   assumed untraded [DOL §3.3]. This assumption feeds T7.
@@ -214,8 +214,9 @@ candidates on the bar. Three consequences follow, and they organise the rest of 
 - **Equal highs/lows (EQ):** two or more same-side prints at nearly one price. ICT's "relative equal highs" also
   include a pair whose later print is slightly *beyond* the earlier one (atlas 03 F05: "RH, right-higher") [PH].
 - **Engine:** a new point candidate within 0.10·A of a live same-class candidate merges into it at creation; an
-  inside or exact print adds `eqCount` (chart prints only); an outer print shifts the price outward; the key never
-  changes [DOL §3.3]. M05 groups live objects into bounded-span regions (span 0.75·A from the first member) for
+  inside, exact or outer chart print adds `eqCount` (chart prints only; not a print on the pool's own candle), and an
+  outer print also shifts the price outward; the key never changes [DOL §3.3]. For a pair of chart swings the outer
+  branch cannot fire (C below). M05 groups live objects into bounded-span regions (span 0.75·A from the first member) for
   display and reason codes; no number reads a region [DOL §4].
 
 ### B. Foundation
@@ -408,8 +409,10 @@ candidates on the bar. Three consequences follow, and they organise the rest of 
   contains 0.57 and excludes 0.5 on 2 (BTC 1h, BTC 15m), neither on 1 (NQL 5m, 0.545 [0.507, 0.563]).
 - Q2 (engine boundary at H = 60): **about even odds** — realised reach at 3.27 ATR in [0.45, 0.55] on 5 of 6; NQL 1h
   (0.573) outside.
-- At H = 60 the measured d50 does not separate the two thresholds (3.27 vs 3.40): only NQL 5m's CI [3.241, 3.408]
-  excludes p₀'s 3.265 and contains E6's 3.405; four CIs contain both; NQL 1h's d50 (4.001) is above both.
+- At H = 60 the measured d50 does not separate the two thresholds (3.27 vs 3.40): five of six CIs contain both 3.265
+  and 3.405 (NQL 5m's [3.241, 3.408] and BTC 15m's [3.263, 3.477] only just), and NQL 1h's [3.839, 4.455] lies above
+  both. The point estimates are nearer E6's value on NQL 5m, NQL 1h and BTC 1h, and nearer p₀'s on ES 5m, GC 5m and
+  BTC 15m.
 - At H = 5, realised reach at the p₀ threshold is below 0.5 on all six series (0.449-0.492), consistent with KB07's
   check that E6's d50 is 8-15% below Brownian at H ≤ 10 [KB07 §11 row 9].
 - Which threshold puts realised reach closer to 0.5 (boundary band ±0.10 ATR) [LD3]: at H = 20, E6 on 5 of 6 series;
@@ -640,7 +643,7 @@ reference, so that one register lists every conflict in this role's scope.
 | D1 | Equal highs/lows | ICT "relative equal highs" and atlas 03 F05: a pair within tolerance is one cluster whichever print is higher (RH = true, lineage) | Engine: only an inside or exact later print merges; a later print beyond the pool sweeps it first and becomes a fresh pool [DOL §3.3] | Engine (DOL §3.3) | LD2: 39.4% of pairs differ. LIQ-E3 results apply to the engine's definition only |
 | D2 | DOL-P2 estimand | DOL §14: compare the realised reach rate of flagged candidates; adopt E6 only if closer to 0.5 at both H | This document: the flagged-set rate picks the larger threshold by construction; compare the realised rate at each threshold instead | DOL §14 until the architect rules | LD3 S3 holds 6 of 6; a proposal, not a change |
 | D3 | Approaching law | E6: d50 = 0.33·H^0.57, √H rejected on H ≤ 20 | ARCH: pPrior ≥ 0.5, i.e. 0.42156·√H under p₀ | ARCH (R-17) | LD1: E6 better at H ≤ 20; beyond it mixed; at H = 60 about even odds for both [DOL AI-11] |
-| D4 | The H = 60 evidence | ARCH RT_math residual concern 5 (on DOL AI-11): E3 B.7 5m (3.40 vs 3.27) sides with E6 | LD1: only NQL 5m's d50 CI separates the forms (and sides with E6); four series cannot separate them; NQL 1h is above both | ARCH (no rule depends on it) | consistent in sign on CME 5m; the difference is within noise elsewhere |
+| D4 | The H = 60 evidence | ARCH RT_math residual concern 5 (on DOL AI-11): E3 B.7 5m (3.40 vs 3.27) sides with E6 | LD1: no series' d50 CI separates the forms (five contain both; NQL 1h's lies above both); the point estimates lean to E6 on NQL 5m, NQL 1h and BTC 1h and to p₀ on ES 5m, GC 5m and BTC 15m | ARCH (no rule depends on it) | E3 B.7's sign is matched by NQL 5m's point estimate but not by ES 5m or GC 5m; the difference is within noise on every series |
 | D5 | Role of the analytic prior | atlas 03 R10.5 item 7: the analytic surface is misspecified at short H and should be a fallback only | Engine: p₀ is the prior on every chart outside the RESEARCH cell (EQIDX/ENERGY futures, TF ≤ 15m, H = 60), i.e. most charts [ARCH §8.2] | ARCH | LD1: p₀'s boundary is about even odds at H = 60 but slightly too far at H = 5 (0.449-0.492); OE50 corrects displayed levels, not Approaching |
 | D6 | What VP-D1 shows | VALIDATION_PLAN: claim 1, "the Draw Score ranks targets by how easily they are reached" | This document: on NONE charts DS is a distance percentile, so VP-D1 tests geometry and cannot speak to liquidity | VALIDATION_PLAN (the test stays) | reporting wording only |
 | D7 | Draw Score definition | atlas 03 F22: DS = 100·min(1, ER/ER*), ER = d^γ·p̃ | DOL §9: temporal percentile of the logit prior | DOL §9 | KB07 §11 row 3; γ objective is RT-4 |
@@ -663,7 +666,7 @@ reference, so that one register lists every conflict in this role's scope.
 | U4 | The Approaching law beyond H = 20 on CME; DOL-P1, P2, P4 and P5 have no VALIDATION_PLAN row (P3 is S10 acceptance) | a pre-registration without an owner does not run | add rows to VALIDATION_PLAN §3; restate DOL-P2's estimand (D2) |
 | U5 | Target behaviour with long histories (levels older than about 2,000 bars) | no expiry plus untested ageing; R-69 discloses but does not measure | an ageing test on 5,000-40,000-bar histories with hour matching [KB07 §13 Q7] |
 | U6 | Whether stops rest beyond swing extremes | the mechanism in every liquidity narrative | order-level data (not available on the chart) [KB07 §13 Q8] |
-| U7 | Per-type effects below 5-8 pp (5m/15m) or 8-13 pp (60m) | E8 cannot exclude them | a pooled, pre-registered type test with more power [E8 R10.5 #4] |
+| U7 | Per-type effects below about 6.5-8.7 pp (5m/15m) or 8.1-13.2 pp (60m) | E8 cannot exclude them | a pooled, pre-registered type test with more power [E8 R10.5 #4] |
 | U8 | Zone lifecycle (partial consumption, CE delivery) | E6 calibrated point levels only | an E6-style calibration on zones [KB07 §13 Q6] |
 | U9 | Knife-edge reaction cells (15m WP continuation; 5m age-0 reclaim excess) | either could become the first replicated reaction effect | replication on new data [KB07 §13 Q5] |
 | U10 | Whether DS helps a user more than the distance in ATR itself | DS adds a rank over 500 bars, not information about the level | a UX study; not a statistical test |

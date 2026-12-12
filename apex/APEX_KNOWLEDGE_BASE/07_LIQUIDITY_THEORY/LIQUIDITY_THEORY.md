@@ -809,7 +809,8 @@ The architecture and the DOL spec govern the engine. Each row states both readin
 8. **Stops beyond swing extremes.** No direct order-level evidence was found; only round-number clustering is
    documented.
 9. **Burst specificity (LIQ-E11).** Is the post-sweep burst a sweep effect or a large-bar effect?
-10. **Per-type power.** E8 cannot exclude per-type effects below about 5-8 pp on 5m/15m and 8-13 pp on 60m.
+10. **Per-type power.** E8 cannot exclude per-type effects below about 6.5-8.7 pp on 5m/15m and 8.1-13.2 pp on 60m
+    (80% power at the Holm level; E8 R10.5 #4).
 
 ---
 

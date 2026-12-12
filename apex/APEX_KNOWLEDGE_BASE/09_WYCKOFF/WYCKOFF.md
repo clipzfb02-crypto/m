@@ -69,7 +69,7 @@ engine, which has since dropped the density pillar and kept no Wyckoff layer; (v
 | 3 | Is a climax (SC/BC) followed by a reversal? | Only in one narrow cell: CME 5m selling climaxes, +6.6 ± 2.5 pp (n 359), almost all overnight (+9.2 ± 3.1, n 231), one 3-month in-sample block. Not on 1H or BTC (−2.6 to −6.5 pp). A mechanised exhaustion setup with a volume-climax bar regressed from +0.156 R (dev, 15m) to −0.051 R (test). | [atlas 06 "Climax"]; [E16 B.1] |
 | 4 | Does volume (effort vs result, stopping volume, low-volume tests) add anything? | No. E10 H1.1-H1.3 fail; the one pass (H1.4: a *low*-volume poke-and-close-back is re-taken, the opposite of "a low-volume test holds") is clock-confounded and failed the 21-instrument hold-out (−1.4 pp [−6.0, +3.2]). Low-volume climaxes reverse *more* than high-volume ones in the study. | [E10 B, F5, G3]; [atlas 06 "Effort versus result"] |
 | 5 | Are range edges reached more than random levels? | No: +0.1 ± 1.9 pp (high), −1.2 ± 2.0 (low), n 479. Ranges break with the prior trend 63.1% vs a geometric null of 67.8% (geometry, not continuation). | [atlas 06 "Trading range"]; [E7 Q4, S15] |
-| 6 | Do SOS/SOW, measured moves, P&F counts or partial rises/declines forecast? | No. SOS −6.7, −11.1, +2.9 pp; SOW +10.1, +3.7, +2.3 (all ≤ 2 SE, signs mixed); measured move first 0.571 vs geometry 0.565; Bulkowski's 74-91% partial-decline rates are mostly geometry (0.71-0.81). | [atlas 06 §3] |
+| 6 | Do SOS/SOW, measured moves, P&F counts or partial rises/declines forecast? | No. SOS −6.7, −11.1, +2.9 pp; SOW +10.1, +3.7, +2.3 (all ≤ 2 SE, signs mixed); measured move first 0.571 vs geometry 0.565; Bulkowski's 57-91% partial rise/decline rates are mostly geometry (0.71-0.81). | [atlas 06 §3] |
 | 7 | What about the retest (LPS/BUEC)? | A retest of a freshly broken level on 1H did *worse* than a random entry with the same geometry (−0.132 R dev, −0.116 R test), carried by BTC. Throwbacks are reached at the random-level rate (0.870 vs 0.872). | [E16 B.1 TC_RETEST, R10]; [atlas 06 "LPS/BUEC"] |
 | 8 | Can candles identify accumulation or distribution? | No. There is nothing to detect beyond the events above; the only quantitative tests (a proprietary US-stock engine, the ICT AMD restatement) show at most a multi-week drift or no information beyond the trend regime. "Composite operator" and "accumulation" are L5. | [atlas 06 "Accumulation", "Composite operator"]; [KB08 §8] |
 
@@ -377,7 +377,7 @@ v2 `liqEvt` "rejected raid = reversal" vote is dropped [LEDGER rows 67, 120, 160
 - Turtle soup excess −12.9 to +8.2 pp, never reliably positive [study: bias_dol §2.3, via atlas 06].
 - Tests (0/1/2/≥ 3 prior tests): −1.0 / −1.1 / +0.3 / +2.7 pp [atlas 06 "Test"]. E10 H1.4: a *low*-volume
   poke-and-close-back is re-broken more often than geometry (OOS +4.2 pp [+0.8, +8.0], n 748) — the opposite of "a
-  low-volume test holds" — but it is clock-confounded (67% fall in Asia hours) and failed the 21-instrument hold-out
+  low-volume test holds" — but it is clock-confounded (91% of NQ low-volume rejections fall in Asia hours; 67% across 21 instruments) and failed the 21-instrument hold-out
   (−1.4 pp [−6.0, +3.2]) [E10 B, F5; G3].
 - Practitioner "spring win rates" (≈ 72%; 22/32 on one EURUSD sample) have no method and no baseline [atlas 06].
 - **Still unknown:** a small edge (2-4 pp) in either direction. The data exclude the 20-40 pp practitioner claims,
@@ -445,14 +445,14 @@ M03 break events and labels; M19 tags "continuation/retest" as reason codes. No 
   (WYK-X5 not run).
 
 ### H. Failure
-Presenting a retest as a continuation opportunity (E16 asks for a caution reason code on 1h); measured-move targets as
+Presenting a retest as a continuation opportunity (E16 asks for a caution reason code on BTC 1h; "no edge either way" on CME 1h); measured-move targets as
 likely destinations.
 
 ### I. Validation
-WYK-X5; E16's caution code for TC_RETEST 1h is the engine-side follow-up.
+WYK-X5; E16's caution code for TC_RETEST on BTC 1h (D.2 as narrowed by R10) is the engine-side follow-up.
 
 ### J. APEX integration
-**M03** (break, accepted/failed), **M19** (setup-family tag; TC_RETEST caution reason code on 1h per E16). SOS/SOW/LPS
+**M03** (break, accepted/failed), **M19** (setup-family tag; TC_RETEST caution reason code on BTC 1h per E16 D.2 as narrowed by R10). SOS/SOW/LPS
 names: not used, because the structure events already carry them and add nothing.
 
 ### K. Sources
@@ -679,7 +679,9 @@ The architecture and the DOL spec govern the engine. Each row states both readin
 3. **BTC UTAD** (+7.9 ± 4.4 pp; 90% interval excludes 0, one of six cells): noise, or a crypto-specific failed-breakout
    effect related to E7's BTC-only failed-break excess?
 4. **BTC 1h retest deficit (E16 TC_RETEST).** Is the −0.14 R gross edge a property of BTC 2016-2025 or of the tight
-   stop geometry (stop 0.1 ATR beyond the retested level; E16 X3 mechanism untested)?
+   stop geometry (stop 0.1 ATR beyond the retested level)? E16's exploratory R10 check found the stop mechanism (X3)
+   not supported: with the identical entry and stop but a 2R target the edge is not significant (−0.033 / −0.046 R), so
+   the deficit depends on the nearest-pool target and on BTC; a pre-registered test is still missing.
 5. **Low-volume rejection** (E10 H1.4) failed hold-out but kept its sign within Asia hours: is there a session-specific
    volume effect, once clock-stratified on a larger sample?
 6. **Hold-out bookkeeping.** NQ 1m 2022-25 is the declared hold-out for WYK-X1…X4 and AMT experiments; a registry of
