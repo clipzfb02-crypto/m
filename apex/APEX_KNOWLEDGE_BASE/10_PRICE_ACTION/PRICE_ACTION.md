@@ -62,6 +62,7 @@ Written 2026-12-11. Spec coverage:
 | **[E16 …]**, **[E3 …]**, **[E1 …]**, **[E2 …]**, **[E7 …]** | Pre-registered experiment reports in `apex/research/experiments/`, with their R10 sections. E2's results live in its `out/summary.md` and are quoted through the ledger. |
 | **[study: x §n]** | `dev-notes/study/x.final.md` lens reports. The primary lenses here are `price_action` (tests T1-T6 by researcher A, B1-B3 by researcher B), `classic_levels`, `academic_sr` and `bias_dol` (through atlas 14). |
 | **[P1-chk]** | This document's own check in `checks/` (§3 G, §13 D). |
+| **[P1b-chk]** | The Phase 3b verifier's sub-step sensitivity of P1 part (A), in `checks/` (§3 G). |
 | **L1-L5** | Evidence level, spec §1.3: L1 observed OHLCV/time; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact. |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint or working paper. |
 | **[study-verified]**, **[via search summary]**, **[unverified]** | Verification status as recorded by the citing lens. Not re-opened here. |
@@ -81,7 +82,7 @@ governs (§14); (v) what is still unknown (§16).
 | # | Question | Answer | Evidence |
 |---|---|---|---|
 | 1 | Does a bar's shape predict the next bar's direction? | No. A close near the high puts the high near the next open, so the prior high is exceeded 75-89% of the time, but the next close is higher only 43-57% (base 45-56%). Close-location "pressure" proxies add nothing beyond the bar's own return. | [atlas 14 F10]; [LEDGER row 117] |
-| 2 | How far does a leg run? | About one threshold beyond its confirmation price on average, exponentially distributed and memoryless: θ = mean overshoot/δ = 1.05-1.10 on real data. Brownian bars give 1.05-1.06 when the zigzag reads bar highs and lows, but 1.27-1.39 when it reads closes only. | [study: price_action T1, B1]; **[P1-chk]** |
+| 2 | How far does a leg run? | About one threshold beyond its confirmation price on average, exponentially distributed and memoryless: θ = mean overshoot/δ = 1.05-1.10 on real data. Brownian bars read by highs and lows give about 0.96 (k = 2) and 1.00 (k = 3) once each bar is simulated finely (P1's 32-sub-step bars give 1.04-1.06, a discretisation artefact), and 1.24-1.39 when the zigzag reads closes only. Real 2-ATR legs therefore sit between the Gaussian-bar null and the shuffled-real-bar null (1.17-1.21). | [study: price_action T1, B1]; **[P1-chk]**; **[P1b-chk]** |
 | 3 | Is "will the leg reach the target before a δ pullback" predictable? | Yes, as geometry: P = ((δ − u)/δ)·e^(−y/δ) is calibrated within 0.5 pp for random levels on real data and within −0.1 to +1.6 pp on Brownian bars. It adds no targeting skill; pools beyond the extreme are reached 1-2 pp *less* than random levels. | [study: price_action B1]; **[P1-chk]** |
 | 4 | Do measured moves, Fibonacci or ICT SD levels attract price? | No. Every ratio is reached at the random-level rate (−0.5 to +2.7 pp on 1h and 5m, flat across ratios; daily −0.4 to +4.2, about 690 events), with no stall at the level; no Fibonacci clustering in leg ratios beyond placebo bins. | [study: price_action T1, T2, L1, L2] |
 | 5 | Do Brooks's probabilities hold? | Yes, because they are geometry: the "60% measured move" after a breakout plus follow-through is won 0.66 vs geometry 0.66. H2/L2, 20-gap bars and Always In carry no information beyond distance. "80% of breakout attempts fail" mixes two events. | [study: price_action T3, T4, B3, L11, L12] |
@@ -298,17 +299,37 @@ An O(1) zigzag on confirmed bars (lens §4 preamble); PA-3's `f_legReach` (lens 
   | 2.00 | 0.092 / 0.107 / +1.56 pp | 0.091 / 0.102 / +1.10 pp |
 
   At y = 0.5δ the readout is monotone and calibrated by quintile (k = 2: 0.175 → 0.195 … 0.591 → 0.597; k = 3:
-  0.176 → 0.182 … 0.586 → 0.587).
+  0.176 → 0.182 … 0.586 → 0.587). (Verifier precision: in part (B) the leg state M, u and the outcome are taken from
+  the zigzag on the 32-sub-step path, sampled at bar closes, not from a bar-high/low zigzag.)
 
-  **Reading.** (1) Brownian *bars* read by highs and lows give θ = 1.05-1.06, the same as real data at k = 3 and
-  within 0.01-0.05 of real data at k = 2. The lens's "real legs are 7-13% shorter" is relative to shuffled real bars
-  (θ 1.17-1.21); against Gaussian bars the real values sit at or slightly above geometry. The two nulls differ by
-  0.12-0.15δ. A plausible cause is the heavier-tailed range distribution of shuffled real bars (large bars jump further
-  past the threshold), but this was not tested (L4). Whether real 2-ATR legs carry mild mean reversion therefore
-  depends on the null; neither reading changes anything in the engine. (2) A zigzag that reads closes only inflates θ
-  by 27-39%: a PA-3 readout built on closes would be miscalibrated against θ = 1. (3) The readout is calibrated on
-  Brownian bars to within −0.1 to +1.6 pp; the small under-prediction growing with y comes from discreteness (bar
-  highs/lows overshoot the target). On real data, random levels behave like Brownian bars (+0.1 to +0.4 pp) and
+- **Check P1b (Phase 3b verifier)** [P1b-chk]. P1's own "continuous" row gives θ 1.087 / 1.064 rather than the
+  1.000 of continuous Brownian motion, so 32 sub-steps per bar are not the continuous limit. P1b repeats part (A) with
+  P1's functions at 32-2,048 sub-steps (200,000 bars, seed 20261211). Command: `cd
+  apex/APEX_KNOWLEDGE_BASE/10_PRICE_ACTION/checks && python3 -I p1b_substep_sensitivity.py | tee
+  p1b_substep_sensitivity.out.txt`. θ (standard error):
+
+  | Sub-steps per bar | mean TR / s₁ | highs/lows, k = 2 | highs/lows, k = 3 | closes, k = 2 | closes, k = 3 |
+  |---|---|---|---|---|---|
+  | 32 | 1.401 | 1.037 (0.008) | 1.051 (0.011) | 1.376 (0.010) | 1.241 (0.013) |
+  | 128 | 1.496 | 1.001 (0.007) | 1.033 (0.011) | 1.384 (0.010) | 1.254 (0.013) |
+  | 512 | 1.546 | 0.969 (0.007) | 0.998 (0.011) | 1.355 (0.010) | 1.245 (0.013) |
+  | 2,048 | 1.569 | 0.958 (0.007) | 0.995 (0.011) | 1.362 (0.010) | 1.244 (0.013) |
+
+  At 2,048 sub-steps the simulated bars' true range matches the nominal ATR = s₁/0.625 (δ = 2.04 measured ATR at
+  k = 2), so the fine-path rows are the Gaussian-bar null at the lens's δ.
+
+  **Reading** (corrected by the Phase 3b verifier with P1b). (1) Finely simulated Brownian *bars* read by highs and
+  lows give θ ≈ 0.96 at k = 2 and ≈ 1.00 at k = 3; P1's 1.05-1.06 is a 32-sub-step discretisation artefact (its own
+  continuous row is 1.06-1.09 instead of 1.00). Real data (1.055-1.095 at k = 2, 1.038-1.080 at k = 3) therefore sit
+  0.10-0.14 above Gaussian bars at k = 2 and 0.04-0.09 above at k = 3, and 0.08-0.15 below the lens's shuffled-real-bar
+  null (θ 1.17-1.21, k = 2): real legs lie *between* the two nulls, which differ by 0.21-0.25δ. A plausible cause of
+  that gap is the heavier-tailed range distribution of shuffled real bars (large bars jump further past the
+  threshold), but this was not tested (L4). Whether real 2-ATR legs carry mild mean reversion therefore depends on
+  the null; neither reading changes anything in the engine. (2) A zigzag that reads closes only gives θ 1.24-1.39
+  (about 25-40% above θ = 1 at every sub-step count): a PA-3 readout built on closes would be miscalibrated against
+  θ = 1. (3) The readout is calibrated on Brownian bars to within −0.1 to +1.6 pp; the small under-prediction growing
+  with y comes from discreteness (the 32-sub-step reference path overshoots: its θ of 1.06-1.09 predicts the observed
+  excess at y = 2δ almost exactly). On real data, random levels behave like Brownian bars (+0.1 to +0.4 pp) and
   pools are the only targets read optimistically.
 
 ### H. Failure
@@ -331,9 +352,9 @@ M17 already owns the first-passage geometry that the readout restates. The ATR Z
 pre-registered test passes.
 
 ### K. Sources
-[study: price_action §1.1, §1.9, §1.10, T1, B1, PA-3, §6]; **[P1-chk]**; [ARCH §9.1]; [LEDGER row 22; C-16]; KB06 §2,
+[study: price_action §1.1, §1.9, §1.10, T1, B1, PA-3, §6]; **[P1-chk]**; **[P1b-chk]**; [ARCH §9.1]; [LEDGER row 22; C-16]; KB06 §2,
 §15; Glattfelder, Dupuis & Olsen (2011) [PR]; Glattfelder & Golub (2022) [PRE]; Golub et al. (2016) [PR]; Mayerhofer
-(2019) [PRE]; Filimonov & Sornette (2011) [PRE]; Preis, Schneider & Stanley (2011) [PR]; Taylor (1975), Lehoczky (1977) [PR, cited through Mayerhofer, not re-opened].
+(2019) [PR]; Filimonov & Sornette (2012) [PR]; Preis, Schneider & Stanley (2011) [PR]; Taylor (1975), Lehoczky (1977) [PR, cited through Mayerhofer, not re-opened].
 
 ---
 
@@ -533,7 +554,7 @@ direction.
 
 ### K. Sources
 [study: price_action §1.6, §2.1 L8, L20, B1]; [E7 Q6]; [LEDGER rows 25, 34]; KB06 §14; KB17 §10; Brown, Goetzmann &
-Kumar (1998) [PR]; Schmidhuber (2021), arXiv 2006.07847 [PRE].
+Kumar (1998) [PR]; Schmidhuber (2021), *Physica A*, arXiv 2006.07847 [PR].
 
 ---
 
@@ -1036,8 +1057,8 @@ Sullivan, Timmermann & White (1999) [PR].
 
 | # | Topic | Readings | Governs |
 |---|---|---|---|
-| D1 | Overshoot null | Lens: real legs 7-13% shorter than shuffled real bars (θ 1.05-1.10 vs 1.17-1.21) → mild mean reversion at 2 ATR. P1: Brownian bars read by highs/lows give θ 1.05-1.06, so real legs are at or slightly above Gaussian geometry. | Neither changes the engine (θ is fixed at 1 in PA-3, which is RESEARCH-ONLY). State the null whenever θ is quoted. |
-| D2 | Zigzag input | Lens: DC confirmed on bar highs/lows; a bar that sets a new extreme never confirms. Many indicator zigzags use closes. P1: closes-only inflates θ by 27-39%. | Highs/lows (lens §1.1); the engine's k = 3 ZigZag is display-only [row 22]. |
+| D1 | Overshoot null | Lens: real legs 7-13% shorter than shuffled real bars (θ 1.05-1.10 vs 1.17-1.21) → mild mean reversion at 2 ATR. P1b (verifier): finely simulated Brownian bars read by highs/lows give θ ≈ 0.96 (k = 2) / 1.00 (k = 3); P1's 1.05-1.06 was a 32-sub-step artefact. Real legs lie between the two nulls (0.10-0.14 above Gaussian bars, 0.08-0.15 below shuffled real bars at k = 2). | Neither changes the engine (θ is fixed at 1 in PA-3, which is RESEARCH-ONLY). State the null whenever θ is quoted. |
+| D2 | Zigzag input | Lens: DC confirmed on bar highs/lows; a bar that sets a new extreme never confirms. Many indicator zigzags use closes. P1/P1b: closes-only gives θ 1.24-1.39, about 25-40% above θ = 1. | Highs/lows (lens §1.1); the engine's k = 3 ZigZag is display-only [row 22]. |
 | D3 | Prior close as a level | PA-2 (A's first draft) and v2's registry would make it a kind 0/1 pool with trade-through semantics; every test measured a **touch**. | Touch semantics, gap-fill kinds 8/9 (lens PA-2, CL-4, ICTPD-6 agree). Not in the engine (RESEARCH-ONLY, §8 J). |
 | D4 | Stale levels | academic_sr: stale pools reached 8-14 pp less (not hour-matched); ACAD-2 proposes a learned stale-pool ratio. E6: no age effect when hour-matched. | **C-20 / E6**: no stale penalty; expiry is a resource rule. |
 | D5 | Bulkowski measured-move target | Lens draft: "60% of leg 1"; Bulkowski: corrective low + half of leg 1; full leg works 45-56%. Brooks: leg 1 = leg 2. | Neither (projections EXCLUDE, §4 J). Quote the definition with any rate. |
@@ -1066,9 +1087,11 @@ Sullivan, Timmermann & White (1999) [PR].
 5. Trendlines and regression channels detect noise (§10).
 6. No price-action setup has positive expectancy after costs; confirmation changes participation, not expectancy;
    no-trade is the default (§13).
-7. My check P1 adds two engineering facts: a zigzag must read highs and lows (closes inflate θ by about 30%), and the
-   leg-reach readout is already calibrated on Brownian bars, so a real-data calibration within a few pp is not evidence
-   of market structure (§3 G).
+7. My check P1 adds two engineering facts: a zigzag must read highs and lows (closes inflate θ by about 25-40%), and
+   the leg-reach readout is already calibrated on Brownian bars, so a real-data calibration within a few pp is not
+   evidence of market structure (§3 G). The verifier's P1b adds a third: real 2-ATR legs run about 0.1δ longer than
+   Gaussian bars and about 0.1δ shorter than shuffled real bars, so "mean reversion" or "trend" in leg length is a
+   statement about the chosen null, not a property to build on (§3 G, D1).
 
 ---
 
@@ -1076,7 +1099,7 @@ Sullivan, Timmermann & White (1999) [PR].
 
 1. **Prior-session value target.** Does the PA-2 / CL-4 object (settlement or prior-day mid, touch, clock-matched
    baseline, gap and no-gap strata) pass a pre-registered out-of-sample test on CME index futures and BTC? (§8 I)
-2. **Overshoot null.** Is the 0.12-0.15δ gap between the shuffled-real-bar null and the Gaussian-bar null explained by
+2. **Overshoot null.** Is the 0.21-0.25δ gap between the shuffled-real-bar null and the Gaussian-bar null (P1b) explained by
    the bar-range distribution? A null that resamples real bar *shapes* in volatility units would settle whether real
    2-ATR legs mean-revert (§3 G, D1).
 3. **Session-hour θ.** Does δ on a volatility clock (expected next-hours volatility ÷ ATR) remove the −4 to +9 pp
@@ -1099,6 +1122,15 @@ Sullivan, Timmermann & White (1999) [PR].
 
 No web search was made for this document. Every external citation below is taken from the project document named,
 with the verification status that document recorded.
+
+*Phase 3b verifier note (2026-12-12):* the verifier checked these references with generic web searches (bibliographic
+details only; findings stay as recorded): Westland (2024) Sci. Rep. 14:4480; Mayerhofer (2019), published in *Risks*
+7(4):105 (the "exponential for every δ iff μ/σ² is constant" result is as cited); Golub et al. (2016) *Algorithmic
+Finance* 5(1-2):3-19; Chung & Bellotti (2021) arXiv 2101.07410; Kavajecz & Odders-White (2004) RFS 17(4):1043-1071;
+Grant, Wolf & Yu (2005); Plastun et al. (2020); Brown, Goetzmann & Kumar (1998); Filimonov & Sornette, published in
+*European Physical Journal B* 85:155 (2012); Schmidhuber (2021), published in *Physica A*; Batchelor & Ramyar (2006),
+a Cass Business School working paper (no journal version found). Filimonov & Sornette, Mayerhofer and Schmidhuber
+were listed as preprints and are now under [PR].
 
 **Peer-reviewed [PR]**
 - Glattfelder, J. B., Dupuis, A., Olsen, R. B. (2011). Patterns in high-frequency FX data: discovery of 12 empirical
@@ -1148,15 +1180,16 @@ with the verification status that document recorded.
   [abstract; price_action §7].
 - Gurrib, I., Nourani, M., Bhaskaran, R. K. (2022). Energy crypto currencies and leading U.S. energy stock prices: are
   Fibonacci retracements profitable? *Financial Innovation* 8 [price_action §7].
+- Filimonov, V., Sornette, D. (2012). Spurious trend switching phenomena in financial markets. *European Physical
+  Journal B* 85:155; arXiv:1112.3868 (2011) [full text; price_action §7; journal reference web-verified in Phase 3b].
+- Mayerhofer, E. (2019). Three essays on stopping. *Risks* 7(4):105; arXiv:1909.13050 [price_action §7; journal
+  reference web-verified in Phase 3b].
+- Schmidhuber, C. (2021). Trends, reversion, and critical phenomena in financial markets. *Physica A*, doi
+  10.1016/j.physa.2020.125642; arXiv:2006.07847 [price_action §7; journal reference web-verified in Phase 3b].
 
 **Preprints and working papers [PRE]**
 - Glattfelder, J. B., Golub, A. (2022). Bridging the Gap: Decoding the Intrinsic Nature of Time in Market Data.
   arXiv:2204.02682 [full text; price_action §7].
-- Mayerhofer, E. (2019). Three essays on stopping. arXiv:1909.13050 [price_action §7].
-- Filimonov, V., Sornette, D. (2011). Spurious trend switching phenomena in financial markets. arXiv:1112.3868 [full
-  text; price_action §7].
-- Schmidhuber, C. (2021). Trends, reversion, and critical phenomena in financial markets. arXiv:2006.07847
-  [price_action §7].
 - Chung, K., Bellotti, A. (2021). Evidence and Behaviour of Support and Resistance Levels in Financial Time Series.
   arXiv:2101.07410 [full text; academic_sr §5].
 - Batchelor, R., Ramyar, R. (2006). Magic numbers in the Dow. Cass Business School, City University London [working
@@ -1200,4 +1233,5 @@ with the verification status that document recorded.
 - Engine: `apex/APEX_ARCHITECTURE.md` (§3.1, §9.1, §12.8, §18 removed-features table), `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md`
   (rows 22, 25, 27, 34, 36-56, 60, 71, 72, 84, 89, 96, 100, 111-113, 117, 135, 152, 160, 170, 177-179, 182, 184, 189,
   191, 202; C-16, C-20, C-21).
-- Check: `10_PRICE_ACTION/checks/p1_leg_reach_geometry.py` and `.out.txt` **[P1-chk]**.
+- Check: `10_PRICE_ACTION/checks/p1_leg_reach_geometry.py` and `.out.txt` **[P1-chk]**; verifier check
+  `10_PRICE_ACTION/checks/p1b_substep_sensitivity.py` and `.out.txt` **[P1b-chk]** (Phase 3b).

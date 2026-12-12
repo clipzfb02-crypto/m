@@ -212,6 +212,14 @@ Read this first if you are a new session picking up the work. Everything needed 
     - Phase 3b: task wmmxqg4wy, run wf_6c8801d0-474, args {"date":"2026-12-11"}.
     - The R-102+ architect agent was continued with SendMessage.
     - User TradingView compile checkpoint 1 is STILL unreported. Paste the S10 file (sha 935b816a…).
+  - 2026-12-12 ~00:55 UTC: architect rulings R-102..R-105 + DEV-55 committed (fe41d21, pushed; only ARCH, VALIDATION_PLAN, BUILD_PLAN):
+    - R-102: full ES 5m ratified for S10; the 4k option is struck. Process rule: a stop condition met on the first option stops the step.
+    - R-103: no minimum length. The tail/cap are read only on whole milestone files (Phase 5) and on R-95 binding pairs (Phase 6); elsewhere they are NOT APPLICABLE, which never passes.
+    - R-104: b is derived; η*/target presence check in C1; "+499" becomes "reported".
+    - R-105: the window assert becomes a checker sentinel; PC-DS5 is renamed to C1.
+    - BUILD_PLAN citations: S12 does the t5_eval/mk_controls hardening; S14 and S20 re-run controls on whole files (S20 also hardens if S12 did not). Nothing on S11.
+    - Lead accepted both of the architect's choices: hardening on S12 (S14 reads the ring class before S20), and rows dated 12-12.
+    - Checked: the frozen prefix (first 482 lines of VALIDATION_PLAN) still hashes 95f9b2da…a47f3.
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**

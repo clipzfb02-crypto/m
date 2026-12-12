@@ -602,7 +602,9 @@ break" alert is optional (M24). Not a pool family: IB levels that coincide with 
 NQ 1-minute RTH 2022-12-26 → 2025-12-11 (735 sessions with ≥ 380 bars and a 09:30 bar; R3b-T2's 719 additionally
 needed a prior session). Null: each minute bar with its gap is mirrored about its open with probability 1/2 (200
 replications), which keeps every minute's absolute move, the U-shaped clock and the day's volatility level, and
-removes direction and sign dependence. Output `checks/a1_daytype_signflip_null.out.txt`:
+removes direction and sign dependence. Output `checks/a1_daytype_signflip_null.out.txt` (Phase 3b verifier: re-run
+reproduces it byte for byte; the IB is the first 60 bars by order, and 1 of the 735 sessions has a missing minute
+inside that window, an effect of at most 0.14 pp on any share):
 
 | Day type at the close | observed | null mean | null 95% band | obs − null | p (two-sided, empirical) |
 |---|---|---|---|---|---|
@@ -755,7 +757,8 @@ moves quickly through LVNs, stalls at HVNs and rejects at LVN edges.
 
 ### B. Foundation
 At book scale, large price changes occur at gaps in the order book (Farmer, Gillemot, Lillo, Mike & Sen 2004,
-*Quantitative Finance* 4(4)) [PR, not re-opened by the study]; a bar-scale LVN is only a proxy for a book gap.
+"What really causes large price changes?", *Quantitative Finance* 4(4):383-397) [PR; reference web-verified in
+Phase 3b, content as recorded]; a bar-scale LVN is only a proxy for a book gap.
 
 ### C. Mechanism
 If little traded at a price, few resting orders may sit there, so price crosses it with less resistance. That is a
@@ -784,8 +787,9 @@ honest tooltip (AMT-4).
 - v2 path cost: the thin bonus was wrong-signed or null; 63-86% of "thin" targets lay beyond the composite range and
   were clamped onto tail rows; ranked within the same bar, truly thin paths were −5.5 pp (CME 120 h, z −2.6) [study:
   amt_profile §0 item 2].
-- LVN rejection: +2.5 pp (CME, z 2.0), +1.6 (BTC); trough definition +1.7 / 0.0; HVN pull null (n 10,908)
-  [study: amt_profile B8].
+- LVN rejection: +2.5 pp (CME, z 2.0), +1.6 (BTC); trough definition +1.7 / 0.0; HVN bounce +0.2 / +0.9 / +0.6
+  (null) [study: amt_profile B8]. The independent HVN-pull test is also null: +0.8 pp [−0.1, +1.7] (n 10,908)
+  [study: amt_profile X15].
 
 ### H. Failure
 Any path multiplier keyed on a historical profile; LVN as invalidation anchor.
@@ -1044,12 +1048,13 @@ F-09, F-21; EVIDENCE_LEDGER rows 27, 30, 114-117, C-18, C-19, C-24.
 **Peer-reviewed [PR]** (verification status as recorded by the citing document):
 - Gao, L., Han, Y., Li, S. Z., Zhou, G. (2018). Market intraday momentum. *Journal of Financial Economics* 129(2):
   394-414 [study-verified].
-- Farmer, J. D., Gillemot, L., Lillo, F., Mike, S., Sen, A. (2004). *Quantitative Finance* 4(4): large price changes
-  occur at gaps in the order book [not re-opened by the study; title not recorded in project sources].
+- Farmer, J. D., Gillemot, L., Lillo, F., Mike, S., Sen, A. (2004). What really causes large price changes?
+  *Quantitative Finance* 4(4):383-397: large price changes occur at gaps in the order book [reference web-verified
+  in Phase 3b; content not re-opened].
 - Grant, Wolf & Yu (2005). *Journal of Banking & Finance* 29(5):1311-1327 (S&P 500 futures, Nov 1987-Sep 2002:
   reversals after large opening moves, sharply weaker after a bid-ask cost proxy) [study-verified].
-- Fung, Mok & Lam (2000). *Journal of Banking & Finance* 24(7) (intraday reversals after large opening moves)
-  [study-verified].
+- Fung, A. K.-W., Mok, D. M. Y., Lam, K. (2000). Intraday price reversals for index futures in the US and Hong
+  Kong. *Journal of Banking & Finance* 24(7):1179-1201 (reversals after large opening moves) [study-verified].
 - Plastun, A., Sibande, X., Gupta, R., Wohar, M. (2020). Price gap anomaly in the US stock market: the whole story.
   *North American Journal of Economics and Finance* 52:101177 [study-verified].
 - Chordia, T., Roll, R., Subrahmanyam, A. (2002, 2005). *Journal of Financial Economics* [study-verified via
@@ -1070,3 +1075,10 @@ re-opened). The rotation-factor definition and the 80% rule's attribution are **
 
 No web search was made for this document; every external citation is carried from a project document with the
 verification status that document recorded.
+
+**Phase 3b verifier note (2026-12-12).** The writer ran no web search. The verifier checked these references with
+generic web searches (bibliographic details only; findings stay as recorded): Gao, Han, Li & Zhou (2018) JFE
+129(2):394-414; Farmer et al. (2004) Quantitative Finance 4(4):383-397 (title added); Grant, Wolf & Yu (2005) JBF
+29(5):1311-1327; Fung, Mok & Lam (2000) JBF 24(7):1179-1201 (title added); Plastun, Sibande, Gupta & Wohar (2020)
+NAJEF 52:101177; Chordia, Roll & Subrahmanyam (2002) JFE 65(1):111-130; Mesfin (2026) arXiv 2605.04004 (14
+OHLCV-based signal families on 5-minute MNQ, 2021-2025, no family survives). All resolve as cited.

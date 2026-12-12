@@ -84,7 +84,7 @@ own showing that pivot density is random-walk geometry and quantifying when the 
 | # | Question | Answer | Evidence |
 |---|---|---|---|
 | 1 | Which pivot method? | Fractal p = 3 (internal) and p = 5 (swing), leftmost-wins, hand-coded; HTF rows p = 3. ATR-ZigZag k = 3 is an optional display only. Chosen on lag, density and stability; no method has directional skill. | [ARCH §3.1 row 3; MATH F-08; LEDGER rows 20, 22; C-16] |
-| 2 | Is pivot density (about 19 per 100 bars at p = 3, 12 at p = 5) a market property? | No. It is the Sparre Andersen probability for a symmetric random walk: 19.53 and 12.11 per 100 bars in closed form; 18.2 and 11.5 on Brownian bar highs/lows. Real data (E7 F3 19.91; R1-T1 18.7-20.3) match their sign-flip nulls. | **[S1-chk]**; [E7 B1]; [R1-T1] |
+| 2 | Is pivot density (about 19 per 100 bars at p = 3, 12 at p = 5) a market property? | No. It is the Sparre Andersen probability for a symmetric random walk: 19.53 and 12.11 per 100 bars in closed form; 18.2 and 11.5 on Brownian bar highs/lows. Real data sit near these values (E7 F3 19.91 pooled; R1-T1 18.7-20.3); the CME series match their R1-T1 sign-flip nulls within 0.3, while BTC 1h sits 0.8-1.2 above its null (§2 G). E7's pooled figure has no null of its own. | **[S1-chk]**; [E7 B1]; [R1-T1] |
 | 3 | Do confirmed fractal levels "hold"? | Slightly: traded through 2.1-2.4 pp less often than a random level at the same ATR distance within 10 bars (pooled). After E7's red team: **significant on BTC 1h only**; every CME market lies below its own null mean but inside its band. | [E7 B0 item 1, R3 item 1; LEDGER rows 20-21] |
 | 4 | When does the tie rule (leftmost vs newest equal) matter? | When ATR spans few ticks: the two rules disagree on 46-67% of pivots at ATR 2-4 ticks, 16% at 16 ticks, 5% at 100 ticks. The engine hand-codes leftmost-wins. | **[S1-chk]**; [C-23; MATH AI-14] |
 | 5 | Close or wick break? | Close. Same follow-through (paired Δ within ±0.04 ATR), 21-23 pp fewer 5-bar false breaks, 36-59% fewer flips. Wick breaks are sweeps (KB07), not structure. | [E7 Q2; LEDGER rows 23-24] |
@@ -297,7 +297,10 @@ a fully strict rule would lose):
 
 Reading (L2, model): below about 8 ticks of ATR, the tie rule is the largest single definitional choice in the
 structure engine — it moves a quarter to two thirds of pivots by at least one bar. Above 40 ticks it moves fewer than
-1 in 11. The share is the same for p = 3 and p = 5. Measured real shares are of the same order: 12.0% of Pine-rule
+1 in 11. The share is the same for p = 3 and p = 5. (Verifier note, Phase 3b, check S1b: with 32 sub-steps the simulated
+bars' own mean true range is 1.40·s₁, not the nominal 1.6·s₁ = s₁/0.625, so each "ATR in ticks" label is about 14%
+above the simulated bars' measured ATR; e.g. the "16 ticks" row has a measured ATR of about 14 ticks. The ordering
+and the thresholds' order of magnitude are unchanged.) Measured real shares are of the same order: 12.0% of Pine-rule
 pivots on ES 5m and 40.6% on 6E 1m have an exact older tie in the left window, 0.6-5.5% on 1H (study: smc_impl §1.15,
 via atlas 04); E7's 1h tie shares are 0.05-0.19% (E7 R3). The atlas statistic counts a different event (an older tie
 in the window), so the comparison is order-of-magnitude only; the ATR-in-ticks of those feeds was not measured here.
@@ -716,8 +719,9 @@ An unusually large, decisive move: one large-bodied bar closing near its extreme
 that also breaks structure.
 
 ### B. Foundation
-ICT/SMC [PH]. Large intraday moves partly **revert** in equities (Zawadowski, Andor & Kertész 2006; Heston,
-Korajczyk & Sadka 2010) [PRE/PR, study-verified abstracts]. 14 OHLCV intraday momentum families on MNQ: none passes
+ICT/SMC [PH]. Large intraday moves partly **revert** in equities (Zawadowski, Andor & Kertész 2006); at the
+half-hour scale, short-lag reversal (commonly attributed to bid-ask bounce) sits beside continuation at daily lags of
+the same half hour (Heston, Korajczyk & Sadka 2010) [PR, study-verified abstracts]. 14 OHLCV intraday momentum families on MNQ: none passes
 out-of-sample gates (Mesfin 2026, arXiv 2605.04004) [PRE, study-verified abstract].
 
 ### C. Mechanism
@@ -1196,18 +1200,23 @@ s1_pivot_density_ties.out.txt` (seed 20261211; synthetic Brownian bars only; no 
   108(19):7674-7678 [as listed by price_action §7].
 - Sullivan, R., Timmermann, A., White, H. (1999). *Journal of Finance* 54(5) [classic, not re-fetched].
 - Corsi, F. (2009). HAR model, via atlas 09 [PR].
+- Filimonov, V., Sornette, D. (2012). Spurious trend switching phenomena in financial markets. *European Physical
+  Journal B* 85:155; arXiv 1112.3868 (2011) [study-verified, full text; journal reference web-verified in Phase 3b].
+- Heston, S. L., Korajczyk, R. A., Sadka, R. (2010). Intraday patterns in the cross-section of stock returns.
+  *Journal of Finance* 65(4):1369-1407; arXiv 1005.3535 [study-verified, abstract; journal reference web-verified in
+  Phase 3b].
+- Schmidhuber, C. (2021). Trends, reversion, and critical phenomena in financial markets. *Physica A*, doi
+  10.1016/j.physa.2020.125642; arXiv 2006.07847 [journal reference web-verified in Phase 3b].
+- Zawadowski, A. G., Andor, G., Kertész, J. (2006). Short-term market reaction after extreme price changes of liquid
+  stocks. *Quantitative Finance* 6(4):283-295; arXiv cond-mat/0406696 [study-verified, abstract; journal reference
+  web-verified in Phase 3b].
 
 **Preprints [PRE]:**
-- Filimonov, V., Sornette, D. (2011). Spurious trend switching phenomena in financial markets. arXiv 1112.3868
-  [study-verified, full text].
 - Glattfelder, J. B., Golub, A. (2022). Bridging the Gap: Decoding the Intrinsic Nature of Time in Market Data.
   arXiv 2204.02682 [study-verified, full text].
-- Heston, S. L., Korajczyk, R. A., Sadka, R. (2010). arXiv 1005.3535 [study-verified, abstract].
 - Kurth, J. G., Eisler, Z., Rej, A., Bouchaud, J.-P. (2026). arXiv 2607.01550 [study-verified].
 - Mesfin, M. (2026). arXiv 2605.04004 [study-verified, abstract].
-- Schmidhuber, C. (2021). Trends, reversion, and critical phenomena in financial markets. arXiv 2006.07847.
 - Tangirala, K. H. (2026). SSRN 7483658 [study-verified abstract via skeptic].
-- Zawadowski, A. G., Andor, G., Kertész, J. (2006). arXiv cond-mat/0406696 [study-verified, abstract].
 
 **Official documentation [DOC]:** TradingView Pine Script v6 (local mirror `docsrc/jabez4jc_pinescriptv6`, via atlas
 04 and atlas 14): `reference/ta.md` (`ta.pivothigh`, `ta.pivotlow`; tie rule undocumented); `concepts/repainting.md`
@@ -1224,3 +1233,15 @@ README]; Mahadzva (2026), SSRN 7430998 [unverified; graded weak].
 
 No web search was made for this document; every external citation is taken as recorded by the atlas, the lenses or the
 experiment reports.
+
+**Phase 3b verifier note (2026-12-12).** The writer ran no web search. The verifier checked these references with
+generic web searches (bibliographic details only; findings stay as recorded): Heston, Korajczyk & Sadka (2010) J.
+Finance 65(4):1369-1407; Filimonov & Sornette (2012) EPJ B 85:155; Zawadowski, Andor & Kertész (2006) Quantitative
+Finance 6(4):283-295; Schmidhuber (2021) Physica A; Mesfin (2026) arXiv 2605.04004. These four journal papers were
+listed as preprints and are now under [PR]. Not re-checked: Kurth et al. (2026), Glattfelder & Golub (2022),
+Tangirala (2026), Mahadzva (2026); Marshall, Cahan & Cahan (2008) stays [unverified]. The verifier also re-ran
+`checks/s1_pivot_density_ties.py` (byte-identical output) and added `checks/s1b_substep_density.py` (command: `cd
+apex/APEX_KNOWLEDGE_BASE/06_MARKET_STRUCTURE/checks && python3 -I s1b_substep_density.py | tee
+s1b_substep_density.out.txt`): with 512 or 2,048 sub-steps per bar the bar-high/low densities move by at most 0.09 per
+100 bars (p = 3: 18.19 → 18.26), so the density reading holds; the bars' mean true range rises from 1.40·s₁ (32
+sub-steps) to 1.57·s₁ (2,048).
