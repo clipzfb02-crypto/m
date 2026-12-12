@@ -1189,3 +1189,42 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
   - No P6-S1 run on the plan's datasets has been made, and the start-point checker (`apex/APEX_TESTS/phase6/tools/start_point_check.py`) has not been run on real data.
   - Seen so far: the S9 milestone runs (DEV-50), the S10 gate and its review (DEV-53), and single-run SUT-R per-field digests on NQ 1h, ES 5m, BTC 1h (10,000 bars) and GC 1h (the SUT-R round-2 critique, commit `e6de41f`). The only K4 start-point measurement remains DEV-48's ref_s12 surrogate.
   - The lengths above are the row counts of the D2-D4 files. The count identity was confirmed by a scratch check of `ref_s10_prior.count_le` on random rings (ARCH §20.2 R-101).
+
+### DEV-55 · P6-S1 and the build's start-point gates: where DEV-50's tail and cap are read (NOT APPLICABLE never passes); the files the controls run on; a presence check in C1; b is derived; the ring window statement is a consequence (§3.4 as amended by DEV-50, DEV-53 and DEV-54)
+
+- **Old:**
+  - DEV-50, New, pass for targets: "≥ 98% agreement on the last 1,000 bars, counting all disagreements" (no files named), and "attributed disagreements other than W are ≤ 2% of the compared bars (later-run bars j ≥ 13), per target plot and run pair, on the full files."
+  - DEV-53, New, compared bars in the BUILD_PLAN gates: "b = 1,013 on NONE charts; on RESEARCH charts, b = 1,349 with skip ≥ 1,000 (ARCH §20.2 R-24, R-61)."
+  - DEV-53, New: "**C1:** on every bar, each run's exported DS equals the brute force over its own exported η*."
+  - DEV-53, New, verdict: "Every difference on a compared bar is then attributed, and it lies within 499 bars after a Σ slot."
+  - DEV-53, New, planted controls: "Each must be detected by its named clause, and its twin must pass on the same file and skip. A control is detected when the pair fails, or when it leaves an unattributed DS difference on a compared bar where its twin has none." No file is named.
+  - Not frozen, quoted for the record: ARCH §20.2 R-94's work list (STEP_LOG "ARCHITECT RULING R-94 (2026-12-11)", item 3) runs the DS controls on "ES 5m (the full file or its first 4,000 bars)", and names PC-DS5's clause "an unattributed DS bar whose ring holds no Σ slot".
+- **New:**
+  - **Where DEV-50's tail and cap are read.** They, and every class that carries them (the seed-law class, DEV-49's markers through their target, DEV-53's C3), are read:
+    - in the BUILD_PLAN gates (S10's B6 pairs and DS controls, the S14 and S20 milestones and every control stage), only on a pair whose full run reads the whole milestone file the gate names (NQ 1h or ES 5m: the run's bar count equals the file's row count, and the file's SHA-256 is recorded) and whose later run is its suffix at a declared skip;
+    - in P6-S1, VP-R3 and AC-5, only on DEV-54's binding pairs (unchanged).
+  - **NOT APPLICABLE.** On any other pair, the tail and the cap are computed and reported, with their break-even lengths, and read NOT APPLICABLE.
+    - Break-evens, per plot and pair: the cap needs n_L ≥ ⌈non-W / 0.02⌉ + 13 later-run bars; the tail needs at most 20 disagreements in the last 1,000 bars.
+    - NOT APPLICABLE is never counted as passed. Such a pair can fail by any other clause, but it cannot pass, it cannot be a passing twin or the unmodified script's pass, and a control stage cannot be read on it.
+    - A full file shorter than a plot's break-even fails that pair. The file, the skip, the cap and the tail are not changed to make it pass.
+  - **The controls' files.** DEV-50's and DEV-53's planted controls, their twins and the unmodified script run on the whole NQ 1h file (the DS controls at skips 0 and 250) and the whole ES 5m file (skips 0, 1,000 and 1,009), and on no other dataset. The 4,000-bar option is struck.
+  - **C1 adds a presence check.** On every warm engine bar of each run, for each side, η* is present if and only if "Target σ price [L1]" is not na. A bar with one and not the other fails the pair.
+  - **b is derived** from the prior cell's declared static clause (DEV-54) and the skip: 1,013 on NONE charts; 1,349 on a RESEARCH chart with skip ≥ 1,000 whose bound is stated (ES 5m, ARCH §20.2 R-61). A RESEARCH pair with skip < 1,000, or with no stated bound, is an input error, never a pass. P6-S1's compared bars (the last 1,000) are unchanged.
+  - **The window statement is a consequence.** With C1 and C4 holding, every DS difference on a compared bar has a Σ slot within the 499 bars before it (ARCH §20.2 R-105 gives the proof).
+    - Its check is a checker sentinel: it still fails the pair, and no planted control is named for it.
+    - PC-DS5 is named for C1.
+    - A control is detected when its pair fails with its named clause among the failing ones. An unattributed DS difference occurs only on a failing pair, so it is reported and adds no detection.
+- **Reason:** ARCH §20.2 R-102…R-105.
+  - The tail and the cap are shares of the run, but a correct engine's P disagreements are set by the chart's history. On the first 4,000 bars of ES 5m, the unmodified script fails the cap and the tail on "Target ▼ price [L1]" with the same P bars that are 0.47% of the full file.
+  - A minimum length cannot be derived without fitting it to those bars: from the rule's own constants it is 1,013 bars, which every tail run meets, and clearing ES 5m needs 3,713, ES 5m's own number. A fixed set of files removes the choice that made the S10 dataset switch a forking path. DEV-50 already names the full files for the cap.
+  - NOT APPLICABLE never passes, so nothing that was gated becomes a pass. The cap stays exercised on every binding pair, with a non-zero numerator on ES 5m (74 / 65 non-W bars).
+  - The presence check closes a gap. Σ reads the target plot and the ring reads η*, and C2 ties η* to the distance, but nothing tied either one to the target. It tightens the rule.
+  - A derived b removes a caller-passed bound that could be wrong without notice. It tightens the rule.
+  - The window statement follows from C1 and C4, so a clause named after it could fire only on a pair that already fails.
+  - No number is new.
+- **Time:** 2026-12-12T00:50Z.
+- **Results seen:** yes — the S10 fix (STEP_LOG "S10 fix · 2026-12-11", commit `49b3ec5`) and the independent S10 re-review (verdict pass_with_issues; every number reproduced).
+  - Full files: B6 and B6c pass; "Target ▼ price [L1]" has {W 13, P 74} at skip 1,000 and {W 13, P 65} at skip 1,009, 0 unattributed, cap 0.47% / 0.41%, tail 100%.
+  - The interrupted attempt's 4,000-bar runs (unmodified script, "Target ▼ price [L1]"): at skip 1,000, tail 96.9% and cap 2.4774% (74 / 2,987); at skip 1,009, tail 96.9% and cap 2.1827% (65 / 2,978). C1 and C4 had 0 mismatches, and every control was detected.
+  - The presence check, measured on S10's unmodified runs: 0 bars either way on NQ 1h (skips 0 and 250) and on the full ES 5m file (skips 0 and 1,009).
+  - No P6-S1 run on the plan's datasets has been made, and no other Phase 6 test or acceptance criterion has been evaluated on APEX output.
