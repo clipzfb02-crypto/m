@@ -60,3 +60,5 @@
 {"type":"started","key":"v2:71c71c5637390e98b6abe1d9e11790d5a8087550a46a78fa5e21ab037048b42e","agentId":"ad5c6394d5556e235","label":"verify:kb-stats-prob-forecast+agent-05","phase":"Verify"}
 {"type":"started","key":"v2:931506ce502f37fe0f3c151c920591b4d7c07ad560169693c1a26a279a69b221","agentId":"a15db16133e3b56ca","label":"synthesis","phase":"Synthesis"}
 {"type":"started","key":"v2:de2b0cbdaa74f785245f5949d4e551a06a553a493b18c29d262d0e456f43c7ef","agentId":"a6a9043cf2c1544b2","label":"critic:p3b","phase":"Critic"}
+{"type":"started","key":"v2:4bb48c4145102f2bf46504b03826493d80ae95096c1c058b28d001692f3844e6","agentId":"abff861f145a772ec","label":"verify:kb-liquidity-ict-wyckoff+agent-03","phase":"Verify"}
+{"type":"started","key":"v2:af96648a13a57377a206f791f251e2b0f43c4cd8819b9800882ffdfb2d4e967c","agentId":"aa2c294225e7e6681","label":"verify:kb-auction-structure-pa+agent-04","phase":"Verify"}
