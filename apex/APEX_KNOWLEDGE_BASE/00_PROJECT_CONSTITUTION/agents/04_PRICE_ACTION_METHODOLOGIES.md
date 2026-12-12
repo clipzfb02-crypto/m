@@ -847,7 +847,9 @@ else from this family is built.
   the geometry rate; close-based breakouts come back inside within 5 bars 53-62% vs 48-53% in the null [atlas 00
   §3.7]. L2.
 - Leg lengths follow the overshoot law (θ ≈ 1.05-1.10); real legs are 7-13% shorter than shuffled bars at the 2-ATR
-  scale; the derived leg-reach readout is calibrated without tuning (0.151 vs 0.150) [atlas 00 §3.7]. L2.
+  scale; the derived leg-reach readout is calibrated without tuning (0.151 vs 0.150) [atlas 00 §3.7]. L2. Against
+  finely simulated Gaussian bars (θ ≈ 0.96 at 2 ATR) the same real legs are about 0.1δ *longer*, so the sign of any
+  "leg-length reversion" depends on the null chosen [KB10 §3 G, check P1b, added in Phase 3b verification].
 - Prior RTH close: +3.4 ± 1.3 pp over a clock-matched random level at 10:00 ET (n 968) [atlas 00 §3.7]. L2.
 - Patterns change the conditional distribution but are not stand-alone profitable; Dow has long-horizon support only;
   Elliott has no controlled test; candlesticks were one family in an exposure-matched test in which no family was
@@ -855,7 +857,7 @@ else from this family is built.
 
 ### H. Failure
 Hindsight swing choice for Fibonacci and patterns; leg-end "signatures" that appear identically in random walks once
-extremes are selected after the fact (Filimonov & Sornette 2011 [PR]); ties on coarse ticks.
+extremes are selected after the fact (Filimonov & Sornette 2012 [PR]); ties on coarse ticks.
 
 ### I. Validation
 A candlestick test with the E16 harness if the user wants one (none planned); CL-4 for the prior value centre (§16).
@@ -868,8 +870,8 @@ prior-value target are not in ARCH (§16).
 ### K. Sources
 Atlas 00 §3.7, §6.2; study: price_action §0.1-§0.12, academic_sr §0.3, §2.2, S1, S29-S30 (as recorded); Osler
 (2000) [PR]; Kavajecz & Odders-White (2004) [PR]; Lo, Mamaysky & Wang (2000) [PR]; Zapranis & Tsinaslanidis (2012)
-[PR]; Brown, Goetzmann & Kumar (1998) [PR]; Glattfelder, Dupuis & Olsen (2011) [PR]; Filimonov & Sornette (2011) [PR];
-Batchelor & Ramyar [PR] (as recorded, details in the study); Darmanin (2026) arXiv 2607.20093 [PRE]; KB10 §0,
+[PR]; Brown, Goetzmann & Kumar (1998) [PR]; Glattfelder, Dupuis & Olsen (2011) [PR]; Filimonov & Sornette (2012) [PR];
+Batchelor & Ramyar (2006) [PRE, working paper] (details in the study); Darmanin (2026) arXiv 2607.20093 [PRE]; KB10 §0,
 §4-§7, §14 (read after drafting; agrees).
 
 ---
@@ -1085,11 +1087,12 @@ E16 (headline, A, B.1-B.10, Part D); E2 summary; LEDGER 159, 172, 183; ARCH §3.
 - Lo, A. W., Mamaysky, H. & Wang, J. (2000). Foundations of technical analysis. Journal of Finance 55(4). (as recorded)
 - Brown, S. J., Goetzmann, W. N. & Kumar, A. (1998). The Dow theory: William Peter Hamilton's track record
   reconsidered. Journal of Finance 53(4). (as recorded)
-- Zapranis, A. & Tsinaslanidis, P. (2012), horizontal support/resistance on daily stocks. (as recorded)
+- Zapranis, A. & Tsinaslanidis, P. (2012). Identifying and evaluating horizontal support and resistance levels: an
+  empirical study on US stock markets. Applied Financial Economics 22(19):1571-1585. (as recorded, via KB10 §17)
 - Glattfelder, J. B., Dupuis, A. & Olsen, R. B. (2011). Patterns in high-frequency FX data: discovery of 12
   empirical scaling laws. Quantitative Finance. (study-verified, full text)
-- Filimonov, V. & Sornette, D. (2011), leg-end signatures in random walks. (as recorded)
-- Batchelor, R. & Ramyar, R., Fibonacci ratios in the DJIA. (as recorded)
+- Filimonov, V. & Sornette, D. (2012). Spurious trend switching phenomena in financial markets. European Physical
+  Journal B 85:155; arXiv 1112.3868 (2011): leg-end signatures appear in random walks. (web-verified, Phase 3b)
 - Gao, L., Han, Y., Li, S. & Zhou, G. (2018). Market intraday momentum. Journal of Financial Economics.
   (study-verified, via KB08 §12)
 - Andersen, T. G. & Bollerslev, T. (1997, 1998); Engle, R. F. & Sokalska, M. E. (2012); Dacorogna, M. M. et al.
@@ -1097,10 +1100,14 @@ E16 (headline, A, B.1-B.10, Part D); E2 summary; LEDGER 159, 172, 183; ARCH §3.
 
 **Preprints [PRE].**
 - Taylor, V. (2026). Evaluating the predictive validity of ICT's AMD model on CME E-mini NASDAQ-100 futures. arXiv
-  2610.35887. (paper-index abstract, KB08 §12)
+  2610.35887. (paper-index abstract, KB08 §12; title, 484 signal days and the "no information beyond the daily trend
+  regime" finding web-verified, Phase 3b)
 - Mesfin, M. (2026). arXiv 2605.04004 (paper-index abstract); Tangirala (2026) SSRN 7483658 (44 open-source SMC
   detectors; study-verified abstract); Barot (2026) SSRN 7148099 (FVG trading test; study-verified). (KB08 §12)
-- Darmanin (2026). arXiv 2607.20093, exposure-matched test of retail technical families. (study-verified)
+- Darmanin, A. (2026). Retail Trader's Ruin: An Anatomy of Popular Signal Failure. arXiv 2607.20093: exposure-matched
+  tests of trend, oscillator, candlestick, volume and calendar families. (study-verified; title web-verified, Phase 3b)
+- Batchelor, R. & Ramyar, R. (2006). Magic numbers in the Dow. Cass Business School working paper (Fibonacci ratios
+  in DJIA trends, 1914-2002). (as recorded; web search found the working paper only, no journal version; Phase 3b)
 
 **Educational [EDU].**
 - Pruden, H. O. (2007). The Three Skills of Top Trading (Wyckoff method). (search-verified KB09)
@@ -1116,3 +1123,11 @@ E16 (headline, A, B.1-B.10, Part D); E2 summary; LEDGER 159, 172, 183; ARCH §3.
 **Official documentation [DOC].**
 - TradingView Pine Script v6 reference: `ta.pivothigh` tie behaviour, `request.footprint()` plan limits, as recorded
   in atlas 00 §3.2 and §5 and LEDGER 20.
+
+**Phase 3b verifier note (2026-12-12).** The writer ran no web search. The verifier checked these references with
+generic web searches (bibliographic details only; findings stay as recorded): Filimonov & Sornette (EPJ B 85:155,
+2012; year corrected from the arXiv year); Batchelor & Ramyar (2006), a working paper (moved from [PR] to [PRE]);
+Taylor (2026) arXiv 2610.35887; Darmanin (2026) arXiv 2607.20093 (title added); Gao, Han, Li & Zhou (2018) JFE
+129(2):394-414; Mesfin (2026) arXiv 2605.04004; Brown, Goetzmann & Kumar (1998) J. Finance 53(4):1311-1333; Kavajecz &
+Odders-White (2004) RFS 17(4):1043-1071. The verifier also re-ran `checks/pm1_range_choice_race.py` (see the PM1
+section) and the A1 check of KB05 (byte-identical output).
