@@ -935,7 +935,9 @@ E16 (headline, A, B.1-B.10, Part D); E2 summary; LEDGER 159, 172, 183; ARCH §3.
 
 - **Code:** `apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/pm1_range_choice_race.py`.
 - **Command:** `cd apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks && python3 pm1_range_choice_race.py > pm1_range_choice_race.out.txt`
-  (output committed beside the script; run time about 15-20 minutes, most of it the closing diagnostic).
+  (output committed beside the script; run time about 15-20 minutes, most of it the closing diagnostic). Phase 3b
+  verifier: re-run with `python3 -I` on 2026-12-12 (14 minutes); the output is byte-identical to the committed file,
+  and every number in this section and in §0 row 6 and §5 G matches it.
 - **Data:** NQ continuous back-adjusted 1h (17,488 bars) and 5m (209,752 bars, every 3rd bar sampled), 2022-12-26 to
   2025-12-12; BTC 1h 2016-01-01 to 2025-01-07 (79,076 bars), through `apexdata.py` (data git-ignored).
 - **Method:** at each sampled bar, five ranges known at the close (PIV5 and PIV10: the last confirmed fractal swing
