@@ -643,10 +643,10 @@ const float EM_FB_K    = 0.42156
 // issue is discarded, inside max_bars_back = 500 (only reachable if the engine skips hundreds of bars)
 const int   COV_MAXOFF = 480
 // The path and cone colour while no scenario is live (ARCH §9.1: grey #8A8F98, width 2, dotted; the scenario colour is
-// S17's), the cone fill transparency (90) and the dashed outline's
+// S17's), the cone fill transparency (90) and the dashed outline's (50, width 1: FORECAST §3.6, FI-16; S11 review)
 const color PATH_COL   = #8A8F98
 const int   CONE_FILL  = 90
-const int   CONE_EDGE  = 40
+const int   CONE_EDGE  = 50
 
 // The one whitelisted percent sign outside f_fmtProb (ARCH §7.3 L-PCT): the cone band's name. 80% is the quantile
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
@@ -5976,11 +5976,13 @@ if barstate.islast
 // the last-bar cone table, filled at 90 transparency in the path colour: no outline when solid, a dashed outline when
 // PROVISIONAL (or U0 below 25·H pooled or under a cap); none in NONE. Both are rebuilt only on the V1 trigger and only
 // when the R-90 signature (x0, H, the path style, the cone status and style, the tick-rounded close and points)
-// changes; m20.sigChg / m20.rebuilds count the changes and the rebuilds (Debug; rebuilds <= changes).
+// changes; m20.sigChg / m20.rebuilds count the changes and the rebuilds (Debug; rebuilds <= changes). Neither is drawn
+// on a non-standard chart (Heikin Ashi, Renko, ...), whose close is synthetic (FORECAST §5.5, §9.2 item 3; FI-9):
+// stdChart is constant per run, so no path or cone object ever exists there (S11 review).
 var polyline plPath = na
 var polyline plCone = na
 if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
-    if not na(m20.x0) and not na(m20.cx)
+    if stdChart and not na(m20.x0) and not na(m20.cx)
         bool   drawC = coneStatus != CS_NONE and not na(coneQt.get(0))
         string sig   = str.tostring(m20.x0) + "|" + str.tostring(H) + "|0|" + str.tostring(coneStatus) + "|" + str.tostring(m20.style) + "|" + str.tostring(math.round(m20.cx / syminfo.mintick))
         array<chart.point> cpts = array.new<chart.point>()   // cap 242 (2·(H + 1) at H = 120)
@@ -6007,11 +6009,12 @@ if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
             m20.rebuilds += 1
 
 // The path-end label (ARCH §9.1, §13.5, §4.3 V2): one persistent label at (x0 + H, C), moved with setters on the last
-// bar and never deleted; line 2 is the cone status text (R-87; f_coneText: NORMAL has none). Grey until S17's
-// scenario colour.
+// bar and never deleted; line 2 is the cone status text (R-87; f_coneText: NORMAL has none), or, on a non-standard
+// chart where no path or cone is drawn, "forecast off: non-standard chart" (FORECAST §5.5, §8.1; FI-9; S11 review).
+// Grey until S17's scenario colour.
 var label pathLb = na
 if barstate.islast and not na(m20.x0) and not na(m20.cx)
-    string cTx = f_coneText(m20.txt, nEffH, m20.noneWait)
+    string cTx = stdChart ? f_coneText(m20.txt, nEffH, m20.noneWait) : "forecast off: non-standard chart"
     string pTx = "no-drift scenario · not a forecast" + (cTx == "" ? "" : "\n" + cTx + " [" + f_tag(0, LV2) + "]")
     if na(pathLb)
         pathLb := label.new(f_x(m20.x0 + H), m20.cx, pTx, xloc = xloc.bar_index, style = label.style_label_left, color = color.new(cPanel, 100), textcolor = color.new(PATH_COL, 20), size = size.small, tooltip = "Scenario, not a forecast · drift: none detected (E1, 0 of 99 tests) · colour = live qualified state, not a predicted direction [L4]")
@@ -6063,11 +6066,13 @@ if showTable and barstate.islast
         table.cell_set_tooltip(dash, 1, fRow, "Horizon " + hIn + " applies only with Trading Style = Custom, so this chart uses 20 bars [L1]")
         fRow += 1
     // the amber "outside the evidence" note of a cone cap (ARCH §6.3, §17.3; STEP_LOG S10 D4): the range stays
-    // PROVISIONAL on this timeframe and horizon whatever its n_eff
+    // PROVISIONAL on this timeframe and horizon whatever its n_eff. The why follows each cap's evidence (FORECAST §3.6
+    // cap rows; ARCH §9.2): on 15m the band missed both ways by volatility tercile (low 0.89-0.90, high 0.73-0.77,
+    // one 15m dataset, 30m extrapolated); on CME 5m-1h it held fewer closes (as low as 0.69) (S11 review).
     if coneCap != CAP_NONE
         f_cellC(dash, 0, fRow, "⚠ RANGE", cAmber, na)
         f_cellC(dash, 1, fRow, "PROVISIONAL", cAmber, na)
-        table.cell_set_tooltip(dash, 1, fRow, f_coneText(coneCap == CAP_15_30 ? 2 : 3, na, na) + ": out of sample, the " + BAND_TXT + " held fewer closes than its name on some markets at this timeframe and horizon (E17), so the cone stays provisional at any history length and claims no expected coverage [L2]")
+        table.cell_set_tooltip(dash, 1, fRow, f_coneText(coneCap == CAP_15_30 ? 2 : 3, na, na) + ": out of sample, the " + BAND_TXT + (coneCap == CAP_15_30 ? " held too many closes in calm stretches and too few in volatile ones at this timeframe and horizon (E17: one market tested at 15m; 30m extrapolated)" : " held fewer closes than its name on some CME index and energy markets at this timeframe and horizon (E17)") + ", so the cone stays provisional at any history length and claims no expected coverage [L2]")
         fRow += 1
     // no zone on the chart: say why instead of leaving an empty chart
     if showDOL and na(dolLv)
