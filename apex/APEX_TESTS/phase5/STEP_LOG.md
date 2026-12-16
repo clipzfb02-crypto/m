@@ -18531,3 +18531,86 @@ B: PASS
 - G1=PASS G2=PASS G3=PASS G4=PASS G5=PASS B=PASS
 - G6 record: snapshot `apex/APEX_TESTS/phase5/snapshots/S11.pine` sha256 `3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931`; log appended to `apex/APEX_TESTS/phase5/STEP_LOG.md`
 - **S11 GATE: PASS**
+
+## S11 independent review · 2026-12-16
+
+**Resume.** A first review attempt (2026-12-12) made the edits below (R-S11-1…R-S11-3 and their comments) and drafted most of this entry. It stopped during G5 of its recorded gate: `out/S11_gate.md` of 01:30Z ends at "### G5 prefix". It left no STEP_LOG entry, no snapshot and no review commit. A workflow sync commit (`abcbb79`, "dev-notes: sync research and workflow state") then put its pine edits into git without a gate, so HEAD's `apex/APEX_ULTIMATE.pine` (sha256 `3f8d214d…`, 6,184 lines) differed from `snapshots/S11.pine` (`e6e2c05b…`). I re-checked that diff (+14 / −9 against the writer's file) line by line against its sources and kept it as it is. I then re-ran the recorded gate on it (the entry just above) and wrote this entry.
+
+**Scope.** The S11 diff from `snapshots/S10.pine` (sha256 `935b816a…`) to the writer's commit `0aa2517` (`e6e2c05b…`, 6,179 lines, 23 hunks), then the review edits. Sources:
+- the S11 card (BUILD_PLAN "S11 · M20 Forecast…") and the §1 gate;
+- ARCH §4.3 V1-V5, §6.1 (`QBuf`), §6.3 (cone status, both caps), §6.4, §9.1-§9.3, §13.5-§13.6, §15 rule 14, §16.3-§16.4, §20.1 A-11, A-18, A-19, A-44, and §20.2 R-35…R-38, R-68, R-72, R-87, R-90, R-91;
+- FORECAST §3.6, §5.5, §8.1, §9.1-§9.2 and FI-1…FI-16;
+- FEATURE_REGISTRY FC-01…FC-07 and §10.3;
+- ref_s11 §1-§5;
+- the carry-forward brief `briefs/S11.md`: all 25 items and C1-C8.
+
+**Pine v6 checks in the docs mirror:**
+- `polyline.new(points, curved, closed, xloc, line_color, fill_color, line_style, line_width, force_overlay)`: every argument used exists with a series type (`line_style` included); `chart.point.from_index(index, price)`; `polyline.delete`, `label.set_xy`, `label.set_text`, `table.clear(id, c0, r0, c1, r1)` with the 9-row table.
+- `array.first` throws on an empty array. The E12 scoring loop `while m20.pB0.size() > 0 and bar_index - m20.pB0.first() >= H` is safe because v6 evaluates `and` / `or` lazily. The same laziness keeps `holeCum[off]` unread when `off > COV_MAXOFF`.
+- A `for` loop with from > to counts down (`for k = H to 0`, the cone's lower edge).
+- `+=` / `:=` on UDT fields inside methods (`qPush`, `covAdd`) has the S10 precedent; `int` UDT fields default to `na` (`x0`, `g`, `noneWait`, `n7Wait`).
+- No new name shadows a global or a built-in namespace. `coneQ` reads the global `coneQt` and `H` and assigns no global.
+- Every history offset stays inside `max_bars_back = 500`: `close[k]`, `atr14[k]`, `terc[k]`, `holeCum[k]` with k ≤ H ≤ 120; `close[off − H]`, `holeCum[off − H]`, `holeCum[off]` with off ≤ COV_MAXOFF = 480; `integCum[H]`. All are global series read at global scope (the engine block), not inside a function.
+- Declaration order: `stdChart` (line 2616), `coneCap`, `holeCum` / `integCum` and the M20 `var` state precede E12; the V1 cone-table block precedes the polyline block that reads `coneQt`.
+
+**Independent checks (scratch only, nothing committed):**
+- **Selection helpers.** `f_kth3` (the U0 pooled rank search, R-36, §16.4) and `f_kthAbs` / `f_lowerBound` (M_{H,g}) ported line for line and compared with brute force on random sorted arrays (empty and size-1 arrays, unequal sizes, ties, 0-6 decimals): 71,531 `f_kth3` and 47,043 `f_kthAbs` selections, 0 mismatches, no stall (re-run 2026-12-16, `scratchpad/review_s11_kth.py`).
+- **Formulas read against ARCH §9.3 / MATH F-42-F-43:** `f_wilsonZ` is the Wilson score interval with an explicit z on a non-integer n; ĉ_s = (n_eff,cov·ĉ + 25·0.80)/(n_eff,cov + 25), 0.80 with no scored origin; Q_n = min(1, size(R_{H,g_t})/H/25); Q_cov = max(0, 1 − |ĉ_s − 0.80|/0.10); Q_data over the last H bars with H as the denominator from bar 0 (R-38); FQS na while g is na; no directional or MTF term.
+- **Anchors and sizes at every selectable H** (the first attempt, re-read): K(H) de-duplicated and ascending (5 anchors at H = 5, 7 at 10 and 20, 8 from 40); N_cov = ⌈25·H/S⌉ gives a coverage n_eff ≥ 25 at every H (25.05 at H = 40, FI-2) and ≤ 334 origins; ring storage peaks at 95,040 floats at H = 120 (ARCH §6.4).
+- **Milestone controls** (the first attempt): `t5/mk_controls.py` still builds every control of the S11 line's field 13 and PC-DS1…PC-DS6 on the S11 file, each anchor found once.
+
+### Findings fixed (made by the first review attempt; verified and kept; no engine, plotted or alert value changes)
+- **R-S11-1 · The cap note's tooltip misstated the 15m evidence (honesty).**
+  - The amber "⚠ RANGE | PROVISIONAL" row (brief item 21) said, for both caps, that the band "held fewer closes than its name on some markets". That is the CME 5m-1h evidence (as low as 0.69: ARCH §9.2, FORECAST §3.6, REGISTRY FC-03 / FC-04).
+  - The 15m-30m cap rests on one 15m dataset whose band missed in both directions by volatility tercile (low 0.89-0.90, high 0.73-0.77; FORECAST §3.6 cap row, ARCH §6.3 / §9.2); 30m is an extrapolation.
+  - Fix: each cap gives its own reason, with no new number. 15m-30m: "held too many closes in calm stretches and too few in volatile ones … (E17: one market tested at 15m; 30m extrapolated)"; CME: "held fewer closes than its name on some CME index and energy markets …". The cap text, `BAND_TXT` (the only "%"), "claims no expected coverage" and "[L2]" are unchanged.
+- **R-S11-2 · Path and cone were drawn on non-standard charts (FORECAST §5.5, §9.2 Phase 5 acceptance item 3, FI-9).**
+  - FORECAST §9.2 lists "On a Heikin Ashi chart no path or cone object exists (FI-9)" among the acceptance items for S11 and S17. No card took it up, and the S11 code drew both polylines unconditionally. ARCH is silent on path and cone there (§15 rule 14 covers markers and ledgers; no ruling touches FI-9), so FORECAST's spec-fill applies.
+  - On Heikin Ashi, Renko and similar charts `close` is synthetic, so the flat path and the cone of its z values describe prices that never traded.
+  - Fix: the V1 polyline block also requires `stdChart` (M01's `chart.is_standard`, constant per run), so no path or cone object ever exists there. The persistent path-end label stays (ARCH §9.1 "always visible"); its line 2 reads "forecast off: non-standard chart [L2]", the FORECAST §8.1 text, in place of the cone status text.
+  - The engine, the rings, the data-window plots and the R-87 text codes are unchanged. FORECAST §5.5's other half ("hide when the last confirmed bar fails `dataOK`") is superseded by ARCH §20.2 R-91 (the path anchors at the last engine bar), which the S11 code follows.
+  - PineTS reads every chart as standard (R-74 "offline runs read `chart.is_standard` = true"), so the gate exercises the standard branch only. I executed the other branch once in a scratch copy whose only change is `bool stdChart = false` (line 2616), against the unchanged file, on BTC 1h (2,500 bars, `--drawings`): 0 of 112,500 plotted values differ, the 1,420 alert events are equal, the standard run has 2 polylines (the dotted path, 2 points; the dashed PROVISIONAL cone, 122 points, outline `#8A8F9880` = 50 transparency, fill `#8A8F981A` = 90) and the non-standard run has none, and the path-end label's line 2 reads "range provisional (n_eff 11) [L2]" against "forecast off: non-standard chart [L2]". The other drawings are equal in count. On TradingView a non-standard chart also sets `dqChart` BLOCKED (the data-quality chip, R-74); that part is not exercised here.
+- **R-S11-3 · The PROVISIONAL outline's transparency (FORECAST §3.6, FI-16).** The spec-fill reads "outline in the path colour at 50% transparency, width 1". `CONE_EDGE` was 40; it is now 50 (width 1 was already right). ARCH §9.2 says only "dashed outline"; ref_s11 compares points, not colours.
+- **Comments:** the three edited blocks cite their sources (ARCH, FORECAST, "S11 review").
+
+### Gate (the recorded entry just above, "S11 gate · 2026-12-16T21:39:34Z": PASS)
+- Recorded `step_gate.sh 11` on `3f8d214d…` (6,184 lines), git HEAD `6a28e56` at the start. Its G6 wrote `snapshots/S11.pine` (`3f8d214d…`) and appended the gate log; a workflow sync commit (`470a17d`) then put both into git before this entry was written.
+- **G1** validator 0 errors / 0 warnings; APX lints 0 / 0 / 6 info, as at S10. **G2** 111 changed chunks parsed.
+- **G3** every blocking lint 0; L-WORDS 2 and L-TAG 9 report-only, the inherited lines; RC-PLOT 48 / 64 plots, 31 / 31 transient; RC-COLL 11 reported (inherited).
+- **G4** PASS on NQ 1h, ES 5m and BTC 1h: 0 runtime warnings; core plots non-na on 99.57 / 99.88 / 97.25 % of the bars after warm-up; 2 polylines and 2 labels alive at the end, within caps.
+- **G5** self-test 12 / 12 on NQ 1h and GC 1h; 6 prefix cuts each IDENTICAL on all 43 G5 plots ("Range q10 / q90 at H [L2]" and "Range coverage [R]" included), 0 differing alert keys.
+- **B** PASS (B8 reported):
+  - B2 per-bar parity with `ref_s11_cone.py` on 6 runs: MATCH on every column (coneCode, nHPack and covPack exact);
+  - B3 E1 parity on NQ 1h and ES 5m: 0 mismatches, max 4.9e-10 ATR;
+  - B4 the cone polygon on 6 runs (max |diff| 6.1e-9 price), 2 polylines alive and 0 deleted, label line 2 as expected (the CME and 15m cap texts; empty in NORMAL);
+  - B5 coverage equal to the reference on 6 runs; NQ 1h at H = 20: 0.780 (Wilson [0.725, 0.827]), within 3 pp of 0.80;
+  - B6 both caps hold on every bar with n_eff ≥ 10, and NORMAL first appears on the first bar with n_eff ≥ 25 (bars 1,975 / 4,625 / 1,231);
+  - B7 A-19: 0 mismatches over 5,660 and 7,356 bars;
+  - B9 S10's 33 kept plots and its alerts identical on NQ 1h, ES 5m and BTC 1h;
+  - B11 1.14 / 1.15 / 1.17 × S10 (see below); B12 no new validator finding.
+
+**B11 re-timing (machine).** This session runs on a fresh VM (uptime 1 minute at the start) that is about 2× slower than the 2026-12-11 / 12 machine on the same code: the first review attempt timed this engine (sha `e6e2c05b…`, M20 identical to `3f8d214d…`) at 17.47 / 14.10 / 15.05 ms/bar on NQ 1h / ES 5m / BTC 1h on 2026-12-12, and this gate's G4 measured 33.15 / 27.04 / 29.25 ms/bar (3 runs in parallel, as in G4). `out/S10_{NQ60,ES5,BTC60}.json` held S10's timings from 2026-12-11 (16.34 / 13.12 / 14.81), and `behavioural/S11.sh` reuses a stored run whose script and data are unchanged, so B11 would have compared runs from two different machines. Before B started I moved those three runs (with their `.args` / `.log`) to the scratchpad (`scratchpad/s11_review2_stale_s10/`, not deleted), so B re-ran S10 here in its own 3-run wave, the same concurrency as G4. S10 measured 29.20 / 23.61 / 25.01 ms/bar on this machine, so S11 runs at 1.14 / 1.15 / 1.17 × S10 (limit 2 ×; against the stale runs the ratios would have read 2.03 / 2.06 / 1.97, an artefact of comparing two machines). B9 (S10's kept plots and alerts identical) used the fresh S10 runs and passed. No script, tolerance or limit was changed.
+
+### Checked and left unchanged
+- **Rings (brief items 2-4; C1).** Appends run only inside `if barstate.isconfirmed and dataOK`. They read `close[k]`, `atr14[k]` and `terc[k]` and skip on A_s na or ≤ 0, g_s na, or a HOLE in (s, t] (`holeCum − holeCum[k]`); GAP windows are kept. The ring is push-until-cap then cyclic overwrite, no na pre-fill. Mirrors only at k = H, through `f_mRemove` / `f_mInsert` (guarded searches, size-0 branch; item 23); other anchors are sorted only on the V1 trigger. Hazen with clamping (F-38); linear in √k from Q̃_0 = 0 (F-39); an empty anchor ring is skipped.
+- **Status and caps (items 5-6; C6; A-44; R-38; R-87).** NONE while g is na; the cap turns only NORMAL into PROVISIONAL, the 15m cap evaluated first; `f_assetClass` tests `syminfo.type == "futures"` before the root; each cap one ON / bounds block; text codes 0-5 apart from the status enum (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3); `noneWait` clipped at 0; `n7Wait` = 3·(10H − n_T); ARCH's "≈" wording.
+- **Coverage, FQS, EM_H (items 7-9; C4).** Origins on τ mod S = 0 from bar 513, in NORMAL / PROVISIONAL only (capped cones included), freezing the current tercile's k = H q10 / q90 and A; scored at the first engine bar ≥ H later on `close[off − H]`; a HOLE in (t0, t0 + H] discards the origin, counted. At most H/S + 1 origins pending. The ring holds ⌈25H/S⌉ origins; Wilson z = 1.959964 on n_eff = count·S/H; `covHat` na below 25. EM_H uses the literal 0.42156·√H fallback (R-37); `H_P0X` left unread (C4).
+- **Path and outputs (items 10-13; R-91; R-90; C2).** Every M20 output lives in `m20`, written only on engine bars, so skipped bars hold it; the path anchors at the last engine bar (x0, C). The signature is (x0, H, path style 0, status, cone style, tick-rounded close and cone points); a rebuild happens only on the V1 trigger and a changed signature (`rebuilds` == `sigChg` by construction). Every x goes through `f_x`; future x ≤ x0 + H ≤ x0 + 120. The label is created once and moved with setters; its tooltip is ARCH §9.1's text verbatim. Plots 13-15: exact titles; U0 pooled (R-36); na in NONE; plot 15 a fraction.
+- **Realtime (desk check; PineTS runs history only).** `holeCum` / `integCum` are `var` and roll back on unconfirmed ticks; the cone table, the polylines and the `m20` counters change only on confirmed ticks (V1), so they are committed; the label setters rerun on every tick from held values (V2, V5). Nothing reads a value that a later tick could change.
+- **Brief items 14-25 and C1-C8.** The writer's table and deviations D1-D6 hold as recorded: the 25 items are done, or deferred with a named owner (C3 → S14; the CMR_H half of item 21 → S13; `f_fmtR` → S15 / S17). The kept S9 / S10 plots are the right ones (vState, terc, qReg; logitUp / logitDn). The gate line names no retired title. COMPILE_FEEDBACK.md has 0 OPEN items (item 1).
+- **The writer's start-point RULING REQUEST (C7) is answered** by ARCH §20.2 R-106 item 8 (the user decision of 2026-12-16, written during this review): option (c). The M20 ring displays, the status code, Range coverage and the count plots are tail-only (≥ 98% over the last 1,000 bars), binding only when the later run's every k = H ring is full and has been full for N_cov·S + H bars at the start of the tail window, otherwise NOT RUN with the agreement reported. NQ 1h at H = 60 is NOT RUN and ES 5m binds, as B8 shows (NQ 1h tail 0.000-0.958). The S11 gate line keeps its declaration (field 8); the class is applied at the milestone, which R-106 moves from S14 to S16.
+
+### R-106 (user decision 2026-12-16) and S11
+R-106 removes BUY/SELL (M19, M22, M23) and makes the chart default "DOL only". The build workflow applies its scope note only to the steps after S11, and R-106 itself assigns S11's follow-ups to later steps, so nothing in S11 changes here:
+- the path, cone and path-end label, drawn unconditionally since S11, move behind ② toggles that default OFF at **S17** (R-106 §4); S11's "grey until S17's scenario colour" becomes grey for good (§3);
+- the S11 D2 bullet ("Range needed for markers = Full", deferred to S14) is dropped (§3);
+- M20 is kept (§2): its rings, status, coverage, FQS and plots are unaffected.
+
+### Carried forward (not S11 fixes)
+- **S17:** FORECAST §5.5 also puts "forecast off: non-standard chart" on the status line, which R-106 removes with M23; the path-end label's line 2 carries it, and S17's ② toggles decide whether that label shows at all. Whether plots 13-15 should also be na on a non-standard chart: FORECAST is silent, so they are left as built (only the drawings are hidden).
+- **S17:** `covHatG` (ĉ per frozen tercile, ARCH §9.3 "ĉ overall and per tercile") is defined with no caller yet; its reader is the Detailed range-check text (S17). It is a complete helper, not a placeholder.
+- **Readers of `coneQ(k, τ)` (M21 at S12; M22 and M23 are removed by R-106):** the table is filled only on the V1 trigger (ARCH §4.3 V1), so it is na on every historical bar and one bar stale on a realtime bar. An engine-block reader must use only the per-bar k = H values (`m20.q10` / `q90`, `EM_H`, `coneStatus`, `nEffH`); otherwise its historical and realtime values would differ (repaint).
+- **For the architect (R-106 leftovers in M20):** `m20.n7Wait` (the N7 count, built for the S14 marker reason) has no reader once M23 is removed, and R-106 §3 names no owner for it. Like `f_Ac`, it belongs on S20's removal list. `noneWait` keeps its reader (the label's NONE text).
+- **[user]** TradingView compile checkpoint 1 is still unreported (0 OPEN items). The file to paste is now this reviewed S11 file (`3f8d214d…`). R-106 moves checkpoint 2 to S16.
+
+NOT RUN: the TradingView compile, Bar Replay, realtime alerts, the Profiler, a non-standard chart (PineTS has no chart-style switch), and the realtime path of V1 / V2 (desk-checked).
