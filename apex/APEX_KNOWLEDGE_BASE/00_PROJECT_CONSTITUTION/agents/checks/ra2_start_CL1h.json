@@ -1,0 +1,120 @@
+{
+ "meta": {
+  "script": "/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/agent10/apex_copy.pine",
+  "script_sha256": "3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931",
+  "data": "../data/CL_1h.csv.gz",
+  "data_sha256": "eee0ca8720e89f8f1e7efdab1ea8aabb1384818b14de26e18ed295b96e78abff",
+  "lower": [],
+  "native_htf": [],
+  "other_symbols": [],
+  "chart_tf": "60",
+  "symbol": "NYMEX:CL1!",
+  "aggregation": "session",
+  "inputs": {},
+  "pinets": "0.13.1",
+  "node": "v22.23.5",
+  "appended": [],
+  "display_offsets": true,
+  "bars": 4520,
+  "modes": [
+   "start"
+  ],
+  "started": "2026-12-16T22:58:55.250Z",
+  "finished": "2026-12-16T23:02:11.457Z"
+ },
+ "results": [
+  {
+   "mode": "start",
+   "N": 4520,
+   "skips": [
+    1000
+   ],
+   "signals": [
+    "DOL Price",
+    "Swept DOL Price",
+    "DOL Dist ATR [L2]"
+   ],
+   "min_agree": 1,
+   "converge_within": null,
+   "tail": 1000,
+   "runs": [
+    {
+     "skip": 1000,
+     "start_time": "2025-08-29T15:00:00Z",
+     "ms": 91866,
+     "signals": {
+      "DOL Price": {
+       "compared": 3520,
+       "mismatches": 39,
+       "agree_pct": 98.892,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 64.72,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1111,
+        "time": "2025-09-05T13:00:00Z",
+        "ref": 61.29,
+        "test": 63.18
+       },
+       "converged_after_bar": 1112,
+       "bars_to_converge": 112,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "Swept DOL Price": {
+       "compared": 3520,
+       "mismatches": 7,
+       "agree_pct": 99.8011,
+       "first_mismatch": {
+        "bar": 1017,
+        "time": "2025-09-01T09:00:00Z",
+        "ref": 64.12,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1112,
+        "time": "2025-09-05T14:00:00Z",
+        "ref": 61.29,
+        "test": null
+       },
+       "converged_after_bar": 1113,
+       "bars_to_converge": 113,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 3520,
+       "mismatches": 254,
+       "agree_pct": 92.7841,
+       "first_mismatch": {
+        "bar": 1000,
+        "time": "2025-08-29T15:00:00Z",
+        "ref": 1.8602643615,
+        "test": null
+       },
+       "last_mismatch": {
+        "bar": 1264,
+        "time": "2025-09-16T05:00:00Z",
+        "ref": 1.2020192674,
+        "test": 1.2020192687
+       },
+       "converged_after_bar": 1265,
+       "bars_to_converge": 265,
+       "tail_compared": 1000,
+       "tail_mismatches": 0,
+       "tail_agree_pct": 100
+      }
+     },
+     "pass": false
+    }
+   ],
+   "pass": false
+  }
+ ],
+ "pass": false
+}

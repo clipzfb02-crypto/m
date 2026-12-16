@@ -44,7 +44,7 @@ ATR-unit float plots ("DOL Dist ATR [L2]" and later ones) follow the seed-law cl
 
 **R-106 additions to the milestone gate (S16 and S20):**
 - `DOL side −1/0/+1 [K2·L4]` (the Clean target's side) is in the target class: a disagreement is attributed only as carried hold state from an R-67-attributed target disagreement, with both runs' `leadSide` agreeing after that bar and R-19's replayed hold reproducing both runs (ARCH §20.2 R-106 item 9; VALIDATION_PLAN DEV-56). The probe adds `leadSide`, `czCh` and `czChSide`; PC-CZ1 must FAIL.
-- The M20 ring displays (Range q10/q90 at H, Range coverage) and their count plots are tail-only (≥ 98% over the last 1,000 bars). The tail binds only on a pair whose later run, at the first bar of the tail window, has every tercile's k = H ring full (W_g = 33·H values) and has had it full for ≥ N_cov·S + H bars (N_cov = ⌈25·H/S⌉), read from the exported counts. On the milestone files at H = 60, NQ 1h is NOT RUN and ES 5m binds. Otherwise the result is **NOT RUN**: the agreement is reported and never counted as passed (ARCH §20.2 R-106 item 8; VALIDATION_PLAN DEV-56).
+- The M20 ring displays (Range q10/q90 at H, Range coverage) and their count plots are tail-only (≥ 98% over the last 1,000 bars). The tail binds only on a pair whose later run, at the first bar of the tail window, has every tercile's k = H ring full (W_g = 33·H values) and has had it full for ≥ N_cov·S + H bars (N_cov = ⌈25·H/S⌉), read from the later run's T5 probe fields for M20 (the status code, q10H/q50H/q90H, M_Hg, EM_H, the three k = H ring sizes, the coverage counts and FQS), which S16b adds to the probe and S20 keeps. On the milestone files at H = 60, NQ 1h is NOT RUN and ES 5m binds. Otherwise the result is **NOT RUN**: the agreement is reported and never counted as passed (ARCH §20.2 R-106 item 8; VALIDATION_PLAN DEV-56).
 
 **Rollback (every step):**
 1. `git revert` the step commit, or restore `snapshots/S<k-1>.pine`.
@@ -72,8 +72,10 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 | The inputs `useLedger` and `warmup`; the group `G_ACC = "Accuracy Engine"` (it trips L-WORDS); `hitOut` and the plot "Ledger hit rate [R]" | L773-775, L662; L6092, L6096 | S12 |
 | Helpers with no caller: `f_pot` (v2 PoT); `f_expPhi` (used only by `f_pot`); `f_wilson` on raw counts | L1541-1551; L1528; L1599-1611 | S12 |
 | `f_logit`, `f_sigm` (no caller today) | L1591-1596 | S12 if its IRLS slope does not call them, else kept |
-| The v2 alertconditions "New DOL Target Active", "New iFVG Formed", "DOL Target Swept" and the v2 `alert()` calls (mapped to classes 8, 15 and 10) | L5864-5866; L5853-5862 | S16 |
-| `evEntry1`, `evEntry2`, `evPack` (their only reader was marker N4) | L2866-2871 | S16 |
+| The v2 alertconditions "New DOL Target Active", "New iFVG Formed", "DOL Target Swept" and the v2 `alert()` calls (mapped to classes 8, 15 and 9; ARCH R-106 item 6 erratum to DOL_V2_MIGRATION M190) | L5864-5866; L5853-5862 | S16 |
+| `evEntry1`, `evEntry2`, `evPack` (their only reader was marker N4); `evInH` and its helper `f_evInH` (their only reader is `evPack`) | L2866-2871; L2141-2151 | S16 |
+| The path-end tooltip clause "· colour = live qualified state, not a predicted direction" (the scenario colour is removed; ARCH R-106 item 5) | L6020 | S17 |
+| Comments that still name S13, S14 or S15 as a future owner ("S14 adds…", "S15 moves the alerts into engine step E17", "cost preset (S13)", "M22 (S13) and M23 (S14) read these") | L88, L291, L528, L673-674, L2580, L2834, L4435, L4683, L5796, L5808, L5818, L5838, L5843, L6133 | rewritten when the step touching the code edits it (L5838 and L5843 at S16); the rest by S20's grep |
 | The v2 Clean renderer, apart from the neon-zone code S18 moves into Classic; `f_invalidation` and its "⊗ INVALIDATION" line; the input `showInv` | L5868-5972; L4436-4453; L767 | S17 |
 | The v2 plots "DOL Price", "DOL Dist ATR [L2]" and "Swept DOL Price", replaced by the 14 data-window plots | L6093-6097 | S17 |
 | `n7Wait` (its reader was marker N7); `tickVal`, `dqTV` (cost-only); the N0-N19 constants (marker reasons, no reader) | L1434, L5719; L2581, L2627; L251-271 | S17 |
@@ -584,20 +586,23 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 
 - **Read:**
   - ARCH §14 (with its R-106 note), §15 rules 8 and 10;
-  - ARCH §20.2 R-19, R-51, R-61, R-67, R-68, R-69, R-74, R-85, R-92…R-95, R-102…R-106 (items 6, 8, 9);
+  - ARCH §20.2 R-5, R-7, R-19, R-51, R-61, R-67, R-68, R-69, R-73, R-74, R-85, R-90, R-92…R-95, R-102…R-106 (items 6, 8, 9 and 12);
+  - DOL §5.4 (the lifecycle destinations; class 9 as amended by R-106 item 6);
   - BUILD_PLAN §1 (the milestone gate with the R-106 additions);
-  - VALIDATION_PLAN DEV-47…DEV-56.
+  - VALIDATION_PLAN DEV-47…DEV-57.
 - **Classes and triggers.** Eight classes, on confirmed engine bars only (R-106 item 6):
 
   | Class | Name | Trigger | Default |
   |---|---|---|---|
   | 8 | New DOL target | the shown target `dolLv` (T of `m17.czSide`, R-19) changes key or side | ON |
-  | 9 | DOL target reached | the shown target trades through by one tick | ON |
-  | 10 | Liquidity sweep | DOL §5.4; needs a rank at t−1 (R-51, R-92) | OFF |
-  | 11 | Reclaim | DOL §5.4 (R-51, R-92) | OFF |
-  | 12 | Accepted beyond | DOL §5.4 (R-51, R-92) | OFF |
+  | 9 | DOL target reached | the shown target of the previous engine bar (T_σ(t−1), R-7) is traded through by one tick and leaves the live states {4, 5, 6, 11}: L6 (→ 8) or L7 (→ 7) for a point level, Z3 (→ 12, filled to its midpoint) for a zone. A Z4 crop (→ 11) is not reached. Built from the `tradedBest` path (`sweepAlert`, `bestToUp`/`bestToDn`) restricted to the destinations 7, 8 and 12; R-7's `tradedBest` flag is unchanged (R-106 item 6) | ON |
+  | 10 | Liquidity sweep | M06's selected event of the side (R-5): `evReject` (→ 8) on an object ranked at t−1, `selRank` not na (R-51, R-92) | OFF |
+  | 11 | Reclaim | M06's selected event of the side: `evReclaim` (→ 9; L8 or L10) (R-51, R-92) | OFF |
+  | 12 | Accepted beyond | M06's selected event of the side: `evAccept` (→ 10; L9) (R-51, R-92) | OFF |
   | 13 | Tier-A event ahead | the first engine bar with 0 ≤ e − `time_close` ≤ max(30 min, chart TF), once per event; reads M14's `evT`/`evPtr` (R-85) | OFF |
-  | 14 | Data quality warning | a subsystem becomes DEGRADED or BLOCKED after being OK or WARMING on the previous engine bar; every subsystem counts as OK before the first engine bar | OFF |
+  | 14 | Data quality warning | a subsystem of R-106 item 12 becomes DEGRADED or BLOCKED after being OK or WARMING on the previous engine bar; every subsystem counts as OK before the first engine bar; price and feed never raise it; once per transition, so a re-degrade alerts again | OFF |
+
+  Classes 10-12 name the object as shown at the previous engine bar (R-92) and do not depend on the shown DOL. DOL_V2_MIGRATION M190's "v2 sweep alert → class 10" is superseded by R-106 item 6's erratum: the built `sweepAlert` path is class 9.
   | 15 | New iFVG | v2 L2296, L2305 kept | OFF |
 
 - **Bundled `alert()`:**
@@ -607,7 +612,16 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - "not a trade signal", never "edge" wording;
     - the type tag;
     - prices via `format.mintick` with no thousands separator, U+2212 for minus, ATR to 1 decimal, the New York clock;
-    - a message that names a target carries its formation date (R-69), for example "APEX DOL ▼ new target · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 · 1.8 ATR [L2] · not a trade signal".
+    - a message that names a target carries its formation date (R-69), for example "APEX DOL ▼ new target · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 · 1.8 ATR [L2] · not a trade signal";
+    - a data-quality suffix when the worst subsystem of R-106 item 12 is not OK, in the chip's words (for example "· ◐ event risk unknown [L1]"; ARCH §14). The feed is excluded: `timenow` stays in the delayed-feed display (L-TIME), so no confirmed-bar message depends on it.
+- **Where:** the class flags and the confirmed-bar bookkeeping (`annNow`, `lastAnnId`, `annPend`) move into the engine block at E16 (ARCH §4.2: E16 is M24, E17 is M26), from the last confirmed engine bar. The comments at L5838 ("S15 adds the chip and the alert suffix") and L5843 ("until S15 moves the alerts into engine step E17") are rewritten to say this.
+- **Data-quality subsystem states (R-106 item 12),** built here because class 14 and the alert suffix read them:
+  - six subsystems in R-73's slot order j = 0…5: price, volatility, chart type, events, volume, feed;
+  - the built `dqData` (= max of OHLC, A and the bar-513 warm-up, L2630) is split into the price state and the volatility state (WARMING while `bar_index` < 513 or `vState` = WARMUP); chart type reads `dqChart`; events read `evList` (DEGRADED when EMPTY or STALE); volume is new (DEGRADED when unavailable, WARMING before bar 99); the feed stays the realtime display flag `delayedLive`, OK in engine state;
+  - `dqCode` = Σ_j c_j·4^j with `DQ_OK` → 0, `DQ_DEGRADED` → 1, `DQ_BLOCKED` → 2, `DQ_WARMING` → 3, feed slot 0;
+  - the worst subsystem = the largest built constant, ties to the lowest j (the feed joins on the live bar for the label and chip only, S17-S18);
+  - the built `dqWorst` (L5476) is rebuilt from these states.
+- **Display toggles:** no alert reads a ② toggle. The provisional sweep watches `dolLv` whether or not its drawing is on (settles the S8 residual "7a fires with Show Active DOL off": record it in `STEP_LOG.md` as settled by R-106 item 6).
 - **Eight `alertcondition`s** (classes 8-15) at global scope:
   - computed from confirmed flags, with constant messages;
   - their `{{plot("…")}}` placeholders name surviving titles only: "DOL side −1/0/+1 [K2·L4]", "Target ▲ price [L1]", "Target ▼ price [L1]";
@@ -620,8 +634,13 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Toggles:** group ⑨, one per class plus the provisional sweep. They gate the bundled `alert()` only.
 - **Opt-in provisional sweep:** `alert()` only, `alert.freq_once_per_bar`, monotone, the displayed target only, message prefix "PROVISIONAL". Its input is in ⑪.
 - **Remove** (dead-code register):
-  - the v2 alertconditions and v2 `alert()` calls. `annNow`, `newIfvgEvent` and `sweepAlert` become the class 8, 15 and 10 flags;
-  - `evEntry1`, `evEntry2`, `evPack`.
+  - the v2 alertconditions and v2 `alert()` calls. `annNow`, `newIfvgEvent` and `sweepAlert` become the class 8, 15 and 9 flags; `sweepAlert` is restricted to the destinations 7, 8 and 12 (a Z4 crop no longer fires; this settles the S8 residual "DOL Target Swept fires on every partial crop");
+  - `evEntry1`, `evEntry2`, `evPack`, `evInH` and `f_evInH` (L2141-2151; its only caller feeds `evPack`).
+- **Residuals from earlier steps, disposed of here** (record each in `STEP_LOG.md`):
+  - the S8 "event codes in the Debug panel" → S19; the S8 "sweep / reclaim markers" → dropped (no R-106 layer draws them; classes 10-12 and the ghosts carry these events);
+  - the S8 "alerts' move into E17" → done here, at E16 (ARCH §4.2);
+  - the S8 event-level codes RC_SHOCK and displacement (DOL §6.2, §15; R-7: shock = TR ≥ 3·A′) → S19, where the Debug event row is their first consumer. They are bar-level, so S19 derives them for the selected events; no alert message carries them. `SHOCK_TR` is already read by M09's shock clock (`shockBar`, L2985, read at L5461);
+  - `sweptKeys` / `sweptQ` (inv1 memory) → S19 (Debug gate); `f_window` CW10003 and L-REQ's R7 count → S20.
 - **Lint switched on:** L-WORDS (blocking). `lint_apex.sh --step 16` already blocks it, and the "Accuracy Engine" group is gone since S12.
 - **Milestone gate** (BUILD_PLAN §1 with the R-106 additions; NQ 1h and ES 5m full files; skips 250, 1,000 and 1,009):
   - **controls first,** on the whole `NQ_1h.csv.gz` and `ES_5m.csv.gz` only (R-102). Each must FAIL with its named clause while the unmodified copy PASSES:
@@ -631,24 +650,30 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - **target plots** per R-67 and R-93: typed causes W/P/U/S, failing closed; non-W attributed bars ≤ 2%. The tail and cap are read only on whole-file pairs; elsewhere the result is NOT APPLICABLE, never a pass (R-103). ATR-unit float plots follow R-68;
   - **`DOL side`** per R-106 item 9;
   - **Draw Score** per R-61 and the ring class of R-94, in the hardened form (b derived and the presence check in C1, R-104; sentinels, R-105);
-  - **Reach and K4 gate on** per DEV-48/DEV-54: NOT RUN on every SUT-P dataset (R-95), reported, never counted as passed;
+  - **Reach and K4 gate on** per DEV-48/DEV-54: NOT RUN on every SUT-P dataset (R-95), reported, never counted as passed. Both are read from the S16b probe fields, since the Reach data-window plots arrive only at S17;
   - **Vol percentile and `vState`** tail-only (R-31, DEV-47);
-  - **M20 plots** per R-106 item 8: NOT RUN on NQ 1h at H = 60, binding on ES 5m;
+  - **M20 plots** per R-106 item 8: NOT RUN on NQ 1h at H = 60, binding on ES 5m. The length condition is read from the S16b probe's M20 fields, never from the transient S11 count plots;
   - S9's carried residual 4 (PC-1 detects only on ES 5m) is recorded in the gate log;
   - there is no marker, state, stop or CRR′ clause (removed).
 - **Tools work (S16b, never the `.pine`):**
   - the probe adds `leadSide`, `czCh` and `czChSide`;
+  - the probe adds the M20 fields of R-106 item 8: the status code, q10H/q50H/q90H, M_Hg, EM_H, the three k = H ring sizes, the coverage counts and FQS (packed as the S11 plots pack them, or unpacked), named in the tools README's probe export contract (S20 moves the titles into `contracts/apex.json`);
+  - the probe adds M21's K4 gate state (O1 at H) and the two Reach values, so the milestone can report them;
+  - the probe adds `dqCode` (R-106 item 12) and, per side, M06's selected destination `selTo` with a flag for `selRank` not na, and the shown target's trade-through destination (`bestToUp` / `bestToDn` on the shown side; 0 when none), for the class 9-14 checks below;
   - `t5/mk_controls.py` builds PC-CZ1: the hold length reads `bar_index` parity, 2 or 3 bars;
-  - `t5/t5_eval.py` adds the `DOL side` class (R-106 item 9) and the M20 length condition (item 8), with unit tests in `test_t5_eval.py` / `test_mk_controls.py`.
+  - `t5/t5_eval.py` adds the `DOL side` class (R-106 item 9) and the M20 length condition (item 8) read from the probe's ring-size fields, with unit tests in `test_t5_eval.py` / `test_mk_controls.py` (a synthetic pair whose rings fill after the tail window starts is NOT RUN; one whose rings were full N_cov·S + H bars before it binds);
+  - SUT-R's M24 (`phase6/ref/sutr_signal.py`) still implements the pre-R-106 triggers (class 8 per side from `newLead`; class 9 per side from `tradedBest`, Z4 included). It is brought to R-106 item 6 and item 12 (class 8 on the shown target; class 9 on T_σ(t−1) with the destinations 7, 8 and 12; the data-quality suffix; class 14 per transition) before G5's alert comparison is read. Until then G5's alert part is reported, never counted as passed.
 - **Interfaces:** the class flags `alC8`…`alC15`; `alKey[]`; `dolSide`; the toggles.
 - **Acceptance:**
   - G1-G6 (G5 with `--alerts`, messages compared, H-11) and the milestone gate above;
   - **behavioural:**
     - every alert event lies on a bar whose confirmed flag is set;
     - 0 duplicate (class, key) events per run;
-    - a Python check on the exported Target, DOL side and OHLC series confirms that class 8 fires exactly where (`dolLv` key, `czSide`) changes, and class 9 exactly where the shown target trades through by one tick;
+    - a Python check on the exported Target, DOL side and OHLC series confirms that class 8 fires exactly where (`dolLv` key, `czSide`) changes, and class 9 exactly where the previous bar's shown target is traded through by one tick with the probe's trade-through destination 7, 8 or 12. It never fires on a destination-11 bar (Z4 crop), and fires at most once per target;
+    - the same check on the probe's `selTo` and rank flag confirms classes 10, 11 and 12 fire exactly on the sides whose selected destination is 8 (with a rank at t−1), 9 and 10;
+    - the data-quality suffix of every message equals the words of the worst subsystem decoded from the probe's `dqCode` on that bar (R-106 item 12), and is absent when every subsystem is OK;
     - a 1h fixture with a tier-A event at 14:45 alerts class 13 on the bar closing 14:00 (R-85);
-    - class 14 fires exactly once on a run with the default EMPTY event list, and never on a run with a current list and volume;
+    - class 14 fires exactly on the engine bars where the probe's `dqCode` shows a subsystem moving from OK or WARMING to DEGRADED or BLOCKED: once on a run with the default EMPTY event list, never on a run with a current list and volume, and again after a recovery on a fixture whose volume drops out, returns and drops out again;
     - a string scan finds "not a trade signal" and a type tag in every message, and the formation date in every message that names a target. It finds no "edge", "win rate", "accuracy", "BUY" or "SELL", and no "," inside a printed price (R-51, R-69);
     - the live approximation `repaint_test.mjs … --mode live --live-bars 24 --ticks 3 --alerts` shows 0 confirmed-class alerts on unconfirmed ticks, and the provisional class only with "PROVISIONAL" (OFFLINE_TOOLCHAIN T7, reported as an approximation);
     - the plot + `alertcondition` count is ≤ 64 with ≤ 42 transient plots (series colours counted twice);
@@ -659,8 +684,9 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 ### S17 · M25 Clean view "DOL only", colours, data window (≈ 550)
 
 - **Read:**
-  - ARCH §13.1 (with the R-106 note), §13.3-§13.6, §9.1, §15 rule 8;
-  - ARCH §20.2 R-19, R-36, R-41, R-49, R-54, R-69, R-74, R-90, R-91, R-106 (items 4, 5, 10);
+  - ARCH §13.1 (with the R-106 note), §13.3-§13.6, §9.1, §9.2, §15 rule 8;
+  - ARCH §20.2 R-19, R-36, R-41, R-49, R-54, R-69, R-73, R-74, R-90, R-91, R-94, R-106 (items 4, 5, 6, 10 and 12);
+  - DOL §6.4 (the 7a tooltip);
   - the BUILD_PLAN §2 dead-code register.
 - **Inputs:**
   - ① View (Clean / Detailed / Debug) and Look (APEX / Classic DOL look) skeletons;
@@ -678,9 +704,10 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - line 1: "DOL ▲ <name>" or "DOL ▼ <name>";
     - line 2: "<d> ATR [L2] · DS <n> (rank) [K2·L4]", or "DS — (rank warms up)";
     - line 3, only while `k4On` for O1 at H: "PoT(<H>) <p> ±<h> [K4·L4]" via `f_fmtProb`;
-    - "Reached ✓ [L1]" for 3 engine bars after the shown target trades through (R-90);
+    - "Reached ✓ [L1]" for 3 engine bars after the shown target is reached by R-106 item 6's class-9 rule (R-90's "✓" rule: a point level's first one-tick trade-through, or a zone filled to its midpoint; a Z4 crop is not reached);
     - "live · provisional" only with the opt-in tag;
-    - a data-quality line only when the worst subsystem is not OK;
+    - a data-quality line only when the worst subsystem of R-106 item 12 is not OK, in the chip's words ("○ warming 412/513 [L1]", "◐ event risk unknown [L1]");
+    - "⚠ chart TF above the execution TF (auto-fit off) [L1]" while `tfWarn` holds (L3014). It is a settings warning: not in `dqCode`, class 14 or the alert suffix. This settles the S4 residual "`tfWarn` stays the v2 warning row [S16 visual layer]" (STEP_LOG), since the bias table that carries that row is OFF by default;
   - **tooltip:**
     - price [L1];
     - the Draw Score explanation;
@@ -688,19 +715,24 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - "The nearer liquidity, not a direction call: in testing, price moved toward the nearer level about half the time (E3 H1b) [L4]";
     - the other side's best target and its distance;
     - the cause of the last change (`tgtChgWhy`);
+    - R-94's sentence, verbatim: "Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1].";
+    - for a zone only: "A zone counts as reached when price fills it to its midpoint; a partial fill moves its near edge [L1]";
+    - while the opt-in provisional tag shows, DOL §6.4's 7a sentence in words: "provisional: in testing, a live breach closed back inside about half the time, more often when the breach was under 0.1 ATR (E6 B.4) [L4]" (settles the S8 residual on the missing 7a text);
     - "Not a trade signal.";
+    - no "%" anywhere in it;
   - **no target:** the grey label "DOL: no target within 6 ATR [L2]" at the last close.
 - **Other-side target (toggle):** the same drawing in its side colour at 60% transparency.
 - **Path and cone (toggles, OFF):**
   - S11's polylines and path-end label move behind the toggles;
   - the path is always grey #8A8F98, dotted, width 2; R-90's style constant stays 0;
   - there is no scenario colour and no "✕ invalidated" style;
-  - the cone keeps its status styling;
+  - the path-end label's tooltip becomes "Scenario, not a forecast · drift: none detected (E1, 0 of 99 tests) [L4]": the clause "· colour = live qualified state, not a predicted direction" (L6020) goes with the scenario colour (dead-code register);
+  - the cone keeps its status styling and carries §9.2's tooltip: "past coverage on this chart, not a promise: out of sample, coverage ran lower on some markets in testing (CME 5m beyond 40 bars, CME 1h: as low as 0.69; E17)", decimals only (no "%" beyond the whitelisted `BAND_TXT` "80% range");
   - on a non-standard chart nothing is drawn (`stdChart`);
   - rewrite S11's comment "the scenario colour is S17's" accordingly.
 - **Data quality:**
   - Clean folds the worst subsystem into the DOL label. There is no chip in Clean; S18 places the chip at bottom right for Detailed and Debug.
-  - The subsystems follow R-74 without costs: price, chart type, volatility, events, volume, feed.
+  - The subsystems and their words follow R-106 item 12 (R-73's slot order: price, volatility, chart type, events, volume, feed); S16 built their states, and S17 only renders them. On the live bar the feed joins the label line as "◐ feed delayed or no recent trade · live · provisional [L1]" (ARCH §15 rule 8); a confirmed-bar text never reads it.
 - **Layout:**
   - the collision rule: DOL label > other-side target > path-end label;
   - light-background ink;
@@ -725,7 +757,8 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - the plots "DOL Price", "DOL Dist ATR [L2]" and "Swept DOL Price";
   - `n7Wait`, `tickVal`, `dqTV` and the N0-N19 constants;
   - the `modeIn` tooltip, which becomes "FAST: a new best target replaces the old one after 1 bar; BALANCED: after 2 bars, so the target changes less often. Neither is more accurate [L4]";
-  - the `stdChart` comment's marker wording.
+  - the `stdChart` comment's marker wording;
+  - the path-end tooltip clause "· colour = live qualified state, not a predicted direction" (L6020).
 - **Lint switched on:** L-TAG (blocking).
 - **Interfaces:** `viewIn`, `lookIn`; the ② toggles (`showDol`, `showOther`, `showPath`, `showCone`, …); `colBuy`, `colSell`; `dolTxt`, `dolTip`; `f_render*` helpers.
 - **Acceptance:**
@@ -734,10 +767,13 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - **the default chart is the DOL only.** With default inputs on NQ 1h, ES 5m (8,000 bars), BTC 1h (8,000 bars) and GC 1h, the objects alive at the end are exactly 1 line or 1 box for the shown target plus 1 label, or only the grey no-target label. There is no table and no polyline (`--drawings`);
     - the shown side equals `DOL side` on every bar, and a Python replay of R-19 on the exported targets and distances reproduces it;
     - the label's lines (side, name, d to 1 decimal, DS n, line 3 only while `k4On`) equal a Python rebuild from the exported plots on every bar of a 3,000-bar window (harness label dump);
-    - switching each ② toggle on adds only its own objects, within the ARCH §16.3 caps (R-106: ≈ 76 / 41 / 54 / 2). Path and cone objects exist only with their toggles on, and are always grey;
+    - switching each ② toggle that has a renderer at S17 (other-side target, forward path, cone, bias table, liquidity map, ghosts, iFVG boxes) on adds only its own objects, within the ARCH §16.3 caps (R-106: ≈ 76 / 41 / 54 / 2). Path and cone objects exist only with their toggles on, and are always grey. The session-level, HTF-level, structure-label and FVG/OB toggles get the same test at S18, when Detailed's renderers land;
+    - a string scan finds R-94's sentence in every target tooltip, the zone sentence exactly on zone targets, the 7a sentence exactly while the provisional tag shows, §9.2's cone tooltip whenever the cone is drawn, and no "colour = live qualified state" anywhere;
+    - on the alert records of the same runs, every class 9 bar is a bar where the label gains "Reached ✓", and the reverse;
+    - a fixture with the chart TF above the execution TF and auto-fit off shows the `tfWarn` line; the default fixtures do not;
     - a runtime scan of every label, tooltip and table text shows "%" only with K4 or R, and no "BUY", "SELL", "stop", "R:R", "edge", "win rate" or "accuracy";
     - side colours are green/red by default and blue/red with the option;
-    - with the default EMPTY event list the label carries "◐ event risk unknown"; with a current list and volume, it has no data-quality line after warm-up;
+    - with the default EMPTY event list the label carries "◐ event risk unknown [L1]"; with a current list and volume, it has no data-quality line after warm-up; on every bar the line equals the words of the worst subsystem decoded from the probe's `dqCode`;
     - data-window titles all carry a type tag, and the count is 14 + 8 `alertcondition`s = 22, plus ≤ 42 transient;
     - on a skip-1,000 run, the tooltip carries "formed" and "age" on every bar with a target, and "Formed before this chart's first bar" exactly when formT is before the run's first bar. `firstBarTime` appears in no §13 expression and no `plot()` (R-69);
     - on a live tick replay that records label, tooltip and table texts per tick, no text changes between the ticks of a bar unless it carries "live · provisional" (ARCH §15 rule 8; E14 R10 P3).
@@ -746,20 +782,25 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 
 ### S18 · M25 Classic DOL look and Detailed layers (≈ 450)
 
-- **Read:** ARCH §13.2 (with the R-106 notes), §13.1 (Detailed), §13.4; ARCH §20.2 R-19, R-54, R-106 item 7.
+- **Read:** ARCH §13.2 (with the R-106 notes), §13.1 (Detailed), §13.4, §8.5, §9.3; ARCH §20.2 R-19, R-54, R-63, R-69, R-73, R-74, R-90, R-94, R-106 items 5, 7 and 12.
 - **Classic preset** (Look = Classic DOL look; a dominant switch, with the toggles it overrides greyed by `active`):
   - the "Timeframe | Bias" table at top right: style rows; BULLISH / BEARISH / NEUTRAL / N/A; "structure state, not a forecast" tooltips;
-  - ONE neon zone on the shown DOL (`dolLv`, R-19; there is no scenario branch): the five-line glow (core transparency 10), the dashed tether, and the label "Target: <type>" / "Draw Score n (rank)", with "PoT(H): xx% ±yy" via `f_fmtProb` only while `k4On`, and "Swept ✓";
+  - ONE neon zone on the shown DOL (`dolLv`, R-19; there is no scenario branch): the five-line glow (core transparency 10), the dashed tether, and the label "Target: <type>" / "Draw Score n (rank)", with "PoT(H): xx% ±yy" via `f_fmtProb` only while `k4On`, and "Swept ✓" on R-106 item 6's class-9 rule (R-90's "✓" rule: the same bar as class 9 and Clean's "Reached ✓"; a Z4 crop is not swept);
   - the iFVG #00B478 boxes (max 3), part of the old look;
   - calendar levels read R4/R5's `pdH`/`pdL`/`pwH`/`pwL` (R-54);
   - the APEX-look DOL line or box is hidden, because the zone replaces it.
 - **Detailed** (each layer with its toggle):
-  - the info table at top centre: volatility, events, the range check with its Wilson interval inline (ARCH §9.3), and the history start. It has no checks or tradeability rows;
+  - the info table at top centre. It has no checks or tradeability rows:
+    - volatility; events;
+    - the range check with its Wilson interval inline (ARCH §9.3) and §9.3's detection-limit tooltip: at n_eff 25 only ĉ ≤ 0.643 or ≥ 0.957 is distinguishable from 0.80 (at 50: ≤ 0.689 / ≥ 0.911), so a reading near 0.80 does not confirm calibration, and the 0.69-0.75 out-of-sample coverage E17 found on CME 5m beyond 40 bars would usually go undetected. It is written in decimals, because L-PCT allows "%" only through the formatter and `BAND_TXT`;
+    - the history start, with R-69's Detailed sentence ("History starts <date> NY [L1]. Levels that formed before it are not known; a chart with more history can show an older untraded level as the target [L1].") and R-94's sentence, verbatim ("Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1].");
+    - the `tfWarn` row "⚠ chart TF above the execution TF (auto-fit off) [L1]" while it holds (moved from the bias table, which is OFF by default);
   - top-N targets per side (default 3), replacing v2 `secN`;
   - session and HTF levels; structure labels; FVG / OB / iFVG;
   - ghosts of target outcomes (reached, swept, replaced, ejected; pool 12);
-  - K3 tooltips, the first-touch tooltip, volume context (when wV > 0) and the open-volatility note;
-  - the data-quality chip at bottom right.
+  - K3 tooltips, the first-touch tooltip (ARCH §8.5; computed on the last confirmed engine bar only), volume context (when wV > 0) and the open-volatility note;
+  - ETA50 per side, labelled "model, unconditional", the grid value in bars or "> 120 bars" for 999, never averaged or plotted (ARCH §8.5, R-63). This settles the S10 residual "[S18] ETA50 and first-touch display (D2)";
+  - the data-quality chip at bottom right, in R-106 item 12's words for the worst subsystem; on the live bar the feed joins it as "◐ feed delayed or no recent trade · live · provisional [L1]".
 - **Theme:** v2's Classic / Custom colours (G_COL) fold into ⑩.
 - **Remove:** `secN`. Whatever of the v2 renderer S17 kept for Classic is moved here, not duplicated.
 - **Interfaces:** none new for the engine.
@@ -772,19 +813,24 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - no two tables share a position (static check);
     - Detailed on all datasets stays within the ARCH §16.3 caps;
     - no view contains an invalidation line, outcome trace, checks row, tradeability text, "BUY" or "SELL" (object and string scan);
+    - a string scan of Detailed finds §9.3's detection-limit tooltip on the range-check cell, R-69's and R-94's sentences on the history-start cell, "model, unconditional" beside every ETA50, "> 120 bars" wherever ETA50 is 999 and never the text "999"; L-PCT passes;
+    - the chip equals the words of the worst subsystem decoded from the probe's `dqCode` on every bar, and is absent when all are OK;
+    - the `tfWarn` fixture of S17 shows the Detailed row; the default fixtures do not;
+    - S17's toggle test is re-run for the session-level, HTF-level, structure-label and FVG/OB toggles: each adds only its own objects, within the ARCH §16.3 caps;
   - **NOT RUN offline:** the visual comparison with `dev-notes/brief/reference_look.png`. It goes on the user's checklist.
 - **Split point:** Classic (S18a) | Detailed (S18b).
 - **Rollback:** revert.
 
 ### S19 · M26 Debug, the random-level baseline, invariants (≈ 350)
 
-- **Read:** ARCH §13.1 (Debug, with the R-106 note), §18 (random-level baseline row), §6.2 invariants; ARCH §20.2 R-91, R-106.
+- **Read:** ARCH §13.1 (Debug, with the R-106 note), §18 (random-level baseline row), §6.2 invariants, §6.4 (the swept-key row); DOL §6.2, §15 (event codes); ARCH §20.2 R-5, R-7, R-91, R-106 (item 12).
 - **Rulings 2026-12-11:**
   - the aggregate-flag check is strict: a bar whose selected event is 13 has every flag false (ARCH §20.2 R-91);
   - the X-assertions are computed by `check_apex.py` from the exports, so M26's counters are Debug aids (R-91).
 - **Debug dashboard** at middle right:
   - gate clauses with values;
-  - dq per subsystem;
+  - dq per subsystem: the six of R-106 item 12 with their states and `dqCode`;
+  - an event row per side: M06's selected destination and its codes, including RC_SHOCK (TR ≥ 3·A′, R-7) and displacement (on A′), derived bar-level for the selected event (DOL §6.2, §15). This settles the S8 residuals "event codes in the Debug panel" and "event-level codes RC_SHOCK and displacement";
   - calibration: the seven clauses, OE50 shifts, drift audit, slope, n, deff, and the ECE readout beside its floor;
   - range: n_eff and coverage per tercile, FQS factors;
   - resources.
@@ -792,7 +838,8 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Also:**
   - the candidate-pool lines, always on in Debug (S17's ② "liquidity map" toggle draws the same layer);
   - the 64-entry log ring with gated `log.info`;
-  - invariant counters; object and ring counters.
+  - invariant counters; object and ring counters;
+  - `sweptKeys` / `sweptQ` (invariant 1's memory, ≤ 20,001 entries each, ARCH §6.4) are written only while View = Debug, so they are empty in Clean and Detailed. Invariant 1 is counted from the bar Debug is on (settles the S8 residual "[S17 / S20] `sweptKeys` / `sweptQ`").
 - **OPTIONAL-OFF bounded random-level survival baseline,** a Debug readout "displayed targets vs random levels at the same distance": a ring of 5,000 H-bar excursions per side + 61 bins in the blended unit u, incremented on insert and decremented on eviction.
 - **Interfaces:** none.
 - **Acceptance:**
@@ -801,14 +848,17 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - Debug on NQ 1h, ES 5m, GC 1h and BTC 1h: 0 runtime errors, ≤ 4 tables;
     - every invariant counter is 0. Invariant 2 is counted on creation bars only. Later same-side pairs within 0.10·A are reported separately, including a pair made by an outward merge on the creation bar (ARCH §20.2 R-8, R-70);
     - baseline memory ≤ 10,122 floats;
+    - in Clean and Detailed runs `sweptKeys.size()` is 0 on the last bar; in Debug it is ≤ 20,001;
+    - on a fixture bar with TR ≥ 3·A′, the event row carries RC_SHOCK for that bar's selected event, and not on the bar before;
     - a grep shows that Debug never shows EV, Kelly, "EDGE ✓", ETA|hit, a live PoT, or any marker, ledger or verdict text.
 - **Rollback:** revert.
 
 ### S20 · Hardening and release candidate (≈ 300) · **milestone**
 
-- **Read:** ARCH §2, §15, §16 and §17.5 (with the R-106 notes), §20.2 R-106; OFFLINE_TOOLCHAIN §7.1.
+- **Read:** ARCH §2, §15, §16 and §17.5 (with the R-106 notes), §20.2 R-73, R-74, R-94, R-106 (items 8 and 12); OFFLINE_TOOLCHAIN §7.1.
 - **Rulings 2026-12-11 (ARCH §20.2 R-70…R-92):**
-  - the probe exports `vState` −1…2, `dqCode`, `newMask`, `gateBits` and M03's reason bits as R-73 packs them (or unpacked), and fixes the titles in `contracts/apex.json`;
+  - the probe exports `vState` −1…2, `dqCode`, `newMask`, `gateBits` and M03's reason bits as R-73 packs them (or unpacked), and fixes the titles in `contracts/apex.json`. `dqCode` follows R-106 item 12 (R-73's slots with chart type at j = 2, feed slot 0; exported since S16b). SUT-R's exporter writes the chart state at j = 2 (0 offline) and no costs state (a SUT-R follow-up, done before P6-S1 compares `dqCode`);
+  - the M20 fields the S16b probe added (R-106 item 8) keep their titles in `contracts/apex.json`;
   - every parity residual that SUT-R's raw re-run explains is named "nine-digit comparison" (R-72, VALIDATION_PLAN DEV-51);
   - the dated STEP_LOG FOLLOW-UP (2026-12-11) lists the built-step checks (S3-S9) that this step's review closes. Items there that only served M22 or M23 are recorded "REMOVED by R-106";
   - `engineStart` gates Phase B only (R-78).
@@ -830,7 +880,10 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - comment ledgers, re-counted: requests (8 / 60 with R7 in the object form, 10 / 60 only with the recorded scalar fallback; ARCH §20.2 R-29), plots (22) and drawings (caps).
 - **Clean-up:**
   - remove every dead-code register item not yet removed (`f_Ac`, and any unreferenced function, constant or input found by grep);
-  - remove every transient parity plot;
+  - remove every transient parity plot. The S11 M20 plots (`nHPack`, `covPack`, `coneCode` and the rest of "PARITY S11", L6170-6184) go only after the T5 probe carries their fields (S16b) and the milestone reads them there (R-106 item 8);
+  - rewrite every comment that still names S13, S14 or S15 as a future owner (dead-code register; grep "S13\|S14\|S15" outside experiment references such as "E7 S15");
+  - `f_window` (L4130, called under a condition at L4968) reads `high[k]` / `low[k]`: move the reads out of the conditional call or record that TradingView's compile shows no CW10003-style warning (S8 residual);
+  - `lint_apex.sh` L-REQ counts the R7 object as 1 tuple element: correct the count, or record the rule that the header ledger follows, so that the ledger and the lint agree (S6 residual);
   - run the full lint pass with every lint blocking.
 - **Full harness dry run, OFFLINE_TOOLCHAIN T1-T10:**
   - T3 self-test on each dataset; T4 prefix;
@@ -839,7 +892,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - K4 identity per DEV-48 and DEV-54: NOT RUN on every SUT-P dataset, reported, never counted as passed (ARCH §20.2 R-95);
     - targets per R-67 and ATR-unit float plots per R-68 (DEV-50);
     - `DOL side` per R-106 item 9;
-    - the M20 plots per R-106 item 8;
+    - the M20 plots per R-106 item 8, with the length condition read from the probe's M20 fields;
     - DS on ES 5m per ARCH §20.2 R-61, and DS on every dataset per R-94's ring class (DEV-53);
   - T6 reload (default inputs); T7 live approximation;
   - T9 perturbation: volume → NaN, deleted bars, a spliced roll gap, DST weeks, 1m and 1D charts, `--bars 300`;
@@ -860,6 +913,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Docs (with Phase 7):**
   - the USER_GUIDE says plainly that APEX draws the draw on liquidity and gives no BUY/SELL signals;
   - its Limitations paragraph uses APEX_DATA_LIMITATIONS §6.1;
+  - R-94's Draw Score disclosure ("Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars.") is added to APEX_DATA_LIMITATIONS §6.1, which does not carry it yet, and to the USER_GUIDE;
   - the Advanced age-cap input (off) gets a tooltip that calls it a reproducibility switch, not an evidence-based setting (R-69).
 - **Acceptance:**
   - G1-G6 and the milestone gate;

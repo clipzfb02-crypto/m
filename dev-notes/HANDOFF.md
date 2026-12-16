@@ -254,6 +254,12 @@ Read this first if you are a new session picking up the work. Everything needed 
       - CONE_EDGE 50;
       - the B11 timing re-measured on this VM.
       The file to paste is the reviewed S11 file (sha 3f8d214d…).
+    - 23:10 UTC check-in: the R-106 architect has committed 4f8e898. Its bulk edits had already reached git through the sync commits 470a17d and da4e1ae.
+      - New step list: S12 (now also removes the v2 accuracy ledger) → S16 (DOL alerts + new MILESTONE + compile checkpoint 2) → S17 (Clean view "DOL only") → S18 (Classic DOL look + Detailed) → S19 (Debug) → S20 (hardening, MILESTONE).
+      - REMOVED: S13, S14 and S15. DEV-56 + the SPEC_RECONCILIATION row record this.
+      - Both verifiers returned FAIL: 11 blocking findings in total (5 dependency + 6 completeness). fix:R-106 is applying them now.
+      - PLAN: after the fix, run ONE more independent verification round before relaunching the build with args {"steps":["S10","S11","S12","S16","S17","S18","S19","S20"]}.
+      - Phase 3b: 21 of 35 calls done. KB 34/37/38/39 committed (ef1f5ad); agents 01, 07, 08 and 09 committed; agent 10 and the remaining verify pairs, synthesis and critic are running.
     - Build task wqzzzgvu9 was STOPPED when brief:S12 started. It wrote nothing. It now waits for the R-106 re-plan (wym0urwgl).
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.

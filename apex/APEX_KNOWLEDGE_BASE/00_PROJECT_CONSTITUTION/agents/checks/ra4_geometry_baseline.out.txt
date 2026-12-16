@@ -1,0 +1,37 @@
+# command: python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ra4_geometry_baseline.py   (run from the repo root; numpy 2.5.3)
+# git HEAD: ef1f5ad161f27a06500a2fbbd044b1885dbc88b5   run_utc: 2026-12-16T23:03:08Z
+1. Brownian range constant
+   theory: E[range] = sqrt(8/pi) = 1.5958 sigma -> sigma = ATR x 0.6267 (the engine uses 0.625)
+   simulation (120,000 bars, exact bridge extrema, bar sd 1): mean true range 1.5947 -> sigma/ATR 0.6271
+
+2-3. Hit rate of a price placed d ATR14 above the close, reached by a later high within H bars
+     (no levels, no liquidity, no drift; up side only; every bar after ATR warm-up is a start)
+   gauss    H= 20  d=0.5: 0.860 (p0 0.858, +0.2 pp)  d=1: 0.724 (p0 0.721, +0.3 pp)  d=2: 0.482 (p0 0.474, +0.8 pp)  d=3: 0.290 (p0 0.283, +0.7 pp)  d=4: 0.159 (p0 0.152, +0.6 pp)
+   gauss    H= 60  d=0.5: 0.919 (p0 0.918, +0.1 pp)  d=1: 0.839 (p0 0.836, +0.3 pp)  d=2: 0.687 (p0 0.680, +0.8 pp)  d=3: 0.545 (p0 0.535, +1.0 pp)  d=4: 0.417 (p0 0.409, +0.8 pp)
+   t3       H= 20  d=0.5: 0.890 (p0 0.858, +3.2 pp)  d=1: 0.781 (p0 0.721, +6.1 pp)  d=2: 0.583 (p0 0.474, +10.9 pp)  d=3: 0.424 (p0 0.283, +14.1 pp)  d=4: 0.299 (p0 0.152, +14.7 pp)
+   t3       H= 60  d=0.5: 0.942 (p0 0.918, +2.4 pp)  d=1: 0.884 (p0 0.836, +4.8 pp)  d=2: 0.770 (p0 0.680, +9.0 pp)  d=3: 0.661 (p0 0.535, +12.6 pp)  d=4: 0.560 (p0 0.409, +15.1 pp)
+   vswitch  H= 20  d=0.5: 0.854 (p0 0.858, -0.4 pp)  d=1: 0.713 (p0 0.721, -0.7 pp)  d=2: 0.467 (p0 0.474, -0.7 pp)  d=3: 0.284 (p0 0.283, +0.1 pp)  d=4: 0.162 (p0 0.152, +1.0 pp)
+   vswitch  H= 60  d=0.5: 0.913 (p0 0.918, -0.4 pp)  d=1: 0.829 (p0 0.836, -0.8 pp)  d=2: 0.670 (p0 0.680, -0.9 pp)  d=3: 0.532 (p0 0.535, -0.4 pp)  d=4: 0.412 (p0 0.409, +0.4 pp)
+
+4. RESEARCH curve (E3 B.7, 5m-like, H = 60) beside p0(d, 60)
+   d      p0     RES lvr=-0.3  RES lvr=0  RES lvr=+0.3   RES(lvr=0) - p0
+   0.25  0.959  0.945        0.935      0.924        -2.3 pp
+   0.5   0.918  0.914        0.900      0.883        -1.8 pp
+   1     0.836  0.848        0.825      0.798        -1.2 pp
+   1.5   0.757  0.780        0.749      0.715        -0.8 pp
+   2     0.680  0.712        0.676      0.637        -0.4 pp
+   3     0.535  0.587        0.545      0.502        +1.0 pp
+   3.27  0.499  0.557        0.514      0.471        +1.5 pp
+   3.4   0.482  0.543        0.500      0.457        +1.7 pp
+   4     0.409  0.481        0.439      0.397        +3.0 pp
+   5     0.302  0.395        0.355      0.317        +5.3 pp
+   6     0.215  0.326        0.290      0.256        +7.4 pp
+
+5. Monotonicity of logit p0 in d~ (NONE cell), H in {10, 20, 30, 60, 120}, d on a 0.001 grid over [0.25, 6]
+   H= 10: strictly decreasing = True; p0 range 0.0024 .. 0.8993
+   H= 20: strictly decreasing = True; p0 range 0.0318 .. 0.9287
+   H= 30: strictly decreasing = True; p0 range 0.0797 .. 0.9418
+   H= 60: strictly decreasing = True; p0 range 0.2152 .. 0.9588
+   H=120: strictly decreasing = True; p0 range 0.3808 .. 0.9709
+   => with H fixed, the NONE-cell Draw Score orders targets exactly as -d~ does; any monotone function of
+      distance (including a random price at the same distance) gets the same Draw Score.
