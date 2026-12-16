@@ -111,6 +111,13 @@ Read this first if you are a new session picking up the work. Everything needed 
   1. BUY/SELL = "Rare + qualified": markers only when the liquidity draw, volatility and cost checks all line up; NEUTRAL most of the time; each marker states its tested track record.
   2. Bias table OFF by default, with a 1-click preset that restores the old look (bias table + neon target zone + tether label).
   3. Marker colours green/red by default; blue/red available as a setting.
+- **USER DECISION 2026-12-16 ~21:50 UTC (SUPERSEDES decision 1 above; also makes decision 3 moot for markers):**
+  - The user said, verbatim: "u dont neeed to show buy sell only the DOL needed to show".
+  - AskUserQuestion answers:
+    - (a) BUY/SELL: "Remove completely". The markers, their stop/reward-to-risk maths and their track record all go.
+    - (b) Chart default: "DOL only". Just the DOL target. Extras (forecast cone, sessions, structure, ...) stay available in settings but are OFF by default.
+  - Decision 2 (bias table OFF + 1-click Classic DOL look) still stands.
+  - The architect re-plan of S12-S20 + VALIDATION_PLAN DEV + SPEC_RECONCILIATION follows from this.
 - 2026-12-03 10:05 UTC: resumed the research runs and launched the PHASE 4 ARCHITECTURE workflow in parallel. The main results are in; verifications are pending, so dependent decisions are marked provisional and reconciled after they land.
 - 2026-12-03 10:10 UTC:
   - Research resumed: A `we4gt4azn`, B `wuqwpgvce`, empirical-A `wu8cel515`, F `wz70vvj2k`, C `w3s861i3o`, D `whkccjrgj`, E `wq2hptsop`, KB `wqn2bo9pn`.
