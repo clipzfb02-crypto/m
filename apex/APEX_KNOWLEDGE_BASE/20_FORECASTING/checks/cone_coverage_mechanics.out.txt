@@ -49,3 +49,21 @@ PART 4  Wilson 95% interval at n_eff = 25
   n_eff 100: Wilson half-range around 0.80 is [0.711, 0.867]
   n_eff 400: Wilson half-range around 0.80 is [0.758, 0.836]
 
+PART 5  FQS coverage factor Q_cov = max(0, 1 - |c_s - 0.80|/0.10), c_s = (n*c_hat + 25*0.80)/(n + 25)
+        (exact binomial on n = n_eff,cov independent horizons; an approximation for overlapping origins)
+  n_eff,cov  25: Q_cov = 0.5 at |c_hat - 0.80| = 0.100; Q_cov = 0 at 0.200
+    true coverage 0.80: mean Q_cov 0.688; P(Q_cov <= 0.5) 0.207; P(Wilson interval excludes 0.80) 0.074
+    true coverage 0.75: mean Q_cov 0.619; P(Q_cov <= 0.5) 0.306; P(Wilson interval excludes 0.80) 0.156
+    true coverage 0.72: mean Q_cov 0.540; P(Q_cov <= 0.5) 0.415; P(Wilson interval excludes 0.80) 0.249
+    true coverage 0.70: mean Q_cov 0.480; P(Q_cov <= 0.5) 0.497; P(Wilson interval excludes 0.80) 0.325
+  n_eff,cov  50: Q_cov = 0.5 at |c_hat - 0.80| = 0.075; Q_cov = 0 at 0.150
+    true coverage 0.80: mean Q_cov 0.703; P(Q_cov <= 0.5) 0.214; P(Wilson interval excludes 0.80) 0.049
+    true coverage 0.75: mean Q_cov 0.590; P(Q_cov <= 0.5) 0.382; P(Wilson interval excludes 0.80) 0.165
+    true coverage 0.72: mean Q_cov 0.462; P(Q_cov <= 0.5) 0.559; P(Wilson interval excludes 0.80) 0.313
+    true coverage 0.70: mean Q_cov 0.372; P(Q_cov <= 0.5) 0.675; P(Wilson interval excludes 0.80) 0.431
+  n_eff,cov 100: Q_cov = 0.5 at |c_hat - 0.80| = 0.062; Q_cov = 0 at 0.125
+    true coverage 0.80: mean Q_cov 0.746; P(Q_cov <= 0.5) 0.103; P(Wilson interval excludes 0.80) 0.059
+    true coverage 0.75: mean Q_cov 0.568; P(Q_cov <= 0.5) 0.361; P(Wilson interval excludes 0.80) 0.279
+    true coverage 0.72: mean Q_cov 0.383; P(Q_cov <= 0.5) 0.625; P(Wilson interval excludes 0.80) 0.538
+    true coverage 0.70: mean Q_cov 0.266; P(Q_cov <= 0.5) 0.776; P(Wilson interval excludes 0.80) 0.704
+

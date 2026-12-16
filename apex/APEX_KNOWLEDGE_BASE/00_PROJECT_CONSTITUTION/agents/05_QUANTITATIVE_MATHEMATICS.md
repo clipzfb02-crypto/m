@@ -15,12 +15,17 @@
 **How this relates to the topic documents.** The detail lives elsewhere; this document cites it and does not repeat it:
 - KB14 `14_STATISTICS/STATISTICS.md` **[KB14 §n]** owns descriptive statistics, dependence and intervals. Its check
   `14_STATISTICS/checks/dependence_and_intervals.py` is cited as **[S1-chk Part n]**.
-- KB15 `15_PROBABILITY/`: its main document did not exist when this one was written. Its committed check
-  `15_PROBABILITY/checks/probability_identities.py` is cited as **[P-chk Part n]**. Probability claims otherwise cite
-  MATH §A3, atlas 13, E4, E5 and E17 directly, as the task instructs.
+- KB15 `15_PROBABILITY/PROBABILITY.md` **[KB15 §n]** owns typed numbers, first passage (§3), the race (§4), "direction
+  is not profitability" (§5), OE50 (§7), scores (§8) and the gate (§9). Its check
+  `15_PROBABILITY/checks/probability_identities.py` (KB15's [KB15-chk]) is cited here as **[P-chk Part n]**. This
+  document's first draft was written before KB15's main text existed; it was re-read against KB15 in the
+  verification pass, and the one substantive difference (the cause of the short-horizon over-prediction, KB15 §3 G
+  and §15 Q3) is resolved in §15 D1 by **[QM4]**.
 - KB16 `16_ECONOMETRICS/ECONOMETRICS.md` and KB17 `17_TIME_SERIES/TIME_SERIES.md` share one test namespace
   **[K1-Tn]**. KB18 `18_INFORMATION_THEORY/INFORMATION_THEORY.md` is cited as **[KB18 §n]**.
-- KB20 `20_FORECASTING/`: only its committed check `checks/cone_coverage_mechanics.py` existed **[F-chk Part n]**.
+- KB20 `20_FORECASTING/FORECASTING.md` **[KB20 §n]** owns the six targets, the cone, its coverage (§5), the typical move
+  and the EM_H fallback (§6) and the self-check (§9). Its check `checks/cone_coverage_mechanics.py` (KB20's
+  [KB20-chk]) is cited here as **[F-chk Part n]**. KB20 §5 and §13 D6 reach the same finite-sample reading as §11 here.
 - The atlas in `apex/MARKET_KNOWLEDGE_BASE/` is frozen and cited by section: `11_statistical_mathematics.md` (estimators,
   Pine forms, protections) and `13_probability_calibration.md` (number types, calibration hierarchy, the gate and its
   real-probe test R8-G).
@@ -33,7 +38,8 @@
 This document adds four things that only a cross-cutting role can give:
 1. **A map of which engine numbers depend on the scale constant σ₁ = 0.625 and which do not** (§0 reading A, §3, §4),
    with two checks of the formulas *as shipped* on seven datasets and a Gaussian control: **[QM1]** (the touch prior
-   F-28) and **[QM2]** (the race F-34 and the break-even identity of MATH §A3).
+   F-28) and **[QM2]** (the race F-34 and the break-even identity of MATH §A3). A third, arithmetic check **[QM4]**
+   shows that E17's "+4 to +6 pp" over-prediction of the touch formula comes from E17's choice of scale, not from F-28.
 2. **The dependence budget:** every measured design effect in one table, with the rule that governs each use (§7).
 3. **One check of the interval printed next to a K4 number [QM3]**, which reconciles atlas 13's "±5" with MATH F-53
    (§11).
@@ -50,7 +56,7 @@ This document adds four things that only a cross-cutting role can give:
 | Number types **K1-K4, R** | ARCH §7.1: K1 heuristic score; K2 rank; K3 uncalibrated or research-calibrated model estimate; K4 calibrated probability after the gate; R realised rate |
 | Source class | [PR] peer-reviewed; [PRE] preprint or working paper; [DOC] official documentation; [EDU] educational or book; [PH] practitioner hypothesis |
 | Verification | *search-verified*, *study-verified*, *atlas-verified*, *opened* (as recorded by the internal document named); *unverified*. **No web search was run for this document**; every external source carries the status recorded by the internal document that cites it |
-| Tags | [MATH F-28] formula; [MATH EX-19] worked example; [ARCH R-37] ruling in ARCH §20.2; [ARCH C-06] decision; [LEDGER row 174]; [VP §5 item 4]; [atlas 11 §3.19]; [atlas 13 §0.2 R8-G] the atlas's real-probe gate test; [E4 R4] experiment section; [E5 §7 item 3]; [E17 T2]; [K1-T8] KB16/KB17 test; [KB18 §0]; [KB14 §5]; [S1-chk], [P-chk], [F-chk] the KB14/KB15/KB20 checks; [PM1] agent 04's check; **[QM1]**, **[QM2]**, **[QM3]** this role's checks (§12) |
+| Tags | [MATH F-28] formula; [MATH EX-19] worked example; [ARCH R-37] ruling in ARCH §20.2; [ARCH A-8], [ARCH C-04] rows of ARCH §20 (errata to the ledger); [LEDGER C-06] a ledger decision; [LEDGER row 174]; [VP §5 item 4]; [atlas 11 §3.19]; [atlas 13 §0.2 R8-G] the atlas's real-probe gate test; [E4 R4] experiment section; [E5 §7 item 3]; [E17 T2]; [K1-T8] KB16/KB17 test; [KB14 §5], [KB15 §3], [KB18 §0], [KB20 §5] KB sections; [S1-chk], [P-chk], [F-chk] the KB14/KB15/KB20 checks; [PM1] agent 04's check; **[QM1]** … **[QM4]** this role's checks (§13) |
 | Signs | "p₀ − obs" negative means the formula is **below** the observed rate (under-predicts). Log-loss changes are written in words ("costs", "gains"), because atlas 13 prints "worse than raw" as negative and E4/MATH print an improvement as negative |
 | Symbols | d distance to a level in ATR14 units; A = ATR14 (Wilder RMA); H horizon in bars; σ₁ = 0.625 ATR per √bar (F-28); p₀(d, H) = 2Φ(−d/(σ₁√H)); σ₁* the scale that makes p₀ match an observed rate; a target and b stop distance in ATR; (Π↑, Π↓, N) the race triple (F-34); R gross R in units of the stop; tie a bar that crosses both barriers; deff design effect; n_eff = n/deff; u(v) the confidence-sequence radius (MATH §A8); CITL calibration in the large (mean prediction minus mean outcome); β the calibration slope (MATH writes b̂; β avoids a clash with the stop distance b) |
 
@@ -62,11 +68,11 @@ This document adds four things that only a cross-cutting role can give:
 |---|---|---|---|
 | 1 | **Direction at chart horizons is indistinguishable from a random walk.** 0 of 99 pre-registered path tests beat it [E1 §11.1]; lag-1 return ACF within ±0.042 on 12/12 intraday series [K1-T2]; every out-of-sample mean-return regression has R² ≤ +0.12 %, 39 of 42 cells negative [K1-T8]; logistic sign models have AUC 0.475-0.543 [K1-T8]; all 528 pre-registered entropy/complexity tests fail for direction and big moves [KB18 §0]. | L2 (many datasets, pre-registered) | Zero drift everywhere: the flat Expected Path (F-36), μ = 0 in F-28 and F-34, no directional probability, no regression on chart (MATH §A5) |
 | 2 | **Scale is structured and partly predictable.** \|r\| ACF 0.20-0.35 at lag 1 [K1-T2]; quantile regression on the volatility state lowers τ = 0.9 pinball loss by 5.6-15.3 % (6/6) [K1-T8]; only volatility-type features carry replicated information, and only about the size of the move [KB18 §0 item 4]. | L2 | Every quantity in ATR14 units (M02); tercile-conditional empirical quantiles for the cone (F-37 … F-41); details in agent 06 |
-| 3 | **The touch probability is close to driftless Brownian first passage at the right scale.** The reflection ratio is 0.96-1.11 on all real sets [QM1]. With the shipped σ₁ = 0.625 the mean error of p₀ over seven distances is −0.3 to −1.8 pp on NQ 1m, 5m futures and BTC 1h at every H, but −5.1 to −5.8 pp on CME 1h at H ≥ 20 (p₀ under-predicts), and p₀ is too steep at H = 5 (slope 0.58-0.80) [QM1]. | L2 measured; p₀ itself L4 | F-28 is the K3 prior of every NONE cell; OE50 corrects its level per distance bucket (F-50); ranking and Draw Score do not depend on σ₁ at all (§0 reading A) |
+| 3 | **The touch probability is close to driftless Brownian first passage at the right scale.** The reflection ratio is 0.96-1.11 on every real set at d ≤ 3 (0.91-1.21 at d = 4-5, where touches are rare) [QM1]. With the shipped σ₁ = 0.625 the mean error of p₀ over seven distances is −0.3 to −1.8 pp on NQ 1m, 5m futures and BTC 1h at every H, but −5.1 to −5.8 pp on CME 1h at H ≥ 20 (p₀ under-predicts), and p₀ is too steep at H = 5 (slope 0.58-0.80) [QM1]. The "+4 to +6 pp over-prediction" quoted for the Brownian formula (E17 T2) belongs to E17's scale, the SD of one-bar changes: with that scale the same observed rates give +2.1 to +10.3 pp at H ≤ 20 [QM4]. | L2 measured; p₀ itself L4 | F-28 is the K3 prior of every NONE cell; OE50 corrects its level per distance bucket (F-50); ranking and Draw Score do not depend on σ₁ at all (§0 reading A) |
 | 4 | **The CME 1h scale error is a clock lag of ATR14.** At H = 20, origins at 00-11 UTC see forward true range 1.10-1.24 × A and touch at d = 2 that is 7.2-13.3 pp above p₀; origins at 12-23 UTC are within −1.8 to +2.3 pp [QM1 Q8]. | L2 (two CME 1h sets); cause L4 | Nothing on chart conditions p₀ on the hour. The gate's session clause (e′) blocks a K4 label while a session bucket stays biased [MATH B12.3] |
 | 5 | **The race split is scale-free; the "neither" share is not.** Conditional P(target first \| decided) matches b/(a + b) within 1.7 pp at H ≥ 20 on seven datasets [QM2]; F-34's decided value has calibration slope 0.92-1.03 on range races [PM1]. At H = 5-20 the observed "neither" share exceeds the series by up to 6.2 pp (four-bracket mean) [QM2]. | L2 | F-34 triple and tilt are Detailed/Debug K3 readouts [ARCH R-80]; no race threshold gates a marker (F-56 D) |
 | 6 | **The zero-drift break-even identity holds on real bars, minus the same-bar tie rule.** Pooled gross R of fixed brackets equals −(tie share)·(1 + a/b)/2 within its standard error: −0.004 R (1m) to −0.032 R (NQ 1h) for a 1-ATR bracket; −0.002 to −0.007 R for a 2-ATR bracket [QM2]. | math (identity) + L2 | "Not an edge" text, the −CRR drag (F-57), gross-R marker-vs-placebo verdict (F-67), whose matched geometry cancels the tie bias to first order |
-| 7 | **Overlapping outcomes inflate apparent evidence, but never by more than H in any measurement.** One-sided touch rates: deff 4-28 on NQ/ES 1h [E5 S3], ≈ 0.56-0.61·H synthetic [S1-chk Part 2]; two-sided pooled residuals 0.6-20.4 [QM1]; an H-bar sum ≈ H (theory) [KB14 §5]. | L2 + math | Block variance with deff = max(1, V/Σp̂(1 − p̂)) on chart (MATH §A8); VP's n_eff = n/H offline is conservative |
+| 7 | **Overlapping outcomes inflate apparent evidence, but never by more than H in any measurement.** One-sided touch rates: deff 4-28 on NQ/ES 1h [E5 S3], ≈ 0.56-0.61·H synthetic [S1-chk Part 2]; two-sided pooled residuals 1.0-20.4 on the seven real sets (0.6-16.1 on the Gaussian control) [QM1]; an H-bar sum ≈ H (theory) [KB14 §5]. | L2 + math | Block variance with deff = max(1, V/Σp̂(1 − p̂)) on chart (MATH §A8); VP's n_eff = n/H offline is conservative |
 | 8 | **Repeated looks need anytime-valid inference.** Fixed-α re-testing gave a false "EDGE" on 13.5 % of 288 no-skill paths [LEDGER row 171 via MATH §A8], z ≥ 2 rechecked after every record on 10-20 % of null runs [atlas 11 §1 fact 6]. | L2 (simulation on real-like paths) | The normal-mixture confidence sequence u(v) (Howard et al. 2021) in the drift audit (F-51), gate clauses (c), (e), (e′), (f) and the verdict (F-67) |
 | 9 | **Calibration is expensive to certify.** Gate clause (c) alone needs n ≥ 789 / 5,172 / 8,949 at deff 1 / 5 / 8 even with zero bias, and a perfectly calibrated display passes it with probability ½ only at n ≈ 1,199 / 7,536 / 12,848 [MATH EX-19; P-chk Part 6]. On real probes the gate labelled the calibrated backbone on 58.8 % of the last 1,000 bars (1h 100 %, 5m 43 %) and false-labelled on 0.3 % of checks [atlas 13 §0.2 R8-G]. | L2 (simulation, real probes) | K3 → K4 only through the gate (F-48 … F-53). Most displays stay K3 ("Draw Score", "Reach"); that is the gate working |
 | 10 | **Learners do not beat a calibrated distance baseline out of sample; shrinkage does no harm.** OE50 is never worse than its prior by more than 0.85 % log loss and repairs a wrong prior [E4 R4]; isotonic and binned recalibration are worse than raw on 48/48 [E4 R4] and 13/13 [atlas 13 R8-G] comparisons; no ML model beats the heuristic HEUR2 [E15]. | L2 | OE50 only (ARCH C-06); gated online Platt is the Phase 6 challenger (MATH §A4) |
@@ -160,7 +166,7 @@ distribution (tails), which no scale can remove.
 ### E. Data
 QM1's seven sets (NQL 1m and 5m, last 60,000 bars; ES 5m panama and CL 5m clean, 2026-01-20 … 04-15; NQL 1h
 2022-12-26 … 2025-12-12; ES 1h panama 2025-03-21 … 2026-04-15; BTC 1h clean, last 60,000 bars) and a Gaussian walk
-with OHLC from 400 sub-steps (§12).
+with OHLC from 400 sub-steps (§13).
 
 ### F. Implementation
 ATR14 as the only unit (M02); percentile ranks over previous values only (`ta.percentrank`); Hazen quantiles (F-38);
@@ -169,8 +175,10 @@ robust z (x − median)/(1.4826·MAD) is documented and not used (MATH §A2).
 
 ### G. Reliability
 - The scale that governs touching is neither the SD nor the MAD of one-bar changes. On 1m, 5m and BTC 1h the
-  first-passage scale σ₁* at d = 2 is 0.61-0.66 for H ≥ 20, close to the Brownian range constant 0.625; the SD
-  over-states it by 16-43 % and the MAD under-states it by 3-25 % [QM1]. L2.
+  first-passage scale σ₁* at d = 2 is 0.61-0.66 for H ≥ 20, close to the Brownian range constant 0.625. Across the
+  seven real sets the SD (0.726-0.892) sits 16-43 % above 0.625 and the MAD-based scale (0.471-0.608) 3-25 % below it;
+  on the five sets where σ₁* ≈ 0.625 the SD exceeds σ₁* by 13-43 % [QM1]. Using the SD as the touch scale turns the
+  shipped formula's small under-prediction into an over-prediction of +2.1 to +10.3 pp at H ≤ 20 [QM4]. L2.
 - The coincidence of ATR/1.6 with σ₁* is empirical (L2), not a theorem: it fails on CME 1h (σ₁* 0.71-0.83).
 - One reading of why the SD over-states the touch scale: the SD is a root-mean-square dominated by the tails and by
   high-volatility episodes, while a touch rate averages over windows. L4, not tested separately.
@@ -180,7 +188,8 @@ robust z (x − median)/(1.4826·MAD) is documented and not used (MATH §A2).
 - Roll gaps and bad prints enter TR and inflate A for 14+ bars (GC 1h was excluded from the KB17 tests as corrupted;
   atlas 13's "broken base" is GC 1h).
 - An SD-based scale inherits the tails: E17's analytic touch model used the training SD of one-bar changes and
-  over-predicted (§3 H, §15 D1).
+  over-predicted by +4 to +6 pp at H ≤ 20 (E17 T2); the same scale on QM1's rates gives +2.1 to +10.3 pp [QM4]
+  (§3 H, §15 D1).
 
 ### I. Validation
 [QM1] Q2 (implied σ₁*) and its header lines; atlas 11 §3.2-§3.6; KB17 T3 (calibrated ATR14 is the best single
@@ -190,11 +199,12 @@ volatility forecast without a clock) [K1-T3].
 - **M02:** ATR14 is the unit of every distance, residual and threshold (LEDGER rows 6-7). Kept.
 - **Robust z (atlas 11 §3.3):** not used, because no shipped feature needs a standardised scale beyond ATR units and
   percentile ranks (MATH §A2).
-- **SD of close changes as the touch scale:** not used, because it over-states σ₁* by 16-43 % on these data [QM1].
+- **SD of close changes as the touch scale:** not used, because it sits 16-43 % above 0.625 on these data [QM1] and
+  makes the touch formula over-predict by up to 10 pp at H ≤ 20 [QM4].
 - **Clock-adjusted unit:** not used in v1 (ARCH governs; agent 06 D1/D2).
 
 ### K. Sources
-atlas 11 §3.1-§3.6; MATH §A1-§A2, §A3; KB14 §2-§4; [K1-T1], [K1-T3], [K1-T8]; [QM1]. Hampel (1974) and Rousseeuw &
+atlas 11 §3.1-§3.6; MATH §A1-§A2, §A3; KB14 §2-§4; [K1-T1], [K1-T3], [K1-T8]; [QM1]; [QM4]. Hampel (1974) and Rousseeuw &
 Croux (1993) on the MAD [PR, unverified]; Hill (1975) on tail indices [PR, unverified].
 
 ---
@@ -220,8 +230,9 @@ fact 2].
 
 ### C. Mechanism
 - **Why it works:** at H ≥ 20 the sum of bar moves is close to Gaussian (aggregational Gaussianity) and ATR tracks the
-  local scale. The reflection ratio on every real set is 0.96-1.11 (control 0.81-1.02, lowest at the far, rare
-  distances) [QM1], so the *form* of the law holds; the errors are in scale and shape.
+  local scale. The reflection ratio on every real set and horizon is 0.96-1.11 at d ≤ 3; at d = 4-5, where the
+  terminal "beyond" probability is small and noisy, it spreads to 0.91-1.21 (control 0.81-1.02, also lowest at the
+  far, rare distances) [QM1]. So the *form* of the law holds; the errors are in scale and shape.
 - **Shape at short H:** at H = 5 the implied σ₁* rises with distance on every real set (for example NQL 5m 0.580 at
   d = 0.5 to 0.915 at d = 5; NQL 1h 0.516 to 1.013), while the control is flat (0.632-0.656) [QM1]. Small moves are
   less likely and large moves more likely than a Gaussian at one scale: p₀ is too high near and too low far, i.e. too
@@ -288,7 +299,8 @@ including every 1h chart. OE50 shifts the level per distance bucket (F-50).
     1.885;
   - **ETA50 (F-35):** on CME 1h the true median time is about (0.625/σ₁*)² ≈ 0.66-0.77 of the printed value at
     σ₁* 0.71-0.77, before grid rounding;
-  - the EM_H fallback 0.42156·√H (F-41), used only while the cone has n_eff < 10 and labelled "model".
+  - the EM_H fallback 0.42156·√H (F-41), used only while the cone has n_eff < 10 and labelled "model"; KB20 §6 D
+    and §13 D7 quantify its error against the empirical typical move (+4-19 % at H = 5, −4-14 % at H = 120).
 - **What it does not touch:** ranking (F-30) and Draw Score (F-33), which are order statistics of a function strictly
   monotone in d̃ (math, §0 reading A).
 
@@ -300,11 +312,17 @@ including every 1h chart. OE50 shifts the level per distance bucket (F-50).
   [atlas 13 §0.2]. The prior is only as good as A.
 - **Hour-dependent bias** survives OE50, which averages over hours (RT_math gate simulation: a ±0.10 cell bias stays
   ±0.06-0.07 after OE50 [MATH B12.3]); clause (e′) is what keeps it from becoming a K4 label.
+- **The wrong scale.** E17's L1 is the same formula with σ̂₁ = the training SD of one-bar close changes (E17 T2
+  definition), 16-43 % above 0.625 on these data. Re-scored with that scale, QM1's observed rates give a mean error of
+  +3.7 to +9.2 pp at H = 5 and +2.1 to +10.3 pp at H = 20 (over both: 1m, 5m and BTC +3.7 to +10.3; CME 1h +2.1 to
+  +5.3), against −0.3 to −5.5 pp with 0.625; the control, whose SD is 1.04 × 0.625, moves by under 1 pp [QM4]. L2 on QM1's grid.
 
 ### I. Validation
-[QM1] (every-bar touches, seven sets, control); E4 R4 (leave-stream-out); E5 S3 (one-sided base rates with bootstrap
-intervals); VP P6-P1 (gate false labels) and P6 marker tests. Recommended Phase 6 addition: an hour-of-origin probe
-audit on CME 1h (§14 D3).
+[QM1] (every-bar touches, seven sets, control); [QM4] (the scale effect, arithmetic on QM1); E4 R4
+(leave-stream-out); E5 S3 (one-sided base rates with bootstrap intervals); VP P6-P1 (gate false labels) and P6 marker
+tests. QM1 is the test KB15 §3 I lists as not done ("per-H CITL of the uncapped p₀ with the strict rule on CME and
+BTC"), with hi/lo-resolved touches; the strict-vs-non-strict comparison it also asks for is still open (§16 U7).
+Recommended Phase 6 addition: an hour-of-origin probe audit on CME 1h (§14 D3).
 
 ### J. APEX integration
 - **M17:** F-28 as the NONE-cell prior (K3, never shown as a percentage), F-29 for the RESEARCH cell, F-32 Approaching,
@@ -313,9 +331,10 @@ audit on CME 1h (§14 D3).
 - **M20:** EM_H fallback only.
 
 ### K. Sources
-MATH §A3, F-28, F-29, F-32, F-35, B10.1, B12.3; ARCH R-37, R-63; atlas 11 §1, §3.12; atlas 13 §0.2; E3 B.7; E4 R4;
-E5 S3, §7; E17 T2; [P-chk Part 2]; [QM1]. Broadie, Glasserman & Kou (1997), the continuity correction for discretely
-monitored barriers [PR, unverified: named by the KB15 check, not opened].
+MATH §A3, F-28, F-29, F-32, F-35, B10.1, B12.3; ARCH §8.5, R-37, R-63; KB15 §3, §13 D8, §15 Q3; KB20 §6 D; atlas 11
+§1, §3.12; atlas 13 §0.2; E3 B.7; E4 R4; E5 S3, §7; E17 T2; [P-chk Part 2]; [QM1]; [QM4]. Broadie, Glasserman & Kou
+(1997), the continuity correction for discretely monitored barriers [PR, unverified: named by the KB15 check, not
+opened].
 
 ---
 
@@ -399,8 +418,9 @@ decimal; asymmetric brackets agree with −tie·(1 + a/b)/2 within about 2 SE. L
 drift (CL 5m (2,2): long +0.031 to +0.036, short −0.036 to −0.042). L2.
 
 ### F. Implementation
-- F-34 (M17) is a Detailed/Debug K3 readout and the source of the first-touch tilt [ARCH R-80]; no race threshold
-  enters the marker logic (F-56 D).
+- F-34 (M17) is a Detailed/Debug K3 readout shown as the joint triple, never on markers or alerts and never K4 in v1
+  [ARCH §8.5], computed on the last confirmed engine bar only [ARCH R-19]; no race threshold enters the marker logic
+  (MATH F-60, clause D·Draw: "No race threshold").
 - F-57 (M22) prints the zero-edge drag −CRR in O7's unit R = S (MATH §A3, AI-17 superseded).
 - F-65 opens permission-matched placebo records with the median marker geometry, and F-67 (M23) compares marker and
   placebo **gross** R with one confidence sequence on the difference, margin 0.02 R.
@@ -409,9 +429,12 @@ drift (CL 5m (2,2): long +0.031 to +0.036, short −0.036 to −0.042). L2.
 - The conditional split is the most reliable probability statement in this domain (scale-free; L2 on seven sets plus
   PM1). The "neither" share at H ≤ 20 is the least reliable (model too low by up to 6.2 pp on average).
 - The identity is exact in the control and holds on real bars up to the tie rule (L2).
-- For the engine's typical geometry (default a = 2.0, b = 1.9; markers have b > a, MATH F-56 derived property) the tie
-  bias is about −0.002 R (5m) to −0.007 R (1h), below the 0.02 R materiality of F-67; markers and placebo share fills
-  and close-to-equal geometry, so the bias cancels in the difference to first order. L4 (derived from L2).
+- At the engine's 2-ATR scale of geometry (the placebo's pre-30-marker default a = 2.0, b = 1.9 [MATH F-67]; markers
+  have b > a [MATH F-60, derived property]) the tie bias is about −0.002 to −0.005 R on 5m and −0.005 to −0.007 R on
+  1h (the (2,2) tie shares of QM2 times (1 + a/b)/2 ≈ 1), below the 0.02 R materiality of F-67. The verdict compares
+  markers with placebo records that copy the median a/A and b/A of the last 30 markers and excludes default-geometry
+  records [MATH F-67; ARCH RT_math M-6], so the two ledgers share fills and close-to-equal geometry and the bias
+  cancels in the difference to first order. L4 (derived from L2).
 
 ### H. Failure
 - Drift: a K3 race is zero-drift by construction; in trending samples the long/short split moves by several pp.
@@ -426,14 +449,17 @@ drift (CL 5m (2,2): long +0.031 to +0.036, short −0.036 to −0.042). L2.
 same geometry before costs); VP P6-M1 (the kill rule on marker vs placebo).
 
 ### J. APEX integration
-- **M17:** F-34 triple and tilt as K3 Detailed/Debug readouts. Kept.
+- **M17:** F-34 triple and tilt as K3 Detailed/Debug readouts. Kept. KB15 §13 D7 says the race's K3 values "carry
+  the +4-6 pp short-H bias"; with σ₁ = 0.625 QM2 puts that bias mostly in N (decisions over-predicted by up to 6.2 pp
+  on average at H ≤ 20, each side by at most 3.6 pp; four-bracket means), not in the split.
 - **M22:** −CRR drag as the zero-edge benchmark. Kept; the O7 tie bias is documented here as a known, sub-material
   addition (§14 D6).
 - **M23:** gross-R difference verdict with matched placebo. Kept; QM2 supports the choice of gross R and matched
   geometry.
 
 ### K. Sources
-MATH §A3, F-34, F-56, F-57, F-63, F-65, F-67; ARCH R-45, R-80; E16; E17 T3, T6; [P-chk Parts 3-4]; [PM1]; [QM2].
+MATH §A3, F-34, F-57, F-60, F-63, F-65, F-67; ARCH §8.5, R-19, R-45, RT_math M-6; KB15 §4, §5, §13 D7-D8; E16; E17
+T3, T6; [P-chk Parts 3-4]; [PM1]; [QM2].
 
 ---
 
@@ -501,13 +527,14 @@ E4 R4; atlas 13 R8-G (reproduced by R10); RT_math gate simulation (`apex/APEX_TE
 by MATH B12.3); [P-chk Parts 5-7]; VP P6-P1, P6-P10 style tests.
 
 ### J. APEX integration
-- **M21:** OE50 only (ARCH C-06); gated online Platt is the Phase 6 challenger (MATH §A4; atlas 11 rank 7 is
-  overridden by C-06). The gate as specified.
+- **M21:** OE50 only (LEDGER C-06, as adopted in ARCH §10.3); gated online Platt is the Phase 6 challenger (MATH §A4;
+  atlas 11 rank 7 and atlas 13 §3.13 are overridden by C-06; KB15 §13 D1). The gate as specified (KB15 §9 holds its
+  full A-K treatment).
 - **M26:** ECE beside its floor, never alone.
 
 ### K. Sources
-MATH §A4, F-48 … F-54, B12.3, EX-18, EX-19; ARCH C-04, C-06; atlas 13 §0.2, §3.17-§3.18; atlas 11 §3.13-§3.14,
-§3.18; E4 R4; E15; [P-chk Parts 5-7]; [QM1]. Mincer & Zarnowitz (1969) [PR, search-verified by KB16]; Bröcker &
+MATH §A4, F-48 … F-54, B12.3, EX-18, EX-19; ARCH §10.3, §10.5, §20 C-04; LEDGER C-06; KB15 §7-§9, §13 D1-D3; atlas
+13 §0.2, §3.17-§3.18; atlas 11 §3.13-§3.14, §3.18; E4 R4; E15; [P-chk Parts 5-7]; [QM1]. Mincer & Zarnowitz (1969) [PR, search-verified by KB16]; Bröcker &
 Smith (2007), consistency bars [PR, as recorded by atlas 13 via the study].
 
 ---
@@ -537,8 +564,10 @@ looks at accumulating data need intervals that are valid at every look (confiden
   negatively correlated (a path that went far up rarely went far down within H), so a ledger that mixes both sides has
   a smaller deff than either side alone. KB14 records the same effect on the engine's probe population: deff 3.8 for
   14 probe slots per issue bar (2.2 for 8) because up- and down-side residuals of one path partly cancel [KB14 §5].
-- Block variances with blocks of 4H under-state the true deff by 4-9 %, with 2H by 13-16 % (synthetic) [S1-chk
-  Part 2]; the engine's blocks are ≥ 4H, so its intervals are a few percent narrow (RT_math found 5-9 %).
+- Block variances with blocks of 4H under-state the true deff by 4-9 %, with 2H by 10-16 % (synthetic) [S1-chk
+  Part 2; KB14 §5 G]; the engine's blocks are ≥ 4H, so its intervals are a few percent narrow (RT_math found 5-9 %).
+  E5 S3's real-data deffs come from a stationary bootstrap with mean block 2H, so they read 10-16 % low on the same
+  argument [KB14 §5 G].
 
 ### D. Mathematics
 V = G/(G − 1)·Σ_g (E_g − N_g·ē)², deff = max(1, V/Σp̂(1 − p̂)), n_eff = n/deff (MATH §A8; the floor is a spec-fill,
@@ -553,7 +582,7 @@ AI-11). Wilson on (k/deff, n/deff) (F-66). CS on a sum: S/n ± u(V)/n.
 | Sign of an H-bar sum (theory) | any | ≈ 1 + 0.727·H | ≈ 0.73 | [KB14 §5] |
 | Real one-sided touch, NQ/ES 1h, d = 0.5-3 | 20 | 4.4-10.8 | 0.22-0.54 | [E5 S3] |
 | same | 60 | 5.6-27.9 | 0.09-0.47 | [E5 S3] |
-| Real two-sided pooled touch residual (y − p₀), seven sets, d = 0.5-5, blocks 4H | 5 | 1.1-4.1 | 0.22-0.82 | [QM1 Q5] |
+| Real two-sided pooled touch residual (y − p₀), seven sets, d = 0.5-5, blocks 4H | 5 | 1.0-4.1 | 0.20-0.82 | [QM1 Q5] |
 | same | 20 | 2.1-10.9 | 0.11-0.55 | [QM1 Q5] |
 | same | 60 | 2.3-17.3 | 0.04-0.29 | [QM1 Q5] |
 | same | 120 | 3.0-20.4 | 0.03-0.17 | [QM1 Q5] |
@@ -927,20 +956,24 @@ E5 §7, R10; atlas 11 §1, §3.20-§3.29; MATH §A8, F-67, EX-28, EX-30; VP §1,
 
 ---
 
-## 13. The checks of this document (QM1-QM3)
+## 13. The checks of this document (QM1-QM4)
 
-All three were run in this session. Data come from `apex/validation/data` (git-ignored) through the project loader
-`apexdata`; nothing is fitted; each script has a self-test against MATH worked examples or exact values.
+All four were run by this role. QM1 and QM2 read `apex/validation/data` (git-ignored) through the project loader
+`apexdata`; QM3 is exact arithmetic; QM4 reads only QM1's printed output. Nothing is fitted; each script has a
+self-test against MATH worked examples, exact values or QM1's own printed numbers.
 
 | Check | What it measures | Command (from the repository root) | Runtime | Result file |
 |---|---|---|---|---|
-| **QM1** `agents/checks/qm1_fallback_prior.py` | F-28 p₀ as shipped (σ₁ = 0.625, strict touch, both sides pooled) on every-bar origins; d ∈ {0.5, 1, 1.5, 2, 3, 4, 5}, H ∈ {5, 20, 60, 120}: error, implied σ₁*, grouped slope, reflection ratio, block deff (4H blocks), F-29 on 5m at H = 60, forward TR/A, and the CME/BTC 1h pattern by UTC hour of origin (Q8); seed 20261211 | `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.py` | 4.4 s | `qm1_fallback_prior.out.txt` |
+| **QM1** `agents/checks/qm1_fallback_prior.py` | F-28 p₀ as shipped (σ₁ = 0.625, strict touch, both sides pooled) on every-bar origins; d ∈ {0.5, 1, 1.5, 2, 3, 4, 5}, H ∈ {5, 20, 60, 120}: error, implied σ₁*, grouped slope, reflection ratio, block deff (4H blocks), F-29 on 5m at H = 60, forward TR/A, and the CME/BTC 1h pattern by UTC hour of origin (Q8); seed 20261211 | `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.py` (a Python with numpy, pandas and scipy; the path is this project's scratch virtual environment) | 4-22 s (machine load) | `qm1_fallback_prior.out.txt` |
 | **QM2** `agents/checks/qm2_race_breakeven.py` | F-34 as shipped (`race_H` imported unchanged from `apex/APEX_TESTS/math/apex_math_reference.py`, SHA-256 prefix e6bd2ebcfedbe4d1) on fixed brackets (1,1), (2,2), (1,2), (2,1) ATR, H ∈ {5, 20, 60, 120}; long and short pooled; strict touch; ties as stop first (O7); gross R with a time exit at C[t+H]; batch-means SE over 4H blocks; control also at its own σ₁; seed 20261212 | same interpreter, `… -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm2_race_breakeven.py > …/qm2_race_breakeven.out.txt` | 1.6 s | `qm2_race_breakeven.out.txt` |
 | **QM3** `agents/checks/qm3_k4_interval_coverage.py` | exact binomial coverage of F-53 (Wald with a 5 pp floor), unfloored Wald and Wilson on m = n_b/deff ∈ {150, 300, 600, 1,500} effective outcomes | `python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm3_k4_interval_coverage.py > …/qm3_k4_interval_coverage.out.txt` | 0.3 s | `qm3_k4_interval_coverage.out.txt` |
+| **QM4** `agents/checks/qm4_sd_scale_citl.py` | re-scores QM1's printed observed strict-touch rates with the touch formula at (a) σ₁ = 0.625 (must reproduce QM1's printed means within 0.1 pp: self-test, worst 0.072 pp) and (b) σ = the dataset's SD of one-bar close changes in ATR units (E17 T2 L1's scale); mean error over the seven distances per H | `python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm4_sd_scale_citl.py > …/qm4_sd_scale_citl.out.txt` | < 0.1 s | `qm4_sd_scale_citl.out.txt` |
 
-**Provenance of QM1.** QM1 was written by an earlier attempt of this role and committed with the project's research
-sync (commit 7308fa8). In this session it was re-run unchanged with the command above; its output matched the
-committed file line for line (blank lines aside). QM2 and QM3 are new.
+**Provenance.** QM1 was written by an earlier attempt of this role and committed with the project's research sync
+(commit 7308fa8); QM2, QM3 and the first draft of this document were committed by a later research sync (commit
+abcbb79) before this role's own commit. In the verification pass all three were re-run unchanged with the commands
+above, and each output matched the committed file line for line (blank lines aside). QM4 was added in the
+verification pass.
 
 **Datasets** (QM1 and QM2): NQL 1m and NQL 5m (last 60,000 bars each), ES 5m panama and CL 5m clean
 (2026-01-20 … 2026-04-15), NQL 1h (2022-12-26 … 2025-12-12), ES 1h panama (2025-03-21 … 2026-04-15), BTC 1h clean
@@ -954,6 +987,8 @@ committed file line for line (blank lines aside). QM2 and QM3 are new.
 - Batch-means SEs over 4H blocks are descriptive and a few percent narrow (§7 C).
 - QM2 credits exits at the barrier; gap-through fills are not modelled.
 - QM1 Q8 conditions on the hour at H = 20 only.
+- QM4 isolates the scale only: it keeps QM1's strict touch and fixed distances, so it does not reproduce E17's
+  selected pools or its non-strict touch rule (§16 U7).
 
 ---
 
@@ -961,22 +996,22 @@ committed file line for line (blank lines aside). QM2 and QM3 are new.
 
 | # | Decision | Module | Evidence | Level |
 |---|---|---|---|---|
-| D1 | Keep ATR14 as the single unit and σ₁ = 0.625 as the fallback scale. Do not replace it with the SD of one-bar changes (over-states σ₁* by 16-43 %) or the MAD (under-states by 3-25 %). | M02, M17 | §2 D-G; [QM1] | L2 |
+| D1 | Keep ATR14 as the single unit and σ₁ = 0.625 as the fallback scale. Do not replace it with the SD of one-bar changes (16-43 % above 0.625; turns the shipped −0.3 to −5.5 pp error at H ≤ 20 into +2.1 to +10.3 pp) or the MAD-based scale (3-25 % below 0.625). | M02, M17 | §2 D-G; [QM1]; [QM4] | L2 |
 | D2 | Keep F-28 as the NONE-cell prior, K3, never printed as a percentage, with OE50 correcting its level. On 1m, 5m and BTC 1h it is within 1.8 pp on average at every grid H; on CME 1h it under-predicts by 5-6 pp, which OE50 and the gate exist to handle. | M17, M21 | §3 E-G; [QM1]; [E4 R4] | L2 |
 | D3 | **Phase 6 addition (recommended):** audit the NONE-cell probes on CME 1h by UTC hour of origin (the four session buckets of F-49) and report whether clause (e′) keeps the K4 label off while the hour bias persists. | M21, VP | §3 C, H; [QM1 Q8] | L2 → test |
 | D4 | Document that Approaching (F-32) and ETA50 (F-35) on NONE cells inherit the scale of p₀: on CME 1h Approaching is about 13 % stricter in distance than intended (conservative) and ETA50 over-states the median time by a factor of about 1.3-1.5 (0.66-0.77 inverse). No formula change in v1. | M17, M26 | §3 G | L4 (derived) |
 | D5 | Keep the race as a K3 Detailed/Debug triple. Its conditional split is reliable at H ≥ 20 (within 1.7 pp); its "neither" share is not at H ≤ 20 (model low by up to 6.2 pp). Never print N at H ≤ 20 as a calibrated number. | M17 | §4 E-G; [QM2]; [PM1] | L2 |
-| D6 | Keep −CRR as the zero-edge benchmark and gross R in F-67. The O7 tie rule adds −tie·(1 + a/b)/2: −0.002 to −0.007 R at the engine's typical geometry, below the 0.02 R margin, and it cancels in the matched marker-vs-placebo difference. Record the magnitude next to F-57 in the knowledge base; no code change. | M22, M23 | §4 E-G; [QM2] | L2 + L4 |
+| D6 | Keep −CRR as the zero-edge benchmark and gross R in F-67. The O7 tie rule adds −tie·(1 + a/b)/2: −0.002 to −0.007 R at 2-ATR brackets, below the 0.02 R margin, and it cancels to first order in the marker-vs-placebo difference because the placebo copies the markers' median geometry and default-geometry records are excluded (MATH F-67). Record the magnitude next to F-57 in the knowledge base; no code change. | M22, M23 | §4 E-G; [QM2] | L2 + L4 |
 | D7 | Read cone coverage against its finite-sample expectation 0.8c/(c + 1) (0.769-0.777 at c = 25-33), not 0.80. VP W5's 0.74 floor is compatible; offline pooled tests with large n must use the finite-c target or they will flag a correct cone. | M20, VP | §11 C-G; [F-chk Parts 1-2] | math + L2 |
 | D8 | Keep F-53 as specified: in its domain (n_b/deff ≥ 150) it covers ≥ 0.933 and equals atlas 13's ±5 whenever n_b/deff ≥ 385. Wilson would not be materially better. | M21 | §11 E; [QM3] | math |
 | D9 | Keep VP §5 item 4's n_eff = n/H for offline accounting of overlapping outcomes: it is conservative for every measured touch indicator (deff ≤ 0.82·H) and about right for H-bar sums. On chart, the measured block deff (MATH §A8) governs. | VP, M21 | §7 E-G | L2 + math |
 | D10 | No directional number, no regression or learner on chart, zero drift everywhere. | M17, M20, M23 | §0 items 1, 10; §8; §9 | L2 |
-| D11 | OE50 only on chart; gated online Platt stays the Phase 6 challenger. | M21 | §5 E; [atlas 13 R8-G]; [E4 R4]; ARCH C-06 | L2 |
+| D11 | OE50 only on chart; gated online Platt stays the Phase 6 challenger. | M21 | §5 E; [atlas 13 R8-G]; [E4 R4]; LEDGER C-06 (ARCH §10.3) | L2 |
 | D12 | Every offline acceptance test uses the E5 §7 rules (HAC-or-bootstrap max, uniform-kernel DM, PBO with its distribution, independent-trial DSR) and the construction rules against leakage. | VP | §12 | L2 |
 
 **Cross-module consequences.**
-- M17 → M23: the Draw marker requires Approaching (F-56 D), so on CME 1h NONE cells the marker rate is lower than the
-  scale-correct rate would give (D4). This is in the safe direction.
+- M17 → M23: the qualified state requires Approaching (MATH F-60, clause D·Draw), so on CME 1h NONE cells the marker
+  rate is lower than the scale-correct rate would give (D4). This is in the safe direction.
 - M17 → M21: p₀ is the prior that OE50 corrects and the probe population's expectation E_b; its hour-dependent bias on
   CME 1h shows up in the session block statistics (F-49), which is what clause (e′) reads (D3).
 - M20 ↔ M21: the cone's coverage readout and the K4 interval both rest on n_eff; neither can certify small deviations
@@ -988,14 +1023,14 @@ committed file line for line (blank lines aside). QM2 and QM3 are new.
 
 | # | Topic | Source A says | ARCH/MATH says | Governs | Note |
 |---|---|---|---|---|---|
-| D1 | Bias of the analytic touch formula | E17 T2 L1: the Brownian touch formula over-predicts by +4 to +6 pp at H ≤ 20 and is never calibrated on 1h | MATH F-28 "Known biases" quotes E17 (with its σ̂₁ and non-strict touch) | MATH F-28 for the formula | Different estimands. E17's σ̂₁ is the training SD of one-bar changes, 0.73-0.89 ATR on these data, 16-43 % above 0.625; its targets are selected pools. F-28 *as shipped* is −0.3 to −1.8 pp on average on 1m/5m/BTC and **under**-predicts CME 1h by 5-6 pp at H ≥ 20 [QM1]. MATH's sentence is accurate about E17 and should not be read as a bias of F-28. Recommend the MATH owner add the QM1 figures beside it |
-| D2 | Why the race over-predicts decisions at short H | MATH F-34/EX-06: discrete observation is "one candidate explanation (untested)" for F2's +4-6 pp | — | MATH (formula); QM2 (explanation) | Tested: discrete monitoring moves the race by ≤ about 1 pp (control at its own scale; 64-sub-step simulation 0.4 pp [P-chk Part 3]); the shipped F-34 still leaves N low by up to 6.2 pp at H = 5-20 on real data [QM2]. The main causes are the fat-tailed shape of short-horizon moves and, in E17, the larger σ̂₁. No formula change |
-| D3 | Overlap accounting | VP §5 item 4: n_eff = n/H; MATH §A3 and LEDGER row 174: "deff 4-28" | MATH §A8: measured block deff with a floor of 1 | ARCH/MATH on chart; VP offline | Not a contradiction but three scopes: "4-28" is one-sided NQ/ES 1h at H = 20/60 [E5 S3]; two-sided pooled residuals are 0.6-20.4 [QM1]; n/H is the conservative bound (§7 E). State the scope when quoting "4-28" |
+| D1 | Bias of the analytic touch formula | E17 T2 L1: the Brownian touch formula over-predicts by +4 to +6 pp at H ≤ 20 and is never calibrated on 1h. KB15 §3 G repeats this under p₀'s reliability and lists its cause as open (KB15 §13 D8, §15 Q3: (i) √H scaling, (ii) volatility mean reversion, (iii) the touch rule, (iv) hi/lo vs close resolution) | MATH F-28 "Known biases" quotes E17 (with its σ̂₁ and non-strict touch) | MATH F-28 for the formula | Different estimands. E17's σ̂₁ is the training SD of one-bar changes (E17 T2 definition), 0.73-0.89 ATR on these data, 16-43 % above 0.625; its targets are selected pools. F-28 *as shipped* is −0.3 to −1.8 pp on average on 1m/5m/BTC and **under**-predicts CME 1h by 5-6 pp at H ≥ 20 [QM1]. Re-scoring the same observed rates with E17's SD scale gives +2.1 to +10.3 pp at H ≤ 20 [QM4], so the scale choice alone reproduces E17's sign and size. For KB15's candidates: the scale (a fifth candidate) is the main cause (L2 on QM1's grid); (i) √H scaling holds with 0.625 at H ≥ 20 except on CME 1h, where σ₁* rises with H (§16 U1); (iv) touches here are hi/lo-resolved and the error is small, consistent with KB15's argument; (iii) is untested (§16 U7); (ii) is not needed to explain the mean error. MATH's sentence is accurate about E17 and should not be read as a bias of F-28. Recommend the MATH and KB15 owners add the QM1/QM4 figures beside it |
+| D2 | Why the race over-predicts decisions at short H | MATH F-34/EX-06: discrete observation is "one candidate explanation (untested)" for F2's +4-6 pp. KB15 §13 D7-D8: the race's K3 values "carry the +4-6 pp short-H bias"; discreteness is at most a small part | — | MATH (formula); QM2 (explanation) | Tested: discrete monitoring moves the race by ≤ about 1 pp (control at its own scale; 64-sub-step simulation 0.4 pp [P-chk Part 3]), agreeing with KB15. The shipped F-34 (σ₁ = 0.625) still leaves N low by up to 6.2 pp at H = 5-20 on real data, i.e. it over-predicts decisions, with each side over-predicted by at most 3.6 pp (four-bracket means) and the split within 1.7 pp of b/(a + b) at H ≥ 20 [QM2]. So KB15's statement holds in sign for the shipped race, with the bias in N rather than in the split. The main causes are the fat-tailed shape of short-horizon moves and, in E17, the larger σ̂₁ (D1). No formula change |
+| D3 | Overlap accounting | VP §5 item 4: n_eff = n/H; MATH §A3 and LEDGER row 174: "deff 4-28" | MATH §A8: measured block deff with a floor of 1 | ARCH/MATH on chart; VP offline | Not a contradiction but three scopes: "4-28" is one-sided NQ/ES 1h at H = 20/60 [E5 S3] (a 2H-block bootstrap, so 10-16 % low [KB14 §5 G]); two-sided pooled residuals are 1.0-20.4 on the seven real sets [QM1]; n/H is the conservative bound (§7 E). State the scope when quoting "4-28" |
 | D4 | Volatility unit | KB17 §0: a fast/slow Garman-Klass+gap unit × intraday clock as the INCLUDE-CORE unit | ATR14, no clock in the reach level (ARCH A-8) | ARCH | Agent 06 D1/D2 holds the argument. This document adds one consequence: the clock is the L4 cause of p₀'s CME 1h bias (§3 C), which a clock-adjusted unit would reduce; v1 handles it with OE50 and clause (e′) instead |
 | D5 | Conditional quantiles | KB16 §0: quantile regression as INCLUDE-CORE for the cone | U3 tercile-conditional empirical quantiles (MATH §A5) | MATH | Same conditioning, non-parametric, tested by E1, nothing fitted on chart |
 | D6 | Interval next to a K4 number | Atlas 13 §3.18: print the gate's certified "±5"; no per-level interval (it needs 150-400 outcomes per bucket for ±10 pp) | F-53: max(0.05, 1.96·√(deff·p(1 − p)/n_b)) with clause (g) n_b/deff ≥ 150 (ARCH §10.5) | ARCH | Reconciled by [QM3]: F-53 equals ±5 whenever n_b/deff ≥ 385 and covers ≥ 0.933 above 150. The atlas's caveat stands: ±5 is an in-the-large tolerance, asymptotic, on this chart's past |
 | D7 | Robust standardisation | Atlas 11 §1 module map (M1 NORM): robust z with the MAD | MATH §A2: documented, not used in v1 | MATH | Stated openly by MATH already; recorded here for completeness |
-| D8 | Learner after the prior | Atlas 11 rank 7 and atlas 13 R8-G: gated online Platt (gains 5.59 % on the broken GC 1h base, where OE50 costs 1.00 %) | ARCH C-06: OE50 only; gated Platt is the Phase 6 challenger | ARCH | The OE50-vs-broken-base conflict with E4 (which found OE50 repairs a wrong prior on BTC) is open in atlas 13 §8 P4 |
+| D8 | Learner after the prior | Atlas 11 rank 7 and atlas 13 R8-G: gated online Platt (gains 5.59 % on the broken GC 1h base, where OE50 costs 1.00 %) | LEDGER C-06 (ARCH §10.3): OE50 only; gated Platt is the Phase 6 challenger | ARCH | The OE50-vs-broken-base conflict with E4 (which found OE50 repairs a wrong prior on BTC) is open in atlas 13 §8 P4; KB15 §13 D1 and §15 Q2 record the same split |
 | D9 | Effective Brownian scale | Atlas 11 §1 fact 2: κ = 1.39-1.54 (σ₁ = 0.65-0.72) on CME futures and EURUSD | σ₁ = 0.625 (κ = 1.60) (F-28, E4 R4) | MATH | QM1's σ₁* at d = 2 is 0.61-0.66 on 1m/5m/BTC (κ 1.52-1.64) and 0.71-0.83 on CME 1h (κ 1.20-1.41); the atlas's range spans both groups. OE50 corrects the level per bucket |
 | D10 | Size of the O7 bias | MATH §A3: the same-bar rule "only adds a small negative bias" (unquantified) | — | MATH | Quantified by [QM2]: −tie·(1 + a/b)/2, −0.002 to −0.007 R at 2-ATR brackets, up to −0.032 R at 1-ATR brackets on NQ 1h. Agreement, now with numbers (§14 D6) |
 | D11 | Nominal cone coverage | Display text "80 % of closes H bars ahead fell inside this range"; FQS compares ĉ with 0.80 | — | ARCH | A correct Hazen band from c effective windows covers 0.8c/(c + 1) [F-chk]: 0.77-0.78 at c = 25-33. VP W5's 0.74 floor is compatible; the asymptotic wording is honest to within 2-3 pp (§14 D7) |
@@ -1013,7 +1048,7 @@ committed file line for line (blank lines aside). QM2 and QM3 are new.
 | U4 | How much of the short-H "neither" excess is tail shape vs intrabar path structure (e.g. bars whose high and low are set at the open)? | F-34's N at H ≤ 20 | A bootstrap of real one-bar moves in ATR units (iid resampling) as a second control in QM2 |
 | U5 | Does the O7 tie bias cancel in F-67 on real engine ledgers, where marker and placebo geometries differ record by record? | Verdict bias near the 0.02 R margin on 1h | Compute −tie·(1 + a/b)/2 per record on S15/P6-M1 ledgers |
 | U6 | The engine's true deff for its probe population on real data (KB14's 3.8 is synthetic). | Gate availability and CS width | Block-bootstrap deff of the real probe residuals, compared with the engine's V |
-| U7 | KB15 PROBABILITY.md and KB20 FORECASTING.md did not exist; their checks were cited directly. | Consolidation | Re-read §3, §4 and §11 against those documents when they land |
+| U7 | How much does the touch rule add to the scale effect? QM4 isolates the scale with QM1's strict touch on fixed distances; E17 used a non-strict touch on selected pools (KB15 §15 Q3 (iii)). | Whether any of E17's +4-6 pp remains once the scale is right | QM1 re-run with a non-strict touch (high ≥ level) and with E17's pool selection, both at σ₁ = 0.625 |
 
 ---
 
@@ -1116,15 +1151,19 @@ verification status is as recorded there.
 - Cover, T. M. & Thomas, J. A. *Elements of Information Theory*. [not opened, per KB18]
 
 **Project sources (internal):**
-- Governing: `apex/APEX_ARCHITECTURE.md` (§7.1, §8, §10, §12, §20.2 R-37, R-45, R-63, R-80, R-87; C-04, C-06; A-8);
-  `apex/APEX_MATHEMATICS.md` (Part A §A1-§A8; F-28 … F-67; B10.1; B12.3; EX-01, EX-06, EX-18, EX-19, EX-29, EX-30;
-  Part E AI-11, AI-17); `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` (rows 6-7, 171, 174);
-  `33_VALIDATION/VALIDATION_PLAN.md` (§1, §5, VP-D4, P6-F1, P6-M1, P6-P1).
+- Governing: `apex/APEX_ARCHITECTURE.md` (§7.1, §8, §8.5, §10, §10.3, §10.5, §12; §20 rows C-04, A-8, A-9; §20.2
+  R-19, R-37, R-45, R-63, R-87; RT_math M-6); `apex/APEX_MATHEMATICS.md` (Part A §A1-§A8; F-28 … F-67, notably F-60
+  for the qualified state; B10.1; B12.3; EX-01, EX-06, EX-18, EX-19, EX-29, EX-30; Part E AI-11, AI-17);
+  `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` (rows 6-7, 171, 174; decision C-06); `33_VALIDATION/VALIDATION_PLAN.md`
+  (§1, §5, VP-D4, P6-F1, P6-M1, P6-P1).
 - Atlas: `apex/MARKET_KNOWLEDGE_BASE/11_statistical_mathematics.md` (§1, §3.1-§3.29, §9);
   `13_probability_calibration.md` (§0.2 R8-G, §3.17-§3.18, §8 P4).
-- Knowledge base: KB14 `STATISTICS.md` and `checks/dependence_and_intervals.*`; KB15
-  `checks/probability_identities.*`; KB16 `ECONOMETRICS.md`; KB17 `TIME_SERIES.md`; KB18 `INFORMATION_THEORY.md`; KB20
+- Knowledge base: KB14 `STATISTICS.md` (§5, §5 G) and `checks/dependence_and_intervals.*`; KB15 `PROBABILITY.md`
+  (§3 G-I, §4 G, §7-§9, §13 D1, D7-D8, §15 Q2-Q3) and `checks/probability_identities.*`; KB16 `ECONOMETRICS.md`; KB17
+  `TIME_SERIES.md`; KB18 `INFORMATION_THEORY.md`; KB20 `FORECASTING.md` (§5, §6 D, §13 D6-D7) and
   `checks/cone_coverage_mechanics.*`; agents 04 (`checks/pm1_range_choice_race.*`) and 06.
-- Experiments: E1 §8, §10, §11; E3 B.6-B.7; E4 §5.4, §6, R4; E5 S3, §7, R10; E15; E16; E17 T2-T6, B4.
-- This document's checks: `agents/checks/qm1_fallback_prior.py` → `.out.txt` (re-run unchanged),
-  `agents/checks/qm2_race_breakeven.py` → `.out.txt`, `agents/checks/qm3_k4_interval_coverage.py` → `.out.txt`.
+- Experiments: E1 §8, §10, §11; E3 B.6-B.7; E4 §5.4, §6, R4; E5 S3, §7, R10; E15; E16; E17 T2 (model L1 and its σ̂₁
+  definition), T3-T6, B4.
+- This document's checks (all under `00_PROJECT_CONSTITUTION/agents/checks/`): `qm1_fallback_prior.py`,
+  `qm2_race_breakeven.py` and `qm3_k4_interval_coverage.py`, each re-run unchanged in the verification pass with
+  identical output, and `qm4_sd_scale_citl.py`; each writes the `.out.txt` of the same name.

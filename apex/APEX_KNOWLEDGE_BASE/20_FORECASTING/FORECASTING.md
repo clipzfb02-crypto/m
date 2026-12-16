@@ -76,8 +76,8 @@ Written 2026-12-12. Spec coverage:
 This document adds four things:
 1. one A-K treatment per spec topic, with the rule that governs;
 2. what E17 and the R10 passes established after the atlas;
-3. one check of its own on why the cone under-covers, how much √k interpolation can err, and what the self-check can
-   detect (§4 G, §5 G, §9 G);
+3. one check of its own on why the cone under-covers, how much √k interpolation can err, what the self-check can
+   detect, and how noisy the FQS coverage factor is (§4 G, §5 G, §9 G, §10 G);
 4. the definition differences (§13) and what is still unknown (§15).
 
 ---
@@ -88,13 +88,13 @@ This document adds four things:
 |---|---|---|---|
 | 1 | Can APEX forecast direction over H bars? | No. 0 of 160 pre-registered tests show directional skill at any of 8 horizons (AUC 0.49-0.53), and 0 of 99 path tests beat zero drift. Direction gets no probability and no sloped path. | [E17 T1]; [E1 §4-§5]; C-14 |
 | 2 | Then what is drawn? | A flat Expected Path at the last close, and an empirical 80% cone of past H-bar moves, conditioned on the volatility tercile and re-anchored every bar. | [ARCH §9.1-§9.2]; [E1 §11]; [E17 T5] |
-| 3 | Does the "80%" cone cover 80%? | Pooled, close to it: 0.775-0.825 at H = 60 by family. Per instrument, not always: 49 of 136 dataset × H cells fail ±5/±8 pp out of sample, with CME 5m at 0.69-0.75 at H = 120. | [E17 T5, R10.5] |
+| 3 | Does the "80%" cone cover 80%? | Pooled, close to it: 0.777-0.825 at H = 60 by family. Per instrument, not always: 49 of 136 dataset × H cells fail ±5/±8 pp out of sample, with CME 5m at 0.69-0.75 at H = 120. | [E17 T5, R10.5] |
 | 4 | Why does it run 1-2 pp narrow even with long history? | A Hazen [q10, q90] from n independent past values covers a new value with probability 0.8n/(n+1): 0.769 at n = 25, 0.784 at n = 50. With overlapping origins, n is about c = W/k. That alone reproduces E1's shortfall, with no volatility shift needed. | [KB20-chk Parts 1-2]; [E1 §8.3] |
 | 5 | Can one horizon's fit be used at another? | No. A 5-bar touch surface used at 60 bars under-predicts by 42-45 pp, and a 5-bar band covers 0.28-0.30. Even √H-rescaled bands cover only 0.71-0.78 and fail the tercile criterion. | [E17 B2] |
 | 6 | When is a scenario withdrawn? | Only when its boundary is touched. No structure, sweep, shock or regime rule passed the withdraw test (0 of 16 at H = 60), and a frozen cone loses 10-25 pp after such events, so the cone re-anchors instead. | [E17 B3]; [ARCH §9.5] |
 | 7 | How good is √k interpolation between the 8 anchors? | On real data within 1.0 pp (post hoc). In a synthetic worst case, up to +4 pp at one k inside the widest anchor gap (3 → ⌊H/6⌉ at H = 120), but ≤ 0.5 pp averaged over k. P6-F1 decides. | [R8-I]; [KB20-chk Part 3] |
 | 8 | What can the live self-check detect? | Only gross failures. At n_eff 25 its Wilson interval excludes 0.80 only if the observed coverage is ≤ 0.643 or ≥ 0.957, so the 0.69-0.75 shortfalls found on CME 5m go unseen. | [KB20-chk Part 4]; [FS §4.2] |
-| 9 | Is the Forecast Quality Score validated? | No. It is a K1 heuristic of sample size, shrunk coverage, data quality and regime stability; nothing shows that it ranks future coverage error. | [MATH F-43]; [FS §4.3] |
+| 9 | Is the Forecast Quality Score validated? | No. It is a K1 heuristic of sample size, shrunk coverage, data quality and regime stability; nothing shows that it ranks future coverage error. Its coverage factor is mostly noise at the chart's n_eff 25: it halves the score on about 1 calibrated chart in 5, and its mean is 0.69 when calibrated against 0.54 at a true coverage of 0.72. | [MATH F-43]; [FS §4.3]; [KB20-chk Part 5] |
 | 10 | What is missing for evaluation? | CRPS, Kupiec and Christoffersen coverage tests, and any test of clustering of cone misses. Coverage, interval score, pinball loss and DM/HAC exist. | [E5 "not covered"]; [KB14 §11] |
 
 ---
@@ -364,8 +364,9 @@ origin-ATR units and taken only from origins in the same volatility tercile as n
   | 60 | −0.34 pp (k = 5) | +0.48 | +1.12 | +1.65 | +0.28 pp |
   | 120 | −0.86 pp (k = 7) | +1.19 | +2.72 | +3.97 | +0.48 pp |
 
-  The worst k always lies in the gap between anchor 3 and ⌊H/6⌉, which at H = 120 spans a ratio of 6.7. That is where
-  [R8-I] found its real-data maximum (k = 10 at H = 120). At α = 0.7 the width error at k = 25 between anchors 20 and
+  The worst k lies in the anchor gap with the largest ratio k_b/k_a: 1 → 3 at H = 20 (⌊20/6⌉ = 3 merges with the
+  anchor 3), 3 → 10 at H = 60 (ratio 3.3) and 3 → 20 at H = 120 (ratio 6.7). That last gap is where [R8-I] found its
+  real-data maximum (k = 10 at H = 120). At α = 0.7 the width error at k = 25 between anchors 20 and
   30 is +0.28%, matching MATH EX-14. [L2]
 
 ### H. Failure
@@ -795,12 +796,28 @@ None. FQS has no validation sample.
 ### G. Reliability — results
 - Unvalidated: no test shows that FQS ranks future coverage error. Atlas 12's F10 test is not in ARCH §19.2 (FI-15).
   [L4]
-- With the shrinkage, ĉ must sit about 10 pp from nominal at n_eff,cov = 25 for Q_cov to fall to 0.5. That is close
-  to the self-check's own detection limit (§9), so Q_cov reacts only to what the readout could already see. [L2]
+- **Q_cov reacts to noise more than to miscalibration (KB20-chk Part 5).** With the shrinkage, ĉ_s − 0.80 =
+  (n/(n + 25))·(ĉ − 0.80), so at the chart's n_eff,cov = 25 Q_cov halves when ĉ is 10 pp from nominal and reaches 0 at
+  20 pp. The self-check's Wilson interval needs about 16 pp to exclude 0.80 (§9). Under an exact binomial on 25
+  independent horizons (an approximation for overlapping origins):
+
+  | True coverage | mean Q_cov | P(Q_cov ≤ 0.5) | P(Wilson interval excludes 0.80) |
+  |---|---|---|---|
+  | 0.80 (calibrated) | 0.688 | 0.207 | 0.074 |
+  | 0.75 | 0.619 | 0.306 | 0.156 |
+  | 0.72 | 0.540 | 0.415 | 0.249 |
+  | 0.70 | 0.480 | 0.497 | 0.325 |
+
+  So about one calibrated chart in five shows its FQS at least halved by the coverage factor alone, and the mean factor
+  separates a calibrated chart from one at 0.72 (the CME 5m shortfall) by only 0.15. The factor is not useless (it
+  does fall with the true coverage), but it does not mean "this cone is miscalibrated". Offline, at n_eff 100, the
+  same rule halves 10% of calibrated and 63% of 0.72 charts. [L2 for the arithmetic; L4 for the reading]
 
 ### H. Failure
 - Read as a probability or as an accuracy.
 - Compared across instruments as a quality ranking.
+- A low FQS read as evidence of miscalibration: at n_eff,cov = 25 the coverage factor alone halves it on about 20% of
+  calibrated charts (G).
 
 ### I. Validation
 Atlas 12 F10 (FQS vs future coverage error, rank correlation) is pre-registered but not adopted (§15 Q5).
@@ -928,8 +945,11 @@ Christoffersen (1998); Matheson & Winkler (1976); Diebold, Gunther & Tay (1998);
 - **The magnitude exponent (§6 D) uses range midpoints** of E17 T4's pooled medians. It is a summary, not a fit.
 - **E17's per-dataset coverage failures** come from static DEV-fitted bands on short TEST windows (about one month on
   CME 1m/5m). APEX's trailing window is untested per instrument.
-- **Interpretive claims are L4:** for example, that the self-check "reacts only to what the readout could already
-  see". The arithmetic behind them is L2.
+- **Interpretive claims are L4:** for example, that the FQS coverage factor "does not mean this cone is
+  miscalibrated" (§10 G). The arithmetic behind them is L2.
+- **KB20-chk Part 5 treats the 25 effective horizons as independent binomial trials.** The scored origins overlap, so
+  the real sampling spread of ĉ at n_eff,cov = 25 may differ from the binomial; the direction of the finding (Q_cov
+  is noisier than the Wilson readout) does not depend on that.
 
 ---
 
@@ -941,7 +961,7 @@ Christoffersen (1998); Matheson & Winkler (1976); Diebold, Gunther & Tay (1998);
 | Q2 | Does P6-F1's pooled statistic hide per-k interpolation errors? | A 1-4 pp error at k ≈ 5-10 averages to ≤ 0.5 pp | Report ĉ_interp per k in P6-F1; add an anchor between 3 and ⌊H/6⌉ at H ≥ 60 if a single k misses by > 2 pp |
 | Q3 | Why do CME 5m-1h cones under-cover at long H out of sample? | The CME cap rests on it | VP-D4 on fresh data per root and TF; compare trailing-window vs DEV-fitted bands |
 | Q4 | Should the cone widen after a volatility shock, and does I3 carry withdraw information at H = 120? | Descriptive under-coverage of up to −17 pp at H = 20; I3 leans negative | A pre-registered follow-up on fresh data (FI-4; E17 B4 rule 4) |
-| Q5 | Does FQS rank future coverage error? | It is a displayed score with no validation | Atlas 12 F10: rank correlation of FQS with future abs(ĉ − 0.80) |
+| Q5 | Does FQS rank future coverage error? | It is a displayed score with no validation, and its coverage factor halves it on ~20% of calibrated charts (§10 G) | Atlas 12 F10: rank correlation of FQS with future abs(ĉ − 0.80) |
 | Q6 | Do cone misses cluster? | Average coverage can be right while misses bunch after shocks | Christoffersen's independence test on VP-D4 ledgers (needs the library addition, KB14 §15 Q7) |
 | Q7 | Would CRPS or a full PIT check change any band verdict? | Coverage at two quantiles ignores the rest of the distribution | Add CRPS and PIT histograms to the E1 harness; re-score U0-U4 |
 
@@ -992,4 +1012,5 @@ apex/APEX_KNOWLEDGE_BASE/20_FORECASTING/checks/cone_coverage_mechanics.out.txt` 
 1. finite-sample coverage of a Hazen [q10, q90];
 2. overlapping origins vs c = W/k for Gaussian, t(3) and GARCH-t5 paths;
 3. √k interpolation error under a k^α law;
-4. Wilson detection limits of the self-check.
+4. Wilson detection limits of the self-check;
+5. the FQS coverage factor on a calibrated and a miscalibrated chart (exact binomial, no random numbers).

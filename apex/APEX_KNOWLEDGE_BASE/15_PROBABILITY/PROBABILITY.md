@@ -82,10 +82,10 @@ This document adds four things:
 | 1 | Which numbers may carry "%"? | Only a K4 calibrated probability (always with ± and a horizon) and an R realised rate (always with n and an interval). A K3 model estimate is a decimal with "≈ … est." and is shown in Detailed and Debug only. | [ARCH §7.1]; spec §17 |
 | 2 | Which events can a probability refer to? | Only the registered outcomes O1, O5, O2a, O6 and O7. A direction-at-H outcome is never given a probability, because no directional skill exists to calibrate (0 of 160 tests). | [ARCH §10.1]; [E17 T1] |
 | 3 | What is the driftless touch prior? | p₀(d, H) = 2Φ(−d/(0.625·√H)), with d in ATR. It is 0.5 at d = 0.42156·√H (1.885 ATR at H = 20; 3.265 at 60; 4.618 at 120). It lies within 1-6 pp of truth before any learning. | [MATH F-28]; [KB15-chk Part 1]; [E4 §5.4] |
-| 4 | Does discrete observation bias it? | Only for quantities observed at closes. Observed once per bar, the touch probability is 0.07-0.10 lower than the continuous formula at H = 20, and the Broadie-Glasserman-Kou shift fits it to within 0.004. Touches resolved by highs and lows are close to continuous monitoring. | [KB15-chk Part 2] |
+| 4 | Does discrete observation bias it? | Only for quantities observed at closes. Observed once per bar, the touch probability is 0.03-0.10 lower than the continuous formula at H = 20 (d = 4 to 0.5 ATR), and the Broadie-Glasserman-Kou shift fits it to within 0.004. Touches resolved by highs and lows are close to continuous monitoring. | [KB15-chk Part 2] |
 | 5 | What does the race add? | The joint triple (up first, down first, neither within H), which sums to 1. The conditional "up first given decided" depends on H: 0.639 at H = 60 against the limit b/(a + b) = 0.609 for (3.23, 5.03). | [MATH F-34]; [KB15-chk Part 3] |
 | 6 | Can direction make money? | Not by itself. Under zero drift the target-first probability equals the break-even hit rate, so gross R = 0 for every geometry and net R = −CRR. Every tested geometry rule is negative after costs (0 of 32 cells positive). | [MATH §A3]; [KB15-chk Part 4]; [E17 T6] |
-| 7 | Which on-chart learner? | OE50, a Beta-Binomial shift (K_b − E_b)/(50 + n_b) per distance bucket. It is never worse than its prior by more than 0.85% log loss, and it repairs a wrong prior (−0.93% / −1.39% on BTC). It costs 0.3-1.3% on a prior that is already right, and it failed on a roll-gapped GC 1h chart where gated online Platt gained +5.59%. | [MATH F-50]; [E4 §5.4]; [atlas 13 §0.3] |
+| 7 | Which on-chart learner? | OE50, a Beta-Binomial shift (K_b − E_b)/(50 + n_b) per distance bucket. Over the Brownian prior it is never worse by more than 0.85% log loss, and it repairs a wrong prior (log loss −0.93% / −1.39% on BTC with a CME prior). Over a cross-market prior that is already right (CME) it costs +0.33% to +1.32%, and it failed on a roll-gapped GC 1h chart where gated online Platt gained +5.59%. | [MATH F-50]; [E4 §5.4]; [atlas 13 §0.3] |
 | 8 | Is ECE a usable gate? | No. A perfect forecast shows a median ECE of 4.6 pp at 500 iid outcomes and 5.5-8.7 pp at 1,000 grid-probed outcomes. An "n ≥ 200, ECE ≤ 5 pp" gate false-labelled 36% of miscalibrated streams. | [KB15-chk Part 7]; [E4 §5.4 R10]; [R8-G] |
 | 9 | When does K3 become K4? | When a compound gate passes: a CITL equivalence test with an anytime-valid margin, slope in [0.8, 1.25], the same equivalence in the current volatility tercile and session cell, and sample floors in effective counts. At deff 5 a calibrated display needs about 5,200 resolved records for S = 0 and 7,500 for an even chance. | [ARCH §10.5]; [KB15-chk Part 6] |
 | 10 | What is still unknown? | The gate's real false-label rate and availability (P6-P1). Whether OE50 or gated Platt is the better learner on a wrong prior (atlas 13 P4). The cause of the analytic models' +4-6 pp short-H over-prediction. The effect of the PAV projection. | [VP P6-P1]; §15 |
@@ -427,15 +427,16 @@ chance and the payoff exactly offset. [L2]
 
 ### G. Reliability — results
 - **Synthetic (Part 4):** filled at the observed crossing, R_fill is −0.0024 … +0.0087 for every geometry (zero within
-  2 se). Filled at the barrier, R_bar shows the predicted bias:
+  2 se). Filled at the barrier, R_bar carries the overshoot bias. On the same paths, R_bar − R_fill equals the
+  predicted bias to within 0.0001 in every geometry, so the formula in D is the whole of the difference:
 
-  | a | b | R_bar | predicted bias |
-  |---|---|---|---|
-  | 2 | 1 | +0.0232 | +0.0145 |
-  | 3 | 1.5 | +0.0130 | +0.0098 |
-  | 4 | 1 | +0.0285 | +0.0267 |
-  | 1 | 2 | −0.0035 | −0.0075 |
-  | 1 | 1 | −0.0022 | +0.0001 |
+  | a | b | R_fill | R_bar | R_bar − R_fill | predicted bias |
+  |---|---|---|---|---|---|
+  | 2 | 1 | +0.0087 | +0.0232 | +0.0145 | +0.0145 |
+  | 3 | 1.5 | +0.0031 | +0.0130 | +0.0099 | +0.0098 |
+  | 4 | 1 | +0.0019 | +0.0285 | +0.0266 | +0.0267 |
+  | 1 | 2 | +0.0040 | −0.0035 | −0.0075 | −0.0075 |
+  | 1 | 1 | −0.0024 | −0.0022 | +0.0002 | +0.0001 |
 
   [L2]
 - **Real data:**
@@ -583,12 +584,14 @@ observed hit rate, by an amount that grows with the evidence. [L4]
 - ON for every cell at launch, because every cell is NONE or RESEARCH (ARCH §10.3).
 
 ### G. Reliability — results
-- **OE50 (E4 §5.4):**
-  - never worse than its prior by more than 0.85% log loss;
+- **OE50 (E4 §5.4; Δ log loss, negative = better):**
+  - never worse than the Brownian prior RAW it starts from by more than 0.85% (H = 60: +0.58% / +0.85% on 5m,
+    +0.08% / +0.23% on BTC, random / grid design);
   - better than a bucketed Beta-Binomial by 0.44-0.75% in the random design (CIs exclude 0), tied in the grid design;
   - it repairs a wrong prior: BTC with a CME prior, XP_OE50 vs XP −0.93% / −1.39% (random design), −1.25% / −1.18%
     (grid);
-  - it costs +0.33% to +1.32% where the prior is already right (CME with XP). [L2]
+  - it costs +0.33% to +1.32% where the prior is already right (XP_OE50 vs XP on CME, where XP without learning had
+    the best log loss of all pipelines). [L2]
 - **Time to settle:** ≈200-600 bars of resolved history for the median stream to stay below 5 pp error, and ≈2,400
   bars to reach 1-2 pp. The 90th-percentile BTC stream needs 3,200-3,700 bars (E4 §5.4 #1). [L2]
 - **Per-bucket design effect:** 1.3-2.1 with sparse probing, but 3.8-12.5 in the grid design that a fixed-level
@@ -598,7 +601,8 @@ observed hit rate, by an amount that grows with the evidence. [L4]
   +20% (point estimates; 3 CIs include 0). They never get below ≈3.6 pp error in the random design or 5-10 pp in the
   grid design (E4 §5.4 #2). [L2]
 - **The GC 1h broken base [R8-G; atlas 13 §0.3]** (roll-gapped chart; raw CITL −6.0 pp, −4.25 pp after the first 300
-  probes [study: calib_ml]). Log-loss change vs the raw backbone (+ = better):
+  probes [study: calib_ml]). Log-loss change vs the raw backbone, in R8-G's sign convention (+ = better, the opposite
+  of E4's Δ log loss above):
 
   | Calibrator | 13 clean sets | GC 1h |
   |---|---|---|
@@ -1017,7 +1021,7 @@ M25 (`f_fmtProb`), M21 (F-53), M26. INCLUDE-CORE.
 | # | Question | Why it matters | How to settle |
 |---|---|---|---|
 | Q1 | Does the gate meet FLR_ever ≤ 2% with OE50 + PAV as built, and how available is K4 on 1h and 5m? | K4 exists only if it does | P6-P1 (decisive), W4 if it fails |
-| Q2 | OE50 or gated Platt on a wrong prior, and on non-level miscalibration? | GC 1h (+5.59% vs −1.00%) and BTC (−0.93% / −1.39%) point opposite ways | Atlas 13 P4 on BTC/ETH (or FX) with a CME prior, H = 30 and 60; paired bootstrap |
+| Q2 | OE50 or gated Platt on a wrong prior, and on non-level miscalibration? | GC 1h (gated Platt +5.59% vs OE50 −1.00%, + = better) and BTC (OE50 Δ log loss −0.93% / −1.39%, − = better) point opposite ways | Atlas 13 P4 on BTC/ETH (or FX) with a CME prior, H = 30 and 60; paired bootstrap |
 | Q3 | Why do the analytic touch and race models over-predict by 4-6 pp at H ≤ 20? | The race K3 and p₀ carry it at short H | Per-H CITL of uncapped p₀ with the strict rule; vary (i) σ fitted per H, (ii) lvr adjustment, (iii) strict vs non-strict, (iv) hi/lo vs close resolution |
 | Q4 | Does PAV on the shifts cost log loss when the prior is already monotone? | It is a structural constraint with no test | P6-P1 reports it; a paired run with and without PAV |
 | Q5 | Should clause (f) become an equivalence? | Fail-open on the selected targets | P6-P1's role-1 pattern; switch if FLR > 2% |

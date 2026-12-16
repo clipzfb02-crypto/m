@@ -13,6 +13,9 @@ Part 3  Deterministic error of the F-39 sqrt(k) interpolation between the F-37 a
         like k^alpha (alpha 0.39-0.77 is the range E17 B4 reports): maximum relative width error over the non-anchor
         k, and the implied coverage error for a Gaussian 10-90 band, 2*Phi(1.2816*(1+e)) - 1 - 0.80.
 Part 4  Wilson 95% interval at n_eff = 25: the coverage estimates that are distinguishable from 0.80, and EX-29.
+Part 5  The FQS coverage factor Q_cov (F-43) on one chart: the deviation at which it halves, its mean and the chance
+        that it is <= 0.5, against the chance that the self-check's Wilson interval excludes 0.80, for true coverage
+        0.80 / 0.75 / 0.72 / 0.70 at n_eff,cov = 25 / 50 / 100 (exact binomial; no random numbers).
 
 Run (from the repository root):
   python3 -I apex/APEX_KNOWLEDGE_BASE/20_FORECASTING/checks/cone_coverage_mechanics.py \
@@ -172,9 +175,35 @@ def part4():
     print()
 
 
+def binom_pmf(n, p):
+    return [math.comb(n, x) * p ** x * (1 - p) ** (n - x) for x in range(n + 1)]
+
+
+def part5():
+    """F-43's coverage factor on one chart. Exact binomial with n = n_eff,cov independent horizons: an approximation,
+    because the scored origins overlap and n_eff,cov = count*S/H only approximates their information."""
+    print("PART 5  FQS coverage factor Q_cov = max(0, 1 - |c_s - 0.80|/0.10), c_s = (n*c_hat + 25*0.80)/(n + 25)")
+    print("        (exact binomial on n = n_eff,cov independent horizons; an approximation for overlapping origins)")
+    for n in (25, 50, 100):
+        half = 0.05 * (n + 25) / n
+        zero = 0.10 * (n + 25) / n
+        print(f"  n_eff,cov {n:>3}: Q_cov = 0.5 at |c_hat - 0.80| = {half:.3f}; Q_cov = 0 at {zero:.3f}")
+        for p in (0.80, 0.75, 0.72, 0.70):
+            pmf = binom_pmf(n, p)
+            qs = [max(0.0, 1 - abs((x + 25 * 0.80) / (n + 25) - 0.80) / 0.10) for x in range(n + 1)]
+            mean_q = sum(w * q for w, q in zip(pmf, qs))
+            p_half = sum(w for w, q in zip(pmf, qs) if q <= 0.5 + 1e-12)
+            excl = sum(w for x, w in enumerate(pmf)
+                       if wilson(x / n, n)[1] < 0.80 or wilson(x / n, n)[0] > 0.80)
+            print(f"    true coverage {p:.2f}: mean Q_cov {mean_q:.3f}; P(Q_cov <= 0.5) {p_half:.3f}; "
+                  f"P(Wilson interval excludes 0.80) {excl:.3f}")
+    print()
+
+
 if __name__ == "__main__":
     rng = np.random.default_rng(20261211)
     part1(rng)
     part2(rng)
     part3()
     part4()
+    part5()

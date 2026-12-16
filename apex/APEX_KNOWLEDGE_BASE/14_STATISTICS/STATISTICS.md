@@ -73,9 +73,9 @@ coverage, which also measures how much the engine's block variance under-states 
 | # | Question | Answer | Evidence |
 |---|---|---|---|
 | 1 | Which unit carries APEX's statistics? | Price differences divided by an origin-fixed ATR14. Not percentages, not log returns, not σ50. Horizons ≤ 120 bars keep the log/simple difference second order. | [MATH §A1]; [LEDGER rows 6-7, C-22] |
-| 2 | Are means and SDs of bar returns usable? | Not as displayed statistics. SD/(1.4826·MAD) is 1.51-2.22, the Hill tail index 2.39-4.03, BTC 1h excess kurtosis 7.5-115 by year; a "6σ" BTC hour occurs 0.29% of hours against 2e-9 under a normal law. | [atlas 11 §1, §3.5] |
+| 2 | Are means and SDs of bar returns usable? | Not as displayed statistics. SD/(1.4826·MAD) is 1.51-2.22 (1.51-2.15 on clean CME once the defective raw GC 1-minute file is removed), the Hill tail index 2.4-4.6, BTC 1h excess kurtosis 7.5-115 by year; a "6σ" BTC hour occurs 0.29% of hours against 2e-9 under a normal law. | [atlas 11 §1, §3.5] |
 | 3 | How much do overlapping outcomes inflate variance? | By roughly H for an H-bar sum and 1 + 2H(1 − 2/π) for its sign. For a touch indicator at p ≈ 0.5 the synthetic design effect is 12.2 at H = 20 and 33.8 at H = 60; on real NQ/ES 1h first-passage rates it is 4-28. | [S1-chk Part 2]; [E5 S3] |
-| 4 | Does the engine's block variance see the full design effect? | Not quite. With blocks of 2H it under-states the true deff by 13-16%, with 4H by 4-9% (synthetic). The engine's blocks are ≥ 4H at every grid horizon, so its confidence sequences are a few percent too narrow, as RT_math found (5-9%). | [S1-chk Part 2]; [MATH B12.3] |
+| 4 | Does the engine's block variance see the full design effect? | Not quite. With blocks of 2H it under-states the true deff by 10-16%, with 4H by 4-9% (synthetic). The engine's blocks are ≥ 4H at every grid horizon, so its confidence sequences are a few percent too narrow, as RT_math found (5-9%). | [S1-chk Part 2]; [MATH B12.3] |
 | 5 | Which interval for a rate? | Wilson on the effective count (k/deff, n/deff). The Wald interval's exact coverage falls to 0.456 at n = 20, p = 0.97, and to 0.18 at n = 20, p = 0.01; Wilson stays ≥ 0.895 on the whole grid for n ≥ 20. | [S1-chk Part 1]; [atlas 11 §3.19]; [MATH F-66] |
 | 6 | Is the block bootstrap safe? | Only with enough data. At n = 500 and AR(1) φ = 0.5 its 95% intervals cover 0.90-0.92 and its 5% test rejects 8.75-10% of the time. | [E5 T3, T29] |
 | 7 | Can a fixed-α test be repeated as data arrive? | No. Re-testing gave a false "edge" on 13.5% of 288 no-skill paths, and peeking gave 10-20% false edges; the normal-mixture confidence sequence keeps it at ≤ 1.4%. | [LEDGER row 171]; [study: calib_ml] |
@@ -194,8 +194,8 @@ the MAD (atlas 11 §3.2). No moment beyond the second is computed on the chart.
 ### G. Reliability — results
 | Statistic | Range | Source |
 |---|---|---|
-| SD/(1.4826·MAD) (normal = 1) | 1.51-2.22 | [atlas 11 §3.5] |
-| Hill tail index α̂ | 2.39-4.03 | [atlas 11 §3.5] |
+| SD/(1.4826·MAD) (normal = 1) | 1.51-2.22; clean CME 1.51-2.15 (2.22 is the defective raw GC 1-minute file, R10) | [atlas 11 §3.5] |
+| Hill tail index α̂ | 2.4-4.6 (13 tabulated series: 2.39-4.28; the raw GC 1-minute 1.87 is a data artefact, 2.81 once repaired) | [atlas 11 §3.5, reading 2] |
 | BTC 1h excess kurtosis by calendar year | 7.5-115 | [MATH §A2] |
 | Raw 5m excess kurtosis before / after time-of-day deseasonalisation | 154-343 → 3.1-6.0 | [MATH §A2]; [atlas 11 §3.3] |
 | ES 5m excess kurtosis raw → trimmed | 343 → 4.9 | [atlas 11 §3.5] |
@@ -321,9 +321,11 @@ bars (F-48, F-49). Arithmetic of F-48 at the grid horizons: W_blk = 4H on 1h cha
 | touch of C_t + 0.6745·√H by the highs (p 0.47-0.49) | 12.2 ± 0.9 | none | −15% / −9% | 33.8 ± 2.4 | none | −10% / −4% |
 
 Source: [S1-chk Part 2] (± is the sampling sd of the true-deff estimate). Real data: deff 4-28 for every-bar
-first-passage rates on NQ/ES 1h (E5 S3; 9.3-25.1 for the H = 60 rows shown there); ES 5m H = 30 deff 4.2 (batch
-means), 4.0 (bootstrap), 3.8 (Newey-West) (atlas 11 §3.19); deff/H ≈ 0.73 for coverage indicators, matching
-1 + 2H(1 − 2/π) (atlas 12 [R8-D]). [L2]
+first-passage rates on NQ/ES 1h (E5 S3: 4.4-10.8 at H = 20 and 5.6-27.9 at H = 60, rising with distance; these use a
+stationary bootstrap with mean block 2H, which by the table above itself reads 10-16% low); ES 5m H = 30 deff 4.2
+(batch means), 4.0 (bootstrap), 3.8 (Newey-West) (atlas 11 §3.19). For every-bar sign outcomes deff/H ≈ 0.70-0.73,
+matching 1 + 2H(1 − 2/π) (atlas 12 [R8-D], R10 3,000-rep re-run); for touch indicators quant_pot uses n/(0.6H) (atlas
+12 §3.17), which the touch row above reproduces (0.56-0.61·H). [L2]
 
 Reading:
 - The synthetic sign row reproduces the closed form within one sampling sd, which validates the simulator. [L2]
