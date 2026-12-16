@@ -35,8 +35,9 @@ Nothing is fitted to outcomes except the descriptive slope. Data: apex/validatio
 CME vendor files are loaded with clean=True and, for ES (complete roll table), adjust='panama'; CL 5m with clean=True
 only (CL monthly rolls are mostly below the detector, apexdata PANAMA_CAVEATS). NQL is the back-adjusted NQ series.
 
-Run from the repository root:
-  /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python -I \
+Run from the repository root (any Python 3 with numpy, pandas and scipy; the recorded run used numpy 2.5.5,
+pandas 3.1.1 and scipy 1.18.1 in a scratch virtual environment):
+  python3 -I \
       apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.py \
       > apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.out.txt
 """

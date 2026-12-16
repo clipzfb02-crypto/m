@@ -25,8 +25,9 @@ is also evaluated at the control's own per-bar sd in ATR units (sigma / mean ATR
 discrete monitoring.
 
 Nothing is fitted. Data: apex/validation/data (git-ignored) via apexdata, the same seven sets and loader options as
-QM1 (qm1_fallback_prior.py). Run from the repository root:
-  /tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python -I \
+QM1 (qm1_fallback_prior.py). Run from the repository root (any Python 3 with numpy and pandas; the recorded run
+used the same interpreter as QM1):
+  python3 -I \
       apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm2_race_breakeven.py \
       > apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm2_race_breakeven.out.txt
 """

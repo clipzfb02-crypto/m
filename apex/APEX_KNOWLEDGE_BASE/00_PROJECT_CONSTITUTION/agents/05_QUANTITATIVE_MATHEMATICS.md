@@ -1,7 +1,7 @@
 # 05 Quantitative mathematics: probability, statistics, regression, econometrics, time series, information theory and uncertainty, agent synthesis
 
 - **Role:** Agent 5, Mathematics and Statistics Specialist (spec ∞ Part XXII §30).
-- **Phase:** 3b. **Date:** 2026-12-12.
+- **Phase:** 3b. **Date:** 2026-12-12 (first draft); verification pass and final re-run of all four checks 2026-12-16.
 - **Status:** knowledge document. The architecture (`apex/APEX_ARCHITECTURE.md`, "ARCH") governs the engine, with
   `apex/APEX_MATHEMATICS.md` ("MATH") for formulas and `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` ("LEDGER") for the
   decision per concept; ARCH §20 supersedes the ledger where they differ. Where this document reads a source
@@ -964,16 +964,19 @@ self-test against MATH worked examples, exact values or QM1's own printed number
 
 | Check | What it measures | Command (from the repository root) | Runtime | Result file |
 |---|---|---|---|---|
-| **QM1** `agents/checks/qm1_fallback_prior.py` | F-28 p₀ as shipped (σ₁ = 0.625, strict touch, both sides pooled) on every-bar origins; d ∈ {0.5, 1, 1.5, 2, 3, 4, 5}, H ∈ {5, 20, 60, 120}: error, implied σ₁*, grouped slope, reflection ratio, block deff (4H blocks), F-29 on 5m at H = 60, forward TR/A, and the CME/BTC 1h pattern by UTC hour of origin (Q8); seed 20261211 | `/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/apexvenv/bin/python -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.py` (a Python with numpy, pandas and scipy; the path is this project's scratch virtual environment) | 4-22 s (machine load) | `qm1_fallback_prior.out.txt` |
-| **QM2** `agents/checks/qm2_race_breakeven.py` | F-34 as shipped (`race_H` imported unchanged from `apex/APEX_TESTS/math/apex_math_reference.py`, SHA-256 prefix e6bd2ebcfedbe4d1) on fixed brackets (1,1), (2,2), (1,2), (2,1) ATR, H ∈ {5, 20, 60, 120}; long and short pooled; strict touch; ties as stop first (O7); gross R with a time exit at C[t+H]; batch-means SE over 4H blocks; control also at its own σ₁; seed 20261212 | same interpreter, `… -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm2_race_breakeven.py > …/qm2_race_breakeven.out.txt` | 1.6 s | `qm2_race_breakeven.out.txt` |
+| **QM1** `agents/checks/qm1_fallback_prior.py` | F-28 p₀ as shipped (σ₁ = 0.625, strict touch, both sides pooled) on every-bar origins; d ∈ {0.5, 1, 1.5, 2, 3, 4, 5}, H ∈ {5, 20, 60, 120}: error, implied σ₁*, grouped slope, reflection ratio, block deff (4H blocks), F-29 on 5m at H = 60, forward TR/A, and the CME/BTC 1h pattern by UTC hour of origin (Q8); seed 20261211 | `python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.py > …/qm1_fallback_prior.out.txt` with any Python 3 that has numpy, pandas and scipy (the recorded runs used numpy 2.5.5, pandas 3.1.1, scipy 1.18.1 in a scratch virtual environment; the system `python3` here lacks scipy) | 4-24 s (machine load) | `qm1_fallback_prior.out.txt` |
+| **QM2** `agents/checks/qm2_race_breakeven.py` | F-34 as shipped (`race_H` imported unchanged from `apex/APEX_TESTS/math/apex_math_reference.py`, SHA-256 prefix e6bd2ebcfedbe4d1) on fixed brackets (1,1), (2,2), (1,2), (2,1) ATR, H ∈ {5, 20, 60, 120}; long and short pooled; strict touch; ties as stop first (O7); gross R with a time exit at C[t+H]; batch-means SE over 4H blocks; control also at its own σ₁; seed 20261212 | `python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm2_race_breakeven.py > …/qm2_race_breakeven.out.txt` (numpy and pandas only; the system `python3` and QM1's interpreter give identical output) | 1.6-2.6 s | `qm2_race_breakeven.out.txt` |
 | **QM3** `agents/checks/qm3_k4_interval_coverage.py` | exact binomial coverage of F-53 (Wald with a 5 pp floor), unfloored Wald and Wilson on m = n_b/deff ∈ {150, 300, 600, 1,500} effective outcomes | `python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm3_k4_interval_coverage.py > …/qm3_k4_interval_coverage.out.txt` | 0.3 s | `qm3_k4_interval_coverage.out.txt` |
 | **QM4** `agents/checks/qm4_sd_scale_citl.py` | re-scores QM1's printed observed strict-touch rates with the touch formula at (a) σ₁ = 0.625 (must reproduce QM1's printed means within 0.1 pp: self-test, worst 0.072 pp) and (b) σ = the dataset's SD of one-bar close changes in ATR units (E17 T2 L1's scale); mean error over the seven distances per H | `python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm4_sd_scale_citl.py > …/qm4_sd_scale_citl.out.txt` | < 0.1 s | `qm4_sd_scale_citl.out.txt` |
 
 **Provenance.** QM1 was written by an earlier attempt of this role and committed with the project's research sync
 (commit 7308fa8); QM2, QM3 and the first draft of this document were committed by a later research sync (commit
-abcbb79) before this role's own commit. In the verification pass all three were re-run unchanged with the commands
-above, and each output matched the committed file line for line (blank lines aside). QM4 was added in the
-verification pass.
+abcbb79), and QM4 with the verification-pass edits by a third (commit 1aed35a), each before this role's own commit.
+In the verification pass QM1-QM3 were re-run unchanged and each output matched the committed file line for line
+(blank lines aside). In the final pass (2026-12-16) all four were re-run again and matched their committed outputs;
+the only later change to any script is the run instruction in the QM1 and QM2 docstrings, made machine-independent
+(comment only; QM1 re-run afterwards, byte-identical output). QM2 imports `race_H` from
+`apex/APEX_TESTS/math/apex_math_reference.py`, whose SHA-256 prefix was still e6bd2ebcfedbe4d1 at the final run.
 
 **Datasets** (QM1 and QM2): NQL 1m and NQL 5m (last 60,000 bars each), ES 5m panama and CL 5m clean
 (2026-01-20 … 2026-04-15), NQL 1h (2022-12-26 … 2025-12-12), ES 1h panama (2025-03-21 … 2026-04-15), BTC 1h clean
@@ -1165,5 +1168,5 @@ verification status is as recorded there.
 - Experiments: E1 §8, §10, §11; E3 B.6-B.7; E4 §5.4, §6, R4; E5 S3, §7, R10; E15; E16; E17 T2 (model L1 and its σ̂₁
   definition), T3-T6, B4.
 - This document's checks (all under `00_PROJECT_CONSTITUTION/agents/checks/`): `qm1_fallback_prior.py`,
-  `qm2_race_breakeven.py` and `qm3_k4_interval_coverage.py`, each re-run unchanged in the verification pass with
-  identical output, and `qm4_sd_scale_citl.py`; each writes the `.out.txt` of the same name.
+  `qm2_race_breakeven.py`, `qm3_k4_interval_coverage.py` and `qm4_sd_scale_citl.py`, all four re-run in the final
+  pass with output identical to the committed files (§13 Provenance); each writes the `.out.txt` of the same name.
