@@ -224,6 +224,14 @@ Read this first if you are a new session picking up the work. Everything needed 
     - Build: S11 was built and committed (0aa2517, M20 Forecast). review:S11 was mid-fix. Its partial pine fix was saved in sync abcbb79: the cone edge was set to 50, no path or cone is drawn on non-standard charts, and the cap tooltip wording changed. Its gate run was lost.
     - Phase 3b: 3 more verify pairs passed (pair 3 5a4d79a, pair 4 ff61d46, pair 6 d5df0a2). Some files were written but not finished: kb-stats-prob-forecast (PROBABILITY.md, FORECASTING.md) and agent 05 (05_QUANTITATIVE_MATHEMATICS.md + checks). They were saved in abcbb79.
     - 01:26 UTC: resumed both runs with the same scriptPath, run id and args. Build is task wcrlx333j (review:S11 re-runs live and will continue from the partial fix under the RESUME NOTE). Phase 3b is task wmj24sxjq.
+  - 2026-12-12 ~01:35 UTC: the WEEKLY usage limit was hit and resets 2026-12-16 21:00 UTC.
+    - Build: review:S11 and fix:S11 were refused.
+    - Phase 3b: 14 agents were refused. These are agents 01, 05, 07, 08, 09 and 10, KB stats-prob-forecast, KB pine-experiments-failure-audit, 4 verify pairs, synthesis and the critic.
+    - The session was idle until the reset. The 02:11 check-in fired late, at 12-16 21:37.
+  - 2026-12-16 21:38 UTC: ran sync (1aed35a), which saved the partial KB 14/15/20 + agent 05 edits and the qm4 check. Resumed both runs with the same scriptPath, run id and args:
+    - Build: task wqzzzgvu9. review:S11 runs live from the saved partial fix.
+    - Phase 3b: task wbsgn275v.
+    - The weekly budget is fresh, so keep pacing at the build plus at most ONE other workflow.
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**

@@ -82,3 +82,5 @@
 {"type":"started","key":"v2:71c71c5637390e98b6abe1d9e11790d5a8087550a46a78fa5e21ab037048b42e","agentId":"a0324b7b1f812e051","label":"verify:kb-stats-prob-forecast+agent-05","phase":"Verify"}
 {"type":"started","key":"v2:931506ce502f37fe0f3c151c920591b4d7c07ad560169693c1a26a279a69b221","agentId":"ae50042842b114251","label":"synthesis","phase":"Synthesis"}
 {"type":"started","key":"v2:92d52adb037d1ff311fcfde5e6dde1a5ea892be8c6e5854ed520391ff73aaa6c","agentId":"a54cdcb3c7e252357","label":"critic:p3b","phase":"Critic"}
+{"type":"started","key":"v2:2292c067cf0883c932e976951fa1e20825b2200bfe686db156c1ae8aa95092d8","agentId":"ac417ceeb30fb765d","label":"kb:kb-stats-prob-forecast","phase":"Write"}
+{"type":"started","key":"v2:290159378040b4cb21ede2155c7f7000e3f48061fe85190bff4d3890d133a17a","agentId":"aa4fe76dd8f7c6535","label":"agent:05","phase":"Write"}
