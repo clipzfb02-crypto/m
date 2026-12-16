@@ -37,7 +37,7 @@ This document adds five things that only the modelling role can give:
 1. **One model-selection ledger across experiments** (§1, §3): every target, the benchmark it had to beat, the best
    model tested, its number of fitted parameters and the result, in one table.
 2. **The parameter budget of the shipped engine** (§8): what is fitted to outcomes offline (five numbers), what was
-   selected in experiments (about forty constants), and what is estimated on the chart (bounded, typed estimators),
+   selected or designed in experiments (about fifty constants), and what is estimated on the chart (bounded, typed estimators),
    with a rule for which on-chart estimators are admissible.
 3. **Check MD1, the log-loss break-even of on-chart learning** (§7, §12): one piece of arithmetic and one simulation
    that put E4 (OE50's cost where the prior is right), E15 (LR15's 1 % margin), KB19 T2 (continued learning hurts) and
@@ -91,10 +91,10 @@ This document adds five things that only the modelling role can give:
   levels, and why that learner is shrunk toward a prior.
 - **The engine's predictive content is five numbers.** Of the constants in MATH Part C, only the four RESEARCH
   coefficients are fitted to outcome labels, and σ₁ = 0.625 is the Brownian range constant confirmed on data (E4 R4);
-  everything else is either a selected hyperparameter (a window, a threshold, a bucket edge) or an estimator that
-  runs on the chart in a bounded window (§8). The overfitting risk of APEX is therefore mostly **selection risk** in the
-  forty-odd hyperparameters, not fitting risk, and it is controlled by pre-registration and fresh data, not by
-  regularisation.
+  everything else is either a selected or designed constant (a window, a threshold, a bucket edge; about 54 of the 58
+  rows of MATH Part C) or an estimator that runs on the chart in a bounded window (§8). The overfitting risk of APEX
+  is therefore mostly **selection risk** in those constants, not fitting risk, and it is controlled by
+  pre-registration and fresh data, not by regularisation.
 - **Typing is part of the model.** The same p₀ value is a K3 estimate, feeds a K2 rank (the Draw Score) through its
   logit, and becomes K4 only after the chart's own outcomes pass the gate. The type records how much evidence stands
   behind a number; the model alone cannot decide it (§10).
@@ -147,7 +147,7 @@ are predictable. So touch, first passage and magnitude carry skill, and directio
 | T2 touch, H = 20 | HEUR1 | HEUR2 | +3.76 % median, 9/12; pooled surface 12/12 with slope in range on 12/12 | E15 D3.1, R10 | not shipped (§14 D5) |
 | T2 touch, per H | climatology | per-H isotonic or logistic in ln d, lvr | BSS 0.256 (H = 5) → 0.083 (H = 120); per dataset fails the bounds in 29 of 136 cells | E17 T2, R10.5 | p₀ / RESEARCH cell + OE50 |
 | T2 touch, driftless analytic | — | HEUR0 (σ50, μ = 0) | calibration slope 0.51-0.73, in range on 0/12 | E15 D3.1 | removed (ARCH §18) |
-| T3 first passage | climatology | per-H logistic F3 | BSS 0.17-0.26; fails per dataset in 24 of 136 cells; as a *win* probability BSS −0.30 to −0.39 at H = 5 | E17 T3, D.2 | zero-drift race, K3 only |
+| T3 first passage | climatology | per-H logistic F3 | BSS 0.17-0.26; fails per dataset in 24 of 136 cells; as a *win* probability BSS −0.30 to −0.39 at H = 5 | E17 T3, B1 T6, Part D | zero-drift race, K3 only |
 | T4 magnitude | unconditional quantiles | per-H × tercile empirical quantiles (G2) | pinball skill ≥ 0.02 only at H ≥ 40 on 1h/15m | E17 T4 | U3 cone |
 | T4 magnitude (τ = 0.9) | unconditional quantile | quantile regression on the volatility state | OOS pinball −5.6 to −15.3 %, 6/6 series | KB16 Q3 via MATH §A5 | implemented as tercile-conditional empirical quantiles |
 | T5 path | zero-drift random walk | 99 drift components; shrinkage blend | none beats the RW; blend MAE 1.000 | E1 §4-§5, method g | flat path |
@@ -251,7 +251,7 @@ KB19 T1: five datasets (NQL 1h and 5m, ES 1h, CL 1h, BTC 1h), L7 complete on 5/5
 CME and BTC momentum panel.
 
 ### F. Implementation
-- REG: 115 rows, 18 prefixes; per row the formula, input series, lookback, first valid bar (F-07), unit, normalisation,
+- REG: 115 rows (86 CORE / 21 CTX / 8 OFF); per row the formula, input series, lookback, first valid bar (F-07), unit, normalisation,
   missing-data state, directional role (all 0), reliability, correlation and redundancy group (REG §0.1).
 - "Knowable-at" rule: every value is final at the close of the bar named in its warm-up, read inside the confirmed
   engine block; HTF values only from `[1]`-shifted `lookahead_on` requests; live values carry `…Live` and never enter
@@ -445,7 +445,7 @@ correct its **level** on this chart (OE50), and a test that decides whether the 
 probability here (the K3 → K4 gate). [L4 for the prior; L2 for the gate statistics]
 
 ### B. Foundation
-- Beta-Binomial posterior mean (math; MATH §A4; [AG05 §9]).
+- Beta-Binomial posterior mean (math; MATH §A4; [AG05 §5]).
 - Platt scaling, a logistic map σ(a + b·logit p) (Platt 1999 [book chapter, via study calib_ml; not re-verified]);
   online Platt scaling with regret guarantees (Gupta & Ramdas 2023 [PR, study-verified]).
 - The calibration hierarchy: mean (CITL), weak (intercept 0, slope 1), moderate (the reliability curve), strong
@@ -460,7 +460,7 @@ probability here (the K3 → K4 gate). [L4 for the prior; L2 for the gate statis
 - **Level learner (on chart):** OE50 adds the bucket's shrunk observed-minus-expected rate, m = 50, seven distance
   buckets, cohort-delayed (MATH F-50).
 - **Gate:** equivalence tests on CITL overall, per tercile and per session, a slope band, sample clauses, with an
-  anytime confidence sequence (ARCH §10.5; [AG05 §9]).
+  anytime confidence sequence (ARCH §10.5; [AG05 §5]).
 
 ### D. Mathematics and the model-choice reading
 The formulas are in ARCH §8.2, §10.3, §10.5 and MATH F-28, F-29, F-50, B12.3; their arithmetic is AG05's. The
@@ -481,8 +481,9 @@ modelling facts this role adds:
   6 pp is worth at least 1.1-2.2 % of a log loss of 0.55-0.65.
 
 ### E. Data
-E4 R4 (CME 1h/5m and BTC streams; random and grid probe designs); atlas 13 [R8-G] (25 clean streams and the broken
-GC 1h base; six forecast variants each); E15 S1; [QM1] (seven datasets and a Gaussian control).
+E4 R4 (CME 1h/5m and BTC streams; random and grid probe designs); atlas 13 [R8-G] (gate: 25 clean probe streams
+with six forecast variants each; calibrators: 13 clean sets and the broken GC 1h base, scored after the first 300
+probes); E15 S1; [QM1] (seven datasets and a Gaussian control).
 
 ### F. Implementation
 M21: probes (stride S_p = max(1, round(H/12)), ≤ 14 per issue bar), a block ring of ≈ 142 additive statistics per
