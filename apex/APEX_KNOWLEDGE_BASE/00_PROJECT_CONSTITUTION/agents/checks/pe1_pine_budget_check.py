@@ -44,7 +44,7 @@ def part_a():
     dw, ac = 18, 15
     p(f"A2 plots (ARCH design): {dw} data-window + {ac} alertcondition = {dw + ac} of 64 -> transient budget {64 - dw - ac}")
     p("   S11 build (STEP_LOG S11 item 17, RC-PLOT): 48 of 64, transient 31 of 31 -> headroom 16, transient headroom 0")
-    # R-106 reading (L4, ruling pending): the rows that exist only for markers / scenarios / trade risk
+    # R-106 reading (L4, written before the ruling): the rows that exist only for markers / scenarios / trade risk
     dw_removed_sure = [1, 2, 11, 12]      # state, marker event, stop price, CRR'
     dw_removed_maybe = [17]               # reason code N (marker eligibility)
     ac_removed = list(range(1, 8))        # classes 1-7: qualified BUY/SELL and the scenario classes
@@ -52,6 +52,11 @@ def part_a():
     hi = lo + len(dw_removed_maybe)
     p(f"   R-106 reading (L4): data-window rows {dw_removed_sure} (+{dw_removed_maybe} if the reason code goes) and "
       f"alert classes {ac_removed[0]}-{ac_removed[-1]} -> frees {lo}-{hi} counts; design total {dw + ac - hi}-{dw + ac - lo} of 64")
+    # ARCH section 20.2 R-106 item 10 and section 13.6/16.2 as amended: rows 1, 2, 11, 12, 17 removed, one row added
+    dw106 = dw - len(dw_removed_sure) - len(dw_removed_maybe) + 1   # + "DOL side -1/0/+1"
+    ac106 = ac - len(ac_removed)                                    # classes 8-15
+    p(f"   ARCH R-106 (item 10): {dw} - 5 + 1 = {dw106} data-window + {ac} - 7 = {ac106} alertcondition = "
+      f"{dw106 + ac106} of 64 (ARCH: 22) -> transient cap {64 - dw106 - ac106} (ARCH: 42)")
 
     # A3 drawings: ARCH section 16.3 worst-case rows
     lines = {"outcome traces": 50, "leading targets clean": 2, "leading targets detailed": 4, "invalidation": 1,
@@ -65,6 +70,10 @@ def part_a():
     l2 = L - lines["outcome traces"] - lines["invalidation"]
     lb2 = Lb - labels["markers"] - labels["outcome tags"] - labels["invalidation"]
     p(f"   without the R-106 rows (markers, outcome tags/traces, invalidation): lines {l2}, labels {lb2}, boxes {B}")
+    lb3 = lb2 - labels["status"]
+    b3 = B + 2   # ARCH R-106: the DOL target and the other-side target may each be 1 box (zone)
+    p(f"   ARCH R-106 (16.3 as amended; also removes the status line, adds 2 target boxes): lines {l2}, boxes {b3}, "
+      f"labels {lb3}, polylines 2 (ARCH: ~76 / 41 / 54 / 2)")
 
     # A4 coordinates: ARCH 13.5; atlas 18 F7/F16; limitations.md
     hmax, margin, shift = 120, 20, 10
@@ -79,6 +88,7 @@ def part_a():
     p(f"A5 restart demo: 162,560 / 20,320 = {162560 / 20320:.2f}x executions per bar; "
       f"merge demo: (228.3 - 340.8) / 340.8 = {(228.3 - 340.8) / 340.8 * 100:.1f}%")
     p(f"   ops estimate: 7,000 ops/bar x 40,000 bars = {7000 * 40000:.1e} (ARCH 16.4: ~3e8)")
+    p(f"   after R-106 (ARCH 16.4 as amended, ~5.7k average): 5,700 x 40,000 = {5700 * 40000:.2e}")
 
     # A6 decayed learner (atlas 18 F19 R10): W = 1/(1-l), n_K = (1+l)/(1-l), residual l^n
     p("A6 decayed sums: lambda | W | Kish n_K | n for 5% residual | n for 1%")

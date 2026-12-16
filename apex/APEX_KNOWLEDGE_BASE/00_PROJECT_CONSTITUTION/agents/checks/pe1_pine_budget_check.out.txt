@@ -4,13 +4,16 @@ A1 requests: calls 8 of 40 (64 on the top plan) -> headroom 32 (56); tuple eleme
 A2 plots (ARCH design): 18 data-window + 15 alertcondition = 33 of 64 -> transient budget 31
    S11 build (STEP_LOG S11 item 17, RC-PLOT): 48 of 64, transient 31 of 31 -> headroom 16, transient headroom 0
    R-106 reading (L4): data-window rows [1, 2, 11, 12] (+[17] if the reason code goes) and alert classes 1-7 -> frees 11-12 counts; design total 21-22 of 64
+   ARCH R-106 (item 10): 18 - 5 + 1 = 14 data-window + 15 - 7 = 8 alertcondition = 22 of 64 (ARCH: 22) -> transient cap 42 (ARCH: 42)
 A3 drawings worst case (ARCH 16.3 rows): lines 127 (ARCH: ~127), boxes 39 (~39), labels 156 (~156); script cap 400 = 80% of the declared 500
    without the R-106 rows (markers, outcome tags/traces, invalidation): lines 76, labels 55, boxes 39
+   ARCH R-106 (16.3 as amended; also removes the status line, adds 2 target boxes): lines 76, boxes 41, labels 54, polylines 2 (ARCH: ~76 / 41 / 54 / 2)
 A4 future x: x0 + H + 20 <= x0 + 140; with the collision shift <= x0 + 150 (< 500 documented future limit: True)
    past clamp bar_index - 4999 stays inside a 5,000-bar time buffer and the 10,000-bar xloc.bar_index limit
    1m chart: 24/7 week = 10,080 bars; a CME month of 1m bars ~ 23 h x 60 x 21 days = 28,980 bars (ARCH: ~30,000) -> both exceed 5,000 without the clamp
 A5 restart demo: 162,560 / 20,320 = 8.00x executions per bar; merge demo: (228.3 - 340.8) / 340.8 = -33.0%
    ops estimate: 7,000 ops/bar x 40,000 bars = 2.8e+08 (ARCH 16.4: ~3e8)
+   after R-106 (ARCH 16.4 as amended, ~5.7k average): 5,700 x 40,000 = 2.28e+08
 A6 decayed sums: lambda | W | Kish n_K | n for 5% residual | n for 1%
    0.99   |     100 |     199 |    299 |    459
    0.995  |     200 |     399 |    598 |    919

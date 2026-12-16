@@ -248,6 +248,13 @@ Read this first if you are a new session picking up the work. Everything needed 
       3. When the re-plan is done, resume the build with scriptPath dev-notes/workflows/apex-p5-build.js, resumeFromRunId wf_64ef206b-d51 and args {"steps":["S10","S11", ...the re-plan's newSteps]}.
     - Do NOT let S12 start from the old plan.
     - The user turned off their PC at ~22:05 UTC. The work continues in the cloud.
+    - S11 is DONE. review:S11 was pass_with_fixes, commit 943edfa:
+      - an honest cap tooltip;
+      - no path or cone on non-standard charts;
+      - CONE_EDGE 50;
+      - the B11 timing re-measured on this VM.
+      The file to paste is the reviewed S11 file (sha 3f8d214d…).
+    - Build task wqzzzgvu9 was STOPPED when brief:S12 started. It wrote nothing. It now waits for the R-106 re-plan (wym0urwgl).
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**
