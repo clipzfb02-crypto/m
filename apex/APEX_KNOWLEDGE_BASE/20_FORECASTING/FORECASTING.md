@@ -42,7 +42,8 @@ difference:
   shocks (§8).
 - `32_BACKTESTING/BACKTESTING.md` **[KB32]**: forecast metrics in the backtest protocol (§5).
 
-Written 2026-12-12. Spec coverage:
+Written 2026-12-12; updated 2026-12-16 (§6 H: the EM_H fallback on CME 1h, from [QM1]; §2 B and §16: the Gneiting &
+Katzfuss citation). Spec coverage:
 
 | Spec item | Where |
 |---|---|
@@ -63,6 +64,7 @@ Written 2026-12-12. Spec coverage:
 | **[E1 …]**, **[E17 …]**, … | The pre-registered experiment reports in `apex/research/experiments/`, with their R10 sections. |
 | **[KB20-chk Part n]** | This document's check, `checks/cone_coverage_mechanics.py` → `checks/cone_coverage_mechanics.out.txt`. |
 | **[KB14]**, **[KB15]**, **[KB15-chk]**, **[S1-chk]** | The companion documents and checks. |
+| **[QM1]**, **[AG05 §n]** | The touch-prior check of the quantitative-mathematics agent deliverable, `00_PROJECT_CONSTITUTION/agents/05_QUANTITATIVE_MATHEMATICS.md`, in `00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.py` (re-run on 2026-12-16; output identical to the committed file). |
 | **L1-L5** | Evidence level, spec §1.3: L1 observed OHLCV/time; L2 derived measurement or mathematical identity; L3 objectively defined event; L4 model interpretation; L5 hypothesis, never stated as fact. |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint or working paper. |
 | **[search-verified]**, **[study-verified]**, **[unverified]** | As in KB14 and KB15: "search-verified" means confirmed in this session by a generic bibliographic web search, with no product or project terms in the query. |
@@ -150,8 +152,8 @@ Each needs its own target definition, model and test. The result of one is never
 definitions]
 
 ### B. Foundation
-Spec §16.2 defines the six and forbids using one as proof of another. Gneiting & Katzfuss's framing of probabilistic
-forecasting (a predictive distribution judged by calibration and sharpness) is the standard reference frame [EDU];
+Spec §16.2 defines the six and forbids using one as proof of another. Gneiting & Katzfuss (2014) frame probabilistic
+forecasting as a predictive distribution that maximises sharpness subject to calibration [PR, search-verified];
 the formal criteria cited here are Gneiting, Balabdaoui & Raftery (2007) [PR, search-verified].
 
 ### C. Mechanism
@@ -548,15 +550,23 @@ abs move is Φ⁻¹(0.75)·σ₁·√H = 0.42156·√H ATR (MATH EX-01).
 - The fallback at short H over-states the typical move. A cost check fed by it is then lenient at H = 5.
 - At long H in a low tercile it under-states the move.
 - A single α hard-coded for all instruments (α ranges over 0.39-0.77).
+- **CME 1h.** On two CME 1h sets the touch-implied scale σ₁* at d = 2 is 0.71-0.83 for H ≥ 20, against the
+  fallback's σ₁ = 0.625. The excess sits on origins at 00-11 UTC, where forward true range is 1.10-1.24 × ATR14 (a
+  clock lag of the ATR) [QM1; AG05 §3 C, G]. [L2] [R8-S]'s CME 1h median abs(z_60) of 3.61 ATR implies a Brownian
+  scale of 3.61/(0.67449·√60) = 0.69 (arithmetic here), which agrees. So on CME 1h at H ≥ 20 the fallback
+  under-states the typical move by roughly 9-25% (0.625/0.69 to 0.625/0.83). This assumes the touch-implied scale is
+  also the scale of the terminal move, which QM1's reflection ratio of 0.96-1.11 at d ≤ 3 supports. [L4] The
+  fallback is used only while n_eff < 10, is labelled "model", and cannot decide a marker (FS §3.7).
 
 ### I. Validation
-E17 T4 per family. No live test of EM_H exists beyond the cone's own coverage.
+E17 T4 per family. No live test of EM_H exists beyond the cone's own coverage. QM1 measures the scale of the
+touch formula, not EM_H itself.
 
 ### J. APEX integration
 M20 EM_H, INCLUDE-CORE; it feeds M22. The fallback is INCLUDE-CORE as a labelled "model" readout only.
 
 ### K. Sources
-[MATH F-41, EX-01]; [ARCH §9.3]; [FS §3.7, §6.2]; [E17 T4, B4, R10]; [atlas 12 R8-S].
+[MATH F-41, EX-01]; [ARCH §9.3]; [FS §3.7, §6.2]; [E17 T4, B4, R10]; [atlas 12 R8-S]; [QM1]; [AG05 §3].
 
 ---
 
@@ -987,8 +997,11 @@ Review* 39, 841-862.
 **Peer-reviewed, verified by the studies:** Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy.
 *Journal of Business & Economic Statistics* 13(3). [PR, study-verified]
 
-**Educational:** order-statistic coverage of empirical prediction intervals; the random-walk benchmark; Gneiting &
-Katzfuss's survey of probabilistic forecasting [EDU, unverified, cited as framing only].
+**Peer-reviewed, search-verified on 2026-12-16** (generic bibliographic query): Gneiting, T. & Katzfuss, M. (2014).
+Probabilistic forecasting. *Annual Review of Statistics and Its Application* 1, 125-151. [PR, search-verified; cited
+as framing only]
+
+**Educational:** order-statistic coverage of empirical prediction intervals; the random-walk benchmark.
 
 **Official documentation:** Pine Script v6 reference: `array.percentile_linear_interpolation`, `ta.percentrank`
 [DOC, atlas-verified via the local mirror].
@@ -998,6 +1011,8 @@ assumed.
 
 **Project sources:**
 - Atlas 12: §0, §3.10, §3.12-§3.14, §3.18, R8-I, R8-S, F10.
+- Agent deliverable `00_PROJECT_CONSTITUTION/agents/05_QUANTITATIVE_MATHEMATICS.md` [AG05] §3 C and G, with its
+  check QM1 (`agents/checks/qm1_fallback_prior.py`), re-run on 2026-12-16 with identical output (§6 H).
 - Experiments: E1 (§1.4-§1.5, §4-§5, §8.1-§8.3, §11, R10), E5 (T7d, "not covered"), E14 (P2), E15 (D), E17 (A4, A7,
   T1-T6, B2-B4, R10, R10.5, R10b).
 - ARCH: §3.1, §6.3, §9.1-§9.5, §12.7, §18, §19.2, §23, A-19, C-09, C-14, C-29, C-31.
