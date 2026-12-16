@@ -89,10 +89,11 @@ This document adds five things that only the modelling role can give:
   input, distance in ATR, with volatility a distant second (row 6), so a model with 1-7 fitted numbers already reaches
   what 16 coefficients reach (row 4). This is why the engine has no learner of features and only one learner of
   levels, and why that learner is shrunk toward a prior.
-- **The engine's predictive content is five numbers.** Of the constants in MATH Part C, only the four RESEARCH
-  coefficients are fitted to outcome labels, and σ₁ = 0.625 is the Brownian range constant confirmed on data (E4 R4);
-  everything else is either a selected or designed constant (a window, a threshold, a bucket edge; about 54 of the 58
-  rows of MATH Part C) or an estimator that runs on the chart in a bounded window (§8). The overfitting risk of APEX
+- **The engine's predictive content is five numbers.** Of the 58 rows of MATH Part C, only the four RESEARCH
+  coefficients are fitted to outcome labels and enter a displayed estimate, and σ₁ = 0.625 is the Brownian range
+  constant confirmed on data (E4 R4). Three more fitted numbers (d_app and the optional "imminent" flag, E6) only set
+  a fallback threshold for a permission. Everything else is either a selected or designed constant (a window, a
+  threshold, a bucket edge; about 54 rows) or an estimator that runs on the chart in a bounded window (§8). The overfitting risk of APEX
   is therefore mostly **selection risk** in those constants, not fitting risk, and it is controlled by
   pre-registration and fresh data, not by regularisation.
 - **Typing is part of the model.** The same p₀ value is a K3 estimate, feeds a K2 rank (the Draw Score) through its
@@ -221,7 +222,7 @@ redundant, and which carry information about which target. [L2]
 | L1 shuffled k-fold | overlapping labels across folds | GBM AUC +0.05 to +0.19 over purged blocked CV |
 | L9 label from the open | label measured from the decision bar's open | +0.04 to +0.09 |
 | L7 test reuse | best of 50 GBM variants on one test block | +0.02 to +0.04 on 5/5 (0.008-0.049 after netting the median variant's change) |
-| L2 centred pivot | pivot flag at the pivot bar, not its confirmation | +0.000 to +0.045 |
+| L2 centred pivot | pivot flag at the pivot bar, not its confirmation | +0.00 to +0.05 |
 | L4 smoothing / full-sample fit | HMM smoothed states; full-sample parameters | −0.003 to +0.011; −0.004 to +0.006 |
 | L5b full-sample scaling | normalisers computed on all data | ≤ 0.0003 |
 | L10 roll adjustment; FVG/sweep stamping | mechanism only | **not measured** |
@@ -297,8 +298,8 @@ with stable coefficients and acceptable calibration, and keep it only if its mar
 - Forecast comparison: Diebold & Mariano (1995) with HAC variance; data-snooping control by White's reality check
   (2000) and Hansen's SPA (2005); the probability of backtest overfitting (Bailey et al. 2017) and the deflated Sharpe
   ratio (Bailey & López de Prado 2014) [PR; statuses in §16].
-- Rule of thumb for logistic models: tens of independent events per parameter; ≥ 100 events and ≥ 100 non-events for
-  validation (Collins et al. 2016 [PR, study-verified per KB19]).
+- Sample size for validating a risk model: ≥ 100 events and ≥ 100 non-events before its calibration is assessed
+  (Collins et al. 2016 [PR, verified by study calib_ml per atlas 13 and KB19]).
 
 ### C. Mechanism
 - On **direction**, estimation variance exceeds the signal for every learner (§1 D), so more flexible learners lose
@@ -497,11 +498,15 @@ block, window W_cal = max(10,000, 1,300·S_p) bars, OE50 with a weighted PAV pro
   anytime guarantee and the hysteresis are untested (P6-P1).
 
 ### H. Failure
-- **A broken base:** on the roll-gapped GC 1h chart (CITL −6.0 pp; −4.25 pp after the first 300 probes) OE50 cost
-  1.00 % while gated online Platt gained 5.59 % [R8-G]. By [MD1 Part 4], a uniform level error with that CITL is worth
-  at least 1.1-2.2 %, so at least ≈ 3.4 points of Platt's 5.59 % gain come from slope, shape or time variation that a
-  per-bucket level learner does not capture quickly. This is an interpretation (L4), not a test; it reconciles E4's
-  BTC repair (a level error) with [R8-G]'s GC 1h failure (not only a level error), which atlas 13 left open (§14 D12).
+- **A broken base:** on the roll-gapped GC 1h chart (CITL −6.0 pp on all probes; −4.25 pp after the first 300,
+  which is the scored part) OE50 cost 1.00 % while gated online Platt gained 5.59 % [R8-G]. To second order, the log-loss
+  excess of a miscalibrated forecast splits into a uniform-shift part, ½c²/E[p(1−p)] for its CITL c, plus a
+  non-uniform part [MD1 Part 4]. With c = 4.25 pp the uniform part is 0.56-1.09 % (1.1-2.2 % even with the full-stream
+  6.0 pp), for a log loss of 0.55-0.65 and E[p(1−p)] of 0.15-0.25. A gain of 5.59 % needs an excess of at least 5.59 %,
+  so at least ≈ 4.5 points of it (≥ 3.4 with 6.0 pp) are not a uniform level error: slope, shape or time variation,
+  which a per-bucket level learner with m = 50 repairs slowly. This is an interpretation (L4) under those ranges, not
+  a test; it offers a mechanism for the gap between E4's BTC repair and [R8-G]'s GC 1h failure, which atlas 13 left
+  open (§14 D12); whether E4's BTC error was mostly a level error is not measured.
 - A bias confined to one tercile or session stays ≈ ±0.067 after OE50 while overall CITL is ≈ 0 (RT_math; MATH
   B12.3); that is why gate clauses (e)/(e′) are equivalences.
 - Counting probes as independent (ARCH §10.6 forbids it).
@@ -575,7 +580,8 @@ budget (§1 D) and their degrees of freedom (L4).
 
 ### H. Failure
 Leakage (§2); label switching (HMM); vote noise (kNN: with k neighbours the excess log loss is ≈ k/(2(k+2)²) nats even
-with perfect neighbours, 3.9 % of entropy at k = 16, KB19 §2 D7); an emulator pass mistaken for a compile pass.
+with perfect neighbours; exactly 0.0268 nats, 3.9 % of the entropy, at k = 16, KB19 §2 D7); an emulator pass mistaken
+for a compile pass.
 
 ### I. Validation
 KB19 §7 protocol (pre-registration → purged walk-forward → A9 → freeze → generator export → parity and prefix →
@@ -636,7 +642,7 @@ fit, ≈ k/(2·n_eff) nats (KB19 §2 D6); Beta-Binomial shrinkage (MATH §A4); t
 | slope 0.7 | 2,000 | 10 | +2.19 | +2.15 | +0.96 | +12.88 | −0.32 |
 | slope 0.7 | 8,000 | 10 | −0.02 | +0.62 | −0.95 | +2.78 | −0.94 |
 
-  Standard errors over replications are 0.004-0.14 points in these rows (§12).
+  Standard errors over replications are 0.001-0.20 points in these rows (§12).
 
 **Reading against the experiments (L4 interpretations, each with its evidence):**
 1. **E4 R4, "OE50 costs 0.33-1.32 % where the prior is right":** the simulated cost is 0.16-0.33 % with independent
@@ -647,22 +653,29 @@ fit, ≈ k/(2·n_eff) nats (KB19 §2 D6); Beta-Binomial shrinkage (MATH §A4); t
    and with deff.
 3. **KB19 T2 and K3, "learning from zero is costly" (KNN-250 −33 %; SGD-0 needs a cold start):** the "from zero"
    column (0.4-37 %) shows the same order of magnitude for a learner with no prior.
-4. **Atlas 13 [R8-G], "gated Platt costs 0.00-0.04 % on clean sets":** a gate that holds the learner at the identity
-   until its cumulative log loss beats the prior by 1 nat sets k = 0 until the error exceeds the break-even, which
-   removes the "no error" cost; ungated online Platt cost 0.57-1.79 % on the same sets.
-5. **E15, "LR15's ≈ 1 % over HEUR2 is not worth 15 features":** at the n_eff of E15's Test sets (≈ 100-360 independent
-   labels, KB19 §2 D3) a 16-parameter model must remove a logit error of ≈ 0.4-0.8 before it pays; its measured
-   intercept error (+0.073) is worth 0.09 % (§3 D).
+4. **Atlas 13 [R8-G], "gated Platt costs 0.00-0.04 % on clean sets":** the gate shows the raw backbone until ≥ 200
+   updates exist and the learner's cumulative log loss beats the raw by 1 nat. That acts as k = 0 until the error is
+   large enough to show itself, which removes the "no error" cost (12 of 13 clean sets: the gate never opened);
+   ungated online Platt cost 0.57-1.79 % on the same sets.
+5. **E15, "LR15's ≈ 1 % over HEUR2 is not worth 15 features":** with a few hundred to about a thousand independent
+   training labels (KB19 §2 D3 puts two of E15's Test sets, ES_1h and NQL_1h, at ≈ 90-360; the training periods are
+   longer), a 16-parameter model must remove a logit error of ≈ 0.25-0.8 before it pays in expectation (Part 2); its
+   measured intercept error (+0.073) is worth 0.09 % (§3 D), so its margin is shape, not level.
 
 **Two consequences that the experiments did not state:**
 - **OE50's prior weight is counted in probes, not in independent outcomes.** With the weight scaled by the design
   effect (m = 50·deff), the simulated cost where the prior is right falls from 1.7-3.2 % to 0.08-0.37 % at deff 10,
-  and the repair of a wrong prior is slower but still positive from n = 2,000 (logit +0.4: −0.65 % against OE50's
-  +1.14 %). This is a **proposal for Phase 6, untested on real probes**: E4 chose m = 50 on its own probing design,
-  and M21 already estimates deff from block variance (ARCH §10.5).
-- **The cheapest repair is the one whose dimension matches the error's.** If real prior errors are mostly an
-  intercept and a slope (§5 D), a 2-parameter map dominates a 7-bucket level learner at equal data. This strengthens
-  the case for running RT-5 early; it does not change v1, where C-06 keeps gated Platt as a challenger.
+  and it beats OE50 at deff 10 in all 12 wrong-prior configurations (logit +0.4 at n = 2,000: −0.65 % against OE50's
+  +1.14 %; slope 0.7 at n = 2,000: −0.32 % against +2.19 %). For small errors (logit +0.1, +0.2) it stays within
+  0.3 % of the frozen prior, i.e. it mostly declines to learn them. This is a **proposal for Phase 6, untested on real
+  probes**: the simulated variant knows the true design effect, which a chart must estimate; E4 chose m = 50 on its
+  own probing design; and M21 already estimates deff from block variance (ARCH §10.5).
+- **The cheapest repair is the one whose dimension matches the error's.** Against these intercept and slope errors,
+  the 2-parameter recalibration beat OE50 in all 12 wrong-prior configurations with independent outcomes and in 8 of
+  12 at deff 10; it lost to OE50 only at n = 500 (every scenario at deff 10, and the right prior with independent
+  outcomes), and from n = 2,000 it cost less than OE50 even where the prior was right. If real prior
+  errors are mostly an intercept and a slope (§5 D), this strengthens the case for running RT-5 early; it does not
+  change v1, where C-06 keeps gated Platt as a challenger.
 
 ### E. Data
 Synthetic only: seven distance buckets with true touch probabilities 0.85 … 0.25, uniform bucket frequencies, n ∈
@@ -729,11 +742,12 @@ Spec §18.2; the deployment protocol (KB19 §7; E15 A9); Pine v6's execution lim
 |---|---|---|---|---|---|
 | **Offline-fitted predictive weights** | RESEARCH β (1.548, −1.053, −0.174, −0.573) | 4 | yes (E3 B.7, pooled MLE, date-clustered SEs) | in-sample fit; transfer | LOIO ±4.3 pp; RESEARCH only, K3 (C-05) |
 | | σ₁ = 0.625 | 1 | no: Brownian range constant, confirmed (E4 R4) | scale mis-specification at short H | [QM1] slopes; OE50; gate |
-| | d_app = 0.33·H^0.57; imminent 0.18 ATR | 3 | yes (E6), but a guard that never binds and an option | — | MATH AI-7 |
-| **Selected hyperparameters** | windows (500, 33·H, W_cal, W_blk), status thresholds (25/10), tercile cuts, Hys-B, buckets (7 edges), m = 50, gate constants, horizon grid, Auto H, cooldown 6, CRR bands, placebo geometry, … | ≈ 40 rows in MATH Part C | chosen on experiment results | **selection**: post-hoc W_g = 33·H; Auto H 60 on 1h a post-TEST judgement; gate constants exploratory | pre-registration; "no parameter fitted in Phase 6" except P6-M2/M3/P1 (VP §2.3); PBO and DSR for re-tuning (VP §5 item 7) |
+| | d_app = 0.33·H^0.57; imminent 0.18 ATR | 3 | yes (E6 T7, fitted on H ≤ 20): a fallback used only while pPrior is na; "imminent" is an optional flag | — | MATH AI-7 |
+| **Selected hyperparameters** | windows (500, 33·H, W_cal, W_blk), status thresholds (25/10), tercile cuts, Hys-B, buckets (7 edges), m = 50, gate constants, horizon grid, Auto H, cooldown 6, CRR bands, placebo geometry, … | ≈ 54 of the 58 rows of MATH Part C (some are resource rules or design values) | chosen on experiment results | **selection**: post-hoc W_g = 33·H; Auto H 60 on 1h a post-TEST judgement; gate constants exploratory | pre-registration; "no parameter fitted in Phase 6" except P6-M2/M3/P1 (VP §2.3); PBO and DSR for re-tuning (VP §5 item 7) |
 | **On-chart estimators (bounded, causal)** | cone rings (8 anchors × 3 terciles, quantiles at each); OE50 (7 shifts); gate block statistics (≈ 142 per block); DS ring (≤ 1,000 logits); volatility slot tables and percentile ranks; coverage ring; ledgers (R) | data-dependent, bounded by window | estimated on this chart's resolved data | noise at small n; start-point dependence | n printed; status and gate; W_cal, ring caps; P6-S1 |
 
-So the shipped model is: **five numbers that encode offline knowledge**, **about forty choices**, and **a handful of
+So the shipped model is: **five numbers that encode offline knowledge** (plus a three-number permission fallback), **about fifty
+choices**, and **a handful of
 bounded estimators**. No component has free-form weights learned on the chart.
 
 ### E. Data
@@ -750,7 +764,7 @@ learner fails at least one:
 4. **Causal and cohort-delayed:** an outcome enters only when resolved (fails: any learner updated on unresolved
    labels).
 5. **Typed output with n:** a status or gate decides the type of what it displays; every learned number prints its n
-   (fails: the removed `f_calMult`, a noise multiplier ≥ 10 % off 1 for 33-66 % of families under the null).
+   (fails: the removed `f_calMult`, a noise multiplier that sits ≥ 10 % off 1 for 66 % / 47 % / 33 % of families at n = 10 / 40 / 80 under a true null, LEDGER row 167).
 6. **Pine-versus-Python parity and start-point parity tested.**
 
 **Deployment path for any future frozen model** (KB19 §7; ARCH §8.2): pre-register → purged walk-forward → A9 or the
@@ -803,7 +817,7 @@ Bailey et al. (2017); Howard et al. (2021); Bergmeir, Hyndman & Koo (2018) on wh
   ρ = 10, α = 0.05; on sliding windows the guarantee is approximate (VP §5 item 5).
 
 ### D. Mathematics
-Covered by AG05 §7-§9 and KB14/KB32; the facts used here: power (§1 D); DE (§1 D); the CS formula above; ΔLL %.
+Covered by AG05 §6-§7, §10 and §12 and by KB14/KB32; the facts used here: power (§1 D); DE (§1 D); the CS formula above; ΔLL %.
 
 ### E. Data
 VP §2.1 datasets (CME NQ/ES/YM/RTY/GC/CL 5m/15m/1h, BTC 1h), DEV = first 70 %, TEST = last 30 %, fresh windows after
@@ -952,13 +966,13 @@ moves regime uncertainty into the forecast itself.
   nominal wins were not significant after Holm (atlas 12 §3.9; E1 method g).
 - **Touch:** every learner that beats the heuristics uses distance; their errors are highly correlated, so stacking them
   would count one information source several times (REG §0.2 rule 5).
-- **Votes:** ten momentum votes carry N_eff ≈ 1.9-2.0; three HTF rows ≈ 2.0-2.1 effective (E9; E11 §5.4; REG RG-3,
+- **Votes:** ten momentum votes carry N_eff ≈ 1.9-2.0; three HTF rows ≈ 2.0-2.1 effective (E9; E11; REG RG-3,
   RG-4).
 - **Regime-aware ensembles:** regime rows add ≤ 0.3 % log loss (E4 §6.2); trend labels persist as long on
   direction-randomised data (E4 R5).
 
 ### E. Data
-E1 method g; E4 R5, §6.2; E9; E11 §5.4; E15.
+E1 method g; E4 R5, §6.2; E9; E11; E15.
 
 ### F. Implementation
 No ensemble code. Group scores in the registry are descriptive and have directional weight 0 (REG §10).
@@ -978,7 +992,7 @@ Atlas 12's F5 harness promotion rule for any future component; any ensemble woul
 M20, M21, M25 carry the uncertainty displays. **Ensembles: not used, because no independently useful models exist.**
 
 ### K. Sources
-Spec ∞ §17.2-§17.3; [atlas 12 §3.9]; [E1 method g]; [E4 R5, §6.2]; [E9]; [E11 §5.4]; [REG §0.2, §10]; [ARCH §9-§10,
+Spec ∞ §17.2-§17.3; [atlas 12 §3.9]; [E1 method g]; [E4 R5, §6.2]; [E9]; [E11]; [REG §0.2, §10]; [ARCH §9-§10,
 A-44].
 
 ---
@@ -1058,7 +1072,7 @@ and no gate, and the deff-scaled OE50D knows the true design effect, which a cha
 | # | Decision | Module | Evidence |
 |---|---|---|---|
 | 1 | No direction model, no direction probability, every directional weight 0; the structure state is labelled "not a forecast" | M18, M15, M25 | E17 T1 (0/160); E15 (0/12); KB19 T2 (0/36); E1 (0/99); C-14 |
-| 2 | The firewall between the six targets is enforced in strings, tooltips and rules | M20, M21, M23, M25 | FS §1.2; E17 D.2 (first passage as a win probability BSS −0.30 to −0.39) |
+| 2 | The firewall between the six targets is enforced in strings, tooltips and rules | M20, M21, M23, M25 | FS §1.2; E17 B1 T6 and Part D (first passage as a win probability BSS −0.30 to −0.39) |
 | 3 | No machine-learning model in v1; product wording "no machine-learning model; one on-chart calibration estimator (OE50)" | all | E15 D2 (A9 not passed; +1.26 % / −0.32 % over HEUR2); KB19 §0; §14 D6 |
 | 4 | The touch prior stays a 1-constant formula (p₀) or a 4-coefficient logit (RESEARCH cell); new cells only through the ARCH §8.2 export protocol, fitted per H and checked per instrument | M17, M21 | E3 B.7; E4 R4; E17 R10.5 (29/136 per-dataset failures); E15 R10.7 (per-H fitting) |
 | 5 | Only d (with ATR), lvr, H, tercile and session bucket may enter a K3/K4 number or cone quantile; any new input needs a fresh-data test (RT-7 for the clock term) | M15, M17, M20, M21 | E15 B.5, D3.3-D3.4; KB19 §6A row 7; ARCH §7.5 |
@@ -1091,7 +1105,7 @@ and no gate, and the deff-scaled OE50D knows the true design effect, which a cha
 | D9 | Forward path and cone colour | Atlas 12 §0, §3.10: a Scenario Path linear in k, ending at the conditional median move, coloured by bias state; E1 §11.2: colour the cone by bias state | ARCH §9.1: flat path at the last close; colour = live qualified state (C-31) | **ARCH** (E1 R10 fourth pass: bias colour pointed the wrong way on CME 1h, MZ slope −0.90; KB20 D1) |
 | D10 | Is the flat line a forecast? | ARCH §9.1: "the zero-drift forecast and the only path that is scored"; FS FI-8: it is the best tested point forecast | Its on-chart label: "no-drift scenario · not a forecast" | **ARCH wording governs the chart.** Modelling reading: it is the random-walk point forecast, whose content is "no direction"; the label protects against reading it as a directional call. FI-8 stays open |
 | D11 | Time of day in the probability level | E15 D3.3: the clock is the only extra term with a recurring signal and "belongs in the probability level", not deployable on current evidence | ARCH §10.5 (e′), §7.5: clock term OFF; session handled only by the gate's equivalence clause | **ARCH**; RT-7 on fresh data decides whether the term enters the level (never ranking) |
-| D12 | Does OE50 repair a broken base? | E4 R4: OE50 repaired a wrong cross-asset prior on BTC (−0.93 % / −1.39 %) | [R8-G]: OE50 cost 1.00 % on the roll-gapped GC 1h base where gated Platt gained 5.59 %; atlas 13 calls the conflict open | **Neither governs a rule** (OE50 is ON by ARCH). This document's reading (L4): the BTC case is a level error; the GC 1h gain exceeds what its CITL can explain by ≥ 3.4 points [MD1 Part 4], so it is mostly a slope, shape or time-varying error, which a per-bucket level learner repairs slowly. Decision 15 tests it |
+| D12 | Does OE50 repair a broken base? | E4 R4: OE50 repaired a wrong cross-asset prior on BTC (−0.93 % / −1.39 %) | [R8-G]: OE50 cost 1.00 % on the roll-gapped GC 1h base where gated Platt gained 5.59 %; atlas 13 calls the conflict open | **Neither governs a rule** (OE50 is ON by ARCH). This document's reading (L4): the GC 1h gain exceeds what a uniform level error with that chart's CITL can explain by ≥ 4.5 points (≥ 3.4 with the full-stream CITL) [MD1 Part 4], so most of that error is slope, shape or time variation, which a per-bucket level learner with m = 50 repairs slowly. Whether E4's BTC error was mostly a level error is not measured. Decision 15 tests both |
 | D13 | Group scores before the decision | Spec §22.2: "calculate group-level scores before the final decision" | ARCH §7.5 and REG §10: every directional weight is 0, the composite is identically zero and not computed; group scores are descriptive | **ARCH** (E15 ablation: no group on ≥ 7/12; E9; the spec's own aim, not letting redundant indicators dominate, is met by weight 0) |
 | D14 | Regime-adaptive weights | Spec §22.4: research whether weights should depend on regime; any learned weights evaluated out of sample and frozen | ARCH: no regime-dependent weights | **ARCH** (researched and rejected: regime rows ≤ 0.3 % (E4 §6.2), trend labels persist as on randomised data (E4 R5)); the spec asks for research, not adoption |
 | D15 | Is OE50's m = 50 "50 outcomes"? | MATH §A4: "the prior is worth 50 resolved outcomes" | This document: in **independent** outcomes the prior is worth 50/deff, which varies by chart with the probing design (deff 1.3-12.5, KB15 §7 G) [MD1 Part 3] | **MATH** governs the constant (m = 50, VC); the reading is a clarification, and decision 14 proposes a test |
@@ -1123,7 +1137,7 @@ and no gate, and the deff-scaled OE50D knows the true design effect, which a cha
 11. **Missing forecast metrics:** CRPS, Kupiec and Christoffersen interval tests and clustering of cone misses are not
     implemented (decision 16).
 12. **E15's imputation** of missing features by Dev medians before the online learners saw them (up to ≈ 5 % of rows on
-    four 5m sets): its effect on K3 T2 is not tested (KB19 §8.3).
+    four 5m sets): its effect on K3 T2 is not tested (KB19 §4 F).
 13. **The design effect of the shipped probing on real charts** (ARCH assumes ≈ 7 occupied buckets per issue bar;
     P6-P1 measures it), which governs W_cal, the gate's availability and, by [MD1], OE50's cost.
 
@@ -1132,7 +1146,8 @@ and no gate, and the deff-scaled OE50D knows the true design effect, which a cha
 ## 16. Sources
 
 No web search was run for this document. Every external source is cited by an internal document, and its
-verification status is the one recorded there.
+verification status is the one recorded there. Where that document records no volume or page numbers, they are given here from
+knowledge (bibliographic detail only; no claim rests on them).
 
 **Project sources (primary for every number in this document):**
 - Spec: `dev-notes/brief/APEX_INFINITY_SPEC.md` §1.3, §16-§18, §22, §28, §30-§31.
@@ -1164,8 +1179,8 @@ verification status is the one recorded there.
 - Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*
   13(3), 253-263. [search-verified by KB16]
 - Newey, W. K. & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation
-  consistent covariance matrix. *Econometrica* 55(3), 703-708. [search-verified by KB16; unverified per atlas 11 and
-  KB14]
+  consistent covariance matrix. *Econometrica* 55(3), 703-708. [search-verified by KB16; listed as unverified in KB14
+  and KB21]
 - White, H. (2000). A reality check for data snooping. *Econometrica* 68(5), 1097-1126. [search-verified by KB16's red
   team]
 - Hansen, P. R. (2005). A test for superior predictive ability. *Journal of Business & Economic Statistics* 23(4),
@@ -1184,9 +1199,10 @@ verification status is the one recorded there.
   predictability. *Management Science* 69(5), 2587-2619. [verified by KB19, abstract]
 - Zeng, A. et al. (2023). Are transformers effective for time series forecasting? AAAI; arXiv 2205.13504. [verified
   by KB19, abstract]
-- Collins, G. S. et al. (2016), on sample sizes for validating prediction models (≥ 100 events and non-events).
-  [study-verified per KB19 and atlas 13]
-- Van Calster, B. et al. (2016). A calibration hierarchy for risk models. [verified by study calib_ml, per atlas 13]
+- Collins, G. S., Ogundimu, E. O. & Altman, D. G. (2016). *Statistics in Medicine* 35: ≥ 100 events and ≥ 100
+  non-events for assessing calibration. [verified by study calib_ml (abstract), per atlas 13 and KB19]
+- Van Calster, B. et al. (2016). *Journal of Clinical Epidemiology* 74: the calibration hierarchy. [verified by study
+  calib_ml (abstract), per atlas 13]
 - Gupta, C. & Ramdas, A. (2023). Online Platt scaling with calibeating. ICML; arXiv 2305.00070. [study-verified per
   atlas 13 and KB15]
 - Howard, S. R., Ramdas, A., McAuliffe, J. & Sekhon, J. (2021). Time-uniform, nonparametric, nonasymptotic confidence
