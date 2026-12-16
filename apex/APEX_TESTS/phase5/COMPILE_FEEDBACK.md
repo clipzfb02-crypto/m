@@ -11,3 +11,4 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 ## Checkpoint 1 (after S9; file sha256 48f87939…, 4,952 lines)
 
 - Requested from the user 2026-12-11 ~12:15 UTC. No report yet.
+- 2026-12-16 ~21:40 UTC: the user said "Not tested yet". There are no compile results for checkpoint 1. The build continues. The user may test the current file at any time; otherwise checkpoint 2 (after S14) is the first real-compiler test and covers everything from S0 to S14.
