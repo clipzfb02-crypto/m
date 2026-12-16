@@ -239,6 +239,15 @@ Read this first if you are a new session picking up the work. Everything needed 
     - Build: task wqzzzgvu9. review:S11 runs live from the saved partial fix.
     - Phase 3b: task wbsgn275v.
     - The weekly budget is fresh, so keep pacing at the build plus at most ONE other workflow.
+  - 2026-12-16 ~22:00 UTC: R-106 SCOPE CHANGE (user: no BUY/SELL, DOL only; see USER DECISION 2026-12-16 above).
+    - Re-plan workflow: task wym0urwgl, run wf_4f01c938-359, args {"date":"2026-12-16"}. It runs the architect, then 2 verifiers, then a fixer, and returns the new step list.
+    - The build script now adds the R-106 scope note to steps after S11 (cf88e70). The prompts of S10/S11 are unchanged, so the cache is kept.
+    - PLAN:
+      1. Let review:S11 finish.
+      2. Stop the build (task wqzzzgvu9) as soon as brief:S12 starts (watcher bmj31fh0l).
+      3. When the re-plan is done, resume the build with scriptPath dev-notes/workflows/apex-p5-build.js, resumeFromRunId wf_64ef206b-d51 and args {"steps":["S10","S11", ...the re-plan's newSteps]}.
+    - Do NOT let S12 start from the old plan.
+    - The user turned off their PC at ~22:05 UTC. The work continues in the cloud.
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**

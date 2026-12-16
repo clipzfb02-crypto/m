@@ -6,9 +6,10 @@
 - **Evidence:** `APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` (cited as "row N" and "C-NN"), the experiment reports `apex/research/experiments/E1…E17` (cited as "E3 B.7" etc.), the knowledge atlas, `apex/research/OFFLINE_TOOLCHAIN.md` and `apex/research/WORKSPACE_INSPECTION.md` (WI).
 - **Production base:** `indicators/dol_engine.pine`, DOL Engine v2 after the 46-fix overhaul (2,682 lines; validator 0 errors). "v2 Lnnn" means a line in that file.
 - **Binding user decisions (2026-12-01):**
-  1. BUY/SELL markers are "rare + qualified". They appear only when the liquidity-draw, volatility and cost checks all line up. The chart is NEUTRAL most of the time. Each marker states its tested track record. Nothing claims an edge that was not measured.
-  2. The default chart is clean: one marker type, one forward path, minimal DOL information, bias table OFF. A one-click "Classic DOL look" preset restores the old look.
-  3. Marker colours are green/red by default, with blue/red as a setting.
+  1. **SUPERSEDED by the user decision of 2026-12-16 (§20.2 R-106). The text is kept for the record:** BUY/SELL markers are "rare + qualified". They appear only when the liquidity-draw, volatility and cost checks all line up. The chart is NEUTRAL most of the time. Each marker states its tested track record. Nothing claims an edge that was not measured.
+  2. The default chart is clean: one marker type, one forward path, minimal DOL information, bias table OFF. A one-click "Classic DOL look" preset restores the old look. *(Amended by R-106: there is no marker type and the forward path is OFF by default. The bias table stays OFF and the Classic preset stays one click.)*
+  3. Marker colours are green/red by default, with blue/red as a setting. *(Amended by R-106: no markers exist. As an architect choice, the same palette colours the DOL target's side: buy-side green, sell-side red, blue/red as a setting.)*
+- **Binding user decision (2026-12-16, supersedes decision 1):** "u dont neeed to show buy sell only the DOL needed to show". Answers given: BUY/SELL **removed completely** (markers, stop and reward-to-risk maths, track record), and the default chart shows **the DOL only** (every extra stays in settings, OFF by default). Recorded as §20.2 R-106, which lists what is removed, kept and re-homed. Sections that describe removed features are kept as written and marked "REMOVED by R-106".
 - **Not run, and not claimed:** TradingView compile, Bar Replay, realtime alert delivery and the Profiler (no TradingView access); the E13 stress suite on APEX (E13 itself ran on DOL v2 and is R10-verified with corrections, 2026-12-04: 50 scenarios covering 56 of the 60 Part XXI tests; APEX runs it in Phase 6). Every operation count below is a code-count estimate. APEX makes no "non-repainting" claim until the Phase 6 repaint audit passes (row 228; ledger Part 4.2 #17).
 
 ---
@@ -29,10 +30,10 @@ APEX ∞ is one Pine v6 indicator (`apex/APEX_ULTIMATE.pine`, about 3,600-4,000 
 4. **The DOL ranking uses a frozen prior only:** the E3 B.7 5m-like curve where it is research-calibrated, the zero-drift reflection prior p₀ elsewhere. On-chart learning (OE50) changes the displayed *level*, never the order or the selection (§8).
 5. **Numbers are typed:** K1 score, K2 rank, K3 model estimate, K4 calibrated probability, R realised rate. Every output carries an evidence level L1-L4, and L5 never appears as fact. One formatter is the only code that can print "%" (§7).
 6. **K4 appears only after this chart's compound calibration gate passes** for that outcome and horizon. Until then the Classic label reads "Draw Score n (rank)" (§10).
-7. **The one forward path is flat at the last confirmed close.** It is the zero-drift Expected Path, the only path with evidence behind it (E1 0/99). It carries the 80% U3 cone, grey in NEUTRAL and in the marker colour while a scenario is live, labelled "no-drift scenario · not a forecast" (§9).
-8. **Markers are rare, qualified states, not trade signals.** They appear only when every check passes: the leading destination is approaching, the structural stop is at least 0.5 ATR away, volatility is not expanded and there was no shock, the cost-to-risk ratio is OK (with break costs weighted by survival) in both modes, the decision and entry bars are clear of tier-A events, and the data is sound. There is one marker per (side, level). BALANCED adds the E16 A.6 confirmation (§12).
-9. **Each marker prints its plan geometry, break-even rate, zero-edge cost drag and tested record.** The tested record cites E17 T6, E2 C3 and E16. Beside it the chart shows the live record next to a causal placebo ledger under the same E17 T6 fills (§12.8).
-10. **Clean / Detailed / Debug views** are available, plus the "Classic DOL look" preset element by element; green/red or blue/red markers; one bundled alert per confirmed bar (§13-§14).
+7. **The one forward path is flat at the last confirmed close.** It is the zero-drift Expected Path, the only path with evidence behind it (E1 0/99). It carries the 80% U3 cone, grey in NEUTRAL and in the marker colour while a scenario is live, labelled "no-drift scenario · not a forecast" (§9). *(R-106: the path and cone are OFF by default and always grey; there is no live scenario or marker colour.)*
+8. **Markers are rare, qualified states, not trade signals.** They appear only when every check passes: the leading destination is approaching, the structural stop is at least 0.5 ATR away, volatility is not expanded and there was no shock, the cost-to-risk ratio is OK (with break costs weighted by survival) in both modes, the decision and entry bars are clear of tier-A events, and the data is sound. There is one marker per (side, level). BALANCED adds the E16 A.6 confirmation (§12). **REMOVED by R-106** (user decision 2026-12-16): APEX shows no markers.
+9. **Each marker prints its plan geometry, break-even rate, zero-edge cost drag and tested record.** The tested record cites E17 T6, E2 C3 and E16. Beside it the chart shows the live record next to a causal placebo ledger under the same E17 T6 fills (§12.8). **REMOVED by R-106:** no plan geometry, ledgers or track record are built.
+10. **Clean / Detailed / Debug views** are available, plus the "Classic DOL look" preset element by element; green/red or blue/red markers; one bundled alert per confirmed bar (§13-§14). *(R-106: the Clean default shows the DOL target only; green/red or blue/red colours the target's side; the alerts are the DOL classes 8-15.)*
 
 | Budget | Platform limit | APEX design | v2 today |
 |---|---|---|---|
@@ -141,16 +142,18 @@ Notation:
 | 16 | Regime Engine | — | M08, M09, M10 | — | descriptive label "volatility · trend · abnormal"; regime-change event; Q_reg for FQS → M20, M23 (EXPANDED permission only), M25 | 97, 102-103, 106 | new |
 | 17 | DOL Ranking | selection memory (best per side, challenger counters); Draw Score ring (500 × 2) | M02, M04-M07, M09, M21 constants | M21 read API (OE50 shift); own selection | per candidate: d, `pPrior` (K3), rank per side (K2); best target per side; leading destination; Approaching (derived state 5); Draw Score DS± (K2); first-touch geometry (K3, Detailed); ETA50; probe candidates → M18, M20, M21, M22, M23, M25 | 147-160 | `evaluate` L696-738; steps 17-19 L2123-2249 |
 | 18 | Directional Engine | — | M03, M13, M17 | — | structure state (context, "not a forecast"); MTF consensus A_c (readout; BALANCED abstention input (E11 VC)); first-touch tilt tiltUp = P_up/(P_up + P_dn) from MATH F-34 (K3, never called "directional score" in the UI; §20.2 R-80) → M23, M25, M26 | 177, 34, 152 | D vector L2085-2093 removed |
-| 19 | Setup Engine | setup-tag ring (64) | M03, M06, M07, M12, M17 | — | setup-family tags (continuation / reversal / range / expansion / destination) as reason codes; never BUY/SELL → M25, M26 | 178-179, 184 | new |
+| 19 | Setup Engine | setup-tag ring (64) | M03, M06, M07, M12, M17 | — | setup-family tags (continuation / reversal / range / expansion / destination) as reason codes; never BUY/SELL → M25, M26. **REMOVED by R-106** (not built: its tags explain trade setups and no DOL output reads them) | 178-179, 184 | new |
 | 20 | Forecast Engine | cone rings (8 anchors × 3 terciles); sorted mirrors at k = H; coverage ring | M02, M09, M01 (`integInH`) | own history (`close[k]`, `atr[k]`, `g[k]`) | Expected Path ≡ C_t; q10/q50/q90 at anchors; cone status; M_{H,g}; EM_H; live coverage; FQS (K1) → M22, M23, M25 | 189-202 | `f_reachD` L1447-1462 replaced |
 | 21 | Calibration Engine | prior constant tables; pending probes; calibration block ring; gate state; drift-audit state | M17 (probes, at issue), M09 (tercile), M12 (session bucket), `ta.highest/lowest(·, H)` | own rings | **read API** `f_pPrior`, `f_shift(bucket)`, `f_isK4`; resolve step (top of bar) and issue step (bottom of bar); gate state per (outcome, H); intervals; scorecards → M17 (t), M25, M26 | 161-176, 232 | surface L1152-1154, L1387-1423; ledger L1157-1172 |
-| 22 | Risk Assessment | — (pure function per bar) | M02, M03, M04, M10, M12, M14, M17, M20 | — | structural stop I per side; c (ESTIMATED / MANUAL / INCOMPLETE); CRR, CRR′, CMR, CMR_H, RR gross/net, BE, drag, L_real; `tradeState` per side ∈ {INCOMPLETE, POOR, MARGINAL, OK} with reason → M23, M25 | 203-212 | `f_invalidation` L1465-1487 |
-| 23 | Signal Engine | signal machine (§6.5); pending confirmation; live scenario; cooldowns; marked-level set (200 keys); marker, mirror and placebo ledgers | M01, M09, M13, M14 (§20.2 R-92), M16, M17, M18, M20, M22 | own | Q± predicates; marker events; scenario state; first failing check (reason code); ledger records and verdicts (R, never fed to calibration) → M24, M25, M26 | 180-188 | new (E14 P5) |
-| 24 | Alert Engine | last key per class | M06, M14, M17, M23, M01 | own | one bundled `alert()` per confirmed bar; 15 `alertcondition`s → user | 213-214 | L2290-2307 |
-| 25 | Visual Engine | persistent handles; object pools; polyline signatures | everything (read only) | own handles | Clean / Detailed / Debug; Classic preset; markers; outcome tags; path; cone; target lines; status line; chips | 215-224 | L2310-2540 |
+| 22 | Risk Assessment | — (pure function per bar) | M02, M03, M04, M10, M12, M14, M17, M20 | — | structural stop I per side; c (ESTIMATED / MANUAL / INCOMPLETE); CRR, CRR′, CMR, CMR_H, RR gross/net, BE, drag, L_real; `tradeState` per side ∈ {INCOMPLETE, POOR, MARGINAL, OK} with reason → M23, M25. **REMOVED by R-106** (every output fed M23 or a marker display) | 203-212 | `f_invalidation` L1465-1487 |
+| 23 | Signal Engine | signal machine (§6.5); pending confirmation; live scenario; cooldowns; marked-level set (200 keys); marker, mirror and placebo ledgers | M01, M09, M13, M14 (§20.2 R-92), M16, M17, M18, M20, M22 | own | Q± predicates; marker events; scenario state; first failing check (reason code); ledger records and verdicts (R, never fed to calibration) → M24, M25, M26. **REMOVED by R-106** (user decision 2026-12-16) | 180-188 | new (E14 P5) |
+| 24 | Alert Engine | last key per class | M06, M14, M17, M23, M01 | own | one bundled `alert()` per confirmed bar; 15 `alertcondition`s → user. *R-106: DOL classes 8-15 + provisional only; 8 `alertcondition`s; no M23 input* | 213-214 | L2290-2307 |
+| 25 | Visual Engine | persistent handles; object pools; polyline signatures | everything (read only) | own handles | Clean / Detailed / Debug; Classic preset; markers; outcome tags; path; cone; target lines; status line; chips. *R-106: no markers, outcome tags or status line; the Clean default is the DOL target only (R-106 item 5)* | 215-224 | L2310-2540 |
 | 26 | Debug & Diagnostics | 64-entry log ring | everything (read only) | own | dashboard; data-window exports; invariant checks; resource counters → user | 170-174, 220, 229-230 | L2541-2682 |
 
 ### 3.2 Same-bar dependency graph (a DAG)
+
+*R-106: M19, M22 and M23 are removed, so every edge into or out of them below is void. No kept module reads them, so the remaining graph is unchanged.*
 
 Edges run from producer to consumer within one confirmed bar:
 
@@ -180,8 +183,8 @@ Spec numbers do not follow this order:
 |---|---|---|---|
 | E-1 | M17 ↔ M21 | M21 is split into a **read API** (declared in §12 of the file, reads `var` blocks), a **resolve** step at the top of the bar and an **issue** step at the bottom. M17 reads the shift as of the resolutions applied at the top of bar t | a probe resolves only at t₀ + H from bars ≤ t (cohort-delayed, E4 §6.3) |
 | E-2 | M06 ↔ M17 | M06 owns the price-event states (touch, sweep, reject, reclaim, accept, consume, invalidate, expire). M17 owns only the **derived** state 4 ↔ 5 (Active ↔ Approaching) after it computes `pPrior` | both use bar-t data; M17 runs after M06 |
-| E-3 | M20 ↔ M23 ↔ M25 | M20 outputs geometry and n_eff only. M23 reads n_eff and EM_H. M25 applies the colour from M23's scenario state | one-way: M20 → M23 → M25 |
-| E-4 | M23 → M23, M17 → M17 | cooldowns, pending confirmation, challenger counters and the marked-level set read only `var` state from earlier bars | memory is bounded: cooldown 6 bars, challenger 1-2 bars, confirmation 1 bar |
+| E-3 | M20 ↔ M23 ↔ M25 (*void after R-106: no M23*) | M20 outputs geometry and n_eff only. M23 reads n_eff and EM_H. M25 applies the colour from M23's scenario state | one-way: M20 → M23 → M25 |
+| E-4 | M23 → M23, M17 → M17 (*R-106: only M17 → M17 remains*) | cooldowns, pending confirmation, challenger counters and the marked-level set read only `var` state from earlier bars | memory is bounded: cooldown 6 bars, challenger 1-2 bars, confirmation 1 bar |
 | E-5 | M04 ↔ M06 | M06 steps the pool **as it stood at the end of bar t−1**. Candidates inserted by M04 at bar t enter the lifecycle at t + 1 | for chart pivots and sessions the confirming bar lies inside the level's own window, so it cannot trade through the level. **This does not hold for levels that arrive with a new period** (R4-R6 PD/PW/PM, R1/R2 HTF/STF pivots and HTF FVGs appear on the first chart bar of the new period, outside their window). Those are **guarded at insertion** (v2 `f_pushExt` `high <= px` L1305, `f_anchorScan` validity L1243-1246, HTF FVG `hOk` L2044): a level whose arrival bar already traded through it (BSL `high > P`, SSL `low < P`, zone re-entered) is not inserted and its key goes to the dead-keys ring (RT_pine; DOL_V2_MIGRATION AI-1). This corrects D1, whose topological list put M06 after M04 while its step list ran M06 first |
 | E-6 | M09/M10 slot tables ↔ §10 global series | the TR and volume slot tables are `var` arrays written by M09/M10 in engine step E8; the deseasonalised ratio, its RMA14 and `ta.percentrank` (and RVOL) are global series (§4.1) evaluated **before** the engine on the next bar, so they read the tables as of t−1 | the slot mean must exclude the current bar's session anyway (F-17: "previous sessions"); the tables are therefore declared in §10 of the file, before the series that read them (RT_pine) |
 | E-7 | M04 ↔ M17 | M04's budget trim (E6) never removes the incumbents T₊/T₋; it reads them from M17's `var` selection state as M17 left it at the end of the previous engine bar (§20.2 R-71) | M17 runs at E10, after M04, so t − 1's selection is the only causal value; a replaced target stays protected for at most one more bar |
@@ -219,10 +222,10 @@ Plain history reads (`close[k]`, `atr14[k]`, `g[k]`) are allowed inside the engi
 | E8 | 08, 09, 10, 11 | ER hysteresis; TR slot update; Hys-B; shock clock; tercile; volume trust and slot table; optional profile | — |
 | E9 | 16, 15 | regime label; registry snapshot | — |
 | E10 | 17 | d, `pPrior`, ranks; best per side with challenger (FAST 1 bar, BALANCED 2); leading destination; Approaching; DS ring push; first-touch geometry (only when Detailed or Debug is on); ETA50 | steps 17, 19 |
-| E11 | 18, 19 | structure state; A_c; setup tags | step 14 removed |
+| E11 | 18, 19 | structure state; A_c; setup tags (*M19 REMOVED by R-106*) | step 14 removed |
 | E12 | 20 | cone ring appends for 8 anchors; k = H sorted-mirror update; coverage origins and scoring; FQS; EM_H | — |
-| E13 | 22 | stop per side; c; CRR; survival-weighted break cost → CRR′; CMR, CMR_H; RR, BE, drag; events → `tradeState` | `f_invalidation` |
-| E14 | 23 | resolve live scenario and open ledger records (O7); BALANCED pending confirmation; Q± predicates; transitions; marker records; reason code; placebo and mirror opens | — |
+| E13 | 22 | stop per side; c; CRR; survival-weighted break cost → CRR′; CMR, CMR_H; RR, BE, drag; events → `tradeState`. **REMOVED by R-106** | `f_invalidation` |
+| E14 | 23 | resolve live scenario and open ledger records (O7); BALANCED pending confirmation; Q± predicates; transitions; marker records; reason code; placebo and mirror opens. **REMOVED by R-106** | — |
 | E15 | 21 issue | on τ mod S_p = 0: one probe per side per bucket (nearest eligible candidate; role 1 = T_σ, §20.2 R-20) with the frozen p^disp | step 20 |
 | E16 | 24 | set event flags, dedupe keys, the bundled message | `annNow` L2284-2288 |
 | E17 | 26 | log ring append; invariant asserts (Debug only) | — |
@@ -335,9 +338,9 @@ type Liq
 | `Zone` | FVG / OB / iFVG tracker (v2 L368-379) | v2 fields + `ce`, `formAtr`, `mitig` (0 none / 1 touch / 2 CE / 3 full), `nMerged`, owned box handle | FVG 60, OB 30, iFVG ≤ 10 |
 | `Ext` | external registry entry (v2 L382-389) | v2 fields + `formT` | 60; **evict the farthest in `atrE`** (replaces v2's evidence-free tier-decay key, L1975-1984) |
 | `Probe` | calibration probe (§10.3) | side, bucket b, key, price P, d, `pDisp` (frozen displayed value), `pPrior`, τ₀ (issue timestamp index), bar₀ (issue `bar_index`; differences are reload-stable, so resolution counts bars, not τ), issue `time`, tercile g, session bucket s, role (1 = that side's best target) | pending ≤ 14·(⌈H/S_p⌉ + 1): 182 at H = 60, worst 210 at H = 40 |
-| `Trade` | O7 ledger record (marker, mirror or placebo) | role, side, emit bar time, entry (set at the next open), T, I, c, S (R unit), status, exit, netR, bars | open ≤ 64; closed results in rings of 300 per role |
-| `Scen` | the live scenario shown on the chart | side, key of T, T, I, C_emit, emit time, H, state | one |
-| `Marker` | drawn marker and its outcome tag | side, emit time, label handle, tag handle, trade id | 50 FIFO (label deleted with its record) |
+| `Trade` | O7 ledger record (marker, mirror or placebo). **REMOVED by R-106** | role, side, emit bar time, entry (set at the next open), T, I, c, S (R unit), status, exit, netR, bars | open ≤ 64; closed results in rings of 300 per role |
+| `Scen` | the live scenario shown on the chart. **REMOVED by R-106** | side, key of T, T, I, C_emit, emit time, H, state | one |
+| `Marker` | drawn marker and its outcome tag. **REMOVED by R-106** | side, emit time, label handle, tag handle, trade id | 50 FIFO (label deleted with its record) |
 | `Feat` | registry row | name, group, L, dq, value, wDir (always 0.0) | ≈ 30, built on bar 0 |
 | `QBuf` | one cone ring with an optional sorted mirror (E14 P2) | `ring`, `sorted`, `head`, `cap`, `mirrorOn` | 24 objects (8 anchors × 3 terciles), cap W_g = 33·H each |
 
@@ -393,7 +396,7 @@ States: 1 Discovered, 2 Provisional, 3 Confirmed, 4 Active, 5 Approaching, 6 Tou
 - Dwell 10: no transition is evaluated until the dwell counter reaches 10, so the minimum completed run is 11 bars (E14 P4).
 - Hys-A (20/30, 80/70, dwell 5) is an input for 1h-like charts.
 - pct_ds stays WARMUP until every slot used in the last 500 bars has ≥ 5 sessions of history (E4's tested imputation: ratio 1.0 below 5; the slot mean uses min(n_j, 20) previous sessions; MATH F-17, AI-5). RT_pine changed this from "≥ 20 sessions", which contradicted BUILD_PLAN S9 and needs ≈ 28,100 bars on CME 1m and ≈ 6,000 on 5m, more than a 5,000-bar (Basic) or 10,000-bar chart loads (`limitations.md` "Chart bars"). Even at 5 sessions 1m needs ≈ 7,400 bars, so Scalping markers on 1m need a ≥ 10,000-bar plan (`APEX_DATA_LIMITATIONS.md` §6). N0 prints the binding counter ("volatility slots 3/5 sessions"), not only the 513-bar count. The condition is read per bar as "every one of the last 500 engine bars read a slot with ≥ 5 sessions", and once met it is **latched**. Hys-B is fed π masked to na until then, and π is read only once its 500-bar window holds no na (§20.2 R-32).
-- Quantitative consumers read the continuous percentile. The label gates exactly one thing: no marker in EXPANDED.
+- Quantitative consumers read the continuous percentile. The label gates exactly one thing: no marker in EXPANDED. *(R-106: there are no markers, so the label gates nothing; it is a context readout and the cone's tercile key only.)*
 - **Why Hys-B and not atlas 09's z-hysteresis axis (C-01, decided):**
   - Hys-B is pre-registered and R10-verified in E4: states last 1.6-3.9× as long as on shuffled data, with 17-22 switches per 1,000 bars (ledger row 97). It is also parity-tested in Pine (E14 P4, 0 mismatches in PineTS; E14 VC, TradingView NOT RUN).
   - The z-hysteresis axis (deseasonalised z of ln L_f/L_s, ±0.43 / ±0.30, dwell 3) is a study-level design (atlas 09 #4, R6) that was never compared with Hys-B. Its R10 review found that the tested code had no minimum dwell. It also found that ±0.43 are terciles only under normality, which holds only approximately: on 7 series, skew −0.18 to +0.51, excess kurtosis +0.24 to +0.80, state shares 0.26-0.40. Hys-B's percentile thresholds are distribution-free.
@@ -413,7 +416,7 @@ On 15m-30m with H > 20 the status is capped at PROVISIONAL (E17 B1 T5: NQL_15m f
 - ON → OFF on the off-hysteresis.
 - The gate is evaluated on resolution bars only.
 
-**Signal machine (M23; §12):**
+**Signal machine (M23; §12):** **REMOVED by R-106** (user decision 2026-12-16); kept for the record.
 
 ```
 NEUTRAL ──Q_s,t ∧ ¬Q_s,t−1 ∧ persistence ok──► FAST:     EMIT(s) at t
@@ -430,7 +433,7 @@ EMIT(s) ─► scenario LIVE(s) ─► TARGET | INVALIDATED | EXPIRED (O7 rules)
 Mapping:
 - MISSING / INVALID on a required input → BLOCKED;
 - INSUFFICIENT → WARMING;
-- UNAVAILABLE costs → BLOCKED (no markers);
+- UNAVAILABLE costs → BLOCKED (no markers); *(REMOVED by R-106: the costs subsystem is not built; the chip has five subsystems)*
 - an UNAVAILABLE event list → DEGRADED ("event risk unknown");
 - a delayed feed → DEGRADED (realtime only; never a gate).
 
@@ -451,9 +454,9 @@ No consumer maps a non-VALID value to 0 or to a score.
 | pending probes | M21 | ≤ 182 (H = 60, 80, 120), 196 (H = 100), worst 210 (H = 40) | — |
 | calibration blocks | M21 | B_max × 144 (142 stats + 2 bar stamps); B_max ≤ 253 by the W_blk floor of §10.4 → ≤ 36,432 floats | §10.4 (RT_pine: without the floor, Custom H = 5 with W_cal = 20,000 on a 4h or daily chart needs 1,002 blocks = 144,288 floats, over the 100,000-element limit) |
 | Draw Score ring | M17 | 2 × 500 + a sorted mirror of ≤ 1,000 | — |
-| ledgers | M23 | 64 open + 3 roles × 300 closed | — |
-| marked-level set | M23 | 200 keys | FIFO |
-| markers / outcome tags | M25 | 50 / 50 | FIFO |
+| ledgers | M23 | 64 open + 3 roles × 300 closed | **REMOVED by R-106** |
+| marked-level set | M23 | 200 keys | FIFO. **REMOVED by R-106** |
+| markers / outcome tags | M25 | 50 / 50 | FIFO. **REMOVED by R-106** |
 | events | M14 | ≤ 200 | parsed once |
 | log ring | M26 | 64 | Debug only |
 
@@ -511,9 +514,11 @@ Lints run at every Phase 5 step (`apex/APEX_TESTS/phase5/lint_apex.sh`, created 
 
 ### 7.4 Output → type map (spec §33 required outputs included)
 
+*R-106 (2026-12-16): the marker, setup-score, invalidation, CRR′/R:R/break-even/drag and record rows are REMOVED. The forward path and cone are opt-in (OFF by default). The DOL target, distance, Draw Score and the gated K4 reach are the Clean default, in the one DOL label (R-106 item 5). The data-quality chip is folded into that label in Clean.*
+
 | Output | Module | Type · level | Visible in |
 |---|---|---|---|
-| BUY / SELL marker | M23 | categorical "qualified state" · L4, carrying R records | Clean |
+| BUY / SELL marker | M23 | categorical "qualified state" · L4, carrying R records | Clean. **REMOVED by R-106** |
 | Forward path (flat Expected Path) | M20 | L4 scenario statement ("no drift detected") | Clean |
 | 80% cone bounds | M20 | L2 (this chart's empirical quantiles) | Clean |
 | Range coverage | M20 | R · L2 | Detailed, tooltip |
@@ -524,13 +529,13 @@ Lints run at every Phase 5 step (`apex/APEX_TESTS/phase5/lint_apex.sh`, created 
 | Structure state ("structural bias", spec §33) | M03/M18 | categorical · L4, "structure state, not a forecast" | Classic table, Detailed |
 | Market regime | M16 | categorical · L4 + percentile L2 | Detailed |
 | Buy-side / sell-side target ranking | M17 | K2 · L4 | Detailed (top 3), Debug (all) |
-| Setup score (spec §33) | M23 | K1 categorical "checks passed a/6" | Debug |
+| Setup score (spec §33) | M23 | K1 categorical "checks passed a/6" | Debug. **REMOVED by R-106** |
 | Forecast score (spec §33) | M20 | FQS, K1 · L4 | Detailed tooltip, Debug |
 | Data-quality status | M01 | states · L1/L2 | chip (Clean only when not OK) |
 | Model uncertainty | M20, M21 | cone status, K4 interval, n with every learned number | Clean/Detailed |
-| Invalidation conditions | M22, M23 | stop price · L3; scenario rules | Clean while live, Detailed |
-| CRR′, R:R, break-even, drag | M22 | L2 arithmetic | marker tooltip, Detailed chip |
-| Marker record, placebo record | M23 | R | tooltip, alerts, Debug |
+| Invalidation conditions | M22, M23 | stop price · L3; scenario rules | Clean while live, Detailed. **REMOVED by R-106**; the target's own end (reached / swept / replaced / left band) is the M06/M17 lifecycle |
+| CRR′, R:R, break-even, drag | M22 | L2 arithmetic | marker tooltip, Detailed chip. **REMOVED by R-106** |
+| Marker record, placebo record | M23 | R | tooltip, alerts, Debug. **REMOVED by R-106** |
 
 ### 7.5 Feature registry and group scores (spec §22; compact form, full form in `APEX_FEATURE_REGISTRY.md`)
 
@@ -639,6 +644,8 @@ DS_σ   = round(100 · #{x ∈ 𝓡 : x ≤ η*_σ,t} / #𝓡)           "DS —
 
 ### 9.1 The one path
 
+*R-106 (2026-12-16): the path and cone stay as specified here but are **OFF by default** (② Show forward path / Show cone). With no markers there is no live scenario, so the path is always grey #8A8F98, width 2, dotted; the marker-colour clauses below are REMOVED by R-106.*
+
 - **Expected Path P^E_t(k) = C_t for k = 0…H**, exactly the last confirmed close. It is the zero-drift forecast and the only path that is scored (E1: 0 of 99 pre-registered tests beat it; regression, momentum, target-bent and state-drift paths are worse; E17 D.4 agrees at every horizon).
 - **It is not the rolling q50.** E1 §8.1 shows the trailing q50 carried the development-period rally (CME 1h q50 exceedance 0.41-0.43 at k = 120), so a q50 line could slope while its label denies drift. This fixes D1 §12.4 and D3 §3.3.2.
 - **Drawn** as one polyline, `xloc.bar_index`, from the last confirmed bar to x0 + H, dotted:
@@ -707,6 +714,8 @@ Every ring, prior cell, gate, record and Draw Score ring is keyed by the selecte
 
 ### 9.5 Scenario display lifecycle and visible invalidation (C-09; E17 B3, D.7; VC)
 
+**REMOVED by R-106 (user decision 2026-12-16).** No marker means no scenario, stop line or outcome tag. The text is kept for the record. What the trader sees instead is the DOL target's own lifecycle (reached / swept / replaced / left the band), specified in R-106 item 5.
+
 A scenario exists only while a marker's record is LIVE. Its defining condition is its boundary I.
 
 | Event on a confirmed bar | What the trader sees |
@@ -730,7 +739,7 @@ A scenario exists only while a marker's record is LIVE. Its defining condition i
 | O5 | every probed candidate is traded through within H | at t + H | as O1 | OE50 and the gate |
 | O2a | the up target is touched before the down target, given decided within H | first barrier or t + H | symmetric strict trade-through | first-touch geometry (K3 only in v1) |
 | O6 | the close at t + k lies inside [q10, q90] | at t + k | — | cone self-check |
-| O7 | the marker as a trade (net R) | target, stop or time | §12.8 | marker, mirror and placebo ledgers |
+| O7 | the marker as a trade (net R) | target, stop or time | §12.8 | marker, mirror and placebo ledgers. **REMOVED by R-106** |
 
 ### 10.2 Probes (issue and O(1) resolution)
 
@@ -826,6 +835,8 @@ It never re-ranks targets. It never learns a direction or a feature lift (C-14).
 
 ## 11. Risk assessment and tradeability (M22; E12 C1-C5 + R10, VC)
 
+**REMOVED by R-106 (user decision 2026-12-16: "Remove completely", including the stop and reward-to-risk maths).** M22 is not built. Every M22 output fed M23 or a marker display (§3.1 row 22), so nothing in the DOL chain changes. The text is kept for the record; see R-106.
+
 ### 11.1 Inputs per side σ at the decision bar t
 
 - **Entry reference** C_t. **Target** T_σ (§8.3), D = abs(T_σ − C_t).
@@ -898,6 +909,8 @@ Good tradeability never raises any score. Under user decision 1, markers require
 ---
 
 ## 12. The signal pipeline (M23; spec §19.1, 8 stages)
+
+**REMOVED by R-106 (user decision 2026-12-16: "u dont neeed to show buy sell only the DOL needed to show").** M23 is not built: no Q± checks, reason codes, persistence, BALANCED confirmation, live scenario, markers, outcome tags, ledgers, O7 or verdict. §12.1-§12.8 are kept for the record. FAST/BALANCED survives only as M17's challenger length (§17.1). See R-106.
 
 ### 12.1 Stages
 
@@ -1046,18 +1059,20 @@ Context  BALANCED · Day Trading · H 60 · events: unknown (no list) · confirm
 
 ### 13.1 Views
 
+> **R-106 (user decision 2026-12-16), binding over this subsection:** the Clean default shows **the DOL target only**: one line or zone and one label, specified exactly in §20.2 R-106 item 5. Markers, outcome tags, the status line and plan lines are REMOVED. The forward path, path-end label, cone, the second-side target, the bias table, session/HTF levels, structure labels, liquidity map, imbalance boxes and ghosts stay as toggles, **OFF by default**. The data-quality chip is folded into the DOL label in Clean and stays a chip in Detailed and Debug. The Detailed checks and tradeability rows, the invalidation line, outcome traces and setup tags are REMOVED, and so is the Debug ledgers row. The table below is kept for the record.
+
 **Clean (default; user decision 2).** The chart answers three questions: is a qualified draw live (almost always: no); where is the nearest liquidity above and below; how far can price plausibly travel in H bars.
 
 | Element | Object | Default | Style |
 |---|---|---|---|
-| Markers | label pool (50, FIFO) | ON | §12.5 |
-| Outcome tags | label pool (50, FIFO) at resolution bars | ON | grey "✓" "✕" "EXP" "↺" |
+| Markers | label pool (50, FIFO) | ON | §12.5. **REMOVED by R-106** |
+| Outcome tags | label pool (50, FIFO) at resolution bars | ON | grey "✓" "✕" "EXP" "↺". **REMOVED by R-106** |
 | Forward path | 1 polyline | ON | §9.1: flat at C_t; grey dotted width 2, or marker colour width 3 while live |
 | Path-end label | 1 persistent label | ON with the path | "no-drift scenario · not a forecast", muted |
 | 80% cone | 1 closed polyline with fill | ON | path colour at 90% transparency (grey 92%); dashed outline when PROVISIONAL |
 | Status line | 1 persistent label at x0 + 15 bars | ON | line 1: "NEUTRAL · 60 bars" or "▲ BUY STATE · not an edge"; line 2: the first failing check (§12.3), or "stop 21,346 · CRR′ 0.03 · 80% range 21,180-21,620" while live |
 | Leading buy-side and sell-side targets | 2 lines + 2 labels (setters) | ON | thin dashed line from the current bar to x0 + H at the level, side tint at 55% transparency; label "PDH ▲ 1.8 ATR · DS 74", or "· PoT 60b 64% ±6" after K4; "▲ no target within 6 ATR" when none. Both sides get equal weight, so the chart carries no nearest-equals-direction cue |
-| Plan lines (while live only) | the live side's target line turns solid in the marker colour; 1 invalidation line + label | auto | invalidation dashed grey, "INVALIDATION 21,346.25 · 2.1 ATR" |
+| Plan lines (while live only) | the live side's target line turns solid in the marker colour; 1 invalidation line + label | auto | invalidation dashed grey, "INVALIDATION 21,346.25 · 2.1 ATR". **REMOVED by R-106** |
 | Data-quality chip | 1-cell table, bottom right | **only when a subsystem is not OK** | amber ◐ DEGRADED, red ● BLOCKED, grey ○ WARMING, with the worst reason ("◐ costs ESTIMATED", "● costs unknown: enter costs", "○ warming 412/513") |
 | Bias table, iFVG, FVG/OB, sessions, structure labels | — | OFF | — |
 
@@ -1065,24 +1080,24 @@ The legend shows only "APEX": every input uses `display = display.none` and ever
 
 **Detailed** adds, each with its own toggle:
 - an **info table** at top centre:
-  - checks "D ✓ V ✓ C ✕ Q ✓ M ✓", with per-cell tooltips giving values and thresholds;
+  - checks "D ✓ V ✓ C ✕ Q ✓ M ✓", with per-cell tooltips giving values and thresholds; **REMOVED by R-106**
   - volatility ("VOL NORMAL (pct 54) · trend up, descriptive");
-  - tradeability ("CRR′ 0.04 OK · MNQ ESTIMATED · drag −0.04 R");
+  - tradeability ("CRR′ 0.04 OK · MNQ ESTIMATED · drag −0.04 R"); **REMOVED by R-106**
   - events ("next: FOMC 14:00 ET (A) in 2 h 10" or "event risk unknown (list empty)");
   - range check "77% [58-89%] inside the 80% band (last 25 horizons)" [R] (Wilson interval inline; §9.3);
 - the top 3 targets per side with DS;
-- the invalidation line for the leading side even in NEUTRAL;
+- the invalidation line for the leading side even in NEUTRAL; **REMOVED by R-106**
 - session levels (Asia, London, NY AM, NY PM; "approximate" flag when membership is inexact);
 - HTF levels (PD/PW/PM);
 - structure labels (OFF);
 - FVG / OB / iFVG boxes (OFF);
 - ghosts of swept, replaced and ejected leading targets (pool 12);
-- dotted outcome traces from marker to tag;
+- dotted outcome traces from marker to tag; **REMOVED by R-106**
 - K3 estimates in tooltips (decimals with "≈ … est.");
 - first-touch geometry in the status tooltip;
 - volume context only when wV > 0, labelled "estimate";
 - an "open volatility window" note on index futures 09:20-10:00 ET (descriptive);
-- setup tags as reason codes.
+- setup tags as reason codes. **REMOVED by R-106** (M19 not built)
 
 **Debug** adds:
 - a dashboard table at middle right:
@@ -1090,7 +1105,7 @@ The legend shows only "APEX": every input uses `display = display.none` and ever
   - dq per subsystem, bars loaded, warm-up remaining, request count, q_k;
   - calibration: the seven K4 clauses ✓/✕, OE50 shifts, drift audit, slope, n, deff, ECE readout beside its noise floor;
   - range: n_eff and coverage per tercile, FQS factors;
-  - ledgers: marker, mirror, placebo, verdict or "INCONCLUSIVE (MDE x R)";
+  - ledgers: marker, mirror, placebo, verdict or "INCONCLUSIVE (MDE x R)"; **REMOVED by R-106**
   - resources: live objects per type against caps, pool and ring fill;
 - candidate-pool lines;
 - a 64-entry log trail;
@@ -1115,27 +1130,27 @@ The legend shows only "APEX": every input uses `display = display.none` and ever
 | Light charts | darker ink for strokes, solid core (v2 `lightBg` logic) | L316, L2435-2437 |
 
 - **Which target the single zone shows:**
-  1. while a scenario is live, its target;
+  1. while a scenario is live, its target; **REMOVED by R-106** (no scenario exists, so item 2 always applies);
   2. otherwise the leading destination, with a 2-bar challenger whatever the mode, so the zone does not hop between sides. This challenger is **state**: its counter is a field of M17's state object, updated in the confirmed engine (E10), not in the last-bar renderer, which has no history to count bars with (RT_pine).
 
   The other side is available on hover in the table's tooltip. This replaces v2's draw-vector side selection (row 152).
 - **What the preset hides:** the two Clean target lines (the single zone replaces them).
-- **What the preset keeps** (user question Q1): markers, outcome tags, path, cone and status line keep their own toggles, default ON. They are spec-required outputs (∞ §23, §33), and markers are rare.
+- **What the preset keeps** (user question Q1): markers, outcome tags, path, cone and status line keep their own toggles, default ON. They are spec-required outputs (∞ §23, §33), and markers are rare. *R-106: markers, outcome tags and the status line are REMOVED; path and cone keep their own toggles, default OFF. With every extra OFF, the Classic look is the default DOL target drawn as the zone + glow + table of this subsection.*
 - **Honesty inside the Classic look:**
   - Line 2 never shows an uncalibrated "%". The old "PoT: 70.1%" never returns.
   - Table tooltips: "Confirmed swing structure on 4H as of the last completed 4H bar before the current one: BULLISH. Structure state, not a forecast. Structure states showed no directional skill in testing (E7) [L4]." The "as of" clause discloses a regression against v2: with the unshifted fresh read dropped (§16.1), after the market closes (evenings, weekends) the D and 4H rows still show the previous completed HTF bar until the next one opens (RT_pine; DOL_V2_MIGRATION AI-2; the overhaul's P1 fix rp-bias-done/struct-F2 is not carried).
-  - When the table and a marker disagree, the marker tooltip says "the table describes structure; the marker describes a qualified liquidity draw; neither predicts direction" (WI C6).
+  - *(REMOVED by R-106: no marker exists.)* When the table and a marker disagree, the marker tooltip says "the table describes structure; the marker describes a qualified liquidity draw; neither predicts direction" (WI C6).
 
 ### 13.3 Colours, accessibility, phones
 
-- **Marker palette** green #00C853 / red #FF1744, or blue #2962FF / red #FF1744. The tooltip of the setting recommends Blue/Red for colour-vision-deficient users (UX 1.8).
-- **Target and zone colour = the target's side; marker and path colour = the live scenario.** The tooltip explains when they differ (WI C6).
+- **Marker palette** green #00C853 / red #FF1744, or blue #2962FF / red #FF1744. The tooltip of the setting recommends Blue/Red for colour-vision-deficient users (UX 1.8). *R-106: no markers exist. As an architect choice the same input, renamed "Side colours", colours the DOL target's side in the APEX look (buy-side green, sell-side red; blue/red as the option). The Classic look keeps its own v2 neon pair.*
+- **Target and zone colour = the target's side; marker and path colour = the live scenario.** The tooltip explains when they differ (WI C6). *R-106: the path is always grey; there is no live scenario.*
 - **Redundant encoding:** glyph + word + position (▲ BUY below the bar).
 - **Options:**
   - theme "Up colour: green (Western) / red (East Asian)", which swaps colours only;
   - a "Text size" input (tiny / small / normal / large).
 - **Light backgrounds:** darker ink for strokes, neon only on dark label and table bodies.
-- **Collisions:** when two right-edge labels are closer than 0.5 ATR in price, the lower-priority one shifts 10 bars right (status line > live target > other target).
+- **Collisions:** when two right-edge labels are closer than 0.5 ATR in price, the lower-priority one shifts 10 bars right (status line > live target > other target). *R-106: DOL label > other-side target > path-end label.*
 - **Right margin:** labels sit at x0 + 15 bars by default ("Label position: near price / path end").
 
 ### 13.4 Tables (≤ 4 of 9 positions; never two at one position)
@@ -1144,7 +1159,7 @@ The legend shows only "APEX": every input uses `display = display.none` and ever
 |---|---|---|
 | Classic "Timeframe \| Bias" | `position.top_right` | Classic look, or Detailed with the table toggle |
 | Detailed info table | `position.top_center` | Detailed, Debug |
-| Data-quality chip | `position.bottom_right` | Clean when not OK; always in Detailed/Debug |
+| Data-quality chip | `position.bottom_right` | Clean when not OK; always in Detailed/Debug. *R-106: in Clean the worst subsystem is a line of the DOL label instead (R-106 item 5); the chip shows in Detailed/Debug only* |
 | Debug dashboard | `position.middle_right` | Debug |
 
 D3 put the Detailed checks chip and the Classic table both at top right, and Pine shows one table per position. That clash is resolved here.
@@ -1152,7 +1167,7 @@ D3 put the Detailed checks chip and the Classic table both at top right, and Pin
 ### 13.5 Object lifecycle
 
 - **Fixed-count visuals** are `var` objects created once (transparent). On `barstate.islast` they are moved and restyled with setters, and hidden by transparency or empty text, never deleted. This replaces v2's delete-and-recreate on every tick (v2 L2351-2363, 2433-2454; setters cost about half of `*.new`, atlas 18 F16).
-- **Variable-count visuals** are owned by their domain object (`Zone.bx`, `Marker.lb`, `Marker.tag`) and deleted exactly when the record dies.
+- **Variable-count visuals** are owned by their domain object (`Zone.bx`, `Marker.lb`, `Marker.tag`) and deleted exactly when the record dies. *(R-106: `Marker` is removed.)*
 - **Polylines** have no setters, so they are rebuilt only when their signature changes, on `barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)` (E14 P1). They stay anchored at the last confirmed bar on unconfirmed ticks.
 - **Coordinates:**
   - always `xloc.bar_index` (PineTS cannot test `bar_time` futures: OT §5 R-13 (a), a negative `bars_back` returns na; E14 first proposed this as "R-11", which is the plot-offset entry in the register);
@@ -1162,25 +1177,29 @@ D3 put the Detailed checks chip and the Classic table both at top right, and Pin
 
 ### 13.6 Data window (typed titles, `display.data_window`, stable order)
 
+> **R-106:** rows 1, 2, 11, 12 and 17 are REMOVED (marker, scenario, stop, CRR′ and reason code). A new first row `DOL side −1/0/+1 [K2·L4]` exports the side of the DOL target the Clean view shows (+1 buy-side, −1 sell-side, 0 none; the leading destination with the 2-bar hold, R-106 item 5). The order becomes: DOL side; Target ▲/▼ price; Dist ▲/▼; Draw Score ▲/▼; Reach ▲/▼ H; Range q10/q90 at H; Range coverage; Vol percentile; K4 gate on = **14 plots**. The table below is kept for the record.
+
 | # | Title | Why |
 |---|---|---|
-| 1 | `APEX state −1/0/+1 [L4]` | live scenario side; prefix-testable |
-| 2 | `APEX marker event −1/0/+1 [L4]` | non-zero only on emission bars, so the prefix test sees markers (drawings are compared only as end state, OFFLINE_TOOLCHAIN §7 item 8) |
+| 1 | `APEX state −1/0/+1 [L4]` | live scenario side; prefix-testable. **REMOVED by R-106** (replaced by `DOL side −1/0/+1 [K2·L4]`) |
+| 2 | `APEX marker event −1/0/+1 [L4]` | **REMOVED by R-106.** Non-zero only on emission bars, so the prefix test sees markers (drawings are compared only as end state, OFFLINE_TOOLCHAIN §7 item 8) |
 | 3-4 | `Target ▲ price [L1]`, `Target ▼ price [L1]` | target identity |
 | 5-6 | `Dist ▲ ATR [L2]`, `Dist ▼ ATR [L2]` | — |
 | 7-8 | `Draw Score ▲ [K2·L4]`, `Draw Score ▼ [K2·L4]` | per bar via a sorted mirror of the DS ring and `array.binary_search_rightmost` with the equality fix of §8.4 (not `…_leftmost`) |
 | 9-10 | `Reach ▲ H [K4·L4, na until calibrated]`, `Reach ▼ H [K4·L4, na until calibrated]` | K3 is never exported as a number |
-| 11 | `Stop price [L3]` | while a scenario is LIVE its frozen I; else the leading side's current plan stop; else na (§20.2 R-49) |
-| 12 | `CRR′ [L2]` | the LIVE scenario's decision-bar CRR′; else the leading side's current CRR′; else na (§20.2 R-49) |
+| 11 | `Stop price [L3]` | **REMOVED by R-106.** While a scenario is LIVE its frozen I; else the leading side's current plan stop; else na (§20.2 R-49) |
+| 12 | `CRR′ [L2]` | **REMOVED by R-106.** The LIVE scenario's decision-bar CRR′; else the leading side's current CRR′; else na (§20.2 R-49) |
 | 13-14 | `Range q10 at H [L2]`, `Range q90 at H [L2]` | NORMAL/PROVISIONAL: the current tercile's band; U0: the pooled band, equal to the drawn polygon; NONE: na (§20.2 R-36) |
 | 15 | `Range coverage [R]` | — |
 | 16 | `Vol percentile [L2]` | the engine value, held on the unconfirmed bar (§4.3 V5; §20.2 R-49) |
-| 17 | `Reason code N [—]` | first failing check; na on emission bars, N18 while BALANCED is pending, N19 while the leading side's scenario is live (§20.2 R-47) |
+| 17 | `Reason code N [—]` | **REMOVED by R-106.** First failing check; na on emission bars, N18 while BALANCED is pending, N19 while the leading side's scenario is live (§20.2 R-47) |
 | 18 | `K4 gate on [—]` | the O1 gate at the selected H, the outcome behind Reach (§20.2 R-49) |
 
 ---
 
 ## 14. Alert layer (M24)
+
+> **R-106 (2026-12-16), binding over this section:** classes 1-7 and the marker/scenario message templates are REMOVED. The alert layer keeps classes 8-15 and the opt-in provisional sweep: **8 `alertcondition()`s**, one bundled `alert()` per confirmed bar. Class 8 becomes "New DOL target" (the target the Clean view shows changes key or side; default ON). Class 9 becomes "DOL target reached" (that target is traded through by one tick; default ON). Classes 10-15 stay OFF by default. Every message carries "not a trade signal" (never "edge" wording: L-WORDS has no verdict builder left to exempt), its type tag and the target's formation date (§20.2 R-69). The exact messages are in R-106 item 6. The table below is kept for the record.
 
 - **One bundled `alert()` per confirmed bar.** Every enabled event of the bar is joined into one message in priority order: invalidated, target reached, side changed, qualified BUY/SELL, expired, NEUTRAL, new leading target, leading target traded through, sweep, reclaim, accepted, event ahead, data quality, new iFVG (class 9 directly after class 8; §20.2 R-51). It uses `alert.freq_once_per_bar_close` and is called from flags set inside the confirmed block. A user with one "Any alert() function call" alert gets at most one notification per bar (alert fatigue, UX 1.11; phones).
 - **Fifteen `alertcondition()`s** sit at global scope, computed only from confirmed flags, with constant messages that use `{{plot("…")}}` placeholders. The user guide says, in its first lines:
@@ -1190,15 +1209,15 @@ D3 put the Detailed checks chip and the Classic table both at top right, and Pin
 
 | # | Class | Trigger (confirmed bar) | Default |
 |---|---|---|---|
-| 1 | Qualified BUY state | marker emitted, BUY | ON |
-| 2 | Qualified SELL state | marker emitted, SELL | ON |
-| 3 | Scenario invalidated | live stop touched | ON |
-| 4 | Scenario target reached | live target traded through by one tick | ON |
-| 5 | Scenario side changed | an opposite marker replaced the live scenario | ON |
-| 6 | Scenario expired | H bars with neither | OFF |
-| 7 | Back to NEUTRAL | any scenario end (reason included) | OFF (3, 4 and 6 cover it) |
-| 8 | New leading target ▲ / ▼ | a side's best target changes after the challenger rule | OFF |
-| 9 | Leading target traded through | any leading target, scenario or not | OFF |
+| 1 | Qualified BUY state | marker emitted, BUY | ON. **REMOVED by R-106** |
+| 2 | Qualified SELL state | marker emitted, SELL | ON. **REMOVED by R-106** |
+| 3 | Scenario invalidated | live stop touched | ON. **REMOVED by R-106** |
+| 4 | Scenario target reached | live target traded through by one tick | ON. **REMOVED by R-106** |
+| 5 | Scenario side changed | an opposite marker replaced the live scenario | ON. **REMOVED by R-106** |
+| 6 | Scenario expired | H bars with neither | OFF. **REMOVED by R-106** |
+| 7 | Back to NEUTRAL | any scenario end (reason included) | OFF (3, 4 and 6 cover it). **REMOVED by R-106** |
+| 8 | New leading target ▲ / ▼ | a side's best target changes after the challenger rule | OFF. *R-106: "New DOL target", the shown DOL changes key or side; ON* |
+| 9 | Leading target traded through | any leading target, scenario or not | OFF. *R-106: "DOL target reached", the shown DOL traded through; ON* |
 | 10 | Liquidity sweep (confirmed) | lifecycle → 8 Rejected on a candidate ranked at t−1 (DOL §5.4) | OFF |
 | 11 | Reclaim | lifecycle → 9 | OFF |
 | 12 | Accepted beyond | lifecycle → 10 | OFF |
@@ -1254,16 +1273,16 @@ APEX ✓ TARGET REACHED · MNQ1! 5m · PDH 21,450.25 · BUY state from 14:35 · 
 | 9 | Forbidden in logic | no `varip`, `barstate.isnew`, `barstate.isrealtime`, `barstate.ishistory`, `timenow` (only the delayed-feed display), `time_tradingday`, `session.isfirstbar/islastbar` (untestable offline, PineTS R-2/R-3). These and developing HTF values (rule 2) are commit-vs-reload constructs that the offline tick replay (E13 C7, OT T7) cannot see, so the static lints are their only offline check | lint L-TIME, L-REQ, validator APX5/APX7; atlas 18 R9-18; E13 R10.3 (a planted developing HTF value gave 0 C7 mismatches) |
 | 10 | Alerts | `freq_once_per_bar_close`; flags from the confirmed block; one opt-in intrabar class, monotone and announced | E14 P5 (gated: 0 intrabar alerts; ungated control: 10) |
 | 11 | Forecast | rebuilt from confirmed state at the last confirmed bar; signature-gated; re-anchored each bar | E14 P1; E17 D.5 |
-| 12 | Learned state | bounded rings (cone, calibration blocks, DS ring, ledgers); history-dependent displays print n | atlas 18 F19; EXP-P2 |
+| 12 | Learned state | bounded rings (cone, calibration blocks, DS ring, ledgers; *R-106: no ledgers*); history-dependent displays print n | atlas 18 F19; EXP-P2 |
 | 13 | Strides | keyed on τ = floor(`time`/tf_ms) | principle 6 |
-| 14 | Non-standard charts | warning; no markers, no ledgers | row 16 |
-| 15 | Reload identity | keys (kind, price in ticks, `formT`); scenario id = emission time | atlas 18 F19 (c) |
-| 16 | Marker placement | at the emission bar (BALANCED: t + 1), never at the qualifying bar; outcome tags at the resolution bar; markers also exported as data-window plot 2 | spec §26 "use the actual confirmation time" |
+| 14 | Non-standard charts | warning; no markers, no ledgers. *R-106: warning; the path and cone stay hidden (`stdChart`); no markers or ledgers exist* | row 16 |
+| 15 | Reload identity | keys (kind, price in ticks, `formT`); scenario id = emission time (*R-106: no scenario*) | atlas 18 F19 (c) |
+| 16 | Marker placement | at the emission bar (BALANCED: t + 1), never at the qualifying bar; outcome tags at the resolution bar; markers also exported as data-window plot 2. **REMOVED by R-106**; the DOL target's change is placed on the confirmed bar it happens and exported as `DOL side` (R-106 item 5) | spec §26 "use the actual confirmation time" |
 
 **Tests:**
 - every Phase 5 step runs T1 (static) and T2 (smoke);
 - every step that adds a signal, target or state plot runs T4 (prefix, 6 cuts; steps that add or read an HTF request pick the cuts with `--cuts` so that at least 2 fall strictly inside a bucket of every requested HTF, never on a bucket boundary, and confirm them with a planted per-HTF leak control that FAILS there: in E14 a cut ending on a 240 bucket left the 240 leak control IDENTICAL);
-- the integration milestones (BUILD_PLAN S9, S14, S20) run T5 (start-point; targets per §20.2 R-67, ATR-unit float plots per R-68);
+- the integration milestones (BUILD_PLAN S9, S14, S20; *R-106: S9, S16, S20*) run T5 (start-point; targets per §20.2 R-67, ATR-unit float plots per R-68);
 - Phase 6 runs T1-T10 and E13's 60 tests (E13: VC on DOL v2, not yet run on APEX; S43/S48 plant no level, so tests 24, 25, 27, 40 and 41 use generator 1.2.0 constructions or S06/S11, VALIDATION_PLAN Deviations);
 - the user runs the in-platform checklist: compile; Bar Replay Forward over 200 bars against a fresh load; one live alert compared with the chart after a reload; the Profiler.
 
@@ -1297,6 +1316,8 @@ All calls sit in §08 at global scope and run unconditionally (whether an unexec
 
 ### 16.2 Plots
 
+> **Superseded by R-106 (2026-12-16):** 14 data-window plots (§13.6 as amended) + 8 `alertcondition`s = **22 of 64** plot counts. The transient parity cap becomes **42** (22 + 42 = 64), and the VALIDATION_PLAN probe budget becomes ≤ 42 (DEV-56). S20 still removes every transient plot. The text below is kept for the record.
+
 18 data-window plots (§13.6) + 15 `alertcondition`s = **33 of 64** plot counts (`alertcondition` counts toward the limit, `limitations.md`). There is no `plotshape` layer: markers are labels, because only labels carry a per-marker tooltip.
 
 **Plot-count rules (RT_pine):**
@@ -1307,14 +1328,16 @@ All calls sit in §08 at global scope and run unconditionally (whether an unexec
 
 ### 16.3 Drawings (script caps 400 each of the declared 500; polylines cap 8 of 10)
 
+> **Superseded by R-106:** the marker, outcome-tag, outcome-trace, status-line and invalidation rows are REMOVED. The DOL target and the optional other-side target are each 1 line (point level) or 1 box (zone) + 1 label; the liquidity map is the candidate-pool layer, now a ② toggle (OFF). New worst case ≈ **76 lines / 41 boxes / 54 labels / 2 polylines** (caps 400 / 400 / 400 / 8), counted from the remaining rows below with 2 target boxes added.
+
 | Layer | Lines | Boxes | Labels | Polylines | View |
 |---|---|---|---|---|---|
-| Markers / outcome tags | — | — | 50 / 50 | — | all |
-| Outcome traces | 50 | — | — | — | Detailed |
+| Markers / outcome tags | — | — | 50 / 50 | — | all. **REMOVED by R-106** |
+| Outcome traces | 50 | — | — | — | Detailed. **REMOVED by R-106** |
 | Path, cone, path-end label | — | — | 1 | 2 | all |
-| Status line | — | — | 1 | — | all |
+| Status line | — | — | 1 | — | all. **REMOVED by R-106** |
 | Leading targets (Clean) / top-3 extra (Detailed) | 2 / 4 | — | 2 / 4 | — | Clean / Detailed |
-| Invalidation line | 1 | — | 1 | — | live or Detailed |
+| Invalidation line | 1 | — | 1 | — | live or Detailed. **REMOVED by R-106** |
 | Classic zone + glow + tether + label | 6 | 1 | 1 | — | Classic |
 | iFVG (+ CE lines in Detailed) | ≤ 10 | ≤ 10 | — | — | Classic / toggle |
 | FVG / OB boxes | — | ≤ 10 / ≤ 6 | — | — | Detailed toggles |
@@ -1328,6 +1351,8 @@ Tables: ≤ 4 (§13.4).
 
 ### 16.4 Per-confirmed-bar work (code-count estimates, NOT measured)
 
+> **R-106:** the rows "CRR′ survival term", "Trades + placebo" and "Risk" are REMOVED, and "Signal, alerts, registry snapshot" drops to alerts + registry (≈ 100). New total ≈ **5.7 k average, ≈ 10-12 k worst bar** (code-count estimate, NOT measured).
+
 | Work | Bound | Est. ops (average) |
 |---|---|---|
 | Lifecycle (`lqPool` + `lqWatch`) | O(40 + 32) | ≈ 900 |
@@ -1339,15 +1364,15 @@ Tables: ≤ 4 (§13.4).
 | DS ring (sorted mirror insert/remove, 2 binary searches) | native | ≈ 60 |
 | Cone ring appends (8) + 3 sorted-mirror updates at k = H | O(1) + native shifts | ≈ 150 |
 | U0 only: pooled k = H band for plots 13-14 (merge of the 3 tercile mirrors at q10/q90; §20.2 R-36) | O(log W) per quantile by a 3-way rank search, or O(W) by a merge | ≤ 600 on U0 bars |
-| CRR′ survival term, every engine bar (§20.2 R-43 D7) | ≤ 3 breaks × 2 series × ≤ 400 terms | ≈ 300 typical (2,400 worst) |
+| CRR′ survival term, every engine bar (§20.2 R-43 D7; **REMOVED by R-106**) | ≤ 3 breaks × 2 series × ≤ 400 terms | ≈ 300 typical (2,400 worst) |
 | ETA50, every engine bar (§20.2 R-19) | 8 p₀ evaluations per side | ≈ 30 |
 | Coverage origins | O(1) | ≈ 20 |
 | Probe resolution + block adds; gate update from running sums on resolution bars (O(142) every S_p bars; a block eviction subtracts 142; IRLS slope every 50 bars ≤ 25 × 20; §10.4). A full ring pass instead would cost B × 142 ≈ 5,300 (H = 60, 5m) to 36,000 (H = 10, 1h) reads per resolution bar | — | ≈ 600 |
 | Probe issue (≤ 14 bucket searches over ≤ 40 candidates, every S_p bars) | — | ≈ 120 |
-| Trades (≤ 64 open) + placebo | O(T) | ≈ 600 |
+| Trades (≤ 64 open) + placebo (**REMOVED by R-106**) | O(T) | ≈ 600 |
 | Percentranks (builtin, 2 × 500) | — | ≈ 1,000 |
 | Slot tables (20-value means) | — | ≈ 300 |
-| Risk (stop search O(P); the survival term is its own row above, §20.2 R-43 D7) | — | ≈ 300 |
+| Risk (stop search O(P); the survival term is its own row above, §20.2 R-43 D7; **REMOVED by R-106**) | — | ≈ 300 |
 | MSS raid pools (M03, built in S5): full scan of the unswept swing-5 extremes per side on every engine bar (an early exit is exact only when the engine ran on every bar; §20.2 R-58) | ≤ 2 × `UNSW_CAP` = 2,000 | ≈ 120 (58 per side on NQ/ES); ≈ 1,100 on BTC 1h full history (557 per side) |
 | Signal, alerts, registry snapshot | — | ≈ 200 |
 | **Total** | | **≈ 7 k average, ≈ 13-15 k worst bar** (the rows added by §20.2 R-19, R-36, R-43 D7 and R-58 included) |
@@ -1362,7 +1387,7 @@ Tables: ≤ 4 (§13.4).
 - **Compiled size** is the second risk at ≈ 3,600-4,000 lines: the IL-token limit (100,256 tokens, confirmed in the docs mirror `limitations.md` "Compiled tokens") and 1,000 variables per scope. The compiler discards only code that cannot affect an output; code behind an input toggle is still compiled, so an OPTIONAL-OFF layer costs tokens until it is deleted.
 - **Mitigation:**
   - keep engine locals out of the global scope, and split the confirmed block: one function/method or nested block per engine step, module scalars as fields of one `var` state object per module (§5 scoping rules). "Locals inside the confirmed block's scope" alone would put the locals of all eighteen steps into one scope with the same 1,000 limit;
-  - long constant strings (marker "Tested" block, tooltips) are built once as `const string`s, not repeated;
+  - long constant strings (marker "Tested" block (*REMOVED by R-106*), tooltips) are built once as `const string`s, not repeated;
   - the OPTIONAL-OFF research layers are the first to drop: M11 profile, OB/breaker, the reference request R8, the random-level baseline.
 
 ### 16.6 Mitigation ladder (applied in order if the Profiler fails; never by reintroducing `last_bar_index` gating)
@@ -1380,7 +1405,7 @@ Tables: ≤ 4 (§13.4).
 
 ### 17.1 Operating modes
 
-FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw Score or a record, and neither is described as more accurate (ledger 4.2 #5).
+FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw Score or a record, and neither is described as more accurate (ledger 4.2 #5). *R-106: §12.4 is removed with M23. The mode now sets only M17's within-side challenger, 1 bar in FAST and 2 in BALANCED (§8.3, built in S10 as `N_CH`). Its tooltip reads "FAST: a new best target replaces the old one after 1 bar; BALANCED: after 2 bars, so the target changes less often. Neither is more accurate [L4]."*
 
 ### 17.2 Trading styles (spec §33: not cosmetic; a template is data, not a code path)
 
@@ -1435,6 +1460,8 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 | Fixed v2 constants whose inputs are removed (RT_pine; DOL_V2_MIGRATION AI-5) | pool zone depth `zoneATR` 0.20 (Classic zone height; display only); FVG quality gate `fvgQMin` 0.45 (clutter filter, row 78; chart FVGs only; formula MATH F-11b with `dispMult` 1.2, §20.2 R-10); registry and parked-HTF-FVG **re-entry within 10·`atrE`**, below the 15·`atrE` ejection so a level cannot oscillate in and out. None enters d, a rank or a score | v2 L106-107, L128, L1996, L2038 |
 
 ### 17.5 Inputs (≈ 85; v2 had 105)
+
+> **Superseded by R-106 (2026-12-16):** ≈ 66 inputs. ① Quick setup (5): mode, style, display, look, horizon; marker colours become ⑩'s "Side colours", and sizing basis and "Range needed for markers" are REMOVED. ② Show (12): **DOL target (ON)**; other-side target; forward path; 80% range cone; bias table; session levels; HTF levels; structure labels; liquidity map (candidate pool); imbalance boxes (FVG/OB/iFVG); ghosts (all OFF); label position. ③ Costs: REMOVED. ④ (1), ⑤ (7), ⑥ (14) and ⑦ (4) are unchanged. ⑧ Detailed (3): top-N per side, info table, volume context. ⑨ Alerts (8): classes 8-15. ⑩ Theme (4): side colours, up-colour convention, text size, custom colours. ⑪ Advanced (8) unchanged. The table below is kept for the record.
 
 **Hygiene:**
 - `display = display.none` on every non-bool, non-colour input;
@@ -1507,23 +1534,25 @@ FAST and BALANCED are specified in §12.4. Neither changes a probability, a Draw
 
 | Item | Rests on | If it fails |
 |---|---|---|
-| E2 C3 sentence in the marker record | [P-E2] | the sentence changes; a positive record must first pass E16 A.10 on new data |
-| E17 T6 sentence; invalidation = boundary only; structural stop = E17 A3 geometry; Auto H = 20 on 15m-30m; 15m cone capped PROVISIONAL beyond 20 | E17 VC (R10 + R10b, 2026-12-04; [P-E17] resolved 2026-12-05): all stand; the T6 sentence was corrected (22 of 32; H = 40 added) | I1-I4 withdrawal only after a pre-registered test on fresh data (I3 leans negative, E17 R10); the T6 sentence changes only with a new verified result |
+| E2 C3 sentence in the marker record (**REMOVED by R-106**) | [P-E2] | the sentence changes; a positive record must first pass E16 A.10 on new data |
+| E17 T6 sentence; invalidation = boundary only; structural stop = E17 A3 geometry (*these three REMOVED by R-106*); Auto H = 20 on 15m-30m; 15m cone capped PROVISIONAL beyond 20 | E17 VC (R10 + R10b, 2026-12-04; [P-E17] resolved 2026-12-05): all stand; the T6 sentence was corrected (22 of 32; H = 40 added) | I1-I4 withdrawal only after a pre-registered test on fresh data (I3 leans negative, E17 R10); the T6 sentence changes only with a new verified result |
 | CME cone capped PROVISIONAL at H ≥ 40 on EQIDX/ENERGY 5m-1h (§6.3) | E17 R10.5 (per-dataset TEST coverage; descriptive, no multiplicity control; static DEV fits on short TEST windows, not APEX's trailing window) | lift per root and TF when VP-D4 shows live coverage within ±5 pp pooled and ±8 pp per tercile at n_eff ≥ 25 on fresh data |
 | Pine mechanics: P1 polylines, P2 rings, P4 Hys-B, P5 alerts, P6 HTF read | E14 VC in PineTS (R10 2026-12-04); TradingView compile, Bar Replay and realtime alerts NOT RUN | fixed after the user's compile and Bar Replay |
 | Any "non-repainting" wording | VALIDATION_PLAN AC-4 and AC-7 on APEX (E13 is VC on DOL v2 only; its C7 replay cannot see commit-vs-reload divergence, which rests on the static lints and the user's Bar Replay) | not stated until the audit passes |
 | CME 1h lvr weight | E3 R10.2 #2 | not used at launch (all 1h on p₀) |
 | √k cone interpolation | NOT RUN in E1 | P6-F1 |
 | Gate parameters and the block-window approximation of the anytime guarantee | A13 R8-G; D2 Q3 | P6-P1 |
-| Survival-weighted break cost (CRR′) | design amendment | P6-B1 |
+| Survival-weighted break cost (CRR′) (**REMOVED by R-106**) | design amendment | P6-B1 (out of scope, DEV-56) |
 | PAV monotone projection of OE50 shifts | untested | P6-P1 reports its effect |
 | W_cal sizing (≈ 7 probes per issue bar assumed) | arithmetic | P6-P1 measures the real rate |
-| Entry-bar event test for BALANCED (t + 2) | E12 R10 amendment, untested | — |
-| Provisional range allowed for markers | E1 §11.5 coverage 0.74-0.80 (n_eff-provisional cones); capped CME 5m-1h cones at H ≥ 40 rest on less: E17 R10.5 per-dataset out-of-sample coverage as low as 0.69 (CME 5m at H = 120: 0.69-0.75; YM_1h: 0.70-0.76) | P6-M3, reporting capped cells separately |
+| Entry-bar event test for BALANCED (t + 2) (**REMOVED by R-106**) | E12 R10 amendment, untested | — |
+| Provisional range allowed for markers (**REMOVED by R-106**) | E1 §11.5 coverage 0.74-0.80 (n_eff-provisional cones); capped CME 5m-1h cones at H ≥ 40 rest on less: E17 R10.5 per-dataset out-of-sample coverage as low as 0.69 (CME 5m at H = 120: 0.69-0.75; YM_1h: 0.70-0.76) | P6-M3, reporting capped cells separately |
 
 Reconciliation, 2026-12-05 (§1.3, §20.1). Resolved and removed from this table: BALANCED abstention at A_c = −1 and the ρ priors (E11 VC: kept, the abstention is an accuracy-neutral product choice); the sister-swept term (no longer built: RESEARCH, §21, its fresh-data re-run in §22.2); the volume-trust gate (E10 VC: kept as readouts with weight 0, type strings corrected in MATH F-22). Kept with a new evidence column: the E17 row (E17 VC), the Pine mechanics row (E14 VC in PineTS only; TradingView NOT RUN) and the "non-repainting" row (E13 VC on DOL v2 only). Added: the CME cone cap. Still pending: [P-E2]. The other rows rest on untested design choices that no landed verification touched, so they stay as written.
 
 ### 19.2 Phase 6 pre-registrations (frozen before any Phase 6 run)
+
+> **R-106 (user decision 2026-12-16):** P6-M1, P6-M2, P6-M3 and P6-B1 are **OUT OF SCOPE by user decision**, not passed: the release makes no claim about markers, trade outcomes or costs (VALIDATION_PLAN DEV-56). P6-S1's marker-event, state, stop and CRR′ clauses go with them; its target, Draw Score, K4 and ATR-unit float clauses stand. The rows below are kept as pre-registered.
 
 | ID | Question | Data and method | Pass / consequence |
 |---|---|---|---|
@@ -1649,6 +1678,11 @@ Where the evidence is silent, the ruling takes the more conservative and more ho
   - Rows R-67, R-94 and R-95 cite them.
   - One pre-registered definition changes: VALIDATION_PLAN DEV-55 (where DEV-50's tail and cap are read; the controls' files; C1's presence check; b derived; the ring window statement as a consequence). The frozen prefix is untouched.
   - No `.py` or `.pine` file was edited with these rulings. The re-review's evidence is scratch (not committed); the numbers these rows use were re-derived from it.
+- **R-106** (the user's scope decision, 2026-12-16) records the decision that supersedes binding decision 1 (header): BUY/SELL is removed completely, and the default chart shows the DOL only. It also answers the S11 writer's ruling request on the start-point class of the M20 plots (STEP_LOG, "RULING REQUEST for the S14 milestone"), because the S14 milestone that request was addressed to is removed. The same rules apply, with these additions:
+  - S0-S11 are built (S11 = commit `0aa2517`; its independent review may still be running and is the single `.pine` writer). Nothing goes to S11: its card gets one note, that the "Range needed for markers" acceptance bullet binds nothing.
+  - S13, S14 and S15 are REMOVED, with their step IDs kept. S12 keeps its scope and takes the v2 ledger removal from S15. S16 becomes the milestone, and S17-S20 are rewritten. The build workflow already tells writers after S11 to build the cards as R-106 rewrote them.
+  - One set of pre-registered definitions changes: VALIDATION_PLAN DEV-56 (the marker, trade, cost and verdict tests are OUT OF SCOPE by user decision; the §1.3 contract and probe budget; the M20 length condition; the `DOL side` class). The frozen prefix is untouched.
+  - No `.py` or `.pine` file was edited with this ruling.
 
 **Notation.** In the table:
 - A′_t is ATR14 at the previous close (A_{t−1});
@@ -1762,6 +1796,7 @@ Where the evidence is silent, the ruling takes the more conservative and more ho
 | R-103 | Issue B: R-67's tail (≥ 98% agreement over the last 1,000 bars) and cap (non-W attributed bars ≤ 2% of the compared bars) are shares of the run. The number and position of legitimate P disagreements are set by the chart's history, not by the run length: a pre-start level lives until it is traded (DOL §3.4, §5.1). So a later run shorter than a break-even length fails C3 on a correct engine. R-67's own evidence used 3,400-bar scratch runs, and R-94 offered a 3,000-bar later run. Should Phase 5 add a minimum later-run length wherever R-67 is read, as R-95 does for SUT-R, or restrict R-67's readings to the full milestone files? | **No minimum length. In Phase 5, R-67's tail and cap are read only on the full milestone files. Elsewhere they are NOT APPLICABLE, and NOT APPLICABLE never passes.**<br>• **Where they are read.** A pair (F, L) reads R-67's tail and cap, and every class that carries them (R-68's seed-law class, R-94's C3, DEV-49's markers through their target), only when:<br>&nbsp;&nbsp;– F reads the whole milestone file the gate names (`NQ_1h.csv.gz` or `ES_5m.csv.gz`): F's bar count equals the file's row count, and the file's SHA-256 is recorded;<br>&nbsp;&nbsp;– L is F's suffix at a declared skip.<br>This is DEV-50's "on the full files", now stated for the tail too and for every Phase 5 reading: S10's B6 pairs and B6c, and the S14 and S20 milestones with their control stages. Phase 6 is unchanged: R-67 is read on R-95's binding pairs (N − d ≥ 10,573 on the declared D2-D4 files).<br>• **NOT APPLICABLE.** On any other pair (a prefix or cut of a file, a scratch run, a file no gate names), the tail and the cap are computed and reported, with the break-evens below, and read NOT APPLICABLE.<br>&nbsp;&nbsp;– Such a pair can still FAIL by any other clause: C1, C2, C4, the 2·H rule on unattributed bars, or an unattributed disagreement.<br>&nbsp;&nbsp;– It never PASSES. It cannot be a passing twin or the unmodified copy's PASS, a control stage cannot be read on it, and no gate reads it as a result.<br>• **Fail-closed on the full files.** Where a full file is shorter than a plot's break-even, C3 fails on that pair, even for a correct engine. That stops the step for the architect. The file, the skip, the cap and the tail are never changed to make it pass.<br>• **The cap stays exercised.** Every S14 and S20 milestone pair and every control-stage pair is on a full file. On ES 5m at skips 1,000 and 1,009 the cap reads a non-zero numerator: "Target ▼ price [L1]" has 74 / 65 non-W bars (0.47% / 0.41% of 15,773 / 15,764), and "DOL Price" 56 / 48. P6-S1's binding pairs read it at ≥ 10,573 later bars, which allows ⌊0.02 × 10,560⌋ = 211 non-W bars.<br>• **Reported beside every R-67 reading** (not gated): per plot and pair, the non-W count, the later run's length n_L and both break-evens:<br>&nbsp;&nbsp;– cap: n_L ≥ ⌈nonW / 0.02⌉ + 13;<br>&nbsp;&nbsp;– tail: at most 20 disagreements in the last 1,000 bars, so n_L ≥ 1,000 + (the later bar after the 21st-latest disagreement).<br>• **Tools follow-up (S12):** `t5/t5_eval.py` (`pair`, `milestone`, `dscontrols`) takes the declared data file and compares F's bar count with its row count. On a cut it returns NOT APPLICABLE for the tail and the cap, under an exit status of its own (never PASS's), and prints the break-evens. | **The break-evens, re-derived** from the re-reviewer's 4,000-bar ring outputs. The full-file runs have the same disagreement bars (STEP_LOG S10 fix; checked here on the full file at skip 1,009).<br>• "Target ▼ price [L1]", skip 1,000: nonW 74, so the cap needs n_L ≥ 74/0.02 + 13 = 3,713. The 21st-latest disagreement is at later bar 2,276, so the tail needs n_L ≥ 3,277. The cut gives 3,000.<br>• Skip 1,009: nonW 65 → 3,263; tail 3,268. The cut gives 2,991.<br>• "DOL Price": nonW 56 → 2,813, tail 2,370 (skip 1,000); 48 → 2,413, tail 2,361 (skip 1,009).<br>These match the re-reviewer's figures.<br>**Why no length.** The non-W count and the episode positions are properties of the chart's history, and there is no age cap (R-67 and R-69 rejected one). For any fixed length L, a chart whose P episodes hold more than 0.02·(L − 13) bars defeats it.<br>• A length taken from the rule's own constants guarantees nothing: 0.02·(n − 13) ≥ 20 gives n ≥ 1,013, which every tail run already meets.<br>• A length that clears ES 5m (≥ 3,713) would be fitted to ES 5m's 74 bars.<br>• P6-S1's 10,573 exists for W_cal, not for the cap, and it would remove NQ 1h (6,271 bars) from every Phase 5 milestone.<br>**Why the full files.** The fork came from a dataset chosen after a result (R-102). The full files are fixed before any run, so no choice is left, and they hold all the history the gate has. DEV-50 already names them for the cap; this row adds the tail, the carrying classes and NOT APPLICABLE.<br>**Not a relaxation.** A reading is removed only where DEV-50 never defined it, and NOT APPLICABLE cannot pass. R-67's own 3,400-bar runs and S10's 4,000-bar runs stay design evidence: their control outcomes rest on unattributed disagreements, not on the tail or the cap, and they bind nothing. | R-67, R-94 (C3), R-95 (cite this row); R-68 and DEV-49's markers (carry it); S12 (tools), S14, S20 (BUILD_PLAN cards); `t5/t5_eval.py`; VP DEV-55 |
 | R-104 | Issue C (1)-(3), hardening of the ring class: (1) `t5_eval.ring_eval` takes b from its caller (`--ring-from`); (2) nothing checks η* presence against target presence, although Σ is built from the target plot and the ring from η*; (3) `behavioural/S10.sh` (line 359) prints "last attributed bar ≤ last Σ slot + 499" with no class. | **All three are adopted, as tools work owned by S12 (no `.pine` change).**<br>• **(1) b is derived, never passed.** The ring class derives b from the pair's declared prior-cell static clause (R-100: `ref_s10_prior.prior_cell_static` on the declared symbol, TF and H) and its skip:<br>&nbsp;&nbsp;– NONE: b = 1,013 at any skip;<br>&nbsp;&nbsp;– RESEARCH: b = 1,349, only with skip ≥ 1,000 and on a file whose R-61 bound is stated (ES 5m).<br>A RESEARCH pair with skip < 1,000, or on a file with no stated bound, is refused as an input error (never PASS; R-61). A `--ring-from` that is given must equal the derived b, or it is an input error.<br>• **(2) A presence check, gated inside C1.** On every warm engine bar of each run (u ≥ 513 by the run's own count, engine flag set), for each side σ, η*_σ,u is present if and only if "Target σ price [L1]" is not na. Any bar with η* and no target, or a target and no η*, fails the pair, and the bars are reported. Measured on S10's unmodified runs (the re-review's scratch runs, both sides): 0 / 0 on NQ 1h at skips 0 and 250 and on the full ES 5m file at skips 0 and 1,009 (5,758, 5,508, 16,273 and 15,264 warm engine bars).<br>• **(3)** The printed "last attributed bar ≤ last Σ slot + 499" follows from C1 and C4 (R-105). Every ring report from S12 on labels it "reported (implied by C1 and C4)". `behavioural/S10.sh` is not edited again: its recorded SHA-256 stands, and the line never fed its exit status.<br>• **Unit tests (S12):** b derived for NONE and for RESEARCH at skips 1,000 and 1,009; refused for RESEARCH at 250 and for a mismatched `--ring-from`; η* without a target fails; a target without η* fails; R-105's sentinel cases.<br>• From S14 on, the ring class runs only in this hardened form. SUT-R and `start_point_check.py` apply (2) to R-96's exports. (1) is Phase 5's alone: P6-S1 compares the last 1,000 bars (DEV-53). | (1) A caller-passed b lets a wrong bound pass silently (1,013 on ES 5m, for example). b is fixed by R-24, R-61 and R-100's declared input, so the tool can derive it and refuse what R-61 does not cover.<br>(2) Σ reads the target plot and the ring reads η*. C2 ties η* to the exported distance (its na check), but nothing tied either one to the target plot. An export that dropped η* and the distance while it still showed the target would pass C1 and C2, and Σ would no longer describe the ring. The check is exact, and it holds on every S10 run measured.<br>(3) A consequence printed like a check reads as a second gate. | `t5/t5_eval.py` (`ring_eval`, `evaluate_pair`), `t5/test_t5_eval.py`; S12 (BUILD_PLAN card), S14, S20; R-94 (cites this row); VP DEV-53 C1 and b (DEV-55); `phase6/tools/start_point_check.py` (follow-up, (2) only) |
 | R-105 | Issue C (4), what PC-DS5 detects: PC-DS5 is named for the clause "no-sigma" (an unattributed DS bar whose ring holds no Σ slot). That clause can fire only on a pair that already fails: PC-DS5 also fails C1, and PC-DS1, PC-DS4 and PC-DS6 also show no-sigma bars. So the clause is not specific to PC-DS5's defect, and the window assert ("every DS difference at j ≥ b has a Σ slot in [j − 499, j]") cannot be reached by a planted Pine defect while C1 and C4 hold. Does this need a better control or a changed clause, or is it acceptable as stated? | **A changed clause, and no new control.**<br>• **The window property is a theorem of C1 and C4.** Take j ≥ b with DS_F(j) ≠ DS_L(j) on side σ.<br>&nbsp;&nbsp;– C4 gives DS_F(j) = the brute force over the hybrid ring of j. C1 on L gives DS_L(j) = the brute force over L's ring of j. The ranked value is slot (j, σ), which is inside the ring (R-101).<br>&nbsp;&nbsp;– So the two rings differ in some slot of [j − 499, j] (either side, in value or presence).<br>&nbsp;&nbsp;– The hybrid ring differs from L's only on Σ slots, so a Σ slot lies in [j − 499, j]. ∎<br>No Pine defect can break the window assert, or leave a no-sigma bar, while C1 and C4 hold, so no planted control can be specific to it.<br>• **Reclassified.** The window assert and the no-sigma count are checker sentinels, like R-101's raw / nine-digit split. They still fail the pair. If one fires while C1 and C4 hold, the report names a checker defect. Their tests are unit tests with a faulty checker (a substitution set that differs from Σ), not planted controls.<br>• **PC-DS5 is named for C1.** It already fails C1 on all three pairs, because η* is exported on bars whose slot the ring never received. Its no-sigma bars are reported. It is kept: it is the only C1 control that plants a missing push (PC-DS1…PC-DS3 plant order, rank and window).<br>• **No better control is needed.** Every form of "DS moved with no target in the ring" meets a gated clause:<br>&nbsp;&nbsp;– an exported η* that the ring lacks fails C1;<br>&nbsp;&nbsp;– η* exported na while the distance is shown fails C2's na check;<br>&nbsp;&nbsp;– η* and the distance both na while the target is shown fail R-104's presence check;<br>&nbsp;&nbsp;– a start-dependent push also fails C4.<br>• **Control stage.** A control is detected when its pair fails with its named clause (C1, C2, C3, C4 or R-104's presence check) among the failing ones. R-94's other branch ("an unattributed DS difference at j ≥ b where the twin has none") stays as a report: unattributed differences exist only on a failing pair, so the branch adds no detection.<br>• **Tools follow-up (S12):** `t5/mk_controls.py` gives PC-DS5 the clause "C1", and `t5_eval` labels the sentinels. | The re-reviewer's reading is right, and the proof makes it exact. A clause that fires only on a pair that already fails cannot be what detects a control, so naming it for PC-DS5 overstated what the control stage covers. Naming C1 states what the control proves. A Pine control aimed at a theorem would test nothing. The specificity that matters is per clause, and each clause has its own control: C1 (PC-DS1…PC-DS3 and PC-DS5), C4 alone with C1 at 0 (PC-DS4), and C4 through unattributed targets (PC-DS6). | `t5/t5_eval.py` (sentinel labels, `dscontrols`), `t5/mk_controls.py` (PC-DS5's clause), `t5/test_t5_eval.py`; S12 (BUILD_PLAN card), S14, S20; R-94 (cites this row); R-101 (the same sentinel class); VP DEV-53 (DEV-55) |
+| R-106 | **User decision, 2026-12-16 (about 21:50 UTC), superseding binding decision 1:** "u dont neeed to show buy sell only the DOL needed to show". The user's answers: (a) BUY/SELL **"Remove completely"** (markers, stop and reward-to-risk maths, track record); (b) chart default **"DOL only"** (only the DOL target shows; cone, expected path, sessions, structure, liquidity map, imbalances and the table stay in settings, OFF by default). Decision 2 stands (bias table OFF, one-click Classic look). Decision 3's marker colours have nothing left to colour. What is removed, what stays, where do the open obligations go, what exactly does the default chart show, and what are the budgets? Also the S11 writer's ruling request: the start-point class of the M20 plots, now that S14 is removed. | **1 · Removed** (not built; the ARCH text stays, marked "REMOVED by R-106"):<br>• **M23 Signal Engine, all of it** (§12, §6.3 signal machine, §9.5): the Q± checks and reason codes N0-N19; persistence (the marked-level set, the 6-bar cooldown); the BALANCED confirmation (E16 A.6) and the N17 HTF abstention; the live scenario; markers, outcome tags and traces; the status line; the plan and invalidation lines; `Scen`, `Marker` and `Trade`; O7; the marker, mirror and placebo ledgers; the verdict; the §12.7 marker text and tested record; the input "Range needed for markers".<br>• **M22 Risk Assessment, all of it, with no piece kept** (§11): the structural stop; costs (presets, Manual, group ③, the thin multiplier); CRR, CRR′, CRR′fix, CMR, CMR_H, R:R, break-even, drag and gap_R; survival N(k); `tradeState`; sizing basis; the costs data-quality subsystem; the Detailed tradeability row. Every M22 output fed M23 or a marker display (§3.1 row 22).<br>• **M19 Setup Engine** (never built): its tags are trade-setup reason codes (spec Part XI), with weight 0, read only by marker and Detailed explanations (§3.1 row 19). No DOL output reads them.<br>• Alert classes 1-7; data-window plots 1, 2, 11, 12 and 17; the "(not an edge)" alert wording; §22.1 Q1-Q3 (moot).<br>• Rulings, or parts of rulings, that govern only removed parts stay as history and bind nothing: R-42…R-48, R-52, R-59, R-65, R-88; the M22 and M23 parts of R-26, R-27, R-49 (plots 11-12), R-66, R-72, R-74 (costs), R-75, R-76, R-83, R-85 (`evTierB`, N4, POOR/MARGINAL), R-86 (the N6 validity flag), R-90 (status texts N4/N11, plan lines, outcome tags) and R-92. Their M01, M09, M12, M14, M17, M20 and M24 parts stand. VALIDATION_PLAN DEV-49 is superseded (DEV-56).<br><br>**2 · Kept:**<br>• M01-M18, M20 and M21 as built or carded.<br>• M17 keeps FAST/BALANCED. The mode now sets only the within-side challenger (1 or 2 bars, `N_CH`; §8.3, §17.1). The mode tooltip loses its marker text.<br>• M18 stays as context readouts. `f_Ac(side)` has no consumer left; S20 removes it.<br>• M20 (path, cone, coverage) is OFF by default, and the path is always grey.<br>• M21/S12: every item of the S12 card was checked, and none is marker-only. The rule "'%' only with K4 or R" now has the coverage readout as its only R.<br>• M14 events (class 13, the Detailed events row, the events subsystem).<br>• M24 classes 8-15 + the provisional sweep (item 6).<br>• M25 Clean, Classic and Detailed (items 5 and 7).<br>• M26 Debug without the ledgers row; the random-level baseline; the invariants.<br>• S20 hardening with R-96, R-97, R-100 and R-102…R-105.<br><br>**3 · Re-homed** (owner step in brackets; the full list is BUILD_PLAN S12-S20):<br>• S15's removal of v2 `Trial`, `f_openTrial`, `f_step`, `f_book` → [S12], with the rest of the v2 accuracy ledger. That is `openT` with its edge updates in M04 and M07, `stN`…`dHit`, engine steps 2 and 20, `useLedger`, `warmup`, the group "Accuracy Engine" (it trips L-WORDS) and the plot "Ledger hit rate [R]".<br>• S15's L-WORDS switch-on → [S16]. `lint_apex.sh --step 16` already blocks (its `on=15`), so no tool change is needed.<br>• S14's milestone → [S16], which carries:<br>&nbsp;&nbsp;– T5 on the target plots (R-67, R-68, R-93) with the controls on the whole files (R-102);<br>&nbsp;&nbsp;– the tail and cap reading (R-103) and the hardened ring class (R-104, R-105) for DS (R-61, R-94);<br>&nbsp;&nbsp;– K4 NOT RUN on SUT-P datasets (R-95);<br>&nbsp;&nbsp;– vState and Vol percentile tail-only (R-31, DEV-47);<br>&nbsp;&nbsp;– items 8 and 9;<br>&nbsp;&nbsp;– S9's carried residual 4 (PC-1 detects only on ES 5m) recorded;<br>&nbsp;&nbsp;– user compile checkpoint 2.<br>• S13's and S14's M14 additions (R-85 `evTierB`, the N4 name and minutes; R-86's shock-validity flag) → dropped. Class 13 reads M14's `evT`/`evPtr` timing directly [S16]. The unused `evEntry1`, `evEntry2` and `evPack` go [S16].<br>• S11's "grey until S17's scenario colour" → [S17]: grey for good.<br>• The S11 D2 bullet ("Range needed for markers = Full", deferred to S14) → dropped.<br>• M12's `thinWin` and break plan (`brkN`, `brkK`, `brkType`, `brkT`, `noTpl`) keep their only remaining readers, the registry rows FX_THINW and FX_BRK (weight 0, Debug). `tickVal` and `dqTV` (cost-only) go [S17].<br><br>**4 · Defaults.** ② Show: **the DOL target ON; everything else OFF.** Display = Clean, Look = APEX, bias table OFF; Classic stays one click (the zone, glow, tether, label, bias table and iFVG of §13.2). The built defaults that contradict this are re-specified for S17: `showIFVG` true → false, `showTable` true → false, and the path, cone and path-end label (drawn unconditionally since S11) move behind ② toggles that default OFF.<br><br>**5 · The Clean default, exactly ("DOL only"):**<br>• **Which target:** the shown DOL `dolLv` = T of `m17.czSide`, the rule of R-19 as S10 built it, the same for Clean and Classic:<br>&nbsp;&nbsp;– the leading destination is shown;<br>&nbsp;&nbsp;– another leading side takes over after 2 consecutive engine bars, at once when nothing is shown or the shown side has no T;<br>&nbsp;&nbsp;– with no leading side, the shown side is kept while its T exists.<br>• **Drawing (APEX look):**<br>&nbsp;&nbsp;– a point level: 1 dashed line, width 2, from its anchor (`f_x`) to x0 + 20, in the side colour;<br>&nbsp;&nbsp;– a zone: 1 box over [bottom, top] from its anchor to x0 + 20, dashed border, fill at 92% transparency.<br>• **One persistent label** (setters; x0 + 20; built from the last confirmed engine bar, §4.3):<br>&nbsp;&nbsp;– line 1: "DOL ▲ <name>" (buy-side) or "DOL ▼ <name>" (sell-side);<br>&nbsp;&nbsp;– line 2: "<d> ATR [L2] · DS <n> (rank) [K2·L4]", d to 1 decimal; before the DS ring holds data, "DS — (rank warms up)";<br>&nbsp;&nbsp;– line 3, only while `k4On` for O1 at H: "PoT(<H>) <p> ±<h> [K4·L4]" through `f_fmtProb`, never K3;<br>&nbsp;&nbsp;– "Reached ✓ [L1]" for 3 engine bars after the shown target trades through by one tick (R-90);<br>&nbsp;&nbsp;– "live · provisional" only when the opt-in provisional tag is on (§15 rule 8);<br>&nbsp;&nbsp;– a data-quality line only when the worst subsystem is not OK, in the chip's words ("○ warming 412/513 [L1]", "◐ event risk unknown"). Clean has no separate chip.<br>• **Tooltip:**<br>&nbsp;&nbsp;– price [L1];<br>&nbsp;&nbsp;– "Draw Score: this level's rank among this chart's recent targets by reach prior; not a probability [K2·L4]";<br>&nbsp;&nbsp;– the formation date and age, with the first-bar disclosure when needed (R-69);<br>&nbsp;&nbsp;– "The nearer liquidity, not a direction call: in testing, price moved toward the nearer level about half the time (E3 H1b) [L4]";<br>&nbsp;&nbsp;– the other side's best target and its distance [L1, L2];<br>&nbsp;&nbsp;– the cause of the last target change from `tgtChgWhy` (reached, swept, replaced, left the band, removed) [L1];<br>&nbsp;&nbsp;– "Not a trade signal."<br>&nbsp;&nbsp;It contains no "%".<br>• **No target:** the grey label "DOL: no target within 6 ATR [L2]" at the last close, with no line.<br>• **Side colours** (an architect choice that reuses decision 3's palette): buy-side green #00C853 and sell-side red #FF1744; the option Blue / Red gives #2962FF / #FF1744.<br>• **OFF by default, each with its ② toggle:**<br>&nbsp;&nbsp;– the other-side target (the same drawing at 60% transparency);<br>&nbsp;&nbsp;– the forward path with its end label, always grey #8A8F98, dotted, width 2, "no-drift scenario · not a forecast"; R-90's style constant stays 0, and the "✕ invalidated" style is removed;<br>&nbsp;&nbsp;– the 80% cone;<br>&nbsp;&nbsp;– the bias table;<br>&nbsp;&nbsp;– session levels and HTF levels;<br>&nbsp;&nbsp;– structure labels;<br>&nbsp;&nbsp;– the liquidity map (the candidate-pool lines);<br>&nbsp;&nbsp;– imbalance boxes (FVG, OB, iFVG);<br>&nbsp;&nbsp;– ghosts.<br>• **Lifecycle:** the target ends when it is reached, swept, replaced by the hold, out of the 0-6.6 ATR band, or removed by the lifecycle. There is no time expiry (E6 B.6).<br><br>**6 · Alerts (M24):** 8 `alertcondition`s (classes 8-15), one bundled `alert()` per confirmed bar, and the opt-in provisional sweep (`alert()` only).<br>• Class 8, "New DOL target": the shown target's key or side changes. ON.<br>• Class 9, "DOL target reached": the shown target trades through by one tick. ON.<br>• Classes 10-12 (sweep, reclaim, accepted beyond; DOL §5.4, R-51, R-92). OFF.<br>• Class 13, tier-A event ahead (R-85's timing). OFF.<br>• Class 14, "Data quality warning": on an engine bar, the worst subsystem becomes DEGRADED or BLOCKED after being OK or WARMING. OFF. R-74's BLOCKED-only trigger would now fire almost never, because only a non-standard chart is BLOCKED.<br>• Class 15, new iFVG. OFF.<br>• **Messages:**<br>&nbsp;&nbsp;– decisive words first;<br>&nbsp;&nbsp;– "not a trade signal", never "edge" wording;<br>&nbsp;&nbsp;– the type tag;<br>&nbsp;&nbsp;– prices via `format.mintick` with no thousands separator, U+2212 for minus, ATR to 1 decimal, the New York clock;<br>&nbsp;&nbsp;– the formation date (R-69).<br>&nbsp;&nbsp;Example: "APEX DOL ▼ new target · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 · 1.8 ATR [L2] · not a trade signal".<br><br>**7 · Classic and Detailed:**<br>• Classic = §13.2 on the shown DOL, with the scenario branch removed.<br>• Detailed adds:<br>&nbsp;&nbsp;– the info table (volatility, events, the range check with its Wilson interval, history start), with no checks or tradeability rows;<br>&nbsp;&nbsp;– the top 3 per side;<br>&nbsp;&nbsp;– session and HTF levels;<br>&nbsp;&nbsp;– ghosts of target outcomes (pool 12);<br>&nbsp;&nbsp;– K3 and first-touch tooltips;<br>&nbsp;&nbsp;– volume context;<br>&nbsp;&nbsp;– the open-volatility note.<br>• Detailed has no invalidation line, outcome traces or setup tags.<br><br>**8 · M20 start-point class (option (c) of the request):**<br>• **Class:** the M20 ring displays (Range q10/q90 at H, and the band, q·H, M_Hg and EM_H where exported or probed), the status code, Range coverage and the count plots (ring sizes, coverage counts, FQS) are **tail-only**: ≥ 98% agreement over the last 1,000 bars.<br>• **When the tail binds:** only on a pair whose later run, at the first bar of the tail window, has every tercile's k = H ring full (W_g = 33·H values) and has been full for at least N_cov·S + H bars (N_cov = ⌈25·H/S⌉). Both are read from the later run's exported counts.<br>• **Otherwise NOT RUN:** the agreement is reported and never counted as passed, as DEV-48 does for K4.<br>• **Evidence seen** (disclosed): the S11 writer's `ref_s11_cone` runs.<br>&nbsp;&nbsp;– NQ 1h full, skip 250: tail 0.267-0.958 and 0.000 on the count packs;<br>&nbsp;&nbsp;– ES 5m, skip 1,000: 1.000 on every column; last differing later bar 6,898 / 8,165 / 5,271.<br>• **Result of the rule:** NQ 1h at H = 60 is NOT RUN, and ES 5m binds.<br><br>**9 · `DOL side −1/0/+1 [K2·L4]`** (new data-window plot 1: the side the Clean view shows) is in the target class (R-67).<br>• **Attributed** only as carried hold state: the latest bar i ≤ j where either side's target (price or presence) differs between the runs is R-67-attributed, **and** replaying R-19's hold from i on each run's own probe `leadSide` and target presence reproduces both runs' exported value on (i, j].<br>• **Otherwise unattributed:** the 2·H rule applies.<br>• **Probe:** it adds `leadSide`, `czCh` and `czChSide`.<br>• **Planted control PC-CZ1:** the hold length reads `bar_index` parity (2 or 3 bars). It must FAIL with every target agreeing.<br><br>**10 · Budgets:**<br>• Plots: 14 data-window plots (§13.6 as amended) + 8 `alertcondition`s = **22 of 64**. The transient cap is **42**, the probe budget ≤ 42 (DEV-56), and the total stays ≤ 64 at every step.<br>• Requests unchanged: 8 calls, 60 elements.<br>• Drawings, worst case ≈ 76 lines / 41 boxes / 54 labels / 2 polylines (§16.3).<br>• Per-bar work ≈ 5.7 k average and ≈ 10-12 k worst (§16.4; code count, NOT measured).<br>• Inputs ≈ 66 (§17.5).<br>• Memory: the ledger rings and the marked-level set go (§6.4).<br><br>**11 · Honesty rules unchanged** for everything kept: typed numbers; one "%" formatter; L-tags; no L5 words. With no verdict builder, L-WORDS allows "edge" only in its listed negations, and DOL texts say "not a trade signal". | The user owns the scope. The decision removes a feature and adds no claim. Removing M22, M23 and M19 whole is cleaner and safer than keeping pieces: every output of theirs fed a marker or its explanation (§3.1 rows 19, 22, 23), and a lone stop line or cost chip would read as trade advice without the record that qualified it. The DOL chain (M04-M07, M09, M17, M20, M21) reads nothing from them (§3.2), so no kept output changes value. "DOL only" is read strictly: one target, one label, and every extra one toggle away; Classic stays one click (decision 2). The M20 rule follows from the ring construction, not from the measured numbers: a ring that has not been refilled since the later start cannot agree by design, so gating it would fail every short file, and passing it would claim what was not tested. NOT RUN is the honest state, as DEV-48 is for K4. The `DOL side` rule keeps the main Clean output strict while allowing only what R-19's 2-bar hold carries. | Header decisions; §0 items 7-10; §3.1 rows 19, 22-25; §6.1, §6.3, §6.4; §7.4; §9.1, §9.5; §10.1 (O7); §11; §12; §13.1-§13.6; §14; §15 rules 12, 14-16; §16.2-§16.4; §17.1, §17.5; §19.1, §19.2; §22.1; §23; BUILD_PLAN §1-§4, S11 (one note), S12-S20; VALIDATION_PLAN DEV-56 (DEV-49 superseded); SPEC_RECONCILIATION §2; notes in APEX_FEATURE_REGISTRY, APEX_DOL_SPECIFICATION, DOL_V2_MIGRATION, APEX_FORECASTING_SPECIFICATION, APEX_MATHEMATICS, EVIDENCE_LEDGER; the S11 ruling request (STEP_LOG) |
 
 ---
 
@@ -1789,6 +1824,8 @@ Where the evidence is silent, the ruling takes the more conservative and more ho
 
 ### 22.1 For the user (three; defaults chosen so the build can proceed)
 
+> **R-106:** all three questions are moot after the user decision of 2026-12-16 (no markers, no cost check, no sizing). Q1's Classic preset scope is answered by R-106 item 5: the extras default OFF in both looks. With no event list, the DOL label shows "◐ event risk unknown" in Clean as a data-quality line; nothing is blocked.
+
 1. **Classic preset scope.** Should "Classic DOL look" keep the markers, path, cone and status line ON (default here: they are spec-required outputs and markers are rare), or restore the old look exactly (markers and path OFF, the status in the table's last row)?
 2. **Default sizing basis.** Should the cost check assume risk-based sizing (CRR = costs ÷ stop, default here) or a fixed number of contracts (CRR′_fix = costs ÷ a typical 1.9-ATR stop, E12 C2's translation; §11.2)? This matters for prop traders on fixed-contract micros. It changes which bars are blocked for costs (E12 R10).
 3. **Empty event list.** With no events pasted, should markers carry "events: unknown" and still appear (default here), or be blocked until a current list is entered?
@@ -1814,17 +1851,17 @@ Where the evidence is silent, the ruling takes the more conservative and more ho
 |---|---|---|---|---|---|
 | R-1 | Total execution time exceeds the plan limit on 20k-40k-bar 1m charts (the engine now runs on every bar) | medium | the script does not load | the §16.6 ladder; never `last_bar_index` | P6-R1 (user Profiler) |
 | R-2 | Compiled size or 1,000 variables per scope exceeded | medium | compile failure | locals inside the engine scope; drop research layers first | user compile |
-| R-3 | Over-gating, the "dead indicator": costs block 1m-5m; NORMAL needs ≈ 5,100 bars; most non-preset symbols are INCOMPLETE; the per-level rule | high | the user sees a grey chart | PROVISIONAL default; the status line always says why; the first-run chip says how to enable costs | P6-M2 |
-| R-4 | Under-gating on 1h, where costs rarely bind (POOR on 2-14% of bars) | medium | not "rare" | per-level rule, Approaching, cooldown | P6-M2 |
-| R-5 | Nearest-pool geometry is worse than random (E17 T6 1h; E16 R10 X3 on BTC) | medium | markers subtract value | the placebo ledger shows it on the chart; the kill rule | P6-M1 |
-| R-6 | Green still reads as "buy" | inherent to user decision 1 | users trade a negative-expectancy class | "not an edge" in visible text and alerts; outcome tags; the record beside the placebo | user feedback |
+| R-3 | *(R-106: the cost and marker parts are moot; the K4 gate part stands)* Over-gating, the "dead indicator": costs block 1m-5m; NORMAL needs ≈ 5,100 bars; most non-preset symbols are INCOMPLETE; the per-level rule | high | the user sees a grey chart | PROVISIONAL default; the status line always says why; the first-run chip says how to enable costs | P6-M2 |
+| R-4 | *(REMOVED by R-106)* Under-gating on 1h, where costs rarely bind (POOR on 2-14% of bars) | medium | not "rare" | per-level rule, Approaching, cooldown | P6-M2 |
+| R-5 | *(REMOVED by R-106: no markers)* Nearest-pool geometry is worse than random (E17 T6 1h; E16 R10 X3 on BTC) | medium | markers subtract value | the placebo ledger shows it on the chart; the kill rule | P6-M1 |
+| R-6 | *(R-106: green now colours the buy-side target; the DOL label and alerts say "not a trade signal" and "not a direction call")* Green still reads as "buy" | inherent to user decision 1 | users trade a negative-expectancy class | "not an edge" in visible text and alerts; outcome tags; the record beside the placebo | user feedback |
 | R-7 | "DS 74" read as 74% | medium | misplaced confidence | the word "rank" is visible; no "%"; tooltip | UX review |
 | R-8 | TradingView differs from PineTS (`time_close(htf)`, negative `bars_back`, the 4h anchor, `alertcondition` gating, rollback) | medium | wrong boundaries or repaint | no logic depends on OT §5 R-13 constructs (negative `bars_back`, `time_close(htf)`, `time(tf)`/`timeframe.change(tf)` on intraday HTFs); periods from `time[1]` | Bar Replay (user) |
 | R-9 | Garbage collection deletes active objects | low | the target vanishes | caps ≤ 80%; owner-held handles; Debug counters | T10 |
 | R-10 | The validator passes code that does not compile | high per build | wasted compiles (3 warnings → a 1-hour ban) | PineTS transpile; small steps; desk review for types | user compile |
 | R-11 | A pending R10 verdict reverses a dependency | low | text or defaults change | §19.1 isolation | ledger §5 |
-| R-12 | The Classic table contradicts a marker | medium | confusion | tooltips on both | UX |
-| R-13 | Tooltips not reachable on mobile | unknown | phone users miss the record | status line and alerts carry the honesty words | Q (mobile check) |
+| R-12 | *(REMOVED by R-106)* The Classic table contradicts a marker | medium | confusion | tooltips on both | UX |
+| R-13 | Tooltips not reachable on mobile | unknown | phone users miss the record | status line and alerts carry the honesty words (*R-106: the DOL label and alerts carry them*) | Q (mobile check) |
 | R-14 | Users with different loaded history see different learned numbers | medium | disagreement | bounded windows; n printed | P6-S1 |
 | R-15 | Universality unproven (no FX, equity or options data) | certain | unvalidated markets | the OTHER class stays on p₀ + OE50 with "unvalidated market" in K3 tooltips | DATA_CATALOG |
 
@@ -1832,9 +1869,9 @@ Where the evidence is silent, the ruling takes the more conservative and more ho
 
 | # | If Phase 6 or the user shows … | then … |
 |---|---|---|
-| W1 | the marker ledger is worse than the placebo beyond −0.02 R on CME (P6-M1) | markers default OFF on that TF group, and the user is told before release |
+| W1 | *(REMOVED by R-106)* the marker ledger is worse than the placebo beyond −0.02 R on CME (P6-M1) | markers default OFF on that TF group, and the user is told before release |
 | W2 | users read the flat path as broken, or ask for a slope | reopen the sloped bridge as an opt-in, never the default, with its realised record on the line |
-| W3 | BALANCED emits ≈ 0 markers per 2,000 bars on 5m-15m CME with typical history | adjust the range requirement or persistence (never the cost check), then re-measure on a fresh period |
+| W3 | *(REMOVED by R-106)* BALANCED emits ≈ 0 markers per 2,000 bars on 5m-15m CME with typical history | adjust the range requirement or persistence (never the cost check), then re-measure on a fresh period |
 | W4 | the K4 gate false-labels > 2% (P6-P1), or never opens on calibrated 1h streams with ≥ 10,000 bars | re-tune the gate inside the pre-registered P1, never by eye. (RT_math: the gate as first written, with "no proven bias" cell clauses, false-labelled 72-99% of one-tercile/one-session ±0.10 streams in a zero-drift simulation; no W_cal or hysteresis value can repair that, which is why §10.5 (e)/(e′) are now equivalence clauses) |
 | W5 | live cone coverage < 0.74 at n_eff ≥ 25 on fresh data | label that pool "≈ x% observed", or widen by a documented factor |
 | W6 | E2's or E17's R10 reverses a finding | the tested-record text and the horizon rules change |
