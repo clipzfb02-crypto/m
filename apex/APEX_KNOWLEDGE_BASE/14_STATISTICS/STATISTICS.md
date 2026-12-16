@@ -16,6 +16,13 @@ template). Control document: `00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md`.
 difference): `apex/APEX_ARCHITECTURE.md` **[ARCH §n, A-n, R-n]**, `apex/APEX_MATHEMATICS.md` **[MATH §An, F-n, EX-n]**,
 `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` **[LEDGER row n, C-nn]** and `33_VALIDATION/VALIDATION_PLAN.md` **[VP id]**.
 
+**Status after ARCH §20.2 R-106 (user decision 2026-12-16).** This document was written before R-106, which removes
+BUY/SELL completely: M19 Setup, M22 Risk Assessment and M23 Signal Engine are not built (markers, the scenario, the
+O7 marker/mirror/placebo ledgers, their R rates and the marker-vs-placebo verdict F-65 to F-67, the shock-window
+marker block, stop, costs, CRR, CMR, break-even and survival F-58). M20's path and cone are OFF by default and always
+grey, and the cone coverage self-check is the only R number left. Lines below that name those modules or objects as
+consumers are kept for the record and marked **REMOVED by R-106**; ARCH governs.
+
 **Companion documents (cross-referenced, not repeated):**
 - `15_PROBABILITY/PROBABILITY.md` **[KB15]**: proper scores, calibration metrics, the K3 → K4 gate. This document owns
   the interval and dependence arithmetic the gate uses; KB15 owns what the gate decides.
@@ -97,7 +104,7 @@ coverage, which also measures how much the engine's block variance under-states 
   normal-mixture confidence sequence u(v) (§7; MATH §A8), the IRLS calibration slope (F-52), the ECE noise floor
   (F-54; KB15).
 - **M23 Signal Engine:** R rates with the deff-adjusted Wilson interval (F-66) and the marker-vs-placebo confidence
-  sequence (F-67).
+  sequence (F-67). **REMOVED by R-106.**
 - **M26 Debug:** readouts of n, n_eff, deff and the ECE beside its floor.
 - **Offline only:** the validation harness and `apexstats` (E5; VP), which decide what enters the engine (§9, §11).
 - **Not fed:** M18 direction. No statistic in this folder is ever presented as a directional forecast (C-14; KB20 §2).
@@ -347,7 +354,7 @@ P6-P1 measures the gate's false-label rate with the block variance as built; the
 inside that simulation, so it is accounted for if P6-P1 passes. No separate test is needed.
 
 ### J. APEX integration
-M21 (deff, V, n_eff), M23 (Wilson on n_eff, verdict CS), M20 (coverage on n_eff = count·S/H). INCLUDE-CORE.
+M21 (deff, V, n_eff), M23 (Wilson on n_eff, verdict CS; **REMOVED by R-106**), M20 (coverage on n_eff = count·S/H). INCLUDE-CORE.
 
 ### K. Sources
 Kish (1965) [EDU, unverified]; Newey & West (1987); Hansen & Hodrick (1980) [PR, unverified]; Cameron, Gelbach & Miller
@@ -413,7 +420,7 @@ VP-D4 uses Wilson on n_eff for the cone; P6-M1 uses a fixed-sample interval for 
 monitoring (VP §5). Nothing else open.
 
 ### J. APEX integration
-M23 R rates, M21 K4 interval, M20 coverage readout. INCLUDE-CORE: Wilson on n_eff. EXCLUDE: Wald for displayed rates
+M23 R rates (**REMOVED by R-106**), M21 K4 interval, M20 coverage readout. INCLUDE-CORE: Wilson on n_eff. EXCLUDE: Wald for displayed rates
 (the K4 form is Wald-shaped but protected by its floor and clause (g), above).
 
 ### K. Sources
@@ -429,7 +436,7 @@ Decide whether an observed difference is more than noise, when many differences 
 statistic is watched as data arrive. Separately, decide whether a real difference is large enough to matter. [L2]
 
 ### B. Foundation
-Holm (1979), Benjamini & Hochberg (1995), Benjamini & Yekutieli (2001) [PR, unverified]; Johari, Pekelis & Walsh
+Holm (1979), Benjamini & Hochberg (1995), Benjamini & Yekutieli (2001) [PR, unverified]; Johari et al.
 (2017) on peeking and Howard, Ramdas, McAuliffe & Sekhon (2021) on time-uniform confidence sequences [PR,
 study-verified]; Ge & Liu (2026) for dependent-data confidence sequences [PRE, study-verified, abstract only].
 
@@ -454,15 +461,15 @@ Atlas 11 §3.22 (m = 55 simulated null tests), study calib_ml (peeking), LEDGER 
 RT_math gate simulator (MATH B12.3).
 
 ### F. Implementation
-Offline: `apexstats` Holm/BH (E5). On the chart: only confidence sequences (gate, drift audit F-51, verdict F-67); no
+Offline: `apexstats` Holm/BH (E5). On the chart: only confidence sequences (gate, drift audit F-51; the verdict F-67 is REMOVED by R-106); no
 p-value is displayed (atlas 11 rank 21).
 
 ### G. Reliability — results
 | Procedure | Result | Source |
 |---|---|---|
-| Unadjusted, m = 55 null tests | FWER 0.922 | [atlas 11 §3.22] |
-| Holm | FWER 0.046-0.048 | [atlas 11 §3.22] |
-| BH | FDR 0.046 | [atlas 11 §3.22] |
+| Unadjusted, m = 55 tests (50 null, 5 true at z = 3.5) | FWER 0.922 | [atlas 11 §3.22] |
+| Bonferroni / Holm | FWER 0.046 / 0.048 | [atlas 11 §3.22] |
+| BH | FDR 0.046 (FWER 0.201, as designed) | [atlas 11 §3.22] |
 | Fixed-α re-testing on a chart (v2 "EDGE") | false edge on 13.5% of 288 no-skill paths | [LEDGER row 171] |
 | Peeking, three look schedules | 10% / 15% / 20% false edges | [study: calib_ml] |
 | Normal-mixture CS, same paths | ≤ 1.4% | [study: calib_ml] |
@@ -482,11 +489,11 @@ gate use the CS, and descriptive VP-D flags use BH q = 0.10 (VP §3).
 P6-P1 (gate false-label rate ≤ 2% FLR_ever) is the decisive test of the sequential design; ρ = 10 is not tuned (§15 Q5).
 
 ### J. APEX integration
-M21 (gate, drift audit), M23 (verdict). INCLUDE-CORE: CS for anything watched over time; Holm/BH offline. EXCLUDE:
+M21 (gate, drift audit), M23 (verdict; **REMOVED by R-106**). INCLUDE-CORE: CS for anything watched over time; Holm/BH offline. EXCLUDE:
 displayed p-values, t-statistics, "significance" badges (atlas 11 rank 21).
 
 ### K. Sources
-Holm (1979); Benjamini & Hochberg (1995); Benjamini & Yekutieli (2001) [PR, unverified]; Johari, Pekelis & Walsh (2017);
+Holm (1979); Benjamini & Hochberg (1995); Benjamini & Yekutieli (2001) [PR, unverified]; Johari et al. (2017);
 Howard et al. (2021) [PR, study-verified]; Ge & Liu (2026) [PRE, study-verified]; [atlas 11 §3.19, §3.22]; [LEDGER row
 171]; [study: calib_ml]; [E1 R10 power]; [MATH §A8, EX-19].
 
@@ -689,8 +696,8 @@ missing tests).
 | Tool | Verdict | Where |
 |---|---|---|
 | ATR-unit price differences; empirical quantiles; percentile ranks; trailing rings | INCLUDE-CORE | M02, M09, M20 |
-| Block variance, deff, n_eff; Wilson on (k/deff, n/deff) | INCLUDE-CORE | M20, M21, M23 |
-| Normal-mixture confidence sequence for anything watched over time | INCLUDE-CORE | M21, M23 |
+| Block variance, deff, n_eff; Wilson on (k/deff, n/deff) | INCLUDE-CORE | M20, M21 (M23 REMOVED by R-106) |
+| Normal-mixture confidence sequence for anything watched over time | INCLUDE-CORE | M21 (M23 REMOVED by R-106) |
 | DM/HAC (uniform kernel for h > 1), Holm/BH, DSR, PBO, purged walk-forward | INCLUDE-CORE offline | VP, KB32 |
 | Robust z (MAD) | RESEARCH-ONLY (documented, no consumer in v1) | — |
 | Finite-sample correction of the cone's quantile levels (§4 D) | RESEARCH-ONLY (hypothesis; §15 Q1) | M20 candidate |
@@ -741,7 +748,9 @@ missing tests).
 
 ## 16. Sources
 
-**Peer-reviewed, search-verified in this session** (generic bibliographic queries only):
+**Peer-reviewed, search-verified in this session** (generic bibliographic queries only; the four below were
+re-checked by generic searches in the Phase 3b verification, 2026-12-16; Kupiec's journal record was confirmed
+through a secondary reference list, the primary record found being the Federal Reserve FEDS 95-24 working paper):
 - Hyndman, R. J. & Fan, Y. (1996). Sample quantiles in statistical packages. *The American Statistician* 50(4),
   361-365. [PR, search-verified]
 - Brown, L. D., Cai, T. T. & DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical Science*
@@ -754,10 +763,13 @@ missing tests).
 **Peer-reviewed, verified by the study or by E5** (status as recorded there):
 - Howard, S. R., Ramdas, A., McAuliffe, J. & Sekhon, J. (2021). Time-uniform, nonparametric, nonasymptotic confidence
   sequences. *Annals of Statistics* 49(2). [PR, study-verified]
-- Johari, R., Pekelis, L. & Walsh, D. (2017), peeking in A/B tests. [PR, study-verified]
+- Johari, R., Koomen, P., Pekelis, L. & Walsh, D. (2017). Peeking at A/B tests: why it matters, and what to do about
+  it. *KDD '17*, 1517-1525. [PR, search-verified 2026-12-16; the earlier print here dropped Koomen. Atlas 13 cites the
+  same group's arXiv 1512.04922, "Always valid inference", by Johari, Pekelis & Walsh]
 - Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. *J. Business & Economic Statistics* 13(3).
   [PR, study-verified]
-- Cameron, A. C., Gelbach, J. B. & Miller, D. L. (2008), cluster-robust inference. [PR, study-verified]
+- Cameron, A. C., Gelbach, J. B. & Miller, D. L. (2008). Bootstrap-based improvements for inference with clustered
+  errors. *Review of Economics and Statistics* 90(3), 414-427. [PR, search-verified 2026-12-16]
 - Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio. *J. Portfolio Management* 40(5). [PR, PDF
   re-read by E5]
 - Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of backtest overfitting. [PR, PDF

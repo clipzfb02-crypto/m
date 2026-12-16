@@ -31,6 +31,16 @@ difference:
 - `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` **[LEDGER row n, C-nn]**;
 - `33_VALIDATION/VALIDATION_PLAN.md` **[VP id]**.
 
+**Status after ARCH §20.2 R-106 (user decision 2026-12-16).** This document was written before R-106, which removes
+BUY/SELL completely: M19 Setup, M22 Risk Assessment and M23 Signal Engine are not built (markers, the scenario, the
+O7 marker/mirror/placebo ledgers, their R rates and the marker-vs-placebo verdict F-65 to F-67, the shock-window
+marker block, stop, costs, CRR, CMR, break-even and survival F-58). M20's path and cone are OFF by default and always
+grey, and the cone coverage self-check is the only R number left. Lines below that name those modules or objects as
+consumers are kept for the record and marked **REMOVED by R-106**; ARCH governs.
+For this document: ARCH §9.5 (scenario lifecycle) is removed, because with no marker there is no scenario, stop line
+or outcome tag; EM_H stays an M20 quantity, but its CMR consumer in M22 is gone. The research results of §8 (E17 B3)
+and every cone, coverage and evaluation result stand.
+
 **Companion documents (cross-referenced, not repeated):**
 - `14_STATISTICS/STATISTICS.md` **[KB14]**: the Hazen quantile and its finite-sample bias (§4); overlapping outcomes
   and the design effect (§5); Wilson intervals (§6); Diebold-Mariano with HAC (§8); overfitting control (§9).
@@ -112,10 +122,10 @@ This document adds four things:
 - **M17 DOL Ranking:** the touch target of the scenario and its K3 reach (KB15 §3, §6). The path never bends toward it.
 - **M21 Calibration Engine:** outcome O6 (cone coverage) is registered there (KB15 §2), but it is scored inside M20's
   own ring.
-- **M22 Risk:** EM_H feeds CMR and the horizon cost check.
+- **M22 Risk:** EM_H feeds CMR and the horizon cost check. **REMOVED by R-106.**
 - **M23 Signal Engine:** the shock window blocks new markers for ⌈H/4⌉ bars after TR ≥ 3·A; the scenario lifecycle
-  ties the path colour to a LIVE marker record (§8).
-- **M25 Visual Layer:** path, cone, invalidation tags, and the wording "80% of closes H bars ahead fell inside this
+  ties the path colour to a LIVE marker record (§8). **REMOVED by R-106** (the path is always grey).
+- **M25 Visual Engine:** path, cone, invalidation tags, and the wording "80% of closes H bars ahead fell inside this
   range".
 - **Offline only:** the evaluation harness (E1, E17, VP) decides whether any path or band change ships (§11).
 - **Not fed:** M18 direction. Structure bias is a description, never a forecast (§2).
@@ -169,12 +179,12 @@ The six targets (FS §1.1; E17 A4):
 
 | Target | Event or quantity | Best tested model | Skill | What APEX shows |
 |---|---|---|---|---|
-| T1 direction | 1{C_{t+H} > C_t} | none beats climatology | none | nothing; path colour = live qualified state only |
+| T1 direction | 1{C_{t+H} > C_t} | none beats climatology | none | nothing; path colour = live qualified state only (R-106: always grey) |
 | T2 touch | pool traded through within H | per-H isotonic or logistic in ln d, lvr | BSS 0.256 (H = 5) → 0.083 (H = 120) | K3 reach; K4 after the gate |
 | T3 first passage | target before invalidation within H | per-H logistic F3 | BSS 0.17-0.26 | race triple, K3 |
 | T4 magnitude | quantiles of abs(z_H) | per-H × tercile empirical (G2) | pinball skill ≥ 0.02 only at H ≥ 40 on 1h/15m | cone; EM_H |
 | T5 path | the realised path vs a drawn path | zero-drift random walk | nothing beats it | flat Expected Path |
-| T6 trade | net R of the scenario as a trade | — | net R < 0 in 32/32 cells | R ledger only |
+| T6 trade | net R of the scenario as a trade | — | net R < 0 in 32/32 cells | R ledger only (REMOVED by R-106) |
 
 ### E. Data
 E17: 17 datasets (CME index and energy futures, NQ long history, BTC) in four timeframe families; WF-dev and an
@@ -182,7 +192,8 @@ untouched TEST split; 8 horizons. E1: CME 5m, CME 1h and BTC 1h pools, holdout.
 
 ### F. Implementation
 - **The firewall (FS §1.2):** no target's result may be cited for another in any string, tooltip or rule.
-- The path's colour is the live qualified state (C-31), never a predicted direction, and the path-end label reads
+- The path's colour is the live qualified state (C-31; R-106: always grey, as no scenario exists), never a predicted
+  direction, and the path-end label reads
   "no-drift scenario · not a forecast".
 
 ### G. Reliability — results
@@ -215,7 +226,7 @@ future drift component (E1 §11.9):
 ### J. APEX integration
 - M20 shows T4 and T5.
 - M17/M21 handle T2 and T3 (KB15).
-- M23 records T6 as R.
+- M23 records T6 as R. **REMOVED by R-106.**
 - M18 direction is not used as a forecast, because no skill exists (C-14). INCLUDE-CORE for the firewall.
 
 ### K. Sources
@@ -255,7 +266,7 @@ smallest expected error out of sample. [L4]
 
 ### F. Implementation
 - One dotted polyline from the last confirmed bar to x0 + H: grey #8A8F98 when no scenario is live; the marker colour
-  and width 3 while one is LIVE.
+  and width 3 while one is LIVE. R-106: OFF by default, and always grey, width 2, dotted (ARCH §9.1).
 - Rebuilt only when its signature changes.
 - No sloped "scenario bridge" in v1 (ARCH §9.1).
 
@@ -532,7 +543,7 @@ abs move is Φ⁻¹(0.75)·σ₁·√H = 0.42156·√H ATR (MATH EX-01).
 ### F. Implementation
 - O(log W) selection from the sorted mirror of z: the order statistics of abs(z) are a merge of the reversed
   negative part and the positive part (F-41).
-- EM_H feeds CMR and the horizon cost check in M22 (ARCH §9.3, §11).
+- EM_H feeds CMR and the horizon cost check in M22 (ARCH §9.3, §11). **REMOVED by R-106.**
 - The fallback cannot decide a marker (FS §3.7).
 
 ### G. Reliability — results
@@ -563,7 +574,7 @@ E17 T4 per family. No live test of EM_H exists beyond the cone's own coverage. Q
 touch formula, not EM_H itself.
 
 ### J. APEX integration
-M20 EM_H, INCLUDE-CORE; it feeds M22. The fallback is INCLUDE-CORE as a labelled "model" readout only.
+M20 EM_H, INCLUDE-CORE; it feeds M22 (**REMOVED by R-106**). The fallback is INCLUDE-CORE as a labelled "model" readout only.
 
 ### K. Sources
 [MATH F-41, EX-01]; [ARCH §9.3]; [FS §3.7, §6.2]; [E17 T4, B4, R10]; [atlas 12 R8-S]; [QM1]; [AG05 §3].
@@ -631,6 +642,9 @@ M20, M21 and M17 are keyed by H: INCLUDE-CORE. Any cross-H table: EXCLUDE.
 ---
 
 ## 8. Scenario lifecycle and invalidation (spec §16.4)
+
+**R-106:** ARCH §9.5 is REMOVED (no marker, so no scenario, stop line, outcome tag or shock-window marker block).
+The E17 B3 results in G stand as research; the F table and the J rows are kept for the record.
 
 ### A. Concept
 A scenario has a defining condition. Once that condition has clearly failed, the scenario must stop being shown as
@@ -700,8 +714,9 @@ New markers are blocked for ⌈H/4⌉ bars after TR ≥ 3·A[1] (N6).
 
 ### J. APEX integration
 - M20/M23/M25 lifecycle: boundary touch only, re-anchor every bar, reason codes for I1-I4: INCLUDE-CORE (C-09).
+  **REMOVED by R-106** except the cone's re-anchoring every bar (M20).
 - Withdraw rules on I1-I5: EXCLUDE.
-- Shock block of new markers: INCLUDE-CORE (N6).
+- Shock block of new markers: INCLUDE-CORE (N6). **REMOVED by R-106.**
 
 ### K. Sources
 [ARCH §9.5]; [FS §5]; [E17 B3, B4 invalidation rules, R10]; [atlas 12 §3.14, R8-S]; spec §16.4.
@@ -917,12 +932,12 @@ Christoffersen (1998); Matheson & Winkler (1976); Diebold, Gunther & Tay (1998);
 
 | Tool | Verdict | Where |
 |---|---|---|
-| Flat Expected Path at the last close; colour = live qualified state | INCLUDE-CORE | M20, M25 |
+| Flat Expected Path at the last close; colour = live qualified state (R-106: OFF by default, always grey) | INCLUDE-CORE | M20, M25 |
 | U3 cone: per-k rings by tercile, Hazen, 8 anchors, re-anchored every bar, status/caps | INCLUDE-CORE | M20 |
 | √k interpolation between anchors | INCLUDE-CORE pending P6-F1 (fallback: anchors only) | M20 |
-| EM_H with its labelled Brownian fallback | INCLUDE-CORE | M20 → M22 |
+| EM_H with its labelled Brownian fallback | INCLUDE-CORE | M20 (→ M22 REMOVED by R-106) |
 | Horizon identity (everything keyed by H) | INCLUDE-CORE | M17, M20, M21 |
-| Boundary-touch invalidation; reason codes for I1-I4; shock block | INCLUDE-CORE | M20, M23, M25 |
+| Boundary-touch invalidation; reason codes for I1-I4; shock block | INCLUDE-CORE; **REMOVED by R-106** | M20, M23, M25 |
 | Live coverage self-check | INCLUDE-CORE as a readout | M20 |
 | FQS | K1 readout, unvalidated | M20, M26 |
 | Finite-sample widening of quantile levels; shock widening of the cone | RESEARCH-ONLY | M20 candidates |

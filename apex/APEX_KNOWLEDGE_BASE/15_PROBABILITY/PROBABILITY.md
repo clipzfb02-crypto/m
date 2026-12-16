@@ -21,6 +21,13 @@ difference:
 - `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` **[LEDGER row n, C-nn]**;
 - `33_VALIDATION/VALIDATION_PLAN.md` **[VP id]**.
 
+**Status after ARCH §20.2 R-106 (user decision 2026-12-16).** This document was written before R-106, which removes
+BUY/SELL completely: M19 Setup, M22 Risk Assessment and M23 Signal Engine are not built (markers, the scenario, the
+O7 marker/mirror/placebo ledgers, their R rates and the marker-vs-placebo verdict F-65 to F-67, the shock-window
+marker block, stop, costs, CRR, CMR, break-even and survival F-58). M20's path and cone are OFF by default and always
+grey, and the cone coverage self-check is the only R number left. Lines below that name those modules or objects as
+consumers are kept for the record and marked **REMOVED by R-106**; ARCH governs.
+
 **Companion documents (cross-referenced, not repeated):**
 - `14_STATISTICS/STATISTICS.md` **[KB14]** owns the dependence and interval arithmetic: the design effect and block
   variance (§5), Wilson and the deff-adjusted interval (§6), the normal-mixture confidence sequence and sequential
@@ -102,9 +109,10 @@ This document adds four things:
 - **M21 Calibration Engine:** the outcome registry, probes and their O(1) resolution, the OE50 learner and its PAV
   projection (§7), the drift audit, the block ring, and the K3 → K4 gate with its interval (§9).
 - **M22 Risk:** break-even as a decimal; position survival N(k) and the survival-weighted break cost (F-58), which
-  reuse the race series (§4, §5).
+  reuse the race series (§4, §5). **REMOVED by R-106.**
 - **M23 Signal Engine:** the O7 ledger and the marker-vs-placebo verdict (R rates, not probabilities; §5 J; KB14 §7).
-- **M25 Visual Layer:** the display grammar of K3, K4 and R through `f_fmtProb`, with the L-PCT lint (§2, §11).
+  **REMOVED by R-106.**
+- **M25 Visual Engine:** the display grammar of K3, K4 and R through `f_fmtProb`, with the L-PCT lint (§2, §11).
 - **M26 Debug:** gate clauses ✓/✕, OE50 shifts, the drift audit, slope, n, deff, and the ECE beside its noise floor.
 - **Offline only:** Brier and log-loss scoring in the validation harness (E-reports, VP), which decides what enters
   the engine (§8).
@@ -163,7 +171,7 @@ called a probability. [L2 for the definition]
 | O5 | every probed candidate is traded through within H | at t + H | as O1 | OE50 and the gate |
 | O2a | up target touched before down target, given decided within H | first barrier or t + H | symmetric strict | first-touch geometry (K3 only in v1) |
 | O6 | close at t + k inside [q10, q90] | at t + k | — | cone self-check (KB20 §9) |
-| O7 | the marker as a trade (net R) | target, stop or time | F-63 | marker, mirror and placebo ledgers |
+| O7 | the marker as a trade (net R) | target, stop or time | F-63 | marker, mirror and placebo ledgers (**REMOVED by R-106**) |
 
 Source: ARCH §10.1. Atlas 13 §3.2 also registered O3 ("neither within H") and O4 ("direction at H; never K3/K4").
 ARCH drops both. "Neither" survives only as the N term of the race triple (§4). Resolution of O1/O5 is O(1):
@@ -340,7 +348,7 @@ skill is measured against. [L4]
 - M17: the fallback prior for ranking wherever no research curve applies (ARCH §8.2). INCLUDE-CORE as a K3 prior,
   never K4 by itself.
 - M17: ETA50 (§10).
-- M22: the zero-drift race series for position survival N(k) in F-58.
+- M22: the zero-drift race series for position survival N(k) in F-58. **REMOVED by R-106.**
 - The 0.95 cap of v2's `f_pot` is not used (uncapped, AI-4).
 
 ### K. Sources
@@ -435,7 +443,7 @@ KB15-chk Part 3 (series values):
 
 ### J. APEX integration
 - M17 first-touch geometry: K3, Detailed/Debug, never on markers or alerts, never K4 in v1.
-- M22 F-58 survival-weighted break cost uses N(k).
+- M22 F-58 survival-weighted break cost uses N(k). **REMOVED by R-106.**
 - v2's `f_raceAdj` and the race threshold: removed (LEDGER rows 167-168; ARCH D2 summary).
 
 ### K. Sources
@@ -474,7 +482,7 @@ chance and the payoff exactly offset. [L2]
 - Synthetic: KB15-chk Part 4 (H = 20, 64 sub-steps per bar).
 
 ### F. Implementation
-- M22 prints break-even as a decimal ("break-even 0.55"), never as "%" (ARCH §7.1).
+- M22 prints break-even as a decimal ("break-even 0.55"), never as "%" (ARCH §7.1). **REMOVED by R-106.**
 - O7 fills follow F-63: stop at I by touch (at the open on a gap), target with hi ≥ T + tick, same bar → stop first,
   time exit at H; net R charges costs once.
 
@@ -515,10 +523,12 @@ chance and the payoff exactly offset. [L2]
 
 ### I. Validation
 - P6-M1 (markers not worse than random entries) with the placebo ledger and the three-way verdict (VP; KB14 §7).
+  Out of scope after R-106 (VP DEV-56).
 - Any synthetic harness must credit exits at the observed crossing or model gap-through explicitly (D).
 
 ### J. APEX integration
-- M22 break-even and CRR (L2); M23 O7 ledger with mirror and placebo (R).
+- M22 break-even and CRR (L2); M23 O7 ledger with mirror and placebo (R). **Both REMOVED by R-106**; the
+  identity itself stays the reason no direction label is shown as a profitable forecast (spec §8.4).
 - EV readouts: EXCLUDE (atlas 13 §3.19 REPLACE; ARCH §12.8).
 
 ### K. Sources
@@ -1031,7 +1041,7 @@ M25 (`f_fmtProb`), M21 (F-53), M26. INCLUDE-CORE.
 |---|---|---|
 | Outcome registry; typed numbers K1-K4/R; frozen bar-close grading | INCLUDE-CORE | M21, M25 |
 | Driftless touch prior p₀ (uncapped) and the E3 B.7 5m-like RESEARCH curve | INCLUDE-CORE (K3) | M17 |
-| Zero-drift race as a joint triple; ETA50 | INCLUDE-CORE (K3, Detailed/Debug) | M17, M22 |
+| Zero-drift race as a joint triple; ETA50 | INCLUDE-CORE (K3, Detailed/Debug) | M17 (M22 REMOVED by R-106) |
 | OE50 + PAV on shifts; drift audit | INCLUDE-CORE (ON at launch); PAV untested | M21 |
 | K3 → K4 gate with equivalence clauses (c), (e), (e′); slope (d); deff-adjusted interval | INCLUDE-CORE | M21 |
 | ECE beside its noise floor | Debug readout only | M26 |
@@ -1120,10 +1130,12 @@ M25 (`f_fmtProb`), M21 (F-53), M26. INCLUDE-CORE.
 - Howard, S. R., Ramdas, A., McAuliffe, J. & Sekhon, J. (2021). Time-uniform, nonparametric, nonasymptotic confidence
   sequences. *Annals of Statistics* 49(2). [PR, study-verified]
 - Gupta, C. & Ramdas, A. (2023). Online Platt scaling with calibeating. ICML; arXiv 2305.00070. [PR, study-verified]
-- Van Calster, B. et al. (2016), the calibration hierarchy. *Journal of Clinical Epidemiology* 74, 167-176. [PR,
-  study-verified, abstract; title not re-checked here]
-- Collins, G. S., Ogundimu, E. O. & Altman, D. G. (2016), sample size for assessing calibration. *Statistics in
-  Medicine* 35, 214-226. [PR, study-verified, abstract; title not re-checked here]
+- Van Calster, B., Nieboer, D., Vergouwe, Y., De Cock, B., Pencina, M. J. & Steyerberg, E. W. (2016). A calibration
+  hierarchy for risk models was defined: from utopia to empirical data. *Journal of Clinical Epidemiology* 74,
+  167-176. [PR, study-verified; title search-verified 2026-12-16]
+- Collins, G. S., Ogundimu, E. O. & Altman, D. G. (2016). Sample size considerations for the external validation of
+  a multivariable prognostic model: a resampling study. *Statistics in Medicine* 35(2), 214-226. [PR, study-verified;
+  title search-verified 2026-12-16]
 - Kumar, A., Liang, P. & Ma, T. (2019), ECE bias and a debiased estimator, arXiv 1909.10155; Roelofs, R. et al. (2020),
   arXiv 2012.08668. [PRE, study-verified, abstracts]
 
