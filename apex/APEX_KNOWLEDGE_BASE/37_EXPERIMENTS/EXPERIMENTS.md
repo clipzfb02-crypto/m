@@ -44,7 +44,7 @@ APEX ∞ knowledge base, folder 37. Role: knowledge-base writer, Phase 3b. Key: 
 | 4 | Four things carry measurable OOS information, and none of them is direction: distance to a level in ATR, the volatility regime (for the level of reach probability), time of day on intraday charts, and the horizon-specific spread of future moves. | [ledger §3] | L2 |
 | 5 | The engine's target probability, Draw Score, Approaching band, volatility label, cone and calibration gate all come from E3, E4, E6, E8, E15 and E17; every other feature carries weight 0. | §2.3, §2.4; [ledger §3.11] | L2 → L4 model |
 | 6 | Forecast paths: 0 of 99 pre-registered tests beat a random walk (E1), so the Expected Path is flat at the last confirmed close; the pooled cone hides per-instrument failures (49 of 136 dataset × H cells on TEST, E17 R10b), so CME index and energy cones are capped at PROVISIONAL (A-44). | [E1 §5]; [E17 R10b]; [ARCH §20 A-11, A-44] | L2; VC |
-| 7 | Costs decide tradeability; the pre-registered tradeability metric TQ ranked outcomes backwards (E12). With the 2026-12-16 user decision (R-106) the trade-risk outputs (stop, CRR, costs) are removed from APEX, so E12, E16 and K7 now inform documentation and research only. | [E12 §B]; `dev-notes/workflows/apex-p5-build.js` | L2; ruling pending in ARCH |
+| 7 | Costs decide tradeability; the pre-registered tradeability metric TQ ranked outcomes backwards (E12). With the 2026-12-16 user decision (R-106) the trade-risk outputs (stop, CRR, costs) are removed from APEX, so E12, E16 and K7 now inform documentation and research only. | [E12 §B]; [ARCH §20.2 R-106 item 1] | L2; ruled (R-106) |
 | 8 | Implementation experiments: E13 (50 synthetic scenarios, 127,045 bars, run on DOL v2) found 10 failure modes in the old indicator; E14 (6 Pine prototypes, PineTS) fixed the Pine mechanics of HTF reads, alerts, calibration display and regime hysteresis. Neither has been run in TradingView. | KB 34 §2; KB 38 §2.2 | PineTS / Python (L2); TradingView NOT RUN |
 | 9 | The hash inventory C37-1 finds 23 stored hashes whose frozen copy still matches, 2 DIFF (E2's frozen file is the whole report while the hash covers section A, which matches; E8's `prereg_partA.md` copy differs), 7 hashes with no frozen copy to check, and 4 experiments with no hash file at all (E1, E4, E5, E13). | [C37-1] | measured here |
 | 10 | Phase 6 reuses this protocol for the built indicator: VP is frozen (hash `95f9b2da…a47f3` over lines 1-482, re-verified by C39-1) and holds seven Phase 6 pre-registrations. None has run. | KB 39 §2 | pending |
@@ -148,9 +148,9 @@ The lessons are rules in KB 38 §2.6.
 
 **H. Failure.** What would break the conclusion: a regime not in the 13 CME months; instruments not tested (single stocks, most FX at intraday frequency); a directional effect smaller than the power floor but still worth trading at scale. None of these is a reason to show a direction on the chart: the spec forbids claiming an unmeasured edge (Part XXX).
 
-**I. Validation.** R10 re-ran every line except E2's written verdict; K8 re-tested E16 family-wide. The marker placebo pre-registration P6-M1 would have been the live test of any marker; R-106 removes the markers, so that test now has nothing to test (KB 39 §5).
+**I. Validation.** R10 re-ran every line except E2's written verdict; K8 re-tested E16 family-wide. The marker placebo pre-registration P6-M1 would have been the live test of any marker; R-106 removes the markers, and VP DEV-56 puts P6-M1 out of scope: never run and never counted as passed (KB 39).
 
-**J. APEX integration.** The null family is why the engine's direction outputs are context only (ledger §3.11) and why the old marker rule was a qualified state, not a signal (ledger §3.12, ARCH principle 8). The user decision of 2026-12-16 (R-106) removed BUY/SELL markers altogether; the evidence is consistent with that decision (no marker had a positive tested record to lose), though the decision was the user's, not a research verdict. Modules affected: M18 Directional Engine (context), M19 Setup Engine and M23 Signal Engine (REMOVED by R-106 in ARCH's working text), M22 Risk Assessment (REMOVED by R-106).
+**J. APEX integration.** The null family is why the engine's direction outputs are context only (ledger §3.11) and why the old marker rule was a qualified state, not a signal (ledger §3.12, ARCH principle 8). The user decision of 2026-12-16 (R-106) removed BUY/SELL markers altogether; the evidence is consistent with that decision (no marker had a positive tested record to lose), though the decision was the user's, not a research verdict. Modules affected: M18 Directional Engine (context), M19 Setup Engine, M22 Risk Assessment and M23 Signal Engine (all not built under ARCH §20.2 R-106 item 1).
 
 **K. Sources.** [E2 out/summary.md]; [E3 §C]; [E6]; [E7]; [E9 §B]; [E10]; [E11]; [E15]; [E16 headline]; [E17]; KB 16, 18, 19, 31, 32; [ledger §3.11, §3.12, row 177]; [ARCH §20 A-23…A-41].
 
@@ -201,7 +201,7 @@ The lessons are rules in KB 38 §2.6.
 
 **E. Data.** E1: CME 5m (2026-01-20 → 04-15), CME 1h, BTC 1h [E1 §1.1]. E17: the E15 families with DEV/TEST splits [E17 A1].
 
-**F. Implementation.** M20 Forecast Engine (rings of z per tercile, status, coverage self-check, Forecast Quality score); the flat Expected Path (A-11). Under R-106 the path and cone are OFF by default and always grey (ARCH working text, uncommitted at the time of writing).
+**F. Implementation.** M20 Forecast Engine (rings of z per tercile, status, coverage self-check, Forecast Quality score); the flat Expected Path (A-11). Under R-106 the path and cone are OFF by default, and the path is always grey [ARCH §20.2 R-106 items 2 and 5].
 
 **G. Reliability.** Coverage is good pooled and fails per instrument on CME 5m at H ≥ 40-60 (0.69-0.75 at H = 120) and on several CME 1h sets; hence the PROVISIONAL cap on EQIDX and ENERGY charts from 5m to 1h at H ≥ 40 even at n_eff ≥ 25 [A-44].
 
@@ -229,13 +229,13 @@ The lessons are rules in KB 38 §2.6.
 
 **E. Data.** E12: NQ 1m back-adjusted, CME 1m and 1h, BTC 1h [E12 A1]; cost presets per root (BASE round-trip ticks ES 2.46 … CL 2.60; crypto 12.5 bp) [ledger §3.8].
 
-**F. Implementation.** M22 Risk Assessment computed these; under R-106 M22 is REMOVED (every output fed a marker or its display) [ARCH working text, uncommitted at the time of writing]. The Pine sketch `m22_tradeability_sketch.pine` and its R10 fixes (including the halt-boundary flag, 60 of 720 expected bars unflagged on NQ 5m before the fix) remain as research artefacts [E12 R10.4c].
+**F. Implementation.** M22 Risk Assessment computed these; under R-106 M22 is not built (every output fed a marker or its display) [ARCH §20.2 R-106 item 1]. The Pine sketch `m22_tradeability_sketch.pine` and its R10 fixes (including the halt-boundary flag, 60 of 720 expected bars unflagged on NQ 5m before the fix) remain as research artefacts [E12 R10.4c].
 
 **G. Reliability.** E12 VC with three R10 passes; the qualifiers (rates are per position; overshoots are upper bounds on slippage; CRR assumes risk-based sizing) are in ARCH §1.3.
 
 **H. Failure.** TQ is the clearest case in the project of a plausible metric failing its own pre-registered test (KB 38 §2.3).
 
-**I. Validation.** No Phase 6 test remains for trade risk once R-106 lands; the VP tests that depended on it are listed in KB 39 §5.
+**I. Validation.** Under VP DEV-56 the trade-risk tests (P6-B1, VP-D8, the variants V-COST, V-COST0 and V-STRESS, and §3.7's trade baselines and trading metrics) are out of scope: never run and never counted as passed. KB 39 lists them.
 
 **J. APEX integration.** After R-106: none in the default chart. Research only (RESEARCH-ONLY in §4). The cost presets may still serve documentation (DATA_LIMITATIONS, USER_GUIDE) when explaining why APEX shows no trade plan.
 
@@ -357,9 +357,9 @@ Every stored hash is quoted in its report except K7's last stored prefix. A MATC
 
 ### 3.4 What the 2026-12-16 scope decision (R-106) changes in this index
 
-R-106 (user decision, recorded in `dev-notes/workflows/apex-p5-build.js`, commit `cf88e70`; ARCH's §20.2 row was being written by a separate workflow at the time of this document and was absent from §20.2 at check time [C38-1]) removes BUY/SELL markers, the signal state machine, marker ledgers, placebo, verdict, trade risk (stop, CRR, costs) and marker alerts. Consequences here:
+R-106 (user decision of 2026-12-16; ARCH §20.2 row present at the last run of check C38-1, with VP deviation DEV-56; first recorded in `dev-notes/workflows/apex-p5-build.js`, commit `cf88e70`) removes BUY/SELL markers, the signal state machine, marker ledgers, placebo, verdict, trade risk (stop, CRR, costs) and marker alerts. Consequences here:
 - E2, E12, E16 and K7 inform documentation only; nothing they produced is displayed.
-- The E2 "[P-E2]" flag had one dependant, the marker record sentence (ARCH line 1535, now REMOVED); with it gone, E2's missing written verdict no longer blocks any displayed claim.
+- The E2 "[P-E2]" flag had one dependant, the E2 C3 sentence in the marker record (ARCH §19.1 row, now "REMOVED by R-106"); with it gone, E2's missing written verdict no longer blocks any displayed claim.
 - E3, E4, E6, E8, E15 and E17 become the whole evidential base of the default chart (the DOL target, its probability and its Draw Score).
 
 ---
@@ -388,7 +388,7 @@ R-106 (user decision, recorded in `dev-notes/workflows/apex-p5-build.js`, commit
 
 | # | Term | Version A | Version B | Which governs |
 |---|---|---|---|---|
-| D-1 | "R-n" | ARCH §20.2 rulings R-1…R-105 (+ R-106 pending) | OT §5 parity register R-1…R-13; ARCH §23.1 risks R-1…R-15 | Name the list each time; here "R-n" is always §20.2 |
+| D-1 | "R-n" | ARCH §20.2 rulings R-1…R-106 | OT §5 parity register R-1…R-13; ARCH §23.1 risks R-1…R-15 | Name the list each time; here "R-n" is always §20.2 |
 | D-2 | Experiment status | ledger §0.5 (2026-12-03): E8, E10, E11, E14, E17 P; E13 NR | ARCH §1.3 (reconciled 2026-12-05): all VC except E2 P | ARCH §1.3 |
 | D-3 | "Hit" / "reach" | strict trade-through (`high > P`, tick grid) [E3 D.5] | touch (`high ≥ P`), used by the old v2 ("swept" = touch, E13 FM3) | strict trade-through (ARCH) |
 | D-4 | Draw Score | the rank of the reach probability among candidates, separately per side (ledger §3.2) | a temporal percentile of the leading target's reach probability against its own ring, an integer 0-100 shown as "Draw Score n (rank)", because a within-side rank always reads #1 (ARCH §1.2 item 4, A-16; ARCH §23.1 risk R-7 "DS 74" read as a percentage) | ARCH (temporal percentile) |
@@ -444,6 +444,6 @@ No experiment was re-run. Numbers in §2-§3 are quoted from the reports, the le
 - `apex/APEX_ARCHITECTURE.md` §1.3, §20 errata A-1…A-45, §20.2 rulings.
 - `apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` §0.4, §0.5, §3, rows 177, 448, 642.
 - KB documents 04, 16, 17, 18, 19, 21, 23, 29, 31, 32, 35 (K-track reports).
-- `dev-notes/workflows/apex-p5-build.js` (R-106 user scope note, commit `cf88e70`).
+- `apex/APEX_ARCHITECTURE.md` §20.2 R-106 and `33_VALIDATION/VALIDATION_PLAN.md` DEV-56 (the user scope decision, commit `4f8e898` and an earlier workflow sync); `dev-notes/workflows/apex-p5-build.js` (the first R-106 note, commit `cf88e70`).
 
 **[DOC], [EDU], [PH], [PRE].** None added by this document. The method sources (deflated Sharpe ratio, Reality Check, SPA, block bootstrap) are cited in the reports that used them and in KB 14.

@@ -51,7 +51,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 | 9 | S11 is the latest gated step (first gate 2026-12-12, re-gate 2026-12-16T21:39:34Z on the 6,184-line file): G1-G5 and B pass, 48 of 64 plot counts and 31 of 31 transient parity plots are used, 6 prefix cuts identical on 43 signal plots. | [STEP_LOG S11 gate, both entries] | PineTS (L2) |
 | 10 | The file has never been compiled in TradingView. Checkpoint 1 (after S9) is unreported ("Not tested yet", 2026-12-16); checkpoint 2 (after S14) is the next planned real-compiler test; checkpoint 3 (S20) is required before any TradingView claim. | `apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md`; [BUILD_PLAN §3] | NOT RUN |
 | 11 | Bar Replay, live alert delivery, symbol and timeframe switches as UI actions, chart reload and the Profiler cannot run offline; each has an offline proxy at most. | [VP §4.8]; [OT §6] | NOT RUN |
-| 12 | The 2026-12-16 user decision removes BUY/SELL markers and makes the chart show only the DOL target by default. The Pine rules for markers, marker alerts and risk lines stop applying to the build after S11. At the time of check C38-1 the §20.2 row R-106 was absent from ARCH, while ARCH's uncommitted working text (a separate workflow) already marked the removed features "REMOVED by R-106". | `dev-notes/workflows/apex-p5-build.js` (commit `cf88e70`); [C38-1] | user decision; ruling pending |
+| 12 | The 2026-12-16 user decision removes BUY/SELL markers and makes the chart show only the DOL target by default. ARCH §20.2 R-106 (landed 2026-12-16, commit `4f8e898` and an earlier workflow sync) and VP DEV-56 record it: M19, M22 and M23 are not built; M24 keeps 8 `alertcondition`s (classes 8-15) and one bundled `alert()` per confirmed bar; the release declares 14 plots + 8 `alertcondition`s = 22 of 64 plot counts, with a transient cap of 42; requests stay 8 calls / 60 elements. The Pine rules for markers, marker alerts and risk lines no longer apply after S11. | [ARCH §20.2 R-106 items 1, 6, 10]; [VP DEV-56]; [C38-1] | user decision; ruled |
 
 ---
 
@@ -120,7 +120,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **C · Mechanism.** Script-side caps at ≤ 80% of the declared maxima so garbage collection never removes an active object [atlas 18 F15; ARCH §23.1 risk R-9]. Setters instead of delete-and-create (setters cost about half of `new` [atlas 18 F16]).
 - **D · Mathematics.** Array worst case: Custom H = 5 with `W_cal` = 20,000 on 4h and daily data needs ≤ 253 blocks × 144 = 36,432 floats under the ARCH §10.4 block floor; without the floor, 1,002 blocks = 144,288 floats would halt the script [VP §6.1 AC-8].
 - **E · Data.** S45 (20,000 one-minute bars) and S46 in the stress suite; V-MAXOBJ [VP §4.8 tests 53-54].
-- **F · Implementation.** Enforced by the Pine-reality checks in G3 [STEP_LOG S0 review decision 3]: RC-PLOT (≤ 64 plot counts, a series colour counted twice; transient `PARITY` plots ≤ 31), RC-COLL (every collection states `// cap N`), RC-DRAW (past x through `f_x`, future x ≤ `bar_index` + 500). At S11: 48 of 64 plot counts, 31 of 31 transient; RC-COLL 11 inherited findings reported [STEP_LOG S11 gate]. S20 removes every transient plot and makes RC-HIST, RC-COLL and RC-DRAW blocking on the whole file [BUILD_PLAN S20].
+- **F · Implementation.** Enforced by the Pine-reality checks in G3 [STEP_LOG S0 review decision 3]: RC-PLOT (≤ 64 plot counts, a series colour counted twice; transient `PARITY` plots ≤ 31 through S11, a cap R-106 item 10 raises to 42), RC-COLL (every collection states `// cap N`), RC-DRAW (past x through `f_x`, future x ≤ `bar_index` + 500). At S11: 48 of 64 plot counts, 31 of 31 transient; RC-COLL 11 inherited findings reported [STEP_LOG S11 gate]. S20 removes every transient plot and makes RC-HIST, RC-COLL and RC-DRAW blocking on the whole file [BUILD_PLAN S20].
 - **G · Reliability.** The plot count is over-stated, never under-stated: any colour the tool cannot prove constant counts as a series colour [STEP_LOG S0 decision 3]. PineTS time per bar is relative only: S6 ran about 2.1× S5's ms/bar, S7 about 1.5-1.8× S6's; not a TradingView figure [STEP_LOG S6, S7 harness findings].
 - **H · Failure.** v2 had 8 requests and 62 tuple elements, more than the ledger believed [ARCH §20 A-1]. The buffer restart demo in the docs ran 162,560 executions on 20,320 bars (8.00× restarts) [atlas 18 F7]. The compiled-token count cannot be read offline; only an overflow is reported [BUILD_PLAN S20].
 - **I · Validation.** AC-8 budgets; X-CAPS (≤ 400 live objects per type, ≤ 8 polylines, live target objects exist at the end, every array < 100,000); OT T10 (objects within caps per bar); P6-R1 / test 54: the user's Profiler run on a 20k-bar 1m chart and a 40k-bar 5m chart [VP §4.8, §6.3].
@@ -138,7 +138,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **G · Reliability.** Live alert delivery is NOT RUN offline. The user checklist: one bundled alert fires live, the chart is reloaded, the event must sit on the same bar [VP §6.3 item 3].
 - **H · Failure.** v2: a new target announced about every 8 bars and 2,487 "New iFVG formed" storms [E13 FM1, FM2]; a "Target swept" alert that is an intrabar touch [E13 FM3].
 - **I · Validation.** X-ALERT, C3 (no duplicate, re-announced or storming alerts), VP-R4 (no confirmed-only event on an unconfirmed tick).
-- **J · APEX integration.** M24 (alerts). After the 2026-12-16 user decision, marker alerts are not built; DOL-target and data-quality alerts remain (the final alert list waits for the R-106 row, §7 Q2).
+- **J · APEX integration.** M24 (alerts). Under R-106, marker alert classes 1-7 are not built. M24 keeps 8 `alertcondition`s (classes 8-15: "New DOL target" and "DOL target reached" ON; sweep, reclaim, accepted beyond, tier-A event ahead, data-quality warning and new iFVG OFF), one bundled `alert()` per confirmed bar, and the opt-in provisional sweep as `alert()` only [ARCH §20.2 R-106 item 6].
 - **K · Sources.** [DOC] via atlas 18 F17; [PR] E13, E14, OT §5; [unverified] the throttle figure.
 
 ### 2.6 Inputs, displayed text and wording lints
@@ -280,7 +280,7 @@ ARCH governs the engine. Where atlas 18 or an older plan says otherwise, the dif
 | D-1 | "R-n" ids | OT §5 R-1…R-13 (PineTS divergences) | ARCH §20.2 R-1…R-105 (design rulings) and ARCH §23.1 risks R-1…R-15 are different lists. VP DEV-37 to DEV-39 renamed the cross-references; this KB always names the list |
 | D-2 | request budget | atlas 18 §7.3 item 9: ≤ 5 default calls, ≤ 100 elements | 8 calls / 60 elements (A-1, R-29) |
 | D-3 | lint names | atlas 18 F23: R1-R7; OT §2.2: APX1-APX7 | Phase 5 gate runs APX1-APX7 (G1) plus L-PCT, L-WORDS, L-LBI, L-TIME, L-REQ, L-TAG, L-BIX and RC-PLOT, RC-GLOB, RC-HIST, RC-COLL, RC-DRAW (G3) |
-| D-4 | plot ledger | atlas 18 §7.3 item 10: ≤ 35 plot counts | 33 declared in the release; ≤ 64 counts with transient parity plots ≤ 31 during the build; 0 transient at S20 (AC-8, BUILD_PLAN S20) |
+| D-4 | plot ledger | atlas 18 §7.3 item 10: ≤ 35 plot counts | 22 declared in the release (14 plots + 8 `alertcondition`s; 33 before R-106); ≤ 64 counts at every step, transient cap 42 (31 through S11); 0 transient at S20 (ARCH §20.2 R-106 item 10; AC-8 as amended by VP DEV-56; BUILD_PLAN S20) |
 | D-5 | start-point rule | OT T5 / PENG-10 strict reading (every disagreement gone within 2·H) | strict for unattributed disagreements; pre-start (P) and warm-up (W) causes attributed, capped at 2% (R-67, R-68, R-103); Draw Score by ring class (R-94) |
 | D-6 | learned state | atlas 18 F19: decayed learners with λ | block ring over `W_cal` (ARCH §10.4, A-7) |
 | D-7 | L-WORDS switch-on | BUILD_PLAN S0 card: S17 | S15 card, the stricter (R-52) |
@@ -294,7 +294,7 @@ ARCH governs the engine. Where atlas 18 or an older plan says otherwise, the dif
 2. **"G5 PASS" is not "no repaint".** The prefix test proves that confirmed values do not depend on later bars. It says nothing about commit-vs-reload divergence (C7 cannot see it [E13 §7]), about developing HTF values on a live bar (OT §5 R-12), or about Bar Replay.
 3. **The lints are heuristics.** The R10 passes found lint false negatives three times (H-14, H-15, H-18). A clean lint run is a necessary condition only.
 4. **The file is about 50% larger than planned.** BUILD_PLAN §3 expected 3,600-4,000 lines at S20; S11 is already 6,184. The 1,000-variables-per-scope and 100,256-token limits are therefore real risks, and only the compile can show the token count. The S20 size report estimates the variable count per scope.
-5. **A dated user decision changes the build after S11.** Markers, marker alerts and trade-risk displays are not to be built. Their Pine constraints (one marker per (side, key), X-RARE, X-CONF, X-REGIME, marker alerts) stay in VP until the R-106 row and its VP deviation exist. A reader must not take those assertions as still required.
+5. **A dated user decision changes the build after S11.** Under R-106 and VP DEV-56, markers, marker alerts and trade-risk displays are not built, and their assertions (X-RARE, X-PERM, X-SCEN, X-CONF, X-REGIME, X-NEUTRAL; AC-9, AC-10, AC-14) are out of scope: never run and never counted as passed. A reader must take them neither as still required nor as passed.
 
 ---
 
@@ -303,7 +303,7 @@ ARCH governs the engine. Where atlas 18 or an older plan says otherwise, the dif
 | # | Question | Why it matters | How to settle |
 |---|---|---|---|
 | Q1 | Does the S11-or-later file compile in TradingView, and with which warnings? | No compile has ever run; the validator misses type errors | User compile, checkpoint 2 (after S14) or earlier; record in COMPILE_FEEDBACK |
-| Q2 | Which alerts and plots remain after R-106 removes markers? | X-ALERT, AC-8's 33 plots and the S14-S16 cards assume markers | The R-106 ARCH row, BUILD_PLAN card rewrites and a VP deviation |
+| Q2 | Do the S12-S20 builds meet R-106's budgets (22 declared plot counts, transient ≤ 42, about 76 lines / 41 boxes / 54 labels / 2 polylines worst case)? | R-106 item 10 gives code counts, not measurements | the S16 and S20 gates (RC-PLOT, T10) and the user's Profiler run (P6-R1) |
 | Q3 | Total execution time per plan on 20k-40k-bar charts | Undocumented (F20); ARCH §23.1 risk R-1 | User Profiler run (P6-R1, test 54) |
 | Q4 | Does `time_close(tf, session, tz)` count a close equal to the session start as inside? | Session OR-test may add a pre-session bar (F22) | One-line TradingView check (atlas 18 Q9) |
 | Q5 | TradingView's `ta.pivothigh` tie rule | PineTS uses "newest equal wins" (OT §5 R-5; 2 of 6,271 bars affected) | One-line TradingView check (atlas 18 Q5) |
