@@ -54,12 +54,23 @@ const BRIEF_OUT = { type: 'object', properties: {
 // Steps S0-S9 were built before carry-forward briefs existed; keep their call sequence unchanged so a resume of that run still hits the cache.
 const LEGACY = ['S0', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9']
 const FEEDBACK = `${APEX}/APEX_TESTS/phase5/COMPILE_FEEDBACK.md`
+// User scope decision 2026-12-16 (ARCH §20.2 R-106). It is added only to steps built after it, so the prompts of
+// S0-S11 (and the resume cache) stay byte-identical.
+const SCOPE_DONE = [...LEGACY, 'S10', 'S11']
+const SCOPE_NOTE = `
+
+USER DECISION 2026-12-16 (ARCH §20.2 R-106; it SUPERSEDES the "rare + qualified markers" item in the HARD RULES above):
+- The user said "u dont neeed to show buy sell only the DOL needed to show", then chose "Remove completely" for BUY/SELL and "DOL only" for the chart default.
+- The indicator has NO BUY/SELL markers at all: no signal state machine, no marker ledgers, no placebo, no verdict, no trade-risk (stop / CRR / costs) and no marker alerts. Build none of them and leave none behind.
+- By default the chart shows ONLY the DOL target. Extras (forecast cone / expected path, sessions, structure, liquidity map, imbalances, table, ...) stay available in settings but are OFF by default. The bias table stays OFF by default, with the 1-click "Classic DOL look" preset.
+- Build exactly the card as rewritten under R-106. If a card, brief item, FOLLOW-UP or ruling still asks for something R-106 removed, do not build it: record it in STEP_LOG.md as "REMOVED by R-106".`
 
 const results = []
 for (const k of STEPS) {
+  const sn = SCOPE_DONE.includes(k) ? '' : SCOPE_NOTE
   let briefNote = ''
   if (!LEGACY.includes(k)) {
-    const b = await agent(`${CONTEXT}
+    const b = await agent(`${CONTEXT}${sn}
 
 ROLE: CARRY-FORWARD BRIEFER for ${k}. You do NOT edit ${FILE}. Your job is to make sure the writer of ${k} misses no obligation that was assigned to this step outside its card.
 Collect, with exact source references (file + heading or line), every open item that names ${k} (or "S${k.slice(1)}a"/"S${k.slice(1)}b", or "the step that builds" the module ${k} builds), from:
@@ -75,7 +86,7 @@ Return the structured result.`, { label: `brief:${k}`, phase: 'Build', schema: B
     if (b) briefNote = `
 CARRY-FORWARD BRIEF: ${b.briefFile} (${b.items} items; ${b.compileErrorsOpen} open user compile errors, which you fix FIRST and then mark fixed in ${FEEDBACK}). Every item in it is in scope for this step: do it, or record in STEP_LOG.md exactly why not (already done / belongs to a named later step per the architecture). Conflicts the briefer flagged: ${JSON.stringify(b.conflicts).slice(0, 1500)}`
   }
-  const w = await agent(`${CONTEXT}
+  const w = await agent(`${CONTEXT}${sn}
 ${briefNote}
 ROLE: STEP WRITER for ${k}. You are the ONLY agent editing ${FILE} right now.
 1. Read the ${k} card in ${PLAN} and every architecture section it lists. Read the code it touches.
@@ -86,7 +97,7 @@ If you cannot make the gate pass, do NOT commit broken code. Say exactly what fa
 Return the structured result.`, { label: `build:${k}`, phase: 'Build', schema: STEP_OUT })
   if (!w) { results.push({ step: k, status: 'writer failed (no result)' }); break }
 
-  let r = await agent(`${CONTEXT}
+  let r = await agent(`${CONTEXT}${sn}
 ${briefNote}
 ROLE: INDEPENDENT REVIEWER for step ${k}. You did not write it. Writer's report (JSON): ${JSON.stringify(w).slice(0, 6000)}
 1. Review the step's diff (git diff between the previous snapshot and the current file, or the step commit) against the ${k} card and the architecture:
@@ -130,7 +141,7 @@ Return the structured verdict.`, { label: 'review2:S9', phase: 'Review', schema:
     results.push({ step: k, writer: w.gateSummary.slice(0, 300), fixA: fa.gateSummary.slice(0, 300), fixB: fb.gateSummary.slice(0, 400), review2: r2 ? { verdict: r2.verdict, gate: r2.gatePassed, residual: r2.residual.slice(0, 6) } : 'failed' })
     if (!r2 || !r2.gatePassed || r2.verdict === 'fail') { log('Stopping: S9 fix re-review did not pass'); break }
   } else if (!r || !r.gatePassed || r.verdict === 'fail') {
-    const f = await agent(`${CONTEXT}
+    const f = await agent(`${CONTEXT}${sn}
 
 ROLE: STEP FIXER for ${k}. The writer and reviewer could not get this step through its gate.
 Writer (JSON): ${JSON.stringify(w).slice(0, 4000)}
