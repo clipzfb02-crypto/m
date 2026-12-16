@@ -1228,3 +1228,200 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
   - The interrupted attempt's 4,000-bar runs (unmodified script, "Target ▼ price [L1]"): at skip 1,000, tail 96.9% and cap 2.4774% (74 / 2,987); at skip 1,009, tail 96.9% and cap 2.1827% (65 / 2,978). C1 and C4 had 0 mismatches, and every control was detected.
   - The presence check, measured on S10's unmodified runs: 0 bars either way on NQ 1h (skips 0 and 250) and on the full ES 5m file (skips 0 and 1,009).
   - No P6-S1 run on the plan's datasets has been made, and no other Phase 6 test or acceptance criterion has been evaluated on APEX output.
+
+### DEV-56 · User scope decision (2026-12-16): the DOL only; BUY/SELL, risk and marker tests are out of scope; P6-S1, the assertions and the red-team expectations re-pointed (§0, §1.1-§1.3, §2, §3.1-§3.7, §4.1-§4.8, §5, §6, §8, §9; DEV-49 superseded; DEV-50, DEV-53 and DEV-55 amended)
+
+- **Old** (the frozen text, or the text as amended, that this entry changes; a clause is quoted where only that clause goes):
+  - **§0 item 3:** "… no L5 word appears, and the tested-record text is the measured one."
+  - **§0 item 4:** "**Harm and conformance statistics on real data:** that markers are not worse than random entries (the P6-M1 kill rule), are rare but alive (P6-M2), that the calibration gate does not false-label (P6-P1), that the cone covers as stated (P6-F1, W5), and that the Draw Score orders reach as claimed."
+  - **§0 item 6:** "A "BEATS" verdict changes no wording until it replicates on a fresh period (ARCH §19.2 P6-M1)."
+  - **§1.1 SUT-R:** "… S13 E12 costs, S15 O7 re-simulation) assembled into one engine".
+  - **§1.2 drawings** (as amended by DEV-51): "identical end-of-run object sets (type, x, y, text) for markers, outcome tags, target lines, path and cone points".
+  - **§1.3 Contract:** "… mapped to the ARCH §13.6 plot names: "APEX state −1/0/+1 [L4]" (state), "APEX marker event −1/0/+1 [L4]" (buy/sell events), "Target ▲/▼ price [L1]", "Dist ▲/▼ ATR [L2]", "Draw Score ▲/▼ [K2·L4]" (range [0, 100]), "Reach ▲/▼ H [K4·L4, na until calibrated]", "Stop price [L3]", "CRR′ [L2]", "Range q10/q90 at H [L2]" (projection plots), "Range coverage [R]", "Vol percentile [L2]" (range [0, 100]), "Reason code N", "K4 gate on"."
+  - **§1.3 Probe:** "(appended at run time, so the shipped script keeps 33 plot counts; the probe itself must stay ≤ 31 plot counts if the probed file is ever compiled on TradingView, …)"; its list "… Hys-B state; cone status and n_eff; …".
+  - **§1.3 History-dependent displays** (as amended by DEV-47): "… Range coverage (25·H/S origins), the marker/placebo records (300-record rings), Vol percentile and the probe's Hys-B state (…), and anything gated by them (marker events, through the cone-status check and the EXPANDED/WARMUP block). These are gated on tail agreement (≥ 98% of the last 1,000 bars), with `bars_to_converge` and the episodes reported."
+  - **§2.1 roles:** D1 "P6-M1/M2 (1h), VP-D, parity"; D2 "P6-M1/M2 (5m, 15m), 1m report, parity, T4 (ES 5m)"; D9 "P6-B1".
+  - **§2.2 Consequence:** "a positive marker verdict (BEATS) or any re-tuned parameter must replicate on D5 and on BTC after 2025-01-07 …".
+  - **§2.3:** "The frozen prior, the gate constants, the cost presets and the lifecycle parameters come from Phase 4. On-chart learners (OE50, the gate, the ledgers) are causal by construction." and "Only three pre-registered adjustments may change a value: P6-M2 (persistence or the range requirement, never the cost check), P6-M3 (range requirement default), P6-P1 (W_cal and the off-hysteresis inside the simulation)."
+  - **§3.1:** VP-C2 "BE example (CRR 0.03, RR_net 0.81) = 0.553"; VP-C3 "M22 I, c, CRR, CRR′, CMR_H, tradeState; M23 Q predicates, reason code, markers, ledger records;" and "every dataset for the M17/M23 outputs"; VP-C5 "**permission monotonicity** X-PERM".
+  - **§3.2 VP-R6:** "from plot 2 and SUT-R: each marker's emission bar = qualifying bar (FAST) or qualifying bar + 1 (BALANCED); each outcome tag at its resolution bar; the end-of-run label x of every alive marker equals its emission bar (drawings are only compared as end state, OT §8)".
+  - **§3.3:** VP-H1 ""edge" outside the verdict builder"; VP-H3 "the marker tooltip equals the ARCH §12.7 template; the E2 and E17 sentences carry "provisional" while [P-E2]/[P-E17] are pending; quoted numbers equal the reports".
+  - **§3.4:** the notation paragraph ("Notation: r_i = net R of a closed O7 trade …"); P6-M1, P6-M2, P6-M3 and P6-B1 in full. P6-S1's pass list, as amended by DEV-3 and DEV-49: "**Pass:** state, marker event, targets, stop and CRR′ agree on ≥ 98% of the last 1,000 bars. … For marker event, state, stop and CRR′, the same strict rule applies to the **unattributed** disagreements: their `bars_to_converge` is ≤ 2·H." DEV-49's attribution list in full. DEV-50, New: "**Markers:** a marker-event disagreement (DEV-49) is also attributed when, on q or e, the target of its side disagrees and that disagreement is attributed by P, U or S." and "The same rule binds VP-R3 (= P6-S1), AC-5 and the BUILD_PLAN milestone gate after S9, S14 and S20." DEV-53, New: "the S14 and S20 milestones". DEV-55, New: "every class that carries them (the seed-law class, DEV-49's markers through their target, DEV-53's C3)" and "the S14 and S20 milestones".
+  - **§3.5:** VP-D8 and VP-D11 in full; VP-D10 "… cone NORMAL; first eligible bar; per TF".
+  - **§3.7:** "**Baselines on the same bars, costs and O7 fills:** …" and "**Trading metrics, gross and net separately:** …" in full; "directional accuracy is reported for the scenario colour only as a descriptive R (APEX makes no directional forecast; E1, E17 T1)".
+  - **§4.1:** default run "… Horizon Auto, costs Auto preset BASE, event list empty"; variants "V-ALERTS (all 16 alert toggles ON, provisional alert ON)", "V-COST (Manual costs set so c/A is equal across the tick-size trio)" and "V-COST0 / V-STRESS (Manual cost 0 / STRESS scenario)".
+  - **§4.2:** X-RARE, X-PERM, X-SCEN, X-CONF, X-REGIME and X-NEUTRAL in full. X-LEARN "targets, ranks, DS, Approaching flags and markers bit-identical". X-WARM "no marker, probe or ledger record before bar 513; warming values are na or "warming", never 0; status shows N0". X-SCALE, as amended by DEV-32: "V-COST trio: target identity agrees on ≥ 99% of bars, abs(DS difference) ≤ 1 on ≥ 99% of bars, marker Jaccard ≥ 0.95 (in addition to E13's C8); plus the exact integer-tick trio (`r10_e13_checks.py --write-exact-trio`): target identity, DS and markers identical, side agreement and marker Jaccard 1.0, every difference listed and classified". X-ALERT "(classes 8-12: 10 bars; classes 1-2: never for the same `key0`)".
+  - **§4.3-§4.8 expectations** (clauses; the scenarios stand unless stated):
+    - test 1: "thin-window cost m = 1.5 (CME 16:00-18:00 ET) raises CRR′" and "X-NEUTRAL (S14)";
+    - test 4: "no marker in the flat block" and "X-NEUTRAL";
+    - test 5: "Hys-B EXPANDED → N5; shock → N6" and "X-REGIME";
+    - test 6: "horizons containing the gap show N3";
+    - test 9: "daily halt is a scheduled break inside CRR′";
+    - test 12: "FX and other roots INCOMPLETE costs (N2, no markers); crypto 12.5 bp";
+    - test 13: "markers ≤ ceiling" and "X-NEUTRAL";
+    - tests 14 and 15: "X-RARE";
+    - test 17: "no marker from a sweep";
+    - test 22, as amended by DEV-21: "BALANCED abstains only at A_c = −1 (N17; E11 VC); otherwise markers unaffected";
+    - test 26: "no marker effect";
+    - test 31: "equal priors → no leading side (N10)";
+    - test 34: "markers obey Q (rarity)" and "X-RARE";
+    - test 35: "NEUTRAL most of the time" and "X-NEUTRAL";
+    - test 36, as amended by DEV-17, in full ("a live scenario ends by stop touch with "✕" at that bar; I1-I4 events are reason codes, not withdrawals (E17 VC: …)" | X-SCEN, X-PAR);
+    - test 38: "only N17 in BALANCED changes anything";
+    - test 39: "a check whose input is not VALID is NOT-PASSED with its reason";
+    - test 40: "CRR′ = 0.05 → MARGINAL, 0.10 → POOR" and "b = 0.5 and 8 allowed";
+    - tests 41 (as amended by DEV-27), 42 and 43 in full;
+    - test 46: "shock window blocks markers" and "X-REGIME";
+    - tests 47 and 48 in full;
+    - test 49: "EXPANDED → N5; no markers";
+    - test 51, as amended by DEV-19: "CMR_H > 0.10 → "H too short for costs" → C check MARGINAL → no markers (e.g. 1m at H ≤ 40; E17 VC)" and "X-PERM";
+    - test 55: "no marker or ledger before bar 513; N0 shown".
+  - **§5:** item 5 "(the on-chart verdict, the K4 gate)" and "(W_cal; the 300-record ring)"; item 7 "(P6-M2, M3, P1)" and "for trading metrics, the deflated Sharpe ratio"; item 8 "no verdict words below 30 effective markers and 20 blocks"; items 9 and 10 in full.
+  - **§6.1:** AC-4 (as amended by DEV-30) "placement exact" through VP-R6; AC-8 "(33 declared)"; AC-9, AC-10 and AC-14 in full.
+  - **§6.2:** the row "Marker "Here / Placebo / verdict" lines | ≥ 30 effective markers and ≥ 20 blocks on that chart".
+  - **§6.3:** item 2 "compare markers, targets, stop lines and the status line with a fresh load at the end bar"; item 5 "Optional: open a marker tooltip on TradingView mobile (ARCH §22.2)."
+  - **§8:** AI-V2 "V blocks every marker until then"; AI-V3 "The 18 data-window plots"; AI-V5, AI-V7 and AI-V8 in full.
+  - **§9** (as amended by DEV-14): the rows "O7 fill rules used by P6-M1, X-SCEN; I1-I4 as reason codes (test 36); Auto H and the 15m cone cap (tests 50-51)", "Marker "Tested" text checked by VP-H3" and "BALANCED abstention at A_c = −1 (tests 22, 38)".
+- **New:**
+  - **Scope.** APEX ships no BUY/SELL marker, no scenario, no stop, no cost or reward-to-risk number and no track record. M19, M22 and M23 are not built (ARCH §20.2 R-106). The items below are **OUT OF SCOPE by user decision**. They are not run, never counted as passed, and never reported as "not applicable, so pass". The release makes no claim about markers, trades, costs or a marker record, and no wording that needed them is unlocked:
+    - P6-M1, P6-M2, P6-M3 and P6-B1, and the §3.4 notation paragraph (O7 trades);
+    - VP-D8 (costs) and VP-D11 (why NEUTRAL);
+    - X-RARE, X-PERM, X-SCEN, X-CONF, X-REGIME and X-NEUTRAL;
+    - the variants V-COST, V-COST0 and V-STRESS;
+    - §3.7's trade baselines (no trade, the causal placebo, the mirror, buy-and-hold, the E2/E16 rules, matched random entries) and every trading metric;
+    - every marker, scenario, stop, cost, reason-code (N0-N19) and ledger clause of the §4 expectations (quoted under Old);
+    - AC-9, AC-10 and AC-14, and the §6.2 marker-lines row;
+    - §5 items 9 (trade baselines) and 10 (cost realism), and the marker and trading parts of items 5, 7 and 8;
+    - §8 AI-V5, AI-V7 and AI-V8, and AI-V2's marker consequence;
+    - §9's O7, marker-text and BALANCED-abstention rows;
+    - DEV-49 in full; the marker parts of DEV-17, DEV-19, DEV-21, DEV-32, DEV-50 and DEV-55; D9's role.
+  - **§0:**
+    - item 3 ends "… no L5 word appears, and the one tested sentence the DOL tooltip quotes (E3 H1b) is the measured one";
+    - item 4 reads "**Conformance statistics on real data:** that the calibration gate does not false-label (P6-P1), that the cone covers as stated (P6-F1, W5), and that the Draw Score orders reach as claimed (VP-D1)";
+    - item 6's second sentence is void (no marker verdict exists), and its first sentence stands.
+  - **§1.1:** SUT-R covers ARCH §3-§10, §13 and §14 as amended by R-106. The S13 and S15 module references stay in the repository as history and are outside SUT-R's release scope.
+  - **§1.2 drawings:** "… for the shown DOL's line or zone and its label, the other-side target, target lines, path and cone points" (markers and outcome tags struck; DEV-51's dropping and label rules stand).
+  - **§1.3 Contract:** mapped to the ARCH §13.6 plot names as amended by R-106, in this order: "DOL side −1/0/+1 [K2·L4]" (the side of the DOL target the Clean view shows), "Target ▲/▼ price [L1]", "Dist ▲/▼ ATR [L2]", "Draw Score ▲/▼ [K2·L4]" (range [0, 100]), "Reach ▲/▼ H [K4·L4, na until calibrated]", "Range q10/q90 at H [L2]" (projection plots), "Range coverage [R]", "Vol percentile [L2]" (range [0, 100]), "K4 gate on". That is 14 plots.
+  - **§1.3 Probe:** "(appended at run time, so the shipped script keeps 22 plot counts, 14 plots and 8 `alertcondition`s; the probe itself must stay ≤ 42 plot counts if the probed file is ever compiled on TradingView, …)". The probe list adds `leadSide`, `czCh` and `czChSide` (ARCH §20.2 R-106 item 9).
+  - **§1.3 History-dependent displays:** "Draw Score (500-bar ring), K4 gate and Reach (W_cal window), Range q10/q90 (cone rings, W_g = 33·H per tercile), Range coverage (25·H/S origins) and the M20 count probes (ring sizes, coverage counts, FQS), Vol percentile and the probe's Hys-B state (the warm-up latch, the 20-session slot rings and the Hys-B memory; ARCH §20.2 R-31), and anything gated by them (Reach, through the K4 gate)." Vol percentile and the Hys-B state keep DEV-47's tail gate. The M20 displays are tail-only under the length condition in P6-S1 below. The Draw Score and the K4 gate keep their own rules (DEV-48, DEV-53, DEV-54, DEV-55).
+  - **§2:**
+    - §2.1: D1 and D2 keep their other roles ("VP-D, parity"; "1m report, parity, T4 (ES 5m)"); D9 has no role;
+    - §2.2: "any re-tuned parameter must replicate on D5 and on BTC after 2025-01-07 …" (the marker verdict is struck);
+    - §2.3: "The frozen prior, the gate constants and the lifecycle parameters come from Phase 4. On-chart learners (OE50, the gate) are causal by construction." and "Only one pre-registered adjustment may change a value: P6-P1 (W_cal and the off-hysteresis inside the simulation)." The rest of §2.3 stands.
+  - **§3.1:**
+    - VP-C2 without the break-even example;
+    - VP-C3 without the M22 and M23 outputs, and "every dataset for the M17 outputs"; "M24 alert keys" stays;
+    - VP-C5 without X-PERM.
+  - **§3.2 VP-R6 (re-pointed to the DOL alerts' placement):** from the alert records, the exported plots and the probe, and from SUT-R, each class 8 event sits on the engine bar where the shown target's key or "DOL side" changes, and each class 9 event on the bar where the shown target trades through by one tick. Pass: 0 misplacements. AC-4's "placement exact" reads this VP-R6.
+  - **§3.3:**
+    - VP-H1: "edge" only in the lint's listed negations ("not an edge", "no edge", "no measured edge", "zero-edge"); no verdict builder exists;
+    - VP-H3 (re-pointed): the DOL tooltip's tested sentence equals ARCH §20.2 R-106 item 5 ("The nearer liquidity, not a direction call: in testing, price moved toward the nearer level about half the time (E3 H1b) [L4]"), and the tooltip and every alert message carry "Not a trade signal." / "not a trade signal" where R-106 items 5 and 6 put them. Pass: exact match.
+  - **§3.4 P6-S1 pass** (as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-55 and by this entry):
+    - **Targets** ("Target ▲/▼ price [L1]"): DEV-50's rule, as corrected by DEV-52 and read per DEV-55. Unchanged.
+    - **"DOL side −1/0/+1 [K2·L4]":** the target class. Agreement is ≥ 98% on the last 1,000 bars; the unattributed disagreements have `bars_to_converge` ≤ 2·H; and the attributed disagreements other than W are ≤ 2% of the compared bars, read only on whole-file pairs (DEV-55).
+      - A disagreement on later bar j is attributed only as **carried hold state**. All three conditions must hold:
+        - (i) the latest bar i ≤ j on which either side's target (price or presence) differs between the runs is attributed by W, P, U or S (DEV-50, DEV-52);
+        - (ii) the two runs' probe `leadSide` agree on every bar of (i, j];
+        - (iii) replaying R-19's hold from bar i, on each run's own probe `leadSide` and target presence, reproduces both runs' exported values on every bar of (i, j]. The hold: the leading side is shown; another leading side takes over after 2 consecutive engine bars, and at once when nothing is shown or the shown side has no T; with no leading side, the shown side is kept while its T exists.
+      - Anything else is unattributed and fails closed. With equal targets, the leading side is the nearer target in ATR (ARCH §8.3). Tick-grid distances that differ give priors that differ by far more than 1e-6, so a `leadSide` difference there is not expected from a correct engine.
+    - **Dist** follows DEV-50's seed-law class. **Draw Score** follows DEV-53…DEV-55. **K4 gate on** and **Reach** follow DEV-48 and DEV-54 (NOT RUN on the SUT-P datasets).
+    - **M20 class** ("Range q10/q90 at H [L2]", "Range coverage [R]", and the probe's status code, band, q·H, M_Hg, EM_H, ring-size, coverage-count and FQS fields):
+      - tail-only: ≥ 98% agreement over the last 1,000 bars;
+      - it **binds only** on a pair whose later run, at the first bar of the tail window, has every tercile's k = H ring full (W_g = 33·H values) and has had it full for ≥ N_cov·S + H bars (N_cov = ⌈25·H/S⌉). Both are read from the later run's exported counts;
+      - on any other pair it is **NOT RUN**. The pair verdict is "PASS (M20 NOT RUN)", which is never reported as PASS and carries the agreement share and the last differing bar (DEV-54's pattern);
+      - the M20 clause of P6-S1 passes only if every binding pair passes it **and** at least one pair binds on each SUT. Otherwise the test does not pass.
+    - **Vol percentile** stays tail-only (DEV-47).
+    - **State, marker event, stop and CRR′** are struck: the plots do not exist. DEV-49 is superseded in full. DEV-50's "Markers" clause and DEV-55's "DEV-49's markers through their target" are void.
+    - **Planted controls:** DEV-50's and DEV-53's controls stand, and **PC-CZ1** is added. In it, the shown-side hold length reads `bar_index` parity (2 or 3 bars). On the same whole files (DEV-55), it must FAIL on the "DOL side" clause with every target agreeing, while the unmodified script passes.
+    - The same rule binds VP-R3 (= P6-S1), AC-5 and the BUILD_PLAN milestone gate after **S9, S16 and S20**. S14 is removed, so "S14" in DEV-50, DEV-53 and DEV-55 reads "S16".
+  - **§3.5 VP-D10:** "bars to: bar 513; Hys-B out of WARMUP; cone PROVISIONAL; cone NORMAL; the first Draw Score rank; the first K4 ON; per TF".
+  - **§3.7:**
+    - the forecast metrics and the ablation stand; "directional accuracy … for the scenario colour" is struck;
+    - `APEX_PERFORMANCE_REPORT.md` reports the forecast and DOL conformance statistics and states that trading metrics are out of scope by user decision.
+  - **§4.1:**
+    - default run: "BALANCED, Day Trading, Display Clean, Look APEX, Horizon Auto, event list empty" (no cost input exists);
+    - V-FAST, V-H120, V-H20, V-H5, V-MAXOBJ, V-LEARN and V-EVENTS stand;
+    - "V-ALERTS (the 8 class toggles, classes 8-15, ON; provisional alert ON)";
+    - the tick-size trio runs with default inputs.
+  - **§4.2:**
+    - X-LEARN: "targets, ranks, DS, Approaching flags and "DOL side" bit-identical (only K3/K4 readouts may differ; ARCH principle 10)".
+    - X-WARM: "no Draw Score rank and no K4 value before bar 513; warming values are na or "warming", never 0; the DOL label shows the warming data-quality line (R-106 item 5)".
+    - X-SCALE: "tick-size trio (default inputs): target identity agrees on ≥ 99% of bars and abs(DS difference) ≤ 1 on ≥ 99% of bars (in addition to E13's C8); plus the exact integer-tick trio (`r10_e13_checks.py --write-exact-trio`): target identity, DS and "DOL side" identical, side agreement 1.0, every difference listed and classified".
+    - X-ALERT: "(classes 8-12: 10 bars)". The rest stands.
+    - **New X-DOL:**
+      - on every engine bar, "DOL side" equals R-19's hold replayed from the probe's `leadSide` and the target presence;
+      - the drawn DOL (line or zone and label) is the target of that side, or the grey "DOL: no target within 6 ATR [L2]" label when that side has none;
+      - class 8 fires exactly where the shown target's key or side changes, and class 9 exactly where it trades through by one tick.
+    - **New X-CHAL:** a challenger replaces a live incumbent only after leading the side for N_CH confirmed engine bars (1 in FAST, 2 in BALANCED), and at once only when the incumbent dies (ARCH §8.3, MATH F-30b). SUT-R is equal.
+  - **§4.3-§4.8:** the clauses quoted under Old are struck. The scenarios and the remaining checks stand. Re-pointed rows:
+    - test 5: "Hys-B EXPANDED and the shock flag are readouts; percentiles in [0, 100]; cone widens, stays in bounds" (C2c, C3c, C4d, C5, X-PATH);
+    - test 22: "rows disagree; A_c is computed as a readout and changes no target and no "DOL side"; no HTF repaint" (C6, X-PAR, X-HTFQ);
+    - test 31: "equal priors → no leading side; the shown DOL keeps its side while its T exists (R-19)" (C3c, X-WHY, X-DOL);
+    - test 35: "no storms: "DOL side" changes only through R-19's hold" (C3c, X-DOL, X-ALERT);
+    - test 36 "Reversal" (S11): "the shown target ends at its terminal event with its cause code; the other side takes over through R-19's hold" (X-WHY, X-DOL, X-PAR);
+    - test 38: "structure and HTF disagree with the leading destination: nothing changes the shown DOL; tooltips explain the disagreement" (X-PAR, VP-H3);
+    - test 39: "a readout whose input is not VALID shows its reason, never a 0 score; empty events = "unknown", disclosed, not blocking";
+    - test 41 "Duplicate alert" (S43b, S42, S44, S06, S11; S43 for parity only): "one event per (class, side, key) inside its dedupe scope; one bundled alert per bar; no re-announcement of the same shown target" (X-ALERT, C3a);
+    - test 42 "Target lifecycle" (S11, S50): "the shown target ends on its terminal bar (one-tick trade-through, sweep, acceptance beyond, consumption, ejection, band exit or replacement), with its cause code; a gap through it ends it on the gap bar (DEV-43)" (X-WHY, X-LIFE, X-DOL);
+    - test 43 "Challenger timing" (S48, S11, S44; V-FAST vs default): "a within-side takeover shows after 1 engine bar in FAST and 2 in BALANCED" (X-CHAL, X-PAR);
+    - test 47 "Target reached early" (S09, S10, S50): "class 9 and "Reached ✓ [L1]" on the one-tick trade-through bar of the shown target; no time exit" (X-DOL, X-ALERT);
+    - test 48 "Target never reached" (S02, S50): "a live in-band target stays shown with no time expiry (E6 B.6)" (X-DOL, X-WHY);
+    - test 49: "TR ≥ 3·A[1] sets the shock readout; EXPANDED shown; readouts only" (C3c);
+    - test 51: "block ring at H = 5 ≤ 253 blocks × 144 floats, also with W_cal = 20,000 (AI-V1; ARCH §10.4 floor, RT_pine)" (X-CAPS, C2);
+    - test 55: "no error; na or "warming", never 0; "DS — (rank warms up)" until the DS ring holds data; the warming line shown" (C1, C2a, X-WARM, VP-D10).
+  - **§5:**
+    - item 5 reads "(the K4 gate)" and "(W_cal)";
+    - item 7 reads "(P1)" and drops the trading-metrics clause;
+    - item 8 reads "every rate printed with n and an interval; every null printed with its MDE";
+    - items 9 and 10 are out of scope. The forecast baseline (the random walk for the path, §3.7) stands.
+  - **§6.1:**
+    - AC-4 reads the re-pointed VP-R6;
+    - AC-6 reads VP-C5 without X-PERM and the re-pointed VP-H3;
+    - AC-7 reads the §4 tests as amended here. An out-of-scope clause is never counted as a PASS;
+    - AC-8 reads "(22 declared: 14 plots + 8 `alertcondition`s)";
+    - AC-9, AC-10 and AC-14 are out of scope.
+  - **§6.2:** the marker-lines row is struck. "Any edge, win-rate or accuracy claim | never in v1" stands.
+  - **§6.3:**
+    - item 2: "compare the shown DOL (line or zone and label), the other-side target when it is on, and the alerts with a fresh load at the end bar";
+    - item 5: "Optional: open the DOL label tooltip on TradingView mobile (ARCH §22.2)."
+  - **§8:**
+    - AI-V2 stands for Vol percentile and VP-D10, without the marker consequence;
+    - AI-V3 reads "The 14 data-window plots";
+    - AI-V5, AI-V7 and AI-V8 are void.
+  - **§9:** "Auto H and the 15m cone cap (tests 50-51) | E17 VC" stands. The O7, marker-text and BALANCED-abstention rows are void.
+  - **Acceptance criteria, restated.** The release gates are:
+    - AC-1 static gate;
+    - AC-2 formulas (VP-C2 as amended);
+    - AC-3 Pine ↔ Python parity (VP-C3 as amended);
+    - AC-4 no repaint, placement exact (VP-R6 re-pointed);
+    - AC-5 start-point parity (P6-S1 as amended here; the M20 and K4 identities reported as NOT RUN where they do not bind);
+    - AC-6 invariants and honesty;
+    - AC-7 the 60 red-team tests as re-pointed;
+    - AC-8 budgets (22 declared plot counts; probe ≤ 42);
+    - AC-11 P6-P1;
+    - AC-12 P6-F1;
+    - AC-13 cone coverage;
+    - AC-15 Draw Score orders reach (VP-D1);
+    - AC-16 the user's in-platform checklist.
+    No release gate reads an out-of-scope test.
+- **Reason:** ARCH §20.2 R-106.
+  - **The user decided the scope** (2026-12-16, about 21:50 UTC: "u dont neeed to show buy sell only the DOL needed to show"):
+    - BUY/SELL is "Remove completely": markers, the stop and reward-to-risk maths, and the track record;
+    - the chart default is "DOL only".
+  - **Out of scope, not passed:** the struck tests have no object left. Reading them as "not applicable, so pass" would let a release gate cite a test that never ran. "Out of scope" states that no claim is made.
+  - **"DOL side" is the Clean view's main output,** so it takes the strict target class. The only relaxation is what R-19's 2-bar hold carries from a target difference that is already attributed:
+    - clause (ii) keeps the leading side itself strict;
+    - PC-CZ1 shows that the clause can fail;
+    - the clause tightens ARCH §20.2 R-106 item 9, which now carries the same condition.
+  - **The M20 class follows from the ring construction, not from a fitted number.** Two runs agree on R_{H,g} only after every tercile's k = H ring has taken W_g appends after the later start, and the coverage ring needs N_cov·S + H more bars.
+    - Gating a pair that cannot meet this fails every short file by design. Passing it would claim what was not tested.
+    - NOT RUN is the honest state, as for K4 (DEV-48, DEV-54). The "at least one binding pair per SUT" clause keeps the M20 clause testable and fail-closed.
+    - It relaxes no verdict: no M20 start-point gate has been read before, and a NOT RUN pair never passes.
+  - **The re-pointed tests and assertions** (VP-R6, VP-H3, tests 36 and 41-48, X-DOL, X-CHAL) test what the DOL view now claims: which target is shown, when it changes, and when it ends. Most of them were marker tests, so they gain DOL clauses.
+  - No number is new. W_g = 33·H, N_cov = ⌈25·H/S⌉, the 2-bar hold, N_CH and the 14 + 8 plot counts are ARCH's.
+- **Time:** 2026-12-16T22:39Z.
+- **Results seen:** no Phase 6 run has been made. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output, and no start-point comparison of "DOL side" exists (the plot is first built at S16).
+  - **Seen and disclosed:**
+    - **The M20 start-point numbers.** The S11 build gate's B8 (`ref_s11_cone.py`, whose M20 columns equal the S11 Pine's exactly by B2), NQ 1h full file against skip 250: tail agreement 0.326 for the band, q·H, M_Hg and EM_H; 0.273 for covHat; 0.267 for FQS; 0.958 for the status code; 0.000 for the count packs. The S11 writer's ES 5m run, skip 1,000: 1.000 on every column, with the last differing later bar at 6,898 / 8,165 / 5,271. These prompted the writer's ruling request (STEP_LOG S11) and so this class. The rule is set from the construction above, and these numbers are disclosed because they were seen. Under it, NQ 1h at H = 60 is NOT RUN, and ES 5m binds.
+    - **The Phase 5 references** `ref_s13_risk.py` and `ref_s15_o7.py` computed costs, O7 ledgers, a placebo and a verdict on D1-D4 files with a surrogate marker stream. Those are not this plan's statistics; no P6-M1, P6-M2 or P6-B1 statistic was computed. The removal is the user's scope decision and was not prompted by any of these numbers.
+    - The S9 and S10 milestone and gate results already disclosed in DEV-50, DEV-53 and DEV-55.

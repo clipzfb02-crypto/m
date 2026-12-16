@@ -43,8 +43,8 @@
 ATR-unit float plots ("DOL Dist ATR [L2]" and later ones) follow the seed-law class (R-68). Neither is "reported, not gated".
 
 **R-106 additions to the milestone gate (S16 and S20):**
-- `DOL side −1/0/+1 [K2·L4]` (the Clean target's side) is in the target class: a disagreement is attributed only as carried hold state from an R-67-attributed target disagreement (ARCH §20.2 R-106 item 9). The probe adds `leadSide` and the hold counter.
-- The M20 ring displays (Range q10/q90 at H, Range coverage) and their count plots are tail-only (≥ 98% over the last 1,000 bars). The tail binds only on a pair whose later run has every tercile's k = H ring full (W_g = 33·H values) and the coverage ring full (N_cov origins) at the first bar of the tail window, read from the exported counts. Otherwise the result is **NOT RUN**: the agreement is reported and never counted as passed (ARCH §20.2 R-106 item 8; VALIDATION_PLAN DEV-56).
+- `DOL side −1/0/+1 [K2·L4]` (the Clean target's side) is in the target class: a disagreement is attributed only as carried hold state from an R-67-attributed target disagreement, with both runs' `leadSide` agreeing after that bar and R-19's replayed hold reproducing both runs (ARCH §20.2 R-106 item 9; VALIDATION_PLAN DEV-56). The probe adds `leadSide`, `czCh` and `czChSide`; PC-CZ1 must FAIL.
+- The M20 ring displays (Range q10/q90 at H, Range coverage) and their count plots are tail-only (≥ 98% over the last 1,000 bars). The tail binds only on a pair whose later run, at the first bar of the tail window, has every tercile's k = H ring full (W_g = 33·H values) and has had it full for ≥ N_cov·S + H bars (N_cov = ⌈25·H/S⌉), read from the exported counts. On the milestone files at H = 60, NQ 1h is NOT RUN and ES 5m binds. Otherwise the result is **NOT RUN**: the agreement is reported and never counted as passed (ARCH §20.2 R-106 item 8; VALIDATION_PLAN DEV-56).
 
 **Rollback (every step):**
 1. `git revert` the step commit, or restore `snapshots/S<k-1>.pine`.

@@ -1,6 +1,7 @@
 # APEX ∞ · Evidence Ledger (Phase 4, single source of truth)
 
 - **Role:** evidence clerk for the Phase 4 lead architect. Written 2026-12-03.
+- **R-106 (user decision 2026-12-16; ARCH §20.2 R-106):** BUY/SELL is removed completely and the chart default is the DOL only. The evidence rows stay as evidence. The design consequences drawn from them for M19, M22 and M23 (1O's setups and signals, 1Q's risk and tradeability, 3.8's tradeability permission, 3.12's marker rule) no longer bind the product. The ledger's limits on wording (no edge, win-rate or accuracy claim) still apply to every DOL text.
 - **Governing specs:** `dev-notes/brief/APEX_INFINITY_SPEC.md` (APEX ∞, governs) and `dev-notes/brief/APEX_ULTIMATE_SPEC.md` (in force where not overridden). Control document: `apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md`.
 - **Production base:** `indicators/dol_engine.pine` (DOL Engine v2 after the 46-fix overhaul, 2,682 lines). Every "DOL v2" line reference below points to this file, not to the frozen pre-overhaul baseline that `WORKSPACE_INSPECTION.md` cites.
 - **Sources read for this ledger (not re-run):**
