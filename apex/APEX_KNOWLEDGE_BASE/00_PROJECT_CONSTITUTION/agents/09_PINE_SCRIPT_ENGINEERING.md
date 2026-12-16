@@ -9,11 +9,17 @@
 - **User decision R-106 (2026-12-16).** The user removed BUY/SELL completely and made "DOL only" the chart default.
   That removes the signal state machine, the marker ledgers, the placebo, the verdict, trade risk (stop, CRR, costs)
   and the marker alerts. Extras stay available but are OFF by default.
-  - The ARCH §20.2 ruling for R-106 is being written in parallel. ARCH at this document's base commit (`f31e003`) does
-    not yet contain it.
-  - This document applies the decision as recorded in `dev-notes/HANDOFF.md` and in the build workflow's scope note
-    (`dev-notes/workflows/apex-p5-build.js`, `SCOPE_NOTE`, commit `cf88e70`).
-  - Every Pine consequence it draws from R-106 is marked as a reading (L4), pending that ruling.
+  - This document was drafted against ARCH at `f31e003`, before the ruling existed, from the decision as recorded in
+    `dev-notes/HANDOFF.md` and in the build workflow's scope note (`dev-notes/workflows/apex-p5-build.js`,
+    `SCOPE_NOTE`, commit `cf88e70`). Its Pine consequences were marked as readings (L4).
+  - The ARCH §20.2 R-106 ruling was committed during the writing (commit `470a17d`). Every reading was then checked
+    against it, and the ruling governs. It confirms the plot reading (14 data-window plots + 8 `alertcondition`s =
+    22 of 64; transient cap 42), the drawing reading (≈ 76 lines / 41 boxes / 54 labels / 2 polylines; this document's
+    first count of 39 boxes and 55 labels missed the 2 target boxes and the status label) and the alert reading
+    (classes 8-15). It also moves S14's T5 milestone to S16, cuts the inputs to ≈ 66 and the per-bar work to ≈ 5.7 k
+    operations [ARCH §20.2 R-106 items 3, 6, 10; PE1 A2, A3, A5].
+  - It keeps the DOL target on non-standard charts with a warning, so the guard question (D9, decision 10) stays a
+    stated disagreement.
 - **Scope:**
   - the Pine v6 execution model (bars, bar states, rollback, state persistence);
   - the type, qualifier, `na` and scope rules that decide whether a correct algorithm compiles;
@@ -28,8 +34,10 @@
 **How this relates to the other documents.** The detail lives elsewhere; this document cites it and does not repeat it:
 - **Atlas 18** (`apex/MARKET_KNOWLEDGE_BASE/18_pine_v6_implementation.md`, features F1-F24 plus the R10 review) is the
   primary source. The atlas is frozen and is cited by feature, e.g. [atlas 18 F11].
-- **KB 34** (`34_PINE_SCRIPT_V6/`) held only an empty `checks/` folder when this was written, so atlas 18 is cited
-  directly.
+- **KB 34** (`34_PINE_SCRIPT_V6/`) held only an empty `checks/` folder when this research started, so atlas 18 is
+  cited directly. `PINE_SCRIPT_V6.md` was written in parallel and committed in `470a17d`. A spot check of its limits
+  (40/64 calls, 127 elements, 244 bars, 64 plots, 100,256 tokens, 1,000 variables per scope) and of its APEX counts
+  (8 calls, 60 elements, a 6,184-line file) found no difference from this document.
 - **OFFLINE_TOOLCHAIN.md** (`apex/research/`, "OT") is the toolchain characterisation: validator, APX lints, PineTS
   probe matrix, the repaint harness and its controls, the parity register R-1…R-13, and harness defects H-1…H-20.
 - **E14** (`apex/research/experiments/E14_pine_prototypes.md`) holds six Pine prototypes, P1-P6, with their R10
@@ -54,11 +62,12 @@
 2. **Check [PE1]** (§15). It recomputes the budget arithmetic the sources quote, and inventories the committed build
    file at `f31e003` (the S11 state). Every count matches the architecture's plan. The file is 6,184 lines against
    ARCH's estimate of 3,600-4,000, and that matters for the compiled-size risk.
-3. **The Pine consequences of R-106.**
-   - Plot counts are freed.
-   - The drawing worst case falls.
-   - Alert classes are removed.
-   - The non-standard-chart guard no longer protects the output that remains (§13, D9).
+3. **The Pine consequences of R-106** (now ARCH §20.2 R-106, which confirms this document's readings).
+   - Plot counts are freed: 22 of 64 by design, with a transient cap of 42.
+   - The drawing worst case falls to ≈ 76 lines / 41 boxes / 54 labels / 2 polylines.
+   - Alert classes 1-7 are removed; 8 `alertcondition`s remain.
+   - The non-standard-chart guard now hides only the path and cone; the DOL target still runs on synthetic OHLC. This
+     document proposes hiding it too (§13, D9).
 4. **One new gap.** By the platform's documented default, R7's intrabar coverage is anchored at the end of the
    dataset. Neither the `calc_bars_count` ban nor the offline harness covers that (§7, D8, U3).
 
@@ -86,10 +95,10 @@
 | 4 | **History buffers.** Each buffer is sized from references made during the first 244 bars and is never resized on realtime bars, where an overrun raises RE10143. The limits are 5,000 bars for most series and 10,000 for OHLC and `time` [J execution_model.md:714-718; J limitations.md:373]. | L1 [doc] | `max_bars_back = 500` globally, plus `max_bars_back(time, 5000)`. Every past x-coordinate goes through `f_x = max(x, bar_index − 4999)` [ARCH §5, §13.5; PE1 B2] |
 | 5 | **Request budget.** 40 unique `request.*` calls (64 on the top plan) and 127 tuple elements in total [J limitations.md:206, 275]. | L1 [doc] | 8 calls, 60 elements. Headroom: 32 calls, 67 elements [ARCH §16.1; PE1 A1]. At `f31e003`: 8 sites (7 `security` + 1 `security_lower_tf`) [PE1 B3] |
 | 6 | **LTF data.** `request.security_lower_tf` returns one array per chart bar, empty where no intrabars exist. Without `calc_bars_count`, the number of intrabars retrieved equals the number of chart bars available. The plan caps are 100K, 125K and 200K intrabars [J limitations.md:261-271; J request.md:300]. | L1 [doc] | R7 is used only for session exactness on bars that straddle a session boundary [ARCH §15 r7]. **New:** on a 1H chart R7 has 2 intrabars per bar (30m), so by the documented default only about the most recent half of the chart is covered, and that boundary moves with the end of the dataset (§7 H, D8) |
-| 7 | **Drawings.** At most 500 lines, boxes and labels, 100 polylines (10,000 points each, no setters) and 9 tables; the default is about 50. The oldest object is garbage-collected beyond the limit. `xloc.bar_index` reaches ≤ 500 bars into the future and ≤ 10,000 into the past [atlas 18 F15, F16; J limitations.md:135, 200, 377]. | L1 [doc] | Declared 500/500/500/10. Script caps 400 (80%). Worst case ≈127 lines, ≈39 boxes, ≈156 labels [ARCH §16.3; PE1 A3]. Under R-106 (L4): ≈76 lines, ≈55 labels |
-| 8 | **Plots.** 64 plot counts. `alertcondition` counts 1. A series colour adds a count. A plot counts even when its display is off [J limitations.md:35-56; ARCH §16.2]. | L1 [doc] | Design: 18 data-window plots + 15 `alertcondition`s = 33, so ≤ 31 transient parity plots. **Measured at S11: 48 of 64, transient 31 of 31** [SL S11 #17; PE1 B5]. Under R-106 (L4) the design falls to 21-22 counts [PE1 A2] |
-| 9 | **Alerts.** `alert()` with `alert.freq_once_per_bar_close` fires on confirmed bars. `alertcondition()` is guarded only by the script's own gate: an ungated control fired 10 intrabar events and duplicated 3 bars in PineTS [E14 finding 2]. Alerts run on a server-side "mirror image" with the inputs fixed at creation [atlas 18 F17]. The "15 alerts in 3 minutes" throttle is second-hand [atlas 18 F17]. | L1; L2; throttle L5 | One bundled `alert()` per confirmed bar, flags from the confirmed block, a `var` dedupe key per class [ARCH §14]. R-106 removes classes 1-7 (BUY/SELL and the scenario classes) (L4) |
-| 10 | **Reload and start-point parity.** A window anchored at `last_bar_index` made v2 repaint on reload: 186-779 past DOL Price bars changed [OT §4.4b]. Start-point parity (PENG-10) failed for v2 [OT §4.4c]. | L2 [ran] | No `last_bar_index`/`calc_bars_count` in state (principle 4, L-LBI). Bounded rings. τ-keyed strides. T5 at S9/S14/S20 with attribution rules R-67/R-68 [ARCH §2, §15 r4, r12-r13; VP DEV-50, DEV-52]. At `f31e003` both counts are 0 [PE1 B4] |
+| 7 | **Drawings.** At most 500 lines, boxes and labels, 100 polylines (10,000 points each, no setters) and 9 tables; the default is about 50. The oldest object is garbage-collected beyond the limit. `xloc.bar_index` reaches ≤ 500 bars into the future and ≤ 10,000 into the past [atlas 18 F15, F16; J limitations.md:135, 200, 377]. | L1 [doc] | Declared 500/500/500/10. Script caps 400 (80%). Worst case ≈127 lines, ≈39 boxes, ≈156 labels [ARCH §16.3; PE1 A3]. Under R-106: ≈76 lines, 41 boxes, 54 labels, 2 polylines [ARCH §16.3 as amended; PE1 A3] |
+| 8 | **Plots.** 64 plot counts. `alertcondition` counts 1. A series colour adds a count. A plot counts even when its display is off [J limitations.md:35-56; ARCH §16.2]. | L1 [doc] | Design: 18 data-window plots + 15 `alertcondition`s = 33, so ≤ 31 transient parity plots. **Measured at S11: 48 of 64, transient 31 of 31** [SL S11 #17; PE1 B5]. Under R-106 the design falls to 14 + 8 = 22 counts, with a transient cap of 42 [ARCH R-106 item 10; PE1 A2] |
+| 9 | **Alerts.** `alert()` with `alert.freq_once_per_bar_close` fires on confirmed bars. `alertcondition()` is guarded only by the script's own gate: an ungated control fired 10 intrabar events and duplicated 3 bars in PineTS [E14 finding 2]. Alerts run on a server-side "mirror image" with the inputs fixed at creation [atlas 18 F17]. The "15 alerts in 3 minutes" throttle is second-hand [atlas 18 F17]. | L1; L2; throttle L5 | One bundled `alert()` per confirmed bar, flags from the confirmed block, a `var` dedupe key per class [ARCH §14]. R-106 removes classes 1-7 (BUY/SELL and the scenario classes) and keeps classes 8-15 as 8 `alertcondition`s [ARCH R-106 item 6] |
+| 10 | **Reload and start-point parity.** A window anchored at `last_bar_index` made v2 repaint on reload: 186-779 past DOL Price bars changed [OT §4.4b]. Start-point parity (PENG-10) failed for v2 [OT §4.4c]. | L2 [ran] | No `last_bar_index`/`calc_bars_count` in state (principle 4, L-LBI). Bounded rings. τ-keyed strides. T5 at the milestones S9/S16/S20 (R-106 moved S14's to S16) with attribution rules R-67/R-68 [ARCH §2, §15 r4, r12-r13, R-106 item 3; VP DEV-50, DEV-52]. At `f31e003` both counts are 0 [PE1 B4] |
 | 11 | **Compile and size.** ≤ 100,256 IL tokens; ≤ 1,000 variables per scope; a two-minute compile limit, where three consecutive warnings trigger a one-hour ban; ≤ 5 MB per compile request [J limitations.md:21, 314, 348, 354]. | L1 [doc] | One `var` state object per module, so locals stay out of the global scope [ARCH §5, §16.5]. **The file has 6,184 lines (4,440 with code) at S11, against the 3,600-4,000 estimate for the whole build** [PE1 B1]. Token count unknown; no TradingView compile yet [CF cp1] |
 | 12 | **Execution time.** 500 ms per loop per bar [J limitations.md:29]. The total time budget per plan is undocumented [atlas 18 F20]. ARCH estimates ≈7k operations per average bar and 13-15k on the worst bar, so ≈3·10⁸ at 40k bars, its top engineering risk [ARCH §16.4]. | L1 loop; L4 estimate | Mitigation ladder (stride, cadence, slot width, anchors, gate cadence, fixed-date start), never `last_bar_index` gating [ARCH §16.6]. Profiler check P6-R1 is user-run, NOT RUN |
 | 13 | **Language and scope.** History-dependent calls in a conditional position break their own history (lazy `and`/`or`, CW10003). Functions cannot reassign globals or parameters. There are no forward references. In v6, int ÷ int is fractional and bool is never `na` [atlas 18 F2, F3, F9, F10]. | L1 [doc] | Phase A computes every history-dependent call globally on every bar. RC-GLOB and RC-HIST and APX1/APX2 enforce this; all pass at S11 [ARCH §4.1; SL S11 G1/G3] |
@@ -112,8 +121,9 @@
   - Both are first measured at the user's compile and Profiler run.
 - **D. R-106 makes the Pine engineering simpler.** It removes the largest plot and alert consumers (marker events,
   stop/CRR plots, alert classes 1-7) and the largest label pools (markers and outcome tags, 100 labels; outcome traces,
-  50 lines). It also removes the one consumer of same-bar race resolution (the ledgers). It leaves one guard (non-
-  standard charts) with nothing left to protect except the forecast. That needs a ruling (D9).
+  50 lines). It also removes the one consumer of same-bar race resolution (the ledgers). The ARCH ruling keeps the
+  non-standard-chart guard as a warning that hides only the path and cone, so the DOL target still runs on synthetic
+  OHLC. This document proposes hiding it too (D9, decision 10).
 
 ---
 
@@ -645,7 +655,7 @@ F13, §7.2 Q3]; [ARCH §15 r7, §16.1, §18, R-29]; [OT §3, §5]; [step_gate.sh
 | 1 Future leak | `lookahead_on` without `[1]`; negative plot offsets (back-dating); pivots stamped at the pivot bar | §15 r2, r5 | APX3, APX6, L-REQ; T4 prefix |
 | 2 Commit vs reload | `varip`; `barstate.isnew/isrealtime/ishistory`; `timenow`; `time_tradingday`; `session.isfirst/islastbar`; developing HTF values; unconfirmed alerts | §15 r1, r8, r9, r10 | L-TIME, L-REQ, APX5, APX7 (static only; the tick replay cannot see these) |
 | 3 Reload dependence | `last_bar_index`/`last_bar_time` windows; `calc_bars_count` (the indicator parameter); **R7's default intrabar coverage (new, §7)** | §15 r4 | L-LBI; T6 (prefix, default inputs); the R7 case is not enforced (D8) |
-| 4 Start-point dependence | path-dependent learned state; counts from the first bar (`bar_index` compared with a constant); unbounded memory | §15 r12, r13; R-67, R-68 | L-BIX; T5 at S9/S14/S20 with attribution |
+| 4 Start-point dependence | path-dependent learned state; counts from the first bar (`bar_index` compared with a constant); unbounded memory | §15 r12, r13; R-67, R-68 | L-BIX; T5 at S9/S16/S20 with attribution |
 
 ### D. Mathematics
 - **Decayed memory** [atlas 18 F19 R10; PE1 A6]:
@@ -704,7 +714,7 @@ F13, §7.2 Q3]; [ARCH §15 r7, §16.1, §18, R-29]; [OT §3, §5]; [step_gate.sh
 
 ### J. APEX integration
 - **Every stateful module.** The heaviest users are M17 (DS ring), M20 (cone rings) and M21 (calibration blocks).
-- **R-106 removes three class-4 risks**: the marker, mirror and placebo ledgers (L4).
+- **R-106 removes three class-4 risks**: the marker, mirror and placebo ledgers [ARCH R-106 item 1, §6.4 as amended].
 
 ### K. Sources
 [J repainting.md:5-27, 136-237]; [atlas 18 F6, F14, F19]; [OT §4.3-4.4, T4-T6]; [E14 E.3]; [ARCH §2, §15, R-67,
@@ -739,8 +749,8 @@ live target's own box.
 - boxes 39;
 - labels 156, which includes 50 marker and 50 outcome-tag labels.
 
-The script caps each type at 400, 80% of the declared 500. Without the R-106 rows (L4): lines 76, boxes 39,
-labels 55.
+The script caps each type at 400, 80% of the declared 500. Under R-106 [ARCH §16.3 as amended; PE1 A3]: lines 76,
+boxes 41 (39 plus 2 target boxes), labels 54 (the status label goes too), polylines 2.
 
 ### E. Data
 - v2's worst case was about 163 boxes, 150 lines and 108 labels [atlas 18 F15].
@@ -774,8 +784,9 @@ L1 for the limits. Object state is RUN offline. **On-screen rendering is NOT RUN
 - **M25** owns the pools and handles.
 - **M20** draws the path and cone (2 polylines).
 - **M26** draws the debug pool lines.
-- R-106 (L4): drop the marker, outcome-tag, outcome-trace and invalidation rows. The DOL-only default leaves the
-  target objects, which are fixed-count.
+- R-106 [ARCH §16.3 as amended]: the marker, outcome-tag, outcome-trace, status-line and invalidation rows go. The
+  DOL-only default leaves the target objects (1 line or 1 box, plus 1 persistent label with setters), which are
+  fixed-count.
 
 ### K. Sources
 [J limitations.md:135-200, 377-381]; [J lines_and_boxes.md:819-1260]; [atlas 18 F15, F16]; [ARCH §13.5, §16.3]; [E14
@@ -811,8 +822,10 @@ All of the following are L1 [doc]:
 - **Design budget** [ARCH §16.2; PE1 A2]: 18 + 15 = 33 of 64, so ≤ 31 transient parity plots.
 - **S11 measured** [SL S11 #17; PE1 B5]: 45 `plot` sites + 3 `alertcondition`s = 48, with 31 PARITY plots, against a
   transient cap of 31/31. The headroom is 16 counts, and 0 transient.
-- **R-106 reading** (L4): data-window rows 1 (state), 2 (marker event), 11 (stop price) and 12 (CRR′) go, and 17
-  (reason code) probably goes too. Alert classes 1-7 go. That frees 11-12 counts, so the design falls to 21-22 of 64.
+- **R-106** [ARCH §13.6, §16.2 as amended, R-106 item 10; PE1 A2]: data-window rows 1 (state), 2 (marker event),
+  11 (stop price), 12 (CRR′) and 17 (reason code) go, and a new first row `DOL side −1/0/+1 [K2·L4]` comes in: 14
+  rows. Alert classes 1-7 go: 8 `alertcondition`s. The design is 22 of 64 and the transient cap is 42. This
+  document's earlier reading (21-22, L4) matched.
 
 ### E. Data
 - **[E14 P5]** [ran]: confirmed-gated alerts fired 0 times intrabar; the ungated control fired 10 times.
@@ -849,8 +862,9 @@ All of the following are L1 [doc]:
 
 ### J. APEX integration
 - **M24** owns alerts. **M26** owns the data-window exports.
-- R-106: the remaining classes are DOL events (new target, traded through, sweep, reclaim, accepted, event ahead,
-  data quality, iFVG). Their number and titles await the ruling.
+- R-106 [ARCH §14 as amended, R-106 item 6]: classes 8-15 remain as 8 `alertcondition`s: new DOL target (ON), DOL
+  target reached (ON), sweep, reclaim and accepted beyond, tier-A event ahead, data-quality warning and new iFVG (all
+  OFF). The opt-in provisional sweep is an `alert()` only. Messages say "not a trade signal".
 
 ### K. Sources
 [J limitations.md:33-131]; [atlas 18 F17, F24]; [ARCH §13.6, §14, §16.2, RT_pine]; [E14 P5]; [OT R-7, §6]; [SL S11
@@ -927,7 +941,9 @@ layers therefore cost tokens until they are deleted [ARCH §16.5].
 - **Every module** is affected.
 - The size risk falls hardest on the OPTIONAL-OFF modules (M11, the OB part of M07, M14's R8), which are the first to
   drop.
-- R-106 removes M22 and most of M23, which reduces both size and time (L4).
+- R-106 removes M19, M22 and M23 whole. ARCH's per-bar estimate falls to ≈ 5.7 k operations on average and
+  ≈ 10-12 k on the worst bar, a code count that is NOT measured [ARCH §16.4 as amended; PE1 A5]. The size saving is
+  not estimated anywhere.
 
 ### K. Sources
 [J limitations.md:9-29, 314-354]; [J profiling_and_optimization.md:1060-1676 via atlas 18 F20]; [atlas 18 F8,
@@ -955,7 +971,8 @@ None.
 ### E. Data
 - v2 had 104 inputs, 76 without `display`, printing about 411 characters into the legend [atlas 18 F21, measured by
   lint].
-- ARCH says "≈ 85; v2 had 105" [ARCH §17.5]; see D10.
+- ARCH says "≈ 85; v2 had 105" [ARCH §17.5]; see D10. Under R-106 it is ≈ 66 (cost group ③ and the marker inputs
+  go; group ② gains the DOL-only toggles) [ARCH §17.5 as amended].
 - At `f31e003` [PE1 B6] [ran here]: 54 input call sites, 33 with a `display` argument and 16 with an `active`
   argument. By kind, 14 bool and 7 color. 54 − 14 − 7 = 33, which is consistent by count with ARCH's rule that every
   non-bool, non-colour input has `display = display.none`. It was not checked call by call.
@@ -979,7 +996,8 @@ The S0 and S17 cards; in the platform, a look at the legend (not run).
 
 ### J. APEX integration
 - **All modules** declare inputs in §01.
-- R-106: the default chart shows only the DOL. The Classic preset, extras and table stay available OFF.
+- R-106 [ARCH R-106 items 4-5]: the default chart shows only the DOL target (one line or box and one persistent
+  label). The Classic preset stays one click; every extra and the table stay available, OFF by default.
 
 ### K. Sources
 [atlas 18 F1, F21]; [ARCH §17.5]; [PE1 B6].
@@ -1035,9 +1053,10 @@ All of the following are L1 [doc]:
 L1 for the platform facts. L2 for the overlap and κ measurements.
 
 ### H. Failure (D9)
-- ARCH §15 r14 ("warning; no markers, no ledgers") protected markers and ledgers. R-106 removes both. On a Heikin Ashi
-  or Renko chart, the remaining output, the DOL target, is then computed from synthetic OHLC and HA-context HTF levels,
-  with only a BLOCKED chip as warning.
+- ARCH §15 r14 ("warning; no markers, no ledgers") protected markers and ledgers. R-106 removes both and amends r14
+  to "warning; the path and cone stay hidden (`stdChart`)". On a Heikin Ashi or Renko chart, the remaining output, the
+  DOL target, is then computed from synthetic OHLC and HA-context HTF levels. The only warning is the data-quality line
+  in the target's label (Clean has no separate chip) [ARCH §15 r14, R-106 item 5].
 - The manual calls strategies on non-standard charts unacceptable repainting. An indicator's target there is at least
   distorted [atlas 18 F14: BOS/CHoCH, reclaim and iFVG inversion are "distorted", not "fiction"].
 
@@ -1047,8 +1066,8 @@ L1 for the platform facts. L2 for the overlap and κ measurements.
 
 ### J. APEX integration
 - **M01** owns the guard. **M02** owns the units. **M12** owns the sessions.
-- Proposed (L4; R-106 ruling): on a non-standard chart, hide the DOL target with a visible notice ("non-standard chart:
-  DOL off"), as the forecast already is.
+- Proposed (L4; differs from ARCH R-106, which governs and keeps the target with a warning): on a non-standard chart,
+  hide the DOL target with a visible notice ("non-standard chart: DOL off"), as the path and cone already are.
 - The alternative is `ticker.new(syminfo.prefix, syminfo.ticker, syminfo.session)` for the requests. But the chart's
   own OHLC and ATR would stay synthetic, and adjustment would follow the symbol default [atlas 18 F14].
 
@@ -1088,7 +1107,7 @@ No TradingView compiler or runtime is available [SPEC_RECONCILIATION §5]. Corre
   S15/S17) and the RC-* checks. RC-PLOT and RC-GLOB always block; the other three block on new or changed lines.
 - **G4 smoke**: NQ 1h in full, ES 5m 8,000 bars and BTC 1h 8,000 bars, with R7 intrabars supplied.
 - **G5 prefix**: 12/12 self-test controls, then 6 prefix cuts on NQ 1h and GC 1h, with IDENTICAL required.
-- **Milestone T5** (S9, S14, S20): start-point parity with skips of 250 and 1,000, attribution under R-67/R-68,
+- **Milestone T5** (S9, S16, S20; S16 took S14's milestone under R-106 item 3): start-point parity with skips of 250 and 1,000, attribution under R-67/R-68,
   planted controls that must FAIL, and twins that must PASS.
 - **B**: the step's behavioural parity script.
 - **G6**: record and snapshot.
@@ -1165,8 +1184,8 @@ This topic is the process, not a module. It applies to every step S0-S20 and to 
 **What it does:**
 - **Part A** recomputes the arithmetic this document quotes, from the cited inputs:
   - A1 the request budget;
-  - A2 the plot budget and the R-106 reading;
-  - A3 the drawing worst case;
+  - A2 the plot budget, the R-106 reading and the ARCH R-106 figures;
+  - A3 the drawing worst case, before and after R-106;
   - A4 the coordinate bounds;
   - A5 the restart, merge and operations arithmetic;
   - A6 the decay/ESS table;
@@ -1186,7 +1205,10 @@ This topic is the process, not a module. It applies to every step S0-S20 and to 
   - λ = 0.999 needs 2,995 events for a 5% residual (the atlas's "about 3,000");
   - k = 10/12/20, i.e. 6/5/3-minute intrabars on a 5,000-bar 1H window;
   - worst-case drawings 127/39/156;
-  - 7,000 × 40,000 = 2.8·10⁸ (ARCH: ≈3·10⁸).
+  - after R-106: 14 + 8 = 22 plot counts with a transient cap of 42, and drawings 76/41/54/2, both equal to
+    ARCH R-106. The first reading (21-22 counts; 76/39/55 drawings) missed the new `DOL side` row, the 2 target
+    boxes and the status label;
+  - 7,000 × 40,000 = 2.8·10⁸ (ARCH: ≈3·10⁸); after R-106, 5,700 × 40,000 = 2.28·10⁸.
 - **B.**
   - 6,184 lines, 4,440 of them code;
   - `indicator()` with `max_bars_back = 500`, counts 500/500/500/10, `behind_chart = true`;
@@ -1216,13 +1238,13 @@ propose rulings (L4) for the architect.
 | 2 | Keep `[1]` + `lookahead_on` for every `request.security`, `f_tfSafe`, the per-row validity flags and `time[1]` period detection. Do not adopt the freshness variant | M13 | J other_timeframes_and_data.md:426; atlas 18 F11; E11 L; E14 P6 | L1, L2 |
 | 3 | Keep 8 calls and 60 elements in one global, unconditional §08. No conditional requests | M13, M14 | J limitations.md:206, 275; ARCH §16.1; atlas 18 §8 Q6 | L1 |
 | 4 | Keep `max_bars_back(time, 5000)`, the `f_x` clamp and future x ≤ x0 + 150 | M25, M20 | J execution_model.md:714-718; J limitations.md:373, 377; PE1 A4 | L1, L4 |
-| 5 | Keep the drawing declarations at 500 with script caps at 400. Under R-106 the worst case falls to ≈76 lines / 39 boxes / ≈55 labels; the caps need not change | M25 | atlas 18 F15; ARCH §16.3; PE1 A3 | L1, L4 |
-| 6 | Keep the bundled `alert()` with `freq_once_per_bar_close`, the `alertcondition`s from confirmed flags with const messages, and the dedupe keys. R-106 removes classes 1-7 | M24 | E14 P5; atlas 18 F17; ARCH §14 | L1, L2, L4 |
-| 7 | Keep the reload rules: no `last_bar_index`/`calc_bars_count` in state; bounded rings; τ strides; T5 with R-67/R-68 at S9/S14/S20 | M17, M20, M21, all stateful | OT §4.4b-c; E14 E.3; VP DEV-50, DEV-52 | L2 |
+| 5 | Keep the drawing declarations at 500 with script caps at 400. Under R-106 the worst case falls to ≈ 76 lines / 41 boxes / 54 labels / 2 polylines; the caps need not change | M25 | atlas 18 F15; ARCH §16.3 as amended by R-106; PE1 A3 | L1, L4 |
+| 6 | Keep the bundled `alert()` with `freq_once_per_bar_close`, the `alertcondition`s from confirmed flags with const messages, and the dedupe keys. R-106 removes classes 1-7 and keeps classes 8-15 as 8 `alertcondition`s | M24 | E14 P5; atlas 18 F17; ARCH §14, R-106 item 6 | L1, L2 |
+| 7 | Keep the reload rules: no `last_bar_index`/`calc_bars_count` in state; bounded rings; τ strides; T5 with R-67/R-68 at S9/S16/S20 | M17, M20, M21, all stateful | OT §4.4b-c; E14 E.3; VP DEV-50, DEV-52; ARCH R-106 item 3 | L2 |
 | 8 | Release only after the user's compile, Bar Replay, live-alert and Profiler steps. Compile only release candidates (the one-hour ban). "No repaint" is claimed only after the Phase 6 audit, with its method | process | J limitations.md:21; ARCH §15 claims policy; VP §6.3; CF cp1 | L1, L3 |
 | 9 | **R7 coverage (proposed):** either a const `calc_bars_count` (≥ k·N_max, e.g. 100,000) on R7 only, with a written L-LBI exception, or a recorded APPROX/EXACT cause class in T5. Add an in-platform coverage probe to the user checklist | M12, M13; process | J limitations.md:261-271; J request.md:300; §7 H | L1 mechanism, L4 consequence |
-| 10 | **Non-standard charts after R-106 (proposed):** hide the DOL target with a visible notice when `chart.is_standard` is false, as the forecast already is | M01, M25 | J repainting.md:5-27; atlas 18 F14; pine `f31e003` lines 2616-2631, 5981-6017 | L1, L4 |
-| 11 | **Budget re-plan after R-106 (proposed):** update ARCH §16.2/§16.3 (data-window rows 1, 2, 11, 12 and probably 17; alert classes 1-7; label pools) so that the transient budget reopens (S11 used 31/31) | M24, M25, M26 | SL S11 #17; PE1 A2, A3 | L2, L4 |
+| 10 | **Non-standard charts after R-106 (proposed; differs from ARCH, D9):** hide the DOL target with a visible notice when `chart.is_standard` is false, as the path and cone already are. ARCH R-106 keeps the target with a warning | M01, M25 | J repainting.md:5-27; atlas 18 F14; pine `f31e003` lines 2616-2631, 5981-6017 | L1, L4 |
+| 11 | **Budget re-plan after R-106 (adopted by ARCH):** use the R-106 budgets from S12 on: 14 data-window plots + 8 `alertcondition`s = 22 of 64, a transient cap of 42 (S11 used 31) and a probe budget ≤ 42; drawings ≈ 76 / 41 / 54 / 2 | M24, M25, M26 | ARCH §13.6, §16.2-§16.3, R-106 item 10; VP DEV-56; SL S11 #17; PE1 A2, A3 | L2, L4 |
 
 ---
 
@@ -1233,14 +1255,14 @@ Each item states both sides and which governs. The architecture governs the engi
 | # | Disagreement | Sides | Governs |
 |---|---|---|---|
 | D1 | **Evidence levels for platform claims.** Spec ∞ §1.3 defines L1-L5 for *market* information only. This document maps them onto platform and engineering claims (Conventions). Atlas 18 uses its own classes E/A/D/C with strong/moderate/weak grades, and OT uses [ran]/[doc]/[src]/[study] | spec vs atlas vs OT vs this document | No conflict of substance. Each document's tags are kept as written; this mapping applies only here |
-| D2 | **BUY/SELL markers.** ARCH §0, §12, §13.6 (plots 1-2, 11-12, 17), §14 (classes 1-7) and §16.2-16.3 (marker label pools) still budget markers. The user's R-106 decision removes them | ARCH text vs the user decision | **The user decision (R-106)**, pending its ARCH ruling. This document's budgets are readings until then |
+| D2 | **BUY/SELL markers.** ARCH §0, §12, §13.6 (plots 1-2, 11-12, 17), §14 (classes 1-7) and §16.2-16.3 (marker label pools) still budget markers. The user's R-106 decision removes them | ARCH text vs the user decision | **The user decision (R-106)**, now ARCH §20.2 R-106 (commit `470a17d`). ARCH keeps the old text marked "REMOVED by R-106". Resolved; this document's readings were checked against the ruling |
 | D3 | **Typed `plotshape` markers.** Atlas 18 R9-01/F18 proposes 4 `plotshape` and a plot plan ≤ 35. ARCH has "no `plotshape` layer: markers are labels" | atlas vs ARCH | ARCH; now moot under R-106 |
 | D4 | **HTF freshness variant.** Atlas 18 F11 includes an unshifted value accepted on the HTF-closing bar (after V-F11b). ARCH drops the unshifted pair as a leak hazard and an offline-untestable read (OT R-13 (a), (b)) | atlas vs ARCH | ARCH |
 | D5 | **Request count target.** Atlas 18 F12 targets ≤ 5 requests. ARCH uses 8 (R4-R6 calendar levels and R7 are separate contexts) | atlas vs ARCH | ARCH; both are far below 40 |
 | D6 | **Global `max_bars_back`.** Atlas 18 F7 and §7.3 item 1 say not to set it unless V-F7 shows restarts. ARCH keeps `max_bars_back = 500` in `indicator()` | atlas vs ARCH | ARCH. The memory cost is unmeasured; the Profiler (P6-R1) decides |
 | D7 | **`inCalc` window.** Atlas F19(b) first recommended `bar_index ≥ last_bar_index − calcBars`. R10 corrected it as a reload-repaint source (186-779 bars changed). ARCH principle 4 and L-LBI forbid it | atlas (pre-R10) vs atlas R10 and ARCH | ARCH (and atlas R10) |
 | D8 | **R7 coverage.** ARCH §15 r7 says R7's realtime and historical values agree, and §16.1 says `calc_bars_count` is never set. The manual says that without `calc_bars_count` an intrabar request retrieves as many intrabars as there are chart bars. On a 1H chart (k = 2), that leaves the older ≈ half without intrabars, on a boundary that moves with the dataset end (§7 H) | ARCH vs the manual (new) | **The manual governs the platform fact. ARCH governs the response**, which is open (decision 9). Not measured on TradingView |
-| D9 | **Non-standard-chart guard.** ARCH §15 r14 and M01 block "markers and ledgers". After R-106 neither exists, and `dataOK` lets the DOL target run on synthetic OHLC | ARCH (pre-R-106) vs the R-106 consequence | Open: the R-106 ruling (decision 10) |
+| D9 | **Non-standard-chart guard.** Before R-106, ARCH §15 r14 and M01 blocked "markers and ledgers". Under R-106, r14 reads "warning; the path and cone stay hidden (`stdChart`)", so `dataOK` lets the DOL target run on synthetic OHLC. This document would hide the target as well | ARCH R-106 vs this document | **ARCH governs.** Decision 10 is a proposal for a later ruling, not a change |
 | D10 | **v2 input count.** The atlas measured 104 inputs, 76 without `display`, by lint (F21, F23). ARCH §17.5 says "v2 had 105" | atlas vs ARCH | The measured 104; immaterial to any decision |
 | D11 | **Session overlap test.** Atlas F22 first used a `time()`/`time_close()` OR-test, which R10 corrected (one wrong bar per session per day). ARCH uses per-day `timestamp(tz, …)` bounds with the arithmetic test and per-bar exactness (R-30) | atlas (pre-R10) vs atlas R10 and ARCH | ARCH |
 | D12 | **Size estimate.** ARCH §16.5 estimates 3,600-4,000 lines for the whole build. At S11 the file has 6,184 lines (4,440 of code) [PE1 B1] | estimate vs measurement | The measurement. The estimate understates the size risk; the token count is unknown (U1) |
@@ -1275,7 +1297,7 @@ Each item states both sides and which governs. The architecture governs the engi
 **Official documentation [DOC]**: the Pine Script v6 manual, via the local mirror `$SP/docsrc/jabez4jc_pinescriptv6/`,
 copied from the official manual and current to the October 2026 release notes. Pages and lines cited:
 - `writing_scripts/limitations.md`:
-  - :21 compile time; :29 loops; :33-131 plot counts; :135 drawing defaults; :200 tables;
+  - :21 compile time; :25 total execution time ("varies with account types"); :29 loops; :33-131 plot counts; :135 drawing defaults; :200 tables;
   - :206, :221 request calls; :255-272 dynamic requests and intrabars; :275-306 tuple elements;
   - :314-318 tokens; :348-354 variables and request size; :371-381 buffers and x-limits.
   - **Re-opened for this document.**
@@ -1316,8 +1338,11 @@ not official and are not used [atlas 18 header].
 - `apex/research/OFFLINE_TOOLCHAIN.md` (§0-§11, R10).
 - `apex/research/experiments/E14_pine_prototypes.md`, `E11_mtf_intermarket.md`, `E13_stress_suite.md`,
   `E8_session_time.md`.
-- `apex/APEX_ARCHITECTURE.md` (§2, §3.1, §4, §5, §13.5-13.6, §14-§16, §17.5, §18, §20.2, RT_pine).
-- `apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md` (§3.1-3.2, §4.8, §6.3, DEV-3, DEV-50, DEV-52, DEV-53).
+- `apex/APEX_ARCHITECTURE.md` (§2, §3.1, §4, §5, §13.5-13.6, §14-§16, §17.5, §18, §20.2, RT_pine), read at
+  `f31e003` and again at `470a17d` for the R-106 ruling and its amendments (§13.6, §14, §15, §16.2-§16.4, §17.5).
+- `apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md` (§3.1-3.2, §4.8, §6.3, DEV-3, DEV-50, DEV-52, DEV-53;
+  DEV-56 via ARCH R-106).
+- `apex/APEX_KNOWLEDGE_BASE/34_PINE_SCRIPT_V6/PINE_SCRIPT_V6.md` (commit `470a17d`; spot check of shared numbers only).
 - `apex/APEX_TESTS/phase5/` (read only): `step_gate.sh`, `lint_apex.sh`, `reality_apex.mjs`, `STEP_LOG.md` (S11 gate
   and writer notes), `COMPILE_FEEDBACK.md`.
 - `apex/APEX_ULTIMATE.pine` at commit `f31e003` (read only, via `git show`).
