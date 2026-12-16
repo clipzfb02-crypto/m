@@ -279,8 +279,9 @@ All of the following are L1 [doc]:
   reported a transpile error for the undeclared identifier [E14 B.2].
 - **[OT R-8]** [ran]: PineTS accepts three kinds of invalid code: a global reassigned in a function, `plot()` in a local
   scope, and a one-argument `matrix.sum`.
-- **[E14 E.4]** [desk]: the compile-risk review found int/int division and `time()` inside loops (CW10003, low risk
-  because the docs use that pattern) to be the main residual risks. Nothing was compiled.
+- **[E14 E.4]** [desk]: the compile-risk review (docs-checked, not compiled) found no construct in P1-P6 documented to
+  fail compilation. int/int division is fractional in v6. The possible CW10003 warning for `time()` inside a loop is low
+  risk because the official docs use the same pattern [E14 E.4, R10.2 item 6]. Nothing was compiled.
 
 ### F. Implementation
 - **Phase A** puts every history-dependent call at global scope, unconditionally [ARCH §4.1].
@@ -430,7 +431,7 @@ All of the following are L1 [doc]:
   all CIs excluding 0. A leak flips A1 (DAY −1.0 → +3.1) and A3 (SCALP −1.3 → +2.0). L2.
 - **[E14 P6]** [ran]: the safe pattern matched the `[1]`-shifted aggregation on 275 daily checks with 0 mismatches
   [ARCH §15 r2]. The 240 period boundary is covered in T4 row 3 above.
-- **[E14 R10.2]**: a prefix cut that ends on an HTF bucket boundary cannot detect that HTF's leak. Cut 6,021 closed a
+- **[E14 R10.3 c]**: a prefix cut that ends on an HTF bucket boundary cannot detect that HTF's leak. Cut 6,021 closed a
   240 bucket, so the 240 prefix test had only 2 effective cuts. Gates must place at least 2 cuts strictly inside a
   bucket of every requested HTF [ARCH §15 tests].
 
@@ -469,7 +470,7 @@ in §08, at global scope [ARCH §16.1].
 
 ### K. Sources
 [J other_timeframes_and_data.md:192-250, 419-426, 473-500, 1378-1455]; [J repainting.md:136-220]; [atlas 18 F11];
-[E11 L]; [E14 P6, R10.2]; [ARCH §15 r2-r3, §16.1]; [OT §2.1-2.2]; [PE1 B3, B4].
+[E11 L]; [E14 P6, R10.3 c]; [ARCH §15 r2-r3, §16.1]; [OT §2.1-2.2]; [PE1 B3, B4].
 
 ---
 
@@ -487,7 +488,8 @@ All of the following are L1 [doc]:
 - A tuple may not contain other tuples [atlas 18 F4].
 - The docs recommend staying "far below" 40 and merging same-context requests into one tuple [atlas 18 F12].
 - v6 enables dynamic requests by default: series-string contexts and calls inside loops are allowed. A dynamic request
-  cannot add a new context in realtime [atlas 18 F12; J limitations.md:255-260].
+  cannot add a new context in realtime [J limitations.md:257 (on by default); atlas 18 F12, citing
+  other_timeframes_and_data.md].
 
 ### C. Mechanism
 Each unique (symbol, timeframe, expression) context costs a dataset load. Merging requests reduces runtime, memory and
@@ -502,7 +504,7 @@ compiled size.
 ### E. Data
 - v2 used 6 calls and 52 elements; the live v2 file used 8 calls and ≈62 elements [atlas 18 §7.5, R10 arithmetic].
 - PineTS supports tuples, `gaps_on`, `lookahead_off` and `security_lower_tf`. The R7 *tuple* form aborts PineTS 0.13.1
-  on bars without intrabars, so APEX uses the object form [ARCH R-29; OT §3].
+  on bars without intrabars, so APEX uses the object form [ARCH §16.1, §20.2 R-29].
 
 ### F. Implementation
 - Every call is in §08 at global scope and runs unconditionally. ARCH avoids conditional requests because "whether an
@@ -672,7 +674,8 @@ F13, §7.2 Q3]; [ARCH §15 r7, §16.1, §18, R-29]; [OT §3, §5]; [step_gate.sh
     had passed;
   - P5 agreed on 99.98% / 99.85%;
   - P3 counts never converge (0%) without bounded memory.
-- **[SL S10-S11 gates]** [ran]: the T5 milestone with R-67 attribution and planted controls passes at S9. S10 needed
+- **[SL S9-S11 gates]** [ran]: the first S9 gate failed on the milestone only. After fix A the T5 milestone with R-67
+  attribution and planted controls passed at S9 ("T5 MILESTONE (R-67/R-68/R-31): PASS"). S10 needed
   the R-94 ring class [ARCH R-94; VP DEV-53].
 
 ### F. Implementation
@@ -837,7 +840,7 @@ All of the following are L1 [doc]:
 - Bundled and individual alerts both set: they fire twice on the same bar. The user guide must say "one or the other"
   [ARCH §14].
 - An alert created before a settings change keeps the old inputs [atlas 18 F17].
-- A non-ASCII plot title used in a placeholder (▲/▼) may not resolve. Untested [ARCH RT_pine residual 5]; U6.
+- A non-ASCII plot title used in a placeholder (▲/▼) may not resolve. Untested [ARCH RT_pine residual 6]; U6.
 
 ### I. Validation
 - RC-PLOT in G3: always blocking, and transient plots capped at 31.
@@ -870,8 +873,10 @@ All of the following are L1 [doc]:
   - ≤ 1,000 variables per scope, where ternary branches are not scopes [J limitations.md:348-350];
   - ≤ 5 MB per compile request [J limitations.md:354].
 - **Loops.** 500 ms per loop per bar, with the outer loop of nested loops counting as one [J limitations.md:29].
-- **Total execution time** per plan: undocumented [atlas 18 F20]. L5 for any specific number.
-- **The Pine Profiler** reports per-line time and execution counts [atlas 18 F20].
+- **Total execution time** per plan: the docs say only that it "varies with account types" and give no number
+  [J limitations.md:25; atlas 18 F20]. L5 for any specific number.
+- **The Pine Profiler** reports per-line time and execution counts. Its own overhead can push a script that is near
+  the limit over it, so profile on fewer bars [atlas 18 F20].
 
 ### C. Mechanism
 Code behind an input toggle is still compiled; only code that cannot affect an output is discarded. OPTIONAL-OFF
@@ -910,6 +915,7 @@ layers therefore cost tokens until they are deleted [ARCH §16.5].
 ### H. Failure
 - The token limit is exceeded and the script does not compile.
 - A scope holds more than 1,000 variables, which happens if engine locals sit in one block.
+- A Profiler run times out although the plain script does not: the Profiler's overhead [atlas 18 F20].
 - The total time limit is exceeded on long charts ("it doesn't run").
 - Three compile warnings in a row trigger the one-hour ban. VP §6.3 item 1 says to compile only the release candidate.
 
@@ -1133,7 +1139,7 @@ No TradingView compiler or runtime is available [SPEC_RECONCILIATION §5]. Corre
 ### H. Failure
 - Results from PineTS taken as TradingView facts. Every result that touches R-1…R-13 must be triaged [OT §5].
 - Too few prefix cuts (2 missed a leak) [OT §4.3].
-- A prefix cut on an HTF bucket boundary [E14 R10.2].
+- A prefix cut on an HTF bucket boundary [E14 R10.3 c].
 - A PineTS run taken as a compile [OT R-8].
 
 ### I. Validation
@@ -1144,7 +1150,7 @@ No TradingView compiler or runtime is available [SPEC_RECONCILIATION §5]. Corre
 This topic is the process, not a module. It applies to every step S0-S20 and to Phase 6.
 
 ### K. Sources
-[OT §0-§11, R10]; [E14 finding 5, R10.2]; [E13 R10.3]; [step_gate.sh, lint_apex.sh, reality_apex.mjs headers];
+[OT §0-§11, R10]; [E14 finding 5, R10.2, R10.3 c]; [E13 R10.3]; [step_gate.sh, lint_apex.sh, reality_apex.mjs headers];
 [SL S11 gate]; [VP §3.1-3.2, §4.8, §6.3]; [SPEC_RECONCILIATION §5]; [CF cp1].
 
 ---
@@ -1238,7 +1244,7 @@ Each item states both sides and which governs. The architecture governs the engi
 | D10 | **v2 input count.** The atlas measured 104 inputs, 76 without `display`, by lint (F21, F23). ARCH §17.5 says "v2 had 105" | atlas vs ARCH | The measured 104; immaterial to any decision |
 | D11 | **Session overlap test.** Atlas F22 first used a `time()`/`time_close()` OR-test, which R10 corrected (one wrong bar per session per day). ARCH uses per-day `timestamp(tz, …)` bounds with the arithmetic test and per-bar exactness (R-30) | atlas (pre-R10) vs atlas R10 and ARCH | ARCH |
 | D12 | **Size estimate.** ARCH §16.5 estimates 3,600-4,000 lines for the whole build. At S11 the file has 6,184 lines (4,440 of code) [PE1 B1] | estimate vs measurement | The measurement. The estimate understates the size risk; the token count is unknown (U1) |
-| D13 | **Non-repainting technique.** The concepts page calls `[1]` + `lookahead_on` "the only recommended method". The reference manual also shows a `barstate.isrealtime` index switch (OT §11 item 13) | manual vs manual | ARCH uses only `[1]` + `lookahead_on`. The switch would need `isrealtime`, which L-TIME forbids, and it cannot be validated offline (R-4) |
+| D13 | **Non-repainting technique.** The concepts page calls `[1]` + `lookahead_on` "the only recommended method". The reference manual also shows a `barstate.isrealtime` index switch (OT R10 residual concern 13) | manual vs manual | ARCH uses only `[1]` + `lookahead_on`. The switch would need `isrealtime`, which L-TIME forbids, and it cannot be validated offline (R-4) |
 | D14 | **Loop bound.** `arrays.md:223` says `to` is evaluated once on entry. `loops.md:256` and the v6 migration guide say it is re-evaluated each iteration | manual vs manual | The newer pages. Code must be correct under both readings: never mutate the bound inside the loop [atlas 18 F8] |
 | D15 | **Decayed learner vs bounded rings.** Atlas F19 R10 recommends λ set per quantity from the calibration documents' minimum n, and shows no single λ meets both start-point parity and the display minima. ARCH uses bounded rings with attributed T5 (R-18, R-67, R-68) | atlas vs ARCH | ARCH. Rings make start-point agreement exact once filled, which removes the λ trade-off for ring-based quantities |
 
@@ -1253,7 +1259,7 @@ Each item states both sides and which governs. The architecture governs the engi
 | U3 | Whether TradingView's R7 coverage follows the documented default on 1H charts, and how many session levels flip between EXACT and APPROX across reloads (D8) | Reload dependence of session targets on older days | An in-platform debug export of `array.size(ltfBars)` by bar, plus a reload comparison |
 | U4 | TradingView's 240-minute anchor for CME, and `time_close(tf)` at session boundaries | The R-13 divergences; the HTF period flags rely on `time[1]` instead | Bar Replay or a data-window read on TradingView |
 | U5 | The pivot tie rule (PineTS: the newest equal value wins) | 2 of 6,271 bars were sensitive [OT R-5] | A TradingView comparison |
-| U6 | Whether non-ASCII plot titles (▲/▼) resolve in `{{plot("…")}}` placeholders | The alert message content [ARCH RT_pine residual 5] | One live alert |
+| U6 | Whether non-ASCII plot titles (▲/▼) resolve in `{{plot("…")}}` placeholders | The alert message content [ARCH RT_pine residual 6] | One live alert |
 | U7 | Data Window CSV export of hidden data-window plots | Phase 6 parity exports from TradingView [atlas 18 F24, weak] | A user export |
 | U8 | Whether a never-executed conditional request loads its dataset | ARCH avoids conditional requests for this reason | Profiler comparison |
 | U9 | The alert throttle (15 in 3 minutes) and other help-page limits (screener 5 requests / 500 bars) | Second-hand [atlas 18 F17, §5 item 2]; L5 | Open the help pages |
