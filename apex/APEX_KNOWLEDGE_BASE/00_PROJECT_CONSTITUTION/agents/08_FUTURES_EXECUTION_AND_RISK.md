@@ -30,8 +30,8 @@ This document adds four things:
 2. two new checks, each run here and reported with its command:
    - **FE1**: do contract rolls on an unadjusted continuous chart escape the engine's only roll defence?
    - **FE2**: at which bar length does cost stop dominating, and what gross edge does a plan need to pay its costs?
-3. one register of the conflicts between those sources and the engine (§17);
-4. a decision table that ties each item to a module (§16).
+3. one register of the conflicts between those sources and the engine (§19);
+4. a decision table that ties each item to a module (§18).
 
 ---
 
@@ -63,15 +63,15 @@ score.
 |---|---|---|
 | No tick or percent threshold travels across futures: median 1h ATR spans 5.7-556 ticks (×98) and 3.0-147.5 bp (×49) across 36 roots. One ATR multiple keeps all 34 tested roots at 7.8-12.3% exceedance against a 10% target [K4-T1, K4-T2; KB23 §0] | L2 | Every distance is in ATR with a tick floor; G gates fine-grid logic (M02). Fixed point or percent constants: EXCLUDE |
 | ATR grows with bar length as minutes^b, b = 0.548 (IQR 0.533-0.559), slightly faster than √time [K4-T1; KB23 §3] | L2 | Cross-timeframe scaling uses the measured exponent (KB23 §12; owner M09/M13, Agent 06) |
-| Unadjusted continuous charts print each roll as an untraded jump: ES +49.6 to +58.7 points (2.0-4.9 ATR1h), NQ +229 to +270 [K4-T5; DATA_CATALOG §5.5] | L1 | v1 has no roll detector. A roll counts only if its open gap exceeds 4·A (GAP), and N3 tells the user to use back-adjusted charts [ARCH §12.2 N3; MATH F-06; §20.1 A-34] |
-| **The GAP rule catches rolls on 1m-5m only.** Of the roll bars measured on unadjusted charts, GAP fires on 7/7 at 1m and 6/7 at 5m, but 0/7 at 15m and 5/25 at 1h. On 15m and 1h, 6/7 and 12/25 roll bars are undetected **and** larger than the median stop (1.9 ATR). An O7 record open across such a bar books ±1.1 to ±2.9 R that nobody traded. On 4h, four of the five artefacts that pass the stop fall inside the bar, where no open-gap rule can see them [FE1] | L2 | Not handled (ARCH governs). Recommendation: make "use a back-adjusted chart" a release requirement in the user guide, not a footnote; keep a roll detector RESEARCH-ONLY (§16, §17 D1) |
+| Unadjusted continuous charts print each roll as an untraded jump: ES +49.6 to +58.7 points (2.0-4.9 ATR1h), NQ +229 to +270 [K4-T5; DATA_CATALOG §5.5] | L1 | v1 has no roll detector. A roll counts only if its open gap exceeds 4·A (GAP), and N3 tells the user to use back-adjusted charts [ARCH §12.3 N3; MATH F-06; §20.1 A-34] |
+| **The GAP rule catches rolls on 1m-5m only, and it never protects records already open.** Of the roll bars measured on unadjusted charts, GAP fires on 7/7 at 1m and 6/7 at 5m, but 0/7 at 15m and 5/25 at 1h. On 15m and 1h, 6/7 and 12/25 roll bars are undetected **and** larger than the median stop (1.9 ATR). GAP blocks only later markers, and O7 does not cut records, so a record open across any roll bar beyond the stop books the jump: ±1.1 to ±2.9 R on 1h, ±6 to ±15 R on 1m. On 4h, four of the five artefacts that pass the stop fall inside the bar, where no open-gap rule can see them [FE1] | L2 | Not handled (ARCH governs). Recommendation: make "use a back-adjusted chart on intraday futures" a release requirement in the user guide, not a footnote; keep a roll detector RESEARCH-ONLY (§18, §19 D1) |
 | Weekend gaps are 5-9× daily-halt gaps (median 0.30-0.91 vs 0.06-0.15 ATR1h) [K4-T4]. A 1h structural stop was gapped through on 13-16% of weekend positions in 2025-26 (3.7% on NQ 2023-25) [E12 B0, R10] | L2 | Survival-weighted break cost in CRR′ (g = 0.02 / 0.225 / 0.33 R) and L_real; untested design, Phase 6 P6-B1 [ARCH §11.2] |
-| Cost dominance is a property of the bar length. At the E12 median plan, the BASE round trip is CRR 0.10-0.22 on 1m index futures and 0.009-0.031 on 1h [E12 T2; FE2]. The median plan leaves POOR at 1.0-4.9-minute bars and reaches OK at 3.8-16.8 minutes; under STRESS it needs 3.6-14.4 and 12.7-55 minutes or more. BTC at 12.5 bp needs about 52 minutes just to leave POOR [FE2] | L2 (cell medians) / L4 (interpolation) | M22 gate: OK < 0.05, MARGINAL 0.05-0.10, POOR ≥ 0.10 on CRR′. Markers require OK in both modes [ARCH §11.3] |
+| Cost dominance is a property of the bar length. At the E12 median plan, the BASE round trip is CRR 0.10-0.22 on 1m index futures and 0.009-0.031 on 1h index futures [E12 T2; FE2]. On index futures and CL, the median plan leaves POOR at 1.0-4.9-minute bars and reaches OK at 3.8-16.8 minutes; under STRESS it needs 3.6-14.4 and 12.7 to more than 60 minutes (GC is below 1 minute at BASE). BTC at 12.5 bp needs about 52 minutes just to leave POOR [FE2] | L2 (cell medians) / L4 (interpolation) | M22 gate: OK < 0.05, MARGINAL 0.05-0.10, POOR ≥ 0.10 on CRR′. Markers require OK in both modes [ARCH §11.3] |
 | CRR predicts the realised drag; TQ did not work. NQ 1m out of sample: realised −0.030 to −0.266 R against predicted −0.021 to −0.278 R by CRR quintile. TQ: 0/25 cells, 14/25 significant the wrong way [E12 B3, T3d; KB22 §8] | L2 | CRR/CRR′ INCLUDE-CORE; TQ EXCLUDE [ARCH §11; KB22 §15] |
 | A touch is not a fill. First returns stop exactly at a level about 2.1/G of the time [atlas 16 R4a-T5]. Stop-first on a shared bar costs 0.005-0.008 R at the default geometry and up to 0.031 R at a = b = 1 [X1] | L2 | O7: stop by touch at I, target by a one-tick trade-through, gap fills at the open, stop first [ARCH §12.8] |
 | Scheduled releases break stops. On FOMC and NFP days a 5m structural stop was hit within 30 minutes on 69% and 68% of days (controls 28% and 45%); the median overshoot of 1.3-1.6 R is an upper bound [E12 B4] | L2 | Manual event list (empty by default); tier-A window on the decision or entry bar → POOR; an empty or stale list means "event risk unknown" and does not block [ARCH §11.3; R-30] |
 | High win rate with negative EV is the normal case without an edge: 36/36 random-direction cells [KB21 T1]. No sizing rule rescues a negative EV [T2]. Kelly sizing built on estimated inputs harms: oracle Kelly has P(DD ≥ 50%) = 1.000 within 1,000 trades; plug-in Kelly from 50 trades has median growth 0 [T0, T2-B] | L2 (simulation) | Net R:R, BE, CRR and drag beside each plan (M22 → M25). Kelly, ruin, VaR and ratios are excluded from the chart. The risk panel is OFF and arithmetic only [KB21 §12-§13] |
-| **A BEATS verdict is a selection statement before costs.** At the median E12 plan its +0.02 R margin covers the cost only where CRR ≤ 0.02: 6 of 32 futures cells at BASE (NQ, MNQ, YM, CL 1h; GC 15m, 1h) and 2 of 32 under STRESS. To break even net, the plan must beat its geometric hit rate by 0.3-1.6 percentage points on 1h and 2.2-10.8 points on 1m. Detecting a break-even edge needs at least 7,700-263,000 independent decided trades on 1h [FE2] | L4 (arithmetic) | The verdict compares gross R by design [ARCH §12.8]; the user guide must say so [ARCH §19 item 10]. This document adds the numbers that make that sentence necessary (§11, §15) |
+| **A BEATS verdict is a selection statement before costs.** At the median E12 plan its +0.02 R margin covers the cost only where CRR ≤ 0.02: 6 of 32 futures cells at BASE (NQ, MNQ, YM, CL 1h; GC 15m, 1h) and 2 of 32 under STRESS (NQ 1h, GC 1h). To break even net, the plan must beat its geometric hit rate by 0.3-1.6 percentage points on 1h and 2.2-10.8 points on 1m. Detecting a break-even edge needs at least 7,700-263,000 independent decided trades on 1h [FE2] | L4 (arithmetic) | The verdict compares gross R by design [ARCH §12.8]; the user guide must say so [ARCH RT_math second pass, item 10]. This document adds the numbers that make that sentence necessary (§9, §15 C) |
 
 **The cross-cutting statement this role makes.** Every bar-level convention the engine uses is a friction with a sign
 and a size, and they do not all point the same way.
@@ -205,14 +205,14 @@ Loader roll table `apexdata.meta(root)['rolls']` [DATA_CATALOG §5.5]:
 
 ### F. Implementation
 - **ARCH (governs):** no roll detector. GAP = |O_t − C_{t−1}| > 4·A_{t−1}; HOLE = an unscheduled gap > 4 h; "a roll
-  counts only when it opens beyond 4·A as a GAP" [ARCH §10.2 Q; §12.2 N3; MATH F-06; P-15].
+  counts only when it opens beyond 4·A as a GAP" [ARCH §12.2 Q·Data; §12.3 N3; MATH F-06; P-15].
 - **Atlas 01 and KB23 §5 F (not built):** one back-adjusted twin request, rollJ = Δ(close − cAdj), suppression of the
   roll bar and the next two, and exclusion from the ledgers.
 - **Expiry notice (non-continuous symbols):** `syminfo.expiration_date`, INCLUDE-OPTIONAL [KB23 §12].
 - **Margin or leverage readout:** EXCLUDE [KB23 §7 J].
 
 ### G. Reliability
-The roll mechanism is exact. How well the engine copes with it depends on bar length and chart setting [FE1, §13]:
+The roll mechanism is exact. How well the engine copes with it depends on bar length and chart setting [FE1, §16]:
 
 | Chart TF | GAP fires on a roll | Roll bar undetected and beyond the median stop (1.9 ATR) |
 |---|---|---|
@@ -233,8 +233,9 @@ On an unadjusted 15m-1h chart, a roll bar is an untraded move of 2-5 ATR:
 
 Two further failure modes:
 - **Live rolls:** visible only after a chart reload [study asset_specific §1.10, as recorded in KB23 §5 H].
-- **Interleaved contract months:** these produce false stops. E12 D1 found 13 interleaved RTY bars and 3 YM bars
-  around the March 2026 roll [E12 D1]. The interleave detector is not built [ARCH A-34].
+- **Interleaved contract months:** these produce false stops. E12's QC found 13 interleaved RTY bars and 3 YM bars
+  around the March 2026 roll (2026-03-15 to 03-18), for example RTY 2504.3 → 2489.1 → 2504.3 within two minutes
+  [E12 deviation D1]. The interleave detector is not built [ARCH A-34].
 
 ### I. Validation
 - Atlas 01 R4A-X03 (artefact count before and after the roll handler): not run.
@@ -242,13 +243,13 @@ Two further failure modes:
 - FE1 here: descriptive, run.
 
 ### J. APEX integration
-- **M01:** GAP/HOLE as built (ARCH governs). Roll detector: RESEARCH-ONLY here, where KB23 says INCLUDE-CORE (§17 D1).
-- **User guide:** a back-adjusted continuous chart is required for 15m-4h futures charts (§16).
+- **M01:** GAP/HOLE as built (ARCH governs). Roll detector: RESEARCH-ONLY here, where KB23 says INCLUDE-CORE (§19 D1).
+- **User guide:** a back-adjusted continuous chart is required for intraday futures charts (§18).
 - **Basis and term structure as features:** RESEARCH-ONLY (no ranking evidence) [KB23 §0].
 - **Margin readout:** EXCLUDE.
 
 ### K. Sources
-[KB23 §5-§7, §12-§13]; [K4-T5]; [DATA_CATALOG §5.5]; [ARCH §12.2 N3, §20.1 A-34, P-15, M-3]; [MATH F-06];
+[KB23 §5-§7, §12-§13]; [K4-T5]; [DATA_CATALOG §5.5]; [ARCH §12.2, §12.3 N3, §20.1 A-34, P-15, M-3]; [MATH F-06];
 [E12 A6, D1]; [FE1]; Gorton & Rouwenhorst (2006) [PR]; Pine `ticker.md` and `syminfo.md` [DOC].
 
 ---
@@ -315,7 +316,7 @@ VP red-team tests 9 and 11; VP-D7 (positions that cross a break); P6-B1 (surviva
 
 ### J. APEX integration
 - **M12 templates and break plan → M22:** INCLUDE-CORE.
-- **THIN multiplier:** CME-only (ARCH governs; §17 D9).
+- **THIN multiplier:** CME-only (ARCH governs; §19 D9).
 - Session statistics as direction: not used (Agent 03, KB30).
 
 ### K. Sources
@@ -366,8 +367,8 @@ exposure, and both share the same tick, so the cost ratio is the ratio of ticks:
 - MES/ES = 3.46/2.46 = **1.41×**;
 - MNQ/NQ = 6.14/3.65 = **1.68×**.
 
-At the same stop in ATR, a micro's CRR is higher by the same factor. The FE2 cost horizon of a micro is 2-3× longer
-than its parent's (§14). [L4]
+At the same stop in ATR, a micro's CRR is higher by the same factor. The FE2 cost horizon of a micro is 1.9-2.7× longer
+than its parent's (§15 B). [L4]
 
 ### F. Implementation
 - M22 computes c every bar.
@@ -631,7 +632,7 @@ atlas 17]. [L3]
 | Example: NQ 1m, 0.5/1.5 ATR | net win rate 0.735 vs BE 0.825; −0.123 R per trade; PF 0.59 | [KB21 §0 item 1] |
 | dp at the E12 median plan, BASE | 1m 2.2-10.8 pp; 5m 1.0-4.8; 15m 0.6-2.6; 1h 0.27-1.60 (futures) | [FE2] |
 | n80 at the median plan, BASE | 1m 168-3,973; 1h 7,659-262,598 | [FE2] |
-| Cells where the +0.02 R BEATS margin covers the median CRR | 6/32 futures cells at BASE (NQ, MNQ, YM, CL 1h; GC 15m, 1h); 2/32 at STRESS (GC 15m, 1h) | [FE2] |
+| Cells where the +0.02 R BEATS margin covers the median CRR | 6/32 futures cells at BASE (NQ, MNQ, YM, CL 1h; GC 15m, 1h); 2/32 at STRESS (NQ 1h, GC 1h) | [FE2] |
 
 [L2 for KB21 T1; L4 for FE2]
 
@@ -646,7 +647,7 @@ atlas 17]. [L3]
   [KB21 §14 item 1].
 
 ### H. Failure
-- Quoting a win rate alone. ARCH's L-WORDS lint forbids "win rate" outside the R-verdict builder [ARCH §8.4 lint 2;
+- Quoting a win rate alone. ARCH's L-WORDS lint forbids "win rate" outside the R-verdict builder [ARCH §7.3 L-WORDS;
   R-52].
 - Reading a BEATS verdict as "profitable". BEATS compares gross R, so at most median cells it is compatible with a
   negative net expectation (§15 C).
@@ -882,11 +883,12 @@ The readout is EXCLUDED. The user guide carries a note with n_eff [KB21 §13].
 
 ---
 
-## 14. T13 · Impact, implementation shortfall and latency (short)
+## 14. Note · Impact, implementation shortfall and latency
 
-These belong to Agent 02 and KB22 §11-§12. The futures-execution reading adds only three points:
+These topics are owned by Agent 02 (A-K form there) and KB22 §11-§12, so they are not repeated in A-K form here. The
+futures-execution reading adds only three points:
 - **Impact.** At one lot, square-root impact is 0.25-1.57× the half-spread on the eight preset roots [MS2]. The engine
-  has no impact term; the documentation says "unknown", not "negligible" (§17 D12). [L4]
+  has no impact term; the documentation says "unknown", not "negligible" (§19 D12). [L4]
 - **Latency.** At one bar it is invisible to a bar ledger, except on release bars. BALANCED adds a full bar of delay
   by design. Its cost in R at real geometries is not measured [KB22 §16]. [L2]
 - **Implementation shortfall** (Perold 1988; Almgren & Chriss 2000/2001 [PR, search-verified in KB22 §17]) is the
@@ -914,7 +916,7 @@ Sign: "−" lowers the measured R of a record relative to a real fill, and "+" r
 | 9 | Market impact at one lot | − | 0.25-1.57× the half-spread by formula | no | — | [MS2] L4 |
 | 10 | Latency, alert delay, partial fills | − | not measured | no | — | [KB22 §12] — |
 | 11 | Integer contracts | ± money | rounding up gives 1.2-8× the intended risk | panel floors | M22 (OFF) | [KB21 T0-0m] L2 |
-| 12 | **Roll on an unadjusted chart** | ± (long +, short −) | ±1.1 to ±2.9 R on 1h and ±1.2 to ±1.7 R on 15m per record open across it; ±6 to ±15 R on 1m (GAP fires there) | **no** on 15m-4h; GAP on 1m-5m | M01 | **[FE1]** L2 |
+| 12 | **Roll on an unadjusted chart** | ± (long +, short −) | ±1.1 to ±2.9 R on 1h and ±1.2 to ±1.7 R on 15m per record open across it; ±6 to ±15 R on 1m | **no**: GAP (1m-5m only) blocks later markers but does not cut open records | M01 | **[FE1]** L2 |
 | 13 | Interleaved contract bars at a roll | − | false stops (13 RTY and 3 YM bars in March 2026) | no | M01 (A-34) | [E12 D1] L1 |
 
 **Reading.**
@@ -951,9 +953,9 @@ exponents measured on the E12 medians are −0.49 to −0.62 on most cells, with
 **Consequences.**
 - On 1m index futures the median plan is POOR or MARGINAL by construction. Markers there come only from plans with
   unusually wide stops.
-- The 5m chart is the first one where the median ES, NQ, YM, RTY and CL plan is OK at BASE (NQ and YM are also OK at
-  STRESS on 15m).
-- Micros need roughly 2× the bar length of their parent.
+- At BASE, the median plan is OK on 5m only for NQ and GC (ES, YM, RTY and CL are MARGINAL at 0.055-0.071). On 15m it
+  is OK for every root except MES (0.052). Under STRESS, only NQ and GC are OK on 15m.
+- Micros need 1.9-2.7× the bar length of their parent.
 - BTC at the preset's 12.5 bp is a 1h instrument.
 
 This matches E12's POOR shares (§8 E). It also explains why the engine's markers will be rare on 1m without any
@@ -971,7 +973,7 @@ the market.
    over the placebo exceeds 0.02 R. Under random direction, the placebo's gross expectation is 0. So BEATS implies a
    positive net expectation only where the markers' CRR ≤ 0.02.
 5. **How often that holds.** At the median E12 plan this holds in 6 of 32 futures cells at BASE, all on 15m-1h.
-   Under STRESS it holds in 2 (GC 15m and 1h).
+   Under STRESS it holds in 2 (NQ 1h and GC 1h).
 6. **What edge break-even needs.** In hit-rate terms, the plan must beat geometry by dp = CRR/(1 + RR): 0.3-1.6
    percentage points on 1h. Detecting that needs at least 7,700-263,000 independent decided trades.
 7. **The ring cannot resolve it.** A chart's ring of 300 records cannot detect a break-even edge on any cell. This is
@@ -979,16 +981,17 @@ the market.
 
 **Reading.**
 - ARCH already makes the verdict gross on purpose, to remove the cost-mix bias, and already requires the user guide
-  to say that BEATS "speaks about selection before costs" [ARCH §12.8, §19 item 10].
+  to say that BEATS "speaks about selection before costs" [ARCH §12.8; RT_math second pass, item 10].
 - This document supplies the numbers behind that sentence.
 - A BEATS on 1m-5m charts, if it ever appears, says nothing about profitability: the median plan there needs a gross
-  edge of 0.04-0.22 R, which is 2-11× the margin.
+  edge of 0.04-0.22 R (GC 5m excepted, 0.020), which is 2-11× the margin.
 
 ### D. The roll artefact in the ledgers (FE1 applied to §12.8)
 
 **Size.**
-- O7 does not cut records at data holes [ARCH §12.8]. A record open across an undetected roll therefore books the
-  roll at the open as a gap exit: ±1.1 to ±2.9 R on 1h [FE1].
+- O7 does not cut records at data holes [ARCH §12.8], and GAP only stops markers for the next H bars [ARCH §12.2].
+  A record open across a roll therefore books it at the open as a gap exit, whether or not GAP fires: ±1.1 to
+  ±2.9 R on 1h [FE1].
 - The placebo opens at most one record per H bars, and each closes by its time exit, so at most one placebo record
   spans any given bar.
 - A ring of 300 placebo records at H = 60 on 1h covers at least 18,000 bars, about 12 quarterly rolls at about 115
@@ -997,7 +1000,7 @@ the market.
   deviation of 1.65·√12/300 ≈ 0.019 R on the ledger mean. That is an upper bound, and it is close to the ±0.02 R
   verdict margin.
 - Most records exit long before H (median exits are well under H at 2-ATR barriers), so the real count is a fraction
-  of 12. [L4: bound derived here; the realised count is unknown, §19 item 8]
+  of 12. [L4: bound derived here; the realised count is unknown, §20 item 8]
 
 **Effect.**
 - The artefact adds noise, not bias, to the placebo.
@@ -1007,7 +1010,7 @@ the market.
 The cone rings keep GAP windows. On unadjusted charts each roll therefore enters up to H windows per horizon k as a
 +2-5 ATR move. E1 was tested with roll gaps of 3.5-8 ATR inside [ARCH M-3], so the tested coverage already includes
 them. A back-adjusted chart makes the live sample slightly *cleaner* than the tested one. That direction is benign for
-the rings, and its size is not measured (§19).
+the rings, and its size is not measured (§20).
 
 ---
 
@@ -1058,9 +1061,10 @@ The four E-mini parents alone (ES, NQ, YM, RTY), undetected and beyond b: 15m 3/
   range (D/A 2.20-2.57). It is invisible to any open-gap rule and decides an O7 record at −1 R or +1.05 R.
 
 **Interpretation.**
-1. **The 4·A rule works where A is small against the step.** On 1m-5m a roll is 4-28 ATR, so GAP catches it, except
-   RTY 5m.
-2. **It fails where A is comparable to the step.** On 15m-1h a roll is 2-5 ATR, below 4 but above a median stop.
+1. **The 4·A rule works where A is small against the step.** On 1m-5m a roll is 3.5-28 ATR, so GAP catches it, except
+   RTY 5m (3.51). Catching it stops new markers for H bars; it does not cut records already open, which book the
+   jump in full (±3 to ±15 R).
+2. **It fails where A is comparable to the step.** On 15m-1h a roll is mostly 2-5 ATR, below 4 but above a median stop.
    These are exactly the timeframes where the median plan is OK on cost (§15 B), so they are the ones that produce
    markers.
 3. **A roll bar is not obviously odd.** On 1h it sits at about the 89th percentile of weekend gaps, so it looks like a
@@ -1141,7 +1145,7 @@ The cost-horizon table is in §15 B.
 | ATR units, tick floor, G regime; no fixed point or percent constants | INCLUDE-CORE | M02 | [K4-T1, T2] L2 |
 | Measured timeframe exponent (b ≈ 0.55) for cross-TF scaling | INCLUDE-CORE (owned by Agent 06 / M09, M13) | M09, M13 | [K4-T1] L2 |
 | GAP (> 4·A) and HOLE (> 4 h unscheduled) as the integrity flags | INCLUDE-CORE (as built) | M01 | [MATH F-06; ARCH R-60, R-77] L3 |
-| "Use a back-adjusted continuous chart" for futures charts of 15m-4h: a stated requirement in the user guide and the futures quick-start, beside N3. On 1m-5m the GAP flag catches rolls. On 1D the effect is small | INCLUDE-CORE (documentation) | user guide; N3 text | **[FE1]** L2 |
+| "Use a back-adjusted continuous chart" on every intraday futures chart: a stated requirement in the user guide and the futures quick-start, beside N3. On 15m-4h GAP misses most rolls; on every timeframe records already open book the jump. On 1D the effect is small (J/A ≤ 0.78) | INCLUDE-CORE (documentation) | user guide; N3 text | **[FE1]** L2 |
 | Roll detector via a back-adjusted twin request (rollJ = Δ(close − cAdj)), roll-bar suppression, ledger exclusion | RESEARCH-ONLY (ARCH: not built; costs a request slot; live rolls appear only after a reload) | M01 (future) | [KB23 §5 F; FE1] L2 |
 | Interleave detector (one bar late) | RESEARCH-ONLY (ARCH A-34) | M01 | [E12 D1; ARCH A-34] L1 |
 | Expiry and settlement notice on non-continuous symbols | INCLUDE-OPTIONAL | M02/M25 | [KB23 §12] L1 |
@@ -1155,7 +1159,7 @@ The cost-horizon table is in §15 B.
 | Next-open entry; O7 fills (touch stop at I, one-tick target, gap fills at the open, stop first) | INCLUDE-CORE | M23, M21 | [X1; atlas 16 R4a-T5; ARCH §12.8] L2 |
 | Event list (manual, empty default, parse count, EMPTY/STALE → "event risk unknown") | INCLUDE-CORE | M14, M22, M24 | [E12 B4, C4; ARCH R-30] L2 |
 | User-guide paragraph "when the live record is optimistic or noisy": unlisted releases, unadjusted rolls, roll-week interleaving | INCLUDE-CORE (documentation) | user guide | §15 A, [FE1], [E12 B4, D1] L2 |
-| User-guide numbers for "BEATS is about selection before costs": the CRR ≤ 0.02 condition and the 1m-5m reading | INCLUDE-CORE (documentation) | user guide (ARCH §19 item 10) | **[FE2]** L4 |
+| User-guide numbers for "BEATS is about selection before costs": the CRR ≤ 0.02 condition and the 1m-5m reading | INCLUDE-CORE (documentation) | user guide (ARCH RT_math second pass, item 10) | **[FE2]** L4 |
 | User-guide note "markers are rare on 1m because of costs" with the cost-horizon table | INCLUDE-OPTIONAL (documentation) | user guide | **[FE2]** L4 |
 | Net R:R, BE, CRR and drag beside each plan | INCLUDE-CORE | M22 → M25 | [KB21 T1] L2 |
 | Risk panel (sizing arithmetic, integer floor, loss at the stop, loss sequence), OFF | INCLUDE-OPTIONAL | M22, M25 | [KB21 T0-0m, §12] L2 |
@@ -1172,7 +1176,7 @@ The architecture governs the engine. Each row states both readings openly.
 
 | # | Topic | Other reading | Engine reading (governs) | Comment from this role |
 |---|---|---|---|---|
-| D1 | **Roll handling** | KB23 §5 J and §12: the roll handler is INCLUDE-CORE in M01, with ledger exclusion; atlas 01 specifies a back-adjusted twin request | No roll detector in v1. A roll counts only as a GAP when it opens beyond 4·A. "Pine exposes no historical roll marker" [ARCH §10.2 Q, N3; MATH F-06; P-15; A-34] | ARCH's sentence is true of `syminfo` but not of the twin-request difference, which does mark historical rolls on CME continuous symbols [KB23 §5 F]. FE1 measures the residual ARCH accepted: on 15m-1h most rolls escape GAP and exceed the median stop. ARCH governs; the remedy is documentation (§18) plus a RESEARCH-ONLY detector |
+| D1 | **Roll handling** | KB23 §5 J and §12: the roll handler is INCLUDE-CORE in M01, with ledger exclusion; atlas 01 specifies a back-adjusted twin request; E12 C4 rule 8: a roll bar or interleaved bar inside the horizon makes the plan's numbers INCOMPLETE | No roll detector in v1. A roll counts only as a GAP when it opens beyond 4·A. "Pine exposes no historical roll marker" [ARCH §12.2 Q·Data, §12.3 N3; MATH F-06; P-15; A-34] | ARCH's sentence is true of `syminfo` but not of the twin-request difference, which does mark historical rolls on CME continuous symbols [KB23 §5 F]. FE1 measures the residual ARCH accepted: on 15m-1h most rolls escape GAP and exceed the median stop, and on every timeframe records open across a roll book it. ARCH governs; the remedy is documentation (§18) plus a RESEARCH-ONLY detector |
 | D2 | Same-bar rule | atlas 16: shortest path, INCLUDE-CORE (0.881-0.887 accurate) | Stop first, for comparability with E17 T6 [ARCH §12.8] | Cost 0.005-0.031 R [X1]; conservative |
 | D3 | Zero-edge drag unit | E12: −CRR/(1 + CRR) (R = S + c) | −CRR (R = S) [ARCH §11.2; MATH AI-17] | 0.017 R apart at CRR 0.14; quote the unit with every drag |
 | D4 | FAST and POOR | LEDGER C-21 "FAST keeps POOR with a warning"; D3: FAST accepts MARGINAL | Markers require OK in both modes [ARCH §11.3] | Fewer FAST markers |
@@ -1184,7 +1188,7 @@ The architecture governs the engine. Each row states both readings openly.
 | D10 | Breaks inside the horizon | ledger 3.12 / D1 / D3: a blanket MARGINAL | Survival-weighted CRR′ | The blanket rule blocks every CME 1h marker at H ≥ 23 |
 | D11 | CMR bands | E12 C2: OK < 0.07, MARGINAL 0.07-0.135, POOR ≥ 0.135 | CMR is a readout; CRR′_fix uses the CRR bands; CMR_H > 0.10 → MARGINAL | E12's bands at H = 60 would be ≈ 2.4× more lenient |
 | D12 | Impact at retail size | atlas 16, KB21 §4: "assumed negligible" | Not modelled | The documentation must say "unknown" (0.25-1.57× the half-spread by formula) [MS2] |
-| D13 | Win rate and PF in the M21 debug panel | atlas 17 (R10): INCLUDE-OPTIONAL | KB21 §14 item 2, LEDGER row 210 and ARCH's L-WORDS lint: "win rate" only inside the R-verdict builder [ARCH §8.4 lint 2; R-52] | Effectively resolved as EXCLUDE by the lint; this role agrees (§9 H) |
+| D13 | Win rate and PF in the M21 debug panel | atlas 17 (R10): INCLUDE-OPTIONAL | KB21 §14 item 2, LEDGER row 210 and ARCH's L-WORDS lint: "win rate" only inside the R-verdict builder [ARCH §7.3 L-WORDS; R-52] | Effectively resolved as EXCLUDE by the lint; this role agrees (§9 H) |
 | D14 | Session definitions | v2 and E3/E12 analysis buckets in fixed ET | Home-zone templates; THIN 16:00-18:00 ET [KB30 §15 D1] | E12's per-session costs (§4 E) are on its own ET buckets, not on the engine's sessions |
 | D15 | CL roll size | KB23 headline lists CL −1.50 (−228 bp) | Not used by the engine | A raw reopen jump that mixes the roll with a 50 h weekend move; usable for sign only (KB23 R10). It is not a roll measurement |
 
@@ -1302,8 +1306,8 @@ KB23 §15].
   handler).
 - **Experiments:** E12 `E12_tradeability.md` (A2, A3, A6, B0-B4, C1-C5, D1, T2, T3d, R10); E8 `E8_session_time.md`
   (B.2, H2a-H2d); E17 T6 and E1 (via ARCH M-3).
-- **Engine documents:** ARCH §10.2, §11, §12.2 N3, §12.8, §19, §20.1 A-34, §20.2 (R-30, R-42, R-44, R-52, R-60, R-75,
-  R-77), P-15, M-3, M-9, M-25; MATH F-06, F-24, §A3, AI-1, AI-17; REG SES-01…06, RSK-01…09; LEDGER rows 203-211;
+- **Engine documents:** ARCH §7.3, §9.2, §11, §12.2, §12.3 N3, §12.8, §20.1 A-34, §20.2 (R-30, R-42, R-44, R-52, R-60, R-75,
+  R-77), P-15, M-3, M-9, M-25, RT_math second pass; MATH F-06, F-24, §A3, AI-1, AI-17; REG SES-01…06, RSK-01…09; LEDGER rows 203-211;
   DATA_CATALOG §1, §2, §5.5.
 - **Agent documents:** 02 (MS2, the four doors), 06 (timeframe and volatility units).
 - **Checks:** FE1 and FE2 (this document); X1 (KB22); MS2 (Agent 02).
