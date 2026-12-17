@@ -279,6 +279,18 @@ Read this first if you are a new session picking up the work. Everything needed 
       - Final steps: S12, S16, S17, S18, S19, S20. The frozen hash is OK.
       - fix2's prompt was cut short, so it never saw V2-M4 (no step owned the Reach values) or V2-M5 (the ⑨ toggle count). A tail run fixes both, then an independent S12-readiness check runs: task wol4ehlxo, run wf_5eefb838-1b3, script workflows/scripts/apex-r106-tail-wf_5eefb838-1b3.js, args {"date":"2026-12-17"}.
       - Resume the build ONLY after the tail run has committed.
+      - ~11:15 UTC: the tail run is DONE.
+        - 0c5fc5f fixes V2-M4: the Reach values are reachUp/reachDn = pDisp while k4On holds and k4G holds for the bucket. k4On is clauses (a)-(f); (g) is checked per bucket. It also fixes V2-M5: ⑨ has 8 toggles and provSweep stays in ⑪.
+        - The S12-readiness check returned pass_with_issues, with 6 minor findings. mend a114935 fixes all 6:
+          - S12 titles get tags, and ref_s12 accepts them;
+          - the W_cal and level-learner inputs go into ⑪ at S12;
+          - ARCH §10.5 gets a note on the split;
+          - the plot positions are corrected;
+          - "skipped resolution bars" now uses a skipdata copy;
+          - the DEV-58 heading is fixed.
+        - The frozen hash is OK. The R-106 plan is now FINAL.
+      - ~11:17 UTC: the BUILD is RESUMED. Task wnq1neami, same run wf_64ef206b-d51, args {"steps":["S10","S11","S12","S16","S17","S18","S19","S20"]}. S10 and S11 come from the cache; S12 runs live.
+      - After S16 (the milestone), send the user the .pine for compile checkpoint 2. The build keeps going meanwhile, and the briefer at each step fixes any compile errors that are logged.
       - QUESTION FOR THE USER at checkpoint 2 (S16): the "New DOL target" alert (class 8) is ON by default. In simulation it still fires on about 28% of NQ 1h bars and 20% of ES 5m bars. Should it default OFF?
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
