@@ -846,7 +846,7 @@ what a *correct* estimate looks like at that sample size.
 - Overlapping reference windows behave like c = W/k independent ones [F-chk Part 2].
 
 ### D. Mathematics
-- E[coverage] = 0.8c/(c + 1): 0.667 (c = 5), 0.727 (10), 0.769 (25), 0.777 (33), 0.784 (50) [F-chk Part 1, matching
+- E[coverage] = 0.8c/(c + 1): 0.667 (c = 5), 0.727 (10), 0.769 (25), 0.776 (33), 0.784 (50) [F-chk Part 1, matching
   Gaussian and t(3) simulation].
 - F-53: hw = max(0.05, 1.96·√(deff·p(1 − p)/n_b)). The floor binds when p(1 − p) ≤ m·0.05²/1.96² with m = n_b/deff,
   i.e. always (for any p) once m ≥ 385 (computed here).
@@ -1013,7 +1013,7 @@ the only later change to any script is the run instruction in the QM1 and QM2 do
 | D4 | Document that Approaching (F-32) and ETA50 (F-35) on NONE cells inherit the scale of p₀: on CME 1h Approaching is about 13 % stricter in distance than intended (conservative) and ETA50 over-states the median time by a factor of about 1.3-1.5 (0.66-0.77 inverse). No formula change in v1. | M17, M26 | §3 G | L4 (derived) |
 | D5 | Keep the race as a K3 Detailed/Debug triple. Its conditional split is reliable at H ≥ 20 (within 1.7 pp); its "neither" share is not at H ≤ 20 (model low by up to 6.2 pp). Never print N at H ≤ 20 as a calibrated number. | M17 | §4 E-G; [QM2]; [PM1] | L2 |
 | D6 | Keep −CRR as the zero-edge benchmark and gross R in F-67. The O7 tie rule adds −tie·(1 + a/b)/2: −0.002 to −0.007 R at 2-ATR brackets, below the 0.02 R margin, and it cancels to first order in the marker-vs-placebo difference because the placebo copies the markers' median geometry and default-geometry records are excluded (MATH F-67). Record the magnitude next to F-57 in the knowledge base; no code change. | M22, M23 (**REMOVED by R-106**: decision moot) | §4 E-G; [QM2] | L2 + L4 |
-| D7 | Read cone coverage against its finite-sample expectation 0.8c/(c + 1) (0.769-0.777 at c = 25-33), not 0.80. VP W5's 0.74 floor is compatible; offline pooled tests with large n must use the finite-c target or they will flag a correct cone. | M20, VP | §11 C-G; [F-chk Parts 1-2] | math + L2 |
+| D7 | Read cone coverage against its finite-sample expectation 0.8c/(c + 1) (0.769-0.776 at c = 25-33), not 0.80. VP W5's 0.74 floor is compatible; offline pooled tests with large n must use the finite-c target or they will flag a correct cone. | M20, VP | §11 C-G; [F-chk Parts 1-2] | math + L2 |
 | D8 | Keep F-53 as specified: in its domain (n_b/deff ≥ 150) it covers ≥ 0.933 and equals atlas 13's ±5 whenever n_b/deff ≥ 385. Wilson would not be materially better. | M21 | §11 E; [QM3] | math |
 | D9 | Keep VP §5 item 4's n_eff = n/H for offline accounting of overlapping outcomes: it is conservative for every measured touch indicator (deff ≤ 0.82·H) and about right for H-bar sums. On chart, the measured block deff (MATH §A8) governs. | VP, M21 | §7 E-G | L2 + math |
 | D10 | No directional number, no regression or learner on chart, zero drift everywhere. | M17, M20 (M23 REMOVED by R-106) | §0 items 1, 10; §8; §9 | L2 |

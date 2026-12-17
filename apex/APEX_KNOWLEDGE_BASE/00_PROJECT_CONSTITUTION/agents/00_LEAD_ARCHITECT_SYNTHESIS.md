@@ -8,7 +8,7 @@ APEX ∞ §30 ("The lead architect must synthesize all results"). Phase 3b, work
 | Role | Lead architect (synthesis). This document reads the ten deliverables in this folder and states where they agree, every place they disagree with each other or with the architecture and the atlas, how each disagreement is resolved and which document governs, and what the results change for the engine. |
 | What it may do | Record, resolve by the governing order below, and route proposals to the owner of the named document or BUILD_PLAN step. |
 | What it may not do | Change any rule of `apex/APEX_ARCHITECTURE.md` (ARCH), `apex/APEX_MATHEMATICS.md` (MATH), `apex/APEX_DOL_SPECIFICATION.md` (DOL), the frozen `33_VALIDATION/VALIDATION_PLAN.md` (VP), `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` (ledger) or the atlas `apex/MARKET_KNOWLEDGE_BASE/`. Every "change" below is a proposal with evidence, not a ruling. |
-| Inputs | The ten deliverables `01_…md` to `10_…md` (144,347 words; table in §1), their checks in `checks/`, the verify results of run `wf_6c8801d0-474`, ARCH §20.2 (rulings to R-106), BUILD_PLAN S12 and S16-S20 as of 2026-12-17, VP DEV-56…DEV-58, E3 §A.1. |
+| Inputs | The ten deliverables `01_…md` to `10_…md` (144,347 words at `c1671a4`, when this document was written; 145,405 at `b79a583` and `c41b1e1`, after the header notes and fixes of §6.1-§6.2; `LC_ALL=C wc -w`; table in §1), their checks in `checks/`, the verify results of run `wf_6c8801d0-474`, ARCH §20.2 (rulings to R-106), BUILD_PLAN S12 and S16-S20 as of 2026-12-17, VP DEV-56…DEV-58, E3 §A.1. |
 | Not used | No market data was read and no market test was run for this document. Every market number below is quoted from an agent deliverable or a document it cites, with that tag. §8 lists the checks this document ran itself (file counts, greps, reads). |
 
 **Governing order** (as every deliverable applies it): a user decision recorded as a ruling (R-106, 2026-12-16) >
@@ -46,7 +46,7 @@ DEV-n) > atlas, KB documents and these deliverables (research). A later ruling g
    - School labels carry weight 0, and L5 vocabulary is banned.
    - Microstructure flow features are excluded.
    - The build is confirmed-bar only, with `[1]` + `lookahead_on`.
-   - Nothing is TradingView-proven until the user's compile and the Phase 6 audit (§2).
+   - Nothing beyond the compile is TradingView-proven: S0-S11 compiled on TradingView at checkpoint 1 (COMPILE_FEEDBACK.md, sha `3f8d214d…`; 0 errors, 0 warnings, renders; commit `d310497`); later steps have not been compiled; no-repaint and runtime behaviour remain PineTS evidence until Phase 6 (§2 A12; updated 2026-12-17, §6.3).
 3. **No agent found an error in ARCH's mathematics.** Agent 10 recomputed p₀ at 3.27 ATR, the RESEARCH 0.5 crossing at
    3.40 ATR, max p₀ 0.971, the DS ring bound of 1,013 bars and the ATR seed residue, and all matched [agent 10 §5;
    RA4, RA2b].
@@ -78,6 +78,11 @@ DEV-n) > atlas, KB documents and these deliverables (research). A later ruling g
 8. **One open user decision.** Should class 8 "New DOL target" stay ON by default? VP DEV-58 measured it on the
    simulator: 0.280 fires per bar on NQ 1h and 0.197 on ES 5m [VP DEV-58]. The question waits for compile
    checkpoint 2 at S16 (EP-5). This document does not change the default.
+   - **Update 2026-12-17 (§6.3).** ARCH §20.2 has ruled the three proposals of item 7: EP-2 by R-108 (the DOL label's
+     last visible line is "not a trade signal", in both looks), EP-8 by R-111 (adopted: on a non-standard chart the
+     DOL is hidden at the output layer) and EP-9 by R-112 (`calc_bars_count = 100000` on R7). R-107…R-120 rule the
+     other items routed to the architect; §4 and §5 mark each "→ R-1xx". Item 8 is decided by the user: class 8
+     defaults OFF (commit `c68a897`; ARCH R-106 item 6 as amended; VP DEV-71). This document changes no default.
 9. **Phase 6 needs 15 additions, all by dated pre-results deviation, never by editing frozen text** (§5.4). The most
    important are:
    - P6-S1 reported under its pre-results rule beside the amended rule (V-4);
@@ -98,14 +103,14 @@ DEV-n) > atlas, KB documents and these deliverables (research). A later ruling g
 | # | File | Words | Written (R-106 note) | Own checks | Verify verdict (commit) | Central result in one line |
 |---|---|---:|---|---|---|---|
 | 01 | `01_FINANCIAL_MARKET_FOUNDATIONS.md` | 14,031 | 2026-12-16 (yes) | FM1 | pass_with_fixes (`0930d78`, `91619ea`) | On the median of 57 1m series, 22.0% of 60-bar windows last more than 1.10× 60 minutes; 10 series exceed 50% [FM1]. H counted in bars is a trade clock on thin charts. |
-| 02 | `02_MARKET_MICROSTRUCTURE.md` | 9,576 | 2026-12-11 (no; header note added 2026-12-17) | MS1, MS1b, MS2 | pass_with_fixes (`01d81d2`) | The post-sweep burst is carried by the bar's own range (68-100%) [MS1]; one-lot formula impact is 0.25-1.57× the half-spread [MS2, L4]. |
-| 03 | `03_LIQUIDITY_DOL_RESEARCH.md` | 9,811 | 2026-12-11 (no; header note added 2026-12-17) | LD1, LD2, LD3 | pass_with_fixes (`5a4d79a`) | The engine's equal-high merge differs from the ICT reading on 39.4% of pairs [LD2]; the DOL-P2 estimand picks the larger threshold by construction [LD3]. |
-| 04 | `04_PRICE_ACTION_METHODOLOGIES.md` | 16,427 | 2026-12-11 (no; header note added 2026-12-17) | PM1 | pass_with_fixes (`ff61d46`) | Pivot dealing ranges contain the close on 62-70% of bars [PM1]; schools add no directional information (E2 0/64, E16 0/59). |
-| 05 | `05_QUANTITATIVE_MATHEMATICS.md` | 16,679 | 2026-12-12 (yes, added at verify) | QM1-QM4 | pass_with_fixes (`0aa9d8f`) | p₀ is within 1.8 pp on average on 1m, 5m and BTC 1h at every grid H and 5-6 pp low on CME 1h [QM1]; F-53's interval covers ≥ 0.933 in its domain [QM3]. |
-| 06 | `06_VOLATILITY_REGIME_RESEARCH.md` | 12,853 | 2026-12-11 (no; header note added 2026-12-17) | VR1 | pass_with_fixes (`d5df0a2`) | Intraday, vState and the cone tercile g are different objects (ρ 0.42-0.81 on 5m); lvr is 35-77% time of day on CME 5m [VR1]. |
-| 07 | `07_FORECASTING_AND_MODELLING.md` | 17,280 | 2026-12-16 (yes) | MD1 | pass_with_fixes (`18fd200`) | OE50's prior weight is worth 50/deff independent outcomes; a deff-scaled arm costs 0.08-0.37% vs 1.7-3.2% at deff 10 [MD1 Part 3]. |
-| 08 | `08_FUTURES_EXECUTION_AND_RISK.md` | 14,537 | 2026-12-16 (yes) | FE1, FE2 | pass_with_fixes (`18fd200`) | Without a roll detector, a roll shows only as a GAP above 4·A [FE1]; most of the cost and risk engine content is history under R-106. |
-| 09 | `09_PINE_SCRIPT_ENGINEERING.md` | 15,556 | 2026-12-16 (yes) | PE1 | pass_with_fixes (`27eb255`) | At S11 the file has 6,184 lines (4,440 of code), against ARCH §16.5's whole-build estimate of 3,600-4,000 [PE1 B1]; R7's intrabar coverage depends on `calc_bars_count` [manual, agent 09 §7 H]. |
+| 02 | `02_MARKET_MICROSTRUCTURE.md` | 9,648 | 2026-12-11 (no; header note added 2026-12-17) | MS1, MS1b, MS2 | pass_with_fixes (`01d81d2`) | The post-sweep burst is carried by the bar's own range (68-100%) [MS1]; one-lot formula impact is 0.25-1.57× the half-spread [MS2, L4]. |
+| 03 | `03_LIQUIDITY_DOL_RESEARCH.md` | 9,905 | 2026-12-11 (no; header note added 2026-12-17) | LD1, LD2, LD3 | pass_with_fixes (`5a4d79a`) | The engine's equal-high merge differs from the ICT reading on 39.4% of pairs [LD2]; the DOL-P2 estimand picks the larger threshold by construction [LD3]. |
+| 04 | `04_PRICE_ACTION_METHODOLOGIES.md` | 16,519 | 2026-12-11 (no; header note added 2026-12-17) | PM1 | pass_with_fixes (`ff61d46`) | Pivot dealing ranges contain the close on 62-70% of bars [PM1]; schools add no directional information (E2 0/64, E16 0/59). |
+| 05 | `05_QUANTITATIVE_MATHEMATICS.md` | 16,745 | 2026-12-12 (yes, added at verify) | QM1-QM4 | pass_with_fixes (`0aa9d8f`) | p₀ is within 1.8 pp on average on 1m, 5m and BTC 1h at every grid H and 5-6 pp low on CME 1h [QM1]; F-53's interval covers ≥ 0.933 in its domain [QM3]. |
+| 06 | `06_VOLATILITY_REGIME_RESEARCH.md` | 12,954 | 2026-12-11 (no; header note added 2026-12-17) | VR1 | pass_with_fixes (`d5df0a2`) | Intraday, vState and the cone tercile g are different objects (ρ 0.42-0.81 on 5m); lvr is 35-77% time of day on CME 5m [VR1]. |
+| 07 | `07_FORECASTING_AND_MODELLING.md` | 17,313 | 2026-12-16 (yes) | MD1 | pass_with_fixes (`18fd200`) | OE50's prior weight is worth 50/deff independent outcomes; a deff-scaled arm costs 0.08-0.37% vs 1.7-3.2% at deff 10 [MD1 Part 3]. |
+| 08 | `08_FUTURES_EXECUTION_AND_RISK.md` | 14,547 | 2026-12-16 (yes) | FE1, FE2 | pass_with_fixes (`18fd200`) | Without a roll detector, a roll shows only as a GAP above 4·A [FE1]; most of the cost and risk engine content is history under R-106. |
+| 09 | `09_PINE_SCRIPT_ENGINEERING.md` | 15,627 | 2026-12-16 (yes) | PE1 | pass_with_fixes (`27eb255`) | At S11 the file has 6,184 lines (4,440 of code), against ARCH §16.5's whole-build estimate of 3,600-4,000 [PE1 B1]; R7's intrabar coverage depends on `calc_bars_count` [manual, agent 09 §7 H]. |
 | 10 | `10_INDEPENDENT_AUDIT.md` | 18,116 | 2026-12-16 (yes) | RA1, RA2/2b, RA3/3L, RA4, RA5/5L | pass_with_fixes (`0930d78`, `91619ea`) | No look-ahead found. No repaint of confirmed values at six prefix cuts on CL 1h. The shown DOL depends on where history starts: opposite sides of price after a 2,000-bar later start [RA2b, RA5]. |
 
 Where the verdicts come from:
@@ -114,7 +119,9 @@ Where the verdicts come from:
   that pair yet. Their commits are `0930d78` and `91619ea`.
 
 The verifiers' residuals that bear on this synthesis are carried into §4.11, §5 and §6, and those found missing by the
-2026-12-17 completeness pass into §6.1. Word counts in this table are as of that pass (`wc -w`).
+2026-12-17 completeness pass into §6.1. Word counts in this table are `LC_ALL=C wc -w` at `c41b1e1` (the same at `b79a583`); they sum to 145,405, the KB
+index's figure. At `c1671a4`, when this document was written, the ten totalled 144,347 (§8 check 1); the completeness
+and Phase 3c passes added header notes and fixes (§6.1, §6.2). Re-synced 2026-12-17 (§6.3).
 
 ---
 
@@ -136,7 +143,7 @@ contradicts ARCH.
 | A9 | No roll detector in v1; a roll counts only as a GAP above 4·A; the user guide recommends a back-adjusted continuous chart | 01 D1/FM-D7, 08 D1 | FE1; K4-T5 | L1 | ARCH A-34; MATH F-06 |
 | A10 | Order-book, queue, delta, OFI, VPIN, footprint and iceberg features are not observable from OHLCV and are excluded | 01 FM-D17, 02 (decisions) | E10 F2, B4, Q4c; ledger row 117 | not observable | spec ∞ Part XXVII; ARCH §3.1 |
 | A11 | One confirmed engine block; `[1]` + `lookahead_on` on every request; no `varip`, `isrealtime`, `timenow` in logic (the delayed-feed display is the single exception) | 09 dec. 1-3, 10 (verdict) | atlas 18 F6, F11, F18; E14 P5-P6; RA2/RA3 | L1 rule, L2 cost | ARCH §15 |
-| A12 | Nothing is TradingView-proven. The build has never been compiled; "no repaint" is PineTS evidence until the Phase 6 audit; the release follows the user's compile, Bar Replay, live-alert and Profiler steps | 09 dec. 8, 10 F1/F9, KB34 | STEP_LOG L18614; VP DEV-29 | L1 | ARCH §15 claims policy; VP §6.3 |
+| A12 | Nothing beyond the compile is TradingView-proven. S0-S11 compiled on TradingView at checkpoint 1 (COMPILE_FEEDBACK.md, sha `3f8d214d…`; 0 errors, 0 warnings, renders; commit `d310497`); later steps have not been compiled; no-repaint and runtime behaviour remain PineTS evidence until Phase 6. The release follows the user's compile, Bar Replay, live-alert and Profiler steps. (Updated 2026-12-17, §6.3: when the agents wrote, the build had never been compiled) | 09 dec. 8, 10 F1/F9, KB34 | STEP_LOG L18614; VP DEV-29; `apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md` (`d310497`) | L1 | ARCH §15 claims policy; VP §6.3 |
 | A13 | The cone is an empirical tercile-conditional quantile band, OFF by default and grey. Its coverage on one chart cannot certify small deviations. Its nominal 80% is honest to within 2-3 pp of the finite-sample value | 05 D5/D11, 06 dec. 7, 07 dec. 16, 10 D7 | E1 §11.4; E17 A3; F-chk 0.8c/(c+1) = 0.77-0.78 at c = 25-33 | L2 + mathematics | MATH §A5; ARCH §9, R-106 item 8 |
 | A14 | Sessions are exchange-clock templates in IANA home zones; membership by the runtime exactness test (EXACT/APPROX); never overlap, contained or midpoint rules | 01 FM-D5/D2, 09 D11, KB30 | E8 B.2 rule 4 | L3 + L2 | ARCH §3.1 row 12, R-30 |
 | A15 | No machine-learning model on chart; one on-chart calibration estimator (OE50); any future frozen model follows the export, parity and prequential path | 05 D11, 07 dec. 3/10/11 | E15 D2 (A9 not passed); KB19 T2 | L2 | ARCH §8.2, §10.3 |
@@ -202,7 +209,7 @@ Status codes:
 
 | ID | Topic | Readings | Governs | Status and resolution |
 |---|---|---|---|---|
-| 02-D1 | Meaning of "liquidity" (definition) | DOL / spec ∞ §7: resting stops beyond a level, a "pool" (L4) / Kyle (1985): tightness, depth, resiliency | ARCH (the DOL sense for M04-M06) | O-P. Both are legitimate and name different objects. The UI must never let "pool" imply depth. Converges with 03-D6 and 10-G1 (§4.11 X4; EP-3, EP-4) |
+| 02-D1 | Meaning of "liquidity" (definition) | DOL / spec ∞ §7: resting stops beyond a level, a "pool" (L4) / Kyle (1985): tightness, depth, resiliency | ARCH (the DOL sense for M04-M06) | O-P. Both are legitimate and name different objects. The UI must never let "pool" imply depth. Converges with 03-D6 and 10-G1 (§4.11 X4; EP-3, EP-4) → R-109 |
 | 02-D2 | Intrabar delta display | atlas 02 §3.8: optional, labelled / ledger row 117 OFF; REG: not computed | ARCH/REG | R. E10 F2 weakens the atlas case further |
 | 02-D3 | Post-sweep σ_eff | atlas 02 §3.15: CORE / ledger row 75: OFF pending LIQ-E11; not built | ARCH | O-Q. The bar's own range carries 68-100% of the burst [MS1]. LIQ-E11 should be range-keyed (V-14) |
 | 02-D4 | Delayed-feed rule | atlas 02: `timenow > time_close + 90 s`, latched / REG DQ-07: `timenow − time ≥ Δ + 60 s` / ARCH A-2: display only | ARCH A-2; R-106 item 12 (feed subsystem, live bar only) | R for the role; O-Q for the formula. Neither threshold is measured; a gate would break history/live equivalence |
@@ -298,7 +305,7 @@ Status codes:
 | 07-D3 | Number of types | spec §17: at least four / ARCH: five (adds R) | ARCH | R |
 | 07-D4 | Where research calibration holds | atlas 13: CME index and energy 5m-1h, GC 5m, EURUSD 1h, S&P daily / RESEARCH cell only EQIDX/ENERGY ≤ 15m, H = 60 | ARCH §8.2 (E3 R10.2 #2) | R |
 | 07-D5 | The shipped probability map | E15 D3.1, KB19: frozen Platt per class and TF / p₀ or RESEARCH logit, OE50 ON, Platt as challenger | ARCH §8.2, §10.3 | R; O-Q for p₀'s slope of 0.58-0.80 at H = 5 [QM1] (Q-03) |
-| 07-D6 | Is there an on-chart learner? | E15 D2: "no on-chart learner" / MATH F-50: OE50 is one | ARCH/MATH | O-P (EP-10): the honest product wording is "no machine-learning model; one on-chart calibration estimator" |
+| 07-D6 | Is there an on-chart learner? | E15 D2: "no on-chart learner" / MATH F-50: OE50 is one | ARCH/MATH | O-P (EP-10): the honest product wording is "no machine-learning model; one on-chart calibration estimator" → R-110 |
 | 07-D7 | Prequential monitor | KB19: ΔLL monitor INCLUDE-CORE / drift audit F-51 and the gate | ARCH | R. A ΔLL monitor becomes required only when a fitted model ships |
 | 07-D8 | Retirement threshold | KB19 (proposed) / ARCH §10.5 | ARCH | R |
 | 07-D9 | Path and cone colour | atlas 12, E1 §11.2: coloured by bias state / ARCH §9.1: live qualified state (C-31) | ARCH; R-106 | R. R-106 goes further: path always grey #8A8F98, no scenario colour (BUILD_PLAN S17) |
@@ -344,7 +351,7 @@ Status codes:
 | 09-D9 | Non-standard chart guard | ARCH R-106: warning; path and cone hidden; target shown / agent 09: hide the target too | ARCH | O-P (EP-8). Not adopted here → R-111 (adopted: the DOL is hidden at output) |
 | 09-D10 | v2 input count | atlas: 104 measured / ARCH §17.5: 105 | the measurement | O-D (immaterial) → R-116 |
 | 09-D11 | Session overlap test | atlas F22 pre-R10 / atlas R10 and ARCH R-30 | ARCH | R (A14) |
-| 09-D12 | Size estimate | ARCH §16.5: 3,600-4,000 lines / 6,184 lines at S11 [PE1 B1] | the measurement | O-D (EP-12). The token count is unknown (Q-21) |
+| 09-D12 | Size estimate | ARCH §16.5: 3,600-4,000 lines / 6,184 lines at S11 [PE1 B1] | the measurement | O-D (EP-12). The token count is unknown (Q-21) → R-116 |
 | 09-D13 | Non-repainting technique | concepts page: `[1]` + `lookahead_on` the only recommended method / reference manual also shows an `isrealtime` switch | ARCH (only `[1]` + `lookahead_on`; L-TIME forbids `isrealtime`) | R |
 | 09-D14 | Loop bound evaluation | `arrays.md`: evaluated once / `loops.md`, v6 migration guide: each iteration | the newer pages | R. Coding rule: never mutate the bound inside the loop |
 | 09-D15 | Decayed learner vs bounded rings | atlas F19 R10: λ per quantity / bounded rings with attributed T5 | ARCH (R-18, R-67, R-68) | R |
@@ -359,7 +366,7 @@ Status codes:
 | 10-G4 | VP's user checklist after R-106 | markers, stop lines and "Here / Placebo" lines in VP §0, §3.2, §6.3 / stale | VP DEV-56 | R. DEV-56 already governs; the checklist compares targets, DS, cone (if on) and status only |
 | 10-G5 | "Accuracy Engine" and "Ledger hit rate [R]" in the S11 file | acceptable for a compile check / not for screenshots | BUILD_PLAN | R. S12 removes them (BUILD_PLAN S12 "Remove", §8 check 4) |
 | 10-G6 | E4 §6.3's "within 1-6 pp of the truth" for p₀ | correct on the tested streams / the error grows with distance under fat-tailed bar scales [RA4] | E4 and ARCH for the numbers | O-P (V-9: report by distance bucket; X3) |
-| 10-G7 | When to compile | VP §6.3 item 1: only the release candidate / one compile of the S11 file now | VP for the release; BUILD_PLAN for interim checkpoints | O-P (EP-13, a request to the user) |
+| 10-G7 | When to compile | VP §6.3 item 1: only the release candidate / one compile of the S11 file now | VP for the release; BUILD_PLAN for interim checkpoints | O-P (EP-13, a request to the user) → user (the user compiled the S11 file at checkpoint 1: 0 errors, 0 warnings, renders; COMPILE_FEEDBACK.md, `d310497`; recorded in ARCH §20.2's R-107…R-120 note) |
 | 10-G8 | ARCH §23.1 R-6 and R-13 notes | "the DOL label and alerts carry the honesty words" / R-106 item 5 puts "Not a trade signal." in the tooltip only | ARCH §20.2 R-106 (the ruling) | O-P (EP-2) → R-108 |
 | 10-G9 | R-68's 1e-9 relative unit identity | sound on gate files / cannot pass on small-unit files under PineTS's 10-decimal storage [RA5] | ARCH and VP | O-P (V-6) → R-119 (VP owner: V-6) |
 | 10-G10 | R-106 item 5's tooltip sentence on E3 H1b | "price moved toward the nearer level about half the time (E3 H1b)" / H1b tested only prior-day extremes and the day's close | ARCH for the text; ledger for wording | O-P (EP-1; X1) → R-107 |
@@ -381,11 +388,11 @@ or where only reading them side by side shows a gap.
 | X8 | **Two decision tables name a removed module as the owner of a kept rule.** Agent 02 says "Shock flag TR ≥ 3·A CORE (permission) M09 → M23"; agent 03 says "sweep subtypes as direction: never (M23)". | 02, 03; R-106 | The rules stand (the shock is a reason code; no direction from sweeps); the module is gone. | R-106 | R |
 | X9 | **OE50 on a broken base.** Agents 05 (D8) and 07 (D12) both call the E4-vs-R8-G conflict open. Agent 07 adds MD1's L4 reading and a deff-scaled arm. | 05, 07 | Consistent; one Phase 6 test settles it. | ARCH (OE50 ON) | O-Q (Q-04; V-11) |
 | X10 | **Equal-high definition in Phase 6.** Agent 03's LD2 shows the engine merge and the ICT lineage differ on 39.4% of pairs; VP's LIQ-E3 text does not say which one it tests. | 03; VP | LIQ-E3 must state the engine's definition, with a lineage arm if wanted. | DOL §3.3; VP | O-P (V-3) |
-| X11 | **DOL-P rows missing in VP.** Agent 03 (U, and its verifier) finds that DOL-P1, P2, P4 and P5 have no VALIDATION_PLAN row. | 03; VP; DOL §14 | Add rows by deviation before results. | VP | O-P (V-2) |
+| X11 | **DOL-P rows missing in VP.** Agent 03 (U, and its verifier) finds that DOL-P1, P2, P4 and P5 have no VALIDATION_PLAN row. | 03; VP; DOL §14 | Add rows by deviation before results. | VP | O-P (V-2) → R-118 (VP owner: DEV-67 adds the DOL-P1, P2, P4 and P5 rows) |
 | X12 | **Sweep definitions across research and engine.** Agent 02 (D10: research pools 7b and 8) and agent 03/KB07 (engine 7b/8) are consistent once the scope is stated. | 02, 03 | Quote the scope with every "sweep" result. | ARCH (engine) | R |
 | X13 | **Label vocabulary.** Agent 09 maps L1-L5 onto platform claims; agent 02 renames the ladder "rung"; the verifier of KB34/37/38/39 finds that "[PR]" means "project" in some documents and "peer-reviewed" in others; the verifiers of KB07 and agent 03 note that Osler (2000) in FRBNY EPR is labelled [PR] although it is a Federal Reserve policy publication. | 02, 03, 09; KB07, KB34-39 | Each document's conventions table governs its own tags; a KB-wide label audit is still to do. Done 2026-12-17 (§6.2). | each document | O-D |
 | X14 | **Pine documentation mirror.** Agent 09 and KB34 cite line numbers in a Pine v6 docs mirror held in a session scratchpad, not in the repository. | 09; KB34 | Line citations resolve today but are not durable. Either commit a pointer to a public source with the retrieval date, or cite page titles and headings. A pointer with file hashes was committed 2026-12-17 (KB34 C34-2; §6.2). | — | O-D |
-| X15 | **Class 8's default after R-106.** Agent 10 (D3, F11) measured the S11 interim layer announcing a new target on 31.3-31.5 of every 100 bars. VP DEV-58 measured R-106's class 8 with rules R1 + R2 on the simulator: 0.280 fires per bar on NQ 1h and 0.197 on ES 5m, with 233 and 258 shown targets never announced. ARCH R-106 sets class 8 ON by the user's choice. | 10; ARCH R-106; VP DEV-58 | Not a disagreement between agents; the user decides at checkpoint 2. | the user (R-106) | O-P (EP-5) |
+| X15 | **Class 8's default after R-106.** Agent 10 (D3, F11) measured the S11 interim layer announcing a new target on 31.3-31.5 of every 100 bars. VP DEV-58 measured R-106's class 8 with rules R1 + R2 on the simulator: 0.280 fires per bar on NQ 1h and 0.197 on ES 5m, with 233 and 258 shown targets never announced. ARCH R-106 sets class 8 ON by the user's choice. | 10; ARCH R-106; VP DEV-58 | Not a disagreement between agents; the user decides at checkpoint 2. | the user (R-106) | O-P (EP-5) → user (decided `c68a897`: class 8 OFF; VP DEV-71) |
 | X16 | **Volatility-only block budget.** Agent 06 decision 14 asks for the EXPANDED/shock block budget (32-35% on 5m, 45-51% on 1h at H = 60 [VR1]) to be reported next to marker rates. | 06; R-106 | No markers remain, so the report has no subject. | R-106 | M |
 | X17 | **KB text with no engine consumer after R-106.** KB15 §5 and KB20 §8 (verifier residual); agent 05 §4 (break-even and tie bias); the cost, fill, risk and signal-machine parts of KB21, KB22 and KB31. These three were written before R-106 and carry no R-106 note (§8 check 3 applied to the KB; a header note was added 2026-12-17, §6.1). KB22's trade-through and hit definitions still serve O1. | KB15, KB20, KB21, KB22, KB31; agent 05 | Kept as research. A later editorial pass may shorten them or add an R-106 header note. None of them governs the engine. | R-106 | O-D |
 | X18 | **Pre-R-106 wording in build-workflow files.** `COMPILE_FEEDBACK.md` says checkpoint 2 is after S14; the `lint_apex.sh` header says L-WORDS "on = 15". | KB34-39 verifier; BUILD_PLAN S16 | BUILD_PLAN S16 governs (checkpoint 2 at S16; L-WORDS blocking at `--step 16`). This workflow may not edit those files; the build workflow owns them. | BUILD_PLAN | O-D (build workflow) → R-116 (S16 tools item) |
@@ -469,7 +476,7 @@ Phase 7 user guide. Status:
 | V-7 | Replay the EURUSD 1h later-start pairs on SUT-R with M04/M05 decision records. Before any binding P6-S1 run, the architect rules between a defect fix and an "indirect P" cause, and on a carry-over cause for DOL Price. Both cases become planted controls | 10 D14 | RA5, RA5L [L1/L2] → R-120 |
 | V-8 | Every result header records `missing_timeframes`, which must be empty; `t5_eval.py` and `repaint_test.mjs` refuse, or label NOT RUN, a run with a missing timeframe or no `--lower` file where R7 needs one; plant one such run as a control | 10 D16, F17 | RA3L, RA5L [L1] |
 | V-9 | Reporting splits: VP-D2 by distance bucket with d ≥ 3 ATR on its own, VP-D3 per bucket; NONE-cell probes on CME 1h by UTC hour of origin, with whether clause (e′) keeps K4 off; the shipped prior's calibration by vState and by g, RESEARCH cell and p₀ apart; cone coverage by time-of-day slot on CME 5m-1h | 10 D6; 05 D3; 06 dec. 15-16; X3 | QM1 Q8; RA4; E4 §6.2 (±4-8 pp state bias); VR1 [L2] |
-| V-10 | Offline pooled cone-coverage tests use the finite-sample target 0.8c/(c+1), not 0.80 | 05 D7, D11 | F-chk: 0.769-0.777 at c = 25-33 [mathematics + L2] |
+| V-10 | Offline pooled cone-coverage tests use the finite-sample target 0.8c/(c+1), not 0.80 | 05 D7, D11 | F-chk: 0.769-0.776 at c = 25-33 (`20_FORECASTING/checks/cone_coverage_mechanics.out.txt`: 0.7692, 0.7765) [mathematics + L2] |
 | V-11 | RT-5 gains two arms: gated online Platt (as registered) and OE50 with prior weight 50·deff. P6-P1 reports each probe stream's minimum log-loss of its CITL beside each calibrator's gain | 07 dec. 14-15; 05 D8; X2, X9 | MD1 Parts 3-4; atlas 13 R8-G [L2/L4] |
 | V-12 | CRPS, Kupiec and Christoffersen tests in the offline cone evaluation (no engine change) | 07 dec. 16 | Kupiec (1995), Christoffersen (1998) as cited by KB20 [peer-reviewed] |
 | V-13 | FM-X01 (O1 reach on thin 1m roots in bars and in clock-matched horizons); FM-X02 (first-bar FVG share on cash-index charts vs futures); FM-X03 (pools at the limit price on a historical limit day) | 01 §16 | FM1 [L2]; K6-PD-T4; K6-EM-T3(c) |
@@ -586,6 +593,23 @@ the CR-6 list and keep their earlier labels; Kish's publisher rests on library r
 figures were not re-read. The newer mirror also documents an `aggressor_side` variable on the 1T timeframe (release
 notes, November 2026); no KB document has assessed it.
 
+### 6.3 Verifier fixes (kb-index-synthesis), 2026-12-17
+
+A verify pass of this document and the KB index (`README.md`) found six minor findings, F1-F6. All six were real and
+are fixed here. Documentation only: no test result and no engine rule changed, and no default was touched.
+
+| Finding | Fix | Where |
+|---|---|---|
+| F1 | Three index word counts had moved after `b79a583` (KB15 14,047; VP 45,266; BUILD_PLAN 25,456, `LC_ALL=C wc -w` at `c41b1e1`), and the VP now runs to DEV-71 | KB index rows 15, 33, 36 and the total |
+| F2 | "Never compiled" was stale: checkpoint 1 compiled S0-S11 with 0 errors and 0 warnings, and it renders (`apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md`, `d310497`, committed before `b79a583`) | §0 item 2, A12; KB index row 34 and gap 7; KB34 header, §0 row 10, Q1; KB39 §0 row 5 and the quality table |
+| F3 | Rows 07-D6 (→ R-110), 09-D12 (→ R-116), 02-D1 (→ R-109) and X11 (→ R-118) carry their rulings; X15 and 10-G7 record the user's own actions (`c68a897`; COMPILE_FEEDBACK.md); §0 items 7-8 carry a dated note | §0, §4 |
+| F4 | 0.8·33/34 = 0.7765, so the range is 0.769-0.776, as `20_FORECASTING/checks/cone_coverage_mechanics.out.txt` prints | V-10; agent 05 §D and D7 |
+| F5 | The three word totals now carry their commits (144,347 at `c1671a4`; 145,405 at `b79a583` and `c41b1e1`); the §1 table is re-synced | Inputs, §1, §8 check 1 |
+| F6 | Agent 01 cites KB08 twice, and agent 10 cites KB39 twice by path and once by its bare file name; the index's agent columns now say so | KB index |
+
+Agents 09 ([CF cp1]) and 10 (F1) still say, in their own dated text, that the build had not been compiled. That was
+true when they wrote, and it is left as their record; A12 and the KB index carry the current state.
+
 ---
 
 ## 7. What stays the same
@@ -602,7 +626,8 @@ rings with attributed T5 (R-18, R-67, R-68), the request plan (8 calls, `[1]` + 
 
 All were run from the repository root on 2026-12-17. None reads market data.
 
-1. **Word counts.** `wc -w apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/[01]*.md`. The ten total 144,347.
+1. **Word counts.** `wc -w apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/[01]*.md`. The ten total 144,347 at `c1671a4`, when this document was written (145,405 at `b79a583`
+   and `c41b1e1`; §1).
 2. **Verify verdicts.** A parse of `dev-notes/runs/wf_6c8801d0-474-journal.jsonl` for `result` entries with `items`. It
    found 14 verify items, all `pass_with_fixes`, covering agents 02-09 and the six KB writer groups. Agents 01 and 10
    came from their verify pass's structured result, with commits `0930d78` and `91619ea`.
