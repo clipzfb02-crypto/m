@@ -59,7 +59,7 @@ APEX ∞ knowledge base, folder 39. Role: knowledge-base writer, Phase 3b. Key: 
 
 **Evidence levels (spec §1.3).** The audit itself produces L1-L3 evidence (observed values, measured statistics, defined events such as a test verdict) and must label any L4 interpretation. Nothing in this document is evidence about APEX's behaviour; it is a plan (L5 in the sense that every expected outcome is a hypothesis until run).
 
-**Source classes.** [PR] project documents only. No external source was used.
+**Source classes.** [PROJ] project documents only ([PROJ], not [PR]: elsewhere in the KB and in the spec's source classes, [PR] means peer-reviewed). No external source was used.
 
 **Rule of reporting.** A result is reported with its command, the pinned harness commit, script and data SHA-256 (VP §5 item 14; DEV-1). A FAIL follows the failure protocol (§2.5 H). A test is never re-scored by changing its pass rule (VP §4.9).
 
@@ -572,7 +572,7 @@ Supporting check: C34-1 (`bash apex/APEX_KNOWLEDGE_BASE/34_PINE_SCRIPT_V6/checks
 
 ## 9. Sources
 
-**[PR] this project.**
+**[PROJ] this project.**
 - `dev-notes/brief/APEX_INFINITY_SPEC.md` Parts XVIII, XXI, XXVI, XXIX, XXX.
 - `apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md` §3-§8 and DEV-1, DEV-23, DEV-48, DEV-50, DEV-51, DEV-54, DEV-56.
 - `apex/APEX_ARCHITECTURE.md` §15, §16, §19.2, §20 A-1, §20.2 R-55, R-69, R-95, R-106, §23.1.

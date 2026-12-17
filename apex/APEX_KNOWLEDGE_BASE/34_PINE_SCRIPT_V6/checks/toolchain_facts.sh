@@ -36,4 +36,6 @@ echo "lookahead_on mentions (raw):            $(grep -oE 'barmerge\.lookahead_on
 echo "lookahead_off mentions (raw):           $(grep -oE 'barmerge\.lookahead_off' <<<"$code" | wc -l)"
 echo "varip declarations (raw):               $(grep -cE '(^|[^A-Za-z_])varip ' <<<"$code")"
 echo "last_bar_index mentions (raw):          $(grep -oE 'last_bar_index' <<<"$code" | wc -l)"
-echo "PARITY plot titles (raw):               $(grep -oE "plot\([^)]*\"PARITY" <<<"$code" | wc -l)"
+# One count per line holding a plot( call whose arguments contain "PARITY". The older pattern plot\([^)]*"PARITY
+# missed the 4 calls whose first argument itself contains ")" and printed 27 instead of 31.
+echo "PARITY plot titles (raw):               $(grep -cE '(^|[^A-Za-z_.])plot\(.*"PARITY' <<<"$code")"

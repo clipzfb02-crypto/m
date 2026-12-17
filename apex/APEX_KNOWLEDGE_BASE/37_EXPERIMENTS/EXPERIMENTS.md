@@ -57,7 +57,7 @@ APEX ∞ knowledge base, folder 37. Role: knowledge-base writer, Phase 3b. Key: 
 
 **Evidence levels (spec §1.3).** L1 observed OHLCV and time; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 hypothesis. Experiment outputs are L2 measurements about L3 events (a level is traded through, a bar closes beyond a pivot); the engine's displayed probabilities are L4 models fitted from them. Nothing in this document is L5 except the open questions in §7.
 
-**Source classes.** [PR] this project's own runs (the experiments and K tracks: everything in this document is [PR] unless marked); [DOC] platform documentation; [EDU] textbooks and courses; [PH] practitioner material; [PRE] preprints. The reports cite their own [EDU]/[PRE] method sources (for example E2's deflated Sharpe ratio, K8's Reality Check and SPA); this document cites them only through the reports and adds no external source.
+**Source classes.** [PROJ] this project's own runs (the experiments and K tracks: everything in this document is [PROJ] unless marked) ([PROJ], not [PR]: elsewhere in the KB and in the spec's source classes, [PR] means peer-reviewed); [DOC] platform documentation; [EDU] textbooks and courses; [PH] practitioner material; [PRE] preprints. The reports cite their own method sources, which are peer-reviewed [PR] (for example E2's deflated Sharpe ratio, Bailey & López de Prado 2014, *J. Portfolio Management* 40(5); K8's Reality Check, White 2000, *Econometrica* 68(5); Hansen's SPA, 2005, *J. Business & Economic Statistics* 23(4); Holm 1979; Benjamini & Hochberg 1995; the verifier confirmed these five by generic web search on 2026-12-17); this document cites them only through the reports and adds no external source.
 
 **Verification status.** The R10 status of each experiment is ARCH §1.3's (reconciled 2026-12-05). The ledger's §0.5 register (read 2026-12-03) is older and still lists E8, E10, E11, E13, E14 and E17 as P or NR; ARCH §1.3 and errata A-15, A-38, A-41, A-43 and A-45 supersede it (§5 D-2).
 
@@ -81,7 +81,7 @@ APEX ∞ knowledge base, folder 37. Role: knowledge-base writer, Phase 3b. Key: 
 
 **D. Mathematics.** The shared statistics live in E5's library `apex/validation/python/apexstats.py` (Wilson intervals, moving-block bootstrap, Holm, Benjamini-Hochberg; 54 of 54 unit tests pass [E5 §2]). Experiments add their own: deflated Sharpe ratio with N = every variant tried (E2: 8 candidates + 2 baselines × 3 horizons × 2 engines = 60) [E2 A9]; matched placebos and sign-flip nulls (E6, E7); Reality Check and SPA over whole variant families (K8). The methods are discussed in KB 14 `STATISTICS.md`; this document only records which experiment used which.
 
-**E. Data.** Four families recur, all [PR] local files:
+**E. Data.** Four families recur, all [PROJ] local files:
 - CME 1-minute bars, NQ, ES, YM, RTY, CL, GC, 2026-01-20 → 2026-04-15 (5m and 15m are resampled from them) [E1 §1.1; E12 A1];
 - CME 1h bars, ES, NQ, YM, RTY 2025-03-21 → 2026-04-15, CL from 2025-06-01; GC 1h is excluded because it interleaves two contract months (747 jumps over 1.5%, 290 jump-and-back) [E1 §1.1];
 - NQ 1-minute back-adjusted 2022-12-26 → 2025-12-11 (the longest intraday series) [E2 A1; E8 A.1];
@@ -111,7 +111,7 @@ The lessons are rules in KB 38 §2.6.
 
 **J. APEX integration.** The protocol is not an engine module; it governs how every engine constant was chosen. In the engine it survives as: M21 Calibration Engine's gate thresholds and live ledgers (the same Wilson / effective-sample logic, E4 §6.3-6.4); M26 Debug and Diagnostics (the R-93 export that lets Phase 6 re-derive engine decisions offline). Phase 6 itself uses the same protocol: VP is frozen by hash and its Deviations appendix plays the role of each report's Part C (KB 39 §2).
 
-**K. Sources.** [PR] reports E1-E17, status headers and R10 sections; [ARCH §1.3, §20]; [ledger §0.4-§0.5]; [C37-1].
+**K. Sources.** [PROJ] reports E1-E17, status headers and R10 sections; [ARCH §1.3, §20]; [ledger §0.4-§0.5]; [C37-1].
 
 ### 2.2 The directional-evidence null family
 
@@ -136,7 +136,7 @@ The lessons are rules in KB 38 §2.6.
 | K1 | 14 econometric features; logistic sign model | lasso and elastic net keep 0 of 14 features on five CME series; logistic log loss worse than the base rate on 6 of 6 series | KB 16 |
 | K2 | entropy and information measures | every one of 528 OOS comparisons fails for direction (D1) and big moves (M1) | KB 18 |
 | K3 | online and offline learners | no ML deploy; online re-learning on a frozen fit hurts (worse on 9 of 12) | KB 19 |
-| K8 | family-wide data snooping over 228-240 variants per family | White's Reality Check and Hansen's SPA: p 0.505-0.9995; E16's null is not an artefact of testing cells one by one | KB 31, KB 32 |
+| K8 | family-wide data snooping over 228-240 variants per family | no variant beats "no trade" on net R in any of the 6 family × split cells: Hansen SPA_c p 0.505-0.9995, White's Reality Check p ≥ 0.96 [KB 32 §0 Q1, K8-T2]; E16's null is not an artefact of testing cells one by one | KB 31, KB 32 |
 
 **D. Mathematics.** Multiple testing is controlled within each pre-registered family (Holm for the primaries, BH for exploratory sets, DSR with N = all variants tried, RC/SPA over whole families). Power is the binding limitation: E8's level-type null (0 of 33 at Holm) does not exclude per-type effects up to about 5 pp, because 80% power at the Holm level needs 6.5-8.7 pp [A-31]. A null therefore bounds the effect size; it does not prove zero.
 
@@ -339,7 +339,7 @@ Code path: `apex/validation/python/kb/<key>/`; pre-registration `PREREG.md` besi
 | K5 | `K5_macro_news` | 29 `MACROECONOMICS.md` | macro events matter as an event class; no directional input; pre-FOMC drift not supported | `60b4ee44…` MATCH | M14 event class |
 | K6 | `K6_exchange_discovery` | 04 `PRICE_DISCOVERY.md` (01, 02) | no ES/NQ lead-lag at 1m; information shares not identified; cash-open window part of discovery | `f0db2b04…` MATCH; addendum `88a9bf3c…` MATCH | clock-time variance profile (M09/M12) |
 | K7 | `K7_risk_math` | 21 `RISK_MATHEMATICS.md` (22) | random brackets: gross win 0.617-0.761 in 36/36 cells, net EV negative | `3c8b34b8…` MATCH, **not quoted** in the KB doc | M22 RR_net/BE/drag (now REMOVED by R-106) |
-| K8 | `K8_signal_bt_data` | 31 `SIGNAL_ENGINEERING.md`, 32 `BACKTESTING.md`, 35 `DATA_ENGINEERING.md` | RC/SPA p 0.505-0.9995 over 228-240 variants; Panama adjustment; roll gaps | `fd62ecd1…` MATCH; R10 `738bed4a…` MATCH | provenance cards and hashed inputs (Phase 6); offline data flags |
+| K8 | `K8_signal_bt_data` | 31 `SIGNAL_ENGINEERING.md`, 32 `BACKTESTING.md`, 35 `DATA_ENGINEERING.md` | net-R SPA_c p 0.505-0.9995 (RC p ≥ 0.96) over 228-240 variants; Panama adjustment; roll gaps | `fd62ecd1…` MATCH; R10 `738bed4a…` MATCH | provenance cards and hashed inputs (Phase 6); offline data flags |
 
 ### 3.3 Pre-registration hash inventory (C37-1)
 
@@ -438,7 +438,7 @@ No experiment was re-run. Numbers in §2-§3 are quoted from the reports, the le
 
 ## 9. Sources
 
-**[PR] this project.**
+**[PROJ] this project.**
 - `apex/research/experiments/E1_forecast_paths.md` … `E17_horizons_targets.md` (17 reports; status headers, verdicts, R10 sections).
 - `apex/validation/python/experiments/` (code and `out/`), `apex/validation/python/kb/` (K1-K8 code, PREREG files), `apex/validation/stress/`, `apex/research/prototypes/`.
 - `apex/APEX_ARCHITECTURE.md` §1.3, §20 errata A-1…A-45, §20.2 rulings.
@@ -446,4 +446,4 @@ No experiment was re-run. Numbers in §2-§3 are quoted from the reports, the le
 - KB documents 04, 16, 17, 18, 19, 21, 23, 29, 31, 32, 35 (K-track reports).
 - `apex/APEX_ARCHITECTURE.md` §20.2 R-106 and `33_VALIDATION/VALIDATION_PLAN.md` DEV-56 (the user scope decision, commit `4f8e898` and an earlier workflow sync); `dev-notes/workflows/apex-p5-build.js` (the first R-106 note, commit `cf88e70`).
 
-**[DOC], [EDU], [PH], [PRE].** None added by this document. The method sources (deflated Sharpe ratio, Reality Check, SPA, block bootstrap) are cited in the reports that used them and in KB 14.
+**[PR], [DOC], [EDU], [PH], [PRE].** None added by this document. The method sources (deflated Sharpe ratio, Reality Check, SPA, block bootstrap; peer-reviewed, see the source-class note above) are cited in the reports that used them and in KB 14.

@@ -880,8 +880,8 @@ loop time and total execution time.
 
 ### B. Foundation
 All of the following are L1 [doc]:
-- **Compile time.** Two minutes. After three consecutive warnings, compilation is banned for one hour
-  [J limitations.md:21].
+- **Compile time.** Two minutes. A compile that exceeds two minutes issues a warning; after three consecutive such
+  warnings, compilation is banned for one hour [J limitations.md:21].
 - **Compiled size.**
   - ≤ 100,256 IL tokens after optimisation, and unused code is discarded [J limitations.md:314-318];
   - ≤ 1,000 variables per scope, where ternary branches are not scopes [J limitations.md:348-350];
@@ -932,7 +932,8 @@ layers therefore cost tokens until they are deleted [ARCH §16.5].
 - A scope holds more than 1,000 variables, which happens if engine locals sit in one block.
 - A Profiler run times out although the plain script does not: the Profiler's overhead [atlas 18 F20].
 - The total time limit is exceeded on long charts ("it doesn't run").
-- Three compile warnings in a row trigger the one-hour ban. VP §6.3 item 1 says to compile only the release candidate.
+- Three consecutive compile-time warnings (compiles over two minutes) trigger the one-hour ban [J limitations.md:21].
+  VP §6.3 item 1 says to compile only the release candidate.
 
 ### I. Validation
 - **P6-R1**: the user's Profiler run on a 20k-bar 1m chart and a 40k-bar 5m chart [VP §6.3 item 4]. **NOT RUN.**
@@ -1105,7 +1106,7 @@ No TradingView compiler or runtime is available [SPEC_RECONCILIATION §5]. Corre
   written reason.
 - **G2 syntax**: a pynescript diff-parse against the previous snapshot.
 - **G3 lints**: the self-tests of both tools, then the step's blocking L-* lints (on the switch-on schedule S3/S4/S9/
-  S15/S17) and the RC-* checks. RC-PLOT and RC-GLOB always block; the other three block on new or changed lines.
+  S16/S17; L-WORDS moved from S15 to S16 under R-106 item 3) and the RC-* checks. RC-PLOT and RC-GLOB always block; the other three block on new or changed lines.
 - **G4 smoke**: NQ 1h in full, ES 5m 8,000 bars and BTC 1h 8,000 bars, with R7 intrabars supplied.
 - **G5 prefix**: 12/12 self-test controls, then 6 prefix cuts on NQ 1h and GC 1h, with IDENTICAL required.
 - **Milestone T5** (S9, S16, S20; S16 took S14's milestone under R-106 item 3): start-point parity with skips of 250 and 1,000, attribution under R-67/R-68,
@@ -1278,14 +1279,14 @@ Each item states both sides and which governs. The architecture governs the engi
 | # | Unknown | Why it matters | How it would be resolved |
 |---|---|---|---|
 | U1 | The compiled IL-token size of the file (6,184 lines at S11) relative to 100,256 | The second-largest engineering risk; no offline measure exists | A TradingView compile of a release candidate [VP §6.3 item 1] |
-| U2 | Total execution-time limits per plan | ≈2.3·10⁸ operations at 40k bars after R-106 (≈3·10⁸ before) is the top risk [ARCH §16.4 as amended] | Profiler P6-R1 on 20k 1m and 40k 5m charts |
+| U2 | Total execution-time limits per plan | ≈2.3·10⁸ operations at 40k bars after R-106 (≈3·10⁸ before) is the top risk [ARCH §16.4 as amended]. A generic web search (2026-12-17) returned a snippet that attributes "20 seconds for basic accounts, 40 for others" to the live limitations page; the October 2026 mirror has no such figure and the page could not be opened from this session: **unverified**, L5 | Profiler P6-R1 on 20k 1m and 40k 5m charts |
 | U3 | Whether TradingView's R7 coverage follows the documented default on 1H charts, and how many session levels flip between EXACT and APPROX across reloads (D8) | Reload dependence of session targets on older days | An in-platform debug export of `array.size(ltfBars)` by bar, plus a reload comparison |
 | U4 | TradingView's 240-minute anchor for CME, and `time_close(tf)` at session boundaries | The R-13 divergences; the HTF period flags rely on `time[1]` instead | Bar Replay or a data-window read on TradingView |
 | U5 | The pivot tie rule (PineTS: the newest equal value wins) | 2 of 6,271 bars were sensitive [OT R-5] | A TradingView comparison |
 | U6 | Whether non-ASCII plot titles (▲/▼) resolve in `{{plot("…")}}` placeholders | The alert message content [ARCH RT_pine residual 6] | One live alert |
 | U7 | Data Window CSV export of hidden data-window plots | Phase 6 parity exports from TradingView [atlas 18 F24, weak] | A user export |
 | U8 | Whether a never-executed conditional request loads its dataset | ARCH avoids conditional requests for this reason | Profiler comparison |
-| U9 | The alert throttle (15 in 3 minutes) and other help-page limits (screener 5 requests / 500 bars) | Second-hand [atlas 18 F17, §5 item 2]; L5 | Open the help pages |
+| U9 | The alert throttle (15 in 3 minutes) and other help-page limits (screener 5 requests / 500 bars) | Second-hand [atlas 18 F17, §5 item 2]; L5. A generic web search (2026-12-17) returned help page 43000690939 ("Alert was triggered too often and stopped") with the same figure, no more than 15 triggers in 3 minutes, but only as a search summary | Open the help pages |
 | U10 | The platform's dataset start point per plan and chart | Start-point parity is tested at fixed skips only | Not resolvable offline; T5 bounds the sensitivity |
 | U11 | Plot-count enforcement in PineTS (unverified that it does not enforce) | RC-PLOT is the only check | Moot while RC-PLOT blocks |
 | U12 | The full L0 parse of the v2 baseline (OT §11 issue 3) | Completeness of the syntax layer | Run `pine_parse.sh` on the baseline |
@@ -1356,5 +1357,7 @@ not official and are not used [atlas 18 header].
 `apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/pe1_pine_budget_check.py`, output
 `pe1_pine_budget_check.out.txt` (§15).
 
-No web search was run for this document. Every platform fact above comes from the local copy of the official manual
-or from project files. The help-page items remain second-hand and are marked so.
+No web search was run when this document was written. Every platform fact above comes from the local copy of the official manual
+or from project files. The verifier (2026-12-17) ran generic web searches whose summaries agree with the mirror on the
+compile ban, the 40/64 request calls, 100,256 tokens, 1,000 variables per scope and 64 plot counts; the two new
+search-only items are in U2 and U9 and stay unverified. The help-page items remain second-hand and are marked so.

@@ -75,7 +75,7 @@ APEX ∞ knowledge base, folder 38. Role: knowledge-base writer, Phase 3b. Key: 
 
 **Evidence levels (spec §1.3).** Failures are L2 (measured) or L3 (an objectively defined event, such as a gate verdict). The mapping from a failure to the APEX rule that prevents it is this document's L4 interpretation where marked "(mapping)"; it becomes L2 only when the named Phase 6 assertion passes on APEX.
 
-**Source classes.** [PR] project runs and documents (everything here); [DOC] TradingView documentation, cited through ARCH, OT and atlas 18. No external source was added.
+**Source classes.** [PROJ] project runs and documents (everything here) ([PROJ], not [PR]: elsewhere in the KB and in the spec's source classes, [PR] means peer-reviewed); [DOC] TradingView documentation, cited through ARCH, OT and atlas 18. No external source was added.
 
 ---
 
@@ -135,7 +135,7 @@ APEX ∞ knowledge base, folder 38. Role: knowledge-base writer, Phase 3b. Key: 
 | FM7 | target side contradicts Draw Direction | exploratory: about 25% of bars (44-48% in trends) | two outputs from different logic | design, medium |
 | FM8 | data artefacts become signals | back-month seeds 20 of 64 GC targets; roll-bar iFVG alerts | no roll or interleave guard | genuine, medium |
 | FM9 | partial volume changes ranking | same 1,500 NQ bars with only volume differing re-rank 22-27% | volume in the score | design, low-medium |
-| FM10 | PoT na while a target is shown | C2d fails on S02 bars 972-999 | ATR = 0 in a flat block | emulator-triggered, low |
+| FM10 | PoT na while the target's Data Window plots stay defined (E13 R10: the chart zone is hidden then) | C2d fails on S02 bars 972-999 | ATR = 0 in a flat block | emulator-triggered, low |
 
 What passed: C1 (50/50), C8 tick-size invariance (exact on identical tick geometry after R10's control), C3a (0 same-bar duplicates in 83,484 events) [E13 §5, §6].
 
@@ -244,7 +244,7 @@ What passed: C1 (50/50), C8 tick-size invariance (exact on identical tick geomet
 
 **H. Failure.** The residual risk: a TradingView behaviour that PineTS reproduces wrongly *and* that no lint forbids. Only the in-platform checklist can find it (VP §6.3).
 
-**I. Validation.** COMPILE_FEEDBACK checkpoint 1 (after S9) is unreported ("Not tested yet", 2026-12-16); checkpoints 2 (S14) and 3 (S20) are planned [KB 34 §2.8].
+**I. Validation.** COMPILE_FEEDBACK checkpoint 1 (after S9) is unreported ("Not tested yet", 2026-12-16); checkpoints 2 (S16, moved from S14 by ARCH R-106 item 3) and 3 (S20) are planned [KB 34 §2.8; BUILD_PLAN S16].
 
 **J. APEX integration.** M13 (HTF reads), M24 (alerts), M01 (calendar), every module through R-72.
 
@@ -370,10 +370,10 @@ What passed: C1 (50/50), C8 tick-size invariance (exact on identical tick geomet
 | Conflict | Versions | Ruling |
 |---|---|---|
 | BUY/SELL markers | spec ∞23 "clear BUY/SELL markers by default"; user decision 1 "rare + qualified" (ARCH §1.1); user decision of 2026-12-16 "only the DOL needed to show", answers "Remove completely" and "DOL only" | R-106 (the user owns the scope; SPEC_RECONCILIATION §2 records the user-directed deviation) |
-| L-WORDS blocking step | S15 (S15 card) vs S17 (S0 card) | R-52: S15 for "edge", "win rate", "accuracy"; the rest at S17 |
+| L-WORDS blocking step | S15 (S15 card) vs S17 (S0 card) | R-52: S15 for "edge", "win rate", "accuracy"; the rest at S17. Since R-106 item 3 (S13-S15 removed), the switch-on is S16 and R-52 binds nothing [BUILD_PLAN S16] |
 | the p₀ crossing constant | 0.4216 (prose) vs 0.42156 (MATH F-41) | R-37: 0.42156 everywhere |
 | S0 discrepancies D1-D4 | `behind_chart`, licence header, ledgers, L-WORDS timing | resolved at S0 [STEP_LOG S0 decisions] |
-| request and plot budgets | atlas 18 §7.3: ≤ 5 calls, ≤ 100 elements, ≤ 35 plots | ARCH A-1, §16: 8 calls, 60 elements; ≤ 64 plot counts, 33 declared (VP AC-8) |
+| request and plot budgets | atlas 18 §7.3: ≤ 5 calls, ≤ 100 elements, ≤ 35 plots | ARCH A-1, §16: 8 calls, 60 elements; ≤ 64 plot counts, 33 declared (VP AC-8), 22 declared after R-106 (14 plots + 8 `alertcondition`s; probe ≤ 42; VP DEV-56) |
 | the T5 start-point rule | strict 2·H convergence for every disagreement (OT T5, DEV-3) | R-67…R-69, DEV-50…DEV-55: strict only for unattributed disagreements |
 | Draw Score meaning | rank among candidates per side (ledger §3.2) | temporal percentile (ARCH §1.2 item 4, A-16) |
 | VP marker tests after R-106 | AC-9, AC-10, AC-14, X-RARE, X-PERM, X-REGIME, X-SCEN, X-CONF, X-NEUTRAL, P6-M1…M3, P6-B1, VP-D8, VP-D11, marker clauses of the §4 tests | DEV-56: out of scope, never run, never counted as passed; VP-R6, VP-H3 and tests 36, 41-48 re-pointed to the DOL view |
@@ -473,7 +473,7 @@ One row per failure (or failure group). Status: **RULED** (a rule exists in ARCH
 
 ## 6. Red-team notes
 
-1. **Most preventing rules are unverified on APEX.** The register has 20 rows marked NR-APEX. Until E13's suite runs on APEX with `contracts/apex.json` (which does not exist [C39-1]), "fixed in APEX" means "a rule exists", not "the failure is gone".
+1. **Most preventing rules are unverified on APEX.** The register has 23 rows marked NR-APEX (rows 1-3, 5-7, 9, 13, 14, 16-18, 21-23, 25, 27, 28, 30, 31, 34, 35 and 40). Until E13's suite runs on APEX with `contracts/apex.json` (which does not exist [C39-1]), "fixed in APEX" means "a rule exists", not "the failure is gone".
 2. **Some v2 failures are kept on purpose.** The one-HTF-bar staleness (row 12) and the 15-ATR ejection (row 10) are consequences of the no-repaint and resource rules. They must be disclosed in `APEX_DATA_LIMITATIONS.md`, not described as fixed.
 3. **Start-point dependence is permanent.** R-67…R-69 make the disagreement explainable, not absent. A user comparing two charts with different history depth will see different pre-start targets.
 4. **The overhaul's verification record is in the journal, not the findings file.** The snapshot marks 46 of 49 findings "not yet verified"; anyone citing the audit should cite the commit and journal for what was verified and fixed.
@@ -509,7 +509,7 @@ Result on 2026-12-16, last run after commit `4f8e898` (re-run before this docume
 - R-106 row in ARCH §20.2: **present**; R-106 mentioned anywhere in ARCH: yes. (Earlier runs the same day found the row absent: first with no mention, then with only another workflow's uncommitted working text. The row landed while this document was being written.)
 - ARCH §23.1 risks: 15 distinct ids;
 - v2 audit findings: 49 headings, P1 18, P2 31;
-- E13 failure modes FM1-FM10: 10 distinct ids (each appears in two tables, which the script reports as duplicates).
+- E13 failure modes FM1-FM10: 10 distinct ids, gaps none; the script reports duplicates [4, 7, 8, 9, 10]. E13 lists each FM in more than one table; the pattern `^| FM(\d+) |` matches only rows whose first cell is the bare id, so FM1-FM3 and FM5-FM6 are counted once and the other five twice. The duplicates are repeated table rows, not repeated ids.
 
 Supporting reads (no script): the verification markers in the round-1 findings file were counted with `grep -c "| VERIFIED" dev-notes/runs/overhaul-r1-findings.md` (3) and `grep -c "| not yet verified" dev-notes/runs/overhaul-r1-findings.md` (46).
 
@@ -517,7 +517,7 @@ Supporting reads (no script): the verification markers in the round-1 findings f
 
 ## 9. Sources
 
-**[PR] this project.**
+**[PROJ] this project.**
 - `dev-notes/runs/overhaul-r1-findings.md`, `dev-notes/runs/overhaul-r1-journal.jsonl`; commit `48fb4d3`; `dev-notes/HANDOFF.md`.
 - `apex/research/experiments/E13_stress_suite.md` (§5, §6, §8, R10); E1, E4, E12, E14, E15, E17 reports.
 - `apex/research/OFFLINE_TOOLCHAIN.md` §4.5, §5.

@@ -5,7 +5,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 | Header item | Value |
 |---|---|
 | Governing spec parts | `dev-notes/brief/APEX_INFINITY_SPEC.md` Part XVII §25 (Pine engineering), Part XVIII §26 and §26.1 (zero repaint; historical and live equivalence), Part XXI §29 tests 53-60 (Pine red-team tests), Part XXIX §37 (`APEX_ULTIMATE.pine`, `APEX_REPAINT_AUDIT.md`), Part XXX §38 ("Are pivots backdated?", "Are targets selected using information that was unavailable at the time?") |
-| Governing engine docs | `apex/APEX_ARCHITECTURE.md` (ARCH) §5 file layout, §7.3 lints, §15 repaint, §16 budgets, §17.5 inputs, §20 errata A-1…A-45 and rulings R-1…R-105, §23.1 risks; `36_APEX_ARCHITECTURE/BUILD_PLAN.md` §1 (step gate G1-G6) and §2 (cards S0-S20); `33_VALIDATION/VALIDATION_PLAN.md` (VP) §3.2, §4.8, §6 |
+| Governing engine docs | `apex/APEX_ARCHITECTURE.md` (ARCH) §5 file layout, §7.3 lints, §15 repaint, §16 budgets, §17.5 inputs, §20 errata A-1…A-45 and rulings R-1…R-106, §23.1 risks; `36_APEX_ARCHITECTURE/BUILD_PLAN.md` §1 (step gate G1-G6) and §2 (cards S0-S20); `33_VALIDATION/VALIDATION_PLAN.md` (VP) §3.2, §4.8, §6 |
 | Companion docs | `apex/MARKET_KNOWLEDGE_BASE/18_pine_v6_implementation.md` (atlas 18, the primary reference: features F1-F24, ranked recommendations, checklists §7.2-§7.3); `apex/research/experiments/E14_pine_prototypes.md` (E14); `apex/research/OFFLINE_TOOLCHAIN.md` (OT); `dev-notes/study/pine_eng.final.md` (study `pine_eng`); KB 37 `EXPERIMENTS.md`, KB 38 `FAILURE_ANALYSIS.md`, KB 39 `FINAL_AUDIT.md` |
 | Status of the file this doc is about | `apex/APEX_ULTIMATE.pine` is being built step by step (Phase 5). S0-S11 are gated and snapshotted; S11 was re-gated on 2026-12-16 (21:39 UTC) on the current 6,184-line file, and no later step has been gated. It has **never been compiled in TradingView** (§2.8, COMPILE_FEEDBACK) |
 
@@ -47,9 +47,9 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 | 5 | TradingView rounds both float operands of a comparison to nine fractional digits; the reference implementation now reproduces that, and parity residuals it explains are named "nine-digit comparison". | [ARCH §20.2 R-72] | [DOC] per R-72; L2 in SUT-R |
 | 6 | PineTS 0.13.1 is useful but not TradingView: 13 named runtime divergences, plus three found during the build (a function-parameter history read, 10-decimal rounding of function returns, a `for [i, x]` method-call failure). | [OT §5 R-1…R-13]; [STEP_LOG S4 H-S4-1, S5, S8] | measured (L2) |
 | 7 | The static validator passes code that does not compile (undeclared identifiers, type errors), and PineTS accepts invalid code. Neither replaces a TradingView compile. | [E14]; [OT §5 R-8]; [ARCH §23.1 risk R-10] | measured |
-| 8 | Phase 5 enforces the rules through a six-stage gate per step: static, syntax, lints plus Pine-reality checks, PineTS smoke, prefix no-repaint, a record; plus a start-point milestone at S9, S14 and S20. The lint self-test passes today. | [BUILD_PLAN §1]; [C34-1] | tooling; run |
+| 8 | Phase 5 enforces the rules through a six-stage gate per step: static, syntax, lints plus Pine-reality checks, PineTS smoke, prefix no-repaint, a record; plus a start-point milestone at S9, S16 and S20 (R-106 item 3 moved S14's milestone to S16). The lint self-test passes today. | [BUILD_PLAN §1]; [C34-1] | tooling; run |
 | 9 | S11 is the latest gated step (first gate 2026-12-12, re-gate 2026-12-16T21:39:34Z on the 6,184-line file): G1-G5 and B pass, 48 of 64 plot counts and 31 of 31 transient parity plots are used, 6 prefix cuts identical on 43 signal plots. | [STEP_LOG S11 gate, both entries] | PineTS (L2) |
-| 10 | The file has never been compiled in TradingView. Checkpoint 1 (after S9) is unreported ("Not tested yet", 2026-12-16); checkpoint 2 (after S14) is the next planned real-compiler test; checkpoint 3 (S20) is required before any TradingView claim. | `apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md`; [BUILD_PLAN §3] | NOT RUN |
+| 10 | The file has never been compiled in TradingView. Checkpoint 1 (after S9) is unreported ("Not tested yet", 2026-12-16); checkpoint 2 (after S16, which took it from S14 under R-106 item 3; COMPILE_FEEDBACK's own text still says S14 because it predates R-106) is the next planned real-compiler test; checkpoint 3 (S20) is required before any TradingView claim. | `apex/APEX_TESTS/phase5/COMPILE_FEEDBACK.md`; [BUILD_PLAN §3] | NOT RUN |
 | 11 | Bar Replay, live alert delivery, symbol and timeframe switches as UI actions, chart reload and the Profiler cannot run offline; each has an offline proxy at most. | [VP §4.8]; [OT §6] | NOT RUN |
 | 12 | The 2026-12-16 user decision removes BUY/SELL markers and makes the chart show only the DOL target by default. ARCH §20.2 R-106 (landed 2026-12-16, commit `4f8e898` and an earlier workflow sync) and VP DEV-56 record it: M19, M22 and M23 are not built; M24 keeps 8 `alertcondition`s (classes 8-15) and one bundled `alert()` per confirmed bar; the release declares 14 plots + 8 `alertcondition`s = 22 of 64 plot counts, with a transient cap of 42; requests stay 8 calls / 60 elements. The Pine rules for markers, marker alerts and risk lines no longer apply after S11. | [ARCH §20.2 R-106 items 1, 6, 10]; [VP DEV-56]; [C38-1] | user decision; ruled |
 
@@ -61,11 +61,11 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 
 **Evidence levels (spec §1.3).** L1 observed OHLCV and time; L2 a derived measurement; L3 an objectively defined event; L4 a model interpretation; L5 a discretionary hypothesis, never stated as fact. Most of this document is about the platform, not the market. A platform claim is graded by its verification status instead:
 - **documented**: a TradingView documentation statement, read in the docs mirror and cited by atlas 18 as `[J] path:line` (source class [DOC]);
-- **measured offline**: shown by a PineTS run, the validator, a lint or a Python reference (class [PR], L2);
+- **measured offline**: shown by a PineTS run, the validator, a lint or a Python reference (class [PROJ], L2);
 - **measured in TradingView**: none yet (§2.8);
 - **unverified**: second-hand, or a hypothesis about TradingView behaviour (L5).
 
-**Source classes.** [DOC] official platform documentation; [PR] this project's own runs (experiments, harness, gates); [EDU] textbooks or courses; [PH] practitioner material; [PRE] preprints. This document adds no new external source: every [DOC] item is cited through atlas 18, which verified it against the mirror. Gaps that need TradingView itself are not closable by web reading, so none was attempted (§7).
+**Source classes.** [DOC] official platform documentation; [PROJ] this project's own runs (experiments, harness, gates) ([PROJ], not [PR]: elsewhere in the KB and in the spec's source classes, [PR] means peer-reviewed); [EDU] textbooks or courses; [PH] practitioner material; [PRE] preprints. This document adds no new external source: every [DOC] item is cited through atlas 18, which verified it against the mirror. Gaps that need TradingView itself are not closable by web reading, so none was attempted (§7).
 
 ---
 
@@ -83,7 +83,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **H · Failure.** A live-preview label whose text changes within the bar looks like a signal: E14's P3 label changed text within the bar on 11 of 12 bars [E14, R10]. PineTS's parity register lists four bar-state divergences (OT §5 R-4 `isrealtime` on the last historical bar, R-6 stale secondary-context slots on 51 of 60 live bars, R-7 alerts on the last bar, R-12 no confirmed realtime HTF branch).
 - **I · Validation.** VP-R4 (live approximation, 0 confirmed mismatches) and VP-R5 (static repaint lints) [VP §3.2]; atlas 18 §7.2 items 1, 5, 7.
 - **J · APEX integration.** M01 (data quality, engine gate) owns the engine flag; every module M02-M26 reads it. INCLUDE-CORE.
-- **K · Sources.** [DOC] via atlas 18 F2, F6, F18; [PR] E14, OT §4-§5, STEP_LOG S11.
+- **K · Sources.** [DOC] via atlas 18 F2, F6, F18; [PROJ] E14, OT §4-§5, STEP_LOG S11.
 
 ### 2.2 Higher- and lower-timeframe requests
 
@@ -97,7 +97,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **H · Failure.** The leaked read of B: 49.6% → 59.5% win rate on a no-edge signal [atlas 18 F11]. The stale bias of v2 (P1 findings `rp-bias-done`, `struct-F2`: the last completed HTF bar ignored until the next bar opens) is the opposite failure (KB 38 §2.1). Without intrabar data, PineTS lists the R7 timeframe as missing and returns empty arrays, so every straddled instance is approximate [STEP_LOG S6 harness findings]. The R7 tuple form aborts PineTS 0.13.1 on bars without intrabars [ARCH §20.2 R-29].
 - **I · Validation.** VP-R7 (0 mismatches outside named OT §5 R-1 cases); the leak control `leakHTF` in the harness self-test (12/12 assertions) [OT §4.3].
 - **J · APEX integration.** M13 (HTF requests) and M14 (request part); M18 (directional HTF rows, display only). INCLUDE-CORE.
-- **K · Sources.** [DOC] via atlas 18 F4, F11-F13; [PR] study `pine_eng` §2.2, E14 P6, OT §5, STEP_LOG S4-S6.
+- **K · Sources.** [DOC] via atlas 18 F4, F11-F13; [PROJ] study `pine_eng` §2.2, E14 P6, OT §5, STEP_LOG S4-S6.
 
 ### 2.3 History buffers, the start point and reload dependence
 
@@ -111,7 +111,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **H · Failure.** S9's milestone failed under the strict reading, and S10's Draw Score start point failed for the same cause (485-517 differing later bars on ES 5m, last at 2,796) [STEP_LOG S10 writer notes]. Both led to rulings (R-67…R-69, R-94); KB 38 §2.5 traces them.
 - **I · Validation.** P6-S1 / VP-R3 / AC-5 (start-point parity) and VP-R2 (reload dependence at default inputs; v2: 186-779) [VP §3.2, §6.1]. The user disclosure: a target formed before the chart's first bar may change after a reload [ARCH §20.2 R-69; BUILD_PLAN S20 user checklist].
 - **J · APEX integration.** M04 (liquidity database), M06 (lifecycle), M17 (ranking), M21 (calibration ring), M24-M25 (disclosure). INCLUDE-CORE for the bounded-ring rule and the attribution reading; RESEARCH-ONLY for the optional age cap ("reproducibility switch", off by default [BUILD_PLAN S20 Docs]).
-- **K · Sources.** [DOC] via atlas 18 F7, F19; [PR] OT §4.4, STEP_LOG S9-S10, ARCH §20.2.
+- **K · Sources.** [DOC] via atlas 18 F7, F19; [PROJ] OT §4.4, STEP_LOG S9-S10, ARCH §20.2.
 
 ### 2.4 Budgets: plots, requests, drawings, collections, size and time
 
@@ -125,12 +125,12 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **H · Failure.** v2 had 8 requests and 62 tuple elements, more than the ledger believed [ARCH §20 A-1]. The buffer restart demo in the docs ran 162,560 executions on 20,320 bars (8.00× restarts) [atlas 18 F7]. The compiled-token count cannot be read offline; only an overflow is reported [BUILD_PLAN S20].
 - **I · Validation.** AC-8 budgets; X-CAPS (≤ 400 live objects per type, ≤ 8 polylines, live target objects exist at the end, every array < 100,000); OT T10 (objects within caps per bar); P6-R1 / test 54: the user's Profiler run on a 20k-bar 1m chart and a 40k-bar 5m chart [VP §4.8, §6.3].
 - **J · APEX integration.** All modules; ledgers in the §00 header (requests, plots, drawings), re-counted at S20 [BUILD_PLAN S20]. INCLUDE-CORE.
-- **K · Sources.** [DOC] via atlas 18 F5, F7, F12, F15, F16, F20; [PR] STEP_LOG S0, S6, S7, S11; VP §6.1.
+- **K · Sources.** [DOC] via atlas 18 F5, F7, F12, F15, F16, F20; [PROJ] STEP_LOG S0, S6, S7, S11; VP §6.1.
 
 ### 2.5 Alerts and live previews
 
 - **A · Concept.** An alert must fire once, on the bar the chart will show after a reload, with the values the chart will show.
-- **B · Foundation.** [atlas 18 F17]: `alert()` with `alert.freq_once_per_bar_close` fires on the confirmed bar; alert messages can carry `{{plot_0}}`…`{{plot_19}}`. A platform throttle that stops a script alert after more than 15 triggers in 3 minutes is second-hand evidence (a support page quoted through study `competitors`, not opened; L5 until checked).
+- **B · Foundation.** [atlas 18 F17]: `alert()` with `alert.freq_once_per_bar_close` fires on the confirmed bar; alert messages can carry `{{plot_0}}`…`{{plot_19}}`. A platform throttle that stops a script alert after more than 15 triggers in 3 minutes is second-hand evidence (a support page quoted through study `competitors`, not opened; L5 until checked). A generic web search on 2026-12-17 returned the same help page (43000690939, "Alert was triggered too often and stopped") and figure, but only as a search summary; the page could not be opened from this session.
 - **C · Mechanism.** One bundled `alert()` per bar, deduplicated per (class, side, key) within its scope [VP §4.2 X-ALERT]. Live alerts only on intrabar-monotone conditions against committed (previous-bar) levels [atlas 18 §7.2 item 6].
 - **D · Mathematics.** E13's storm rule: a class on ≥ 4 of 5 consecutive bars is a storm; a re-announcement within 10 bars is noise (a-priori conventions) [E13 §7].
 - **E · Data.** E13 stress scenarios S43b and S48b with planted repeated sweeps of one pre-existing level (generator 1.2.0; not yet run) [E13 R10.6; VP DEV-24].
@@ -139,7 +139,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **H · Failure.** v2: a new target announced about every 8 bars and 2,487 "New iFVG formed" storms [E13 FM1, FM2]; a "Target swept" alert that is an intrabar touch [E13 FM3].
 - **I · Validation.** X-ALERT, C3 (no duplicate, re-announced or storming alerts), VP-R4 (no confirmed-only event on an unconfirmed tick).
 - **J · APEX integration.** M24 (alerts). Under R-106, marker alert classes 1-7 are not built. M24 keeps 8 `alertcondition`s (classes 8-15: "New DOL target" and "DOL target reached" ON; sweep, reclaim, accepted beyond, tier-A event ahead, data-quality warning and new iFVG OFF), one bundled `alert()` per confirmed bar, and the opt-in provisional sweep as `alert()` only [ARCH §20.2 R-106 item 6].
-- **K · Sources.** [DOC] via atlas 18 F17; [PR] E13, E14, OT §5; [unverified] the throttle figure.
+- **K · Sources.** [DOC] via atlas 18 F17; [PROJ] E13, E14, OT §5; [unverified] the throttle figure.
 
 ### 2.6 Inputs, displayed text and wording lints
 
@@ -148,12 +148,12 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **C · Mechanism.** Every number shown as a percentage goes through one formatter (`f_fmtProb`); only the cone band constant `BAND_TXT` may hold a "%" outside it (ARCH §7.3; the whitelist was missing until the S0 review [STEP_LOG S0 review, defect 1]). Every output carries an evidence tag `[L1]`…`[L5]`, `[K<n>]` or `[R]`.
 - **D · Mathematics.** None (text rules).
 - **E · Data.** Not applicable.
-- **F · Implementation.** L-PCT (blocking from S3), L-WORDS (no L5 words or edge/win-rate wording; blocking from S15, the stricter of two plan dates [ARCH §20.2 R-52]), L-TAG (blocking from S17). Dropdowns use `input.enum` after the S0 probe showed PineTS runs it [STEP_LOG S0 decision 1]; a harness override works by input title, not by enum field name.
+- **F · Implementation.** L-PCT (blocking from S3), L-WORDS (no L5 words or edge/win-rate wording; blocking from S16: R-106 item 3 removed S13-S15 and moved the S15 switch-on to S16, and R-52, which chose S15, now binds nothing [ARCH §20.2 R-52, R-106; BUILD_PLAN S16]), L-TAG (blocking from S17). Dropdowns use `input.enum` after the S0 probe showed PineTS runs it [STEP_LOG S0 decision 1]; a harness override works by input title, not by enum field name.
 - **G · Reliability.** At S11 L-WORDS reports 2 and L-TAG 9 inherited findings, report-only until their switch-on steps [STEP_LOG S11 writer notes]. The lints are regex and indentation heuristics: review evidence, not proof [STEP_LOG S0 decision 3].
 - **H · Failure.** The v2 legend (76 values) and a Clean label reading "PoT: 95.0%" after the target was swept (P1/P2 findings `VIS-*`, `TE1`, `TE6`; KB 38 §2.1).
 - **I · Validation.** VP-H1-H5 honesty tests; AC-6 (0 violations).
-- **J · APEX integration.** M23-M25 (text), M25 (inputs ≈ 85 in groups ①-⑪ with `display.none`, `minval`/`maxval`, an exact `active` map) [BUILD_PLAN S20]. INCLUDE-CORE.
-- **K · Sources.** [DOC] via atlas 18 F21; [PR] STEP_LOG S0, S11; study `ux_design` §0.2 via atlas 18.
+- **J · APEX integration.** M24-M25 (text; M23 is removed by R-106), M25 (inputs ≈ 66 under R-106 item 10, ≈ 85 before it, in groups ①-⑪ with `display.none`, `minval`/`maxval`, an exact `active` map) [BUILD_PLAN S20]. INCLUDE-CORE.
+- **K · Sources.** [DOC] via atlas 18 F21; [PROJ] STEP_LOG S0, S11; study `ux_design` §0.2 via atlas 18.
 
 ### 2.7 Language traps that pass offline and fail the compile
 
@@ -167,21 +167,21 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **H · Failure.** The XAUUSD `f_killLines` compile blocker in the legacy work was this trap (a global reassigned in a function) [atlas 18 F9]. PineTS accepts it [OT §5 R-8].
 - **I · Validation.** G1 (validator 0 errors), G2 (pynescript parse of changed chunks), G3 (lints and reality checks), and finally the TradingView compile (checkpoints 1-3).
 - **J · APEX integration.** All modules. INCLUDE-CORE.
-- **K · Sources.** [DOC] via atlas 18 F3, F8-F10; [PR] E14, STEP_LOG S0, S8; OT §4.5, §5.
+- **K · Sources.** [DOC] via atlas 18 F3, F8-F10; [PROJ] E14, STEP_LOG S0, S8; OT §4.5, §5.
 
 ### 2.8 The offline toolchain, the step gate, and what is still unproven
 
 - **A · Concept.** There is no TradingView compiler in this environment [SPEC_RECONCILIATION §5]. Correctness is argued from four independent offline layers plus a small set of user steps.
 - **B · Foundation.** OT §1: validator 0.4.3 with the APX1-APX7 lints; PineTS 0.13.1 (pinned, AGPL, "experimental" v6 support); pynescript (syntax); the repaint harness (`repaint_test.mjs`: self-test, prefix, start, live).
-- **C · Mechanism.** The Phase 5 step gate [BUILD_PLAN §1; `apex/APEX_TESTS/phase5/step_gate.sh`]: G1 static; G2 syntax of changed chunks against the previous snapshot; G3 lint self-test, then the APEX lints, then the Pine-reality checks; G4 PineTS smoke on NQ 1h, ES 5m and BTC 1h; G5 prefix no-repaint (self-test 12/12, 6 cuts on NQ 1h and GC 1h); B, the step's behavioural script; G6 snapshot and log. Milestone T5 at S9, S14 and S20.
+- **C · Mechanism.** The Phase 5 step gate [BUILD_PLAN §1; `apex/APEX_TESTS/phase5/step_gate.sh`]: G1 static; G2 syntax of changed chunks against the previous snapshot; G3 lint self-test, then the APEX lints, then the Pine-reality checks; G4 PineTS smoke on NQ 1h, ES 5m and BTC 1h; G5 prefix no-repaint (self-test 12/12, 6 cuts on NQ 1h and GC 1h); B, the step's behavioural script; G6 snapshot and log. Milestone T5 at S9, S16 and S20 (S16 replaces S14 under R-106 item 3).
 - **D · Mathematics.** Parity tolerance for floats: relative error ≤ 1e-9 after warm-up (OT T8); PineTS rounds `ta.*` outputs and user-function returns to 10 decimals [OT §5; STEP_LOG S5 harness findings], which is why the tolerance is 1e-9 · max(1, |x|).
 - **E · Data.** NQ 1h (6,271 bars), ES 5m, GC 1h, BTC 1h (8,000-bar windows in G4); the stress suite's 50 scenarios (127,045 bars) [E13].
 - **F · Implementation.** 12 snapshots S0-S11. The live file and the re-recorded S11 snapshot are both 6,184 lines, SHA-256 `3f8d214…` [C34-1; STEP_LOG S11 gate 2026-12-16T21:39:34Z]; the first S11 snapshot (2026-12-12) was 6,179 lines [STEP_LOG S11 writer notes].
 - **G · Reliability.** The harness was itself audited: 20 harness defects H-1…H-20 found and fixed during characterisation and R10 [OT §4.5]; 13 PineTS divergences registered [OT §5]. Every PineTS result that touches a registered divergence is triaged, not taken at face value.
 - **H · Failure.** What the toolchain cannot prove [OT §6; VP §6.3]: the TradingView compile; Bar Replay; realtime alerts; symbol and timeframe switches as UI actions; chart reload as a UI action; the Profiler and total time per plan.
-- **I · Validation.** Phase 6 harness tests T1-T10 [OT §7.1]; the user's in-platform checklist (compile, Bar Replay Forward over 200 bars against a fresh load, one live alert compared after a reload, the Profiler on 20k-bar 1m and 40k-bar 5m charts, a mobile tooltip) [VP §6.3]. A warning in VP §6.3 citing ARCH §23.1 risk R-10: three compile warnings in a row bring a 1-hour ban, so only the release candidate is compiled (second-hand; unverified here).
+- **I · Validation.** Phase 6 harness tests T1-T10 [OT §7.1]; the user's in-platform checklist (compile, Bar Replay Forward over 200 bars against a fresh load, one live alert compared after a reload, the Profiler on 20k-bar 1m and 40k-bar 5m charts, a mobile tooltip) [VP §6.3]. A warning in VP §6.3 citing ARCH §23.1 risk R-10: three compile warnings in a row bring a 1-hour ban, so only the release candidate is compiled. The manual confirms it: a compile over two minutes issues a warning, and three consecutive warnings bring a one-hour compile ban [DOC limitations.md:21, opened by the verifier in the local mirror; agent 09 §11 B].
 - **J · APEX integration.** The gate runs at every step S0-S20; M26 (debug) exposes the parity probe. INCLUDE-CORE as process.
-- **K · Sources.** [PR] OT, BUILD_PLAN, STEP_LOG, COMPILE_FEEDBACK; [DOC] via atlas 18 F23 (the R1-R7 lint table).
+- **K · Sources.** [PROJ] OT, BUILD_PLAN, STEP_LOG, COMPILE_FEEDBACK; [DOC] via atlas 18 F23 (the R1-R7 lint table).
 
 ### 2.9 Sessions, calendars and time arithmetic
 
@@ -195,7 +195,7 @@ APEX ∞ knowledge base, folder 34. Role: knowledge-base writer, Phase 3b. Key: 
 - **H · Failure.** E12 found a Pine defect class: the scheduled-break flag missed the last bar before the 17:00 ET halt (a bar whose `time_close` equals 17:00 took the next day's halt) [HANDOFF, E12 R10]. Atlas 18 open question 9 (whether `time_close(tf, session, tz)` treats a close equal to the session start as inside) is a one-line TradingView check not yet done.
 - **I · Validation.** X-DST (0 offset errors; Tokyo windows do not move with US/EU DST); test 9 (halt at the decision bar's close, VP DEV-41); test 11 (exchange holiday).
 - **J · APEX integration.** M12 (sessions), M14 (events), M22 (risk; removed from the build by the 2026-12-16 decision as far as it served markers). INCLUDE-CORE for M12.
-- **K · Sources.** [DOC] via atlas 18 F22; [PR] E8, E12, E13, ARCH §20.2.
+- **K · Sources.** [DOC] via atlas 18 F22; [PROJ] E8, E12, E13, ARCH §20.2.
 
 ---
 
@@ -244,7 +244,7 @@ The 15 items must each be answered "yes, with evidence" in `APEX_REPAINT_AUDIT.m
 | 6 | confirmed alerts once per bar close | M24 design | none yet (M24 not built) | S16 / X-ALERT |
 | 7 | `…Live` names for provisional outputs | naming rule | E14 P3 lesson | S17 |
 | 8 | visibility from confirmed values with hysteresis | design | — | S17 |
-| 9 | bounded learned state; EXP-P2 ≥ 98% | block ring; T5 | S9, S10 milestones under R-67 / R-94 | S14, S20 milestones |
+| 9 | bounded learned state; EXP-P2 ≥ 98% | block ring; T5 | S9, S10 milestones under R-67 / R-94 | S16, S20 milestones |
 | 10 | EXP-P1 truncated-plus-streamed equality | G5 prefix + live mode | G5 PASS S3-S11 | VP-R4 |
 | 11 | EXP-P3 Bar Replay equality | — | **NOT RUN** | user checklist |
 | 12 | non-standard charts guarded | design | — | — |
@@ -277,13 +277,13 @@ ARCH governs the engine. Where atlas 18 or an older plan says otherwise, the dif
 
 | # | Topic | Atlas 18 / older text | ARCH / build (governs) |
 |---|---|---|---|
-| D-1 | "R-n" ids | OT §5 R-1…R-13 (PineTS divergences) | ARCH §20.2 R-1…R-105 (design rulings) and ARCH §23.1 risks R-1…R-15 are different lists. VP DEV-37 to DEV-39 renamed the cross-references; this KB always names the list |
+| D-1 | "R-n" ids | OT §5 R-1…R-13 (PineTS divergences) | ARCH §20.2 R-1…R-106 (design rulings) and ARCH §23.1 risks R-1…R-15 are different lists. VP DEV-37 to DEV-39 renamed the cross-references; this KB always names the list |
 | D-2 | request budget | atlas 18 §7.3 item 9: ≤ 5 default calls, ≤ 100 elements | 8 calls / 60 elements (A-1, R-29) |
 | D-3 | lint names | atlas 18 F23: R1-R7; OT §2.2: APX1-APX7 | Phase 5 gate runs APX1-APX7 (G1) plus L-PCT, L-WORDS, L-LBI, L-TIME, L-REQ, L-TAG, L-BIX and RC-PLOT, RC-GLOB, RC-HIST, RC-COLL, RC-DRAW (G3) |
 | D-4 | plot ledger | atlas 18 §7.3 item 10: ≤ 35 plot counts | 22 declared in the release (14 plots + 8 `alertcondition`s; 33 before R-106); ≤ 64 counts at every step, transient cap 42 (31 through S11); 0 transient at S20 (ARCH §20.2 R-106 item 10; AC-8 as amended by VP DEV-56; BUILD_PLAN S20) |
 | D-5 | start-point rule | OT T5 / PENG-10 strict reading (every disagreement gone within 2·H) | strict for unattributed disagreements; pre-start (P) and warm-up (W) causes attributed, capped at 2% (R-67, R-68, R-103); Draw Score by ring class (R-94) |
 | D-6 | learned state | atlas 18 F19: decayed learners with λ | block ring over `W_cal` (ARCH §10.4, A-7) |
-| D-7 | L-WORDS switch-on | BUILD_PLAN S0 card: S17 | S15 card, the stricter (R-52) |
+| D-7 | L-WORDS switch-on | BUILD_PLAN S0 card: S17; the `lint_apex.sh` header: S15 | BUILD_PLAN S16 card under R-106 item 3 (R-52's S15 binds nothing now) |
 | D-8 | "PoT" display | v2 printed PoT as a percentage | "Draw Score n (rank)" unless the calibration gate is ON for that chart (A-16, AC-11) |
 
 ---
@@ -302,7 +302,7 @@ ARCH governs the engine. Where atlas 18 or an older plan says otherwise, the dif
 
 | # | Question | Why it matters | How to settle |
 |---|---|---|---|
-| Q1 | Does the S11-or-later file compile in TradingView, and with which warnings? | No compile has ever run; the validator misses type errors | User compile, checkpoint 2 (after S14) or earlier; record in COMPILE_FEEDBACK |
+| Q1 | Does the S11-or-later file compile in TradingView, and with which warnings? | No compile has ever run; the validator misses type errors | User compile, checkpoint 2 (after S16 under R-106 item 3) or earlier; record in COMPILE_FEEDBACK |
 | Q2 | Do the S12-S20 builds meet R-106's budgets (22 declared plot counts, transient ≤ 42, about 76 lines / 41 boxes / 54 labels / 2 polylines worst case)? | R-106 item 10 gives code counts, not measurements | the S16 and S20 gates (RC-PLOT, T10) and the user's Profiler run (P6-R1) |
 | Q3 | Total execution time per plan on 20k-40k-bar charts | Undocumented (F20); ARCH §23.1 risk R-1 | User Profiler run (P6-R1, test 54) |
 | Q4 | Does `time_close(tf, session, tz)` count a close equal to the session start as inside? | Session OR-test may add a pre-session bar (F22) | One-line TradingView check (atlas 18 Q9) |
@@ -324,11 +324,11 @@ bash apex/APEX_KNOWLEDGE_BASE/34_PINE_SCRIPT_V6/checks/toolchain_facts.sh
 ```
 
 Result of the run on 2026-12-16 at 22:17 UTC (the live file is being edited by the build workflow, so item 4 is a reading at that time):
-- lint schedule as in §2.6 and §2.3: L-PCT, L-LBI, L-TIME from S3; L-REQ from S4; L-BIX from S9; L-WORDS from S15; L-TAG from S17;
+- lint schedule as in §2.6 and §2.3: L-PCT, L-LBI, L-TIME from S3; L-REQ from S4; L-BIX from S9; L-WORDS from S15 (the header's `on=15` predates R-106; with S13-S15 removed, the first step that blocks it is S16); L-TAG from S17;
 - expected counts on the bad controls as in §2.7 E;
 - `lint_selftest.sh`: **LINT SELF-TEST: PASS**;
 - snapshots S0-S11; `APEX_ULTIMATE.pine` 6,184 lines, SHA-256 `3f8d214db6c133ee…`, `//@version=6`;
-- raw text counts (comments stripped): 7 `request.security(`, 1 `request.security_lower_tf(`, 7 `barmerge.lookahead_on`, 0 `barmerge.lookahead_off`, 0 `varip`, 0 `last_bar_index`, 27 `plot(` calls whose title starts with "PARITY". The gate's statement-level count at S11 (31 of 31 transient) is the authoritative one; the raw count is a text reading of the working file during S12.
+- raw text counts (comments stripped): 7 `request.security(`, 1 `request.security_lower_tf(`, 7 `barmerge.lookahead_on`, 0 `barmerge.lookahead_off`, 0 `varip`, 0 `last_bar_index`, 31 `plot(` calls whose title starts with "PARITY", the same as the gate's statement-level count at S11 (31 of 31 transient). The live file then still had the S11 hash (`f31e003`). The first version of the script printed 27, because its pattern missed the 4 calls whose first argument contains ")"; the verifier fixed the pattern on 2026-12-17 and re-ran it (31).
 
 ---
 
@@ -337,7 +337,7 @@ Result of the run on 2026-12-16 at 22:17 UTC (the live file is being edited by t
 **[DOC] Official platform documentation** (all through atlas 18, which cites the docs mirror by path and line; not re-opened for this document):
 - Pine Script v6 User Manual and Reference Manual: execution model, bar states, `request.*`, limitations, alerts, inputs, drawings, profiling (atlas 18 F1-F24, §9).
 
-**[PR] Project results:**
+**[PROJ] Project results:**
 - `apex/MARKET_KNOWLEDGE_BASE/18_pine_v6_implementation.md` (atlas 18, with its R10 review).
 - `apex/research/experiments/E14_pine_prototypes.md`; prototypes `apex/research/prototypes/P1…P6`.
 - `apex/research/experiments/E13_stress_suite.md`; `apex/research/experiments/E8_session_time.md`; `apex/research/experiments/E12_tradeability.md`.
@@ -348,4 +348,4 @@ Result of the run on 2026-12-16 at 22:17 UTC (the live file is being edited by t
 
 **[EDU], [PH], [PRE]:** none used.
 
-**Unverified:** the alert throttle figure (§2.5 B); the 1-hour ban after three compile warnings (§2.8 I).
+**Unverified:** the alert throttle figure (§2.5 B). The 1-hour ban after three compile-time warnings (§2.8 I) is now [DOC] (limitations.md:21).
