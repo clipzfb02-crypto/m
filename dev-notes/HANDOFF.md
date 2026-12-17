@@ -325,6 +325,12 @@ Read this first if you are a new session picking up the work. Everything needed 
         - Both verifiers gave pass_with_issues and every finding was fixed (c41b1e1, 613c87c, 4be411c). VP hash OK.
       - ~20:26: launched the S16 pre-build (task wl3amk6ve, run wf_a70c0dfa-c12, script workflows/scripts/apex-s16-prebuild-wf_a70c0dfa-c12.js, no args). It writes ONLY the new phase5/ref/ref_s16_alerts.{py,md} and tests/test_ref_s16_alerts.py; the S16 writer uses them for parity.
       - 20:27 check-in: all 3 jobs are running (build S12; P6 prep at builder G3; S16 pre-build). Re-armed check-in trig_01EmiXpyuXrhWJwmG3rGwUjZ for 21:58. Pacing is now up to 3 workflows (the user said "SWARM").
+      - S16 PRE-BUILD DONE (wl3amk6ve).
+        - ref_s16_alerts.{py,md} and its tests are in (efbc20a). The verifier gave pass_with_fixes: it fixed 4 string-scan defects (40ef109).
+        - The ref reproduces DEV-58's numbers exactly. It found 16 card ambiguities (Q1-Q16, listed in the ref .md §8).
+      - Launched the S16 rulings (task w73b9tgpf, run wf_0f6222ad-cb6, script workflows/scripts/apex-s16-rulings-wf_0f6222ad-cb6.js, no args).
+        - Architect rulings R-121+ for Q1-Q16 go into ARCH §20.2 and the S16 card, with the ref aligned. Then a verifier with fixes.
+        - It must finish before the build reaches S16.
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
