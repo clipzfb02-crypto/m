@@ -302,6 +302,13 @@ Read this first if you are a new session picking up the work. Everything needed 
         2. The VP owner writes DEV-59+ (V-1..V-15, CR-1/2/3/5, EP-11, EP-16 MATH).
         3. Two verifiers run, each with its own fixer.
       - USER decisions still open: EP-5 (class 8 default) and EP-13 (compile the current file now instead of waiting for S16).
+      - ~12:30 UTC: the 5-hour limit (reset 14:40) stopped both runs.
+        - build:S12 had already done the S12a tools (gate line, reality cap by step, the 42/43 lint controls, ref_s12 tag match) and most of the S12 pine work. All of it was saved by sync commits 3657cb1 and 07f43ce. It was in the middle of S12b (t5_eval) when it stopped.
+        - Phase 3c: all 5 calls were refused before they wrote anything.
+      - 18:55 UTC: the session resumed.
+        - The build script got a RESUME_NOTE in the writer prompt, for steps after S11 only, so the S10/S11 cache is kept. It tells the writer to check for partial work and finish it.
+        - Build resumed: task wpw8bo0hb (same run wf_64ef206b-d51, same args).
+        - Phase 3c resumed: task wmv9dkima (same run wf_461f4381-66d).
       - QUESTION FOR THE USER at checkpoint 2 (S16): the "New DOL target" alert (class 8) is ON by default. In simulation it still fires on about 28% of NQ 1h bars and 20% of ES 5m bars. Should it default OFF?
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
