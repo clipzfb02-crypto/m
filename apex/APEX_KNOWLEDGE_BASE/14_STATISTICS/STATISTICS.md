@@ -63,7 +63,7 @@ Written 2026-12-11. Spec coverage:
 | **[KB20-chk]**, **[KB15-chk]** | The companion checks in `20_FORECASTING/checks/` and `15_PROBABILITY/checks/`. |
 | **L1-L5** | Evidence level, spec §1.3: L1 observed OHLCV/time; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 hypothesis, never stated as fact. |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint or working paper. |
-| **[search-verified]**, **[atlas-verified]**, **[study-verified]**, **[unverified]** | Verification status. "search-verified" = title, venue, volume and pages confirmed by a generic web search in this session (no product or project terms in the query). The others are as recorded by the citing document and not re-opened here. |
+| **[search-verified]**, **[atlas-verified]**, **[study-verified]**, **[unverified]** | Verification status. "search-verified" = title, venue, volume and pages confirmed by a generic web search in this session (no product or project terms in the query). The others are as recorded by the citing document and not re-opened here. "publisher-verified 2026-12-17" and "source-opened 2026-12-17" (CR-6 citation pass): the publisher's own page, or the arXiv record, was opened and the record read from it. |
 
 **What this document does not repeat.** Atlas 11 (2,298 lines) holds the formulas, Pine sketches and R5 tables for 29
 statistical tools (§3.1-§3.29), the ranked recommendations (§7) and the pre-registered S1-S16 designs (§8). MATH Part A
@@ -438,7 +438,9 @@ statistic is watched as data arrive. Separately, decide whether a real differenc
 ### B. Foundation
 Holm (1979), Benjamini & Hochberg (1995), Benjamini & Yekutieli (2001) [PR, search-verified 2026-12-17]; Johari et al.
 (2017) on peeking and Howard, Ramdas, McAuliffe & Sekhon (2021) on time-uniform confidence sequences [PR,
-study-verified]; Ge & Liu (2026) for dependent-data confidence sequences [PRE, study-verified, abstract only].
+study-verified]; Ge & Liu (2026) for dependent-data confidence sequences [PRE, study-verified, abstract only; arXiv
+record
+source-opened 2026-12-17].
 
 ### C. Mechanism
 - Each additional test is another chance for a false positive; Holm controls the family-wise rate, BH the false
@@ -751,13 +753,15 @@ missing tests).
 
 **Peer-reviewed, search-verified in this session** (generic bibliographic queries only; the four below were
 re-checked by generic searches in the Phase 3b verification, 2026-12-16; Kupiec's journal record was confirmed
-through a secondary reference list, the primary record found being the Federal Reserve FEDS 95-24 working paper):
+through a secondary reference list, the primary record found being the Federal Reserve FEDS 95-24 working paper. The
+CR-6 citation pass (2026-12-17) then opened the publisher's page, which gives the record below):
 - Hyndman, R. J. & Fan, Y. (1996). Sample quantiles in statistical packages. *The American Statistician* 50(4),
   361-365. [PR, search-verified]
 - Brown, L. D., Cai, T. T. & DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical Science*
   16(2), 101-133. [PR, search-verified]
 - Kupiec, P. H. (1995). Techniques for verifying the accuracy of risk measurement models. *The Journal of Derivatives*
-  3(2), 73-84. [PR, search-verified]
+  3(2) (Winter 1995), 73-84; doi:10.3905/jod.1995.407942. [PR, publisher-verified 2026-12-17 on the PM Research
+  page; working-paper version: Federal Reserve Board FEDS 95-24]
 - Christoffersen, P. F. (1998). Evaluating interval forecasts. *International Economic Review* 39, 841-862. [PR,
   search-verified]
 
@@ -767,8 +771,10 @@ through a secondary reference list, the primary record found being the Federal R
 - Johari, R., Koomen, P., Pekelis, L. & Walsh, D. (2017). Peeking at A/B tests: why it matters, and what to do about
   it. *KDD '17*, 1517-1525. [PR, search-verified 2026-12-16; the earlier print here dropped Koomen. Atlas 13 cites the
   same group's arXiv 1512.04922, "Always valid inference", by Johari, Pekelis & Walsh]
-- Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. *J. Business & Economic Statistics* 13(3).
-  [PR, study-verified]
+- Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. *J. Business & Economic Statistics* 13(3),
+  253-263; doi:10.1080/07350015.1995.10524599. [PR, study-verified; record publisher-verified 2026-12-17 on the
+  Taylor & Francis page (vol. 13, no. 3, pp. 253-263). An NBER listing of the working paper gives 253-265; the
+  publisher's 253-263 governs]
 - Cameron, A. C., Gelbach, J. B. & Miller, D. L. (2008). Bootstrap-based improvements for inference with clustered
   errors. *Review of Economics and Statistics* 90(3), 414-427. [PR, search-verified 2026-12-16]
 - Bailey, D. H. & López de Prado, M. (2014). The deflated Sharpe ratio. *J. Portfolio Management* 40(5). [PR, PDF
@@ -782,7 +788,9 @@ issue and pages in publisher, library or RePEc records; the primary texts were n
 Leybourne & Newbold, Clark & West and Cont had already been search-verified by KB16 or KB17. The inline tags in §2-§13
 were changed to match.
 - Wilson (1927). *JASA* 22(158), 209-212. [PR]
-- Kish, L. (1965). *Survey Sampling*. New York: Wiley (origin of the design effect). [EDU]
+- Kish, L. (1965). *Survey Sampling*. New York: John Wiley & Sons (origin of the design effect). [EDU; publisher and
+  year confirmed 2026-12-17 in library catalogue records (WorldCat OCLC 256017; New York Public Library); a Wiley
+  Classics reprint appeared in 1995]
 - Newey, W. K. & West, K. D. (1987). *Econometrica* 55(3), 703-708. [PR]
 - Hansen, L. P. & Hodrick, R. J. (1980). *Journal of Political Economy* 88(5), 829-853. [PR]
 - Harvey, D., Leybourne, S. & Newbold, P. (1997). *International Journal of Forecasting* 13(2), 281-291. [PR]
@@ -795,12 +803,17 @@ were changed to match.
 - Benjamini, Y. & Yekutieli, D. (2001). *Annals of Statistics* 29(4), 1165-1188. [PR]
 - Hampel, F. R. (1974). *JASA* 69(346), 383-393. [PR]
 - Rousseeuw, P. J. & Croux, C. (1993). *JASA* 88(424), 1273-1283. [PR]
-- Hosking, J. R. M. (1990). *JRSS B* 52, 105-124 (record from secondary sources only). [PR]
+- Hosking, J. R. M. (1990). L-moments: analysis and estimation of distributions using linear combinations of order
+  statistics. *JRSS B* 52(1), 105-124; doi:10.1111/j.2517-6161.1990.tb01775.x. [PR, publisher-verified 2026-12-17 on
+  the Oxford Academic page; earlier recorded from secondary sources only]
 - Hill, B. M. (1975). *Annals of Statistics* 3(5), 1163-1174. [PR]
 - Cont, R. (2001). *Quantitative Finance* 1(2), 223-236. [PR]
 - López de Prado, M. (2018). *Advances in Financial Machine Learning*. Hoboken, NJ: Wiley. [EDU]
 
-**Preprint:** Ge & Liu (2026), dependent-data confidence sequences [PRE, study-verified, abstract only].
+**Preprint:** Ge, M. & Liu, Y. (2026). Time-Uniform Dependent Central Limit Theory. arXiv 2610.29288 (v1 21 October
+2026, v3 4 December 2026; math.ST, stat.ME): asymptotic confidence sequences for nonstationary dependent time series
+with HAC-type estimators [PRE, study-verified, abstract only; authors, title and versions source-opened 2026-12-17 on
+the arXiv record].
 
 **Official documentation:** Pine Script v6 reference: `ta.percentrank`, `ta.dev`, `ta.stdev`,
 `array.percentile_linear_interpolation` [DOC, atlas-verified via the local mirror].

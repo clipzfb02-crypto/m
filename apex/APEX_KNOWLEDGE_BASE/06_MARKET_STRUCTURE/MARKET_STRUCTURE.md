@@ -76,6 +76,7 @@ Written 2026-12-11. Spec coverage:
 | **L1-L5** | Evidence level, spec §1.3: L1 observed OHLCV/time; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact. |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint. |
 | **[study-verified]**, **[unverified]**, **[classic]** | Verification status as recorded by the citing project document. Not re-opened here. |
+| **[publisher-verified 2026-12-17]**, **[source-opened 2026-12-17]** | Added by the CR-6 citation pass. Publisher-verified: the journal's own page was opened and the venue, volume, issue and pages read from it. Source-opened: the arXiv or SSRN record was opened and the title, authors and dates read from it (a preprint stays [PRE]). |
 
 **What this document does not repeat.** Atlas 04 (1,209 lines) holds every structure feature's definition, Pine
 form, data budget, R1 test tables and the STR-X1…X12b designs. E7 holds the pre-registered rule tests and the rule
@@ -510,8 +511,12 @@ the level that defends the state (a change of state). Bullish/bearish mirror; in
 
 ### B. Foundation
 SMC/ICT vocabulary [PH] (KB08 §5). Two CHoCH conventions exist: latest-swing (most public SMC scripts) and protected
-(DOL v2 swing bias, close to ICT's "ITL is protected") (study: ict_struct §1.4). Intraday technical rules on US index
-futures do not survive data-snooping tests (Marshall, Cahan & Cahan 2008) [PR, unverified]. Open-source SMC detectors
+(DOL v2 swing bias, close to ICT's "ITL is protected") (study: ict_struct §1.4). Intraday technical rules on US equity
+index data do not survive data-snooping tests: none of 7,846 rules from five families (filter, moving average,
+support and resistance, channel breakout, on-balance volume) is profitable after two bootstrap corrections, on 5-minute
+SPDR (S&P 500 ETF) prices, 2002-2003 (Marshall, Cahan & Cahan 2008) [PR, publisher-verified 2026-12-17; CR-6
+corrected an earlier "US index futures": the paper tests the SPDR exchange-traded fund, not futures]. Open-source SMC
+detectors
 (44 of them, 2.2 M events) do not beat random entry (Tangirala 2026, SSRN 7483658) [PRE, study-verified abstract].
 
 ### C. Mechanism
@@ -564,7 +569,7 @@ Not used in M17/M20/M23 as a direction.
 
 ### K. Sources
 [atlas 04 "BOS", "CHoCH"]; [E7 Q2, A11.3, R3]; [E16 T.1, R10]; [R1-T2]; [SUT-R]; [LEDGER rows 23, 25]; KB08 §5;
-Marshall, Cahan & Cahan (2008) [PR, unverified]; Tangirala (2026) [PRE].
+Marshall, Cahan & Cahan (2008) [PR, publisher-verified 2026-12-17]; Tangirala (2026) [PRE, source-opened 2026-12-17].
 
 ---
 
@@ -896,7 +901,9 @@ continuation" = a BOS with the state; "transition" = a state flip.
 ### B. Foundation
 Time-series momentum is strong at 1-12 months (Moskowitz, Ooi & Pedersen 2012, *JFE* 104(2)) [PR, classic]; short-term
 trend Sharpe fell from about 0.8 to 0.1-0.4 after about 2009 on daily 5-50-day signals, near zero on small-tick
-contracts (Kurth, Eisler, Rej & Bouchaud 2026, arXiv 2607.01550) [PRE, study-verified]. Intraday direction is close to
+contracts (Kurth, Eisler, Rej & Bouchaud 2026, arXiv 2607.01550, Table 1: Sharpe 0.84 → 0.12 at τ = 5 and 0.70 → 0.40
+at τ = 50 between 1995-2009 and 2009-2025) [PRE, source-opened 2026-12-17: full text read]. Intraday direction is
+close to
 a random walk (study: quant_regime §0.11).
 
 ### C. Mechanism
@@ -1198,7 +1205,12 @@ s1_pivot_density_ties.out.txt` (seed 20261211; synthetic Brownian bars only; no 
   scaling laws. *Quantitative Finance* 11(4):599-614; arXiv 0809.1040 [study-verified, full text].
 - Lo, A. W., Mamaysky, H., Wang, J. (2000). Foundations of Technical Analysis: Computational Algorithms, Statistical
   Inference, and Empirical Implementation. *Journal of Finance* 55(4); NBER w7613 [verified abstract, via atlas 04].
-- Marshall, B. R., Cahan, R. H., Cahan, J. M. (2008). *Journal of Empirical Finance* 15(2) [unverified].
+- Marshall, B. R., Cahan, R. H., Cahan, J. M. (2008). Does intraday technical analysis in the U.S. equity market have
+  value? *Journal of Empirical Finance* 15(2):199-210 (March 2008); doi:10.1016/j.jempfin.2006.05.003
+  [publisher-verified 2026-12-17: abstract and introduction read; data are 5-minute SPDR prices, 2002-2003]. The same
+  authors' futures paper is a different one: "Can commodity futures be profitably traded with quantitative market
+  timing strategies?", *Journal of Banking & Finance* 32(9):1810-1819 (2008) [record opened on RePEc 2026-12-17; not
+  cited for any finding here].
 - Moskowitz, T., Ooi, Y. H., Pedersen, L. H. (2012). Time series momentum. *Journal of Financial Economics* 104(2)
   [classic, unverified this session].
 - Osler, C. L. (2003). Currency orders and exchange rate dynamics: an explanation for the predictive success of
@@ -1220,10 +1232,20 @@ s1_pivot_density_ties.out.txt` (seed 20261211; synthetic Brownian bars only; no 
 
 **Preprints [PRE]:**
 - Glattfelder, J. B., Golub, A. (2022). Bridging the Gap: Decoding the Intrinsic Nature of Time in Market Data.
-  arXiv 2204.02682 [study-verified, full text].
-- Kurth, J. G., Eisler, Z., Rej, A., Bouchaud, J.-P. (2026). arXiv 2607.01550 [study-verified].
-- Mesfin, M. (2026). arXiv 2605.04004 [study-verified, abstract].
-- Tangirala, K. H. (2026). SSRN 7483658 [study-verified abstract via skeptic].
+  arXiv 2204.02682 [study-verified, full text; arXiv record source-opened 2026-12-17].
+- Kurth, J. G., Eisler, Z., Rej, A., Bouchaud, J.-P. (2026). Is Trend Still Your Friend?: A Microstructural Account
+  of the Demise of Short-Term Trend-Following. arXiv 2607.01550 (v1, 2 July 2026) [source-opened 2026-12-17: the
+  abstract dates the break "since approximately 2009"; Table 1 compares 1995-2009 with 2009-2025; the text says
+  short-trend PnL "completely degraded for small-tick contracts after 2008"].
+- Mesfin, M. (2026). Structural Limits of OHLCV-Based Intraday Momentum Signals in MNQ Futures: A Systematic
+  Falsification Study. arXiv 2605.04004 (v3, 15 September 2026) [source-opened 2026-12-17: 14 signal families, 947
+  days of 5-minute data 2021-2025, none passes all five criteria].
+- Tangirala, K. H. (2026). Do Smart Money Concepts Predict Returns? Evidence from 44 Formalised Detectors on S&P 500
+  Daily Bars, 2010-2026. SSRN 7483658 (posted 19 September 2026) [source-opened 2026-12-17: 496 constituents, about
+  2.2 million events, no detector beats random entry after Benjamini-Hochberg control across 352 hypotheses].
+- Mahadzva, S. (2026). Smart Money or Costly Folklore? A Systematic Evaluation of ICT/Smart-Money-Concepts Trading
+  Rules in G10 FX. SSRN 7430998 (posted 14 September 2026) [source-opened 2026-12-17; the study graded it weak; moved
+  here from the practitioner list by the CR-6 pass because it is a working paper, not a practitioner claim].
 
 **Official documentation [DOC]:** TradingView Pine Script v6 (local mirror `docsrc/jabez4jc_pinescriptv6`, via atlas
 04 and atlas 14): `reference/ta.md` (`ta.pivothigh`, `ta.pivotlow`; tie rule undocumented); `concepts/repainting.md`
@@ -1236,7 +1258,7 @@ Lehoczky (1977) on the maximum gain before a drawdown, as restated by Glattfelde
 **Practitioner hypotheses [PH]** (as quoted by the study; not re-opened): ICT (MSS, protected/weak, dealing range, P/D);
 SMC open-source scripts (algorithms only, no code copied; via study: smc_impl); Brooks (failed breakouts test the
 other side; Always-In); Bulkowski (rectangles, NR7) [unverified]; open 2022-model backtest READMEs [study-verified
-README]; Mahadzva (2026), SSRN 7430998 [unverified; graded weak].
+README]. (Mahadzva (2026) is now under [PRE] above.)
 
 No web search was made for this document; every external citation is taken as recorded by the atlas, the lenses or the
 experiment reports.
@@ -1246,7 +1268,9 @@ generic web searches (bibliographic details only; findings stay as recorded): He
 Finance 65(4):1369-1407; Filimonov & Sornette (2012) EPJ B 85:155; Zawadowski, Andor & Kertész (2006) Quantitative
 Finance 6(4):283-295; Schmidhuber (2021) Physica A; Mesfin (2026) arXiv 2605.04004. These four journal papers were
 listed as preprints and are now under [PR]. Not re-checked: Kurth et al. (2026), Glattfelder & Golub (2022),
-Tangirala (2026), Mahadzva (2026); Marshall, Cahan & Cahan (2008) stays [unverified]. The verifier also re-ran
+Tangirala (2026), Mahadzva (2026); Marshall, Cahan & Cahan (2008) stays [unverified]. [CR-6 pass, 2026-12-17: all
+five have since been opened; see their entries above. Marshall, Cahan & Cahan is publisher-verified and its data
+corrected from "index futures" to the SPDR ETF.] The verifier also re-ran
 `checks/s1_pivot_density_ties.py` (byte-identical output) and added `checks/s1b_substep_density.py` (command: `cd
 apex/APEX_KNOWLEDGE_BASE/06_MARKET_STRUCTURE/checks && python3 -I s1b_substep_density.py | tee
 s1b_substep_density.out.txt`): with 512 or 2,048 sub-steps per bar the bar-high/low densities move by at most 0.09 per

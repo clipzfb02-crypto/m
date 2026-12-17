@@ -1006,11 +1006,12 @@ Christoffersen (1998); Matheson & Winkler (1976); Diebold, Gunther & Tay (1998);
   risk management. *International Economic Review* 39(4), 863-883. [PR, search-verified]
 
 **Peer-reviewed, search-verified in KB14** (same session): Hyndman & Fan (1996), *The American Statistician* 50(4),
-361-365; Kupiec (1995), *The Journal of Derivatives* 3(2), 73-84; Christoffersen (1998), *International Economic
-Review* 39, 841-862.
+361-365; Kupiec (1995), *The Journal of Derivatives* 3(2), 73-84 (doi:10.3905/jod.1995.407942; publisher page
+opened by the CR-6 pass, 2026-12-17); Christoffersen (1998), *International Economic Review* 39, 841-862.
 
 **Peer-reviewed, verified by the studies:** Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy.
-*Journal of Business & Economic Statistics* 13(3). [PR, study-verified]
+*Journal of Business & Economic Statistics* 13(3), 253-263. [PR, study-verified; volume, issue and pages read on the
+publisher's page by the CR-6 pass, 2026-12-17]
 
 **Peer-reviewed, search-verified on 2026-12-16** (generic bibliographic query): Gneiting, T. & Katzfuss, M. (2014).
 Probabilistic forecasting. *Annual Review of Statistics and Its Application* 1, 125-151. [PR, search-verified; cited

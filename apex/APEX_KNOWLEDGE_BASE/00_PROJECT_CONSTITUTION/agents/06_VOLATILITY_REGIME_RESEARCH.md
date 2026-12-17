@@ -54,7 +54,7 @@ This document adds four things that only a cross-cutting role can give:
 | Evidence level **L1-L5** | Spec ∞ §1.3: L1 observed market data; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact |
 | Number types **K1-K4, R** | ARCH §7.1: K1 heuristic score; K2 rank; K3 uncalibrated or research-calibrated model estimate; K4 calibrated probability after the gate; R realised rate |
 | Source class | [PR] peer-reviewed; [PRE] preprint or working paper; [DOC] official documentation; [EDU] educational or book; [PH] practitioner hypothesis |
-| Verification | *atlas-verified*, *study-verified*, *search-verified* (checked by the citing document named); *as recorded* (cited by an internal document, not re-checked here); *unverified*. No web search was run when this document was written; the Phase 3b review later search-verified the §15 items marked so |
+| Verification | *atlas-verified*, *study-verified*, *search-verified* (checked by the citing document named); *as recorded* (cited by an internal document, not re-checked here); *unverified*. No web search was run when this document was written; the Phase 3b review later search-verified the §15 items marked so; *publisher-verified 2026-12-17* / *source-opened 2026-12-17* (CR-6 citation pass: the journal's own page, or the arXiv record and full text, was opened) |
 | Tags | [E4 R2] experiment section; [E4 R10.2] its red-team section; [atlas 09 entry]; [atlas 09 R6-T7] an atlas test; [K1-T3c] KB17 test; [KB12 §8]; [LEDGER row 97]; [ARCH R-86] ruling in ARCH §20.2; [ARCH A-8] deviation in ARCH §20; [MATH F-18]; [VP RT-1] `33_VALIDATION/VALIDATION_PLAN.md`; [study: quant_regime §0]; **[V1-chk]** KB12's check; **[VR1]** this document's check |
 | Symbols | TR true range; A = ATR14 and Ā = ATR100 (Wilder RMA); lvr = ln(A/Ā); u = √(A·Ā); π_ds the deseasonalised percentile (F-17); π_raw = percentrank(A, 500) (F-16); ψ = percentrank(A/C, 500) and g its tercile (F-19); vState ∈ {WARMUP −1, COMPRESSED 0, NORMAL 1, EXPANDED 2} [ARCH R-73]; H horizon in bars; η² the between-slot share of a variable's variance (§10) |
 
@@ -538,9 +538,11 @@ by the spec: trend slope, price persistence, ADX, range efficiency (ER), autocor
 Kaufman efficiency ratio [PH, study-verified]; Wilder's ADX/DMI (1978) [EDU]; Dreiss Choppiness Index [PH,
 study-verified]; variance ratio [Lo & MacKinlay 1988, PR, study-verified]. Trend-following literature: fast trend
 signals lost most of their Sharpe after 2009 on small-tick contracts [Kurth, Eisler, Rej & Bouchaud 2026, PRE,
-study-verified via atlas 10]; on futures, weak trends persist and strong trends revert over hours to years, while
-below about 15-30 minutes weak trends revert, with small coefficients [Safari & Schmidhuber 2025, PRE,
-study-verified via atlas 10]. The LeBaron effect: serial correlation falls as predictable volatility rises
+study-verified via atlas 10; source-opened 2026-12-17: Table 1 gives Sharpe 0.84 → 0.12 at τ = 5 days between
+1995-2009 and 2009-2025]; on futures, weak trends persist and strong trends revert over hours to years, while
+below about 15-30 minutes weak trends revert, with small coefficients [Safari & Schmidhuber 2025, *Physica A* 675, PR,
+journal record publisher-verified 2026-12-17; finding study-verified via atlas 10 from the arXiv version]. The LeBaron
+effect: serial correlation falls as predictable volatility rises
 [LeBaron 1992; Campbell, Grossman & Wang 1993; PR, study-verified via atlas 10].
 
 ### C. Mechanism
@@ -613,7 +615,7 @@ indistinguishable from their nulls [LEDGER rows 102, 106].
 ### K. Sources
 [E4 R5, §6.5]; [E9 summary, R10]; [atlas 10 ADX, VR, runs, ER entries]; [atlas 09 ER entry]; [study: quant_regime §0];
 [KB17 §0, §10]; [MATH F-21, AI-15]; [ARCH §7.5, R-80]; [LEDGER rows 93, 102, 103, 106]; Lo & MacKinlay (1988),
-LeBaron (1992), Campbell, Grossman & Wang (1993) [PR]; Safari & Schmidhuber (2025), Kurth et al. (2026) [PRE];
+LeBaron (1992), Campbell, Grossman & Wang (1993), Safari & Schmidhuber (2025) [PR]; Kurth et al. (2026) [PRE];
 Kaufman, Wilder, Dreiss [PH/EDU].
 
 ---
@@ -911,10 +913,15 @@ an earlier text.
 - Campbell, J. Y., Grossman, S. J. & Wang, J. (1993). *Quarterly Journal of Economics* 108(4). [study-verified via
   atlas 10]
 
+- Safari, S. A. & Schmidhuber, C. (2025). Trends and reversion in financial markets on time scales from minutes to
+  decades. *Physica A* 675, article 130796; doi:10.1016/j.physa.2025.130796; arXiv:2501.16772. [journal record
+  publisher-verified 2026-12-17 (CR-6 pass, moved here from the preprint list); findings study-verified from the arXiv
+  version; the published text was not read]
+
 **Preprints and working papers:**
-- Safari & Schmidhuber (2025), arXiv:2501.16772. [study-verified; search-verified in the Phase 3b review, which also
-  found it indexed as published in *Physica A* 675 (2025); the published version was not read]
-- Kurth, Eisler, Rej & Bouchaud (2026), arXiv:2607.01550. [study-verified; search-verified in the Phase 3b review]
+- Kurth, J. G., Eisler, Z., Rej, A. & Bouchaud, J.-P. (2026). Is Trend Still Your Friend?: A Microstructural Account of
+  the Demise of Short-Term Trend-Following. arXiv:2607.01550 (v1, 2 July 2026). [study-verified; source-opened
+  2026-12-17, full text: abstract "since approximately 2009", Table 1 sub-periods 1995-2009 and 2009-2025]
 
 **Official documentation:**
 - Pine Script v6 reference: `ta.tr`, `ta.atr`, `ta.rma`, `ta.percentrank`, `request.security`. [atlas-verified via

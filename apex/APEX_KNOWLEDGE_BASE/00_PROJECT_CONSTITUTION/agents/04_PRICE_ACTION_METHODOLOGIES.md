@@ -53,7 +53,7 @@ This document adds four things:
 |---|---|
 | Evidence level **L1-L5** | Spec ∞ §1.3: L1 observed market data; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact |
 | Number types **K1-K4, R** | ARCH §7.1: K1 heuristic score; K2 rank; K3 uncalibrated or research-calibrated model estimate; K4 calibrated probability after the gate; R realised rate with n and an interval |
-| Source class | [PR] peer-reviewed; [PRE] preprint; [DOC] official documentation; [EDU] educational; [PH] practitioner hypothesis |
+| Source class | [PR] peer-reviewed; [PRE] preprint; [DOC] official documentation; [EDU] educational; [PH] practitioner hypothesis; [INST] research published by an official institution in its own series (here the Federal Reserve Bank of New York's *Economic Policy Review*). Not an academic refereed journal, so not [PR]; how the institution reviews its articles was not checked. Added by the X13 label audit, 2026-12-17. |
 | Verification | *study-verified* or *search-verified KBnn* (checked by that document, cited from it); *as recorded* (cited by an internal document, not re-checked); *unverified*. No web search was run for this document |
 | Objectivity code | Atlas 00 §3: **O** exact rule once one variant is frozen; **P** computable only as a proxy or with an arbitrary choice; **S** subjective or unfalsifiable; **E** a definition or mechanism, not a forecast claim |
 | Family | Atlas 00 §6.2 equivalence family F1-F18: names that measure one quantity count once (rules R4, R5) |
@@ -190,9 +190,9 @@ positioning: spec ∞ §1.3).
 - Wyckoff's method comes from a 1930s course; its modern codification is educational [KB09 §2; Pruden 2007 [EDU]].
 - AMT and Market Profile come from the exchange's Market Profile work in the 1980s and Dalton's practitioner books
   (Steidlmayer 1985; Dalton 1990 [PH], as recorded in KB05 §2).
-- Classical price action spans Dow theory (tested only at long horizons: Brown, Goetzmann & Kumar 1998 [PR]), S/R
-  (Osler 2000 [PR], central-bank research journal), chart patterns (Lo, Mamaysky & Wang 2000 [PR]), and practitioner
-  systems (Brooks; Fibonacci; Elliott; harmonics [PH]).
+- Classical price action spans Dow theory (tested only at long horizons: Brown, Goetzmann & Kumar 1998 [PR]), S/R (Osler
+  2000 [INST]: a Federal Reserve Bank research review, not an academic refereed journal; KB07 §14), chart patterns (Lo,
+  Mamaysky & Wang 2000 [PR]), and practitioner systems (Brooks; Fibonacci; Elliott; harmonics [PH]).
 - The only peer-reviewed mechanism under all of them is the clustering of stop and take-profit orders beyond round
   numbers and recent extremes (Osler 2003, 2005 [PR]; Kavajecz & Odders-White 2004 [PR]) [KB07 §2]. That supports
   the existence of liquidity at swing extremes (an L3/L2 fact), not any school's directional reading of it.
@@ -1111,9 +1111,11 @@ E16 (headline, A, B.1-B.10, Part D); E2 summary; LEDGER 159, 172, 183; ARCH §3.
 **Preprints [PRE].**
 - Taylor, V. (2026). Evaluating the predictive validity of ICT's AMD model on CME E-mini NASDAQ-100 futures. arXiv
   2610.35887. (paper-index abstract, KB08 §12; title, 484 signal days and the "no information beyond the daily trend
-  regime" finding web-verified, Phase 3b)
+  regime" finding web-verified, Phase 3b; arXiv record opened by the CR-6 pass, 2026-12-17)
 - Mesfin, M. (2026). arXiv 2605.04004 (paper-index abstract); Tangirala (2026) SSRN 7483658 (44 open-source SMC
-  detectors; study-verified abstract); Barot (2026) SSRN 7148099 (FVG trading test; study-verified). (KB08 §12)
+  detectors; study-verified abstract); Barot (2026) SSRN 7148099 (FVG trading test; study-verified). (KB08 §12) The
+  CR-6 pass (2026-12-17) opened the arXiv record of Mesfin and the SSRN pages of Tangirala and Barot; titles, authors,
+  dates and headline numbers are in KB08 §12.
 - Darmanin, A. (2026). Retail Trader's Ruin: An Anatomy of Popular Signal Failure. arXiv 2607.20093: exposure-matched
   tests of trend, oscillator, candlestick, volume and calendar families. (study-verified; title web-verified, Phase 3b)
 - Batchelor, R. & Ramyar, R. (2006). Magic numbers in the Dow. Cass Business School working paper (Fibonacci ratios

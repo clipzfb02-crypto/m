@@ -1064,8 +1064,11 @@ F-09, F-21; EVIDENCE_LEDGER rows 27, 30, 114-117, C-18, C-19, C-24.
   Kong. *Journal of Banking & Finance* 24(7):1179-1201 (reversals after large opening moves) [study-verified].
 - Plastun, A., Sibande, X., Gupta, R., Wohar, M. (2020). Price gap anomaly in the US stock market: the whole story.
   *North American Journal of Economics and Finance* 52:101177 [study-verified].
-- Chordia, T., Roll, R., Subrahmanyam, A. (2002, 2005). *Journal of Financial Economics* [study-verified via
-  x1_internals].
+- Chordia, T., Roll, R., Subrahmanyam, A. (2002). Order imbalance, liquidity, and market returns. *Journal of
+  Financial Economics* 65(1), 111-130 [search-verified by the Phase 3b verifier, below]; (2005). Evidence on the speed
+  of convergence to market efficiency. *Journal of Financial Economics* 76(2), 271-292, doi:10.1016/j.jfineco.2004.06.004
+  [publisher-verified 2026-12-17 by the CR-6 citation pass, which opened the ScienceDirect record]. Findings as
+  recorded in x1_internals [study-verified].
 
 **Preprints [PRE]:** Mesfin (2026), arXiv 2605.04004 (MNQ intraday momentum, gap fade) [study-verified abstract].
 

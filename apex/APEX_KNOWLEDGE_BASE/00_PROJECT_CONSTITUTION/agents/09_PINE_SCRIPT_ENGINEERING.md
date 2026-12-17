@@ -51,6 +51,10 @@
   `lint_apex.sh` (the L-* lints), `reality_apex.mjs` (the RC-* checks), `STEP_LOG.md` ("SL") and
   `COMPILE_FEEDBACK.md` ("CF").
 - **The official Pine Script v6 manual**, through the local mirror at `$SP/docsrc/jabez4jc_pinescriptv6/` ("[J]").
+  - The mirror is a clone of `github.com/jabez4jc/pinescriptv6` at commit `9f3fc6065b73` (2026-11-10).
+    `34_PINE_SCRIPT_V6/checks/pine_docs_mirror_manifest.txt` records the hash of every file and what the public
+    repository has changed since: it was re-created on 2026-12-10, and four cited spots moved or changed (CR-7,
+    2026-12-17; KB34 C34-2).
   - The mirror is current to the October 2026 release notes [atlas 18 header].
   - The limits page, the request reference, the execution-model page and the HTF example were re-opened for this
     document. The lines are listed in §19.
@@ -884,7 +888,9 @@ All of the following are L1 [doc]:
   warnings, compilation is banned for one hour [J limitations.md:21].
 - **Compiled size.**
   - ≤ 100,256 IL tokens after optimisation, and unused code is discarded [J limitations.md:314-318];
-  - ≤ 1,000 variables per scope, where ternary branches are not scopes [J limitations.md:348-350];
+  - ≤ 1,000 variables per scope, where ternary branches are not scopes [J limitations.md:348-350]. The mirror's
+    later public text (2026-12-10) reads 1,200; that was not checked against TradingView's own page, and 1,000 is
+    the stricter figure (KB34 C34-2);
   - ≤ 5 MB per compile request [J limitations.md:354].
 - **Loops.** 500 ms per loop per bar, with the outer loop of nested loops counting as one [J limitations.md:29].
 - **Total execution time** per plan: the docs say only that it "varies with account types" and give no number
@@ -1296,7 +1302,8 @@ Each item states both sides and which governs. The architecture governs the engi
 
 ## 19. Sources
 
-**Official documentation [DOC]**: the Pine Script v6 manual, via the local mirror `$SP/docsrc/jabez4jc_pinescriptv6/`,
+**Official documentation [DOC]**: the Pine Script v6 manual, via the local mirror `$SP/docsrc/jabez4jc_pinescriptv6/`
+(snapshot identified in `34_PINE_SCRIPT_V6/checks/pine_docs_mirror_manifest.txt`),
 copied from the official manual and current to the October 2026 release notes. Pages and lines cited:
 - `writing_scripts/limitations.md`:
   - :21 compile time; :25 total execution time ("varies with account types"); :29 loops; :33-131 plot counts; :135 drawing defaults; :200 tables;

@@ -1189,11 +1189,12 @@ no claim rests on them).
 - Hyndman, R. J. & Fan, Y. (1996). Sample quantiles in statistical packages. *The American Statistician* 50(4),
   361-365. [search-verified by KB14]
 - Kupiec, P. H. (1995). Techniques for verifying the accuracy of risk measurement models. *The Journal of Derivatives*
-  3(2), 73-84. [search-verified by KB14]
+  3(2), 73-84; doi:10.3905/jod.1995.407942. [search-verified by KB14; publisher page opened 2026-12-17 (CR-6)]
 - Christoffersen, P. F. (1998). Evaluating interval forecasts. *International Economic Review* 39, 841-862.
   [search-verified by KB14]
 - Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*
-  13(3), 253-263. [search-verified by KB16]
+  13(3), 253-263; doi:10.1080/07350015.1995.10524599. [search-verified by KB16; publisher page opened 2026-12-17
+  (CR-6)]
 - Newey, W. K. & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation
   consistent covariance matrix. *Econometrica* 55(3), 703-708. [search-verified by KB16; listed as unverified in KB14
   and KB21]
@@ -1210,7 +1211,8 @@ no claim rests on them).
 - Bergmeir, C., Hyndman, R. J. & Koo, B. (2018). A note on the validity of cross-validation for evaluating
   autoregressive time series prediction. *Computational Statistics & Data Analysis* 120, 70-83. [verified by KB19]
 - Gu, S., Kelly, B. & Xiu, D. (2020). Empirical asset pricing via machine learning. *Review of Financial Studies*
-  33(5). [verified by KB19; author PDF re-opened by KB19's red team]
+  33(5), 2223-2273; doi:10.1093/rfs/hhaa009. [verified by KB19; author PDF re-opened by KB19's red team; record
+  publisher-verified and the 0.33-0.40 % range re-read in Table 1 of NBER w25398 by the CR-6 pass, 2026-12-17]
 - Avramov, D., Cheng, S. & Metzker, L. (2023). Machine learning vs. economic restrictions: evidence from stock return
   predictability. *Management Science* 69(5), 2587-2619. [verified by KB19, abstract]
 - Zeng, A. et al. (2023). Are transformers effective for time series forecasting? AAAI; arXiv 2205.13504. [verified

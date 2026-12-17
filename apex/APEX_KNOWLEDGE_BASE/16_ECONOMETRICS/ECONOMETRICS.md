@@ -769,7 +769,8 @@ estimation noise and nesting.
 
 ### B. Foundation
 Diebold & Mariano (1995), "Comparing predictive accuracy", *J. Business & Economic Statistics* 13(3):253-263 [PR,
-search-verified]. Harvey, Leybourne & Newbold (1997), "Testing the equality of prediction mean squared errors", *Int. J.
+search-verified; the CR-6 pass opened the publisher's page on 2026-12-17, which gives vol. 13, no. 3, pp. 253-263].
+Harvey, Leybourne & Newbold (1997), "Testing the equality of prediction mean squared errors", *Int. J.
 Forecasting* 13:281-291 (small-sample correction) [PR, search-verified]. Clark & West (2007), "Approximately normal tests
 for equal predictive accuracy in nested models", *J. Econometrics* 138(1):291-311 [PR, search-verified: a larger model
 nesting the true smaller one has higher OOS MSPE because of estimation noise; adjust for it]. Mincer & Zarnowitz (1969),
@@ -927,7 +928,7 @@ web search result; full text not read) unless marked otherwise:
 - Clark, T. E. & West, K. D. (2007). Approximately normal tests for equal predictive accuracy in nested models.
   *Journal of Econometrics* 138(1):291-311.
 - Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*
-  13(3):253-263.
+  13(3):253-263. doi:10.1080/07350015.1995.10524599 (publisher record opened 2026-12-17).
 - Durbin, J. & Watson, G. S. (1950). Testing for serial correlation in least squares regression I. *Biometrika*
   37:409-428. [search-verified only through secondary reference lists]
 - Engle, R. F. & Granger, C. W. J. (1987). Co-integration and error correction: representation, estimation, and testing.

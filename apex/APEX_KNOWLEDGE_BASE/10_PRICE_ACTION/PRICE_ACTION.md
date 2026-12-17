@@ -72,7 +72,9 @@ Written 2026-12-11. Spec coverage:
 | **[P1b-chk]** | The Phase 3b verifier's sub-step sensitivity of P1 part (A), in `checks/` (§3 G). |
 | **L1-L5** | Evidence level, spec §1.3: L1 observed OHLCV/time; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact. |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint or working paper. |
+| **[INST]** | Source class: research published by an official institution in its own series (here the Federal Reserve Bank of New York's *Economic Policy Review*). Not an academic refereed journal, so not [PR]; how the institution reviews its articles was not checked. Added by the X13 label audit, 2026-12-17. |
 | **[study-verified]**, **[via search summary]**, **[unverified]** | Verification status as recorded by the citing lens. Not re-opened here. |
+| **[publisher-verified 2026-12-17]** | The publisher's own page and full text were opened in the 2026-12-17 citation pass (CR-6/X13); venue, volume, issue, pages and any quoted figure were read there. |
 
 **What this document does not repeat.** The `price_action` lens (about 1,000 lines) holds every test table, the Pine
 sketches of PA-1…PA-5 and the full rejected list. `classic_levels` and `academic_sr` hold the reference-level and S/R
@@ -574,8 +576,8 @@ more often than chance, and a level that held before holds again.
 ### B. Foundation
 - Osler (2000), "Support for resistance: technical analysis and intraday exchange rates", FRBNY *Economic Policy
   Review* 6(2):53-68: firm-published FX levels interrupted intraday trends 60.8% of the time vs 56.2% for 10,000 sets of
-  arbitrary levels [PR (FRBNY); numbers as researcher A read them, the citation verified via search summary by
-  classic_levels].
+  arbitrary levels [INST, publisher-verified 2026-12-17: both figures are in the article's text and Table 8; the
+  data are six firms' published levels for three currencies, 1996-98].
 - Kavajecz & Odders-White (2004), "Technical Analysis and Liquidity Provision", *Review of Financial Studies*
   17(4):1043-1071: support and resistance coincide with limit-order-book depth (cointegrated for 84% of stocks at 5%;
   significant for 49-73%) [PR; numbers as researcher A read them, academic_sr S4].
@@ -1139,6 +1141,12 @@ Grant, Wolf & Yu (2005); Plastun et al. (2020); Brown, Goetzmann & Kumar (1998);
 a Cass Business School working paper (no journal version found). Filimonov & Sornette, Mayerhofer and Schmidhuber
 were listed as preprints and are now under [PR].
 
+**Institutional research [INST]**
+- Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. *Economic Policy
+  Review* (Federal Reserve Bank of New York) 6(2), July 2000, 53-68. [publisher-verified 2026-12-17: the New York
+  Fed's article page and full text, and its Fed in Print record; bounce frequencies 60.8% at published levels vs
+  56.2% at arbitrary levels (text and Table 8), 10,000 arbitrary level sets, six firms, 1996-98]
+
 **Peer-reviewed [PR]**
 - Glattfelder, J. B., Dupuis, A., Olsen, R. B. (2011). Patterns in high-frequency FX data: discovery of 12 empirical
   scaling laws. *Quantitative Finance* 11(4):599-614. arXiv:0809.1040 [study-verified, full text; price_action §7].
@@ -1148,8 +1156,6 @@ were listed as preprints and are now under [PR].
   full references not recorded in project sources].
 - Brown, S., Goetzmann, W., Kumar, A. (1998). The Dow Theory: William Peter Hamilton's Track Record Reconsidered. *J.
   Finance* 53:1311-1333 [abstract study-verified; price_action §7].
-- Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. FRBNY *Economic Policy
-  Review* 6(2):53-68 [via search summary; classic_levels §8, academic_sr §5].
 - Osler, C. L. (2003). Currency orders and exchange rate dynamics: an explanation for the predictive success of
   technical analysis. *J. Finance* 58(5):1791-1819 [price_action §7].
 - Osler, C. L. (2005). Stop-loss orders and price cascades in currency markets. *J. Int. Money and Finance* 24(2)

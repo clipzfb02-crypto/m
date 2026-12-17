@@ -56,6 +56,7 @@ Written 2026-12-11. Spec coverage:
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint. |
 | **[search-verified]** | Bibliographic details confirmed by a web search on 2026-12-11 for this document; content not re-read. |
 | **[study-verified]**, **[paper-index]**, **[unverified]** | Verification status as recorded by the citing project document (atlas or study). Not re-opened here. |
+| **[source-opened 2026-12-17]** | Added by the CR-6 citation pass: the arXiv record or the SSRN abstract page was opened and the title, authors, dates and the abstract's headline numbers read from it. Earlier these items were confirmed through search-engine results only. A preprint stays [PRE]. |
 
 **What this document does not repeat.** Atlas 05 (1,100 lines) holds every object's definition, Pine form,
 parameter table and pre-registered experiment; atlas 00 §3.1-§3.2 holds the claim ledgers C1-C7 (ICT) and C1-C4
@@ -467,9 +468,12 @@ the F-34 decided-race value with P(neither) beside it whenever τ < 0.4, never p
   quote as "premium momentum +15.2 pp (z 3.3)". Because undecided races are dropped and the IPDA range is wide
   (median W = 24.5 ATR on CME 1H, τ ≈ 0.25), pos is the wrong null (see D). `checks/i2_pd_horizon_rebaseline.py`
   rebuilds the study's sample with the study's rules (reproducing its hit rates and edges to 0.1 pp) and adds the
-  zero-drift F-34 null per bar. Run: `cd 08_ICT_AND_SMC/checks && python3 i2_pd_horizon_rebaseline.py --data-root
-  $SP/brief/study` (the study's local CME and BTC 1h files, the same ones the E-series loaders read; not in the
-  repository). Output (`i2_pd_horizon_rebaseline.out.txt`), CME 1H
+  zero-drift F-34 null per bar. Run: `cd 08_ICT_AND_SMC/checks && python3 -I i2_pd_horizon_rebaseline.py`. Its six
+  inputs (the study's CME and BTC 1h files) are pinned by SHA-256 in the script and read from the repository's
+  git-ignored `apex/validation/data/raw`, which `apex/validation/fetch_data.sh` rebuilds from pinned commits, or from
+  the session scratchpad `$SP/brief/study`, where the first run read them; `checks/i2_build_btc_1h.py` rebuilds the
+  BTC file from the pinned Bitstamp source. On 2026-12-17 (CR-7) the check gave byte-identical output from all three
+  sources. Output (`i2_pd_horizon_rebaseline.out.txt`), CME 1H
   IPDA20, decided n = 7,950, 5.2% undecided dropped:
 
   | Zone | n | Hit | Edge vs pos (study null) | Edge vs F-34 null | F-34 edge with σ₁ ×0.8 / ×1.25 |
@@ -747,11 +751,17 @@ The architecture and the DOL spec govern the engine. Each row states both readin
 
 **Preprints [PRE]**
 - Taylor, V. (2026). Evaluating the predictive validity of ICT's accumulation-manipulation-distribution (AMD) model on
-  CME E-mini NASDAQ-100 futures. arXiv 2610.35887. [paper-index, abstract]
-- Mesfin, M. (2026). Structural limits of OHLCV-based intraday momentum signals in MNQ futures. arXiv 2605.04004.
-  [paper-index, abstract]
-- Tangirala (2026). SSRN 7483658 (44 open-source SMC detectors). [study-verified, abstract]
-- Barot (2026). Fair value gaps work: until you try to trade them. SSRN 7148099. [study-verified]
+  CME E-mini NASDAQ-100 futures. arXiv 2610.35887 (7 September 2026). [paper-index, abstract; source-opened
+  2026-12-17: 484 signal days, 15-minute data January 2022 to July 2026]
+- Mesfin, M. (2026). Structural limits of OHLCV-based intraday momentum signals in MNQ futures: a systematic
+  falsification study. arXiv 2605.04004 (v3, 15 September 2026). [paper-index, abstract; source-opened 2026-12-17: 14
+  signal families, 947 days of 5-minute data 2021-2025, none passes all five criteria]
+- Tangirala, K. H. (2026). Do Smart Money Concepts predict returns? Evidence from 44 formalised detectors on S&P 500
+  daily bars, 2010-2026. SSRN 7483658 (posted 19 September 2026). [study-verified, abstract; source-opened 2026-12-17:
+  496 constituents, about 2.2 million events, no detector beats random entry after Benjamini-Hochberg control]
+- Barot, D. (2026). Fair value gaps work: until you try to trade them. SSRN 7148099 (posted 3 August 2026).
+  [study-verified; source-opened 2026-12-17: about 40,000 gaps on four futures, reaction about 5 pp above random,
+  no tradeable edge]
 
 **Official documentation [DOC]**
 - TradingView Pine Script v6 reference (local mirror): `time()` is a bar-open test (`concepts/sessions.md`);
@@ -784,4 +794,5 @@ The architecture and the DOL spec govern the engine. Each row states both readin
   `price_action`, `trade_mgmt` as cited through atlas 00/05. The ict_pd E4 script (`e3_gaps_pd.py`, study tools
   folder) was read to reproduce its sample in I2.
 - This document's checks: `checks/i1_pd_race_geometry.py` → `checks/i1_pd_race_geometry.out.txt`;
-  `checks/i2_pd_horizon_rebaseline.py` → `checks/i2_pd_horizon_rebaseline.out.txt`.
+  `checks/i2_pd_horizon_rebaseline.py` → `checks/i2_pd_horizon_rebaseline.out.txt`; `checks/i2_build_btc_1h.py`
+  (rebuilds I2's BTC input; data provenance in the I2 docstring).

@@ -61,6 +61,7 @@ Written 2026-12-11. Spec coverage:
 | **L1-L5** | Evidence level, spec §1.3 (L5 = hypothesis, never stated as fact). |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint. |
 | **[atlas-verified]**, **[study-verified]**, **[unverified]** | Verification status as recorded by the citing document. |
+| **[publisher-verified 2026-12-17]** | Added by the CR-6 citation pass: the publisher's own page for the item was opened and the venue, volume, issue and pages read from it. Figures not shown on that page keep their earlier tag. |
 
 **What this document does not repeat.** Atlas 15 (23 entries I1-I23) and atlas 14 (14 entries F1-F14) hold the
 per-feature definitions, Pine patterns, ticker notes and R7 tables. E11 holds the pre-registered MTF and intermarket
@@ -374,8 +375,12 @@ Whether one market's returns lead another's by one or more bars. [L2]
 ### B. Foundation
 At tick scale the most liquid venue leads related instruments, but predicting the lagger's next mid-quote (60.3-63.6%
 vs 56.7-59% from its own autocorrelation) loses −2.73 to −3.44 bp per trade to the spread (Huth & Abergel 2014,
-*Journal of Empirical Finance* 26; arXiv:1111.7103) [PR, study-verified]. Market-wide order-imbalance predictability shrank from ≤ 30 minutes (1996) to
-≤ 5 minutes (2002) (Chordia, Roll & Subrahmanyam 2005, *Journal of Financial Economics*) [PR, study-verified].
+*Journal of Empirical Finance* 26, 41-58; arXiv:1111.7103) [PR; venue publisher-verified 2026-12-17, whose abstract
+reports "60% of accuracy" and no profit for a naive market-order strategy "because of the bid/ask spread"; the exact
+percentages and bp figures above are study-verified]. A stock's own lagged order imbalance predicted its returns at up
+to 30 minutes in 1996 and only up to 5 minutes in 2002 (Chordia, Roll & Subrahmanyam 2005, *Journal of Financial
+Economics* 76(2), per-stock regressions for the 150 largest NYSE stocks) [PR, publisher-verified 2026-12-17; CR-6
+corrected an earlier "market-wide" wording].
 
 ### C. Mechanism
 Price discovery concentrates in the most liquid contract within seconds; at bar scale the lead has already been
@@ -409,7 +414,8 @@ Done (E11 C1).
 Not used, because E11 C1 found no out-of-sample predictive value (ARCH §0 intermarket row; REG INT-03 evidence).
 
 ### K. Sources
-Huth & Abergel (2014) [PR, study-verified]; Chordia, Roll & Subrahmanyam (2005) [PR, study-verified]; [atlas 15 I6,
+Huth & Abergel (2014) [PR, publisher-verified 2026-12-17]; Chordia, Roll & Subrahmanyam (2005) [PR, publisher-verified
+2026-12-17]; [atlas 15 I6,
 R7-T1/T1d]; [E11 C1].
 
 ---
@@ -661,8 +667,9 @@ of chart bars.
 - Forbes, K. J. & Rigobon, R. (2002). No contagion, only interdependence: measuring stock market comovements.
   *Journal of Finance* 57(5), 2223-2261. [PR, verified in KB29 §4]
 - Chordia, T., Roll, R. & Subrahmanyam, A. (2005). Evidence on the speed of convergence to market efficiency.
-  *Journal of Financial Economics* 76(2), 271-292. [PR, study-verified: x1_internals; search-verified in the Phase 3b
-  review]
+  *Journal of Financial Economics* 76(2), 271-292 (May 2005). doi:10.1016/j.jfineco.2004.06.004. [PR, publisher-verified
+  2026-12-17; the 30/10/5-minute horizons read in Table 2 of the accepted manuscript (eScholarship qt8wb6140g):
+  per-stock regressions, not market-wide]
 - Gatev, E., Goetzmann, W. N. & Rouwenhorst, K. G. (2006). Pairs trading: performance of a relative-value arbitrage
   rule. *Review of Financial Studies* 19(3), 797-827. [PR, study-verified; search-verified in the Phase 3b review]
 - Do, B. & Faff, R. (2010). Does simple pairs trading still work? *Financial Analysts Journal* 66(4), 83-95. [PR,
@@ -672,8 +679,9 @@ of chart bars.
 - Wang, Y.-H., Keswani, A. & Taylor, S. J. (2006). The relationships between sentiment, returns and volatility.
   *International Journal of Forecasting*. [PR, study-verified]
 - Huth, N. & Abergel, F. (2014). High frequency lead/lag relationships: empirical facts. *Journal of Empirical
-  Finance* 26, 41-58; preprint arXiv:1111.7103. [PR, study-verified; journal version search-verified in the Phase 3b
-  review via a citing reference list. Earlier drafts of this document listed it as a preprint only]
+  Finance* 26, 41-58 (March 2014); doi:10.1016/j.jempfin.2014.01.003; preprint arXiv:1111.7103. [PR; journal
+  record publisher-verified 2026-12-17 on ScienceDirect (abstract read); the detailed accuracy and bp figures are
+  study-verified. Earlier drafts of this document listed it as a preprint only]
 
 **Official documentation:** Pine Script v6 manual, "Other timeframes and data" (gaps, lookahead, data feeds) and
 "Repainting"; reference for `request.security`, `ta.correlation` [DOC, atlas-verified via the local mirror]; ICE US

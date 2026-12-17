@@ -1287,8 +1287,8 @@ All other numbers are quoted from the tagged sources. No test was re-run for thi
   *Journal of Applied Probability* 41(1). [re-opened by KB21 R10]
 - Lo, A. W. (2002). The statistics of Sharpe ratios. *Financial Analysts Journal* 58(4), 36-52. [re-opened by
   KB21 R10]
-- Kupiec, P. (1995), *Journal of Derivatives* 3(2); Christoffersen, P. F. (1998), *International Economic Review*
-  39(4), 841-862. [KB21 §15]
+- Kupiec, P. (1995), *Journal of Derivatives* 3(2), 73-84 (doi:10.3905/jod.1995.407942; publisher page opened
+  2026-12-17 by the CR-6 pass); Christoffersen, P. F. (1998), *International Economic Review* 39(4), 841-862. [KB21 §15]
 - Acerbi, C. & Tasche, D. (2002). On the coherence of expected shortfall. *Journal of Banking & Finance* 26(7),
   1487-1503. [KB21 §15]
 - Longin, F. & Solnik, B. (2001). Extreme correlation of international equity markets. *Journal of Finance* 56(2),

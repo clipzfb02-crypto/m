@@ -63,6 +63,7 @@ Written 2026-12-11. Spec coverage:
 | **L1-L5** | Evidence level, spec §1.3 (L5 = hypothesis, never stated as fact). |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint. |
 | **[atlas-verified]**, **[study-verified]**, **[unverified]** | Verification status as recorded by the citing document. |
+| **[publisher-verified 2026-12-17]**, **[source-opened 2026-12-17]** | Added by the CR-6 citation pass. Publisher-verified: the journal's own page was opened and the venue, volume and pages read from it. Source-opened: the arXiv record (and, where stated, the full text) was opened; a preprint stays [PRE]. |
 
 **What this document does not repeat.** Atlas 10 (about 760 lines) holds one entry per indicator with Pine sketches,
 the R6-T4/T5/T6 tables and the MOM-X1…X8 designs. E9 holds the 15-dataset tables. This document adds: (i) one A-K
@@ -525,15 +526,18 @@ F-21, AI-15]; [ARCH row 08, R-80]; [LEDGER rows 93, 102, 103]; [atlas 09 efficie
   partial reversal after a year [PR, study-verified].
 - Kurth, Eisler, Rej & Bouchaud (2026, arXiv:2607.01550): about 100 futures 1995-2025; Sharpe 1995-2009 → 2009-2025
   for τ = 5 days 0.84 → 0.12, τ = 20 0.79 → 0.27, τ = 50 0.70 → 0.40; small-tick contracts (equity index, FX)
-  "completely degraded" [PRE, study-verified].
+  "completely degraded" [PRE, source-opened 2026-12-17: the figures are in the paper's Table 1 (EWM τ vs 4τ, sub-periods
+  1995-2009 and 2009-2025); the abstract dates the break "since approximately 2009" and the body says "after 2008"].
 - Gao, Han, Li & Zhou (2018, *JFE* 129(2)): SPY 1993-2013, R² 1.6% in sample, 1.2% out of sample; Baltussen, Da,
   Lammers & Martens (2021, *JFE* 142(1)): > 60 futures 1974-2020, linked to dealers' negative-gamma hedging, reverts
   over the following days; Li, Sakkas & Urquhart (2022, *Journal of Financial Markets* 57): 12 of 16 developed markets
   [PR, study-verified].
 - Mesfin (2026, arXiv:2605.04004): 0 of 14 OHLCV intraday-momentum families pass costs on MNQ 5m (947 days) [PRE,
-  study-verified].
-- Safari & Schmidhuber (2025, arXiv:2501.16772): from hours to years weak trends persist and strong trends revert
-  before they become significant; below about 15-30 minutes the pattern reverses [PRE, study-verified].
+  study-verified; arXiv record source-opened 2026-12-17 (v3, 15 September 2026): none of the 14 families passes all
+  five falsification criteria].
+- Safari & Schmidhuber (2025, *Physica A* 675:130796; arXiv:2501.16772): from hours to years weak trends persist and
+  strong trends revert before they become significant; below about 15-30 minutes the pattern reverses [PR, journal
+  record publisher-verified 2026-12-17; the findings are study-verified from the arXiv version].
 
 ### C. Mechanism
 TSMOM: under-reaction, slow-moving capital, hedging demand. Intraday momentum: dealer gamma hedging and late-informed
@@ -569,8 +573,9 @@ Not used, because APEX forecasts 20-120 bars (minutes to days) where neither eff
 
 ### K. Sources
 Moskowitz, Ooi & Pedersen (2012); Gao, Han, Li & Zhou (2018); Baltussen, Da, Lammers & Martens (2021); Li, Sakkas &
-Urquhart (2022) [PR, study-verified]; Kurth et al. (2026); Mesfin (2026); Safari & Schmidhuber (2025) [PRE,
-study-verified]; [atlas 10 TSMOM and intraday entries]; [study: ict_time §0 item 8].
+Urquhart (2022) [PR, study-verified]; Kurth et al. (2026); Mesfin (2026) [PRE, study-verified]; Safari & Schmidhuber
+(2025) [PR, *Physica A* 675, publisher-verified 2026-12-17]; [atlas 10 TSMOM and intraday entries]; [study: ict_time
+§0 item 8].
 
 ---
 
@@ -582,7 +587,8 @@ A move far from its average (stretch) is expected to revert; a long or climactic
 
 ### B. Foundation
 Short-horizon reversal exists at very short scales (bid-ask bounce, liquidity provision; Safari & Schmidhuber 2025
-below 15-30 minutes) [PRE, study-verified]. KB06 §15 covers structural exhaustion; KB09 covers Wyckoff climaxes.
+below 15-30 minutes) [PR, *Physica A* 675; finding study-verified from the arXiv version]. KB06 §15 covers structural
+exhaustion; KB09 covers Wyckoff climaxes.
 
 ### C. Mechanism
 Stretch = price − average = an exponential kernel on Δ (§2 D). Its sign carries the same information as momentum with
@@ -618,8 +624,8 @@ assigns it to no module (`grep -i "stretch"` in `apex/APEX_ARCHITECTURE.md` retu
 carry it.
 
 ### K. Sources
-[E9 D3]; [E16 RV_EXHAUST, B.3]; [atlas 10 stretch entry, §4.4]; [LEDGER row 94]; Safari & Schmidhuber (2025) [PRE,
-study-verified].
+[E9 D3]; [E16 RV_EXHAUST, B.3]; [atlas 10 stretch entry, §4.4]; [LEDGER row 94]; Safari & Schmidhuber (2025) [PR,
+publisher-verified 2026-12-17; findings study-verified].
 
 ---
 
@@ -734,10 +740,17 @@ sign in both splits, all negative edges [E16 B.10]. Decision: no regime-adaptive
 - Efron, B. & Morris, C. (1975). Data analysis using Stein's estimator and its generalizations. *Journal of the
   American Statistical Association* 70. [PR, study-verified: quant_pot "Efron & Morris 1975 JASA 70"]
 
-**Preprints:** Kurth, Eisler, Rej & Bouchaud (2026), arXiv:2607.01550; Mesfin (2026), arXiv:2605.04004; Safari &
-Schmidhuber (2025), arXiv:2501.16772 [PRE, study-verified via quant_regime; the Phase 3b review found it indexed as
-published in *Physica A* 675 (2025), not re-read in that version]. The arXiv numbers and titles of all three were
-search-verified in the Phase 3b review.
+- Safari, S. A. & Schmidhuber, C. (2025). Trends and reversion in financial markets on time scales from minutes to
+  decades. *Physica A: Statistical Mechanics and its Applications* 675, article 130796 (October 2025);
+  doi:10.1016/j.physa.2025.130796; preprint arXiv:2501.16772. [PR, journal record publisher-verified 2026-12-17 on
+  ScienceDirect; the findings quoted here are study-verified via quant_regime from the arXiv version, not re-read in
+  the journal version. Moved from the preprint list by the CR-6 pass.]
+
+**Preprints:** Kurth, J. G., Eisler, Z., Rej, A. & Bouchaud, J.-P. (2026). Is Trend Still Your Friend?: A
+Microstructural Account of the Demise of Short-Term Trend-Following. arXiv:2607.01550 (v1, 2 July 2026)
+[source-opened 2026-12-17, full text]; Mesfin, M. (2026). Structural Limits of OHLCV-Based Intraday Momentum Signals
+in MNQ Futures: A Systematic Falsification Study. arXiv:2605.04004 (v3, 15 September 2026) [source-opened 2026-12-17,
+record]. The arXiv numbers and titles were search-verified in the Phase 3b review.
 
 **Practitioner / educational:** Wilder, J. W. (1978), *New Concepts in Technical Trading Systems* (RSI, DMI, ADX)
 [EDU, study-verified]; Kaufman, P. J., efficiency ratio and adaptive moving average [PH, study-verified; edition not

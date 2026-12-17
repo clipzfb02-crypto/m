@@ -20,19 +20,53 @@ study had none). Standard errors are cluster-robust over blocks of 200 sampled-b
 
 Sensitivity: s1 x 0.8 and x 1.25 (realised volatility over the next 400 bars need not equal 0.625 * ATR14).
 
-Run:  python3 i2_pd_horizon_rebaseline.py --data-root DIR   (or set I2_DATA_ROOT, or SP = the session scratchpad)
-      DIR holds amt_data/cme/<SYM>/<SYM>_1h_*.csv and classic_tools/btc_1h.csv (the study's local copies;
-      by default $SP/brief/study/, the same files the E-series loaders read).
+Run:  python3 -I i2_pd_horizon_rebaseline.py [--data-root DIR]   (or set I2_DATA_ROOT)
+
+Inputs (durability pass CR-7, 2026-12-17). The six input files are pinned by SHA-256 below and checked before use;
+a missing or different file stops the run with a message on stderr (stdout, i.e. the .out.txt, is unchanged).
+Data roots tried, first match wins: --data-root / I2_DATA_ROOT; the repository's own data folder
+apex/validation/data/raw (git-ignored; layout cme-futures-ohlc/<SYM>/ and study_cache/classic_tools/); the study
+copies in the session scratchpad $SP/brief/study (layout amt_data/cme/<SYM>/ and classic_tools/), which is where the
+first run (2026-12-11) read them. Both layouts hold byte-identical files (hashes below).
+Regeneration without the scratchpad:
+  * CME 1h (ES, NQ, RTY, YM, CL): `bash apex/validation/fetch_data.sh` fetches github.com/axb0306/cme-futures-ohlc
+    at the pinned commit 60abd3fb6369c6ce0b6a4a65b0f2562fc96b1264 into apex/validation/data/raw/cme-futures-ohlc
+    (apex/research/DATA_CATALOG.md §6; vendor data with no licence file, research use only: never commit them).
+  * BTC 1h: fetch_data.sh copies classic_tools/btc_1h.csv from the study cache when the scratchpad has it. Without
+    it, `python3 -I i2_build_btc_1h.py` (this folder) rebuilds the file from the pinned Bitstamp 1-minute file that
+    fetch_data.sh also fetches. The rebuild matches the study file exactly on datetime, open, high, low and close;
+    only the unused volume column differs in the last float digits (pandas summation order), so the BTC input is
+    accepted on the hash of those five columns.
+Verified 2026-12-17: the output is identical to i2_pd_horizon_rebaseline.out.txt with each of the three sources
+(repository data folder, scratchpad copies, rebuilt BTC file).
 """
 import argparse
-import glob
+import hashlib
 import math
 import os
+import sys
 
 import numpy as np
 import pandas as pd
 
-DEFAULT_ROOT = os.environ.get("I2_DATA_ROOT") or os.path.join(os.environ.get("SP", "."), "brief", "study") + os.sep
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_RAW = os.path.normpath(os.path.join(HERE, "..", "..", "..", "validation", "data", "raw"))
+SP_STUDY = os.path.join(os.environ.get("SP", "."), "brief", "study")
+DEFAULT_ROOT = os.environ.get("I2_DATA_ROOT")
+# file name, SHA-256 of the whole file (as recorded in apex/validation/data/raw/SHA256SUMS.txt)
+CME_INPUTS = {
+    "ES": ("ES_1h_20250321_20260415.csv", "29c4c18cd850aba3541ba9b78fee0706594a36fbe1fd5e03c90639d4efdaad5b"),
+    "NQ": ("NQ_1h_20250321_20260415.csv", "324da92b1e3967caeb9a45f7a34dfcb93ecb56179af8d928007a0d8e64e56676"),
+    "RTY": ("RTY_1h_20250321_20260415.csv", "dd724f67176253ce8f3de25c1488a8ffc32714254ffdd8de2c510abed94542e0"),
+    "YM": ("YM_1h_20250321_20260415.csv", "6867b2998fea0bfe54402a3117f9903fc9a53682078882f0f006fac9941d0390"),
+    "CL": ("CL_1h_20250601_20260415.csv", "a105abc70dc79e3035466a6ec7412d6d1d73b8793c65f5f6c58634a88823e83a"),
+}
+BTC_FILE_SHA = "9b5ad27b32f0a1ef181d3891084812aff9570cba08b1c6fef2e7c81aa846bcd4"
+# SHA-256 of the first five comma-separated fields of every line (datetime, open, high, low, close), i.e. the
+# output of `cut -d, -f1-5 btc_1h.csv | sha256sum`; the check does not read the volume column.
+BTC_OHLC_SHA = "395827932cb0f6156b7f79c0fc0a702ab534e9a6026811bf7732d99451cce194"
+LAYOUTS = [("cme-futures-ohlc/{sym}/{f}", "study_cache/classic_tools/btc_1h.csv"),
+           ("amt_data/cme/{sym}/{f}", "classic_tools/btc_1h.csv")]
 S1 = 0.625
 ZONES = [(0.0, 0.25, "deep DISC"), (0.25, 0.5, "DISC"), (0.5, 0.75, "PREM"), (0.75, 1.0, "deep PREM")]
 
@@ -134,16 +168,45 @@ def summ(r, clu):
     return m, (m / se if se > 0 else float("nan"))
 
 
+def _sha(path, ohlc_only=False):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for line in fh:
+            if ohlc_only:
+                line = b",".join(line.rstrip(b"\r\n").split(b",")[:5]) + b"\n"
+            h.update(line)
+    return h.hexdigest()
+
+
+def resolve_inputs(root):
+    """Return ({sym: path}, btc_path) from the first data root that holds all six pinned inputs; exit otherwise."""
+    roots = [root] if root else [REPO_RAW, SP_STUDY]
+    tried = []
+    for r in roots:
+        for cme_fmt, btc_rel in LAYOUTS:
+            cme = {s: os.path.join(r, cme_fmt.format(sym=s, f=f)) for s, (f, _) in CME_INPUTS.items()}
+            btc = os.path.join(r, btc_rel)
+            if all(os.path.isfile(x) for x in list(cme.values()) + [btc]):
+                bad = [s for s, (_, h) in CME_INPUTS.items() if _sha(cme[s]) != h]
+                if _sha(btc) != BTC_FILE_SHA and _sha(btc, ohlc_only=True) != BTC_OHLC_SHA:
+                    bad.append("BTC")
+                if bad:
+                    sys.exit(f"I2: input hash mismatch under {r} for {bad}; see the module docstring")
+                return cme, btc
+            tried.append(os.path.join(r, cme_fmt.split("/")[0]))
+    sys.exit("I2: pinned inputs not found; tried " + ", ".join(tried) + ". See the module docstring.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data-root", default=DEFAULT_ROOT)
-    root = os.path.join(ap.parse_args().data_root, "")
+    cme_paths, btc_path = resolve_inputs(ap.parse_args().data_root)
     sets = []
     for sym in ("ES", "NQ", "RTY", "YM", "CL"):
-        d = pd.read_csv(glob.glob(root + f"amt_data/cme/{sym}/{sym}_1h_*.csv")[0])
+        d = pd.read_csv(cme_paths[sym])
         d["t"] = pd.to_datetime(d.datetime).dt.tz_localize("UTC").dt.tz_convert("America/New_York")
         sets.append(("CME1h", sym, d.reset_index(drop=True), 400, True))
-    b = pd.read_csv(root + "classic_tools/btc_1h.csv")
+    b = pd.read_csv(btc_path)
     b["t"] = pd.to_datetime(b.datetime)
     sets.append(("BTC1h", "BTC", b.reset_index(drop=True), 1500, False))
 

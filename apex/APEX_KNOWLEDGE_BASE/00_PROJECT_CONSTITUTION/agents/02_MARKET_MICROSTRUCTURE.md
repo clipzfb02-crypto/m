@@ -40,7 +40,7 @@ This document adds four things:
 | Observability **rung 0-6** | Atlas 02 §1 ladder: 0 chart OHLCV; 1 intrabars (`request.security_lower_tf`); 2 `request.footprint`; 3 `bid`/`ask` on the 1T timeframe; 4 aggressor tape; 5 depth by price; 6 market-by-order. The word "rung" is used so that the ladder is not confused with the evidence levels or with the market-data tiers below |
 | Market-data tiers | Written out as "top of book", "depth by price" and "market-by-order", never as "Level 1/2/3" |
 | Source class | [PR] peer-reviewed; [PRE] preprint; [DOC] official documentation; [EDU] educational; [PH] practitioner hypothesis |
-| Verification | *search-verified here* (checked by a generic web search for this document); *search-verified KB03/KB22* (checked by that document); *study-verified*; *paper-index* (abstract read via the project's paper index); *unverified* |
+| Verification | *search-verified here* (checked by a generic web search for this document); *search-verified KB03/KB22* (checked by that document); *study-verified*; *paper-index* (abstract read via the project's paper index); *unverified*; *publisher-verified 2026-12-17* (CR-6 pass: the publisher's own page was opened and the venue, volume, issue and pages read from it) |
 | Tags | [E10 F2] experiment section; [atlas 16 R4a-T5]; [KB03 §11]; [ARCH §11.1]; [REG VOL-05] feature registry; [LEDGER row 117] evidence ledger; [DL P9] data limitations; [MS1], [MS1b], [MS2] checks run for this document (see "Checks run") |
 | G | The geometry ratio ATR/tick (M02) |
 
@@ -439,15 +439,17 @@ exhaustion. KB03 §7-§9 holds the per-feature detail; it is not repeated here.
 - "Absorption", "exhaustion" and "stacked imbalance" are practitioner readings of footprint patterns [PH].
 
 **B. Foundation.**
-- Lee & Ready (1991) classify trades with the quote and tick test [PR, search-verified KB03].
+- Lee & Ready (1991) classify trades with the quote and tick test [PR, publisher-verified 2026-12-17; the tick-test
+  figures (92.1 % / 90.2 % agreement at the ask / bid, 150 NYSE firms, 1988) are in KB03 §7].
 - Easley, López de Prado & O'Hara (2012) introduce bulk volume classification (BVC) [PR, search-verified KB03].
 - Chakrabarty, Pascual & Shkilko (2015) compare BVC with the tick rule [PR, study-verified].
 - Cont, Kukanov & Stoikov (2014) describe OFI [PR, search-verified KB03: *Journal of Financial Econometrics*
   12(1), 47-88; arXiv 1011.6402].
 - The return predictability of order imbalance decays within minutes to an hour: on NYSE stocks, lagged imbalances
   predicted returns up to 30 minutes ahead in 1996 and only up to 5 minutes in 2002, and convergence to weak-form
-  efficiency took more than 5 but less than 60 minutes; Chordia, Roll & Subrahmanyam (2005) [PR, search-verified
-  here, from a digest of the paper, not its full text].
+  efficiency took more than 5 but less than 60 minutes; Chordia, Roll & Subrahmanyam (2005) [PR, publisher-verified
+  2026-12-17; the 30/10/5-minute horizons (1996/1999/2002) were read in Table 2 of the accepted manuscript, where they
+  are per-stock regressions on the stock's own lagged imbalance for the 150 largest NYSE stocks].
 
 **C. Mechanism.**
 - Aggressive buying lifts the ask, so price and signed flow move together inside the bar. That contemporaneous link is
@@ -807,7 +809,7 @@ The architecture governs the engine in every row.
 - Roll, R. (1984). A simple implicit measure of the effective bid-ask spread in an efficient market. *Journal of
   Finance* 39(4), 1127-1139. [search-verified KB03]
 - Lee, C. M. C. & Ready, M. J. (1991). Inferring trade direction from intraday data. *Journal of Finance* 46(2),
-  733-746. [search-verified KB03]
+  733-746. doi:10.1111/j.1540-6261.1991.tb02683.x. [publisher-verified 2026-12-17]
 - Easley, D., López de Prado, M. & O'Hara, M. (2012). Flow toxicity and liquidity in a high-frequency world. *Review of
   Financial Studies* 25(5), 1457-1493. [search-verified KB03]
 - Andersen, T. G. & Bondarenko, O. (2014). VPIN and the flash crash. *Journal of Financial Markets* 17, 1-46.
@@ -823,7 +825,8 @@ The architecture governs the engine in every row.
 - Chakrabarty, B., Pascual, R. & Shkilko, A. (2015). *Journal of Financial Markets* 25, 52-79. [study-verified, via
   KB03]
 - Chordia, T., Roll, R. & Subrahmanyam, A. (2005). Evidence on the speed of convergence to market efficiency.
-  *Journal of Financial Economics* 76(2), 271-292. [search-verified here and in KB03]
+  *Journal of Financial Economics* 76(2), 271-292 (May 2005). doi:10.1016/j.jfineco.2004.06.004. [publisher-verified
+  2026-12-17]
 - Cont, R., Kukanov, A. & Stoikov, S. (2014). The price impact of order book events. *Journal of Financial
   Econometrics* 12(1), 47-88; arXiv 1011.6402. [search-verified KB03]
 - Tóth, B. et al. (2011). Anomalous price impact and the critical nature of liquidity in financial markets.
@@ -836,9 +839,9 @@ The architecture governs the engine in every row.
 
 **Preprints and working papers [PRE]** (not peer-reviewed)
 - Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008). How markets slowly digest changes in supply and demand. arXiv
-  0809.0822. Published as a chapter of *Handbook of Financial Markets: Dynamics and Evolution* (Elsevier/North-Holland;
-  catalogue records give 2008 or 2009; page range not confirmed). [paper-index, via atlas 02 §3.6; title
-  search-verified here; venue search-verified 2026-12-17]
+  0809.0822. Published as Chapter 2, pp. 57-160 of *Handbook of Financial Markets: Dynamics and Evolution*, eds. T.
+  Hens & K. R. Schenk-Hoppé (Elsevier, Handbooks in Finance, 2009). [paper-index, via atlas 02 §3.6; chapter, pages
+  and year publisher-verified 2026-12-17 on the ScienceDirect table of contents]
 - Qin, B. & Yang, R. (2026), arXiv 2606.04217. [paper-index, via atlas 02 §3.12]
 
 **Official documentation [DOC]**

@@ -61,7 +61,7 @@ This document adds four things that only a cross-cutting role can give:
 | Mathematical results | An identity or theorem (reflection principle, optional stopping, Beta-Binomial conjugacy) is exact **under its stated assumptions**; it is tagged "math". Whether market data satisfy the assumptions is a separate claim with its own level |
 | Number types **K1-K4, R** | ARCH §7.1: K1 heuristic score; K2 rank; K3 uncalibrated or research-calibrated model estimate; K4 calibrated probability after the gate; R realised rate |
 | Source class | [PR] peer-reviewed; [PRE] preprint or working paper; [DOC] official documentation; [EDU] educational or book; [PH] practitioner hypothesis |
-| Verification | *search-verified*, *study-verified*, *atlas-verified*, *opened* (as recorded by the internal document named); *unverified*. **No web search was run for this document**; every external source carries the status recorded by the internal document that cites it, except the classics marked *search-verified 2026-12-17*, checked by the Phase 3b completeness pass (KB14 §16 holds the records) |
+| Verification | *search-verified*, *study-verified*, *atlas-verified*, *opened* (as recorded by the internal document named); *unverified*. **No web search was run for this document**; every external source carries the status recorded by the internal document that cites it, except the classics marked *search-verified 2026-12-17*, checked by the Phase 3b completeness pass (KB14 §16 holds the records); *publisher-verified 2026-12-17* / *source-opened 2026-12-17* mark records the CR-6 citation pass opened at the publisher or on arXiv (KB14 §16) |
 | Tags | [MATH F-28] formula; [MATH EX-19] worked example; [ARCH R-37] ruling in ARCH §20.2; [ARCH A-8], [ARCH C-04] rows of ARCH §20 (errata to the ledger); [LEDGER C-06] a ledger decision; [LEDGER row 174]; [VP §5 item 4]; [atlas 11 §3.19]; [atlas 13 §0.2 R8-G] the atlas's real-probe gate test; [E4 R4] experiment section; [E5 §7 item 3]; [E17 T2]; [K1-T8] KB16/KB17 test; [KB14 §5], [KB15 §3], [KB18 §0], [KB20 §5] KB sections; [S1-chk], [P-chk], [F-chk] the KB14/KB15/KB20 checks; [PM1] agent 04's check; **[QM1]** … **[QM4]** this role's checks (§13) |
 | Signs | "p₀ − obs" negative means the formula is **below** the observed rate (under-predicts). Log-loss changes are written in words ("costs", "gains"), because atlas 13 prints "worse than raw" as negative and E4/MATH print an improvement as negative |
 | Symbols | d distance to a level in ATR14 units; A = ATR14 (Wilder RMA); H horizon in bars; σ₁ = 0.625 ATR per √bar (F-28); p₀(d, H) = 2Φ(−d/(σ₁√H)); σ₁* the scale that makes p₀ match an observed rate; a target and b stop distance in ATR; (Π↑, Π↓, N) the race triple (F-34); R gross R in units of the stop; tie a bar that crosses both barriers; deff design effect; n_eff = n/deff; u(v) the confidence-sequence radius (MATH §A8); CITL calibration in the large (mean prediction minus mean outcome); β the calibration slope (MATH writes b̂; β avoids a clash with the stop distance b) |
@@ -617,8 +617,8 @@ engine's estimated deff is adequate but slightly narrow (4-9 %). L2.
 - Too few blocks: V is noisy at G < 20, which is why clause (a) requires G ≥ 20 and F-67 ≥ 20 blocks.
 - Dependence across instruments on one session (pooled offline tests) needs clustering by calendar day [atlas 11
   §1 fact 4, §3.20; Cameron, Gelbach & Miller 2008, on few clusters].
-- Dependent-data CS theory beyond the asymptotic argument is recent [Ge & Liu 2026, PRE, study-verified, abstract
-  only]; the engine's CS is asymptotic in V (MATH §A8).
+- Dependent-data CS theory beyond the asymptotic argument is recent [Ge & Liu 2026, arXiv 2610.29288, PRE,
+  study-verified, abstract only; record source-opened 2026-12-17]; the engine's CS is asymptotic in V (MATH §A8).
 
 ### I. Validation
 [S1-chk Part 2] (true deff vs block estimate); [E5 S3] (bootstrap deff); [QM1 Q5]; RT_math deff 3.8 / 2.2; VP P6
@@ -1085,11 +1085,12 @@ records below match).
 - Hyndman, R. J. & Fan, Y. (1996). Sample quantiles in statistical packages. *The American Statistician* 50(4),
   361-365. [search-verified by KB14]
 - Kupiec, P. H. (1995). Techniques for verifying the accuracy of risk measurement models. *The Journal of Derivatives*
-  3(2), 73-84. [search-verified by KB14]
+  3(2) (Winter 1995), 73-84; doi:10.3905/jod.1995.407942. [publisher-verified 2026-12-17, per KB14 §16]
 - Christoffersen, P. F. (1998). Evaluating interval forecasts. *International Economic Review* 39, 841-862.
   [search-verified by KB14]
 - Diebold, F. X. & Mariano, R. S. (1995). Comparing predictive accuracy. *Journal of Business & Economic Statistics*
-  13(3), 253-263. [study-verified per KB14; search-verified by KB16]
+  13(3), 253-263; doi:10.1080/07350015.1995.10524599. [study-verified per KB14; publisher-verified 2026-12-17 (Taylor &
+  Francis page gives pp. 253-263)]
 - Harvey, D., Leybourne, S. & Newbold, P. (1997). Testing the equality of prediction mean squared errors.
   *International Journal of Forecasting* 13, 281-291. [search-verified by KB16]
 - Clark, T. E. & West, K. D. (2007). Approximately normal tests for equal predictive accuracy in nested models.
@@ -1154,7 +1155,8 @@ records below match).
   Phase 3b completeness pass: venue, volume and pages; primary texts not opened; KB14 §16 lists the records]
 
 **Preprints [PRE]:**
-- Ge & Liu (2026), confidence sequences for dependent data. [study-verified, abstract only, per KB14 §16]
+- Ge, M. & Liu, Y. (2026). Time-Uniform Dependent Central Limit Theory. arXiv 2610.29288 (v3, 4 December 2026).
+  [study-verified, abstract only; authors and title source-opened 2026-12-17, per KB14 §16]
 
 **Official documentation [DOC]:**
 - Pine Script v6 reference: `ta.percentrank`, `ta.atr`, `ta.rma`, `array.percentile_linear_interpolation`.
@@ -1164,7 +1166,8 @@ records below match).
 **Educational [EDU]:**
 - Reflection principle, two-barrier first-exit series, optional stopping, Beta-Binomial conjugacy: standard results
   (no single text cited; each is reproduced numerically by MATH's reference script or [P-chk]).
-- Kish, L. (1965). *Survey Sampling* (design effect). New York: Wiley. [search-verified 2026-12-17]
+- Kish, L. (1965). *Survey Sampling* (design effect). New York: John Wiley & Sons. [search-verified 2026-12-17;
+  publisher confirmed in library catalogue records by the CR-6 pass, per KB14 §16]
 - López de Prado, M. (2018). *Advances in Financial Machine Learning*. Hoboken, NJ: Wiley. [search-verified 2026-12-17]
 - Cover, T. M. & Thomas, J. A. *Elements of Information Theory*. [not opened, per KB18]
 

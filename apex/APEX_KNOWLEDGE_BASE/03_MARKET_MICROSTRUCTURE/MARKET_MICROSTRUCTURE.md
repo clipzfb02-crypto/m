@@ -52,6 +52,7 @@ Written 2026-12-11. Spec coverage:
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint (not peer-reviewed). |
 | **[search-verified]** | Bibliographic details (authors, year, title, venue) confirmed by a web search on 2026-12-11 for this document. The paper's content was not re-read. |
 | **[paper-index]**, **[study-verified]**, **[unverified]** | Verification status as recorded by the citing project document (atlas or study). Not re-opened here. |
+| **[publisher-verified 2026-12-17]** | Added by the CR-6 citation pass: the publisher's own page for the item (article, chapter or DOI landing page) was opened and the venue, volume, issue and pages were read from it. Quoted wording, where the note says so, was read in the publisher's or the authors' full text. |
 
 **What this document does not repeat.** Atlas 02 is the feature-level reference: for each microstructure concept it
 gives the definition, the Pine v6 availability, the proxy limitations, a recommendation and a Phase 6 experiment
@@ -382,11 +383,15 @@ difference δ ("delta"), require knowing the aggressor of every trade. Exchanges
 
 ### B. Foundation
 - **Tick rule:** a trade above the previous different price is a buy, below it a sell.
-- **Lee & Ready (1991)**, J. Finance 46(2), 733-746 [PR, search-verified]: classify by the quote (above the mid = buy),
-  use the tick test at the mid, and lag quotes because they are often recorded ahead of the trade that triggered them.
-  They also evaluate the tick test alone on trade-level data. [Verifier, 2026-12-11: an earlier draft quoted their
-  abstract as calling the tick test "remarkably accurate"; the bibliographic record found by a generic search does not
-  show that wording, so the quotation is withdrawn: unverified.]
+- **Lee & Ready (1991)**, J. Finance 46(2), 733-746 (June 1991), doi:10.1111/j.1540-6261.1991.tb02683.x [PR,
+  publisher-verified 2026-12-17]: classify by the quote (above the mid = buy), use the tick test at the mid, and lag
+  quotes because they are often recorded ahead of the trade that triggered them. Their §I evaluates the tick test
+  alone: for 150 NYSE firms in 1988 (non-opening trades whose quote had not changed in the last 5 seconds), it
+  classifies 92.1 % of trades at the ask as buys and 90.2 % of trades at the bid as sells (their Table I). Their §IV
+  summary says the tick test "provides remarkably accurate directional inferences", and a simple model in the paper
+  has it classify "at least 85 percent of all trades at the midpoint of a spread". [CR-6, 2026-12-17: the 2026-12-11
+  verifier withdrew the "remarkably accurate" quotation because the abstract does not contain it. The publisher's
+  full text shows the wording in §IV (Summary), not in the abstract, so the quotation is restored with that location.]
 - **Bulk volume classification (BVC):** split a bar's volume by the standardised price change,
   V_B = V·Φ(ΔP/σ_ΔP), V_S = V − V_B (Easley, López de Prado & O'Hara 2016, JFE 120(2)) [PR, study-verified].
 - On trade-level ground truth BVC loses to the tick rule and Lee-Ready (Chakrabarty, Pascual & Shkilko 2015, J.
@@ -462,10 +467,13 @@ arXiv 2606.04217; E10 F2/Q4; atlas 02 §3.8; Pine v6 documentation [DOC].
 OFI moves price contemporaneously, with slope inversely proportional to depth (Cont, Kukanov & Stoikov 2014, "The
 price impact of order book events", J. Financial Econometrics 12(1), 47-88; arXiv 1011.6402) [PR, search-verified
 2026-12-11 by the verifier; the atlas lists only the arXiv version].
-Predictability of market-wide imbalance lasted ≤ 30 minutes in 1996, ≤ 10 minutes in 1999 and ≤ 5 minutes in 2002
-(Chordia, Roll & Subrahmanyam 2005) [PR, study-verified]. Crypto exceptions exist: opening imbalance at quarter-hour
-marks predicts 4-12-hour returns on six Binance perpetuals (Kim & Hansen 2026) [PRE, study-verified, abstract]; a
-15-minute reversal after taker-driven moves is 1.3 bp gross against about 5 bp of cost (Kitron & Wengrowicz 2026)
+A stock's own lagged order imbalance predicted its returns at up to 30 minutes in 1996, up to 10 minutes in 1999 and up
+to 5 minutes in 2002 (Chordia, Roll & Subrahmanyam 2005, per-stock regressions for the 150 largest NYSE stocks, Table 2
+of the accepted manuscript, by the paper's second t-statistic) [PR, publisher-verified 2026-12-17]. [CR-6 correction:
+an earlier wording said "market-wide imbalance"; the regressions are per stock, not on a market-wide aggregate.]
+Crypto exceptions exist: opening imbalance at quarter-hour marks predicts 4-12-hour returns on six Binance perpetuals
+(Kim & Hansen 2026) [PRE, study-verified, abstract]; a 15-minute reversal after taker-driven moves is 1.3 bp gross
+against about 5 bp of cost (Kitron & Wengrowicz 2026)
 [PRE, study-verified, via atlas 02 §3.9].
 
 ### C. Mechanism
@@ -501,7 +509,8 @@ VX-02-1 would also score a proxy CVD. No other test planned.
 [LEDGER row 117]. Divergence: L5, never displayed.
 
 ### K. Sources
-Cont, Kukanov & Stoikov arXiv 1011.6402; Chordia, Roll & Subrahmanyam (2005) [study-verified]; Kim & Hansen (2026)
+Cont, Kukanov & Stoikov arXiv 1011.6402; Chordia, Roll & Subrahmanyam (2005) [publisher-verified 2026-12-17]; Kim &
+Hansen (2026)
 arXiv 2607.09426; Kitron & Wengrowicz (2026); E10 Q4, B4; atlas 02 §3.9-§3.10.
 
 ---
@@ -805,7 +814,8 @@ The architecture governs the engine. Each row states both readings and the gover
 - Roll, R. (1984). A simple implicit measure of the effective bid-ask spread in an efficient market. *Journal of
   Finance* 39(4), 1127-1139. [search-verified]
 - Lee, C. M. C. & Ready, M. J. (1991). Inferring trade direction from intraday data. *Journal of Finance* 46(2),
-  733-746. [search-verified]
+  733-746. doi:10.1111/j.1540-6261.1991.tb02683.x. [publisher-verified 2026-12-17: Wiley full text read for §I, Table I
+  and §IV]
 - Easley, D., López de Prado, M. & O'Hara, M. (2012). Flow toxicity and liquidity in a high-frequency world. *Review of
   Financial Studies* 25(5), 1457-1493. [search-verified]
 - Easley, D., López de Prado, M. & O'Hara, M. (2016). Discerning information from trade data. *Journal of Financial
@@ -817,8 +827,10 @@ The architecture governs the engine. Each row states both readings and the gover
   Finance*. [study-verified]
 - Kavajecz, K. & Odders-White, E. (2004). *Review of Financial Studies* 17(4). [study-verified, via sibling study]
 - Chordia, T., Roll, R. & Subrahmanyam, A. (2005). Evidence on the speed of convergence to market efficiency.
-  *Journal of Financial Economics* 76(2), 271-292 (NYSE stocks, 1996, 1999, 2002). [search-verified 2026-12-11 by the
-  verifier; the 1996/1999/2002 horizons are as recorded in study x1_internals]
+  *Journal of Financial Economics* 76(2), 271-292 (May 2005; NYSE stocks, 1996, 1999, 2002).
+  doi:10.1016/j.jfineco.2004.06.004. [publisher-verified 2026-12-17 on ScienceDirect; the 30/10/5-minute horizons were
+  read in Table 2 of the accepted manuscript (eScholarship qt8wb6140g, dated June 22, 2004): per-stock regressions on
+  the stock's own lagged imbalance, not market-wide]
 - Andersen, T. G. & Bondarenko, O. (2014). VPIN and the flash crash. *Journal of Financial Markets* 17, 1-46.
   [search-verified 2026-12-11 by the verifier]
 - Cont, R., Kukanov, A. & Stoikov, S. (2014). The price impact of order book events. *Journal of Financial
@@ -834,9 +846,11 @@ The architecture governs the engine. Each row states both readings and the gover
   Studies* 30(12). [unverified: bibliographic details as recorded by atlas 16]
 
 **Preprints [PRE] (not peer-reviewed; status as recorded by the citing project document)**
-- Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008), arXiv 0809.0822 (published as a chapter of *Handbook of
-  Financial Markets: Dynamics and Evolution*, Elsevier/North-Holland; venue search-verified 2026-12-17, pages not
-  confirmed);
+- Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008), arXiv 0809.0822 (published as Chapter 2, "How Markets Slowly
+  Digest Changes in Supply
+  and Demand", pp. 57-160 of *Handbook of Financial Markets: Dynamics and Evolution*, eds. T. Hens & K. R.
+  Schenk-Hoppé, Elsevier, Handbooks in Finance, 2009; publisher-verified 2026-12-17 on the ScienceDirect table of
+  contents);
   Sato, Y. & Kanazawa, K., arXiv 2411.13965; Maitrier, G. et al., arXiv 2502.16246; Muhle-Karbe, J. et al. (2026),
   arXiv 2601.23172. [paper-index]
 - Dubach (2026), arXiv 2604.24366. [paper-index]

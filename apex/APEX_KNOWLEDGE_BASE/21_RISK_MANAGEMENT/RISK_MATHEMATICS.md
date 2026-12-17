@@ -838,7 +838,8 @@ Kupiec LR_uc ~ χ²(1);  Christoffersen LR_ind ~ χ²(1);  LR_cc = LR_uc + LR_in
   - never Normal VaR as a headline.
 
 **K. Sources.**
-- Kupiec P. (1995), *Journal of Derivatives* 3(2), from p. 73 (FEDS 95-24) [PR, opened (K7): record].
+- Kupiec P. (1995), *Journal of Derivatives* 3(2), 73-84 (Winter 1995; doi:10.3905/jod.1995.407942; FEDS 95-24) [PR,
+  opened (K7): record; last page read on the publisher's page by the CR-6 pass, 2026-12-17].
 - Christoffersen P. F. (1998), *International Economic Review* 39(4):841-862 (JSTOR 2527341) [PR, opened (K7): PDF].
 - Acerbi C. & Tasche D. (2002), *Journal of Banking & Finance* 26(7):1487-1503 [PR, opened (K7): arXiv cond-mat/0104295 abstract].
 - Basel Framework MAR33.3 [OD, opened (K7)].
@@ -1077,7 +1078,7 @@ row 9 (FD):  k = ceil( DD_lim·E / (q·lossPerContract) )
 - Magdon-Ismail M., Atiya A., Pratap A. & Abu-Mostafa Y. (2004), "On the maximum drawdown of a Brownian motion", *Journal of Applied Probability* 41(1), JSTOR 3215821 [PR].
 - Lo A. W. (2002), "The Statistics of Sharpe Ratios", *Financial Analysts Journal* 58(4):36-52, doi 10.2469/faj.v58.n4.2453 [PR].
 - Maillard D. (2012), "A User's Guide to the Cornish Fisher Expansion", SSRN 1997178 [WP].
-- Kupiec P. (1995), "Techniques for verifying the accuracy of risk measurement models", *Journal of Derivatives* 3(2), from p. 73; FEDS 95-24 [PR].
+- Kupiec P. (1995), "Techniques for verifying the accuracy of risk measurement models", *Journal of Derivatives* 3(2), 73-84 (Winter 1995; doi:10.3905/jod.1995.407942, publisher page opened 2026-12-17); FEDS 95-24 [PR].
 - Christoffersen P. F. (1998), "Evaluating Interval Forecasts", *International Economic Review* 39(4):841-862 [PR].
 - Longin F. & Solnik B. (2001), "Extreme Correlation of International Equity Markets", *Journal of Finance* 56(2):649-676 [PR].
 - Politis D. N. & Romano J. P. (1994), "The Stationary Bootstrap", *Journal of the American Statistical Association* 89(428):1303-1313 [PR].

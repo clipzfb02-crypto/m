@@ -54,8 +54,10 @@ Written 2026-12-11. Spec coverage:
 | **[L1-chk]** | This document's own check: `checks/l1_reach_geometry.py`, output `checks/l1_reach_geometry.out.txt` (§7 D). |
 | **L1-L5** | Evidence level, spec §1.3: L1 observed OHLCV/time; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact. |
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint. |
+| **[INST]** | Source class: research published by an official institution in its own series (here the Federal Reserve Bank of New York's *Economic Policy Review*). Not an academic refereed journal, so not [PR]; how the institution reviews its articles was not checked. Added by the X13 label audit, 2026-12-17. |
 | **[search-verified]** | Bibliographic details confirmed by a web search on 2026-12-11 for this document; content not re-read. |
 | **[study-verified]**, **[paper-index]**, **[unverified]** | Verification status as recorded by the citing project document (atlas or study). Not re-opened here. |
+| **[publisher-verified 2026-12-17]** | The publisher's own page and full text were opened in the 2026-12-17 citation pass (CR-6/X13); venue, volume, issue, pages and any quoted figure were read there. |
 
 **What this document does not repeat.** Atlas 03 is the feature-level reference for liquidity (F01-F28, the 10-state
 machine F18, the 7-class taxonomy F19, the reach backbone F21, the Draw Score F22, the experiments LIQ-E1…E19). The DOL
@@ -142,9 +144,9 @@ below lows. A trade-through "takes" the pool by triggering whatever rests there.
   (Osler 2003) [PR, study-verified]; L1 in that sample.
 - Stop cascades: crossing a round number brings extra movement over 15 minutes to 2 hours (Osler 2005) [PR,
   study-verified].
-- Support/resistance named by analysts locates limit-order depth (Kavajecz & Odders-White 2004) [PR,
-  study-verified]; published S/R levels interrupt intraday trends more often than random levels (60.8% vs 56.2%,
-  Osler 2000) [PR, study-verified]. Both are evidence of *reaction* and order placement, not of *reach* [study:
+- Support/resistance named by analysts locates limit-order depth (Kavajecz & Odders-White 2004) [PR, study-verified];
+  published S/R levels interrupt intraday trends more often than random levels (60.8% vs 56.2%, Osler 2000, Table 8)
+  [INST, publisher-verified 2026-12-17]. Both are evidence of *reaction* and order placement, not of *reach* [study:
   ict_pd §0 item 7].
 - Intentional stop triggering exists in regulatory records (UK FCA final notices 2014-15 on FX dealers) [DOC,
   study-verified]. Its frequency is unknown and it cannot be seen on bars: **L5** whenever applied to a chart.
@@ -829,10 +831,13 @@ and Chung & Bellotti (2021). They are background reading carried from the study 
 correction, anchoring at 52-week extremes and round numbers, support/resistance detection); no claim in this document
 rests on them.
 
+**Institutional research [INST]**
+- Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. *Economic Policy
+  Review* (Federal Reserve Bank of New York) 6(2), July 2000, 53-68. [publisher-verified 2026-12-17: the New York
+  Fed's article page and full text, and its Fed in Print record; bounce frequencies 60.8% at published levels vs
+  56.2% at arbitrary levels (text and Table 8), 10,000 arbitrary level sets, six firms, 1996-98]
+
 **Peer-reviewed [PR]**
-- Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. *FRBNY Economic Policy
-  Review* 6(2). [study-verified; the venue is a Federal Reserve Bank research publication, not an academic refereed
-  journal, so read the [PR] class with that caveat]
 - Osler, C. L. (2003). Currency orders and exchange rate dynamics: an explanation for the predictive success of
   technical analysis. *Journal of Finance* 58(5), 1791-1819. [study-verified]
 - Osler, C. L. (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and

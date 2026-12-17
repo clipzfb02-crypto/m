@@ -57,6 +57,7 @@ Written 2026-12-11. Spec coverage:
 | **[PR]**, **[DOC]**, **[EDU]**, **[PH]**, **[PRE]** | Source class: peer-reviewed; official documentation; educational; practitioner hypothesis; preprint. |
 | **[search-verified]** | Bibliographic details confirmed by a web search on 2026-12-11 for this document; content not re-read. |
 | **[study-verified]**, **[unverified]** | Verification status as recorded by the citing project document. Not re-opened here. |
+| **[publisher-verified 2026-12-17]**, **[source-opened 2026-12-17]** | Added by the CR-6 citation pass: the journal's own page (publisher-verified) or the arXiv record (source-opened) was opened and the record read from it. |
 
 **What this document does not repeat.** Atlas 06 (about 750 lines) holds every Wyckoff object's definition,
 detector parameters, Pine availability, recommendation (WYK-1…WYK-4) and pre-registered experiment (WYK-X0…X7).
@@ -254,8 +255,8 @@ buying before the SC.
 and hedging-driven volume reverses while informed volume continues (Llorente, Michaely, Saar & Wang 2002) [PR,
 study-verified at abstract level]; intraday "drift bursts" are followed by partial reversal (Christensen, Oomen & Renò)
 [PR/PRE, study-verified]; liquid stocks partly reverse after extreme intraday moves (Zawadowski, Andor & Kertész 2006)
-[PR, study-verified]; reversion dominates at minutes, trend at longer scales (Safari & Schmidhuber 2025) [PRE,
-study-verified].
+[PR, study-verified]; reversion dominates at minutes, trend at longer scales (Safari & Schmidhuber 2025, *Physica A*
+675) [PR, journal record publisher-verified 2026-12-17; finding study-verified from the arXiv version].
 
 ### C. Mechanism
 A climax is a liquidity shock: one-sided flow exhausts available liquidity, the price concession attracts providers,
@@ -312,7 +313,7 @@ passes, the result belongs to the volatility/clock path (M09) as a descriptive n
 ### K. Sources
 [atlas 06 "Climax", "AR", "ST", "PS/PSY", R10]; [E16 B.1, R10]; Campbell, Grossman & Wang 1993; Llorente et al. 2002;
 Zawadowski et al. 2006; Nagel 2012 [PR, study-verified]; Christensen, Oomen & Renò (drift burst) [study-verified];
-Safari & Schmidhuber 2025 [PRE, study-verified]; Grossman & Miller 1988 [PR, search-verified].
+Safari & Schmidhuber 2025 [PR, publisher-verified 2026-12-17]; Grossman & Miller 1988 [PR, search-verified].
 
 ---
 
@@ -722,11 +723,16 @@ The architecture and the DOL spec govern the engine. Each row states both readin
 - Anderson, J. A. & Faff, R. W. (2008). *International Review of Financial Analysis* 17(1), 198-217 (point-and-figure
   rules on S&P 500 futures). [study-verified abstract]
 
-**Preprints [PRE]**
 - Safari, S. A. & Schmidhuber, C. (2025). Trends and reversion in financial markets on time scales from minutes to
-  decades. arXiv 2501.16772. [study-verified]
-- Taylor, V. (2026). arXiv 2610.35887 (ICT AMD on NQ). [paper-index, abstract]
-- Zhu, Jiang, Li & Zhou (2015). arXiv 1504.04254 (range-break rules on Chinese indices). [study-verified]
+  decades. *Physica A* 675, article 130796; doi:10.1016/j.physa.2025.130796; arXiv 2501.16772. [study-verified;
+  journal record publisher-verified 2026-12-17; moved from the preprint list by the CR-6 pass]
+- Zhu, Jiang, Li & Zhou (2015). Profitability of simple technical trading rules of Chinese
+  stock exchange indexes. *Physica A* 439, 75-84; doi:10.1016/j.physa.2015.07.032; arXiv 1504.04254 (moving-average
+  and trading-range-break rules on the Shanghai and Shenzhen indices, 1991-2013). [study-verified; journal record
+  publisher-verified 2026-12-17; moved from the preprint list by the CR-6 pass]
+
+**Preprints [PRE]**
+- Taylor, V. (2026). arXiv 2610.35887 (ICT AMD on NQ). [paper-index, abstract; arXiv record source-opened 2026-12-17]
 
 **Official documentation [DOC]**
 - TradingView Pine Script v6 reference (local mirror): `limitations.md` (request, drawing and collection limits),

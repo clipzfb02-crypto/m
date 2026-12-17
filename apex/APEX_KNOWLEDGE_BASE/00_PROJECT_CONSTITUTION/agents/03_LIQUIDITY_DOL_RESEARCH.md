@@ -43,8 +43,8 @@ This document adds four things:
 |---|---|
 | Evidence level **L1-L5** | Spec ∞ §1.3: L1 observed market data; L2 derived measurement; L3 objectively defined event; L4 model interpretation; L5 discretionary hypothesis, never stated as fact |
 | Number types **K1-K4, R** | ARCH §7.1: K1 heuristic score; K2 rank ("DS n", "rank r of N"); K3 uncalibrated or research-calibrated model estimate ("≈ … est."); K4 calibrated probability after the gate; R realised rate with n and an interval |
-| Source class | [PR] peer-reviewed; [PRE] preprint; [DOC] official documentation; [EDU] educational; [PH] practitioner hypothesis |
-| Verification | *search-verified here* (checked by a generic web search for this document); *study-verified* or *search-verified KB07* (checked by that document, cited from it); *as recorded* (cited by an internal document, not re-checked); *unverified* |
+| Source class | [PR] peer-reviewed; [PRE] preprint; [DOC] official documentation; [EDU] educational; [PH] practitioner hypothesis; [INST] research published by an official institution in its own series (here the Federal Reserve Bank of New York's *Economic Policy Review*). Not an academic refereed journal, so not [PR]; how the institution reviews its articles was not checked. Added by the X13 label audit, 2026-12-17. |
+| Verification | *publisher-verified 2026-12-17* (the publisher's own page and full text were opened in the 2026-12-17 citation pass (CR-6/X13); venue, volume, issue, pages and any quoted figure were read there.); *search-verified here* (checked by a generic web search for this document); *study-verified* or *search-verified KB07* (checked by that document, cited from it); *as recorded* (cited by an internal document, not re-checked); *unverified* |
 | Tags | [E6 B.5] experiment section; [E7 R10] red-team section of an experiment; [atlas 03 F05] atlas feature; [KB07 §11 row 9]; [ARCH R-67] ruling in ARCH §20.2; [DOL §3.3]; [DOL AI-11] DOL §16 issue; [VP RT-2] VALIDATION_PLAN row; [study: ict_liq §1.2]; [LD1], [LD2], [LD3] checks run for this document (see "Checks run") |
 | d, d̃, A, lvr, H | d = (P − C)/A for a BSL level, (C − P)/A for an SSL level; d̃ = clamp(d, 0.25, 6); A = Wilder ATR14; lvr = ln(ATR14/ATR100); H = horizon in chart bars (default 60) [DOL §2] |
 | T₊, T₋ | the best buy-side and sell-side target (selection memory, DOL §8.3) |
@@ -158,7 +158,7 @@ candidates on the bar. Three consequences follow, and they organise the rest of 
 
 ### B. Foundation
 - Analyst-named support and resistance levels carry information about intraday turning points in currency markets
-  (Osler 2000) [PR, study-verified, cited from KB07 §14]; S/R levels coincide with order-book depth (Kavajecz and
+  (Osler 2000) [INST, publisher-verified 2026-12-17]; S/R levels coincide with order-book depth (Kavajecz and
   Odders-White 2004) [PR].
 - That a *specific* type (a prior-day high, a London low) concentrates more orders than another is a practitioner
   hypothesis [PH; atlas 03 §2].
@@ -708,10 +708,13 @@ decision by itself. Each file carries its decision rule, frozen before its first
 
 ## Sources
 
+**Institutional research [INST]**
+- Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. *Economic Policy
+  Review* (Federal Reserve Bank of New York) 6(2), July 2000, 53-68. [publisher-verified 2026-12-17: the New York
+  Fed's article page and full text, and its Fed in Print record; bounce frequencies 60.8% at published levels vs
+  56.2% at arbitrary levels (text and Table 8), 10,000 arbitrary level sets, six firms, 1996-98]
+
 **Peer-reviewed [PR]**
-- Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. *FRBNY Economic Policy
-  Review* 6(2). [study-verified, cited from KB07 §14; the venue is a Federal Reserve Bank research publication, not an
-  academic refereed journal, so read the [PR] class with that caveat]
 - Osler, C. L. (2003). Currency orders and exchange rate dynamics: an explanation for the predictive success of
   technical analysis. *Journal of Finance* 58(5), 1791-1819. [search-verified here]
 - Osler, C. L. (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and

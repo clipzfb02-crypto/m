@@ -330,11 +330,18 @@ Result of the run on 2026-12-16 at 22:17 UTC (the live file is being edited by t
 - snapshots S0-S11; `APEX_ULTIMATE.pine` 6,184 lines, SHA-256 `3f8d214db6c133ee…`, `//@version=6`;
 - raw text counts (comments stripped): 7 `request.security(`, 1 `request.security_lower_tf(`, 7 `barmerge.lookahead_on`, 0 `barmerge.lookahead_off`, 0 `varip`, 0 `last_bar_index`, 31 `plot(` calls whose title starts with "PARITY", the same as the gate's statement-level count at S11 (31 of 31 transient). The live file then still had the S11 hash (`f31e003`). The first version of the script printed 27, because its pattern missed the 4 calls whose first argument contains ")"; the verifier fixed the pattern on 2026-12-17 and re-ran it (31).
 
+**C34-2 · `checks/pine_docs_mirror_check.py`** with `checks/pine_docs_mirror_manifest.txt` (added by the CR-7 durability pass on 2026-12-17; synthesis X14). Atlas 18, agent 09 and several KB documents cite the Pine v6 manual by `path:line` in two third-party markdown mirrors that sat in the session scratchpad. The manifest records the snapshot that was read: `github.com/jabez4jc/pinescriptv6` at commit `9f3fc6065b737a90da7ecb63b0653af91aa15988` (2026-11-10, 134 files) and `github.com/mmmy/pine-script-doc-v6` at commit `57c7376cdf6dfcb691a7e233caf20acdf9fb2e23` (2025-10-16, 62 files), with the git blob SHA-1 of every file. The script checks any copy against it. The mirror text is TradingView's documentation and is not copied into the repository.
+
+Command, from the folder: `python3 -I pine_docs_mirror_check.py J_DIR M_DIR`. Result (`checks/pine_docs_mirror_check.out.txt`, 2026-12-17):
+- the scratchpad copies match all 134 + 62 files;
+- the mmmy repository is unchanged at its public HEAD (62 of 62), so a clone at that commit regenerates the snapshot;
+- the jabez repository was re-created on 2026-12-10 as one commit (`3998987`), so the cited commit can no longer be fetched; a fresh clone matches 118 of 134 files. Among the citations into the 16 changed files, four spots differ (manifest header): `writing_scripts/limitations.md:348` now reads "up to 1,200 variables in each scope" where the snapshot, agent 09 and Q8 above say 1,000 (not checked against TradingView's own page; 1,000 is the stricter figure); a wording edit at `concepts/repainting.md:15`; and insertions that move `release_notes.md:127-129` to 139-141 and `reference/core.md:248-313` to 258-323.
+
 ---
 
 ## 9. Sources
 
-**[DOC] Official platform documentation** (all through atlas 18, which cites the docs mirror by path and line; not re-opened for this document):
+**[DOC] Official platform documentation** (all through atlas 18, which cites the docs mirror by path and line; not re-opened for this document; the mirror snapshot is identified in `checks/pine_docs_mirror_manifest.txt`, C34-2):
 - Pine Script v6 User Manual and Reference Manual: execution model, bar states, `request.*`, limitations, alerts, inputs, drawings, profiling (atlas 18 F1-F24, §9).
 
 **[PROJ] Project results:**

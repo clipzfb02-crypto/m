@@ -1190,7 +1190,7 @@ The sources and their verification status are listed in the table under D and in
 
 | Source | Setting | Reported effect | Verification | What it implies for APEX |
 |---|---|---|---|---|
-| Gu, Kelly & Xiu 2020, RFS 33(5) "Empirical Asset Pricing via Machine Learning" [PR] | US stocks, monthly, about 30,000 stocks, 94 characteristics, 30-year test | stock-level monthly OOS R² 0.33-0.40 % (trees and NNs); elastic net 0.11 %; OLS with all predictors "deeply into negative territory"; S&P 500 monthly R² 1.08-1.80 % for trees/NNs vs −0.22 % for the benchmark | verified here (author PDF fragments) | Even the best-known ML result is < 0.5 % R² per month, on a cross-section |
+| Gu, Kelly & Xiu 2020, RFS 33(5):2223-2273 (May 2020), doi:10.1093/rfs/hhaa009, "Empirical Asset Pricing via Machine Learning" [PR; record publisher-verified 2026-12-17 on Oxford Academic] | US stocks, monthly, about 30,000 stocks, 94 characteristics, 30-year test | stock-level monthly OOS R² 0.33-0.40 % (trees and NNs); elastic net 0.11 %; OLS with all predictors "deeply into negative territory"; S&P 500 monthly R² 1.08-1.80 % for trees/NNs vs −0.22 % for the benchmark | verified here (author PDF fragments) | Even the best-known ML result is < 0.5 % R² per month, on a cross-section |
 | Avramov, Cheng & Metzker 2023, Mgmt Sci 69(5):2587-2619 [PR] | the same deep-learning signals | "excluding microcaps, distressed stocks, or episodes of high market volatility considerably attenuates profitability"; "further deteriorates in the presence of reasonable trading costs" | verified here (abstract) | The profits come from limits to arbitrage, which liquid index futures lack |
 | Hou, Xue & Zhang 2020, RFS 33(5) "Replicating Anomalies" [PR] | 452 anomalies | 65 % fail \|t\| ≥ 1.96 with microcaps mitigated; 82.1 % fail at t ≥ 2.78; 96 % of trading-frictions anomalies fail; replicated magnitudes "much smaller than originally reported" | verified here (SSRN abstract + paper text) | The replication crisis is the base rate for any published "edge" |
 | Harvey, Liu & Zhu (RFS 2016 [PR]; venue from knowledge); Harvey & Liu 2020 (arXiv 2006.04269 [WP as cited]) | factor zoo | t-hurdles above 3 | study-verified (`skeptic.final.md` lines 370 and 466; the study also attributes the hurdle to Chen & Zimmermann, which R10 found to be a misreading, next row) | Use multiple-testing hurdles (E15 used Holm) |
@@ -1254,7 +1254,10 @@ APEX's own pre-registered tests (E15, K3 T1-T3) are the validation. Their nulls 
   hurdles, cost-aware evaluation and strong simple baselines.
 
 ### K. Sources
-See the table. Verified here: Gu, Kelly & Xiu (author PDF, chicagobooth.edu); Avramov, Cheng & Metzker (SSRN/HUJI
+See the table. Verified here: Gu, Kelly & Xiu (author PDF, chicagobooth.edu; the CR-6 pass, 2026-12-17, re-read Table 1
+of the NBER working-paper version w25398 (revised September 2019): monthly stock-level R²_oos RF 0.33, GBRT+H 0.34,
+NN1-NN5 0.33-0.40, ENet+H 0.11, OLS-3+H 0.16, and the text's "between 0.33% and 0.40%" and "deeply into negative
+territory"; the S&P 500 figures were not re-read in that pass); Avramov, Cheng & Metzker (SSRN/HUJI
 abstract); Hou, Xue & Zhang (SSRN abstract, author PDF); López de Prado JPM (SSRN, GARP PDF); Krauss, Do & Huck (EconStor
 PDF fragments); Fischer & Krauss (abstract snippet); Sirignano & Cont (arXiv abstract); Zeng et al. (arXiv abstract);
 Grinsztajn et al. (arXiv abstract); Prokhorenkova et al. (arXiv abstract, NeurIPS PDF §4); Nagel 2025 (BFI working-paper
