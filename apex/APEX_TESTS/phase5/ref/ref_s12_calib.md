@@ -6,7 +6,7 @@
   - `extract` turns the alert stream into a CSV;
   - `skipdata` writes a data copy with skipped bars;
   - `stress`, `startpoint`, `consts` and `scan-pct` cover the remaining bullets.
-- **Tests and twin:** `tests/test_ref_s12_calib.py` (38 tests) and the Pine twin `tests/fixtures/s12_probe.pine`.
+- **Tests and twin:** `tests/test_ref_s12_calib.py` (39 tests) and the Pine twin `tests/fixtures/s12_probe.pine`.
 - **For:**
   - the S12 step writer (BUILD_PLAN S12, M21 Calibration: S12a probes + blocks + OE50, S12b gate + intervals + readouts);
   - Phase 6 SUT-R (VALIDATION_PLAN §1.1).
@@ -121,7 +121,9 @@ Order within a message: the R/X records (E2, in FIFO order), then O, then the I 
 
 ### 2.2 The per-bar plots (titles, units, na rules)
 
-All of these are transient parity plots. The required four count against the ARCH §16.2 limit of 31 (add them to `STEP_LOG.md`). Bars are the run's 0-based `bar_index`. Only engine bars (dataOK) are compared; on other bars the value is unspecified (the twin carries it).
+All of these are transient parity plots. The required four count against the ARCH §16.2 transient limit (31 through S11, 42 for S12-S19 under R-106; add them to `STEP_LOG.md`). Bars are the run's 0-based `bar_index`. Only engine bars (dataOK) are compared; on other bars the value is unspecified (the twin carries it).
+
+**Tagged titles (S12-1, BUILD_PLAN S12 L435; 2026-12-17).** A listed title matches a plot whose title is either exactly the listed text or that text followed by a tag, i.e. the plot title's text before `" ["` equals the listed title. So the S12 script's tagged debug plots (ARCH §7.2 L-TAG: `PARITY S12 n [L1]`, `PARITY S12 k [L1]`, `PARITY S12 S [L2]`, `PARITY S12 V [L2]`, `PARITY S12 k4On [L4]`, `PARITY S12 <name> [tag]`) are read under the names below; an exact title wins over a tagged one, and two tagged titles with the same text are an error. The same rule serves `scan-pct`'s k4 titles. `--hole-from` and `--terc-from` still take the full title, tag included (exact match only).
 
 | Name | Title (first found wins) | Unit / type | na rule, warm-up | Compare |
 |---|---|---|---|---|
@@ -263,7 +265,7 @@ node apex/validation/pine/run_pinets.mjs --script $R/tests/fixtures/s12_probe.pi
 $PY $R/ref_s12_calib.py check --pinets $R/out/s12/twin_nq1h.json --params '{"H": 60, "hole_rule": "dt"}' \
      --hole-from "PARITY S12 hole"
 
-# 8. self-tests (38 tests, about 50 s including two PineTS twin runs)
+# 8. self-tests (39 tests, about 50 s including two PineTS twin runs)
 $PY -m unittest discover -s $R/tests -p 'test_ref_s12*'
 ```
 
@@ -497,7 +499,7 @@ One defect was found and fixed: `scan-pct` reported the range-check readout that
 
 ## 7. Tests
 
-`tests/test_ref_s12_calib.py` has 38 tests and takes about 50 s. The groups:
+`tests/test_ref_s12_calib.py` has 39 tests and takes about 50 s. The groups:
 
 1. **Constants and closed forms.** EX-19 u(v) equals `M.u_cs`. EX-18 OE50 (+0.040) and its PAV (0.0175 on buckets 1-4). PAV equals `M.pav_nonincreasing` on 300 random cases. `horizon_constants` equals `M.S_p`, `M.W_cal`, `M.W_blk` (floored; `floor=False` for the bare formula), `M.pending_bound` and `M.B_max` exactly, at the default W_cal and at the inputs 5,000 and 20,000 (R-40; until 2026-12-06 `M.B_max + 1` where the floor did not bind). The maximum B_max over H 5…120, W_cal 5,000…20,000 and seven TFs is 253. The ρ_tpl table. The running V equals the direct centred V.
 2. **Readouts.** IRLS recovers b = 1.1 and solves the score equations; it fails on < 2 bins and on separation. EX-20 K4 ±7.0 pp. ECE and its floor. Bucket edges match `M.bucket`, including the tv9 edge case. Logit and probability bins. Session buckets across DST. HOLE flags under "dt" and under the CME template (a weekend is not a HOLE). The gate clauses with hysteresis. The drift latch.
@@ -511,7 +513,7 @@ One defect was found and fixed: `scan-pct` reported the range-check readout that
    - `recompute_at_close` gives the same statistics.
 
    Plus the stress test on BTC 1D at H 5 and W_cal 20,000.
-5. **Export.** The alert and CSV round trips. Parse errors. `check` on a synthetic harness JSON gives MATCH, and the four planted faults each fail. The `%` scan. `skipdata` produces late resolutions and late discards.
+5. **Export.** The alert and CSV round trips. Parse errors. `check` on a synthetic harness JSON gives MATCH, also with tagged plot titles (`test_check_reads_tagged_titles`, S12-1), and the four planted faults each fail. The `%` scan. `skipdata` produces late resolutions and late discards.
 6. **PineTS twin.** NQ 1h MATCH, also via `extract` → `--probes`. The skip copy MATCHes with late resolutions and late discards.
 
 ## 8. Library API (for SUT-R)

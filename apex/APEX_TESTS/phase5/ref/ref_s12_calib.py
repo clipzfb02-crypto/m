@@ -105,9 +105,10 @@ EXPORT FORMAT (what the S12 writer adds to the Pine for the parity runs; usage c
       Q,<bits>,<k4On>,<deff>,<bhat>                         (optional) gate state, when updated
   side +1 (BSL, above) / -1 (SSL, below); b 1..7; g 0..2 (-1 if na); s 0 Asia, 1 London, 2 NY, 3 other; role 1 =
   the side's best target, else 0; y 0/1; floats with str.tostring(x, "#.################").
-  per-bar plots (transient; titles exact): "PARITY S12 n", "PARITY S12 k", "PARITY S12 S", "PARITY S12 V"
+  per-bar plots (transient): "PARITY S12 n", "PARITY S12 k", "PARITY S12 S", "PARITY S12 V"
   (required), "PARITY S12 G", "PARITY S12 nBlk", "PARITY S12 pend", "PARITY S12 disc", "PARITY S12 deff",
-  "PARITY S12 gate", "K4 gate on [—]" (optional).
+  "PARITY S12 gate", "K4 gate on [—]" (optional). A title matches exactly or by its text before " [", so the
+  tagged S12 titles ("PARITY S12 n [L1]", "PARITY S12 k4On [L4]", ...) are read; --hole-from takes a full title.
   canonical probe CSV (written by `extract`, read by `check --probes`): PROBE_COLUMNS below, one row per issued
   probe in issue order.
 
@@ -1682,11 +1683,30 @@ def _symbol_from_tickerid(tid: Optional[str]) -> Optional[str]:
     return None
 
 
-def _plot(run: Mapping[str, Any], titles: Sequence[str]) -> Tuple[Optional[str], Optional[np.ndarray]]:
+def _plot_title(plots: Mapping[str, Any], t: str, exact: bool) -> Optional[str]:
+    """The run's plot title for the listed title t: t itself, else (unless exact) the one title whose text before
+    " [" equals t, so a tagged title "PARITY S12 n [L1]" (ARCH §7.2 L-TAG; BUILD_PLAN S12 L435) answers to the listed
+    "PARITY S12 n". Two tagged titles with the same text are an error (ambiguous)."""
+    if t in plots:
+        return t
+    if exact:
+        return None
+    hits = [k for k in plots if " [" in k and k.split(" [", 1)[0] == t]
+    if len(hits) > 1:
+        raise ValueError(f"ambiguous plot title {t!r}: {hits}")
+    return hits[0] if hits else None
+
+
+def _plot(run: Mapping[str, Any], titles: Sequence[str], exact: bool = False
+          ) -> Tuple[Optional[str], Optional[np.ndarray]]:
+    """The first listed title found in the run (exact title first, then a tagged title whose text before " ["
+    equals it; exact=True turns the tag match off, as for --hole-from / --terc-from, which take a full title)."""
+    plots = run.get("plots", {})
     for t in titles:
-        if t in run.get("plots", {}):
-            return t, np.array([np.nan if v is None else (1.0 if v is True else 0.0 if v is False else float(v))
-                                for v in run["plots"][t]], dtype=np.float64)
+        k = _plot_title(plots, t, exact)
+        if k is not None:
+            return k, np.array([np.nan if v is None else (1.0 if v is True else 0.0 if v is False else float(v))
+                                for v in plots[k]], dtype=np.float64)
     return None, None
 
 
@@ -1722,8 +1742,8 @@ def check(pinets: str, *, data: Optional[str] = None, probes_csv: Optional[str] 
         raise ValueError(f"data rows ({len(df)}) do not match the PineTS bars ({len(times)}); pass --data/--skip")
     rep: Dict[str, Any] = {"pinets": os.path.abspath(pinets), "data": df.attrs["input"], "symbol": sym,
                            "tf_ms": tf_ms, "params": p}
-    hole_title, hole_plot = _plot(run, [hole_from]) if hole_from else (None, None)
-    terc_title, terc_plot = _plot(run, [terc_from]) if terc_from else (None, None)
+    hole_title, hole_plot = _plot(run, [hole_from], exact=True) if hole_from else (None, None)
+    terc_title, terc_plot = _plot(run, [terc_from], exact=True) if terc_from else (None, None)
     bars_ = build_bars(df, tf_ms, sym, p, hole=hole_plot, terc=terc_plot)
     tf_s = int(tf_ms // 1000)
     H = int(p["H"]) if p["H"] is not None else s10.auto_horizon(tf_s, p["style"])

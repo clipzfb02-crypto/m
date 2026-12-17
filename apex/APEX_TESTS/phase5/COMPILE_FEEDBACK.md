@@ -1,7 +1,7 @@
 # TradingView compile feedback (user checkpoints)
 
 The user pastes `apex/APEX_ULTIMATE.pine` into the TradingView Pine Editor at the
-milestone checkpoints (after S9, S14 and S20) and reports what TradingView says.
+milestone checkpoints (after S9, S16 and S20; S16 replaced S14 under ARCH §20.2 R-106, 2026-12-16) and reports what TradingView says.
 The offline toolchain cannot run the real TradingView compiler, so this file is the
 only record of real-compiler results. The carry-forward briefer of each step reads it;
 the next step writer fixes every OPEN item first and marks it FIXED with the commit.
@@ -11,4 +11,4 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 ## Checkpoint 1 (after S9; file sha256 48f87939…, 4,952 lines)
 
 - Requested from the user 2026-12-11 ~12:15 UTC. No report yet.
-- 2026-12-16 ~21:40 UTC: the user said "Not tested yet". There are no compile results for checkpoint 1. The build continues. The user may test the current file at any time; otherwise checkpoint 2 (after S14) is the first real-compiler test and covers everything from S0 to S14.
+- 2026-12-16 ~21:40 UTC: the user said "Not tested yet". There are no compile results for checkpoint 1. The build continues. The user may test the current file at any time; otherwise checkpoint 2 (after S16, which replaced S14 under R-106) is the first real-compiler test and covers everything from S0 to S16.

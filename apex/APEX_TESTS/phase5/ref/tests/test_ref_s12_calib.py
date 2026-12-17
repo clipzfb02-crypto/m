@@ -535,6 +535,48 @@ class TestExportAndCheck(unittest.TestCase):
         self.assertEqual(rep["plots"]["n"]["pathB"]["value_mismatch"], 0)
         self.assertEqual(rep["shifts"]["mismatch"], 0)
 
+    def test_check_reads_tagged_titles(self):
+        """S12-1 (BUILD_PLAN S12 L435): the S12 script tags its debug plots (ARCH §7.2 L-TAG), e.g. "PARITY S12 n [L1]"
+        and "PARITY S12 k4On [L4]"; check and scan_percent match a title by its text before " [", --hole-from keeps
+        the full title, and two tagged titles with the same text are an error."""
+        tags = {"n": "L1", "k": "L1", "S": "L2", "V": "L2", "G": "L1", "nBlk": "L1", "pend": "L1", "disc": "L1",
+                "deff": "L2", "gateBits": "L4", "k4On": "L4"}
+        path = os.path.join(self.tmp, "tagged.json")
+        js = _synthetic_json(path, self.df, self.res)
+        spec = {name: titles for name, titles, _, _ in R.PLOT_SPEC}
+        plots = {}
+        for t, v in js["plots"].items():
+            name = next(n for n, ts in spec.items() if ts[0] == t)
+            base = "PARITY S12 k4On" if name == "k4On" else t
+            plots[f"{base} [{tags[name]}]"] = v
+        js["plots"] = plots
+        with open(path, "w") as f:
+            json.dump(js, f)
+        self.assertIn("PARITY S12 n [L1]", plots)
+        rep = R.check(path, params={"H": 60})
+        self.assertTrue(rep["ok"], R.check_text(rep))
+        self.assertEqual(rep["plots"]["n"]["pathB"]["value_mismatch"], 0)
+        for name in ("n", "k", "S", "V"):
+            self.assertIn(name, rep["plots"])
+        # the k4 title of scan_percent is matched the same way
+        pj = {"times": [0, 1], "plots": {"PARITY S12 k4On [L4]": [0, 1]},
+              "drawings": {"labels": [{"x": 1, "text": "PoT 60b 64% ±6"}, {"x": 0, "text": "PoT 60b 64% ±6"}]},
+              "alerts": []}
+        pp = os.path.join(self.tmp, "pct_tagged.json")
+        with open(pp, "w") as f:
+            json.dump(pj, f)
+        r = R.scan_percent(pp)
+        self.assertEqual((r["k4"], r["k4_without_k4On"]), (2, 1))
+        # _plot: exact first, tag match second, exact-only for --hole-from, ambiguity raises
+        run = {"plots": {"PARITY S12 n [L1]": [1, 2], "PARITY S12 nBlk [L1]": [3, 4], "PARITY S12 hole [L1]": [0, 1]}}
+        t, v = R._plot(run, ["PARITY S12 n"])
+        self.assertEqual(t, "PARITY S12 n [L1]")
+        np.testing.assert_array_equal(v, [1.0, 2.0])
+        self.assertEqual(R._plot(run, ["PARITY S12 hole"], exact=True), (None, None))
+        self.assertEqual(R._plot(run, ["PARITY S12 hole [L1]"], exact=True)[0], "PARITY S12 hole [L1]")
+        with self.assertRaises(ValueError):
+            R._plot({"plots": {"PARITY S12 n [L1]": [1], "PARITY S12 n [L2]": [2]}}, ["PARITY S12 n"])
+
     def test_check_detects_planted_faults(self):
         def flip_y(pr, run):
             i = int(np.flatnonzero(pr["status"].to_numpy() == R.KEPT)[50])

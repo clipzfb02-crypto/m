@@ -12,8 +12,9 @@
 //            fill() counts 1 only when a colour argument is non-constant. A colour is constant when it is na, a
 //            literal, color.<name>, color.new/color.rgb of constants, an input, or a global declared once from
 //            such an expression and never reassigned; anything else counts as series (over-counting is the safe
-//            side). Transient parity plots (title starting "PARITY") are listed by name and capped at 31
-//            (ARCH §16.2). Always blocking.
+//            side). Transient parity plots (title starting "PARITY") are listed by name and capped at 31 for
+//            --step <= 11 or no --step, 42 for --step 12-19 and 0 for --step >= 20 (ARCH §16.2, §20.2 R-106;
+//            BUILD_PLAN S12). Always blocking.
 //   RC-GLOB  no reassignment (:=, +=, -=, *=, /=, %=) inside a function or method body of a variable that is not
 //            declared in that function, nor of the function's own parameters (language/user_defined_functions.md
 //            "Cannot modify global variables or parameters": the body "cannot use these operators to reassign
@@ -58,7 +59,12 @@ if (!file || !fs.existsSync(file)) usage();
 if (opt.step !== undefined && !Number.isInteger(opt.step)) usage();
 if (opt.base && !fs.existsSync(opt.base)) { console.error(`missing --base ${opt.base}`); process.exit(2); }
 
-const ARR_LIMIT = 100000, MAP_LIMIT = 50000, PLOT_LIMIT = 64, PARITY_LIMIT = 31, FUTURE_LIMIT = 500, HIST_LIMIT = 500;
+const ARR_LIMIT = 100000, MAP_LIMIT = 50000, PLOT_LIMIT = 64, FUTURE_LIMIT = 500, HIST_LIMIT = 500;
+// The transient parity cap is step-dependent (BUILD_PLAN S12 L432; ARCH §16.2, §20.2 R-106): 31 through S11 and when
+// no --step is given, 42 for S12-S19 (R-106 freed the budget of the removed signal plots), 0 from S20 (hardening
+// removes every transient plot).
+const PARITY_LIMIT = opt.step === undefined || opt.step <= 11 ? 31 : opt.step <= 19 ? 42 : 0;
+const PARITY_WHY = opt.step === undefined ? 'no --step' : `step S${opt.step}`;
 
 // ---- changed lines (diff-aware blocking) ----
 let changed = null; // null = every line counts as changed (block everywhere)
@@ -313,7 +319,7 @@ for (const l of L) {
   }
 }
 if (plotTotal > PLOT_LIMIT) find('RC-PLOT', L.length ? L[0].start : 0, `plot counts ${plotTotal} > ${PLOT_LIMIT}`);
-if (parity.length > PARITY_LIMIT) find('RC-PLOT', parity[0].line, `transient parity plots ${parity.length} > ${PARITY_LIMIT} (ARCH §16.2)`);
+if (parity.length > PARITY_LIMIT) find('RC-PLOT', parity[0].line, `transient parity plots ${parity.length} > ${PARITY_LIMIT} (limit for ${PARITY_WHY}; ARCH §16.2, R-106)`);
 
 // RC-HIST
 const TA = /(^|[^A-Za-z0-9_.])ta\.[a-z_0-9]+\s*\(/;
@@ -398,7 +404,7 @@ for (const l of L) {
 console.log(`Pine-reality checks (BUILD_PLAN §1) on ${file}${opt.step !== undefined ? ` (step S${opt.step})` : ''}`);
 console.log(`  section markers: ${hasMarkers ? 'present' : 'none yet'} | logical lines: ${L.length} | functions/methods: ${fns.length} (${histFns.length} history-dependent${histFns.length ? ': ' + histFns.map((f) => f.name).join(', ') : ''}) | globals: ${globals.size}`);
 console.log(`  diff-aware blocking: ${changed === null ? 'off (every line blocks)' : `on, ${changed.size} new/changed line(s) vs ${opt.base}`}`);
-console.log(`  plot counts: ${plotTotal} of ${PLOT_LIMIT} (${plotRows.length} calls; ${plotRows.filter((r) => r.n > 1 && !['plotbar', 'plotcandle'].includes(r.name)).length} with a series colour) | transient parity plots: ${parity.length} of ${PARITY_LIMIT}${parity.length ? ' :: ' + parity.map((p) => p.title).join(', ') : ''}`);
+console.log(`  plot counts: ${plotTotal} of ${PLOT_LIMIT} (${plotRows.length} calls; ${plotRows.filter((r) => r.n > 1 && !['plotbar', 'plotcandle'].includes(r.name)).length} with a series colour) | transient parity plots: ${parity.length} of ${PARITY_LIMIT} (limit for ${PARITY_WHY})${parity.length ? ' :: ' + parity.map((p) => p.title).join(', ') : ''}`);
 let fail = 0;
 for (const c of CHECKS) {
   const nb = F[c].filter((x) => x.block).length, nr = F[c].length - nb;

@@ -33,5 +33,22 @@ rcheck() {
 }
 echo "reality self-test (lint_controls/reality_bad.pine must be flagged, reality_good.pine must pass)"
 rcheck reality_bad.pine; rcheck reality_good.pine
+
+# The step-dependent transient cap (BUILD_PLAN S12 L432-L433; ARCH §16.2, §20.2 R-106): 31 through S11, 42 for
+# S12-S19, 0 from S20. reality_parity43.pine (43 PARITY plots) gives exactly 1 RC-PLOT finding with --step 12;
+# its twin reality_parity42.pine (42) gives 0 with --step 12 and 1 with --step 11. Both have <= 64 plot counts.
+pcheck() { # file step expected-RC-PLOT expected-exit
+  local out; out="$(node "$D/reality_apex.mjs" --step "$2" --max-show 0 "$D/lint_controls/$1")"; local code=$?
+  local got; got=$(printf '%s\n' "$out" | awk '$1 == "RC-PLOT" { print $2 }')
+  local tot; tot=$(printf '%s\n' "$out" | sed -n 's/.*plot counts: \([0-9]*\) of 64.*/\1/p')
+  local others; others=$(printf '%s\n' "$out" | awk '$1 ~ /^RC-/ && $1 != "RC-PLOT" { s += $2 } END { print s + 0 }')
+  if [ "$got" = "$3" ] && [ "$code" -eq "$4" ] && [ "$others" = 0 ] && [ -n "$tot" ] && [ "$tot" -le 64 ]; then
+    echo "  ok   $1 --step $2 RC-PLOT: $got finding(s), exit $code, $tot plot counts (expected $3, exit $4, <= 64)"
+  else
+    echo "  FAIL $1 --step $2 RC-PLOT: $got finding(s), exit $code, other findings $others, plot counts $tot (expected $3, exit $4, 0, <= 64)"; rc=1
+  fi
+}
+echo "reality cap self-test (lint_controls/reality_parity43.pine and reality_parity42.pine)"
+pcheck reality_parity43.pine 12 1 1; pcheck reality_parity42.pine 12 0 0; pcheck reality_parity42.pine 11 1 1
 [ $rc -eq 0 ] && echo "LINT SELF-TEST: PASS" || echo "LINT SELF-TEST: FAIL"
 exit $rc

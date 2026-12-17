@@ -8,7 +8,7 @@
 //  apex/APEX_KNOWLEDGE_BASE/36_APEX_ARCHITECTURE/BUILD_PLAN.md (S0-S20); gate logs
 //  in apex/APEX_TESTS/phase5/STEP_LOG.md.
 //
-//  Build status: step S11. S0 copied DOL v2 and changed only this header and the
+//  Build status: step S12. S0 copied DOL v2 and changed only this header and the
 //  indicator() declaration (APEX name; max_polylines_count = 10 for the path and
 //  cone; behind_chart = true, its default, stated explicitly per ARCH §5). S1
 //  removed v2's legacy displays (ARCH §18): the Terminal style (HUD and panel),
@@ -111,6 +111,21 @@
 //  interval) and the Forecast Quality Score. The path and cone polylines are
 //  rebuilt only when their signature changes; the path-end label is moved with
 //  setters. Plots 13-15 (Range q10 / q90 at H, Range coverage) are new.
+//  S12 built M21 (ARCH §3.1 row 21, §6.1, §10; MATH F-44-F-54, B12; §20.2
+//  R-20, R-40, R-64, R-89): probes on tau mod S_p = 0 from bar 513, one per
+//  side and distance bucket (the nearest live-target candidate; in the best
+//  target's bucket that target itself), every field frozen at issue; each one
+//  resolved exactly H bars later from ta.highest / ta.lowest (a late read up
+//  to 400 bars after bars the engine skipped; windows with a HOLE discarded);
+//  a ring of blocks of 142 additive statistics (stride 144, at most 253
+//  blocks) with running sums; the OE50 level learner with a weighted PAV, so
+//  p_disp now carries its bucket's shift; the K3 -> K4 gate k4On with its
+//  off-hysteresis, clause (g) per bucket, the K4 interval, the drift audit and
+//  the ECE readout (no veto); and the CAL-04 registry row. Nothing is drawn
+//  from M21 yet (the Reach plots and the gate plot are S17's). Per ARCH §20.2
+//  R-106, S12 removed v2's hit-rate ledger (the Trial records, the ledger
+//  plot, its two inputs and their group) and the helpers only it used (f_pot,
+//  f_expPhi, f_wilson, f_logit, f_sigm).
 //  The "// §NN" markers follow the ARCH §5 layout.
 //
 //  NOT RUN: this script has not been compiled on TradingView. Bar Replay,
@@ -525,7 +540,8 @@ const int   AUC_CAP    = 1440         // chart bars kept per trading day (one da
 // snapshot's ● rows. M15 writes the rows of M01-M14 and M16 at engine step E9 (ARCH §3.1 row 15, §3.2); a row owned
 // by M17-M22 is written by its own module (HTF-03 by M18 at E11; NRM-07, DOL-01, DOL-06 and DOL-07, one row per side,
 // by M17 at E10 from S10; FC-03-FC-06 by M20 at E12 from S11, one row per value: q10 and q90 at H, the cone status and
-// its n_eff). The rows of M21 and M22 (RSK-02, RSK-04, RSK-09, CAL-04) join the build list with their modules (S12-S13).
+// its n_eff; CAL-04, the K4 gate state, by M21 at E2 from S12). M22's rows RSK-02, RSK-04 and RSK-09 are REMOVED by
+// R-106 (M22 and S13 are not built), so the list is complete.
 const int   FX_A      = 0             // NRM-02 A = ATR14
 const int   FX_ABAR   = 1             // NRM-03 Ā = ATR100
 const int   FX_LVR    = 2             // NRM-05 lvr
@@ -551,7 +567,7 @@ const int   FX_PUP    = 21            // DOL-01 pPrior of T₊
 const int   FX_PDN    = 22            // DOL-01 pPrior of T₋
 const int   FX_DSUP   = 23            // DOL-06 Draw Score of T₊
 const int   FX_DSDN   = 24            // DOL-06 Draw Score of T₋
-const int   FX_PDUP   = 25            // DOL-07 p_disp of T₊ (= pPrior until M21's shifts, S12)
+const int   FX_PDUP   = 25            // DOL-07 p_disp of T₊ (pPrior + M21's OE50 shift of its bucket, clamped)
 const int   FX_PDDN   = 26            // DOL-07 p_disp of T₋
 const int   FX_Q10H   = 27            // FC-03 the range's q10 at H, price (written by M20 at E12)
 const int   FX_Q90H   = 28            // FC-03 the range's q90 at H, price
@@ -559,7 +575,8 @@ const int   FX_CST    = 29            // FC-04 cone status (§01 CS_*)
 const int   FX_NEFF   = 30            // FC-04 cone n_eff = size(R_{H,g})/H
 const int   FX_EMH    = 31            // FC-05 EM_H, price
 const int   FX_COV    = 32            // FC-06 live coverage ĉ (R; na until the coverage n_eff reaches 25)
-const int   FX_N      = 33
+const int   FX_CAL4   = 33            // CAL-04 K4 gate on, 1 / 0 (written by M21 at E2; INSUFFICIENT before the gate has run)
+const int   FX_N      = 34
 
 // M17 DOL Ranking (S10; ARCH §8.2-§8.5, §12.4, §13.2; MATH F-28-F-35, F-30b; DOL §8-§10; §20.2 R-14-R-24, R-37, R-62,
 // R-63). The RESEARCH cell is E3 B.7's 5m-like curve, side term 0: η = PR_B0 + PR_B1·ln d̃ + PR_B2·(ln d̃)² + PR_BL·lvr
@@ -652,6 +669,63 @@ const int   CONE_EDGE  = 50
 // definition of the band (q10-q90 of this chart's own closes H bars ahead), not a probability. Used from S11.
 const string BAND_TXT = "80% range"
 
+// M21 Calibration (S12; ARCH §10; MATH F-44-F-54, B12; §20.2 R-20, R-40, R-64, R-89). A block of the ring holds CAL_NS
+// additive statistics (ARCH §10.4, in its order) and the bar_index of its first and last issue bar: stride CAL_ST
+// (§6.1; MATH F-49). The offsets are ref_s12_calib.py's, so its recomputation reads the same sums. p̂ is the frozen
+// p_disp of a probe, y its outcome (1 traded through within H bars).
+const int   CAL_NS     = 142
+const int   CAL_ST     = 144
+const int   CI_N       = 0            // n, k = Σy, S = Σ(y − p̂), SV = Σ p̂(1 − p̂)
+const int   CI_K       = 1
+const int   CI_S       = 2
+const int   CI_SV      = 3
+const int   CI_BKT     = 4            // + 3·(b − 1), b = 1..7: n_b, K_b = Σy, E_b = Σ p_prior (OE50, F-50)
+const int   CI_TERC    = 25           // + 3·g, g = 0..2: n, S, SV of the issue bar's volatility tercile
+const int   CI_SESS    = 34           // + 3·s, s = 0..3 (Asia, London, NY, other): n, S, SV
+const int   CI_ROLE    = 46           // n, S, SV of the role-1 probes (T_σ itself; clause (f))
+const int   CI_LOGIT   = 49           // + 3·j, j = 0..19: n, k, Σ logit p̂ of the 20 logit bins (the slope, F-52)
+const int   CI_PBIN    = 109          // + 3·j, j = 0..9: n, Σy, Σp̂ of the 10 probability bins (ECE, F-54)
+const int   CI_DIST    = 139          // distinct issue bars
+const int   CI_S0      = 140          // the drift audit's S₀ = Σ(y − p_prior) and SV₀ = Σ p_prior(1 − p_prior) (F-51)
+const int   CI_SV0     = 141
+const int   CI_FIRST   = 142          // bar_index of the block's first and last issue bar (window membership, F-49)
+const int   CI_LAST    = 143
+const int   CAL_GN     = 10           // variance groups: all, terciles 0-2, sessions 0-3, role 1, prior-only
+const int   CAL_LATE   = 400          // a late read hiH[j′ − H] only while j′ − H <= 400, else discarded (ARCH §10.2)
+const float CAL_M      = 50.0         // OE50 pseudo-outcomes m (F-50; E4 §6.3)
+const float CAL_LGLO   = -4.595       // 20 equal logit bins on [−4.595, 4.595], the logit of [0.01, 0.99] (F-52)
+const float CAL_LGHI   = 4.595
+const int   CAL_LGN    = 20
+const int   CAL_PBN    = 10           // 10 fixed-width probability bins (F-54)
+const float CAL_CSR    = 10.0         // the normal-mixture confidence sequence u(v): ρ = 10, α = 0.05 (§10.5; MATH §A8)
+const float CAL_CSA    = 0.05
+const float CAL_DON    = 0.05         // (c), (e), (e′): the ON tolerance and the OFF one (the off-hysteresis)
+const float CAL_DOFF   = 0.06
+const float CAL_BLO    = 0.8          // clause (d): slope b̂ in [0.8, 1.25] to switch ON, OFF outside [0.75, 1.33]
+const float CAL_BHI    = 1.25
+const float CAL_BLOX   = 0.75
+const float CAL_BHIX   = 1.33
+const float CAL_AKEFF  = 100.0        // clause (a): k/deff >= 100 and (n − k)/deff >= 100, G >= 20 closed blocks, a
+const int   CAL_AG     = 20           // resolved span >= 1,000 bars and >= 500 distinct issue bars
+const int   CAL_ASPAN  = 1000
+const float CAL_AISS   = 500.0
+const float CAL_SELMIN = 30.0         // clause (f) applies once N_sel/deff >= 30
+const float CAL_NBMIN  = 150.0        // clause (g): n_b/deff >= 150
+const float CAL_DRIFT  = 0.01         // the drift audit clears when abs(S₀)/n < 0.01 (F-51, a product parameter)
+const int   CAL_ECEN   = 2000         // the ECE readout is shown with >= 2,000 records over >= 1,000 bars (F-54)
+const int   CAL_SLOPE  = 50           // the slope refresh: τ mod 50 = 0 (never bar_index; R-40 D6)
+const float CAL_TOL    = 1e-6         // IRLS: stop when abs(Δb) < 1e-6, fail after 25 iterations (F-52)
+const int   CAL_IRLS   = 25
+const float CAL_HWMIN  = 0.05         // the K4 interval max(0.05, 1.96·sqrt(deff·p(1 − p)/n_b)) (F-53)
+const float CAL_Z      = 1.96
+// ρ_tpl (ARCH §10.4): the session template's share of calendar time that carries bars, so a block of W_blk bars spans
+// ceil(W_blk/ρ_tpl) τ units: CME futures 0.68, FX 0.71, RTH-only equities intraday 0.19, daily charts of 5-day markets
+// 0.71; crypto, no template, and weekly charts and above 1.0
+const float RHO_CME    = 0.68
+const float RHO_FX     = 0.71
+const float RHO_EQ     = 0.19
+const float RHO_D5     = 0.71
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §02 INPUTS
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -659,7 +733,6 @@ const string G_QUICK = "Quick Setup"
 const string G_TF    = "Custom Timeframes"
 const string G_LIQ   = "Liquidity Sources"
 const string G_DOL   = "DOL Display"
-const string G_ACC   = "Accuracy Engine"
 const string G_IFVG  = "Inversion FVG"
 const string G_GHOST = "Ghost Trail"
 const string G_TABLE = "Bias Table"
@@ -769,11 +842,6 @@ bool   showPool  = input.bool(false, "Show Candidate Pool", group = G_DOL)
 int    extBars   = input.int(20, "Right Extension (bars)", minval = 2, maxval = 100, group = G_DOL, display = display.none,
   tooltip = "How far the target zone, the iFVG zones and the Target label extend past the last candle. If the label is off-screen, scroll the chart left or increase the chart's right margin.")
 
-// ── Accuracy engine ───────────────────────────────────────────────────────────
-bool useLedger = input.bool(true, "DOL Ledger", group = G_ACC,
-  tooltip = "Grades every DOL the engine asserted on confirmed bars: was it reached within the next 30 bars? Its hit rate (hits / graded, a past record) is the \"Ledger hit rate [R]\" data-window value.")
-int  warmup    = input.int(300, "Ledger Warm-up (bars)", minval = 0, maxval = 5000, group = G_ACC, display = display.none, active = useLedger)
-
 // ── iFVG ──────────────────────────────────────────────────────────────────────
 // S8 fixed v2's "Max Body Closes Inside" (2), "Max Active iFVGs" (3 drawn) and "Zone Tracking Window" (500 bars) as
 // §01 constants (DOL_V2_MIGRATION M050; ARCH §13.2, §20.2 R-12).
@@ -836,6 +904,23 @@ string hysIn  = input.string("Hys-B", "Volatility Hysteresis", options = ["Hys-B
 // Auction context (ARCH §3.1 row 11, §17.5 ⑪; OPTIONAL-OFF): the last trading day's volume profile estimate (context).
 bool   useAuc = input.bool(false, "Auction Context", group = G_ADV,
   tooltip = "Value area and point of control of the last completed trading day, estimated from the chart's own bars (1m to 1H charts with usable volume). An estimate: the value area is robust to the bar size, the point of control only to a few rows. Context only: never a target.")
+// Level learner (ARCH §10.3, §17.5 ⑪; FEATURE_REGISTRY DOL-07): OE50's shift on p_disp. Off: p_disp is the prior inside
+// [0.01, 0.99], and the probes, blocks, gate and drift audit keep running on that p_disp (SUT-R AC-20). Auto and On are
+// the same in this build: every prior cell is NONE or RESEARCH at launch, where OE50 is ON (ARCH §10.3).
+string learnIn  = input.string("Auto", "Level Learner", options = ["Auto", "On", "Off"], group = G_ADV, display = display.none,
+  tooltip = "Corrects the reach value of each distance bucket by what this chart's own resolved probes showed: (hits - expected) / (50 + probes) per bucket, never larger for a farther bucket.\nAuto and On: the correction is applied.\nOff: the value is the frozen prior. Calibration keeps running either way.")
+// Calibration window W_cal (ARCH §10.4, §17.5 ⑪; MATH F-47): Auto max(10,000, 1,300·S_p) bars, Custom 5,000-20,000.
+string wCalMode = input.string("Auto", "Calibration Window", options = ["Auto", "Custom"], group = G_ADV, inline = "wcal", display = display.none,
+  tooltip = "The bars of resolved probes that the calibration and the K4 gate use.\nAuto: 10,000 bars (more at horizons of 90 bars and above).\nCustom: 5,000 to 20,000 bars. A longer window needs more chart history before a value can be calibrated.")
+int    wCalIn   = input.int(10000, "Window Bars", minval = 5000, maxval = 20000, step = 1000, group = G_ADV, inline = "wcal", display = display.none, active = wCalMode == "Custom",
+  tooltip = "Custom calibration window, 5,000 to 20,000 bars.")
+
+// ── Test hook (transient; BUILD_PLAN S12, ref_s12_calib.md §2.1; S19 / S20 decide its fate) ──────────────────────────
+// Not a user input of ARCH §17.5: the S12P probe-stream export that the offline acceptance (ref_s12_calib.py check)
+// reads. OFF: no output and no alert. Outside group ⑪ so the Advanced group keeps its eight settings.
+const string G_TEST = "Test Hooks"
+bool   exportS12 = input.bool(false, "Export S12 Probe Stream", group = G_TEST, display = display.none,
+  tooltip = "Test hook (transient): one alert per confirmed bar with calibration events, for the offline parity check. Leave OFF.")
 
 // Classic (default): lime buy-side / red sell-side on a black panel; Custom: the colours above
 bool  classic = theme == "Classic"
@@ -862,7 +947,8 @@ bool  lightBg = color.r(chart.bg_color) + color.g(chart.bg_color) + color.b(char
 // The effective horizon H in chart bars (ARCH §17.3; S10 replaced S2's fixed ledger H = 30 and S6's plan horizon
 // hPlan with it). Auto: 60, or 20 on 15m-30m charts in the Day Trading style (ARCH §17.2 row "Horizon Auto"). A simple
 // int after resolution, as ta.highest / ta.lowest and the ring sizes need. Its readers: the integInH window (M01), the
-// break plan (M12), the event horizon (M14), the 2-way regime window (M16), the ledger, the prior (M17).
+// break plan (M12), the event horizon (M14), the 2-way regime window (M16), the prior (M17), the cone (M20) and the
+// probes (M21: stride, resolution, window).
 bool   hCust   = str.startswith(hIn, "5 ") or str.startswith(hIn, "10 ")
 bool   hFell   = hCust and styleIn != "Custom"
 int    H       = hIn == "Auto" ? (styleIn == "Day Trading" and chSec >= 900 and chSec <= 1800 ? 20 : 60) : hFell ? 20 : str.startswith(hIn, "5 ") ? 5 : str.startswith(hIn, "10 ") ? 10 : int(str.tonumber(hIn))
@@ -903,6 +989,20 @@ bool   isCmeFut = sessTpl == TPL_CME
 string tplTz    = sessTpl == TPL_CRYPTO ? TZ_UTC : TZ_NY
 // Sessions run on intraday charts up to 1 h (§01 SESS_MAXSEC; ARCH §20.2 R-11)
 bool   sessOK   = timeframe.isintraday and chSec <= SESS_MAXSEC
+// M21's window and block constants (ARCH §10.2, §10.4; MATH F-47, F-48; R-40), constant per run. W_cal: Auto H_WCAL =
+// max(10,000, 1,300·S_p), or the Custom input. B_d = round(86,400 / tf seconds) bars per day. W_blk = max(2H, min(max(4H,
+// B_d), W_cal/25)) bars, floored at ceil(W_cal/250) so B_max = ceil(W_cal/W_blk) + 3 <= 253 blocks (<= 36,432 floats at
+// stride 144). A block's index is floor(τ₀/W_blkτ) with W_blkτ = ceil(W_blk/ρ_tpl) τ units. The pending queue's bound
+// 14·(ceil(H/S_p) + 1) (182 at H = 60, 210 at H = 40) is a size statement: a queue above it is counted, never cut.
+int    CAL_W    = wCalMode == "Custom" ? wCalIn : H_WCAL
+int    CAL_BD   = math.round(86400.0 / chSec)
+float  CAL_WBLK = math.max(math.max(2.0 * H, math.min(math.max(4.0 * H, CAL_BD), CAL_W / 25.0)), math.ceil(CAL_W / 250.0))
+float  CAL_RTPL = chSec >= 7 * 86400 or sessTpl == TPL_NONE or sessTpl == TPL_CRYPTO ? 1.0 : chSec >= 86400 ? RHO_D5 : sessTpl == TPL_CME ? RHO_CME : sessTpl == TPL_FX ? RHO_FX : RHO_EQ
+int    CAL_WBT  = math.ceil(CAL_WBLK / CAL_RTPL)
+int    CAL_BMAX = math.ceil(CAL_W / CAL_WBLK) + 3
+int    CAL_QMAX = 14 * (math.ceil(H / float(H_SP)) + 1)
+// the level learner applies OE50's shift (Auto, On) or not (Off)
+bool   calLearn = learnIn != "Off"
 float chartS  = math.max(timeframe.in_seconds(), 1)
 // Interim distance rank (S2), in chart ATR: new targets come only from the ranking band 0.25-6 ATR (ARCH §8.1, the
 // E3 candidate domain); the committed target is retained while 0 < d <= 6.6 (v2's 1.1x band above the range, and
@@ -1068,7 +1168,7 @@ type M12State
 // crop moves price and the bounds, never the key (DOL AI-7). v2's prom, qual, stack, tests, bornBar and createdBar
 // are gone (ARCH §6.1): touches / lastTouch replace the tests (M06, S8) and the M05 regions replace the stacks.
 type Liq
-    int   id                        // run-local handle (ledger, ghosts, the committed target); never the identity
+    int   id                        // run-local handle (ghosts, the committed target); never the identity
     int   kind
     int   src
     int   side
@@ -1307,26 +1407,6 @@ type M04State
     int        nRej    = 0
     int        vMerge  = 0          // this bar: creations within 0.10·A_t of a live candidate of their class (assert)
 
-// Accuracy ledger record
-type Trial
-    int   lvId
-    int   side
-    float edge
-    float inv
-    float risk
-    float entry
-    float atr0
-    int   bar0
-    float rr0
-    float d0     = 0.0
-    bool  liq    = false
-    float stopR  = -1.0
-    float mae    = 0.0
-    int   bars   = 0
-    int   race   = 0
-    int   status = 0
-    float rOut   = 0.0
-
 // ── M09 / M10 slot tables (ARCH §3.1 rows 09-10, §3.3 E-6, §6.4; MATH F-17; §20.2 R-32, R-33) ─────────────────────
 // One table per series: a flat ring of SLOT_RING stored session means per slot (slot j at j·SLOT_RING), each slot's
 // write head and stored count, and the open occurrence's running sum and bar count. The tables are read at global
@@ -1452,6 +1532,71 @@ type M20State
     int    sigChg   = 0
     string sig      = ""            // the polyline signature (R-90): x0, H, path style, cone status and style, tick points
 
+// M21 Calibration (ARCH §3.1 row 21, §6.1, §10.2; S12): one probe, every field frozen at issue. τ₀ keys its block, bar₀
+// its resolution (bar_index − bar₀ = H counts bars; τ is calendar time and advances across breaks) and hole0 its HOLE
+// test.
+type Probe
+    int   side                      // +1 BSL (above), −1 SSL (below)
+    int   b                         // bucket 1..7 of d̃ (ARCH §10.2 edges 0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5, 6)
+    float key                       // the level key (kind, keyTk, formT), packed by f_calKey
+    float P                         // the level price
+    float d                         // d in chart ATR14, inside [0.25, 6] (so d̃ = d)
+    float pDisp                     // p_disp at issue: the frozen displayed value that the gate grades
+    float pPrior                    // the frozen prior (OE50's E_b and the drift audit)
+    int   tau0                      // τ₀ = floor(time / tf_ms) of the issue bar
+    int   bar0                      // bar_index of the issue bar
+    int   t0                        // time of the issue bar
+    int   g                         // the issue bar's volatility tercile, −1 while na
+    int   s                         // session bucket: 0 Asia, 1 London, 2 NY (AM and PM), 3 other (f_calSess)
+    int   role                      // 1: that side's best target T_σ (R-64), else 0
+    int   hole0                     // holeCum at the issue bar
+
+// M21's state (ARCH §6.1, §10.3-§10.5). The ring is a circular flat array of B_max blocks (slot i at i·144); from
+// `head` the blocks run oldest to newest, the closed ones first (a block closes only after every older one has).
+type M21State
+    array<Probe> q                  // the pending probes, FIFO by issue bar
+    array<float> ring               // B_max·144: per slot the 142 statistics, then its first and last issue bar_index
+    array<int>   bIdx               // per slot: the block index floor(τ₀ / W_blkτ)
+    array<int>   bLast0             // per slot: the issue bar of its latest record (distinct issue bars)
+    array<bool>  bClosed            // per slot: closed
+    array<float> bTerm              // per slot and variance group: [S_g², S_g·N_g, N_g²] added to Q at its close
+    array<float> acc                // the window accumulator of the 142 statistics
+    array<float> Q                  // per variance group: Σ S_g², Σ S_g·N_g, Σ N_g² over the closed blocks
+    array<float> shift              // oeShift[7]: OE50 per bucket after the weighted PAV (0 until the first update)
+    array<bool>  k4G                // clause (g) per bucket, of the last gate evaluation
+    array<float> nbG                // n_b per bucket, of the last gate evaluation (the K4 interval)
+    int    head    = 0              // slot of the oldest block
+    int    nBlk    = 0              // blocks in the ring
+    int    G       = 0              // closed blocks
+    int    nIss    = 0              // probes issued
+    int    noPrior = 0              // candidates not issued for an na prior (SUT-R AC-13)
+    int    qOver   = 0              // probes pushed while the queue stood above its size bound (counted, never cut)
+    int    qMax    = 0              // the largest pending queue
+    int    nKept   = 0              // records added to the window
+    int    late    = 0              // discarded: read lag > 400 (code 1); a HOLE in the window (code 2)
+    int    hole    = 0
+    int    evWin   = 0              // closed blocks evicted from the window; blocks evicted by a full ring
+    int    evFull  = 0
+    int    nUpd    = 0              // gate evaluations (engine bars with >= 1 record added)
+    float  slopeB  = na             // b̂ of the last slope refresh; ok when that IRLS fit converged
+    bool   slopeOk = false
+    float  deffG   = na             // deff and the resolved span of the last gate evaluation
+    float  span    = 0.0
+    bool   gA      = false          // clauses (a), (c), (d), (e), (e′), (f) at the ON tolerances, last evaluation
+    bool   gC      = false
+    bool   gD      = false
+    bool   gE      = false
+    bool   gE2     = false
+    bool   gF      = false
+    int    bits    = 0              // R-73 gateBits a + 2c + 4d + 8e + 16e′ + 32f of the last evaluation
+    bool   k4On    = false          // the gate: (a)-(f) with the off-hysteresis
+    bool   drift   = false          // the drift audit (a Debug readout in v1)
+    float  s0      = na             // its S₀ and block variance V₀, last evaluation
+    float  v0      = na
+    float  ece     = na             // the ECE readout and its noise floor (no veto, ARCH §10.5)
+    float  eceFl   = na
+    bool   eceOn   = false          // shown only with >= 2,000 records over >= 1,000 bars (M26 reads it, S19)
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // §04 PURE HELPERS
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1524,32 +1669,6 @@ f_erfc(float x) =>
 f_phi(float x) =>
     0.5 * f_erfc(-x / math.sqrt(2.0))
 
-// exp(e) · Φ(b), evaluated in log space so the reflection term cannot overflow.
-f_expPhi(float e, float b) =>
-    float res = 0.0
-    if b < 0
-        float z = -b / math.sqrt(2.0)
-        float t = 1.0 / (1.0 + 0.5 * z)
-        res := 0.5 * t * math.exp(e + f_erfcLog(t, z))
-    else
-        res := math.exp(math.min(e, 50.0)) * f_phi(b)
-    res
-
-// Probability that a random walk with per-bar drift `mu` (toward the level) and
-// per-bar volatility `sig` touches a barrier `dist` away within `h` bars
-// (first-passage / reflection principle). Capped at 95%.
-f_pot(float dist, float sig, float mu, int h) =>
-    float p = 0.0
-    if dist <= 0
-        p := 1.0
-    else if sig > 0
-        float sH = sig * math.sqrt(h)
-        float a  = (mu * h - dist) / sH
-        float b  = (-mu * h - dist) / sH
-        float e  = 2.0 * mu * dist / (sig * sig)
-        p := f_phi(a) + f_expPhi(e, b)
-    math.min(0.95, math.max(0.0, nz(p)))
-
 // Probability of reaching +a before -b (two-barrier first passage, drift mu toward +a).
 f_race(float a, float b, float sig, float mu) =>
     float p = 0.5
@@ -1587,27 +1706,6 @@ f_raceH(float a, float b, float sig, float mu, int h) =>
             tail += c * lam / (lam + nu) * math.exp(math.min(50.0, mu * a / (sig * sig) - (lam + nu) * h))
         p := f_clamp(pInf - tail, 0.0, pInf)
     p
-
-f_logit(float p) =>
-    float q = math.max(0.005, math.min(0.995, p))
-    math.log(q / (1.0 - q))
-
-f_sigm(float z) =>
-    1.0 / (1.0 + math.exp(-math.max(-30.0, math.min(30.0, z))))
-
-// Wilson 95% interval for k hits out of n.
-f_wilson(float k, float n) =>
-    float lo = na
-    float hi = na
-    if n > 0
-        float z  = 1.96
-        float p  = k / n
-        float dn = 1.0 + z * z / n
-        float c  = (p + z * z / (2.0 * n)) / dn
-        float m  = z * math.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n)) / dn
-        lo := c - m
-        hi := c + m
-    [lo, hi]
 
 // Wilson interval for a proportion p on a possibly non-integer n with an explicit z (M20 coverage: n = the coverage
 // n_eff, z = 1.959964; MATH F-42, R-87); na while n <= 0 or p is na.
@@ -2198,10 +2296,79 @@ f_trName(int t) =>
 f_aucRow(float p, float lo, float step) =>
     math.max(0, math.min(AUC_ROWS - 1, math.floor((p - lo) / step)))
 
-// M15: the registry snapshot rows of M01-M14, M16-M18 and M20 (FEATURE_REGISTRY §10.3 ● rows; index order = §01 FX_*),
-// each with its id, name, redundancy group, value type and level. Called once, by the var declaration in §11.
+// ── M21 Calibration helpers (ARCH §10; MATH F-44-F-54, §A8) ─────────────────
+// The level key (kind, keyTk, formT) as one float, the packing of the R-67 exports: the probe's frozen key
+f_calKey(int kind, int keyTk, int formT) =>
+    (keyTk * 16.0 + kind) * 40000000.0 + math.floor(formT / 60000.0)
+
+// A float of the S12P export, at most 16 decimals (ref_s12_calib.md §2.1)
+f_calNum(float x) =>
+    str.tostring(x, "#.################")
+
+// The session bucket of a bar by its open time (MATH F-45; the fixed F-23 templates in their home zones, DST-correct):
+// 0 Asia 09:00-13:00 Asia/Tokyo, 1 London 07:00-10:00 Europe/London, 2 NY 09:30-12:00 or 13:30-16:00 New York (AM and
+// PM pooled), 3 other. Not the session inputs: a bucket's statistics must mean the same on every chart.
+f_calSess(int t) =>
+    int mTk = hour(t, "Asia/Tokyo") * 60 + minute(t, "Asia/Tokyo")
+    int mLd = hour(t, "Europe/London") * 60 + minute(t, "Europe/London")
+    int mNy = hour(t, TZ_NY) * 60 + minute(t, TZ_NY)
+    mTk >= 540 and mTk < 780 ? 0 : mLd >= 420 and mLd < 600 ? 1 : (mNy >= 570 and mNy < 720) or (mNy >= 810 and mNy < 960) ? 2 : 3
+
+// u(v) = sqrt((v + ρ)·ln((v + ρ)/(ρ·α²))) with v floored at 0 (ARCH §10.5; MATH §A8): the radius of the two-sided
+// normal-mixture confidence sequence of a sum whose variance is v; na for na
+f_calU(float v) =>
+    float x = math.max(v, 0.0)
+    na(v) ? na : math.sqrt((x + CAL_CSR) * math.log((x + CAL_CSR) / (CAL_CSR * CAL_CSA * CAL_CSA)))
+
+// The between-block variance of a group (ARCH §10.4, running form): G/(G − 1)·(ΣS² − 2ē·ΣSN + ē²·ΣN²) with ē = S/n
+// over the closed blocks' sums; na while G < 2 or n <= 0 (R-40 D4)
+f_calVar(int G, float qss, float qsn, float qnn, float s, float n) =>
+    float e = s / n
+    G < 2 or n <= 0 ? na : G / (G - 1.0) * (qss - 2.0 * e * qsn + e * e * qnn)
+
+// deff = max(1, V / Σp̂(1 − p̂)) (ARCH §10.5; MATH AI-11); na when V is na or the sum is not positive
+f_calDeff(float V, float sv) =>
+    na(V) or not (sv > 0) ? na : math.max(1.0, V / sv)
+
+// (c), (e), (e′) as an equivalence (ARCH §10.5): abs(S)/n + u(V)/n <= δ; false while n <= 0 or V is na
+f_calEquiv(float n, float s, float V, float thr) =>
+    n > 0 and not na(V) and math.abs(s) / n + f_calU(V) / n <= thr
+
+// The K4 interval's half-width (ARCH §10.5; MATH F-53): max(0.05, 1.96·sqrt(deff·p(1 − p)/n_b)); na when n_b <= 0 or an
+// input is na. It is never narrower than the gate's certified tolerance.
+f_calHalf(float p, float nb, float deff) =>
+    na(p) or na(deff) or not (nb > 0) ? na : math.max(CAL_HWMIN, CAL_Z * math.sqrt(deff * p * (1.0 - p) / nb))
+
+// The weighted pool-adjacent-violators fit, non-increasing (ARCH §10.3; MATH AI-2, EX-18): a pool merges with its left
+// neighbour while the left value is smaller (equal values are not violators); pooled value = the weighted mean
+f_calPav(array<float> v, array<float> w) =>
+    array<float> pv = array.new<float>()   // cap 7 (the buckets)
+    array<float> pw = array.new<float>()   // cap 7
+    array<int>   pc = array.new<int>()     // cap 7
+    for i = 0 to v.size() - 1
+        pv.push(v.get(i))
+        pw.push(w.get(i))
+        pc.push(1)
+        while pv.size() > 1 and pv.get(pv.size() - 2) < pv.get(pv.size() - 1)
+            float v2 = pv.pop()
+            float w2 = pw.pop()
+            int   c2 = pc.pop()
+            float v1 = pv.pop()
+            float w1 = pw.pop()
+            int   c1 = pc.pop()
+            pv.push((v1 * w1 + v2 * w2) / (w1 + w2))
+            pw.push(w1 + w2)
+            pc.push(c1 + c2)
+    array<float> out = array.new<float>()  // cap 7
+    for j = 0 to pv.size() - 1
+        for c = 1 to pc.get(j)
+            out.push(pv.get(j))
+    out
+
+// M15: the registry snapshot rows of M01-M14, M16-M18, M20 and M21 (FEATURE_REGISTRY §10.3 ● rows; index order = §01
+// FX_*), each with its id, name, redundancy group, value type and level. Called once, by the var declaration in §11.
 f_fxBuild() =>
-    array<Feat> r = array.new<Feat>()   // cap 33 (FX_N)
+    array<Feat> r = array.new<Feat>()   // cap 34 (FX_N)
     r.push(Feat.new("NRM-02", "A = ATR14", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-03", "ATR100", "RG-1", "meas.", 2))
     r.push(Feat.new("NRM-05", "lvr", "RG-1", "meas.", 2))
@@ -2235,6 +2402,7 @@ f_fxBuild() =>
     r.push(Feat.new("FC-04", "cone n_eff", "RG-8", "meas.", 2))
     r.push(Feat.new("FC-05", "typical H-bar move EM_H", "RG-6/RG-8", "meas.", 2))
     r.push(Feat.new("FC-06", "live coverage", "RG-8", "R", 2))
+    r.push(Feat.new("CAL-04", "K4 gate on", "RG-9", "cat.", 4))
     r
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2605,6 +2773,12 @@ var int holeCum  = 0
 var int integCum = 0
 holeCum  += holeBar ? 1 : 0
 integCum += integFlag != 0 ? 1 : 0
+// M21's O(1) resolution reads (ARCH §4.2 E2, §10.2): on bar bar₀ + H the H-bar extremes cover exactly (bar₀, bar₀ + H];
+// a late resolution reads them lag bars back (lag <= 400 < max_bars_back). Global scope, every bar. The session bucket
+// of this bar (F-45) is the one a probe issued here freezes and the one clause (e′) grades.
+float hiH     = ta.highest(high, H)
+float loH     = ta.lowest(low, H)
+int   calSess = f_calSess(time)
 // The time of the latest confirmed HOLE bar: M04 inserts no level whose formation window (its first bar excluded, up
 // to the arrival bar) holds one, and pushes no key for it (ARCH §20.2 R-3; DOL §3.3). One var, written only here.
 var int lastHoleT = na
@@ -3056,7 +3230,7 @@ var array<label> ghostL = array.new<label>()        // cap 101
 var M09State   s09   = M09State.new(lastSeen = array.new<int>(SLOT_WARM + 1, 0))   // cap 6 (lastSeen)
 var M11State   s11   = M11State.new(bH = array.new<float>(), bL = array.new<float>(), bO = array.new<float>(), bC = array.new<float>(), bV = array.new<float>())   // cap 1440 each (AUC_CAP)
 var M16State   s16   = M16State.new()
-var array<Feat> fxReg = f_fxBuild()                 // cap 33 (FX_N), built on bar 0
+var array<Feat> fxReg = f_fxBuild()                 // cap 34 (FX_N), built on bar 0
 
 // M17 (ARCH §3.1 row 17, §8; S10): the module state; T₊ / T₋ (bestUp / bestDn: the committed targets as of the last
 // engine bar); the rank-1 eligible candidates c₊ / c₋ (R-23, R-93); leadSide (F-31); the Draw Score ring, one slot per
@@ -3075,7 +3249,7 @@ var array<float> dsRingD  = array.new<float>(DS_RING, na)   // cap 500 (DS_RING)
 var array<float> dsSort   = array.new<float>()              // cap 1,000 (both rings)
 // The VALIDATED prior table (ARCH §8.2; BUILD_PLAN S10): zero rows at launch, a slot for the Phase 6 export protocol.
 var array<PriorRow> prValid = array.new<PriorRow>()         // cap 0 at launch
-// The shown DOL (the single zone, the ledger, the alerts): T of the Classic zone's side (ARCH §13.2), as of the last
+// The shown DOL (the single zone, the alerts): T of the Classic zone's side (ARCH §13.2), as of the last
 // engine bar, and the announcement bookkeeping (lastAnnId, annPend).
 var Liq   dolLv     = na
 var int   dolId     = -1
@@ -3099,23 +3273,15 @@ var array<int>   coneK  = f_coneAnchors(H)                // cap 8
 var array<QBuf>  coneR  = f_coneRings(coneK, H, H_WG)     // cap 24 (8 anchors x 3 terciles)
 var M20State     m20    = M20State.new(pB0 = array.new<int>(), pC = array.new<float>(), pA = array.new<float>(), pLo = array.new<float>(), pHi = array.new<float>(), pG = array.new<int>(), cCov = array.new<int>(), cBel = array.new<int>(), cAbv = array.new<int>(), cG = array.new<int>(), gN = array.new<int>(3, 0), gIn = array.new<int>(3, 0))   // cap 121 each (pB0-pG: H + 1); cap 334 each (cCov-cG: N_cov); cap 3 each (gN, gIn)
 var array<float> coneQt = array.new<float>(3 * (H + 1), na)   // cap 363 (3·(H + 1) at H = 120)
+// M21 (ARCH §3.1 row 21, §6.1, §10; S12): the pending probes, the block ring (B_max blocks of 144 floats), the window
+// accumulator and running sums, OE50's shifts and the last gate evaluation. Sized once from §02's per-run constants.
+var M21State     m21    = M21State.new(q = array.new<Probe>(), ring = array.new<float>(CAL_BMAX * CAL_ST, 0.0), bIdx = array.new<int>(CAL_BMAX, 0), bLast0 = array.new<int>(CAL_BMAX, -1), bClosed = array.new<bool>(CAL_BMAX, false), bTerm = array.new<float>(CAL_BMAX * 3 * CAL_GN, 0.0), acc = array.new<float>(CAL_NS, 0.0), Q = array.new<float>(3 * CAL_GN, 0.0), shift = array.new<float>(7, 0.0), k4G = array.new<bool>(7, false), nbG = array.new<float>(7, 0.0))   // cap 210 (q: the pending bound at H = 40); cap 36,432 (ring: B_max·144, B_max <= 253); cap 253 each (bIdx, bLast0, bClosed); cap 7,590 (bTerm: B_max·30); cap 142 (acc); cap 30 (Q); cap 7 each (shift, k4G, nbG)
 var float obSwingH    = na
 var float obSwingL    = na
 var int   obSwingHBar = na
 var int   obSwingLBar = na
 var int   bosUpBar    = na
 var int   bosDnBar    = na
-
-// Accuracy ledger: one statistics slot for every asserted DOL (S2 removed the per-family slots with f_calMult)
-var array<Trial> openT  = array.new<Trial>()
-var array<int>   stN    = array.new<int>(1, 0)       // cap 1
-var array<int>   stK    = array.new<int>(1, 0)       // cap 1
-var array<float> stBars = array.new<float>(1, 0.0)   // cap 1
-var array<float> stMae  = array.new<float>(1, 0.0)   // cap 1
-var array<int>   ttHit  = array.new<int>()
-var array<float> maeHit = array.new<float>()
-var array<int>   roll50 = array.new<int>()
-var array<float> dHit   = array.new<float>()   // distance (ATR) of each hit in ttHit
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // §12 STATE HELPERS
@@ -3868,9 +4034,6 @@ f_mergeInto(Liq j, float x, int src, int printBar, int printT, bool countEq, int
         j.oTop      += sh
         j.oBot      += sh
         j.anchorBar := printBar
-        for t in openT
-            if t.lvId == j.id
-                t.edge := j.nearEdge()
     j.rc := f_setBit(f_setBit(f_setBit(j.rc, f_srcBit(src)), rcx), reentry ? RC_REENTRY : 0)
     if f_srcOrder(src) > f_srcOrder(j.src)
         j.src := src
@@ -4003,9 +4166,6 @@ f_voidMerge(int kind, int keyTk, int formT, float top, float bottom, float oTop,
         z.oBot   := oBot
         z.price  := z.nearEdge()
         z.rc     := f_setBit(z.rc, RC_VOID)
-        for t in openT
-            if t.lvId == z.id
-                t.edge := z.nearEdge()
     not na(z)
 
 // Registry push (v2 f_pushExt; DOL §3.4, T2-T5): an untraded STF / HTF pivot or window level enters lqReg with its key
@@ -4452,69 +4612,13 @@ f_invalidation(Liq tgt) =>
     float d = math.max(0.0, tgt.distance(close))
     [inv, d / risk]
 
-f_openTrial(Liq lv) =>
-    float d = math.max(0.0, lv.distance(close))
-    [inv, rr] = f_invalidation(lv)
-    Trial.new(lvId = lv.id, side = lv.side, edge = lv.nearEdge(), inv = inv, risk = math.abs(close - inv),
-      entry = close, atr0 = atr14, bar0 = bar_index, rr0 = rr, d0 = atr14 > 0 ? d / atr14 : 0.0, liq = lv.isPoint())
-
-// One confirmed-bar step of a ledger record; returns its status (0 = still open).
-f_step(Trial t) =>
-    t.bars := t.bars + 1
-    bool hit = t.liq ? (t.side == 1 ? high > t.edge : low < t.edge) : (t.side == 1 ? high >= t.edge : low <= t.edge)
-    bool stp = t.side == 1 ? low <= t.inv : high >= t.inv
-    bool tgtOpn = t.liq ? (t.side == 1 ? open > t.edge : open < t.edge) : (t.side == 1 ? open >= t.edge : open <= t.edge)
-    bool stpOpn = t.side == 1 ? open <= t.inv : open >= t.inv
-    // bar path: bull bar O-L-H-C, bear bar O-H-L-C; a gap beyond a barrier settles it at the open
-    bool  advFirst = not tgtOpn and (stpOpn or (t.side == 1 ? close >= open : close < open))
-    float adv      = hit and not advFirst ? (t.side == 1 ? t.entry - open : open - t.entry) : (t.side == 1 ? t.entry - low : high - t.entry)
-    t.mae := math.max(t.mae, adv / t.atr0)
-    if t.race == 0
-        if hit and stp
-            t.race := advFirst ? -1 : 1
-        else if hit
-            t.race := 1
-        else if stp
-            t.race := -1
-        if t.race == -1 and stpOpn
-            t.stopR := t.side * (open - t.entry) / t.risk
-    if hit
-        t.status := 1
-    else if t.bars >= H
-        t.status := 3
-    if t.status != 0 and t.risk > 0
-        t.rOut := t.race == 1 ? t.rr0 : t.race == -1 ? t.stopR : t.side * (close - t.entry) / t.risk
-    t.status
-
-// S2 removed the random-level baseline residuals (their baseline was the PoT model), the per-family slots
-// (f_calMult) and the race statistics (f_raceAdj, their only reader).
-f_book(Trial t) =>
-    int y = t.status == 1 ? 1 : 0
-    stN.set(0, stN.get(0) + 1)
-    stK.set(0, stK.get(0) + y)
-    stMae.set(0, stMae.get(0) + t.mae)
-    if y == 1
-        stBars.set(0, stBars.get(0) + t.bars)
-    roll50.push(y)
-    if roll50.size() > 50
-        roll50.shift()
-    if y == 1
-        ttHit.push(t.bars)
-        maeHit.push(t.mae)
-        dHit.push(t.d0)
-        if ttHit.size() > 300
-            ttHit.shift()
-            maeHit.shift()
-            dHit.shift()
-    y
-
 // ── M17 DOL Ranking (ARCH §3.1 row 17, §8; MATH F-28-F-35, F-30b; DOL §8-§10; §20.2 R-14-R-24, R-37, R-62, R-63; S10)
 // d̃ = clamp(d, 0.25, 6): both prior cells read the clamped distance (ARCH §8.2; DOL AI-4)
 f_dt(float d) =>
     math.min(math.max(d, BAND_LO), BAND_HI)
 
-// p₀(d, h) = 2·Φ(−d / (σ₁·√h)) with the per-bar sd σ₁ = 0.625 ATR (MATH F-28; E4 R4): uncapped. Not v2's f_pot, which
-// caps at 0.95 and takes a per-bar σ that it scales by √h itself (MATH AI-4).
+// p₀(d, h) = 2·Φ(−d / (σ₁·√h)) with the per-bar sd σ₁ = 0.625 ATR (MATH F-28; E4 R4): uncapped. Not v2's PoT model
+// (removed at S12), which capped at 0.95 and took a per-bar σ that it scaled by √h itself (MATH AI-4).
 f_p0(float d, int h) =>
     d <= 0 ? 1.0 : 2.0 * f_phi(-d / (SIGMA1 * math.sqrt(h)))
 
@@ -4552,8 +4656,8 @@ f_pPrior(float d, float lv, int cell, int row) =>
             p := f_p0(f_dt(d), H)
     p
 
-// η* = logit(clamp(pPrior, 1e-6, 1 − 1e-6)), the Draw Score ring value in both cells (MATH F-33; R-18). Not f_logit,
-// whose 0.005 clamp is v2's.
+// η* = logit(clamp(pPrior, 1e-6, 1 − 1e-6)), the Draw Score ring value in both cells (MATH F-33; R-18). Not v2's
+// logit helper (removed at S12), whose 0.005 clamp was v2's.
 f_logitDs(float p) =>
     float q = math.min(math.max(p, LOGIT_EPS), 1.0 - LOGIT_EPS)
     math.log(q / (1.0 - q))
@@ -4680,7 +4784,8 @@ f_coneFill(array<float> qt, array<QBuf> rr, array<int> kk, int g, bool pooled, i
     ks.size()
 
 // coneQ(k, τ) (BUILD_PLAN S11 interface): Q̃_{k,g_t}(τ) in ATR14 units from the last-bar cone table, τ = 10, 50 or 90;
-// na for any other τ, for k outside 0..H, and before the V1 block has filled the table. Read by M21-M23 (S12-S14).
+// na for any other τ, for k outside 0..H, and before the V1 block has filled the table. No module reads it: M21 takes
+// no M20 input (ARCH §3.1 row 21) and M22 / M23 are REMOVED by R-106 (an engine reader would use k = H values only).
 coneQ(int k, float tau) =>
     int r = tau == 10.0 ? 0 : tau == 50.0 ? 1 : tau == 90.0 ? 2 : -1
     r >= 0 and k >= 0 and k <= H ? coneQt.get(r * (H + 1) + k) : na
@@ -4712,13 +4817,14 @@ f_unitFails() =>
     f += f_u5() ? 0 : 1
     f
 
-// The M21 read API (ARCH §3.3 edge E-1): the OE50 shift of a d̃ bucket and the K4 gate. Stubs until S12 builds M21:
-// no shift (p_disp = pPrior) and the gate off.
+// The M21 read API (ARCH §3.3 edge E-1; S12): the OE50 shift of a d̃ bucket as of the last engine bar (0 with the level
+// learner Off and for an na bucket) and the gate state k4On (clauses (a)-(f) with the off-hysteresis; clause (g) enters
+// only the Reach values, §10.5).
 f_shift(int bucket) =>
-    0.0
+    calLearn and not na(bucket) ? m21.shift.get(bucket - 1) : 0.0
 
 f_isK4() =>
-    false
+    m21.k4On
 
 // The calibration bucket b = 1..7 of d̃ on the edges 0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5, 6 (ARCH §10.2): [lo, hi),
 // the last one closed at 6; na outside [0.25, 6] or for na
@@ -4728,10 +4834,337 @@ f_bucket(float d) =>
         b := d < 0.75 ? 1 : d < 1.25 ? 2 : d < 1.75 ? 3 : d < 2.5 ? 4 : d < 3.5 ? 5 : d < 5.0 ? 6 : 7
     b
 
-// p_disp (ARCH §10.3): clamp(pPrior + shift of T's bucket, 0.01, 0.99); the shift is 0 until S12, so p_disp is the
-// prior inside [0.01, 0.99]. na without a target.
+// p_disp (ARCH §10.3): clamp(pPrior + the OE50 shift of the bucket b(d̃), 0.01, 0.99); the prior inside [0.01, 0.99]
+// with the level learner Off. na without a target.
 f_pDisp(float p, float d) =>
     na(p) ? na : math.min(math.max(p + f_shift(f_bucket(f_dt(d))), 0.01), 0.99)
+
+// ── M21 engine work (ARCH §4.2 E2 / E15, §10.2-§10.5; §20.2 R-40 D1-D13; S12) ─────────────────────────────────────
+// The ring slot of the i-th block from the oldest
+f_calSlot(int i) =>
+    (m21.head + i) % CAL_BMAX
+
+// The (n, residual sum) statistics of variance group gi: 0 all, 1-3 terciles, 4-7 sessions, 8 role 1, 9 prior-only
+// (n, S₀)
+f_calGrp(int gi) =>
+    int iN = gi == 0 or gi == 9 ? CI_N : gi <= 3 ? CI_TERC + 3 * (gi - 1) : gi <= 7 ? CI_SESS + 3 * (gi - 4) : CI_ROLE
+    int iS = gi == 9 ? CI_S0 : gi == 0 ? CI_S : iN + 1
+    [iN, iS]
+
+// n, S and the between-block variance V of group gi over the window
+f_calGV(int gi) =>
+    [iN, iS] = f_calGrp(gi)
+    float n = m21.acc.get(iN)
+    float s = m21.acc.get(iS)
+    [n, s, f_calVar(m21.G, m21.Q.get(3 * gi), m21.Q.get(3 * gi + 1), m21.Q.get(3 * gi + 2), s, n)]
+
+// Add v to statistic j of ring slot sl and to the window accumulator
+f_calAdd(int sl, int j, float v) =>
+    int at = sl * CAL_ST + j
+    m21.ring.set(at, m21.ring.get(at) + v)
+    m21.acc.set(j, m21.acc.get(j) + v)
+
+// Remove the oldest block from the window: subtract its statistics and, when it is closed, its variance terms
+f_calDrop() =>
+    int sl = m21.head
+    for j = 0 to CAL_NS - 1
+        m21.acc.set(j, m21.acc.get(j) - m21.ring.get(sl * CAL_ST + j))
+    if m21.bClosed.get(sl)
+        for j = 0 to 3 * CAL_GN - 1
+            m21.Q.set(j, m21.Q.get(j) - m21.bTerm.get(sl * 3 * CAL_GN + j))
+        m21.G -= 1
+    m21.head := (sl + 1) % CAL_BMAX
+    m21.nBlk -= 1
+
+// One kept record (ARCH §10.4): into the block floor(τ₀ / W_blkτ), which opens on its first record (R-40 D1; records
+// come in non-decreasing τ₀, so only the newest block can match; a full ring first evicts its oldest block, counted),
+// and into the window accumulator, statistic by statistic in ref_s12's order
+f_calRecord(Probe p, int y) =>
+    int idx = math.floor(p.tau0 / float(CAL_WBT))
+    if m21.nBlk == 0 or m21.bIdx.get(f_calSlot(m21.nBlk - 1)) != idx
+        if m21.nBlk >= CAL_BMAX
+            f_calDrop()
+            m21.evFull += 1
+        int sn = f_calSlot(m21.nBlk)
+        for j = 0 to CAL_ST - 1
+            m21.ring.set(sn * CAL_ST + j, 0.0)
+        m21.ring.set(sn * CAL_ST + CI_FIRST, p.bar0)
+        m21.bIdx.set(sn, idx)
+        m21.bLast0.set(sn, -1)
+        m21.bClosed.set(sn, false)
+        m21.nBlk += 1
+    int   sl = f_calSlot(m21.nBlk - 1)
+    float yf = y
+    float r  = yf - p.pDisp
+    float pq = p.pDisp * (1.0 - p.pDisp)
+    f_calAdd(sl, CI_N, 1.0)
+    f_calAdd(sl, CI_K, yf)
+    f_calAdd(sl, CI_S, r)
+    f_calAdd(sl, CI_SV, pq)
+    int ib = CI_BKT + 3 * (p.b - 1)
+    f_calAdd(sl, ib, 1.0)
+    f_calAdd(sl, ib + 1, yf)
+    f_calAdd(sl, ib + 2, p.pPrior)
+    if p.g >= 0
+        int it = CI_TERC + 3 * p.g
+        f_calAdd(sl, it, 1.0)
+        f_calAdd(sl, it + 1, r)
+        f_calAdd(sl, it + 2, pq)
+    int is = CI_SESS + 3 * p.s
+    f_calAdd(sl, is, 1.0)
+    f_calAdd(sl, is + 1, r)
+    f_calAdd(sl, is + 2, pq)
+    if p.role == 1
+        f_calAdd(sl, CI_ROLE, 1.0)
+        f_calAdd(sl, CI_ROLE + 1, r)
+        f_calAdd(sl, CI_ROLE + 2, pq)
+    // the logit bin of the clamped p̂ (R-40 D9) and the probability bin min(9, floor(10·p̂))
+    float pc = math.min(math.max(p.pDisp, 0.01), 0.99)
+    float lx = math.log(pc / (1.0 - pc))
+    int   jl = math.max(0, math.min(CAL_LGN - 1, math.floor((lx - CAL_LGLO) / ((CAL_LGHI - CAL_LGLO) / CAL_LGN))))
+    f_calAdd(sl, CI_LOGIT + 3 * jl, 1.0)
+    f_calAdd(sl, CI_LOGIT + 3 * jl + 1, yf)
+    f_calAdd(sl, CI_LOGIT + 3 * jl + 2, lx)
+    int jp = math.min(CAL_PBN - 1, math.floor(p.pDisp * CAL_PBN))
+    f_calAdd(sl, CI_PBIN + 3 * jp, 1.0)
+    f_calAdd(sl, CI_PBIN + 3 * jp + 1, yf)
+    f_calAdd(sl, CI_PBIN + 3 * jp + 2, p.pDisp)
+    if m21.bLast0.get(sl) != p.bar0
+        f_calAdd(sl, CI_DIST, 1.0)
+    m21.bLast0.set(sl, p.bar0)
+    f_calAdd(sl, CI_S0, yf - p.pPrior)
+    f_calAdd(sl, CI_SV0, p.pPrior * (1.0 - p.pPrior))
+    m21.ring.set(sl * CAL_ST + CI_FIRST, math.min(m21.ring.get(sl * CAL_ST + CI_FIRST), p.bar0))
+    m21.ring.set(sl * CAL_ST + CI_LAST, math.max(m21.ring.get(sl * CAL_ST + CI_LAST), p.bar0))
+
+// Close the blocks whose τ span has passed and none of whose probes is still pending (R-40 D2: τ >= (idx + 1)·W_blkτ
+// and the FIFO head's τ₀ at or past that end): their per-group [S_g², S_g·N_g, N_g²] join the running sums and G grows.
+// The closed blocks are the oldest G, so the scan starts at the first open block and stops at the first that stays open.
+f_calClose(int tauNow) =>
+    int  hT = m21.q.size() > 0 ? m21.q.first().tau0 : na
+    bool go = true
+    while go and m21.G < m21.nBlk
+        int sl = f_calSlot(m21.G)
+        int eT = (m21.bIdx.get(sl) + 1) * CAL_WBT
+        if tauNow >= eT and (na(hT) or hT >= eT)
+            for gi = 0 to CAL_GN - 1
+                [iN, iS] = f_calGrp(gi)
+                float nb = m21.ring.get(sl * CAL_ST + iN)
+                float sb = m21.ring.get(sl * CAL_ST + iS)
+                int   o  = sl * 3 * CAL_GN + 3 * gi
+                m21.bTerm.set(o, sb * sb)
+                m21.bTerm.set(o + 1, sb * nb)
+                m21.bTerm.set(o + 2, nb * nb)
+                m21.Q.set(3 * gi, m21.Q.get(3 * gi) + sb * sb)
+                m21.Q.set(3 * gi + 1, m21.Q.get(3 * gi + 1) + sb * nb)
+                m21.Q.set(3 * gi + 2, m21.Q.get(3 * gi + 2) + nb * nb)
+            m21.bClosed.set(sl, true)
+            m21.G += 1
+        else
+            go := false
+    m21.G
+
+// Evict the closed blocks that left the window (R-40 D3; ARCH §10.4: bar_index − lastIssueBar > W_cal), oldest first
+f_calEvict() =>
+    int n = 0
+    while m21.nBlk > 0 and m21.bClosed.get(m21.head) and bar_index - m21.ring.get(m21.head * CAL_ST + CI_LAST) > CAL_W
+        f_calDrop()
+        m21.evWin += 1
+        n += 1
+    n
+
+// Clause (d)'s slope (MATH F-52): logit P(y = 1) = a + b·x̄_j on the non-empty logit bins (x̄_j = Σ logit / n_j), by IRLS
+// from (a, b) = (0, 1): μ = 1/(1 + e^−η), w = n·μ(1 − μ), z = η + (k − n·μ)/w, weighted least squares of z on x̄; stop
+// when abs(Δb) < 1e-6 (the new b̂). [b̂, ok]: ok false with < 2 bins, a degenerate weight, no spread in x̄ or no
+// convergence in 25 iterations ((d) then does not pass).
+f_calSlope() =>
+    array<float> xs = array.new<float>()   // cap 20 (CAL_LGN)
+    array<float> ns = array.new<float>()   // cap 20
+    array<float> ks = array.new<float>()   // cap 20
+    for j = 0 to CAL_LGN - 1
+        float nj = m21.acc.get(CI_LOGIT + 3 * j)
+        if nj > 0
+            ns.push(nj)
+            ks.push(m21.acc.get(CI_LOGIT + 3 * j + 1))
+            xs.push(m21.acc.get(CI_LOGIT + 3 * j + 2) / nj)
+    int   m    = ns.size()
+    float bOut = na
+    bool  ok   = false
+    if m >= 2
+        array<float> ws = array.new<float>(m, 0.0)   // cap 20
+        array<float> zs = array.new<float>(m, 0.0)   // cap 20
+        float a    = 0.0
+        float b    = 1.0
+        bool  stop = false
+        for it = 1 to CAL_IRLS
+            if stop
+                break
+            bool bad = false
+            for j = 0 to m - 1
+                float eta = a + b * xs.get(j)
+                float mu  = 1.0 / (1.0 + math.exp(-eta))
+                float w   = ns.get(j) * mu * (1.0 - mu)
+                bad := bad or na(w) or w <= 0
+                ws.set(j, w)
+                zs.set(j, eta + (ks.get(j) - ns.get(j) * mu) / w)
+            if bad
+                stop := true
+            else
+                float sw = 0.0
+                float sx = 0.0
+                float sz = 0.0
+                for j = 0 to m - 1
+                    sw += ws.get(j)
+                    sx += ws.get(j) * xs.get(j)
+                    sz += ws.get(j) * zs.get(j)
+                float xb  = sx / sw
+                float zb  = sz / sw
+                float sxx = 0.0
+                float sxz = 0.0
+                for j = 0 to m - 1
+                    float dx = xs.get(j) - xb
+                    sxx += ws.get(j) * (dx * dx)
+                    sxz += ws.get(j) * dx * (zs.get(j) - zb)
+                if not (sxx > 0)
+                    stop := true
+                else
+                    float bN = sxz / sxx
+                    if math.abs(bN - b) < CAL_TOL
+                        bOut := bN
+                        ok   := true
+                        stop := true
+                    else
+                        a := zb - bN * xb
+                        b := bN
+    [bOut, ok]
+
+// The update on an engine bar with >= 1 record added (R-40 D5; ARCH §10.3, §10.5): the OE50 shifts with the weighted
+// PAV (weights 50 + n_b); the gate (ON: (a), (c), (d) b̂ in [0.8, 1.25], (e), (e′), (f) at 0.05; held while (c), (e),
+// (e′) stay within 0.06, b̂ within [0.75, 1.33] and (a), (f) hold); clause (g) per bucket; the drift audit; the ECE
+// readout. gT / sT: this bar's tercile (na: (e) fails) and session bucket ((e′) applies on charts up to 1h).
+f_calUpdate(int gT, int sT) =>
+    array<float> raw = array.new<float>(7, 0.0)   // cap 7
+    array<float> wts = array.new<float>(7, 0.0)   // cap 7
+    for b = 0 to 6
+        int   ib = CI_BKT + 3 * b
+        float nb = m21.acc.get(ib)
+        raw.set(b, (m21.acc.get(ib + 1) - m21.acc.get(ib + 2)) / (CAL_M + nb))
+        wts.set(b, CAL_M + nb)
+    m21.shift := f_calPav(raw, wts)
+    m21.nUpd  += 1
+    float n    = m21.acc.get(CI_N)
+    float k    = m21.acc.get(CI_K)
+    float S    = m21.acc.get(CI_S)
+    float V    = f_calVar(m21.G, m21.Q.get(0), m21.Q.get(1), m21.Q.get(2), S, n)
+    float deff = f_calDeff(V, m21.acc.get(CI_SV))
+    float span = m21.nBlk > 0 ? m21.ring.get(f_calSlot(m21.nBlk - 1) * CAL_ST + CI_LAST) - m21.ring.get(m21.head * CAL_ST + CI_FIRST) : 0.0
+    bool  a    = n > 0 and not na(deff) and k / deff >= CAL_AKEFF and (n - k) / deff >= CAL_AKEFF and m21.G >= CAL_AG and span >= CAL_ASPAN and m21.acc.get(CI_DIST) >= CAL_AISS
+    bool  cOn  = f_calEquiv(n, S, V, CAL_DON)
+    bool  cHd  = f_calEquiv(n, S, V, CAL_DOFF)
+    bool  eOn  = false
+    bool  eHd  = false
+    if not na(gT) and gT >= 0 and gT <= 2
+        [ng, sg, vg] = f_calGV(1 + gT)
+        eOn := f_calEquiv(ng, sg, vg, CAL_DON)
+        eHd := f_calEquiv(ng, sg, vg, CAL_DOFF)
+    bool  e2On = true
+    bool  e2Hd = true
+    if chSec <= 3600
+        [nss, sss, vss] = f_calGV(4 + sT)
+        e2On := f_calEquiv(nss, sss, vss, CAL_DON)
+        e2Hd := f_calEquiv(nss, sss, vss, CAL_DOFF)
+    bool  sok  = m21.slopeOk and not na(m21.slopeB)
+    bool  dOn  = sok and m21.slopeB >= CAL_BLO and m21.slopeB <= CAL_BHI
+    bool  dHd  = sok and m21.slopeB >= CAL_BLOX and m21.slopeB <= CAL_BHIX
+    [nsel, ssel, vsel] = f_calGV(8)
+    bool  f    = true
+    if not na(deff) and nsel / deff >= CAL_SELMIN and not na(vsel)
+        f := not (math.abs(ssel) / nsel - f_calU(vsel) / nsel > CAL_DON)
+    bool  onNow = a and cOn and dOn and eOn and e2On and f
+    bool  hold  = a and cHd and dHd and eHd and e2Hd and f
+    m21.k4On  := m21.k4On ? hold : onNow
+    m21.bits  := (a ? 1 : 0) + (cOn ? 2 : 0) + (dOn ? 4 : 0) + (eOn ? 8 : 0) + (e2On ? 16 : 0) + (f ? 32 : 0)
+    m21.gA    := a
+    m21.gC    := cOn
+    m21.gD    := dOn
+    m21.gE    := eOn
+    m21.gE2   := e2On
+    m21.gF    := f
+    m21.deffG := deff
+    m21.span  := span
+    for b = 0 to 6
+        float nb = m21.acc.get(CI_BKT + 3 * b)
+        m21.nbG.set(b, nb)
+        m21.k4G.set(b, not na(deff) and nb / deff >= CAL_NBMIN)
+    // the drift audit (F-51; ARCH §10.3): fires when the confidence sequence on S₀ excludes 0, clears when abs(S₀)/n <
+    // 0.01; held while the window is empty
+    [n0, s0, v0] = f_calGV(9)
+    if n0 > 0
+        m21.drift := m21.drift ? not (math.abs(s0) / n0 < CAL_DRIFT) : not na(v0) and math.abs(s0) / n0 - f_calU(v0) / n0 > 0
+    m21.s0 := s0
+    m21.v0 := v0
+    // the ECE readout over the 10 probability bins and its noise floor (F-54); na while the window is empty
+    float ece = na
+    float efl = na
+    if n > 0
+        ece := 0.0
+        efl := na(deff) ? na : 0.0
+        for j = 0 to CAL_PBN - 1
+            int   ip = CI_PBIN + 3 * j
+            float nk = m21.acc.get(ip)
+            if nk > 0
+                float yb = m21.acc.get(ip + 1) / nk
+                float pb = m21.acc.get(ip + 2) / nk
+                ece += nk / n * math.abs(yb - pb)
+                if not na(deff)
+                    efl += nk / n * math.sqrt(2.0 / math.pi) * math.sqrt(deff * pb * (1.0 - pb) / nk)
+    m21.ece   := ece
+    m21.eceFl := efl
+    m21.eceOn := n >= CAL_ECEN and span >= CAL_ASPAN
+    m21.k4On
+
+// E15 issue (ARCH §10.2; §20.2 R-20, R-64): per side, the nearest live-target candidate (states 4, 5, 6, 11) in each
+// bucket of [0.25, 6] ATR, and in T_σ's bucket T_σ itself (role 1) while it is a live target inside that band (none
+// while T_σ is none or a retained incumbent outside it). A candidate with an na prior is not issued and is counted
+// (AC-13). pDisp is p_disp with this bar's shifts. A push that leaves the queue above its bound is counted. Returns the
+// export's I records ("" when ex is false).
+f_calIssue(int tauNow, int g, int s, bool ex) =>
+    string out = ""
+    for k = 0 to 1
+        int sd = k == 0 ? 1 : -1
+        Liq tS = sd == 1 ? bestUp : bestDn
+        array<Liq> pick = array.new<Liq>(7)   // cap 7 (buckets)
+        for lv in lqPool
+            if lv.side == sd and lv.isLiveTgt()
+                int b = f_bucket(lv.dAtr)
+                if not na(b)
+                    Liq cur = pick.get(b - 1)
+                    if na(cur) or lv.dAtr < cur.dAtr
+                        pick.set(b - 1, lv)
+        int bT = na
+        if not na(tS)
+            if tS.isLiveTgt()
+                bT := f_bucket(tS.dAtr)
+                if not na(bT)
+                    pick.set(bT - 1, tS)
+        for b = 1 to 7
+            Liq lv = pick.get(b - 1)
+            if not na(lv)
+                if na(lv.pPrior)
+                    m21.noPrior += 1
+                else
+                    float key = f_calKey(lv.kind, lv.keyTk, lv.formT)
+                    float pd  = f_pDisp(lv.pPrior, lv.dAtr)
+                    int   rl  = not na(bT) and b == bT ? 1 : 0
+                    int   gg  = na(g) ? -1 : g
+                    m21.q.push(Probe.new(side = sd, b = b, key = key, P = lv.price, d = lv.dAtr, pDisp = pd, pPrior = lv.pPrior, tau0 = tauNow, bar0 = bar_index, t0 = time, g = gg, s = s, role = rl, hole0 = holeCum))
+                    m21.nIss += 1
+                    if m21.q.size() > CAL_QMAX
+                        m21.qOver += 1
+                    if ex
+                        out += "I," + str.tostring(sd) + "," + str.tostring(b) + "," + f_calNum(lv.price) + "," + f_calNum(lv.dAtr) + "," + f_calNum(pd) + "," + f_calNum(lv.pPrior) + "," + str.tostring(gg) + "," + str.tostring(s) + "," + str.tostring(rl) + "," + f_calNum(key) + ";"
+    m21.qMax := math.max(m21.qMax, m21.q.size())
+    out
 
 // The Approaching predicate (MATH F-32; ARCH §8.3; R-17): pPrior >= 0.5; the d <= d_app clause only where pPrior is
 // na (a guard that never binds while A is valid: d is na wherever pPrior is, MATH AI-7)
@@ -4931,6 +5364,8 @@ if barstate.isconfirmed and m12OK
         s12.stepSess(4, sS5, sE5, time, tcB, high, low, ltfBars, ltfMs)
         s12.stepSess(5, sS6, sE6, time, tcB, high, low, ltfBars, ltfMs)
 
+// The S12P export records of this bar (test hook, transient; §15 sends them while exportS12 is on)
+string calMsg = ""
 if barstate.isconfirmed  // T5 probe hook (transient; removed at S20 after its milestone)
     t5R.clear()
     t5RegRan  := false
@@ -4940,21 +5375,53 @@ if barstate.isconfirmed and dataOK
     // ── E0 · M01 data integrity: the integrity ring and integInH ────────────
     s01.stepE0(H)
 
+    // ── E2 · M21 resolve (ARCH §4.2 E2, §10.2-§10.5; MATH F-46, AI-8; §20.2 R-40; where v2's step 2 sat) ──────────────
+    // The FIFO head(s) due, bar_index − bar₀ >= H: y = 1{hiH[lag] > P} (BSL) or 1{loH[lag] < P} (SSL), lag = j′ − H > 0
+    // only after bars the engine skipped. lag > 400 is discarded (code 1, tested first: D8); so is a window (bar₀, bar₀ +
+    // H] that holds a HOLE (code 2); GAP windows are kept. Then the block closes and evictions, the slope refresh on τ mod
+    // 50 = 0, and on a bar with >= 1 record the OE50 shifts, the gate, the drift audit and the ECE readout (D5).
+    int calTau = f_tau()
+    int calAdd = 0
+    while m21.q.size() > 0 and bar_index - m21.q.first().bar0 >= H
+        Probe pr  = m21.q.shift()
+        int   lag = bar_index - pr.bar0 - H
+        int   y   = 0
+        int   cd  = 0
+        if lag > CAL_LATE
+            m21.late += 1
+            cd := 1
+        else if holeCum[lag] - pr.hole0 > 0
+            m21.hole += 1
+            cd := 2
+        else
+            y := pr.side == 1 ? (hiH[lag] > pr.P ? 1 : 0) : (loH[lag] < pr.P ? 1 : 0)
+            f_calRecord(pr, y)
+            m21.nKept += 1
+            calAdd    += 1
+        if exportS12
+            calMsg += (cd == 0 ? "R," : "X,") + str.tostring(pr.bar0) + "," + str.tostring(pr.side) + "," + str.tostring(pr.b) + "," + str.tostring(cd == 0 ? y : cd) + ";"
+    f_calClose(calTau)
+    f_calEvict()
+    if calTau % CAL_SLOPE == 0
+        [slB, slOk] = f_calSlope()
+        m21.slopeB  := slB
+        m21.slopeOk := slOk
+    if calAdd > 0
+        f_calUpdate(terc, calSess)
+        if exportS12
+            string oRec = "O"
+            for b = 0 to 6
+                oRec += "," + f_calNum(m21.shift.get(b))
+            calMsg += oRec + ";Q," + str.tostring(m21.bits) + "," + (m21.k4On ? "1" : "0") + "," + f_calNum(m21.deffG) + "," + f_calNum(m21.slopeB) + ";"
+    // CAL-04, M21's registry row (FEATURE_REGISTRY CAL-04): the gate state, INSUFFICIENT until the gate has run
+    fxReg.setRow(FX_CAL4, m21.k4On ? 1.0 : 0.0, m21.nUpd > 0 ? DQ_VALID : DQ_INSUFFICIENT)
+
     // this bar's M04 counters (Debug) and the registry push flag of E6's re-entry rule
     s04.nIns   := 0
     s04.nMerge := 0
     s04.nRej   := 0
     s04.vMerge := 0
     bool regNew = false
-
-    // ── 2 · grade open ledger records (before E3 removes their levels) ─────
-    if openT.size() > 0
-        for i = openT.size() - 1 to 0
-            Trial t = openT.get(i)
-            if bar_index > t.bar0
-                if f_step(t) != 0
-                    f_book(t)
-                    openT.remove(i)
 
     // ── E3 · M06 Liquidity Lifecycle on lqPool, imPark and lqWatch as they stood at the end of t−1 (ARCH §4.2 E3,
     // §6.2; edge E-5; DOL §5; §20.2 R-2, R-3, R-5-R-7, R-56). Order (R-7): the segment break; lqPool; imPark; the
@@ -5753,15 +6220,12 @@ if barstate.isconfirmed and dataOK
     fxReg.setRow(FX_EMH, m20.emH, DQ_VALID)
     fxReg.setRow(FX_COV, m20.cNeff >= COV_NEFF ? m20.cHat : na, m20.cNeff >= COV_NEFF ? DQ_VALID : DQ_INSUFFICIENT)
 
-    // ── 20 · ledger: grade every H-bar window in which a DOL (the shown target) was asserted ─
-    if useLedger and not na(dolLv) and bar_index >= warmup
-        bool has = false
-        for t in openT
-            if t.lvId == dolLv.id
-                has := true
-                break
-        if not has and openT.size() < math.max(64, H + 1)
-            openT.push(f_openTrial(dolLv))
+    // ── E15 · M21 issue (ARCH §4.2 E15, §10.2; R-20, R-64; where v2's step 20 sat): on τ mod S_p = 0 after warm-up ─────
+    // T₊ / T₋ and the candidates' d and pPrior are E10's of this bar; pDisp uses the shifts E2 left.
+    if warm and calTau % H_SP == 0
+        string calIss = f_calIssue(calTau, terc, calSess, exportS12)
+        if exportS12
+            calMsg += calIss
 
 // The Draw Score ring keeps one slot per confirmed bar after warm-up: a bar the engine skips leaves both slots empty
 // (ARCH §8.4; R-18), so the window stays bar_index ∈ [t − 499, t]
@@ -5769,8 +6233,8 @@ if barstate.isconfirmed and warm and not dataOK
     f_dsSlot(na, na)
 
 // ── M17 interfaces (BUILD_PLAN S10; ARCH §3.1 row 17, §8): read-only, as of the last engine bar ──────────────────
-// bestUp / bestDn (Liq; §11), leadSide (§11), the Draw Score per side (K2, L4), p_disp per side (= the prior inside
-// [0.01, 0.99] until M21's shifts, S12; ARCH §10.3), ETA50 per side (the grid int, 999 = "> 120 bars", na without a
+// bestUp / bestDn (Liq; §11), leadSide (§11), the Draw Score per side (K2, L4), p_disp per side (the prior plus M21's
+// OE50 shift of its bucket, inside [0.01, 0.99]; ARCH §10.3), ETA50 per side (the grid int, 999 = "> 120 bars", na without a
 // target; R-63) and the first-touch pair ftUp / ftNeither (§11, the last confirmed engine bar). H and its derived
 // constants are §02's.
 int   dsUp    = m17.dsUp
@@ -5789,6 +6253,33 @@ if barstate.islastconfirmedhistory or (barstate.islast and barstate.isconfirmed)
     if not na(bestUp) and not na(bestDn)
         ftUp      := f_raceH(m17.dUp, m17.dDn, SIGMA1, 0.0, H)
         ftNeither := 1.0 - ftUp - f_raceH(m17.dDn, m17.dUp, SIGMA1, 0.0, H)
+
+// ── M21 interfaces (BUILD_PLAN S12; ARCH §3.1 row 21, §10.3-§10.5): read-only, as of the last engine bar ──────────────
+// oeShift[7] (OE50 per bucket; f_shift returns 0 with the level learner Off), driftFired, calN / calDeff (the current
+// window after this bar's eviction, AC-4), the gate clauses of the last evaluation (ON tolerances) and k4On. Reach per
+// side (ARCH §13.6 Reach note, §10.5 S12-3): p_disp when that side's target exists, k4On holds and clause (g) holds for
+// b(d̃); else na; never K3. k4HalfUp / k4HalfDn: the K4 interval at the Reach value with n_b and deff of the last gate
+// evaluation (F-53), na where Reach is na. Nothing draws them at S12 (S17 adds the Reach plots and labels).
+array<float> oeShift = m21.shift
+bool  driftFired = m21.drift
+float calN       = m21.acc.get(CI_N)
+float calV       = f_calVar(m21.G, m21.Q.get(0), m21.Q.get(1), m21.Q.get(2), m21.acc.get(CI_S), calN)
+float calDeff    = f_calDeff(calV, m21.acc.get(CI_SV))
+bool  gateA      = m21.gA
+bool  gateC      = m21.gC
+bool  gateD      = m21.gD
+bool  gateE      = m21.gE
+bool  gateE2     = m21.gE2
+bool  gateF      = m21.gF
+bool  k4On       = f_isK4()
+int   bktUp      = na(bestUp) ? na : f_bucket(f_dt(m17.dUp))
+int   bktDn      = na(bestDn) ? na : f_bucket(f_dt(m17.dDn))
+bool  k4gUp      = not na(bktUp) and m21.k4G.get(nz(bktUp, 1) - 1)
+bool  k4gDn      = not na(bktDn) and m21.k4G.get(nz(bktDn, 1) - 1)
+float reachUp    = not na(bestUp) and k4On and k4gUp ? pDispUp : na
+float reachDn    = not na(bestDn) and k4On and k4gDn ? pDispDn : na
+float k4HalfUp   = f_calHalf(reachUp, m21.nbG.get(nz(bktUp, 1) - 1), m21.deffG)
+float k4HalfDn   = f_calHalf(reachDn, m21.nbG.get(nz(bktDn, 1) - 1), m21.deffG)
 
 // ── M03 / M08 / M18 interfaces: read-only views of the engine state as of the last engine bar ─────────────────────
 // s_str is a structure state, not a forecast (ARCH §3.1 row 18; MATH F-09: its 20-bar hit rate is 2.1-3.7 pp below
@@ -5815,7 +6306,8 @@ string regimeLbl = s16.lbl
 // NORMAL 3), not R-87's text codes 0-5 (S11 C6; the start-point checker's --cone-allowed default). nEffH is the
 // cone's n_eff of g_t (na while g is na); EM_H is in price (A·M_{H,g}, or the labelled model A·0.42156·√H while
 // emModel); M_Hg in ATR14 units; covHat the shown ĉ (na below the coverage n_eff 25); fqs is K1 0-100. coneQ(k, τ)
-// (§12) reads the last-bar cone table. M21 (S12), M22 (S13) and M23 (S14) read these; none recomputes a cone value.
+// (§12) reads the last-bar cone table. No module reads these in the engine: M21 takes no M20 input (ARCH §3.1 row 21)
+// and M22 / M23 are REMOVED by R-106.
 int   coneStatus = m20.st
 float nEffH      = na(m20.g) ? na : m20.nT / float(H)
 float EM_H       = m20.emH
@@ -5860,6 +6352,11 @@ if sweepAlert
 // state 7a (opt-in, OFF): the only alert from an unconfirmed bar, always starting with "PROVISIONAL" (ARCH §14, §15 rule 8)
 if sweepLive
     alert(sweepLiveMsg, alert.freq_once_per_bar)
+// The S12P probe stream (test hook, transient; ref_s12_calib.md §2.1; S19 / S20 decide its fate): one message per engine
+// bar with M21 events (R / X outcomes, then O shifts and Q gate on an update bar, then I issues), only while the Export
+// S12 Probe Stream input is on. Not a marker alert (R-106 removes those).
+if exportS12 and str.length(calMsg) > 0
+    alert("S12P|v1|" + str.tostring(bar_index) + "|" + calMsg, alert.freq_all)
 
 alertcondition(annNow, "New DOL Target Active", 'New DOL Target Active on {{ticker}} ({{interval}}): target {{plot("DOL Price")}} · price {{close}}')
 alertcondition(newIfvgEvent, "New iFVG Formed", 'New iFVG Formed on {{ticker}} ({{interval}}): an FVG was closed through and inverted · price {{close}}')
@@ -6087,13 +6584,9 @@ float dolDistOut  = na
 if not na(dolLv)
     dolPriceOut := dolLv.price
     dolDistOut  := dolLv.dAtr
-// Ledger hit rate: hits / graded DOL windows, a past record (type R, level L2: a count ratio, not a probability).
-// A ratio in [0, 1]: a percent sign may only come from f_fmtProb (ARCH §7.3 L-PCT).
-float hitOut = stN.get(0) > 0 ? stK.get(0) / stN.get(0) : na
 plot(dolPriceOut, "DOL Price", color = cAbove, display = display.data_window)
 // the shown DOL's distance d (L2), a measurement
 plot(dolDistOut, "DOL Dist ATR [L2]", color = cAbove, display = display.data_window, precision = 2)
-plot(hitOut, "Ledger hit rate [R]", color = cAbove, display = display.data_window, precision = 3)
 plot(sweptPx, "Swept DOL Price", color = cBelow, display = display.data_window)
 // ARCH §13.6 row 16: π as of the last engine bar, held on the unconfirmed bar (§4.3 V5; §20.2 R-49). A percentile
 // 0-100 of this chart's own history (L2 measurement), not a probability: no percent sign (ARCH §7.3 L-PCT).
@@ -6182,3 +6675,18 @@ plot(m20.cCov.size() + 1e3 * m20.nIn + 1e6 * m20.nBel + 1e9 * m20.nAbv, "PARITY 
 plot(EM_H, "PARITY S11 EM_H [L2]", color = cGhost, display = display.data_window)
 plot(M_Hg, "PARITY S11 M_Hg [L2]", color = cGhost, display = display.data_window)
 plot(fqs, "PARITY S11 fqs [K1·L4]", color = cGhost, display = display.data_window)
+// PARITY S12 (BUILD_PLAN S12 acceptance: ref_s12_calib.py check recomputes them from the exported probe stream; S20
+// removes them; the card's titles and tags). As of the last engine bar: the window's n, k = Σy, S = Σ(y − p̂) and the
+// between-block variance V (na while G < 2), p_disp per side and k4On (1 / 0); then G (closed blocks), the ring's block
+// count nBlk (<= B_max), the discards disc = late + 1000·HOLE, and deff = max(1, V / Σp̂(1 − p̂)) (na with V).
+plot(calN, "PARITY S12 n [L1]", color = cGhost, display = display.data_window)
+plot(m21.acc.get(CI_K), "PARITY S12 k [L1]", color = cGhost, display = display.data_window)
+plot(m21.acc.get(CI_S), "PARITY S12 S [L2]", color = cGhost, display = display.data_window)
+plot(calV, "PARITY S12 V [L2]", color = cGhost, display = display.data_window)
+plot(pDispUp, "PARITY S12 pDispUp [K3·L4]", color = cGhost, display = display.data_window)
+plot(pDispDn, "PARITY S12 pDispDn [K3·L4]", color = cGhost, display = display.data_window)
+plot(k4On ? 1 : 0, "PARITY S12 k4On [L4]", color = cGhost, display = display.data_window)
+plot(m21.G, "PARITY S12 G [L1]", color = cGhost, display = display.data_window)
+plot(m21.nBlk, "PARITY S12 nBlk [L1]", color = cGhost, display = display.data_window)
+plot(m21.late + 1000 * m21.hole, "PARITY S12 disc [L1]", color = cGhost, display = display.data_window)
+plot(calDeff, "PARITY S12 deff [L2]", color = cGhost, display = display.data_window)
