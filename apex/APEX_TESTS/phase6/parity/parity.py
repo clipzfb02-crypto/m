@@ -1,0 +1,1081 @@
+#!/usr/bin/env python3
+"""parity.py - Phase 6 gap G3: the SUT-P <-> SUT-R parity comparator (X-PAR, VP-C3, VP-C4, VP-R7).
+
+VALIDATION_PLAN (VP) §1.2 as amended by DEV-37, DEV-51 and DEV-56 (drawings), §3.1 VP-C3 (DEV-56/57: no M22/M23;
+dqCode per ARCH §20.2 R-106 item 12; the class-14 key), VP-C4, §3.2 VP-R7, §4.2 X-PAR and AC-3. It compares a PineTS
+run of SUT-P (run_stress.mjs result JSON or run_pinets.mjs output) with a SUT-R run (sutr_engine.run output, a
+run_python_ref.py result file, or a run_plain.py --dump file):
+
+  * integers, states, keys and flags exactly; floats within 1e-9 * max(1, |x_R|); na == na;
+  * dq / newMask / gateBits unpacked (R-106 item 12, R-73) and compared per subsystem or bit;
+  * alerts as multisets of (bar, message), plus (class, side, key) when both sides carry them (SUT-P carries them only
+    through the probe's alert mask / key plots, which are compared as M24 series);
+  * drawings as end-of-run object sets for the DOL-only list of DEV-56, after DEV-51's rules: hidden objects of a
+    fixed-count pool (na coordinates) are dropped, and a label styled above / below the bar is compared on
+    (x, yloc, text). Label text is cut to 80 characters on both sides (run_stress.mjs keeps 80).
+
+Every residual is classified: (c) "nine-digit comparison" when SUT-R re-run with sutr_engine.RAW_COMPARE reproduces
+SUT-P's value on that bar (DEV-51, ARCH §20.2 R-72), counted per module; (c) R-1...R-13 when the residual is named in
+a --residuals file (OT §5 register, DEV-37/38); (a), (b) or (d) only from a --residuals triage entry, because that is
+a judgement against ARCH, not a mechanical test. Anything else is "unclassified" and fails X-PAR (§1.2: only (c) may
+remain, and it must be named).
+
+Titles come from title_map_sutr.json (ARCH §13.6 and the run output; R-73: the comparison layer maps titles, never
+values). A title that the map names but the run lacks is a title-map miss, reported and never passed.
+
+Independence: SUT-R is imported read-only from apex/APEX_TESTS/phase6/ref (no bytecode written). This file never
+reads apex/APEX_ULTIMATE.pine or any .pine source.
+
+Modes (stdlib + the SUT-R import; $PY -I parity.py ...):
+  compare  --p P.json --r R.json [--r-raw RAW.json] [--candles C.json --scenario S.json] ...   one pair of runs
+  stress   --results DIR --manifest M.json --out OUT.json [--dry-run] [--tag-p T --tag-r T] [--only S01,...]
+           the runner plug-in (suite.json "parity"); SUT-R is re-run in process per scenario (records, alerts with
+           keys, drawings with roles, the M13 Phase A series for VP-R7), RAW_COMPARE lazily when residuals exist
+  vpc3     --reports A.json B.json ... --out OUT.json   VP-C3's dataset rule over per-dataset compare reports
+Exit codes (runner plug-in contract): 0 PASS, 1 FAIL, 3 NOT RUN / INCOMPLETE, 2 usage or input error.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import math
+import os
+import sys
+from collections import Counter
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+P6 = os.path.dirname(HERE)
+REF = os.path.join(P6, "ref")
+ROOT = os.path.normpath(os.path.join(P6, "..", "..", ".."))
+MAP_PATH = os.path.join(HERE, "title_map_sutr.json")
+SCHEMA = "p6-parity/1"
+TOL = 1e-9
+DRY_LABEL = "DRY RUN, not a Phase 6 result"
+C9 = "c:nine-digit comparison"
+REGISTER = tuple(f"R-{k}" for k in range(1, 14))           # OT §5 register R-1...R-13 (DEV-37)
+EXACT = ("int", "state", "flag", "key")
+SAMPLE = 5
+PASS, FAIL, NOT_RUN, INCOMPLETE, OOS = "PASS", "FAIL", "NOT RUN", "INCOMPLETE", "OUT OF SCOPE"
+
+
+class ParityError(RuntimeError):
+    """Bad input (exit 2)."""
+
+
+# =====================================================================================================================
+# 1. Values
+# =====================================================================================================================
+def nv(v: Any) -> Any:
+    """Normalise one exported value: None / NaN -> None (na), bool -> int, 'Inf' -> inf, lists -> tuples."""
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return int(v)
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return None if math.isnan(v) else v
+    if isinstance(v, str):
+        if v in ("Inf", "Infinity"):
+            return math.inf
+        if v in ("-Inf", "-Infinity"):
+            return -math.inf
+        try:
+            f = float(v)
+        except ValueError:
+            return v
+        return None if math.isnan(f) else f
+    if isinstance(v, (list, tuple)):
+        return tuple(nv(x) for x in v)
+    if hasattr(v, "item"):                                   # numpy scalar
+        return nv(v.item())
+    return v
+
+
+def same(kind: str, p: Any, r: Any) -> bool:
+    """§1.2: exact for int/state/flag/key, |p - r| <= 1e-9 * max(1, |r|) for floats, na == na."""
+    p, r = nv(p), nv(r)
+    if p is None or r is None:
+        return p is None and r is None
+    if isinstance(p, tuple) or isinstance(r, tuple) or isinstance(p, str) or isinstance(r, str):
+        return p == r
+    if kind == "float":
+        if math.isinf(p) or math.isinf(r):
+            return p == r
+        return abs(p - r) <= TOL * max(1.0, abs(r))
+    return float(p) == float(r)
+
+
+def jsonable(v: Any) -> Any:
+    v = nv(v)
+    if isinstance(v, tuple):
+        return [jsonable(x) for x in v]
+    if isinstance(v, float) and math.isinf(v):
+        return "Inf" if v > 0 else "-Inf"
+    return v
+
+
+def digit(v: Any, base: int, j: int) -> Any:
+    """Digit j (base 4: dq states, R-106 item 12) or bit j (base 2: newMask, gateBits) of a packed code; na stays na."""
+    v = nv(v)
+    if v is None or isinstance(v, (tuple, str)):
+        return v
+    if float(v) != int(v) or v < 0:
+        return ("not a packed code", v)
+    return (int(v) // base ** j) % base
+
+
+# =====================================================================================================================
+# 2. Runs (one side each)
+# =====================================================================================================================
+def read_json(path: str) -> Any:
+    op = gzip.open if path.endswith(".gz") else open
+    with op(path, "rt", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+class Side:
+    """One run: series by plot title and by SUT-R record name, alerts, end-of-run drawings, M13 Phase A series."""
+
+    def __init__(self, label: str, n: int, *, times: Optional[Sequence[Any]] = None,
+                 plots: Optional[Dict[str, list]] = None, records: Optional[Dict[str, list]] = None,
+                 alerts: Optional[list] = None, drawings: Optional[dict] = None, kind: str = "",
+                 meta: Optional[dict] = None, htf: Optional[Dict[str, list]] = None) -> None:
+        self.label, self.n, self.kind = label, int(n), kind
+        self.times = [int(t) for t in times] if times is not None else None
+        self.plots = dict(plots or {})
+        self.records = dict(records or {})
+        self.alerts = list(alerts) if alerts is not None else None
+        self.drawings = drawings
+        self.meta = dict(meta or {})
+        self.htf = dict(htf or {})
+        for name, col in list(self.plots.items()) + list(self.records.items()):
+            if len(col) != self.n:
+                raise ParityError(f"{label}: series {name!r} has {len(col)} values, the run has {self.n} bars")
+
+    def plot(self, title: Optional[str]) -> Optional[list]:
+        return self.plots.get(title) if title else None
+
+    def rec(self, name: Optional[str], title: Optional[str] = None) -> Optional[list]:
+        """SUT-R lookup: record field, else its plot title (run_python_ref files carry plots only)."""
+        if not name:
+            return None
+        if name in self.records:
+            return self.records[name]
+        if title and title in self.plots:
+            return self.plots[title]
+        return self.plots.get(name)
+
+
+def _candle_times(candles: Any) -> Optional[List[int]]:
+    if isinstance(candles, list) and candles and isinstance(candles[0], dict):
+        k = "openTime" if "openTime" in candles[0] else ("time" if "time" in candles[0] else None)
+        return [int(c[k]) for c in candles] if k else None
+    return None
+
+
+def side_from_engine(out: dict, label: str = "SUT-R", times: Optional[Sequence[int]] = None,
+                     htf: Optional[Dict[str, list]] = None) -> Side:
+    rec = out.get("records") or {}
+    n = len(next(iter(rec.values()))) if rec else len(next(iter((out.get("plots") or {"": []}).values())))
+    if times is None and isinstance(out.get("ohlc"), dict):
+        times = out["ohlc"].get("time")
+    alerts = out.get("alerts")
+    meta = dict(out.get("meta") or {})
+    kind = "sutr-dump" if "plots" not in out else "sutr-engine"
+    return Side(label, n, times=times, plots=out.get("plots"), records=rec, alerts=alerts,
+                drawings=out.get("drawings"), kind=kind, meta={k: meta.get(k) for k in ("sutr_version", "tf", "symbol",
+                                                                                         "mode", "H", "skip") if k in meta},
+                htf=htf)
+
+
+def load_side(src: Any, label: str, times: Optional[Sequence[int]] = None) -> Side:
+    """A run from a path or a dict: run_stress.mjs / run_python_ref.py result ('full'), sutr_engine.run output
+    ('records' + 'plots'), run_plain.py --dump ('records' + 'meta'), or run_pinets.mjs output ('plots' + 'times')."""
+    d = read_json(src) if isinstance(src, str) else src
+    if not isinstance(d, dict):
+        raise ParityError(f"{label}: not a run object")
+    if "full" in d:
+        f = d["full"] or {}
+        if not f.get("ok"):
+            raise ParityError(f"{label}: the full run failed: {(f.get('error') or {}).get('message', '?')[:200]}")
+        meta = {k: d.get(k) for k in ("id", "tag", "script", "script_sha256", "contract", "implementation", "pinets")}
+        return Side(label, len(f["times"]), times=f["times"], plots=f.get("plots"), alerts=f.get("alerts"),
+                    drawings=f.get("drawings"), kind="stress:" + str(d.get("implementation") or "pinets"), meta=meta)
+    if "records" in d:
+        return side_from_engine(d, label, times)
+    if "plots" in d and "times" in d:
+        return Side(label, len(d["times"]), times=d["times"], plots=d["plots"], alerts=d.get("alerts"),
+                    drawings=None, kind="pinets", meta=d.get("meta"))
+    raise ParityError(f"{label}: unknown run shape (keys {sorted(d)[:8]})")
+
+
+def align(P: Side, R: Side, warmup: int = 0) -> List[Tuple[int, int, int]]:
+    """(bar, i_P, i_R) for every compared bar: on common bar times when both sides carry times, else by index (equal
+    lengths required). bar = SUT-P's bar index. Bars before `warmup` (the declared warm-up, §1.2) are left out."""
+    if P.times is not None and R.times is not None:
+        ri = {t: j for j, t in enumerate(R.times)}
+        pairs = [(i, i, ri[t]) for i, t in enumerate(P.times) if t in ri]
+        if not pairs:
+            raise ParityError("the two runs share no bar time")
+    else:
+        if P.n != R.n:
+            raise ParityError(f"no bar times to align on and different lengths ({P.n} vs {R.n})")
+        pairs = [(i, i, i) for i in range(P.n)]
+    return [x for x in pairs if x[0] >= warmup]
+
+
+# =====================================================================================================================
+# 3. Title map
+# =====================================================================================================================
+def load_map(path: Optional[str] = None, overlay: Optional[str] = None,
+             p_titles: Optional[Dict[str, str]] = None) -> dict:
+    """The title map, optionally with an overlay (e.g. the temporary S11 one) and fixed SUT-P titles {id: title}
+    (contracts/apex.json once S20 fixes them; R-73)."""
+    m = read_json(path or MAP_PATH)
+    m = json.loads(json.dumps(m))
+    m["overlay"] = None
+    if overlay:
+        ov = (m.get("overlays") or {}).get(overlay)
+        if ov is None:
+            raise ParityError(f"no overlay {overlay!r} in the title map")
+        sel = []
+        for e in m["series"]:
+            if e["id"] in ov["p"]:
+                e = dict(e, p=ov["p"][e["id"]], p_fixed=False, overlay=overlay)
+                sel.append(e)
+            elif not ov.get("only"):
+                sel.append(e)
+        missing = set(ov["p"]) - {e["id"] for e in m["series"]}
+        if missing:
+            raise ParityError(f"overlay {overlay!r} names ids the map lacks: {sorted(missing)}")
+        m["series"] = sel
+        m["overlay"] = {"name": overlay, "alerts": ov.get("alerts", True), "drawings": ov.get("drawings", True),
+                        "about": ov.get("about", "")}
+    if p_titles:
+        ids = {e["id"] for e in m["series"]}
+        bad = set(p_titles) - ids
+        if bad:
+            raise ParityError(f"--p-titles names ids the map lacks: {sorted(bad)}")
+        m["series"] = [dict(e, p=p_titles[e["id"]], p_fixed=True) if e["id"] in p_titles else e for e in m["series"]]
+    return m
+
+
+def expand(entry: dict, unpack: dict) -> List[Tuple[dict, Any]]:
+    """(row, transform) per compared series: packed kinds become one exact row per digit / bit."""
+    k = entry["kind"]
+    if k in unpack:
+        u = unpack[k]
+        sub = "int" if u["base"] > 2 else "flag"
+        return [(dict(entry, id=f"{entry['id']}.{nm}", kind=sub, packed=k), (u["base"], j))
+                for j, nm in enumerate(u["names"])]
+    return [(entry, None)]
+
+
+def _apply(col: Optional[list], tf: Any) -> Optional[list]:
+    if col is None or tf is None:
+        return col
+    base, j = tf
+    return [digit(v, base, j) for v in col]
+
+
+# =====================================================================================================================
+# 4. Residual classes
+# =====================================================================================================================
+class Residuals:
+    """Named register cases and triage verdicts: {"named": [{"series", "bars" | "all", "register": "R-k", "note"}],
+    "triage": [{"series", "bars" | "all", "class": "a" | "b" | "d", "note"}]}. 'series' may be an id, an id prefix
+    ending in '*', "alerts" or "drawings"."""
+
+    def __init__(self, d: Optional[dict] = None) -> None:
+        d = d or {}
+        self.named, self.triage = [], []
+        for x in d.get("named") or []:
+            if x.get("register") not in REGISTER:
+                raise ParityError(f"named residual {x}: register must be one of R-1...R-13 (OT §5, DEV-37)")
+            self.named.append(x)
+        for x in d.get("triage") or []:
+            if x.get("class") not in ("a", "b", "d"):
+                raise ParityError(f"triage entry {x}: class must be a, b or d (c is mechanical or named)")
+            if not x.get("note"):
+                raise ParityError(f"triage entry {x}: a note citing ARCH is required")
+            self.triage.append(x)
+
+    @staticmethod
+    def _hit(x: dict, sid: str, bar: int) -> bool:
+        s = x.get("series", "")
+        ok = sid == s or (s.endswith("*") and sid.startswith(s[:-1]))
+        bars = x.get("bars", "all")
+        return ok and (bars == "all" or bar in bars)
+
+    def cls(self, sid: str, bar: int) -> Optional[str]:
+        for x in self.named:
+            if self._hit(x, sid, bar):
+                return "c:" + x["register"]
+        for x in self.triage:
+            if self._hit(x, sid, bar):
+                return x["class"]
+        return None
+
+
+def class_summary(counts: Dict[str, int]) -> str:
+    if not counts:
+        return "—"
+    return ", ".join(f"{k} ×{v}" for k, v in sorted(counts.items()))
+
+
+def only_c(counts: Dict[str, int]) -> bool:
+    return all(k.startswith("c:") for k in counts)
+
+
+# =====================================================================================================================
+# 5. Series
+# =====================================================================================================================
+def compare_series(P: Side, R: Side, tmap: dict, pairs: List[Tuple[int, int, int]], *, raw: Optional[Side] = None,
+                   res: Optional[Residuals] = None) -> List[dict]:
+    res = res or Residuals()
+    rows = []
+    for entry in tmap["series"]:
+        if entry.get("scope", "IN") != "IN":
+            rows.append({"id": entry["id"], "module": entry["module"], "kind": entry["kind"], "p": entry.get("p"),
+                         "r": entry.get("r"), "status": "out-of-scope", "verdict": OOS, "scope": entry["scope"]})
+            continue
+        for row, tf in expand(entry, tmap.get("unpack", {})):
+            rows.append(_series_row(P, R, row, tf, pairs, raw, res))
+    return rows
+
+
+def _series_row(P: Side, R: Side, e: dict, tf: Any, pairs, raw: Optional[Side], res: Residuals) -> dict:
+    out = {"id": e["id"], "module": e["module"], "kind": e["kind"], "p": e.get("p"), "r": e.get("r"),
+           "p_fixed": bool(e.get("p_fixed", False)), "vp_c3": bool(e.get("vp_c3", False))}
+    if e.get("overlay"):
+        out["overlay"] = e["overlay"]
+    if not e.get("r"):
+        return dict(out, status="no SUT-R field", verdict=NOT_RUN, note=e.get("note", ""))
+    rv = _apply(R.rec(e["r"], e.get("r_title")), tf)
+    if rv is None:
+        return dict(out, status="title-map miss (SUT-R)", verdict=NOT_RUN,
+                    note=f"SUT-R run has no field or plot {e['r']!r}")
+    if not e.get("p"):
+        return dict(out, status="no SUT-P title", verdict=NOT_RUN, note=e.get("note", "") or
+                    "no SUT-P plot title fixed for this output (R-73: probe titles come from contracts/apex.json, S20)")
+    pv = _apply(P.plot(e["p"]), tf)
+    if pv is None:
+        return dict(out, status="title-map miss (SUT-P)", verdict=NOT_RUN,
+                    note=f"SUT-P run has no plot titled {e['p']!r}")
+    kind = e["kind"]
+    diffs = [(b, i, j) for b, i, j in pairs if not same(kind, pv[i], rv[j])]
+    rawv = _apply(raw.rec(e["r"], e.get("r_title")), tf) if (raw is not None and diffs) else None
+    counts: Counter = Counter()
+    sample = []
+    for b, i, j in diffs:
+        c = C9 if (rawv is not None and same(kind, pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
+        counts[c] += 1
+        if len(sample) < SAMPLE:
+            sample.append([b, jsonable(pv[i]), jsonable(rv[j]), c])
+    n = len(pairs)
+    out.update(status="compared", n=n, agree=n - len(diffs), share=(n - len(diffs)) / n if n else None,
+               first=diffs[0][0] if diffs else None, last=diffs[-1][0] if diffs else None, ndiff=len(diffs),
+               classes=dict(counts), cls=class_summary(dict(counts)), sample=sample,
+               raw_checked=rawv is not None)
+    out["verdict"] = PASS if (n and only_c(counts)) else (FAIL if n else NOT_RUN)
+    if not n:
+        out["note"] = "no compared bar"
+    return out
+
+
+def unmapped_plots(P: Side, tmap: dict) -> List[str]:
+    used = {e.get("p") for e in tmap["series"]} | {e.get("p") for e in tmap.get("vp_r7", {}).get("series", [])}
+    return sorted(t for t in P.plots if t not in used)
+
+
+# =====================================================================================================================
+# 6. Alerts
+# =====================================================================================================================
+def _alert_tuples(side: Side, bar_of: Dict[int, int], keyed: bool) -> Counter:
+    c: Counter = Counter()
+    for a in side.alerts or []:
+        b = bar_of.get(int(a["bar"]))
+        if b is None:
+            continue
+        t = (b, str(a.get("message") or ""))
+        if keyed:
+            t = t + (nv(a.get("classes")), nv(a.get("keys")))
+        c[t] += 1
+    return c
+
+
+def compare_alerts(P: Side, R: Side, pairs, *, raw: Optional[Side] = None, res: Optional[Residuals] = None) -> dict:
+    """§1.2 alerts: identical multisets of (bar, message), with (class, side, key) when both sides export them."""
+    res = res or Residuals()
+    if P.alerts is None or R.alerts is None:
+        return {"status": "not exported", "verdict": NOT_RUN}
+    keyed = all("keys" in a for a in P.alerts) and all("keys" in a for a in R.alerts) and bool(P.alerts or R.alerts)
+    pb = {i: b for b, i, _ in pairs}
+    rb = {j: b for b, _, j in pairs}
+    cp, cr = _alert_tuples(P, pb, keyed), _alert_tuples(R, rb, keyed)
+    p_only, r_only = cp - cr, cr - cp
+    craw = _alert_tuples(raw, rb, keyed) if (raw is not None and raw.alerts is not None and (p_only or r_only)) else None
+    counts: Counter = Counter()
+    samples: Dict[str, list] = {"p_only": [], "r_only": []}
+    bars = []
+    for which, ms in (("p_only", p_only), ("r_only", r_only)):
+        for t, k in sorted(ms.items()):
+            if craw is not None and ((which == "p_only" and craw[t] >= cp[t]) or (which == "r_only" and craw[t] <= cp[t])):
+                c = C9
+            else:
+                c = res.cls("alerts", t[0]) or "unclassified"
+            counts[c] += k
+            bars.append(t[0])
+            if len(samples[which]) < SAMPLE:
+                samples[which].append([t[0], t[1][:160], c] + ([jsonable(t[2]), jsonable(t[3])] if keyed else []))
+    n_common = sum((cp & cr).values())
+    n = max(sum(cp.values()), sum(cr.values()))
+    return {"status": "compared", "keyed": keyed, "n_p": sum(cp.values()), "n_r": sum(cr.values()), "n_common": n_common,
+            "share": n_common / n if n else 1.0, "n_p_only": sum(p_only.values()), "n_r_only": sum(r_only.values()),
+            "first": min(bars) if bars else None, "last": max(bars) if bars else None, "classes": dict(counts),
+            "cls": class_summary(dict(counts)), "sample": samples,
+            "verdict": PASS if only_c(counts) else FAIL,
+            "note": "tuple (bar, message)" + (" + (classes, keys)" if keyed else
+                                              "; class/side/key compared through the M24 alertMask / alertKey series")}
+
+
+# =====================================================================================================================
+# 7. Drawings
+# =====================================================================================================================
+def _yloc(v: Any) -> str:
+    s = str(v or "price").lower().replace("yloc.", "")
+    if s.startswith("pr"):
+        return "price"
+    if s.startswith("ab") or s == "abovebar":
+        return "abovebar"
+    if s.startswith("be") or s.startswith("bl") or s == "belowbar":
+        return "belowbar"
+    return s
+
+
+def _x(v: Any, xloc: Any, tmap_: Optional[Dict[int, int]]) -> Any:
+    v = nv(v)
+    if v is None:
+        return None
+    if str(xloc or "").lower() in ("bt", "bar_time", "xloc.bar_time") and tmap_ is not None:
+        return tmap_.get(int(v), ("time", int(v)))
+    return int(v)
+
+
+def norm_drawings(dr: Optional[dict], *, times: Optional[Sequence[int]], roles_in: Optional[Iterable[str]],
+                  text_chars: int = 80) -> Tuple[List[tuple], List[tuple], int]:
+    """(kept, excluded-by-role, hidden-dropped) object tuples. DEV-51: hidden fixed-pool objects (na coordinates) are
+    dropped; labels above / below the bar compare on (x, yloc, text). Objects without a role (SUT-P) are all kept."""
+    roles_in = set(roles_in) if roles_in is not None else None
+    tix = {int(t): i for i, t in enumerate(times)} if times is not None else None
+    kept, excl, hidden = [], [], 0
+    dr = dr or {}
+
+    def put(o: dict, t: tuple) -> None:
+        role = o.get("role")
+        if role is not None and roles_in is not None and role not in roles_in:
+            excl.append(t)
+        else:
+            kept.append(t)
+
+    for o in dr.get("lines") or []:
+        t = ("line", _x(o.get("x1"), o.get("xloc"), tix), nv(o.get("y1")), _x(o.get("x2"), o.get("xloc"), tix), nv(o.get("y2")))
+        if None in t:
+            hidden += 1
+            continue
+        put(o, t)
+    for o in dr.get("boxes") or []:
+        t = ("box", _x(o.get("left"), o.get("xloc"), tix), nv(o.get("top")), _x(o.get("right"), o.get("xloc"), tix),
+             nv(o.get("bottom")))
+        if None in t:
+            hidden += 1
+            continue
+        put(o, t)
+    for o in dr.get("labels") or []:
+        yl = _yloc(o.get("yloc"))
+        x = _x(o.get("x"), o.get("xloc"), tix)
+        text = str(o.get("text") or "")[:text_chars]
+        y = nv(o.get("y")) if yl == "price" else None
+        if x is None or (yl == "price" and y is None):
+            hidden += 1
+            continue
+        put(o, ("label", x, yl, y, text))
+    for o in dr.get("polylines") or []:
+        pts = tuple((_x(p.get("index"), "bi", tix), nv(p.get("price"))) for p in (o.get("points") or []))
+        if not pts or all(p[1] is None for p in pts):
+            hidden += 1
+            continue
+        put(o, ("polyline", pts))
+    return kept, excl, hidden
+
+
+def _obj_same(a: Any, b: Any) -> bool:
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        return len(a) == len(b) and all(_obj_same(x, y) for x, y in zip(a, b))
+    if isinstance(a, float) or isinstance(b, float):
+        return same("float", a, b)
+    return a == b
+
+
+def _match(A: List[tuple], B: List[tuple]) -> Tuple[List[tuple], List[tuple]]:
+    """Greedy set matching with the float tolerance; returns (A-only, B-only)."""
+    left = list(B)
+    a_only = []
+    for a in A:
+        for k, b in enumerate(left):
+            if _obj_same(a, b):
+                del left[k]
+                break
+        else:
+            a_only.append(a)
+    return a_only, left
+
+
+def compare_drawings(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None,
+                     res: Optional[Residuals] = None) -> dict:
+    res = res or Residuals()
+    if P.drawings is None or R.drawings is None:
+        return {"status": "not exported", "verdict": NOT_RUN}
+    cfg = tmap.get("drawings", {})
+    roles = cfg.get("roles_in")
+    nch = int(cfg.get("label_text_chars", 80))
+    pk, _, ph = norm_drawings(P.drawings, times=P.times, roles_in=roles, text_chars=nch)
+    rk, rx, rh = norm_drawings(R.drawings, times=R.times, roles_in=roles, text_chars=nch)
+    p_only, r_only = _match(pk, rk)
+    p_only, _ = _match(p_only, rx)                     # SUT-P objects that equal an out-of-list SUT-R object
+    rawk = None
+    if raw is not None and raw.drawings is not None and (p_only or r_only):
+        rawk, _, _ = norm_drawings(raw.drawings, times=raw.times, roles_in=roles, text_chars=nch)
+    counts: Counter = Counter()
+    sample: Dict[str, list] = {"p_only": [], "r_only": []}
+    for which, objs in (("p_only", p_only), ("r_only", r_only)):
+        for o in objs:
+            c = None
+            if rawk is not None:
+                hit = not _match([o], rawk)[0]
+                c = C9 if (hit if which == "p_only" else not hit) else None
+            c = c or res.cls("drawings", o[1] if isinstance(o[1], int) else -1) or "unclassified"
+            counts[c] += 1
+            if len(sample[which]) < SAMPLE:
+                sample[which].append([jsonable(o)[:6] if o[0] == "polyline" else jsonable(o), c])
+    n_match = len(pk) - len(p_only)
+    n = max(len(pk), len(rk))
+    by_type = {t: {"p": sum(1 for o in pk if o[0] == t), "r": sum(1 for o in rk if o[0] == t)}
+               for t in ("line", "box", "label", "polyline")}
+    return {"status": "compared", "n_p": len(pk), "n_r": len(rk), "n_matched": n_match, "share": n_match / n if n else 1.0,
+            "n_p_only": len(p_only), "n_r_only": len(r_only), "hidden_dropped": {"p": ph, "r": rh},
+            "r_out_of_list": len(rx), "by_type": by_type, "classes": dict(counts), "cls": class_summary(dict(counts)),
+            "sample": sample, "verdict": PASS if only_c(counts) else FAIL,
+            "note": "DOL-only list (DEV-56) on SUT-R roles " + ", ".join(roles or []) + "; DEV-51 hidden/label rules"}
+
+
+# =====================================================================================================================
+# 8. VP-R7 (HTF reads)
+# =====================================================================================================================
+def new_from_time1(new: Sequence[Any], t1: Sequence[Any]) -> List[int]:
+    """Bars where the new-period flag disagrees with "the request's own time[1] changed" (ARCH §15 rule 3: bar 0 and an
+    na neighbour are never new)."""
+    bad = []
+    for i in range(len(new)):
+        a, b = nv(t1[i]), nv(t1[i - 1]) if i else None
+        want = int(a is not None and b is not None and a != b)
+        got = nv(new[i])
+        if (got or 0) != want:
+            bad.append(i)
+    return bad
+
+
+def compare_vp_r7(P: Side, R: Side, tmap: dict, pairs, *, raw: Optional[Side] = None,
+                  res: Optional[Residuals] = None) -> dict:
+    """R1-R6 values against SUT-R's [1]-shifted M13 aggregation (sutr_htf.series_m13), D checks counted on the bars
+    where SUT-R's D request starts a new period; new-period flags checked against time[1] on each side."""
+    res = res or Residuals()
+    cfg = tmap.get("vp_r7", {})
+    need = int(cfg.get("min_d_checks", 275))
+    if not R.htf:
+        return {"status": "no SUT-R M13 series (needs the in-process SUT-R run)", "verdict": NOT_RUN, "min_d_checks": need}
+    rows, internal = [], {}
+    byid = {e["id"]: e for e in cfg.get("series", [])}
+    for e in cfg.get("series", []):
+        rv = R.htf.get(e["r"])
+        row = {"id": e["id"], "kind": e["kind"], "r": e["r"], "p": e.get("p")}
+        if rv is None:
+            rows.append(dict(row, status="title-map miss (SUT-R)", verdict=NOT_RUN))
+            continue
+        if e.get("new_from") and e["new_from"] in byid:
+            t1 = R.htf.get(byid[e["new_from"]]["r"])
+            if t1 is not None:
+                internal[e["id"]] = len(new_from_time1(rv, t1))
+        pv = P.plot(e.get("p")) if e.get("p") else None
+        if pv is None:
+            rows.append(dict(row, status="no SUT-P title" if not e.get("p") else "title-map miss (SUT-P)", verdict=NOT_RUN))
+            continue
+        diffs = [(b, i, j) for b, i, j in pairs if not same(e["kind"], pv[i], rv[j])]
+        rawv = raw.htf.get(e["r"]) if (raw is not None and diffs) else None
+        counts: Counter = Counter()
+        for b, i, j in diffs:
+            c = C9 if (rawv is not None and same(e["kind"], pv[i], rawv[j])) else (res.cls(e["id"], b) or "unclassified")
+            counts[c] += 1
+        rows.append(dict(row, status="compared", n=len(pairs), ndiff=len(diffs), first=diffs[0][0] if diffs else None,
+                         last=diffs[-1][0] if diffs else None, classes=dict(counts), cls=class_summary(dict(counts)),
+                         verdict=PASS if all(k == "c:R-1" for k in counts) else FAIL))   # VP-R7: named R-1 only
+    dnew = R.htf.get("m13_pdNew")
+    n_d = sum(1 for b, _, j in pairs if dnew is not None and (nv(dnew[j]) or 0) == 1)
+    p_new_bad = {}
+    for e in cfg.get("series", []):
+        if e.get("new_from") and e.get("p") and byid.get(e["new_from"], {}).get("p"):
+            pn, pt = P.plot(e["p"]), P.plot(byid[e["new_from"]]["p"])
+            if pn is not None and pt is not None:
+                p_new_bad[e["id"]] = len(new_from_time1(pn, pt))
+    compared = [r for r in rows if r["status"] == "compared"]
+    if any(r["verdict"] == FAIL for r in compared) or any(internal.values()) or any(p_new_bad.values()):
+        verdict = FAIL
+    elif len(compared) < len(rows):
+        verdict = NOT_RUN
+    elif n_d < need:
+        verdict = INCOMPLETE
+    else:
+        verdict = PASS
+    return {"status": "compared" if compared else "SUT-R side only", "rows": rows, "d_checks": n_d, "min_d_checks": need,
+            "d_checks_ok": n_d >= need, "sutr_new_vs_time1_violations": internal, "sutp_new_vs_time1_violations": p_new_bad,
+            "n_compared_rows": len(compared), "n_rows": len(rows), "verdict": verdict,
+            "note": "0 mismatches outside named R-1 cases (VP §3.2); a mismatch is passed only when named R-1 in --residuals"}
+
+
+# =====================================================================================================================
+# 9. One comparison
+# =====================================================================================================================
+def verdict_of(parts: Iterable[str]) -> str:
+    parts = [p for p in parts if p != OOS]
+    if any(p == FAIL for p in parts):
+        return FAIL
+    if parts and all(p == PASS for p in parts):
+        return PASS
+    return INCOMPLETE if any(p == PASS for p in parts) else NOT_RUN
+
+
+def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, raw_fn=None, res: Optional[Residuals] = None,
+                 warmup: int = 0, label: str = "", dataset: Optional[str] = None, dry: bool = False) -> dict:
+    """Compare two runs. `raw` (or `raw_fn()`, called only when residuals exist) is SUT-R re-run with RAW_COMPARE."""
+    res = res or Residuals()
+    pairs = align(P, R, warmup)
+    rows = compare_series(P, R, tmap, pairs, res=res)
+    ov = tmap.get("overlay") or {}
+    alerts = compare_alerts(P, R, pairs, res=res) if ov.get("alerts", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
+    draw = compare_drawings(P, R, tmap, res=res) if ov.get("drawings", True) else {"status": "skipped by overlay", "verdict": NOT_RUN}
+    residual = any(r.get("ndiff") for r in rows) or alerts.get("n_p_only") or alerts.get("n_r_only") \
+        or draw.get("n_p_only") or draw.get("n_r_only")
+    if residual and raw is None and raw_fn is not None:
+        raw = raw_fn()
+    if residual and raw is not None:                    # the DEV-51 class (c) re-run: re-compare with RAW_COMPARE
+        rows = compare_series(P, R, tmap, pairs, raw=raw, res=res)
+        if alerts.get("status") == "compared":
+            alerts = compare_alerts(P, R, pairs, raw=raw, res=res)
+        if draw.get("status") == "compared":
+            draw = compare_drawings(P, R, tmap, raw=raw, res=res)
+    r7 = compare_vp_r7(P, R, tmap, pairs, raw=raw, res=res) if not ov else {"status": "skipped by overlay", "verdict": NOT_RUN}
+    c9 = Counter()
+    for r in rows:
+        if r.get("classes", {}).get(C9):
+            c9[r["module"]] += r["classes"][C9]
+    in_rows = [r for r in rows if r["verdict"] != OOS]
+    modules: Dict[str, dict] = {}
+    for r in in_rows:
+        if not r.get("vp_c3"):
+            continue
+        m = modules.setdefault(r["module"], {"outputs": [], "verdicts": []})
+        m["outputs"].append(r["id"])
+        m["verdicts"].append(r["verdict"])
+    for m in modules.values():
+        m["verdict"] = verdict_of(m["verdicts"])
+        del m["verdicts"]
+    xpar = verdict_of([r["verdict"] for r in in_rows] + [alerts["verdict"], draw["verdict"]])
+    return {"schema": SCHEMA, "label": DRY_LABEL if dry else "", "run": label, "dataset": dataset,
+            "p": {"kind": P.kind, "n": P.n, **{k: v for k, v in P.meta.items() if v is not None}},
+            "r": {"kind": R.kind, "n": R.n, **{k: v for k, v in R.meta.items() if v is not None}},
+            "raw_rerun": raw is not None, "overlay": ov.get("name"), "warmup": warmup,
+            "bars": {"compared": len(pairs), "first": pairs[0][0] if pairs else None, "last": pairs[-1][0] if pairs else None},
+            "series": rows, "alerts": alerts, "drawings": draw, "vp_r7": r7, "unmapped_p_plots": unmapped_plots(P, tmap),
+            "c_nine_digit_per_module": dict(c9), "modules": modules, "x_par": xpar,
+            "sutr_checks": sutr_self_checks(R)}
+
+
+def sutr_self_checks(R: Side) -> dict:
+    """SUT-R facts the comparison depends on (class (b) candidates, never silently passed)."""
+    out = {}
+    dq = R.rec("dqCode")
+    if dq is not None:
+        bad = [i for i, v in enumerate(dq) if nv(v) is not None and digit(v, 4, 2) not in (0, None)]
+        out["dq_slot2_nonzero_bars"] = len(bad)
+        if bad:
+            out["dq_slot2_note"] = ("SUT-R packs a non-zero state at j = 2 (its 'costs' slot, sutr_types.DQ_SUBSYSTEMS); "
+                                    "R-106 item 12 / DEV-57 put chart type there (0 offline): class (b) candidate (G4)")
+    return out
+
+
+# =====================================================================================================================
+# 10. SUT-R in process (read-only import)
+# =====================================================================================================================
+def _sutr():
+    sys.dont_write_bytecode = True
+    if REF not in sys.path:
+        sys.path.insert(0, REF)
+    import sutr_engine  # noqa: E402
+    return sutr_engine
+
+
+def load_candles(path: str) -> list:
+    rows = read_json(path)
+    for r in rows:
+        if r.get("volume") is None:
+            r["volume"] = float("nan")
+    return rows
+
+
+def sutr_side(candles: list, scenario: Optional[dict], *, raw: bool = False, htf: bool = True, label: str = "SUT-R") -> Side:
+    E = _sutr()
+    sc = dict(scenario or {})
+    if raw:
+        sc.update(E.RAW_COMPARE)
+    out = E.run(candles, sc)
+    series = None
+    if htf:
+        import sutr_htf  # noqa: E402
+        ctx = E.build_context(candles, sc, True, None, E.Registry(None, None))
+        series = {k: [float(x) for x in v] for k, v in sutr_htf.series_m13(ctx).items()}
+    s = side_from_engine(out, label + (" RAW_COMPARE" if raw else ""), _candle_times(candles), htf=series)
+    return s
+
+
+# =====================================================================================================================
+# 11. Reports
+# =====================================================================================================================
+def _fmt(v: Any) -> str:
+    if v is None:
+        return "—"
+    if isinstance(v, float):
+        return f"{v:.4f}"
+    return str(v)
+
+
+def md_report(reports: List[dict], families: Optional[dict] = None, title: str = "Parity report") -> str:
+    L = [f"# {title}", ""]
+    if reports and reports[0].get("label"):
+        L += [f"**{reports[0]['label']}**", ""]
+    if families:
+        L += ["| family | status |", "|---|---|"] + [f"| {k} | {v} |" for k, v in families.items()] + [""]
+    for rep in reports:
+        L += [f"## {rep['run']}" + (f" ({rep['dataset']})" if rep.get("dataset") else ""), ""]
+        L.append(f"- SUT-P: {rep['p'].get('kind')} {rep['p'].get('script', '') or ''} · SUT-R: {rep['r'].get('kind')} "
+                 f"{rep['r'].get('sutr_version', '') or ''} · overlay: {rep.get('overlay') or '—'} · warm-up {rep['warmup']} · "
+                 f"bars compared {rep['bars']['compared']} ({rep['bars']['first']}-{rep['bars']['last']}) · RAW_COMPARE "
+                 f"re-run: {'yes' if rep['raw_rerun'] else 'no'} · X-PAR: **{rep['x_par']}**")
+        L += ["", "| series | module | kind | status | agreement | first diff | last diff | class |", "|---|---|---|---|---|---|---|---|"]
+        oos = []
+        for r in rep["series"]:
+            if r["verdict"] == OOS:
+                oos.append(r["id"])
+                continue
+            share = f"{100 * r['share']:.2f}% ({r['agree']}/{r['n']})" if r.get("status") == "compared" and r.get("n") else "—"
+            st = r["status"] if r["status"] != "compared" else r["verdict"]
+            L.append(f"| {r['id']} | {r['module']} | {r['kind']} | {st} | {share} | {_fmt(r.get('first'))} | "
+                     f"{_fmt(r.get('last'))} | {r.get('cls', '—')} |")
+        a, d = rep["alerts"], rep["drawings"]
+        L.append("")
+        if a.get("status") == "compared":
+            L.append(f"- Alerts ({a['note']}): SUT-P {a['n_p']}, SUT-R {a['n_r']}, common {a['n_common']} "
+                     f"({100 * a['share']:.2f}%); P-only {a['n_p_only']}, R-only {a['n_r_only']}; first/last differing bar "
+                     f"{_fmt(a['first'])}/{_fmt(a['last'])}; class {a['cls']} → **{a['verdict']}**")
+        else:
+            L.append(f"- Alerts: {a['status']} ({a['verdict']})")
+        if d.get("status") == "compared":
+            L.append(f"- Drawings ({d['note']}): SUT-P {d['n_p']}, SUT-R {d['n_r']} (+{d['r_out_of_list']} outside the "
+                     f"list), matched {d['n_matched']} ({100 * d['share']:.2f}%); P-only {d['n_p_only']}, R-only "
+                     f"{d['n_r_only']}; hidden dropped {d['hidden_dropped']}; class {d['cls']} → **{d['verdict']}**")
+        else:
+            L.append(f"- Drawings: {d['status']} ({d['verdict']})")
+        r7 = rep["vp_r7"]
+        if r7.get("rows") is not None:
+            L.append(f"- VP-R7: {r7['n_compared_rows']}/{r7['n_rows']} R1-R6 series compared; D checks {r7['d_checks']} "
+                     f"(need ≥ {r7['min_d_checks']}); SUT-R new-vs-time[1] violations {sum(r7['sutr_new_vs_time1_violations'].values())}"
+                     f" → **{r7['verdict']}**")
+        else:
+            L.append(f"- VP-R7: {r7.get('status')} ({r7.get('verdict')})")
+        if rep.get("c_nine_digit_per_module"):
+            L.append(f"- Class (c) nine-digit comparison per module: {rep['c_nine_digit_per_module']}")
+        if rep.get("sutr_checks", {}).get("dq_slot2_note"):
+            L.append(f"- SUT-R check: {rep['sutr_checks']['dq_slot2_note']} ({rep['sutr_checks']['dq_slot2_nonzero_bars']} bars)")
+        if rep.get("unmapped_p_plots"):
+            L.append(f"- SUT-P plots with no map entry ({len(rep['unmapped_p_plots'])}): " + ", ".join(rep["unmapped_p_plots"]))
+        if oos:
+            L.append(f"- Out of scope (DEV-56, never counted): {', '.join(oos)}")
+        if rep.get("notes"):
+            L += [f"- Note: {x}" for x in rep["notes"]]
+        L.append("")
+    return "\n".join(L) + "\n"
+
+
+def write_out(path: str, obj: dict, md: str) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, indent=1, ensure_ascii=False, default=jsonable)
+    with open(os.path.splitext(path)[0] + ".md", "w", encoding="utf-8") as fh:
+        fh.write(md)
+
+
+def exit_code(families: Dict[str, str]) -> int:
+    v = list(families.values())
+    if any(x == FAIL for x in v):
+        return 1
+    if v and all(x == PASS for x in v):
+        return 0
+    return 3
+
+
+# =====================================================================================================================
+# 12. VP-C3 dataset rule
+# =====================================================================================================================
+VPC3_DATASETS = ("NQ_1h", "ES_5m", "GC_1h", "BTC_1h")
+
+
+def vpc3(reports: List[dict]) -> dict:
+    """VP-C3: §1.2 parity on ≥ 2 datasets per output, on every dataset for the M17 outputs (DEV-56: no M22/M23)."""
+    per: Dict[str, dict] = {}
+    for rep in reports:
+        ds = rep.get("dataset")
+        for r in rep["series"]:
+            if not r.get("vp_c3") or r["verdict"] == OOS:
+                continue
+            o = per.setdefault(r["id"], {"module": r["module"], "pass": [], "fail": [], "not_run": []})
+            key = {PASS: "pass", FAIL: "fail"}.get(r["verdict"], "not_run")
+            o[key].append(ds)
+    for oid, o in per.items():
+        need = set(VPC3_DATASETS) if o["module"] == "M17" else None
+        ok = set(o["pass"]) & set(VPC3_DATASETS)
+        if o["fail"]:
+            o["verdict"] = FAIL
+        elif (need and ok >= need) or (not need and len(ok) >= 2):
+            o["verdict"] = PASS
+        else:
+            o["verdict"] = NOT_RUN if not ok else INCOMPLETE
+    mods: Dict[str, str] = {}
+    for o in per.values():
+        mods.setdefault(o["module"], [])
+        mods[o["module"]].append(o["verdict"])        # type: ignore[attr-defined]
+    return {"outputs": per, "modules": {m: verdict_of(v) for m, v in mods.items()},
+            "verdict": verdict_of([o["verdict"] for o in per.values()]) if per else NOT_RUN,
+            "datasets": sorted({rep.get("dataset") for rep in reports if rep.get("dataset")})}
+
+
+# =====================================================================================================================
+# 13. CLI
+# =====================================================================================================================
+def _tag_pairs(results: str, tag_p: Optional[str], tag_r: Optional[str]) -> List[Tuple[str, str]]:
+    if tag_p:
+        return [(tag_p, tag_r or ("apex_py" + tag_p[4:] if tag_p.startswith("apex") else tag_p + "_py"))]
+    if not os.path.isdir(results):
+        return []
+    out = []
+    for d in sorted(os.listdir(results)):
+        if d.startswith("apex") and not d.startswith("apex_py") and os.path.isdir(os.path.join(results, d)):
+            out.append((d, "apex_py" + d[4:]))
+    return out
+
+
+def cmd_stress(a: argparse.Namespace) -> int:
+    tmap = load_map(a.map, a.overlay, _p_titles(a.p_titles))
+    res = Residuals(read_json(a.residuals) if a.residuals else None)
+    man = read_json(a.manifest)
+    data_dir = os.path.dirname(os.path.abspath(a.manifest))
+    outd = os.path.dirname(os.path.dirname(os.path.abspath(a.out))) if a.out else None
+    only = [s for s in (a.only or "").split(",") if s]
+    pairs = _tag_pairs(a.results, a.tag_p, a.tag_r)
+    notes: List[str] = []
+    reports: List[dict] = []
+    verdicts_same: Dict[str, bool] = {}
+    if not pairs or not any(os.path.isdir(os.path.join(a.results, p)) for p, _ in pairs):
+        notes.append(f"no SUT-P stress results under {a.results} (tags apex*: the SUT-P stress stage needs "
+                     "contracts/apex.json, G12); nothing compared")
+    for tp, tr in pairs:
+        pdir = os.path.join(a.results, tp)
+        if not os.path.isdir(pdir):
+            notes.append(f"{tp}: no results directory")
+            continue
+        mpath = os.path.join(outd, "manifests", tr + ".json") if outd else None
+        m = read_json(mpath) if (mpath and os.path.isfile(mpath)) else man
+        scen = {s["id"]: s for s in m["scenarios"]}
+        ids = sorted(f[:-5] for f in os.listdir(pdir) if f.endswith(".json") and f[:-5] in scen)
+        if only:
+            ids = [i for i in ids if any(i.startswith(o) for o in only)]
+        if a.dry_run:
+            drop = [i for i in ids if str(scen[i].get("source", "")).lower() != "synthetic"]
+            if drop:
+                notes.append(f"dry run: {', '.join(drop)} skipped (manifest source not 'synthetic')")
+            ids = [i for i in ids if i not in drop]
+        for sid in ids:
+            sc = scen[sid]
+            try:
+                P = load_side(os.path.join(pdir, sid + ".json"), f"SUT-P {tp}/{sid}")
+            except ParityError as e:
+                notes.append(f"{tp}/{sid}: {e}")
+                reports.append({"run": f"{tp}/{sid}", "error": str(e), "x_par": FAIL, "series": [], "alerts": {},
+                                "drawings": {}, "vp_r7": {}})
+                continue
+            candles = load_candles(os.path.join(data_dir, sc["files"]["json"]))
+            R = sutr_side(candles, sc)
+            rfile = os.path.join(a.results, tr, sid + ".json")
+            rep_notes = []
+            if os.path.isfile(rfile):
+                try:
+                    Rf = load_side(rfile, f"SUT-R file {tr}/{sid}")
+                    bad = [t for t, v in Rf.plots.items() if t in R.plots and
+                           any(not same("float", x, y) for x, y in zip(v, R.plots[t]))]
+                    rep_notes.append(f"SUT-R result file {tr}/{sid}.json " + ("matches the in-process re-run" if not bad else
+                                     f"DIFFERS from the in-process re-run on {len(bad)} plots (version skew?): {bad[:4]}"))
+                except ParityError as e:
+                    rep_notes.append(f"SUT-R result file unreadable: {e}")
+            warm = a.warmup if a.warmup is not None else _contract_warmup(P)
+            rep = compare_runs(P, R, tmap, raw_fn=lambda c=candles, s=sc: sutr_side(c, s, raw=True), res=res, warmup=warm,
+                               label=f"{tp} vs SUT-R / {sid}", dry=a.dry_run)
+            rep["notes"] = rep_notes
+            reports.append(rep)
+            sp, sr = os.path.join(a.results, tp, "summary.json"), os.path.join(a.results, tr, "summary.json")
+            if os.path.isfile(sp) and os.path.isfile(sr):
+                vp, vr = read_json(sp)["results"].get(sid, {}), read_json(sr)["results"].get(sid, {})
+                verdicts_same[f"{tp}/{sid}"] = {k: v.get("status") for k, v in vp.items()} == {k: v.get("status") for k, v in vr.items()}
+    xs = [r["x_par"] for r in reports]
+    vpc4_bar = verdict_of(xs) if xs else NOT_RUN
+    if verdicts_same and not all(verdicts_same.values()):
+        vpc4 = FAIL
+    elif vpc4_bar == PASS and not verdicts_same:
+        vpc4 = INCOMPLETE                                  # per-bar parity alone; check_stress verdicts not both present
+    else:
+        vpc4 = vpc4_bar
+    r7s = [r["vp_r7"].get("verdict", NOT_RUN) for r in reports if r.get("vp_r7")]
+    fam = {"X-PAR": verdict_of(xs) if xs else NOT_RUN, "VP-C4": vpc4,
+           "VP-R7": verdict_of(r7s) if r7s else NOT_RUN,
+           "VP-C3": NOT_RUN}
+    notes.append("VP-C3 is decided on NQ 1h, ES 5m, GC 1h and BTC 1h dataset runs (`parity.py vpc3`), not on the stress suite")
+    obj = {"schema": SCHEMA, "label": DRY_LABEL if a.dry_run else "", "families": fam, "verdicts_identical": verdicts_same,
+           "notes": notes, "runs": reports}
+    if a.out:
+        write_out(a.out, obj, md_report(reports, fam, "Parity (G3) · stress" + (" · " + DRY_LABEL if a.dry_run else "")) +
+                  "\n" + "\n".join(f"- {x}" for x in notes) + "\n")
+    print(json.dumps({"families": fam, "runs": len(reports), "notes": notes[:6]}, ensure_ascii=False))
+    return exit_code(fam)
+
+
+def _contract_warmup(P: Side) -> int:
+    c = P.meta.get("contract")
+    if c and os.path.isfile(c):
+        try:
+            return int(read_json(c).get("warmup") or 0)
+        except (ValueError, OSError, json.JSONDecodeError):
+            return 0
+    return 0
+
+
+def _p_titles(path: Optional[str]) -> Optional[Dict[str, str]]:
+    if not path:
+        return None
+    d = read_json(path)
+    d = d.get("parity_titles", d)
+    if not isinstance(d, dict):
+        raise ParityError("--p-titles: expected {id: title} or {'parity_titles': {id: title}}")
+    return d
+
+
+def cmd_compare(a: argparse.Namespace) -> int:
+    tmap = load_map(a.map, a.overlay, _p_titles(a.p_titles))
+    res = Residuals(read_json(a.residuals) if a.residuals else None)
+    candles = load_candles(a.candles) if a.candles else None
+    sc = read_json(a.scenario) if a.scenario else None
+    P = load_side(a.p, "SUT-P")
+    if a.r:
+        R = load_side(a.r, "SUT-R", times=_candle_times(candles) if candles else None)
+    elif candles is not None:
+        R = sutr_side(candles, sc)
+    else:
+        raise ParityError("compare needs --r or --candles (to run SUT-R in process)")
+    raw = load_side(a.r_raw, "SUT-R RAW_COMPARE") if a.r_raw else None
+    raw_fn = (lambda: sutr_side(candles, sc, raw=True)) if (raw is None and candles is not None) else None
+    rep = compare_runs(P, R, tmap, raw=raw, raw_fn=raw_fn, res=res, warmup=a.warmup or 0, label=a.label or "compare",
+                       dataset=a.dataset, dry=a.dry_run)
+    fam = {"X-PAR": rep["x_par"], "VP-R7": rep["vp_r7"].get("verdict", NOT_RUN)}
+    if a.out:
+        write_out(a.out, {"schema": SCHEMA, "families": fam, "runs": [rep]}, md_report([rep], fam))
+    print(json.dumps({"families": fam, "series_fail": [r["id"] for r in rep["series"] if r["verdict"] == FAIL][:10]},
+                     ensure_ascii=False))
+    return exit_code(fam)
+
+
+def cmd_vpc3(a: argparse.Namespace) -> int:
+    reps = []
+    for p in a.reports:
+        d = read_json(p)
+        reps += d.get("runs", [d])
+    v = vpc3(reps)
+    fam = {"VP-C3": v["verdict"]}
+    if a.out:
+        L = ["# VP-C3 (module parity, DEV-56/57)", "", f"Datasets: {', '.join(v['datasets']) or '—'}", "",
+             "| output | module | pass | fail | not run | verdict |", "|---|---|---|---|---|---|"]
+        for oid, o in sorted(v["outputs"].items(), key=lambda x: (x[1]["module"], x[0])):
+            L.append(f"| {oid} | {o['module']} | {', '.join(o['pass'])} | {', '.join(o['fail'])} | "
+                     f"{', '.join(str(x) for x in o['not_run'])} | {o['verdict']} |")
+        write_out(a.out, {"schema": SCHEMA, "families": fam, "vpc3": v}, "\n".join(L) + "\n")
+    print(json.dumps({"families": fam, "modules": v["modules"]}, ensure_ascii=False))
+    return exit_code(fam)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("mode", nargs="?", choices=("compare", "stress", "vpc3"), help="default: stress when --results is given")
+    ap.add_argument("--map", default=None, help="title map (default parity/title_map_sutr.json)")
+    ap.add_argument("--overlay", default=None, help="title-map overlay, e.g. S11 (dry run only)")
+    ap.add_argument("--p-titles", default=None, help="JSON {id: SUT-P title} (or contracts/apex.json with parity_titles)")
+    ap.add_argument("--residuals", default=None, help="JSON with named register cases and triage verdicts")
+    ap.add_argument("--warmup", type=int, default=None)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--dry-run", action="store_true", help=f"synthetic scenarios only; output labelled '{DRY_LABEL}'")
+    # stress
+    ap.add_argument("--results", default=None)
+    ap.add_argument("--manifest", default=os.path.join(ROOT, "apex", "validation", "stress", "out", "manifest.json"))
+    ap.add_argument("--tag-p", default=None)
+    ap.add_argument("--tag-r", default=None)
+    ap.add_argument("--only", default=None)
+    # compare
+    ap.add_argument("--p", default=None)
+    ap.add_argument("--r", default=None)
+    ap.add_argument("--r-raw", default=None)
+    ap.add_argument("--candles", default=None)
+    ap.add_argument("--scenario", default=None)
+    ap.add_argument("--dataset", default=None)
+    ap.add_argument("--label", default=None)
+    # vpc3
+    ap.add_argument("--reports", nargs="*", default=None)
+    return ap
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    a = build_parser().parse_args(argv)
+    mode = a.mode or ("stress" if a.results else ("vpc3" if a.reports else "compare"))
+    try:
+        if mode == "stress":
+            if not a.results:
+                raise ParityError("stress needs --results")
+            return cmd_stress(a)
+        if mode == "vpc3":
+            return cmd_vpc3(a)
+        if not a.p:
+            raise ParityError("compare needs --p")
+        return cmd_compare(a)
+    except ParityError as e:
+        print(f"parity: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
