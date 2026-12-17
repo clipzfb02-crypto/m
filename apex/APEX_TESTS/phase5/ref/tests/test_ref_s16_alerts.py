@@ -12,12 +12,15 @@ Groups:
     event, tier B ignored), 14 (EMPTY list once, current list never, re-degrade, WARMING->DEGRADED, no
     DEGRADED->BLOCKED, price/feed never), 15;
   5 R-111 non-standard chart gating; messages (the class 8 worked example exactly, the string scan and planted
-    faults, the dq suffix, bundle order and toggles); check_records; the CLI;
+    faults, the dq suffix, bundle order and toggles); check_records; the CLI; the verifier fixes of the scan (no
+    "edge" at all, provisional messages scanned, one bundled alert() per bar, alert frequencies, alertcondition
+    placeholders);
   6 real data: DEV-58's simulator numbers on the S10 T5 probe runs (skipped when the run files are absent).
 Run: $SP/apexvenv/bin/python -I -m unittest discover -s apex/APEX_TESTS/phase5/ref/tests -p 'test_ref_s16*'
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import json
@@ -537,7 +540,11 @@ class TestMessages(unittest.TestCase):
         for msg, why in bad.items():
             probs = A.check_message(msg, 8)
             self.assertTrue(any(why.strip("'") in p for p in probs), (msg, probs))
-        self.assertEqual(A.check_message(ok + " · not an edge", 8), [])      # an allowed negation
+        # verifier fix V1: no "edge" at all in a message (card L715 "finds no "edge""; R-106 item 6 "never "edge"
+        # wording"); lint_apex.sh's negations govern source strings, not messages
+        for neg in (" · not an edge", " · no edge", " · no measured edge", " · zero-edge", " · range edges"):
+            self.assertTrue(any("edge" in p for p in A.check_message(ok + neg, 8)), neg)
+        self.assertEqual(A.check_message(ok.replace("NY PM low", "hedge ledger low"), 8), [])   # not the word
         self.assertTrue(A.check_message(ok, 8, expected_suffix="◐ event risk unknown [L1]"))
         self.assertTrue(A.check_message(ok + " · ◐ event risk unknown [L1]", 8, expected_suffix=None))
         self.assertEqual(A.check_message(ok + " · ◐ event risk unknown [L1]", 8,
@@ -676,6 +683,75 @@ class TestRecordsAndCLI(unittest.TestCase):
                 json.dump([[0, 9, 1, "k"], [5, 9, 1, "k"]], fh)
             p = subprocess.run([py, "-I", script, "check-records", "--records", recs], capture_output=True, text=True)
             self.assertEqual(p.returncode, 1)
+
+
+class TestScanVerifierFixes(unittest.TestCase):
+    """Verifier fixes V2-V4 of scan_harness (2026-12-17): provisional messages are scanned, X-ALERT's one bundled
+    alert() per bar and the alert frequencies are checked, and alertcondition placeholders name surviving titles."""
+
+    B8 = ("APEX DOL ▼ new target · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 · 1.8 ATR [L2] · "
+          "not a trade signal")
+    PROV = "PROVISIONAL APEX DOL ▼ sweep · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 [L3] · not a trade signal"
+
+    def _scan(self, alerts):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "h.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"plots": {}, "times": [], "alerts": alerts}, fh)
+            return A.scan_harness(path)
+
+    def _al(self, msg, bi, freq="once_per_bar_close", typ="alert"):
+        return {"type": typ, "message": msg, "bar_index": bi, "freq": freq}
+
+    def test_v2_provisional_messages_are_scanned(self):
+        ok = self._scan([self._al(self.B8, 1), self._al(self.PROV, 2, "once_per_bar")])
+        self.assertTrue(ok["pass"], ok["examples"])
+        self.assertEqual((ok["provisional"], ok["messages"]), (1, 2))
+        self.assertEqual(A.check_message(self.PROV, None, names_target=True, provisional=True), [])
+        for bad_msg, why in ((self.PROV.replace(" · not a trade signal", ""), "not a trade signal"),
+                             (self.PROV.replace(" [L3]", ""), "type tag"),
+                             (self.PROV.replace(" formed 2026-01-21", ""), "formation date"),
+                             (self.PROV + " · not an edge", "edge"),
+                             (self.PROV.replace("SSL 6853.50", "SSL 6,853.50"), "','")):
+            out = self._scan([self._al(bad_msg, 2, "once_per_bar")])
+            self.assertEqual(out["failing"], 1, bad_msg)
+            self.assertTrue(any(why.strip("'") in p for p in out["examples"][0]["problems"]), out["examples"])
+        out = self._scan([self._al(self.PROV, 2, "once_per_bar_close")])                   # wrong frequency
+        self.assertTrue(any("freq" in p for p in out["examples"][0]["problems"]))
+        out = self._scan([self._al(self.B8 + "\n" + self.PROV, 2)])                         # inside the bundle
+        self.assertTrue(any("PROVISIONAL line inside" in p for e in out["examples"] for p in e["problems"]))
+        self.assertTrue(A.check_message("APEX " + self.PROV, None, provisional=True))      # prefix first
+
+    def test_v3_one_bundled_alert_per_bar_and_frequency(self):
+        ok = self._scan([self._al(self.B8, 1), self._al(self.PROV, 1, "once_per_bar"), self._al(self.B8, 2)])
+        self.assertTrue(ok["pass"], ok["examples"])
+        self.assertEqual(ok["max_bundles_per_bar"], 1)
+        two = self._scan([self._al(self.B8, 3), self._al(self.B8, 3)])
+        self.assertFalse(two["pass"])
+        self.assertEqual(two["max_bundles_per_bar"], 2)
+        self.assertTrue(any("more than one bundled" in p for e in two["examples"] for p in e["problems"]))
+        freq = self._scan([self._al(self.B8, 3, "once_per_bar")])
+        self.assertTrue(any("bundled alert() freq" in p for e in freq["examples"] for p in e["problems"]))
+
+    def test_v4_alertcondition_placeholders(self):
+        good = ('APEX DOL alert class 8 · {{ticker}} · side {{plot("DOL side −1/0/+1 [K2·L4]")}} · '
+                '{{plot("Target ▼ price [L1]")}} [L1] · not a trade signal')
+        out = self._scan([self._al(good, 1, None, "alertcondition"), self._al(good, 2, None, "alertcondition")])
+        self.assertEqual((out["conditions"], out["conditions_failing"]), (1, 0), out["conditions_examples"])
+        self.assertTrue(out["pass"])
+        stale = good.replace("Target ▼ price [L1]", "DOL Price")                            # a v2 title
+        out = self._scan([self._al(stale, 1, None, "alertcondition")])
+        self.assertEqual(out["conditions_failing"], 1)
+        self.assertFalse(out["pass"])
+        self.assertTrue(any("does not survive" in p for p in out["conditions_examples"][0]["problems"]))
+        self.assertTrue(A.check_condition_message(good.replace(" · not a trade signal", "")))
+        # the CLI exits 1 on a failing condition
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "h.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"plots": {}, "times": [], "alerts": [self._al(stale, 1, None, "alertcondition")]}, fh)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(A.main(["scan", "--harness", path]), 1)
 
 
 # ----------------------------------------------------------------------------------------------------------- group 6

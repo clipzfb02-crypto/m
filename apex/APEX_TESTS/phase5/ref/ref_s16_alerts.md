@@ -9,12 +9,30 @@
     exactly against the probe's `dqCode` (`--dq-title`);
   - `check-records` checks X-ALERT's R1 and R2 on alert records;
   - `scenarios` lists the synthetic scenarios.
-- **Tests:** `tests/test_ref_s16_alerts.py` (50 tests, about 4 s; group 6 reads the S10 T5 probe runs in
+- **Tests:** `tests/test_ref_s16_alerts.py` (53 tests, about 4 s; group 6 reads the S10 T5 probe runs in
   `apex/APEX_TESTS/phase5/out/` and is skipped without them).
 - **For:** the S16 step writer (S16a alerts, S16b tools and the behavioural script) and SUT-R's M24 update (card L701,
   `phase6/ref/sutr_signal.py`).
-- **Written:** 2026-12-17 by the S16 test-support agent (BUILD_PLAN process rule 6), while the build is on S12. Not yet
-  independently verified.
+- **Written:** 2026-12-17 by the S16 test-support agent (BUILD_PLAN process rule 6), while the build is on S12.
+- **Verified:** 2026-12-17 by the S16 reference verifier, from the same documents and without reading the builder's
+  claims as evidence. 12 hand-worked sequences (45 checks: R1 at 10/11 engine bars across non-engine rows, R2's
+  FFFHH pattern, class 8 keyed by (side, key) incl. formT-only and side-only changes, reset + R1 deferral, OFF by
+  default with the flag set, class 9 on the t−1 side with destinations 7/8/12 vs 9/10/11, R-111 gating, every
+  data-quality subsystem's state, words and worst-rule tie, class 14 transitions, the 1h and 5m class 13 windows,
+  classes 10-12, the class 8 example verbatim) and a separate literal re-implementation of classes 9-15 under R1/R2
+  (8 seeds × 3,000 bars, 0 differences) agree with `simulate()`. Four defects of the string scan were fixed (V1-V4
+  below; open questions §8 Q17-Q20); `simulate()` needed no change.
+  - **V1:** `check_message` allowed `lint_apex.sh`'s negations ("not an edge", "no edge", …). The card's scan "finds
+    no "edge"" (L715) and R-106 item 6 says "never "edge" wording", so any "edge" now fails a message (R-51's "(not an
+    edge)" is the wording R-106 replaced).
+  - **V2:** `scan_harness` skipped every line starting "PROVISIONAL" unchecked. The card scans "every message"; the
+    provisional sweep's message is now checked (prefix, "not a trade signal", tag, date, banned words) and its `freq`
+    must be once_per_bar (L663).
+  - **V3:** X-ALERT's "≤ 1 bundled `alert()` per bar" (VP L263) was checked nowhere; the scan now fails a second
+    non-provisional `alert()` on one bar, a bundle whose `freq` is not once_per_bar_close (L632) and a PROVISIONAL line
+    inside a bundle. On the S10 v2 run it reports 3 bundles on one bar (the v2 calls S16 removes).
+  - **V4:** the card's "placeholders name surviving titles only" (L653) was not checked; each distinct
+    `alertcondition` message is now checked (`check_condition_message`), and the CLI exits 1 unless `pass`.
 - **Independence:** written only from the documents below. It never reads `apex/APEX_ULTIMATE.pine` or its snapshots.
   - BUILD_PLAN `### S16 · M24 DOL alerts` (L608-724; cited below as "card L…");
   - ARCH header L13 (class 8 OFF), §7.2 L484-492, §14 R-106 note L1208, §15 rules 8, 10 and 14 (L1278, L1280,
@@ -39,7 +57,7 @@
 | L712: the dq suffix of every message equals the worst subsystem's words decoded from `dqCode`, counter checked against the bar index or `slotMin`; absent when all OK | `decode_dq`, `worst_subsystem`, `dq_words`; `scan --dq-title … --slot-title …` |
 | L713: 1h fixture, tier-A event at 14:45 → class 13 on the bar closing 14:00 | scenario `class13_1h` |
 | L714: class 14 exactly on OK/WARMING → DEGRADED/BLOCKED transitions, less held; once with the EMPTY list, never with a current list and volume, again after a recovery | `simulate()`; scenarios `class14_empty`, `class14_volume`; `dq_code` input path |
-| L715: "not a trade signal", a type tag, the formation date when a target is named; no "edge", "win rate", "accuracy", "BUY", "SELL"; no "," in a price | `check_message()`, `scan_harness()` |
+| L715: "not a trade signal", a type tag, the formation date when a target is named; no "edge", "win rate", "accuracy", "BUY", "SELL"; no "," in a price | `check_message()` (provisional messages with `provisional=True`), `scan_harness()` (also X-ALERT's ≤ 1 bundled `alert()` per bar, the alert frequencies, and `check_condition_message()` on the `alertcondition`s) |
 | L717: rate report per class (fires per 1,000 engine bars, held events, deferred class 8 announcements, the longest run with the shown (side, key) ≠ the last announced) | `rates()`; every command prints it (§6 has the numbers on the S10 probe runs) |
 | L649 / R-111: classes 8-12 and 15 ANDed with `stdChart`; R-111's chart-type words | `STD_GATED`, `WORDS_CHART`; scenario `nonstd` (PineTS reads `chart.is_standard` = true, so this path is reference-only) |
 
@@ -131,7 +149,7 @@ CSV headers are the field names; JSON is a list of rows or `{"rows": [...], "par
 | A18 | Worst: BLOCKED > WARMING > DEGRADED > OK; ties to the lowest j, except among DEGRADED, where the highest j wins; the alert suffix never reads the feed | card L646; ARCH L1812 item 12 "The worst subsystem" |
 | A19 | Words: "○ warming <n>/513 [L1]" while `warm` false; then "○ volatility slots <k>/5 sessions [L1]" while k = `slotMin` < 5; else "○ volatility warming [L1]"; "◐ event risk unknown [L1]"; "◐ volume unavailable [L1]"; "○ volume warming <n>/99 [L1]"; R-111's chart words | card L648-649; ARCH L1812 item 12 "Words" |
 | A20 | Messages: decisive words first; "not a trade signal"; a type tag; `format.mintick` without separators; U+2212; ATR to 1 decimal; New York clock; the formation date when a level is named; the dq suffix when the worst subsystem is not OK, as the message's last segment | card L633-639; R-51; R-69; VP L1457 |
-| A21 | Banned wording (scan): "edge" (outside "not an edge", "no edge", "no measured edge", "zero-edge"), "accuracy", "win rate", the L5 words, "high probability", "strong", "BUY", "SELL", "%", "," inside a number, an ASCII minus before a digit, the feed's words | card L715; `lint_apex.sh` L-WORDS; R-51 |
+| A21 | Banned wording (scan): "edge" in any form, negations included (verifier fix V1), "accuracy", "win rate", the L5 words, "high probability", "strong", "BUY", "SELL", "%", "," inside a number, an ASCII minus before a digit, the feed's words | card L715; `lint_apex.sh` L-WORDS; R-51 |
 
 Message templates (`message()`): class 8 is R-106 item 6's worked example, part for part:
 
@@ -252,7 +270,7 @@ These rates describe the synthetic generator only, never a chart.
    `check_records()` must pass (L708). Two runs, default toggles and V-ALERTS: on the default run assert no class 8
    message (DEV-71).
 6. **Messages.** `scan_harness(run_json, dq_title="<dqCode title>", slot_title="<slotMin title>")` must report
-   `failing == 0` (L712, L715). It classifies each bundle line by its decisive words; a line it cannot classify fails.
+   `pass` (`failing == 0` and `conditions_failing == 0`; L653, L712, L715; X-ALERT's one bundle per bar). It classifies each bundle line by its decisive words; a line it cannot classify fails.
    If the writer adopts other templates for classes 9-15, edit `PHRASES` in a copy, not the check rules.
 7. **Rate report.** Print `res["rates"]` per class beside §6.1 (L717). No threshold.
 8. **Fixtures.** The 14:45 fixture (L713) is `scenario("class13_1h")`'s rows rebuilt as a 1h data file with the event
@@ -308,10 +326,29 @@ Each is implemented in its most literal reading; the parameter or default that c
   their first bar. This definition reproduces DEV-58's 83 / 233 / 74 and 215 / 258 / 97 exactly.
 - **Q16 · Rounding.** `format.mintick` ties and the "0.0" ATR format are rounded half up on the shortest decimal repr
   (DOCS-SILENT); a value that prints differently in PineTS is a rounding-mode question, not a rule failure.
+- **Q17 · The provisional sweep's message in the string scan** (added by the verifier). Card L715: "a string scan
+  finds "not a trade signal" and a type tag in every message, and the formation date in every message that names a
+  target"; L663: "the displayed target only, message prefix "PROVISIONAL""; ARCH L1208: "Every message carries "not a
+  trade signal" …, its type tag and the target's formation date". Reference: the provisional message is scanned
+  like the others, with "PROVISIONAL" in place of "APEX" as its first word, and must carry the formation date (it
+  names the displayed target). Its data-quality suffix is not checked: card L639's suffix rule sits under "Bundled
+  `alert()`", and the provisional alert fires on the live bar, where the engine's `dqCode` is the last confirmed bar's.
+- **Q18 · `alertcondition` messages in the string scan** (added by the verifier). Card L652-653: "constant messages;
+  their `{{plot("…")}}` placeholders name surviving titles only" (the three titles); L715 scans "every message".
+  A constant message cannot carry a target's formation date (no surviving placeholder holds one) or the bar's dq
+  suffix. Reference: each distinct `alertcondition` message must use only the three titles and carry "not a trade
+  signal", a type tag and no banned word; neither the date nor the suffix is required. The architect may rule the
+  date out of the `alertcondition`s explicitly.
+- **Q19 · `n_eng` → engine in `rows_from_harness`** (added by the verifier). Card L641: "Engine bars are counted with
+  `m17.nEng` (L1192, advanced at L5511)". The adapter marks a row as an engine bar when the exported `nEng` differs
+  from the previous row's; the first row counts as an engine bar whenever `nEng` is not na. If the first chart bar is
+  not an engine bar, export an explicit `engine` flag (`--map engine=<title>`), which the adapter prefers.
+- **Q20 · A-FOMC as tier A for class 13.** Card L625 / R-85 "tier-A event"; REG INT-01 tiers "A-FOMC / A / B".
+  Reference: tiers A and A-FOMC both count (`TIER_A`); B never does.
 
 ## 9. Tests
 
-`$SP/apexvenv/bin/python -I -m unittest discover -s apex/APEX_TESTS/phase5/ref/tests -p 'test_ref_s16*'` (50 tests):
+`$SP/apexvenv/bin/python -I -m unittest discover -s apex/APEX_TESTS/phase5/ref/tests -p 'test_ref_s16*'` (53 tests):
 
 - formatting: mintick rounding and decimals, no separators, U+2212, no minus zero, ATR 1 decimal, NY dates across
   midnight;
@@ -333,4 +370,7 @@ Each is implemented in its most literal reading; the parameter or default that c
   14 planted message faults; bundle order, mask and toggles; `check_records`; `compare_masks` exact and literal with
   planted faults; `n_eng` → engine; unknown keys; the CLI (scenario, CSV round trip, `check-records` exit code); the
   harness scan with `dqCode`;
+- the verifier fixes: no "edge" at all in a message, negations included (V1); provisional messages scanned, with
+  planted faults (V2); one bundled `alert()` per bar and the alert frequencies (V3); `alertcondition` placeholders
+  and the CLI exit code (V4);
 - DEV-58 on the S10 probe runs (§6.1).

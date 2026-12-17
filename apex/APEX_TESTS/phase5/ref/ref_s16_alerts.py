@@ -462,19 +462,30 @@ _TAG_RE = re.compile(r"\[(?:R|L[1-5]|K[1-4]·L[1-5]|L[1-5] · K[1-4])\]")
 _DATE_RE = re.compile(r"formed \d{4}-\d{2}-\d{2}")
 _COMMA_PRICE_RE = re.compile(r"\d,\d")
 _ASCII_NEG_RE = re.compile(r"(^|[\s(·])-\d")
-_ALLOWED_EDGE = re.compile(r"not an edge|no measured edge|no edge|zero-edge|zero edge")
+# "edge" in any form fails an alert message (verifier fix V1): the card's scan "finds no "edge"" and R-106 item 6 says
+# "never "edge" wording"; R-51's "(not an edge)" was replaced by "not a trade signal". lint_apex.sh's allowed
+# negations ("not an edge", "no edge", ...) govern source strings only, never a message.
+_EDGE_RE = re.compile(r"(^|[^a-z])edge")
+PROV_PREFIX = "PROVISIONAL"                       # card "Opt-in provisional sweep"; ARCH §14 table; X-ALERT
+COND_TITLES = frozenset({"DOL side −1/0/+1 [K2·L4]", "Target ▲ price [L1]", "Target ▼ price [L1]"})   # card L653
+_PLOT_RE = re.compile(r"\{\{plot\(\"([^\"]*)\"\)\}\}")
 ALL_WORDS_RE = re.compile("|".join(re.escape(w) for w in (WORDS_CHART, WORDS_EVENTS, WORDS_VOLUME_DEG)) +
                           r"|○ warming \d+/513 \[L1\]|○ volatility slots \d+/5 sessions \[L1\]|○ volatility warming \[L1\]"
                           r"|○ volume warming \d+/99 \[L1\]")
 
 
 def check_message(msg: str, cls: Optional[int] = None, *, names_target: Optional[bool] = None,
-                  expected_suffix: Any = "skip") -> List[str]:
+                  expected_suffix: Any = "skip", provisional: bool = False) -> List[str]:
     """The card's string scan on one message. Returns a list of problems (empty = pass).
     expected_suffix: "skip" (not checked), None (the worst subsystem is OK: no dq words may end the message), or the
-    exact words the message must end with (VP-H3 (d), exact match)."""
+    exact words the message must end with (VP-H3 (d), exact match).
+    provisional=True: the opt-in provisional sweep's message (card "Opt-in provisional sweep"): it must start with
+    "PROVISIONAL" instead of "APEX"; every other rule of the scan applies ("every message", card L715; §8 Q17)."""
     p: List[str] = []
-    if not msg.startswith("APEX"):
+    if provisional:
+        if not msg.startswith(PROV_PREFIX):
+            p.append("provisional message does not start with PROVISIONAL")
+    elif not msg.startswith("APEX"):
         p.append("does not start with APEX (decisive words first)")
     if cls is not None and cls in PHRASES:
         first = msg.split(" · ")[0]
@@ -488,9 +499,9 @@ def check_message(msg: str, cls: Optional[int] = None, *, names_target: Optional
         names_target = cls in (8, 9, 10, 11, 12, 15)
     if names_target and not _DATE_RE.search(msg):
         p.append("names a level but carries no formation date (R-69)")
-    w = _ALLOWED_EDGE.sub("", msg.lower())
-    if re.search(r"(^|[^a-z])edge([^a-z]|$)", w):
-        p.append("'edge' wording")
+    w = msg.lower()
+    if _EDGE_RE.search(w):
+        p.append("'edge' wording (none allowed in a message, not even a negation)")
     if re.search(r"accuracy|win rate|winrate|win-rate", w):
         p.append("'accuracy'/'win rate' wording")
     if re.search(r"smart money|institutional|manipulat|stop hunt|stop-hunt|inducement|absorption|accumulation", w):
@@ -974,12 +985,29 @@ def classify_message(line: str) -> Optional[int]:
     return None
 
 
+def check_condition_message(msg: str) -> List[str]:
+    """An `alertcondition`'s constant message (card "Eight alertconditions"): its {{plot("…")}} placeholders name
+    surviving titles only (COND_TITLES), and the scan's wording rules apply ("not a trade signal", a type tag, no
+    banned word). A constant message cannot carry a formation date or the dq suffix, so neither is required (§8 Q18)."""
+    p = [x for x in check_message(msg, None, names_target=False)
+         if not x.startswith("does not start with APEX")]
+    for t in _PLOT_RE.findall(msg):
+        if t not in COND_TITLES:
+            p.append(f"placeholder names a title that does not survive: {t!r}")
+    return p
+
+
 def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title: Optional[str] = None,
-                 slot_title: Optional[str] = None) -> Dict[str, Any]:
+                 slot_title: Optional[str] = None, check_conditions: bool = True) -> Dict[str, Any]:
     """The card's string scan over every alert message of a harness JSON. Each bundle line is classified by its
     decisive words and checked with check_message(); with dq_title (the probe's dqCode plot) the dq suffix is checked
     exactly against the worst subsystem decoded on the alert's bar, its counters read from the alert's bar_index and
-    the slotMin plot (slot_title). A line starting "PROVISIONAL" is only checked for that prefix (X-ALERT)."""
+    the slotMin plot (slot_title).
+    Verifier fixes (V2, V3): a record whose message starts with "PROVISIONAL" is the opt-in provisional sweep; it is
+    scanned like every other message (check_message(provisional=True); its dq suffix is not checked, §8 Q17), its
+    `freq` must be once_per_bar and no bundle line may start with "PROVISIONAL". X-ALERT's "≤ 1 bundled alert() per
+    bar": two non-provisional `alert` records on one bar_index fail, and a bundle's `freq` must be once_per_bar_close.
+    With check_conditions, every distinct `alertcondition` message is checked by check_condition_message()."""
     with _open_text(path) as fh:
         d = json.load(fh)
     plots = d.get("plots", {})
@@ -987,12 +1015,33 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
     slv = plots.get(slot_title) if slot_title else None
     bad = []
     n = 0
+    n_prov = 0
     per_class: Dict[str, int] = {}
+    bundles_on_bar: Dict[Any, int] = {}
     for a in d.get("alerts", []):
         if a.get("type") not in only_types:
             continue
         msg = a.get("message", "")
         bi = a.get("bar_index")
+        freq = a.get("freq")
+        if msg.startswith(PROV_PREFIX):
+            n += 1
+            n_prov += 1
+            probs = check_message(msg, None, names_target=True, provisional=True)
+            if BUNDLE_SEP in msg:
+                probs.append("a provisional alert() carries more than one line")
+            if freq is not None and freq != "once_per_bar":
+                probs.append(f"provisional alert() freq {freq!r} (card: alert.freq_once_per_bar)")
+            if probs:
+                bad.append({"bar_index": bi, "message": msg, "problems": probs})
+            continue
+        bundles_on_bar[bi] = bundles_on_bar.get(bi, 0) + 1
+        if bundles_on_bar[bi] == 2:
+            bad.append({"bar_index": bi, "message": msg,
+                        "problems": ["more than one bundled alert() on this bar (X-ALERT)"]})
+        if freq is not None and freq != "once_per_bar_close":
+            bad.append({"bar_index": bi, "message": msg,
+                        "problems": [f"bundled alert() freq {freq!r} (card: alert.freq_once_per_bar_close)"]})
         exp: Any = "skip"
         if dqv is not None and bi is not None and bi < len(dqv) and dqv[bi] is not None:
             wj, ws = worst_subsystem(decode_dq(int(dqv[bi])))
@@ -1000,7 +1049,9 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
             exp = dq_words(wj, ws, bar_index=bi, slot_min=sm)
         for line in msg.split(BUNDLE_SEP):
             n += 1
-            if line.startswith("PROVISIONAL"):
+            if line.startswith(PROV_PREFIX):
+                bad.append({"bar_index": bi, "message": line,
+                            "problems": ["a PROVISIONAL line inside the bundled alert()"]})
                 continue
             c = classify_message(line)
             per_class[str(c)] = per_class.get(str(c), 0) + 1
@@ -1009,8 +1060,20 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
                 probs.append("unknown class (no class phrase in the first segment)")
             if probs:
                 bad.append({"bar_index": bi, "message": line, "problems": probs})
-    return {"messages": n, "per_class": per_class, "failing": len(bad), "examples": bad[:20],
-            "dq_checked": dqv is not None}
+    cond_bad = []
+    cond_msgs = set()
+    if check_conditions:
+        for a in d.get("alerts", []):
+            if a.get("type") == "alertcondition":
+                cond_msgs.add(a.get("message", ""))
+        for m in sorted(cond_msgs):
+            probs = check_condition_message(m)
+            if probs:
+                cond_bad.append({"message": m, "problems": probs})
+    return {"messages": n, "provisional": n_prov, "per_class": per_class, "failing": len(bad), "examples": bad[:20],
+            "dq_checked": dqv is not None, "max_bundles_per_bar": max(bundles_on_bar.values(), default=0),
+            "conditions": len(cond_msgs), "conditions_failing": len(cond_bad), "conditions_examples": cond_bad[:20],
+            "pass": not bad and not cond_bad}
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -1331,7 +1394,7 @@ def cmd_scan(argv: Sequence[str]) -> int:
     a = ap.parse_args(argv)
     res = scan_harness(a.harness, dq_title=a.dq_title, slot_title=a.slot_title)
     _write(res, None)
-    return 0 if res["failing"] == 0 else 1
+    return 0 if res["pass"] else 1
 
 
 def cmd_scenarios(argv: Sequence[str]) -> int:
