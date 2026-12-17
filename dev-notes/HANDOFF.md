@@ -319,11 +319,12 @@ Read this first if you are a new session picking up the work. Everything needed 
         - It runs a readiness map (P6_READINESS.md), then build+verify of Phase 6 tooling gaps that do NOT depend on Phase 3c.
         - It writes only under phase6/{ref,runner,stress} and P6_READINESS.md. Its deferred gaps (those that depend on Phase 3c) come back in its result.
         - After Phase 3c lands: run the deferred gaps, plus S16 tool pre-build (ref + behavioural checks) ahead of the build writer.
-      - ~20:50: PHASE 3c DONE (wmv9dkima): 7/7 agents.
+      - ~20:25: PHASE 3c DONE (wmv9dkima): 7/7 agents.
         - Rulings: R-107..R-120 (b1f4d95). The S12 card is unchanged; the S16-S20 cards carry the routed items.
         - VP: DEV-59..DEV-71 (DEV-71 = class 8 OFF; this closes the earlier TODO). KB pass: b79a583.
         - Both verifiers gave pass_with_issues and every finding was fixed (c41b1e1, 613c87c, 4be411c). VP hash OK.
-      - ~20:52: launched the S16 pre-build (task wl3amk6ve, run wf_a70c0dfa-c12, script workflows/scripts/apex-s16-prebuild-wf_a70c0dfa-c12.js, no args). It writes ONLY the new phase5/ref/ref_s16_alerts.{py,md} and tests/test_ref_s16_alerts.py; the S16 writer uses them for parity.
+      - ~20:26: launched the S16 pre-build (task wl3amk6ve, run wf_a70c0dfa-c12, script workflows/scripts/apex-s16-prebuild-wf_a70c0dfa-c12.js, no args). It writes ONLY the new phase5/ref/ref_s16_alerts.{py,md} and tests/test_ref_s16_alerts.py; the S16 writer uses them for parity.
+      - 20:27 check-in: all 3 jobs are running (build S12; P6 prep at builder G3; S16 pre-build). Re-armed check-in trig_01EmiXpyuXrhWJwmG3rGwUjZ for 21:58. Pacing is now up to 3 workflows (the user said "SWARM").
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
