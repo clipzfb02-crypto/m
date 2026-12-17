@@ -16,8 +16,16 @@ scratch directory; run from apex/validation/pine/):
 Draw Score ▲ [K2·L4],Draw Score ▼ [K2·L4],Range q10 at H [L2],Range q90 at H [L2]" --out ra2b_start_CL1h.json
   RA3  node repaint_test.mjs --script <copy> --data ../data/CL_1h.csv.gz --tf 60 --symbol CL --mode prefix \
          --bars 2500 --ncuts 6 --cut-span 500 --alerts --out ra3_prefix_CL1h.json
+       (repaint_test.mjs does not read --bars: its full run used all 4,520 bars, as the JSON meta records, and the six
+       prefixes 4,020-4,444 are its default cuts over the last 500 bars.)
 
-This script only reads the three JSON outputs (copied next to it) and the data file, and prints a summary, including
+  RA3L the same prefix test with R7's intrabars, as the gates' G5 supplies them (added after the RA2/RA3 runs were
+       found to have no lower-timeframe file: the 30-minute request was served empty, which the gates' G4 fails):
+       node repaint_test.mjs --script <copy> --data ../data/CL_1h.csv.gz --tf 60 --symbol CL \
+         --lower ../data/CL_5m.csv.gz@5 --mode prefix --ncuts 6 --cut-span 500 --alerts --out ra3L_prefix_CL1h.json
+       (CL_5m covers 2026-01-20 onward, so every prefix cut has intrabars over its last ~1,400 bars.)
+
+This script only reads the four JSON outputs (copied next to it) and the data file, and prints a summary, including
 the ATR14 (Wilder RMA, as ta.atr) at the bars it quotes, so that price differences can be read in ATR.
 
 Run from the repository root:
@@ -54,7 +62,7 @@ def start_summary(path, cl, atr):
     j = json.loads(path.read_text())
     m = j["meta"]
     print(f"{path.name}: script sha256 {m['script_sha256'][:12]}…, data sha256 {m['data_sha256'][:12]}…, "
-          f"PineTS {m['pinets']}, node {m['node']}, bars {m['bars']}")
+          f"PineTS {m['pinets']}, node {m['node']}, bars {m['bars']}, lower-timeframe files {lower(m)}")
     r0 = j["results"][0]
     print(f"  rule: min_agree {r0['min_agree']}, converge_within {r0['converge_within']}, tail {r0['tail']}; "
           f"harness verdict {'PASS' if j['pass'] else 'FAIL'} (descriptive only: R-103 NOT APPLICABLE on this file)")
@@ -75,6 +83,11 @@ def start_summary(path, cl, atr):
     return j
 
 
+def lower(m):
+    lw = m.get("lower") or []
+    return [f"{Path(x['file']).name}@{x['tf']}" for x in lw] if lw else "none (R7's 30-minute request served empty)"
+
+
 def N(run):
     return next(iter(run["signals"].values()))["compared"]
 
@@ -91,7 +104,7 @@ def prefix_summary(path):
     j = json.loads(path.read_text())
     m = j["meta"]
     print(f"{path.name}: script sha256 {m['script_sha256'][:12]}…, data sha256 {m['data_sha256'][:12]}…, "
-          f"PineTS {m['pinets']}, bars {m['bars']}")
+          f"PineTS {m['pinets']}, bars {m['bars']}, lower-timeframe files {lower(m)}")
     r0 = j["results"][0]
     for run in r0["runs"]:
         sig = run["signals"]
@@ -125,6 +138,12 @@ def main():
         prefix_summary(p)
     else:
         print("  ra3_prefix_CL1h.json: missing")
+    print("\nRA3L · the same prefix test with R7's intrabars (--lower CL_5m@5, as the gates' G5)")
+    p = HERE / "ra3L_prefix_CL1h.json"
+    if p.exists():
+        prefix_summary(p)
+    else:
+        print("  ra3L_prefix_CL1h.json: missing")
     return 0
 
 

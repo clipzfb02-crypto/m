@@ -83,24 +83,30 @@ def main() -> int:
         else:
             seen = "other"
         p6s1 = ("P6-S1" in title) or ("start-point" in title.lower())
-        rows.append((dev, seen, p6s1, title, seen_txt))
+        p6s1_body = (not p6s1) and ("P6-S1" in body)
+        rows.append((dev, seen, p6s1, title, seen_txt, p6s1_body))
 
     print(f"3. deviations appended: {len(rows)}")
     from collections import Counter
     c = Counter(r[1] for r in rows)
     print("   'Results seen' classes: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
     print("   entries whose 'Results seen' line starts with 'yes':")
-    for dev, seen, p6s1, title, st in rows:
+    for dev, seen, p6s1, title, st, _ in rows:
         if seen == "yes":
             print(f"     {dev:7s} P6-S1={'Y' if p6s1 else 'n'} | {title[:110]}")
             print(f"             seen: {st[:150]}")
     print("   entries with another wording:")
-    for dev, seen, p6s1, title, st in rows:
+    for dev, seen, p6s1, title, st, _ in rows:
         if seen in ("other", "(none stated)"):
             print(f"     {dev:7s} | {seen} | {st[:120]}")
     s1 = [r for r in rows if r[2]]
     print(f"4. deviations that amend the start-point pre-registration (title names P6-S1 or start-point): {len(s1)}")
-    for dev, seen, _, title, _ in s1:
+    for dev, seen, _, title, _, _ in s1:
+        print(f"     {dev:7s} results seen: {seen:5s} | {title[:120]}")
+    s1b = [r for r in rows if r[5]]
+    print(f"5. deviations whose title does not name P6-S1 but whose text does (read each to see whether it amends it): "
+          f"{len(s1b)}")
+    for dev, seen, _, title, _, _ in s1b:
         print(f"     {dev:7s} results seen: {seen:5s} | {title[:120]}")
     return 0
 

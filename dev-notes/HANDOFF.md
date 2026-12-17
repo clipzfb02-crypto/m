@@ -273,6 +273,13 @@ Read this first if you are a new session picking up the work. Everything needed 
         It returns the FINAL newSteps.
       - Phase 3b was resumed: task w3fzrpx6r, same run wf_6c8801d0-474.
       - NEXT: when round 2 is done, resume the build with args {"steps":["S10","S11", ...FINAL newSteps IDs]}.
+    - ~10:50 UTC: round 2 DONE. Results are in dev-notes/runs/r106_round2_results.json.
+      - finish:R-106 committed a620f04. All 29 round-1 findings are closed.
+      - Both round-2 verifiers returned FAIL (3 blocking, 17 minor). fix2 committed 96ab8d1, which adds VALIDATION_PLAN DEV-58: the alert scope rules R1 (no repeat within 10 engine bars) and R2 (no 4 of 5), class 8 keyed by (side, key), and the S12 tools work on the reality_apex transient limit.
+      - Final steps: S12, S16, S17, S18, S19, S20. The frozen hash is OK.
+      - fix2's prompt was cut short, so it never saw V2-M4 (no step owned the Reach values) or V2-M5 (the ⑨ toggle count). A tail run fixes both, then an independent S12-readiness check runs: task wol4ehlxo, run wf_5eefb838-1b3, script workflows/scripts/apex-r106-tail-wf_5eefb838-1b3.js, args {"date":"2026-12-17"}.
+      - Resume the build ONLY after the tail run has committed.
+      - QUESTION FOR THE USER at checkpoint 2 (S16): the "New DOL target" alert (class 8) is ON by default. In simulation it still fires on about 28% of NQ 1h bars and 20% of ES 5m bars. Should it default OFF?
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**

@@ -1,11 +1,11 @@
 # command: python3 -I apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ra1_prereg_integrity.py   (run from the repo root)
-# git HEAD: ef1f5ad161f27a06500a2fbbd044b1885dbc88b5   run_utc: 2026-12-16T23:01:12Z
+# git HEAD: a620f04a2c9b45c68835e67f27351471a387fc9b   run_utc: 2026-12-17T10:26:59Z
 record: hash 95f9b2dae7d5… frozen_utc 2026-12-04T09:18:53Z commit a711092bc
 1. frozen text at a711092bc: sha256 95f9b2dae7d5… -> MATCHES the record
-   current file: 203,181 bytes, sha256 b2445098bf19… (frozen 66,831 bytes)
+   current file: 213,603 bytes, sha256 b3bd5c874314… (frozen 66,831 bytes)
 2. the frozen text is an exact byte prefix of the current file: nothing above the appendix changed
-3. deviations appended: 56
-   'Results seen' classes: no 52, yes 4
+3. deviations appended: 57
+   'Results seen' classes: no 53, yes 4
    entries whose 'Results seen' line starts with 'yes':
      DEV-50  P6-S1=Y | P6-S1: the 2·H rule for the targets applies to disagreements not attributed by a recorded cause; the seed-law 
              seen: yes — the S9 milestone runs on ES 5m / NQ 1h.
@@ -26,3 +26,8 @@ record: hash 95f9b2dae7d5… frozen_utc 2026-12-04T09:18:53Z commit a711092bc
      DEV-54  results seen: no    | P6-S1: which start-point pairs bind on which dataset, and what a K4 identity that is NOT RUN does to a verdict; C2's pri
      DEV-55  results seen: yes   | P6-S1 and the build's start-point gates: where DEV-50's tail and cap are read (NOT APPLICABLE never passes); the files t
      DEV-56  results seen: no    | User scope decision (2026-12-16): the DOL only; BUY/SELL, risk and marker tests are out of scope; P6-S1, the assertions 
+5. deviations whose title does not name P6-S1 but whose text does (read each to see whether it amends it): 4
+     DEV-1   results seen: no    | VP-0c on the pinned post-H-17 harness (§3.0)
+     DEV-47  results seen: no    | T5 history-dependent displays include the volatility state (§1.3)
+     DEV-51  results seen: no    | SUT-R integration rulings: class (c) names the nine-digit comparison; X-MERGE judges creation-bar pairs at insertion pri
+     DEV-57  results seen: no    | R-106 verifier fixes (2026-12-16): class 9 is "reached" (the shown target leaves the live states; a Z4 crop is not reach
