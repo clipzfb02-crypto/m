@@ -1,0 +1,420 @@
+#!/usr/bin/env python3
+"""Acceptance tests for the Phase 6 runner (p6_run.py + suite.json), gap G1 of P6_READINESS.md.
+
+Run from the repo root:  python -I apex/APEX_TESTS/phase6/runner/tests/test_runner.py
+Standard library only. Nothing here reads the real data lab or runs PineTS; temporary output goes to a temp dir.
+
+What is checked (task G1):
+  1. the registry covers every VP family, including the DEV-56 out-of-scope list (ids typed here independently);
+  2. OUT OF SCOPE (and USER / NOT RUN scopes) never become PASS, even when every test reports PASS;
+  3. a missing plug-in gives NOT BUILT, and NOT BUILT is never a pass;
+  4. a header hash mismatch aborts (exit 3, ABORT.txt, no RESULTS);
+  plus unit checks of the evaluators and helpers the verdicts depend on.
+"""
+import argparse
+import contextlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RUNNER = os.path.dirname(HERE)
+sys.path.insert(0, RUNNER)
+import p6_run as R  # noqa: E402
+
+ROOT = R.ROOT
+S11 = os.path.join(ROOT, "apex", "APEX_TESTS", "phase5", "snapshots", "S11.pine")
+
+# Typed independently of suite.json: the VP families (VALIDATION_PLAN §3.0-§7 as restated by DEV-54/55/56) ...
+IN_SCOPE = {
+    "VP-0a", "VP-0b", "VP-0c", "VP-0d", "VP-0e",                      # §3.0 pre-flight
+    "VP-C1", "VP-C2", "VP-C3", "VP-C4", "VP-C5",                      # §3.1 correctness
+    "VP-R1", "VP-R2", "VP-R3", "VP-R4", "VP-R5", "VP-R6", "VP-R7",    # §3.2 repaint
+    "VP-H1", "VP-H2", "VP-H3", "VP-H4", "VP-H5",                      # §3.3 honesty
+    "P6-P1", "P6-F1", "VP-D1", "VP-D4",                               # §3.4-§3.6 (DOL-only restatement)
+    "S3.7-FORECAST", "S4.1-RUNS", "S4.2-X", "X-PAR", "RT60", "RT-1..7",
+    "S5-PROTECT", "S7-OUTPUTS", "AC-8-BUDGETS",
+}
+# ... and DEV-56's out-of-scope list.
+DEV56_OOS = {
+    "P6-M1", "P6-M2", "P6-M3", "P6-B1", "S3.4-NOTATION-O7", "VP-D8", "VP-D11",
+    "X-RARE", "X-PERM", "X-SCEN", "X-CONF", "X-REGIME", "X-NEUTRAL",
+    "V-COST", "V-COST0", "V-STRESS", "S3.7-TRADE", "S4-MARKER-CLAUSES", "S6.2-MARKER-LINES",
+    "S5-ITEMS-9-10", "S8-AI-V", "S9-ROWS", "DEV-49-MARKER",
+}
+USER_FAMS = {"P6-R1", "S6.3-USER"}
+OOS_ACS = {"AC-9", "AC-10", "AC-14"}
+BLOCKING_ACS = {"PRE", "AC-1", "AC-2", "AC-3", "AC-4", "AC-5", "AC-6", "AC-7", "AC-8", "AC-11", "AC-12", "AC-15"}
+
+
+def load_suite():
+    return R.load_json(R.SUITE_PATH)
+
+
+def make_ctx(suite, out, dry=False, pine=S11):
+    a = argparse.Namespace(pine=pine, out=out, dry_run=dry, only=None, jobs=1, resume=False, suite=None, list=False)
+    return R.Ctx(a, suite)
+
+
+def all_pass_results(suite):
+    """A results dict in which one fake test per family (every scope) reports PASS."""
+    res = {}
+    for f in suite["families"]:
+        tid = f"fake/{f['id']}"
+        res[tid] = {"id": tid, "families": [f["id"]], "status": R.PASS, "step": False, "mode": "run", "details": {}}
+    return res
+
+
+class TmpMixin:
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="p6run_test_")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class TestRegistry(unittest.TestCase):
+    def setUp(self):
+        self.s = load_suite()
+        self.fam = {f["id"]: f for f in self.s["families"]}
+
+    def test_every_vp_family_registered(self):
+        missing = (IN_SCOPE | DEV56_OOS | USER_FAMS) - set(self.fam)
+        self.assertFalse(missing, f"families missing from suite.json: {sorted(missing)}")
+
+    def test_scopes(self):
+        for fid in IN_SCOPE:
+            self.assertEqual(self.fam[fid]["scope"], "IN", fid)
+        for fid in DEV56_OOS:
+            self.assertTrue(self.fam[fid]["scope"].startswith("OUT OF SCOPE (DEV-56)"), fid)
+        for fid in USER_FAMS:
+            self.assertEqual(self.fam[fid]["scope"], "USER", fid)
+        for f in self.s["families"]:
+            sc = f["scope"]
+            self.assertTrue(sc in ("IN", "USER") or sc.startswith("OUT OF SCOPE (DEV-56)") or sc.startswith("NOT RUN ("),
+                            f"{f['id']}: bad scope {sc!r}")
+            self.assertTrue(f.get("vp"), f"{f['id']}: no VP reference")
+            self.assertIn("title", f)
+
+    def test_acs(self):
+        acs = {a["id"]: a for a in self.s["acs"]}
+        for a in BLOCKING_ACS:
+            self.assertIn(a, acs)
+            self.assertTrue(acs[a].get("blocking"), a)
+            self.assertEqual(acs[a].get("scope", "IN"), "IN", a)
+        for a in OOS_ACS:
+            self.assertTrue(acs[a]["scope"].startswith("OUT OF SCOPE"), a)
+        self.assertEqual(acs["AC-16"]["scope"], "USER")
+        for a in acs.values():
+            for f in a["families"]:
+                self.assertIn(f, self.fam, f"{a['id']} names unknown family {f}")
+
+    def test_every_in_scope_family_has_a_task(self):
+        tmp = tempfile.mkdtemp(prefix="p6run_reg_")
+        try:
+            ctx = make_ctx(self.s, tmp, dry=False)
+            R.build_header(ctx)
+            tasks = R.build_tasks(ctx)
+            covered = {f for t in tasks for f in t.families}
+            no_task = {f["id"] for f in self.s["families"] if f["scope"] == "IN"} - covered
+            self.assertFalse(no_task, f"IN families with no task, plug-in or NOT BUILT placeholder: {sorted(no_task)}")
+            for t in tasks:     # no OUT OF SCOPE family is ever run
+                for f in t.families:
+                    self.assertFalse(self.fam[f]["scope"].startswith("OUT OF SCOPE"), f"{t.id} runs OOS family {f}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestNeverPass(TmpMixin, unittest.TestCase):
+    def test_oos_user_notrun_never_pass(self):
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=False)
+        fam = R.family_rows(ctx, all_pass_results(s))
+        by = {r["family"]: r for r in fam}
+        for f in s["families"]:
+            st = by[f["id"]]["status"]
+            if f["scope"] == "IN":
+                self.assertEqual(st, R.PASS, f["id"])
+            else:
+                self.assertNotIn(st, R.PASSING, f"{f['id']} ({f['scope']}) became {st}")
+                if f["scope"].startswith("OUT OF SCOPE"):
+                    self.assertEqual(st, R.OOS)
+        acs = R.ac_rows(ctx, fam)
+        for a in acs:
+            if a["scope"] != "IN":
+                self.assertNotEqual(a["status"], R.PASS, a["ac"])
+                self.assertFalse(a["blocking"], a["ac"])
+        self.assertEqual({a["ac"]: a["status"] for a in acs if a["ac"] in OOS_ACS}, {a: R.OOS for a in OOS_ACS})
+        self.assertEqual(R.exit_code(ctx, acs), R.EXIT_OK)   # every in-scope family PASS -> exit 0
+
+    def test_one_not_built_blocks(self):
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=False)
+        res = all_pass_results(s)
+        res["fake/VP-R3"]["status"] = R.NOT_BUILT
+        acs = R.ac_rows(ctx, R.family_rows(ctx, res))
+        bad = [a for a in acs if "VP-R3" in a["families"]]
+        self.assertTrue(bad)
+        for a in bad:
+            self.assertNotEqual(a["status"], R.PASS, a["ac"])
+        self.assertEqual(R.exit_code(ctx, acs), R.EXIT_NOT_PASSED)
+
+    def test_preflight_gates_everything(self):
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=False)
+        res = all_pass_results(s)
+        res["fake/VP-0c"]["status"] = R.FAIL
+        acs = {a["ac"]: a for a in R.ac_rows(ctx, R.family_rows(ctx, res))}
+        for a in BLOCKING_ACS:
+            self.assertNotEqual(acs[a]["status"], R.PASS, a)
+
+    def test_dry_run_never_passes(self):
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=True)
+        res = all_pass_results(s)
+        fam = R.family_rows(ctx, res)
+        self.assertFalse([r for r in fam if r["status"] in R.PASSING])
+        acs = R.ac_rows(ctx, fam)
+        self.assertFalse([a for a in acs if a["status"] == R.PASS])
+        self.assertEqual(R.exit_code(ctx, acs), R.EXIT_DRY)
+        for r in fam:                                        # every family and test verdict is labelled
+            if r["scope"] == "IN":
+                self.assertTrue(r["status"].startswith(R.DRY), r)
+        for st in (R.PASS, R.FAIL, R.NOT_BUILT, R.NOT_RUN, R.ERROR, R.DONE, "NOT RUN (x)"):
+            self.assertTrue(R._show({"status": st, "mode": "run"}, True).startswith(R.DRY), st)
+            self.assertTrue(R._show({"status": st, "mode": "preset"}, True).startswith(R.DRY), st)
+
+    def test_plugin_cannot_pass_oos_family(self):
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=False)
+        res = {"plugin/x": {"id": "plugin/x", "families": ["X-RARE", "V-COST"], "status": R.PASS, "step": False,
+                            "mode": "run", "details": {"families": {"X-RARE": R.PASS, "V-COST": R.PASS}}}}
+        by = {r["family"]: r["status"] for r in R.family_rows(ctx, res)}
+        self.assertEqual(by["X-RARE"], R.OOS)
+        self.assertEqual(by["V-COST"], R.OOS)
+
+
+class TestPlugins(TmpMixin, unittest.TestCase):
+    def _suite_with(self, entry, cmd=None):
+        s = load_suite()
+        s["plugins"] = [{"id": "fakeplug", "gap": "GX", "entry": [entry], "families": ["VP-D1", "VP-D4"],
+                         "cmd": cmd or ["{PY}", "-I", "{entry}", "--out", "{OUTD}/plugins/fakeplug.json"]}]
+        return s
+
+    def test_missing_plugin_not_built(self):
+        s = self._suite_with(os.path.join(self.tmp, "nope", "run_nope.py"))
+        ctx = make_ctx(s, self.tmp, dry=False)
+        tasks = R.build_plugin_tasks(ctx, [])
+        self.assertEqual(sorted(t.id for t in tasks), ["plugin/fakeplug/VP-D1", "plugin/fakeplug/VP-D4"])
+        res = {t.id: R.execute(ctx, t, {}) for t in tasks}
+        for r in res.values():
+            self.assertEqual(r["status"], R.NOT_BUILT)
+            self.assertIn("absent", r["reason"])
+        by = {r["family"]: r["status"] for r in R.family_rows(ctx, res)}
+        self.assertEqual(by["VP-D1"], R.NOT_BUILT)
+        self.assertEqual(by["VP-D4"], R.NOT_BUILT)
+        acs = R.ac_rows(ctx, R.family_rows(ctx, dict(all_pass_results(s), **{
+            k: v for k, v in res.items()})))
+        self.assertTrue(any(a["status"] != R.PASS for a in acs if "VP-D1" in a["families"]))
+
+    def test_shipped_suite_missing_plugins_not_built(self):
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=False)
+        for t in R.build_plugin_tasks(ctx, []):
+            p = next(p for p in s["plugins"] if t.id.startswith(f"plugin/{p['id']}"))
+            present = any(os.path.isfile(R.fmt(e, ctx.vars)) for e in p["entry"])
+            if not present:
+                self.assertEqual(t.preset[0], R.NOT_BUILT, t.id)
+
+    def test_present_plugin_maps_families(self):
+        plug = os.path.join(self.tmp, "plug.py")
+        with open(plug, "w") as f:
+            f.write("import json,sys\nout=sys.argv[sys.argv.index('--out')+1]\n"
+                    "json.dump({'families':{'VP-D1':'PASS','VP-D4':'NOT RUN'}},open(out,'w'))\nsys.exit(0)\n")
+        s = self._suite_with(plug)
+        ctx = make_ctx(s, self.tmp, dry=False)
+        os.makedirs(os.path.join(ctx.outd, "plugins"), exist_ok=True)
+        ctx.header = {"data": {}, "data_declared_not_used": []}
+        (t,) = R.build_plugin_tasks(ctx, [])
+        r = R.execute(ctx, t, {})
+        self.assertEqual(r["status"], R.PASS, r)
+        by = {x["family"]: x["status"] for x in R.family_rows(ctx, {t.id: r})}
+        self.assertEqual(by["VP-D1"], R.PASS)
+        self.assertEqual(by["VP-D4"], R.NOT_RUN)
+
+
+class TestHeaderAbort(TmpMixin, unittest.TestCase):
+    def test_vp_hash_mismatch_aborts(self):
+        s = load_suite()
+        s["vp"]["sha256"] = "0" * 64
+        sp = os.path.join(self.tmp, "suite.json")
+        with open(sp, "w") as f:
+            json.dump(s, f)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = R.main(["--pine", S11, "--out", self.tmp, "--suite", sp, "--dry-run"])
+        self.assertEqual(rc, R.EXIT_ABORT)
+        self.assertIn("ABORT", err.getvalue())
+        runs = os.path.join(self.tmp, "runner")
+        (d,) = os.listdir(runs)
+        self.assertTrue(os.path.isfile(os.path.join(runs, d, "ABORT.txt")))
+        self.assertFalse(os.path.exists(os.path.join(runs, d, "RESULTS.json")))
+        self.assertFalse(os.path.exists(os.path.join(runs, d, "RESULTS.md")))
+
+    def test_build_header_raises(self):
+        s = load_suite()
+        s["vp"]["sha256"] = "f" * 64
+        ctx = make_ctx(s, self.tmp, dry=True)
+        with self.assertRaises(R.Abort):
+            R.build_header(ctx)
+
+    def test_frozen_hash_matches(self):
+        s = load_suite()
+        self.assertEqual(s["vp"]["sha256"], "95f9b2dae7d58277199ae9505d7bfd342f89f5418bb3aeb363fe23cd2b3a47f3")
+        ctx = make_ctx(s, self.tmp, dry=True)
+        R.build_header(ctx)
+        h = ctx.header
+        for k in ("vp", "git", "pine", "harness", "node", "pinets", "data"):
+            self.assertIn(k, h)
+        self.assertTrue(h["vp"]["match"])
+        self.assertEqual(h["pine"]["sha256"], R.sha256_file(S11))
+        self.assertTrue(all(len(x["sha256"] or "") == 64 for x in h["harness"].values()))
+
+
+class TestEvaluators(TmpMixin, unittest.TestCase):
+    def _t(self, **ev):
+        return R.Task(id="x", family="VP-C1", stage=2, eval=ev)
+
+    def _log(self, text):
+        p = os.path.join(self.tmp, "log.txt")
+        with open(p, "w") as f:
+            f.write(text)
+        return p
+
+    def test_lint_parse(self):
+        log = self._log("  L-PCT    BLOCK     0 finding(s)  pass\n  L-TAG    BLOCK     9 finding(s)  FAIL\n")
+        st, why, _ = R.ev_lint(None, self._t(lints=["L-PCT"]), 1, log)
+        self.assertEqual(st, R.PASS)
+        st, why, _ = R.ev_lint(None, self._t(lints=["L-PCT", "L-TAG"]), 1, log)
+        self.assertEqual(st, R.FAIL)
+        st, _, _ = R.ev_lint(None, self._t(lints=["L-NEW"]), 1, log)
+        self.assertEqual(st, R.ERROR)            # a lint that is not reported is never a pass
+        st, _, _ = R.ev_lint(None, self._t(lints=["L-PCT"]), 2, self._log("usage"))
+        self.assertEqual(st, R.ERROR)
+
+    def _sp(self, rep, **ev):
+        p = os.path.join(self.tmp, "sp.json")
+        with open(p, "w") as f:
+            json.dump(rep, f)
+        return R.ev_start_point(None, self._t(report=p, **ev), 0, None)
+
+    def test_start_point(self):
+        self.assertEqual(self._sp({"verdict": "PASS"})[0], R.PASS)
+        self.assertEqual(self._sp({"verdict": "FAIL", "failed": ["K1"]})[0], R.FAIL)
+        k4 = {"verdict": "INCOMPLETE", "incomplete": ["K4 identity NOT RUN: no prior static"]}
+        self.assertEqual(self._sp(k4, k4_required="False")[0], R.PASS_K4)
+        self.assertEqual(self._sp(k4, k4_required="True")[0], R.NOT_RUN)     # BTC 1h: K4 must pass (DEV-54)
+        other = {"verdict": "INCOMPLETE", "incomplete": ["K4 identity NOT RUN", "K2 window short"]}
+        self.assertEqual(self._sp(other)[0], R.NOT_RUN)
+
+    def test_start_point_missing_fields_not_built(self):
+        log = self._log("# cmd\nstart_point_check: input error: missing record fields earlier:stop, later:stop\n")
+        st, why, _ = R.ev_start_point(None, self._t(report=os.path.join(self.tmp, "none.json")), 2, log)
+        self.assertEqual(st, R.NOT_BUILT)
+        st, _, _ = R.ev_start_point(None, self._t(report=os.path.join(self.tmp, "none.json")), 2, self._log("boom\n"))
+        self.assertEqual(st, R.ERROR)
+
+    def test_r10_controls(self):
+        p = os.path.join(self.tmp, "summary.json")
+        ev = {"summary": p, "expect": {"leakD": ["C6_repaint", "C7_realtime"]}, "clean": ["cleanD"]}
+
+        def run(results):
+            with open(p, "w") as f:
+                json.dump({"results": results}, f)
+            return R.ev_r10_controls(None, self._t(**ev), 0, None)[0]
+        c6 = {"status": "FAIL", "per_plot": {"leakD": 3}}
+        self.assertEqual(run({"S01": {"C6_repaint": c6, "C7_realtime": {"status": "n/a"}}}), R.NOT_RUN)
+        self.assertEqual(run({"S01": {"C6_repaint": c6}, "S47": {"C7_realtime": {"status": "FAIL", "per_plot": {"leakD": 1}}}}), R.PASS)
+        self.assertEqual(run({"S01": {"C6_repaint": {"status": "PASS"}}, "S47": {"C7_realtime": {"status": "FAIL", "per_plot": {"leakD": 1}}}}), R.FAIL)
+        self.assertEqual(run({"S01": {"C6_repaint": {"status": "FAIL", "per_plot": {"leakD": 1, "cleanD": 2}}},
+                              "S47": {"C7_realtime": {"status": "FAIL", "per_plot": {"leakD": 1}}}}), R.FAIL)
+
+    def test_combine(self):
+        self.assertEqual(R._combine([R.PASS, "NOT APPLICABLE"])[0], R.PASS)
+        self.assertEqual(R._combine([R.PASS, "PARTIAL"])[0], R.NOT_RUN)
+        self.assertEqual(R._combine([R.PASS, R.FAIL])[0], R.FAIL)
+        self.assertEqual(R._combine(["OUT OF SCOPE"])[0], R.NOT_RUN)
+        self.assertEqual(R._combine(["NOT APPLICABLE"])[0], R.NOT_RUN)
+        self.assertEqual(R._combine([])[0], R.NOT_RUN)
+
+    def test_check_apex_eval(self):
+        p = os.path.join(self.tmp, "ca.json")
+        with open(p, "w") as f:
+            json.dump({"verdicts": {"apex_py": {"S01": {"X-CAPS": {"status": "PASS"}, "X-DOL": {"status": "PARTIAL"},
+                                                        "VP-H2": {"status": "PASS"}, "X-RARE": {"status": "OUT OF SCOPE"}}}},
+                       "runlevel": {"apex_py": {"X-SCALE": {"status": "PASS"}}}, "redteam": [{"result": "INCOMPLETE"}]}, f)
+        t = R.Task(id="plugin/check_apex/apex_py", families=["VP-H2", "S4.2-X", "AC-8-BUDGETS", "RT60", "VP-H3"], stage=6,
+                   eval={"json": p, "family_keys": {"VP-H2": ["VP-H2"], "S4.2-X": ["X-*"], "AC-8-BUDGETS": ["X-CAPS"],
+                                                    "RT60": ["redteam"], "VP-H3": ["VP-H3"]}})
+        st, _, det = R.ev_check_apex(None, t, 0, None)
+        f = det["families"]
+        self.assertEqual(f["VP-H2"]["status"], R.PASS)
+        self.assertEqual(f["AC-8-BUDGETS"]["status"], R.PASS)
+        self.assertEqual(f["S4.2-X"]["status"], R.NOT_RUN)       # PARTIAL is not a pass
+        self.assertEqual(f["RT60"]["status"], R.NOT_RUN)
+        self.assertEqual(f["VP-H3"]["status"], R.NOT_RUN)        # no verdict reported
+        self.assertNotEqual(st, R.PASS)
+        st, _, _ = R.ev_check_apex(None, t, 1, None)
+        self.assertEqual(st, R.FAIL)
+
+    def test_resolve_overrides(self):
+        src = ('x = input.string("Balanced", "Operating Mode", options=["Balanced", "Fast"])\n'
+               'h = input.string("60", "Horizon", options=["20", "60", "120", "5 (Custom style)"])\n')
+        inputs = R.pine_inputs(src)
+        out, notes, probs = R.resolve_overrides({"Operating mode": "FAST", "Horizon": "5"}, inputs)
+        self.assertEqual(out, {"Operating Mode": "Fast", "Horizon": "5 (Custom style)"})
+        self.assertFalse(probs)
+        out, notes, probs = R.resolve_overrides({"Alert class 8: sweep": True}, inputs)
+        self.assertTrue(probs)                                   # an absent title is a problem, never dropped silently
+
+    def test_fmt(self):
+        v = {"A": "x", "L": ["1", "2"]}
+        self.assertEqual(R.fmt(["{A}", "{L}", "p{A}"], v), ["x", "1", "2", "px"])
+        with self.assertRaises(KeyError):
+            R.fmt("{NOPE}", v)
+
+    def test_pine_counts_s11(self):
+        with open(S11, encoding="utf-8") as fh:
+            c = R.pine_counts(fh.read())
+        self.assertIn("alertcondition", c)
+
+
+class TestDrySafety(TmpMixin, unittest.TestCase):
+    def test_dry_never_runs_real_data_commands(self):
+        """Any dry-run command that names a file in the data lab is printed, never run (VP §2.2)."""
+        s = load_suite()
+        ctx = make_ctx(s, self.tmp, dry=True)
+        R.build_header(ctx)
+        checked = 0
+        for t in R.build_tasks(ctx):
+            if t.preset or t.internal or t.uses or t.dry_mode == "print":
+                continue
+            cmd = t.dry_cmd if t.dry_mode in ("plumb", "plugin") and t.dry_cmd else t.cmd
+            if cmd and R._touches_real(ctx, cmd, t.cwd):
+                checked += 1
+                done = {d: {"status": R.DONE, "mode": "run", "reason": ""} for d in t.deps}
+                r = R.execute(ctx, t, done)
+                self.assertIn(r["mode"], ("print", "skipped", "preset"), t.id)
+                self.assertNotIn(r["status"], R.PASSING, t.id)
+
+    def test_dry_label(self):
+        s = load_suite()
+        self.assertIn("DRY RUN, not a Phase 6 result", s["dry_run"]["label"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

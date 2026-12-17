@@ -1,0 +1,2584 @@
+{
+ "schema": "p6-suite/1",
+ "about": "Registry of every VALIDATION_PLAN (VP) test family for the DOL-only Phase 6 run (ARCH §20.2 R-106; VP DEV-56). Read by p6_run.py. Scope words: IN | OUT OF SCOPE (DEV-56) | NOT RUN (reason) | USER. An OUT OF SCOPE, NOT RUN or USER family is never counted as a pass. Commands are templates: {NAME} is filled by p6_run.py (see README.md).",
+ "vp": {
+  "path": "apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md",
+  "head_lines": 482,
+  "sha256": "95f9b2dae7d58277199ae9505d7bfd342f89f5418bb3aeb363fe23cd2b3a47f3",
+  "prereg": "apex/APEX_TESTS/phase6/prereg.sha256"
+ },
+ "harness_files": {
+  "validate.cjs": "apex/validation/pine/validate.cjs",
+  "run_pinets.mjs": "apex/validation/pine/run_pinets.mjs",
+  "repaint_test.mjs": "apex/validation/pine/repaint_test.mjs",
+  "run_stress.mjs": "apex/validation/stress/run_stress.mjs",
+  "check_stress.py": "apex/validation/stress/check_stress.py",
+  "make_stress.py": "apex/validation/stress/make_stress.py",
+  "selftest.py": "apex/validation/stress/selftest.py",
+  "run_python_ref.py": "apex/validation/stress/run_python_ref.py",
+  "lint_apex.sh": "apex/APEX_TESTS/phase5/lint_apex.sh",
+  "pine_parse.sh": "dev-notes/tools/pine_parse.sh",
+  "start_point_check.py": "apex/APEX_TESTS/phase6/tools/start_point_check.py",
+  "run_stress_sutr.py": "apex/APEX_TESTS/phase6/ref/run_stress_sutr.py",
+  "run_plain.py": "apex/APEX_TESTS/phase6/ref/tests/run_plain.py",
+  "apex_math_reference.py": "apex/APEX_TESTS/math/apex_math_reference.py",
+  "manifest.json": "apex/validation/stress/out/manifest.json",
+  "p6_run.py": "apex/APEX_TESTS/phase6/runner/p6_run.py",
+  "suite.json": "apex/APEX_TESTS/phase6/runner/suite.json"
+ },
+ "paths": {
+  "PINE_DIR": "apex/validation/pine",
+  "STRESS": "apex/validation/stress",
+  "P6": "apex/APEX_TESTS/phase6",
+  "REF": "apex/APEX_TESTS/phase6/ref",
+  "TOOLS": "apex/APEX_TESTS/phase6/tools",
+  "MATH": "apex/APEX_TESTS/math",
+  "DATA": "apex/validation/data",
+  "MANIFEST": "apex/validation/stress/out/manifest.json",
+  "CONTRACT_P": "apex/validation/stress/contracts/apex.json",
+  "CONTRACT_R": "apex/validation/stress/contracts/apex_py.json",
+  "CONTRACT_TEMPLATE": "apex/validation/stress/contracts/apex_TEMPLATE.json",
+  "PROBE": "apex/validation/stress/probes/apex_probe.pine",
+  "STEP_LOG": "apex/APEX_TESTS/phase5/STEP_LOG.md",
+  "DATA_TOUCH": "apex/APEX_TESTS/phase6/DATA_TOUCH.md",
+  "PARSE_VENV_PY": "dev-notes/venv/bin/python"
+ },
+ "datasets": {
+  "NQ_1h": {
+   "file": "NQ_1h.csv.gz",
+   "tf": "60",
+   "symbol": "NQ",
+   "vp": "§2.1 D1"
+  },
+  "GC_1h": {
+   "file": "GC_1h.csv.gz",
+   "tf": "60",
+   "symbol": "GC",
+   "vp": "§2.1"
+  },
+  "ES_5m": {
+   "file": "ES_5m.csv.gz",
+   "tf": "5",
+   "symbol": "ES",
+   "prior": "research",
+   "vp": "§2.1 D2"
+  },
+  "BTC_1h": {
+   "file": "BTC_1h.csv.gz",
+   "tf": "60",
+   "symbol": "BTC",
+   "vp": "§2.1 D4"
+  },
+  "ES_1h": {
+   "file": "ES_1h.csv.gz",
+   "tf": "60",
+   "symbol": "ES",
+   "vp": "§3.2 VP-R4"
+  },
+  "NQL_1h": {
+   "file": "NQL_1h.csv.gz",
+   "tf": "60",
+   "symbol": "NQ",
+   "prior": "none",
+   "vp": "§2.1 D3"
+  },
+  "BTC_1h_last20000": {
+   "file": "BTC_1h.csv.gz",
+   "tf": "60",
+   "symbol": "BTC",
+   "last": 20000,
+   "prior": "none",
+   "vp": "DEV-54 SUT-P BTC 1h last 20,000 bars"
+  }
+ },
+ "lower_tf_note": "DEV-62: a run whose meta lists a missing timeframe is NOT RUN. The R7 lower-timeframe file per chart (ARCH §16.1, R-83, R-112) is fixed at S20; add it as 'lower': ['FILE@TF'] on the dataset then. Until then the meta check decides.",
+ "dry_run": {
+  "label": "DRY RUN, not a Phase 6 result",
+  "synthetic_stress": [
+   "S01",
+   "S02",
+   "S06",
+   "S19",
+   "S43b",
+   "S48b",
+   "S33",
+   "S34",
+   "S35"
+  ],
+  "synthetic_stress_note": "Only manifest scenarios marked 'synthetic' are run; S19 (S19_short_12_real) is marked real in the manifest and is dropped with a note. S33-S35 are the synthetic tick-size trio (C8).",
+  "variant_scenarios": [
+   "S01"
+  ],
+  "plumb_scenario": "S01_lowvol_synth",
+  "plumb_tf": "60",
+  "plumb_symbol": "NQ",
+  "later_start_skip": 250
+ },
+ "stress": {
+  "default": {
+   "id": "default",
+   "tag_p": "apex",
+   "tag_r": "apex_py",
+   "vp": "§4.1 default run (DEV-56)",
+   "pine": {},
+   "sutr": {}
+  },
+  "tick_trio": [
+   "S33",
+   "S34",
+   "S35"
+  ],
+  "c6_scope": "every scenario with a repaint cut",
+  "c7_scenarios": [
+   "S47",
+   "S48"
+  ],
+  "ac7_checks": [
+   "C1_run",
+   "C2_defined",
+   "C3_alerts",
+   "C4_target_side",
+   "C5_bounds"
+  ],
+  "variants": [
+   {
+    "id": "V-FAST",
+    "tag": "v_fast",
+    "vp": "§4.1; DEV-56",
+    "pine": {
+     "Operating mode": "FAST"
+    },
+    "sutr": {
+     "Operating mode": "FAST"
+    }
+   },
+   {
+    "id": "V-H120",
+    "tag": "v_h120",
+    "vp": "§4.1; DEV-56",
+    "pine": {
+     "Horizon": "120"
+    },
+    "sutr": {
+     "Horizon": "120"
+    }
+   },
+   {
+    "id": "V-H20",
+    "tag": "v_h20",
+    "vp": "§4.1; DEV-56",
+    "pine": {
+     "Horizon": "20"
+    },
+    "sutr": {
+     "Horizon": "20"
+    }
+   },
+   {
+    "id": "V-H5",
+    "tag": "v_h5",
+    "vp": "§4.1; DEV-56",
+    "pine": {
+     "Trading style": "Custom",
+     "Horizon": "5"
+    },
+    "sutr": {
+     "Trading style": "Custom",
+     "Horizon": "5"
+    }
+   },
+   {
+    "id": "V-ALERTS",
+    "tag": "v_alerts",
+    "vp": "§4.1 as DEV-56 (classes 8-15 ON, provisional alert ON); DEV-71",
+    "titles_provisional": "ARCH §17.5 R-106 group 9 wording; the exact Pine titles are fixed at S16-S20",
+    "pine": {
+     "Alert class 8: new DOL target": true,
+     "Alert class 9: DOL reached": true,
+     "Alert class 10: sweep": true,
+     "Alert class 11: reclaim": true,
+     "Alert class 12: accepted": true,
+     "Alert class 13: event ahead": true,
+     "Alert class 14: data quality": true,
+     "Alert class 15: new iFVG": true,
+     "Provisional sweep tag and alert": true
+    },
+    "sutr": null,
+    "sutr_not_run": "SUT-R reads alert toggles keyed by class number (Inputs.alerts); a manifest JSON override carries string keys and would switch every class off silently. G5 (R-106 M24) must accept title keys first."
+   },
+   {
+    "id": "V-MAXOBJ",
+    "tag": "v_maxobj",
+    "vp": "§4.1; DEV-56",
+    "titles_provisional": "ARCH §17.5 R-106 groups 2 and 8 wording; the exact Pine titles are fixed at S16-S20",
+    "pine": {
+     "Display": "Debug",
+     "Look": "Classic DOL look",
+     "Other-side target": true,
+     "Forward path": true,
+     "80% range cone": true,
+     "Bias table": true,
+     "Session levels": true,
+     "HTF levels": true,
+     "Structure labels": true,
+     "Liquidity map": true,
+     "Imbalance boxes": true,
+     "Ghosts": true,
+     "Info table": true,
+     "Volume context": true
+    },
+    "sutr": {
+     "Display": "Debug",
+     "Look": "Classic DOL look"
+    }
+   },
+   {
+    "id": "V-LEARN",
+    "tag": "v_learn",
+    "vp": "§4.1; DEV-56",
+    "pine": {
+     "Level learner": "Off"
+    },
+    "sutr": {
+     "Level learner": "Off"
+    }
+   },
+   {
+    "id": "V-EVENTS",
+    "tag": "v_events",
+    "vp": "§4.1; DEV-40 (one malformed line, one unknown tier)",
+    "scenarios": [
+     "S27"
+    ],
+    "events": true,
+    "pine": {
+     "Event list": "{EVENTS}"
+    },
+    "sutr": {
+     "Event list": "{EVENTS}"
+    }
+   }
+  ]
+ },
+ "families": [
+  {
+   "id": "VP-0a",
+   "title": "prereg hash + run header (script, data, harness SHA-256; PineTS and node versions; missing_timeframes)",
+   "vp": "§3.0",
+   "dev": [
+    "DEV-35",
+    "DEV-62"
+   ],
+   "scope": "IN",
+   "stage": 0,
+   "ac": [
+    "PRE"
+   ]
+  },
+  {
+   "id": "VP-0b",
+   "title": "data-touch audit",
+   "vp": "§2.2, §3.0",
+   "dev": [
+    "DEV-70"
+   ],
+   "scope": "IN",
+   "stage": 1,
+   "ac": [
+    "PRE"
+   ]
+  },
+  {
+   "id": "VP-0c",
+   "title": "harness controls repaint_test --self-test --with-live, 12/12 per dataset",
+   "vp": "§3.0",
+   "dev": [
+    "DEV-1"
+   ],
+   "scope": "IN",
+   "stage": 1,
+   "ac": [
+    "PRE",
+    "AC-4"
+   ]
+  },
+  {
+   "id": "VP-0d",
+   "title": "stress self-test (13 planted defects, clean C1, C2, C4-C8) + R10 Pine positive controls",
+   "vp": "§3.0",
+   "dev": [
+    "DEV-36"
+   ],
+   "scope": "IN",
+   "stage": 1,
+   "ac": [
+    "PRE"
+   ]
+  },
+  {
+   "id": "VP-0e",
+   "title": "SUT-R unit tests against apex_math_reference.py",
+   "vp": "§3.0",
+   "dev": [],
+   "scope": "IN",
+   "stage": 1,
+   "ac": [
+    "PRE",
+    "AC-2"
+   ]
+  },
+  {
+   "id": "VP-C1",
+   "title": "static gate: validate.cjs, pine_parse.sh, lint_apex.sh (all lints blocking)",
+   "vp": "§3.1",
+   "dev": [
+    "DEV-4"
+   ],
+   "scope": "IN",
+   "stage": 2,
+   "ac": [
+    "AC-1"
+   ]
+  },
+  {
+   "id": "VP-C2",
+   "title": "constructed-input formulas (no BE example)",
+   "vp": "§3.1",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-2"
+   ]
+  },
+  {
+   "id": "VP-C3",
+   "title": "module parity (no M22/M23; dqCode; class-14 key)",
+   "vp": "§3.1",
+   "dev": [
+    "DEV-56",
+    "DEV-57"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-3"
+   ]
+  },
+  {
+   "id": "VP-C4",
+   "title": "end-to-end parity on the stress suite (identical check verdicts; per-bar parity)",
+   "vp": "§3.1",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "IN",
+   "stage": 4,
+   "ac": [
+    "AC-3"
+   ]
+  },
+  {
+   "id": "VP-C5",
+   "title": "invariants X-EVT, X-MERGE, X-ARRIVE, X-CAPS, X-LEARN, X-VOLINV (no X-PERM)",
+   "vp": "§3.1",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-6"
+   ]
+  },
+  {
+   "id": "VP-R1",
+   "title": "no repaint, prefix (6 cuts over the last 500 bars, --alerts) + C6 both SUTs",
+   "vp": "§3.2",
+   "dev": [
+    "DEV-2"
+   ],
+   "scope": "IN",
+   "stage": 3,
+   "ac": [
+    "AC-4"
+   ]
+  },
+  {
+   "id": "VP-R2",
+   "title": "reload dependence with default inputs",
+   "vp": "§3.2",
+   "dev": [],
+   "scope": "IN",
+   "stage": 3,
+   "ac": [
+    "AC-4"
+   ]
+  },
+  {
+   "id": "VP-R3",
+   "title": "start-point parity = P6-S1",
+   "vp": "§3.2, §3.4",
+   "dev": [
+    "DEV-3",
+    "DEV-48",
+    "DEV-50",
+    "DEV-52",
+    "DEV-53",
+    "DEV-54",
+    "DEV-55",
+    "DEV-56",
+    "DEV-63",
+    "DEV-64",
+    "DEV-65",
+    "DEV-66"
+   ],
+   "scope": "IN",
+   "stage": 5,
+   "ac": [
+    "AC-5"
+   ]
+  },
+  {
+   "id": "VP-R4",
+   "title": "live approximation + C7",
+   "vp": "§3.2",
+   "dev": [
+    "DEV-29"
+   ],
+   "scope": "IN",
+   "stage": 3,
+   "ac": [
+    "AC-4"
+   ]
+  },
+  {
+   "id": "VP-R5",
+   "title": "static repaint lints L-LBI, L-TIME, L-REQ; APX3, APX6, APX7",
+   "vp": "§3.2",
+   "dev": [
+    "DEV-5"
+   ],
+   "scope": "IN",
+   "stage": 2,
+   "ac": [
+    "AC-1"
+   ]
+  },
+  {
+   "id": "VP-R6",
+   "title": "DOL alert placement (classes 8 and 9)",
+   "vp": "§3.2",
+   "dev": [
+    "DEV-56",
+    "DEV-57",
+    "DEV-58",
+    "DEV-71"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-4"
+   ]
+  },
+  {
+   "id": "VP-R7",
+   "title": "HTF reads vs SUT-R [1]-shifted aggregation",
+   "vp": "§3.2",
+   "dev": [],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-4"
+   ]
+  },
+  {
+   "id": "VP-H1",
+   "title": "L-PCT, L-WORDS, L-TAG lints",
+   "vp": "§3.3",
+   "dev": [],
+   "scope": "IN",
+   "stage": 2,
+   "ac": [
+    "AC-6"
+   ]
+  },
+  {
+   "id": "VP-H2",
+   "title": "runtime typing (X-K4)",
+   "vp": "§3.3",
+   "dev": [],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-6"
+   ]
+  },
+  {
+   "id": "VP-H3",
+   "title": "tested-record text (R-107..R-114 strings)",
+   "vp": "§3.3",
+   "dev": [
+    "DEV-56",
+    "DEV-57",
+    "DEV-59"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-6"
+   ]
+  },
+  {
+   "id": "VP-H4",
+   "title": "no K1-K3 number with %; Draw Score with 'rank'",
+   "vp": "§3.3",
+   "dev": [],
+   "scope": "IN",
+   "stage": 2,
+   "ac": [
+    "AC-6"
+   ]
+  },
+  {
+   "id": "VP-H5",
+   "title": "evidence tag on every label, tooltip, alert and data-window title",
+   "vp": "§3.3",
+   "dev": [],
+   "scope": "IN",
+   "stage": 2,
+   "ac": [
+    "AC-6"
+   ]
+  },
+  {
+   "id": "AC-8-BUDGETS",
+   "title": "budgets: 22 declared plot counts (14 plots + 8 alertcondition), probe <= 42, request.security <= 8, tuple elements <= 60, X-CAPS",
+   "vp": "§6.1 AC-8",
+   "dev": [
+    "DEV-56",
+    "DEV-57"
+   ],
+   "scope": "IN",
+   "stage": 2,
+   "ac": [
+    "AC-8"
+   ]
+  },
+  {
+   "id": "P6-P1",
+   "title": "K4 gate false-label simulation P1/P1b",
+   "vp": "§3.4",
+   "dev": [
+    "DEV-61"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-11"
+   ]
+  },
+  {
+   "id": "P6-F1",
+   "title": "sqrt(k) interpolation",
+   "vp": "§3.4",
+   "dev": [
+    "DEV-69"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-12"
+   ]
+  },
+  {
+   "id": "VP-D1",
+   "title": "Draw Score orders reach (claim 1)",
+   "vp": "§3.5",
+   "dev": [
+    "DEV-60"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-15"
+   ]
+  },
+  {
+   "id": "VP-D4",
+   "title": "cone coverage >= 0.74 at n_eff >= 25",
+   "vp": "§3.5",
+   "dev": [
+    "DEV-16",
+    "DEV-69",
+    "DEV-70"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-13"
+   ]
+  },
+  {
+   "id": "VP-D-other",
+   "title": "VP-D2, D3, D5, D6, D7, D9 (role per DEV-56), D10, D12",
+   "vp": "§3.5",
+   "dev": [
+    "DEV-56",
+    "DEV-63",
+    "DEV-67",
+    "DEV-69",
+    "DEV-70"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": []
+  },
+  {
+   "id": "S3.7-FORECAST",
+   "title": "§3.7 forecast metrics + ablation (reporting)",
+   "vp": "§3.7",
+   "dev": [
+    "DEV-56",
+    "DEV-69"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": []
+  },
+  {
+   "id": "RT-1..7",
+   "title": "research tests RT-1..RT-7 (+ DEV-67/68 rows; non-blocking)",
+   "vp": "§3.6",
+   "dev": [
+    "DEV-11",
+    "DEV-67",
+    "DEV-68"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": []
+  },
+  {
+   "id": "S4.1-RUNS",
+   "title": "default run + V-FAST, V-H120, V-H20, V-H5, V-ALERTS (8-15), V-MAXOBJ, V-LEARN, V-EVENTS, tick trio",
+   "vp": "§4.1",
+   "dev": [
+    "DEV-40",
+    "DEV-56",
+    "DEV-71"
+   ],
+   "scope": "IN",
+   "stage": 4,
+   "ac": [
+    "AC-7"
+   ]
+  },
+  {
+   "id": "S4.2-X",
+   "title": "X-assertions (DOL-only: X-BAND, X-ARRIVE, X-EVT, X-MERGE, X-LIFE, X-LEARN, X-VOLINV, X-K4, X-WARM, X-GAP, X-HTFQ, X-SCALE, X-PATH, X-WHY, X-CAPS, X-ALERT, X-DOL, X-CHAL, X-DST)",
+   "vp": "§4.2",
+   "dev": [
+    "DEV-51",
+    "DEV-56",
+    "DEV-57",
+    "DEV-58"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-7"
+   ]
+  },
+  {
+   "id": "X-PAR",
+   "title": "parity assertion",
+   "vp": "§4.2",
+   "dev": [],
+   "scope": "IN",
+   "stage": 6,
+   "ac": [
+    "AC-3"
+   ]
+  },
+  {
+   "id": "RT60",
+   "title": "red-team tests 1-60 as re-pointed (stress C1-C5, C8 on every applicable scenario; test -> verdict map)",
+   "vp": "§4.3-§4.8",
+   "dev": [
+    "DEV-56",
+    "DEV-57"
+   ],
+   "scope": "IN",
+   "stage": 4,
+   "ac": [
+    "AC-7"
+   ]
+  },
+  {
+   "id": "S5-PROTECT",
+   "title": "§5 statistical protections (items 9, 10 out of scope)",
+   "vp": "§5",
+   "dev": [
+    "DEV-22",
+    "DEV-56"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": []
+  },
+  {
+   "id": "S7-OUTPUTS",
+   "title": "§7 outputs: RESULTS (this runner), REDTEAM_60, FAILURES",
+   "vp": "§7",
+   "dev": [
+    "DEV-34"
+   ],
+   "scope": "IN",
+   "stage": 6,
+   "ac": []
+  },
+  {
+   "id": "P6-R1",
+   "title": "profiler on TradingView",
+   "vp": "§3.4",
+   "dev": [],
+   "scope": "USER",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "S6.3-USER",
+   "title": "the user's in-platform checklist",
+   "vp": "§6.3",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "USER",
+   "stage": null,
+   "ac": [
+    "AC-16"
+   ]
+  },
+  {
+   "id": "RT-8,9",
+   "title": "research tests RT-8 and RT-9",
+   "vp": "§3.6",
+   "dev": [
+    "DEV-39"
+   ],
+   "scope": "NOT RUN (deferred / not run by design in VP §3.6)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "RT60-57,60",
+   "title": "red-team tests 57 and 60",
+   "vp": "§4.8",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "NOT RUN (by design: no offline harness can run them; VP §4.8 as re-pointed)",
+   "stage": null,
+   "ac": [
+    "AC-7"
+   ]
+  },
+  {
+   "id": "P6-M1",
+   "title": "marker kill test",
+   "vp": "§3.4",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": [
+    "AC-9"
+   ]
+  },
+  {
+   "id": "P6-M2",
+   "title": "markers rare but alive",
+   "vp": "§3.4",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": [
+    "AC-10"
+   ]
+  },
+  {
+   "id": "P6-M3",
+   "title": "marker test M3",
+   "vp": "§3.4",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "P6-B1",
+   "title": "baseline test B1",
+   "vp": "§3.4",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": [
+    "AC-14"
+   ]
+  },
+  {
+   "id": "S3.4-NOTATION-O7",
+   "title": "§3.4 notation paragraph (O7 trades)",
+   "vp": "§3.4",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "VP-D8",
+   "title": "costs",
+   "vp": "§3.5",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "VP-D11",
+   "title": "why NEUTRAL",
+   "vp": "§3.5",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "X-RARE",
+   "title": "assertion X-RARE",
+   "vp": "§4.2",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "X-PERM",
+   "title": "assertion X-PERM (permission monotonicity)",
+   "vp": "§4.2, §3.1 VP-C5",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "X-SCEN",
+   "title": "assertion X-SCEN",
+   "vp": "§4.2",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "X-CONF",
+   "title": "assertion X-CONF",
+   "vp": "§4.2",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "X-REGIME",
+   "title": "assertion X-REGIME",
+   "vp": "§4.2",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "X-NEUTRAL",
+   "title": "assertion X-NEUTRAL",
+   "vp": "§4.2",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "V-COST",
+   "title": "variant V-COST",
+   "vp": "§4.1",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "V-COST0",
+   "title": "variant V-COST0",
+   "vp": "§4.1",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "V-STRESS",
+   "title": "variant V-STRESS",
+   "vp": "§4.1",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "S3.7-TRADE",
+   "title": "§3.7 trade baselines (no trade, causal placebo, mirror, buy-and-hold, E2/E16 rules, matched random entries) and every trading metric",
+   "vp": "§3.7",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "S4-MARKER-CLAUSES",
+   "title": "every marker, scenario, stop, cost, reason-code (N0-N19) and ledger clause of the §4 expectations",
+   "vp": "§4.3-§4.8",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "S6.2-MARKER-LINES",
+   "title": "§6.2 marker-lines row",
+   "vp": "§6.2",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "S5-ITEMS-9-10",
+   "title": "§5 items 9 (trade baselines) and 10 (cost realism); the marker and trading parts of items 5, 7 and 8",
+   "vp": "§5",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "S8-AI-V",
+   "title": "§8 AI-V5, AI-V7, AI-V8, and AI-V2's marker consequence",
+   "vp": "§8",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "S9-ROWS",
+   "title": "§9 O7, marker-text and BALANCED-abstention rows",
+   "vp": "§9",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  },
+  {
+   "id": "DEV-49-MARKER",
+   "title": "DEV-49 in full; the marker parts of DEV-17, DEV-19, DEV-21, DEV-32, DEV-50 and DEV-55; D9's role",
+   "vp": "Deviations",
+   "dev": [
+    "DEV-56"
+   ],
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "stage": null,
+   "ac": []
+  }
+ ],
+ "acs": [
+  {
+   "id": "PRE",
+   "title": "VP-0 pre-flight: all must hold before any other test is read",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-0a",
+    "VP-0b",
+    "VP-0c",
+    "VP-0d",
+    "VP-0e"
+   ]
+  },
+  {
+   "id": "AC-1",
+   "title": "static gate clean",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-C1",
+    "VP-R5"
+   ]
+  },
+  {
+   "id": "AC-2",
+   "title": "formulas exact",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-C2",
+    "VP-0e"
+   ]
+  },
+  {
+   "id": "AC-3",
+   "title": "Pine <-> Python parity",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-C3",
+    "VP-C4",
+    "X-PAR"
+   ]
+  },
+  {
+   "id": "AC-4",
+   "title": "no repaint; placement exact",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-0c",
+    "VP-R1",
+    "VP-R2",
+    "VP-R4",
+    "VP-R6",
+    "VP-R7"
+   ]
+  },
+  {
+   "id": "AC-5",
+   "title": "start-point parity (P6-S1)",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-R3"
+   ]
+  },
+  {
+   "id": "AC-6",
+   "title": "invariants and honesty",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-C5",
+    "VP-H1",
+    "VP-H2",
+    "VP-H3",
+    "VP-H4",
+    "VP-H5"
+   ]
+  },
+  {
+   "id": "AC-7",
+   "title": "the 60 red-team tests as re-pointed; E13 C1-C5 and C8 on every applicable scenario",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "RT60",
+    "S4.1-RUNS",
+    "S4.2-X",
+    "RT60-57,60"
+   ],
+   "not_run_ok": [
+    "RT60-57,60"
+   ],
+   "note": "AC-7 lists NOT RUN items with reasons; tests 57 and 60 are NOT RUN by design and are listed, not passed."
+  },
+  {
+   "id": "AC-8",
+   "title": "budgets (22 declared plot counts; probe <= 42; 8 requests / 60 tuple elements; objects <= caps)",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "AC-8-BUDGETS"
+   ]
+  },
+  {
+   "id": "AC-9",
+   "title": "P6-M1 executed and its consequence applied",
+   "blocking": false,
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "families": [
+    "P6-M1"
+   ]
+  },
+  {
+   "id": "AC-10",
+   "title": "P6-M2 rare but alive",
+   "blocking": false,
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "families": [
+    "P6-M2"
+   ]
+  },
+  {
+   "id": "AC-11",
+   "title": "P6-P1 FLR <= 2% (blocking for the K4 display)",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "P6-P1"
+   ]
+  },
+  {
+   "id": "AC-12",
+   "title": "P6-F1 (blocking for interpolation)",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "P6-F1"
+   ]
+  },
+  {
+   "id": "AC-13",
+   "title": "cone coverage >= 0.74 at n_eff >= 25 (wording)",
+   "blocking": false,
+   "scope": "IN",
+   "families": [
+    "VP-D4"
+   ]
+  },
+  {
+   "id": "AC-14",
+   "title": "P6-B1",
+   "blocking": false,
+   "scope": "OUT OF SCOPE (DEV-56)",
+   "families": [
+    "P6-B1"
+   ]
+  },
+  {
+   "id": "AC-15",
+   "title": "Draw Score orders reach (claim 1)",
+   "blocking": true,
+   "scope": "IN",
+   "families": [
+    "VP-D1"
+   ]
+  },
+  {
+   "id": "AC-16",
+   "title": "the user's in-platform checklist (blocks TradingView claims, not delivery)",
+   "blocking": false,
+   "scope": "USER",
+   "families": [
+    "S6.3-USER"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "id": "VP-0a/vp-freeze",
+   "family": "VP-0a",
+   "stage": 0,
+   "internal": "vp_hash",
+   "dry": "run"
+  },
+  {
+   "id": "VP-0a/header",
+   "family": "VP-0a",
+   "stage": 0,
+   "internal": "header",
+   "dry": "run",
+   "final": true
+  },
+  {
+   "id": "VP-0a/gated-build",
+   "family": "VP-0a",
+   "stage": 0,
+   "internal": "gated_build",
+   "dry": "run"
+  },
+  {
+   "id": "VP-0a/missing-timeframes",
+   "family": "VP-0a",
+   "stage": 0,
+   "internal": "missing_tf",
+   "dry": "run",
+   "final": true
+  },
+  {
+   "id": "VP-0a/prereg",
+   "family": "VP-0a",
+   "stage": 1,
+   "internal": "prereg",
+   "dry": "run"
+  },
+  {
+   "id": "VP-0b/data-touch",
+   "family": "VP-0b",
+   "stage": 1,
+   "internal": "file_present",
+   "path": "{DATA_TOUCH}",
+   "dry": "run"
+  },
+  {
+   "id": "VP-0c/{ds}",
+   "family": "VP-0c",
+   "stage": 1,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "GC_1h",
+     "ES_5m",
+     "BTC_1h"
+    ]
+   },
+   "cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--self-test",
+    "--with-live",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "--out",
+    "{OUTD}/vp0c/{ds}.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "eval": {
+    "kind": "selftest12",
+    "report": "{OUTD}/vp0c/{ds}.json",
+    "n": 12
+   },
+   "real": true,
+   "dry": "plumb_first",
+   "dry_cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--self-test",
+    "--with-live",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--out",
+    "{OUTD}/vp0c/{ds}.json"
+   ]
+  },
+  {
+   "id": "VP-0d/selftest",
+   "family": "VP-0d",
+   "stage": 1,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "selftest.py"
+   ],
+   "cwd": "{STRESS}",
+   "eval": {
+    "kind": "vp0d_log",
+    "detected": 13
+   },
+   "real": true,
+   "dry": "print",
+   "note": "selftest.py reads the whole suite (real segments S41, S47 included) and writes stress/out/results/selftest_*; no option narrows it."
+  },
+  {
+   "id": "VP-0d/r10-run",
+   "family": "VP-0d",
+   "stage": 1,
+   "step": true,
+   "cmd": [
+    "{NODE}",
+    "run_stress.mjs",
+    "--script",
+    "controls/r10_planted_controls.pine",
+    "--contract",
+    "contracts/r10_planted.json",
+    "--tag",
+    "p6_r10",
+    "--results",
+    "{RESULTS}",
+    "--only",
+    "S01,S41,S47",
+    "--quiet"
+   ],
+   "cwd": "{STRESS}",
+   "real": true,
+   "dry": "plumb",
+   "dry_cmd": [
+    "{NODE}",
+    "run_stress.mjs",
+    "--script",
+    "controls/r10_planted_controls.pine",
+    "--contract",
+    "contracts/r10_planted.json",
+    "--tag",
+    "p6_r10",
+    "--results",
+    "{RESULTS}",
+    "--only",
+    "S01",
+    "--quiet"
+   ]
+  },
+  {
+   "id": "VP-0d/r10-check",
+   "family": "VP-0d",
+   "stage": 1,
+   "after": [
+    "VP-0d/r10-run"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "check_stress.py",
+    "--tag",
+    "p6_r10",
+    "--contract",
+    "contracts/r10_planted.json",
+    "--results",
+    "{RESULTS}",
+    "--only",
+    "S01,S41,S47"
+   ],
+   "cwd": "{STRESS}",
+   "eval": {
+    "kind": "r10_controls",
+    "summary": "{RESULTS}/p6_r10/summary.json",
+    "expect": {
+     "leakD": [
+      "C6_repaint",
+      "C7_realtime"
+     ],
+     "lastDep": [
+      "C6_repaint"
+     ],
+     "rtCount": [
+      "C6_repaint"
+     ],
+     "evUnconf": [
+      "C7_realtime"
+     ]
+    },
+    "clean": [
+     "cleanD"
+    ]
+   },
+   "real": true,
+   "dry": "plumb",
+   "dry_cmd": [
+    "{PY}",
+    "-I",
+    "check_stress.py",
+    "--tag",
+    "p6_r10",
+    "--contract",
+    "contracts/r10_planted.json",
+    "--results",
+    "{RESULTS}",
+    "--only",
+    "S01"
+   ]
+  },
+  {
+   "id": "VP-0d/r10-devsig-run",
+   "family": "VP-0d",
+   "stage": 1,
+   "step": true,
+   "cmd": [
+    "{NODE}",
+    "run_stress.mjs",
+    "--script",
+    "controls/r10_planted_controls.pine",
+    "--contract",
+    "contracts/r10_planted_devsig.json",
+    "--tag",
+    "p6_r10_devsig",
+    "--results",
+    "{RESULTS}",
+    "--only",
+    "S47",
+    "--quiet"
+   ],
+   "cwd": "{STRESS}",
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-0d/r10-devsig-check",
+   "family": "VP-0d",
+   "stage": 1,
+   "after": [
+    "VP-0d/r10-devsig-run"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "check_stress.py",
+    "--tag",
+    "p6_r10_devsig",
+    "--contract",
+    "contracts/r10_planted_devsig.json",
+    "--results",
+    "{RESULTS}",
+    "--only",
+    "S47"
+   ],
+   "cwd": "{STRESS}",
+   "eval": {
+    "kind": "r10_devsig",
+    "summary": "{RESULTS}/p6_r10_devsig/summary.json",
+    "plot": "devD",
+    "check": "C7_realtime"
+   },
+   "real": true,
+   "dry": "print",
+   "note": "DEV-36: devD is expected NOT to be caught by C7; the result records C7's scope limit."
+  },
+  {
+   "id": "VP-0e/math-reference",
+   "family": "VP-0e",
+   "stage": 1,
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{MATH}/test_apex_math_reference.py"
+   ],
+   "cwd": "{ROOT}",
+   "eval": {
+    "kind": "unittest"
+   },
+   "dry": "run"
+  },
+  {
+   "id": "VP-0e/sutr/{f}",
+   "family": "VP-0e",
+   "stage": 1,
+   "glob": {
+    "f": "{REF}/tests/test_*.py"
+   },
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{f_path}"
+   ],
+   "cwd": "{ROOT}",
+   "eval": {
+    "kind": "unittest"
+   },
+   "dry": "run",
+   "timeout_s": 1800,
+   "dry_print_if_grep": "rc\\.load\\(|validation/data|_have\\("
+  },
+  {
+   "id": "VP-C1/validate",
+   "family": "VP-C1",
+   "stage": 2,
+   "cmd": [
+    "{NODE}",
+    "validate.cjs",
+    "--json",
+    "{OUTD}/static/validate.json",
+    "{PINE}"
+   ],
+   "cwd": "{PINE_DIR}",
+   "eval": {
+    "kind": "validate",
+    "json": "{OUTD}/static/validate.json",
+    "ids": [
+     "APX1",
+     "APX3",
+     "APX6",
+     "APX7"
+    ],
+    "apx2": true
+   },
+   "dry": "run"
+  },
+  {
+   "id": "VP-C1/pine-parse",
+   "family": "VP-C1",
+   "stage": 2,
+   "cmd": [
+    "bash",
+    "dev-notes/tools/pine_parse.sh",
+    "{PINE}"
+   ],
+   "cwd": "{ROOT}",
+   "env_requires": [
+    "{PARSE_VENV_PY}"
+   ],
+   "eval": {
+    "kind": "pine_parse"
+   },
+   "dry": "run",
+   "note": "Called only, never edited. Needs dev-notes/venv with pynescript; it writes its chunks under dev-notes/runs/parse.*."
+  },
+  {
+   "id": "VP-C1/lint-all",
+   "family": "VP-C1",
+   "stage": 2,
+   "cmd": [
+    "bash",
+    "apex/APEX_TESTS/phase5/lint_apex.sh",
+    "{PINE}"
+   ],
+   "cwd": "{ROOT}",
+   "eval": {
+    "kind": "lint",
+    "lints": [
+     "L-PCT",
+     "L-WORDS",
+     "L-LBI",
+     "L-TIME",
+     "L-REQ",
+     "L-TAG",
+     "L-BIX"
+    ],
+    "rc0": true
+   },
+   "dry": "run"
+  },
+  {
+   "id": "VP-R5/lints",
+   "family": "VP-R5",
+   "stage": 2,
+   "uses": "VP-C1/lint-all",
+   "eval": {
+    "kind": "lint",
+    "lints": [
+     "L-LBI",
+     "L-TIME",
+     "L-REQ"
+    ]
+   },
+   "dry": "run"
+  },
+  {
+   "id": "VP-R5/validate-apx",
+   "family": "VP-R5",
+   "stage": 2,
+   "uses": "VP-C1/validate",
+   "eval": {
+    "kind": "validate",
+    "json": "{OUTD}/static/validate.json",
+    "ids": [
+     "APX3",
+     "APX6",
+     "APX7"
+    ],
+    "apx2": false,
+    "no_errors": false
+   },
+   "dry": "run"
+  },
+  {
+   "id": "VP-H1/lints",
+   "family": "VP-H1",
+   "stage": 2,
+   "uses": "VP-C1/lint-all",
+   "eval": {
+    "kind": "lint",
+    "lints": [
+     "L-PCT",
+     "L-WORDS",
+     "L-TAG"
+    ]
+   },
+   "dry": "run"
+  },
+  {
+   "id": "VP-H4/lint-pct",
+   "family": "VP-H4",
+   "stage": 2,
+   "uses": "VP-C1/lint-all",
+   "eval": {
+    "kind": "lint",
+    "lints": [
+     "L-PCT"
+    ]
+   },
+   "dry": "run",
+   "note": "static half; the runtime half (Draw Score with 'rank') is check_apex.py's"
+  },
+  {
+   "id": "VP-H5/lint-tag",
+   "family": "VP-H5",
+   "stage": 2,
+   "uses": "VP-C1/lint-all",
+   "eval": {
+    "kind": "lint",
+    "lints": [
+     "L-TAG"
+    ]
+   },
+   "dry": "run"
+  },
+  {
+   "id": "AC-8/static-budgets",
+   "family": "AC-8-BUDGETS",
+   "stage": 2,
+   "uses": "VP-C1/lint-all",
+   "internal": "budgets",
+   "budgets": {
+    "plots": 14,
+    "alertconditions": 8,
+    "declared": 22,
+    "max_plot_counts": 64,
+    "requests": 8,
+    "tuple_elements": 60
+   },
+   "dry": "run"
+  },
+  {
+   "id": "AC-8/probe-budget",
+   "family": "AC-8-BUDGETS",
+   "stage": 2,
+   "internal": "probe_budget",
+   "requires": [
+    "{PROBE}"
+   ],
+   "gap": "G12 (PHASE 6: probes/apex_probe.pine at S16b/S20)",
+   "budgets": {
+    "max_plot_counts": 42
+   },
+   "dry": "run"
+  },
+  {
+   "id": "VP-R1/{ds}",
+   "family": "VP-R1",
+   "stage": 3,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h"
+    ]
+   },
+   "cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "--mode",
+    "prefix",
+    "--alerts",
+    "--ncuts",
+    "6",
+    "--cut-span",
+    "500",
+    "--out",
+    "{OUTD}/repaint/prefix_{ds}.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "eval": {
+    "kind": "repaint",
+    "report": "{OUTD}/repaint/prefix_{ds}.json"
+   },
+   "real": true,
+   "dry": "plumb_first",
+   "dry_cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--mode",
+    "prefix",
+    "--alerts",
+    "--ncuts",
+    "2",
+    "--cut-span",
+    "200",
+    "--out",
+    "{OUTD}/repaint/prefix_{ds}.json"
+   ],
+   "dry_note": "plumbing: 2 cuts over the last 200 bars of a synthetic stress file (wall time), not the pre-registered 6 cuts / 500 bars"
+  },
+  {
+   "id": "VP-R2/{ds}",
+   "family": "VP-R2",
+   "stage": 3,
+   "matrix": {
+    "ds": [
+     "NQ_1h",
+     "ES_5m",
+     "GC_1h",
+     "BTC_1h"
+    ]
+   },
+   "uses": "VP-R1/{ds}",
+   "eval": {
+    "kind": "repaint",
+    "report": "{OUTD}/repaint/prefix_{ds}.json"
+   },
+   "real": true,
+   "dry": "plumb_first",
+   "note": "VP-R2 = VP-R1 with default inputs: the same run is read (the runner passes no input override)."
+  },
+  {
+   "id": "VP-R4/ES_1h-live",
+   "family": "VP-R4",
+   "stage": 3,
+   "cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{DATA}/ES_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "ES",
+    "--mode",
+    "live",
+    "--live-bars",
+    "24",
+    "--ticks",
+    "3",
+    "--alerts",
+    "--out",
+    "{OUTD}/repaint/live_ES_1h.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "eval": {
+    "kind": "repaint",
+    "report": "{OUTD}/repaint/live_ES_1h.json"
+   },
+   "real": true,
+   "data": [
+    "{DATA}/ES_1h.csv.gz"
+   ],
+   "dry": "plumb",
+   "dry_cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--bars",
+    "300",
+    "--mode",
+    "live",
+    "--live-bars",
+    "2",
+    "--ticks",
+    "2",
+    "--alerts",
+    "--out",
+    "{OUTD}/repaint/live_ES_1h.json"
+   ],
+   "dry_note": "plumbing: 2 live bars x 2 ticks on 300 synthetic bars"
+  },
+  {
+   "id": "VP-R4/ES_1h-ticks-from-ES_5m",
+   "family": "VP-R4",
+   "stage": 3,
+   "cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{DATA}/ES_1h.csv.gz",
+    "--tf",
+    "60",
+    "--symbol",
+    "ES",
+    "--mode",
+    "live",
+    "--live-bars",
+    "24",
+    "--ticks-from",
+    "{DATA}/ES_5m.csv.gz@5",
+    "--alerts",
+    "--out",
+    "{OUTD}/repaint/live_ES_1h_ticks5m.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "eval": {
+    "kind": "repaint",
+    "report": "{OUTD}/repaint/live_ES_1h_ticks5m.json"
+   },
+   "real": true,
+   "data": [
+    "{DATA}/ES_1h.csv.gz",
+    "{DATA}/ES_5m.csv.gz"
+   ],
+   "dry": "print"
+  },
+  {
+   "id": "VP-R3/P/repaint-start/{ds}",
+   "family": "VP-R3",
+   "stage": 5,
+   "matrix": {
+    "ds": [
+     "ES_5m",
+     "NQL_1h",
+     "BTC_1h_last20000"
+    ]
+   },
+   "cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "--mode",
+    "start",
+    "--skips",
+    "250,1000,1009",
+    "--out",
+    "{OUTD}/start/P_{ds}_repaint_start.json"
+   ],
+   "cwd": "{PINE_DIR}",
+   "eval": {
+    "kind": "report_only",
+    "report": "{OUTD}/start/P_{ds}_repaint_start.json"
+   },
+   "real": true,
+   "dry": "plumb_first",
+   "dry_cmd": [
+    "{NODE}",
+    "repaint_test.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--mode",
+    "start",
+    "--skips",
+    "{LATER}",
+    "--out",
+    "{OUTD}/start/P_{ds}_repaint_start.json"
+   ],
+   "note": "the harness's exact-identity start report, kept as evidence; the P6-S1 verdict is start_point_check.py's (DEV-50/52/54)"
+  },
+  {
+   "id": "VP-R3/P/run/{ds}/{skip}",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "ds": [
+     "ES_5m",
+     "NQL_1h",
+     "BTC_1h_last20000"
+    ],
+    "skip": [
+     0,
+     250,
+     1000,
+     1009
+    ]
+   },
+   "cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--append",
+    "{PROBE}",
+    "--data",
+    "{ds_path}",
+    "--tf",
+    "{ds_tf}",
+    "--symbol",
+    "{ds_sym}",
+    "--skip",
+    "{skip}",
+    "--out",
+    "{OUTD}/start/P_{ds}_s{skip}.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "gap": "G12 (PHASE 6: the probe exports the P6-S1 fields)",
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-R3/P/check/{ds}/{skip}",
+   "family": "VP-R3",
+   "stage": 5,
+   "matrix": {
+    "ds": [
+     "ES_5m",
+     "NQL_1h",
+     "BTC_1h_last20000"
+    ],
+    "skip": [
+     250,
+     1000,
+     1009
+    ]
+   },
+   "after": [
+    "VP-R3/P/run/{ds}/0",
+    "VP-R3/P/run/{ds}/{skip}"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/P_{ds}_s0.json",
+    "{OUTD}/start/P_{ds}_s{skip}.json",
+    "--offset",
+    "{skip}",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "{ds_prior}",
+    "--out",
+    "{OUTD}/start/P_{ds}_s{skip}.report.json",
+    "--quiet"
+   ],
+   "cwd": "{ROOT}",
+   "requires": [
+    "{PROBE}"
+   ],
+   "requires_grep": [
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-CZ1|dolSide|DOL side",
+     "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ]
+   ],
+   "gap": "G6, G12",
+   "eval": {
+    "kind": "start_point",
+    "report": "{OUTD}/start/P_{ds}_s{skip}.report.json",
+    "k4_required": false
+   },
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-R3/R/run/{pair}",
+   "family": "VP-R3",
+   "stage": 5,
+   "step": true,
+   "matrix": {
+    "pair": [
+     {
+      "pair": "ES_5m_s0",
+      "data": "ES_5m",
+      "skip": 0,
+      "extra": []
+     },
+     {
+      "pair": "ES_5m_s5000",
+      "data": "ES_5m",
+      "skip": 5000,
+      "extra": []
+     },
+     {
+      "pair": "ES_5m_s5003",
+      "data": "ES_5m",
+      "skip": 5003,
+      "extra": []
+     },
+     {
+      "pair": "NQL_1h_s0",
+      "data": "NQL_1h",
+      "skip": 0,
+      "extra": []
+     },
+     {
+      "pair": "NQL_1h_s5000",
+      "data": "NQL_1h",
+      "skip": 5000,
+      "extra": []
+     },
+     {
+      "pair": "NQL_1h_s5003",
+      "data": "NQL_1h",
+      "skip": 5003,
+      "extra": []
+     },
+     {
+      "pair": "BTC_1h_s0",
+      "data": "BTC_1h",
+      "skip": 0,
+      "extra": [
+       "--since",
+       "2017-01-01"
+      ]
+     },
+     {
+      "pair": "BTC_1h_s5000",
+      "data": "BTC_1h",
+      "skip": 5000,
+      "extra": [
+       "--since",
+       "2017-01-01"
+      ]
+     },
+     {
+      "pair": "BTC_1h_s5003",
+      "data": "BTC_1h",
+      "skip": 5003,
+      "extra": [
+       "--since",
+       "2017-01-01"
+      ]
+     },
+     {
+      "pair": "BTC_1h_s20000",
+      "data": "BTC_1h",
+      "skip": 20000,
+      "extra": [
+       "--since",
+       "2017-01-01"
+      ]
+     }
+    ]
+   },
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{REF}/tests/run_plain.py",
+    "--data",
+    "{pair_data}",
+    "{pair_extra}",
+    "--later-start",
+    "{pair_skip}",
+    "--dump",
+    "{OUTD}/start/R_{pair}.json.gz"
+   ],
+   "cwd": "{ROOT}",
+   "requires": [
+    "{CONTRACT_R}"
+   ],
+   "gap": "G4 (SUT-R R-106 engine and contract)",
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-R3/R/check/{pair}",
+   "family": "VP-R3",
+   "stage": 5,
+   "matrix": {
+    "pair": [
+     {
+      "pair": "ES_5m_s5000",
+      "base": "ES_5m_s0",
+      "skip": 5000,
+      "prior": "research",
+      "k4": false
+     },
+     {
+      "pair": "ES_5m_s5003",
+      "base": "ES_5m_s0",
+      "skip": 5003,
+      "prior": "research",
+      "k4": false
+     },
+     {
+      "pair": "NQL_1h_s5000",
+      "base": "NQL_1h_s0",
+      "skip": 5000,
+      "prior": "none",
+      "k4": false
+     },
+     {
+      "pair": "NQL_1h_s5003",
+      "base": "NQL_1h_s0",
+      "skip": 5003,
+      "prior": "none",
+      "k4": false
+     },
+     {
+      "pair": "BTC_1h_s5000",
+      "base": "BTC_1h_s0",
+      "skip": 5000,
+      "prior": "none",
+      "k4": true
+     },
+     {
+      "pair": "BTC_1h_s5003",
+      "base": "BTC_1h_s0",
+      "skip": 5003,
+      "prior": "none",
+      "k4": true
+     },
+     {
+      "pair": "BTC_1h_s20000",
+      "base": "BTC_1h_s0",
+      "skip": 20000,
+      "prior": "none",
+      "k4": true
+     }
+    ]
+   },
+   "after": [
+    "VP-R3/R/run/{pair_base}",
+    "VP-R3/R/run/{pair}"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/R_{pair_base}.json.gz",
+    "{OUTD}/start/R_{pair}.json.gz",
+    "--offset",
+    "{pair_skip}",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "{pair_prior}",
+    "--out",
+    "{OUTD}/start/R_{pair}.report.json",
+    "--quiet"
+   ],
+   "cwd": "{ROOT}",
+   "requires": [
+    "{CONTRACT_R}"
+   ],
+   "requires_grep": [
+    [
+     "{TOOLS}/start_point_check.py",
+     "PC-CZ1|dolSide|DOL side",
+     "G6: DEV-56/57 DOL-side and M20 classes, PC-CZ1 and the R-119 floor"
+    ]
+   ],
+   "gap": "G4, G6",
+   "eval": {
+    "kind": "start_point",
+    "report": "{OUTD}/start/R_{pair}.report.json",
+    "k4_required": "{pair_k4}"
+   },
+   "real": true,
+   "dry": "print"
+  },
+  {
+   "id": "VP-R3/R-120-precondition",
+   "family": "VP-R3",
+   "stage": 5,
+   "internal": "file_glob",
+   "glob": "{REF}/tests/r120_*",
+   "gap": "G11 (DEV-65: the EURUSD 1h later-start pairs replayed and ruled before any binding P6-S1 run; 3c V-7)",
+   "dry": "run"
+  },
+  {
+   "id": "VP-R3/dry/P-pair-run/{skip}",
+   "family": "VP-R3",
+   "stage": 5,
+   "dry_only": true,
+   "step": true,
+   "matrix": {
+    "skip": [
+     0,
+     "{LATER}"
+    ]
+   },
+   "dry_cmd": [
+    "{NODE}",
+    "run_pinets.mjs",
+    "--script",
+    "{PINE}",
+    "--data",
+    "{PLUMB_JSON}",
+    "--tf",
+    "{PLUMB_TF}",
+    "--symbol",
+    "{PLUMB_SYM}",
+    "--skip",
+    "{skip}",
+    "--out",
+    "{OUTD}/start/dry_P_s{skip}.json",
+    "--quiet"
+   ],
+   "cwd": "{PINE_DIR}",
+   "dry": "plumb"
+  },
+  {
+   "id": "VP-R3/dry/P-pair-check",
+   "family": "VP-R3",
+   "stage": 5,
+   "dry_only": true,
+   "after": [
+    "VP-R3/dry/P-pair-run/0",
+    "VP-R3/dry/P-pair-run/{LATER}"
+   ],
+   "dry_cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/dry_P_s0.json",
+    "{OUTD}/start/dry_P_s{LATER}.json",
+    "--offset",
+    "{LATER}",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "none",
+    "--out",
+    "{OUTD}/start/dry_P.report.json",
+    "--quiet"
+   ],
+   "cwd": "{ROOT}",
+   "eval": {
+    "kind": "start_point",
+    "report": "{OUTD}/start/dry_P.report.json",
+    "k4_required": false
+   },
+   "dry": "plumb"
+  },
+  {
+   "id": "VP-R3/dry/R-pair",
+   "family": "VP-R3",
+   "stage": 5,
+   "dry_only": true,
+   "dry_cmd": [
+    "{PY}",
+    "-I",
+    "{RUNNER}",
+    "_sutr_pair",
+    "--scenario",
+    "{PLUMB_SC}",
+    "--skip",
+    "{LATER}",
+    "--out",
+    "{OUTD}/start"
+   ],
+   "cwd": "{ROOT}",
+   "dry": "plumb",
+   "step": true
+  },
+  {
+   "id": "VP-R3/dry/R-pair-check",
+   "family": "VP-R3",
+   "stage": 5,
+   "dry_only": true,
+   "after": [
+    "VP-R3/dry/R-pair"
+   ],
+   "dry_cmd": [
+    "{PY}",
+    "-I",
+    "{TOOLS}/start_point_check.py",
+    "{OUTD}/start/dry_R_s0.json.gz",
+    "{OUTD}/start/dry_R_s{LATER}.json.gz",
+    "--offset",
+    "{LATER}",
+    "--H",
+    "60",
+    "--mode",
+    "BALANCED",
+    "--w-cal",
+    "10000",
+    "--prior-static",
+    "none",
+    "--out",
+    "{OUTD}/start/dry_R.report.json",
+    "--quiet"
+   ],
+   "cwd": "{ROOT}",
+   "eval": {
+    "kind": "start_point",
+    "report": "{OUTD}/start/dry_R.report.json",
+    "k4_required": false
+   },
+   "dry": "plumb"
+  },
+  {
+   "id": "S7-OUTPUTS/RESULTS",
+   "family": "S7-OUTPUTS",
+   "stage": 6,
+   "internal": "results_written",
+   "dry": "run",
+   "final": true
+  },
+  {
+   "id": "S7-OUTPUTS/REDTEAM_60-FAILURES",
+   "family": "S7-OUTPUTS",
+   "stage": 6,
+   "internal": "file_present",
+   "path": "{P6}/REDTEAM_60.md",
+   "also": [
+    "{P6}/FAILURES.md"
+   ],
+   "gap": "Phase 6/7 writers (G1 writes RESULTS only)",
+   "dry": "run"
+  }
+ ],
+ "plugins": [
+  {
+   "id": "check_apex",
+   "gap": "G2",
+   "entry": [
+    "{P6}/check_apex.py"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{entry}",
+    "--tag",
+    "{TAG}",
+    "--results",
+    "{RESULTS}",
+    "--manifest",
+    "{MANIFEST}",
+    "--redteam",
+    "--json",
+    "{OUTD}/plugins/check_apex_{TAG}.json"
+   ],
+   "families": [
+    "VP-C5",
+    "VP-R6",
+    "VP-H2",
+    "VP-H3",
+    "S4.2-X",
+    "RT60",
+    "AC-8-BUDGETS"
+   ],
+   "after_stress": true,
+   "matrix": {
+    "TAG": [
+     "apex",
+     "apex_py"
+    ]
+   },
+   "json": "{OUTD}/plugins/check_apex_{TAG}.json",
+   "dry_args": [
+    "--only",
+    "{STRESS_IDS}"
+   ],
+   "eval": "check_apex",
+   "family_keys": {
+    "VP-C5": [
+     "VP-C5"
+    ],
+    "VP-R6": [
+     "VP-R6"
+    ],
+    "VP-H2": [
+     "VP-H2"
+    ],
+    "VP-H3": [
+     "VP-H3"
+    ],
+    "S4.2-X": [
+     "X-*"
+    ],
+    "RT60": [
+     "redteam"
+    ],
+    "AC-8-BUDGETS": [
+     "X-CAPS"
+    ]
+   },
+   "note": "CLI as built in apex/APEX_TESTS/phase6/check_apex.py (G2, uncommitted at runner build time); --only in a dry run keeps it on the synthetic plumbing results."
+  },
+  {
+   "id": "parity",
+   "gap": "G3",
+   "entry": [
+    "{P6}/parity/run_parity.py",
+    "{P6}/parity/parity.py",
+    "{P6}/parity/__main__.py"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{entry}",
+    "--results",
+    "{RESULTS}",
+    "--manifest",
+    "{MANIFEST}",
+    "--out",
+    "{OUTD}/plugins/parity.json"
+   ],
+   "families": [
+    "VP-C3",
+    "VP-C4",
+    "VP-R7",
+    "X-PAR"
+   ],
+   "after_stress": true
+  },
+  {
+   "id": "sim",
+   "gap": "G7",
+   "entry": [
+    "{P6}/sim/run_sim.py",
+    "{P6}/sim/sim.py",
+    "{P6}/sim/__main__.py"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{entry}",
+    "--out",
+    "{OUTD}/plugins/sim.json"
+   ],
+   "families": [
+    "P6-P1"
+   ]
+  },
+  {
+   "id": "vpd",
+   "gap": "G8 (3c: V-1, V-5, V-9, V-10)",
+   "entry": [
+    "{P6}/vpd/run_vpd.py",
+    "{P6}/vpd/vpd.py",
+    "{P6}/vpd/__main__.py"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{entry}",
+    "--out",
+    "{OUTD}/plugins/vpd.json"
+   ],
+   "families": [
+    "P6-F1",
+    "VP-D1",
+    "VP-D4",
+    "VP-D-other",
+    "S3.7-FORECAST",
+    "S5-PROTECT"
+   ]
+  },
+  {
+   "id": "vpc2",
+   "gap": "G9",
+   "entry": [
+    "{P6}/vpc2/run_vpc2.py",
+    "{P6}/vpc2/vpc2.py",
+    "{P6}/vpc2/__main__.py"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{entry}",
+    "--pine",
+    "{PINE}",
+    "--out",
+    "{OUTD}/plugins/vpc2.json"
+   ],
+   "families": [
+    "VP-C2"
+   ]
+  },
+  {
+   "id": "rt",
+   "gap": "G10 (3c: V-3, V-11, V-14)",
+   "entry": [
+    "{P6}/rt/run_rt.py",
+    "{P6}/rt/rt.py",
+    "{P6}/rt/__main__.py"
+   ],
+   "cmd": [
+    "{PY}",
+    "-I",
+    "{entry}",
+    "--out",
+    "{OUTD}/plugins/rt.json"
+   ],
+   "families": [
+    "RT-1..7"
+   ]
+  }
+ ],
+ "plugin_contract": "A plug-in exits 0 = PASS, 1 = FAIL, 3 = INCOMPLETE / NOT RUN, anything else = ERROR. If it writes the --out JSON with {\"families\": {\"<family id>\": \"PASS\"|\"FAIL\"|\"NOT RUN\"|..., ...}}, the runner reads each family's verdict from it; else the exit code applies to every family it serves. With --dry-run the runner passes --dry-run and the plug-in must touch no real data; if it rejects the flag, the dry run prints the command only."
+}
