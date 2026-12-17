@@ -965,7 +965,7 @@ the RESEARCH 0.5 crossing at 3.40 ATR, max p₀ 0.971, the DS ring bound of 1,01
 | U4 | Whether p₀ + OE50 calibrate on assets never in the lab (equities, FX, other crypto) | F7; NONE is the cell for most charts | VP-D2/D3 on new data (D9) |
 | U5 | The K4 gate's false-label rate on real streams | F6 | P6-P1 with a held-out real-stream arm (D5) |
 | U6 | Whether any liquidity-specific effect exists outside the tested ranges (d > 6 ATR; level ages beyond about 2,000 bars on 5m [R-69 errata]; other assets) | F5; hypothesis only (L5) | a matched-placebo replication on fresh data |
-| U7 | Alert volume of the S16 classes | F11 | D3 |
+| U7 | Alert volume of the S16 classes as built. VP DEV-58's simulation on probe fields estimates class 8 at 28.0 per 100 bars on NQ 1h and 19.7 on ES 5m, with 233 and 258 shown targets never announced; no built class has run | F11 | D3 |
 | U8 | Whether H = 60 on 1h and W_g = 33·H generalise | F10 | VP-D2/VP-D4 on the forward holdout (D9) |
 | U9 | Execution time and memory on large charts | P6-R1 | §6.3 item 4 (Profiler) |
 | U10 | Whether any K3 number replicates on fresh data | F2 | D9 |
