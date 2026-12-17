@@ -261,6 +261,18 @@ Read this first if you are a new session picking up the work. Everything needed 
       - PLAN: after the fix, run ONE more independent verification round before relaunching the build with args {"steps":["S10","S11","S12","S16","S17","S18","S19","S20"]}.
       - Phase 3b: 21 of 35 calls done. KB 34/37/38/39 committed (ef1f5ad); agents 01, 07, 08 and 09 committed; agent 10 and the remaining verify pairs, synthesis and critic are running.
     - Build task wqzzzgvu9 was STOPPED when brief:S12 started. It wrote nothing. It now waits for the R-106 re-plan (wym0urwgl).
+    - 2026-12-16 23:10 UTC: the 5-hour limit (reset 2:30am) stopped both runs.
+      - fix:R-106 was cut off at its last step. It had already written its edits to ARCH, BUILD_PLAN and DEV-57, but it returned no report. Sync commits b88ad43 and c09638b saved those edits.
+      - Phase 3b: 6 calls were refused (verify pairs 07+08, kb-pine+09, 01+10; agent:10; synthesis; critic).
+    - 2026-12-17 09:45 UTC: the session resumed (the container had been idle).
+      - Round-1 results are saved at dev-notes/runs/r106_round1_results.json.
+      - NEW run apex-r106-round2: task wsnxq6hh7, run wf_f5f8d27a-b64, args {"date":"2026-12-17"}, script workflows/scripts/apex-r106-round2-wf_f5f8d27a-b64.js. It runs, in order:
+        1. finish:R-106 closes every round-1 finding and commits.
+        2. Two round-2 verifiers (documents; buildability against the real .pine and lints).
+        3. fix2:R-106.
+        It returns the FINAL newSteps.
+      - Phase 3b was resumed: task w3fzrpx6r, same run wf_6c8801d0-474.
+      - NEXT: when round 2 is done, resume the build with args {"steps":["S10","S11", ...FINAL newSteps IDs]}.
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**
