@@ -80,6 +80,9 @@ SCOPES = [  # (label, root relative to APEX, recursive)
     ("supp:math", "APEX_TESTS/math", True),
     ("supp:phase5", "APEX_TESTS/phase5", True),
     ("supp:phase6", "APEX_TESTS/phase6", True),
+    # CR-5 (2026-12-17): the knowledge-base check scripts (agents/checks LD1-LD3, MS1, QM1-QM4, RA*, ...; the
+    # per-folder checks/) read the data lab through apexdata.py; added after the 2026-12-04 audit.
+    ("supp:kbdoc", "APEX_KNOWLEDGE_BASE", True),
 ]
 CODE_EXT = (".py", ".mjs", ".cjs", ".js", ".sh", ".pine")
 SKIP_DIRS = {"out", "results", "node_modules", "__pycache__", ".git", "snapshots", "rerun_out"}
@@ -523,6 +526,8 @@ def experiment_of(path):
         return "P5"
     if parts[:2] == ["APEX_TESTS", "phase6"]:
         return "P6"
+    if parts[:1] == ["APEX_KNOWLEDGE_BASE"]:
+        return "KBDOC"
     return "?"
 
 
@@ -1191,6 +1196,27 @@ ent("LIB", "main", "D1/D2/D3/D4a/D4b/D5/D6/D7/X-MGC/X-SIL/X-ESNQ/X-BTCV/X-IDX", 
 ent("MATH", "main", "-", "math references and RT_math simulators", "synthetic only", "DESC",
     "apex/APEX_TESTS/math/", ["LAB", "DERIVED"])
 
+# ---- CR-5 (2026-12-17): the knowledge-base check scripts (APEX_KNOWLEDGE_BASE/**/checks/), added to the scope after the
+# 2026-12-04 audit (00_LEAD_ARCHITECT_SYNTHESIS.md section 6.1, CR-5; agent 03's LD checks first named the gap).
+KBC = "apex/APEX_KNOWLEDGE_BASE/"
+ent("KBDOC", "main", "D1/D2/D3/D4a/D4b/D6/D7", "agent and KB checks on data-lab CME 1h/5m roots (incl. MES MNQ M2K MYM), "
+    "NQL 1m-1h, BTC 1h/15m/5m, EURUSD 1h/15m, and the pinned study files (I2)",
+    "per script: whole files; BTC 2020-01-01..2025-12-31 (LD1-LD3, MS1, MS1b); BTC 2016-01-01..2025-01-08 exclusive "
+    "(PM1); the last 60,000 BTC 1h bars (QM1, QM2, ER20); BTC 5m from 2023-01-01 (shock rule rates)", "DECIDE",
+    KBC + "00_PROJECT_CONSTITUTION/agents/checks/ (FE1, FE2, LD1-LD3, MS1, MS1b, MS2, PM1, QM1, QM2, RA2-RA5, VR1); "
+    "05_AUCTION_THEORY, 08_ICT_AND_SMC, 11_VOLUME_ANALYSIS, 12_VOLATILITY, 13_MOMENTUM_AND_TREND, 22_EXECUTION checks/",
+    ["LAB", "NQL_RAW", "STUDY_BTC1H", "STUDY_CME", "DERIVED"],
+    "conservative: no engine parameter was fitted, but the results informed the agent deliverables, the 2026-12-17 "
+    "rulings R-107..R-120 (R-118 from LD3, R-114 from KB11 V1, R-112/R-119 from RA5) and MATH notes; every window "
+    "listed was already FITTED, so no class changes.")
+ent("KBDOC", "main", "D5/X-MGC/X-SIL", "FM1 bar-clock stretch: every *_1m.csv.gz and *_5m.csv.gz in apex/validation/data "
+    "(incl. MES_SK, MNQ_SK, MGC_SK, SIL_SK); columns time and volume only", "whole files (BTC: last 365 days)", "DESC",
+    KBC + "00_PROJECT_CONSTITUTION/agents/checks/fm1_bar_clock_horizon.py:37 (ROOT), 40-44 (usecols time, volume), "
+    "92 (glob)", ["LAB"],
+    "bar spacing only: no price column is read and nothing is fitted. The result (share of stretched 60-bar windows on "
+    "the median 1m series) supports R-117's disclosure sentence, which carries no number and changes no engine rule. "
+    "Judgment call recorded in DATA_TOUCH section 8: counted as DECIDE, X-SIL would become FITTED.")
+
 # ================================================================================================ resolutions
 # Every file the scan flags as able to reach a candidate-fresh source (CANDIDATE_FRESH files or a data-lab id with rows
 # after the cut-offs) is resolved here, keyed by its repository path:
@@ -1324,6 +1350,33 @@ res("apex/APEX_TESTS/phase5/ref/tests/test_ref_s4_htf_levels.py", "POST", "D4b",
     "checks only, nothing fitted")
 res("apex/APEX_TESTS/phase6/vp0/run_vp0_controls.sh", "POST", "D4b", "P6 prep",
     "VP-0c BTC_1h harness self-test on the whole file (control probes only)")
+# CR-5 (2026-12-17): the knowledge-base checks that reach the BTC data-lab id.
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/fm1_bar_clock_horizon.py", "POST", "D4b", "KBDOC main",
+    "BTC 1m/5m time and volume, last 365 days of the file (94, 43); bar spacing only")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ld1_reach_boundary.py", "POST", "D4b", "KBDOC main",
+    "SETS: BTC 1h and 15m 2020-01-01..2025-12-31 (50-51)")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ld2_relative_equal.py", "POST", "D4b", "KBDOC main",
+    "SETS: BTC 1h and 15m 2020-01-01..2025-12-31 (50-51)")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ld3_p2_estimand.py", "POST", "D4b", "KBDOC main",
+    "iterates ld1.SETS (48): BTC 1h and 15m 2020-01-01..2025-12-31; the dynamic id is ld1's static list")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ms1_burst_specificity.py", "POST", "D4b", "KBDOC main",
+    "SETS: BTC 1h and 15m 2020-01-01..2025-12-31 (48-49)")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/ms1b_burst_by_close.py", "POST", "D4b", "KBDOC main",
+    "iterates ms1.SETS (65): BTC 1h and 15m 2020-01-01..2025-12-31; the dynamic id is ms1's static list")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/pm1_range_choice_race.py", "POST", "D4b", "KBDOC main",
+    "BTC 1h filtered to 2016-01-01 <= ts < 2025-01-08 (318-320): the 23 hourly rows of 2025-01-07 after 00:00 are post-cut")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm1_fallback_prior.py", "POST", "D4b", "KBDOC main",
+    "BTC 1h clean, last 60,000 bars (297, 247)")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/qm2_race_breakeven.py", "POST", "D4b", "KBDOC main",
+    "BTC 1h clean, last 60,000 bars (198, 155)")
+res("apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/vr1_vol_state_objects.py", "POST", "D4b", "KBDOC main",
+    "BTC 1h whole file (278)")
+res("apex/APEX_KNOWLEDGE_BASE/08_ICT_AND_SMC/checks/i2_pd_horizon_rebaseline.py", "NO-POST", "-", "KBDOC main",
+    "the BTC input is pinned by SHA-256 to the study file that ends 2025-01-07 00:00 (resolve_inputs 181-197, hash test 191); the flag is the 'BTC' token")
+res("apex/APEX_KNOWLEDGE_BASE/12_VOLATILITY/checks/shock_rule_rates.py", "POST", "D4b", "KBDOC main",
+    "BTC 1h whole file and BTC 5m from 2023-01-01 (141, 150-151)")
+res("apex/APEX_KNOWLEDGE_BASE/13_MOMENTUM_AND_TREND/checks/er20_state_definitions.py", "POST", "D4b", "KBDOC main",
+    "BTC 1h, last 60,000 bars (134-138)")
 
 
 # ================================================================================================ classification

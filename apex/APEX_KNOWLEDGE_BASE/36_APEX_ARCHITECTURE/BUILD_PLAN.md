@@ -947,6 +947,10 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     It reports, per file, the bars where the floor binds. Unit tests use a synthetic small-unit file;
   - **R-110:** R-69's three disclosures are release blockers: the formation date in every alert that names a target (S16), the first-bar sentence in the target tooltip (S17), and the Detailed history-start sentence (S18). Their string scans are re-run on the release-candidate file. A miss fails S20 and cannot be recorded as a Phase 6 item;
   - **R-116:** the size report compares against the S11 baseline: 6,184 lines, 4,440 of them code (ARCH §16.5).
+  - **VALIDATION_PLAN DEV-62 (V-8, V-15; 2026-12-17), carried item on the S9-S12 tools, exact text:**
+    - `t5_eval.py` labels a pair NOT RUN with the cause "missing timeframe", never a pass, when either run's meta lists a non-empty `missing_timeframes` or `unknown_tickers`, or when the chart has k > 1 (ARCH §16.1 R7 grid) and the run was made without a `--lower` file. Unit tests cover all three cases, and one such planted run joins the controls and must come out NOT RUN;
+    - `RC_RESULTS.md`'s header records the SHA-256 of `APEX_ULTIMATE.pine`, of each harness file used (`run_pinets.mjs`, `t5_eval.py`, the T5 probe), the PineTS and node versions, the data SHA-256, and each run's `missing_timeframes` and `unknown_tickers`;
+    - a result is written only for a build commit whose step gate passed before that commit (STEP_LOG).
 - **Input hygiene:**
   - ≈ 66 inputs in groups ①-⑪ (ARCH §17.5 as amended by R-106);
   - `display = display.none`, `minval`/`maxval`, an exact `active` map, tooltips;

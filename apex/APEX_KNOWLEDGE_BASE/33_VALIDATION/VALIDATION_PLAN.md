@@ -1500,3 +1500,339 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
   - **variants tried** (state-based, the last announced (side, key) reset on a bar with no shown target): R1 only: NQ 1h 1,777 fires, 86 windows, 0 re-fires. R1 + R2, **adopted**: NQ 1h 1,758 fires (0.280 per bar), 0 windows, 0 re-fires, 83 shown targets announced late and 233 never announced (74 of them shown for ≥ 3 bars); ES 5m 3,299 (0.197), 0 windows, 0 re-fires, 215 late, 258 never announced (97 shown for ≥ 3 bars). A 2-bar settle with R1: NQ 1h 1,337 fires, every announcement one bar late, 611 never announced; ES 5m 2,742 and 757: not adopted, because it delays every announcement. R2 only: NQ 1h 1,961 fires, 0 windows, 278 re-fires: fails R1. Five variants were simulated before the choice; the adopted one is the only one tried that meets both rules without delaying an unblocked change;
   - **class 9, approximated** (the shown target of t−1 is absent from its side's near set at t and bar t traded through its price by one tick; the S10 probe has no destination field, which S16b adds): NQ 1h 840 events (0.134 per bar), 11 windows with ≥ 4 in 5; ES 5m 1,445 (0.086), 14 windows. Under R2, 6 events are held back on each file. The built v2 "DOL Target Swept" records (the pre-R-106 rule, Z4 crops included, gated by `lastAnnId`) have 982 events and 48 windows on NQ 1h, 1,857 and 66 on ES 5m; "New iFVG Formed" (class 15's source) 618 and 8, 1,614 and 5.
   The numbers informed only which of these rules to adopt; the adopted rules use X-ALERT's own numbers and nothing else. S16's rate report measures the built alerts on the same files.
+
+### DEV-59 · VP-H3: the strings the 2026-12-17 rulings fix (R-107's tested sentence, R-108's visible "not a trade signal" line, R-109's Draw Score sentence, and the texts of R-110, R-111, R-112 and R-114) (§3.3 VP-H3 as amended by DEV-56 and DEV-57)
+
+- **Old** (quoted):
+  - **DEV-56 §3.3 VP-H3 (re-pointed):** "the DOL tooltip's tested sentence equals ARCH §20.2 R-106 item 5 ("The nearer liquidity, not a direction call: in testing, price moved toward the nearer level about half the time (E3 H1b) [L4]"), and the tooltip and every alert message carry "Not a trade signal." / "not a trade signal" where R-106 items 5 and 6 put them. Pass: exact match."
+  - **DEV-57 §3.3 VP-H3:** "keeps DEV-56's clauses and adds: (a) every target tooltip carries R-94's sentence verbatim: … (b) the cone tooltip carries ARCH §9.2's "past coverage on this chart, not a promise" text, and the range check carries §9.3's detection-limit tooltip, both in decimals; (c) the path-end tooltip has no clause "colour = live qualified state, not a predicted direction"; (d) every alert message on a bar whose worst subsystem (R-106 item 12) is not OK ends with that subsystem's words; no message carries the feed's words. Pass: exact match."
+- **New:** VP-H3 reads as follows. DEV-57's (a), (c) and (d) stand unchanged.
+  - **Tested sentence (ARCH §20.2 R-107):** the DOL tooltip's tested sentence equals, verbatim, "The nearer liquidity, not a direction call: in a test on prior-day highs and lows, the day's close moved toward the nearer one about half the time (E3 H1b) [L4]". The sentence it replaces ("… in testing, price moved toward the nearer level about half the time (E3 H1b) [L4]") occurs in no rendered string. The tooltip and every alert message carry "Not a trade signal." / "not a trade signal" where R-106 items 5 and 6 put them.
+  - **(b)** as DEV-57. In addition, while the cone is on, the end label's tooltip carries R-110's sentence after §9.2's: "The range is learned from this chart's own history, so charts that load different history can show different ranges [L1]."
+  - **(e) Visible line (R-108):** in both looks the DOL label's last visible line is "not a trade signal". In the APEX look it follows line 3 and the status lines. In the Classic look it is the last line of the neon-zone label. The grey no-target label and the non-standard-chart notice do not carry it.
+    - Offline: the label-text scan reads the last line of every DOL label on the default run (APEX look) and on V-MAXOBJ (Classic look).
+    - On TradingView: the user's phone-width screenshot of the default chart shows the line (BUILD_PLAN S20 user checklist). It stays NOT RUN until the user reports it (§6.3).
+  - **(f) Draw Score sentence (R-109):** with <n> the shown Draw Score, the target tooltip's Draw Score sentence equals "Draw Score <n>: this target's reach prior ranks at or above <n> of every 100 leading targets this chart showed over the last 500 bars. The prior is built from distance in ATR and the volatility regime, so this is mostly a distance rank, not a probability or a strength [K2·L4]".
+    - While the Draw Score warms up, the label reads "DS — (rank warms up)" and the tooltip has no Draw Score sentence.
+    - R-106's sentence ("Draw Score: this level's rank among this chart's recent targets by reach prior; not a probability [K2·L4]") occurs in no rendered string.
+  - **(g) Non-standard chart (R-111):** the script holds these strings verbatim and no other non-standard-chart wording:
+    - "● non-standard chart: DOL off; use standard candles or bars [L1]" for the grey label;
+    - "● non-standard chart: DOL off [L1]" for the chip, the label line and the alert suffix.
+    Offline runs read `chart.is_standard` = true, so the display itself is checked by the user's Heikin-Ashi switch (BUILD_PLAN S20). That check stays NOT RUN until the user reports it.
+  - **(h) R7 coverage sentence (R-112):** the Detailed history-start cell carries "Session highs and lows before <date> NY are approximate: the platform sent no lower-timeframe bars for them [L1]." It appears exactly on the bars where the probe's `r7From` is after the first bar and sessions are read, and on no other bar. Checked on the V-MAXOBJ runs, which turn every Detailed layer on.
+  - **(i) Volume-context tooltip (R-114):** it equals "Volume relative to the median, over the last 20 sessions, of the mean volume per bar in this time-of-day slot (30 minutes; 60 minutes on a 1h chart). On charts below 30 minutes it reads higher early in a slot and lower late in it [L2]."
+  - **(j) Header (R-110, EP-10):** the script header's honesty statement contains "no machine-learning model; one on-chart calibration estimator (OE50)".
+  - **Pass:** exact match on every clause, and 0 occurrences of the two replaced sentences.
+- **Reason:** ARCH §20.2 R-107 to R-112 and R-114 (2026-12-17) fix or add strings that VP-H3 checks. R-107 and R-108 route VP-H3 to the VP owner.
+  - R-107 narrows the tested sentence to what E3 H1b tested: prior-day highs and lows, with the day's close as the outcome.
+  - R-108 makes the honesty words visible, because tooltips cannot be reached on mobile (ARCH §23.1 R-13).
+  - R-109 fixes the Draw Score text that R-106 named but left unwritten.
+  - The other clauses check strings that the rulings fix verbatim.
+  - No clause of DEV-56 or DEV-57 is removed. Only the tested sentence changes, as R-107 rules. The pass rule stays "exact match".
+- **Time:** 2026-12-17T19:47Z.
+- **Results seen:** no. No Phase 6 run has been made. The strings come from ARCH §20.2 as written. S16-S18 build them, so the built script renders none of them yet.
+
+### DEV-60 · Claim 1: the §6.2 wording names distance, not liquidity (R-109), and VP-D1 gains a report-only matched random-level arm (V-1) (§6.2, frozen line 423; §3.5 VP-D1)
+
+- **Old** (frozen):
+  - **§6.2:** "| "Nearer liquidity in ATR is reached more often; the Draw Score ranks that" | AC-15 |"
+  - **§3.5 VP-D1:** "| VP-D1 | "the Draw Score ranks targets by how easily they are reached" (claim 1, K2) | bar-level leading targets of both sides, binned by DS decile; realised O1 rate per decile r_q; Spearman ρ(q, r_q) per dataset; pooled slope of r_q on q with a week-block bootstrap CI | ρ > 0 on every dataset; pooled CI above 0 |"
+- **New:**
+  - **§6.2:** "| "Levels nearer in ATR are reached more often within H bars than farther ones, as any price at that distance would be; the Draw Score ranks targets by that distance." | AC-15 |". AC-15 is unchanged.
+  - **VP-D1:** the procedure and the pass rule are unchanged. A **matched random-level arm** is added, report only:
+    - Take each leading target in VP-D1's sample (bar t, side σ, distance d in ATR14, horizon H). Draw five placebo origins t′ without replacement from the same dataset's bars on which the engine ran, in the same volatility tercile and at least H bars from t (seed 20261217).
+    - Each placebo level is a level-free price, C_{t′} + σ·d·A_{t′}. Its O1 outcome uses the target's touch rule and horizon.
+    - Per DS decile q, report the placebo reach rate r_q^rand and the difference r_q − r_q^rand with a week-block bootstrap CI. Also report Spearman ρ(q, r_q^rand) per dataset.
+    - The report states that in the NONE cell the Draw Score is a strictly monotone function of distance (agent 10 RA4 §5), so any price at those distances gives ρ > 0. Only the arm, not ρ, speaks to whether liquidity levels differ from arbitrary prices.
+    - The arm has no pass rule. AC-15 is decided by VP-D1's frozen pass rule alone. BUILD_PLAN S19's Debug readout ("displayed targets vs random levels at the same distance") is a display, not this arm.
+- **Reason:** R-109 rules the wording of ledger claim 1 and routes §6.2's frozen line 423 to the VP owner. The old row reads as an effect of liquidity, but the evidence supports distance:
+  - E3's RAND, a distance-matched random level, differs from BASEown by −0.0035 to +0.0076 Brier, and E6 passes 0 of 42 real-minus-placebo tests (both as R-109 quotes them);
+  - agent 10 RA4 (`agents/checks/ra4_geometry_baseline.out.txt` §2-§5) finds that a price with no liquidity at all is reached within 1 pp of p₀ on Gaussian bars, and that the NONE-cell logit is strictly decreasing in d̃ at every H tested.
+  V-1 (synthesis §5.4; agent 10 D1, G2, F5; agent 03 D6, U1) adds the arm so that VP-D1's result cannot be read as a liquidity effect. The entry adds a report and changes no pass rule.
+- **Time:** 2026-12-17T19:47Z.
+- **Results seen:** no Phase 6 result. RA4 is a simulation without any levels. It informed the wording, not a threshold.
+
+### DEV-61 · P6-P1: the W4 grid at the effective W_cal (R-113); a held-out real-stream false-label arm and the K4 release-wording rule (EP-11); each stream's level-error bound (V-11) (§3.4 P6-P1; §6.2 row 4)
+
+- **Old** (frozen):
+  - **Falsifier W4:** "**Falsifier W4:** FLR > 2%, or availability = 0 on calibrated 1h streams with ≥ 10,000 bars → re-tune W_cal ∈ {5,000, 10,000, 20,000} and the off-threshold ∈ {0.05, 0.06, 0.07} on seeds 1-500, confirm on seeds 501-1,000; report the number of configurations and PBO (`pbo_cscv`, 16 blocks); a configuration with PBO > 0.5 is rejected. If no configuration passes, K4 stays disabled (Draw Score only)."
+  - **Real streams:** "**Real streams (descriptive):** SUT-R on D1-D4 with the outcomes as they are; oracle truth = per-dataset isotonic fit of y on p_disp (in-sample, labelled as such); the same δ injections; streams = start offsets every 2,000 bars. Reported, not decisive (few independent streams)."
+  - **§6.2:** "| "PoT(H): x% ± y (calibrated on this chart)" on any chart | AC-11 + that chart's gate ON |"
+- **New:**
+  - **W4.** The grid values are Custom inputs. Each cell is run and reported at its effective window, W_cal = max(input, 100·H) (ARCH §20.2 R-113).
+    - On ARCH's horizon grid the floor binds only at (H, input) = (60, 5,000), (80, ≤ 7,000), (100, ≤ 9,000) and (120, ≤ 11,000).
+    - So the 5,000 cell runs as 6,000 / 8,000 / 10,000 / 12,000 at H = 60 / 80 / 100 / 120, and the 10,000 cell runs as 12,000 at H = 120.
+    - Cells whose effective (W_cal, off-threshold) coincide are one configuration. They are run once and counted once in the number of configurations and in PBO.
+    - The report lists, for every cell, the input, the effective W_cal, W_blk and G.
+    - The FLR and availability rules, the seeds, PBO and the "K4 stays disabled" consequence are unchanged.
+  - **Real streams.** The frozen descriptive arm stands (in-sample oracle, labelled as such). A **held-out arm** is added, also descriptive:
+    - per dataset of D1-D4, the oracle is the isotonic fit of y on p_disp over DEV (the first 70% by time). FLR is scored on TEST (the last 30%), after an embargo of H + 513 bars, with streams = start offsets every 2,000 bars inside TEST;
+    - a second oracle is fitted on the other datasets of the same TF group (leave one dataset out) and scored on the left-out dataset;
+    - each is reported as FLR_ever with its Wilson interval and the number of streams, labelled "oracle fitted on DEV" or "oracle fitted on other datasets".
+  - **Level-error bound per stream (V-11).** For every P6-P1 probe stream, synthetic and real, the report gives ½·c²/E[p(1 − p)] (agent 07 MD1 Part 4), where c is the stream's CITL of p_prior. It stands beside the realised log-loss gain of each calibrator: OE50 as built, and the RT-5 arms of DEV-68.
+  - **§6.2** splits the row in two:
+    - on the chart: "| "PoT(H): x% ± y (calibrated on this chart)" on any chart | AC-11 + that chart's gate ON |", unchanged. ARCH's on-chart rule (K4 only when `k4On`) is unchanged.
+    - in release wording (the user guide, the release notes, the script header and any text outside the chart that states a K4 "%" or calls the displayed values calibrated probabilities): "| a K4 "%" figure, or the statement that the indicator shows calibrated probabilities | AC-11 **and** the held-out real-stream FLR of this entry reported for D1-D4 |". Until both hold, release text describes K4 without a "%" figure.
+- **Reason:**
+  - **R-113 (CR-4)** changes what a Custom W_cal means. Without this entry the frozen grid would test a 5,000-bar window at H ≥ 60 that the engine never runs. The check `36_APEX_ARCHITECTURE/checks/r113_wcal_floor.py` was re-run for this entry (`python3 -I r113_wcal_floor.py`, 2026-12-17). It prints "rows 1024 all W_blk >= 4H: yes; all B_max <= 253: yes", a minimum G of 24 at (1m, H 5, input 5,000), and the binding pairs listed above. Counting identical configurations once keeps the PBO count honest.
+  - **EP-11** (synthesis §5.3; agent 10 D5, F6; agent 07 D2; synthesis X2): the only real-stream evidence for a K4 gate is atlas 13 R8-G's, for a predecessor gate form, graded exploratory. The frozen real-stream arm scores against an in-sample oracle. The held-out arm and the release rule add requirements and remove none.
+  - **V-11** (agent 07 decision 15): the bound separates level errors from shape errors.
+- **Time:** 2026-12-17T19:47Z.
+- **Results seen:** no P6-P1 result exists. The r113 check reads no data. MD1 Part 4 is a formula with a simulation check.
+
+### DEV-62 · Result headers: the build and harness identity, `missing_timeframes`, and no result on an un-gated build (V-15, V-8) (§3.0 VP-0a as amended by DEV-35; §5 item 14)
+
+- **Old** (quoted):
+  - **VP-0a, as DEV-35 amended it:** "| VP-0a | prereg hash written; script, data and code SHA-256 recorded, including the harness files `run_pinets.mjs`, `repaint_test.mjs`, `validate.cjs` and `run_stress.mjs` with their commit; PineTS version recorded; any later T4-T7 or C6/C7 run on a different harness hash repeats VP-0c/VP-0d first | file present |"
+  - **§5 item 14 (frozen):** "**Reproducibility:** each result quotes the script SHA-256, the data SHA-256, the PineTS version, the Python package versions and the exact command (OT §7.1 rule)."
+- **New:**
+  - **VP-0a** adds a header that every Phase 6 result carries: the build SHA-256 (`APEX_ULTIMATE.pine`), the harness file hashes, the PineTS and node versions, the data SHA-256, and the run meta's `missing_timeframes` and `unknown_tickers`. The pass adds: `missing_timeframes` = [] and `unknown_tickers` = [] on every result that is read.
+  - **Missing timeframe.** A run is NOT RUN with the cause "missing timeframe", never a pass, when its meta lists a missing timeframe, or when it has no `--lower` file on a chart where R7 requests a lower timeframe (k > 1, ARCH §16.1 R7 grid).
+    - `t5_eval.py` and `repaint_test.mjs` refuse such a run or label it NOT RUN.
+    - One such run is planted as a control and must come out NOT RUN.
+  - **Gated builds only.** The build SHA-256 in a header must be that of a commit whose step gate passed before that commit, as STEP_LOG records it. A result on any other build is not read.
+  - **§5 item 14** adds the node version, the build SHA-256, the harness file hashes and `missing_timeframes`.
+- **Reason:**
+  - V-15 (agent 10 D10, F12): a workflow sync commit put un-gated build edits into git, and the gate was re-run only afterwards.
+  - V-8 (agent 10 D16, F17): the start-point and prefix verdicts do not check that every requested timeframe was served. Agent 10's RA2-RA5 runs lacked the `--lower` file; RA3L and RA5L re-ran with it.
+  - The tooling half goes to BUILD_PLAN S20 as a carried item for `t5_eval.py`, a build tool, and to Phase 6 preparation for `repaint_test.mjs`. The entry adds requirements only.
+- **Time:** 2026-12-17T19:47Z.
+- **Results seen:** no Phase 6 result. The RA runs are agent 10's audit runs on the S11 build, not this plan's tests.
+
+### DEV-63 · P6-S1 and VP-D7: session-derived fields are compared only inside R7's intrabar coverage (R-112) (§3.4 P6-S1 as amended by DEV-56; §3.5 VP-D7)
+
+- **Old** (quoted):
+  - **DEV-56, §3.4 P6-S1 pass:** "**§3.4 P6-S1 pass** (as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-55 and by this entry):" followed by the clauses for targets, "DOL side", Dist, Draw Score, K4 gate on and Reach, the M20 class and Vol percentile. No clause names R7's intrabar coverage.
+  - **§3.5 VP-D7 (frozen):** "| VP-D7 | sessions are exact | session H/L vs SUT-R (and E8's reference) on grid-aligned and non-aligned cells | 0 errors where R7 data exist; "approximate" flag elsewhere |"
+- **New:**
+  - **P6-S1** (and VP-R3, AC-5 and the milestone gates that DEV-56 binds to it): a session-derived field (session highs and lows, the EXACT/APPROX flag) is compared on a pair only where both runs' `r7From` are at or before the later run's first bar. Otherwise the field is NOT RUN with the cause "R7 coverage", never a pass, and the report gives both `r7From` values (ARCH §20.2 R-112).
+    - With `calc_bars_count = 100000`, R7 covers the last ⌊100,000/k⌋ chart bars, where k = chart TF / ltfTf (ARCH §16.1 R7 grid).
+    - That is 50,000 bars on 1h at the default grid (k = 2). The residuals are 1h with OR15 (k = 4: 25,000) and 45m (k = 3: 33,333), both below the Ultimate plan's 40,000 chart bars.
+    - At 30m and below k = 1, R7 is unused and the clause does not apply.
+    - Each P6-S1 report lists k, both runs' `r7From` and the clause's verdict.
+  - **VP-D7:** "where R7 data exist" reads "on bars at or after the run's `r7From`, or on every bar where k = 1". The pass rule adds two checks:
+    - on bars before `r7From`, every session level carries the APPROX flag (0 EXACT bars before `r7From`);
+    - DEV-59 (h)'s sentence is present on those bars.
+    The report lists `r7From` and the share of bars before it, per file.
+- **Reason:** R-112 (EP-9). Without `calc_bars_count`, R7 received as many intrabars as there are chart bars. So the older half of a 1h chart had APPROX session levels, and the boundary moved with the chart's first bar, which is a reload dependence. With the literal 100,000, a residual remains on 1h with OR15 and on 45m on the largest plan. R-112 routes P6-S1 / V-8 to the VP owner. The VP-D7 addition makes "where R7 data exist" checkable. The entry adds checks; NOT RUN never counts as a pass.
+- **Time:** 2026-12-17T19:48Z.
+- **Results seen:** no. The coverage figures are ⌊100,000/k⌋ (arithmetic) and the plan caps that R-112 quotes from the Pine manual.
+
+### DEV-64 · P6-S1: R-68's tolerances are floored at the export quantum (R-119); the frozen reading is reported beside the floored one; each plan file's median ATR14 is declared first (V-6) (§3.4 P6-S1 as amended by DEV-50, DEV-52 and DEV-56)
+
+- **Old** (quoted):
+  - **DEV-50, U cause:** "The engine's exported unit must equal the recomputed one (1e-9 relative)."
+  - **DEV-50, seed-law class:** "X_F·U_F = X_L·U_L within 1e-9 relative, with U recomputed from OHLC and equal to the exported unit;" "Δ_j = U_L,j − U_F,j satisfies Δ_j = α·Δ_{j−1} within 1e-9·U_F,j …;" "j < n\*, the first later bar with abs(Δ_j) ≤ 1e-9·U_F,j. From n\* on, X is strict."
+  - **DEV-52, numerator identity:** "checked on each run as X = abs(P − C)/U within 1e-9·max(1, abs(X)) (the harness tolerance) …"
+- **New:**
+  - Every R-68 tolerance τ is read as max(τ, E), where E is the first-order bound that ARCH §20.2 R-119 defines: the error that rounding every exported input of the tested expression to q = 1e-10 can produce. `t5_eval.py` computes E per bar.
+    - Unit identity: max(1e-9·U, q).
+    - Seed law and n\*: max(1e-9·U_F,j, 2q).
+    - X (numerator) identity: max(1e-9·max(1, X), q + q·(1 + X)/U).
+    - Any other R-68 tolerance uses E as R-119 defines it.
+  - `t5_eval.py` reports, per file, the bars where E > τ (the floor binds).
+  - **Two readings where the floor binds.** A pair on which the floor binds on any bar is reported under the floored reading and, beside it, under the frozen form. If the frozen form fails there, the pair's verdict is "PASS (floored tolerance only)", never plain PASS. This applies to DEV-54's binding pairs too.
+  - **Declared before any small-unit result:**
+    - the P6-S1 report first lists, per plan file (D1-D7), the median ATR14 in price units and the share of bars with ATR14 < 0.25. R-119 states that the floor changes nothing on bars with U ≥ 0.25 price units;
+    - for reference, agent 10's RA5 measured median ATR14 0.329933 on CL 1h and 0.0014314 on EURUSD 1h (`agents/checks/ra5_startpoint_attribution.out.txt`, (c) lines).
+- **Reason:** R-119 (V-6; agent 10 D13, G9, F14). PineTS stores 10 decimals (`Context.precision`), and R-68 itself notes that "Plot exports carry 10 decimals". On EURUSD 1h, RA5 found the seed-law class failing with the reason "exported unit != recomputed" on 146-189 bars per plot, and 3,369 to 4,513 record unit mismatches. Those are false FAILs from rounding, not engine defects.
+  - The floor changes nothing wherever τ ≥ E, which R-119 shows on every bar with U ≥ 0.25 price units.
+  - The dual reading and the "floored tolerance only" label keep any pass that depends on the floor visible. This follows V-6's "leave binding pairs under the frozen form" as far as R-119 allows.
+  - The ATR14 list makes the boundary explicit before any result is read.
+- **Time:** 2026-12-17T19:48Z.
+- **Results seen:** no Phase 6 result. The RA5 figures are agent 10's audit runs on the S11 build. They motivated R-119; they set no threshold here.
+
+### DEV-65 · P6-S1: no binding run before the EURUSD 1h later-start pairs are replayed and ruled; "indirect P" fails closed; both cases become planted controls (R-120, V-7) (§3.4 P6-S1 as amended by DEV-50, DEV-52 and DEV-56)
+
+- **Old** (quoted):
+  - **DEV-50, fail-closed:** "**Fail-closed:** an unrecorded decision or a near-set overflow leaves the disagreement unattributed. A blanket window after T0, a tenure clause, eviction, trim or merge chains, and the episode reading are not causes."
+  - **DEV-56, planted controls:** "**Planted controls:** DEV-50's and DEV-53's controls stand, and **PC-CZ1** is added. …"
+- **New:**
+  - **Precondition.** No binding P6-S1 run (DEV-54's binding pairs) is read until both of these hold:
+    1. SUT-R, with the later-start option ECR-1 and M04/M05 decision records, has replayed:
+       - the EURUSD 1h +1,000 pair (`EURUSD_1H_1h.csv.gz`). RA5: "DOL Price" unattributed at later bar 172; "Target ▲ price" unattributed at 163 and 172-174; the 2017-06-26 NY AM level has the price set [1.12186] in one run and [1.12186, 1.12197] in the other;
+       - the 15m-built EURUSD 1h +2,000 pair (`EURUSD_15M_1h.csv.gz`). RA5L: "DOL Price" unattributed at 567-568.
+    2. The architect has ruled between a defect fix and a new cause.
+  - **Until then,** R-67's causes W, P, U and S stand as written. An "indirect P" (a pre-start partner that changes a level formed after the later start) is not a cause, so such bars stay unattributed and fail closed.
+  - **Planted controls PC-EU1** (the +1,000 pair, later bars 163-174) and **PC-EU2** (the 15m-built +2,000 pair, later bars 567-568) are added as Phase 6 controls on their own files. They are not part of the build's milestone controls (DEV-55).
+    - Until the ruling, each must leave its named bars unattributed.
+    - After the ruling, each is re-specified by the ruling's text before any binding run, and must give the ruling's verdict.
+    - A control that does not behave as specified blocks the P6-S1 verdict (DEV-50, DEV-52).
+- **Reason:** R-120 (V-7; agent 10 D14, F15). A ruling without the decision records would guess at the mechanism, and failing closed is the conservative interim. The entry adds a precondition and two controls.
+- **Time:** 2026-12-17T19:48Z.
+- **Results seen:** no Phase 6 result. The bars come from agent 10's audit runs on the S11 build: `agents/checks/ra5_startpoint_attribution.out.txt` lines 35-36 and 92, and `ra5L_startpoint_attribution.out.txt` line 47.
+
+### DEV-66 · P6-S1 reporting: the pre-results reading beside the amended one, blind adversarial controls, and the side-flip rate (V-4; R-110) (§3.4 P6-S1 as amended by DEV-3, DEV-48, DEV-50 and DEV-52…DEV-56)
+
+- **Old** (quoted):
+  - **§3.4 P6-S1 pass (frozen):** "**Pass:** state, marker event, targets, stop and CRR′ agree on ≥ 98% of the last 1,000 bars and disagreements vanish within 2·H bars; Draw Score and "K4 gate on" are identical on the last 1,000 bars (W9)."
+  - **DEV-56:** "**§3.4 P6-S1 pass** (as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-55 and by this entry): …"
+- **New:**
+  - **Two readings.** Every P6-S1 result is reported under two rules:
+    - (i) the amended rule: DEV-50, DEV-52 to DEV-56 and the entries after them;
+    - (ii) the **pre-results rule**: §3.4 with DEV-3, DEV-48 and DEV-49 as they were written, before DEV-50. Under (ii) no disagreement is attributed. Targets and the ATR-unit plots need ≥ 98% agreement on the last 1,000 bars, with every disagreement gone within 2·H bars. Draw Score and "K4 gate on" must be identical, with K4 NOT RUN where DEV-48 and DEV-54 make it so. Plots that DEV-56 struck (state, marker event, stop, CRR′) exist in neither reading.
+    - A pair or dataset that passes only under (i) is reported as "PASS (amended rule only)", never plain PASS. AC-5's line in the Phase 6 report quotes both readings.
+  - **Blind adversarial controls.** Before the binding run, at least three planted controls are written by a session that has not read `t5_eval.py`, `start_point_check.py` or their tests.
+    - That session works from ARCH §20.2 R-67, R-68, R-94 and R-106 items 8-9 and from this plan only, and says so in each control's header.
+    - Each control plants a defect that the rules must not excuse, for example a selection that depends on pre-start history through a path the cause list does not name.
+    - Their SHA-256 values are recorded in the result header before the evaluator runs on them.
+    - Each must FAIL. A blind control that passes is reported as an evaluator gap and blocks a P6-S1 PASS.
+  - **Side-flip rate** (ARCH §20.2 R-110 EP-6 gives it to the VP owner). Reported beside P6-S1:
+    - the share of bars whose shown side ("DOL side") differs between the full chart and the later-start chart, attributed or not;
+    - by TF and later-start depth, on D1-D4 and one D6 EURUSD file;
+    - with the count of bars on which the two shown targets lie on opposite sides of price.
+    Report only. The figures go to the Phase 7 user guide.
+  - R-69's three disclosures are S20 release blockers (R-110 EP-6). A miss is not recorded as a Phase 6 item.
+- **Reason:** V-4 (synthesis §5.4; agent 10 D8, D4, F4, G3).
+  - RA1 found that four of the nine deviations that amend P6-S1 (DEV-50, DEV-52, DEV-53 and DEV-55) state "Results seen: yes". Rules written after results can fit the evaluator to the data. The pre-results reading beside them, and controls written blind, show how much of a pass depends on those rules.
+  - The side-flip rate is the user's measure of R-67's class P (`agents/checks/ra5_startpoint_attribution.out.txt` (a) lines):
+    - across the four RA5 pairs, 126 bars had the two DOLs on opposite sides of the close (23 + 43 + 18 + 42), 119 of them attributed;
+    - on EURUSD 1h +2,000, 22 such bars at j = 1,274-1,457, all attributed P.
+  - The entry adds reports and controls and relaxes no rule.
+- **Time:** 2026-12-17T19:48Z.
+- **Results seen:** no Phase 6 result. The figures are agent 10's audit runs on the S11 build.
+
+### DEV-67 · DOL-P1, DOL-P2, DOL-P4 and DOL-P5 get VALIDATION_PLAN rows; DOL-P2's estimand is the realised rate at each threshold (R-118, V-2) (§3.5 VP-D6; §3.6)
+
+- **Old** (quoted):
+  - **§3.6 (last row, added by DEV-12):** "| RT-11 atlas 11 R10 | atlas 11's CME descriptive statistics … | run on D1 and D2 (report only, non-blocking; no hypothesis test, so no Holm family) | nothing in v1 … |". There are no DOL-P rows.
+  - **§3.5 VP-D6 (frozen):** "| VP-D6 | lifecycle bookkeeping matches E6 | shares of rejected / reclaimed / accepted / consumed per TF | inside E6's reported ranges, or the difference explained by the candidate set |"
+- **New:**
+  - **VP-D6** is also DOL-P5 (APEX_DOL_SPECIFICATION §14: "Per TF, the shares of §6.1 fall inside E6's ranges (BUILD_PLAN S8 acceptance); differences from the candidate set are explained"). The row's text and pass rule are unchanged.
+  - Three rows are added to §3.6:
+
+| ID | Question | Status in Phase 6 | What changes if it passes |
+|---|---|---|---|
+| RT-12 DOL-P1 | cluster stability (DOL §14; merge tolerance 0.10·A and region span 0.75·A are uncalibrated) | run on D1-D4, report only: region-membership churn per 1,000 bars and merge share, by lvr tercile and TF | nothing in v1; a tolerance change needs its own pre-registered rule |
+| RT-13 DOL-P2 | Approaching threshold: p₀'s 0.42156·√H vs E6's 0.33·H^0.57 (ARCH §20.2 R-118) | estimand fixed before the run: the realised O1 reach rate of levels whose distance lies within ±0.10 ATR of each threshold, at H = 20 and H = 120, on CME 5m, 15m and 1h. The **blind set** is YM, RTY and CL (D1 1h, D2 5m/15m) and D11 (DEV-70) where it holds them. ES, NQ, NQL and GC series (LD3's series and period) are reported but labelled "not blind" | E6's law is adopted on NONE cells only (DOL §14) and only if its at-threshold rate is closer to 0.5 than p₀'s at **both** H on **each** of 5m, 15m and 1h of the blind set; otherwise p₀'s threshold stays |
+| RT-14 DOL-P4 | the 5m PD/PW deficit, E3 R10.4's candidate (DOL §14) | run on fresh data only, before any type term is considered: D11 (DEV-70) or a window classed FRESH by DATA_TOUCH; otherwise NOT RUN | documentation of the deficit; no v1 change |
+
+- **Reason:** R-118 (V-2; agent 03 D2 and §U).
+  - LD3 (`00_PROJECT_CONSTITUTION/agents/checks/ld3_p2_estimand.out.txt`) showed that the DOL spec's flagged-set reading ("which threshold's flagged set is reached nearer 0.5") always picks the larger threshold. Its frozen verdict line reads "VERDICT S3: holds (6 of 6 series: the flagged-set rule picks the larger threshold at both H)", with flagged rates 0.641-0.746. That reading cannot test the question, so the estimand moves to the rate at each threshold.
+  - The at-threshold rates have already been read on LD3's six series (NQL 5m, NQL 1h, ES 5m, GC 5m, BTC 1h, BTC 15m). E6's threshold was closer to 0.5 on 5 of 6 at H = 20 and on 3 of 6 at H = 120 (the "boundary +-0.10 … closer" fields of the same file, counted here). R-118 therefore requires the run outside LD3's series and period, or the label "not blind". The blind set uses roots LD3 did not read.
+  - DOL-P1, P2, P4 and P5 were proposed in the DOL spec (§14, "to be frozen by the validation-plan owner") with no plan row (synthesis V-2). DOL-P3 is S10's behavioural acceptance and stays with BUILD_PLAN.
+- **Time:** 2026-12-17T19:52Z.
+- **Results seen:** no Phase 6 result. LD3's figures (agent 03's check) motivated the estimand and the blind set. No threshold was chosen from them.
+
+### DEV-68 · Research rows: RT-2 states the engine's merge definition; RT-5 gains two arms; LIQ-E11 range-keyed; FM-X01-X03; the volume items of CR-1 (V-3, V-11, V-13, V-14, CR-1) (§3.6 RT-2, RT-5; new RT-15…RT-20)
+
+- **Old** (quoted, frozen):
+  - "| RT-2 LIQ-E3 | EQ cluster strength (C-19) | run (pool reach by eqCount at matched distance) | weight stays 0 in v1; reason-code wording |"
+  - "| RT-5 P3/P4 | gated online Platt challenger vs OE50 (C-06) | run on D1-D4 | replaces OE50 only if it wins on DEV and TEST and on fresh data |"
+- **New:**
+  - **RT-2** adds three things; the pass rule is unchanged.
+    - eqCount is counted with the engine's own merge definition (M04/M05 as built, which counts EXACT and INSIDE near-equal pairs as one pool), stated in the report with its tolerance.
+    - An optional lineage arm counts relative-equal pairs whose second pivot traded BEYOND the first as a sweep plus a fresh pool, and reports pool reach for both counts.
+    - It is run on D1-D4.
+  - **RT-5** has three arms on D1-D4, scored on the same O5 probes:
+    - (a) OE50 as built (m = 50);
+    - (b) the gated online Platt challenger as registered;
+    - (c) OE50 with m = 50·deff, where deff = max(1, V/Σp̂(1 − p̂)) is read causally from the same window as the gate (KB15 §8).
+    Each arm reports the log-loss cost where the prior is right and the repair where it is wrong, per TF, beside DEV-61's per-stream level-error bound. The replacement rule is unchanged: an arm replaces OE50 only if it wins on DEV and TEST and on fresh data.
+  - Rows added to §3.6:
+
+| ID | Question | Status in Phase 6 | What changes if it passes |
+|---|---|---|---|
+| RT-15 LIQ-E11 / VX-02-4 | is a post-sweep volatility effect more than a large-bar effect? (range-keyed) | MS1's six series (NQL 5m, NQL 1h, ES 5m, GC 5m, BTC 1h, BTC 15m) plus D2 5m. Compare forecast-band coverage and pBase calibration for probes opened within 3 bars of a bar with a large x = TR/A_{t−1} (x deciles), with and without a TR/A_{t−1} term; then test whether a sweep or closed-through indicator adds anything over x | nothing in v1 (σ_eff stays out; LEDGER row 75 OPTIONAL-OFF) |
+| RT-16 FM-X01 | are bars the right unit on thin roots? | D7 and D2 1m: O1 reach rates at identical d and H, on thin 1m roots (FM1 share > 1.10 above 50%) vs liquid roots, in bars and in clock-matched horizons. Pass: the bar-matched calibration slope is closer to 1 than the clock-matched one on ≥ 4 of 5 thin roots. With fewer than 5 thin roots in the data: INCONCLUSIVE | documentation; a FAIL reopens ARCH §20.2 R-117 (H stays in chart bars until then) |
+| RT-17 FM-X02 | first-bar FVG share on cash-index charts | needs cash-index bars: NOT RUN offline (no cash-index data in §2.1). Prediction registered: ≥ 2× the share on the futures chart of the same index | documentation |
+| RT-18 FM-X03 | does the engine rank a pool at a limit price? | no limit day in the offline data: NOT RUN offline; a TradingView replay of 2020-03 or 2024-08-05 by the user. Pass: no pool at the limit price ranked as the best target | an `ADMIN_LIMIT` tag stays RESEARCH-ONLY |
+| RT-19 VX-08-5 | breakout volume on a time hold-out (KB11) | D5 (after 2026-04-15), with D5's DATA_TOUCH class stated, then replicated on D11 (DEV-70) | nothing in v1 (VX-08-1 failed) |
+| RT-20 VX-08-4b | VWAP band coverage on ES | D2 ES 1m, the same procedure as N1's NQ run | documentation; no v1 change |
+
+- **Reason:**
+  - **V-3** (agent 03 D1): LD2 (`agents/03_LIQUIDITY_DOL_RESEARCH.md` §E, the LD2 table) found that 39.4% of relative-equal pairs, pooled, traded BEYOND the first pivot (0.341-0.448 by series). How the engine counts them changes eqCount.
+  - **V-11** (agent 07 dec. 14): MD1 Part 3 measured OE50's cost where the prior is right falling from 1.7-3.2% to 0.08-0.37% at deff 10 with m = 50·deff (agent 07 dec. 14, quoting MD1).
+  - **V-14** (agent 02 §I): MS1 (`agents/02_MARKET_MICROSTRUCTURE.md`, MS1 table) found the post-sweep burst ≈ 1 after matching on the sweep bar's own range on 4 of 6 series, so the test must be keyed on range.
+  - **V-13** (agent 01 §16): FM1 (`checks/fm1_bar_clock_horizon.out.txt` line 63) counts 10 of 57 roots on 1m with share > 1.10 above 50%. So FM-X01 has enough thin roots on 1m.
+  - **CR-1**: KB11 lists VX-08-5 as its only open test and records that ES band coverage was not run (`11_VOLUME_ANALYSIS/VOLUME_ANALYSIS.md` lines 639, 821, 1064-1066). CR-1's Pine part (`ta.vwap` parity, `array.median`'s na behaviour) belongs to the Pine engineer, not to this plan.
+  - Every row is report-only or non-blocking, and no existing rule is relaxed.
+- **Time:** 2026-12-17T19:52Z.
+- **Results seen:** no Phase 6 result. LD2, MD1, MS1 and FM1 are the agents' checks; they set no threshold here.
+
+### DEV-69 · Reporting splits, the finite-sample cone reference, interval-forecast tests, a prequential σ-scale arm and VR1 on 15m (V-9, V-10, V-12, CR-2, CR-3) (§3.4 P6-F1; §3.5 VP-D2, VP-D3, VP-D4, VP-D12; §3.7)
+
+- **Old** (quoted, frozen):
+  - **VP-D2:** "| VP-D2 | the frozen prior is what the research said (K3) | CITL, slope and ECE of p_prior on O5 probes per dataset, tercile and session; … |"
+  - **VP-D3:** "| VP-D3 | OE50 helps where the prior is p₀ | log loss of p_disp vs p_prior on O5 | report (E4: small gain without a validated surface; 0.3-1.3% cost with a good prior) |"
+  - **VP-D4:** "… live self-check coverage ĉ per dataset, H ∈ {20, 60, 120}, tercile, NORMAL vs PROVISIONAL; Wilson on n_eff | W5: ĉ ≥ 0.74 at n_eff ≥ 25, else relabel "≈ x% observed"; …"
+  - **VP-D12:** "| VP-D12 | first-touch geometry stays K3 (claim 10) | calibration of P↑ against O2a and of "neither within H" | report only; never K4 in v1 |"
+  - **P6-F1 pass:** "abs(ĉ_interp(H) − 0.80) ≤ 0.02 **and** abs(ĉ_interp − ĉ_anchor) ≤ 0.01 on the same origins, for each H …"
+  - **§3.7:** "… O6 interval coverage by H and tercile; …"
+- **New** (each item adds a report; every pass rule above is unchanged):
+  - **V-9 splits:**
+    - **VP-D2** is also reported by distance bucket, with d ≥ 3 ATR as its own bucket.
+    - **VP-D3** is reported per OE50 bucket (the buckets of MATH F-49).
+    - **NONE-cell probes on CME 1h** (D1, D3 1h) are reported by UTC hour of origin and by F-49's four session buckets (Asia, London, NY, other), with whether clause (e′) of the K4 gate keeps K4 off while an hour bias persists.
+    - **The shipped prior's calibration** is reported by vState and by g, with the RESEARCH cell and p₀ apart.
+    - **VP-D4** adds cone coverage by the origin's time-of-day slot on CME 5m, 15m and 1h, beside the tercile split.
+  - **CR-3:** before the vState/g split is read, agent 06's VR1 (`00_PROJECT_CONSTITUTION/agents/checks/vr1_vol_state_objects.py`) is run on 15m: ES, CL and GC 15m (D2) and NQL 15m (D3). The output is filed beside VR1's 5m and 1h rows.
+  - **V-10 (finite-sample reference):**
+    - P6-F1 and VP-D4 also report the finite-sample expectation of a correct Hazen [q10, q90] band, 0.8c/(c + 1), with c the number of effective reference windows stated. It is 0.769 at c = 25 and 0.776 at c = 33 (computed here from the formula; agent 05 §11 lists 0.777 at c = 33 from F-chk Part 1).
+    - A P6-F1 miss of the first clause whose ĉ lies within 0.02 of 0.8c/(c + 1) is labelled "consistent with the finite-sample expectation". It stays a miss, is never reported as PASS, and is routed by P6-F1's frozen Fail text.
+    - The second clause (abs(ĉ_interp − ĉ_anchor) ≤ 0.01) does not depend on c.
+  - **V-12 (interval-forecast tests, §3.7 O6, offline only):** on non-overlapping origins (every H bars, so the indicator sequence is not autocorrelated by construction), for each dataset, H and tercile, the report adds:
+    - Kupiec's proportion-of-failures likelihood ratio for the 80% band (against 0.20 and against 1 − 0.8c/(c + 1));
+    - Christoffersen's independence and conditional-coverage likelihood ratios;
+    - the CRPS of the ring's empirical distribution, beside the same score for the pooled ring (no tercile split). This is computed where SUT-R's M20 records hold the ring's values and is otherwise NOT RUN for that dataset.
+    These are report only, with no pass rule, and no engine change.
+  - **CR-2 (VP-D12 arm, report only):** a prequential per-chart σ scale for F-34's race. c_t is refitted at each origin from the races resolved before t on the same chart (expanding window, at least 200 resolved races before the first use). The arm reports the calibration of P↑ and of "neither within H" with F-34(c_t) beside F-34(0.625).
+- **Reason:**
+  - **V-9:**
+    - QM1's Q8 lines (`agents/checks/qm1_fallback_prior.out.txt`) show that on CME 1h at H = 20, origins at 00-11 UTC touch at d = 2 7.2-13.3 pp above p₀, while origins at 12-23 UTC are within −1.8 to +2.3 pp (agent 05 §0, finding 4). OE50 averages over hours, so it cannot repair this.
+    - Agent 05 D3 proposes the NONE-cell hour audit.
+    - Agent 06 decisions 15-16 ask for the vState/g split and the time-of-day cone split. They cite E4 §6.2 (a ±4-8 pp state bias) and VR1, which finds vState and g are different states intraday.
+  - **CR-3:** VR1 ran ES, NQL, CL and GC 5m, ES and NQL 1h, and BTC 1h only (its job list, lines 275-278). Agent 06 states "15m was not run, so the RESEARCH cell's own TF (≤ 15m) is bracketed by 5m and 1h, not measured" (line 779).
+  - **V-10:** agent 05 D7 says that offline pooled tests with large n against 0.80 "will flag a correct cone". Changing P6-F1's centre would relax a frozen rule, so the reference is reported beside it instead. VP W5's 0.74 floor is already compatible (agent 05 D11).
+  - **V-12:** agent 07 decision 16 (KB20 §0 row 10; Kupiec 1995, Christoffersen 1998).
+  - **CR-2:** PM1 (`agents/checks/pm1_range_choice_race.out.txt` line 76) found 12 of 30 cells with an F-34(c) slope CI excluding 1, and per-chart scales of 0.77-1.23 fitted in sample (synthesis CR-2). A prequential fit is the out-of-sample version.
+- **Time:** 2026-12-17T19:53Z.
+- **Results seen:** no Phase 6 result. QM1, VR1, PM1 and F-chk are the agents' checks; they set no threshold here.
+
+### DEV-70 · Forward holdout D11 (cut date 2026-12-16); the knowledge-base scan root in VP-0b; R-114's per-bar-slot marking (V-5, CR-5, R-114) (§2.1, §2.2, §3.5 VP-D2, VP-D4)
+
+- **Old** (quoted, frozen):
+  - **§2.1, last row:** "| D10 | E1 cone datasets (CME 5m/1h, BTC 1h, NQL) | E1 | P6-F1 |"
+  - **§2.2:** "**Consequence:** a positive marker verdict (BEATS) or any re-tuned parameter must replicate on D5 and on BTC after 2025-01-07 (if still fresh after VP-0) before wording changes. No CME 1h/5m fresh data exists offline beyond D5 (AI-V8)."
+  - **§2.2 VP-0 audit:** "… writes `apex/APEX_TESTS/phase6/DATA_TOUCH.md`. A window counts as fresh for Phase 6 only if no design decision was fitted on it. …"
+- **New:**
+  - **§2.1 adds D11 (forward holdout):**
+    - bars with open time at or after 2026-12-17 00:00 UTC (cut date 2026-12-16), from any export the user supplies, on any instrument and TF;
+    - class FRESH by declaration, because no design decision can have been fitted on bars that did not exist at the cut;
+    - each D11 file is recorded with its SHA-256 and its first and last bar times before any statistic is computed on it.
+  - **§2.2:**
+    - VP-D2 and VP-D4 run on D11 before any wording upgrade (any change of a K-level or of a release sentence that cites VP-D2 or VP-D4).
+    - The existing replication rule (D5 and BTC after 2025-01-07) stands unchanged and is in addition to this.
+    - With no D11 file, the D11 rows are NOT RUN and no wording upgrade can be made.
+  - **VP-0b scope:** DATA_TOUCH's scan now includes `apex/APEX_KNOWLEDGE_BASE/` (CR-5). This covers the LD, QM, MS, FM, PM, VR, MD and RA checks of the agents' documents. The re-run (DATA_TOUCH §8, 2026-12-17) gave:
+
+    | Quantity | Before | After |
+    |---|---|---|
+    | files scanned | 689 | 734 |
+    | candidate-fresh readers | 147 | 160 |
+    | unresolved readers | 75 | 75 |
+    | uncovered pairs | 0 | 0 |
+    | bad tags | — | 0 |
+    | exit code | 1 | 1 |
+
+    Window classes are unchanged. The non-zero exit comes from the 75 unresolved pre-existing readers, and stays with the audit owner.
+    A re-run at commit time (about 20:00 UTC) scanned 735 files and found 161 candidate-fresh readers, 76 of them unresolved. The extra reader is `apex/APEX_TESTS/phase5/behavioural/S12.sh`, a build-workflow file added in the meantime, which reaches only the data-lab id `BTC` (DATA_TOUCH §8).
+  - **X-SIL** rests on one judgment, recorded here: agent 01's FM1 reads only the time and volume columns, so it is counted as DESCRIPTIVE on X-SIL. A reader who counts its support for R-117's wording as a design decision would make X-SIL FITTED. No plan dataset depends on X-SIL.
+  - **R-114:** any THIN or RVOL rate from atlas 08, E10 or KB11 quoted in a Phase 6 report is marked "(per-bar slots)". A search of this plan found no such rate quoted. Test 1 and DEV-20 name only the flag "THIN flag (RVOL ≤ 0.3)".
+- **Reason:**
+  - **V-5** (agent 10 D9, F2, F10): everything offline is design-in-sample except D5 and possibly BTC after 2025-01-07. A dated forward cut is the only window that is fresh by construction.
+  - **CR-5:** the agents' check scripts read plan data from outside DATA_TOUCH's scan roots, so a fitted reading could have gone unrecorded. The re-run shows it did not change any window's class.
+  - **R-114** routes the marking to the VP owner.
+- **Time:** 2026-12-17T19:53Z.
+- **Results seen:** no Phase 6 result. The DATA_TOUCH counts are VP-0b's audit of the code (which scripts read which windows), not an APEX statistic.
+
+### DEV-71 · Class 8 defaults OFF by user decision (EP-5): DEV-58's sentence updated; the class 8 assertions read on runs with class 8 on (DEV-58; §4.1 V-ALERTS)
+
+- **Old** (quoted, DEV-58): "Class 8's default stays ON, as the user chose it (R-106); its rate is raised with the user, not changed here."
+- **New:**
+  - Class 8 ("New DOL target") defaults **OFF**, by the user's decision of 2026-12-17 (ARCH top, "Binding user decision (2026-12-17, about 19:00 UTC; synthesis EP-5)"; R-106 amendment; commit `c68a897`). Its toggle stays available, and class 9 and every other class keep their defaults.
+  - The class 8 assertions (DEV-57's X-DOL third bullet and VP-R6, DEV-56's test 41 and DEV-58's rules) are read on V-ALERTS runs (all alert toggles ON) and on any run with class 8 switched on. On default runs, X-ALERT additionally asserts 0 class 8 messages.
+  - No rate and no rule of DEV-58 changes.
+- **Reason:** the user made this decision. This entry records it in the plan, and the validation-plan owner does not decide it. DEV-58 measured 0.280 class 8 fires per bar on NQ 1h and 0.197 on ES 5m (the figures the ARCH record quotes), and the user was asked on that evidence.
+- **Time:** 2026-12-17T19:53Z.
+- **Results seen:** no Phase 6 result. DEV-58's rates are simulator measurements of the alert rules, quoted by ARCH.

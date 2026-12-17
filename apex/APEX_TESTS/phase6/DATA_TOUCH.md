@@ -78,7 +78,8 @@ The scan covers every code file (`.py .mjs .cjs .js .sh .pine`) in these places:
   - `research/prototypes/`;
   - `APEX_TESTS/math/`;
   - `APEX_TESTS/phase5/` (excluding `snapshots/`);
-  - `APEX_TESTS/phase6/` (excluding the audit itself).
+  - `APEX_TESTS/phase6/` (excluding the audit itself);
+  - `APEX_KNOWLEDGE_BASE/` (the knowledge-base and agent check scripts; added 2026-12-17 for CR-5, §8).
 
 A token-only sweep also covers the session scratchpad, where ad-hoc scripts outside the repository live (§4.4).
 
@@ -944,3 +945,62 @@ The checks were recomputed by independent routes; no Phase 6 statistic was compu
 3. **X-IDX evidence.** The VIX tail is fitted only by the dev-notes x1 study tools. Repository scripts read it
    descriptively (§3.4, §4.4).
 4. **§2.6a wording:** `check` fails only on uncovered candidate-fresh or data-lab pairs.
+
+## 8. Scope addition for CR-5 (2026-12-17)
+
+**Why.** The lead-architect synthesis (`APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/00_LEAD_ARCHITECT_SYNTHESIS.md`
+§6.1, residual CR-5) routes one item to this audit's owner: "The LD checks' scan roots lie outside DATA_TOUCH's audit
+scope". Agent 03 found it first (`03_LIQUIDITY_DOL_RESEARCH.md`, checks table: "The audit's scan roots do not include
+`APEX_KNOWLEDGE_BASE`"). The knowledge-base check scripts were written after 2026-12-04 and read the data lab through
+`apexdata.py`.
+
+**What changed in `data_touch_audit.py`.**
+- `SCOPES` gains `("supp:kbdoc", "APEX_KNOWLEDGE_BASE", True)`. `experiment_of` maps that tree to the label `KBDOC`.
+- Two curated entries:
+  - **KBDOC main, DECIDE (conservative):** D1, D2, D3, D4a, D4b, D6, D7. These are the agent checks (FE1, FE2, LD1-LD3,
+    MS1, MS1b, MS2, PM1, QM1, QM2, RA2-RA5, VR1) and the per-folder checks (A1, I2, V1, shock rule rates, ER20, X1).
+    They fitted no engine parameter. But their results informed the agent deliverables, the 2026-12-17 rulings
+    (ARCH §20.2 R-118 rests on LD3, R-114 on KB11 V1, R-112 and R-119 on RA5) and MATH notes. So the stricter use is
+    recorded.
+  - **KBDOC main, DESC:** D5, X-MGC, X-SIL. FM1 (`fm1_bar_clock_horizon.py`) globs every `*_1m.csv.gz` and `*_5m.csv.gz`
+    in `apex/validation/data` (line 92). That includes the SK tails: MES_SK and MNQ_SK (D5), MGC_SK (X-MGC) and SIL_SK
+    (X-SIL). It reads only the `time` and `volume` columns (lines 40-44). It reads no price and fits nothing. Its
+    result is the share of stretched 60-bar windows on the median 1m series. That share is the evidence behind R-117's
+    disclosure sentence, which has no number and changes no engine rule.
+- Thirteen resolutions for the knowledge-base checks that reach the BTC data-lab id:
+  - 12 are POST, D4b. FM1, LD1, LD2, LD3, MS1, MS1b, QM1, QM2, VR1, the shock rule rates and ER20 read BTC rows after
+    2025-01-07. PM1's filter `ts < 2025-01-08` admits the 23 hourly rows of 2025-01-07 after 00:00.
+  - 1 is NO-POST. I2's BTC input is pinned by SHA-256 to the study file that ends 2025-01-07 00:00 (line 191).
+
+**Run.** `apexvenv/bin/python -I apex/APEX_TESTS/phase6/data_touch_audit.py check`, 2026-12-17, working tree at the
+commit that adds this section.
+
+| | before the scope change (same day) | after |
+|---|---|---|
+| files scanned | 689 | 734 |
+| candidate-fresh readers | 147 | 160 |
+| of which unresolved | 75 | 75 |
+| uncovered (experiment, source) pairs | 0 | 0 |
+| unknown window tags | 0 | 0 |
+| exit code | 1 | 1 |
+
+A re-run at commit time (2026-12-17, about 20:00 UTC) scanned 735 files and found 161 candidate-fresh readers, 76 of
+them unresolved, still 0 uncovered pairs and 0 unknown tags, exit 1. The one extra unresolved reader is
+`apex/APEX_TESTS/phase5/behavioural/S12.sh`, a build-workflow file added in the meantime. It is not a knowledge-base
+file and, like the other 75, reaches only the data-lab id `BTC`.
+
+**What the run shows.**
+- **Window classes are unchanged.** D8s and X-SIL stay DESCRIPTIVE-ONLY, and every other window stays FITTED. Every
+  window that a knowledge-base check reads with prices was already FITTED.
+- **X-SIL rests on one judgment.** FM1 is recorded as DESC on X-SIL because it reads bar times and volume, not
+  outcomes. A reader who counts its support for R-117's wording as DECIDE would make X-SIL FITTED. No plan dataset
+  depends on X-SIL. VALIDATION_PLAN DEV-70 records this judgment (§2.2 data-touch accounting).
+- **`check` still exits 1.** The cause is 75 unresolved candidate-fresh readers that existed before this change, as the
+  "before" column shows. They are Phase 5 and Phase 6 tests and tools, plus 8 KB atlas R10 scripts under
+  `validation/python/kb/`, written or changed after 2026-12-04. Every one reaches only the data-lab id `BTC`, whose
+  post-cut rows are D4b, already FITTED. So they cannot change any class. They are not resolved here, which is beyond
+  CR-5. They stay open for this audit's owner before any Phase 6 statistic is computed (§5 item 4).
+- **The AUTO blocks were not regenerated.** They still show the 2026-12-04 `report` (541 files). Running `report`
+  would rewrite them and re-sweep the scratchpad, which is a full re-audit of everything added since 2026-12-04. That
+  belongs with the resolution of the 75 readers above, not with this scope addition.
+

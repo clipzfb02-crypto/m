@@ -292,6 +292,14 @@ skill is measured against. [L4]
   concentrated on origins at 00-11 UTC, where forward true range is 1.10-1.24 × ATR14: a clock lag of the ATR, not a
   failure of the reflection law (the reflection ratio is 0.96-1.11 at d ≤ 3 on every set) [QM1; AG05 §0 rows 3-4].
   This agrees with E4 R4 (4.2-5.9 pp on CME 1h before learning). [L2; cause L4]
+- **What the CME 1h scale does to the readouts built on p₀** (derived from the QM1 numbers; not measured on engine
+  output) [AG05 §3 G, §14 D4]:
+  - **Approaching (MATH F-32)** on NONE cells: at H = 20 the observed 0.5 crossing is at d ≈ 2.15-2.17 on CME 1h
+    against the threshold 0.42156·√20 = 1.885, so Approaching is about 13% stricter in distance than intended
+    (conservative: fewer flags, never more). On the 5m sets the crossing is 1.83-1.91, within ±3% of 1.885.
+  - **ETA50 (MATH F-35):** at σ₁* 0.71-0.77 the true median time to touch is about (0.625/σ₁*)² ≈ 0.66-0.77 of the
+    printed value before grid rounding, so ETA50 over-states it by about 1.3-1.5× (§10 G).
+  - Ranking and the Draw Score are order statistics of a function monotone in d̃ and are not affected. [L4]
 - **Discrete observation, synthetic (KB15-chk Part 2; H = 20, 200,000 paths per cell):** with one observation per bar
   (m = 1), the observed touch rate is far below the continuous p₀.
 
@@ -953,6 +961,11 @@ on CME data and with Monte Carlo.
 - v2's ETA|hit showed 9 bars at 2 ATR where the true unconditional median was 19-25 bars (Brownian 8.8 conditional vs
   22.5 unconditional at H = 30, R10). At 3 ATR it showed 12-13 bars where the truth is "> 30" (atlas 13 §3.19). [L2]
 - EV from decided races: −0.62 R to −0.97 R where the truth is 0 (§5 G). [L2]
+- **ETA50 on CME 1h NONE cells** inherits p₀'s scale error (§3 G): with the implied scale σ₁* ≈ 0.71-0.77 at d = 2
+  (QM1), the true median time is about 0.66-0.77 of the printed ETA50, an over-statement of about 1.3-1.5×. On 1m,
+  5m and BTC 1h σ₁* is 0.608-0.661 and the printed value is within about 11% (ratio 0.89-1.06, computed from QM1's
+  σ₁*). The bias is conservative in the sense that ETA50 says "later", never "sooner", on CME 1h. MATH F-35 records it;
+  no formula change in v1 [AG05 §3 G, §14 D4]. [L4, derived from L2 numbers]
 
 ### H. Failure
 - Any "given hit" statistic on a HUD.
