@@ -4910,10 +4910,10 @@ f_calRecord(Probe p, int y) =>
         f_calAdd(sl, it, 1.0)
         f_calAdd(sl, it + 1, r)
         f_calAdd(sl, it + 2, pq)
-    int is = CI_SESS + 3 * p.s
-    f_calAdd(sl, is, 1.0)
-    f_calAdd(sl, is + 1, r)
-    f_calAdd(sl, is + 2, pq)
+    int iq = CI_SESS + 3 * p.s
+    f_calAdd(sl, iq, 1.0)
+    f_calAdd(sl, iq + 1, r)
+    f_calAdd(sl, iq + 2, pq)
     if p.role == 1
         f_calAdd(sl, CI_ROLE, 1.0)
         f_calAdd(sl, CI_ROLE + 1, r)
@@ -4951,10 +4951,10 @@ f_calClose(int tauNow) =>
                 [iN, iS] = f_calGrp(gi)
                 float nb = m21.ring.get(sl * CAL_ST + iN)
                 float sb = m21.ring.get(sl * CAL_ST + iS)
-                int   o  = sl * 3 * CAL_GN + 3 * gi
-                m21.bTerm.set(o, sb * sb)
-                m21.bTerm.set(o + 1, sb * nb)
-                m21.bTerm.set(o + 2, nb * nb)
+                int   oT = sl * 3 * CAL_GN + 3 * gi
+                m21.bTerm.set(oT, sb * sb)
+                m21.bTerm.set(oT + 1, sb * nb)
+                m21.bTerm.set(oT + 2, nb * nb)
                 m21.Q.set(3 * gi, m21.Q.get(3 * gi) + sb * sb)
                 m21.Q.set(3 * gi + 1, m21.Q.get(3 * gi + 1) + sb * nb)
                 m21.Q.set(3 * gi + 2, m21.Q.get(3 * gi + 2) + nb * nb)
@@ -4993,15 +4993,15 @@ f_calSlope() =>
     if m >= 2
         array<float> ws = array.new<float>(m, 0.0)   // cap 20
         array<float> zs = array.new<float>(m, 0.0)   // cap 20
-        float a    = 0.0
-        float b    = 1.0
+        float aI   = 0.0
+        float bI   = 1.0
         bool  stop = false
         for it = 1 to CAL_IRLS
             if stop
                 break
             bool bad = false
             for j = 0 to m - 1
-                float eta = a + b * xs.get(j)
+                float eta = aI + bI * xs.get(j)
                 float mu  = 1.0 / (1.0 + math.exp(-eta))
                 float w   = ns.get(j) * mu * (1.0 - mu)
                 bad := bad or na(w) or w <= 0
@@ -5029,13 +5029,13 @@ f_calSlope() =>
                     stop := true
                 else
                     float bN = sxz / sxx
-                    if math.abs(bN - b) < CAL_TOL
+                    if math.abs(bN - bI) < CAL_TOL
                         bOut := bN
                         ok   := true
                         stop := true
                     else
-                        a := zb - bN * xb
-                        b := bN
+                        aI := zb - bN * xb
+                        bI := bN
     [bOut, ok]
 
 // The update on an engine bar with >= 1 record added (R-40 D5; ARCH §10.3, §10.5): the OE50 shifts with the weighted
@@ -5045,11 +5045,11 @@ f_calSlope() =>
 f_calUpdate(int gT, int sT) =>
     array<float> raw = array.new<float>(7, 0.0)   // cap 7
     array<float> wts = array.new<float>(7, 0.0)   // cap 7
-    for b = 0 to 6
-        int   ib = CI_BKT + 3 * b
-        float nb = m21.acc.get(ib)
-        raw.set(b, (m21.acc.get(ib + 1) - m21.acc.get(ib + 2)) / (CAL_M + nb))
-        wts.set(b, CAL_M + nb)
+    for jb = 0 to 6
+        int   iB = CI_BKT + 3 * jb
+        float nB = m21.acc.get(iB)
+        raw.set(jb, (m21.acc.get(iB + 1) - m21.acc.get(iB + 2)) / (CAL_M + nB))
+        wts.set(jb, CAL_M + nB)
     m21.shift := f_calPav(raw, wts)
     m21.nUpd  += 1
     float n    = m21.acc.get(CI_N)
@@ -5058,7 +5058,7 @@ f_calUpdate(int gT, int sT) =>
     float V    = f_calVar(m21.G, m21.Q.get(0), m21.Q.get(1), m21.Q.get(2), S, n)
     float deff = f_calDeff(V, m21.acc.get(CI_SV))
     float span = m21.nBlk > 0 ? m21.ring.get(f_calSlot(m21.nBlk - 1) * CAL_ST + CI_LAST) - m21.ring.get(m21.head * CAL_ST + CI_FIRST) : 0.0
-    bool  a    = n > 0 and not na(deff) and k / deff >= CAL_AKEFF and (n - k) / deff >= CAL_AKEFF and m21.G >= CAL_AG and span >= CAL_ASPAN and m21.acc.get(CI_DIST) >= CAL_AISS
+    bool  cA   = n > 0 and not na(deff) and k / deff >= CAL_AKEFF and (n - k) / deff >= CAL_AKEFF and m21.G >= CAL_AG and span >= CAL_ASPAN and m21.acc.get(CI_DIST) >= CAL_AISS
     bool  cOn  = f_calEquiv(n, S, V, CAL_DON)
     bool  cHd  = f_calEquiv(n, S, V, CAL_DOFF)
     bool  eOn  = false
@@ -5077,25 +5077,25 @@ f_calUpdate(int gT, int sT) =>
     bool  dOn  = sok and m21.slopeB >= CAL_BLO and m21.slopeB <= CAL_BHI
     bool  dHd  = sok and m21.slopeB >= CAL_BLOX and m21.slopeB <= CAL_BHIX
     [nsel, ssel, vsel] = f_calGV(8)
-    bool  f    = true
+    bool  cF   = true
     if not na(deff) and nsel / deff >= CAL_SELMIN and not na(vsel)
-        f := not (math.abs(ssel) / nsel - f_calU(vsel) / nsel > CAL_DON)
-    bool  onNow = a and cOn and dOn and eOn and e2On and f
-    bool  hold  = a and cHd and dHd and eHd and e2Hd and f
+        cF := not (math.abs(ssel) / nsel - f_calU(vsel) / nsel > CAL_DON)
+    bool  onNow = cA and cOn and dOn and eOn and e2On and cF
+    bool  hold  = cA and cHd and dHd and eHd and e2Hd and cF
     m21.k4On  := m21.k4On ? hold : onNow
-    m21.bits  := (a ? 1 : 0) + (cOn ? 2 : 0) + (dOn ? 4 : 0) + (eOn ? 8 : 0) + (e2On ? 16 : 0) + (f ? 32 : 0)
-    m21.gA    := a
+    m21.bits  := (cA ? 1 : 0) + (cOn ? 2 : 0) + (dOn ? 4 : 0) + (eOn ? 8 : 0) + (e2On ? 16 : 0) + (cF ? 32 : 0)
+    m21.gA    := cA
     m21.gC    := cOn
     m21.gD    := dOn
     m21.gE    := eOn
     m21.gE2   := e2On
-    m21.gF    := f
+    m21.gF    := cF
     m21.deffG := deff
     m21.span  := span
-    for b = 0 to 6
-        float nb = m21.acc.get(CI_BKT + 3 * b)
-        m21.nbG.set(b, nb)
-        m21.k4G.set(b, not na(deff) and nb / deff >= CAL_NBMIN)
+    for jb = 0 to 6
+        float nB = m21.acc.get(CI_BKT + 3 * jb)
+        m21.nbG.set(jb, nB)
+        m21.k4G.set(jb, not na(deff) and nB / deff >= CAL_NBMIN)
     // the drift audit (F-51; ARCH §10.3): fires when the confidence sequence on S₀ excludes 0, clears when abs(S₀)/n <
     // 0.01; held while the window is empty
     [n0, s0, v0] = f_calGV(9)
@@ -5136,33 +5136,33 @@ f_calIssue(int tauNow, int g, int s, bool ex) =>
         array<Liq> pick = array.new<Liq>(7)   // cap 7 (buckets)
         for lv in lqPool
             if lv.side == sd and lv.isLiveTgt()
-                int b = f_bucket(lv.dAtr)
-                if not na(b)
-                    Liq cur = pick.get(b - 1)
+                int bk = f_bucket(lv.dAtr)
+                if not na(bk)
+                    Liq cur = pick.get(bk - 1)
                     if na(cur) or lv.dAtr < cur.dAtr
-                        pick.set(b - 1, lv)
+                        pick.set(bk - 1, lv)
         int bT = na
         if not na(tS)
             if tS.isLiveTgt()
                 bT := f_bucket(tS.dAtr)
                 if not na(bT)
                     pick.set(bT - 1, tS)
-        for b = 1 to 7
-            Liq lv = pick.get(b - 1)
+        for bk = 1 to 7
+            Liq lv = pick.get(bk - 1)
             if not na(lv)
                 if na(lv.pPrior)
                     m21.noPrior += 1
                 else
                     float key = f_calKey(lv.kind, lv.keyTk, lv.formT)
                     float pd  = f_pDisp(lv.pPrior, lv.dAtr)
-                    int   rl  = not na(bT) and b == bT ? 1 : 0
+                    int   rl  = not na(bT) and bk == bT ? 1 : 0
                     int   gg  = na(g) ? -1 : g
-                    m21.q.push(Probe.new(side = sd, b = b, key = key, P = lv.price, d = lv.dAtr, pDisp = pd, pPrior = lv.pPrior, tau0 = tauNow, bar0 = bar_index, t0 = time, g = gg, s = s, role = rl, hole0 = holeCum))
+                    m21.q.push(Probe.new(side = sd, b = bk, key = key, P = lv.price, d = lv.dAtr, pDisp = pd, pPrior = lv.pPrior, tau0 = tauNow, bar0 = bar_index, t0 = time, g = gg, s = s, role = rl, hole0 = holeCum))
                     m21.nIss += 1
                     if m21.q.size() > CAL_QMAX
                         m21.qOver += 1
                     if ex
-                        out += "I," + str.tostring(sd) + "," + str.tostring(b) + "," + f_calNum(lv.price) + "," + f_calNum(lv.dAtr) + "," + f_calNum(pd) + "," + f_calNum(lv.pPrior) + "," + str.tostring(gg) + "," + str.tostring(s) + "," + str.tostring(rl) + "," + f_calNum(key) + ";"
+                        out += "I," + str.tostring(sd) + "," + str.tostring(bk) + "," + f_calNum(lv.price) + "," + f_calNum(lv.dAtr) + "," + f_calNum(pd) + "," + f_calNum(lv.pPrior) + "," + str.tostring(gg) + "," + str.tostring(s) + "," + str.tostring(rl) + "," + f_calNum(key) + ";"
     m21.qMax := math.max(m21.qMax, m21.q.size())
     out
 
@@ -5410,8 +5410,8 @@ if barstate.isconfirmed and dataOK
         f_calUpdate(terc, calSess)
         if exportS12
             string oRec = "O"
-            for b = 0 to 6
-                oRec += "," + f_calNum(m21.shift.get(b))
+            for jb = 0 to 6
+                oRec += "," + f_calNum(m21.shift.get(jb))
             calMsg += oRec + ";Q," + str.tostring(m21.bits) + "," + (m21.k4On ? "1" : "0") + "," + f_calNum(m21.deffG) + "," + f_calNum(m21.slopeB) + ";"
     // CAL-04, M21's registry row (FEATURE_REGISTRY CAL-04): the gate state, INSUFFICIENT until the gate has run
     fxReg.setRow(FX_CAL4, m21.k4On ? 1.0 : 0.0, m21.nUpd > 0 ? DQ_VALID : DQ_INSUFFICIENT)

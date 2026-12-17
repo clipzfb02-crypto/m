@@ -65,9 +65,14 @@ USER DECISION 2026-12-16 (ARCH §20.2 R-106; it SUPERSEDES the "rare + qualified
 - By default the chart shows ONLY the DOL target. Extras (forecast cone / expected path, sessions, structure, liquidity map, imbalances, table, ...) stay available in settings but are OFF by default. The bias table stays OFF by default, with the 1-click "Classic DOL look" preset.
 - Build exactly the card as rewritten under R-106. If a card, brief item, FOLLOW-UP or ruling still asks for something R-106 removed, do not build it: record it in STEP_LOG.md as "REMOVED by R-106".`
 
+// Resume note (added 2026-12-17 after a usage limit stopped build:S12 mid-step). Only for steps after S11, so the
+// cached prompts of S10/S11 stay byte-identical.
+const RESUME_NOTE = `
+RESUME CHECK (do this first): an earlier attempt of this step may have been stopped by a usage limit after it had already edited files. Some of those edits may be committed by automatic "dev-notes: sync research and workflow state" commits, and some may be uncommitted in the working tree. Compare ${FILE} and this step's tools (apex/APEX_TESTS/phase5/: tools, lints, gates, refs, t5, behavioural) against the previous step's snapshot in apex/APEX_TESTS/phase5/snapshots/ and against git log/diff since the last step commit. Keep what is correct and finish the rest. Never redo, duplicate or silently revert work that is already done; if something done earlier is wrong, fix it and say so in STEP_LOG.md.`
 const results = []
 for (const k of STEPS) {
   const sn = SCOPE_DONE.includes(k) ? '' : SCOPE_NOTE
+  const rn = SCOPE_DONE.includes(k) ? '' : RESUME_NOTE
   let briefNote = ''
   if (!LEGACY.includes(k)) {
     const b = await agent(`${CONTEXT}${sn}
@@ -88,7 +93,7 @@ CARRY-FORWARD BRIEF: ${b.briefFile} (${b.items} items; ${b.compileErrorsOpen} op
   }
   const w = await agent(`${CONTEXT}${sn}
 ${briefNote}
-ROLE: STEP WRITER for ${k}. You are the ONLY agent editing ${FILE} right now.
+ROLE: STEP WRITER for ${k}. You are the ONLY agent editing ${FILE} right now.${rn}
 1. Read the ${k} card in ${PLAN} and every architecture section it lists. Read the code it touches.
 2. Implement exactly the card's scope and interfaces.
 3. Run the step gate (G1-G6 as the card and plan §1 define; the milestone gate if the card says so). Fix until it passes.

@@ -1,3 +1,6 @@
 {"type":"launched"}
 {"type":"started","key":"v2:60447695ef034cfbd6339802de28ad47e3ff64cde6353d17b6dce1a8f5576f7b","agentId":"a39219a072a84e20d","label":"architect:residuals","phase":"Rule"}
 {"type":"started","key":"v2:a7781ba50e486e069f355133b8d073b90c4963ab7ecfc803f02180938993d1d8","agentId":"ac9fadbca2dce9044","label":"kb:citations-durability","phase":"KB"}
+{"type":"started","key":"v2:21eb2c2175743f3890c338fdf2814e446f4cd988fa2f7083a42cf7d9311519e6","agentId":"aa1e0ba8ca9ddb481","label":"vp:deviations","phase":"VP"}
+{"type":"started","key":"v2:d2dfac103d349e8d9eeaaacb1d2fe468d193f50d3b36e3afaa33e0b127f36c6c","agentId":"ade79b644346a52e3","label":"verify:rulings-vp","phase":"Verify"}
+{"type":"started","key":"v2:5615df8e8f6609107f0c62c6a8193c3f2fcf01f6634e2f1761711df64b26106d","agentId":"a3857ad39d161b8ac","label":"verify:kb-index-synthesis","phase":"Verify"}
