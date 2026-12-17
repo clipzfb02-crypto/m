@@ -7,6 +7,10 @@
   this document reads a source differently, §15 states both readings and says which one governs. The user decision of
   2026-12-16 (ARCH §20.2 R-106: no BUY/SELL, the default chart shows the DOL only) is applied throughout: M19 Setup,
   M22 Risk and M23 Signal are removed, so a foundation fact whose only consumer was one of them is now "not used".
+- **Verification (2026-12-17, adversarial pass):** FM1 re-run, output byte-identical; about 60 numbers traced to their
+  sources; 6 external references confirmed by web search. Fixed: the Gorton & Rouwenhorst title and the cost-of-carry
+  attribution (§3 B), the KB02 §6 mechanism list (§8 B), the FIFO fill condition (§4 D), the Kirilenko reference, the
+  N3 pointer (§3 F); added disagreement D11 (§15).
 - **Scope:**
   - contract structure: the instrument descriptor, tick grids, multipliers, quote conventions, carry;
   - futures: expiry, settlement, basis, continuous charts and rolls (cross-referenced to Agent 08, not repeated);
@@ -198,7 +202,9 @@ A future expires. A continuous chart symbol (`ES1!`) stitches successive contrac
 prints a jump that nobody traded. The basis F − S converges to zero at expiry. [L1/L3]
 
 ### B. Foundation
-- Cost of carry, F = S·e^{(r−q)τ} [PR: Gorton & Rouwenhorst 2006, as recorded in KB23 §15; KB01 §2].
+- Cost of carry, F = S·e^{(r−q)τ}: the textbook no-arbitrage relation [EDU, as recorded in KB23 §5 B and K4-T0; KB01
+  §2]. The commodity term structure and its return component are documented in Gorton & Rouwenhorst 2006 [PR,
+  search-summary, not opened, as recorded in KB23 §5 B, §15]; that paper is not the source of the formula.
 - TradingView continuous symbols are unadjusted by default; back-adjustment is a chart setting or `ticker.modify(...,
   backadjustment.on)`; `syminfo.current_contract` is one value for the whole history, so it cannot mark historical
   rolls [DOC: Pine `ticker`/`syminfo` pages, as recorded in KB23 §5 F].
@@ -225,7 +231,8 @@ measured +49.6 to +58.7). [L2/L4]
 ### F. Implementation
 No roll detector in v1. A roll counts only when its open gap exceeds 4·A (M01 GAP). Agent 08's FE1 found that GAP fires
 on 7/7 roll bars at 1m and 6/7 at 5m, but 0/7 at 15m and 5/25 at 1h [FE1]. The user guide therefore recommends a
-back-adjusted continuous chart [ARCH §20.1 A-34; MATH F-06; §12.3 N3 text].
+back-adjusted continuous chart [ARCH §20.1 A-34; MATH F-06; ARCH §12.3 N3 row text, which sits in the M23 section that
+R-106 removed; the advice itself is kept as a user-guide line, FM-D7].
 
 ### G. Reliability
 The carry relation is tight on index futures (R² up to 0.99) and on MBT (0.874). Roll dates and sizes are
@@ -247,7 +254,8 @@ Agent 08 §16 (FE1) and KB23 §5 I. KB23 K4-X04 (roll step vs basis arithmetic) 
 
 ### K. Sources
 [KB23 §5-§7, §15]; [KB01 §2]; [KB25 §0]; [KB27 §0]; [K4-T5, T16]; [atlas 01 §3 "Continuous-contract roll handler",
-R4a-T2]; [Agent 08 §3, §16, §19 D1]; [ARCH A-34; MATH F-06]; Gorton & Rouwenhorst 2006 [PR, as recorded in KB23 §15].
+R4a-T2]; [Agent 08 §3, §16, §19 D1]; [ARCH A-34; MATH F-06]; Gorton & Rouwenhorst 2006 [PR, search-summary, as
+recorded in KB23 §15].
 
 ---
 
@@ -278,7 +286,8 @@ for the remainder [KB02 §2 C-D]. [L3]
 - Pro-rata share a_i = Q·q_i/Σq_j, floored. Every pro-rata allocation rounds to zero iff Q·max_i q_i < 2·Σ_j q_j; the
   algorithm is then "FIFO in disguise" for the remainder after any top-order fill (Q = 3 against (5, 5, 5): 0 pro-rata,
   3 FIFO) [KB02 §2 D, `math_checks_resume.py` (g); R10 wording fix].
-- FIFO fill of a resting buy at L needs the traded volume at or below L to exceed the quantity ahead [KB02 §2 D]. [L4]
+- FIFO fill of a resting buy at L with Q_ahead contracts ahead: filled iff the cumulative sell-aggressor volume at L is
+  at least Q_ahead + own size, or price trades below L; Q_ahead is not observable from OHLCV [KB02 §2 D]. [L4]
 
 ### E. Data
 None in OHLCV. A 1m bar has no queue, no depth and no aggressor side; KB02 marks queue reconstruction NOT TESTABLE
@@ -519,9 +528,11 @@ later revised. [L1/L3]
   can include block and OTC trades that intraday volume lacks; historical and realtime bars come from different feeds
   and can be revised, which TradingView calls an "unavoidable" form of repainting [DOC: Pine "Data feeds" and
   "Repainting" pages, as recorded in KB02 §0 row 11].
-- KB02 §6 lists ten mechanisms by which volume differs between providers (blocks, EFRP and off-book trades; spread and
-  implied legs; EOD vs intraday; consolidated vs single venue; stamping and alignment; corrections; tick-count vs
-  contract volume; delayed or partial feeds). [L3]
+- KB02 §6 B lists ten mechanisms by which volume differs between providers: off-book trades (blocks, EFRP, OTC);
+  consolidated vs single venue; tick count vs traded quantity; spread legs and implied matches; time stamping and bar
+  labelling; session definition (RTH-only vs 23 h, EOD without extended hours); corrections and late prints; delayed or
+  partial feeds; continuous-contract construction; bars with no trades (no bar vs a zero bar). Mechanism 10 is the
+  subject of FM1 (§13). [L3]
 
 ### C. Mechanism
 A vendor bar exists only if a trade printed in its interval (the data-lab CME files never contain a zero-volume bar,
@@ -952,9 +963,9 @@ the reading.
 
 ## 15. Disagreements
 
-The architecture governs the engine. Each row states both readings openly. D2 and D3 are disagreements on a
-fundamental definition (what a session level is; what counts as a data break); they are stated here, not resolved
-silently.
+The architecture governs the engine. Each row states both readings openly. D2, D3 and D11 are disagreements on a
+fundamental definition (what a session level is; what counts as a data break; whether a horizon counts bars or clock
+time); they are stated here, not resolved silently.
 
 | # | Topic | Other reading | Engine reading (governs) | Comment from this role |
 |---|---|---|---|---|
@@ -968,9 +979,10 @@ silently.
 | D8 | Intrabar order on a bar that touches two barriers | atlas 16 §3: shortest-path rule INCLUDE-CORE (0.881-0.887 correct) | Stop-first in the O7 ledger [ARCH §12.8]; Agent 08 §19 D2 | Moot after R-106 (no ledgers). O2a first-touch geometry is K3 display only |
 | D9 | COT and gamma display | KB01 §17: COT display-only INCLUDE-OPTIONAL (M25, M26); gamma regime RESEARCH-ONLY (M09, M16) | Not built | Directional evidence is null; display-only positioning adds an L5 temptation without measured value. Agreed with ARCH |
 | D10 | Auction-open tag | KB02 §8 and KB04 §8: INCLUDE-OPTIONAL in M11 | M11 is a profile estimate only; no tag | No consumer after R-106; gap-through handling (M06) already covers the outcome effect of an auction gap |
+| D11 | **Horizon and window unit (definition)** | KB02 §8: "Bar-gap awareness: clock time, not bar count" is INCLUDE-CORE (M01, M12); KB02 §7: "time-based features (session clocks, DOL decay, 'minutes since') must use `time`, not `bar_index`" | H, ETA50 and the forecast windows are counted in bars [ARCH §8.2, §8.5]; session windows are clock windows (M12) | Added at verification. FM1 (§13) measured the cost of the bar reading: on the median 1m series, 22.0% of 60-bar windows last more than 1.10 × 60 minutes, and on 10 series more than half do. The engine's reading governs and keeps ATR and horizon in the same trade clock; the disclosure is FM-D15 |
 
-No other disagreement on a fundamental definition was found. Volume trust is consistent across KB02 §8 (no "n/a" gate)
-and ARCH A-33 / MATH F-22.
+No other disagreement on a fundamental definition was found by this role. Volume trust is consistent across KB02 §8
+(no "n/a" gate) and ARCH A-33 / MATH F-22.
 
 ---
 
@@ -1034,11 +1046,13 @@ No other test is claimed. Every K4, K6, E-number and atlas measurement above is 
   study [KB04 §5, §10].
 - Brogaard, J., Hendershott, T., & Riordan, R. (2014). *Review of Financial Studies* 27(8), 2267-2306. [KB01 §19]
 - Menkveld, A. (2013). *Journal of Financial Markets* 16(4), 712-740. [KB01 §19]
-- Kirilenko, A., et al. (2017). The Flash Crash audit-trail classification (Panel B excerpt). [KB01 §12, §19]
+- Kirilenko, A., Kyle, A., Samadi, M., & Tuzun, T. (2017). The Flash Crash: high-frequency trading in an electronic
+  market. *Journal of Finance* [abstract]; 2010 draft [excerpt, Panel B table]. [KB01 §12, §19]
 - Baltussen, G., Da, Z., Lammers, S., & Martens, M. (2021). *Journal of Financial Economics* 142(1). [KB01 §19]
 - Gao, L., Han, Y., Li, S., & Zhou, G. (2018). *Journal of Financial Economics*. [KB01 §19]
 - Moskowitz, T., Ooi, Y., & Pedersen, L. (2012). *Journal of Financial Economics*. [KB01 §19]
-- Gorton, G., & Rouwenhorst, K. G. (2006). Commodity futures facts. [KB23 §15]
+- Gorton, G., & Rouwenhorst, K. G. (2006). Facts and fantasies about commodity futures. *Financial Analysts Journal*
+  62(2), 47-68. [KB23 §15, search-summary; title and venue confirmed by a web search during verification]
 
 ### Official documentation [DOC]
 - CME Group: Globex Matching Algorithms and Supported Matching Algorithms; Velocity Logic (wiki, 2025-02-11); Globex
@@ -1058,6 +1072,8 @@ No other test is claimed. Every K4, K6, E-number and atlas measurement above is 
 - S&P DJI and CME index methodology pages (opening values of cash indices) [KB04 §0 row 6].
 
 ### Educational [EDU]
+- The textbook cost-of-carry relation F = S·e^{(r−q)τ} [KB23 §5 B "educational/textbook", checked numerically in
+  K4-T0].
 - Nasdaq, Cboe and SIFMA notes on the US off-exchange volume share [search-summary, KB02 §9].
 - CQG, Databento and tastytrade velocity-logic explainers [search-summary, KB02 §9]; used only as background to the CME
   wiki.

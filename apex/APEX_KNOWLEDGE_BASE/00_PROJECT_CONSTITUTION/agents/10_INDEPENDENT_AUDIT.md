@@ -4,6 +4,16 @@
   mathematics, signals, forecast logic, repainting and backtest integrity").
 - **Phase:** 3b. **Date:** 2026-12-16; revised 2026-12-17 (RA3 filled in; RA5, RA3L and RA5L added; findings F14-F17
   added; F3, F4, F9, F11, F12 and F15 updated; F11 and T10 read against VP DEV-58; the R-10 citation corrected).
+- **Verification (2026-12-17, adversarial pass, on the same build `3f8d214d…`):** RA1, RA2/RA3 (summary), RA4 and RA5
+  re-run; the six RA5 run JSONs were regenerated with PineTS 0.13.1 from byte-identical copies, `t5_eval.py` reproduced
+  the committed CL 1h evaluator JSONs, and the full RA5 output (§2 follow-up readings included) matched the committed
+  one line for line. RA-L reproduced (L-WORDS 2, L-TAG 9 under the release schedule; PASS under `--step 11`). Pine,
+  STEP_LOG and experiment line references checked. Fixed: ARCH l.2030 is l.2032 since commit `0c5fc5f` (two lines
+  inserted in §13.6), and the E2 C3 line 481 is in the E2 run summary, not in `E2_signals.md`; F16 and T10 now list
+  the K4 "PoT(H)" line that `0c5fc5f` gates on the shown side's Reach value. ARCH line numbers here are those of
+  `0c5fc5f`. ARCH is still being edited, so each cited line also has a text anchor: l.611 is §8's "Display stability"
+  bullet; l.1013 is the "toward the nearer liquidity" line of §12 (M23, removed by R-106); l.2032 is the "E2 C3" bullet
+  of the "Red-team review (RT_math)" section.
 - **What was audited:** `apex/APEX_ULTIMATE.pine` at the reviewed S11 build (6,184 lines, SHA-256 `3f8d214d…`, last
   changed in `abcbb79`); the architecture (`apex/APEX_ARCHITECTURE.md`, "ARCH") through ruling R-106; the evidence ledger
   (`36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md`, "ledger"); the validation plan (`33_VALIDATION/VALIDATION_PLAN.md`, "VP")
@@ -288,7 +298,7 @@ test (or user step) that would settle it. Module names follow ARCH §1 (M01-M26)
 | **F13** | **Low** | v2 accuracy residue in the S11 file: the plot "Ledger hit rate [R]" (still emitted, RA3), `G_ACC = "Accuracy Engine"` (L-WORDS), the no-caller `f_pot` with drift and cap 0.95, `f_expPhi`, `f_wilson`. | RA-L, RA-Q, RA3 (L1) | BUILD_PLAN S12 removes them; L-WORDS blocks from S16/S17 | the S12 step gate; **AC-1/AC-6** at release (D11) | M21, M25, M26 |
 | **F14** | **Medium** | R-68's seed-law class, and the R-93 record unit check, compare the exported unit with an unrounded recomputation at 1e-9 relative. PineTS stores numbers rounded to 10 decimals (absolute), so on an instrument whose ATR14 is below about 0.05 price units the rounding alone exceeds the tolerance. On EURUSD 1h (ATR14 ≈ 0.0014; one step = 7·10⁻⁸ of it) every ATR-normalised plot FAILs on 146-189 bars ("exported unit != recomputed") and the hooks report 3,369-4,513 record unit mismatches; on the second EURUSD 1h file, with intrabars, 165-212 bars and 4,644-5,650 mismatches (RA5L). On CL 1h (ATR ≈ 0.17-0.36), two bars fail where the two runs' stored units differ by 2-3 steps. The plan's D6 (EURUSD) and D7 (49 CME roots, "asset classes, tick sizes") include such instruments. | RA5, RA5L (L1/L2); PineTS source `Context.precision` (L1); STEP_LOG L6458, L12842 (the project met 10-decimal exports before and widened only the numerator identity) (L1) | none for the unit: R-68's tolerance is relative, with no floor at the simulator's quantum | before any Phase 6 start-point run on a small-unit file, a deviation that declares a **scale-aware unit tolerance** (for example \|ΔU\| ≤ max(1e-9·U, 1e-10)), or reads R-68 on the SUT-R twin, which does not round (D13). On TradingView the question should not arise: the build's own comment records that TradingView stores such values unchanged while PineTS rounds them [pine L4611-4612] (L4, not observed here). | tests (t5_eval.py); M09 unit |
 | **F15** | **Medium** | R-67 leaves an indirect pre-start effect unattributed. On EURUSD 1h +1,000 a level formed after the later start (the 2017-06-26 NY AM level) has a different price in each chart, next to pre-start levels that only the full chart holds. R-67's P test looks for the target's own identity in the pre-start set, so it finds nothing: DOL Price FAILs at j = 172 and Target ▲ at j = 163-174 (> 2·H). Only 1 of 4,740 post-start identities is affected, but on a binding pair one such bar fails P6-S1. A second kind, with intrabars (RA5L, the 15m-built EURUSD 1h file, +2,000): at j = 567-568 both charts hold the same two targets but show opposite sides, because the full chart still holds the side that an earlier class-P difference gave it (display stability, ARCH §8.3; L4 reading). DOL Price FAILs there too. | RA5, RA5L (L1/L2); ARCH R-67, R-93, l.611; mechanisms L5 (first) and L4 (second) | none: R-67's classes cover a pre-start object that is itself the target, a warm-up, an eviction (U) or a sweep (S) | a **SUT-R replay** of this pair (later-start option ECR-1) with the M04/M05 decision records, to establish the mechanism; then a ruling **before** the binding P6-S1 runs, either a defect fix or an "indirect P" class that names the pre-start partner in a record, and a carry-over ("lag") cause for DOL Price like the one Swept DOL Price already has (D14). Without it, a failure on a binding pair would invite a fifth post-results amendment (F4). | M04, M05, M17; tests |
-| **F16** | **Low-Medium** | After R-106 the only default output is a green (buy-side) or red (sell-side) DOL label. Its visible lines carry the side, the name, the distance, the DS and status words; "Not a trade signal." sits in its tooltip [R-106 item 5]. ARCH §23.1 R-6 says "the DOL label and alerts say 'not a trade signal'", and R-13 (tooltips unreachable on mobile) says "the DOL label and alerts carry them". On a phone only the alerts carry the words, and under VP DEV-58 a shown target that its rules hold back and that is then replaced is never announced (F11). The class the green label invites, a trade toward the nearer liquidity, was −0.086 R per trade [−0.146, −0.029] in E2 C3 (provisional). | ARCH R-106 item 5, §23.1 R-6, R-13 (L1); ARCH l.1013, l.2030 and E2 l.481 for E2 C3 (L3, provisional) | R-106 item 11 keeps "not a trade signal" in DOL texts; alerts carry it; the "Blue / Red" colour option | either correct the two §23.1 notes to "the tooltip and alerts", or add a short visible line (for example "not a signal") to the label; check it in VP-H's wording test (D15) | M25, M24 |
+| **F16** | **Low-Medium** | After R-106 the only default output is a green (buy-side) or red (sell-side) DOL label. Its visible lines carry the side, the name, the distance, the DS, a K4 "PoT(H)" line only while the calibration gate is ON and the shown side's Reach value is not na (R-106 item 5 as amended on 2026-12-17 in `0c5fc5f`, ARCH §13.6), and status words; "Not a trade signal." sits in its tooltip [R-106 item 5]. ARCH §23.1 R-6 says "the DOL label and alerts say 'not a trade signal'", and R-13 (tooltips unreachable on mobile) says "the DOL label and alerts carry them". On a phone only the alerts carry the words, and under VP DEV-58 a shown target that its rules hold back and that is then replaced is never announced (F11). The class the green label invites, a trade toward the nearer liquidity, was −0.086 R per trade [−0.146, −0.029] in E2 C3 (provisional). | ARCH R-106 item 5, §23.1 R-6, R-13 (L1); ARCH l.1013, l.2032 and the E2 output summary l.481 for E2 C3 (L3, provisional) | R-106 item 11 keeps "not a trade signal" in DOL texts; alerts carry it; the "Blue / Red" colour option | either correct the two §23.1 notes to "the tooltip and alerts", or add a short visible line (for example "not a signal") to the label; check it in VP-H's wording test (D15) | M25, M24 |
 | **F17** | **Low-Medium** | The start-point and prefix verdicts do not check that every requested timeframe was served. Without a `--lower` file, the build's 30-minute intrabar request (R7) is served empty: `run_pinets.mjs` prints "MISSING timeframes" and records `missing_timeframes` in its JSON, but `repaint_test.mjs` neither prints nor records it and gives its PASS or FAIL as usual, and `t5_eval.py` does not read it. Only the gates' G4 (`gate_eval.mjs g4`) fails such a run. This audit's RA2, RA2b, RA3 and RA5 were made that way; the cause surfaced only in the RA5 run logs. With intrabars, the CL 1h results were the same (the intrabars start after the later starts) and the EURUSD findings recurred on a second file (RA3L, RA5L). | RA3/RA5 vs RA3L/RA5L (L1); `run_pinets.mjs` l.583-595, `gate_eval.mjs` l.63, `step_gate.sh` l.24-27 (L1) | the gates pass `--lower` on every 1h dataset from S6 and run G4 on the same arguments | a Phase 6 rule, by pre-results deviation, that every result header records `missing_timeframes` = [] (VP-0a), and that `t5_eval.py` and `repaint_test.mjs` refuse or label a run without it (D16) | tests; M12 (R7) |
 
 **Positive results (no finding):**
@@ -859,11 +869,12 @@ bars in BALANCED) damps it [ARCH §8.3]. DEV-58's rules stop the repeats and tra
 notification, so a subscriber hears nothing of those targets (L4 reading of DEV-58's L2 counts).
 
 **The default label after R-106 (F16).** The label is green on the buy side and red on the sell side. Its visible lines
-name the side, the level, the distance and the DS; "Not a trade signal." is in its tooltip [R-106 item 5]. ARCH §23.1
+name the side, the level, the distance and the DS (plus a gated K4 "PoT(H)" line, R-106 item 5 as amended in `0c5fc5f`);
+"Not a trade signal." is in its tooltip [R-106 item 5]. ARCH §23.1
 R-6 ("Green still reads as 'buy'") and R-13 ("Tooltips not reachable on mobile") record their R-106 mitigation as "the
 DOL label and alerts" carrying the honesty words. The visible label does not carry them, so on a phone only the alerts
 do. The trade the green label suggests, toward the nearer liquidity, lost 0.086 R per trade [−0.146, −0.029] over 9,932
-trades in E2 C3 (provisional) [ARCH l.1013, l.2030; E2 l.481].
+trades in E2 C3 (provisional) [ARCH l.1013, l.2032; E2 output summary l.481].
 
 **I. Validation.** AC-7: E13 C1-C5 and C8 pass on every applicable scenario, on APEX. Under DEV-58, C3's repeat
 clauses hold by construction, so the informative S16 numbers are the events per 100 bars by class on D1-D4 and the
@@ -872,7 +883,7 @@ shown targets never announced or announced late (D3).
 **J. APEX integration.** M24 (alerts), M17 (display stability).
 
 **K. Sources.** E13 l.61-65, l.175, l.399-453; pine L5845-5866; STEP_LOG L18572; ARCH §8.3, §14 note, §23.1 R-6,
-R-13, R-85, R-106; VP DEV-58; E2 l.481; RA5 §2.
+R-13, R-85, R-106; VP DEV-58; E2 output summary l.481; RA5 §2.
 
 ### T11 Process and reproducibility
 
@@ -982,7 +993,7 @@ the RESEARCH 0.5 crossing at 3.40 ATR, max p₀ 0.971, the DS ring bound of 1,01
 - `apex/APEX_ARCHITECTURE.md`: §1 module table; §2; §8.2-8.5; §9; §10.3-10.5; §15 row 12 and claims policy; §16;
   §19.2 (P6-P1, P6-S1, W4); §20 errata A-9, A-30, A-40, A-44; §20.2 rulings R-31, R-35, R-61, R-67, R-68, R-69,
   R-72, R-85, R-93, R-94, R-95, R-102, R-103, R-106 (items 5, 8, 11, 12); §23.1 risks R-6, R-10, R-13; l.611
-  (display stability); l.1013 and l.2030 (E2 C3).
+  (display stability); l.1013 and l.2032 (E2 C3; l.2030 before commit `0c5fc5f` inserted two lines in §13.6).
 - `apex/APEX_MATHEMATICS.md` Part C (parameter register); `apex/APEX_DOL_SPECIFICATION.md` §0, §3.4, §5.1, §7.1;
   `apex/APEX_DATA_LIMITATIONS.md` (N2).
 - `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` Parts 3, 4.1, 4.2; `36_APEX_ARCHITECTURE/BUILD_PLAN.md` (S12, S16, S17,
@@ -1003,7 +1014,7 @@ the RESEARCH 0.5 crossing at 3.40 ATR, max p₀ 0.971, the DS ring bound of 1,01
 
 **Experiment reports (internal, pre-registered with R10 reviews; not peer-reviewed):**
 - E1 (`E1_forecast_paths.md` l.395, l.425, l.458-460);
-- E2 (`E2_signals.md` l.481, C3, via ARCH l.2030);
+- E2 (C3 at l.481 of the run summary `apex/validation/python/experiments/E2_signals/out/summary.md`, not of `E2_signals.md`, which has 141 lines; via ARCH l.2032);
 - E3 (`E3_dol_hypotheses.md` l.63-80, l.235, l.277-288, l.500-528, B.6, B.7);
 - E4 (`E4_regime_calibration.md` l.125-140, l.380-395, l.524);
 - E6 (`E6_sweep_lifecycle.md` l.54, l.76-131, l.116-120);
