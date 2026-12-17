@@ -315,6 +315,10 @@ Read this first if you are a new session picking up the work. Everything needed 
         - EP-13: test now. The S11 file (sha 3f8d214d) was sent as APEX_ULTIMATE_S11.pine. Log the compile result in COMPILE_FEEDBACK.md; the S16 brief fixes any errors first.
       - ~19:10 UTC: COMPILE CHECKPOINT 1 (S11 file, 3f8d214d): the user said "No errors at all". Logged in COMPILE_FEEDBACK.md. Warnings/visuals were asked as a follow-up.
       - Compile checkpoint 1 follow-up (~19:20): the user said "All good" (no warnings, it draws on the chart). Checkpoint 1 is CLOSED. Next user test: after S16.
+      - ~19:35: the user said "SWARM LIKE CRAZY i want it done" (fast, efficient, fewer tokens). Launched a 3rd parallel workflow, Phase 6 prep (task wougl17dx, run wf_1fce8cb4-73e, script workflows/scripts/apex-p6-prep-wf_1fce8cb4-73e.js, no args).
+        - It runs a readiness map (P6_READINESS.md), then build+verify of Phase 6 tooling gaps that do NOT depend on Phase 3c.
+        - It writes only under phase6/{ref,runner,stress} and P6_READINESS.md. Its deferred gaps (those that depend on Phase 3c) come back in its result.
+        - After Phase 3c lands: run the deferred gaps, plus S16 tool pre-build (ref + behavioural checks) ahead of the build writer.
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
