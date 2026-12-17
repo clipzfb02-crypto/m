@@ -12,3 +12,4 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 
 - Requested from the user 2026-12-11 ~12:15 UTC. No report yet.
 - 2026-12-16 ~21:40 UTC: the user said "Not tested yet". There are no compile results for checkpoint 1. The build continues. The user may test the current file at any time; otherwise checkpoint 2 (after S16, which replaced S14 under R-106) is the first real-compiler test and covers everything from S0 to S16.
+- 2026-12-17 ~19:00 UTC: the user chose to test now (synthesis EP-13). Sent: the reviewed S11 file (apex/APEX_TESTS/phase5/snapshots/S11.pine, sha256 3f8d214d…, 6,184 lines) as APEX_ULTIMATE_S11.pine. This is checkpoint 1, late. Awaiting the user's report (red errors / yellow warnings, with line numbers).

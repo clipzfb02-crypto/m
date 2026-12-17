@@ -309,7 +309,11 @@ Read this first if you are a new session picking up the work. Everything needed 
         - The build script got a RESUME_NOTE in the writer prompt, for steps after S11 only, so the S10/S11 cache is kept. It tells the writer to check for partial work and finish it.
         - Build resumed: task wpw8bo0hb (same run wf_64ef206b-d51, same args).
         - Phase 3c resumed: task wmv9dkima (same run wf_461f4381-66d).
-      - QUESTION FOR THE USER at checkpoint 2 (S16): the "New DOL target" alert (class 8) is ON by default. In simulation it still fires on about 28% of NQ 1h bars and 20% of ES 5m bars. Should it default OFF?
+      - ~19:00 UTC: the USER IS BACK and answered both questions.
+        - EP-5: class 8 "New DOL target" is OFF by default. Recorded in the ARCH top decisions, the R-106 amendment and the BUILD_PLAN S16 class-8 row (commit after 2d7dbc9).
+          - TODO once Phase 3c's VP owner has finished, so the DEV numbers do not clash: append a VP DEV entry amending DEV-58's sentence "Class 8's default stays ON".
+        - EP-13: test now. The S11 file (sha 3f8d214d) was sent as APEX_ULTIMATE_S11.pine. Log the compile result in COMPILE_FEEDBACK.md; the S16 brief fixes any errors first.
+      - (ANSWERED 19:00, OFF) QUESTION FOR THE USER at checkpoint 2 (S16): the "New DOL target" alert (class 8) is ON by default. In simulation it still fires on about 28% of NQ 1h bars and 20% of ES 5m bars. Should it default OFF?
   - RECONCILIATION PASS (to run when E10, E11, E12-E14, E15, E17 verifications have all landed): one agent updates ARCH §1.3 (verification register) and §20 (errata), the ledger status register, DATA_LIMITATIONS and any BUILD_PLAN card a correction touches; Phase 5 steps not yet built pick it up.
   - (was) NEXT: Phase 6 prep workflow = VP-0b data-touch audit (DATA_TOUCH.md), VP-0c/d harness controls, and SUT-R (`apex/APEX_TESTS/phase6/ref/apex_ref.py`) for the modules not covered by the phase5 refs (M04-M07, M17, M23, M24), written independently from ARCH.
 - **APEX next steps:**
