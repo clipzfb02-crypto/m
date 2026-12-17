@@ -1,5 +1,12 @@
 # 06 · Market structure: pivots, swings, breaks, protected extremes, ranges and the structure state
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 06. Role: knowledge-base writer, market structure: swing detection (fractal, ATR
 directional change, percentage and adaptive pivots), the tie rule, developing versus confirmed pivots, internal and
 external structure, HH/HL labels and equal highs/lows, break rules and the BOS reference, BOS, CHoCH and MSS,

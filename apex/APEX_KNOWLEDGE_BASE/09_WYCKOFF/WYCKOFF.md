@@ -1,5 +1,12 @@
 # 09 · Wyckoff: trading ranges, climaxes, springs and upthrusts, effort versus result, cause and effect
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 09. Role: knowledge-base writer, the Wyckoff method (and the Seiden supply/demand school
 that atlas 06 treats with it): range detection, climax events, springs and upthrusts, signs of strength and weakness,
 volume readings, point-and-figure counts, accumulation/distribution claims. Key: `KB09_wyckoff`.

@@ -1,5 +1,12 @@
 # 03 · Market microstructure: the order book, order flow and price impact, and what a bar-based indicator can see
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 03. Role: knowledge-base writer, market microstructure (order book, trade classification,
 order flow, impact, adverse selection). Key: `KB03_microstructure`.
 
@@ -827,7 +834,9 @@ The architecture governs the engine. Each row states both readings and the gover
   Studies* 30(12). [unverified: bibliographic details as recorded by atlas 16]
 
 **Preprints [PRE] (not peer-reviewed; status as recorded by the citing project document)**
-- Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008), arXiv 0809.0822;
+- Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008), arXiv 0809.0822 (published as a chapter of *Handbook of
+  Financial Markets: Dynamics and Evolution*, Elsevier/North-Holland; venue search-verified 2026-12-17, pages not
+  confirmed);
   Sato, Y. & Kanazawa, K., arXiv 2411.13965; Maitrier, G. et al., arXiv 2502.16246; Muhle-Karbe, J. et al. (2026),
   arXiv 2601.23172. [paper-index]
 - Dubach (2026), arXiv 2604.24366. [paper-index]

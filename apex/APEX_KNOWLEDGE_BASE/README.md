@@ -7,7 +7,7 @@ for every folder:
 - the experiments and tests behind it;
 - its status.
 
-Last updated 2026-12-17 (Phase 3b). Control document: `00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md`.
+Last updated 2026-12-17 (Phase 3b; amended the same day by the completeness pass). Control document: `00_PROJECT_CONSTITUTION/SPEC_RECONCILIATION.md`.
 
 ## Where the atlas is, and why it stays there
 
@@ -27,9 +27,9 @@ renamed or edited when this knowledge base was built.
 | Folders | 40 of 40 (the names in spec §31) | `ls -d apex/APEX_KNOWLEDGE_BASE/[0-3][0-9]_*/ \| wc -l` |
 | Empty folders | **none** | each folder holds at least one tracked `.md` file (see "Empty folders") |
 | Markdown documents | 57 (this index included) | `git ls-files 'apex/APEX_KNOWLEDGE_BASE/*.md' \| wc -l`, after this index was committed |
-| Words | 722,513 (this index included) | `git ls-files -z 'apex/APEX_KNOWLEDGE_BASE/*.md' \| xargs -0 cat \| wc -w`, after this index was committed |
+| Words | 727,258 (this index included) | `git ls-files -z 'apex/APEX_KNOWLEDGE_BASE/*.md' \| xargs -0 cat \| wc -w`, after this index was committed |
 | Agent deliverables (spec §30) | 10, plus the lead architect synthesis | `00_PROJECT_CONSTITUTION/agents/` |
-| KB folder check scripts | 21: 17 Python checks, each with its saved output (`.out.txt`) beside it; 4 inventory or status scripts (KB34, KB37, KB38, KB39) that print to the terminal | `find apex/APEX_KNOWLEDGE_BASE/[0-3][0-9]_*/checks \( -name '*.py' -o -name '*.sh' \)`, folder 00 left out |
+| KB folder check scripts | 21: 17 Python checks, each with its saved output (`.out.txt`) beside it; 4 inventory or status scripts (KB34, KB37, KB38, KB39) that print to the terminal. All 17 re-run on 2026-12-17: every output identical to the saved file (`i2_pd_horizon_rebaseline.py` needs `--data-root` at the study's local data); the 4 inventory scripts also ran: KB37's, KB38's and KB39's agree with their documents, and KB34's reads the live build file, which moves (lint self-test PASS) | `find apex/APEX_KNOWLEDGE_BASE/[0-3][0-9]_*/checks \( -name '*.py' -o -name '*.sh' \)`, folder 00 left out |
 | Agent check scripts | 21 Python checks, each with saved output; JSON run files for RA2, RA2b, RA3, RA3L, RA5, RA5L | `ls apex/APEX_KNOWLEDGE_BASE/00_PROJECT_CONSTITUTION/agents/checks/` |
 | Atlas | 19 documents, 388,000 words | `wc -w apex/MARKET_KNOWLEDGE_BASE/*.md` |
 | Experiment reports E1-E17 | 17 documents, 269,861 words | `wc -w apex/research/experiments/*.md` |
@@ -50,7 +50,8 @@ renamed or edited when this knowledge base was built.
 - **R-106.** The user decision of 2026-12-16 (ARCH §20.2 R-106) removed BUY/SELL, M19 Setup, M22 Risk and M23 Signal
   and made "DOL only" the default chart. It governs every KB text written before it. KB text about setups, signal
   machines, cost gates, fills and risk panels is research and history, not engine design. The "R-106 note" column
-  below shows which documents say so in their own header.
+  below shows which documents say so in their own header; "added 2026-12-17" marks the header notes the completeness
+  pass inserted.
 - **Template.** For every major topic a document gives sections A Concept, B Foundation, C Mechanism, D Mathematics,
   E Data, F Implementation, G Reliability, H Failure, I Validation, J APEX integration, K Sources (spec §31.1).
 - **Evidence levels.** L1 observed OHLCV, L2 derived measurement, L3 objectively defined event, L4 model
@@ -73,45 +74,45 @@ How the columns were filled:
 
 | # | Folder | Documents (words) | Scope | Atlas | Experiments and tests | Status | R-106 note | Agent |
 |---|---|---|---|---|---|---|---|---|
-| 00 | `00_PROJECT_CONSTITUTION/` | `SPEC_RECONCILIATION.md` (1,687); `agents/00_LEAD_ARCHITECT_SYNTHESIS.md` (13,663); ten agent deliverables (144,347; table below); `agents/checks/` | How APEX ∞ maps onto the work in progress; the ten §30 deliverables and their synthesis | all 19, through the agents (atlas map below) | all E1-E17 and K1-K8, through the agents; 21 agent checks | Control document current. Ten deliverables verified `pass_with_fixes`. Synthesis written 2026-12-17, not separately verified | yes | — |
-| 01 | `01_MARKET_FOUNDATIONS/` | `MARKET_PARTICIPANTS_AND_INSTRUMENTS.md` (11,351) | The instruments APEX may be applied to, the participants behind prices, the instrument descriptor; a hub for KB23-KB27 | 01, 02 (one citation each; KB23-KB27 index atlas 01 in detail) | K6 (`K6_exchange_discovery`), K4 | K6 track; red-team (R10) sections | no | 01 |
-| 02 | `02_EXCHANGE_MECHANICS/` | `EXCHANGE_MECHANICS.md` (11,106) | How venues match orders, open, close and halt, and what reaches an OHLCV bar | 01, 16 | K6 | K6 track; R10 sections | no | 01, 02 |
-| 03 | `03_MARKET_MICROSTRUCTURE/` | `MARKET_MICROSTRUCTURE.md` (9,144) | The order book, order flow and price impact, and what a bar-based indicator can see | 02, 16, 08 | E10, E11, E12 | Phase 3b; verified `pass_with_fixes` (`01d81d2`) | no | 02 |
-| 04 | `04_PRICE_DISCOVERY/` | `PRICE_DISCOVERY.md` (12,800) | Where, when and in which market price is formed; information shares; what a bar can say | 15 | K6; E11 | K6 track; R10 sections | no | 01 |
-| 05 | `05_AUCTION_THEORY/` | `AUCTION_THEORY.md` (10,443); `checks/a1_daytype_signflip_null` | The auction process, value, acceptance, the opening auction and day structure | 07, 04 | E10, E16, E7; check A1 | Phase 3b; verified `pass_with_fixes` (`ff61d46`; the verifier's edits landed in sync commits `2d0ab16`, `21c45c0`) | no | 04 |
-| 06 | `06_MARKET_STRUCTURE/` | `MARKET_STRUCTURE.md` (12,460); `checks/s1_pivot_density_ties`, `s1b_substep_density` | Pivots, swings, breaks, protected extremes, ranges and the structure state | 04, 14, 09 | E7, E16, E11, E3, E2; checks S1, S1b | Phase 3b; verified (`ff61d46`) | no | 04 |
-| 07 | `07_LIQUIDITY_THEORY/` | `LIQUIDITY_THEORY.md` (10,026); `checks/l1_reach_geometry` | Pools, clustering, the 14-state lifecycle, sweeps and the draw on liquidity | 03, 00, 05 | E3, E6, E8, E17, E7, E11; check L1 | Phase 3b; verified (`5a4d79a`) | no | 03, 04 |
-| 08 | `08_ICT_AND_SMC/` | `ICT_AND_SMC.md` (9,173); `checks/i1_pd_race_geometry`, `i2_pd_horizon_rebaseline` | Imbalances, blocks, structure vocabulary, premium/discount and time doctrines | 05, 00, 04, 06 | E7, E8, E3, E16; checks I1, I2 | Phase 3b; verified (`5a4d79a`) | no | 03, 04, 01 |
-| 09 | `09_WYCKOFF/` | `WYCKOFF.md` (7,992); `checks/w1_tost_power` | Trading ranges, climaxes, springs and upthrusts, effort vs result, cause and effect | 06, 00 | E16, E10, E7, E6; check W1 | Phase 3b; verified (`5a4d79a`) | no | 04 |
-| 10 | `10_PRICE_ACTION/` | `PRICE_ACTION.md` (13,838); `checks/p1_leg_reach_geometry`, `p1b_substep_sensitivity` | Bars, legs, projections, Brooks concepts, support and resistance, prior value, setups | 14, 11, 04 | E16, E3, E7, E6, E1; checks P1, P1b | Phase 3b; verified (`ff61d46`) | no | 04 |
-| 11 | `11_VOLUME_ANALYSIS/` | `VOLUME_ANALYSIS.md` (9,380); `checks/v1_thin_vs_clock` | What bar volume measures, normalisation, VWAP and profiles, and why volume enters no score | 08, 07 | E10; check V1 | Phase 3b; verified (`01d81d2`) | no | 02 |
-| 12 | `12_VOLATILITY/` | `VOLATILITY.md` (9,479); `checks/shock_rule_rates` | Estimators, the volatility unit, clustering, the intraday clock, regimes, compression, shocks, event variance | 09, 15 | E4, E17, E15; shock-rule check | Phase 3b; verified (`d5df0a2`); §11 is a compact combined block | no | 06 |
-| 13 | `13_MOMENTUM_AND_TREND/` | `MOMENTUM_AND_TREND.md` (7,235); `checks/er20_state_definitions` | Moving averages, oscillators, vote inflation, divergence, trend strength and state | 10, 09 | E9, E4, E16; ER20 check | Phase 3b; verified (`d5df0a2`); §11 is a compact combined block | no | none (fewer than three citations) |
-| 14 | `14_STATISTICS/` | `STATISTICS.md` (8,021); `checks/dependence_and_intervals` | Units, robust description, dependence, intervals, testing, forecast comparison, overfitting control | 11, 12, 13 | E5, E1, E17, E15 | Phase 3b; verified (`0aa9d8f`) | yes | 05, 07 |
+| 00 | `00_PROJECT_CONSTITUTION/` | `SPEC_RECONCILIATION.md` (1,822); `agents/00_LEAD_ARCHITECT_SYNTHESIS.md` (14,484); ten agent deliverables (144,866; table below); `agents/checks/` | How APEX ∞ maps onto the work in progress; the ten §30 deliverables and their synthesis | all 19, through the agents (atlas map below) | all E1-E17 and K1-K8, through the agents; 21 agent checks | Control document current. Ten deliverables verified `pass_with_fixes`. Synthesis written 2026-12-17, not separately verified; the completeness pass added its §6.1 | yes | — |
+| 01 | `01_MARKET_FOUNDATIONS/` | `MARKET_PARTICIPANTS_AND_INSTRUMENTS.md` (11,486) | The instruments APEX may be applied to, the participants behind prices, the instrument descriptor; a hub for KB23-KB27 | 01, 02 (one citation each; KB23-KB27 index atlas 01 in detail) | K6 (`K6_exchange_discovery`), K4 | K6 track; red-team (R10) sections | yes (added 2026-12-17) | 01 |
+| 02 | `02_EXCHANGE_MECHANICS/` | `EXCHANGE_MECHANICS.md` (11,199) | How venues match orders, open, close and halt, and what reaches an OHLCV bar | 01, 16 | K6 | K6 track; R10 sections | yes (added 2026-12-17) | 01, 02 |
+| 03 | `03_MARKET_MICROSTRUCTURE/` | `MARKET_MICROSTRUCTURE.md` (9,256) | The order book, order flow and price impact, and what a bar-based indicator can see | 02, 16, 08 | E10, E11, E12 | Phase 3b; verified `pass_with_fixes` (`01d81d2`) | yes (added 2026-12-17) | 02 |
+| 04 | `04_PRICE_DISCOVERY/` | `PRICE_DISCOVERY.md` (12,800) | Where, when and in which market price is formed; information shares; what a bar can say | 15 | K6; E11 | K6 track; R10 sections | not needed (names no removed module) | 01 |
+| 05 | `05_AUCTION_THEORY/` | `AUCTION_THEORY.md` (10,536); `checks/a1_daytype_signflip_null` | The auction process, value, acceptance, the opening auction and day structure | 07, 04 | E10, E16, E7; check A1 | Phase 3b; verified `pass_with_fixes` (`ff61d46`; the verifier's edits landed in sync commits `2d0ab16`, `21c45c0`) | yes (added 2026-12-17) | 04 |
+| 06 | `06_MARKET_STRUCTURE/` | `MARKET_STRUCTURE.md` (12,553); `checks/s1_pivot_density_ties`, `s1b_substep_density` | Pivots, swings, breaks, protected extremes, ranges and the structure state | 04, 14, 09 | E7, E16, E11, E3, E2; checks S1, S1b | Phase 3b; verified (`ff61d46`) | yes (added 2026-12-17) | 04 |
+| 07 | `07_LIQUIDITY_THEORY/` | `LIQUIDITY_THEORY.md` (10,212); `checks/l1_reach_geometry` | Pools, clustering, the 14-state lifecycle, sweeps and the draw on liquidity | 03, 00, 05 | E3, E6, E8, E17, E7, E11; check L1 | Phase 3b; verified (`5a4d79a`) | yes (added 2026-12-17) | 03, 04 |
+| 08 | `08_ICT_AND_SMC/` | `ICT_AND_SMC.md` (9,266); `checks/i1_pd_race_geometry`, `i2_pd_horizon_rebaseline` | Imbalances, blocks, structure vocabulary, premium/discount and time doctrines | 05, 00, 04, 06 | E7, E8, E3, E16; checks I1, I2 | Phase 3b; verified (`5a4d79a`) | yes (added 2026-12-17) | 03, 04, 01 |
+| 09 | `09_WYCKOFF/` | `WYCKOFF.md` (8,085); `checks/w1_tost_power` | Trading ranges, climaxes, springs and upthrusts, effort vs result, cause and effect | 06, 00 | E16, E10, E7, E6; check W1 | Phase 3b; verified (`5a4d79a`) | yes (added 2026-12-17) | 04 |
+| 10 | `10_PRICE_ACTION/` | `PRICE_ACTION.md` (13,931); `checks/p1_leg_reach_geometry`, `p1b_substep_sensitivity` | Bars, legs, projections, Brooks concepts, support and resistance, prior value, setups | 14, 11, 04 | E16, E3, E7, E6, E1; checks P1, P1b | Phase 3b; verified (`ff61d46`) | yes (added 2026-12-17) | 04 |
+| 11 | `11_VOLUME_ANALYSIS/` | `VOLUME_ANALYSIS.md` (9,473); `checks/v1_thin_vs_clock` | What bar volume measures, normalisation, VWAP and profiles, and why volume enters no score | 08, 07 | E10; check V1 | Phase 3b; verified (`01d81d2`) | yes (added 2026-12-17) | 02 |
+| 12 | `12_VOLATILITY/` | `VOLATILITY.md` (9,572); `checks/shock_rule_rates` | Estimators, the volatility unit, clustering, the intraday clock, regimes, compression, shocks, event variance | 09, 15 | E4, E17, E15; shock-rule check | Phase 3b; verified (`d5df0a2`); §11 is a compact combined block | yes (added 2026-12-17) | 06 |
+| 13 | `13_MOMENTUM_AND_TREND/` | `MOMENTUM_AND_TREND.md` (7,348); `checks/er20_state_definitions` | Moving averages, oscillators, vote inflation, divergence, trend strength and state | 10, 09 | E9, E4, E16; ER20 check | Phase 3b; verified (`d5df0a2`); §11 is a compact combined block | yes (added 2026-12-17) | none (fewer than three citations) |
+| 14 | `14_STATISTICS/` | `STATISTICS.md` (8,263); `checks/dependence_and_intervals` | Units, robust description, dependence, intervals, testing, forecast comparison, overfitting control | 11, 12, 13 | E5, E1, E17, E15 | Phase 3b; verified (`0aa9d8f`) | yes | 05, 07 |
 | 15 | `15_PROBABILITY/` | `PROBABILITY.md` (13,813); `checks/probability_identities` | Typed numbers, first passage, competing outcomes, priors and learners, proper scores, the K3 → K4 gate | 13, 12 | E17, E4, E15, E3 | Phase 3b; verified (`0aa9d8f`) | yes | 05, 07 |
-| 16 | `16_ECONOMETRICS/` | `ECONOMETRICS.md` (11,641) | Regression, diagnostics and forecast evaluation | 11, 13 | K1 (PREREG SHA-256 `d298efd3…`); E3, E4, E15, E1 | K1 track; written 2026-11-28, completed 2026-11-30; R10 sections | no | 05, 07 |
-| 17 | `17_TIME_SERIES/` | `TIME_SERIES.md` (21,914) | Stationarity, ACF, ARMA, GARCH/EWMA, Kalman, breaks, Markov switching, seasonality | 11, 09 | K1; E1 | K1 track; written 2026-11-28, completed 2026-11-30; R10 sections | no | 05, 06 |
-| 18 | `18_INFORMATION_THEORY/` | `INFORMATION_THEORY.md` (21,186) | Entropy, mutual information, cross-entropy, surprise, complexity, signal-to-noise | 09, 11 (named by path as its base) | K2; E9 | K2 track; complete 2026-11-30; R10 sections | no | 05, 07 |
-| 19 | `19_MACHINE_LEARNING/` | `MACHINE_LEARNING.md` (22,402) | ML theory, evidence, and what Pine v6 can honestly run | 13, 18 (named by path) | K3; E15, E9 | K3 track; status complete 2026-11-30 (two T1 cells were then still running, as its header says); R10 sections | no | 07 |
+| 16 | `16_ECONOMETRICS/` | `ECONOMETRICS.md` (11,734) | Regression, diagnostics and forecast evaluation | 11, 13 | K1 (PREREG SHA-256 `d298efd3…`); E3, E4, E15, E1 | K1 track; written 2026-11-28, completed 2026-11-30; R10 sections | yes (added 2026-12-17) | 05, 07 |
+| 17 | `17_TIME_SERIES/` | `TIME_SERIES.md` (22,007) | Stationarity, ACF, ARMA, GARCH/EWMA, Kalman, breaks, Markov switching, seasonality | 11, 09 | K1; E1 | K1 track; written 2026-11-28, completed 2026-11-30; R10 sections | yes (added 2026-12-17) | 05, 06 |
+| 18 | `18_INFORMATION_THEORY/` | `INFORMATION_THEORY.md` (21,279) | Entropy, mutual information, cross-entropy, surprise, complexity, signal-to-noise | 09, 11 (named by path as its base) | K2; E9 | K2 track; complete 2026-11-30; R10 sections | yes (added 2026-12-17) | 05, 07 |
+| 19 | `19_MACHINE_LEARNING/` | `MACHINE_LEARNING.md` (22,402) | ML theory, evidence, and what Pine v6 can honestly run | 13, 18 (named by path) | K3; E15, E9 | K3 track; status complete 2026-11-30 (two T1 cells were then still running, as its header says); R10 sections | not needed (names no removed module) | 07 |
 | 20 | `20_FORECASTING/` | `FORECASTING.md` (10,794); `checks/cone_coverage_mechanics` | Targets, the flat path, the empirical cone, coverage, horizons, invalidation, forecast evaluation | 12 | E17, E1, E5 | Phase 3b; verified (`0aa9d8f`) | yes | 07, 05 |
-| 21 | `21_RISK_MANAGEMENT/` | `RISK_MATHEMATICS.md` (16,621) | EV, VaR/CVaR, Kelly, risk of ruin, sizing (informational) | 17 | K7; E12 | K7 track; written 2026-12-04; R10 sections. Its engine consumer (M22) was removed by R-106, so it is research only | no | 08 |
-| 22 | `22_EXECUTION/` | `EXECUTION.md` (9,632); `checks/x1_same_bar_rule` | From a confirmed bar to a realistic fill, and what it costs | 16, 17, 02 | E12, E17, E16; check X1 | Phase 3b; verified (`01d81d2`). Cost and fill parts have no engine consumer after R-106; its trade-through definitions still serve O1 | no | 02, 08 |
-| 23 | `23_FUTURES/` | `FUTURES.md` (10,734) | Contract mechanics, scales, carry, rolls, sessions | 01, 17 | K4 (PREREG `093d58d3…`); E4, E10 | K4 track; written 2026-11-30; R10 sections | no | 01, 08 |
-| 24 | `24_FOREX/` | `FOREX.md` (6,084) | Spot FX, FX futures and CFDs: quotes, pips, rollover, tick volume, sessions | 01, 17 | K4 | K4 track; R10 sections | no | 01 |
-| 25 | `25_COMMODITIES/` | `COMMODITIES.md` (10,213) | Energy, metals, grains, livestock, spot metals: delivery, term structure, reports, limits | 01, 17 | K4; E10, E4 | K4 track; written 2026-12-03; R10 sections | no | 01 |
-| 26 | `26_EQUITIES/` | `EQUITIES.md` (7,951) | Equities and ETFs (options out of scope): sessions, gaps, corporate actions, fragmented volume, cash indices | 01 | K4 | K4 track; R10 sections | no | 01 |
-| 27 | `27_CRYPTO/` | `CRYPTO.md` (7,114) | Spot, perpetual swaps and regulated futures: 24/7 clocks, venue fragmentation, funding, basis | 01, 17 | K4 | K4 track; R10 sections | no | 01 |
-| 28 | `28_INTERMARKET/` | `INTERMARKET.md` (6,584) | Reference symbols, alignment and staleness, HTF reads and leakage, timeframe agreement, correlation stability | 15, 14 | E11, E2, E14 | Phase 3b; verified (`d5df0a2`); §10-§11 are compact blocks | no | none (agent 01 uses E11 directly, FM-D11) |
-| 29 | `29_MACROECONOMICS/` | `MACROECONOMICS.md` (18,802) | Macroeconomics, intermarket context and scheduled-event risk | 15 | K5; E11, E5 | K5 track; R10 sections | no | 01 |
-| 30 | `30_SESSION_RESEARCH/` | `SESSION_RESEARCH.md` (7,390); `checks/dst_calendar` | Templates and home zones, DST, membership exactness, session levels, the time-of-day clock, the cash open, day statistics | none cited three times (it cites atlas entries one at a time) | E8, E12, E3, E16; DST check | Phase 3b; verified (`d5df0a2`) | no | 01, 08 |
-| 31 | `31_SIGNAL_ENGINEERING/` | `SIGNAL_ENGINEERING.md` (12,670) | Setup taxonomy, the 8-stage signal machine, persistence, abstention, FAST vs BALANCED | 18, 13, 17 | K8; E16 | K8 track; written 2026-12-10; R10 sections. M19 and M23 were removed by R-106, so it is research only | no | 07 |
-| 32 | `32_BACKTESTING/` | `BACKTESTING.md` (11,237) | Chronological design, baselines, metrics, overfitting controls, realistic fills | 16, 11, 17, 13 | K8; E16, E12 | K8 track; written 2026-12-10; R10 sections | no | 07 |
+| 21 | `21_RISK_MANAGEMENT/` | `RISK_MATHEMATICS.md` (16,745) | EV, VaR/CVaR, Kelly, risk of ruin, sizing (informational) | 17 | K7; E12 | K7 track; written 2026-12-04; R10 sections. Its engine consumer (M22) was removed by R-106, so it is research only | yes (added 2026-12-17) | 08 |
+| 22 | `22_EXECUTION/` | `EXECUTION.md` (9,725); `checks/x1_same_bar_rule` | From a confirmed bar to a realistic fill, and what it costs | 16, 17, 02 | E12, E17, E16; check X1 | Phase 3b; verified (`01d81d2`). Cost and fill parts have no engine consumer after R-106; its trade-through definitions still serve O1 | yes (added 2026-12-17) | 02, 08 |
+| 23 | `23_FUTURES/` | `FUTURES.md` (10,827) | Contract mechanics, scales, carry, rolls, sessions | 01, 17 | K4 (PREREG `093d58d3…`); E4, E10 | K4 track; written 2026-11-30; R10 sections | yes (added 2026-12-17) | 01, 08 |
+| 24 | `24_FOREX/` | `FOREX.md` (6,177) | Spot FX, FX futures and CFDs: quotes, pips, rollover, tick volume, sessions | 01, 17 | K4 | K4 track; R10 sections | yes (added 2026-12-17) | 01 |
+| 25 | `25_COMMODITIES/` | `COMMODITIES.md` (10,306) | Energy, metals, grains, livestock, spot metals: delivery, term structure, reports, limits | 01, 17 | K4; E10, E4 | K4 track; written 2026-12-03; R10 sections | yes (added 2026-12-17) | 01 |
+| 26 | `26_EQUITIES/` | `EQUITIES.md` (8,094) | Equities and ETFs (options out of scope): sessions, gaps, corporate actions, fragmented volume, cash indices | 01 | K4 | K4 track; R10 sections | yes (added 2026-12-17) | 01 |
+| 27 | `27_CRYPTO/` | `CRYPTO.md` (7,207) | Spot, perpetual swaps and regulated futures: 24/7 clocks, venue fragmentation, funding, basis | 01, 17 | K4 | K4 track; R10 sections | yes (added 2026-12-17) | 01 |
+| 28 | `28_INTERMARKET/` | `INTERMARKET.md` (6,677) | Reference symbols, alignment and staleness, HTF reads and leakage, timeframe agreement, correlation stability | 15, 14 | E11, E2, E14 | Phase 3b; verified (`d5df0a2`); §10-§11 are compact blocks | yes (added 2026-12-17) | none (agent 01 uses E11 directly, FM-D11) |
+| 29 | `29_MACROECONOMICS/` | `MACROECONOMICS.md` (18,895) | Macroeconomics, intermarket context and scheduled-event risk | 15 | K5; E11, E5 | K5 track; R10 sections | yes (added 2026-12-17) | 01 |
+| 30 | `30_SESSION_RESEARCH/` | `SESSION_RESEARCH.md` (7,483); `checks/dst_calendar` | Templates and home zones, DST, membership exactness, session levels, the time-of-day clock, the cash open, day statistics | none cited three times (it cites atlas entries one at a time) | E8, E12, E3, E16; DST check | Phase 3b; verified (`d5df0a2`) | yes (added 2026-12-17) | 01, 08 |
+| 31 | `31_SIGNAL_ENGINEERING/` | `SIGNAL_ENGINEERING.md` (12,763) | Setup taxonomy, the 8-stage signal machine, persistence, abstention, FAST vs BALANCED | 18, 13, 17 | K8; E16 | K8 track; written 2026-12-10; R10 sections. M19 and M23 were removed by R-106, so it is research only | yes (added 2026-12-17) | 07 |
+| 32 | `32_BACKTESTING/` | `BACKTESTING.md` (11,330) | Chronological design, baselines, metrics, overfitting controls, realistic fills | 16, 11, 17, 13 | K8; E16, E12 | K8 track; written 2026-12-10; R10 sections | yes (added 2026-12-17) | 07 |
 | 33 | `33_VALIDATION/` | `VALIDATION_PLAN.md` (37,561) | The Phase 6 pre-registration: tests, pass rules, red-team tests, deviations | 11, 09 | E13, E17, E2, E12, E14 and others | Pre-registration written 2026-12-03; its hash is taken before any APEX output is read (§0 freeze rule, VP-0a); deviations DEV-1…DEV-58. A plan, not an A-K topic document | yes | 10, 09 (both by name) |
 | 34 | `34_PINE_SCRIPT_V6/` | `PINE_SCRIPT_V6.md` (7,688); `checks/toolchain_facts.sh` | The engineering rules APEX is built under, the toolchain that checks them, and what only TradingView can prove | 18 | E14, E13 | Phase 3b; verified (`27eb255`). Nothing in it is TradingView-proven: the build has never been compiled on TradingView | yes | 09 |
-| 35 | `35_DATA_ENGINEERING/` | `DATA_ENGINEERING.md` (8,847) | Sourcing, cleaning, session-aware resampling, rolls, time zones, survivorship, provenance | 18, 01 | K8; E16 | K8 track; written 2026-12-10; R10 sections | no | 02 |
+| 35 | `35_DATA_ENGINEERING/` | `DATA_ENGINEERING.md` (8,847) | Sourcing, cleaning, session-aware resampling, rolls, time zones, survivorship, provenance | 18, 01 | K8; E16 | K8 track; written 2026-12-10; R10 sections | not needed (names no removed module) | 02 |
 | 36 | `36_APEX_ARCHITECTURE/` | `BUILD_PLAN.md` (24,093); `EVIDENCE_LEDGER.md` (24,494); `DOL_V2_MIGRATION.md` (11,979); `drafts/D1_pine.md` (15,040), `D2_quant.md` (16,273), `D3_trader.md` (16,885) | The Phase 5 build plan (S0-S20), the Phase 4 evidence ledger, the v2 → APEX migration map, and the three Phase 4 architecture drafts | the ledger cites 15 of the 19 three or more times (all but 08, 11, 16, 17) | E1-E17 (the ledger) | Plans and specifications, not A-K topic documents. `apex/APEX_ARCHITECTURE.md` itself is outside the KB. BUILD_PLAN carries dated entries up to 2026-12-17; the ledger and the migration map carry R-106 notes; the three drafts (2026-12-03) were inputs to the Phase 4 judge panel and are kept for the record | yes (not the drafts) | 10 (09 and 10 also cite the ledger by name) |
 | 37 | `37_EXPERIMENTS/` | `EXPERIMENTS.md` (9,117); `checks/prereg_inventory.py` | What E1-E17 and K1-K8 asked, how they were frozen, what they found, what entered the engine | none (it cites atlas 13 once) | E1-E17, K1-K8 (an index; nothing re-run) | Phase 3b; verified (`27eb255`) | yes | none by name (agent 10 cites the E-reports directly) |
-| 38 | `38_FAILURE_ANALYSIS/` | `FAILURE_ANALYSIS.md` (9,743); `checks/rulings_inventory.py` | What failed, why, and which rule now prevents it | 18 (twice) | E13, E17, E12, E14 | Phase 3b; verified (`27eb255`). Phase 6 failures will land in `apex/APEX_TESTS/phase6/FAILURES.md` (VP §4.9), which does not exist yet | yes | 10 (twice) |
+| 38 | `38_FAILURE_ANALYSIS/` | `FAILURE_ANALYSIS.md` (9,760); `checks/rulings_inventory.py` | What failed, why, and which rule now prevents it | 18 (twice) | E13, E17, E12, E14 | Phase 3b; verified (`27eb255`). Phase 6 failures will land in `apex/APEX_TESTS/phase6/FAILURES.md` (VP §4.9), which does not exist yet | yes | 10 (twice) |
 | 39 | `39_FINAL_AUDIT/` | `FINAL_AUDIT.md` (7,806); `checks/audit_status.sh` | The audit plan, the index, and where each Phase 6 result will land | 18 | E13 | Phase 3b; verified (`27eb255`). **Audit status: PENDING**: Phase 6 and Phase 7 have not run | yes | 10 |
 
 ## The ten agent deliverables (spec §30)
@@ -129,11 +130,11 @@ matching `KBnn` and `nn_FOLDER_NAME` in the text.
 | # | Deliverable | Words | Checks | KB folders cited | Atlas cited (≥ 3 times) | Verify |
 |---|---|---:|---|---|---|---|
 | 01 | `01_FINANCIAL_MARKET_FOUNDATIONS.md` | 14,031 | FM1 | 01, 02, 04, 08, 23, 24, 25, 26, 27, 29, 30 | 01, 16 | `pass_with_fixes` (`0930d78`, `91619ea`) |
-| 02 | `02_MARKET_MICROSTRUCTURE.md` | 9,447 | MS1, MS1b, MS2 | 02, 03, 11, 22, 35 | 02, 16, 08 | `pass_with_fixes` (`01d81d2`) |
-| 03 | `03_LIQUIDITY_DOL_RESEARCH.md` | 9,682 | LD1, LD2, LD3 | 07, 08 | 03 | `pass_with_fixes` (`5a4d79a`) |
-| 04 | `04_PRICE_ACTION_METHODOLOGIES.md` | 16,320 | PM1 | 05, 06, 07, 08, 09, 10 | 00, 07, 04 | `pass_with_fixes` (`ff61d46`) |
-| 05 | `05_QUANTITATIVE_MATHEMATICS.md` | 16,632 | QM1, QM2, QM3, QM4 | 14, 15, 16, 17, 18, 20 | 13, 11 | `pass_with_fixes` (`0aa9d8f`) |
-| 06 | `06_VOLATILITY_REGIME_RESEARCH.md` | 12,746 | VR1 | 12, 17 | 09, 10 | `pass_with_fixes` (`d5df0a2`) |
+| 02 | `02_MARKET_MICROSTRUCTURE.md` | 9,576 | MS1, MS1b, MS2 | 02, 03, 11, 22, 35 | 02, 16, 08 | `pass_with_fixes` (`01d81d2`) |
+| 03 | `03_LIQUIDITY_DOL_RESEARCH.md` | 9,811 | LD1, LD2, LD3 | 07, 08 | 03 | `pass_with_fixes` (`5a4d79a`) |
+| 04 | `04_PRICE_ACTION_METHODOLOGIES.md` | 16,427 | PM1 | 05, 06, 07, 08, 09, 10 | 00, 07, 04 | `pass_with_fixes` (`ff61d46`) |
+| 05 | `05_QUANTITATIVE_MATHEMATICS.md` | 16,679 | QM1, QM2, QM3, QM4 | 14, 15, 16, 17, 18, 20 | 13, 11 | `pass_with_fixes` (`0aa9d8f`) |
+| 06 | `06_VOLATILITY_REGIME_RESEARCH.md` | 12,853 | VR1 | 12, 17 | 09, 10 | `pass_with_fixes` (`d5df0a2`) |
 | 07 | `07_FORECASTING_AND_MODELLING.md` | 17,280 | MD1 | 14, 15, 16, 18, 19, 20, 31, 32 | 13, 12 | `pass_with_fixes` (`18fd200`) |
 | 08 | `08_FUTURES_EXECUTION_AND_RISK.md` | 14,537 | FE1, FE2 | 21, 22, 23, 30 | 16, 17, 01 | `pass_with_fixes` (`18fd200`) |
 | 09 | `09_PINE_SCRIPT_ENGINEERING.md` | 15,556 | PE1 | 34; the VP by name | 18 | `pass_with_fixes` (`27eb255`) |
@@ -212,12 +213,13 @@ These are recorded here so that no reader takes the index as a claim that they a
 1. **Not every document is an A-K topic document.** `33_VALIDATION/` and `36_APEX_ARCHITECTURE/` hold plans and
    specifications. In KB12 (§11), KB13 (§11) and KB28 (§10-§11) the short topics are compact combined blocks, which their
    verifier accepted.
-2. **R-106 notes are missing from most documents written before 2026-12-16** (the "R-106 note: no" rows). R-106
-   governs them all the same. KB21, KB22 and KB31 describe cost, fill, risk and signal machinery the engine no longer
-   has.
+2. **R-106 notes.** Since the 2026-12-17 completeness pass, every KB document that names M19, M22, M23 or BUY/SELL
+   carries an R-106 header note, except the three frozen Phase 4 drafts in `36_APEX_ARCHITECTURE/drafts/`. The notes
+   label the old text; they do not rewrite it. KB21, KB22 and KB31 still describe cost, fill, risk and signal machinery
+   the engine no longer has, and could be shortened (synthesis X17).
 3. **Tag meanings differ between documents.** "[PR]" means "peer-reviewed" in some documents and "project" in others.
-   Osler (2000), a Federal Reserve Bank policy publication, is labelled [PR] in KB07 and agent 03. A KB-wide label
-   audit has not been done (synthesis X13).
+   Osler (2000), a Federal Reserve Bank research publication, is labelled [PR] in KB07 and agent 03, now with a caveat
+   beside it. A KB-wide label audit has not been done (synthesis X13).
 4. **The Pine docs mirror is not in the repository.** KB34 and agent 09 cite line numbers in a Pine v6 documentation
    mirror held in a session scratchpad. Those citations are not durable (synthesis X14).
 5. **Some official pages were seen only as search summaries.** KB25, KB35 and agent 08 mark each one, for example the
@@ -227,4 +229,9 @@ These are recorded here so that no reader takes the index as a claim that they a
    "no repaint" statement is PineTS evidence until the Phase 6 audit (`39_FINAL_AUDIT/`, status PENDING).
 8. **No agent deliverable cites KB13, KB28 or KB37 three or more times.** Their results (E9, E11, the experiment
    index) reach the agents through the E-reports directly.
-9. **This index and the lead architect synthesis have not had a separate verify pass.**
+9. **This index and the lead architect synthesis have not had a separate verify pass.** A completeness pass on
+   2026-12-17 recounted the index and re-ran the KB checks (see "Totals"). Its changes and its eight open residuals,
+   each with an owner, are in synthesis §6.1.
+10. **Some checks need data that is not in the repository.** `08_ICT_AND_SMC/checks/i2_pd_horizon_rebaseline.py`
+   reads the study's local CME and BTC files from a session scratchpad, like the Pine docs mirror in gap 4. It
+   reproduces only where that copy exists (synthesis §6.1 CR-7).

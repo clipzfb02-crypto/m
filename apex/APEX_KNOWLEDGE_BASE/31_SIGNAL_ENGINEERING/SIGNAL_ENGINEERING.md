@@ -1,5 +1,12 @@
 # 31 · Signal Engineering: Setup Taxonomy, the 8-Stage Signal Machine, Persistence, Abstention, FAST vs BALANCED
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 31. Role: R10b signal / backtest / data engineer. Key: `K8_signal_bt_data`.
 Governing spec: `dev-notes/brief/APEX_INFINITY_SPEC.md` Part XI §19 (setup classification), §19.1 (signal architecture),
 §19.2 (signal persistence), §19.3 (abstention); Part XXVII (prohibitions 2, 10, 11, 23, 24). Companion documents in this key:

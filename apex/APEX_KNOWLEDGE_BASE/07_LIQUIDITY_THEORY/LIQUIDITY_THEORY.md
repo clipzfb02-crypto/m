@@ -1,5 +1,12 @@
 # 07 · Liquidity theory: pools, clustering, lifecycle, sweeps and the draw on liquidity
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 07. Role: knowledge-base writer, liquidity theory (pools, the candidate database,
 clustering, the lifecycle, sweeps, reach, path resistance and target selection). Key: `KB07_liquidity`.
 
@@ -816,9 +823,16 @@ The architecture and the DOL spec govern the engine. Each row states both readin
 
 ## 14. Sources
 
+*Completeness note (2026-12-17).* Six entries below are not cited in §0-§13: Broadie, Glasserman & Kou (1997), George
+& Hwang (2004), Driessen, Lin & Van Hemert (2013), Bhattacharya, Holden & Jacobsen (2012), Garzarelli et al. (2014)
+and Chung & Bellotti (2021). They are background reading carried from the study and atlas 03 §9 (barrier-crossing
+correction, anchoring at 52-week extremes and round numbers, support/resistance detection); no claim in this document
+rests on them.
+
 **Peer-reviewed [PR]**
 - Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. *FRBNY Economic Policy
-  Review* 6(2). [study-verified]
+  Review* 6(2). [study-verified; the venue is a Federal Reserve Bank research publication, not an academic refereed
+  journal, so read the [PR] class with that caveat]
 - Osler, C. L. (2003). Currency orders and exchange rate dynamics: an explanation for the predictive success of
   technical analysis. *Journal of Finance* 58(5), 1791-1819. [study-verified]
 - Osler, C. L. (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and

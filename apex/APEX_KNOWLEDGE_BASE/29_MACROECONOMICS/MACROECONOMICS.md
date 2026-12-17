@@ -1,5 +1,12 @@
 # 29 · Macroeconomics, intermarket context and event risk
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 **Role:** R7b, the macro, intermarket and event-risk researcher. **Key:** `K5_macro_news`.
 **Spec coverage:** APEX ∞ Part VII §15 (macroeconomic and intermarket analysis) and §15.1 (news and event risk). Also used: Part I §1.3 (evidence levels), Part XXIII §31.1 (the A-K template) and Part XXVII (prohibitions).
 **Modules touched (Part XIII):** 01 Data Integrity, 02 Instrument Normalization (§2.8), 09 Volatility, 12 Session, 14 Intermarket, 16 Regime, 20 Forecast, 21 Calibration, 22 Risk Assessment, 23 Signal, 24 Alert, 25 Visual, 26 Debug.

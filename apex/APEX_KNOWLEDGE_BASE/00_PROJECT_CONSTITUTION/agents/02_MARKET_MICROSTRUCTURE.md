@@ -1,5 +1,13 @@
 # 02 Market microstructure: agent synthesis
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+> `00_LEAD_ARCHITECT_SYNTHESIS.md` §3 lists the rows of this deliverable that R-106 turned into history.
+
 - **Role:** Agent 2, Market Microstructure Specialist (spec ∞ Part XXII §30).
 - **Phase:** 3b. **Date:** 2026-12-11.
 - **Status:** knowledge document. The architecture (`apex/APEX_ARCHITECTURE.md`, "ARCH") governs the engine. Where
@@ -508,7 +516,7 @@ Chordia, Roll & Subrahmanyam (2005); Cont, Kukanov & Stoikov (2014); E10 A6, B4,
 **B. Foundation.**
 - Easley, López de Prado & O'Hara (2012) [PR, search-verified KB03].
 - Andersen & Bondarenko (2014), "VPIN and the flash crash", *Journal of Financial Markets* 17, 1-46 [PR,
-  search-verified here; the DOI given in the draft could not be confirmed and is withdrawn]. VPIN reached its
+  search-verified here; DOI 10.1016/j.finmar.2013.05.005 confirmed in the RePEc record on 2026-12-17]. VPIN reached its
   all-time high after the flash crash, not before it. In the authors' follow-up, "Reflecting on the VPIN dispute"
   (*Journal of Financial Markets* 17, 53-64, 2014; earlier CREATES research paper 2013-42) [PR, search-verified
   here], VPIN is "largely driven, and significantly distorted, by the volume and volatility innovations".
@@ -803,7 +811,7 @@ The architecture governs the engine in every row.
 - Easley, D., López de Prado, M. & O'Hara, M. (2012). Flow toxicity and liquidity in a high-frequency world. *Review of
   Financial Studies* 25(5), 1457-1493. [search-verified KB03]
 - Andersen, T. G. & Bondarenko, O. (2014). VPIN and the flash crash. *Journal of Financial Markets* 17, 1-46.
-  [search-verified here; DOI withdrawn: unverified]
+  DOI 10.1016/j.finmar.2013.05.005. [search-verified here; DOI confirmed in the RePEc record 2026-12-17]
 - Andersen, T. G. & Bondarenko, O. (2014). Reflecting on the VPIN dispute. *Journal of Financial Markets* 17, 53-64;
   earlier version CREATES Research Paper 2013-42, Aarhus University. [search-verified here, abstract-level]
 - Easley, D., López de Prado, M. & O'Hara, M. (2014). VPIN and the Flash Crash: a rejoinder. *Journal of Financial
@@ -828,7 +836,9 @@ The architecture governs the engine in every row.
 
 **Preprints and working papers [PRE]** (not peer-reviewed)
 - Bouchaud, J.-P., Farmer, J. D. & Lillo, F. (2008). How markets slowly digest changes in supply and demand. arXiv
-  0809.0822 (its published venue was not confirmed). [paper-index, via atlas 02 §3.6; title search-verified here]
+  0809.0822. Published as a chapter of *Handbook of Financial Markets: Dynamics and Evolution* (Elsevier/North-Holland;
+  catalogue records give 2008 or 2009; page range not confirmed). [paper-index, via atlas 02 §3.6; title
+  search-verified here; venue search-verified 2026-12-17]
 - Qin, B. & Yang, R. (2026), arXiv 2606.04217. [paper-index, via atlas 02 §3.12]
 
 **Official documentation [DOC]**

@@ -1,5 +1,12 @@
 # 21 · Risk Mathematics (KB track K7)
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 - **Owner:** R4c, the risk-mathematics specialist (track `K7_risk_math`).
 - **Written:** 2026-12-04. Status: red-team reviewed by R10 on 2026-12-10, with fixes applied in place. The changes, reproductions and residual concerns are listed in the final section, "Red-team review (R10)".
 - **Spec coverage:** APEX ∞ Part XII §20, §20.1, §20.2 and §20.3.
@@ -323,7 +330,7 @@ TESTED HERE (T0-0m), integer contracts at $25,000 equity and a 1% target:
   - with a percentage cost and a small stop, c_R reaches 0.53-0.56 R at its 99th percentile, with a maximum of 1.67 R.
   - So a cost-in-R figure computed from the average cost understates the cost of the tightest stops. M22's per-plan CRR, computed from the actual stop, avoids this.
 - **Limit non-fill risk:** K7 and most backtests fill a target on a touch. O7 requires T + 1 tick. Queue position is unknowable from OHLC, so realised wins are over-stated. Not tested here.
-- **Latency and market impact:** not tested here. For retail sizes in CME index futures, impact is assumed negligible relative to spread and slippage [unverified; doc 17].
+- **Latency and market impact:** not tested here, and not modelled. The earlier wording "assumed negligible relative to spread and slippage" [unverified; doc 17] is withdrawn (synthesis X6, 2026-12-17): by the square-root formula the one-lot impact is 0.25-1.57 × the half-spread across the eight preset roots, an order of magnitude only (L4; Y = 0.5 assumed) [agent 02 MS2].
 
 **I. Validation.** Unit tests of the q formula on hand-computed sizes (doc 17). Break-flag replication on other symbols and stop sizes is open (§14).
 

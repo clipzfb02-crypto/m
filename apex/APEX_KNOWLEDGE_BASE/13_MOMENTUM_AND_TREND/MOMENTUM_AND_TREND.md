@@ -1,5 +1,12 @@
 # 13 · Momentum and trend: moving averages, oscillators, vote inflation, consolidated factors, divergence, trend strength and state, time-series and intraday momentum, stretch, drift
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 13. Role: knowledge-base writer, momentum and trend. Scope: moving-average systems and
 their slopes, separations and crossovers; the oscillator family (RSI, stochastics, MACD, ROC, CCI, DMI/ADX, Williams
 %R, TSI); their redundancy and the vote-inflation it causes; consolidated factors and their out-of-sample value;
@@ -606,7 +613,9 @@ sources are random-walk geometry (KB10 §3, §5).
 Done (E9, E16).
 
 ### J. APEX integration
-"EXTENDED" descriptor: OPTIONAL-OFF ("location context; no reversal claim") [LEDGER row 94]. No reversal logic.
+"EXTENDED" descriptor: OPTIONAL-OFF ("location context; no reversal claim") [LEDGER row 94]. No reversal logic. ARCH
+assigns it to no module (`grep -i "stretch"` in `apex/APEX_ARCHITECTURE.md` returns nothing, 2026-12-17), so v1 does not
+carry it.
 
 ### K. Sources
 [E9 D3]; [E16 RV_EXHAUST, B.3]; [atlas 10 stretch entry, §4.4]; [LEDGER row 94]; Safari & Schmidhuber (2025) [PRE,

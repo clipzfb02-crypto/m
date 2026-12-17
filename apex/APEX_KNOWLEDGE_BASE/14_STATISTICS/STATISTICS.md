@@ -178,8 +178,8 @@ M02, INCLUDE-CORE. Percentage units, σ50 and √H scaling: EXCLUDE [MATH §A1].
 Location, scale, skew and tail weight of bar returns and of the derived features the engine uses. [L2]
 
 ### B. Foundation
-Stylised facts of returns (Cont 2001) [PR, unverified as cited by atlas 11 §9]; L-moments (Hosking 1990) and the Hill
-tail index (Hill 1975) [PR, unverified]. The descriptive numbers below are the atlas's own R5 measurements.
+Stylised facts of returns (Cont 2001) [PR, search-verified 2026-12-17]; L-moments (Hosking 1990) and the Hill
+tail index (Hill 1975) [PR, search-verified 2026-12-17]. The descriptive numbers below are the atlas's own R5 measurements.
 
 ### C. Mechanism
 Heavy tails and volatility clustering make sample moments dominated by a few bars: the fourth moment may not exist
@@ -224,7 +224,7 @@ No moment-based feature is displayed or used. Ranges are empirical quantiles, no
 ATR (M02). Kurtosis/skew as features: EXCLUDE [MATH §A2]. INCLUDE-CORE: robust scale as a principle.
 
 ### K. Sources
-Cont (2001); Hosking (1990); Hill (1975) [PR, unverified]; [atlas 11 §3.2-§3.5]; [MATH §A2]; [E1 §8.1].
+Cont (2001); Hosking (1990); Hill (1975) [PR, search-verified 2026-12-17]; [atlas 11 §3.2-§3.5]; [MATH §A2]; [E1 §8.1].
 
 ---
 
@@ -234,7 +234,7 @@ Cont (2001); Hosking (1990); Hill (1975) [PR, unverified]; [atlas 11 §3.2-§3.5
 Put a feature on a common scale without letting outliers or the future set the scale. [L2]
 
 ### B. Foundation
-Robust scale (Hampel 1974; Rousseeuw & Croux 1993) [PR, unverified]; the nine sample-quantile definitions of
+Robust scale (Hampel 1974; Rousseeuw & Croux 1993) [PR, search-verified 2026-12-17]; the nine sample-quantile definitions of
 Hyndman & Fan (1996), of which type 5 is the "Hazen" rule the engine uses [PR, search-verified].
 
 ### C. Mechanism
@@ -280,7 +280,7 @@ M09 (percentile ranks), M20 (Hazen quantiles), INCLUDE-CORE. Robust z: documente
 P² quantiles, winsorisation, `ta.dev`: EXCLUDE.
 
 ### K. Sources
-Hyndman & Fan (1996) [PR, search-verified]; Hampel (1974); Rousseeuw & Croux (1993) [PR, unverified]; [atlas 11
+Hyndman & Fan (1996) [PR, search-verified]; Hampel (1974); Rousseeuw & Croux (1993) [PR, search-verified 2026-12-17]; [atlas 11
 §3.2-§3.4]; [MATH §A2, F-16, F-19, F-38]; [KB20-chk Part 1].
 
 ---
@@ -293,8 +293,8 @@ outcomes as independent overstates the information they carry. The design effect
 by how much; n_eff = n/deff is the honest count. [L2]
 
 ### B. Foundation
-Kish (1965) design effect [EDU, unverified]; Newey & West (1987) HAC and Hansen & Hodrick (1980) for overlapping
-horizons [PR, unverified as cited by atlas 11 §9]; the block variance with cluster-robust form (Cameron, Gelbach &
+Kish (1965) design effect [EDU, search-verified 2026-12-17]; Newey & West (1987) HAC and Hansen & Hodrick (1980) for overlapping
+horizons [PR, search-verified 2026-12-17]; the block variance with cluster-robust form (Cameron, Gelbach &
 Miller 2008) [PR, study-verified via x1_tv_validation].
 
 ### C. Mechanism
@@ -357,7 +357,7 @@ inside that simulation, so it is accounted for if P6-P1 passes. No separate test
 M21 (deff, V, n_eff), M23 (Wilson on n_eff, verdict CS; **REMOVED by R-106**), M20 (coverage on n_eff = count·S/H). INCLUDE-CORE.
 
 ### K. Sources
-Kish (1965) [EDU, unverified]; Newey & West (1987); Hansen & Hodrick (1980) [PR, unverified]; Cameron, Gelbach & Miller
+Kish (1965) [EDU, search-verified 2026-12-17]; Newey & West (1987); Hansen & Hodrick (1980) [PR, search-verified 2026-12-17]; Cameron, Gelbach & Miller
 (2008) [PR, study-verified]; [E5 S3, §6]; [atlas 11 §3.19-§3.20]; [atlas 12 R8-D]; [MATH §A8, B12.3, F-48, F-49];
 [KB16 §4]; [S1-chk Part 2].
 
@@ -370,9 +370,9 @@ An interval that states what a rate or a mean could be, given the evidence. Ever
 number carries one. [L2]
 
 ### B. Foundation
-Wilson (1927) score interval [PR, unverified]; Brown, Cai & DasGupta (2001), who show the Wald interval's "chaotic"
+Wilson (1927) score interval [PR, search-verified 2026-12-17]; Brown, Cai & DasGupta (2001), who show the Wald interval's "chaotic"
 coverage and recommend Wilson or Jeffreys for small n [PR, search-verified]. Efron (1979), Künsch (1989), Politis &
-Romano (1994) for the iid, block and stationary bootstrap [PR, unverified].
+Romano (1994) for the iid, block and stationary bootstrap [PR, search-verified 2026-12-17].
 
 ### C. Mechanism
 The Wald interval centres on p̂ and uses p̂(1 − p̂) for its width, so near 0 or 1 it collapses to a point; Wilson inverts
@@ -424,8 +424,8 @@ M23 R rates (**REMOVED by R-106**), M21 K4 interval, M20 coverage readout. INCLU
 (the K4 form is Wald-shaped but protected by its floor and clause (g), above).
 
 ### K. Sources
-Wilson (1927) [PR, unverified]; Brown, Cai & DasGupta (2001) [PR, search-verified]; Efron (1979); Künsch (1989);
-Politis & Romano (1994) [PR, unverified]; [E5 T3, T29, §6]; [E15 D4]; [MATH F-53, F-66]; [S1-chk Part 1].
+Wilson (1927) [PR, search-verified 2026-12-17]; Brown, Cai & DasGupta (2001) [PR, search-verified]; Efron (1979); Künsch (1989);
+Politis & Romano (1994) [PR, search-verified 2026-12-17]; [E5 T3, T29, §6]; [E15 D4]; [MATH F-53, F-66]; [S1-chk Part 1].
 
 ---
 
@@ -436,7 +436,7 @@ Decide whether an observed difference is more than noise, when many differences 
 statistic is watched as data arrive. Separately, decide whether a real difference is large enough to matter. [L2]
 
 ### B. Foundation
-Holm (1979), Benjamini & Hochberg (1995), Benjamini & Yekutieli (2001) [PR, unverified]; Johari et al.
+Holm (1979), Benjamini & Hochberg (1995), Benjamini & Yekutieli (2001) [PR, search-verified 2026-12-17]; Johari et al.
 (2017) on peeking and Howard, Ramdas, McAuliffe & Sekhon (2021) on time-uniform confidence sequences [PR,
 study-verified]; Ge & Liu (2026) for dependent-data confidence sequences [PRE, study-verified, abstract only].
 
@@ -493,7 +493,7 @@ M21 (gate, drift audit), M23 (verdict; **REMOVED by R-106**). INCLUDE-CORE: CS f
 displayed p-values, t-statistics, "significance" badges (atlas 11 rank 21).
 
 ### K. Sources
-Holm (1979); Benjamini & Hochberg (1995); Benjamini & Yekutieli (2001) [PR, unverified]; Johari et al. (2017);
+Holm (1979); Benjamini & Hochberg (1995); Benjamini & Yekutieli (2001) [PR, search-verified 2026-12-17]; Johari et al. (2017);
 Howard et al. (2021) [PR, study-verified]; Ge & Liu (2026) [PRE, study-verified]; [atlas 11 §3.19, §3.22]; [LEDGER row
 171]; [study: calib_ml]; [E1 R10 power]; [MATH §A8, EX-19].
 
@@ -506,7 +506,7 @@ Is forecast A's average loss lower than B's by more than noise, on the same outc
 
 ### B. Foundation
 Diebold & Mariano (1995); Harvey, Leybourne & Newbold (1997) small-sample correction; Clark & West (2007) for nested
-models [PR; DM study-verified, the others unverified as cited by atlas 11 §9]. KB16 §11 holds the full treatment.
+models [PR; DM study-verified, the others search-verified 2026-12-17]. KB16 §11 holds the full treatment.
 
 ### C. Mechanism
 Losses of h-step forecasts on overlapping outcomes are autocorrelated up to lag h − 1, so the variance of the mean
@@ -540,7 +540,7 @@ Not used on the chart, because no forecast competition runs live. Offline: INCLU
 any path or band change (VP; KB20 §11).
 
 ### K. Sources
-Diebold & Mariano (1995) [PR, study-verified]; Harvey, Leybourne & Newbold (1997); Clark & West (2007) [PR, unverified];
+Diebold & Mariano (1995) [PR, study-verified]; Harvey, Leybourne & Newbold (1997); Clark & West (2007) [PR, search-verified 2026-12-17];
 [E5 T7d]; [E1 §5-§10, R10]; [KB16 §11].
 
 ---
@@ -554,7 +554,7 @@ better, or refuses the rule. [L2]
 ### B. Foundation
 Bailey & López de Prado (2014), the Deflated Sharpe Ratio, *J. Portfolio Management* 40(5) [PR; E5 re-read the PDF and
 reproduced the example]; Bailey, Borwein, López de Prado & Zhu (2017), the Probability of Backtest Overfitting [PR;
-E5 re-read the PDF]; López de Prado (2018) for purging, embargo and uniqueness [EDU, unverified]. KB32 §2 and §6 hold
+E5 re-read the PDF]; López de Prado (2018) for purging, embargo and uniqueness [EDU, search-verified 2026-12-17]. KB32 §2 and §6 hold
 the protocol.
 
 ### C. Mechanism
@@ -597,7 +597,7 @@ Offline only. INCLUDE-CORE as acceptance machinery (VP, KB32). Not on the chart:
 
 ### K. Sources
 Bailey & López de Prado (2014) [PR, E5 re-read]; Bailey, Borwein, López de Prado & Zhu (2017) [PR, E5 re-read];
-López de Prado (2018) [EDU, unverified]; [E5 T15-T19, R10 D1]; [atlas 11 §1, §3.23-§3.26]; [KB32 §2, §6].
+López de Prado (2018) [EDU, search-verified 2026-12-17]; [E5 T15-T19, R10 D1]; [atlas 11 §1, §3.23-§3.26]; [KB32 §2, §6].
 
 ---
 
@@ -725,8 +725,9 @@ missing tests).
   one is for mechanism.
 - The block-variance bias is measured with a constant forecast p; the engine's residuals y − p̂ with varying p̂ may
   behave differently. P6-P1 measures the gate with the real estimator, which is the decisive test.
-- Several classical references are cited from the atlas's list of unverified standard works (§16). The formulas were
-  checked numerically by the atlas (R5) and by this document's check where stated, not against the primary texts.
+- Several classical references come from the atlas's list of standard works (atlas 11 §9). Their bibliographic records
+  were search-verified on 2026-12-17 (§16), but the primary texts were not opened: the formulas were checked
+  numerically by the atlas (R5) and by this document's check where stated, not against the primary texts.
 - Atlas 11's tail statistics on CME were computed on unrepaired files (MATH §A2); they justify robust scales
   qualitatively and are not used as constants.
 
@@ -775,11 +776,29 @@ through a secondary reference list, the primary record found being the Federal R
 - Bailey, D. H., Borwein, J., López de Prado, M. & Zhu, Q. J. (2017). The probability of backtest overfitting. [PR, PDF
   re-read by E5]
 
-**Peer-reviewed or classical, unverified** (cited from knowledge by atlas 11 §9; primary texts not opened): Wilson
-(1927); Kish (1965) [EDU]; Newey & West (1987); Hansen & Hodrick (1980); Harvey, Leybourne & Newbold (1997); Clark &
-West (2007); Efron (1979); Künsch (1989); Politis & Romano (1994); Holm (1979); Benjamini & Hochberg (1995); Benjamini &
-Yekutieli (2001); Hampel (1974); Rousseeuw & Croux (1993); Hosking (1990); Hill (1975); Cont (2001); López de Prado
-(2018) [EDU].
+**Peer-reviewed or classical, search-verified 2026-12-17** (Phase 3b completeness pass). Cited from knowledge by
+atlas 11 §9 and listed here as unverified until this pass. Generic bibliographic searches confirmed venue, volume,
+issue and pages in publisher, library or RePEc records; the primary texts were not opened. Newey & West, Harvey,
+Leybourne & Newbold, Clark & West and Cont had already been search-verified by KB16 or KB17. The inline tags in §2-§13
+were changed to match.
+- Wilson (1927). *JASA* 22(158), 209-212. [PR]
+- Kish, L. (1965). *Survey Sampling*. New York: Wiley (origin of the design effect). [EDU]
+- Newey, W. K. & West, K. D. (1987). *Econometrica* 55(3), 703-708. [PR]
+- Hansen, L. P. & Hodrick, R. J. (1980). *Journal of Political Economy* 88(5), 829-853. [PR]
+- Harvey, D., Leybourne, S. & Newbold, P. (1997). *International Journal of Forecasting* 13(2), 281-291. [PR]
+- Clark, T. E. & West, K. D. (2007). *Journal of Econometrics* 138(1), 291-311. [PR]
+- Efron, B. (1979). *Annals of Statistics* 7(1), 1-26. [PR]
+- Künsch, H. R. (1989). *Annals of Statistics* 17(3), 1217-1241. [PR]
+- Politis, D. N. & Romano, J. P. (1994). *JASA* 89(428), 1303-1313. [PR]
+- Holm, S. (1979). *Scandinavian Journal of Statistics* 6(2), 65-70. [PR]
+- Benjamini, Y. & Hochberg, Y. (1995). *JRSS B* 57(1), 289-300. [PR]
+- Benjamini, Y. & Yekutieli, D. (2001). *Annals of Statistics* 29(4), 1165-1188. [PR]
+- Hampel, F. R. (1974). *JASA* 69(346), 383-393. [PR]
+- Rousseeuw, P. J. & Croux, C. (1993). *JASA* 88(424), 1273-1283. [PR]
+- Hosking, J. R. M. (1990). *JRSS B* 52, 105-124 (record from secondary sources only). [PR]
+- Hill, B. M. (1975). *Annals of Statistics* 3(5), 1163-1174. [PR]
+- Cont, R. (2001). *Quantitative Finance* 1(2), 223-236. [PR]
+- López de Prado, M. (2018). *Advances in Financial Machine Learning*. Hoboken, NJ: Wiley. [EDU]
 
 **Preprint:** Ge & Liu (2026), dependent-data confidence sequences [PRE, study-verified, abstract only].
 

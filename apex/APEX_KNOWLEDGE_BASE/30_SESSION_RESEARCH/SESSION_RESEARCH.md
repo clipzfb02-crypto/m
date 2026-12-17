@@ -1,5 +1,12 @@
 # 30 · Session research: templates and home zones, daylight-saving time, membership exactness, session levels, the time-of-day clock, the cash open, day statistics, opening ranges and opens, killzones, breaks and holidays, session costs, asset-class templates
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 30. Role: knowledge-base writer, sessions. Scope: how APEX defines trading sessions
 and the trading day across exchanges and time zones; how session levels are computed exactly and when they become
 final; what the evidence says about session behaviour (volatility, volume, range expansion, sweeps, breakouts,

@@ -61,7 +61,7 @@ This document adds four things that only a cross-cutting role can give:
 | Mathematical results | An identity or theorem (reflection principle, optional stopping, Beta-Binomial conjugacy) is exact **under its stated assumptions**; it is tagged "math". Whether market data satisfy the assumptions is a separate claim with its own level |
 | Number types **K1-K4, R** | ARCH §7.1: K1 heuristic score; K2 rank; K3 uncalibrated or research-calibrated model estimate; K4 calibrated probability after the gate; R realised rate |
 | Source class | [PR] peer-reviewed; [PRE] preprint or working paper; [DOC] official documentation; [EDU] educational or book; [PH] practitioner hypothesis |
-| Verification | *search-verified*, *study-verified*, *atlas-verified*, *opened* (as recorded by the internal document named); *unverified*. **No web search was run for this document**; every external source carries the status recorded by the internal document that cites it |
+| Verification | *search-verified*, *study-verified*, *atlas-verified*, *opened* (as recorded by the internal document named); *unverified*. **No web search was run for this document**; every external source carries the status recorded by the internal document that cites it, except the classics marked *search-verified 2026-12-17*, checked by the Phase 3b completeness pass (KB14 §16 holds the records) |
 | Tags | [MATH F-28] formula; [MATH EX-19] worked example; [ARCH R-37] ruling in ARCH §20.2; [ARCH A-8], [ARCH C-04] rows of ARCH §20 (errata to the ledger); [LEDGER C-06] a ledger decision; [LEDGER row 174]; [VP §5 item 4]; [atlas 11 §3.19]; [atlas 13 §0.2 R8-G] the atlas's real-probe gate test; [E4 R4] experiment section; [E5 §7 item 3]; [E17 T2]; [K1-T8] KB16/KB17 test; [KB14 §5], [KB15 §3], [KB18 §0], [KB20 §5] KB sections; [S1-chk], [P-chk], [F-chk] the KB14/KB15/KB20 checks; [PM1] agent 04's check; **[QM1]** … **[QM4]** this role's checks (§13) |
 | Signs | "p₀ − obs" negative means the formula is **below** the observed rate (under-predicts). Log-loss changes are written in words ("costs", "gains"), because atlas 13 prints "worse than raw" as negative and E4/MATH print an improvement as negative |
 | Symbols | d distance to a level in ATR14 units; A = ATR14 (Wilder RMA); H horizon in bars; σ₁ = 0.625 ATR per √bar (F-28); p₀(d, H) = 2Φ(−d/(σ₁√H)); σ₁* the scale that makes p₀ match an observed rate; a target and b stop distance in ATR; (Π↑, Π↓, N) the race triple (F-34); R gross R in units of the stop; tie a bar that crosses both barriers; deff design effect; n_eff = n/deff; u(v) the confidence-sequence radius (MATH §A8); CITL calibration in the large (mean prediction minus mean outcome); β the calibration slope (MATH writes b̂; β avoids a clash with the stop distance b) |
@@ -211,7 +211,7 @@ volatility forecast without a clock) [K1-T3].
 
 ### K. Sources
 atlas 11 §3.1-§3.6; MATH §A1-§A2, §A3; KB14 §2-§4; [K1-T1], [K1-T3], [K1-T8]; [QM1]; [QM4]. Hampel (1974) and Rousseeuw &
-Croux (1993) on the MAD [PR, unverified]; Hill (1975) on tail indices [PR, unverified].
+Croux (1993) on the MAD [PR, search-verified 2026-12-17]; Hill (1975) on tail indices [PR, search-verified 2026-12-17].
 
 ---
 
@@ -633,7 +633,7 @@ MATH §A8, F-42, F-48, F-49, F-51, F-66, F-67; ARCH R-45, R-87; KB14 §5; atlas 
 S3, §7; [S1-chk Part 2]; [P-chk Part 6]; [QM1]. Howard, Ramdas, McAuliffe & Sekhon (2021) [PR, study-verified];
 Johari, Koomen, Pekelis & Walsh (2017) on peeking [PR, search-verified]; Cameron, Gelbach & Miller (2008) [PR,
 search-verified];
-Kish (1965) on the design effect [EDU, unverified]; Ge & Liu (2026) [PRE, study-verified, abstract only].
+Kish (1965) on the design effect [EDU, search-verified 2026-12-17]; Ge & Liu (2026) [PRE, study-verified, abstract only].
 
 ---
 
@@ -836,7 +836,7 @@ what a *correct* estimate looks like at that sample size.
 ### B. Foundation
 - Sample quantile definitions [Hyndman & Fan 1996, PR, search-verified by KB14]; MATH F-38 is their type 5 (Hazen).
 - Binomial intervals: Wald fails at small n and extreme p; Wilson does not [Brown, Cai & DasGupta 2001, PR,
-  search-verified by KB14; Wilson 1927, unverified].
+  search-verified by KB14; Wilson 1927, search-verified 2026-12-17].
 - Interval-forecast coverage tests [Kupiec 1995; Christoffersen 1998, PR, search-verified by KB14].
 
 ### C. Mechanism
@@ -901,7 +901,7 @@ M20 (F-37 … F-43), M21 (F-53), M23 (F-66; **REMOVED by R-106**). Kept as speci
 ### K. Sources
 MATH F-37 … F-43, F-53, F-66, EX-29; ARCH R-87, §10.5; atlas 13 §3.18; atlas 12 R8-I; E1 §11.4-§11.7; E17 B4; VP-D4,
 P6-F1; [F-chk Parts 1-4]; [QM3]. Hyndman & Fan (1996), Brown, Cai & DasGupta (2001), Kupiec (1995), Christoffersen
-(1998) [PR, search-verified by KB14]; Wilson (1927) [PR, unverified].
+(1998) [PR, search-verified by KB14]; Wilson (1927) [PR, search-verified 2026-12-17].
 
 ---
 
@@ -912,12 +912,12 @@ A statistically significant difference can be too small to matter; many tried va
 chance; a backtest can be overfit or leak the future. Each needs its own protection.
 
 ### B. Foundation
-Holm and Benjamini-Hochberg corrections [Holm 1979; Benjamini & Hochberg 1995, PR, unverified]; reality check and
+Holm and Benjamini-Hochberg corrections [Holm 1979; Benjamini & Hochberg 1995, PR, search-verified 2026-12-17]; reality check and
 superior predictive ability [White 2000; Hansen 2005, PR, search-verified by KB16]; Diebold-Mariano with the
 Harvey-Leybourne-Newbold correction [Diebold & Mariano 1995; Harvey, Leybourne & Newbold 1997, PR, verified as
 recorded]; deflated Sharpe ratio and the probability of backtest overfitting [Bailey & López de Prado 2014; Bailey,
 Borwein, López de Prado & Zhu 2017, PR, PDF re-read by E5]; block and stationary bootstrap [Künsch 1989; Politis &
-Romano 1994, PR, unverified].
+Romano 1994, PR, search-verified 2026-12-17].
 
 ### C. Mechanism
 Every protection answers one failure: HAC and block methods for dependence (§7); multiple-testing control for
@@ -960,7 +960,7 @@ PBO, bootstrap, DM (MATH §A8).
 
 ### K. Sources
 E5 §7, R10; atlas 11 §1, §3.20-§3.29; MATH §A8, F-67, EX-28, EX-30; VP §1, §5; sources as listed in B; López de Prado
-(2018), *Advances in Financial Machine Learning* [EDU, unverified].
+(2018), *Advances in Financial Machine Learning* [EDU, search-verified 2026-12-17].
 
 ---
 
@@ -1095,8 +1095,8 @@ records below match).
 - Clark, T. E. & West, K. D. (2007). Approximately normal tests for equal predictive accuracy in nested models.
   *Journal of Econometrics* 138(1), 291-311. [search-verified by KB16]
 - Newey, W. K. & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation
-  consistent covariance matrix. *Econometrica* 55(3), 703-708. [search-verified by KB16; listed as unverified by
-  atlas 11 §9 and KB14 §16]
+  consistent covariance matrix. *Econometrica* 55(3), 703-708. [search-verified by KB16 and again 2026-12-17; listed as unverified by
+  atlas 11 §9]
 - White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for
   heteroskedasticity. *Econometrica* 48(4), 817-838. [search-verified by KB16]
 - Breusch, T. S. & Pagan, A. R. (1979). *Econometrica* 47(5), 1287-1294. [search-verified by KB16]
@@ -1134,7 +1134,7 @@ records below match).
 - Andersen, T. G. & Bollerslev, T. (1997). Intraday periodicity and volatility persistence in financial markets.
   *Journal of Empirical Finance* 4(2-3), 115-158. [study-verified; search-verified by KB17's red team]
 - Cont, R. (2001). Empirical properties of asset returns: stylized facts and statistical issues. *Quantitative
-  Finance* 1(2), 223-236. [search-verified by KB17; listed as unverified by KB14 §16]
+  Finance* 1(2), 223-236. [search-verified by KB17 and again 2026-12-17]
 - Shannon, C. E. (1948). A mathematical theory of communication. *Bell System Technical Journal* 27. [not opened, per
   KB18]
 - Kullback, S. & Leibler, R. A. (1951). On information and sufficiency. *Annals of Mathematical Statistics* 22.
@@ -1149,9 +1149,9 @@ records below match).
   study]
 - Broadie, M., Glasserman, P. & Kou, S. (1997). A continuity correction for discrete barrier options. *Mathematical
   Finance* 7(4), 325-349. [search-verified by KB15 and again 2026-12-16; not opened]
-- Unverified classics (cited from knowledge by atlas 11 §9; primary texts not opened): Wilson (1927); Holm (1979);
-  Benjamini & Hochberg (1995); Künsch (1989); Politis & Romano (1994); Hampel (1974); Rousseeuw & Croux (1993); Hill
-  (1975).
+- Classics cited from knowledge by atlas 11 §9: Wilson (1927); Holm (1979); Benjamini & Hochberg (1995); Künsch (1989);
+  Politis & Romano (1994); Hampel (1974); Rousseeuw & Croux (1993); Hill (1975). [search-verified 2026-12-17 by the
+  Phase 3b completeness pass: venue, volume and pages; primary texts not opened; KB14 §16 lists the records]
 
 **Preprints [PRE]:**
 - Ge & Liu (2026), confidence sequences for dependent data. [study-verified, abstract only, per KB14 §16]
@@ -1164,8 +1164,8 @@ records below match).
 **Educational [EDU]:**
 - Reflection principle, two-barrier first-exit series, optional stopping, Beta-Binomial conjugacy: standard results
   (no single text cited; each is reproduced numerically by MATH's reference script or [P-chk]).
-- Kish, L. (1965). *Survey Sampling* (design effect). [unverified]
-- López de Prado, M. (2018). *Advances in Financial Machine Learning*. [unverified]
+- Kish, L. (1965). *Survey Sampling* (design effect). New York: Wiley. [search-verified 2026-12-17]
+- López de Prado, M. (2018). *Advances in Financial Machine Learning*. Hoboken, NJ: Wiley. [search-verified 2026-12-17]
 - Cover, T. M. & Thomas, J. A. *Elements of Information Theory*. [not opened, per KB18]
 
 **Project sources (internal):**

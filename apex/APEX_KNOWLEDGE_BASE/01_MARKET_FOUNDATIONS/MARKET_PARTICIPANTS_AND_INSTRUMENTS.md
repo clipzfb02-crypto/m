@@ -1,5 +1,12 @@
 # 01 · Market foundations: the instruments APEX may be applied to, and the participants behind the prices
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 01. Role: R1b, financial market scientist (exchange mechanics, price discovery, participants).
 Key: `K6_exchange_discovery`.
 
@@ -530,6 +537,9 @@ Physical goods traded mainly through futures (energy, metals, agriculture, lives
 - K6 adds: GC 1m in this vendor has about **20% missing minutes** (vendor holes, not market closure), and CL ETH 2.0%
   [K6-EM-T3(b), doc 02 §4 E].
 
+### I. Validation
+Doc 25 §14 (pre-registered Phase-6 experiments) and the I slots of doc 25 §1-§10.
+
 ### J. APEX integration
 As doc 25. Carry-type "storage/convenience" in the M02 descriptor (§11). **INCLUDE-CORE.**
 
@@ -558,9 +568,12 @@ Doc 25; doc 02 §4.
 ### D. Mathematics (addition)
 Funding carry is 10.95% simple and 11.57% compounded per year at the default 0.01% per 8 h (§1 D).
 
+### I. Validation
+Doc 27 §13 (pre-registered Phase-6 experiments) and the I slots of doc 27 §1-§9.
+
 ### J. APEX integration
 As doc 27:
-- the funding cost input to M22: **INCLUDE-OPTIONAL**;
+- the funding cost input to M22: **INCLUDE-OPTIONAL** (history: M22 is not built under ARCH R-106);
 - the funding state as a ledger covariate: **RESEARCH-ONLY**;
 - funding as a directional signal: **EXCLUDE** until X03 passes;
 - K6 adds: lead features between crypto futures and spot: **RESEARCH-ONLY** (doc 04 §5).

@@ -1,5 +1,13 @@
 # 03 Liquidity and the draw on liquidity: agent synthesis
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+> `00_LEAD_ARCHITECT_SYNTHESIS.md` §3 lists the rows of this deliverable that R-106 turned into history.
+
 - **Role:** Agent 3, Liquidity and DOL Specialist (spec ∞ Part XXII §30).
 - **Phase:** 3b. **Date:** 2026-12-11.
 - **Status:** knowledge document. The architecture (`apex/APEX_ARCHITECTURE.md`, "ARCH") governs the engine. The DOL
@@ -702,7 +710,8 @@ decision by itself. Each file carries its decision rule, frozen before its first
 
 **Peer-reviewed [PR]**
 - Osler, C. L. (2000). Support for resistance: technical analysis and intraday exchange rates. *FRBNY Economic Policy
-  Review* 6(2). [study-verified, cited from KB07 §14]
+  Review* 6(2). [study-verified, cited from KB07 §14; the venue is a Federal Reserve Bank research publication, not an
+  academic refereed journal, so read the [PR] class with that caveat]
 - Osler, C. L. (2003). Currency orders and exchange rate dynamics: an explanation for the predictive success of
   technical analysis. *Journal of Finance* 58(5), 1791-1819. [search-verified here]
 - Osler, C. L. (2005). Stop-loss orders and price cascades in currency markets. *Journal of International Money and

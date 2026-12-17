@@ -1,5 +1,12 @@
 # 23 · Futures: Contract Mechanics, Scales, Carry, Rolls, Sessions and What APEX Must Adapt
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 23. Role: R4a asset-class specialist. Key: `K4_asset_classes`.
 Governing spec: `dev-notes/brief/APEX_INFINITY_SPEC.md` Part II §2.1 (instruments), Part XVI §24 (universal engine,
 normalisation by instrument), Part XXI §29 tests 6-12 (gap, rollover, tick size, overnight, DST, holiday, asset class).

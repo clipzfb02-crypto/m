@@ -1,5 +1,12 @@
 # 26 · Equities and ETFs (and why options stay out): Sessions, Gaps, Corporate Actions, Fragmented Volume, Cash Indices and APEX Adaptation
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 26. Role: R4a asset-class specialist. Key: `K4_asset_classes`.
 Governing spec: `dev-notes/brief/APEX_INFINITY_SPEC.md` Part II §2.1 (equities, ETFs, options; tick, settlement, margin,
 leverage, dividends, corporate actions, sessions, holidays), §2.3 (fragmented equity markets, ECNs, opening and closing
@@ -44,7 +51,7 @@ daily GOOG/SPX/IXIC facts and the ES-based emulations above, each labelled.
 |---|---|---|---|
 | 1 | How different is a stock chart from a futures chart? | Every regular session opens with a gap. On GOOG daily the overnight return is **38%** of daily return variance (IXIC 25%), the open is beyond the prior day's high on 19% of days and below its low on 13%. | [K4-T10], [study: asset_specific B4-B5] |
 | 2 | Does an RTH-only chart distort ATR events? | Yes, on the first bar: with a plain ATR threshold 11.5% of out-of-sample "large bar" events fall on the first bar of the day (uniform: 1.3%). The ATR inflation itself is modest after the open: median +6.5% over bars 2-20 (pre-registered ≥ 10%: FAIL), +21% on bar 0, +3% by bar 20. | [K4-T17] P17.2 PASS, P17.3 FAIL |
-| 3 | Is the cash-index open real? | Only partly. SPX's open captured **0.71** of the ES overnight move (CI 0.63-0.77, n 59 days): it is a stale composite of first trades, not a market price; in the older SPX history the open equals the prior close on 95-98% of days (1999-2005), a synthetic open. Cash-index gaps and "opening ranges" are therefore distorted (about 30% of the overnight move missing at the open, more in old data), not usable as market gaps. | [K4-T17] P17.1 PASS, [K4-T10] |
+| 3 | Is the cash-index open real? | Only partly. SPX's open captured **0.71** of the ES overnight move (CI 0.63-0.77, n 59 days; 0.743 [0.701, 0.774] on 58 days once the vendor's 2026-03-16 roll day is dropped [KB04 §4 R10 correction]): it is a stale composite of first trades, not a market price; in the older SPX history the open equals the prior close on 95-98% of days (1999-2005), a synthetic open. Cash-index gaps and "opening ranges" are therefore distorted (about 30% of the overnight move missing at the open, more in old data), not usable as market gaps. | [K4-T17] P17.1 PASS, [K4-T10] |
 | 4 | Are a single stock's largest gaps earnings events? | The extreme tail is: all 10 largest GOOG gaps (3.6-5.8 ATR) fall in January/April/July/October on days 15-22. The top 5% (n 107) are only partly so: 50.5% in those months (CI 41-60%, base 33%; pre-registered ≥ 60%: FAIL). SPX placebo 35.5%. | [K4-T20] |
 | 5 | What does a corporate action do to stored levels? | A 2:1 split on an unadjusted chart is a jump of ~100 mean bar moves; back-adjustment moves half of the history off the cent grid; a 0.4% dividend adjustment moves 99.4% of prior prices off-grid and scales ATR by 0.996. Levels must be recomputed from the chart's series, never stored as prices across an adjustment change. | [K4-T17] unit checks |
 | 6 | Do ATR thresholds work on stocks? | Yes (daily): out-of-sample exceedance score ATR14 2.61 pp vs fixed-dollar 10.93 and percent 8.41 on GOOG; SPX 3.82 vs 24.88 / 8.91. | [K4-T2] |
@@ -350,7 +357,9 @@ the overnight move and catches up over the first minutes. Futures (ES, NQ) trade
 
 ### E. Data
 - **P17.1 PASS [K4-T17]:** SPX overnight = 0.6 bp + **0.710** × ES overnight (bootstrap CI 0.628-0.766), corr 0.977,
-  n 59 days (2026-01-21 → 2026-04-15). Over the same days the overnight share of close-to-close variance is 0.296 using
+  n 59 days (2026-01-21 → 2026-04-15). One of those days (2026-03-16) carries the vendor's ES March→June roll step;
+  without it the slope is **0.743 [0.701, 0.774]**, R² 0.973, n 58 [KB04 §4, R10 correction; post hoc, not
+  pre-registered]. Over the same days the overnight share of close-to-close variance is 0.296 using
   the SPX open but 0.559 using ES (09:30 open vs prior 15:59 close).
 - **Vendor history [K4-T10]:** in the SPX daily file the open equals the prior close (±0.005) on 95-98% of days in
   1999-2005, 43% in 2006, 1-26% in 2007-2013 and 0% from 2014: the older history has **synthetic opens** (a vendor

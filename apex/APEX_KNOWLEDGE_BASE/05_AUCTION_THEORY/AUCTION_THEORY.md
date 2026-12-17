@@ -1,5 +1,12 @@
 # 05 · Auction theory: the auction process, value, acceptance, the opening auction and day structure
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+
 APEX ∞ knowledge base, folder 05. Role: knowledge-base writer, auction market theory (AMT) and Market Profile: the
 auction process, balance and imbalance, value and its estimation, acceptance and rejection, initiative and responsive
 activity, failed auctions, value migration, the opening auction, the initial balance, day types, rotation, excess and

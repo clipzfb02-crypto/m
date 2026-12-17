@@ -98,11 +98,11 @@ DEV-n) > atlas, KB documents and these deliverables (research). A later ruling g
 | # | File | Words | Written (R-106 note) | Own checks | Verify verdict (commit) | Central result in one line |
 |---|---|---:|---|---|---|---|
 | 01 | `01_FINANCIAL_MARKET_FOUNDATIONS.md` | 14,031 | 2026-12-16 (yes) | FM1 | pass_with_fixes (`0930d78`, `91619ea`) | On the median of 57 1m series, 22.0% of 60-bar windows last more than 1.10× 60 minutes; 10 series exceed 50% [FM1]. H counted in bars is a trade clock on thin charts. |
-| 02 | `02_MARKET_MICROSTRUCTURE.md` | 9,447 | 2026-12-11 (no) | MS1, MS1b, MS2 | pass_with_fixes (`01d81d2`) | The post-sweep burst is carried by the bar's own range (68-100%) [MS1]; one-lot formula impact is 0.25-1.57× the half-spread [MS2, L4]. |
-| 03 | `03_LIQUIDITY_DOL_RESEARCH.md` | 9,682 | 2026-12-11 (no) | LD1, LD2, LD3 | pass_with_fixes (`5a4d79a`) | The engine's equal-high merge differs from the ICT reading on 39.4% of pairs [LD2]; the DOL-P2 estimand picks the larger threshold by construction [LD3]. |
-| 04 | `04_PRICE_ACTION_METHODOLOGIES.md` | 16,320 | 2026-12-11 (no) | PM1 | pass_with_fixes (`ff61d46`) | Pivot dealing ranges contain the close on 62-70% of bars [PM1]; schools add no directional information (E2 0/64, E16 0/59). |
-| 05 | `05_QUANTITATIVE_MATHEMATICS.md` | 16,632 | 2026-12-12 (yes, added at verify) | QM1-QM4 | pass_with_fixes (`0aa9d8f`) | p₀ is within 1.8 pp on average on 1m, 5m and BTC 1h at every grid H and 5-6 pp low on CME 1h [QM1]; F-53's interval covers ≥ 0.933 in its domain [QM3]. |
-| 06 | `06_VOLATILITY_REGIME_RESEARCH.md` | 12,746 | 2026-12-11 (no) | VR1 | pass_with_fixes (`d5df0a2`) | Intraday, vState and the cone tercile g are different objects (ρ 0.42-0.81 on 5m); lvr is 35-77% time of day on CME 5m [VR1]. |
+| 02 | `02_MARKET_MICROSTRUCTURE.md` | 9,576 | 2026-12-11 (no; header note added 2026-12-17) | MS1, MS1b, MS2 | pass_with_fixes (`01d81d2`) | The post-sweep burst is carried by the bar's own range (68-100%) [MS1]; one-lot formula impact is 0.25-1.57× the half-spread [MS2, L4]. |
+| 03 | `03_LIQUIDITY_DOL_RESEARCH.md` | 9,811 | 2026-12-11 (no; header note added 2026-12-17) | LD1, LD2, LD3 | pass_with_fixes (`5a4d79a`) | The engine's equal-high merge differs from the ICT reading on 39.4% of pairs [LD2]; the DOL-P2 estimand picks the larger threshold by construction [LD3]. |
+| 04 | `04_PRICE_ACTION_METHODOLOGIES.md` | 16,427 | 2026-12-11 (no; header note added 2026-12-17) | PM1 | pass_with_fixes (`ff61d46`) | Pivot dealing ranges contain the close on 62-70% of bars [PM1]; schools add no directional information (E2 0/64, E16 0/59). |
+| 05 | `05_QUANTITATIVE_MATHEMATICS.md` | 16,679 | 2026-12-12 (yes, added at verify) | QM1-QM4 | pass_with_fixes (`0aa9d8f`) | p₀ is within 1.8 pp on average on 1m, 5m and BTC 1h at every grid H and 5-6 pp low on CME 1h [QM1]; F-53's interval covers ≥ 0.933 in its domain [QM3]. |
+| 06 | `06_VOLATILITY_REGIME_RESEARCH.md` | 12,853 | 2026-12-11 (no; header note added 2026-12-17) | VR1 | pass_with_fixes (`d5df0a2`) | Intraday, vState and the cone tercile g are different objects (ρ 0.42-0.81 on 5m); lvr is 35-77% time of day on CME 5m [VR1]. |
 | 07 | `07_FORECASTING_AND_MODELLING.md` | 17,280 | 2026-12-16 (yes) | MD1 | pass_with_fixes (`18fd200`) | OE50's prior weight is worth 50/deff independent outcomes; a deff-scaled arm costs 0.08-0.37% vs 1.7-3.2% at deff 10 [MD1 Part 3]. |
 | 08 | `08_FUTURES_EXECUTION_AND_RISK.md` | 14,537 | 2026-12-16 (yes) | FE1, FE2 | pass_with_fixes (`18fd200`) | Without a roll detector, a roll shows only as a GAP above 4·A [FE1]; most of the cost and risk engine content is history under R-106. |
 | 09 | `09_PINE_SCRIPT_ENGINEERING.md` | 15,556 | 2026-12-16 (yes) | PE1 | pass_with_fixes (`27eb255`) | At S11 the file has 6,184 lines (4,440 of code), against ARCH §16.5's whole-build estimate of 3,600-4,000 [PE1 B1]; R7's intrabar coverage depends on `calc_bars_count` [manual, agent 09 §7 H]. |
@@ -113,7 +113,8 @@ Where the verdicts come from:
 - Agents 01 and 10: their verify pass's structured result in the run's agent transcript; the journal has no line for
   that pair yet. Their commits are `0930d78` and `91619ea`.
 
-The verifiers' residuals that bear on this synthesis are carried into §4.11, §5 and §6.
+The verifiers' residuals that bear on this synthesis are carried into §4.11, §5 and §6, and those found missing by the
+2026-12-17 completeness pass into §6.1. Word counts in this table are as of that pass (`wc -w`).
 
 ---
 
@@ -247,7 +248,7 @@ Status codes:
 | 04-C10 | Clock in the reach level | OFF / atlas 00 MTH-5; ledger 125 | ARCH A-8 | R (A4); RT-7 decides on fresh data (Q-08) |
 | 04-C11 | Structural quality score | EXCLUDE as a score / spec ∞ §5.4 asks for one | ARCH (ledger 29) | R. Met as a set of attributes, not a composite |
 | 04-C12 | Sweep-and-reclaim reversal | one descriptive positive: E2 C2 BALANCED gross +0.349 R [0.060, 0.644], n 325 / E2's own pre-registered rule fails | E2's rule; ARCH (ledger 159) | O-Q (replication, Q-17) |
-| 04-C13 | Bulkowski partial rise/decline range | atlas 00 (corrected by its R10): 57-91% / KB09 §0 row 6: 74-91% | atlas 00 | O-D for KB09's owner. No decision changes |
+| 04-C13 | Bulkowski partial rise/decline range | atlas 00 (corrected by its R10): 57-91% / KB09 §0 row 6: 74-91% | atlas 00 | O-D for KB09's owner. No decision changes. Found already done (§6.1) |
 | 04-C14 | Prior value centre target | RESEARCH / atlas 00 §3.7, study CL-4: INCLUDE-OPTIONAL | ARCH (not built) | O-Q (Q-18) |
 | 04-C15 | Projection fallback, leg-reach readout | not in ARCH or DOL / atlas 00 §3.7 | ARCH (not built) | O-Q (Q-18) |
 
@@ -375,7 +376,7 @@ or where only reading them side by side shows a gap.
 | X3 | **p₀'s error depends on how it is conditioned.** Agent 05: within 1.8 pp on average on 1m, 5m and BTC 1h; 5-6 pp low on CME 1h [QM1]. Agent 03: at the 0.5 boundary, realised 0.449-0.492 at H = 5 [LD1]. Agent 10: the error grows with distance under fat-tailed scales [RA4]. E4's summary: "within 1-6 pp". | 03, 05, 10; E4 | Not contradictory: an average over every-bar fixed distances, a value at one boundary and a curve by distance are different summaries of one error surface. The VP reports should split by distance and, on CME 1h, by UTC hour. | MATH F-28 (formula); E4/ARCH (numbers) | O-P (V-9, EP-16); O-Q (Q-02) |
 | X4 | **Draw Score wording.** Agents 02 (D1), 03 (D6), 04 (D13) and 10 (G1, G2, F5, D1, D2) converge: DS is a distance rank in the NONE cell, and "liquidity" must not imply depth or attraction. ARCH §8.4 already defines DS as an order statistic and DOL §7.1 bans "pull/attract". What is still open is the wording of ledger claim 1, VP §6.2 and the S17 DS explanation. | 02, 03, 04, 10 | Agreement in substance (A5); wording proposals routed. | ledger (wording); ARCH §8.4 | O-P (EP-3, EP-4, V-1) |
 | X5 | **Roll.** Agents 01 (D1) and 08 (D1) agree that ARCH governs. Agent 08 adds that ARCH's sentence "Pine exposes no historical roll marker" is true of `syminfo` but not of a back-adjusted twin request. Agent 08's verifier adds that whether a data-quality text should carry "use a back-adjusted chart" is an ARCH decision. | 01, 08 | Agreement; one wording precision and one open architect question. | ARCH A-34 | O-P (EP-15) |
-| X6 | **Impact wording.** Agents 02 (D7) and 08 (D12) agree: replace "assumed negligible" with "not modelled". Atlas 16 is frozen; KB21 §4 still says "assumed negligible". | 02, 08; KB21 | The atlas stays as written; KB21's owner changes §4; the user guide says "unknown". | ARCH (no term) | O-D (EP-17) |
+| X6 | **Impact wording.** Agents 02 (D7) and 08 (D12) agree: replace "assumed negligible" with "not modelled". Atlas 16 is frozen; KB21 §4 still says "assumed negligible" (changed 2026-12-17; §6.1). | 02, 08; KB21 | The atlas stays as written; KB21's owner changes §4; the user guide says "unknown". | ARCH (no term) | O-D (EP-17) |
 | X7 | **Thin-session multiplier.** Agents 02 (D6) and 08 (D9) agree on the facts. | 02, 08 | Moot for the engine; user-guide cost fact. | R-106 | M |
 | X8 | **Two decision tables name a removed module as the owner of a kept rule.** Agent 02 says "Shock flag TR ≥ 3·A CORE (permission) M09 → M23"; agent 03 says "sweep subtypes as direction: never (M23)". | 02, 03; R-106 | The rules stand (the shock is a reason code; no direction from sweeps); the module is gone. | R-106 | R |
 | X9 | **OE50 on a broken base.** Agents 05 (D8) and 07 (D12) both call the E4-vs-R8-G conflict open. Agent 07 adds MD1's L4 reading and a deff-scaled arm. | 05, 07 | Consistent; one Phase 6 test settles it. | ARCH (OE50 ON) | O-Q (Q-04; V-11) |
@@ -386,7 +387,7 @@ or where only reading them side by side shows a gap.
 | X14 | **Pine documentation mirror.** Agent 09 and KB34 cite line numbers in a Pine v6 docs mirror held in a session scratchpad, not in the repository. | 09; KB34 | Line citations resolve today but are not durable. Either commit a pointer to a public source with the retrieval date, or cite page titles and headings. | — | O-D |
 | X15 | **Class 8's default after R-106.** Agent 10 (D3, F11) measured the S11 interim layer announcing a new target on 31.3-31.5 of every 100 bars. VP DEV-58 measured R-106's class 8 with rules R1 + R2 on the simulator: 0.280 fires per bar on NQ 1h and 0.197 on ES 5m, with 233 and 258 shown targets never announced. ARCH R-106 sets class 8 ON by the user's choice. | 10; ARCH R-106; VP DEV-58 | Not a disagreement between agents; the user decides at checkpoint 2. | the user (R-106) | O-P (EP-5) |
 | X16 | **Volatility-only block budget.** Agent 06 decision 14 asks for the EXPANDED/shock block budget (32-35% on 5m, 45-51% on 1h at H = 60 [VR1]) to be reported next to marker rates. | 06; R-106 | No markers remain, so the report has no subject. | R-106 | M |
-| X17 | **KB text with no engine consumer after R-106.** KB15 §5 and KB20 §8 (verifier residual); agent 05 §4 (break-even and tie bias); the cost, fill, risk and signal-machine parts of KB21, KB22 and KB31. These three were written before R-106 and carry no R-106 note (§8 check 3 applied to the KB). KB22's trade-through and hit definitions still serve O1. | KB15, KB20, KB21, KB22, KB31; agent 05 | Kept as research. A later editorial pass may shorten them or add an R-106 header note. None of them governs the engine. | R-106 | O-D |
+| X17 | **KB text with no engine consumer after R-106.** KB15 §5 and KB20 §8 (verifier residual); agent 05 §4 (break-even and tie bias); the cost, fill, risk and signal-machine parts of KB21, KB22 and KB31. These three were written before R-106 and carry no R-106 note (§8 check 3 applied to the KB; a header note was added 2026-12-17, §6.1). KB22's trade-through and hit definitions still serve O1. | KB15, KB20, KB21, KB22, KB31; agent 05 | Kept as research. A later editorial pass may shorten them or add an R-106 header note. None of them governs the engine. | R-106 | O-D |
 | X18 | **Pre-R-106 wording in build-workflow files.** `COMPILE_FEEDBACK.md` says checkpoint 2 is after S14; the `lint_apex.sh` header says L-WORDS "on = 15". | KB34-39 verifier; BUILD_PLAN S16 | BUILD_PLAN S16 governs (checkpoint 2 at S16; L-WORDS blocking at `--step 16`). This workflow may not edit those files; the build workflow owns them. | BUILD_PLAN | O-D (build workflow) |
 | X19 | **RVOL slot definition.** The verifier of KB03/KB22/KB11 found that ARCH R-33 uses 30-minute home-zone slots while atlas 08 and E10 use per-bar slots, and asked that the architecture owner decide. | KB11; ARCH R-33; atlas 08; E10 | ARCH governs the engine (R-33). The research numbers in KB11 and E10 are on per-bar slots and must be quoted as such. | ARCH R-33 | O-D (architect) |
 
@@ -521,6 +522,42 @@ None of these blocks the build. Each names what would settle it. Level-5 items r
 | Q-24 | Directional delayed-feed thresholds (90 s vs Δ + 60 s) | The feed subsystem's wording only | A live measurement | 02 D4 |
 | Q-25 | Whether descriptor metadata (`syminfo`) matches exchange specifications; COT timing on TradingView | 𝒞, presets and wFeed | KB01 IN-X01, PT-X01 | 01 U4, U7 |
 
+### 6.1 Completeness pass, 2026-12-17: what it changed and what stays open
+
+A completeness critic re-read the knowledge base and the ten deliverables after this document was written. It counted
+the A-K slots of every topic, searched every document for E1-E17 and K1-K8 citations, re-ran all 17 KB check scripts
+(each output identical to the saved `.out.txt`; `08_ICT_AND_SMC/checks/i2_pd_horizon_rebaseline.py` needs
+`--data-root` pointing at the session copy of the study data) and the four inventory scripts, and verified the flagged
+external citations by generic web searches. The §4 status codes and the §8 counts are left as measured before the pass;
+the tables below say what changed.
+
+**Changed by the pass (documentation only; no number and no engine rule changed):**
+
+| Item | Change | Where |
+|---|---|---|
+| X6 (02-D7, 08-D12) | Impact is "not modelled", with MS2's 0.25-1.57 × half-spread (L4); "assumed negligible" withdrawn. Atlas 16 stays frozen | KB21 §4 |
+| X17, §3, §8 check 3 | An R-106 header note in the 31 documents that named M19, M22, M23 or BUY/SELL without mentioning R-106: agents 02, 03, 04, 06 and KB01-KB03, KB05-KB13, KB16-KB18, KB21-KB32. The frozen Phase 4 drafts were not edited | each header |
+| 04-C13 | Already done before this document: KB09 §0 row 6 has read 57-91% since `5a4d79a` (2026-12-12). Nothing to change | KB09 |
+| 01-D7 | KB04's roll-free slope 0.743 [0.701, 0.774] (n 58) now sits next to the pre-registered 0.710 | KB26 §0 row 3; §5 E |
+| X13 (part) | Osler (2000) annotated: FRBNY Economic Policy Review is a Federal Reserve research publication, not an academic refereed journal. The KB-wide audit of the [PR] tag stays open | KB07 §14; agent 03 |
+| Citations | 18 classics search-verified (venue, volume, pages): Wilson, Kish, Newey-West, Hansen-Hodrick, Harvey-Leybourne-Newbold, Clark-West, Efron, Künsch, Politis-Romano, Holm, Benjamini-Hochberg, Benjamini-Yekutieli, Hampel, Rousseeuw-Croux, Hosking (secondary records only), Hill, Cont, López de Prado. Andersen & Bondarenko (2014) DOI confirmed; Bouchaud, Farmer & Lillo's venue is a chapter of *Handbook of Financial Markets: Dynamics and Evolution* | KB14 §16; agent 05; agent 02; KB03 |
+| KB07 §14 | Six references never cited in the body are marked as background | KB07 |
+| A-K gaps | KB01 §7 (commodities) and §8 (crypto) lacked an I slot; added as pointers to KB25 §14 and KB27 §13. KB13 §9 J now says ARCH carries no "EXTENDED" descriptor | KB01; KB13 |
+| KB38 | The deviation range reads DEV-1…DEV-58 | KB38 |
+
+**Verifier residuals not carried in §4-§6 (owner in the last column):**
+
+| # | Residual | Source | Owner |
+|---|---|---|---|
+| CR-1 | Volume: no time hold-out for breakout volume; ES VWAP band coverage not measured; `ta.vwap` parity and `array.median`'s na behaviour not checked in Pine | KB11 verifier | VP owner (Phase 6); Pine engineer |
+| CR-2 | F-34's per-chart σ scale: PM1 needs 0.77-1.23 by chart, fitted in sample; a prequential per-chart scale is untested | agent 04 §16 item 6; its verifier | VP owner (Phase 6) |
+| CR-3 | VR1 did not run 15m, so the RESEARCH cell's own timeframe is bracketed by 5m and 1h, not measured | agent 06 verifier | VP owner |
+| CR-4 | Agent 05 §7 C ("blocks ≥ 4H") holds at the default W_cal; a user-set W_cal below the default was not checked because ARCH's input semantics are ambiguous | agent 05 verifier | Architect |
+| CR-5 | The LD checks' scan roots lie outside DATA_TOUCH's audit scope | agent 03 verifier | DATA_TOUCH (VP-0b) owner |
+| CR-6 | Citations still resting on earlier verification or search summaries: Lee & Ready wording (withdrawn); Huth & Abergel's venue (citing lists only); Chordia et al. (2005) table not read; Kupiec's issue number; Diebold-Mariano's last page (253-263 vs 253-265); Kurth et al. (2026) break year and Sharpe figures; Marshall, Cahan & Cahan (2008) [unverified]; Ge & Liu (2026) authors; the arXiv and SSRN items confirmed through search results only; the Gu, Kelly & Xiu figure; Bouchaud, Farmer & Lillo's pages; Kish's 1965 publisher from library records | KB verifiers; this pass | KB owners (next citation pass) |
+| CR-7 | `i2_pd_horizon_rebaseline.py` and other study-data checks read files kept in the session scratchpad, not in the repository; like the Pine docs mirror (X14) they reproduce only where that copy exists | this pass | KB owners |
+| CR-8 | X1 was never run at marker geometries | agent 02 verifier | None: moot under R-106 |
+
 ---
 
 ## 7. What stays the same
@@ -542,6 +579,7 @@ All were run from the repository root on 2026-12-17. None reads market data.
    found 14 verify items, all `pass_with_fixes`, covering agents 02-09 and the six KB writer groups. Agents 01 and 10
    came from their verify pass's structured result, with commits `0930d78` and `91619ea`.
 3. **R-106 awareness.** `grep -c "R-106"` per deliverable: agents 02, 03, 04 and 06 return 0; the others return 14-43.
+   (Measured before the 2026-12-17 completeness pass, which added an R-106 header note to those four; §6.1.)
 4. **BUILD_PLAN.** Cards S12 and S16-S20 were read as of 2026-12-17.
    - S12's "Remove" holds the v2 accuracy ledger.
    - S16 switches L-WORDS on as blocking.

@@ -5,7 +5,7 @@ APEX ∞ knowledge base, folder 38. Role: knowledge-base writer, Phase 3b. Key: 
 | Header item | Value |
 |---|---|
 | Governing spec parts | `dev-notes/brief/APEX_INFINITY_SPEC.md` Part XXI §29 (red-team tests and the failure protocol: reproduce, document, root cause, fix, re-test, record the limitation), Part XVIII §26 (repaint), Part XI §19.2 (repeated-signal suppression, duplicate prevention), Part XIX §27 and Part XX §28 (data and validation standard), Part XXIV §32 (audit every v2 feature for unreliable assumptions, repainting risks, visual and performance problems), Part XXX §38 ("Are all failure conditions documented?", "Do not defend an implementation simply because you spent time developing it") |
-| Governing engine docs | `apex/APEX_ARCHITECTURE.md` (ARCH) §20 errata A-1…A-45 and §20.2 rulings R-1…R-106, §23.1 risks R-1…R-15; `33_VALIDATION/VALIDATION_PLAN.md` (VP) §4.2 X-assertions, §4.9 failure protocol, Deviations DEV-1…DEV-56; `36_APEX_ARCHITECTURE/BUILD_PLAN.md` §1 step gate |
+| Governing engine docs | `apex/APEX_ARCHITECTURE.md` (ARCH) §20 errata A-1…A-45 and §20.2 rulings R-1…R-106, §23.1 risks R-1…R-15; `33_VALIDATION/VALIDATION_PLAN.md` (VP) §4.2 X-assertions, §4.9 failure protocol, Deviations DEV-1…DEV-58 (DEV-57 and DEV-58, the R-106 follow-up deviations, were added after this document was written); `36_APEX_ARCHITECTURE/BUILD_PLAN.md` §1 step gate |
 | Companion docs | `dev-notes/runs/overhaul-r1-findings.md` (the DOL v2 audit, 49 findings); `apex/research/experiments/E13_stress_suite.md` (E13, FM1-FM10); `apex/research/OFFLINE_TOOLCHAIN.md` (OT: harness defects H-1…H-20, parity register R-1…R-13); `apex/APEX_TESTS/phase5/STEP_LOG.md` (build failures and rulings); KB 34 `PINE_SCRIPT_V6.md`, KB 37 `EXPERIMENTS.md`, KB 39 `FINAL_AUDIT.md` |
 | Status | Phase 5 has gated S0-S11; Phase 6 has not started, so `apex/APEX_TESTS/phase6/FAILURES.md` (VP §4.9) does not exist yet [C39-1]. This document records failures found **before** Phase 6 and the rules they produced; Phase 6 failures will land in FAILURES.md |
 
@@ -353,7 +353,7 @@ What passed: C1 (50/50), C8 tick-size invariance (exact on identical tick geomet
 
 **H. Failure.** The strongest residual: the Phase 6 "fresh data" for CME is about 13 trading days of MES/MNQ 1m (VP AI-V8), so a CME "BEATS" verdict cannot be confirmed in Phase 6.
 
-**I. Validation.** VP is frozen by hash (re-verified by C39-1), and every change after the freeze is a numbered deviation (DEV-1…DEV-56).
+**I. Validation.** VP is frozen by hash (re-verified by C39-1), and every change after the freeze is a numbered deviation (DEV-1…DEV-58 as of 2026-12-17).
 
 **J. APEX integration.** Governs M21 and M26 indirectly; mainly governs what the Phase 7 documents may claim.
 

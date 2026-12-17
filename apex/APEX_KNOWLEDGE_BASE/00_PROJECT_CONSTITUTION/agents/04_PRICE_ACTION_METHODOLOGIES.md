@@ -1,5 +1,13 @@
 # 04 Price-action methodologies: ICT, SMC, Wyckoff, auction theory and classical price action, agent synthesis
 
+> **R-106 note (added 2026-12-17, Phase 3b completeness pass).** This document predates the user decision of
+> 2026-12-16 recorded as ARCH §20.2 R-106: BUY/SELL is removed completely. M19 Setup Engine, M22 Risk Assessment
+> and M23 Signal Engine are not built, BUILD_PLAN S13-S15 are removed, and the default chart shows the DOL target
+> only. Wherever this text treats setups, signal markers, stops, costs or fills for trades, trade ledgers, risk
+> panels or those three modules as engine design, read it as research and history; R-106 governs. Its measurements
+> are unchanged.
+> `00_LEAD_ARCHITECT_SYNTHESIS.md` §3 lists the rows of this deliverable that R-106 turned into history.
+
 - **Role:** Agent 4, ICT, SMC, Wyckoff and Auction Specialist (spec ∞ Part XXII §30).
 - **Phase:** 3b. **Date:** 2026-12-11.
 - **Status:** knowledge document. The architecture (`apex/APEX_ARCHITECTURE.md`, "ARCH") governs the engine; its
