@@ -419,7 +419,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 
 ### S12 · M21 Calibration: probes, block ring, OE50, gate; v2 ledger removal (≈ 600)
 
-- **Read:** ARCH §10 (whole), §3.3 edge E-1, §15 rule 12, §20.2 R-89, R-103…R-106; BUILD_PLAN §2 "R-106 dead-code register".
+- **Read:** ARCH §10 (whole), §3.3 edge E-1, §13.6 (the Reach note), §15 rule 12, §20.2 R-89, R-103…R-106; DOL §10.4-§10.5; BUILD_PLAN §2 "R-106 dead-code register".
 - **R-106 (2026-12-16):** the scope is unchanged. Every item below was checked against the user decision, and none is marker-only. The step also takes the v2 accuracy-ledger removal from S15 (removed), together with the dead helpers of the register.
 - **Rulings 2026-12-11:** one gate per H on the O5 window; clause (f) grades the role-1 subset; O1 reads the O5 shift (ARCH §20.2 R-89). The ref_s12 readings in R-89 are adopted: n_b and deff of the last gate evaluation; the probe window bar₀ + 1…bar₀ + H; clause (e) on M09's Phase A tercile of bar t.
 - **Rulings 2026-12-12** (ARCH §20.2 R-103, R-104, R-105; VALIDATION_PLAN DEV-55): tools only, no `.pine` change. This lands before **S16's** milestone, which reads the ring class.
@@ -458,7 +458,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **OE50:** shifts with m = 50 and the weighted PAV (weights 50 + n_b) applied to the seven shifts (ARCH §10.3); `pDisp`.
 - **Drift audit:** S₀ and V₀.
 - **The gate** (one per H, on the O5 window; R-89):
-  - clauses (a)-(g) and the off-hysteresis;
+  - clauses (a)-(f) and the off-hysteresis, which give `k4On`. Clause (g) is evaluated per bucket (`k4G`, Interfaces below): it grades the displayed target, so it enters only the Reach values, never `k4On` (ref_s12 `evaluate_gate` / `clause_g`; SUT-R `sutr_calibration` AC-5);
   - deff;
   - the normal-mixture CS u(v) (ρ = 10, α = 0.05);
   - the binned logistic slope (20 logit bins, IRLS every 50 bars);
@@ -470,7 +470,13 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - **the v2 accuracy ledger** (from S15, R-106): `type Trial`; `openT` and its `for t in openT` edge updates in M04's re-anchor and M07's void merge; the arrays `stN`, `stK`, `stBars`, `stMae`, `ttHit`, `maeHit`, `roll50`, `dHit`; `f_openTrial`, `f_step`, `f_book`; engine steps "2 · grade open ledger records" and "20 · ledger"; the inputs `useLedger` and `warmup` and the group "Accuracy Engine"; `hitOut` and the plot "Ledger hit rate [R]";
   - the no-caller helpers `f_pot`, `f_expPhi` and `f_wilson`. Keep `f_wilsonZ` (M20) and `f_race` (called by `f_raceH`). `f_logit` and `f_sigm` stay only if this step's IRLS calls them.
   - `f_invalidation` stays until S17 (its last caller is the v2 renderer). The bounded random-level baseline returns in S19.
-- **Interfaces:** `pDisp*`; `k4On`; `k4Half` (the interval); gate clause states (bools); `oeShift[7]`; `driftFired`; `calN`, `calDeff`.
+- **Interfaces** (the Reach values are named here so that S16b's probe, S17's data window and both labels read one value; added 2026-12-17, round 3, V2-M4):
+  - `pDispUp`, `pDispDn`: built at S10 (L5778-5779, through `f_pDisp` at L4733-4734) as clamp(pPrior(T±) + `f_shift`(b(d̃±)), 0.01, 0.99), with b(d̃±) = `f_bucket(f_dt(m17.dUp))` / `f_bucket(f_dt(m17.dDn))` (ARCH §10.3; the O5 shift of bucket b(d̃), R-20, R-89). S12 changes only `f_shift`'s body (stub L4717-4718), so these lines become the OE50 values without an edit;
+  - `k4On`: the one gate per H (R-89), clauses (a)-(f) with the off-hysteresis. `f_isK4()` returns it (stub L4720-4721), and data-window plot 18 "K4 gate on" exports it (R-49);
+  - `k4G`: clause (g) per bucket b = 1…7, n_b/deff ≥ 150 with n_b and deff of the last gate evaluation (ARCH §10.5 (g); R-89);
+  - **`reachUp`, `reachDn`, the Reach values** (data-window plots 9-10, ARCH §13.6): `reachUp` = `pDispUp` when T₊ exists, `k4On` holds and `k4G` holds for b(d̃₊); otherwise na. `reachDn` is the same with T₋, `pDispDn` and b(d̃₋). This is DOL §10.4's rule ("a K4 number is shown for candidate i only when the gate is ON and clause (g) holds for b(d̃_i)") and SUT-R's `sutr_engine._reach` (record fields `reachUp` / `reachDn`, ECR-1), so no formula is new here. They are computed at global scope beside `pDispUp` / `pDispDn` on every bar, from the state of the last engine bar (held on the unconfirmed bar, ARCH §4.3 V5). They are never K3: a K3 value is never exported as a number (ARCH §13.6);
+  - `k4HalfUp`, `k4HalfDn`: the interval of MATH F-53, max(0.05, 1.96·√(deff·p(1 − p)/n_b)), with p the side's Reach value, n_b of its bucket and deff, both of the last gate evaluation (SUT-R AC-4); na where the Reach value is na;
+  - gate clause states (bools); `oeShift[7]`; `driftFired`; `calN`, `calDeff`.
 - **Acceptance:**
   - G1-G6. The plot count is ≤ 64 with ≤ 42 transient parity plots (R-106). Transient plots are listed by name.
   - **behavioural:**
@@ -646,8 +652,8 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - a class that fired on 3 of the previous 4 engine bars does not fire on this one, so no class fires on 4 of 5 consecutive bars (X-ALERT);
   - class 8 defers a held-back change (class table). Classes 9-15 are events of their bar: a held-back event is not sent later (it would sit on the wrong bar, VP-R6), is counted per class and is flagged in the probe's held mask. "Reached ✓", the ghosts and every other display read the events, never the scope rules;
   - the flags carry the rules, so the bundled `alert()` and the `alertcondition`s agree; the ⑨ toggles only choose which flags enter the bundle.
-- **Toggles:** group ⑨, one per class plus the provisional sweep. They gate the bundled `alert()` only.
-- **Opt-in provisional sweep:** `alert()` only, `alert.freq_once_per_bar`, monotone, the displayed target only, message prefix "PROVISIONAL". Its input is in ⑪.
+- **Toggles:** group ⑨ holds exactly 8 toggles, one per class 8-15 (ARCH §17.5 R-106 note: "⑨ Alerts (8): classes 8-15"). They gate the bundled `alert()` only. The provisional sweep keeps its existing ⑪ input `provSweep` (L831, "Provisional Sweep Tag and Alert", group `G_ADV`): it gets no ⑨ toggle and does not move, so ⑪ stays at 8 ("⑪ Advanced (8) unchanged"; corrected 2026-12-17, round 3, V2-M5).
+- **Opt-in provisional sweep:** `alert()` only, `alert.freq_once_per_bar`, monotone, the displayed target only, message prefix "PROVISIONAL". Its only input is the existing ⑪ `provSweep` (L831).
 - **Remove** (dead-code register):
   - the v2 alertconditions and v2 `alert()` calls. `newIfvgEvent` and `sweepAlert` become the class 15 and 9 flags; class 8 is rebuilt on the shown (side, key) (class table), and `annNow`, `annPend`, `lastAnnId` and `newDolEvent` go (register); `sweepAlert` is restricted to the destinations 7, 8 and 12 and loses its `bestLv.id == lastAnnId` gate (a Z4 crop no longer fires; this settles the S8 residual "DOL Target Swept fires on every partial crop");
   - `evEntry1`, `evEntry2`, `evPack`, `evInH` and `f_evInH` (L2141-2151; its only caller feeds `evPack`).
@@ -673,7 +679,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Tools work (S16b, never the `.pine`):**
   - the probe adds `leadSide`, `czCh`, `czChSide` and M17's priors `pUp`/`pDn` (the values `leadSide` compares);
   - the probe adds the M20 fields of R-106 item 8: the status code, q10H/q50H/q90H, M_Hg, EM_H, the three k = H ring sizes, the coverage counts and FQS (packed as the S11 plots pack them, or unpacked), named in the tools README's probe export contract (S20 moves the titles into `contracts/apex.json`);
-  - the probe adds M21's K4 gate state (O1 at H) and the two Reach values, so the milestone can report them;
+  - the probe adds M21's K4 gate state `k4On` (O1 at H) and the two Reach values `reachUp` / `reachDn` (S12 interfaces: `pDispUp` / `pDispDn` while `k4On` and clause (g) hold for the side's bucket, else na), so the milestone can report them;
   - the probe adds `dqCode` (R-106 item 12), M09's `slotMin` (the counter in the volatility words) and, per side, M06's selected destination `selTo` with a flag for `selRank` not na, and the shown target's trade-through destination (`bestToUp` / `bestToDn` on the shown side; 0 when none), for the class 9-14 checks below;
   - the probe adds the bar's alert class bitmask (VALIDATION_PLAN §1.3), class 8's announced (side, key) and the per-class held mask of the scope rules (DEV-58);
   - `t5/mk_controls.py` builds PC-CZ1: the hold length reads `bar_index` parity, 2 or 3 bars. T5 pairs the whole-file run with each later start, and only the skip 1,009 changes `bar_index` parity, so PC-CZ1 must FAIL on the (full, skip 1,009) pair of both whole files; the (full, 250) and (full, 1,000) pairs are expected not to detect it, and the gate log records that;
@@ -722,7 +728,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - **one persistent label** at x0 + 20 (setters; built from the last confirmed engine bar, ARCH §4.3):
     - line 1: "DOL ▲ <name>" or "DOL ▼ <name>";
     - line 2: "<d> ATR [L2] · DS <n> (rank) [K2·L4]", or "DS — (rank warms up)";
-    - line 3, only while `k4On` for O1 at H: "PoT(<H>) <p> ±<h> [K4·L4]" via `f_fmtProb`;
+    - line 3, only while `k4On` for O1 at H: "PoT(<H>) <p> ±<h> [K4·L4]" via `f_fmtProb`, with <p> the shown side's Reach value (`reachUp` or `reachDn`, S12 interfaces) and <h> its `k4HalfUp` / `k4HalfDn`. While that value is na (clause (g) fails for its bucket, DOL §10.4) there is no line 3;
     - "Reached ✓ [L1]" for 3 engine bars after the shown target is reached by R-106 item 6's class-9 rule (R-90's "✓" rule: a point level's first one-tick trade-through, or a zone filled to its midpoint; a Z4 crop is not reached);
     - "live · provisional" only with the opt-in tag;
     - a data-quality line only when the worst subsystem of R-106 item 12 is not OK, in the chip's words ("○ warming 412/513 [L1]", "◐ event risk unknown [L1]");
@@ -763,7 +769,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Data window, final: 14 typed plots** (ARCH §13.6 as amended by R-106):
   - `DOL side −1/0/+1 [K2·L4]` (added in S16);
   - Target ▲/▼ price; Dist ▲/▼ ATR; Draw Score ▲/▼;
-  - Reach ▲/▼ H [K4·L4, na until calibrated];
+  - Reach ▲/▼ H [K4·L4, na until calibrated]: the S12 interface values `reachUp` / `reachDn`, plotted as they are (ARCH §13.6 plots 9-10; never K3);
   - Range q10/q90 at H (pooled in U0, R-36);
   - Range coverage [R];
   - Vol percentile (the engine value, held on the unconfirmed bar);
@@ -797,7 +803,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - **behavioural:**
     - **the default chart is the DOL only.** With default inputs on NQ 1h, ES 5m (8,000 bars), BTC 1h (8,000 bars) and GC 1h, the objects alive at the end are exactly 1 line or 1 box for the shown target plus 1 label, or only the grey no-target label. There is no table and no polyline (`--drawings`);
     - the shown side equals `DOL side` on every bar, and a Python replay of R-19 from the probe's `leadSide` and target presence reproduces it (the replay reads `leadSide` and never recomputes it from distances; R-106 item 9);
-    - the label's lines (side, name, d to 1 decimal, DS n, line 3 only while `k4On`) equal a Python rebuild from the exported plots on every bar of a 3,000-bar window (harness label dump);
+    - the label's lines (side, name, d to 1 decimal, DS n, line 3 only while the shown side's Reach plot is not na) equal a Python rebuild from the exported plots on every bar of a 3,000-bar window (harness label dump);
     - switching each ② toggle that has a renderer at S17 (other-side target, forward path, cone, bias table, liquidity map, ghosts, and the imbalance toggle with iFVG boxes only) on adds only its own objects, within the ARCH §16.3 caps (R-106: ≈ 76 / 41 / 54 / 2). Path and cone objects exist only with their toggles on, and are always grey; the end label exists while either is on, with the path line exactly while the path is on and the cone line exactly while the cone is on. The session-level, HTF-level and structure-label toggles, and the imbalance toggle with its FVG and OB boxes, get the same test at S18, when Detailed's renderers land;
     - a string scan finds R-94's sentence in every target tooltip, the zone sentence exactly on zone targets, the 7a sentence exactly while the provisional tag shows, §9.2's sentence in the end label's tooltip exactly while the cone is drawn, the cap note exactly while the cone is drawn with `coneCap` ≠ `CAP_NONE` (a fixture on a capped timeframe and horizon), and no "colour = live qualified state" anywhere;
     - on the alert records of the same runs, every class 9 bar is a bar where the label gains "Reached ✓", and the reverse, except the bars where the probe's held mask holds class 9 back (DEV-58);
@@ -819,7 +825,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Read:** ARCH §13.2 (with the R-106 notes), §13.1 (Detailed), §13.4, §8.5, §9.3; ARCH §20.2 R-19, R-54, R-63, R-69, R-73, R-74, R-90, R-94, R-106 items 5, 7 and 12.
 - **Classic preset** (Look = Classic DOL look; a dominant switch, with the toggles it overrides greyed by `active`):
   - the "Timeframe | Bias" table at top right: style rows; BULLISH / BEARISH / NEUTRAL / N/A; "structure state, not a forecast" tooltips;
-  - ONE neon zone on the shown DOL (`dolLv`, R-19; there is no scenario branch): the five-line glow (core transparency 10), the dashed tether, and the label "Target: <type>" / "Draw Score n (rank)", with "PoT(H): xx% ±yy" via `f_fmtProb` only while `k4On`, and "Swept ✓" on R-106 item 6's class-9 rule (R-90's "✓" rule: the same bar as class 9 and Clean's "Reached ✓"; a Z4 crop is not swept);
+  - ONE neon zone on the shown DOL (`dolLv`, R-19; there is no scenario branch): the five-line glow (core transparency 10), the dashed tether, and the label "Target: <type>" / "Draw Score n (rank)", with "PoT(H): xx% ±yy" via `f_fmtProb` only while `k4On` and the shown side's Reach value (`reachUp` / `reachDn`, with `k4HalfUp` / `k4HalfDn`; S12 interfaces) is not na, and "Swept ✓" on R-106 item 6's class-9 rule (R-90's "✓" rule: the same bar as class 9 and Clean's "Reached ✓"; a Z4 crop is not swept);
   - the iFVG #00B478 boxes (max 3), part of the old look;
   - calendar levels read R4/R5's `pdH`/`pdL`/`pwH`/`pwL` (R-54);
   - the APEX-look DOL line or box is hidden, because the zone replaces it.
