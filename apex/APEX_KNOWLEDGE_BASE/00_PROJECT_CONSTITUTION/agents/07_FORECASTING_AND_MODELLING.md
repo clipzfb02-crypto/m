@@ -11,8 +11,14 @@
   (machine learning, feature engineering, training versus deployment), §22 (feature registry) and §28 (validation),
   read as one modelling problem: what to predict, from which inputs, with which model, how to calibrate it, how to
   validate it, and what may run on the chart. Modules: M15 (feature registry), M17 (priors, ranking, Draw Score, race,
-  ETA), M18 (structure state, "not a forecast"), M20 (forecast cone), M21 (calibration), M23 (records) and M26
-  (diagnostics); M02, M09 and M16 where they supply the unit, the volatility state and the regime label.
+  ETA), M18 (structure state, "not a forecast"), M20 (forecast cone), M21 (calibration), M23 (records; **REMOVED by
+  R-106**) and M26 (diagnostics); M02, M09 and M16 where they supply the unit, the volatility state and the regime label.
+- **R-106 (ARCH §20.2, user decision 2026-12-16):** BUY/SELL is removed completely. M19 Setup, M22 Risk Assessment
+  and M23 Signal Engine are not built: no markers, scenario, setup score, O7 marker/mirror/placebo ledgers, R records
+  of markers, verdict (F-65 to F-67), stop, CRR, R:R or break-even. M20's path and cone are OFF by default and always
+  grey; the cone coverage readout is the only R number left. This document was written before R-106 was recorded
+  (verification note, 2026-12-17): its M19/M22/M23 mentions are kept for the record and marked **REMOVED by R-106**.
+  The modelling content (targets, priors, OE50, the gate, learners, validation, MD1) stands. ARCH governs.
 
 **How this relates to the topic documents.** The detail lives elsewhere; this document cites it and does not repeat it:
 - KB19 `19_MACHINE_LEARNING/MACHINE_LEARNING.md` **[KB19 §n]** owns the learner catalogue, the leakage traps measured
@@ -152,8 +158,8 @@ are predictable. So touch, first passage and magnitude carry skill, and directio
 | T4 magnitude | unconditional quantiles | per-H × tercile empirical quantiles (G2) | pinball skill ≥ 0.02 only at H ≥ 40 on 1h/15m | E17 T4 | U3 cone |
 | T4 magnitude (τ = 0.9) | unconditional quantile | quantile regression on the volatility state | OOS pinball −5.6 to −15.3 %, 6/6 series | KB16 Q3 via MATH §A5 | implemented as tercile-conditional empirical quantiles |
 | T5 path | zero-drift random walk | 99 drift components; shrinkage blend | none beats the RW; blend MAE 1.000 | E1 §4-§5, method g | flat path |
-| T6 trade | zero | every geometry rule | net R < 0 in 32/32 cells, CI below 0 in 22 | E17 T6 | R ledgers only |
-| Setup filter | no filter | E15 (c); 59 setup tests | 0/12; 0/59 | E15; E16 | tags only (M19) |
+| T6 trade | zero | every geometry rule | net R < 0 in 32/32 cells, CI below 0 in 22 | E17 T6 | R ledgers only (**REMOVED by R-106**: no ledgers are built; T6 is not shown) |
+| Setup filter | no filter | E15 (c); 59 setup tests | 0/12; 0/59 | E15; E16 | tags only (M19; **REMOVED by R-106**: no setup tags are built) |
 | Regime as predictor | no regime term | HMM states; regime rows | +0.01 % (HMM); ≤ 0.3 % (E4 §6.2) | E15; E4 | descriptive label only (M16) |
 
 ### E. Data
@@ -180,7 +186,8 @@ Any future drift component must pass E1 §11.9 (Holm-corrected pooled DM on the 
 the same sign in WF-dev, ≥ 2 % MAE gain). Any learned model must pass E15 A9 (§3 D).
 
 ### J. APEX integration
-M20 shows T4 and T5; M17/M21 handle T2 (K3 → K4) and M17 the T3 race (K3, Detailed/Debug only); M23 records T6 as R;
+M20 shows T4 and T5; M17/M21 handle T2 (K3 → K4) and M17 the T3 race (K3, Detailed/Debug only); M23 records T6 as R
+(**REMOVED by R-106**: no T6 record is built);
 M18 direction is **not used as a forecast, because no tested method has skill** (C-14). INCLUDE-CORE for the firewall.
 
 ### K. Sources
@@ -298,8 +305,10 @@ with stable coefficients and acceptable calibration, and keep it only if its mar
 - Forecast comparison: Diebold & Mariano (1995) with HAC variance; data-snooping control by White's reality check
   (2000) and Hansen's SPA (2005); the probability of backtest overfitting (Bailey et al. 2017) and the deflated Sharpe
   ratio (Bailey & López de Prado 2014) [PR; statuses in §16].
-- Sample size for validating a risk model: ≥ 100 events and ≥ 100 non-events before its calibration is assessed
-  (Collins et al. 2016 [PR, verified by study calib_ml per atlas 13 and KB19]).
+- Sample size for validating a risk model: a minimum of 100 events, ideally 200 or more, before its calibration is
+  assessed (Collins et al. 2016 [PR, verified by study calib_ml per atlas 13 and KB19; wording re-checked against the
+  abstract in the verification pass]). Atlas 13 §3.9 and §3.18 and KB19 apply it to both outcome classes (≥ 100
+  effective events and ≥ 100 effective non-events), which is the stricter, design reading the gate uses.
 
 ### C. Mechanism
 - On **direction**, estimation variance exceeds the signal for every learner (§1 D), so more flexible learners lose
@@ -656,7 +665,8 @@ fit, ≈ k/(2·n_eff) nats (KB19 §2 D6); Beta-Binomial shrinkage (MATH §A4); t
 4. **Atlas 13 [R8-G], "gated Platt costs 0.00-0.04 % on clean sets":** the gate shows the raw backbone until ≥ 200
    updates exist and the learner's cumulative log loss beats the raw by 1 nat. That acts as k = 0 until the error is
    large enough to show itself, which removes the "no error" cost (12 of 13 clean sets: the gate never opened);
-   ungated online Platt cost 0.57-1.79 % on the same sets.
+   ungated online Platt cost 0.57-1.79 % on the same sets (0.62-1.79 % with immediate updates, 0.57-1.66 % with
+   cohort-delayed updates; atlas 13 §0.3).
 5. **E15, "LR15's ≈ 1 % over HEUR2 is not worth 15 features":** with a few hundred to about a thousand independent
    training labels (KB19 §2 D3 puts two of E15's Test sets, ES_1h and NQL_1h, at ≈ 90-360; the training periods are
    longer), a 16-parameter model must remove a logit error of ≈ 0.25-0.8 before it pays in expectation (Part 2); its
@@ -825,8 +835,8 @@ the design period.
 
 ### F. Implementation
 Offline: `apexstats` (purge_embargo, walk_forward_splits, optimal_block_length, pbo_cscv, deflated_sharpe_from_trials),
-the harness, `check_apex.py`. On chart: M21's gate and drift audit (F-51), M23's three-way verdict (F-67), M26's
-readouts (ECE with its noise floor, Debug only). **No prequential ΔLL monitor is built**, because no fitted
+the harness, `check_apex.py`. On chart: M21's gate and drift audit (F-51), M23's three-way verdict (F-67; **REMOVED by
+R-106**), M26's readouts (ECE with its noise floor, Debug only). **No prequential ΔLL monitor is built**, because no fitted
 multi-feature model ships (§14 D7).
 
 ### G. Reliability
@@ -843,8 +853,9 @@ Simulation hygiene (VP §5 item 15: fixed seeds, disjoint tuning and confirmatio
 result (item 14); every dataset reported, including failures (item 11).
 
 ### J. APEX integration
-The offline harness is not a module; M21 (gate), M23 (verdict), M26 (readouts) carry the on-chart layer. Phase 6
-tests that bear on modelling: P6-P1, P6-P1b, P6-F1, P6-S1, VP-D4/AC-13, RT-5, RT-7, P6-M1 (kill rule).
+The offline harness is not a module; M21 (gate), M23 (verdict; **REMOVED by R-106**), M26 (readouts) carry the
+on-chart layer. Phase 6 tests that bear on modelling: P6-P1, P6-P1b, P6-F1, P6-S1, VP-D4/AC-13, RT-5, RT-7, P6-M1
+(kill rule; OUT OF SCOPE by R-106, ARCH §19.2, with P6-S1's marker-event, state, stop and CRR′ clauses).
 
 ### K. Sources
 [VP §2-§6]; [KB32 §2, §5, §6]; [KB19 §2 D1, §7]; [E5 R10]; [E15 D4]; Diebold & Mariano (1995); Newey & West (1987);
@@ -900,7 +911,9 @@ unit.
 **Output → type (ARCH §7.4, condensed):** marker = categorical L4 with R records; flat path = L4 scenario statement;
 cone bounds = L2; range coverage = R; target distance = L2; Draw Score = K2; reach = K3 → K4; first-touch geometry = K3
 (never on markers or alerts); structure state = categorical L4 "not a forecast"; regime = categorical L4 with an L2
-percentile; setup score = K1; forecast score FQS = K1; CRR, R:R, break-even = L2.
+percentile; setup score = K1; forecast score FQS = K1; CRR, R:R, break-even = L2. *(R-106: the marker, setup-score,
+CRR/R:R/break-even and marker-record rows are REMOVED (ARCH §7.4); the cone coverage readout is the only R number
+left.)*
 
 ### E. Data
 None needed for the definitions; [R8-G] and P6-P1 measure how often K4 is earned and how often it is wrong.
@@ -925,7 +938,7 @@ VP §3.3 honesty and typing tests; atlas 13's static audit (0 untyped percentage
 
 ### J. APEX integration
 M25 formats every number through the two formatters; M21 sets K3/K4; M17 emits K2 and K3; M20 emits L2 and R; M23
-emits R. INCLUDE-CORE.
+emits R (**REMOVED by R-106**). INCLUDE-CORE.
 
 ### K. Sources
 Spec ∞ §17; [ARCH §7.1-§7.4, R-41, A-16]; [atlas 13 §3.1]; [KB15 §2]; [KB31 §1]; Goddard et al. (2012); McGuirl &
@@ -954,7 +967,7 @@ moves regime uncertainty into the forecast itself.
 | Kind | Where it lives in APEX | Quantity | Display | Module |
 |---|---|---|---|---|
 | Aleatoric (outcome randomness) | the H-bar move; the touch outcome | cone [q10, q90] of z by tercile; a K4 probability is itself an aleatoric statement | cone; K4 value | M20, M21 |
-| Parameter / estimation | OE50 shifts; cone quantiles; ledgers | K4 half-width max(5 pp, 1.96·√(deff·p(1−p)/n_b)); n with every learned number; Wilson-type R intervals | "±6", "n 80", "[40-62]" | M21, M23, M25 |
+| Parameter / estimation | OE50 shifts; cone quantiles; ledgers | K4 half-width max(5 pp, 1.96·√(deff·p(1−p)/n_b)); n with every learned number; Wilson-type R intervals | "±6", "n 80", "[40-62]" | M21, M23 (**REMOVED by R-106**), M25 |
 | Data (insufficient history) | cone ring, DS ring, slot tables, gate sample | n_eff; warm-up counters | cone status NORMAL / PROVISIONAL / U0 / NONE; "DS —, ranking warms up"; "n/a: <reason>" | M20, M17, M01 |
 | Model (wrong form) | prior cell; cone on some CME sets | gate clauses (c)-(g); per-dataset coverage failures | K3 instead of K4; CME cone capped PROVISIONAL at H ≥ 40 (A-44); EM_H fallback labelled "model" | M21, M20 |
 | Regime | volatility state | tercile g; session bucket | conditioning of the cone; gate clauses (e)/(e′); descriptive regime label | M09, M16, M20, M21 |
@@ -1072,7 +1085,7 @@ and no gate, and the deff-scaled OE50D knows the true design effect, which a cha
 | # | Decision | Module | Evidence |
 |---|---|---|---|
 | 1 | No direction model, no direction probability, every directional weight 0; the structure state is labelled "not a forecast" | M18, M15, M25 | E17 T1 (0/160); E15 (0/12); KB19 T2 (0/36); E1 (0/99); C-14 |
-| 2 | The firewall between the six targets is enforced in strings, tooltips and rules | M20, M21, M23, M25 | FS §1.2; E17 B1 T6 and Part D (first passage as a win probability BSS −0.30 to −0.39) |
+| 2 | The firewall between the six targets is enforced in strings, tooltips and rules | M20, M21, M23 (**REMOVED by R-106**), M25 | FS §1.2; E17 B1 T6 and Part D (first passage as a win probability BSS −0.30 to −0.39) |
 | 3 | No machine-learning model in v1; product wording "no machine-learning model; one on-chart calibration estimator (OE50)" | all | E15 D2 (A9 not passed; +1.26 % / −0.32 % over HEUR2); KB19 §0; §14 D6 |
 | 4 | The touch prior stays a 1-constant formula (p₀) or a 4-coefficient logit (RESEARCH cell); new cells only through the ARCH §8.2 export protocol, fitted per H and checked per instrument | M17, M21 | E3 B.7; E4 R4; E17 R10.5 (29/136 per-dataset failures); E15 R10.7 (per-H fitting) |
 | 5 | Only d (with ATR), lvr, H, tercile and session bucket may enter a K3/K4 number or cone quantile; any new input needs a fresh-data test (RT-7 for the clock term) | M15, M17, M20, M21 | E15 B.5, D3.3-D3.4; KB19 §6A row 7; ARCH §7.5 |
@@ -1145,9 +1158,12 @@ and no gate, and the deff-scaled OE50D knows the true design effect, which a cha
 
 ## 16. Sources
 
-No web search was run for this document. Every external source is cited by an internal document, and its
-verification status is the one recorded there. Where that document records no volume or page numbers, they are given here from
-knowledge (bibliographic detail only; no claim rests on them).
+No web search was run when this document was written. Every external source is cited by an internal document, and
+its verification status is the one recorded there. The verification pass (2026-12-17) spot-checked six external
+sources with generic web searches (Avramov, Cheng & Metzker 2023; Gupta & Ramdas 2023; Goddard et al. 2012; Howard
+et al. 2021; Gu, Kelly & Xiu 2020; Collins et al. 2016): all exist as cited; the Collins wording was corrected.
+Where that document records no volume or page numbers, they are given here from knowledge (bibliographic detail only;
+no claim rests on them).
 
 **Project sources (primary for every number in this document):**
 - Spec: `dev-notes/brief/APEX_INFINITY_SPEC.md` §1.3, §16-§18, §22, §28, §30-§31.
@@ -1199,8 +1215,10 @@ knowledge (bibliographic detail only; no claim rests on them).
   predictability. *Management Science* 69(5), 2587-2619. [verified by KB19, abstract]
 - Zeng, A. et al. (2023). Are transformers effective for time series forecasting? AAAI; arXiv 2205.13504. [verified
   by KB19, abstract]
-- Collins, G. S., Ogundimu, E. O. & Altman, D. G. (2016). *Statistics in Medicine* 35: ≥ 100 events and ≥ 100
-  non-events for assessing calibration. [verified by study calib_ml (abstract), per atlas 13 and KB19]
+- Collins, G. S., Ogundimu, E. O. & Altman, D. G. (2016). *Statistics in Medicine* 35(2), 214-226: a minimum of 100
+  events, ideally 200 or more, for external validation including calibration (the "and ≥ 100 non-events" form is the
+  atlas 13 / KB19 design reading). [verified by study calib_ml (abstract), per atlas 13 and KB19; re-checked in the
+  verification pass]
 - Van Calster, B. et al. (2016). *Journal of Clinical Epidemiology* 74: the calibration hierarchy. [verified by study
   calib_ml (abstract), per atlas 13]
 - Gupta, C. & Ramdas, A. (2023). Online Platt scaling with calibeating. ICML; arXiv 2305.00070. [study-verified per
