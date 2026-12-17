@@ -621,7 +621,7 @@ The user requires rare, qualified BUY/SELL markers. The evidence offers **no rul
 
 | # | Claim (wording to use) | Evidence | Type / level |
 |---|---|---|---|
-| 1 | "Nearer liquidity levels, measured in ATR, are reached more often within H bars than farther ones; the Draw Score ranks targets by that." | E3 B.6 (Brier skill +14-17% vs climatology, ΔAUC ≈ +0.21-0.23); E15 HEUR2 beats Platt-recalibrated PoT on 9/12; E17 touch BSS 0.083-0.256, ECE ≤ 0.027 | K2 rank, L4 |
+| 1 | "Levels nearer in ATR are reached more often within H bars than farther ones, as any price at that distance would be; the Draw Score ranks targets by that distance." *(reworded by ARCH §20.2 R-109, 2026-12-17; see the note below the table)* | E3 B.6 (Brier skill +14-17% vs climatology, ΔAUC ≈ +0.21-0.23); E15 HEUR2 beats Platt-recalibrated PoT on 9/12; E17 touch BSS 0.083-0.256, ECE ≤ 0.027; E3's RAND line (a distance-matched random level differs from BASEown by −0.0035 to +0.0076 Brier: "Pools behave like random levels at the same distance"); E6 (0 of 42 real-minus-placebo tests pass) | K2 rank, L4 |
 | 2 | "When short-term volatility is high relative to its longer average, a target a fixed number of ATR away is reached less often." | E3 lvr −1.34 (1h) / −0.57 (5m); OOS gain on 5m and BTC 1h (CME 1h not yet confirmed) | K3, L2 |
 | 3 | "On this chart, target-reach estimates are calibrated: ECE x pp over n resolved targets at H bars" (only after the gate). | E4, atlas 13 gate; E3 transfer | K4, L4 |
 | 4 | "80% of closes H bars ahead fell inside this range" (a range, not a direction), with live coverage shown. | E1 U3 (within ≈ 2-3 pp of nominal at n_eff ≥ 25); E17 TEST coverage 0.77-0.85 | R / K3, L2 |
@@ -634,6 +634,8 @@ The user requires rare, qualified BUY/SELL markers. The evidence offers **no rul
 | 11 | "This marker's historical class showed no edge after costs; here is its live record on this chart." | E2, E15 (c), E16 | R |
 | 12 | "APEX contains no machine-learning model and no on-chart learner; its numbers come from fixed, offline-fitted heuristic maps monitored on the chart." | E15 D2; KB 19 §9 | statement |
 | 13 | "Confirmed values do not change on later bars" (only after the Phase 6 repaint audit passes; today: offline prefix tests on prototypes only). | E14 (prototypes IDENTICAL at 3 cuts); TradingView compile and Bar Replay NOT RUN | process claim, conditional |
+
+*Note on claim 1 (ARCH §20.2 R-109, 2026-12-17).* The earlier wording was "Nearer liquidity levels, measured in ATR, are reached more often within H bars than farther ones; the Draw Score ranks targets by that." It read as an effect of liquidity, and E3 (RAND) and E6 (placebo) show that the evidence supports distance only. VALIDATION_PLAN §6.2 still quotes the earlier wording in its frozen prefix; the VP owner amends it by a DEV entry.
 
 ### 4.2 Cannot claim (forbidden wording and why)
 
