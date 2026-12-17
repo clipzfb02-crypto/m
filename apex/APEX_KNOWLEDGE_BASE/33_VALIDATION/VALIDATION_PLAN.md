@@ -1599,24 +1599,31 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Time:** 2026-12-17T19:47Z.
 - **Results seen:** no Phase 6 result. The RA runs are agent 10's audit runs on the S11 build, not this plan's tests.
 
-### DEV-63 · P6-S1 and VP-D7: session-derived fields are compared only inside R7's intrabar coverage (R-112) (§3.4 P6-S1 as amended by DEV-56; §3.5 VP-D7)
+### DEV-63 · P6-S1 and VP-D7: session-derived fields are compared only inside R7's intrabar coverage (R-112) (§3.4 P6-S1 as amended by DEV-56; §3.5 VP-D7) · amended in place 2026-12-17 (rulings-vp verifier F2: the clause is keyed on k, not on the timeframe)
 
 - **Old** (quoted):
   - **DEV-56, §3.4 P6-S1 pass:** "**§3.4 P6-S1 pass** (as amended by DEV-3, DEV-48, DEV-50, DEV-52…DEV-55 and by this entry):" followed by the clauses for targets, "DOL side", Dist, Draw Score, K4 gate on and Reach, the M20 class and Vol percentile. No clause names R7's intrabar coverage.
   - **§3.5 VP-D7 (frozen):** "| VP-D7 | sessions are exact | session H/L vs SUT-R (and E8's reference) on grid-aligned and non-aligned cells | 0 errors where R7 data exist; "approximate" flag elsewhere |"
 - **New:**
   - **P6-S1** (and VP-R3, AC-5 and the milestone gates that DEV-56 binds to it): a session-derived field (session highs and lows, the EXACT/APPROX flag) is compared on a pair only where both runs' `r7From` are at or before the later run's first bar. Otherwise the field is NOT RUN with the cause "R7 coverage", never a pass, and the report gives both `r7From` values (ARCH §20.2 R-112).
-    - With `calc_bars_count = 100000`, R7 covers the last ⌊100,000/k⌋ chart bars, where k = chart TF / ltfTf (ARCH §16.1 R7 grid).
-    - That is 50,000 bars on 1h at the default grid (k = 2). The residuals are 1h with OR15 (k = 4: 25,000) and 45m (k = 3: 33,333), both below the Ultimate plan's 40,000 chart bars.
-    - At 30m and below k = 1, R7 is unused and the clause does not apply.
+    - With `calc_bars_count = 100000`, R7 covers the last ⌊100,000/k⌋ chart bars, where k = chart TF / ltfTf and ltfTf = gcd(chart minutes, the session grid) (ARCH §16.1 R7 grid; §20.2 R-112 as amended in place 2026-12-17). The grid is 30 with the default inputs and 15 with OR15. A custom-session zone whose UTC offset ends in :45, or a session input edited off the :00 / :30 minutes, lowers it further.
+    - The clause applies on every pair whose chart has k > 1, whatever the timeframe. R7 is unused, and the clause does not apply, only when ltfTf equals the chart TF (k = 1).
+    - A residual is any chart whose ⌊100,000/k⌋ is below the chart bars of the plan it is loaded on (Ultimate 40,000, so k ≥ 3; Basic 5,000, so k ≥ 21). Examples: 45m (k = 3: 33,333); 1h with OR15 (k = 4: 25,000); custom timeframes such as 25m (k = 5: 20,000), 20m with OR15 (k = 4: 25,000), 40m (k = 4: 25,000; with OR15 k = 8: 12,500) and 50m (k = 5: 20,000). With OR15, 2m, 10m and 30m have k = 2 (50,000): inside the coverage on every plan, but the clause still applies.
+    - k is computed from the run's inputs (chart TF, the sessions in use, the OR setting, the custom-session zone), never from the timeframe's name.
     - Each P6-S1 report lists k, both runs' `r7From` and the clause's verdict.
-  - **VP-D7:** "where R7 data exist" reads "on bars at or after the run's `r7From`, or on every bar where k = 1". The pass rule adds two checks:
+  - **VP-D7:** "where R7 data exist" reads "on bars at or after the run's `r7From`, or on every bar of a run whose k = 1 (ltfTf equals the chart TF, k computed from the run's inputs as above)". The pass rule adds two checks:
     - on bars before `r7From`, every session level carries the APPROX flag (0 EXACT bars before `r7From`);
     - DEV-59 (h)'s sentence is present on those bars.
     The report lists `r7From` and the share of bars before it, per file.
 - **Reason:** R-112 (EP-9). Without `calc_bars_count`, R7 received as many intrabars as there are chart bars. So the older half of a 1h chart had APPROX session levels, and the boundary moved with the chart's first bar, which is a reload dependence. With the literal 100,000, a residual remains on 1h with OR15 and on 45m on the largest plan. R-112 routes P6-S1 / V-8 to the VP owner. The VP-D7 addition makes "where R7 data exist" checkable. The entry adds checks; NOT RUN never counts as a pass.
 - **Time:** 2026-12-17T19:48Z.
 - **Results seen:** no. The coverage figures are ⌊100,000/k⌋ (arithmetic) and the plan caps that R-112 quotes from the Pine manual.
+- **Amendment in place (2026-12-17, rulings-vp verifier F2):**
+  - **Old** (this entry as first written): "That is 50,000 bars on 1h at the default grid (k = 2). The residuals are 1h with OR15 (k = 4: 25,000) and 45m (k = 3: 33,333), both below the Ultimate plan's 40,000 chart bars." · "At 30m and below k = 1, R7 is unused and the clause does not apply." · VP-D7: "…or on every bar where k = 1".
+  - **New:** the four P6-S1 sub-bullets above that start "With `calc_bars_count = 100000`", "The clause applies", "A residual is" and "k is computed", and VP-D7's "or on every bar of a run whose k = 1 …".
+  - **Reason:** the built rule is ltfMin = gcd(chart minutes, sessGrid), with sessGrid the gcd of 60, the custom zone's offset minutes and every session boundary in use (`APEX_ULTIMATE.pine` L2869-2871, read only; default sessions 0930/1330 New York give 30, OR15's end 0945 gives 15). Under it the old text was false: 30m with OR15 has gcd(30, 15) = 15, so k = 2; 25m has k = 5; 20m with OR15 has k = 4; 40m has k = 4 (k = 8 with OR15); 50m has k = 5. An evaluator using "30m and below" could apply VP-D7's k = 1 branch to a chart with k > 1. The on-chart `r7From` is measured, so the indicator's display was never wrong. The amendment widens where the clause applies and relaxes nothing.
+  - **Time:** 2026-12-17T20:10Z.
+  - **Results seen:** no Phase 6 result. The k values are arithmetic, k = m / gcd(m, grid) for chart minutes m = 1-60 and grids 60, 30 and 15 (computed for this amendment); the plan bars are ARCH §10.4's.
 
 ### DEV-64 · P6-S1: R-68's tolerances are floored at the export quantum (R-119); the frozen reading is reported beside the floored one; each plan file's median ATR14 is declared first (V-6) (§3.4 P6-S1 as amended by DEV-50, DEV-52 and DEV-56)
 
@@ -1836,3 +1843,28 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
 - **Reason:** the user made this decision. This entry records it in the plan, and the validation-plan owner does not decide it. DEV-58 measured 0.280 class 8 fires per bar on NQ 1h and 0.197 on ES 5m (the figures the ARCH record quotes), and the user was asked on that evidence.
 - **Time:** 2026-12-17T19:53Z.
 - **Results seen:** no Phase 6 result. DEV-58's rates are simulator measurements of the alert rules, quoted by ARCH.
+
+### DEV-72 · How the labelled verdicts count: "PASS (floored tolerance only)" (DEV-64) and "PASS (amended rule only)" (DEV-66) in P6-S1, VP-R3, AC-5 and the S16 and S20 milestone gates (rulings-vp verifier F3) (DEV-64; DEV-66; §6.1 AC-5)
+
+- **Old** (quoted):
+  - **DEV-64:** "If the frozen form fails there, the pair's verdict is "PASS (floored tolerance only)", never plain PASS. This applies to DEV-54's binding pairs too."
+  - **DEV-66:** "A pair or dataset that passes only under (i) is reported as "PASS (amended rule only)", never plain PASS. AC-5's line in the Phase 6 report quotes both readings."
+  - **§6.1 AC-5 (frozen):** "| AC-5 | start-point parity | P6-S1 | yes | fix the bounded-window implementation (W9) |"
+  - Neither entry says whether its label passes P6-S1, VP-R3, AC-5 or a milestone gate that DEV-56 binds to P6-S1 ("The same rule binds VP-R3 (= P6-S1), AC-5 and the BUILD_PLAN milestone gate after **S9, S16 and S20**").
+- **New:** one rule per label, fixed before any Phase 6 result:
+
+  | Label | P6-S1 and VP-R3 (= P6-S1) | BUILD_PLAN milestone gates after S16 and S20 | AC-5 (release gate) |
+  |---|---|---|---|
+  | "PASS (floored tolerance only)" (DEV-64) | counts as a pass | counts as a pass | counts as a pass |
+  | "PASS (amended rule only)" (DEV-66) | counts as a pass | counts as a pass | counts only with the user's recorded acceptance; without it, AC-5 = FAIL |
+
+  - **Floored label, condition.** It counts only where DEV-64's declarations (each plan file's median ATR14 and its share of bars with ATR14 < 0.25) were written before the result, and the report lists, per file, the bars where the floor binds. Without both, the label counts as FAIL in every column. A frozen-form failure on a bar where E ≤ τ is a failure under both readings, so it never carries this label.
+  - **Amended label, the acceptance.** The user is asked after the Phase 6 report is written, with both readings and the list of pairs that pass only under (i) in front of them. The answer is recorded as a dated line in the Phase 6 report that quotes it. Nobody else can give it. Until it is recorded, AC-5 = FAIL and no §6.2 wording row that cites AC-5 may be used.
+  - **Both labels on one pair:** the amended label's column applies.
+  - **Quoting.** A labelled pass keeps its label in every verdict line that it feeds, with the number of labelled pairs, for example "P6-S1: PASS (floored tolerance only on 3 pairs)". It is never rewritten as plain PASS.
+  - **Unchanged:** DEV-56's "PASS (M20 NOT RUN)" keeps its own rule, and NOT RUN is never a pass. The S9 milestone ran before these labels existed and is not re-read.
+- **Reason:** verifier F3. As written, whether AC-5 passes with labelled pairs was left open and could have been settled after the results were seen, which defeats the pre-registration that DEV-64 and DEV-66 add.
+  - **Floored:** DEV-64 already makes max(τ, E) the rule ("Every R-68 tolerance τ is read as max(τ, E)"). R-119 shows that where the label arises the frozen τ is below what the 10-decimal export can resolve, so failing there fails the rounding, not the engine. The label keeps the dependence visible.
+  - **Amended:** DEV-66 records that four of the amending entries (DEV-50, DEV-52, DEV-53 and DEV-55) state "Results seen: yes". P6-S1 and the build's milestone gates test the engine under the plan's binding rule, so they count the pass. AC-5 backs a release sentence (§6.2, "Confirmed values do not change on later bars (tested offline: prefix, reload, start-point, …)"), so a pass that exists only under rules written after results needs the user's acceptance. This tightens AC-5 and relaxes nothing.
+- **Time:** 2026-12-17T20:12Z.
+- **Results seen:** no Phase 6 result. Neither label has been reported by any run: a search of `apex/APEX_TESTS/phase5/` for "floored tolerance only" and "amended rule only" finds nothing (2026-12-17).

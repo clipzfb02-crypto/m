@@ -702,6 +702,7 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
 - **Interfaces:** the class flags `alC8`…`alC15`; `alKey[]`; `dolSide`; the toggles; class 8's announced (side, key), the per-class 10-engine-bar key memory, the recent fires and the held mask (DEV-58); the data-quality outputs that S17's label line, S18's chip, S19's Debug row and the S20 probe read (R-106 item 12): the six subsystem states (price, volatility, chart type, events, volume, feed; the feed OK in engine state), `vWarm`, the worst index j and its state, `dqCode` and the composed words string.
 - **Acceptance:**
   - G1-G6 (G5 with `--alerts`, messages compared, H-11) and the milestone gate above;
+  - *VALIDATION_PLAN DEV-72 (2026-12-17):* a milestone pair labelled "PASS (floored tolerance only)" or "PASS (amended rule only)" counts as a pass of this gate and keeps its label, with the number of labelled pairs, in the STEP_LOG result line;
   - **behavioural:**
     - every alert event lies on a bar whose confirmed flag is set;
     - from the alert records, no (class, side, key) fires again on the next 10 engine bars, and no class fires on 4 of 5 consecutive engine bars (X-ALERT; DEV-58);
@@ -951,13 +952,21 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
     - `t5_eval.py` labels a pair NOT RUN with the cause "missing timeframe", never a pass, when either run's meta lists a non-empty `missing_timeframes` or `unknown_tickers`, or when the chart has k > 1 (ARCH §16.1 R7 grid) and the run was made without a `--lower` file. Unit tests cover all three cases, and one such planted run joins the controls and must come out NOT RUN;
     - `RC_RESULTS.md`'s header records the SHA-256 of `APEX_ULTIMATE.pine`, of each harness file used (`run_pinets.mjs`, `t5_eval.py`, the T5 probe), the PineTS and node versions, the data SHA-256, and each run's `missing_timeframes` and `unknown_tickers`;
     - a result is written only for a build commit whose step gate passed before that commit (STEP_LOG).
+- **Rulings-vp verifier fixes (2026-12-17), carried here:**
+  - **VALIDATION_PLAN DEV-61 (EP-11), carried item on the header and the docs, exact rule:** "in release wording (the user guide, the release notes, the script header and any text outside the chart that states a K4 "%" or calls the displayed values calibrated probabilities): "| a K4 "%" figure, or the statement that the indicator shows calibrated probabilities | AC-11 **and** the held-out real-stream FLR of this entry reported for D1-D4 |". Until both hold, release text describes K4 without a "%" figure." The on-chart rule (K4 only when `k4On`, plot titles such as "na until calibrated") is unchanged;
+  - **ARCH §20.2 R-121 (CR-1, Pine part), hardening item on the S9 code:**
+    - `lint_apex.sh` gains L-MED: inside `method stepOcc(SlotTab this, …)` the `.ring.set(` line sits under `if not na(oldSlot) and this.n > 0` and the `this.sum :=` line under `if not na(x)`, and no other function or method that takes a `SlotTab` writes its `ring`. A self-test control with the `this.n > 0` guard removed must FAIL. Expected on the release-candidate file: PASS (0 paths by which na enters `slotStats`' `tmp`);
+    - the comment above `slotStats` gains: "No na enters tmp: stepOcc writes only sum / n with n > 0 over non-na values, and only positions k < cnt are read (ARCH §20.2 R-121).";
+    - report only: a PineTS fixture of `array.median` on [1, na, 3] records PineTS's value (its source drops na, so 2 is expected). The TradingView value may be read at user compile checkpoint 3; a difference changes nothing in APEX while L-MED passes;
+  - **VALIDATION_PLAN DEV-72:** at this milestone, "PASS (floored tolerance only)" and "PASS (amended rule only)" count as a pass of the gate and keep their labels in `RC_RESULTS.md` and the STEP_LOG result line. AC-5 is Phase 6's and follows DEV-72's table.
 - **Input hygiene:**
   - ≈ 66 inputs in groups ①-⑪ (ARCH §17.5 as amended by R-106);
   - `display = display.none`, `minval`/`maxval`, an exact `active` map, tooltips;
   - a check that the default inputs draw the DOL only.
 - **Header:**
   - an honesty statement: the typed-number rule, evidence levels, the NOT RUN items, and "no BUY/SELL signals: this indicator shows the draw on liquidity only (user decision 2026-12-16)", and "no machine-learning model; one on-chart calibration estimator (OE50)" (ARCH §20.2 R-110);
-  - comment ledgers, re-counted: requests (8 / 60 with R7 in the object form, 10 / 60 only with the recorded scalar fallback; ARCH §20.2 R-29), plots (22) and drawings (caps).
+  - comment ledgers, re-counted: requests (8 / 60 with R7 in the object form, 10 / 60 only with the recorded scalar fallback; ARCH §20.2 R-29), plots (22) and drawings (caps);
+  - *DEV-61 (EP-11):* the header states no K4 "%" figure and does not say that the indicator shows calibrated probabilities, unless the AC-11 result and DEV-61's held-out real-stream FLR for D1-D4 are both reported and linked in the header (rule above).
 - **Clean-up:**
   - remove every dead-code register item not yet removed (`f_Ac`, and any unreferenced function, constant or input found by grep);
   - remove every transient parity plot. The S11 M20 plots (`nHPack`, `covPack`, `coneCode` and the rest of "PARITY S11", L6170-6184) go only after the T5 probe carries their fields (S16b) and the milestone reads them there (R-106 item 8);
@@ -1000,12 +1009,14 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   - the USER_GUIDE carries R-110's model wording, R-115's back-adjustment advice and R-117's sentence that H counts bars, not clock time (with synthesis EP-17);
   - its Limitations paragraph uses APEX_DATA_LIMITATIONS §6.1;
   - R-94's Draw Score disclosure ("Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars.") is added to APEX_DATA_LIMITATIONS §6.1, which does not carry it yet, and to the USER_GUIDE;
-  - the Advanced age-cap input (off) gets a tooltip that calls it a reproducibility switch, not an evidence-based setting (R-69).
+  - the Advanced age-cap input (off) gets a tooltip that calls it a reproducibility switch, not an evidence-based setting (R-69);
+  - *DEV-61 (EP-11):* the USER_GUIDE and the release notes describe K4 without a "%" figure and make no "calibrated probabilities" claim until the AC-11 result and DEV-61's held-out real-stream FLR for D1-D4 are both reported; the text then links both (rule above).
 - **Acceptance:**
   - G1-G6 and the milestone gate;
   - T1-T10 pass per their pre-registered criteria, notably **T6: 0 mismatches on signal plots** (v2: 186-779) and T10 objects within caps;
   - the plot count is 22 with 0 transient;
   - any failure is fixed in this step or recorded as a blocking Phase 6 item, except R-110's release blockers, which must pass here;
+  - **release-wording check (DEV-61, EP-11):** a scan of the header comment block, the USER_GUIDE and the release notes (those that exist; Phase 7 repeats it on the final texts) finds no K4 percentage (a number followed by "%" in a sentence about K4, PoT or the reach probability) and no "calibrated probabilit" claim, unless the same document links the AC-11 result and DEV-61's held-out FLR for D1-D4. Expected now: none found, because neither result exists. A hit fails this step;
   - **user compile checkpoint 3** (required before Phase 6 claims anything about TradingView).
 - **Rollback:** revert to S19.
 
