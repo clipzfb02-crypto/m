@@ -3,13 +3,13 @@
 - **Role:** Agent 10, red-team quant reviewer (spec ∞ Part XXII §30: "Independently challenge assumptions,
   mathematics, signals, forecast logic, repainting and backtest integrity").
 - **Phase:** 3b. **Date:** 2026-12-16; revised 2026-12-17 (RA3 filled in; RA5, RA3L and RA5L added; findings F14-F17
-  added; F3, F4, F9, F11, F12 and F15 updated; the R-10 citation corrected).
+  added; F3, F4, F9, F11, F12 and F15 updated; F11 and T10 read against VP DEV-58; the R-10 citation corrected).
 - **What was audited:** `apex/APEX_ULTIMATE.pine` at the reviewed S11 build (6,184 lines, SHA-256 `3f8d214d…`, last
   changed in `abcbb79`); the architecture (`apex/APEX_ARCHITECTURE.md`, "ARCH") through ruling R-106; the evidence ledger
   (`36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md`, "ledger"); the validation plan (`33_VALIDATION/VALIDATION_PLAN.md`, "VP")
-  as frozen plus its deviations DEV-1…DEV-57; the experiment reports E1-E17 (`apex/research/experiments/`); the Phase 5
-  step log; and deliverables 01-09. Repository state: git HEAD `a620f04` on `claude/determined-lovelace-erktyz` (first
-  draft at `ef1f5ad`; the build file is the same `3f8d214d…` at both).
+  as frozen plus its deviations DEV-1…DEV-58; the experiment reports E1-E17 (`apex/research/experiments/`); the Phase 5
+  step log; and deliverables 01-09. Repository state: git HEAD `2960b8d` on `claude/determined-lovelace-erktyz` (ARCH and VP
+  as of `96ab8d1`; first draft at `ef1f5ad`; the build file is the same `3f8d214d…` throughout).
 - **Status:** audit document. ARCH governs the engine and its §20.2 rulings supersede its earlier text; VP governs
   Phase 6; the ledger governs wording. This document changes no rule, no file of the build, no Phase 5 test and no
   atlas file. Its checks ran on copies (§1). Where it disagrees with a governing document it says so in §5 and names
@@ -125,7 +125,8 @@ controls are better than is usual for indicator work:
 - explicit NOT RUN labels.
 
 The audit found **no look-ahead** in the build. Every higher-timeframe value is read with `[1]` and `lookahead_on`
-[RA-Q]. The audit also found **no repaint of confirmed values** at six new prefix cuts on CL 1h [RA3]. It found five
+[RA-Q]. The audit also found **no repaint of confirmed values** at six new prefix cuts on CL 1h, without R7's intrabars
+[RA3] and with them [RA3L]. It found five
 problems that matter more than any formula:
 
 1. **The file has never been compiled on TradingView** (F1, Critical). Every "it runs" statement is a PineTS 0.13.1
@@ -159,13 +160,13 @@ problems that matter more than any formula:
 | F8 | Medium-Low | cone under-covers on CME at H ≥ 40; never converges on reload in short histories | VP-D4/AC-13, P6-F1 (cone OFF by default) |
 | F9 | High (wording) / Medium (product) | "no repaint" evidence is PineTS-only; commit-vs-reload is invisible offline | AC-4 + §6.3 items 2-3 (Bar Replay, alert reload) |
 | F10 | Medium-Low | shipped defaults chosen after test data were seen (H = 60 on 1h, W_g = 33·H, RESEARCH boundary) | VP-D2/VP-D4 per cell; forward data (D9) |
-| F11 | Medium | alerts are now the only notifications; the S11 file's interim layer announces a new DOL target on 31 of every 100 bars (CL 1h, EURUSD 1h) | E13 C3 on APEX at S16 (AC-7) (D3) |
-| F12 | Low-Medium | process: sync commits put unreviewed work into git (the build at `abcbb79`; this audit's unfinished draft and VP DEV-57 at `c09638b`); harness drift; QC flags with look-ahead | VP-0a pinned hashes (DEV-35); DEV-7 dual reporting |
+| F11 | Medium | alerts are now the only notifications; the S11 file's interim layer announces a new DOL target on 31 of every 100 bars (CL 1h, EURUSD 1h); VP DEV-58's scope rules meet E13 C3 by construction, but its own simulation keeps the new-target class at 28 per 100 bars on NQ 1h and leaves some shown targets never announced | E13 C3 on APEX at S16 (AC-7), with rates and never-announced targets reported (D3) |
+| F12 | Low-Medium | process: sync commits put unreviewed work into git (the build at `abcbb79`; this audit's unfinished draft and VP DEV-57 at `c09638b`; its working revision at `2960b8d`); harness drift; QC flags with look-ahead | VP-0a pinned hashes (DEV-35); DEV-7 dual reporting |
 | F13 | Low | v2 accuracy residue still in the S11 file ("Ledger hit rate [R]", "Accuracy Engine", `f_pot` with drift) | S12 removal; L-WORDS blocking at S16/S17 |
 | F14 | Medium | PineTS's 10-decimal rounding against R-68's 1e-9 relative tolerance: a false FAIL on small-ATR instruments (EURUSD 1h; 2 bars on CL 1h) | a declared, scale-aware unit tolerance, or a SUT-R reading, before any Phase 6 start-point run on such a file (D13) |
 | F15 | Medium | R-67 leaves indirect pre-start effects unattributed (EURUSD 1h: a DOL bar 172 bars after the later start; a second EURUSD 1h file with intrabars: 2 bars 567-568 after it) | a SUT-R replay of the pair with its decision records, then a ruling before the binding runs (D14) |
-| F17 | Low-Medium | the prefix and start-point verdicts do not check that the intrabar request was served; this audit's RA2-RA5 runs lacked it | a Phase 6 rule that every result records no missing timeframe, enforced by the tools (D16) |
 | F16 | Low-Medium | after R-106 the honesty words sit in the DOL label's tooltip, not its visible lines; ARCH §23.1 R-6 and R-13 say the label carries them, and R-13 says tooltips are unreachable on mobile | an ARCH §23.1 correction or a short visible line (D15); the VP-H wording check |
+| F17 | Low-Medium | the prefix and start-point verdicts do not check that the intrabar request was served; this audit's RA2-RA5 runs lacked it | a Phase 6 rule that every result records no missing timeframe, enforced by the tools (D16) |
 
 The F numbers are stable identifiers. F14-F17 were added in the revision; the Severity column carries their rank.
 
@@ -174,8 +175,8 @@ The F numbers are stable identifiers. F14-F17 were added in the revision; the Se
 ## 1. Checks run for this audit (exact commands)
 
 All runs used a byte-identical copy of the build in a private scratch directory: `apex_copy.pine`, SHA-256
-`3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931`, equal to the repository file at HEAD `ef1f5ad` and at
-`a620f04`. RA5 also appended a copy of `apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine` (SHA-256 `ed1edddf…`, equal to
+`3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931`, equal to the repository file at HEAD `ef1f5ad`, at
+`a620f04` and at `2960b8d`. RA5 also appended a copy of `apex/APEX_TESTS/phase5/probes/S10_t5_probe.pine` (SHA-256 `ed1edddf…`, equal to
 the repository file) to the copy, as the S9-S11 milestone gates do. **RA2, RA2b, RA3 and RA5 were run without a
 lower-timeframe file.** The build's intrabar request (R7, 30 minutes on a 1h chart) was therefore served empty, a
 configuration the gates' smoke stage G4 fails [step_gate.sh l.24-27; gate_eval.mjs l.63]. The RA5 run logs say so
@@ -188,13 +189,13 @@ file of the build, the Phase 5 tests, the frozen plan or the atlas was edited. S
 |---|---|---|---|---|
 | **RA-L** | Phase 5 lints on the copy, under the release schedule and under the S11 schedule | `bash apex/APEX_TESTS/phase5/lint_apex.sh --max-show 40 <copy>` and `bash apex/APEX_TESTS/phase5/lint_apex.sh --step 11 --max-show 40 <copy>` | Release schedule: L-PCT 0, L-LBI 0, L-TIME 0, L-REQ 0 (3 review items), L-BIX 0; **L-WORDS 2 FAIL** (L662 `G_ACC = "Accuracy Engine"`; L734, a tooltip containing "edge"); **L-TAG 9 FAIL** (L4422 label; alerts L5853, 5856, 5859, 5862; labels L5950, 5970; plots L6093 "DOL Price", L6097 "Swept DOL Price"); exit 1. S11 schedule: PASS, exit 0 (L-WORDS and L-TAG report-only until S15→S16/S17). This reproduces the S11 gate. | lints are heuristics [VP DEV-4]; they cannot see type errors or platform behaviour |
 | **RA-Q** | A manual read of every request call and of the functions that produce their values; grep counts of realtime constructs | read `apex_copy.pine` L2443-2522 and L2666-2705; `grep -cE '<pattern>'` for `varip`, `calc_on_every_tick`, `timenow`, `barstate.isrealtime`, `barstate.islast`, `last_bar_index`, `lookahead_on` | 8 request calls. R1-R3 call `f_ctxH`/`f_ctxS`, whose producers `f_structure` (all 12 outputs `[1]`-shifted) and `f_htfFvg` (`[dir[1], top[1], bot[1], q[1], time[2]]`) shift every element; `f_ctxH`/`f_ctxS` append `time[1]`. R4-R6 and R8 read `[x[1]]` with `lookahead_on`. R7 is `request.security_lower_tf` (object form). `varip` 0; `calc_on_every_tick` 0; `timenow` and `barstate.isrealtime` only in one display-only function (L1506-1508); `barstate.islast` only in drawing and table code; `last_bar_index` only in comments. **No look-ahead found.** | a read is not a proof; the TradingView behaviour of `lookahead_on` with `[1]` is documented, not observed here |
-| **RA1** | Pre-registration integrity | `python3 -I …/checks/ra1_prereg_integrity.py` | The text at `a711092` hashes to the recorded `95f9b2da…a47f3`. **The frozen text is an exact byte prefix of the current plan**, so nothing above the appendix changed. 57 deviations: 53 "Results seen: no", **4 "yes"** (DEV-50, DEV-52, DEV-53, DEV-55). 9 deviations name P6-S1 in their title; **4 of the 9** were written after results were seen. 4 more name it only in their text (DEV-1, DEV-47, DEV-51, DEV-57, all "no"). | whether a "no" is true; it counts only what each entry states |
+| **RA1** | Pre-registration integrity | `python3 -I …/checks/ra1_prereg_integrity.py` | The text at `a711092` hashes to the recorded `95f9b2da…a47f3`. **The frozen text is an exact byte prefix of the current plan**, so nothing above the appendix changed. 58 deviations: 53 "Results seen: no", **5 "yes"** (DEV-50, DEV-52, DEV-53, DEV-55, DEV-58). 9 deviations name P6-S1 in their title; **4 of the 9** were written after results were seen. DEV-58 (alert scope rules, 2026-12-17) names no P6-S1 criterion; the results it saw are simulations on two S10 probe runs, not Phase 6 output. 4 more name it only in their text (DEV-1, DEV-47, DEV-51, DEV-57, all "no"). | whether a "no" is true; it counts only what each entry states |
 | **RA2** | Start-point test on CL 1h (not a gate file), strict rule | from `apex/validation/pine/`: `node repaint_test.mjs --script <copy> --data ../data/CL_1h.csv.gz --tf 60 --symbol CL --mode start --skips 1000 --tail 1000 --signals "DOL Price,Swept DOL Price,DOL Dist ATR [L2]"` | Later start at bar 1,000: "DOL Price" differs on 39 of 3,520 bars (1.11%), the last 112 bars after the later start; tail (last 1,000 bars) 100% equal. "DOL Dist ATR" converges after 265 bars at the default 1e-9 tolerance: ATR's RMA seed residue [ARCH R-68]. | a TradingView reload; R-67's typed attribution (RA5 runs it); under R-103 this pair is NOT APPLICABLE, so descriptive only; made without intrabars (F17; RA5L repeats the pairs with them) |
 | **RA2b** | Same, PENG-10 rule (≥ 98% over the last 1,000 bars, converge within 2·H = 120), tolerance 1e-6, nine plots, two later starts | as RA2 with `--skips 1000,2000 --min-agree 0.98 --converge-within 120 --tol 1e-6` and the signals DOL Price, Swept DOL Price, DOL Dist ATR, Target ▲/▼ price, Draw Score ▲/▼, Range q10/q90 at H | At skip 2,000, "DOL Price" differs on 62 of 2,520 bars, **the last 425 bars after the later start** (> 120). On bar 2,424 the full-history chart's DOL is 56.33, **3.53 ATR below** the close of 57.62. The later-start chart's DOL is 58.90, **3.50 ATR above** it. Draw Score converges after 1,004-1,011 bars, the warm-up-plus-ring bound of 1,013 [ARCH R-94]. **Cone q10/q90 never converge on this file:** 0-6.6% agreement, 0% in the tail; at the last bar the bounds differ by 0.27-1.51 ATR. | the cause of each disagreement (RA5 types them); how often this occurs across symbols; made without intrabars (F17; RA5L's CL 1h +2,000 pair, with them, has its last DOL difference at the same bar, j = 424) |
 | **RA3** | Prefix (no-repaint) test on CL 1h, six cuts over the last 500 bars, alerts compared | from `apex/validation/pine/`: `node repaint_test.mjs --script <copy> --data ../data/CL_1h.csv.gz --tf 60 --symbol CL --mode prefix --bars 2500 --ncuts 6 --cut-span 500 --alerts` (`--bars` is not read by `repaint_test.mjs`; its full run used all 4,520 bars, as the JSON meta records) | All six prefixes (4,020, 4,110, 4,187, 4,277, 4,353 and 4,444 bars; last bars 2026-03-16 to 2026-04-10) are **IDENTICAL** to the full run: 45 plots compared, 0 with a difference; alerts: 0 differing keys, 0 differing messages. Harness verdict PASS. | Bar Replay; realtime ticks; commit-vs-reload (C7's blind spot [VP DEV-29]); made without intrabars (F17; RA3L repeats it with them) |
 | **RA4** | Geometry null: reach of a price with no liquidity at all; p₀ vs simulation; the RESEARCH curve vs p₀; monotonicity of the NONE-cell Draw Score | `python3 -I …/checks/ra4_geometry_baseline.py` (numpy, fixed seeds; exact Brownian-bridge bar extrema) | σ/ATR = 0.6271 simulated vs 0.6267 theory (the engine uses 0.625). On driftless Gaussian bars p₀ matches the simulated hit rate within +1.0 pp (d ≤ 4 ATR, H = 20, 60), and within ±1.0 pp under switching volatility. **Under fat-tailed bar scales p₀ under-predicts by up to 15.1 pp** at d = 3-4 ATR. The RESEARCH curve at lvr = 0 is within ±2.3 pp of p₀ for d ≤ 3.4 ATR. logit p₀ is strictly decreasing in d̃ for every H tested, so **the NONE-cell Draw Score is a pure distance rank.** | real-data calibration (E4 R4 reports 4.2-5.9 pp on CME 1h before learning) |
 | **RA5** | The project's own start-point attribution (R-67 targets, R-68 seed law, R-94 ring; the S9-S11 milestone evaluator) on pairs from two files no gate uses: CL 1h and EURUSD 1h (the data catalog's `EURUSD_1H`, 2017-04 to 2018-02; VP's D6 names "EURUSD 15m/1h"), later starts +1,000 and +2,000 bars | from `apex/validation/pine/`, for K = 0, 1000, 2000 (no `--skip` at 0): `node run_pinets.mjs --script <copy> --data ../data/CL_1h.csv.gz --tf 60 --symbol CL [--skip K] --append <probe copy> --out ra5_CL1h_sK.json`, and the same with `--data ../data/EURUSD_1H_1h.csv.gz --symbol EURUSD`. Then from the root: `python3 -I apex/APEX_TESTS/phase5/t5/t5_eval.py pair <s0>.json <sK>.json --data <file> --targets "$TGT" --seed "$SEED" --tail-only "$TAIL" --within 120 --ring "$RING" --ring-from 1013 --json ra5_t5_<file>_sK.json`, with TGT, SEED and TAIL from the S11 line of `gate_steps.conf` and RING from `behavioural/S10.sh` B6. Summary: `python3 -I …/checks/ra5_startpoint_attribution.py --runs <dir>` | the table below | descriptive only: on a file no gate names, R-103 makes the pair NOT APPLICABLE. M20's tail-only plots FAIL on every pair as expected: their rings are not full and R-106 item 8 makes them NOT RUN. Made without intrabars (F17): RA5L repeats it with them |
-| **RA3L** | RA3 with R7's intrabars, as the gates' G5 supplies them | from `apex/validation/pine/`: `node repaint_test.mjs --script <copy> --data ../data/CL_1h.csv.gz --tf 60 --symbol CL --lower ../data/CL_5m.csv.gz@5 --mode prefix --ncuts 6 --cut-span 500 --alerts --out ra3L_prefix_CL1h.json`; summary `python3 -I …/checks/ra23_repaint_cl1h.py` | @@RA3L_RESULT@@ | as RA3; CL_5m starts 2026-01-20, so only the last ~1,400 bars of the 4,520 have intrabars |
+| **RA3L** | RA3 with R7's intrabars, as the gates' G5 supplies them | from `apex/validation/pine/`: `node repaint_test.mjs --script <copy> --data ../data/CL_1h.csv.gz --tf 60 --symbol CL --lower ../data/CL_5m.csv.gz@5 --mode prefix --ncuts 6 --cut-span 500 --alerts --out ra3L_prefix_CL1h.json`; summary `python3 -I …/checks/ra23_repaint_cl1h.py` | All six prefixes (4,020 … 4,444 bars) are IDENTICAL to the full run: 45 plots compared, 0 with a difference; alerts: 0 differing keys, 0 differing messages. Harness verdict PASS. The run JSON lists `CL_5m.csv.gz@5` (SHA-256 `5f7d55c2…`) as its lower-timeframe file | as RA3; CL_5m starts 2026-01-20, so 1,385 of the 4,520 bars have intrabars (every cut lies among them) |
 | **RA5L** | RA5 with R7's intrabars: CL 1h (`--lower ../data/CL_5m.csv.gz@5`, intrabars from 2026-01-20 only) and a second EURUSD 1h file, `EURUSD_15M_1h` built from the catalog's `EURUSD_15M` (6,107 bars, 2022-10-09 to 2023-10-02; `--lower ../data/EURUSD_15M_15m.csv.gz@15`, intrabars throughout) | as RA5, with `--lower` added to each `run_pinets.mjs` command and the outputs named `ra5L_*`; summary `python3 -I …/checks/ra5_startpoint_attribution.py --set ra5L --runs <dir>` | the RA5L table below; every run log lists the 30-minute request as served | as RA5; on CL 1h the intrabars do not reach the later starts, so CL 1h's start-point results are those of RA5 |
 
 **RA5 results** (j = bars after the later chart's first bar; "unattributed" = not typed W, P, U or S by R-67):
@@ -282,12 +283,12 @@ test (or user step) that would settle it. Module names follow ARCH §1 (M01-M26)
 | **F8** | **Medium-Low** | The cone under-covers on CME 5m-1h at H ≥ 40 (0.69-0.75), and NQ 1h at H = 60 is 0.736. On reload it never converges while its rings are not full: on CL 1h, 0-6.6% agreement and 0% in the tail, with bounds 0.27-1.51 ATR apart at the last bar. | ARCH A-44, R-35 (L1); RA2b (L1/L2) | capped PROVISIONAL with no coverage claim; declared learned state [ARCH §15 row 12]; OFF by default after R-106 | **VP-D4 / AC-13** (W5), **P6-F1** (AC-12) | M20 |
 | **F9** | **High** (wording) / **Medium** (product) | All "no repaint" evidence is PineTS evidence. C7 cannot see commit-vs-reload divergence [VP DEV-29]. Comparisons use a 1e-9 tolerance, or R-72's nine-digit forms, on a simulator that stores every number rounded to 10 decimals [PineTS `Context.precision`; STEP_LOG L6458; pine L4611-4612] (F14). | VP DEV-29; ARCH R-72; RA2 vs RA2b ("DOL Dist ATR" converges after 265 vs 157 bars at 1e-9 vs 1e-6) (L2) | the wording rule: "no repaint" only after the Phase 6 audit with its method [ARCH §15 claims policy; APEX_DATA_LIMITATIONS N2] | **AC-4** (T3, T4, C6, T6, T7/C7) and **VP §6.3 items 2-3** (Bar Replay; alert reload) | M01, M13, M24 |
 | **F10** | **Medium-Low** | Shipped defaults chosen after test data were seen: Auto H = 60 on 1h (a post-TEST override of the frozen WF-dev exclusion [E17 l.822, l.913]); the cone window W_g = 33·H (from a post-hoc analysis of a seen holdout [E1 l.395, l.425]); the RESEARCH cell boundary (chosen after the 1h-like curve under-predicted CME 1h by 6.6-10.5 pp [ARCH A-9]); the M2K window [VP DEV-9]. | MATH Part C marks "Auto H" VC with the post-TEST note and W_g "VC (post-hoc rule)" (L1) | each one is disclosed; none is a claim of skill; the cone is OFF by default | **VP-D2** per cell and **VP-D4** per H; forward data (D9) | M17, M20 |
-| **F11** | **Medium** | After R-106, alerts are the only notifications. The S11 build still carries the v2 interim layer ("New DOL Target Active", "New iFVG Formed", "DOL Target Swept"), the layer behind v2's FM1 (a new target about every 8 bars; 819 repeats within 10 bars) and FM2 (iFVG storms, 2,487 runs). On the S11 file it announces a **new DOL target on 31.3-31.5 of every 100 bars** (CL 1h and two EURUSD 1h files, with or without intrabars), one about every 3.2 bars, and calls `alert()` 55 times per 100 bars in all. The harness counts each `alertcondition()` mirror as well, so its raw event totals are double (5,020 on CL 1h). The S11 review's 1,420 events on 2,500 BTC 1h bars came from the same harness and so, by inference, count mirrors too (L4). APEX's alert classes 8-15 are not built yet (S16). | E13 FM1, FM2, l.400 (L3); RA5 §2 (L1); STEP_LOG L18572 (L1); pine L5853-5866 (L1) | S16 rebuilds alerts as classes 8-15; AC-7 requires E13 C3 to pass | **E13 C1-C5/C8 on APEX** (AC-7) at S16, with events per 100 bars reported (D3) | M24 |
-| **F12** | **Low-Medium** | Process risks: (a) a workflow sync commit (`abcbb79`) put un-gated review edits of the build into git, and the gate was re-run only afterwards (PASS); (b) concurrent sessions edited the harness [E13 R10.6 "harness drift"]; (c) the data lab's QC flags use look-ahead (whole-file filters) [VP DEV-7]; (d) a second instance: the sync commit `c09638b` (2026-12-17 09:46Z) put this audit's unfinished draft, with two unfilled placeholders, and a version of VP DEV-57 into git, ahead of their authors' own commits (DEV-57 was then changed again in `a620f04`). | STEP_LOG S11 review (L1); E13 R10.6 (L1); DEV-7 (L1); `git show --stat c09638b` (L1) | DEV-35 records harness hashes; DEV-7 reports with and without the flags | **VP-0a** with pinned script and harness SHA-256 in every result (DEV-35; VP §5 item 14); DEV-7 dual runs (D10) | process |
+| **F11** | **Medium** | After R-106, alerts are the only notifications. The S11 build still carries the v2 interim layer ("New DOL Target Active", "New iFVG Formed", "DOL Target Swept"), the layer behind v2's FM1 (a new target about every 8 bars; 819 repeats within 10 bars) and FM2 (iFVG storms, 2,487 runs). On the S11 file it announces a **new DOL target on 31.3-31.5 of every 100 bars** (CL 1h and two EURUSD 1h files, with or without intrabars), one about every 3.2 bars, and calls `alert()` 55 times per 100 bars in all. The harness counts each `alertcondition()` mirror as well, so its raw event totals are double (5,020 on CL 1h). The S11 review's 1,420 events on 2,500 BTC 1h bars came from the same harness and so, by inference, count mirrors too (L4). APEX's alert classes 8-15 are not built yet (S16). VP DEV-58 (2026-12-17) now builds X-ALERT's 10-bar and 4-of-5 rules into the class flags. Its own simulation on the S10 probe's shown-target fields puts the new-target class at **28.0 per 100 bars on NQ 1h** (1,758 of 6,271 bars) and 19.7 on ES 5m with the rules, against 31.9 and 21.5 without them, and leaves **233 and 258 shown targets never announced** (74 and 97 of them shown for 3 bars or more). So C3's repeat clauses hold by construction while the volume stays at one new-target alert about every 3.6 bars on NQ 1h. | E13 FM1, FM2, l.400 (L3); RA5 §2 (L1); STEP_LOG L18572 (L1); pine L5853-5866 (L1); VP DEV-58 "Results seen" (L2, a simulation on probe fields, not APEX output) | S16 rebuilds alerts as classes 8-15 under DEV-58's rules; AC-7 requires E13 C3 to pass; DEV-58 says class 8's rate "is raised with the user, not changed here" | **E13 C1-C5/C8 on APEX** (AC-7) at S16, with events per 100 bars by class and the shown targets never announced reported (D3) | M24 |
+| **F12** | **Low-Medium** | Process risks: (a) a workflow sync commit (`abcbb79`) put un-gated review edits of the build into git, and the gate was re-run only afterwards (PASS); (b) concurrent sessions edited the harness [E13 R10.6 "harness drift"]; (c) the data lab's QC flags use look-ahead (whole-file filters) [VP DEV-7]; (d) a second instance: the sync commit `c09638b` (2026-12-17 09:46Z) put this audit's unfinished draft, with two unfilled placeholders, and a version of VP DEV-57 into git, ahead of their authors' own commits (DEV-57 was then changed again in `a620f04`); (e) a third instance: the sync commit `2960b8d` (2026-12-17 10:43Z) put this audit's working revision, with the RA3L result still a placeholder, and its new check files into git before this audit's own commit. | STEP_LOG S11 review (L1); E13 R10.6 (L1); DEV-7 (L1); `git show --stat c09638b`, `git show --stat 2960b8d` (L1) | DEV-35 records harness hashes; DEV-7 reports with and without the flags | **VP-0a** with pinned script and harness SHA-256 in every result (DEV-35; VP §5 item 14); DEV-7 dual runs (D10) | process |
 | **F13** | **Low** | v2 accuracy residue in the S11 file: the plot "Ledger hit rate [R]" (still emitted, RA3), `G_ACC = "Accuracy Engine"` (L-WORDS), the no-caller `f_pot` with drift and cap 0.95, `f_expPhi`, `f_wilson`. | RA-L, RA-Q, RA3 (L1) | BUILD_PLAN S12 removes them; L-WORDS blocks from S16/S17 | the S12 step gate; **AC-1/AC-6** at release (D11) | M21, M25, M26 |
 | **F14** | **Medium** | R-68's seed-law class, and the R-93 record unit check, compare the exported unit with an unrounded recomputation at 1e-9 relative. PineTS stores numbers rounded to 10 decimals (absolute), so on an instrument whose ATR14 is below about 0.05 price units the rounding alone exceeds the tolerance. On EURUSD 1h (ATR14 ≈ 0.0014; one step = 7·10⁻⁸ of it) every ATR-normalised plot FAILs on 146-189 bars ("exported unit != recomputed") and the hooks report 3,369-4,513 record unit mismatches; on the second EURUSD 1h file, with intrabars, 165-212 bars and 4,644-5,650 mismatches (RA5L). On CL 1h (ATR ≈ 0.17-0.36), two bars fail where the two runs' stored units differ by 2-3 steps. The plan's D6 (EURUSD) and D7 (49 CME roots, "asset classes, tick sizes") include such instruments. | RA5, RA5L (L1/L2); PineTS source `Context.precision` (L1); STEP_LOG L6458, L12842 (the project met 10-decimal exports before and widened only the numerator identity) (L1) | none for the unit: R-68's tolerance is relative, with no floor at the simulator's quantum | before any Phase 6 start-point run on a small-unit file, a deviation that declares a **scale-aware unit tolerance** (for example \|ΔU\| ≤ max(1e-9·U, 1e-10)), or reads R-68 on the SUT-R twin, which does not round (D13). On TradingView the question should not arise: the build's own comment records that TradingView stores such values unchanged while PineTS rounds them [pine L4611-4612] (L4, not observed here). | tests (t5_eval.py); M09 unit |
 | **F15** | **Medium** | R-67 leaves an indirect pre-start effect unattributed. On EURUSD 1h +1,000 a level formed after the later start (the 2017-06-26 NY AM level) has a different price in each chart, next to pre-start levels that only the full chart holds. R-67's P test looks for the target's own identity in the pre-start set, so it finds nothing: DOL Price FAILs at j = 172 and Target ▲ at j = 163-174 (> 2·H). Only 1 of 4,740 post-start identities is affected, but on a binding pair one such bar fails P6-S1. A second kind, with intrabars (RA5L, the 15m-built EURUSD 1h file, +2,000): at j = 567-568 both charts hold the same two targets but show opposite sides, because the full chart still holds the side that an earlier class-P difference gave it (display stability, ARCH §8.3; L4 reading). DOL Price FAILs there too. | RA5, RA5L (L1/L2); ARCH R-67, R-93, l.611; mechanisms L5 (first) and L4 (second) | none: R-67's classes cover a pre-start object that is itself the target, a warm-up, an eviction (U) or a sweep (S) | a **SUT-R replay** of this pair (later-start option ECR-1) with the M04/M05 decision records, to establish the mechanism; then a ruling **before** the binding P6-S1 runs, either a defect fix or an "indirect P" class that names the pre-start partner in a record, and a carry-over ("lag") cause for DOL Price like the one Swept DOL Price already has (D14). Without it, a failure on a binding pair would invite a fifth post-results amendment (F4). | M04, M05, M17; tests |
-| **F16** | **Low-Medium** | After R-106 the only default output is a green (buy-side) or red (sell-side) DOL label. Its visible lines carry the side, the name, the distance, the DS and status words; "Not a trade signal." sits in its tooltip [R-106 item 5]. ARCH §23.1 R-6 says "the DOL label and alerts say 'not a trade signal'", and R-13 (tooltips unreachable on mobile) says "the DOL label and alerts carry them". On a phone only the alerts carry the words. The class the green label invites, a trade toward the nearer liquidity, was −0.086 R per trade [−0.146, −0.029] in E2 C3 (provisional). | ARCH R-106 item 5, §23.1 R-6, R-13 (L1); ARCH l.1013, l.2030 and E2 l.481 for E2 C3 (L3, provisional) | R-106 item 11 keeps "not a trade signal" in DOL texts; alerts carry it; the "Blue / Red" colour option | either correct the two §23.1 notes to "the tooltip and alerts", or add a short visible line (for example "not a signal") to the label; check it in VP-H's wording test (D15) | M25, M24 |
+| **F16** | **Low-Medium** | After R-106 the only default output is a green (buy-side) or red (sell-side) DOL label. Its visible lines carry the side, the name, the distance, the DS and status words; "Not a trade signal." sits in its tooltip [R-106 item 5]. ARCH §23.1 R-6 says "the DOL label and alerts say 'not a trade signal'", and R-13 (tooltips unreachable on mobile) says "the DOL label and alerts carry them". On a phone only the alerts carry the words, and under VP DEV-58 a shown target that its rules hold back and that is then replaced is never announced (F11). The class the green label invites, a trade toward the nearer liquidity, was −0.086 R per trade [−0.146, −0.029] in E2 C3 (provisional). | ARCH R-106 item 5, §23.1 R-6, R-13 (L1); ARCH l.1013, l.2030 and E2 l.481 for E2 C3 (L3, provisional) | R-106 item 11 keeps "not a trade signal" in DOL texts; alerts carry it; the "Blue / Red" colour option | either correct the two §23.1 notes to "the tooltip and alerts", or add a short visible line (for example "not a signal") to the label; check it in VP-H's wording test (D15) | M25, M24 |
 | **F17** | **Low-Medium** | The start-point and prefix verdicts do not check that every requested timeframe was served. Without a `--lower` file, the build's 30-minute intrabar request (R7) is served empty: `run_pinets.mjs` prints "MISSING timeframes" and records `missing_timeframes` in its JSON, but `repaint_test.mjs` neither prints nor records it and gives its PASS or FAIL as usual, and `t5_eval.py` does not read it. Only the gates' G4 (`gate_eval.mjs g4`) fails such a run. This audit's RA2, RA2b, RA3 and RA5 were made that way; the cause surfaced only in the RA5 run logs. With intrabars, the CL 1h results were the same (the intrabars start after the later starts) and the EURUSD findings recurred on a second file (RA3L, RA5L). | RA3/RA5 vs RA3L/RA5L (L1); `run_pinets.mjs` l.583-595, `gate_eval.mjs` l.63, `step_gate.sh` l.24-27 (L1) | the gates pass `--lower` on every 1h dataset from S6 and run G4 on the same arguments | a Phase 6 rule, by pre-results deviation, that every result header records `missing_timeframes` = [] (VP-0a), and that `t5_eval.py` and `repaint_test.mjs` refuse or label a run without it (D16) | tests; M12 (R7) |
 
 **Positive results (no finding):**
@@ -656,8 +657,9 @@ RA5 with intrabars, RA5L on CL 1h and on a second EURUSD 1h file built from 15-m
 | Range q10 / q90 | never converge (tail 0%) | never converge (tail 0%) |
 | Tail (last 1,000 bars), all but the cone | 100% | 100% |
 
-[RA3]: all six prefix cuts over the last 500 bars of CL 1h are identical to the full run: 45 plots, 0 differences,
-and 0 differing alert keys or messages.
+[RA3] and [RA3L]: all six prefix cuts over the last 500 bars of CL 1h are identical to the full run: 45 plots,
+0 differences, and 0 differing alert keys or messages, both without the 5-minute intrabars [RA3] and with them
+[RA3L].
 
 [RA5] and [RA5L], the same question typed by cause (the project's evaluator, on files no gate uses):
 
@@ -735,10 +737,12 @@ VP §5 protections and §4.9 failure protocol.
 
 **D. Mathematics.** [RA1]:
 - The frozen text reproduces the hash.
-- It is an exact byte prefix of today's file (66,831 of 213,603 bytes at `a620f04`).
-- 57 deviations: 4 written after results (all on P6-S1).
+- It is an exact byte prefix of today's file (66,831 of 223,636 bytes at `2960b8d`).
+- 58 deviations: 5 written after results, 4 of them on P6-S1 (DEV-50, DEV-52, DEV-53, DEV-55) and DEV-58 on the
+  alert scope rules.
 
 **E. Data.** The results seen were the S9 and S10 milestone runs on ES 5m and NQ 1h: the same files P6-S1 names.
+DEV-58's were simulations on the S10 probe runs of the same two files.
 
 **F. Implementation.**
 - **Strong:**
@@ -767,7 +771,7 @@ intrabars. Either one, met on a binding pair, would fail P6-S1 and invite anothe
 
 **J. APEX integration.** Not an engine module: VP, `t5_eval.py`, `mk_controls.py`.
 
-**K. Sources.** `apex/APEX_TESTS/phase6/prereg.sha256`; VP §5, §4.9, DEV-1, DEV-3, DEV-47…DEV-57; ARCH R-31, R-61,
+**K. Sources.** `apex/APEX_TESTS/phase6/prereg.sha256`; VP §5, §4.9, DEV-1, DEV-3, DEV-47…DEV-58; ARCH R-31, R-61,
 R-94, R-102, R-103; RA1, RA5, RA5L.
 
 ### T9 Platform: compile, budgets and the offline toolchain
@@ -820,7 +824,11 @@ fires in storms trains users to ignore it.
 **C. Mechanism.** S11 still carries the v2 interim layer. "New DOL Target Active" fires on each new announced target,
 "New iFVG Formed" on each inversion, and "DOL Target Swept" on each trade-through, all once per bar close. An opt-in
 provisional sweep alert fires intrabar (OFF by default) [pine L5853-5866]. S16 replaces the layer with classes 8-15
-[ARCH R-106].
+[ARCH R-106]. VP DEV-58 (2026-12-17) writes X-ALERT's scopes into the class flags, counted in engine bars:
+- (R1) a (class, side, key) that fired does not fire again on the next 10 engine bars;
+- (R2) a class that fired on 3 of the previous 4 engine bars does not fire on this one;
+- a class 8 change held back by them is announced later if its target is still shown; a held-back event of classes
+  9-15 is counted and flagged, not sent [VP DEV-58; ARCH §14 note and R-106 item 6, amended 2026-12-17].
 
 **D. Mathematics.**
 - v2 announced a new target about every 8 bars (12.2 per 100 bars) [E13 FM1].
@@ -831,6 +839,11 @@ provisional sweep alert fires intrabar (OFF by default) [pine L5853-5866]. S16 r
   same of v2: 41,742 + 41,742). Its raw totals (5,020 events on CL 1h; the S11 review's 1,420 on 2,500 BTC 1h bars
   [STEP_LOG L18572]) are therefore double the notifications one alert subscription sends (L4 for the S11 review's run,
   which this audit did not repeat).
+- DEV-58's simulation on the S10 probe's shown-target fields (not APEX output): with R1 and R2, class 8 fires on 1,758
+  of 6,271 NQ 1h bars (28.0 per 100) and 3,299 of 16,786 ES 5m bars (19.7), against 2,002 (31.9) and 3,613 (21.5) for
+  the bare rule. No 5-bar window has 4 fires and no (side, key) re-fires within 10 bars. 233 and 258 shown targets are
+  never announced, 74 and 97 of them shown for 3 bars or more [VP DEV-58 "Results seen"]. The per-100 rates are this
+  audit's division of DEV-58's counts (L2).
 
 **E. Data.** E13's 50 synthetic scenarios (VC on v2 only); the S11 BTC 1h run; RA5's full runs on CL 1h and EURUSD 1h.
 
@@ -841,7 +854,9 @@ provisional sweep alert fires intrabar (OFF by default) [pine L5853-5866]. S16 r
 **H. Failure.** FM1 (target ping-pong) is structurally possible whenever the leading side flips between two near-equal
 distances. RA2b's opposite-side case put the two charts' DOLs 3.53 ATR below and 3.50 ATR above the close: near-equal
 distances, where the choice of side is fragile (L2 for the distances, L4 for the reading). Hysteresis (2 confirmed
-bars in BALANCED) damps it [ARCH §8.3].
+bars in BALANCED) damps it [ARCH §8.3]. DEV-58's rules stop the repeats and trade them for silence: in its simulation
+74 targets on NQ 1h stay shown for 3 bars or more and are never announced. After R-106 the alert is the only
+notification, so a subscriber hears nothing of those targets (L4 reading of DEV-58's L2 counts).
 
 **The default label after R-106 (F16).** The label is green on the buy side and red on the sell side. Its visible lines
 name the side, the level, the distance and the DS; "Not a trade signal." is in its tooltip [R-106 item 5]. ARCH §23.1
@@ -850,13 +865,14 @@ DOL label and alerts" carrying the honesty words. The visible label does not car
 do. The trade the green label suggests, toward the nearer liquidity, lost 0.086 R per trade [−0.146, −0.029] over 9,932
 trades in E2 C3 (provisional) [ARCH l.1013, l.2030; E2 l.481].
 
-**I. Validation.** AC-7: E13 C1-C5 and C8 pass on every applicable scenario, on APEX. Report events per 100 bars by
-class on D1-D4 (D3).
+**I. Validation.** AC-7: E13 C1-C5 and C8 pass on every applicable scenario, on APEX. Under DEV-58, C3's repeat
+clauses hold by construction, so the informative S16 numbers are the events per 100 bars by class on D1-D4 and the
+shown targets never announced or announced late (D3).
 
 **J. APEX integration.** M24 (alerts), M17 (display stability).
 
-**K. Sources.** E13 l.61-65, l.175, l.399-453; pine L5845-5866; STEP_LOG L18572; ARCH §8.3, §23.1 R-6, R-13, R-85,
-R-106; E2 l.481; RA5 §2.
+**K. Sources.** E13 l.61-65, l.175, l.399-453; pine L5845-5866; STEP_LOG L18572; ARCH §8.3, §14 note, §23.1 R-6,
+R-13, R-85, R-106; VP DEV-58; E2 l.481; RA5 §2.
 
 ### T11 Process and reproducibility
 
@@ -873,8 +889,9 @@ QC-flag dual runs.
 build into git. The gate was re-run afterwards and passed. A second instance touched this audit: the sync commit
 `c09638b` (2026-12-17 09:46Z, "dev-notes: sync research and workflow state") committed the first draft of this document,
 with two unfilled placeholders, together with a version of VP DEV-57, ahead of their authors' own commits (`a620f04`
-changed DEV-57 again). A third touched this audit's own checks: RA2-RA5 were run without the lower-timeframe file
-the gates pass, and no verdict said so (F17). E13 R10.6 lists "harness drift" among its open items.
+changed DEV-57 again). A third, `2960b8d` (10:43Z), committed this audit's working revision, with the RA3L result
+still a placeholder, and its new check files. Separately, this audit's own checks RA2-RA5 were run without the
+lower-timeframe file the gates pass, and no verdict said so (F17). E13 R10.6 lists "harness drift" among its open items.
 
 **F. Implementation.** Every RA run in this audit records the script and data SHA-256, the PineTS and node versions and
 its lower-timeframe files (none for RA2-RA5; named for RA3L and RA5L) (§1 meta).
@@ -900,7 +917,7 @@ Each item is a recommendation to the owner of the named document. None is applie
 |---|---|---|---|
 | **D1** | Change ledger claim 1 and the VP §6.2 unlock to wording that names distance, not liquidity. For example: "Levels nearer in ATR are reached more often within H bars, as any price at that distance would be; the Draw Score ranks targets by that distance." Add a report-only **matched random-level arm** to VP-D1 as a deviation. In the R-106 tooltip, say what H1b tested: "in a test on prior-day highs and lows, the day's close moved toward the nearer one about half the time". | ledger, VP (architect); M25 tooltips | E3 l.528, l.63-80; E6 summary 4; RA4 §5; F5; G10 |
 | **D2** | Keep DS typed K2 and explained as "nearer than DS of every 100 leading targets on this chart over the last 500 bars". Never call it a probability, a strength or a draw. | M17, M25 | ARCH §8.4; RA4 §5 |
-| **D3** | Before release, run E13 C1-C5/C8 on APEX's S16 alert classes. Report alert events per 100 bars by class on D1-D4 and on one non-gate file. | M24; S16 gate; AC-7 | E13 FM1, FM2; STEP_LOG L18572; F11 |
+| **D3** | Before release, run E13 C1-C5/C8 on APEX's S16 alert classes. Report alert events per 100 bars by class on D1-D4 and on one non-gate file, and, under VP DEV-58's rules, the shown targets never announced and those announced late. Put class 8's measured rate to the user, as DEV-58 says. | M24; S16 gate; AC-7 | E13 FM1, FM2; STEP_LOG L18572; VP DEV-58; F11 |
 | **D4** | Make R-69's disclosure (first-bar time in the target tooltip; the Detailed note; the formation date in alert text) a **release blocker**, because the DOL is the only default output. Report beside P6-S1 a **side-flip rate**: the share of bars whose shown side differs between the full chart and a later-start chart, by TF and later-start depth, attributed or not, on D1-D4 and one FX file. Put the measured figures in the user guide. | M25, M24; S16, S17, S20; VP (report-only) | ARCH R-69; RA2b; RA5; F3 |
 | **D5** | No K4 "%" in release wording until P6-P1 passes on simulation **and** a real-stream false-label rate is reported on held-out segments, against an oracle fitted elsewhere. | M21; VP P6-P1 | ARCH §19.2 P6-P1, W4; F6 |
 | **D6** | Keep p₀ as the NONE prior, since it is exact under its assumptions [RA4]. Report VP-D2 by distance bucket, with d ≥ 3 ATR on its own, and VP-D3 per bucket. Keep OE50 ON. | M17, M21 | RA4 §3; E4 R4; F7 |
@@ -928,7 +945,7 @@ Each item is a recommendation to the owner of the named document. None is applie
 | **G5** | The S11 file offered for compile checkpoint 1 still contains "Accuracy Engine" and "Ledger hit rate [R]" | Acceptable for a compile check, not for any screenshot or user-facing use, since ledger 4.2 forbids accuracy claims. | **BUILD_PLAN governs** (S12 removes them). No disagreement with the plan; a caution for the user. |
 | **G6** | E4 §6.3's summary "within 1-6 pp of the truth before any learning" for p₀ | Correct for the tested CME/BTC streams. RA4 shows the error grows with distance under fat-tailed bar scales, so a single pp range hides a distance dependence. | **E4 and ARCH govern the numbers.** D6 asks for a by-distance report. |
 | **G7** | VP §6.3 item 1: "compile only the release candidate", because of the ban risk | One compile of the S11 file is one attempt, well short of three consecutive warnings; a type error found at S20 costs more than a compile now. BUILD_PLAN already plans interim checkpoints (R-106 moved checkpoint 2 to S16). | **VP governs the release compile; BUILD_PLAN governs the interim checkpoints.** D12 is a request to the user, not a change to VP. |
-| **G8** | ARCH §23.1 R-6 and R-13 (their R-106 notes: "the DOL label and alerts" carry the honesty words) | R-106 item 5 puts "Not a trade signal." in the label's tooltip, not in its visible lines; on mobile only the alerts carry it. | **§20.2 R-106 governs the label** (the rulings supersede earlier text); the §23.1 notes describe it inaccurately. D15. |
+| **G8** | ARCH §23.1 R-6 and R-13 (their R-106 notes: "the DOL label and alerts" carry the honesty words) | R-106 item 5 puts "Not a trade signal." in the label's tooltip, not in its visible lines; on mobile only the alerts carry it, and VP DEV-58's rules leave some shown targets never announced (F11). | **§20.2 R-106 governs the label** (the rulings supersede earlier text); the §23.1 notes describe it inaccurately. D15. |
 | **G9** | ARCH R-68 and VP DEV-50/DEV-52: the seed-law unit identity at 1e-9 relative | Sound on the gate files (ATR in points). Under PineTS's 10-decimal storage it cannot pass on small-unit files, whatever the engine does (RA5). | **ARCH and VP govern.** D13 proposes a pre-results deviation for the files where it cannot be read. |
 | **G10** | R-106 item 5's tooltip: "price moved toward the nearer level about half the time (E3 H1b)" | H1b tested only the prior-day extremes and the direction of the day's close [E3 l.63-80]. The sentence widens a prior-day result to every target type. | **ARCH governs the text; the ledger governs wording.** D1 proposes the narrower sentence. |
 
@@ -971,7 +988,7 @@ the RESEARCH 0.5 crossing at 3.40 ATR, max p₀ 0.971, the DS ring bound of 1,01
 - `36_APEX_ARCHITECTURE/EVIDENCE_LEDGER.md` Parts 3, 4.1, 4.2; `36_APEX_ARCHITECTURE/BUILD_PLAN.md` (S12, S16, S17,
   S20; transient parity plots).
 - `33_VALIDATION/VALIDATION_PLAN.md` §0, §2.2, §3.2, §3.4, §3.5, §5, §6.1-6.3, DEV-1, DEV-3, DEV-7, DEV-9, DEV-29,
-  DEV-35, DEV-47…DEV-57; `apex/APEX_TESTS/phase6/prereg.sha256`; `apex/APEX_TESTS/phase6/DATA_TOUCH.md` §1.
+  DEV-35, DEV-47…DEV-58; `apex/APEX_TESTS/phase6/prereg.sha256`; `apex/APEX_TESTS/phase6/DATA_TOUCH.md` §1.
 - `apex/APEX_TESTS/phase5/STEP_LOG.md` (L6458, L12842, L16324, L17139, L17176, L18572, L18614; the S11 independent
   review); `apex/APEX_TESTS/phase5/t5/t5_eval.py`, `gate_steps.conf` (S11 line), `behavioural/S10.sh` (B6 ring),
   `probes/S10_t5_probe.pine`, `step_gate.sh` l.24-27, `gate_eval.mjs` l.63;
@@ -979,7 +996,7 @@ the RESEARCH 0.5 crossing at 3.40 ATR, max p₀ 0.971, the DS ring bound of 1,01
   l.583-595 (meta and the MISSING warning); `apex/research/DATA_CATALOG.md` (`EURUSD_1H`, `EURUSD_15M`).
 - `apex/APEX_ULTIMATE.pine` (S11, `3f8d214d…`): L206-220 (source codes), L805 (NY AM session), L1506-1508,
   L2443-2522, L2666-2705, L4611-4612, L5345-5358, L5845-5866.
-- git history: `abcbb79`, `c09638b`, `a620f04` (`git show --stat`).
+- git history: `abcbb79`, `c09638b`, `a620f04`, `96ab8d1`, `2960b8d` (`git show --stat`).
 - `SPEC_RECONCILIATION.md` (the R-106 row); `dev-notes/brief/APEX_INFINITY_SPEC.md` §1.3, Part XXI, Part XXII §30,
   Part XXIII §31.1.
 - Deliverables 01-09 in this folder; `38_FAILURE_ANALYSIS/FAILURE_ANALYSIS.md`; `39_FINAL_AUDIT/FINAL_AUDIT.md`.

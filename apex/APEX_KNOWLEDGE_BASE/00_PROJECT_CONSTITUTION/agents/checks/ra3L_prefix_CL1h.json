@@ -1,0 +1,2359 @@
+{
+ "meta": {
+  "script": "/tmp/claude-0/-home-user-m/7ce60006-3639-59b1-8cd3-87355409d58a/scratchpad/agent10/apex_copy.pine",
+  "script_sha256": "3f8d214db6c133ee60486bc2220faf2b06830b8e3e183adcbde16910d827e931",
+  "data": "../data/CL_1h.csv.gz",
+  "data_sha256": "eee0ca8720e89f8f1e7efdab1ea8aabb1384818b14de26e18ed295b96e78abff",
+  "lower": [
+   {
+    "file": "../data/CL_5m.csv.gz",
+    "tf": "5",
+    "sha256": "5f7d55c243d5d105a10430e4625515317861ed19fa3e41e1e028d8893a3c7411"
+   }
+  ],
+  "native_htf": [],
+  "other_symbols": [],
+  "chart_tf": "60",
+  "symbol": "NYMEX:CL1!",
+  "aggregation": "session",
+  "inputs": {},
+  "pinets": "0.13.1",
+  "node": "v22.23.5",
+  "appended": [],
+  "display_offsets": true,
+  "bars": 4520,
+  "modes": [
+   "prefix"
+  ],
+  "started": "2026-12-17T10:32:09.383Z",
+  "finished": "2026-12-17T10:44:18.212Z"
+ },
+ "results": [
+  {
+   "mode": "prefix",
+   "N": 4520,
+   "cuts": [
+    4020,
+    4110,
+    4187,
+    4277,
+    4353,
+    4444
+   ],
+   "last_k": 0,
+   "signals": [
+    "DOL Price",
+    "DOL Dist ATR [L2]",
+    "Ledger hit rate [R]",
+    "Swept DOL Price",
+    "Vol percentile [L2]",
+    "Target ▲ price [L1]",
+    "Target ▼ price [L1]",
+    "Dist ▲ ATR [L2]",
+    "Dist ▼ ATR [L2]",
+    "Draw Score ▲ [K2·L4]",
+    "Draw Score ▼ [K2·L4]",
+    "Range q10 at H [L2]",
+    "Range q90 at H [L2]",
+    "Range coverage [R]",
+    "PARITY S9 vState [L4]",
+    "PARITY S9 terc [L2]",
+    "PARITY S9 qReg [L2]",
+    "PARITY S10 pUp [K3·L4]",
+    "PARITY S10 pDn [K3·L4]",
+    "PARITY S10 logitUp [K3·L4]",
+    "PARITY S10 logitDn [K3·L4]",
+    "PARITY S10 ringN [L1]",
+    "PARITY S10 flags [L4]",
+    "PARITY S10 eta50 [K3·L4]",
+    "PARITY S10 rankViol [L1]",
+    "PARITY S10 unit [L1]",
+    "PARITY S10 kTUp [L1]",
+    "PARITY S10 kTDn [L1]",
+    "PARITY S10 kCUp [L1]",
+    "PARITY S10 kCDn [L1]",
+    "PARITY S10 pCUp [K3·L4]",
+    "PARITY S10 pCDn [K3·L4]",
+    "PARITY S10 dIncUp [L2]",
+    "PARITY S10 dIncDn [L2]",
+    "PARITY S10 whyUp [L3]",
+    "PARITY S10 whyDn [L3]",
+    "PARITY S11 q10H [L2]",
+    "PARITY S11 q50H [L2]",
+    "PARITY S11 q90H [L2]",
+    "PARITY S11 coneCode [L2]",
+    "PARITY S11 nHPack [L2]",
+    "PARITY S11 covPack [L2]",
+    "PARITY S11 EM_H [L2]",
+    "PARITY S11 M_Hg [L2]",
+    "PARITY S11 fqs [K1·L4]"
+   ],
+   "runs": [
+    {
+     "prefix": 4020,
+     "ms": 89466,
+     "last_bar_time": "2026-03-16T04:00:00Z",
+     "signals": {
+      "DOL Price": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Ledger hit rate [R]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Swept DOL Price": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Vol percentile [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▲ price [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▼ price [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▲ ATR [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▼ ATR [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q10 at H [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q90 at H [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range coverage [R]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 vState [L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 terc [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 qReg [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pUp [K3·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pDn [K3·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitUp [K3·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitDn [K3·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 ringN [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 flags [L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 eta50 [K3·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 rankViol [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 unit [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTUp [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTDn [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCUp [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCDn [L1]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCUp [K3·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCDn [K3·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncUp [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncDn [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyUp [L3]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyDn [L3]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q10H [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q50H [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q90H [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 coneCode [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 nHPack [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 covPack [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 EM_H [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 M_Hg [L2]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 fqs [K1·L4]": {
+       "compared": 4020,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      }
+     },
+     "last_bar_only": {
+      "DOL Price": true,
+      "DOL Dist ATR [L2]": true,
+      "Ledger hit rate [R]": true,
+      "Swept DOL Price": true,
+      "Vol percentile [L2]": true,
+      "Target ▲ price [L1]": true,
+      "Target ▼ price [L1]": true,
+      "Dist ▲ ATR [L2]": true,
+      "Dist ▼ ATR [L2]": true,
+      "Draw Score ▲ [K2·L4]": true,
+      "Draw Score ▼ [K2·L4]": true,
+      "Range q10 at H [L2]": true,
+      "Range q90 at H [L2]": true,
+      "Range coverage [R]": true,
+      "PARITY S9 vState [L4]": true,
+      "PARITY S9 terc [L2]": true,
+      "PARITY S9 qReg [L2]": true,
+      "PARITY S10 pUp [K3·L4]": true,
+      "PARITY S10 pDn [K3·L4]": true,
+      "PARITY S10 logitUp [K3·L4]": true,
+      "PARITY S10 logitDn [K3·L4]": true,
+      "PARITY S10 ringN [L1]": true,
+      "PARITY S10 flags [L4]": true,
+      "PARITY S10 eta50 [K3·L4]": true,
+      "PARITY S10 rankViol [L1]": true,
+      "PARITY S10 unit [L1]": true,
+      "PARITY S10 kTUp [L1]": true,
+      "PARITY S10 kTDn [L1]": true,
+      "PARITY S10 kCUp [L1]": true,
+      "PARITY S10 kCDn [L1]": true,
+      "PARITY S10 pCUp [K3·L4]": true,
+      "PARITY S10 pCDn [K3·L4]": true,
+      "PARITY S10 dIncUp [L2]": true,
+      "PARITY S10 dIncDn [L2]": true,
+      "PARITY S10 whyUp [L3]": true,
+      "PARITY S10 whyDn [L3]": true,
+      "PARITY S11 q10H [L2]": true,
+      "PARITY S11 q50H [L2]": true,
+      "PARITY S11 q90H [L2]": true,
+      "PARITY S11 coneCode [L2]": true,
+      "PARITY S11 nHPack [L2]": true,
+      "PARITY S11 covPack [L2]": true,
+      "PARITY S11 EM_H [L2]": true,
+      "PARITY S11 M_Hg [L2]": true,
+      "PARITY S11 fqs [K1·L4]": true
+     },
+     "alerts": {
+      "ref_events": 4424,
+      "test_events": 4424,
+      "differing_keys": 0,
+      "differing_messages": 0,
+      "examples": []
+     },
+     "pass": true
+    },
+    {
+     "prefix": 4110,
+     "ms": 99545,
+     "last_bar_time": "2026-03-20T02:00:00Z",
+     "signals": {
+      "DOL Price": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Ledger hit rate [R]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Swept DOL Price": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Vol percentile [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▲ price [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▼ price [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▲ ATR [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▼ ATR [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q10 at H [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q90 at H [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range coverage [R]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 vState [L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 terc [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 qReg [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pUp [K3·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pDn [K3·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitUp [K3·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitDn [K3·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 ringN [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 flags [L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 eta50 [K3·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 rankViol [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 unit [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTUp [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTDn [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCUp [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCDn [L1]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCUp [K3·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCDn [K3·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncUp [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncDn [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyUp [L3]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyDn [L3]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q10H [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q50H [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q90H [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 coneCode [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 nHPack [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 covPack [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 EM_H [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 M_Hg [L2]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 fqs [K1·L4]": {
+       "compared": 4110,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      }
+     },
+     "last_bar_only": {
+      "DOL Price": true,
+      "DOL Dist ATR [L2]": true,
+      "Ledger hit rate [R]": true,
+      "Swept DOL Price": true,
+      "Vol percentile [L2]": true,
+      "Target ▲ price [L1]": true,
+      "Target ▼ price [L1]": true,
+      "Dist ▲ ATR [L2]": true,
+      "Dist ▼ ATR [L2]": true,
+      "Draw Score ▲ [K2·L4]": true,
+      "Draw Score ▼ [K2·L4]": true,
+      "Range q10 at H [L2]": true,
+      "Range q90 at H [L2]": true,
+      "Range coverage [R]": true,
+      "PARITY S9 vState [L4]": true,
+      "PARITY S9 terc [L2]": true,
+      "PARITY S9 qReg [L2]": true,
+      "PARITY S10 pUp [K3·L4]": true,
+      "PARITY S10 pDn [K3·L4]": true,
+      "PARITY S10 logitUp [K3·L4]": true,
+      "PARITY S10 logitDn [K3·L4]": true,
+      "PARITY S10 ringN [L1]": true,
+      "PARITY S10 flags [L4]": true,
+      "PARITY S10 eta50 [K3·L4]": true,
+      "PARITY S10 rankViol [L1]": true,
+      "PARITY S10 unit [L1]": true,
+      "PARITY S10 kTUp [L1]": true,
+      "PARITY S10 kTDn [L1]": true,
+      "PARITY S10 kCUp [L1]": true,
+      "PARITY S10 kCDn [L1]": true,
+      "PARITY S10 pCUp [K3·L4]": true,
+      "PARITY S10 pCDn [K3·L4]": true,
+      "PARITY S10 dIncUp [L2]": true,
+      "PARITY S10 dIncDn [L2]": true,
+      "PARITY S10 whyUp [L3]": true,
+      "PARITY S10 whyDn [L3]": true,
+      "PARITY S11 q10H [L2]": true,
+      "PARITY S11 q50H [L2]": true,
+      "PARITY S11 q90H [L2]": true,
+      "PARITY S11 coneCode [L2]": true,
+      "PARITY S11 nHPack [L2]": true,
+      "PARITY S11 covPack [L2]": true,
+      "PARITY S11 EM_H [L2]": true,
+      "PARITY S11 M_Hg [L2]": true,
+      "PARITY S11 fqs [K1·L4]": true
+     },
+     "alerts": {
+      "ref_events": 4552,
+      "test_events": 4552,
+      "differing_keys": 0,
+      "differing_messages": 0,
+      "examples": []
+     },
+     "pass": true
+    },
+    {
+     "prefix": 4187,
+     "ms": 106725,
+     "last_bar_time": "2026-03-25T10:00:00Z",
+     "signals": {
+      "DOL Price": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Ledger hit rate [R]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Swept DOL Price": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Vol percentile [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▲ price [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▼ price [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▲ ATR [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▼ ATR [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q10 at H [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q90 at H [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range coverage [R]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 vState [L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 terc [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 qReg [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pUp [K3·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pDn [K3·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitUp [K3·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitDn [K3·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 ringN [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 flags [L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 eta50 [K3·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 rankViol [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 unit [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTUp [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTDn [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCUp [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCDn [L1]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCUp [K3·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCDn [K3·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncUp [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncDn [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyUp [L3]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyDn [L3]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q10H [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q50H [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q90H [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 coneCode [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 nHPack [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 covPack [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 EM_H [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 M_Hg [L2]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 fqs [K1·L4]": {
+       "compared": 4187,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      }
+     },
+     "last_bar_only": {
+      "DOL Price": true,
+      "DOL Dist ATR [L2]": true,
+      "Ledger hit rate [R]": true,
+      "Swept DOL Price": true,
+      "Vol percentile [L2]": true,
+      "Target ▲ price [L1]": true,
+      "Target ▼ price [L1]": true,
+      "Dist ▲ ATR [L2]": true,
+      "Dist ▼ ATR [L2]": true,
+      "Draw Score ▲ [K2·L4]": true,
+      "Draw Score ▼ [K2·L4]": true,
+      "Range q10 at H [L2]": true,
+      "Range q90 at H [L2]": true,
+      "Range coverage [R]": true,
+      "PARITY S9 vState [L4]": true,
+      "PARITY S9 terc [L2]": true,
+      "PARITY S9 qReg [L2]": true,
+      "PARITY S10 pUp [K3·L4]": true,
+      "PARITY S10 pDn [K3·L4]": true,
+      "PARITY S10 logitUp [K3·L4]": true,
+      "PARITY S10 logitDn [K3·L4]": true,
+      "PARITY S10 ringN [L1]": true,
+      "PARITY S10 flags [L4]": true,
+      "PARITY S10 eta50 [K3·L4]": true,
+      "PARITY S10 rankViol [L1]": true,
+      "PARITY S10 unit [L1]": true,
+      "PARITY S10 kTUp [L1]": true,
+      "PARITY S10 kTDn [L1]": true,
+      "PARITY S10 kCUp [L1]": true,
+      "PARITY S10 kCDn [L1]": true,
+      "PARITY S10 pCUp [K3·L4]": true,
+      "PARITY S10 pCDn [K3·L4]": true,
+      "PARITY S10 dIncUp [L2]": true,
+      "PARITY S10 dIncDn [L2]": true,
+      "PARITY S10 whyUp [L3]": true,
+      "PARITY S10 whyDn [L3]": true,
+      "PARITY S11 q10H [L2]": true,
+      "PARITY S11 q50H [L2]": true,
+      "PARITY S11 q90H [L2]": true,
+      "PARITY S11 coneCode [L2]": true,
+      "PARITY S11 nHPack [L2]": true,
+      "PARITY S11 covPack [L2]": true,
+      "PARITY S11 EM_H [L2]": true,
+      "PARITY S11 M_Hg [L2]": true,
+      "PARITY S11 fqs [K1·L4]": true
+     },
+     "alerts": {
+      "ref_events": 4652,
+      "test_events": 4652,
+      "differing_keys": 0,
+      "differing_messages": 0,
+      "examples": []
+     },
+     "pass": true
+    },
+    {
+     "prefix": 4277,
+     "ms": 108928,
+     "last_bar_time": "2026-03-31T08:00:00Z",
+     "signals": {
+      "DOL Price": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Ledger hit rate [R]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Swept DOL Price": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Vol percentile [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▲ price [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▼ price [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▲ ATR [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▼ ATR [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q10 at H [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q90 at H [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range coverage [R]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 vState [L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 terc [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 qReg [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pUp [K3·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pDn [K3·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitUp [K3·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitDn [K3·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 ringN [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 flags [L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 eta50 [K3·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 rankViol [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 unit [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTUp [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTDn [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCUp [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCDn [L1]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCUp [K3·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCDn [K3·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncUp [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncDn [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyUp [L3]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyDn [L3]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q10H [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q50H [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q90H [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 coneCode [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 nHPack [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 covPack [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 EM_H [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 M_Hg [L2]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 fqs [K1·L4]": {
+       "compared": 4277,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      }
+     },
+     "last_bar_only": {
+      "DOL Price": true,
+      "DOL Dist ATR [L2]": true,
+      "Ledger hit rate [R]": true,
+      "Swept DOL Price": true,
+      "Vol percentile [L2]": true,
+      "Target ▲ price [L1]": true,
+      "Target ▼ price [L1]": true,
+      "Dist ▲ ATR [L2]": true,
+      "Dist ▼ ATR [L2]": true,
+      "Draw Score ▲ [K2·L4]": true,
+      "Draw Score ▼ [K2·L4]": true,
+      "Range q10 at H [L2]": true,
+      "Range q90 at H [L2]": true,
+      "Range coverage [R]": true,
+      "PARITY S9 vState [L4]": true,
+      "PARITY S9 terc [L2]": true,
+      "PARITY S9 qReg [L2]": true,
+      "PARITY S10 pUp [K3·L4]": true,
+      "PARITY S10 pDn [K3·L4]": true,
+      "PARITY S10 logitUp [K3·L4]": true,
+      "PARITY S10 logitDn [K3·L4]": true,
+      "PARITY S10 ringN [L1]": true,
+      "PARITY S10 flags [L4]": true,
+      "PARITY S10 eta50 [K3·L4]": true,
+      "PARITY S10 rankViol [L1]": true,
+      "PARITY S10 unit [L1]": true,
+      "PARITY S10 kTUp [L1]": true,
+      "PARITY S10 kTDn [L1]": true,
+      "PARITY S10 kCUp [L1]": true,
+      "PARITY S10 kCDn [L1]": true,
+      "PARITY S10 pCUp [K3·L4]": true,
+      "PARITY S10 pCDn [K3·L4]": true,
+      "PARITY S10 dIncUp [L2]": true,
+      "PARITY S10 dIncDn [L2]": true,
+      "PARITY S10 whyUp [L3]": true,
+      "PARITY S10 whyDn [L3]": true,
+      "PARITY S11 q10H [L2]": true,
+      "PARITY S11 q50H [L2]": true,
+      "PARITY S11 q90H [L2]": true,
+      "PARITY S11 coneCode [L2]": true,
+      "PARITY S11 nHPack [L2]": true,
+      "PARITY S11 covPack [L2]": true,
+      "PARITY S11 EM_H [L2]": true,
+      "PARITY S11 M_Hg [L2]": true,
+      "PARITY S11 fqs [K1·L4]": true
+     },
+     "alerts": {
+      "ref_events": 4754,
+      "test_events": 4754,
+      "differing_keys": 0,
+      "differing_messages": 0,
+      "examples": []
+     },
+     "pass": true
+    },
+    {
+     "prefix": 4353,
+     "ms": 107717,
+     "last_bar_time": "2026-04-06T15:00:00Z",
+     "signals": {
+      "DOL Price": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Ledger hit rate [R]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Swept DOL Price": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Vol percentile [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▲ price [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▼ price [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▲ ATR [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▼ ATR [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q10 at H [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q90 at H [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range coverage [R]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 vState [L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 terc [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 qReg [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pUp [K3·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pDn [K3·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitUp [K3·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitDn [K3·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 ringN [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 flags [L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 eta50 [K3·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 rankViol [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 unit [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTUp [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTDn [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCUp [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCDn [L1]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCUp [K3·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCDn [K3·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncUp [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncDn [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyUp [L3]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyDn [L3]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q10H [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q50H [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q90H [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 coneCode [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 nHPack [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 covPack [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 EM_H [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 M_Hg [L2]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 fqs [K1·L4]": {
+       "compared": 4353,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      }
+     },
+     "last_bar_only": {
+      "DOL Price": true,
+      "DOL Dist ATR [L2]": true,
+      "Ledger hit rate [R]": true,
+      "Swept DOL Price": true,
+      "Vol percentile [L2]": true,
+      "Target ▲ price [L1]": true,
+      "Target ▼ price [L1]": true,
+      "Dist ▲ ATR [L2]": true,
+      "Dist ▼ ATR [L2]": true,
+      "Draw Score ▲ [K2·L4]": true,
+      "Draw Score ▼ [K2·L4]": true,
+      "Range q10 at H [L2]": true,
+      "Range q90 at H [L2]": true,
+      "Range coverage [R]": true,
+      "PARITY S9 vState [L4]": true,
+      "PARITY S9 terc [L2]": true,
+      "PARITY S9 qReg [L2]": true,
+      "PARITY S10 pUp [K3·L4]": true,
+      "PARITY S10 pDn [K3·L4]": true,
+      "PARITY S10 logitUp [K3·L4]": true,
+      "PARITY S10 logitDn [K3·L4]": true,
+      "PARITY S10 ringN [L1]": true,
+      "PARITY S10 flags [L4]": true,
+      "PARITY S10 eta50 [K3·L4]": true,
+      "PARITY S10 rankViol [L1]": true,
+      "PARITY S10 unit [L1]": true,
+      "PARITY S10 kTUp [L1]": true,
+      "PARITY S10 kTDn [L1]": true,
+      "PARITY S10 kCUp [L1]": true,
+      "PARITY S10 kCDn [L1]": true,
+      "PARITY S10 pCUp [K3·L4]": true,
+      "PARITY S10 pCDn [K3·L4]": true,
+      "PARITY S10 dIncUp [L2]": true,
+      "PARITY S10 dIncDn [L2]": true,
+      "PARITY S10 whyUp [L3]": true,
+      "PARITY S10 whyDn [L3]": true,
+      "PARITY S11 q10H [L2]": true,
+      "PARITY S11 q50H [L2]": true,
+      "PARITY S11 q90H [L2]": true,
+      "PARITY S11 coneCode [L2]": true,
+      "PARITY S11 nHPack [L2]": true,
+      "PARITY S11 covPack [L2]": true,
+      "PARITY S11 EM_H [L2]": true,
+      "PARITY S11 M_Hg [L2]": true,
+      "PARITY S11 fqs [K1·L4]": true
+     },
+     "alerts": {
+      "ref_events": 4826,
+      "test_events": 4826,
+      "differing_keys": 0,
+      "differing_messages": 0,
+      "examples": []
+     },
+     "pass": true
+    },
+    {
+     "prefix": 4444,
+     "ms": 114326,
+     "last_bar_time": "2026-04-10T14:00:00Z",
+     "signals": {
+      "DOL Price": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "DOL Dist ATR [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Ledger hit rate [R]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Swept DOL Price": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Vol percentile [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▲ price [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Target ▼ price [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▲ ATR [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Dist ▼ ATR [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▲ [K2·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Draw Score ▼ [K2·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q10 at H [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range q90 at H [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "Range coverage [R]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 vState [L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 terc [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S9 qReg [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pUp [K3·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pDn [K3·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitUp [K3·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 logitDn [K3·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 ringN [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 flags [L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 eta50 [K3·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 rankViol [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 unit [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTUp [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kTDn [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCUp [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 kCDn [L1]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCUp [K3·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 pCDn [K3·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncUp [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 dIncDn [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyUp [L3]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S10 whyDn [L3]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q10H [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q50H [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 q90H [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 coneCode [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 nHPack [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 covPack [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 EM_H [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 M_Hg [L2]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      },
+      "PARITY S11 fqs [K1·L4]": {
+       "compared": 4444,
+       "mismatches": 0,
+       "agree_pct": 100,
+       "first_mismatch": null,
+       "last_mismatch": null
+      }
+     },
+     "last_bar_only": {
+      "DOL Price": true,
+      "DOL Dist ATR [L2]": true,
+      "Ledger hit rate [R]": true,
+      "Swept DOL Price": true,
+      "Vol percentile [L2]": true,
+      "Target ▲ price [L1]": true,
+      "Target ▼ price [L1]": true,
+      "Dist ▲ ATR [L2]": true,
+      "Dist ▼ ATR [L2]": true,
+      "Draw Score ▲ [K2·L4]": true,
+      "Draw Score ▼ [K2·L4]": true,
+      "Range q10 at H [L2]": true,
+      "Range q90 at H [L2]": true,
+      "Range coverage [R]": true,
+      "PARITY S9 vState [L4]": true,
+      "PARITY S9 terc [L2]": true,
+      "PARITY S9 qReg [L2]": true,
+      "PARITY S10 pUp [K3·L4]": true,
+      "PARITY S10 pDn [K3·L4]": true,
+      "PARITY S10 logitUp [K3·L4]": true,
+      "PARITY S10 logitDn [K3·L4]": true,
+      "PARITY S10 ringN [L1]": true,
+      "PARITY S10 flags [L4]": true,
+      "PARITY S10 eta50 [K3·L4]": true,
+      "PARITY S10 rankViol [L1]": true,
+      "PARITY S10 unit [L1]": true,
+      "PARITY S10 kTUp [L1]": true,
+      "PARITY S10 kTDn [L1]": true,
+      "PARITY S10 kCUp [L1]": true,
+      "PARITY S10 kCDn [L1]": true,
+      "PARITY S10 pCUp [K3·L4]": true,
+      "PARITY S10 pCDn [K3·L4]": true,
+      "PARITY S10 dIncUp [L2]": true,
+      "PARITY S10 dIncDn [L2]": true,
+      "PARITY S10 whyUp [L3]": true,
+      "PARITY S10 whyDn [L3]": true,
+      "PARITY S11 q10H [L2]": true,
+      "PARITY S11 q50H [L2]": true,
+      "PARITY S11 q90H [L2]": true,
+      "PARITY S11 coneCode [L2]": true,
+      "PARITY S11 nHPack [L2]": true,
+      "PARITY S11 covPack [L2]": true,
+      "PARITY S11 EM_H [L2]": true,
+      "PARITY S11 M_Hg [L2]": true,
+      "PARITY S11 fqs [K1·L4]": true
+     },
+     "alerts": {
+      "ref_events": 4938,
+      "test_events": 4938,
+      "differing_keys": 0,
+      "differing_messages": 0,
+      "examples": []
+     },
+     "pass": true
+    }
+   ],
+   "pass": true
+  }
+ ],
+ "pass": true
+}
