@@ -1425,3 +1425,41 @@ The plan above was frozen at 2026-12-04T09:18:53Z (`apex/APEX_TESTS/phase6/prere
     - **The M20 start-point numbers.** The S11 build gate's B8 (`ref_s11_cone.py`, whose M20 columns equal the S11 Pine's exactly by B2), NQ 1h full file against skip 250: tail agreement 0.326 for the band, q·H, M_Hg and EM_H; 0.273 for covHat; 0.267 for FQS; 0.958 for the status code; 0.000 for the count packs. The S11 writer's ES 5m run, skip 1,000: 1.000 on every column, with the last differing later bar at 6,898 / 8,165 / 5,271. These prompted the writer's ruling request (STEP_LOG S11) and so this class. The rule is set from the construction above, and these numbers are disclosed because they were seen. Under it, NQ 1h at H = 60 is NOT RUN, and ES 5m binds.
     - **The Phase 5 references** `ref_s13_risk.py` and `ref_s15_o7.py` computed costs, O7 ledgers, a placebo and a verdict on D1-D4 files with a surrogate marker stream. Those are not this plan's statistics; no P6-M1, P6-M2 or P6-B1 statistic was computed. The removal is the user's scope decision and was not prompted by any of these numbers.
     - The S9 and S10 milestone and gate results already disclosed in DEV-50, DEV-53 and DEV-55.
+
+### DEV-57 · R-106 verifier fixes (2026-12-16): class 9 is "reached" (the shown target leaves the live states; a Z4 crop is not reached); classes 10-12 from M06's selected events; the M20 length condition read from the T5 probe; the data-quality subsystems of ARCH §20.2 R-106 item 12 and the alert suffix; R-94's sentence and the restored tooltips (§1.3, §3.1, §3.2, §3.3, §4.2, §4.8 test 47; DEV-56 amended)
+
+- **Old** (the DEV-56 text that this entry changes, quoted):
+  - **DEV-56 §1.3 Probe:** "The probe list adds `leadSide`, `czCh` and `czChSide` (ARCH §20.2 R-106 item 9)."
+  - **DEV-56 §3.1:** "VP-C3 without the M22 and M23 outputs, and "every dataset for the M17 outputs"; "M24 alert keys" stays;"
+  - **DEV-56 §3.2 VP-R6:** "… each class 8 event sits on the engine bar where the shown target's key or "DOL side" changes, and each class 9 event on the bar where the shown target trades through by one tick. Pass: 0 misplacements."
+  - **DEV-56 §3.3 VP-H3 (re-pointed):** "the DOL tooltip's tested sentence equals ARCH §20.2 R-106 item 5 ("The nearer liquidity, not a direction call: in testing, price moved toward the nearer level about half the time (E3 H1b) [L4]"), and the tooltip and every alert message carry "Not a trade signal." / "not a trade signal" where R-106 items 5 and 6 put them. Pass: exact match."
+  - **DEV-56 P6-S1, M20 class:** "Both are read from the later run's exported counts;"
+  - **DEV-56 New X-DOL, third bullet:** "class 8 fires exactly where the shown target's key or side changes, and class 9 exactly where it trades through by one tick."
+  - **DEV-56 test 47:** "class 9 and "Reached ✓ [L1]" on the one-tick trade-through bar of the shown target; no time exit" (X-DOL, X-ALERT).
+- **New:**
+  - **§1.3 Probe:** the probe list adds, besides `leadSide`, `czCh` and `czChSide`:
+    - the M20 fields of ARCH §20.2 R-106 item 8: the status code, q10H/q50H/q90H, M_Hg, EM_H, the three k = H ring sizes, the coverage counts and FQS, packed as the S11 parity plots pack them (9 plot counts) or unpacked;
+    - `dqCode` as R-106 item 12 packs it: R-73's slots j = 0…5 are price, volatility, chart type, events, volume and feed (chart type takes the slot R-73 gave costs; the feed slot is 0);
+    - per side, M06's selected destination with a flag for an object ranked at t−1, and the shown target's trade-through destination (0 when none);
+    - M21's K4 gate state and the two Reach values (BUILD_PLAN S16b), so that the S16 milestone can report them NOT RUN.
+    DEV-56's ≤ 42 bound binds only if the probed file is compiled on TradingView. S20's size report counts the probe against it.
+  - **P6-S1, M20 class:** "Both are read from the later run's probe M20 fields (the three k = H ring sizes and the coverage counts). The transient S11 count plots are not a source once S20 has removed them;". The rest of DEV-56's M20 class stands.
+  - **§3.1 VP-C3:** "M24 alert keys" stays. The class 14 key is (14, subsystem j of R-106 item 12, state). `dqCode` is compared per item 12; SUT-R writes the chart state at j = 2 (0 offline) and no costs state.
+  - **§3.2 VP-R6:** "… each class 8 event sits on the engine bar where the shown target's key or "DOL side" changes. Each class 9 event sits on the bar where the shown target of the previous engine bar is traded through by one tick and leaves the live states {4, 5, 6, 11}: a point level's L6 or L7, a zone's Z3 (filled to its midpoint). A bar with only a Z4 crop of the shown zone has no class 9 event. Each class 10, 11 and 12 event sits on a bar where the side's selected event has destination 8 (its object ranked at t−1), 9 and 10 respectively (ARCH §20.2 R-5, R-51, R-92, R-106 item 6). Pass: 0 misplacements."
+  - **§3.3 VP-H3** keeps DEV-56's clauses and adds:
+    - (a) every target tooltip carries R-94's sentence verbatim: "Draw Score ranks both sides' targets over the last 500 bars. Where a chart with more history shows another target (a level formed before this chart's first bar), both Draw Scores can differ for up to 500 bars [L1]." Detailed's history-start cell carries it with R-69's Detailed sentence;
+    - (b) the cone tooltip carries ARCH §9.2's "past coverage on this chart, not a promise" text, and the range check carries §9.3's detection-limit tooltip, both in decimals;
+    - (c) the path-end tooltip has no clause "colour = live qualified state, not a predicted direction";
+    - (d) every alert message on a bar whose worst subsystem (R-106 item 12) is not OK ends with that subsystem's words; no message carries the feed's words.
+    Pass: exact match.
+  - **X-DOL, third bullet:** "class 8 fires exactly where the shown target's key or side changes. Class 9 fires exactly where the shown target of t−1 is traded through by one tick and leaves the live states (L6, L7 or Z3), never on a Z4 crop and at most once per target; the label's "Reached ✓ [L1]" starts on the same bar."
+  - **X-ALERT, class 14:** class 14 fires on each engine bar where a subsystem of R-106 item 12 moves from OK or WARMING to DEGRADED or BLOCKED. An event after a recovery is a new transition, not a repeated key. Price and the feed never raise it.
+  - **Test 47 "Target reached early"** (S09, S10, S50): "class 9 and "Reached ✓ [L1]" on the bar where the shown target is reached: a point level's one-tick trade-through, or a zone filled to its midpoint. A partial fill moves the zone's near edge and is not reached. No time exit" (X-DOL, X-ALERT).
+- **Reason:** two verifiers reviewed the R-106 re-plan (commit `4f8e898`). Their findings were checked against the documents and the built `APEX_ULTIMATE.pine` (read only, sha256 `3f8d214d…`):
+  - The built confirmed sweep path (`sweepAlert`, L5063-5069) is R-7's `tradedBest` on the shown DOL. DOL_V2_MIGRATION M190 had mapped it to class 10. It fires on the destinations 8, 7, 12 and 11, so a partly filled zone would announce "reached" while it stays the shown target. ARCH §20.2 R-106 item 6 now defines class 9 by R-90's "✓" rule (destinations 7, 8 and 12). Classes 10-12 read M06's one selected event per side (`selTo`, `selRank`, L1133-1134).
+  - The S20 clean-up removes the S11 parity plots that the M20 length condition read, and the probe exported no M20 field (the S10 T5 probe has none).
+  - R-73 still packed costs at j = 2, the S17 card listed a chart-type subsystem that R-73 lacked, and the built `dqData` merges price with the warm-up. Class 14, the alert suffix and P6-S1's `dqCode` comparison each need one fixed list: R-106 item 12.
+  - R-94's disclosure, §9.2's cone tooltip, §9.3's detection-limit tooltip and ARCH §14's data-quality suffix had no carrier in the re-planned cards.
+  - No threshold or number is new. W_g, N_cov, 513, 99, the 20-session slot ring and R-73's codes are ARCH's.
+- **Time:** 2026-12-16T23:10Z.
+- **Results seen:** no Phase 6 run has been made. No Phase 6 test or acceptance criterion of this plan has been evaluated on APEX output, and no alert of classes 8-15 has run (they are first built at S16). The verifiers reviewed documents and the built `.pine`, not results. The only numbers seen are those already disclosed in DEV-56.

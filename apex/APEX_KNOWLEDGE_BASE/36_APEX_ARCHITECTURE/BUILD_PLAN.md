@@ -601,9 +601,9 @@ The order follows the dependency graph (ARCH §3.2): display and scoring removal
   | 12 | Accepted beyond | M06's selected event of the side: `evAccept` (→ 10; L9) (R-51, R-92) | OFF |
   | 13 | Tier-A event ahead | the first engine bar with 0 ≤ e − `time_close` ≤ max(30 min, chart TF), once per event; reads M14's `evT`/`evPtr` (R-85) | OFF |
   | 14 | Data quality warning | a subsystem of R-106 item 12 becomes DEGRADED or BLOCKED after being OK or WARMING on the previous engine bar; every subsystem counts as OK before the first engine bar; price and feed never raise it; once per transition, so a re-degrade alerts again | OFF |
+  | 15 | New iFVG | v2 L2296, L2305 kept | OFF |
 
   Classes 10-12 name the object as shown at the previous engine bar (R-92) and do not depend on the shown DOL. DOL_V2_MIGRATION M190's "v2 sweep alert → class 10" is superseded by R-106 item 6's erratum: the built `sweepAlert` path is class 9.
-  | 15 | New iFVG | v2 L2296, L2305 kept | OFF |
 
 - **Bundled `alert()`:**
   - one per confirmed bar, in the order 8, 9, 10, 11, 12, 13, 14, 15, with `alert.freq_once_per_bar_close`;
