@@ -23,7 +23,12 @@ this module supplies:
     run with a current list ... and again after a recovery"           -> simulate(); scenarios "class14_*";
   * "a string scan finds "not a trade signal" and a type tag in every message, and the formation date in every
     message that names a target ... no "edge", "win rate", "accuracy", "BUY" or "SELL", and no "," inside a printed
-    price (R-51, R-69)"                                               -> check_message(), scan_harness();
+    price (R-51, R-69)"; every line matches its class's exact text (ARCH §20.2 R-122, R-138, R-139)
+                                                                      -> check_message(), check_template(),
+                                                                         check_condition_message(), scan_harness();
+  * "parity with the pre-built reference" (the card's Acceptance, R-132's probe titles)
+                                                                      -> the `probe --preset s16 --require-pass`
+                                                                         command (usage card §7);
   * "rate report (reported, no threshold; DEV-58): per class ... fires per 1,000 engine bars, held events, deferred
     class 8 announcements, and the longest run of engine bars on which the shown (side, key) differs from the last
     announced one"                                                    -> rates() (and the `probe` command, which
@@ -36,37 +41,40 @@ Sources (written from these only; INDEPENDENCE: never from apex/APEX_ULTIMATE.pi
          "Toggles", "Acceptance");
   ARCH = apex/APEX_ARCHITECTURE.md header "Binding user decision (2026-12-17 ...)" (class 8 OFF), §14 with its R-106
          note, §15 rules 8, 10, 14, §7.2 (type tags), §20.2 R-5, R-7, R-19, R-51, R-69, R-73, R-74, R-85, R-92,
-         R-106 items 6 and 12 (with the 2026-12-17 amendment), R-111, R-116;
+         R-106 items 6 and 12 (with the 2026-12-17 amendment), R-111, R-116, and the S16 alert rulings R-122…R-141
+         (2026-12-18), which settle every open question of the usage card's §8;
   VP   = apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md §1.2 X-ALERT, DEV-57 (class 14, VP-H3 (d)), DEV-58
          (R1, R2, keys, X-DOL (a)-(c), simulator numbers), DEV-59 (g) (R-111 strings), DEV-71 (class 8 OFF);
   DOL  = apex/APEX_DOL_SPECIFICATION.md §5.4 (destinations 7-13; live states 4, 5, 6, 11);
-  REG  = apex/APEX_FEATURE_REGISTRY.md INT-01 (event list states); BUILD_PLAN S6 card ("STALE = every listed event
-         lies in the past"); lint_apex.sh L-WORDS (the banned-word list, read only);
+  REG  = apex/APEX_FEATURE_REGISTRY.md INT-01 (event list lines "YYYY-MM-DD HH:MM T", New York; list states);
+         BUILD_PLAN S6 card ("STALE = every listed event lies in the past", instant per R-131); lint_apex.sh L-WORDS
+         (the banned-word list, read only);
   v2   = indicators/dol_engine.pine L2296, L2305 (class 15 "New iFVG", the card's "v2 L2296, L2305 kept").
 
-DESIGN-SILENT choices (the documents leave them open; each is a parameter or a documented default; the usage card
-lists them under "Open questions for the S16 writer"):
-  D1  message texts of classes 9-15: only class 8 has a worked example (R-106 item 6); the others are this module's
-      templates (TEMPLATES below), built from the same parts. check_message() checks the required PROPERTIES, which
-      is what the card's string scan asks; exact equality is meaningful only for class 8's example form and for the
-      data-quality suffix (VP-H3 (d), "exact match").
-  D2  the data-quality suffix is appended to EVERY class message of the bar (VP-H3 (d): "every alert message ... ends
-      with that subsystem's words"); the bundle joins the class messages with "\n" (BUNDLE_SEP).
-  D3  within one class and bar, ▲ (side +1) comes before ▼ (side -1); class 13 events by time; class 14 by j.
-  D4  the warming counters print n = bar_index (counter_base 0): "○ warming <n>/513 [L1]" while bar_index < 513
-      (the card: "with its counter checked against the bar index"); counter_base=1 prints bar_index + 1.
-  D5  R-111: "ANDed with stdChart at output": the scope-rule bookkeeping (R1 keys, R2 history, class 8's announced
-      key) runs on the engine flags; only the output flags of classes 8-12 and 15 are ANDed with std_chart. Pine's
-      chart.is_standard is constant per chart, so the choice is unobservable there.
-  D6  class 13: the candidate bar is the FIRST engine bar inside the window; if R2 holds it there, the event is
-      dropped (classes 9-15 are events of their bar), never retried.
-  D7  the probe's class bitmask uses bit (class - 8): class 8 -> 1, 9 -> 2, ..., 15 -> 128 (same for the held mask).
-  D8  events list state when derived (synthetic inputs only; the S16 check decodes dqCode): EMPTY with no event;
-      STALE when every listed event time < the bar's time_close; else OK.
-  D9  class 8 deferral is measured per "episode" (a maximal run of engine bars with the same shown (side, key));
-      a target that changes and comes back starts a new episode.
-  D10 class 9 reads the trade-through destination of the side shown at t-1 (to_up / to_dn); the card's probe field
-      is "bestToUp / bestToDn on the shown side", which would read the side shown at t (open question Q4).
+Former DESIGN-SILENT choices, each now ruled in ARCH §20.2 (2026-12-18); the reference follows the ruling:
+  D1  message texts (R-122): one exact line per class (TEMPLATES); check_template() matches each line exactly and
+      checks side, liquidity word, detail words and price decimals; check_message() adds the property scan.
+  D2  the data-quality suffix ends every line of the bar (R-123); lines are joined with "\n" (BUNDLE_SEP).
+  D3  order (R-124): classes 8-15; inside a class ▲ (side +1) before ▼; class 13 by event time; class 14 by j.
+  D4  the warming counters print n = bar_index (R-126): "○ warming <n>/513 [L1]" while bar_index < 513;
+      counter_base stays 0 (a non-zero base is a diagnostic only).
+  D5  R-111's AND comes after the scope rules (R-127): R1 keys, R2 history and class 8's announced key run on the
+      engine flags; only the output flags (and the alert mask) of classes 8-12 and 15 are ANDed with std_chart; the
+      held mask is not.
+  D6  class 13 (R-128): an event is used up on its FIRST in-window engine bar, fired or held; never retried.
+      Tiers A and A-FOMC count, B never (R-141).
+  D7  the probe's masks use bit (class - 8): class 8 -> 1, 9 -> 2, ..., 15 -> 128; both are 0 on a bar that is not
+      an engine bar (R-129).
+  D8  events list state when derived (synthetic inputs only; probe runs decode dqCode): EMPTY with no event; STALE
+      when every listed event time < the bar's OPEN `time` (R-131, the built S6 rule); else OK.
+  D9  class 8 deferral is counted per episode (R-136): a maximal run of engine bars with one shown (side, key) that
+      began with (a) true; a target that changes and comes back starts a new episode.
+  D10 class 9 reads the destination of the side shown at t-1 (to_up / to_dn); the probe exports both sides
+      ("s16 bestToUp", "s16 bestToDn"), R-125.
+  D11 keys (R-132): classes 10-12 (class, side, selKind, selTk, selFt); class 15 (15, side, the inverted FVG's formT);
+      class 9 (9, σ(t-1), the key of T_σ(t-1)).
+  D12 rounding (R-137): prices half up to the mintick and the ATR distance half up to 0.1 on the shortest repr; a
+      Pine line one step off on an exact tie is a "rounding tie", reported, not failed; the scan checks format only.
 """
 from __future__ import annotations
 
@@ -133,9 +141,36 @@ WORDS_VOLUME_DEG = "◐ volume unavailable [L1]"
 WORDS_FEED = "◐ feed delayed or no recent trade · live · provisional [L1]"   # live bar only; never in the suffix
 NOT_SIGNAL = "not a trade signal"                                      # R-106 item 6; R-108
 
-# Message templates (D1). {g} = ▲/▼, {liq} = BSL/SSL, {px} = price via format.mintick, {date} = formation date (NY).
+# Message parts (R-122). {g} = ▲/▼, {liq} = BSL/SSL (R-134), {px} = price via format.mintick, {date} = formation
+# date (NY). PHRASES are the decisive words of each class's first segment.
 PHRASES = {8: "new target", 9: "target reached", 10: "liquidity sweep", 11: "reclaim", 12: "accepted beyond",
            13: "tier-A event ahead", 14: "data quality warning", 15: "new iFVG"}
+DETAIL = {10: {1: "traded above and closed back below", -1: "traded below and closed back above"},   # R-122 (DOL L6)
+          11: {1: "closed back below after closing above", -1: "closed back above after closing below"},  # L8, L10
+          12: {1: "3 closes above", -1: "3 closes below"}}                                             # L9
+C14_WHAT = {(J_CHART, BLOCKED): "non-standard chart type", (J_EVENTS, DEGRADED): "no current event list",
+            (J_VOLUME, DEGRADED): "no volume data"}                    # R-122, R-130: the only moves item 12 allows
+# R-139: the eight alertcondition titles (final at S20) and constant messages, exactly.
+COND_MESSAGES = {
+    8: ("APEX DOL new target", 'APEX DOL new target · {{ticker}} {{interval}} · DOL side {{plot("DOL side −1/0/+1 '
+        '[K2·L4]")}} · target ▲ {{plot("Target ▲ price [L1]")}} · target ▼ {{plot("Target ▼ price [L1]")}} [L1] · '
+        'not a trade signal'),
+    9: ("APEX DOL target reached", "APEX DOL target reached · {{ticker}} {{interval}} · the target shown on the "
+        "previous bar was traded through [L3] · not a trade signal"),
+    10: ("APEX liquidity sweep", "APEX liquidity sweep · {{ticker}} {{interval}} · a nearby level was traded through "
+         "and the bar closed back [L3] · not a trade signal"),
+    11: ("APEX reclaim", "APEX reclaim · {{ticker}} {{interval}} · price closed back across a level it had closed "
+         "beyond [L3] · not a trade signal"),
+    12: ("APEX accepted beyond", "APEX accepted beyond · {{ticker}} {{interval}} · 3 closes beyond a level [L3] · "
+         "not a trade signal"),
+    13: ("APEX tier-A event ahead", "APEX tier-A event ahead · {{ticker}} {{interval}} · a tier-A event from your "
+         "list is due soon [L1] · not a trade signal"),
+    14: ("APEX data quality warning", "APEX data quality warning · {{ticker}} {{interval}} · a data source became "
+         "unavailable [L1] · not a trade signal"),
+    15: ("APEX new iFVG", "APEX new iFVG · {{ticker}} {{interval}} · a gap was closed through and flipped [L3] · "
+         "not a trade signal"),
+}
+COND_BY_MSG = {m: c for c, (_t, m) in COND_MESSAGES.items()}
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -184,10 +219,22 @@ def ny_clock(ms: int) -> str:
     return _dt.datetime.fromtimestamp(ms / 1000.0, NY).strftime("%H:%M")
 
 
+def ny_datetime(ms: int) -> str:
+    """R-122 <clock>: str.format_time(e, "yyyy-MM-dd HH:mm", "America/New_York")."""
+    return _dt.datetime.fromtimestamp(ms / 1000.0, NY).strftime("%Y-%m-%d %H:%M")
+
+
 def tf_label(tf_minutes: Optional[float]) -> str:
+    """R-122 <tf>: seconds "<m>s"; minutes "<m/60>h" when m % 60 = 0, else "<m>m"; then "<m>D", "<m>W" (a monthly chart
+    passes params["tf_label"] = "<m>M")."""
     if not tf_minutes:
         return ""
-    m = int(tf_minutes)
+    x = float(tf_minutes)
+    if x < 1:
+        return f"{int(round(x * 60))}s"
+    m = int(round(x))
+    if m % 10080 == 0:
+        return f"{m // 10080}W"
     if m % 1440 == 0:
         return f"{m // 1440}D"
     if m % 60 == 0:
@@ -271,13 +318,40 @@ def _truthy(v: Any, default: bool) -> bool:
     return bool(v)
 
 
-def events_state(events: Sequence[Mapping[str, Any]], time_close: Optional[int]) -> str:
-    """D8: EMPTY with no event; STALE when every listed event lies in the past (BUILD_PLAN S6: e < time_close); else OK."""
+def events_state(events: Sequence[Mapping[str, Any]], t_open: Optional[int]) -> str:
+    """D8 / R-131: EMPTY with no event; STALE when every listed event time is before the bar's open `time` (the built S6
+    rule `evT.last() < time`); else OK. An event inside the bar keeps the list OK on that bar."""
     if not events:
         return "EMPTY"
-    if time_close is not None and all(int(e["t"]) < time_close for e in events):
+    if t_open is not None and all(int(e["t"]) < t_open for e in events):
         return "STALE"
     return "OK"
+
+
+_EVENT_LINE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) (A-FOMC|A|B)")
+
+
+def parse_event_lines(text: str) -> Tuple[List[Dict[str, Any]], List[str]]:
+    """REG INT-01 lines "YYYY-MM-DD HH:MM T" (America/New_York; tiers A-FOMC / A / B), separated by newlines or ";".
+    Returns (events, rejected lines); a rejected line is never given a default tier (INT-01)."""
+    evs: List[Dict[str, Any]] = []
+    bad: List[str] = []
+    for raw in re.split(r"[;\n]", text or ""):
+        t = raw.strip()
+        if not t:
+            continue
+        m = _EVENT_LINE_RE.fullmatch(t)
+        if not m:
+            bad.append(t)
+            continue
+        try:
+            d = _dt.datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)),
+                             tzinfo=NY)
+        except ValueError:
+            bad.append(t)
+            continue
+        evs.append({"t": int(d.timestamp() * 1000), "tier": m.group(6)})
+    return evs, bad
 
 
 def dq_states_from_row(row: Mapping[str, Any], params: Mapping[str, Any]) -> List[int]:
@@ -299,7 +373,10 @@ def dq_states_from_row(row: Mapping[str, Any], params: Mapping[str, Any]) -> Lis
     # events: DEGRADED when the list is EMPTY or STALE
     evs = row.get("ev_state")
     if evs is None:
-        evs = events_state(params.get("events") or [], row.get("time_close"))
+        t_open = row.get("time")
+        if t_open is None and row.get("time_close") is not None and params.get("tf_minutes"):
+            t_open = int(row["time_close"]) - int(round(float(params["tf_minutes"]) * 60000))
+        evs = events_state(params.get("events") or [], t_open)
     st[J_EVENTS] = OK if str(evs).upper() == "OK" else DEGRADED
     # volume: DEGRADED when unavailable (feed weight 0, na(volume), or 50-bar sum of nz(volume) = 0); else WARMING while
     # vWarm is false; else OK
@@ -420,10 +497,15 @@ def _level_part(side: int, price: Optional[float], name: Optional[str], formt: O
     return f"{_liq(side)} {fmt_price(price, mt)} · {nm}formed {ny_date(formt)}"
 
 
+def _c14_what(j: int, state: int) -> str:
+    return C14_WHAT.get((j, state)) or f"UNSPECIFIED: {SUBSYS[j]} {STATE_NAMES[state]}"
+
+
 def message(cls: int, cand: Mapping[str, Any], params: Mapping[str, Any], suffix: Optional[str]) -> str:
-    """One class message. Class 8 follows R-106 item 6's worked example exactly; classes 9-15 are this module's
-    templates (D1). `suffix` is the worst subsystem's words or None."""
+    """One class line, exactly as ARCH §20.2 R-122 fixes it (class 8 = R-106 item 6's worked example), then R-123's
+    suffix. `suffix` is the worst subsystem's words or None."""
     h = _head(params)
+    mt = params.get("mintick", 0.25)
     if cls == 8:
         t = cand["target"]
         s = f"APEX DOL {_glyph(t['side'])} new target · {h} · {_level_part(t['side'], t['price'], t['name'], t['formt'], params)}"
@@ -434,28 +516,39 @@ def message(cls: int, cand: Mapping[str, Any], params: Mapping[str, Any], suffix
         s = f"APEX DOL {_glyph(t['side'])} target reached · {h} · {_level_part(t['side'], t['price'], t['name'], t['formt'], params)} · {how}"
     elif cls in (10, 11, 12):
         o = cand["obj"]
-        how = {10: "swept and rejected [L3]", 11: "reclaimed [L3]", 12: "accepted [L3]"}[cls]
-        s = f"APEX {_glyph(cand['side'])} {PHRASES[cls]} · {h} · {_level_part(cand['side'], o.get('price'), o.get('name'), o.get('formt'), params)} · {how}"
+        px = o.get("price")
+        k = o.get("key")
+        if px is None and isinstance(k, tuple) and len(k) == 3 and not isinstance(k[0], str):
+            px = int(k[1]) * float(mt)                    # keyTk * mintick when the probe has no selPx
+        s = (f"APEX {_glyph(cand['side'])} {PHRASES[cls]} · {h} · "
+             f"{_level_part(cand['side'], px, o.get('name'), o.get('formt'), params)} · {DETAIL[cls][cand['side']]} [L3]")
     elif cls == 13:
         e = cand["event"]
-        nm = f"{e.get('name')} " if e.get("name") else ""
-        s = f"APEX tier-A event ahead · {h} · {nm}at {ny_clock(int(e['t']))} NY [L1]"
+        tier = str(e.get("tier") or "A").upper()
+        s = f"APEX tier-A event ahead · {h} · tier {tier} at {ny_datetime(int(e['t']))} NY [L1]"
     elif cls == 14:
-        s = f"APEX data quality warning · {h} · {SUBSYS[cand['j']]} {STATE_NAMES[cand['state']]} [L1]"
+        s = f"APEX data quality warning · {h} · {_c14_what(cand['j'], cand['state'])} [L1]"
     elif cls == 15:
         o = cand["obj"]
-        mt = params.get("mintick", 0.25)
         if o.get("bot") is not None and o.get("top") is not None:
             rng = f"{fmt_price(o['bot'], mt)}–{fmt_price(o['top'], mt)}"
         else:
             rng = fmt_price(o.get("price"), mt)
-        s = f"APEX {_glyph(cand['side'])} new iFVG · {h} · {rng} · formed {ny_date(o.get('formt'))} [L3]"
+        s = f"APEX {_glyph(cand['side'])} new iFVG · {h} · {rng} · gap formed {ny_date(o.get('formt'))} · closed through [L3]"
     else:
         raise ValueError(cls)
     s += f" · {NOT_SIGNAL}"
     if suffix:
         s += f" · {suffix}"
     return s
+
+
+def provisional_message(target: Mapping[str, Any], params: Mapping[str, Any]) -> str:
+    """R-138: the opt-in provisional sweep's line on the displayed target (no data-quality suffix)."""
+    h = _head(params)
+    return (f"{PROV_PREFIX} APEX DOL {_glyph(target['side'])} target traded through · {h} · "
+            f"{_level_part(target['side'], target.get('price'), target.get('name'), target.get('formt'), params)} · "
+            f"bar not closed · live · provisional [L1] · {NOT_SIGNAL}")
 
 
 _TAG_RE = re.compile(r"\[(?:R|L[1-5]|K[1-4]·L[1-5]|L[1-5] · K[1-4])\]")
@@ -469,18 +562,97 @@ _EDGE_RE = re.compile(r"(^|[^a-z])edge")
 PROV_PREFIX = "PROVISIONAL"                       # card "Opt-in provisional sweep"; ARCH §14 table; X-ALERT
 COND_TITLES = frozenset({"DOL side −1/0/+1 [K2·L4]", "Target ▲ price [L1]", "Target ▼ price [L1]"})   # card L653
 _PLOT_RE = re.compile(r"\{\{plot\(\"([^\"]*)\"\)\}\}")
+_PX = r"−?\d+(?:\.\d+)?"
+_HEAD = r"(?P<sym>[^\s·]+)(?: (?P<tf>\d+[smhDWM]))?"
+_DATE = r"\d{4}-\d{2}-\d{2}"
+_NAME = r"(?:(?P<name>[^·\[\]]*?[^\s·\[\]]) )?"
+_LEVEL = rf"(?P<liq>BSL|SSL) (?P<px>{_PX}) · {_NAME}formed (?P<date>{_DATE})"
+_ENDT = r" · not a trade signal"
+# R-122 (classes 8-15) and R-138 (provisional): the exact line of each class, before R-123's suffix.
+TEMPLATES = {
+    8: rf"APEX DOL (?P<g>[▲▼]) new target · {_HEAD} · {_LEVEL}(?: · (?P<d>\d+\.\d) ATR \[L2\]| \[L1\]){_ENDT}",
+    9: rf"APEX DOL (?P<g>[▲▼]) target reached · {_HEAD} · {_LEVEL} · (?P<how>traded through|filled to its midpoint) "
+       rf"\[L3\]{_ENDT}",
+    10: rf"APEX (?P<g>[▲▼]) liquidity sweep · {_HEAD} · {_LEVEL} · (?P<how>[a-z ]+) \[L3\]{_ENDT}",
+    11: rf"APEX (?P<g>[▲▼]) reclaim · {_HEAD} · {_LEVEL} · (?P<how>[a-z ]+) \[L3\]{_ENDT}",
+    12: rf"APEX (?P<g>[▲▼]) accepted beyond · {_HEAD} · {_LEVEL} · (?P<how>3 closes (?:above|below)) \[L3\]{_ENDT}",
+    13: rf"APEX tier-A event ahead · {_HEAD} · tier (?P<tier>A|A-FOMC) at (?P<date>{_DATE}) \d{{2}}:\d{{2}} NY "
+        rf"\[L1\]{_ENDT}",
+    14: rf"APEX data quality warning · {_HEAD} · (?P<what>non-standard chart type|no current event list|"
+        rf"no volume data) \[L1\]{_ENDT}",
+    15: rf"APEX (?P<g>[▲▼]) new iFVG · {_HEAD} · (?P<bot>{_PX})–(?P<top>{_PX}) · gap formed (?P<date>{_DATE}) · "
+        rf"closed through \[L3\]{_ENDT}",
+}
+PROV_TEMPLATE = (rf"PROVISIONAL APEX DOL (?P<g>[▲▼]) target traded through · {_HEAD} · {_LEVEL} · bar not closed · "
+                 rf"live · provisional \[L1\]{_ENDT}")
+_TPL_RE = {c: re.compile(t + r"(?: · (?P<sfx>.+))?") for c, t in TEMPLATES.items()}
+_PROV_RE = re.compile(PROV_TEMPLATE)
 ALL_WORDS_RE = re.compile("|".join(re.escape(w) for w in (WORDS_CHART, WORDS_EVENTS, WORDS_VOLUME_DEG)) +
                           r"|○ warming \d+/513 \[L1\]|○ volatility slots \d+/5 sessions \[L1\]|○ volatility warming \[L1\]"
                           r"|○ volume warming \d+/99 \[L1\]")
 
 
+def _px_ok(txt: str, mintick: Optional[float]) -> bool:
+    if mintick is None:
+        return True
+    places = mintick_places(mintick)
+    frac = txt.split(".", 1)[1] if "." in txt else ""
+    return len(frac) == places
+
+
+def check_template(line: str, cls: Optional[int], *, provisional: bool = False, require_name: bool = False,
+                   mintick: Optional[float] = None) -> List[str]:
+    """R-122 / R-138: the line must be its class's exact text (then, for classes 8-15, R-123's suffix and nothing
+    else). Checks the side glyph against BSL/SSL (R-134) and the detail words of classes 10-12, the decimals of every
+    printed price when `mintick` is given (format only, R-137), a valid date, bot <= top for class 15, and a level
+    name when `require_name` (the Pine always prints f_levelName)."""
+    p: List[str] = []
+    if provisional:
+        m = _PROV_RE.fullmatch(line)
+        if not m:
+            return ["not R-138's provisional text (no suffix allowed)"]
+        sfx = None
+    else:
+        if cls not in _TPL_RE:
+            return ["unknown class: no R-122 template"]
+        m = _TPL_RE[cls].fullmatch(line)
+        if not m:
+            return [f"not R-122's class {cls} text"]
+        sfx = m.group("sfx")
+        if sfx is not None and not ALL_WORDS_RE.fullmatch(sfx):
+            p.append(f"text after 'not a trade signal' is not a data-quality suffix: {sfx!r}")
+    gd = m.groupdict()
+    g = gd.get("g")
+    side = 1 if g == "▲" else (-1 if g == "▼" else 0)
+    if gd.get("liq") is not None and gd["liq"] != ("BSL" if side == 1 else "SSL"):
+        p.append(f"{g} with {gd['liq']} (R-134: BSL for ▲, SSL for ▼)")
+    if cls in DETAIL and not provisional and gd.get("how") != DETAIL[cls][side]:
+        p.append(f"class {cls} {g} detail {gd.get('how')!r}, R-122: {DETAIL[cls][side]!r}")
+    if require_name and "name" in gd and not gd.get("name"):
+        p.append("no level name before 'formed' (R-122 <name>)")
+    for k in ("px", "bot", "top"):
+        if gd.get(k) is not None and not _px_ok(gd[k], mintick):
+            p.append(f"{k} {gd[k]!r} not printed to the mintick's decimals")
+    if gd.get("date"):
+        try:
+            _dt.date.fromisoformat(gd["date"])
+        except ValueError:
+            p.append(f"invalid date {gd['date']!r}")
+    if gd.get("bot") is not None and gd.get("top") is not None:
+        if float(gd["bot"].replace("−", "-")) > float(gd["top"].replace("−", "-")):
+            p.append("class 15 range printed top first")
+    return p
+
+
 def check_message(msg: str, cls: Optional[int] = None, *, names_target: Optional[bool] = None,
-                  expected_suffix: Any = "skip", provisional: bool = False) -> List[str]:
+                  expected_suffix: Any = "skip", provisional: bool = False, template: bool = True,
+                  require_name: bool = False, mintick: Optional[float] = None) -> List[str]:
     """The card's string scan on one message. Returns a list of problems (empty = pass).
     expected_suffix: "skip" (not checked), None (the worst subsystem is OK: no dq words may end the message), or the
     exact words the message must end with (VP-H3 (d), exact match).
     provisional=True: the opt-in provisional sweep's message (card "Opt-in provisional sweep"): it must start with
-    "PROVISIONAL" instead of "APEX"; every other rule of the scan applies ("every message", card L715; §8 Q17)."""
+    "PROVISIONAL" instead of "APEX"; every other rule of the scan applies ("every message"; R-138).
+    template=True (default) also requires the exact R-122 / R-138 text when the class is known (check_template)."""
     p: List[str] = []
     if provisional:
         if not msg.startswith(PROV_PREFIX):
@@ -525,6 +697,8 @@ def check_message(msg: str, cls: Optional[int] = None, *, names_target: Optional
                 p.append(f"dq suffix {tail!r} present while every subsystem is OK")
         elif not msg.endswith(" · " + expected_suffix):
             p.append(f"does not end with the dq words {expected_suffix!r}")
+    if template and (provisional or cls in TEMPLATES):
+        p += check_template(msg, cls, provisional=provisional, require_name=require_name, mintick=mintick)
     return p
 
 
@@ -661,11 +835,10 @@ def simulate(rows: Sequence[Mapping[str, Any]], params: Optional[Mapping[str, An
         for side in SIDES:
             s = "up" if side == 1 else "dn"
             if _truthy(row.get(f"ifvg_{s}"), False):
-                o = {"key": _key_of(row, "ifvg_", "_" + s), "top": row.get(f"ifvg_top_{s}"),
-                     "bot": row.get(f"ifvg_bot_{s}"), "formt": row.get(f"ifvg_formt_{s}") or row.get("time"),
-                     "price": row.get(f"ifvg_top_{s}")}
-                if o["key"] is None:
-                    o["key"] = ("t", row.get("time"))
+                ft = row.get(f"ifvg_formt_{s}")
+                # R-132: the class 15 key is (15, side, the inverted FVG's formT); without formT the key is unknown
+                o = {"key": None if ft is None else ("ft", int(ft)), "top": row.get(f"ifvg_top_{s}"),
+                     "bot": row.get(f"ifvg_bot_{s}"), "formt": ft, "price": row.get(f"ifvg_top_{s}")}
                 cands[15].append({"side": side, "key": o["key"], "obj": o})
         # a candidate whose level key the input lacks gets a key unique to this bar (R1 cannot apply; counted)
         for c in CLASSES:
@@ -814,7 +987,8 @@ def compare_masks(res: Mapping[str, Any], pine_mask: Sequence[Any], pine_held: O
         return v is not None and not (isinstance(v, float) and math.isnan(v)) and (int(v) >> (c - 8)) & 1 == 1
     out: Dict[str, Any] = {}
     for c in CLASSES:
-        ex, lit, hwc, ne = [], [], [], []
+        ex, lit, hwc, ne, hne = [], [], [], [], []
+        pine_ns: set = set()
         for b in res["bars"]:
             i = b["i"]
             pm = pine_mask[i] if i < len(pine_mask) else None
@@ -823,7 +997,11 @@ def compare_masks(res: Mapping[str, Any], pine_mask: Sequence[Any], pine_held: O
             if not b.get("engine", True):
                 if pf:
                     ne.append(i)
+                if bit(ph, c):
+                    hne.append(i)                        # R-129: both masks are 0 off engine bars
                 continue
+            if pf:
+                pine_ns.add(b["n"])
             rf = c in b["flags"]
             if pf != rf:
                 ex.append({"i": i, "time": b["time"], "pine": pf, "ref": rf})
@@ -834,15 +1012,41 @@ def compare_masks(res: Mapping[str, Any], pine_mask: Sequence[Any], pine_held: O
                     lit.append({"i": i, "time": b["time"], "pine": pf, "candidate": cand, "pine_held": bit(ph, c)})
                 if bit(ph, c) and not cand:
                     hwc.append(i)
+        # R2 on the Pine's own fires: windows of 5 consecutive engine bars holding >= 4 fire bars of this class
+        win = sorted({st for n0 in pine_ns for st in range(n0 - 4, n0 + 1)
+                      if sum(1 for m in range(st, st + 5) if m in pine_ns) >= 4})
         out[str(c)] = {"exact_mismatches": len(ex), "exact_first": ex[:limit],
                        "literal_mismatches": None if pine_held is None or c == 8 else len(lit),
                        "literal_first": lit[:limit], "held_without_candidate": len(hwc),
-                       "fires_on_non_engine_rows": len(ne)}
+                       "fires_on_non_engine_rows": len(ne), "held_on_non_engine_rows": len(hne),
+                       "pine_windows_4of5": len(win), "pine_windows_first": win[:limit]}
     out["pass_exact"] = all(out[str(c)]["exact_mismatches"] == 0 for c in CLASSES)
     out["pass_literal"] = None if pine_held is None else (
         out["8"]["exact_mismatches"] == 0 and all(out[str(c)]["literal_mismatches"] == 0
                                                   and out[str(c)]["held_without_candidate"] == 0 for c in CLASSES if c != 8))
+    out["non_engine_bits"] = sum(out[str(c)]["fires_on_non_engine_rows"] + out[str(c)]["held_on_non_engine_rows"]
+                                 for c in CLASSES)
+    out["pine_windows_4of5"] = sum(out[str(c)]["pine_windows_4of5"] for c in CLASSES)
     return out
+
+
+def compare_ann8(res: Mapping[str, Any], side: Sequence[Any], kind: Sequence[Any], keytk: Sequence[Any],
+                 formt: Sequence[Any], limit: int = 20) -> Dict[str, Any]:
+    """Class 8's announced (side, key) per engine bar: the probe's "s16 ann8 side/kind/keyTk/formT" (na when none)
+    against this reference's ann8."""
+    def v(a: Sequence[Any], i: int) -> Optional[int]:
+        x = a[i] if i < len(a) else None
+        return None if x is None or (isinstance(x, float) and math.isnan(x)) else int(round(float(x)))
+    bad = []
+    for b in res["bars"]:
+        if not b.get("engine", True):
+            continue
+        i = b["i"]
+        sd, kd, kt, ft = v(side, i), v(kind, i), v(keytk, i), v(formt, i)
+        pine = None if sd in (None, 0) or None in (kd, kt, ft) else f"{sd}|{kd}:{kt}:{ft}"
+        if pine != b.get("ann8"):
+            bad.append({"i": i, "time": b["time"], "pine": pine, "ref": b.get("ann8")})
+    return {"mismatches": len(bad), "first": bad[:limit]}
 
 
 def rates(bars: Sequence[Mapping[str, Any]], *, episodes: Optional[List[Dict[str, Any]]] = None,
@@ -942,15 +1146,33 @@ S10_PROBE_MAP = {"t_side": "t5 T side", "t_kind": "t5 T kind", "t_keytk": "t5 T 
                  "t_price": "t5 T price", "t_hid": "t5 T hid", "t_dist_atr": "DOL Dist ATR [L2]"}
 
 
+# R-132 / R-140: the S16 alert probe's titles (apex/APEX_TESTS/phase5/probes/S16_alert_probe.pine), with the T5 probe's
+# shown-target titles. `probe --preset s16` uses this map and compares "s16 alMask", "s16 alHeld" and "s16 ann8 …".
+S16_PROBE_MAP = {**S10_PROBE_MAP,
+                 "engine": "s16 engine", "n_eng": "s16 nEng", "to_up": "s16 bestToUp", "to_dn": "s16 bestToDn",
+                 "sel_to_up": "s16 selTo up", "sel_to_dn": "s16 selTo dn",
+                 "sel_rank_up": "s16 selRanked up", "sel_rank_dn": "s16 selRanked dn",
+                 "sel_kind_up": "s16 selKind up", "sel_keytk_up": "s16 selTk up", "sel_formt_up": "s16 selFt up",
+                 "sel_kind_dn": "s16 selKind dn", "sel_keytk_dn": "s16 selTk dn", "sel_formt_dn": "s16 selFt dn",
+                 "ifvg_up": "s16 ifvg up", "ifvg_dn": "s16 ifvg dn",
+                 "ifvg_formt_up": "s16 ifvgFt up", "ifvg_formt_dn": "s16 ifvgFt dn",
+                 "dq_code": "s16 dqCode", "slot_min": "s16 slotMin"}
+S16_COMPARE_TITLES = {"mask": "s16 alMask", "held": "s16 alHeld", "ann8_side": "s16 ann8 side",
+                      "ann8_kind": "s16 ann8 kind", "ann8_keytk": "s16 ann8 keyTk", "ann8_formt": "s16 ann8 formT"}
+S16_TITLES = tuple(sorted(set(v for k, v in S16_PROBE_MAP.items() if k not in S10_PROBE_MAP) |
+                          set(S16_COMPARE_TITLES.values())))     # the 26 titles R-132 fixes
+
+
 def rows_from_harness(path: str, field_map: Optional[Mapping[str, str]] = None,
-                      use_hid: bool = False) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+                      use_hid: bool = False, base_map: Optional[Mapping[str, str]] = None
+                      ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Per-bar rows from a run_pinets.mjs JSON (plots by title; one row per chart bar). Fields whose title is missing
     are left out. use_hid=True keys targets by "t5 T hid" alone (drops kind/keyTk/formT)."""
     with _open_text(path) as fh:
         d = json.load(fh)
     plots = d.get("plots", {})
     times = d.get("times", [])
-    fmap = dict(S10_PROBE_MAP)
+    fmap = dict(S10_PROBE_MAP if base_map is None else base_map)
     if field_map:
         fmap.update(field_map)
     if use_hid:
@@ -960,19 +1182,25 @@ def rows_from_harness(path: str, field_map: Optional[Mapping[str, str]] = None,
     missing = sorted(f for f, t in fmap.items() if t not in plots)
     rows = []
     prev_ne = None
+    eng_vs_neng = 0
     for i, t in enumerate(times):
         r: Dict[str, Any] = {"time": t, "bar_index": i}
         for f, vals in cols.items():
             v = vals[i] if i < len(vals) else None
             r[f] = v
-        if "n_eng" in cols and "engine" not in cols:
+        if "n_eng" in cols:
             ne = r.pop("n_eng")                       # m17.nEng: an engine bar is a row where it advanced
-            r["engine"] = ne is not None and ne != prev_ne
+            adv = ne is not None and ne != prev_ne
             prev_ne = ne if ne is not None else prev_ne
+            if "engine" not in cols:
+                r["engine"] = adv
+            elif _truthy(r.get("engine"), False) != adv:
+                eng_vs_neng += 1                      # R-140: "s16 engine" must agree with nEng advancing
         rows.append(r)
     meta = {"harness_meta": {k: d.get("meta", {}).get(k) for k in ("script", "script_sha256", "data", "data_sha256",
                                                                    "chart_tf", "symbol", "bars", "skip")},
-            "fields": sorted(cols), "missing_titles": missing, "alerts": d.get("alerts", [])}
+            "fields": sorted(cols), "missing_titles": missing, "alerts": d.get("alerts", []),
+            "engine_vs_neng_mismatches": eng_vs_neng if ("n_eng" in cols and "engine" in cols) else None}
     return rows, meta
 
 
@@ -985,20 +1213,32 @@ def classify_message(line: str) -> Optional[int]:
     return None
 
 
-def check_condition_message(msg: str) -> List[str]:
-    """An `alertcondition`'s constant message (card "Eight alertconditions"): its {{plot("…")}} placeholders name
+def check_condition_message(msg: str, title: Optional[str] = None) -> List[str]:
+    """An `alertcondition`'s constant message (card "Eight alertconditions"): it must be one of R-139's eight messages
+    exactly (and, when the harness records it, carry that class's title); its {{plot("…")}} placeholders name
     surviving titles only (COND_TITLES), and the scan's wording rules apply ("not a trade signal", a type tag, no
-    banned word). A constant message cannot carry a formation date or the dq suffix, so neither is required (§8 Q18)."""
+    banned word). A constant message carries no formation date and no dq suffix (R-133, R-139)."""
     p = [x for x in check_message(msg, None, names_target=False)
          if not x.startswith("does not start with APEX")]
+    c = COND_BY_MSG.get(msg)
+    if c is None:
+        p.append("not one of R-139's eight alertcondition messages")
+    elif title is not None and title != COND_MESSAGES[c][0]:
+        p.append(f"title {title!r}, R-139: {COND_MESSAGES[c][0]!r}")
     for t in _PLOT_RE.findall(msg):
         if t not in COND_TITLES:
             p.append(f"placeholder names a title that does not survive: {t!r}")
     return p
 
 
+def _line_rank(line: str, c: Optional[int]) -> Tuple[int, int]:
+    first = line.split(" · ")[0]
+    return (c if c is not None else 99, 1 if "▼" in first else 0)
+
+
 def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title: Optional[str] = None,
-                 slot_title: Optional[str] = None, check_conditions: bool = True) -> Dict[str, Any]:
+                 slot_title: Optional[str] = None, check_conditions: bool = True, require_name: bool = True,
+                 mintick: Optional[float] = None) -> Dict[str, Any]:
     """The card's string scan over every alert message of a harness JSON. Each bundle line is classified by its
     decisive words and checked with check_message(); with dq_title (the probe's dqCode plot) the dq suffix is checked
     exactly against the worst subsystem decoded on the alert's bar, its counters read from the alert's bar_index and
@@ -1007,7 +1247,10 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
     scanned like every other message (check_message(provisional=True); its dq suffix is not checked, §8 Q17), its
     `freq` must be once_per_bar and no bundle line may start with "PROVISIONAL". X-ALERT's "≤ 1 bundled alert() per
     bar": two non-provisional `alert` records on one bar_index fail, and a bundle's `freq` must be once_per_bar_close.
-    With check_conditions, every distinct `alertcondition` message is checked by check_condition_message()."""
+    With check_conditions, every distinct `alertcondition` message is checked by check_condition_message().
+    R-122 / R-138 / R-139 (2026-12-18): every line must be its class's exact text (check_template; a level name is
+    required, the Pine always prints one; with `mintick`, every price's decimals), the provisional line R-138's text
+    with no suffix, and the bundle's lines in R-124's order (classes 8-15, ▲ before ▼ inside a class)."""
     with _open_text(path) as fh:
         d = json.load(fh)
     plots = d.get("plots", {})
@@ -1027,7 +1270,8 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
         if msg.startswith(PROV_PREFIX):
             n += 1
             n_prov += 1
-            probs = check_message(msg, None, names_target=True, provisional=True)
+            probs = check_message(msg, None, names_target=True, provisional=True, require_name=require_name,
+                                  mintick=mintick)
             if BUNDLE_SEP in msg:
                 probs.append("a provisional alert() carries more than one line")
             if freq is not None and freq != "once_per_bar":
@@ -1047,6 +1291,7 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
             wj, ws = worst_subsystem(decode_dq(int(dqv[bi])))
             sm = slv[bi] if slv is not None and bi < len(slv) else None
             exp = dq_words(wj, ws, bar_index=bi, slot_min=sm)
+        prev_rank = None
         for line in msg.split(BUNDLE_SEP):
             n += 1
             if line.startswith(PROV_PREFIX):
@@ -1055,7 +1300,11 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
                 continue
             c = classify_message(line)
             per_class[str(c)] = per_class.get(str(c), 0) + 1
-            probs = check_message(line, c, expected_suffix=exp)
+            probs = check_message(line, c, expected_suffix=exp, require_name=require_name, mintick=mintick)
+            rk = _line_rank(line, c)
+            if prev_rank is not None and rk < prev_rank:
+                probs.append("line out of R-124's order (classes 8-15, ▲ before ▼)")
+            prev_rank = rk
             if c is None:
                 probs.append("unknown class (no class phrase in the first segment)")
             if probs:
@@ -1065,11 +1314,11 @@ def scan_harness(path: str, *, only_types: Sequence[str] = ("alert",), dq_title:
     if check_conditions:
         for a in d.get("alerts", []):
             if a.get("type") == "alertcondition":
-                cond_msgs.add(a.get("message", ""))
-        for m in sorted(cond_msgs):
-            probs = check_condition_message(m)
+                cond_msgs.add((a.get("message", ""), a.get("title")))
+        for m, ttl in sorted(cond_msgs, key=lambda x: (x[0], x[1] or "")):
+            probs = check_condition_message(m, ttl)
             if probs:
-                cond_bad.append({"message": m, "problems": probs})
+                cond_bad.append({"message": m, "title": ttl, "problems": probs})
     return {"messages": n, "provisional": n_prov, "per_class": per_class, "failing": len(bad), "examples": bad[:20],
             "dq_checked": dqv is not None, "max_bundles_per_bar": max(bundles_on_bar.values(), default=0),
             "conditions": len(cond_msgs), "conditions_failing": len(cond_bad), "conditions_examples": cond_bad[:20],
@@ -1134,8 +1383,7 @@ def scenario(name: str, **kw: Any) -> Tuple[List[Dict[str, Any]], Dict[str, Any]
         for h in range(6, 15):        # bar opens 09:00 .. 17:00 NY
             t = day0 + h * 3600000
             rows.append(dict(time=t, bar_index=700 + h, **_tgt(1, 1, 101.0)))
-        ev = [{"t": day0 + 11 * 3600000 + 45 * 60000, "tier": "A", "name": "CPI"},
-              {"t": day0 + 13 * 3600000 + 30 * 60000, "tier": "B", "name": "minor"}]
+        ev, _bad = parse_event_lines("2026-01-21 14:45 A\n2026-01-21 16:30 B")    # REG INT-01 lines (R-122: no name)
         return rows, {"tf_minutes": 60, "events": ev, "toggles": {13: True}}
     if name == "class14_volume":
         # volume drops out, returns, drops out again (a current event list, so only volume moves)
@@ -1157,7 +1405,7 @@ def scenario(name: str, **kw: Any) -> Tuple[List[Dict[str, Any]], Dict[str, Any]
             r = dict(time=T0 + i * tf, bar_index=600 + i, ev_state="OK", std_chart=False,
                      **_tgt(1 if i < 3 else -1, 1 + (i >= 3), 101.0))
             if i == 2:
-                r.update(ifvg_up=1, ifvg_top_up=100.5, ifvg_bot_up=99.75)
+                r.update(ifvg_up=1, ifvg_top_up=100.5, ifvg_bot_up=99.75, ifvg_formt_up=T0)
             rows.append(r)
         return rows, {"toggles": {c: True for c in CLASSES}}
     if name == "stress":
@@ -1223,7 +1471,8 @@ def stress_rows(n: int = 20000, seed: int = 16, tf_minutes: int = 5) -> Tuple[Li
                 r[f"sel_to_{s}"] = 10
             if f"sel_to_{s}" in r:
                 r.update({f"sel_kind_{s}": 1, f"sel_keytk_{s}": rng.randrange(40), f"sel_formt_{s}": T0,
-                          f"sel_price_{s}": 100.0 + rng.randrange(40) * 0.25})
+                          f"sel_price_{s}": 100.0 + rng.randrange(40) * 0.25,
+                          f"sel_name_{s}": "PDH" if s == "up" else "PDL"})
             if rng.random() < 0.01:
                 r[f"ifvg_{s}"] = 1
                 r[f"ifvg_top_{s}"] = 100.0 + rng.randrange(40) * 0.25
@@ -1337,6 +1586,12 @@ def cmd_probe(argv: Sequence[str]) -> int:
     ap = argparse.ArgumentParser(prog="ref_s16_alerts.py probe", description="M24 on a harness probe JSON (one row per "
                                  "chart bar; S10 T5 probe titles by default, more with --map)")
     ap.add_argument("--harness", required=True)
+    ap.add_argument("--preset", choices=["s10", "s16"], default="s10",
+                    help="s16: R-132's S16 alert probe titles, and --compare-mask/--compare-held/ann8 by default")
+    ap.add_argument("--events", action="append", default=[],
+                    help="REG INT-01 lines 'YYYY-MM-DD HH:MM T' (New York), ';' or newline separated (repeatable)")
+    ap.add_argument("--require-pass", action="store_true",
+                    help="exit 1 unless the S16 parity verdict passes (usage card §7)")
     ap.add_argument("--map", action="append", default=[], help="field=plot title (repeatable)")
     ap.add_argument("--use-hid", action="store_true", help="key targets by 't5 T hid' alone")
     ap.add_argument("--rules", default="R1R2", choices=["R1R2", "R1", "R2", "none"])
@@ -1349,19 +1604,32 @@ def cmd_probe(argv: Sequence[str]) -> int:
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     fmap = dict(x.split("=", 1) for x in a.map)
-    rows, meta = rows_from_harness(a.harness, fmap, use_hid=a.use_hid)
+    s16 = a.preset == "s16"
+    if s16:
+        a.compare_mask = a.compare_mask or S16_COMPARE_TITLES["mask"]
+        a.compare_held = a.compare_held or S16_COMPARE_TITLES["held"]
+    rows, meta = rows_from_harness(a.harness, fmap, use_hid=a.use_hid, base_map=S16_PROBE_MAP if s16 else None)
     hm = meta["harness_meta"]
     tfm = a.tf_minutes if a.tf_minutes is not None else (float(hm["chart_tf"]) if str(hm.get("chart_tf") or "").isdigit() else 5)
-    params = {"rules": a.rules, "tf_minutes": tfm, "mintick": a.mintick,
+    evs: List[Dict[str, Any]] = []
+    ev_bad: List[str] = []
+    for txt in a.events:
+        e, b = parse_event_lines(txt)
+        evs += e
+        ev_bad += b
+    params = {"rules": a.rules, "tf_minutes": tfm, "mintick": a.mintick, "events": evs,
               "symbol": a.symbol or str(hm.get("symbol") or "").split(":")[-1], "toggles": _parse_toggles(a.toggle)}
     res = simulate(rows, params)
     out: Dict[str, Any] = {"meta": {"step": "S16", "harness": os.path.relpath(a.harness, REPO),
                                     "harness_sha256": sha256_file(a.harness), **{k: v for k, v in meta.items() if k != "alerts"},
                                     "command": "ref_s16_alerts.py probe " + " ".join(argv), "git_head": _git_head()},
                            "params": res["params"], "rates": res["rates"]}
+    out["meta"]["events_read"] = len(evs)
+    out["meta"]["events_rejected"] = ev_bad
+    with _open_text(a.harness) as fh:
+        all_plots = json.load(fh)["plots"]
     if a.compare_mask:
-        with _open_text(a.harness) as fh:
-            plots = json.load(fh)["plots"]
+        plots = all_plots
         pm = plots.get(a.compare_mask)
         ph = plots.get(a.compare_held) if a.compare_held else None
         if pm is None or (a.compare_held and ph is None):
@@ -1369,9 +1637,56 @@ def cmd_probe(argv: Sequence[str]) -> int:
                                                                     if t and v is None)}
         else:
             out["compare"] = compare_masks(res, pm, ph)
+    a8 = [all_plots.get(S16_COMPARE_TITLES[k]) for k in ("ann8_side", "ann8_kind", "ann8_keytk", "ann8_formt")]
+    if s16 and all(x is not None for x in a8):
+        out["compare_ann8"] = compare_ann8(res, *a8)
+    if s16:
+        out["verdict"] = s16_verdict(out, meta, all_plots)
+        sys.stderr.write(("S16 parity PASS" if out["verdict"]["pass"] else
+                          "S16 parity FAIL: " + "; ".join(out["verdict"]["reasons"][:6])) + "\n")
     _write(out, a.out)
     sys.stderr.write(_summary_line(res["rates"]) + "\n")
+    if a.require_pass:
+        v = out.get("verdict") or s16_verdict(out, meta, all_plots)
+        return 0 if v["pass"] else 1
     return 0
+
+
+def s16_verdict(out: Mapping[str, Any], meta: Mapping[str, Any], plots: Mapping[str, Any]) -> Dict[str, Any]:
+    """The card's parity verdict (usage card §7): every R-132 title present; pass_exact and pass_literal; no mask bit
+    off engine bars; no Pine window with a class on 4 of 5 engine bars; class 8's announced (side, key) equal; no
+    unknown key for classes 9-12; "s16 engine" agrees with "s16 nEng"; no rejected event line."""
+    r: List[str] = []
+    miss = [t for t in S16_TITLES if t not in plots]
+    if miss:
+        r.append("missing probe titles: " + ", ".join(miss))
+    cmp_ = out.get("compare") or {}
+    if "error" in cmp_ or not cmp_:
+        r.append("no mask comparison: " + str(cmp_.get("error", "masks missing")))
+    else:
+        if not cmp_.get("pass_exact"):
+            r.append("pass_exact false: " + ", ".join(f"c{c} {cmp_[str(c)]['exact_mismatches']}" for c in CLASSES
+                                                     if cmp_[str(c)]["exact_mismatches"]))
+        if cmp_.get("pass_literal") is not True:
+            r.append("pass_literal not true")
+        if cmp_.get("non_engine_bits"):
+            r.append(f"{cmp_['non_engine_bits']} mask bits on non-engine rows (R-129)")
+        if cmp_.get("pine_windows_4of5"):
+            r.append(f"{cmp_['pine_windows_4of5']} Pine windows with a class on 4 of 5 engine bars (R2)")
+    a8 = out.get("compare_ann8")
+    if a8 is None:
+        r.append("no ann8 comparison")
+    elif a8["mismatches"]:
+        r.append(f"class 8 announced (side, key) differs on {a8['mismatches']} engine bars")
+    for c in (9, 10, 11, 12):
+        k = out["rates"]["classes"][str(c)].get("unknown_keys", 0)
+        if k:
+            r.append(f"class {c}: {k} candidates without a level key (R-132)")
+    if meta.get("engine_vs_neng_mismatches"):
+        r.append(f"'s16 engine' disagrees with 's16 nEng' on {meta['engine_vs_neng_mismatches']} rows (R-140)")
+    if out["meta"].get("events_rejected"):
+        r.append("rejected event lines: " + "; ".join(out["meta"]["events_rejected"]))
+    return {"pass": not r, "reasons": r}
 
 
 def cmd_check(argv: Sequence[str]) -> int:
@@ -1391,8 +1706,9 @@ def cmd_scan(argv: Sequence[str]) -> int:
     ap.add_argument("--harness", required=True)
     ap.add_argument("--dq-title", help="plot title of the probe's dqCode (checks the suffix exactly)")
     ap.add_argument("--slot-title", help="plot title of the probe's slotMin (volatility words counter)")
+    ap.add_argument("--mintick", type=float, help="check every printed price's decimals (format only, R-137)")
     a = ap.parse_args(argv)
-    res = scan_harness(a.harness, dq_title=a.dq_title, slot_title=a.slot_title)
+    res = scan_harness(a.harness, dq_title=a.dq_title, slot_title=a.slot_title, mintick=a.mintick)
     _write(res, None)
     return 0 if res["pass"] else 1
 

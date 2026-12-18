@@ -15,7 +15,11 @@ Groups:
     faults, the dq suffix, bundle order and toggles); check_records; the CLI; the verifier fixes of the scan (no
     "edge" at all, provisional messages scanned, one bundled alert() per bar, alert frequencies, alertcondition
     placeholders);
-  6 real data: DEV-58's simulator numbers on the S10 T5 probe runs (skipped when the run files are absent).
+  6 real data: DEV-58's simulator numbers on the S10 T5 probe runs (skipped when the run files are absent);
+  7 the S16 alert rulings ARCH §20.2 R-122…R-141 (2026-12-18): exact templates and planted template faults, class 14
+    words, the class 15 key (formT), STALE at the bar's open time, INT-01 event lines, <tf> labels, the provisional
+    text, the eight alertcondition messages and titles, R-124's bundle order, the probe preset s16 with
+    --require-pass (parity verdict), Pine R2 windows and mask bits off engine bars.
 Run: $SP/apexvenv/bin/python -I -m unittest discover -s apex/APEX_TESTS/phase5/ref/tests -p 'test_ref_s16*'
 """
 from __future__ import annotations
@@ -141,16 +145,22 @@ class TestDataQuality(unittest.TestCase):
         self.assertEqual(S(bar_index=50, ev_state="OK", novol=True)[4], A.DEGRADED)    # unavailable beats warming
         self.assertEqual(S(bar_index=600, ev_state="OK", std_chart=False)[2], A.BLOCKED)
         ev = [{"t": T0 + 3600000, "tier": "A"}]
-        self.assertEqual(A.dq_states_from_row({"bar_index": 600, "time_close": T0}, {"events": ev})[3], A.OK)
-        self.assertEqual(A.dq_states_from_row({"bar_index": 600, "time_close": T0 + 7200000}, {"events": ev})[3],
-                         A.DEGRADED)                                          # every event in the past: STALE
+        D = lambda r, **pp: A.dq_states_from_row({"bar_index": 600, **r}, {"events": ev, **pp})[3]
+        self.assertEqual(D({"time": T0}), A.OK)
+        # R-131: STALE iff the last event is before the bar's OPEN time (built S6 rule `evT.last() < time`)
+        self.assertEqual(D({"time": T0 + 3600000 - 1800000}), A.OK)          # event inside the bar: still OK
+        self.assertEqual(D({"time": T0 + 3600000}), A.OK)                    # event at the open: not before it
+        self.assertEqual(D({"time": T0 + 3600000 + 1}), A.DEGRADED)          # every event before the open: STALE
+        self.assertEqual(D({"time_close": T0 + 3600000 + 1800000}, tf_minutes=60), A.OK)    # open from close - tf
+        self.assertEqual(D({"time_close": T0 + 7200000 + 1}, tf_minutes=60), A.DEGRADED)
         self.assertEqual(A.dq_states_from_row({"bar_index": 600, "dq_code": 64}, {})[3], A.DEGRADED)
 
 
 # ----------------------------------------------------------------------------------------------------------- group 3
 def ifvg(n, key, side=1):
     s = "up" if side == 1 else "dn"
-    return row(n, **{f"ifvg_{s}": 1, f"ifvg_kind_{s}": 7, f"ifvg_keytk_{s}": key, f"ifvg_formt_{s}": T0,
+    # R-132: the class 15 key is the inverted FVG's formT, so each test key gets its own formT
+    return row(n, **{f"ifvg_{s}": 1, f"ifvg_kind_{s}": 7, f"ifvg_keytk_{s}": key, f"ifvg_formt_{s}": T0 - key * M5,
                      f"ifvg_top_{s}": 101.0, f"ifvg_bot_{s}": 100.0})
 
 
@@ -189,7 +199,7 @@ class TestScopeRules(unittest.TestCase):
         res = sim(rows)
         self.assertEqual(held(res, 15), [3])
         keys = [f["key"] for b in res["bars"] for f in b.get("fires", []) if f["cls"] == 15]
-        self.assertNotIn("7:13:%d" % T0, keys)                                # key 13 never fires
+        self.assertNotIn("ft:%d" % (T0 - 13 * M5), keys)                     # key 13 never fires
         self.assertEqual(res["rates"]["classes"]["15"]["held_events"], 1)
         b3 = [b for b in res["bars"] if b.get("n") == 3][0]
         self.assertEqual(b3["held_mask"], 1 << (15 - 8))
@@ -380,7 +390,8 @@ class TestClass13(unittest.TestCase):
         b = [x for x in res["bars"] if 13 in x.get("flags", [])]
         self.assertEqual(len(b), 1)
         self.assertEqual(A.ny_clock(b[0]["time"] + 3600000), "14:00")        # the bar closing 14:00
-        self.assertIn("CPI at 14:45 NY [L1]", b[0]["bundle"])
+        self.assertEqual(b[0]["bundle"], "APEX tier-A event ahead · MNQ1! 1h · tier A at 2026-01-21 14:45 NY [L1] · "
+                                         "not a trade signal")              # R-122 (no event name: REG INT-01)
 
     def _ev_rows(self, tf_min, evs, n=40, nonengine=()):
         tf = tf_min * 60000
@@ -418,7 +429,8 @@ class TestClass13(unittest.TestCase):
         self.assertEqual([b["i"] for b in res["bars"] if 13 in b.get("flags", [])], [5, 6, 7])
         self.assertEqual([b["i"] for b in res["bars"] if 13 in b.get("held", [])], [8])
         txt = " ".join(f["text"] for b in res["bars"] for f in b.get("fires", []))
-        self.assertNotIn("e3 at", txt)
+        self.assertIn("at 2026-01-20 07:10 NY", txt)                          # e2 fired
+        self.assertNotIn("at 2026-01-20 07:15 NY", txt)                       # e3 held on its first bar: used up
 
 
 class TestClass14(unittest.TestCase):
@@ -691,7 +703,8 @@ class TestScanVerifierFixes(unittest.TestCase):
 
     B8 = ("APEX DOL ▼ new target · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 · 1.8 ATR [L2] · "
           "not a trade signal")
-    PROV = "PROVISIONAL APEX DOL ▼ sweep · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 [L3] · not a trade signal"
+    PROV = ("PROVISIONAL APEX DOL ▼ target traded through · MNQ1! 5m · SSL 6853.50 · NY PM low formed 2026-01-21 · "
+            "bar not closed · live · provisional [L1] · not a trade signal")                  # R-138
 
     def _scan(self, alerts):
         with tempfile.TemporaryDirectory() as td:
@@ -709,7 +722,7 @@ class TestScanVerifierFixes(unittest.TestCase):
         self.assertEqual((ok["provisional"], ok["messages"]), (1, 2))
         self.assertEqual(A.check_message(self.PROV, None, names_target=True, provisional=True), [])
         for bad_msg, why in ((self.PROV.replace(" · not a trade signal", ""), "not a trade signal"),
-                             (self.PROV.replace(" [L3]", ""), "type tag"),
+                             (self.PROV.replace(" [L1]", ""), "type tag"),
                              (self.PROV.replace(" formed 2026-01-21", ""), "formation date"),
                              (self.PROV + " · not an edge", "edge"),
                              (self.PROV.replace("SSL 6853.50", "SSL 6,853.50"), "','")):
@@ -734,8 +747,7 @@ class TestScanVerifierFixes(unittest.TestCase):
         self.assertTrue(any("bundled alert() freq" in p for e in freq["examples"] for p in e["problems"]))
 
     def test_v4_alertcondition_placeholders(self):
-        good = ('APEX DOL alert class 8 · {{ticker}} · side {{plot("DOL side −1/0/+1 [K2·L4]")}} · '
-                '{{plot("Target ▼ price [L1]")}} [L1] · not a trade signal')
+        good = A.COND_MESSAGES[8][1]                                          # R-139
         out = self._scan([self._al(good, 1, None, "alertcondition"), self._al(good, 2, None, "alertcondition")])
         self.assertEqual((out["conditions"], out["conditions_failing"]), (1, 0), out["conditions_examples"])
         self.assertTrue(out["pass"])
@@ -744,6 +756,7 @@ class TestScanVerifierFixes(unittest.TestCase):
         self.assertEqual(out["conditions_failing"], 1)
         self.assertFalse(out["pass"])
         self.assertTrue(any("does not survive" in p for p in out["conditions_examples"][0]["problems"]))
+        self.assertTrue(any("R-139" in p for p in out["conditions_examples"][0]["problems"]))
         self.assertTrue(A.check_condition_message(good.replace(" · not a trade signal", "")))
         # the CLI exits 1 on a failing condition
         with tempfile.TemporaryDirectory() as td:
@@ -795,3 +808,205 @@ class TestDev58RealData(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ----------------------------------------------------------------------------------------------------------- group 7
+class TestRulingsR122toR141(unittest.TestCase):
+    """ARCH §20.2 R-122…R-141 (2026-12-18), the rulings on the usage card's §8 questions."""
+    EXAMPLES = {   # R-122's examples, verbatim
+        9: "APEX DOL ▲ target reached · MNQ1! 5m · BSL 6901.25 · PDH formed 2026-01-20 · traded through [L3] · "
+           "not a trade signal",
+        10: "APEX ▼ liquidity sweep · MNQ1! 5m · SSL 6840.00 · ASIA L formed 2026-01-21 · traded below and closed "
+            "back above [L3] · not a trade signal",
+        13: "APEX tier-A event ahead · MNQ1! 1h · tier A at 2026-01-21 14:45 NY [L1] · not a trade signal",
+        14: "APEX data quality warning · MNQ1! 1h · no current event list [L1] · not a trade signal · "
+            "◐ event risk unknown [L1]",
+        15: "APEX ▲ new iFVG · MNQ1! 5m · 6880.00–6884.50 · gap formed 2026-01-21 · closed through [L3] · "
+            "not a trade signal",
+    }
+
+    def test_r122_examples_and_class8(self):
+        for c, m in self.EXAMPLES.items():
+            self.assertEqual(A.check_message(m, c, require_name=True, mintick=0.25), [], m)
+            self.assertEqual(A.classify_message(m), c)
+        self.assertEqual(A.check_message(TestMessages.EXAMPLE, 8, require_name=True, mintick=0.25), [])
+        self.assertEqual(A.check_template(TestMessages.EXAMPLE.replace(" · 1.8 ATR [L2]", " [L1]"), 8), [])
+
+    def test_r122_generated_lines_per_class_and_side(self):
+        rows, params = A.stress_rows(n=4000, seed=11)
+        res = A.simulate(rows, params)
+        seen = set()
+        for b in res["bars"]:
+            for f in b.get("fires", []):
+                self.assertEqual(A.check_template(f["text"], f["cls"], require_name=True, mintick=0.25), [], f["text"])
+                seen.add((f["cls"], f["side"]))
+        for c in (8, 9, 10, 11, 12, 15):
+            self.assertIn((c, 1), seen, c)
+            self.assertIn((c, -1), seen, c)
+        lines = {(c, s): A.message(c, {"side": s, "obj": {"key": (1, 400, T0), "name": "PDH", "formt": T0}},
+                                   {"symbol": "MNQ1!", "tf_minutes": 5, "mintick": 0.25}, None)
+                 for c in (10, 11, 12) for s in (1, -1)}
+        self.assertIn("BSL 100.00 · PDH formed 2026-01-20 · traded above and closed back below [L3]", lines[(10, 1)])
+        self.assertIn("SSL 100.00", lines[(11, -1)])                         # keyTk x mintick without selPx
+        self.assertIn("closed back above after closing below [L3]", lines[(11, -1)])
+        self.assertIn("3 closes above [L3]", lines[(12, 1)])
+
+    def test_r122_planted_template_faults(self):
+        m9, m10, m15 = self.EXAMPLES[9], self.EXAMPLES[10], self.EXAMPLES[15]
+        bad = {
+            (9, m9.replace("BSL", "SSL")): "R-134",
+            (10, m10.replace("traded below and closed back above", "traded above and closed back below")): "detail",
+            (10, m10.replace("liquidity sweep", "sweep")): "text",
+            (9, m9.replace("6901.25", "6901.3")): "decimals",
+            (15, m15.replace("6880.00–6884.50", "6884.50–6880.00")): "top first",
+            (9, m9 + " · hello"): "suffix",
+            (9, m9.replace("PDH ", "")): "level name",
+            (13, self.EXAMPLES[13].replace("tier A at", "CPI at")): "text",
+            (14, self.EXAMPLES[14].replace("no current event list", "events DEGRADED")): "text",
+        }
+        for (c, m), why in bad.items():
+            probs = A.check_template(m, c, require_name=True, mintick=0.25)
+            self.assertTrue(any(why in p for p in probs), (m, probs))
+
+    def test_r130_class14_words(self):
+        rows, params = A.scenario("class14_volume")
+        res = A.simulate(rows, params)
+        txt = [f["text"] for b in res["bars"] for f in b.get("fires", []) if f["cls"] == 14]
+        self.assertTrue(len(txt) == 2 and all(" · no volume data [L1] · not a trade signal" in t for t in txt), txt)
+        res = A.simulate(*A.scenario("class14_empty"))
+        c14 = lambda r: [f["text"] for f in r["bars"][0]["fires"] if f["cls"] == 14][0]
+        self.assertIn("no current event list [L1]", c14(res))
+        res = A.simulate(*A.scenario("nonstd"))
+        self.assertTrue(c14(res).startswith(
+            "APEX data quality warning · MNQ1! 5m · non-standard chart type [L1] · not a trade signal · ●"))
+
+    def test_r132_class15_key_is_formt(self):
+        same = [ifvg(0, 5), row(1), {**ifvg(2, 5), "ifvg_keytk_up": 99}]      # same formT, another keyTk: held
+        self.assertEqual(fired(sim(same), 15), [0])
+        other = [ifvg(0, 5), row(1), ifvg(2, 6)]                              # another formT: fires
+        self.assertEqual(fired(sim(other), 15), [0, 2])
+        res = sim([row(0, ifvg_up=1, ifvg_top_up=2.0, ifvg_bot_up=1.0)])      # no formT: unknown key, counted
+        self.assertEqual(res["rates"]["classes"]["15"]["unknown_keys"], 1)
+
+    def test_int01_event_lines_and_tf_labels(self):
+        evs, bad = A.parse_event_lines("2026-01-21 14:45 A; 2026-01-21 15:00 A-FOMC\n2026-01-21 9:00 A\n"
+                                       "2026-01-21 16:00 C\n2026-02-30 10:00 B")
+        self.assertEqual([e["t"] for e in evs], [1769024700000, 1769025600000])
+        self.assertEqual([e["tier"] for e in evs], ["A", "A-FOMC"])
+        self.assertEqual(len(bad), 3)                                         # bad clock, bad tier, bad date
+        self.assertEqual([A.tf_label(x) for x in (0.5, 1, 5, 60, 120, 1440, 10080)],
+                         ["30s", "1m", "5m", "1h", "2h", "1D", "1W"])
+
+    def test_r138_provisional_and_r139_conditions(self):
+        t = {"side": -1, "price": 6853.5, "name": "NY PM low", "formt": 1768989600000}
+        msg = A.provisional_message(t, {"symbol": "MNQ1!", "tf_minutes": 5, "mintick": 0.25})
+        self.assertEqual(msg, TestScanVerifierFixes.PROV)
+        self.assertEqual(A.check_message(msg, None, names_target=True, provisional=True, require_name=True), [])
+        self.assertTrue(A.check_message(msg + " · ◐ event risk unknown [L1]", None, provisional=True))  # no suffix
+        self.assertEqual(sorted(A.COND_MESSAGES), list(A.CLASSES))
+        for c, (title, m) in A.COND_MESSAGES.items():
+            self.assertEqual(A.check_condition_message(m, title), [], m)
+            self.assertNotRegex(m, r"formed \d")                              # R-133: no date
+        self.assertTrue(A.check_condition_message(A.COND_MESSAGES[9][1], "APEX alert class 9"))   # wrong title
+
+    def test_r124_bundle_order_in_the_scan(self):
+        a8 = TestMessages.EXAMPLE
+        b9 = self.EXAMPLES[9]
+        up10 = self.EXAMPLES[10].replace("▼", "▲").replace("SSL", "BSL").replace(
+            "traded below and closed back above", "traded above and closed back below")
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "h.json")
+            for lines, ok in (([a8, b9], True), ([b9, a8], False), ([up10, self.EXAMPLES[10]], True),
+                              ([self.EXAMPLES[10], up10], False)):
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump({"plots": {}, "times": [], "alerts": [
+                        {"type": "alert", "message": "\n".join(lines), "bar_index": 1}]}, fh)
+                out = A.scan_harness(path, mintick=0.25)
+                self.assertEqual(out["pass"], ok, out["examples"])
+                if not ok:
+                    self.assertTrue(any("R-124" in p for e in out["examples"] for p in e["problems"]))
+
+    def test_r129_pine_windows_and_non_engine_bits(self):
+        rows = [row(n) for n in range(8)] + [row(8, engine=0)]
+        res = sim(rows)
+        mask = [128, 128, 0, 128, 128, 0, 0, 0, 0]                           # class 15 on 4 of 5 engine bars
+        held = [0] * 8 + [2]                                                  # a held bit on a non-engine row
+        cmp_ = A.compare_masks(res, mask, held)
+        self.assertEqual(cmp_["15"]["pine_windows_4of5"], 1)                  # n 0..4 holds 4 fire bars
+        self.assertEqual(cmp_["9"]["held_on_non_engine_rows"], 1)
+        self.assertEqual(cmp_["non_engine_bits"], 1)
+
+    def _fake_s16(self, td, n=900, seed=21, tamper=None):
+        rows, params = A.stress_rows(n=n, seed=seed)
+        params = {"tf_minutes": 5, "toggles": {c: True for c in A.CLASSES}}   # no events: the probe run has none
+        res = A.simulate(rows, params)
+        plots = {t: [] for t in A.S16_TITLES}
+        for f, t in A.S10_PROBE_MAP.items():
+            plots[t] = []
+        ne = 0
+        for r, b in zip(rows, res["bars"]):
+            eng = b.get("engine", True)
+            ne += 1 if eng else 0
+            for f, t in A.S16_PROBE_MAP.items():
+                if f == "engine":
+                    v = 1 if eng else 0
+                elif f == "n_eng":
+                    v = ne
+                elif f == "dq_code":
+                    v = b.get("dq_code")
+                else:
+                    v = r.get(f)
+                plots[t].append(v)
+            plots["s16 alMask"].append(b.get("mask", 0) if eng else 0)
+            plots["s16 alHeld"].append(b.get("held_mask", 0) if eng else 0)
+            a8 = b.get("ann8") if eng else None
+            sd, k = (a8.split("|") if a8 else (None, None))
+            kk = k.split(":") if k else [None, None, None]
+            for t, v in zip(("s16 ann8 side", "s16 ann8 kind", "s16 ann8 keyTk", "s16 ann8 formT"), [sd] + kk):
+                plots[t].append(None if v is None else int(v))
+        if tamper:
+            tamper(plots, res)
+        path = os.path.join(td, "s16.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"plots": plots, "times": [r["time"] for r in rows],
+                       "meta": {"chart_tf": "5", "symbol": "CME_MINI:MNQ1!"}, "alerts": []}, fh)
+        return path, res
+
+    def _probe(self, path, *extra):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return A.main(["probe", "--harness", path, "--preset", "s16", "--toggle", "all", "--require-pass",
+                           *extra])
+
+    def test_probe_preset_s16_require_pass(self):
+        self.assertEqual(len(A.S16_TITLES), 26)
+        with tempfile.TemporaryDirectory() as td:
+            path, res = self._fake_s16(td)
+            out = os.path.join(td, "o.json")
+            self.assertEqual(self._probe(path, "--out", out), 0)
+            with open(out, encoding="utf-8") as fh:
+                o = json.load(fh)
+            self.assertTrue(o["verdict"]["pass"], o["verdict"])
+            self.assertEqual(o["compare_ann8"]["mismatches"], 0)
+            self.assertGreater(sum(o["rates"]["classes"][str(c)]["fire_bars"] for c in A.CLASSES), 50)
+            i = next(b["i"] for b in res["bars"] if b.get("flags"))
+
+            def flip(plots, res, i=i):
+                plots["s16 alMask"][i] = 0
+            path, _ = self._fake_s16(td, tamper=flip)
+            self.assertEqual(self._probe(path, "--out", out), 1)
+            with open(out, encoding="utf-8") as fh:
+                self.assertTrue(any("pass_exact" in r for r in json.load(fh)["verdict"]["reasons"]))
+            j = next(b["i"] for b in res["bars"] if b.get("engine", True) and b["i"] > 0)
+
+            def eng(plots, res, j=j):
+                plots["s16 engine"][j] = 0
+            path, _ = self._fake_s16(td, tamper=eng)
+            self.assertEqual(self._probe(path, "--out", out), 1)
+            with open(out, encoding="utf-8") as fh:
+                self.assertTrue(any("R-140" in r for r in json.load(fh)["verdict"]["reasons"]))
+
+            def drop(plots, res):
+                del plots["s16 slotMin"]
+            path, _ = self._fake_s16(td, tamper=drop)
+            self.assertEqual(self._probe(path, "--out", out), 1)
+            self.assertEqual(self._probe(self._fake_s16(td)[0], "--out", out, "--events", "2026-01-21 25:00 A"), 1)
