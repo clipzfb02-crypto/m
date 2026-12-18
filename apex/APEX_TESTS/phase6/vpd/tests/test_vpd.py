@@ -87,8 +87,9 @@ class TestStats(unittest.TestCase):
         self.assertEqual(VS.strict_reach(hi, lo, [0], [12.0], 1, 4)[0], 1.0)
         # window past the data end and no hit -> censored
         self.assertTrue(np.isnan(VS.strict_reach(hi, lo, [3], [20.0], 1, 3)[0]))
-        # hit inside the observed part of a cut window counts
-        self.assertEqual(VS.strict_reach(hi, lo, [3], [12.5], 1, 3)[0], 1.0)
+        # a cut window is censored even when it hits in its observed part (keeping only hits would bias rates up)
+        self.assertTrue(np.isnan(VS.strict_reach(hi, lo, [3], [12.5], 1, 3)[0]))
+        self.assertEqual(VS.strict_reach(hi, lo, [3], [12.5], 1, 1)[0], 1.0)
         # down level: low < level
         self.assertEqual(VS.strict_reach(hi, lo, [2], [10.5], -1, 1)[0], 0.0)     # low 11 at bar 3
         self.assertEqual(VS.strict_reach(hi, lo, [0], [9.5], -1, 1)[0], 0.0)      # low 10 at bar 1
@@ -149,6 +150,31 @@ class TestStats(unittest.TestCase):
         self.assertLess(m2["citl"]["ci"][1], 0.0)
         self.assertGreater(m2["ece"], m["ece"])
 
+    def test_slope_hac_se_iid_equals_inverse_hessian(self):
+        # on iid data at lag 0 the influence-function SE equals the sandwich SE, which ~ the inverse-Hessian SE
+        rng = np.random.default_rng(4)
+        n = 20000
+        p = rng.uniform(0.05, 0.95, n)
+        y = (rng.uniform(size=n) < p).astype(float)
+        fit = VS.AS.calibration_slope(p, y)
+        se = VS.slope_hac_se(p, y, fit)
+        self.assertAlmostEqual(se / fit["se_slope"], 1.0, delta=0.08)
+        # duplicating every observation 10 times in a row (a deff-10 overlap) leaves the iid SE ~ sqrt(10) too
+        # small; the HAC SE recovers the original SE
+        p10, y10 = np.repeat(p[:4000], 10), np.repeat(y[:4000], 10)
+        f10 = VS.AS.calibration_slope(p10, y10)
+        f1 = VS.AS.calibration_slope(p[:4000], y[:4000])
+        self.assertAlmostEqual(VS.slope_hac_se(p10, y10, f10) / f1["se_slope"], 1.0, delta=0.15)
+        self.assertLess(f10["se_slope"] / f1["se_slope"], 0.4)
+
+    def test_interval_dev22_label(self):
+        self.assertIn("label", VS.interval(0.1, 0.01, 0.01, None, 29, 1000))
+        self.assertNotIn("label", VS.interval(0.1, 0.01, 0.01, None, 30, 1000))
+        r = VS.interval(0.1, 0.02, 0.03, None, 40, 1000)
+        self.assertAlmostEqual(r["se"], 0.03)
+        self.assertAlmostEqual(r["ci"][0], 0.1 - VS.Z95 * 0.03)
+        self.assertAlmostEqual(r["mde"], (VS.Z95 + 0.8416212335729143) * 0.03)
+
     def test_rate_row_has_n_ci_and_mde(self):
         rng = np.random.default_rng(2)
         y = (rng.uniform(size=2000) < 0.3).astype(float)
@@ -168,7 +194,8 @@ class TestCoinWalk(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.coin = V.synthetic_dump(4000, 20, 1, "coin")
+        # 4h bars: 4,000 bars span 95 calendar weeks, so VP-D1's pooled CI rests on >= 30 blocks (DEV-22)
+        cls.coin = V.synthetic_dump(4000, 20, 1, "coin", tf_min=240)
         cls.rep = analyse([cls.coin])
 
     def test_coin_reach_prob_matches_simulation(self):
@@ -198,6 +225,16 @@ class TestCoinWalk(unittest.TestCase):
         self.assertEqual(arm["draws"], 5)
         self.assertEqual(arm["seed"], 20261217)
 
+    def test_vp_d1_dev22_fewer_than_30_blocks_no_pass(self):
+        # 4,000 1h bars span 24 weeks: rho > 0 and the CI is above 0, but DEV-22 allows no PASS on < 30 blocks
+        rep = analyse([V.synthetic_dump(4000, 20, 1, "coin", tf_min=60)])
+        d1 = rep["VP-D1"]
+        self.assertLess(d1["pooled"]["slope"]["blocks"], 30)
+        self.assertGreater(d1["pooled"]["slope"]["ci"][0], 0)
+        self.assertTrue(d1["status"].startswith(V.NOT_RUN), d1["status"])
+        self.assertIn("DEV-22", d1["status"])
+        self.assertIn("approximate", d1["pooled"]["slope"]["label"])
+
     def test_vp_d1_random_ds_not_pass(self):
         rep = analyse([V.synthetic_dump(4000, 20, 1, "coin", ds_informative=False)])
         self.assertNotEqual(rep["VP-D1"]["status"], V.PASS)
@@ -209,6 +246,12 @@ class TestCoinWalk(unittest.TestCase):
         self.assertLessEqual(m["citl"]["ci"][0], 0.0)
         self.assertGreaterEqual(m["citl"]["ci"][1], 0.0)
         self.assertLess(abs(m["slope"]["est"] - 1), 0.15)
+        # §5 item 4: the slope interval uses max(bootstrap SE, HAC SE); overlapping H-bar windows make the HAC SE
+        # larger than the iid (inverse-Hessian) SE
+        si = m["slope"]["interval"]
+        self.assertGreater(si["se_hac"], m["slope"]["se_iid"])
+        self.assertLessEqual(si["ci"][0], 1.0)
+        self.assertGreaterEqual(si["ci"][1], 1.0)
         self.assertIn("ece_deb", m)
         k4 = row["K4 reach (k4On bars)"]
         self.assertIn("brier", k4)
@@ -432,7 +475,27 @@ class TestMissingAndAblation(unittest.TestCase):
             self.assertIn("p_bh", f)
             if not f["flagged"]:
                 self.assertIn("mde", f)
+                if f.get("blocks") and f["blocks"] < 30:
+                    self.assertIs(f["cleared"], False)
+                    self.assertIn("DEV-22", f["null_note"])
         self.assertEqual(rep["bh_vpd"]["q"], 0.10)
+
+    def test_bh_within_each_family(self):
+        # VP §5 item 6: BH within each VP-D family. Family A: p 0.04 alone -> adjusted 0.04, flagged at q 0.10.
+        # Pooled with family B's nine p = 0.9 it would be adjusted to 0.4 and not flagged.
+        se = 1.0
+        z = float(VS._st.norm.isf(0.02))           # two-sided p = 0.04 at distance z from a [0, 0] band
+        flags = [{"family": "A", "dataset": "x", "what": "a", "est": z, "se": se, "band": [0.0, 0.0]}]
+        zb = float(VS._st.norm.isf(0.45))
+        flags += [{"family": "B", "dataset": f"y{i}", "what": "b", "est": zb, "se": se, "band": [0.0, 0.0]}
+                  for i in range(9)]
+        out = V.apply_bh(flags, 0.10)
+        self.assertAlmostEqual(flags[0]["p"], 0.04, places=9)
+        self.assertAlmostEqual(flags[0]["p_bh"], 0.04, places=9)
+        self.assertTrue(flags[0]["flagged"])
+        self.assertEqual(out["families"]["A"], {"m": 1, "flagged": 1})
+        self.assertEqual(out["families"]["B"], {"m": 9, "flagged": 0})
+        self.assertAlmostEqual(VS.bh([f["p"] for f in flags], 0.10)[1][0], 0.4, places=9)
 
 
 # =====================================================================================================================
@@ -491,7 +554,7 @@ class TestCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             fp = os.path.join(td, "syn.json.gz")
             with gzip.open(fp, "wt") as fh:
-                json.dump(V.synthetic_dump(2500, 20, 1, "coin"), fh)
+                json.dump(V.synthetic_dump(2500, 20, 1, "coin", tf_min=240), fh)     # 60 weeks (DEV-22)
             p = self._run("--dumps", fp, "--out", os.path.join(td, "o"), "--boot", "40", "--ece-sims", "10",
                           "--slope-boot", "0")
             self.assertEqual(p.returncode, 3, p.stdout + p.stderr)      # H 60 / 120 missing -> NOT RUN, not FAIL

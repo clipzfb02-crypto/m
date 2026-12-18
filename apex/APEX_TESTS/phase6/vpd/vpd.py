@@ -457,7 +457,7 @@ def family_vp_d1(runs: List[Run], B: int, seed: int, flags: List[Dict[str, Any]]
                                       "those distances gives rho > 0; only this arm, not rho, speaks to whether "
                                       "liquidity levels differ from arbitrary prices.")}
             flags.append({"family": "VP-D1 V-1", "dataset": run.name, "what": "r_q - r_q^rand (all deciles) != 0",
-                          "est": allrow["est"], "se": allrow["se"], "band": [0.0, 0.0]})
+                          "est": allrow["est"], "se": allrow["se"], "band": [0.0, 0.0], "blocks": allrow["blocks"]})
             pooled_ps.append(ps)
             pooled_qp.append(q[okr])
             pooled_wp.append(w[okr])
@@ -498,6 +498,12 @@ def family_vp_d1(runs: List[Run], B: int, seed: int, flags: List[Dict[str, Any]]
         res["status"] = f"{FAIL} ({'; '.join(why)})"
     elif any(x is None for x in rhos) or lo is None or res["not_computable"]:
         res["status"] = f"{NOT_RUN} (a dataset has no rho, no pooled CI, or is not computable)"
+    elif res["pooled"]["slope"]["blocks"] < VS.MIN_BLOCKS:
+        # DEV-22: a pass is a non-protective verdict; an interval on < 30 blocks supports it only after a same-shape
+        # null calibration of its SE, which the plan does not specify here, so no PASS is given
+        res["status"] = (f"{NOT_RUN} (rho > 0 and pooled CI above 0, but the CI rests on "
+                         f"{res['pooled']['slope']['blocks']} < {VS.MIN_BLOCKS} week blocks: DEV-22 allows no "
+                         "non-protective verdict before a same-shape null calibration)")
     else:
         res["status"] = PASS
     return res
@@ -957,9 +963,9 @@ def family_vp_d5(runs: List[Run], B: int, seed: int, flags: List[Dict[str, Any]]
                          else "outside",
                          "run_length_ratio": "inside" if E4_RATIO_BAND[0] <= ratio <= E4_RATIO_BAND[1] else "outside"}}
         flags.append({"family": "VP-D5", "dataset": run.name, "what": "switches per 1,000 bars outside E4 R1 17-22",
-                      "est": rate, "se": rr["se"], "band": list(E4_SWITCH_BAND)})
+                      "est": rate, "se": rr["se"], "band": list(E4_SWITCH_BAND), "blocks": rr["blocks"]})
         flags.append({"family": "VP-D5", "dataset": run.name, "what": "run-length ratio outside E4 R1 2.5-2.7",
-                      "est": ratio, "se": rq["se"], "band": list(E4_RATIO_BAND)})
+                      "est": ratio, "se": rq["se"], "band": list(E4_RATIO_BAND), "blocks": rq["blocks"]})
         res["datasets"].append(row)
     res["status"] = _report_status(res["datasets"])
     return res
@@ -1091,7 +1097,8 @@ def section37(runs: List[Run], origins: Dict[str, Dict[str, np.ndarray]], B: int
             row[lab] = VS.prob_metrics(o[key][m], o["y"][m], o["week"][m], B, seed, n_sim, slope_boot)
             if isinstance(row[lab].get("citl"), dict):
                 flags37.append({"family": "S3.7 O1", "dataset": run.name, "what": f"{lab} CITL != 0",
-                                "est": row[lab]["citl"]["est"], "se": row[lab]["citl"]["se"], "band": [0.0, 0.0]})
+                                "est": row[lab]["citl"]["est"], "se": row[lab]["citl"]["se"], "band": [0.0, 0.0],
+                                "blocks": row[lab]["citl"]["blocks"]})
         mk = ok & (o["k4"] > 0) & np.isfinite(o["rch"])
         row["K4 reach (k4On bars)"] = (VS.prob_metrics(o["rch"][mk], o["y"][mk], o["week"][mk], B, seed, n_sim,
                                                        slope_boot) if mk.sum() >= 10 else
@@ -1221,8 +1228,21 @@ def ablation(runs: List[Run], B: int, seed: int) -> List[Dict[str, Any]]:
 # =====================================================================================================================
 
 def apply_bh(flags: List[Dict[str, Any]], q: float = BH_Q) -> Dict[str, Any]:
+    """BH at q within each family (VP §5 item 6: "within VP-D families, BH q = 0.10 for flags"; §3.5 last line:
+    the flags of a family across datasets). A flag that is not raised on an interval of fewer than 30 blocks is not
+    a cleared flag (DEV-22: no non-protective reading before a same-shape null calibration)."""
     ps = [VS.band_flag_p(f.get("est"), f.get("se"), f["band"][0], f["band"][1]) for f in flags]
-    rej, adj = VS.bh(ps, q)
+    rej: List[bool] = [False] * len(flags)
+    adj: List[Optional[float]] = [None] * len(flags)
+    fams: Dict[str, List[int]] = OrderedDict()
+    for i, f in enumerate(flags):
+        fams.setdefault(str(f.get("family")), []).append(i)
+    per_family = {}
+    for fam, ix in fams.items():
+        r_, a_ = VS.bh([ps[i] for i in ix], q)
+        for i, r, a in zip(ix, r_, a_):
+            rej[i], adj[i] = r, a
+        per_family[fam] = {"m": sum(1 for i in ix if ps[i] is not None), "flagged": int(sum(r_))}
     for f, p, r, a in zip(flags, ps, rej, adj):
         f["p"] = p
         f["p_bh"] = a
@@ -1231,7 +1251,13 @@ def apply_bh(flags: List[Dict[str, Any]], q: float = BH_Q) -> Dict[str, Any]:
             se = f.get("se")
             f["mde"] = VS._f(VS.Z_MDE * se) if se is not None and np.isfinite(se) else None
             f["null_note"] = "not flagged; the MDE is the shift from the band this test detects with 80% power"
-    return {"q": q, "m": sum(1 for p in ps if p is not None), "flagged": int(sum(rej)), "flags": flags}
+            b = f.get("blocks")
+            if b is not None and 0 < b < VS.MIN_BLOCKS:
+                f["cleared"] = False
+                f["null_note"] += (f"; the interval rests on {b} < {VS.MIN_BLOCKS} blocks, so this is not a cleared "
+                                   "flag before a same-shape null calibration (DEV-22)")
+    return {"q": q, "bh_scope": "within each family", "families": per_family,
+            "m": sum(1 for p in ps if p is not None), "flagged": int(sum(rej)), "flags": flags}
 
 
 def audit_s5(report: Dict[str, Any]) -> Dict[str, Any]:

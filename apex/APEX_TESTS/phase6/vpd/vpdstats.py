@@ -29,6 +29,8 @@ from scipy import stats as _st  # noqa: E402  (apexstats depends on scipy alread
 
 Z95 = 1.959963984540054
 Z_MDE = Z95 + 0.8416212335729143            # two-sided alpha 0.05, power 0.80 -> 2.80 (VP §3.4 P6-M1 convention)
+MIN_BLOCKS = 30                              # DEV-22: an interval on < 30 blocks is approximate and supports no
+                                             # non-protective verdict before a same-shape null calibration
 WEEK_MS = 7 * 86400 * 1000
 MONDAY0_MS = 4 * 86400 * 1000                # 1970-01-05 00:00 UTC is the first Monday after the epoch
 
@@ -91,7 +93,8 @@ def finite_sample_cover(c) -> np.ndarray:
 def strict_reach(high, low, t, level, side, H) -> np.ndarray:
     """O1 / O5 label (ARCH §10.1): the level is traded through within H bars after t, strictly (high > level for a
     level above, side +1; low < level for a level below, side -1); equality is not a hit. Window bars t+1 .. t+H.
-    A window cut by the end of the data with no hit observed is censored (nan); a hit inside the observed part counts.
+    A window cut by the end of the data is censored (nan) whether or not a hit was seen in its observed part:
+    keeping only the cut windows that hit would select on the outcome and bias every reach rate and CITL upward.
     `side` and `H` may be scalars or per-observation arrays."""
     hi = np.asarray(high, dtype=float)
     lo = np.asarray(low, dtype=float)
@@ -115,7 +118,7 @@ def strict_reach(high, low, t, level, side, H) -> np.ndarray:
         hit[idx[h]] = True
     y = hit.astype(float)
     incomplete = (t + Hs) > (n - 1)
-    y[incomplete & ~hit] = np.nan
+    y[incomplete] = np.nan
     y[~valid] = np.nan
     return y
 
@@ -198,9 +201,10 @@ def interval(est: float, se_boot: float, se_hac: float, boot: Optional[np.ndarra
                             "mde": _f(Z_MDE * se) if np.isfinite(se) else None, "blocks": int(n_blocks)}
     if boot is not None and boot.size >= 20:
         r["ci_pct"] = [_f(np.quantile(boot, 0.025)), _f(np.quantile(boot, 0.975))]
-    approx = (n_blocks and n_blocks < 20) or (np.isfinite(n_eff) and n_eff < 30)
+    approx = (n_blocks and n_blocks < MIN_BLOCKS) or (np.isfinite(n_eff) and n_eff < 30)
     if approx:
-        r["label"] = "approximate (fewer than 20 blocks or n_eff < 30; VP §5 items 4 and 8)"
+        r["label"] = (f"approximate (fewer than {MIN_BLOCKS} blocks or n_eff < 30; VP §5 items 4 and 8 as amended by "
+                      "DEV-22: supports no non-protective verdict before a same-shape null calibration)")
     return r
 
 
@@ -259,10 +263,30 @@ def ece_noise_floor(p, n_sim: int = 500, seed: int = 20261218) -> float:
     return float(np.median(vals))
 
 
+def slope_hac_se(p, y, fit: Dict[str, object]) -> float:
+    """HAC SE of the logistic calibration slope (VP §5 item 4: the larger of the bootstrap and the HAC SE is used).
+    The MLE's influence values psi_i = n [ (X'WX)^-1 x_i (y_i - mu_i) ]_slope (x_i = (1, logit p_i)) have mean
+    b_hat - b to first order, so the Newey-West SE of their mean is the slope's HAC SE (the iid SE from the inverse
+    Hessian ignores the overlap of H-bar windows)."""
+    if not fit.get("converged"):
+        return math.nan
+    p = np.asarray(p, dtype=float)
+    y = np.asarray(y, dtype=float)
+    q = np.clip(p, 1e-9, 1 - 1e-9)
+    X = np.column_stack([np.ones_like(q), np.log(q / (1 - q))])
+    mu = 1.0 / (1.0 + np.exp(-(X @ np.array([float(fit["intercept"]), float(fit["slope"])]))))
+    Hm = X.T @ (X * (mu * (1 - mu))[:, None])
+    try:
+        infl = np.linalg.solve(Hm, (X * (y - mu)[:, None]).T)      # 2 x n
+    except np.linalg.LinAlgError:
+        return math.nan
+    return se_hac_mean(y.size * infl[1])
+
+
 def prob_metrics(p, y, weeks, B: int, seed: int, n_sim: int = 500, slope_boot: int = 200) -> Dict[str, object]:
-    """Brier, log loss, CITL = mean(y - p) with its §5 interval, the logistic calibration slope (iid SE and a
-    week-block bootstrap interval with `slope_boot` replicates), ECE (10 uniform bins), its noise floor ECE_0 and
-    ECE_deb = ECE - ECE_0."""
+    """Brier, log loss, CITL = mean(y - p) with its §5 interval, the logistic calibration slope (its §5 interval
+    est +- 1.96 max(week-block bootstrap SE over `slope_boot` replicates, HAC SE), with the iid SE and the percentile
+    bootstrap interval beside it), ECE (10 uniform bins), its noise floor ECE_0 and ECE_deb = ECE - ECE_0."""
     p = np.asarray(p, dtype=float)
     y = np.asarray(y, dtype=float)
     w = np.asarray(weeks)
@@ -278,18 +302,22 @@ def prob_metrics(p, y, weeks, B: int, seed: int, n_sim: int = 500, slope_boot: i
     sb = float(np.std(bd, ddof=1)) if bd.size > 1 else math.nan
     sl = AS.calibration_slope(p, y)
     slope_ci = [None, None]
+    sd = np.full(0, np.nan)
     if slope_boot and wb.G >= 2:
         wb2 = WeekBoot(w, slope_boot, seed + 1)
         sd = wb2.dist(lambda ix: AS.calibration_slope(p[ix], y[ix])["slope"] if ix.size > 10 else math.nan)
         if sd.size >= 20:
             slope_ci = [_f(np.quantile(sd, 0.025)), _f(np.quantile(sd, 0.975))]
+    se_hac_slope = slope_hac_se(p, y, sl)
     e = ece10(p, y)
     e0 = ece_noise_floor(p, n_sim, seed + 2)
     return {"n": n, "base_rate": float(y.mean()), "mean_p": float(p.mean()),
             "brier": float(AS.brier_score(p, y)), "log_loss": float(AS.log_loss(p, y)),
             "citl": interval(citl, sb, se_hac_mean(psi), bd, wb.G, n),
             "slope": {"est": _f(sl["slope"]), "se_iid": _f(sl["se_slope"]), "ci_week_boot": slope_ci,
-                      "converged": bool(sl["converged"])},
+                      "converged": bool(sl["converged"]),
+                      "interval": interval(sl["slope"], float(np.std(sd, ddof=1)) if sd.size > 1 else math.nan,
+                                           se_hac_slope, sd, wb.G, n)},
             "ece": e, "ece0": e0, "ece_deb": e - e0}
 
 
