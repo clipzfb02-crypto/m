@@ -331,6 +331,16 @@ Read this first if you are a new session picking up the work. Everything needed 
       - Launched the S16 rulings (task w73b9tgpf, run wf_0f6222ad-cb6, script workflows/scripts/apex-s16-rulings-wf_0f6222ad-cb6.js, no args).
         - Architect rulings R-121+ for Q1-Q16 go into ARCH §20.2 and the S16 card, with the ref aligned. Then a verifier with fixes.
         - It must finish before the build reaches S16.
+      - 2026-12-17 ~21:20 UTC: the 5-hour limit (reset 23:50) stopped all three jobs.
+        - Build: the S12 writer was cut off.
+        - P6 prep: readiness done (3cce089); G2 check_apex done (9cffd59); G1 runner done (0f6cf71); G3 built. Stopped: G4-G7 builders and the G2/G3 verifiers.
+        - S16 rulings: the architect was cut off.
+      - 2026-12-18 07:57 UTC: synced partial work (6f2b962) and resumed all three runs with the same scriptPath, run id and args:
+        - build wlvfkg4nk (wf_64ef206b-d51);
+        - S16 rulings wpk01l942 (wf_0f6222ad-cb6);
+        - P6 prep wglnq37aa (wf_1fce8cb4-73e).
+      - Deferred P6 gap G8 (VP-D analyser, vpd/): run it after P6 prep finishes. Its full task text is in that run's result.
+      - Check-in re-armed for about 09:28 UTC.
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
