@@ -1477,6 +1477,8 @@ def gather_m24(ctx: T.RunContext, es: T.EngineState, bar: T.BarView, bo: T.BarOu
     side = int(getattr(m17, "classicSide", m17.leadSide) or 0)
     shown = getattr(m17, "classicTarget", None) if hasattr(m17, "classicTarget") else \
         (m17.bestUp if side > 0 else m17.bestDn if side < 0 else None)
+    if shown is not None and side == 0:                   # a target with no side field: its own side (fixtures)
+        side = int(getattr(shown, "side", 0) or 0)
     m04 = getattr(es, "m04", None)
     objs: List[Any] = []
     if m04 is not None:

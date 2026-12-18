@@ -109,3 +109,29 @@ Full ref loop (22 files): 15 OK, 7 FAILED. Already listed by G4 (followups §5 i
 - L-5 Smoke scripts (other owners): `smoke_signal.py` runs (22 s, R-106 texts, no marker statistics);
   `smoke_sutr_visual.py` stops on `KeyError: 'markersDeleted'` (ops counter of the removed markers; fix: drop the
   marker counters); `smoke_sutr_debug.py` ends "INVARIANT VIOLATIONS" only from `xCaps_targetLost` 2 (CR-3).
+
+## 7. Independent verification (2026-12-18)
+
+Re-read ARCH §14 R-106 note, §20.2 R-106 items 5, 6, 12, R-107, R-108, R-111, R-122 ... R-141, header EP-5, and VP
+DEV-57 / DEV-58 / DEV-71 (frozen head unchanged). No Pine opened.
+- Hand checks (scratch script, values computed by hand): <tf> 30 s / 5 m / 90 m / 2 h / 4 h / 1 D / 1 W; <d> |6901.25 −
+  6900| / 3 = 0.4166 → "0.4"; A = 0 drops the ATR part ("formed <date> [L1]"); <date> 03:00 UTC 21 Jan → NY
+  "2026-01-20"; class 13 window max(30 min, 1 h) after timeClose: +60 min in, +61 min and −1 ms out; class 14
+  DEG / OK / DEG / DEG → keys at bars 1 and 3 only (new key after recovery); worst slot (events DEG, volume DEG) → j 4,
+  WARMING beats DEGRADED, BLOCKED beats WARMING, feed only with `with_feed`; "−1.50" for −1.5 at tick 0.25; R1 class 10
+  same key at engine bars 1, 11, 12 → fire, held, fire; R2 class 15 new key each bar → 1 1 1 0 0 1 1 1. All match.
+- Stress (`--tag apex_py_g5v --only S06,S11,S43b,S45,S48b`, 4 m 37 s): all ok; 0 messages with BUY / SELL /
+  QUALIFIED / " edge"; ≤ 1 bundled alert per bar; bundle lines class 9 only (default toggles, so 0 class 8 lines,
+  DEV-71); every line carries "not a trade signal"; final drawings 1 "target" line + 1 "dolLabel", 0 polylines; per
+  alertcondition class, 0 windows of ≥ 4 fires in 5 consecutive chart bars; 0 class 9 lines repeating a level within
+  10 bars. NQ 1h 2,000-bar smoke reproduces §5's counts.
+- Fixes: (1) M25 "live · provisional" was inserted just before the last line; item 5 lists it right after
+  "Reached ✓" (before the data-quality line and the warnings). Now inserted there (test
+  `test_live_provisional_order_item5`). (2) M24 / M25: an M17 output carrying `classicTarget` but side 0 (no
+  `classicSide`, old fixtures) took the target as side 0 (M24 treated it as no target, M25 drew ▼ / sell colour);
+  the side now falls back to the target's own `side`.
+- Not changed (readings, recorded): alertconditions fire on the gated flags whatever the ⑨ toggles (R-106 item 6
+  "the toggles only choose which flags enter the bundle"), so the default run has alertcondition 8 events but 0
+  class 8 bundle messages; a checker that counts alertcondition events as "messages" for DEV-71's "0 class 8
+  messages" would need that distinction. The path-end text carries "[L4]" after item 5's words.
+- Ref loop after the fixes: same 7 files fail with the same counts as §4 (all in files G5 may not edit); no new failure.

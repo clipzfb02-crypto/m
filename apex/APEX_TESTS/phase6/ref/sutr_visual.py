@@ -253,6 +253,8 @@ def _shown(m17: Any) -> Tuple[int, Any]:
     side = int(getattr(m17, "classicSide", getattr(m17, "leadSide", 0)) or 0)
     liq = getattr(m17, "classicTarget", None) if hasattr(m17, "classicTarget") else \
         (m17.bestUp if side > 0 else m17.bestDn if side < 0 else None)
+    if liq is not None and side == 0:                    # a target with no side field: its own side (fixtures)
+        side = int(getattr(liq, "side", 0) or 0)
     return (side if liq is not None else 0), liq
 
 
@@ -614,8 +616,13 @@ def v23_m25(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> N
     if ctx.inputs.provSweep and not bool(bar.confirmed):
         for o in st.fixed["labels"]:
             if o["role"] in ("dolLabel", "classicLabel") and LIVE_PROV not in o["text"]:
-                head, _, tail = o["text"].rpartition("\n")
-                o["text"] = f"{head}\n{LIVE_PROV}\n{tail}"
+                # item 5 order: line 1, line 2, [PoT line], [Reached ✓], live · provisional, dq, warnings, last line
+                parts = o["text"].split("\n")
+                k = 3 if o["role"] == "dolLabel" and len(parts) > 2 and parts[2].startswith("PoT(") else 2
+                if k < len(parts) and parts[k] == REACHED:
+                    k += 1
+                parts.insert(min(k, len(parts) - 1), LIVE_PROV)
+                o["text"] = "\n".join(parts)
     st.ops["setters"] += sum(len(v) for v in st.fixed.values())
     st.tables = count_tables(ctx, st)
 

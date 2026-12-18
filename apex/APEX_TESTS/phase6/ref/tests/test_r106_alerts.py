@@ -576,6 +576,17 @@ class TestM25(unittest.TestCase):
         self.assertEqual(dr.labels[0]["text"].split("\n")[-2:], ["live · provisional", "not a trade signal"])
         self.assertIn(V.TT_PROV, dr.labels[0]["tooltip"])
 
+    def test_live_provisional_order_item5(self):
+        # item 5 order: ..., "Reached ✓ [L1]", "live · provisional", the data-quality line, ..., "not a trade signal"
+        self.ctx.inputs.provSweep = True
+        a, b = liq(103.5, 1, lid=1), liq(105.0, 1, T.SRC_PW, lid=2)
+        self.step(mk_bo(10, a))
+        self.step(mk_bo(11, b, events=[ev(a, 8)], dq={"events": 1}))
+        self.ctx.confirmed[-1] = False
+        dr = self.finish(len(self.ctx.close) - 1)
+        self.assertEqual(dr.labels[0]["text"].split("\n")[2:], ["Reached ✓ [L1]", "live · provisional",
+                                                                "◐ event risk unknown [L1]", "not a trade signal"])
+
 
 if __name__ == "__main__":
     unittest.main()
