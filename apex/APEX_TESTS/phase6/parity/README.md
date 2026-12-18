@@ -132,10 +132,16 @@ candidate for G4.
   `contracts/apex.json` (G12). Alert class/side/key are compared only when the
   SUT-P probe exports them (alertMask/alertKey); otherwise alerts are compared
   on (bar, message).
-- **SUT-R exports missing (G4):** M03 pivot events, M12 session H/L and exact
-  flags, M04 per-object keys, M07 records, M09 slotMin, M17 ranks, the R-106
-  2-bar hold of DOL side (mapped to `leadSide` for now), dq slot 2 = chart.
-  Their rows show `no SUT-R field`.
+- **SUT-R exports missing:** M03 pivot events, M12 session H/L and exact
+  flags, M04 per-object keys, M07 records, M17 ranks. Their rows show
+  `no SUT-R field`. Since G4, "DOL side" maps to SUT-R's `dolSide` (R-106
+  item 5 hold side; `leadSide` is the separate `_p leadSide` probe), `slotMin`
+  maps to SUT-R's `slotMin`, and dq slot 2 is chart type (`DQ_SLOTS_R106`).
+- **Coverage is part of the verdict.** SUT-P bars after the warm-up without a
+  SUT-R bar (`bars.p_unmatched`) turn a PASS into INCOMPLETE; VP-C4 is
+  INCOMPLETE while any manifest scenario was not compared or a run lacks the
+  check_stress verdict comparison. Label text is compared on its first 80
+  characters only (run_stress.mjs export limit; stated in each report).
 - **VP-C3 and VP-R7 are not run.** They need the finished Pine on the real
   datasets; stress scenarios are too short for 275 D checks. No real-data run
   was made here (the task allowed synthetic data only).

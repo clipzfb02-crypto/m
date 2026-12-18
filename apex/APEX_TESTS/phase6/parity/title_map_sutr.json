@@ -40,7 +40,7 @@
  }
 },
  "series": [
-  {"id": "dolSide", "module": "M17", "kind": "state", "r": "leadSide", "p": "DOL side −1/0/+1 [K2·L4]", "p_fixed": true, "vp_c3": true, "src": "ARCH §13.6 (R-106 order) row 1", "note": "SUT-R exports ARCH §8.4 leadSide; R-106 item 5's 2-bar hold on the shown side is not a separate SUT-R field yet (G4). A residual here is class (d)/(b) triage, not a map error, only after G4 states the field."},
+  {"id": "dolSide", "module": "M17", "kind": "state", "r": "dolSide", "p": "DOL side −1/0/+1 [K2·L4]", "p_fixed": true, "vp_c3": true, "src": "ARCH §13.6 (R-106 order) row 1", "note": "SUT-R record dolSide (G4): R-106 item 5 / R-19 hold side, 0 under R-111; ARCH §8.4 leadSide is a separate probe (_p leadSide)"},
   {"id": "tgtUp", "module": "M17", "kind": "float", "r": "tgtUp", "p": "Target ▲ price [L1]", "p_fixed": true, "vp_c3": true, "src": "ARCH §13.6 (R-106 order) 3"},
   {"id": "tgtDn", "module": "M17", "kind": "float", "r": "tgtDn", "p": "Target ▼ price [L1]", "p_fixed": true, "vp_c3": true, "src": "ARCH §13.6 (R-106 order) 4"},
   {"id": "dUp", "module": "M17", "kind": "float", "r": "dUp", "p": "Dist ▲ ATR [L2]", "p_fixed": true, "vp_c3": true, "src": "ARCH §13.6 (R-106 order) 5"},
@@ -90,7 +90,7 @@
   {"id": "vState", "module": "M09", "kind": "state", "r": "vState", "p": "_p Hys-B", "p_fixed": false, "vp_c3": true, "src": "SUT-R provisional probe title (R-51/R-73: fixed by contracts/apex.json at S20); VP-C3 M09 Hys-B (R-73 codes −1…2)"},
   {"id": "terc", "module": "M09", "kind": "int", "r": "terc", "p": null, "vp_c3": true, "src": "VP-C3 M09 tercile"},
   {"id": "shockAge", "module": "M09", "kind": "int", "r": "shockAge", "p": null, "vp_c3": true, "src": "VP-C3 M09 shock"},
-  {"id": "slotMin", "module": "M09", "kind": "int", "r": null, "p": null, "vp_c3": true, "src": "DEV-57 probe field (M09 slotMin)", "note": "not a SUT-R record field yet (G4 export)"},
+  {"id": "slotMin", "module": "M09", "kind": "int", "r": "slotMin", "p": null, "vp_c3": true, "src": "DEV-57 probe field (M09 slotMin); SUT-R record slotMin (G4)", "note": "no SUT-P title until contracts/apex.json fixes the probe titles (R-73, S20)"},
   {"id": "tgtTopUp", "module": "M17", "kind": "float", "r": "tgtTopUp", "p": "_p up top", "p_fixed": false, "vp_c3": true, "src": "SUT-R provisional probe title (R-51/R-73: fixed by contracts/apex.json at S20); VP-C3 M17 targets"},
   {"id": "tgtBotUp", "module": "M17", "kind": "float", "r": "tgtBotUp", "p": "_p up bottom", "p_fixed": false, "vp_c3": true, "src": "SUT-R provisional probe title (R-51/R-73: fixed by contracts/apex.json at S20); VP-C3 M17 targets"},
   {"id": "tgtKey0Up", "module": "M17", "kind": "key", "r": "tgtKey0Up", "p": "_p up key0", "p_fixed": false, "vp_c3": true, "src": "SUT-R provisional probe title (R-51/R-73: fixed by contracts/apex.json at S20); VP-C3 M17 targets (key)"},
@@ -176,7 +176,7 @@
  ],
  "src": "VP §1.2 drawings as amended by DEV-51 and DEV-56: the shown DOL's line or zone and its label, the other-side target, target lines, path and cone points; markers and outcome tags struck. SUT-R roles per sutr_visual.py docstring.",
  "label_text_chars": 80,
- "label_text_note": "run_stress.mjs keeps the first 80 characters of a label's text; both sides are cut to 80"
+ "label_text_note": "run_stress.mjs keeps the first 80 characters of a label's text; both sides are cut to 80 (a harness limit, disclosed in every drawings report)"
 },
  "vp_r7": {"src": "VP §3.2 VP-R7; ARCH §16.1 R1-R6 ([1] + lookahead_on; new periods from the request's own time[1], ARCH §15 rule 3); SUT-R sutr_htf.series_m13", "min_d_checks": 275, "series": [
   {"id": "R4.D.high1", "kind": "float", "r": "m13_pdH", "p": null},

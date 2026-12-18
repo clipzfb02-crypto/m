@@ -283,6 +283,16 @@ class TestPlanted(unittest.TestCase):
         self.p["full"]["plots"]["_p Hys-B"][2] = 2
         self.assertEqual(row(self.compare(warmup=3), "vState")["verdict"], PA.PASS)
 
+    def test_sutp_bars_without_sutr_bar_not_pass(self):
+        """§1.2 covers every SUT-P bar after the warm-up: a SUT-R run that stops early cannot give X-PAR PASS."""
+        f = self.p["full"]
+        f["times"] = f["times"] + [TIMES[-1] + 3600000 * k for k in (1, 2)]
+        for t in f["plots"]:
+            f["plots"][t] = f["plots"][t] + [f["plots"][t][-1]] * 2
+        rep = self.compare()
+        self.assertEqual(rep["bars"]["p_unmatched"], 2)
+        self.assertEqual(rep["x_par"], PA.INCOMPLETE)
+
     def test_named_and_triage(self):
         self.p["full"]["plots"]["_p Hys-B"][7] = 2
         self.p["full"]["plots"]["Target ▲ price [L1]"][9] = 1.0

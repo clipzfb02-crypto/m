@@ -569,7 +569,9 @@ def compare_drawings(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None
             "n_p_only": len(p_only), "n_r_only": len(r_only), "hidden_dropped": {"p": ph, "r": rh},
             "r_out_of_list": len(rx), "by_type": by_type, "classes": dict(counts), "cls": class_summary(dict(counts)),
             "sample": sample, "verdict": PASS if only_c(counts) else FAIL,
-            "note": "DOL-only list (DEV-56) on SUT-R roles " + ", ".join(roles or []) + "; DEV-51 hidden/label rules"}
+            "label_text_chars": nch,
+            "note": "DOL-only list (DEV-56) on SUT-R roles " + ", ".join(roles or []) + "; DEV-51 hidden/label rules; "
+                    f"label text compared on its first {nch} characters (run_stress.mjs export limit)"}
 
 
 # =====================================================================================================================
@@ -693,11 +695,15 @@ def compare_runs(P: Side, R: Side, tmap: dict, *, raw: Optional[Side] = None, ra
         m["verdict"] = verdict_of(m["verdicts"])
         del m["verdicts"]
     xpar = verdict_of([r["verdict"] for r in in_rows] + [alerts["verdict"], draw["verdict"]])
+    p_unmatched = max(0, P.n - max(0, warmup)) - len(pairs)      # SUT-P bars after warm-up with no SUT-R bar
+    if p_unmatched and xpar == PASS:
+        xpar = INCOMPLETE                                  # §1.2 covers every bar after the warm-up, not a subset
     return {"schema": SCHEMA, "label": DRY_LABEL if dry else "", "run": label, "dataset": dataset,
             "p": {"kind": P.kind, "n": P.n, **{k: v for k, v in P.meta.items() if v is not None}},
             "r": {"kind": R.kind, "n": R.n, **{k: v for k, v in R.meta.items() if v is not None}},
             "raw_rerun": raw is not None, "overlay": ov.get("name"), "warmup": warmup,
-            "bars": {"compared": len(pairs), "first": pairs[0][0] if pairs else None, "last": pairs[-1][0] if pairs else None},
+            "bars": {"compared": len(pairs), "first": pairs[0][0] if pairs else None, "last": pairs[-1][0] if pairs else None,
+                     "p_unmatched": p_unmatched, "r_unmatched": max(0, R.n - len(pairs))},
             "series": rows, "alerts": alerts, "drawings": draw, "vp_r7": r7, "unmapped_p_plots": unmapped_plots(P, tmap),
             "c_nine_digit_per_module": dict(c9), "modules": modules, "x_par": xpar,
             "sutr_checks": sutr_self_checks(R)}
@@ -948,10 +954,15 @@ def cmd_stress(a: argparse.Namespace) -> int:
                 verdicts_same[f"{tp}/{sid}"] = {k: v.get("status") for k, v in vp.items()} == {k: v.get("status") for k, v in vr.items()}
     xs = [r["x_par"] for r in reports]
     vpc4_bar = verdict_of(xs) if xs else NOT_RUN
+    compared_ids = {r["run"].rsplit("/", 1)[-1].strip() for r in reports if r.get("run")}
+    missing = sorted(set(s["id"] for s in man["scenarios"]) - compared_ids)
+    if missing:
+        notes.append(f"VP-C4 coverage: {len(missing)} manifest scenario(s) not compared: {', '.join(missing[:8])}"
+                     + (" ..." if len(missing) > 8 else ""))
     if verdicts_same and not all(verdicts_same.values()):
         vpc4 = FAIL
-    elif vpc4_bar == PASS and not verdicts_same:
-        vpc4 = INCOMPLETE                                  # per-bar parity alone; check_stress verdicts not both present
+    elif vpc4_bar == PASS and (len(verdicts_same) < len(reports) or missing):
+        vpc4 = INCOMPLETE          # per-bar parity alone, or check_stress verdicts not on every run, or S01-S50 not all run
     else:
         vpc4 = vpc4_bar
     r7s = [r["vp_r7"].get("verdict", NOT_RUN) for r in reports if r.get("vp_r7")]
