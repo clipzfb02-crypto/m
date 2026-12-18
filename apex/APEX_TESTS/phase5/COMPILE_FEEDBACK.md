@@ -23,3 +23,7 @@ Format: `- [OPEN|FIXED <commit>] <date UTC> · checkpoint <n> · file sha256 <pr
 - New since checkpoint 1 (S12 + S16a): M21 calibration (S12), the eight `alertcondition`s "APEX DOL new target" … "APEX new iFVG" (S16), one bundled `alert()` per bar close, the provisional sweep line, the eight toggles in the "Alerts" group (only "DOL target reached" ON by default), and the data-window plot "DOL side −1/0/+1 [K2·L4]". The S16 milestone (S16b: start-point parity runs) is still to come; it does not change the `.pine`.
 - Also asked (brief item 44; STEP_LOG L5855-5860, the S5 review's EXE ladder): on a 1h chart with the Day Trading style, look at the bias table ("Bias Table" group, "Show Bias Table"; still ON in this build, R-106 turns it OFF by default with the 1-click "Classic DOL look" preset at a later step) and tell us what the EXE row shows (the build shows it N/A when EXE ≤ chart TF).
 - No report yet.
+
+## Compile checkpoint 2 (S16, commit 8f09bad)
+
+- 2026-12-18 ~20:45 UTC: the user compiled the S16 file on fbcharts (Pine Script): **"No errors"**. Checkpoint 2 CLOSED.
