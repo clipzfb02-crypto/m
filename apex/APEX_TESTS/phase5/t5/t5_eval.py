@@ -71,11 +71,29 @@ comparison: |a - b| <= 1e-9 * max(1, |a|, |b|), na equals na only):
   ring (R-94)        the Draw Score ring class ("ARCHITECT RULING R-94"; VALIDATION_PLAN DEV-53): Sigma = the warm
                      later slots (u >= 513) on which a side's target price disagrees and R-67 attributes it (P, U, S);
                      the hybrid ring (F's eta* and presence on Sigma, L's elsewhere); C1 each run's DS = the brute
-                     force over its own exported eta* on every bar; C3 R-67's verdict on both targets; C4 the brute
-                     force over the hybrid ring = F's DS on every later bar j >= b. PASS iff C1, C3 and C4 (C2, eta*
-                     parity with ref_s10_prior.py, runs beside it in behavioural/S10.sh). See ring_eval.
-  DS controls        PC-DS1 ... PC-DS6 (R-94; t5/mk_controls.py): each must be detected by its named clause while the
-                     twin passes (ring_controls).
+                     force over its own exported eta* on every bar, and (R-104 (2)) on every warm engine bar of each
+                     run eta* is present iff the side's target plot is not na; C3 R-67's verdict on both targets; C4
+                     the brute force over the hybrid ring = F's DS on every later bar j >= b. PASS iff C1, C3 and C4
+                     (C2, eta* parity with ref_s10_prior.py, runs beside it in a behavioural script). b is derived,
+                     never passed (R-104 (1)): from the pair's declared prior-cell static clause (R-100:
+                     ref_s10_prior.prior_cell_static on the declared symbol, TF and H) and its skip, NONE 1,013 at any
+                     skip, RESEARCH 1,349 only with skip >= 1,000 on a file whose R-61 bound is stated (ES 5m); a
+                     RESEARCH pair below skip 1,000, a RESEARCH file with no stated bound, or a --ring-from that is not
+                     the derived b is an input error. Checker sentinels (R-101, R-105): the raw / nine-digit split, the
+                     window assert and the no-sigma count; they fail the pair, and one that fires while C1 and C4 hold
+                     names a checker defect. "last attributed <= last Sigma slot + 499" is reported (implied by C1 and
+                     C4), never gated. See ring_eval.
+  DS controls        PC-DS1 ... PC-DS6 (R-94; t5/mk_controls.py): each must be detected while the twin passes, i.e.
+                     its pair FAILS with its named clause (C1, C3, C4, presence, or C4-target: C4 on a bar whose ring
+                     holds an unattributed target slot) among the failing ones (R-105); an unattributed DS difference
+                     where the twin has none is reported, never a detection (ring_controls).
+  where R-67 is read R-103: the tail and the cap (and the classes that carry them: the seed-law class, the ring's C3)
+                     are read only when the full run F covers the whole milestone file (MILESTONE_FILES: the
+                     file's name and SHA-256; F starts at the file's bar 0 and holds every row) and L is F's suffix.
+                     On any other pair they are computed, reported with the break-evens (cap: n_L >=
+                     ceil(nonW / 0.02) + 13; tail: n_L >= 1,000 + the later bar after the 21st-latest disagreement)
+                     and read NOT APPLICABLE: such a pair can still FAIL by another clause (unattributed bars_to_
+                     converge > 2H, C1, C4, a sentinel), and it never PASSES. NOT APPLICABLE has its own exit status.
 
 Control stage (milestone mode). Every control runs on the same files and skips as the unmodified copy (its "twin":
 the unmodified copy, or for PC-HD7 the unmodified copy with the same lowered pool cap). A control is DETECTED at a
@@ -87,23 +105,30 @@ otherwise the milestone is blocked and the result goes to the architect (the rul
 
 CLI:
   t5_eval.py pair FULL.json LATER.json --data CHART.csv.gz [--targets T] [--seed S] [--tail-only L] [--within 120]
-             [--ring R --ring-from b] [--json OUT]
+             [--ring R (--symbol SYM --tf TF --H H | --prior-static NONE|RESEARCH) [--ring-from b]] [--json OUT]
   t5_eval.py dscontrols --manifest MANIFEST.json --runs DIR --data NQ60=FILE,ES5F=FILE
-             --plan "NQ60:1013:250;ES5F:1349:1000,1009" --ring R [--targets T] [--within 120] [--json OUT]
+             --plan "NQ60:NQ/60/60:250;ES5F:ES/5/60:1000,1009" --ring R [--targets T] [--within 120] [--json OUT]
   R: the ring class (R-94), "DS@TARGET/ETA,DS@TARGET/ETA" for the up side then the down side, e.g. "Draw Score ▲
      [K2·L4]@Target ▲ price [L1]/PARITY S10 logitUp [K3·L4],Draw Score ▼ [K2·L4]@Target ▼ price [L1]/PARITY S10
-     logitDn [K3·L4]"; both targets must be primary targets of T. b: 1,013 (NONE) or 1,349 (RESEARCH, skip >= 1,000).
+     logitDn [K3·L4]"; both targets must be primary targets of T. The pair's prior-cell static clause is declared:
+     SYM (a run_pinets.mjs preset), TF (as run_pinets.mjs --tf) and H give it through ref_s10_prior (R-100), or
+     --prior-static states it (both given: they must agree). b is derived from it and the skip (R-104); a given
+     --ring-from must equal it. A plan item is DS:DECL:skips with DECL = SYM/TF/H or NONE / RESEARCH (a bare number,
+     the old b, is refused: b is derived).
   t5_eval.py milestone --manifest MANIFEST.json --runs DIR --data NQ60=FILE,ES5=FILE --skips 250,1000,1009
              [--targets T] [--seed S] [--tail-only L] [--within 120] [--json OUT]
   T: comma-separated target plots; "NAME@BASE" is a plot attributed through BASE on j - 1 (default
      "DOL Price,Swept DOL Price@DOL Price"). S: seed-law plots "NAME@TARGET/UNIT" with UNIT atr14 or atr200 (default
      "DOL Dist ATR [L2]@DOL Price/atr14"). L: tail-only plots (default none).
   The milestone reads DIR/<variant>_<dataset>_s<skip>.json (skip 0 = the full run) for every variant and dataset of
-  the manifest (t5/mk_controls.py writes it). Exit 0 = PASS, 1 = FAIL or BLOCKED, 2 = usage or input error.
+  the manifest (t5/mk_controls.py writes it). Exit 0 = PASS, 1 = FAIL or BLOCKED, 2 = usage or input error, 3 = NOT
+  APPLICABLE (pair mode: R-103's tail and cap on a pair that does not cover a whole milestone file; never PASS). In
+  milestone and dscontrols mode a NOT APPLICABLE pair blocks the stage (exit 1): no stage is read on it.
 """
 import bisect
 import csv
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -137,6 +162,16 @@ PASS_FLAG = {"eject": "t5 ejRan", "reentry": "t5 regRan", "park": "t5 parkRan"}
 INPUT_FIELDS = ("hid", "q", "kind", "src", "side", "keyTk", "formT", "wT0", "price", "ce", "confT", "st")
 INT_FIELDS = ("kind", "src", "side", "keyTk", "formT", "wT0", "confT", "st")
 REC_FIELDS = ("rule", "hid", "raw", "unit", "px")
+
+# ---- R-103: where R-67's tail and cap are read (the whole milestone files the gate names; DEV-50 "on the full files").
+# Name -> SHA-256 of apex/validation/data/<name>, the files the S10 ring stage, the S14 and S20 milestones and their
+# control stages read (R-102, R-103). A pair reads the tail and the cap only when its full run covers the whole file
+# (bar 0 to the last row) of a name whose SHA-256 matches here; elsewhere they are NOT APPLICABLE (never PASS).
+MILESTONE_FILES = {
+    "NQ_1h.csv.gz": "d32fe8a350e78e9739cc0dbdf61187bfddc4c16aa9bc20a3cd35314678b53c74",
+    "ES_5m.csv.gz": "f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c",
+}
+NA = "NOT APPLICABLE"
 
 
 def _ceil_nstar(first, alpha):
@@ -193,18 +228,24 @@ class _Sparse:
 
 
 class Chart:
-    """The chart series (the run's --data file): times in epoch ms and OHLC."""
+    """The chart series (the run's --data file): times in epoch ms and OHLC. `milestone` is True when the series is a
+    whole milestone file of MILESTONE_FILES (name and SHA-256; R-103); `sha256` is the file's, None in memory."""
 
-    def __init__(self, t, o, h, l, c, name="chart"):
+    def __init__(self, t, o, h, l, c, name="chart", sha256=None, milestone=False):
         if not (len(t) == len(o) == len(h) == len(l) == len(c)) or not t:
             raise EvalError("chart columns differ in length or are empty")
         self.t, self.o, self.h, self.l, self.c, self.name = list(t), list(o), list(h), list(l), list(c), name
+        self.sha256, self.milestone = sha256, bool(milestone)
         self.ix = {tt: i for i, tt in enumerate(self.t)}
         self._hi, self._lo = _Sparse(self.h, max), _Sparse(self.l, min)
 
     @classmethod
     def load(cls, path):
         t, o, h, l, c = [], [], [], [], []
+        hs = hashlib.sha256()
+        with open(path, "rb") as fb:
+            for blk in iter(lambda: fb.read(1 << 20), b""):
+                hs.update(blk)
         op = gzip.open if path.endswith(".gz") else open
         with op(path, "rt") as f:
             for row in csv.DictReader(f):
@@ -213,7 +254,8 @@ class Chart:
                 h.append(float(row["high"]))
                 l.append(float(row["low"]))
                 c.append(float(row["close"]))
-        return cls(t, o, h, l, c, os.path.basename(path))
+        name, sha = os.path.basename(path), hs.hexdigest()
+        return cls(t, o, h, l, c, name, sha, MILESTONE_FILES.get(name) == sha)
 
     def hmax(self, a, b):
         return self._hi.q(a, b)
@@ -410,6 +452,72 @@ RING_MIN = 100                        # DS_MIN: "DS —" below 100 values
 RING_ENGINE = "PARITY S10 unit [L1]"  # the engine-bar mask: non-na on a bar the engine ran
 RING_CAUSES = ("P", "U", "S")         # Sigma takes R-67's P, U or S (W ends at j = 13)
 _R9_LIMIT = 2.0 ** 53 / 1e9
+# R-104 (1): the bound b is derived from the declared prior-cell static clause and the skip, never passed.
+RING_B_NONE = RING_WARM + RING_BARS   # R-24: DS identical after 513 + 500 bars on a NONE chart, at any skip
+RING_RESEARCH_MIN_SKIP = 1000         # R-61: a RESEARCH pair needs skip >= 1,000 AND the file's stated bound
+# R-61's stated RESEARCH bounds, per file (name -> SHA-256 and b): ES 5m, from later bar 1,349. "Any other RESEARCH
+# chart (EQIDX or ENERGY at <= 15m) needs a ref_s10 run on that file to state its own bound" before it is gated.
+RING_STATED_BOUNDS = {
+    "ES_5m.csv.gz": {"sha256": "f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c", "b": 1349},
+}
+PRIOR_STATIC = ("NONE", "RESEARCH")
+
+
+def prior_static_of(symbol, tf, H):
+    """R-100 / R-104 (1): the declared prior-cell static clause of a pair, "RESEARCH" or "NONE", by
+    ref_s10_prior.prior_cell_static on the declared symbol (a run_pinets.mjs preset, ref_s3_atr.PRESETS), chart TF (as
+    run_pinets.mjs --tf) and H. An unknown symbol or TF is an input error (fail-closed). Imports the references
+    lazily (they need numpy); the rest of this module stays standard library."""
+    ref = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ref")
+    if ref not in sys.path:
+        sys.path.insert(0, ref)
+    try:
+        import ref_s3_atr as s3
+        import ref_s10_prior as rp
+    except ImportError as e:
+        raise EvalError(f"the prior-cell static clause needs ref_s10_prior / ref_s3_atr ({e})")
+    try:
+        tf_ms, h = s3.tf_ms_of(tf), int(H)
+    except (TypeError, ValueError):
+        raise EvalError(f"prior-cell declaration: TF {tf!r} or H {H!r} not understood")
+    const = s3.symbol_constants(symbol, tf_ms)
+    if not const.get("preset"):
+        raise EvalError(f"prior-cell declaration: unknown symbol {symbol!r} (R-100: an unknown symbol is an input error)")
+    cls = rp.prior_asset_class(const.get("syminfo_root"), const.get("syminfo_type"))
+    return "RESEARCH" if rp.prior_cell_static(cls, tf_ms // 1000, h) else "NONE"
+
+
+def derive_ring_bound(static, skip, chart, ring_from=None):
+    """R-104 (1): b from the declared static clause and the skip. NONE: 1,013 at any skip. RESEARCH: the file's
+    stated R-61 bound (RING_STATED_BOUNDS, name and SHA-256), only with skip >= 1,000. Input errors (never PASS):
+    an undeclared clause, a RESEARCH pair below skip 1,000, a RESEARCH file with no stated bound, a given ring_from
+    that is not the derived b. Returns (b, how)."""
+    if static not in PRIOR_STATIC:
+        raise EvalError(f"the ring class needs the pair's declared prior-cell static clause (NONE or RESEARCH; R-100, "
+                        f"R-104), got {static!r}: declare --symbol/--tf/--H or --prior-static")
+    if static == "NONE":
+        b, how = RING_B_NONE, "NONE: 513 + 500 (R-24)"
+    else:
+        st = RING_STATED_BOUNDS.get(chart.name)
+        if st is None or (st.get("sha256") is not None and st["sha256"] != chart.sha256):
+            raise EvalError(f"RESEARCH pair on {chart.name} (sha256 {chart.sha256}): the file has no stated R-61 bound "
+                            f"(a ref_s10 run on that file must state it first; R-61, R-104)")
+        if skip < RING_RESEARCH_MIN_SKIP:
+            raise EvalError(f"RESEARCH pair at skip {skip}: R-61 needs skip >= {RING_RESEARCH_MIN_SKIP} (R-104)")
+        b, how = int(st["b"]), f"RESEARCH: {chart.name}'s stated bound with skip >= {RING_RESEARCH_MIN_SKIP} (R-61)"
+    if ring_from is not None and int(ring_from) != b:
+        raise EvalError(f"--ring-from {ring_from} is not the derived b {b} ({how}; R-104: b is derived, never passed)")
+    return b, how
+
+
+def breakevens(bad, nonW, n):
+    """R-103's break-even later-run lengths of one plot on one pair (reported beside every R-67 reading, not gated):
+    cap n_L >= ceil(nonW / 0.02) + 13; tail (at most 20 disagreements in the last 1,000 bars) n_L >= 1,000 + the later
+    bar after the 21st-latest disagreement (1,000 with 20 or fewer)."""
+    kmax = int(round(TAIL * (1.0 - MIN_AGREE)))                    # 20
+    tail = TAIL + bad[-(kmax + 1)] + 1 if len(bad) > kmax else TAIL
+    cap = -(-nonW * 100 // int(round(CAP * 100))) + W0             # ceil(nonW / 0.02) + 13, exact in integers
+    return {"n_later": n, "nonW": nonW, "cap_breakeven": cap, "tail_breakeven": tail}
 
 
 def parse_ring(spec):
@@ -483,12 +591,17 @@ def _ds_eq(a, b):
     return (a is None and b is None) or (a is not None and b is not None and a == b)
 
 
+def _status(v):
+    # a target verdict as ring_eval reads it: True / False (older callers) or "PASS" / "FAIL" / NOT APPLICABLE
+    return v if isinstance(v, str) else ("PASS" if v else "FAIL")
+
+
 def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_WARM, ds_min=RING_MIN,
-              engine=RING_ENGINE, keep_bars=True):
+              engine=RING_ENGINE, keep_bars=True, subst=None):
     """R-94's ring class on one pair: FP / LP are the plot dicts of the full run F and the later run L (later bar j is
-    F's bar s + j); ring = parse_ring's two sides (DS plot, target plot, eta* plot); b = the bound (1,013 NONE, 1,349
-    RESEARCH with skip >= 1,000); tcause = {target: {j: R-67 cause}} (every attributed later bar), tpass = {target:
-    R-67 verdict}.
+    F's bar s + j); ring = parse_ring's two sides (DS plot, target plot, eta* plot); b = the bound (derived by
+    derive_ring_bound: 1,013 NONE, 1,349 RESEARCH with skip >= 1,000 on ES 5m; R-104 (1)); tcause = {target: {j: R-67
+    cause}} (every attributed later bar), tpass = {target: R-67 status} ("PASS" / "FAIL" / NOT APPLICABLE, or a bool).
 
       slot (u, side)  the eta* a run exports on its bar u, pushed when u >= warm by the run's own count, u is an engine
                       bar (`engine` not na) and the side has T (eta* not na)
@@ -496,12 +609,22 @@ def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_
                       R-67 attributes that disagreement as P, U or S (a key that differs at an equal price is not a
                       disagreement of the price plot, so never in Sigma)
       hybrid ring     on Sigma slots F's exported eta* and F's presence, elsewhere L's (copied, never recomputed)
-      C1              each run's exported DS (both sides) equals ds_bruteforce over its own exported eta* on every bar
-      C3              R-67's verdict on both target plots passes for the pair (tpass)
+      C1              each run's exported DS (both sides) equals ds_bruteforce over its own exported eta* on every bar,
+                      and (R-104 (2), the presence check) on every warm engine bar of each run, per side, eta* is
+                      present iff the side's target plot is not na (eta* without a target, or a target without eta*,
+                      fails C1; the bars are reported)
+      C3              R-67's verdict on both target plots (NOT APPLICABLE when R-103 does not read them on this pair)
       C4              on every later bar j >= b, ds_bruteforce over the hybrid ring equals F's exported DS, both sides
-      verdict         PASS iff C1, C3 and C4; then every DS difference at j >= b is attributed, and the ring of j holds
-                      a Sigma slot (asserted: a violation fails the pair). Otherwise nothing is attributed (fail-closed).
-    C2 (eta* parity with ref_s10_prior.py, lvr from each run's own bars) is run by behavioural/S10.sh beside this."""
+      sentinels       checker sentinels (R-101, R-105), each fails the pair: the raw / nine-digit split ("tv9-sentinel");
+                      the window assert ("window-assert": a DS difference at j >= b with no Sigma slot in [j - 499, j],
+                      which C1 and C4 exclude, so while they hold it names a checker defect); the no-sigma count (the
+                      unattributed DS bars whose ring holds no Sigma slot) is the same sentinel's count, reported
+      reported        "last attributed bar <= last Sigma slot + 499" (implied by C1 and C4; R-104 (3)), never gated
+      status          FAIL when C1, C3 (FAIL) or C4 fails or a sentinel fires; else NOT APPLICABLE when C3 is NOT
+                      APPLICABLE; else PASS. Only PASS attributes the DS differences at j >= b (fail-closed).
+    `subst` is a test hook only: the substitution set of the hybrid ring ({target: set of later slots}; default Sigma).
+    A set that differs from Sigma is a faulty checker (R-105's sentinel unit tests).
+    C2 (eta* parity with ref_s10_prior.py, lvr from each run's own bars) is run by a behavioural script beside this."""
     nF, nL = len(FP[engine]), len(LP[engine])
     if nF != s + nL:
         raise EvalError(f"ring class: the later run ({nL} bars) is not the full run's ({nF} bars) suffix at {s}")
@@ -518,8 +641,8 @@ def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_
     (dsU, tgU, lgU), (dsD, tgD, lgD) = ring
     rep = {"class": "ring", "b": b, "ring_bars": ring_bars, "warm": warm, "ds_min": ds_min, "compared": max(0, nL - b),
            "skip": s}
-    # C1: each run's DS against the brute force over its own exported eta*
-    c1, t9 = {}, {}
+    # C1: each run's DS against the brute force over its own exported eta*, and eta* presence against the target's
+    c1, t9, pres = {}, {}, {}
     for nm, P, nn in (("full", FP, nF), ("later", LP, nL)):
         bu, bd, _, tt = ds_bruteforce(pushed(P, 0, nn, lgU), pushed(P, 0, nn, lgD), ring_bars, ds_min, tv9=True)
         row = {}
@@ -527,9 +650,19 @@ def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_
             mm = [x for x in range(nn) if not _ds_eq(P[dsn][x], bf[x])]
             row[dsn] = {"mismatch": len(mm), "first": mm[:8]}
         c1[nm], t9[nm] = row, len(tt)
-    ok1 = all(r["mismatch"] == 0 for w in c1.values() for r in w.values())
-    # C3: R-67 on the two target plots
-    ok3 = all(tpass[t] for t in (tgU, tgD))
+        pr, e = {}, P[engine]
+        for tg, lg in ((tgU, lgU), (tgD, lgD)):
+            en = [x for x in range(warm, nn) if e[x] is not None and P[lg][x] is not None and P[tg][x] is None]
+            tn = [x for x in range(warm, nn) if e[x] is not None and P[lg][x] is None and P[tg][x] is not None]
+            pr[tg] = {"eta_without_target": len(en), "target_without_eta": len(tn), "first": sorted(en + tn)[:8],
+                      "warm_engine_bars": sum(1 for x in range(warm, nn) if e[x] is not None)}
+        pres[nm] = pr
+    ok_ds = all(r["mismatch"] == 0 for w in c1.values() for r in w.values())
+    ok_pres = all(r["eta_without_target"] == 0 and r["target_without_eta"] == 0 for w in pres.values() for r in w.values())
+    ok1 = ok_ds and ok_pres
+    # C3: R-67 on the two target plots (R-103: NOT APPLICABLE off the whole milestone files)
+    st3 = {t: _status(tpass[t]) for t in (tgU, tgD)}
+    c3 = "FAIL" if "FAIL" in st3.values() else (NA if NA in st3.values() else "PASS")
     # Sigma: attributed target-price disagreements on warm later slots; the unattributed ones are listed (reported)
     sig, unatt_t = {}, {}
     for tg in (tgU, tgD):
@@ -539,9 +672,10 @@ def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_
         sset = set(sig[tg])
         unatt_t[tg] = [u for u in dis if u not in sset]
     sigU, sigD = set(sig[tgU]), set(sig[tgD])
+    subU, subD = (sigU, sigD) if subst is None else (set(subst.get(tgU, ())), set(subst.get(tgD, ())))
     Fu, Fd, Lu, Ld = pushed(FP, s, nL, lgU), pushed(FP, s, nL, lgD), pushed(LP, 0, nL, lgU), pushed(LP, 0, nL, lgD)
-    hu = [Fu[u] if u in sigU else Lu[u] for u in range(nL)]
-    hd = [Fd[u] if u in sigD else Ld[u] for u in range(nL)]
+    hu = [Fu[u] if u in subU else Lu[u] for u in range(nL)]
+    hd = [Fd[u] if u in subD else Ld[u] for u in range(nL)]
     # C4: the hybrid ring against F's exported DS on every later bar j >= b
     bu, bd, _, th = ds_bruteforce(hu, hd, ring_bars, ds_min, tv9=True)
     t9["hybrid"] = len([j for j in th if j >= b])
@@ -551,7 +685,9 @@ def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_
         c4[dsn] = {"mismatch": len(mm), "first": mm[:8], "last": mm[-1] if mm else None}
         c4bars |= set(mm)
     ok4 = not c4bars
-    failed = [c for c, ok in (("C1", ok1), ("C3", ok3), ("C4", ok4)) if not ok]
+    failed = [c for c, ok in (("C1", ok1), ("C3", c3 != "FAIL"), ("C4", ok4)) if not ok]
+    if not ok_pres:
+        failed.append("presence")             # R-104 (2): gated inside C1, named for the control stage (R-105)
     # DS differences between the runs; the Sigma window of each later bar
     allsig = sorted(sigU | sigD)
     unatt_all = sorted(set(unatt_t[tgU]) | set(unatt_t[tgD]))
@@ -570,52 +706,80 @@ def ring_eval(FP, LP, s, ring, b, tcause, tpass, ring_bars=RING_BARS, warm=RING_
                        "nonna_post": sum(1 for j in range(b, nL) if LP[dsn][j] is not None)}
     post_all = sorted(post_all)
     no_win = [j for j in post_all if not has_in_window(allsig, j)]
+    defects = []
     if any(t9.values()):
         # R-101: in C1 and C4 the ranked value is in the ring, so the nine-digit count equals the raw one; a split is a
         # checker defect and fails the pair (never class (c))
         failed.append("tv9-sentinel")
-    ok = not failed
-    if ok and no_win:
-        # C1 and C4 imply a Sigma slot in the ring of every differing bar; a miss is an evaluator inconsistency
+        defects.append(f"raw / nine-digit count split {t9} (R-101)")
+    if ok1 and ok4 and no_win:
+        # R-105: C1 and C4 imply a Sigma slot in the ring of every differing bar j >= b; a miss is a checker defect
         failed.append("window-assert")
-        ok = False
+        defects.append(f"{len(no_win)} DS difference bar(s) at j >= b with no Sigma slot in [j - {ring_bars - 1}, j] while "
+                       f"C1 and C4 hold (first {no_win[:5]}; R-105)")
+    status = "FAIL" if failed else (NA if c3 == NA else "PASS")
+    ok = status == "PASS"
     for dsn in (dsU, dsD):
         r = ds_rep[dsn]
         r["attributed"] = r["diff_post"] if ok else 0
         r["share_pct"] = round(100.0 * r["attributed"] / rep["compared"], 4) if rep["compared"] else 0.0
     unatt_ds = [] if ok else post_all
+    no_sig = [j for j in unatt_ds if not has_in_window(allsig, j)]
+    last_att = (post_all[-1] if post_all else None) if ok else None
     rep.update({
-        "pass": ok, "failed": failed, "clauses": {"C1": ok1, "C3": ok3, "C4": ok4},
-        "C1": c1, "C3": {t: tpass[t] for t in (tgU, tgD)}, "C4": c4,
+        "status": status, "pass": ok, "failed": failed,
+        "clauses": {"C1": ok1, "C1_ds": ok_ds, "C1_presence": ok_pres, "C3": c3, "C4": ok4},
+        "C1": c1, "C1_presence": pres, "C3": st3, "C4": c4,
         "sigma": {t: len(sig[t]) for t in (tgU, tgD)}, "sigma_last": allsig[-1] if allsig else None,
         "unatt_target_slots": {t: len(unatt_t[t]) for t in (tgU, tgD)},
-        "ds": ds_rep, "last_attributed": (post_all[-1] if post_all else None) if ok else None,
+        "ds": ds_rep, "last_attributed": last_att,
         "unattributed_ds_bars": len(unatt_ds),
-        "unatt_ds_no_sigma_bars": len([j for j in unatt_ds if not has_in_window(allsig, j)]),
+        "unatt_ds_no_sigma_bars": len(no_sig),
         "c4_bars_with_unatt_target_slot": len([j for j in c4bars if has_in_window(unatt_all, j)]),
         "diff_post_without_sigma_in_ring": len(no_win),
         "tv9_split_bars": t9,
+        "sentinels": {
+            "tv9-sentinel": {"class": "checker sentinel (R-101)", "fired": "tv9-sentinel" in failed, "bars": t9},
+            "window-assert": {"class": "checker sentinel (R-105)", "fired": "window-assert" in failed,
+                              "bars": len(no_win), "read": "only while C1 and C4 hold"},
+            "no-sigma": {"class": "checker sentinel (R-105; reported)", "count": len(no_sig),
+                         "checker_defect": bool(no_sig) and ok1 and ok4},
+        },
+        "checker_defect": "; ".join(defects) if defects else None,
+        "reported": {"last attributed <= last Sigma slot + %d" % (ring_bars - 1): {
+            "class": "reported (implied by C1 and C4)", "last_attributed": last_att,
+            "sigma_last": allsig[-1] if allsig else None,
+            "holds": None if last_att is None else (bool(allsig) and last_att <= allsig[-1] + ring_bars - 1)}},
     })
+    if subst is not None:
+        rep["substitution_set_differs_from_sigma"] = (subU, subD) != (sigU, sigD)
     if keep_bars:
         rep["sigma_slots"] = {t: sig[t] for t in (tgU, tgD)}
         rep["unatt_ds_bars"] = unatt_ds
-        rep["unatt_ds_no_sigma"] = [j for j in unatt_ds if not has_in_window(allsig, j)]
+        rep["unatt_ds_no_sigma"] = no_sig
         rep["diff_post_bars"] = post_all
     return rep
 
 
 def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=120, keep_bars=True, ring=None,
-                  ring_from=None):
+                  ring_from=None, prior_static=None):
     """R-67 / R-68 / R-31 on one (full run, later run) pair, and with `ring` (parse_ring's two sides) R-94's ring class
-    from later bar `ring_from` (b). Returns the report dict ("pass": the pair's verdict)."""
+    from the bound b that derive_ring_bound derives from `prior_static` (the pair's declared prior-cell static clause,
+    "NONE" or "RESEARCH") and the skip; a given `ring_from` must equal it (R-104). R-103: R-67's tail and cap (and the
+    seed-law class and the ring's C3 that carry them) are read only when F covers the whole milestone file
+    (chart.milestone, F from bar 0 holding every row); elsewhere they are NOT APPLICABLE. Returns the report dict:
+    "status" PASS / FAIL / NOT APPLICABLE, "pass" (status == PASS)."""
     targets = parse_targets(DEFAULT_TARGETS) if targets is None else targets
     seed = parse_seed(DEFAULT_SEED) if seed is None else seed
-    if ring and ring_from is None:
-        raise EvalError("the ring class needs its bound b (--ring-from)")
     F, L = Run(FJ, chart, "full"), Run(LJ, chart, "later")
     s = L.i0 - F.i0
     if s <= 0 or F.n != s + L.n:
         raise EvalError(f"the later run (first bar {L.i0}, {L.n} bars) is not a suffix of the full run (first bar {F.i0}, {F.n} bars)")
+    ring_b = derive_ring_bound(prior_static, s, chart, ring_from) if ring else None
+    full_file = chart.milestone and F.i0 == 0 and F.n == len(chart.t)
+    why_na = None if full_file else (
+        f"{chart.name} is not a milestone file of MILESTONE_FILES (name and SHA-256)" if not chart.milestone else
+        f"the full run covers chart bars {F.i0}..{F.i0 + F.n - 1} of {len(chart.t)}, not the whole file")
     n, T0, T = L.n, L.t0, chart.t
     for R in (F, L):
         offs = {k: v for k, v in (R.J.get("offsets") or {}).items() if v}
@@ -634,7 +798,10 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
         raise EvalError(f"t5 mintick differs or is missing ({F.mintick} full, {L.mintick} later)")
     tags, rules = F.tags, F.rules
     rep = {"skip": s, "n_later": n, "T0": T0, "chart": chart.name, "within": within, "K": min(F.K, L.K), "M": min(F.M, L.M),
-           "layout": F.layout, "tags": list(tags)}
+           "layout": F.layout, "tags": list(tags),
+           "r67_reading": {"tail_and_cap": "APPLICABLE" if full_file else NA, "why": why_na, "chart": chart.name,
+                           "chart_sha256": chart.sha256, "chart_rows": len(chart.t), "milestone_file": chart.milestone,
+                           "full_first_bar": F.i0, "full_bars": F.n, "rule": "R-103"}}
 
     def xr(R, x):            # R-local index of later bar x
         return x + s if R is F else x
@@ -828,7 +995,20 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
              "tail_agree_pct": tail_pct(bs)}
         if cap:
             r["cap_share_pct"] = round(100.0 * len(nonW) / comp, 4) if comp else 0.0
-        r["pass"] = r["tail_agree_pct"] >= 100 * MIN_AGREE and r["unatt_btc"] <= within and (not cap or r["cap_share_pct"] <= 100 * CAP)
+        # R-103: the tail and the cap are read only on the whole milestone file; the break-evens are reported beside
+        be = breakevens(bad, len(nonW), n)
+        if not cap:
+            be.pop("cap_breakeven")
+        r["breakevens"] = be
+        tail_cap_ok = r["tail_agree_pct"] >= 100 * MIN_AGREE and (not cap or r["cap_share_pct"] <= 100 * CAP)
+        r["tail_cap"] = ("PASS" if tail_cap_ok else "FAIL") if full_file else NA
+        if r["unatt_btc"] > within:
+            r["status"] = "FAIL"                       # the 2H rule on unattributed bars is read on every pair
+        elif not full_file:
+            r["status"] = NA
+        else:
+            r["status"] = "PASS" if tail_cap_ok else "FAIL"
+        r["pass"] = r["status"] == "PASS"
         if keep_bars:
             r["unatt_bars"], r["bad_bars"] = un, bad
             # every attributed bar with its cause (R-94 item 1(a): the ring class's Sigma needs all of them)
@@ -919,22 +1099,27 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
              "episodes": len(eps), "longest_episode": max((b - a + 1 for a, b in eps), default=0),
              "agree_pct_run": round(100.0 * (n - len(bad)) / n, 4)}
         r["pass"] = r["tail_agree_pct"] >= 100 * MIN_AGREE
+        r["status"] = "PASS" if r["pass"] else "FAIL"   # R-31's tail: not R-67's, so R-103 does not touch it
         plots[name] = r
     rep["later_chart_prestart_inputs"] = len(later_chart_pre)
     rep["later_chart_prestart_sample"] = later_chart_pre[:8]
     rep["p_inputs_skipped_ns_overflow"] = p_overflow[0]
     rep["U_keeper_price_mismatch"] = keeper_px_bad[0]
     rep["plots"] = plots
-    rep["pass"] = all(p["pass"] for p in plots.values())
+    sts = [p["status"] for p in plots.values()]
     # ---- R-94: the Draw Score ring class (the targets' R-67 verdicts carried through the ring) ----
     if ring:
         prim = {x for x, bse in targets if bse is None}
         for _, tgt, _ in ring:
             if tgt not in prim:
                 raise EvalError(f"ring class: target {tgt!r} is not a primary target plot (pass it in --targets)")
-        rep["ring"] = ring_eval(F.P, L.P, s, ring, ring_from, {t: causes[t] for _, t, _ in ring},
-                                {t: plots[t]["pass"] for _, t, _ in ring}, keep_bars=keep_bars)
-        rep["pass"] = rep["pass"] and rep["ring"]["pass"]
+        rep["ring"] = ring_eval(F.P, L.P, s, ring, ring_b[0], {t: causes[t] for _, t, _ in ring},
+                                {t: plots[t]["status"] for _, t, _ in ring}, keep_bars=keep_bars)
+        rep["ring"]["b_derived"] = {"b": ring_b[0], "how": ring_b[1], "prior_static": prior_static, "skip": s,
+                                    "ring_from_given": ring_from}
+        sts.append(rep["ring"]["status"])
+    rep["status"] = "FAIL" if "FAIL" in sts else (NA if NA in sts else "PASS")
+    rep["pass"] = rep["status"] == "PASS"
     return rep
 
 
@@ -973,6 +1158,8 @@ def control_detection(ctrl, twin, target_names):
     for sig in target_names:
         tw = set(twin["plots"][sig]["unatt_bars"])
         new[sig] = sorted(j for j in ctrl["plots"][sig]["unatt_bars"] if j >= W0 and j not in tw)
+    if ctrl.get("status") == NA:
+        raise EvalError("control detection on a NOT APPLICABLE pair (R-103: no control stage is read on it)")
     det = (not ctrl["pass"]) or any(new.values())
     return det, new
 
@@ -1007,7 +1194,7 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
         return pair_cache[key]
 
     def brief(r):
-        out = {"pass": r["pass"], "max_nsN": r["max_nsN"], "max_rN": r["max_rN"], "U_objects": len(r["U_objects"]),
+        out = {"pass": r["pass"], "status": r["status"], "r67_reading": r["r67_reading"], "max_nsN": r["max_nsN"], "max_rN": r["max_rN"], "U_objects": len(r["U_objects"]),
                "later_chart_prestart_inputs": r["later_chart_prestart_inputs"], "unit_recompute_max_rel": r["unit_recompute_max_rel"],
                "ns_overflow_bars": r["ns_overflow_bars"], "rec_overflow_bars": r["rec_overflow_bars"],
                "record_unit_mismatch": r["record_unit_mismatch"], "layout": r["layout"],
@@ -1017,9 +1204,27 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
             out["plots"][k] = {kk: vv for kk, vv in p.items() if kk not in ("unatt_bars", "bad_bars", "causes")}
         return out
 
+    # 0. R-103: every pair of the stage must read R-67's tail and cap (the whole milestone files); a NOT APPLICABLE
+    # pair is no result, so the stage is not read on it
+    blocked = []
+    na_pairs, why = [], None
+    for v, vv in sorted(variants.items()):
+        for ds in vv["datasets"]:
+            for s in skips:
+                r = pair(v, ds, s)
+                if r["status"] == NA:
+                    na_pairs.append(f"{v} {ds} skip {s}")
+                    why = why or r["r67_reading"]["why"]
+    if na_pairs:
+        blocked.append(f"NOT APPLICABLE (R-103): {len(na_pairs)} pair(s) do not cover a whole milestone file "
+                       f"({na_pairs[:4]}; {why}); no control stage or verdict is read on them")
+        res["blocked"], res["status"], res["unmodified_pass"] = blocked, "BLOCKED", False
+        for b in blocked:
+            log(f"  BLOCKED: {b}")
+        log("T5 MILESTONE (R-67/R-68/R-31): BLOCKED")
+        return "BLOCKED", res
     # 1. the reference copies: the unmodified copy and every twin must PASS
     refs = sorted({c.get("twin", "unmod") for c in variants.values() if c["role"] == "control"} | {"unmod"})
-    blocked = []
     for v in refs:
         vv = variants[v]
         for ds in vv["datasets"]:
@@ -1073,8 +1278,11 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
                          + (f" cap {p['cap_share_pct']} %" if "cap_share_pct" in p else "")
                          + (f" n* {p['nstar']}" if "nstar" in p else "")) if p["class"] != "tail-only" else \
                     f" btc {p['btc_all']} episodes {p['episodes']} (longest {p['longest_episode']})"
-                log(f"  {ds:5s} skip {s:<5d} {p['class']:9s} {k!r}: {'PASS' if p['pass'] else 'FAIL'} tail {p['tail_agree_pct']} %"
-                    f" dis {p['n_dis']} btc {p['btc_all']}{extra}")
+                be = p.get("breakevens")
+                log(f"  {ds:5s} skip {s:<5d} {p['class']:9s} {k!r}: {p['status']} tail {p['tail_agree_pct']} %"
+                    f" dis {p['n_dis']} btc {p['btc_all']}{extra}" + (f" | break-evens (R-103, reported): n_L {be['n_later']},"
+                    f" nonW {be['nonW']}" + (f", cap n_L >= {be['cap_breakeven']}" if "cap_breakeven" in be else "") +
+                    f", tail n_L >= {be['tail_breakeven']}" if be else ""))
             log(f"  {ds:5s} skip {s:<5d} U objects {[(u['rule'], u['x0'], round(u['ratio'], 3), round(u['ratio_other'], 3)) for u in r['U_objects']][:6]}"
                 f" | max nsN {r['max_nsN']} rN {r['max_rN']} | later chart pre-start inputs {r['later_chart_prestart_inputs']}"
                 f" | records without pass flag {r['records_without_pass_flag']} | keeper price mismatches {r['U_keeper_price_mismatch']}"
@@ -1091,13 +1299,27 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
 
 
 def parse_plan(spec):
-    """'DS:b:skip,skip;DS:b:skip' -> {DS: {"b": b, "skips": [skip, ...]}} (R-94's control datasets, bounds and skips)."""
+    """'DS:DECL:skip,skip;DS:DECL:skip' -> {DS: {"decl": DECL, "static": NONE / RESEARCH, "skips": [skip, ...]}}
+    (R-94's control datasets and skips). DECL is the dataset's declared prior-cell clause: SYMBOL/TF/H (derived by
+    ref_s10_prior, R-100) or NONE / RESEARCH. A number in its place (the old caller-passed b) is refused: b is derived
+    per pair from the clause and the skip (R-104)."""
     out = {}
     for it in [x.strip() for x in (spec or "").split(";") if x.strip()]:
         p = it.split(":")
         if len(p) != 3:
-            raise EvalError(f"plan item {it!r}: need DS:b:skip[,skip]")
-        out[p[0].strip()] = {"b": int(p[1]), "skips": [int(x) for x in parse_list(p[2])]}
+            raise EvalError(f"plan item {it!r}: need DS:DECL:skip[,skip] (DECL = SYMBOL/TF/H, NONE or RESEARCH)")
+        decl = p[1].strip()
+        if decl.isdigit():
+            raise EvalError(f"plan item {it!r}: {decl} looks like a bound b; b is derived, never passed (R-104): "
+                            f"declare SYMBOL/TF/H or NONE / RESEARCH")
+        if decl.upper() in PRIOR_STATIC:
+            static = decl.upper()
+        else:
+            q = decl.split("/")
+            if len(q) != 3:
+                raise EvalError(f"plan item {it!r}: DECL {decl!r} is not SYMBOL/TF/H, NONE or RESEARCH")
+            static = prior_static_of(q[0], q[1], q[2])
+        out[p[0].strip()] = {"decl": decl, "static": static, "skips": [int(x) for x in parse_list(p[2])]}
     if not out:
         raise EvalError("empty plan")
     return out
@@ -1108,14 +1330,16 @@ def ring_controls(manifest, runs_dir, data, plan, ring, targets, within, log=pri
     Every variant of the manifest with role "control" runs on its datasets at plan[ds]["skips"]; the pair is the
     variant's full run (skip 0) and its later run, both with the T5 probe, read as <variant>_<ds>_s<skip>.json. The twin
     (the unmodified copy) must PASS every pair. A control is DETECTED at (ds, skip) when its pair fails, or when it
-    leaves an unattributed DS difference at j >= b on a bar where the twin has none; its named clause (the manifest's
-    "clause") must be among the detecting ones:
-      C1 / C4     that clause fails on a detected pair;
-      C4-target   C4 fails on a C4 bar whose ring holds a target slot that R-67 leaves unattributed (PC-DS6);
-      no-sigma    a new unattributed DS bar whose ring holds no Sigma slot (PC-DS5).
+    fails (R-105), and its named clause (the manifest's "clause") must be among the failing ones:
+      C1 / C3 / C4  that clause fails (C1 includes R-104's presence check);
+      presence      R-104's presence check fails (inside C1);
+      C4-target     C4 fails on a C4 bar whose ring holds a target slot that R-67 leaves unattributed (PC-DS6).
+    An unattributed DS difference at j >= b where the twin has none is reported, never a detection (R-105: it exists
+    only on a failing pair). "no-sigma" is a checker sentinel, not a clause (R-105; PC-DS5 is named for C1): a
+    manifest that names it is refused. b is derived per pair from plan[ds]["static"] and the skip (R-104).
     NOT EXERCISED: DS and eta* (both sides) equal the twin's on every bar >= b of the control's runs. A control that
     passes, is not exercised or is detected only by another clause BLOCKS the stage (the step stops for the architect;
-    the rule is never widened). Returns (status, report): PASS or BLOCKED."""
+    the rule is never widened), and so does any NOT APPLICABLE pair (R-103). Returns (status, report): PASS or BLOCKED."""
     charts = {ds: Chart.load(p) for ds, p in data.items()}
     variants = manifest["variants"]
     watch = [t for side in ring for t in (side[0], side[2])]
@@ -1134,7 +1358,7 @@ def ring_controls(manifest, runs_dir, data, plan, ring, targets, within, log=pri
                     raise EvalError(f"{v} {ds}: plot {t!r} missing")
             slim[(v, ds, 0)] = {t: FJ["plots"][t] for t in watch}
             slim[(v, ds, s)] = {t: LJ["plots"][t] for t in watch}
-            pairs[key] = evaluate_pair(FJ, LJ, charts[ds], targets, [], (), within, ring=ring, ring_from=plan[ds]["b"])
+            pairs[key] = evaluate_pair(FJ, LJ, charts[ds], targets, [], (), within, ring=ring, prior_static=plan[ds]["static"])
         return pairs[key]
 
     res = {"plan": plan, "ring": ring, "controls": {}, "twins": {}}
@@ -1146,49 +1370,60 @@ def ring_controls(manifest, runs_dir, data, plan, ring, targets, within, log=pri
             for s in plan[ds]["skips"]:
                 r = pair(tw, ds, s)
                 g = r["ring"]
-                res["twins"].setdefault(tw, {})[f"{ds} s{s}"] = {k: g[k] for k in ("pass", "failed", "sigma", "sigma_last",
-                                                                                   "ds", "last_attributed", "C4", "C1")}
-                log(f"  twin {tw:6s} {ds:6s} skip {s:<5d} {'PASS' if r['pass'] else 'FAIL'} failed {g['failed']} sigma {g['sigma']} "
-                    f"DS diff >= b {[v['diff_post'] for v in g['ds'].values()]} attributed {[v['attributed'] for v in g['ds'].values()]}")
-                if not r["pass"]:
+                res["twins"].setdefault(tw, {})[f"{ds} s{s}"] = {k: g[k] for k in ("status", "pass", "failed", "sigma", "sigma_last",
+                                                                                   "ds", "last_attributed", "C4", "C1", "C1_presence",
+                                                                                   "b", "b_derived", "sentinels", "reported")}
+                log(f"  twin {tw:6s} {ds:6s} skip {s:<5d} {r['status']} (b {g['b']}, derived: {g['b_derived']['how']}) failed "
+                    f"{g['failed']} sigma {g['sigma']} DS diff >= b {[v['diff_post'] for v in g['ds'].values()]} attributed "
+                    f"{[v['attributed'] for v in g['ds'].values()]}")
+                if r["status"] == NA:
+                    blocked.append(f"twin {tw} NOT APPLICABLE on {ds} skip {s} (R-103: {r['r67_reading']['why']})")
+                elif not r["pass"]:
                     blocked.append(f"twin {tw} FAILS on {ds} skip {s} ({g['failed']})")
     for v in sorted(k for k, c in variants.items() if c["role"] == "control"):
         c = variants[v]
         tw, clause = c.get("twin", "unmod"), c.get("clause")
         rows, det_at, named_at, exer = {}, [], [], 0
+        if clause == "no-sigma":
+            raise EvalError(f"control {c['id']}: 'no-sigma' is a checker sentinel, not a clause (R-105: PC-DS5 is named "
+                            f"for C1); rebuild the manifest with t5/mk_controls.py")
+        if clause not in ("C1", "C3", "C4", "presence", "C4-target"):
+            raise EvalError(f"control {c['id']}: unknown clause {clause!r}")
         for ds in c["datasets"]:
-            b = plan[ds]["b"]
             for s in plan[ds]["skips"]:
                 rc, rt = pair(v, ds, s), pair(tw, ds, s)
                 gc, gt = rc["ring"], rt["ring"]
+                b = gc["b"]
+                if rc["status"] == NA:
+                    blocked.append(f"control {c['id']} NOT APPLICABLE on {ds} skip {s} (R-103: {rc['r67_reading']['why']})")
                 new = sorted(set(gc["unatt_ds_bars"]) - set(gt["unatt_ds_bars"]))
                 nosig = sorted(set(gc["unatt_ds_no_sigma"]) & set(new))
-                det = (not rc["pass"]) or bool(new)
+                det = rc["status"] == "FAIL"           # R-105: the pair fails; new unattributed DS bars are reported
                 for key in ((v, ds, 0), (v, ds, s)):    # the full run's bars >= b and the later run's j >= b
                     a, bb = slim[key], slim[(tw, ds, key[2])]
                     for t in watch:
                         exer += sum(1 for x in range(b, len(a[t])) if not same(a[t][x], bb[t][x]))
-                if clause in ("C1", "C4"):
-                    named = clause in gc["failed"]
-                elif clause == "C4-target":
+                if clause == "C4-target":
                     named = "C4" in gc["failed"] and gc["c4_bars_with_unatt_target_slot"] > 0
-                elif clause == "no-sigma":
-                    named = bool(nosig)
                 else:
-                    raise EvalError(f"control {c['id']}: unknown clause {clause!r}")
+                    named = clause in gc["failed"]
                 if det:
                     det_at.append(f"{ds} s{s}")
                     if named:
                         named_at.append(f"{ds} s{s}")
-                rows[f"{ds} s{s}"] = {"verdict": "PASS" if rc["pass"] else "FAIL", "failed": gc["failed"], "detected": det,
+                rows[f"{ds} s{s}"] = {"verdict": rc["status"], "failed": gc["failed"], "detected": det, "b": b,
                                       "named": named and det, "new_unattributed_ds": len(new), "new_unatt_no_sigma": len(nosig),
+                                      "C1_presence": {k: {t: (x["eta_without_target"], x["target_without_eta"]) for t, x in w.items()}
+                                                      for k, w in gc["C1_presence"].items()},
+                                      "sentinels": gc["sentinels"],
                                       "c4_bars_with_unatt_target_slot": gc["c4_bars_with_unatt_target_slot"],
                                       "C1": {k: {d: x["mismatch"] for d, x in w.items()} for k, w in gc["C1"].items()},
                                       "C4": {d: x["mismatch"] for d, x in gc["C4"].items()}, "C3": gc["C3"], "sigma": gc["sigma"],
                                       "unatt_target_slots": gc["unatt_target_slots"]}
                 log(f"  {c['id']:7s} ({v}) {ds:6s} skip {s:<5d} {rows[f'{ds} s{s}']['verdict']:4s} failed {gc['failed']} "
-                    f"C1 {rows[f'{ds} s{s}']['C1']} C4 {rows[f'{ds} s{s}']['C4']} new unattributed DS {len(new)} (no Sigma in ring "
-                    f"{len(nosig)}) -> {'DETECTED' if det else 'not detected'}{' by ' + clause if named and det else ''}")
+                    f"C1 {rows[f'{ds} s{s}']['C1']} C4 {rows[f'{ds} s{s}']['C4']} new unattributed DS {len(new)} (reported; no "
+                    f"Sigma in ring {len(nosig)}: checker sentinel) -> {'DETECTED' if det else 'not detected'}"
+                    f"{' by ' + clause if named and det else ''}")
         if exer == 0:
             status = "NOT EXERCISED"
         elif not det_at:
@@ -1237,21 +1472,45 @@ def main(argv):
                 FJ, LJ = json.load(f0), json.load(f1)
             ring = parse_ring(opt["ring"]) if opt.get("ring") else None
             rfrom = int(opt["ring-from"]) if opt.get("ring-from") else None
-            r = evaluate_pair(FJ, LJ, Chart.load(opt["data"]), targets, seed, tail_only, within, ring=ring, ring_from=rfrom)
+            static = None
+            decl = [k for k in ("symbol", "tf", "H") if opt.get(k)]
+            if decl and len(decl) != 3:
+                raise EvalError("the prior-cell declaration needs all of --symbol, --tf and --H")
+            if decl:
+                static = prior_static_of(opt["symbol"], opt["tf"], opt["H"])
+            if opt.get("prior-static"):
+                ps = opt["prior-static"].upper()
+                if ps not in PRIOR_STATIC or (static is not None and ps != static):
+                    raise EvalError(f"--prior-static {opt['prior-static']!r}: need NONE or RESEARCH, equal to the clause "
+                                    f"derived from --symbol/--tf/--H ({static})")
+                static = ps
+            if (rfrom is not None or static is not None) and not ring:
+                raise EvalError("--ring-from / the prior-cell declaration belong to the ring class (--ring)")
+            r = evaluate_pair(FJ, LJ, Chart.load(opt["data"]), targets, seed, tail_only, within, ring=ring, ring_from=rfrom,
+                              prior_static=static)
+            rr = r["r67_reading"]
+            print(f"R-67 tail and cap (R-103): {rr['tail_and_cap']}" + (f" ({rr['why']})" if rr["why"] else "") +
+                  f"; chart {rr['chart']} sha256 {rr['chart_sha256']} rows {rr['chart_rows']}; full run bars "
+                  f"{rr['full_first_bar']}..{rr['full_first_bar'] + rr['full_bars'] - 1}")
             for k, p in r["plots"].items():
-                print(f"{k!r} [{p['class']}]: {'PASS' if p['pass'] else 'FAIL'} | " +
-                      ", ".join(f"{kk} {vv}" for kk, vv in p.items() if kk not in ("unatt_bars", "bad_bars", "causes", "class", "pass")))
+                print(f"{k!r} [{p['class']}]: {p['status']} | " +
+                      ", ".join(f"{kk} {vv}" for kk, vv in p.items() if kk not in ("unatt_bars", "bad_bars", "causes", "class", "pass", "status")))
             if ring:
                 g = r["ring"]
-                print(f"ring class (R-94) from later bar {g['b']}: {'PASS' if g['pass'] else 'FAIL'} (failed {g['failed']}); "
-                      f"C1 {g['C1']}; C3 {g['C3']}; C4 {g['C4']}; Sigma {g['sigma']} (last {g['sigma_last']}); "
-                      f"DS {g['ds']}; last attributed {g['last_attributed']}; tv9 split {g['tv9_split_bars']}")
+                print(f"ring class (R-94) from later bar {g['b']} (derived, R-104: {g['b_derived']['how']}): {g['status']} "
+                      f"(failed {g['failed']}); C1 {g['C1']}; C1 presence (R-104) {g['C1_presence']}; C3 {g['C3']}; "
+                      f"C4 {g['C4']}; Sigma {g['sigma']} (last {g['sigma_last']}); DS {g['ds']}; last attributed "
+                      f"{g['last_attributed']}")
+                print(f"  checker sentinels (R-101, R-105; each fails the pair): " +
+                      "; ".join(f"{k} {v}" for k, v in g["sentinels"].items()) +
+                      (f"; CHECKER DEFECT: {g['checker_defect']}" if g["checker_defect"] else ""))
+                print("  reported (not gated): " + "; ".join(f"{k}: {v}" for k, v in g["reported"].items()))
             print(f"U objects: {r['U_objects'][:8]}")
             print(f"hooks ({r['layout']} layout): record unit mismatches {r['record_unit_mismatch']}, records without their pass "
                   f"flag {r['records_without_pass_flag']}, unknown rule codes {r['records_unknown_rule']}, keeper price "
                   f"mismatches {r['U_keeper_price_mismatch']}, max nsN {r['max_nsN']}, max rN {r['max_rN']}")
-            print(f"PAIR (skip {r['skip']}): {'PASS' if r['pass'] else 'FAIL'}")
-            out, code = r, 0 if r["pass"] else 1
+            print(f"PAIR (skip {r['skip']}): {r['status']}")
+            out, code = r, {"PASS": 0, "FAIL": 1}.get(r["status"], 3)
         elif mode == "dscontrols":
             for k in ("manifest", "runs", "data", "plan", "ring"):
                 if k not in opt:

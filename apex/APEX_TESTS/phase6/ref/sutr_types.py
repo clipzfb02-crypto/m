@@ -607,12 +607,17 @@ class Inputs:
     provSweep: bool = False                # provisional sweep tag and alert
     levelLearner: str = "Auto"             # Auto / On / Off (V-LEARN = Off)
     volHysteresis: str = "Hys-B"           # Hys-B / Hys-A
-    wCal: Optional[int] = None             # calibration window W_cal; None = Auto; input range 5,000-20,000
+    wCal: Optional[int] = None             # legacy: a Custom W_cal input (not None = Custom with this value); 5,000-20,000
     sisterSwept: bool = False              # OFF [P-E11]
     refSymbol: bool = False                # OFF
     auction: bool = False                  # OFF (M11)
     randomBaseline: bool = False           # OFF, Debug
     engineStart: Optional[int] = None      # optional fixed-date engine start (epoch ms), default none (ARCH §15 rule 4)
+    # ⑪ calibration window W_cal as amended by ARCH §20.2 R-113 (appended 2026-12-17, G4): an Auto/Custom switch plus
+    # an int input active under Custom (BUILD_PLAN S12 "The form is an Auto/Custom switch plus an input.int with
+    # minval = 5000, maxval = 20000 and active = Custom"). Effective window: w_cal_setting + derive_constants.
+    wCalMode: str = "Auto"                 # Auto / Custom
+    wCalIn: int = 10_000                   # the Custom input, 5,000-20,000; raised to 100 H when smaller (R-113)
 
     def with_overrides(self, overrides: Optional[Dict[str, Any]]) -> "Inputs":
         """Return a copy with overrides applied; keys may be field names or ARCH titles (INPUT_TITLES)."""
@@ -637,7 +642,8 @@ INPUT_TITLES: Dict[str, str] = {
     "pctFeeBp": "Percent fee (bp)", "thinMult": "Thin-window multiplier", "eventList": "Event list",
     "sessTemplate": "Session template", "customSession": "Custom session", "htfTf": "HTF", "stfTf": "STF",
     "exeTf": "EXE", "autoFit": "Auto-fit", "provSweep": "Provisional sweep tag and alert",
-    "levelLearner": "Level learner", "volHysteresis": "Volatility hysteresis", "wCal": "Calibration window W_cal",
+    "levelLearner": "Level learner", "volHysteresis": "Volatility hysteresis",
+    "wCalMode": "Calibration window W_cal", "wCalIn": "Custom calibration window",
     "sisterSwept": "Sister-swept shift", "refSymbol": "Reference symbol", "auction": "Auction context",
     "randomBaseline": "Random-level baseline", "engineStart": "Engine start date",
 }
@@ -684,13 +690,54 @@ class HorizonConst:
     rhoTpl: float
 
 
-def derive_constants(H: int, tf_sec: int, rho_tpl: float = 1.0, w_cal_input: Optional[int] = None) -> HorizonConst:
+#: ARCH §20.2 R-113: under Custom the effective calibration window is max(input, 100 H), so W_blk >= 4 H (MATH F-48)
+W_CAL_FLOOR_PER_H = 100
+W_CAL_MODES = ("Auto", "Custom")
+W_CAL_RANGE = (5_000, 20_000)       # ARCH §10.4 "The input range is 5,000-20,000"
+
+
+def w_cal_setting(inp: "Inputs") -> Tuple[str, Optional[int]]:
+    """(mode, Custom input) of the ⑪ calibration-window inputs (ARCH §17.5 ⑪ as amended by R-113). The legacy field
+    `wCal` (not None) means Custom with that value, as it did before the switch existed; else `wCalMode` / `wCalIn`.
+    A Custom input outside 5,000-20,000 or an unknown mode raises (the inputs' minval / maxval / options)."""
+    if inp.wCal is not None:
+        mode, val = "Custom", inp.wCal
+    else:
+        mode, val = str(inp.wCalMode), inp.wCalIn
+    if mode not in W_CAL_MODES:
+        raise ValueError(f"Calibration window W_cal must be one of {W_CAL_MODES}, got {mode!r}")
+    if mode == "Auto":
+        return mode, None
+    if isinstance(val, bool) or int(val) != val or not W_CAL_RANGE[0] <= int(val) <= W_CAL_RANGE[1]:
+        raise ValueError(f"Custom calibration window must be an int in {W_CAL_RANGE} (ARCH §10.4), got {val!r}")
+    return mode, int(val)
+
+
+def derive_constants(H: int, tf_sec: int, rho_tpl: float = 1.0, w_cal_input: Optional[int] = None,
+                     w_cal_mode: Optional[str] = None) -> HorizonConst:
     """Derive the per-H constants of ARCH §17.3 / §10.4. `rho_tpl` is the session template's share of calendar time
-    that carries bars (ARCH §10.4: crypto 1.0, CME 0.68, FX 0.71, RTH equities 0.19, ...; see RHO_TPL)."""
+    that carries bars (ARCH §10.4: crypto 1.0, CME 0.68, FX 0.71, RTH equities 0.19, ...; see RHO_TPL).
+
+    W_cal (ARCH §20.2 R-113, the S16 carried item `CAL_W = wCalMode == "Custom" ? max(wCalIn, 100 H) : H_WCAL`):
+      w_cal_mode "Auto"   -> max(10,000, 1,300 S_p) (unchanged; it already meets 100 H at every grid H);
+      w_cal_mode "Custom" -> max(w_cal_input, 100 H) (Custom 5,000 at H = 120 -> 12,000, W_blk 480);
+      w_cal_mode None     -> w_cal_input taken as the effective window itself (None = Auto): the MATH F-47/F-48
+                             formula path for unit tests of W_blk / B_max at a given window. The engine never uses it
+                             (build_context passes the mode from w_cal_setting)."""
     if H <= 0:
         raise ValueError("H must be positive")
     S_p = max(1, pine_round(H / 12))
-    W_cal = int(w_cal_input) if w_cal_input is not None else max(10_000, 1_300 * S_p)
+    w_auto = max(10_000, 1_300 * S_p)
+    if w_cal_mode is None:
+        W_cal = int(w_cal_input) if w_cal_input is not None else w_auto
+    elif w_cal_mode == "Auto":
+        W_cal = w_auto
+    elif w_cal_mode == "Custom":
+        if w_cal_input is None:
+            raise ValueError("w_cal_mode 'Custom' needs w_cal_input")
+        W_cal = max(int(w_cal_input), W_CAL_FLOOR_PER_H * H)
+    else:
+        raise ValueError(f"w_cal_mode must be None or one of {W_CAL_MODES}, got {w_cal_mode!r}")
     B_d = max(1, pine_round(86_400 / tf_sec))
     W_blk = max(2 * H, min(max(4 * H, B_d), W_cal / 25))
     W_blk = max(W_blk, ceil_int(W_cal / 250))

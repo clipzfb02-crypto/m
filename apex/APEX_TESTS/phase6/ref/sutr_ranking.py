@@ -134,6 +134,13 @@ AI-K22 Classic zone (ARCH §13.2, DOL §8.4): "the leading destination, with a 2
        (immediately when nothing is shown or the shown side has no T); with no leading side the side is kept while
        its T exists. The state is updated on every engine bar whatever the Look and whether a scenario is live
        (case 1, the live scenario's target, is M25's choice at render time).
+       R-106 item 5 (2026-12-16) makes this hold the target of the Clean view too (`m17.czSide`): the engine exports
+       classicSide as the data-window plot "DOL side -1/0/+1 [K2·L4]" and czCh / czChSide (count, side of the
+       challenger after this bar) as probe fields (R-106 item 9). Checked word by word against VALIDATION_PLAN DEV-56
+       P6-S1 clause (iii) (G4, 2026-12-17): "the leading side is shown; another leading side takes over after 2
+       consecutive engine bars, and at once when nothing is shown or the shown side has no T; with no leading side, the
+       shown side is kept while its T exists" = the four branches of _classic; equal priors give leadSide 0 (F-31),
+       so they keep the shown side and reset the challenger (tests/test_r106_engine.py replays it independently).
 AI-K23 Comparisons: TradingView rounds float comparison operands to 9 digits, PineTS (SUT-P) does not. Ruled by
        ARCH §20.2 R-72: tv9 by default, raw = the PineTS diagnostic ["m17_compare": "tv9" | "raw"]; the rank sort
        and the binary search are built-ins and stay on raw floats; DS's equality fix is an operator, so
@@ -442,8 +449,10 @@ class M17OutX(M17Out):
     rank1Key: Dict[int, Optional[Key]] = field(default_factory=lambda: {1: None, -1: None})   # c: rank-1 eligible
     rank1P: Dict[int, float] = field(default_factory=lambda: {1: NaN, -1: NaN})   # pPrior(c) (R-23 F-30b replay)
     pDispByKey: Dict[Key, float] = field(default_factory=dict)   # p_disp of every probe candidate (frozen at issue)
-    classicSide: int = 0
+    classicSide: int = 0                    # R-106 item 5 / R-19 hold: the side the Clean and Classic views show
     classicTarget: Optional[Liq] = None
+    czCh: int = 0                           # R-106 item 9 probe: the hold's challenger count after this bar (0-1)
+    czChSide: int = 0                       # R-106 item 9 probe: the side challenging the shown side (0 none)
     retained: Dict[int, bool] = field(default_factory=lambda: {1: False, -1: False})   # T outside the band, retained
     chalCount: Dict[int, int] = field(default_factory=lambda: {1: 0, -1: 0})
     rankViol: int = 0                       # violations on this bar
@@ -866,6 +875,7 @@ def step_m17(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) -> 
     # 7. Classic zone (ARCH §13.2) ----------------------------------------------------------------------------------
     _classic(st, lead, best)
     out.classicSide = st.classicSide
+    out.czCh, out.czChSide = int(st.classicChalCount), int(st.classicChalSide)
     out.classicTarget = best.get(st.classicSide) if st.classicSide != 0 else None
 
     # 8. ETA50 and first-touch geometry (ARCH §8.5; MATH F-34, F-35) ----------------------------------------------

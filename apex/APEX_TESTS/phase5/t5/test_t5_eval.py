@@ -46,8 +46,9 @@ def mk_chart_lists(n, early=0, big=10.0, small=2.0):
     return {"t": t, "o": [CLOSE] * n, "h": h, "l": lo, "c": [CLOSE] * n}
 
 
-def chart_of(L):
-    return E.Chart(L["t"], L["o"], L["h"], L["l"], L["c"], "synthetic")
+def chart_of(L, milestone=True):
+    # milestone=True: the synthetic chart stands for a whole milestone file (R-103), so R-67's tail and cap are read
+    return E.Chart(L["t"], L["o"], L["h"], L["l"], L["c"], "synthetic", milestone=milestone)
 
 
 def mk_run(chart, i0, n, K=32, M=16, target=110.0):
@@ -728,6 +729,12 @@ def write_chart_csv(path, L):
             f.write(f"{L['t'][i]},{L['o'][i]},{L['h'][i]},{L['l'][i]},{L['c'][i]},1\n")
 
 
+def sha256_of(path):
+    import hashlib
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 class TestControlStage(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -737,8 +744,12 @@ class TestControlStage(unittest.TestCase):
         self.csv = os.path.join(self.dir, "X.csv.gz")
         write_chart_csv(self.csv, self.L)
         self.skip = SKIP
+        # R-103: the synthetic file is a milestone file here (name and SHA-256), so R-67's tail and cap are read
+        self._ms_files = E.MILESTONE_FILES
+        E.MILESTONE_FILES = dict(E.MILESTONE_FILES, **{"X.csv.gz": sha256_of(self.csv)})
 
     def tearDown(self):
+        E.MILESTONE_FILES = self._ms_files
         self.tmp.cleanup()
 
     def runs(self):
@@ -839,9 +850,14 @@ class TestControlStage(unittest.TestCase):
             with open(path, "w") as f:
                 json.dump(J, f)
         self.assertEqual(E.main(["pair", pf, pl, "--data", self.csv]), 0)
+        # R-103: the same pair on a file that is not a milestone file is NOT APPLICABLE (exit 3), never PASS
+        E.MILESTONE_FILES = self._ms_files
+        self.assertEqual(E.main(["pair", pf, pl, "--data", self.csv]), 3)
         disagree(F, L, 200)
         with open(pl, "w") as f:
             json.dump(L, f)
+        self.assertEqual(E.main(["pair", pf, pl, "--data", self.csv]), 1)   # unattributed btc 201 > 120 fails anywhere
+        E.MILESTONE_FILES = dict(self._ms_files, **{"X.csv.gz": sha256_of(self.csv)})
         self.assertEqual(E.main(["pair", pf, pl, "--data", self.csv]), 1)
         self.assertEqual(E.main(["pair", pf, "--data", self.csv]), 2)
 
@@ -1374,9 +1390,9 @@ class TestRingPair(unittest.TestCase):
             P["DSu"], P["DSd"] = bu, bd
         return p
 
-    def ev(self, p, b=1013):
-        # b = warm + ring_bars: before it, F's ring holds slots the later run has not pushed by its own count
-        return p.ev(targets=E.parse_targets(self.TARGETS), ring=self.RING, ring_from=b)
+    def ev(self, p, static="NONE", **kw):
+        # R-104: b is derived from the declared prior-cell static clause (NONE: 513 + 500 = 1,013 at any skip)
+        return p.ev(targets=E.parse_targets(self.TARGETS), ring=self.RING, prior_static=static, **kw)
 
     def test_attributed_target_carries_the_DS_differences(self):
         p = self.mk()
@@ -1392,11 +1408,20 @@ class TestRingPair(unittest.TestCase):
         # before b the warm-up of the later run's own count shows as DS differences that are never compared
         self.assertGreater(g["ds"]["DSu"]["diff_pre"], 0)
 
-    def test_b_before_warm_plus_ring_fails_C4(self):
-        # with b inside the later run's ring warm-up, F's ring holds slots the later run never pushed: C4 fails
-        g = self.ev(self.mk(), b=700)["ring"]
-        self.assertFalse(g["pass"])
-        self.assertIn("C4", g["failed"])
+    def test_b_is_derived_never_passed(self):
+        # R-104 (1): b = 1,013 on a NONE pair at any skip; a given --ring-from must equal it, else an input error
+        p = self.mk()
+        g = self.ev(p, ring_from=1013)["ring"]
+        self.assertEqual(g["b"], 1013)
+        self.assertEqual(g["b_derived"]["b"], 1013)
+        self.assertEqual(g["b_derived"]["prior_static"], "NONE")
+        with self.assertRaises(E.EvalError):
+            self.ev(p, ring_from=700)
+        with self.assertRaises(E.EvalError):
+            self.ev(p, ring_from=1349)
+        # a RESEARCH pair on a file with no stated bound (the synthetic chart) is an input error, at any skip
+        with self.assertRaises(E.EvalError):
+            self.ev(p, static="RESEARCH")
 
     def test_unattributed_target_fails_C3_and_C4(self):
         p = self.mk(attributed=False)
@@ -1412,10 +1437,228 @@ class TestRingPair(unittest.TestCase):
         with self.assertRaises(E.EvalError):
             p.ev(targets=E.parse_targets(self.TARGETS), ring=self.RING)
         with self.assertRaises(E.EvalError):
-            p.ev(targets=E.parse_targets("DOL Price"), ring=self.RING, ring_from=1013)
+            p.ev(targets=E.parse_targets("DOL Price"), ring=self.RING, prior_static="NONE")
+        with self.assertRaises(E.EvalError):
+            p.ev(targets=E.parse_targets(self.TARGETS), ring=self.RING, prior_static="SOMETIMES")
         del p.Lr["plots"][E.RING_ENGINE]
         with self.assertRaises(E.EvalError):
             self.ev(p)
+
+
+# ---- R-103 / R-104 / R-105 (S12 tools follow-up; ARCH §20.2) ----
+ES_SHA = "f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c"
+
+
+def tiny_chart(name, sha256=None, milestone=False):
+    return E.Chart([T_BASE, T_BASE + STEP], [1.0, 1.0], [1.0, 1.0], [1.0, 1.0], [1.0, 1.0], name, sha256, milestone)
+
+
+class TestR104Bound(unittest.TestCase):
+    """R-104 (1): b is derived from the declared prior-cell static clause and the skip, never passed."""
+
+    def test_none_any_skip(self):
+        for skip in (1, 250, 1000, 1009, 4000):
+            self.assertEqual(E.derive_ring_bound("NONE", skip, tiny_chart("NQ_1h.csv.gz"))[0], 1013)
+
+    def test_research_on_the_stated_file(self):
+        es = tiny_chart("ES_5m.csv.gz", ES_SHA)
+        self.assertEqual(E.derive_ring_bound("RESEARCH", 1000, es)[0], 1349)
+        self.assertEqual(E.derive_ring_bound("RESEARCH", 1009, es)[0], 1349)
+        self.assertEqual(E.derive_ring_bound("RESEARCH", 1009, es, ring_from=1349)[0], 1349)
+
+    def test_research_input_errors(self):
+        es = tiny_chart("ES_5m.csv.gz", ES_SHA)
+        with self.assertRaises(E.EvalError):            # skip below 1,000
+            E.derive_ring_bound("RESEARCH", 250, es)
+        with self.assertRaises(E.EvalError):            # a file with no stated bound
+            E.derive_ring_bound("RESEARCH", 1000, tiny_chart("NQ_5m.csv.gz", "0" * 64))
+        with self.assertRaises(E.EvalError):            # the stated file's name with other bytes (a cut)
+            E.derive_ring_bound("RESEARCH", 1000, tiny_chart("ES_5m.csv.gz", "0" * 64))
+        with self.assertRaises(E.EvalError):            # a mismatched --ring-from
+            E.derive_ring_bound("RESEARCH", 1000, es, ring_from=1013)
+        with self.assertRaises(E.EvalError):
+            E.derive_ring_bound("NONE", 250, es, ring_from=1349)
+        for bad in (None, "", "none?", 1013):           # an undeclared clause
+            with self.assertRaises(E.EvalError):
+                E.derive_ring_bound(bad, 1000, es)
+
+    def test_prior_static_of_and_unknown_symbol(self):
+        try:
+            got = {k: E.prior_static_of(*k.split("/")) for k in ("NQ/60/60", "ES/5/60", "BTC/60/60", "GC/60/60")}
+        except E.EvalError as e:
+            self.skipTest(f"references unavailable: {e}")
+        self.assertEqual(got, {"NQ/60/60": "NONE", "ES/5/60": "RESEARCH", "BTC/60/60": "NONE", "GC/60/60": "NONE"})
+        with self.assertRaises(E.EvalError):            # R-100: an unknown symbol is an input error
+            E.prior_static_of("ZZZ", "60", "60")
+        with self.assertRaises(E.EvalError):
+            E.prior_static_of("NQ", "7x", "60")
+
+    def test_parse_plan(self):
+        pl = E.parse_plan("NQ60:NONE:250;ES5F:RESEARCH:1000,1009")
+        self.assertEqual(pl["NQ60"], {"decl": "NONE", "static": "NONE", "skips": [250]})
+        self.assertEqual(pl["ES5F"]["static"], "RESEARCH")
+        self.assertEqual(pl["ES5F"]["skips"], [1000, 1009])
+        for bad in ("NQ60:1013:250", "NQ60:250", "NQ60:NQ/60:250", ""):
+            with self.assertRaises(E.EvalError):
+                E.parse_plan(bad)
+        try:
+            pl = E.parse_plan("NQ60:NQ/60/60:250;ES5F:ES/5/60:1000,1009")
+        except E.EvalError as e:
+            self.skipTest(f"references unavailable: {e}")
+        self.assertEqual((pl["NQ60"]["static"], pl["ES5F"]["static"]), ("NONE", "RESEARCH"))
+
+
+class TestR104Presence(unittest.TestCase):
+    """R-104 (2): on every warm engine bar of each run, per side, eta* is present iff the target is not na (in C1)."""
+
+    def test_eta_without_target_fails_C1(self):
+        p = RingPair()
+        u = 30
+        p.F["Tu"][p.S + u] = None                # the target is na in both runs (no disagreement), eta* exported
+        p.L["Tu"][u] = None
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["failed"], ["C1", "presence"])
+        self.assertTrue(r["clauses"]["C1_ds"])
+        self.assertFalse(r["clauses"]["C1_presence"])
+        self.assertTrue(r["clauses"]["C4"])
+        for nm in ("full", "later"):
+            self.assertEqual(r["C1_presence"][nm]["Tu"]["eta_without_target"], 1)
+            self.assertEqual(r["C1_presence"][nm]["Tu"]["target_without_eta"], 0)
+        self.assertEqual(r["C1_presence"]["later"]["Tu"]["first"], [u])
+
+    def test_target_without_eta_fails_C1(self):
+        p = RingPair()
+        u = 31
+        p.L["Ed"][u] = None                      # the later run shows the down target but exports no eta*
+        p.export()
+        r = p.ev()
+        self.assertFalse(r["pass"])
+        self.assertIn("C1", r["failed"])
+        self.assertIn("presence", r["failed"])
+        self.assertEqual(r["C1_presence"]["later"]["Td"]["target_without_eta"], 1)
+        self.assertEqual(r["C1_presence"]["full"]["Td"]["target_without_eta"], 0)
+
+    def test_presence_is_read_on_warm_engine_bars_only(self):
+        p = RingPair()
+        p.L["Tu"][1] = None                      # before warm by the later run's count (F's bar 8 is warm in F: kept)
+        for P, x in ((p.F, p.S + 40), (p.L, 40)):
+            P["eng"][x] = None                   # not an engine bar: eta* there is not read
+            P["Tu"][x] = None
+        p.export()
+        r = p.ev()
+        self.assertTrue(r["clauses"]["C1_presence"], r["C1_presence"])
+
+
+class TestR105Sentinels(unittest.TestCase):
+    """R-105: the window assert and the no-sigma count are checker sentinels; their tests use a faulty checker (a
+    substitution set that differs from Sigma)."""
+
+    def test_faulty_substitution_set_fires_the_window_assert(self):
+        p = RingPair()
+        u = 27
+        p.residue(u)                             # eta* differs on a slot where both targets agree (not in Sigma)
+        r = p.ev()
+        self.assertEqual(r["failed"], ["C4"])    # the true checker: C4 fails, no sentinel
+        self.assertFalse(r["sentinels"]["window-assert"]["fired"])
+        self.assertIsNone(r["checker_defect"])
+        r = E.ring_eval(p.F, p.L, p.S, p.RING, p.B, p.tcause, p.tpass, ring_bars=p.RB, warm=p.WARM, ds_min=p.DMIN,
+                        engine="eng", subst={"Tu": {u}, "Td": set()})
+        self.assertTrue(r["substitution_set_differs_from_sigma"])
+        self.assertTrue(r["clauses"]["C1"] and r["clauses"]["C4"])
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["status"], "FAIL")
+        self.assertEqual(r["failed"], ["window-assert"])
+        self.assertTrue(r["sentinels"]["window-assert"]["fired"])
+        self.assertIn("R-105", r["checker_defect"])
+        self.assertGreater(r["sentinels"]["no-sigma"]["count"], 0)
+        self.assertTrue(r["sentinels"]["no-sigma"]["checker_defect"])
+        self.assertEqual(r["ds"]["DSu"]["attributed"], 0)
+
+    def test_true_substitution_set_is_silent(self):
+        p = RingPair()
+        p.target_moves(25)
+        r = E.ring_eval(p.F, p.L, p.S, p.RING, p.B, p.tcause, p.tpass, ring_bars=p.RB, warm=p.WARM, ds_min=p.DMIN,
+                        engine="eng", subst={"Tu": {25}, "Td": set()})
+        self.assertFalse(r["substitution_set_differs_from_sigma"])
+        self.assertTrue(r["pass"], r["failed"])
+        self.assertFalse(r["sentinels"]["window-assert"]["fired"])
+        self.assertEqual(r["sentinels"]["no-sigma"]["count"], 0)
+
+    def test_reported_clause_is_labelled_and_never_gated(self):
+        p = RingPair()
+        p.target_moves(25)
+        r = p.ev()
+        self.assertTrue(r["pass"], r["failed"])
+        rep = r["reported"]["last attributed <= last Sigma slot + %d" % (p.RB - 1)]
+        self.assertEqual(rep["class"], "reported (implied by C1 and C4)")
+        self.assertTrue(rep["holds"])
+        self.assertEqual(rep["sigma_last"], 25)
+        self.assertNotIn("reported", r["failed"])
+
+
+class TestR103NotApplicable(unittest.TestCase):
+    """R-103: R-67's tail and cap are read only when F covers a whole milestone file (name and SHA-256)."""
+
+    def test_breakevens(self):
+        b = E.breakevens([], 74, 3000)
+        self.assertEqual(b["cap_breakeven"], 3713)          # ceil(74 / 0.02) + 13
+        self.assertEqual(b["tail_breakeven"], 1000)         # 20 or fewer disagreements
+        bad = [2276] + list(range(2900, 2920))              # 21 disagreements: the 21st-latest at later bar 2,276
+        self.assertEqual(E.breakevens(bad, 0, 3000)["tail_breakeven"], 3277)
+        self.assertEqual(E.breakevens(bad[1:], 0, 3000)["tail_breakeven"], 1000)
+        self.assertEqual(E.breakevens([], 65, 2978)["cap_breakeven"], 3263)
+
+    def test_non_milestone_chart_is_not_applicable(self):
+        p = Pair()
+        p.chart = chart_of(p.L, milestone=False)
+        p.F, p.Lr = mk_run(p.chart, 0, p.n), mk_run(p.chart, SKIP, p.n - SKIP)
+        r = p.ev()
+        self.assertEqual(r["status"], E.NA)
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["r67_reading"]["tail_and_cap"], E.NA)
+        self.assertIn("not a milestone file", r["r67_reading"]["why"])
+        self.assertEqual(r["plots"]["DOL Price"]["tail_cap"], E.NA)
+        self.assertIn("breakevens", r["plots"]["DOL Price"])
+        # an unattributed episode beyond R-31's 120 bars fails anywhere (FAIL beats NOT APPLICABLE)
+        disagree(p.F, p.Lr, 200)
+        r = p.ev()
+        self.assertEqual(r["status"], "FAIL")
+
+    def test_a_cut_of_a_milestone_file_is_not_applicable(self):
+        L = mk_chart_lists(1100)
+        p = Pair(chart_lists=L)
+        p.chart = chart_of(L)                               # the whole file is a milestone file...
+        p.F = mk_run(p.chart, 10, p.n - 10)                 # ...but F starts at chart bar 10
+        p.Lr = mk_run(p.chart, SKIP, p.n - SKIP)
+        r = p.ev()
+        self.assertEqual(r["status"], E.NA)
+        self.assertIn("not the whole file", r["r67_reading"]["why"])
+
+    def test_ring_C3_not_applicable_and_fail_beats_it(self):
+        p = RingPair()
+        p.tpass = {"Tu": E.NA, "Td": "PASS"}
+        r = p.ev()
+        self.assertEqual(r["status"], E.NA)
+        self.assertFalse(r["pass"])
+        self.assertEqual(r["failed"], [])
+        self.assertEqual(r["clauses"]["C3"], E.NA)
+        p.residue(27)                                       # C4 fails: FAIL beats NOT APPLICABLE
+        r = p.ev()
+        self.assertEqual(r["status"], "FAIL")
+        self.assertEqual(r["failed"], ["C4"])
+
+    def test_ring_pair_off_the_milestone_files(self):
+        t = TestRingPair()
+        p = t.mk()
+        p.chart = chart_of(p.L, milestone=False)
+        for J in (p.F, p.Lr):
+            J["chart_note"] = "same series"
+        r = t.ev(p)
+        self.assertEqual(r["status"], E.NA)
+        self.assertEqual(r["ring"]["status"], E.NA)
+        self.assertEqual(r["ring"]["clauses"]["C3"], E.NA)
+        self.assertTrue(r["ring"]["clauses"]["C1"] and r["ring"]["clauses"]["C4"])
 
 
 if __name__ == "__main__":

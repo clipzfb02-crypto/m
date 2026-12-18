@@ -34,10 +34,12 @@ agreement), so the stage uses the full file:
   PC-DS2     ds2       NQ60, ES5F       C1         f_dsCount drops the equality fix (m.get(r) < v, not <= v)
   PC-DS3     ds3       NQ60, ES5F       C1         501 ring slots: the window is bar_index in [t - 500, t]
   PC-DS4     ds4       ES5F             C4         lvr's ATR100 is ta.rma(ta.tr(true), 1000) (0.999^n residue)
-  PC-DS5     ds5       NQ60, ES5F       no-sigma   no push (both sides) on engine bars with bar_index % 7 == 0
+  PC-DS5     ds5       NQ60, ES5F       C1         no push (both sides) on engine bars with bar_index % 7 == 0
   PC-DS6     ds6       NQ60, ES5F       C4-target  the challenger count advances only when bar_index % 7 != 0
-"C4-target": C4 fails on a bar whose ring holds a target slot R-67 leaves unattributed; "no-sigma": detected on an
-unattributed DS bar whose ring holds no Sigma slot (R-94).
+"C4-target": C4 fails on a bar whose ring holds a target slot R-67 leaves unattributed. R-105 (S12): PC-DS5 is named for
+C1 (eta* is exported on bars whose slot the ring never received); "no-sigma" (an unattributed DS bar whose ring holds no
+Sigma slot) is a checker sentinel of t5_eval, not a clause, and its bars are reported. R-102 struck the first-4,000-bar
+option above: the stage runs on the whole NQ_1h.csv.gz and ES_5m.csv.gz only (the paragraph is history).
 
 PC-1, PC-3, PC-5, PC-HD5, PC-HD7 and PC-HD8 are the lead's and part A's text from
 apex/APEX_TESTS/phase5/t5_analysis/lead/mk_controls.py, unchanged (same bytes, so the same run keys); D1 and D2 are
@@ -196,7 +198,7 @@ DS_MANIFEST = {
             "defect": "window: the ring keeps bar_index in [t - 500, t] (the slot of bar t - 500 leaves one bar late)"},
     "ds4": {"role": "control", "id": "PC-DS4", "twin": "unmod", "datasets": ["ES5F"], "clause": "C4",
             "defect": "seed: lvr's ATR100 is ta.rma(ta.tr(true), 1000) (ES 5m only: NQ 1h does not read lvr)"},
-    "ds5": {"role": "control", "id": "PC-DS5", "twin": "unmod", "datasets": DS_SETS, "clause": "no-sigma",
+    "ds5": {"role": "control", "id": "PC-DS5", "twin": "unmod", "datasets": DS_SETS, "clause": "C1",
             "defect": "no push (both sides) on engine bars with bar_index % 7 == 0; eta* still computed and exported"},
     "ds6": {"role": "control", "id": "PC-DS6", "twin": "unmod", "datasets": DS_SETS, "clause": "C4-target",
             "defect": "BALANCED's challenger count advances only when bar_index % 7 != 0"},

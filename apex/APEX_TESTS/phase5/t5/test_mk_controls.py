@@ -204,7 +204,7 @@ class TestBuildDS(unittest.TestCase):
         self.assertEqual(sorted(v["id"] for v in M.DS_MANIFEST.values()), DS_IDS)
 
     def test_manifest_clauses_and_datasets(self):
-        want = {"ds1": "C1", "ds2": "C1", "ds3": "C1", "ds4": "C4", "ds5": "no-sigma", "ds6": "C4-target"}
+        want = {"ds1": "C1", "ds2": "C1", "ds3": "C1", "ds4": "C4", "ds5": "C1", "ds6": "C4-target"}
         for k, c in want.items():
             ent = M.DS_MANIFEST[k]
             self.assertEqual((ent["role"], ent["twin"], ent["clause"]), ("control", "unmod", c), k)

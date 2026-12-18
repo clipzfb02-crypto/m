@@ -142,7 +142,7 @@ from sutr_types import (  # noqa: E402
 )
 
 __all__ = [
-    "series_m21", "init_m21", "resolve_m21", "issue_m21", "f_shift", "f_isK4", "k4_half",
+    "series_m21", "init_m21", "resolve_m21", "issue_m21", "f_shift", "f_isK4", "k4_half", "k4_half_of",
     "M21StateX", "M21ResolveOutX", "M21IssueOutX", "CalBlock", "Resolved", "state_of", "flat_ring", "audit_window",
     "option", "OPTIONS", "STATUS_KEPT", "STATUS_LATE", "STATUS_HOLE", "N_BUCKETS", "SUTR_CALIBRATION_VERSION",
 ]
@@ -334,6 +334,26 @@ class M21ResolveOutX(M21ResolveOut):
     ece: float = NaN
     eceFloor: float = NaN
     eceShown: bool = False
+    # G4 probe exports (ARCH §20.2 R-106 items 8-9, R-113; VALIDATION_PLAN DEV-56/57 §1.3; BUILD_PLAN S12 interfaces):
+    # n_b per bucket and deff of the last gate evaluation (AC-4, the inputs of clause (g) and of F-53's interval),
+    # and the effective calibration window and block length (the probe's CAL_W / CAL_WBLK).
+    nbSnap: List[float] = field(default_factory=lambda: [0.0] * N_BUCKETS)
+    deffSnap: float = NaN
+    calW: int = 0
+    calWblk: float = NaN
+
+
+def k4_half_of(r: Any, b: Optional[int], p: float) -> float:
+    """MATH F-53 next to a shown K4 number: max(0.05, 1.96 sqrt(deff p (1 - p) / n_b)) with n_b of bucket b and deff
+    of the last gate evaluation (AC-4), read from an M21ResolveOutX. na when p is na (no Reach shown: the gate is
+    off, clause (g) fails or there is no target), when b is None, or when n_b <= 0 / deff is na (ref_s12 k4_interval).
+    Same value as the read API k4_half(es, outcome, b, p) on the state after E2 (tests/test_r106_engine.py)."""
+    if r is None or b is None or isna(p):
+        return NaN
+    nb = getattr(r, "nbSnap", None)
+    if nb is None:
+        return NaN
+    return S12.k4_interval(float(p), float(nb[_bucket(b) - 1]), float(getattr(r, "deffSnap", NaN)))
 
 
 def _hit(ext: float, P: float, side: int, mode: str) -> int:
@@ -599,6 +619,10 @@ def resolve_m21(ctx: RunContext, es: EngineState, bar: BarView, bo: BarOutputs) 
     out.calN = int(n)
     out.calDeff = S12.deff_of(V, SV)
     out.gBucket = dict(st.gBucket)
+    out.nbSnap = list(st.nbSnap)
+    out.deffSnap = float(st.deffSnap)
+    out.calW = int(ctx.hc.W_cal)
+    out.calWblk = float(ctx.hc.W_blk)
     out.nPending = len(st.pending)
     out.nBlk = len(st.ring)
     out.G = st.G

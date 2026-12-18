@@ -44,10 +44,10 @@ from sutr_types import (  # noqa: E402
     DQ_SUBSYSTEMS, MODULE_NAMES, NaN, RHO_TPL, AlertEvent, BarOutputs, BarView, Drawings, EngineState, Excluded,
     Inputs, M01Out, M02Out, M03Out, M04Out, M04State, M05Out, M06Live, M06Out, M06State, M07Out, M07State, M08Out,
     M09Out, M10Out, M12Out, M13Out, M14Out, M16Out, M17Out, M17State, M18Out, M20Out, M21IssueOut, M21ResolveOut,
-    M22Out, M23Out, M23State, M24Out, M26Out, Mode, RunContext, bucket_of, default_template, derive_constants, vstate_code,
-    resolve_horizon, rho_key, symbol_info_of, tf_seconds)
+    M22Out, M23Out, M23State, M24Out, M26Out, Mode, Outcome, RunContext, bucket_of, default_template, derive_constants, vstate_code,
+    resolve_horizon, rho_key, symbol_info_of, tf_seconds, w_cal_setting)
 
-SUTR_VERSION = "1.1-rulings"
+SUTR_VERSION = "1.2-r106"
 
 #: ARCH §20.2 R-72 / VALIDATION_PLAN DEV-51 (rulings F-4): the scenario that switches every SUT-R operator comparison
 #: to raw doubles (PineTS 0.13.1's rule). The default (absent keys) is TradingView's nine-digit rule "tv9". A SUT-R
@@ -413,6 +413,14 @@ def _reach_mode(c: RunContext) -> str:
     return v
 
 
+def _reach_bucket(c: RunContext, best: Any) -> Optional[int]:
+    """b(clamp(d, 0.25, 6)) of a displayed target (the bucket clause (g) and F-53 read); None without a target or d."""
+    if best is None:
+        return None
+    d = float(getattr(best, "dAtr", NaN))
+    return bucket_of(min(max(d, 0.25), 6.0), _reach_mode(c)) if d == d else None
+
+
 def _reach(c: RunContext, p: float, bo: BarOutputs, best: Any) -> float:
     """Plots 9-10 (DOL §10.4-§10.5; calibration ECR-1): p^disp only when the K4 gate is ON and clause (g) holds for
     the bucket b(clamp(d, 0.25, 6)) of the displayed target (M21ResolveOutX.gBucket, the last gate evaluation); na
@@ -429,9 +437,61 @@ def _reach(c: RunContext, p: float, bo: BarOutputs, best: Any) -> float:
     return p if (b is not None and bool(g.get(b, False))) else NaN
 
 
-def _dq_code(dq: Dict[str, int]) -> int:
-    """M01 dq states packed base 4 in DQ_SUBSYSTEMS order (price + 4 volatility + 16 costs + ...; foundation EC-1)."""
-    return int(sum(int(dq.get(k, 0)) * 4 ** j for j, k in enumerate(DQ_SUBSYSTEMS)))
+#: ARCH §20.2 R-106 item 12: the six data-quality subsystems in R-73's slot order j = 0..5 (chart type takes the slot
+#: of the removed costs subsystem); codes OK 0, DEGRADED 1, BLOCKED 2, WARMING 3 (= sutr_types.DQ)
+DQ_SLOTS_R106 = ("price", "volatility", "chart type", "events", "volume", "feed")
+
+
+def _std(o: BarOutputs) -> bool:
+    """chart.is_standard as M01 read it (scenario['chart_is_standard'], default True; ARCH §20.2 R-47, R-111)."""
+    m01 = getattr(o, "m01", None)
+    return True if m01 is None else bool(getattr(m01, "stdChart", True))
+
+
+def dq_slots(o: BarOutputs) -> Tuple[int, ...]:
+    """R-106 item 12 states per slot from M01's subsystem states (sutr_foundation RF-4..RF-9) and M09's vState:
+    price = M01 price (OK on every engine bar); volatility = WARMING while `warm` is false (M01) or vState = WARMUP,
+    else OK; chart type = BLOCKED on a non-standard chart, else OK (0 offline); events, volume = M01's (EMPTY/STALE
+    list -> DEGRADED; unavailable volume -> DEGRADED, else WARMING before bar 99, else OK); feed = 0 (realtime display
+    flag, outside parity). M01's costs state is not read (the costs subsystem is gone)."""
+    dq = o.m01.dq
+    warm_v = int(dq.get("volatility", 0)) == 3 or (o.m09 is not None and vstate_code(o.m09.vState) == -1)
+    return (int(dq.get("price", 0)), 3 if warm_v else 0, 0 if _std(o) else 2, int(dq.get("events", 0)),
+            int(dq.get("volume", 0)), 0)
+
+
+def _dq_code(o: BarOutputs) -> int:
+    """dqCode = sum_j c_j 4^j over DQ_SLOTS_R106 (ARCH §20.2 R-106 item 12, R-73 packing)."""
+    return int(sum(c * 4 ** j for j, c in enumerate(dq_slots(o))))
+
+
+def _class_evt(o: BarOutputs, cls: int) -> int:
+    """1 when alert class `cls` fired (deduped) on this engine bar: bit cls - 1 of M24's classMask (sutr_types)."""
+    m24 = getattr(o, "m24", None)
+    return 0 if m24 is None else (int(m24.classMask) >> (cls - 1)) & 1
+
+
+def _shown(o: BarOutputs) -> Any:
+    """The DOL target the Clean view shows (R-106 item 5: T of the R-19 hold's side); None under R-111."""
+    return getattr(o.m17, "classicTarget", None) if _std(o) else None
+
+
+def _k4_half(c: RunContext, e: EngineState, o: BarOutputs, side: int) -> float:
+    """F-53 half-width next to Reach of `side`, from M21's read API k4_half(es, O1, b, p) (n_b of b(d~) and deff of
+    the last gate evaluation, sutr_calibration AC-4); na where Reach is na (gate off, clause (g) false, no target,
+    R-111) or where M21 provides no read API (test stand-ins)."""
+    best = o.m17.bestUp if side > 0 else o.m17.bestDn
+    p = _reach(c, o.m17.pDispUp if side > 0 else o.m17.pDispDn, o, best) if _std(o) else NaN
+    b = _reach_bucket(c, best)
+    if p != p or b is None:
+        return NaN
+    f = c.providers["_registry"].fn("M21", "k4_half", required=False)
+    return NaN if f is None else float(f(e, int(Outcome.O1), b, p))
+
+
+def _na_off(o: BarOutputs, v: Any) -> Any:
+    """R-111: every data-window plot of the target or its Reach reads na on a non-standard chart."""
+    return v if _std(o) else NaN
 
 
 def _new_mask(m13: Any) -> int:
@@ -493,29 +553,40 @@ DW = "ARCH §13.6"
 PR = "VALIDATION_PLAN §1.3 probe (title provisional, AI-R6)"
 R67 = "ARCH §20.2 R-67 / R-93 start-point export"
 VP3 = "VALIDATION_PLAN VP-C3"
+LEG = ", legacy record-only (R-106: not a plot; M22/M23 still run)"
 RECORD_FIELDS: Tuple[RecField, ...] = (
     # ---- the 18 data-window plots of ARCH §13.6, in table order, exact titles --------------------------------------
-    RecField("sgState", "APEX state −1/0/+1 [L4]", PERSIST, "E14", lambda c, e, b, o: o.m23.sgState, 0, src=DW + " 1"),
+    # R-106 (2026-12-16): rows 1, 2, 11, 12 and 17 (sgState, markEvt, stop, crrP, reasonCode) are record-only legacy
+    # fields (plot=False, values unchanged; M22/M23 still run, G13 turns them off). The 14 plots are DW14 below, in
+    # R-106's order with "DOL side" first; R-111 sets the target and Reach plots na on a non-standard chart.
+    RecField("sgState", "APEX state −1/0/+1 [L4]", PERSIST, "E14", lambda c, e, b, o: o.m23.sgState, 0, plot=False,
+             src=DW + " 1" + LEG),
     RecField("markEvt", "APEX marker event −1/0/+1 [L4]", EVENT, "E14", lambda c, e, b, o: o.m23.markEvt, 0,
-             src=DW + " 2"),
-    RecField("tgtUp", "Target ▲ price [L1]", PERSIST, "E10", lambda c, e, b, o: _px(o.m17.bestUp), src=DW + " 3"),
-    RecField("tgtDn", "Target ▼ price [L1]", PERSIST, "E10", lambda c, e, b, o: _px(o.m17.bestDn), src=DW + " 4"),
-    RecField("dUp", "Dist ▲ ATR [L2]", PERSIST, "E10", lambda c, e, b, o: o.m17.dAtrUp, src=DW + " 5"),
-    RecField("dDn", "Dist ▼ ATR [L2]", PERSIST, "E10", lambda c, e, b, o: o.m17.dAtrDn, src=DW + " 6"),
-    RecField("dsUp", "Draw Score ▲ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _opt(o.m17.dsUp), src=DW + " 7"),
-    RecField("dsDn", "Draw Score ▼ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _opt(o.m17.dsDn), src=DW + " 8"),
+             plot=False, src=DW + " 2" + LEG),
+    RecField("tgtUp", "Target ▲ price [L1]", PERSIST, "E10", lambda c, e, b, o: _na_off(o, _px(o.m17.bestUp)),
+             src=DW + " 3 (R-111)"),
+    RecField("tgtDn", "Target ▼ price [L1]", PERSIST, "E10", lambda c, e, b, o: _na_off(o, _px(o.m17.bestDn)),
+             src=DW + " 4 (R-111)"),
+    RecField("dUp", "Dist ▲ ATR [L2]", PERSIST, "E10", lambda c, e, b, o: _na_off(o, o.m17.dAtrUp), src=DW + " 5 (R-111)"),
+    RecField("dDn", "Dist ▼ ATR [L2]", PERSIST, "E10", lambda c, e, b, o: _na_off(o, o.m17.dAtrDn), src=DW + " 6 (R-111)"),
+    RecField("dsUp", "Draw Score ▲ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _na_off(o, _opt(o.m17.dsUp)),
+             src=DW + " 7 (R-111)"),
+    RecField("dsDn", "Draw Score ▼ [K2·L4]", PERSIST, "E10", lambda c, e, b, o: _na_off(o, _opt(o.m17.dsDn)),
+             src=DW + " 8 (R-111)"),
     RecField("reachUp", "Reach ▲ H [K4·L4, na until calibrated]", PERSIST, "E10",
-             lambda c, e, b, o: _reach(c, o.m17.pDispUp, o, o.m17.bestUp), src=DW + " 9 (ECR-1)"),
+             lambda c, e, b, o: _na_off(o, _reach(c, o.m17.pDispUp, o, o.m17.bestUp)), src=DW + " 9 (ECR-1; R-111)"),
     RecField("reachDn", "Reach ▼ H [K4·L4, na until calibrated]", PERSIST, "E10",
-             lambda c, e, b, o: _reach(c, o.m17.pDispDn, o, o.m17.bestDn), src=DW + " 10 (ECR-1)"),
-    RecField("stop", "Stop price [L3]", PERSIST, "E14", lambda c, e, b, o: o.m23.stopShown, src=DW + " 11 (AI-R1)"),
-    RecField("crrP", "CRR′ [L2]", PERSIST, "E14", lambda c, e, b, o: o.m23.crrPShown, src=DW + " 12 (AI-R1)"),
+             lambda c, e, b, o: _na_off(o, _reach(c, o.m17.pDispDn, o, o.m17.bestDn)), src=DW + " 10 (ECR-1; R-111)"),
+    RecField("stop", "Stop price [L3]", PERSIST, "E14", lambda c, e, b, o: o.m23.stopShown, plot=False,
+             src=DW + " 11 (AI-R1)" + LEG),
+    RecField("crrP", "CRR′ [L2]", PERSIST, "E14", lambda c, e, b, o: o.m23.crrPShown, plot=False,
+             src=DW + " 12 (AI-R1)" + LEG),
     RecField("rangeQ10", "Range q10 at H [L2]", PERSIST, "E12", lambda c, e, b, o: o.m20.rangeQ10, src=DW + " 13"),
     RecField("rangeQ90", "Range q90 at H [L2]", PERSIST, "E12", lambda c, e, b, o: o.m20.rangeQ90, src=DW + " 14"),
     RecField("covHat", "Range coverage [R]", PERSIST, "E12", lambda c, e, b, o: o.m20.covHat, src=DW + " 15"),
     RecField("volPct", "Vol percentile [L2]", PERSIST, "E8", lambda c, e, b, o: o.m09.pct, src=DW + " 16 (AI-R7)"),
     RecField("reasonCode", "Reason code N [—]", PERSIST, "E14", lambda c, e, b, o: _opt(o.m23.reasonCode),
-             src=DW + " 17 (AI-R4)"),
+             plot=False, src=DW + " 17 (AI-R4)" + LEG),
     RecField("k4On", "K4 gate on [—]", PERSIST, "E2", lambda c, e, b, o: int(bool(o.m21r.k4On)), 0,
              src=DW + " 18 (AI-R8)"),
     # ---- probe fields (VALIDATION_PLAN §1.3) --------------------------------------------------------------------------
@@ -561,7 +632,8 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
              src="confirmed and dataOK and time >= engineStart (R-78)"),
     RecField("dataOK", "", SERIES, "A", lambda c, e, b, o: int(bool(b.s("dataOK"))), plot=False, src="ARCH §4.2 E0"),
     RecField("warm", "", SERIES, "A", lambda c, e, b, o: int(bool(b.s("warm"))), plot=False, src="ARCH §4.2 E0"),
-    RecField("leadSide", "", PERSIST, "E10", lambda c, e, b, o: o.m17.leadSide, 0, plot=False, src="ARCH §8.4"),
+    RecField("leadSide", "_p leadSide", PERSIST, "E10", lambda c, e, b, o: o.m17.leadSide, 0,
+             src="ARCH §8.4 / MATH F-31; R-106 item 9 probe"),
     RecField("pDispUp", "", PERSIST, "E10", lambda c, e, b, o: o.m17.pDispUp, plot=False, src="ARCH §10.3"),
     RecField("pDispDn", "", PERSIST, "E10", lambda c, e, b, o: o.m17.pDispDn, plot=False, src="ARCH §10.3"),
     RecField("tradeStateUp", "", PERSIST, "E13", lambda c, e, b, o: int(o.m22.plan[1].tradeState), 0, plot=False,
@@ -573,8 +645,8 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
              src=VP3 + " M01 (foundation EC-1)"),
     RecField("integShareH", "", PERSIST, "E0", lambda c, e, b, o: float(o.m01.integShareH), plot=False,
              src=VP3 + " M01"),
-    RecField("dqCode", "", PERSIST, "E0", lambda c, e, b, o: _dq_code(o.m01.dq), 0, plot=False,
-             src=VP3 + " M01 dq, base 4 in DQ_SUBSYSTEMS order"),
+    RecField("dqCode", "_p dqCode", PERSIST, "E8", lambda c, e, b, o: _dq_code(o), 0,
+             src="ARCH §20.2 R-106 item 12: sum c_j 4^j over DQ_SLOTS_R106 (G4: was R-73's costs packing)"),
     RecField("atr100", "", SERIES, "A", lambda c, e, b, o: b.s("atr100"), plot=False, src=VP3 + " M02 A-bar"),
     RecField("atrE", "", SERIES, "A", lambda c, e, b, o: b.s("atrE"), plot=False, src=VP3 + " M02 (R-53)"),
     RecField("lvr", "", SERIES, "A", lambda c, e, b, o: b.s("lvr"), plot=False, src=VP3 + " M02"),
@@ -600,8 +672,9 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("driftFired", "", PERSIST, "E2", lambda c, e, b, o: int(bool(o.m21r.driftFired)), 0, plot=False,
              src=VP3 + " M21 (ECR-5)"),
 ) + tuple(
-    RecField(f"oeShift{j + 1}", "", PERSIST, "E2", (lambda j: lambda c, e, b, o: float(o.m21r.oeShift[j]))(j),
-             plot=False, src=VP3 + f" M21 OE50 shift of bucket {j + 1} after PAV (ECR-5)") for j in range(7)
+    RecField(f"oeShift{j + 1}", f"_p oeShift b{j + 1}", PERSIST, "E2",
+             (lambda j: lambda c, e, b, o: float(o.m21r.oeShift[j]))(j),
+             src=VP3 + f" M21 OE50 shift of bucket {j + 1} after PAV (ECR-5; G4 probe)") for j in range(7)
 ) + (
     RecField("sStr", "", PERSIST, "E4", lambda c, e, b, o: int(o.m03.sStr), 0, plot=False,
              src=VP3 + " M03 (structure EC-4)"),
@@ -612,18 +685,18 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
     RecField("terc", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m09.g), plot=False, src=VP3 + " M09 tercile g"),
     RecField("shockAge", "", PERSIST, "E8", lambda c, e, b, o: _opt(o.m09.shockAge), plot=False,
              src=VP3 + " M09 (na = no shock on record)"),
-    RecField("pPriorUp", "", PERSIST, "E10", lambda c, e, b, o: float(o.m17.pPriorUp), plot=False,
+    RecField("pPriorUp", "_p pUp", PERSIST, "E10", lambda c, e, b, o: float(o.m17.pPriorUp),
              src=VP3 + " M17 (K3; record only, never displayed)"),
-    RecField("pPriorDn", "", PERSIST, "E10", lambda c, e, b, o: float(o.m17.pPriorDn), plot=False,
+    RecField("pPriorDn", "_p pDn", PERSIST, "E10", lambda c, e, b, o: float(o.m17.pPriorDn),
              src=VP3 + " M17 (K3; record only, never displayed)"),
     RecField("priorCell", "", PERSIST, "E10", lambda c, e, b, o: int(o.m17.cell), 0, plot=False,
              src="ARCH §8.2 PriorCell (m17_prior_cell switch)"),
     RecField("Ac", "", PERSIST, "E11", lambda c, e, b, o: float(o.m18.Ac), plot=False,
              src=VP3 + " M18 A_c (structure EC-4)"),
-    RecField("q10H", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q10H), plot=False, src=VP3 + " M20 [ATR]"),
-    RecField("q50H", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q50H), plot=False, src=VP3 + " M20 [ATR]"),
-    RecField("q90H", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q90H), plot=False, src=VP3 + " M20 [ATR]"),
-    RecField("emH", "", PERSIST, "E12", lambda c, e, b, o: float(o.m20.EM_H), plot=False, src=VP3 + " M20 EM_H"),
+    RecField("q10H", "_p q10H", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q10H), src=VP3 + " M20 [ATR]; R-106 item 8"),
+    RecField("q50H", "_p q50H", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q50H), src=VP3 + " M20 [ATR]; R-106 item 8"),
+    RecField("q90H", "_p q90H", PERSIST, "E12", lambda c, e, b, o: float(o.m20.q90H), src=VP3 + " M20 [ATR]; R-106 item 8"),
+    RecField("emH", "_p EM_H", PERSIST, "E12", lambda c, e, b, o: float(o.m20.EM_H), src=VP3 + " M20 EM_H; R-106 item 8"),
     RecField("stopUp", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, 1, "stop"), plot=False, src=VP3 + " M22 I"),
     RecField("stopDn", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, -1, "stop"), plot=False, src=VP3 + " M22 I"),
     RecField("costRT", "", PERSIST, "E13", lambda c, e, b, o: _plan(o, 1, "c"), plot=False,
@@ -691,8 +764,68 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
              src="ARCH §8.5 / R-94: ETA50 of T+ (999 = '> 120')"),
     RecField("eta50Dn", "", PERSIST, "E10", lambda c, e, b, o: _opt(getattr(o.m17, "etaDn", None)), plot=False,
              src="ARCH §8.5 / R-94: ETA50 of T- (999 = '> 120')"),
+    # ---- G4 (2026-12-17): ARCH §20.2 R-106 items 5, 8, 9, 12; R-111; R-113; VALIDATION_PLAN DEV-56/57 §1.3 probe;
+    # BUILD_PLAN S12 interfaces. Appended so every earlier field keeps its position (README "R-106 engine") ---------
+    RecField("dolSide", "DOL side −1/0/+1 [K2·L4]", PERSIST, "E10",
+             lambda c, e, b, o: int(getattr(o.m17, "classicSide", 0)) if _std(o) else 0, 0,
+             src="ARCH §13.6 as amended by R-106 (plot 1): R-19 hold side (sutr_ranking classicSide); 0 under R-111"),
+    RecField("czCh", "_p czCh", PERSIST, "E10", lambda c, e, b, o: int(getattr(o.m17, "czCh", 0)), 0,
+             src="R-106 item 9: the hold's challenger count after this bar"),
+    RecField("czChSide", "_p czChSide", PERSIST, "E10", lambda c, e, b, o: int(getattr(o.m17, "czChSide", 0)), 0,
+             src="R-106 item 9: the side challenging the shown side (0 none)"),
+    RecField("dolPx", "_p dol price", PERSIST, "E10", lambda c, e, b, o: _px(_shown(o)),
+             src="R-106 item 5: price of the shown DOL target (dolLv); na without one or under R-111"),
+    RecField("dolTop", "_p dol top", PERSIST, "E10", lambda c, e, b, o: _px(_shown(o), "top"), src="R-106 item 5"),
+    RecField("dolBot", "_p dol bottom", PERSIST, "E10", lambda c, e, b, o: _px(_shown(o), "bottom"), src="R-106 item 5"),
+    RecField("dolKey0", "_p dol key0", PERSIST, "E10", lambda c, e, b, o: _key(_shown(o), 1), src="R-106 item 5 (AI-R2)"),
+    RecField("slotMin", "_p slotMin", PERSIST, "E8",
+             lambda c, e, b, o: _opt(None if getattr(o.m09, "slotWarmMin", None) is None
+                                     else min(int(o.m09.slotWarmMin), 5)),
+             src="R-106 item 12 / DEV-57: M09 slot counter k (fewest sessions, capped at SLOT_WARM 5)"),
+    RecField("hH", "_p H", SERIES, "A", lambda c, e, b, o: int(c.H), src="ARCH §17.3 effective horizon"),
+    RecField("calW", "_p CAL_W", SERIES, "A", lambda c, e, b, o: int(c.hc.W_cal),
+             src="R-113: effective W_cal (Custom: max(input, 100 H))"),
+    RecField("calWblk", "_p CAL_WBLK", SERIES, "A", lambda c, e, b, o: float(c.hc.W_blk), src="R-113: W_blk (MATH F-48)"),
+) + tuple(
+    RecField(f"nH{g}", f"_p nH g{g}", PERSIST, "E12", (lambda g: lambda c, e, b, o: int(o.m20.nH[g]))(g), 0,
+             src=f"R-106 item 8: size of the k = H ring of tercile {g} (full at W_g = 33 H)") for g in range(3)
+) + (
+    RecField("covN", "_p covN", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covN), 0,
+             src="R-106 item 8: scored coverage origins in the ring (<= N_cov)"),
+    RecField("covIn", "_p covIn", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covIn), 0, src="R-106 item 8"),
+    RecField("covBelow", "_p covBelow", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covBelowN), 0, src="R-106 item 8"),
+    RecField("covAbove", "_p covAbove", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covAboveN), 0, src="R-106 item 8"),
+    RecField("fqs", "_p FQS", PERSIST, "E12", lambda c, e, b, o: float(o.m20.fqs), src="R-106 item 8: FQS (F-43)"),
+    RecField("mHg", "_p M_Hg", PERSIST, "E12", lambda c, e, b, o: float(o.m20.M_Hg), src="R-106 item 8: M_{H,g} [ATR]"),
+) + tuple(
+    RecField(f"k4G{j}", f"_p k4G b{j}", PERSIST, "E2",
+             (lambda j: lambda c, e, b, o: int(bool((getattr(o.m21r, "gBucket", None) or {}).get(j, False))))(j), 0,
+             src=f"BUILD_PLAN S12 k4G: clause (g) of bucket {j} at the last gate evaluation") for j in range(1, 8)
+) + (
+    RecField("k4HalfUp", "_p k4Half up", PERSIST, "E10", lambda c, e, b, o: _k4_half(c, e, o, 1),
+             src="BUILD_PLAN S12 k4HalfUp: MATH F-53 next to Reach ▲; na where Reach is na"),
+    RecField("k4HalfDn", "_p k4Half dn", PERSIST, "E10", lambda c, e, b, o: _k4_half(c, e, o, -1),
+             src="BUILD_PLAN S12 k4HalfDn: MATH F-53 next to Reach ▼; na where Reach is na"),
+    RecField("class8", "_p class8 event", EVENT, "E16", lambda c, e, b, o: _class_evt(o, 8), 0,
+             src="R-106 item 6: class 8 'New DOL target' fired (alertMask bit 7)"),
+    RecField("class9", "_p class9 event", EVENT, "E16", lambda c, e, b, o: _class_evt(o, 9), 0,
+             src="R-106 item 6: class 9 'DOL target reached' fired (alertMask bit 8)"),
 )
 RECORD_BY_NAME = {f.name: f for f in RECORD_FIELDS}
+
+#: ARCH §13.6 as amended by R-106: the 14 data-window plots in their order (DOL side first). The plots dict of a run
+#: holds these first, then the probe fields ("_p ...") in record order.
+DW14 = ("dolSide", "tgtUp", "tgtDn", "dUp", "dDn", "dsUp", "dsDn", "reachUp", "reachDn", "rangeQ10", "rangeQ90",
+        "covHat", "volPct", "k4On")
+#: the record-only legacy fields of R-106 (rows 1, 2, 11, 12, 17)
+LEGACY_R106 = ("sgState", "markEvt", "stop", "crrP", "reasonCode")
+
+
+def plot_fields(fields: Sequence[RecField] = RECORD_FIELDS) -> List[RecField]:
+    """The plot fields in output order: DW14, then every other plot field (probe) in record order."""
+    by = {f.name: f for f in fields if f.plot}
+    head = [by[n] for n in DW14 if n in by]
+    return head + [f for f in fields if f.plot and f.name not in DW14]
 
 
 def _step_index(step: str) -> int:
@@ -862,7 +995,8 @@ def build_context(candles: Any, scenario: Optional[Dict[str, Any]] = None, confi
                          f"{', '.join(SESS_TEMPLATES)}")
     tpl = default_template(sym, tf_sec) if inp.sessTemplate == "Auto" else rho_key(
         SESS_TEMPLATES[inp.sessTemplate], tf_sec)
-    hc = derive_constants(H, tf_sec, RHO_TPL[tpl], inp.wCal)
+    w_mode, w_in = w_cal_setting(inp)                      # ⑪ Auto / Custom (ARCH §20.2 R-113)
+    hc = derive_constants(H, tf_sec, RHO_TPL[tpl], w_in, w_mode)
     if a["closeTime"] is not None:
         ct = a["closeTime"]
     elif tf_sec >= MONTH_SEC:
@@ -1192,7 +1326,7 @@ class Engine:
             if g is not None:
                 self._log(ctx.n - 1, "end", "M26", "audit_m26")
                 self.audit = dict(g(ctx, self.es))
-        plots = {f.title: self.rec[f.name] for f in self.fields if f.plot}
+        plots = {f.title: self.rec[f.name] for f in plot_fields(self.fields)}
         return {"plots": plots, "alerts": self.alerts, "drawings": drawings, "records": self.rec,
                 "meta": self.meta()}
 
