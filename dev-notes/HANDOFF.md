@@ -341,6 +341,10 @@ Read this first if you are a new session picking up the work. Everything needed 
         - P6 prep wglnq37aa (wf_1fce8cb4-73e).
       - Deferred P6 gap G8 (VP-D analyser, vpd/): run it after P6 prep finishes. Its full task text is in that run's result.
       - Check-in re-armed for about 09:28 UTC.
+      - 2026-12-18 ~08:30: S16 RULINGS DONE (wpk01l942).
+        - R-122..R-141 settle Q1-Q20 (a405231): the exact alert texts, keys, the 26-title probe, and the provisional/condition messages. The S16 card holds them; the ref is aligned (63 tests pass).
+        - Verifier: pass_with_fixes, 4 document fixes (8a90ab3). The S12 card is unchanged and the VP hash is OK.
+        - PENDING (low priority, fold into the Phase 6 VP-owner pass): a DEV entry after DEV-72 with the verifier's VP clarifications (VP-H3 (d) etc.; no rule or threshold change). Text is in the wf_0f6222ad-cb6 journal (verify result, vp_routes).
       - USER PREFERENCE (2026-12-17 ~19:10, standing): "max effort ... not consume so much tokens ... same effort". This means:
         - Keep the build's own brief→writer→reviewer(→fixer) chain, and keep a verify+fix pass only for substantive or blocking work.
         - NO extra re-verification rounds for minor findings; let the next step's brief/review catch them.
