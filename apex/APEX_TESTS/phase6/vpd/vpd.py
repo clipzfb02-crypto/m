@@ -7,8 +7,10 @@
     APEX_VPD_DUMPS=RUN1.json.gz:RUN2.json.gz $PY -I .../vpd.py --out OUT.json        # the runner slot (no --dumps)
 
 Inputs are SUT-R runs written by `ref/tests/run_plain.py --dump PATH` (records + meta + the run's OHLC; the
-start-point checker's format, `tools/start_point_check.sutr_dump`) or `--stream-dir DIR` (records only: manifest.json
-plus one pickle per field; no OHLC and no meta, so every family that needs prices reads NOT COMPUTABLE for it).
+start-point checker's format, `tools/start_point_check.sutr_dump`; plus the vpd export under the key `vpdx`, on by
+default with --dump) or `--stream-dir DIR` (manifest.json plus one pickle per field; with the export on, the default,
+also meta.json, ohlc.json.gz and vpdx.json + vpdx_*.pkl; an older stream dir has no OHLC and no meta, so every
+family that needs prices reads NOT COMPUTABLE for it).
 One dump = one (dataset, TF, H, inputs) run. H in {20, 60, 120} needs one run per H.
 
 Plan text implemented (apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md, frozen head + DEV entries):
@@ -20,6 +22,7 @@ Plan text implemented (apex/APEX_KNOWLEDGE_BASE/33_VALIDATION/VALIDATION_PLAN.md
   §5 items 4 and 8 (every interval uses max(bootstrap SE, HAC SE); every rate with n and an interval; every null
   with its MDE). DEV-56 (R-106, DOL only): no BUY/SELL, marker, cost or trade family is computed here.
 - A family whose input field SUT-R does not emit reads "NOT COMPUTABLE (field missing: ...)": nothing is guessed.
+  VP-D2, D3, D6, D7, D12, §3.7 O5 and the CRPS need SUT-R's vpd export (ref/sutr_vpdx.py; run_plain --vpdx).
 
 Exit status (runner plug-in contract, runner/README.md): 0 = every pass-rule family (P6-F1, VP-D1, VP-D4) PASS;
 1 = any FAIL; 3 = NOT RUN (no dumps, dry run, or a pass-rule family not computable); 4 = input error. The --out JSON
@@ -72,16 +75,9 @@ CONE_NONE, CONE_U0, CONE_PROV, CONE_NORMAL = 0, 1, 2, 3    # sutr_types.ConeStat
 VSTATE_WARMUP = -1                                          # sutr_types.vstate_code
 PRIOR_NONE, PRIOR_RESEARCH = 0, 1                           # sutr_types.PriorCell
 
-# What the families that read NOT COMPUTABLE would need (README "Fields SUT-R does not emit").
-MISSING_PROBES = ("per-probe O5 records (issue bar, side, OE50 bucket, level or d, p_prior, p_disp, outcome y); "
-                  "SUT-R M21 exports only per-bar aggregates (qH/qS/qE, sH/sS/sE, calN/calK/calS/calV/calDeff/calG)")
-MISSING_LIFE = ("per-object lifecycle events (M06 LifeEvent: key, side, from/to state, label) for every pool object; "
-                "lifeEvUp/lifeEvDn carry one event code per side per bar; E6's range table is not encoded here")
-MISSING_SESS = ("session highs/lows per session, their EXACT/APPROX flag and r7From (DEV-63); the record has only "
-                "sessIn")
-MISSING_FT = ("the first-touch triple Pi(a,b;H), Pi(b,a;H), N and P_up per bar (M17 computes them on the last "
-              "confirmed bar only, M17LastX / Debug)")
-MISSING_RING = "the M20 ring values per bar (only q10H/q50H/q90H, nH0..nH2 and nEffH are exported)"
+# VP-D2, D3, D6, D7, D12, §3.7 O5 and the O6 CRPS read SUT-R's vpd export (section 6b; ref/sutr_vpdx.py): per-probe O5
+# rows, per-object M06 rows, session levels with EXACT/APPROX and r7From, the per-bar first-touch triple and the M20
+# k = H ring push log. A run without it reads NOT COMPUTABLE for those families (MISSING_VPDX), nothing is guessed.
 
 
 # =====================================================================================================================
@@ -133,11 +129,18 @@ class Run:
     """One SUT-R run: records (field -> list), meta, OHLC (or None for a stream dir)."""
 
     def __init__(self, name: str, path: str, records: Dict[str, Sequence[Any]], meta: Dict[str, Any],
-                 ohlc: Optional[Dict[str, Sequence[Any]]], kind: str, sha256: str = ""):
+                 ohlc: Optional[Dict[str, Sequence[Any]]], kind: str, sha256: str = "",
+                 vpdx: Optional[Dict[str, Any]] = None):
         self.name, self.path, self.kind, self.sha256 = name, path, kind, sha256
         self.raw, self.meta = records, dict(meta or {})
         self.n = len(next(iter(records.values()))) if records else 0
         self._cache: Dict[str, np.ndarray] = {}
+        self.vpdx = vpdx                     # SUT-R's vpd export (ref/sutr_vpdx.py), or None
+        self._vx: Dict[str, Any] = {}
+        if vpdx is not None:
+            for f, v in (vpdx.get("bars") or {}).items():
+                if len(v) != self.n:
+                    raise InputError(f"{path}: vpdx bar field {f} holds {len(v)} values, records {self.n}")
         self.ohlc = None
         if ohlc is not None:
             self.ohlc = {k: np.asarray(ohlc[k], dtype=float if k != "time" else np.int64)
@@ -191,11 +194,38 @@ class Run:
             return self.f("engine") > 0
         return np.ones(self.n, dtype=bool)
 
+    # -- the vpd export (sutr_vpdx) ---------------------------------------------------------------------------
+    def vx_meta(self) -> Dict[str, Any]:
+        return dict((self.vpdx or {}).get("meta") or {})
+
+    def vx_table(self, name: str) -> Optional[Dict[str, np.ndarray]]:
+        """A vpdx table as columns (numbers -> float arrays with None as nan; strings -> object arrays)."""
+        key = "tab:" + name
+        if key not in self._vx:
+            t = ((self.vpdx or {}).get("tables") or {}).get(name)
+            if t is None:
+                return None
+            rows = list(t["rows"])
+            self._vx[key] = {f: _col([r[j] for r in rows]) for j, f in enumerate(t["fields"])}
+        return self._vx[key]
+
+    def vx_bar(self, name: str) -> Optional[list]:
+        """A vpdx per-bar field as a list of length n (None off engine bars), or None when absent."""
+        b = ((self.vpdx or {}).get("bars") or {}).get(name)
+        return None if b is None else list(b)
+
+    def vx_barf(self, name: str) -> np.ndarray:
+        key = "bar:" + name
+        if key not in self._vx:
+            self._vx[key] = np.array([np.nan if x is None else float(x) for x in self.vx_bar(name)], dtype=float)
+        return self._vx[key]
+
     def header(self) -> Dict[str, Any]:
-        keep = ("symbol", "tf", "H", "mode", "n", "firstTime", "sutr_version", "dsCount", "skip")
+        keep = ("symbol", "tf", "H", "mode", "n", "firstTime", "sutr_version", "dsCount", "skip", "m17_prior_cell")
         h = {k: self.meta.get(k) for k in keep if k in self.meta}
         h.update({"name": self.name, "path": self.path, "kind": self.kind, "sha256": self.sha256, "bars": self.n,
-                  "levelLearner": (self.meta.get("inputs") or {}).get("levelLearner")})
+                  "levelLearner": (self.meta.get("inputs") or {}).get("levelLearner"),
+                  "vpdx": None if self.vpdx is None else (self.vx_meta().get("version") or "?")})
         if self.ohlc is not None and self.n:
             h["first_bar_utc"] = _utc(self.ohlc["time"][0])
             h["last_bar_utc"] = _utc(self.ohlc["time"][-1])
@@ -203,30 +233,66 @@ class Run:
         return h
 
 
+def _col(vals: Sequence[Any]) -> np.ndarray:
+    if all(v is None or isinstance(v, (int, float)) for v in vals):
+        return np.array([np.nan if v is None else float(v) for v in vals], dtype=float)
+    out = np.empty(len(vals), dtype=object)
+    out[:] = list(vals)
+    return out
+
+
 def _utc(ms) -> str:
     return datetime.datetime.fromtimestamp(int(ms) / 1000.0, tz=datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
-def _read_stream_dir(path: str) -> Tuple[Dict[str, list], Dict[str, Any]]:
+def _read_pickles(fp: str, n: int) -> list:
+    vals: list = []
+    if os.path.exists(fp):
+        with open(fp, "rb") as fh:
+            while True:
+                try:
+                    vals.extend(pickle.load(fh))
+                except EOFError:
+                    break
+    if len(vals) != int(n):
+        raise InputError(f"{fp}: {len(vals)} values, the manifest says {n}")
+    return vals
+
+
+def _read_stream_dir(path: str) -> Tuple[Dict[str, list], Dict[str, Any], Optional[Dict[str, list]],
+                                         Optional[Dict[str, Any]]]:
     """run_plain.py --stream-dir layout: manifest.json {fields: [{name, file, n}], plots, chunk, sutr_version} and one
-    file per field holding pickled chunks (lists) appended in bar order (run_plain.StreamField)."""
+    file per field holding pickled chunks (lists) appended in bar order (run_plain.StreamField). A directory written
+    with the vpd export (run_plain --vpdx, the default with --stream-dir) also holds meta.json (the dump's meta keys),
+    ohlc.json.gz (the run's own bars) and vpdx.json + vpdx_*.pkl (sutr_vpdx); each is optional."""
     with open(os.path.join(path, "manifest.json")) as f:
         man = json.load(f)
     rec: Dict[str, list] = {}
     for x in man["fields"]:
-        vals: list = []
-        fp = os.path.join(path, x["file"])
-        if os.path.exists(fp):
-            with open(fp, "rb") as fh:
-                while True:
-                    try:
-                        vals.extend(pickle.load(fh))
-                    except EOFError:
-                        break
-        if len(vals) != int(x["n"]):
-            raise InputError(f"{fp}: {len(vals)} values, manifest says {x['n']}")
-        rec[x["name"]] = vals
-    return rec, {"sutr_version": man.get("sutr_version")}
+        rec[x["name"]] = _read_pickles(os.path.join(path, x["file"]), int(x["n"]))
+    meta: Dict[str, Any] = {"sutr_version": man.get("sutr_version")}
+    mp = os.path.join(path, "meta.json")
+    if os.path.isfile(mp):
+        with open(mp) as f:
+            meta.update(json.load(f))
+    ohlc = None
+    op_ = os.path.join(path, "ohlc.json.gz")
+    if os.path.isfile(op_):
+        with gzip.open(op_, "rt", encoding="utf-8") as f:
+            ohlc = json.load(f)
+    vx = None
+    vp = os.path.join(path, "vpdx.json")
+    if os.path.isfile(vp):
+        with open(vp) as f:
+            vm = json.load(f)
+        bars = {k: _read_pickles(os.path.join(path, x["file"]), int(x["n"])) for k, x in vm["bars"].items()}
+        tables = {}
+        for k, x in vm["tables"].items():
+            rows = x["rows"] if "rows" in x else _read_pickles(os.path.join(path, x["file"]), int(x["n"]))
+            tables[k] = {"fields": x["fields"], "rows": rows}
+        vx = {"meta": vm["meta"], "bars": bars, "tables": tables}
+        meta.setdefault("m17_prior_cell", (vm.get("meta") or {}).get("m17_prior_cell"))
+    return rec, meta, ohlc, vx
 
 
 def load_run(path: str) -> Run:
@@ -234,8 +300,8 @@ def load_run(path: str) -> Run:
     if os.path.isdir(path):
         if not os.path.isfile(os.path.join(path, "manifest.json")):
             raise InputError(f"{path}: a directory without manifest.json (not a --stream-dir run)")
-        rec, meta = _read_stream_dir(path)
-        return Run(os.path.basename(os.path.normpath(path)), path, rec, meta, None, "stream-dir", _sha256(path))
+        rec, meta, ohlc, vx = _read_stream_dir(path)
+        return Run(os.path.basename(os.path.normpath(path)), path, rec, meta, ohlc, "stream-dir", _sha256(path), vx)
     op = gzip.open if path.endswith(".gz") else open
     with op(path, "rt", encoding="utf-8") as fh:
         d = json.load(fh)
@@ -247,7 +313,7 @@ def load_run(path: str) -> Run:
 def run_from_dict(d: Dict[str, Any], path: str = "<memory>", sha: str = "") -> Run:
     meta = d.get("meta") or {}
     tag = f"{meta.get('symbol', '?')}_{meta.get('tf', '?')}_H{meta.get('H', '?')}"
-    return Run(tag, path, d["records"], meta, d.get("ohlc"), "dump", sha)
+    return Run(tag, path, d["records"], meta, d.get("ohlc"), "dump", sha, d.get("vpdx"))
 
 
 def _unique_names(runs: List[Run]) -> None:
@@ -678,9 +744,8 @@ def family_vp_d4(runs: List[Run], flags: List[Dict[str, Any]]) -> Tuple[Dict[str
 def section37_o6(runs: List[Run], origins: Dict[str, Dict[str, np.ndarray]]) -> Dict[str, Any]:
     """§3.7 O6 interval coverage by H and tercile, and DEV-69 V-12 on non-overlapping origins (every H bars):
     Kupiec's POF LR against 0.20 and against 1 - 0.8c/(c + 1); Christoffersen's independence and conditional-coverage
-    LRs; CRPS (NOT RUN: the ring values are not exported)."""
-    out: Dict[str, Any] = {"coverage": [], "v12": [],
-                           "crps": f"{NOT_RUN} (field missing: {MISSING_RING}; DEV-69: NOT RUN for that dataset)"}
+    LRs. The CRPS (V-12's third item) is section37_crps, on the k = H rings replayed from the vpd export."""
+    out: Dict[str, Any] = {"coverage": [], "v12": []}
     for run in runs:
         o = origins.get(run.name)
         if o is None:
@@ -1055,22 +1120,801 @@ def family_vp_d10(runs: List[Run]) -> Dict[str, Any]:
     return res
 
 
-def not_computable_families() -> Dict[str, Dict[str, Any]]:
-    return {
-        "VP-D2": {"vp": "§3.5 VP-D2; DEV-69 V-9 (d >= 3 ATR bucket, CME 1h NONE cell by UTC hour and F-49 session, "
-                        "vState/g split); DEV-70 (D11)",
-                  "status": _nc([MISSING_PROBES]),
-                  "would_compute": "CITL, slope, ECE of p_prior on O5 probes per dataset / tercile / session; the "
-                                   "RESEARCH cell's CITL vs E3 B.7's ±4.3 pp band (vpdstats.prob_metrics on (p, y))"},
-        "VP-D3": {"vp": "§3.5 VP-D3; DEV-69 V-9 (per OE50 bucket, MATH F-49)", "status": _nc([MISSING_PROBES]),
-                  "would_compute": "log loss of p_disp vs p_prior on O5, per OE50 bucket"},
-        "VP-D6": {"vp": "§3.5 VP-D6 = DOL-P5 (DEV-67)", "status": _nc([MISSING_LIFE]),
-                  "would_compute": "shares rejected / reclaimed / accepted / consumed per TF vs E6's ranges"},
-        "VP-D7": {"vp": "§3.5 VP-D7; DEV-63", "status": _nc([MISSING_SESS]),
-                  "would_compute": "session H/L vs a reference; 0 errors at or after r7From; 0 EXACT bars before it"},
-        "VP-D12": {"vp": "§3.5 VP-D12; DEV-69 CR-2 (prequential sigma-scale arm)", "status": _nc([MISSING_FT]),
-                   "would_compute": "calibration of P_up against O2a and of 'neither within H'; the F-34(c_t) arm"},
-    }
+# =====================================================================================================================
+# 6b. Families on SUT-R's vpd export (ref/sutr_vpdx.py): VP-D2, VP-D3, VP-D6, VP-D7, VP-D12, §3.7 O5 and CRPS
+# =====================================================================================================================
+
+MISSING_VPDX = ("the SUT-R vpd export (dump key 'vpdx', or vpdx.json in a stream dir: ref/tests/run_plain.py "
+                "--vpdx on; ref/sutr_vpdx.py)")
+PROBE_KEPT, PROBE_LATE, PROBE_HOLE = 0, 1, 2                 # sutr_calibration STATUS_*
+DIST_EDGES = (1.0, 2.0, 3.0)                                 # DEV-69 V-9: d >= 3 ATR is its own bucket
+DIST_LABELS = ("d < 1", "1 <= d < 2", "2 <= d < 3", "d >= 3")
+E3_B7_BAND = (-0.043, 0.043)                                 # VP-D2: E3 B.7 leave-one-instrument-out CITL band
+SESSION_BUCKETS = OrderedDict([(0, "Asia"), (1, "London"), (2, "NY"), (3, "other")])   # MATH F-49 (sutr SB_*)
+SESSION_SRCS = (3, 4, 5, 9)                                  # sutr SRC_ASIA, SRC_LDN, SRC_NYAM, SRC_NYPM
+PERIOD_SRCS = (6, 7, 8)                                      # SRC_PD, SRC_PW, SRC_PM (M13 period levels)
+LIFE_ZONE_KINDS_DEFAULT = (2, 3, 4, 5)                       # FVG up/dn, OB up/dn (sutr_lifecycle.LIFE_ZONE_KINDS)
+#: E6 shares of all first trade-throughs of point pools, percent, per TF (APEX_DOL_SPECIFICATION §6.1; E6 Part D.2;
+#: the same table as sutr_lifecycle.E6_SHARES, copied so the analyser does not import the engine).
+E6_SHARES = {
+    "1h": {"gap": 1.2, "rejected": 50.9, "reclaimedK1": 13.9, "reclaimedK2": 5.7, "accepted": 28.3,
+           "failedBreakout": 12.9, "acceptedHeld": 15.4},
+    "15m": {"gap": 1.3, "rejected": 48.9, "reclaimedK1": 14.6, "reclaimedK2": 5.9, "accepted": 29.4,
+            "failedBreakout": 14.8, "acceptedHeld": 14.6},
+    "5m": {"gap": 1.1, "rejected": 48.5, "reclaimedK1": 14.7, "reclaimedK2": 6.3, "accepted": 29.4,
+           "failedBreakout": 15.1, "acceptedHeld": 14.3},
+}
+for _v in E6_SHARES.values():
+    _v["reclaimedAll"] = round(_v["reclaimedK1"] + _v["reclaimedK2"] + _v["failedBreakout"], 1)
+    _v["consumed"] = _v["acceptedHeld"]
+E6_KEYS = ("gap", "rejected", "reclaimedK1", "reclaimedK2", "accepted", "failedBreakout", "acceptedHeld",
+           "reclaimedAll", "consumed")
+E6_FLAG_KEYS = ("gap", "rejected", "reclaimedK1", "reclaimedK2", "accepted", "failedBreakout", "acceptedHeld")
+E6_TF = {60.0: "1h", 15.0: "15m", 5.0: "5m"}
+SIGMA1 = 0.625                                               # MATH F-34 per-bar sd in ATR14 units
+CR2_GRID = np.round(np.arange(50, 201) / 100.0, 2)           # CR-2 scale s, sigma = s * 0.625 (s = 1: F-34(0.625))
+CR2_MIN_RACES = 200                                          # DEV-69 CR-2: >= 200 resolved races before first use
+SPLIT_SIMS = 100                                             # ECE noise-floor streams per split cell
+
+
+def _vx_missing(run: Run, tables: Sequence[str] = (), bars: Sequence[str] = (), fields: Sequence[str] = (),
+                need_ohlc: bool = False) -> List[str]:
+    m = run.missing(fields, need_ohlc=need_ohlc)
+    if run.vpdx is None:
+        return m + [MISSING_VPDX]
+    for t in tables:
+        if run.vx_table(t) is None:
+            m.append(f"vpdx table '{t}'")
+    for b in bars:
+        if run.vx_bar(b) is None:
+            m.append(f"vpdx bar field '{b}'")
+    return m
+
+
+def _pm(p, y, w, B: int, seed: int, n_sim: int, slope_boot: int, min_n: int = 10) -> Dict[str, Any]:
+    p, y, w = np.asarray(p, float), np.asarray(y, float), np.asarray(w)
+    m = np.isfinite(p) & np.isfinite(y)
+    if int(m.sum()) < min_n:
+        return {"n": int(m.sum()), "status": f"{NOT_RUN} (fewer than {min_n} scored observations)"}
+    return VS.prob_metrics(p[m], y[m], w[m], B, seed, n_sim, slope_boot)
+
+
+def _mean_iv(x, w, B: int, seed: int) -> Dict[str, Any]:
+    """The §5 interval of a time-ordered mean: est +- 1.96 max(week-block bootstrap SE, HAC SE)."""
+    x = np.asarray(x, float)
+    wb = VS.WeekBoot(w, B, seed)
+    bd = wb.dist(lambda ix: float(x[ix].mean()) if ix.size else math.nan)
+    return VS.interval(float(x.mean()), float(np.std(bd, ddof=1)) if bd.size > 1 else math.nan, VS.se_hac_mean(x),
+                       bd, wb.G, x.size)
+
+
+def _log_loss(p, y) -> np.ndarray:
+    p = np.clip(np.asarray(p, float), 1e-6, 1 - 1e-6)
+    y = np.asarray(y, float)
+    return -(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# O5 probes (VP-D2, VP-D3, §3.7 O5)
+# ---------------------------------------------------------------------------------------------------------------------
+
+def probe_obs(run: Run) -> Dict[str, Any]:
+    """The kept O5 probes of a run (ARCH §10.2: status kept, y the engine's O5 label), in issue-bar order, with the
+    issue bar's vState, priorCell and k4On, the UTC hour, the week and the D11 flag. Also: the row counts and the O5
+    label re-derived from the dump's OHLC (VS.strict_reach on bars bar0+1 .. bar0+H) beside the engine's y."""
+    t = run.vx_table("probes")
+    st, y = t["status"], t["y"]
+    keep = (st == PROBE_KEPT) & np.isfinite(y)
+    idx = np.flatnonzero(keep)
+    idx = idx[np.argsort(t["bar0"][idx], kind="mergesort")]
+    o = {k: t[k][idx].astype(float) for k in ("bar", "bar0", "issueT", "side", "b", "P", "d", "pPrior", "pDisp", "g",
+                                               "s", "role", "y")}
+    vm = run.vx_meta().get("probes") or {}
+    cnt = {"rows": int(st.size), "kept": int(keep.sum()), "late": int(np.sum(st == PROBE_LATE)),
+           "hole": int(np.sum(st == PROBE_HOLE)), "pending_at_end": vm.get("pendingAtEnd"),
+           "issued": vm.get("issued")}
+    b0 = o["bar0"].astype(np.int64)
+    if b0.size and (b0.min() < 0 or b0.max() >= run.n):
+        return {"error": f"probe issue bar outside the run's {run.n} bars (bar0 {int(b0.min())}..{int(b0.max())})"}
+    tms = o["issueT"].astype(np.int64)
+    if run.time is not None and b0.size and np.any(run.time[b0] != tms):
+        return {"error": f"{int(np.sum(run.time[b0] != tms))} probes whose issue time is not the bar time of bar0"}
+    o["bar0"] = b0
+    o["week"] = VS.week_id(tms) if tms.size else np.zeros(0, np.int64)
+    o["hour"] = ((tms // 3600000) % 24).astype(int)
+    o["d11"] = tms >= D11_CUT_MS
+    for fld, key in (("vState", "vstate"), ("priorCell", "pc"), ("k4On", "k4")):
+        o[key] = run.f(fld)[b0] if fld in run.raw else np.full(b0.size, np.nan)
+    chk: Dict[str, Any] = {"note": "the engine's y vs the strict trade-through of P on the dump's bars bar0+1..bar0+H "
+                                   "(differences: exact-tie comparisons, tv9 vs raw, or a dump not of this run)"}
+    if run.ohlc is not None and run.H is not None and b0.size:
+        yc = VS.strict_reach(run.ohlc["high"], run.ohlc["low"], b0, o["P"], o["side"].astype(np.int64), int(run.H))
+        ok = np.isfinite(yc)
+        chk.update(checked=int(ok.sum()), mismatches=int(np.sum(yc[ok] != o["y"][ok])))
+    else:
+        chk["checked"] = 0
+    o["counts"], o["label_check"] = cnt, chk
+    return o
+
+
+def _cells(o: Dict[str, Any], sel: np.ndarray, spec: Sequence[Tuple[str, np.ndarray]], p: np.ndarray, B: int,
+           seed: int, n_sim: int) -> List[Dict[str, Any]]:
+    out = []
+    for lab, m in spec:
+        mm = sel & m
+        if not mm.any():
+            continue
+        r = _pm(p[mm], o["y"][mm], o["week"][mm], B, seed, n_sim, 0)
+        r["cell"] = lab
+        out.append(r)
+    return out
+
+
+def family_vp_d2(runs: List[Run], B: int, seed: int, n_sim: int, slope_boot: int,
+                 flags: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """§3.5 VP-D2 with DEV-69 V-9 and DEV-70 V-5: CITL, slope and ECE of p_prior on the kept O5 probes (the engine's
+    own y), per dataset, tercile g, session bucket s (F-49), distance bucket (d >= 3 its own), vState and g, the
+    RESEARCH cell and p0 (NONE) apart; on 1h runs the NONE-cell probes by UTC hour of origin and by session bucket.
+    The RESEARCH cell's CITL is set beside E3 B.7's +-4.3 pp band (BH flag, family VP-D2). D11 probes are apart."""
+    res: Dict[str, Any] = {"vp": "§3.5 VP-D2; DEV-69 V-9; DEV-70 V-5 (D11)", "datasets": [],
+                           "reference": {"E3_B7_citl_band": list(E3_B7_BAND)}}
+    ns = min(int(n_sim), SPLIT_SIMS)
+    pool: Dict[str, List[np.ndarray]] = {"p": [], "y": [], "w": []}
+    for run in runs:
+        miss = _vx_missing(run, tables=("probes",))
+        if miss:
+            res["datasets"].append({"dataset": run.name, "status": _nc(miss)})
+            continue
+        o = probe_obs(run)
+        if "error" in o:
+            res["datasets"].append({"dataset": run.name, "status": f"{NC} ({o['error']})"})
+            continue
+        main = ~o["d11"]
+        p = o["pPrior"]
+        row: Dict[str, Any] = {"dataset": run.name, "H": run.H, "probes": o["counts"], "label_check": o["label_check"],
+                               "outcome": "O5 (every probed candidate traded through within H; the engine's y)",
+                               "forecast": "p_prior (K3, frozen at issue)", "status": REPORTED}
+        row["overall"] = _pm(p[main], o["y"][main], o["week"][main], B, seed, n_sim, slope_boot)
+        gg = o["g"]
+        row["by_tercile"] = _cells(o, main, [(f"g = {g}", gg == g) for g in (0, 1, 2)] +
+                                   [("g na", ~np.isfinite(gg))], p, B, seed, ns)
+        row["by_session"] = _cells(o, main, [(nm, o["s"] == k) for k, nm in SESSION_BUCKETS.items()], p, B, seed, ns)
+        db = np.digitize(o["d"], DIST_EDGES)
+        row["by_distance"] = _cells(o, main, [(lab, db == j) for j, lab in enumerate(DIST_LABELS)], p, B, seed, ns)
+        vs = o["vstate"]
+        row["by_vstate"] = _cells(o, main, [(f"vState = {int(v)}", vs == v) for v in np.unique(vs[np.isfinite(vs)])] +
+                                  ([("vState na", ~np.isfinite(vs))] if (~np.isfinite(vs)).any() else []),
+                                  p, B, seed, ns)
+        pc = o["pc"]
+        row["by_prior_cell"] = _cells(o, main, [("RESEARCH", pc == PRIOR_RESEARCH), ("NONE (p0)", pc == PRIOR_NONE)],
+                                      p, B, seed, ns)
+        row["by_vstate_and_g"] = _cells(o, main, [(f"vState = {int(v)}, g = {g}", (vs == v) & (gg == g))
+                                                  for v in np.unique(vs[np.isfinite(vs)]) for g in (0, 1, 2)],
+                                        p, B, seed, ns)
+        if run.tf_min == 60.0:
+            none = main & (pc == PRIOR_NONE)
+            row["none_cell_1h"] = {
+                "by_utc_hour": _cells(o, none, [(f"{h:02d} UTC", o["hour"] == h) for h in range(24)], p, B, seed, ns),
+                "by_session": _cells(o, none, [(nm, o["s"] == k) for k, nm in SESSION_BUCKETS.items()], p, B, seed,
+                                     ns),
+                "note": "DEV-69 V-9 asks this on CME 1h (D1, D3 1h); it is computed on every 1h run. Whether clause "
+                        "(e') of the K4 gate keeps K4 off while an hour bias persists is not computed (README open "
+                        "interpretation 26)."}
+        rc = main & (pc == PRIOR_RESEARCH)
+        if rc.sum() >= 10:
+            r = _pm(p[rc], o["y"][rc], o["week"][rc], B, seed, ns, 0)
+            row["research_cell_vs_E3_B7"] = {"citl": r.get("citl"), "n": int(rc.sum()),
+                                             "band": list(E3_B7_BAND), "note": "reproduction check, no pass rule"}
+            if isinstance(r.get("citl"), dict):
+                flags.append({"family": "VP-D2", "dataset": run.name,
+                              "what": "RESEARCH-cell CITL of p_prior outside E3 B.7's ±4.3 pp band",
+                              "est": r["citl"]["est"], "se": r["citl"]["se"], "band": list(E3_B7_BAND),
+                              "blocks": r["citl"]["blocks"]})
+        row["d11"] = (_pm(p[~main], o["y"][~main], o["week"][~main], B, seed, ns, 0) if (~main).any() else
+                      {"status": f"{NOT_RUN} (no probe issued at or after 2026-12-17 00:00 UTC)"})
+        res["datasets"].append(row)
+        pool["p"].append(p[main])
+        pool["y"].append(o["y"][main])
+        pool["w"].append(o["week"][main])
+    if pool["p"]:
+        res["pooled"] = _pm(np.concatenate(pool["p"]), np.concatenate(pool["y"]), np.concatenate(pool["w"]), B, seed,
+                            n_sim, slope_boot)
+    res["status"] = _report_status(res["datasets"])
+    return res
+
+
+def family_vp_d3(runs: List[Run], B: int, seed: int) -> Dict[str, Any]:
+    """§3.5 VP-D3 with DEV-69 V-9: log loss of p_disp vs p_prior on the kept O5 probes; delta = LL(p_disp) -
+    LL(p_prior) per probe (negative: OE50 helps), overall and per OE50 bucket b (MATH F-49), with §5 intervals."""
+    res: Dict[str, Any] = {"vp": "§3.5 VP-D3; DEV-69 V-9 (per OE50 bucket)", "datasets": [],
+                           "reference": "E4: small gain without a validated surface; 0.3-1.3% cost with a good prior"}
+    pool: Dict[str, List[np.ndarray]] = {"d": [], "w": [], "b": [], "a": [], "c": []}
+    for run in runs:
+        miss = _vx_missing(run, tables=("probes",))
+        if miss:
+            res["datasets"].append({"dataset": run.name, "status": _nc(miss)})
+            continue
+        o = probe_obs(run)
+        if "error" in o:
+            res["datasets"].append({"dataset": run.name, "status": f"{NC} ({o['error']})"})
+            continue
+        m = ~o["d11"] & np.isfinite(o["pDisp"]) & np.isfinite(o["pPrior"])
+        if m.sum() < 10:
+            res["datasets"].append({"dataset": run.name, "status": f"{NOT_RUN} ({int(m.sum())} kept probes)"})
+            continue
+        la, lc = _log_loss(o["pPrior"][m], o["y"][m]), _log_loss(o["pDisp"][m], o["y"][m])
+        d, w, b = lc - la, o["week"][m], o["b"][m]
+        row: Dict[str, Any] = {"dataset": run.name, "H": run.H, "n": int(d.size), "log_loss_prior": float(la.mean()),
+                               "log_loss_disp": float(lc.mean()), "delta_disp_minus_prior": _mean_iv(d, w, B, seed),
+                               "by_bucket": [], "status": REPORTED}
+        for bb in np.unique(b[np.isfinite(b)]):
+            k = b == bb
+            if k.sum() < 10:
+                row["by_bucket"].append({"b": int(bb), "n": int(k.sum()), "status": f"{NOT_RUN} (fewer than 10)"})
+                continue
+            row["by_bucket"].append({"b": int(bb), "n": int(k.sum()), "log_loss_prior": float(la[k].mean()),
+                                     "log_loss_disp": float(lc[k].mean()),
+                                     "delta_disp_minus_prior": _mean_iv(d[k], w[k], B, seed)})
+        res["datasets"].append(row)
+        for key, v in (("d", d), ("w", w), ("b", b), ("a", la), ("c", lc)):
+            pool[key].append(v)
+    if pool["d"]:
+        D, W = np.concatenate(pool["d"]), np.concatenate(pool["w"])
+        res["pooled"] = {"n": int(D.size), "log_loss_prior": float(np.concatenate(pool["a"]).mean()),
+                         "log_loss_disp": float(np.concatenate(pool["c"]).mean()),
+                         "delta_disp_minus_prior": _mean_iv(D, W, B, seed),
+                         "note": "pooled in dataset order; the HAC SE treats the concatenation as one series"}
+    res["status"] = _report_status(res["datasets"])
+    return res
+
+
+def section37_o5(runs: List[Run], B: int, seed: int, n_sim: int, slope_boot: int,
+                 flags37: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """§3.7 O5 metrics: Brier, log loss, CITL, slope, ECE of p_prior (K3) and p_disp on the kept probes, per run and
+    pooled; p_disp also on the probes issued while K4 was on (k4On at the issue bar)."""
+    out: Dict[str, Any] = {"outcome": "O5 (ARCH §10.1)", "datasets": []}
+    pool: Dict[str, List[np.ndarray]] = {"pp": [], "pd": [], "y": [], "w": [], "k4": []}
+    for run in runs:
+        miss = _vx_missing(run, tables=("probes",))
+        if miss:
+            out["datasets"].append({"dataset": run.name, "status": _nc(miss)})
+            continue
+        o = probe_obs(run)
+        if "error" in o:
+            out["datasets"].append({"dataset": run.name, "status": f"{NC} ({o['error']})"})
+            continue
+        m = ~o["d11"]
+        row: Dict[str, Any] = {"dataset": run.name, "H": run.H, "status": REPORTED}
+        for key, lab in (("pPrior", "K3 p_prior"), ("pDisp", "p_disp (OE50 output)")):
+            row[lab] = _pm(o[key][m], o["y"][m], o["week"][m], B, seed, n_sim, slope_boot)
+            if isinstance(row[lab].get("citl"), dict):
+                flags37.append({"family": "S3.7 O5", "dataset": run.name, "what": f"{lab} CITL != 0 on O5",
+                                "est": row[lab]["citl"]["est"], "se": row[lab]["citl"]["se"], "band": [0.0, 0.0],
+                                "blocks": row[lab]["citl"]["blocks"]})
+        mk = m & (o["k4"] > 0)
+        row["p_disp, K4 on at issue"] = (_pm(o["pDisp"][mk], o["y"][mk], o["week"][mk], B, seed, n_sim, slope_boot)
+                                         if mk.sum() >= 10 else
+                                         {"status": f"{NOT_RUN} (K4 on at the issue of {int(mk.sum())} probes)"})
+        out["datasets"].append(row)
+        for key, src in (("pp", "pPrior"), ("pd", "pDisp"), ("y", "y"), ("w", "week"), ("k4", "k4")):
+            pool[key].append(o[src][m])
+    if pool["y"]:
+        Y, W = np.concatenate(pool["y"]), np.concatenate(pool["w"])
+        out["pooled"] = {lab: _pm(np.concatenate(pool[k]), Y, W, B, seed, n_sim, slope_boot)
+                         for k, lab in (("pp", "K3 p_prior"), ("pd", "p_disp"))}
+    out["status"] = _report_status(out["datasets"])
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# VP-D6: lifecycle shares (DOL-P5)
+# ---------------------------------------------------------------------------------------------------------------------
+
+def life_episodes(run: Run) -> Dict[str, Any]:
+    """First trade-through episodes of point pools from the per-object M06 rows (DOL §6.1; the rule of
+    sutr_lifecycle.lifecycle_shares, re-implemented): an episode starts at L6 (rejected) or L7 (pending 7b) and
+    follows its key through L8 (reclaimed at k = 1 / 2), L9 (accepted, pending 10), L10 (failed breakout), L11
+    (accepted-held) and HOLE (invalidated while watched). Rows of zone kinds are skipped unless they are watch rows."""
+    t = run.vx_table("life")
+    zone = set(int(x) for x in ((run.vx_meta().get("life") or {}).get("zoneKinds") or LIFE_ZONE_KINDS_DEFAULT))
+    eps: Dict[Tuple[int, int, int], Dict[str, Any]] = {}
+    order: List[Dict[str, Any]] = []
+    dup = 0
+    n = t["bar"].size
+    for i in range(n):
+        rule, obj, kind = str(t["rule"][i]), str(t["obj"][i]), int(t["kind"][i])
+        if obj != "watch" and kind in zone:
+            continue
+        key = (kind, int(t["keyTk"][i]), int(t["formT"][i]))
+        if rule in ("L6", "L7"):
+            if key in eps:
+                dup += 1
+            ep = {"gap": bool(t["gap"][i]), "state": "rejected" if rule == "L6" else "pending7b", "accepted": False,
+                  "bar": int(t["bar"][i])}
+            eps[key] = ep
+            order.append(ep)
+            continue
+        ep = eps.get(key)
+        if ep is None:
+            continue
+        if rule == "L8":
+            ep["state"] = "reclaimedK1" if t["k"][i] == 1 else "reclaimedK2"
+        elif rule == "L9":
+            ep["state"], ep["accepted"] = "pending10", True
+        elif rule == "L10":
+            ep["state"] = "failedBreakout"
+        elif rule == "L11":
+            ep["state"] = "acceptedHeld"
+        elif rule == "HOLE" and ep["state"] in ("pending7b", "pending10"):
+            ep["state"] = "invalidated"
+    ys: Dict[str, np.ndarray] = {}
+    gap = np.array([e["gap"] for e in order], dtype=bool)
+    stt = np.array([e["state"] for e in order], dtype=object)
+    acc = np.array([e["accepted"] for e in order], dtype=bool)
+    ng = ~gap
+    ys["gap"] = gap
+    for k in ("rejected", "reclaimedK1", "reclaimedK2", "failedBreakout", "acceptedHeld", "pending7b", "pending10",
+              "invalidated"):
+        ys[k] = ng & (stt == k)
+    ys["accepted"] = ng & acc
+    ys["reclaimedAll"] = ys["reclaimedK1"] | ys["reclaimedK2"] | ys["failedBreakout"]
+    ys["consumed"] = ys["acceptedHeld"]
+    return {"n": len(order), "bars": np.array([e["bar"] for e in order], dtype=np.int64), "y": ys, "dupSweep": dup,
+            "counts": {k: int(v.sum()) for k, v in ys.items()}}
+
+
+def family_vp_d6(runs: List[Run], B: int, seed: int, flags: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """§3.5 VP-D6 = DOL-P5 (DEV-67): the shares of DOL §6.1 per TF (share of all first trade-through episodes of
+    point pools, E6's denominator) with n and an interval, against E6's value at the TF and E6's cross-TF range."""
+    res: Dict[str, Any] = {"vp": "§3.5 VP-D6 = DOL-P5 (DEV-67)", "datasets": [], "reference": {"E6": E6_SHARES}}
+    for run in runs:
+        miss = _vx_missing(run, tables=("life",))
+        if miss:
+            res["datasets"].append({"dataset": run.name, "status": _nc(miss)})
+            continue
+        ep = life_episodes(run)
+        if ep["n"] == 0:
+            res["datasets"].append({"dataset": run.name, "status": f"{NOT_RUN} (no first trade-through episode)"})
+            continue
+        b = ep["bars"]
+        if b.size and b.max() >= run.n:
+            res["datasets"].append({"dataset": run.name, "status": f"{NC} (life row bar outside the run)"})
+            continue
+        weeks = VS.week_id(run.time[b]) if run.time is not None else np.full(b.size, -1, dtype=np.int64)
+        tfl = E6_TF.get(run.tf_min)
+        row: Dict[str, Any] = {"dataset": run.name, "tf_min": run.tf_min, "E6_tf": tfl, "episodes": ep["n"],
+                               "counts": ep["counts"], "dup_sweep": ep["dupSweep"], "shares": OrderedDict(),
+                               "status": REPORTED}
+        outside = []
+        for k in E6_KEYS:
+            rr = VS.rate_row(ep["y"][k].astype(float), weeks, B, seed)
+            col = [E6_SHARES[x][k] for x in E6_SHARES]
+            lo, hi = min(col), max(col)
+            pct = 100.0 * rr["rate"]
+            ins = lo <= pct <= hi
+            rr.update({"pct": pct, "e6_tf": E6_SHARES[tfl][k] if tfl else None, "e6_band_pct": [lo, hi],
+                       "inside_e6_band": ins, "diff_pp_vs_e6_tf": (pct - E6_SHARES[tfl][k]) if tfl else None})
+            row["shares"][k] = rr
+            if not ins:
+                outside.append(k)
+            if k in E6_FLAG_KEYS:
+                se = (rr.get("hac") or {}).get("se")
+                flags.append({"family": "VP-D6", "dataset": run.name, "what": f"{k} share outside E6's cross-TF range",
+                              "est": rr["rate"], "se": se, "band": [lo / 100.0, hi / 100.0],
+                              "blocks": (rr.get("hac") or {}).get("blocks")})
+        row["pass_rule_reading"] = ("inside E6's cross-TF range on every share" if not outside else
+                                    "outside E6's cross-TF range on " + ", ".join(outside) + ": the VP-D6 rule asks "
+                                    "for the difference to be explained by the candidate set (a written reading, "
+                                    "not automated here)")
+        res["datasets"].append(row)
+    res["status"] = _report_status(res["datasets"])
+    return res
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# VP-D7: sessions are exact (DEV-63)
+# ---------------------------------------------------------------------------------------------------------------------
+
+def _close(a: float, b: float, tol: float = 1e-9) -> bool:
+    return abs(a - b) <= tol * max(1.0, abs(b))
+
+
+def session_reference(run: Run, S: int, E: int) -> Dict[str, Any]:
+    """The reference H/L of the window [S, E): chart bars wholly inside give their own high/low; a chart bar that
+    straddles S or E gives the R7 intrabars of the export (tables.ltf, open time in [max(S, t0), min(E, t0 + tf)))
+    when the run shipped them, else the window is unverifiable."""
+    tm, hi, lo = run.ohlc["time"], run.ohlc["high"], run.ohlc["low"]
+    tf_ms = int(run.tfsec) * 1000
+    j0 = int(np.searchsorted(tm, S - tf_ms, side="right"))
+    j1 = int(np.searchsorted(tm, E, side="left"))
+    hs, ls = [], []
+    aligned, verifiable = True, True
+    ltf = run.vx_table("ltf")
+    for j in range(j0, j1):
+        t0 = int(tm[j])
+        if t0 >= S and t0 + tf_ms <= E:
+            hs.append(hi[j])
+            ls.append(lo[j])
+            continue
+        aligned = False
+        if ltf is None or ltf["time"].size == 0:
+            verifiable = False
+            continue
+        a0, a1 = max(S, t0), min(E, t0 + tf_ms)
+        q0, q1 = int(np.searchsorted(ltf["time"], a0, side="left")), int(np.searchsorted(ltf["time"], a1, side="left"))
+        if q1 <= q0:
+            verifiable = False
+            continue
+        hs.append(float(np.max(ltf["high"][q0:q1])))
+        ls.append(float(np.min(ltf["low"][q0:q1])))
+    if not hs:
+        verifiable = False
+    return {"aligned": aligned, "verifiable": verifiable, "high": max(hs) if hs else None,
+            "low": min(ls) if ls else None, "chart_bars": j1 - j0}
+
+
+def family_vp_d7(runs: List[Run]) -> Dict[str, Any]:
+    """§3.5 VP-D7 as amended by DEV-63: per run k, r7From and the share of bars before it; each session level M12
+    finalised (Asia, London, NY AM, NY PM) against a reference built from the dump's bars and the shipped R7
+    intrabars (session_reference); 0 errors at or after r7From (every window when k = 1), and before r7From no EXACT
+    level on a window that straddles a chart bar. A window that opens before the run's first engine bar is a partial
+    instance (the engine's session frame starts there): it is counted and listed apart, outside the checks (README
+    open interpretation 23). PD / PW / PM levels are checked the same way and reported apart."""
+    res: Dict[str, Any] = {"vp": "§3.5 VP-D7; DEV-63 (R-112)", "datasets": []}
+    for run in runs:
+        miss = _vx_missing(run, tables=("sessions",), need_ohlc=True)
+        if not miss and run.tfsec is None:
+            miss = ["tf (meta.tf)"]
+        if miss:
+            res["datasets"].append({"dataset": run.name, "status": _nc(miss)})
+            continue
+        sm = run.vx_meta().get("sessions") or {}
+        k, r7 = sm.get("k"), sm.get("r7From")
+        t = run.vx_table("sessions")
+        row: Dict[str, Any] = {"dataset": run.name, "tf_min": run.tf_min, "k": k, "ltfMin": sm.get("ltfMin"),
+                               "r7From": r7, "r7From_utc": _utc(r7) if r7 is not None else None,
+                               "intrabars_shipped": bool(sm.get("intrabarsShipped")), "note": sm.get("note")}
+        if k is None:
+            row["status"] = f"{NOT_RUN} (no session template on this chart: {sm.get('note') or 'k unknown'})"
+            res["datasets"].append(row)
+            continue
+        tm = run.time
+        row["share_bars_before_r7From"] = 0.0 if k == 1 else (1.0 if r7 is None else float(np.mean(tm < r7)))
+        fe = np.flatnonzero(run.engine_mask())
+        t_eng0 = int(tm[fe[0]]) if fe.size else int(tm[0])
+        partial: List[Dict[str, Any]] = []
+        sess = {"levels": 0, "exact": 0, "approx": 0, "aligned": 0, "nonaligned": 0, "in_coverage": 0,
+                "before_coverage": 0, "exact_before_r7From": 0, "exact_aligned_before_r7From": 0,
+                "exact_nonaligned_before_r7From": 0, "approx_in_coverage": 0, "verified_in_coverage": 0,
+                "unverifiable_in_coverage": 0, "errors_in_coverage": 0, "exact_errors_anywhere": 0}
+        per = {"levels": 0, "verified": 0, "errors": 0, "unverifiable": 0}
+        by_src: Dict[str, Dict[str, int]] = OrderedDict()
+        examples: List[Dict[str, Any]] = []
+        for i in range(t["src"].size):
+            src, S, E = int(t["src"][i]), int(t["startT"][i]), int(t["endT"][i])
+            H_, L_, ex = float(t["high"][i]), float(t["low"][i]), bool(t["exact"][i] > 0)
+            ref = session_reference(run, S, E)
+            ok = ref["verifiable"] and _close(H_, ref["high"]) and _close(L_, ref["low"])
+            if src in PERIOD_SRCS:
+                per["levels"] += 1
+                if not ref["verifiable"]:
+                    per["unverifiable"] += 1
+                else:
+                    per["verified"] += 1
+                    per["errors"] += int(not ok)
+                continue
+            if src not in SESSION_SRCS:
+                continue
+            if S < t_eng0:
+                partial.append({"src": src, "startT": S, "endT": E, "start_utc": _utc(S), "high": H_, "low": L_,
+                                "exact": ex, "ref_verifiable": ref["verifiable"], "ref_aligned": ref["aligned"],
+                                "matches_ref": bool(ok) if ref["verifiable"] else None})
+                continue
+            c = by_src.setdefault(str(src), {"levels": 0, "exact": 0, "errors_in_coverage": 0})
+            c["levels"] += 1
+            c["exact"] += int(ex)
+            sess["levels"] += 1
+            sess["exact" if ex else "approx"] += 1
+            sess["aligned" if ref["aligned"] else "nonaligned"] += 1
+            in_cov = k == 1 or (r7 is not None and S >= int(r7))
+            if in_cov:
+                sess["in_coverage"] += 1
+                sess["approx_in_coverage"] += int(not ex)
+                if ref["verifiable"]:
+                    sess["verified_in_coverage"] += 1
+                    if not ok:
+                        sess["errors_in_coverage"] += 1
+                        c["errors_in_coverage"] += 1
+                        if len(examples) < 5:
+                            examples.append({"src": src, "startT": S, "endT": E, "high": H_, "low": L_,
+                                             "ref_high": ref["high"], "ref_low": ref["low"], "exact": ex})
+                else:
+                    sess["unverifiable_in_coverage"] += 1
+            else:
+                sess["before_coverage"] += 1
+                if ex:
+                    sess["exact_before_r7From"] += 1
+                    sess["exact_aligned_before_r7From" if ref["aligned"] else "exact_nonaligned_before_r7From"] += 1
+            if ex and ref["verifiable"] and not ok:
+                sess["exact_errors_anywhere"] += 1
+        row.update({"sessions": sess, "by_src": by_src, "period_levels": per, "error_examples": examples,
+                    "partial_first_instances": {"n": len(partial), "exact": sum(1 for x in partial if x["exact"]),
+                                                "rows": partial[:5], "note": "window opens before the first engine "
+                                                "bar: outside the checks (open interpretation 23)"}})
+        bad = []
+        if sess["errors_in_coverage"]:
+            bad.append(f"{sess['errors_in_coverage']} session level(s) differ from the reference at or after r7From")
+        if sess["exact_nonaligned_before_r7From"]:
+            bad.append(f"{sess['exact_nonaligned_before_r7From']} EXACT level(s) on a straddled window before r7From")
+        if sess["exact_errors_anywhere"]:
+            bad.append(f"{sess['exact_errors_anywhere']} EXACT level(s) differ from the reference")
+        row["checks"] = {"zero_errors_from_r7From": sess["errors_in_coverage"] == 0,
+                         "no_exact_straddled_before_r7From": sess["exact_nonaligned_before_r7From"] == 0,
+                         "exact_levels_match_reference": sess["exact_errors_anywhere"] == 0,
+                         "dev59h_sentence": f"{NC} (the display text on those bars is not exported)"}
+        row["status"] = f"{FAIL} ({'; '.join(bad)})" if bad else REPORTED
+        res["datasets"].append(row)
+    sts = [str(r.get("status", "")) for r in res["datasets"]]
+    fails = [s for s in sts if s.startswith(FAIL)]
+    res["status"] = fails[0] if fails else _report_status(res["datasets"])
+    return res
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# VP-D12: first-touch geometry (O2a) and the CR-2 prequential sigma arm
+# ---------------------------------------------------------------------------------------------------------------------
+
+def race_pi_grid(a, b, H: float, s) -> np.ndarray:
+    """MATH F-34 Pi(a, b; H) (zero drift, v2 f_raceH term rule: nT = 400 when L/(pi s) sqrt(80/H) >= 400, else
+    max(12, ceil(.))), vectorised: a, b of shape (N,), s of shape (G,) -> (N, G). An independent implementation
+    (cross-checked against the engine's exported triple, the Phase 5 ref_s10_prior.race_pi)."""
+    A = np.asarray(a, float)[:, None]
+    Bv = np.asarray(b, float)[:, None]
+    Sg = np.asarray(s, float)[None, :]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        L = A + Bv
+        pinf = Bv / L
+        nX = L / (math.pi * Sg) * math.sqrt(80.0 / H)
+        nT = np.where(nX >= 400.0, 400, np.maximum(12, np.ceil(np.where(np.isfinite(nX), nX, 12))))
+        tail = np.zeros(np.broadcast_shapes(A.shape, Sg.shape))
+        for n in range(1, int(np.max(nT, initial=12)) + 1):
+            lam = 0.5 * (n * math.pi * Sg / L) ** 2
+            c = 2.0 / (n * math.pi) * (1.0 if n % 2 == 1 else -1.0) * np.sin(n * math.pi * Bv / L)
+            tail += np.where(n <= nT, c * np.exp(-lam * H), 0.0)
+        out = np.minimum(np.maximum(pinf - tail, 0.0), pinf)
+    out = np.where(A <= 0, 1.0, np.where(Bv <= 0, 0.0, out))
+    return np.where(np.isfinite(A) & np.isfinite(Bv), out, np.nan)
+
+
+def o2a_labels(high, low, t, up_px, dn_px, H: int) -> Tuple[np.ndarray, np.ndarray]:
+    """O2a (ARCH §10.1): for each origin t, the first bar of t+1 .. t+H whose high > T+ (up) or low < T- (down),
+    strict trade-through. Codes: 0 up first, 1 down first, 2 neither within H, 3 both on the same bar (tie), nan
+    censored (the window runs past the data before a barrier). Also the resolution bar (first barrier bar, or t + H)."""
+    hi, lo = np.asarray(high, float), np.asarray(low, float)
+    n = hi.size
+    t = np.asarray(t, np.int64)
+    U, D = np.asarray(up_px, float), np.asarray(dn_px, float)
+    code = np.full(t.size, np.nan)
+    rbar = np.full(t.size, -1, dtype=np.int64)
+    open_ = np.ones(t.size, dtype=bool)
+    for k in range(1, int(H) + 1):
+        j = t + k
+        act = open_ & (j < n)
+        if not act.any():
+            break
+        jj = j[act]
+        u, d = hi[jj] > U[act], lo[jj] < D[act]
+        hit = u | d
+        ix = np.flatnonzero(act)[hit]
+        code[ix] = np.where(u[hit] & d[hit], 3, np.where(u[hit], 0, 1))
+        rbar[ix] = jj[hit]
+        open_[ix] = False
+    nei = open_ & (t + H <= n - 1)
+    code[nei] = 2
+    rbar[nei] = t[nei] + H
+    return code, rbar
+
+
+def cr2_prequential(PU: np.ndarray, PD: np.ndarray, cls: np.ndarray, t: np.ndarray, rbar: np.ndarray,
+                    fit_ok: np.ndarray, min_races: int = CR2_MIN_RACES) -> np.ndarray:
+    """DEV-69 CR-2: at each origin t the grid index of the sigma scale that maximises the multinomial log-likelihood
+    (up first, down first, neither within H) of the races resolved before t (rbar < t; ties and censored races are
+    not fitted), expanding window, -1 while fewer than `min_races` are resolved. PU, PD: (N, G) race probabilities."""
+    N = t.size
+    out = np.full(N, -1, dtype=np.int64)
+    fi = np.flatnonzero(fit_ok)
+    if fi.size < min_races:
+        return out
+    o = fi[np.argsort(rbar[fi], kind="mergesort")]
+    c = cls[o].astype(int)
+    pu, pdn = PU[o], PD[o]
+    P = np.where(c[:, None] == 0, pu, np.where(c[:, None] == 1, pdn, 1.0 - pu - pdn))
+    ll = np.cumsum(np.log(np.clip(P, 1e-12, 1.0)), axis=0)
+    m = np.searchsorted(rbar[o], t, side="left")             # races resolved strictly before t
+    ok = m >= min_races
+    out[ok] = np.argmax(ll[m[ok] - 1], axis=1)
+    return out
+
+
+def family_vp_d12(runs: List[Run], B: int, seed: int, n_sim: int, slope_boot: int) -> Dict[str, Any]:
+    """§3.5 VP-D12 with DEV-69 CR-2: on every engine bar with both targets, the exported F-34 triple (Pi(a,b;H),
+    Pi(b,a;H), neither; P_up of races decided) against O2a labelled on the dump's bars; calibration of P_up on the
+    decided races (ties excluded) and of 'neither within H' on every uncensored race; the CR-2 arm F-34(sigma_t)
+    beside F-34(0.625) on the origins where sigma_t exists. Report only; never K4 in v1."""
+    res: Dict[str, Any] = {"vp": "§3.5 VP-D12; DEV-69 CR-2", "datasets": []}
+    need = ("ftA", "ftB", "ftPxUp", "ftPxDn", "ftUp", "ftDn", "ftNeither", "ftPUp")
+    for run in runs:
+        miss = _vx_missing(run, bars=need, need_ohlc=True)
+        if miss:
+            res["datasets"].append({"dataset": run.name, "status": _nc(miss)})
+            continue
+        H = int(run.H)
+        a, b = run.vx_barf("ftA"), run.vx_barf("ftB")
+        U, D = run.vx_barf("ftPxUp"), run.vx_barf("ftPxDn")
+        t = np.flatnonzero(np.isfinite(a) & np.isfinite(b) & np.isfinite(U) & np.isfinite(D))
+        if t.size < 10:
+            res["datasets"].append({"dataset": run.name, "status": f"{NOT_RUN} ({t.size} bars with both targets)"})
+            continue
+        code, rbar = o2a_labels(run.ohlc["high"], run.ohlc["low"], t, U[t], D[t], H)
+        wk = run.weeks[t]
+        eu, ed, en, ep = (run.vx_barf(f)[t] for f in ("ftUp", "ftDn", "ftNeither", "ftPUp"))
+        own = race_pi_grid(np.concatenate([a[t], b[t]]), np.concatenate([b[t], a[t]]), H, np.array([SIGMA1]))[:, 0]
+        ou, od = own[:t.size], own[t.size:]
+        unc = np.isfinite(code)
+        dec = unc & ((code == 0) | (code == 1))
+        row: Dict[str, Any] = {"dataset": run.name, "H": H, "races": int(t.size), "censored": int((~unc).sum()),
+                               "up_first": int(np.sum(code == 0)), "down_first": int(np.sum(code == 1)),
+                               "neither": int(np.sum(code == 2)), "ties_same_bar": int(np.sum(code == 3)),
+                               "formula_check": {"max_abs_diff_up": VS._f(np.nanmax(np.abs(ou - eu))),
+                                                 "max_abs_diff_dn": VS._f(np.nanmax(np.abs(od - ed))),
+                                                 "note": "vpd's own F-34 at sigma 0.625 vs the exported triple"},
+                               "status": REPORTED}
+        yu = (code == 0).astype(float)
+        yn = (code == 2).astype(float)
+        row["P_up (decided races, ties excluded)"] = _pm(ep[dec], yu[dec], wk[dec], B, seed, n_sim, slope_boot)
+        row["neither within H (uncensored races)"] = _pm(en[unc], yn[unc], wk[unc], B, seed, n_sim, slope_boot)
+        # CR-2: the prequential sigma arm
+        sig = CR2_GRID * SIGMA1
+        ti, ci, ri = t[unc], code[unc], rbar[unc]
+        PU = race_pi_grid(a[ti], b[ti], H, sig)
+        PD = race_pi_grid(b[ti], a[ti], H, sig)
+        gi = cr2_prequential(PU, PD, ci, ti, ri, ci != 3)
+        use = gi >= 0
+        cr2: Dict[str, Any] = {"grid": f"sigma = s x 0.625, s in [{CR2_GRID[0]}, {CR2_GRID[-1]}] step 0.01",
+                               "min_races": CR2_MIN_RACES, "origins_with_fit": int(use.sum())}
+        if use.sum() >= 10:
+            rows_ = np.flatnonzero(use)
+            pu_t, pd_t = PU[rows_, gi[rows_]], PD[rows_, gi[rows_]]
+            g0 = int(np.flatnonzero(CR2_GRID == 1.0)[0])
+            pu_0, pd_0 = PU[rows_, g0], PD[rows_, g0]
+            cc, ww = ci[rows_], run.weeks[ti[rows_]]
+            dd = (cc == 0) | (cc == 1)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                pup_t, pup_0 = pu_t / (pu_t + pd_t), pu_0 / (pu_0 + pd_0)
+            yy, yn2 = (cc == 0).astype(float), (cc == 2).astype(float)
+            st_ = sig[gi[rows_]]
+            cr2.update({
+                "sigma_t": {"first_use_bar": int(ti[rows_[0]]), "first": float(st_[0]), "last": float(st_[-1]),
+                            "min": float(st_.min()), "max": float(st_.max()), "mean": float(st_.mean())},
+                "P_up F-34(sigma_t)": _pm(pup_t[dd], yy[dd], ww[dd], B, seed, n_sim, slope_boot),
+                "P_up F-34(0.625)": _pm(pup_0[dd], yy[dd], ww[dd], B, seed, n_sim, slope_boot),
+                "neither F-34(sigma_t)": _pm(1.0 - pu_t - pd_t, yn2, ww, B, seed, n_sim, slope_boot),
+                "neither F-34(0.625)": _pm(1.0 - pu_0 - pd_0, yn2, ww, B, seed, n_sim, slope_boot)})
+        else:
+            cr2["status"] = f"{NOT_RUN} (fewer than {CR2_MIN_RACES} races resolved before every origin but " \
+                            f"{int(use.sum())})"
+        row["CR-2 arm"] = cr2
+        res["datasets"].append(row)
+    res["status"] = _report_status(res["datasets"])
+    return res
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# §3.7 O6 CRPS (DEV-69 V-12) from the replayed k = H rings
+# ---------------------------------------------------------------------------------------------------------------------
+
+def crps_sample(x_sorted: np.ndarray, y: float) -> float:
+    """CRPS of the empirical distribution of the sample x (sorted) at the outcome y:
+    mean|X - y| - 0.5 mean|X - X'| (Gneiting & Raftery 2007, eq. 21), with the pair term in O(m) from the order
+    statistics: mean|X - X'| = (2 / m^2) sum_i (2i - m - 1) x_(i)."""
+    x = np.asarray(x_sorted, float)
+    m = x.size
+    if m == 0:
+        return math.nan
+    i = np.arange(1, m + 1, dtype=float)
+    return float(np.mean(np.abs(x - y)) - np.sum((2 * i - m - 1) * x) / (m * m))
+
+
+def replay_rings(run: Run) -> Dict[str, Any]:
+    """The k = H rings R_{H,g} of every bar, replayed from the export's push log (m20PushG / m20PushZ: what the bar
+    pushed, FIFO of capacity meta.m20.W_g); yields per bar the ring sizes and, on request, the sorted contents."""
+    W = int((run.vx_meta().get("m20") or {}).get("W_g") or 33 * int(run.H))
+    G, Z = run.vx_bar("m20PushG"), run.vx_bar("m20PushZ")
+    return {"W": W, "G": G, "Z": Z}
+
+
+def _pushes(g: Any, z: Any) -> List[Tuple[int, float]]:
+    if g is None:
+        return []
+    if isinstance(g, (list, tuple)):
+        return [(int(a), float(b)) for a, b in zip(g, z)]
+    return [(int(g), float(z))]
+
+
+def section37_crps(runs: List[Run], origins: Dict[str, Dict[str, np.ndarray]], B: int, seed: int) -> Dict[str, Any]:
+    """DEV-69 V-12 CRPS: on the greedy non-overlapping cone origins (every >= H bars, as for Kupiec), the CRPS of
+    the current tercile's k = H ring (the replayed R_{H,g_t}) at z = (C_{t+H} - C_t)/A_t, beside the CRPS of the
+    pooled ring (the merge of the three tercile rings, ARCH §20.2 R-36), per dataset, H and tercile; and the replay
+    cross-check against the records (ring sizes vs nH0..nH2; Hazen q10/q90 vs q10H/q90H on NORMAL/PROVISIONAL bars)."""
+    out: Dict[str, Any] = {"vp": "§3.7 O6; DEV-69 V-12 (CRPS)", "datasets": []}
+    for run in runs:
+        miss = _vx_missing(run, bars=("m20PushG", "m20PushZ"), fields=CONE_FIELDS + ("nH0", "nH1", "nH2"),
+                           need_ohlc=True)
+        o = origins.get(run.name)
+        if not miss and o is None:
+            miss = ["cone origins (VP-D4 not computable for this run)"]
+        if miss:
+            out["datasets"].append({"dataset": run.name, "status": _nc(miss)})
+            continue
+        rp = replay_rings(run)
+        H, W = int(run.H), rp["W"]
+        t = o["t"]
+        keep, last = [], -10 ** 12
+        for i, ti in enumerate(t):
+            if ti >= last + H:
+                keep.append(i)
+                last = ti
+        keep = np.array(keep, dtype=int)
+        want = {int(t[i]): j for j, i in enumerate(keep)}
+        C, A, g = run.ohlc["close"], run.f("atr14"), run.f("terc")
+        nH = [run.f(f"nH{k}") for k in (0, 1, 2)]
+        st, q10, q90 = run.f("coneStatus"), run.f("q10H"), run.f("q90H")
+        eng = run.engine_mask()
+        rings = {k: deque(maxlen=W) for k in (0, 1, 2)}
+        size_mis = q_mis = checked = 0
+        cr_t, cr_p = np.full(keep.size, np.nan), np.full(keep.size, np.nan)
+        for i in range(run.n):
+            for gg, zz in _pushes(rp["G"][i], rp["Z"][i]):
+                rings[gg].append(zz)
+            if not eng[i]:
+                continue
+            for gg in (0, 1, 2):
+                if len(rings[gg]) != int(nH[gg][i]):
+                    size_mis += 1
+            gt = g[i]
+            if gt == gt and st[i] in (CONE_PROV, CONE_NORMAL) and np.isfinite(q10[i]):
+                srt = sorted(rings[int(gt)])
+                checked += 1
+                if srt and not (_close(VS.hazen(srt, 10), q10[i]) and _close(VS.hazen(srt, 90), q90[i])):
+                    q_mis += 1
+            j = want.get(i)
+            if j is not None:
+                y = (C[i + H] - C[i]) / A[i]
+                cr_t[j] = crps_sample(np.sort(np.fromiter(rings[int(gt)], float)), y)
+                cr_p[j] = crps_sample(np.sort(np.concatenate([np.fromiter(rings[k], float) for k in (0, 1, 2)])), y)
+        row: Dict[str, Any] = {"dataset": run.name, "H": H, "W_g": W, "origins": int(keep.size), "unit": "ATR14",
+                               "replay_check": {"size_mismatch_bars": size_mis, "quantile_mismatch_bars": q_mis,
+                                                "quantile_bars_checked": checked},
+                               "cells": [], "status": REPORTED}
+        if size_mis or q_mis:
+            row["status"] = f"{NC} (the replayed rings do not reproduce the records: {size_mis} size and {q_mis} " \
+                            "quantile mismatches)"
+            out["datasets"].append(row)
+            continue
+        wk = o["week"][keep]
+        for gsel in (0, 1, 2, "all"):
+            m = (o["terc"][keep] == gsel) if gsel != "all" else np.ones(keep.size, bool)
+            m &= np.isfinite(cr_t) & np.isfinite(cr_p)
+            if m.sum() < 2:
+                continue
+            row["cells"].append({"tercile": gsel, "origins": int(m.sum()),
+                                 "crps_tercile_ring": _mean_iv(cr_t[m], wk[m], B, seed),
+                                 "crps_pooled_ring": _mean_iv(cr_p[m], wk[m], B, seed),
+                                 "diff_tercile_minus_pooled": _mean_iv(cr_t[m] - cr_p[m], wk[m], B, seed),
+                                 "note": "report only, no pass rule (DEV-69 V-12); lower is better"})
+        out["datasets"].append(row)
+    out["status"] = _report_status(out["datasets"])
+    return out
 
 
 # =====================================================================================================================
@@ -1080,8 +1924,8 @@ def not_computable_families() -> Dict[str, Dict[str, Any]]:
 def section37(runs: List[Run], origins: Dict[str, Dict[str, np.ndarray]], B: int, seed: int, n_sim: int,
               slope_boot: int, flags37: List[Dict[str, Any]], all_runs: Optional[List[Run]] = None) -> Dict[str, Any]:
     res: Dict[str, Any] = {"vp": "§3.7 (forecast metrics + ablation; DEV-56: trade baselines out of scope); DEV-69 V-12",
-                           "o1": [], "o5": {"status": _nc([MISSING_PROBES])}, "path": [], "ablation": [],
-                           "not_computable": []}
+                           "o1": [], "o5": section37_o5(runs, B, seed, n_sim, slope_boot, flags37), "path": [],
+                           "ablation": [], "not_computable": []}
     pooled: Dict[str, List[np.ndarray]] = {"pp": [], "pd": [], "rch": [], "y": [], "w": [], "k4": []}
     for run in runs:
         miss = run.missing(TARGET_FIELDS + ("pPriorUp", "pPriorDn", "pDispUp", "pDispDn"), need_ohlc=True)
@@ -1134,13 +1978,18 @@ def section37(runs: List[Run], origins: Dict[str, Dict[str, np.ndarray]], B: int
             {"status": f"{NOT_RUN} (K4 on for {int(m.sum())} scored targets)"}
         res["o1_pooled"] = pr
     res["o6"] = section37_o6(runs, origins)
+    res["o6"]["crps"] = section37_crps(runs, origins, B, seed)
     res["ablation"] = ablation(all_runs if all_runs is not None else runs, B, seed)
-    parts = ["O5 metrics " + res["o5"]["status"], "O6 CRPS " + res["o6"]["crps"]]
+    abl_ok = any(a.get("status") == REPORTED for a in res["ablation"])
+    parts = [("O5 metrics", res["o5"]["status"]), ("O6 CRPS", res["o6"]["crps"]["status"]),
+             ("ablation", REPORTED if abl_ok else str(res["ablation"][0].get("status")))]
     if not pooled["y"]:
         res["status"] = res["not_computable"][0]["status"] if res["not_computable"] else f"{NOT_RUN} (no dataset)"
+    elif all(str(v).startswith(REPORTED) for _, v in parts) and not res["not_computable"]:
+        res["status"] = REPORTED
     else:
-        res["status"] = f"{NOT_RUN} (partial: O1, O6 coverage, V-12 LR tests, path and ablation reported; " + \
-                        "; ".join(parts) + ")"
+        res["status"] = f"{NOT_RUN} (partial: O1, O6 coverage, V-12 LR tests and path reported; " + \
+                        "; ".join(f"{k} {str(v)[:200]}" for k, v in parts) + ")"
     return res
 
 
@@ -1361,7 +2210,11 @@ def analyse(runs: List[Run], B: int = 2000, seed: int = 20261218, n_sim: int = 5
     rep["VP-D5"] = family_vp_d5(runs, B, seed, flags)
     rep["VP-D9"] = family_vp_d9(runs, B, seed)
     rep["VP-D10"] = family_vp_d10(runs)
-    rep.update(not_computable_families())
+    rep["VP-D2"] = family_vp_d2(runs, B, seed, n_sim, slope_boot, flags)
+    rep["VP-D3"] = family_vp_d3(runs, B, seed)
+    rep["VP-D6"] = family_vp_d6(runs, B, seed, flags)
+    rep["VP-D7"] = family_vp_d7(runs)
+    rep["VP-D12"] = family_vp_d12(runs, B, seed, n_sim, slope_boot)
     rep["S3.7"] = section37(runs, origins, B, seed, n_sim, slope_boot, flags37, all_runs)
     rep["run_roles"] = roles
     rep["bh_vpd"] = apply_bh(flags)
@@ -1369,15 +2222,21 @@ def analyse(runs: List[Run], B: int = 2000, seed: int = 20261218, n_sim: int = 5
     rep["S5"] = audit_s5(rep)
     other = ("VP-D2", "VP-D3", "VP-D5", "VP-D6", "VP-D7", "VP-D9", "VP-D10", "VP-D12")
     nc = [k for k in other if not str(rep[k]["status"]).startswith(REPORTED)]
+    fl = [k for k in other if str(rep[k]["status"]).startswith(FAIL)]
     fam = OrderedDict()
     for k in ("P6-F1", "VP-D1", "VP-D4"):
         fam[k] = {"status": _runner_status(rep[k]["status"]), "reason": str(rep[k]["status"])[:600]}
-    fam["VP-D-other"] = {"status": NOT_RUN if nc else PASS,
-                         "reason": ("report-only members; not complete: " + "; ".join(
+    fam["VP-D-other"] = {"status": FAIL if fl else (NOT_RUN if nc else PASS),
+                         "reason": ("a member with a pass rule fails: " + "; ".join(
+                             f"{k} {str(rep[k]['status'])[:200]}" for k in fl)) if fl else
+                         ("report-only members; not complete: " + "; ".join(
                              f"{k} {str(rep[k]['status'])[:120]}" for k in nc)) if nc else
-                         "report-only members all reported (no pass rule)"}
-    fam["S3.7-FORECAST"] = {"status": _runner_status(rep["S3.7"]["status"]),
-                            "reason": str(rep["S3.7"]["status"])[:600]}
+                         "members all reported; no member with a pass rule fails (VP-D7's checks found no error; "
+                         "its DEV-59 (h) sentence check is not computable; the rest have no pass rule)"}
+    s37 = str(rep["S3.7"]["status"])
+    fam["S3.7-FORECAST"] = {"status": PASS if s37 == REPORTED else _runner_status(s37),
+                            "reason": "report only (no pass rule): O1, O5, O6 coverage, V-12 LR tests, CRPS, path "
+                                      "and ablation all reported" if s37 == REPORTED else s37[:600]}
     fam["S5-PROTECT"] = {"status": _runner_status(rep["S5"]["status"]), "reason": str(rep["S5"]["status"])[:600]}
     rep["families"] = fam
     return rep
@@ -1485,6 +2344,7 @@ def markdown(rep: Dict[str, Any], header: Dict[str, Any]) -> str:
         L.append(f"D11: {d4.get('d11_status', 'rows above')}. Cap lift: "
                  + ("; ".join(f"{x['dataset']} H{x['H']}: {x['status']}" for x in d4["cap_lift"]) or "no capped cell"))
         L.append("")
+    L.extend(_md_vpdx(rep))
     for key, title in (("bh_vpd", "VP-D descriptive flags (BH q = 0.10)"), ("bh_s37", "§3.7 flags (BH q = 0.10)")):
         b = rep[key]
         if b["flags"]:
@@ -1497,6 +2357,103 @@ def markdown(rep: Dict[str, Any], header: Dict[str, Any]) -> str:
             L.append("")
     L.append("Full numbers: the JSON report beside this file.")
     return "\n".join(L) + "\n"
+
+
+def _cal(m: Dict[str, Any]) -> str:
+    if not isinstance(m, dict) or "citl" not in m:
+        return (m or {}).get("status", "—") if isinstance(m, dict) else "—"
+    c = m["citl"]
+    sl = (m.get("slope") or {}).get("est")
+    return (f"n {m['n']} · CITL {_p(c.get('est'), 4)} {_ci(c.get('ci'))} · slope {_p(sl)} · ECE {_p(m.get('ece'), 4)} "
+            f"(floor {_p(m.get('ece0'), 4)})")
+
+
+def _md_vpdx(rep: Dict[str, Any]) -> List[str]:
+    """Markdown rows of the families on the vpd export (VP-D2, D3, D6, D7, D12, §3.7 O5 and CRPS)."""
+    L: List[str] = []
+    d2 = rep.get("VP-D2") or {}
+    if any("overall" in d for d in d2.get("datasets", [])):
+        L += ["## VP-D2 (p_prior on O5 probes)", "| run | cell | calibration |", "|---|---|---|"]
+        for d in d2["datasets"]:
+            if "overall" not in d:
+                continue
+            L.append(f"| {d['dataset']} | all (main) | {_cal(d['overall'])} |")
+            for key in ("by_tercile", "by_session", "by_distance", "by_prior_cell"):
+                for c in d.get(key, []):
+                    L.append(f"| {d['dataset']} | {c['cell']} | {_cal(c)} |")
+        L.append("")
+    d3 = rep.get("VP-D3") or {}
+    if any("delta_disp_minus_prior" in d for d in d3.get("datasets", [])):
+        L += ["## VP-D3 (log loss p_disp − p_prior on O5; < 0: OE50 helps)", "| run | b | n | LL prior | LL disp | Δ [§5 CI] |",
+              "|---|---|---|---|---|---|"]
+        for d in d3["datasets"]:
+            if "delta_disp_minus_prior" not in d:
+                continue
+            x = d["delta_disp_minus_prior"]
+            L.append(f"| {d['dataset']} | all | {d['n']} | {_p(d['log_loss_prior'], 4)} | {_p(d['log_loss_disp'], 4)} | "
+                     f"{_p(x['est'], 4)} {_ci(x['ci'])} |")
+            for b in d["by_bucket"]:
+                x = b.get("delta_disp_minus_prior") or {}
+                L.append(f"| {d['dataset']} | {b['b']} | {b['n']} | {_p(b.get('log_loss_prior'), 4)} | "
+                         f"{_p(b.get('log_loss_disp'), 4)} | {_p(x.get('est'), 4)} {_ci(x.get('ci'))} |")
+        L.append("")
+    d6 = rep.get("VP-D6") or {}
+    if any("shares" in d for d in d6.get("datasets", [])):
+        L += ["## VP-D6 (DOL §6.1 shares vs E6)", "| run | TF | share | n | % [Wilson] | E6 at TF | E6 range | inside |",
+              "|---|---|---|---|---|---|---|---|"]
+        for d in d6["datasets"]:
+            for k, r in (d.get("shares") or {}).items():
+                ci = r.get("ci") or [None, None]
+                L.append(f"| {d['dataset']} | {d['E6_tf'] or '—'} | {k} | {r['n']} | {_p(r['pct'], 1)} "
+                         f"[{_p(None if ci[0] is None else 100 * ci[0], 1)}, {_p(None if ci[1] is None else 100 * ci[1], 1)}]"
+                         f" | {_p(r['e6_tf'], 1)} | {r['e6_band_pct'][0]}-{r['e6_band_pct'][1]} | {r['inside_e6_band']} |")
+        L.append("")
+    d7 = rep.get("VP-D7") or {}
+    if any("sessions" in d for d in d7.get("datasets", [])):
+        L += ["## VP-D7 (sessions; DEV-63)", "| run | k | r7From | bars before | levels | exact | errors ≥ r7From | "
+              "EXACT straddled before | status |", "|---|---|---|---|---|---|---|---|---|"]
+        for d in d7["datasets"]:
+            if "sessions" not in d:
+                continue
+            x = d["sessions"]
+            L.append(f"| {d['dataset']} | {d['k']} | {d.get('r7From_utc') or '—'} | {_p(d['share_bars_before_r7From'])} | "
+                     f"{x['levels']} | {x['exact']} | {x['errors_in_coverage']} | {x['exact_nonaligned_before_r7From']} | "
+                     f"{d['status']} |")
+        L.append("")
+    d12 = rep.get("VP-D12") or {}
+    if any("races" in d for d in d12.get("datasets", [])):
+        L += ["## VP-D12 (O2a; CR-2)", "| run | races | up / down / neither / tie / censored | P_up | neither | CR-2 σ_t |",
+              "|---|---|---|---|---|---|"]
+        for d in d12["datasets"]:
+            if "races" not in d:
+                continue
+            st = (d["CR-2 arm"].get("sigma_t") or {})
+            L.append(f"| {d['dataset']} | {d['races']} | {d['up_first']} / {d['down_first']} / {d['neither']} / "
+                     f"{d['ties_same_bar']} / {d['censored']} | {_cal(d['P_up (decided races, ties excluded)'])} | "
+                     f"{_cal(d['neither within H (uncensored races)'])} | "
+                     f"{_p(st.get('last')) if st else d['CR-2 arm'].get('status', '—')} |")
+        L.append("")
+    s37 = rep.get("S3.7") or {}
+    o5 = s37.get("o5") or {}
+    if any("K3 p_prior" in d for d in o5.get("datasets", [])):
+        L += ["## §3.7 O5", "| run | forecast | calibration |", "|---|---|---|"]
+        for d in o5["datasets"]:
+            for k in ("K3 p_prior", "p_disp (OE50 output)", "p_disp, K4 on at issue"):
+                if k in d:
+                    L.append(f"| {d['dataset']} | {k} | {_cal(d[k])} |")
+        L.append("")
+    cr = ((s37.get("o6") or {}).get("crps") or {})
+    if any(d.get("cells") for d in cr.get("datasets", [])):
+        L += ["## §3.7 O6 CRPS (V-12, non-overlapping origins; ATR units)",
+              "| run | H | terc | origins | CRPS tercile ring | CRPS pooled ring | Δ [§5 CI] |", "|---|---|---|---|---|---|---|"]
+        for d in cr["datasets"]:
+            for c in d.get("cells", []):
+                x = c["diff_tercile_minus_pooled"]
+                L.append(f"| {d['dataset']} | {d['H']} | {c['tercile']} | {c['origins']} | "
+                         f"{_p(c['crps_tercile_ring']['est'], 4)} | {_p(c['crps_pooled_ring']['est'], 4)} | "
+                         f"{_p(x['est'], 4)} {_ci(x['ci'])} |")
+        L.append("")
+    return L
 
 
 # =====================================================================================================================
@@ -1517,7 +2474,8 @@ def synthetic_dump(n: int = 3000, H: int = 20, seed: int = 1, walk: str = "coin"
                    ds_informative: bool = True, p_shift: float = 0.0, k4_from: int = 1500, cone_scale: float = 1.0,
                    start_ms: Optional[int] = None, symbol: str = "SYN", level_learner: str = "Auto",
                    vstate: Optional[np.ndarray] = None, cone_from_ring: bool = False,
-                   increments: Optional[np.ndarray] = None) -> Dict[str, Any]:
+                   increments: Optional[np.ndarray] = None, vpdx: bool = False, disp_shift: float = 0.0,
+                   sess_defects: bool = False, r7_bar: Optional[int] = None) -> Dict[str, Any]:
     """A SUT-R-shaped dump (meta, records, ohlc) of a synthetic stream with KNOWN answers (no SUT-R run, no data):
     - walk 'coin': closes a simple +-1 random walk (high = low = close); targets at C_t +- (m - 0.5), m in 1..8, so
       a strict trade-through within H happens iff the walk's max (min) reaches +-m, whose exact probability is
@@ -1527,7 +2485,9 @@ def synthetic_dump(n: int = 3000, H: int = 20, seed: int = 1, walk: str = "coin"
       Hazen q10/q90 of the rebuilt k = H ring (what SUT-R M20 shows), so P6-F1's ring cross-check holds;
     - increments: explicit per-bar close changes (e.g. a drift, for the P6-F1 'anchors only' case);
     - DS = 100 - 12 (m - 0.5) (monotone in distance) when ds_informative, else uniform noise;
-    - terc cycles in blocks of 200 bars from bar 513; status PROVISIONAL from 513, NORMAL once 25H windows exist."""
+    - terc cycles in blocks of 200 bars from bar 513; status PROVISIONAL from 513, NORMAL once 25H windows exist;
+    - vpdx: also the vpd export (synthetic_vpdx: probes, planted lifecycle episodes, session levels, first-touch
+      triple, M20 push log; disp_shift, sess_defects and r7_bar steer it)."""
     rng = np.random.default_rng(seed)
     t0 = start_ms if start_ms is not None else int(datetime.datetime(2025, 1, 6, tzinfo=datetime.timezone.utc)
                                                    .timestamp() * 1000)
@@ -1608,9 +2568,144 @@ def synthetic_dump(n: int = 3000, H: int = 20, seed: int = 1, walk: str = "coin"
     }
     meta = {"symbol": symbol, "tf": str(tf_min), "H": H, "n": n, "firstTime": int(time[0]), "mode": "BALANCED",
             "sutr_version": "synthetic", "inputs": {"levelLearner": level_learner}}
-    return {"meta": meta, "records": rec, "ohlc": {"time": time.tolist(), "open": close.tolist(),
-                                                   "high": close.tolist(), "low": close.tolist(),
-                                                   "close": close.tolist()}}
+    d = {"meta": meta, "records": rec, "ohlc": {"time": time.tolist(), "open": close.tolist(),
+                                                "high": close.tolist(), "low": close.tolist(),
+                                                "close": close.tolist()}}
+    if vpdx:
+        d["vpdx"] = synthetic_vpdx(d, mu, md, pu, pdn, terc, disp_shift=disp_shift, sess_defects=sess_defects,
+                                   r7_bar=r7_bar)
+        meta["m17_prior_cell"] = "arch"
+    return d
+
+
+#: The planted lifecycle episodes of synthetic_vpdx: (category, count); expected VP-D6 counts are these, with the
+#: zone-kind pool rows excluded and the zone-kind watch episode counted (reclaimedK1).
+SYN_LIFE = (("rejected", 50), ("reclaimedK1", 14), ("reclaimedK2", 6), ("failedBreakout", 13), ("acceptedHeld", 15),
+            ("gap", 2), ("pending7b", 3), ("invalidated", 1))
+
+
+def synthetic_vpdx(d: Dict[str, Any], mu: np.ndarray, md: np.ndarray, pu: np.ndarray, pdn: np.ndarray,
+                   terc: np.ndarray, disp_shift: float = 0.0, sess_defects: bool = False,
+                   r7_bar: Optional[int] = None) -> Dict[str, Any]:
+    """The vpd export (ref/sutr_vpdx.py layout) of a synthetic_dump stream, with known answers:
+    - probes: one per side per engine bar t in [13, n - H), the displayed targets (d = m - 0.5, P = C_t +- d) with
+      p_prior = the exact coin-walk reach probability (calibrated on walk 'coin'), p_disp = p_prior + disp_shift, y
+      the strict trade-through on bars t+1..t+H; every 97th probe is a HOLE discard and every 89th a late one;
+    - life: the SYN_LIFE episodes (L6 / L7 starts, L8 k = 1/2, L9 + L10 / L11, HOLE), plus 5 zone-kind pool rows
+      (excluded) and one zone-kind watch episode reclaimed at k = 1 (counted);
+    - sessions (60-minute charts): per day an aligned window 08:00-12:00 (src 4) and a straddled one 13:30-16:00
+      (src 5); r7From = the time of r7_bar (default n // 2), k = 2, R7 intrabars (two 30-minute rows per chart bar,
+      high = low = close) shipped from r7From; the straddled window is APPROX before r7From and EXACT after;
+      sess_defects plants one EXACT straddled level before r7From and one wrong high (+5) after it;
+    - bars: the F-34 triple at sigma 0.625 on a = d(T+), b = d(T-) (race_pi_grid), and the M20 push log of the k = H
+      ring (z = C_t - C_{t-H}, A = 1, into the tercile of t - H), the same rings synthetic_dump's cone uses."""
+    meta, rec, oh = d["meta"], d["records"], d["ohlc"]
+    n, H = int(meta["n"]), int(meta["H"])
+    time = np.asarray(oh["time"], dtype=np.int64)
+    close = np.asarray(oh["close"], dtype=float)
+    tf_min = int(meta["tf"])
+    edges = (0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0, 6.0)
+    hour = (time // 3600000) % 24
+    sbk = np.where(hour < 7, 0, np.where(hour < 13, 1, np.where(hour < 21, 2, 3)))
+    probes = []
+    k = 0
+    for t in range(13, n - H):
+        for side, m, p in ((1, mu[t], pu[t]), (-1, md[t], pdn[t])):
+            k += 1
+            dd = float(m - 0.5)
+            P = float(close[t] + side * dd)
+            w = close[t + 1:t + H + 1]
+            y = int(np.any(w > P)) if side > 0 else int(np.any(w < P))
+            st = 2 if k % 97 == 0 else (1 if k % 89 == 0 else 0)
+            g = None if not np.isfinite(terc[t]) else int(terc[t])
+            probes.append((t + H, t, int(time[t]), side, int(np.digitize(dd, edges)), 0, 1000 + k, int(time[t]), P, dd,
+                           float(p), float(np.clip(p + disp_shift, 0.001, 0.999)), g, int(sbk[t]), 1, st,
+                           y if st == 0 else None, 0 if st != 1 else 401))
+    life = []
+    j = 0
+
+    def ev(bar, kind, tk, rule, gap=0, kk=None, obj="pool"):
+        life.append((bar, kind, tk, tk, 1, obj, rule, 4, 5, 0, gap, kk, None, None, 0))
+    for cat, cnt in SYN_LIFE:
+        for _ in range(cnt):
+            b0, tk = 600 + 3 * j, 5000 + j
+            j += 1
+            if cat == "rejected":
+                ev(b0, 0, tk, "L6")
+            elif cat == "gap":
+                ev(b0, 0, tk, "L6", gap=1)
+            else:
+                ev(b0, 0, tk, "L7")
+                if cat in ("reclaimedK1", "reclaimedK2"):
+                    ev(b0 + 1, 0, tk, "L8", kk=1 if cat == "reclaimedK1" else 2)
+                elif cat in ("failedBreakout", "acceptedHeld"):
+                    ev(b0 + 1, 0, tk, "L9")
+                    ev(b0 + 2, 0, tk, "L10" if cat == "failedBreakout" else "L11")
+                elif cat == "invalidated":
+                    ev(b0 + 1, 0, tk, "HOLE")
+    for z in range(5):                                       # zone-kind pool rows: excluded
+        ev(1500 + z, 2, 9000 + z, "L6")
+    ev(1510, 3, 9100, "L7", obj="watch")                     # zone-kind watch episode: counted
+    ev(1511, 3, 9100, "L8", kk=1, obj="watch")
+    sessions, ltf = [], []
+    r7b = n // 2 if r7_bar is None else int(r7_bar)
+    r7 = int(time[r7b]) if tf_min == 60 else None
+    if tf_min == 60:
+        for j_ in range(r7b, n):
+            for h in (0, 1800000):
+                ltf.append((int(time[j_]) + h, float(close[j_]), float(close[j_])))
+        day0 = int(time[0]) // 86400000 * 86400000
+        planted_exact = planted_wrong = False
+        for dday in range(int((time[-1] - day0) // 86400000)):
+            base = day0 + dday * 86400000
+            for src, S, E in ((4, base + 8 * 3600000, base + 12 * 3600000),
+                              (5, base + 13 * 3600000 + 1800000, base + 16 * 3600000)):
+                fin = int(np.searchsorted(time, E, side="left"))
+                if fin >= n:
+                    continue
+                inside = (time >= S) & (time + 3600000 <= E)
+                strad = (time < E) & (time + 3600000 > S) & ~inside
+                after = S >= r7
+                hs = list(close[inside]) + list(close[strad])
+                if not hs:
+                    continue
+                hv, lv = float(max(hs)), float(min(hs))
+                ex = int(src == 4 or after)
+                if sess_defects and not planted_exact and src == 5 and not after:
+                    ex, planted_exact = 1, True
+                if sess_defects and not planted_wrong and src == 4 and after:
+                    hv, planted_wrong = hv + 5.0, True
+                sessions.append((fin, src, S, E, hv, lv, ex))
+    # bars: first-touch triple and the M20 push log
+    a_, b_ = mu - 0.5, md - 0.5
+    eng = np.asarray(rec["engine"]) > 0
+    tt = np.flatnonzero(eng)
+    up = race_pi_grid(a_[tt], b_[tt], H, np.array([SIGMA1]))[:, 0]
+    dn = race_pi_grid(b_[tt], a_[tt], H, np.array([SIGMA1]))[:, 0]
+    bars: Dict[str, list] = {f: [None] * n for f in ("ftA", "ftB", "ftPxUp", "ftPxDn", "ftUp", "ftDn", "ftNeither",
+                                                     "ftPUp", "m20PushG", "m20PushZ")}
+    for i, t in enumerate(tt):
+        bars["ftA"][t], bars["ftB"][t] = float(a_[t]), float(b_[t])
+        bars["ftPxUp"][t], bars["ftPxDn"][t] = float(close[t] + a_[t]), float(close[t] - b_[t])
+        bars["ftUp"][t], bars["ftDn"][t] = float(up[i]), float(dn[i])
+        bars["ftNeither"][t] = float(1.0 - up[i] - dn[i])
+        bars["ftPUp"][t] = float(up[i] / (up[i] + dn[i]))
+        s_ = t - H
+        if s_ >= 13 and np.isfinite(terc[s_]):
+            bars["m20PushG"][t], bars["m20PushZ"][t] = int(terc[s_]), float(close[t] - close[s_])
+    vm = {"version": "synthetic", "m17_prior_cell": "arch", "H": H, "tfSec": tf_min * 60,
+          "m20": {"W_g": 33 * H}, "probes": {"pendingAtEnd": 0, "issued": len(probes)},
+          "life": {"zoneKinds": [2, 3, 4, 5]},
+          "sessions": {"ltfMin": 30 if tf_min == 60 else tf_min, "k": 2 if tf_min == 60 else 1, "r7From": r7,
+                       "intrabarsShipped": bool(ltf), "note": "synthetic"}}
+    tables = {"probes": {"fields": ["bar", "bar0", "issueT", "side", "b", "kind", "keyTk", "formT", "P", "d", "pPrior",
+                                    "pDisp", "g", "s", "role", "status", "y", "lag"], "rows": probes},
+              "life": {"fields": ["bar", "kind", "keyTk", "formT", "side", "obj", "rule", "fromSt", "toSt", "label",
+                                  "gap", "k", "j", "pen", "wasBest"], "rows": life},
+              "sessions": {"fields": ["bar", "src", "startT", "endT", "high", "low", "exact"], "rows": sessions}}
+    if ltf:
+        tables["ltf"] = {"fields": ["time", "high", "low"], "rows": ltf}
+    return {"meta": vm, "bars": bars, "tables": tables}
 
 
 # =====================================================================================================================

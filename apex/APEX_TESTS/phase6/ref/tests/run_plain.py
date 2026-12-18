@@ -41,6 +41,13 @@ them again). `--since YYYY-MM-DD` keeps the rows from that UTC date on (before -
 run's own OHLC from the loaded window; tools/README.md). It only writes the file: the checker is never run here, and
 on real data a full-run dump and a later-start dump are inputs of P6-S1 / VP-R3, run only in Phase 6.
 
+`--vpdx auto|on|off` (default auto = on with --dump or --stream-dir) adds the VP-D analyser's exports
+(sutr_vpdx: per-probe O5 records, per-object M06 lifecycle events, session levels with EXACT/APPROX and r7From, the
+per-bar first-touch triple, the M20 k = H ring push log, the m17_prior_cell arm) as a separate key: `vpdx` in the
+dump, `vpdx.json` + `vpdx_*.pkl` in a stream directory, which also gets `meta.json` and `ohlc.json.gz`. The records
+and the digest are byte-identical with and without it (README "vpd exports"); the summary's "vpdx" holds its row
+counts only (no outcome or statistic is printed).
+
 `--prior none` sets the SUT-R scenario switch `m17_prior_cell = "none"` (the NONE cell p0 on every bar, an ablation
 switch for VALIDATION_PLAN §2 "prior with vs without ..."; the default "arch" is ARCH §8.2's cell).
 """
@@ -67,6 +74,7 @@ for p in (P5, REF):
 
 import refcommon as rc  # noqa: E402
 import sutr_engine as E  # noqa: E402
+import sutr_vpdx as VX  # noqa: E402
 
 TF_OF_SUFFIX = {"1m": "1", "5m": "5", "15m": "15", "1h": "60", "4h": "240", "1D": "D", "1W": "W"}
 SIZE_FIELDS = ("nPool", "nReg", "nPark", "nWatch", "nRegions", "nFvg", "nIfvg", "nPending", "nOpen")
@@ -273,6 +281,83 @@ class StreamEngine(OpsEngine):
             json.dump(man, f, indent=1)
 
 
+class VpdxOpsEngine(VX.VpdxMixin, OpsEngine):
+    """OpsEngine plus the vpd exports (out["vpdx"]); records unchanged."""
+
+
+class VpdxStreamEngine(VX.VpdxMixin, StreamEngine):
+    """StreamEngine plus the vpd exports, streamed to vpdx_*.pkl in the same directory; finish() also writes
+    vpdx.json (the export's meta and file list)."""
+
+    def __init__(self, ctx, stream_dir: str, chunk: int = STREAM_CHUNK, **kw):
+        os.makedirs(stream_dir, exist_ok=True)
+
+        def make(name):
+            path = os.path.join(stream_dir, f"vpdx_{name}.pkl")
+            open(path, "wb").close()
+            return StreamField(path, chunk)
+        super().__init__(ctx, stream_dir, chunk, vpdx_make=make, **kw)
+
+    def finish(self) -> None:
+        super().finish()
+        vx = self.vpdx
+        for sf in list(vx.bars.values()) + list(vx.tables.values()):
+            sf.flush()
+        res = vx.finish(self.es)
+        man = {"meta": VX.jsonable(res["meta"]), "chunk": self.chunk,
+               "bars": {f: {"file": os.path.basename(sf.path), "n": sf.n} for f, sf in vx.bars.items()},
+               "tables": {}}
+        for name, t in res["tables"].items():
+            rows = t["rows"]
+            if hasattr(rows, "path"):
+                man["tables"][name] = {"fields": t["fields"], "file": os.path.basename(rows.path), "n": rows.n}
+            else:                                   # the R7 intrabars (a plain list, shipped data only)
+                man["tables"][name] = {"fields": t["fields"], "rows": VX.jsonable(rows), "n": len(rows)}
+        with open(os.path.join(self.stream_dir, "vpdx.json"), "w") as f:
+            json.dump(man, f)
+
+
+def write_stream_extras(stream_dir: str, out, df, later_start: int) -> None:
+    """--stream-dir: the run's meta (the dump's meta keys + skip + m17_prior_cell) and its own OHLC (the loaded
+    window's rows [later_start, later_start + n)), so a stream directory carries what a --dump file does."""
+    import gzip
+    keep = ("H", "mode", "inputs", "hc", "n", "tf", "symbol", "sutr_version", "firstTime", "dsCount")
+    meta = {k: out["meta"][k] for k in keep if k in out["meta"]}
+    meta["skip"] = int(later_start)
+    vx = out.get("vpdx")
+    if vx is not None:
+        meta["m17_prior_cell"] = vx["meta"]["m17_prior_cell"]
+    with open(os.path.join(stream_dir, "meta.json"), "w") as f:
+        json.dump(VX.jsonable(meta), f, indent=1)
+    n = int(out["meta"]["n"])
+    s0 = int(later_start)
+    cols = {"time": [int(x) for x in df["time"].iloc[s0:s0 + n]]}
+    for c in ("open", "high", "low", "close", "volume"):
+        if c in df:
+            cols[c] = [float(x) for x in df[c].iloc[s0:s0 + n]]
+    if cols["time"] and int(out["meta"]["firstTime"]) != cols["time"][0]:
+        raise ValueError("stream OHLC: the run's first bar time is not the window's row --later-start")
+    with gzip.open(os.path.join(stream_dir, "ohlc.json.gz"), "wt", encoding="utf-8") as f:
+        json.dump(cols, f)
+
+
+def read_stream_vpdx(stream_dir: str):
+    """The vpd exports of a --stream-dir run (vpdx.json + vpdx_*.pkl) as plain lists, or None when absent."""
+    p = os.path.join(stream_dir, "vpdx.json")
+    if not os.path.isfile(p):
+        return None
+    with open(p) as f:
+        man = json.load(f)
+    bars = {k: list(StreamField(os.path.join(stream_dir, x["file"]), man["chunk"], n=int(x["n"])))
+            for k, x in man["bars"].items()}
+    tables = {}
+    for k, x in man["tables"].items():
+        rows = x["rows"] if "rows" in x else list(StreamField(os.path.join(stream_dir, x["file"]), man["chunk"],
+                                                              n=int(x["n"])))
+        tables[k] = {"fields": x["fields"], "rows": rows}
+    return {"meta": man["meta"], "bars": bars, "tables": tables}
+
+
 def read_stream(stream_dir: str) -> dict:
     """The records a --stream-dir run left: {name: StreamField} in record order (read-only use)."""
     with open(os.path.join(stream_dir, "manifest.json")) as f:
@@ -283,12 +368,16 @@ def read_stream(stream_dir: str) -> dict:
     return out
 
 
-def run_once(df, symbol: str, tf: str, inputs, scenario_extra, stream_dir=None):
-    """One plain run. stream_dir: the records go to disk there (StreamEngine) instead of staying in memory."""
+def run_once(df, symbol: str, tf: str, inputs, scenario_extra, stream_dir=None, vpdx: bool = False):
+    """One plain run. stream_dir: the records go to disk there (StreamEngine) instead of staying in memory.
+    vpdx: also collect the vpd exports (sutr_vpdx; out["vpdx"]); the records are the same either way."""
     sc = {"symbol": symbol, "tf": tf}
     sc.update(scenario_extra)
     ctx = E.build_context(df, sc, True, inputs)
-    eng = OpsEngine(ctx) if stream_dir is None else StreamEngine(ctx, stream_dir)
+    if vpdx:
+        eng = VpdxOpsEngine(ctx) if stream_dir is None else VpdxStreamEngine(ctx, stream_dir)
+    else:
+        eng = OpsEngine(ctx) if stream_dir is None else StreamEngine(ctx, stream_dir)
     t0 = time.time()
     out = eng.run()
     if stream_dir is not None:
@@ -306,7 +395,19 @@ def write_dump(out, df, later_start: int, path: str) -> dict:
     if tools not in sys.path:
         sys.path.insert(0, tools)
     import start_point_check as SP           # noqa: E402  (lazy: only --dump needs the checker module)
-    return SP.sutr_dump(out, int(later_start), path, candles=df)
+    if out.get("vpdx") is None:
+        return SP.sutr_dump(out, int(later_start), path, candles=df)
+    # additive: the checker's dump, plus meta.m17_prior_cell and the vpd exports under their own key
+    d = SP.sutr_dump(out, int(later_start), None, candles=df)
+    ex = VX.dump_extras(out)
+    d["meta"]["m17_prior_cell"] = ex["m17_prior_cell"]
+    d["vpdx"] = ex["vpdx"]
+    if path:
+        import gzip
+        op = gzip.open if path.endswith(".gz") else open
+        with op(path, "wt", encoding="utf-8") as fh:
+            json.dump(d, fh)
+    return d
 
 
 def summary(out, eng, dt) -> dict:
@@ -325,7 +426,8 @@ def summary(out, eng, dt) -> dict:
             "maxSizes": sizes, "firstBad": list(getattr(st26, "firstBad", []) or [])[:10],
             "recordFields": len(rec), "plots": len(out["plots"]), "objectsNonMarker": objs,
             "digest": digest_stream(out) if isinstance(eng, StreamEngine) else digest(out),
-            "skip": out["meta"].get("skip", 0), "r67": r67_summary(rec)}
+            "skip": out["meta"].get("skip", 0), "r67": r67_summary(rec),
+            "vpdx": dict(out["vpdx"]["meta"]["counts"]) if out.get("vpdx") is not None else None}
 
 
 def r67_summary(rec) -> dict:
@@ -353,6 +455,8 @@ def main(argv=None) -> int:
                     help="ECR-1 later start: the chart starts at row S of the window, M13 keeps the rows before it")
     ap.add_argument("--mode", default="BALANCED", choices=("BALANCED", "FAST"))
     ap.add_argument("--prior", default="arch", choices=("arch", "none"))
+    ap.add_argument("--vpdx", default="auto", choices=("auto", "on", "off"),
+                    help="the vpd exports (sutr_vpdx): auto = on with --dump or --stream-dir; records unchanged")
     ap.add_argument("--display", default=None)
     ap.add_argument("--input", action="append", default=[], help="extra input override name=value (repeatable)")
     ap.add_argument("--lower", action="append", default=[],
@@ -410,8 +514,11 @@ def main(argv=None) -> int:
 
 
 def _main_runs(a, df, sym, tf, inputs, extra, label, sdir) -> int:
+    vx = a.vpdx == "on" or (a.vpdx == "auto" and bool(a.dump or a.stream_dir))
     try:
-        out, eng, dt = run_once(df, sym, tf, inputs, extra, sdir(1))
+        out, eng, dt = run_once(df, sym, tf, inputs, extra, sdir(1), vpdx=vx)
+        if a.stream_dir and isinstance(eng, StreamEngine):
+            write_stream_extras(eng.stream_dir, out, df, int(a.later_start or 0))
     except Exception as e:  # noqa: BLE001
         import traceback
         traceback.print_exc()
@@ -430,7 +537,7 @@ def _main_runs(a, df, sym, tf, inputs, extra, label, sdir) -> int:
     bad_audit = {k: v for k, v in aud.items() if v and k not in ("pathChecked", "coneChecked", "anchorNotLastConfirmed")}
     ok = ok and not bad_audit
     if a.twice:
-        out2, eng2, dt2 = run_once(df, sym, tf, inputs, extra, sdir(2))
+        out2, eng2, dt2 = run_once(df, sym, tf, inputs, extra, sdir(2), vpdx=vx)
         d2 = digest_stream(out2) if isinstance(eng2, StreamEngine) else digest(out2)
         s["digest2"] = d2
         s["deterministic"] = d2 == s["digest"]

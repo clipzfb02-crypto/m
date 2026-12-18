@@ -271,7 +271,9 @@ class TestCoinWalk(unittest.TestCase):
             self.assertTrue(self.rep[k]["status"].startswith(V.NC), k)
             self.assertIn("field missing", self.rep[k]["status"])
         self.assertTrue(self.rep["S3.7"]["o5"]["status"].startswith(V.NC))
-        self.assertIn(V.NOT_RUN, self.rep["S3.7"]["o6"]["crps"])
+        # CRPS reads the M20 ring export (vpdx); a dump without it is NOT COMPUTABLE, not NOT RUN
+        self.assertTrue(self.rep["S3.7"]["o6"]["crps"]["status"].startswith(V.NC))
+        self.assertIn("vpd export", self.rep["S3.7"]["o6"]["crps"]["status"])
 
     def test_s5_audit_passes(self):
         self.assertEqual(self.rep["S5"]["status"], V.PASS, self.rep["S5"])

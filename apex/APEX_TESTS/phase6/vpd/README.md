@@ -12,6 +12,7 @@ Files:
 | `vpd.py` | loading, the families, the report, the CLI and a synthetic dump generator with known answers |
 | `vpdstats.py` | Hazen quantiles, anchors, the strict O1 label, HAC and week-block bootstrap intervals, rates with n and a CI, calibration metrics, Kupiec and Christoffersen tests, Benjamini-Hochberg (BH). It builds on `apex/validation/python/apexstats.py`. |
 | `tests/test_vpd.py` | 46 unittest cases, synthetic only, each with a known answer |
+| `tests/test_vpd_vpdx.py` | 20 unittest cases for the families that read the SUT-R vpd export (VP-D2, D3, D6, D7, D12, §3.7 O5 and CRPS): known answers on synthetic exports, plus a SUT-R run of the synthetic walk with the export on |
 
 ## Usage
 
@@ -21,13 +22,22 @@ $PY -I apex/APEX_TESTS/phase6/vpd/vpd.py --dumps R1.json.gz R2.json.gz ... --out
 $PY -I apex/APEX_TESTS/phase6/vpd/vpd.py --dumps STREAM_DIR --out OUT.json
 APEX_VPD_DUMPS=R1.json.gz:R2.json.gz $PY -I apex/APEX_TESTS/phase6/vpd/vpd.py --out OUT.json
 $PY -I apex/APEX_TESTS/phase6/vpd/vpd.py --dry-run --out OUT.json
-$PY -I apex/APEX_TESTS/phase6/vpd/tests/test_vpd.py -v          # about 60 s
+$PY -I apex/APEX_TESTS/phase6/vpd/tests/test_vpd.py -v          # about 70 s
+$PY -I apex/APEX_TESTS/phase6/vpd/tests/test_vpd_vpdx.py -v     # about 40 s
+# the inputs, with the vpd export (ref/sutr_vpdx.py; --vpdx is on by default with --dump / --stream-dir)
+$PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data <DATASET> --dump R1.json.gz
+$PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data <DATASET> --stream-dir STREAM_DIR
 ```
 
 - Inputs come from `ref/tests/run_plain.py --dump PATH`, which writes `{meta, records, ohlc}` (the format of
-  `tools/start_point_check.sutr_dump`, gzip if `.gz`). `--stream-dir DIR` output is also accepted: `manifest.json`
-  plus one pickle per field. A stream dir has no OHLC and no meta, so every family that needs prices reads NOT
-  COMPUTABLE for it.
+  `tools/start_point_check.sutr_dump`, gzip if `.gz`) plus, with `--vpdx` (on by default with `--dump`), the key
+  `vpdx` (SUT-R's vpd export, `ref/sutr_vpdx.py`; ref README "vpd exports") and `meta.m17_prior_cell`.
+  `--stream-dir DIR` output is also accepted: `manifest.json` plus one pickle per field and, from run_plain with
+  the export, `meta.json`, `ohlc.json.gz`, `vpdx.json` and `vpdx_*.pkl`. An older stream dir without them has no
+  OHLC, no meta and no export, so every family that needs them reads NOT COMPUTABLE for it.
+- A dump without the `vpdx` key (made with `--vpdx off`, or before the export existed) reads NOT COMPUTABLE
+  ("field missing: the SUT-R vpd export") for VP-D2, D3, D6, D7, D12, §3.7 O5 and CRPS; the other families are
+  unchanged.
 - One dump holds one run (dataset, TF, H, inputs). VP-D4 and P6-F1 need one run per H in {20, 60, 120}.
 - For the §3.7 ablation, pass a second dump of the same window (same symbol, tf, H, bar count and first bar), run
   with `levelLearner=Off` (OE50 off) or with `m17_prior_cell=none`. Such an arm feeds only the ablation. If two
@@ -80,8 +90,12 @@ members are rolled up into the runner's NOT RUN, with the reason kept.
 | VP-D5 (VP-D-other) | Hys-B switches per 1,000 engine bars out of WARMUP. Run-length ratio against a shuffle, exact: (E[changes] + 1)/(switches + 1). Both get §5 intervals and are compared with E4 R1 (17-22; 2.5-2.7×) as BH flags. | report |
 | VP-D9 (VP-D-other) | K4-ON share over engine bars ≥ 513 (rate, n, CI); first K4 bar and the days to reach it | report |
 | VP-D10 (VP-D-other) | Bars and days to the six DEV-56 events (bar 513, Hys-B out of WARMUP, cone PROVISIONAL, cone NORMAL, first DS rank, first K4 ON); medians per TF; flag when more than half of a TF's runs never leave WARMUP | report |
-| VP-D2, D3, D6, D7, D12 (VP-D-other) | NOT COMPUTABLE (field missing), see below | — |
-| §3.7 (S3.7-FORECAST) | **O1**: Brier, log loss, CITL = mean(y − p) with its §5 interval, calibration slope (§5 interval: max(week-block bootstrap SE, influence-function HAC SE), with the iid SE and the percentile week-boot CI beside it), ECE (10 bins), ECE noise floor and ECE_deb. Computed for K3 p_prior, p_disp and K4 reach (k4On bars), per run and pooled. **O6**: coverage by H and tercile. **V-12** on greedy non-overlapping origins: Kupiec against 0.20 and against 1 − 0.8c/(c+1), plus Christoffersen independence and conditional coverage. **Path**: MAE and RMSE against the random walk. **Ablation**: Δ log loss of p_disp, arm A − arm B, on targets at the same price. **O5** and **CRPS** are not computable. | report only (no pass rule); the runner shows NOT RUN, partial, with the reason |
+| VP-D2 (VP-D-other) | On the kept O5 probes of the export (status 0; the engine's own y), p_prior's Brier, log loss, CITL, slope and ECE per dataset and pooled; cells per tercile g, session bucket s (MATH F-49), distance bucket (d < 1, 1-2, 2-3, ≥ 3 ATR; DEV-69 V-9), vState, prior cell (RESEARCH, NONE = p0) and vState × g. On 1h runs the NONE-cell probes by UTC hour of origin and by session bucket (V-9). The RESEARCH cell's CITL beside E3 B.7's ±4.3 pp band (BH flag, family VP-D2). D11 probes apart (V-5). Label check: the engine's y against vpd's own strict O5 reach on the dump's bars. | report |
+| VP-D3 (VP-D-other) | Δ = LL(p_disp) − LL(p_prior) per kept probe (negative: OE50 helps), overall and per OE50 bucket b (V-9), with §5 intervals | report |
+| VP-D6 (VP-D-other; = DOL-P5, DEV-67) | The DOL §6.1 shares from the per-object M06 rows (first trade-through episodes of point pools: rejected, reclaimed k = 1 / 2 / all, accepted, failed breakout, accepted-held, consumed, gap), each a rate with n and a CI, set against E6's value at the TF and E6's cross-TF range (BH flag, family VP-D6, on the shares E6 reports by TF) | report; outside E6's range the plan asks for a written explanation (not automated) |
+| VP-D7 (VP-D-other; DEV-63) | Per run k, r7From and the share of bars before it. Every session level M12 finalised (Asia, London, NY AM, NY PM) against a reference built from the dump's bars and the shipped R7 intrabars; counts of EXACT / APPROX, aligned / straddled windows, levels in and before coverage, verified, unverifiable, errors. PD / PW / PM levels checked the same way, apart. | DEV-63: 0 errors at or after r7From (every window when k = 1), no EXACT level on a straddled window before r7From, and no EXACT level that differs from the reference. Any breach is FAIL, which makes VP-D-other FAIL. The DEV-59 (h) display sentence is NOT COMPUTABLE. |
+| VP-D12 (VP-D-other; CR-2) | On every engine bar with both targets, the exported F-34 triple (Π(a,b;H), Π(b,a;H), neither, P_up) against O2a labels from the dump's bars: calibration of P_up on decided races (ties excluded) and of "neither within H" on uncensored races; a formula check against vpd's own F-34. CR-2 arm: prequential σ_t (s ∈ [0.50, 2.00] step 0.01, σ = s·0.625, MLE on races resolved before t, ≥ 200 races) with F-34(σ_t) beside F-34(0.625). | report; never K4 in v1 |
+| §3.7 (S3.7-FORECAST) | **O1**: Brier, log loss, CITL = mean(y − p) with its §5 interval, calibration slope (§5 interval: max(week-block bootstrap SE, influence-function HAC SE), with the iid SE and the percentile week-boot CI beside it), ECE (10 bins), ECE noise floor and ECE_deb. Computed for K3 p_prior, p_disp and K4 reach (k4On bars), per run and pooled. **O6**: coverage by H and tercile. **V-12** on greedy non-overlapping origins: Kupiec against 0.20 and against 1 − 0.8c/(c+1), plus Christoffersen independence and conditional coverage. **Path**: MAE and RMSE against the random walk. **Ablation**: Δ log loss of p_disp, arm A − arm B, on targets at the same price. **O5** (from the export's probes): Brier, log loss, CITL, slope, ECE of K3 p_prior and p_disp, per run and pooled, and of p_disp on probes issued with K4 on; CITL flags in BH family "S3.7 O5". **CRPS** (V-12): on the greedy non-overlapping cone origins, the CRPS of the tercile's k = H ring (replayed from the export's push log) and of the pooled ring, per tercile and overall, with the replay cross-check against nH0..nH2 and q10H/q90H. | report only (no pass rule); the runner shows PASS when O1, O5, O6 coverage, V-12, CRPS, path and the ablation are all reported, otherwise NOT RUN (partial) with the reason |
 | §5 audit (S5-PROTECT) | Every rate dict has n and a CI. Every coverage has n_eff and a CI. Every interval has se_boot, se_hac and an MDE. Every descriptive flag has a BH-adjusted p and, when not flagged, its MDE. | PASS when no item is missing |
 
 Intervals (VP §5 item 4) use SE = max(week-block bootstrap SE, HAC SE). The HAC SE uses Newey-West with a Bartlett
@@ -90,24 +104,26 @@ est ± 1.96·SE, and MDE = 2.80·SE. A row is labelled approximate when it has f
 which tightens §5 items 4 and 8) or n_eff < 30. Such an interval supports no non-protective verdict: VP-D1 gives no
 PASS on it, and a BH flag that is not raised on it is marked `cleared: false`.
 
-BH is applied at q = 0.10 within each family (VP §5 item 6: "within VP-D families"): VP-D1 V-1, VP-D4
-(PROVISIONAL band), VP-D5 (E4 bands), and the §3.7 O1 CITL flags. The report lists m and the flagged count per family.
+BH is applied at q = 0.10 within each family (VP §5 item 6: "within VP-D families"): VP-D1 V-1, VP-D2 (RESEARCH
+cell vs E3 B.7), VP-D4 (PROVISIONAL band), VP-D5 (E4 bands), VP-D6 (E6 range), and the §3.7 O1 and O5 CITL flags
+(families "S3.7" and "S3.7 O5"). The report lists m and the flagged count per family.
 
-## Fields SUT-R does not emit (NOT COMPUTABLE)
+## What is still not computable
+
+SUT-R's vpd export (`ref/sutr_vpdx.py`, 2026-12-18) supplies what this table used to list: per-probe O5 records
+(VP-D2, VP-D3, §3.7 O5), per-object M06 rows (VP-D6), session levels with EXACT/APPROX and r7From (VP-D7), the
+per-bar first-touch triple (VP-D12), the M20 k = H ring push log (CRPS), `m17_prior_cell` in the meta, and OHLC and
+meta in `--stream-dir` output. What remains:
 
 | family / item | missing field |
 |---|---|
-| VP-D2, VP-D3, §3.7 O5 metrics | Per-probe O5 records (issue bar, side, OE50 bucket, level or d, p_prior, p_disp, outcome). M21 exports only per-bar aggregates (qH/qS/qE, sH/sS/sE, calN..calG). |
-| VP-D6 (= DOL-P5, DEV-67) | Per-object M06 lifecycle events. lifeEvUp/lifeEvDn carry one code per side per bar. |
-| VP-D7 (DEV-63) | Session highs and lows per session, the EXACT/APPROX flag and r7From. The record has only sessIn. |
-| VP-D12 (CR-2 arm) | The first-touch triple Π(a,b;H), Π(b,a;H), N and P_up per bar. M17 computes them on the last confirmed bar only. |
-| §3.7 O6 CRPS (V-12) | The M20 ring values per bar. Only q10H/q50H/q90H, nH0..nH2 and nEffH are exported. |
+| VP-D7, DEV-59 (h) | The display sentence shown on the bars before r7From is not exported; the check reads NOT COMPUTABLE inside VP-D7 (the other VP-D7 checks run). |
+| VP-D2, V-9 clause (e′) | Whether the K4 gate's clause (e′) keeps K4 off while an hour bias persists is not computed: it needs the gate's own per-clause state (open interpretation 26). |
 | §3.7 path | The Expected Path is not exported. ARCH §1 item 7 says it is flat at the last confirmed close, so it equals the random walk; the row says so. |
-| ablation, prior arm | The dump meta does not record `m17_prior_cell`. When the arms cannot be told apart, the pair reads NOT COMPUTABLE. A run that shows RESEARCH-cell bars is taken as the ARCH arm. |
-| any family needing prices or times on a `--stream-dir` run | The OHLC and bar times |
+| a dump or stream dir made without the export | everything listed above as from the export |
 
 DEV-61 EP-11 and the DEV-67 RT-12..14 DOL-P rows belong to the sim and rt gaps (G7 and G10), not to vpd. DOL-P5 is
-VP-D6 here, which is NOT COMPUTABLE. R-106 / DEV-56 (DOL only): no BUY/SELL, marker, cost or trade family is
+VP-D6 here, computed from the export. R-106 / DEV-56 (DOL only): no BUY/SELL, marker, cost or trade family is
 computed.
 
 ## Open interpretations
@@ -164,6 +180,53 @@ Where the plan does not define a choice, the most literal reading was used. No p
 18. **Duplicate windows.** An arm with levelLearner = Off or prior none feeds only the ablation. Of several default
     runs of one window, only the first counts in the families.
 
+Readings for the families that read the SUT-R vpd export (2026-12-18):
+
+19. **Distance buckets (VP-D2, V-9).** d < 1, 1 ≤ d < 2, 2 ≤ d < 3 and d ≥ 3 ATR, from the probe's own d at
+    issue; V-9 asks only that d ≥ 3 be its own bucket.
+20. **Split cells.** Every VP-D2 split cell (tercile, session, distance, vState, prior cell, vState × g, the 1h
+    NONE-cell hours) uses at most 100 Bernoulli streams for its ECE noise floor and no slope bootstrap (the slope
+    interval there is the HAC one); the overall and pooled rows use the CLI's `--ece-sims` and `--slope-boot`.
+21. **O5 label.** VP-D2, VP-D3 and §3.7 O5 score the kept probes (status 0) with the engine's own y (the probe's
+    level traded through within H, M21's resolution). Late (> 400 bars) and HOLE probes are counted, never scored;
+    probes pending at the end of the run are censored. vpd recomputes the strict reach on the dump's bars for each
+    kept probe and reports the mismatches (`label_check`); a mismatch is reported, it does not replace y.
+22. **VP-D6 episodes and band.** An episode is a first trade-through of a point pool (the rule of
+    `sutr_lifecycle.lifecycle_shares`, re-implemented): it starts at L6 or L7 and follows its key through L8, L9,
+    L10, L11 and HOLE; zone kinds (FVG, OB) count only as watch rows. Shares are of all episodes, E6's denominator.
+    "Within E6's range" is read as E6's cross-TF min-max of that share; whether a difference outside it "is
+    explained by the candidate set" is a written reading, not automated (`pass_rule_reading`).
+23. **VP-D7 partial first instances.** A session window that opens before the run's first engine bar is outside
+    the checks and listed apart (`partial_first_instances`). SUT-R builds a session from engine bars only, so such
+    a window can be flagged EXACT (method GRID) while the bars before the first engine bar are missing; on the
+    synthetic walk one such window (14:30-17:00 UTC, first engine bar 16:00) would otherwise read as an EXACT level
+    on a straddled window.
+24. **VP-D7 reference and the before-r7From rule.** The reference H/L of [S, E) takes chart bars wholly inside the
+    window and, for a chart bar that straddles S or E, the shipped R7 intrabars whose open lies in the window; with
+    no intrabars for a straddling bar the window is unverifiable (counted). DEV-63 forbids EXACT before r7From; read
+    as "no EXACT level on a straddled window", because a window aligned to chart bars is exact from the chart's
+    own bars without R7 (k = 1 is then every window). The literal count (every EXACT before r7From) is reported
+    beside it (`exact_before_r7From`).
+25. **O2a for VP-D12.** Strict trade-through of T+ (high > T+) or T- (low < T-) on bars t+1..t+H; the first bar
+    decides; both on the same bar is a tie, excluded from P_up's calibration and counted as decided (not
+    "neither"); a window cut by the end of the data before any barrier is censored. HOLE bars are not excluded.
+    P_up is scored on races decided up or down.
+26. **V-9 clause (e′).** The NONE-cell split by UTC hour and session is computed on every 1h run (V-9 names CME 1h,
+    D1 and D3 1h). Whether the K4 gate's clause (e′) keeps K4 off while an hour bias persists is not computed.
+27. **CR-2.** σ_t = s·0.625 with s on the grid 0.50..2.00 step 0.01 (s = 1 is F-34's 0.625); at each origin t
+    the s that maximises the multinomial log-likelihood (up first, down first, neither) of the races resolved
+    strictly before t (resolution bar < t; ties and censored races not fitted), on an expanding window, first used
+    once 200 races are resolved. F-34(σ_t) and F-34(0.625) are scored on the same origins.
+28. **CRPS (V-12).** Origins are the greedy non-overlapping cone origins (one every ≥ H bars) of the V-12 Kupiec
+    rows. z = (C_{t+H} − C_t)/ATR14_t, scored against the empirical k = H ring of the origin's tercile
+    (CRPS = mean|X − z| − (1/m²) Σ (2i − m − 1) x_(i)) and against the pooled ring, read as the merge of the three
+    tercile rings (ARCH §20.2 R-36). The rings are replayed from the export's push log; the run is NOT COMPUTABLE
+    unless the replay reproduces nH0..nH2 on every engine bar and q10H/q90H on every NORMAL/PROVISIONAL bar.
+29. **Runner roll-ups.** VP-D-other is FAIL when any member FAILs (only VP-D7 has a check that can), NOT RUN when
+    any member is not fully REPORTED, and PASS otherwise. S3.7-FORECAST, which has no pass rule, is PASS when every
+    §3.7 item (O1, O5, O6 coverage, V-12 LR tests, CRPS, path, ablation) is reported, and NOT RUN (partial)
+    otherwise; the ablation needs a second-arm dump of the same window.
+
 ## Verification record (synthetic only)
 
 - `tests/test_vpd.py` (46 tests, OK, about 70 s) covers:
@@ -188,6 +251,27 @@ Where the plan does not define a choice, the most literal reading was used. No p
   - the ablation sign
   - the CLI exit codes, the data-lab refusal and the dry run
   - the ring cross-check on a real SUT-R run of a synthetic walk, which gave 0 size and 0 quantile mismatches
+- `tests/test_vpd_vpdx.py` (20 tests, OK, about 40 s) covers:
+  - probes: rows and the label check; p_prior calibrated by construction gives CITL ≈ 0 and slope ≈ 1 in VP-D2;
+    a shifted p_disp makes VP-D3's Δ positive; §3.7 O5; the RESEARCH-cell flag against ±4.3 pp; D11 rows apart
+  - VP-D6: planted episodes give the planted counts and shares, E6's value at 1h and its cross-TF band; zone-kind
+    pool rows are skipped and a zone-kind watch episode counts
+  - VP-D7: a clean synthetic export reads REPORTED with 0 errors; planted defects (a wrong level in coverage, an
+    EXACT level on a straddled window before r7From, a wrong EXACT level) are each detected and give FAIL; the
+    reference built by hand for an aligned and a straddled window
+  - VP-D12: vpd's F-34 grid against phase5 `ref_s10_prior.race_pi` (max difference 2.2e-16); O2a labels by hand
+    (up, down, neither, tie, censored); CR-2 recovers s within 0.08 of a true 1.30 on 3,000 races (1.29 in a
+    development check), returns −1 before 200 resolved races and fits only races resolved before t; the family on
+    a synthetic export
+  - CRPS: the formula against numerical integration and the pair form; on a Gaussian walk with ring-derived
+    bands the replay reproduces nH and q10H/q90H and the mean CRPS is within 12 % of √(H/π) = 2.52 for H = 20
+    (2.59 in a development check); with bands the rings do not hold, the replay check refuses (NOT COMPUTABLE)
+  - plumbing: a dump without the export reads NOT COMPUTABLE; with it every family computes and the §5 audit
+    passes; the dump file and a stream dir both load
+  - a SUT-R run of the synthetic walk (1,600 bars, H20) with the export on: VP-D2, D3, D6, D7, D12, O5 and CRPS
+    all REPORTED, S5 PASS; probe rows + pending = issued; 0 label mismatches; the formula check below 1e-12; ring
+    replay with 0 size and 0 quantile mismatches; VP-D6 counts and shares equal `sutr_lifecycle.lifecycle_shares`
+    on the engine's own event log; VP-D7 k = 2, no r7From (no lower-TF data), 0 EXACT errors
 - CLI on SUT-R runs of the synthetic walk (H20 3,000 bars, plus its levelLearner = Off twin, and H60 1,500 bars),
   B = 200:
   - P6-F1 H20: ĉ_interp 0.790, ĉ_anchor 0.780, 0.8c/(c+1) 0.775, PASS at H20. The ring check found 0 mismatches

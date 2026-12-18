@@ -61,6 +61,8 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/test_r94_export.py` | unit tests of the R-94 native export (η*, ETA50; the reference brute force over η* reproduces DS), `run_plain.py --dump`, and the checker's C1 / C2 on SUT-R runs of a synthetic walk | critic round 2 (2026-12-11) |
 | `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
 | `tests/test_r106_engine.py` | unit tests of the R-106 output set (G4, 2026-12-18): the 14 plots and the legacy fields, the R-19 hold against VALIDATION_PLAN DEV-56 clause (iii) (synthetic and 800 NQ 1h bars), F-31 `leadSide`, the shown-target probes, the dqCode slots, the M20 / M21 probes, R-111, R-113, F-53 `k4Half` | Phase 6 tool builder (G4) |
+| `sutr_vpdx.py` | the vpd exports (TASK SUTR-X, 2026-12-18): per-probe O5 records, per-object M06 lifecycle rows, session levels with EXACT/APPROX and the R7 coverage (k, r7From), the per-bar first-touch triple, the M20 k = H ring push log, `m17_prior_cell`; an engine mixin that only reads, output under `out["vpdx"]` (section "vpd exports" below) | Phase 6 tool builder (SUTR-X) |
+| `tests/test_vpdx_export.py` | unit tests of the vpd exports on a synthetic walk: digest invariance (whole and per field, in memory and streamed), probe bookkeeping, lifecycle rows = the engine's M06 event log, bar fields, the dump keys, the stream directory read back and read by `vpd.load_run` | Phase 6 tool builder (SUTR-X) |
 
 ## How to run
 
@@ -808,6 +810,57 @@ confirmed bar (`id` "alert", `freq` "once_per_bar_close") and one `alertconditio
 (`id` "alertcondition_<class>", `title` the class title); `classes` and `keys` carry (class, side, level key) for the
 parity comparison. **Drawings** are the end-of-run sets of M25 (`Drawings`): `lines` `{x1, y1, x2, y2, role}`,
 `boxes`, `labels` `{x, y, yloc, text, role}`, `polylines` `{points: [{index, price}], role}`.
+
+### vpd exports (2026-12-18; TASK SUTR-X; Phase 6 gap G8 follow-up)
+
+`sutr_vpdx.py` gives the VP-D analyser (`phase6/vpd`) the records it reported as NOT COMPUTABLE. It is ADDITIVE:
+`VpdxMixin` runs the engine step first and only reads the bar's outputs (`bo`) and state (`es`) afterwards; its
+output is the separate key `out["vpdx"]`, never a `records` field, so `run_plain.digest()` (records, plots, alerts,
+drawings) is byte-identical with and without it.
+
+| Part | Content |
+| --- | --- |
+| `tables.probes` | one row per M21 probe resolved or discarded at E2: `bar` (resolve bar), `bar0` (issue bar), `issueT`, `side`, `b` (OE50 bucket), `kind`, `keyTk`, `formT`, `P`, `d`, `pPrior`, `pDisp`, `g`, `s`, `role`, `status` (0 kept, 1 late > 400, 2 HOLE), `y` (O5, kept only), `lag`. Pending probes at the end are counted (`meta.probes.pendingAtEnd`), never rows: rows + pending = issued. |
+| `tables.life` | one row per M06 transition (M06OutX.events): `bar`, `kind`, `keyTk`, `formT`, `side`, `obj` (pool / park / watch), `rule` (L4..L11, Z3, Z4, HOLE), `fromSt`, `toSt`, `label`, `gap`, `k`, `j`, `pen`, `wasBest`. Equal one for one to the engine's own `es.m06.eventLog` (scenario `m06_event_log`). |
+| `tables.sessions` | one row per level M12 finalised (sessions Asia 3, London 4, NY AM 5, NY PM 9; PD 6, PW 7, PM 8): `bar`, `src`, `startT`, `endT`, `high`, `low`, `exact`. |
+| `tables.ltf` | the R7 intrabars M12 read (`time`, `high`, `low`), only when the run shipped lower-TF data. |
+| `bars.*` | one value per bar, None off engine bars: `ftA`, `ftB` (d of T+ / T- in ATR), `ftPxUp`, `ftPxDn`, `ftUp` = Π(a,b;H), `ftDn` = Π(b,a;H), `ftNeither`, `ftPUp` (P_up of decided races), on every engine bar with both targets (phase5 `ref_s10_prior.race_triple`, MATH F-34; M17 itself computes it on the last confirmed bar only); `m20PushG`, `m20PushZ`: the tercile and value pushed into the k = H ring on that bar (the rings replay exactly, FIFO of capacity `meta.m20.W_g`). |
+| `meta` | `m17_prior_cell`, `H`, `tfSec`, the M20 constants, the probe status codes, the lifecycle zone kinds and state / label names, the session codes and the R7 coverage of DEV-63 (`ltfMin`, `k` = chart minutes / ltfMin, `r7From` = open time of the first chart bar holding an R7 intrabar, None when none does; `k` = 1: R7 unused), the export's counters. |
+
+Usage:
+
+```
+out = sutr_vpdx.run_with_export(candles, {"symbol": "BTC", "tf": "60"}, True, inputs={"horizon": "20"})
+# run_plain: --vpdx auto|on|off (auto = on with --dump or --stream-dir)
+$PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --dump run.json.gz        # dump key "vpdx", meta.m17_prior_cell
+$PY -I apex/APEX_TESTS/phase6/ref/tests/run_plain.py --data NQ_1h --stream-dir DIR          # + vpdx.json, vpdx_*.pkl, meta.json, ohlc.json.gz
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_vpdx_export.py -v                              # about 70 s
+```
+
+`--stream-dir` now also writes `meta.json` (the dump's meta keys, `skip`, `m17_prior_cell`) and `ohlc.json.gz` (the
+run's own window), so `vpd` reads a stream directory like a dump (`read_stream_vpdx(DIR)` reads the exports back).
+
+Additivity proofs (no VP statistic computed):
+
+- Synthetic walk of `test_r67_export` (5 cases: BTC 1h H20 3,000 bars; H60 FAST 2,500; H20 Debug 1,600; NQ 5m
+  2,000; H20 `m17_prior_cell` none 1,500): the whole digest and all 170 per-field digests (168 record fields,
+  alerts, drawings) equal before (the tree before this change, plain `E.run`) and after (`run_with_export`), re-run
+  after the final edit: `323439d8…`, `5c896104…`, `f0e0a6c0…`, `0eea2bbd…`, `9def1fa7…`.
+- One real single run, digest only (`run_plain.py --data NQ_1h --last 3000 --digest-only`, the R-72 practice): the
+  digest `32a11f0c…ee96ef` is the same before the change, after it with `--vpdx on` and with `--vpdx off`. Only the
+  export's row counts were looked at (engine bars 2,987; probe rows 2,716 of 2,743 issued; life rows 2,548; session
+  rows 681; first-touch bars 2,570; ring pushes 2,187, none multiple). That run prints NOT OK for a reason that is
+  not this change: the invariant counter `xScen_tag` is 8 at HEAD too (`invNonZero`).
+- `tests/test_vpdx_export.py` (6 tests, OK). Pre-existing failures, identical on a clean checkout of HEAD and not
+  touched here: `test_engine_plain` 2 (the plot list now starts with the R-106 DOL side plot; `--digest-only` rc 1
+  from the `xScen_tag` invariant), `test_r67_export` 2 and `test_r94_export` 1 (the record grew after rows 134-137:
+  `k4HalfUp`, `k4HalfDn`, `class8`, `class9`).
+
+Observation for the owners of M12 (not changed here): `sutr_sessions` (ref_s6) builds a session from engine bars
+only, so a window that opens before the run's first engine bar is a partial instance. Seen on the synthetic walk:
+a 14:30-17:00 UTC session window on a 1h chart whose first engine bar is 16:00 was flagged EXACT (method GRID), the
+part it sees being grid-aligned, although the bars before 16:00 are missing. vpd keeps such windows out of the
+VP-D7 checks and lists them (vpd README open interpretation 23).
 
 ## Parity contract (VALIDATION_PLAN §1.2, OT T8 extended)
 
