@@ -19374,3 +19374,51 @@ The diff against `snapshots/S11.pine` is +701 / −193 lines (894 changed), abov
 **Plain-language status (for the user).** S12 adds the part of the indicator that checks its own "reach" numbers against what the chart later did, and the switch that decides when such a number is trustworthy enough to show (the K4 gate). Nothing new is drawn on the chart yet: S17 decides what shows, and by default the chart still shows the DOL target only (R-106). The old BUY/SELL hit-rate ledger is gone. No TradingView compile has been run on this file: checkpoint 2 comes after S16.
 
 NOT RUN: the TradingView compile, Bar Replay, realtime alerts, the Profiler, and the whole BTC 4h file in PineTS (memory; the reference stress ran on the whole file).
+
+## S12 independent review · 2026-12-18
+
+**Scope.** The S12 diff from `snapshots/S11.pine` (sha256 `3f8d214d…`, 6,184 lines) to the writer's file (`5b5f5d78…`, 6,692 lines, 40 hunks; identical to `snapshots/S12.pine` and to HEAD `90190f3`), and the S12a / S12b tools that the sync commits put into git. Sources:
+- the S12 card (BUILD_PLAN "S12 · M21 Calibration…", rewritten under R-106) and the §1 gate (cap 42 from S12);
+- ARCH §10.1-§10.6 (with the S12-3 note on `k4On` / clause (g)), §4.2 E2 / E15, §6.1, §13.6 (Reach note), §17.5 ⑪ (and its R-106 / R-113 notes), §20.2 R-20, R-39, R-40, R-64, R-72, R-89, R-106, R-113;
+- MATH F-23, F-45 … F-54; FEATURE_REGISTRY DOL-07, CAL-04, §10.3;
+- the carry-forward brief `briefs/S12.md` (48 items, sections C-E) and COMPILE_FEEDBACK.md (0 OPEN, re-read before committing);
+- SUT-R `phase6/ref/sutr_calibration.py` `issue_m21` and `sutr_ranking.py` step 5 (probe candidates), for the issue rule.
+
+**Pine v6 checks in the docs mirror:**
+- `input.int(defval, title, minval, maxval, step, tooltip, inline, group, confirm, display, active)`: the `active = wCalMode == "Custom"` argument exists (both mirrors, `Functions.md` L3882).
+- v6 evaluates `and` / `or` lazily, so `m21.q.first()` in the E2 `while` and `m21.bIdx.get(f_calSlot(m21.nBlk − 1))` in `f_calRecord` are never read on an empty queue / ring; `f_shift` reads `m21.shift` only for a non-na bucket.
+- History offsets: `hiH[lag]`, `loH[lag]` and `holeCum[lag]` with lag ≤ `CAL_LATE` = 400 (tested before the HOLE read), all global series read at global scope inside the engine block, within `max_bars_back = 500`; `hiH` / `loH` / `calSess` are computed on every bar at global scope (L2779-2781), so the late read sees the bars the engine skipped.
+- No `ta.*` call or history reference inside any `f_cal*` function (no consistency warning); they change only fields of the global `var` objects `m21` / `fxReg` (RC-GLOB 0).
+- Declaration order: the `Probe` / `M21State` types (L1538-1598), the helpers (L2299-2366), `holeCum` / `hiH` / `loH` (L2772-2780) and `var M21State m21` (L3278) all precede the read API (L4825) and the engine functions (L4844-5166).
+- Collection sizes: the ring is `CAL_BMAX·144` ≤ 253·144 = 36,432 floats (under the 100,000-element limit); `bTerm` ≤ 7,590; the queue holds `Probe` objects only while pending.
+- `hour(t, tz)` / `minute(t, tz)` with IANA zones; `str.tostring(x, "#.################")`; `array.new<Liq>(7)` (na-filled); `alert(msg, alert.freq_all)`.
+
+**Desk checks against the sources (no change needed):**
+- **Issue (E15; ARCH §10.2, MATH F-45, R-20, R-64):** on τ mod S_p = 0 from bar 513 (`WARM_BARS`), inside the confirmed-bar engine block after E10 (every lqPool `dAtr` / `pPrior` refreshed at E10, L5967-5970); per side and bucket the nearest candidate in states 4, 5, 6, 11 inside [0.25, 6]; T_σ itself in its bucket while it is live and inside the band, never otherwise (a retained incumbent outside the band gives no role-1 probe); an na prior is skipped and counted; `pDisp` frozen with the shifts E2 left on this bar; side +1 first, buckets ascending, the same order as SUT-R's `issue_m21`. `f_calSess` is F-23's bar-open membership (Asia 09:00-13:00 Tokyo, London 07:00-10:00, NY 09:30-12:00 and 13:30-16:00, DST-correct by zone).
+- **Resolution (E2):** at `bar_index − bar₀ ≥ H`, `ta.highest(high, H)` read `lag` bars back covers exactly (bar₀, bar₀ + H]; strict `>` / `<` (O1 / O5's "equality is not a hit"); the HOLE test `holeCum[lag] − hole0 > 0` covers the same window; GAP is never read.
+- **Ring and sums (§10.4):** stride 144, block index floor(τ₀ / W_blkτ), W_blk with the ⌈W_cal/250⌉ floor, B_max = ⌈W_cal/W_blk⌉ + 3 (≤ 253 at every Custom value: W_blk ≥ 80 at W_cal 20,000), full-ring eviction of the oldest block counted, window exit by `bar_index − lastIssueBar > W_cal` on closed blocks only, closed blocks always the oldest G (close scan from slot G), running Σ S_g², Σ S_g·N_g, Σ N_g² per group added at close and removed at eviction.
+- **OE50, gate and readouts (§10.3, §10.5; F-50 … F-54):** shift_b = (K_b − E_b)/(50 + n_b) with the weighted PAV; V, deff = max(1, V/Σp̂(1 − p̂)), u(v) with ρ = 10, α = 0.05; clauses (a)-(f) ON at 0.05 / [0.8, 1.25] and held at 0.06 / [0.75, 1.33] with (a), (f) unchanged; (e) fails while the tercile is na, (e′) only on charts ≤ 1h; (g) per bucket only into the Reach values; drift fire / clear; ECE and its floor as a readout; F-53's half-width at the Reach value with n_b and deff of the last evaluation.
+- **R-106:** no marker, verdict, trade-risk, placebo or marker-alert use of `k4On` or Reach exists; the 30 removed names (v2 ledger, `f_pot`, `f_expPhi`, `f_wilson`, `f_logit`, `f_sigm`, the inputs and `G_ACC`) have 0 code matches; `f_wilsonZ`, `f_race` and `f_invalidation` keep their callers.
+- **Brief:** the writer's accounting of items 1-48 and conflicts 1-9 holds. Checked here: item 1 (0 OPEN), item 21's four stale stub comments rewritten, item 48 (CAL-04 row, `FX_N` 34, both "cap 34" comments, the L539-544 registry comment), the comment-hygiene lines named in section C, and conflict 3 (the queue is counted through `qOver`, never cut).
+
+**Independent checks (scratch only, nothing committed; `scratchpad/s12rev/rev_s12_pav_irls.py`):**
+- `f_calPav` ported line for line against an exhaustive search over all 64 contiguous partitions of the 7 buckets (the least weighted-SSE non-increasing fit): 4,000 random cases (weights 50 + n_b with many n_b = 0, ties and zeros among the raw shifts), 0 mismatches, max |diff| 5.6e-17.
+- `f_calSlope` (IRLS from (0, 1), stop at |Δb| < 1e-6, 25 iterations) ported line for line against a direct Newton solve of the binned logistic likelihood: 3,000 random bin sets (2-20 non-empty bins, n 5-2,000 per bin), 2,992 converged, 0 differ by more than 1e-5, max |diff| 2.7e-12. The 8 non-converged fits make clause (d) fail, as the comment says.
+- Unit tests: `ref/tests/test_ref_s12*` 39 OK; `t5/test_t5_eval.py` + `t5/test_mk_controls.py` 135 OK.
+
+**Gate re-run (dry run, `step_gate.sh 12 --no-record` with `G4_JOBS=1`, 2026-12-18T08:58:50Z, on `5b5f5d78…`; transcript `scratchpad/s12rev/gate_dry1.txt`): PASS.**
+- G1 validator 0 errors / 0 warnings; APX lints 0 / 0 / 6 info. G2 161 changed chunks parsed.
+- G3 lint and reality self-tests PASS (the 42 / 43 cap controls included); every blocking lint 0; 58 of 64 plot counts, 42 of 42 transient parity plots (limit for S12); RC-COLL 6 reported, all inherited.
+- G4 PASS on NQ 1h, ES 5m (8,000) and BTC 1h (8,000): 26.96 / 22.31 / 25.23 ms/bar; 7,204 / 6,904 / 6,200 alert events; drawings within caps.
+- G5 self-test 12 / 12 on NQ 1h and GC 1h; 6 prefix cuts each IDENTICAL on all 46 G5 plots, including "PARITY S12 pDispUp [K3·L4]", "PARITY S12 pDispDn [K3·L4]" and "PARITY S12 k4On [L4]"; 0 differing alert keys.
+- B PASS (B10 reported): B2 NQ 1h 6,128 probes, 5,834 kept, 269 HOLE, 0 / 0 / 0 y / status / resolution-bar mismatches; BTC 1h 6,615 probes, 6,542 kept, 0 mismatches; B3 121 late resolutions, 0 mismatches, 20 discards at lag > 400; B4, B5, B6 (pDisp identical from bar 10,565), B7 and B9 as the writer recorded; B8 44 kept plots and all alerts identical to S11 on the 3 datasets, only "Ledger hit rate [R]" removed; B12 0.81 / 0.83 / 0.86 × S11 (limit 2 ×; this machine's S12 runs against S11's recorded G4 runs, as the writer noted).
+- The dry run writes no snapshot: `snapshots/S12.pine` stays the writer's (`5b5f5d78…`, equal to the reviewed file).
+
+### Findings
+None that needs a fix. No engine, plotted or alert value changes; `apex/APEX_ULTIMATE.pine` is unchanged by this review.
+
+### Observations (no S12 change; routed)
+- **Issue tie-break (Phase 6 VP-C3).** `f_calIssue` keeps the first lqPool candidate on an exact distance tie inside one bucket (strict `<`); SUT-R's `sutr_ranking` step 5 sorts by (dAtr, key). ARCH §10.2 and MATH F-45 name no tie-break, and the tie needs two live same-side candidates at one price. `ref_s12_calib.py check` reads the issued probes from the export, so S12's parity cannot see this; VP-C3 (M21 parity against SUT-R) is where it would show. Reported, not changed.
+- **Carried as the writer recorded:** S16 R-113's `CAL_W` floor and tooltip, L-WORDS blocking (the L807 "range edge" tooltip); S17 the Reach / K4 plots and labels (k4On flickers at H = 20 on NQL with clauses (e) / (e′)) and an L-TAG decision for the S12P `alert()`; S19 / S20 the fate of `exportS12` and the removal of all 42 transient plots (no transient headroom for S13-S19).
+
+NOT RUN: the TradingView compile (checkpoint 2 after S16), Bar Replay, realtime alerts, the Profiler, a recorded gate (the dry run above replaces it; no pine change), and the whole BTC 4h file in PineTS.
