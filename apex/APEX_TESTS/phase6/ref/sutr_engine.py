@@ -489,6 +489,11 @@ def _k4_half(c: RunContext, e: EngineState, o: BarOutputs, side: int) -> float:
     return NaN if f is None else float(f(e, int(Outcome.O1), b, p))
 
 
+def _m20n(o: BarOutputs, name: str) -> int:
+    """An M20OutX count (R-106 item 8 probe); 0 when M20's output lacks it (the base M20Out of a test stand-in)."""
+    return int(getattr(o.m20, name, 0))
+
+
 def _na_off(o: BarOutputs, v: Any) -> Any:
     """R-111: every data-window plot of the target or its Reach reads na on a non-standard chart."""
     return v if _std(o) else NaN
@@ -787,14 +792,15 @@ RECORD_FIELDS: Tuple[RecField, ...] = (
              src="R-113: effective W_cal (Custom: max(input, 100 H))"),
     RecField("calWblk", "_p CAL_WBLK", SERIES, "A", lambda c, e, b, o: float(c.hc.W_blk), src="R-113: W_blk (MATH F-48)"),
 ) + tuple(
-    RecField(f"nH{g}", f"_p nH g{g}", PERSIST, "E12", (lambda g: lambda c, e, b, o: int(o.m20.nH[g]))(g), 0,
+    RecField(f"nH{g}", f"_p nH g{g}", PERSIST, "E12",
+             (lambda g: lambda c, e, b, o: int(getattr(o.m20, "nH", (0, 0, 0))[g]))(g), 0,
              src=f"R-106 item 8: size of the k = H ring of tercile {g} (full at W_g = 33 H)") for g in range(3)
 ) + (
-    RecField("covN", "_p covN", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covN), 0,
+    RecField("covN", "_p covN", PERSIST, "E12", lambda c, e, b, o: _m20n(o, "covN"), 0,
              src="R-106 item 8: scored coverage origins in the ring (<= N_cov)"),
-    RecField("covIn", "_p covIn", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covIn), 0, src="R-106 item 8"),
-    RecField("covBelow", "_p covBelow", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covBelowN), 0, src="R-106 item 8"),
-    RecField("covAbove", "_p covAbove", PERSIST, "E12", lambda c, e, b, o: int(o.m20.covAboveN), 0, src="R-106 item 8"),
+    RecField("covIn", "_p covIn", PERSIST, "E12", lambda c, e, b, o: _m20n(o, "covIn"), 0, src="R-106 item 8"),
+    RecField("covBelow", "_p covBelow", PERSIST, "E12", lambda c, e, b, o: _m20n(o, "covBelowN"), 0, src="R-106 item 8"),
+    RecField("covAbove", "_p covAbove", PERSIST, "E12", lambda c, e, b, o: _m20n(o, "covAboveN"), 0, src="R-106 item 8"),
     RecField("fqs", "_p FQS", PERSIST, "E12", lambda c, e, b, o: float(o.m20.fqs), src="R-106 item 8: FQS (F-43)"),
     RecField("mHg", "_p M_Hg", PERSIST, "E12", lambda c, e, b, o: float(o.m20.M_Hg), src="R-106 item 8: M_{H,g} [ATR]"),
 ) + tuple(

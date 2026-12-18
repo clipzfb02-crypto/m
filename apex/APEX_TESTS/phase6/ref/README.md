@@ -8,7 +8,8 @@ SUT-R is the second system under test of VALIDATION_PLAN §1.1: a Python impleme
 2. **Parity (AC-3).** SUT-R's use for those statistics is valid only while it matches SUT-P (`APEX_ULTIMATE.pine` under
    PineTS 0.13.1) on every dataset both systems can run, under the contract of VALIDATION_PLAN §1.2 (below).
 
-**Status: integrated, rulings applied (2026-12-11, `SUTR_VERSION` 1.1-rulings).** The integration rulings (ARCH §20.2
+**Status: integrated, rulings applied; R-106 output set since 2026-12-18 (`SUTR_VERSION` 1.2-r106, "R-106 output
+set" below).** The integration rulings (ARCH §20.2
 R-70…R-92, VALIDATION_PLAN DEV-51) are applied: F-1 … F-22 of `notes/rulings.md`, with the readings and the Phase 6
 completeness review in `notes/followups.md`. Every provider file exists. A PLAIN run (every
 module from its SUT-R file, no stand-ins) executes Phase A, E0-E17, the live section, Phase C, the alerts, the
@@ -59,6 +60,7 @@ pre-registered statistic (P6-M1, M2, M3, P1, F1, B1, R1, S1, VP-D) has been comp
 | `tests/test_r67_export.py` | unit tests of the R-67 / R-93 start-point export (M04 windows and decision records, M17 selection inputs and near sets, the engine record fields, overflow) and of ECR-1's later start on synthetic series (first-bar semantics, ATR seeding, M13 history against ref_s4's native `history`) | R-67 export writer (2026-12-11) |
 | `tests/test_r94_export.py` | unit tests of the R-94 native export (η*, ETA50; the reference brute force over η* reproduces DS), `run_plain.py --dump`, and the checker's C1 / C2 on SUT-R runs of a synthetic walk | critic round 2 (2026-12-11) |
 | `tests/test_engine_verify.py` | regression tests of the integration verification (`notes/integration_verification.md`): a 1,000-bar PLAIN run on NQ 1h with an unconfirmed last bar, checked against ARCH values recomputed in the test (drift latch carried, ECR-5 fields PERSIST, first period roll not new, ATR and sessions) | integration verifier |
+| `tests/test_r106_engine.py` | unit tests of the R-106 output set (G4, 2026-12-18): the 14 plots and the legacy fields, the R-19 hold against VALIDATION_PLAN DEV-56 clause (iii) (synthetic and 800 NQ 1h bars), F-31 `leadSide`, the shown-target probes, the dqCode slots, the M20 / M21 probes, R-111, R-113, F-53 `k4Half` | Phase 6 tool builder (G4) |
 
 ## How to run
 
@@ -69,6 +71,7 @@ $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_scaffold.py -v
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_engine_plain.py -v     # 500-bar PLAIN run, record, invariants, determinism
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r67_export.py -v       # R-67 export + later start (synthetic series only)
 $PY -I apex/APEX_TESTS/phase6/ref/tests/test_r94_export.py -v       # R-94 export, --dump, ring C1/C2 (synthetic only)
+$PY -I apex/APEX_TESTS/phase6/ref/tests/test_r106_engine.py -v      # R-106 plots, hold, probes, R-111, R-113 (NQ 1h 800 bars)
 for f in apex/APEX_TESTS/phase6/ref/tests/test_*.py; do $PY -I $f || echo "FAILED $f"; done   # every unit test
 
 # smokes: labelled stand-ins by default, every real provider with --plain
@@ -471,11 +474,13 @@ bar (the schema of `run_python_ref.py`); `records` maps each field name to the s
 Kinds: **persist** = a `var` value carried unchanged on bars where the engine did not run (warm-up gaps, `dataOK`
 false, the unconfirmed real-time bar: "everything is anchored at the last confirmed bar", ARCH §4.3 V5); **event** =
 defined on engine bars, its default elsewhere; **series** = a Phase A global, defined on every bar; **engine** = 1 on
-bars where Phase B ran. The first 18 titles are the data-window plots of ARCH §13.6, exactly; the `_p …` titles are
-the probe fields of VALIDATION_PLAN §1.3 with provisional titles (AI-R6).
+bars where Phase B ran. Since R-106 (2026-12-18) the first 14 titles of `plots` are the data-window plots of ARCH §13.6
+as R-106 amends it (order and titles: "R-106 output set" below; the table here keeps the row numbers of the record and
+the pre-R-106 titles of the five legacy fields, now record only); the `_p …` titles are the probe fields of
+VALIDATION_PLAN §1.3 with provisional titles (AI-R6).
 Rows 62-113 (integration, 2026-12-11) are record-only fields for the module parity outputs VALIDATION_PLAN VP-C3
 lists (M01 dq / integrity, M02 units, M13 new periods and q / s per row, M21 calibration state, M03 / M08 / M09 / M17 /
-M18 / M20 / M22 values); `dqCode` packs the dq states base 4 in `DQ_SUBSYSTEMS` order and `newMask` the new-period
+M18 / M20 / M22 values); `dqCode` packs the dq states base 4 (since R-106 in the six `DQ_SLOTS_R106` slots, "R-106 output set" below) and `newMask` the new-period
 flags as bits (newD 1, newW 2, newM 4, newHTF 8, newSTF 16, newEXE 32); the probe must use the same packing or export
 the unpacked values (AI-R2 pattern). ARCH §20.2 R-73 adopted these packings, the `vState` codes −1 … 2 and the M03
 reason bits. Row 114 (`atr200`, 2026-12-11) completes R-67's unit triple (ATR14, ATR200, atrE). Rows 115-133
@@ -547,7 +552,7 @@ start" below gives their types).
 | 61 | `tradeStateDn` | (record only) | persist | E13 | ARCH §11.3 |
 | 62 | `integInH` | (record only) | persist | E0 | VALIDATION_PLAN VP-C3 M01 (foundation EC-1) |
 | 63 | `integShareH` | (record only) | persist | E0 | VALIDATION_PLAN VP-C3 M01 |
-| 64 | `dqCode` | (record only) | persist | E0 | VALIDATION_PLAN VP-C3 M01 dq, base 4 in DQ_SUBSYSTEMS order |
+| 64 | `dqCode` | `_p dqCode` (since R-106) | persist | E8 | ARCH §20.2 R-106 item 12: base 4 over `DQ_SLOTS_R106` (before 2026-12-18: M01 dq in DQ_SUBSYSTEMS order, E0) |
 | 65 | `atr100` | (record only) | series | A | VALIDATION_PLAN VP-C3 M02 A-bar |
 | 66 | `atrE` | (record only) | series | A | VALIDATION_PLAN VP-C3 M02 (R-53) |
 | 67 | `lvr` | (record only) | series | A | VALIDATION_PLAN VP-C3 M02 |
@@ -621,6 +626,116 @@ start" below gives their types).
 | 135 | `etaStarDn` | (record only) | event | E10 | ARCH §20.2 R-94 / §8.4: η*₋ of the engine bar |
 | 136 | `eta50Up` | (record only) | persist | E10 | ARCH §8.5 / R-94: ETA50 of T₊ in bars (999 = "> 120", NaN = no target) |
 | 137 | `eta50Dn` | (record only) | persist | E10 | ARCH §8.5 / R-94: ETA50 of T₋ |
+
+### R-106 output set (2026-12-18, `SUTR_VERSION` 1.2-r106; Phase 6 gap G4)
+
+ARCH §20.2 R-106 (the user's decision: DOL only, BUY/SELL removed) replaces the 18 data-window plots of ARCH §13.6 by
+14, in this order and with these titles; `plots` lists them first (`sutr_engine.DW14`), then every probe field. The
+step calls are unchanged: every module still runs, and a field the plot set dropped stays in `records`.
+
+- **Legacy, record only** (`sutr_engine.LEGACY_R106`, `plot=False`): `sgState`, `markEvt`, `stop`, `crrP`,
+  `reasonCode`. M22 / M23 still run (their outputs feed nothing the 14 plots show); switching them off is a later
+  follow-up (`notes/followups.md` §G4).
+- **Plot 1, `DOL side −1/0/+1 [K2·L4]`** = M17's R-19 hold side `classicSide` (`sutr_ranking._classic`), carried on
+  bars where the engine did not run. The hold follows VALIDATION_PLAN DEV-56 clause (iii) as written: the leading side
+  (MATH F-31: +1 when T₊ exists and there is no T₋ or pUp > pDn + 1e-6; equal priors give 0) is shown; another leading
+  side takes over after `CHALLENGER_BARS` consecutive engine bars (X-CHAL N_CH: FAST 1, BALANCED 2), and at once when
+  nothing is shown or the shown side has no T; with no leading side the shown side is kept while its T exists.
+  `tests/test_r106_engine.py` replays the clause independently on synthetic sequences and on 800 NQ 1h bars.
+- **R-111** (`chart.is_standard` false, scenario key `chart_is_standard`): DOL side is 0 and every target and Reach
+  plot (2-9) is na, as are the `_p dol …` probes and `_p k4Half up/dn`; the engine itself is unchanged (every other
+  record field is identical to the standard-chart run except the legacy M23 reason code and the alert layer, whose
+  R-111 gating of classes 8-12 and 15 belongs to M24 / G5). dqCode's chart-type slot reads BLOCKED (2).
+- **R-113** (`Inputs.wCalMode` "Auto" / "Custom", titles `Calibration window W_cal` and `Custom calibration window`,
+  ARCH §17.5 ⑪): Custom gives W_cal = max(input, 100·H) with the input in [5,000, 20,000]; Auto keeps
+  max(10,000, 1,300·S_p). W_blk follows MATH F-48 from the effective W_cal. The legacy `Inputs.wCal` (not None) means
+  Custom with that input. Fixture: Custom 5,000 at H = 120 gives W_cal 12,000 and W_blk 480 (`_p CAL_W`, `_p CAL_WBLK`).
+- **dqCode** (R-106 item 12) = Σ c_j·4^j over `DQ_SLOTS_R106` = (price, volatility, chart type, events, volume, feed),
+  with c = OK 0, DEGRADED 1, BLOCKED 2, WARMING 3: price = M01's; volatility = WARMING while M01's `warm` is false or
+  M09's vState is WARMUP; chart type at j = 2 = BLOCKED on a non-standard chart; events and volume = M01's; feed = 0
+  (real-time display flag, outside parity). The costs subsystem is gone and is not read. This replaces R-73's packing
+  of row 64 (the only pre-existing record field whose values changed).
+- **R-106 items 5, 8, 9 and BUILD_PLAN S12 probes**: `_p leadSide` (F-31), `_p czCh` / `_p czChSide` (the hold's
+  challenger count and side after the bar), `_p pUp` / `_p pDn`, `_p dol price/top/bottom/key0` (the shown target),
+  the M20 start-point class (`_p H`, the k = H ring sizes per tercile `_p nH g0..g2`, the coverage counts
+  `_p covN/covIn/covBelow/covAbove`, `_p FQS`, `_p M_Hg`, `_p q10H/q50H/q90H`, `_p EM_H`), and the M21 export
+  (`_p oeShift b1..b7`, `_p k4G b1..b7`, `_p k4Half up/dn` = MATH F-53 max(0.05, 1.96·sqrt(deff·p(1−p)/n_b)) from
+  M21's `k4_half` read API, na where Reach is na, `_p CAL_W`, `_p CAL_WBLK`), and the alert classes 8 / 9 as events
+  (`_p class8 event`, `_p class9 event` = bits 7 / 8 of `_p alert mask`). `_p up formT` / `_p dn formT` are epoch
+  milliseconds; the stress contract declares them as `time_fields`.
+
+| # | Field (`records`) | Plot title (`plots`) | Kind | Step | Source |
+|---|---|---|---|---|---|
+| 1 | `dolSide` | `DOL side −1/0/+1 [K2·L4]` | persist | E10 | ARCH §13.6 as amended by R-106 (plot 1): R-19 hold side (sutr_ranking classicSide); 0 under R-111 |
+| 2 | `tgtUp` | `Target ▲ price [L1]` | persist | E10 | ARCH §13.6 3 (R-111) |
+| 3 | `tgtDn` | `Target ▼ price [L1]` | persist | E10 | ARCH §13.6 4 (R-111) |
+| 4 | `dUp` | `Dist ▲ ATR [L2]` | persist | E10 | ARCH §13.6 5 (R-111) |
+| 5 | `dDn` | `Dist ▼ ATR [L2]` | persist | E10 | ARCH §13.6 6 (R-111) |
+| 6 | `dsUp` | `Draw Score ▲ [K2·L4]` | persist | E10 | ARCH §13.6 7 (R-111) |
+| 7 | `dsDn` | `Draw Score ▼ [K2·L4]` | persist | E10 | ARCH §13.6 8 (R-111) |
+| 8 | `reachUp` | `Reach ▲ H [K4·L4, na until calibrated]` | persist | E10 | ARCH §13.6 9 (ECR-1; R-111) |
+| 9 | `reachDn` | `Reach ▼ H [K4·L4, na until calibrated]` | persist | E10 | ARCH §13.6 10 (ECR-1; R-111) |
+| 10 | `rangeQ10` | `Range q10 at H [L2]` | persist | E12 | ARCH §13.6 13 |
+| 11 | `rangeQ90` | `Range q90 at H [L2]` | persist | E12 | ARCH §13.6 14 |
+| 12 | `covHat` | `Range coverage [R]` | persist | E12 | ARCH §13.6 15 |
+| 13 | `volPct` | `Vol percentile [L2]` | persist | E8 | ARCH §13.6 16 (AI-R7) |
+| 14 | `k4On` | `K4 gate on [—]` | persist | E2 | ARCH §13.6 18 (AI-R8) |
+| 50 | `leadSide` | `_p leadSide` | persist | E10 | ARCH §8.4 / MATH F-31; R-106 item 9 probe |
+| 51 | `dqCode` | `_p dqCode` | persist | E8 | ARCH §20.2 R-106 item 12: sum c_j 4^j over DQ_SLOTS_R106 (G4: was R-73's costs packing) |
+| 52 | `oeShift1` | `_p oeShift b1` | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 1 after PAV (ECR-5; G4 probe) |
+| 53 | `oeShift2` | `_p oeShift b2` | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 2 after PAV (ECR-5; G4 probe) |
+| 54 | `oeShift3` | `_p oeShift b3` | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 3 after PAV (ECR-5; G4 probe) |
+| 55 | `oeShift4` | `_p oeShift b4` | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 4 after PAV (ECR-5; G4 probe) |
+| 56 | `oeShift5` | `_p oeShift b5` | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 5 after PAV (ECR-5; G4 probe) |
+| 57 | `oeShift6` | `_p oeShift b6` | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 6 after PAV (ECR-5; G4 probe) |
+| 58 | `oeShift7` | `_p oeShift b7` | persist | E2 | VALIDATION_PLAN VP-C3 M21 OE50 shift of bucket 7 after PAV (ECR-5; G4 probe) |
+| 59 | `pPriorUp` | `_p pUp` | persist | E10 | VALIDATION_PLAN VP-C3 M17 (K3; record only, never displayed) |
+| 60 | `pPriorDn` | `_p pDn` | persist | E10 | VALIDATION_PLAN VP-C3 M17 (K3; record only, never displayed) |
+| 61 | `q10H` | `_p q10H` | persist | E12 | VALIDATION_PLAN VP-C3 M20 [ATR]; R-106 item 8 |
+| 62 | `q50H` | `_p q50H` | persist | E12 | VALIDATION_PLAN VP-C3 M20 [ATR]; R-106 item 8 |
+| 63 | `q90H` | `_p q90H` | persist | E12 | VALIDATION_PLAN VP-C3 M20 [ATR]; R-106 item 8 |
+| 64 | `emH` | `_p EM_H` | persist | E12 | VALIDATION_PLAN VP-C3 M20 EM_H; R-106 item 8 |
+| 65 | `czCh` | `_p czCh` | persist | E10 | R-106 item 9: the hold's challenger count after this bar |
+| 66 | `czChSide` | `_p czChSide` | persist | E10 | R-106 item 9: the side challenging the shown side (0 none) |
+| 67 | `dolPx` | `_p dol price` | persist | E10 | R-106 item 5: price of the shown DOL target (dolLv); na without one or under R-111 |
+| 68 | `dolTop` | `_p dol top` | persist | E10 | R-106 item 5 |
+| 69 | `dolBot` | `_p dol bottom` | persist | E10 | R-106 item 5 |
+| 70 | `dolKey0` | `_p dol key0` | persist | E10 | R-106 item 5 (AI-R2) |
+| 71 | `slotMin` | `_p slotMin` | persist | E8 | R-106 item 12 / DEV-57: M09 slot counter k (fewest sessions, capped at SLOT_WARM 5) |
+| 72 | `hH` | `_p H` | series | A | ARCH §17.3 effective horizon |
+| 73 | `calW` | `_p CAL_W` | series | A | R-113: effective W_cal (Custom: max(input, 100 H)) |
+| 74 | `calWblk` | `_p CAL_WBLK` | series | A | R-113: W_blk (MATH F-48) |
+| 75 | `nH0` | `_p nH g0` | persist | E12 | R-106 item 8: size of the k = H ring of tercile 0 (full at W_g = 33 H) |
+| 76 | `nH1` | `_p nH g1` | persist | E12 | R-106 item 8: size of the k = H ring of tercile 1 (full at W_g = 33 H) |
+| 77 | `nH2` | `_p nH g2` | persist | E12 | R-106 item 8: size of the k = H ring of tercile 2 (full at W_g = 33 H) |
+| 78 | `covN` | `_p covN` | persist | E12 | R-106 item 8: scored coverage origins in the ring (<= N_cov) |
+| 79 | `covIn` | `_p covIn` | persist | E12 | R-106 item 8 |
+| 80 | `covBelow` | `_p covBelow` | persist | E12 | R-106 item 8 |
+| 81 | `covAbove` | `_p covAbove` | persist | E12 | R-106 item 8 |
+| 82 | `fqs` | `_p FQS` | persist | E12 | R-106 item 8: FQS (F-43) |
+| 83 | `mHg` | `_p M_Hg` | persist | E12 | R-106 item 8: M_{H,g} [ATR] |
+| 84 | `k4G1` | `_p k4G b1` | persist | E2 | BUILD_PLAN S12 k4G: clause (g) of bucket 1 at the last gate evaluation |
+| 85 | `k4G2` | `_p k4G b2` | persist | E2 | BUILD_PLAN S12 k4G: clause (g) of bucket 2 at the last gate evaluation |
+| 86 | `k4G3` | `_p k4G b3` | persist | E2 | BUILD_PLAN S12 k4G: clause (g) of bucket 3 at the last gate evaluation |
+| 87 | `k4G4` | `_p k4G b4` | persist | E2 | BUILD_PLAN S12 k4G: clause (g) of bucket 4 at the last gate evaluation |
+| 88 | `k4G5` | `_p k4G b5` | persist | E2 | BUILD_PLAN S12 k4G: clause (g) of bucket 5 at the last gate evaluation |
+| 89 | `k4G6` | `_p k4G b6` | persist | E2 | BUILD_PLAN S12 k4G: clause (g) of bucket 6 at the last gate evaluation |
+| 90 | `k4G7` | `_p k4G b7` | persist | E2 | BUILD_PLAN S12 k4G: clause (g) of bucket 7 at the last gate evaluation |
+| 91 | `k4HalfUp` | `_p k4Half up` | persist | E10 | BUILD_PLAN S12 k4HalfUp: MATH F-53 next to Reach ▲; na where Reach is na |
+| 92 | `k4HalfDn` | `_p k4Half dn` | persist | E10 | BUILD_PLAN S12 k4HalfDn: MATH F-53 next to Reach ▼; na where Reach is na |
+| 93 | `class8` | `_p class8 event` | event | E16 | R-106 item 6: class 8 'New DOL target' fired (alertMask bit 7) |
+| 94 | `class9` | `_p class9 event` | event | E16 | R-106 item 6: class 9 'DOL target reached' fired (alertMask bit 8) |
+
+Plots 15-49 are the probe fields of the record table above, unchanged. Stress contract:
+`apex/validation/stress/contracts/apex_py.json` (always-defined, ranges, joint-defined sets, the DOL target, the
+projection and signal plots, the confirmed events, `time_fields`, the drawing caps).
+
+**Proofs (2026-12-18).** Per-field digests before (the tree before G4) and after, on NQ 1h full, ES 5m full, BTC 1h
+last 10,000 and GC 1h: 136 of the 137 pre-existing record fields are bit-identical on all four, `dqCode` differs (the
+intended R-106 item 12 repacking), 31 fields are new; no plot whose title survived changed a value; alerts, drawings and
+the derived constants are identical; the M26 invariant counters stay 0. `tests/test_r106_engine.py` (29 tests): the
+plot order and titles, the hold against DEV-56 clause (iii), F-31, the shown-target probes, the dqCode slots, the M20 /
+M21 probes, R-111 and R-113. STRESS_PLACEHOLDER
 
 ### R-67 start-point export and later start (2026-12-11; ARCH §20.2 R-67, R-93; ECR-1)
 

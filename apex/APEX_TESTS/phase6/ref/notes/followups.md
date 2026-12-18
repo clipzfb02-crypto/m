@@ -336,3 +336,44 @@ does mean the "NQL 2022-2025" history covers 2023-2025.
 11. **Still open in SUT-R.** `sutr_htf.series_m13` has no native `history` argument (the engine runs M13 on the full
     candles and cuts them, `m13_later_start`); the seed-law class reads only the units SUT-R exports (ATR14, ATR200,
     atrE), so an R-68 field with another unit would need its unit exported first.
+
+## 5. G4: R-106 engine and contract alignment (2026-12-18, `SUTR_VERSION` 1.2-r106)
+
+What changed is in README "R-106 output set". Readings and open items:
+
+1. **Readings (ARCH / VALIDATION_PLAN, never Pine).**
+   - Plot 1 is M17's R-19 hold side (`classicSide`); its target (`_p dol …`) is `classicTarget`, the T of that side
+     (R-106 item 5). Checked against DEV-56 clause (iii) word by word: lead change after `CHALLENGER_BARS`
+     consecutive engine bars (X-CHAL N_CH: FAST 1, BALANCED 2, `sutr_types.CHALLENGER_BARS`), at once when nothing is
+     shown or the shown side has no T, the shown side kept with no lead while its T exists. Equal priors (|pUp − pDn|
+     <= 1e-6 with both T) give lead 0 (F-31), which keeps the shown side and resets the challenger.
+   - R-111 is applied in the output layer only (plots 1-9, the `_p dol …` probes, `_p k4Half`): the engine still
+     runs every module on a non-standard chart, so every other record field equals the standard-chart run apart from
+     the legacy M23 `reasonCode` (it reads the chart type) and the alert layer.
+   - dqCode's slots are read from M01's subsystem states and M09's vState; the costs state M01 still computes is not
+     read. The feed slot is 0 (display only).
+   - `k4HalfUp/Dn` take n_b and deff from M21's last gate evaluation (`k4_half` read API, AC-4) at the bucket b(d~)
+     of the displayed target; na wherever Reach is na.
+   - The M20 fields of R-106 item 8 already existed in `sutr_forecast` (M20OutX); only the record exports are new.
+2. **Unit-test assertions that the R-106 spec made obsolete, in files G4 may not edit** (the owner applies the fix;
+   G4 weakened nothing):
+   - `tests/test_engine_plain.py::test_every_record_field_and_plot` asserts 18 non-probe plots and
+     `list(plots) == [f.title for f in RECORD_FIELDS if f.plot]`. Fix: 14 non-probe plots equal to
+     `[f.title for f in sutr_engine.plot_fields(RECORD_FIELDS)]` (the DW14 order first).
+   - `tests/test_engine_scaffold.py::test_plot_titles_are_arch_13_6` lists the 18 pre-R-106 titles. Fix: the 14
+     titles of README "R-106 output set" (rows 1-14), in that order.
+   - `tests/test_r67_export.py::test_fields_declared_record_only` asserts `len(RECORD_FIELDS) == 114 +
+     len(R67_NAMES) + 4` (137). Fix: + 31 for the G4 fields (168), or assert the R-67 block by name.
+   - `tests/test_r94_export.py::test_declaration` takes the last four record names as the η / ETA50 fields. Fix:
+     look them up by name (`etaStarUp`, `etaStarDn`, `eta50Up`, `eta50Dn`).
+   - `tests/test_calibration.py::test_nq_1h_with_window_eviction` passes `{"wCal": 5000}` at the default H = 60; under
+     R-113 Custom that is W_cal = max(5,000, 6,000) = 6,000 and the 6,271-bar file no longer evicts. Fix: add
+     `"horizon": "20"` (W_cal stays 5,000) or use a longer file.
+   - `tests/test_sutr_visual.py::test_markers_sit_on_their_emission_bars` (G5's file) reads the plot
+     `APEX marker event −1/0/+1 [L4]`, now record only: read `records["markEvt"]`.
+3. **Stress tooling.** `apex/validation/stress/check_stress.py` does not read a contract's `time_fields`; its C2(b)
+   (|v| > 1e12) therefore still flags `_p up formT` / `_p dn formT` (epoch milliseconds). The contract declares them;
+   the checker's owner should skip `time_fields` in C2(b) (not a threshold change).
+4. **Owned elsewhere.** R-111 gating of alert classes 8-12 and 15 is M24's (G5, `sutr_signal.py`); the class 8 / 9
+   probes mirror M24's mask. Switching off M22 / M23 (their outputs are now record only) is a later follow-up. The
+   SUT-P side of every item here (titles, probe fields, dqCode slots, R-111, R-113) is parity work for the Pine owner.
