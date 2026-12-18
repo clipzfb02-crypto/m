@@ -1114,7 +1114,7 @@
     "S11"
    ],
    "status": "RUN",
-   "expectation": "one event per (class, side, key) inside its dedupe scope; one bundled alert per bar; no re-announcement of the same shown target (class 8 read on V-ALERTS; default runs assert 0 class 8 messages, DEV-71)",
+   "expectation": "no (class, side, key) repeated on the next 10 engine bars; no class on 4 of 5 consecutive bars; one bundled alert per bar; no class 8 re-announcement of the same shown (side, key) within 10 engine bars (DEV-58; class 8 read on V-ALERTS; default runs assert 0 class 8 messages, DEV-71)",
    "checks": [
     {
      "id": "X-ALERT",
@@ -1302,7 +1302,7 @@
     "S50"
    ],
    "status": "RUN",
-   "expectation": "class 9 and \"Reached ✓ [L1]\" on the one-tick trade-through bar of the shown target; no time exit",
+   "expectation": "class 9 and \"Reached ✓ [L1]\" on the bar where the shown target is reached: a point level's one-tick trade-through, or a zone filled to its midpoint. A partial fill moves the zone's near boundary and is not reached. No time exit (DEV-57)",
    "checks": [
     {
      "id": "X-DOL"

@@ -22,7 +22,7 @@ $P -I apex/APEX_TESTS/phase6/check_apex.py --tag apex_py [--brief] [--json OUT]
    [--variant V-ALERTS|V-FAST|...] [--mode FAST|BALANCED] [--class8 on|off] [--provisional on|off] [--classes 8,9,...]
    [--titlemap MAP.json]        # extra/alias titles per role (merged before the defaults)
    [--redteam --variant-tag V-ALERTS=TAG --variant-tag V-FAST=TAG ...]
-$P -I apex/APEX_TESTS/phase6/xassert/tests/test_check_apex.py     # 119 positive/negative controls
+$P -I apex/APEX_TESTS/phase6/xassert/tests/test_check_apex.py     # 126 positive/negative controls
 ```
 
 The exit code is 1 when any verdict is FAIL, else 0.
@@ -51,7 +51,7 @@ listed scenario and the row has no external part. Rows 57 and 60 are NOT RUN by 
   - `_p up key0`, `_p up kind`, `_p up formT`, `_p up top/bottom`: target identity;
   - `_p engine bar` (else `_p confirmed`);
   - `_p leadSide`, `_p czCh`, `_p czChSide`;
-  - `_p alert mask`: bit c is class c, set by `alert_mask_bit_offset`;
+  - `s16 alMask` / `s16 alHeld` (ARCH §20.2 R-129: bit class − 8), else SUT-R's record field `_p alert mask` (sutr_types `classMask`: bit class − 1); the offset is per title (`mask_bit_offsets`, fallback `alert_mask_bit_offset` = −8);
   - `_p held mask`, `_p alert key`, `_p class8 side/key0`;
   - `_p up tt dest`: the trade-through destination state;
   - `_p up sel dest`, `_p up sel ranked`: the selected event's destination, and whether it was ranked at t−1;
@@ -59,7 +59,7 @@ listed scenario and the row has no external part. Rows 57 and 60 are NOT RUN by 
   - `_p up life event`, `_p up life count`, `_p up life key0`;
   - `_p insert bar/price/side`, `_p insert near ATR`;
   - `_p up cand key0`, `_p up cand pPrior`, `_p pUp/pDn`: the F-30b inputs;
-  - `_p cone status` (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3), `_p n_eff`, `_p n_eff pooled`, `_p q50H`, `_p H`;
+  - `_p cone status` (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3), `_p n_eff`, `_p n_eff pooled`, `_p q10H`/`_p q50H`/`_p q90H` (X-PATH orders q50H against q10H/q90H, never against the plotted price range), `_p H`;
   - `_p GAP`, `_p HOLE`;
   - `_p session-in` (bits: Asia, London, NY AM, NY PM), `_p dnew`, `_p wnew`;
   - `_p invariant hits`, `_p dqCode` (Σ c_j·4^j);
@@ -105,7 +105,7 @@ The red-team rows come out as 26 FAIL, 20 INCOMPLETE, 13 NOT RUN and 1 PASS.
    - `tt dest` is the destination state of the shown target's trade-through on that bar;
    - `sel dest` is the M06 selected event's destination;
    - `insert near ATR` is the new point candidate's distance to the nearest live candidate of its merge class.
-2. **Engine bars.** Without `_p engine bar`, engine bars are read as confirmed bars, and without that as every bar.
+2. **Engine bars.** Without `_p engine bar`, engine bars are read as confirmed bars with a defined `_p ATR14` (R-78: an engine bar needs `dataOK`; R-32: the first engine bar is 13), and without those as every bar.
    This only matters where the engine TF differs from the chart.
 3. **APPROX modes:**
    - X-ARRIVE without the insertion price uses the first appearance of a key on an insertion bar.

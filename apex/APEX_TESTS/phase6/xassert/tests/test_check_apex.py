@@ -75,7 +75,7 @@ def dn_label(*lines):
 
 
 def bits(*cls):
-    return sum(1 << c for c in cls)
+    return sum(1 << (c - 8) for c in cls)          # ARCH §20.2 R-129: bit (class - 8)
 
 
 def st(v, clause=None):
@@ -87,6 +87,24 @@ VALERTS = ca.Ctx(variant="V-ALERTS")
 
 
 # ---------------------------------------------------------------------------------------------------------------
+class TestMaskContract(unittest.TestCase):
+    def test_r129_bits_and_legacy_record_field(self):
+        # ARCH §20.2 R-129: "s16 alMask"/"s16 alHeld" use bit (class - 8); SUT-R's "_p alert mask" uses bit (class - 1)
+        r = mk(2, {"s16 alMask": [2, 0], "_p alert mask": [1 << 8, 0]})
+        self.assertEqual(r.title("alert_mask"), "s16 alMask")
+        self.assertEqual(r.classes(0), {9})
+        r2 = mk(2, {"_p alert mask": [1 << 8, 0]})
+        self.assertEqual(r2.classes(0), {9})
+        r3 = mk(2, {"s16 alHeld": [1 << 6, 0]})
+        self.assertEqual(r3.classes(0, "held_mask"), {14})
+
+    def test_engine_bars_fallback_needs_atr(self):
+        r = mk(5, {"confirmed": 1, "atr": [None, None, 1.0, 1.0, 1.0]})
+        self.assertEqual(r.engine_bars(), [2, 3, 4])
+        r2 = mk(5, {"engine": [0, 1, 0, 1, 1], "atr": [None] * 5})
+        self.assertEqual(r2.engine_bars(), [1, 3, 4])
+
+
 class TestFrozenPlanAndArch(unittest.TestCase):
     def test_validation_plan_head_hash(self):
         with open(VP, "rb") as f:
@@ -463,6 +481,16 @@ class TestXPath(unittest.TestCase):
     def test_planted_quantile_order(self):
         self.assertEqual(st(ca.x_path(self.run_(q10=120.0), DEFAULT), "quantile_order"), FAIL)
 
+    def test_q50h_against_probe_quantiles(self):
+        # verifier fix: q50 is the probe's q50H (a move at H), so with q10H/q90H exported it is ordered against them,
+        # never against the plotted price range
+        r = self.run_()
+        r.plots[title("q10H")], r.plots[title("q90H")] = [10.0] * 4, [30.0] * 4
+        r.plots[title("q50")] = [20.0] * 4
+        self.assertEqual(st(ca.x_path(r, DEFAULT), "quantile_order"), PASS)
+        r.plots[title("q50")] = [20.0, 20.0, 31.0, 20.0]
+        self.assertEqual(st(ca.x_path(r, DEFAULT), "quantile_order"), FAIL)
+
     def test_planted_status(self):
         self.assertEqual(st(ca.x_path(self.run_(status=[3, 2, 3, 1]), DEFAULT), "cone_status"), FAIL)
 
@@ -548,6 +576,18 @@ class TestXAlert(unittest.TestCase):
     def test_planted_class8_message_on_default(self):
         al = [{"type": "alert", "bar": 6, "message": f"New target ▲ 115.00 · {LINE}"}]
         self.assertEqual(st(ca.x_alert(alert_run(alerts=al), DEFAULT), "class8_off_default"), FAIL)
+
+    def test_planted_class8_flag_on_default(self):
+        m = [0] * 6 + [bits(8, 9)] + [0] * 5
+        self.assertEqual(st(ca.x_alert(alert_run(mask=m), DEFAULT), "class8_off_default"), FAIL)
+
+    def test_planted_second_alert_mentioning_provisional(self):
+        # only a message that starts with the prefix is the separate provisional alert(); another one still counts
+        al = [{"type": "alert", "bar": 6, "message": f"DOL target reached ▲ 110.00 · {LINE}"},
+              {"type": "alert", "bar": 6, "message": f"sweep ▲ · live · provisional · {LINE}"}]
+        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), VALERTS), "one_bundle_per_bar"), FAIL)
+        al[1]["message"] = "PROVISIONAL APEX DOL ▲ target traded through · live · provisional [L1] · " + LINE
+        self.assertEqual(st(ca.x_alert(alert_run(alerts=al), VALERTS), "one_bundle_per_bar"), PASS)
 
     def test_planted_provisional_on_default(self):
         al = [{"type": "alert", "bar": 6, "message": f"DOL target reached ▲ 110.00 · {LINE}"},
@@ -726,6 +766,18 @@ class TestVPH3(unittest.TestCase):
         v = ca.vp_h3(self.run_(msg=f"r · {LINE} · {A['dq_words']['feed'][0]} · ◐ event risk unknown [L1]"), DEFAULT)
         self.assertEqual(st(v, "alert_suffix"), FAIL)
 
+    def test_suffix_on_every_line(self):
+        # R-123: every line of the bundle ends with the worst words; lines are joined with a newline
+        ok = f"a · {LINE} · ◐ event risk unknown [L1]\nb · {LINE} · ◐ event risk unknown [L1]"
+        self.assertEqual(st(ca.vp_h3(self.run_(msg=ok), DEFAULT), "alert_suffix"), PASS)
+        bad = f"a · {LINE}\nb · {LINE} · ◐ event risk unknown [L1]"
+        self.assertEqual(st(ca.vp_h3(self.run_(msg=bad), DEFAULT), "alert_suffix"), FAIL)
+
+    def test_provisional_has_no_suffix(self):
+        # R-138: the provisional sweep carries no data-quality suffix, so it is not read by clause (d)
+        msg = "PROVISIONAL APEX DOL ▲ target traded through · bar not closed · live · provisional [L1] · " + LINE
+        self.assertNotEqual(st(ca.vp_h3(self.run_(msg=msg), DEFAULT), "alert_suffix"), FAIL)
+
 
 class TestVPR6(unittest.TestCase):
     def run_(self, ranked=1, mask_extra=None, held=None):
@@ -740,7 +792,7 @@ class TestVPR6(unittest.TestCase):
         r.plots[title("sel_ranked_dn")] = [1] * n
         m = list(r.plots[title("alert_mask")])
         for i, c in (mask_extra if mask_extra is not None else [(3, 10), (4, 11), (8, 12)]):
-            m[i] |= 1 << c
+            m[i] |= 1 << (c - 8)
         r.plots[title("alert_mask")] = m
         if held is not None:
             r.plots[title("held_mask")] = held

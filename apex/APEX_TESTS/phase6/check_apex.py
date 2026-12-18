@@ -78,8 +78,8 @@ DEFAULT_TITLEMAP = {
         "insert": ["_p insert bar"], "ins_price": ["_p insert price"], "ins_side": ["_p insert side"],
         "ins_near": ["_p insert near ATR"],
         "why_up": ["_p up tgtChgWhy"], "why_dn": ["_p dn tgtChgWhy"],
-        "alert_mask": ["_p alert mask"], "alert_key": ["_p alert key"],
-        "held_mask": ["_p held mask", "_p alert held mask"],
+        "alert_mask": ["s16 alMask", "_p alert mask"], "alert_key": ["_p alert key"],
+        "held_mask": ["s16 alHeld", "_p held mask", "_p alert held mask"],
         "ann8_side": ["_p class8 side", "_p ann8 side"], "ann8_key": ["_p class8 key0", "_p ann8 key0"],
         "lead": ["_p leadSide"], "czch": ["_p czCh"], "czch_side": ["_p czChSide"],
         "p_up": ["_p pUp"], "p_dn": ["_p pDn"],
@@ -91,12 +91,17 @@ DEFAULT_TITLEMAP = {
         "rank_up": ["_p up rank"], "rank_dn": ["_p dn rank"],
         "appr_up": ["_p up approaching"], "appr_dn": ["_p dn approaching"],
         "hysb": ["_p Hys-B"], "cone_status": ["_p cone status"], "n_eff": ["_p n_eff"],
-        "n_eff_pooled": ["_p n_eff pooled"], "q50": ["_p q50H"], "horizon": ["_p H"],
+        "n_eff_pooled": ["_p n_eff pooled"], "q50": ["_p q50H"], "q10H": ["_p q10H"], "q90H": ["_p q90H"],
+        "horizon": ["_p H"],
         "gap": ["_p GAP"], "hole": ["_p HOLE"], "sess": ["_p session-in"], "dnew": ["_p dnew"], "wnew": ["_p wnew"],
         "inv": ["_p invariant hits"], "dq": ["_p dqCode"], "slotmin": ["_p slotMin"],
     },
     "size_prefix": "_p n ",                 # collection sizes (X-CAPS arrays < 100,000)
-    "alert_mask_bit_offset": 0,             # class c is bit (c + offset) of the alert and held masks
+    # class c is bit (c + offset) of the alert and held masks. ARCH §20.2 R-129: bit (class - 8) in "s16 alMask" and
+    # "s16 alHeld"; SUT-R's record field "_p alert mask" (sutr_types classMask) keeps bit (class - 1). Per title; the
+    # scalar is the fallback for a title not listed.
+    "alert_mask_bit_offset": -8,
+    "mask_bit_offsets": {"s16 alMask": -8, "s16 alHeld": -8, "_p alert mask": -1},
     "alertconditions": {"8": ["New DOL target"], "9": ["DOL target reached"], "10": ["Liquidity sweep"],
                         "11": ["Reclaim"], "12": ["Accepted beyond"], "13": ["Tier-A event ahead"],
                         "14": ["Data quality warning"], "15": ["New iFVG"]},
@@ -289,7 +294,7 @@ class Run:
         self.short = sid_short(self.id)
         self.candles = candles
         self.tick = num(self.res.get("mintick")) or num(self.sc.get("tick")) or 0.0
-        self.off = int(self.tm.get("alert_mask_bit_offset", 0))
+        self.off = int(self.tm.get("alert_mask_bit_offset", -8))
         self._E = None
 
     # roles
@@ -311,9 +316,15 @@ class Run:
         return num(s[i]) if s is not None and 0 <= i < len(s) else None
 
     def engine_bars(self):
+        """Engine bars (ARCH §20.2 R-78: confirmed, dataOK and time >= start). Without an exported engine flag the
+        fallback is confirmed bars with a defined ATR14 (dataOK needs it; R-32: the first engine bar is 13)."""
         if self._E is None:
-            e = self.get("engine") or self.get("confirmed")
-            self._E = [i for i in range(self.n) if e is None or num(e[i]) == 1]
+            e = self.get("engine")
+            if e is not None:
+                self._E = [i for i in range(self.n) if num(e[i]) == 1]
+            else:
+                c, a = self.get("confirmed"), self.get("atr")
+                self._E = [i for i in range(self.n) if (c is None or num(c[i]) == 1) and (a is None or num(a[i]) is not None)]
         return self._E
 
     # targets
@@ -339,9 +350,13 @@ class Run:
         k = self.key(s, i) if s else None
         return (s, k) if k is not None else None
 
+    def mask_off(self, role):
+        return int((self.tm.get("mask_bit_offsets") or {}).get(self.title(role), self.off))
+
     def classes(self, i, role="alert_mask"):
         m = self.v(role, i)
-        return {c for c in CLASSES if mask_has(m, c, self.off)} if m is not None else set()
+        off = self.mask_off(role)
+        return {c for c in CLASSES if c + off >= 0 and mask_has(m, c, off)} if m is not None else set()
 
     # drawings
     def labels(self):
@@ -1080,14 +1095,23 @@ def x_path(r, ctx):
         cl["quantile_order"] = clause([], 0, na="range plots absent")
     else:
         bad, n = [], 0
+        # q50 is the probe's q50H (a move at H, not a price): it is ordered against the probe's q10H/q90H when they are
+        # exported, else against the plotted range (same units assumed); the plotted q10 <= q90 is always checked
+        probe_q = not r.missing("q10H", "q90H")
+
+        def ordered(lo, mid, hi):
+            return lo - EPS * max(1, abs(lo)) <= mid <= hi + EPS * max(1, abs(hi))
         for i in range(r.n):
             a, b, m = r.v("q10", i), r.v("q90", i), r.v("q50", i)
+            lo, hi = (r.v("q10H", i), r.v("q90H", i)) if probe_q else (a, b)
             if a is None or b is None:
                 continue
             n += 1
-            if a > b + EPS * max(1, abs(b)) or (m is not None and not (a - EPS * max(1, abs(a)) <= m <= b + EPS * max(1, abs(b)))):
-                bad.append({"bar": i, "q10": a, "q50": m, "q90": b})
-        cl["quantile_order"] = clause(bad, n, note=None if r.title("q50") else "q50 not exported: q10 <= q90 only")
+            if a > b + EPS * max(1, abs(b)) or (m is not None and lo is not None and hi is not None and not ordered(lo, m, hi)):
+                bad.append({"bar": i, "q10": a, "q90": b, "q50": m} if not probe_q else
+                           {"bar": i, "q10": a, "q90": b, "q10H": lo, "q50H": m, "q90H": hi})
+        cl["quantile_order"] = clause(bad, n, note="q50 not exported: q10 <= q90 only" if not r.title("q50") else
+                                      "q10H <= q50H <= q90H (probe) and plotted q10 <= q90" if probe_q else None)
     if r.missing("cone_status", "n_eff"):
         cl["cone_status"] = clause([], 0, na="cone status / n_eff probe fields absent")
     else:
@@ -1203,7 +1227,9 @@ def x_alert(r, ctx):
     # (a) one bundled alert() per bar
     pref = str(r.tm.get("provisional_prefix", "PROVISIONAL"))
     prov = [a for a in r.alerts if a.get("type") == "alert" and "provisional" in str(a.get("message", "")).lower()]
-    pids = {id(a) for a in prov}
+    # only a message that starts with the prefix is the separate provisional alert() (R-106 item 6, R-138); any other
+    # message stays in the bundle count, so a mislabelled second alert() on a bar still fails (a)
+    pids = {id(a) for a in prov if str(a.get("message", "")).startswith(pref)}
     per = {}
     for a in r.alerts:
         if a.get("type") == "alert" and id(a) not in pids:
@@ -1286,8 +1312,10 @@ def x_alert(r, ctx):
     phrases = [p.lower() for p in r.tm.get("class_phrases", {}).get("8", [])]
     msgs8 = [a for a in r.alerts if a.get("type") == "alert" and any(p in str(a.get("message", "")).lower() for p in phrases)]
     if not ctx.class8_on:
-        cl["class8_off_default"] = clause([{"bar": a.get("bar"), "message": str(a.get("message"))[:80]} for a in msgs8],
-                                          max(len([a for a in r.alerts if a.get("type") == "alert"]), 1))
+        # DEV-71: 0 class 8 messages on default runs; the probe's (gated) class 8 flag counts as one where exported
+        flag8 = [{"bar": E[k], "why": "class 8 flag in the alert mask"} for k in sorted(class_events(r, 8))] if have_mask else []
+        cl["class8_off_default"] = clause([{"bar": a.get("bar"), "message": str(a.get("message"))[:80]} for a in msgs8]
+                                          + flag8, max(len([a for a in r.alerts if a.get("type") == "alert"]), 1))
     elif have_mask and r.title("ann8_key"):
         bad = []
         for k in sorted(class_events(r, 8)):
@@ -1476,8 +1504,11 @@ def vp_h3(r, ctx):
                       (4, C["DEGRADED"]): [w for w in W["volume"] if "unavailable" in w],
                       (4, C["WARMING"]): [w for w in W["volume"] if "warming" in w]}
         bad, n, unk = [], 0, 0
+        pref = str(r.tm.get("provisional_prefix", "PROVISIONAL"))
         for a in r.alerts:
             if a.get("type") != "alert" or not isinstance(a.get("message"), str):
+                continue
+            if a["message"].startswith(pref):         # R-138: the provisional sweep carries no data-quality suffix
                 continue
             i = a.get("bar")
             code = r.v("dq", i) if isinstance(i, int) else None
@@ -1495,9 +1526,10 @@ def vp_h3(r, ctx):
             if not ws:
                 unk += 1
                 continue
-            n += 1
-            if not any(re.search(words_regex(w) + r"\s*$", a["message"]) for w in ws):
-                bad.append({"bar": i, "worst": r.tm["dq_slots"][j], "message_end": a["message"][-60:]})
+            for line in a["message"].split("\n"):    # R-123: every line of the bundle ends with the worst words
+                n += 1
+                if not any(re.search(words_regex(w) + r"\s*$", line) for w in ws):
+                    bad.append({"bar": i, "worst": r.tm["dq_slots"][j], "line_end": line[-60:]})
         cl["alert_suffix"] = clause(bad, n, unknown_state_words=unk,
                                     note=None if n else "no bundled alert on a bar with a non-OK subsystem")
     return combine(cl)
@@ -1631,7 +1663,9 @@ def trio_compare(runs, exact):
             row = {"pair": f"{ids[a]} vs {ids[b]}", "bars": n, "target_identity": round(same_id / n, 4) if n else None,
                    "ds_within": round(ds_ok / n, 4) if n else None,
                    "side_agreement": round(side_ok / side_n, 4) if side_n else None,
-                   "differences": len(diffs), "first_differences": diffs[:10]}
+                   "differences": len(diffs),
+                   # DEV-56 X-SCALE exact trio: "every difference listed and classified" (no cap there)
+                   "first_differences": diffs if exact else diffs[:10]}
             if exact:
                 ok = n and same_id == n and ds_ok == n and (side_n == 0 or side_ok == side_n)
             else:
