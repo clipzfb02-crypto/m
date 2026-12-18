@@ -1661,5 +1661,277 @@ class TestR103NotApplicable(unittest.TestCase):
         self.assertTrue(r["ring"]["clauses"]["C1"] and r["ring"]["clauses"]["C4"])
 
 
+SIDE_T = "DOL side −1/0/+1 [K2·L4]"
+TUP, TDN = "Target ▲ price [L1]", "Target ▼ price [L1]"
+SIDE_SPEC = f"DOL Price,Swept DOL Price@DOL Price,{TUP},{TDN},{SIDE_T}@side:{TUP}/{TDN}"
+
+
+def side_runs(p):
+    """Both runs: an up target (110) and a down target (90) on every bar, in Tu / Td, empty near sets (so an input
+    present in one run only is P), leadSide +1 and DOL side +1 on every bar, every bar an engine bar."""
+    up = obj(p.chart, src=6, side=1, key=1, price=110.0)
+    dn = obj(p.chart, src=6, side=-1, key=2, price=90.0)
+    for J in (p.F, p.Lr):
+        m = len(J["times"])
+        for x in range(m):
+            set_inp(J, "Tu", x, up)
+            set_inp(J, "Td", x, dn)
+        P = J["plots"]
+        P[TUP], P[TDN] = [110.0] * m, [90.0] * m
+        P[SIDE_T] = [1.0] * m
+        for k, v in (("t5 engine", 1.0), ("t5 leadSide", 1.0), ("t5 czCh", 0.0), ("t5 czChSide", 0.0), ("t5 pUp", 0.8),
+                     ("t5 pDn", 0.6), ("t5 dUp", 5.0), ("t5 dDn", 5.0)):
+            P[k] = [v] * m
+    return up, dn
+
+
+def drop_up_in_later(p, i):
+    """The later run loses its up target on later bar i only (P: the full run's Tu is absent from the later run's
+    near set): DOL side -1 on i (only the down target leads) and on i + 1 (the 2-bar hold), +1 again from i + 2."""
+    P = p.Lr["plots"]
+    for f in E.INPUT_FIELDS:
+        P[f"t5 Tu {f}"][i] = None
+    P[TUP][i] = None
+    P["t5 leadSide"][i] = -1.0
+    P[SIDE_T][i] = P[SIDE_T][i + 1] = -1.0
+    P["t5 czCh"][i + 1], P["t5 czChSide"][i + 1] = 1.0, 1.0
+
+
+class TestDOLSide(unittest.TestCase):
+    """R-106 item 9 (as corrected 2026-12-17): the DOL side class (BUILD_PLAN S16b)."""
+
+    def ev(self, p):
+        return p.ev(targets=E.parse_targets(SIDE_SPEC))
+
+    def test_spec_parsing(self):
+        self.assertEqual(E.side_spec(f"side:{TUP}/{TDN}"), (TUP, TDN))
+        self.assertIsNone(E.side_spec(None))
+        self.assertIsNone(E.side_spec("DOL Price"))
+        with self.assertRaises(E.EvalError):
+            E.side_spec("side:onlyone")
+
+    def test_identical_pair_passes(self):
+        p = Pair93()
+        side_runs(p)
+        r = self.ev(p)
+        self.assertTrue(r["pass"], r["plots"][SIDE_T])
+        self.assertEqual(r["plots"][SIDE_T]["n_dis"], 0)
+        self.assertEqual(r["plots"][SIDE_T]["lead_diff_equal_targets"], 0)
+
+    def test_hold_after_an_attributed_target_difference_is_attributed(self):
+        p = Pair93()
+        side_runs(p)
+        drop_up_in_later(p, 300)
+        r = self.ev(p)
+        self.assertTrue(cause(r, 300, TUP).startswith("P:"))
+        d = r["plots"][SIDE_T]
+        self.assertEqual(d["n_dis"], 2)
+        self.assertEqual(d["by_cause"], {"H": 2})
+        self.assertEqual(d["unattributed"], 0)
+        self.assertEqual(d["lead_diff_equal_targets"], 0)          # bar 300 is a target-difference bar
+        self.assertTrue(r["pass"])
+
+    def test_lead_difference_with_equal_targets_fails_closed_and_is_listed(self):
+        p = Pair93()
+        side_runs(p)
+        P = p.Lr["plots"]
+        for x in (500, 501):
+            P["t5 leadSide"][x] = -1.0
+        P["t5 czCh"][500], P["t5 czChSide"][500] = 1.0, -1.0
+        P[SIDE_T][501] = P[SIDE_T][502] = -1.0
+        P["t5 czCh"][502], P["t5 czChSide"][502] = 1.0, 1.0
+        P["t5 dUp"][500] = 6.2
+        r = self.ev(p)
+        d = r["plots"][SIDE_T]
+        self.assertEqual(d["unattributed"], 2)
+        self.assertEqual(d["unatt_btc"], 503)
+        self.assertEqual(d["unattributed_reasons"], {"no target difference at or before j": 2})
+        self.assertEqual(d["lead_diff_equal_targets"], 2)
+        self.assertEqual(d["lead_diff_equal_targets_side_differs"], 1)
+        row = d["lead_diff_equal_targets_rows"][0]
+        self.assertEqual((row["j"], row["lead"], row["dUp"]), (500, [1, -1], [5.0, 6.2]))
+        self.assertIn("atr14", row)
+        self.assertFalse(r["pass"])
+
+    def test_lead_difference_after_an_attributed_target_difference_fails_closed(self):
+        p = Pair93()
+        side_runs(p)
+        drop_up_in_later(p, 300)
+        P = p.Lr["plots"]
+        P["t5 leadSide"][301] = -1.0                              # (c): the runs' leadSide differ inside (i, j]
+        r = self.ev(p)
+        d = r["plots"][SIDE_T]
+        self.assertEqual(d["by_cause"], {"H": 1})                 # bar 300 itself (vacuous (i, j])
+        self.assertEqual(d["unattributed_reasons"], {"leadSide differs in (i, j]": 1})
+
+    def test_replay_must_reproduce_the_exported_value(self):
+        p = Pair93()
+        side_runs(p)
+        drop_up_in_later(p, 300)
+        p.Lr["plots"][SIDE_T][301] = 1.0                          # the hold would keep -1 on 301 ...
+        p.Lr["plots"][SIDE_T][303] = -1.0                         # ... and a side change no replay explains
+        r = self.ev(p)
+        d = r["plots"][SIDE_T]
+        self.assertEqual(d["unattributed"], 1)
+        self.assertEqual(d["unattributed_reasons"], {"the R-19 replay does not reproduce the exported value": 1})
+
+    def test_unattributed_target_difference_leaves_the_side_unattributed(self):
+        p = Pair93()
+        up, dn = side_runs(p)
+        drop_up_in_later(p, 300)
+        for J, off in ((p.F, SKIP), (p.Lr, 0)):                   # every input is in the other run's near set: no P
+            for x in (299, 300):
+                set_ns93(J, off + x, 1, [up])
+                set_ns93(J, off + x, -1, [dn])
+        r = self.ev(p)
+        self.assertIsNone(cause(r, 300, TUP))
+        d = r["plots"][SIDE_T]
+        self.assertEqual(d["unattributed_reasons"], {"the latest target difference is unattributed": 2})
+
+    def test_W_bars(self):
+        p = Pair93()
+        side_runs(p)
+        p.Lr["plots"][SIDE_T][5] = 0.0
+        d = self.ev(p)["plots"][SIDE_T]
+        self.assertEqual(d["by_cause"], {"W": 1})
+
+    def test_side_targets_must_be_primary_targets(self):
+        p = Pair93()
+        side_runs(p)
+        with self.assertRaises(E.EvalError):
+            p.ev(targets=E.parse_targets(f"DOL Price,{SIDE_T}@side:{TUP}/{TDN}"))
+
+    def test_missing_probe_field_is_an_error(self):
+        p = Pair93()
+        side_runs(p)
+        del p.Lr["plots"]["t5 leadSide"]
+        with self.assertRaises(E.EvalError):
+            self.ev(p)
+
+
+M20_PLOT = "Range q10 at H [L2]"
+
+
+def add_m20(J, full_from, H=2, WG=66, S=1, Ncov=50, val=-1.5):
+    """Probe M20 fields: the three k = H rings fill linearly and are full (WG) from run bar full_from on."""
+    m = len(J["times"])
+    P = J["plots"]
+    for k, v in (("t5 m20 H", H), ("t5 m20 WG", WG), ("t5 m20 S", S), ("t5 m20 Ncov", Ncov)):
+        P[k] = [float(v)] * m
+    sz = [float(WG if x >= full_from else max(0, WG - (full_from - x))) for x in range(m)]
+    for k in ("t5 m20 nH0", "t5 m20 nH1", "t5 m20 nH2"):
+        P[k] = list(sz)
+    P[M20_PLOT] = [val] * m
+
+
+class TestM20Length(unittest.TestCase):
+    """R-106 item 8: the M20 plots' tail binds only under the length condition read from the later run's probe."""
+
+    def pair(self, later_full_from):
+        p = Pair(n_full=1300)                                      # later run 1,260 bars: the tail starts at later bar 260
+        add_m20(p.F, later_full_from + SKIP)
+        add_m20(p.Lr, later_full_from)
+        return p
+
+    def test_parse_tail(self):
+        self.assertEqual(E.parse_tail(["A", "B@m20", "C@notrun", "D@x"]), [("A", None), ("B", "m20"), ("C", "notrun"), ("D@x", None)])
+
+    def test_binds_when_full_long_enough(self):
+        p = self.pair(260 - 52)                                    # N_cov·S + H = 52 bars before the tail start
+        r = p.ev(tail_only=[M20_PLOT + "@m20"])
+        self.assertTrue(r["m20_length"]["binds"])
+        self.assertEqual(r["m20_length"]["full_for"], 52)
+        self.assertEqual(r["plots"][M20_PLOT]["status"], "PASS")
+        for j in range(1000, 1021):                                # 21 tail disagreements: 97.9 %
+            p.Lr["plots"][M20_PLOT][j] = 0.0
+        r = p.ev(tail_only=[M20_PLOT + "@m20"])
+        self.assertEqual(r["plots"][M20_PLOT]["status"], "FAIL")
+        self.assertFalse(r["pass"])
+
+    def test_full_too_recently_is_not_run(self):
+        p = self.pair(260 - 51)
+        r = p.ev(tail_only=[M20_PLOT + "@m20"])
+        self.assertFalse(r["m20_length"]["binds"])
+        self.assertEqual(r["plots"][M20_PLOT]["status"], E.NOT_RUN)
+
+    def test_rings_fill_after_the_tail_starts_is_not_run_and_never_passes(self):
+        p = self.pair(400)
+        for j in range(1000, 1021):
+            p.Lr["plots"][M20_PLOT][j] = 0.0
+        r = p.ev(tail_only=[M20_PLOT + "@m20"])
+        d = r["plots"][M20_PLOT]
+        self.assertFalse(r["m20_length"]["binds"])
+        self.assertIsNone(r["m20_length"]["full_from"])
+        self.assertEqual((d["status"], d["pass"], d["tail_result"]), (E.NOT_RUN, False, "FAIL"))
+        self.assertTrue(r["pass"])                                 # NOT RUN neither fails nor passes the pair
+
+    def test_a_gap_in_fullness_restarts_the_count(self):
+        p = self.pair(100)
+        for k in ("t5 m20 nH0", "t5 m20 nH1", "t5 m20 nH2"):
+            p.Lr["plots"][k][230] = 65.0                           # one short bar 30 bars before the tail start
+        self.assertFalse(p.ev(tail_only=[M20_PLOT + "@m20"])["m20_length"]["binds"])
+
+    def test_notrun_kind(self):
+        p = self.pair(0)
+        r = p.ev(tail_only=[M20_PLOT + "@notrun"])
+        self.assertEqual(r["plots"][M20_PLOT]["status"], E.NOT_RUN)
+        self.assertEqual(r["plots"][M20_PLOT]["tail_result"], "PASS")
+        self.assertNotIn("m20_length", r)
+
+    def test_missing_probe_field_is_an_error(self):
+        p = self.pair(0)
+        del p.Lr["plots"]["t5 m20 nH1"]
+        with self.assertRaises(E.EvalError):
+            p.ev(tail_only=[M20_PLOT + "@m20"])
+
+
+class TestMilestoneS16(TestControlStage):
+    """The S16 additions to the milestone stage: the M20 clause needs a binding pair, and a control's must_detect."""
+
+    def runs(self, full_from=None):
+        F, L = mk_run(self.chart, 0, 1100), mk_run(self.chart, self.skip, 1100 - self.skip)
+        if full_from is not None:
+            add_m20(F, full_from + self.skip)
+            add_m20(L, full_from)
+        return F, L
+
+    def ms2(self, variants, tail):
+        logs = []
+        st, res = E.milestone({"variants": variants}, self.dir, {"X": self.csv}, [self.skip],
+                              E.parse_targets(E.DEFAULT_TARGETS), E.parse_seed(E.DEFAULT_SEED), tail, 120, log=logs.append)
+        return st, res, logs
+
+    def test_m20_clause_needs_a_binding_pair(self):
+        un = {"unmod": {"role": "unmodified", "datasets": ["X"], "id": "UNMOD"}}
+        F, L = self.runs(full_from=0)                               # tail start at later bar 60: full for 60 >= 52
+        self.save("unmod", F, L)
+        st, res, logs = self.ms2(un, [M20_PLOT + "@m20"])
+        self.assertEqual(st, "PASS", logs)
+        self.assertEqual(res["m20_pairs_binding"], [1, 1])
+        F, L = self.runs(full_from=30)                              # full for 30 bars only: NOT RUN everywhere
+        self.save("unmod", F, L)
+        st, res, logs = self.ms2(un, [M20_PLOT + "@m20"])
+        self.assertEqual(st, "FAIL", logs)
+        self.assertEqual(res["m20_pairs_binding"], [0, 1])
+
+    def test_must_detect_pair_missed_blocks(self):
+        F, L = self.runs()
+        self.save("unmod", F, L)
+        Fc, Lc = self.runs()
+        set_inp(Fc, "T", SKIP + 60, obj(self.chart, src=2, form_bar=SKIP + 1, wT0_bar=SKIP + 1))
+        disagree(Fc, Lc, 60)
+        self.save("pcz", Fc, Lc)
+        v = {"unmod": {"role": "unmodified", "datasets": ["X"], "id": "UNMOD"},
+             "pcz": {"role": "control", "twin": "unmod", "datasets": ["X"], "id": "PC-Z", "must_detect": [f"X s{SKIP}"]}}
+        st, res, _ = self.ms2(v, ())
+        self.assertEqual(res["controls"]["PC-Z"]["status"], "FAILS (as required)")
+        self.assertEqual(st, "PASS")
+        v["pcz"]["must_detect"] = ["X s9999"]
+        st, res, _ = self.ms2(v, ())
+        self.assertEqual(res["controls"]["PC-Z"]["status"], "PASSES (rule too wide)")
+        self.assertEqual(res["controls"]["PC-Z"]["must_detect_missed"], ["X s9999"])
+        self.assertEqual(st, "BLOCKED")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

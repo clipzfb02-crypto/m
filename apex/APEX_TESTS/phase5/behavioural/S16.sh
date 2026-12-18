@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# S16 behavioural acceptance, part S16a (BUILD_PLAN S16 "M24 DOL alerts", split point "alerts, the DOL side plot and the
+# S16 behavioural acceptance, S16a and S16b B10 (BUILD_PLAN S16 "M24 DOL alerts", split point "alerts, the DOL side plot and the
 # removals (S16a) | tools work and the milestone runs (S16b)"; ARCH §14, §4.2 E16; §20.2 R-106 items 6, 9, 12, R-111,
 # R-113, R-122..R-141; VALIDATION_PLAN DEV-58; the carry-forward brief briefs/S16.md), run by step_gate.sh 16 from the
 # repository root. The reference is ref/ref_s16_alerts.py (usage card ref_s16_alerts.md §7), written and verified
@@ -34,8 +34,17 @@
 #   B9 the live approximation: repaint_test.mjs --mode live --live-bars 24 --ticks 3 --alerts --live-window 600 on NQ 1h (OFFLINE_TOOLCHAIN
 #      T7; reported as an approximation): 0 confirmed-class alerts on unconfirmed ticks; the provisional class only with
 #      "PROVISIONAL".
-# Not here (S16b, never the .pine): the T5 probe additions, PC-CZ1, t5_eval.py's DOL side class and M20 length
-# condition, the S16 milestone line of gate_steps.conf and the milestone runs.
+#   B10 (S16b; card L702, "Draw Score per R-61 and the ring class of R-94, in the hardened form"; R-94, R-102, R-104,
+#      R-105; brief items 33, 35, 36) the Draw Score ring class and its control stage, run here as behavioural/S10.sh B6c
+#      did (the gate log says so; gate_steps.conf field 13 holds the R-67 controls and PC-CZ1, which step_gate.sh's
+#      milestone stage runs): t5/mk_controls.py builds PC-DS1 ... PC-DS6 in $S16_DS_DIR (default $SCR/s16_ds); each runs
+#      with probes/S16_t5_probe.pine on the whole NQ_1h.csv.gz (skips 0, 250) and ES_5m.csv.gz (as "ES5F": skips 0,
+#      1,000, 1,009), keyed as step_gate.sh keys its milestone runs; the unmodified copy's runs are the milestone's
+#      (unmod_NQ60_s* and unmod_ES5_s* of $T5_MS_DIR, default $SCR/t5_ms_S16: the same script, probe and arguments,
+#      checked by key). Then t5_eval.py dscontrols with R-104's DECL plan "NQ60:NQ/60/60:250;ES5F:ES/5/60:1000,1009"
+#      (b derived, never passed): every DS control FAILS by its named clause and the unmodified copy PASSES every pair.
+# The S16b milestone itself (R-67 controls with PC-CZ1, the target, DOL side, seed-law, tail-only, M20 and NOT RUN
+# classes) is step_gate.sh's milestone stage on the S16 line of gate_steps.conf (field 5 = 1).
 set -u
 P5=apex/APEX_TESTS/phase5; OUT=$P5/out; VP=apex/validation/pine; DATA=apex/validation/data; R=$P5/ref
 PINE=apex/APEX_ULTIMATE.pine; T5P=$P5/probes/S10_t5_probe.pine; ALP=$P5/probes/S16_alert_probe.pine
@@ -220,5 +229,48 @@ print("pass", lv.get("pass"), "| signals with a confirmed mismatch", badc, "| al
       "| unconfirmed non-PROVISIONAL in the sample of", len(sm), ":", len(uns))' "$D/b9_live.json" > "$D/b9.txt" 2>&1
 echo "  note  live (exit $e): $(cut -c1-400 "$D/b9.txt") (approximation, reported; the report keeps a sample of 5 events, so the PROVISIONAL-only rule on unconfirmed ticks is read from the code path: the bundle and the alertconditions are set only inside the confirmed engine block)"
 
-echo "S16 BEHAVIOURAL (S16a): $([ $rc -eq 0 ] && echo PASS || echo FAIL)"
+echo "== B10 Draw Score ring class and the DS control stage (R-94, R-104, R-105; S16b) =="
+DSD=${S16_DS_DIR:-$SCR/s16_ds}; MSD=${T5_MS_DIR:-$SCR/t5_ms_S16}; T5P16=$P5/probes/S16_t5_probe.pine; mkdir -p "$DSD/runs"
+RING="Draw Score ▲ [K2·L4]@Target ▲ price [L1]/PARITY S10 logitUp [K3·L4],Draw Score ▼ [K2·L4]@Target ▼ price [L1]/PARITY S10 logitDn [K3·L4]"
+RTGT="Target ▲ price [L1],Target ▼ price [L1]"
+b10=0
+if $PY $P5/t5/mk_controls.py --base $PINE --out $DSD --controls PC-DS1,PC-DS2,PC-DS3,PC-DS4,PC-DS5,PC-DS6 > $DSD/build.txt 2>&1; then
+  echo "  $(cat $DSD/build.txt)"
+else cat $DSD/build.txt; b10=1; fi
+# the run key of step_gate.sh's milestone stage: script, probe, tool, arguments and the SHA-256 of every data file
+dsargs() { case "$1" in NQ60) echo "--data $DATA/NQ_1h.csv.gz --tf 60 --symbol NQ --agg session --lower $DATA/NQ_5m.csv.gz@5" ;; *) echo "--data $DATA/ES_5m.csv.gz --tf 5 --symbol ES" ;; esac; }
+dskey() {  # dskey SCRIPT DATASET SKIP
+  local da sk dsh=() a; da=$(dsargs "$2"); sk=$([ "$3" -gt 0 ] && echo "--skip $3")
+  for a in $da; do [ -f "${a%@*}" ] && dsh+=("$(sha "${a%@*}")"); done
+  printf '%s\n' "$(sha $1)" "$(sha $T5P16)" "$(sha $VP/run_pinets.mjs)" "$da $sk" "${dsh[@]}" | sha256sum | awk '{print $1}'; }
+if [ $b10 -eq 0 ]; then
+  # the unmodified copy: the milestone's runs (same script bytes, probe and arguments), checked by key
+  for x in NQ60:NQ60:0 NQ60:NQ60:250 ES5F:ES5:0 ES5F:ES5:1000 ES5F:ES5:1009; do IFS=: read -r d md s <<< "$x"
+    k=$(dskey $DSD/unmod.pine $d $s); src=$MSD/runs/unmod_${md}_s$s
+    if [ -f $src.json ] && [ "$(cat $src.key 2>/dev/null)" = "$(dskey $MSD/unmod.pine $md $s)" ] && [ "$k" = "$(cat $src.key)" ] && grep -q '^OK PineTS' $src.log; then
+      ln -sf $src.json $DSD/runs/unmod_${d}_s$s.json; echo "$k" > $DSD/runs/unmod_${d}_s$s.key; cp -f $src.log $DSD/runs/unmod_${d}_s$s.log
+    else bad "unmodified run unmod_${md}_s$s missing or stale in $MSD (run step_gate.sh 16's milestone first)"; b10=1; fi; done
+  pids=(); dsruns=()
+  for v in ds1 ds2 ds3 ds4 ds5 ds6; do
+    for d in $($PYB -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['variants'][sys.argv[2]]['datasets']))" $DSD/manifest.json $v); do
+      SK="0 1000 1009"; [ $d = NQ60 ] && SK="0 250"
+      for s in $SK; do o=$DSD/runs/${v}_${d}_s$s; k=$(dskey $DSD/$v.pine $d $s); dsruns+=("${v}_${d}_s$s")
+        if [ -f $o.json ] && [ "$(cat $o.key 2>/dev/null)" = "$k" ] && grep -q '^OK PineTS' $o.log 2>/dev/null; then continue; fi
+        rm -f $o.json $o.key
+        ( NODE_OPTIONS=--max-old-space-size=11000 node $VP/run_pinets.mjs --script $DSD/$v.pine --append $T5P16 $(dsargs $d) $([ $s -gt 0 ] && echo "--skip $s") --out $o.json > $o.log 2>&1 && echo $k > $o.key ) & pids+=($!)
+        if [ ${#pids[@]} -ge ${S16_DS_JOBS:-2} ]; then wait ${pids[0]} || b10=1; pids=("${pids[@]:1}"); fi
+      done
+    done
+  done
+  for p in "${pids[@]}"; do wait $p || b10=1; done
+  echo "  ${#dsruns[@]} control-stage runs: $(cd $DSD/runs && for r in "${dsruns[@]}"; do grep -q '^OK PineTS' $r.log 2>/dev/null || echo "$r FAILED"; done | tr '\n' ' ')"
+fi
+if [ $b10 -eq 0 ]; then
+  $PY $P5/t5/t5_eval.py dscontrols --manifest $DSD/manifest.json --runs $DSD/runs --data NQ60=$DATA/NQ_1h.csv.gz,ES5F=$DATA/ES_5m.csv.gz \
+    --plan "NQ60:NQ/60/60:250;ES5F:ES/5/60:1000,1009" --ring "$RING" --targets "$RTGT" --within 120 --json $OUT/S16_dsctl.json > $OUT/S16_dsctl.txt 2>&1; e=$?
+  sed 's/^/    /' $OUT/S16_dsctl.txt
+  [ $e -eq 0 ] && ok "B10: every DS control FAILS by its named clause; the unmodified copy's ring class PASSES every pair" || { bad "B10: the DS control stage or the unmodified ring class (exit $e)"; }
+else bad "B10: a control-stage build or run failed"; fi
+
+echo "S16 BEHAVIOURAL (S16a + S16b B10): $([ $rc -eq 0 ] && echo PASS || echo FAIL)"
 exit $rc

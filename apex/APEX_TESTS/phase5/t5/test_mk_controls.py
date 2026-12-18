@@ -282,5 +282,43 @@ class TestCliDS(unittest.TestCase):
         self.assertEqual(M.main(["--base", S9SNAP, "--out", out, "--controls", "PC-DS1"]), 2)
 
 
+class TestCZ1(unittest.TestCase):
+    """PC-CZ1 (ARCH §20.2 R-106 item 9; BUILD_PLAN S16b): the hold length of R-19 reads bar_index parity."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.src = read(ENGINE)
+
+    def test_built_only_when_named(self):
+        self.assertNotIn("cz1", M.make(self.src, []))
+        self.assertNotIn("cz1", M.make(self.src, ["PC-DS1"]))
+        out = M.make(self.src, ["PC-CZ1"])
+        self.assertEqual(sorted(out), ["cz1", "unmod"])
+        self.assertEqual(out["unmod"][1]["datasets"], ["NQ60", "ES5"])
+
+    def test_planted_line_and_manifest(self):
+        text, ent = M.make(self.src, ["PC-CZ1"])["cz1"]
+        p = planted(self.src, text)
+        self.assertEqual(p, ["            if m17.czCh >= (bar_index % 2 == 0 ? CZ_BARS : CZ_BARS + 1)  // PLANTED PC-CZ1 "
+                             "(scratch only; hold 2 or 3 bars by bar_index parity)"])
+        self.assertEqual((ent["lines_added"], ent["lines_removed"]), (1, 1))
+        self.assertEqual((ent["id"], ent["twin"], ent["datasets"]), ("PC-CZ1", "unmod", ["NQ60", "ES5"]))
+        self.assertEqual(ent["must_detect"], ["NQ60 s1009", "ES5 s1009"])
+
+    def test_gate_line_set_with_cz1(self):
+        ids = ALL_IDS + ["PC-CZ1"]
+        out = M.make(self.src, ids)
+        self.assertEqual(sorted(out), sorted(list(M.MANIFEST) + ["cz1"]))
+        self.assertTrue(all(out[k][0] == M.build(self.src)[k] for k in M.MANIFEST))
+
+    def test_anchor_must_occur_once(self):
+        with self.assertRaises(M.AnchorError):
+            M.build_cz(self.src.replace(M.CZ_ANCHOR, ""))
+        with self.assertRaises(M.AnchorError):
+            M.build_cz(self.src + "\n" + M.CZ_ANCHOR)
+        with self.assertRaises(M.AnchorError):
+            M.build_cz(M.build_cz(self.src)["cz1"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

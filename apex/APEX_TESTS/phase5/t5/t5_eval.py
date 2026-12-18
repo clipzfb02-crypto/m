@@ -172,6 +172,12 @@ MILESTONE_FILES = {
     "ES_5m.csv.gz": "f3d575147e4e7d9dd588b6c9fe4543a5b782fa28e9a7d55e7073a767be9e187c",
 }
 NA = "NOT APPLICABLE"
+NOT_RUN = "NOT RUN"
+# R-106 item 9: the probe fields the DOL side class reads (S16b; probes/S16_t5_probe.pine)
+SIDE_FIELDS = ("t5 engine", "t5 leadSide", "t5 czCh", "t5 czChSide", "t5 pUp", "t5 pDn", "t5 dUp", "t5 dDn", "t5 Tu hid", "t5 Td hid")
+CZ_BARS = 2                  # R-19: the Classic zone's side is held against another leading side for 2 engine bars
+# R-106 item 8: the probe's M20 fields the length condition reads
+M20_FIELDS = ("t5 m20 nH0", "t5 m20 nH1", "t5 m20 nH2", "t5 m20 H", "t5 m20 WG", "t5 m20 S", "t5 m20 Ncov")
 
 
 def _ceil_nstar(first, alpha):
@@ -426,6 +432,33 @@ def parse_seed(spec):
 
 def parse_list(spec):
     return [s.strip() for s in (spec or "").split(",") if s.strip()]
+
+
+TAIL_KINDS = ("m20", "notrun")
+
+
+def parse_tail(items):
+    """Tail-only entries (R-31): "NAME", "NAME@m20" (R-106 item 8: the M20 class, whose tail binds only under the
+    length condition read from the later run's probe M20 fields; else NOT RUN) or "NAME@notrun" (R-95, DEV-48/DEV-54:
+    reported, never counted as passed, e.g. the Reach and K4 gate fields). Returns [(name, kind)], kind None for R-31."""
+    out = []
+    for it in items:
+        name, at, kind = it.rpartition("@")
+        if at and kind.strip() in TAIL_KINDS:
+            out.append((name.strip(), kind.strip()))
+        else:
+            out.append((it.strip(), None))
+    return out
+
+
+def side_spec(base):
+    """A target entry "NAME@side:TUP/TDN" (R-106 item 9: the DOL side class over the two per-side target plots)."""
+    if base is None or not base.startswith("side:"):
+        return None
+    up, sl, dn = base[5:].partition("/")
+    if not sl or not up.strip() or not dn.strip():
+        raise EvalError(f"DOL side spec {base!r}: need side:TARGET_UP/TARGET_DN")
+    return up.strip(), dn.strip()
 
 
 DEFAULT_TARGETS = "DOL Price,Swept DOL Price@DOL Price"
@@ -771,6 +804,8 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
     "status" PASS / FAIL / NOT APPLICABLE, "pass" (status == PASS)."""
     targets = parse_targets(DEFAULT_TARGETS) if targets is None else targets
     seed = parse_seed(DEFAULT_SEED) if seed is None else seed
+    tail = parse_tail(tail_only)
+    sides = {x: side_spec(b) for x, b in targets if side_spec(b)}
     F, L = Run(FJ, chart, "full"), Run(LJ, chart, "later")
     s = L.i0 - F.i0
     if s <= 0 or F.n != s + L.n:
@@ -783,7 +818,11 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
     n, T0, T = L.n, L.t0, chart.t
     for R in (F, L):
         offs = {k: v for k, v in (R.J.get("offsets") or {}).items() if v}
-        gated = {x for x, _ in targets} | {x for x, _, _ in seed} | set(tail_only)
+        gated = {x for x, _ in targets} | {x for x, _, _ in seed} | {x for x, _ in tail}
+        for up, dn in sides.values():
+            gated |= {up, dn} | set(SIDE_FIELDS)
+        if any(k == "m20" for _, k in tail):
+            gated |= set(M20_FIELDS)
         if ring:
             gated |= {x for side in ring for x in side} | {RING_ENGINE}
         bad_off = sorted(set(offs) & gated)
@@ -1015,9 +1054,98 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
             r["causes"] = {str(j): cause[j] for j in att}
         return r
 
+    def side_class(name, spec, bad, causes):
+        """R-106 item 9 (as corrected 2026-12-17): "DOL side" is in the target class. A disagreement on later bar j is
+        attributed (cause "H", carried hold state) only when (a) the latest bar i <= j where either side's target (price
+        or presence) differs between the runs has every differing target R-67-attributed there, (b) replaying R-19's
+        hold from i on each run's own probe leadSide and target presence reproduces that run's exported value on every
+        bar of (i, j], and (c) the two runs' probe leadSide agree on every bar of (i, j]. j < 13 is W. Everything else is
+        unattributed (fail closed), and the 2H rule applies. Also lists every bar where both targets agree and leadSide
+        differs, with both runs' atr14, distances and priors (reported before PC-CZ1 is read)."""
+        up, dn = spec
+        for t in (up, dn):
+            if t not in causes or dict(targets).get(t) is not None:
+                raise EvalError(f"DOL side class {name!r}: {t!r} is not a primary target plot (pass it in --targets)")
+        PF, PL = F.P, L.P
+        tdiff = {}
+        for j in range(n):
+            d = [t for t in (up, dn) if not same(PF[t][s + j], PL[t][j])]
+            if d:
+                tdiff[j] = d
+
+        def iv(v):
+            return 0 if v is None else int(round(v))
+
+        def step(st, P, x):
+            """R-19 on engine bar x of a run (P its plots, x its index): st = [czSide, czCh, czChSide]."""
+            cz, ch, chs = st
+            lead = iv(P["t5 leadSide"][x])
+            pu, pd = P["t5 Tu hid"][x] is not None, P["t5 Td hid"][x] is not None
+            czT = pu if cz == 1 else pd if cz == -1 else False
+            if lead != 0:
+                if cz == 0 or not czT:
+                    cz, ch, chs = lead, 0, 0
+                elif lead == cz:
+                    ch, chs = 0, 0
+                else:
+                    ch = ch + 1 if chs == lead else 1
+                    chs = lead
+                    if ch >= CZ_BARS:
+                        cz, ch, chs = lead, 0, 0
+            else:
+                ch, chs = 0, 0
+                if not czT:
+                    cz = 0
+            if cz != 0 and not (pu if cz == 1 else pd):
+                cz = 0
+            return [cz, ch, chs]
+
+        cause, why = {}, {}
+        badset = set(bad)
+        i, ok, stF, stL = None, False, None, None
+        for j in range(n):
+            if j in tdiff:
+                i = j
+                ok = all(j in causes[t] for t in tdiff[j])
+                why_i = None if ok else "the latest target difference is unattributed"
+                stF = [iv(PF[name][s + j]), iv(PF["t5 czCh"][s + j]), iv(PF["t5 czChSide"][s + j])]
+                stL = [iv(PL[name][j]), iv(PL["t5 czCh"][j]), iv(PL["t5 czChSide"][j])]
+            elif i is not None and ok:
+                if iv(PF["t5 leadSide"][s + j]) != iv(PL["t5 leadSide"][j]):
+                    ok, why_i = False, "leadSide differs in (i, j]"
+                else:
+                    if iv(PF["t5 engine"][s + j]) == 1:
+                        stF = step(stF, PF, s + j)
+                    if iv(PL["t5 engine"][j]) == 1:
+                        stL = step(stL, PL, j)
+                    if stF[0] != iv(PF[name][s + j]) or stL[0] != iv(PL[name][j]):
+                        ok, why_i = False, "the R-19 replay does not reproduce the exported value"
+            if j in badset:
+                if j < W0:
+                    cause[j] = "W"
+                elif i is None:
+                    why[j] = "no target difference at or before j"
+                elif ok:
+                    cause[j] = "H"
+                else:
+                    why[j] = why_i
+        lead_eq = []
+        for j in range(n):
+            if j not in tdiff and iv(PF["t5 leadSide"][s + j]) != iv(PL["t5 leadSide"][j]):
+                lead_eq.append({"j": j, "chart_bar": L.i0 + j,
+                                "lead": [iv(PF["t5 leadSide"][s + j]), iv(PL["t5 leadSide"][j])],
+                                "atr14": [PF["t5 atr14"][s + j], PL["t5 atr14"][j]],
+                                "dUp": [PF["t5 dUp"][s + j], PL["t5 dUp"][j]], "dDn": [PF["t5 dDn"][s + j], PL["t5 dDn"][j]],
+                                "pUp": [PF["t5 pUp"][s + j], PL["t5 pUp"][j]], "pDn": [PF["t5 pDn"][s + j], PL["t5 pDn"][j]],
+                                "side_differs": j in badset})
+        rep_ = {"side_targets": [up, dn], "unattributed_reasons": {k: sum(1 for v in why.values() if v == k) for k in set(why.values())},
+                "lead_diff_equal_targets": len(lead_eq), "lead_diff_equal_targets_rows": lead_eq[:60],
+                "lead_diff_equal_targets_side_differs": sum(1 for r in lead_eq if r["side_differs"])}
+        return cause, rep_
+
     plots, causes = {}, {}
     # ---- R-67: the target plots (primary first, then the lagged ones) ----
-    for name, base in sorted(targets, key=lambda t: t[1] is not None):
+    for name, base in sorted(targets, key=lambda t: 0 if t[1] is None else 2 if side_spec(t[1]) else 1):
         bad = [j for j in range(n) if not same(F.P[name][s + j], L.P[name][j])]
         cause = {}
         if base is None:
@@ -1036,6 +1164,8 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
             for j in bad:
                 if j not in cause and any(jj in direct and ep.get(jj) == ep[j] for jj in range(j - CSEL, j)):
                     cause[j] = "S"
+        elif name in sides:
+            cause, side_rep = side_class(name, sides[name], bad, causes)
         else:
             if base not in causes:
                 raise EvalError(f"target {name!r}: base {base!r} is not a primary target")
@@ -1045,6 +1175,8 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
                     cause[j] = "lag:" + bc[j - 1].split(":")[0]
         causes[name] = cause
         plots[name] = summarize(name, "target", bad, cause)
+        if name in sides:
+            plots[name].update(side_rep)
     # ---- R-68: the seed-law plots ----
     for name, tgt, unit in seed:
         if tgt not in causes:
@@ -1091,15 +1223,26 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
         r.update({"unit": unit, "alpha": Uc["alpha"], "nstar": nstar, "nstar_ceiling": Uc["ceil"],
                   "unattributed_reasons": {k: sum(1 for v in why.values() if v == k) for k in set(why.values())}})
         plots[name] = r
-    # ---- R-31: tail-only ----
-    for name in tail_only:
+    # ---- R-106 item 8: the M20 length condition, read from the later run's probe M20 fields ----
+    m20 = None
+    if any(k == "m20" for _, k in tail):
+        m20 = m20_length(L, n)
+        rep["m20_length"] = m20
+    # ---- R-31: tail-only (R-106 item 8: the M20 class binds only under the length condition; R-95: NOT RUN) ----
+    for name, kind in tail:
         bad = [j for j in range(n) if not same(F.P[name][s + j], L.P[name][j])]
         eps = episodes(bad)
-        r = {"class": "tail-only", "n_dis": len(bad), "btc_all": bad[-1] + 1 if bad else 0, "tail_agree_pct": tail_pct(set(bad)),
-             "episodes": len(eps), "longest_episode": max((b - a + 1 for a, b in eps), default=0),
+        r = {"class": "tail-only" if kind is None else f"tail-only ({kind})", "n_dis": len(bad), "btc_all": bad[-1] + 1 if bad else 0,
+             "tail_agree_pct": tail_pct(set(bad)), "episodes": len(eps), "longest_episode": max((b - a + 1 for a, b in eps), default=0),
              "agree_pct_run": round(100.0 * (n - len(bad)) / n, 4)}
-        r["pass"] = r["tail_agree_pct"] >= 100 * MIN_AGREE
-        r["status"] = "PASS" if r["pass"] else "FAIL"   # R-31's tail: not R-67's, so R-103 does not touch it
+        tail_ok = r["tail_agree_pct"] >= 100 * MIN_AGREE
+        if kind == "notrun" or (kind == "m20" and not m20["binds"]):
+            r["tail_result"] = "PASS" if tail_ok else "FAIL"
+            r["status"], r["pass"] = NOT_RUN, False   # reported, never counted as passed (R-95; R-106 item 8)
+            r["why_not_run"] = "R-95 (DEV-48/DEV-54): NOT RUN on every SUT-P dataset" if kind == "notrun" else m20["why"]
+        else:
+            r["pass"] = tail_ok
+            r["status"] = "PASS" if r["pass"] else "FAIL"   # R-31's tail: not R-67's, so R-103 does not touch it
         plots[name] = r
     rep["later_chart_prestart_inputs"] = len(later_chart_pre)
     rep["later_chart_prestart_sample"] = later_chart_pre[:8]
@@ -1118,9 +1261,37 @@ def evaluate_pair(FJ, LJ, chart, targets=None, seed=None, tail_only=(), within=1
         rep["ring"]["b_derived"] = {"b": ring_b[0], "how": ring_b[1], "prior_static": prior_static, "skip": s,
                                     "ring_from_given": ring_from}
         sts.append(rep["ring"]["status"])
-    rep["status"] = "FAIL" if "FAIL" in sts else (NA if NA in sts else "PASS")
+    rep["status"] = "FAIL" if "FAIL" in sts else (NA if NA in sts else "PASS")   # NOT RUN never fails nor passes a plot
     rep["pass"] = rep["status"] == "PASS"
     return rep
+
+
+def m20_length(L, n):
+    """R-106 item 8's length condition on the later run L (n bars): at the first bar of the tail window t0 = max(0,
+    n - 1,000), every tercile's k = H ring is full (W_g = 33·H values) and has been full on every bar of the last
+    N_cov·S + H bars up to t0 (so it must have been full since bar t0 - (N_cov·S + H) of the later run, which must
+    exist). Read from the probe's M20 fields ("t5 m20 nH0/nH1/nH2", "t5 m20 H/WG/S/Ncov"). Returns {"binds", "why", ...}."""
+    P = L.P
+    t0 = max(0, n - TAIL)
+    vals = [P[k][t0] for k in ("t5 m20 H", "t5 m20 WG", "t5 m20 S", "t5 m20 Ncov")]
+    if None in vals:
+        return {"binds": False, "why": "the probe's M20 constants are na at the tail start", "t0": t0}
+    H, WG, S, Ncov = (int(round(v)) for v in vals)
+    need = Ncov * S + H
+    full = [all(P[k][x] is not None and int(round(P[k][x])) >= WG for k in ("t5 m20 nH0", "t5 m20 nH1", "t5 m20 nH2")) for x in range(n)]
+    x_f = None                       # the first bar of the run of full bars that reaches t0
+    if full[t0]:
+        x_f = t0
+        while x_f > 0 and full[x_f - 1]:
+            x_f -= 1
+    held = None if x_f is None else t0 - x_f
+    binds = x_f is not None and held >= need
+    sizes = [None if P[k][t0] is None else int(round(P[k][t0])) for k in ("t5 m20 nH0", "t5 m20 nH1", "t5 m20 nH2")]
+    why = None if binds else (f"at the tail start (later bar {t0}) the k = H rings hold {sizes} of W_g = {WG}" if x_f is None else
+                              f"the k = H rings are full from later bar {x_f}, {held} bars before the tail start {t0} (< N_cov·S + H = {need})")
+    return {"binds": binds, "why": why, "t0": t0, "H": H, "WG": WG, "S": S, "Ncov": Ncov, "need": need,
+            "ring_sizes_t0": sizes, "full_from": x_f, "full_for": held,
+            "first_full_bar": next((x for x in range(n) if full[x]), None)}
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -1262,22 +1433,37 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
                     f"new unattributed {rows[f'{ds} s{s}']['new_unattributed']} unatt btc {pd['unatt_btc']} "
                     f"cap {pd.get('cap_share_pct')} % -> {'DETECTED' if det else 'not detected'}")
         status = "NOT EXERCISED" if exer == 0 else ("FAILS (as required)" if det_at else "PASSES (rule too wide)")
+        # a control that names the pairs it must be detected on (PC-CZ1, R-106 item 9: the (full, 1,009) pair of both
+        # whole files); its other pairs' non-detections are recorded, not counted as misses
+        must = c.get("must_detect") or []
+        miss = [x for x in must if x not in det_at]
+        if status == "FAILS (as required)" and miss:
+            status = "PASSES (rule too wide)"
         res["controls"][c["id"]] = {"variant": v, "twin": tw, "status": status, "detected_at": det_at,
-                                    "selection_diff_bars": exer, "rows": rows}
-        log(f"  {c['id']}: {status}; detected at {det_at or 'no (file, skip)'}; selection inputs differ from the twin on {exer} bar(s)")
+                                    "selection_diff_bars": exer, "rows": rows, "must_detect": must, "must_detect_missed": miss,
+                                    "not_detected_recorded": [k for k in rows if k not in det_at]}
+        log(f"  {c['id']}: {status}; detected at {det_at or 'no (file, skip)'}; selection inputs differ from the twin on {exer} bar(s)"
+            + (f"; must be detected at {must} (missed {miss or 'none'}); not detected (recorded, not a miss): "
+               f"{[k for k in rows if k not in det_at] or 'none'}" if must else ""))
         if status != "FAILS (as required)":
             blocked.append(f"control {c['id']} {status}")
     # 3. the unmodified copy (read after the controls)
     log("Unmodified copy (read after the control stage)")
     ok = True
+    m20_bind = []
     for ds in variants["unmod"]["datasets"]:
         for s in skips:
             r = pair("unmod", ds, s)
             for k, p in r["plots"].items():
                 extra = (f" by {p['by_cause']} unatt {p['unattributed']} (btc {p['unatt_btc']}, eps {p['unatt_episodes'][:4]})"
                          + (f" cap {p['cap_share_pct']} %" if "cap_share_pct" in p else "")
-                         + (f" n* {p['nstar']}" if "nstar" in p else "")) if p["class"] != "tail-only" else \
-                    f" btc {p['btc_all']} episodes {p['episodes']} (longest {p['longest_episode']})"
+                         + (f" n* {p['nstar']}" if "nstar" in p else "")
+                         + (f" | leadSide differs with both targets agreeing on {p['lead_diff_equal_targets']} bar(s)"
+                            f" (DOL side differs on {p['lead_diff_equal_targets_side_differs']}; unattributed reasons"
+                            f" {p['unattributed_reasons']})" if "lead_diff_equal_targets" in p else "")) \
+                    if not p["class"].startswith("tail-only") else \
+                    (f" btc {p['btc_all']} episodes {p['episodes']} (longest {p['longest_episode']})"
+                     + (f" | tail {p['tail_result']} reported; NOT RUN: {p['why_not_run']}" if p["status"] == NOT_RUN else ""))
                 be = p.get("breakevens")
                 log(f"  {ds:5s} skip {s:<5d} {p['class']:9s} {k!r}: {p['status']} tail {p['tail_agree_pct']} %"
                     f" dis {p['n_dis']} btc {p['btc_all']}{extra}" + (f" | break-evens (R-103, reported): n_L {be['n_later']},"
@@ -1287,7 +1473,20 @@ def milestone(manifest, runs_dir, data, skips, targets, seed, tail_only, within,
                 f" | max nsN {r['max_nsN']} rN {r['max_rN']} | later chart pre-start inputs {r['later_chart_prestart_inputs']}"
                 f" | records without pass flag {r['records_without_pass_flag']} | keeper price mismatches {r['U_keeper_price_mismatch']}"
                 f" | layout {r['layout']} | unit max rel {r['unit_recompute_max_rel']['full']['atrE']:.1e}/{r['unit_recompute_max_rel']['later']['atrE']:.1e}")
+            if "m20_length" in r:
+                m = r["m20_length"]
+                m20_bind.append(m["binds"])
+                log(f"  {ds:5s} skip {s:<5d} M20 length condition (R-106 item 8): {'BINDS' if m['binds'] else 'NOT RUN'}"
+                    f" (H {m.get('H')}, W_g {m.get('WG')}, N_cov·S + H {m.get('need')}; rings at the tail start {m.get('ring_sizes_t0')},"
+                    f" full from later bar {m.get('full_from')} for {m.get('full_for')} bars)" + (f": {m['why']}" if m["why"] else ""))
             ok = ok and r["pass"]
+    if m20_bind and not any(m20_bind):
+        # R-106 item 8 / DEV-56: the M20 clause passes only if at least one pair binds; NOT RUN everywhere is no pass
+        ok = False
+        log("  M20 clause (R-106 item 8): FAIL: no unmodified pair binds (NOT RUN on every pair is not a pass)")
+    elif m20_bind:
+        log(f"  M20 clause (R-106 item 8): {sum(m20_bind)} of {len(m20_bind)} unmodified pair(s) bind; every binding pair's verdict is in its pair result")
+    res["m20_pairs_binding"] = [sum(m20_bind), len(m20_bind)]
     status = "BLOCKED" if blocked else ("PASS" if ok else "FAIL")
     res["blocked"] = blocked
     res["unmodified_pass"] = ok

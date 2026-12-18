@@ -171,6 +171,28 @@ names are the plot titles after `TITLE_TO_FIELD` / `--title-map`:
 A member count above the plots present is an input error. The integer elements (kind, keyTk, formT, wS, state, src,
 rule, aT) are read as integers, the rest as floats.
 
+**S16b probe fields** (`apex/APEX_TESTS/phase5/probes/S16_t5_probe.pine`, BUILD_PLAN S16 "Tools work"; ARCH §20.2
+R-106 items 8 and 9, R-113; DEV-56 §1.3, DEV-57 §1.3). They are plain numeric plots, one row per chart bar, with the
+engine state after the bar (var state: a bar that is not an engine bar repeats the last engine bar's). S20 moves these
+titles into `contracts/apex.json`:
+
+| Plot title | Value | While the ring is not calibrated |
+|---|---|---|
+| `t5 engine` | 1 on an engine bar (`barstate.isconfirmed and dataOK`), else 0 | — |
+| `t5 leadSide`, `t5 czCh`, `t5 czChSide` | M17's leading side (MATH F-31) and R-19's challenger count and side | — |
+| `t5 pUp`, `t5 pDn` | M17's priors of T₊ / T₋ (`pPrior`; the values `leadSide` compares with the 1e-6 margin) | na when the side has no target |
+| `t5 dUp`, `t5 dDn` | the distances of T₊ / T₋ in ATR (`dAtr`) | na when the side has no target |
+| `t5 m20 st`, `t5 m20 stRaw` | M20's cone status (§01 `CS_*`) and the n_eff class before the cap | always a value (NONE's code before the first engine bar) |
+| `t5 m20 q10H`, `t5 m20 q50H`, `t5 m20 q90H` | the Hazen q10 / q50 / q90 of R_{H,g} in ATR units | **a value** as soon as R_{H,g} holds one element, whatever the status (NONE, U0, PROVISIONAL, NORMAL); na only while the tercile g is na or the ring is empty. A value does not mean "calibrated": read the status and the ring sizes (this is why Phase 6 parity sees q·H where SUT-R holds na, `phase6/parity/README.md`) |
+| `t5 m20 M_Hg`, `t5 m20 EM_H` | M_{H,g} (ATR units; na like q50H) and EM_H (price; the model fallback 0.42156·√H·A while the ring is short, R-37) | M_Hg as q50H; EM_H always a value once ATR14 exists |
+| `t5 m20 nH0`, `t5 m20 nH1`, `t5 m20 nH2` | the sizes of the three k = H rings (full at W_g = 33·H) | the current size (0 upward) |
+| `t5 m20 nCov`, `t5 m20 nIn`, `t5 m20 nBel`, `t5 m20 nAbv` | the coverage ring's scored origins (≤ N_cov) and its inside / below / above counts | 0 upward |
+| `t5 m20 FQS` | FQS (K1, 0-100) | na while g is na |
+| `t5 m20 H`, `t5 m20 WG`, `t5 m20 S`, `t5 m20 Ncov` | H, W_g = 33·H, S = H_SP, N_cov = ⌈25·H/S⌉: R-106 item 8's length condition (every k = H ring full, and full for ≥ N_cov·S + H bars, at the tail start) reads these with the ring sizes | — |
+| `t5 k4On` | M21's K4 gate state (O1 at H) | 0 |
+| `t5 reachUp`, `t5 reachDn` | the Reach values: `pDispUp` / `pDispDn` while the side's target exists, `k4On` holds and clause (g) holds for the side's bucket | na |
+| `t5 CAL_W`, `t5 CAL_WBLK` | M21's calibration window and block length (R-113: Custom raised to 100·H) | — |
+
 `vState` defaults to the exported codes of ARCH §20.2 R-73 (WARMUP −1, COMPRESSED 0, NORMAL 1, EXPANDED 2; the
 built S9 constants), `coneStatus` to SUT-R's numbers (NONE 0, U0 1, PROVISIONAL 2, NORMAL 3). A probe that numbers
 them differently passes `--vstate-block` / `--cone-allowed`, or `Codes(...)`. The kind and source numbers are R-50's

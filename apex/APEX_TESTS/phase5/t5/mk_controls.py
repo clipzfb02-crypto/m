@@ -20,6 +20,12 @@ directory ($T5_MS_DIR, default $SCR/t5_ms_S<k>) and runs each with the T5 probe 
                                               eligibility (lv.formT >= the time of the chart's first bar)
   D2         d2        unmod      NQ60, ES5   the checker's defect D2: the 2-bar challenger counter advances only on
                                               an even bar_index
+  PC-CZ1     cz1       unmod      NQ60, ES5   R-19's Classic-zone hold length reads bar_index parity: 2 engine bars on
+                                              an even bar_index, 3 on an odd one (ARCH §20.2 R-106 item 9; S16b).
+                                              Only the skip 1,009 changes bar_index parity, so it must FAIL on the
+                                              (full, 1,009) pair of both whole files; the skips 250 and 1,000 are
+                                              expected not to detect it (recorded, not a miss). Built only when named
+                                              (S16 era: the base must define m17.czCh).
   UNMOD      unmod     -          NQ60, ES5   the unmodified copy (byte-identical to the base)
   UNMOD-C16  unmodc16  -          NQ60        PC-HD7's twin: the unmodified copy with POOL_CAP 16
 
@@ -221,6 +227,19 @@ MANIFEST = {
     "d2": {"role": "control", "id": "D2", "twin": "unmod", "datasets": BOTH,
            "defect": "checker D2: the challenger counter advances only on an even bar_index"},
 }
+# R-106 item 9's planted control (S16b; built only when named, so the S9-S12 control sets are unchanged)
+CZ_MANIFEST = {
+    "cz1": {"role": "control", "id": "PC-CZ1", "twin": "unmod", "datasets": BOTH, "must_detect": ["NQ60 s1009", "ES5 s1009"],
+            "defect": "R-19's Classic-zone hold length reads bar_index parity (2 engine bars on an even bar_index, 3 on an odd one)"},
+}
+CZ_ANCHOR = "            if m17.czCh >= CZ_BARS\n"
+
+
+def build_cz(src):
+    """PC-CZ1 (ARCH §20.2 R-106 item 9): the hold length of R-19's Classic-zone side reads bar_index parity."""
+    if "PLANTED" in src:
+        raise AnchorError("the base already holds a PLANTED line")
+    return {"cz1": rep(src, CZ_ANCHOR, "            if m17.czCh >= (bar_index % 2 == 0 ? CZ_BARS : CZ_BARS + 1)  // PLANTED PC-CZ1 (scratch only; hold 2 or 3 bars by bar_index parity)\n")}
 
 
 def line_delta(a, b):
@@ -239,15 +258,20 @@ def make(src, controls):
     the stages built (R-67: NQ60, ES5; R-94: NQ60, ES5F)."""
     allm = dict(MANIFEST)
     allm.update(DS_MANIFEST)
+    allm.update(CZ_MANIFEST)
     ids = {v["id"]: k for k, v in allm.items() if v["role"] == "control"}
     unknown = [c for c in controls if c not in ids]
     if unknown:
         raise AnchorError(f"unknown control id(s) {unknown}; known {sorted(ids)}")
     ds_ids = [c for c in controls if ids[c] in DS_MANIFEST]
+    cz_ids = [c for c in controls if ids[c] in CZ_MANIFEST]
     r67 = not controls or len(ds_ids) < len(controls)
-    files = build(src) if r67 else {"unmod": src}
+    r67_core = not controls or len(ds_ids) + len(cz_ids) < len(controls)
+    files = build(src) if r67_core else {"unmod": src}
     if ds_ids:
         files.update(build_ds(src))
+    if cz_ids:
+        files.update(build_cz(src))
     keep = set(MANIFEST) if not controls else {"unmod"} | {ids[c] for c in controls} | {allm[ids[c]]["twin"] for c in controls}
     out = {}
     for k in sorted(keep):
